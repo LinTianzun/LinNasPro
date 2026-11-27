@@ -88,9 +88,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var mediaAdapter: MediaGridAdapter
     private lateinit var mediaFolderAdapter: MediaFolderAdapter
     private var mediaMode = "flat"          // flat=全部平铺 / folder=文件夹浏览
-    private var mediaFolderPath = ""        // 文件夹模式当前目录
-    private val mediaFolderStack = mutableListOf<String>()
-    private var mediaFolderEntries: List<Entry> = emptyList()  // 文件夹模式的数据源(当前类型的全部媒体)
+    // Phase A2b:文件夹模式的路径栈/条目/目录推导统一收进纯状态类(可单测)
+    private val mediaFolder = com.linnaspro.app.domain.MediaFolderState()
 
     private var libs: List<Library> = emptyList()
     private var curPath: String = ""                    // "" = 存储库根
@@ -277,8 +276,7 @@ class MainActivity : AppCompatActivity() {
                 if (!checked) return@addOnButtonCheckedListener
                 mediaMode = if (id == R.id.btnModeFolder) "folder" else "flat"
                 if (mediaMode == "flat") {
-                    mediaFolderStack.clear()
-                    mediaFolderPath = ""
+                    mediaFolder.resetPath()
                     mediaPath.visibility = View.GONE
                     mediaGrid.layoutManager = mediaGlm
                     mediaGrid.adapter = mediaAdapter
@@ -287,7 +285,7 @@ class MainActivity : AppCompatActivity() {
                     mediaPath.visibility = View.VISIBLE
                     mediaGrid.layoutManager = LinearLayoutManager(this)
                     mediaGrid.adapter = mediaFolderAdapter
-                    if (mediaFolderEntries.isEmpty()) loadMedia(mediaType) else renderMediaFolder()
+                    if (mediaFolder.entries.isEmpty()) loadMedia(mediaType) else renderMediaFolder()
                 }
             }
 
@@ -306,8 +304,7 @@ class MainActivity : AppCompatActivity() {
             }
             // 切成图片/音乐/视频后目录树完全不同,留在旧目录会显示空白,
             // 所以类型切换时回到文件夹模式的根目录(平铺模式本来就无路径)。
-            mediaFolderStack.clear()
-            mediaFolderPath = ""
+            mediaFolder.resetPath()
             loadMedia(mediaType)
         }
 
@@ -1240,7 +1237,7 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) { }
             withContext(Dispatchers.Main) {
                 mediaAll = all   // P2:播放列表来源
-                mediaFolderEntries = all
+                mediaFolder.setEntries(all)
                 if (mediaMode == "flat") {
                     // 全部模式:平铺展示,所有媒体一屏可见
                     mediaAdapter.submit(all)
@@ -1258,52 +1255,27 @@ class MainActivity : AppCompatActivity() {
      * 当前目录的下一层目录 = 父路径命中当前前缀且再无更深层级的那些目录。
      */
     private fun renderMediaFolder() {
-        val cur = mediaFolderPath
-        mediaPath.text = if (cur.isEmpty()) "全部媒体(根)" else cur
-        val prefix = if (cur.isEmpty()) "/" else "$cur/"
-        val childDirs = LinkedHashSet<String>()
-        val childFiles = mutableListOf<Entry>()
-        for (e in mediaFolderEntries) {
-            val vp = e.vpath ?: continue
-            if (!vp.startsWith(prefix)) continue
-            val rest = vp.substring(prefix.length)
-            val slash = rest.indexOf('/')
-            if (slash < 0) {
-                childFiles += e
-            } else {
-                childDirs += prefix + rest.substring(0, slash)
-            }
-        }
-        val dirs = childDirs.map { p ->
-            Entry(p.substringAfterLast('/'), true, 0L, 0L, p)
-        }
-        mediaFolderAdapter.submit(dirs + childFiles)
-        mediaEmpty.visibility = if (dirs.isEmpty() && childFiles.isEmpty()) View.VISIBLE else View.GONE
+        mediaPath.text = if (mediaFolder.path.isEmpty()) "全部媒体(根)" else mediaFolder.path
+        // Phase A2b:目录推导逻辑在 MediaFolderState.listCurrent(纯函数,可单测)
+        val page = mediaFolder.listCurrent()
+        mediaFolderAdapter.submit(page.dirs + page.files)
+        mediaEmpty.visibility = if (page.isEmpty) View.VISIBLE else View.GONE
     }
 
     /** 文件夹模式:当前目录下的直属文件(与 renderMediaFolder 的列表口径一致)。 */
-    private fun mediaFolderFiles(): List<Entry> {
-        val cur = mediaFolderPath
-        val prefix = if (cur.isEmpty()) "/" else "$cur/"
-        return mediaFolderEntries.filter { e ->
-            val vp = e.vpath ?: return@filter false
-            vp.startsWith(prefix) && !vp.substring(prefix.length).contains('/')
-        }
-    }
+    private fun mediaFolderFiles(): List<Entry> = mediaFolder.currentFiles()
 
     /** 文件夹模式点目录:进入该目录。 */
     private fun onMediaOpenFolder(e: Entry) {
         val vp = e.vpath ?: return
-        mediaFolderStack.add(mediaFolderPath)
-        mediaFolderPath = vp
+        mediaFolder.enter(vp)
         renderMediaFolder()
     }
 
     /** 文件夹模式返回上一级。 */
     private fun mediaFolderBack(): Boolean {
         if (mediaMode != "folder") return false
-        val parent = mediaFolderStack.removeLastOrNull() ?: ""
-        mediaFolderPath = parent
+        mediaFolder.back()   // 旧语义:文件夹模式下返回键一律被吞(根目录停留原地)
         renderMediaFolder()
         return true
     }
