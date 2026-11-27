@@ -4,7 +4,7 @@
 
 ## 项目简介
 
-LinNAS 是局域网内的「本地云盘 / NAS」：一台 Windows PC 挂外置硬盘跑 Go 服务端，手机（Android）与浏览器在同一 WiFi 下像云盘一样上传 / 浏览 / 下载并在线播放视频；可选通过 Tailscale 远程访问。数据保存在自己的硬盘，不依赖第三方云。
+LinNasPro 是局域网内的「本地云盘 / NAS」：一台 Windows PC 挂外置硬盘跑 Go 服务端，手机（Android）与浏览器在同一 WiFi 下像云盘一样上传 / 浏览 / 下载并在线播放视频；可选通过 Tailscale 远程访问。数据保存在自己的硬盘，不依赖第三方云。
 
 ## 目录结构
 
@@ -24,8 +24,8 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | 1.8.5 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.15（versionCode 24） | `android/app/build.gradle.kts` |
+| Windows 服务端 | 1.8.6 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.8.16（versionCode 25） | `android/app/build.gradle.kts` |
 | Web 管理端 | 1.0.0 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -38,7 +38,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 cd server
 go test ./...
 go vet ./...
-go build -trimpath -ldflags "-s -w" -o linNas-server.exe .
+go build -trimpath -ldflags "-s -w" -o linNasPro-server.exe .
 ```
 
 - Go 1.27；SQLite 用 `modernc.org/sqlite`（纯 Go，无 CGO，保证单 exe）。

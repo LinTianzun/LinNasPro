@@ -72,6 +72,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // Phase A 渐进式现代化:ViewBinding(新代码用,旧 findViewById 页面按需迁移)
+    buildFeatures {
+        viewBinding = true
+    }
     packaging {
         resources.excludes += "META-INF/*.md"
     }
@@ -85,6 +89,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.4")
     // 视频播放(M3 集成播放器时用,先引入避免二次编译等待)
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")

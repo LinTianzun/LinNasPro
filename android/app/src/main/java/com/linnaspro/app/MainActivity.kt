@@ -36,6 +36,10 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.linnaspro.app.backup.BackupConfig
 import com.linnaspro.app.backup.PhotoBackupScheduler
+import com.linnaspro.app.data.NasRepository
+import com.linnaspro.app.domain.ConnEffect
+import com.linnaspro.app.domain.ConnEvent
+import com.linnaspro.app.domain.ConnectionStateMachine
 import com.linnaspro.app.transfer.TransferService
 import com.linnaspro.app.upload.UploadService
 import java.io.File
@@ -46,6 +50,10 @@ import kotlinx.coroutines.withContext
 class MainActivity : AppCompatActivity() {
 
     private val client = LinNasProClient()
+
+    // Phase A 渐进式现代化:仓库层 + 连接状态机(连接流程唯一事实源,见 domain/ConnectionStateMachine)
+    private val repo = NasRepository(client)
+    private val connMachine = ConnectionStateMachine()
 
     /** 扫电脑上的配对二维码,免手输地址。*/
     private val scanLauncher = registerForActivityResult(ScanContract()) { result ->
@@ -334,10 +342,10 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         handler.post(poller)
-        // M7:多用户会话闲置超时失效后,回到页面时校验并重新登录
+        // M7:多用户会话闲置超时失效后,回到页面时校验并重新登录(Phase A:改走仓库层)
         if (ServerConfig.multiUser && ServerConfig.sessionToken.isNotBlank()) {
             lifecycleScope.launch {
-                val me = try { withContext(Dispatchers.IO) { client.authMe() } } catch (_: Exception) { null }
+                val me = repo.authMe()
                 if (me == null || me.username.isBlank()) {
                     ServerConfig.clearSession()
                     bindSettings()
@@ -421,24 +429,36 @@ class MainActivity : AppCompatActivity() {
         connText.text = label
     }
 
+    /** 执行连接状态机产出的副作用(点灯/弹窗/跳登录/清会话/toast)。 */
+    private fun List<ConnEffect>.executeConnEffects() {
+        for (fx in this) when (fx) {
+            is ConnEffect.SetLed -> setConnState(
+                when (fx.status) {
+                    ConnectionStateMachine.ConnStatus.Online -> "online"
+                    ConnectionStateMachine.ConnStatus.Connecting -> "connecting"
+                    ConnectionStateMachine.ConnStatus.Offline -> "offline"
+                }
+            )
+            is ConnEffect.ShowDiscovery -> showDiscoveryDialog()
+            is ConnEffect.ShowLogin -> launchLogin()
+            is ConnEffect.ClearSession -> { ServerConfig.clearSession(); bindSettings() }
+            is ConnEffect.Toast -> toast(fx.msg)
+        }
+    }
+
     private fun connectAndLoad(silent: Boolean = false) {
         if (ServerConfig.baseUrl.isBlank()) { showDiscoveryDialog(); return }
-        setConnState("connecting")
+        connMachine.on(ConnEvent.ProbeStarted).executeConnEffects()
         lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) { client.health() }
-            if (!ok) {
-                setConnState("offline")
-                if (libs.isEmpty()) showDiscoveryDialog() else if (!silent) showDiscoveryDialog()
-                return@launch
-            }
+            val ok = repo.health()
+            connMachine.on(ConnEvent.HealthResult(ok, libs.isEmpty(), silent)).executeConnEffects()
+            if (!ok) return@launch
             // M7 多用户:探测 /api/auth/status,未登录则跳登录页
-            val auth = try { withContext(Dispatchers.IO) { client.authStatus() } } catch (_: Exception) { null }
+            val auth = repo.authStatus()
             val multiUser = auth?.optBoolean("multiUser") == true
             ServerConfig.multiUser = multiUser
-            if (multiUser && ServerConfig.sessionToken.isBlank()) {
-                launchLogin()
-                return@launch
-            }
+            connMachine.on(ConnEvent.AuthStatusResult(multiUser, ServerConfig.sessionToken.isNotBlank())).executeConnEffects()
+            if (multiUser && ServerConfig.sessionToken.isBlank()) return@launch
             loadAfterAuth(silent)
         }
     }
@@ -449,27 +469,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadAfterAuth(silent: Boolean = true) {
         lifecycleScope.launch {
-            val loadedLibs = try { withContext(Dispatchers.IO) { client.libs() } }
+            val loadedLibs = try { repo.libs() }
             catch (e: Exception) {
-                if (ServerConfig.multiUser) {
-                    setConnState("offline")
-                    toast(e.message ?: "未登录或登录已过期")
-                    launchLogin()
-                } else {
-                    setConnState("offline")
-                    toast("加载失败: ${e.message}")
-                }
+                connMachine.on(ConnEvent.LibsResult(false, ServerConfig.multiUser, e.message)).executeConnEffects()
                 return@launch
             }
-            val loadedDisks = withContext(Dispatchers.IO) { client.disks() }
-            serverVersion = withContext(Dispatchers.IO) { client.version() }
+            val loadedDisks = repo.call { client.disks() }
+            serverVersion = repo.call { client.version() }
             // 服务端自定义显示名(如「客厅NAS」):缓存后用于替代 IP 展示。
-            val remoteName = withContext(Dispatchers.IO) { client.serverName() }
+            val remoteName = repo.call { client.serverName() }
             if (remoteName.isNotBlank()) Prefs.setServerName(ServerConfig.baseUrl, remoteName)
             withContext(Dispatchers.Main) {
                 libs = loadedLibs
                 disksList = loadedDisks
-                setConnState("online")
+                connMachine.on(ConnEvent.LibsResult(true, ServerConfig.multiUser)).executeConnEffects()
                 bindSettings()
                 if (curPath.isEmpty()) showRoot() else loadDir()
                 updateDiskInfo()

@@ -1,8 +1,8 @@
-# LinNAS
+# LinNasPro
 
 局域网内的「本地云盘 / NAS」方案：一台 Windows PC 挂载外置硬盘跑服务端，手机在家连同一 WiFi 即可像云盘一样上传、浏览、下载，并在线播放视频。全程局域网直连；可选通过 Tailscale 远程访问，不需要公网 IP 或端口映射。
 
-> 当前组件版本：Windows 服务端 **1.8.5**；Android 客户端 **1.8.15**（`versionCode` 24）；Web 管理端 **1.0.0**（Vue 3 + Vite + TS 重构版,已切换为内嵌 UI）。组件独立演进，版本号不要求一致。发布说明见 [RELEASING.md](RELEASING.md)。
+> 当前组件版本：Windows 服务端 **1.8.6**；Android 客户端 **1.8.16**（`versionCode` 25）；Web 管理端 **1.0.0**（Vue 3 + Vite + TS 重构版,已切换为内嵌 UI）。组件独立演进，版本号不要求一致。发布说明见 [RELEASING.md](RELEASING.md)。
 
 ## 组成
 
@@ -54,11 +54,11 @@ ANDROID_TESTING.md Android 测试与真机验收
 
 ```bat
 cd server
-go build -o linNas-server.exe .
-.\linNas-server.exe
+go build -o linNasPro-server.exe .
+.\linNasPro-server.exe
 ```
 
-也可直接用 `server/启动linNas.bat` 一键启动并自动打开浏览器（默认端口 52700）。详见 `server/README.md`。
+也可直接用 `server/启动LinNasPro.bat` 一键启动并自动打开浏览器（默认端口 52700）。详见 `server/README.md`。
 
 **Android**
 

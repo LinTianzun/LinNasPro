@@ -1,6 +1,6 @@
-# LinNAS 架构说明
+# LinNasPro 架构说明
 
-> 更新：2026-11-28。当前版本：Windows 服务端 1.8.5；Android 1.8.15（versionCode 24）；Web 管理端 1.0.0（Vue 3 版，已切换为内嵌 UI）。
+> 更新：2026-11-28。当前版本：Windows 服务端 1.8.6；Android 1.8.16（versionCode 25，包名 com.linnaspro.app）；Web 管理端 1.0.0（Vue 3 版，已切换为内嵌 UI）。
 > 本文描述**现状**；里程碑与版本演进见 [PLAN.md](../PLAN.md)，后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 
 ## 1. 目标与约束
@@ -16,7 +16,7 @@
 [Android App]         [任意浏览器 PC / 手机]
       \   HTTP REST / WebDAV         /
        \                            /
-        [Windows 服务端 linNas-server(.exe)]
+        [Windows 服务端 linNasPro-server(.exe)]
          ├─ 内嵌 Web UI（//go:embed ui）
          ├─ REST API（/api/*）+ 分享页（/s/{id}）+ 配对页（/pair）+ WebDAV（/dav/<lib>/）
          ├─ SQLite 索引（index.db，WAL）
@@ -92,15 +92,15 @@
 
 ## 4. Android 客户端（Kotlin）
 
-- 技术：Kotlin 原生 + Media3/ExoPlayer（播放）+ OkHttp（网络 / 分块上传）；`minSdk 24 / targetSdk 34 / compileSdk 34`；`applicationId com.linnas.app`。
+- 技术：Kotlin 原生 + Media3/ExoPlayer（播放）+ OkHttp（网络 / 分块上传）；`minSdk 24 / targetSdk 34 / compileSdk 34`；`applicationId com.linnaspro.app`。
 - 界面：底部 4 Tab（文件 / 媒体 / 传输 / 设置）+ 顶部连接状态 / 搜索 / 面包屑；纯 XML + 代码动态视图（无 Compose），设计规范见 [DESIGN.md](../DESIGN.md)。
 
-主要类（`android/app/src/main/java/com/linnas/app/`）：
+主要类（`android/app/src/main/java/com/linnaspro/app/`）：
 
 | 类别 | 文件 |
 |---|---|
-| 主界面 / 导航 | `MainActivity.kt`、`ScreenScaffold.kt`、`LinNasApp.kt`（全局崩溃捕获 → `crash.txt` + `CrashActivity`） |
-| 连接 / 发现 | `Discovery.kt`（UDP 52701 + /24 扫描）、`MdnsDiscovery.kt`（NsdManager）、`QrCode.kt`、`LoginActivity.kt`、`LinNasClient.kt`、`Models.kt` |
+| 主界面 / 导航 | `MainActivity.kt`、`ScreenScaffold.kt`、`LinNasProApp.kt`（全局崩溃捕获 → `crash.txt` + `CrashActivity`） |
+| 连接 / 发现 | `Discovery.kt`（UDP 52701 + /24 扫描）、`MdnsDiscovery.kt`（NsdManager）、`QrCode.kt`、`LoginActivity.kt`、`LinNasProClient.kt`、`Models.kt` |
 | 文件 / 媒体展示 | `FileListAdapter.kt`、`FileGridAdapter.kt`、`MediaGridAdapter.kt`、`FileFilters.kt` |
 | 播放 | `PlayerActivity.kt`（ExoPlayer、手势、倍速、字幕、睡眠定时）、`PlaybackStore.kt`、`PlaybackProgressPolicy.kt` |
 | 传输 / 离线 | `upload/UploadService.kt`、`transfer/TransferService.kt`、`TransferStore.kt`、`Downloads.kt`、`OfflineDownloader.kt`、`OfflineDownloadProtocol.kt`、`OfflineStore.kt` |
@@ -108,7 +108,7 @@
 | 管理页 | `SessionsActivity.kt`、`UserAdminActivity.kt`、`MaintenanceActivity.kt`、`LibraryAdminActivity.kt`、`WolActivity.kt`、`SharesActivity.kt`、`TrashActivity.kt`、`AuditActivity.kt`、`VersionCheckActivity.kt` |
 | 偏好 / 主题 | `ThemeStore.kt`、`ThemeColors.kt`、`FavoritesStore.kt` |
 | 备份 | `backup/PhotoBackup.kt`（WorkManager 相册增量备份） |
-| 单测 | `app/src/test/java/com/linnas/app/`（如 `FileFiltersTest`、`OfflineDownloadProtocol` 等） |
+| 单测 | `app/src/test/java/com/linnaspro/app/`（如 `FileFiltersTest`、`OfflineDownloadProtocol` 等） |
 
 ## 5. Web 管理端
 
