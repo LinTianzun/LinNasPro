@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- ===== 主题 1:墨蓝(深色) ===== -->
-    <style name="Theme.LinNas" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.LinNasPro" parent="Theme.Material3.Dark.NoActionBar">
         <item name="lInk">@color/t_blue_ink</item>
         <item name="lSurface">@color/t_blue_surface</item>
         <item name="lSurfaceHigh">@color/t_blue_surface_high</item>
@@ -33,7 +33,7 @@
     </style>
 
     <!-- ===== 主题 2:墨绿 ===== -->
-    <style name="Theme.LinNas.Green" parent="Theme.LinNas">
+    <style name="Theme.LinNasPro.Green" parent="Theme.LinNasPro">
         <item name="lInk">@color/t_green_ink</item>
         <item name="lSurface">@color/t_green_surface</item>
         <item name="lSurfaceHigh">@color/t_green_surface_high</item>
@@ -61,7 +61,7 @@
     </style>
 
     <!-- ===== 主题 3:琥珀 ===== -->
-    <style name="Theme.LinNas.Amber" parent="Theme.LinNas">
+    <style name="Theme.LinNasPro.Amber" parent="Theme.LinNasPro">
         <item name="lInk">@color/t_amber_ink</item>
         <item name="lSurface">@color/t_amber_surface</item>
         <item name="lSurfaceHigh">@color/t_amber_surface_high</item>
@@ -89,7 +89,7 @@
     </style>
 
     <!-- ===== 主题 4:月白(浅色) ===== -->
-    <style name="Theme.LinNas.Mono" parent="Theme.LinNas.Light">
+    <style name="Theme.LinNasPro.Mono" parent="Theme.LinNasPro.Light">
         <item name="lInk">@color/t_mono_ink</item>
         <item name="lSurface">@color/t_mono_surface</item>
         <item name="lSurfaceHigh">@color/t_mono_surface_high</item>
@@ -121,7 +121,7 @@
     </style>
 
     <!-- ===== 主题 5:云白(浅色) ===== -->
-    <style name="Theme.LinNas.Light" parent="Theme.Material3.Light.NoActionBar">
+    <style name="Theme.LinNasPro.Light" parent="Theme.Material3.Light.NoActionBar">
         <item name="lInk">@color/t_light_ink</item>
         <item name="lSurface">@color/t_light_surface</item>
         <item name="lSurfaceHigh">@color/t_light_surface_high</item>
@@ -153,7 +153,7 @@
     </style>
 
     <!-- ===== 主题 6:暖沙(浅色) ===== -->
-    <style name="Theme.LinNas.Warm" parent="Theme.LinNas.Light">
+    <style name="Theme.LinNasPro.Warm" parent="Theme.LinNasPro.Light">
         <item name="lInk">@color/t_warm_ink</item>
         <item name="lSurface">@color/t_warm_surface</item>
         <item name="lSurfaceHigh">@color/t_warm_surface_high</item>
@@ -181,7 +181,7 @@
     </style>
 
     <!-- ===== 播放页(始终纯黑,不随主题) ===== -->
-    <style name="Theme.LinNas.Player" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.LinNasPro.Player" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">#FFFFFF</item>
         <item name="colorOnPrimary">#000000</item>
         <item name="colorSurface">#000000</item>

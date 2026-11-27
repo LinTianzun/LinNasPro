@@ -31,7 +31,7 @@ func startMDNS(port int, instanceName string) *mdnsAdvertiser {
 
 	host, err := os.Hostname()
 	if err != nil || strings.TrimSpace(host) == "" {
-		host = "linNas"
+		host = "LinNasPro"
 	}
 	host = strings.ReplaceAll(host, ".", "-")
 	instance := fmt.Sprintf("%s-%s", instanceName, host)

@@ -1,4 +1,4 @@
-module linNas
+module linNasPro
 
 go 1.27
 

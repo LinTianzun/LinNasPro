@@ -28,7 +28,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="linNas"
+                    android:text="LinNasPro"
                     android:textColor="?attr/lText"
                     android:textSize="21sp"
                     android:textStyle="bold"
@@ -1306,7 +1306,7 @@
                                         android:id="@+id/setAppVersion"
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="linNas App"
+                                        android:text="LinNasPro App"
                                         android:textColor="?attr/lText"
                                         android:textSize="15sp"
                                         android:textStyle="bold" />

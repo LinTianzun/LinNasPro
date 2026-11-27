@@ -70,20 +70,20 @@ func runTray(opt trayOptions) {
 
 	systray.Run(func() {
 		systray.SetIcon(trayIconICO)
-		systray.SetTitle("linNas")
-		systray.SetTooltip("linNas " + opt.Version + "\n" + opt.URL)
+		systray.SetTitle("LinNasPro")
+		systray.SetTooltip("LinNasPro " + opt.Version + "\n" + opt.URL)
 
 		open := systray.AddMenuItem("打开管理界面", opt.URL)
 		copyLAN := systray.AddMenuItem("复制局域网地址", "复制本机局域网访问地址")
 		remote := systray.AddMenuItem("远程访问(Tailscale)…", "查看/设置外网访问")
 		systray.AddSeparator()
-		autoItem := systray.AddMenuItemCheckbox("开机自启", "登录 Windows 时自动启动 linNas(托盘)",
+		autoItem := systray.AddMenuItemCheckbox("开机自启", "登录 Windows 时自动启动 LinNasPro(托盘)",
 			autostartEnabled())
 		dataDir := systray.AddMenuItem("打开数据目录", opt.DataDir)
 		systray.AddSeparator()
-		verItem := systray.AddMenuItem("linNas "+opt.Version, "当前版本")
+		verItem := systray.AddMenuItem("LinNasPro "+opt.Version, "当前版本")
 		verItem.Disable()
-		quitItem := systray.AddMenuItem("退出 linNas", "停止服务并退出")
+		quitItem := systray.AddMenuItem("退出 LinNasPro", "停止服务并退出")
 
 		go func() {
 			for {

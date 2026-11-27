@@ -15,7 +15,7 @@ import (
 //    GET /api/app/version?token=...  → {versionName,versionCode,url,notes}
 //    GET /api/app/apk?file=xxx.apk   → 下载 APK 文件
 //  版本信息来源:release/android-version.json;缺失时回退为扫描
-//  release 目录下的 linNas-*.apk 文件名(versionCode 记为 0,由客户端按名称比较)。
+//  release 目录下的 linNasPro-*.apk 文件名(versionCode 记为 0,由客户端按名称比较)。
 // ============================================================
 
 // releaseDir 依次尝试 LINNAS_RELEASE_DIR、可执行文件同级 release、当前目录 release
@@ -70,7 +70,7 @@ func readAppVersion(dir string) (appVersionInfo, bool) {
 			return v, true
 		}
 	}
-	// 回退:扫描 linNas-<版本>-*.apk,取版本号最大者。
+	// 回退:扫描 linNasPro-<版本>-*.apk,取版本号最大者。
 	name := findAPK(dir)
 	if name == "" {
 		return appVersionInfo{}, false
@@ -79,7 +79,8 @@ func readAppVersion(dir string) (appVersionInfo, bool) {
 	return appVersionInfo{VersionName: ver, VersionCode: 0, File: name}, true
 }
 
-// findAPK 返回目录内版本号最大的 linNas-*.apk(按文件名版本段排序)。
+// findAPK 返回目录内版本号最大的 linNasPro-*.apk(按文件名版本段排序)。
+// 兼容接受品牌改名前的 linnas- 前缀旧产物,便于过渡期 release 目录共存新旧 APK。
 func findAPK(dir string) string {
 	ents, err := os.ReadDir(dir)
 	if err != nil {
@@ -89,7 +90,8 @@ func findAPK(dir string) string {
 	for _, e := range ents {
 		n := e.Name()
 		low := strings.ToLower(n)
-		if !e.IsDir() && strings.HasPrefix(low, "linnas-") && strings.HasSuffix(low, ".apk") {
+		if !e.IsDir() && strings.HasSuffix(low, ".apk") &&
+			(strings.HasPrefix(low, "linnaspro-") || strings.HasPrefix(low, "linnas-")) {
 			names = append(names, n)
 		}
 	}
@@ -102,7 +104,7 @@ func findAPK(dir string) string {
 	return names[0]
 }
 
-// versionFromAPKName 从 linNas-1.8.0-debug.apk 提取 "1.8.0"。
+// versionFromAPKName 从 linNasPro-1.8.0-debug.apk 提取 "1.8.0"。
 func versionFromAPKName(name string) string {
 	base := strings.TrimSuffix(name, filepath.Ext(name))
 	parts := strings.Split(base, "-")

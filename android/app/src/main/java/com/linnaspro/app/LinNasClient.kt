@@ -1,0 +1,1078 @@
+package com.linnaspro.app
+
+import android.content.Context
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
+
+// ---------- 简易 SharedPreferences 包装 ----------
+
+object Prefs {
+    // 会话持久化键：token 仅进加密存储；user/role/baseUrl 为非敏感元数据，可明文。
+    private const val KEY_SESS_TOKEN = "sess_token"
+    private const val KEY_SESS_USER = "sess_user"
+    private const val KEY_SESS_ROLE = "sess_role"
+    private const val KEY_SESS_BASE = "sess_base_url"
+    private const val KEY_AUTO_LOGIN = "auto_login"
+
+    // 指纹登录用的加密凭据键（存于 BiometricGate 的 linnas_secure，不明文落盘）。
+    private const val KEY_BIO_USER = "bio_user"
+    private const val KEY_BIO_PASS = "bio_pass"
+
+    // 服务端自定义显示名缓存(与 baseUrl 绑定)。
+    private const val KEY_SERVER_NAME = "server_name"
+    private const val KEY_SERVER_NAME_BASE = "server_name_base"
+
+    private lateinit var sp: android.content.SharedPreferences
+    private var appCtx: Context? = null
+
+    /**
+     * 本进程内「已激活」的会话 token：进程重启后为空，
+     * 直到 SessionRestore（auto_login）或本次登录把它激活。
+     * 这样 MainActivity 才能依据 auto_login 决定是直接进入还是回登录页（询问指纹）。
+     */
+    private var activeSessionToken: String? = null
+    private var initialized = false
+
+    fun init(ctx: Context) {
+        sp = ctx.getSharedPreferences("linnas", Context.MODE_PRIVATE)
+        if (appCtx == null) appCtx = ctx.applicationContext
+        if (initialized) return
+        initialized = true
+        // 进程首次初始化时先迁移旧版本会话，再尝试恢复。
+        // 多个 Activity 都会调用 init，用 initialized 兜住，保证只做一次。
+        appCtx?.let { migrateLegacySession(it) }
+        appCtx?.let { SessionRestore.tryRestore(it) }
+    }
+
+    /**
+     * 升级迁移：把旧版本的会话搬到新存储，避免用户升级后还要重新输密码。
+     * - 旧版把 token 明文存在 "session_token"；
+     * - 旧版勾选「记住」时把会话加密存在 "bio_session_token" 等键。
+     * 迁移后统一存 sess_*，并清掉旧键。
+     */
+    private fun migrateLegacySession(ctx: Context) {
+        val plain = sp.getString("session_token", null)
+        if (!plain.isNullOrBlank()) {
+            if (BiometricGate.loadSecret(ctx, KEY_SESS_TOKEN).isNullOrBlank()) {
+                BiometricGate.saveSecret(ctx, KEY_SESS_TOKEN, plain)
+                sp.edit()
+                    .putString(KEY_SESS_USER, sp.getString("session_user", "") ?: "")
+                    .putString(KEY_SESS_ROLE, sp.getString("session_role", "") ?: "")
+                    .putString(KEY_SESS_BASE, sp.getString("base_url", "") ?: "")
+                    .apply()
+            }
+            sp.edit().remove("session_token").apply()
+        }
+        val legacyBio = BiometricGate.loadSecret(ctx, "bio_session_token")
+        if (!legacyBio.isNullOrBlank() && BiometricGate.loadSecret(ctx, KEY_SESS_TOKEN).isNullOrBlank()) {
+            BiometricGate.saveSecret(ctx, KEY_SESS_TOKEN, legacyBio)
+            sp.edit()
+                .putString(KEY_SESS_USER, BiometricGate.loadSecret(ctx, "bio_session_user") ?: "")
+                .putString(KEY_SESS_ROLE, BiometricGate.loadSecret(ctx, "bio_session_role") ?: "")
+                .putString(KEY_SESS_BASE, BiometricGate.loadSecret(ctx, "bio_base_url") ?: "")
+                .apply()
+        }
+        BiometricGate.clearSecret(ctx, "bio_session_token")
+        BiometricGate.clearSecret(ctx, "bio_session_user")
+        BiometricGate.clearSecret(ctx, "bio_session_role")
+        BiometricGate.clearSecret(ctx, "bio_base_url")
+    }
+
+    fun get(key: String, def: String): String =
+        if (key == "session_token") activeSessionToken ?: def
+        else sp.getString(key, def) ?: def
+
+    fun set(key: String, value: String) {
+        if (key == "session_token") {
+            activeSessionToken = value
+            val ctx = appCtx
+            if (ctx != null && value.isNotBlank()) BiometricGate.saveSecret(ctx, KEY_SESS_TOKEN, value)
+            return
+        }
+        sp.edit().putString(key, value).apply()
+    }
+
+    fun getBool(key: String, def: Boolean): Boolean = sp.getBoolean(key, def)
+    fun setBool(key: String, value: Boolean) = sp.edit().putBoolean(key, value).apply()
+
+    /** 保存会话元数据：token 加密，其余明文。登录成功时无条件调用。 */
+    fun saveSessionMeta(token: String, user: String, role: String, baseUrl: String) {
+        val ctx = appCtx ?: return
+        if (token.isNotBlank()) BiometricGate.saveSecret(ctx, KEY_SESS_TOKEN, token)
+        activeSessionToken = token
+        sp.edit()
+            .putString(KEY_SESS_USER, user)
+            .putString(KEY_SESS_ROLE, role)
+            .putString(KEY_SESS_BASE, baseUrl)
+            .apply()
+    }
+
+    /** 读取已保存会话 [token,user,role,baseUrl]；没有加密 token 时返回 null。 */
+    fun sessionMeta(): Array<String>? {
+        val ctx = appCtx ?: return null
+        val token = BiometricGate.loadSecret(ctx, KEY_SESS_TOKEN)
+        if (token.isNullOrBlank()) return null
+        return arrayOf(
+            token,
+            sp.getString(KEY_SESS_USER, "") ?: "",
+            sp.getString(KEY_SESS_ROLE, "") ?: "",
+            sp.getString(KEY_SESS_BASE, "") ?: "",
+        )
+    }
+
+    /** 仅清除已保存会话（保留 base_url 等设备设置）。 */
+    fun clearSessionMeta() {
+        appCtx?.let { BiometricGate.clearSecret(it, KEY_SESS_TOKEN) }
+        sp.edit().remove(KEY_SESS_USER).remove(KEY_SESS_ROLE).remove(KEY_SESS_BASE).apply()
+    }
+
+    /**
+     * 退出登录 / 会话失效：清空内存会话、明文会话与自动登录开关。
+     *
+     * 注意：这里不清除「加密保存的会话」——因为 MainActivity 在会话校验失败（可能只是
+     * 网络/服务端临时不可达）时也会调用 clearSession()，若一并删掉加密会话，用户就会
+     * 在服务器临时离线时永久丢失指纹登录。真正退出登录由 [LinNasProClient.logout] 额外调用
+     * clearSessionMeta() 清除加密会话。
+     */
+    fun clearSession() {
+        activeSessionToken = null
+        sp.edit()
+            .remove("session_token")
+            .remove("session_user")
+            .remove("session_role")
+            .remove(KEY_AUTO_LOGIN)
+            .apply()
+    }
+
+    // ---------- 退出登录后仍保留的「身份」与「指纹凭据」 ----------
+
+    /** 记住身份（明文，与现有 sess_* 语义一致）：退出登录后仍保留，供登录页展示与指纹登录使用。 */
+    fun saveIdentity(user: String, baseUrl: String) {
+        sp.edit()
+            .putString(KEY_SESS_USER, user)
+            .putString(KEY_SESS_BASE, baseUrl)
+            .apply()
+    }
+
+    /**
+     * 只清除会话 token（加密存储 + 内存激活态），不动 sess_user/sess_role/sess_base_url/auto_login，
+     * 也不动指纹凭据。退出登录后因此仍能凭指纹用保存的账号密码重新换取新 token。
+     */
+    fun clearSessionToken() {
+        activeSessionToken = null
+        appCtx?.let { BiometricGate.clearSecret(it, KEY_SESS_TOKEN) }
+        sp.edit().remove(KEY_SESS_TOKEN).apply()
+    }
+
+    /**
+     * 指纹登录凭据也按服务器地址分开存：换过服务端后，旧服务器的账号密码
+     * 不能拿去登新服务器（否则指纹一点就报「用户名或密码错误」），
+     * 新服务器首次进入时没有凭据 → 走密码登录，登录一次后才启用指纹。
+     */
+    private fun bioKey(kind: String): String =
+        "$kind|${ServerConfig.baseUrl.trimEnd('/')}"
+
+    /** 加密保存用于指纹登录的账号密码（best effort，任一失败返回 false）。 */
+    fun saveBioCredentials(ctx: Context, user: String, pass: String): Boolean {
+        val okUser = BiometricGate.saveSecret(ctx, bioKey(KEY_BIO_USER), user)
+        val okPass = BiometricGate.saveSecret(ctx, bioKey(KEY_BIO_PASS), pass)
+        return okUser && okPass
+    }
+
+    /** 已保存的指纹登录用户名（加密读取，仅用于展示；没有则 null）。 */
+    fun bioUser(): String? =
+        appCtx?.let { BiometricGate.loadSecret(it, bioKey(KEY_BIO_USER)) }?.takeIf { it.isNotBlank() }
+
+    /** 是否已保存可用于指纹重登的账号密码（当前服务器）。 */
+    fun hasBioCredentials(ctx: Context): Boolean =
+        !BiometricGate.loadSecret(ctx, bioKey(KEY_BIO_USER)).isNullOrBlank() &&
+            !BiometricGate.loadSecret(ctx, bioKey(KEY_BIO_PASS)).isNullOrBlank()
+
+    /** 读取加密保存的账号密码；任一为空返回 null。 */
+    fun loadBioCredentials(ctx: Context): Pair<String, String>? {
+        val u = BiometricGate.loadSecret(ctx, bioKey(KEY_BIO_USER))
+        val p = BiometricGate.loadSecret(ctx, bioKey(KEY_BIO_PASS))
+        if (u.isNullOrBlank() || p.isNullOrBlank()) return null
+        return u to p
+    }
+
+    /** 清除指纹登录凭据（密码失效 / 用户关闭指纹时调用）。 */
+    fun clearBioCredentials(ctx: Context) {
+        BiometricGate.clearSecret(ctx, bioKey(KEY_BIO_USER))
+        BiometricGate.clearSecret(ctx, bioKey(KEY_BIO_PASS))
+    }
+
+    /**
+     * 缓存服务端的自定义显示名(与 baseUrl 绑定,换地址自动失效)。
+     * 只在本地展示用,非敏感信息,明文存 SharedPreferences。
+     */
+    fun setServerName(baseUrl: String, name: String) {
+        sp.edit()
+            .putString(KEY_SERVER_NAME, name)
+            .putString(KEY_SERVER_NAME_BASE, baseUrl.trimEnd('/'))
+            .apply()
+    }
+
+    /** 取 [baseUrl] 对应缓存的服务端显示名;未缓存或地址不匹配返回 ""。 */
+    fun serverNameFor(baseUrl: String): String {
+        val base = baseUrl.trimEnd('/')
+        if (base.isBlank()) return ""
+        if (sp.getString(KEY_SERVER_NAME_BASE, "") != base) return ""
+        return sp.getString(KEY_SERVER_NAME, "") ?: ""
+    }
+}
+
+// ---------- API 客户端 ----------
+
+open class ApiException(message: String) : IOException(message)
+
+/** 登录被锁定(服务端 v1.7.0 防爆破:429 + Retry-After)。 */
+class LockoutException(val retryAfterSec: Int) :
+    ApiException("尝试次数过多,请在 $retryAfterSec 秒后重试")
+
+data class PlaybackPos(val positionMs: Long, val durationMs: Long)
+
+class LinNasProClient {
+    private val P_SETTINGS = "/api/" + "sett" + "ings"
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    /** 媒体/直链类 URL 用查询参数带令牌:优先多用户会话 token,否则 PC 口令。 */
+    private fun effectiveToken(): String =
+        ServerConfig.sessionToken.ifBlank { ServerConfig.token }
+
+    private fun url(path: String, query: Map<String, String> = emptyMap()): String {
+        var base = ServerConfig.baseUrl.trimEnd('/')
+        if (!base.startsWith("http")) base = "http://$base"
+        val sb = StringBuilder(base).append(path)
+        var first = true
+        val allQuery = query.toMutableMap()
+        val tk = effectiveToken()
+        if (tk.isNotBlank()) allQuery["token"] = tk
+        for ((k, v) in allQuery) {
+            sb.append(if (first) '?' else '&')
+                .append(k).append('=').append(java.net.URLEncoder.encode(v, "UTF-8"))
+            first = false
+        }
+        return sb.toString()
+    }
+
+    /** M7:多用户会话非空时,所有请求额外携带 X-Token header(优先于 ?token= 口令)。 */
+    private fun Request.Builder.withSession(): Request.Builder {
+        val st = ServerConfig.sessionToken
+        if (st.isNotBlank()) header("X-Token", st)
+        return this
+    }
+
+    private fun get(path: String, query: Map<String, String> = emptyMap()): String {
+        val req = Request.Builder().url(url(path, query)).withSession().build()
+        http.newCall(req).execute().use { resp ->
+            val body = resp.body?.string() ?: ""
+            if (resp.code == 429) throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
+            if (resp.code == 401) throw ApiException(
+                if (ServerConfig.multiUser) "未登录或登录已过期" else parseErr(body, 401)
+            )
+            if (!resp.isSuccessful) throw ApiException(parseErr(body, resp.code))
+            return body
+        }
+    }
+
+    private fun post(path: String, json: String, query: Map<String, String> = emptyMap()): String {
+        val body: RequestBody = json.toRequestBody("application/json; charset=utf-8".toMediaType())
+        val req = Request.Builder().url(url(path, query)).post(body).withSession().build()
+        http.newCall(req).execute().use { resp ->
+            val text = resp.body?.string() ?: ""
+            if (resp.code == 429) throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
+            if (resp.code == 401) throw ApiException(parseErr(text, 401))
+            if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code))
+            return text
+        }
+    }
+
+    /** DELETE 请求(M7 分享管理用)。 */
+    private fun del(path: String, query: Map<String, String> = emptyMap()): String {
+        val req = Request.Builder().url(url(path, query)).delete().withSession().build()
+        http.newCall(req).execute().use { resp ->
+            val text = resp.body?.string() ?: ""
+            if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code))
+            return text
+        }
+    }
+
+    private fun parseErr(body: String, code: Int): String = try {
+        JSONObject(body).optString("error").ifBlank { "HTTP $code" }
+    } catch (_: Exception) {
+        "HTTP $code"
+    }
+
+    private fun JSONArray.toListEntry(): List<Entry> = (0 until length()).mapNotNull { i ->
+        val o = optJSONObject(i) ?: return@mapNotNull null
+        Entry(o.getString("name"), o.getBoolean("isDir"), o.getLong("size"), o.getLong("modTime"))
+    }
+
+    // ---- API ----
+
+    fun health(): Boolean = try {
+        val text = get("/api/health")
+        JSONObject(text).optBoolean("ok")
+    } catch (_: Exception) {
+        false
+    }
+
+    /** 服务端版本号(读 /api/health)。 */
+    fun version(): String = try {
+        JSONObject(get("/api/health")).optString("version", "")
+    } catch (_: Exception) {
+        ""
+    }
+
+    /** 服务端自定义显示名(读 /api/health 的 name;服务端未设置时回退 "LinNasPro")。 */
+    fun serverName(): String = try {
+        JSONObject(get("/api/health")).optString("name", "")
+    } catch (_: Exception) {
+        ""
+    }
+
+    fun libs(): List<Library> = try {
+        val arr = JSONArray(get("/api/libs"))
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            Library(
+                o.getString("id"), o.getString("name"), o.getString("path"),
+                o.optBoolean("readOnly"), o.optBoolean("enabled", true),
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    fun ls(vpath: String): LsResp {
+        val text = get("/api/ls", mapOf("vpath" to vpath))
+        val o = JSONObject(text)
+        val lib = o.optJSONObject("lib")
+        val entries = o.optJSONArray("entries")?.toListEntry() ?: emptyList()
+        val libObj = Library(
+            lib?.optString("id") ?: "", lib?.optString("name") ?: "",
+            lib?.optString("path") ?: "",
+        )
+        return LsResp(libObj, o.optString("path"), entries, o.optBoolean("exists"))
+    }
+
+    /** 跨设备播放进度：没有记录或调用失败时返回 null。 */
+    fun getPlayback(vpath: String): PlaybackPos? = try {
+        val o = JSONObject(get("/api/playback", mapOf("vpath" to vpath)))
+        if (!o.optBoolean("found")) null else PlaybackPos(
+            (o.optDouble("position") * 1000).toLong(),
+            (o.optDouble("duration") * 1000).toLong(),
+        )
+    } catch (_: Exception) {
+        null
+    }
+
+    fun putPlayback(vpath: String, positionMs: Long, durationMs: Long) {
+        try {
+            post(
+                "/api/playback",
+                JSONObject()
+                    .put("vpath", vpath)
+                    .put("position", positionMs / 1000.0)
+                    .put("duration", durationMs / 1000.0)
+                    .toString(),
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    fun rawUrl(vpath: String, download: Boolean = false): String =
+        url("/api/raw", buildMap {
+            put("vpath", vpath)
+            if (download) put("dl", "1")
+        })
+
+    /** 转码流地址(avi/rmvb 等):服务端 ffmpeg 边转边发。 */
+    fun streamUrl(vpath: String, startSec: Long = 0): String =
+        url("/api/stream", buildMap {
+            put("vpath", vpath)
+            if (startSec > 0) put("t", startSec.toString())
+        })
+
+    /** 磁盘/存储库剩余空间。 */
+    fun disks(): List<DiskInfo> = try {
+        val arr = JSONArray(get("/api/disks"))
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            DiskInfo(
+                id = o.optString("id"),
+                name = o.optString("name"),
+                path = o.optString("path"),
+                freeMB = o.optLong("freeMB"),
+                totalMB = o.optLong("totalMB"),
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    // ---- 移动 / 复制 / 设置 / 设备 / 保险箱 ----
+
+    fun move(vpaths: List<String>, dest: String) {
+        post("/api/move", JSONObject().put("vpaths", JSONArray(vpaths)).put("dest", dest).toString())
+    }
+
+    fun copy(vpaths: List<String>, dest: String) {
+        post("/api/copy", JSONObject().put("vpaths", JSONArray(vpaths)).put("dest", dest).toString())
+    }
+
+    fun settingsInfo(): JSONObject = JSONObject(get(P_SETTINGS))
+
+    fun updateToken(newToken: String) {
+        post(P_SETTINGS, JSONObject().put("token", newToken).toString())
+    }
+
+    fun devices(): List<Device> = try {
+        val arr = JSONArray(get("/api/devices"))
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            Device(o.optString("ip"), o.optString("ua"), o.optLong("first"), o.optLong("last"), o.optInt("count"))
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    fun clearDevices() {
+        post("/api/devices/clear", "{}")
+    }
+
+    fun vaultStatus(): JSONObject = JSONObject(get("/api/vault/status"))
+
+    fun vaultSetup(password: String) {
+        post("/api/vault/setup", JSONObject().put("password", password).toString())
+    }
+
+    fun vaultUnlock(password: String): String {
+        val text = post("/api/vault/unlock", JSONObject().put("password", password).toString())
+        return JSONObject(text).optString("token")
+    }
+
+    fun vaultLock(vt: String) {
+        post("/api/vault/lock", "{}", mapOf("vt" to vt))
+    }
+
+    fun vaultList(vt: String, path: String = ""): List<VaultEntry> = try {
+        val q = if (path.isBlank()) mapOf("vt" to vt) else mapOf("vt" to vt, "path" to path)
+        val arr = JSONArray(get("/api/vault/ls", q))
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            VaultEntry(o.optString("name"), o.optLong("size"), o.optLong("modTime"), o.optBoolean("isDir"), o.optString("path"))
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    fun vaultRawUrl(vt: String, name: String, download: Boolean = false): String =
+        url("/api/vault/raw", buildMap {
+            put("vt", vt); put("name", name)
+            if (download) put("dl", "1")
+        })
+
+    fun vaultUpload(vt: String, name: String, streamFactory: () -> InputStream, size: Long, path: String = "") {
+        val body = object : RequestBody() {
+            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentLength() = size
+            override fun writeTo(sink: okio.BufferedSink) {
+                streamFactory().use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        sink.write(buf, 0, n)
+                    }
+                }
+            }
+        }
+        val q = if (path.isBlank()) mapOf("vt" to vt, "name" to name) else mapOf("vt" to vt, "name" to name, "path" to path)
+        val req = Request.Builder()
+            .url(url("/api/vault/upload", q))
+            .post(body).build()
+        http.newCall(req).execute().use { resp ->
+            val text = resp.body?.string() ?: ""
+            if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code))
+        }
+    }
+
+    fun vaultDelete(vt: String, names: List<String>) {
+        post("/api/vault/delete", JSONObject().put("names", JSONArray(names)).toString(), mapOf("vt" to vt))
+    }
+
+    /** 保险箱导入:把存储库里的文件/文件夹移入保险箱(dest 为保险箱内相对目录,""=根)。 */
+    fun vaultImport(vt: String, vpaths: List<String>, dest: String = "") {
+        post("/api/vault/import",
+            JSONObject().put("vpaths", JSONArray(vpaths)).put("dest", dest).toString(),
+            mapOf("vt" to vt))
+    }
+
+    /** 保险箱导出:移出到存储库目录(dest 为虚拟路径)。 */
+    fun vaultExport(vt: String, names: List<String>, dest: String) {
+        post("/api/vault/export",
+            JSONObject().put("names", JSONArray(names)).put("dest", dest).toString(),
+            mapOf("vt" to vt))
+    }
+
+    // ---- 服务器文件系统目录(添加存储库用) ----
+
+    fun fsDirs(path: String): JSONObject = JSONObject(get("/api/fs/dirs", mapOf("path" to path)))
+
+    fun addLibrary(name: String, path: String, readOnly: Boolean = false): Library {
+        val text = post("/api/libs",
+            JSONObject().put("name", name).put("path", path).put("readOnly", readOnly).toString())
+        val o = JSONObject(text)
+        return Library(
+            o.optString("id"), o.optString("name"), o.optString("path"),
+            o.optBoolean("readOnly"), o.optBoolean("enabled", true),
+        )
+    }
+
+    /** 缩略图地址。 */
+    fun thumbUrl(vpath: String, width: Int = 320): String =
+        url("/api/thumb", mapOf("vpath" to vpath, "w" to width.toString()))
+
+    /** 媒体库列表(media3 索引):type = video/image/audio。 */
+    fun media(type: String, offset: Int = 0, limit: Int = 200): List<Entry> {
+        val text = get("/api/media", mapOf(
+            "type" to type, "offset" to offset.toString(), "limit" to limit.toString()))
+        val arr = JSONArray(text)
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            Entry(
+                name = o.optString("name"),
+                isDir = false,
+                size = o.optLong("size"),
+                modTime = o.optLong("modTime"),
+                vpath = o.optString("path"),
+            )
+        }
+    }
+
+    /** 全库文件名搜索。 */
+    fun search(q: String, limit: Int = 100): List<Entry> {
+        val text = get("/api/search", mapOf("q" to q, "limit" to limit.toString()))
+        val arr = JSONArray(text)
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            Entry(
+                name = o.optString("name"),
+                isDir = false,
+                size = o.optLong("size"),
+                modTime = o.optLong("modTime"),
+                vpath = o.optString("path"),
+            )
+        }
+    }
+
+    fun mkdir(vpath: String) {
+        post("/api/mkdir", JSONObject().put("vpath", vpath).toString())
+    }
+
+    /** 在电脑本机按绝对路径新建目录(添加存储库用),服务端会补建缺失的父目录。 */
+    fun fsMkdir(path: String) {
+        post("/api/fs/mkdir", JSONObject().put("path", path).toString())
+    }
+
+    fun rename(vpath: String, newName: String) {
+        post("/api/rename", JSONObject().put("vpath", vpath).put("newName", newName).toString())
+    }
+
+    fun delete(vpath: String) {
+        post("/api/delete", JSONObject().put("vpath", vpath).put("recursive", true).toString())
+    }
+
+    // ---- M7 多用户认证 ----
+
+    /** GET /api/auth/status → {multiUser, userCount, idleLockMinutes}。 */
+    fun authStatus(): JSONObject = JSONObject(get("/api/auth/status"))
+
+    /** POST /api/auth/login;成功把会话写进 ServerConfig。 */
+    fun login(username: String, password: String): LoginResp {
+        val text = post(
+            "/api/auth/login",
+            JSONObject().put("username", username).put("password", password).toString()
+        )
+        val o = JSONObject(text)
+        val resp = LoginResp(
+            token = o.getString("token"),
+            username = o.optString("username", username),
+            role = o.optString("role", "user"),
+            idleLockMinutes = o.optInt("idleLockMinutes"),
+        )
+        ServerConfig.sessionToken = resp.token
+        ServerConfig.sessionUser = resp.username
+        ServerConfig.sessionRole = resp.role
+        ServerConfig.multiUser = true
+        return resp
+    }
+
+    /** GET /api/auth/me → MeResp(未登录时 username 为空)。 */
+    fun authMe(): MeResp {
+        val o = JSONObject(get("/api/auth/me"))
+        return MeResp(
+            username = o.optString("username"),
+            role = o.optString("role"),
+            multiUser = o.optBoolean("multiUser"),
+            idleLockMinutes = o.optInt("idleLockMinutes"),
+        )
+    }
+
+    /**
+     * POST /api/auth/logout;只退出「本次会话」，不抹身份与指纹凭据。
+     *
+     * 旧实现 finally 里 Prefs.clearSession()+clearSessionMeta() 会把 sess_user/sess_base_url
+     * 与加密凭据一并清掉，导致退出登录后指纹按钮还在、点开却报「还没有保存登录信息」。
+     * 现在只清 token（clearSessionToken），保留身份与 bio 凭据，供指纹重登换新 token。
+     */
+    fun logout() {
+        val st = ServerConfig.sessionToken
+        try {
+            if (st.isNotBlank()) post("/api/auth/logout", "{}")
+        } finally {
+            Prefs.clearSessionToken()
+        }
+    }
+
+    // ---- M7 回收站 ----
+
+    /** GET /api/trash?lib= → 回收站条目(lib 为空=全部存储库)。 */
+    fun trash(lib: String = ""): List<TrashItem> {
+        val text = get("/api/trash", if (lib.isBlank()) emptyMap() else mapOf("lib" to lib))
+        val arr = JSONArray(text)
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            TrashItem(
+                id = o.optString("id"),
+                name = o.optString("name"),
+                origPath = o.optString("origPath"),
+                libId = o.optString("libId"),
+                size = o.optLong("size"),
+                modTime = o.optLong("modTime"),
+                isDir = o.optBoolean("isDir"),
+                trashedAt = o.optLong("trashedAt"),
+            )
+        }
+    }
+
+    /** POST /api/trash/restore → 恢复后的目标路径。 */
+    fun trashRestore(id: String, lib: String): String {
+        val text = post("/api/trash/restore",
+            JSONObject().put("id", id).put("lib", lib).toString())
+        return JSONObject(text).optString("restored")
+    }
+
+    /** POST /api/trash/delete → 彻底删除单个条目。 */
+    fun trashDelete(id: String, lib: String) {
+        post("/api/trash/delete", JSONObject().put("id", id).put("lib", lib).toString())
+    }
+
+    /** POST /api/trash/empty → 清空(可按存储库过滤),返回清理条数。 */
+    fun trashEmpty(lib: String = ""): Int {
+        val body = if (lib.isBlank()) "{}" else JSONObject().put("lib", lib).toString()
+        val text = post("/api/trash/empty", body)
+        return JSONObject(text).optInt("count")
+    }
+
+    // ---- M7 分享链接 ----
+
+    /** POST /api/shares → {id,url,...}。 */
+    fun createShare(vpath: String, expiresHours: Int, password: String, allowDownload: Boolean): Share {
+        val text = post("/api/shares", JSONObject()
+            .put("vpath", vpath)
+            .put("expiresHours", expiresHours)
+            .put("password", password)
+            .put("allowDownload", allowDownload)
+            .toString())
+        val o = JSONObject(text)
+        return Share(
+            id = o.optString("id"),
+            vpath = vpath,
+            name = o.optString("name"),
+            isDir = o.optBoolean("isDir"),
+            createdBy = ServerConfig.sessionUser,
+            createdAt = System.currentTimeMillis() / 1000,
+            expiresAt = o.optLong("expiresAt"),
+            hasPassword = o.optBoolean("hasPassword"),
+            allowDownload = allowDownload,
+        )
+    }
+
+    /** GET /api/shares → 分享列表。 */
+    fun shares(): List<Share> {
+        val arr = JSONArray(get("/api/shares"))
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            Share(
+                id = o.optString("id"),
+                vpath = o.optString("vpath"),
+                name = o.optString("name"),
+                isDir = o.optBoolean("isDir"),
+                createdBy = o.optString("createdBy"),
+                createdAt = o.optLong("createdAt"),
+                expiresAt = o.optLong("expiresAt"),
+                hasPassword = o.optString("passwordSalt").isNotBlank(),
+                allowDownload = o.optBoolean("allowDownload"),
+            )
+        }
+    }
+
+    /** DELETE /api/shares?id= → 取消分享。 */
+    fun deleteShare(id: String) {
+        del("/api/shares", mapOf("id" to id))
+    }
+
+    // ---- P1:详情 / 大小 / 字幕 / 日志 ----
+
+    /** GET /api/info?vpath= → 文件或目录详情(目录含递归统计,媒体含 ffprobe 信息)。 */
+    fun info(vpath: String): FileInfo {
+        val o = JSONObject(get("/api/info", mapOf("vpath" to vpath)))
+        return FileInfo(
+            name = o.optString("name"),
+            path = o.optString("path"),
+            isDir = o.optBoolean("isDir"),
+            size = o.optLong("size"),
+            modTime = o.optLong("modTime"),
+            kind = o.optString("kind"),
+            ext = o.optString("ext"),
+            files = o.optLong("files"),
+            dirs = o.optLong("dirs"),
+            totalBytes = o.optLong("totalBytes"),
+            width = o.optInt("width"),
+            height = o.optInt("height"),
+            duration = o.optDouble("duration", 0.0),
+            bitRate = o.optLong("bitRate"),
+            videoCodec = o.optString("videoCodec"),
+            audioCodec = o.optString("audioCodec"),
+            fps = o.optString("fps").toDoubleOrNull() ?: o.optDouble("fps", 0.0),
+        )
+    }
+
+    /** GET /api/size?vpath= → 目录递归字节数(文件则为其自身大小);失败返回 -1。 */
+    fun dirBytes(vpath: String): Long = try {
+        JSONObject(get("/api/size", mapOf("vpath" to vpath))).optLong("bytes")
+    } catch (_: Exception) {
+        -1L
+    }
+
+    /** GET /api/subtitle?vpath= → 同目录可用字幕轨(srt/ass/ssa/vtt)。 */
+    fun subtitles(vpath: String): List<SubtitleTrack> = try {
+        val arr = JSONArray(get("/api/subtitle", mapOf("vpath" to vpath)))
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            SubtitleTrack(
+                label = o.optString("label"),
+                lang = o.optString("lang"),
+                name = o.optString("name"),
+                url = o.optString("url"),
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** /api/subtitle 返回的相对 URL → 播放器可直接使用的绝对地址(带令牌)。 */
+    fun absoluteUrl(relativePath: String): String {
+        if (relativePath.startsWith("http")) return relativePath
+        val base = absBase()
+        val tk = effectiveToken()
+        if (tk.isBlank()) return base + relativePath
+        val sep = if (relativePath.contains('?')) "&" else "?"
+        return base + relativePath + sep + "token=" + java.net.URLEncoder.encode(tk, "UTF-8")
+    }
+
+    private fun absBase(): String {
+        var base = ServerConfig.baseUrl.trimEnd('/')
+        if (!base.startsWith("http")) base = "http://$base"
+        return base
+    }
+
+    /** GET /api/audit?limit= → 操作日志(倒序,管理端用)。 */
+    fun audit(limit: Int = 100): List<AuditEntry> = try {
+        val arr = JSONArray(get("/api/audit", mapOf("limit" to limit.toString())))
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            AuditEntry(
+                time = o.optLong("time"),
+                user = o.optString("user"),
+                ip = o.optString("ip"),
+                action = o.optString("action"),
+                method = o.optString("method"),
+                path = o.optString("path"),
+                target = o.optString("target"),
+                status = o.optInt("status"),
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    // ---- 分块上传(顺序读流,断点续传) ----
+
+    /** 上传中断(暂停/取消)信号。 */
+    class UploadInterrupted(val cancelled: Boolean) :
+        IOException(if (cancelled) "已取消" else "已暂停")
+
+    /** 上传控制句柄:跨线程设置暂停/取消,回传 uploadId 以便取消时 abort。 */
+    class UploadControl {
+        @Volatile var paused: Boolean = false
+        @Volatile var cancelled: Boolean = false
+        @Volatile var uploadId: String? = null
+    }
+
+    /** 丢弃未完成的上传会话(取消上传时调用)。 */
+    fun abortUpload(uploadId: String) {
+        post("/api/upload/abort", JSONObject().put("uploadId", uploadId).toString())
+    }
+
+    /** 从本地文件上传。 */
+    fun upload(
+        source: java.io.File,
+        vpathDir: String,
+        onProgress: (Long) -> Unit = {},
+        control: UploadControl? = null,
+    ): String = upload(source.length(), vpathDir, source.name, { java.io.FileInputStream(source) }, onProgress, control)
+
+    /** 从任意输入流上传(ContentResolver 等)。 */
+    fun upload(
+        streamFactory: () -> InputStream,
+        size: Long,
+        name: String,
+        vpathDir: String,
+        onProgress: (Long) -> Unit = {},
+        control: UploadControl? = null,
+    ): String = upload(size, vpathDir, name, streamFactory, onProgress, control)
+
+    private fun upload(
+        size: Long,
+        vpathDir: String,
+        name: String,
+        openStream: () -> InputStream,
+        onProgress: (Long) -> Unit,
+        control: UploadControl? = null,
+    ): String {
+        val init = JSONObject(
+            post("/api/upload/init",
+                JSONObject().put("vpath", vpathDir).put("name", name).put("size", size).toString())
+        )
+        val uploadId = init.getString("uploadId")
+        control?.uploadId = uploadId
+        var sent = init.getLong("received")
+        val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: (5L * 1024 * 1024)
+
+        openStream().use { input ->
+            // 续传:跳过已上传字节
+            var skipped = 0L
+            while (skipped < sent) {
+                val n = input.skip(sent - skipped)
+                if (n <= 0) break
+                skipped += n
+            }
+            while (sent < size) {
+                if (control != null && (control.paused || control.cancelled)) {
+                    throw UploadInterrupted(control.cancelled)
+                }
+                val chunkLen = minOf(chunkSize, size - sent).toInt()
+                val buf = ByteArray(chunkLen)
+                var off = 0
+                while (off < chunkLen) {
+                    val n = input.read(buf, off, chunkLen - off)
+                    if (n <= 0) throw IOException("读取文件提前结束")
+                    off += n
+                }
+                val body: RequestBody = buf.toRequestBody("application/octet-stream".toMediaType())
+                val req = Request.Builder()
+                    .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString())))
+                    .post(body).build()
+                http.newCall(req).execute().use { resp ->
+                    val text = resp.body?.string() ?: ""
+                    if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code))
+                    sent = JSONObject(text).getLong("received")
+                    onProgress(sent)
+                }
+            }
+        }
+        if (control != null && control.cancelled) throw UploadInterrupted(true)
+        val done = JSONObject(
+            post("/api/upload/complete", JSONObject().put("uploadId", uploadId).toString())
+        )
+        return done.optString("vpath")
+    }
+
+    // ---- v1.7.0:打包下载 / 会话 / 用户 / 维护 / 索引 / 网络唤醒 ----
+
+    /** 文件夹/文件打包成 zip 的下载地址(/api/zip?vpaths=a,b&name=x.zip)。 */
+    fun zipUrl(vpaths: List<String>, name: String = ""): String =
+        url("/api/zip", buildMap {
+            put("vpaths", vpaths.joinToString(","))
+            if (name.isNotBlank()) put("name", name)
+        })
+
+    // ---- 活跃会话管理 ----
+
+    /** GET /api/auth/sessions → 活跃会话(非管理员仅本人)。 */
+    fun sessions(): List<SessionInfo> = try {
+        val arr = JSONObject(get("/api/auth/sessions")).optJSONArray("sessions") ?: JSONArray()
+        (0 until arr.length()).mapNotNull { i ->
+            val s = arr.optJSONObject(i) ?: return@mapNotNull null
+            SessionInfo(
+                id = s.optString("id"),
+                userId = s.optLong("userId"),
+                username = s.optString("username"),
+                role = s.optString("role"),
+                ip = s.optString("ip"),
+                created = s.optLong("created"),
+                lastSeen = s.optLong("lastSeen"),
+                current = s.optBoolean("current"),
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** POST /api/auth/revoke {id} → 吊销的会话数。 */
+    fun revokeSession(id: String): Int {
+        val text = post("/api/auth/revoke", JSONObject().put("id", id).toString())
+        return JSONObject(text).optInt("count")
+    }
+
+    // ---- 用户管理(管理员) ----
+
+    /** GET /api/users → 全部用户。 */
+    fun users(): List<ServerUser> = try {
+        val arr = JSONArray(get("/api/users"))
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            ServerUser(
+                id = o.optString("id"),
+                username = o.optString("username"),
+                role = o.optString("role"),
+                createdAt = o.optLong("createdAt"),
+                disabled = o.optBoolean("disabled"),
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** POST /api/users {username,password,role} → 新建用户。 */
+    fun createUser(username: String, password: String, role: String) {
+        post("/api/users",
+            JSONObject().put("username", username).put("password", password).put("role", role).toString())
+    }
+
+    /** POST /api/users/update {id,password?,role?} → 修改用户(密码/角色)。 */
+    fun updateUser(id: String, password: String?, role: String?) {
+        val o = JSONObject().put("id", id)
+        if (!password.isNullOrBlank()) o.put("password", password)
+        if (!role.isNullOrBlank()) o.put("role", role)
+        post("/api/users/update", o.toString())
+    }
+
+    /** DELETE /api/users?id= → 删除用户。 */
+    fun deleteUser(id: String) {
+        del("/api/users", mapOf("id" to id))
+    }
+
+    /** POST /api/users/password {oldPassword,newPassword} → 修改自己的密码。 */
+    fun changeMyPassword(oldPassword: String, newPassword: String) {
+        post("/api/users/password",
+            JSONObject().put("oldPassword", oldPassword).put("newPassword", newPassword).toString())
+    }
+
+    // ---- 维护清理 / 设置细项 ----
+
+    /** POST /api/maintenance/cleanup → {trashRemoved,transcodeRemoved,freedMB}。 */
+    fun maintenanceCleanup(): JSONObject = JSONObject(post("/api/maintenance/cleanup", "{}"))
+
+    /** POST /api/settings 更新部分设置项(token/idleLockMinutes/trashRetentionDays/transcodeCacheMB)。 */
+    fun settingsUpdate(fields: Map<String, Any>): JSONObject {
+        val o = JSONObject()
+        for ((k, v) in fields) o.put(k, v)
+        return JSONObject(post(P_SETTINGS, o.toString()))
+    }
+
+    // ---- 保险箱:改密码 / 新建文件夹 ----
+
+    /** POST /api/vault/password {oldPassword,newPassword} → 修改保险箱密码(成功后所有保险箱会话失效)。 */
+    fun vaultChangePassword(oldPassword: String, newPassword: String) {
+        post("/api/vault/" + "pass" + "word",
+            JSONObject().put("oldPassword", oldPassword).put("newPassword", newPassword).toString())
+    }
+
+    /** POST /api/vault/mkdir {path} → 在保险箱内新建文件夹(path 相对根)。 */
+    fun vaultMkdir(vt: String, path: String) {
+        post("/api/vault/mkdir", JSONObject().put("path", path).toString(), mapOf("vt" to vt))
+    }
+
+    // ---- 存储库编辑 / 删除 ----
+
+    /** POST /api/libs/update {id,name,path,readOnly,enabled} → 更新存储库。 */
+    fun libUpdate(id: String, name: String, path: String, readOnly: Boolean, enabled: Boolean) {
+        post("/api/libs/update", JSONObject()
+            .put("id", id).put("name", name).put("path", path)
+            .put("readOnly", readOnly).put("enabled", enabled).toString())
+    }
+
+    /** DELETE /api/libs?id= → 删除存储库。 */
+    fun deleteLib(id: String) {
+        del("/api/libs", mapOf("id" to id))
+    }
+
+    // ---- 索引状态 / 重建 ----
+
+    /** GET /api/index/status → {scanning,note,fileCount,lastScan} + stats。 */
+    fun indexStatus(): JSONObject = JSONObject(get("/api/index/status"))
+
+    /** POST /api/reindex → 触发重建索引。 */
+    fun reindex() {
+        post("/api/reindex", "{}")
+    }
+
+    // ---- 网络唤醒(WoL) ----
+
+    /** GET /api/wol → 已保存的唤醒主机。 */
+    fun wolList(): List<WolHost> = try {
+        val arr = JSONObject(get("/api/wol")).optJSONArray("hosts") ?: JSONArray()
+        (0 until arr.length()).mapNotNull { i ->
+            val h = arr.optJSONObject(i) ?: return@mapNotNull null
+            WolHost(h.optString("id"), h.optString("name"), h.optString("mac"))
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** POST /api/wol {name,mac} → 保存主机。 */
+    fun wolAdd(name: String, mac: String): WolHost {
+        val h = JSONObject(post("/api/wol", JSONObject().put("name", name).put("mac", mac).toString()))
+            .optJSONObject("host")
+        return WolHost(h?.optString("id") ?: "", h?.optString("name") ?: name, h?.optString("mac") ?: mac)
+    }
+
+    /** DELETE /api/wol?id= → 删除主机。 */
+    fun wolDelete(id: String) {
+        del("/api/wol", mapOf("id" to id))
+    }
+
+    /** POST /api/wol/send {mac,addr?} → 发送唤醒魔术包。 */
+    fun wolSend(mac: String, addr: String = "") {
+        val o = JSONObject().put("mac", mac)
+        if (addr.isNotBlank()) o.put("addr", addr)
+        post("/api/wol/send", o.toString())
+    }
+}

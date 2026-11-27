@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// linNas 浏览器冒烟测试(Vue 3 新 UI)— 零依赖 (Node 内置 fetch / WebSocket / child_process)
+// LinNasPro 浏览器冒烟测试(Vue 3 新 UI)— 零依赖 (Node 内置 fetch / WebSocket / child_process)
 // 通过 Chrome DevTools Protocol 驱动本机 Chrome/Edge,对新版管理端做无登录依赖的 DOM 断言。
 //
 // 目标可以是:
@@ -161,7 +161,7 @@ async function launchBrowser() {
   const chrome = findChrome();
   vlog("chrome:", chrome);
 
-  TEMP_DIR = mkdtempSync(path.join(tmpdir(), "linnas-e2e-"));
+  TEMP_DIR = mkdtempSync(path.join(tmpdir(), "linnaspro-e2e-"));
   const args = [
     "--headless=new",
     "--remote-debugging-port=0",
@@ -362,7 +362,7 @@ async function scenarioAssets() {
 
 async function main() {
   const t0 = Date.now();
-  console.log(`linNas smoke(Vue 3 新 UI)— base: ${ARGS.base}`);
+  console.log(`LinNasPro smoke(Vue 3 新 UI)— base: ${ARGS.base}`);
   await launchBrowser();
   const page = await openPage();
   S = page.S;

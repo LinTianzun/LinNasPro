@@ -73,8 +73,8 @@ release 签名未配置。请任选一种方式后重试：
 "@
 }
 
-$serverArtifact = Join-Path $releaseDir "linNas-server-$serverVersion-windows-amd64.exe"
-$androidArtifact = Join-Path $releaseDir "linNas-$androidVersion-$androidBuildType.apk"
+$serverArtifact = Join-Path $releaseDir "linNasPro-server-$serverVersion-windows-amd64.exe"
+$androidArtifact = Join-Path $releaseDir "linNasPro-$androidVersion-$androidBuildType.apk"
 $artifacts = @()
 if (-not $AndroidOnly) {
     $artifacts += $serverArtifact

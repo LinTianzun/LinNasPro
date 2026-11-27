@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestCompareVersion(t *testing.T) {
 	cases := []struct {
@@ -27,6 +31,9 @@ func TestVersionFromAPKName(t *testing.T) {
 		name string
 		want string
 	}{
+		{"linNasPro-1.8.16-debug.apk", "1.8.16"},
+		{"linNasPro-1.10.2-release.apk", "1.10.2"},
+		// 品牌改名前的旧前缀产物仍被兼容
 		{"linNas-1.8.0-debug.apk", "1.8.0"},
 		{"linNas-1.7.0-debug.apk", "1.7.0"},
 		{"linNas-1.10.2-debug.apk", "1.10.2"},
@@ -36,5 +43,22 @@ func TestVersionFromAPKName(t *testing.T) {
 		if got := versionFromAPKName(c.name); got != c.want {
 			t.Errorf("versionFromAPKName(%q)=%q want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestFindAPKAcceptsNewAndLegacyPrefix(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{
+		"linnas-1.8.15-debug.apk",      // 改名前旧命名
+		"linNasPro-1.8.16-debug.apk",   // 新命名
+		"linNasPro-1.8.16-release.txt", // 非 APK,应忽略
+		"otherapp-9.9.9.apk",           // 其他前缀,应忽略
+	} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := findAPK(dir); got != "linNasPro-1.8.16-debug.apk" {
+		t.Fatalf("findAPK = %q, want linNasPro-1.8.16-debug.apk", got)
 	}
 }

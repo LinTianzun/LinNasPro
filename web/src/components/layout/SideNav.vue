@@ -151,8 +151,8 @@ function onAddLib() {
       </ul>
     </template>
     <div class="sidenav__foot">
-      <span v-if="app.version">linNas {{ app.version }}</span>
-      <span v-else>linNas</span>
+      <span v-if="app.version">LinNasPro {{ app.version }}</span>
+      <span v-else>LinNasPro</span>
     </div>
 
     <!-- 添加存储库 -->

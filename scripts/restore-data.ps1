@@ -77,18 +77,18 @@ if ($actualFileCount -ne $expectedFiles.Count) {
 $targetDir = [System.IO.Path]::GetFullPath($DataDir)
 $targetRoot = [System.IO.Path]::GetPathRoot($targetDir).TrimEnd('\')
 if ($targetDir.TrimEnd('\').Equals($targetRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "The filesystem root cannot be used as the linNas data directory."
+    throw "The filesystem root cannot be used as the LinNasPro data directory."
 }
 $targetDir = $targetDir.TrimEnd('\')
 if ((Test-Path -LiteralPath $targetDir) -and -not $ReplaceExisting) {
-    throw "Target data directory already exists. Stop linNas and pass -ReplaceExisting to replace it; the current directory will be preserved."
+    throw "Target data directory already exists. Stop LinNasPro and pass -ReplaceExisting to replace it; the current directory will be preserved."
 }
 $parentDir = Split-Path -Parent $targetDir
 if ([string]::IsNullOrWhiteSpace($parentDir)) {
     throw "Invalid target data directory path: $DataDir"
 }
 New-Item -ItemType Directory -Force -Path $parentDir | Out-Null
-$stagingDir = Join-Path $parentDir (".linnas-restore-" + [guid]::NewGuid().ToString("N"))
+$stagingDir = Join-Path $parentDir (".linnaspro-restore-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $stagingDir | Out-Null
 $previousDir = $null
 $completed = $false

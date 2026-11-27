@@ -22,7 +22,7 @@ $sourceDir = [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $DataDir).
 $sourceCanonical = $sourceDir.TrimEnd('\')
 $sourceRoot = [System.IO.Path]::GetPathRoot($sourceDir).TrimEnd('\')
 if ($sourceCanonical.Equals($sourceRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "The filesystem root cannot be used as the linNas data directory."
+    throw "The filesystem root cannot be used as the LinNasPro data directory."
 }
 $destinationRoot = [System.IO.Path]::GetFullPath($Destination)
 $destinationCanonical = $destinationRoot.TrimEnd('\')

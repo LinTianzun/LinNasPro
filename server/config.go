@@ -5,10 +5,10 @@ import (
 	"strings"
 )
 
-// Version of linNas server.
+// Version of LinNasPro server.
 const Version = "1.8.5"
 
-// DefaultPort is the port linNas listens on by default.
+// DefaultPort is the port LinNasPro listens on by default.
 const DefaultPort = 52700
 
 // Config holds all server configuration.
@@ -16,7 +16,7 @@ type Config struct {
 	Port      int       // HTTP listen port
 	Host      string    // listen address, "" = all interfaces
 	Token     string    // shared access token; empty = no auth (LAN only)
-	DataDir   string    // where linNas keeps its own data (config etc.)
+	DataDir   string    // where LinNasPro keeps its own data (config etc.)
 	VaultDir  string    // 隐私保险箱目录(默认放在第一个可写存储库里,如 H:\NAS\.linNasVault)
 	Libraries []Library // registered storage libraries
 	// IdleLockMinutes 会话闲置多少分钟后自动锁定(需重新登录),默认 30。
@@ -35,16 +35,16 @@ type Config struct {
 	SpaceCriticalPercent int `json:"spaceCriticalPercent"`
 	// WolHosts 记住的 Wake-on-LAN 主机列表。
 	WolHosts []WolHost `json:"wolHosts,omitempty"`
-	// ServerName 用户自定义的服务器显示名(如「客厅NAS」),空 = 默认 "LinNAS"。
+	// ServerName 用户自定义的服务器显示名(如「客厅NAS」),空 = 默认 "LinNasPro"。
 	ServerName string `json:"serverName,omitempty"`
 }
 
-// DisplayName 返回用于界面展示的服务器名(未设置则回退 "LinNAS")。
+// DisplayName 返回用于界面展示的服务器名(未设置则回退 "LinNasPro")。
 func (c Config) DisplayName() string {
 	if n := strings.TrimSpace(c.ServerName); n != "" {
 		return n
 	}
-	return "LinNAS"
+	return "LinNasPro"
 }
 
 // 默认值(0 表示用户显式关闭,与「未设置」区分)。
@@ -70,7 +70,7 @@ type Library struct {
 
 // String renders config for logging.
 func (c Config) String() string {
-	return fmt.Sprintf("linNas v%s port=%d libs=%d", Version, c.Port, len(c.Libraries))
+	return fmt.Sprintf("LinNasPro v%s port=%d libs=%d", Version, c.Port, len(c.Libraries))
 }
 
 // LibraryByID finds a library by its id.

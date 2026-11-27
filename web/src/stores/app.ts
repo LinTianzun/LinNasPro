@@ -8,7 +8,7 @@ let pollTimer: number | null = null
 
 export const useAppStore = defineStore('app', {
   state: () => ({
-    serverName: 'linNas',
+    serverName: 'LinNasPro',
     version: '',
     conn: 'checking' as ConnState,
     libs: [] as Library[],
@@ -22,10 +22,10 @@ export const useAppStore = defineStore('app', {
       this.conn = 'checking'
       try {
         const h: HealthInfo = await health()
-        this.serverName = h.name || 'linNas'
+        this.serverName = h.name || 'LinNasPro'
         this.version = h.version
         this.conn = 'ok'
-        document.title = h.name ? `${h.name} · linNas` : 'linNas'
+        document.title = h.name ? `${h.name} · LinNasPro` : 'LinNasPro'
       } catch {
         this.conn = 'down'
       }

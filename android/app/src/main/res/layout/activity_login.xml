@@ -25,7 +25,7 @@
             android:layout_width="72dp"
             android:layout_height="72dp"
             android:background="@drawable/bg_login_brand"
-            android:contentDescription="LinNAS 图标"
+            android:contentDescription="LinNasPro 图标"
             android:padding="18dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_login_logo"
@@ -36,7 +36,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:letterSpacing="-0.01"
-            android:text="LinNAS"
+            android:text="LinNasPro"
             android:textColor="?attr/lText"
             android:textSize="22sp"
             android:textStyle="bold" />

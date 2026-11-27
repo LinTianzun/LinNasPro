@@ -124,12 +124,12 @@ func (s *Server) PairInfoFor(ip string) PairInfo {
 		urls = append(urls, fmt.Sprintf("http://%s:%d", v, s.cfg.Port))
 	}
 	uri := fmt.Sprintf("linnas://pair?ip=%s&port=%d&name=%s",
-		url.QueryEscape(ip), s.cfg.Port, url.QueryEscape("linNas"))
+		url.QueryEscape(ip), s.cfg.Port, url.QueryEscape("LinNasPro"))
 	if s.cfg.Token != "" {
 		uri += "&token=" + url.QueryEscape(s.cfg.Token)
 	}
 	return PairInfo{
-		Name:    "linNas",
+		Name:    "LinNasPro",
 		Version: Version,
 		Port:    s.cfg.Port,
 		IPs:     ips,
@@ -192,7 +192,7 @@ func (s *Server) handlePairPage(w http.ResponseWriter, r *http.Request) {
 	}
 	html := `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>linNas 配对</title>
+<title>LinNasPro 配对</title>
 <style>
 :root{color-scheme:dark}
 body{margin:0;background:#0B0D11;color:#E9EDF5;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans SC",sans-serif}
@@ -208,11 +208,11 @@ code{color:#79E2B6;font-size:13px}
 .tag{color:#6EA8FE;font-size:11px;border:1px solid #6EA8FE33;border-radius:999px;padding:1px 7px;margin-left:6px}
 .tok{color:#8A94A6;font-size:12px;margin:14px 0 0;word-break:break-all}
 </style></head><body><div class="wrap">
-<h1>linNas · 配对</h1>
+<h1>LinNasPro · 配对</h1>
 <p class="sub">用手机 App 扫描下方二维码,或从列表里选择地址连接。无需手动输入 IP。</p>
 <div class="card">
 <img src="/api/pair/qr?size=320&ip=` + url.QueryEscape(info.IPs0()) + `" alt="配对二维码">
-<p class="steps">① 手机打开 linNas App<br>② 点「扫码配对」扫这张图<br>③ 或 App 自动发现后点选本机</p>
+<p class="steps">① 手机打开 LinNasPro App<br>② 点「扫码配对」扫这张图<br>③ 或 App 自动发现后点选本机</p>
 </div>
 <ul>` + rows.String() + `</ul>` + tok + `
 </div></body></html>`

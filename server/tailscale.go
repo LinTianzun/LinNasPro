@@ -14,7 +14,7 @@ import (
 
 // 远程访问:Tailscale 接入。
 //
-// linNas 自己不做组网,只是把本机 Tailscale 的状态读出来(调用官方 CLI),
+// LinNasPro 自己不做组网,只是把本机 Tailscale 的状态读出来(调用官方 CLI),
 // 在界面上告诉你该用哪个地址从外面访问,并可选地用 `tailscale serve`
 // 把服务发布成本 tailnet 内的 HTTPS 站点。
 
@@ -157,7 +157,7 @@ func probeTailscale(port int) tailscaleInfo {
 	info := tailscaleInfo{State: "not-installed"}
 	exe := findTailscale()
 	if exe == "" {
-		info.Hint = "本机还没有安装 Tailscale。安装并登录后,就能在家里以外的任何网络访问 linNas。"
+		info.Hint = "本机还没有安装 Tailscale。安装并登录后,就能在家里以外的任何网络访问 LinNasPro。"
 		return info
 	}
 	info.Installed = true
@@ -251,7 +251,7 @@ func (s *Server) handleRemoteInfo(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleRemoteServe POST /api/remote/serve {enable:bool}
-// 用 `tailscale serve` 把 linNas 发布成本 tailnet 内的 HTTPS 站点。
+// 用 `tailscale serve` 把 LinNasPro 发布成本 tailnet 内的 HTTPS 站点。
 func (s *Server) handleRemoteServe(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Enable *bool `json:"enable"`

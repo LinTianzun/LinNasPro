@@ -158,6 +158,12 @@ func main() {
 		}
 	}
 
+	// 品牌改名迁移:linNas 时代的旧启动脚本(linNas-autostart.vbs)迁到新文件名,
+	// 避免开机拉起改名前的旧版本 exe;迁移后下面的自愈逻辑会把目标改为当前 exe。
+	if autostartMigrateLegacy() {
+		log.Printf("已把改名前的开机自启脚本迁移为 %s", autostartFileName)
+	}
+
 	// 开机自启自愈:启动脚本里写的是绝对路径,exe 改名或换目录后脚本仍指向旧文件,
 	// 重开机就会跑起旧版本。这里发现指向别处就用当前 exe 重写。
 	if autostartEnabled() {
@@ -251,12 +257,12 @@ func main() {
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		// 托盘/静默启动时没有控制台可看,这种情况多半是「旧版 linNas 还在运行」,
+		// 托盘/静默启动时没有控制台可看,这种情况多半是「旧版 LinNasPro 还在运行」,
 		// 弹个提示,否则用户只看到托盘里还是旧版本、网页也连不上。
-		msg := fmt.Sprintf("linNas %s 无法监听 %s:\n%v\n\n通常表示已有一个 linNas 在运行(可能是升级前的旧版本)。\n"+
-			"请先在托盘图标上右键「退出 linNas」,或在任务管理器结束旧的 linNas 进程后再启动。", Version, addr, err)
+		msg := fmt.Sprintf("LinNasPro %s 无法监听 %s:\n%v\n\n通常表示已有一个 LinNasPro 在运行(可能是升级前的旧版本)。\n"+
+			"请先在托盘图标上右键「退出 LinNasPro」,或在任务管理器结束旧的 LinNasPro 进程后再启动。", Version, addr, err)
 		if trayMode || quietLaunch {
-			showErrorBox("linNas 启动失败", msg)
+			showErrorBox("LinNasPro 启动失败", msg)
 		}
 		log.Fatalf("%s", msg)
 	}

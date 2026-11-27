@@ -24,10 +24,10 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
-        android:name=".LinNasApp"
-        android:label="linNas"
+        android:name=".LinNasProApp"
+        android:label="LinNasPro"
         android:icon="@drawable/ic_launcher_vec"
-        android:theme="@style/Theme.LinNas"
+        android:theme="@style/Theme.LinNasPro"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
@@ -99,7 +99,7 @@
             android:name=".ImageActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden"
-            android:theme="@style/Theme.LinNas" />
+            android:theme="@style/Theme.LinNasPro" />
         <!-- M3 内置播放器页;P1 支持画中画 -->
         <activity
             android:name=".PlayerActivity"
@@ -107,7 +107,7 @@
             android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
             android:supportsPictureInPicture="true"
             android:launchMode="singleTask"
-            android:theme="@style/Theme.LinNas.Player" />
+            android:theme="@style/Theme.LinNasPro.Player" />
         <!-- 扫码配对:覆盖 zxing 库自带的横屏声明,改为竖屏 -->
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"

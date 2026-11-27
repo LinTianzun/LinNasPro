@@ -44,7 +44,7 @@ func (s *Server) withWebDAVAuth(next http.Handler) http.Handler {
 			}
 		}
 		if sess == nil {
-			w.Header().Set("WWW-Authenticate", `Basic realm="linNas WebDAV", charset="UTF-8"`)
+			w.Header().Set("WWW-Authenticate", `Basic realm="LinNasPro WebDAV", charset="UTF-8"`)
 			writeErr(w, http.StatusUnauthorized, "需要 WebDAV 账号密码或访问口令")
 			return
 		}

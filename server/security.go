@@ -1401,7 +1401,7 @@ func (s *Server) handleSharePage(w http.ResponseWriter, r *http.Request) {
 
 const sharePageHTML = `<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>linNas 分享</title>
+<title>LinNasPro 分享</title>
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
@@ -1426,7 +1426,7 @@ input{background:#0f1311;border:1px solid #2c332d;color:#e9ece8;border-radius:9p
 .sz{color:#9aa39c;font-size:12px}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 </style></head><body><div class="wrap">
-<div class="head"><div class="logo">L</div><div style="font-weight:700">linNas 分享</div></div>
+<div class="head"><div class="logo">L</div><div style="font-weight:700">LinNasPro 分享</div></div>
 <div id="app" class="card"><div class="muted">加载中…</div></div>
 </div>
 <script>

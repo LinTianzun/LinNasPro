@@ -32,7 +32,7 @@ const timeText = computed(() => fmtTime(props.entry.modTime))
 const sizeText = computed(() => (props.entry.isDir ? '文件夹' : fmtSize(props.entry.size)))
 
 function onDragStart(e: DragEvent) {
-  e.dataTransfer?.setData('application/x-linnas-vpaths', JSON.stringify([props.vpath]))
+  e.dataTransfer?.setData('application/x-linnaspro-vpaths', JSON.stringify([props.vpath]))
   e.dataTransfer!.effectAllowed = 'move'
   emit('dragStart', e)
 }

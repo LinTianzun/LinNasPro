@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-$testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("linnas-backup-test-" + [guid]::NewGuid().ToString("N"))
+$testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("linnaspro-backup-test-" + [guid]::NewGuid().ToString("N"))
 $dataDir = Join-Path $testRoot "source"
 $backupRoot = Join-Path $testRoot "backups"
 $restoreDir = Join-Path $testRoot "restore"

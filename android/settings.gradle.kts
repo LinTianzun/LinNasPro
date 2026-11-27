@@ -18,5 +18,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "linNas"
+rootProject.name = "linNasPro"
 include(":app")

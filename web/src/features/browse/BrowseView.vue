@@ -241,7 +241,7 @@ function openEntry(e: LsEntry) {
 
 // ---------- 内部拖拽移动 ----------
 function onDropTo(vpath: string, e: DragEvent) {
-  const raw = e.dataTransfer?.getData('application/x-linnas-vpaths')
+  const raw = e.dataTransfer?.getData('application/x-linnaspro-vpaths')
   if (!raw) return // 外部文件拖入由整窗处理
   try {
     const vpaths = JSON.parse(raw) as string[]

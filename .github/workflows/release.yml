@@ -43,7 +43,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path ../release | Out-Null
-          go build -trimpath -ldflags "-s -w" -o "../release/linNas-server-${{ steps.versions.outputs.server }}-windows-amd64.exe" .
+          go build -trimpath -ldflags "-s -w" -o "../release/linNasPro-server-${{ steps.versions.outputs.server }}-windows-amd64.exe" .
 
       - uses: actions/setup-java@v4
         with:
@@ -62,7 +62,7 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:KEYSTORE_BASE64)) {
             throw "缺少 secret LINNAS_KEYSTORE_BASE64：正式发布必须使用 release 签名。"
           }
-          $path = Join-Path $env:RUNNER_TEMP "linnas-release.jks"
+          $path = Join-Path $env:RUNNER_TEMP "linnaspro-release.jks"
           [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:KEYSTORE_BASE64))
           "LINNAS_KEYSTORE_FILE=$path" >> $env:GITHUB_ENV
 
@@ -83,7 +83,7 @@ jobs:
         run: |
           $apk = "android/app/build/outputs/apk/release/app-release.apk"
           if (-not (Test-Path $apk)) { throw "未生成 release APK: $apk" }
-          Copy-Item -LiteralPath $apk -Destination "release/linNas-${{ steps.versions.outputs.android }}-release.apk" -Force
+          Copy-Item -LiteralPath $apk -Destination "release/linNasPro-${{ steps.versions.outputs.android }}-release.apk" -Force
           Get-ChildItem release | Where-Object { $_.Extension -in '.exe', '.apk' } | ForEach-Object {
             $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $($_.Name)" | Set-Content -LiteralPath "$($_.FullName).sha256" -Encoding ascii
@@ -92,7 +92,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: linnas-release-${{ github.ref_name }}
+          name: linnaspro-release-${{ github.ref_name }}
           path: release/*
           if-no-files-found: error
 
@@ -100,6 +100,6 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          name: LinNAS ${{ github.ref_name }}
+          name: LinNasPro ${{ github.ref_name }}
           files: release/*
           fail_on_unmatched_files: true

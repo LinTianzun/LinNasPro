@@ -56,6 +56,6 @@ router.beforeEach(async (to) => {
 
 router.afterEach((to) => {
   const meta = to.meta as { title?: string }
-  const base = document.title.split(' · ').pop() ?? 'linNas'
+  const base = document.title.split(' · ').pop() ?? 'LinNasPro'
   document.title = meta.title ? `${meta.title} · ${base}` : base
 })

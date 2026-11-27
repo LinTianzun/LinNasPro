@@ -10,17 +10,17 @@
 -dontwarn kotlinx.coroutines.**
 
 # 应用数据模型（org.json 手动映射；保留便于兼容与排查）
--keep class com.linnas.app.Models { *; }
--keep class com.linnas.app.Models$* { *; }
+-keep class com.linnaspro.app.Models { *; }
+-keep class com.linnaspro.app.Models$* { *; }
 
 # Android 组件入口（manifest 引用；显式兜底）
--keep class com.linnas.app.LinNasApp { *; }
--keep class com.linnas.app.MainActivity { *; }
--keep class com.linnas.app.LoginActivity { *; }
--keep class com.linnas.app.PlayerActivity { *; }
--keep class com.linnas.app.CrashActivity { *; }
--keep class com.linnas.app.transfer.TransferService { *; }
--keep class com.linnas.app.upload.UploadService { *; }
+-keep class com.linnaspro.app.LinNasApp { *; }
+-keep class com.linnaspro.app.MainActivity { *; }
+-keep class com.linnaspro.app.LoginActivity { *; }
+-keep class com.linnaspro.app.PlayerActivity { *; }
+-keep class com.linnaspro.app.CrashActivity { *; }
+-keep class com.linnaspro.app.transfer.TransferService { *; }
+-keep class com.linnaspro.app.upload.UploadService { *; }
 
 # ExoPlayer / Media3
 -keep class androidx.media3.** { *; }

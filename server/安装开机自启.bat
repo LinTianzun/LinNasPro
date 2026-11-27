@@ -1,29 +1,29 @@
 @echo off
-rem linNas install autostart
+rem LinNasPro install autostart
 chcp 936 >nul
-title linNas install autostart
+title LinNasPro install autostart
 set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
 
 if not exist "%STARTUP%" (
-  echo [linNas] Startup folder not found: %STARTUP%
+  echo [LinNasPro] Startup folder not found: %STARTUP%
   pause
   exit /b 1
 )
 
-if not exist "%~dp0start-linnas.bat" (
-  echo [linNas] start-linnas.bat not found next to this script.
+if not exist "%~dp0start-LinNasProPro.bat" (
+  echo [LinNasPro] start-LinNasProPro.bat not found next to this script.
   pause
   exit /b 1
 )
 
 rem VBS launcher: runs the server silently at logon (no console window)
-set "VBS=%STARTUP%\linNas-autostart.vbs"
+set "VBS=%STARTUP%\LinNasProPro-autostart.vbs"
 > "%VBS%" echo Set sh = CreateObject("WScript.Shell")
->> "%VBS%" echo sh.Run """%~dp0start-linnas.bat""", 0, False
+>> "%VBS%" echo sh.Run """%~dp0start-LinNasProPro.bat""", 0, False
 
-echo [linNas] Autostart installed:
+echo [LinNasPro] Autostart installed:
 echo    %VBS%
 echo.
-echo linNas will start automatically when you log in.
+echo LinNasPro will start automatically when you log in.
 echo To remove it, run Ð¶ÔØ¿ª»ú×ÔÆô.bat
 pause

@@ -105,7 +105,7 @@ try {
 var hotspotMu sync.Mutex
 
 func hotspotScriptPath() (string, error) {
-	p := filepath.Join(os.TempDir(), "linnas-hotspot.ps1")
+	p := filepath.Join(os.TempDir(), "linNasPro-hotspot.ps1")
 	if b, err := os.ReadFile(p); err != nil || string(b) != hotspotPS {
 		if err := os.WriteFile(p, []byte(hotspotPS), 0o600); err != nil {
 			return "", err

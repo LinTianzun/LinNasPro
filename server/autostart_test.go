@@ -10,7 +10,7 @@ import (
 // 开机自启脚本的读写与「指向旧 exe」判定。
 
 func TestAutostartScriptRoundTrip(t *testing.T) {
-	exe := `C:\Tools\linNas-server.exe`
+	exe := `C:\Tools\linNasPro-server.exe`
 	script := autostartScript(exe)
 	if got := autostartExeFromScript(script); got != exe {
 		t.Fatalf("解析出的 exe = %q, want %q", got, exe)
@@ -49,9 +49,9 @@ func TestSamePath(t *testing.T) {
 		a, b string
 		want bool
 	}{
-		{`E:\linNas\server\linNas-server.exe`, `e:\LInNAS\server\linNas-server.exe`, true},
-		{`E:\linNas\server\linNas-server.exe`, `E:\linNas\server\linNas.exe`, false},
-		{`E:\linNas\server\..\server\linNas-server.exe`, `E:\linNas\server\linNas-server.exe`, true},
+		{`E:\linNasPro\server\linNasPro-server.exe`, `e:\LINNASPRO\server\linNasPro-server.exe`, true},
+		{`E:\linNasPro\server\linNasPro-server.exe`, `E:\linNasPro\server\linNas-server.exe`, false},
+		{`E:\linNasPro\server\..\server\linNasPro-server.exe`, `E:\linNasPro\server\linNasPro-server.exe`, true},
 		{"", "", false},
 	}
 	for _, c := range cases {
@@ -64,7 +64,7 @@ func TestSamePath(t *testing.T) {
 func TestAutostartSetAtAndTarget(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "Startup", autostartFileName)
-	exe := filepath.Join(dir, "linNas-server.exe")
+	exe := filepath.Join(dir, "linNasPro-server.exe")
 
 	// 开启:写入脚本并可被解析
 	if err := autostartSetAt(p, exe, true); err != nil {
@@ -74,8 +74,8 @@ func TestAutostartSetAtAndTarget(t *testing.T) {
 		t.Fatalf("target = %q, want %q", got, exe)
 	}
 
-	// 指向旧 exe 后再次写入 = 自愈
-	old := filepath.Join(dir, "linNas.exe")
+	// 指向旧 exe 后再次写入 = 自愈(改名前的旧版本 exe)
+	old := filepath.Join(dir, "linNas-server.exe")
 	if err := autostartSetAt(p, old, true); err != nil {
 		t.Fatalf("写入旧路径失败: %v", err)
 	}
@@ -108,5 +108,48 @@ func TestAutostartSetAtRejectsEmpty(t *testing.T) {
 	dir := t.TempDir()
 	if err := autostartSetAt(filepath.Join(dir, autostartFileName), "", true); err == nil {
 		t.Fatal("空 exe 应报错")
+	}
+}
+
+func TestAutostartMigrateLegacyAt(t *testing.T) {
+	dir := t.TempDir()
+	np := filepath.Join(dir, autostartFileName)
+	lp := filepath.Join(dir, legacyAutostartFileName)
+	exe := `E:\linNasPro\server\linNasPro-server.exe`
+
+	// 只有旧脚本:迁移到新文件名,旧脚本删除,内容原样保留(随后由 autostartHeal 改写目标)
+	if err := os.WriteFile(lp, []byte(autostartScript(`E:\linNas\server\linNas-server.exe`)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !autostartMigrateLegacyAt(np, lp) {
+		t.Fatal("只有旧脚本时应发生迁移")
+	}
+	if _, err := os.Stat(lp); !os.IsNotExist(err) {
+		t.Fatalf("旧脚本应被删除: %v", err)
+	}
+	if got := autostartTargetAt(np); got != `E:\linNas\server\linNas-server.exe` {
+		t.Fatalf("迁移后 target = %q", got)
+	}
+
+	// 新脚本已存在:旧脚本被清理,新脚本内容不被覆盖
+	if err := autostartSetAt(np, exe, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lp, []byte(autostartScript(`E:\linNas\server\linNas.exe`)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !autostartMigrateLegacyAt(np, lp) {
+		t.Fatal("新脚本已存在时应清理旧脚本")
+	}
+	if got := autostartTargetAt(np); got != exe {
+		t.Fatalf("新脚本不应被覆盖: target = %q", got)
+	}
+	if _, err := os.Stat(lp); !os.IsNotExist(err) {
+		t.Fatalf("旧脚本应被删除: %v", err)
+	}
+
+	// 旧脚本不存在:无事发生
+	if autostartMigrateLegacyAt(np, lp) {
+		t.Fatal("无旧脚本不应返回 true")
 	}
 }

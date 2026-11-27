@@ -59,7 +59,7 @@ async function submit() {
         <span class="login__led" />
         <span class="login__name">{{ app.serverName }}</span>
       </div>
-      <p class="login__sub">局域网本地云盘 · linNas Web</p>
+      <p class="login__sub">局域网本地云盘 · LinNasPro Web</p>
 
       <p v-if="expired" class="login__notice">登录已过期,请重新登录</p>
 

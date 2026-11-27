@@ -10,18 +10,21 @@ import (
 )
 
 // 开机自启:在 Windows 的启动文件夹里放一个 VBS 脚本,登录时以隐藏窗口
-// 的方式启动 linNas(托盘模式),不会弹出黑色控制台。
-//
-// 与旧的 安装开机自启.bat 使用同一个文件名,二者可互换。
+// 的方式启动 LinNasPro(托盘模式),不会弹出黑色控制台。
 //
 // 启动脚本里写的是**绝对路径**,所以 exe 改名或搬家后脚本会继续指向旧文件,
 // 重开机就跑到旧版本上。因此服务启动时会把指向别处的脚本改写为当前 exe
 // (autostartHeal),`GET /api/autostart` 也会回报 target 与 stale。
 
-const autostartFileName = "linNas-autostart.vbs"
+const autostartFileName = "linNasPro-autostart.vbs"
 
-// autostartPath 返回启动文件夹里脚本的完整路径;非 Windows 返回空串。
-func autostartPath() string {
+// legacyAutostartFileName 是品牌改名前(linNas 时代)的启动脚本名。
+// 升级后首次运行会把旧脚本迁移/清理到新文件名(autostartMigrateLegacy),
+// 避免开机继续拉起旧版本 exe。
+const legacyAutostartFileName = "linNas-autostart.vbs"
+
+// startupDir 返回 Windows 启动文件夹路径;非 Windows 返回空串。
+func startupDir() string {
 	if runtime.GOOS != "windows" {
 		return ""
 	}
@@ -29,7 +32,25 @@ func autostartPath() string {
 	if appdata == "" {
 		return ""
 	}
-	return filepath.Join(appdata, "Microsoft", "Windows", "Start Menu", "Programs", "Startup", autostartFileName)
+	return filepath.Join(appdata, "Microsoft", "Windows", "Start Menu", "Programs", "Startup")
+}
+
+// autostartPath 返回启动文件夹里脚本的完整路径;非 Windows 返回空串。
+func autostartPath() string {
+	d := startupDir()
+	if d == "" {
+		return ""
+	}
+	return filepath.Join(d, autostartFileName)
+}
+
+// legacyAutostartPath 返回改名前旧启动脚本的完整路径;非 Windows 返回空串。
+func legacyAutostartPath() string {
+	d := startupDir()
+	if d == "" {
+		return ""
+	}
+	return filepath.Join(d, legacyAutostartFileName)
 }
 
 // autostartExe 返回当前可执行文件的绝对路径。
@@ -48,9 +69,9 @@ func autostartExe() string {
 //
 // VBScript 里字符串内的双引号要写成两个双引号,所以源码是
 //
-//	sh.Run """C:\path\linNas-server.exe"" -tray", 0, False
+//	sh.Run """C:\path\linNasPro-server.exe"" -tray", 0, False
 //
-// 运行时传给 CreateProcess 的才是 "C:\path\linNas-server.exe" -tray
+// 运行时传给 CreateProcess 的才是 "C:\path\linNasPro-server.exe" -tray
 func autostartScript(exe string) string {
 	return "Set sh = CreateObject(\"WScript.Shell\")\r\n" +
 		"sh.Run \"\"\"" + exe + "\"\" -tray\", 0, False\r\n"
@@ -138,9 +159,16 @@ func autostartSetAt(p, exe string, on bool) error {
 	return os.WriteFile(p, []byte(autostartScript(exe)), 0o644)
 }
 
-// autostartSet 以当前 exe 开启/关闭开机自启。
+// autostartSet 以当前 exe 开启/关闭开机自启;同时清理改名前的旧脚本,
+// 避免启动文件夹里残留 linNas 时代的 linNas-autostart.vbs 被继续拉起。
 func autostartSet(on bool) error {
-	return autostartSetAt(autostartPath(), autostartExe(), on)
+	if err := autostartSetAt(autostartPath(), autostartExe(), on); err != nil {
+		return err
+	}
+	if lp := legacyAutostartPath(); lp != "" {
+		_ = os.Remove(lp)
+	}
+	return nil
 }
 
 // autostartHeal 把指向旧 exe 的启动脚本改写为当前 exe,返回被替换的旧路径。
@@ -154,6 +182,36 @@ func autostartHeal() (string, error) {
 		return old, err
 	}
 	return old, nil
+}
+
+// autostartMigrateLegacyAt 把旧启动脚本 lp 迁移到新路径 np:
+// 只有旧脚本时按原内容写入新路径(随后的 autostartHeal 会把指向旧 exe
+// 的目标改写为当前 exe)并删除旧脚本;新脚本已存在时只删除旧脚本。
+func autostartMigrateLegacyAt(np, lp string) bool {
+	raw, err := os.ReadFile(lp)
+	if err != nil {
+		return false
+	}
+	if _, err := os.Stat(np); err == nil {
+		// 新脚本已存在:旧脚本作废,直接删除。
+		_ = os.Remove(lp)
+		return true
+	}
+	if err := os.WriteFile(np, raw, 0o644); err != nil {
+		return false
+	}
+	_ = os.Remove(lp)
+	return true
+}
+
+// autostartMigrateLegacy 对启动文件夹里的新旧脚本执行上述迁移;非 Windows 无事可做。
+func autostartMigrateLegacy() bool {
+	lp := legacyAutostartPath()
+	np := autostartPath()
+	if lp == "" || np == "" {
+		return false
+	}
+	return autostartMigrateLegacyAt(np, lp)
 }
 
 // handleAutostartGet GET /api/autostart — 开机自启状态

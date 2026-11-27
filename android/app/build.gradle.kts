@@ -26,15 +26,15 @@ val hasReleaseSigning = listOf(
 ).all { it != null }
 
 android {
-    namespace = "com.linnas.app"
+    namespace = "com.linnaspro.app"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.linnas.app"
+        applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 24
-        versionName = "1.8.15"
+        versionCode = 25
+        versionName = "1.8.16"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
