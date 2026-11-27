@@ -1,0 +1,157 @@
+// 文件浏览状态:当前库/路径、条目、排序/筛选/视图模式(持久化)、多选、剪贴板。
+import { defineStore } from 'pinia'
+import * as filesApi from '@/api/modules/files'
+import type { LsEntry } from '@/api/modules/files'
+import { fileKind, type FileKind } from '@/lib/format'
+
+export type SortKey = 'name' | 'size' | 'time'
+export type SortDir = 'asc' | 'desc'
+export type ViewMode = 'list' | 'grid'
+export type TypeFilter = 'all' | FileKind
+
+const LS_KEY = 'linnas_browse_prefs'
+
+interface Prefs {
+  mode: ViewMode
+  sortKey: SortKey
+  sortDir: SortDir
+  typeFilter: TypeFilter
+}
+
+function loadPrefs(): Prefs {
+  try {
+    const raw = localStorage.getItem(LS_KEY)
+    if (raw) {
+      const p = JSON.parse(raw) as Partial<Prefs>
+      return {
+        mode: p.mode === 'grid' ? 'grid' : 'list',
+        sortKey: p.sortKey === 'size' || p.sortKey === 'time' ? p.sortKey : 'name',
+        sortDir: p.sortDir === 'desc' ? 'desc' : 'asc',
+        typeFilter: (p.typeFilter ?? 'all') as TypeFilter,
+      }
+    }
+  } catch {
+    /* 忽略损坏的偏好 */
+  }
+  return { mode: 'list', sortKey: 'name', sortDir: 'asc', typeFilter: 'all' }
+}
+
+function savePrefs(p: Prefs) {
+  localStorage.setItem(LS_KEY, JSON.stringify(p))
+}
+
+export const useBrowseStore = defineStore('browse', {
+  state: () => {
+    const prefs = loadPrefs()
+    return {
+      libId: '',
+      libName: '',
+      path: '', // 虚拟路径,如 /lib1/子目录
+      entries: [] as LsEntry[],
+      loading: false,
+      exists: true,
+      errorMsg: '',
+      /** 当前存储库是否只读(来自 /api/ls 的 lib.readOnly) */
+      readonly: false,
+      mode: prefs.mode,
+      sortKey: prefs.sortKey,
+      sortDir: prefs.sortDir,
+      typeFilter: prefs.typeFilter,
+      /** 多选模式(有选中项时自动进入) */
+      selected: new Set<string>(),
+      clipboard: null as { vpaths: string[]; cut: boolean } | null,
+    }
+  },
+  getters: {
+    isRoot: (s) => !s.path || s.path === `/${s.libId}`,
+    /** 排序 + 类型筛选后的条目(目录优先) */
+    viewEntries: (s) => {
+      const dir = s.sortDir === 'desc' ? -1 : 1
+      const key = s.sortKey
+      const filtered = s.typeFilter === 'all' ? s.entries : s.entries.filter((e) => !e.isDir && fileKind(e.name) === s.typeFilter)
+      return [...filtered].sort((a, b) => {
+        if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
+        let c = 0
+        if (key === 'name') c = a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true })
+        else if (key === 'size') c = a.size - b.size
+        else c = a.modTime - b.modTime
+        return c * dir
+      })
+    },
+    selectedVPaths: (s): string[] => Array.from(s.selected),
+    hasSelection: (s) => s.selected.size > 0,
+  },
+  actions: {
+    setPrefs(patch: Partial<Prefs>) {
+      Object.assign(this.$state, patch)
+      savePrefs({ mode: this.mode, sortKey: this.sortKey, sortDir: this.sortDir, typeFilter: this.typeFilter })
+    },
+
+    async open(libId: string, libName = '', subPath = '') {
+      this.libId = libId
+      this.libName = libName
+      this.path = subPath || `/${libId}`
+      await this.refresh()
+    },
+    async enter(name: string) {
+      if (!this.path) return
+      this.path = `${this.path.replace(/\/$/, '')}/${name}`
+      await this.refresh()
+    },
+    async goUp() {
+      if (this.isRoot) return
+      const i = this.path.lastIndexOf('/')
+      this.path = i <= this.path.indexOf('/', 1) ? `/${this.libId}` : this.path.slice(0, i)
+      await this.refresh()
+    },
+    /** 跳转到指定虚拟路径(面包屑点击)。 */
+    async jump(vpath: string) {
+      if (!vpath || vpath === this.path) return
+      this.path = vpath
+      await this.refresh()
+    },
+    async refresh() {
+      if (!this.path) return
+      this.loading = true
+      this.errorMsg = ''
+      try {
+        const r = await filesApi.ls(this.path)
+        this.exists = r.exists
+        this.readonly = !!r.lib?.readOnly
+        this.libName = r.lib?.name || this.libName
+        this.entries = r.entries
+        // 清掉已不存在的选中项
+        const names = new Set(r.entries.map((e) => e.name))
+        for (const v of Array.from(this.selected)) {
+          if (!names.has(v.split('/').pop() ?? '')) this.selected.delete(v)
+        }
+      } catch (e) {
+        this.exists = false
+        this.entries = []
+        this.errorMsg = e instanceof Error ? e.message : '读取目录失败'
+      } finally {
+        this.loading = false
+      }
+    },
+    joinPath(name: string): string {
+      return `${this.path.replace(/\/$/, '')}/${name}`
+    },
+
+    toggleSelect(vpath: string) {
+      if (this.selected.has(vpath)) this.selected.delete(vpath)
+      else this.selected.add(vpath)
+    },
+    selectAll() {
+      for (const e of this.viewEntries) this.selected.add(this.joinPath(e.name))
+    },
+    clearSelection() {
+      this.selected.clear()
+    },
+
+    copyToClipboard(cut: boolean, vpaths?: string[]) {
+      const list = vpaths ?? this.selectedVPaths
+      if (list.length === 0) return
+      this.clipboard = { vpaths: [...list], cut }
+    },
+  },
+})

@@ -22,7 +22,7 @@ const routes: RouteRecordRaw[] = [
       { path: '', redirect: '/overview' },
       { path: 'overview', component: () => import('@/features/placeholder/PlaceholderView.vue'), meta: { title: '总览', icon: 'home' } },
       { path: 'home', component: () => import('@/features/placeholder/PlaceholderView.vue'), meta: { title: '主页', icon: 'drive' } },
-      { path: 'browse', component: () => import('@/features/placeholder/PlaceholderView.vue'), meta: { title: '文件浏览', icon: 'folder' } },
+      { path: 'browse', component: () => import('@/features/browse/BrowseView.vue'), meta: { title: '文件浏览', icon: 'folder' } },
       { path: 'vault', component: () => import('@/features/placeholder/PlaceholderView.vue'), meta: { title: '隐私保险箱', icon: 'lock' } },
       { path: 'media', component: () => import('@/features/placeholder/PlaceholderView.vue'), meta: { title: '媒体库', icon: 'film' } },
       { path: 'music', component: () => import('@/features/placeholder/PlaceholderView.vue'), meta: { title: '音乐', icon: 'music' } },

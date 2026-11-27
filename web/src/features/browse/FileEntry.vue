@@ -1,0 +1,228 @@
+<script setup lang="ts">
+// 文件条目:列表行 / 网格卡两种形态。网格下图片/视频走服务端缩略图。
+import { computed, ref } from 'vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
+import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
+import type { LsEntry } from '@/api/modules/files'
+import { thumbUrl } from '@/api/modules/files'
+
+const props = withDefaults(
+  defineProps<{
+    entry: LsEntry
+    vpath: string
+    mode?: 'list' | 'grid'
+    selected?: boolean
+    clipboardActive?: boolean
+  }>(),
+  { mode: 'list', selected: false, clipboardActive: false },
+)
+
+const emit = defineEmits<{
+  open: []
+  toggleSelect: []
+  menu: [e: MouseEvent]
+  dragStart: [e: DragEvent]
+  dropOn: [e: DragEvent]
+}>()
+
+const isMedia = computed(() => ['video', 'image'].includes(fileKind(props.entry.name)))
+const thumbFailed = ref(false)
+const thumb = computed(() => (props.mode === 'grid' && isMedia.value && !thumbFailed.value ? thumbUrl(props.vpath, 320) : ''))
+const timeText = computed(() => fmtTime(props.entry.modTime))
+const sizeText = computed(() => (props.entry.isDir ? '文件夹' : fmtSize(props.entry.size)))
+
+function onDragStart(e: DragEvent) {
+  e.dataTransfer?.setData('application/x-linnas-vpaths', JSON.stringify([props.vpath]))
+  e.dataTransfer!.effectAllowed = 'move'
+  emit('dragStart', e)
+}
+function onDrop(e: DragEvent) {
+  e.preventDefault()
+  emit('dropOn', e)
+}
+function allowDrop(e: DragEvent) {
+  if (props.entry.isDir) e.preventDefault()
+}
+</script>
+
+<template>
+  <!-- 列表行 -->
+  <div
+    v-if="mode === 'list'"
+    class="fe"
+    :class="{ 'fe--selected': selected, 'fe--cut': clipboardActive }"
+    draggable="true"
+    @dragstart="onDragStart"
+    @dragover="allowDrop"
+    @drop="onDrop"
+    @click="emit('open')"
+  >
+    <button class="fe__check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
+      <LnIcon :name="selected ? 'check-square' : 'check-square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
+    </button>
+    <span class="fe__ic" :class="entry.isDir ? 'fe__ic--dir' : ''">
+      <LnIcon :name="fileIcon(entry.name, entry.isDir)" :size="18" />
+    </span>
+    <span class="fe__name">{{ entry.name }}</span>
+    <span class="fe__meta">{{ sizeText }}</span>
+    <span class="fe__meta fe__time">{{ timeText }}</span>
+    <button class="fe__more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
+      <LnIcon name="list" :size="16" />
+    </button>
+  </div>
+
+  <!-- 网格卡 -->
+  <div
+    v-else
+    class="feg"
+    :class="{ 'feg--selected': selected, 'feg--cut': clipboardActive }"
+    draggable="true"
+    @dragstart="onDragStart"
+    @dragover="allowDrop"
+    @drop="onDrop"
+    @click="emit('open')"
+  >
+    <div class="feg__thumb">
+      <img v-if="thumb" :src="thumb" loading="lazy" alt="" @error="thumbFailed = true">
+      <LnIcon v-else :name="fileIcon(entry.name, entry.isDir)" :size="34" />
+      <button class="feg__check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
+        <LnIcon name="check-square" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
+      </button>
+      <button class="feg__more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
+        <LnIcon name="list" :size="15" />
+      </button>
+    </div>
+    <div class="feg__label">
+      <span class="feg__name" :title="entry.name">{{ entry.name }}</span>
+      <span class="feg__meta">{{ sizeText }} · {{ timeText }}</span>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.fe {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 52px;
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+.fe:hover { background: var(--l-surface-high); }
+.fe--selected { background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
+.fe--cut { opacity: 0.55; }
+
+.fe__check { color: var(--l-text-dim); display: inline-flex; }
+.fe__check-on { color: var(--l-primary); }
+.fe__check-off { opacity: 0.35; }
+.fe:hover .fe__check-off { opacity: 0.8; }
+
+.fe__ic {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+  flex: none;
+}
+.fe__ic--dir { color: var(--l-primary); }
+.fe__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-md);
+}
+.fe__meta {
+  flex: none;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.fe__time { width: 96px; text-align: right; }
+.fe__more {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+}
+.fe__more:hover { color: var(--l-text); background: var(--l-outline); }
+
+/* 网格 */
+.feg {
+  display: flex;
+  flex-direction: column;
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+.feg:hover { border-color: var(--l-primary); }
+.feg--selected { border-color: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
+.feg--cut { opacity: 0.55; }
+
+.feg__thumb {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+}
+.feg__thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.feg__check {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  color: var(--l-text);
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--l-ink) 45%, transparent);
+}
+.feg__more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  color: var(--l-text);
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--l-ink) 45%, transparent);
+}
+.feg__label {
+  padding: var(--sp-2) var(--sp-2) var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.feg__name {
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feg__meta {
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+}
+</style>

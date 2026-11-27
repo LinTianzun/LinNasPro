@@ -4,16 +4,17 @@ LinNAS 的 Web 管理端正在从「无构建的原生 JS 单文件」(`server/u
 
 ## 当前状态
 
-**P0(地基)已交付** — 见 [CHANGELOG](../CHANGELOG.md) 的「Web 管理端」章节:
+**P0(地基)与 P1(文件浏览)已交付** — 见 [CHANGELOG](../CHANGELOG.md) 的「Web 管理端」章节:
 
 - 工程脚手架(Vue 3 + Vite 7 + TS + Vue Router hash 模式 + Pinia)
 - 六主题 token(`src/styles/tokens.css`,色值逐字取自 Android `colors.xml`)+ 主题切换
-- 自研组件库核心件(`src/components/ui/`):LnBtn / LnCard / LnInput / LnField / LnModal / LnDrawer / LnChip / LnEmptyState / LnSpinner / LnToastHost / LnIcon(图标全量移植旧版)
-- API 客户端(`src/api/client.ts`):`X-Token` 头鉴权(修复旧版 token 进 URL),401 统一处理
+- 自研组件库核心件(`src/components/ui/`):LnBtn / LnCard / LnInput / LnField / LnModal / LnDrawer / LnChip / LnMenu / LnEmptyState / LnSpinner / LnToastHost / LnIcon(图标全量移植旧版)
+- API 客户端(`src/api/client.ts`):`X-Token` 头鉴权(修复旧版 token 进 URL),401 统一处理,原始字节上传
 - 登录页(多用户账号密码 / 单用户访问口令双模式)
 - 路由骨架(14 视图)+ 应用壳(顶栏 / 分组侧栏 / 移动端抽屉 / 锁屏罩层)
+- **P1 文件浏览**(`/browse`):列表 / 网格(缩略图)、面包屑、排序 / 类型筛选、新建 / 重命名 / 删除、移动 / 复制(目标目录选择器)、内部拖拽移动、多选批量操作、单文件与 Zip 打包下载、**分块上传管理器**(`lib/uploader.ts`:5MiB 分块 / 3 并发 / 暂停续传 / 409 对齐 / 指数退避)+ 上传中心面板、整窗拖入上传、服务器目录选择器与添加存储库(管理员)
 
-**待办**:P1 文件浏览 → P2 媒体与播放 → P3 音乐与安全视图 → P4 管理与分析 → P5 切换内嵌 dist。
+**待办**:P2 媒体与播放 → P3 音乐与安全视图 → P4 管理与分析 → P5 切换内嵌 dist。
 
 ## 开发
 
@@ -37,11 +38,13 @@ web/src/
 ├─ api/client.ts            # fetch 封装:X-Token、401、错误对象
 ├─ api/modules/             # 按域 typed 接口(system / auth / …)
 ├─ stores/                  # Pinia:auth(会话/锁屏) ui(主题) app(服务信息/连接) toast
-├─ lib/                     # 纯 TS(可测):icons(图标表) format(格式化)
+├─ lib/                     # 纯 TS(可测):icons(图标表) format(格式化) speedmeter(测速) uploader(分块上传引擎)
 ├─ components/ui/           # 自研组件库
 ├─ components/layout/       # AppLayout / TopBar / SideNav / LockOverlay
+├─ components/upload/       # UploadPanel 上传中心面板
 ├─ features/login/          # 登录页
-├─ features/placeholder/    # P0 占位视图(P1~P4 逐个替换)
+├─ features/browse/         # 文件浏览(BrowseView / Breadcrumb / FileEntry / SelectionBar / 目录选择器)
+├─ features/placeholder/    # 占位视图(P2~P4 逐个替换)
 ├─ router.ts                # hash 路由 + 登录守卫
 └─ main.ts                  # 入口(pinia → 主题初始化 → router)
 ```

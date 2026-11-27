@@ -45,3 +45,7 @@ export function authMe(): Promise<AuthMe> {
 export function libs(): Promise<Library[]> {
   return api('/api/libs')
 }
+
+export function addLib(name: string, path: string): Promise<unknown> {
+  return api('/api/libs', { method: 'POST', body: { name, path } })
+}

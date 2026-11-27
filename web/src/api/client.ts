@@ -15,6 +15,9 @@ export interface ApiOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
   /** JSON body;传对象自动序列化并带 Content-Type */
   body?: unknown
+  /** 原始请求体(如分块上传的字节),绕过 JSON 序列化 */
+  rawBody?: BodyInit
+  contentType?: string
   signal?: AbortSignal
 }
 
@@ -47,10 +50,13 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   const tok = bridge.getToken()
   if (tok) headers['X-Token'] = tok
-  let body: string | undefined
-  if (opts.body !== undefined) {
+  let reqBody: BodyInit | undefined
+  if (opts.rawBody !== undefined) {
+    reqBody = opts.rawBody
+    headers['Content-Type'] = opts.contentType ?? 'application/octet-stream'
+  } else if (opts.body !== undefined) {
     headers['Content-Type'] = 'application/json'
-    body = JSON.stringify(opts.body)
+    reqBody = JSON.stringify(opts.body)
   }
 
   let res: Response
@@ -58,7 +64,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
     res = await fetch(path, {
       method: opts.method ?? 'GET',
       headers,
-      body,
+      body: reqBody,
       signal: opts.signal,
     })
   } catch (e) {

@@ -1,17 +1,55 @@
 <script setup lang="ts">
 // 侧栏导航:分组与旧版一致(总览 / 存储库 / 媒体 / 存储 / 设备与网络 / 分享与管理)。
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnModal from '@/components/ui/LnModal.vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
+import LnField from '@/components/ui/LnField.vue'
+import LnInput from '@/components/ui/LnInput.vue'
+import DirPickModal from '@/features/browse/DirPickModal.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { toast } from '@/stores/toast'
+import { addLib } from '@/api/modules/system'
 
 const props = defineProps<{ mobile?: boolean }>()
 
 const app = useAppStore()
 const auth = useAuthStore()
-const route = useRoute()
+const router = useRouter()
+
+// 添加存储库(admin):先选服务器目录,再命名
+const addOpen = ref(false)
+const addPath = ref('')
+const nameOpen = ref(false)
+const addName = ref('')
+const addBusy = ref(false)
+
+function onPickedPath(p: string) {
+  addPath.value = p
+  addOpen.value = false
+  addName.value = p.split(/[\\/]/).filter(Boolean).pop() ?? ''
+  nameOpen.value = true
+}
+
+async function confirmAddLib() {
+  const path = addPath.value.trim()
+  if (!path || addBusy.value) return
+  addBusy.value = true
+  try {
+    await addLib(addName.value.trim() || path.split(/[\\/]/).filter(Boolean).pop() || '新目录', path)
+    addOpen.value = false
+    addPath.value = ''
+    addName.value = ''
+    toast('存储库已添加', 'ok')
+    await app.refreshLibs()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '添加失败', 'err')
+  } finally {
+    addBusy.value = false
+  }
+}
 
 interface NavItem {
   to: string
@@ -70,14 +108,26 @@ const showGroup = (items: NavItem[]) => items.filter((i) => i.show !== false)
 
 function isActive(to: string): boolean {
   const [path, query] = to.split('?')
-  if (route.path !== path) return false
-  if (!query) return route.query.lib === undefined || route.query.lib === ''
+  if (routePath() !== path) return false
+  if (!query) return routeQuery().lib === undefined || routeQuery().lib === ''
   const [, q] = query.split('=')
-  return route.query.lib === q
+  return routeQuery().lib === q
+}
+
+// 避免在 <script setup> 顶层引入 useRoute 后的响应丢失,这里用 router.currentRoute
+function routePath(): string {
+  return router.currentRoute.value.path
+}
+function routeQuery(): Record<string, unknown> {
+  return router.currentRoute.value.query as Record<string, unknown>
 }
 
 function onAddLib() {
-  toast('添加存储库将在后续版本提供(施工中)', 'info')
+  if (!auth.isAdmin) {
+    toast('添加存储库仅管理员可用', 'err')
+    return
+  }
+  addOpen.value = true
 }
 </script>
 
@@ -104,6 +154,18 @@ function onAddLib() {
       <span v-if="app.version">linNas {{ app.version }}</span>
       <span v-else>linNas</span>
     </div>
+
+    <!-- 添加存储库 -->
+    <DirPickModal :open="addOpen" @update:open="addOpen = $event" @confirm="onPickedPath" />
+    <LnModal v-model="nameOpen" title="存储库名称" width="380px">
+      <LnField label="显示名称" hint="留空则使用目录名">
+        <LnInput v-model="addName" placeholder="例如:H盘 / 电影库" @enter="confirmAddLib" />
+      </LnField>
+      <template #footer>
+        <LnBtn variant="ghost" @click="nameOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :loading="addBusy" @click="confirmAddLib">添加</LnBtn>
+      </template>
+    </LnModal>
   </nav>
 </template>
 

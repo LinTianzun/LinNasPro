@@ -1,6 +1,6 @@
 # LinNAS — 本地云盘/NAS 方案与版本路线图
 
-> 当前组件版本（2026-11-27）：Windows 服务端 **1.8.5**；Android 客户端 **1.8.15**（`versionCode` 24）；Web 管理端 **0.1.0**（Vue 3 重构中，P0 已交付）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-27）：Windows 服务端 **1.8.5**；Android 客户端 **1.8.15**（`versionCode` 24）；Web 管理端 **0.2.0**（Vue 3 重构中，P0/P1 已交付）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 

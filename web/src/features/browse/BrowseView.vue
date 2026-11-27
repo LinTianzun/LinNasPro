@@ -1,0 +1,681 @@
+<script setup lang="ts">
+// 文件浏览:列表/网格、面包屑、排序筛选、多选批量操作、内部拖拽移动、
+// 整窗拖入上传、分块上传管理器、新建/改名/删除/详情、目标目录选择。
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import LnBtn from '@/components/ui/LnBtn.vue'
+import LnChip from '@/components/ui/LnChip.vue'
+import LnField from '@/components/ui/LnField.vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
+import LnInput from '@/components/ui/LnInput.vue'
+import LnMenu, { type MenuItem } from '@/components/ui/LnMenu.vue'
+import LnModal from '@/components/ui/LnModal.vue'
+import LnSpinner from '@/components/ui/LnSpinner.vue'
+import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import Breadcrumb from './Breadcrumb.vue'
+import FileEntry from './FileEntry.vue'
+import SelectionBar from './SelectionBar.vue'
+import FolderPickModal from './FolderPickModal.vue'
+import { useBrowseStore } from '@/stores/browse'
+import { useUploadStore } from '@/stores/upload'
+import { toast } from '@/stores/toast'
+import * as filesApi from '@/api/modules/files'
+import type { LsEntry } from '@/api/modules/files'
+import { fmtSize } from '@/lib/format'
+
+const route = useRoute()
+const store = useBrowseStore()
+const up = useUploadStore()
+
+// ---------- 路由同步 ----------
+watch(
+  () => ({ lib: route.query.lib as string, path: (route.query.path as string) ?? '' }),
+  (q) => {
+    if (q.lib && q.lib !== store.libId) void store.open(q.lib, '', q.path)
+  },
+  { immediate: true },
+)
+
+// ---------- 工具栏 ----------
+const sortMenuOpen = ref(false)
+const names: Record<string, string> = { name: '名称', size: '大小', time: '时间' }
+const sortLabel = computed(() => `${names[store.sortKey]} ${store.sortDir === 'asc' ? '↑' : '↓'}`)
+const sortItems = computed<MenuItem[]>(() =>
+  (['name', 'size', 'time'] as const).flatMap((k) => [
+    { key: `${k}-asc`, label: `${names[k]} 升序`, icon: store.sortKey === k && store.sortDir === 'asc' ? 'check' : '' },
+    { key: `${k}-desc`, label: `${names[k]} 降序`, icon: store.sortKey === k && store.sortDir === 'desc' ? 'check' : '' },
+  ]),
+)
+
+function onSort(key: string) {
+  const [k, d] = key.split('-') as ['name' | 'size' | 'time', 'asc' | 'desc']
+  store.setPrefs({ sortKey: k, sortDir: d })
+}
+
+const FILTERS: { key: 'all' | 'video' | 'image' | 'audio' | 'doc' | 'archive'; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'video', label: '视频' },
+  { key: 'image', label: '图片' },
+  { key: 'audio', label: '音频' },
+  { key: 'doc', label: '文档' },
+  { key: 'archive', label: '压缩包' },
+]
+
+// ---------- 弹窗状态 ----------
+const mkdirOpen = ref(false)
+const mkdirName = ref('')
+const renameOpen = ref(false)
+const renameValue = ref('')
+const renameVPath = ref('')
+const deleteOpen = ref(false)
+const deleteList = ref<string[]>([])
+const pickMode = ref<'move' | 'copy' | null>(null)
+const infoVPath = ref('')
+const infoOpen = ref(false)
+const infoData = ref<filesApi.InfoResult | null>(null)
+/** 行内浮动菜单(定位到点击处) */
+const rowMenu = ref<{ entry: LsEntry; x: number; y: number } | null>(null)
+
+function onRowMenu(e: LsEntry, ev: MouseEvent) {
+  const x = Math.min(ev.clientX, window.innerWidth - 170)
+  const y = Math.min(ev.clientY, window.innerHeight - 40 * rowMenuItems(e).length - 16)
+  rowMenu.value = { entry: e, x, y }
+}
+
+function closeRowMenu() {
+  rowMenu.value = null
+}
+
+function onMenuSelect(key: string) {
+  const e = rowMenu.value?.entry
+  closeRowMenu()
+  if (!e) return
+  const vp = store.joinPath(e.name)
+  switch (key) {
+    case 'download':
+      location.href = filesApi.rawDownloadUrl(vp)
+      break
+    case 'zip':
+      location.href = filesApi.zipUrl([vp], e.isDir ? e.name : '下载')
+      break
+    case 'rename':
+      renameVPath.value = vp
+      renameValue.value = e.name
+      renameOpen.value = true
+      break
+    case 'move':
+      pickMode.value = 'move'
+      if (!store.selected.has(vp)) store.clearSelection()
+      store.selected.add(vp)
+      break
+    case 'copy':
+      pickMode.value = 'copy'
+      if (!store.selected.has(vp)) store.clearSelection()
+      store.selected.add(vp)
+      break
+    case 'delete':
+      deleteList.value = [vp]
+      deleteOpen.value = true
+      break
+    case 'info':
+      openInfo(vp)
+      break
+  }
+}
+
+function rowMenuItems(e: LsEntry): MenuItem[] {
+  return [
+    ...(e.isDir ? [] : [{ key: 'download', label: '下载', icon: 'download' }]),
+    { key: 'zip', label: e.isDir ? '打包下载' : 'Zip 下载', icon: 'archive' },
+    ...(store.readonly
+      ? []
+      : [
+          { key: 'rename', label: '重命名', icon: 'edit' },
+          { key: 'move', label: '移动到…', icon: 'move' },
+          { key: 'copy', label: '复制到…', icon: 'copy' },
+          { key: 'delete', label: '删除', icon: 'trash', danger: true },
+        ]),
+    { key: 'info', label: '详情', icon: 'info' },
+  ]
+}
+
+function onDragStart(_e: LsEntry, _ev: DragEvent) {
+  /* 拖拽数据由 FileEntry 自行写入 dataTransfer */
+}
+
+async function openInfo(vp: string) {
+  infoVPath.value = vp
+  infoData.value = null
+  infoOpen.value = true
+  try {
+    infoData.value = await filesApi.info(vp)
+  } catch {
+    infoData.value = null
+  }
+}
+
+// ---------- 写操作 ----------
+async function doMkdir() {
+  const name = mkdirName.value.trim()
+  if (!name) return
+  try {
+    await filesApi.mkdir(store.joinPath(name))
+    mkdirOpen.value = false
+    mkdirName.value = ''
+    toast('已创建文件夹', 'ok')
+    await store.refresh()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '创建失败', 'err')
+  }
+}
+
+async function doRename() {
+  const name = renameValue.value.trim()
+  if (!name || !renameVPath.value) return
+  try {
+    await filesApi.rename(renameVPath.value, name)
+    renameOpen.value = false
+    toast('已重命名', 'ok')
+    await store.refresh()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '重命名失败', 'err')
+  }
+}
+
+async function doDelete() {
+  const list = [...deleteList.value]
+  deleteOpen.value = false
+  const errs: string[] = []
+  for (const vp of list) {
+    try {
+      await filesApi.remove(vp)
+    } catch (e) {
+      errs.push(`${vp.split('/').pop()}: ${e instanceof Error ? e.message : '失败'}`)
+    }
+  }
+  if (errs.length === 0) toast(`已删除 ${list.length} 项(进回收站)`, 'ok')
+  else toast(errs.slice(0, 3).join(';'), 'err')
+  store.clearSelection()
+  deleteList.value = []
+  await store.refresh()
+}
+
+async function onPickConfirm(dest: string) {
+  const mode = pickMode.value
+  const vpaths = store.selectedVPaths
+  pickMode.value = null
+  if (!mode || vpaths.length === 0) return
+  try {
+    const r = mode === 'move' ? await filesApi.move(vpaths, dest) : await filesApi.copy(vpaths, dest)
+    if (r.errors.length === 0) toast(`${mode === 'move' ? '移动' : '复制'}完成:${r.count} 项`, 'ok')
+    else toast(`${mode === 'move' ? '移动' : '复制'}:${r.count} 项成功,${r.errors.length} 项失败`, r.count > 0 ? 'info' : 'err')
+    store.clearSelection()
+    await store.refresh()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '操作失败', 'err')
+  }
+}
+
+// ---------- 打开条目 ----------
+function openEntry(e: LsEntry) {
+  if (e.isDir) {
+    void store.enter(e.name)
+  } else {
+    toast('文件预览将在 P2(媒体与播放)阶段提供,可先通过菜单下载', 'info')
+  }
+}
+
+// ---------- 内部拖拽移动 ----------
+function onDropTo(vpath: string, e: DragEvent) {
+  const raw = e.dataTransfer?.getData('application/x-linnas-vpaths')
+  if (!raw) return // 外部文件拖入由整窗处理
+  try {
+    const vpaths = JSON.parse(raw) as string[]
+    const self = vpaths.some((v) => vpath.startsWith(v + '/') || v === vpath)
+    if (self) return
+    void filesApi
+      .move(vpaths, vpath)
+      .then((r) => {
+        if (r.errors.length === 0) toast(`已移动 ${r.count} 项`, 'ok')
+        else toast(`移动:${r.count} 成功 / ${r.errors.length} 失败`, r.count > 0 ? 'info' : 'err')
+        void store.refresh()
+      })
+      .catch((err) => toast(err instanceof Error ? err.message : '移动失败', 'err'))
+  } catch {
+    /* 忽略非法数据 */
+  }
+}
+
+// ---------- 整窗拖入上传 ----------
+let dragDepth = 0
+function onDragEnter(e: DragEvent) {
+  if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return
+  dragDepth++
+  up.setDrop(true)
+}
+function onDragLeave() {
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (dragDepth === 0) up.setDrop(false)
+}
+function onDragOver(e: DragEvent) {
+  e.preventDefault()
+}
+function onDrop(e: DragEvent) {
+  e.preventDefault()
+  dragDepth = 0
+  up.setDrop(false)
+  const fs = e.dataTransfer?.files
+  if (fs && fs.length > 0 && store.path && !store.readonly) {
+    up.addFiles(fs, store.path)
+  }
+}
+onMounted(() => {
+  window.addEventListener('dragenter', onDragEnter)
+  window.addEventListener('dragleave', onDragLeave)
+  window.addEventListener('dragover', onDragOver)
+  window.addEventListener('drop', onDrop)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('dragenter', onDragEnter)
+  window.removeEventListener('dragleave', onDragLeave)
+  window.removeEventListener('dragover', onDragOver)
+  window.removeEventListener('drop', onDrop)
+  up.setDrop(false)
+})
+
+// ---------- 上传按钮 ----------
+const fileInput = ref<HTMLInputElement | null>(null)
+function pickFiles() {
+  fileInput.value?.click()
+}
+function onFilesChosen(ev: Event) {
+  const input = ev.target as HTMLInputElement
+  if (input.files && input.files.length > 0) up.addFiles(input.files, store.path)
+  input.value = ''
+}
+
+/** 多选 Zip 打包下载 */
+function downloadZipSelection() {
+  location.href = filesApi.zipUrl(store.selectedVPaths, store.libName || '下载')
+}
+
+const showList = computed(() => store.exists && store.viewEntries.length > 0)
+</script>
+
+<template>
+  <div class="browse">
+    <!-- 头部:面包屑 + 工具栏 -->
+    <div class="browse__head">
+      <Breadcrumb
+        v-if="store.libId"
+        :path="store.path"
+        :lib-name="store.libName"
+        @navigate="(vp) => store.jump(vp)"
+        @drop-on="(e, vp) => onDropTo(vp, e)"
+      />
+
+      <div v-if="store.libId" class="browse__tools">
+        <div class="browse__filters">
+          <LnChip
+            v-for="f in FILTERS"
+            :key="f.key"
+            :active="store.typeFilter === f.key"
+            clickable
+            @click="store.setPrefs({ typeFilter: f.key })"
+          >
+            {{ f.label }}
+          </LnChip>
+        </div>
+
+        <div class="browse__ops">
+          <LnMenu :items="sortItems" :open="sortMenuOpen" @update:open="sortMenuOpen = $event" @select="onSort">
+            <LnBtn variant="tonal" size="sm" icon="arrow-down">{{ sortLabel }}</LnBtn>
+          </LnMenu>
+
+          <div class="browse__viewtoggle">
+            <button
+              class="browse__vt"
+              :class="{ 'browse__vt--on': store.mode === 'list' }"
+              type="button"
+              title="列表"
+              @click="store.setPrefs({ mode: 'list' })"
+            >
+              <LnIcon name="list" :size="16" />
+            </button>
+            <button
+              class="browse__vt"
+              :class="{ 'browse__vt--on': store.mode === 'grid' }"
+              type="button"
+              title="网格"
+              @click="store.setPrefs({ mode: 'grid' })"
+            >
+              <LnIcon name="grid" :size="16" />
+            </button>
+          </div>
+
+          <LnBtn v-if="!store.readonly" variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
+          <LnBtn v-if="!store.readonly" variant="primary" size="sm" icon="upload" @click="pickFiles">上传</LnBtn>
+          <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
+        </div>
+      </div>
+    </div>
+
+    <!-- 内容 -->
+    <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
+    <template v-else>
+      <LnEmptyState
+        v-if="!store.libId"
+        icon="drive"
+        title="从左侧选择一个存储库"
+        hint="侧栏「存储库」分组下列出了服务端已添加的目录。"
+      />
+      <LnEmptyState v-else-if="!store.exists" icon="info" title="目录不存在" :hint="store.errorMsg">
+        <LnBtn variant="tonal" size="sm" icon="chevron-left" @click="store.goUp()">返回上一级</LnBtn>
+      </LnEmptyState>
+      <LnEmptyState
+        v-else-if="!showList"
+        icon="folder"
+        :title="store.typeFilter === 'all' ? '这里是空的' : '该类型下没有文件'"
+        :hint="store.typeFilter === 'all' ? '把文件拖进页面即可上传' : '换个筛选类型试试'"
+      >
+        <LnBtn v-if="!store.readonly" variant="primary" size="sm" icon="upload" @click="pickFiles">上传文件</LnBtn>
+      </LnEmptyState>
+
+      <template v-else>
+        <!-- 列表 -->
+        <div v-if="store.mode === 'list'" class="browse__list">
+          <FileEntry
+            v-for="e in store.viewEntries"
+            :key="e.name"
+            :entry="e"
+            :vpath="store.joinPath(e.name)"
+            mode="list"
+            :selected="store.selected.has(store.joinPath(e.name))"
+            :clipboard-active="false"
+            @open="openEntry(e)"
+            @toggle-select="store.toggleSelect(store.joinPath(e.name))"
+            @menu="(ev) => onRowMenu(e, ev)"
+            @drag-start="onDragStart(e, $event)"
+          />
+        </div>
+
+        <!-- 网格 -->
+        <div v-else class="browse__grid">
+          <FileEntry
+            v-for="e in store.viewEntries"
+            :key="e.name"
+            :entry="e"
+            :vpath="store.joinPath(e.name)"
+            mode="grid"
+            :selected="store.selected.has(store.joinPath(e.name))"
+            @open="openEntry(e)"
+            @toggle-select="store.toggleSelect(store.joinPath(e.name))"
+            @menu="(ev) => onRowMenu(e, ev)"
+            @drag-start="onDragStart(e, $event)"
+          />
+        </div>
+
+        <!-- 目录统计 -->
+        <p class="browse__stats">
+          {{ store.viewEntries.length }} 项 ·
+          {{ fmtSize(store.viewEntries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0)) }}
+        </p>
+      </template>
+    </template>
+
+    <!-- 行内浮动菜单(定位到点击处) -->
+    <Teleport to="body">
+      <div v-if="rowMenu" class="rowmenu-mask" @click="closeRowMenu" @contextmenu.prevent="closeRowMenu">
+        <div class="rowmenu" :style="{ left: `${rowMenu.x}px`, top: `${rowMenu.y}px` }">
+          <button
+            v-for="it in rowMenuItems(rowMenu.entry)"
+            :key="it.key"
+            class="rowmenu__item"
+            :class="{ 'rowmenu__item--danger': it.danger, 'rowmenu__item--disabled': it.disabled }"
+            type="button"
+            @click.stop="closeRowMenu(); onMenuSelect(it.key)"
+          >
+            <LnIcon v-if="it.icon" :name="it.icon" :size="15" />
+            <span>{{ it.label }}</span>
+          </button>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- 多选操作栏 -->
+    <SelectionBar
+      v-if="store.hasSelection"
+      :count="store.selected.size"
+      :can-write="!store.readonly"
+      @move="pickMode = 'move'"
+      @copy="pickMode = 'copy'"
+      @zip="downloadZipSelection"
+      @remove="deleteList = store.selectedVPaths; deleteOpen = true"
+      @clear="store.clearSelection()"
+    />
+
+    <!-- 新建文件夹 -->
+    <LnModal v-model="mkdirOpen" title="新建文件夹" width="380px">
+      <LnField label="名称">
+        <LnInput v-model="mkdirName" placeholder="输入文件夹名称" @enter="doMkdir" />
+      </LnField>
+      <template #footer>
+        <LnBtn variant="ghost" @click="mkdirOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :disabled="!mkdirName.trim()" @click="doMkdir">创建</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 重命名 -->
+    <LnModal v-model="renameOpen" title="重命名" width="380px">
+      <LnField label="新名称">
+        <LnInput v-model="renameValue" placeholder="输入新名称" @enter="doRename" />
+      </LnField>
+      <template #footer>
+        <LnBtn variant="ghost" @click="renameOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :disabled="!renameValue.trim()" @click="doRename">确定</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 删除确认 -->
+    <LnModal v-model="deleteOpen" title="确认删除" width="420px">
+      <p class="browse__deltext">
+        将把以下 {{ deleteList.length }} 项移入<b>回收站</b>:
+      </p>
+      <ul class="browse__dellist">
+        <li v-for="vp in deleteList.slice(0, 8)" :key="vp">{{ vp.split('/').pop() }}</li>
+        <li v-if="deleteList.length > 8" class="browse__delmore">…等 {{ deleteList.length }} 项</li>
+      </ul>
+      <template #footer>
+        <LnBtn variant="ghost" @click="deleteOpen = false">取消</LnBtn>
+        <LnBtn variant="danger" @click="doDelete">删除</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 目标目录选择(移动/复制) -->
+    <FolderPickModal :open="pickMode !== null" @update:open="(v) => (pickMode = v ? pickMode : null)" @confirm="onPickConfirm" />
+
+    <!-- 详情 -->
+    <LnModal :model-value="infoOpen" :title="infoData?.name ?? '详情'" width="420px" @update:model-value="infoOpen = $event">
+      <div v-if="infoData" class="browse__info">
+        <div class="browse__info-row"><span>类型</span><span>{{ infoData.isDir ? '文件夹' : '文件' }}</span></div>
+        <div class="browse__info-row"><span>大小</span><span>{{ fmtSize(infoData.size) }}</span></div>
+        <div class="browse__info-row"><span>修改时间</span><span>{{ new Date(infoData.modTime * 1000).toLocaleString('zh-CN') }}</span></div>
+        <div class="browse__info-row"><span>路径</span><span class="browse__info-path">{{ infoVPath }}</span></div>
+      </div>
+      <LnSpinner v-else class="browse__loading" />
+    </LnModal>
+
+    <!-- 外部文件拖入遮罩 -->
+    <Teleport to="body">
+      <div v-if="up.dropActive" class="dropmask">
+        <div class="dropmask__card">
+          <LnIcon name="upload" :size="40" />
+          <p>松开以上传到当前目录</p>
+        </div>
+      </div>
+    </Teleport>
+  </div>
+</template>
+
+<style scoped>
+.browse {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 60vh;
+}
+.browse__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.browse__tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+.browse__filters {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.browse__ops {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.browse__viewtoggle {
+  display: inline-flex;
+  background: var(--l-surface-high);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.browse__vt {
+  width: 36px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--l-text-dim);
+}
+.browse__vt--on { background: var(--l-primary); color: var(--l-on-primary); }
+
+.browse__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.browse__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--sp-3);
+}
+.browse__stats {
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+
+/* 行内浮动菜单 */
+.rowmenu-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+}
+.rowmenu {
+  position: fixed;
+  min-width: 150px;
+  padding: var(--sp-1);
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--l-ink) 40%, transparent);
+}
+.rowmenu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  color: var(--l-text);
+  text-align: left;
+}
+.rowmenu__item:hover { background: var(--l-surface-high); }
+.rowmenu__item--danger { color: var(--l-danger); }
+.rowmenu__item--danger:hover { background: color-mix(in srgb, var(--l-danger) 12%, transparent); }
+.rowmenu__item--disabled { opacity: 0.45; }
+
+.browse__loading {
+  align-self: center;
+  margin: var(--sp-8) 0;
+}
+.browse__more {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+}
+.browse__more:hover { color: var(--l-text); background: var(--l-outline); }
+
+.browse__deltext {
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+}
+.browse__dellist {
+  margin-top: var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  max-height: 200px;
+  overflow-y: auto;
+}
+.browse__delmore { color: var(--l-text-dim); }
+
+.browse__info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.browse__info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--fs-sm);
+}
+.browse__info-row > span:first-child { color: var(--l-text-dim); flex: none; }
+.browse__info-row > span:last-child { text-align: right; word-break: break-all; }
+.browse__info-path { font-size: var(--fs-xs); color: var(--l-text-dim); }
+
+.dropmask {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--l-ink) 72%, transparent);
+  pointer-events: none;
+}
+.dropmask__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-8) var(--sp-8);
+  border: 2px dashed var(--l-primary);
+  border-radius: var(--radius-xl);
+  background: var(--l-surface);
+  color: var(--l-primary);
+  font-size: var(--fs-lg);
+}
+</style>

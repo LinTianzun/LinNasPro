@@ -9,7 +9,7 @@
 |---|---|---|
 | Windows 服务端 | 1.8.5 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.15（versionCode 24） | `android/app/build.gradle.kts` |
-| Web 管理端（重构中） | 0.1.0 | `web/package.json` 的 `version` |
+| Web 管理端（重构中） | 0.2.0 | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -18,17 +18,18 @@
   - Android：连接 / 发现、浏览 / 上传 / 下载、播放器、主题、保险箱、回收站、分享、多用户、离线缓存、传输中心、生物识别、版本检查。
 - **M10（Android 端到端验收）已通过真机基本回归**：2026-11-26 用户单设备实测未发现阻断问题；完整 Android 7 / 14 多机型矩阵与只读账号场景列为可选补测。
 - **M15 已全部交付**：批次 1（趋势快照 / 磁盘健康 / 空间告警）与批次 2（校验巡检 + 磁盘健康按存储库过滤），2026-11-26 部署到本机 52700；**M16 已全部交付**：批次 3（正文索引与内容搜索）2026-11-26、批次 4（自动整理规则：预览 → 执行 → 记录 → 撤销）2026-11-27 均部署到本机 52700，服务端随之升至 **1.8.0**（文本类 UTF-8 优先 / GB18030 兜底，PDF 未索引；磁盘健康默认只显示承载已添加存储库的磁盘）。
-- **Web 管理端重构（进行中）**：2026-11-27 启动，Vue 3 + Vite + TypeScript，设计 token 与 Android DESIGN.md 同源。**P0 已交付**（工程脚手架、六主题 token 与切换、组件库核心件、API 客户端 `X-Token` 鉴权、登录页、路由骨架、应用壳与锁屏）；待办：P1 文件浏览 → P2 媒体与播放 → P3 音乐与安全视图 → P4 管理与分析 → P5 切换内嵌 dist。仓库迁移至独立仓库 `LinTianzun/LinNasPro`（origin），上游 `LinTianzun/LinNAS` 保留为 upstream。
+- **Web 管理端重构（进行中）**：2026-11-27 启动，Vue 3 + Vite + TypeScript，设计 token 与 Android DESIGN.md 同源。**P0 已交付**（工程脚手架、六主题 token 与切换、组件库核心件、API 客户端 `X-Token` 鉴权、登录页、路由骨架、应用壳与锁屏）；**P1 已交付**（文件浏览视图全功能：列表/网格/面包屑/排序/类型筛选、新建/重命名/删除/移动/复制、内部拖拽移动、多选批量操作、单文件与 Zip 下载、分块上传管理器 + 上传中心面板、整窗拖入上传、服务器目录选择器 / 目标文件夹选择器 / 添加存储库）。待办：P2 媒体与播放 → P3 音乐与安全视图 → P4 管理与分析 → P5 切换内嵌 dist。仓库迁移至独立仓库 `LinTianzun/LinNasPro`（origin），上游 `LinTianzun/LinNAS` 保留为 upstream。
 
 ## 测试与 CI
 
 - 服务端：`go test ./...`、`go vet ./...`、`go test -race ./...` 在本地与 CI 通过；新增索引增量、登录防爆破 / 会话、维护清理、Zip、WoL、媒体库排除、App 更新、增长趋势 / 磁盘健康 / 空间告警、校验巡检等单测。
 - Android：`:app:testDebugUnitTest` 通过（当前 11 个单测，含 `FileFiltersTest`）；`:app:assembleDebug` BUILD SUCCESSFUL（镜像 Gradle 8.7 + JDK 21）。
-- Web 管理端：`npm run test`（Vitest）通过（当前 8 个单测：fmtSize / fmtTime / fileKind / fileIcon）；`npm run build`（vue-tsc 类型检查 + Vite 构建）通过，主包 gzip 约 46 KB；`npm run dev` 已实测代理对接运行中的 52700 实例（health / auth-status / 401 行为均正确）。
+- Web 管理端：`npm run test`（Vitest）通过（当前 15 个单测：format 8 + speedmeter 4 + uploader 引擎 3[完整流程/暂停续传/409 对齐]）；`npm run build`（vue-tsc 类型检查 + Vite 构建）通过，主包 gzip 约 47 KB；dev 代理与 Playwright 无头实测：登录页渲染、路由守卫跳转、health 探测（已连接 v1.8.5）均正常。
 - CI：`.github/workflows/ci.yml` 三个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）；Web 端构建将在 P5 切换时接入 CI。
 
 ## 最近改动
 
+- 2026-11-27 Web 管理端 **0.2.0**（重构 P1 文件浏览）：`/browse` 视图全功能——列表/网格双模式（网格图片/视频走服务端缩略图）、面包屑导航（可拖拽条目到面包屑完成移动）、名称/大小/时间升降序、类型筛选 chips、视图模式/排序/筛选偏好 localStorage 持久化；新建文件夹/重命名/删除（确认弹窗 → 逐项进回收站）、移动/复制到目标目录（FolderPickModal 先选库再逐级进目录）、**内部拖拽移动**（条目拖到文件夹行/面包屑）、多选批量操作栏（移动/复制/打包下载/删除/取消）、单文件下载与多选 Zip 流式打包下载、条目详情弹窗；**分块上传管理器**（`lib/uploader.ts`：5MiB 分块、3 并发、暂停/恢复/取消、409 偏移向服务端对齐、指数退避重试 3 次、3 秒滚动窗测速）与上传中心面板（悬浮球 + 进度/速度/逐任务操作）；整窗拖入上传遮罩；服务器目录选择器（`DirPickModal`，盘符→逐级）用于**添加存储库**（侧栏入口，管理员）；Playwright 无头实测登录页/路由守卫/health。Vitest 15 单测、构建全绿。
 - 2026-11-27 Web 管理端 **0.1.0**（重构 P0）：新建 `web/`（Vue 3 + Vite 7 + TypeScript + Vue Router hash 模式 + Pinia）；六主题设计 token（`src/styles/tokens.css`，色值逐字取自 Android `colors.xml`：墨蓝/墨绿/琥珀/青瓷/云白/暖沙 + 跟随系统，扁平无阴影、4px 间距节奏、150-250ms ease-out）；自研组件库核心件（LnBtn/LnCard/LnInput/LnField/LnModal/LnDrawer/LnChip/LnEmptyState/LnSpinner/LnToastHost/LnIcon 图标全量移植）；API 客户端（`X-Token` 头鉴权，修复旧版 token 进 URL；401 统一处理）；登录页（多用户账号密码 + 单用户访问口令双模式）；路由骨架（14 视图 hash 路由）；应用壳（顶栏连接状态与用户/主题菜单、分组侧栏 + ≤899px 抽屉、锁屏罩层）。Vitest 8 单测、vue-tsc + vite build 全绿；dev 代理实测对接运行中 52700。
 - 2026-11-27 仓库工程：新建独立仓库 **LinTianzun/LinNasPro**（private），origin 切换至新仓库并推送全量基线（保留上游提交历史），上游 `LinTianzun/LinNAS` 保留为 `upstream` 便于同步。
 - 2026-11-27 Android **1.8.15**（M13.15）：无选集时收起选集区——新增 pplyEpisodeAreaVisibility()，playlist.isNotEmpty() && !isLandscape() 才显示 episodeArea，单集视频不再空出半屏；多集仍上下分栏。:app:testDebugUnitTest 15/15、ssembleDebug 成功。
