@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // release 签名：优先环境变量（CI secret），其次 android/keystore.properties（本地，已忽略）。
@@ -75,6 +76,7 @@ android {
     // Phase A 渐进式现代化:ViewBinding(新代码用,旧 findViewById 页面按需迁移)
     buildFeatures {
         viewBinding = true
+        compose = true
     }
     packaging {
         resources.excludes += "META-INF/*.md"
@@ -90,6 +92,13 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.4")
+    // Phase B:Jetpack Compose(BOM 统一版本;试点 WolActivity,新页面一律 Compose)
+    implementation(platform("androidx.compose:compose-bom:2024.09.03"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    debugImplementation("androidx.compose.ui:ui-tooling")
     // 视频播放(M3 集成播放器时用,先引入避免二次编译等待)
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")

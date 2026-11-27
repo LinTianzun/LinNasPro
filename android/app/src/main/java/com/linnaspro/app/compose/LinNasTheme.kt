@@ -1,0 +1,59 @@
+package com.linnaspro.app.compose
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
+import com.linnaspro.app.R
+import com.linnaspro.app.ThemeColors
+
+/** 语义色组合局部:Compose 界面用 lin.lPrimary 等直接取 DESIGN.md 语义层。 */
+val LocalLinNasColors = staticCompositionLocalOf {
+    LinNasColors.of(0xFF0B0D11.toInt(), 0xFF14181F.toInt(), 0xFF1C222C.toInt(), 0xFF2A323E.toInt(),
+        0xFFE9EDF5.toInt(), 0xFF98A2B3.toInt(), 0xFF6EA8FE.toInt(), 0xFF071021.toInt(),
+        0xFFFF7A7A.toInt(), 0xFF79E2B6.toInt())
+}
+
+/**
+ * LinNasPro Compose 主题 —— 颜色**运行时从当前 XML 主题属性解析**(ThemeColors 同源),
+ * 六套主题(墨蓝/墨绿/琥珀/青瓷/云白/暖沙)与 XML 页面自动保持一致,无需在 Compose 侧再维护一份色板。
+ */
+@Composable
+fun LinNasTheme(content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val lin = remember(ctx) {
+        LinNasColors.of(
+            ink = ThemeColors.color(ctx, R.attr.lInk),
+            surface = ThemeColors.color(ctx, R.attr.lSurface),
+            surfaceHigh = ThemeColors.color(ctx, R.attr.lSurfaceHigh),
+            outline = ThemeColors.color(ctx, R.attr.lOutline),
+            text = ThemeColors.color(ctx, R.attr.lText),
+            textDim = ThemeColors.color(ctx, R.attr.lTextDim),
+            primary = ThemeColors.color(ctx, R.attr.lPrimary),
+            onPrimary = ThemeColors.color(ctx, R.attr.lOnPrimary),
+            danger = ThemeColors.color(ctx, R.attr.lDanger),
+            success = ThemeColors.color(ctx, R.attr.lSuccess),
+        )
+    }
+    val dark = lin.isDark
+    val scheme = if (dark) darkColorScheme(
+        primary = lin.primary, onPrimary = lin.onPrimary,
+        background = lin.ink, onBackground = lin.text,
+        surface = lin.surface, onSurface = lin.text,
+        surfaceVariant = lin.surfaceHigh, onSurfaceVariant = lin.textDim,
+        outline = lin.outline, error = lin.danger,
+    ) else lightColorScheme(
+        primary = lin.primary, onPrimary = lin.onPrimary,
+        background = lin.ink, onBackground = lin.text,
+        surface = lin.surface, onSurface = lin.text,
+        surfaceVariant = lin.surfaceHigh, onSurfaceVariant = lin.textDim,
+        outline = lin.outline, error = lin.danger,
+    )
+    CompositionLocalProvider(LocalLinNasColors provides lin) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
+}
