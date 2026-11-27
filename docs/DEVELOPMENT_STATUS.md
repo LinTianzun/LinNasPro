@@ -29,6 +29,8 @@
 
 ## 最近改动
 
+- 2026-11-28 Android 渐进式现代化 **Phase A2c(文件 Tab 路径状态机)**：新增 `domain/BrowsePathState.kt` —— 把文件页的 curPath/crumbs/返回键纯逻辑抽成可单测状态类：showRoot/enterLib/enterChild/navigateTo（命中面包屑截断其后、未命中只改路径——搜索跳转场景）、back() 三态（根→ExitApp / 栈上→GoUp / 无栈→GoRoot）、childPath 子条目拼路径、zipName 批量打包命名（单选文件名去扩展名 / 多选目录名+N项 / 根兜底 LinNasPro）。MainActivity 的 showRoot/enterLib/navigateTo/handleBack/renderCrumbs/onRowOpen 目录分支/收藏跳转/全部 curPath 守卫与拼接（16 处）改走该状态类，删除 curPath 与 crumbs 两个散字段（行为 1:1）。新增 BrowsePathStateTest 16 例。:app:testDebugUnitTest 64/64、assembleDebug 通过。至此文件 Tab 只剩视图编排，路径逻辑全部可脱离 Android 单测。
+
 - 2026-11-28 Android 渐进式现代化 **Phase A2b(媒体文件夹模式状态机)**：新增 `domain/MediaFolderState.kt` —— 把 MainActivity 媒体页文件夹模式的纯逻辑抽成可单测状态类：vpath 目录推导（当前目录下一层 = 前缀命中且无更深一层，根目录只推导第一级，与旧实现口径一致）、导航栈（enter/back/resetPath）、直属文件口径（currentFiles 与 listCurrent().files 同源）。MainActivity 的 renderMediaFolder/mediaFolderFiles/onMediaOpenFolder/mediaFolderBack/类型与模式切换全部改走该状态类，删除 mediaFolderPath/mediaFolderStack/mediaFolderEntries 三个散字段（行为 1:1，文件夹模式下返回键一律被吞的旧语义保留）。新增 MediaFolderStateTest 11 例。:app:testDebugUnitTest 48/48、assembleDebug 通过。
 
 - 2026-11-28 品牌/产物名改名 **LinNasPro**（服务端 1.8.6 / Android 1.8.16，详见 CHANGELOG 1.8.6 行与 PLAN.md M23）：服务端显示品牌、二进制 `linNasPro-server.exe`、APK `linNasPro-<版本>-*.apk`（应用内更新扫描新前缀并兼容旧 `linnas-`）、bat / 防火墙规则 / 自启脚本改名（启动时自动迁移旧 `linNas-autostart.vbs`）；Android 包名 `com.linnas.app` → `com.linnaspro.app`（需卸载重装）；Web 管理端品牌同步（`build:embed` 已刷新 `server/ui/dist`）；数据目录 / 环境变量 / 协议常量 / 本地存储键全部不变（零迁移）。新增 `LINNAS_NO_AUTOSTART=1`：并行体验/副实例跳过自启迁移与自愈，避免改写正式实例的自启。体验实例：`release\linNasPro-server-1.8.6-windows-amd64.exe` 端口 52799、独立数据目录 `release\linNasPro-demo-data`、启动脚本 `release\启动LinNasPro-体验实例.bat`；体验 APK `release\linNasPro-1.8.16-debug.apk`。

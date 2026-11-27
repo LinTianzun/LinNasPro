@@ -39,6 +39,7 @@ import com.linnaspro.app.backup.PhotoBackupScheduler
 import com.linnaspro.app.data.NasRepository
 import com.linnaspro.app.domain.ConnEffect
 import com.linnaspro.app.domain.ConnEvent
+import com.linnaspro.app.domain.BrowsePathState
 import com.linnaspro.app.domain.ConnectionStateMachine
 import com.linnaspro.app.transfer.TransferService
 import com.linnaspro.app.upload.UploadService
@@ -92,8 +93,8 @@ class MainActivity : AppCompatActivity() {
     private val mediaFolder = com.linnaspro.app.domain.MediaFolderState()
 
     private var libs: List<Library> = emptyList()
-    private var curPath: String = ""                    // "" = 存储库根
-    private val crumbs = mutableListOf<Pair<String, String>>() // label -> vpath
+    // Phase A2c:文件 Tab 路径/面包屑/返回键收进纯状态类(可单测)
+    private val pathState = BrowsePathState()
     private var allRows: List<ListRow> = emptyList()
     private var currentTab = R.id.tab_files
     private var serverVersion = ""
@@ -154,7 +155,7 @@ class MainActivity : AppCompatActivity() {
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isEmpty()) return@registerForActivityResult
-        if (curPath.isEmpty()) { toast("先进入一个存储库"); return@registerForActivityResult }
+        if (pathState.atRoot) { toast("先进入一个存储库"); return@registerForActivityResult }
         for (u in uris) enqueueUpload(u)
     }
 
@@ -292,7 +293,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnRefresh).setOnClickListener { connectAndLoad(silent = true) }
         findViewById<View>(R.id.btnMenu).setOnClickListener { showTopMenu(it) }
         findViewById<View>(R.id.fabUpload).setOnClickListener {
-            if (curPath.isEmpty()) toast("先进入一个存储库") else pickFile.launch("*/*")
+            if (pathState.atRoot) toast("先进入一个存储库") else pickFile.launch("*/*")
         }
 
         (findViewById<MaterialButtonToggleGroup>(R.id.mediaToggle)).addOnButtonCheckedListener { _, id, checked ->
@@ -407,10 +408,10 @@ class MainActivity : AppCompatActivity() {
                 .selectedItemId = R.id.tab_files
             return
         }
-        when {
-            curPath.isEmpty() -> { moveTaskToBack(true) }
-            crumbs.size > 1 -> navigateTo(crumbs[crumbs.size - 2].second)
-            else -> showRoot()
+        when (val b = pathState.back()) {
+            is BrowsePathState.BackResult.ExitApp -> moveTaskToBack(true)
+            is BrowsePathState.BackResult.GoUp -> navigateTo(b.vpath)
+            BrowsePathState.BackResult.GoRoot -> showRoot()
         }
     }
 
@@ -481,38 +482,31 @@ class MainActivity : AppCompatActivity() {
                 disksList = loadedDisks
                 connMachine.on(ConnEvent.LibsResult(true, ServerConfig.multiUser)).executeConnEffects()
                 bindSettings()
-                if (curPath.isEmpty()) showRoot() else loadDir()
+                if (pathState.atRoot) showRoot() else loadDir()
                 updateDiskInfo()
             }
         }
     }
 
     private fun showRoot() {
-        curPath = ""
-        crumbs.clear()
+        pathState.showRoot()
         allRows = libs.map { ListRow.Lib(it) }
         renderCrumbs()
         applyAndSubmit(allRows)
     }
 
     private fun enterLib(lib: Library) {
-        curPath = "/${lib.id}"
-        crumbs.clear()
-        crumbs.add("存储库" to "")
-        crumbs.add(lib.name to curPath)
+        pathState.enterLib(lib)
         loadDir()
     }
 
     private fun navigateTo(vpath: String) {
-        if (vpath.isEmpty()) { showRoot(); return }
-        val idx = crumbs.indexOfFirst { it.second == vpath }
-        if (idx >= 0) while (crumbs.size > idx + 1) crumbs.removeAt(crumbs.size - 1)
-        curPath = vpath
-        loadDir()
+        pathState.navigateTo(vpath)
+        if (pathState.atRoot) showRoot() else loadDir()
     }
 
     private fun loadDir() {
-        val path = curPath
+        val path = pathState.path
         if (path.isEmpty()) { showRoot(); return }
         lifecycleScope.launch {
             try {
@@ -576,6 +570,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderCrumbs() {
         crumbsBar.removeAllViews()
+        val crumbs = pathState.crumbs
         if (crumbs.isEmpty()) {
             crumbsBar.addView(chip("存储库", true) { showRoot() })
             return
@@ -617,12 +612,11 @@ class MainActivity : AppCompatActivity() {
             is ListRow.Lib -> enterLib(row.lib)
             is ListRow.FileRow -> {
                 val e = row.e
-                val vpNow = e.vpath ?: (curPath.trimEnd('/') + "/" + e.name)
+                val vpNow = e.vpath ?: pathState.childPath(e.name)
                 FavoritesStore.touchRecent(this, FavoritesStore.Ref(vpNow, e.name, e.isDir))
                 if (e.isDir) {
-                    val vp = e.vpath ?: (curPath.trimEnd('/') + "/" + e.name)
-                    crumbs.add(e.name to vp)
-                    curPath = vp
+                    val vp = e.vpath ?: pathState.childPath(e.name)
+                    pathState.enterChild(e.name, vp)
                     loadDir()
                 } else {
                     openFile(e)
@@ -634,7 +628,7 @@ class MainActivity : AppCompatActivity() {
     private fun onRowMore(row: ListRow, anchor: View) {
         if (row !is ListRow.FileRow) return
         val e = row.e
-        val vp = e.vpath ?: (curPath.trimEnd('/') + "/" + e.name)
+        val vp = e.vpath ?: pathState.childPath(e.name)
         val ext = e.name.substringAfterLast('.', "").lowercase()
         val playable = !e.isDir && (ext in FileListAdapter.VIDEO || ext in FileListAdapter.AUDIO)
         val offline = OfflineStore.get(this, vp)
@@ -839,7 +833,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openFile(e: Entry) {
-        val vp = e.vpath ?: (curPath.trimEnd('/') + "/" + e.name)   // P2:跨库搜索结果带绝对 vpath
+        val vp = e.vpath ?: pathState.childPath(e.name)   // P2:跨库搜索结果带绝对 vpath
         val ext = e.name.substringAfterLast('.', "").lowercase()
         val transcode = setOf("avi", "rmvb", "rm", "flv", "wmv", "mpg", "mpeg", "vob", "asf", "ogv")
         try {
@@ -877,7 +871,7 @@ class MainActivity : AppCompatActivity() {
         val names = ArrayList<String>()
         val urls = ArrayList<String>()
         for (e in imgs) {
-            val vp = e.vpath ?: (curPath.trimEnd('/') + "/" + e.name)
+            val vp = e.vpath ?: pathState.childPath(e.name)
             vpaths.add(vp)
             names.add(e.name)
             urls.add(client.rawUrl(vp))
@@ -916,7 +910,7 @@ class MainActivity : AppCompatActivity() {
             val x = it.name.substringAfterLast('.', "").lowercase()
             !it.isDir && (x in FileListAdapter.VIDEO || x in FileListAdapter.AUDIO)
         }
-        val vps = playable.map { it.vpath ?: (curPath.trimEnd('/') + "/" + it.name) }
+        val vps = playable.map { it.vpath ?: pathState.childPath(it.name) }
         val idx = vps.indexOf(currentVp)
         if (idx < 0 || playable.size < 2) return "[]" to -1
         val arr = StringBuilder("[")
@@ -982,7 +976,7 @@ class MainActivity : AppCompatActivity() {
         val sheet = Sheet(this, "收藏与最近")
         fun open(r: FavoritesStore.Ref) {
             if (r.vpath.isNotBlank()) {
-                if (r.isDir) { crumbs.clear(); navigateTo(r.vpath) }
+                if (r.isDir) { pathState.clearCrumbs(); navigateTo(r.vpath) }
                 else openFile(Entry(r.name, false, 0L, 0L, r.vpath))
             }
         }
@@ -1065,11 +1059,11 @@ class MainActivity : AppCompatActivity() {
     private fun currentEntries(): List<Entry> =
         allRows.mapNotNull { (it as? ListRow.FileRow)?.e }
 
-    private fun vpathOf(e: Entry): String = e.vpath ?: (curPath.trimEnd('/') + "/" + e.name)
+    private fun vpathOf(e: Entry): String = e.vpath ?: pathState.childPath(e.name)
 
     /** 多选对话框:勾选若干条目后进入批量操作。 */
     private fun showBatchSelect(preselect: String? = null) {
-        if (curPath.isEmpty()) { toast("先进入一个存储库"); return }
+        if (pathState.atRoot) { toast("先进入一个存储库"); return }
         val rows = currentEntries()
         if (rows.isEmpty()) { toast("当前目录没有可选条目"); return }
         val labels = rows.map { e -> (if (e.isDir) "[文件夹] " else "") + e.name }.toTypedArray()
@@ -1097,9 +1091,7 @@ class MainActivity : AppCompatActivity() {
         val vps = picked.map { vpathOf(it) }
         val sheet = Sheet(this, "已选 ${picked.size} 项")
         sheet.row(R.drawable.ic_download, "打包下载(ZIP)") {
-            val base = if (picked.size == 1) picked[0].name.substringBeforeLast('.')
-            else (curPath.trimEnd('/').substringAfterLast('/').ifBlank { "LinNasPro" }) + "${picked.size}项"
-            val zipName = "$base.zip"
+            val zipName = pathState.zipName(picked.size, picked[0].name)
             startDownload(client.zipUrl(vps, zipName), zipName, TransferStore.KIND_ZIP)
         }
         if (canWrite()) {
@@ -1165,8 +1157,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mkdirDialog() {
-        if (curPath.isEmpty()) { toast("先进入一个存储库"); return }
-        val sheet = Sheet(this, "新建文件夹", curPath)
+        if (pathState.atRoot) { toast("先进入一个存储库"); return }
+        val sheet = Sheet(this, "新建文件夹", pathState.path)
         sheet.input("文件夹名称")
         sheet.primary("创建") { doMkdir(sheet) }
         sheet.onEnter { doMkdir(sheet) }
@@ -1178,7 +1170,7 @@ class MainActivity : AppCompatActivity() {
         if (name.isBlank()) { sheet.inputView(0)?.error = "名称不能为空"; return }
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) { client.mkdir("$curPath/$name") }
+                withContext(Dispatchers.IO) { client.mkdir(pathState.childPath(name)) }
                 sheet.dismiss()
                 loadDir()
             } catch (e: Exception) { toast("失败: ${e.message}") }
@@ -1685,7 +1677,7 @@ class MainActivity : AppCompatActivity() {
     private fun enqueueUpload(uri: Uri) {
         val name = queryName(uri) ?: "file_${System.currentTimeMillis()}"
         val size = querySize(uri)
-        UploadService.startUpload(this, uri, name, size, curPath)
+        UploadService.startUpload(this, uri, name, size, pathState.path)
         toast("已加入上传队列: $name")
         refreshTransfers()
     }
@@ -2270,7 +2262,7 @@ class MainActivity : AppCompatActivity() {
     // ---------- 移动 / 复制 + 目录选择 ----------
 
     private fun transferEntry(vp: String, dest: String, move: Boolean) {
-        if (dest == curPath.trimEnd('/')) { toast("已经在这个目录了"); return }
+        if (dest == pathState.path.trimEnd('/')) { toast("已经在这个目录了"); return }
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -2283,7 +2275,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showDirPicker(onPick: (String) -> Unit) {
-        var current = if (curPath.isEmpty()) "" else curPath.trimEnd('/')
+        var current = if (pathState.atRoot) "" else pathState.path.trimEnd('/')
         val sheet = Sheet(this, "选择目标文件夹", "移动 / 复制到指定目录")
         val list = sheet.customArea()
         fun render() {
@@ -2326,8 +2318,8 @@ class MainActivity : AppCompatActivity() {
     /** 排序后同时喂给列表与网格适配器,并按 viewMode 切换显示。 */
     private fun applyAndSubmit(rows: List<ListRow>) {
         val sorted = sortRows(rows)
-        fileAdapter.submit(sorted, curPath)
-        gridAdapter.submit(sorted, curPath)
+        fileAdapter.submit(sorted, pathState.path)
+        gridAdapter.submit(sorted, pathState.path)
         fileList.visibility = if (viewMode == "grid") View.GONE else View.VISIBLE
         fileGrid.visibility = if (viewMode == "grid") View.VISIBLE else View.GONE
         filesEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
@@ -2478,8 +2470,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateDiskInfo() {
-        val text = if (curPath.isNotEmpty()) {
-            val libId = curPath.trimStart('/').substringBefore('/')
+        val text = if (!pathState.atRoot) {
+            val libId = pathState.path.trimStart('/').substringBefore('/')
             val d = disksList.firstOrNull { it.id == libId }
             if (d != null) "${d.name} · 剩余 ${fmtGB(d.freeMB)}" else ""
         } else {
