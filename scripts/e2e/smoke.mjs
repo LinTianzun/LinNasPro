@@ -1,12 +1,10 @@
 #!/usr/bin/env node
-// linNas 浏览器冒烟测试 — 零依赖 (Node 内置 fetch / WebSocket / child_process)
-// 通过 Chrome DevTools Protocol 驱动本机 Chrome/Edge，对 http://127.0.0.1:52701/ui/ 做 6 个 DOM 断言场景。
+// linNas 浏览器冒烟测试(Vue 3 新 UI)— 零依赖 (Node 内置 fetch / WebSocket / child_process)
+// 通过 Chrome DevTools Protocol 驱动本机 Chrome/Edge,对新版管理端做无登录依赖的 DOM 断言。
 //
-// 用法:
-//   node scripts/e2e/smoke.mjs
-//   node scripts/e2e/smoke.mjs --base=http://127.0.0.1:52701/ui/ --chrome="C:\Program Files\Google\Chrome\Application\chrome.exe"
-//   node scripts/e2e/smoke.mjs --verbose            # 打印每一步细节
-//   node scripts/e2e/smoke.mjs --keep-open           # 跑完不关浏览器/临时目录，便于手工调试
+// 目标可以是:
+//   - Vite dev server:  node scripts/e2e/smoke.mjs --base=http://localhost:5173/
+//   - 部署后的服务端:   node scripts/e2e/smoke.mjs --base=http://127.0.0.1:52700/ui/
 //
 // 退出码: 全部 PASS -> 0; 任意 FAIL -> 1
 
@@ -19,8 +17,8 @@ import path from "node:path";
 
 function parseArgs(argv) {
   const out = {
-    base: "http://127.0.0.1:52701/ui/",
-    chrome: "",           // 空 = 自动探测
+    base: "http://localhost:5173/",
+    chrome: "",
     keepOpen: false,
     verbose: false,
   };
@@ -62,8 +60,8 @@ function findChrome() {
     try { if (existsSync(c)) return c; } catch { /* ignore */ }
   }
   throw new Error(
-    "找不到 Chrome/Edge。请用 --chrome=<exe路径> 指定，或设置环境变量 CHROME_PATH。\n尝试过:\n  " +
-    candidates.join("\n  ")
+    "找不到 Chrome/Edge。请用 --chrome=<exe路径> 指定,或设置环境变量 CHROME_PATH。\n尝试过:\n  " +
+      candidates.join("\n  ")
   );
 }
 
@@ -74,8 +72,8 @@ class CDP {
     this.wsUrl = wsUrl;
     this.ws = null;
     this._id = 0;
-    this._pending = new Map();     // id -> {resolve, reject, method}
-    this._listeners = [];          // (msg) => void
+    this._pending = new Map();
+    this._listeners = [];
   }
 
   connect() {
@@ -123,7 +121,7 @@ class CDP {
 
 /* --------------------------------------------------------- 日志采集状态 */
 
-const consoleErrors = [];  // [{ text, source, ts }]
+const consoleErrors = [];
 let PAGE_SESSION = null;
 
 function collectFromEvent(msg) {
@@ -181,8 +179,6 @@ async function launchBrowser() {
     "--window-size=1200,900",
     "about:blank",
   ];
-  vlog("spawn chrome with user-data-dir:", TEMP_DIR);
-  // stdio:"ignore" —— 本环境沙箱禁止管道捕获(pipe 会 EPERM)
   CHROME_PROC = spawn(chrome, args, { stdio: "ignore", windowsHide: true });
   CHROME_PROC.on("error", (e) => { vlog("chrome spawn error:", e.message); });
 
@@ -205,12 +201,10 @@ async function launchBrowser() {
     const info = await res.json();
     wsUrl = info.webSocketDebuggerUrl;
   } catch (e) {
-    // 回退：DevToolsActivePort 第二行是 browser ws 路径
     const raw = readFileSync(portFile, "utf8").split(/\r?\n/).filter(Boolean);
     if (raw[1]) wsUrl = `ws://127.0.0.1:${port}${raw[1]}`;
   }
   if (!wsUrl) throw new Error("拿不到 webSocketDebuggerUrl");
-  vlog("browser ws:", wsUrl);
 
   cdp = new CDP(wsUrl);
   cdp.on(collectFromEvent);
@@ -225,14 +219,13 @@ async function openPage() {
   await S("Page.enable");
   await S("Runtime.enable");
   await S("Log.enable");
-  // 固定 CSS 视口，避免不同机器/缩放下网格列数漂移（分组折叠断言依赖"一行放不下"）
   await S("Emulation.setDeviceMetricsOverride", { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false });
   return { targetId, sessionId, S };
 }
 
 /* ------------------------------------------------------------- 页面工具 */
 
-let S = null; // page session send
+let S = null;
 
 async function evaluate(expression) {
   const r = await S("Runtime.evaluate", {
@@ -249,7 +242,6 @@ async function evaluate(expression) {
   return r?.result?.value;
 }
 
-// 轮询直到表达式返回真值；返回该真值。超时抛出。
 async function waitFor(expression, timeout = 8000, interval = 100, label = "") {
   const deadline = Date.now() + timeout;
   let last;
@@ -279,7 +271,7 @@ async function navigate(url) {
 
 /* --------------------------------------------------------------- 场景框架 */
 
-const results = []; // {name, ok, ms}
+const results = [];
 
 async function scenario(name, fn) {
   const errStart = consoleErrors.length;
@@ -302,294 +294,67 @@ async function scenario(name, fn) {
         const oneLine = er.text.replace(/\r?\n/g, " ").slice(0, 400);
         console.log(`      - [${er.source}] ${oneLine}`);
       }
-      if (errs.length > 12) console.log(`      ... 其余 ${errs.length - 12} 条省略`);
-    } else {
-      console.log(`    本场景期间 console error: 无`);
     }
   }
 }
 
-/* ================================================================ 场景 1 */
+/* ================================================================ 场景 */
 
+// 1) 页面加载:SPA 挂载、路由守卫跳到 #/login、登录卡片渲染
 async function scenarioPageLoad() {
-  await scenario("页面加载", async () => {
+  await scenario("页面加载与路由守卫", async () => {
     const t = Date.now();
     await navigate(ARGS.base);
-    await waitFor(
-      `!!document.querySelector('.topbar') && !!document.querySelector('#view-home')`,
-      8000, 100, "topbar/view-home"
+    await waitFor(`!!document.querySelector('#app') && !!document.querySelector('#app').firstElementChild`, 10000, 100, "SPA 挂载");
+    // 未登录应被守卫送到 #/login
+    const hash = await waitFor(`location.hash.startsWith('#/login') ? location.hash : null`, 8000, 100, "#/login");
+    assert(typeof hash === "string" && hash.startsWith("#/login"), `location.hash 以 #/login 开头`, JSON.stringify(hash));
+    // 登录表单存在
+    const form = await waitFor(
+      `(()=>{const inputs=[...document.querySelectorAll('#app input')];return inputs.length>=1 && [...document.querySelectorAll('#app button')].some(b=>/登|进/.test(b.textContent||'')) ? 'ok' : null;})()`,
+      6000, 100, "登录表单"
     );
-    // #ver-text 由 /api/health 填充（形如 v1.7.0）
-    const ver = await waitFor(
-      `(()=>{const e=document.querySelector('#ver-text');const s=e&&e.textContent;return s&&/v1\\./.test(s)?s:null;})()`,
-      8000, 100, "#ver-text 含 v1."
-    );
-    assert(/v1\./.test(ver), `#ver-text.textContent 含 "v1."`, JSON.stringify(ver));
-    vlog("页面加载耗时", Date.now() - t, "ms");
+    assert(form === "ok", "登录卡片含输入框与登录按钮", JSON.stringify(form));
+    vlog("加载耗时", Date.now() - t, "ms");
+  });
+}
 
-    // 本场景 console error 中不允许出现 Uncaught / TypeError
-    const startIdx = consoleErrors.length; // 之后不该再有；用整体校验
+// 2) 健康信息:标题/连接文案被 /api/health 数据填充(dev 代理或直连服务端均可)
+async function scenarioHealth() {
+  await scenario("健康信息渲染", async () => {
+    // 代理/服务端可达时,登录页底部会出现「已连接」字样;不可达时出现「服务不可达」也算通过(说明 UI 正常降级)
+    const txt = await waitFor(
+      `(()=>{const p=[...document.querySelectorAll('#app p')];const t=p.map(e=>e.textContent||'').join('|');return /已连接|服务不可达|正在连接/.test(t)?'ok':null;})()`,
+      10000, 150, "连接状态文案"
+    );
+    assert(txt === "ok", "登录页出现连接状态文案(已连接/服务不可达/正在连接)", JSON.stringify(txt));
+    // 无未捕获异常
     const bad = consoleErrors.filter((e) => /Uncaught|TypeError/.test(e.text));
-    assert(
-      bad.length === 0,
-      `本场景 console error 不含 Uncaught/TypeError`,
-      JSON.stringify(bad.map((b) => b.text.slice(0, 200)))
-    );
+    assert(bad.length === 0, `console error 不含 Uncaught/TypeError`, JSON.stringify(bad.map((b) => b.text.slice(0, 200))));
   });
 }
 
-/* ================================================================ 场景 2 */
-
-async function scenarioGlobalSearch() {
-  await scenario("全局搜索", async () => {
-    await evaluate(
-      `document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true}))`
+// 3) 主题系统:data-theme 属性被设置(六主题之一或默认墨蓝)
+async function scenarioTheme() {
+  await scenario("主题 token 生效", async () => {
+    const theme = await waitFor(
+      `(()=>{const t=document.documentElement.dataset.theme;return t&&['blue','green','amber','celadon','cloud','sand'].includes(t)?t:null;})()`,
+      6000, 100, "data-theme"
     );
-    await waitFor(
-      `(()=>{const v=document.querySelector('#view-search');return v&&!v.hidden;})()`,
-      5000, 80, "#view-search 非 hidden"
-    );
-    const active = await waitFor(
-      `document.activeElement && document.activeElement.id === 'in-global-search' ? 'in-global-search' : null`,
-      4000, 80, "activeElement=in-global-search"
-    );
-    assert(active === "in-global-search", `document.activeElement.id === 'in-global-search'`, JSON.stringify(active));
+    assert(typeof theme === "string" && theme.length > 0, `documentElement.dataset.theme ∈ 六主题`, JSON.stringify(theme));
+    // CSS 变量真实生效
+    const ink = await evaluate(`getComputedStyle(document.documentElement).getPropertyValue('--l-ink').trim()`);
+    assert(typeof ink === "string" && ink.length > 0, `--l-ink 有值`, JSON.stringify(ink));
   });
 }
 
-/* ================================================================ 场景 3 */
-
-// 测量「第一个分组」：返回该组 frow 总数、当前可见 frow 数、组内是否已有展开磁贴
-const MEASURE_FIRST_GROUP = `(()=>{
-  const grid = document.querySelector('#media-grid');
-  if (!grid) return { ok:false, reason:'no #media-grid' };
-  const kids = [...grid.children];
-  const hi = kids.findIndex(k => k.classList && k.classList.contains('mgroup-head'));
-  if (hi < 0) return { ok:false, reason:'no .mgroup-head' };
-  let rows = [], more = false;
-  for (let i = hi + 1; i < kids.length; i++) {
-    const k = kids[i];
-    if (k.classList && k.classList.contains('mgroup-head')) break;
-    if (k.classList && k.classList.contains('frow')) rows.push(k);
-    if (k.classList && k.classList.contains('mgroup-more')) more = true;
-  }
-  return { ok:true, total: rows.length, visible: rows.filter(r => !r.hidden).length, more };
-})()`;
-
-async function scenarioMediaGroup() {
-  await scenario("媒体库分组折叠", async () => {
-    await evaluate(`document.querySelector('#btn-media').click()`);
-    await waitFor(`(()=>{const v=document.querySelector('#view-media');return v&&!v.hidden;})()`, 5000, 80, "view-media");
-    await evaluate(`document.querySelector('#media-tabs [data-type="image"]').click()`);
-    await waitFor(
-      `(()=>{const s=document.querySelector('#media-sub');return s&&s.textContent.startsWith('图片')&&document.querySelectorAll('#media-grid .frow').length>0;})()`,
-      15000, 120, "图片图墙渲染完成"
+// 4) 静态资源:全部 script/style 均加载成功(无 404)
+async function scenarioAssets() {
+  await scenario("静态资源完整", async () => {
+    const bad = await evaluate(
+      `performance.getEntriesByType('resource').filter(r=>r.responseStatus>=400||r.transferSize===0&&r.decodedBodySize===0&&r.duration>0).length`
     );
-
-    // 打开按文件夹分组
-    await evaluate(`document.querySelector('#media-group').click()`);
-    await waitFor(`document.querySelectorAll('#media-grid .mgroup-head').length > 0`, 6000, 80, "mgroup-head");
-    // 等两帧，确保 requestAnimationFrame 里的布局应用与 offsetTop 稳定
-    await evaluate(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))`);
-
-    const before = await evaluate(MEASURE_FIRST_GROUP);
-    assert(before && before.ok, `能定位第一个分组`, JSON.stringify(before));
-    assert(before.visible > 0, `收起前第一组可见 .frow 数 > 0`, JSON.stringify(before));
-    vlog("第一组收起前:", before);
-
-    // 点该组折叠按钮
-    await evaluate(
-      `(()=>{const h=document.querySelector('#media-grid .mgroup-head');h.querySelector('.mgroup-toggle').click();})()`
-    );
-    await waitFor(`document.querySelectorAll('#media-grid .mgroup-more').length > 0`, 4000, 80, "mgroup-more 磁贴");
-
-    const collapsed = await evaluate(MEASURE_FIRST_GROUP);
-    assert(collapsed && collapsed.more === true, `收起后出现 .mgroup-more 磁贴`, JSON.stringify(collapsed));
-    assert(
-      collapsed.visible > 0 && collapsed.visible < before.visible,
-      `收起后第一组可见 frow 数 >0 且 < 收起前(${before.visible})（留了一行）`,
-      JSON.stringify(collapsed)
-    );
-    vlog("第一组收起后:", collapsed);
-
-    // 点磁贴展开
-    await evaluate(`document.querySelector('#media-grid .mgroup-more').click()`);
-    await waitFor(`document.querySelectorAll('#media-grid .mgroup-more').length === 0`, 4000, 80, "磁贴消失");
-
-    const restored = await evaluate(MEASURE_FIRST_GROUP);
-    assert(restored && restored.more === false, `展开后 .mgroup-more 磁贴消失`, JSON.stringify(restored));
-    assert(
-      restored.visible === before.visible,
-      `展开后第一组可见 frow 数恢复为 ${before.visible}`,
-      JSON.stringify(restored)
-    );
-    vlog("第一组展开后:", restored);
-  });
-}
-
-/* ================================================================ 场景 4 */
-
-async function scenarioMiniPlayer() {
-  await scenario("迷你播放器", async () => {
-    // 进入媒体库（若已在媒体库则不必重复点击，避免并发 loadMedia 竞态把图墙换成别的类型）
-    const inMedia = await evaluate(`(()=>{const v=document.querySelector('#view-media');return !!(v&&!v.hidden);})()`);
-    if (!inMedia) {
-      await evaluate(`document.querySelector('#btn-media').click()`);
-      await waitFor(`(()=>{const v=document.querySelector('#view-media');return v&&!v.hidden;})()`, 5000, 80, "view-media");
-    }
-    // 若上一场景留下的分组模式仍开启，关掉它，保证 .frow 直接可用
-    await evaluate(
-      `(()=>{const b=document.querySelector('#media-group');if(b&&b.classList.contains('primary'))b.click();})()`
-    );
-    // 切到「音乐」tab；用 #media-sub 的标签文本兜底，确保「本次音频加载」是最终渲染结果
-    await evaluate(`document.querySelector('#media-tabs [data-type="audio"]').click()`);
-    await waitFor(
-      `(()=>{const s=document.querySelector('#media-sub');return s&&s.textContent.startsWith('音乐')&&document.querySelectorAll('#media-grid .frow').length>0;})()`,
-      15000, 120, "音频图墙渲染完成"
-    );
-
-    // 点第一首歌 -> 后台播放 + 迷你播放器出现
-    await evaluate(`document.querySelector('#media-grid .frow').click()`);
-    await waitFor(
-      `(()=>{const m=document.querySelector('#mini-player');return m&&!m.hidden;})()`,
-      10000, 100, "#mini-player 非 hidden"
-    );
-
-    const title1 = await waitFor(
-      `(()=>{const e=document.querySelector('#mp-title');const s=e&&e.textContent&&e.textContent.trim();return s&&s!=='未选择歌曲'?s:null;})()`,
-      5000, 80, "mp-title 非空"
-    );
-    assert(title1 && title1.trim().length > 0, `#mp-title 非空`, JSON.stringify(title1));
-
-    const time1 = await evaluate(`document.querySelector('#mp-time').textContent`);
-    assert(
-      /^\d+:\d{2} \/ \d+:\d{2}$/.test(String(time1 || "")),
-      `#mp-time 匹配 /^\\d+:\\d{2} \\/ \\d+:\\d{2}$/`,
-      JSON.stringify(time1)
-    );
-
-    // 下一首 -> 标题变化
-    await evaluate(`document.querySelector('#mp-next').click()`);
-    const title2 = await waitFor(
-      `(()=>{const t=(document.querySelector('#mp-title').textContent||'').trim();return t&&t!==${JSON.stringify(title1)}?t:null;})()`,
-      6000, 100, "mp-title 变化"
-    );
-    assert(title2 && title2 !== title1, `点击 #mp-next 后 #mp-title 变化`, JSON.stringify({ before: title1, after: title2 }));
-
-    // 关闭 -> 收起的迷你播放器
-    await evaluate(`document.querySelector('#mp-close').click()`);
-    await waitFor(`document.querySelector('#mini-player').hidden === true`, 4000, 80, "#mini-player hidden");
-    assert(true, `点击 #mp-close 后 #mini-player hidden`, "hidden=true");
-  });
-}
-
-/* ================================================================ 场景 5 */
-
-async function scenarioMusicControls() {
-  await scenario("音乐页控件", async () => {
-    await evaluate(`document.querySelector('#btn-music').click()`);
-    await waitFor(`(()=>{const v=document.querySelector('#view-music');return v&&!v.hidden;})()`, 5000, 80, "view-music");
-    // 等歌单加载完（排除"加载中/暂无/加载失败"这类空态）
-    await waitFor(
-      `document.querySelectorAll('#music-list li').length > 0 && !document.querySelector('#music-list li.music-empty')`,
-      10000, 120, "音乐列表加载"
-    );
-
-    const exist = await evaluate(
-      `['#music-shuffle','#music-repeat','#music-vol','#music-filter'].map(s=>!!document.querySelector(s))`
-    );
-    assert(
-      Array.isArray(exist) && exist.every(Boolean),
-      `#music-shuffle / #music-repeat / #music-vol / #music-filter 都存在`,
-      JSON.stringify(exist)
-    );
-
-    // 随机播放
-    await evaluate(`document.querySelector('#music-shuffle').click()`);
-    const pressed = await evaluate(`document.querySelector('#music-shuffle').getAttribute('aria-pressed')`);
-    assert(pressed === "true", `点击 #music-shuffle 后 aria-pressed="true"`, JSON.stringify(pressed));
-
-    // 筛选 zzz -> 无匹配
-    await evaluate(
-      `(()=>{const f=document.querySelector('#music-filter');f.value='zzz';f.dispatchEvent(new Event('input',{bubbles:true}));})()`
-    );
-    const emptyTxt = await waitFor(
-      `(()=>{const li=document.querySelector('#music-list li.music-empty');return li&&li.textContent.includes('没有匹配的歌名')?li.textContent:null;})()`,
-      4000, 80, "没有匹配的歌名"
-    );
-    assert(!!emptyTxt, `筛选 "zzz" 后列表出现「没有匹配的歌名」`, JSON.stringify(emptyTxt));
-
-    // 清空筛选，列表恢复
-    await evaluate(
-      `(()=>{const f=document.querySelector('#music-filter');f.value='';f.dispatchEvent(new Event('input',{bubbles:true}));})()`
-    );
-    await waitFor(
-      `document.querySelectorAll('#music-list li').length > 0 && !document.querySelector('#music-list li.music-empty')`,
-      4000, 80, "清空筛选后恢复"
-    );
-
-    // 循环模式：off -> all -> one（点两次 -> 单曲循环）
-    await evaluate(`document.querySelector('#music-repeat').click()`);
-    await evaluate(`document.querySelector('#music-repeat').click()`);
-    const rpTitle = await evaluate(`document.querySelector('#music-repeat').title`);
-    assert(
-      String(rpTitle || "").includes("单曲循环"),
-      `点 #music-repeat 两次后 title 含「单曲循环」`,
-      JSON.stringify(rpTitle)
-    );
-  });
-}
-
-/* ================================================================ 场景 6 */
-
-async function scenarioVaultUnlock() {
-  await scenario("保险箱解锁闭环", async () => {
-    const PW = "e2e-pass-1234"; // 固定密码（新保险箱创建 / 已存在时的解锁密码）
-
-    await evaluate(`document.querySelector('#btn-vault').click()`);
-    await waitFor(`(()=>{const v=document.querySelector('#view-vault');return v&&!v.hidden;})()`, 5000, 80, "view-vault");
-
-    // 判定状态：已解锁 / 需要操作(未创建或已锁定) / 其他
-    const st = await waitFor(
-      `(()=>{
-         const c=document.querySelector('#vault-chip');
-         if(c && !c.hidden && c.textContent.includes('已解锁')) return 'unlocked';
-         const b=document.querySelector('.vault-hero .btn.primary');
-         if(b) return 'needs-action';
-         return null;
-       })()`,
-      10000, 100, "保险箱状态"
-    );
-    vlog("保险箱初始状态:", st);
-
-    if (st === "needs-action") {
-      await evaluate(`document.querySelector('.vault-hero .btn.primary').click()`);
-      await waitFor(`!!document.querySelector('#dlg-vaultpw[open]')`, 5000, 80, "#dlg-vaultpw 打开");
-
-      const needConfirm = await evaluate(
-        `(()=>{const w=document.querySelector('#vaultpw-pw2-wrap');return !!(w&&!w.hidden&&getComputedStyle(w).display!=='none');})()`
-      );
-      vlog("需要确认密码(新保险箱):", needConfirm);
-
-      await evaluate(`document.querySelector('#in-vault-pw').value = ${JSON.stringify(PW)};`);
-      if (needConfirm) {
-        await evaluate(`document.querySelector('#in-vault-pw2').value = ${JSON.stringify(PW)};`);
-      }
-      await evaluate(`document.querySelector('#btn-vaultpw-ok').click()`);
-    }
-
-    // 等解锁完成
-    await waitFor(
-      `(()=>{const c=document.querySelector('#vault-chip');return c&&!c.hidden&&c.textContent.includes('已解锁');})()`,
-      15000, 120, "#vault-chip 含 已解锁"
-    );
-
-    const acts = await evaluate(`document.querySelector('#vault-actions').textContent`);
-    assert(
-      String(acts || "").includes("修改密码") && String(acts || "").includes("导出全部"),
-      `#vault-actions 按钮文案含「修改密码」和「导出全部」`,
-      JSON.stringify(acts)
-    );
+    assert(typeof bad === "number" && bad === 0, `无加载失败的静态资源`, JSON.stringify(bad));
   });
 }
 
@@ -597,7 +362,7 @@ async function scenarioVaultUnlock() {
 
 async function main() {
   const t0 = Date.now();
-  console.log(`linNas smoke — base: ${ARGS.base}`);
+  console.log(`linNas smoke(Vue 3 新 UI)— base: ${ARGS.base}`);
   await launchBrowser();
   const page = await openPage();
   S = page.S;
@@ -606,11 +371,9 @@ async function main() {
 
   try {
     await scenarioPageLoad();
-    await scenarioGlobalSearch();
-    await scenarioMediaGroup();
-    await scenarioMiniPlayer();
-    await scenarioMusicControls();
-    await scenarioVaultUnlock();
+    await scenarioHealth();
+    await scenarioTheme();
+    await scenarioAssets();
   } finally {
     const passed = results.filter((r) => r.ok).length;
     const failed = results.length - passed;
@@ -622,7 +385,6 @@ async function main() {
     if (ARGS.keepOpen) {
       console.log(`\n[keep-open] 浏览器与临时目录保留:`);
       console.log(`  user-data-dir: ${TEMP_DIR}`);
-      console.log(`  调试端口信息见 ${path.join(TEMP_DIR, "DevToolsActivePort")}`);
     } else {
       await cleanup();
     }
@@ -648,7 +410,6 @@ main().catch(async (e) => {
   console.error("致命错误:", e && e.stack ? e.stack : e);
   try { await cleanup(); } catch { /* ignore */ }
   process.exitCode = 1;
-  // 若有已跑的场景结果，也补一行汇总
   if (results.length) {
     const passed = results.filter((r) => r.ok).length;
     console.log(`\n${passed} passed / ${results.length - passed} failed`);

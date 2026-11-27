@@ -1,6 +1,6 @@
 # LinNAS 架构说明
 
-> 更新：2026-11-27。当前版本：Windows 服务端 1.8.5；Android 1.8.15（versionCode 24）；Web 管理端 0.5.0（Vue 3 重构,P0~P4 交付,待 P5 切换）。
+> 更新：2026-11-28。当前版本：Windows 服务端 1.8.5；Android 1.8.15（versionCode 24）；Web 管理端 1.0.0（Vue 3 版，已切换为内嵌 UI）。
 > 本文描述**现状**；里程碑与版本演进见 [PLAN.md](../PLAN.md)，后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 
 ## 1. 目标与约束
@@ -112,22 +112,20 @@
 
 ## 5. Web 管理端
 
-Web 管理端正处于**新旧并存的重构过渡期**（2026-11-27 起）：
+Web 管理端已于 2026-11-28 完成 Vue 3 重构切换(P0~P5),**旧版原生 JS UI 已退役**(源码在 git 历史中)。
 
-### 5.1 旧版（当前内嵌并服务的那套）
+### 5.1 现行版(Vue 3 + Vite + TypeScript,`web/`)
 
-- 原生 JavaScript + CSS（无框架），源码在 `server/ui/dist/`（`index.html`、`app.js`、`style.css`，无构建步骤）经 `//go:embed` 内嵌进 exe。
-- 布局：全宽主区 + 236px 固定侧栏；侧栏按「总览 / 存储库 / 媒体 / 存储 / 设备与网络 / 分享与管理」分组，低频入口按角色隐藏；≤899px 侧栏变抽屉。
-- 视图：总览仪表盘、文件浏览、媒体库、音乐播放器、回收站、保险箱、分享、用户、审计、会话、维护、网络唤醒、存储分析等；主题深 / 浅 / 跟随系统。
-- 视图切换为 `hidden` 切换（无路由），令牌经 URL `?token=` 传递。
+- 技术栈:Vue 3 + Vite 7 + TypeScript + Vue Router(**hash 模式**,兼容旧 `#remote` 深链)+ Pinia;自研组件库(LnBtn/LnCard/LnModal/LnDrawer 等,不引第三方 UI 库)。
+- **设计 token 与 Android 端同源**:`web/src/styles/tokens.css` 语义层色值逐字取自 `android/app/src/main/res/values/colors.xml` 六主题(墨蓝/墨绿/琥珀深色,青瓷/云白/暖沙浅色)+ 跟随系统;字号/间距/圆角/扁平无阴影规范照搬 DESIGN.md。
+- 结构:`src/api/`(fetch 封装,**`X-Token` 头鉴权**,修复旧版 token 进 URL)、`src/stores/`(auth/ui/app/toast/upload/browse/player/vault/music)、`src/lib/`(uploader 分块上传引擎、speedmeter、playerKit 进度策略、charts SVG 图表、format、icons)、`src/components/`(ui 组件库、layout 壳、upload 面板、settings 弹窗)、`src/features/`(14 个视图)。
+- 构建:`npm run build:embed` 输出到 `server/ui/dist`(Vite `base: '/ui/'`),再 `go build` 内嵌;开发期 `npm run dev` 经代理对接运行中的服务端。`/ui/` 缓存策略:`assets/`(内容哈希)immutable 长缓存,`index.html` no-cache(`api.go` `uiCacheHeaders`)。
+- 功能:总览仪表盘、文件浏览(多选/拖拽/分块上传管理器/Zip)、媒体库、视频播放器(断点续播/字幕/倍速/PiP)、音乐页(收藏/三态循环/睡眠定时/迷你播放器)、全局搜索(文件名+正文)、回收站、保险箱、分享管理、存储空间分析(趋势/磁盘健康/巡检/重复文件/自动整理)、设备、远程访问、手机连接、操作日志、系统设置(含用户管理)、活跃会话。
+- 质量门:Vitest 29 单测(`npm run test`)、vue-tsc 类型检查 + 构建(`npm run build`)、`scripts/e2e/smoke.mjs` 浏览器冒烟(4 场景)、CI `web-build` 任务。
 
-### 5.2 新版（`web/`，Vue 3 + Vite + TypeScript，重构中）
+### 5.2 旧版(已退役,仅供历史参考)
 
-- 技术栈：Vue 3 + Vite 7 + TypeScript + Vue Router（**hash 模式**，服务端零改动且兼容旧 `#remote` 深链）+ Pinia；自研组件库（不引第三方 UI 库）。
-- **设计 token 与 Android 端同源**：`web/src/styles/tokens.css` 语义层（ink/surface/surface-high/outline/text/text-dim/primary/on-primary/danger/success）色值逐字取自 `android/app/src/main/res/values/colors.xml` 六主题（墨蓝/墨绿/琥珀深色，青瓷/云白/暖沙浅色）+ 跟随系统；字号/间距/圆角/扁平无阴影等规范照搬 DESIGN.md。
-- 结构：`src/api/`（fetch 封装 + 按域模块，鉴权改走 `X-Token` 头，修复旧版 token 进 URL 问题）、`src/stores/`（Pinia：auth/ui/app/toast）、`src/lib/`（纯 TS：icons 移植、format 等）、`src/components/ui/`（LnBtn/LnCard/LnInput/LnModal/LnDrawer/LnEmptyState/LnToast 等）、`src/features/<view>/`（14 视图）。
-- 阶段：P0 地基 ✅ → **P1 文件浏览 ✅** → **P2 媒体与播放 ✅** → **P3 音乐与安全视图 ✅** → **P4 管理与分析（全部 14 视图）✅** → P5 切换（`npm run build:embed` 输出到 `server/ui/dist` 并重建 exe，旧版 UI 随之退役）。
-- 开发期：`npm run dev`（Vite，`/api` 代理到运行中的服务端 52700），不影响旧 UI 与运行实例。
+- 原生 JavaScript + CSS 单文件(`app.js` 5442 行),无构建步骤;视图 hidden 切换、`?token=` 传令牌。源码见 git 历史(切换提交之前)。
 
 ## 6. 数据与存储
 

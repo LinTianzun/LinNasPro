@@ -9,6 +9,8 @@ import vue from '@vitejs/plugin-vue'
 //   输出到 server/ui/dist 供 go:embed(会清空并覆盖旧 UI,谨慎使用)。
 export default defineConfig({
   plugins: [vue()],
+  // 服务端把 UI 挂在 /ui/ 路径下(http.StripPrefix),构建产物必须以 /ui/ 为基准
+  base: '/ui/',
   resolve: {
     alias: {
       '@': resolve(process.cwd(), 'src'),

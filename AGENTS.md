@@ -26,7 +26,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 |---|---|---|
 | Windows 服务端 | 1.8.5 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.15（versionCode 24） | `android/app/build.gradle.kts` |
-| Web 管理端（重构中） | 0.5.0 | `web/package.json` 的 `version` |
+| Web 管理端 | 1.0.0 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
 
@@ -62,11 +62,11 @@ npm install          # 首次
 npm run dev          # 开发:/api 代理到运行中的服务端(默认 52700),旧 UI 不受影响
 npm run test         # Vitest 单测
 npm run build        # 类型检查(vue-tsc)+ 构建,产物到 web/dist
-npm run build:embed  # 仅切换切换时用:产物输出到 server/ui/dist 供 go:embed(会覆盖旧 UI)
+npm run build:embed  # 构建 Vue UI 并输出到 server/ui/dist 供 go:embed;改 UI 后必须先跑这步再 go build
 ```
 
 - 新 UI 鉴权走 `X-Token` 头;设计 token 与 Android 端 DESIGN.md 同源(`web/src/styles/tokens.css`,色值取自 `android/.../colors.xml` 六主题)。
-- `web/` 的 node_modules 已被忽略,不会被 go:embed 卷入;`npm run build:embed` 只允许在功能对齐后的切换阶段使用。
+- `web/` 的 node_modules 已被忽略,不会被 go:embed 卷入;UI 已切换为 Vue 3 版(1.0.0),改 `web/` 后流程:`npm run build:embed` → `go build`。
 
 发布与数据：
 

@@ -217,7 +217,7 @@ func NewServer(cfg *Config) *Server {
 	s.mux.HandleFunc("GET /api/pair", s.handlePairInfo)
 	s.mux.HandleFunc("GET /api/pair/qr", s.handlePairQR)
 	s.mux.HandleFunc("GET /pair", s.handlePairPage)
-	s.mux.Handle("/ui/", http.StripPrefix("/ui/", http.FileServer(http.FS(uiFS))))
+	s.mux.Handle("/ui/", uiCacheHeaders(http.StripPrefix("/ui/", http.FileServer(http.FS(uiFS)))))
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
@@ -226,6 +226,19 @@ func NewServer(cfg *Config) *Server {
 		http.Redirect(w, r, "/ui/", http.StatusFound)
 	})
 	return s
+}
+
+// uiCacheHeaders 为 Web UI 设置缓存策略:Vite 构建产物(assets/ 下带内容哈希的
+// 文件名)可以长缓存 + immutable;index.html 必须每次协商,保证发版后立即生效。
+func uiCacheHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/ui/assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Handler returns the root handler.

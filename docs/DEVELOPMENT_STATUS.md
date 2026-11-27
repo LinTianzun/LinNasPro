@@ -1,6 +1,6 @@
 # 开发状态（DEVELOPMENT STATUS）
 
-> 快照时间：2026-11-27（Asia/Shanghai）。
+> 快照时间：2026-11-28（Asia/Shanghai）。
 > 本文件是**当前状态**快照；任务流水见 [TASK_HISTORY.md](TASK_HISTORY.md)，正在做的事见 [CURRENT_TASK.md](CURRENT_TASK.md)。
 
 ## 版本
@@ -9,7 +9,7 @@
 |---|---|---|
 | Windows 服务端 | 1.8.5 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.15（versionCode 24） | `android/app/build.gradle.kts` |
-| Web 管理端（重构中） | 0.5.0 | `web/package.json` 的 `version` |
+| Web 管理端 | 1.0.0（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -18,7 +18,7 @@
   - Android：连接 / 发现、浏览 / 上传 / 下载、播放器、主题、保险箱、回收站、分享、多用户、离线缓存、传输中心、生物识别、版本检查。
 - **M10（Android 端到端验收）已通过真机基本回归**：2026-11-26 用户单设备实测未发现阻断问题；完整 Android 7 / 14 多机型矩阵与只读账号场景列为可选补测。
 - **M15 已全部交付**：批次 1（趋势快照 / 磁盘健康 / 空间告警）与批次 2（校验巡检 + 磁盘健康按存储库过滤），2026-11-26 部署到本机 52700；**M16 已全部交付**：批次 3（正文索引与内容搜索）2026-11-26、批次 4（自动整理规则：预览 → 执行 → 记录 → 撤销）2026-11-27 均部署到本机 52700，服务端随之升至 **1.8.0**（文本类 UTF-8 优先 / GB18030 兜底，PDF 未索引；磁盘健康默认只显示承载已添加存储库的磁盘）。
-- **Web 管理端重构（进行中）**：2026-11-27 启动，Vue 3 + Vite + TypeScript，设计 token 与 Android DESIGN.md 同源。**P0 已交付**（工程脚手架、六主题 token 与切换、组件库核心件、API 客户端 `X-Token` 鉴权、登录页、路由骨架、应用壳与锁屏）；**P1 已交付**（文件浏览视图全功能：列表/网格/面包屑/排序/类型筛选、新建/重命名/删除/移动/复制、内部拖拽移动、多选批量操作、单文件与 Zip 下载、分块上传管理器 + 上传中心面板、整窗拖入上传、服务器目录选择器 / 目标文件夹选择器 / 添加存储库）；**P2 已交付**（媒体库三态网格、全局搜索文件名+正文高亮、视频播放器：列表连播/断点续播/字幕/倍速/PiP/快捷键、图片浏览器缩放平移、Ctrl+K）；**P3 已交付**（音乐页收藏/三态循环/睡眠定时、迷你播放器、回收站恢复/删除/清空、保险箱创建/解锁/浏览/上传/导出/改密、分享管理创建/统计/批量撤销）；**P4 已交付（全部 14 视图到位）**（总览仪表盘、存储空间七页签、设备、远程访问、手机连接、操作日志、系统设置弹窗含用户管理、活跃会话弹窗）。待办：P5 切换内嵌 dist。仓库迁移至独立仓库 `LinTianzun/LinNasPro`（origin），上游 `LinTianzun/LinNAS` 保留为 upstream。
+- **Web 管理端重构（已完成,2026-11-28 切换）**：2026-11-27 启动，Vue 3 + Vite + TypeScript，设计 token 与 Android DESIGN.md 同源。**P0 已交付**（工程脚手架、六主题 token 与切换、组件库核心件、API 客户端 `X-Token` 鉴权、登录页、路由骨架、应用壳与锁屏）；**P1 已交付**（文件浏览视图全功能：列表/网格/面包屑/排序/类型筛选、新建/重命名/删除/移动/复制、内部拖拽移动、多选批量操作、单文件与 Zip 下载、分块上传管理器 + 上传中心面板、整窗拖入上传、服务器目录选择器 / 目标文件夹选择器 / 添加存储库）；**P2 已交付**（媒体库三态网格、全局搜索文件名+正文高亮、视频播放器：列表连播/断点续播/字幕/倍速/PiP/快捷键、图片浏览器缩放平移、Ctrl+K）；**P3 已交付**（音乐页收藏/三态循环/睡眠定时、迷你播放器、回收站恢复/删除/清空、保险箱创建/解锁/浏览/上传/导出/改密、分享管理创建/统计/批量撤销）；**P4 已交付（全部 14 视图到位）**（总览仪表盘、存储空间七页签、设备、远程访问、手机连接、操作日志、系统设置弹窗含用户管理、活跃会话弹窗）。**P5 已交付（2026-11-28）**：`npm run build:embed` 输出到 `server/ui/dist`（Vite base=/ui/）、`/ui/` 缓存策略（assets immutable / index no-cache，`api.go uiCacheHeaders`）、CI 新增 `web-build`、`scripts/e2e/smoke.mjs` 适配新 UI（4 场景全过）、全套文档对齐 1.0.0；旧版 JS UI 退役（源码在 git 历史）。新版 exe 由用户重新编译后生效。仓库迁移至独立仓库 `LinTianzun/LinNasPro`（origin），上游 `LinTianzun/LinNAS` 保留为 upstream。
 
 ## 测试与 CI
 
@@ -29,6 +29,8 @@
 
 ## 最近改动
 
+- 2026-11-28 Web 管理端 **1.0.0**（重构 P5 切换）：`web/vite.config.ts` 设置 `base: '/ui/'`（修正构建产物资源路径 404）、`npm run build:embed` 输出到 `server/ui/dist` 替换旧版 JS UI；服务端 `api.go` 新增 `uiCacheHeaders`（assets 内容哈希 immutable 长缓存 / index.html no-cache）；CI 新增 `web-build` 任务（npm ci → Vitest → vue-tsc+Vite 构建 → 产物上传）；`scripts/e2e/smoke.mjs` 重写适配新 UI（页面加载与路由守卫/健康信息渲染/主题 token/静态资源 4 场景，dev 代理实测 4/4 PASS）；RELEASING.md 补 Web 构建流程，全套文档（README/AGENTS/ARCHITECTURE/PLAN/CHANGELOG/DEVELOPMENT_STATUS/web-README）对齐 1.0.0；go vet/test 全绿、go:embed 单 exe 编译验证通过。**用户需重新 `go build` 并重启服务端后新 UI 生效**。
+
 - 2026-11-27 Web 管理端 **0.5.0**（重构 P4 管理与分析——14 个视图全部到位）：**总览仪表盘**（`/overview`：六项 KPI、存储库容量进度条、类型统计、近期活动、空间/索引告警与「全部已读」/api/alerts/ack、快捷入口）；**存储空间分析**（`/storage` 七页签：概览库卡片、增长趋势 `lib/charts.ts` SVG 面积图 7/30/90 天、磁盘健康表格、大文件 TopN 下载/移入回收站、重复文件扫描轮询与分组展示、校验巡检 quick/deep 进度条与三组结果、自动整理规则编辑器/预览/执行/撤销/作业历史）；**设备管理**（`/devices` 平台识别、清空记录）；**远程访问**（`/remote` Tailscale 状态与 serve 开关、局域网地址复制）；**手机连接**（`/pair` 配对二维码 + 地址复制）；**操作日志**（`/audit` 动作筛选/关键词/分页）；**系统设置弹窗**（TopBar 齿轮:常规[名称/口令/闲置锁定/回收站保留/转码缓存/对账间隔/告警阈值]、网络唤醒主机管理、维护清理、系统信息、内嵌用户管理 UsersPanel[创建/改角色/停用/删除/重置密码]）；**活跃会话弹窗**（用户菜单:查看/吊销,当前会话标记）。新增 `api/modules/admin.ts` 与 `storage.ts`、`lib/charts.ts`(+3 单测)。构建 + 29 单测全绿;至此新版与旧版功能对齐,进入 P5 切换。
 - 2026-11-27 Web 管理端 **0.4.0**（重构 P3 音乐与安全视图）：**音乐页**（曲目列表、收藏 localStorage 持久化、三态循环 列表/单曲/随机[与 Android 同源]、睡眠定时 15/30/45/60/90 分钟到点自动暂停、播放全部/双击播放）；**迷你播放器**（播放器最小化为左下角悬浮条继续播放,令牌联动 play/pause）；**回收站视图**（按库筛选、图片/视频缩略图 /api/trash/thumb、恢复到原位置、彻底删除与清空二次确认）；**隐私保险箱视图**（三态:未创建 → 设密码 / 已锁 → 解锁 / 已解锁 → 浏览面包屑/上传/新建文件夹/删除/导出到存储库[FolderPickModal]/修改密码/手动上锁;vt 令牌 localStorage + 401 自动失效重解锁）；**分享链接管理**（创建可设密码/有效期 24h~30d/下载次数上限/单次链接、复制链接、访问/下载/IP 统计、单个撤销 + 勾选批量撤销 DELETE /api/shares?ids=）。player store 增加 loop/minimized/sleepAt/toggleTick/playingTick;PlayerModal 支持最小化与循环模式。构建 + 26 单测全绿。
 - 2026-11-27 Web 管理端 **0.3.0**（重构 P2 媒体与播放）：媒体库视图（视频/图片/音频三态、按库筛选、最新/名称/大小排序、分页加载、缩略图网格、卡片悬浮下载）；**视频播放器**（`PlayerModal`：/api/stream 自动直连或转码、播放列表自动连播、断点续播 `lib/playerKit.ts` 本地+服务端取较新[与 Android PlaybackProgressPolicy 同源:保存>10s 且距尾>30s、清除<3s]、外挂字幕 /api/subtitle 加载与循环切换、0.75~3× 倍速、画中画、全屏、进度/音量条、键盘快捷键 空格/←→/↑↓/M/N/P/Esc）；音频播放形态（旋转唱片）；**图片浏览器**（全屏、←/→ 切换、滚轮缩放、双击放大、拖拽平移、下载）；**全局搜索视图**（文件名/正文/全部范围 + 按库筛选、正文命中片段 start/len 高亮与展开收起、媒体命中直接播放/看图）；文件浏览媒体点击接入播放器/看图；应用壳挂载 PlayerModal/ImageViewer 并实现 Ctrl+K 唤起搜索。Vitest 26 单测（新增 playerKit 11 个，jsdom 环境）、构建全绿。
@@ -36,8 +38,10 @@
 - 2026-11-27 Web 管理端 **0.1.0**（重构 P0）：新建 `web/`（Vue 3 + Vite 7 + TypeScript + Vue Router hash 模式 + Pinia）；六主题设计 token（`src/styles/tokens.css`，色值逐字取自 Android `colors.xml`：墨蓝/墨绿/琥珀/青瓷/云白/暖沙 + 跟随系统，扁平无阴影、4px 间距节奏、150-250ms ease-out）；自研组件库核心件（LnBtn/LnCard/LnInput/LnField/LnModal/LnDrawer/LnChip/LnEmptyState/LnSpinner/LnToastHost/LnIcon 图标全量移植）；API 客户端（`X-Token` 头鉴权，修复旧版 token 进 URL；401 统一处理）；登录页（多用户账号密码 + 单用户访问口令双模式）；路由骨架（14 视图 hash 路由）；应用壳（顶栏连接状态与用户/主题菜单、分组侧栏 + ≤899px 抽屉、锁屏罩层）。Vitest 8 单测、vue-tsc + vite build 全绿；dev 代理实测对接运行中 52700。
 - 2026-11-27 仓库工程：新建独立仓库 **LinTianzun/LinNasPro**（private），origin 切换至新仓库并推送全量基线（保留上游提交历史），上游 `LinTianzun/LinNAS` 保留为 `upstream` 便于同步。
 - 2026-11-27 Android **1.8.15**（M13.15）：无选集时收起选集区——新增 pplyEpisodeAreaVisibility()，playlist.isNotEmpty() && !isLandscape() 才显示 episodeArea，单集视频不再空出半屏；多集仍上下分栏。:app:testDebugUnitTest 15/15、ssembleDebug 成功。
-- 2026-11-27 Android **1.8.14**（M13.14）：选集列表从详情 ScrollView 里移出，成为同级独立滚动区（episodeArea + v_episodes 0dp/weight=1/自身滚动），滑动选集只动列表，上方标题与简介不再被顶走、不会被视频盖住。:app:testDebugUnitTest 15/15、ssembleDebug 成功。
-- 2026-11-27 Android **1.8.13**（M13.13）：修复竖屏详情页选集列表「只能看到前 5 集、划不动」——v_episodes 在 ScrollView 里被 wrap_content 测量成可见几行且自身不滚动，现超过 5 集时改为固定高度（最多屏高 55%）并开启列表自身滚动。:app:testDebugUnitTest 15/15、ssembleDebug 成功。
+- 2026-11-27 Android **1.8.14**（M13.14）：选集列表从详情 ScrollView 里移出，成为同级独立滚动区（episodeArea + 
+v_episodes 0dp/weight=1/自身滚动），滑动选集只动列表，上方标题与简介不再被顶走、不会被视频盖住。:app:testDebugUnitTest 15/15、ssembleDebug 成功。
+- 2026-11-27 Android **1.8.13**（M13.13）：修复竖屏详情页选集列表「只能看到前 5 集、划不动」——
+v_episodes 在 ScrollView 里被 wrap_content 测量成可见几行且自身不滚动，现超过 5 集时改为固定高度（最多屏高 55%）并开启列表自身滚动。:app:testDebugUnitTest 15/15、ssembleDebug 成功。
 - 2026-11-27 服务端 **1.8.5**（M22 / BL-017 分享增强）：分享链接支持**下载次数上限**（`maxDownloads`，`dl=1` 下载前 `shareStore.ConsumeDownload`，耗尽后 `Disabled` 并返回 403「下载次数已用完」，`X-Downloads-Remaining` 告知剩余）、**单次链接**（`oneTime`，下载 1 次即失效）、**批量撤销**（`DELETE /api/shares?ids=a,b,c`，权限沿用 admin 或创建者）与**访问统计**（`RecordVisit` 记录 visits / lastVisitAt / lastVisitIp；`List()` 返回 downloads / remaining / visits 等）；Web 创建对话框加次数上限与单次开关，管理列表行内显示统计并支持勾选批量撤销，分享页显示剩余下载次数。新增 `server/share_enhance_test.go`（7 个单测全绿）；隔离实例端到端实测：2 次下载后第 3 次 403，列表显示 disabled:true / downloads:2 / remaining:0 / visits:1。本版本同时含 M21 跨设备播放进度。
 - 2026-11-27 Android **1.8.12**（M13.12）：保险箱解锁后密码弹层自动关闭；指纹凭据与保险箱密码按服务器地址分开保存（换服务器先密码登录、换回原服务器指纹可用）；视频镜像翻转生效（PlayerView 改 texture_view）；媒体文件夹模式选集只取当前文件夹、切类型回根目录；竖屏选集可滚动、打开对齐到播放中集并加粗显示。:app:testDebugUnitTest 15/15、assembleDebug 成功。
 - 2026-11-27 跨设备播放进度（M21 / BL-013）：新增 `server/playback.go` 与 `playback_test.go`（按账号隔离、`DataDir/playback.json` 原子写、`GET/POST /api/playback` 与 `GET /api/playback/recent`，viewer 可读写自己的进度）；Web 播放器读取远端/本地较新位置并每 10s 回写；Android `LinNasClient.getPlayback/putPlayback` + `PlayerActivity` 启动恢复与每 15s/暂停/结束同步。`go test/vet` 与 `node --check` 通过，Android `:app:testDebugUnitTest` / `:app:assembleDebug` 通过。
