@@ -46,6 +46,13 @@ export function streamUrl(path: string, extra?: Record<string, string>): string 
   return q ? `${path}?${q}` : path
 }
 
+/** 给任意已带 query 的服务端 URL 追加 token(字幕 url 等服务端拼好的地址用)。 */
+export function withToken(url: string): string {
+  const tok = bridge.getToken()
+  if (!tok) return url
+  return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(tok)}`
+}
+
 export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   const tok = bridge.getToken()

@@ -1,0 +1,545 @@
+<script setup lang="ts">
+// 播放器弹窗:视频(/api/stream 自动判定直连或转码)与音频(/api/raw)。
+// 断点续播(本地 + 服务端取较新)、外挂字幕、倍速、画中画、键盘快捷键、自动连播。
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
+import { usePlayerStore } from '@/stores/player'
+import { toast } from '@/stores/toast'
+import { rawUrl } from '@/api/modules/files'
+import { subtitleList, playbackGet, playbackSet, type SubTrack } from '@/api/modules/media'
+import { streamUrl, withToken } from '@/api/client'
+import { loadLocalPos, resumePosition, saveLocalPos, shouldClear, shouldSave } from '@/lib/playerKit'
+
+const player = usePlayerStore()
+
+const videoEl = ref<HTMLVideoElement | null>(null)
+const audioEl = ref<HTMLAudioElement | null>(null)
+const playing = ref(false)
+const currentTime = ref(0)
+const duration = ref(0)
+const volume = ref(1)
+const muted = ref(false)
+const rate = ref(1)
+const tracks = ref<SubTrack[]>([])
+const activeTrack = ref(0)
+const rateOpen = ref(false)
+
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2, 3]
+
+const isVideo = computed(() => player.mode === 'video')
+const cur = computed(() => player.current)
+const src = computed(() => {
+  if (!cur.value) return ''
+  if (isVideo.value) return streamUrl(`/api/stream?vpath=${encodeURIComponent(cur.value.path)}`)
+  return rawUrl(cur.value.path)
+})
+
+function fmtClock(s: number): string {
+  if (!Number.isFinite(s) || s < 0) return '0:00'
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = Math.floor(s % 60)
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`
+}
+
+// ---------- 换源与恢复 ----------
+let saveTimer: number | null = null
+
+watch(
+  () => [player.open, player.index, player.mode] as const,
+  async ([open]) => {
+    if (!open || !cur.value) return
+    tracks.value = []
+    activeTrack.value = 0
+    currentTime.value = 0
+    duration.value = 0
+    if (isVideo.value) {
+      // 字幕列表
+      try {
+        tracks.value = await subtitleList(cur.value.path)
+      } catch {
+        tracks.value = []
+      }
+      // 断点续播:本地 + 服务端取较新
+      const vp = cur.value.path
+      const local = loadLocalPos(vp)
+      let remote = null as Awaited<ReturnType<typeof playbackGet>> | null
+      try {
+        remote = await playbackGet(vp)
+      } catch {
+        remote = null
+      }
+      await nextTick()
+      const el = videoEl.value
+      if (el) {
+        el.playbackRate = rate.value
+        const onMeta = () => {
+          duration.value = el.duration || 0
+          const pos = resumePosition(local, remote, el.duration || 0)
+          if (pos > 0) {
+            el.currentTime = pos
+            toast(`已恢复到 ${fmtClock(pos)}`, 'info')
+          }
+          void el.play().catch(() => {})
+          el.removeEventListener('loadedmetadata', onMeta)
+        }
+        if (el.readyState >= 1) onMeta()
+        else el.addEventListener('loadedmetadata', onMeta)
+      }
+    } else {
+      await nextTick()
+      const el = audioEl.value
+      if (el) {
+        el.playbackRate = rate.value
+        void el.play().catch(() => {})
+      }
+    }
+  },
+  { immediate: true },
+)
+
+// ---------- 进度保存 ----------
+function persistProgress(force = false) {
+  const item = cur.value
+  if (!item) return
+  const pos = currentTime.value
+  const dur = duration.value || 0
+  if (shouldClear(pos, dur)) {
+    saveLocalPos(item.path, 0, 0)
+    void playbackSet(item.path, 0, dur).catch(() => {})
+    return
+  }
+  if (!force && !shouldSave(pos, dur)) return
+  saveLocalPos(item.path, pos, dur)
+  void playbackSet(item.path, pos, dur).catch(() => {})
+}
+
+function onTimeUpdate() {
+  const el = (isVideo.value ? videoEl.value : audioEl.value) as HTMLMediaElement | null
+  if (!el) return
+  currentTime.value = el.currentTime
+  if (isVideo.value) duration.value = el.duration || duration.value
+  if (saveTimer === null) {
+    saveTimer = window.setTimeout(() => {
+      saveTimer = null
+      persistProgress()
+    }, 10000)
+  }
+}
+
+// ---------- 控制 ----------
+function togglePlay() {
+  const el = (isVideo.value ? videoEl.value : audioEl.value) as HTMLMediaElement | null
+  if (!el) return
+  if (el.paused) void el.play()
+  else el.pause()
+}
+function seekBy(sec: number) {
+  const el = (isVideo.value ? videoEl.value : audioEl.value) as HTMLMediaElement | null
+  if (!el) return
+  el.currentTime = Math.max(0, Math.min(el.duration || Infinity, el.currentTime + sec))
+}
+function onSeek(e: Event) {
+  const el = (isVideo.value ? videoEl.value : audioEl.value) as HTMLMediaElement | null
+  if (!el) return
+  el.currentTime = Number((e.target as HTMLInputElement).value)
+}
+function setRate(key: string) {
+  rate.value = Number(key)
+  videoEl.value && (videoEl.value.playbackRate = rate.value)
+  audioEl.value && (audioEl.value.playbackRate = rate.value)
+}
+function onVolume(e: Event) {
+  const v = Number((e.target as HTMLInputElement).value)
+  volume.value = v
+  if (videoEl.value) videoEl.value.volume = v
+  if (audioEl.value) audioEl.value.volume = v
+}
+function toggleMute() {
+  muted.value = !muted.value
+  if (videoEl.value) videoEl.value.muted = muted.value
+  if (audioEl.value) audioEl.value.muted = muted.value
+}
+async function togglePip() {
+  const el = videoEl.value
+  if (!el || !document.pictureInPictureEnabled) {
+    toast('当前浏览器不支持画中画', 'err')
+    return
+  }
+  try {
+    if (document.pictureInPictureElement) await document.exitPictureInPicture()
+    else await el.requestPictureInPicture()
+  } catch {
+    toast('画中画启动失败', 'err')
+  }
+}
+function toggleFullscreen() {
+  const host = (isVideo.value ? videoEl.value : audioEl.value)?.parentElement
+  if (!host) return
+  if (document.fullscreenElement) void document.exitFullscreen()
+  else void host.requestFullscreen().catch(() => {})
+}
+function onNext(): boolean {
+  return player.next()
+}
+function onPrev(): boolean {
+  return player.prev()
+}
+function close() {
+  persistProgress(true)
+  player.close()
+}
+function onEnded() {
+  persistProgress(true)
+  if (!onNext()) player.close()
+}
+function pickTrack(i: number) {
+  activeTrack.value = i
+  const el = videoEl.value
+  if (!el) return
+  Array.from(el.textTracks).forEach((tt, idx) => {
+    tt.mode = idx === i ? 'showing' : 'disabled'
+  })
+}
+
+/** 字幕循环:关 → 第 1 条 → 第 2 条 → … → 关 */
+function cycleTrack() {
+  if (tracks.value.length === 0) return
+  const next = activeTrack.value + 1
+  if (next >= tracks.value.length) {
+    activeTrack.value = -1
+    pickTrack(-1)
+    toast('字幕已关闭', 'info')
+  } else {
+    activeTrack.value = next
+    pickTrack(next)
+    toast(`字幕:${tracks.value[next].label}`, 'ok')
+  }
+}
+
+// 键盘快捷键
+function onKey(e: KeyboardEvent) {
+  if (!player.open) return
+  const target = e.target as HTMLElement
+  if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return
+  switch (e.key) {
+    case ' ':
+      e.preventDefault()
+      togglePlay()
+      break
+    case 'ArrowLeft':
+      e.preventDefault()
+      seekBy(-10)
+      break
+    case 'ArrowRight':
+      e.preventDefault()
+      seekBy(10)
+      break
+    case 'ArrowUp':
+      e.preventDefault()
+      setVolumeTo(volume.value + 0.1)
+      break
+    case 'ArrowDown':
+      e.preventDefault()
+      setVolumeTo(volume.value - 0.1)
+      break
+    case 'm':
+    case 'M':
+      toggleMute()
+      break
+    case 'n':
+    case 'N':
+      if (!onNext()) toast('已经是最后一个了', 'info')
+      break
+    case 'p':
+    case 'P':
+      if (!onPrev()) toast('已经是第一个了', 'info')
+      break
+    case 'Escape':
+      close()
+      break
+  }
+}
+function setVolumeTo(v: number) {
+  v = Math.max(0, Math.min(1, v))
+  volume.value = v
+  muted.value = v === 0
+  if (videoEl.value) {
+    videoEl.value.volume = v
+    videoEl.value.muted = muted.value
+  }
+  if (audioEl.value) {
+    audioEl.value.volume = v
+    audioEl.value.muted = muted.value
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey)
+  if (saveTimer !== null) window.clearTimeout(saveTimer)
+})
+</script>
+<template>
+  <Teleport to="body">
+    <Transition name="pl">
+      <div v-if="player.open" class="pl__wrap" @click="rateOpen = false">
+        <header class="pl__top">
+          <LnIcon :name="isVideo ? 'video' : 'music'" :size="16" />
+          <span class="pl__title" :title="cur?.name">{{ cur?.name }}</span>
+          <span class="pl__count">{{ player.index + 1 }}/{{ player.list.length }}</span>
+          <button class="pl__btn" type="button" title="上一个 (P)" :disabled="!player.hasPrev" @click="onPrev">
+            <LnIcon name="prev" :size="17" />
+          </button>
+          <button class="pl__btn" type="button" title="下一个 (N)" :disabled="!player.hasNext" @click="onNext">
+            <LnIcon name="next" :size="17" />
+          </button>
+          <button class="pl__btn pl__btn--close" type="button" title="关闭 (Esc)" @click="close">
+            <LnIcon name="x" :size="18" />
+          </button>
+        </header>
+
+        <div class="pl__stage" :class="{ 'pl__stage--audio': !isVideo }">
+          <!-- 音频形态 -->
+          <div v-if="!isVideo" class="pl__audio">
+            <div class="pl__disc" :class="{ 'pl__disc--spin': playing }">
+              <LnIcon name="music" :size="52" />
+            </div>
+            <p class="pl__audio-name">{{ cur?.name }}</p>
+          </div>
+
+          <video
+            v-if="isVideo"
+            ref="videoEl"
+            class="pl__video"
+            :src="src"
+            autoplay
+            playsinline
+            @play="playing = true"
+            @pause="playing = false"
+            @timeupdate="onTimeUpdate"
+            @ended="onEnded"
+            @click="togglePlay"
+            @dblclick="toggleFullscreen"
+          >
+            <track
+              v-for="(t, i) in tracks"
+              :key="t.url"
+              kind="subtitles"
+              :label="t.label"
+              :srclang="t.lang || 'zh'"
+              :src="withToken(t.url)"
+              :default="i === activeTrack"
+            >
+          </video>
+          <audio
+            v-else
+            ref="audioEl"
+            :src="src"
+            autoplay
+            @play="playing = true"
+            @pause="playing = false"
+            @timeupdate="onTimeUpdate"
+            @ended="onEnded"
+          />
+        </div>
+
+        <footer class="pl__bar">
+          <button class="pl__btn" type="button" title="播放/暂停 (空格)" @click="togglePlay">
+            <LnIcon :name="playing ? 'pause' : 'play'" :size="18" />
+          </button>
+          <span class="pl__time">{{ fmtClock(currentTime) }}</span>
+          <input
+            class="pl__seek"
+            type="range"
+            min="0"
+            :max="duration || 0"
+            step="0.5"
+            :value="currentTime"
+            @input="onSeek"
+          >
+          <span class="pl__time">{{ fmtClock(duration) }}</span>
+          <button class="pl__btn" type="button" :title="muted ? '取消静音 (M)' : '静音 (M)'" @click="toggleMute">
+            <LnIcon :name="muted || volume === 0 ? 'volume-off' : 'volume'" :size="16" />
+          </button>
+          <input class="pl__vol" type="range" min="0" max="1" step="0.05" :value="muted ? 0 : volume" @input="onVolume">
+
+          <template v-if="isVideo">
+            <button v-if="tracks.length > 0" class="pl__btn" type="button" title="切换字幕" @click="cycleTrack">
+              <LnIcon name="info" :size="16" />
+            </button>
+            <button class="pl__btn" type="button" title="倍速" @click.stop="rateOpen = !rateOpen">
+              <span class="pl__rate-label">{{ rate }}×</span>
+            </button>
+            <button class="pl__btn" type="button" title="画中画" @click="togglePip">
+              <LnIcon name="pip" :size="16" />
+            </button>
+            <button class="pl__btn" type="button" title="全屏" @click="toggleFullscreen">
+              <LnIcon name="maximize" :size="16" />
+            </button>
+          </template>
+        </footer>
+
+        <!-- 倍速菜单 -->
+        <div v-if="rateOpen" class="pl__rate" @click.stop>
+          <button
+            v-for="s in SPEEDS"
+            :key="s"
+            class="pl__rate-item"
+            :class="{ 'pl__rate-item--on': rate === s }"
+            type="button"
+            @click="setRate(String(s)); rateOpen = false"
+          >
+            {{ s }}×
+          </button>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
+</template>
+
+<style scoped>
+.pl__wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  color: #eee;
+}
+.pl__top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  background: linear-gradient(rgba(0, 0, 0, 0.7), transparent);
+}
+.pl__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-md);
+}
+.pl__count { font-size: var(--fs-xs); color: #aaa; flex: none; }
+.pl__btn {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: #ddd;
+}
+.pl__btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.pl__btn:disabled { opacity: 0.35; }
+.pl__btn--close { margin-left: var(--sp-2); }
+
+.pl__stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+.pl__video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  outline: none;
+}
+.pl__stage--audio { background: radial-gradient(ellipse at center, #14181f 0%, #000 75%); }
+.pl__audio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-4);
+}
+.pl__disc {
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #1c222c, #0b0d11);
+  border: 3px solid #2a323e;
+  color: #6ea8fe;
+}
+.pl__disc--spin { animation: pl-spin 8s linear infinite; }
+@keyframes pl-spin {
+  to { transform: rotate(360deg); }
+}
+.pl__audio-name {
+  font-size: var(--fs-lg);
+  max-width: 70vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl__bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4) var(--sp-3);
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+}
+.pl__time {
+  font-size: var(--fs-xs);
+  color: #bbb;
+  flex: none;
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pl__seek {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  accent-color: #6ea8fe;
+  cursor: pointer;
+}
+.pl__vol { width: 84px; height: 4px; accent-color: #6ea8fe; cursor: pointer; flex: none; }
+.pl__rate-label { font-size: var(--fs-xs); font-weight: 700; }
+
+.pl__rate {
+  position: absolute;
+  right: var(--sp-4);
+  bottom: 56px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-1);
+  background: rgba(20, 24, 31, 0.96);
+  border: 1px solid #2a323e;
+  border-radius: var(--radius-md);
+}
+.pl__rate-item {
+  min-width: 84px;
+  min-height: 34px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius-sm);
+  color: #ddd;
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+.pl__rate-item:hover { background: rgba(255, 255, 255, 0.12); }
+.pl__rate-item--on { color: #6ea8fe; }
+
+.pl-enter-active, .pl-leave-active { transition: opacity var(--dur) var(--ease); }
+.pl-enter-from, .pl-leave-to { opacity: 0; }
+</style>

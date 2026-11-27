@@ -23,12 +23,12 @@ describe('SpeedMeter', () => {
     const t0 = Date.now()
     m['samples'] = [
       { t: t0 - 10000, bytes: 0 },
-      { t: t0 - 9000, bytes: 5 * 1024 * 1024 },
-      { t: t0, bytes: 5 * 1024 * 1024 + 1000 },
+      { t: t0 - 1000, bytes: 5 * 1024 * 1024 },
     ]
-    m.push(5 * 1024 * 1024 + 2000)
-    // 首(0 字节@10s 前)已被窗口淘汰,速率应基于近 3 秒样本
+    m.push(5 * 1024 * 1024 + 1000)
+    // 首(0 字节@10s 前)已被窗口淘汰,速率基于最近 1 秒样本 ≈ 1KB/s
     expect(m.speed()).toBeLessThan(100000)
+    expect(m.speed()).toBeGreaterThan(0)
   })
 })
 

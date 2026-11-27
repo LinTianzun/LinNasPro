@@ -5,7 +5,10 @@ import TopBar from './TopBar.vue'
 import SideNav from './SideNav.vue'
 import LockOverlay from './LockOverlay.vue'
 import UploadPanel from '@/components/upload/UploadPanel.vue'
+import PlayerModal from '@/features/player/PlayerModal.vue'
+import ImageViewer from '@/features/image/ImageViewer.vue'
 import LnDrawer from '@/components/ui/LnDrawer.vue'
+import { useRouter } from 'vue-router'
 import LnToastHost from '@/components/ui/LnToastHost.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
@@ -14,6 +17,15 @@ const MOBILE_MAX = 899
 
 const app = useAppStore()
 const auth = useAuthStore()
+const router = useRouter()
+
+// Ctrl+K 全局搜索(旧版同款快捷键)
+function onKeydown(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    void router.push('/search')
+  }
+}
 
 const drawerOpen = ref(false)
 const isMobile = ref(window.innerWidth <= MOBILE_MAX)
@@ -26,12 +38,14 @@ function onResize() {
 
 onMounted(() => {
   window.addEventListener('resize', onResize)
+  window.addEventListener('keydown', onKeydown)
   void app.refreshHealth()
   void app.refreshLibs()
   app.startPolling()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
+  window.removeEventListener('keydown', onKeydown)
   app.stopPolling()
 })
 </script>
@@ -56,6 +70,8 @@ onBeforeUnmount(() => {
 
     <LockOverlay v-if="auth.locked" />
     <UploadPanel />
+    <PlayerModal />
+    <ImageViewer />
     <LnToastHost />
   </div>
 </template>

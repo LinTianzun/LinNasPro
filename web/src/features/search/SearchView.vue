@@ -1,0 +1,303 @@
+<script setup lang="ts">
+// 全局搜索:文件名(索引)+ 正文内容(命中片段高亮);范围与库可筛选。
+import { computed, ref } from 'vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
+import LnChip from '@/components/ui/LnChip.vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
+import LnInput from '@/components/ui/LnInput.vue'
+import LnSpinner from '@/components/ui/LnSpinner.vue'
+import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import { search, searchContent, type ContentHit, type IndexHit } from '@/api/modules/media'
+import { useAppStore } from '@/stores/app'
+import { usePlayerStore, useImageViewerStore } from '@/stores/player'
+import { toast } from '@/stores/toast'
+import { fileIcon, fileKind, fmtSize, fmtTime, type FileKind } from '@/lib/format'
+
+const app = useAppStore()
+const player = usePlayerStore()
+const viewer = useImageViewerStore()
+
+type Scope = 'name' | 'content' | 'all'
+const SCOPES: { key: Scope; label: string }[] = [
+  { key: 'name', label: '文件名' },
+  { key: 'content', label: '内容' },
+  { key: 'all', label: '全部' },
+]
+
+const q = ref('')
+const scope = ref<Scope>('name')
+const lib = ref('')
+const nameHits = ref<IndexHit[]>([])
+const contentHits = ref<ContentHit[]>([])
+const busy = ref(false)
+const done = ref(false)
+const error = ref('')
+const nameTotal = ref(0)
+const contentTotal = ref(0)
+/** 展开显示片段的正文命中 */
+const expanded = ref(new Set<string>())
+
+async function run() {
+  const query = q.value.trim()
+  if (!query || busy.value) return
+  busy.value = true
+  error.value = ''
+  done.value = false
+  nameHits.value = []
+  contentHits.value = []
+  nameTotal.value = 0
+  contentTotal.value = 0
+  expanded.value.clear()
+  const tasks: Promise<void>[] = []
+  if (scope.value === 'name' || scope.value === 'all') {
+    tasks.push(
+      search(query, lib.value).then((r) => {
+        nameHits.value = r
+        nameTotal.value = r.length
+      }),
+    )
+  }
+  if (scope.value === 'content' || scope.value === 'all') {
+    tasks.push(
+      searchContent(query, lib.value).then((r) => {
+        contentHits.value = r.hits
+        contentTotal.value = r.total
+      }),
+    )
+  }
+  const results = await Promise.allSettled(tasks)
+  for (const r of results) {
+    if (r.status === 'rejected') error.value = r.reason instanceof Error ? r.reason.message : '搜索失败'
+  }
+  busy.value = false
+  done.value = true
+}
+
+/** 文件命中点开:媒体直接播放/看图;其他类型提示下载。 */
+function openHit(h: { path: string; name: string }) {
+  const kind = fileKind(h.name) as FileKind | 'other'
+  const item = { path: h.path, name: h.name }
+  if (kind === 'video') player.play([item], 0, 'video')
+  else if (kind === 'audio') player.play([item], 0, 'audio')
+  else if (kind === 'image') viewer.show([item], 0)
+  else toast('非媒体文件请在文件浏览或菜单中下载', 'info')
+}
+
+function toggleExpand(path: string) {
+  if (expanded.value.has(path)) expanded.value.delete(path)
+  else expanded.value.add(path)
+}
+
+/** 按 snippet 的 start/len 高亮命中词。 */
+function renderSnippet(sn: { text: string; start: number; len: number }): { before: string; hit: string; after: string } {
+  const runes = Array.from(sn.text)
+  const before = runes.slice(0, sn.start).join('')
+  const hit = runes.slice(sn.start, sn.start + sn.len).join('')
+  const after = runes.slice(sn.start + sn.len).join('')
+  return { before, hit, after }
+}
+
+function downloadHit(h: IndexHit) {
+  toast(`已开始下载:${h.name}`, 'info')
+  location.href = `/api/raw?vpath=${encodeURIComponent(h.path)}&dl=1`
+}
+
+const libName = (id: string) => app.libs.find((l) => l.id === id)?.name ?? id
+const empty = computed(() => done.value && !busy.value && nameHits.value.length === 0 && contentHits.value.length === 0)
+</script>
+
+<template>
+  <div class="search">
+    <div class="search__bar">
+      <LnInput v-model="q" placeholder="搜索文件名或正文内容…" @enter="run" />
+      <LnBtn variant="primary" :loading="busy" @click="run">搜索</LnBtn>
+    </div>
+
+    <div class="search__filters">
+      <LnChip v-for="s in SCOPES" :key="s.key" :active="scope === s.key" clickable @click="scope = s.key">
+        {{ s.label }}
+      </LnChip>
+      <select v-model="lib" class="search__lib" title="限定存储库">
+        <option value="">全部存储库</option>
+        <option v-for="l in app.enabledLibs" :key="l.id" :value="l.id">{{ l.name }}</option>
+      </select>
+    </div>
+
+    <div v-if="error" class="search__error">{{ error }}</div>
+
+    <LnSpinner v-if="busy" class="search__loading" />
+
+    <LnEmptyState
+      v-else-if="empty"
+      icon="search"
+      :title="q ? '没有找到匹配结果' : '输入关键词开始搜索'"
+      hint="文件名走索引即时返回;正文内容支持 txt/md/docx/xlsx/pptx 等格式"
+    />
+
+    <template v-else>
+      <!-- 文件名命中 -->
+      <section v-if="nameHits.length > 0" class="search__sec">
+        <h2 class="search__sec-title">文件名 · {{ nameTotal }} 个结果</h2>
+        <div class="search__rows">
+          <div v-for="h in nameHits" :key="h.path" class="srow" @click="openHit(h)">
+            <span class="srow__ic"><LnIcon :name="fileIcon(h.name, false)" :size="17" /></span>
+            <span class="srow__name" :title="h.path">{{ h.name }}</span>
+            <span class="srow__meta">{{ libName(h.libId) }} · {{ fmtSize(h.size) }} · {{ fmtTime(h.modTime) }}</span>
+            <button class="srow__dl" type="button" title="下载" @click.stop="downloadHit(h)">
+              <LnIcon name="download" :size="15" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 正文命中 -->
+      <section v-if="contentHits.length > 0" class="search__sec">
+        <h2 class="search__sec-title">正文内容 · {{ contentTotal }} 个文件</h2>
+        <div class="search__cards">
+          <div v-for="h in contentHits" :key="h.path" class="scard">
+            <button class="scard__head" type="button" @click="openHit(h)">
+              <span class="srow__ic"><LnIcon :name="fileIcon(h.name, false)" :size="16" /></span>
+              <span class="srow__name">{{ h.name }}</span>
+              <span class="srow__meta">{{ libName(h.libId) }} · {{ fmtTime(h.modTime) }}</span>
+            </button>
+            <div class="scard__snips" :class="{ 'scard__snips--open': expanded.has(h.path) }">
+              <p v-for="(sn, i) in h.snippets" :key="i" class="scard__snip">
+                <span class="scard__dots">…</span>{{ renderSnippet(sn).before }}<mark class="scard__hit">{{ renderSnippet(sn).hit }}</mark>{{ renderSnippet(sn).after }}<span class="scard__dots">…</span>
+              </p>
+            </div>
+            <button v-if="h.snippets.length > 2" class="scard__more" type="button" @click="toggleExpand(h.path)">
+              {{ expanded.has(h.path) ? '收起' : `展开全部 ${h.snippets.length} 处命中` }}
+            </button>
+          </div>
+        </div>
+      </section>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.search__bar {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: stretch;
+}
+.search__bar > :first-child { flex: 1; }
+
+.search__filters {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.search__lib {
+  margin-left: auto;
+  min-height: 34px;
+  padding: 0 var(--sp-2);
+  background: var(--l-surface-high);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  color: var(--l-text);
+  font-size: var(--fs-sm);
+}
+.search__error {
+  font-size: var(--fs-sm);
+  color: var(--l-danger);
+}
+.search__loading { align-self: center; margin: var(--sp-8) 0; }
+
+.search__sec { display: flex; flex-direction: column; gap: var(--sp-2); }
+.search__sec-title {
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+  padding-bottom: var(--sp-1);
+  border-bottom: var(--stroke) solid var(--l-outline);
+}
+.search__rows { display: flex; flex-direction: column; gap: 2px; }
+.srow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 46px;
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.srow:hover { background: var(--l-surface-high); }
+.srow__ic { color: var(--l-text-dim); display: inline-flex; flex: none; }
+.srow__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-md);
+}
+.srow__meta {
+  flex: none;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.srow__dl {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+  opacity: 0;
+}
+.srow:hover .srow__dl { opacity: 1; }
+.srow__dl:hover { color: var(--l-text); background: var(--l-outline); }
+
+.search__cards { display: flex; flex-direction: column; gap: var(--sp-3); }
+.scard {
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  padding: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.scard__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  text-align: left;
+  border-radius: var(--radius-sm);
+}
+.scard__head:hover .srow__name { color: var(--l-primary); }
+.scard__snips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+}
+.scard__snip {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+.scard__snips--open .scard__snip { -webkit-line-clamp: unset; }
+.scard__dots { color: var(--l-outline); }
+.scard__hit {
+  background: color-mix(in srgb, var(--l-primary) 25%, transparent);
+  color: var(--l-text);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.scard__more {
+  align-self: flex-start;
+  font-size: var(--fs-caption);
+  color: var(--l-primary);
+}
+</style>

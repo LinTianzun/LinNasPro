@@ -18,14 +18,17 @@ import SelectionBar from './SelectionBar.vue'
 import FolderPickModal from './FolderPickModal.vue'
 import { useBrowseStore } from '@/stores/browse'
 import { useUploadStore } from '@/stores/upload'
+import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import * as filesApi from '@/api/modules/files'
 import type { LsEntry } from '@/api/modules/files'
-import { fmtSize } from '@/lib/format'
+import { fmtSize, fileKind } from '@/lib/format'
 
 const route = useRoute()
 const store = useBrowseStore()
 const up = useUploadStore()
+const player = usePlayerStore()
+const viewer = useImageViewerStore()
 
 // ---------- 路由同步 ----------
 watch(
@@ -220,8 +223,19 @@ async function onPickConfirm(dest: string) {
 function openEntry(e: LsEntry) {
   if (e.isDir) {
     void store.enter(e.name)
+    return
+  }
+  const kind = fileKind(e.name)
+  const mediaList = store.viewEntries
+    .filter((x) => !x.isDir && ['video', 'image', 'audio'].includes(fileKind(x.name)))
+    .map((x) => ({ path: store.joinPath(x.name), name: x.name }))
+  const idx = mediaList.findIndex((x) => x.name === e.name)
+  if (kind === 'image') {
+    viewer.show(mediaList, Math.max(0, idx))
+  } else if (kind === 'video' || kind === 'audio') {
+    player.play(mediaList, Math.max(0, idx), kind === 'audio' ? 'audio' : 'video')
   } else {
-    toast('文件预览将在 P2(媒体与播放)阶段提供,可先通过菜单下载', 'info')
+    toast('该类型暂不支持预览,可通过菜单下载', 'info')
   }
 }
 
