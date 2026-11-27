@@ -1,0 +1,190 @@
+// 管理类接口:设置 / 用户 / 会话 / 审计 / 设备 / WoL / 远程访问 / 维护 / 配对。
+import { api } from '../client'
+
+export interface SettingsInfo {
+  version: string
+  serverName: string
+  port: number
+  host: string
+  dataDir: string
+  tokenSet: boolean
+  libCount: number
+  goos: string
+  goarch: string
+  ffmpeg: boolean
+  vaultDir: string
+  serverNow: number
+  idleLockMinutes: number
+  multiUser: boolean
+  userCount: number
+  trashRetentionDays: number
+  transcodeCacheMB: number
+  indexRefreshSeconds: number
+  spaceWarnPercent: number
+  spaceCriticalPercent: number
+  index: { scanning?: boolean; lastScan?: number; fileCount?: number; stats?: Record<string, unknown> } | null
+  vaultExists?: boolean
+}
+
+export interface UserItem {
+  id: string
+  username: string
+  role: 'admin' | 'user' | 'viewer'
+  createdAt: number
+  disabled: boolean
+}
+
+export interface SessionItem {
+  id: string
+  userId: string
+  username: string
+  role: string
+  ip: string
+  created: number
+  lastSeen: number
+  current: boolean
+}
+
+export interface AuditEntry {
+  time: number
+  user: string
+  ip: string
+  action: string
+  method: string
+  path: string
+  target: string
+  status: number
+}
+
+export interface DeviceItem {
+  IP: string
+  UA: string
+  First: number
+  Last: number
+  Count: number
+}
+
+export interface WolHost {
+  id: string
+  name: string
+  mac: string
+}
+
+export interface RemoteInfo {
+  port: number
+  primaryUrl: string
+  lanUrls: string[]
+  tray: boolean
+  autostart: boolean
+  tailscale: {
+    installed: boolean
+    state: string
+    ready: boolean
+    version: string
+    host: string
+    dnsName: string
+    tailnetName: string
+    ips: string[]
+    url: string
+    dnsUrl: string
+    serveOn: boolean
+    serveUrl: string
+    hint: string
+    error: string
+  }
+}
+
+export interface PairInfo {
+  name: string
+  version: string
+  port: number
+  ips: string[]
+  urls: string[]
+  token?: string
+  uri: string
+}
+
+// ---- 设置 ----
+export function settingsInfo(): Promise<SettingsInfo> {
+  return api('/api/settings')
+}
+
+export function settingsUpdate(patch: Record<string, unknown>): Promise<{ ok: boolean }> {
+  return api('/api/settings', { method: 'POST', body: patch })
+}
+
+// ---- 用户 ----
+export function usersList(): Promise<UserItem[]> {
+  return api('/api/users')
+}
+
+export function usersCreate(username: string, password: string, role: string): Promise<UserItem> {
+  return api('/api/users', { method: 'POST', body: { username, password, role } })
+}
+
+export function usersDelete(id: string): Promise<unknown> {
+  return api(`/api/users?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function usersUpdate(id: string, patch: { role?: string; disabled?: boolean; password?: string }): Promise<unknown> {
+  return api('/api/users/update', { method: 'POST', body: { id, ...patch } })
+}
+
+// ---- 会话 ----
+export function sessionsList(): Promise<{ sessions: SessionItem[] }> {
+  return api('/api/auth/sessions')
+}
+
+export function sessionRevoke(id: string): Promise<unknown> {
+  return api('/api/auth/revoke', { method: 'POST', body: { id } })
+}
+
+// ---- 审计 ----
+export function auditList(limit = 200): Promise<{ entries: AuditEntry[] } | AuditEntry[]> {
+  return api(`/api/audit?limit=${limit}`)
+}
+
+// ---- 设备 ----
+export function devicesList(): Promise<DeviceItem[]> {
+  return api('/api/devices')
+}
+
+export function devicesClear(): Promise<{ ok: boolean }> {
+  return api('/api/devices/clear', { method: 'POST' })
+}
+
+// ---- WoL ----
+export function wolList(): Promise<{ hosts: WolHost[] }> {
+  return api('/api/wol')
+}
+
+export function wolAdd(name: string, mac: string): Promise<unknown> {
+  return api('/api/wol', { method: 'POST', body: { name, mac } })
+}
+
+export function wolDelete(id: string): Promise<unknown> {
+  return api(`/api/wol?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function wolSend(mac: string): Promise<{ ok: boolean }> {
+  return api('/api/wol/send', { method: 'POST', body: { mac } })
+}
+
+// ---- 远程访问 ----
+export function remoteInfo(): Promise<RemoteInfo> {
+  return api('/api/remote')
+}
+
+export function remoteServe(on: boolean): Promise<unknown> {
+  return api('/api/remote/serve', { method: 'POST', body: { on } })
+}
+
+// ---- 维护 ----
+export function maintenanceCleanup(): Promise<{ ok: boolean }> {
+  return api('/api/maintenance/cleanup', { method: 'POST' })
+}
+
+// ---- 配对 ----
+export function pairInfo(): Promise<PairInfo> {
+  return api('/api/pair')
+}

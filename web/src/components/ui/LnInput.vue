@@ -5,7 +5,7 @@ import LnIcon from './LnIcon.vue'
 
 const props = withDefaults(
   defineProps<{
-    modelValue: string
+    modelValue: string | number
     type?: 'text' | 'password'
     placeholder?: string
     disabled?: boolean

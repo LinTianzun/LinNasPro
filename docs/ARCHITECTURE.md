@@ -1,6 +1,6 @@
 # LinNAS 架构说明
 
-> 更新：2026-11-27。当前版本：Windows 服务端 1.8.5；Android 1.8.15（versionCode 24）；Web 管理端 0.4.0（Vue 3 重构中）。
+> 更新：2026-11-27。当前版本：Windows 服务端 1.8.5；Android 1.8.15（versionCode 24）；Web 管理端 0.5.0（Vue 3 重构,P0~P4 交付,待 P5 切换）。
 > 本文描述**现状**；里程碑与版本演进见 [PLAN.md](../PLAN.md)，后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 
 ## 1. 目标与约束
@@ -126,7 +126,7 @@ Web 管理端正处于**新旧并存的重构过渡期**（2026-11-27 起）：
 - 技术栈：Vue 3 + Vite 7 + TypeScript + Vue Router（**hash 模式**，服务端零改动且兼容旧 `#remote` 深链）+ Pinia；自研组件库（不引第三方 UI 库）。
 - **设计 token 与 Android 端同源**：`web/src/styles/tokens.css` 语义层（ink/surface/surface-high/outline/text/text-dim/primary/on-primary/danger/success）色值逐字取自 `android/app/src/main/res/values/colors.xml` 六主题（墨蓝/墨绿/琥珀深色，青瓷/云白/暖沙浅色）+ 跟随系统；字号/间距/圆角/扁平无阴影等规范照搬 DESIGN.md。
 - 结构：`src/api/`（fetch 封装 + 按域模块，鉴权改走 `X-Token` 头，修复旧版 token 进 URL 问题）、`src/stores/`（Pinia：auth/ui/app/toast）、`src/lib/`（纯 TS：icons 移植、format 等）、`src/components/ui/`（LnBtn/LnCard/LnInput/LnModal/LnDrawer/LnEmptyState/LnToast 等）、`src/features/<view>/`（14 视图）。
-- 阶段：P0 地基（脚手架/主题/组件库/登录/布局壳/路由骨架）✅ → **P1 文件浏览（列表/网格/排序筛选/增删改移/拖拽/分块上传管理器/目录选择器）✅** → **P2 媒体与播放（媒体库/全局搜索/视频播放器/图片浏览器）✅** → **P3 音乐与安全视图（音乐页+迷你播放器/回收站/保险箱/分享管理）✅** → P4 管理与分析 → P5 切换（`npm run build:embed` 输出到 `server/ui/dist` 并重建 exe，旧版 UI 随之退役）。
+- 阶段：P0 地基 ✅ → **P1 文件浏览 ✅** → **P2 媒体与播放 ✅** → **P3 音乐与安全视图 ✅** → **P4 管理与分析（全部 14 视图）✅** → P5 切换（`npm run build:embed` 输出到 `server/ui/dist` 并重建 exe，旧版 UI 随之退役）。
 - 开发期：`npm run dev`（Vite，`/api` 代理到运行中的服务端 52700），不影响旧 UI 与运行实例。
 
 ## 6. 数据与存储

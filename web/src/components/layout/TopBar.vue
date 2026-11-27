@@ -3,6 +3,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import SettingsModal from '@/components/settings/SettingsModal.vue'
+import SessionsModal from '@/components/settings/SessionsModal.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore, THEME_META } from '@/stores/ui'
@@ -12,6 +14,9 @@ const router = useRouter()
 const app = useAppStore()
 const auth = useAuthStore()
 const ui = useUiStore()
+
+const settingsOpen = ref(false)
+const sessionsOpen = ref(false)
 
 withDefaults(defineProps<{ showNavToggle?: boolean }>(), { showNavToggle: false })
 const emit = defineEmits<{ 'toggle-nav': [] }>()
@@ -57,8 +62,13 @@ function onPw() {
   toast('修改密码将在后续版本提供(施工中)', 'info')
 }
 
+function onSessions() {
+  userOpen.value = false
+  sessionsOpen.value = true
+}
+
 function onSettings() {
-  toast('系统设置将在后续版本提供(施工中)', 'info')
+  settingsOpen.value = true
 }
 </script>
 
@@ -127,6 +137,7 @@ function onSettings() {
               <span class="topbar__um-role">{{ auth.role || 'admin' }}</span>
             </div>
             <button class="topbar__pop-item" type="button" @click="onPw"><LnIcon name="key" :size="15" />修改密码</button>
+            <button class="topbar__pop-item" type="button" @click="onSessions"><LnIcon name="monitor" :size="15" />活跃会话</button>
             <button class="topbar__pop-item" type="button" @click="onLock"><LnIcon name="lock" :size="15" />锁定屏幕</button>
             <button class="topbar__pop-item topbar__pop-item--danger" type="button" @click="onLogout">
               <LnIcon name="logout" :size="15" />退出登录
@@ -139,6 +150,9 @@ function onSettings() {
         <LnIcon name="settings" :size="18" />
       </button>
     </div>
+
+    <SettingsModal :open="settingsOpen" @update:open="settingsOpen = $event" />
+    <SessionsModal :open="sessionsOpen" @update:open="sessionsOpen = $event" />
   </header>
 </template>
 

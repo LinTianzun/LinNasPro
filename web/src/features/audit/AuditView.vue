@@ -1,0 +1,107 @@
+<script setup lang="ts">
+// 操作日志:审计记录列表,按用户/动作过滤,分页加载。
+import { computed, onMounted, ref } from 'vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
+import LnChip from '@/components/ui/LnChip.vue'
+import LnInput from '@/components/ui/LnInput.vue'
+import LnSpinner from '@/components/ui/LnSpinner.vue'
+import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import { auditList, type AuditEntry } from '@/api/modules/admin'
+import { toast } from '@/stores/toast'
+import { fmtTime } from '@/lib/format'
+
+const raw = ref<AuditEntry[]>([])
+const loading = ref(false)
+const filter = ref('')
+const limit = ref(200)
+const actionFilter = ref('')
+
+async function load() {
+  loading.value = true
+  try {
+    const r = await auditList(limit.value)
+    raw.value = Array.isArray(r) ? r : r.entries ?? []
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '读取日志失败', 'err')
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(() => void load())
+
+const actions = computed(() => Array.from(new Set(raw.value.map((e) => e.action).filter(Boolean))).slice(0, 12))
+
+const shown = computed(() => {
+  let list = raw.value
+  if (actionFilter.value) list = list.filter((e) => e.action === actionFilter.value)
+  const kw = filter.value.trim().toLowerCase()
+  if (kw) list = list.filter((e) => `${e.user} ${e.target} ${e.ip}`.toLowerCase().includes(kw))
+  return list
+})
+
+const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
+</script>
+
+<template>
+  <div class="au">
+    <div class="au__bar">
+      <LnInput v-model="filter" placeholder="搜索用户 / 目标 / IP…" class="au__search" />
+      <LnBtn variant="tonal" size="sm" icon="refresh" :loading="loading" @click="load">刷新</LnBtn>
+      <LnBtn variant="ghost" size="sm" :disabled="limit >= 5000" @click="limit += 500; load()">加载更多</LnBtn>
+    </div>
+    <div class="au__filters">
+      <LnChip :active="!actionFilter" clickable @click="actionFilter = ''">全部动作</LnChip>
+      <LnChip v-for="a in actions" :key="a" :active="actionFilter === a" clickable @click="actionFilter = a">{{ a }}</LnChip>
+    </div>
+
+    <LnSpinner v-if="loading && raw.length === 0" class="au__loading" />
+    <LnEmptyState v-else-if="shown.length === 0" icon="list" title="没有日志" hint="删除 / 上传 / 登录等写操作都会记录在这里" />
+
+    <div v-else class="au__table">
+      <div class="au__tr au__tr--head"><span>时间</span><span>用户</span><span>动作</span><span>目标</span><span>IP</span><span>状态</span></div>
+      <div v-for="(e, i) in shown" :key="i" class="au__tr">
+        <span class="au__time">{{ fmtTime(e.time) }}</span>
+        <span>{{ e.user || '—' }}</span>
+        <span>{{ e.action }}</span>
+        <span class="au__target" :title="e.target">{{ e.target }}</span>
+        <span>{{ e.ip }}</span>
+        <span><span class="au__status" :class="`au__status--${statusClass(e.status)}`">{{ e.status }}</span></span>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.au { display: flex; flex-direction: column; gap: var(--sp-3); }
+.au__bar { display: flex; gap: var(--sp-2); align-items: center; }
+.au__search { flex: 1; max-width: 320px; }
+.au__filters { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.au__loading { align-self: center; margin: var(--sp-8) 0; }
+
+.au__table {
+  display: flex;
+  flex-direction: column;
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  overflow-x: auto;
+}
+.au__tr {
+  display: grid;
+  grid-template-columns: 110px 90px 90px 1fr 120px 50px;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-caption);
+  border-bottom: var(--stroke) solid var(--l-outline);
+  min-width: 640px;
+}
+.au__tr:last-child { border-bottom: none; }
+.au__tr--head { color: var(--l-text-dim); background: var(--l-surface-high); }
+.au__time { color: var(--l-text-dim); }
+.au__target { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.au__status { display: inline-block; padding: 0 6px; border-radius: var(--radius-pill); }
+.au__status--ok { color: var(--l-success); }
+.au__status--bad { color: var(--l-danger); }
+</style>
