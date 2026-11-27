@@ -11,6 +11,7 @@ LinNAS 是局域网内的「本地云盘 / NAS」：一台 Windows PC 挂外置�
 ```
 server/     Go 服务端 + 内嵌 Web UI（单文件 exe），模块见 docs/ARCHITECTURE.md
 android/    Android 客户端（Kotlin + Media3/ExoPlayer，Gradle 工程）
+web/        Web 管理端新版（Vue 3 + Vite + TypeScript，重构中；构建产物最终替换 server/ui/dist）
 docs/       架构 / 状态 / 历史文档与截图
 scripts/    release.ps1、backup-data.ps1、restore-data.ps1 等 PowerShell 脚本
 shots/      各版本界面预览截图
@@ -25,6 +26,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 |---|---|---|
 | Windows 服务端 | 1.8.5 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.15（versionCode 24） | `android/app/build.gradle.kts` |
+| Web 管理端（重构中） | 0.1.0 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
 
@@ -52,6 +54,20 @@ cd android
 
 - `minSdk 24 / targetSdk 34 / compileSdk 34`，JDK 17+，Gradle Wrapper 8.7。
 
+Web 管理端新版（在 `web/` 下，Node ≥18）：
+
+```powershell
+cd web
+npm install          # 首次
+npm run dev          # 开发:/api 代理到运行中的服务端(默认 52700),旧 UI 不受影响
+npm run test         # Vitest 单测
+npm run build        # 类型检查(vue-tsc)+ 构建,产物到 web/dist
+npm run build:embed  # 仅切换切换时用:产物输出到 server/ui/dist 供 go:embed(会覆盖旧 UI)
+```
+
+- 新 UI 鉴权走 `X-Token` 头;设计 token 与 Android 端 DESIGN.md 同源(`web/src/styles/tokens.css`,色值取自 `android/.../colors.xml` 六主题)。
+- `web/` 的 node_modules 已被忽略,不会被 go:embed 卷入;`npm run build:embed` 只允许在功能对齐后的切换阶段使用。
+
 发布与数据：
 
 ```powershell
@@ -64,7 +80,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
 - **运行期数据目录** `server/linnas-data/`（可用 `LINNAS_DATA` 覆盖）已被忽略，勿提交：含 `config.json`、`users.json`、`shares.json`、`audit.log`、`index.db`（WAL）、`thumbs/`、`transcode/`。
 - **不要提交构建产物与本地文件**：`release/`、`server/*.exe`、`*.apk`、`linnas-data/`、`ui-preview/`、`*.bak`、`*.part` 等，见 `.gitignore`。
 - **安全**：日志 / 文档 / 提交里不要出现密码、token、会话串等敏感值；`.md` 文件保持 UTF-8。
-- **测试随改动提供**：Go 单测与实现同目录（`*_test.go`）；Android 单测在 `android/app/src/test/`。动到下载协议、索引、鉴权、回收站、Zip、WoL 等请在对应 `*_test.go` 增补断言。
+- **测试随改动提供**：Go 单测与实现同目录（`*_test.go`）；Android 单测在 `android/app/src/test/`；Web 端单测在 `web/src/**/*.test.ts`（Vitest）。动到下载协议、索引、鉴权、回收站、Zip、WoL 等请在对应 `*_test.go` 增补断言；动到 Web 端纯逻辑（格式化、上传协议、图表）请补 `*.test.ts`。
 - **虚拟路径与防穿越**：所有文件访问走 `/libN/...` 虚拟路径，经 `Config.Resolve` 校验；不要绕过。
 - **权限模型**：角色 `admin / user / viewer`；新增写接口要在 `security.go` 的 `authorize` 中正确守卫。
 - **媒体库 / 排除语义**：`Exclude` 完全隐藏并跳过索引；`MediaHide` 仍索引、可在文件浏览 / 搜索访问，只是不出现在媒体库。

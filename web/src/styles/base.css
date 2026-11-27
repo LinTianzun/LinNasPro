@@ -1,0 +1,69 @@
+/* 基础样式:reset + 全局排版,颜色一律引用 tokens.css 的语义变量 */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  color: var(--l-text);
+  background: var(--l-ink);
+  -webkit-font-smoothing: antialiased;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+#app { min-height: 100%; }
+
+h1, h2, h3, h4, p { margin: 0; }
+h1 { font-size: var(--fs-xl); }
+h2 { font-size: var(--fs-lg); }
+h3 { font-size: var(--fs-md); }
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+button:disabled { cursor: not-allowed; opacity: 0.55; }
+
+input, textarea, select {
+  font: inherit;
+  color: inherit;
+}
+
+a { color: var(--l-primary); text-decoration: none; }
+
+ul, ol { margin: 0; padding: 0; list-style: none; }
+
+::placeholder { color: var(--l-text-dim); opacity: 1; }
+
+/* 焦点可见性:键盘导航时显示主题色描边 */
+:focus-visible {
+  outline: 2px solid var(--l-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* 滚动条:跟随主题的细滚动条 */
+* { scrollbar-width: thin; scrollbar-color: var(--l-outline) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: var(--l-outline); border-radius: var(--radius-pill); }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* 文本选中色 */
+::selection { background: var(--l-primary); color: var(--l-on-primary); }
+
+/* 系统级减少动效适配(DESIGN.md 呼应 prefers-reduced-motion) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

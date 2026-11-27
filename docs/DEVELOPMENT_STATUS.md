@@ -9,6 +9,7 @@
 |---|---|---|
 | Windows 服务端 | 1.8.5 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.15（versionCode 24） | `android/app/build.gradle.kts` |
+| Web 管理端（重构中） | 0.1.0 | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -17,15 +18,19 @@
   - Android：连接 / 发现、浏览 / 上传 / 下载、播放器、主题、保险箱、回收站、分享、多用户、离线缓存、传输中心、生物识别、版本检查。
 - **M10（Android 端到端验收）已通过真机基本回归**：2026-11-26 用户单设备实测未发现阻断问题；完整 Android 7 / 14 多机型矩阵与只读账号场景列为可选补测。
 - **M15 已全部交付**：批次 1（趋势快照 / 磁盘健康 / 空间告警）与批次 2（校验巡检 + 磁盘健康按存储库过滤），2026-11-26 部署到本机 52700；**M16 已全部交付**：批次 3（正文索引与内容搜索）2026-11-26、批次 4（自动整理规则：预览 → 执行 → 记录 → 撤销）2026-11-27 均部署到本机 52700，服务端随之升至 **1.8.0**（文本类 UTF-8 优先 / GB18030 兜底，PDF 未索引；磁盘健康默认只显示承载已添加存储库的磁盘）。
+- **Web 管理端重构（进行中）**：2026-11-27 启动，Vue 3 + Vite + TypeScript，设计 token 与 Android DESIGN.md 同源。**P0 已交付**（工程脚手架、六主题 token 与切换、组件库核心件、API 客户端 `X-Token` 鉴权、登录页、路由骨架、应用壳与锁屏）；待办：P1 文件浏览 → P2 媒体与播放 → P3 音乐与安全视图 → P4 管理与分析 → P5 切换内嵌 dist。仓库迁移至独立仓库 `LinTianzun/LinNasPro`（origin），上游 `LinTianzun/LinNAS` 保留为 upstream。
 
 ## 测试与 CI
 
 - 服务端：`go test ./...`、`go vet ./...`、`go test -race ./...` 在本地与 CI 通过；新增索引增量、登录防爆破 / 会话、维护清理、Zip、WoL、媒体库排除、App 更新、增长趋势 / 磁盘健康 / 空间告警、校验巡检等单测。
 - Android：`:app:testDebugUnitTest` 通过（当前 11 个单测，含 `FileFiltersTest`）；`:app:assembleDebug` BUILD SUCCESSFUL（镜像 Gradle 8.7 + JDK 21）。
-- CI：`.github/workflows/ci.yml` 三个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）。
+- Web 管理端：`npm run test`（Vitest）通过（当前 8 个单测：fmtSize / fmtTime / fileKind / fileIcon）；`npm run build`（vue-tsc 类型检查 + Vite 构建）通过，主包 gzip 约 46 KB；`npm run dev` 已实测代理对接运行中的 52700 实例（health / auth-status / 401 行为均正确）。
+- CI：`.github/workflows/ci.yml` 三个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）；Web 端构建将在 P5 切换时接入 CI。
 
 ## 最近改动
 
+- 2026-11-27 Web 管理端 **0.1.0**（重构 P0）：新建 `web/`（Vue 3 + Vite 7 + TypeScript + Vue Router hash 模式 + Pinia）；六主题设计 token（`src/styles/tokens.css`，色值逐字取自 Android `colors.xml`：墨蓝/墨绿/琥珀/青瓷/云白/暖沙 + 跟随系统，扁平无阴影、4px 间距节奏、150-250ms ease-out）；自研组件库核心件（LnBtn/LnCard/LnInput/LnField/LnModal/LnDrawer/LnChip/LnEmptyState/LnSpinner/LnToastHost/LnIcon 图标全量移植）；API 客户端（`X-Token` 头鉴权，修复旧版 token 进 URL；401 统一处理）；登录页（多用户账号密码 + 单用户访问口令双模式）；路由骨架（14 视图 hash 路由）；应用壳（顶栏连接状态与用户/主题菜单、分组侧栏 + ≤899px 抽屉、锁屏罩层）。Vitest 8 单测、vue-tsc + vite build 全绿；dev 代理实测对接运行中 52700。
+- 2026-11-27 仓库工程：新建独立仓库 **LinTianzun/LinNasPro**（private），origin 切换至新仓库并推送全量基线（保留上游提交历史），上游 `LinTianzun/LinNAS` 保留为 `upstream` 便于同步。
 - 2026-11-27 Android **1.8.15**（M13.15）：无选集时收起选集区——新增 pplyEpisodeAreaVisibility()，playlist.isNotEmpty() && !isLandscape() 才显示 episodeArea，单集视频不再空出半屏；多集仍上下分栏。:app:testDebugUnitTest 15/15、ssembleDebug 成功。
 - 2026-11-27 Android **1.8.14**（M13.14）：选集列表从详情 ScrollView 里移出，成为同级独立滚动区（episodeArea + v_episodes 0dp/weight=1/自身滚动），滑动选集只动列表，上方标题与简介不再被顶走、不会被视频盖住。:app:testDebugUnitTest 15/15、ssembleDebug 成功。
 - 2026-11-27 Android **1.8.13**（M13.13）：修复竖屏详情页选集列表「只能看到前 5 集、划不动」——v_episodes 在 ScrollView 里被 wrap_content 测量成可见几行且自身不滚动，现超过 5 集时改为固定高度（最多屏高 55%）并开启列表自身滚动。:app:testDebugUnitTest 15/15、ssembleDebug 成功。

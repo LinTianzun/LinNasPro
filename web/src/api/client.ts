@@ -1,0 +1,92 @@
+// 共享 API 客户端:统一 JSON 请求、X-Token 鉴权、401 处理。
+// 令牌不再放 URL 查询串(修复旧版 token 进 URL 的问题);仅媒体流地址
+// (<video>/<img> src)由调用方自行拼 ?token=,用 streamUrl() 生成。
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+    this.name = 'ApiError'
+  }
+}
+
+export interface ApiOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  /** JSON body;传对象自动序列化并带 Content-Type */
+  body?: unknown
+  signal?: AbortSignal
+}
+
+// ---- 鉴权桥:由 auth store 注册,避免 client ↔ store 循环依赖 ----
+type AuthBridge = {
+  getToken: () => string | null
+  /** 401 时的处理(清会话并跳登录页) */
+  onUnauthorized: () => void
+}
+
+let bridge: AuthBridge = {
+  getToken: () => null,
+  onUnauthorized: () => {},
+}
+
+export function setAuthBridge(b: AuthBridge): void {
+  bridge = b
+}
+
+/** 媒体流等需要把 token 放在 URL 里的地址(<img>/<video> src 用)。 */
+export function streamUrl(path: string, extra?: Record<string, string>): string {
+  const usp = new URLSearchParams(extra ?? {})
+  const tok = bridge.getToken()
+  if (tok) usp.set('token', tok)
+  const q = usp.toString()
+  return q ? `${path}?${q}` : path
+}
+
+export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  const tok = bridge.getToken()
+  if (tok) headers['X-Token'] = tok
+  let body: string | undefined
+  if (opts.body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    body = JSON.stringify(opts.body)
+  }
+
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method: opts.method ?? 'GET',
+      headers,
+      body,
+      signal: opts.signal,
+    })
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
+    throw new ApiError(0, '网络请求失败,请检查服务连接')
+  }
+
+  if (res.status === 401) {
+    bridge.onUnauthorized()
+    throw new ApiError(401, '未登录或登录已过期')
+  }
+
+  const text = await res.text()
+  let data: unknown = null
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      data = null
+    }
+  }
+
+  if (!res.ok) {
+    const msg =
+      data && typeof data === 'object' && 'error' in data && typeof (data as { error: unknown }).error === 'string'
+        ? (data as { error: string }).error
+        : `请求失败(HTTP ${res.status})`
+    throw new ApiError(res.status, msg)
+  }
+  return data as T
+}

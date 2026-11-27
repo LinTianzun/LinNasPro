@@ -1,6 +1,6 @@
 # LinNAS 架构说明
 
-> 更新：2026-11-27。当前版本：Windows 服务端 1.8.5；Android 1.8.13（versionCode 22）。
+> 更新：2026-11-27。当前版本：Windows 服务端 1.8.5；Android 1.8.15（versionCode 24）；Web 管理端 0.1.0（Vue 3 重构中）。
 > 本文描述**现状**；里程碑与版本演进见 [PLAN.md](../PLAN.md)，后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 
 ## 1. 目标与约束
@@ -112,9 +112,22 @@
 
 ## 5. Web 管理端
 
-- 原生 JavaScript + CSS（无框架），源码在 `server/ui/`，构建产物 `server/ui/dist/`（`index.html`、`app.js`、`style.css`）经 `//go:embed` 内嵌进 exe。
-- 布局：全宽主区（`.app` 不再限制 1180px）+ 236px 固定侧栏；侧栏按「总览 / 存储库 / 媒体 / 存储 / 设备与网络 / 分享与管理」分组，低频入口按角色隐藏。
+Web 管理端正处于**新旧并存的重构过渡期**（2026-11-27 起）：
+
+### 5.1 旧版（当前内嵌并服务的那套）
+
+- 原生 JavaScript + CSS（无框架），源码在 `server/ui/dist/`（`index.html`、`app.js`、`style.css`，无构建步骤）经 `//go:embed` 内嵌进 exe。
+- 布局：全宽主区 + 236px 固定侧栏；侧栏按「总览 / 存储库 / 媒体 / 存储 / 设备与网络 / 分享与管理」分组，低频入口按角色隐藏；≤899px 侧栏变抽屉。
 - 视图：总览仪表盘、文件浏览、媒体库、音乐播放器、回收站、保险箱、分享、用户、审计、会话、维护、网络唤醒、存储分析等；主题深 / 浅 / 跟随系统。
+- 视图切换为 `hidden` 切换（无路由），令牌经 URL `?token=` 传递。
+
+### 5.2 新版（`web/`，Vue 3 + Vite + TypeScript，重构中）
+
+- 技术栈：Vue 3 + Vite 7 + TypeScript + Vue Router（**hash 模式**，服务端零改动且兼容旧 `#remote` 深链）+ Pinia；自研组件库（不引第三方 UI 库）。
+- **设计 token 与 Android 端同源**：`web/src/styles/tokens.css` 语义层（ink/surface/surface-high/outline/text/text-dim/primary/on-primary/danger/success）色值逐字取自 `android/app/src/main/res/values/colors.xml` 六主题（墨蓝/墨绿/琥珀深色，青瓷/云白/暖沙浅色）+ 跟随系统；字号/间距/圆角/扁平无阴影等规范照搬 DESIGN.md。
+- 结构：`src/api/`（fetch 封装 + 按域模块，鉴权改走 `X-Token` 头，修复旧版 token 进 URL 问题）、`src/stores/`（Pinia：auth/ui/app/toast）、`src/lib/`（纯 TS：icons 移植、format 等）、`src/components/ui/`（LnBtn/LnCard/LnInput/LnModal/LnDrawer/LnEmptyState/LnToast 等）、`src/features/<view>/`（14 视图）。
+- 阶段：P0 地基（脚手架/主题/组件库/登录/布局壳/路由骨架）✅ → P1 文件浏览 → P2 媒体与播放 → P3 音乐与安全视图 → P4 管理与分析 → P5 切换（`npm run build:embed` 输出到 `server/ui/dist` 并重建 exe，旧版 UI 随之退役）。
+- 开发期：`npm run dev`（Vite，`/api` 代理到运行中的服务端 52700），不影响旧 UI 与运行实例。
 
 ## 6. 数据与存储
 

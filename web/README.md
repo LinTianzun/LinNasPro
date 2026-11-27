@@ -1,0 +1,53 @@
+# linNas Web 管理端(Vue 3 重构版)
+
+LinNAS 的 Web 管理端正在从「无构建的原生 JS 单文件」(`server/ui/dist/`)迁移到 **Vue 3 + Vite + TypeScript**。设计语言与 Android 端 [DESIGN.md](../DESIGN.md) 同源:六套主题(墨蓝 / 墨绿 / 琥珀 / 青瓷 / 云白 / 暖沙)+ 跟随系统,扁平无阴影、4px 间距节奏、150~250ms ease-out 动效。
+
+## 当前状态
+
+**P0(地基)已交付** — 见 [CHANGELOG](../CHANGELOG.md) 的「Web 管理端」章节:
+
+- 工程脚手架(Vue 3 + Vite 7 + TS + Vue Router hash 模式 + Pinia)
+- 六主题 token(`src/styles/tokens.css`,色值逐字取自 Android `colors.xml`)+ 主题切换
+- 自研组件库核心件(`src/components/ui/`):LnBtn / LnCard / LnInput / LnField / LnModal / LnDrawer / LnChip / LnEmptyState / LnSpinner / LnToastHost / LnIcon(图标全量移植旧版)
+- API 客户端(`src/api/client.ts`):`X-Token` 头鉴权(修复旧版 token 进 URL),401 统一处理
+- 登录页(多用户账号密码 / 单用户访问口令双模式)
+- 路由骨架(14 视图)+ 应用壳(顶栏 / 分组侧栏 / 移动端抽屉 / 锁屏罩层)
+
+**待办**:P1 文件浏览 → P2 媒体与播放 → P3 音乐与安全视图 → P4 管理与分析 → P5 切换内嵌 dist。
+
+## 开发
+
+```powershell
+cd web
+npm install        # 首次
+npm run dev        # http://localhost:5173,/api 代理到运行中的服务端(默认 127.0.0.1:52700)
+npm run test       # Vitest 单测
+npm run build      # vue-tsc 类型检查 + 构建 → web/dist
+```
+
+- 开发期**不需要**重启或重建服务端:Vite 代理直接对接正在运行的实例,旧 UI 保持原样。
+- `npm run build:embed` 输出到 `server/ui/dist` 供 `go:embed`——**仅在 P5 切换时使用**(会覆盖旧版 UI,需要随后 `go build` 重建 exe)。
+
+## 目录
+
+```
+web/src/
+├─ styles/tokens.css        # 六主题设计 token(与 Android DESIGN.md 同源)
+├─ styles/base.css          # reset + 全局排版
+├─ api/client.ts            # fetch 封装:X-Token、401、错误对象
+├─ api/modules/             # 按域 typed 接口(system / auth / …)
+├─ stores/                  # Pinia:auth(会话/锁屏) ui(主题) app(服务信息/连接) toast
+├─ lib/                     # 纯 TS(可测):icons(图标表) format(格式化)
+├─ components/ui/           # 自研组件库
+├─ components/layout/       # AppLayout / TopBar / SideNav / LockOverlay
+├─ features/login/          # 登录页
+├─ features/placeholder/    # P0 占位视图(P1~P4 逐个替换)
+├─ router.ts                # hash 路由 + 登录守卫
+└─ main.ts                  # 入口(pinia → 主题初始化 → router)
+```
+
+## 约定
+
+- 颜色一律用语义变量(`--l-ink` / `--l-surface` / `--l-primary` …),**不要写死色值**;新增主题色板在 `tokens.css` 里加 `[data-theme='…']` 块。
+- 尺寸引用 token(`--sp-*` / `--radius-*` / `--fs-*`),与 DESIGN.md 的 4px 节奏保持一致。
+- 提交说明中文,格式 `feat(web): xxx` / `fix(web): xxx` / `docs(web): xxx`;每阶段代码 + 文档 + 测试同一提交并推送。

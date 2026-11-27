@@ -1,0 +1,35 @@
+/// <reference types="vitest/config" />
+import { resolve } from 'node:path'
+import { defineConfig } from 'vitest/config'
+import vue from '@vitejs/plugin-vue'
+
+// LinNAS Web 管理端(Vue 3 + Vite + TS)。
+// - dev:`npm run dev`,/api 代理到正在运行的服务端(默认 52700),旧 UI 不受影响。
+// - build:输出到 web/dist(常规产物);`npm run build:embed` 仅在 P5 切换时
+//   输出到 server/ui/dist 供 go:embed(会清空并覆盖旧 UI,谨慎使用)。
+export default defineConfig({
+  plugins: [vue()],
+  resolve: {
+    alias: {
+      '@': resolve(process.cwd(), 'src'),
+    },
+  },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    target: 'es2020',
+  },
+  server: {
+    port: 5173,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:52700',
+        changeOrigin: true,
+      },
+    },
+  },
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.ts'],
+  },
+})
