@@ -9,8 +9,24 @@ import { rawUrl } from '@/api/modules/files'
 import { subtitleList, playbackGet, playbackSet, type SubTrack } from '@/api/modules/media'
 import { streamUrl, withToken } from '@/api/client'
 import { loadLocalPos, resumePosition, saveLocalPos, shouldClear, shouldSave } from '@/lib/playerKit'
+import { useMusicStore } from '@/stores/music'
 
 const player = usePlayerStore()
+const music = useMusicStore()
+
+const LOOP_META: Record<string, { icon: string; label: string }> = {
+  list: { icon: '⥁', label: '列表播放(点击切换单曲循环)' },
+  one: { icon: '⥂', label: '单曲循环(点击切换随机播放)' },
+  random: { icon: '⤨', label: '随机播放(点击切换列表播放)' },
+}
+const loopIcon = computed(() => LOOP_META[player.loop].icon)
+const loopLabel = computed(() => LOOP_META[player.loop].label)
+function cycleLoop() {
+  const order: ('list' | 'one' | 'random')[] = ['list', 'one', 'random']
+  const next = order[(order.indexOf(player.loop) + 1) % order.length]
+  player.loop = next
+  music.setLoop(next)
+}
 
 const videoEl = ref<HTMLVideoElement | null>(null)
 const audioEl = ref<HTMLAudioElement | null>(null)
@@ -128,6 +144,8 @@ function onTimeUpdate() {
 }
 
 // ---------- 控制 ----------
+let sleepTicker: number | null = null
+
 function togglePlay() {
   const el = (isVideo.value ? videoEl.value : audioEl.value) as HTMLMediaElement | null
   if (!el) return
@@ -191,7 +209,17 @@ function close() {
 }
 function onEnded() {
   persistProgress(true)
-  if (!onNext()) player.close()
+  const r = player.advance()
+  if (r === 'replay') {
+    const el = videoEl.value
+    if (el) {
+      el.currentTime = 0
+      void el.play()
+    }
+  } else if (r === 'stop') {
+    player.close()
+  }
+  // 'next':index 已变化,watch 会自动换源
 }
 function pickTrack(i: number) {
   activeTrack.value = i
@@ -274,20 +302,47 @@ function setVolumeTo(v: number) {
   }
 }
 
-onMounted(() => window.addEventListener('keydown', onKey))
+// 迷你播放器命令:toggleTick 变化时切换播放状态
+watch(
+  () => player.toggleTick,
+  () => togglePlay(),
+)
+function bumpPlaying() {
+  player.playingTick++
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  // 睡眠定时检查(音乐页设置 player.sleepAt)
+  sleepTicker = window.setInterval(() => {
+    if (player.sleepAt > 0 && Date.now() >= player.sleepAt) {
+      player.sleepAt = 0
+      videoEl.value?.pause()
+      audioEl.value?.pause()
+      toast('睡眠时间到,已暂停播放', 'info')
+    }
+  }, 1000)
+})
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   if (saveTimer !== null) window.clearTimeout(saveTimer)
+  if (sleepTicker !== null) window.clearInterval(sleepTicker)
 })
 </script>
 <template>
   <Teleport to="body">
     <Transition name="pl">
-      <div v-if="player.open" class="pl__wrap" @click="rateOpen = false">
+      <div v-show="player.open && !player.minimized" class="pl__wrap" @click="rateOpen = false">
         <header class="pl__top">
           <LnIcon :name="isVideo ? 'video' : 'music'" :size="16" />
           <span class="pl__title" :title="cur?.name">{{ cur?.name }}</span>
           <span class="pl__count">{{ player.index + 1 }}/{{ player.list.length }}</span>
+          <button class="pl__btn" type="button" :title="loopLabel" @click="cycleLoop">
+            <span class="pl__rate-label">{{ loopIcon }}</span>
+          </button>
+          <button class="pl__btn" type="button" title="最小化到迷你播放器" @click="player.minimize()">
+            <LnIcon name="chevron-right" :size="18" />
+          </button>
           <button class="pl__btn" type="button" title="上一个 (P)" :disabled="!player.hasPrev" @click="onPrev">
             <LnIcon name="prev" :size="17" />
           </button>
@@ -315,8 +370,8 @@ onBeforeUnmount(() => {
             :src="src"
             autoplay
             playsinline
-            @play="playing = true"
-            @pause="playing = false"
+            @play="playing = true; bumpPlaying()"
+            @pause="playing = false; bumpPlaying()"
             @timeupdate="onTimeUpdate"
             @ended="onEnded"
             @click="togglePlay"
@@ -337,8 +392,8 @@ onBeforeUnmount(() => {
             ref="audioEl"
             :src="src"
             autoplay
-            @play="playing = true"
-            @pause="playing = false"
+            @play="playing = true; bumpPlaying()"
+            @pause="playing = false; bumpPlaying()"
             @timeupdate="onTimeUpdate"
             @ended="onEnded"
           />

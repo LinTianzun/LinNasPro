@@ -6,6 +6,7 @@ import SideNav from './SideNav.vue'
 import LockOverlay from './LockOverlay.vue'
 import UploadPanel from '@/components/upload/UploadPanel.vue'
 import PlayerModal from '@/features/player/PlayerModal.vue'
+import MiniPlayer from '@/components/player/MiniPlayer.vue'
 import ImageViewer from '@/features/image/ImageViewer.vue'
 import LnDrawer from '@/components/ui/LnDrawer.vue'
 import { useRouter } from 'vue-router'
@@ -71,6 +72,7 @@ onBeforeUnmount(() => {
     <LockOverlay v-if="auth.locked" />
     <UploadPanel />
     <PlayerModal />
+    <MiniPlayer />
     <ImageViewer />
     <LnToastHost />
   </div>

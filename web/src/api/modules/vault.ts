@@ -1,0 +1,85 @@
+// 隐私保险箱接口(与 server/vault.go 契约对应)。
+// 会话令牌 vt 由 unlock 返回,后续请求带在 X-Vault-Token 头或 ?vt= 参数。
+import { api, streamUrl } from '../client'
+
+export interface VaultStatus {
+  exists: boolean
+  unlocked: boolean
+}
+
+export interface VaultEntry {
+  name: string
+  path: string // 相对保险箱根,/ 分隔
+  size: number
+  modTime: number
+  isDir: boolean
+}
+
+export interface VaultOpResult {
+  ok: boolean
+  count: number
+  errors: { path: string; msg: string }[]
+}
+
+export function vaultStatus(): Promise<VaultStatus> {
+  return api('/api/vault/status')
+}
+
+export function vaultSetup(password: string): Promise<{ ok: boolean }> {
+  return api('/api/vault/setup', { method: 'POST', body: { password } })
+}
+
+export function vaultChangePassword(oldPw: string, newPw: string): Promise<{ ok: boolean }> {
+  return api('/api/vault/password', { method: 'POST', body: { oldPassword: oldPw, newPassword: newPw } })
+}
+
+export function vaultUnlock(password: string): Promise<{ token: string; expires: number }> {
+  return api('/api/vault/unlock', { method: 'POST', body: { password } })
+}
+
+export function vaultLock(): Promise<{ ok: boolean }> {
+  return api('/api/vault/lock', { method: 'POST' })
+}
+
+function withVt(url: string, vt: string): string {
+  const sep = url.includes('?') ? '&' : '?'
+  return `${url}${sep}vt=${encodeURIComponent(vt)}`
+}
+
+export function vaultLs(vt: string, path: string): Promise<VaultEntry[]> {
+  return api(withVt(`/api/vault/ls?path=${encodeURIComponent(path)}`, vt))
+}
+
+/** 上传一个文件到保险箱(原始字节;同名自动加序号)。 */
+export function vaultUpload(vt: string, path: string, name: string, blob: Blob, signal?: AbortSignal): Promise<{ name: string; path: string; size: number }> {
+  return api(withVt(`/api/vault/upload?path=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}`, vt), {
+    method: 'POST',
+    rawBody: blob,
+    signal,
+  })
+}
+
+export function vaultMkdir(vt: string, path: string): Promise<{ path: string }> {
+  return api(withVt('/api/vault/mkdir', vt), { method: 'POST', body: { path } })
+}
+
+export function vaultDelete(vt: string, path: string): Promise<{ ok: boolean }> {
+  return api(withVt('/api/vault/delete', vt), { method: 'POST', body: { path } })
+}
+
+/** 从存储库导入到保险箱。dest 为保险箱内相对目录(""=根)。 */
+export function vaultImport(vt: string, vpaths: string[], dest: string): Promise<VaultOpResult> {
+  return api(withVt('/api/vault/import', vt), { method: 'POST', body: { vpaths, dest } })
+}
+
+/** 从保险箱导出回存储库。paths 为保险箱内相对路径,names 为对应文件名,dest 为目标库虚拟路径。 */
+export function vaultExport(vt: string, paths: string[], names: string[], dest: string): Promise<VaultOpResult> {
+  return api(withVt('/api/vault/export', vt), { method: 'POST', body: { paths, names, dest } })
+}
+
+/** 保险箱文件直链(<img>/<video> src / 下载;含 vt 与登录 token)。 */
+export function vaultRawUrl(vt: string, path: string, dl = false): string {
+  const base = streamUrl(`/api/vault/raw?path=${encodeURIComponent(path)}`)
+  const dlPart = dl ? '&dl=1' : ''
+  return `${base}${dlPart}&vt=${encodeURIComponent(vt)}`
+}
