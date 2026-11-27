@@ -1455,33 +1455,25 @@ class MainActivity : AppCompatActivity() {
         val tasks = UploadService.progress.values.toList()
         transferEmpty.visibility = if (tasks.isEmpty()) View.VISIBLE else View.GONE
         for (t in tasks) {
+            // Phase A2a:状态→文案/进度/按钮的计算交给纯函数装配(可单测),视图只渲染模型
+            val row = com.linnaspro.app.transfer.UploadRows.build(
+                t.name, t.state, t.sent, t.size,
+                uploadSpeeds.getOrPut(t.name) { SpeedMeter() },
+                System.currentTimeMillis(),
+            )
             val v = layoutInflater.inflate(R.layout.item_transfer, transferList, false)
             uploadViews[t.name] = v
-            val pct = if (t.size > 0) ((t.sent * 100) / t.size).toInt() else 0
-            val bps = uploadSpeeds.getOrPut(t.name) { SpeedMeter() }
-                .update(System.currentTimeMillis(), t.sent)
-            v.findViewById<TextView>(R.id.tname).text = t.name
-            v.findViewById<TextView>(R.id.tstate).text = when {
-                t.state == UploadService.ST_DONE -> "已完成"
-                t.state.startsWith("失败") -> t.state
-                else -> "${t.state} $pct%" + if (bps > 0) " · ${SpeedMeter.format(bps)}" else ""
-            }
+            v.findViewById<TextView>(R.id.tname).text = row.name
+            v.findViewById<TextView>(R.id.tstate).text = row.stateText
             val bar = v.findViewById<LinearProgressIndicator>(R.id.tprog)
             bar.max = 100
             // 动画只在进度真的变化时播放,避免每 tick 重播动画造成"闪烁"
-            val target = if (t.state == UploadService.ST_DONE) 100 else pct
+            val target = row.pct
             if (bar.progress != target) bar.setProgressCompat(target, true)
-            bar.visibility = if (t.state == UploadService.ST_DONE) View.GONE else View.VISIBLE
-            val actionable = t.state != UploadService.ST_DONE
+            bar.visibility = if (row.showBar) View.VISIBLE else View.GONE
             val btn = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.tact)
-            btn.visibility = if (actionable) View.VISIBLE else View.GONE
-            btn.text = when {
-                t.state == UploadService.ST_RUNNING -> "暂停"
-                t.state == UploadService.ST_QUEUED -> "暂停"
-                t.state == UploadService.ST_PAUSED -> "继续"
-                t.state.startsWith("失败") -> "重试"
-                else -> "取消"
-            }
+            btn.visibility = if (row.showAction) View.VISIBLE else View.GONE
+            btn.text = row.actionLabel
             btn.setOnClickListener {
                 when {
                     t.state == UploadService.ST_RUNNING || t.state == UploadService.ST_QUEUED ->
@@ -1493,7 +1485,7 @@ class MainActivity : AppCompatActivity() {
                 refreshTransfers()
             }
             val clear = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.tclear)
-            clear.visibility = if (actionable) View.GONE else View.VISIBLE
+            clear.visibility = if (row.showAction) View.GONE else View.VISIBLE
             clear.setOnClickListener {
                 UploadService.progress.remove(t.name)
                 uploadSpeeds.remove(t.name)
