@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// 操作日志:审计记录列表,按用户/动作过滤,分页加载。
-import { computed, onMounted, ref } from 'vue'
+// 操作日志:一次拉满(limit 5000)后前端分页;按用户/动作过滤,筛选后重置页码。
+import { computed, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnPagination from '@/components/ui/LnPagination.vue'
 import { auditList, type AuditEntry } from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
 import { fmtTime } from '@/lib/format'
@@ -13,14 +14,16 @@ import { fmtTime } from '@/lib/format'
 const raw = ref<AuditEntry[]>([])
 const loading = ref(false)
 const filter = ref('')
-const limit = ref(200)
 const actionFilter = ref('')
+const page = ref(1)
+const pageSize = ref(50)
 
 async function load() {
   loading.value = true
   try {
-    const r = await auditList(limit.value)
+    const r = await auditList(5000)
     raw.value = Array.isArray(r) ? r : r.entries ?? []
+    if (page.value > Math.max(1, Math.ceil(shown.value.length / pageSize.value))) page.value = 1
   } catch (e) {
     toast(e instanceof Error ? e.message : '读取日志失败', 'err')
   } finally {
@@ -39,6 +42,14 @@ const shown = computed(() => {
   return list
 })
 
+// 筛选变化后回到第一页。
+watch([filter, actionFilter], () => { page.value = 1 })
+
+const paged = computed(() => {
+  const start = (page.value - 1) * pageSize.value
+  return shown.value.slice(start, start + pageSize.value)
+})
+
 const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
 </script>
 
@@ -47,7 +58,6 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
     <div class="au__bar">
       <LnInput v-model="filter" placeholder="搜索用户 / 目标 / IP…" class="au__search" />
       <LnBtn variant="tonal" size="sm" icon="refresh" :loading="loading" @click="load">刷新</LnBtn>
-      <LnBtn variant="ghost" size="sm" :disabled="limit >= 5000" @click="limit += 500; load()">加载更多</LnBtn>
     </div>
     <div class="au__filters">
       <LnChip :active="!actionFilter" clickable @click="actionFilter = ''">全部动作</LnChip>
@@ -57,17 +67,20 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
     <LnSpinner v-if="loading && raw.length === 0" class="au__loading" />
     <LnEmptyState v-else-if="shown.length === 0" icon="list" title="没有日志" hint="删除 / 上传 / 登录等写操作都会记录在这里" />
 
-    <div v-else class="au__table">
-      <div class="au__tr au__tr--head"><span>时间</span><span>用户</span><span>动作</span><span>目标</span><span>IP</span><span>状态</span></div>
-      <div v-for="(e, i) in shown" :key="i" class="au__tr">
-        <span class="au__time">{{ fmtTime(e.time) }}</span>
-        <span>{{ e.user || '—' }}</span>
-        <span>{{ e.action }}</span>
-        <span class="au__target" :title="e.target">{{ e.target }}</span>
-        <span>{{ e.ip }}</span>
-        <span><span class="au__status" :class="`au__status--${statusClass(e.status)}`">{{ e.status }}</span></span>
+    <template v-else>
+      <div class="au__table">
+        <div class="au__tr au__tr--head"><span>时间</span><span>用户</span><span>动作</span><span>目标</span><span>IP</span><span>状态</span></div>
+        <div v-for="(e, i) in paged" :key="`${(page - 1) * pageSize + i}`" class="au__tr">
+          <span class="au__time">{{ fmtTime(e.time) }}</span>
+          <span>{{ e.user || '—' }}</span>
+          <span>{{ e.action }}</span>
+          <span class="au__target" :title="e.target">{{ e.target }}</span>
+          <span>{{ e.ip }}</span>
+          <span><span class="au__status" :class="`au__status--${statusClass(e.status)}`">{{ e.status }}</span></span>
+        </div>
       </div>
-    </div>
+      <LnPagination v-model:page="page" v-model:page-size="pageSize" :total="shown.length" :sizes="[50, 100, 200]" />
+    </template>
   </div>
 </template>
 

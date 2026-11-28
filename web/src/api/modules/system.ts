@@ -49,3 +49,38 @@ export function libs(): Promise<Library[]> {
 export function addLib(name: string, path: string): Promise<unknown> {
   return api('/api/libs', { method: 'POST', body: { name, path } })
 }
+
+// ---- 手机连接:Windows 移动热点(仅管理员 / 单机) ----
+export interface HotspotStatus {
+  supported: boolean
+  running: boolean
+  capability?: string
+  state?: string
+  ssid?: string
+  password?: string
+  band?: string
+  auth?: string
+  maxClients?: number
+  clients?: number
+  reason?: string
+  error?: string
+  result?: string
+  configure?: string
+}
+
+export function hotspotStatus(): Promise<HotspotStatus> {
+  return api('/api/hotspot')
+}
+
+export function hotspotAction(action: 'start' | 'stop', ssid?: string, password?: string): Promise<HotspotStatus> {
+  return api('/api/hotspot', { method: 'POST', body: { action, ssid, password } })
+}
+
+export function openSystemSettings(target: 'mobilehotspot' | 'wifi' | 'network'): Promise<unknown> {
+  return api('/api/system/open', { method: 'POST', body: { target } })
+}
+
+/** Wi-Fi 扫码加入文本 → 二维码 PNG(含 token)。 */
+export function wifiQrUrl(text: string, size = 240): string {
+  return `/api/qr?text=${encodeURIComponent(text)}&size=${size}`
+}

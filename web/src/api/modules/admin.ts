@@ -57,11 +57,13 @@ export interface AuditEntry {
 }
 
 export interface DeviceItem {
-  IP: string
-  UA: string
-  First: number
-  Last: number
-  Count: number
+  ip: string
+  ua: string
+  /** 客户端上报的设备名(X-Device-Name);空则由 UA 推导 */
+  name?: string
+  first: number
+  last: number
+  count: number
 }
 
 export interface WolHost {
