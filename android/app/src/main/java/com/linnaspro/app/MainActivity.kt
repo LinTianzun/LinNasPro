@@ -46,6 +46,9 @@ import com.linnaspro.app.domain.ConnectionStateMachine
 import com.linnaspro.app.domain.SettingsState
 import com.linnaspro.app.domain.Tab
 import com.linnaspro.app.ui.MainViewModel
+import com.linnaspro.app.ui.tabs.MediaTabController
+import com.linnaspro.app.ui.tabs.TransferTabController
+import com.linnaspro.app.ui.tabs.TabHost
 import com.linnaspro.app.transfer.TransferService
 import com.linnaspro.app.upload.UploadService
 import java.io.File
@@ -53,9 +56,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), TabHost {
 
-    private val client = LinNasProClient()
+    // Phase A3b:跨 Tab 共享能力由 TabHost 暴露,各 Tab 控制器只依赖接口。
+    override val context: android.content.Context get() = this
+    override val client = LinNasProClient()
 
     // Phase A 渐进式现代化:仓库层 + 连接状态机(连接流程唯一事实源,见 domain/ConnectionStateMachine)
     private val repo = NasRepository(client)
@@ -102,19 +107,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var fileAdapter: FileListAdapter
-    private lateinit var mediaAdapter: MediaGridAdapter
-    private lateinit var mediaFolderAdapter: MediaFolderAdapter
-    private var mediaMode = "flat"          // flat=全部平铺 / folder=文件夹浏览
-    // Phase A2b:文件夹模式的路径栈/条目/目录推导统一收进纯状态类(可单测)
-    private val mediaFolder = com.linnaspro.app.domain.MediaFolderState()
+    // Phase A3b:媒体 Tab 的视图绑定 / 加载 / 交互已搬到 ui/tabs/MediaTabController
+    private lateinit var mediaTab: MediaTabController
+    // Phase A3b:传输 Tab 的三段列表渲染与管理已搬到 ui/tabs/TransferTabController
+    private lateinit var transferTab: TransferTabController
 
     private var libs: List<Library> = emptyList()
     // Phase A2c:文件 Tab 路径/面包屑/返回键收进纯状态类(可单测)
     private val pathState = BrowsePathState()
     private var allRows: List<ListRow> = emptyList()
     private var serverVersion = ""
-    private var mediaType = "video"
-    private var mediaAll: List<Entry> = emptyList()   // P2:媒体页当前列表(播放列表来源)
 
     // 视图
     private lateinit var connDot: View
@@ -135,18 +137,11 @@ class MainActivity : AppCompatActivity() {
     private var timeFilter = "all"   // all/today/7d/30d
     private var globalSearch = false
     private var searchSeq = 0
-    private lateinit var downloadList: LinearLayout
-    private lateinit var downloadEmpty: View
     private lateinit var searchInput: TextInputEditText
-    private lateinit var mediaGrid: RecyclerView
-    private lateinit var mediaEmpty: View
-    private lateinit var mediaPath: TextView
     private lateinit var swBackup: MaterialSwitch
     private lateinit var swWifi: MaterialSwitch
     private lateinit var etBackupDir: TextInputEditText
     private lateinit var backupStatus: TextView
-    private lateinit var transferList: LinearLayout
-    private lateinit var transferEmpty: View
     private lateinit var setServer: TextView
     private lateinit var setServerAddr: TextView
     private lateinit var setToken: TextView
@@ -156,14 +151,10 @@ class MainActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     // v1.8.1 传输页:复用行视图(此前每秒重建整页 → 进度条反复从 0 动画,看起来在闪烁)
-    private val uploadViews = mutableMapOf<String, View>()
-    private val offlineViews = mutableMapOf<String, View>()
-    private val downloadViews = mutableMapOf<String, View>()
-    private val uploadSpeeds = mutableMapOf<String, SpeedMeter>()
 
     private val poller = object : Runnable {
         override fun run() {
-            if (currentTab == R.id.tab_transfers) refreshTransfers()
+            if (currentTab == R.id.tab_transfers) transferTab.refresh()
             handler.postDelayed(this, 1000)
         }
     }
@@ -213,7 +204,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun canWrite(): Boolean = ServerConfig.sessionRole != "viewer"
+    override fun canWrite(): Boolean = ServerConfig.sessionRole != "viewer"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
@@ -239,18 +230,12 @@ class MainActivity : AppCompatActivity() {
         fileList = findViewById(R.id.fileList)
         fileGrid = findViewById(R.id.fileGrid)
         diskInfo = findViewById(R.id.diskInfo)
-        downloadList = findViewById(R.id.downloadList)
-        downloadEmpty = findViewById(R.id.downloadEmpty)
         filesEmpty = findViewById(R.id.filesEmpty)
         searchInput = findViewById(R.id.searchInput)
-        mediaGrid = findViewById(R.id.mediaGrid)
-        mediaEmpty = findViewById(R.id.mediaEmpty)
         swBackup = findViewById(R.id.swBackup)
         swWifi = findViewById(R.id.swWifi)
         etBackupDir = findViewById(R.id.etBackupDir)
         backupStatus = findViewById(R.id.backupStatus)
-        transferList = findViewById(R.id.transferList)
-        transferEmpty = findViewById(R.id.transferEmpty)
         setServer = findViewById(R.id.setServer)
         setServerAddr = findViewById(R.id.setServerAddr)
         setToken = findViewById(R.id.setToken)
@@ -273,55 +258,15 @@ class MainActivity : AppCompatActivity() {
         fileGrid.layoutManager = GridLayoutManager(this, 2)
         fileGrid.adapter = gridAdapter
 
-        mediaAdapter = MediaGridAdapter({ vp -> client.thumbUrl(vp) }, ::onMediaOpen)
-        mediaFolderAdapter = MediaFolderAdapter(
-            { vp -> client.thumbUrl(vp) },
-            ::onMediaOpenFolder,
-            ::onMediaOpen,
-        )
-        val mediaGlm = GridLayoutManager(this, 2)
-        mediaGlm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-            override fun getSpanSize(position: Int) =
-                if (mediaAdapter.isHeader(position)) 2 else 1
-        }
-        mediaGrid.layoutManager = mediaGlm
-        mediaGrid.adapter = mediaAdapter
-        mediaPath = findViewById(R.id.mediaPath)
-        findViewById<MaterialButtonToggleGroup>(R.id.mediaModeToggle)
-            .addOnButtonCheckedListener { _, id, checked ->
-                if (!checked) return@addOnButtonCheckedListener
-                mediaMode = if (id == R.id.btnModeFolder) "folder" else "flat"
-                if (mediaMode == "flat") {
-                    mediaFolder.resetPath()
-                    mediaPath.visibility = View.GONE
-                    mediaGrid.layoutManager = mediaGlm
-                    mediaGrid.adapter = mediaAdapter
-                    loadMedia(mediaType)
-                } else {
-                    mediaPath.visibility = View.VISIBLE
-                    mediaGrid.layoutManager = LinearLayoutManager(this)
-                    mediaGrid.adapter = mediaFolderAdapter
-                    if (mediaFolder.entries.isEmpty()) loadMedia(mediaType) else renderMediaFolder()
-                }
-            }
+        // Phase A3b:媒体 / 传输 Tab 的视图绑定与交互搬进各自 Controller
+        val tabRoot = findViewById<View>(android.R.id.content)
+        mediaTab = MediaTabController(this).also { it.bind(tabRoot) }
+        transferTab = TransferTabController(this).also { it.bind(tabRoot) }
 
         findViewById<View>(R.id.btnRefresh).setOnClickListener { connectAndLoad(silent = true) }
         findViewById<View>(R.id.btnMenu).setOnClickListener { showTopMenu(it) }
         findViewById<View>(R.id.fabUpload).setOnClickListener {
             if (pathState.atRoot) toast("先进入一个存储库") else pickFile.launch("*/*")
-        }
-
-        (findViewById<MaterialButtonToggleGroup>(R.id.mediaToggle)).addOnButtonCheckedListener { _, id, checked ->
-            if (!checked) return@addOnButtonCheckedListener
-            mediaType = when (id) {
-                R.id.btnTypeImage -> "image"
-                R.id.btnTypeAudio -> "audio"
-                else -> "video"
-            }
-            // 切成图片/音乐/视频后目录树完全不同,留在旧目录会显示空白,
-            // 所以类型切换时回到文件夹模式的根目录(平铺模式本来就无路径)。
-            mediaFolder.resetPath()
-            loadMedia(mediaType)
         }
 
         searchInput.addTextChangedListener(object : TextWatcher {
@@ -342,7 +287,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<View>(R.id.btnClearFinished).setOnClickListener {
             UploadService.clearFinished()
-            refreshTransfers()
+            transferTab.refresh()
         }
 
         if (ServerConfig.baseUrl.isBlank()) {
@@ -392,8 +337,8 @@ class MainActivity : AppCompatActivity() {
             findViewById<View>(R.id.pageSettings).visibility = if (v.showSettings) View.VISIBLE else View.GONE
             findViewById<View>(R.id.fabUpload).visibility = if (v.showFab) View.VISIBLE else View.GONE
             when (tab) {
-                Tab.Media -> loadMedia(mediaType)
-                Tab.Transfers -> { refreshTransfers(); updateBackupStatus() }
+                Tab.Media -> mediaTab.onTabSelected()
+                Tab.Transfers -> { transferTab.refresh(); updateBackupStatus() }
                 Tab.Settings -> bindSettings()
                 Tab.Files -> Unit
             }
@@ -411,7 +356,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 切到底部导航 tab:0 文件 / 1 媒体 / 2 传输 / 3 设置。 */
-    private fun selectTab(index: Int) {
+    override fun selectTab(index: Int) {
         val id = intArrayOf(R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_settings)[index]
         findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav)
             .selectedItemId = id
@@ -419,7 +364,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleBack() {
         // 媒体页文件夹模式:先在目录树里返回上一级
-        if (currentTab == R.id.tab_media && mediaFolderBack()) return
+        if (currentTab == R.id.tab_media && mediaTab.folderBack()) return
         if (currentTab != R.id.tab_files) {
             (findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav))
                 .selectedItemId = R.id.tab_files
@@ -665,10 +610,10 @@ class MainActivity : AppCompatActivity() {
         actions += "打包下载(ZIP)" to { downloadZip(vp, e) }
         if (playable) {
             when (offline?.status) {
-                OfflineStore.ST_DONE -> actions += "移除离线缓存" to { toggleOffline(vp, e) }
+                OfflineStore.ST_DONE -> actions += "移除离线缓存" to { transferTab.toggleOffline(vp, e) }
                 OfflineStore.ST_DOWNLOADING, OfflineStore.ST_PAUSED ->
-                    actions += "离线下载中…" to { toggleOffline(vp, e) }
-                else -> actions += "缓存到手机" to { toggleOffline(vp, e) }
+                    actions += "离线下载中…" to { transferTab.toggleOffline(vp, e) }
+                else -> actions += "缓存到手机" to { transferTab.toggleOffline(vp, e) }
             }
         }
         val fav = FavoritesStore.isFavorite(this, vp)
@@ -682,96 +627,7 @@ class MainActivity : AppCompatActivity() {
     private fun downloadZip(vp: String, e: Entry) {
         val base = (if (e.isDir) e.name else e.name.substringBeforeLast('.')).ifBlank { "下载" }
         val zipName = "$base.zip"
-        startDownload(client.zipUrl(listOf(vp), zipName), zipName, TransferStore.KIND_ZIP)
-    }
-
-    /** v1.8.0 统一入队下载:走 TransferService(可暂停/续传/重试,保存到用户选的目录)。 */
-    private fun startDownload(url: String, name: String, kind: String) {
-        val item = TransferStore.Item(
-            id = java.util.UUID.randomUUID().toString(),
-            title = name,
-            url = url,
-            fileName = name,
-            kind = kind,
-            treeUri = UiPrefs.downloadTreeUri(this),
-        )
-        TransferService.enqueue(this, item)
-        val dest = UiPrefs.downloadTreeName(this).ifBlank { "应用私有目录" }
-        toast("开始下载 $name → $dest")
-        selectTab(2)
-        refreshTransfers()
-    }
-
-    /** v1.8.0 打开已完成的下载文件(content:// 走系统查看器,file:// 走 FileProvider)。 */
-    private fun openTransferFile(item: TransferStore.Item) {
-        val uri = item.localUri.ifBlank { toast("暂无可用文件"); return }
-        val mime = item.mime.ifBlank { "application/octet-stream" }
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(Uri.parse(uri), mime)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            })
-        } catch (e: Exception) {
-            toast("没有可用的打开方式:${e.message}")
-        }
-    }
-
-    /** 离线缓存完成:直接播放本机文件(图片走系统查看器)。 */
-    private fun playOffline(o: OfflineStore.Item) {
-        val f = OfflineStore.localFile(this, o.vpath)
-        if (f == null) { toast("本地缓存文件不存在,请重新缓存"); return }
-        val ext = o.name.substringAfterLast('.', "").lowercase()
-        if (ext in FileListAdapter.IMAGE) { openOfflineGallery(o); return }
-        val (pl, idx) = playlistFor(o.vpath)
-        startPlayer("file://" + f.absolutePath, o.name, o.vpath, null, pl, idx)
-    }
-
-    /** 把应用内离线缓存另存到用户选的下载目录(SAF),方便在「文件」里找到。 */
-    private fun exportOffline(o: OfflineStore.Item) {
-        val src = OfflineStore.localFile(this, o.vpath)
-        if (src == null) { toast("本地缓存文件不存在"); return }
-        val tree = UiPrefs.downloadTreeUri(this)
-        if (tree.isBlank()) {
-            toast("请先选择下载文件夹")
-            showDownloadDirDialog()
-            return
-        }
-        lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) { copyToDownloadTree(tree, src, o.name) }
-            val where = UiPrefs.downloadTreeName(this@MainActivity).ifBlank { "下载目录" }
-            toast(if (ok) "已另存到「$where」" else "另存失败,请重试")
-        }
-    }
-
-    private fun copyToDownloadTree(treeUri: String, src: File, name: String): Boolean {
-        return try {
-            val tree = Uri.parse(treeUri)
-            val parent = DocumentsContract.buildDocumentUriUsingTree(
-                tree, DocumentsContract.getTreeDocumentId(tree)
-            )
-            val doc = DocumentsContract.createDocument(contentResolver, parent, mimeOf(name), name)
-                ?: return false
-            contentResolver.openOutputStream(doc)?.use { out ->
-                src.inputStream().use { it.copyTo(out) }
-            } ?: return false
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private fun mimeOf(name: String): String {
-        val ext = name.substringAfterLast('.', "").lowercase()
-        return when (ext) {
-            in FileListAdapter.VIDEO -> "video/*"
-            in FileListAdapter.AUDIO -> "audio/*"
-            in FileListAdapter.IMAGE -> "image/*"
-            "apk" -> "application/vnd.android.package-archive"
-            "zip" -> "application/zip"
-            "pdf" -> "application/pdf"
-            "txt" -> "text/plain"
-            else -> "application/octet-stream"
-        }
+        transferTab.startDownload(client.zipUrl(listOf(vp), zipName), zipName, TransferStore.KIND_ZIP)
     }
 
     /** P1:/api/info 详情弹窗(文件夹给递归统计,媒体给 ffprobe 技术信息),改为分组 Sheet。 */
@@ -810,38 +666,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** P1:离线缓存开关(缓存到手机 / 移除缓存)。 */
-    private fun toggleOffline(vp: String, e: Entry) {
-        when (OfflineStore.get(this, vp)?.status) {
-            OfflineStore.ST_DONE -> {
-                val sheet = Sheet(this, "移除离线缓存", "删除本机缓存的「${e.name}」?服务器上的文件不受影响。")
-                sheet.danger("删除") {
-                    sheet.dismiss()
-                    // 若之前另存到了下载目录,SAF 副本也一并删除
-                    OfflineStore.get(this, vp)?.savedUri?.takeIf { it.isNotBlank() }?.let { deleteLocalUri(it) }
-                    OfflineStore.remove(this, vp)
-                    toast("已移除离线缓存")
-                }
-                sheet.tonal("取消") { sheet.dismiss() }
-                sheet.show()
-            }
-            OfflineStore.ST_DOWNLOADING, OfflineStore.ST_PAUSED -> {
-                toast("已在离线下载中,可到「传输」页管理")
-                selectTab(2)
-            }
-            else -> {
-                lifecycleScope.launch {
-                    if (OfflineDownloader.start(this@MainActivity, vp, e.name, e.size)) {
-                        toast("开始离线缓存:${e.name}")
-                        selectTab(2)
-                    } else {
-                        toast("无法启动离线缓存，请重试")
-                    }
-                }
-            }
-        }
-    }
-
     private fun fmtDuration(sec: Long): String {
         val h = sec / 3600
         val m = (sec % 3600) / 60
@@ -870,7 +694,7 @@ class MainActivity : AppCompatActivity() {
                 ext in FileListAdapter.IMAGE ->
                     openImageGallery(vp, allRows.mapNotNull { (it as? ListRow.FileRow)?.e })
                 else -> {
-                    startDownload(client.rawUrl(vp, true), e.name, TransferStore.KIND_DOWNLOAD)
+                    transferTab.startDownload(client.rawUrl(vp, true), e.name, TransferStore.KIND_DOWNLOAD)
                 }
             }
         } catch (_: Exception) {
@@ -897,7 +721,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 浏览已缓存的图片(本地 file://,无网也能看)。 */
-    private fun openOfflineGallery(cur: OfflineStore.Item) {
+    override fun openOfflineGallery(cur: OfflineStore.Item) {
         val items = OfflineStore.all(this).filter {
             it.name.substringAfterLast('.', "").lowercase() in FileListAdapter.IMAGE
         }
@@ -915,13 +739,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** P2:从当前浏览上下文(目录列表/全局搜索/媒体页)构建可播放列表,返回 (JSON 数组, 当前下标)。 */
-    private fun playlistFor(currentVp: String): Pair<String, Int> {
+    override fun playlistFor(currentVp: String): Pair<String, Int> {
         val rows: List<Entry> = when {
             currentTab != R.id.tab_media -> allRows.mapNotNull { (it as? ListRow.FileRow)?.e }
             // 文件夹模式:选集只在本目录内(和用户看到的列表一致),不再跨目录串台
-            mediaMode == "folder" -> mediaFolderFiles()
+            mediaTab.mode == "folder" -> mediaTab.filesInFolder()
             // 全部模式:一个视频/音乐类型下的全部条目
-            else -> mediaAll
+            else -> mediaTab.allEntries
         }
         val playable = rows.filter { it ->
             val x = it.name.substringAfterLast('.', "").lowercase()
@@ -943,7 +767,7 @@ class MainActivity : AppCompatActivity() {
     private fun jsonEscape(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"")
 
     /** P1:用服务端 /api/subtitle 找同目录字幕(优先中文),返回可播放的 VTT 地址。 */
-    private fun findSubtitle(vpath: String): String? {
+    override fun findSubtitle(vpath: String): String? {
         val tracks = try {
             client.subtitles(vpath)
         } catch (_: Exception) {
@@ -954,8 +778,8 @@ class MainActivity : AppCompatActivity() {
         return client.absoluteUrl(pick.url)
     }
 
-    private fun startPlayer(url: String, title: String, vpath: String = "", subtitle: String? = null,
-                            playlist: String = "[]", playIndex: Int = -1) {
+    override fun startPlayer(url: String, title: String, vpath: String, subtitle: String?,
+                             playlist: String, playIndex: Int) {
         startActivity(Intent(this, PlayerActivity::class.java).apply {
             putExtra(PlayerActivity.EXTRA_URL, url)
             putExtra(PlayerActivity.EXTRA_TITLE, title)
@@ -1109,7 +933,7 @@ class MainActivity : AppCompatActivity() {
         val sheet = Sheet(this, "已选 ${picked.size} 项")
         sheet.row(R.drawable.ic_download, "打包下载(ZIP)") {
             val zipName = pathState.zipName(picked.size, picked[0].name)
-            startDownload(client.zipUrl(vps, zipName), zipName, TransferStore.KIND_ZIP)
+            transferTab.startDownload(client.zipUrl(vps, zipName), zipName, TransferStore.KIND_ZIP)
         }
         if (canWrite()) {
             sheet.row(R.drawable.ic_trash_bin, "删除", destructive = true) { confirmBatchDelete(picked) }
@@ -1169,7 +993,7 @@ class MainActivity : AppCompatActivity() {
             }
             toast("已加入离线缓存 $started 项")
             selectTab(2)
-            refreshTransfers()
+            transferTab.refresh()
         }
     }
 
@@ -1227,106 +1051,6 @@ class MainActivity : AppCompatActivity() {
         }
         sheet.tonal("取消") { sheet.dismiss() }
         sheet.show()
-    }
-
-    // ---------- 媒体 ----------
-
-    private fun loadMedia(type: String) {
-        mediaEmpty.visibility = View.GONE
-        lifecycleScope.launch {
-            val all = mutableListOf<Entry>()
-            var off = 0
-            try {
-                while (all.size < 1000) {
-                    val page = withContext(Dispatchers.IO) { client.media(type, off, 100) }
-                    if (page.isEmpty()) break
-                    all += page; off += page.size
-                    if (page.size < 100) break
-                }
-            } catch (_: Exception) { }
-            withContext(Dispatchers.Main) {
-                mediaAll = all   // P2:播放列表来源
-                mediaFolder.setEntries(all)
-                if (mediaMode == "flat") {
-                    // 全部模式:平铺展示,所有媒体一屏可见
-                    mediaAdapter.submit(all)
-                } else {
-                    renderMediaFolder()
-                }
-                mediaEmpty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
-            }
-        }
-    }
-
-    /**
-     * v1.8.0 文件夹模式:像文件页一样按目录浏览媒体。
-     * 服务端 /api/media 只返回文件,目录树由 vpath 推导:
-     * 当前目录的下一层目录 = 父路径命中当前前缀且再无更深层级的那些目录。
-     */
-    private fun renderMediaFolder() {
-        mediaPath.text = if (mediaFolder.path.isEmpty()) "全部媒体(根)" else mediaFolder.path
-        // Phase A2b:目录推导逻辑在 MediaFolderState.listCurrent(纯函数,可单测)
-        val page = mediaFolder.listCurrent()
-        mediaFolderAdapter.submit(page.dirs + page.files)
-        mediaEmpty.visibility = if (page.isEmpty) View.VISIBLE else View.GONE
-    }
-
-    /** 文件夹模式:当前目录下的直属文件(与 renderMediaFolder 的列表口径一致)。 */
-    private fun mediaFolderFiles(): List<Entry> = mediaFolder.currentFiles()
-
-    /** 文件夹模式点目录:进入该目录。 */
-    private fun onMediaOpenFolder(e: Entry) {
-        val vp = e.vpath ?: return
-        mediaFolder.enter(vp)
-        renderMediaFolder()
-    }
-
-    /** 文件夹模式返回上一级。 */
-    private fun mediaFolderBack(): Boolean {
-        if (mediaMode != "folder") return false
-        mediaFolder.back()   // 旧语义:文件夹模式下返回键一律被吞(根目录停留原地)
-        renderMediaFolder()
-        return true
-    }
-
-    private fun onMediaOpen(e: Entry) {
-        val vp = e.vpath ?: return
-        val ext = e.name.substringAfterLast('.', "").lowercase()
-        val transcode = setOf("avi", "rmvb", "rm", "flv", "wmv", "mpg", "mpeg", "vob", "asf", "ogv")
-        val (pl, idx) = playlistFor(vp)
-        when {
-            ext in transcode -> startPlayer(client.streamUrl(vp), e.name, vp, null, pl, idx)
-            ext in FileListAdapter.IMAGE -> {
-                // 用应用内图片浏览器打开:从媒体页列表筛出所有图片,支持左右滑动
-                val imgs = mediaAll.filter { en ->
-                    !en.isDir && en.name.substringAfterLast('.', "").lowercase() in FileListAdapter.IMAGE
-                }.let { if (it.isEmpty()) listOf(e) else it }
-                val vpaths = ArrayList<String>()
-                val names = ArrayList<String>()
-                val urls = ArrayList<String>()
-                var start = 0
-                imgs.forEachIndexed { i, en ->
-                    val ivp = en.vpath ?: ""
-                    vpaths.add(ivp)
-                    names.add(en.name)
-                    urls.add(client.rawUrl(ivp))
-                    if (ivp == vp) start = i
-                }
-                ImageActivity.start(
-                    ctx = this,
-                    vpaths = vpaths,
-                    names = names,
-                    urls = urls,
-                    startIndex = start,
-                )
-            }
-            else -> lifecycleScope.launch {
-                val local = OfflineStore.localFile(this@MainActivity, vp)
-                val sub = withContext(Dispatchers.IO) { findSubtitle(vp) }
-                val url = local?.let { "file://" + it.absolutePath } ?: client.rawUrl(vp)
-                startPlayer(url, e.name, vp, sub, pl, idx)
-            }
-        }
     }
 
     // ---------- 备份 ----------
@@ -1393,7 +1117,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** v1.8.0 下载保存位置:用系统文件夹选择器(SAF)让用户直接选手机里的目录。 */
-    private fun showDownloadDirDialog() {
+    override fun showDownloadDirDialog() {
         val current = UiPrefs.downloadTreeName(this).ifBlank { "未选择(保存到应用私有目录)" }
         val sheet = Sheet(this, "下载保存位置", "当前:$current")
         sheet.text("选择一个手机里可见的文件夹,下载与打包的文件会保存到那里,完成后可在「传输」页直接打开或分享。")
@@ -1422,281 +1146,12 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- 传输 ----------
 
-    private fun refreshTransfers() {
-        renderUploads()
-        renderOffline()
-        renderDownloads()
-    }
-
-    // ---------- 上传区 ----------
-
-    private fun renderUploads() {
-        transferList.removeAllViews()
-        uploadViews.clear()
-        val tasks = UploadService.progress.values.toList()
-        transferEmpty.visibility = if (tasks.isEmpty()) View.VISIBLE else View.GONE
-        for (t in tasks) {
-            // Phase A2a:状态→文案/进度/按钮的计算交给纯函数装配(可单测),视图只渲染模型
-            val row = com.linnaspro.app.transfer.UploadRows.build(
-                t.name, t.state, t.sent, t.size,
-                uploadSpeeds.getOrPut(t.name) { SpeedMeter() },
-                System.currentTimeMillis(),
-            )
-            val v = layoutInflater.inflate(R.layout.item_transfer, transferList, false)
-            uploadViews[t.name] = v
-            v.findViewById<TextView>(R.id.tname).text = row.name
-            v.findViewById<TextView>(R.id.tstate).text = row.stateText
-            val bar = v.findViewById<LinearProgressIndicator>(R.id.tprog)
-            bar.max = 100
-            // 动画只在进度真的变化时播放,避免每 tick 重播动画造成"闪烁"
-            val target = row.pct
-            if (bar.progress != target) bar.setProgressCompat(target, true)
-            bar.visibility = if (row.showBar) View.VISIBLE else View.GONE
-            val btn = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.tact)
-            btn.visibility = if (row.showAction) View.VISIBLE else View.GONE
-            btn.text = row.actionLabel
-            btn.setOnClickListener {
-                when {
-                    t.state == UploadService.ST_RUNNING || t.state == UploadService.ST_QUEUED ->
-                        UploadService.pause(this, t.name)
-                    t.state == UploadService.ST_PAUSED || t.state.startsWith("失败") ->
-                        UploadService.resume(this, t.name)
-                    else -> UploadService.cancel(this, t.name)
-                }
-                refreshTransfers()
-            }
-            val clear = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.tclear)
-            clear.visibility = if (row.showAction) View.GONE else View.VISIBLE
-            clear.setOnClickListener {
-                UploadService.progress.remove(t.name)
-                uploadSpeeds.remove(t.name)
-                refreshTransfers()
-            }
-            v.findViewById<View>(R.id.tmore).visibility = View.GONE
-            transferList.addView(v)
-        }
-    }
-
-    // ---------- 离线缓存区 ----------
-
-    private fun renderOffline() {
-        val offlineList = findViewById<LinearLayout>(R.id.offlineList)
-        val offlineEmpty = findViewById<View>(R.id.offlineEmpty)
-        offlineList.removeAllViews()
-        offlineViews.clear()
-        val offs = OfflineStore.all(this)
-        offlineEmpty.visibility = if (offs.isEmpty()) View.VISIBLE else View.GONE
-        for (o in offs) {
-            val v = layoutInflater.inflate(R.layout.item_transfer, offlineList, false)
-            offlineViews[o.vpath] = v
-            val pct = o.percent
-            v.findViewById<TextView>(R.id.tname).text = o.name
-            v.findViewById<TextView>(R.id.tstate).text = when (o.status) {
-                OfflineStore.ST_DOWNLOADING ->
-                    "缓存中 $pct%" + if (o.speedBps > 0) " · ${SpeedMeter.format(o.speedBps)}" else ""
-                OfflineStore.ST_PAUSED -> "已暂停 $pct%"
-                OfflineStore.ST_DONE -> if (o.savedUri.isNotBlank())
-                    "已缓存 · 已保存到「${UiPrefs.downloadTreeName(this).ifBlank { "下载目录" }}」"
-                else "已缓存 · 仅本应用可播"
-                else -> "失败: ${o.msg}"
-            }
-            val bar = v.findViewById<LinearProgressIndicator>(R.id.tprog)
-            bar.max = 100
-            // 完成后满格进度条会让人以为还在下载 —— 直接隐藏
-            bar.visibility = if (o.status == OfflineStore.ST_DONE) View.GONE else View.VISIBLE
-            if (bar.visibility == View.VISIBLE) {
-                if (bar.progress != pct) bar.setProgressCompat(pct, true)
-            }
-            val btn = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.tact)
-            btn.visibility = View.VISIBLE
-            btn.text = when (o.status) {
-                OfflineStore.ST_DONE -> "打开"
-                OfflineStore.ST_PAUSED -> "继续"
-                OfflineStore.ST_FAILED -> "重试"
-                else -> "暂停"
-            }
-            btn.setOnClickListener {
-                when (o.status) {
-                    OfflineStore.ST_DONE -> playOffline(o)
-                    OfflineStore.ST_PAUSED, OfflineStore.ST_FAILED -> lifecycleScope.launch {
-                        if (!OfflineDownloader.resume(this@MainActivity, o.vpath, o.name, o.size)) {
-                            toast("无法恢复离线缓存，请重试")
-                        }
-                        refreshTransfers()
-                    }
-                    else -> {
-                        OfflineDownloader.pause(this, o.vpath)
-                        refreshTransfers()
-                    }
-                }
-            }
-            val more = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.tmore)
-            more.visibility = if (o.status == OfflineStore.ST_DONE && o.savedUri.isBlank()) View.VISIBLE else View.GONE
-            more.text = "另存"
-            more.setOnClickListener { exportOffline(o) }
-            val clear = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.tclear)
-            clear.visibility = View.VISIBLE
-            clear.text = if (o.status == OfflineStore.ST_DONE) "移除" else "取消"
-            clear.setOnClickListener { confirmRemoveOffline(o) }
-            // 长按卡片删除离线缓存(与「移除」一致)
-            v.setOnLongClickListener { confirmRemoveOffline(o); true }
-            offlineList.addView(v)
-        }
-    }
-
-    // ---------- 下载区 ----------
-
-    private fun renderDownloads() {
-        downloadList.removeAllViews()
-        downloadViews.clear()
-        val downloads = TransferStore.all(this)
-        downloadEmpty.visibility = if (downloads.isEmpty()) View.VISIBLE else View.GONE
-        for (d in downloads) {
-            val v = layoutInflater.inflate(R.layout.item_transfer, downloadList, false)
-            downloadViews[d.id] = v
-            v.findViewById<TextView>(R.id.tname).text = d.title
-            val stateText = when (d.state) {
-                TransferStore.ST_DONE -> "已保存 · " + (
-                    if (d.localUri.startsWith("content:"))
-                        UiPrefs.downloadTreeName(this).ifBlank { "所选文件夹" }
-                    else "应用私有目录"
-                ) + " · " + d.fileName
-                TransferStore.ST_FAILED -> "失败:${d.error}"
-                TransferStore.ST_CANCELLED -> "已取消"
-                TransferStore.ST_PAUSED -> "已暂停 ${d.percent}%"
-                TransferStore.ST_QUEUED -> "排队中"
-                else -> "${d.percent}%" + if (d.speedBps > 0) " · ${SpeedMeter.format(d.speedBps)}" else ""
-            }
-            v.findViewById<TextView>(R.id.tstate).text = stateText
-            val bar = v.findViewById<LinearProgressIndicator>(R.id.tprog)
-            bar.max = 100
-            val pct = if (d.total > 0 && d.state != TransferStore.ST_DONE) d.percent else 100
-            bar.visibility = if (d.state == TransferStore.ST_DONE) View.GONE else View.VISIBLE
-            if (bar.visibility == View.VISIBLE && bar.progress != pct) bar.setProgressCompat(pct, true)
-            val btn = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.tact)
-            when (d.state) {
-                TransferStore.ST_DONE -> {
-                    btn.visibility = View.VISIBLE
-                    btn.text = "打开"
-                    btn.setOnClickListener { openTransferFile(d) }
-                }
-                TransferStore.ST_PAUSED, TransferStore.ST_FAILED -> {
-                    btn.visibility = View.VISIBLE
-                    btn.text = "继续"
-                    btn.setOnClickListener { TransferService.resume(this, d.id); refreshTransfers() }
-                }
-                TransferStore.ST_CANCELLED -> btn.visibility = View.GONE
-                else -> {
-                    btn.visibility = View.VISIBLE
-                    btn.text = "暂停"
-                    btn.setOnClickListener { TransferService.pause(this, d.id); refreshTransfers() }
-                }
-            }
-            val clear = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.tclear)
-            clear.visibility = View.VISIBLE
-            clear.text = if (d.state == TransferStore.ST_DONE) "删除" else "取消"
-            clear.setOnClickListener {
-                if (d.state == TransferStore.ST_DONE) {
-                    confirmDeleteDownload(d)
-                } else {
-                    // 未完成的下载:只取消任务并移除记录(本地仅有 .part 临时文件,不涉及用户文件)
-                    TransferService.cancel(this, d.id)
-                    TransferStore.remove(this, d.id)
-                    refreshTransfers()
-                }
-            }
-            // 长按整张卡片也能删除(与「删除」按钮一致)
-            v.setOnLongClickListener { confirmDeleteDownload(d); true }
-            v.findViewById<View>(R.id.tmore).visibility = View.GONE
-            downloadList.addView(v)
-        }
-    }
-
-    /**
-     * 删除传输记录对应的本地文件。
-     *  - SAF 下载(content:// 由系统文档提供)直接用 DocumentsContract.deleteDocument;
-     *  - 本应用 FileProvider 的 content:// 不支持 deleteDocument,映射回私有目录里的真实文件再删;
-     *  - file:// 或纯路径用 File(path).delete()。
-     * 返回是否真的删掉了文件(记录本身由调用方移除)。
-     */
-    private fun deleteLocalUri(localUri: String): Boolean {
-        if (localUri.isBlank()) return false
-        val uri = Uri.parse(localUri)
-        if (uri.scheme == "content") {
-            val byDoc = runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }.getOrDefault(false)
-            if (byDoc) return true
-            return runCatching {
-                val f = fileProviderToFile(uri)
-                f != null && f.isFile && f.delete()
-            }.getOrDefault(false)
-        }
-        val path = if (uri.scheme == "file") uri.path else localUri
-        if (path.isNullOrBlank()) return false
-        return runCatching { File(path).let { it.isFile && it.delete() } }.getOrDefault(false)
-    }
-
-    /** 把本应用 FileProvider 的 content:// 映射回私有目录文件(根名见 res/xml/file_paths.xml)。 */
-    private fun fileProviderToFile(uri: Uri): File? {
-        if (uri.authority != "$packageName.fileprovider") return null
-        val segs = uri.pathSegments
-        if (segs.size < 2) return null
-        val rel = segs.drop(1).joinToString("/")
-        val base = when (segs[0]) {
-            "downloads" -> File(getExternalFilesDir(null) ?: filesDir, "Download")
-            "offline" -> File(getExternalFilesDir(null) ?: filesDir, "offline")
-            "internal" -> filesDir
-            "cache" -> cacheDir
-            else -> return null
-        }
-        return File(base, rel)
-    }
-
-    /** 删除一条下载(记录 + 本地文件),二次确认。 */
-    private fun confirmDeleteDownload(d: TransferStore.Item) {
-        val sheet = Sheet(this, "删除「${d.title}」?", "下载记录与本地文件将一并删除,无法恢复")
-        sheet.danger("删除") {
-            sheet.dismiss()
-            if (d.state != TransferStore.ST_DONE) TransferService.cancel(this, d.id)
-            deleteLocalUri(d.localUri)
-            // 私有目录下载中断留下的 .part 残留一起清掉
-            if (d.treeUri.isBlank()) {
-                val part = TransferService.partFile(this, d.fileName.ifBlank { d.title })
-                if (part.exists()) part.delete()
-            }
-            TransferStore.remove(this, d.id)
-            refreshTransfers()
-            toast("已删除")
-        }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
-    }
-
-    /** 删除一条离线缓存(记录 + offline 目录文件 + 可选 SAF 副本),二次确认。 */
-    private fun confirmRemoveOffline(o: OfflineStore.Item) {
-        val done = o.status == OfflineStore.ST_DONE
-        val sheet = Sheet(
-            this,
-            if (done) "移除离线缓存" else "取消离线缓存",
-            "「${o.name}」的本机缓存文件将被删除,服务器文件不受影响",
-        )
-        sheet.danger(if (done) "移除" else "取消下载") {
-            sheet.dismiss()
-            if (!done) OfflineDownloader.cancel(this, o.vpath)  // 内部已取消任务并移除记录
-            if (o.savedUri.isNotBlank()) deleteLocalUri(o.savedUri)
-            OfflineStore.remove(this, o.vpath)                   // 删 offline 目录文件 + .part + 记录
-            refreshTransfers()
-            toast("已移除缓存")
-        }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
-    }
-
     private fun enqueueUpload(uri: Uri) {
         val name = queryName(uri) ?: "file_${System.currentTimeMillis()}"
         val size = querySize(uri)
         UploadService.startUpload(this, uri, name, size, pathState.path)
         toast("已加入上传队列: $name")
-        refreshTransfers()
+        transferTab.refresh()
     }
 
     private fun queryName(uri: Uri): String? = contentResolver.query(uri, null, null, null, null)?.use { c ->
@@ -2531,7 +1986,13 @@ class MainActivity : AppCompatActivity() {
         sheet.show()
     }
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    // ---------- TabHost:跨 Tab 共享能力(Phase A3b) ----------
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    override fun launch(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) {
+        lifecycleScope.launch { block() }
+    }
+
+    override fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    override fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 }

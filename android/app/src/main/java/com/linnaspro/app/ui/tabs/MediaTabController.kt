@@ -1,0 +1,210 @@
+package com.linnaspro.app.ui.tabs
+
+import android.view.View
+import android.widget.TextView
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.linnaspro.app.Entry
+import com.linnaspro.app.FileListAdapter
+import com.linnaspro.app.ImageActivity
+import com.linnaspro.app.MediaFolderAdapter
+import com.linnaspro.app.MediaGridAdapter
+import com.linnaspro.app.OfflineStore
+import com.linnaspro.app.R
+import com.linnaspro.app.domain.MediaFolderState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Phase A3b:媒体 Tab 的视图绑定、数据加载与交互。
+ *
+ * 从 MainActivity 原样搬出(行为 1:1),只把跨 Tab 能力改为走 [TabHost]:
+ * HTTP 客户端、协程作用域、播放器入口、播放列表推导、字幕查找。
+ *
+ * 目录推导与路径栈仍在纯状态类 [MediaFolderState](Phase A2b,有 JVM 单测),
+ * 本类只负责"状态 → 视图"这一段。
+ */
+class MediaTabController(
+    private val host: TabHost,
+) {
+
+    private lateinit var grid: RecyclerView
+    private lateinit var empty: View
+    private lateinit var pathText: TextView
+    private lateinit var flatManager: GridLayoutManager
+    private lateinit var adapter: MediaGridAdapter
+    private lateinit var folderAdapter: MediaFolderAdapter
+
+    /** flat=全部平铺 / folder=文件夹浏览 */
+    var mode: String = "flat"
+        private set
+
+    /** video / image / audio */
+    var type: String = "video"
+        private set
+
+    /** 当前媒体列表(P2:播放列表来源) */
+    var allEntries: List<Entry> = emptyList()
+        private set
+
+    private val folder = MediaFolderState()
+
+    /** 绑定视图与交互。替代原 onCreate 里的媒体段落(:276-325)。 */
+    fun bind(root: View) {
+        grid = root.findViewById(R.id.mediaGrid)
+        empty = root.findViewById(R.id.mediaEmpty)
+        pathText = root.findViewById(R.id.mediaPath)
+
+        adapter = MediaGridAdapter({ vp -> host.client.thumbUrl(vp) }, ::openEntry)
+        folderAdapter = MediaFolderAdapter(
+            { vp -> host.client.thumbUrl(vp) },
+            ::openFolder,
+            ::openEntry,
+        )
+        flatManager = GridLayoutManager(host.context, 2).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int) =
+                    if (adapter.isHeader(position)) 2 else 1
+            }
+        }
+        grid.layoutManager = flatManager
+        grid.adapter = adapter
+
+        root.findViewById<MaterialButtonToggleGroup>(R.id.mediaModeToggle)
+            .addOnButtonCheckedListener { _, id, checked ->
+                if (!checked) return@addOnButtonCheckedListener
+                mode = if (id == R.id.btnModeFolder) "folder" else "flat"
+                if (mode == "flat") {
+                    folder.resetPath()
+                    pathText.visibility = View.GONE
+                    grid.layoutManager = flatManager
+                    grid.adapter = adapter
+                    load(type)
+                } else {
+                    pathText.visibility = View.VISIBLE
+                    grid.layoutManager = LinearLayoutManager(host.context)
+                    grid.adapter = folderAdapter
+                    if (folder.entries.isEmpty()) load(type) else renderFolder()
+                }
+            }
+
+        root.findViewById<MaterialButtonToggleGroup>(R.id.mediaToggle)
+            .addOnButtonCheckedListener { _, id, checked ->
+                if (!checked) return@addOnButtonCheckedListener
+                type = when (id) {
+                    R.id.btnTypeImage -> "image"
+                    R.id.btnTypeAudio -> "audio"
+                    else -> "video"
+                }
+                // 切成图片/音乐/视频后目录树完全不同,留在旧目录会显示空白,
+                // 所以类型切换时回到文件夹模式的根目录(平铺模式本来就无路径)。
+                folder.resetPath()
+                load(type)
+            }
+    }
+
+    /** 进入媒体 Tab 时加载(替代原 setupBottomNav 的 `Tab.Media -> loadMedia(mediaType)`)。 */
+    fun onTabSelected() = load(type)
+
+    fun load(type: String = this.type) {
+        this.type = type
+        empty.visibility = View.GONE
+        host.launch {
+            val all = mutableListOf<Entry>()
+            var off = 0
+            try {
+                while (all.size < 1000) {
+                    val page = withContext(Dispatchers.IO) { host.client.media(type, off, 100) }
+                    if (page.isEmpty()) break
+                    all += page; off += page.size
+                    if (page.size < 100) break
+                }
+            } catch (_: Exception) {
+            }
+            withContext(Dispatchers.Main) {
+                allEntries = all
+                folder.setEntries(all)
+                if (mode == "flat") {
+                    // 全部模式:平铺展示,所有媒体一屏可见
+                    adapter.submit(all)
+                } else {
+                    renderFolder()
+                }
+                empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
+            }
+        }
+    }
+
+    /** 当前目录下的直属文件(与 renderFolder 的列表口径一致,供播放列表推导用)。 */
+    fun filesInFolder(): List<Entry> = folder.currentFiles()
+
+    /** 文件夹模式返回上一级;非文件夹模式不消费返回键。 */
+    fun folderBack(): Boolean {
+        if (mode != "folder") return false
+        folder.back()   // 旧语义:文件夹模式下返回键一律被吞(根目录停留原地)
+        renderFolder()
+        return true
+    }
+
+    /**
+     * v1.8.0 文件夹模式:像文件页一样按目录浏览媒体。
+     * 服务端 /api/media 只返回文件,目录树由 vpath 推导:
+     * 当前目录的下一层目录 = 父路径命中当前前缀且再无更深层级的那些目录。
+     */
+    private fun renderFolder() {
+        pathText.text = if (folder.path.isEmpty()) "全部媒体(根)" else folder.path
+        // Phase A2b:目录推导逻辑在 MediaFolderState.listCurrent(纯函数,可单测)
+        val page = folder.listCurrent()
+        folderAdapter.submit(page.dirs + page.files)
+        empty.visibility = if (page.isEmpty) View.VISIBLE else View.GONE
+    }
+
+    /** 文件夹模式点目录:进入该目录。 */
+    private fun openFolder(e: Entry) {
+        val vp = e.vpath ?: return
+        folder.enter(vp)
+        renderFolder()
+    }
+
+    private fun openEntry(e: Entry) {
+        val vp = e.vpath ?: return
+        val ext = e.name.substringAfterLast('.', "").lowercase()
+        val transcode = setOf("avi", "rmvb", "rm", "flv", "wmv", "mpg", "mpeg", "vob", "asf", "ogv")
+        val (pl, idx) = host.playlistFor(vp)
+        when {
+            ext in transcode -> host.startPlayer(host.client.streamUrl(vp), e.name, vp, null, pl, idx)
+            ext in FileListAdapter.IMAGE -> {
+                // 用应用内图片浏览器打开:从媒体页列表筛出所有图片,支持左右滑动
+                val imgs = allEntries.filter { en ->
+                    !en.isDir && en.name.substringAfterLast('.', "").lowercase() in FileListAdapter.IMAGE
+                }.let { if (it.isEmpty()) listOf(e) else it }
+                val vpaths = ArrayList<String>()
+                val names = ArrayList<String>()
+                val urls = ArrayList<String>()
+                var start = 0
+                imgs.forEachIndexed { i, en ->
+                    val ivp = en.vpath ?: ""
+                    vpaths.add(ivp)
+                    names.add(en.name)
+                    urls.add(host.client.rawUrl(ivp))
+                    if (ivp == vp) start = i
+                }
+                ImageActivity.start(
+                    ctx = host.context,
+                    vpaths = vpaths,
+                    names = names,
+                    urls = urls,
+                    startIndex = start,
+                )
+            }
+            else -> host.launch {
+                val local = OfflineStore.localFile(host.context, vp)
+                val sub = withContext(Dispatchers.IO) { host.findSubtitle(vp) }
+                val url = local?.let { "file://" + it.absolutePath } ?: host.client.rawUrl(vp)
+                host.startPlayer(url, e.name, vp, sub, pl, idx)
+            }
+        }
+    }
+}

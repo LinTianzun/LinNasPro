@@ -6,12 +6,12 @@
 
 ## 进行中
 
-- **Android 现代化 · 波次 1（拆 MainActivity）**：A3a 已完成（`domain/TabState.kt` + `ui/MainViewModel.kt` + `TabStateTest` 10 例，`setupBottomNav` 已改走 ViewModel），当前在 A3b（拆 4 个 TabController）。规划见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。
+- **Android 现代化 · 波次 1（拆 MainActivity）**：A3a 已完成（`TabState` + `MainViewModel`）；A3b 进行中——媒体与传输两个 Tab 已拆成 `ui/tabs/MediaTabController`（210 行）与 `ui/tabs/TransferTabController`（461 行），共用契约 `ui/tabs/TabHost`，`MainActivity` 2537 → 1998 行。剩余：文件 Tab、设置 Tab。规划见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。
 - Wave 0「重构止血」已完成并验证；服务端 Wave 1 等待确认。
 
 ## 下一步（待办）
 
-1. **Android A3b → A3c**：按 4 个 Tab 拆 `FileTabController` / `MediaTabController` / `TransferTabController` / `SettingsTabController`，再引入 ViewBinding 并把每秒轮询收进传输控制器，目标 `MainActivity` < 800 行。
+1. **Android A3b 收尾 → A3c**：继续拆 `FileTabController`（浏览/筛选/排序/搜索/批量操作）与 `SettingsTabController`（备份/用户与设备/主题/系统信息），再把每秒轮询与 ViewBinding 收口，目标 `MainActivity` < 800 行。
 2. **服务端 Wave 1（待确认）**：统一 JSON 状态持久化层 → 声明式路由/权限 → 服务端按域拆文件，详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
 3. （可选）在 Android 7 / 14 双版本补测关键路径，含 WolActivity Compose 试点页；M10 单机基本回归已通过。
 4. 发布正式产物：release 签名与 CI 发布自动化已配置（见 [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md) BL-002 / BL-003），按 [RELEASING.md](../RELEASING.md) 流程执行（`scripts/release.ps1`，若再递增版本号，同步更新 `server/config.go` / `android/app/build.gradle.kts` 与 README、PLAN、CHANGELOG）。
@@ -23,6 +23,7 @@
 
 ## 最近完成
 
+- 2026-11-28 **Android A3b（波次 1 第二步，进行中）**：新增 `ui/tabs/TabHost.kt` 契约（跨 Tab 能力：`client`/`launch`/`toast`/`dp`/`canWrite`/`selectTab`/`showDownloadDirDialog`/`openOfflineGallery`/`playlistFor`/`findSubtitle`/`startPlayer`）；媒体 Tab 搬入 `MediaTabController`（适配器、平铺/文件夹模式、类型切换、分页加载、打开条目）；传输 Tab 搬入 `TransferTabController`（三段渲染、行视图缓存防闪烁、轮询入口、下载入队/打开、SAF·FileProvider·私有目录三种删除、离线缓存播放/另存/开关）。`MainActivity` 2537 → **1998 行**，JVM 单测 103 例全绿、`assembleDebug` 通过。行为 1:1。
 - 2026-11-28 **Android A3a（波次 1 第一步）**：新增 `domain/TabState.kt`（`Tab` 枚举 + `TabViewState` 可见性映射 + `TabState.select/restore`）与 `ui/MainViewModel.kt`（工程内首个 ViewModel + StateFlow），`MainActivity.setupBottomNav` 改走 `mainVm.select(tab, canWrite())`，`currentTab` 从散字段改为只读属性（`Tab` ↔ `R.id.tab_*` 映射），`UiPrefs.lastTab` 持久化与主题 recreate 恢复行为不变；`TabStateTest` 10 例，`:app:testDebugUnitTest` 103 例全绿、`:app:assembleDebug` 通过。顺带在 `buildFeatures` 补 `buildConfig = true`（UA 拦截器依赖 `BuildConfig.VERSION_NAME`）。
 - 2026-11-28 **Wave 0 重构止血**（按 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) 执行）：备份/恢复改用 `scripts/linnas-state.ps1` 单一清单，覆盖 sessions/alerts/patrol/playback/organize 等全部应用状态（格式 v2，兼容 v1）；审计日志脱敏 `token` 等参数；`X-Forwarded-For` 仅信任本机代理；全局口令改常量时间比较；非 admin 权限改为白名单默认拒绝；Web 媒体/搜索下载改用 `rawDownloadUrl()` 并修复 `streamUrl()` 在已有查询串后重复拼 `?`；上传文档口径改为「偏移 + 声明大小校验」；`config.json` 改临时文件 + fsync + rename 原子写（权限 0600）。配置字段运行期加锁顺延到 Wave 1/S2。Go 单测/静态检查、Web Vitest 42 例与构建、备份自测通过；本机 `go test ./...` 仍有 2 个既有的 WebDAV 符号链接用例失败（未改动 webdav.go，属环境相关历史问题）。
 - 2026-11-28 文档修复与 A2d/Phase B 收尾：对齐全仓版本快照（服务端 1.8.6 / Android 1.8.16 vc25 / Web 1.0.0），补充「本项目是 LinNAS 重构完善版本」与原版链接，修正 DESIGN.md / ARCHITECTURE.md 的「无 Compose」过时描述及 web/README 的 Placeholder 占位说明；新增 `domain/SettingsState.kt` + `SettingsStateTest`（15 例）完成 A2d 设置 Tab 状态抽取，新增 `compose/LinNasComposeTheme.kt` + `LinNasComposeThemeTest`（10 例）补齐 Phase B 六主题显式映射；`:app:testDebugUnitTest` 全绿（89 例）。

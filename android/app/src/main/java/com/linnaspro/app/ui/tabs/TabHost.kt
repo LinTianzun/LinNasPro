@@ -1,0 +1,59 @@
+package com.linnaspro.app.ui.tabs
+
+import android.content.Context
+import com.linnaspro.app.LinNasProClient
+import kotlinx.coroutines.CoroutineScope
+
+/**
+ * Phase A3b:Tab 控制器与宿主(MainActivity)之间的契约。
+ *
+ * 设计意图:把 4 个 Tab 的视图绑定 / 渲染 / 交互从 MainActivity 搬进各自的
+ * Controller 后,控制器仍然需要少量**跨 Tab 共享**的能力(HTTP 客户端、协程作用域、
+ * 播放器入口、播放列表推导、Toast)。这些能力通过本接口暴露,控制器只依赖接口,
+ * 不依赖 MainActivity 具体类型——后续要把某个 Tab 抽成独立页面/可测单元时不必再动它。
+ *
+ * 约定:接口只放**跨 Tab 复用**的东西。只属于某个 Tab 的状态与视图一律留在该
+ * Controller 内部,不要往这里加。
+ */
+interface TabHost {
+
+    /** 用于 startActivity / resources / contentResolver 等需要 Context 的调用。 */
+    val context: Context
+
+    /** 全局唯一的 HTTP 客户端(带会话令牌与 UA)。 */
+    val client: LinNasProClient
+
+    /** 在 Activity 生命周期内跑协程(等价 lifecycleScope.launch)。 */
+    fun launch(block: suspend CoroutineScope.() -> Unit)
+
+    fun toast(msg: String)
+
+    fun dp(v: Int): Int
+
+    /** 可写角色判定(viewer 只读)。 */
+    fun canWrite(): Boolean
+
+    /** 切到底部导航 tab:0 文件 / 1 媒体 / 2 传输 / 3 设置。 */
+    fun selectTab(index: Int)
+
+    /** 打开「下载保存位置」对话框(需要 ActivityResultLauncher,只能在宿主里实现)。 */
+    fun showDownloadDirDialog()
+
+    /** 用应用内图片浏览器打开离线缓存(从离线列表点开图片)。 */
+    fun openOfflineGallery(item: com.linnaspro.app.OfflineStore.Item)
+
+    /** 按当前浏览上下文(文件目录 / 全局搜索 / 媒体页)推导播放列表,返回 (JSON 数组, 当前下标)。 */
+    fun playlistFor(currentVpath: String): Pair<String, Int>
+
+    /** 找同目录字幕(优先中文),返回可播放的 VTT 地址。 */
+    fun findSubtitle(vpath: String): String?
+
+    fun startPlayer(
+        url: String,
+        title: String,
+        vpath: String = "",
+        subtitle: String? = null,
+        playlist: String = "[]",
+        playIndex: Int = -1,
+    )
+}
