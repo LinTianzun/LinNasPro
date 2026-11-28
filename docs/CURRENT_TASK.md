@@ -6,12 +6,15 @@
 
 ## 进行中
 
-- **Android 渐进式现代化（Phase A/B）**：Phase A1~A2d 已完成连接 / 文件路径 / 媒体文件夹 / 传输行 / 设置页纯状态抽取；Phase B1 已落地 Compose BOM + 六主题映射（`compose/LinNasComposeTheme.kt` 显式表 + `compose/LinNasTheme.kt` 运行时解析 XML 属性）+ WolActivity Compose 试点。待办：其余页面的 Compose 迁移、真机回归。
+- **Android 现代化 · 波次 1（拆 MainActivity）**：A3a 已完成（`domain/TabState.kt` + `ui/MainViewModel.kt` + `TabStateTest` 10 例，`setupBottomNav` 已改走 ViewModel），当前在 A3b（拆 4 个 TabController）。规划见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。
+- Wave 0「重构止血」已完成并验证；服务端 Wave 1 等待确认。
 
 ## 下一步（待办）
 
-1. （可选）在 Android 7 / 14 双版本补测关键路径，含 WolActivity Compose 试点页；M10 单机基本回归已通过。
-2. 发布正式产物：release 签名与 CI 发布自动化已配置（见 [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md) BL-002 / BL-003），按 [RELEASING.md](../RELEASING.md) 流程执行（`scripts/release.ps1`，若再递增版本号，同步更新 `server/config.go` / `android/app/build.gradle.kts` 与 README、PLAN、CHANGELOG）。
+1. **Android A3b → A3c**：按 4 个 Tab 拆 `FileTabController` / `MediaTabController` / `TransferTabController` / `SettingsTabController`，再引入 ViewBinding 并把每秒轮询收进传输控制器，目标 `MainActivity` < 800 行。
+2. **服务端 Wave 1（待确认）**：统一 JSON 状态持久化层 → 声明式路由/权限 → 服务端按域拆文件，详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
+3. （可选）在 Android 7 / 14 双版本补测关键路径，含 WolActivity Compose 试点页；M10 单机基本回归已通过。
+4. 发布正式产物：release 签名与 CI 发布自动化已配置（见 [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md) BL-002 / BL-003），按 [RELEASING.md](../RELEASING.md) 流程执行（`scripts/release.ps1`，若再递增版本号，同步更新 `server/config.go` / `android/app/build.gradle.kts` 与 README、PLAN、CHANGELOG）。
 
 ## 阻塞 / 风险
 
@@ -20,6 +23,8 @@
 
 ## 最近完成
 
+- 2026-11-28 **Android A3a（波次 1 第一步）**：新增 `domain/TabState.kt`（`Tab` 枚举 + `TabViewState` 可见性映射 + `TabState.select/restore`）与 `ui/MainViewModel.kt`（工程内首个 ViewModel + StateFlow），`MainActivity.setupBottomNav` 改走 `mainVm.select(tab, canWrite())`，`currentTab` 从散字段改为只读属性（`Tab` ↔ `R.id.tab_*` 映射），`UiPrefs.lastTab` 持久化与主题 recreate 恢复行为不变；`TabStateTest` 10 例，`:app:testDebugUnitTest` 103 例全绿、`:app:assembleDebug` 通过。顺带在 `buildFeatures` 补 `buildConfig = true`（UA 拦截器依赖 `BuildConfig.VERSION_NAME`）。
+- 2026-11-28 **Wave 0 重构止血**（按 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) 执行）：备份/恢复改用 `scripts/linnas-state.ps1` 单一清单，覆盖 sessions/alerts/patrol/playback/organize 等全部应用状态（格式 v2，兼容 v1）；审计日志脱敏 `token` 等参数；`X-Forwarded-For` 仅信任本机代理；全局口令改常量时间比较；非 admin 权限改为白名单默认拒绝；Web 媒体/搜索下载改用 `rawDownloadUrl()` 并修复 `streamUrl()` 在已有查询串后重复拼 `?`；上传文档口径改为「偏移 + 声明大小校验」；`config.json` 改临时文件 + fsync + rename 原子写（权限 0600）。配置字段运行期加锁顺延到 Wave 1/S2。Go 单测/静态检查、Web Vitest 42 例与构建、备份自测通过；本机 `go test ./...` 仍有 2 个既有的 WebDAV 符号链接用例失败（未改动 webdav.go，属环境相关历史问题）。
 - 2026-11-28 文档修复与 A2d/Phase B 收尾：对齐全仓版本快照（服务端 1.8.6 / Android 1.8.16 vc25 / Web 1.0.0），补充「本项目是 LinNAS 重构完善版本」与原版链接，修正 DESIGN.md / ARCHITECTURE.md 的「无 Compose」过时描述及 web/README 的 Placeholder 占位说明；新增 `domain/SettingsState.kt` + `SettingsStateTest`（15 例）完成 A2d 设置 Tab 状态抽取，新增 `compose/LinNasComposeTheme.kt` + `LinNasComposeThemeTest`（10 例）补齐 Phase B 六主题显式映射；`:app:testDebugUnitTest` 全绿（89 例）。
 - 2026-11-27 服务端 **1.8.4（M19）开机自启修正**：启动文件夹 VBS 里写死的绝对路径指向改名前的 `linNasPro.exe`（1.7.0），导致每次登录都拉起旧版本、旧进程又占住 52700 让新版静默绑定失败；现启动时自动把脚本改写为当前 exe（`autostartHeal` + 日志），`GET /api/autostart` 返回 `target`/`stale`，托盘模式下端口被占改弹窗提示；新增 `server/autostart_test.go`。旧 exe 已改名退役，52700 现由 `linNasPro-server.exe` 1.8.4 提供服务。
 - 2026-11-27 服务端 **1.8.2（M18）播放器与登录体验**：音乐播放模式改为三态单键（列表 ⥁ / 单曲循环 ⥂ / 随机 ⤨，点击循环切换并记忆，移除右侧重复/随机按钮）；睡眠定时显示 `🌙 mm:ss` 剩余并每秒刷新，菜单支持 15/30/45/60 分钟与自定义 1–600 分钟、关闭定时；侧栏存储库行高 ≥40px、选中/悬停竖条贯穿整行（修复 `.lib-list` 被 flex 压缩导致的裁切与内部滚动条）；登录会话写入 `sessions.json`，服务重启后无需重新登录（停机不计闲置超时，吊销/退出/删用户即时失效）。`go test/vet`、`node --check` 全绿，已重建部署 52700。

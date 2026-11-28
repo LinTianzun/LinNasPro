@@ -20,10 +20,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -42,6 +44,8 @@ import com.linnaspro.app.domain.ConnEvent
 import com.linnaspro.app.domain.BrowsePathState
 import com.linnaspro.app.domain.ConnectionStateMachine
 import com.linnaspro.app.domain.SettingsState
+import com.linnaspro.app.domain.Tab
+import com.linnaspro.app.ui.MainViewModel
 import com.linnaspro.app.transfer.TransferService
 import com.linnaspro.app.upload.UploadService
 import java.io.File
@@ -56,6 +60,17 @@ class MainActivity : AppCompatActivity() {
     // Phase A 渐进式现代化:仓库层 + 连接状态机(连接流程唯一事实源,见 domain/ConnectionStateMachine)
     private val repo = NasRepository(client)
     private val connMachine = ConnectionStateMachine()
+    // Phase A3a:4 Tab 状态交给 ViewModel(纯判定在 domain/TabState,可 JVM 单测)
+    private val mainVm: MainViewModel by viewModels()
+
+    /** 兼容旧调用点:ViewModel 的 Tab 枚举 → R.id(旧 currentTab 语义)。 */
+    private val currentTab: Int
+        get() = when (mainVm.currentTab) {
+            Tab.Files -> R.id.tab_files
+            Tab.Media -> R.id.tab_media
+            Tab.Transfers -> R.id.tab_transfers
+            Tab.Settings -> R.id.tab_settings
+        }
 
     /** 扫电脑上的配对二维码,免手输地址。*/
     private val scanLauncher = registerForActivityResult(ScanContract()) { result ->
@@ -97,7 +112,6 @@ class MainActivity : AppCompatActivity() {
     // Phase A2c:文件 Tab 路径/面包屑/返回键收进纯状态类(可单测)
     private val pathState = BrowsePathState()
     private var allRows: List<ListRow> = emptyList()
-    private var currentTab = R.id.tab_files
     private var serverVersion = ""
     private var mediaType = "video"
     private var mediaAll: List<Entry> = emptyList()   // P2:媒体页当前列表(播放列表来源)
@@ -368,18 +382,20 @@ class MainActivity : AppCompatActivity() {
         nav.itemIconTintList = csl
         nav.itemTextColor = csl
         nav.setOnItemSelectedListener { item ->
-            currentTab = item.itemId
+            // Phase A3a:可见性 / FAB 判定走 MainViewModel→TabState(纯逻辑可单测),行为 1:1。
+            val tab = Tab.fromId(item.itemId, R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_settings)
+            val v = mainVm.select(tab, canWrite())
             UiPrefs.setLastTab(this, item.itemId)
-            findViewById<View>(R.id.pageFiles).visibility = if (item.itemId == R.id.tab_files) View.VISIBLE else View.GONE
-            findViewById<View>(R.id.pageMedia).visibility = if (item.itemId == R.id.tab_media) View.VISIBLE else View.GONE
-            findViewById<View>(R.id.pageTransfers).visibility = if (item.itemId == R.id.tab_transfers) View.VISIBLE else View.GONE
-            findViewById<View>(R.id.pageSettings).visibility = if (item.itemId == R.id.tab_settings) View.VISIBLE else View.GONE
-            findViewById<View>(R.id.fabUpload).visibility =
-                if (item.itemId == R.id.tab_files && canWrite()) View.VISIBLE else View.GONE
-            when (item.itemId) {
-                R.id.tab_media -> loadMedia(mediaType)
-                R.id.tab_transfers -> { refreshTransfers(); updateBackupStatus() }
-                R.id.tab_settings -> bindSettings()
+            findViewById<View>(R.id.pageFiles).visibility = if (v.showFiles) View.VISIBLE else View.GONE
+            findViewById<View>(R.id.pageMedia).visibility = if (v.showMedia) View.VISIBLE else View.GONE
+            findViewById<View>(R.id.pageTransfers).visibility = if (v.showTransfers) View.VISIBLE else View.GONE
+            findViewById<View>(R.id.pageSettings).visibility = if (v.showSettings) View.VISIBLE else View.GONE
+            findViewById<View>(R.id.fabUpload).visibility = if (v.showFab) View.VISIBLE else View.GONE
+            when (tab) {
+                Tab.Media -> loadMedia(mediaType)
+                Tab.Transfers -> { refreshTransfers(); updateBackupStatus() }
+                Tab.Settings -> bindSettings()
+                Tab.Files -> Unit
             }
             true
         }
@@ -1743,6 +1759,14 @@ class MainActivity : AppCompatActivity() {
         swBio.setOnCheckedChangeListener { _, checked ->
             BiometricGate.setEnabled(this, checked)
             toast(if (checked) "已开启指纹登录与保险箱解锁" else "已关闭指纹登录与保险箱解锁")
+        }
+        // 设置页「高级管理」折叠:默认收起,减少首屏信息密度(日志/会话/用户/维护等运维低频入口)
+        val advToggle = findViewById<TextView>(R.id.btnAdvancedToggle)
+        val advCard = findViewById<View>(R.id.advancedCard)
+        advToggle.setOnClickListener {
+            val expand = advCard.visibility != View.VISIBLE
+            advCard.visibility = if (expand) View.VISIBLE else View.GONE
+            advToggle.text = if (expand) "收起" else "展开"
         }
     }
 

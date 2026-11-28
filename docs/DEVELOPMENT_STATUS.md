@@ -23,13 +23,15 @@
 
 ## 测试与 CI
 
-- 服务端：`go test ./...`、`go vet ./...`、`go test -race ./...` 在本地与 CI 通过；新增索引增量、登录防爆破 / 会话、维护清理、Zip、WoL、媒体库排除、App 更新、增长趋势 / 磁盘健康 / 空间告警、校验巡检等单测。
-- Android：`:app:testDebugUnitTest` 通过（当前 **89 个 JVM 单测**，含连接 / 文件路径 / 媒体文件夹 / 设置页状态机与 Compose 六主题映射）；`:app:assembleDebug` BUILD SUCCESSFUL（镜像 Gradle 8.7 + JDK 21）。
-- Web 管理端：`npm run test`（Vitest）通过（当前 29 个单测：format 8 + speedmeter 4 + uploader 3 + playerKit 11 + charts 3）；`npm run build`（vue-tsc 类型检查 + Vite 构建）通过，主包 gzip 约 49 KB；dev 代理与 Playwright 无头实测：登录页渲染、路由守卫跳转、health 探测（已连接 v1.8.5）均正常。
+- 服务端：`go vet ./...` 通过；`go test ./...` 本机仍有 2 个既有的 WebDAV 符号链接用例失败（`TestWebDAVHidesVaultReachedThroughSymlink`、`TestWebDAVRejectsBrokenSymlinkWrites`，未改动 `webdav.go`，Windows 符号链接环境相关），其余单测通过；Wave 0 新增权限白名单、审计脱敏、客户端 IP、配置原子写等单测。
+- Android：`:app:testDebugUnitTest` 通过（当前 **103 个 JVM 单测**，含连接 / 文件路径 / 媒体文件夹 / 设置页 / **底部 Tab** 状态机、UA 构造与 Compose 六主题映射）；`:app:assembleDebug` BUILD SUCCESSFUL（镜像 Gradle 8.7 + JDK 21）。
+- Web 管理端：`npm run test`（Vitest）通过（当前 42 个单测：format 8 + speedmeter 4 + uploader 3 + playerKit 11 + charts 6 + files 2 + deviceName 8）；`npm run build`（vue-tsc 类型检查 + Vite 构建）通过，主包 gzip 约 49 KB；dev 代理与 Playwright 无头实测：登录页渲染、路由守卫跳转、health 探测（已连接 v1.8.5）均正常。
 - CI：`.github/workflows/ci.yml` 三个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）；Web 端构建将在 P5 切换时接入 CI。
 
 ## 最近改动
 
+- 2026-11-28 **Android A3a（波次 1 第一步：Tab 状态 + ViewModel）**：新增 `domain/TabState.kt`（`Tab` 枚举含 `inOrder`/`fromId`、`TabViewState` 统一 4 个 page 可见性 + FAB + 轮询判定、`TabState.select/restore`）与 `ui/MainViewModel.kt`（工程内首个 ViewModel + StateFlow）；`MainActivity` 的 `currentTab` 从散字段改为只读属性（`Tab` ↔ `R.id.tab_*` 映射），`setupBottomNav` 改走 `mainVm.select(tab, canWrite())` 并用 `TabViewState` 统一写 visibility，`UiPrefs.lastTab` 持久化与主题 recreate 恢复 tab 行为不变；`TabStateTest` 10 例，全工程 **103 例全绿**、`assembleDebug` 通过。顺带在 `buildFeatures` 补 `buildConfig = true`（`LinNasClient` UA 拦截器依赖 `BuildConfig.VERSION_NAME`）。下一步 A3b 拆 4 个 TabController，见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。
+- 2026-11-28 **Wave 0 重构止血**（按 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)）：备份/恢复改用 `scripts/linnas-state.ps1` 单一清单并升 v2 格式（兼容 v1），覆盖会话/告警/巡检/播放进度/整理作业等全部应用状态；审计日志脱敏 `token`，XFF 仅信任本机代理，全局口令常量时间比较，非 admin 权限改白名单默认拒绝；Web 媒体/搜索下载改用 `rawDownloadUrl()` 并修复 `streamUrl()` 重复 `?`；上传文档口径改为「偏移 + 声明大小校验」；`config.json` 改原子写（0600）。配置字段运行期锁顺延 Wave 1/S2；本轮不升版本号。
 - 2026-11-28 **文档修复 + A2d/Phase B 收尾**：对齐全仓版本快照（服务端 1.8.6 / Android 1.8.16 vc25 / Web 1.0.0），补充「本项目是 LinNAS 重构完善版本」与原版链接（README / PLAN / ARCHITECTURE / CHANGELOG / 各组件 README）；修正 DESIGN.md / ARCHITECTURE.md「无 Compose」与 web/README「Placeholder 占位」等过时描述；新增 `domain/SettingsState.kt`（设置页文案与可见性纯状态）+ `SettingsStateTest`（15 例）完成 **A2d**，新增 `compose/LinNasComposeTheme.kt`（六主题显式色板映射）+ `LinNasComposeThemeTest`（10 例）补齐 **Phase B** 主题映射；`:app:testDebugUnitTest` 全绿（89 例）。
 - 2026-11-28 Android 渐进式现代化 **Phase B1(Compose 落地 + WolActivity 试点)**：根 Gradle 引入 `org.jetbrains.kotlin.plugin.compose:2.0.20`（Kotlin 2.0 内置编译器插件），app 开启 `buildFeatures.compose` 并引入 Compose BOM 2024.09.03（ui/material3/activity-compose/tooling）；新增 `compose/LinNasColors.kt`（DESIGN.md 语义层色板纯数据 + `of(…)` 纯工厂 + `luminance` 深浅判定，纯 JVM 可测）与 `compose/LinNasTheme.kt`（**运行时从当前 XML 主题属性解析颜色**——六主题与 XML 页面自动同源，无需 Compose 侧另维护色板；Material3 colorScheme 映射 + LocalLinNasColors 组合局部）；**WolActivity 整页重写为 Compose**（首个试点：原 ScreenScaffold+ScreenUi 实现替换为 setContent+LinNasTheme，列表/空态/加载/添加对话框/删除确认全部 Compose 化，数据改走 Phase A 的 NasRepository）。:app:testDebugUnitTest 64/64、assembleDebug 通过；**待真机验收**（WoL 列表/添加/发送/删除与主题跟随）。
 

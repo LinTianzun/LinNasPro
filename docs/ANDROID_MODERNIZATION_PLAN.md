@@ -1,0 +1,95 @@
+# Android 端渐进式现代化规划
+
+> 制定日期：2026-11-28 ｜ 基线：Android 1.8.16（versionCode 25，包名 `com.linnaspro.app`）
+> 本文是 Android 端后续重构的**独立规划文档**。原方案见 `.zcode/plans/plan-sess_bbbc4882-…md` 的 Track 2（已部分完成）；本文按**当前代码实际状态**重排剩余工作。当前状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)，整体优化地图见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
+
+## 0. 一句话结论
+
+三阶段原计划只走完一半：**纯逻辑状态机已抽出（Phase A 的 A1~A2d）、Compose 地基与六主题映射已落地（Phase B1）、Tab 状态与 ViewModel 已接入（A3a）**，但"按 4 Tab 拆 MainActivity（TabController + ViewBinding）"与"SessionsActivity Compose 试点"未做，Phase C 未开始。下一步把 MainActivity（2537 行）按 4 Tab 真正拆开，再扩 Compose 试点，最后按需要升级基础设施。
+
+## 1. 现状盘点（对照原计划）
+
+| 原计划项 | 状态 | 证据 |
+|---|---|---|
+| A1 依赖 + 仓库层 + 连接状态机 | ✅ 完成 | `data/NasRepository.kt`、`domain/ConnectionStateMachine.kt` |
+| A2a 传输行装配 / A2b 媒体文件夹 / A2c 文件路径 / A2d 设置页 | ✅ 完成 | `transfer/UploadRows.kt`、`domain/{MediaFolderState,BrowsePathState,SettingsState}.kt`，共 4 个纯状态类 |
+| **A3 按 4 Tab 拆 MainActivity（TabController + ViewModel/StateFlow）** | 🚧 进行中（A3a ✅ / A3b·A3c 待做） | A3a：`domain/TabState.kt` + `ui/MainViewModel.kt`（首个 ViewModel/StateFlow）+ `TabStateTest`（10 例），`setupBottomNav` 已改走 `mainVm.select(...)`；`MainActivity.kt` 仍 **2537 行**，待 A3b 拆 4 个 TabController |
+| B1 Compose BOM + 六主题映射 + 试点 | ✅ 完成 | `compose/LinNasComposeTheme.kt`（显式表）、`LinNasTheme.kt`（运行时解析 XML 属性）、`WolActivity`（唯一 Compose 页） |
+| **B2 SessionsActivity 试点 / B3 新页面一律 Compose** | ❌ 未做 | 其余 14 个 Activity 仍是 XML + `ScreenScaffold` 代码动态视图 |
+| C1 Player Compose 化 / C2 Room / C3 Hilt | ❌ 未开始 | 无 Room / DataStore 依赖；本地存储为 20+ 处散落的 `SharedPreferences` |
+
+代码规模（Kotlin 源文件，按行数）：
+
+```
+2537  MainActivity.kt        1809  PlayerActivity.kt
+1078  LinNasClient.kt         1077  ScreenScaffold.kt
+ 676  ImageActivity.kt         642  VaultActivity.kt
+ 469  OfflineDownloader.kt     468  LoginActivity.kt
+```
+
+本地存储调用点：`MainActivity` 24 处、`LoginActivity` 24 处、`PlayerActivity` 18 处、`Models` 14 处——Room 化的主要工作面。
+
+## 2. 三波路线图
+
+```
+波次 1 · 走完 Phase A          波次 2 · Phase B 剩余         波次 3 · Phase C（可选）
+拆 MainActivity（2537 行）     SessionsActivity 试点         Player Compose / Room / Hilt
+  A3a ViewModel + Tab 状态 ✅     B2 列表+吊销对话框重写         C1 PlayerActivity（最难）
+  A3b 4 个 TabController         B3 新页面一律 Compose          C2 20+ 处 SharedPreferences → Room
+  A3c 视图绑定与轮询收敛         沉淀 Compose 组件库             C3 Hilt 注入仓库层
+  目标 < 800 行                 旧页面只修不改、不回退           按需，不必一次做完
+```
+
+### 波次 1：走完 Phase A —— 拆 MainActivity（最高优先，风险最高）
+
+ MainActivity 是 4 Tab 共用的巨型 Activity，所有状态（当前 tab、连接、列表筛选、下载）都靠散字段 + `findViewById` 直接读写。已抽出的 5 个纯状态类为此提供了良好基础。
+
+- **A3a 引入 `MainViewModel` + Tab 状态** —— ✅ 已完成（2026-11-28）
+  - 新增 `domain/TabState.kt`：`Tab` 枚举（`inOrder` 固定顺序、`fromId` 按 R.id 反查）+ `TabViewState`（4 个 page 可见性、FAB 可见性、是否轮询）+ `TabState`（`select`/`restore`）。
+  - 新增 `ui/MainViewModel.kt`：工程内首个 `ViewModel` + `StateFlow`，包装 `TabState`；`currentTab` 以只读属性对外。
+  - `MainActivity`：`mainVm by viewModels()`；`currentTab` 由散字段改为**只读属性**（`Tab` → `R.id.tab_*` 映射）；`setupBottomNav` 改走 `mainVm.select(tab, canWrite())`，用 `TabViewState` 统一写 4 个 page 与 FAB 的 visibility；`UiPrefs.lastTab` 持久化行为不变。
+  - 单测：`TabStateTest`（10 例）覆盖顺序、反查、FAB、轮询、单一 page 可见、select/restore。全工程 JVM 单测 **103 例全绿**。
+  - 顺带修复：`buildFeatures` 补 `buildConfig = true`（`LinNasClient` 的 UA 拦截器需要 `BuildConfig.VERSION_NAME`）。
+- **A3b 4 个 TabController**：按 `pageFiles/pageMedia/pageTransfers/pageSettings` 把视图绑定、适配器、渲染函数拆到 `ui/tabs/FileTabController.kt`、`MediaTabController.kt`、`TransferTabController.kt`、`SettingsTabController.kt`；MainActivity 只保留生命周期、导航分发与跨 Tab 协调。
+- **A3c 视图绑定与轮询收敛**：引入 ViewBinding（依赖已开启），替换散落的 `findViewById`；把 `poller`（`:150-155`，每秒 `refreshTransfers`）与 `uploadViews`/`offlineViews`/`downloadViews` 缓存收进 TransferTabController。
+- **验收**：MainActivity < 800 行；`:app:testDebugUnitTest` + `:app:assembleDebug` 通过；**回归重点**：返回键三态（`handleBack`:404）、每秒传输轮询、会话失效重连（`onResume`:341-359）。
+
+### 波次 2：Phase B 剩余 —— 扩 Compose 试点
+
+- **B2 SessionsActivity Compose 重写**：第 2 个试点，验证"列表 + 吊销对话框"这类中等复杂度页面；数据走 `NasRepository`，主题走 `LinNasTheme`。
+- **B3 规则与组件沉淀**：明确"新页面一律 Compose、旧页面只修不改不回退"；沉淀 Compose 组件库（按钮 / 卡片 / 列表行 / 对话框），与六主题 token 对齐。
+- **验收**：2 个 Compose 页主题跟随六主题无漂移；真机回归（Android 7 / 14）。
+
+### 波次 3：Phase C —— 基础设施升级（可选，按需）
+
+- **C1 PlayerActivity Compose 化**：1809 行，最硬一块——ExoPlayer 桥接、手势、倍速 / 字幕 / 选集 / PiP、睡眠定时，建议最后做且保留原 PlayerView 作为兼容层。
+- **C2 Room 化本地存储**：把收藏、播放进度、离线缓存、主题、会话等 20+ 处 `SharedPreferences` 收敛到 Room；与跨端契约（续播策略）联动。
+- **C3 Hilt 注入**：仓库层 / ViewModel 依赖注入，配合 Room 的 Repository 注入。
+- **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
+
+## 3. 跨端事项（不在原 Track 2 内，建议搭车）
+
+- **C1 跨端契约**（见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) 的 C1）：续播阈值（`playerKit.ts` / `PlaybackProgressPolicy.kt`）、分块上传（`uploader.ts` / `UploadService.kt`）在两端各写一遍，重构时收敛为共享测试向量。
+- **C2 设计令牌单一来源**（同上 C2）：`colors.xml` → `tokens.css` → Compose 色板三处手工同步，可用 `design/tokens.json` 生成三端产物 + CI 校验。
+
+## 4. 贯穿三波的硬约束
+
+1. **行为 1:1**：每步只搬结构不改行为，尤其返回键、轮询、会话恢复；状态机已保证纯逻辑可单测。
+2. **测试伴随**：每步配 JVM 单测，`:app:testDebugUnitTest` + `:app:assembleDebug` 必过。
+3. **真机回归**：每波结束在 Android 7 / 14 双版本回归关键路径（连接 / 文件 / 播放 / 传输）。
+4. **提交纪律**：中文提交，代码 + 单测 + 文档同步，一次一推（沿用仓库既有约定）。
+5. **不回退**：已交付功能只增不减；Compose 试点失败可回退到 XML 页面，不破坏主流程。
+
+## 5. 建议落地顺序
+
+| 波次 | 内容 | 目标 | 前置条件 |
+|---|---|---|---|
+| 波次 1 | A3a → A3b → A3c | MainActivity 拆分完成、可测 | 本规划文档 |
+| 波次 2 | B2 → B3 | 2 个 Compose 试点页 + 组件库 | 波次 1 完成 |
+| 波次 3 | C1 → C2 → C3 | 播放器 Compose + 存储/注入升级 | 明确长期维护需求 |
+
+每波以 `LINNAS_DATA` + 独立端口起副实例验证（`LINNAS_NO_AUTOSTART=1` 避免影响正在运行的 52700 正式实例）。
+
+## 6. 相关文档
+
+[ARCHITECTURE.md](ARCHITECTURE.md) · [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) · [DESIGN.md](../DESIGN.md) · [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) · [CHANGELOG.md](../CHANGELOG.md)

@@ -6,7 +6,8 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
-| — | 2026-11-28 | 文档 + Android 现代化 | 文档修复：对齐全仓版本快照（服务端 1.8.6 / Android 1.8.16 vc25 / Web 1.0.0）、补「LinNAS 重构完善版本」与原版链接、修正「无 Compose」/「Placeholder 占位」等过时描述；A2d：`domain/SettingsState.kt` + 15 例单测；Phase B 补齐：`compose/LinNasComposeTheme.kt` 六主题显式映射 + 10 例单测 |
+| — | 2026-11-28 | Android 现代化 波次 1 | A3a：`domain/TabState.kt`（`Tab` 枚举 / `TabViewState` / `TabState`）+ `ui/MainViewModel.kt`（首个 ViewModel + StateFlow）+ `TabStateTest` 10 例；`MainActivity` 的 `currentTab` 改只读属性、`setupBottomNav` 走 `mainVm.select(tab, canWrite())`；`buildFeatures` 补 `buildConfig = true`；JVM 单测 103 例全绿、`assembleDebug` 通过 |
+| — | 2026-11-28 | 文档 + Android 现代化 | 文档修复：对齐全仓版本快照（服务端 1.8.6 / Android 1.8.16 vc25 / Web 1.0.0）、补「LinNAS 重构完善版本」与原版链接、修正「无 Compose」/「Placeholder 占位」等过时描述；A2d：`domain/SettingsState.kt` + 15 例单测；Phase B 补齐：`compose/LinNasComposeTheme.kt` 六主题显式映射 + 10 例单测；新增独立规划文档 `docs/ANDROID_MODERNIZATION_PLAN.md` |
 | M22 | 2026-11-27 | 服务端 1.8.5 | 跨设备播放进度（BL-013）+ 分享增强（BL-017）：`server/playback.go` 按账号保存到 `DataDir/playback.json`（`GET/POST /api/playback`、`GET /api/playback/recent`），Web/Android 互相续播；`server/security.go` 的 `Share`/`shareStore` 支持下载次数上限、单次链接、批量撤销（`DELETE /api/shares?ids=`）与访问统计（`visits/lastVisitAt/lastVisitIp/downloads/remaining`），分享页显示剩余次数；新增 `playback_test.go`、`share_enhance_test.go` |
 | M21 | 2026-11-27 | 服务端 + Web + Android | 跨设备播放进度（BL-013）：`server/playback.go` 按账号保存到 `DataDir/playback.json`（`GET /api/playback?vpath=`、`POST /api/playback`、`GET /api/playback/recent`，viewer 也可读写自己的进度）；Web 播放器 `openPreviewSrc` 读取远端/本地较新位置并每 10s 回写；Android `LinNasProClient.getPlayback/putPlayback` + `PlayerActivity` 启动恢复、每 15s / 暂停 / 结束时同步 |
 | M20 | 2026-11-27 | 发布工程（BL-002 / BL-003） | release 签名与构建加固：`signingConfigs.release` 走环境变量 / `android/keystore.properties`，R8 `isMinifyEnabled` + `proguard-rules.pro`，release APK 4.85 MB；CI 发布：`.github/workflows/release.yml` 在 `v*` 标签时构建双端产物、生成 `.sha256` 并创建 GitHub Release |

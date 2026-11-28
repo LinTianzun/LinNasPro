@@ -6,6 +6,13 @@
 
 格式参考 Keep a Changelog；日期为本地时间（Asia/Shanghai）。
 
+## 未发布（Wave 0 重构止血，2026-11-28）
+
+- **备份 / 恢复**：应用状态清单改为单一来源 `scripts/linnas-state.ps1`，备份范围补齐会话、告警、巡检历史、播放进度、自动整理规则 / 作业 / 日志与运行日志；备份格式升到 v2，恢复脚本兼容 v1 旧备份。
+- **安全**：审计日志不再记录 `token` 等凭据参数；`X-Forwarded-For` 仅信任来自本机的代理；全局访问口令改为常量时间比较；非管理员角色的 API 访问改为白名单默认拒绝（新增未登记接口不再自动放行），`user` 角色不再能修改媒体库展示隐藏设置。
+- **Web 管理端**：媒体库与全局搜索的下载直链改用带鉴权的 `rawDownloadUrl()`；修复流地址在已有查询串时重复拼 `?` 导致多用户模式下 `token` 失效的问题；顺带修复播放器全屏与两处未使用声明的类型检查错误。
+- **稳定性 / 文档**：`config.json` 改为临时文件 + fsync + rename 原子写并收紧为 0600；上传能力描述改为实际提供的「偏移校验 + 声明大小核对」；对齐 RELEASING / ROADMAP_BACKLOG 等文档的版本快照。
+
 ## Windows 服务端
 
 | 版本 | 日期 | 主要变更 |
@@ -43,7 +50,7 @@
 
 | 版本（versionCode） | 日期 | 主要变更 |
 |---|---|---|
-| 1.8.16 (25) · 现代化进行中 | 2026-11-28 | **渐进式现代化（Phase A/B，不改变现有功能）**：Phase A 抽取纯 Kotlin 状态机并配 JVM 单测——连接流程 `ConnectionStateMachine`、文件 Tab 路径 `BrowsePathState`、媒体文件夹 `MediaFolderState`、传输行装配 `UploadRows`、设置页 `SettingsState`；Phase B 落地 Jetpack Compose——六主题显式映射 `LinNasComposeTheme`（可 JVM 单测）+ `LinNasTheme`（运行时解析当前 XML 主题属性），WolActivity 重写为首个 Compose 试点。相关单测共新增 25 例。 |
+| 1.8.16 (25) · 现代化进行中 | 2026-11-28 | **渐进式现代化（Phase A/B，不改变现有功能）**：Phase A 抽取纯 Kotlin 状态机并配 JVM 单测——连接流程 `ConnectionStateMachine`、文件 Tab 路径 `BrowsePathState`、媒体文件夹 `MediaFolderState`、传输行装配 `UploadRows`、设置页 `SettingsState`、底部 Tab `TabState`；Phase B 落地 Jetpack Compose——六主题显式映射 `LinNasComposeTheme`（可 JVM 单测）+ `LinNasTheme`（运行时解析当前 XML 主题属性），WolActivity 重写为首个 Compose 试点。A3a 引入首个 `ViewModel` + `StateFlow`（`MainViewModel`），底部 Tab 切换、页面可见性与上传按钮显隐统一由状态驱动（行为不变）。相关单测共新增 35 例（全工程 103 例）。 |
 | 1.8.16 (25) | 2026-11-28 | **品牌改名 LinNasPro + 包名迁移**：桌面名、登录页、顶栏、设置、崩溃页等显示文案改 LinNasPro；包名 `com.linnas.app` → `com.linnaspro.app`（namespace / applicationId / 三处 source set 目录 / proguard keep 规则同步）——**需卸载重装一次**：重新登录、重新录入指纹，下载目录等本地设置重置（旧 `Download/linNas` 已下载文件不丢，新版本写入 `Download/linNasPro`）；主题族改名 `Theme.LinNasPro*`；更新包缓存改名 `linnaspro-update-*.apk`。**兼容不变**：SharedPreferences 键、生物识别 Keystore alias、mDNS 类型、UDP 魔数与配对 scheme 未变——旧版 App 仍可连接新服务端，建议先用旧 App 验证迁移再换装 |
 | 1.8.15 (24) | 2026-11-27 | 选集独立滚动区完善：无选集（单集视频）时 episodeArea 收起，详情区拿回整屏空间；有选集时上下分栏，滑动选集只动下方列表，标题与简介保持不动 |
 | 1.8.14 (23) | 2026-11-27 | 选集改为独立滚动区：选集列表从详情 ScrollView 中移出为同级 episodeArea（
