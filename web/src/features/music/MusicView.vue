@@ -14,7 +14,7 @@ import { useAppStore } from '@/stores/app'
 import { usePlayerStore, type LoopMode } from '@/stores/player'
 import { useMusicStore } from '@/stores/music'
 import { toast } from '@/stores/toast'
-import { fmtSize, fmtTime, fileKind } from '@/lib/format'
+import { fmtSize, fmtTime } from '@/lib/format'
 import * as engine from '@/lib/audioEngine'
 
 const app = useAppStore()

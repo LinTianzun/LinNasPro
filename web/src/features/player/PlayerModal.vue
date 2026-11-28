@@ -30,6 +30,7 @@ function cycleLoop() {
 }
 
 const videoEl = ref<HTMLVideoElement | null>(null)
+const stageEl = ref<HTMLElement | null>(null)
 const playing = ref(false)
 const currentTime = ref(0)
 const duration = ref(0)
@@ -224,7 +225,7 @@ async function togglePip() {
   }
 }
 function toggleFullscreen() {
-  const host = (isVideo.value ? videoEl.value : audioEl.value)?.parentElement
+  const host = isVideo.value ? videoEl.value?.parentElement ?? null : stageEl.value
   if (!host) return
   if (document.fullscreenElement) void document.exitFullscreen()
   else void host.requestFullscreen().catch(() => {})
@@ -350,12 +351,12 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
   // 睡眠定时检查(音乐页设置 player.sleepAt)
   sleepTicker = window.setInterval(() => {
-    if (player.sleepAt > 0 && Date.now() >= player.sleepAt) {
+    if (isVideo.value && player.sleepAt > 0 && Date.now() >= player.sleepAt) {
       player.sleepAt = 0
-      if (isVideo.value) videoEl.value?.pause()
-      else engine.pause()
+      videoEl.value?.pause()
       toast('睡眠时间到,已暂停播放', 'info')
     }
+    // 音频的睡眠定时由 audioController 统一处理。
   }, 1000)
 })
 onBeforeUnmount(() => {
@@ -389,7 +390,7 @@ onBeforeUnmount(() => {
           </button>
         </header>
 
-        <div class="pl__stage" :class="{ 'pl__stage--audio': !isVideo }">
+        <div ref="stageEl" class="pl__stage" :class="{ 'pl__stage--audio': !isVideo }">
           <!-- 音频形态 -->
           <div v-if="!isVideo" class="pl__audio">
             <div class="pl__disc" :class="{ 'pl__disc--spin': playing }">
