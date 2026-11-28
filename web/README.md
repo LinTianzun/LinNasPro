@@ -2,7 +2,7 @@
 
 LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**；本 Web 管理端是其中「从原生 JS 单文件重写为 Vue 3」的部分。
 
-Web 管理端已从「无构建的原生 JS 单文件」(`server/ui/dist/`)切换为 **Vue 3 + Vite + TypeScript**(1.0.0,P0~P5 全部交付,旧版已退役)。设计语言与 Android 端 [DESIGN.md](../DESIGN.md) 同源:六套主题(墨蓝 / 墨绿 / 琥珀 / 青瓷 / 云白 / 暖沙)+ 跟随系统,扁平无阴影、4px 间距节奏、150~250ms ease-out 动效。
+Web 管理端已从「无构建的原生 JS 单文件」(`server/ui/dist/`)切换为 **Vue 3 + Vite + TypeScript**(1.1.0,P0~P5 全部交付,旧版已退役;后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](../docs/WEB_MODERNIZATION_PLAN.md))。设计语言与 Android 端 [DESIGN.md](../DESIGN.md) 同源:六套主题(墨蓝 / 墨绿 / 琥珀 / 青瓷 / 云白 / 暖沙)+ 跟随系统,扁平无阴影、4px 间距节奏、150~250ms ease-out 动效。
 
 ## 当前状态
 
