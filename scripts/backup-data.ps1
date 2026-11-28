@@ -8,13 +8,7 @@ param(
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "linnas-state.ps1")
-if ([string]::IsNullOrWhiteSpace($DataDir)) {
-    if (-not [string]::IsNullOrWhiteSpace($env:LINNAS_DATA)) {
-        $DataDir = $env:LINNAS_DATA
-    } else {
-        $DataDir = Join-Path $repoRoot "server/linnas-data"
-    }
-}
+$DataDir = Resolve-LinnasDataDir -RepoRoot $repoRoot -Override $DataDir
 
 if (-not (Test-Path -LiteralPath $DataDir -PathType Container)) {
     throw "Data directory does not exist: $DataDir"

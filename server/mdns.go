@@ -12,9 +12,11 @@ import (
 )
 
 // mDNS 服务类型:手机通过 NsdManager 搜索该类型即可发现本机。
-const mdnsServiceType = "_linnas._tcp."
+// 刻意与上游 LinNAS(_linnas._tcp.)错开,避免手机同时看到两台「LinNAS」。
+// 详见 docs/COEXISTENCE.md。
+const mdnsServiceType = "_linnaspro._tcp."
 
-// mdnsAdvertiser 负责在局域网广播本服务(_linnas._tcp.local)。
+// mdnsAdvertiser 负责在局域网广播本服务(_linnaspro._tcp.local)。
 type mdnsAdvertiser struct {
 	conn *net.UDPConn
 	stop chan struct{}

@@ -1,7 +1,7 @@
 @echo off
 rem LinNasPro stop
 chcp 936 >nul
-taskkill /IM LinNasProPro-server.exe /F >nul 2>&1
+taskkill /IM linNasPro-server.exe /F >nul 2>&1
 if %errorlevel%==0 (
   echo [LinNasPro] ÒÑÍ£Ö¹¡£
 ) else (

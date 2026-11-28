@@ -10,16 +10,16 @@ if not exist "%STARTUP%" (
   exit /b 1
 )
 
-if not exist "%~dp0start-LinNasProPro.bat" (
-  echo [LinNasPro] start-LinNasProPro.bat not found next to this script.
+if not exist "%~dp0start-linNasPro.bat" (
+  echo [LinNasPro] start-linNasPro.bat not found next to this script.
   pause
   exit /b 1
 )
 
 rem VBS launcher: runs the server silently at logon (no console window)
-set "VBS=%STARTUP%\LinNasProPro-autostart.vbs"
+set "VBS=%STARTUP%\linNasPro-autostart.vbs"
 > "%VBS%" echo Set sh = CreateObject("WScript.Shell")
->> "%VBS%" echo sh.Run """%~dp0start-LinNasProPro.bat""", 0, False
+>> "%VBS%" echo sh.Run """%~dp0start-linNasPro.bat""", 0, False
 
 echo [LinNasPro] Autostart installed:
 echo    %VBS%

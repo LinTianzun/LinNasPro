@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 
 // LinNasPro Web 管理端(Vue 3 + Vite + TS)。
-// - dev:`npm run dev`,/api 代理到正在运行的服务端(默认 52700),旧 UI 不受影响。
+// - dev:`npm run dev`,/api 代理到正在运行的服务端(默认 52780),旧 UI 不受影响。
 // - build:输出到 web/dist(常规产物);`npm run build:embed` 仅在 P5 切换时
 //   输出到 server/ui/dist 供 go:embed(会清空并覆盖旧 UI,谨慎使用)。
 export default defineConfig({
@@ -25,7 +25,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:52700',
+        target: 'http://127.0.0.1:52780',
         changeOrigin: true,
       },
     },

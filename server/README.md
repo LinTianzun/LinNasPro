@@ -19,9 +19,9 @@
 ## 快速开始
 
 1. 双击 `server/启动LinNasPro.bat`
-2. 浏览器会自动打开 `http://127.0.0.1:52700/ui/`(没自动打开就手动访问)
+2. 浏览器会自动打开 `http://127.0.0.1:52780/ui/`(没自动打开就手动访问)
 3. 「添加目录」注册 `H:\NAS`、`I:\NAS`(可设只读)
-4. 手机连同一 WiFi,浏览器访问启动日志里打印的 `http://<电脑IP>:52700/`
+4. 手机连同一 WiFi,浏览器访问启动日志里打印的 `http://<电脑IP>:52780/`
 
 ## Web UI 功能概览（v1.7.0）
 
@@ -82,13 +82,13 @@
 
 ### v1.1.0 — 手机连接不用再手输 IP
 
-- **mDNS 广播**:启动即广播 `_linnas._tcp.`(A/PTR/SRV/TXT 记录),支持组播 `224.0.0.251:5353` 与各网卡子网广播。
-- **局域网发现协议(备用,Windows 更可靠)**:UDP `52701`。服务端每 3 秒向 `255.255.255.255` 与各网卡广播地址发一遍配对信息;手机发 `LINNAS_DISCOVER` 探测时,服务端用「同网段优先」选一个可达 IP 单播回 JSON。
-- **配对页**:浏览器打开 `http://<电脑IP>:52700/pair` 显示大二维码 + 三个可达地址(推荐地址带标签),手机 App 扫一扫即可连上,无需手输。
+- **mDNS 广播**:启动即广播 `_linnaspro._tcp.`(A/PTR/SRV/TXT 记录),支持组播 `224.0.0.251:5353` 与各网卡子网广播。
+- **局域网发现协议(备用,Windows 更可靠)**:UDP `52781`。服务端每 3 秒向 `255.255.255.255` 与各网卡广播地址发一遍配对信息;手机发 `LINNASPRO_DISCOVER` 探测时,服务端用「同网段优先」选一个可达 IP 单播回 JSON。
+- **配对页**:浏览器打开 `http://<电脑IP>:52780/pair` 显示大二维码 + 三个可达地址(推荐地址带标签),手机 App 扫一扫即可连上,无需手输。
 - **配对 URI**:`linnas://pair?ip=<ip>&port=<port>&name=LinNasPro[&token=<token>]`;设置了访问口令时 `token` 会带进去,App 扫码后自动带上鉴权。
 - 新增接口:`GET /api/pair`(免鉴权)、`GET /api/pair/qr?size=128..1024&ip=`(返回 PNG 二维码)、`GET /pair`(配对页)。
-- 启动日志会打印「mDNS 广播已启动」「局域网发现: UDP 应答已启动 (端口 52701)」以及「手机配对(二维码页): http://<主IP>:52700/pair」。
-- 说明:Windows 上 `5353` 常被系统 DNS Client 占用,mDNS 只能单向广播、收不到查询包;因此手机端自动发现叠加了上面的 UDP 52701 协议与网段扫描,三者并行。
+- 启动日志会打印「mDNS 广播已启动」「局域网发现: UDP 应答已启动 (端口 52781)」以及「手机配对(二维码页): http://<主IP>:52780/pair」。
+- 说明:Windows 上 `5353` 常被系统 DNS Client 占用,mDNS 只能单向广播、收不到查询包;因此手机端自动发现叠加了上面的 UDP 52781 协议与网段扫描,三者并行。
 
 ### v1.2.0 — 效率与传输(PC 网页端 A+B 一轮)
 
@@ -115,8 +115,8 @@ server/
   media.go         缩略图(/api/thumb)+ ffmpeg 按需转码流(/api/stream)
   index.go         SQLite 文件/媒体索引(搜索、媒体库;modernc 纯 Go 驱动)
   api_index.go     搜索/媒体库/索引状态/重建 路由
-  mdns.go          mDNS 广播(_linnas._tcp.,组播 + 子网广播)
-  pair.go          手机配对:/api/pair、/api/pair/qr(PNG 二维码)、/pair 配对页、UDP 52701 局域网发现
+  mdns.go          mDNS 广播(_linnaspro._tcp.,组播 + 子网广播)
+  pair.go          手机配对:/api/pair、/api/pair/qr(PNG 二维码)、/pair 配对页、UDP 52781 局域网发现
   ui/dist/         内嵌 Web UI(//go:embed)
   启动LinNasPro.bat / 停止LinNasPro.bat
 ```
@@ -166,15 +166,15 @@ UI 是纯静态文件(`ui/dist/`),改完需重新 `go build` 才会嵌进 exe。
 
 虚拟路径规则:`/库名/子路径`,库根即注册目录;所有路径解析防 `..` 穿越。
 
-WebDAV 不属于 `/api` 路由：使用 `http://服务器地址:52700/dav/<库ID>/` 挂载单个存储库，支持常见的 PROPFIND、GET、PUT、MKCOL、DELETE、MOVE、COPY 与锁请求。已有多用户模式使用账号密码；配置全局访问口令时，可在 WebDAV 客户端使用用户名 `token`、密码为该口令。无认证配置时沿用当前局域网开放访问模式。只读角色和只读存储库不能写入；删除会进入服务端回收站；保险箱、回收站、排除目录、未完成上传文件及库外符号链接不可访问。HTTP Basic 凭据本身不加密，请只在可信局域网中使用，或通过已配置 TLS 的 Tailscale Serve 访问。
+WebDAV 不属于 `/api` 路由：使用 `http://服务器地址:52780/dav/<库ID>/` 挂载单个存储库，支持常见的 PROPFIND、GET、PUT、MKCOL、DELETE、MOVE、COPY 与锁请求。已有多用户模式使用账号密码；配置全局访问口令时，可在 WebDAV 客户端使用用户名 `token`、密码为该口令。无认证配置时沿用当前局域网开放访问模式。只读角色和只读存储库不能写入；删除会进入服务端回收站；保险箱、回收站、排除目录、未完成上传文件及库外符号链接不可访问。HTTP Basic 凭据本身不加密，请只在可信局域网中使用，或通过已配置 TLS 的 Tailscale Serve 访问。
 
 ## 配置
 
-`config.json` 在 exe 旁的 `linnas-data/` 目录(或环境变量 `LINNAS_DATA` 指定):
+`config.json` 在 exe 旁的 `linnaspro-data/` 目录(或环境变量 `LINNASPRO_DATA` / 旧变量 `LINNAS_DATA` 指定;若 `linnaspro-data/` 不存在而旧版 `linnaspro-data/` 存在,会自动沿用旧目录):
 
 ```json
 {
-  "Port": 52700,
+  "Port": 52780,
   "Host": "",
   "Token": "",
   "Libraries": [ { "ID": "lib1", "Name": "电影", "Path": "H:\\", "ReadOnly": false, "Enabled": true } ]
@@ -188,11 +188,11 @@ WebDAV 不属于 `/api` 路由：使用 `http://服务器地址:52700/dav/<库ID
 
 - 编译:`go build` 通过(go vet 干净)
 - Range 请求:206 + 正确 Content-Range + 字节级校验一致
-- 分块上传:2×5MB 块上传 → SHA256 与源一致;浏览器内 fetch 上传 3MB → 字节级一致
+- 分块上传:2×5MB 块上传 → 偏移与声明大小一致;浏览器内 fetch 上传 3MB → 字节级一致
 - v0.2.0 UI:主页/浏览/搜索/排序/网格/灯箱播放/一键启动 bat 全部人工验证通过
 - v0.3.0 缩略图:`/api/thumb` 视频抽帧(320px JPEG 7.9KB)、图片缩放(8.8KB)实测 200 ✅
 - v0.3.0 转码:`/api/stream?force=1` 对 183MB mp4 转码出 frag-mp4,首包 `ftyp` 正确 ✅;native 格式直出 200 + Accept-Ranges + Content-Length ✅
-- v0.4.0 索引:全量扫描 **244,998 个文件 / 1 分 15 秒**(video 16959、image 6917、audio 174、目录 39897);`/api/search`、`/api/media` 分页实测正常 ✅;索引 `linnas-data/index.db`(WAL),启动时 6 小时内不重扫
+- v0.4.0 索引:全量扫描 **244,998 个文件 / 1 分 15 秒**(video 16959、image 6917、audio 174、目录 39897);`/api/search`、`/api/media` 分页实测正常 ✅;索引 `linnaspro-data/index.db`(WAL),启动时 6 小时内不重扫
 - 补充:未注册任何库时启动会**自动注册存在的 `H:\`、`I:\`**
 - v0.5.0(本次):目录选择器、编辑存储库、移动/复制/剪切粘贴、拖拽到文件夹、网格缩略图、隐私保险箱(隐藏目录+密码)、深/浅主题、系统设置 全部实测通过(临时库验证复制/移动/拖拽;保险箱上传/下载/列表/删除;缩略图 image+video naturalWidth>0)
 - v0.6.0:媒体库(视频/图片/音乐,200 项/页 + 缩略图墙)、全局搜索(/api/search)、设备管理(/api/devices);真实浏览器拖拽 b.txt→文件夹 a 成功移动(Playwright 实测);保险箱内 mp4 直接播放(readyState=4,videoWidth=320);保险箱导入整个文件夹成功
@@ -212,7 +212,7 @@ WebDAV 不属于 `/api` 路由：使用 `http://服务器地址:52700/dav/<库ID
 ## v1.3.0 新增(2026-11-24)
 - **可编辑路径**:浏览页可点当前路径(或路径框旁 ✎)进入编辑,输入虚拟路径(/lib1/...)或 Windows 绝对路径(如 H:\NAS\anime,自动映射到所属库)后回车跳转。
 - **详情统计**:文件/文件夹行新增“详情”按钮,弹窗显示类型、位置、修改时间、大小;媒体文件用 ffprobe 读出分辨率、时长、帧率、视频/音频编码、码率;文件夹显示递归项数与总大小。
-- **视频播放增强**:字幕(同目录同名 .srt/.vtt/.ass/.ssa/.sub 自动挂载,服务端转 WebVTT,播放器“字幕”按钮切换)、播放列表(当前目录/媒体库/搜索结果的视频+音频自动成列表,支持上一/下一、自动连播、右侧列表面板)、转码缓存(转码结果缓存到 linnas-data/transcode/,二次播放直接命中并支持 Range 拖动)、媒体库按文件夹分组。
+- **视频播放增强**:字幕(同目录同名 .srt/.vtt/.ass/.ssa/.sub 自动挂载,服务端转 WebVTT,播放器“字幕”按钮切换)、播放列表(当前目录/媒体库/搜索结果的视频+音频自动成列表,支持上一/下一、自动连播、右侧列表面板)、转码缓存(转码结果缓存到 linnaspro-data/transcode/,二次播放直接命中并支持 Range 拖动)、媒体库按文件夹分组。
 - **新增接口**:GET /api/info?vpath=(详情/统计)、GET /api/subtitle?vpath=(字幕列表)、GET /api/subtitle/content?vpath=(转 WebVTT)。
 - 说明:HLS 需引入 hls.js 且 Chrome 不支持原生 HLS,本轮以“转码缓存 + Range 拖动”替代。
 
@@ -220,10 +220,10 @@ WebDAV 不属于 `/api` 路由：使用 `http://服务器地址:52700/dav/<库ID
 - **多用户**:创建账号后访问 LinNasPro 需要登录。三种角色:**管理员**(全部权限)/**普通用户**(可读写文件,不能改设置、存储库、用户、日志)/**只读用户**(只能浏览、预览、下载)。默认第一个账号为管理员;删除最后一个管理员会被拒绝。
 - **自动锁定**:会话闲置超过设定分钟数(默认 30,可在“系统设置 → 安全与账号”调整,1–1440 分钟)自动失效,前端随即弹出锁屏界面,输入密码即可解锁;顶栏账号菜单也可手动“锁定”或“退出登录”。
 - **分享链接**:任意文件/文件夹可生成 `/s/<id>` 分享页,访客无需登录即可浏览与播放;可设置有效期(默认 24 小时,0 = 永久)、访问密码、是否允许下载。目录分享会列出子文件,视频/音频/图片可直接在分享页内联播放。
-- **操作日志**:记录谁在什么时间做了什么(登录、用户管理、分享、新建/改名/删除/移动/复制/上传、修改设置、重建索引、保险箱操作等),含来源 IP 与状态码,仅管理员可见,写入 `linnas-data/audit.log`(最多保留 5000 条)。
+- **操作日志**:记录谁在什么时间做了什么(登录、用户管理、分享、新建/改名/删除/移动/复制/上传、修改设置、重建索引、保险箱操作等),含来源 IP 与状态码,仅管理员可见,写入 `linnaspro-data/audit.log`(最多保留 5000 条)。
 - **前端**:顶栏新增账号菜单(当前身份/改密码/锁定/退出);侧栏新增“分享链接”“操作日志”入口;文件行新增“分享链接”按钮;系统设置新增“安全与账号”分组。界面按角色自适应(只读用户看不到上传、新建、改名、删除、设置等按钮)。
 - **新增接口**:GET/POST /api/auth/{status,login,me,logout}、GET/POST/DELETE /api/users、POST /api/users/update、POST /api/users/password、GET /api/audit、GET/POST/DELETE /api/shares、GET /api/share/{id}、GET /api/share/{id}/raw、GET /s/{id}(公开)。
-- **数据文件**:`linnas-data/users.json`(账号)、`linnas-data/shares.json`(分享)、`linnas-data/audit.log`(日志)。删除 users.json 并重启服务即可回到“免登录访问”模式。
+- **数据文件**:`linnaspro-data/users.json`(账号)、`linnaspro-data/shares.json`(分享)、`linnaspro-data/audit.log`(日志)。删除 users.json 并重启服务即可回到“免登录访问”模式。
 - **验证**(2026-11-25):admin 登录显示“管理员”身份;只读用户 GET /api/ls 200、POST /api/mkdir 403、GET /api/users 403;会话失效自动锁屏并可用密码解锁;分享页免登录可访问、密码分享先校验密码;分享目录返回子文件列表;操作日志页显示登录/用户管理/分享记录。
 - 截图:`docs/screenshots/v14-01-shares.png`、`v14-02-share-page.png`、`v14-03-share-password.png`、`v14-04-audit.png`、`v14-05-users.png`、`v14-06-lockscreen.png`。
 

@@ -85,3 +85,41 @@ function Test-LinnasStatePath {
     }
     return $false
 }
+
+# ---- 数据目录解析 ----
+# 必须与 server/datadir.go 的 resolveDataDir 保持一致，否则会出现「备份了空目录」。
+# 规则见 docs/COEXISTENCE.md §5.1：
+#   1. -DataDir 显式参数
+#   2. LINNASPRO_DATA
+#   3. LINNAS_DATA（旧变量兜底）
+#   4. server/linnaspro-data（新默认）
+#   5. server/linnas-data（仅当 4 不存在且 5 存在时沿用旧目录）
+$script:LinnasDataDirName = "linnaspro-data"
+$script:LinnasLegacyDataDirName = "linnas-data"
+
+function Resolve-LinnasDataDir {
+    param(
+        [Parameter(Mandatory = $true)][string]$RepoRoot,
+        [string]$Override
+    )
+
+    if (-not [string]::IsNullOrWhiteSpace($Override)) {
+        return $Override
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:LINNASPRO_DATA)) {
+        return $env:LINNASPRO_DATA
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:LINNAS_DATA)) {
+        return $env:LINNAS_DATA
+    }
+
+    $next = Join-Path $RepoRoot ("server/" + $script:LinnasDataDirName)
+    if (Test-Path -LiteralPath $next -PathType Container) {
+        return $next
+    }
+    $legacy = Join-Path $RepoRoot ("server/" + $script:LinnasLegacyDataDirName)
+    if (Test-Path -LiteralPath $legacy -PathType Container) {
+        return $legacy
+    }
+    return $next
+}

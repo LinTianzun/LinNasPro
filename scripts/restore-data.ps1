@@ -9,13 +9,7 @@ param(
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "linnas-state.ps1")
-if ([string]::IsNullOrWhiteSpace($DataDir)) {
-    if (-not [string]::IsNullOrWhiteSpace($env:LINNAS_DATA)) {
-        $DataDir = $env:LINNAS_DATA
-    } else {
-        $DataDir = Join-Path $repoRoot "server/linnas-data"
-    }
-}
+$DataDir = Resolve-LinnasDataDir -RepoRoot $repoRoot -Override $DataDir
 
 $backupDir = (Resolve-Path -LiteralPath $BackupPath -ErrorAction Stop).Path
 $manifestPath = Join-Path $backupDir "manifest.json"

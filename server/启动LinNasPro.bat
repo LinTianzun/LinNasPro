@@ -4,8 +4,8 @@ chcp 936 >nul
 title LinNasPro
 cd /d "%~dp0"
 
-set "EXE=LinNasProPro-server.exe"
-set "PORT=52700"
+set "EXE=linNasPro-server.exe"
+set "PORT=52780"
 set "URL=http://127.0.0.1:%PORT%/ui/"
 
 if not exist "%EXE%" (

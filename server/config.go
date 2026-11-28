@@ -9,7 +9,10 @@ import (
 const Version = "1.8.6"
 
 // DefaultPort is the port LinNasPro listens on by default.
-const DefaultPort = 52700
+//
+// 刻意与上游 LinNAS(52700)错开:两套系统要能在同一台机器上并存,
+// 端口相同会导致后启动的一方 bind 失败。详见 docs/COEXISTENCE.md。
+const DefaultPort = 52780
 
 // Config holds all server configuration.
 type Config struct {

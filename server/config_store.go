@@ -49,11 +49,36 @@ func LoadConfig(dataDir string) (*Config, error) {
 	return cfg, nil
 }
 
-// SaveConfig persists config to dataDir/config.json.
+// SaveConfig persists config to dataDir/config.json atomically.
+// 配置里包含访问口令，因此使用 0600；临时文件与 rename 避免断电留下半份 JSON。
 func (c *Config) SaveConfig() error {
 	raw, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(c.DataDir, configFileName), raw, 0o644)
+	path := filepath.Join(c.DataDir, configFileName)
+	tmp := path + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(raw); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }

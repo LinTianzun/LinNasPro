@@ -134,16 +134,12 @@ func main() {
 		trayMode = false
 	}
 
-	// Defaults: config lives next to the exe in a "linnas-data" folder,
-	// or LINNAS_DATA env override.
-	dataDir := os.Getenv("LINNAS_DATA")
-	if dataDir == "" {
-		exe, err := os.Executable()
-		if err == nil {
-			dataDir = filepath.Join(filepath.Dir(exe), "linnas-data")
-		} else {
-			dataDir = "linnas-data"
-		}
+	// 数据目录:默认放在 exe 旁的 linnaspro-data/,可用 LINNASPRO_DATA 覆盖。
+	// 刻意与上游 LinNAS 的 linnas-data/ 分开,避免两个 exe 落在同一父目录时
+	// 互相覆盖 config.json / users.json / index.db。详见 docs/COEXISTENCE.md。
+	dataDir := resolveDataDir()
+	if filepath.Base(dataDir) == legacyDataDirName {
+		log.Printf("数据目录沿用旧版 %s/:%s(迁移步骤见 docs/COEXISTENCE.md §5.2)", legacyDataDirName, dataDir)
 	}
 	cfg, err := LoadConfig(dataDir)
 	if err != nil {

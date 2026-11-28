@@ -16,11 +16,24 @@ import (
 )
 
 // discoveryPort is the UDP port used for lan discovery (probe + beacon).
-// It sits next to the HTTP port (52700) so it is easy to remember/firewall.
-const discoveryPort = 52701
+// It sits next to the HTTP port (52780) so it is easy to remember/firewall.
+// 刻意与上游 LinNAS(52701)错开,避免两套系统同机时互相应答。见 docs/COEXISTENCE.md。
+const discoveryPort = 52781
 
 // discoveryMagic is the probe payload an app/client sends to find the server.
-const discoveryMagic = "LINNAS_DISCOVER"
+const discoveryMagic = "LINNASPRO_DISCOVER"
+
+// legacyDiscoveryMagic 是上游 LinNAS 的探测魔数。应答侧仍然宽容接受它
+// (手写探测脚本 / 旧调试工具常硬编码旧魔数),但广播(beacon)只使用
+// discoveryMagic,避免新版客户端把本机误认成 LinNAS。
+const legacyDiscoveryMagic = "LINNAS_DISCOVER"
+
+// isDiscoveryProbe 判断收到的 UDP 报文是否是发现探测。
+// 用 HasPrefix 是为了容忍 "LINNASPRO_DISCOVER:1" 这类带版本后缀的写法。
+func isDiscoveryProbe(msg string) bool {
+	msg = strings.TrimSpace(msg)
+	return strings.HasPrefix(msg, discoveryMagic) || strings.HasPrefix(msg, legacyDiscoveryMagic)
+}
 
 // PairInfo is the payload handed to the phone (and encoded into the QR code).
 type PairInfo struct {
@@ -230,10 +243,13 @@ func (p PairInfo) IPs0() string {
 }
 
 // startDiscovery runs a UDP discovery responder and periodic beacon.
-// Any client on the LAN can send the ASCII probe "LINNAS_DISCOVER" to
-// UDP :52701 and gets back a JSON PairInfo unicast to its address; the
+// Any client on the LAN can send the ASCII probe "LINNASPRO_DISCOVER" to
+// UDP :52781 and gets back a JSON PairInfo unicast to its address; the
 // server also broadcasts the same JSON every few seconds so clients that
 // only listen can find it.
+//
+// 端口与魔数都刻意与上游 LinNAS(52701 / LINNAS_DISCOVER)错开,
+// 详见 docs/COEXISTENCE.md。旧魔数仍被应答,但不再广播。
 func (s *Server) startDiscovery() {
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: discoveryPort})
 	if err != nil {
@@ -249,7 +265,7 @@ func (s *Server) startDiscovery() {
 					return
 				}
 				msg := strings.TrimSpace(string(buf[:n]))
-				if msg == discoveryMagic || strings.HasPrefix(msg, "LINNAS_DISCOVER") {
+				if isDiscoveryProbe(msg) {
 					ip := primaryIP()
 					if local := addr.IP.String(); !strings.HasPrefix(local, "127.") {
 						// reply with the address the client can actually reach us on:
