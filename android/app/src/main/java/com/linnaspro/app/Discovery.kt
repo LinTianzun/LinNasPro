@@ -25,19 +25,22 @@ import java.util.concurrent.TimeUnit
 
 /**
  * 局域网自动发现。三条路并行,任一条命中即可连上,彻底免手输 IP:
- *  1) UDP 广播/单播应答(最可靠;服务端在 UDP 52701 上应答 LINNAS_DISCOVER 并每 3s 广播一次)
- *  2) mDNS(NsdManager,服务类型 _linnas._tcp.)
+ *  1) UDP 广播/单播应答(最可靠;服务端在 UDP 52781 上应答 LINNASPRO_DISCOVER 并每 3s 广播一次)
+ *  2) mDNS(NsdManager,服务类型 _linnaspro._tcp.)
  *  3) /24 网段端口扫描(兜底)
+ *
+ * 端口与标识刻意与上游 LinNAS(HTTP 52700 / 发现 52701、_linnas._tcp.)错开,
+ * 这样两套系统同网段并存时手机不会连错。见 docs/COEXISTENCE.md。
  */
 object Discovery {
-    const val DISCOVERY_PORT = 52701
-    const val MAGIC = "LINNAS_DISCOVER"
+    const val DISCOVERY_PORT = 52781
+    const val MAGIC = "LINNASPRO_DISCOVER"
 
     data class Server(
         val ip: String,
         val name: String,
         val version: String,
-        val port: Int = 52700,
+        val port: Int = 52780,
     ) {
         val baseUrl: String get() = "http://$ip:$port"
     }
@@ -83,7 +86,7 @@ object Discovery {
         return try {
             val o = JSONObject(text)
             val ips = o.optJSONArray("ips")
-            val port = o.optInt("port", 52700)
+            val port = o.optInt("port", 52780)
             val name = o.optString("name", "LinNasPro")
             val ver = o.optString("version", "")
             val ip = when {
@@ -144,7 +147,7 @@ object Discovery {
         out.values.toList()
     }
 
-    /** mDNS 发现:通过 NsdManager 查找 _linnas._tcp. 服务。 */
+    /** mDNS 发现:通过 NsdManager 查找 _linnaspro._tcp. 服务。 */
     suspend fun mdns(
         timeoutMs: Long = 2500,
         onFound: (Server) -> Unit = {},
@@ -154,7 +157,7 @@ object Discovery {
 
     /** 兜底:/24 网段端口扫描。 */
     suspend fun scan(
-        port: Int = 52700,
+        port: Int = 52780,
         onFound: (Server) -> Unit = {},
     ): List<Server> = withContext(Dispatchers.IO) {
         val local = localIpv4() ?: return@withContext emptyList()
@@ -196,7 +199,7 @@ object Discovery {
      * 快速路径通常 1~2 秒就能拿到结果。
      */
     suspend fun discover(
-        port: Int = 52700,
+        port: Int = 52780,
         onFound: (Server) -> Unit = {},
     ): List<Server> = withContext(Dispatchers.IO) {
         val seen = LinkedHashMap<String, Server>()
@@ -222,8 +225,8 @@ object Discovery {
 
     /**
      * 解析二维码内容,支持:
-     *  - linnas://pair?ip=192.168.1.5&port=52700&name=LinNasPro&token=xxx
-     *  - http://192.168.1.5:52700[...]
+     *  - linnas://pair?ip=192.168.1.5&port=52780&name=LinNasPro&token=xxx
+     *  - http://192.168.1.5:52780[...]
      */
     fun parsePair(text: String): Server? {
         val t = text.trim()
@@ -237,7 +240,7 @@ object Discovery {
                             URLDecoder.decode(kv.substring(i + 1), "UTF-8")
                 }.toMap()
                 val ip = params["ip"] ?: return null
-                val port = params["port"]?.toIntOrNull() ?: 52700
+                val port = params["port"]?.toIntOrNull() ?: 52780
                 val name = params["name"] ?: "LinNasPro"
                 val token = params["token"]
                 if (!token.isNullOrBlank()) ServerConfig.token = token
@@ -246,7 +249,7 @@ object Discovery {
             if (t.startsWith("http://", true) || t.startsWith("https://", true)) {
                 val u = URI(t)
                 val host = u.host ?: return null
-                val p = if (u.port > 0) u.port else 52700
+                val p = if (u.port > 0) u.port else 52780
                 return Server(host, "LinNasPro", "", p)
             }
         } catch (_: Exception) { }
@@ -254,7 +257,7 @@ object Discovery {
         val m = Regex("^(\\d{1,3}(?:\\.\\d{1,3}){3})(?::(\\d{1,5}))?$").find(t)
         if (m != null) {
             val ip = m.groupValues[1]
-            val p = m.groupValues.getOrNull(2)?.toIntOrNull() ?: 52700
+            val p = m.groupValues.getOrNull(2)?.toIntOrNull() ?: 52780
             return Server(ip, "LinNasPro", "", p)
         }
         return null

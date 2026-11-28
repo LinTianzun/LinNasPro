@@ -1,7 +1,9 @@
 # LinNasPro 后续优化重构地图（Android / Web 之外）
 
-> 评估日期：2026-11-28 ｜ 基线：Windows 服务端 1.8.6、Android 1.8.16、Web 1.0.0
+> 评估日期：2026-11-28 ｜ 基线：Windows 服务端 1.8.6、Android 1.8.16、Web 1.1.0
 > 本文是对 `server/`、`scripts/`、`.github/workflows/`、`docs/` 的只读评估，不重复展开 Android 渐进式现代化（Phase A/B）与 Web Vue 3 重构方案，聚焦**还没被覆盖的区域**。
+>
+> **执行状态（2026-11-28）**：Wave 0 已完成，见文末「Wave 0 执行结果」。第 2 节 9 项中 8 项已修；第 7 项的 `config.json` 原子写已完成、运行期锁顺延到 Wave 1/S2。另新增 **X1 身份隔离**（端口 / 发现标识 / 数据目录 / 图标），规范见 [COEXISTENCE.md](COEXISTENCE.md)。
 
 ## 0. 一句话结论
 
@@ -40,6 +42,7 @@
 | C2 | 设计令牌单一来源 | P2 | 消除 `colors.xml` → `tokens.css` → Compose 手工同步 | 小 |
 | T1 | 测试金字塔与 CI 质量门 | P1 | 路径穿越 fuzz、契约测试、依赖漏洞扫描、版本一致性检查 | 小—中 |
 | E1 | 文档 / 版本治理 | P0 | 消除版本号互相矛盾，降低升级误操作 | 小 |
+| **X1** | **与上游 LinNAS 的身份隔离（端口 / 发现标识 / 数据目录 / 图标）** | **P0** | 两套系统可同机同网段并存，互不干扰 | 小（常量 + 资源），但需三端成对发布 |
 | F1 | 服务端功能债（ZIP 安全解压、收集箱、对话空间、异地备份） | P2 | 已有 backlog，建议排在架构底座之后 | 按项评估 |
 
 ---
@@ -54,7 +57,7 @@
 | 4 | 全局口令非常量时间比较 | `api.go:295` `got == s.cfg.Token` | 改用 `subtle.ConstantTimeCompare`（文件内已有 `subtleEqual`） |
 | 5 | 下载直链不带 token | `web/src/features/media/MediaView.vue:81`、`web/src/features/search/SearchView.vue:102` 用 `location.href = '/api/raw...'`；正确写法见 `web/src/api/modules/files.ts:88` `rawDownloadUrl()` | 两处改为 `rawDownloadUrl()`，否则开启口令后必 401 |
 | 6 | 上传 SHA-256 校验「文档有、代码无」 | `server/upload.go` 全文无 `crypto/sha256`；README / PLAN 宣称校验 | 要么补实现（分块摘要 + 完成后校验），要么改文档口径 |
-| 7 | `config.json` 非原子写、无锁 | `config_store.go:53-58` 直接 `os.WriteFile`；`Config`（`config.go:15-40`）无互斥量，后台任务与设置接口并发读写 | 用 `SaveJSON` 临时文件 + rename；对运行期可变字段加锁或改为不可变快照 |
+| 7 | `config.json` 非原子写、无锁 | `config_store.go:53-58` 直接 `os.WriteFile`；`Config`（`config.go:15-40`）无互斥量，后台任务与设置接口并发读写 | 原子写已完成；运行期字段加锁 / 不可变快照顺延 Wave 1/S2 |
 | 8 | ~~版本文档互相矛盾~~（2026-11-28 已修复） | 曾出现 `RELEASING.md` 写 1.8.5/1.8.15(24)、`ROADMAP_BACKLOG.md` 基线 1.8.4/1.8.11、`README.md` 当前状态写 1.8.4 等漂移；本轮已统一为 1.8.6 / 1.8.16(25) / Web 1.0.0，并补「LinNAS 重构完善版本」说明 | 长期方案：版本号只在代码常量里维护，文档表格由脚本生成 + CI 校验 |
 | 9 | 权限靠路径前缀、默认放行 | `api.go:313-376` 用 `strings.HasPrefix` 列举拒绝项；未列举的新 `/api/xxx` 对 `user`/`viewer` 默认可访问 | 改成路由表元数据驱动，未知路由默认拒绝 |
 
@@ -157,6 +160,16 @@
 
 **建议**：文档不再手写版本表，改由脚本从三个真源生成；CI 检查 floating 文档与代码版本不一致即失败；`PLAN.md` 定位为历史里程碑，当前状态只看 `DEVELOPMENT_STATUS.md`。
 
+### X1｜与上游 LinNAS 的身份隔离
+
+**现状**：LinNasPro 是 LinNAS 的重构版本，重构期为降低迁移摩擦沿用了上游的一整套标识——默认端口 `52700`、发现端口 `52701`、发现魔数 `LINNAS_DISCOVER`、mDNS 类型 `_linnas._tcp.`、数据目录 `linnas-data`、环境变量 `LINNAS_DATA`、托盘与 Android 图标。单独部署时无感，但两套系统要**同机并存**时这些「沿用」全部变成冲突源（详见 [COEXISTENCE.md](COEXISTENCE.md) §1 的冲突后果表）。
+
+**约束**：任何一侧的安装 / 启动 / 升级 / 卸载 / 自启 / 防火墙放行 / 局域网发现，都不得改变另一侧的可运行状态。出现冲突时改 LinNasPro，不动 LinNAS。
+
+**方案**：把「身份」收敛成一张可核对的表（`COEXISTENCE.md` §3），逐项替换为自己的值：端口 `52780 / 52781`、魔数 `LINNASPRO_DISCOVER`（服务端仍应答旧魔数，保证旧客户端可发现）、mDNS `_linnaspro._tcp.`、数据目录 `linnaspro-data`（旧目录自动沿用，避免升级后「数据丢失」观感）、图标改为琥珀色六边形 / 圆角方块。
+
+**验收**：在已运行 LinNAS 的机器上走一遍 `COEXISTENCE.md` §8 清单；发布检查自动化排在 Wave 2 / T1。
+
 ### F1｜服务端功能债（不是重构，但同属服务端）
 
 已有 backlog：BL-010 对话空间、BL-011 ZIP 预览与安全解压、BL-012 上传收集箱、BL-016 自动化异地备份。建议排在 C/D 类底座之后：zip 安全解压依赖 S4 的边界统一，对话空间依赖 S2/S3 的状态与任务框架，异地备份依赖 D1 的清单与恢复演练。
@@ -167,12 +180,12 @@
 
 | 波次 | 内容 | 目标 | 粗略周期 |
 |---|---|---|---|
-| **Wave 0：止血** | 第 2 节 9 项 quick fix + 文档版本对齐 + 备份白名单 | 不改架构，先消除确定缺陷 | 0.5–1 天 |
+| **Wave 0：止血** | 第 2 节 9 项 quick fix + 文档版本对齐 + 备份白名单 + **X1 身份隔离** | 不改架构，先消除确定缺陷与共存冲突 | 0.5–1 天 |
 | **Wave 1：底座** | S2 持久化层 → S1 路由/权限声明化 → D1 清单化备份 | 行为 1:1，测试护航，逐域迁移 | 1–2 周 |
 | **Wave 2：运行时** | S3 任务框架 → S4 剩余加固 → S6 可观测 → T1 契约/fuzz/CI 门 | 后台任务统一、问题可定位 | 2–4 周 |
 | **Wave 3：演进** | S5 FTS5/迁移 → C1/C2 跨端生成 → S7 平台适配 → F1 功能债 | 按需，不必一次做完 | 持续 |
 
-**灰度方式**：用 `LINNAS_DATA` + 独立端口起副实例（仓库已有 `LINNAS_NO_AUTOSTART=1`），配 `-ui-dir` 验证 UI，不影响正在运行的 52700 正式实例。
+**灰度方式**：用 `LINNASPRO_DATA` + 独立端口起副实例（仓库已有 `LINNAS_NO_AUTOSTART=1`），配 `-ui-dir` 验证 UI，不影响正在运行的正式实例。
 
 ## 5. 全局验收原则
 
@@ -184,6 +197,18 @@
 
 ---
 
-## 6. 相关文档
+## 6. Wave 0 执行结果（2026-11-28）
 
-[ARCHITECTURE.md](ARCHITECTURE.md) · [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) · [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md) · [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) · [DATA_BACKUP.md](../DATA_BACKUP.md)
+- **备份/恢复**：新增 `scripts/linnas-state.ps1` 作为状态清单唯一来源；`backup-data.ps1` / `restore-data.ps1` 覆盖 sessions / alerts / patrol / playback / organize 规则与作业日志 / 运行日志，格式升 v2 并兼容 v1；`scripts/test-backup-restore.ps1` 扩展为全量状态样本验证，通过。
+- **服务端安全**：审计查询串脱敏；`clientIP` 仅信任本机代理转发的 `X-Forwarded-For`；全局口令改 `subtleEqual`；`authorize` 改为白名单默认拒绝，新增接口不显式登记即 403；`user` 不再能改媒体库展示隐藏设置。
+- **Web**：媒体/搜索下载改走 `rawDownloadUrl()`；`streamUrl()` 修复已有查询串时重复拼 `?` 导致多用户 token 失效；补 `files.test.ts`。顺带修复 `PlayerModal.vue` 音频全屏引用不存在的 `audioEl`、`TrashView.vue` 未使用声明两处类型检查错误。
+- **稳定性/文档**：`config.json` 临时文件 + fsync + rename（0600）；上传口径改为「偏移 + 声明大小校验」；RELEASING / ROADMAP_BACKLOG 版本快照对齐；CHANGELOG / PLAN / DEVELOPMENT_STATUS / CURRENT_TASK 同步。
+- **X1 身份隔离**：默认端口 `52700→52780`、发现端口 `52701→52781`、魔数 `LINNAS_DISCOVER→LINNASPRO_DISCOVER`（服务端仍应答旧魔数）、mDNS `_linnas._tcp.→_linnaspro._tcp.`、数据目录 `linnas-data→linnaspro-data`（旧目录自动沿用）、环境变量 `LINNASPRO_DATA`（`LINNAS_DATA` 兜底）；托盘图标与 Android 图标重绘为琥珀色系，与上游蓝色圆形图标区分。规范见 [COEXISTENCE.md](COEXISTENCE.md)。
+- **验证**：`go vet ./...` 通过；Web Vitest 42 例与 `npm run build` 通过；备份自测通过；`go test ./...` 除 2 个既有的 WebDAV 符号链接用例外通过（未改动 `webdav.go`，Windows 符号链接环境相关）。
+- **未做（顺延）**：配置字段运行期锁（S2）、WebDAV 符号链接用例修复（建议 Wave 2 与 S4 一起处理）、端口占用可操作报错（S6）、共存检查脚本自动化（T1）、`npm run build:embed` 后的 exe 重编译按发布流程执行。
+
+---
+
+## 7. 相关文档
+
+[COEXISTENCE.md](COEXISTENCE.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) · [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md) · [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) · [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md) · [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md) · [DATA_BACKUP.md](../DATA_BACKUP.md)

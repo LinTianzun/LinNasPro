@@ -2,9 +2,11 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-28）：Windows 服务端 **1.8.6**；Android 客户端 **1.8.16**（`versionCode` 25）；Web 管理端 **1.0.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-29）：Windows 服务端 **1.8.6**；Android 客户端 **1.8.16**（`versionCode` 25）；Web 管理端 **1.1.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
+
+> **进行中（2026-11-28）**：按 [docs/REFACTOR_OPPORTUNITIES.md](docs/REFACTOR_OPPORTUNITIES.md) 执行「Wave 0 重构止血」——备份状态清单化、审计脱敏、XFF 信任收紧、权限默认拒绝、Web 下载鉴权修正、配置原子写与文档口径对齐均已完成；配置字段运行期锁顺延到 Wave 1/S2。本轮不升版本号。
 
 > 决策已确认(2026-11-24):
 > - PC 服务端:**Go**
@@ -90,7 +92,7 @@
 ### M1 完成情况(2026-11-24)
 - Go 1.27.4 服务端,单文件 `server/linNasPro-server.exe`(UI 已嵌入)
 - 存储库注册(H:\ I:\ 等,可只读)、虚拟路径防穿越
-- Range→206 流式播放(字节级校验通过)、分块上传 5MB + 断点续传(SHA256 一致)
+- Range→206 流式播放(字节级校验通过)、分块上传 5MB + 断点续传(偏移与声明大小一致)
 - Web UI:深色手机友好,添加库/浏览/上传/改名/删除/播放器区
 - 详见 server/README.md
 

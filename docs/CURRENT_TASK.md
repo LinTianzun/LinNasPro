@@ -1,6 +1,6 @@
 # 当前任务（CURRENT TASK）
 
-> 这是一个「活」文件：记录此刻正在做 / 紧接着要做的事。稳定后的结论应迁移到 [TASK_HISTORY.md](TASK_HISTORY.md)，整体状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。更新时间：2026-11-28。
+> 这是一个「活」文件：记录此刻正在做 / 紧接着要做的事。稳定后的结论应迁移到 [TASK_HISTORY.md](TASK_HISTORY.md)，整体状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。更新时间：2026-11-29。
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 
@@ -13,6 +13,7 @@
 
 1. **Android A3b 收尾 → A3c**：继续拆 `FileTabController`（浏览/筛选/排序/搜索/批量操作）与 `SettingsTabController`（备份/用户与设备/主题/系统信息），再把每秒轮询与 ViewBinding 收口，目标 `MainActivity` < 800 行。
 2. **服务端 Wave 1（待确认）**：统一 JSON 状态持久化层 → 声明式路由/权限 → 服务端按域拆文件，详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
+3. **Web 波次 1（护栏，可并行）**：ESLint + Prettier + CI 门禁 → `@vue/test-utils` 组件测试 ≥30 例 → `useAsync` + 错误边界 → 死代码与样式收敛，详见 [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md)。
 3. （可选）在 Android 7 / 14 双版本补测关键路径，含 WolActivity Compose 试点页；M10 单机基本回归已通过。
 4. 发布正式产物：release 签名与 CI 发布自动化已配置（见 [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md) BL-002 / BL-003），按 [RELEASING.md](../RELEASING.md) 流程执行（`scripts/release.ps1`，若再递增版本号，同步更新 `server/config.go` / `android/app/build.gradle.kts` 与 README、PLAN、CHANGELOG）。
 
@@ -23,6 +24,7 @@
 
 ## 最近完成
 
+- 2026-11-29 **Web 1.1.0 + Web 端重构规划**：`web/package.json` 1.0.0 → **1.1.0**（对应 13 项体验改造：`LnSelect` 替换全部原生下拉、总览 8 KPI + 三色容量堆叠条 + sparkline、列表缩略图 + 全选半选 + 工具栏重排、媒体库文件夹分组、音乐页双栏 + `audioEngine`、回收站双视图、热点卡、日志分页器、设备友好名称），全仓版本快照同步；新增 [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md)（三波：工程护栏 → 拆 4 个上帝组件 → 性能与可访问性，含验收基线与硬约束）。Web 42 例单测与 `vue-tsc + Vite` 构建通过，产物哈希未变（内嵌 dist 无需重新打包 exe）。
 - 2026-11-28 **Android A3b（波次 1 第二步，进行中）**：新增 `ui/tabs/TabHost.kt` 契约（跨 Tab 能力：`client`/`launch`/`toast`/`dp`/`canWrite`/`selectTab`/`showDownloadDirDialog`/`openOfflineGallery`/`playlistFor`/`findSubtitle`/`startPlayer`）；媒体 Tab 搬入 `MediaTabController`（适配器、平铺/文件夹模式、类型切换、分页加载、打开条目）；传输 Tab 搬入 `TransferTabController`（三段渲染、行视图缓存防闪烁、轮询入口、下载入队/打开、SAF·FileProvider·私有目录三种删除、离线缓存播放/另存/开关）。`MainActivity` 2537 → **1998 行**，JVM 单测 103 例全绿、`assembleDebug` 通过。行为 1:1。
 - 2026-11-28 **Android A3a（波次 1 第一步）**：新增 `domain/TabState.kt`（`Tab` 枚举 + `TabViewState` 可见性映射 + `TabState.select/restore`）与 `ui/MainViewModel.kt`（工程内首个 ViewModel + StateFlow），`MainActivity.setupBottomNav` 改走 `mainVm.select(tab, canWrite())`，`currentTab` 从散字段改为只读属性（`Tab` ↔ `R.id.tab_*` 映射），`UiPrefs.lastTab` 持久化与主题 recreate 恢复行为不变；`TabStateTest` 10 例，`:app:testDebugUnitTest` 103 例全绿、`:app:assembleDebug` 通过。顺带在 `buildFeatures` 补 `buildConfig = true`（UA 拦截器依赖 `BuildConfig.VERSION_NAME`）。
 - 2026-11-28 **Wave 0 重构止血**（按 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) 执行）：备份/恢复改用 `scripts/linnas-state.ps1` 单一清单，覆盖 sessions/alerts/patrol/playback/organize 等全部应用状态（格式 v2，兼容 v1）；审计日志脱敏 `token` 等参数；`X-Forwarded-For` 仅信任本机代理；全局口令改常量时间比较；非 admin 权限改为白名单默认拒绝；Web 媒体/搜索下载改用 `rawDownloadUrl()` 并修复 `streamUrl()` 在已有查询串后重复拼 `?`；上传文档口径改为「偏移 + 声明大小校验」；`config.json` 改临时文件 + fsync + rename 原子写（权限 0600）。配置字段运行期加锁顺延到 Wave 1/S2。Go 单测/静态检查、Web Vitest 42 例与构建、备份自测通过；本机 `go test ./...` 仍有 2 个既有的 WebDAV 符号链接用例失败（未改动 webdav.go，属环境相关历史问题）。

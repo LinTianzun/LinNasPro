@@ -848,14 +848,14 @@
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 
-                    <!-- ========== 服务器管理 ========== -->
+                    <!-- ========== 服务器与安全 ========== -->
                     <TextView
                         style="@style/TextSection"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="24dp"
                         android:layout_marginBottom="10dp"
-                        android:text="服务器管理" />
+                        android:text="服务器与安全" />
 
                     <com.google.android.material.card.MaterialCardView
                         style="@style/CardGroup"
@@ -945,7 +945,27 @@
                                     android:src="@drawable/ic_chevron" />
                             </LinearLayout>
 
-                            <View style="@style/RowDivider" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- ========== 内容与服务 ========== -->
+                    <TextView
+                        style="@style/TextSection"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="24dp"
+                        android:layout_marginBottom="10dp"
+                        android:text="内容与服务" />
+
+                    <com.google.android.material.card.MaterialCardView
+                        style="@style/CardGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
 
                             <LinearLayout
                                 android:id="@+id/btnDevices"
@@ -1029,7 +1049,51 @@
                                     android:src="@drawable/ic_chevron" />
                             </LinearLayout>
 
-                            <View style="@style/RowDivider" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- ========== 高级管理(默认收起) ========== -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="24dp"
+                        android:layout_marginBottom="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            style="@style/TextSection"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="高级管理" />
+
+                        <TextView
+                            android:id="@+id/btnAdvancedToggle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:paddingStart="12dp"
+                            android:paddingTop="6dp"
+                            android:paddingEnd="4dp"
+                            android:paddingBottom="6dp"
+                            android:text="展开"
+                            android:textColor="?attr/lPrimary"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/advancedCard"
+                        style="@style/CardGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:id="@+id/advancedGroup"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
 
                             <LinearLayout
                                 android:id="@+id/btnAudit"
@@ -1251,7 +1315,7 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
-                                        android:text="深色 4 套 · 浅色 2 套" />
+                                        android:text="深色 3 套 · 浅色 3 套" />
                                 </LinearLayout>
                             </LinearLayout>
 

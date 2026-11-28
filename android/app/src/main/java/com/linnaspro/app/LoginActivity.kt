@@ -360,7 +360,7 @@ class LoginActivity : AppCompatActivity() {
         val sheet = Sheet(this, "服务器地址", "手动输入,或在局域网内自动发现")
         // URI 键盘少误触空格/联想；必须带 TYPE_CLASS_TEXT，单独的 VARIATION 位无效
         sheet.input(
-            "http://192.168.x.x:52700",
+            "http://192.168.x.x:52780",
             ServerConfig.baseUrl,
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
         )

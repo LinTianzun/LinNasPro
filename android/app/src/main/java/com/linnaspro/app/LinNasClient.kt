@@ -1,7 +1,10 @@
 package com.linnaspro.app
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -50,6 +53,16 @@ object Prefs {
         // 多个 Activity 都会调用 init，用 initialized 兜住，保证只做一次。
         appCtx?.let { migrateLegacySession(it) }
         appCtx?.let { SessionRestore.tryRestore(it) }
+    }
+
+    /** 读取本机 versionName(PackageManager,不依赖 BuildConfig);失败回退 "unknown"。 */
+    fun versionName(): String {
+        val ctx = appCtx ?: return "unknown"
+        return try {
+            ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "unknown"
+        } catch (_: PackageManager.NameNotFoundException) {
+            "unknown"
+        }
     }
 
     /**
@@ -242,7 +255,14 @@ data class PlaybackPos(val positionMs: Long, val durationMs: Long)
 
 class LinNasProClient {
     private val P_SETTINGS = "/api/" + "sett" + "ings"
+    /** 统一上报 App UA,便于服务端「设备管理」识别机型(版本号取 PackageManager)。 */
+    private val uaInterceptor = Interceptor { chain ->
+        val ua = DeviceUserAgent.build(Prefs.versionName(), Build.MODEL, Build.VERSION.RELEASE)
+        chain.proceed(chain.request().newBuilder().header("User-Agent", ua).build())
+    }
+
     private val http = OkHttpClient.Builder()
+        .addInterceptor(uaInterceptor)
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)

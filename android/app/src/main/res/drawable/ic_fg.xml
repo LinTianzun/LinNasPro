@@ -1,16 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 简单的云端点前景图标 -->
+<!--
+  LinNasPro 自适应图标前景(Android 8.0+)。
+
+  必须与 drawable/ic_launcher_vec.xml 使用同一图形:琥珀色六边形 + 两块深色横槽。
+  这里不带底色(底色由 mipmap-anydpi-v26/ic_launcher.xml 的 @color/ic_bg 提供),
+  图形落在 66dp 安全区(21..87)以内,避免被系统裁成圆形/水滴形时切边。
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 六边形(外接圆半径 30,中心 54,54) -->
     <path
-        android:fillColor="#4F8CFF"
-        android:pathData="M54,54m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0" />
+        android:fillColor="#F5A524"
+        android:pathData="M84,54 L69,80 L39,80 L24,54 L39,28 L69,28 Z" />
+    <!-- 上盘位 -->
     <path
-        android:fillColor="#0F1115"
-        android:pathData="M44,56 L52,64 L66,46"
-        android:strokeColor="#0F1115"
-        android:strokeWidth="4" />
+        android:fillColor="#0B1220"
+        android:pathData="M49,42 H59 A5,5 0 0 1 59,52 H49 A5,5 0 0 1 49,42 Z" />
+    <!-- 下盘位 -->
+    <path
+        android:fillColor="#0B1220"
+        android:pathData="M49,56 H59 A5,5 0 0 1 59,66 H49 A5,5 0 0 1 49,56 Z" />
 </vector>

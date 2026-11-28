@@ -20,7 +20,9 @@ shots/      各版本界面预览截图
 release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 ```
 
-根目录还有：`README.md`（总览）、`PLAN.md`（里程碑与历史）、`RELEASING.md`（构建发布）、`DESIGN.md`（Android 设计系统）、`DATA_BACKUP.md`、`ANDROID_TESTING.md`、`CHANGELOG.md`；`docs/FEATURE_ROADMAP.md`（后续候选）。
+根目录还有：`README.md`（总览）、`PLAN.md`（里程碑与历史）、`RELEASING.md`（构建发布）、`DESIGN.md`（Android 设计系统）、`DATA_BACKUP.md`、`ANDROID_TESTING.md`、`CHANGELOG.md`；`docs/FEATURE_ROADMAP.md`（后续候选）、`docs/COEXISTENCE.md`（与上游 LinNAS 的共存硬约束）。
+
+> **硬约束（改端口 / 发现标识 / 图标 / 数据目录前必读）**：LinNasPro 必须能与上游 [LinNAS](https://github.com/LinTianzun/LinNAS) 同机、同网段并存。端口、mDNS 类型、发现魔数、数据目录、托盘与 Android 图标都不得与上游重名或重值，详见 [docs/COEXISTENCE.md](docs/COEXISTENCE.md)；`server/coexistence_test.go` 会在 CI 里挡住回退。
 
 ## 组件与版本（各自独立演进）
 
@@ -28,7 +30,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 |---|---|---|
 | Windows 服务端 | 1.8.6 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.16（versionCode 25） | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.0.0 | `web/package.json` 的 `version` |
+| Web 管理端 | 1.1.0 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
 
@@ -61,7 +63,7 @@ Web 管理端新版（在 `web/` 下，Node ≥18）：
 ```powershell
 cd web
 npm install          # 首次
-npm run dev          # 开发:/api 代理到运行中的服务端(默认 52700),旧 UI 不受影响
+npm run dev          # 开发:/api 代理到运行中的服务端(默认 52780),旧 UI 不受影响
 npm run test         # Vitest 单测
 npm run build        # 类型检查(vue-tsc)+ 构建,产物到 web/dist
 npm run build:embed  # 构建 Vue UI 并输出到 server/ui/dist 供 go:embed;改 UI 后必须先跑这步再 go build

@@ -93,7 +93,7 @@
 | 波次 2 | B2 → B3 | 2 个 Compose 试点页 + 组件库 | 波次 1 完成 |
 | 波次 3 | C1 → C2 → C3 | 播放器 Compose + 存储/注入升级 | 明确长期维护需求 |
 
-每波以 `LINNAS_DATA` + 独立端口起副实例验证（`LINNAS_NO_AUTOSTART=1` 避免影响正在运行的 52700 正式实例）。
+每波以 `LINNASPRO_DATA` + 独立端口起副实例验证（`LINNAS_NO_AUTOSTART=1` 避免影响正在运行的 52780 正式实例）。
 
 ## 6. 相关文档
 

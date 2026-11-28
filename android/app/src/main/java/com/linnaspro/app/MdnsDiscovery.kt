@@ -10,11 +10,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
- * 基于 Android NsdManager 的 mDNS 发现,查找服务端广播的 _linnas._tcp. 服务。
+ * 基于 Android NsdManager 的 mDNS 发现,查找服务端广播的 _linnaspro._tcp. 服务。
  * 与 UDP 广播发现互为补充:某些系统/网络下 mDNS 更通,某些下 UDP 更通。
+ *
+ * 服务类型刻意与上游 LinNAS(_linnas._tcp.)错开,避免同网段两套系统串台。
  */
 object MdnsDiscovery {
-    private const val SERVICE_TYPE = "_linnas._tcp."
+    private const val SERVICE_TYPE = "_linnaspro._tcp."
 
     suspend fun discover(
         timeoutMs: Long = 2500,
@@ -41,7 +43,7 @@ object MdnsDiscovery {
                         override fun onResolveFailed(si: NsdServiceInfo, errorCode: Int) {}
                         override fun onServiceResolved(si: NsdServiceInfo) {
                             val host = si.host?.hostAddress ?: return
-                            val port = if (si.port > 0) si.port else 52700
+                            val port = if (si.port > 0) si.port else 52780
                             val s = Discovery.Server(host, si.serviceName ?: "LinNasPro", "", port)
                             val isNew = synchronized(lock) {
                                 found.putIfAbsent("$host:$port", s) == null

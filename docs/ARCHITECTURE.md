@@ -1,6 +1,6 @@
 # LinNasPro 架构说明
 
-> 更新：2026-11-28。当前版本：Windows 服务端 1.8.6；Android 1.8.16（versionCode 25，包名 com.linnaspro.app）；Web 管理端 1.0.0（Vue 3 版，已切换为内嵌 UI）。
+> 更新：2026-11-29。当前版本：Windows 服务端 1.8.6；Android 1.8.16（versionCode 25，包名 com.linnaspro.app）；Web 管理端 1.1.0（Vue 3 版，已切换为内嵌 UI）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**，在原版 Go 服务端 + Kotlin 客户端基础上持续完善并重写 Web 管理端。
 > 本文描述**现状**；里程碑与版本演进见 [PLAN.md](../PLAN.md)，后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 
@@ -22,7 +22,7 @@
          ├─ REST API（/api/*）+ 分享页（/s/{id}）+ 配对页（/pair）+ WebDAV（/dav/<lib>/）
          ├─ SQLite 索引（index.db，WAL）
          ├─ 缩略图 / 转码缓存（thumbs/、transcode/）
-         └─ mDNS 广播 + UDP 52701 发现
+         └─ mDNS 广播 + UDP 52781 发现
                 |
       [H盘] [I盘] ... 存储库（原始文件；保险箱 .linNasVault；回收站 .linNasTrash）
 ```
@@ -41,12 +41,12 @@
 | 文件 | 职责 |
 |---|---|
 | `main.go` | 启动、参数、数据目录、UI embed / 回退、自动注册库、后台任务启动、托盘 |
-| `config.go` / `config_store.go` | `Config` / `Library` 定义与持久化；`Version`、默认端口 52700 |
+| `config.go` / `config_store.go` | `Config` / `Library` 定义与持久化；`Version`、默认端口 52780 |
 | `store.go` | 虚拟路径 `/libN/...` 解析与**防穿越**、库内路径换算、名称校验、排除 / 隐藏目录过滤 |
 | `api.go` | 路由注册、中间件链、`Server` 结构、通用处理器 |
 | `security.go` | 用户 / 会话（pbkdf2 120000 轮）、自动锁定、角色 `authorize`、审计日志、分享链接与分享页 |
 | `index.go` / `api_index.go` | SQLite 索引（全量扫描、`UpdatePaths` 增量、`ReconcileAll` 对账）、搜索 / 媒体查询 |
-| `upload.go` | 分块上传（5 MiB）会话、断点续传、SHA-256、冲突 / 回滚 |
+| `upload.go` | 分块上传（5 MiB）会话、断点续传、偏移 / 声明大小校验、冲突 / 回滚 |
 | `media.go` / `subtitle.go` / `transcode.go` / `info.go` | 缩略图抽帧；字幕列表 / 转 WebVTT；ffmpeg 按需转码与缓存；ffprobe 详情 |
 | `vault.go` | 隐私保险箱（隐藏目录 + 密码，非加密；导入 / 导出 / 浏览 / 播放） |
 | `trash.go` | 回收站（`.linNasTrash` + `.meta`，恢复 / 彻底删除 / 清空 / 按天清理 / 缩略图） |
@@ -64,7 +64,7 @@
 | `webdav.go` | WebDAV 服务（`/dav/<库ID>/`，继承账号 / 只读，敏感目录不可访问） |
 | `zip.go` | 文件夹 / 多选服务端流式 Zip 打包 |
 | `wol.go` | 网络唤醒主机管理与 magic packet |
-| `mdns.go` / `pair.go` | mDNS 广播 `_linnas._tcp.`、UDP 52701 发现 / 广播、配对 JSON / 二维码 / 配对页 |
+| `mdns.go` / `pair.go` | mDNS 广播 `_linnaspro._tcp.`、UDP 52781 发现 / 广播、配对 JSON / 二维码 / 配对页 |
 | `tailscale.go` / `hotspot.go` | Tailscale 状态与 serve；Windows 移动热点（WinRT）辅助未同网时配对 |
 | `autostart.go` / `tray*.go` | 开机自启、系统托盘（Windows / 其它平台构建变体） |
 | `housekeeping.go` | 周期维护：回收站按天清理、转码缓存淘汰、过期保险箱会话 |
@@ -102,7 +102,7 @@
 | 类别 | 文件 |
 |---|---|
 | 主界面 / 导航 | `MainActivity.kt`、`ScreenScaffold.kt`、`LinNasProApp.kt`（全局崩溃捕获 → `crash.txt` + `CrashActivity`） |
-| 连接 / 发现 | `Discovery.kt`（UDP 52701 + /24 扫描）、`MdnsDiscovery.kt`（NsdManager）、`QrCode.kt`、`LoginActivity.kt`、`LinNasProClient.kt`、`Models.kt` |
+| 连接 / 发现 | `Discovery.kt`（UDP 52781 + /24 扫描）、`MdnsDiscovery.kt`（NsdManager）、`QrCode.kt`、`LoginActivity.kt`、`LinNasProClient.kt`、`Models.kt` |
 | 文件 / 媒体展示 | `FileListAdapter.kt`、`FileGridAdapter.kt`、`MediaGridAdapter.kt`、`FileFilters.kt` |
 | 播放 | `PlayerActivity.kt`（ExoPlayer、手势、倍速、字幕、睡眠定时）、`PlaybackStore.kt`、`PlaybackProgressPolicy.kt` |
 | 传输 / 离线 | `upload/UploadService.kt`、`transfer/TransferService.kt`、`TransferStore.kt`、`Downloads.kt`、`OfflineDownloader.kt`、`OfflineDownloadProtocol.kt`、`OfflineStore.kt` |
@@ -123,7 +123,7 @@ Web 管理端已于 2026-11-28 完成 Vue 3 重构切换(P0~P5),**旧版原生 J
 - 结构:`src/api/`(fetch 封装,**`X-Token` 头鉴权**,修复旧版 token 进 URL)、`src/stores/`(auth/ui/app/toast/upload/browse/player/vault/music)、`src/lib/`(uploader 分块上传引擎、speedmeter、playerKit 进度策略、charts SVG 图表、format、icons)、`src/components/`(ui 组件库、layout 壳、upload 面板、settings 弹窗)、`src/features/`(14 个视图)。
 - 构建:`npm run build:embed` 输出到 `server/ui/dist`(Vite `base: '/ui/'`),再 `go build` 内嵌;开发期 `npm run dev` 经代理对接运行中的服务端。`/ui/` 缓存策略:`assets/`(内容哈希)immutable 长缓存,`index.html` no-cache(`api.go` `uiCacheHeaders`)。
 - 功能:总览仪表盘、文件浏览(多选/拖拽/分块上传管理器/Zip)、媒体库、视频播放器(断点续播/字幕/倍速/PiP)、音乐页(收藏/三态循环/睡眠定时/迷你播放器)、全局搜索(文件名+正文)、回收站、保险箱、分享管理、存储空间分析(趋势/磁盘健康/巡检/重复文件/自动整理)、设备、远程访问、手机连接、操作日志、系统设置(含用户管理)、活跃会话。
-- 质量门:Vitest 29 单测(`npm run test`)、vue-tsc 类型检查 + 构建(`npm run build`)、`scripts/e2e/smoke.mjs` 浏览器冒烟(4 场景)、CI `web-build` 任务。
+- 质量门:Vitest 42 单测(`npm run test`)、vue-tsc 类型检查 + 构建(`npm run build`)、`scripts/e2e/smoke.mjs` 浏览器冒烟(4 场景)、CI `web-build` 任务。
 
 ### 5.2 旧版(已退役,仅供历史参考)
 
@@ -144,9 +144,9 @@ Web 管理端已于 2026-11-28 完成 Vue 3 重构切换(P0~P5),**旧版原生 J
 ## 7. 关键设计点
 
 - **Range 206**：视频拖动进度条的核心；`/api/raw`、`/api/stream`、分享 raw、WebDAV 均支持 Range。
-- **分块上传**：固定 5 MiB/块，失败只重传该块，完成后 SHA-256 校验；`.part` 不显示不入索引。
+- **分块上传**：固定 5 MiB/块，失败只重传该块，逐块按偏移校验、完成前核对声明大小；`.part` 不显示不入索引。
 - **按需转码**：AVI / RMVB / FLV 等老格式走 ffmpeg 边转边发（frag-mp4），结果按 `sha1(abs|mtime|size|v1)` 缓存复用。
-- **三路发现**：mDNS + UDP 52701 广播 + /24 扫描；Windows 上 5353 常被系统占用，故叠加兜底。
+- **三路发现**：mDNS + UDP 52781 广播 + /24 扫描；Windows 上 5353 常被系统占用，故叠加兜底。
 - **单 exe 分发**：UI 内嵌 + 纯 Go SQLite，无 CGO / 无外部运行时；改 UI 需重编译。
 - **独立版本**：服务端与 Android 版本号互不关联，见 [RELEASING.md](../RELEASING.md)。
 

@@ -1706,7 +1706,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun showManualDialog() {
         val sheet = Sheet(this, "手动连接", "输入电脑上 LinNasPro 服务的地址")
-        sheet.input("http://192.168.x.x:52700", ServerConfig.baseUrl.ifBlank { "http://" })
+        sheet.input("http://192.168.x.x:52780", ServerConfig.baseUrl.ifBlank { "http://" })
         sheet.input(
             "口令(没有可留空)", ServerConfig.token,
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,

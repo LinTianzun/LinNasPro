@@ -2,9 +2,9 @@
 
 ## 备份内容与范围
 
-`scripts/backup-data.ps1` 会备份 `linnas-data` 中的全部应用状态：配置、用户、会话、分享、审计、保险箱配置、告警、巡检历史、播放进度、自动整理规则 / 作业 / 日志、运行日志以及 SQLite 索引（包括存在的 WAL/SHM 文件），并为每个文件记录大小和 SHA-256。完整清单以 `scripts/linnas-state.ps1` 为唯一来源，备份清单格式为 v2；恢复脚本同时兼容 v1 旧备份。缩略图、转码缓存和媒体文件不会包含在备份中；索引丢失时可在服务端重建。
+`scripts/backup-data.ps1` 会备份数据目录（默认 `server/linnaspro-data`，旧版为 `server/linnas-data`）中的全部应用状态：配置、用户、会话、分享、审计、保险箱配置、告警、巡检历史、播放进度、自动整理规则 / 作业 / 日志、运行日志以及 SQLite 索引（包括存在的 WAL/SHM 文件），并为每个文件记录大小和 SHA-256。完整清单以 `scripts/linnas-state.ps1` 为唯一来源，备份清单格式为 v2；恢复脚本同时兼容 v1 旧备份。缩略图、转码缓存和媒体文件不会包含在备份中；索引丢失时可在服务端重建。
 
-保险箱中的实际文件保存在存储库目录（通常为 `.linNasVault`），媒体文件也保存在各存储库中；它们不属于 `linnas-data`，需要另行备份。建议把备份保存到不同的物理磁盘。
+保险箱中的实际文件保存在存储库目录（通常为 `.linNasVault`），媒体文件也保存在各存储库中；它们不属于数据目录，需要另行备份。建议把备份保存到不同的物理磁盘。
 
 **备份或恢复前先停止 LinNasPro 服务端**，确保配置、审计文件和 SQLite 数据库不会在复制期间继续变化。
 
@@ -16,7 +16,7 @@
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -Destination "D:\LinNasPro-backups"
 ```
 
-默认数据目录为 `server/linnas-data`；如果服务端使用了 `LINNAS_DATA` 环境变量或自定义目录，可显式指定：
+默认数据目录为 `server/linnaspro-data`（若该目录不存在而 `server/linnas-data` 存在，则自动沿用旧目录）；如果服务端使用了 `LINNASPRO_DATA` / `LINNAS_DATA` 环境变量或自定义目录，可显式指定：
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -DataDir "E:\LinNasPro-data" -Destination "D:\LinNasPro-backups"
