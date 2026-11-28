@@ -38,7 +38,8 @@ export const usePlayerStore = defineStore('player', {
       this.index = Math.max(0, Math.min(index, list.length - 1))
       this.mode = kind
       this.open = true
-      this.minimized = false
+      // 音频走内嵌卡 + 迷你播放器(对齐原版),不再弹全屏 modal;视频仍弹全屏。
+      this.minimized = kind === 'audio'
     },
     /** 单曲循环时的重播信号(PopModal 监听) */
     replayTick: 0,

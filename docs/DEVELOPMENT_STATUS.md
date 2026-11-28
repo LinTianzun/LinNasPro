@@ -1,6 +1,7 @@
 # 开发状态（DEVELOPMENT STATUS）
 
 > 快照时间：2026-11-28（Asia/Shanghai）。
+> **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 > 本文件是**当前状态**快照；任务流水见 [TASK_HISTORY.md](TASK_HISTORY.md)，正在做的事见 [CURRENT_TASK.md](CURRENT_TASK.md)。
 
 ## 版本
@@ -23,12 +24,13 @@
 ## 测试与 CI
 
 - 服务端：`go test ./...`、`go vet ./...`、`go test -race ./...` 在本地与 CI 通过；新增索引增量、登录防爆破 / 会话、维护清理、Zip、WoL、媒体库排除、App 更新、增长趋势 / 磁盘健康 / 空间告警、校验巡检等单测。
-- Android：`:app:testDebugUnitTest` 通过（当前 11 个单测，含 `FileFiltersTest`）；`:app:assembleDebug` BUILD SUCCESSFUL（镜像 Gradle 8.7 + JDK 21）。
+- Android：`:app:testDebugUnitTest` 通过（当前 **89 个 JVM 单测**，含连接 / 文件路径 / 媒体文件夹 / 设置页状态机与 Compose 六主题映射）；`:app:assembleDebug` BUILD SUCCESSFUL（镜像 Gradle 8.7 + JDK 21）。
 - Web 管理端：`npm run test`（Vitest）通过（当前 29 个单测：format 8 + speedmeter 4 + uploader 3 + playerKit 11 + charts 3）；`npm run build`（vue-tsc 类型检查 + Vite 构建）通过，主包 gzip 约 49 KB；dev 代理与 Playwright 无头实测：登录页渲染、路由守卫跳转、health 探测（已连接 v1.8.5）均正常。
 - CI：`.github/workflows/ci.yml` 三个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）；Web 端构建将在 P5 切换时接入 CI。
 
 ## 最近改动
 
+- 2026-11-28 **文档修复 + A2d/Phase B 收尾**：对齐全仓版本快照（服务端 1.8.6 / Android 1.8.16 vc25 / Web 1.0.0），补充「本项目是 LinNAS 重构完善版本」与原版链接（README / PLAN / ARCHITECTURE / CHANGELOG / 各组件 README）；修正 DESIGN.md / ARCHITECTURE.md「无 Compose」与 web/README「Placeholder 占位」等过时描述；新增 `domain/SettingsState.kt`（设置页文案与可见性纯状态）+ `SettingsStateTest`（15 例）完成 **A2d**，新增 `compose/LinNasComposeTheme.kt`（六主题显式色板映射）+ `LinNasComposeThemeTest`（10 例）补齐 **Phase B** 主题映射；`:app:testDebugUnitTest` 全绿（89 例）。
 - 2026-11-28 Android 渐进式现代化 **Phase B1(Compose 落地 + WolActivity 试点)**：根 Gradle 引入 `org.jetbrains.kotlin.plugin.compose:2.0.20`（Kotlin 2.0 内置编译器插件），app 开启 `buildFeatures.compose` 并引入 Compose BOM 2024.09.03（ui/material3/activity-compose/tooling）；新增 `compose/LinNasColors.kt`（DESIGN.md 语义层色板纯数据 + `of(…)` 纯工厂 + `luminance` 深浅判定，纯 JVM 可测）与 `compose/LinNasTheme.kt`（**运行时从当前 XML 主题属性解析颜色**——六主题与 XML 页面自动同源，无需 Compose 侧另维护色板；Material3 colorScheme 映射 + LocalLinNasColors 组合局部）；**WolActivity 整页重写为 Compose**（首个试点：原 ScreenScaffold+ScreenUi 实现替换为 setContent+LinNasTheme，列表/空态/加载/添加对话框/删除确认全部 Compose 化，数据改走 Phase A 的 NasRepository）。:app:testDebugUnitTest 64/64、assembleDebug 通过；**待真机验收**（WoL 列表/添加/发送/删除与主题跟随）。
 
 - 2026-11-28 Android 渐进式现代化 **Phase A2c(文件 Tab 路径状态机)**：新增 `domain/BrowsePathState.kt` —— 把文件页的 curPath/crumbs/返回键纯逻辑抽成可单测状态类：showRoot/enterLib/enterChild/navigateTo（命中面包屑截断其后、未命中只改路径——搜索跳转场景）、back() 三态（根→ExitApp / 栈上→GoUp / 无栈→GoRoot）、childPath 子条目拼路径、zipName 批量打包命名（单选文件名去扩展名 / 多选目录名+N项 / 根兜底 LinNasPro）。MainActivity 的 showRoot/enterLib/navigateTo/handleBack/renderCrumbs/onRowOpen 目录分支/收藏跳转/全部 curPath 守卫与拼接（16 处）改走该状态类，删除 curPath 与 crumbs 两个散字段（行为 1:1）。新增 BrowsePathStateTest 16 例。:app:testDebugUnitTest 64/64、assembleDebug 通过。至此文件 Tab 只剩视图编排，路径逻辑全部可脱离 Android 单测。

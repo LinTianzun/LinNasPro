@@ -6,11 +6,31 @@ $restoreDir = Join-Path $testRoot "restore"
 $backupScript = Join-Path $PSScriptRoot "backup-data.ps1"
 $restoreScript = Join-Path $PSScriptRoot "restore-data.ps1"
 
+$stateFiles = [ordered]@{
+    "config.json"                 = '{"port":52700}'
+    "users.json"                  = '{"users":[]}'
+    "sessions.json"               = '{"sessions":[]}'
+    "shares.json"                 = '{"shares":[]}'
+    "alerts.json"                 = '{"alerts":[]}'
+    "patrol.json"                 = '{"history":[]}'
+    "playback.json"               = '{"users":{}}'
+    "organize.json"               = '{"rules":[]}'
+    "organize/jobs.json"          = '{"jobs":[]}'
+    "organize/journal-test.jsonl" = '{"action":"move"}'
+    "vault/secret.txt"            = "vault-content"
+}
+
 try {
     New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
     New-Item -ItemType Directory -Force -Path $backupRoot | Out-Null
-    [System.IO.File]::WriteAllText((Join-Path $dataDir "config.json"), '{"port":52700}')
-    [System.IO.File]::WriteAllText((Join-Path $dataDir "users.json"), '{"users":[]}')
+    foreach ($rel in $stateFiles.Keys) {
+        $full = Join-Path $dataDir $rel
+        $parent = Split-Path -Parent $full
+        if (-not (Test-Path -LiteralPath $parent -PathType Container)) {
+            New-Item -ItemType Directory -Force -Path $parent | Out-Null
+        }
+        [System.IO.File]::WriteAllText($full, $stateFiles[$rel], ([System.Text.UTF8Encoding]::new($false)))
+    }
 
     & $backupScript -DataDir $dataDir -Destination $backupRoot | Out-Null
     $backupPath = Get-ChildItem -LiteralPath $backupRoot -Directory |
@@ -18,8 +38,16 @@ try {
     if (@($backupPath).Count -ne 1) {
         throw "Backup script did not create exactly one backup directory."
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $backupPath "manifest.json"))) {
+    $manifestPath = Join-Path $backupPath "manifest.json"
+    if (-not (Test-Path -LiteralPath $manifestPath)) {
         throw "Backup manifest was not created."
+    }
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    if ($manifest.formatVersion -ne 2) {
+        throw "Backup manifest format version must be 2."
+    }
+    if (@($manifest.files).Count -ne $stateFiles.Count) {
+        throw "Backup manifest does not cover every application state file."
     }
 
     New-Item -ItemType Directory -Force -Path $restoreDir | Out-Null
@@ -36,9 +64,15 @@ try {
     }
 
     & $restoreScript -BackupPath $backupPath -DataDir $restoreDir -ReplaceExisting | Out-Null
-    $restoredConfig = Get-Content -LiteralPath (Join-Path $restoreDir "config.json") -Raw
-    if ($restoredConfig -ne '{"port":52700}') {
-        throw "Restored configuration does not match the backup."
+    foreach ($rel in $stateFiles.Keys) {
+        $restoredFile = Join-Path $restoreDir $rel
+        if (-not (Test-Path -LiteralPath $restoredFile -PathType Leaf)) {
+            throw "Restored file is missing: $rel"
+        }
+        $actual = Get-Content -LiteralPath $restoredFile -Raw
+        if ($actual -ne $stateFiles[$rel]) {
+            throw "Restored file content mismatch: $rel"
+        }
     }
     if (@(Get-ChildItem -LiteralPath $testRoot -Directory -Filter "restore.pre-restore-*").Count -ne 1) {
         throw "Previous data directory was not preserved."

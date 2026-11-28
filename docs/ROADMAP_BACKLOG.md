@@ -1,4 +1,4 @@
-# LinNAS 路线图与任务清单（ROADMAP BACKLOG）
+# LinNasPro 路线图与任务清单（ROADMAP BACKLOG）
 
 > 更新：2026-11-27 ｜ 基线：Windows 服务端 **1.8.5** / Android **1.8.13**（versionCode 22）
 > 本文件把「还能做什么」整理成可执行任务：优先级、最小可交付、验收标准、涉及文件、依赖与建议排期。
@@ -15,11 +15,12 @@
 
 | 项 | 现状 |
 |---|---|
-| 服务端 | 1.8.4（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI、纯 Go SQLite |
-| Android | 1.8.11 / versionCode 20（`android/app/build.gradle.kts`），debug 签名 |
-| 测试 | Go 26 个 `*_test.go`；Android 4 个单测 + 3 个仪器测试 |
-| CI | `.github/workflows/ci.yml`：`go-windows` / `go-race` / `android-emulator` |
-| 已知缺口 | 无 release 签名；完整多机型 / 系统版本矩阵未覆盖；`linnas-data` 备份不含媒体 / 保险箱文件 |
+| 服务端 | 1.8.6（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI、纯 Go SQLite |
+| Android | 1.8.16 / versionCode 25（`android/app/build.gradle.kts`），debug 签名（已配置 release 签名，见 `android/keystore.properties`） |
+| Web | 1.0.0（Vue 3 版，已切换为内嵌 UI） |
+| 测试 | Go `*_test.go`；Android JVM 单测（2026-11-28 起含状态机与 Compose 主题映射）、3 个仪器测试；Web Vitest 29 个 |
+| CI | `.github/workflows/ci.yml`：`go-windows` / `go-race` / `android-emulator` / `web-build`；`release.yml` 标签触发双端发布 |
+| 已知缺口 | 完整多机型 / 系统版本矩阵未覆盖；`linnas-data` 备份不含媒体 / 保险箱文件 |
 
 ## 2. Backlog 总览
 
@@ -110,9 +111,9 @@
 ### BL-013 跨设备播放进度
 
 - **现状**：✅ 已完成（2026-11-27）。`server/playback.go` 按账号保存到 `DataDir/playback.json`（原子写、每账号上限 1000 条、进度 <3s 或距结尾 <3s 自动删除）；`GET /api/playback?vpath=`、`POST /api/playback`、`GET /api/playback/recent`，任何登录角色（含 viewer）可读写自己的进度。
-- **最小可交付**：Web 播放器在 `openPreviewSrc` 中读取远端/本地较新位置，播放中每 10s 回写、暂停/关闭时强制回写；Android `LinNasClient.getPlayback/putPlayback` + `PlayerActivity` 启动恢复、每 15s / 暂停 / 结束同步。
+- **最小可交付**：Web 播放器在 `openPreviewSrc` 中读取远端/本地较新位置，播放中每 10s 回写、暂停/关闭时强制回写；Android `LinNasProClient.getPlayback/putPlayback` + `PlayerActivity` 启动恢复、每 15s / 暂停 / 结束同步。
 - **验收标准**：A 端看到一半，B 端打开从该位置继续；按账号隔离；离线不丢本地进度。（单元测试覆盖账号隔离、持久化、边界删除；Android 单测与构建通过；跨设备真机待复核）
-- **涉及**：`server/playback.go`、`server/api.go`、`server/ui/dist/app.js`、`LinNasClient.kt`、`PlayerActivity.kt`。
+- **涉及**：`server/playback.go`、`server/api.go`、`server/ui/dist/app.js`、`LinNasProClient.kt`、`PlayerActivity.kt`。
 - **依赖**：无。
 
 ### BL-014 内容搜索与自动整理

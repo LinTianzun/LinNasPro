@@ -16,7 +16,7 @@ cd android
 .\gradlew.bat --no-daemon :app:connectedDebugAndroidTest
 ```
 
-GitHub Actions 会运行单元测试和 Android debug 构建，并在 API 34 模拟器上执行离线下载集成测试。集成测试通过本地 HTTP 测试服务覆盖完整下载和 Range 断点续传；它不替代连接真实 linNas 服务端的发布验收。
+GitHub Actions 会运行单元测试和 Android debug 构建，并在 API 34 模拟器上执行离线下载集成测试。集成测试通过本地 HTTP 测试服务覆盖完整下载和 Range 断点续传；它不替代连接真实 LinNasPro 服务端的发布验收。
 
 ## 发布前真机验收
 

@@ -7,7 +7,9 @@ import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnSelect from '@/components/ui/LnSelect.vue'
 import { search, searchContent, type ContentHit, type IndexHit } from '@/api/modules/media'
+import { rawDownloadUrl } from '@/api/modules/files'
 import { useAppStore } from '@/stores/app'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
@@ -99,9 +101,13 @@ function renderSnippet(sn: { text: string; start: number; len: number }): { befo
 
 function downloadHit(h: IndexHit) {
   toast(`已开始下载:${h.name}`, 'info')
-  location.href = `/api/raw?vpath=${encodeURIComponent(h.path)}&dl=1`
+  location.href = rawDownloadUrl(h.path)
 }
 
+const libOptions = computed(() => [
+  { value: '', label: '全部存储库' },
+  ...app.enabledLibs.map((l) => ({ value: l.id, label: l.name })),
+])
 const libName = (id: string) => app.libs.find((l) => l.id === id)?.name ?? id
 const empty = computed(() => done.value && !busy.value && nameHits.value.length === 0 && contentHits.value.length === 0)
 </script>
@@ -117,10 +123,7 @@ const empty = computed(() => done.value && !busy.value && nameHits.value.length 
       <LnChip v-for="s in SCOPES" :key="s.key" :active="scope === s.key" clickable @click="scope = s.key">
         {{ s.label }}
       </LnChip>
-      <select v-model="lib" class="search__lib" title="限定存储库">
-        <option value="">全部存储库</option>
-        <option v-for="l in app.enabledLibs" :key="l.id" :value="l.id">{{ l.name }}</option>
-      </select>
+      <LnSelect v-model="lib" class="search__lib" :options="libOptions" title="限定存储库" />
     </div>
 
     <div v-if="error" class="search__error">{{ error }}</div>

@@ -1,6 +1,6 @@
-# linNas 浏览器冒烟测试（零依赖）
+# LinNasPro 浏览器冒烟测试（零依赖）
 
-`scripts/e2e/smoke.mjs` 是一个**零第三方依赖**的浏览器冒烟脚本：直接通过 Chrome DevTools Protocol (CDP) 驱动本机已安装的 Chrome / Edge，对 linNas 前端做 6 个基于 DOM 的端到端断言。不需要 `npm install`，不需要 Playwright / Puppeteer / Electron。
+`scripts/e2e/smoke.mjs` 是一个**零第三方依赖**的浏览器冒烟脚本：直接通过 Chrome DevTools Protocol (CDP) 驱动本机已安装的 Chrome / Edge，对 LinNasPro 前端做 6 个基于 DOM 的端到端断言。不需要 `npm install`，不需要 Playwright / Puppeteer / Electron。
 
 - 运行时只用 Node 内置能力：`fetch`、全局 `WebSocket`（Node 22+）、`child_process.spawn`。
 - 每个场景输出一行 `PASS/FAIL`，末尾给出 `N passed / M failed  total Xs`；任一 FAIL 时进程退出码为 `1`。
@@ -25,7 +25,7 @@
 
 ## 2. 怎么跑
 
-在仓库根目录（`E:\linNas`）执行：
+在仓库根目录（`E:\LinNasPro`）执行：
 
 ```bash
 # 用默认目标 http://127.0.0.1:52701/ui/（自动探测浏览器）
@@ -54,7 +54,7 @@ node scripts/e2e/smoke.mjs --keep-open
 | `--keep-open` | 关 | 不关闭浏览器、不删临时目录，便于排查 |
 | `--help` / `-h` | — | 打印用法 |
 
-**隔离与可重复**：每次运行都会新建一个临时 `--user-data-dir`（`%TEMP%\linnas-e2e-*`），结束后关闭浏览器并删除该临时目录，因此不污染本机浏览器配置，可反复运行。
+**隔离与可重复**：每次运行都会新建一个临时 `--user-data-dir`（`%TEMP%\linnaspro-e2e-*`），结束后关闭浏览器并删除该临时目录，因此不污染本机浏览器配置，可反复运行。
 
 **退出码**：全部 PASS → `0`；任一 FAIL → `1`。可直接用于 CI。
 
@@ -118,7 +118,7 @@ node scripts/e2e/smoke.mjs --keep-open
    - **媒体索引为空**：场景 3/4 需要 `/api/media?type=image` 与 `type=audio` 有数据；索引未建好时先等索引完成。
    - **无头浏览器音频策略**：脚本已带 `--autoplay-policy=no-user-gesture-required --mute-audio`，迷你播放器不依赖真正出声（DOM 状态即可）。
 5. **保险箱重置（仅在需要干净复现时）**：删除被测实例的 `DataDir/vault.json`（及保险箱目录 `VaultDir`），令 `/api/vault/status` 返回 `{"exists":false,...}`，即可重新走「新建」分支。
-   - 本机 52701 开发实例：`DataDir = %TEMP%\linnas-dev`，即删除 `%TEMP%\linnas-dev\vault.json`。
+   - 本机 52701 开发实例：`DataDir = %TEMP%\linnaspro-dev`，即删除 `%TEMP%\linnaspro-dev\vault.json`。
    - 其它实例：删除其配置里 `DataDir\vault.json`（`VaultDir` 默认是第一个可写存储库的 `.linNasVault`）。
 
 ---

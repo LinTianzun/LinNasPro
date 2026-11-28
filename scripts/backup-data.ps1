@@ -7,6 +7,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot "linnas-state.ps1")
 if ([string]::IsNullOrWhiteSpace($DataDir)) {
     if (-not [string]::IsNullOrWhiteSpace($env:LINNAS_DATA)) {
         $DataDir = $env:LINNAS_DATA
@@ -37,28 +38,21 @@ if (Test-Path -LiteralPath $backupPath) {
     $backupPath += "-" + [guid]::NewGuid().ToString("N")
 }
 $payloadDir = Join-Path $backupPath "data"
-$persistentFiles = @(
-    "config.json",
-    "users.json",
-    "shares.json",
-    "audit.log",
-    "vault.json",
-    "index.db",
-    "index.db-wal",
-    "index.db-shm"
-)
+$stateFiles = Get-LinnasStateFiles -DataDir $sourceDir
 
 New-Item -ItemType Directory -Force -Path $destinationRoot | Out-Null
 New-Item -ItemType Directory -Path $payloadDir | Out-Null
 $completed = $false
 try {
     $copiedFiles = @()
-    foreach ($name in $persistentFiles) {
+    foreach ($name in $stateFiles) {
         $sourceFile = Join-Path $sourceDir $name
-        if (-not (Test-Path -LiteralPath $sourceFile -PathType Leaf)) {
-            continue
+        $destinationFile = Join-Path $payloadDir $name
+        $destinationParent = Split-Path -Parent $destinationFile
+        if (-not (Test-Path -LiteralPath $destinationParent -PathType Container)) {
+            New-Item -ItemType Directory -Force -Path $destinationParent | Out-Null
         }
-        Copy-Item -LiteralPath $sourceFile -Destination (Join-Path $payloadDir $name)
+        Copy-Item -LiteralPath $sourceFile -Destination $destinationFile
         $copiedFiles += $name
     }
 
@@ -73,7 +67,7 @@ try {
         }
     )
     $manifest = [ordered]@{
-        formatVersion = 1
+        formatVersion = 2
         createdAtUtc  = [DateTime]::UtcNow.ToString("o")
         sourceDataDir = $sourceDir
         files         = $fileEntries

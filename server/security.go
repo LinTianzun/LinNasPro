@@ -698,6 +698,22 @@ func (s *statusRecorder) Flush() {
 	}
 }
 
+// safeAuditQuery 从审计用的查询串里移除凭据类参数，避免 ?token=... 落盘。
+func safeAuditQuery(r *http.Request) string {
+	q := r.URL.Query()
+	changed := false
+	for _, key := range []string{"token", "password", "pw", "secret"} {
+		if _, ok := q[key]; ok {
+			q.Del(key)
+			changed = true
+		}
+	}
+	if !changed {
+		return r.URL.RawQuery
+	}
+	return q.Encode()
+}
+
 func (s *Server) auditLog(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !shouldAudit(r) {
@@ -711,7 +727,7 @@ func (s *Server) auditLog(next http.Handler) http.Handler {
 			target = r.URL.Query().Get("id")
 		}
 		if target == "" && r.URL.RawQuery != "" {
-			target = r.URL.RawQuery
+			target = safeAuditQuery(r)
 		}
 		s.audit.Add(AuditEntry{
 			Time: time.Now().Unix(), User: currentUserName(r), IP: clientIP(r),

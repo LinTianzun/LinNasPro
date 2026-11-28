@@ -6,6 +6,7 @@ import LnIcon from '@/components/ui/LnIcon.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnSelect from '@/components/ui/LnSelect.vue'
 import { trashEmpty, trashList, trashRestore, trashDelete, trashThumbUrl, type TrashItem } from '@/api/modules/trash'
 import { useAppStore } from '@/stores/app'
 import { toast } from '@/stores/toast'
@@ -69,6 +70,10 @@ async function doEmpty() {
 }
 
 const totalSize = computed(() => items.value.reduce((a, it) => a + it.size, 0))
+const libOptions = computed(() => [
+  { value: '', label: '全部存储库' },
+  ...app.enabledLibs.map((l) => ({ value: l.id, label: l.name })),
+])
 const libName = (id: string) => app.libs.find((l) => l.id === id)?.name ?? id
 </script>
 
@@ -80,10 +85,7 @@ const libName = (id: string) => app.libs.find((l) => l.id === id)?.name ?? id
         <span class="trash__dim">回收站按设置的保留天数自动清理;彻底删除不可恢复</span>
       </div>
       <div class="trash__tools">
-        <select v-model="lib" class="trash__select" @change="load()">
-          <option value="">全部存储库</option>
-          <option v-for="l in app.enabledLibs" :key="l.id" :value="l.id">{{ l.name }}</option>
-        </select>
+        <LnSelect v-model="lib" class="trash__select" :options="libOptions" @change="load()" />
         <LnBtn variant="danger" size="sm" icon="trash" :disabled="items.length === 0" @click="confirmOpen = 'empty'; confirmItem = null">
           清空回收站
         </LnBtn>

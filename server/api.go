@@ -292,7 +292,7 @@ func (s *Server) withToken(next http.Handler) http.Handler {
 			got = r.URL.Query().Get("token")
 		}
 		var sess *Session
-		if s.cfg.Token != "" && got == s.cfg.Token {
+		if s.cfg.Token != "" && subtleEqual(got, s.cfg.Token) {
 			sess = &Session{Username: "admin", Role: "admin", Token: got}
 		} else if ss := s.auth.Get(got); ss != nil {
 			sess = ss
@@ -307,6 +307,61 @@ func (s *Server) withToken(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(withUser(r.Context(), sess)))
 	})
+}
+
+// 非 admin 角色的可访问接口白名单。未知路由一律拒绝：新增 /api/* 接口
+// 必须显式登记，避免旧实现中「没写拒绝分支就默认放行」的 fail-open 风险。
+var nonAdminReadPaths = map[string]bool{
+	"/api/health": true, "/api/libs": true, "/api/disks": true,
+	"/api/overview": true, "/api/alerts": true, "/api/ls": true,
+	"/api/size": true, "/api/info": true, "/api/subtitle": true,
+	"/api/subtitle/content": true, "/api/raw": true, "/api/stream": true,
+	"/api/thumb": true, "/api/search": true, "/api/search/content": true,
+	"/api/content/status": true, "/api/media": true, "/api/index/status": true,
+	"/api/upload/status": true, "/api/fs/dirs": true, "/api/settings": true,
+	"/api/devices": true, "/api/remote": true, "/api/autostart": true,
+	"/api/trash": true, "/api/trash/thumb": true, "/api/zip": true,
+	"/api/app/version": true, "/api/app/apk": true, "/api/wol": true,
+	"/api/hotspot": true, "/api/qr": true, "/api/shares": true,
+}
+
+var nonAdminReadPrefixes = []string{
+	"/api/storage/", "/api/vault/", "/api/auth/", "/api/playback", "/api/trash/",
+}
+
+var nonAdminWritePaths = map[string]bool{
+	"/api/mkdir": true, "/api/rename": true, "/api/delete": true,
+	"/api/move": true, "/api/copy": true, "/api/reindex": true,
+	"/api/index/refresh": true, "/api/system/open": true, "/api/hotspot": true,
+	"/api/shares": true, "/api/users/password": true, "/api/alerts/ack": true,
+}
+
+var nonAdminWritePrefixes = []string{
+	"/api/upload/", "/api/vault/", "/api/trash/", "/api/storage/", "/api/auth/", "/api/playback",
+}
+
+func nonAdminAllowed(p, m string) bool {
+	switch m {
+	case http.MethodGet, http.MethodHead:
+		if nonAdminReadPaths[p] {
+			return true
+		}
+		for _, prefix := range nonAdminReadPrefixes {
+			if strings.HasPrefix(p, prefix) {
+				return true
+			}
+		}
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		if nonAdminWritePaths[p] {
+			return true
+		}
+		for _, prefix := range nonAdminWritePrefixes {
+			if strings.HasPrefix(p, prefix) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // authorize 根据角色限制访问:admin 全部;user 可读写文件但不能改系统/用户;viewer 只读。
@@ -336,7 +391,7 @@ func (s *Server) authorize(sess *Session, r *http.Request) bool {
 	if p == "/api/settings" && m != "GET" {
 		return false
 	}
-	if (p == "/api/libs" || p == "/api/libs/update") && m != "GET" {
+	if (p == "/api/libs" || p == "/api/libs/update" || p == "/api/libs/media-hide") && m != "GET" {
 		return false
 	}
 	// 在电脑本机任意位置新建目录(添加存储库用),属于系统级写操作,仅管理员
@@ -372,16 +427,20 @@ func (s *Server) authorize(sess *Session, r *http.Request) bool {
 		}
 		return false
 	}
-	return true
+	return nonAdminAllowed(p, m)
 }
 
 func clientIP(r *http.Request) string {
-	if ip := r.Header.Get("X-Forwarded-For"); ip != "" {
-		return strings.Split(ip, ",")[0]
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	// 只有来自本机的反向代理才会被信任；局域网客户端自带的 X-Forwarded-For
+	// 不得影响登录失败计数与审计来源，否则可绕过防爆破。
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
+			return strings.TrimSpace(strings.Split(forwarded, ",")[0])
+		}
 	}
 	return host
 }

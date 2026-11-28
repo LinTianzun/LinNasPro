@@ -1,18 +1,21 @@
-# linNas Android 客户端
+# LinNasPro Android 客户端
+
+LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**；本客户端在原版基础上持续完善，并正进行渐进式现代化（分层 / 状态机 / Jetpack Compose 试点）。
 
 ## 当前版本
 
-- 版本名：**1.8.2**
-- `versionCode`：**11**
+- 版本名：**1.8.16**
+- `versionCode`：**25**
 - 最低系统：Android 7.0（API 24）
-- 对齐服务端 **v1.7.0**
-- 当前分发包：[`release/linNas-1.8.2-debug.apk`](../release/linNas-1.8.2-debug.apk)
+- 对齐服务端 **v1.8.6**
+- 包名：`com.linnaspro.app`（由 `com.linnas.app` 改名，升级需卸载重装）
+- 当前分发包：[`release/linNasPro-1.8.16-debug.apk`](../release/linNasPro-1.8.16-debug.apk)
 
 该 APK 使用 Android debug 签名，适合手动安装和测试；不是 Google Play 发布包。服务端与 Android 客户端独立版本化，发布步骤见根目录 [RELEASING.md](../RELEASING.md)。
 
 ## 安装与连接
 
-1. 在 Windows 电脑启动 `server/启动linNas.bat`。
+1. 在 Windows 电脑启动 `server/启动LinNasPro.bat`。
 2. 手机与电脑连接同一 Wi-Fi，安装 APK 并打开应用。
 3. 选择自动发现的服务器，或在电脑打开 `http://电脑IP:52700/pair` 后扫码配对；也可以手动输入服务器地址。
 4. 如果服务端启用了多用户，使用服务端账号登录；仅配置访问口令时按提示输入口令。
@@ -58,6 +61,8 @@
 
 ## 版本历史
 
+- **1.8.16**（versionCode 25）：包名改 `com.linnaspro.app`、品牌同步 LinNasPro；图库 GIF 动图播放与首帧修复、服务器名称与地址同时展示。此前 1.8.11~1.8.15 含选集独立滚动区、路径自动创建、镜像翻转、跨设备播放进度、release 签名与 CI 发布流程。
+- **渐进式现代化（进行中）**：Phase A 抽取 `domain/` 纯 Kotlin 状态机（连接 / 文件路径 / 媒体文件夹 / 设置），Phase B 落地 Jetpack Compose 主题映射（`compose/LinNasComposeTheme.kt` 六主题 + `LinNasTheme.kt` 运行时解析 XML 属性）与 WolActivity 试点；每步配 JVM 单测。
 - **1.8.2**（versionCode 11）：传输中心提速、播放器更多菜单与横屏右侧选集、二级页视觉重做。
 - **1.8.1**（versionCode 10）：真机反馈修复与体验打磨——媒体双模式、横屏播放、主题色块、面包屑、底部菜单、缓存下载、备份去重。
 - **1.8.0**（versionCode 9）：统一传输中心、文件多选批量操作、生物识别、版本检查、收藏/最近/搜索历史与筛选、B 站式播放器重做、媒体库按文件夹分组、设置页重排、DESIGN.md 视觉规范。

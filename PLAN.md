@@ -1,6 +1,8 @@
-# LinNAS — 本地云盘/NAS 方案与版本路线图
+# LinNasPro — 本地云盘/NAS 方案与版本路线图
 
-> 当前组件版本（2026-11-27）：Windows 服务端 **1.8.5**；Android 客户端 **1.8.15**（`versionCode` 24）；Web 管理端 **1.0.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
+
+> 当前组件版本（2026-11-28）：Windows 服务端 **1.8.6**；Android 客户端 **1.8.16**（`versionCode` 25）；Web 管理端 **1.0.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -24,7 +26,7 @@
       |  HTTP REST           |
       +----------+  +--------+
                  |  |
-          [PC 服务端 linNas-server]
+          [PC 服务端 linNasPro-server]
                  |
    [H盘]  [I盘]  [SQLite 索引]  [缩略图缓存]
 ```
@@ -86,14 +88,14 @@
 | **M4** ✅ 2026-11-24 | 相册自动备份 ✅；Tailscale 远程访问 ✅；WebDAV 挂载 ✅（服务端 v1.6.0） | 进阶 |
 
 ### M1 完成情况(2026-11-24)
-- Go 1.27.4 服务端,单文件 `server/linNas-server.exe`(UI 已嵌入)
+- Go 1.27.4 服务端,单文件 `server/linNasPro-server.exe`(UI 已嵌入)
 - 存储库注册(H:\ I:\ 等,可只读)、虚拟路径防穿越
 - Range→206 流式播放(字节级校验通过)、分块上传 5MB + 断点续传(SHA256 一致)
 - Web UI:深色手机友好,添加库/浏览/上传/改名/删除/播放器区
 - 详见 server/README.md
 
 ### M1.1 体验增强(2026-11-24,v0.2.0)
-- **一键启动**:`server/启动linNas.bat` 双击即启动服务并自动开浏览器(已在运行则仅开页面);`停止linNas.bat` 一键停止;exe 自身也支持启动后自动开浏览器(`-no-browser` 可关)
+- **一键启动**:`server/启动LinNasPro.bat` 双击即启动服务并自动开浏览器(已在运行则仅开页面);`停止LinNasPro.bat` 一键停止;exe 自身也支持启动后自动开浏览器(`-no-browser` 可关)
 - **UI 重做**:深墨绿+琥珀电源灯主题、桌面端侧栏布局、移动端单列
 - **功能补齐**:当前目录搜索、按名称/大小/时间排序、列表/网格切换、拖拽上传、上传队列面板(进度/速度)、视频/音频/图片页内灯箱播放
 
@@ -112,7 +114,7 @@
 - **拖拽修复**:文件/文件夹可直接拖到同目录文件夹或面包屑上完成移动(改用自维护拖拽状态)
 
 ### M1.4 稳定性与体验(2026-11-24,v0.9.0)
-- **开机自启**:`安装开机自启.bat` 在启动文件夹写 `linNas-autostart.vbs`,登录后静默起服务(最小化、不弹浏览器);`卸载开机自启.bat` 取消;已实测
+- **开机自启**:`安装开机自启.bat` 在启动文件夹写 `linNasPro-autostart.vbs`,登录后静默起服务(最小化、不弹浏览器);`卸载开机自启.bat` 取消;已实测
 - **存储库排除子目录**:Library 增加 `Exclude []string`;浏览/索引/缩略图/raw 均隐藏并 403;库改动后自动重建索引
 - **回收站**:删除改为移动到 `<库>\.linNasTrash`(带 `.meta/<id>.json` 记录原位置),侧栏「回收站」支持恢复/彻底删除/清空,跨盘走复制后删除
 - **上传队列增强**:多文件排队 + 最多 3 并发;单任务暂停/继续(断点续传)、取消(清理 `.part`)、失败自动重试(≤3 次指数退避)后可手动重试/移除;`.part` 不再出现在目录与索引
@@ -128,37 +130,37 @@
 
 ### M2 完成情况(2026-11-24,v0.2.0)
 - 构建环境:Android 命令行 SDK(D:\android-sdk,platform 34 + build-tools 34)、Gradle 8.7(D:\gradle-8.7)、JDK 21
-- APK:`release/linNas-0.2.0-debug.apk`(com.linnas.app,minSdk 24 / target 34,8.9MB,debug 签名)
+- APK:`release/linNasPro-0.2.0-debug.apk`(com.linnaspro.app,minSdk 24 / target 34,8.9MB,debug 签名)
 - 功能:连接(地址+口令)、存储库/目录浏览、面包屑、多选上传(前台服务队列、5MB 分块断点续传、通知进度)、系统播放器在线看片(拖进度)、新建文件夹
 - 服务端首启自动注册 `H:\`、`I:\`(实际测试:H盘 3.3TB/I盘 2.7TB 已自动识别,真实视频 SSE.mp4 走 206 分段正常)
 - 详细说明:`android/README.md`
 
 ### M3 完成情况(2026-11-24,v0.3.0)
 - **服务端 media.go**:`GET /api/thumb`(ffmpeg 抽帧/缩放,JPEG 落盘缓存)、`GET /api/stream`(native 格式转发 raw 支持 Range 拖动;AVI/RMVB/FLV/WMV/MPG/VOB 等走 ffmpeg 边转边发 frag-mp4,`&t=秒` 指定起始)。实测:视频缩略图 200/7.9KB、图片缩略图 200/8.8KB、183MB mp4 转码首包 ftyp 正确、native 直出 200+Accept-Ranges
-- **Android**:新增 `PlayerActivity`(ExoPlayer 内置播放页,倍速 0.75~2x、保持亮屏;原生格式走 raw 可拖动、老格式走 stream);列表新增图片/视频缩略图(Coil 加载 /api/thumb);APK `release/linNas-0.3.0-debug.apk`(9.4MB)
+- **Android**:新增 `PlayerActivity`(ExoPlayer 内置播放页,倍速 0.75~2x、保持亮屏;原生格式走 raw 可拖动、老格式走 stream);列表新增图片/视频缩略图(Coil 加载 /api/thumb);APK `release/linNasPro-0.3.0-debug.apk`(9.4MB)
 - 未做:媒体库索引(SQLite)、字幕、mDNS 自动发现
 
 ### M3.1 媒体库索引完成(2026-11-24,v0.4.0)
 - **服务端 index.go**:SQLite(modernc 纯 Go 驱动,无 CGO/单 exe 不受影响)。表 `files(lib_id,path,parent,name,is_dir,size,mod_time,kind)` + 索引 `linnas-data/index.db`(WAL 模式)。启动后后台全量扫描(6 小时内不重扫,结果存 meta)。
 - **新接口**:`GET /api/search?q=` 文件名搜索、`GET /api/media?type=video|image|audio&sort=&offset=&limit=` 媒体库分页、`GET /api/index/status`、`POST /api/reindex`。
 - **实测**:244,998 个文件全量扫描 1 分 15 秒(video 16959 / image 6917 / audio 174 / 目录 39897);搜索与分页正常。
-- **Android v0.4.0**:新增「媒体库」页(视频/图片/音乐聚合,点视频直进播放器);APK `release/linNas-0.4.0-debug.apk`(9.4MB)。
+- **Android v0.4.0**:新增「媒体库」页(视频/图片/音乐聚合,点视频直进播放器);APK `release/linNasPro-0.4.0-debug.apk`(9.4MB)。
 
 ### M4 完成情况(2026-11-24,v0.5.0)
 - **相册自动备份(Android)**:`backup/PhotoBackup.kt` 用 WorkManager 每 6 小时(可限 WiFi)增量扫描 MediaStore 新照片/视频,分块上传到指定目录(默认 `/lib1/手机备份`),按 DATE_ADDED 逐条前移断点、失败自动重试;主界面「备份」按钮配置(启用/目录/仅WiFi/立即备份/状态),Android 13+ 自动申请媒体权限。
-- APK:`release/linNas-0.5.0-debug.apk`(9.8MB)。
+- APK:`release/linNasPro-0.5.0-debug.apk`(9.8MB)。
 - M4 原待办现已完成：Tailscale 远程访问在服务端 v1.5.0 提供，WebDAV 在 v1.6.0 提供。
 
 ### M4.1 App 界面重构 + 局域网自动发现(2026-11-24,v0.6.0)
 - **界面重做**:底部 4 tab(文件/媒体/传输/设置)+ 顶部连接状态胶囊 + 搜索框 + 面包屑 chip;深墨蓝(#0B0D11)配冷蓝主色(#6EA8FE),薄荷/琥珀/红作状态色;18 个手绘描边矢量图标(统一 1.7 描边,替换原 emoji);缩略图列表、媒体两列网格、空状态与加载态。
 - **局域网自动发现**(解决"要手输 IP"):`Discovery.kt` 并发扫描本机 /24 网段 52700 端口(250ms 超时、64 并发),命中 `/api/health` 即列出;首次打开 App 自动弹「发现服务器」,点一下连接并记住;保留「手动输入」兜底。
-- APK:`release/linNas-0.6.0-debug.apk`(9.9MB);设计预览:`shots/redesign-4screens.png`。
+- APK:`release/linNasPro-0.6.0-debug.apk`(9.9MB);设计预览:`shots/redesign-4screens.png`。
 
 ### M4.2 主题 / 排序 / 磁盘(v0.7.0)
-- **主题系统**:自定义主题属性(lInk/lSurface/lSurfaceHigh/lOutline/lText/lTextDim/lPrimary/lOnPrimary),4 套主题 `Theme.LinNas`(墨蓝)/`.Green`/`.Amber`/`.Mono`,布局与形状全部改用 `?attr/` 引用 → 设置页切换即时生效(recreate)。
+- **主题系统**:自定义主题属性(lInk/lSurface/lSurfaceHigh/lOutline/lText/lTextDim/lPrimary/lOnPrimary),4 套主题 `Theme.LinNasPro`(墨蓝)/`.Green`/`.Amber`/`.Mono`,布局与形状全部改用 `?attr/` 引用 → 设置页切换即时生效(recreate)。
 - **文件页**:列表/网格双视图切换;按 名称/大小/时间 排序 + 升降序(目录恒在前),偏好持久化。
 - **顶部磁盘剩余**:接入 `/api/disks`,进库显示「H盘 · 剩余 1.8 TB」,根目录显示「共剩余 3.5 TB」。
-- APK:`release/linNas-0.7.0-debug.apk`(9.8MB);主题预览:`shots/theme-4screens.png`。
+- APK:`release/linNasPro-0.7.0-debug.apk`(9.8MB);主题预览:`shots/theme-4screens.png`。
 
 ### M4.3 功能对齐 PC 端 + 传输进度(v0.8.0)
 - **全局搜索**:文件页「全库」开关,调 `/api/search` 全库搜(300ms 防抖)。
@@ -166,14 +168,14 @@
 - **设置页服务器区**:改访问口令(`/api/settings` POST)、系统信息(GET)、设备管理(`/api/devices` + `/clear`)、保险箱入口。
 - **保险箱**:`VaultActivity`(status/setup/unlock/lock/ls/upload/raw/delete),密码解锁后浏览、上传、播放、下载、删除。
 - **传输进度**:上传改为实时回调(逐块上报百分比,通知栏 + 传输页);下载用系统 DownloadManager(通知栏 + 传输页进度)。
-- APK:`release/linNas-0.8.0-debug.apk`(9.96MB)。
+- APK:`release/linNasPro-0.8.0-debug.apk`(9.96MB)。
 
 ### M4.4 修闪退 + 播放优化 + 加库/保险箱导入导出(v0.9.0)
-- **闪退加固**:主题里 `android:statusBarColor`/`textColorPrimary` 不再引用自定义主题属性;`bg_tile/bg_pill/bg_card` 改用固定颜色(排除 drawable 主题属性导致的 inflate 崩溃);新增 `LinNasApp`(全局 UncaughtExceptionHandler → 落盘 `crash.txt` + 打开 `CrashActivity` 显示可复制堆栈)。
+- **闪退加固**:主题里 `android:statusBarColor`/`textColorPrimary` 不再引用自定义主题属性;`bg_tile/bg_pill/bg_card` 改用固定颜色(排除 drawable 主题属性导致的 inflate 崩溃);新增 `LinNasProApp`(全局 UncaughtExceptionHandler → 落盘 `crash.txt` + 打开 `CrashActivity` 显示可复制堆栈)。
 - **播放优化**:±10s 快进/快退、画面比例(适应/裁剪/拉伸)、倍速、解码错误提示、拔耳机自动暂停、保持亮屏。
 - **手机端添加存储库**:设置 → 服务器 → 添加存储库,浏览电脑盘符/目录(`/api/fs/dirs`)→ 命名 → `POST /api/libs`。
 - **保险箱导入/导出**:导入(从存储库选文件移入)、导出(条目「⋯」→ 导出到存储库…),接口 `/api/vault/import|export`。
-- APK:`release/linNas-0.9.0-debug.apk`(9.9MB)。
+- APK:`release/linNasPro-0.9.0-debug.apk`(9.9MB)。
 
 ### M4.5 闪退定位 + 播放体验包(v0.9.1 / v1.0.0)
 - **闪退根因(由用户堆栈定位)**:主题中 Material 颜色属性写成字面色值(`#E9EDF5`)而非 `@color` 引用 → `resolveAttribute` 得到 resourceId=0 → `NavigationBarMenuView.createDefaultColorStateList` 取 0 号资源 → `Resources$NotFoundException: Resource ID #0x0` → BottomNavigationView inflate 失败 → 启动闪退。修复:为 4 套主题各建 8 个颜色资源(`t_blue/green/amber/mono_*`),主题内全部改 `@color` 引用;底部导航补 `itemIconTint`。
@@ -182,14 +184,14 @@
   - 手势:双击左/右 ±10s、上下滑音量/亮度、水平拖动进度、长按 2.0x、单击显隐控件。
   - 续播记忆:`PlaybackStore.kt`(SharedPreferences,按 vpath 记录 position/duration;>10s 且距结尾 >30s 才记录),文件行副标题显示「继续观看 · 还剩约 x 分钟」。
   - 字幕:同目录同名 `.srt/.ass/.ssa/.vtt` 自动挂载(MediaItem.SubtitleConfiguration)。
-- APK:`release/linNas-1.0.0-debug.apk`(9.9MB)。
+- APK:`release/linNasPro-1.0.0-debug.apk`(9.9MB)。
 
 ### M5 零配置连接:mDNS 广播 + 二维码配对(2026-11-24,v1.1.0)
 目标(用户原话):「做 ②:mDNS 服务端广播 + 二维码配对,让「连接」彻底不用手输 IP(App 打开自动弹服务器列表 → 或扫电脑上的二维码)」。
 - **服务端**:
   - `mdns.go` 广播 `_linnas._tcp.`(A/PTR/SRV/TXT,TTL 120;组播 224.0.0.251:5353 + 各网卡子网广播,30s 一次)。
   - `pair.go`:UDP **52701** 局域网发现(每 3s 广播配对 JSON;收到 `LINNAS_DISCOVER` 时按「同网段优先」单播应答)、`GET /api/pair`(JSON)、`GET /api/pair/qr`(PNG 二维码,size 128~1024)、`GET /pair`(深色配对页:大二维码 + 三步提示 + 三个可达地址,推荐地址带标签)。
-  - 配对 URI `linnas://pair?ip=&port=&name=linNas[&token=]`,设了口令会带上 `token`,App 扫码后自动鉴权。
+  - 配对 URI `linnas://pair?ip=&port=&name=LinNasPro[&token=]`,设了口令会带上 `token`,App 扫码后自动鉴权。
   - 主地址选择用 rank:192.168.* > 10.* > 172.16-31 > 其它,避免误选 VPN 网卡。
   - 说明:Windows 上 5353 常被系统 DNS Client 占用(mDNS 只能单向广播),故叠加 UDP 52701 与网段扫描三路并行,广播在 Windows 上可靠。
 - **Android(v1.1.0,versionCode 2)**:
@@ -198,7 +200,7 @@
   - `MainActivity`:发现弹窗加「扫码配对」按钮(ZXing `ScanContract`),扫到配对二维码直接连;自动发现列表点选即连(不再硬编码 52700)。
   - 新增依赖 `com.journeyapps:zxing-android-embedded:4.3.0`,清单加 `CAMERA` 权限。
 - 实测:`/api/pair` 主地址正确为 192.168.10.2;`/pair` 配对页截图 `shots/pair-page.png`;`/api/pair/qr?size=320` 返回合法 PNG;UDP `LINNAS_DISCOVER` 收到 JSON 回包。
-- APK:`release/linNas-1.1.0-debug.apk`(10.7MB)。
+- APK:`release/linNasPro-1.1.0-debug.apk`(10.7MB)。
 
 ## 七、已确认决策
 
@@ -276,7 +278,7 @@
 - **保险箱增强**：新增修改保险箱密码（改后需重新解锁）、当前目录新建文件夹、子目录浏览与「返回上级」。
 - **登录防爆破提示**：服务端返回 `429` 时读取 `Retry-After`，登录页显示剩余秒数倒计时，结束后允许重试。
 - **设置页**：系统信息补充多用户（用户数）、空闲锁屏、回收站保留、转码缓存上限、保险箱是否已初始化；服务器管理卡片新增会话/用户/网络唤醒/维护/存储库五个入口（用户管理与维护/存储库仅管理员可见）。
-- **版本**：Android `versionCode` 8 / `versionName` 1.7.0；产物 `release/linNas-1.7.0-debug.apk`（附 SHA-256）。
+- **版本**：Android `versionCode` 8 / `versionName` 1.7.0；产物 `release/linNasPro-1.7.0-debug.apk`（附 SHA-256）。
 - **验证**：本地镜像 Gradle 8.7 + JDK 21 执行 `:app:compileDebugKotlin` 与 `:app:assembleDebug` 均 BUILD SUCCESSFUL（仅原有 Mdns/OfflineDownloader 弃用告警）。
 
 ### M13 Android v1.8.0 体验升级（2026-11-26，Android v1.8.0）
@@ -289,7 +291,7 @@
 - **媒体库按文件夹分组**：`MediaGridAdapter` 支持分组标题（`item_media_header`），媒体按父文件夹分组显示（库根用库名）。
 - **设置页重排**：按「连接 / 账号 / 服务器管理 / 外观 / 关于」分组收敛，新增版本检查入口与 App/服务端版本展示。
 - **全局视觉打磨**：新增 `DESIGN.md` 设计规范（颜色/字号/间距/圆角/组件样式/页面骨架，纯 XML + 代码动态视图，无 Compose）；补充 `dimens.xml` / `styles.xml` 与一批 `bg_*`、`ic_player_*` drawable，统一卡片/按钮/播放器控件外观。
-- **版本**：Android `versionCode` 9 / `versionName` 1.8.0；产物 `release/linNas-1.8.0-debug.apk`（附 SHA-256）。
+- **版本**：Android `versionCode` 9 / `versionName` 1.8.0；产物 `release/linNasPro-1.8.0-debug.apk`（附 SHA-256）。
 - **验证**：本地镜像 Gradle 8.7 + JDK 21 执行 `:app:compileDebugKotlin`、`:app:testDebugUnitTest`、`:app:assembleDebug` 均 BUILD SUCCESSFUL；Android 单测 11 个通过（新增 `FileFiltersTest` 3 个），Go 侧新增 `app_update_test.go` 并通过 `go test ./...`。
 
 ### M13.1 Android v1.8.1 真机反馈修复与体验打磨（2026-11-26，Android v1.8.1）
@@ -301,7 +303,7 @@
 - **离线缓存与下载**：缓存完成后隐藏满格进度条，显示「已缓存 · 仅本应用可播」；新增「打开」直接播放与「另存」到下载目录（SAF）；下载完成显示保存目录与文件名。
 - **添加存储库**：修复磁盘列表显示裸 JSON 的问题，改为「磁盘 C: · 剩余 x」。
 - **相册备份去重**：改为逐文件指纹（名称|大小|创建时间）记录，已备份文件跳过不再重复上传；查询用 `DATE_ADDED >=` 避免同秒遗漏；设置页显示「已记录 N 个」，点备份状态可查看已备份清单 / 清空记录。
-- **版本**：Android `versionCode` 10 / `versionName` 1.8.1；产物 `release/linNas-1.8.1-debug.apk`（附 SHA-256）。
+- **版本**：Android `versionCode` 10 / `versionName` 1.8.1；产物 `release/linNasPro-1.8.1-debug.apk`（附 SHA-256）。
 - **验证**：`:app:compileDebugKotlin`、`:app:testDebugUnitTest`（11 个单测）、`:app:assembleDebug` 均 BUILD SUCCESSFUL。
 
 ### M13.2 Android v1.8.2 传输中心提速与播放器/二级页体验升级（2026-11-26，Android v1.8.2）
@@ -314,11 +316,11 @@
 - **长按加速**：长按视频临时 2.0 倍速，松手恢复原倍速；长按时不再误触发单击暂停。
 - **滑动进度优化**：竖屏也支持左右滑动调进度，提示同时给出目标时间与偏移秒数（如 `→ 12:34  (+35 秒)`）。
 - **二级页视觉重做**：`ScreenScaffold` 统一顶栏（返回 + 标题 + 动作 + 分隔线）、卡片行、分组小标题、空状态与加载态；会话管理 / 用户管理 / 维护与索引 / 网络唤醒 / 存储库管理 / 操作日志 / 分享管理 / 版本检查统一风格，新增 `ScreenUi` 辅助与 `screen_dimens.xml`。
-- **版本**：Android `versionCode` 11 / `versionName` 1.8.2；产物 `release/linNas-1.8.2-debug.apk`（附 SHA-256）。
+- **版本**：Android `versionCode` 11 / `versionName` 1.8.2；产物 `release/linNasPro-1.8.2-debug.apk`（附 SHA-256）。
 - **验证**：`:app:compileDebugKotlin`、`:app:testDebugUnitTest`（15 个单测）、`:app:assembleDebug` 均 BUILD SUCCESSFUL。
 
 ### M13.3 Android v1.8.3 浅色主题、播放页与二级弹窗重做（2026-11-26，Android v1.8.3）
-- **浅色主题「月白」**：原第 4 套主题「纯黑」改为浅色「月白」（ink `#F1F3F7` / surface `#FFFFFF` / 主色 `#3D6BA6`），`Theme.LinNas.Mono` 改继承 `Theme.LinNas.Light` 并补 `windowLightStatusBar`；六套主题变为「3 深 + 3 浅」。`DESIGN.md` 同步。
+- **浅色主题「月白」**：原第 4 套主题「纯黑」改为浅色「月白」（ink `#F1F3F7` / surface `#FFFFFF` / 主色 `#3D6BA6`），`Theme.LinNasPro.Mono` 改继承 `Theme.LinNasPro.Light` 并补 `windowLightStatusBar`；六套主题变为「3 深 + 3 浅」。`DESIGN.md` 同步。
 - **播放器按 B 站风格重做**：横屏底部第二行改为「左侧分辨率标签（4K/1080P/720P/自动）+ 右侧紧凑文字按钮 画面比例 › 字幕 › 倍速 › 选集」，选集按钮仅横屏且多集时出现。
 - **选集面板**：背景改为 90% 半透明圆角面板（`bg_player_panel`，不再纯色），四边留白；支持四种关闭方式——右上关闭按钮、点击面板外的半透明遮罩、选中某一集、返回键；面板打开期间暂停控制层自动隐藏；宽度随屏幕自适应（屏宽 42%，上限 300dp）。
 - **三点「更多」弹窗**：重写为深色半透明三段式且不占满屏——①六个图标入口（倍速 / 字幕 / 画面比例 / 画中画 / 外部播放器 / 锁定横屏）②「定时关闭」分段（不开启 / 15:00 / 30:00 / 60:00 / 自定义）③开关行（自动连播、循环播放 单集/列表/不循环、镜像翻转）；状态写入 `linnas_ui` 并真实生效（播完按 定时 → 单集循环 → 列表循环 → 自动连播 顺序处理）。镜像翻转通过 `PlayerView.scaleX = -1f` 实现。
@@ -326,18 +328,18 @@
 - **二级弹窗统一重做**：新增主题化底部弹窗组件 `Sheet`（拖动条 / 标题 / 滚动区 / 底部按钮，语义色取色，支持列表行、勾选、输入、分段、键值、危险操作），替换原先的裸 `AlertDialog`：系统信息、设备管理、手动输入地址、改访问口令、添加存储库、文件详情、重命名、新建文件夹、删除确认、目录选择，以及收藏/历史/筛选/批量/备份记录/下载目录/发现服务器等。
 - **传输页删除**：已下载与已缓存条目支持「删除 / 移除」（`tclear` 按钮与长按卡片），会同时删除本机文件（`content://` 走 `DocumentsContract.deleteDocument`，FileProvider 的 `content://` 与 `file://` 回退到真实路径删除）与 SAF 副本，并二次确认；服务器文件不受影响。
 - **传输效率**：新增全局共享 `TransferHttp` 客户端（连接池 8 / 5 分钟），`Dispatcher` 并发上限 4/域、统一连接 10s·读写 60s 超时、开启失败重连；读缓冲统一 256KB，写盘改 `BufferedOutputStream`（保留 `fd.sync()`）；私有目录下载保留 Range 断点续传。
-- **版本**：Android `versionCode` 12 / `versionName` 1.8.3；产物 `release/linNas-1.8.3-debug.apk`（附 SHA-256）。
+- **版本**：Android `versionCode` 12 / `versionName` 1.8.3；产物 `release/linNasPro-1.8.3-debug.apk`（附 SHA-256）。
 - **验证**：`:app:compileDebugKotlin`、`:app:testDebugUnitTest`（15 个单测）、`:app:assembleDebug` 均 BUILD SUCCESSFUL。
 
 ### M13.4 Android v1.8.4 更新安装修复、登录持久化与弹窗收尾（2026-11-26，Android v1.8.4）
 - **应用内更新修复（Android 16）**：补 `REQUEST_INSTALL_PACKAGES` 权限；安装前用 `PackageManager.canRequestPackageInstalls()` 校验，未授权时弹 Sheet 引导到「安装未知应用」设置页，返回后经 `ActivityResultLauncher` 只自动重试一次；安装 Intent 一次性 `setDataAndType` + `FLAG_GRANT_READ_URI_PERMISSION`（去掉 `FLAG_ACTIVITY_NEW_TASK`）；安装前校验文件存在、大小 > 1MB、头 2 字节为 `PK`，坏包直接删除并提示重下。
 - **网页更新入口**：版本检查页新增「在浏览器中打开更新页」（`ServerConfig.baseUrl`）、更新包下载直链展示（`<baseUrl>/api/app/apk`）与「复制下载直链」。
-- **登录页美化**：品牌区（72dp 圆底图标 + LinNAS + 副标题）+ 圆角卡片（服务器地址行 + 指纹主按钮 + 描边用户名/密码输入框 + 自动登录复选框 + 全宽登录按钮 + 错误提示）+ 底部「跳过登录，只用访问口令进入」，全部用主题语义色。
+- **登录页美化**：品牌区（72dp 圆底图标 + LinNasPro + 副标题）+ 圆角卡片（服务器地址行 + 指纹主按钮 + 描边用户名/密码输入框 + 自动登录复选框 + 全宽登录按钮 + 错误提示）+ 底部「跳过登录，只用访问口令进入」，全部用主题语义色。
 - **指纹登录不再重复登录**：会话持久化到加密存储（`sess_token` 用 Android Keystore AES/GCM，`sess_user/role/base_url` 明文元数据），`Prefs.init` 时执行 `SessionRestore.tryRestore`，进程重启/App 更新后自动恢复；旧版明文 `session_token` 与旧 `bio_session_*` 键自动迁移；登录成功即保存（复选框语义改为「下次自动登录，不再询问指纹」）；有会话但未开自动登录时，进登录页会自动弹一次指纹。
 - **播放器「更多」面板更透明**：新增 `bg_player_more` 纵向渐变半透明（顶部约 62% → 底部约 78%）+ 18dp 圆角，BottomSheet 遮罩由默认 0.32 降到 0.12，面板不再显成实心灰块。
 - **主题**：「月白」与「云白」过近，第 4 套改为浅绿灰「青瓷」（ink `#E8F1ED` / 主色 `#2E7D6B`），内部 key 仍为 `mono` 以免破坏已存偏好。
 - **剩余二级页弹窗收尾**：`TrashActivity` / `VaultActivity` / `SharesActivity` / `UserAdminActivity` / `SessionsActivity` / `WolActivity` / `LibraryAdminActivity` / `AuditActivity` / `MaintenanceActivity` 共 26 处裸 `AlertDialog` / `PopupMenu` 全部改为 `Sheet`（确认类用危险色按钮、表单类用 `input` + 内联校验、动作菜单用 `row` 列表、多行详情用 `keyValue`）；全仓 `setMessage(` 仅剩 `PlayerActivity.showErrorDialog` 的播放错误提示。
-- **版本**：Android `versionCode` 13 / `versionName` 1.8.4；产物 `release/linNas-1.8.4-debug.apk`（附 SHA-256）。
+- **版本**：Android `versionCode` 13 / `versionName` 1.8.4；产物 `release/linNasPro-1.8.4-debug.apk`（附 SHA-256）。
 - **验证**：`:app:compileDebugKotlin`（强制全量重编）、`:app:testDebugUnitTest`（15 个单测）、`:app:assembleDebug` 均 BUILD SUCCESSFUL。
 ### M13.5 Android v1.8.5 播放器面板重做、生物识别开关与选中态修复（2026-11-26，Android v1.8.5）
 - **播放器「更多」重排**：图标入口由「一行六个挤在一起」改为 3 列 × 2 行网格（图标 26dp / 文字 12sp 单行 / 单元最小宽 64dp / 间距 12dp / 行高 64dp），分段与开关行统一 56dp 行高。
@@ -352,7 +354,7 @@
 - **登录页**：指纹按钮按 `isEnabled && canUse && 有已保存会话` 显示；去除系统 Autofill 的黄色高亮（`importantForAutofill="no"` + 透明底色 + 选区用主色）。
 - **存储库管理**：显示容量「已用 X · 共 Y」（取自 `GET /api/disks` 与库所在卷匹配，卷级口径；无数据时显示「容量未知」）。
 - **选中态修复**：`Sheet.segmented` 改为「主色实底 + 白色加粗文字」的分段控件（槽底 `lSurfaceHigh`），勾选行加 1dp 主色描边；六套主题对比度均 ≥4.5:1。
-- **版本**：Android `versionCode` 14 / `versionName` 1.8.5；产物 `release/linNas-1.8.5-debug.apk`（附 SHA-256）。
+- **版本**：Android `versionCode` 14 / `versionName` 1.8.5；产物 `release/linNasPro-1.8.5-debug.apk`（附 SHA-256）。
 - **验证**：`:app:compileDebugKotlin`、`:app:testDebugUnitTest`（15 个单测）、`:app:assembleDebug` 均 BUILD SUCCESSFUL。
 
 ### M13.6 Android v1.8.6 指纹登录修复、保险箱免勾选与设备图标修复（2026-11-27，Android v1.8.6）
@@ -363,54 +365,54 @@
 - **保险箱去掉指纹勾选**：删除 `activity_vault.xml` 的 `cbVaultBio`/`btnVaultBio` 与 `VaultActivity` 的 `cbVaultBioListener/refreshBio/doBioUnlock`；`promptUnlock()` 改为 `if (bioAvailable()) bioUnlockThenFallBack() else showPasswordSheet()`；密码解锁成功后只要 `bioAvailable()` 就无条件 `BiometricGate.saveSecret(KEY_VAULT_PW, pw)`（保存失败只影响下次指纹入口，不影响本次解锁）。`lockNow()` 不再清密钥；仅「修改保险箱密码」与 `onResume` 检测到设置里关闭生物识别时才 `clearSecret`。
 - **设备图标不可见的真因**：`bg_sheet_tile.xml` 的 layer-list `<item android:alpha="0.12">` 在真机上不生效，圆底被渲染成**不透明 `lPrimary` 实心圆**，行图标又被 tint 成同一 `lPrimary` → 同色隐形（真机像素采样：圆盘中心 `#2E7D6B` = `t_mono_primary`）。修复：`ScreenUi.iconTile` 改用 `GradientDrawable` 把 12% alpha 直接乘进 ARGB 生成圆底（`tileTintBackground`），图标加 `imageTintList` + `setColorFilter(SRC_IN)` 双保险（`tintGlyph`），图标尺寸限制为 `min(icon_lg, tileSize-8dp)`；`Sheet.iconTile` 图标 20→24dp、`tileSizeDp=34`。该修复同时覆盖所有用 `Sheet.row` 的弹窗。
 - **设备图标重做**：`ic_device_phone` / `ic_device_desktop` 改为实心形状 + `fillType="evenOdd"` 镂空（纯描边在 24dp 下会发虚），新建 `ic_device_unknown`（加粗问号 + 实心圆点）。`devicePlatform()`：空 UA → 未知设备；`python|curl|wget|go-http|libwww|java/` → 「命令行/脚本」；去掉易误判的 `pc` 子串；`okhttp` 保留在 Android 侧（本 App 自身 UA 就是 okhttp，归脚本会把本机标错）。
-- **版本**：Android `versionCode` 15 / `versionName` 1.8.6；产物 `release/linNas-1.8.6-debug.apk`（附 SHA-256）。
+- **版本**：Android `versionCode` 15 / `versionName` 1.8.6；产物 `release/linNasPro-1.8.6-debug.apk`（附 SHA-256）。
 - **验证**：`:app:compileDebugKotlin --rerun-tasks`（全量重编，仅既有 deprecation 警告）、`:app:testDebugUnitTest`（15 个单测）、`:app:assembleDebug` 均 BUILD SUCCESSFUL。
 
 ### M13.7 Android v1.8.7 更新包版本核对、指纹登录可用与应用内图片浏览（2026-11-27，Android v1.8.7）
 用户反馈（m01654）：应用内更新下载完却装成上个版本的包；退出登录后点指纹登录报「还没有保存登录信息」；媒体页点图片不能浏览（只能外部打开）；添加存储库选完磁盘没有后续且列表闪烁。
-- **更新包装成旧版**：`VersionCheckActivity.downloadApk()` 原固定写 `cacheDir/linnas-update.apk`（跨版本同名，安装器可能复用同一 content URI 的旧包），`installApk()` 也从不校验包内版本。改为按版本命名 `linnas-update-<code>-<name>.apk`，并新增 `readApkInfo()`（`PackageManager.getPackageArchiveInfo`）在打开安装器前校验包名与 `versionCode == expected.code`（服务端未给 code 时退化为比 `versionName`）；不符则删包 + `Sheet("安装包版本不符")` + 「再次检查」。安装返回后 `cleanCachedUpdateApks()` 清理旧包；未知来源授权弹窗改走 `installPermissionLauncher`，授权返回自动继续安装。
-- **退出登录后指纹登录失效**：根因是 `LinNasClient.logout()` 的 `finally` 里 `Prefs.clearSession(); Prefs.clearSessionMeta()` 把身份信息全删，且从未保存过账号密码。新增 `Prefs.saveBioCredentials/loadBioCredentials/hasBioCredentials/clearBioCredentials`（用 `BiometricGate.saveSecret` 加密存 `bio_user`/`bio_pass`）与 `clearSessionToken()`（只清 token，保留身份与指纹凭据）；`logout()` 只 `clearSessionToken()`。密码登录成功且生物识别开启时保存凭据；`doBioAuth()` 指纹通过后先用 `enterWithSession(silent=true)` 试旧 token，失败再用保存的账号密码 `login()` 换新 token 进入；401 清凭据提示重登，网络异常不清凭据。
-- **应用内图片浏览**：新增 `ImageActivity`（`ViewPager2` + 自绘 `ZoomableImageView`：双指 1x–5x、双击 2.5x/复原、放大时不拦截横向滑动），Coil 加载、点击切换顶/底栏、顶栏显示文件名与 `i / n`，支持保存到下载目录（SAF）、分享（FileProvider）、详情（`Sheet.keyValue`）；`AndroidManifest.xml` 注册（`exported=false`、`Theme.LinNas`）。`MainActivity` 新增 `openImageGallery()`/`openOfflineGallery()`，媒体页点图、文件页点图、离线缓存点图都进应用内浏览，不再依赖外部查看器打不开 http。
+- **更新包装成旧版**：`VersionCheckActivity.downloadApk()` 原固定写 `cacheDir/linnaspro-update.apk`（跨版本同名，安装器可能复用同一 content URI 的旧包），`installApk()` 也从不校验包内版本。改为按版本命名 `linnaspro-update-<code>-<name>.apk`，并新增 `readApkInfo()`（`PackageManager.getPackageArchiveInfo`）在打开安装器前校验包名与 `versionCode == expected.code`（服务端未给 code 时退化为比 `versionName`）；不符则删包 + `Sheet("安装包版本不符")` + 「再次检查」。安装返回后 `cleanCachedUpdateApks()` 清理旧包；未知来源授权弹窗改走 `installPermissionLauncher`，授权返回自动继续安装。
+- **退出登录后指纹登录失效**：根因是 `LinNasProClient.logout()` 的 `finally` 里 `Prefs.clearSession(); Prefs.clearSessionMeta()` 把身份信息全删，且从未保存过账号密码。新增 `Prefs.saveBioCredentials/loadBioCredentials/hasBioCredentials/clearBioCredentials`（用 `BiometricGate.saveSecret` 加密存 `bio_user`/`bio_pass`）与 `clearSessionToken()`（只清 token，保留身份与指纹凭据）；`logout()` 只 `clearSessionToken()`。密码登录成功且生物识别开启时保存凭据；`doBioAuth()` 指纹通过后先用 `enterWithSession(silent=true)` 试旧 token，失败再用保存的账号密码 `login()` 换新 token 进入；401 清凭据提示重登，网络异常不清凭据。
+- **应用内图片浏览**：新增 `ImageActivity`（`ViewPager2` + 自绘 `ZoomableImageView`：双指 1x–5x、双击 2.5x/复原、放大时不拦截横向滑动），Coil 加载、点击切换顶/底栏、顶栏显示文件名与 `i / n`，支持保存到下载目录（SAF）、分享（FileProvider）、详情（`Sheet.keyValue`）；`AndroidManifest.xml` 注册（`exported=false`、`Theme.LinNasPro`）。`MainActivity` 新增 `openImageGallery()`/`openOfflineGallery()`，媒体页点图、文件页点图、离线缓存点图都进应用内浏览，不再依赖外部查看器打不开 http。
 - **添加存储库逐级浏览**：`showAddLibrary()` 重做为单个 `Sheet`——顶部面包屑 + 目录行容器，`reload()` 用 `seq` 版本号 + `isShowing()` 三重校验丢弃过期回调，整体重建行容器（不再逐行异步 addView，消除闪烁）；空路径列磁盘、非空先「.. 返回上一级」再列子目录，末尾固定「✓ 就选这个目录」；名称随目录自动填（盘符根填「C盘」）；选中即 `client.addLibrary()` 并 `connectAndLoad(silent=true)`。
-- **版本**：Android `versionCode` 16 / `versionName` 1.8.7；产物 `release/linNas-1.8.7-debug.apk`（附 SHA-256）。
+- **版本**：Android `versionCode` 16 / `versionName` 1.8.7；产物 `release/linNasPro-1.8.7-debug.apk`（附 SHA-256）。
 - **验证**：`:app:compileDebugKotlin`（仅 VersionCheckActivity 两处 `versionCode` deprecation 警告）、`:app:testDebugUnitTest`（15 个单测）、`:app:assembleDebug` 均 BUILD SUCCESSFUL。
 
 ### M13.8 Android v1.8.8 服务器自定义名展示、GIF 动图与手动路径弹层统一（2026-11-27，Android v1.8.8）
 配合服务端 1.8.1 新增「服务器自定义显示名」（`server/config.go` 的 `ServerName` + `Config.DisplayName()`，`GET /api/health` 已回传 `name`），手机端把名称接到各处展示，并补齐两处遗留。
-- **名称替代 IP 展示**：`LinNasClient` 新增 `serverName()`（读 `/api/health` 的 `name`）与 `Prefs.setServerName(baseUrl,name)/serverNameFor(baseUrl)`（按 baseUrl 绑定缓存，换地址自动失效，明文非敏感）；`ServerConfig.host()` 与 `ServerConfig.displayLabel()`（优先「自定义名 · host」，无名字退化为 host）。`MainActivity.loadAfterAuth()` 拉取并缓存名称，`bindSettings()` 的设置页「服务器」行与 `LoginActivity` 登录页服务器栏都改用 `displayLabel()`；局域网发现选中服务器时顺便缓存其广播名。
+- **名称替代 IP 展示**：`LinNasProClient` 新增 `serverName()`（读 `/api/health` 的 `name`）与 `Prefs.setServerName(baseUrl,name)/serverNameFor(baseUrl)`（按 baseUrl 绑定缓存，换地址自动失效，明文非敏感）；`ServerConfig.host()` 与 `ServerConfig.displayLabel()`（优先「自定义名 · host」，无名字退化为 host）。`MainActivity.loadAfterAuth()` 拉取并缓存名称，`bindSettings()` 的设置页「服务器」行与 `LoginActivity` 登录页服务器栏都改用 `displayLabel()`；局域网发现选中服务器时顺便缓存其广播名。
 - **图库支持 GIF 动图**：`ImageActivity` 原先交给 Coil，动图只显示首帧。新增 `isGifUrl()` 判定 + `fetchBytes()`（http 走含 token 的 URL，本地读文件）+ `decodeAnimated()`：API 28+ 用 `ImageDecoder` 解成 `AnimatedImageDrawable`，旧版本退回 `android.graphics.Movie` 的 `MovieDrawable` 逐帧绘制；缩放/双击/翻页/保存/分享逻辑不变。
 - **添加存储库「手动输入路径」统一弹层**：`MainActivity.showAddLibrary()` 里该兜底入口原为裸 `AlertDialog` + 独立输入框，改为 `Sheet` + `input()` + `onEnter`（回车即进入），与其余弹层一致；至此该页面弹层全部走 `Sheet`。
-- **版本**：Android `versionCode` 17 / `versionName` 1.8.8；产物 `release/linNas-1.8.8-debug.apk`（附 SHA-256）。
+- **版本**：Android `versionCode` 17 / `versionName` 1.8.8；产物 `release/linNasPro-1.8.8-debug.apk`（附 SHA-256）。
 - **验证**：`:app:compileDebugKotlin`、`:app:testDebugUnitTest`（15 个单测）、`:app:assembleDebug` 均 BUILD SUCCESSFUL。
 
 ### M13.10 Android v1.8.10 GIF 动图与添加存储库弹层修复（2026-11-27，Android v1.8.10）
 真机反馈两个「装了新版还是没有」的问题，均定位为真实缺陷：
 - **GIF 仍只显示第一帧**：`ImageActivity.decodeAnimated()` 用 `ImageDecoder` 拿到的 `AnimatedImageDrawable` **不会自动播放**，必须显式 `start()`；之前只 `setImageDrawable`，所以停在首帧。现在判定为 `AnimatedImageDrawable` 时设 `repeatCount = REPEAT_INFINITE` 并 `start()`；API 28 以下的 `Movie` 兜底路径不变。
 - **「手动输入路径」看不到**：`ScreenScaffold.Sheet` 的内容区是 `WRAP_CONTENT` 的 `NestedScrollView`，且 `show()` 直接 `STATE_EXPANDED`；「添加存储库」的目录列表一多，弹层被撑得比屏幕还高，底部按钮区（手动输入路径 / 添加为存储库）被挤出屏幕。新增私有 `SheetScrollView`（`NestedScrollView` 子类，`onMeasure` 用 `AT_MOST` 把高度限制在屏幕 58%，超出则内部滚动），保证底部按钮始终可见。
-- **版本**：Android `versionCode` 19 / `versionName` 1.8.10；产物 `release/linNas-1.8.10-debug.apk`（附 SHA-256）。
+- **版本**：Android `versionCode` 19 / `versionName` 1.8.10；产物 `release/linNasPro-1.8.10-debug.apk`（附 SHA-256）。
 - **验证**：`:app:compileDebugKotlin`、`:app:testDebugUnitTest`（15 个单测）、`:app:assembleDebug` 均 BUILD SUCCESSFUL。
 
 ### M13.15 Android v1.8.15 无选集时收起选集区（2026-11-27，Android v1.8.15）
 
 M13.14 把选集挪成独立滚动区后，episodeArea 恒占 layout_weight=1，单集视频也会空出半屏。
 
-- 修复：E:\linNas\android\app\src\main\java\com\linnas\app\PlayerActivity.kt 新增 private fun applyEpisodeAreaVisibility() —— episodeArea.visibility = if (!isLandscape() && playlist.isNotEmpty()) View.VISIBLE else View.GONE，并在 
+- 修复：E:\LinNasPro\android\app\src\main\java\com\linnas\app\PlayerActivity.kt 新增 private fun applyEpisodeAreaVisibility() —— episodeArea.visibility = if (!isLandscape() && playlist.isNotEmpty()) View.VISIBLE else View.GONE，并在 
 efreshEpisodes() 末尾调用。
 - 效果：单集/无选集 → 详情区独占整屏；多集 → 上下分栏，滑动选集只动下方列表。
-- 验证：:app:testDebugUnitTest 15/15、:app:assembleDebug BUILD SUCCESSFUL；产物 `release/linNas-1.8.15-debug.apk`。
+- 验证：:app:testDebugUnitTest 15/15、:app:assembleDebug BUILD SUCCESSFUL；产物 `release/linNasPro-1.8.15-debug.apk`。
 ### M13.14 Android v1.8.14 选集改为独立滚动区（2026-11-27，Android v1.8.14）
 
 上一版把选集列表改成固定高度后能滑了，但它是详情 ScrollView 的一部分：往下滑选集时整页跟着动，标题与简介被顶到视频下面遮住。
 
 - 根因：
 v_episodes 与标题/简介同处 contentScroll（ScrollView，:505）内，滚动方向必然共享。
-- 修复：E:\linNas\android\app\src\main\res\layout\activity_player.xml 把选集段落（	v_episode_header/tn_prev_p/tn_next_p + 
+- 修复：E:\LinNasPro\android\app\src\main\res\layout\activity_player.xml 把选集段落（	v_episode_header/tn_prev_p/tn_next_p + 
 v_episodes）移出 contentScroll，改为其兄弟 LinearLayout android:id="@+id/episodeArea"（layout_height=0dp + layout_weight=1）；
 v_episodes 改 0dp + weight=1 + 
 estedScrollingEnabled=true，自己滚自己的。contentScroll 只保留标题/简介/进度/操作。
-- E:\linNas\android\app\src\main\java\com\linnas\app\PlayerActivity.kt：新增 private lateinit var episodeArea: View 并在 onCreate 绑定；
+- E:\LinNasPro\android\app\src\main\java\com\linnas\app\PlayerActivity.kt：新增 private lateinit var episodeArea: View 并在 onCreate 绑定；
 efreshEpisodes() 去掉动态设高度的逻辑（布局已定高）；updateVideoSize() 横屏把 episodeArea 一起 GONE，竖屏 VISIBLE。
-- 验证：:app:testDebugUnitTest 15/15、:app:assembleDebug BUILD SUCCESSFUL；产物 `release/linNas-1.8.14-debug.apk`。
+- 验证：:app:testDebugUnitTest 15/15、:app:assembleDebug BUILD SUCCESSFUL；产物 `release/linNasPro-1.8.14-debug.apk`。
 ### M13.13 Android v1.8.13 竖屏详情页选集列表可滚动（2026-11-27，Android v1.8.13）
 
 v1.8.12 只修了竖屏的**底部弹层**选集，用户实际用的是详情页里的**内联**选集列表，仍然只能看到前 5 集：
@@ -420,7 +422,7 @@ v_episodes 在 contentScroll（普通 ScrollView + illViewport）里是 layout_
 estedScrollingEnabled=false 又拒绝自己滚动，于是第 6 集之后完全够不到。
 - 修复：
 efreshEpisodes() 里超过 5 集时给列表设固定高度 min(屏高*0.55, dp(68)*集数) 并开启自身滚动（isNestedScrollingEnabled = true），5 集以内仍用 wrap_content；打开时 scrollToPosition(playIdx) 对齐正在播放的一集。
-- 验证：:app:testDebugUnitTest 15/15、:app:assembleDebug BUILD SUCCESSFUL；产物 `release/linNas-1.8.13-debug.apk`。
+- 验证：:app:testDebugUnitTest 15/15、:app:assembleDebug BUILD SUCCESSFUL；产物 `release/linNasPro-1.8.13-debug.apk`。
 ### M13.12 Android v1.8.12 保险箱/指纹与播放器选集修复（2026-11-27，Android v1.8.12）
 
 修复一组真机反馈：
@@ -429,12 +431,12 @@ efreshEpisodes() 里超过 5 集时给列表设固定高度 min(屏高*0.55, dp(
 - **媒体**：文件夹模式切到图片/音乐/视频时回到根目录（避免留在旧目录显示空白）；文件夹模式下选集只取**当前文件夹**的视频（不再跨目录串台）；全部模式选集仍为整个类型。
 - **播放器**：镜像翻转生效（PlayerView 改 	exture_view，scaleX=-1 真正翻转画面）；竖屏选集弹层可滚动（高度按屏高 62% 封顶、skipCollapsed 展开到位），打开即滚动到正在播放的一集，播放中的条目加粗显示。
 
-构建：:app:testDebugUnitTest 15/15、:app:assembleDebug BUILD SUCCESSFUL；产物 `release/linNas-1.8.12-debug.apk`。
+构建：:app:testDebugUnitTest 15/15、:app:assembleDebug BUILD SUCCESSFUL；产物 `release/linNasPro-1.8.12-debug.apk`。
 ### M13.11 添加存储库路径自动创建与新建文件夹（2026-11-27，服务端 1.8.3 + Android 1.8.11）
 用户反馈「手动输入路径」只是跳转，服务端并不会创建目录；且希望能在添加存储库界面直接新建文件夹。本轮：
 - **服务端**：`POST /api/libs`（`handleAddLib`）对不存在的绝对路径改为 `os.MkdirAll` 自动创建（非绝对路径/文件路径仍 400）；新增 `POST /api/fs/mkdir`（`handleFsMkdir`，`fsops.go`）按电脑绝对路径创建目录（MkdirAll 补建父目录、拒绝盘符根），仅管理员（`authorize` 拦截）；新增 `fsops_mkdir_test.go`，`go test ./...`/`go vet ./...` 全绿。
-- **Android**：`LinNasClient.fsMkdir(path)`；「添加存储库」的「手动输入路径」改为**先在服务端创建目录再进入**（标题与副文案注明「不存在时会自动创建」，主按钮「创建并进入」，校验绝对路径）；新增**「新建文件夹」**入口，在当前浏览位置下按名称创建目录（校验非法字符），成功后刷新列表。
-- **版本**：服务端 `const Version = "1.8.3"`（`server/config.go`），产物 `server/linNas-server.exe` 13,674,496B（SHA-256 `d5a18beb…467c2c0`）；Android `versionCode` 20 / `versionName` 1.8.11，产物 `release/linNas-1.8.11-debug.apk` 11,142,985B（SHA-256 `79914d7d…ac37b`）。
+- **Android**：`LinNasProClient.fsMkdir(path)`；「添加存储库」的「手动输入路径」改为**先在服务端创建目录再进入**（标题与副文案注明「不存在时会自动创建」，主按钮「创建并进入」，校验绝对路径）；新增**「新建文件夹」**入口，在当前浏览位置下按名称创建目录（校验非法字符），成功后刷新列表。
+- **版本**：服务端 `const Version = "1.8.3"`（`server/config.go`），产物 `server/linNasPro-server.exe` 13,674,496B（SHA-256 `d5a18beb…467c2c0`）；Android `versionCode` 20 / `versionName` 1.8.11，产物 `release/linNasPro-1.8.11-debug.apk` 11,142,985B（SHA-256 `79914d7d…ac37b`）。
 - **验证**：`:app:compileDebugKotlin`、`:app:testDebugUnitTest`（15 个单测）、`:app:assembleDebug` 均 BUILD SUCCESSFUL。
 
 ### M13.9 Android v1.8.9 服务器名称与 IP 同时展示（2026-11-27，Android v1.8.9）
@@ -442,7 +444,7 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **设置页「当前服务器」行**：`activity_main.xml` 新增 `setServerAddr`（次级色小字，默认 gone）；`MainActivity.bindSettings()` 里 `setServer` 显示自定义名（无名称时退回 host，都没有显示「未连接」），`setServerAddr` 单独显示 `ServerConfig.host()`（含端口），名称为空时自动隐藏该行。
 - **登录页服务器栏**：`activity_login.xml` 的 `tvServer` 由 `maxLines=1` 放宽到 2，`ServerConfig.displayLabel()` 的「名 · 地址」在长名称下不被截断。
 - 局域网发现列表继续显示「名 · ip」，点击连接时缓存该名称，随后设置页与登录页自动带出。
-- **版本**：Android `versionCode` 18 / `versionName` 1.8.9；产物 `release/linNas-1.8.9-debug.apk`（附 SHA-256）。
+- **版本**：Android `versionCode` 18 / `versionName` 1.8.9；产物 `release/linNasPro-1.8.9-debug.apk`（附 SHA-256）。
 - **验证**：`:app:compileDebugKotlin`、`:app:testDebugUnitTest`（15 个单测）、`:app:assembleDebug` 均 BUILD SUCCESSFUL。
 
 ### M14 Web UI 总览页与侧栏分组重构（2026-11-26，服务端 1.7.0）
@@ -513,7 +515,7 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **图片上一张 / 下一张**：`buildPlaylist` 图片单独成组（`kind==="image"`），左右按钮与 `ArrowLeft/ArrowRight` 在同组图片间切换；非视频隐藏倍速与画中画。
 - **音乐音量记忆**：`linnas_music_vol` 存本机（首次默认 70%），`applyMusicVolume()` 统一应用到音频元素、滑块与百分比，进入播放器即恢复。
 - **音乐播放器增强**：均衡器律动（7 条，播放时 `.on`）、睡眠定时（0/15/30/60 分钟，到点暂停）、静音、收藏筛选（`linnas_music_favs`）、列表扩展名徽标。
-- **服务器自定义名称**：`Config.ServerName`（`serverName`）+ `Config.DisplayName()`（空回退 LinNAS）；`/api/health` 返回 `name`，`/api/settings` 可读写（trim + 40 字上限，仅管理员）；UI 应用到标题、品牌、锁屏与扫码说明。
+- **服务器自定义名称**：`Config.ServerName`（`serverName`）+ `Config.DisplayName()`（空回退 LinNasPro）；`/api/health` 返回 `name`，`/api/settings` 可读写（trim + 40 字上限，仅管理员）；UI 应用到标题、品牌、锁屏与扫码说明。
 - **移除总览「规划中」占位卡**（M14–M16 功能均已交付）。
 - **侧边栏选中态**：`.lib-item.active` 改用左侧 3px 竖条（`::before`），不再被圆角挤压。
 - **验证**：`go test ./...` / `go vet` / `go build` 全绿；`node --check app.js` 通过；隔离实例（独立 DataDir 与端口）实测磁盘健康容量、服务器改名、图片上一张/下一张与左右键、音乐音量恢复 35%、设置页服务器名称保存、总览无占位卡、侧栏选中竖条；`LINNAS_QUIET=1` 启动验证控制台隐藏且写入 `linnas.log`；已构建并部署到本机 52700。
@@ -530,12 +532,12 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 
 ### M19 开机自启指向旧版本修复（2026-11-27，服务端 1.8.4）
 > 状态：已修复、测试并部署到本机 52700。用户反馈「开机自启动后，托盘里打开的还是 1.7.0 版本」。
-- **根因**：启动文件夹 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\linNas-autostart.vbs` 里写的是绝对路径 `"E:\linNas\server\linNas.exe" -tray`（1.7.0 时代的文件名），后续构建产物改名为 `linNas-server.exe` 后脚本从未更新 → 每次登录都拉起旧 exe；旧 exe 又占住 52700，新版启动时绑定失败且（托盘模式）没有控制台可看，用户只看到托盘里还是旧版本。
+- **根因**：启动文件夹 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\linNasPro-autostart.vbs` 里写的是绝对路径 `"E:\LinNasPro\server\linNasPro.exe" -tray`（1.7.0 时代的文件名），后续构建产物改名为 `linNasPro-server.exe` 后脚本从未更新 → 每次登录都拉起旧 exe；旧 exe 又占住 52700，新版启动时绑定失败且（托盘模式）没有控制台可看，用户只看到托盘里还是旧版本。
 - **修复**：`server/autostart.go` 拆出纯函数 `autostartScript` / `autostartExeFromScript` / `autostartTargetAt` / `autostartSetAt`，新增 `samePath`、`autostartStaleTarget`、`autostartHeal`；`main.go` 启动时若已启用自启且脚本指向别处，就用当前 exe 重写并记日志「开机自启原指向旧版本 X，已更新为 Y」。
 - **可观测**：`GET /api/autostart` 增加 `target`（脚本当前指向）与 `stale`（是否指向别的 exe）；`POST /api/autostart` 也回 `target`。
-- **端口占用**：`net.Listen` 失败且处于托盘 / 静默启动时改为弹窗提示「已有一个 linNas 在运行（可能是升级前的旧版本），请先在托盘退出或结束旧进程」，不再无声退出。
-- **测试**：新增 `server/autostart_test.go`——`TestAutostartScriptRoundTrip`、`TestAutostartExeFromScriptLegacy`（解析旧版 `linNas.exe` 脚本）、`TestAutostartExeFromScriptInvalid`、`TestSamePath`、`TestAutostartSetAtAndTarget`（开启 / 改写 / 关闭）、`TestAutostartSetAtRejectsEmpty`。
-- **验证**：把启动脚本改回旧路径后启动新 exe → 脚本被改写为 `linNas-server.exe`、日志出现自愈记录、`/api/autostart` 返回 `stale:false`；本机旧 `linNas.exe` 已改名 `linNas.exe.old-1.7.0.bak`，52700 现由 `linNas-server.exe` 提供服务（`/api/health` = 1.8.4）；`go test ./...` / `go vet` / `node --check` 全绿。
+- **端口占用**：`net.Listen` 失败且处于托盘 / 静默启动时改为弹窗提示「已有一个 LinNasPro 在运行（可能是升级前的旧版本），请先在托盘退出或结束旧进程」，不再无声退出。
+- **测试**：新增 `server/autostart_test.go`——`TestAutostartScriptRoundTrip`、`TestAutostartExeFromScriptLegacy`（解析旧版 `linNasPro.exe` 脚本）、`TestAutostartExeFromScriptInvalid`、`TestSamePath`、`TestAutostartSetAtAndTarget`（开启 / 改写 / 关闭）、`TestAutostartSetAtRejectsEmpty`。
+- **验证**：把启动脚本改回旧路径后启动新 exe → 脚本被改写为 `linNasPro-server.exe`、日志出现自愈记录、`/api/autostart` 返回 `stale:false`；本机旧 `linNasPro.exe` 已改名 `linNasPro.exe.old-1.7.0.bak`，52700 现由 `linNasPro-server.exe` 提供服务（`/api/health` = 1.8.4）；`go test ./...` / `go vet` / `node --check` 全绿。
 
 ### M22 跨设备播放进度与分享链接增强（2026-11-27，服务端 1.8.5）
 > 状态：已实现、测试通过；版本由 1.8.4 升至 **1.8.5**。
@@ -543,7 +545,7 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 **跨设备播放进度（BL-013）**
 - **服务端**：新增 `server/playback.go`——`playbackStore` 按账号保存到 `DataDir/playback.json`（`.tmp` 写入后 `os.Rename` 原子替换）；`playbackUserKey` 按 `UserID`（多用户）或 `guest`（开放模式）隔离；每账号上限 1000 条，进度 <3 秒或距结尾 <3 秒自动删除；`GET /api/playback?vpath=`、`POST /api/playback`、`GET /api/playback/recent?limit=`；`authorize` 放行 `/api/playback*`（viewer 也可读写自己的进度）。
 - **Web**：`openPreviewSrc` 打开时取「服务端 / 本地 localStorage 中较新且可续播」的位置；播放中每 10s 回写，`pause`、关闭播放器时强制回写，`ended` 上报 0 清除；仅同步 `/libN/...` 虚拟路径。
-- **Android**：`LinNasClient.getPlayback/putPlayback`（秒 ↔ 毫秒换算）；`PlayerActivity` 启动时远端恢复（远端更大才 seek）、播放中每 15s、暂停 / `onStop` / `onDestroy` / 播放失败时同步，播完上报 0。
+- **Android**：`LinNasProClient.getPlayback/putPlayback`（秒 ↔ 毫秒换算）；`PlayerActivity` 启动时远端恢复（远端更大才 seek）、播放中每 15s、暂停 / `onStop` / `onDestroy` / 播放失败时同步，播完上报 0。
 - **测试**：`server/playback_test.go`（账号隔离、持久化、边界删除、validPath、handlers）。
 
 **分享链接增强（BL-017）**
@@ -563,3 +565,13 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
   - `server/ui/dist/app.js`（`showTrash()` 之后）：`NAV_MOBILE_MAX=899`、`navIsMobile()`、`navSetOpen(open)`、`navClose()`、`navToggle()`；`#btn-nav` 切换、`#nav-mask` 点击收起、`#sidebar` 委托点击任一条目后自动收起、Escape 关闭、`resize` 到宽屏自动复位。
 - **实测**：390×844 移动视口下——点 `#btn-nav` 抽屉打开（transform→none、遮罩显示、body 锁滚动、按钮图标变 ×）；点侧栏条目 / 遮罩 / 按 ESC 均自动收起；切到 1440×900 宽屏——汉堡按钮隐藏、侧栏恢复 sticky 常驻、抽屉状态清空。截图 `shots/v1.8.5-mobile-sidebar.png`。
 - **部署**：`go build` 后停旧实例换包，`/api/health`=1.8.5，线上 `/ui/*` 校验 `nav-toggle`/`sidebar.open`/`btn-nav`/`navSetOpen` 全部命中。
+### M23 品牌改名 LinNasPro(2026-11-28,服务端 1.8.6 / Android 1.8.16)
+
+- **改名范围**(用户确认:品牌+产物名一起改;数据目录与环境变量不动;Android 包名同步改):
+  - 服务端:默认显示名/托盘/配对页/分享页/WebDAV realm/热点默认 SSID 与密码前缀改 LinNasPro;二进制 `linNas-server.exe` → `linNasPro-server.exe`(ci.yml/release.yml/release.ps1 同步);APK 产物 `linNas-<ver>-*.apk` → `linNasPro-<ver>-*.apk`,`app_update.go` 扫描新前缀并兼容旧 `linnas-`;自启脚本改名 `linNasPro-autostart.vbs` 并新增 `autostartMigrateLegacy` 启动时自动迁移/清理改名前的 `linNas-autostart.vbs`(单测覆盖);启动/停止/安装/卸载自启/防火墙放行 bat 全部改名,防火墙规则 `linNas` → `LinNasPro`(放行脚本顺带删除旧规则名);`module linNas` → `module linNasPro`;`assets/linnas.ico` → `linNasPro.ico`。
+  - Android:桌面名/登录页/顶栏/设置/崩溃页等全部文案改 LinNasPro;包名 `com.linnas.app` → `com.linnaspro.app`(main/test/androidTest 三处目录 + namespace/applicationId + proguard keep 规则 + settings.gradle rootProject);类 `LinNasApp`/`LinNasClient` → `LinNasProApp`/`LinNasProClient`,主题族 `Theme.LinNas*` → `Theme.LinNasPro*`;versionCode 24 → 25;下载目录 `Download/linNas` → `Download/linNasPro`;更新包缓存 `linnas-update-*` → `linnaspro-update-*`。
+  - Web 管理端:标题/侧栏/登录页/健康兜底名同步;拖拽 MIME `application/x-linnas-vpaths` → `application/x-linnaspro-vpaths`;`npm run build:embed` 已把新品牌产物输出到 `server/ui/dist`。
+  - 文档:全部 .md 与 shots 预览页按「品牌/产物名/包名」映射替换;`docs/screenshots/linnas-icon.png` 改名 `linNasPro-icon.png`。
+- **兼容不变(零迁移)**:数据目录 `linnas-data`、`.linNasTrash`/`.linNasVault`、`linnas.log`、备份前缀 `linNas-data-*`、全部 `LINNAS_*` 环境变量、mDNS 服务类型 `_linnas._tcp.`、UDP 魔数 `LINNAS_DISCOVER`、配对 scheme `linnas://`、Android SharedPreferences(`linnas`/`linnas_ui`/… )与生物识别 Keystore alias(`linnas_bio_key`/`linnas_cred_*`)、三端 localStorage 键(`linnas_token`/`linnas_pos:` 等)、签名 keystore(`linnas-release.jks`/`keyAlias=linnas`)——存储库路径/索引/账号/分享/会话/主题偏好全部无缝沿用。
+- **迁移说明**:同机升级先退出旧实例再启动新 exe(端口 52700 占用已有弹窗指引);旧自启脚本由启动迁移逻辑接管;防火墙跑一次新放行脚本即自动清理旧规则;Android 需卸载重装一次(旧 App 可先连新服务端验证再迁移);确认新服务正常后手动删除旧 exe。并行体验/副实例设 `LINNAS_NO_AUTOSTART=1` 跳过自启迁移与自愈,防止副实例改写正式实例的自启脚本。
+- **实测**:`go test ./...`(含新增 autostart 迁移与 findAPK 新旧前缀用例)、`go vet ./...`、`go build` 全绿;Web 端 Vitest 29 单测 + `npm run build`(vue-tsc)通过;`gradlew :app:testDebugUnitTest :app:assembleDebug` 全绿。

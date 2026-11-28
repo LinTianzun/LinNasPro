@@ -1,12 +1,18 @@
-# LinNas 设计系统（Design System）
+# LinNasPro 设计系统（Design System）
 
-> 本文件是 `com.linnas.app`（Kotlin 原生 Android，模块 `android/app`）的视觉规范。
+> 本文件是 `com.linnaspro.app`（Kotlin 原生 Android，模块 `android/app`）的视觉规范。
 > 所有界面统一走这套 tokens，目的是解决“很多界面样式简陋、各自为政”的问题。
 >
-> **重要前提：本项目没有 Jetpack Compose。** 界面全部是 **XML 布局 + 代码动态生成视图**
-> （`LayoutInflater` / `View` 构造 / `LinearLayout.addView`）。因此规范以
-> **`res/values/` 资源（dimens / styles / drawable / attrs）** 为唯一落点，
-> 不用 Compose 的 `MaterialTheme`、`Modifier` 等概念。新增页面一律按下面的“页面骨架”套用。
+> **界面主体：XML 布局 + 代码动态生成视图**
+> （`LayoutInflater` / `View` 构造 / `LinearLayout.addView`）。规范以
+> **`res/values/` 资源（dimens / styles / drawable / attrs）** 为落点，
+> 新增页面默认按下面的“页面骨架”套用。
+>
+> **Compose 试点（2026-11-28 起）**：渐进式现代化已引入 Jetpack Compose，WolActivity 为首个试点页。
+> Compose 侧的主题由 `compose/LinNasTheme.kt`（运行时从当前 XML 主题属性解析）与
+> `compose/LinNasComposeTheme.kt`（六主题显式映射表，可 JVM 单测）提供，语义色与本文
+> 及 `colors.xml` **同源**。Compose 页面使用 `MaterialTheme` / `Modifier`，但色值仍以
+> 本文件的 10 个语义 token 为准，不另起一套色板。
 
 ---
 

@@ -8,10 +8,11 @@ import LnChip from '@/components/ui/LnChip.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
-import LnMenu, { type MenuItem } from '@/components/ui/LnMenu.vue'
+import { type MenuItem } from '@/components/ui/LnMenu.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnSelect from '@/components/ui/LnSelect.vue'
 import Breadcrumb from './Breadcrumb.vue'
 import FileEntry from './FileEntry.vue'
 import SelectionBar from './SelectionBar.vue'
@@ -40,29 +41,49 @@ watch(
 )
 
 // ---------- 工具栏 ----------
-const sortMenuOpen = ref(false)
-const names: Record<string, string> = { name: '名称', size: '大小', time: '时间' }
-const sortLabel = computed(() => `${names[store.sortKey]} ${store.sortDir === 'asc' ? '↑' : '↓'}`)
-const sortItems = computed<MenuItem[]>(() =>
-  (['name', 'size', 'time'] as const).flatMap((k) => [
-    { key: `${k}-asc`, label: `${names[k]} 升序`, icon: store.sortKey === k && store.sortDir === 'asc' ? 'check' : '' },
-    { key: `${k}-desc`, label: `${names[k]} 降序`, icon: store.sortKey === k && store.sortDir === 'desc' ? 'check' : '' },
-  ]),
-)
-
-function onSort(key: string) {
-  const [k, d] = key.split('-') as ['name' | 'size' | 'time', 'asc' | 'desc']
-  store.setPrefs({ sortKey: k, sortDir: d })
+const sortOptions = [
+  { value: 'name', label: '名称' },
+  { value: 'size', label: '大小' },
+  { value: 'time', label: '时间' },
+]
+function toggleSortDir() {
+  store.setPrefs({ sortDir: store.sortDir === 'asc' ? 'desc' : 'asc' })
 }
 
-const FILTERS: { key: 'all' | 'video' | 'image' | 'audio' | 'doc' | 'archive'; label: string }[] = [
+const FILTERS: { key: 'all' | 'folder' | 'video' | 'image' | 'audio' | 'doc' | 'archive' | 'other'; label: string }[] = [
   { key: 'all', label: '全部' },
+  { key: 'folder', label: '文件夹' },
   { key: 'video', label: '视频' },
   { key: 'image', label: '图片' },
   { key: 'audio', label: '音频' },
   { key: 'doc', label: '文档' },
   { key: 'archive', label: '压缩包' },
+  { key: 'other', label: '其他' },
 ]
+
+// ---------- 全选 / 半选 ----------
+const selectAllRef = ref<HTMLInputElement | null>(null)
+const allSelected = computed(() => {
+  const vps = store.viewEntries
+  return vps.length > 0 && vps.every((e) => store.selected.has(store.joinPath(e.name)))
+})
+const someSelected = computed(() => {
+  const vps = store.viewEntries
+  return vps.some((e) => store.selected.has(store.joinPath(e.name))) && !allSelected.value
+})
+watch([allSelected, someSelected], () => {
+  if (selectAllRef.value) selectAllRef.value.indeterminate = someSelected.value
+}, { immediate: true })
+
+function onCtrlA(e: KeyboardEvent) {
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'a') return
+  const t = e.target as HTMLElement
+  if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA'].includes(t.tagName))) return
+  e.preventDefault()
+  store.toggleSelectAll()
+}
+onMounted(() => window.addEventListener('keydown', onCtrlA))
+onBeforeUnmount(() => window.removeEventListener('keydown', onCtrlA))
 
 // ---------- 弹窗状态 ----------
 const mkdirOpen = ref(false)
@@ -342,9 +363,10 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         </div>
 
         <div class="browse__ops">
-          <LnMenu :items="sortItems" :open="sortMenuOpen" @update:open="sortMenuOpen = $event" @select="onSort">
-            <LnBtn variant="tonal" size="sm" icon="arrow-down">{{ sortLabel }}</LnBtn>
-          </LnMenu>
+          <LnSelect v-model="store.sortKey" class="browse__sort" :options="sortOptions" title="排序字段" />
+          <button class="browse__dir" type="button" :title="store.sortDir === 'asc' ? '升序(点击切换)' : '降序(点击切换)'" @click="toggleSortDir">
+            <LnIcon :name="store.sortDir === 'asc' ? 'arrow-up' : 'arrow-down'" :size="15" />
+          </button>
 
           <div class="browse__viewtoggle">
             <button
@@ -367,8 +389,15 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             </button>
           </div>
 
-          <LnBtn v-if="!store.readonly" variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
-          <LnBtn v-if="!store.readonly" variant="primary" size="sm" icon="upload" @click="pickFiles">上传</LnBtn>
+          <label class="browse__selectall" :title="allSelected ? '取消全选' : '全选(Ctrl+A)'">
+            <input ref="selectAllRef" type="checkbox" :checked="allSelected" :disabled="store.viewEntries.length === 0" @change="store.toggleSelectAll()">
+            <span>全选</span>
+          </label>
+
+          <div class="browse__ops-right">
+            <LnBtn v-if="!store.readonly" variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
+            <LnBtn v-if="!store.readonly" variant="primary" size="sm" icon="upload" @click="pickFiles">上传</LnBtn>
+          </div>
           <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
         </div>
       </div>
@@ -460,6 +489,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     <SelectionBar
       v-if="store.hasSelection"
       :count="store.selected.size"
+      :total="store.viewEntries.length"
       :can-write="!store.readonly"
       @move="pickMode = 'move'"
       @copy="pickMode = 'copy'"
@@ -561,6 +591,30 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   gap: var(--sp-2);
   flex-wrap: wrap;
 }
+.browse__sort { width: 92px; }
+.browse__dir {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  color: var(--l-text-dim);
+}
+.browse__dir:hover { color: var(--l-primary); background: var(--l-surface-high); }
+.browse__selectall {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+  cursor: pointer;
+  user-select: none;
+}
+.browse__selectall input { width: 16px; height: 16px; accent-color: var(--l-primary); cursor: pointer; }
+.browse__selectall input:indeterminate { accent-color: var(--l-primary); }
+.browse__ops-right { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
 .browse__viewtoggle {
   display: inline-flex;
   background: var(--l-surface-high);

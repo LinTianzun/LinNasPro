@@ -9,6 +9,7 @@ import LnInput from '@/components/ui/LnInput.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnSelect from '@/components/ui/LnSelect.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import { sharesList, sharesCreate, sharesDelete, sharesDeleteBatch, type ShareItem } from '@/api/modules/shares'
 import { toast } from '@/stores/toast'
@@ -22,7 +23,7 @@ const createOpen = ref(false)
 const targetVPath = ref('')
 const pickOpen = ref(false)
 const pw = ref('')
-const expires = ref(0) // 0 永久 / 24 / 168 / 720 小时
+const expires = ref<number>(0) // 0 永久 / 24 / 168 / 720 小时
 const allowDl = ref(true)
 const maxDl = ref('0')
 const oneTime = ref(false)
@@ -127,11 +128,11 @@ async function copyCreated() {
   }
 }
 
-const EXPIRES: { v: number; label: string }[] = [
-  { v: 0, label: '永久有效' },
-  { v: 24, label: '24 小时' },
-  { v: 168, label: '7 天' },
-  { v: 720, label: '30 天' },
+const EXPIRES = [
+  { value: 0, label: '永久有效' },
+  { value: 24, label: '24 小时' },
+  { value: 168, label: '7 天' },
+  { value: 720, label: '30 天' },
 ]
 
 const expiredCount = computed(() => items.value.filter((s) => s.disabled || s.expired).length)
@@ -194,9 +195,7 @@ const statusOf = (s: ShareItem) => (s.disabled ? '已失效' : s.expired ? '已�
           <LnInput v-model="pw" type="password" placeholder="可选" />
         </LnField>
         <LnField label="有效期">
-          <select v-model.number="expires" class="shares__select">
-            <option v-for="e in EXPIRES" :key="e.v" :value="e.v">{{ e.label }}</option>
-          </select>
+          <LnSelect v-model="expires" class="shares__select" :options="EXPIRES" full />
         </LnField>
         <label class="shares__opt">
           <input v-model="allowDl" type="checkbox">

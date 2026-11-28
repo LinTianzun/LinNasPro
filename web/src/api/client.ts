@@ -43,7 +43,8 @@ export function streamUrl(path: string, extra?: Record<string, string>): string 
   const tok = bridge.getToken()
   if (tok) usp.set('token', tok)
   const q = usp.toString()
-  return q ? `${path}?${q}` : path
+  if (!q) return path
+  return `${path}${path.includes('?') ? '&' : '?'}${q}`
 }
 
 /** 给任意已带 query 的服务端 URL 追加 token(字幕 url 等服务端拼好的地址用)。 */

@@ -5,6 +5,7 @@ import LnBtn from '@/components/ui/LnBtn.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnModal from '@/components/ui/LnModal.vue'
+import LnSelect from '@/components/ui/LnSelect.vue'
 import { usersList, usersCreate, usersDelete, usersUpdate, type UserItem } from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
 import { fmtTime } from '@/lib/format'
@@ -17,6 +18,16 @@ const role = ref<'user' | 'admin' | 'viewer'>('user')
 const busy = ref(false)
 const resetTarget = ref<UserItem | null>(null)
 const newPw = ref('')
+const roleOptions = [
+  { value: 'user', label: 'user' },
+  { value: 'admin', label: 'admin' },
+  { value: 'viewer', label: 'viewer' },
+]
+const createRoleOptions = [
+  { value: 'user', label: 'user(读写文件)' },
+  { value: 'admin', label: 'admin(全部权限)' },
+  { value: 'viewer', label: 'viewer(只读)' },
+]
 
 async function load() {
   try {
@@ -111,11 +122,7 @@ async function doReset() {
           <span class="urow__name">{{ u.username }}<span v-if="u.disabled" class="urow__badge">已停用</span></span>
           <span class="urow__meta">{{ u.role }} · 创建于 {{ fmtTime(u.createdAt) }}</span>
         </span>
-        <select class="up__role" :value="u.role" :disabled="u.disabled" @change="setRole(u, ($event.target as HTMLSelectElement).value)">
-          <option value="admin">admin</option>
-          <option value="user">user</option>
-          <option value="viewer">viewer</option>
-        </select>
+        <LnSelect class="up__role" :model-value="u.role" :options="roleOptions" :disabled="u.disabled" @change="setRole(u, String($event))" />
         <div class="up__ops">
           <LnBtn variant="ghost" size="sm" icon="key" @click="openReset(u)">改密</LnBtn>
           <LnBtn variant="ghost" size="sm" @click="toggleDisabled(u)">{{ u.disabled ? '启用' : '停用' }}</LnBtn>
@@ -130,11 +137,7 @@ async function doReset() {
         <LnField label="用户名"><LnInput v-model="username" /></LnField>
         <LnField label="初始密码" hint="至少 4 位"><LnInput v-model="password" type="password" /></LnField>
         <LnField label="角色">
-          <select v-model="role" class="up__select">
-            <option value="user">user(读写文件)</option>
-            <option value="admin">admin(全部权限)</option>
-            <option value="viewer">viewer(只读)</option>
-          </select>
+          <LnSelect v-model="role" class="up__select" :options="createRoleOptions" full />
         </LnField>
       </div>
       <template #footer>

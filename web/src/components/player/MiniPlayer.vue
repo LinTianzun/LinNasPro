@@ -1,36 +1,41 @@
 <script setup lang="ts">
-// 迷你播放器:播放器最小化后左下角悬浮条,控制播放/暂停与展开/关闭。
-import { ref } from 'vue'
+// 迷你播放器:视频最小化 / 音频跨页播放时左下角悬浮条。
+// 音频态直接读 audioEngine(与音乐页内嵌卡同源);/music 路由下隐藏(内嵌卡接管)。
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import { usePlayerStore } from '@/stores/player'
+import * as engine from '@/lib/audioEngine'
 
 const player = usePlayerStore()
-const playing = ref(false)
-// 与 PlayerModal 的媒体状态联动:直接控制 store 中的 mediaEl 不现实,
-// 这里通过自定义事件桥:PlayerModal 监听 store 上的命令令牌。
-// 简化实现:MiniPlayer 不直接持有媒体元素,而是触发 store 计数器,PlayerModal 监听。
-import { watch } from 'vue'
+const route = useRoute()
+const router = useRouter()
+
+const isAudio = computed(() => player.mode === 'audio')
+const playing = computed(() => (isAudio.value ? engine.playing.value : player.playingTick % 2 === 1))
+const visible = computed(
+  () => player.open && (player.minimized || isAudio.value) && !(route.path === '/music'),
+)
 
 function toggle() {
-  player.toggleTick++
+  if (isAudio.value) engine.toggle()
+  else player.toggleTick++
 }
 function closeAll() {
+  if (isAudio.value) engine.pause()
   player.close()
 }
-
-watch(
-  () => player.playingTick,
-  (v) => {
-    playing.value = v % 2 === 1
-  },
-)
+function expand() {
+  if (isAudio.value) void router.push('/music')
+  else player.expand()
+}
 </script>
 
 <template>
   <Teleport to="body">
     <Transition name="mini">
-      <div v-if="player.open && player.minimized" class="mini">
-        <button class="mini__disc" type="button" title="展开播放器" @click="player.expand()">
+      <div v-if="visible" class="mini">
+        <button class="mini__disc" type="button" title="展开播放器" @click="expand">
           <LnIcon :name="player.mode === 'video' ? 'video' : 'music'" :size="16" />
         </button>
         <span class="mini__name" :title="player.current?.name">{{ player.current?.name }}</span>
@@ -72,6 +77,8 @@ watch(
   color: var(--l-on-primary);
   flex: none;
 }
+.mini__disc--spin { animation: mini-spin 8s linear infinite; }
+@keyframes mini-spin { to { transform: rotate(360deg); } }
 .mini__name {
   flex: 1;
   min-width: 0;

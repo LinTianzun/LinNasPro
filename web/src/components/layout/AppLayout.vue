@@ -13,12 +13,15 @@ import { useRouter } from 'vue-router'
 import LnToastHost from '@/components/ui/LnToastHost.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
+import { useAudioController } from '@/lib/audioController'
 
 const MOBILE_MAX = 899
 
 const app = useAppStore()
 const auth = useAuthStore()
 const router = useRouter()
+// 全局音频控制器:桥接 player store 与 audioEngine(音乐页内嵌卡 + 迷你播放器共用)。
+useAudioController()
 
 // Ctrl+K 全局搜索(旧版同款快捷键)
 function onKeydown(e: KeyboardEvent) {

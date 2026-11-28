@@ -55,6 +55,34 @@ export function areaChart(
   </svg>`
 }
 
+/** 轻量 sparkline 折线 SVG(总览用):不带网格/标签,只画趋势线与末端点。 */
+export function sparkline(
+  points: ChartPoint[],
+  opts: { w?: number; h?: number; color?: string } = {},
+): string {
+  const w = opts.w ?? 320
+  const h = opts.h ?? 56
+  const color = opts.color ?? 'var(--l-primary)'
+  if (points.length === 0) {
+    return `<svg viewBox="0 0 ${w} ${h}" class="spark" preserveAspectRatio="none"><text x="${w / 2}" y="${h / 2}" text-anchor="middle" class="chart-empty" style="font-size:11px">暂无趋势数据</text></svg>`
+  }
+  const pad = 3
+  const iw = w - pad * 2
+  const ih = h - pad * 2
+  const vals = points.map((p) => p.bytes)
+  const min = Math.min(...vals)
+  const max = Math.max(...vals)
+  const span = Math.max(max - min, 1)
+  const x = (i: number) => pad + (iw * i) / Math.max(points.length - 1, 1)
+  const y = (v: number) => pad + ih - ((v - min) * ih) / span
+  const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.bytes).toFixed(1)}`).join('')
+  const last = points[points.length - 1]
+  return `<svg viewBox="0 0 ${w} ${h}" class="spark" preserveAspectRatio="none">
+    <path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    <circle cx="${x(points.length - 1).toFixed(1)}" cy="${y(last.bytes).toFixed(1)}" r="2.5" fill="${color}"/>
+  </svg>`
+}
+
 function fmtAxis(bytes: number): string {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(0)} MB`

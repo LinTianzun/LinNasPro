@@ -1,6 +1,5 @@
 // 路由:hash 模式(服务端零改动,旧版 #remote 深链兼容)。
-// P0 阶段 14 个视图统一渲染 PlaceholderView(标题/图标来自 route.meta),
-// 后续阶段逐个替换为真正的功能视图。
+// 14 个功能视图全部懒加载,与旧版功能对齐(P5 已切换为内嵌 UI)。
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 

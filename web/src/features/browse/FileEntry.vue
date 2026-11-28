@@ -26,8 +26,11 @@ const emit = defineEmits<{
 }>()
 
 const isMedia = computed(() => ['video', 'image'].includes(fileKind(props.entry.name)))
-const thumbFailed = ref(false)
-const thumb = computed(() => (props.mode === 'grid' && isMedia.value && !thumbFailed.value ? thumbUrl(props.vpath, 320) : ''))
+const listThumbFailed = ref(false)
+const gridThumbFailed = ref(false)
+/** 原版行为:列表模式 160 宽缩略图,网格 420 宽。 */
+const listThumb = computed(() => (props.mode === 'list' && isMedia.value && !listThumbFailed.value ? thumbUrl(props.vpath, 160) : ''))
+const thumb = computed(() => (props.mode === 'grid' && isMedia.value && !gridThumbFailed.value ? thumbUrl(props.vpath, 420) : ''))
 const timeText = computed(() => fmtTime(props.entry.modTime))
 const sizeText = computed(() => (props.entry.isDir ? '文件夹' : fmtSize(props.entry.size)))
 
@@ -60,7 +63,10 @@ function allowDrop(e: DragEvent) {
     <button class="fe__check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
       <LnIcon :name="selected ? 'check-square' : 'check-square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
     </button>
-    <span class="fe__ic" :class="entry.isDir ? 'fe__ic--dir' : ''">
+    <span v-if="listThumb" class="fe__thumb">
+      <img :src="listThumb" loading="lazy" alt="" @error="listThumbFailed = true">
+    </span>
+    <span v-else class="fe__ic" :class="entry.isDir ? 'fe__ic--dir' : ''">
       <LnIcon :name="fileIcon(entry.name, entry.isDir)" :size="18" />
     </span>
     <span class="fe__name">{{ entry.name }}</span>
@@ -83,7 +89,7 @@ function allowDrop(e: DragEvent) {
     @click="emit('open')"
   >
     <div class="feg__thumb">
-      <img v-if="thumb" :src="thumb" loading="lazy" alt="" @error="thumbFailed = true">
+      <img v-if="thumb" :src="thumb" loading="lazy" alt="" @error="gridThumbFailed = true">
       <LnIcon v-else :name="fileIcon(entry.name, entry.isDir)" :size="34" />
       <button class="feg__check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
         <LnIcon name="check-square" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
@@ -131,6 +137,15 @@ function allowDrop(e: DragEvent) {
   flex: none;
 }
 .fe__ic--dir { color: var(--l-primary); }
+.fe__thumb {
+  width: 160px;
+  height: 34px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--l-surface-high);
+}
+.fe__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .fe__name {
   flex: 1;
   min-width: 0;

@@ -10,6 +10,7 @@ import { subtitleList, playbackGet, playbackSet, type SubTrack } from '@/api/mod
 import { streamUrl, withToken } from '@/api/client'
 import { loadLocalPos, resumePosition, saveLocalPos, shouldClear, shouldSave } from '@/lib/playerKit'
 import { useMusicStore } from '@/stores/music'
+import * as engine from '@/lib/audioEngine'
 
 const player = usePlayerStore()
 const music = useMusicStore()
@@ -29,7 +30,6 @@ function cycleLoop() {
 }
 
 const videoEl = ref<HTMLVideoElement | null>(null)
-const audioEl = ref<HTMLAudioElement | null>(null)
 const playing = ref(false)
 const currentTime = ref(0)
 const duration = ref(0)
@@ -44,6 +44,20 @@ const SPEEDS = [0.75, 1, 1.25, 1.5, 2, 3]
 
 const isVideo = computed(() => player.mode === 'video')
 const cur = computed(() => player.current)
+
+// 音频态:引擎是单一事实源,把它的状态同步到本地显示 ref(模板与控制函数共读)。
+watch(
+  [engine.playing, engine.currentTime, engine.duration, engine.volume, engine.muted],
+  ([p, t, d, v, m]) => {
+    if (isVideo.value) return
+    playing.value = p
+    currentTime.value = t
+    duration.value = d
+    volume.value = v
+    muted.value = m
+  },
+  { immediate: true },
+)
 const src = computed(() => {
   if (!cur.value) return ''
   if (isVideo.value) return streamUrl(`/api/stream?vpath=${encodeURIComponent(cur.value.path)}`)
@@ -69,7 +83,11 @@ watch(
     activeTrack.value = 0
     currentTime.value = 0
     duration.value = 0
-    if (isVideo.value) {
+    if (!isVideo.value) {
+      // 音频换源/续播由 audioController 统一驱动 audioEngine,这里不重复加载。
+      return
+    }
+    {
       // 字幕列表
       try {
         tracks.value = await subtitleList(cur.value.path)
@@ -102,13 +120,6 @@ watch(
         if (el.readyState >= 1) onMeta()
         else el.addEventListener('loadedmetadata', onMeta)
       }
-    } else {
-      await nextTick()
-      const el = audioEl.value
-      if (el) {
-        el.playbackRate = rate.value
-        void el.play().catch(() => {})
-      }
     }
   },
   { immediate: true },
@@ -131,10 +142,12 @@ function persistProgress(force = false) {
 }
 
 function onTimeUpdate() {
-  const el = (isVideo.value ? videoEl.value : audioEl.value) as HTMLMediaElement | null
+  // 音频进度由 audioEngine 内部监听 + audioController 回写,这里只处理视频。
+  if (!isVideo.value) return
+  const el = videoEl.value
   if (!el) return
   currentTime.value = el.currentTime
-  if (isVideo.value) duration.value = el.duration || duration.value
+  duration.value = el.duration || duration.value
   if (saveTimer === null) {
     saveTimer = window.setTimeout(() => {
       saveTimer = null
@@ -147,36 +160,55 @@ function onTimeUpdate() {
 let sleepTicker: number | null = null
 
 function togglePlay() {
-  const el = (isVideo.value ? videoEl.value : audioEl.value) as HTMLMediaElement | null
+  if (!isVideo.value) {
+    engine.toggle()
+    return
+  }
+  const el = videoEl.value
   if (!el) return
   if (el.paused) void el.play()
   else el.pause()
 }
 function seekBy(sec: number) {
-  const el = (isVideo.value ? videoEl.value : audioEl.value) as HTMLMediaElement | null
+  if (!isVideo.value) {
+    engine.seek(engine.currentTime.value + sec)
+    return
+  }
+  const el = videoEl.value
   if (!el) return
   el.currentTime = Math.max(0, Math.min(el.duration || Infinity, el.currentTime + sec))
 }
 function onSeek(e: Event) {
-  const el = (isVideo.value ? videoEl.value : audioEl.value) as HTMLMediaElement | null
+  const v = Number((e.target as HTMLInputElement).value)
+  if (!isVideo.value) {
+    engine.seek(v)
+    return
+  }
+  const el = videoEl.value
   if (!el) return
-  el.currentTime = Number((e.target as HTMLInputElement).value)
+  el.currentTime = v
 }
 function setRate(key: string) {
   rate.value = Number(key)
-  videoEl.value && (videoEl.value.playbackRate = rate.value)
-  audioEl.value && (audioEl.value.playbackRate = rate.value)
+  if (videoEl.value) videoEl.value.playbackRate = rate.value
+  else engine.setRate(rate.value)
 }
 function onVolume(e: Event) {
   const v = Number((e.target as HTMLInputElement).value)
   volume.value = v
-  if (videoEl.value) videoEl.value.volume = v
-  if (audioEl.value) audioEl.value.volume = v
+  if (isVideo.value) {
+    if (videoEl.value) videoEl.value.volume = v
+  } else {
+    engine.setVolume(v)
+  }
 }
 function toggleMute() {
   muted.value = !muted.value
-  if (videoEl.value) videoEl.value.muted = muted.value
-  if (audioEl.value) audioEl.value.muted = muted.value
+  if (isVideo.value) {
+    if (videoEl.value) videoEl.value.muted = muted.value
+  } else {
+    engine.setMuted(muted.value)
+  }
 }
 async function togglePip() {
   const el = videoEl.value
@@ -208,6 +240,8 @@ function close() {
   player.close()
 }
 function onEnded() {
+  // 音频结束由 audioEngine 的 endedHook(audioController)统一处理,这里只处理视频。
+  if (!isVideo.value) return
   persistProgress(true)
   const r = player.advance()
   if (r === 'replay') {
@@ -292,13 +326,14 @@ function setVolumeTo(v: number) {
   v = Math.max(0, Math.min(1, v))
   volume.value = v
   muted.value = v === 0
-  if (videoEl.value) {
-    videoEl.value.volume = v
-    videoEl.value.muted = muted.value
-  }
-  if (audioEl.value) {
-    audioEl.value.volume = v
-    audioEl.value.muted = muted.value
+  if (isVideo.value) {
+    if (videoEl.value) {
+      videoEl.value.volume = v
+      videoEl.value.muted = muted.value
+    }
+  } else {
+    engine.setVolume(v)
+    engine.setMuted(muted.value)
   }
 }
 
@@ -317,8 +352,8 @@ onMounted(() => {
   sleepTicker = window.setInterval(() => {
     if (player.sleepAt > 0 && Date.now() >= player.sleepAt) {
       player.sleepAt = 0
-      videoEl.value?.pause()
-      audioEl.value?.pause()
+      if (isVideo.value) videoEl.value?.pause()
+      else engine.pause()
       toast('睡眠时间到,已暂停播放', 'info')
     }
   }, 1000)
@@ -387,16 +422,7 @@ onBeforeUnmount(() => {
               :default="i === activeTrack"
             >
           </video>
-          <audio
-            v-else
-            ref="audioEl"
-            :src="src"
-            autoplay
-            @play="playing = true; bumpPlaying()"
-            @pause="playing = false; bumpPlaying()"
-            @timeupdate="onTimeUpdate"
-            @ended="onEnded"
-          />
+          <!-- 音频由 audioEngine 单例承载(音乐页内嵌卡 + 迷你播放器共用),全屏弹窗不再持有 <audio>。 -->
         </div>
 
         <footer class="pl__bar">

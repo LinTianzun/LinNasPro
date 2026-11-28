@@ -158,20 +158,26 @@ func main() {
 		}
 	}
 
-	// 品牌改名迁移:linNas 时代的旧启动脚本(linNas-autostart.vbs)迁到新文件名,
-	// 避免开机拉起改名前的旧版本 exe;迁移后下面的自愈逻辑会把目标改为当前 exe。
-	if autostartMigrateLegacy() {
-		log.Printf("已把改名前的开机自启脚本迁移为 %s", autostartFileName)
-	}
+	// LINNAS_NO_AUTOSTART=1 跳过自启迁移与自愈:供并行体验/副实例使用,
+	// 避免副实例改写启动文件夹脚本、抢占正式实例的开机自启。
+	if os.Getenv("LINNAS_NO_AUTOSTART") == "1" {
+		log.Printf("LINNAS_NO_AUTOSTART=1,跳过开机自启迁移与自愈")
+	} else {
+		// 品牌改名迁移:linNas 时代的旧启动脚本(linNas-autostart.vbs)迁到新文件名,
+		// 避免开机拉起改名前的旧版本 exe;迁移后下面的自愈逻辑会把目标改为当前 exe。
+		if autostartMigrateLegacy() {
+			log.Printf("已把改名前的开机自启脚本迁移为 %s", autostartFileName)
+		}
 
-	// 开机自启自愈:启动脚本里写的是绝对路径,exe 改名或换目录后脚本仍指向旧文件,
-	// 重开机就会跑起旧版本。这里发现指向别处就用当前 exe 重写。
-	if autostartEnabled() {
-		if old, healErr := autostartHeal(); old != "" {
-			if healErr != nil {
-				log.Printf("开机自启指向 %s(非当前 exe),改写失败: %v", old, healErr)
-			} else {
-				log.Printf("开机自启原指向旧版本 %s,已更新为 %s", old, autostartExe())
+		// 开机自启自愈:启动脚本里写的是绝对路径,exe 改名或换目录后脚本仍指向旧文件,
+		// 重开机就会跑起旧版本。这里发现指向别处就用当前 exe 重写。
+		if autostartEnabled() {
+			if old, healErr := autostartHeal(); old != "" {
+				if healErr != nil {
+					log.Printf("开机自启指向 %s(非当前 exe),改写失败: %v", old, healErr)
+				} else {
+					log.Printf("开机自启原指向旧版本 %s,已更新为 %s", old, autostartExe())
+				}
 			}
 		}
 	}

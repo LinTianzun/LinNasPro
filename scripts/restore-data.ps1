@@ -8,6 +8,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot "linnas-state.ps1")
 if ([string]::IsNullOrWhiteSpace($DataDir)) {
     if (-not [string]::IsNullOrWhiteSpace($env:LINNAS_DATA)) {
         $DataDir = $env:LINNAS_DATA
@@ -25,13 +26,14 @@ if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf) -or
 }
 
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-if ($manifest.formatVersion -ne 1) {
+$formatVersion = [int]$manifest.formatVersion
+if ($formatVersion -lt 1 -or $formatVersion -gt 2) {
     throw "Unsupported backup format version: $($manifest.formatVersion)"
 }
 
 $payloadFull = [System.IO.Path]::GetFullPath($payloadDir).TrimEnd('\') + '\'
 $expectedFiles = @($manifest.files)
-$allowedFiles = @(
+$legacyFiles = @(
     "config.json",
     "users.json",
     "shares.json",
@@ -47,8 +49,14 @@ foreach ($entry in $expectedFiles) {
     if ([System.IO.Path]::IsPathRooted($relative) -or $relative -match '(^|[\\/])\.\.([\\/]|$)') {
         throw "Backup manifest contains an invalid path: $relative"
     }
-    $relative = $relative.Replace('/', '\')
-    if ($relative -notin $allowedFiles -or $seenFiles.ContainsKey($relative)) {
+    $relative = $relative.Replace('\', '/').TrimStart('/')
+    $allowed = $false
+    if ($formatVersion -eq 1) {
+        $allowed = $legacyFiles -contains $relative
+    } else {
+        $allowed = Test-LinnasStatePath -RelativePath $relative
+    }
+    if (-not $allowed -or $seenFiles.ContainsKey($relative)) {
         throw "Backup manifest contains an unsupported or duplicate file: $relative"
     }
     $seenFiles[$relative] = $true

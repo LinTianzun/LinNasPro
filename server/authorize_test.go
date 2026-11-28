@@ -65,6 +65,19 @@ func TestAuthorizeRoleMatrix(t *testing.T) {
 		{"viewer put playback", "viewer", http.MethodPost, "/api/playback", true},
 		{"viewer own password", "viewer", http.MethodPost, "/api/users/password", true},
 		{"viewer list users", "viewer", http.MethodGet, "/api/users", false},
+
+		// ---- 未知 / 新增路由默认拒绝（fail-closed）----
+		{"user unknown read", "user", http.MethodGet, "/api/brand/new", false},
+		{"user unknown write", "user", http.MethodPost, "/api/brand/new", false},
+		{"viewer unknown read", "viewer", http.MethodGet, "/api/brand/new", false},
+		{"user media hide", "user", http.MethodPost, "/api/libs/media-hide", false},
+		{"user storage summary", "user", http.MethodGet, "/api/storage/summary", true},
+		{"user patrol start", "user", http.MethodPost, "/api/storage/patrol/start", true},
+		{"user vault upload", "user", http.MethodPost, "/api/vault/upload", true},
+		{"user auth logout", "user", http.MethodPost, "/api/auth/logout", true},
+		{"viewer settings read", "viewer", http.MethodGet, "/api/settings", true},
+		{"viewer vault upload", "viewer", http.MethodPost, "/api/vault/upload", false},
+		{"viewer share create", "viewer", http.MethodPost, "/api/shares", false},
 	}
 
 	for _, tc := range cases {

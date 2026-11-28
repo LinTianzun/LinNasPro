@@ -1,6 +1,7 @@
 # LinNasPro 架构说明
 
 > 更新：2026-11-28。当前版本：Windows 服务端 1.8.6；Android 1.8.16（versionCode 25，包名 com.linnaspro.app）；Web 管理端 1.0.0（Vue 3 版，已切换为内嵌 UI）。
+> **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**，在原版 Go 服务端 + Kotlin 客户端基础上持续完善并重写 Web 管理端。
 > 本文描述**现状**；里程碑与版本演进见 [PLAN.md](../PLAN.md)，后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 
 ## 1. 目标与约束
@@ -93,7 +94,8 @@
 ## 4. Android 客户端（Kotlin）
 
 - 技术：Kotlin 原生 + Media3/ExoPlayer（播放）+ OkHttp（网络 / 分块上传）；`minSdk 24 / targetSdk 34 / compileSdk 34`；`applicationId com.linnaspro.app`。
-- 界面：底部 4 Tab（文件 / 媒体 / 传输 / 设置）+ 顶部连接状态 / 搜索 / 面包屑；纯 XML + 代码动态视图（无 Compose），设计规范见 [DESIGN.md](../DESIGN.md)。
+- 界面：底部 4 Tab（文件 / 媒体 / 传输 / 设置）+ 顶部连接状态 / 搜索 / 面包屑；主体仍是 **XML 布局 + 代码动态视图**，渐进式现代化中已引入 Jetpack Compose（六主题映射 `compose/LinNasComposeTheme.kt` + `LinNasTheme.kt` 运行时解析 XML 属性，WolActivity 为 Compose 试点）；设计规范见 [DESIGN.md](../DESIGN.md)。
+- 分层（进行中）：`data/NasRepository.kt`（网络仓库层）、`domain/`（连接 / 文件 / 媒体 / 设置状态机，纯 Kotlin 可单测）、`transfer/`（传输装配）、`compose/`（Compose 主题），均不依赖 Android 视图，配 JVM 单测。
 
 主要类（`android/app/src/main/java/com/linnaspro/app/`）：
 

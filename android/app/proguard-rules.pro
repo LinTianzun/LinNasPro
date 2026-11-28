@@ -1,4 +1,4 @@
-# LinNAS release 混淆规则（R8）
+# LinNasPro release 混淆规则（R8）
 # release 构建启用 isMinifyEnabled；资源压缩保持关闭，避免按名称动态引用的资源被移除。
 
 -keepattributes *Annotation*, InnerClasses, EnclosingMethod, Signature, Exceptions, SourceFile, LineNumberTable, MethodParameters

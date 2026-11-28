@@ -6,7 +6,7 @@ desktop.ini
 *.iml
 .vscode/
 
-# ===== LinNAS 运行期数据（索引库 / 缩略图 / 配置 / 日志）=====
+# ===== LinNasPro 运行期数据（索引库 / 缩略图 / 配置 / 日志）=====
 server/linnas-data/
 server/*.log
 server/_*.log
@@ -68,3 +68,6 @@ android/build_tmp_compile.log
 
 # ===== ZCode 会话本地目录 =====
 .zcode/
+
+# ===== AI 工作目录（记忆 / 会话数据，不入库）=====
+.workbuddy-ai/

@@ -7,7 +7,7 @@ import { fileKind, type FileKind } from '@/lib/format'
 export type SortKey = 'name' | 'size' | 'time'
 export type SortDir = 'asc' | 'desc'
 export type ViewMode = 'list' | 'grid'
-export type TypeFilter = 'all' | FileKind
+export type TypeFilter = 'all' | FileKind | 'folder'
 
 const LS_KEY = 'linnas_browse_prefs'
 
@@ -68,7 +68,12 @@ export const useBrowseStore = defineStore('browse', {
     viewEntries: (s) => {
       const dir = s.sortDir === 'desc' ? -1 : 1
       const key = s.sortKey
-      const filtered = s.typeFilter === 'all' ? s.entries : s.entries.filter((e) => !e.isDir && fileKind(e.name) === s.typeFilter)
+      const filtered =
+        s.typeFilter === 'all'
+          ? s.entries
+          : s.typeFilter === 'folder'
+            ? s.entries.filter((e) => e.isDir)
+            : s.entries.filter((e) => !e.isDir && fileKind(e.name) === s.typeFilter)
       return [...filtered].sort((a, b) => {
         if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
         let c = 0
@@ -143,6 +148,13 @@ export const useBrowseStore = defineStore('browse', {
     },
     selectAll() {
       for (const e of this.viewEntries) this.selected.add(this.joinPath(e.name))
+    },
+    /** 全选 / 清空切换:全部已选时清空,否则全选当前视图条目。 */
+    toggleSelectAll() {
+      const vps = this.viewEntries.map((e) => this.joinPath(e.name))
+      const allSelected = vps.length > 0 && vps.every((v) => this.selected.has(v))
+      if (allSelected) this.selected.clear()
+      else for (const v of vps) this.selected.add(v)
     },
     clearSelection() {
       this.selected.clear()

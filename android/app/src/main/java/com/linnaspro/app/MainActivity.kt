@@ -41,6 +41,7 @@ import com.linnaspro.app.domain.ConnEffect
 import com.linnaspro.app.domain.ConnEvent
 import com.linnaspro.app.domain.BrowsePathState
 import com.linnaspro.app.domain.ConnectionStateMachine
+import com.linnaspro.app.domain.SettingsState
 import com.linnaspro.app.transfer.TransferService
 import com.linnaspro.app.upload.UploadService
 import java.io.File
@@ -1745,9 +1746,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 服务端 /api/audit 仅管理员可用:口令模式视为管理员;多用户模式需 sessionRole==admin。 */
-    private fun canAdmin(): Boolean = !ServerConfig.multiUser || ServerConfig.sessionRole == "admin"
-
     private fun doLogout() {
         lifecycleScope.launch {
             try { withContext(Dispatchers.IO) { client.logout() } } catch (_: Exception) { }
@@ -2024,10 +2022,14 @@ class MainActivity : AppCompatActivity() {
     private fun doSaveToken(sheet: Sheet) {
         val a = sheet.value(0)
         val b = sheet.value(1)
-        // 允许「两项都留空」清空口令(保留旧的“留空=不设口令”能力);否则长度≥4 且两次一致
-        if (a.isNotEmpty() || b.isNotEmpty()) {
-            if (a.length < 4) { sheet.inputView(0)?.error = "口令至少 4 位"; return }
-            if (a != b) { sheet.inputView(1)?.error = "两次输入不一致"; return }
+        // Phase A2d:校验口径走 SettingsState,与「留空=不设口令」的旧行为一致。
+        when (val check = SettingsState.validateToken(a, b)) {
+            is SettingsState.TokenCheck.Error -> {
+                if (check.message == "口令至少 4 位") sheet.inputView(0)?.error = check.message
+                else sheet.inputView(1)?.error = check.message
+                return
+            }
+            is SettingsState.TokenCheck.Ok -> Unit
         }
         lifecycleScope.launch {
             try {
@@ -2151,29 +2153,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindSettings() {
-        // 优先展示服务端自定义名(替代裸 IP);没连上时显示地址或「未连接」。
-        val srvName = Prefs.serverNameFor(ServerConfig.baseUrl).trim()
-        val srvHost = ServerConfig.host().trim()
-        setServer.text = srvName.ifBlank { srvHost }.ifBlank { "未连接" }
-        setServerAddr.text = if (srvName.isBlank()) "" else srvHost
-        setServerAddr.visibility = if (setServerAddr.text.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
-        setToken.text = if (ServerConfig.token.isBlank()) "无口令" else "口令已设置"
-        setServerVersion.text = if (serverVersion.isBlank()) "" else "服务端 v$serverVersion"
+        // Phase A2d:文案与可见性判定走 SettingsState(纯 Kotlin,可 JVM 单测),视图层只负责写 TextView。
         val appVer = try {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (_: Exception) { null }
-        setAppVersion.text = "LinNasPro App v" + (appVer ?: "")
-        val loggedIn = ServerConfig.sessionUser.isNotBlank()
+        val v = SettingsState.view(
+            serverName = Prefs.serverNameFor(ServerConfig.baseUrl),
+            host = ServerConfig.host(),
+            token = ServerConfig.token,
+            serverVersion = serverVersion,
+            appVersion = appVer,
+            sessionUser = ServerConfig.sessionUser,
+            role = ServerConfig.sessionRole,
+            multiUser = ServerConfig.multiUser,
+        )
+        setServer.text = v.serverTitle
+        setServerAddr.text = v.serverSubtitle
+        setServerAddr.visibility = if (v.serverSubtitle.isBlank()) View.GONE else View.VISIBLE
+        setToken.text = v.tokenLabel
+        setServerVersion.text = v.serverVersionLabel
+        setAppVersion.text = v.appVersionLabel
         val lb = findViewById<View>(R.id.btnLogin)
         val lo = findViewById<View>(R.id.btnLogout)
-        lb.visibility = if (loggedIn) View.GONE else View.VISIBLE
-        lo.visibility = if (loggedIn) View.VISIBLE else View.GONE
-        val who = findViewById<TextView>(R.id.setLoginUser)
-        who.text = if (loggedIn) "已登录:${ServerConfig.sessionUser}(${roleLabel(ServerConfig.sessionRole)})" else "未登录(口令访问)"
-        // P2:操作日志仅管理员可见
-        findViewById<View>(R.id.btnAudit).visibility = if (canAdmin()) View.VISIBLE else View.GONE
-        // v1.7.0:用户管理 / 维护与索引 / 存储库管理 仅管理员可见;会话与网络唤醒所有人可用
-        val adminVisible = if (canAdmin()) View.VISIBLE else View.GONE
+        lb.visibility = if (v.loggedIn) View.GONE else View.VISIBLE
+        lo.visibility = if (v.loggedIn) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.setLoginUser).text = v.loginUserLabel
+        // P2:操作日志仅管理员可见;v1.7.0:用户管理 / 维护与索引 / 存储库管理 同样仅管理员可见
+        // (会话与网络唤醒所有人可用)。
+        val adminVisible = if (v.canAdmin) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.btnAudit).visibility = adminVisible
         findViewById<View>(R.id.btnUsers).visibility = adminVisible
         findViewById<View>(R.id.btnMaintenance).visibility = adminVisible
         findViewById<View>(R.id.btnLibAdmin).visibility = adminVisible
@@ -2502,11 +2510,4 @@ class MainActivity : AppCompatActivity() {
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-
-    private fun roleLabel(role: String) = when (role) {
-        "admin" -> "管理员"
-        "viewer" -> "只读"
-        "user" -> "用户"
-        else -> "未登录"
-    }
 }

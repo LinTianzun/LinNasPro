@@ -9,6 +9,7 @@ import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnInput from '@/components/ui/LnInput.vue'
+import LnSelect from '@/components/ui/LnSelect.vue'
 import { rawDownloadUrl } from '@/api/modules/files'
 import { useAppStore } from '@/stores/app'
 import { toast } from '@/stores/toast'
@@ -24,6 +25,25 @@ const app = useAppStore()
 const TABS = ['概览', '趋势', '磁盘健康', '大文件', '重复文件', '巡检', '自动整理'] as const
 const tab = ref<(typeof TABS)[number]>('概览')
 const libFilter = ref('')
+const libOptions = computed(() => [
+  { value: '', label: '全部存储库' },
+  ...app.enabledLibs.map((l) => ({ value: l.id, label: l.name })),
+])
+const ruleLibOptions = computed(() => app.enabledLibs.map((l) => ({ value: l.id, label: l.name })))
+const kindOptions = [
+  { value: '', label: '不限' },
+  { value: 'video', label: '视频' },
+  { value: 'image', label: '图片' },
+  { value: 'audio', label: '音频' },
+  { value: 'doc', label: '文档' },
+  { value: 'archive', label: '压缩包' },
+]
+const groupByOptions = [
+  { value: '', label: '不分组' },
+  { value: 'ext', label: '按扩展名' },
+  { value: 'kind', label: '按类型' },
+  { value: 'yearmonth', label: '按年月' },
+]
 
 // ---- 概览 ----
 const summary = ref<st.StorageSummaryLib[] | null>(null)
@@ -271,10 +291,7 @@ onBeforeUnmount(() => {
   <div class="stv">
     <div class="stv__tabs">
       <LnChip v-for="t in TABS" :key="t" :active="tab === t" clickable @click="switchTab(t)">{{ t }}</LnChip>
-      <select v-model="libFilter" class="stv__select" title="按存储库过滤" @change="loadTab(tab)">
-        <option value="">全部存储库</option>
-        <option v-for="l in app.enabledLibs" :key="l.id" :value="l.id">{{ l.name }}</option>
-      </select>
+      <LnSelect v-model="libFilter" class="stv__select" :options="libOptions" title="按存储库过滤" @change="loadTab(tab)" />
     </div>
 
     <!-- 概览 -->
@@ -433,9 +450,7 @@ onBeforeUnmount(() => {
         <div v-if="ruleDraft" class="stv__ruleform">
           <LnField label="规则名称"><LnInput v-model="ruleDraft.name" /></LnField>
           <LnField label="存储库">
-            <select v-model="ruleDraft.libId" class="stv__select stv__select--full">
-              <option v-for="l in app.enabledLibs" :key="l.id" :value="l.id">{{ l.name }}</option>
-            </select>
+            <LnSelect v-model="ruleDraft.libId" class="stv__select stv__select--full" :options="ruleLibOptions" full />
           </LnField>
           <LnField label="路径前缀" hint="库内子目录前缀,留空 = 整个库">
             <LnInput v-model="ruleDraft.match.pathPrefix" placeholder="如 photos/" />
@@ -444,10 +459,7 @@ onBeforeUnmount(() => {
             <LnInput :model-value="(ruleDraft.match.exts ?? []).join(', ')" placeholder="jpg, png" @update:model-value="ruleDraft!.match.exts = $event.split(',').map((s: string) => s.trim()).filter(Boolean)" />
           </LnField>
           <LnField label="文件类型">
-            <select v-model="ruleDraft.match.kind" class="stv__select stv__select--full">
-              <option value="">不限</option>
-              <option value="video">视频</option><option value="image">图片</option><option value="audio">音频</option><option value="doc">文档</option><option value="archive">压缩包</option>
-            </select>
+            <LnSelect v-model="ruleDraft.match.kind" class="stv__select stv__select--full" :options="kindOptions" full />
           </LnField>
           <LnField label="超过天数" hint="只整理修改时间早于 N 天的文件,0 = 不限">
             <LnInput v-model.number="ruleDraft.match.olderThanDays" placeholder="0" />
@@ -456,9 +468,7 @@ onBeforeUnmount(() => {
             <LnInput v-model="ruleDraft.action.moveTo" placeholder="sorted/" />
           </LnField>
           <LnField label="子分组">
-            <select v-model="ruleDraft.action.groupBy" class="stv__select stv__select--full">
-              <option value="">不分组</option><option value="ext">按扩展名</option><option value="kind">按类型</option><option value="yearmonth">按年月</option>
-            </select>
+            <LnSelect v-model="ruleDraft.action.groupBy" class="stv__select stv__select--full" :options="groupByOptions" full />
           </LnField>
         </div>
         <template #footer>

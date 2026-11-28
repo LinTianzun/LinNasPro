@@ -6,8 +6,8 @@
 
 | 组件 | 当前版本 | 版本号维护位置 |
 |---|---:|---|
-| Windows 服务端 | 1.8.5 | `server/config.go`（`Version`） |
-| Android 客户端 | 1.8.15，`versionCode` 为 24 | `android/app/build.gradle.kts` |
+| Windows 服务端 | 1.8.6 | `server/config.go`（`Version`） |
+| Android 客户端 | 1.8.16，`versionCode` 为 25 | `android/app/build.gradle.kts` |
 | Web 管理端 | 1.0.0（Vue 3 版，已切换为内嵌 UI） | `web/package.json` |
 
 发布前先更新对应组件的版本号。每次发布新的 Android APK 时，`versionCode` 必须递增。请同步更新对应组件的 README 和 `PLAN.md`；各组件版本号互不关联，不要根据其中一个推算另一个。
@@ -21,7 +21,7 @@ cd web
 npm install        # 首次
 npm run build:embed   # 输出到 ../server/ui/dist(自动清空重建)
 cd ../server
-go build -o linNas-server.exe .   # 内嵌新 UI
+go build -o linNasPro-server.exe .   # 内嵌新 UI
 ```
 
 日常 UI 开发用 `npm run dev`(代理对接运行中的服务端,免重建)。e2e 冒烟:`node scripts/e2e/smoke.mjs --base=http://localhost:5173/`(dev)或 `--base=http://127.0.0.1:52700/ui/`(部署后)。
@@ -47,8 +47,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1
 
 产物命名格式：
 
-- 服务端：`linNas-server-<服务端版本>-windows-amd64.exe`
-- Android：`linNas-<Android版本>-debug.apk`
+- 服务端：`linNasPro-server-<服务端版本>-windows-amd64.exe`
+- Android：`LinNasPro-<Android版本>-debug.apk`
 - 两种产物都会附带同名的 `.sha256` 校验和文件。
 
 如果 Gradle Wrapper 无法下载所需版本，可指定本机已安装的 Gradle：
@@ -67,13 +67,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -G
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -Release
 ```
 
-- 产物：`release/linNas-<Android版本>-release.apk`（R8 混淆 + release 签名）+ `.sha256`。
+- 产物：`release/LinNasPro-<Android版本>-release.apk`（R8 混淆 + release 签名）+ `.sha256`。
 - 只出 Android：加 `-AndroidOnly`；只出服务端：`-ServerOnly`（`-Release` 不能与 `-ServerOnly` 同用）。
 - 未配置签名时脚本会直接报错并提示两种配置方式；只做本地混淆验证可加 `-AllowDebugSigning`（产物**不可**用于正式分发）。
 
 ## 便携版自包含打包(可选)
 
-默认的 `linNas-server-*.exe` 是纯静态单文件,但**视频转码 / 缩略图依赖外部 ffmpeg**。
+默认的 `linNasPro-server-*.exe` 是纯静态单文件,但**视频转码 / 缩略图依赖外部 ffmpeg**。
 服务端查找 ffmpeg 的顺序是(`server/media.go` 的 `findFFmpeg`):
 
 1. exe 同目录的 `bin\ffmpeg.exe`(随包自带,优先);
@@ -91,15 +91,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bundle-portable.ps
 
 # 也可显式指定路径 / 输出名 / 覆盖
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bundle-portable.ps1 `
-  -ServerExe .\release\linNas-server-1.8.5-windows-amd64.exe `
+  -ServerExe .\release\linNasPro-server-1.8.6-windows-amd64.exe `
   -FfmpegPath "C:\path\to\ffmpeg.exe" `
-  -OutZip .\release\linNas-portable.zip -Overwrite
+  -OutZip .\release\linNasPro-portable.zip -Overwrite
 ```
 
-产物 `linNas-portable-<版本>-windows-amd64.zip`(附 `.sha256`)解压后结构:
+产物 `linNasPro-portable-<版本>-windows-amd64.zip`(附 `.sha256`)解压后结构:
 
 ```
-linNas-server.exe   服务端主程序
+linNasPro-server.exe   服务端主程序
 bin\ffmpeg.exe      随包携带的 ffmpeg,服务端会优先加载
 README.txt          面向最终用户的使用说明
 ```
@@ -162,8 +162,8 @@ git push origin v1.8.12
 - 对照产物与校验和文件，例如：
 
   ```powershell
-  Get-FileHash .\release\linNas-server-1.8.4-windows-amd64.exe -Algorithm SHA256
-  Get-Content .\release\linNas-server-1.8.4-windows-amd64.exe.sha256
+  Get-FileHash .\release\linNasPro-server-1.8.6-windows-amd64.exe -Algorithm SHA256
+  Get-Content .\release\linNasPro-server-1.8.6-windows-amd64.exe.sha256
   ```
 
 - 替换现有服务端前，先停止服务并备份 `linnas-data`。保留历史版本产物；不同内容不要复用同一个版本号。

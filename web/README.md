@@ -1,6 +1,8 @@
-# linNas Web 管理端(Vue 3 重构版)
+# LinNasPro Web 管理端(Vue 3 重构版)
 
-LinNAS 的 Web 管理端正在从「无构建的原生 JS 单文件」(`server/ui/dist/`)迁移到 **Vue 3 + Vite + TypeScript**。设计语言与 Android 端 [DESIGN.md](../DESIGN.md) 同源:六套主题(墨蓝 / 墨绿 / 琥珀 / 青瓷 / 云白 / 暖沙)+ 跟随系统,扁平无阴影、4px 间距节奏、150~250ms ease-out 动效。
+LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**；本 Web 管理端是其中「从原生 JS 单文件重写为 Vue 3」的部分。
+
+Web 管理端已从「无构建的原生 JS 单文件」(`server/ui/dist/`)切换为 **Vue 3 + Vite + TypeScript**(1.0.0,P0~P5 全部交付,旧版已退役)。设计语言与 Android 端 [DESIGN.md](../DESIGN.md) 同源:六套主题(墨蓝 / 墨绿 / 琥珀 / 青瓷 / 云白 / 暖沙)+ 跟随系统,扁平无阴影、4px 间距节奏、150~250ms ease-out 动效。
 
 ## 当前状态
 
@@ -8,11 +10,13 @@ LinNAS 的 Web 管理端正在从「无构建的原生 JS 单文件」(`server/u
 
 - 工程脚手架(Vue 3 + Vite 7 + TS + Vue Router hash 模式 + Pinia)
 - 六主题 token(`src/styles/tokens.css`,色值逐字取自 Android `colors.xml`)+ 主题切换
-- 自研组件库核心件(`src/components/ui/`):LnBtn / LnCard / LnInput / LnField / LnModal / LnDrawer / LnChip / LnMenu / LnEmptyState / LnSpinner / LnToastHost / LnIcon(图标全量移植旧版)
-- API 客户端(`src/api/client.ts`):`X-Token` 头鉴权(修复旧版 token 进 URL),401 统一处理,原始字节上传
-- 登录页(多用户账号密码 / 单用户访问口令双模式)
-- 路由骨架(14 视图)+ 应用壳(顶栏 / 分组侧栏 / 移动端抽屉 / 锁屏罩层)
-- **P1 文件浏览**(`/browse`):列表 / 网格(缩略图)、面包屑、排序 / 类型筛选、新建 / 重命名 / 删除、移动 / 复制(目标目录选择器)、内部拖拽移动、多选批量操作、单文件与 Zip 打包下载、**分块上传管理器**(`lib/uploader.ts`:5MiB 分块 / 3 并发 / 暂停续传 / 409 对齐 / 指数退避)+ 上传中心面板、整窗拖入上传、服务器目录选择器与添加存储库(管理员)
+- 自研组件库(`src/components/ui/`):LnBtn / LnCard / LnInput / LnField / LnModal / LnDrawer / LnChip / LnMenu / LnEmptyState / LnSpinner / LnToastHost / LnIcon
+- API 客户端(`src/api/client.ts` + `src/api/modules/`):`X-Token` 头鉴权(修复旧版 token 进 URL),401 统一处理,原始字节上传
+- 登录页(多用户账号密码 / 单用户访问口令双模式)+ 路由(14 视图)+ 应用壳(顶栏 / 分组侧栏 / 移动端抽屉 / 锁屏罩层)
+- **文件浏览**(`/browse`):列表 / 网格(缩略图)、面包屑、排序 / 类型筛选、新建 / 重命名 / 删除、移动 / 复制(目标目录选择器)、内部拖拽移动、多选批量操作、单文件与 Zip 打包下载、**分块上传管理器**(`lib/uploader.ts`:5MiB 分块 / 3 并发 / 暂停续传 / 409 对齐 / 指数退避)+ 上传中心面板、整窗拖入上传、服务器目录选择器与添加存储库(管理员)
+- **媒体与播放**:媒体库三态网格、全局搜索(文件名 + 正文高亮、Ctrl+K)、视频播放器(断点续播 / 字幕 / 倍速 / PiP / 快捷键)、图片浏览器
+- **音乐与安全**:音乐页(收藏 / 三态循环 / 睡眠定时 / 迷你播放器)、回收站、隐私保险箱、分享管理
+- **管理与分析**:总览仪表盘、存储空间七页签(概览 / 趋势 / 磁盘健康 / 大文件 / 重复文件 / 巡检 / 自动整理)、设备、远程访问、手机连接、操作日志、系统设置(含用户管理)、活跃会话
 
 开发流程:`npm run dev` 调试 → `npm run build:embed` → `go build`。
 
@@ -27,7 +31,7 @@ npm run build      # vue-tsc 类型检查 + 构建 → web/dist
 ```
 
 - 开发期**不需要**重启或重建服务端:Vite 代理直接对接正在运行的实例,旧 UI 保持原样。
-- `npm run build:embed` 输出到 `server/ui/dist` 供 `go:embed`——**仅在 P5 切换时使用**(会覆盖旧版 UI,需要随后 `go build` 重建 exe)。
+- `npm run build:embed` 输出到 `server/ui/dist` 供 `go:embed`——**改完 UI 必须跑这步**(会覆盖 `server/ui/dist`,随后需 `go build` 重建 exe 才生效;开发期可用 `-ui-dir` / `LINNAS_UI_DIR` 免重建)。
 
 ## 目录
 
@@ -37,15 +41,15 @@ web/src/
 ├─ styles/base.css          # reset + 全局排版
 ├─ api/client.ts            # fetch 封装:X-Token、401、错误对象
 ├─ api/modules/             # 按域 typed 接口(system / auth / …)
-├─ stores/                  # Pinia:auth(会话/锁屏) ui(主题) app(服务信息/连接) toast
-├─ lib/                     # 纯 TS(可测):icons(图标表) format(格式化) speedmeter(测速) uploader(分块上传引擎)
-├─ components/ui/           # 自研组件库
+├─ stores/                  # Pinia:auth ui app toast upload browse player vault music(9 个)
+├─ lib/                     # 纯 TS(可测):icons format speedmeter uploader playerKit charts
+├─ components/ui/           # 自研组件库(LnBtn / LnCard / LnModal / LnDrawer …)
 ├─ components/layout/       # AppLayout / TopBar / SideNav / LockOverlay
 ├─ components/upload/       # UploadPanel 上传中心面板
-├─ features/login/          # 登录页
-├─ features/browse/         # 文件浏览(BrowseView / Breadcrumb / FileEntry / SelectionBar / 目录选择器)
-├─ features/placeholder/    # 占位视图(P2~P4 逐个替换)
-├─ router.ts                # hash 路由 + 登录守卫
+├─ components/settings/     # SettingsModal / UsersPanel
+├─ features/                # 14 视图:login overview browse vault media music search
+│                           #   devices trash storage audit shares remote pair
+├─ router.ts                # hash 路由(14 视图懒加载)+ 登录守卫
 └─ main.ts                  # 入口(pinia → 主题初始化 → router)
 ```
 

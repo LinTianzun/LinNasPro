@@ -2,7 +2,7 @@
 // 底部多选操作栏:移动 / 复制 / Zip 下载 / 删除 / 清空。
 import LnBtn from '@/components/ui/LnBtn.vue'
 
-defineProps<{ count: number; canWrite: boolean }>()
+defineProps<{ count: number; total: number; canWrite: boolean }>()
 const emit = defineEmits<{
   move: []
   copy: []
@@ -14,7 +14,7 @@ const emit = defineEmits<{
 
 <template>
   <div class="selbar">
-    <span class="selbar__count">已选 {{ count }} 项</span>
+    <span class="selbar__count">已选 {{ count }}/{{ total }}</span>
     <div class="selbar__actions">
       <LnBtn variant="tonal" size="sm" icon="move" :disabled="!canWrite" @click="emit('move')">移动</LnBtn>
       <LnBtn variant="tonal" size="sm" icon="copy" :disabled="!canWrite" @click="emit('copy')">复制</LnBtn>

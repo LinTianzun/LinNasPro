@@ -50,6 +50,12 @@ export interface TrendLib {
   points: { t: number; bytes: number; files: number; delta: number }[]
 }
 
+export interface TrendResp {
+  days: number
+  libs: TrendLib[]
+  total?: { points: { t: number; bytes: number; files: number; delta: number }[]; weekDeltaBytes?: number; weekDeltaPct?: number }
+}
+
 export interface DiskHealthEntry {
   drive: string
   model: string
@@ -153,7 +159,7 @@ export function dupStatus(): Promise<DupStatus> {
   return api('/api/storage/duplicates')
 }
 
-export function storageTrend(days: number): Promise<{ days: number; libs: TrendLib[] }> {
+export function storageTrend(days: number): Promise<TrendResp> {
   return api(`/api/storage/trend?days=${days}`)
 }
 

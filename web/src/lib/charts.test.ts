@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { areaChart } from './charts'
+import { areaChart, sparkline } from './charts'
 
 describe('areaChart', () => {
   it('空数据返回占位', () => {
@@ -23,5 +23,21 @@ describe('areaChart', () => {
       { t: 2, bytes: 3 * 1024 ** 3 },
     ])
     expect(svg).toContain('GB')
+  })
+})
+
+describe('sparkline', () => {
+  it('空数据返回占位', () => {
+    expect(sparkline([])).toContain('暂无趋势数据')
+  })
+  it('生成折线与末端点', () => {
+    const svg = sparkline([{ t: 1, bytes: 10 }, { t: 2, bytes: 20 }, { t: 3, bytes: 15 }])
+    expect(svg).toContain('<path')
+    expect(svg).toContain('<circle')
+    expect(svg).toContain('M')
+  })
+  it('单点也能渲染且不产生 NaN', () => {
+    const svg = sparkline([{ t: 1, bytes: 5 }])
+    expect(svg).not.toContain('NaN')
   })
 })

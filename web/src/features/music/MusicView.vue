@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// 音乐页:音频库列表 + 播放全部 / 收藏筛选 / 三态循环 / 睡眠定时;点击进播放器(可最小化)。
-import { computed, onMounted, ref } from 'vue'
+// 音乐页(对齐原版):左播放器卡 + 右播放列表卡双栏(≤720px 单列)。
+// 音频引擎为 audioEngine 单例,控制与状态同源;三态循环 / 睡眠定时 / 续播沿用。
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
+import LnSelect from '@/components/ui/LnSelect.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import { mediaList, type IndexHit } from '@/api/modules/media'
@@ -12,7 +14,8 @@ import { useAppStore } from '@/stores/app'
 import { usePlayerStore, type LoopMode } from '@/stores/player'
 import { useMusicStore } from '@/stores/music'
 import { toast } from '@/stores/toast'
-import { fmtSize } from '@/lib/format'
+import { fmtSize, fmtTime, fileKind } from '@/lib/format'
+import * as engine from '@/lib/audioEngine'
 
 const app = useAppStore()
 const player = usePlayerStore()
@@ -24,18 +27,19 @@ const hits = ref<IndexHit[]>([])
 const loading = ref(false)
 const error = ref('')
 const sleepOpen = ref(false)
+const customSleepOpen = ref(false)
+const customSleepMin = ref(30)
 
-const LOOP_UI: { key: LoopMode; icon: string; label: string }[] = [
-  { key: 'list', icon: '⥁', label: '列表播放' },
-  { key: 'one', icon: '⥂', label: '单曲循环' },
-  { key: 'random', icon: '⤨', label: '随机播放' },
+const LOOP_UI: { key: LoopMode; icon: string; label: string; next: string }[] = [
+  { key: 'list', icon: '⥁', label: '列表播放', next: '单曲循环' },
+  { key: 'one', icon: '⥂', label: '单曲循环', next: '随机播放' },
+  { key: 'random', icon: '⤨', label: '随机播放', next: '列表播放' },
 ]
 
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    // 拉全量(音频通常量级不大;分页拉取最多 20 页)
     const out: IndexHit[] = []
     for (let i = 0; i < 20; i++) {
       const r = await mediaList('audio', { lib: lib.value, sort: 'name', offset: out.length, limit: 500 })
@@ -49,7 +53,6 @@ async function load() {
     loading.value = false
   }
 }
-
 onMounted(() => void load())
 
 const shown = computed(() => {
@@ -60,20 +63,42 @@ const shown = computed(() => {
   return list
 })
 
-function playAll(start = 0) {
+/** 播放列表中点击:整列表作为播放序列,音频不弹全屏 modal(由引擎 + 内嵌卡接管)。 */
+function playAt(i: number) {
   const list = shown.value.map((h) => ({ path: h.path, name: h.name }))
   if (list.length === 0) {
     toast('没有可播放的曲目', 'info')
     return
   }
   player.loop = music.loop
-  player.play(list, start, 'audio')
+  player.play(list, i, 'audio')
 }
 
-function playOne(i: number) {
-  playAll(i)
+function playAll() {
+  playAt(0)
+}
+function nextTrack() {
+  const r = player.advance()
+  if (r === 'replay') {
+    engine.seek(0)
+    void engine.play()
+  } else if (r === 'stop') {
+    engine.pause()
+    player.close()
+  }
+}
+function prevTrack() {
+  if (!player.prev()) engine.seek(0)
+}
+function cycleLoop() {
+  const order: LoopMode[] = ['list', 'one', 'random']
+  const next = order[(order.indexOf(music.loop) + 1) % order.length]
+  music.setLoop(next)
+  player.loop = next
+  toast(`已切换:${LOOP_UI.find((m) => m.key === next)?.label}`, 'info')
 }
 
+/** 睡眠定时:0 关闭;其它分钟数到点暂停(控制器与 PlayerModal 都会检查)。 */
 function toggleSleep(minutes: number) {
   if (minutes <= 0) {
     player.sleepAt = 0
@@ -83,196 +108,233 @@ function toggleSleep(minutes: number) {
     toast(`将在 ${minutes} 分钟后暂停`, 'ok')
   }
   sleepOpen.value = false
+  customSleepOpen.value = false
+}
+function applyCustomSleep() {
+  const m = Math.max(1, Math.min(600, Math.round(Number(customSleepMin.value) || 1)))
+  toggleSleep(m)
 }
 
+const sleepRemainTick = ref(0)
+setInterval(() => {
+  if (player.sleepAt > 0) sleepRemainTick.value++
+}, 1000)
 const sleepRemain = computed(() => {
+  void sleepRemainTick.value
   if (player.sleepAt <= 0) return ''
   const s = Math.max(0, Math.floor((player.sleepAt - Date.now()) / 1000))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 })
-setInterval(() => {
-  if (player.sleepAt > 0) sleepRemainTick.value++
-}, 1000)
-const sleepRemainTick = ref(0)
+
+function fmtClock(s: number): string {
+  if (!Number.isFinite(s) || s < 0) return '0:00'
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = Math.floor(s % 60)
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`
+}
+function onSeek(e: Event) {
+  engine.seek(Number((e.target as HTMLInputElement).value))
+}
+function onVolume(e: Event) {
+  engine.setVolume(Number((e.target as HTMLInputElement).value))
+}
+
+/** 当前曲目在列表中的位置(用于高亮与滚动)。 */
+const currentPath = computed(() => player.mode === 'audio' ? player.current?.path ?? '' : '')
+const playingIndex = computed(() => shown.value.findIndex((h) => h.path === currentPath.value))
+const listRef = ref<HTMLElement | null>(null)
+watch(playingIndex, async (idx) => {
+  if (idx < 0) return
+  await nextTick()
+  const row = listRef.value?.querySelector(`[data-track="${idx}"]`)
+  row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+})
 
 const libName = (id: string) => app.libs.find((l) => l.id === id)?.name ?? id
+const libOptions = computed(() => [
+  { value: '', label: '全部存储库' },
+  ...app.enabledLibs.map((l) => ({ value: l.id, label: l.name })),
+])
+const extOf = (name: string) => (name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.') + 1).toUpperCase() : '—')
+const titleOf = (name: string) => (name.lastIndexOf('.') > 0 ? name.slice(0, name.lastIndexOf('.')) : name)
+const artistOf = (path: string) => {
+  const parent = path.slice(0, path.lastIndexOf('/'))
+  return parent.slice(parent.lastIndexOf('/') + 1) || libName(path.split('/')[1] ?? '')
+}
+const loopMeta = computed(() => LOOP_UI.find((m) => m.key === music.loop) ?? LOOP_UI[0])
+const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume.value) * 100))
 </script>
 
 <template>
   <div class="music">
-    <div class="music__head">
-      <div class="music__filters">
-        <LnChip :active="!music.favOnly" clickable @click="music.favOnly = false">全部</LnChip>
-        <LnChip :active="music.favOnly" clickable @click="music.favOnly = !music.favOnly">
-          ♪ 收藏{{ music.favOnly ? '' : `(${music.favs.size})` }}
-        </LnChip>
-        <LnChip
-          v-for="m in LOOP_UI"
-          :key="m.key"
-          :active="music.loop === m.key"
-          clickable
-          @click="music.setLoop(m.key); player.loop = m.key"
-        >
-          {{ m.icon }} {{ m.label }}
-        </LnChip>
-        <LnChip v-if="sleepRemain" active>🌙 {{ sleepRemain }}</LnChip>
-      </div>
-      <div class="music__tools">
-        <LnInput v-model="filter" placeholder="在结果中筛选…" class="music__filter-input" />
-        <select v-model="lib" class="music__select" title="按存储库筛选" @change="load()">
-          <option value="">全部存储库</option>
-          <option v-for="l in app.enabledLibs" :key="l.id" :value="l.id">{{ l.name }}</option>
-        </select>
-        <div class="music__sleep-wrap">
-          <LnBtn variant="tonal" size="sm" icon="moon" @click="sleepOpen = !sleepOpen">睡眠</LnBtn>
-          <div v-if="sleepOpen" class="music__sleep">
-            <button class="music__sleep-item" type="button" @click="toggleSleep(0)">关闭定时</button>
-            <button v-for="m in [15, 30, 45, 60]" :key="m" class="music__sleep-item" type="button" @click="toggleSleep(m)">
-              {{ m }} 分钟
+    <div class="music-hero">
+      <!-- 左:播放器卡 -->
+      <LnCard class="player-card">
+        <div v-if="sleepRemain" class="player-card__sleep-badge" title="睡眠定时剩余">🌙 {{ sleepRemain }}</div>
+        <div class="player-card__disc" :class="{ 'player-card__disc--spin': engine.playing.value }">
+          <LnIcon name="music" :size="56" />
+        </div>
+        <div class="player-card__track">
+          <span class="player-card__name" :title="player.current?.name">{{ player.current ? titleOf(player.current.name) : '未在播放' }}</span>
+          <span class="player-card__artist">{{ player.current ? artistOf(player.current.path) : '选择曲目开始播放' }}</span>
+        </div>
+        <div class="player-card__eq" :class="{ 'player-card__eq--on': engine.playing.value }">
+          <i v-for="n in 12" :key="n" :style="{ animationDelay: `${n * 0.08}s` }" />
+        </div>
+
+        <div class="player-card__progress">
+          <span class="player-card__time">{{ fmtClock(engine.currentTime.value) }}</span>
+          <input class="player-card__seek" type="range" min="0" :max="engine.duration.value || 0" step="0.5"
+            :value="engine.currentTime.value" @input="onSeek">
+          <span class="player-card__time">{{ fmtClock(engine.duration.value) }}</span>
+        </div>
+
+        <div class="player-card__controls">
+          <button class="player-card__ctl" type="button" :title="`${loopMeta.label} (点击切换${loopMeta.next})`" @click="cycleLoop">
+            <span class="player-card__loop">{{ loopMeta.icon }}</span>
+          </button>
+          <button class="player-card__ctl" type="button" title="上一首" @click="prevTrack">
+            <LnIcon name="prev" :size="20" />
+          </button>
+          <button class="player-card__ctl player-card__ctl--main" type="button" :title="engine.playing.value ? '暂停' : '播放'" @click="engine.toggle()">
+            <LnIcon :name="engine.playing.value ? 'pause' : 'play'" :size="24" />
+          </button>
+          <button class="player-card__ctl" type="button" title="下一首" @click="nextTrack">
+            <LnIcon name="next" :size="20" />
+          </button>
+          <div class="player-card__sleep-wrap">
+            <button class="player-card__ctl" type="button" title="睡眠定时" @click="sleepOpen = !sleepOpen">
+              <LnIcon name="moon" :size="19" />
             </button>
-            <button class="music__sleep-item" type="button" @click="toggleSleep(90)">90 分钟</button>
+            <div v-if="sleepOpen" class="player-card__sleep">
+              <button class="player-card__sleep-item" type="button" @click="toggleSleep(0)">关闭定时</button>
+              <button v-for="m in [15, 30, 45, 60]" :key="m" class="player-card__sleep-item" type="button" @click="toggleSleep(m)">{{ m }} 分钟</button>
+              <button class="player-card__sleep-item" type="button" @click="customSleepOpen = !customSleepOpen">自定义 1–600 分钟…</button>
+              <div v-if="customSleepOpen" class="player-card__sleep-custom">
+                <input v-model.number="customSleepMin" type="number" min="1" max="600">
+                <button type="button" @click="applyCustomSleep">确定</button>
+              </div>
+            </div>
           </div>
         </div>
-        <LnBtn variant="primary" size="sm" icon="play" @click="playAll(0)">播放全部</LnBtn>
-      </div>
+
+        <div class="player-card__volume">
+          <button class="player-card__ctl" type="button" :title="engine.muted.value ? '取消静音' : '静音'" @click="engine.toggleMute()">
+            <LnIcon :name="engine.muted.value || engine.volume.value === 0 ? 'volume-off' : 'volume'" :size="17" />
+          </button>
+          <input class="player-card__vol" type="range" min="0" max="1" step="0.05" :value="engine.muted.value ? 0 : engine.volume.value" @input="onVolume">
+          <span class="player-card__vol-pct">{{ volPct }}%</span>
+        </div>
+      </LnCard>
+
+      <!-- 右:播放列表卡 -->
+      <LnCard class="playlist-card">
+        <div class="playlist-card__head">
+          <h3 class="playlist-card__title">播放列表 <span>{{ shown.length }} 首</span></h3>
+          <div class="playlist-card__tools">
+            <LnInput v-model="filter" placeholder="筛选歌名…" class="playlist-card__filter" />
+            <LnSelect v-model="lib" class="playlist-card__lib" :options="libOptions" title="按存储库筛选" @change="load()" />
+          </div>
+        </div>
+        <div class="playlist-card__chips">
+          <LnChip :active="!music.favOnly" clickable @click="music.favOnly = false">全部</LnChip>
+          <LnChip :active="music.favOnly" clickable @click="music.favOnly = !music.favOnly">♥ 收藏{{ music.favOnly ? '' : `(${music.favs.size})` }}</LnChip>
+          <LnBtn variant="primary" size="sm" icon="play" @click="playAll">播放全部</LnBtn>
+        </div>
+
+        <div v-if="error" class="music__error">{{ error }}</div>
+        <LnSpinner v-else-if="loading && hits.length === 0" class="music__loading" />
+        <LnEmptyState v-else-if="shown.length === 0" icon="music" :title="music.favOnly ? '还没有收藏的曲目' : '还没有音频文件'" hint="点击曲目行右侧 ♥ 收藏;在文件浏览或媒体库也能播放音频" />
+
+        <div v-else ref="listRef" class="playlist-card__list">
+          <div
+            v-for="(h, i) in shown"
+            :key="h.path"
+            class="trow"
+            :class="{ 'trow--playing': h.path === currentPath }"
+            :data-track="i"
+            @click="playAt(i)"
+          >
+            <span class="trow__idx"><template v-if="h.path === currentPath">♪</template><template v-else>{{ i + 1 }}</template></span>
+            <span class="trow__name" :title="h.path">{{ titleOf(h.name) }}</span>
+            <span class="trow__meta">{{ fmtSize(h.size) }} · {{ fmtTime(h.modTime) }}</span>
+            <span class="trow__ext">{{ extOf(h.name) }}</span>
+            <button
+              class="trow__fav"
+              :class="{ 'trow__fav--on': music.isFav(h.path) }"
+              type="button"
+              :title="music.isFav(h.path) ? '取消收藏' : '收藏'"
+              @click.stop="music.toggleFav(h.path)"
+            >{{ music.isFav(h.path) ? '★' : '☆' }}</button>
+          </div>
+        </div>
+      </LnCard>
     </div>
-
-    <div v-if="error" class="music__error">{{ error }}</div>
-    <LnEmptyState v-if="!loading && shown.length === 0 && !error" icon="music" :title="music.favOnly ? '还没有收藏的曲目' : '还没有音频文件'" hint="点击标题左侧 ☆ 收藏;在文件浏览或媒体库也能播放音频" />
-    <LnSpinner v-else-if="loading && hits.length === 0" class="music__loading" />
-
-    <div v-else class="music__list">
-      <div v-for="(h, i) in shown" :key="h.path" class="trow" @dblclick="playOne(i)">
-        <button class="trow__play" type="button" title="播放" @click.stop="playOne(i)">
-          <LnIcon name="play" :size="14" />
-        </button>
-        <span class="trow__name" :title="h.path">{{ h.name }}</span>
-        <button
-          class="trow__fav"
-          :class="{ 'trow__fav--on': music.isFav(h.path) }"
-          type="button"
-          :title="music.isFav(h.path) ? '取消收藏' : '收藏'"
-          @click.stop="music.toggleFav(h.path)"
-        >
-          {{ music.isFav(h.path) ? '★' : '☆' }}
-        </button>
-        <span class="trow__meta">{{ libName(h.libId) }} · {{ fmtSize(h.size) }}</span>
-      </div>
-    </div>
-
-    <p v-if="shown.length > 0" class="music__hint">双击行或点 ▶ 播放;播放器可最小化到左下角继续播放</p>
   </div>
 </template>
 
 <style scoped>
-.music {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-}
-.music__head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.music__filters {
-  display: flex;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-}
-.music__tools {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-}
-.music__filter-input { width: 200px; }
-.music__select {
-  min-height: 34px;
-  padding: 0 var(--sp-2);
-  background: var(--l-surface-high);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  color: var(--l-text);
-  font-size: var(--fs-sm);
-}
-.music__sleep-wrap { position: relative; }
-.music__sleep {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  min-width: 120px;
-  padding: var(--sp-1);
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  z-index: 300;
-}
-.music__sleep-item {
-  display: block;
-  width: 100%;
-  min-height: 34px;
-  padding: 0 var(--sp-3);
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-sm);
-  color: var(--l-text);
-  text-align: left;
-}
-.music__sleep-item:hover { background: var(--l-surface-high); }
+.music { display: flex; flex-direction: column; }
+.music-hero { display: grid; grid-template-columns: minmax(320px, 5fr) minmax(380px, 7fr); gap: var(--sp-3); align-items: start; }
+@media (max-width: 720px) { .music-hero { grid-template-columns: 1fr; } }
 
-.music__error {
-  font-size: var(--fs-sm);
-  color: var(--l-danger);
-}
-.music__loading { align-self: center; margin: var(--sp-8) 0; }
-.music__list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.trow {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  min-height: 46px;
-  padding: var(--sp-1) var(--sp-3);
-  border-radius: var(--radius-md);
-  cursor: default;
-}
+/* 左:播放器卡 */
+.player-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-5); }
+.player-card__sleep-badge { position: absolute; top: var(--sp-3); right: var(--sp-3); font-size: var(--fs-caption); color: var(--l-amber); background: color-mix(in srgb, var(--l-amber) 12%, transparent); padding: 2px 8px; border-radius: var(--radius-pill); }
+.player-card__disc { width: 168px; height: 168px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--l-surface-high), var(--l-outline)); border: 4px solid var(--l-outline); color: var(--l-primary); }
+.player-card__disc--spin { animation: disc-spin 8s linear infinite; }
+@keyframes disc-spin { to { transform: rotate(360deg); } }
+.player-card__track { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; }
+.player-card__name { font-size: var(--fs-lg); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.player-card__artist { font-size: var(--fs-caption); color: var(--l-text-dim); }
+.player-card__eq { display: flex; align-items: flex-end; gap: 3px; height: 20px; }
+.player-card__eq i { width: 3px; height: 4px; background: var(--l-primary); border-radius: 2px; opacity: 0.35; }
+.player-card__eq--on i { opacity: 1; animation: eq-bounce 0.9s ease-in-out infinite alternate; }
+@keyframes eq-bounce { from { height: 4px; } to { height: 18px; } }
+.player-card__progress { display: flex; align-items: center; gap: var(--sp-2); width: 100%; }
+.player-card__time { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; min-width: 38px; text-align: center; }
+.player-card__seek { flex: 1; height: 4px; accent-color: var(--l-primary); cursor: pointer; }
+.player-card__controls { display: flex; align-items: center; gap: var(--sp-3); }
+.player-card__ctl { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--l-text-dim); }
+.player-card__ctl:hover { color: var(--l-text); background: var(--l-surface-high); }
+.player-card__ctl--main { width: 48px; height: 48px; background: var(--l-primary); color: var(--l-on-primary); }
+.player-card__ctl--main:hover { background: var(--l-primary); color: var(--l-on-primary); filter: brightness(1.08); }
+.player-card__loop { font-size: 20px; line-height: 1; }
+.player-card__sleep-wrap { position: relative; }
+.player-card__sleep { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); min-width: 140px; padding: var(--sp-1); background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); box-shadow: 0 8px 24px color-mix(in srgb, var(--l-ink) 35%, transparent); z-index: 300; }
+.player-card__sleep-item { display: block; width: 100%; min-height: 34px; padding: 0 var(--sp-3); border-radius: var(--radius-sm); font-size: var(--fs-sm); color: var(--l-text); text-align: left; white-space: nowrap; }
+.player-card__sleep-item:hover { background: var(--l-surface-high); }
+.player-card__sleep-custom { display: flex; gap: var(--sp-1); padding: var(--sp-1); }
+.player-card__sleep-custom input { width: 64px; padding: 2px 6px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
+.player-card__sleep-custom button { padding: 0 var(--sp-2); background: var(--l-primary); color: var(--l-on-primary); border-radius: var(--radius-sm); }
+.player-card__volume { display: flex; align-items: center; gap: var(--sp-2); width: 100%; }
+.player-card__vol { flex: 1; height: 4px; accent-color: var(--l-primary); cursor: pointer; }
+.player-card__vol-pct { font-size: var(--fs-caption); color: var(--l-text-dim); min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* 右:播放列表卡 */
+.playlist-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-4); min-width: 0; }
+.playlist-card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+.playlist-card__title { font-size: var(--fs-md); }
+.playlist-card__title span { font-size: var(--fs-caption); color: var(--l-text-dim); font-weight: 400; }
+.playlist-card__tools { display: flex; align-items: center; gap: var(--sp-2); }
+.playlist-card__filter { width: 180px; }
+.playlist-card__lib { width: 132px; }
+.playlist-card__chips { display: flex; align-items: center; gap: var(--sp-2); }
+.playlist-card__chips :deep(.ln-btn) { margin-left: auto; }
+.playlist-card__list { display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow-y: auto; }
+.trow { display: flex; align-items: center; gap: var(--sp-2); min-height: 42px; padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); border-left: 2px solid transparent; cursor: pointer; }
 .trow:hover { background: var(--l-surface-high); }
-.trow__play {
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--l-surface-high);
-  color: var(--l-primary);
-  flex: none;
-}
-.trow__name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-md);
-}
-.trow__fav {
-  flex: none;
-  width: 28px;
-  font-size: var(--fs-lg);
-  color: var(--l-outline);
-}
+.trow--playing { background: color-mix(in srgb, var(--l-primary) 10%, transparent); border-left-color: var(--l-primary); }
+.trow__idx { width: 24px; flex: none; text-align: center; font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.trow--playing .trow__idx { color: var(--l-primary); font-size: var(--fs-md); }
+.trow__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.trow__meta { flex: none; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.trow__ext { flex: none; font-size: var(--fs-xs); color: var(--l-text-dim); background: var(--l-surface-high); border-radius: var(--radius-sm); padding: 1px 4px; }
+.trow__fav { flex: none; width: 24px; font-size: var(--fs-md); color: var(--l-outline); opacity: 0; }
+.trow:hover .trow__fav, .trow__fav--on { opacity: 1; }
 .trow__fav--on { color: var(--l-amber); }
-.trow__meta {
-  flex: none;
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
-.music__hint {
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
+
+.music__error { font-size: var(--fs-sm); color: var(--l-danger); }
+.music__loading { align-self: center; margin: var(--sp-8) 0; }
 </style>

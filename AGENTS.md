@@ -6,6 +6,8 @@
 
 LinNasPro 是局域网内的「本地云盘 / NAS」：一台 Windows PC 挂外置硬盘跑 Go 服务端，手机（Android）与浏览器在同一 WiFi 下像云盘一样上传 / 浏览 / 下载并在线播放视频；可选通过 Tailscale 远程访问。数据保存在自己的硬盘，不依赖第三方云。
 
+**项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**——保留原版局域网云盘核心，持续完善服务端、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Jetpack Compose 试点）。仓库保留原版历史提交；涉及"原版行为"的判断可对照原版仓库。
+
 ## 目录结构
 
 ```

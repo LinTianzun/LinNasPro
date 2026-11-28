@@ -10,6 +10,7 @@ export const ICONS: Record<string, IconDef> = {
   plus: { d: '<path d="M12 5v14M5 12h14"/>' },
   'chevron-left': { d: '<path d="M15 18l-6-6 6-6"/>' },
   'chevron-right': { d: '<path d="M9 6l6 6-6 6"/>' },
+  'chevron-down': { d: '<path d="M6 9l6 6 6-6"/>' },
   search: { d: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>' },
   x: { d: '<path d="M18 6L6 18M6 6l12 12"/>' },
   upload: { d: '<path d="M12 15V4M6 9l6-6 6 6"/><path d="M4 20h16"/>' },
