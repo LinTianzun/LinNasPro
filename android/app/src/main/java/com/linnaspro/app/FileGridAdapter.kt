@@ -13,6 +13,8 @@ class FileGridAdapter(
     private val thumbUrlFor: (String) -> String,
     private val onOpen: (ListRow) -> Unit,
     private val onMore: (ListRow, View) -> Unit,
+    /** 仅文件/目录行:返回 true 时显示「已在媒体库隐藏」徽标(M27 MediaHide)。 */
+    private val hiddenFor: ((Entry) -> Boolean)? = null,
 ) : RecyclerView.Adapter<FileGridAdapter.VH>() {
 
     private val items = mutableListOf<ListRow>()
@@ -26,6 +28,7 @@ class FileGridAdapter(
     class VH(root: View) : RecyclerView.ViewHolder(root) {
         val thumb: ImageView = root.findViewById(R.id.mthumb)
         val name: TextView = root.findViewById(R.id.mname)
+        val hide: ImageView = root.findViewById(R.id.mhide)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
@@ -38,6 +41,7 @@ class FileGridAdapter(
         val ctx = h.itemView.context
         h.thumb.scaleType = ImageView.ScaleType.CENTER_CROP
         h.thumb.imageTintList = null
+        h.hide.visibility = View.GONE
         when (row) {
             is ListRow.Lib -> {
                 h.name.text = row.lib.name
@@ -49,6 +53,7 @@ class FileGridAdapter(
             is ListRow.FileRow -> {
                 val e = row.e
                 h.name.text = e.name
+                h.hide.visibility = if (hiddenFor?.invoke(e) == true) View.VISIBLE else View.GONE
                 val ext = e.name.substringAfterLast('.', "").lowercase()
                 val fullVpath = e.vpath ?: if (basePath.isNotEmpty()) "$basePath/${e.name}" else ""
                 if (!e.isDir && (ext in FileListAdapter.VIDEO || ext in FileListAdapter.IMAGE) && fullVpath.isNotEmpty()) {

@@ -10,11 +10,12 @@ import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
 import { search, searchContent, type ContentHit, type IndexHit } from '@/api/modules/media'
-import { rawDownloadUrl } from '@/api/modules/files'
+import { rawDownloadUrl, thumbUrl } from '@/api/modules/files'
 import { useAppStore } from '@/stores/app'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import { fileIcon, fileKind, fmtSize, fmtTime, type FileKind } from '@/lib/format'
+import { isThumbableHit, parseViewMode, type SearchViewMode } from '@/lib/searchView'
 
 const app = useAppStore()
 const player = usePlayerStore()
@@ -95,6 +96,26 @@ function openHit(h: { path: string; name: string; kind?: string; libId?: string 
 
 const isDirHit = (h: IndexHit) => h.kind === 'dir'
 
+// ---------- 列表 / 网格展示 ----------
+const viewMode = ref<SearchViewMode>(parseViewMode(localStorage.getItem('search.viewMode')))
+const thumbFailed = ref(new Set<string>())
+function setView(m: SearchViewMode) {
+  viewMode.value = m
+  try {
+    localStorage.setItem('search.viewMode', m)
+  } catch {
+    /* 隐私模式下忽略 */
+  }
+}
+const canThumb = (h: IndexHit) => isThumbableHit(h.name, isDirHit(h))
+const listThumb = (h: IndexHit) => (canThumb(h) && !thumbFailed.value.has('l:' + h.path) ? thumbUrl(h.path, 160) : '')
+const gridThumb = (h: IndexHit) => (canThumb(h) && !thumbFailed.value.has('g:' + h.path) ? thumbUrl(h.path, 320) : '')
+const gridIcon = (h: IndexHit) => (isDirHit(h) ? 'folder' : fileIcon(h.name, false))
+const isPlayableHit = (h: IndexHit) => !isDirHit(h) && ['video', 'audio'].includes(fileKind(h.name))
+function failThumb(key: string) {
+  thumbFailed.value.add(key)
+}
+
 function toggleExpand(path: string) {
   if (expanded.value.has(path)) expanded.value.delete(path)
   else expanded.value.add(path)
@@ -139,7 +160,17 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
       <LnChip v-for="s in SCOPES" :key="s.key" :active="scope === s.key" clickable @click="scope = s.key">
         {{ s.label }}
       </LnChip>
-      <LnSelect v-model="lib" class="search__lib" :options="libOptions" title="限定存储库" />
+      <div class="search__right">
+        <div class="search__viewtoggle">
+          <button class="search__vt" :class="{ on: viewMode === 'list' }" type="button" title="列表" @click="setView('list')">
+            <LnIcon name="list" :size="16" />
+          </button>
+          <button class="search__vt" :class="{ on: viewMode === 'grid' }" type="button" title="网格" @click="setView('grid')">
+            <LnIcon name="grid" :size="16" />
+          </button>
+        </div>
+        <LnSelect v-model="lib" class="search__lib" :options="libOptions" title="限定存储库" />
+      </div>
     </div>
 
     <div v-if="error" class="search__error">{{ error }}</div>
@@ -157,14 +188,30 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
       <!-- 文件名 / 文件夹命中 -->
       <section v-if="nameHits.length > 0" class="search__sec">
         <h2 class="search__sec-title">{{ nameScopeLabel }} · {{ nameTotal }} 个结果</h2>
-        <div class="search__rows">
+        <!-- 列表 -->
+        <div v-if="viewMode === 'list'" class="search__rows">
           <div v-for="h in nameHits" :key="h.path" class="srow" @click="openHit(h)">
-            <span class="srow__ic"><LnIcon :name="fileIcon(h.name, isDirHit(h))" :size="17" /></span>
+            <span v-if="listThumb(h)" class="srow__thumb"><img :src="listThumb(h)" loading="lazy" alt="" @error="failThumb('l:' + h.path)"></span>
+            <span v-else class="srow__ic"><LnIcon :name="fileIcon(h.name, isDirHit(h))" :size="17" /></span>
             <span class="srow__name" :title="h.path">{{ h.name }}</span>
             <span class="srow__meta">{{ hitMeta(h) }}</span>
             <button v-if="!isDirHit(h)" class="srow__dl" type="button" title="下载" @click.stop="downloadHit(h)">
               <LnIcon name="download" :size="15" />
             </button>
+          </div>
+        </div>
+        <!-- 网格 -->
+        <div v-else class="search__grid">
+          <div v-for="h in nameHits" :key="h.path" class="mcard" @click="openHit(h)">
+            <div class="mcard__thumb">
+              <img v-if="gridThumb(h)" :src="gridThumb(h)" loading="lazy" alt="" @error="failThumb('g:' + h.path)">
+              <LnIcon v-else :name="gridIcon(h)" :size="28" />
+              <span v-if="isPlayableHit(h)" class="mcard__play"><LnIcon name="play" :size="20" /></span>
+            </div>
+            <div class="mcard__label">
+              <span class="mcard__name" :title="h.path">{{ h.name }}</span>
+              <span class="mcard__meta">{{ hitMeta(h) }}</span>
+            </div>
           </div>
         </div>
       </section>
@@ -213,9 +260,18 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
   gap: var(--sp-2);
   flex-wrap: wrap;
 }
-.search__lib {
-  margin-left: auto;
+.search__right { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
+.search__lib { margin-left: 0; }
+.search__viewtoggle {
+  display: inline-flex;
+  background: var(--l-surface-high);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  overflow: hidden;
 }
+.search__vt { width: 34px; height: 32px; display: inline-flex; align-items: center; justify-content: center; color: var(--l-text-dim); }
+.search__vt:hover { color: var(--l-text); }
+.search__vt.on { background: var(--l-primary); color: var(--l-on-primary); }
 .search__error {
   font-size: var(--fs-sm);
   color: var(--l-danger);
@@ -241,6 +297,15 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
 }
 .srow:hover { background: var(--l-surface-high); }
 .srow__ic { color: var(--l-text-dim); display: inline-flex; flex: none; }
+.srow__thumb {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--l-surface-high);
+}
+.srow__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .srow__name {
   flex: 1;
   min-width: 0;
@@ -267,6 +332,48 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
 }
 .srow:hover .srow__dl { opacity: 1; }
 .srow__dl:hover { color: var(--l-text); background: var(--l-outline); }
+
+/* 网格结果 */
+.search__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--sp-3); }
+.mcard {
+  display: flex;
+  flex-direction: column;
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+.mcard:hover { border-color: var(--l-primary); }
+.mcard__thumb {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+  overflow: hidden;
+}
+.mcard__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mcard__play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+.mcard__label { padding: var(--sp-2); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mcard__name {
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mcard__meta { font-size: var(--fs-xs); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .search__cards { display: flex; flex-direction: column; gap: var(--sp-3); }
 .scard {

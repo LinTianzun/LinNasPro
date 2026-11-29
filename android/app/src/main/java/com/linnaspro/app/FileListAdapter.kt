@@ -26,6 +26,8 @@ class FileListAdapter(
     private val dragVpathFor: ((ListRow) -> String?)? = null,
     /** 拖放落到文件夹行:参数为 (被拖动 vpath, 目标文件夹 vpath)。 */
     private val onDropToFolder: ((String, String) -> Unit)? = null,
+    /** 仅文件/目录行:返回 true 时显示「已在媒体库隐藏」徽标(M27 MediaHide)。 */
+    private val hiddenFor: ((Entry) -> Boolean)? = null,
 ) : RecyclerView.Adapter<FileListAdapter.VH>() {
 
     private val items = mutableListOf<ListRow>()
@@ -44,6 +46,7 @@ class FileListAdapter(
         val name: TextView = root.findViewById(R.id.fname)
         val meta: TextView = root.findViewById(R.id.fmeta)
         val more: ImageButton = root.findViewById(R.id.fmore)
+        val hide: ImageView = root.findViewById(R.id.fhide)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
@@ -57,6 +60,7 @@ class FileListAdapter(
         // 复位可能残留的拖放高亮背景
         h.itemView.setBackgroundResource(R.drawable.bg_card)
         h.thumb.visibility = View.GONE
+        h.hide.visibility = View.GONE
         h.icon.visibility = View.VISIBLE
         h.icon.imageTintList = ThemeColors.csl(ctx, R.attr.lPrimary)
 
@@ -72,6 +76,7 @@ class FileListAdapter(
                 val ext = e.name.substringAfterLast('.', "").lowercase()
                 h.more.visibility = View.VISIBLE
                 h.name.text = e.name
+                h.hide.visibility = if (hiddenFor?.invoke(e) == true) View.VISIBLE else View.GONE
                 if (e.isDir) {
                     h.icon.setImageResource(R.drawable.ic_folder)
                     h.meta.text = "文件夹"

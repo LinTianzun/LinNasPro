@@ -1,0 +1,57 @@
+// 媒体合集接口(与 server/collections.go 契约对应)。按账号隔离,viewer 也可管理自己的合集。
+import { api } from '../client'
+import type { IndexHit, MediaType } from './media'
+
+export interface CollectionEntry {
+  vpath: string
+  name: string
+  isDir: boolean
+  addedAt: number
+}
+
+export interface Collection {
+  id: string
+  name: string
+  createdAt: number
+  updatedAt: number
+  entries: CollectionEntry[]
+}
+
+export function collectionsList(): Promise<{ items: Collection[] }> {
+  return api('/api/collections')
+}
+
+export function collectionCreate(name: string): Promise<Collection> {
+  return api('/api/collections', { method: 'POST', body: { name } })
+}
+
+export function collectionRename(id: string, name: string): Promise<Collection> {
+  return api('/api/collections/update', { method: 'POST', body: { id, name } })
+}
+
+export function collectionDelete(id: string): Promise<{ ok: boolean }> {
+  return api('/api/collections/delete', { method: 'POST', body: { id } })
+}
+
+export function collectionAddEntries(id: string, vpaths: string[]): Promise<Collection> {
+  return api('/api/collections/entries', {
+    method: 'POST',
+    body: { id, entries: vpaths.map((vpath) => ({ vpath })) },
+  })
+}
+
+export function collectionRemoveEntries(id: string, vpaths: string[]): Promise<Collection> {
+  return api('/api/collections/entries/remove', { method: 'POST', body: { id, vpaths } })
+}
+
+export function collectionMedia(
+  id: string,
+  type: MediaType,
+  opts: { sort?: 'name' | 'mtime' | 'size'; offset?: number; limit?: number } = {},
+): Promise<IndexHit[]> {
+  const p = new URLSearchParams({ id, type })
+  if (opts.sort) p.set('sort', opts.sort)
+  if (opts.offset !== undefined) p.set('offset', String(opts.offset))
+  if (opts.limit !== undefined) p.set('limit', String(opts.limit))
+  return api(`/api/collections/media?${p.toString()}`)
+}

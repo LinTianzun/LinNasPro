@@ -1,5 +1,34 @@
-// 播放器状态:播放列表(视频/音频)+ 当前索引 + 循环模式 + 睡眠定时 + 最小化(迷你播放器)。
+// 播放器状态:播放列表(视频/音频)+ 当前索引 + 循环模式 + 睡眠定时 + 最小化(迷你播放器)+ 浮窗。
 import { defineStore } from 'pinia'
+
+// 浮窗矩形:默认右下角,最小 320×180,持久化到 localStorage。
+const FLOAT_KEY = 'player.floatRect'
+const FLOAT_MIN = { w: 320, h: 180 }
+function defaultFloatRect() {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 720
+  const w = Math.min(560, Math.max(FLOAT_MIN.w, Math.round(vw * 0.32)))
+  const h = Math.max(FLOAT_MIN.h, Math.round((w * 9) / 16))
+  return { x: Math.max(0, vw - w - 24), y: Math.max(0, vh - h - 80), w, h }
+}
+function loadFloatRect() {
+  try {
+    const raw = localStorage.getItem(FLOAT_KEY)
+    if (raw) {
+      const r = JSON.parse(raw)
+      const d = defaultFloatRect()
+      return {
+        x: typeof r.x === 'number' ? r.x : d.x,
+        y: typeof r.y === 'number' ? r.y : d.y,
+        w: typeof r.w === 'number' ? Math.max(FLOAT_MIN.w, r.w) : d.w,
+        h: typeof r.h === 'number' ? Math.max(FLOAT_MIN.h, r.h) : d.h,
+      }
+    }
+  } catch {
+    /* 隐私模式 / 损坏数据忽略 */
+  }
+  return defaultFloatRect()
+}
 
 export interface PlayItem {
   path: string
@@ -30,6 +59,9 @@ export const usePlayerStore = defineStore('player', {
     toggleTick: 0,
     /** 播放状态令牌:PlayerModal 在 play/pause 时递增,MiniPlayer 读取显示 */
     playingTick: 0,
+    /** 浮窗模式:可拖动 / 缩放的小窗,视频继续播放(与 minimized 互斥显示) */
+    floating: false,
+    floatRect: loadFloatRect(),
   }),
   getters: {
     current: (s) => s.list[s.index] ?? null,
@@ -79,9 +111,41 @@ export const usePlayerStore = defineStore('player', {
     expand() {
       this.minimized = false
     },
+    /** 切换浮窗 / 全屏:进入浮窗时退出最小化,浮窗中再次调用恢复全屏。 */
+    toggleFloating() {
+      if (this.floating) {
+        this.floating = false
+        return
+      }
+      this.minimized = false
+      this.floating = true
+    },
+    /** 更新浮窗矩形(自动夹取到视口内 + 最小尺寸),并持久化。 */
+    setFloatRect(r: { x?: number; y?: number; w?: number; h?: number }) {
+      const cur = this.floatRect
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 720
+      const next = {
+        x: r.x ?? cur.x,
+        y: r.y ?? cur.y,
+        w: r.w ?? cur.w,
+        h: r.h ?? cur.h,
+      }
+      next.w = Math.max(FLOAT_MIN.w, Math.min(next.w, vw - 8))
+      next.h = Math.max(FLOAT_MIN.h, Math.min(next.h, vh - 8))
+      next.x = Math.max(0, Math.min(next.x, vw - next.w))
+      next.y = Math.max(0, Math.min(next.y, vh - next.h))
+      this.floatRect = next
+      try {
+        localStorage.setItem(FLOAT_KEY, JSON.stringify(next))
+      } catch {
+        /* 忽略 */
+      }
+    },
     close() {
       this.open = false
       this.minimized = false
+      this.floating = false
       this.sleepAt = 0
       this.list = []
       this.index = 0

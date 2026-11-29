@@ -258,11 +258,15 @@ class MainActivity : AppCompatActivity(), TabHost {
                 (row as? ListRow.FileRow)?.let { vpathOf(it.e) }?.takeIf { it.isNotBlank() }
             },
             onDropToFolder = { src, dest -> dragMoveTo(src, dest) },
+            hiddenFor = { e -> isMediaHidden(vpathOf(e)) },
         )
         fileList.layoutManager = LinearLayoutManager(this)
         fileList.adapter = fileAdapter
 
-        gridAdapter = FileGridAdapter({ vp -> client.thumbUrl(vp) }, ::onRowOpen, ::onRowMore)
+        gridAdapter = FileGridAdapter(
+            { vp -> client.thumbUrl(vp) }, ::onRowOpen, ::onRowMore,
+            hiddenFor = { e -> isMediaHidden(vpathOf(e)) },
+        )
         fileGrid.layoutManager = GridLayoutManager(this, 2)
         fileGrid.adapter = gridAdapter
 
@@ -625,12 +629,76 @@ class MainActivity : AppCompatActivity(), TabHost {
                 else -> actions += "缓存到手机" to { transferTab.toggleOffline(vp, e) }
             }
         }
+        // M27:加入合集(任意登录角色,含 viewer;合集是自己的数据)
+        actions += "加入合集…" to { CollectionPicker.show(lifecycleScope, this, client, listOf(vp)) }
+        // M27:媒体库排除(仅管理员;属于系统级写,与服务端 /api/libs/media-hide 守卫一致)
+        if (ServerConfig.sessionRole == "admin") {
+            val hidden = isMediaHidden(vp)
+            actions += (if (hidden) "恢复媒体库展示" else "不在媒体库展示") to {
+                toggleMediaHide(vp, hidden = !hidden)
+            }
+        }
         val fav = FavoritesStore.isFavorite(this, vp)
         actions += (if (fav) "取消收藏" else "收藏") to {
             val nowFav = FavoritesStore.toggleFavorite(this, FavoritesStore.Ref(vp, e.name, e.isDir))
             toast(if (nowFav) "已收藏" else "已取消收藏")
         }
         showActionSheet(e.name, actions)
+    }
+
+    // ---------- M27 媒体库排除(MediaHide) ----------
+
+    /** vp 形如 /libId/rel/path;服务端 MediaHide 存相对库根路径(正斜杠),精确或目录前缀命中。 */
+    private fun isMediaHidden(vp: String): Boolean {
+        val libId = vp.trimStart('/').substringBefore('/')
+        val lib = libs.firstOrNull { it.id == libId } ?: return false
+        if (lib.mediaHide.isEmpty()) return false
+        val rel = "/" + vp.trimStart('/').substringAfter('/', "")
+        return lib.mediaHide.any { h ->
+            val hh = if (h.startsWith('/')) h else "/$h"
+            hh == rel || rel.startsWith("$hh/")
+        }
+    }
+
+    /** 切换单条目的媒体库排除;成功后刷新库配置并重载当前目录以更新徽标。 */
+    private fun toggleMediaHide(vp: String, hidden: Boolean) {
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { client.mediaHide(vp, hidden) }.getOrDefault(false) }
+            withContext(Dispatchers.Main) {
+                if (ok) {
+                    toast(if (hidden) "已不在媒体库展示" else "已恢复媒体库展示")
+                    refreshLibs { if (!pathState.atRoot) loadDir() else showRoot() }
+                } else {
+                    toast("操作失败(需管理员权限)")
+                }
+            }
+        }
+    }
+
+    /** 批量切换媒体库排除。 */
+    private fun batchMediaHide(vps: List<String>, hidden: Boolean) {
+        lifecycleScope.launch {
+            var ok = 0
+            var fail = 0
+            for (vp in vps) {
+                if (withContext(Dispatchers.IO) { runCatching { client.mediaHide(vp, hidden) }.getOrDefault(false) }) ok++ else fail++
+            }
+            withContext(Dispatchers.Main) {
+                toast("已处理 $ok 项${if (fail > 0) ",失败 $fail 项" else ""}")
+                refreshLibs { if (!pathState.atRoot) loadDir() else showRoot() }
+            }
+        }
+    }
+
+    /** 仅刷新库配置(不重连),用于 media-hide 等改动后更新本地缓存与徽标。 */
+    private fun refreshLibs(onDone: (() -> Unit)? = null) {
+        lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) { runCatching { repo.libs() }.getOrNull() }
+            withContext(Dispatchers.Main) {
+                loaded?.let { libs = it }
+                onDone?.invoke()
+            }
+        }
     }
 
     private fun downloadZip(vp: String, e: Entry) {
@@ -805,6 +873,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         actions += "批量选择…" to { showBatchSelect() }
         actions += "重新扫描服务器" to { connectAndLoad(silent = true) }
         actions += "连接其他服务器" to { showDiscoveryDialog() }
+        actions += "合集…" to { CollectionsActivity.start(this) }
         actions += "收藏与最近…" to { showFavoritesAndRecents() }
         actions += "搜索历史…" to { showSearchHistory() }
         actions += "按类型筛选…" to { chooseTypeFilter() }
@@ -948,6 +1017,13 @@ class MainActivity : AppCompatActivity(), TabHost {
             sheet.row(R.drawable.ic_trash_bin, "删除", destructive = true) { confirmBatchDelete(picked) }
             sheet.row(R.drawable.ic_folder, "移动到…") { showDirPicker { dest -> batchTransfer(vps, dest, move = true) } }
             sheet.row(R.drawable.ic_folder, "复制到…") { showDirPicker { dest -> batchTransfer(vps, dest, move = false) } }
+        }
+        // M27:加入合集
+        sheet.row(R.drawable.ic_folder_add, "加入合集") { CollectionPicker.show(lifecycleScope, this, client, vps) }
+        // M27:批量媒体库排除(仅管理员)
+        if (ServerConfig.sessionRole == "admin") {
+            sheet.row(R.drawable.ic_folder, "不在媒体库展示") { batchMediaHide(vps, hidden = true) }
+            sheet.row(R.drawable.ic_folder, "恢复媒体库展示") { batchMediaHide(vps, hidden = false) }
         }
         sheet.row(R.drawable.ic_download, "加入离线缓存") { batchOffline(picked) }
         sheet.tonal("取消") { sheet.dismiss() }
@@ -1183,6 +1259,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         findViewById<View>(R.id.btnDevices).setOnClickListener { showDevices() }
         findViewById<View>(R.id.btnVault).setOnClickListener {
             startActivity(Intent(this, VaultActivity::class.java))
+        }
+        findViewById<View>(R.id.btnCollections).setOnClickListener {
+            CollectionsActivity.start(this)
         }
         findViewById<View>(R.id.btnTrash).setOnClickListener {
             startActivity(Intent(this, TrashActivity::class.java))

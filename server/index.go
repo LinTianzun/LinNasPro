@@ -1044,6 +1044,47 @@ func (ix *Index) Media(kind, libID, sortBy string, offset, limit int, hidden []s
 	return scanHits(rows)
 }
 
+// MediaUnderPaths 列出位于给定虚拟路径集合下的指定类型媒体(供合集解析复用)。
+// paths 元素可以是文件(精确匹配)或目录(递归其子目录)。合集是用户显式选择,
+// 优先级高于「不在媒体库展示」,因此这里不应用 hidden 过滤。
+func (ix *Index) MediaUnderPaths(kind string, paths []string, sortBy string, offset, limit int) ([]IndexHit, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	order := "name"
+	if sortBy == "mtime" {
+		order = "mod_time DESC"
+	} else if sortBy == "size" {
+		order = "size DESC"
+	}
+	args := []any{kind}
+	where := "kind = ?"
+	var clauses []string
+	for _, p := range paths {
+		p = strings.TrimSuffix(strings.ReplaceAll(strings.TrimSpace(p), "\\", "/"), "/")
+		if p == "" {
+			continue
+		}
+		clauses = append(clauses, "(path = ? COLLATE NOCASE OR path LIKE ? ESCAPE '\\')")
+		args = append(args, p, likeEscape(p)+"/%")
+	}
+	if len(clauses) == 0 {
+		return []IndexHit{}, nil
+	}
+	where += " AND (" + strings.Join(clauses, " OR ") + ")"
+	args = append(args, limit, offset)
+	rows, err := ix.db.Query(`SELECT lib_id,path,name,size,mod_time,kind FROM files WHERE `+where+
+		` ORDER BY `+order+` LIMIT ? OFFSET ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanHits(rows)
+}
+
 func scanHits(rows *sql.Rows) ([]IndexHit, error) {
 	out := []IndexHit{}
 	for rows.Next() {

@@ -74,6 +74,7 @@ const groups = computed<{ key: string; label?: string; items: NavItem[] }[]>(() 
     label: '媒体',
     items: [
       { to: '/media', label: '媒体库', icon: 'film' },
+      { to: '/collections', label: '合集', icon: 'film' },
       { to: '/music', label: '音乐', icon: 'music' },
     ],
   },

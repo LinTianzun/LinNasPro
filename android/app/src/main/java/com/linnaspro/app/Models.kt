@@ -8,6 +8,27 @@ data class Library(
     val path: String,
     val readOnly: Boolean = false,
     val enabled: Boolean = true,
+    /** 「不在媒体库展示」的相对路径(相对库根、正斜杠);为空表示未隐藏任何条目。 */
+    val mediaHide: List<String> = emptyList(),
+)
+
+// ---------- 合集(Collection):按账号保存的媒体收藏集 ----------
+
+/** 合集里的一条:可以是文件或目录(vpath)。 */
+data class CollectionEntry(
+    val vpath: String,
+    val name: String,
+    val isDir: Boolean,
+    val addedAt: Long,
+)
+
+/** 一个合集(服务端 /api/collections)。 */
+data class Collection(
+    val id: String,
+    val name: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val entries: List<CollectionEntry>,
 )
 
 data class Entry(

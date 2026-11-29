@@ -28,6 +28,8 @@ export interface Library {
   enabled: boolean
   readOnly?: boolean
   exclude?: string[]
+  /** 「不在媒体库展示」的路径:相对库根、正斜杠(文件或目录)。仍索引、可在浏览/搜索访问。 */
+  mediaHide?: string[]
 }
 
 export function health(): Promise<HealthInfo> {

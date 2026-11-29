@@ -111,3 +111,44 @@ func TestMediaExcludesHiddenPrefix(t *testing.T) {
 		t.Errorf("未隐藏的文件应出现(相似前缀 pubv 不应误伤): %#v", hits)
 	}
 }
+
+// TestMediaHideStillSearchable 验证 MediaHide 语义:被隐藏的路径不出现在媒体库,
+// 但在文件搜索中仍可命中(用户仍能通过搜索浏览 / 访问)。
+func TestMediaHideStillSearchable(t *testing.T) {
+	ix, err := OpenIndex(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ix.Close()
+	const ins = `INSERT INTO files (lib_id,path,parent,name,is_dir,size,mod_time,kind)
+		VALUES (?,?,?,?,0,?,1,?)`
+	for _, r := range []struct{ lib, path, name, kind string }{
+		{"lib1", "/lib1/pub/a.mp4", "a.mp4", "video"},
+		{"lib1", "/lib1/priv/secret.mp4", "secret.mp4", "video"},
+	} {
+		if _, e := ix.db.Exec(ins, r.lib, r.path, DirVirtual(r.path), r.name, int64(10), r.kind); e != nil {
+			t.Fatal(e)
+		}
+	}
+	hidden := []string{"/lib1/priv"}
+
+	// 媒体库:secret 被排除。
+	media, _ := ix.Media("video", "", "", 0, 100, hidden)
+	for _, h := range media {
+		if h.Name == "secret.mp4" {
+			t.Fatalf("media library should exclude hidden, got %#v", media)
+		}
+	}
+
+	// 搜索:secret 仍命中(搜索不应用 MediaHide)。
+	search, _ := ix.Search("secret", "", 100, SearchModeFile)
+	found := false
+	for _, h := range search {
+		if h.Name == "secret.mp4" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("search should still hit hidden file, got %#v", search)
+	}
+}

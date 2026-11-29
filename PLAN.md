@@ -2,7 +2,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-29）：Windows 服务端 **1.9.1**；Android 客户端 **1.8.20**（`versionCode` 29）；Web 管理端 **1.2.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-29）：Windows 服务端 **1.10.0**；Android 客户端 **1.8.21**（`versionCode` 30）；Web 管理端 **1.3.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -607,3 +607,13 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **Android 保险箱**：点击查看、普通下载 / ZIP 下载、重命名 / 移动 / 复制 / 详情 / 删除、长按拖拽到文件夹;普通文件菜单新增「移入保险箱」。
 - **缩略图修复**：加密视频通过临时回环 HTTP(Range)喂给 ffmpeg,`moov` 在末尾也能抽帧,仍不落明文。
 - **实测**：Go 单测(含新增系统过滤 / 旧目录接管 / 保险箱操作 / moov 末尾视频缩略图)、`npm run test`、`npm run build:embed`、Android gradle 构建。
+
+### M27 合集 / 媒体库排除 UI / 搜索与播放器小窗优化(2026-11-29,服务端 1.10.0 / Web 1.3.0 / Android 1.8.21)
+
+- **媒体库「合集」**：把任意文件 / 文件夹加入命名合集集中观看;按账号保存到 `DataDir/collections.json`,多设备同步、多用户隔离,任意登录角色(含 viewer)可管理自己的合集;解析合集媒体时绕过 MediaHide(显式选择优先)。服务端新增 `collections.go`(store + CRUD + 条目增删 + `collectionMedia`)与 `index.MediaUnderPaths`,路由 `/api/collections*`,权限守卫对齐 playback;新增 `collections_test.go`。Web 新增合集页(卡片列表 / 详情 / 类型切换 / 播放全部 / 条目管理)、`CollectionPickModal` 选择器、Pinia store 与路由侧栏;Android 新增 `CollectionsActivity`、`CollectionPicker`,入口在设置页与文件顶栏,行「更多」与批量操作均可加入合集。
+- **「不在媒体库展示」全端 UI**：服务端 `MediaHide` 早已支持,补 Web / Android UI。Web BrowseView 行菜单切换 + 列表 / 网格 eye-off 徽标;Android 行「更多」与批量切换(仅管理员,与服务端权限一致)+ 列表 / 网格 eye-off 徽标,新增 `ic_eye_off` / `bg_badge`。
+- **Web 搜索优化**：文件名结果列表 / 网格切换(`search.viewMode` 持久化)+ 缩略图展示,新增 `lib/searchView.ts` + 单测。
+- **Web 播放器浮窗**：`player` store 新增 `floating` / `floatRect`,`PlayerModal` 支持拖动、缩放、记忆位置尺寸,双击恢复全屏;保留浏览器原生 PiP。
+- **Android 画中画增强**：`PlayerActivity` 用真实视频宽高比构建 PiP 参数(夹紧到系统允许区间),Android 12+ 开启自动进入 / 无缝缩放;返回键播放中优先收进画中画小窗;Home 键自动进入小窗。
+- **Android 弹窗滚动修复**：保险箱导入 / 信息等长列表弹窗内层 `ScrollView` 被外层 `Sheet` 拦截触摸,改用 `NestedScrollView` 修复不可滚动。
+- **实测**：`go test ./...` / `go vet`、Vitest(含新增 mediaHide / searchView 用例)、`npm run build:embed`、`go build`、Android `:app:testDebugUnitTest :app:assembleDebug` 全绿。

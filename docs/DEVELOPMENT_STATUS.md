@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.9.1 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.20（versionCode 29，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.2.1（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.10.0 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.8.21（versionCode 30，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 1.3.0（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -30,6 +30,7 @@
 
 ## 最近改动
 
+- 2026-11-29 **服务端 1.10.0 / Web 1.3.0 / Android 1.8.21（M27：合集 + 媒体库排除 UI + 搜索/播放器/小窗优化）**：新增「合集」——把任意文件/文件夹加入命名合集集中观看，按账号保存（`DataDir/collections.json`）、多设备同步、多用户隔离，任意登录角色可管理自己的合集，解析时绕过 MediaHide。服务端 `collections.go`（CRUD + 条目增删 + 媒体解析 `MediaUnderPaths`）+ 路由 + 权限守卫 + 单测；Web 合集页 / 选择器 / 路由侧栏；Android `CollectionsActivity` + 设置与顶栏入口 + 行菜单/批量加入。全端补齐「不在媒体库展示」UI（Web/Android 行菜单切换 + 列表/网格 eye-off 徽标，Android 仅管理员）。Web 搜索文件名结果列表/网格切换（`search.viewMode`）+ 缩略图；Web 播放器可拖动可缩放浮窗（记忆位置尺寸）+ 浏览器 PiP。Android PiP 改用真实视频宽高比 + Android 12 自动进入/无缝缩放 + 返回键收小窗；保险箱等长列表弹窗内层改 `NestedScrollView` 修复不可滚动。验证：`go test ./...` + `go vet`、Vitest、`npm run build:embed`、`go build`、Android `:app:testDebugUnitTest` + `:app:assembleDebug` 全绿。
 - 2026-11-29 **服务端 1.9.1 / Web 1.2.1 / Android 1.8.20（保险箱旧数据接管 + 系统文件过滤 + 全端文件操作）**：启动时自动探测并接管旧版 `.linNasVault`（配置值 / 库根 / 盘符根 / DataDir 附近，**按数据量择优**，盘符根上的测试小容器不会再顶掉库内真实保险箱）；解锁时若当前密钥解不开保险箱内的 `.lvault`，自动在本机数据目录与各磁盘浅层寻找旧版 `vault.json`，用输入口令验证并接管（原配置备份 `vault.json.bak`），旧数据用原密码即可打开；浏览、索引、搜索、打包下载统一隐藏 `.linNasVault`、`$RECYCLE.BIN`、`System Volume Information`、`pagefile.sys` 等系统条目；新增保险箱 `rename / move / copy / info / zip` 接口（目录改名重算内部 token、旧 v1 容器补写加密名）；Web 保险箱改为站内播放/看图并补齐操作菜单、移入保险箱、拖拽移动；Android 点击查看、普通/ZIP 下载、重命名/移动/复制/详情/删除、拖入文件夹、移入保险箱；加密视频缩略图改用临时回环 HTTP（Range）喂 ffmpeg，修复 `moov` 在末尾时无缩略图。验证：`go test ./...`（含新增用例）、`go vet`、`npm run test`、`npm run build:embed`、`go build`、Android 单测与 `assembleDebug`。
 - 2026-11-29 **服务端 1.9.0 / Web 1.2.0 / Android 1.8.19（阶段 A）**：保险箱改为 `.lvault` 容器静态加密（AES-256-GCM / 64KB 分块 / 信封密钥 / 文件名加密），新增 `POST /api/vault/migrate` 与 Web/Android 迁移入口；保险箱缩略图改为内存解密不落盘，普通缩略图缓存按路径哈希分目录并清理旧平铺缓存；`GET /api/search` 新增 `type=file|dir|all`，Web 搜索新增「文件夹」范围；Android 未知大小 `content://` 文件改 chunked 上传，修复 5GB 视频上传后不可见。验证：`go test ./...`、`go vet`、`npm run test`（42 例）、`npm run build:embed`、`go build`、Android 单测与 `assembleDebug` 全绿。
 - 2026-11-29 **Web 升版 1.1.0 + 新增 Web 端重构规划**：`web/package.json` 版本 1.0.0 → **1.1.0**（对应 13 项体验改造），全仓版本快照同步（README / PLAN / AGENTS / ARCHITECTURE / RELEASING / ROADMAP_BACKLOG / REFACTOR_OPPORTUNITIES / web-README）；新增 [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md)——按「工程护栏 → 拆上帝组件 → 性能与可访问性」三波规划：现状盘点（11,661 行 / 85 文件、4 个上帝组件 2398 行、42 例单测全为纯函数、无 lint 门禁、无虚拟滚动、`aria` 仅 16 处）→ 波次 1（ESLint + Prettier + CI 门禁、`@vue/test-utils` 组件测试 ≥30 例、`useAsync` + 错误边界、死代码与样式收敛）→ 波次 2（`BrowseView` 749 / `PlayerModal` 627 / `StorageView` 587 / `VaultView` 435 逐个拆分，目标单文件 ≤300 行，新增 `videoEngine` 与 `FileListView` 共用）→ 波次 3（自研 `useVirtualList`、焦点陷阱与 `aria`、设计令牌单一来源、分包瘦身）。含全局验收基线与硬约束（行为 1:1、`build:embed` 后必须重新 `go build` 重启、六主题零漂移）。

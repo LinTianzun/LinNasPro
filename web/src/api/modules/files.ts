@@ -113,3 +113,8 @@ export function zipUrl(vpaths: string[], name: string): string {
 export function thumbUrl(vpath: string, w = 320): string {
   return streamUrl(`/api/thumb?w=${w}&vpath=${encodeURIComponent(vpath)}`)
 }
+
+/** 切换「不在媒体库展示」:hidden=true 隐藏,hidden=false 恢复。 */
+export function mediaHide(vpath: string, hidden: boolean): Promise<{ ok: boolean; hidden: boolean; mediaHide: string[] }> {
+  return api('/api/libs/media-hide', { method: 'POST', body: { vpath, hidden } })
+}

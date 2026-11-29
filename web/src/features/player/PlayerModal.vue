@@ -58,6 +58,64 @@ const SPEEDS = [0.75, 1, 1.25, 1.5, 2, 3]
 const isVideo = computed(() => player.mode === 'video')
 const cur = computed(() => player.current)
 
+// ---------- 浮窗(可拖动 / 缩放) ----------
+const floatStyle = computed(() => {
+  if (!player.floating) return {}
+  const r = player.floatRect
+  return { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }
+})
+let dragState: { x: number; y: number } | null = null
+function onDragStart(e: PointerEvent) {
+  if (!player.floating) return
+  if ((e.target as HTMLElement).closest('button')) return
+  const r = player.floatRect
+  dragState = { x: e.clientX - r.x, y: e.clientY - r.y }
+  window.addEventListener('pointermove', onDragMove)
+  window.addEventListener('pointerup', onDragEnd)
+}
+function onDragMove(e: PointerEvent) {
+  if (!dragState) return
+  player.setFloatRect({ x: e.clientX - dragState.x, y: e.clientY - dragState.y })
+}
+function onDragEnd() {
+  dragState = null
+  window.removeEventListener('pointermove', onDragMove)
+  window.removeEventListener('pointerup', onDragEnd)
+}
+let resizeState: { sx: number; sy: number; sw: number; sh: number } | null = null
+function onResizeStart(e: PointerEvent) {
+  e.preventDefault()
+  e.stopPropagation()
+  const r = player.floatRect
+  resizeState = { sx: e.clientX, sy: e.clientY, sw: r.w, sh: r.h }
+  window.addEventListener('pointermove', onResizeMove)
+  window.addEventListener('pointerup', onResizeEnd)
+}
+function onResizeMove(e: PointerEvent) {
+  if (!resizeState) return
+  player.setFloatRect({ w: resizeState.sw + (e.clientX - resizeState.sx), h: resizeState.sh + (e.clientY - resizeState.sy) })
+}
+function onResizeEnd() {
+  resizeState = null
+  window.removeEventListener('pointermove', onResizeMove)
+  window.removeEventListener('pointerup', onResizeEnd)
+}
+function onVideoDblClick() {
+  if (player.floating) {
+    player.toggleFloating()
+    return
+  }
+  toggleFullscreen()
+}
+function stopFloatListeners() {
+  dragState = null
+  resizeState = null
+  window.removeEventListener('pointermove', onDragMove)
+  window.removeEventListener('pointerup', onDragEnd)
+  window.removeEventListener('pointermove', onResizeMove)
+  window.removeEventListener('pointerup', onResizeEnd)
+}
+
 // 音频态:引擎是单一事实源,把它的状态同步到本地显示 ref(模板与控制函数共读)。
 watch(
   [engine.playing, engine.currentTime, engine.duration, engine.volume, engine.muted],
@@ -393,13 +451,14 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
   if (saveTimer !== null) window.clearTimeout(saveTimer)
   if (sleepTicker !== null) window.clearInterval(sleepTicker)
+  stopFloatListeners()
 })
 </script>
 <template>
   <Teleport to="body">
     <Transition name="pl">
-      <div v-show="player.open && !player.minimized" class="pl__wrap" @click="rateOpen = false">
-        <header class="pl__top">
+      <div v-show="player.open && !player.minimized" class="pl__wrap" :class="{ 'pl__wrap--float': player.floating }" :style="floatStyle" @click="rateOpen = false">
+        <header class="pl__top" :class="{ 'pl__top--drag': player.floating }" @pointerdown="onDragStart">
           <LnIcon :name="isVideo ? 'video' : 'music'" :size="16" />
           <span class="pl__title" :title="cur?.name">{{ cur?.name }}</span>
           <span class="pl__count">{{ player.index + 1 }}/{{ player.list.length }}</span>
@@ -441,7 +500,7 @@ onBeforeUnmount(() => {
             @timeupdate="onTimeUpdate"
             @ended="onEnded"
             @click="togglePlay"
-            @dblclick="toggleFullscreen"
+            @dblclick="onVideoDblClick"
           >
             <track
               v-for="(t, i) in tracks"
@@ -487,7 +546,11 @@ onBeforeUnmount(() => {
             <button class="pl__btn" type="button" title="倍速" @click.stop="rateOpen = !rateOpen">
               <span class="pl__rate-label">{{ rate }}×</span>
             </button>
-            <button class="pl__btn" type="button" title="画中画" @click="togglePip">
+            <button class="pl__btn pl__btn--eps" type="button" :title="player.floating ? '返回全屏' : '浮窗模式(可拖动 / 缩放)'" @click="player.toggleFloating()">
+              <LnIcon :name="player.floating ? 'maximize' : 'minimize'" :size="15" />
+              <span class="pl__ep-btn-label">{{ player.floating ? '全屏' : '浮窗' }}</span>
+            </button>
+            <button class="pl__btn" type="button" title="浏览器画中画" @click="togglePip">
               <LnIcon name="pip" :size="16" />
             </button>
             <button class="pl__btn" type="button" title="全屏" @click="toggleFullscreen">
@@ -495,6 +558,9 @@ onBeforeUnmount(() => {
             </button>
           </template>
         </footer>
+
+        <!-- 浮窗缩放手柄 -->
+        <div v-if="player.floating" class="pl__resize" @pointerdown="onResizeStart"></div>
 
         <!-- 选集抽屉:列出当前播放范围(文件夹 / 媒体库)内的视频 -->
         <aside v-if="epOpen && isVideo" class="pl__ep" @click.stop>
@@ -756,6 +822,36 @@ onBeforeUnmount(() => {
 }
 .pl__rate-item:hover { background: rgba(255, 255, 255, 0.12); }
 .pl__rate-item--on { color: #6ea8fe; }
+
+/* 浮窗模式:可拖动 / 缩放的小窗 */
+.pl__wrap--float {
+  inset: auto !important;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.pl__wrap--float .pl__top {
+  position: static;
+  background: rgba(0, 0, 0, 0.65);
+  padding: var(--sp-2) var(--sp-3);
+}
+.pl__top--drag { cursor: move; }
+.pl__wrap--float .pl__bar {
+  position: static;
+  background: rgba(0, 0, 0, 0.65);
+  padding: var(--sp-2);
+}
+.pl__wrap--float .pl__stage { background: #000; }
+.pl__resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  z-index: 15;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, rgba(255, 255, 255, 0.45) 50%);
+}
 
 .pl-enter-active, .pl-leave-active { transition: opacity var(--dur) var(--ease); }
 .pl-enter-from, .pl-leave-to { opacity: 0; }

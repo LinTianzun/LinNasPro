@@ -55,6 +55,11 @@
             android:name=".SharesActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- M27 合集:按账号保存的媒体收藏集 -->
+        <activity
+            android:name=".CollectionsActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- M7 多用户登录 -->
         <activity
             android:name=".LoginActivity"

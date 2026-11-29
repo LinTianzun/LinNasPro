@@ -13,8 +13,10 @@ const props = withDefaults(
     mode?: 'list' | 'grid'
     selected?: boolean
     clipboardActive?: boolean
+    /** 是否被「不在媒体库展示」隐藏(显示闭眼徽标) */
+    hidden?: boolean
   }>(),
-  { mode: 'list', selected: false, clipboardActive: false },
+  { mode: 'list', selected: false, clipboardActive: false, hidden: false },
 )
 
 const emit = defineEmits<{
@@ -70,6 +72,7 @@ function allowDrop(e: DragEvent) {
       <LnIcon :name="fileIcon(entry.name, entry.isDir)" :size="18" />
     </span>
     <span class="fe__name">{{ entry.name }}</span>
+    <span v-if="hidden" class="fe__hide" title="不在媒体库展示"><LnIcon name="eye-off" :size="13" /></span>
     <span class="fe__meta">{{ sizeText }}</span>
     <span class="fe__meta fe__time">{{ timeText }}</span>
     <button class="fe__more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
@@ -97,6 +100,7 @@ function allowDrop(e: DragEvent) {
       <button class="feg__more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
         <LnIcon name="list" :size="15" />
       </button>
+      <span v-if="hidden" class="feg__hide" title="不在媒体库展示"><LnIcon name="eye-off" :size="12" /></span>
     </div>
     <div class="feg__label">
       <span class="feg__name" :title="entry.name">{{ entry.name }}</span>
@@ -186,6 +190,17 @@ function allowDrop(e: DragEvent) {
   color: var(--l-text-dim);
 }
 .fe__more:hover { color: var(--l-text); background: var(--l-outline); }
+.fe__hide {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--l-text-dim) 22%, transparent);
+  color: var(--l-text-dim);
+  flex: none;
+}
 
 /* 网格 */
 .feg {
@@ -242,6 +257,20 @@ function allowDrop(e: DragEvent) {
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--l-ink) 45%, transparent);
 }
+.feg__hide {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--l-ink) 60%, transparent);
+  color: #fff;
+}
+
 .feg__label {
   padding: var(--sp-2) var(--sp-2) var(--sp-3);
   display: flex;

@@ -6,6 +6,7 @@ defineProps<{ count: number; total: number; canWrite: boolean }>()
 const emit = defineEmits<{
   move: []
   copy: []
+  collect: []
   zip: []
   remove: []
   clear: []
@@ -18,6 +19,7 @@ const emit = defineEmits<{
     <div class="selbar__actions">
       <LnBtn variant="tonal" size="sm" icon="move" :disabled="!canWrite" @click="emit('move')">移动</LnBtn>
       <LnBtn variant="tonal" size="sm" icon="copy" :disabled="!canWrite" @click="emit('copy')">复制</LnBtn>
+      <LnBtn variant="tonal" size="sm" icon="film" @click="emit('collect')">加入合集</LnBtn>
       <LnBtn variant="tonal" size="sm" icon="download" @click="emit('zip')">打包下载</LnBtn>
       <LnBtn variant="danger" size="sm" icon="trash" :disabled="!canWrite" @click="emit('remove')">删除</LnBtn>
       <LnBtn variant="ghost" size="sm" icon="x" @click="emit('clear')">取消</LnBtn>

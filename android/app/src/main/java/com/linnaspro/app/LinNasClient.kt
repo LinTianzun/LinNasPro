@@ -368,9 +368,15 @@ class LinNasProClient {
         val arr = JSONArray(get("/api/libs"))
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val hideArr = o.optJSONArray("mediaHide")
+            val hide = if (hideArr == null) emptyList()
+            else (0 until hideArr.length()).mapNotNull { j ->
+                hideArr.optString(j).takeIf { it.isNotBlank() }
+            }
             Library(
                 o.getString("id"), o.getString("name"), o.getString("path"),
                 o.optBoolean("readOnly"), o.optBoolean("enabled", true),
+                hide,
             )
         }
     } catch (_: Exception) {
@@ -737,6 +743,95 @@ class LinNasProClient {
                 vpath = o.optString("path"),
             )
         }
+    }
+
+    // ---- 合集(M27:按账号保存的媒体收藏集) ----
+
+    private fun parseCollection(o: JSONObject): Collection {
+        val entries = mutableListOf<CollectionEntry>()
+        o.optJSONArray("entries")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val e = arr.optJSONObject(i) ?: continue
+                entries.add(CollectionEntry(
+                    vpath = e.optString("vpath"),
+                    name = e.optString("name"),
+                    isDir = e.optBoolean("isDir"),
+                    addedAt = e.optLong("addedAt"),
+                ))
+            }
+        }
+        return Collection(
+            id = o.optString("id"),
+            name = o.optString("name"),
+            createdAt = o.optLong("createdAt"),
+            updatedAt = o.optLong("updatedAt"),
+            entries = entries,
+        )
+    }
+
+    /** GET /api/collections → 当前账号的合集列表。 */
+    fun collectionsList(): List<Collection> = try {
+        val arr = JSONObject(get("/api/collections")).optJSONArray("items") ?: JSONArray()
+        (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { parseCollection(it) }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** POST /api/collections {name} → 新建合集。 */
+    fun collectionCreate(name: String): Collection =
+        parseCollection(JSONObject(post("/api/collections", JSONObject().put("name", name).toString())))
+
+    /** POST /api/collections/update {id,name} → 重命名合集。 */
+    fun collectionRename(id: String, name: String): Collection =
+        parseCollection(JSONObject(post("/api/collections/update",
+            JSONObject().put("id", id).put("name", name).toString())))
+
+    /** POST /api/collections/delete {id} → 删除合集。 */
+    fun collectionDelete(id: String) {
+        post("/api/collections/delete", JSONObject().put("id", id).toString())
+    }
+
+    /** POST /api/collections/entries {id, entries:[{vpath}]} → 追加条目(服务端按 vpath 去重)。 */
+    fun collectionAddEntries(id: String, vpaths: List<String>): Collection {
+        val arr = JSONArray()
+        vpaths.forEach { vp -> arr.put(JSONObject().put("vpath", vp)) }
+        return parseCollection(JSONObject(post("/api/collections/entries",
+            JSONObject().put("id", id).put("entries", arr).toString())))
+    }
+
+    /** POST /api/collections/entries/remove {id, vpaths:[]} → 从合集移除条目。 */
+    fun collectionRemoveEntries(id: String, vpaths: List<String>): Collection =
+        parseCollection(JSONObject(post("/api/collections/entries/remove",
+            JSONObject().put("id", id).put("vpaths", JSONArray(vpaths)).toString())))
+
+    /**
+     * GET /api/collections/media?id=&type= → 解析合集条目为可观看媒体列表。
+     * 合集解析绕过 MediaHide(合集是显式选择,优先级高于「不在媒体库展示」)。
+     */
+    fun collectionMedia(id: String, type: String = "video", offset: Int = 0, limit: Int = 500): List<Entry> {
+        val text = get("/api/collections/media", mapOf(
+            "id" to id, "type" to type, "offset" to offset.toString(), "limit" to limit.toString()))
+        val arr = JSONArray(text)
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            Entry(
+                name = o.optString("name"),
+                isDir = false,
+                size = o.optLong("size"),
+                modTime = o.optLong("modTime"),
+                vpath = o.optString("path"),
+            )
+        }
+    }
+
+    /** POST /api/libs/media-hide {vpath,hidden} → 切换「不在媒体库展示」;成功返回 true。 */
+    fun mediaHide(vpath: String, hidden: Boolean): Boolean = try {
+        JSONObject(post("/api/libs/media-hide",
+            JSONObject().put("vpath", vpath).put("hidden", hidden).toString())).optBoolean("ok")
+    } catch (_: Exception) {
+        false
     }
 
     fun mkdir(vpath: String) {

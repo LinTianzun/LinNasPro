@@ -21,11 +21,14 @@ import { useBrowseStore } from '@/stores/browse'
 import { useUploadStore } from '@/stores/upload'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { useVaultStore } from '@/stores/vault'
+import { useAppStore } from '@/stores/app'
 import { toast } from '@/stores/toast'
 import * as filesApi from '@/api/modules/files'
 import { vaultImport } from '@/api/modules/vault'
+import CollectionPickModal from '@/features/collection/CollectionPickModal.vue'
 import type { LsEntry } from '@/api/modules/files'
 import { fmtSize, fileKind } from '@/lib/format'
+import { isPathMediaHidden } from '@/lib/mediaHide'
 
 const route = useRoute()
 const store = useBrowseStore()
@@ -33,6 +36,12 @@ const up = useUploadStore()
 const player = usePlayerStore()
 const viewer = useImageViewerStore()
 const vaultStore = useVaultStore()
+const app = useAppStore()
+
+/** 某虚拟路径当前是否被「不在媒体库展示」隐藏(用于徽标与菜单文案)。 */
+function isHidden(vp: string): boolean {
+  return isPathMediaHidden(vp, app.libs)
+}
 
 // ---------- 路由同步 ----------
 watch(
@@ -103,6 +112,10 @@ const infoData = ref<filesApi.InfoResult | null>(null)
 /** 行内浮动菜单(定位到点击处) */
 const rowMenu = ref<{ entry: LsEntry; x: number; y: number } | null>(null)
 
+/** 加入合集选择器 */
+const collectOpen = ref(false)
+const collectVPaths = ref<string[]>([])
+
 function onRowMenu(e: LsEntry, ev: MouseEvent) {
   const x = Math.min(ev.clientX, window.innerWidth - 170)
   const y = Math.min(ev.clientY, window.innerHeight - 40 * rowMenuItems(e).length - 16)
@@ -147,10 +160,36 @@ function onMenuSelect(key: string) {
     case 'info':
       openInfo(vp)
       break
+    case 'collect':
+      collectVPaths.value = [vp]
+      collectOpen.value = true
+      break
+    case 'mediahide':
+      void toggleMediaHide(vp)
+      break
     case 'vault':
       void startVaultImport([vp])
       break
   }
+}
+
+/** 切换「不在媒体库展示」:成功后刷新库列表以更新徽标与菜单文案。 */
+async function toggleMediaHide(vp: string) {
+  const hidden = isHidden(vp)
+  try {
+    const r = await filesApi.mediaHide(vp, !hidden)
+    await app.refreshLibs()
+    toast(r.hidden ? '已从媒体库隐藏(仍可在搜索 / 浏览访问)' : '已恢复媒体库展示', 'ok')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '操作失败', 'err')
+  }
+}
+
+/** 多选批量加入合集。 */
+function openCollectForSelection() {
+  if (store.selectedVPaths.length === 0) return
+  collectVPaths.value = store.selectedVPaths
+  collectOpen.value = true
 }
 
 // ---------- 移入保险箱 ----------
@@ -194,12 +233,16 @@ async function doVaultImport() {
 }
 
 function rowMenuItems(e: LsEntry): MenuItem[] {
+  const vp = store.joinPath(e.name)
+  const hidden = isHidden(vp)
   return [
     ...(e.isDir ? [] : [{ key: 'download', label: '下载', icon: 'download' }]),
     { key: 'zip', label: e.isDir ? '打包下载' : 'Zip 下载', icon: 'archive' },
+    { key: 'collect', label: '加入合集', icon: 'film' },
     ...(store.readonly
       ? []
       : [
+          { key: 'mediahide', label: hidden ? '在媒体库展示' : '不在媒体库展示', icon: hidden ? 'eye' : 'eye-off' },
           { key: 'rename', label: '重命名', icon: 'edit' },
           { key: 'move', label: '移动到…', icon: 'move' },
           { key: 'copy', label: '复制到…', icon: 'copy' },
@@ -484,6 +527,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             mode="list"
             :selected="store.selected.has(store.joinPath(e.name))"
             :clipboard-active="false"
+            :hidden="isHidden(store.joinPath(e.name))"
             @open="openEntry(e)"
             @toggle-select="store.toggleSelect(store.joinPath(e.name))"
             @menu="(ev) => onRowMenu(e, ev)"
@@ -501,6 +545,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             :vpath="store.joinPath(e.name)"
             mode="grid"
             :selected="store.selected.has(store.joinPath(e.name))"
+            :hidden="isHidden(store.joinPath(e.name))"
             @open="openEntry(e)"
             @toggle-select="store.toggleSelect(store.joinPath(e.name))"
             @menu="(ev) => onRowMenu(e, ev)"
@@ -544,6 +589,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       :can-write="!store.readonly"
       @move="pickMode = 'move'"
       @copy="pickMode = 'copy'"
+      @collect="openCollectForSelection"
       @zip="downloadZipSelection"
       @remove="deleteList = store.selectedVPaths; deleteOpen = true"
       @clear="store.clearSelection()"
@@ -594,6 +640,9 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 
     <!-- 目标目录选择(移动/复制) -->
     <FolderPickModal :open="pickMode !== null" @update:open="(v) => (pickMode = v ? pickMode : null)" @confirm="onPickConfirm" />
+
+    <!-- 加入合集 -->
+    <CollectionPickModal v-model:open="collectOpen" :vpaths="collectVPaths" />
 
     <!-- 详情 -->
     <LnModal :model-value="infoOpen" :title="infoData?.name ?? '详情'" width="420px" @update:model-value="infoOpen = $event">

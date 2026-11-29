@@ -388,6 +388,12 @@ class PlayerActivity : AppCompatActivity() {
                     landSheetOpen -> closeLandSheet()
                     landEpisodesOpen -> toggleLandEpisodes(false)
                     isLandscape() -> exitFullscreen()
+                    isInPictureInPictureMode -> finish()
+                    // 竖屏返回:播放中优先收进画中画小窗(可拖动/缩放),而非直接退出
+                    supportsPip() && player?.isPlaying == true -> {
+                        shouldRestorePlay = false
+                        enterPictureInPictureIfPossible()
+                    }
                     else -> finish()
                 }
             }
@@ -1176,7 +1182,7 @@ class PlayerActivity : AppCompatActivity() {
         if (isLandscape()) {
             openLandSheet(title) { body ->
                 // 条目多/小屏时允许滚动,避免内容被面板高度裁掉
-                val scroll = ScrollView(this)
+                val scroll = androidx.core.widget.NestedScrollView(this)
                 scroll.isVerticalScrollBarEnabled = false
                 scroll.clipToPadding = false
                 val list = LinearLayout(this).apply {
@@ -1535,20 +1541,43 @@ class PlayerActivity : AppCompatActivity() {
         findViewById<View>(R.id.act_more).setOnClickListener { showMorePanel() }
     }
 
+    private fun supportsPip(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    /** 按真实视频宽高比构建 PiP 参数(夹紧到系统允许区间),SDK31+ 开启自动进入与无缝缩放。 */
+    private fun pipParams(): android.app.PictureInPictureParams {
+        val b = android.app.PictureInPictureParams.Builder()
+        runCatching {
+            val vf = player?.videoFormat
+            if (vf != null && vf.width > 0 && vf.height > 0) {
+                val ratio = vf.width.toDouble() / vf.height
+                val (w, h) = when {
+                    ratio < 0.5 -> 1 to 2
+                    ratio > 2.35 -> 47 to 20
+                    else -> vf.width to vf.height
+                }
+                b.setAspectRatio(android.util.Rational(w, h))
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            b.setAutoEnterEnabled(true)
+            b.setSeamlessResizeEnabled(true)
+        }
+        return b.build()
+    }
+
     private fun enterPictureInPictureIfPossible() {
-        val p = player ?: return
-        if (!isInPictureInPictureMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try {
-                enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().build())
-            } catch (_: Exception) {
-                toast("当前场景无法进入画中画")
-            }
-        } else if (isInPictureInPictureMode) {
-            // 退出画中画:结束页面即可关闭 PiP 小窗(兼容性最好)
-            try {
-                finish()
-            } catch (_: Exception) {
-            }
+        if (!supportsPip()) { toast("当前设备不支持画中画"); return }
+        if (isInPictureInPictureMode) {
+            // 已在画中画:结束页面即关闭小窗(兼容性最好)
+            try { finish() } catch (_: Exception) { }
+            return
+        }
+        try {
+            enterPictureInPictureMode(pipParams())
+        } catch (_: Exception) {
+            toast("当前场景无法进入画中画")
         }
     }
 
@@ -1777,11 +1806,9 @@ class PlayerActivity : AppCompatActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         val p = player ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            p.isPlaying && p.playbackState != Player.STATE_ENDED
-        ) {
+        if (supportsPip() && p.isPlaying && p.playbackState != Player.STATE_ENDED) {
             shouldRestorePlay = false
-            try { enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().build()) } catch (_: Exception) { }
+            try { enterPictureInPictureMode(pipParams()) } catch (_: Exception) { }
         }
     }
 

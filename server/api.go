@@ -38,6 +38,8 @@ type Server struct {
 	organize *organizeManager
 	// playback 按账号保存跨设备播放进度(DataDir/playback.json)。
 	playback *playbackStore
+	// collections 按账号保存的媒体合集(DataDir/collections.json)。
+	collections *collectionStore
 	// vaultRoot 是启动时解析出的保险箱实际目录(含旧版自动接管),空则按配置计算。
 	vaultRoot string
 }
@@ -60,6 +62,7 @@ func NewServer(cfg *Config) *Server {
 		content:    &contentIndexer{},
 		organize:   newOrganizeManager(cfg.DataDir),
 		playback:   newPlaybackStore(cfg.DataDir),
+		collections: newCollectionStore(cfg.DataDir),
 	}
 	s.vaultRoot = resolveVaultDir(cfg)
 
@@ -75,6 +78,14 @@ func NewServer(cfg *Config) *Server {
 	api.HandleFunc("GET /api/playback", s.handlePlaybackGet)
 	api.HandleFunc("POST /api/playback", s.handlePlaybackSet)
 	api.HandleFunc("GET /api/playback/recent", s.handlePlaybackRecent)
+	// 媒体合集(按账号隔离,所有登录角色可管理自己的合集)
+	api.HandleFunc("GET /api/collections", s.handleCollectionsList)
+	api.HandleFunc("POST /api/collections", s.handleCollectionsCreate)
+	api.HandleFunc("POST /api/collections/update", s.handleCollectionsUpdate)
+	api.HandleFunc("POST /api/collections/delete", s.handleCollectionsDelete)
+	api.HandleFunc("POST /api/collections/entries", s.handleCollectionsEntriesAdd)
+	api.HandleFunc("POST /api/collections/entries/remove", s.handleCollectionsEntriesRemove)
+	api.HandleFunc("GET /api/collections/media", s.handleCollectionsMedia)
 	// 存储空间分析:汇总 / 大文件 / 重复文件候选
 	api.HandleFunc("GET /api/storage/summary", s.handleStorageSummary)
 	api.HandleFunc("GET /api/storage/large", s.handleStorageLarge)
@@ -336,7 +347,7 @@ var nonAdminReadPaths = map[string]bool{
 }
 
 var nonAdminReadPrefixes = []string{
-	"/api/storage/", "/api/vault/", "/api/auth/", "/api/playback", "/api/trash/",
+	"/api/storage/", "/api/vault/", "/api/auth/", "/api/playback", "/api/trash/", "/api/collections",
 }
 
 var nonAdminWritePaths = map[string]bool{
@@ -347,7 +358,7 @@ var nonAdminWritePaths = map[string]bool{
 }
 
 var nonAdminWritePrefixes = []string{
-	"/api/upload/", "/api/vault/", "/api/trash/", "/api/storage/", "/api/auth/", "/api/playback",
+	"/api/upload/", "/api/vault/", "/api/trash/", "/api/storage/", "/api/auth/", "/api/playback", "/api/collections",
 }
 
 func nonAdminAllowed(p, m string) bool {
@@ -392,6 +403,10 @@ func (s *Server) authorize(sess *Session, r *http.Request) bool {
 	}
 	// 播放进度是每个账号自己的数据,任意登录角色(含 viewer)都可以读写。
 	if strings.HasPrefix(p, "/api/playback") {
+		return true
+	}
+	// 媒体合集是每个账号自己的数据,任意登录角色(含 viewer)都可以管理自己的合集。
+	if strings.HasPrefix(p, "/api/collections") {
 		return true
 	}
 	// 管理员专属

@@ -683,7 +683,7 @@ class VaultActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         area.addView(crumb)
         area.addView(
-            android.widget.ScrollView(this).apply { addView(box) },
+            androidx.core.widget.NestedScrollView(this).apply { addView(box) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300)),
         )
 
@@ -899,7 +899,7 @@ class VaultActivity : AppCompatActivity() {
         val area = sheet.customArea()
         val crumb = TextView(this).apply { setTextColor(ThemeColors.textDim(this@VaultActivity)); textSize = 12f }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = android.widget.ScrollView(this).apply { addView(box) }
+        val scroll = androidx.core.widget.NestedScrollView(this).apply { addView(box) }
         area.addView(crumb)
         area.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(340)))
 
