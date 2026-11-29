@@ -1102,16 +1102,13 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="!healthSummary.supported" class="stv__dim">{{ healthSummary.reason || '当前环境不支持磁盘健康查询' }}</p>
         <div v-else class="stv__hb-list">
-          <div v-for="d in healthSummary.disks.slice(0, 2)" :key="d.drive + d.model" class="stv__hb-item">
+          <div v-for="d in healthSummary.disks" :key="d.drive + d.model" class="stv__hb-item">
             <span class="stv__hb-drive">{{ d.drive }}</span>
             <span class="stv__hb-model stv__clip" :title="d.model">{{ d.model }}</span>
             <span class="stv__pill" :class="`stv__pill--${healthClass(d.healthStatus)}`">{{ toleranceText(d.healthStatus) }}</span>
             <span class="stv__hb-free"><b>{{ d.freeGB }} GB</b> 可用</span>
           </div>
         </div>
-        <p v-if="healthSummary.supported && healthSummary.disks.length > 2" class="stv__dim">
-          还有 {{ healthSummary.disks.length - 2 }} 块磁盘,点「查看详情」查看全部
-        </p>
         <p v-if="healthSummary.note" class="stv__dim">{{ healthSummary.note }}</p>
       </LnCard>
 
@@ -1442,7 +1439,7 @@ onBeforeUnmount(() => {
             <b>{{ it.name }}</b>
             <small>{{ it.path }}</small>
           </span>
-          <span class="stv__dupmeta">{{ libName(it.libId) }} · {{ fmtTime(it.modTime) }}</span>
+          <span class="stv__dupmeta stv__clip" :title="`${libName(it.libId)} · ${fmtTime(it.modTime)}`">{{ libName(it.libId) }} · {{ fmtTime(it.modTime) }}</span>
           <span class="stv__ops">
             <button class="stv__op" type="button" title="在文件浏览中定位" @click="locateItem(it)"><LnIcon name="folder" :size="13" /></button>
             <button class="stv__op" type="button" title="下载" @click="downloadItem(it.path)"><LnIcon name="download" :size="13" /></button>
@@ -2023,7 +2020,7 @@ onBeforeUnmount(() => {
 .stv__dupg-title { font-size: var(--fs-sm); font-weight: 600; }
 .stv__duprow {
   display: grid;
-  grid-template-columns: 24px auto minmax(0, 1fr) 100px 30px;
+  grid-template-columns: 24px auto minmax(0, 1fr) minmax(0, 190px) 60px;
   align-items: center;
   gap: var(--sp-2);
   font-size: var(--fs-xs);
@@ -2031,7 +2028,8 @@ onBeforeUnmount(() => {
   border-top: var(--stroke) solid transparent;
 }
 .stv__duprow--keep { background: color-mix(in srgb, var(--l-success) 6%, transparent); border-radius: var(--radius-sm); }
-.stv__dupmeta { font-size: var(--fs-xs); color: var(--l-text-dim); white-space: nowrap; }
+.stv__dupmeta { font-size: var(--fs-xs); color: var(--l-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stv__duprow .stv__ops { justify-content: flex-end; }
 .stv__patrol-progress { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); }
 .stv__patrol-bar { height: 6px; border-radius: var(--radius-pill); background: var(--l-surface-high); }
 .stv__patrol-fill { height: 100%; border-radius: var(--radius-pill); background: var(--l-primary); transition: width var(--dur) var(--ease); }
