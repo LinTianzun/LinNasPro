@@ -59,6 +59,7 @@ type patrolState struct {
 	FinishedAt int64        `json:"finishedAt"`
 	Done       int          `json:"done"`
 	Total      int          `json:"total"`
+	Baseline   int          `json:"baseline"`
 	Current    string       `json:"current"`
 	Changed    []patrolItem `json:"changed"`
 	Missing    []patrolItem `json:"missing"`
@@ -102,6 +103,7 @@ type patrolHistoryItem struct {
 	Changed     int    `json:"changed"`
 	Missing     int    `json:"missing"`
 	Failed      int    `json:"failed"`
+	Baseline    int    `json:"baseline"`
 	DurationSec int64  `json:"durationSec"`
 	Cancelled   bool   `json:"cancelled"`
 }
@@ -259,6 +261,7 @@ type patrolCandidate struct {
 // patrolResult 是一次巡检的纯结果(不涉及全局状态)。
 type patrolResult struct {
 	Total     int
+	Baseline  int
 	Changed   []patrolItem
 	Missing   []patrolItem
 	Failed    []patrolItem
@@ -402,6 +405,8 @@ func (s *Server) patrolOnce(mode, libID string, cancel <-chan struct{}, onProgre
 			if werr := s.upsertFileSig(c.libID, c.vpath, actualSize, actualMod, tagged, now); werr != nil {
 				item.Reason = "写入签名失败: " + werr.Error()
 				res.Failed = append(res.Failed, item)
+			} else {
+				res.Baseline++
 			}
 		case old != tagged:
 			item.Reason = "内容已变化"
@@ -470,6 +475,7 @@ func (s *Server) runPatrol(mode, libID string, cancel <-chan struct{}, started t
 	m.st.FinishedAt = finished.Unix()
 	m.st.Done = res.Total
 	m.st.Total = res.Total
+	m.st.Baseline = res.Baseline
 	m.st.Current = ""
 	m.st.Changed = res.Changed
 	m.st.Missing = res.Missing
@@ -492,6 +498,7 @@ func (s *Server) runPatrol(mode, libID string, cancel <-chan struct{}, started t
 		Changed:     len(res.Changed),
 		Missing:     len(res.Missing),
 		Failed:      len(res.Failed),
+		Baseline:    res.Baseline,
 		DurationSec: int64(finished.Sub(started).Seconds()),
 		Cancelled:   res.Cancelled,
 	})
@@ -504,11 +511,26 @@ func (s *Server) handlePatrolStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mode := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("mode")))
+	libID := strings.TrimSpace(r.URL.Query().Get("lib"))
+	// 兼容 JSON 请求体 {mode,lib};旧前端/脚本仍可用查询参数。
+	if mode == "" || libID == "" {
+		var req struct {
+			Mode string `json:"mode"`
+			Lib  string `json:"lib"`
+		}
+		if err := readJSON(r, &req); err == nil {
+			if mode == "" {
+				mode = strings.ToLower(strings.TrimSpace(req.Mode))
+			}
+			if libID == "" {
+				libID = strings.TrimSpace(req.Lib)
+			}
+		}
+	}
 	if mode != "quick" && mode != "deep" {
 		writeErr(w, 400, "mode 必须为 quick 或 deep")
 		return
 	}
-	libID := strings.TrimSpace(r.URL.Query().Get("lib"))
 	if strings.EqualFold(libID, "all") {
 		libID = ""
 	}

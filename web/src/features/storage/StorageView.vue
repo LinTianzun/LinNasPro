@@ -165,7 +165,7 @@ async function loadLibsOverview() {
     libOverview.value = await st.overview()
     if (app.libs.length === 0) await app.refreshLibs()
     try {
-      healthSummary.value = await st.disksHealth('added')
+      healthSummary.value = await st.disksHealth('libs')
     } catch {
       /* 磁盘健康为可选信息,失败不阻塞概览 */
     }
@@ -298,6 +298,40 @@ const overviewUsedPct = computed(() => {
 // ---- 概览:磁盘健康摘要(最多两行) ----
 const healthSummary = ref<st.DiskHealthResp | null>(null)
 
+// 概览增强:类型构成 / 快捷状态 / 最近活动 / 未读告警
+const KIND_ROWS = [
+  { key: 'video', label: '视频', icon: 'video', color: 'var(--l-primary)' },
+  { key: 'image', label: '图片', icon: 'image', color: 'var(--l-success)' },
+  { key: 'audio', label: '音频', icon: 'music', color: 'var(--l-amber)' },
+  { key: 'other', label: '其它文件', icon: 'file', color: '#8B5CF6' },
+  { key: 'dir', label: '文件夹', icon: 'folder', color: '#0EA5E9' },
+] as const
+const kindRows = computed(() => {
+  const k = libOverview.value?.kinds
+  if (!k) return []
+  const total = KIND_ROWS.reduce((a, r) => a + (k[r.key] ?? 0), 0)
+  return KIND_ROWS.map((r) => {
+    const n = k[r.key] ?? 0
+    return { ...r, count: n, pct: total > 0 ? Math.round((n / total) * 100) : 0 }
+  })
+})
+const overviewQuick = computed(() => {
+  const o = libOverview.value
+  return [
+    { label: '回收站', value: `${o?.trash?.count ?? 0} 项`, sub: fmtSize(o?.trash?.bytes ?? 0), icon: 'trash', tab: '大文件' },
+    { label: '分享链接', value: `${o?.shares?.count ?? 0} 条`, sub: '对外分享中', icon: 'link', tab: '概览' },
+    { label: '已登记设备', value: `${o?.devices?.count ?? 0} 台`, sub: '访问控制', icon: 'smartphone', tab: '概览' },
+    { label: '未读告警', value: `${o?.unreadAlerts ?? 0} 条`, sub: o?.index?.scanning ? '索引进行中' : '索引空闲', icon: 'info', tab: '概览' },
+  ]
+})
+const overviewRecent = computed(() => (libOverview.value?.recent ?? []).slice(0, 6))
+const overviewAlerts = computed(() => (libOverview.value?.alerts ?? []).slice(0, 4))
+const overviewIndex = computed(() => libOverview.value?.index ?? null)
+const unreadAlertsLabel = computed(() => {
+  const n = libOverview.value?.unreadAlerts ?? 0
+  return n > 0 ? `${n} 条未读` : '全部已读'
+})
+
 // ---- 趋势 ----
 const TREND_COLORS = ['var(--l-primary)', 'var(--l-success)', 'var(--l-amber)', 'var(--l-danger)', '#8B5CF6', '#0EA5E9', '#F97316', '#14B8A6']
 const trendResp = ref<st.TrendResp | null>(null)
@@ -317,9 +351,55 @@ const trendDeltaLabel = computed(() => {
   const word = trendMetric.value === 'bytes' ? fmtSize(Math.abs(d)) : `${Math.abs(d).toLocaleString()} 个`
   return d > 0 ? `区间增长 ${word}` : `区间减少 ${word}`
 })
+const trendPointCount = computed(() => trendResp.value?.total?.points?.length ?? 0)
+const trendLatest = computed(() => {
+  const pts = trendResp.value?.total?.points ?? []
+  const p = pts[pts.length - 1]
+  return p ? (trendMetric.value === 'bytes' ? fmtSize(p.bytes) : `${p.files.toLocaleString()} 个`) : '—'
+})
+const trendWeekDelta = computed(() => {
+  const t = trendResp.value?.total
+  if (!t || t.weekDeltaBytes == null) return '—'
+  const d = t.weekDeltaBytes
+  if (d === 0) return '持平'
+  return `${d > 0 ? '+' : '-'}${fmtSize(Math.abs(d))}${t.weekDeltaPct != null ? ` (${d > 0 ? '+' : '-'}${Math.abs(t.weekDeltaPct).toFixed(1)}%)` : ''}`
+})
+const trendLibRows = computed(() => {
+  const rows = trendResp.value?.libs ?? []
+  const latestTotal = rows.reduce((a, l) => {
+    const p = l.points[l.points.length - 1]
+    return a + (p?.bytes ?? 0)
+  }, 0)
+  return rows.map((l, i) => {
+    const first = l.points[0]
+    const last = l.points[l.points.length - 1]
+    const delta = last && first ? last.bytes - first.bytes : 0
+    return {
+      id: l.id,
+      name: l.name || l.id,
+      color: TREND_COLORS[i % TREND_COLORS.length],
+      latest: last ? last.bytes : 0,
+      files: last?.files ?? 0,
+      delta,
+      share: latestTotal > 0 && last ? Math.round((last.bytes / latestTotal) * 100) : 0,
+      points: l.points.length,
+    }
+  })
+})
 
 // ---- 磁盘健康 ----
 const health = ref<st.DiskHealthResp | null>(null)
+const healthStats = computed(() => {
+  const disks = health.value?.disks ?? []
+  const totalGB = disks.reduce((a, d) => a + (d.totalGB || 0), 0)
+  const freeGB = disks.reduce((a, d) => a + (d.freeGB || 0), 0)
+  const healthy = disks.filter((d) => d.healthStatus === 'Healthy').length
+  return { count: disks.length, healthy, totalGB, freeGB, usedPct: totalGB > 0 ? Math.round(((totalGB - freeGB) / totalGB) * 100) : 0 }
+})
+function diskUsedPct(d: { totalGB: number; freeGB: number }): number {
+  if (d.totalGB <= 0) return 0
+  return Math.min(100, Math.round(((d.totalGB - d.freeGB) / d.totalGB) * 100))
+}
 
 // ---- 大文件 ----
 const large = ref<st.LargeItem[]>([])
@@ -411,7 +491,11 @@ function setTrendMetric(m: 'bytes' | 'files') {
 
 // 磁盘健康
 async function loadHealth() {
-  health.value = await st.disksHealth(libFilter.value || 'added')
+  try {
+    health.value = await st.disksHealth(libFilter.value || 'libs')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '读取磁盘健康失败', 'err')
+  }
 }
 
 // 大文件
@@ -493,7 +577,8 @@ async function loadDup() {
   dups.value = await st.dupStatus()
   if (dups.value.scanning) void pollDup()
 }
-const dupGroups = computed(() => dups.value?.groups ?? [])
+const dupGroups = computed(() => (dups.value?.groups ?? []).filter((g) => Array.isArray(g.files) && g.files.length > 0))
+const dupFileTotal = computed(() => dupGroups.value.reduce((a, g) => a + g.files.length, 0))
 const dupScanPct = computed(() => {
   const p = dups.value?.progress
   if (!p || p.total <= 0) return 0
@@ -502,10 +587,10 @@ const dupScanPct = computed(() => {
 const dupTotalWaste = computed(() =>
   dups.value?.wastedBytes != null
     ? dups.value.wastedBytes
-    : dupGroups.value.reduce((a, g) => a + g.size * (g.count - 1), 0),
+    : dupGroups.value.reduce((a, g) => a + g.size * (g.files.length - 1), 0),
 )
 function keptPath(i: number, g: st.DupGroup): string {
-  return dupKeep.value[i] ?? g.items[0]?.path ?? ''
+  return dupKeep.value[i] ?? g.files[0]?.path ?? ''
 }
 function setKeep(i: number, path: string) {
   dupKeep.value = { ...dupKeep.value, [i]: path }
@@ -518,7 +603,7 @@ function toggleDup(path: string) {
 }
 function selectRest(i: number, g: st.DupGroup) {
   const keep = keptPath(i, g)
-  const paths = g.items.map((x) => x.path).filter((p) => p !== keep)
+  const paths = g.files.map((x) => x.path).filter((p) => p !== keep)
   const allSelected = paths.every((p) => dupSelected.value.includes(p))
   dupSelected.value = allSelected
     ? dupSelected.value.filter((p) => !paths.includes(p))
@@ -527,7 +612,7 @@ function selectRest(i: number, g: st.DupGroup) {
 const dupSelectedBytes = computed(() => {
   let sum = 0
   for (const g of dupGroups.value) {
-    for (const it of g.items) if (dupSelected.value.includes(it.path)) sum += it.size
+    for (const it of g.files) if (dupSelected.value.includes(it.path)) sum += it.size
   }
   return sum
 })
@@ -552,10 +637,14 @@ async function startDupScan() {
     .filter(Boolean)
   dupKeep.value = {}
   dupSelected.value = []
-  const r = await st.dupScan({ lib: libFilter.value, minSizeMB: dupMinMB.value, exclude })
-  toast(r.busy ? '已有扫描在进行中' : '重复文件扫描已开始(抽样哈希,清理前请人工确认)', r.busy ? 'info' : 'ok')
-  dups.value = await st.dupStatus()
-  void pollDup()
+  try {
+    const r = await st.dupScan({ lib: libFilter.value, minSizeMB: dupMinMB.value, exclude })
+    toast(r.busy ? '已有扫描在进行中' : '重复文件扫描已开始(抽样哈希,清理前请人工确认)', r.busy ? 'info' : 'ok')
+    dups.value = await st.dupStatus()
+    void pollDup()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '启动扫描失败', 'err')
+  }
 }
 
 // 巡检
@@ -575,6 +664,15 @@ const patrolGroups = computed(() => {
   ].filter((g) => g.items.length > 0)
 })
 const patrolHasResult = computed(() => patrolGroups.value.length > 0)
+const patrolPct = computed(() => {
+  const p = patrol.value
+  if (!p || p.total <= 0) return 0
+  return Math.min(100, Math.round((p.done / p.total) * 100))
+})
+const patrolClean = computed(() => {
+  const p = patrol.value
+  return !!p && !p.running && p.finishedAt > 0 && !patrolHasResult.value && !p.lastError
+})
 
 let patrolTimer: number | null = null
 async function pollPatrol() {
@@ -591,26 +689,44 @@ async function pollPatrol() {
   }, 1500)
 }
 async function startPatrol(mode: 'quick' | 'deep') {
-  await st.patrolStart(mode, libFilter.value)
-  toast(`校验巡检已启动(${mode === 'quick' ? '快速' : '深度'})`, 'info')
-  patrol.value = await st.patrolStatus()
-  void pollPatrol()
+  try {
+    await st.patrolStart(mode, libFilter.value)
+    toast(`校验巡检已启动(${mode === 'quick' ? '快速' : '深度'})`, 'info')
+    patrol.value = await st.patrolStatus()
+    void pollPatrol()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '启动巡检失败', 'err')
+  }
+}
+async function cancelPatrol() {
+  try {
+    await st.patrolCancel()
+    toast('已请求取消', 'info')
+    patrol.value = await st.patrolStatus()
+    void pollPatrol()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '取消失败', 'err')
+  }
 }
 
 // 自动整理
 async function loadOrg() {
-  const [r1, r2, r3] = await Promise.all([st.organizeRules(), st.organizeJobs(), st.organizeStatus()])
-  rules.value = r1.rules
-  jobs.value = r2.jobs
-  orgStatus.value = r3
-  if ((jobPage.value - 1) * jobPageSize.value >= jobs.value.length) jobPage.value = 1
-  if (r3.running) setTimeout(() => tab.value === '自动整理' && loadOrg(), 1500)
+  try {
+    const [r1, r2, r3] = await Promise.all([st.organizeRules(), st.organizeJobs(), st.organizeStatus()])
+    rules.value = r1.rules ?? []
+    jobs.value = r2.items ?? []
+    orgStatus.value = r3
+    if ((jobPage.value - 1) * jobPageSize.value >= jobs.value.length) jobPage.value = 1
+    if (r3.running) setTimeout(() => tab.value === '自动整理' && loadOrg(), 1500)
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '加载自动整理失败', 'err')
+  }
 }
 const allRulesEnabled = computed(() => rules.value.length > 0 && rules.value.every((r) => r.enabled))
 async function toggleAllRules() {
   const next = !allRulesEnabled.value
   try {
-    await st.organizeSaveRules(rules.value.map((r) => ({ ...r, enabled: next })))
+    await Promise.all(rules.value.map((r) => st.organizeUpdateRule({ ...r, enabled: next })))
     toast(next ? '已启用全部规则' : '已停用全部规则', 'ok')
     await loadOrg()
   } catch (e) {
@@ -682,12 +798,22 @@ async function previewRuleCount(r: OrganizeRule) {
 
 async function saveRule() {
   if (!ruleDraft.value) return
+  const draft = ruleDraft.value
+  if (!draft.name.trim()) {
+    toast('请填写规则名称', 'info')
+    return
+  }
+  if (!draft.libId) {
+    toast('请选择存储库', 'info')
+    return
+  }
+  if (!draft.action.moveTo.trim()) {
+    toast('请填写目标目录', 'info')
+    return
+  }
   try {
-    const next = [...rules.value]
-    const i = next.findIndex((x) => x.id === ruleDraft.value!.id)
-    if (i >= 0) next[i] = ruleDraft.value
-    else next.push(ruleDraft.value)
-    await st.organizeSaveRules(next)
+    if (draft.id) await st.organizeUpdateRule(draft)
+    else await st.organizeCreateRule(draft)
     toast('规则已保存', 'ok')
     ruleEditorOpen.value = false
     await loadOrg()
@@ -698,17 +824,28 @@ async function saveRule() {
 
 async function toggleRule(r: OrganizeRule) {
   try {
-    await st.organizeSaveRules(rules.value.map((x) => (x.id === r.id ? { ...x, enabled: !x.enabled } : x)))
+    await st.organizeUpdateRule({ ...r, enabled: !r.enabled })
     await loadOrg()
   } catch (e) {
     toast(e instanceof Error ? e.message : '操作失败', 'err')
   }
 }
 
+async function deleteRule(r: OrganizeRule) {
+  if (!confirm(`删除规则「${r.name}」?\n只删除规则,不会移动或删除任何文件。`)) return
+  try {
+    await st.organizeDeleteRule(r.id)
+    toast('规则已删除', 'ok')
+    await loadOrg()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '删除失败', 'err')
+  }
+}
+
 async function runRule(r: OrganizeRule) {
   if (!confirm(`执行「${r.name}」?执行前会移动命中的文件(不删除),可用撤销回搬。`)) return
   try {
-    await st.organizeRun(r)
+    await st.organizeRun(r.id)
     toast('整理任务已开始', 'info')
     await loadOrg()
   } catch (e) {
@@ -814,7 +951,7 @@ function exportCsv() {
     const rows: (string | number)[][] = []
     dupGroups.value.forEach((g, i) => {
       const keep = keptPath(i, g)
-      g.items.forEach((it) => rows.push([i + 1, g.count, g.size, it.path, fmtTime(it.modTime), it.path === keep ? '保留' : '']))
+      g.files.forEach((it) => rows.push([i + 1, g.files.length, g.size, it.path, fmtTime(it.modTime), it.path === keep ? '保留' : '']))
     })
     downloadCsv('重复文件.csv', toCsv(['组', '组内数量', '单文件大小(字节)', '虚拟路径', '修改时间', '标记'], rows))
     return
@@ -978,6 +1115,66 @@ onBeforeUnmount(() => {
         <p v-if="healthSummary.note" class="stv__dim">{{ healthSummary.note }}</p>
       </LnCard>
 
+      <div class="stv__ovgrid">
+        <LnCard class="stv__card">
+          <div class="stv__hb-head">
+            <h3 class="stv__card-title">空间构成</h3>
+            <span class="stv__dim">按索引文件类型</span>
+          </div>
+          <div v-if="kindRows.length" class="stv__kinds">
+            <div v-for="k in kindRows" :key="k.key" class="stv__kind">
+              <span class="stv__kind-ic"><LnIcon :name="k.icon" :size="15" /></span>
+              <div class="stv__kind-main">
+                <div class="stv__kind-top"><span>{{ k.label }}</span><b>{{ k.count.toLocaleString() }}</b></div>
+                <div class="stv__kind-bar"><i :style="{ width: `${k.pct}%`, background: k.color }" /></div>
+              </div>
+              <span class="stv__kind-pct">{{ k.pct }}%</span>
+            </div>
+          </div>
+          <p v-else class="stv__empty-hint">还没有索引数据,完成一次索引后这里会展示文件类型构成</p>
+          <p class="stv__dim stv__indexline">
+            索引文件 {{ (overviewIndex?.fileCount ?? overviewStats.files).toLocaleString() }} 个 ·
+            <template v-if="overviewIndex?.scanning">正在扫描…</template>
+            <template v-else-if="overviewIndex?.lastScan">最近扫描 {{ fmtTime(overviewIndex.lastScan) }}</template>
+            <template v-else>尚未完成扫描</template>
+          </p>
+        </LnCard>
+
+        <LnCard class="stv__card">
+          <h3 class="stv__card-title">运行概况</h3>
+          <div class="stv__quickgrid">
+            <div v-for="q in overviewQuick" :key="q.label" class="stv__quick">
+              <span class="stv__quick-ic"><LnIcon :name="q.icon" :size="15" /></span>
+              <div><strong>{{ q.value }}</strong><span>{{ q.label }} · {{ q.sub }}</span></div>
+            </div>
+          </div>
+
+          <h3 class="stv__card-title stv__card-title--gap">最近活动</h3>
+          <ul v-if="overviewRecent.length" class="stv__feed">
+            <li v-for="(r, i) in overviewRecent" :key="`${r.time}-${i}`">
+              <span class="stv__feed-time">{{ fmtTime(r.time) }}</span>
+              <span class="stv__feed-text stv__clip" :title="`${r.action} ${r.target}`">
+                <b>{{ r.user || '系统' }}</b> {{ r.action }} {{ r.target }}
+              </span>
+              <span class="stv__feed-dot" :class="{ 'stv__feed-dot--bad': r.status >= 400 }" />
+            </li>
+          </ul>
+          <p v-else class="stv__empty-hint">暂无活动记录</p>
+
+          <template v-if="overviewAlerts.length">
+            <h3 class="stv__card-title stv__card-title--gap">
+              告警 <span class="stv__pill stv__pill--warn">{{ unreadAlertsLabel }}</span>
+            </h3>
+            <ul class="stv__alerts">
+              <li v-for="(a, i) in overviewAlerts" :key="a.id || i">
+                <span class="stv__pill" :class="`stv__pill--${a.level === 'error' ? 'bad' : a.level === 'warn' ? 'warn' : 'idle'}`">{{ a.level }}</span>
+                <span class="stv__clip">{{ a.text }}</span>
+              </li>
+            </ul>
+          </template>
+        </LnCard>
+      </div>
+
       <DirPickModal :open="addPickOpen" @update:open="addPickOpen = $event" @confirm="onAddPathPicked" />
       <LnModal v-model="addNameOpen" title="存储库名称" width="400px">
         <p class="stv__modal-path">{{ addPath }}</p>
@@ -1025,6 +1222,12 @@ onBeforeUnmount(() => {
 
     <!-- 趋势 -->
     <template v-else-if="tab === '趋势'">
+      <div class="stv__stats">
+        <div class="stv__stat"><span>当前{{ trendMetric === 'bytes' ? '容量' : '文件数' }}</span><strong>{{ trendLatest }}</strong></div>
+        <div class="stv__stat"><span>区间变化</span><strong>{{ trendDeltaLabel }}</strong></div>
+        <div class="stv__stat"><span>近 7 天</span><strong>{{ trendWeekDelta }}</strong></div>
+        <div class="stv__stat"><span>快照点数</span><strong>{{ trendPointCount }}</strong></div>
+      </div>
       <LnCard class="stv__card">
         <div class="stv__trend-head">
           <div class="stv__trend-sum">
@@ -1041,27 +1244,67 @@ onBeforeUnmount(() => {
         <div v-if="trendHasData" class="stv__chart" v-html="trendSvg" />
         <LnEmptyState v-else icon="info" title="暂无趋势数据" hint="索引扫描或对账成功后才会生成按小时快照,稍后再来看看" />
       </LnCard>
+
+      <LnCard v-if="trendHasData && trendLibRows.length" class="stv__card">
+        <h3 class="stv__card-title">各存储库占用</h3>
+        <div class="stv__table stv__table--flat">
+          <div class="stv__tr stv__tr--head stv__tr--trend">
+            <span>存储库</span><span>最新占用</span><span>文件数</span><span>区间变化</span><span>占比</span>
+          </div>
+          <div v-for="l in trendLibRows" :key="l.id" class="stv__tr stv__tr--trend">
+            <span class="stv__cell stv__clip" data-label="存储库">
+              <i class="stv__dot" :style="{ background: l.color }" />{{ l.name }}
+            </span>
+            <span class="stv__cell" data-label="最新占用">{{ fmtSize(l.latest) }}</span>
+            <span class="stv__cell" data-label="文件数">{{ l.files.toLocaleString() }}</span>
+            <span class="stv__cell" data-label="区间变化" :class="l.delta > 0 ? 'stv__up' : l.delta < 0 ? 'stv__down' : ''">
+              {{ l.delta === 0 ? '持平' : `${l.delta > 0 ? '+' : '-'}${fmtSize(Math.abs(l.delta))}` }}
+            </span>
+            <span class="stv__cell" data-label="占比">{{ l.share }}%</span>
+          </div>
+        </div>
+      </LnCard>
     </template>
 
     <!-- 磁盘健康 -->
     <template v-else-if="tab === '磁盘健康'">
       <LnEmptyState v-if="health && !health.supported" icon="info" title="当前环境不支持磁盘健康查询" :hint="health.reason" />
-      <div v-else-if="health" class="stv__table">
-        <div class="stv__tr stv__tr--head stv__tr--disk">
-          <span>盘符</span><span>型号</span><span>类型</span><span>健康</span><span>可用空间</span>
+      <template v-else-if="health">
+        <div class="stv__stats">
+          <div class="stv__stat"><span>磁盘数量</span><strong>{{ healthStats.count }}</strong></div>
+          <div class="stv__stat"><span>健康磁盘</span><strong>{{ healthStats.healthy }}</strong></div>
+          <div class="stv__stat"><span>总容量</span><strong>{{ healthStats.totalGB }} GB</strong></div>
+          <div class="stv__stat"><span>整体已用</span><strong>{{ healthStats.usedPct }}%</strong></div>
         </div>
-        <div v-for="d in health.disks" :key="d.drive + d.model" class="stv__tr stv__tr--disk">
-          <span class="stv__cell" data-label="盘符">{{ d.drive }}</span>
-          <span class="stv__cell stv__clip" data-label="型号" :title="d.model">{{ d.model }}</span>
-          <span class="stv__cell" data-label="类型">{{ d.mediaType || '—' }}</span>
-          <span class="stv__cell" data-label="健康">
-            <span class="stv__pill" :class="`stv__pill--${healthClass(d.healthStatus)}`">{{ toleranceText(d.healthStatus) }}</span>
-          </span>
-          <span class="stv__cell stv__free" data-label="可用空间"><b>{{ d.freeGB }} GB</b><small>/ {{ d.totalGB }} GB</small></span>
+        <div class="stv__table">
+          <div class="stv__tr stv__tr--head stv__tr--disk">
+            <span>盘符</span><span>型号</span><span>类型</span><span>健康</span><span>使用率</span><span>可用空间</span>
+          </div>
+          <div v-for="d in health.disks" :key="d.drive + d.model" class="stv__tr stv__tr--disk">
+            <span class="stv__cell" data-label="盘符"><b>{{ d.drive }}</b></span>
+            <span class="stv__cell stv__clip" data-label="型号" :title="d.model">{{ d.model }}</span>
+            <span class="stv__cell" data-label="类型">{{ d.mediaType || '—' }}</span>
+            <span class="stv__cell" data-label="健康">
+              <span class="stv__pill" :class="`stv__pill--${healthClass(d.healthStatus)}`">{{ toleranceText(d.healthStatus) }}</span>
+            </span>
+            <span class="stv__cell" data-label="使用率">
+              <span class="stv__diskuse">
+                <span class="stv__diskbar"><i :class="{ 'stv__libfill--warn': diskUsedPct(d) >= 90 }" :style="{ width: `${diskUsedPct(d)}%` }" /></span>
+                <small>{{ diskUsedPct(d) }}%</small>
+              </span>
+            </span>
+            <span class="stv__cell stv__free" data-label="可用空间"><b>{{ d.freeGB }} GB</b><small>/ {{ d.totalGB }} GB</small></span>
+          </div>
+          <p v-if="health.disks.length === 0" class="stv__empty-hint">没有读取到磁盘信息,请确认服务端在 Windows 上运行且磁盘已挂载</p>
         </div>
-        <p v-if="health.disks.length === 0" class="stv__empty-hint">没有读取到磁盘信息</p>
+        <p v-if="health.note" class="stv__note">{{ health.note }}</p>
+      </template>
+      <div v-else class="stv__skeleton-list">
+        <span v-for="n in 4" :key="n" class="stv__skeleton stv__skeleton--row" />
       </div>
-      <p v-if="health?.note" class="stv__note">{{ health.note }}</p>
+      <p class="stv__dim stv__indexline">
+        <template v-if="health">读取于 {{ fmtTime(health.at) }} · </template>健康状态来自 Windows 存储 WMI,仅覆盖物理磁盘
+      </p>
     </template>
 
     <!-- 大文件 -->
@@ -1146,11 +1389,16 @@ onBeforeUnmount(() => {
         <p>扫描中 {{ dupScanPct }}% · {{ dups.progress?.done ?? 0 }}/{{ dups.progress?.total ?? 0 }}</p>
         <div class="stv__patrol-bar"><div class="stv__patrol-fill" :style="{ width: `${dupScanPct}%` }" /></div>
       </div>
-      <p v-else-if="dups" class="stv__dim">
-        {{ dups.groups.length }} 组疑似重复 · 可节省 {{ fmtSize(dupTotalWaste) }}
-        <template v-if="dups.scannedAt"> · 扫描于 {{ fmtTime(dups.scannedAt) }}</template>
-        · 清理前请确认「保留」项
-      </p>
+      <div v-else-if="dups" class="stv__dup-summary">
+        <span class="stv__pill stv__pill--warn">{{ dupGroups.length }} 组</span>
+        <span class="stv__pill stv__pill--idle">{{ dupFileTotal }} 个文件</span>
+        <span class="stv__pill stv__pill--ok">可节省 {{ fmtSize(dupTotalWaste) }}</span>
+        <span class="stv__dim">
+          <template v-if="dups.scannedFiles">已扫描 {{ dups.scannedFiles.toLocaleString() }} 个文件 · </template>
+          <template v-if="dups.scannedAt">扫描于 {{ fmtTime(dups.scannedAt) }} · </template>
+          已勾选 {{ dupSelected.length }} 项({{ fmtSize(dupSelectedBytes) }}),清理前请确认「保留」项
+        </span>
+      </div>
 
       <LnEmptyState
         v-if="!dups?.scanning && dupGroups.length === 0"
@@ -1161,13 +1409,16 @@ onBeforeUnmount(() => {
         <LnBtn variant="primary" icon="search" @click="startDupScan">开始扫描</LnBtn>
       </LnEmptyState>
 
-      <div v-for="(g, i) in dupGroups" :key="`${i}-${g.size}`" class="stv__dupgroup">
+      <div v-for="(g, i) in dupGroups" :key="g.hash || `${i}-${g.size}`" class="stv__dupgroup">
         <div class="stv__dupg-head">
-          <p class="stv__dupg-title">{{ g.count }} 个文件 · 每个 {{ fmtSize(g.size) }}</p>
+          <p class="stv__dupg-title">
+            {{ g.files.length }} 个文件 · 每个 {{ fmtSize(g.size) }}
+            <span class="stv__dim">· 最多可释放 {{ fmtSize(g.size * (g.files.length - 1)) }}</span>
+          </p>
           <LnBtn variant="ghost" size="sm" @click="selectRest(i, g)">勾选其余</LnBtn>
         </div>
         <div
-          v-for="it in g.items"
+          v-for="it in g.files"
           :key="it.path"
           class="stv__duprow"
           :class="{ 'stv__duprow--keep': it.path === keptPath(i, g) }"
@@ -1186,9 +1437,14 @@ onBeforeUnmount(() => {
             <input type="radio" :checked="it.path === keptPath(i, g)" @change="setKeep(i, it.path)" />
             保留
           </label>
-          <span class="stv__clip" :title="it.path">{{ it.path }}</span>
-          <span class="stv__dupmeta">{{ fmtTime(it.modTime) }}</span>
+          <span class="stv__dupfile stv__clip" :title="it.path">
+            <LnIcon :name="fileIcon(it.name, false)" :size="14" />
+            <b>{{ it.name }}</b>
+            <small>{{ it.path }}</small>
+          </span>
+          <span class="stv__dupmeta">{{ libName(it.libId) }} · {{ fmtTime(it.modTime) }}</span>
           <span class="stv__ops">
+            <button class="stv__op" type="button" title="在文件浏览中定位" @click="locateItem(it)"><LnIcon name="folder" :size="13" /></button>
             <button class="stv__op" type="button" title="下载" @click="downloadItem(it.path)"><LnIcon name="download" :size="13" /></button>
           </span>
         </div>
@@ -1200,13 +1456,17 @@ onBeforeUnmount(() => {
       <div class="stv__patrol-head">
         <LnBtn variant="primary" size="sm" :loading="patrol?.running" @click="startPatrol('quick')">快速巡检</LnBtn>
         <LnBtn variant="tonal" size="sm" :loading="patrol?.running" @click="startPatrol('deep')">深度巡检</LnBtn>
-        <LnBtn v-if="patrol?.running" variant="danger" size="sm" @click="st.patrolCancel(); toast('已请求取消', 'info')">取消</LnBtn>
+        <LnBtn v-if="patrol?.running" variant="danger" size="sm" @click="cancelPatrol">取消</LnBtn>
         <span class="stv__dim">快速 = 大小 + 首尾 64KB 抽样哈希;深度 = 全文件 SHA-256(约 20MB/s),只报告不修改</span>
       </div>
       <div v-if="patrol?.running" class="stv__patrol-progress">
-        <p>{{ patrol.done }}/{{ patrol.total }} · {{ patrol.current }}</p>
+        <p>
+          {{ patrolPct }}% · {{ patrol.done }}/{{ patrol.total }}
+          <span v-if="patrol.baseline"> · 已建立 {{ patrol.baseline }} 个签名基线</span>
+          <span v-if="patrol.current" class="stv__dim"> · {{ patrol.current }}</span>
+        </p>
         <div class="stv__patrol-bar">
-          <div class="stv__patrol-fill" :style="{ width: `${patrol.total > 0 ? Math.round((patrol.done / patrol.total) * 100) : 0}%` }" />
+          <div class="stv__patrol-fill" :style="{ width: `${patrolPct}%` }" />
         </div>
       </div>
       <template v-else-if="patrolHasResult">
@@ -1226,11 +1486,22 @@ onBeforeUnmount(() => {
           </div>
         </LnCard>
       </template>
+      <LnCard v-else-if="patrolClean" class="stv__card stv__patrol-ok">
+        <LnIcon name="check" :size="26" />
+        <div>
+          <h3 class="stv__card-title">本次巡检未发现异常</h3>
+          <p class="stv__dim">
+            已检查 {{ patrol?.total ?? 0 }} 个文件
+            <template v-if="patrol?.baseline">,其中 {{ patrol.baseline }} 个为首次建立签名基线(基线文件从下次巡检开始参与比对)</template>
+            ,耗时 {{ fmtDuration(patrol?.finishedAt && patrol?.startedAt ? Math.round((patrol.finishedAt - patrol.startedAt) / 1000) : 0) }}
+          </p>
+        </div>
+      </LnCard>
       <LnEmptyState
         v-else-if="!patrol?.running"
-        icon="check"
-        title="暂无巡检结果"
-        hint="巡检只比对签名基线并报告变化,不会修改任何文件"
+        icon="info"
+        title="还没有巡检记录"
+        hint="点击「快速巡检」或「深度巡检」开始;首次运行会先建立签名基线,不会修改任何文件"
       />
 
       <LnCard v-if="patrolHistory.length > 0" class="stv__card">
@@ -1247,7 +1518,7 @@ onBeforeUnmount(() => {
             <span class="stv__cell" data-label="存储库">{{ libName(h.libId) }}</span>
             <span class="stv__cell" data-label="变化 / 缺失 / 失败">
               {{ h.changed }} / {{ h.missing }} / {{ h.failed }}
-              <span class="stv__dim">(共 {{ h.total }})</span>
+              <span class="stv__dim">(共 {{ h.total }}<template v-if="h.baseline">,新基线 {{ h.baseline }}</template>)</span>
             </span>
             <span class="stv__cell" data-label="耗时">{{ fmtDuration(h.durationSec) }}</span>
           </div>
@@ -1300,6 +1571,7 @@ onBeforeUnmount(() => {
               <LnIcon :name="r.enabled ? 'eye-off' : 'eye'" :size="14" />
             </button>
             <button class="stv__op" type="button" title="执行" @click="runRule(r)"><LnIcon name="play" :size="14" /></button>
+            <button class="stv__op stv__op--danger" type="button" title="删除规则" @click="deleteRule(r)"><LnIcon name="trash" :size="14" /></button>
           </span>
         </div>
         <p v-if="rules.length === 0" class="stv__empty-hint">还没有规则</p>
@@ -1677,11 +1949,12 @@ onBeforeUnmount(() => {
   border-bottom: var(--stroke) solid var(--l-outline);
 }
 /* 磁盘健康:盘符 / 型号 / 类型 / 健康 / 可用空间 */
-.stv__tr--disk { grid-template-columns: 62px minmax(0, 1.5fr) 92px 96px 150px; }
+.stv__tr--disk { grid-template-columns: 62px minmax(0, 1.5fr) 92px 96px 110px 150px; }
 /* 大文件:选择 / 文件 / 大小 / 修改时间 / 操作 */
 .stv__tr--large { grid-template-columns: 28px minmax(0, 1fr) 100px 140px 64px; }
 /* 巡检历史:时间 / 方式 / 存储库 / 结果 / 耗时 */
 .stv__tr--hist { grid-template-columns: 150px 90px minmax(0, 1fr) 170px 90px; }
+.stv__tr--trend { grid-template-columns: minmax(0, 1fr) 110px 90px 120px 70px; }
 .stv__free { display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
 .stv__free b { color: var(--l-success); }
 .stv__free small { font-size: var(--fs-xs); color: var(--l-text-dim); }
@@ -1774,6 +2047,57 @@ onBeforeUnmount(() => {
 .stv__ruleform { display: flex; flex-direction: column; gap: var(--sp-3); }
 .stv__cleanup-text { font-size: var(--fs-md); }
 .stv__cleanup-text b { color: var(--l-danger); }
+
+/* 概览增强 */
+.stv__ovgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.stv__card-title--gap { margin-top: var(--sp-4); }
+.stv__indexline { margin-top: var(--sp-2); }
+.stv__kinds { display: flex; flex-direction: column; gap: var(--sp-2); }
+.stv__kind { display: grid; grid-template-columns: 26px minmax(0, 1fr) 40px; align-items: center; gap: var(--sp-2); }
+.stv__kind-ic { color: var(--l-text-dim); display: inline-flex; justify-content: center; }
+.stv__kind-main { min-width: 0; }
+.stv__kind-top { display: flex; justify-content: space-between; font-size: var(--fs-xs); margin-bottom: 3px; }
+.stv__kind-top b { font-variant-numeric: tabular-nums; }
+.stv__kind-bar { height: 6px; border-radius: var(--radius-pill); background: var(--l-surface-high); overflow: hidden; }
+.stv__kind-bar i { display: block; height: 100%; border-radius: var(--radius-pill); }
+.stv__kind-pct { font-size: var(--fs-xs); color: var(--l-text-dim); text-align: right; font-variant-numeric: tabular-nums; }
+.stv__quickgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.stv__quick { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-2); border-radius: var(--radius-md); background: var(--l-surface-high); }
+.stv__quick-ic { color: var(--l-primary); display: inline-flex; padding-top: 2px; }
+.stv__quick div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.stv__quick strong { font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.stv__quick span { font-size: var(--fs-xs); color: var(--l-text-dim); }
+.stv__feed, .stv__alerts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.stv__feed li { display: grid; grid-template-columns: 112px minmax(0, 1fr) 8px; gap: var(--sp-2); align-items: center; font-size: var(--fs-xs); }
+.stv__feed-time { color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.stv__feed-text b { font-weight: 600; }
+.stv__feed-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--l-success); }
+.stv__feed-dot--bad { background: var(--l-danger); }
+.stv__alerts li { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); }
+.stv__dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.stv__up { color: var(--l-danger); }
+.stv__down { color: var(--l-success); }
+
+/* 重复文件 */
+.stv__dup-summary { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.stv__dupfile { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.stv__dupfile b { font-weight: 600; white-space: nowrap; }
+.stv__dupfile small { color: var(--l-text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 磁盘健康 */
+.stv__diskuse { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.stv__diskbar { width: 64px; height: 6px; border-radius: var(--radius-pill); background: var(--l-surface-high); overflow: hidden; flex: none; }
+.stv__diskbar i { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--l-primary); }
+.stv__diskbar i.stv__libfill--warn { background: var(--l-danger); }
+.stv__diskuse small { color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+
+/* 巡检无异常 */
+.stv__patrol-ok { display: flex; align-items: flex-start; gap: var(--sp-3); color: var(--l-success); }
+.stv__patrol-ok .stv__card-title { margin-bottom: 4px; color: var(--l-text); }
+
+@media (max-width: 900px) {
+  .stv__ovgrid { grid-template-columns: 1fr; }
+}
 
 /* 窄屏:表格转卡片 */
 @media (max-width: 760px) {

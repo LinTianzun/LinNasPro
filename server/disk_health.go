@@ -122,7 +122,7 @@ func (s *Server) handleDisksHealth(w http.ResponseWriter, r *http.Request) {
 
 	libID := strings.TrimSpace(r.URL.Query().Get("lib"))
 	switch {
-	case libID == "" || strings.EqualFold(libID, "libs"):
+	case libID == "" || strings.EqualFold(libID, "libs") || strings.EqualFold(libID, "added"):
 		// 默认:各已添加存储库的盘符并集。
 		var libs []Library
 		if s.cfg != nil {

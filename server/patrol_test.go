@@ -366,6 +366,45 @@ func TestPatrolStartValidationAndConflict(t *testing.T) {
 
 // TestPatrolModeSwitchNoFalseChanged quick 建立基线后切 deep、再切回 quick,
 // 都不得把文件误报为「内容已变化」;切模式后真实的改动仍要能检测到。
+func TestPatrolStartAcceptsJSONBody(t *testing.T) {
+	s, ix, libDir := newPatrolTestServer(t)
+	seedPatrolFile(t, ix, "lib1", libDir, "a.txt", "x")
+
+	req := httptest.NewRequest(http.MethodPost, "/api/storage/patrol/start", bytes.NewReader([]byte(`{"mode":"deep","lib":"lib1"}`)))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	s.handlePatrolStart(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("JSON 请求体启动应 200,得到 %d: %s", rec.Code, rec.Body.String())
+	}
+	var startResp map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &startResp)
+	if startResp["mode"] != "deep" || startResp["lib"] != "lib1" {
+		t.Errorf("未按请求体解析: %s", rec.Body.String())
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		s.patrol.mu.Lock()
+		running := s.patrol.st.Running
+		s.patrol.mu.Unlock()
+		if !running {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("巡检未在预期时间内完成")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	s.patrol.mu.Lock()
+	baseline := s.patrol.st.Baseline
+	s.patrol.mu.Unlock()
+	if baseline < 1 {
+		t.Errorf("首次巡检应记录基线数,得到 %d", baseline)
+	}
+}
+
 func TestPatrolModeSwitchNoFalseChanged(t *testing.T) {
 	s, ix, libDir := newPatrolTestServer(t)
 	seedPatrolFile(t, ix, "lib1", libDir, "a.txt", "hello")

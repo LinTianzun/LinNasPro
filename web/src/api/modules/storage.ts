@@ -51,10 +51,19 @@ export interface LargeResp {
   offset: number
 }
 
+export interface DupFile {
+  libId: string
+  path: string
+  name: string
+  size: number
+  modTime: number
+  kind?: string
+}
+
 export interface DupGroup {
   size: number
-  count: number
-  items: { libId: string; path: string; name: string; size: number; modTime: number }[]
+  hash: string
+  files: DupFile[]
 }
 
 export interface DupStatus {
@@ -124,6 +133,7 @@ export interface PatrolStatus {
   finishedAt: number
   done: number
   total: number
+  baseline: number
   current: string
   changed: PatrolItem[]
   missing: PatrolItem[]
@@ -203,7 +213,7 @@ export function storageTrend(days: number, lib = ''): Promise<TrendResp> {
   return api(`/api/storage/trend?days=${days}${q}`)
 }
 
-export function disksHealth(lib = 'added'): Promise<DiskHealthResp> {
+export function disksHealth(lib = 'libs'): Promise<DiskHealthResp> {
   return api(`/api/disks/health?lib=${encodeURIComponent(lib)}`)
 }
 
@@ -228,6 +238,7 @@ export interface PatrolHistoryItem {
   changed: number
   missing: number
   failed: number
+  baseline: number
   durationSec: number
   cancelled: boolean
 }
@@ -241,16 +252,24 @@ export function organizeRules(): Promise<{ rules: OrganizeRule[] }> {
   return api('/api/organize/rules')
 }
 
-export function organizeSaveRules(rules: OrganizeRule[]): Promise<unknown> {
-  return api('/api/organize/rules', { method: 'POST', body: { rules } })
+export function organizeCreateRule(rule: OrganizeRule): Promise<{ ok: boolean; rule: OrganizeRule }> {
+  return api('/api/organize/rules', { method: 'POST', body: rule })
+}
+
+export function organizeUpdateRule(rule: OrganizeRule): Promise<{ ok: boolean }> {
+  return api('/api/organize/rules', { method: 'PUT', body: rule })
+}
+
+export function organizeDeleteRule(id: string): Promise<{ ok: boolean }> {
+  return api(`/api/organize/rules?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
 export function organizePreview(rule: OrganizeRule): Promise<{ total: number; items: { path: string; dest: string; conflict: boolean }[] }> {
   return api('/api/organize/preview', { method: 'POST', body: { rule } })
 }
 
-export function organizeRun(rule: OrganizeRule): Promise<{ started: boolean; jobId?: string }> {
-  return api('/api/organize/run', { method: 'POST', body: { rule } })
+export function organizeRun(ruleId: string): Promise<{ started: boolean; jobId?: string; total?: number }> {
+  return api('/api/organize/run', { method: 'POST', body: { ruleId } })
 }
 
 export function organizeUndo(jobId: string): Promise<{ started: boolean }> {
@@ -265,6 +284,6 @@ export function organizeCancel(): Promise<unknown> {
   return api('/api/organize/cancel', { method: 'POST' })
 }
 
-export function organizeJobs(): Promise<{ jobs: OrganizeJob[] }> {
+export function organizeJobs(): Promise<{ items: OrganizeJob[] }> {
   return api('/api/organize/jobs')
 }
