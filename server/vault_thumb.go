@@ -3,13 +3,14 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // ============================================================
@@ -151,32 +152,30 @@ func (s *Server) renderVaultThumbLimited(abs string, mtimeNano int64, encrypted 
 	return s.renderVaultThumb(abs, encrypted, vmk, width)
 }
 
-// renderVaultThumb 解密文件流并让 ffmpeg 从 stdin 读取、输出 JPEG 到 stdout。
-// 视频只能取容器首帧(管道不可 seek),图片取完整解码。
+// renderVaultThumb 生成保险箱缩略图。
+// 加密文件不能直接给 ffmpeg 文件路径,而管道不可 seek —— MP4 的 moov 在文件
+// 末尾时(手机录像常见)会直接失败。这里改用「临时回环 HTTP」把解密流以支持
+// Range 的方式暴露给 ffmpeg:仍然不在磁盘落明文,但 ffmpeg 可以按需跳到
+// 文件末尾读取索引与首帧。明文文件直接给路径(同样支持 seek)。
 func (s *Server) renderVaultThumb(abs string, encrypted bool, vmk []byte, width int) ([]byte, error) {
 	ff := findFFmpeg()
 	if ff == "" {
 		return nil, fmt.Errorf("未安装 ffmpeg,无法生成缩略图")
 	}
-	var src io.Reader
+	input := abs
+	var closeSrv func()
 	if encrypted {
-		ef, err := openEncryptedFile(abs, vmk)
+		srv, url, err := serveVaultThumbStream(abs, vmk)
 		if err != nil {
 			return nil, err
 		}
-		defer func() { _ = ef.Close() }()
-		src = io.NewSectionReader(ef, 0, ef.PlainSize())
-	} else {
-		f, err := os.Open(abs)
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = f.Close() }()
-		src = f
+		input = url
+		closeSrv = func() { _ = srv.Close() }
+		defer closeSrv()
 	}
 	args := []string{
 		"-v", "error", "-nostdin",
-		"-i", "pipe:0",
+		"-i", input,
 		"-frames:v", "1",
 		"-vf", fmt.Sprintf("scale=%d:-2", width),
 		"-q:v", "4",
@@ -184,7 +183,6 @@ func (s *Server) renderVaultThumb(abs string, encrypted bool, vmk []byte, width 
 		"pipe:1",
 	}
 	cmd := exec.Command(ff, args...)
-	cmd.Stdin = src
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errBuf
@@ -200,4 +198,28 @@ func (s *Server) renderVaultThumb(abs string, encrypted bool, vmk []byte, width 
 		return nil, fmt.Errorf("%s", msg)
 	}
 	return out.Bytes(), nil
+}
+
+// serveVaultThumbStream 在 127.0.0.1 随机端口起一个只读解密流,
+// 路径带随机密钥,仅供本次 ffmpeg 抽帧使用,函数返回后由调用方关闭。
+func serveVaultThumbStream(abs string, vmk []byte) (*http.Server, string, error) {
+	secret := randHex(16)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/"+secret, func(w http.ResponseWriter, r *http.Request) {
+		ef, err := openEncryptedFile(abs, vmk)
+		if err != nil {
+			writeErr(w, 500, "保险箱读取失败")
+			return
+		}
+		defer func() { _ = ef.Close() }()
+		w.Header().Set("Content-Type", "application/octet-stream")
+		http.ServeContent(w, r, "", time.Time{}, ef)
+	})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, "", err
+	}
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	return srv, "http://" + ln.Addr().String() + "/" + secret, nil
 }

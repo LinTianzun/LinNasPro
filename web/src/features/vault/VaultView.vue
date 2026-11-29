@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// 隐私保险箱:未初始化 → 设置密码;已锁 → 解锁;已解锁 → 浏览 / 上传 / 新建 / 删除 / 导入 / 导出 / 改密 / 上锁。
-// 说明:保险箱是「隐藏目录 + 密码」而非加密;媒体预览直接以 vault raw 链接打开新标签页。
+// 隐私保险箱:未初始化 → 设置密码;已锁 → 解锁;已解锁 → 浏览 / 上传 / 新建 / 预览 / 移动 / 复制 / 重命名 / 删除 / 导入导出 / 改密 / 上锁。
+// 媒体预览复用站内播放器与看图组件(不再新开标签页)。
 import { computed, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnField from '@/components/ui/LnField.vue'
@@ -12,11 +12,14 @@ import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import Breadcrumb from '@/features/browse/Breadcrumb.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import { useVaultStore } from '@/stores/vault'
+import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
-import { vaultLs, vaultSetup, vaultMkdir, vaultDelete, vaultUpload, vaultExport, vaultMigrate, vaultRawUrl, vaultThumbUrl, vaultChangePassword, type VaultEntry, type VaultMigratePlan } from '@/api/modules/vault'
+import { vaultLs, vaultSetup, vaultMkdir, vaultDelete, vaultUpload, vaultExport, vaultMigrate, vaultRawUrl, vaultThumbUrl, vaultChangePassword, vaultRename, vaultMove, vaultCopy, vaultInfo, vaultZipUrl, type VaultEntry, type VaultInfo, type VaultMigratePlan } from '@/api/modules/vault'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 
 const vault = useVaultStore()
+const player = usePlayerStore()
+const viewer = useImageViewerStore()
 
 type ViewMode = 'list' | 'grid'
 const LS_VIEW = 'linnas_vault_view'
@@ -104,14 +107,72 @@ function joinRel(name: string): string {
   return path.value ? `${path.value.replace(/\/$/, '')}/${name}` : name
 }
 
+/** 拖拽移动:拖动中的条目路径 + 当前悬停的目标文件夹 */
+const dragPath = ref('')
+const dropTarget = ref('')
+
+function vItem(e: VaultEntry) {
+  return {
+    path: e.path,
+    name: e.name,
+    src: vaultRawUrl(vault.vt, e.path),
+    download: vaultRawUrl(vault.vt, e.path, true),
+    thumb: vaultThumbUrl(vault.vt, e.path, 160),
+  }
+}
+
 function enter(e: VaultEntry) {
   if (e.isDir) {
     path.value = e.path
     void load()
     return
   }
-  // 媒体直接新标签打开(vault raw 支持 Range);其他提示下载
-  window.open(vaultRawUrl(vault.vt, e.path), '_blank')
+  const kind = fileKind(e.name)
+  if (kind === 'video') {
+    const list = entries.value.filter((x) => !x.isDir && fileKind(x.name) === 'video').map(vItem)
+    const idx = list.findIndex((x) => x.path === e.path)
+    player.play(list, Math.max(0, idx), 'video')
+    return
+  }
+  if (kind === 'image') {
+    const list = entries.value.filter((x) => !x.isDir && fileKind(x.name) === 'image').map(vItem)
+    const idx = list.findIndex((x) => x.path === e.path)
+    viewer.show(list, Math.max(0, idx))
+    return
+  }
+  // 其他类型(含音频):直接下载
+  location.href = vaultRawUrl(vault.vt, e.path, true)
+}
+
+function onDragStart(e: VaultEntry, ev: DragEvent) {
+  dragPath.value = e.path
+  ev.dataTransfer?.setData('text/plain', e.path)
+  if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move'
+}
+
+function onDragEnd() {
+  dragPath.value = ''
+  dropTarget.value = ''
+}
+
+async function onDropFolder(target: VaultEntry, ev: DragEvent) {
+  ev.preventDefault()
+  const src = dragPath.value || ev.dataTransfer?.getData('text/plain') || ''
+  dropTarget.value = ''
+  dragPath.value = ''
+  if (!src || src === target.path) return
+  if (src.startsWith(target.path + '/')) {
+    toast('不能移动到自身内部', 'err')
+    return
+  }
+  try {
+    const r = await vaultMove(vault.vt, [src], target.path)
+    if (r.errors.length) toast(r.errors[0], 'err')
+    else toast('已移动', 'ok')
+    await load()
+  } catch (err) {
+    toast(err instanceof Error ? err.message : '移动失败', 'err')
+  }
 }
 
 function goSeg(seg: string) {
@@ -270,30 +331,131 @@ async function onExportConfirm(dest: string) {
   try {
     const r = await vaultExport(vault.vt, [e.path], [e.name], dest)
     if (r.errors.length === 0) toast(`已导出到 ${dest}`, 'ok')
-    else toast(`导出失败:${r.errors[0]?.msg ?? ''}`, 'err')
+    else toast(`导出失败:${r.errors[0] ?? ''}`, 'err')
   } catch (err) {
     toast(err instanceof Error ? err.message : '导出失败', 'err')
   }
 }
 
-function rowMenu(e: VaultEntry) {
-  // 简化:文件显示 导出/删除;目录显示 删除
-  menuFor.value = e
-  menuOpen.value = true
-}
+// ---------- 行菜单 / 重命名 / 详情 / 移动复制 ----------
 const menuFor = ref<VaultEntry | null>(null)
 const menuOpen = ref(false)
 const menuPos = ref({ x: 0, y: 0 })
 function openMenu(e: VaultEntry, ev: MouseEvent) {
-  menuPos.value = { x: Math.min(ev.clientX, window.innerWidth - 150), y: ev.clientY }
-  rowMenu(e)
+  menuPos.value = { x: Math.min(ev.clientX, window.innerWidth - 170), y: Math.min(ev.clientY, window.innerHeight - 280) }
+  menuFor.value = e
+  menuOpen.value = true
 }
-async function menuSelect(key: string) {
+
+const renameOpen = ref(false)
+const renameValue = ref('')
+async function doRename() {
+  const e = menuFor.value
+  const name = renameValue.value.trim()
+  if (!e || !name) return
+  try {
+    await vaultRename(vault.vt, e.path, name)
+    renameOpen.value = false
+    toast('已重命名', 'ok')
+    await load()
+  } catch (err) {
+    toast(err instanceof Error ? err.message : '重命名失败', 'err')
+  }
+}
+
+const infoOpen = ref(false)
+const infoData = ref<VaultInfo | null>(null)
+async function openInfo(e: VaultEntry) {
+  infoOpen.value = true
+  infoData.value = null
+  try {
+    infoData.value = await vaultInfo(vault.vt, e.path)
+  } catch {
+    infoData.value = null
+  }
+}
+
+const pickMode = ref<'move' | 'copy' | null>(null)
+const pickPaths = ref<string[]>([])
+const pickDir = ref('')
+const pickDirs = ref<VaultEntry[]>([])
+const pickLoading = ref(false)
+const pickOpenVault = ref(false)
+
+async function openPicker(mode: 'move' | 'copy', e: VaultEntry) {
+  pickMode.value = mode
+  pickPaths.value = [e.path]
+  pickDir.value = ''
+  pickOpenVault.value = true
+  await loadPickDirs()
+}
+async function loadPickDirs() {
+  pickLoading.value = true
+  try {
+    const all = await vaultLs(vault.vt, pickDir.value)
+    pickDirs.value = all.filter((x) => x.isDir)
+  } catch {
+    pickDirs.value = []
+  } finally {
+    pickLoading.value = false
+  }
+}
+function pickEnter(d: VaultEntry) {
+  pickDir.value = d.path
+  void loadPickDirs()
+}
+function pickUp() {
+  pickDir.value = pickDir.value.includes('/') ? pickDir.value.slice(0, pickDir.value.lastIndexOf('/')) : ''
+  void loadPickDirs()
+}
+async function confirmPick() {
+  if (!pickMode.value || pickPaths.value.length === 0) return
+  try {
+    const fn = pickMode.value === 'move' ? vaultMove : vaultCopy
+    const r = await fn(vault.vt, pickPaths.value, pickDir.value)
+    if (r.errors.length) toast(r.errors[0], 'err')
+    else toast(pickMode.value === 'move' ? '已移动' : '已复制', 'ok')
+    pickOpenVault.value = false
+    await load()
+  } catch (err) {
+    toast(err instanceof Error ? err.message : '操作失败', 'err')
+  }
+}
+
+function menuSelect(key: string) {
   const e = menuFor.value
   menuOpen.value = false
   if (!e) return
-  if (key === 'export' && !e.isDir) exportEntry(e)
-  else if (key === 'delete') delConfirm.value = e
+  switch (key) {
+    case 'open':
+      enter(e)
+      break
+    case 'download':
+      if (!e.isDir) location.href = vaultRawUrl(vault.vt, e.path, true)
+      break
+    case 'zip':
+      location.href = vaultZipUrl(vault.vt, [e.path], e.name)
+      break
+    case 'rename':
+      renameValue.value = e.name
+      renameOpen.value = true
+      break
+    case 'move':
+      void openPicker('move', e)
+      break
+    case 'copy':
+      void openPicker('copy', e)
+      break
+    case 'export':
+      if (!e.isDir) exportEntry(e)
+      break
+    case 'info':
+      void openInfo(e)
+      break
+    case 'delete':
+      delConfirm.value = e
+      break
+  }
 }
 </script>
 
@@ -347,7 +509,19 @@ async function menuSelect(key: string) {
       <LnEmptyState v-else-if="entries.length === 0" icon="lock" title="保险箱是空的" hint="上传文件,或以后从文件浏览导入" />
 
       <div v-else-if="view === 'list'" class="vault__list">
-        <div v-for="e in entries" :key="e.path" class="vrow" @click="enter(e)">
+        <div
+          v-for="e in entries"
+          :key="e.path"
+          class="vrow"
+          :class="{ 'vrow--drop': dropTarget === e.path }"
+          draggable="true"
+          @dragstart="onDragStart(e, $event)"
+          @dragend="onDragEnd"
+          @dragover.prevent="e.isDir && (dropTarget = e.path)"
+          @dragleave="dropTarget = dropTarget === e.path ? '' : dropTarget"
+          @drop="e.isDir && onDropFolder(e, $event)"
+          @click="enter(e)"
+        >
           <span v-if="thumbable(e)" class="vrow__thumb">
             <img :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
           </span>
@@ -362,7 +536,19 @@ async function menuSelect(key: string) {
 
       <!-- 网格视图:正方形缩略图卡片 -->
       <div v-else class="vault__grid">
-        <div v-for="e in entries" :key="e.path" class="vcard" @click="enter(e)">
+        <div
+          v-for="e in entries"
+          :key="e.path"
+          class="vcard"
+          :class="{ 'vcard--drop': dropTarget === e.path }"
+          draggable="true"
+          @dragstart="onDragStart(e, $event)"
+          @dragend="onDragEnd"
+          @dragover.prevent="e.isDir && (dropTarget = e.path)"
+          @dragleave="dropTarget = dropTarget === e.path ? '' : dropTarget"
+          @drop="e.isDir && onDropFolder(e, $event)"
+          @click="enter(e)"
+        >
           <div class="vcard__thumb">
             <img v-if="thumbable(e)" :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
             <LnIcon v-else :name="fileIcon(e.name, e.isDir)" :size="32" />
@@ -381,8 +567,29 @@ async function menuSelect(key: string) {
       <Teleport to="body">
         <div v-if="menuOpen" class="vault__mask" @click="menuOpen = false">
           <div class="vault__menu" :style="{ left: `${menuPos.x}px`, top: `${menuPos.y}px` }">
+            <button v-if="menuFor && !menuFor.isDir" class="vault__menu-item" type="button" @click.stop="menuSelect('open')">
+              <LnIcon name="play" :size="15" />打开
+            </button>
+            <button v-if="menuFor && !menuFor.isDir" class="vault__menu-item" type="button" @click.stop="menuSelect('download')">
+              <LnIcon name="download" :size="15" />下载
+            </button>
+            <button class="vault__menu-item" type="button" @click.stop="menuSelect('zip')">
+              <LnIcon name="archive" :size="15" />打包下载
+            </button>
+            <button class="vault__menu-item" type="button" @click.stop="menuSelect('rename')">
+              <LnIcon name="edit" :size="15" />重命名
+            </button>
+            <button class="vault__menu-item" type="button" @click.stop="menuSelect('move')">
+              <LnIcon name="move" :size="15" />移动到…
+            </button>
+            <button class="vault__menu-item" type="button" @click.stop="menuSelect('copy')">
+              <LnIcon name="copy" :size="15" />复制到…
+            </button>
             <button v-if="menuFor && !menuFor.isDir" class="vault__menu-item" type="button" @click.stop="menuSelect('export')">
               <LnIcon name="download" :size="15" />导出到存储库
+            </button>
+            <button class="vault__menu-item" type="button" @click.stop="menuSelect('info')">
+              <LnIcon name="info" :size="15" />详情
             </button>
             <button class="vault__menu-item vault__menu-item--danger" type="button" @click.stop="menuSelect('delete')">
               <LnIcon name="trash" :size="15" />删除
@@ -409,6 +616,55 @@ async function menuSelect(key: string) {
       <template #footer>
         <LnBtn variant="ghost" @click="delConfirm = null">取消</LnBtn>
         <LnBtn variant="danger" @click="doDelete">删除</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 重命名 -->
+    <LnModal v-model="renameOpen" title="重命名" width="380px">
+      <LnField label="名称">
+        <LnInput v-model="renameValue" placeholder="输入新名称" @enter="doRename" />
+      </LnField>
+      <template #footer>
+        <LnBtn variant="ghost" @click="renameOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :disabled="!renameValue.trim()" @click="doRename">确定</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 详情 -->
+    <LnModal v-model="infoOpen" title="详情" width="420px">
+      <div v-if="infoData" class="vault__info">
+        <div><span>名称</span><b>{{ infoData.name }}</b></div>
+        <div><span>路径</span><b>/{{ infoData.path }}</b></div>
+        <div><span>类型</span><b>{{ infoData.isDir ? '文件夹' : infoData.kind }}</b></div>
+        <div><span>大小</span><b>{{ fmtSize(infoData.size) }}</b></div>
+        <div v-if="infoData.isDir"><span>文件数</span><b>{{ infoData.fileCount ?? 0 }}</b></div>
+        <div><span>修改时间</span><b>{{ fmtTime(infoData.modTime) }}</b></div>
+        <div><span>存储</span><b>{{ infoData.encrypted ? '加密容器 (.lvault)' : '旧明文' }}</b></div>
+      </div>
+      <LnSpinner v-else />
+      <template #footer>
+        <LnBtn variant="primary" @click="infoOpen = false">关闭</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 移动 / 复制到保险箱内的文件夹 -->
+    <LnModal v-model="pickOpenVault" :title="pickMode === 'move' ? '移动到…' : '复制到…'" width="440px">
+      <div class="vault__pickbar">
+        <LnBtn variant="ghost" size="sm" icon="prev" :disabled="!pickDir" @click="pickUp">上一级</LnBtn>
+        <span class="vault__pickpath">{{ pickDir ? `/${pickDir}` : '/ (保险箱根目录)' }}</span>
+      </div>
+      <div class="vault__picklist">
+        <LnSpinner v-if="pickLoading" />
+        <p v-else-if="pickDirs.length === 0" class="vault__confirm">当前目录下没有子文件夹,可直接确认操作。</p>
+        <button v-for="d in pickDirs" :key="d.path" class="vault__pickitem" type="button" @click="pickEnter(d)">
+          <LnIcon name="folder" :size="15" />
+          <span>{{ d.name }}</span>
+          <LnIcon name="next" :size="13" />
+        </button>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" @click="pickOpenVault = false">取消</LnBtn>
+        <LnBtn variant="primary" @click="confirmPick">{{ pickMode === 'move' ? '移动到这里' : '复制到这里' }}</LnBtn>
       </template>
     </LnModal>
 
@@ -560,4 +816,35 @@ async function menuSelect(key: string) {
 .vault__menu-item--danger { color: var(--l-danger); }
 .vault__confirm { font-size: var(--fs-sm); color: var(--l-text-dim); }
 .vault__confirm b { color: var(--l-danger); }
+
+/* 拖拽移动高亮 */
+.vrow--drop,
+.vcard--drop {
+  border-color: var(--l-primary) !important;
+  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+}
+
+/* 详情 */
+.vault__info { display: flex; flex-direction: column; gap: var(--sp-2); }
+.vault__info > div { display: flex; gap: var(--sp-3); font-size: var(--fs-sm); }
+.vault__info span { flex: none; width: 72px; color: var(--l-text-dim); }
+.vault__info b { font-weight: 500; word-break: break-all; }
+
+/* 移动到 / 复制到 文件夹选择 */
+.vault__pickbar { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.vault__pickpath { font-size: var(--fs-sm); color: var(--l-text-dim); word-break: break-all; }
+.vault__picklist { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.vault__pickitem {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 38px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  color: var(--l-text);
+  text-align: left;
+}
+.vault__pickitem span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vault__pickitem:hover { background: var(--l-surface-high); }
 </style>

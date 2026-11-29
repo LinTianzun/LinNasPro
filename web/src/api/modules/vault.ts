@@ -32,10 +32,21 @@ export interface VaultMigrateResult {
   errors: string[]
 }
 
+export interface VaultInfo {
+  name: string
+  path: string
+  size: number
+  modTime: number
+  isDir: boolean
+  encrypted: boolean
+  kind: string
+  fileCount?: number
+}
+
 export interface VaultOpResult {
   ok: boolean
   count: number
-  errors: { path: string; msg: string }[]
+  errors: string[]
 }
 
 export function vaultStatus(): Promise<VaultStatus> {
@@ -97,6 +108,32 @@ export function vaultExport(vt: string, paths: string[], names: string[], dest: 
 /** 一次性把保险箱里的旧明文文件 / 旧容器加密成 v2 容器;confirm=false 只统计。 */
 export function vaultMigrate(vt: string, confirm: boolean): Promise<VaultMigratePlan | VaultMigrateResult> {
   return api(withVt('/api/vault/migrate', vt), { method: 'POST', body: { confirm } })
+}
+
+/** 重命名保险箱内的文件 / 文件夹。 */
+export function vaultRename(vt: string, path: string, newName: string): Promise<{ name: string; path: string }> {
+  return api(withVt('/api/vault/rename', vt), { method: 'POST', body: { path, newName } })
+}
+
+/** 移动保险箱条目到保险箱内的目标目录(dest 为相对根路径,""=根)。 */
+export function vaultMove(vt: string, paths: string[], dest: string): Promise<VaultOpResult> {
+  return api(withVt('/api/vault/move', vt), { method: 'POST', body: { paths, dest } })
+}
+
+/** 复制保险箱条目到保险箱内的目标目录。 */
+export function vaultCopy(vt: string, paths: string[], dest: string): Promise<VaultOpResult> {
+  return api(withVt('/api/vault/copy', vt), { method: 'POST', body: { paths, dest } })
+}
+
+/** 保险箱条目详情(目录会额外返回 fileCount / 总大小)。 */
+export function vaultInfo(vt: string, path: string): Promise<VaultInfo> {
+  return api(withVt('/api/vault/info', vt), { method: 'POST', body: { path } })
+}
+
+/** 保险箱打包下载直链(边解密边打包)。 */
+export function vaultZipUrl(vt: string, paths: string[], name: string): string {
+  const q = `paths=${encodeURIComponent(paths.join(','))}&name=${encodeURIComponent(name)}&vt=${encodeURIComponent(vt)}`
+  return streamUrl(`/api/vault/zip?${q}`)
 }
 
 /** 保险箱文件直链(<img>/<video> src / 下载;含 vt 与登录 token)。 */

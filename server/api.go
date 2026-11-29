@@ -38,6 +38,8 @@ type Server struct {
 	organize *organizeManager
 	// playback 按账号保存跨设备播放进度(DataDir/playback.json)。
 	playback *playbackStore
+	// vaultRoot 是启动时解析出的保险箱实际目录(含旧版自动接管),空则按配置计算。
+	vaultRoot string
 }
 
 // NewServer creates the HTTP mux with all routes registered.
@@ -59,6 +61,7 @@ func NewServer(cfg *Config) *Server {
 		organize:   newOrganizeManager(cfg.DataDir),
 		playback:   newPlaybackStore(cfg.DataDir),
 	}
+	s.vaultRoot = resolveVaultDir(cfg)
 
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/health", s.handleHealth)
@@ -150,6 +153,11 @@ func NewServer(cfg *Config) *Server {
 	api.HandleFunc("POST /api/vault/import", s.handleVaultImport)
 	api.HandleFunc("POST /api/vault/export", s.handleVaultExport)
 	api.HandleFunc("POST /api/vault/migrate", s.handleVaultMigrate)
+	api.HandleFunc("POST /api/vault/rename", s.handleVaultRename)
+	api.HandleFunc("POST /api/vault/move", s.handleVaultMove)
+	api.HandleFunc("POST /api/vault/copy", s.handleVaultCopy)
+	api.HandleFunc("POST /api/vault/info", s.handleVaultInfo)
+	api.HandleFunc("GET /api/vault/zip", s.handleVaultZip)
 
 	// 设备管理
 	api.HandleFunc("GET /api/devices", s.handleDevices)

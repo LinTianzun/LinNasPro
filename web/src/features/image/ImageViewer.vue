@@ -12,7 +12,11 @@ const tx = ref(0)
 const ty = ref(0)
 const failed = ref(false)
 
-const src = computed(() => (viewer.current ? rawUrl(viewer.current.path) : ''))
+const src = computed(() => {
+  const cur = viewer.current
+  if (!cur) return ''
+  return cur.src ?? rawUrl(cur.path)
+})
 const count = computed(() => viewer.list.length)
 
 function reset() {
@@ -85,7 +89,9 @@ onBeforeUnmount(() => {
 })
 
 function download() {
-  if (viewer.current) location.href = rawDownloadUrl(viewer.current.path)
+  const cur = viewer.current
+  if (!cur) return
+  location.href = cur.download ?? rawDownloadUrl(cur.path)
 }
 </script>
 

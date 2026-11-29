@@ -2,7 +2,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-29）：Windows 服务端 **1.9.0**；Android 客户端 **1.8.19**（`versionCode` 28）；Web 管理端 **1.2.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-29）：Windows 服务端 **1.9.1**；Android 客户端 **1.8.20**（`versionCode` 29）；Web 管理端 **1.2.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -597,3 +597,13 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **文件夹搜索**：`/api/search?type=file|dir|all`;Web 新增「文件夹」范围,「全部」文件+文件夹、目录优先,点击目录直接跳转。
 - **大文件上传**：Android 对未知大小的 `content://` URI 使用 chunked 上传,修复 5GB 视频上传中止且不可见的问题。
 - **实测**：`go test ./...`、`go vet ./...`、`npm run test`(42 用例)、`npm run build:embed`、`go build`、Android `:app:testDebugUnitTest :app:assembleDebug` 全绿。
+
+### M26 保险箱旧数据接管、系统文件过滤与全端文件操作(2026-11-29,服务端 1.9.1 / Android 1.8.20 / Web 1.2.1)
+
+- **旧保险箱自动接管**：启动时探测配置值、各库根、库上一级(盘符根)、DataDir 附近的 `.linNasVault`,按**数据量**选择真正装着旧数据的目录并写回配置(盘符根上的测试小容器不会再顶掉库内真实保险箱);解锁时若当前密钥解不开容器,在本机数据目录与各磁盘浅层寻找旧版 `vault.json`,用输入口令验证并接管(原配置备份 `vault.json.bak`),旧数据用原密码即可打开。
+- **系统条目过滤**：浏览、索引、搜索、打包下载统一隐藏 `.linNasVault`、`$RECYCLE.BIN`、`System Volume Information`、`Recovery`、`pagefile.sys` 等系统文件与目录。
+- **保险箱文件操作**：服务端新增 rename / move / copy / info / zip;目录改名自动重算内部 token,旧 v1 容器补写加密显示名,全程加密落盘。
+- **Web 保险箱**：点击站内播放 / 看图(复用播放器与看图组件);菜单支持普通下载、打包下载、重命名、移动、复制、详情、删除;行拖拽到文件夹移动;存储库菜单新增「移入保险箱」。
+- **Android 保险箱**：点击查看、普通下载 / ZIP 下载、重命名 / 移动 / 复制 / 详情 / 删除、长按拖拽到文件夹;普通文件菜单新增「移入保险箱」。
+- **缩略图修复**：加密视频通过临时回环 HTTP(Range)喂给 ffmpeg,`moov` 在末尾也能抽帧,仍不落明文。
+- **实测**：Go 单测(含新增系统过滤 / 旧目录接管 / 保险箱操作 / moov 末尾视频缩略图)、`npm run test`、`npm run build:embed`、Android gradle 构建。

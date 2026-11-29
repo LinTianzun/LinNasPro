@@ -465,12 +465,9 @@ func indexWalkDecision(cfg *Config, lib *Library, vaultDir, p string, d fs.DirEn
 	if withinRoot(trashDirFor(lib), p) {
 		return walkDecision{skip: true, skipSubtree: d.IsDir()}
 	}
-	// 跳过操作系统回收站/卷影信息等无权限且无意义的数据
-	if d.IsDir() {
-		switch strings.ToLower(d.Name()) {
-		case "$recycle.bin", "system volume information", "found.000", "$windows.~bt", "$windows.~ws":
-			return walkDecision{skip: true, skipSubtree: true}
-		}
+	// 跳过操作系统回收站/卷影信息/页面文件/保险箱隐藏目录等无意义数据
+	if isSystemHiddenEntry(d.Name(), d.IsDir()) {
+		return walkDecision{skip: true, skipSubtree: d.IsDir()}
 	}
 	if d.IsDir() && cfg.ExcludedAbs(lib, p) {
 		return walkDecision{skip: true, skipSubtree: true}

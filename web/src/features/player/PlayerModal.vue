@@ -73,6 +73,7 @@ watch(
 )
 const src = computed(() => {
   if (!cur.value) return ''
+  if (cur.value.src) return cur.value.src
   if (isVideo.value) return streamUrl(`/api/stream?vpath=${encodeURIComponent(cur.value.path)}`)
   return rawUrl(cur.value.path)
 })
@@ -98,6 +99,22 @@ watch(
     duration.value = 0
     if (!isVideo.value) {
       // 音频换源/续播由 audioController 统一驱动 audioEngine,这里不重复加载。
+      return
+    }
+    if (cur.value.src) {
+      // 直链来源(保险箱):不查字幕/服务端进度,直接播放。
+      await nextTick()
+      const el = videoEl.value
+      if (el) {
+        el.playbackRate = rate.value
+        const onMeta = () => {
+          duration.value = el.duration || 0
+          void el.play().catch(() => {})
+          el.removeEventListener('loadedmetadata', onMeta)
+        }
+        if (el.readyState >= 1) onMeta()
+        else el.addEventListener('loadedmetadata', onMeta)
+      }
       return
     }
     {
@@ -142,6 +159,7 @@ watch(
 function persistProgress(force = false) {
   const item = cur.value
   if (!item) return
+  if (item.src) return // 保险箱等直链来源不写服务端播放进度
   const pos = currentTime.value
   const dur = duration.value || 0
   if (shouldClear(pos, dur)) {
@@ -497,7 +515,7 @@ onBeforeUnmount(() => {
               @click="pickEpisode(i)"
             >
               <span class="pl__ep-thumb">
-                <img v-if="!epThumbFailed.has(it.path)" :src="thumbUrl(it.path, 160)" loading="lazy" alt="" @error="epThumbFailed.add(it.path)">
+                <img v-if="!epThumbFailed.has(it.path)" :src="it.thumb ?? thumbUrl(it.path, 160)" loading="lazy" alt="" @error="epThumbFailed.add(it.path)">
                 <LnIcon v-else name="video" :size="18" />
                 <span v-if="i === player.index" class="pl__ep-playing"><LnIcon name="play" :size="14" /></span>
               </span>

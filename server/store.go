@@ -205,6 +205,35 @@ func dirEntries(abs string) ([]ListEntries, error) {
 	return out, nil
 }
 
+// isSystemHiddenEntry 判断一个条目是否为不应出现在文件浏览 / 搜索 / 索引 /
+// 打包下载里的操作系统条目(回收站、卷影信息、页面文件等)或保险箱隐藏目录。
+// 保险箱目录名(.linNasVault)在任意层级都隐藏,兼容旧版布局。
+func isSystemHiddenEntry(name string, isDir bool) bool {
+	ln := strings.ToLower(strings.TrimSpace(name))
+	if ln == "" {
+		return false
+	}
+	if isDir && strings.HasPrefix(ln, ".linnasvault") {
+		return true
+	}
+	if isDir {
+		switch ln {
+		case "$recycle.bin", "recycler", "system volume information", "found.000",
+			"recovery", "config.msi", "msocache", "$winreagent",
+			"$windows.~bt", "$windows.~ws", "$sysreset":
+			return true
+		}
+		return false
+	}
+	switch ln {
+	case "pagefile.sys", "hiberfil.sys", "swapfile.sys",
+		"desktop.ini", "thumbs.db", "bootmgr", "bootnxt",
+		"dumpstack.log.tmp", "dumpstack.log", "ntuser.dat", "ntuser.ini":
+		return true
+	}
+	return false
+}
+
 // dirEntriesFiltered is dirEntries plus the library's excluded sub-paths and
 // the hidden vault/trash directories.
 func (s *Server) dirEntriesFiltered(lib *Library, abs string) ([]ListEntries, error) {
@@ -220,6 +249,9 @@ func (s *Server) dirEntriesFiltered(lib *Library, abs string) ([]ListEntries, er
 	out := make([]ListEntries, 0, len(ents))
 	prefixes := mediaHiddenPrefixes(s.cfg)
 	for _, e := range ents {
+		if isSystemHiddenEntry(e.Name, e.IsDir) {
+			continue // 系统条目 / 保险箱目录一律隐藏
+		}
 		child := filepath.Join(abs, e.Name)
 		clean := filepath.Clean(child)
 		if clean == vaultDir || (trashDir != "" && clean == trashDir) {

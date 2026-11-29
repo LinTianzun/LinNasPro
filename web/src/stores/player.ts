@@ -4,6 +4,12 @@ import { defineStore } from 'pinia'
 export interface PlayItem {
   path: string
   name: string
+  /** 直链地址(保险箱等非虚拟路径使用);设置后不再拼接 /api/stream。 */
+  src?: string
+  /** 下载直链(默认为 path 对应的 /api/raw?dl=1)。 */
+  download?: string
+  /** 自定义缩略图地址(用于选集 / 列表)。 */
+  thumb?: string
 }
 
 export type LoopMode = 'list' | 'one' | 'random'

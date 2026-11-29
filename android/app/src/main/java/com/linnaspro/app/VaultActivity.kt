@@ -1,5 +1,6 @@
 package com.linnaspro.app
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -7,6 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Log
+import android.view.DragEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -377,12 +379,16 @@ class VaultActivity : AppCompatActivity() {
                     if (e.isDir) ""
                     else FileListAdapter.fmtSize(e.size) + if (e.modTime > 0) "  ·  " + FileListAdapter.fmtDate(e.modTime) else ""
                 row.findViewById<View>(R.id.fmore).setOnClickListener { _ ->
-                    // 用底部 Sheet 替代系统弹出菜单,统一操作菜单观感
-                    val sheet = Sheet(this@VaultActivity, e.name)
-                    if (!e.isDir) sheet.row(R.drawable.ic_upload, "导出到存储库…") { exportEntry(e, rel) }
-                    sheet.row(R.drawable.ic_trash_bin, "删除", destructive = true) { confirmDelete(e, rel) }
-                    sheet.show()
+                    showEntryMenu(e, rel)
                 }
+                // 长按开始拖动:拖到目标文件夹行即可移动(见下方文件夹行的 OnDragListener)
+                row.isLongClickable = true
+                row.setOnLongClickListener {
+                    val data = ClipData.newPlainText(DRAG_LABEL, rel)
+                    row.startDragAndDrop(data, View.DragShadowBuilder(row), rel, 0)
+                    true
+                }
+                if (e.isDir) row.setOnDragListener(vaultDragListener(row, rel, token))
                 row.setOnClickListener {
                     if (e.isDir) { vaultPath = rel; loadList() } else openEntry(e, rel)
                 }
@@ -537,17 +543,253 @@ class VaultActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 点击保险箱条目:图片进应用内看图,音视频进播放器,其他文件直接弹详情。
+     * 不再「一点击就下载」——下载改为操作菜单里的显式动作。
+     */
     private fun openEntry(e: VaultEntry, rel: String) {
         val token = vt ?: return
         val ext = e.name.substringAfterLast('.', "").lowercase()
         val url = client.vaultRawUrl(token, rel)
-        if (ext in FileListAdapter.VIDEO || ext in FileListAdapter.AUDIO) {
-            startActivity(Intent(this, PlayerActivity::class.java).apply {
-                putExtra(PlayerActivity.EXTRA_URL, url)
-                putExtra(PlayerActivity.EXTRA_TITLE, e.name)
-            })
-        } else {
-            downloadToLocal(token, e, rel)
+        when {
+            ext in FileListAdapter.IMAGE -> ImageActivity.start(
+                this,
+                arrayListOf(rel),
+                arrayListOf(e.name),
+                arrayListOf(url),
+                0,
+            )
+            ext in FileListAdapter.VIDEO || ext in FileListAdapter.AUDIO ->
+                startActivity(Intent(this, PlayerActivity::class.java).apply {
+                    putExtra(PlayerActivity.EXTRA_URL, url)
+                    putExtra(PlayerActivity.EXTRA_TITLE, e.name)
+                })
+            else -> showVaultInfo(token, e, rel)
+        }
+    }
+
+    /** 保险箱条目的「⋯」菜单(视觉与其它 Sheet 一致)。 */
+    private fun showEntryMenu(e: VaultEntry, rel: String) {
+        val token = vt ?: return
+        val sheet = Sheet(this, e.name)
+        if (!e.isDir) {
+            sheet.row(R.drawable.ic_file, "查看") { openEntry(e, rel) }
+            sheet.row(R.drawable.ic_download, "下载") { downloadToLocal(token, e, rel) }
+        }
+        sheet.row(R.drawable.ic_download, "打包下载") { zipEntry(token, e, rel) }
+        sheet.row(R.drawable.ic_file, "重命名") { renameEntry(token, e, rel) }
+        sheet.row(R.drawable.ic_folder, "移动到…") { showVaultDirPicker(token, e, rel, move = true) }
+        sheet.row(R.drawable.ic_folder, "复制到…") { showVaultDirPicker(token, e, rel, move = false) }
+        sheet.row(R.drawable.ic_info, "更多信息") { showVaultInfo(token, e, rel) }
+        if (!e.isDir) sheet.row(R.drawable.ic_upload, "导出到存储库…") { exportEntry(e, rel) }
+        sheet.row(R.drawable.ic_trash_bin, "删除", destructive = true) { confirmDelete(e, rel) }
+        sheet.show()
+    }
+
+    /** 保险箱内单个文件/文件夹打包下载(服务端解密后打包)。 */
+    private fun zipEntry(token: String, e: VaultEntry, rel: String) {
+        lifecycleScope.launch {
+            val dir = File(getExternalFilesDir(null) ?: filesDir, "Download")
+            val base = (if (e.isDir) e.name else e.name.substringBeforeLast('.')).ifBlank { "下载" }
+            val zipName = "$base.zip"
+            val dest = File(dir, zipName.replace('/', '_').replace('\\', '_'))
+            showProgress("打包下载 ${e.name}", 0, 0)
+            try {
+                withContext(Dispatchers.IO) {
+                    client.vaultZip(token, listOf(rel), zipName, dest) { done, total ->
+                        showProgress("打包下载 ${e.name}", done, total)
+                    }
+                }
+                toast("已打包 $zipName")
+                openLocalFile(dest)
+            } catch (ex: Exception) {
+                toast("打包失败: ${ex.message}")
+            } finally {
+                hideProgress()
+            }
+        }
+    }
+
+    /** 重命名:输入框预填当前名称,成功后刷新列表。 */
+    private fun renameEntry(token: String, e: VaultEntry, rel: String) {
+        val sheet = Sheet(this, "重命名", "输入新的名称")
+        sheet.input("新名称", e.name)
+        sheet.primary("确定") {
+            val name = sheet.value()
+            if (name.isBlank()) {
+                sheet.inputView(0)?.error = "名称不能为空"
+                return@primary
+            }
+            if (name == e.name) { sheet.dismiss(); return@primary }
+            lifecycleScope.launch {
+                try {
+                    withContext(Dispatchers.IO) { client.vaultRename(token, rel, name) }
+                    sheet.dismiss()
+                    toast("已重命名为 $name")
+                    loadList()
+                } catch (ex: Exception) {
+                    toast("重命名失败: ${ex.message}")
+                }
+            }
+        }
+        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.show()
+    }
+
+    /** 更多信息:名称/路径/类型/大小(目录给文件数)/修改时间/加密状态。 */
+    private fun showVaultInfo(token: String, e: VaultEntry, rel: String) {
+        lifecycleScope.launch {
+            val info = try {
+                withContext(Dispatchers.IO) { client.vaultInfo(token, rel) }
+            } catch (ex: Exception) {
+                toast("读取详情失败: ${ex.message}")
+                return@launch
+            }
+            val name = info.optString("name").ifBlank { e.name }
+            val isDir = info.optBoolean("isDir", e.isDir)
+            val modTime = info.optLong("modTime", e.modTime)
+            val sheet = Sheet(this@VaultActivity, name, if (isDir) "文件夹详情" else "文件详情")
+            sheet.section("文件")
+            sheet.keyValue("名称", name)
+            sheet.keyValue("路径", info.optString("path").ifBlank { rel }, mono = true)
+            sheet.keyValue(
+                "类型",
+                if (isDir) "文件夹"
+                else info.optString("kind").ifBlank {
+                    e.name.substringAfterLast('.', "").ifBlank { "文件" }
+                },
+            )
+            if (!isDir) sheet.keyValue("大小", FileListAdapter.fmtSize(info.optLong("size", e.size)))
+            if (modTime > 0) sheet.keyValue("修改时间", FileListAdapter.fmtDate(modTime))
+            if (isDir) sheet.keyValue("包含", "${info.optInt("fileCount", 0)} 个文件")
+            sheet.keyValue(
+                "存储",
+                if (info.optBoolean("encrypted")) "保险箱加密" else "历史明文(未加密)",
+            )
+            sheet.tonal("关闭") { sheet.dismiss() }
+            sheet.show()
+        }
+    }
+
+    /** 保险箱内文件夹选择器:列出子文件夹,支持选根目录,确认后移动/复制。 */
+    private fun showVaultDirPicker(token: String, e: VaultEntry, rel: String, move: Boolean) {
+        var current = vaultPath
+        val sheet = Sheet(this, if (move) "移动到…" else "复制到…", "选择保险箱内的目标文件夹")
+        val area = sheet.customArea()
+        val crumb = TextView(this).apply {
+            setTextColor(ThemeColors.textDim(this@VaultActivity))
+            textSize = 12f
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        area.addView(crumb)
+        area.addView(
+            android.widget.ScrollView(this).apply { addView(box) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300)),
+        )
+
+        var load: (String) -> Unit = {}
+        fun addRow(label: String, target: String) {
+            box.addView(ScreenUi.row(this, R.drawable.ic_folder, label, onClick = { load(target) }))
+        }
+        load = { dir ->
+            current = dir
+            crumb.text = "位置: " + if (dir.isBlank()) "保险箱根目录" else "/$dir"
+            box.removeAllViews()
+            // 根目录永远可选:即使当前在深层目录也能一键回到根
+            addRow("保险箱根目录", "")
+            if (dir.isNotBlank()) addRow(".. 上一级", dir.substringBeforeLast('/', ""))
+            lifecycleScope.launch {
+                val entries = try {
+                    withContext(Dispatchers.IO) { client.vaultList(token, dir) }
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                if (!sheet.isShowing() || current != dir) return@launch
+                entries.filter { it.isDir }.forEach { d -> addRow(d.name + " /", vaultJoin(dir, d.name)) }
+            }
+        }
+        sheet.primary(if (move) "移动到这里" else "复制到这里") {
+            if (move && (current == rel || isDescendantPath(current, rel))) {
+                toast("不能移动到自身或其子目录")
+                return@primary
+            }
+            sheet.dismiss()
+            lifecycleScope.launch {
+                try {
+                    val res = withContext(Dispatchers.IO) {
+                        if (move) client.vaultMove(token, listOf(rel), current)
+                        else client.vaultCopy(token, listOf(rel), current)
+                    }
+                    toastVaultResult(res, if (move) "移动" else "复制")
+                    loadList()
+                } catch (ex: Exception) {
+                    toast("操作失败: ${ex.message}")
+                }
+            }
+        }
+        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.show()
+        load(current)
+    }
+
+    /** 路径 [path] 是否位于目录 [parent] 之下(用于阻止把文件夹移动到自身子目录)。 */
+    private fun isDescendantPath(path: String, parent: String): Boolean {
+        val p = parent.trimEnd('/')
+        return p.isNotEmpty() && path.startsWith("$p/")
+    }
+
+    /** 统一处理 move/copy 的 {ok,count,errors} 响应。 */
+    private fun toastVaultResult(res: org.json.JSONObject, verb: String) {
+        val errors = res.optJSONArray("errors")
+        val first = if (errors != null && errors.length() > 0) errors.optString(0) else ""
+        if (first.isNotBlank()) toast("${verb}失败: $first")
+        else toast("已${verb} ${res.optInt("count", 1)} 项")
+    }
+
+    /** 文件夹行接受拖放:进入高亮,离开恢复,放下则移动到该文件夹。 */
+    private fun vaultDragListener(row: View, target: String, token: String): View.OnDragListener {
+        val normalBg = row.background
+        return View.OnDragListener { v, ev ->
+            when (ev.action) {
+                DragEvent.ACTION_DRAG_STARTED ->
+                    ev.clipDescription?.label == DRAG_LABEL
+                DragEvent.ACTION_DRAG_ENTERED -> {
+                    v.background = ScreenUi.checkedRowBackground(this@VaultActivity)
+                    true
+                }
+                DragEvent.ACTION_DRAG_EXITED -> {
+                    v.background = normalBg
+                    true
+                }
+                DragEvent.ACTION_DROP -> {
+                    v.background = normalBg
+                    val src = ev.clipData?.getItemAt(0)?.text?.toString().orEmpty()
+                    if (src.isNotBlank()) dropInto(src, target, token)
+                    true
+                }
+                DragEvent.ACTION_DRAG_ENDED -> {
+                    v.background = normalBg
+                    true
+                }
+                else -> true
+            }
+        }
+    }
+
+    /** 拖放落点:自身 / 子目录直接忽略并提示,其余交给服务端校验。 */
+    private fun dropInto(src: String, target: String, token: String) {
+        if (src == target || isDescendantPath(target, src)) {
+            toast("不能移动到自身或其子目录")
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) { client.vaultMove(token, listOf(src), target) }
+                toastVaultResult(res, "移动")
+                loadList()
+            } catch (ex: Exception) {
+                toast("移动失败: ${ex.message}")
+            }
         }
     }
 
@@ -772,6 +1014,8 @@ class VaultActivity : AppCompatActivity() {
     companion object {
         private const val TAG = "VaultActivity"
         private const val KEY_VAULT_PW = "bio_vault_pw"
+        /** 拖放 ClipData 标签:只接受本页发起的拖动,避免误收其它来源。 */
+        private const val DRAG_LABEL = "linnas-vault"
     }
 
     /**

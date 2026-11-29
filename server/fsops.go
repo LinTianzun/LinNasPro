@@ -86,8 +86,8 @@ func (s *Server) handleFsDirs(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		name := e.Name()
-		if strings.HasPrefix(name, "$") || strings.EqualFold(name, "System Volume Information") {
-			continue // 隐藏系统目录
+		if isSystemHiddenEntry(name, true) {
+			continue // 隐藏系统目录 / 保险箱目录
 		}
 		if s.inVault(filepath.Join(abs, name)) {
 			continue // 隐藏保险箱目录

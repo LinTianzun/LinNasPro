@@ -67,6 +67,9 @@ type vaultConfig struct {
 }
 
 func (s *Server) vaultDir() string {
+	if s.vaultRoot != "" {
+		return s.vaultRoot
+	}
 	return vaultDirForConfig(s.cfg)
 }
 
@@ -236,22 +239,26 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 409, "保险箱已存在,请使用「修改密码」")
 		return
 	}
+	// 首次创建:把保险箱目录固定到存储库里(默认第一个可写库的 .linNasVault)
+	if strings.TrimSpace(s.cfg.VaultDir) == "" {
+		s.cfg.VaultDir = s.defaultVaultDir()
+		s.vaultRoot = s.cfg.VaultDir
+		_ = s.cfg.SaveConfig()
+	}
+	_ = os.MkdirAll(s.vaultDir(), 0o755)
+	// 目录里已经有旧版加密数据时,优先接管旧密钥,而不是新建一把解不开它们的密钥。
+	if _, ok := s.adoptLegacyVaultKey(req.Password); ok {
+		_ = hideVaultPath(s.vaultDir())
+		writeJSON(w, 200, map[string]any{"ok": true, "adopted": true})
+		return
+	}
 	vc, err := newVaultConfig(req.Password)
 	if err != nil {
 		writeErr(w, 500, "生成保险箱密钥失败: "+err.Error())
 		return
 	}
-	// 首次创建:把保险箱目录固定到存储库里(默认第一个可写库的 .linNasVault)
-	if strings.TrimSpace(s.cfg.VaultDir) == "" {
-		s.cfg.VaultDir = s.defaultVaultDir()
-		_ = s.cfg.SaveConfig()
-	}
 	if err := s.writeVaultCfg(vc); err != nil {
 		writeErr(w, 500, "保存失败: "+err.Error())
-		return
-	}
-	if err := os.MkdirAll(s.vaultDir(), 0o755); err != nil {
-		writeErr(w, 500, "创建保险箱目录失败")
 		return
 	}
 	_ = hideVaultPath(s.vaultDir())
@@ -312,11 +319,32 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vc, err := s.readVaultCfg()
-	if err != nil || vc == nil {
+	if err != nil {
+		writeErr(w, 500, "读取保险箱配置失败")
+		return
+	}
+	var vmk []byte
+	var next *vaultConfig
+	var uerr error
+	if vc != nil {
+		vmk, next, uerr = vc.unlockVaultKey(req.Password)
+	}
+	// 没有配置 / 口令对不上 / 当前密钥解不开保险箱里的旧容器时,
+	// 尝试接管旧版安装留下的 vault.json(旧数据用原口令即可无缝打开)。
+	if vc == nil || uerr != nil || !vaultKeyOpensVault(vmk, s.vaultDir()) {
+		if vmk != nil {
+			zeroKeyBytes(vmk)
+			vmk, next, uerr = nil, nil, nil
+		}
+		if adopted, ok := s.adoptLegacyVaultKey(req.Password); ok {
+			vc = adopted
+			vmk, next, uerr = vc.unlockVaultKey(req.Password)
+		}
+	}
+	if vc == nil {
 		writeErr(w, 404, "保险箱尚未创建")
 		return
 	}
-	vmk, next, uerr := vc.unlockVaultKey(req.Password)
 	if uerr != nil {
 		if errors.Is(uerr, errVaultPassword) {
 			writeErr(w, 403, "密码不正确")
@@ -326,6 +354,10 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer zeroKeyBytes(vmk)
+	if !vaultKeyOpensVault(vmk, s.vaultDir()) {
+		writeErr(w, 409, "保险箱里有来自旧版 LinNAS 的加密数据,当前口令解不开:请改用旧版保险箱口令,或把旧数据目录里的 vault.json 复制到本机数据目录后重试")
+		return
+	}
 	if next != nil {
 		// v1 旧配置:换成随机 VMK 并清除明文派生值。
 		if err := s.writeVaultCfg(next); err != nil {

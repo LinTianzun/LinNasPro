@@ -602,6 +602,72 @@ class LinNasProClient {
             mapOf("vt" to vt))
     }
 
+    /** POST /api/vault/rename {path,newName} → 重命名保险箱内的文件/文件夹。 */
+    fun vaultRename(vt: String, path: String, newName: String) {
+        post("/api/vault/rename",
+            JSONObject().put("path", path).put("newName", newName).toString(),
+            mapOf("vt" to vt))
+    }
+
+    /** POST /api/vault/move {paths,dest} → {ok,count,errors}(dest 为保险箱内相对目录,""=根)。 */
+    fun vaultMove(vt: String, paths: List<String>, dest: String): JSONObject =
+        JSONObject(post("/api/vault/move",
+            JSONObject().put("paths", JSONArray(paths)).put("dest", dest).toString(),
+            mapOf("vt" to vt)))
+
+    /** POST /api/vault/copy {paths,dest} → {ok,count,errors}。 */
+    fun vaultCopy(vt: String, paths: List<String>, dest: String): JSONObject =
+        JSONObject(post("/api/vault/copy",
+            JSONObject().put("paths", JSONArray(paths)).put("dest", dest).toString(),
+            mapOf("vt" to vt)))
+
+    /** POST /api/vault/info {path} → 单个条目详情(name/path/size/modTime/isDir/encrypted/kind/fileCount)。 */
+    fun vaultInfo(vt: String, path: String): JSONObject =
+        JSONObject(post("/api/vault/info",
+            JSONObject().put("path", path).toString(),
+            mapOf("vt" to vt)))
+
+    /**
+     * 保险箱打包下载:服务端边解密边打包成 zip,直接流式写到目标文件并回报进度。
+     * URL 构造与 [vaultRawUrl] 一致(走 [url] 统一追加 vt 与登录 token 查询参数)。
+     */
+    fun vaultZip(
+        vt: String,
+        paths: List<String>,
+        name: String,
+        dest: java.io.File,
+        onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
+    ) {
+        val req = Request.Builder()
+            .url(url("/api/vault/zip", buildMap {
+                put("vt", vt)
+                put("paths", paths.joinToString(","))
+                if (name.isNotBlank()) put("name", name)
+            }))
+            .build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                throw ApiException(parseErr(resp.body?.string() ?: "", resp.code))
+            }
+            val body = resp.body ?: throw ApiException("响应为空")
+            val total = body.contentLength()
+            dest.parentFile?.mkdirs()
+            body.byteStream().use { input ->
+                java.io.FileOutputStream(dest).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        onProgress(done, total)
+                    }
+                }
+            }
+        }
+    }
+
     /**
      * 把保险箱里历史遗留的明文文件就地加密。
      * confirm=false 只统计(files/bytes/plaintext/legacyContainers);true 真正迁移。

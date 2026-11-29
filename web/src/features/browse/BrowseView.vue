@@ -20,8 +20,10 @@ import FolderPickModal from './FolderPickModal.vue'
 import { useBrowseStore } from '@/stores/browse'
 import { useUploadStore } from '@/stores/upload'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
+import { useVaultStore } from '@/stores/vault'
 import { toast } from '@/stores/toast'
 import * as filesApi from '@/api/modules/files'
+import { vaultImport } from '@/api/modules/vault'
 import type { LsEntry } from '@/api/modules/files'
 import { fmtSize, fileKind } from '@/lib/format'
 
@@ -30,6 +32,7 @@ const store = useBrowseStore()
 const up = useUploadStore()
 const player = usePlayerStore()
 const viewer = useImageViewerStore()
+const vaultStore = useVaultStore()
 
 // ---------- 路由同步 ----------
 watch(
@@ -144,6 +147,49 @@ function onMenuSelect(key: string) {
     case 'info':
       openInfo(vp)
       break
+    case 'vault':
+      void startVaultImport([vp])
+      break
+  }
+}
+
+// ---------- 移入保险箱 ----------
+const vaultImportOpen = ref(false)
+const vaultImportPw = ref('')
+const vaultImportBusy = ref(false)
+const vaultImportList = ref<string[]>([])
+
+async function startVaultImport(vpaths: string[]) {
+  if (vpaths.length === 0) return
+  vaultImportList.value = vpaths
+  await vaultStore.refreshStatus()
+  if (!vaultStore.exists) {
+    toast('还没有创建保险箱,请先到「保险箱」页创建', 'err')
+    return
+  }
+  if (vaultStore.unlocked) {
+    await doVaultImport()
+    return
+  }
+  vaultImportPw.value = ''
+  vaultImportOpen.value = true
+}
+
+async function doVaultImport() {
+  vaultImportBusy.value = true
+  try {
+    if (!vaultStore.unlocked) await vaultStore.unlock(vaultImportPw.value)
+    const r = await vaultImport(vaultStore.vt, vaultImportList.value, '')
+    if (r.errors.length) toast(r.errors[0], 'err')
+    else toast(`已移入保险箱:${r.count} 项`, 'ok')
+    vaultImportOpen.value = false
+    vaultImportPw.value = ''
+    store.clearSelection()
+    await store.refresh()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '移入保险箱失败', 'err')
+  } finally {
+    vaultImportBusy.value = false
   }
 }
 
@@ -157,6 +203,7 @@ function rowMenuItems(e: LsEntry): MenuItem[] {
           { key: 'rename', label: '重命名', icon: 'edit' },
           { key: 'move', label: '移动到…', icon: 'move' },
           { key: 'copy', label: '复制到…', icon: 'copy' },
+          { key: 'vault', label: '移入保险箱', icon: 'lock' },
           { key: 'delete', label: '删除', icon: 'trash', danger: true },
         ]),
     { key: 'info', label: '详情', icon: 'info' },
@@ -557,6 +604,20 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         <div class="browse__info-row"><span>路径</span><span class="browse__info-path">{{ infoVPath }}</span></div>
       </div>
       <LnSpinner v-else class="browse__loading" />
+    </LnModal>
+
+    <!-- 移入保险箱:未解锁时输入密码 -->
+    <LnModal v-model="vaultImportOpen" title="移入保险箱" width="400px">
+      <p class="browse__deltext">
+        将把 {{ vaultImportList.length }} 项移动进保险箱并加密保存,原位置不再保留。请输入保险箱密码以解锁:
+      </p>
+      <LnField label="保险箱密码">
+        <LnInput v-model="vaultImportPw" type="password" placeholder="输入密码" @enter="doVaultImport" />
+      </LnField>
+      <template #footer>
+        <LnBtn variant="ghost" @click="vaultImportOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :disabled="vaultImportBusy || !vaultImportPw" @click="doVaultImport">移入</LnBtn>
+      </template>
     </LnModal>
 
     <!-- 外部文件拖入遮罩 -->

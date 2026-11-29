@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import android.content.ClipData
+import android.view.DragEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -20,6 +22,10 @@ class FileListAdapter(
     private val onOpen: (ListRow) -> Unit,
     private val onMore: (ListRow, View) -> Unit,
     private val resumeLabelFor: (String) -> String? = { null },
+    /** 返回该行可拖动的 vpath(null = 不可拖);用于长按拖到文件夹。 */
+    private val dragVpathFor: ((ListRow) -> String?)? = null,
+    /** 拖放落到文件夹行:参数为 (被拖动 vpath, 目标文件夹 vpath)。 */
+    private val onDropToFolder: ((String, String) -> Unit)? = null,
 ) : RecyclerView.Adapter<FileListAdapter.VH>() {
 
     private val items = mutableListOf<ListRow>()
@@ -48,6 +54,8 @@ class FileListAdapter(
     override fun onBindViewHolder(h: VH, position: Int) {
         val row = items[position]
         val ctx = h.itemView.context
+        // 复位可能残留的拖放高亮背景
+        h.itemView.setBackgroundResource(R.drawable.bg_card)
         h.thumb.visibility = View.GONE
         h.icon.visibility = View.VISIBLE
         h.icon.imageTintList = ThemeColors.csl(ctx, R.attr.lPrimary)
@@ -91,9 +99,57 @@ class FileListAdapter(
         }
         h.itemView.setOnClickListener { onOpen(row) }
         h.more.setOnClickListener { onMore(row, it) }
+
+        // 长按开始拖动(拖到文件夹行即移动)
+        val dragVp = dragVpathFor?.invoke(row)
+        if (!dragVp.isNullOrBlank() && onDropToFolder != null) {
+            h.itemView.isLongClickable = true
+            h.itemView.setOnLongClickListener { v ->
+                val data = ClipData.newPlainText(DRAG_LABEL, dragVp)
+                v.startDragAndDrop(data, View.DragShadowBuilder(v), dragVp, 0)
+                true
+            }
+        } else {
+            h.itemView.isLongClickable = false
+            h.itemView.setOnLongClickListener(null)
+        }
+
+        // 文件夹行作为拖放落点
+        if (row is ListRow.FileRow && row.e.isDir && onDropToFolder != null) {
+            val target = row.e.vpath ?: if (basePath.isNotEmpty()) "$basePath/${row.e.name}" else ""
+            val normalBg = h.itemView.background
+            h.itemView.setOnDragListener { v, ev ->
+                when (ev.action) {
+                    DragEvent.ACTION_DRAG_STARTED ->
+                        ev.clipDescription?.label == DRAG_LABEL
+                    DragEvent.ACTION_DRAG_ENTERED -> {
+                        v.background = ScreenUi.checkedRowBackground(ctx)
+                        true
+                    }
+                    DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
+                        v.background = normalBg
+                        true
+                    }
+                    DragEvent.ACTION_DROP -> {
+                        v.background = normalBg
+                        val src = ev.clipData?.getItemAt(0)?.text?.toString().orEmpty()
+                        if (src.isNotBlank() && target.isNotBlank() && src != target) {
+                            onDropToFolder(src, target)
+                        }
+                        true
+                    }
+                    else -> true
+                }
+            }
+        } else {
+            h.itemView.setOnDragListener(null)
+        }
     }
 
     companion object {
+        /** 拖放 ClipData 标签:只接收文件列表发起的拖动。 */
+        const val DRAG_LABEL = "linnas-vpath"
+
         val VIDEO = setOf("mp4", "mkv", "mov", "avi", "webm", "m4v", "3gp", "ts", "m2ts", "rmvb", "flv", "wmv", "mpg", "mpeg", "vob", "ogv", "asf")
         val IMAGE = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic")
         val AUDIO = setOf("mp3", "flac", "wav", "aac", "ogg", "m4a", "wma")

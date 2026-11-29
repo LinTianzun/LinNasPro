@@ -250,10 +250,15 @@ class MainActivity : AppCompatActivity(), TabHost {
             { vp -> client.thumbUrl(vp) },
             ::onRowOpen,
             ::onRowMore,
-        ) { vpath ->
-            val min = PlaybackStore.remainingMin(this, vpath)
-            if (min > 0) "继续观看 · 还剩约 $min 分钟" else null
-        }
+            resumeLabelFor = { vpath ->
+                val min = PlaybackStore.remainingMin(this, vpath)
+                if (min > 0) "继续观看 · 还剩约 $min 分钟" else null
+            },
+            dragVpathFor = { row ->
+                (row as? ListRow.FileRow)?.let { vpathOf(it.e) }?.takeIf { it.isNotBlank() }
+            },
+            onDropToFolder = { src, dest -> dragMoveTo(src, dest) },
+        )
         fileList.layoutManager = LinearLayoutManager(this)
         fileList.adapter = fileAdapter
 
@@ -603,6 +608,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             actions += "删除" to { deleteConfirm(vp, e) }
             actions += "移动到…" to { showDirPicker { dest -> transferEntry(vp, dest, move = true) } }
             actions += "复制到…" to { showDirPicker { dest -> transferEntry(vp, dest, move = false) } }
+            if (!currentLibReadOnly()) actions += "移入保险箱" to { moveToVault(vp) }
             actions += "分享链接…" to {
                 startActivity(Intent(this, SharesActivity::class.java).apply {
                     putExtra(SharesActivity.EXTRA_INITIAL_VPATH, vp)
@@ -1766,6 +1772,81 @@ class MainActivity : AppCompatActivity(), TabHost {
                 toast(if (move) "已移动" else "已复制")
                 loadDir()
             } catch (e: Exception) { toast("失败: ${e.message}") }
+        }
+    }
+
+    /** 长按拖到文件夹行:复用存储库的 move 接口,并阻止把文件夹移进自身子目录。 */
+    private fun dragMoveTo(src: String, dest: String) {
+        val s = src.trimEnd('/')
+        val d = dest.trimEnd('/')
+        if (s == d || (s.isNotEmpty() && d.startsWith("$s/"))) {
+            toast("不能移动到自身或其子目录")
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { client.move(listOf(src), dest) }
+                toast("已移动")
+                loadDir()
+            } catch (e: Exception) {
+                toast("移动失败: ${e.message}")
+            }
+        }
+    }
+
+    /** 当前所在存储库是否只读(根目录或未知库按可写处理)。 */
+    private fun currentLibReadOnly(): Boolean {
+        if (pathState.atRoot) return false
+        val libId = pathState.path.trimStart('/').substringBefore('/')
+        return libs.firstOrNull { it.id == libId }?.readOnly == true
+    }
+
+    /**
+     * 「移入保险箱」:保险箱已解锁时直接导入;否则先输入密码换 token,
+     * 复用 VaultActivity 的进程内会话(VaultSession)保存解锁状态。
+     */
+    private fun moveToVault(vp: String) {
+        val token = VaultSession.token()
+        if (!token.isNullOrBlank()) { importToVault(token, vp); return }
+        val sheet = Sheet(this, "移入保险箱", "输入保险箱密码后,该文件将从存储库移入保险箱并加密保存。")
+        sheet.input(
+            "保险箱密码",
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        )
+        sheet.primary("解锁并移入") {
+            val pw = sheet.value()
+            if (pw.isBlank()) {
+                sheet.inputView(0)?.error = "请输入密码"
+                return@primary
+            }
+            lifecycleScope.launch {
+                try {
+                    val tok = withContext(Dispatchers.IO) { client.vaultUnlock(pw) }
+                    if (tok.isBlank()) {
+                        sheet.inputView(0)?.error = "密码错误"
+                        return@launch
+                    }
+                    VaultSession.unlock(this@MainActivity, tok)
+                    sheet.dismiss()
+                    importToVault(tok, vp)
+                } catch (e: Exception) {
+                    toast("解锁失败: ${e.message}")
+                }
+            }
+        }
+        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.show()
+    }
+
+    private fun importToVault(token: String, vp: String) {
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { client.vaultImport(token, listOf(vp), "") }
+                toast("已移入保险箱")
+                loadDir()
+            } catch (e: Exception) {
+                toast("移入失败: ${e.message}")
+            }
         }
     }
 
