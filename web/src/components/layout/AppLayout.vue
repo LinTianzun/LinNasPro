@@ -11,9 +11,11 @@ import ImageViewer from '@/features/image/ImageViewer.vue'
 import LnDrawer from '@/components/ui/LnDrawer.vue'
 import { useRouter } from 'vue-router'
 import LnToastHost from '@/components/ui/LnToastHost.vue'
+import LnModal from '@/components/ui/LnModal.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useAudioController } from '@/lib/audioController'
+import { useHotkeys } from '@/lib/hotkeys'
 
 const MOBILE_MAX = 899
 
@@ -32,7 +34,20 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 const drawerOpen = ref(false)
+const helpOpen = ref(false)
 const isMobile = ref(window.innerWidth <= MOBILE_MAX)
+
+// ? 打开键盘快捷键帮助(输入框内不拦截)
+useHotkeys({ '?': () => (helpOpen.value = true) })
+
+/** 快捷键说明分组:与各视图内实际注册的键位保持一致。 */
+const HOTKEY_GROUPS = [
+  { title: '全局', items: [['Ctrl + K', '打开搜索'], ['?', '快捷键帮助'], ['Alt + ←', '返回上一级']] },
+  { title: '文件浏览', items: [['↑ / ↓', '移动光标'], ['Home / End', '首项 / 末项'], ['PgUp / PgDn', '翻页'], ['Shift + 点击', '范围多选'], ['Ctrl + 点击', '单项多选'], ['空格', '预览'], ['u / n / r / v', '上一级 / 新建 / 重命名 / 查看']] },
+  { title: '保险箱', items: [['↑ / ↓', '移动光标'], ['Enter / 空格', '打开 / 预览'], ['Delete / Backspace', '删除'], ['u / n / m / l / e / d', '上一级 / 新建 / 移动 / 上锁 / 导出 / 详情']] },
+  { title: '播放器', items: [['j / l', '后退 / 前进 10 秒'], ['k / 空格', '播放 / 暂停'], ['f', '全屏'], ['p', '画中画'], ['n / b', '下一集 / 循环模式'], ['[ / ]', '减速 / 加速']] },
+  { title: '对话框', items: [['Enter', '确认'], ['Esc', '取消']] },
+]
 
 function onResize() {
   const nowMobile = window.innerWidth <= MOBILE_MAX
@@ -56,7 +71,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="shell">
-    <TopBar :show-nav-toggle="isMobile" @toggle-nav="drawerOpen = true" />
+    <TopBar :show-nav-toggle="isMobile" @toggle-nav="drawerOpen = true" @help="helpOpen = true" />
 
     <div class="shell__body">
       <aside v-if="!isMobile" class="shell__sidebar">
@@ -77,6 +92,19 @@ onBeforeUnmount(() => {
     <PlayerModal />
     <MiniPlayer />
     <ImageViewer />
+
+    <LnModal v-model="helpOpen" title="键盘快捷键" width="520px">
+      <div v-for="g in HOTKEY_GROUPS" :key="g.title" class="hk">
+        <h3 class="hk__title">{{ g.title }}</h3>
+        <div v-for="[key, label] in g.items" :key="key + label" class="hk__row">
+          <span class="hk__keys">
+            <kbd v-for="part in key.split(' / ')" :key="part" class="hk__kbd">{{ part }}</kbd>
+          </span>
+          <span class="hk__label">{{ label }}</span>
+        </div>
+      </div>
+    </LnModal>
+
     <LnToastHost />
   </div>
 </template>
@@ -107,6 +135,39 @@ onBeforeUnmount(() => {
   margin: 0 auto;
   width: 100%;
 }
+
+.hk + .hk { margin-top: var(--sp-4); }
+.hk__title {
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+  font-weight: 600;
+  margin-bottom: var(--sp-2);
+}
+.hk__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 30px;
+  font-size: var(--fs-sm);
+}
+.hk__keys {
+  display: inline-flex;
+  gap: 4px;
+  flex: none;
+  width: 168px;
+}
+.hk__kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface-high);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-xs);
+  color: var(--l-text);
+  line-height: 1.4;
+}
+.hk__label { color: var(--l-text-dim); }
 @media (max-width: 899px) {
   .shell__main { padding: var(--sp-3); }
 }

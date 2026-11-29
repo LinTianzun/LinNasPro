@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 媒体库:视频/图片/音频三态 + 按库筛选 + 排序 + 分页网格 + 按文件夹分组;
 // 点击进播放器 / 图片浏览器;卡片 hover「打开所在文件夹」;音频单击直接播放。
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnChip from '@/components/ui/LnChip.vue'
@@ -42,6 +42,44 @@ const collapsed = ref(new Set<string>())
 /** 分组收起时保留一行文件预览的数量(其余用展开按钮兜住) */
 const GROUP_PREVIEW = 5
 
+// 分帧渲染:大库一次性挂载全部卡片会卡顿,每帧最多追加 80 项,直到全部渲染完。
+const RENDER_BATCH = 80
+/** 列表超过该阈值时给网格加类,用 content-visibility 跳过离屏卡片的布局 / 绘制 */
+const VIRTUAL_THRESHOLD = 200
+const renderedCount = ref(0)
+/** 当前可见(已渲染)的切片;hits 仍是完整数据 */
+const visibleHits = computed(() => hits.value.slice(0, renderedCount.value))
+const denseGrid = computed(() => hits.value.length > VIRTUAL_THRESHOLD)
+let rafId = 0
+
+function cancelRender() {
+  if (rafId) {
+    cancelAnimationFrame(rafId)
+    rafId = 0
+  }
+}
+
+function pump() {
+  rafId = 0
+  renderedCount.value = Math.min(renderedCount.value + RENDER_BATCH, hits.value.length)
+  if (renderedCount.value < hits.value.length) rafId = requestAnimationFrame(pump)
+}
+
+/** 列表重建(切标签 / 换库 / 改排序):先渲染首屏一批,其余分帧补齐 */
+function resetRender() {
+  cancelRender()
+  renderedCount.value = Math.min(RENDER_BATCH, hits.value.length)
+  if (renderedCount.value < hits.value.length) rafId = requestAnimationFrame(pump)
+}
+
+/** 追加数据(加载更多):保留已渲染卡片,只为新增项分帧补齐 */
+function continueRender() {
+  if (rafId || renderedCount.value >= hits.value.length) return
+  rafId = requestAnimationFrame(pump)
+}
+
+onUnmounted(cancelRender)
+
 async function load(reset = true) {
   if (loading.value) return
   loading.value = true
@@ -55,6 +93,8 @@ async function load(reset = true) {
     }
     const r = await mediaList(type.value, { lib: lib.value, sort: sort.value, offset: offset.value, limit: PAGE })
     hits.value = reset ? r : [...hits.value, ...r]
+    if (reset) resetRender()
+    else continueRender()
     if (r.length < PAGE) exhausted.value = true
     offset.value += r.length
   } catch (e) {
@@ -107,7 +147,7 @@ function download(h: IndexHit) {
 interface MediaGroup { key: string; name: string; items: { h: IndexHit; i: number }[] }
 const groups = computed<MediaGroup[]>(() => {
   const map = new Map<string, { h: IndexHit; i: number }[]>()
-  hits.value.forEach((h, i) => {
+  visibleHits.value.forEach((h, i) => {
     const idx = h.path.lastIndexOf('/')
     const parent = idx > 0 ? h.path.slice(0, idx) : `/${h.libId}`
     const arr = map.get(parent) ?? []
@@ -156,8 +196,8 @@ const sortOptions = [
     <LnSpinner v-else-if="loading && hits.length === 0" class="media__loading" />
 
     <!-- 普通网格 -->
-    <div v-else-if="!groupMode" class="media__grid">
-      <div v-for="(h, i) in hits" :key="h.path" class="mcard" @click="openAt(i)">
+    <div v-else-if="!groupMode" class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
+      <div v-for="(h, i) in visibleHits" :key="h.path" class="mcard" @click="openAt(i)">
         <div class="mcard__thumb">
           <img
             v-if="isThumbable(h)"
@@ -221,7 +261,7 @@ const sortOptions = [
             <span>展开全部 {{ g.items.length }}</span>
           </button>
         </div>
-        <div v-else class="media__grid">
+        <div v-else class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
           <div v-for="it in g.items" :key="it.h.path" class="mcard" @click="openGroup(g, it.h.path)">
             <div class="mcard__thumb">
               <img
@@ -266,6 +306,8 @@ const sortOptions = [
 .media__loading { align-self: center; margin: var(--sp-8) 0; }
 
 .media__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3); }
+/* 大列表(>200 项):离屏卡片跳过布局 / 绘制,占位高度避免滚动条跳动 */
+.media__grid--virtual > .mcard { content-visibility: auto; contain-intrinsic-size: 260px; }
 /* 收起预览固定一行:5 个文件 + 展开磁贴,窄屏等比压缩不换行 */
 .media__row { display: flex; gap: var(--sp-3); overflow: hidden; }
 .media__row > .mcard { flex: 1 1 0; min-width: 0; }

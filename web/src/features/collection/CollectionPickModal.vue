@@ -85,7 +85,7 @@ async function createAndAdd() {
       >
         <span class="pick__ic"><LnIcon name="folder" :size="16" /></span>
         <span class="pick__name">{{ c.name }}</span>
-        <span class="pick__count">{{ c.entries.length }} 项</span>
+        <span class="pick__count">{{ c.entries?.length ?? 0 }} 项</span>
       </button>
     </div>
   </LnModal>

@@ -11,18 +11,33 @@ function defaultFloatRect() {
   const h = Math.max(FLOAT_MIN.h, Math.round((w * 9) / 16))
   return { x: Math.max(0, vw - w - 24), y: Math.max(0, vh - h - 80), w, h }
 }
+
+/** 夹取到当前视口内:旧会话保存的坐标可能来自更大窗口,直接使用会飘到屏幕外。 */
+function clampFloatRect(r: { x: number; y: number; w: number; h: number }) {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 720
+  const w = Math.min(Math.max(r.w, FLOAT_MIN.w), Math.max(240, vw - 8))
+  const h = Math.min(Math.max(r.h, FLOAT_MIN.h), Math.max(140, vh - 8))
+  return {
+    w,
+    h,
+    x: Math.max(0, Math.min(r.x, vw - w)),
+    y: Math.max(0, Math.min(r.y, vh - h)),
+  }
+}
 function loadFloatRect() {
   try {
     const raw = localStorage.getItem(FLOAT_KEY)
     if (raw) {
       const r = JSON.parse(raw)
       const d = defaultFloatRect()
-      return {
-        x: typeof r.x === 'number' ? r.x : d.x,
-        y: typeof r.y === 'number' ? r.y : d.y,
-        w: typeof r.w === 'number' ? Math.max(FLOAT_MIN.w, r.w) : d.w,
-        h: typeof r.h === 'number' ? Math.max(FLOAT_MIN.h, r.h) : d.h,
-      }
+      const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
+      return clampFloatRect({
+        x: num(r.x, d.x),
+        y: num(r.y, d.y),
+        w: Math.max(FLOAT_MIN.w, num(r.w, d.w)),
+        h: Math.max(FLOAT_MIN.h, num(r.h, d.h)),
+      })
     }
   } catch {
     /* 隐私模式 / 损坏数据忽略 */
@@ -119,22 +134,18 @@ export const usePlayerStore = defineStore('player', {
       }
       this.minimized = false
       this.floating = true
+      // 进入浮窗时按当前视口重新夹取,避免历史坐标把窗口放到屏幕外。
+      this.setFloatRect({})
     },
     /** 更新浮窗矩形(自动夹取到视口内 + 最小尺寸),并持久化。 */
     setFloatRect(r: { x?: number; y?: number; w?: number; h?: number }) {
       const cur = this.floatRect
-      const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
-      const vh = typeof window !== 'undefined' ? window.innerHeight : 720
-      const next = {
+      const next = clampFloatRect({
         x: r.x ?? cur.x,
         y: r.y ?? cur.y,
         w: r.w ?? cur.w,
         h: r.h ?? cur.h,
-      }
-      next.w = Math.max(FLOAT_MIN.w, Math.min(next.w, vw - 8))
-      next.h = Math.max(FLOAT_MIN.h, Math.min(next.h, vh - 8))
-      next.x = Math.max(0, Math.min(next.x, vw - next.w))
-      next.y = Math.max(0, Math.min(next.y, vh - next.h))
+      })
       this.floatRect = next
       try {
         localStorage.setItem(FLOAT_KEY, JSON.stringify(next))

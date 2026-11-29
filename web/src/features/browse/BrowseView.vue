@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 文件浏览:列表/网格、面包屑、排序筛选、多选批量操作、内部拖拽移动、
 // 整窗拖入上传、分块上传管理器、新建/改名/删除/详情、目标目录选择。
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnChip from '@/components/ui/LnChip.vue'
@@ -29,6 +29,7 @@ import CollectionPickModal from '@/features/collection/CollectionPickModal.vue'
 import type { LsEntry } from '@/api/modules/files'
 import { fmtSize, fileKind } from '@/lib/format'
 import { isPathMediaHidden } from '@/lib/mediaHide'
+import { useHotkeys } from '@/lib/hotkeys'
 
 const route = useRoute()
 const store = useBrowseStore()
@@ -87,15 +88,90 @@ watch([allSelected, someSelected], () => {
   if (selectAllRef.value) selectAllRef.value.indeterminate = someSelected.value
 }, { immediate: true })
 
-function onCtrlA(e: KeyboardEvent) {
-  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'a') return
-  const t = e.target as HTMLElement
-  if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA'].includes(t.tagName))) return
-  e.preventDefault()
-  store.toggleSelectAll()
+// ---------- 键盘导航(↑↓/Home/End/PgUp/PgDn、Shift 扩选、空格预览、u/n/r/v、Alt+←) ----------
+const cursor = ref(-1)
+const anchor = ref(-1)
+
+function anyDialogOpen(): boolean {
+  return (
+    mkdirOpen.value || renameOpen.value || deleteOpen.value || infoOpen.value ||
+    collectOpen.value || vaultImportOpen.value || pickMode.value !== null || rowMenu.value !== null
+  )
 }
-onMounted(() => window.addEventListener('keydown', onCtrlA))
-onBeforeUnmount(() => window.removeEventListener('keydown', onCtrlA))
+
+const navEnabled = computed(
+  () =>
+    !store.loading && store.viewEntries.length > 0 && !anyDialogOpen() &&
+    !player.open && !viewer.open,
+)
+
+function moveCursor(delta: number, extend = false) {
+  const list = store.viewEntries
+  if (list.length === 0) return
+  const base = cursor.value < 0 ? (delta > 0 ? -1 : 0) : cursor.value
+  const next = Math.max(0, Math.min(base + delta, list.length - 1))
+  cursor.value = next
+  if (!extend) {
+    anchor.value = next
+    return
+  }
+  if (anchor.value < 0) anchor.value = next
+  store.clearSelection()
+  const a = Math.min(anchor.value, next)
+  const b = Math.max(anchor.value, next)
+  for (let k = a; k <= b; k++) store.selected.add(store.joinPath(list[k].name))
+}
+
+function setCursorAt(i: number, extend = false) {
+  const list = store.viewEntries
+  if (list.length === 0) return
+  const next = Math.max(0, Math.min(i, list.length - 1))
+  if (extend) {
+    moveCursor(next - cursor.value, true)
+    return
+  }
+  cursor.value = next
+  anchor.value = next
+}
+
+function cursorEntry(): LsEntry | null {
+  return store.viewEntries[cursor.value] ?? null
+}
+
+function previewCursor() {
+  const e = cursorEntry()
+  if (e) openEntry(e)
+}
+
+function renameCursor() {
+  if (store.readonly) return
+  const e = cursorEntry()
+  if (!e) return
+  renameVPath.value = store.joinPath(e.name)
+  renameValue.value = e.name
+  renameOpen.value = true
+}
+
+useHotkeys(
+  () => ({
+    ArrowDown: (e) => moveCursor(1, e.shiftKey),
+    ArrowUp: (e) => moveCursor(-1, e.shiftKey),
+    Home: (e) => setCursorAt(0, e.shiftKey),
+    End: (e) => setCursorAt(store.viewEntries.length - 1, e.shiftKey),
+    PageDown: (e) => moveCursor(10, e.shiftKey),
+    PageUp: (e) => moveCursor(-10, e.shiftKey),
+    'alt+ArrowLeft': () => void store.goUp(),
+    space: () => previewCursor(),
+    u: () => void store.goUp(),
+    n: () => {
+      if (!store.readonly) mkdirOpen.value = true
+    },
+    r: () => renameCursor(),
+    v: () => store.setPrefs({ mode: store.mode === 'list' ? 'grid' : 'list' }),
+    'ctrl+a': () => store.toggleSelectAll(),
+  }),
+  { enabled: () => navEnabled.value },
+)
 
 // ---------- 弹窗状态 ----------
 const mkdirOpen = ref(false)
@@ -331,7 +407,23 @@ async function onPickConfirm(dest: string) {
 }
 
 // ---------- 打开条目 ----------
-function openEntry(e: LsEntry) {
+function openEntry(e: LsEntry, ev?: MouseEvent) {
+  const idx = store.viewEntries.findIndex((x) => x.name === e.name)
+  if (idx >= 0) cursor.value = idx
+  // Ctrl/Cmd 单击:切换多选;Shift 单击:从锚点扩选;普通单击:打开
+  if (ev && (ev.ctrlKey || ev.metaKey)) {
+    store.toggleSelect(store.joinPath(e.name))
+    anchor.value = idx
+    return
+  }
+  if (ev && ev.shiftKey && anchor.value >= 0 && idx >= 0) {
+    store.clearSelection()
+    const a = Math.min(anchor.value, idx)
+    const b = Math.max(anchor.value, idx)
+    for (let k = a; k <= b; k++) store.selected.add(store.joinPath(store.viewEntries[k].name))
+    return
+  }
+  anchor.value = idx
   if (e.isDir) {
     void store.enter(e.name)
     return
@@ -340,11 +432,11 @@ function openEntry(e: LsEntry) {
   const mediaList = store.viewEntries
     .filter((x) => !x.isDir && ['video', 'image', 'audio'].includes(fileKind(x.name)))
     .map((x) => ({ path: store.joinPath(x.name), name: x.name }))
-  const idx = mediaList.findIndex((x) => x.name === e.name)
+  const mediaIdx = mediaList.findIndex((x) => x.name === e.name)
   if (kind === 'image') {
-    viewer.show(mediaList, Math.max(0, idx))
+    viewer.show(mediaList, Math.max(0, mediaIdx))
   } else if (kind === 'video' || kind === 'audio') {
-    player.play(mediaList, Math.max(0, idx), kind === 'audio' ? 'audio' : 'video')
+    player.play(mediaList, Math.max(0, mediaIdx), kind === 'audio' ? 'audio' : 'video')
   } else {
     toast('该类型暂不支持预览,可通过菜单下载', 'info')
   }
@@ -528,11 +620,12 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             :selected="store.selected.has(store.joinPath(e.name))"
             :clipboard-active="false"
             :hidden="isHidden(store.joinPath(e.name))"
-            @open="openEntry(e)"
+            @open="(ev) => openEntry(e, ev)"
             @toggle-select="store.toggleSelect(store.joinPath(e.name))"
             @menu="(ev) => onRowMenu(e, ev)"
             @drag-start="onDragStart(e, $event)"
             @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
+            :class="{ 'is-cursor': store.viewEntries.indexOf(e) === cursor }"
           />
         </div>
 
@@ -546,11 +639,12 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             mode="grid"
             :selected="store.selected.has(store.joinPath(e.name))"
             :hidden="isHidden(store.joinPath(e.name))"
-            @open="openEntry(e)"
+            @open="(ev) => openEntry(e, ev)"
             @toggle-select="store.toggleSelect(store.joinPath(e.name))"
             @menu="(ev) => onRowMenu(e, ev)"
             @drag-start="onDragStart(e, $event)"
             @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
+            :class="{ 'is-cursor': store.viewEntries.indexOf(e) === cursor }"
           />
         </div>
 
@@ -682,6 +776,12 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 </template>
 
 <style scoped>
+/* 键盘光标:与多选高亮区分,用描边表示当前焦点行 */
+.is-cursor {
+  outline: 2px solid var(--l-primary);
+  outline-offset: -2px;
+  border-radius: var(--radius-md);
+}
 .browse {
   display: flex;
   flex-direction: column;

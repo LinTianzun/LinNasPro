@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 隐私保险箱:未初始化 → 设置密码;已锁 → 解锁;已解锁 → 浏览 / 上传 / 新建 / 预览 / 移动 / 复制 / 重命名 / 删除 / 导入导出 / 改密 / 上锁。
 // 媒体预览复用站内播放器与看图组件(不再新开标签页)。
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -16,6 +16,7 @@ import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import { vaultLs, vaultSetup, vaultMkdir, vaultDelete, vaultUpload, vaultExport, vaultMigrate, vaultRawUrl, vaultThumbUrl, vaultChangePassword, vaultRename, vaultMove, vaultCopy, vaultInfo, vaultZipUrl, type VaultEntry, type VaultInfo, type VaultMigratePlan } from '@/api/modules/vault'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
+import { useHotkeys } from '@/lib/hotkeys'
 
 const vault = useVaultStore()
 const player = usePlayerStore()
@@ -176,7 +177,9 @@ async function onDropFolder(target: VaultEntry, ev: DragEvent) {
 }
 
 function goSeg(seg: string) {
-  path.value = seg
+  // 面包屑给的是 /v/... 虚拟路径;保险箱接口要的是相对根路径,
+  // 这里统一去掉前导 / 与尾部 /,否则会拼出 /a 这种异常路径。
+  path.value = seg.replace(/^\/+/, '').replace(/\/+$/, '')
   void load()
 }
 
@@ -457,6 +460,80 @@ function menuSelect(key: string) {
       break
   }
 }
+
+// ---------- 键盘导航(↑↓/Enter/空格/Delete/Backspace/u/n/m/l/e/d) ----------
+const cursor = ref(-1)
+
+const vaultNavEnabled = computed(
+  () =>
+    vault.unlocked && !loading.value && entries.value.length > 0 &&
+    !mkdirOpen.value && !renameOpen.value && !infoOpen.value && !pickOpenVault.value &&
+    !chpwOpen.value && !migrateOpen.value && delConfirm.value === null && !menuOpen.value &&
+    !player.open && !viewer.open,
+)
+
+function moveVaultCursor(delta: number) {
+  const list = entries.value
+  if (list.length === 0) return
+  const base = cursor.value < 0 ? (delta > 0 ? -1 : 0) : cursor.value
+  cursor.value = Math.max(0, Math.min(base + delta, list.length - 1))
+  void nextTick(() => {
+    document.querySelector('.vault .is-cursor')?.scrollIntoView({ block: 'nearest' })
+  })
+}
+
+function vaultCursorEntry(): VaultEntry | null {
+  return entries.value[cursor.value] ?? null
+}
+
+function vaultGoUp() {
+  if (!path.value) return
+  path.value = path.value.includes('/') ? path.value.slice(0, path.value.lastIndexOf('/')) : ''
+  void load()
+}
+
+useHotkeys(
+  () => ({
+    ArrowDown: () => moveVaultCursor(1),
+    ArrowUp: () => moveVaultCursor(-1),
+    Home: () => moveVaultCursor(-entries.value.length),
+    End: () => moveVaultCursor(entries.value.length),
+    Enter: () => {
+      const e = vaultCursorEntry()
+      if (e) enter(e)
+    },
+    space: () => {
+      const e = vaultCursorEntry()
+      if (e) enter(e)
+    },
+    Delete: () => {
+      const e = vaultCursorEntry()
+      if (e) delConfirm.value = e
+    },
+    Backspace: () => {
+      const e = vaultCursorEntry()
+      if (e) delConfirm.value = e
+    },
+    u: () => vaultGoUp(),
+    n: () => {
+      mkdirOpen.value = true
+    },
+    m: () => {
+      const e = vaultCursorEntry()
+      if (e) void openPicker('move', e)
+    },
+    l: () => vault.lock(),
+    e: () => {
+      const e = vaultCursorEntry()
+      if (e && !e.isDir) void exportEntry(e)
+    },
+    d: () => {
+      const e = vaultCursorEntry()
+      if (e) void openInfo(e)
+    },
+  }),
+  { enabled: () => vaultNavEnabled.value },
+)
 </script>
 
 <template>
@@ -513,7 +590,7 @@ function menuSelect(key: string) {
           v-for="e in entries"
           :key="e.path"
           class="vrow"
-          :class="{ 'vrow--drop': dropTarget === e.path }"
+          :class="{ 'vrow--drop': dropTarget === e.path, 'is-cursor': entries.indexOf(e) === cursor }"
           draggable="true"
           @dragstart="onDragStart(e, $event)"
           @dragend="onDragEnd"
@@ -540,7 +617,7 @@ function menuSelect(key: string) {
           v-for="e in entries"
           :key="e.path"
           class="vcard"
-          :class="{ 'vcard--drop': dropTarget === e.path }"
+          :class="{ 'vcard--drop': dropTarget === e.path, 'is-cursor': entries.indexOf(e) === cursor }"
           draggable="true"
           @dragstart="onDragStart(e, $event)"
           @dragend="onDragEnd"
@@ -704,6 +781,12 @@ function menuSelect(key: string) {
 </template>
 
 <style scoped>
+/* 键盘光标 */
+.is-cursor {
+  outline: 2px solid var(--l-primary);
+  outline-offset: -2px;
+  border-radius: var(--radius-md);
+}
 .vault { display: flex; flex-direction: column; gap: var(--sp-3); }
 .vault__form {
   width: min(320px, 100%);

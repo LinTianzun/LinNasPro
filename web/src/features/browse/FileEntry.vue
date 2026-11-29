@@ -20,7 +20,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  open: []
+  open: [e: MouseEvent]
   toggleSelect: []
   menu: [e: MouseEvent]
   dragStart: [e: DragEvent]
@@ -60,7 +60,7 @@ function allowDrop(e: DragEvent) {
     @dragstart="onDragStart"
     @dragover="allowDrop"
     @drop="onDrop"
-    @click="emit('open')"
+    @click="emit('open', $event)"
   >
     <button class="fe__check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
       <LnIcon :name="selected ? 'check-square' : 'check-square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
@@ -89,7 +89,7 @@ function allowDrop(e: DragEvent) {
     @dragstart="onDragStart"
     @dragover="allowDrop"
     @drop="onDrop"
-    @click="emit('open')"
+    @click="emit('open', $event)"
   >
     <div class="feg__thumb">
       <img v-if="thumb" :src="thumb" loading="lazy" alt="" @error="gridThumbFailed = true">

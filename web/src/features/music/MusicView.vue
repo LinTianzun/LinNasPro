@@ -9,6 +9,7 @@ import LnInput from '@/components/ui/LnInput.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnModal from '@/components/ui/LnModal.vue'
 import { mediaList, type IndexHit } from '@/api/modules/media'
 import { useAppStore } from '@/stores/app'
 import { usePlayerStore, type LoopMode } from '@/stores/player'
@@ -33,6 +34,10 @@ const customSleepMin = ref(30)
 const activePl = ref('')
 const plNewOpen = ref(false)
 const plNewName = ref('')
+/** 「加入歌单」选择弹窗:先选目标歌单,避免默认塞进第一个歌单。 */
+const plPickOpen = ref(false)
+const plPickTrack = ref<{ path: string; name: string } | null>(null)
+const plPickName = ref('')
 
 const LOOP_UI: { key: LoopMode; icon: string; label: string; next: string }[] = [
   { key: 'list', icon: '⥁', label: '列表播放', next: '单曲循环' },
@@ -108,6 +113,28 @@ function addToPlaylist(h: { path: string; name: string }) {
   const added = music.addToPlaylist(id, h.path)
   const name = music.playlists.find((p) => p.id === id)?.name ?? '歌单'
   toast(added ? `已加入「${name}」` : `「${name}」中已有这首歌`, added ? 'ok' : 'info')
+}
+/** 打开歌单选择器:让用户自己挑目标歌单,或当场新建。 */
+function openPlPick(h: { path: string; name: string }) {
+  plPickTrack.value = h
+  plPickName.value = ''
+  plPickOpen.value = true
+}
+function pickPlaylist(id: string) {
+  const h = plPickTrack.value
+  if (!h) return
+  const added = music.addToPlaylist(id, h.path)
+  const name = music.playlists.find((p) => p.id === id)?.name ?? '歌单'
+  toast(added ? `已加入「${name}」` : `「${name}」中已有这首歌`, added ? 'ok' : 'info')
+  plPickOpen.value = false
+}
+function pickNewPlaylist() {
+  const h = plPickTrack.value
+  const p = music.createPlaylist(plPickName.value)
+  if (!h || !p) return
+  music.addToPlaylist(p.id, h.path)
+  toast(`已创建「${p.name}」并加入`, 'ok')
+  plPickOpen.value = false
 }
 function addCurrent() {
   const p = player.current
@@ -361,7 +388,7 @@ const currentSize = computed(() => {
               class="trow__add"
               type="button"
               title="加入歌单"
-              @click.stop="addToPlaylist(h)"
+              @click.stop="openPlPick(h)"
             >＋</button>
             <button
               class="trow__fav"
@@ -374,6 +401,24 @@ const currentSize = computed(() => {
         </div>
       </LnCard>
     </div>
+
+    <!-- 加入歌单:自己挑目标歌单 / 新建 -->
+    <LnModal v-model="plPickOpen" title="加入歌单" width="380px">
+      <div class="pl-pick">
+        <div v-if="plPickTrack" class="pl-pick__song" :title="plPickTrack.name">{{ titleOf(plPickTrack.name) }}</div>
+        <div class="pl-pick__new">
+          <input v-model="plPickName" class="pl-pick__input" placeholder="新建歌单名称" maxlength="30" @keyup.enter="pickNewPlaylist">
+          <LnBtn variant="primary" size="sm" :disabled="!plPickName.trim()" @click="pickNewPlaylist">新建并加入</LnBtn>
+        </div>
+        <div class="pl-pick__label">选择已有歌单</div>
+        <button v-for="p in music.playlists" :key="p.id" class="pl-pick__item" type="button" @click="pickPlaylist(p.id)">
+          <LnIcon name="music" :size="15" />
+          <span class="pl-pick__name">{{ p.name }}</span>
+          <span class="pl-pick__count">{{ p.paths.length }} 首</span>
+        </button>
+        <div v-if="music.playlists.length === 0" class="pl-pick__empty">还没有歌单,在上方输入名称新建</div>
+      </div>
+    </LnModal>
   </div>
 </template>
 
@@ -526,4 +571,16 @@ const currentSize = computed(() => {
 
 .music__error { font-size: var(--fs-sm); color: var(--l-danger); }
 .music__loading { align-self: center; margin: var(--sp-8) 0; }
+
+/* 加入歌单选择器 */
+.pl-pick { display: flex; flex-direction: column; gap: var(--sp-2); }
+.pl-pick__song { font-size: var(--fs-sm); color: var(--l-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-pick__new { display: flex; gap: var(--sp-2); }
+.pl-pick__input { flex: 1; min-width: 0; padding: 6px 10px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
+.pl-pick__label { font-size: var(--fs-caption); color: var(--l-text-dim); margin-top: var(--sp-1); }
+.pl-pick__item { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-md); background: var(--l-surface-high); text-align: left; color: var(--l-text); }
+.pl-pick__item:hover { background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
+.pl-pick__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.pl-pick__count { flex: none; font-size: var(--fs-xs); color: var(--l-text-dim); }
+.pl-pick__empty { padding: var(--sp-3) 0; font-size: var(--fs-sm); color: var(--l-text-dim); }
 </style>

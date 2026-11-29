@@ -32,6 +32,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -1821,7 +1822,54 @@ class PlayerActivity : AppCompatActivity() {
             updateVideoSize()
             showControls()
             if (shouldRestorePlay) player?.play()
+            // 用户把画中画拖到「取消」时不会回到前台:稍后确认仍未恢复就停播并结束,避免后台一直响
+            handler.postDelayed(pipCloseCheck, 400)
         }
+    }
+
+    /** 画中画被「拖到取消」兜底:回调顺序因厂商而异,延迟确认后若仍未回前台就停播并结束。 */
+    private val pipCloseCheck = Runnable {
+        if (isFinishing || isDestroyed) return@Runnable
+        if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            player?.pause()
+            finishAndRemoveTask()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val url = intent.getStringExtra(EXTRA_URL)
+        if (url.isNullOrBlank() || url == currentMediaUrl) return
+        // 单实例复用:先把旧进度存好,再把播放器切到新视频(修复"点新视频仍播画中画旧片")
+        player?.let { p ->
+            PlaybackStore.save(this, playbackKey, p.currentPosition, p.duration)
+            saveProgressToServer(p.currentPosition, p.duration, true)
+        }
+        switchMedia(intent, url)
+    }
+
+    private fun switchMedia(intent: Intent, url: String) {
+        val title = intent.getStringExtra(EXTRA_TITLE) ?: ""
+        val vpath = intent.getStringExtra(EXTRA_VPATH) ?: url
+        playbackKey = vpath
+        subtitleUrl = intent.getStringExtra(EXTRA_SUB)
+        currentMediaUrl = url
+        currentSubtitleUrl = subtitleUrl
+        playlist = parsePlaylist(intent.getStringExtra(EXTRA_PLAYLIST))
+        playIdx = intent.getIntExtra(EXTRA_PLAY_INDEX, -1)
+        startPosition = intent.getLongExtra(EXTRA_START, 0L)
+        if (startPosition <= 0) startPosition = PlaybackStore.position(this, playbackKey)
+        findViewById<TextView>(R.id.tv_detail_title).text = title
+        val p = player ?: return
+        p.setMediaItem(buildMediaItem(url, subtitleUrl))
+        p.prepare()
+        if (startPosition > 0) p.seekTo(startPosition)
+        p.playWhenReady = true
+        refreshEpisodes()
+        updateVideoSize()
+        updateSpeedButton()
+        showControls()
     }
 
     override fun onStart() {
@@ -1844,6 +1892,8 @@ class PlayerActivity : AppCompatActivity() {
         } else {
             handler.removeCallbacks(saveProgressRunnable)
             handler.postDelayed(saveProgressRunnable, 5000)
+            // 画中画仍在则继续播;若小窗已被关闭,这个检查会暂停并结束页面
+            handler.postDelayed(pipCloseCheck, 800)
         }
         player?.let { p -> PlaybackStore.save(this, playbackKey, p.currentPosition, p.duration); saveProgressToServer(p.currentPosition, p.duration, true) }
     }
@@ -1860,6 +1910,7 @@ class PlayerActivity : AppCompatActivity() {
         handler.removeCallbacks(uiRunnable)
         handler.removeCallbacks(hideControlsRunnable)
         handler.removeCallbacks(sleepRunnable)
+        handler.removeCallbacks(pipCloseCheck)
         player?.let { p -> PlaybackStore.save(this, playbackKey, p.currentPosition, p.duration); saveProgressToServer(p.currentPosition, p.duration, true) }
         player?.release()
         player = null

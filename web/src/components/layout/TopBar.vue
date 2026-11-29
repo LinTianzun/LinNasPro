@@ -19,7 +19,7 @@ const settingsOpen = ref(false)
 const sessionsOpen = ref(false)
 
 withDefaults(defineProps<{ showNavToggle?: boolean }>(), { showNavToggle: false })
-const emit = defineEmits<{ 'toggle-nav': [] }>()
+const emit = defineEmits<{ 'toggle-nav': []; help: [] }>()
 
 const themeOpen = ref(false)
 const userOpen = ref(false)
@@ -153,6 +153,10 @@ function onSettings() {
           </div>
         </Transition>
       </div>
+
+      <button class="topbar__btn" type="button" title="键盘快捷键 (?)" @click="emit('help')">
+        <LnIcon name="info" :size="18" />
+      </button>
 
       <button class="topbar__btn" type="button" title="系统设置" @click="onSettings">
         <LnIcon name="settings" :size="18" />

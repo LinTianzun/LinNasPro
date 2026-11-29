@@ -217,6 +217,10 @@ func TestCollectionsHandlersEndToEnd(t *testing.T) {
 	if createRec.Code != http.StatusOK {
 		t.Fatalf("create status=%d body=%s", createRec.Code, createRec.Body.String())
 	}
+	// 空合集必须序列化为 "entries":[],不能是 null——前端会直接读 entries.length。
+	if body := createRec.Body.String(); !strings.Contains(body, `"entries":[]`) {
+		t.Fatalf("empty collection must serialize entries as [], got %s", body)
+	}
 	// 解析创建返回的 id。
 	var created collection
 	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil || created.ID == "" {

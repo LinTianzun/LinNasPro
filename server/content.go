@@ -681,9 +681,16 @@ func (ix *Index) SearchContent(q, libID string, limit int) (contentSearchResp, e
 		limit = 500
 	}
 
-	pattern := "%" + likeEscape(q) + "%"
-	where := `text LIKE ? ESCAPE '\'`
-	args := []any{pattern}
+	// ≥3 个字符走 FTS5 trigram(子串匹配),更短的 trigram 无法分词,退回 LIKE。
+	var where string
+	var args []any
+	if useContentFTS(q) {
+		where = `rowid IN (SELECT rowid FROM content_fts WHERE content_fts MATCH ?)`
+		args = append(args, ftsPhrase(q))
+	} else {
+		where = `text LIKE ? ESCAPE '\'`
+		args = append(args, "%"+likeEscape(q)+"%")
+	}
 	if libID != "" {
 		where += " AND lib_id = ?"
 		args = append(args, libID)

@@ -2,7 +2,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-29）：Windows 服务端 **1.10.0**；Android 客户端 **1.8.21**（`versionCode` 30）；Web 管理端 **1.3.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-29）：Windows 服务端 **1.11.0**；Android 客户端 **1.8.22**（`versionCode` 31）；Web 管理端 **1.4.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -617,3 +617,12 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **Android 画中画增强**：`PlayerActivity` 用真实视频宽高比构建 PiP 参数(夹紧到系统允许区间),Android 12+ 开启自动进入 / 无缝缩放;返回键播放中优先收进画中画小窗;Home 键自动进入小窗。
 - **Android 弹窗滚动修复**：保险箱导入 / 信息等长列表弹窗内层 `ScrollView` 被外层 `Sheet` 拦截触摸,改用 `NestedScrollView` 修复不可滚动。
 - **实测**：`go test ./...` / `go vet`、Vitest(含新增 mediaHide / searchView 用例)、`npm run build:embed`、`go build`、Android `:app:testDebugUnitTest :app:assembleDebug` 全绿。
+
+### M28 阶段 B（P1）Web 交互 + 全文搜索 + 会话安全(2026-11-29,服务端 1.11.0 / Web 1.4.0 / Android 1.8.22)
+
+- **B1 键盘与多选**：新增 `web/src/lib/hotkeys.ts`（`parseHotkey` / `matchesHotkey` / `isTypingTarget` / `createHotkeyDispatcher` / `useHotkeys`，符号键不强制 Shift，输入框内默认不拦截）；文件浏览改用光标 + 锚点，支持 ↑↓ / Home / End / PgUp / PgDn、Shift 扩选、空格预览、`u/n/r/v`、`Alt+←`，Ctrl / Shift 单击多选；保险箱支持 ↑↓ / Enter / 空格 / Delete / Backspace / `u/n/m/l/e/d` 与 `.is-cursor` 高亮；播放器新增 `j/l/k/f/p/n/b/[/]`；顶栏新增 `?` 快捷键帮助弹窗（含全部键位说明）；`LnModal` 统一 Enter 触发底栏主按钮、Esc 关闭；补 `hotkeys.test.ts` 6 例。
+- **B2 FTS5**：新增 `server/content_fts.go`（`content_fts` 外部内容表 `content_rowid` + trigram 分词 + ai/ad/au 触发器，`initContentFTS` 幂等并在老库按 `user_version` / docsize 自动 rebuild）；`SearchContent` ≥3 字符走 `MATCH`、<3 字符回退 `LIKE`，JSON / 排序 / 限制语义不变；新增 `content_fts_test.go`。
+- **B3 会话 token 哈希**：`sessions.json` 只落盘 SHA-256（`tokenHash`），内存以哈希为键；`Session.Token` 标 `json:"-"` 仅登录瞬时使用；旧明文格式由 `Session.UnmarshalJSON` 兼容并在启动时自动迁移。补 `TestSessionFileStoresHashOnly`。
+- **B4 媒体分批渲染**：`MediaView` 每帧最多渲染 80 项（rAF 递增），`hits > 200` 时卡片启用 `content-visibility:auto` + `contain-intrinsic-size`。
+- **回归修复**：`collections.go` 空合集的 `entries` 由 `null` 改为 `[]`（前端同时兜底），修复新建合集后整页空白与「加入合集」无反应；播放器浮窗持久化 rect 越界导致不可见——`player` store 新增 `clampFloatRect`，加载 / 切换浮窗 / 窗口 resize 时夹紧；保险箱面包屑 `goSeg` 统一去首尾斜杠；音乐页歌曲 `＋` 改为打开「加入歌单」选择器（可新建歌单并加入）；Android `PlayerActivity` 画中画关闭兜底（`pipCloseCheck`）与 `onNewIntent` → `switchMedia`，修复取消小窗后后台续播、新视频仍播旧片；Android 新建 / 编辑用户角色改为分段选择器。
+- **实测**：`go vet ./...`、`go test -count=1 ./...`、`npm run test`（61 例）、`npm run build:embed`、`go build`、Android `:app:testDebugUnitTest :app:assembleDebug` 全绿，`release.ps1 -AndroidOnly` 产出 1.8.22 APK。

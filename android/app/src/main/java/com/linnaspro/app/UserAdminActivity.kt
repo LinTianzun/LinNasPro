@@ -10,6 +10,9 @@ import kotlinx.coroutines.withContext
 /** v1.7.0 用户管理(仅管理员):新建 / 改角色与密码 / 删除。 */
 class UserAdminActivity : ScreenScaffold() {
 
+    private val ROLE_CODES = listOf("user", "admin", "viewer")
+    private val ROLE_LABELS = listOf("用户", "管理员", "只读")
+
     override fun title() = "用户管理"
 
     override fun onCreateScreen() {
@@ -71,11 +74,12 @@ class UserAdminActivity : ScreenScaffold() {
         val sheet = Sheet(this, "新建用户")
         sheet.input("用户名")
         sheet.input("密码", inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        sheet.input("角色 admin/user/viewer", "user")
+        // 角色用分段选择,避免手打 admin/user/viewer 出错
+        var role = "user"
+        sheet.segmented(ROLE_LABELS, ROLE_CODES.indexOf("user")) { role = ROLE_CODES[it] }
         sheet.primary("创建") {
             val u = sheet.value(0)
             val p = sheet.inputView(1)?.text?.toString().orEmpty()
-            val r = sheet.value(2).ifBlank { "user" }
             if (u.isBlank() || p.isBlank()) {
                 sheet.inputView(0)?.error = "用户名和密码不能为空"
                 toast("用户名和密码不能为空")
@@ -83,7 +87,7 @@ class UserAdminActivity : ScreenScaffold() {
             }
             lifecycleScope.launch {
                 try {
-                    withContext(Dispatchers.IO) { client.createUser(u, p, r) }
+                    withContext(Dispatchers.IO) { client.createUser(u, p, role) }
                     sheet.dismiss()
                     toast("已创建 $u")
                     load()
@@ -97,10 +101,11 @@ class UserAdminActivity : ScreenScaffold() {
     private fun showEdit(u: ServerUser) {
         val sheet = Sheet(this, "编辑「${u.username}」")
         sheet.input("新密码(留空则不改)", inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        sheet.input("角色 admin/user/viewer", u.role)
+        var role = u.role
+        sheet.segmented(ROLE_LABELS, ROLE_CODES.indexOf(u.role).coerceAtLeast(0)) { role = ROLE_CODES[it] }
         sheet.primary("保存") {
             val p = sheet.inputView(0)?.text?.toString().orEmpty()
-            val r = sheet.value(1)
+            val r = role
             lifecycleScope.launch {
                 try {
                     withContext(Dispatchers.IO) {

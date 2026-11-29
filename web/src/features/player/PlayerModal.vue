@@ -398,6 +398,36 @@ function onKey(e: KeyboardEvent) {
     case 'M':
       toggleMute()
       break
+    case 'j':
+    case 'J':
+      e.preventDefault()
+      seekBy(-10)
+      break
+    case 'l':
+    case 'L':
+      e.preventDefault()
+      seekBy(10)
+      break
+    case 'k':
+    case 'K':
+      e.preventDefault()
+      togglePlay()
+      break
+    case 'f':
+    case 'F':
+      e.preventDefault()
+      void toggleFullscreen()
+      break
+    case 'b':
+    case 'B':
+      cycleTrack()
+      break
+    case '[':
+      setRate(String(Math.max(0.5, Math.round((rate.value - 0.25) * 100) / 100)))
+      break
+    case ']':
+      setRate(String(Math.min(3, Math.round((rate.value + 0.25) * 100) / 100)))
+      break
     case 'n':
     case 'N':
       if (!onNext()) toast('已经是最后一个了', 'info')
@@ -435,8 +465,14 @@ function bumpPlaying() {
   player.playingTick++
 }
 
+/** 视口变化后重新夹取浮窗,避免窗口被拖到可视区外。 */
+function onWinResize() {
+  if (player.floating) player.setFloatRect({})
+}
+
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  window.addEventListener('resize', onWinResize)
   // 睡眠定时检查(音乐页设置 player.sleepAt)
   sleepTicker = window.setInterval(() => {
     if (isVideo.value && player.sleepAt > 0 && Date.now() >= player.sleepAt) {
@@ -449,6 +485,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('resize', onWinResize)
   if (saveTimer !== null) window.clearTimeout(saveTimer)
   if (sleepTicker !== null) window.clearInterval(sleepTicker)
   stopFloatListeners()

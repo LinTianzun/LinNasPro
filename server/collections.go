@@ -103,11 +103,12 @@ func (cs *collectionStore) saveLocked() error {
 }
 
 // cloneCollection 返回一份深拷贝,避免调用方修改内部状态。
+// Entries 始终返回非 nil 切片:否则空合集会被 JSON 序列化成 null,
+// 前端读取 entries.length 时直接抛错导致整页空白。
 func cloneCollection(c collection) collection {
 	out := c
-	if c.Entries != nil {
-		out.Entries = append([]collectionEntry(nil), c.Entries...)
-	}
+	out.Entries = make([]collectionEntry, len(c.Entries))
+	copy(out.Entries, c.Entries)
 	return out
 }
 

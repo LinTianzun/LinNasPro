@@ -4,6 +4,11 @@ import * as collApi from '@/api/modules/collection'
 import type { Collection } from '@/api/modules/collection'
 import type { IndexHit } from '@/api/modules/media'
 
+/** 老服务端/异常数据可能把空合集序列化成 entries:null,统一补齐成数组。 */
+function normalize(c: Collection): Collection {
+  return { ...c, entries: c.entries ?? [] }
+}
+
 export const useCollectionStore = defineStore('collection', {
   state: () => ({
     items: [] as Collection[],
@@ -19,18 +24,18 @@ export const useCollectionStore = defineStore('collection', {
       this.loading = true
       try {
         const res = await collApi.collectionsList()
-        this.items = res.items
+        this.items = res.items.map(normalize)
       } finally {
         this.loading = false
       }
     },
     async create(name: string) {
-      const c = await collApi.collectionCreate(name)
+      const c = normalize(await collApi.collectionCreate(name))
       this.items = [c, ...this.items]
       return c
     },
     async rename(id: string, name: string) {
-      const c = await collApi.collectionRename(id, name)
+      const c = normalize(await collApi.collectionRename(id, name))
       this.items = this.items.map((x) => (x.id === id ? c : x))
       return c
     },
@@ -40,13 +45,13 @@ export const useCollectionStore = defineStore('collection', {
       this.invalidateMedia(id)
     },
     async addEntries(id: string, vpaths: string[]) {
-      const c = await collApi.collectionAddEntries(id, vpaths)
+      const c = normalize(await collApi.collectionAddEntries(id, vpaths))
       this.items = this.items.map((x) => (x.id === id ? c : x))
       this.invalidateMedia(id)
       return c
     },
     async removeEntries(id: string, vpaths: string[]) {
-      const c = await collApi.collectionRemoveEntries(id, vpaths)
+      const c = normalize(await collApi.collectionRemoveEntries(id, vpaths))
       this.items = this.items.map((x) => (x.id === id ? c : x))
       this.invalidateMedia(id)
       return c

@@ -65,8 +65,11 @@ func OpenIndex(dataDir string) (*Index, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, err
 	}
+	// recursive_triggers 让 INSERT OR REPLACE 冲突删除也触发 content 的 DELETE
+	// 触发器,保证 content_fts 外部内容表与 content 始终同步(否则会残留/撞 rowid)。
 	dsn := "file:" + filepath.ToSlash(filepath.Join(dataDir, "index.db")) +
-		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"
+		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)" +
+		"&_pragma=recursive_triggers(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -122,6 +125,11 @@ func OpenIndex(dataDir string) (*Index, error) {
 		if _, err := db.Exec(stmt); err != nil {
 			return nil, err
 		}
+	}
+	// 建立 FTS5 全文索引并同步触发器;旧库/失步时在此自动重建。
+	if err := initContentFTS(db); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 	ix := &Index{db: db}
 	if err := ix.refreshCount(); err != nil {

@@ -13,6 +13,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
@@ -47,14 +48,42 @@ type usersDoc struct {
 
 // Session 是一个已登录会话(闲置超时后失效 = 自动锁定)。
 // 会话会持久化到 DataDir/sessions.json,服务重启后仍然有效(不必重新登录)。
+// 落盘只保存 TokenHash(sha256),原始 token 只存在于登录响应的内存路径中,
+// 避免 sessions.json 泄漏后可直接冒用会话。
 type Session struct {
-	Token    string `json:"token"`
-	UserID   string `json:"userId"`
-	Username string `json:"username"`
-	Role     string `json:"role"`
-	IP       string `json:"ip"`
-	Created  int64  `json:"created"`
-	LastSeen int64  `json:"lastSeen"`
+	Token     string `json:"-"`         // 原始 token:仅登录时短暂保留,不落盘
+	TokenHash string `json:"tokenHash"` // sha256(token) 十六进制,内存/落盘主键
+	ID        string `json:"id"`        // 会话标识(取 hash 前 6 位),用于列表展示/吊销
+	UserID    string `json:"userId"`
+	Username  string `json:"username"`
+	Role      string `json:"role"`
+	IP        string `json:"ip"`
+	Created   int64  `json:"created"`
+	LastSeen  int64  `json:"lastSeen"`
+}
+
+// UnmarshalJSON 兼容旧版 sessions.json:那时落盘字段是明文 "token"。
+// 新格式只认 "tokenHash";旧字段只在启动迁移时读进 Token 供换算哈希。
+func (s *Session) UnmarshalJSON(raw []byte) error {
+	type alias Session
+	aux := struct {
+		alias
+		LegacyToken string `json:"token"`
+	}{}
+	if err := json.Unmarshal(raw, &aux); err != nil {
+		return err
+	}
+	*s = Session(aux.alias)
+	if s.Token == "" {
+		s.Token = aux.LegacyToken
+	}
+	return nil
+}
+
+// sessionKey 返回会话 token 的 sha256 十六进制摘要,作为内存键与落盘字段。
+func sessionKey(tok string) string {
+	sum := sha256.Sum256([]byte(tok))
+	return hex.EncodeToString(sum[:])
 }
 
 // sessionsDoc 是 sessions.json 的落盘结构。
@@ -144,8 +173,15 @@ func (a *authStore) loadSessions() {
 		return
 	}
 	now := time.Now().Unix()
+	migrated := false
 	for _, s := range doc.Sessions {
-		if s.Token == "" || s.UserID == "" {
+		key := s.TokenHash
+		if key == "" && s.Token != "" {
+			// 旧格式:落盘的是原始 token,读取时改成哈希并重写文件
+			key = sessionKey(s.Token)
+			migrated = true
+		}
+		if key == "" || s.UserID == "" {
 			continue
 		}
 		u := a.findByID(s.UserID)
@@ -153,12 +189,21 @@ func (a *authStore) loadSessions() {
 			continue
 		}
 		sess := s
+		sess.Token = ""
+		sess.TokenHash = key
+		if sess.ID == "" {
+			sess.ID = key[:min(6, len(key))]
+			migrated = true
+		}
 		sess.Username = u.Username
 		sess.Role = u.Role
 		sess.LastSeen = now
-		a.sessions[sess.Token] = &sess
+		a.sessions[key] = &sess
 	}
 	a.sessSavedAt = now
+	if migrated {
+		a.saveSessionsLocked()
+	}
 }
 
 // saveSessionsLocked 把当前会话写盘(调用方需持有 a.mu)。忽略写盘错误,不影响登录。
@@ -361,10 +406,12 @@ func (a *authStore) Login(username, pw, ip string) (*Session, error) {
 	}
 	delete(a.fails, key)
 	s.Token = randHex(24)
+	s.TokenHash = sessionKey(s.Token)
+	s.ID = s.Token[:6]
 	s.IP = ip
 	s.Created = time.Now().Unix()
 	s.LastSeen = s.Created
-	a.sessions[s.Token] = s
+	a.sessions[s.TokenHash] = s
 	a.saveSessionsLocked()
 	return s, nil
 }
@@ -442,13 +489,14 @@ func (a *authStore) Get(tok string) *Session {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	s, ok := a.sessions[tok]
+	key := sessionKey(tok)
+	s, ok := a.sessions[key]
 	if !ok {
 		return nil
 	}
 	now := time.Now()
 	if now.Sub(time.Unix(s.LastSeen, 0)) > a.idle {
-		delete(a.sessions, tok)
+		delete(a.sessions, key)
 		a.saveSessionsLocked()
 		return nil
 	}
@@ -467,7 +515,7 @@ func (a *authStore) Get(tok string) *Session {
 func (a *authStore) Logout(tok string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	delete(a.sessions, tok)
+	delete(a.sessions, sessionKey(tok))
 	a.saveSessionsLocked()
 }
 
@@ -488,15 +536,23 @@ func (a *authStore) Sessions(callerToken string) []SessionInfo {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := time.Now()
+	callerKey := ""
+	if callerToken != "" {
+		callerKey = sessionKey(callerToken)
+	}
 	out := make([]SessionInfo, 0, len(a.sessions))
-	for tok, s := range a.sessions {
+	for key, s := range a.sessions {
 		if now.Sub(time.Unix(s.LastSeen, 0)) > a.idle {
-			delete(a.sessions, tok)
+			delete(a.sessions, key)
 			continue
 		}
+		id := s.ID
+		if id == "" {
+			id = key[:min(6, len(key))]
+		}
 		info := SessionInfo{
-			ID: tok[:6], UserID: s.UserID, Username: s.Username, Role: s.Role,
-			IP: s.IP, Created: s.Created, LastSeen: s.LastSeen, Current: tok == callerToken,
+			ID: id, UserID: s.UserID, Username: s.Username, Role: s.Role,
+			IP: s.IP, Created: s.Created, LastSeen: s.LastSeen, Current: key == callerKey,
 		}
 		if u := a.findByID(s.UserID); u != nil {
 			info.Username = u.Username
@@ -520,15 +576,16 @@ func (a *authStore) Revoke(idPrefix string, caller *Session) (int, error) {
 	defer a.mu.Unlock()
 	removed := 0
 	denied := false
-	for tok, s := range a.sessions {
-		if !strings.HasPrefix(tok, idPrefix) {
+	for key, s := range a.sessions {
+		// 兼容旧 ID(纯 hash 前缀)与新 ID(token 前 6 位)
+		if !strings.HasPrefix(s.ID, idPrefix) && !strings.HasPrefix(key, idPrefix) {
 			continue
 		}
 		if !isAdmin && (caller == nil || s.UserID != caller.UserID) {
 			denied = true
 			continue
 		}
-		delete(a.sessions, tok)
+		delete(a.sessions, key)
 		removed++
 	}
 	if removed == 0 {

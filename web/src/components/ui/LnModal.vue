@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// 模态对话框:Teleport + 遮罩 + ESC 关闭;radius-xl 大圆角(DESIGN.md 弹层规范)。
-import { onBeforeUnmount, onMounted, watch } from 'vue'
+// 模态对话框:Teleport + 遮罩 + ESC 关闭 + Enter 触发主按钮;radius-xl 大圆角(DESIGN.md 弹层规范)。
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnIcon from './LnIcon.vue'
 
 const props = defineProps<{
@@ -11,12 +11,30 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:modelValue': [v: boolean] }>()
 
+const panelRef = ref<HTMLElement | null>(null)
+
 function close() {
   emit('update:modelValue', false)
 }
 
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && props.modelValue) close()
+  if (!props.modelValue) return
+  if (e.key === 'Escape') {
+    close()
+    return
+  }
+  // Enter = 确认:点一下底栏主按钮;按钮/多行文本自身聚焦时不代劳
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    const target = e.target as HTMLElement | null
+    if (target?.tagName === 'BUTTON' || target?.tagName === 'TEXTAREA') return
+    const btn = panelRef.value?.querySelector<HTMLButtonElement>(
+      '.ln-modal__foot .ln-btn--primary:not(:disabled), .ln-modal__foot .ln-btn--danger:not(:disabled)',
+    )
+    if (btn) {
+      e.preventDefault()
+      btn.click()
+    }
+  }
 }
 
 onMounted(() => window.addEventListener('keydown', onKey))
@@ -34,7 +52,7 @@ watch(
   <Teleport to="body">
     <Transition name="ln-modal">
       <div v-if="modelValue" class="ln-modal__mask" @click.self="close">
-        <div class="ln-modal__panel" :style="{ maxWidth: width ?? '480px' }" role="dialog" aria-modal="true">
+        <div ref="panelRef" class="ln-modal__panel" :style="{ maxWidth: width ?? '480px' }" role="dialog" aria-modal="true">
           <header v-if="title || $slots.header" class="ln-modal__head">
             <slot name="header">
               <h2 class="ln-modal__title">{{ title }}</h2>

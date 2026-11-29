@@ -142,8 +142,9 @@ async function removeEntry(vpath: string) {
   }
 }
 
-function coverThumb(entries: CollectionEntry[]): string {
-  const e = entries.find((x) => ['video', 'image'].includes(fileKind(x.name))) ?? entries[0]
+function coverThumb(entries: CollectionEntry[] | null | undefined): string {
+  const list = entries ?? []
+  const e = list.find((x) => ['video', 'image'].includes(fileKind(x.name))) ?? list[0]
   return e ? thumbUrl(e.vpath, 320) : ''
 }
 </script>
@@ -177,7 +178,7 @@ function coverThumb(entries: CollectionEntry[]): string {
           </div>
           <div class="ccard__label">
             <span class="ccard__name" :title="c.name">{{ c.name }}</span>
-            <span class="ccard__meta">{{ c.entries.length }} 项</span>
+            <span class="ccard__meta">{{ c.entries?.length ?? 0 }} 项</span>
           </div>
         </button>
       </div>
@@ -203,7 +204,7 @@ function coverThumb(entries: CollectionEntry[]): string {
           <button class="coll__iconbtn coll__iconbtn--danger" type="button" title="删除合集" @click="confirmDelete"><LnIcon name="trash" :size="15" /></button>
         </div>
         <div class="coll__tools">
-          <span class="coll__count">{{ active?.entries.length ?? 0 }} 项 · 解析出 {{ hits.length }} 个{{ mediaType === 'video' ? '视频' : mediaType === 'image' ? '图片' : '音频' }}</span>
+          <span class="coll__count">{{ active?.entries?.length ?? 0 }} 项 · 解析出 {{ hits.length }} 个{{ mediaType === 'video' ? '视频' : mediaType === 'image' ? '图片' : '音频' }}</span>
           <LnBtn variant="tonal" size="sm" :disabled="!hits.length" @click="playAll"><LnIcon name="play" :size="14" /> 播放全部</LnBtn>
           <LnBtn variant="ghost" size="sm" @click="showManage = !showManage">{{ showManage ? '完成管理' : '管理条目' }}</LnBtn>
         </div>
