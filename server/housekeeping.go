@@ -1,7 +1,11 @@
 package main
 
 import (
+	"io/fs"
 	"log"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -38,4 +42,69 @@ func (s *Server) runHousekeeping() {
 	if legacy, stale := s.cleanThumbCache(); legacy+stale > 0 {
 		log.Printf("缩略图缓存清理: 旧版明文 %d 个,长期未访问 %d 个", legacy, stale)
 	}
+	// 清理 24 小时没有活动的上传会话及其 .part 临时文件。
+	if s.uploads != nil {
+		if n := s.uploads.cleanupIdle(time.Now().Add(-24 * time.Hour)); n > 0 {
+			log.Printf("清理超时上传会话: %d 个", n)
+		}
+	}
+	// 清理各存储库中 7 天内没有任何修改的孤立 .part 文件(崩溃/强制关闭的残留)。
+	if n := s.cleanOrphanParts(7 * 24 * time.Hour); n > 0 {
+		log.Printf("清理孤立上传临时文件: %d 个", n)
+	}
+	// 定期压实索引 WAL,避免 -wal 文件无限增长;失败只记日志。
+	_ = s.checkpointIndex()
+}
+
+// cleanOrphanParts 遍历所有存储库根目录,删除修改时间早于 maxAge 的孤立 *.part 文件。
+// 遍历中的错误一律忽略,返回实际删除的文件数量。
+func (s *Server) cleanOrphanParts(maxAge time.Duration) int {
+	if s.cfg == nil {
+		return 0
+	}
+	cutoff := time.Now().Add(-maxAge)
+	removed := 0
+	for _, lib := range s.cfg.Libraries {
+		if strings.TrimSpace(lib.Path) == "" {
+			continue
+		}
+		_ = filepath.WalkDir(lib.Path, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() {
+				return nil
+			}
+			if !strings.EqualFold(filepath.Ext(path), ".part") {
+				return nil
+			}
+			info, statErr := d.Info()
+			if statErr != nil || info.ModTime().After(cutoff) {
+				return nil
+			}
+			if os.Remove(path) == nil {
+				removed++
+			}
+			return nil
+		})
+	}
+	return removed
+}
+
+// checkpointIndex 对索引数据库做 WAL 检查点与查询计划优化(失败只记录日志)。
+// database/sql 的连接池本身是并发安全的,这里不需要额外加 Index.mu。
+func (s *Server) checkpointIndex() error {
+	if s.index == nil {
+		return nil
+	}
+	var busy, logFrames, checkpointed int
+	if err := s.index.db.QueryRow(`PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &checkpointed); err != nil {
+		log.Printf("索引 WAL 检查点失败: %v", err)
+		return err
+	}
+	if _, err := s.index.db.Exec(`PRAGMA optimize`); err != nil {
+		log.Printf("索引 PRAGMA optimize 失败: %v", err)
+		return err
+	}
+	return nil
 }

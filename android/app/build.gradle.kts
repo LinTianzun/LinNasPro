@@ -34,8 +34,8 @@ android {
         applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 31
-        versionName = "1.8.22"
+        versionCode = 32
+        versionName = "1.8.23"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -53,7 +53,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
-            isShrinkResources = false
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

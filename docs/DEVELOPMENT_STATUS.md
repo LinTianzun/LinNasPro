@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.11.0 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.22（versionCode 31，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.4.0（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.12.0 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.8.23（versionCode 32，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 1.4.2（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -30,6 +30,7 @@
 
 ## 最近改动
 
+- 2026-11-29 **服务端 1.12.0 / Web 1.4.2 / Android 1.8.23（M29：阶段 C 服务端加固 + 阶段 D Android 小项）**：C1 优雅关闭 30s + IdleTimeout 120s、10MB×3 日志轮转、recoverPanic、上传会话 24h / 孤立 `.part` 7 天回收、WAL checkpoint + optimize；C2 `/ui/` gzip + ETag + nosniff、缩略图并发 2/单飞/失败缓存 5min、后台 IO 限流；C3 `X-Request-ID` + JSON 访问日志、安全响应头、`lockouts.json` 持久化、health `checks{index,ffmpeg,content,io}`；C4 `routes.go` 126 条路由表 + `route_test.go` 鉴权一致性校验。修复：播放器浮窗 `inset:auto !important` 覆盖内联定位导致不可见、音乐收藏星形改心形、`releaseDir` 支持 exe 位于 `release/` 时的 App 更新、保险箱面包屑识别不到箱内文件夹（新增 `lib/vaultPath.ts` + 6 例 Vitest）。Android：`isShrinkResources`、Coil 64MiB 磁盘缓存、主列表「移入保险箱」(1.8.23/vc32)。验证：`go vet`、`go test -count=1 ./...`、`build:embed`、Android 单测 + `assembleDebug`、`release.ps1 -AndroidOnly` 全绿。
 - 2026-11-29 **服务端 1.11.0 / Web 1.4.0 / Android 1.8.22（M28：阶段 B P1 + 回归修复）**：B1 `lib/hotkeys.ts` 统一快捷键——浏览（↑↓/Home/End/PgUp/PgDn、Shift 扩选、空格预览、`u/n/r/v`、`Alt+←`）、保险箱（↑↓/Enter/空格/Delete/Backspace/`u/n/m/l/e/d`）、播放器（`j/l/k/f/p/n/b/[/]`）、顶栏 `?` 帮助、对话框 Enter/Esc、Ctrl/Shift 单击多选，补 6 例键位单测；B2 `content_fts` FTS5（trigram + 触发器 + 老库自动 rebuild，≥3 字符 MATCH / <3 字符 LIKE）与 `content_fts_test.go`；B3 会话落盘只存 SHA-256（`Session.Token` 不落盘，旧格式自动迁移）；B4 媒体库每帧 80 项分批渲染 + `content-visibility:auto`（>200 项）。回归修复：空合集 `entries:null` 致整页空白、「加入合集」无反应、播放器浮窗 rect 越界不可见（`clampFloatRect`）、保险箱面包屑、音乐「加入歌单」选择器；Android 画中画取消后后台续播与 `onNewIntent` 切新片、用户角色分段选择。验证：`go test -count=1 ./...`、`go vet`、Vitest 61 例、`build:embed`、`go build`、Android 单测 + `assembleDebug` 全绿。
 - 2026-11-29 **服务端 1.10.0 / Web 1.3.0 / Android 1.8.21（M27：合集 + 媒体库排除 UI + 搜索/播放器/小窗优化）**：新增「合集」——把任意文件/文件夹加入命名合集集中观看，按账号保存（`DataDir/collections.json`）、多设备同步、多用户隔离，任意登录角色可管理自己的合集，解析时绕过 MediaHide。服务端 `collections.go`（CRUD + 条目增删 + 媒体解析 `MediaUnderPaths`）+ 路由 + 权限守卫 + 单测；Web 合集页 / 选择器 / 路由侧栏；Android `CollectionsActivity` + 设置与顶栏入口 + 行菜单/批量加入。全端补齐「不在媒体库展示」UI（Web/Android 行菜单切换 + 列表/网格 eye-off 徽标，Android 仅管理员）。Web 搜索文件名结果列表/网格切换（`search.viewMode`）+ 缩略图；Web 播放器可拖动可缩放浮窗（记忆位置尺寸）+ 浏览器 PiP。Android PiP 改用真实视频宽高比 + Android 12 自动进入/无缝缩放 + 返回键收小窗；保险箱等长列表弹窗内层改 `NestedScrollView` 修复不可滚动。验证：`go test ./...` + `go vet`、Vitest、`npm run build:embed`、`go build`、Android `:app:testDebugUnitTest` + `:app:assembleDebug` 全绿。
 - 2026-11-29 **服务端 1.9.1 / Web 1.2.1 / Android 1.8.20（保险箱旧数据接管 + 系统文件过滤 + 全端文件操作）**：启动时自动探测并接管旧版 `.linNasVault`（配置值 / 库根 / 盘符根 / DataDir 附近，**按数据量择优**，盘符根上的测试小容器不会再顶掉库内真实保险箱）；解锁时若当前密钥解不开保险箱内的 `.lvault`，自动在本机数据目录与各磁盘浅层寻找旧版 `vault.json`，用输入口令验证并接管（原配置备份 `vault.json.bak`），旧数据用原密码即可打开；浏览、索引、搜索、打包下载统一隐藏 `.linNasVault`、`$RECYCLE.BIN`、`System Volume Information`、`pagefile.sys` 等系统条目；新增保险箱 `rename / move / copy / info / zip` 接口（目录改名重算内部 token、旧 v1 容器补写加密名）；Web 保险箱改为站内播放/看图并补齐操作菜单、移入保险箱、拖拽移动；Android 点击查看、普通/ZIP 下载、重命名/移动/复制/详情/删除、拖入文件夹、移入保险箱；加密视频缩略图改用临时回环 HTTP（Range）喂 ffmpeg，修复 `moov` 在末尾时无缩略图。验证：`go test ./...`（含新增用例）、`go vet`、`npm run test`、`npm run build:embed`、`go build`、Android 单测与 `assembleDebug`。

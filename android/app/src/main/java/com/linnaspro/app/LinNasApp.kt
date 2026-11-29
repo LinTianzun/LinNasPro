@@ -4,11 +4,14 @@ import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.os.Bundle
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
 import java.io.PrintWriter
 import java.io.StringWriter
 
 /** 全局崩溃捕获:把堆栈写到 crash.txt 并弹出可复制的错误页,方便定位闪退。 */
-class LinNasProApp : Application() {
+class LinNasProApp : Application(), ImageLoaderFactory {
     companion object {
         var instance: LinNasProApp? = null
             private set
@@ -16,6 +19,17 @@ class LinNasProApp : Application() {
 
     /** 当前处于「已启动」状态的 Activity 数量;归零表示整个 App 都不可见了。 */
     private var startedActivities = 0
+
+    /** 全 App 共用的 Coil 图片加载器:磁盘缓存固定 64MiB,内存缓存保持 Coil 默认策略。 */
+    override fun newImageLoader(): ImageLoader =
+        ImageLoader.Builder(this)
+            .diskCache(
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("image_cache"))
+                    .maxSizeBytes(64L * 1024 * 1024)
+                    .build()
+            )
+            .build()
 
     override fun onCreate() {
         instance = this

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -66,168 +67,17 @@ func NewServer(cfg *Config) *Server {
 	}
 	s.vaultRoot = resolveVaultDir(cfg)
 
+	// /api 路由统一由 routes.go 的声明式表注册;Method 为空表示不限制方法。
 	api := http.NewServeMux()
-	api.HandleFunc("GET /api/health", s.handleHealth)
-	api.HandleFunc("GET /api/libs", s.handleListLibs)
-	api.HandleFunc("POST /api/libs", s.handleAddLib)
-	api.HandleFunc("DELETE /api/libs", s.handleRemoveLib)
-	api.HandleFunc("GET /api/disks", s.handleDisks)
-	// 总览仪表盘(所有登录角色可访问)
-	api.HandleFunc("GET /api/overview", s.handleOverview)
-	// 跨设备播放进度(按账号隔离,所有登录角色可读写自己的进度)
-	api.HandleFunc("GET /api/playback", s.handlePlaybackGet)
-	api.HandleFunc("POST /api/playback", s.handlePlaybackSet)
-	api.HandleFunc("GET /api/playback/recent", s.handlePlaybackRecent)
-	// 媒体合集(按账号隔离,所有登录角色可管理自己的合集)
-	api.HandleFunc("GET /api/collections", s.handleCollectionsList)
-	api.HandleFunc("POST /api/collections", s.handleCollectionsCreate)
-	api.HandleFunc("POST /api/collections/update", s.handleCollectionsUpdate)
-	api.HandleFunc("POST /api/collections/delete", s.handleCollectionsDelete)
-	api.HandleFunc("POST /api/collections/entries", s.handleCollectionsEntriesAdd)
-	api.HandleFunc("POST /api/collections/entries/remove", s.handleCollectionsEntriesRemove)
-	api.HandleFunc("GET /api/collections/media", s.handleCollectionsMedia)
-	// 存储空间分析:汇总 / 大文件 / 重复文件候选
-	api.HandleFunc("GET /api/storage/summary", s.handleStorageSummary)
-	api.HandleFunc("GET /api/storage/large", s.handleStorageLarge)
-	api.HandleFunc("POST /api/storage/duplicates/scan", s.handleStorageDupScan)
-	api.HandleFunc("GET /api/storage/duplicates", s.handleStorageDupStatus)
-	// 存储空间趋势(按小时快照)与物理磁盘健康(支持 ?lib=<库ID> 按存储库过滤)
-	api.HandleFunc("GET /api/storage/trend", s.handleStorageTrend)
-	api.HandleFunc("GET /api/disks/health", s.handleDisksHealth)
-	// 校验巡检(批次 2):快速/深度签名,单飞可取消,只报告不修改
-	api.HandleFunc("POST /api/storage/patrol/start", s.handlePatrolStart)
-	api.HandleFunc("GET /api/storage/patrol/status", s.handlePatrolStatus)
-	api.HandleFunc("POST /api/storage/patrol/cancel", s.handlePatrolCancel)
-	api.HandleFunc("GET /api/storage/patrol/last", s.handlePatrolLast)
-	// 自动整理(批次 4):规则 CRUD、预览、执行、撤销与作业历史(仅管理员)
-	api.HandleFunc("GET /api/organize/rules", s.handleOrganizeRules)
-	api.HandleFunc("POST /api/organize/rules", s.handleOrganizeRules)
-	api.HandleFunc("PUT /api/organize/rules", s.handleOrganizeRules)
-	api.HandleFunc("DELETE /api/organize/rules", s.handleOrganizeRuleDelete)
-	api.HandleFunc("POST /api/organize/preview", s.handleOrganizePreview)
-	api.HandleFunc("POST /api/organize/run", s.handleOrganizeRun)
-	api.HandleFunc("POST /api/organize/cancel", s.handleOrganizeCancel)
-	api.HandleFunc("GET /api/organize/status", s.handleOrganizeStatus)
-	api.HandleFunc("GET /api/organize/jobs", s.handleOrganizeJobs)
-	api.HandleFunc("POST /api/organize/undo", s.handleOrganizeUndo)
-	// 告警记录:列表与标记已读(任意登录角色,只影响已读状态)
-	api.HandleFunc("GET /api/alerts", s.handleAlerts)
-	api.HandleFunc("POST /api/alerts/ack", s.handleAlertsAck)
-	api.HandleFunc("GET /api/ls", s.handleList)
-	api.HandleFunc("GET /api/size", s.handleSize)
-	api.HandleFunc("GET /api/info", s.handleInfo)
-	api.HandleFunc("GET /api/subtitle", s.handleSubtitleList)
-	api.HandleFunc("GET /api/subtitle/content", s.handleSubtitleContent)
-	api.HandleFunc("GET /api/raw", s.handleRaw)
-	api.HandleFunc("GET /api/stream", s.handleStream)
-	api.HandleFunc("GET /api/thumb", s.handleThumb)
-	api.HandleFunc("GET /api/search", s.handleSearch)
-	api.HandleFunc("GET /api/search/content", s.handleSearchContent)
-	api.HandleFunc("GET /api/content/status", s.handleContentStatus)
-	api.HandleFunc("GET /api/media", s.handleMedia)
-	api.HandleFunc("GET /api/index/status", s.handleIndexStatus)
-	api.HandleFunc("POST /api/reindex", s.handleReindex)
-	api.HandleFunc("POST /api/index/refresh", s.handleIndexRefresh)
-	api.HandleFunc("POST /api/mkdir", s.handleMkdir)
-	api.HandleFunc("POST /api/rename", s.handleRename)
-	api.HandleFunc("POST /api/delete", s.handleDelete)
-	api.HandleFunc("POST /api/upload/init", s.handleUploadInit)
-	api.HandleFunc("GET /api/upload/status", s.handleUploadStatus)
-	api.HandleFunc("POST /api/upload/chunk", s.handleUploadChunk)
-	api.HandleFunc("POST /api/upload/complete", s.handleUploadComplete)
-	api.HandleFunc("POST /api/upload/abort", s.handleUploadAbort)
-
-	// 目录选择器 / 编辑存储库 / 文件移动复制
-	api.HandleFunc("GET /api/fs/dirs", s.handleFsDirs)
-	api.HandleFunc("POST /api/fs/mkdir", s.handleFsMkdir)
-	api.HandleFunc("POST /api/libs/update", s.handleLibUpdate)
-	api.HandleFunc("POST /api/libs/media-hide", s.handleMediaHide)
-	api.HandleFunc("POST /api/move", s.handleMove)
-	api.HandleFunc("POST /api/copy", s.handleCopy)
-
-	// 系统设置
-	api.HandleFunc("GET /api/settings", s.handleSettingsInfo)
-	api.HandleFunc("POST /api/settings", s.handleSettingsUpdate)
-
-	// 隐私保险箱(隐藏目录 + 密码门禁)
-	api.HandleFunc("GET /api/vault/status", s.handleVaultStatus)
-	api.HandleFunc("POST /api/vault/setup", s.handleVaultSetup)
-	api.HandleFunc("POST /api/vault/password", s.handleVaultChangePassword)
-	api.HandleFunc("POST /api/vault/unlock", s.handleVaultUnlock)
-	api.HandleFunc("POST /api/vault/lock", s.handleVaultLock)
-	api.HandleFunc("GET /api/vault/ls", s.handleVaultList)
-	api.HandleFunc("POST /api/vault/upload", s.handleVaultUpload)
-	api.HandleFunc("GET /api/vault/raw", s.handleVaultRaw)
-	api.HandleFunc("GET /api/vault/thumb", s.handleVaultThumb)
-	api.HandleFunc("POST /api/vault/delete", s.handleVaultDelete)
-	api.HandleFunc("POST /api/vault/mkdir", s.handleVaultMkdir)
-	api.HandleFunc("POST /api/vault/import", s.handleVaultImport)
-	api.HandleFunc("POST /api/vault/export", s.handleVaultExport)
-	api.HandleFunc("POST /api/vault/migrate", s.handleVaultMigrate)
-	api.HandleFunc("POST /api/vault/rename", s.handleVaultRename)
-	api.HandleFunc("POST /api/vault/move", s.handleVaultMove)
-	api.HandleFunc("POST /api/vault/copy", s.handleVaultCopy)
-	api.HandleFunc("POST /api/vault/info", s.handleVaultInfo)
-	api.HandleFunc("GET /api/vault/zip", s.handleVaultZip)
-
-	// 设备管理
-	api.HandleFunc("GET /api/devices", s.handleDevices)
-	api.HandleFunc("POST /api/devices/clear", s.handleDevicesClear)
-
-	// 安全:多用户 / 会话 / 操作日志 / 分享链接
-	api.HandleFunc("GET /api/auth/status", s.handleAuthStatus)
-	api.HandleFunc("POST /api/auth/login", s.handleAuthLogin)
-	api.HandleFunc("GET /api/auth/me", s.handleAuthMe)
-	api.HandleFunc("POST /api/auth/logout", s.handleAuthLogout)
-	api.HandleFunc("GET /api/auth/sessions", s.handleAuthSessions)
-	api.HandleFunc("POST /api/auth/revoke", s.handleAuthRevoke)
-	api.HandleFunc("GET /api/users", s.handleUsersList)
-	api.HandleFunc("POST /api/users", s.handleUsersCreate)
-	api.HandleFunc("DELETE /api/users", s.handleUsersDelete)
-	api.HandleFunc("POST /api/users/update", s.handleUsersUpdate)
-	api.HandleFunc("POST /api/users/password", s.handleUsersPassword)
-	api.HandleFunc("GET /api/audit", s.handleAuditList)
-	api.HandleFunc("POST /api/shares", s.handleSharesCreate)
-	api.HandleFunc("GET /api/shares", s.handleSharesList)
-	api.HandleFunc("DELETE /api/shares", s.handleSharesDelete)
-
-	// 远程访问(Tailscale)与开机自启
-	api.HandleFunc("GET /api/remote", s.handleRemoteInfo)
-	api.HandleFunc("POST /api/remote/serve", s.handleRemoteServe)
-	api.HandleFunc("GET /api/autostart", s.handleAutostartGet)
-	api.HandleFunc("POST /api/autostart", s.handleAutostartSet)
-
-	// 回收站
-	api.HandleFunc("GET /api/trash", s.handleTrashList)
-	api.HandleFunc("GET /api/trash/thumb", s.handleTrashThumb)
-	api.HandleFunc("POST /api/trash/restore", s.handleTrashRestore)
-	api.HandleFunc("POST /api/trash/delete", s.handleTrashDelete)
-	api.HandleFunc("POST /api/trash/empty", s.handleTrashEmpty)
-
-	// 维护(立即清理回收站/转码缓存,管理员)
-	api.HandleFunc("POST /api/maintenance/cleanup", s.handleMaintenanceCleanup)
-
-	// 打包下载(文件夹/多选 → zip 流)
-	api.HandleFunc("GET /api/zip", s.handleZip)
-
-	// Android 客户端在线更新(v1.8.0)
-	api.HandleFunc("GET /api/app/version", s.handleAppVersion)
-	api.HandleFunc("GET /api/app/apk", s.handleAppApk)
-
-	// Wake-on-LAN 网络唤醒
-	api.HandleFunc("GET /api/wol", s.handleWolList)
-	api.HandleFunc("POST /api/wol", s.handleWolAdd)
-	api.HandleFunc("DELETE /api/wol", s.handleWolDelete)
-	api.HandleFunc("POST /api/wol/send", s.handleWolSend)
-
-	// 移动热点(手机不在同一网络时,由电脑开热点让手机接入)
-	api.HandleFunc("GET /api/hotspot", s.handleHotspotStatus)
-	api.HandleFunc("POST /api/hotspot", s.handleHotspotAction)
-	// 任意文本二维码(热点 Wi-Fi 扫码加入等)
-	api.HandleFunc("GET /api/qr", s.handleQRText)
-	// 在服务端所在电脑打开系统设置页
-	api.HandleFunc("POST /api/system/open", s.handleOpenSettings)
-
+	for _, rt := range apiRoutes {
+		pattern := rt.Path
+		if rt.Method != "" {
+			pattern = rt.Method + " " + rt.Path
+		}
+		api.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			rt.Handler(s, w, r)
+		})
+	}
 	s.mux.Handle("/api/", s.withToken(s.auditLog(s.recordDevice(s.logRequests(api)))))
 	s.mux.Handle("/dav/", s.withWebDAVAuth(s.auditWebDAV(s.recordDevice(s.logRequests(http.HandlerFunc(s.handleWebDAV))))))
 	// 分享链接公开访问(免登录),更具体的路径优先于 /api/
@@ -238,7 +88,8 @@ func NewServer(cfg *Config) *Server {
 	s.mux.HandleFunc("GET /api/pair", s.handlePairInfo)
 	s.mux.HandleFunc("GET /api/pair/qr", s.handlePairQR)
 	s.mux.HandleFunc("GET /pair", s.handlePairPage)
-	s.mux.Handle("/ui/", uiCacheHeaders(http.StripPrefix("/ui/", http.FileServer(http.FS(uiFS)))))
+	// Web UI 由自定义 handler 直接服务:内容哈希 ETag + gzip + 显式 MIME。
+	s.mux.Handle("/ui/", newUIHandler(uiFS))
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
@@ -249,34 +100,94 @@ func NewServer(cfg *Config) *Server {
 	return s
 }
 
-// uiCacheHeaders 为 Web UI 设置缓存策略:Vite 构建产物(assets/ 下带内容哈希的
-// 文件名)可以长缓存 + immutable;index.html 必须每次协商,保证发版后立即生效。
-func uiCacheHeaders(next http.Handler) http.Handler {
+// Handler returns the root handler.
+// 最外层兜住 panic,并给所有路由(/api/、/ui/、/dav/、分享页等)统一加安全响应头。
+func (s *Server) Handler() http.Handler { return s.recoverPanic(s.securityHeaders(s.mux)) }
+
+// securityHeaders 为所有响应设置基础安全头;刻意不加 CSP,避免破坏 Web UI。
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/ui/assets/") {
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		} else {
-			w.Header().Set("Cache-Control", "no-cache")
-		}
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "SAMEORIGIN")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		next.ServeHTTP(w, r)
 	})
 }
 
-// Handler returns the root handler.
-func (s *Server) Handler() http.Handler { return s.mux }
+// panicResponseWriter 记录响应头是否已经写出,供 recoverPanic 判断能否补写 500。
+type panicResponseWriter struct {
+	http.ResponseWriter
+	wrote bool
+}
+
+func (w *panicResponseWriter) WriteHeader(code int) {
+	w.wrote = true
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *panicResponseWriter) Write(p []byte) (int, error) {
+	w.wrote = true
+	return w.ResponseWriter.Write(p)
+}
+
+func (w *panicResponseWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// recoverPanic 捕获处理链中的 panic:记录调用栈,未写响应头时返回 500 JSON。
+func (s *Server) recoverPanic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pw := &panicResponseWriter{ResponseWriter: w}
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("请求处理 panic: %s %s: %v\n%s", r.Method, r.URL.Path, rec, debug.Stack())
+				if pw.wrote {
+					return
+				}
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				w.WriteHeader(http.StatusInternalServerError)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": "服务内部错误"})
+			}
+		}()
+		next.ServeHTTP(pw, r)
+	})
+}
 
 // ListenAddr formats host:port for net.Listen.
 func (s *Server) ListenAddr() string {
 	return net.JoinHostPort(s.cfg.Host, strconv.Itoa(s.cfg.Port))
 }
 
+// logRequests 记录单行 JSON 访问日志,并保证每个请求都带 X-Request-ID
+// (客户端未提供时生成 16 位十六进制随机 ID),便于把一次请求的日志串起来。
 func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		rid := strings.TrimSpace(r.Header.Get("X-Request-ID"))
+		if rid == "" {
+			rid = randHex(8)
+			r.Header.Set("X-Request-ID", rid)
+		}
+		w.Header().Set("X-Request-ID", rid)
 		lrw := &loggingResponseWriter{ResponseWriter: w, status: 200}
 		next.ServeHTTP(lrw, r)
-		log.Printf("%s %s %d %s from %s", r.Method, r.URL.Path, lrw.status,
-			time.Since(start).Round(time.Millisecond), clientIP(r))
+		entry := map[string]any{
+			"time":      start.Format(time.RFC3339),
+			"requestId": rid,
+			"method":    r.Method,
+			"path":      r.URL.Path,
+			"status":    lrw.status,
+			"durMs":     time.Since(start).Milliseconds(),
+			"ip":        clientIP(r),
+			"user":      currentUserName(r),
+		}
+		if raw, err := json.Marshal(entry); err == nil {
+			log.Printf("%s", raw)
+		}
 	})
 }
 
@@ -300,7 +211,8 @@ func (w *loggingResponseWriter) WriteHeader(code int) {
 func (s *Server) withToken(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
-		if p == "/api/health" || p == "/api/auth/status" || p == "/api/auth/login" {
+		// 免 token 白名单由 routes.go 的 publicPaths 提供。
+		if publicPaths[p] {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -497,12 +409,44 @@ func (s *Server) excluded(lib *Library, abs string) bool {
 }
 
 // handleHealth returns basic service info.
+// checks 里的各项失败不会让顶层 ok 变 false,便于调用方区分「服务活着」与「依赖降级」。
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	checks := map[string]bool{
+		"index":   s.indexPing() == nil,
+		"ffmpeg":  findFFmpeg() != "",
+		"content": s.index != nil,
+		"io":      s.dataDirWritable(),
+	}
 	writeJSON(w, 200, map[string]any{
 		"ok":      true,
 		"version": Version,
 		"name":    s.cfg.DisplayName(),
+		"checks":  checks,
 	})
+}
+
+// indexPing 对索引数据库做一次轻量检查(未启用索引时视为不可用)。
+func (s *Server) indexPing() error {
+	if s.index == nil {
+		return os.ErrNotExist
+	}
+	return s.index.Ping()
+}
+
+// dataDirWritable 在数据目录写一个临时文件再删除,验证磁盘可写。
+func (s *Server) dataDirWritable() bool {
+	if s.cfg == nil || s.cfg.DataDir == "" {
+		return false
+	}
+	f, err := os.CreateTemp(s.cfg.DataDir, ".health-*")
+	if err != nil {
+		return false
+	}
+	name := f.Name()
+	_, werr := f.Write([]byte("ok"))
+	cerr := f.Close()
+	rerr := os.Remove(name)
+	return werr == nil && cerr == nil && rerr == nil
 }
 
 func (s *Server) handleListLibs(w http.ResponseWriter, r *http.Request) {

@@ -612,7 +612,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             actions += "删除" to { deleteConfirm(vp, e) }
             actions += "移动到…" to { showDirPicker { dest -> transferEntry(vp, dest, move = true) } }
             actions += "复制到…" to { showDirPicker { dest -> transferEntry(vp, dest, move = false) } }
-            if (!currentLibReadOnly()) actions += "移入保险箱" to { moveToVault(vp) }
+            if (!e.isDir && !currentLibReadOnly()) actions += "移入保险箱" to { moveToVault(vp) }
             actions += "分享链接…" to {
                 startActivity(Intent(this, SharesActivity::class.java).apply {
                     putExtra(SharesActivity.EXTRA_INITIAL_VPATH, vp)
@@ -1881,37 +1881,19 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     /**
-     * 「移入保险箱」:保险箱已解锁时直接导入;否则先输入密码换 token,
-     * 复用 VaultActivity 的进程内会话(VaultSession)保存解锁状态。
+     * 「移入保险箱」:先确认,再复用已解锁的保险箱会话导入,
+     * 未解锁时只提示先解锁,不自动弹出密码框。
      */
     private fun moveToVault(vp: String) {
-        val token = VaultSession.token()
-        if (!token.isNullOrBlank()) { importToVault(token, vp); return }
-        val sheet = Sheet(this, "移入保险箱", "输入保险箱密码后,该文件将从存储库移入保险箱并加密保存。")
-        sheet.input(
-            "保险箱密码",
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
-        )
-        sheet.primary("解锁并移入") {
-            val pw = sheet.value()
-            if (pw.isBlank()) {
-                sheet.inputView(0)?.error = "请输入密码"
+        val sheet = Sheet(this, "移入保险箱", "文件将被加密移动到保险箱,并从当前存储库移除。确认继续?")
+        sheet.primary("确认移入") {
+            sheet.dismiss()
+            val token = VaultSession.token()
+            if (token.isNullOrBlank()) {
+                toast("请先解锁保险箱")
                 return@primary
             }
-            lifecycleScope.launch {
-                try {
-                    val tok = withContext(Dispatchers.IO) { client.vaultUnlock(pw) }
-                    if (tok.isBlank()) {
-                        sheet.inputView(0)?.error = "密码错误"
-                        return@launch
-                    }
-                    VaultSession.unlock(this@MainActivity, tok)
-                    sheet.dismiss()
-                    importToVault(tok, vp)
-                } catch (e: Exception) {
-                    toast("解锁失败: ${e.message}")
-                }
-            }
+            importToVault(token, vp)
         }
         sheet.tonal("取消") { sheet.dismiss() }
         sheet.show()
@@ -1920,7 +1902,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun importToVault(token: String, vp: String) {
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) { client.vaultImport(token, listOf(vp), "") }
+                val resp = withContext(Dispatchers.IO) { client.vaultImport(token, listOf(vp), "") }
+                val errors = resp.optJSONArray("errors")
+                if (!resp.optBoolean("ok", true) || (errors != null && errors.length() > 0)) {
+                    val reason = errors?.optString(0).orEmpty().ifBlank { "未知错误" }
+                    toast("移入失败: $reason")
+                    return@launch
+                }
                 toast("已移入保险箱")
                 loadDir()
             } catch (e: Exception) {

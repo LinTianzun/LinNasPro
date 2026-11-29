@@ -112,6 +112,28 @@ func (us *uploadSessionStore) remove(sess *uploadSession) {
 	}
 }
 
+// cleanupIdle 移除 StartedAt 早于 cutoff 的上传会话,并尽力删除对应的 .part 临时文件。
+// 返回被清理的会话数量。StartedAt 创建后不再修改,可直接在锁内读取。
+func (us *uploadSessionStore) cleanupIdle(cutoff time.Time) int {
+	us.mu.Lock()
+	var stale []*uploadSession
+	for id, sess := range us.sessions {
+		if sess.StartedAt < cutoff.Unix() {
+			stale = append(stale, sess)
+			delete(us.sessions, id)
+		}
+	}
+	us.mu.Unlock()
+
+	removed := 0
+	for _, sess := range stale {
+		// 删除临时文件是「尽力而为」,失败(如已被完成上传改名)不影响会话清理。
+		_ = os.Remove(sess.DestAbs + ".part")
+		removed++
+	}
+	return removed
+}
+
 // ---- handlers ----
 
 // handleUploadInit creates an upload session.

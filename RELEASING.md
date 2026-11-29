@@ -6,9 +6,9 @@
 
 | 组件 | 当前版本 | 版本号维护位置 |
 |---|---:|---|
-| Windows 服务端 | 1.11.0 | `server/config.go`（`Version`） |
-| Android 客户端 | 1.8.22，`versionCode` 为 31 | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.4.0（Vue 3 版，已切换为内嵌 UI） | `web/package.json` |
+| Windows 服务端 | 1.12.0 | `server/config.go`（`Version`） |
+| Android 客户端 | 1.8.23，`versionCode` 为 32 | `android/app/build.gradle.kts` |
+| Web 管理端 | 1.4.2（Vue 3 版，已切换为内嵌 UI） | `web/package.json` |
 
 发布前先更新对应组件的版本号。每次发布新的 Android APK 时，`versionCode` 必须递增。请同步更新对应组件的 README 和 `PLAN.md`；各组件版本号互不关联，不要根据其中一个推算另一个。
 
@@ -91,7 +91,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bundle-portable.ps
 
 # 也可显式指定路径 / 输出名 / 覆盖
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bundle-portable.ps1 `
-  -ServerExe .\release\linNasPro-server-1.11.0-windows-amd64.exe `
+  -ServerExe .\release\linNasPro-server-1.12.0-windows-amd64.exe `
   -FfmpegPath "C:\path\to\ffmpeg.exe" `
   -OutZip .\release\linNasPro-portable.zip -Overwrite
 ```
@@ -162,8 +162,8 @@ git push origin v1.8.12
 - 对照产物与校验和文件，例如：
 
   ```powershell
-  Get-FileHash .\release\linNasPro-server-1.11.0-windows-amd64.exe -Algorithm SHA256
-  Get-Content .\release\linNasPro-server-1.11.0-windows-amd64.exe.sha256
+  Get-FileHash .\release\linNasPro-server-1.12.0-windows-amd64.exe -Algorithm SHA256
+  Get-Content .\release\linNasPro-server-1.12.0-windows-amd64.exe.sha256
   ```
 
 - 替换现有服务端前，先停止服务并备份 `linnas-data`。保留历史版本产物；不同内容不要复用同一个版本号。

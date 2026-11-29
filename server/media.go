@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -148,48 +149,15 @@ func (s *Server) serveThumbAbs(w http.ResponseWriter, r *http.Request, abs strin
 	out := filepath.Join(thumbDir, fmt.Sprintf("%d_%d.jpg", width, info.ModTime().UnixNano()))
 
 	if _, err := os.Stat(out); err != nil {
-		tmp := out + "." + strconv.FormatInt(info.ModTime().UnixNano(), 36) + ".tmp.jpg"
-		args := []string{"-v", "error", "-nostdin"}
-		if isVideoExt(ext) {
-			args = append(args, "-ss", "00:00:02")
-		}
-		args = append(args,
-			"-i", abs,
-			"-frames:v", "1",
-			"-vf", fmt.Sprintf("scale=%d:-2", width),
-			"-q:v", "4",
-			"-f", "image2",
-			"-y", tmp,
-		)
-		cmd := exec.Command(ff, args...)
-		cmd.SysProcAttr = hiddenProcAttr()
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		if runErr := cmd.Run(); runErr != nil {
-			// 视频首帧在 2s 处可能取不到(短片),退回 0s 再试一次
-			if isVideoExt(ext) {
-				args2 := []string{"-v", "error", "-nostdin", "-i", abs,
-					"-frames:v", "1", "-vf", fmt.Sprintf("scale=%d:-2", width),
-					"-q:v", "4", "-f", "image2", "-y", tmp}
-				cmd2 := exec.Command(ff, args2...)
-				cmd2.SysProcAttr = hiddenProcAttr()
-				if err2 := cmd2.Run(); err2 != nil {
-					_ = os.Remove(tmp)
-					writeErr(w, 500, "生成缩略图失败: "+strings.TrimSpace(stderr.String()))
-					return
-				}
-			} else {
-				_ = os.Remove(tmp)
-				writeErr(w, 500, "生成缩略图失败: "+strings.TrimSpace(stderr.String()))
-				return
-			}
-		}
-		if st, err := os.Stat(tmp); err != nil || st.Size() == 0 {
-			_ = os.Remove(tmp)
-			writeErr(w, 500, "缩略图生成失败")
+		// 缓存缺失时才进入调度器:同一输出文件并发只生成一次、全局并发受限,
+		// 失败结果缓存 5 分钟,避免反复拉起 ffmpeg。
+		genErr := generateThumbOnce(out, func() error {
+			return generateThumbFile(ff, abs, out, ext, width, info.ModTime().UnixNano())
+		})
+		if genErr != nil {
+			writeErr(w, 500, genErr.Error())
 			return
 		}
-		_ = os.Rename(tmp, out)
 	}
 
 	f, err := os.Open(out)
@@ -202,6 +170,60 @@ func (s *Server) serveThumbAbs(w http.ResponseWriter, r *http.Request, abs strin
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	st, _ := f.Stat()
 	http.ServeContent(w, r, filepath.Base(out), st.ModTime(), f)
+}
+
+// generateThumbFile 调用 ffmpeg 生成一张缩略图并原子替换到 out。
+// 生成失败时清理半成品临时文件,返回可直接展示给用户的错误文案。
+func generateThumbFile(ff, abs, out, ext string, width int, modNano int64) error {
+	tmp := out + "." + strconv.FormatInt(modNano, 36) + ".tmp.jpg"
+	args := []string{"-v", "error", "-nostdin"}
+	if isVideoExt(ext) {
+		args = append(args, "-ss", "00:00:02")
+	}
+	args = append(args,
+		"-i", abs,
+		"-frames:v", "1",
+		"-vf", fmt.Sprintf("scale=%d:-2", width),
+		"-q:v", "4",
+		"-f", "image2",
+		"-y", tmp,
+	)
+	cmd := exec.Command(ff, args...)
+	cmd.SysProcAttr = hiddenProcAttr()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if runErr := cmd.Run(); runErr != nil {
+		// 视频首帧在 2s 处可能取不到(短片),退回 0s 再试一次
+		if isVideoExt(ext) {
+			args2 := []string{"-v", "error", "-nostdin", "-i", abs,
+				"-frames:v", "1", "-vf", fmt.Sprintf("scale=%d:-2", width),
+				"-q:v", "4", "-f", "image2", "-y", tmp}
+			cmd2 := exec.Command(ff, args2...)
+			cmd2.SysProcAttr = hiddenProcAttr()
+			var stderr2 bytes.Buffer
+			cmd2.Stderr = &stderr2
+			if err2 := cmd2.Run(); err2 != nil {
+				_ = os.Remove(tmp)
+				msg := strings.TrimSpace(stderr.String())
+				if m := strings.TrimSpace(stderr2.String()); m != "" {
+					msg = m
+				}
+				return errors.New("生成缩略图失败: " + msg)
+			}
+		} else {
+			_ = os.Remove(tmp)
+			return errors.New("生成缩略图失败: " + strings.TrimSpace(stderr.String()))
+		}
+	}
+	if st, err := os.Stat(tmp); err != nil || st.Size() == 0 {
+		_ = os.Remove(tmp)
+		return errors.New("缩略图生成失败")
+	}
+	if err := os.Rename(tmp, out); err != nil {
+		_ = os.Remove(tmp)
+		return errors.New("缩略图生成失败")
+	}
+	return nil
 }
 
 // thumbCacheDir 按源文件路径哈希分目录,便于删除/移动文件时整目录清理,

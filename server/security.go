@@ -122,6 +122,7 @@ type authStore struct {
 	fails       map[string]*bruteState
 	path        string
 	sessPath    string
+	lockPath    string
 	sessSavedAt int64 // 上次把会话落盘的时间(Unix 秒),用于限流写盘
 	idle        time.Duration
 }
@@ -132,6 +133,7 @@ func newAuthStore(dataDir string, idleMinutes int) *authStore {
 		fails:    map[string]*bruteState{},
 		path:     filepath.Join(dataDir, "users.json"),
 		sessPath: filepath.Join(dataDir, "sessions.json"),
+		lockPath: filepath.Join(dataDir, "lockouts.json"),
 	}
 	if idleMinutes <= 0 {
 		idleMinutes = 30
@@ -139,6 +141,7 @@ func newAuthStore(dataDir string, idleMinutes int) *authStore {
 	a.idle = time.Duration(idleMinutes) * time.Minute
 	a.load()
 	a.loadSessions()
+	a.loadLockouts()
 	return a
 }
 
@@ -159,6 +162,68 @@ func (a *authStore) saveLocked() error {
 		return err
 	}
 	return os.WriteFile(a.path, raw, 0o600)
+}
+
+// lockoutEntry 是 lockouts.json 里的一条「用户名 + IP」失败/锁定记录。
+type lockoutEntry struct {
+	Key       string `json:"key"`
+	Fails     int    `json:"fails"`
+	LockUntil int64  `json:"lockUntil"` // Unix 秒;0 表示未锁定
+	Last      int64  `json:"last"`      // 最后一次失败的 Unix 秒
+}
+
+type lockoutsDoc struct {
+	Lockouts []lockoutEntry `json:"lockouts"`
+}
+
+// loadLockouts 在启动时恢复登录失败计数与锁定状态,避免重启即可绕过防爆破。
+// 已过期且 fails=0 的记录没有意义,直接丢弃。
+func (a *authStore) loadLockouts() {
+	raw, err := os.ReadFile(a.lockPath)
+	if err != nil {
+		return
+	}
+	var doc lockoutsDoc
+	if json.Unmarshal(raw, &doc) != nil {
+		return
+	}
+	now := time.Now().Unix()
+	for _, e := range doc.Lockouts {
+		if e.Key == "" {
+			continue
+		}
+		if e.Fails == 0 && e.LockUntil <= now {
+			continue
+		}
+		st := &bruteState{fails: e.Fails}
+		if e.LockUntil > 0 {
+			st.lockUntil = time.Unix(e.LockUntil, 0)
+		}
+		if e.Last > 0 {
+			st.last = time.Unix(e.Last, 0)
+		}
+		a.fails[e.Key] = st
+	}
+}
+
+// saveLockoutsLocked 把当前失败/锁定状态写盘(调用方需持有 a.mu)。忽略写盘错误。
+func (a *authStore) saveLockoutsLocked() {
+	if a.lockPath == "" {
+		return
+	}
+	list := make([]lockoutEntry, 0, len(a.fails))
+	for key, st := range a.fails {
+		e := lockoutEntry{Key: key, Fails: st.fails, Last: st.last.Unix()}
+		if !st.lockUntil.IsZero() {
+			e.LockUntil = st.lockUntil.Unix()
+		}
+		list = append(list, e)
+	}
+	raw, err := json.MarshalIndent(lockoutsDoc{Lockouts: list}, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(a.lockPath, raw, 0o600)
 }
 
 // loadSessions 把上次运行时的会话读回内存,让服务重启后客户端不必重新登录。
@@ -404,7 +469,10 @@ func (a *authStore) Login(username, pw, ip string) (*Session, error) {
 		}
 		return nil, fmt.Errorf("用户名或密码错误")
 	}
-	delete(a.fails, key)
+	if _, existed := a.fails[key]; existed {
+		delete(a.fails, key)
+		a.saveLockoutsLocked()
+	}
 	s.Token = randHex(24)
 	s.TokenHash = sessionKey(s.Token)
 	s.ID = s.Token[:6]
@@ -429,7 +497,10 @@ func (a *authStore) Authenticate(username, pw, ip string) (*Session, bool) {
 		a.noteFailLocked(key)
 		return nil, false
 	}
-	delete(a.fails, key)
+	if _, existed := a.fails[key]; existed {
+		delete(a.fails, key)
+		a.saveLockoutsLocked()
+	}
 	return s, true
 }
 
@@ -462,6 +533,8 @@ func (a *authStore) noteFailLocked(key string) {
 		}
 		st.lockUntil = now.Add(lock)
 	}
+	// 失败计数/锁定状态变化后落盘,重启后仍能阻止继续爆破。
+	a.saveLockoutsLocked()
 }
 
 // LockRemaining 返回某「用户名 + IP」还要等多少秒才能再试(0 = 未锁定)。

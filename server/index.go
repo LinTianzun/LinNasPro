@@ -165,6 +165,12 @@ func (ix *Index) lastScanText() string {
 
 func (ix *Index) Close() error { return ix.db.Close() }
 
+// Ping 对索引数据库执行一次轻量查询,供健康检查使用。
+func (ix *Index) Ping() error {
+	var one int
+	return ix.db.QueryRow(`SELECT 1`).Scan(&one)
+}
+
 // refreshCount recomputes non-dir file count.
 func (ix *Index) refreshCount() error {
 	var n int
@@ -413,31 +419,37 @@ func (ix *Index) scanLib(cfg *Config, lib Library, vaultDir string) error {
 		if p == filepath.Clean(lib.Path) {
 			return nil
 		}
-		vpath := VirtualPath(&lib, p)
-		parentV := DirVirtual(vpath)
-		info, ierr := d.Info()
-		if ierr != nil {
-			return ierr
-		}
-		size := info.Size()
-		mt := info.ModTime().Unix()
-		kind := "other"
-		if d.IsDir() {
-			kind = "dir"
-		} else {
-			kind = kindForExt(fileExt(p))
-		}
-		batch = append(batch, row{vpath, parentV, d.Name(), kind, d.IsDir(), size, mt})
-		count++
-		if len(batch) >= 2000 {
-			if err := flush(); err != nil {
-				return err
+		var perr error
+		// 单个条目的元数据读取走后台 IO 限流,避免后台扫描抢满磁盘。
+		withBGIO(func() {
+			vpath := VirtualPath(&lib, p)
+			parentV := DirVirtual(vpath)
+			info, ierr := d.Info()
+			if ierr != nil {
+				perr = ierr
+				return
 			}
-			ix.mu.Lock()
-			ix.scanNote = fmt.Sprintf("扫描 %s: 已处理 %d…", lib.Name, count)
-			ix.mu.Unlock()
-		}
-		return nil
+			size := info.Size()
+			mt := info.ModTime().Unix()
+			kind := "other"
+			if d.IsDir() {
+				kind = "dir"
+			} else {
+				kind = kindForExt(fileExt(p))
+			}
+			batch = append(batch, row{vpath, parentV, d.Name(), kind, d.IsDir(), size, mt})
+			count++
+			if len(batch) >= 2000 {
+				if err := flush(); err != nil {
+					perr = err
+					return
+				}
+				ix.mu.Lock()
+				ix.scanNote = fmt.Sprintf("扫描 %s: 已处理 %d…", lib.Name, count)
+				ix.mu.Unlock()
+			}
+		})
+		return perr
 	})
 	if walkErr != nil {
 		return walkErr
@@ -681,23 +693,28 @@ func (ix *Index) insertSubtree(cfg *Config, lib *Library, vaultDir, abs string) 
 			}
 			return nil
 		}
-		pi, ierr := d.Info()
-		if ierr != nil {
-			return ierr
-		}
-		vpath := VirtualPath(lib, p)
-		kind := "other"
-		id := 0
-		if d.IsDir() {
-			kind = "dir"
-			id = 1
-		} else {
-			kind = kindForExt(fileExt(p))
-		}
-		if _, err := stmt.Exec(lib.ID, vpath, DirVirtual(vpath), d.Name(), id, pi.Size(), pi.ModTime().Unix(), kind); err != nil {
-			return err
-		}
-		return nil
+		var perr error
+		// 单文件/单目录的 upsert 走后台 IO 限流。
+		withBGIO(func() {
+			pi, ierr := d.Info()
+			if ierr != nil {
+				perr = ierr
+				return
+			}
+			vpath := VirtualPath(lib, p)
+			kind := "other"
+			id := 0
+			if d.IsDir() {
+				kind = "dir"
+				id = 1
+			} else {
+				kind = kindForExt(fileExt(p))
+			}
+			if _, err := stmt.Exec(lib.ID, vpath, DirVirtual(vpath), d.Name(), id, pi.Size(), pi.ModTime().Unix(), kind); err != nil {
+				perr = err
+			}
+		})
+		return perr
 	})
 	if walkErr != nil {
 		return walkErr
@@ -793,22 +810,27 @@ func (ix *Index) ReconcileLib(cfg *Config, lib Library) error {
 		if p == filepath.Clean(lib.Path) {
 			return nil
 		}
-		info, ierr := d.Info()
-		if ierr != nil {
-			return ierr
-		}
-		vpath := VirtualPath(&lib, p)
-		kind := "other"
-		if d.IsDir() {
-			kind = "dir"
-		} else {
-			kind = kindForExt(fileExt(p))
-		}
-		disk[vpath] = reconcileRow{
-			path: vpath, parent: DirVirtual(vpath), name: d.Name(), kind: kind,
-			isDir: d.IsDir(), size: info.Size(), modTime: info.ModTime().Unix(),
-		}
-		return nil
+		var perr error
+		// 对账逐文件读取元数据,同样纳入后台 IO 限流。
+		withBGIO(func() {
+			info, ierr := d.Info()
+			if ierr != nil {
+				perr = ierr
+				return
+			}
+			vpath := VirtualPath(&lib, p)
+			kind := "other"
+			if d.IsDir() {
+				kind = "dir"
+			} else {
+				kind = kindForExt(fileExt(p))
+			}
+			disk[vpath] = reconcileRow{
+				path: vpath, parent: DirVirtual(vpath), name: d.Name(), kind: kind,
+				isDir: d.IsDir(), size: info.Size(), modTime: info.ModTime().Unix(),
+			}
+		})
+		return perr
 	})
 	if walkErr != nil {
 		return walkErr

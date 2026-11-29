@@ -396,7 +396,7 @@ const currentSize = computed(() => {
               type="button"
               :title="music.isFav(h.path) ? '取消收藏' : '收藏'"
               @click.stop="music.toggleFav(h.path)"
-            >{{ music.isFav(h.path) ? '★' : '☆' }}</button>
+            >{{ music.isFav(h.path) ? '♥' : '♡' }}</button>
           </div>
         </div>
       </LnCard>

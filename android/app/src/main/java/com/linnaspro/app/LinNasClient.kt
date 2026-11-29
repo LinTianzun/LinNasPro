@@ -594,12 +594,11 @@ class LinNasProClient {
         post("/api/vault/delete", JSONObject().put("names", JSONArray(names)).toString(), mapOf("vt" to vt))
     }
 
-    /** 保险箱导入:把存储库里的文件/文件夹移入保险箱(dest 为保险箱内相对目录,""=根)。 */
-    fun vaultImport(vt: String, vpaths: List<String>, dest: String = "") {
-        post("/api/vault/import",
+    /** 保险箱导入:把存储库里的文件/文件夹移入保险箱(dest 为保险箱内相对目录,""=根),返回 {ok,count,errors}。 */
+    fun vaultImport(vt: String, vpaths: List<String>, dest: String = ""): JSONObject =
+        JSONObject(post("/api/vault/import",
             JSONObject().put("vpaths", JSONArray(vpaths)).put("dest", dest).toString(),
-            mapOf("vt" to vt))
-    }
+            mapOf("vt" to vt)))
 
     /** 保险箱导出:移出到存储库目录(dest 为虚拟路径)。 */
     fun vaultExport(vt: String, names: List<String>, dest: String) {

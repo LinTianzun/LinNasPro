@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"fmt"
 	"io"
@@ -155,11 +156,11 @@ func main() {
 	}
 
 	// 双击启动时控制台已隐藏,把日志同时写进 dataDir/linnas.log,便于排查。
+	// 文件按 10MB 轮转,最多保留 3 个备份,避免长期运行把磁盘写满。
 	if quietLaunch {
-		if lf, lerr := os.OpenFile(filepath.Join(dataDir, "linnas.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); lerr == nil {
-			log.SetOutput(io.MultiWriter(lf))
-			log.Printf("===== %s 启动 (pid %d) =====", Version, os.Getpid())
-		}
+		rw := newRotatingWriter(filepath.Join(dataDir, "linnas.log"), 10<<20, 3)
+		log.SetOutput(io.MultiWriter(rw))
+		log.Printf("===== %s 启动 (pid %d) =====", Version, os.Getpid())
 	}
 
 	// LINNAS_NO_AUTOSTART=1 跳过自启迁移与自愈:供并行体验/副实例使用,
@@ -267,6 +268,7 @@ func main() {
 		Addr:              addr,
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	ln, err := net.Listen("tcp", addr)
@@ -328,13 +330,28 @@ func main() {
 		})
 		<-shutdown
 		log.Printf("正在关闭...")
-		_ = httpSrv.Close()
+		shutdownHTTP(httpSrv)
 		return
 	}
 
 	<-stop
 	log.Printf("正在关闭...")
-	_ = httpSrv.Close()
+	shutdownHTTP(httpSrv)
+}
+
+// shutdownHTTP 优雅关闭 HTTP 服务:最多等待 30 秒让在途请求完成,
+// 超时或失败时再强制关闭,保证进程能正常退出。
+func shutdownHTTP(srv *http.Server) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Printf("HTTP 优雅关闭失败: %v,改为强制关闭", err)
+		if closeErr := srv.Close(); closeErr != nil {
+			log.Printf("HTTP 强制关闭失败: %v", closeErr)
+		}
+		return
+	}
+	log.Printf("HTTP 服务已关闭")
 }
 
 // localIPs lists non-loopback IPv4 addresses of this machine.

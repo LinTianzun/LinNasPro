@@ -6,6 +6,16 @@
 
 格式参考 Keep a Changelog；日期为本地时间（Asia/Shanghai）。
 
+## 服务端 1.12.0 / Web 1.4.2 / Android 1.8.23（2026-11-29）
+
+- **稳定性（C1）**：HTTP 服务增加 120s `IdleTimeout`，退出统一走 30s 优雅关闭；`linnas.log` 改为 10MB×3 自动轮转；新增全局 `recoverPanic`（记录堆栈并返回 500 JSON）；上传会话 24h 未活动自动回收、孤立 `*.part` 超过 7 天清理；维护任务增加 `wal_checkpoint(TRUNCATE)` + `PRAGMA optimize`。
+- **传输性能（C2）**：`/ui/` 改为自定义处理器（内容哈希 ETag、`If-None-Match` 304、gzip、`Vary`、`nosniff`、显式 MIME、assets 长缓存 / index 不缓存）；缩略图生成加调度器（并发 2、同 key 单飞、失败缓存 5 分钟）；内容抽取 / 索引 / 对账 / 巡检接入后台 IO 限流（并发 2）。
+- **安全与可观测（C3）**：所有响应的 `X-Request-ID` 与单行 JSON 访问日志；统一安全响应头（nosniff / SAMEORIGIN / Referrer-Policy / Permissions-Policy）；登录锁定持久化到 `lockouts.json`；`/api/health` 增加 `checks{index,ffmpeg,content,io}` 细分状态。
+- **治理（C4）**：新增 `routes.go` 声明式路由表（126 条，含 public/user/admin 分类），`withToken` 白名单改为引用 `publicPaths`；`route_test.go` 校验路由唯一性、分类与鉴权白名单一致性，防止新增接口漏守卫。
+- **修复**：Web 播放器浮窗仍不可见（`.pl__wrap--float` 的 `inset:auto !important` 覆盖内联 `left/top`，退回文档流静态位置）——改为非 important 的 `inset/right/bottom: auto`；音乐歌曲收藏图标由五角星改为心形（♥/♡）；App 内更新失败（服务端 exe 位于 `release/` 时 `releaseDir` 只找 `release/release`，`/api/app/version` 404）——新增 exe 同级目录候选并按是否含版本清单/APK 选取；保险箱面包屑识别不到箱内文件夹（路径拼接缺少分隔符，一级文件夹被拼成 `/va`）——统一 `/v/...` 虚拟路径与相对根路径互转。
+- **Android（D）**：release 开启 `isShrinkResources`；Coil 增加 64MiB 磁盘图片缓存；主文件列表新增「移入保险箱」（确认后导入，未解锁时提示先解锁）。
+- **版本**：服务端 1.12.0、Web 1.4.2、Android 1.8.23（versionCode 32）。
+
 ## 服务端 1.11.0 / Web 1.4.0 / Android 1.8.22（2026-11-29）
 
 - **Web 键盘与多选（阶段 B1）**：新增 `useHotkeys` 组合式函数统一注册窗口快捷键。文件浏览支持 ↑↓ 移动光标、Home / End、PgUp / PgDn 翻页、Shift 扩选、空格预览、`u/n/r/v`、`Alt+←`；保险箱支持 ↑↓ / Enter / 空格 / Delete / Backspace / `u/n/m/l/e/d`；播放器新增 `j/l/k/f/p/n/b/[`/`]`；顶栏 `?` 打开快捷键帮助；所有对话框 Enter 确认 / Esc 取消；Ctrl / Shift 单击多选。新增 `lib/hotkeys.ts` 与 6 个键位映射单测。

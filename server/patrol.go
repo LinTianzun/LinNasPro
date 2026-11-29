@@ -369,11 +369,14 @@ func (s *Server) patrolOnce(mode, libID string, cancel <-chan struct{}, onProgre
 		actualSize := info.Size()
 		actualMod := info.ModTime().Unix()
 		var sig string
-		if mode == "deep" {
-			sig, err = deepSig(abs, cancel)
-		} else {
-			sig, err = quickSig(abs, actualSize)
-		}
+		// 签名计算会读取文件内容(深度模式读全文件),纳入后台 IO 限流。
+		withBGIO(func() {
+			if mode == "deep" {
+				sig, err = deepSig(abs, cancel)
+			} else {
+				sig, err = quickSig(abs, actualSize)
+			}
+		})
 		if err != nil {
 			if errors.Is(err, errPatrolCancelled) {
 				res.Cancelled = true

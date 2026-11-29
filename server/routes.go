@@ -1,0 +1,205 @@
+package main
+
+import "net/http"
+
+// routeAccess 描述一条路由的预期访问级别。它只用于声明与回归测试
+// (见 route_test.go),真正的鉴权仍由 withToken / authorize 决定,
+// 避免把「路由表」当成第二套权限实现而出现两处不一致。
+type routeAccess int
+
+const (
+	// accessPublic 免 token(健康检查、登录状态、登录)。
+	accessPublic routeAccess = iota
+	// accessUser 任意已登录角色(admin/user/viewer)可访问的读写接口。
+	accessUser
+	// accessAdmin 仅管理员可访问。
+	accessAdmin
+)
+
+// apiRoute 是挂在 /api 子 mux 上的一条路由。
+// Method 为空表示不限制方法(沿用旧版 HandleFunc("/path") 的语义);
+// Path 是子 mux 上注册的完整模式:因为 /api/ 前缀包装没有 StripPrefix,
+// 子 mux 看到的仍是 "/api/..." 全路径。
+// Handler 直接写方法表达式(如 (*Server).handleHealth),注册时再绑定到具体 Server。
+type apiRoute struct {
+	Method  string
+	Path    string
+	Access  routeAccess
+	Handler func(*Server, http.ResponseWriter, *http.Request)
+}
+
+// publicPaths 是免 token 的接口白名单(withToken 直接放行)。
+// 分享页 / 配对接口注册在更具体的路径上、根本不会进入 withToken,
+// 因此不在此列。
+var publicPaths = map[string]bool{
+	"/api/health":      true,
+	"/api/auth/status": true,
+	"/api/auth/login":  true,
+}
+
+// apiRoutes 是所有 /api 路由的声明式清单。新增接口时先在这里登记,
+// 再同步维护 nonAdminRead*/nonAdminWrite*(route_test.go 会做交叉校验)。
+var apiRoutes = []apiRoute{
+	{http.MethodGet, "/api/health", accessPublic, (*Server).handleHealth},
+	{http.MethodGet, "/api/libs", accessUser, (*Server).handleListLibs},
+	{http.MethodPost, "/api/libs", accessAdmin, (*Server).handleAddLib},
+	{http.MethodDelete, "/api/libs", accessAdmin, (*Server).handleRemoveLib},
+	{http.MethodGet, "/api/disks", accessUser, (*Server).handleDisks},
+	// 总览仪表盘(所有登录角色可访问)
+	{http.MethodGet, "/api/overview", accessUser, (*Server).handleOverview},
+	// 跨设备播放进度(按账号隔离,所有登录角色可读写自己的进度)
+	{http.MethodGet, "/api/playback", accessUser, (*Server).handlePlaybackGet},
+	{http.MethodPost, "/api/playback", accessUser, (*Server).handlePlaybackSet},
+	{http.MethodGet, "/api/playback/recent", accessUser, (*Server).handlePlaybackRecent},
+	// 媒体合集(按账号隔离,所有登录角色可管理自己的合集)
+	{http.MethodGet, "/api/collections", accessUser, (*Server).handleCollectionsList},
+	{http.MethodPost, "/api/collections", accessUser, (*Server).handleCollectionsCreate},
+	{http.MethodPost, "/api/collections/update", accessUser, (*Server).handleCollectionsUpdate},
+	{http.MethodPost, "/api/collections/delete", accessUser, (*Server).handleCollectionsDelete},
+	{http.MethodPost, "/api/collections/entries", accessUser, (*Server).handleCollectionsEntriesAdd},
+	{http.MethodPost, "/api/collections/entries/remove", accessUser, (*Server).handleCollectionsEntriesRemove},
+	{http.MethodGet, "/api/collections/media", accessUser, (*Server).handleCollectionsMedia},
+	// 存储空间分析:汇总 / 大文件 / 重复文件候选
+	{http.MethodGet, "/api/storage/summary", accessUser, (*Server).handleStorageSummary},
+	{http.MethodGet, "/api/storage/large", accessUser, (*Server).handleStorageLarge},
+	{http.MethodPost, "/api/storage/duplicates/scan", accessUser, (*Server).handleStorageDupScan},
+	{http.MethodGet, "/api/storage/duplicates", accessUser, (*Server).handleStorageDupStatus},
+	// 存储空间趋势(按小时快照)与物理磁盘健康(支持 ?lib=<库ID> 按存储库过滤)
+	{http.MethodGet, "/api/storage/trend", accessUser, (*Server).handleStorageTrend},
+	// 磁盘健康属于系统级信息,非管理员名单里没有登记 → 仅管理员
+	{http.MethodGet, "/api/disks/health", accessAdmin, (*Server).handleDisksHealth},
+	// 校验巡检(批次 2):快速/深度签名,单飞可取消,只报告不修改
+	{http.MethodPost, "/api/storage/patrol/start", accessUser, (*Server).handlePatrolStart},
+	{http.MethodGet, "/api/storage/patrol/status", accessUser, (*Server).handlePatrolStatus},
+	{http.MethodPost, "/api/storage/patrol/cancel", accessUser, (*Server).handlePatrolCancel},
+	{http.MethodGet, "/api/storage/patrol/last", accessUser, (*Server).handlePatrolLast},
+	// 自动整理(批次 4):规则 CRUD、预览、执行、撤销与作业历史(仅管理员)
+	{http.MethodGet, "/api/organize/rules", accessAdmin, (*Server).handleOrganizeRules},
+	{http.MethodPost, "/api/organize/rules", accessAdmin, (*Server).handleOrganizeRules},
+	{http.MethodPut, "/api/organize/rules", accessAdmin, (*Server).handleOrganizeRules},
+	{http.MethodDelete, "/api/organize/rules", accessAdmin, (*Server).handleOrganizeRuleDelete},
+	{http.MethodPost, "/api/organize/preview", accessAdmin, (*Server).handleOrganizePreview},
+	{http.MethodPost, "/api/organize/run", accessAdmin, (*Server).handleOrganizeRun},
+	{http.MethodPost, "/api/organize/cancel", accessAdmin, (*Server).handleOrganizeCancel},
+	{http.MethodGet, "/api/organize/status", accessAdmin, (*Server).handleOrganizeStatus},
+	{http.MethodGet, "/api/organize/jobs", accessAdmin, (*Server).handleOrganizeJobs},
+	{http.MethodPost, "/api/organize/undo", accessAdmin, (*Server).handleOrganizeUndo},
+	// 告警记录:列表与标记已读(任意登录角色,只影响已读状态)
+	{http.MethodGet, "/api/alerts", accessUser, (*Server).handleAlerts},
+	{http.MethodPost, "/api/alerts/ack", accessUser, (*Server).handleAlertsAck},
+	{http.MethodGet, "/api/ls", accessUser, (*Server).handleList},
+	{http.MethodGet, "/api/size", accessUser, (*Server).handleSize},
+	{http.MethodGet, "/api/info", accessUser, (*Server).handleInfo},
+	{http.MethodGet, "/api/subtitle", accessUser, (*Server).handleSubtitleList},
+	{http.MethodGet, "/api/subtitle/content", accessUser, (*Server).handleSubtitleContent},
+	{http.MethodGet, "/api/raw", accessUser, (*Server).handleRaw},
+	{http.MethodGet, "/api/stream", accessUser, (*Server).handleStream},
+	{http.MethodGet, "/api/thumb", accessUser, (*Server).handleThumb},
+	{http.MethodGet, "/api/search", accessUser, (*Server).handleSearch},
+	{http.MethodGet, "/api/search/content", accessUser, (*Server).handleSearchContent},
+	{http.MethodGet, "/api/content/status", accessUser, (*Server).handleContentStatus},
+	{http.MethodGet, "/api/media", accessUser, (*Server).handleMedia},
+	{http.MethodGet, "/api/index/status", accessUser, (*Server).handleIndexStatus},
+	{http.MethodPost, "/api/reindex", accessUser, (*Server).handleReindex},
+	{http.MethodPost, "/api/index/refresh", accessUser, (*Server).handleIndexRefresh},
+	{http.MethodPost, "/api/mkdir", accessUser, (*Server).handleMkdir},
+	{http.MethodPost, "/api/rename", accessUser, (*Server).handleRename},
+	{http.MethodPost, "/api/delete", accessUser, (*Server).handleDelete},
+	{http.MethodPost, "/api/upload/init", accessUser, (*Server).handleUploadInit},
+	{http.MethodGet, "/api/upload/status", accessUser, (*Server).handleUploadStatus},
+	{http.MethodPost, "/api/upload/chunk", accessUser, (*Server).handleUploadChunk},
+	{http.MethodPost, "/api/upload/complete", accessUser, (*Server).handleUploadComplete},
+	{http.MethodPost, "/api/upload/abort", accessUser, (*Server).handleUploadAbort},
+
+	// 目录选择器 / 编辑存储库 / 文件移动复制
+	{http.MethodGet, "/api/fs/dirs", accessUser, (*Server).handleFsDirs},
+	{http.MethodPost, "/api/fs/mkdir", accessAdmin, (*Server).handleFsMkdir},
+	{http.MethodPost, "/api/libs/update", accessAdmin, (*Server).handleLibUpdate},
+	{http.MethodPost, "/api/libs/media-hide", accessAdmin, (*Server).handleMediaHide},
+	{http.MethodPost, "/api/move", accessUser, (*Server).handleMove},
+	{http.MethodPost, "/api/copy", accessUser, (*Server).handleCopy},
+
+	// 系统设置(GET 任意登录角色,写仅管理员)
+	{http.MethodGet, "/api/settings", accessUser, (*Server).handleSettingsInfo},
+	{http.MethodPost, "/api/settings", accessAdmin, (*Server).handleSettingsUpdate},
+
+	// 隐私保险箱(隐藏目录 + 密码门禁)
+	{http.MethodGet, "/api/vault/status", accessUser, (*Server).handleVaultStatus},
+	{http.MethodPost, "/api/vault/setup", accessUser, (*Server).handleVaultSetup},
+	{http.MethodPost, "/api/vault/password", accessUser, (*Server).handleVaultChangePassword},
+	{http.MethodPost, "/api/vault/unlock", accessUser, (*Server).handleVaultUnlock},
+	{http.MethodPost, "/api/vault/lock", accessUser, (*Server).handleVaultLock},
+	{http.MethodGet, "/api/vault/ls", accessUser, (*Server).handleVaultList},
+	{http.MethodPost, "/api/vault/upload", accessUser, (*Server).handleVaultUpload},
+	{http.MethodGet, "/api/vault/raw", accessUser, (*Server).handleVaultRaw},
+	{http.MethodGet, "/api/vault/thumb", accessUser, (*Server).handleVaultThumb},
+	{http.MethodPost, "/api/vault/delete", accessUser, (*Server).handleVaultDelete},
+	{http.MethodPost, "/api/vault/mkdir", accessUser, (*Server).handleVaultMkdir},
+	{http.MethodPost, "/api/vault/import", accessUser, (*Server).handleVaultImport},
+	{http.MethodPost, "/api/vault/export", accessUser, (*Server).handleVaultExport},
+	{http.MethodPost, "/api/vault/migrate", accessUser, (*Server).handleVaultMigrate},
+	{http.MethodPost, "/api/vault/rename", accessUser, (*Server).handleVaultRename},
+	{http.MethodPost, "/api/vault/move", accessUser, (*Server).handleVaultMove},
+	{http.MethodPost, "/api/vault/copy", accessUser, (*Server).handleVaultCopy},
+	{http.MethodPost, "/api/vault/info", accessUser, (*Server).handleVaultInfo},
+	{http.MethodGet, "/api/vault/zip", accessUser, (*Server).handleVaultZip},
+
+	// 设备管理
+	{http.MethodGet, "/api/devices", accessUser, (*Server).handleDevices},
+	{http.MethodPost, "/api/devices/clear", accessAdmin, (*Server).handleDevicesClear},
+
+	// 安全:多用户 / 会话 / 操作日志 / 分享链接
+	{http.MethodGet, "/api/auth/status", accessPublic, (*Server).handleAuthStatus},
+	{http.MethodPost, "/api/auth/login", accessPublic, (*Server).handleAuthLogin},
+	{http.MethodGet, "/api/auth/me", accessUser, (*Server).handleAuthMe},
+	{http.MethodPost, "/api/auth/logout", accessUser, (*Server).handleAuthLogout},
+	{http.MethodGet, "/api/auth/sessions", accessUser, (*Server).handleAuthSessions},
+	{http.MethodPost, "/api/auth/revoke", accessUser, (*Server).handleAuthRevoke},
+	{http.MethodGet, "/api/users", accessAdmin, (*Server).handleUsersList},
+	{http.MethodPost, "/api/users", accessAdmin, (*Server).handleUsersCreate},
+	{http.MethodDelete, "/api/users", accessAdmin, (*Server).handleUsersDelete},
+	{http.MethodPost, "/api/users/update", accessAdmin, (*Server).handleUsersUpdate},
+	// 修改自己的密码:任意登录角色
+	{http.MethodPost, "/api/users/password", accessUser, (*Server).handleUsersPassword},
+	{http.MethodGet, "/api/audit", accessAdmin, (*Server).handleAuditList},
+	{http.MethodPost, "/api/shares", accessUser, (*Server).handleSharesCreate},
+	{http.MethodGet, "/api/shares", accessUser, (*Server).handleSharesList},
+	{http.MethodDelete, "/api/shares", accessUser, (*Server).handleSharesDelete},
+
+	// 远程访问(Tailscale)与开机自启:读任意登录角色,写仅管理员
+	{http.MethodGet, "/api/remote", accessUser, (*Server).handleRemoteInfo},
+	{http.MethodPost, "/api/remote/serve", accessAdmin, (*Server).handleRemoteServe},
+	{http.MethodGet, "/api/autostart", accessUser, (*Server).handleAutostartGet},
+	{http.MethodPost, "/api/autostart", accessAdmin, (*Server).handleAutostartSet},
+
+	// 回收站
+	{http.MethodGet, "/api/trash", accessUser, (*Server).handleTrashList},
+	{http.MethodGet, "/api/trash/thumb", accessUser, (*Server).handleTrashThumb},
+	{http.MethodPost, "/api/trash/restore", accessUser, (*Server).handleTrashRestore},
+	{http.MethodPost, "/api/trash/delete", accessUser, (*Server).handleTrashDelete},
+	{http.MethodPost, "/api/trash/empty", accessUser, (*Server).handleTrashEmpty},
+
+	// 维护(立即清理回收站/转码缓存,管理员)
+	{http.MethodPost, "/api/maintenance/cleanup", accessAdmin, (*Server).handleMaintenanceCleanup},
+
+	// 打包下载(文件夹/多选 → zip 流)
+	{http.MethodGet, "/api/zip", accessUser, (*Server).handleZip},
+
+	// Android 客户端在线更新(v1.8.0)
+	{http.MethodGet, "/api/app/version", accessUser, (*Server).handleAppVersion},
+	{http.MethodGet, "/api/app/apk", accessUser, (*Server).handleAppApk},
+
+	// Wake-on-LAN 网络唤醒:查询任意登录角色,增删/发送仅管理员
+	{http.MethodGet, "/api/wol", accessUser, (*Server).handleWolList},
+	{http.MethodPost, "/api/wol", accessAdmin, (*Server).handleWolAdd},
+	{http.MethodDelete, "/api/wol", accessAdmin, (*Server).handleWolDelete},
+	{http.MethodPost, "/api/wol/send", accessAdmin, (*Server).handleWolSend},
+
+	// 移动热点(手机不在同一网络时,由电脑开热点让手机接入)
+	{http.MethodGet, "/api/hotspot", accessUser, (*Server).handleHotspotStatus},
+	{http.MethodPost, "/api/hotspot", accessUser, (*Server).handleHotspotAction},
+	// 任意文本二维码(热点 Wi-Fi 扫码加入等)
+	{http.MethodGet, "/api/qr", accessUser, (*Server).handleQRText},
+	// 在服务端所在电脑打开系统设置页
+	{http.MethodPost, "/api/system/open", accessUser, (*Server).handleOpenSettings},
+}

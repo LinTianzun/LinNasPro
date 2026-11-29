@@ -18,8 +18,12 @@ import (
 //  release 目录下的 linNasPro-*.apk 文件名(versionCode 记为 0,由客户端按名称比较)。
 // ============================================================
 
-// releaseDir 依次尝试 LINNAS_RELEASE_DIR、可执行文件同级 release、当前目录 release
-// 与上级目录 release,返回第一个存在的目录;都不存在返回空串。
+// releaseDir 依次尝试 LINNAS_RELEASE_DIR、可执行文件同级 release、可执行文件所在目录、
+// 当前目录 release 与上级目录 release,返回第一个含版本清单/APK 的目录;都不存在返回空串。
+//
+// 注意:发布时 exe 常常就放在 release/ 里,此时「exe 同级 release」会指向
+// release/release 而不存在,必须把 exe 所在目录本身也当作候选,否则
+// /api/app/version 返回 404,App 内检查更新永远失败。
 func releaseDir() string {
 	if d := strings.TrimSpace(os.Getenv("LINNAS_RELEASE_DIR")); d != "" {
 		if st, err := os.Stat(d); err == nil && st.IsDir() {
@@ -28,7 +32,8 @@ func releaseDir() string {
 	}
 	var candidates []string
 	if exe, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "release"))
+		dir := filepath.Dir(exe)
+		candidates = append(candidates, filepath.Join(dir, "release"), dir)
 	}
 	if wd, err := os.Getwd(); err == nil {
 		candidates = append(candidates,
@@ -36,12 +41,24 @@ func releaseDir() string {
 			filepath.Join(wd, "..", "release"),
 		)
 	}
+	return pickReleaseDir(candidates)
+}
+
+// pickReleaseDir 返回候选里第一个确实含更新产物的目录。
+func pickReleaseDir(candidates []string) string {
 	for _, c := range candidates {
-		if st, err := os.Stat(c); err == nil && st.IsDir() {
+		if st, err := os.Stat(c); err == nil && st.IsDir() && hasAppArtifacts(c) {
 			return c
 		}
 	}
 	return ""
+}
+
+func hasAppArtifacts(dir string) bool {
+	if _, err := os.Stat(filepath.Join(dir, "android-version.json")); err == nil {
+		return true
+	}
+	return findAPK(dir) != ""
 }
 
 type appVersionInfo struct {

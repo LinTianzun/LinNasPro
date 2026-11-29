@@ -46,6 +46,20 @@ func TestVersionFromAPKName(t *testing.T) {
 	}
 }
 
+func TestPickReleaseDirSkipsDirsWithoutArtifacts(t *testing.T) {
+	empty := t.TempDir()
+	full := t.TempDir()
+	if err := os.WriteFile(filepath.Join(full, "android-version.json"), []byte(`{"versionName":"1.8.22","versionCode":31}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := pickReleaseDir([]string{empty, full}); got != full {
+		t.Fatalf("pickReleaseDir = %q, want %q", got, full)
+	}
+	if got := pickReleaseDir([]string{empty}); got != "" {
+		t.Fatalf("pickReleaseDir = %q, want empty", got)
+	}
+}
+
 func TestFindAPKAcceptsNewAndLegacyPrefix(t *testing.T) {
 	dir := t.TempDir()
 	for _, n := range []string{

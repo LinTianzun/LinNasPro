@@ -17,6 +17,7 @@ import { toast } from '@/stores/toast'
 import { vaultLs, vaultSetup, vaultMkdir, vaultDelete, vaultUpload, vaultExport, vaultMigrate, vaultRawUrl, vaultThumbUrl, vaultChangePassword, vaultRename, vaultMove, vaultCopy, vaultInfo, vaultZipUrl, type VaultEntry, type VaultInfo, type VaultMigratePlan } from '@/api/modules/vault'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { useHotkeys } from '@/lib/hotkeys'
+import { vaultCrumbPath, vaultRelFromCrumb } from '@/lib/vaultPath'
 
 const vault = useVaultStore()
 const player = usePlayerStore()
@@ -83,7 +84,9 @@ watch(
   },
 )
 
-const crumbPath = computed(() => (path.value ? `/v${path.value}` : '/v'))
+// 注意:一级文件夹的相对路径是 "a"(无前导斜杠),必须拼成 /v/a;
+// 之前写成 `/v${path}`,会得到 /va,面包屑因此识别不到保险箱里的文件夹。
+const crumbPath = computed(() => vaultCrumbPath(path.value))
 
 async function load() {
   loading.value = true
@@ -177,9 +180,8 @@ async function onDropFolder(target: VaultEntry, ev: DragEvent) {
 }
 
 function goSeg(seg: string) {
-  // 面包屑给的是 /v/... 虚拟路径;保险箱接口要的是相对根路径,
-  // 这里统一去掉前导 / 与尾部 /,否则会拼出 /a 这种异常路径。
-  path.value = seg.replace(/^\/+/, '').replace(/\/+$/, '')
+  // 面包屑给的是 /v/... 虚拟路径;保险箱接口要的是相对根路径。
+  path.value = vaultRelFromCrumb(seg)
   void load()
 }
 
@@ -566,7 +568,7 @@ useHotkeys(
     <!-- 状态三:已解锁 -->
     <template v-else>
       <div class="vault__bar">
-        <Breadcrumb :path="crumbPath" :lib-name="'保险箱'" @navigate="(vp) => goSeg(vp.replace(/^\/v/, ''))" />
+        <Breadcrumb :path="crumbPath" :lib-name="'保险箱'" @navigate="goSeg" />
         <div class="vault__ops">
           <div class="vault__seg">
             <button class="vault__seg-btn" :class="{ 'vault__seg-btn--on': view === 'list' }" type="button" title="列表" @click="setView('list')"><LnIcon name="list" :size="15" /></button>

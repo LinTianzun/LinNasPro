@@ -280,7 +280,12 @@ func (s *Server) contentExtractJob(job contentJob, cancel chan struct{}) content
 
 	type wrapped struct{ ex contentExtract }
 	ch := make(chan contentExtract, 1)
-	go func() { ch <- extractContentFile(abs, ext) }()
+	go func() {
+		var ex contentExtract
+		// 单文件抽取可能读取整份文档,统一走后台 IO 限流。
+		withBGIO(func() { ex = extractContentFile(abs, ext) })
+		ch <- ex
+	}()
 
 	var ex contentExtract
 	select {

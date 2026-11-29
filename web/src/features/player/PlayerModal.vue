@@ -862,7 +862,11 @@ onBeforeUnmount(() => {
 
 /* 浮窗模式:可拖动 / 缩放的小窗 */
 .pl__wrap--float {
-  inset: auto !important;
+  /* 不能用 inset:auto !important:会连内联的 left/top 一起覆盖,
+     窗口退回文档流静态位置(常在可视区之外),表现为「浮窗看不见」。 */
+  inset: auto;
+  right: auto;
+  bottom: auto;
   border-radius: var(--radius-lg);
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1);
   overflow: hidden;
