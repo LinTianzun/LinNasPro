@@ -48,6 +48,14 @@ func (s *Server) runHousekeeping() {
 			log.Printf("清理超时上传会话: %d 个", n)
 		}
 	}
+	// 清理对话空间里上传后 24 小时仍未发送的孤立附件。
+	if s.space != nil {
+		if n, err := s.space.cleanupOrphans(time.Now().Add(-spaceOrphanTTL)); err != nil {
+			log.Printf("清理对话空间孤立附件失败: %v", err)
+		} else if n > 0 {
+			log.Printf("清理未发送的对话附件: %d 个", n)
+		}
+	}
 	// 清理各存储库中 7 天内没有任何修改的孤立 .part 文件(崩溃/强制关闭的残留)。
 	if n := s.cleanOrphanParts(7 * 24 * time.Hour); n > 0 {
 		log.Printf("清理孤立上传临时文件: %d 个", n)

@@ -118,6 +118,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var allRows: List<ListRow> = emptyList()
     private var serverVersion = ""
 
+    // 长按多选:长按任一文件进入选择模式,之后单击行勾选/取消。
+    private var selecting = false
+    private val selectedVps = linkedSetOf<String>()
+    private lateinit var batchBar: View
+    private lateinit var batchCount: TextView
+    private lateinit var fabUpload: View
+
     // 视图
     private lateinit var connDot: View
     private lateinit var connText: TextView
@@ -159,14 +166,24 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
     }
 
-    private val pickFile = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        if (uris.isEmpty()) return@registerForActivityResult
-        if (pathState.atRoot) { toast("先进入一个存储库"); return@registerForActivityResult }
-        for (u in uris) enqueueUpload(u)
-        // 选完文件直接切到「传输」页,让上传记录/进度立即可见。
-        selectTab(2)
-        transferTab.refresh()
-    }
+    // 用 ACTION_OPEN_DOCUMENT 多选:部分文件管理器对 GET_CONTENT 只允许单选,
+    // 这里统一走系统文档选择器,长按/勾选即可一次选多个文件。
+    private val pickFile =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isEmpty()) return@registerForActivityResult
+            if (pathState.atRoot) { toast("先进入一个存储库"); return@registerForActivityResult }
+            for (u in uris) {
+                runCatching {
+                    contentResolver.takePersistableUriPermission(
+                        u, Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+                enqueueUpload(u)
+            }
+            // 选完文件直接切到「传输」页,让上传记录/进度立即可见。
+            selectTab(2)
+            transferTab.refresh()
+        }
 
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
@@ -254,11 +271,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                 val min = PlaybackStore.remainingMin(this, vpath)
                 if (min > 0) "继续观看 · 还剩约 $min 分钟" else null
             },
-            dragVpathFor = { row ->
-                (row as? ListRow.FileRow)?.let { vpathOf(it.e) }?.takeIf { it.isNotBlank() }
-            },
-            onDropToFolder = { src, dest -> dragMoveTo(src, dest) },
             hiddenFor = { e -> isMediaHidden(vpathOf(e)) },
+            selectingFor = { selecting },
+            selectedFor = { row -> row is ListRow.FileRow && vpathOf(row.e) in selectedVps },
+            onLongPress = { row, _ -> startSelection(row) },
         )
         fileList.layoutManager = LinearLayoutManager(this)
         fileList.adapter = fileAdapter
@@ -266,9 +282,25 @@ class MainActivity : AppCompatActivity(), TabHost {
         gridAdapter = FileGridAdapter(
             { vp -> client.thumbUrl(vp) }, ::onRowOpen, ::onRowMore,
             hiddenFor = { e -> isMediaHidden(vpathOf(e)) },
+            selectingFor = { selecting },
+            selectedFor = { row -> row is ListRow.FileRow && vpathOf(row.e) in selectedVps },
+            onLongPress = { row, _ -> startSelection(row) },
         )
         fileGrid.layoutManager = GridLayoutManager(this, 2)
         fileGrid.adapter = gridAdapter
+
+        batchBar = findViewById(R.id.batchBar)
+        batchCount = findViewById(R.id.batchCount)
+        findViewById<View>(R.id.btnBatchCancel).setOnClickListener { exitSelection() }
+        findViewById<View>(R.id.btnBatchAll).setOnClickListener {
+            selectedVps.clear()
+            selectedVps.addAll(allRows.filterIsInstance<ListRow.FileRow>().map { vpathOf(it.e) })
+            renderSelection()
+        }
+        findViewById<View>(R.id.btnBatchMore).setOnClickListener {
+            val picked = selectedEntries()
+            if (picked.isEmpty()) toast("请先选择文件") else showBatchActions(picked)
+        }
 
         // Phase A3b:媒体 / 传输 Tab 的视图绑定与交互搬进各自 Controller
         val tabRoot = findViewById<View>(android.R.id.content)
@@ -277,8 +309,9 @@ class MainActivity : AppCompatActivity(), TabHost {
 
         findViewById<View>(R.id.btnRefresh).setOnClickListener { connectAndLoad(silent = true) }
         findViewById<View>(R.id.btnMenu).setOnClickListener { showTopMenu(it) }
-        findViewById<View>(R.id.fabUpload).setOnClickListener {
-            if (pathState.atRoot) toast("先进入一个存储库") else pickFile.launch("*/*")
+        fabUpload = findViewById(R.id.fabUpload)
+        fabUpload.setOnClickListener {
+            if (pathState.atRoot) toast("先进入一个存储库") else pickFile.launch(arrayOf("*/*"))
         }
 
         searchInput.addTextChangedListener(object : TextWatcher {
@@ -369,12 +402,14 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** 切到底部导航 tab:0 文件 / 1 媒体 / 2 传输 / 3 设置。 */
     override fun selectTab(index: Int) {
+        exitSelection()
         val id = intArrayOf(R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_settings)[index]
         findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav)
             .selectedItemId = id
     }
 
     private fun handleBack() {
+        if (selecting) { exitSelection(); return }
         // 媒体页文件夹模式:先在目录树里返回上一级
         if (currentTab == R.id.tab_media && mediaTab.folderBack()) return
         if (currentTab != R.id.tab_files) {
@@ -463,6 +498,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     private fun showRoot() {
+        exitSelection()
         pathState.showRoot()
         allRows = libs.map { ListRow.Lib(it) }
         renderCrumbs()
@@ -470,11 +506,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     private fun enterLib(lib: Library) {
+        exitSelection()
         pathState.enterLib(lib)
         loadDir()
     }
 
     private fun navigateTo(vpath: String) {
+        exitSelection()
         pathState.navigateTo(vpath)
         if (pathState.atRoot) showRoot() else loadDir()
     }
@@ -582,6 +620,11 @@ class MainActivity : AppCompatActivity(), TabHost {
     // ---------- 行操作 ----------
 
     private fun onRowOpen(row: ListRow) {
+        // 多选模式:单击只切换勾选,不进入目录/打开文件。
+        if (selecting) {
+            if (row is ListRow.FileRow) toggleSelection(vpathOf(row.e))
+            return
+        }
         when (row) {
             is ListRow.Lib -> enterLib(row.lib)
             is ListRow.FileRow -> {
@@ -598,6 +641,45 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
         }
     }
+
+    // ---------- 长按多选 ----------
+
+    private fun startSelection(row: ListRow) {
+        val e = (row as? ListRow.FileRow)?.e ?: return
+        selecting = true
+        selectedVps.clear()
+        selectedVps.add(vpathOf(e))
+        renderSelection()
+    }
+
+    private fun toggleSelection(vp: String) {
+        if (!selectedVps.remove(vp)) selectedVps.add(vp)
+        renderSelection()
+    }
+
+    private fun exitSelection() {
+        if (!selecting && selectedVps.isEmpty()) return
+        selecting = false
+        selectedVps.clear()
+        renderSelection()
+    }
+
+    private fun renderSelection() {
+        if (::batchBar.isInitialized) {
+            batchBar.visibility = if (selecting) View.VISIBLE else View.GONE
+            batchCount.text = "已选 ${selectedVps.size} 项"
+        }
+        if (::fabUpload.isInitialized) {
+            fabUpload.visibility = if (selecting) View.GONE else View.VISIBLE
+        }
+        if (::fileAdapter.isInitialized) fileAdapter.notifyDataSetChanged()
+        if (::gridAdapter.isInitialized) gridAdapter.notifyDataSetChanged()
+    }
+
+    /** 当前目录中真正被选中的条目(目录切换后自动忽略不存在的)。 */
+    private fun selectedEntries(): List<Entry> =
+        allRows.filterIsInstance<ListRow.FileRow>().map { it.e }
+            .filter { vpathOf(it) in selectedVps }
 
     private fun onRowMore(row: ListRow, anchor: View) {
         if (row !is ListRow.FileRow) return
@@ -870,7 +952,6 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun showTopMenu(anchor: View) {
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         if (canWrite()) actions += "新建文件夹" to { mkdirDialog() }
-        actions += "批量选择…" to { showBatchSelect() }
         actions += "重新扫描服务器" to { connectAndLoad(silent = true) }
         actions += "连接其他服务器" to { showDiscoveryDialog() }
         actions += "合集…" to { CollectionsActivity.start(this) }
@@ -1055,32 +1136,6 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun vpathOf(e: Entry): String = e.vpath ?: pathState.childPath(e.name)
 
-    /** 多选对话框:勾选若干条目后进入批量操作。 */
-    private fun showBatchSelect(preselect: String? = null) {
-        if (pathState.atRoot) { toast("先进入一个存储库"); return }
-        val rows = currentEntries()
-        if (rows.isEmpty()) { toast("当前目录没有可选条目"); return }
-        val labels = rows.map { e -> (if (e.isDir) "[文件夹] " else "") + e.name }.toTypedArray()
-        val checked = BooleanArray(rows.size)
-        if (preselect != null) {
-            val i = rows.indexOfFirst { vpathOf(it) == preselect }
-            if (i >= 0) checked[i] = true
-        }
-        AlertDialog.Builder(this)
-            .setTitle("选择条目(${rows.size})")
-            .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
-            .setPositiveButton("下一步") { _, _ ->
-                val picked = rows.filterIndexed { i, _ -> checked[i] }
-                if (picked.isEmpty()) toast("未选择任何条目") else showBatchActions(picked)
-            }
-            .setNeutralButton("全选") { _, _ ->
-                for (i in checked.indices) checked[i] = true
-                showBatchActions(rows)
-            }
-            .setNegativeButton("取消", null)
-            .show()
-    }
-
     private fun showBatchActions(picked: List<Entry>) {
         val vps = picked.map { vpathOf(it) }
         val sheet = Sheet(this, "已选 ${picked.size} 项")
@@ -1092,6 +1147,9 @@ class MainActivity : AppCompatActivity(), TabHost {
             sheet.row(R.drawable.ic_trash_bin, "删除", destructive = true) { confirmBatchDelete(picked) }
             sheet.row(R.drawable.ic_folder, "移动到…") { showDirPicker { dest -> batchTransfer(vps, dest, move = true) } }
             sheet.row(R.drawable.ic_folder, "复制到…") { showDirPicker { dest -> batchTransfer(vps, dest, move = false) } }
+            if (!currentLibReadOnly() && picked.any { !it.isDir }) {
+                sheet.row(R.drawable.ic_lock, "移入保险箱") { confirmBatchVault(picked.filter { !it.isDir }) }
+            }
         }
         // M27:加入合集
         sheet.row(R.drawable.ic_folder_add, "加入合集") { CollectionPicker.show(lifecycleScope, this, client, vps) }
@@ -1220,6 +1278,20 @@ class MainActivity : AppCompatActivity(), TabHost {
         swWifi.isChecked = BackupConfig.wifiOnly(this)
         etBackupDir.setText(BackupConfig.targetDir(this))
         updateBackupStatus()
+        // 从服务端恢复备份目录/指纹:即使本地数据被清(重装、换机),目录也不会退回默认值。
+        lifecycleScope.launch {
+            val p = withContext(Dispatchers.IO) { runCatching { client.backupPrefs() }.getOrNull() } ?: return@launch
+            if (p.dir.isNotBlank()) {
+                val d = BackupConfig.normalizeDir(p.dir)
+                BackupConfig.setTargetDir(this@MainActivity, d)
+                etBackupDir.setText(d)
+            }
+            if (p.keys.isNotEmpty()) BackupConfig.mergeUploaded(this@MainActivity, p.keys)
+            if (p.lastTs > BackupConfig.lastTs(this@MainActivity)) {
+                BackupConfig.setLastTs(this@MainActivity, p.lastTs)
+            }
+            updateBackupStatus()
+        }
         // 备份目标目录:可直接在媒体库里选文件夹(也仍可手输)
         findViewById<View>(R.id.btnBackupDir).setOnClickListener {
             showDirPicker { dir -> etBackupDir.setText(dir) }
@@ -1238,10 +1310,17 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     private fun saveBackup(enable: Boolean) {
-        val dir = etBackupDir.text?.toString()?.trim().orEmpty().ifBlank { "/lib1/手机备份" }
+        val dir = BackupConfig.normalizeDir(
+            etBackupDir.text?.toString()?.trim().orEmpty().ifBlank { "/lib1/手机备份" },
+        )
+        etBackupDir.setText(dir)
         BackupConfig.setTargetDir(this, dir)
         BackupConfig.setWifiOnly(this, swWifi.isChecked)
         BackupConfig.setEnabled(this, enable)
+        // 同步到服务端(按账号),重装 App 后仍能恢复同一个备份目录。
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { runCatching { client.backupSave(dir = dir) } }
+        }
         if (enable) { ensureMediaPermission(); PhotoBackupScheduler.schedule(this); toast("已开启自动备份 → $dir") }
         else { PhotoBackupScheduler.cancel(this); toast("已关闭自动备份") }
         updateBackupStatus()
@@ -1269,6 +1348,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         sheet.danger("清空记录") {
             sheet.dismiss()
             BackupConfig.clearUploaded(this)
+            lifecycleScope.launch {
+                withContext(Dispatchers.IO) { runCatching { client.backupSave(clearKeys = true) } }
+            }
             updateBackupStatus()
             toast("已清空备份记录")
         }
@@ -1340,6 +1422,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         findViewById<View>(R.id.btnCollections).setOnClickListener {
             CollectionsActivity.start(this)
         }
+        findViewById<View>(R.id.btnSpace).setOnClickListener {
+            SpaceActivity.start(this)
+        }
         findViewById<View>(R.id.btnTrash).setOnClickListener {
             startActivity(Intent(this, TrashActivity::class.java))
         }
@@ -1392,6 +1477,39 @@ class MainActivity : AppCompatActivity(), TabHost {
             val expand = advCard.visibility != View.VISIBLE
             advCard.visibility = if (expand) View.VISIBLE else View.GONE
             advToggle.text = if (expand) "收起" else "展开"
+        }
+
+        // 上传限速:默认关闭 = 不限速;开启后按设置的 KB/s 限速。
+        val swLimit = findViewById<MaterialSwitch>(R.id.swUploadLimit)
+        val limitWrap = findViewById<View>(R.id.uploadLimitWrap)
+        val etLimit = findViewById<TextInputEditText>(R.id.etUploadLimit)
+        val limitHint = findViewById<TextView>(R.id.uploadLimitHint)
+        fun renderLimitUi() {
+            val on = swLimit.isChecked
+            limitWrap.visibility = if (on) View.VISIBLE else View.GONE
+            limitHint.text = if (on) "已开启:按设定速率上传" else "关闭时不限速"
+        }
+        swLimit.isChecked = Prefs.getBool(UploadService.PREF_LIMIT_ON, false)
+        val savedKbps = Prefs.get(UploadService.PREF_LIMIT_KBPS, "1024").toLongOrNull() ?: 1024
+        etLimit.setText(if (savedKbps > 0) savedKbps.toString() else "1024")
+        renderLimitUi()
+        swLimit.setOnCheckedChangeListener { _, checked ->
+            Prefs.setBool(UploadService.PREF_LIMIT_ON, checked)
+            if (checked && (etLimit.text?.toString()?.toLongOrNull() ?: 0L) <= 0) {
+                etLimit.setText("1024")
+            }
+            renderLimitUi()
+        }
+        findViewById<View>(R.id.btnSaveUploadLimit).setOnClickListener {
+            val kbps = etLimit.text?.toString()?.trim()?.toLongOrNull() ?: 0
+            if (kbps !in 1..1_048_576) {
+                toast("请输入 1–1048576 之间的 KB/s")
+                return@setOnClickListener
+            }
+            Prefs.set(UploadService.PREF_LIMIT_KBPS, kbps.toString())
+            Prefs.setBool(UploadService.PREF_LIMIT_ON, true)
+            swLimit.isChecked = true
+            toast("已保存:${kbps} KB/s")
         }
     }
 
@@ -1857,25 +1975,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
     }
 
-    /** 长按拖到文件夹行:复用存储库的 move 接口,并阻止把文件夹移进自身子目录。 */
-    private fun dragMoveTo(src: String, dest: String) {
-        val s = src.trimEnd('/')
-        val d = dest.trimEnd('/')
-        if (s == d || (s.isNotEmpty() && d.startsWith("$s/"))) {
-            toast("不能移动到自身或其子目录")
-            return
-        }
-        lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.IO) { client.move(listOf(src), dest) }
-                toast("已移动")
-                loadDir()
-            } catch (e: Exception) {
-                toast("移动失败: ${e.message}")
-            }
-        }
-    }
-
     /** 当前所在存储库是否只读(根目录或未知库按可写处理)。 */
     private fun currentLibReadOnly(): Boolean {
         if (pathState.atRoot) return false
@@ -1900,6 +1999,42 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         sheet.tonal("取消") { sheet.dismiss() }
         sheet.show()
+    }
+
+    private fun confirmBatchVault(files: List<Entry>) {
+        if (files.isEmpty()) return
+        val sheet = Sheet(this, "移入保险箱", "将 ${files.size} 个文件加密移入保险箱,并从当前存储库移除。确认继续?")
+        sheet.primary("确认移入") {
+            sheet.dismiss()
+            val token = VaultSession.token()
+            if (token.isNullOrBlank()) {
+                toast("请先解锁保险箱")
+                return@primary
+            }
+            importBatchToVault(token, files.map { vpathOf(it) })
+        }
+        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.show()
+    }
+
+    private fun importBatchToVault(token: String, vps: List<String>) {
+        lifecycleScope.launch {
+            try {
+                val resp = withContext(Dispatchers.IO) { client.vaultImport(token, vps, "") }
+                val count = resp.optInt("count", 0)
+                val errors = resp.optJSONArray("errors")
+                val fail = errors?.length() ?: 0
+                if (count == 0 && fail > 0) {
+                    toast("移入失败: ${errors?.optString(0).orEmpty().ifBlank { "未知错误" }}")
+                    return@launch
+                }
+                toast(if (fail > 0) "已移入 $count 个,失败 $fail 个" else "已移入 $count 个文件到保险箱")
+                exitSelection()
+                loadDir()
+            } catch (e: Exception) {
+                toast("移入失败: ${e.message}")
+            }
+        }
     }
 
     private fun importToVault(token: String, vp: String) {

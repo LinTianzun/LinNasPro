@@ -39,6 +39,13 @@ type uploadSession struct {
 	// part 是常驻的 .part 句柄。分片之间不再反复 open/close/seek,
 	// 5 GB 文件可少 300+ 次文件句柄操作;受 mu 保护,会话结束/清理时关闭。
 	part *os.File
+	// Space 为 true 表示这是对话空间附件上传:完成后写入附件表,
+	// 不进入存储库索引;Owner/AttachmentID/FileName/Mime 仅此时使用。
+	Space        bool
+	Owner        string
+	AttachmentID string
+	FileName     string
+	Mime         string
 }
 
 // partFile 返回常驻的 .part 句柄,首次调用时打开。调用方必须持有 sess.mu。
@@ -123,6 +130,41 @@ func (us *uploadSessionStore) reserve(libID, dir, name string, size int64) (*upl
 		us.sessions[sess.ID] = sess
 		return sess, nil
 	}
+}
+
+// reserveSpace 为对话空间附件创建一个上传会话。目标文件按随机附件 ID 命名,
+// 因此不存在同名冲突;未完成的 .part 由后台维护统一清理。
+func (us *uploadSessionStore) reserveSpace(owner, filesDir, name string, size int64, mimeType string) (*uploadSession, error) {
+	if err := os.MkdirAll(filesDir, 0o755); err != nil {
+		return nil, err
+	}
+	attID := newUploadID()
+	dest := filepath.Join(filesDir, attID+".bin")
+	var received int64
+	if st, err := os.Stat(dest + ".part"); err == nil {
+		received = st.Size()
+		if size > 0 && received > size {
+			return nil, fmt.Errorf("已有临时文件大小超过本次上传声明")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	sess := &uploadSession{
+		ID:           newUploadID(),
+		DestAbs:      dest,
+		Size:         size,
+		Received:     received,
+		StartedAt:    time.Now().Unix(),
+		Space:        true,
+		Owner:        owner,
+		AttachmentID: attID,
+		FileName:     name,
+		Mime:         mimeType,
+	}
+	us.mu.Lock()
+	us.sessions[sess.ID] = sess
+	us.mu.Unlock()
+	return sess, nil
 }
 
 func (us *uploadSessionStore) get(id string) (*uploadSession, bool) {
@@ -368,6 +410,17 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 	}
 	if sess.Size > 0 && sess.Received != sess.Size {
 		writeErr(w, 409, fmt.Sprintf("已接收 %d 字节,声明大小为 %d 字节", sess.Received, sess.Size))
+		return
+	}
+	// 对话空间附件:落到 space/files 并写入附件表,不进入文件索引。
+	if sess.Space {
+		att, err := s.finalizeSpaceUpload(sess)
+		if err != nil {
+			writeErr(w, 500, "完成失败: "+err.Error())
+			return
+		}
+		s.uploads.remove(sess)
+		writeJSON(w, 200, map[string]any{"attachment": att})
 		return
 	}
 	lib := s.cfg.LibraryByID(sess.LibID)

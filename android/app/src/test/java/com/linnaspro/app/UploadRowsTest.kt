@@ -22,14 +22,21 @@ class UploadRowsTest {
     }
 
     @Test
-    fun `进行中带速度时附加速率文案`() {
+    fun `进行中速度独立展示在左下角`() {
         val m = SpeedMeter()
         val t0 = System.currentTimeMillis()
         m.update(t0 - 1000, 0)
         m.update(t0, 1024 * 1024)
         val r = UploadRows.build("a.mp4", "上传中", 1024 * 1024, 1024 * 1024, m, t0)
         assertTrue(r.stateText.contains("100%"))
-        assertTrue(r.stateText.contains("MB/s"))
+        assertFalse(r.stateText.contains("MB/s"))
+        assertTrue(r.speedText.contains("MB/s"))
+    }
+
+    @Test
+    fun `完成或失败时不再显示速度`() {
+        assertTrue(build("完成", 100, 100).speedText.isEmpty())
+        assertTrue(build("失败:网络中断", 30, 100).speedText.isEmpty())
     }
 
     @Test

@@ -33,7 +33,18 @@ class UploadService : Service() {
         const val ST_CANCELLED = "已取消"
 
         /** 文件之间并行上传数;单文件分片仍串行,保证服务端 offset 续传。 */
-        private const val MAX_PARALLEL = 3
+        private const val MAX_PARALLEL = 4
+
+        /** 设置页「上传限速」的两个偏好键。 */
+        const val PREF_LIMIT_ON = "upload_limit_enabled"
+        const val PREF_LIMIT_KBPS = "upload_limit_kbps"
+
+        /** 当前上传限速(字节/秒);0 = 不限速(默认)。 */
+        fun limitBytesPerSec(): Long {
+            if (!Prefs.getBool(PREF_LIMIT_ON, false)) return 0
+            val kbps = Prefs.get(PREF_LIMIT_KBPS, "0").toLongOrNull() ?: 0
+            return if (kbps > 0) kbps * 1024 else 0
+        }
 
         private val queue = java.util.concurrent.ConcurrentLinkedQueue<Task>()
         val progress = java.util.concurrent.ConcurrentHashMap<String, Task>()
@@ -184,7 +195,7 @@ class UploadService : Service() {
             client.upload(factory, task.size, task.name, task.dir, { sent ->
                 task.sent = sent
                 updateNotification(task)
-            }, ctrl)
+            }, ctrl, rateLimitBps = limitBytesPerSec())
             task.sent = task.size
             task.state = ST_DONE
         } catch (e: LinNasProClient.UploadInterrupted) {

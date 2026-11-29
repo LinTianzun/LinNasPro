@@ -108,6 +108,35 @@ data class DiskInfo(
     val totalMB: Long,
 )
 
+// ---------- 对话空间:同一账号的 Web 与 Android 之间的私人收件箱 ----------
+
+/** 对话附件(/api/space/messages 的 attachments 项)。 */
+data class SpaceAttachment(
+    val id: String,
+    val name: String,
+    val size: Long,
+    val mime: String,
+    val created: Long,
+    val url: String = "",
+)
+
+/** 一条对话消息。seq 为服务端自增游标。 */
+data class SpaceMessage(
+    val seq: Long,
+    val kind: String,
+    val text: String,
+    val sender: String,
+    val clientId: String,
+    val created: Long,
+    val attachments: List<SpaceAttachment> = emptyList(),
+)
+
+/** GET /api/space/messages 的响应。latest 是当前账号的最大 seq。 */
+data class SpaceListResp(
+    val messages: List<SpaceMessage>,
+    val latest: Long,
+)
+
 // ---------- M7 多用户 / 回收站 / 分享 ----------
 
 /** 登录响应(/api/auth/login)。 */

@@ -44,7 +44,7 @@ class VaultActivity : AppCompatActivity() {
     private lateinit var progressLabel: TextView
     private lateinit var progressBar: LinearProgressIndicator
 
-    private val pickFile = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val token = vt ?: return@registerForActivityResult
         if (uris.isEmpty()) return@registerForActivityResult
         lifecycleScope.launch {
@@ -89,11 +89,11 @@ class VaultActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnVaultLock).setOnClickListener { lockNow() }
         findViewById<View>(R.id.btnVaultUnlock).setOnClickListener { promptUnlock() }
         findViewById<View>(R.id.btnVaultUpload).setOnClickListener {
-            if (vt == null) toast("请先解锁") else pickFile.launch("*/*")
+            if (vt == null) toast("请先解锁") else pickFile.launch(arrayOf("*/*"))
         }
         findViewById<View>(R.id.btnVaultImport).setOnClickListener {
             if (vt == null) { toast("请先解锁"); return@setOnClickListener }
-            pickLibraryFile { vp -> importPath(vp) }
+            pickLibraryFiles { vps -> importPaths(vps) }
         }
         findViewById<View>(R.id.btnVaultExport).setOnClickListener {
             if (vt == null) { toast("请先解锁"); return@setOnClickListener }
@@ -863,12 +863,15 @@ class VaultActivity : AppCompatActivity() {
 
     // ---------- 导入 / 导出 ----------
 
-    private fun importPath(vpath: String) {
+    private fun importPaths(vpaths: List<String>) {
+        if (vpaths.isEmpty()) return
         val token = vt ?: return
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) { client.vaultImport(token, listOf(vpath), vaultPath) }
-                toast("已移入保险箱:$vpath")
+                val resp = withContext(Dispatchers.IO) { client.vaultImport(token, vpaths, vaultPath) }
+                val count = resp.optInt("count", vpaths.size)
+                val fail = resp.optJSONArray("errors")?.length() ?: 0
+                toast(if (fail > 0) "已移入 $count 个,失败 $fail 个" else "已移入 $count 个文件到保险箱")
                 loadList()
             } catch (e: Exception) { toast("导入失败: ${e.message}") }
         }
@@ -887,34 +890,45 @@ class VaultActivity : AppCompatActivity() {
         }
     }
 
-    /** 存储库文件选择:库 → 目录 → 文件(单选)。 */
-    private fun pickLibraryFile(onPick: (String) -> Unit) = pickLibrary(selectDirs = false, onDir = null, onFile = onPick)
+    /** 存储库文件选择:库 → 目录 → 勾选多个文件。 */
+    private fun pickLibraryFiles(onPick: (List<String>) -> Unit) =
+        pickLibrary(selectDirs = false, onDir = null, onFiles = onPick)
 
     /** 存储库目录选择:库 → 目录。 */
-    private fun pickLibraryDir(onPick: (String) -> Unit) = pickLibrary(selectDirs = true, onDir = onPick, onFile = null)
+    private fun pickLibraryDir(onPick: (String) -> Unit) =
+        pickLibrary(selectDirs = true, onDir = onPick, onFiles = null)
 
-    private fun pickLibrary(selectDirs: Boolean, onDir: ((String) -> Unit)?, onFile: ((String) -> Unit)?) {
+    private fun pickLibrary(selectDirs: Boolean, onDir: ((String) -> Unit)?, onFiles: ((List<String>) -> Unit)?) {
         // 目录浏览需要原地刷新 + 自定义内容,用 Sheet 的持久容器承载
         val sheet = Sheet(this, if (selectDirs) "选择导出目录" else "选择要导入的文件")
         val area = sheet.customArea()
         val crumb = TextView(this).apply { setTextColor(ThemeColors.textDim(this@VaultActivity)); textSize = 12f }
+        val pickedLabel = TextView(this).apply {
+            setTextColor(ThemeColors.textDim(this@VaultActivity)); textSize = 12f
+            text = "已选 0 个文件"
+        }
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = androidx.core.widget.NestedScrollView(this).apply { addView(box) }
         area.addView(crumb)
+        if (!selectDirs) area.addView(pickedLabel)
         area.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(340)))
+        val picked = linkedSetOf<String>()
+        fun refreshPicked() { pickedLabel.text = "已选 ${picked.size} 个文件" }
 
-        // 目录选择用「选这里」;文件选择用「关闭」(点文件本身即选中并关闭)
         if (selectDirs) {
             sheet.primary("选这里") {
                 if (currentPath.isNotEmpty()) { sheet.dismiss(); onDir?.invoke(currentPath) }
                 else toast("先进入一个目录")
             }
         } else {
-            sheet.primary("关闭") { sheet.dismiss() }
+            sheet.primary("导入所选") {
+                if (picked.isEmpty()) toast("请先勾选文件")
+                else { sheet.dismiss(); onFiles?.invoke(picked.toList()) }
+            }
         }
         sheet.tonal("取消") { sheet.dismiss() }
 
-        fun row(label: String, isDir: Boolean, onClick: () -> Unit) {
+        fun row(label: String, isDir: Boolean, onClick: (() -> Unit)? = null): TextView {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
@@ -925,7 +939,7 @@ class VaultActivity : AppCompatActivity() {
                 val ta = theme.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
                 background = ta.getDrawable(0)
                 ta.recycle()
-                setOnClickListener { onClick() }
+                if (onClick != null) setOnClickListener { onClick() }
             }
             val ic = ImageView(this).apply {
                 setImageResource(if (isDir) R.drawable.ic_folder else R.drawable.ic_file)
@@ -942,6 +956,7 @@ class VaultActivity : AppCompatActivity() {
             }
             item.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             box.addView(item, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            return tv
         }
         fun load(vp: String) {
             currentPath = vp
@@ -959,8 +974,19 @@ class VaultActivity : AppCompatActivity() {
                 val resp = try { withContext(Dispatchers.IO) { client.ls(vp) } } catch (_: Exception) { null }
                 resp?.entries?.forEach { e ->
                     val child = vp.trimEnd('/') + "/" + e.name
-                    if (e.isDir) row(e.name, true) { load(child) }
-                    else if (!selectDirs) row(e.name, false) { sheet.dismiss(); onFile?.invoke(child) }
+                    if (e.isDir) {
+                        row(e.name, true) { load(child) }
+                    } else if (!selectDirs) {
+                        val tv = row(e.name, false)
+                        tv.setOnClickListener {
+                            if (!picked.remove(child)) picked.add(child)
+                            val on = child in picked
+                            tv.text = (if (on) "✓ " else "") + e.name
+                            tv.setTextColor(if (on) ThemeColors.primary(this@VaultActivity)
+                            else ThemeColors.text(this@VaultActivity))
+                            refreshPicked()
+                        }
+                    }
                 }
             }
         }

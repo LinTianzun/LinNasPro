@@ -60,9 +60,47 @@ func newDeviceRegistry(dataDir string) *deviceRegistry {
 }
 
 // deviceID 用 IP+UA 的摘要作为稳定标识(重启后不变,可供别名/禁止状态复用)。
+// 没有 X-Device-Id 的旧客户端仍走这条兜底路径。
 func deviceID(ip, ua string) string {
-	sum := sha256.Sum256([]byte(ip + "|" + ua))
+	_, id := deviceIdentity(ip, ua, "")
+	return id
+}
+
+// canonicalUA 去掉客户端版本号等易变字段,保证升级 App 后仍是同一个设备键。
+// 例:LinNasPro-Android/1.8.24 (Pixel; Android 13) → LinNasPro-Android (Pixel; Android 13)
+func canonicalUA(ua string) string {
+	ua = normUA(ua)
+	const appPrefix = "linnaspro-android/"
+	if strings.HasPrefix(strings.ToLower(ua), appPrefix) {
+		if i := strings.IndexByte(ua, ' '); i > 0 {
+			return "LinNasPro-Android" + ua[i:]
+		}
+		return "LinNasPro-Android"
+	}
+	return ua
+}
+
+// legacyDeviceID 是旧版「IP + 完整 UA(含 App 版本)」的摘要,
+// 用于把升级前保存的别名 / 禁止状态迁移到新的稳定设备 ID 上。
+func legacyDeviceID(ip, ua string) string {
+	sum := sha256.Sum256([]byte(ip + "|" + normUA(ua)))
 	return hex.EncodeToString(sum[:6])
+}
+
+// deviceIdentity 计算设备的归并键与展示 ID。
+// 优先用客户端上报的稳定 X-Device-Id;没有时才退回「IP + 规范化 UA」。
+func deviceIdentity(ip, ua, did string) (key, id string) {
+	did = strings.TrimSpace(did)
+	if did != "" {
+		if len(did) > 128 {
+			did = did[:128]
+		}
+		key = "did:" + did
+	} else {
+		key = "ip:" + strings.TrimSpace(ip) + "|" + canonicalUA(ua)
+	}
+	sum := sha256.Sum256([]byte(key))
+	return key, hex.EncodeToString(sum[:6])
 }
 
 func (d *deviceRegistry) load() {
@@ -93,7 +131,7 @@ func normUA(ua string) string {
 	return ua
 }
 
-func (d *deviceRegistry) record(ip, ua, name string) {
+func (d *deviceRegistry) record(ip, ua, name, did string) {
 	if ip == "" {
 		return
 	}
@@ -102,15 +140,29 @@ func (d *deviceRegistry) record(ip, ua, name string) {
 	if len(name) > 80 {
 		name = name[:80]
 	}
-	key := ip + "|" + ua
+	key, id := deviceIdentity(ip, ua, did)
+	legacy := legacyDeviceID(ip, ua)
 	now := time.Now().Unix()
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	// 服务端升级后的第一台旧客户端:把旧 ID 下的别名 / 禁止状态搬过来。
+	if legacy != id {
+		if _, ok := d.meta[id]; !ok {
+			if m, ok := d.meta[legacy]; ok {
+				d.meta[id] = m
+				delete(d.meta, legacy)
+				d.saveLocked()
+			}
+		}
+	}
 	di, ok := d.m[key]
 	if !ok {
-		di = &deviceInfo{ID: deviceID(ip, ua), IP: ip, UA: ua, First: now}
+		di = &deviceInfo{ID: id, IP: ip, UA: ua, First: now}
 		d.m[key] = di
 	}
+	// 设备 ID 稳定归并后,IP / UA(含 App 版本)变化只更新展示,不新建设备。
+	di.IP = ip
+	di.UA = ua
 	// 上报名随请求更新(客户端改名后即时生效)。
 	di.Name = name
 	di.Last = now
@@ -167,11 +219,13 @@ func (d *deviceRegistry) get(id string) *deviceInfo {
 }
 
 // blocked reports whether the client is currently banned.
-func (d *deviceRegistry) blocked(ip, ua string) bool {
-	id := deviceID(ip, normUA(ua))
+func (d *deviceRegistry) blocked(ip, ua, did string) bool {
+	ua = normUA(ua)
+	_, id := deviceIdentity(ip, ua, did)
+	legacy := legacyDeviceID(ip, ua)
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.meta[id].Blocked
+	return d.meta[id].Blocked || (legacy != id && d.meta[legacy].Blocked)
 }
 
 // update 保存别名与禁止状态;别名置空且未禁止时删除该条元数据。
@@ -198,11 +252,12 @@ func (s *Server) recordDevice(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/health" {
 			ip, ua := clientIP(r), r.UserAgent()
-			if s.devices.blocked(ip, ua) {
+			did := r.Header.Get("X-Device-Id")
+			if s.devices.blocked(ip, ua, did) {
 				writeErr(w, http.StatusForbidden, "此设备已被禁止访问")
 				return
 			}
-			s.devices.record(ip, ua, r.Header.Get("X-Device-Name"))
+			s.devices.record(ip, ua, r.Header.Get("X-Device-Name"), did)
 		}
 		next.ServeHTTP(w, r)
 	})

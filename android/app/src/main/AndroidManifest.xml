@@ -60,6 +60,12 @@
             android:name=".CollectionsActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- 对话空间:同一账号的手机与电脑互发文字和文件 -->
+        <activity
+            android:name=".SpaceActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
         <!-- M7 多用户登录 -->
         <activity
             android:name=".LoginActivity"

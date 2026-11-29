@@ -95,6 +95,9 @@ class TransferTabController(
             }
             v.findViewById<TextView>(R.id.tname).text = row.name
             v.findViewById<TextView>(R.id.tstate).text = row.stateText
+            val speed = v.findViewById<TextView>(R.id.tspeed)
+            speed.text = row.speedText
+            speed.visibility = if (row.speedText.isBlank()) View.GONE else View.VISIBLE
             val bar = v.findViewById<LinearProgressIndicator>(R.id.tprog)
             bar.max = 100
             if (isNew) {
@@ -141,14 +144,18 @@ class TransferTabController(
             val pct = o.percent
             v.findViewById<TextView>(R.id.tname).text = o.name
             v.findViewById<TextView>(R.id.tstate).text = when (o.status) {
-                OfflineStore.ST_DOWNLOADING ->
-                    "缓存中 $pct%" + if (o.speedBps > 0) " · ${SpeedMeter.format(o.speedBps)}" else ""
+                OfflineStore.ST_DOWNLOADING -> "缓存中 $pct%"
                 OfflineStore.ST_PAUSED -> "已暂停 $pct%"
                 OfflineStore.ST_DONE -> if (o.savedUri.isNotBlank())
                     "已缓存 · 已保存到「${UiPrefs.downloadTreeName(ctx).ifBlank { "下载目录" }}」"
                 else "已缓存 · 仅本应用可播"
                 else -> "失败: ${o.msg}"
             }
+            val ospeed = v.findViewById<TextView>(R.id.tspeed)
+            val offSpeed = if (o.status == OfflineStore.ST_DOWNLOADING && o.speedBps > 0)
+                SpeedMeter.format(o.speedBps) else ""
+            ospeed.text = offSpeed
+            ospeed.visibility = if (offSpeed.isBlank()) View.GONE else View.VISIBLE
             val bar = v.findViewById<LinearProgressIndicator>(R.id.tprog)
             bar.max = 100
             // 完成后满格进度条会让人以为还在下载 —— 直接隐藏
@@ -215,9 +222,15 @@ class TransferTabController(
                 TransferStore.ST_CANCELLED -> "已取消"
                 TransferStore.ST_PAUSED -> "已暂停 ${d.percent}%"
                 TransferStore.ST_QUEUED -> "排队中"
-                else -> "${d.percent}%" + if (d.speedBps > 0) " · ${SpeedMeter.format(d.speedBps)}" else ""
+                else -> "${d.percent}%"
             }
             v.findViewById<TextView>(R.id.tstate).text = stateText
+            val dspeed = v.findViewById<TextView>(R.id.tspeed)
+            val dlSpeed = if (d.state != TransferStore.ST_DONE && d.state != TransferStore.ST_PAUSED &&
+                d.state != TransferStore.ST_QUEUED && d.speedBps > 0
+            ) SpeedMeter.format(d.speedBps) else ""
+            dspeed.text = dlSpeed
+            dspeed.visibility = if (dlSpeed.isBlank()) View.GONE else View.VISIBLE
             val bar = v.findViewById<LinearProgressIndicator>(R.id.tprog)
             bar.max = 100
             val pct = if (d.total > 0 && d.state != TransferStore.ST_DONE) d.percent else 100

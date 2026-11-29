@@ -35,6 +35,28 @@ object Prefs {
 
     private lateinit var sp: android.content.SharedPreferences
     private var appCtx: Context? = null
+    private var cachedDeviceId: String? = null
+
+    /**
+     * 与服务端「设备管理」对齐的稳定设备标识:
+     * 取 ANDROID_ID + 包名做 SHA-256,不随 App 版本变化,升级后仍是同一台设备。
+     */
+    fun deviceId(): String {
+        cachedDeviceId?.let { return it }
+        val ctx = appCtx ?: return "unknown"
+        val androidId = runCatching {
+            android.provider.Settings.Secure.getString(
+                ctx.contentResolver, android.provider.Settings.Secure.ANDROID_ID,
+            )
+        }.getOrNull().orEmpty()
+        val src = "$androidId|${ctx.packageName}"
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(src.toByteArray(Charsets.UTF_8))
+        val id = digest.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+            .take(16)
+        cachedDeviceId = id
+        return id
+    }
 
     /**
      * 本进程内「已激活」的会话 token：进程重启后为空，
@@ -255,14 +277,29 @@ data class PlaybackPos(val positionMs: Long, val durationMs: Long)
 
 class LinNasProClient {
     private val P_SETTINGS = "/api/" + "sett" + "ings"
-    /** 统一上报 App UA,便于服务端「设备管理」识别机型(版本号取 PackageManager)。 */
+    /**
+     * 统一上报 App UA,便于服务端「设备管理」识别机型(版本号取 PackageManager)。
+     * 同时带上稳定的 X-Device-Id / X-Device-Name:服务端优先按设备 ID 归并,
+     * 升级版本、UA 变化甚至 IP 变化都不会在设备列表里多出一条。
+     */
     private val uaInterceptor = Interceptor { chain ->
         val ua = DeviceUserAgent.build(Prefs.versionName(), Build.MODEL, Build.VERSION.RELEASE)
-        chain.proceed(chain.request().newBuilder().header("User-Agent", ua).build())
+        chain.proceed(
+            chain.request().newBuilder()
+                .header("User-Agent", ua)
+                .header("X-Device-Id", Prefs.deviceId())
+                .header("X-Device-Name", Build.MODEL.ifBlank { "Android" })
+                .build(),
+        )
     }
 
     private val http = OkHttpClient.Builder()
         .addInterceptor(uaInterceptor)
+        // 多文件并行上传时允许多条连接同时打同一台服务器(默认每主机 5 条)。
+        .dispatcher(okhttp3.Dispatcher().apply {
+            maxRequests = 16
+            maxRequestsPerHost = 8
+        })
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
@@ -418,6 +455,36 @@ class LinNasProClient {
             )
         } catch (_: Exception) {
         }
+    }
+
+    // ---- 相册备份偏好(服务端按账号保存,重装 App 后可恢复) ----
+
+    data class BackupPrefs(val dir: String, val keys: List<String>, val lastTs: Long)
+
+    fun backupPrefs(): BackupPrefs {
+        val o = JSONObject(get("/api/backup/prefs"))
+        val arr = o.optJSONArray("keys") ?: JSONArray()
+        return BackupPrefs(
+            dir = o.optString("dir"),
+            keys = (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } },
+            lastTs = o.optLong("lastTs"),
+        )
+    }
+
+    /** 仅上传有变化的字段,避免每次携带整份指纹集合。 */
+    fun backupSave(
+        dir: String? = null,
+        addKeys: List<String> = emptyList(),
+        clearKeys: Boolean = false,
+        lastTs: Long? = null,
+    ) {
+        val body = JSONObject()
+        if (dir != null) body.put("dir", dir)
+        if (addKeys.isNotEmpty()) body.put("addKeys", JSONArray(addKeys))
+        if (clearKeys) body.put("clearKeys", true)
+        if (lastTs != null && lastTs > 0) body.put("lastTs", lastTs)
+        if (body.length() == 0) return
+        post("/api/backup/prefs", body.toString())
     }
 
     fun rawUrl(vpath: String, download: Boolean = false): String =
@@ -1220,7 +1287,9 @@ class LinNasProClient {
         vpathDir: String,
         onProgress: (Long) -> Unit = {},
         control: UploadControl? = null,
-    ): String = upload(size, vpathDir, name, streamFactory, onProgress, control)
+        /** 上传限速(字节/秒);0 表示不限速。 */
+        rateLimitBps: Long = 0,
+    ): String = upload(size, vpathDir, name, streamFactory, onProgress, control, rateLimitBps)
 
     private fun upload(
         size: Long,
@@ -1229,6 +1298,7 @@ class LinNasProClient {
         openStream: () -> InputStream,
         onProgress: (Long) -> Unit,
         control: UploadControl? = null,
+        rateLimitBps: Long = 0,
     ): String {
         val init = JSONObject(
             post("/api/upload/init",
@@ -1241,8 +1311,144 @@ class LinNasProClient {
         // 整个上传复用一块缓冲,避免每个分片都分配 ByteArray(大文件会频繁触发 GC)。
         val buffer = ByteArray(minOf(chunkSize, size).toInt().coerceAtLeast(1))
 
+        // 限速时把 16MB 分片再切成小片发送,避免「一次性 burst 16MB 再长时间等待」。
+        val piece = if (rateLimitBps > 0) {
+            minOf(chunkSize, maxOf(16L * 1024, minOf(256L * 1024, rateLimitBps / 10)))
+        } else chunkSize
+        val pacedFrom = sent
+        val pacedAt = System.currentTimeMillis()
+
         openStream().use { input ->
             // 续传:跳过已上传字节
+            var skipped = 0L
+            while (skipped < sent) {
+                val n = input.skip(sent - skipped)
+                if (n <= 0) break
+                skipped += n
+            }
+            while (sent < size) {
+                if (control != null && (control.paused || control.cancelled)) {
+                    throw UploadInterrupted(control.cancelled)
+                }
+                val chunkLen = minOf(piece, size - sent).toInt()
+                var off = 0
+                while (off < chunkLen) {
+                    val n = input.read(buffer, off, chunkLen - off)
+                    if (n <= 0) throw IOException("读取文件提前结束")
+                    off += n
+                }
+                val body: RequestBody = buffer.toRequestBody("application/octet-stream".toMediaType(), 0, chunkLen)
+                val req = Request.Builder()
+                    .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString())))
+                    .post(body).build()
+                http.newCall(req).execute().use { resp ->
+                    val text = resp.body?.string() ?: ""
+                    if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code))
+                    sent = JSONObject(text).getLong("received")
+                    onProgress(sent)
+                }
+                if (rateLimitBps > 0) {
+                    val expectMs = (sent - pacedFrom) * 1000 / rateLimitBps
+                    val elapsed = System.currentTimeMillis() - pacedAt
+                    if (expectMs > elapsed) Thread.sleep(expectMs - elapsed)
+                }
+            }
+        }
+        if (control != null && control.cancelled) throw UploadInterrupted(true)
+        val done = JSONObject(
+            post("/api/upload/complete", JSONObject().put("uploadId", uploadId).toString())
+        )
+        return done.optString("vpath")
+    }
+
+    // ---- 对话空间:单账号收件箱 ----
+
+    private fun JSONObject.toSpaceAttachment(): SpaceAttachment = SpaceAttachment(
+        id = optString("id"),
+        name = optString("name"),
+        size = optLong("size"),
+        mime = optString("mime"),
+        created = optLong("created"),
+        url = optString("url"),
+    )
+
+    private fun JSONObject.toSpaceMessage(): SpaceMessage {
+        val arr = optJSONArray("attachments") ?: JSONArray()
+        return SpaceMessage(
+            seq = optLong("seq"),
+            kind = optString("kind", "text"),
+            text = optString("text"),
+            sender = optString("sender"),
+            clientId = optString("clientId"),
+            created = optLong("created"),
+            attachments = (0 until arr.length()).mapNotNull { i ->
+                arr.optJSONObject(i)?.toSpaceAttachment()
+            },
+        )
+    }
+
+    /** 按游标拉取消息:after 增量补齐,before 向前翻历史,都为 0 取最近一页。 */
+    fun spaceMessages(after: Long = 0, before: Long = 0, limit: Int = 50): SpaceListResp {
+        val q = mutableMapOf("limit" to limit.toString())
+        if (after > 0) q["after"] = after.toString()
+        if (before > 0) q["before"] = before.toString()
+        val o = JSONObject(get("/api/space/messages", q))
+        val arr = o.optJSONArray("messages") ?: JSONArray()
+        val msgs = (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.toSpaceMessage() }
+        return SpaceListResp(msgs, o.optLong("latest"))
+    }
+
+    /** 发送文字和/或附件;clientId 用于离线重试幂等。 */
+    fun spaceSend(text: String, attachments: List<String> = emptyList(), clientId: String = ""): SpaceMessage {
+        val body = JSONObject().put("text", text)
+        if (clientId.isNotBlank()) body.put("clientId", clientId)
+        if (attachments.isNotEmpty()) body.put("attachments", JSONArray(attachments))
+        return JSONObject(post("/api/space/messages", body.toString())).toSpaceMessage()
+    }
+
+    fun spaceDelete(seq: Long) {
+        post("/api/space/messages/delete", JSONObject().put("seq", seq).toString())
+    }
+
+    /** 附件直链(含 ?token=),可直接交给 Coil / DownloadManager。 */
+    fun spaceAttachmentUrl(id: String, download: Boolean = false): String =
+        url("/api/space/attachment", buildMap {
+            put("id", id)
+            if (download) put("dl", "1")
+        })
+
+    /** 把附件显式保存到普通存储库目录,返回实际文件名。 */
+    fun spaceSaveAttachment(id: String, vpath: String): String {
+        val o = JSONObject(
+            post("/api/space/attachments/save",
+                JSONObject().put("id", id).put("vpath", vpath).toString()),
+        )
+        return o.optString("name")
+    }
+
+    /**
+     * 上传对话附件:init 走 /api/space/upload/init,分块与完成复用通用上传协议,
+     * 完成后返回附件元数据(而不是普通上传的 vpath)。
+     */
+    fun spaceUpload(
+        streamFactory: () -> InputStream,
+        size: Long,
+        name: String,
+        mime: String,
+        onProgress: (Long) -> Unit = {},
+        control: UploadControl? = null,
+    ): SpaceAttachment {
+        val init = JSONObject(
+            post("/api/space/upload/init",
+                JSONObject().put("name", name).put("size", size).put("mime", mime).toString()),
+        )
+        val uploadId = init.getString("uploadId")
+        control?.uploadId = uploadId
+        var sent = init.getLong("received")
+        val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: (16L * 1024 * 1024)
+        val buffer = ByteArray(minOf(chunkSize, size).toInt().coerceAtLeast(1))
+
+        streamFactory().use { input ->
             var skipped = 0L
             while (skipped < sent) {
                 val n = input.skip(sent - skipped)
@@ -1276,7 +1482,8 @@ class LinNasProClient {
         val done = JSONObject(
             post("/api/upload/complete", JSONObject().put("uploadId", uploadId).toString())
         )
-        return done.optString("vpath")
+        return done.optJSONObject("attachment")?.toSpaceAttachment()
+            ?: throw ApiException("上传完成但未返回附件信息")
     }
 
     // ---- v1.7.0:打包下载 / 会话 / 用户 / 维护 / 索引 / 网络唤醒 ----

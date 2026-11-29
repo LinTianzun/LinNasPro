@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/net/webdav"
@@ -41,10 +42,17 @@ type Server struct {
 	playback *playbackStore
 	// collections 按账号保存的媒体合集(DataDir/collections.json)。
 	collections *collectionStore
+	// backupPrefs 按账号保存相册备份目录与已备份指纹(DataDir/backup_prefs.json)。
+	backupPrefs *backupPrefsStore
 	// vaultRoot 是启动时解析出的保险箱实际目录(含旧版自动接管),空则按配置计算。
 	vaultRoot string
 	// zipJobs 保存 ZIP 解压后台任务(进度 / 取消 / 结果)。
 	zipJobs *zipJobManager
+	// space 保存对话空间的消息与附件索引(DataDir/space.db)。
+	// 首次访问时才打开,避免只用文件功能的测试也创建/占用数据库文件。
+	space     *spaceStore
+	spaceMu   sync.Mutex
+	spaceFail bool
 }
 
 // NewServer creates the HTTP mux with all routes registered.
@@ -66,6 +74,7 @@ func NewServer(cfg *Config) *Server {
 		organize:   newOrganizeManager(cfg.DataDir),
 		playback:   newPlaybackStore(cfg.DataDir),
 		collections: newCollectionStore(cfg.DataDir),
+		backupPrefs: newBackupPrefsStore(cfg.DataDir),
 		zipJobs:     newZipJobManager(),
 	}
 	s.vaultRoot = resolveVaultDir(cfg)
@@ -264,6 +273,7 @@ var nonAdminReadPaths = map[string]bool{
 
 var nonAdminReadPrefixes = []string{
 	"/api/storage/", "/api/vault/", "/api/auth/", "/api/playback", "/api/trash/", "/api/collections",
+	"/api/space/", "/api/backup/",
 }
 
 var nonAdminWritePaths = map[string]bool{
@@ -276,6 +286,7 @@ var nonAdminWritePaths = map[string]bool{
 
 var nonAdminWritePrefixes = []string{
 	"/api/upload/", "/api/vault/", "/api/trash/", "/api/storage/", "/api/auth/", "/api/playback", "/api/collections",
+	"/api/space/", "/api/backup/",
 }
 
 func nonAdminAllowed(p, m string) bool {

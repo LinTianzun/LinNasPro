@@ -62,7 +62,10 @@ interface NavItem {
 const groups = computed<{ key: string; label?: string; items: NavItem[] }[]>(() => [
   {
     key: 'lead',
-    items: [{ to: '/overview', label: '总览', icon: 'home' }],
+    items: [
+      { to: '/overview', label: '总览', icon: 'home' },
+      { to: '/space', label: '对话空间', icon: 'chat' },
+    ],
   },
   {
     key: 'libs',

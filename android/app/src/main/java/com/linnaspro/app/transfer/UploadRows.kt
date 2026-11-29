@@ -9,8 +9,10 @@ import com.linnaspro.app.upload.UploadService
  */
 data class UploadRowUi(
     val name: String,
-    /** 状态文案:"已完成" / "失败 …" / "上传中 42% · 1.2 MB/s" 等。 */
+    /** 状态文案:"已完成" / "失败 …" / "上传中 42%" 等。 */
     val stateText: String,
+    /** 速度文案(卡片左下角独立展示);无速度时为空串。 */
+    val speedText: String,
     /** 进度百分比 0-100(完成时恒为 100)。 */
     val pct: Int,
     /** 是否显示进度条(完成后隐藏)。 */
@@ -42,8 +44,9 @@ object UploadRows {
         val stateText = when {
             done -> "已完成"
             failed -> state
-            else -> "$state $pct%" + if (bps > 0) " · ${SpeedMeter.format(bps)}" else ""
+            else -> "$state $pct%"
         }
+        val speedText = if (!done && !failed && bps > 0) SpeedMeter.format(bps) else ""
         val actionable = !done
         val actionLabel = when {
             state == UploadService.ST_RUNNING || state == UploadService.ST_QUEUED -> "暂停"
@@ -54,6 +57,7 @@ object UploadRows {
         return UploadRowUi(
             name = name,
             stateText = stateText,
+            speedText = speedText,
             pct = if (done) 100 else pct,
             showBar = !done,
             showAction = actionable,

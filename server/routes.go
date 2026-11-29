@@ -196,6 +196,10 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/app/version", accessUser, (*Server).handleAppVersion},
 	{http.MethodGet, "/api/app/apk", accessUser, (*Server).handleAppApk},
 
+	// 相册备份偏好(按账号):目录 + 已备份指纹,重装 App 后可恢复,避免目录变化 / 重复备份
+	{http.MethodGet, "/api/backup/prefs", accessUser, (*Server).handleBackupPrefsGet},
+	{http.MethodPost, "/api/backup/prefs", accessUser, (*Server).handleBackupPrefsSet},
+
 	// Wake-on-LAN 网络唤醒:查询任意登录角色,增删/发送仅管理员
 	{http.MethodGet, "/api/wol", accessUser, (*Server).handleWolList},
 	{http.MethodPost, "/api/wol", accessAdmin, (*Server).handleWolAdd},
@@ -209,4 +213,13 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/qr", accessUser, (*Server).handleQRText},
 	// 在服务端所在电脑打开系统设置页
 	{http.MethodPost, "/api/system/open", accessUser, (*Server).handleOpenSettings},
+
+	// 对话空间:同一账号的 Web 与 Android 之间的私人收件箱
+	{http.MethodGet, "/api/space/messages", accessUser, (*Server).handleSpaceMessages},
+	{http.MethodPost, "/api/space/messages", accessUser, (*Server).handleSpaceSend},
+	{http.MethodPost, "/api/space/messages/delete", accessUser, (*Server).handleSpaceDelete},
+	{http.MethodGet, "/api/space/attachment", accessUser, (*Server).handleSpaceAttachment},
+	{http.MethodPost, "/api/space/attachments/save", accessUser, (*Server).handleSpaceAttachmentSave},
+	// 后续分块 / 完成仍复用 /api/upload/chunk、/api/upload/complete
+	{http.MethodPost, "/api/space/upload/init", accessUser, (*Server).handleSpaceUploadInit},
 }

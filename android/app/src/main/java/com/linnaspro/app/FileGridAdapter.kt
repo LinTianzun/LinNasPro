@@ -15,6 +15,9 @@ class FileGridAdapter(
     private val onMore: (ListRow, View) -> Unit,
     /** 仅文件/目录行:返回 true 时显示「已在媒体库隐藏」徽标(M27 MediaHide)。 */
     private val hiddenFor: ((Entry) -> Boolean)? = null,
+    private val selectingFor: () -> Boolean = { false },
+    private val selectedFor: (ListRow) -> Boolean = { false },
+    private val onLongPress: ((ListRow, View) -> Unit)? = null,
 ) : RecyclerView.Adapter<FileGridAdapter.VH>() {
 
     private val items = mutableListOf<ListRow>()
@@ -29,6 +32,7 @@ class FileGridAdapter(
         val thumb: ImageView = root.findViewById(R.id.mthumb)
         val name: TextView = root.findViewById(R.id.mname)
         val hide: ImageView = root.findViewById(R.id.mhide)
+        val check: ImageView = root.findViewById(R.id.mcheck)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
@@ -42,6 +46,10 @@ class FileGridAdapter(
         h.thumb.scaleType = ImageView.ScaleType.CENTER_CROP
         h.thumb.imageTintList = null
         h.hide.visibility = View.GONE
+        val selecting = selectingFor()
+        val checked = selecting && row is ListRow.FileRow && selectedFor(row)
+        h.check.visibility = if (selecting && row is ListRow.FileRow) View.VISIBLE else View.GONE
+        h.check.alpha = if (checked) 1f else 0.35f
         when (row) {
             is ListRow.Lib -> {
                 h.name.text = row.lib.name
@@ -79,6 +87,10 @@ class FileGridAdapter(
             }
         }
         h.itemView.setOnClickListener { onOpen(row) }
-        h.itemView.setOnLongClickListener { onMore(row, it); true }
+        if (onLongPress != null) {
+            h.itemView.setOnLongClickListener { v -> onLongPress.invoke(row, v); true }
+        } else {
+            h.itemView.setOnLongClickListener { onMore(row, it); true }
+        }
     }
 }

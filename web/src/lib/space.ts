@@ -1,0 +1,38 @@
+// 对话空间的纯逻辑辅助:消息合并、游标与附件类型判断。
+import type { SpaceAttachment, SpaceMessage } from '@/api/modules/space'
+
+/**
+ * 合并两批消息:按 seq 去重并升序排列。
+ * 初次加载、增量补齐、向前翻历史三种场景都走这里,避免重复气泡。
+ */
+export function mergeMessages(prev: SpaceMessage[], incoming: SpaceMessage[]): SpaceMessage[] {
+  if (incoming.length === 0) return prev
+  const map = new Map<number, SpaceMessage>()
+  for (const m of prev) map.set(m.seq, m)
+  for (const m of incoming) map.set(m.seq, m)
+  return [...map.values()].sort((a, b) => a.seq - b.seq)
+}
+
+/** 当前列表里最大的 seq;空列表返回 0。 */
+export function maxSeq(messages: SpaceMessage[]): number {
+  let max = 0
+  for (const m of messages) {
+    if (m.seq > max) max = m.seq
+  }
+  return max
+}
+
+/** 附件是否按图片内联展示。 */
+export function isImageAttachment(a: SpaceAttachment): boolean {
+  return a.mime.toLowerCase().startsWith('image/')
+}
+
+/**
+ * 生成一次发送的幂等 ID。优先用 crypto.randomUUID,
+ * 旧浏览器回退到时间戳 + 随机串。
+ */
+export function newClientId(): string {
+  const c = globalThis.crypto as Crypto | undefined
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID()
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}

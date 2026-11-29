@@ -2,13 +2,15 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-29）：Windows 服务端 **1.12.2**；Android 客户端 **1.8.24**（`versionCode` 33）；Web 管理端 **1.5.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-30）：Windows 服务端 **1.12.3**；Android 客户端 **1.8.26**（`versionCode` 35）；Web 管理端 **1.5.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
 > **进行中（2026-11-29，Android 对齐服务端）**：上传分片 16 MiB（服务端 + 客户端）已部署；Android 完成 P0（独立设备管理页：改名 / 禁止 / 踢下线；告警中心：列表 / 单条 / 全部已读；存储分析只读页：概览 / 磁盘健康 / 大文件 / 重复扫描 / 巡检历史 / 自动整理规则与作业）与 P1（正文搜索、服务端「继续观看」、维护页正文索引统计）。性能清单剩余项已补齐：上传 `.part` 句柄常驻 + 文件间 3 路上传并行、多段下载分段重试与完成位图、转码 seek 落盘缓存、播放错误自动兜底、SQLite 存储分析索引、Web 长列表分批渲染、缩略图占位。已发布服务端 1.12.2 / Android 1.8.24（versionCode 33）。
 
 > **进行中（2026-11-29，ZIP 预览与安全解压）**：服务端新增 `GET /api/zip/list`（只读逐级预览归档目录 / 文件名 / 大小）与 `POST /api/zip/extract`（后台解压任务，`GET /api/zip/extract/status` 查进度、`POST /api/zip/extract/cancel` 取消）。安全边界：拒绝绝对路径 / 盘符 / `..` 穿越 / Windows 设备名，跳过符号链接、加密与非 Store/Deflate 条目；单次 ≤20000 项、≤20 GiB，超过 64 MiB 的条目压缩比 >200 跳过，写入时累计校验；文件先写 `.part` 再改名，失败 / 取消清理半成品。Web 文件浏览 `.zip` 行菜单新增「预览 / 解压」弹窗（目录浏览、条目勾选、目标目录选择、子文件夹与同名策略、进度 / 取消）。本轮不升版本号，仅补 `zip_extract_test.go` 与 `web/src/lib/zipPreview.test.ts`。
+
+> **进行中（2026-11-29，对话空间首期）**：同一账号的 Web 与 Android 共享一个私人收件箱（单会话），支持文字、图片与任意文件互发。服务端新增 `GET/POST /api/space/messages`、`POST /api/space/messages/delete`、`GET /api/space/attachment`、`POST /api/space/attachments/save`、`POST /api/space/upload/init`（分块仍走 `/api/upload/chunk|complete`）。消息与附件元数据存独立 `DataDir/space.db`，附件文件存 `DataDir/space/files`，不进入普通存储库与索引；按账号隔离（未登录开放模式归入 guest），按 `seq` 游标增量同步，未发送的孤立附件 24 小时后清理。Web 新增「对话空间」页（气泡列表、3 秒轮询补齐、分块上传进度、图片预览、下载 / 保存到存储库、删除消息）；Android 新增对话空间页与设置入口，前台 3 秒轮询、文件选择与分块上传、附件下载 / 保存到存储库。本轮不升版本号。
 
 > **进行中（2026-11-29）**：Web 管理端体验迭代——界面大小切换（紧凑 / 标准 / 大）、总览氛围区与容量环形仪表、缩略图统一方块、媒体库折叠单行预览、Web 播放器选集抽屉、音乐自定义歌单、迷你播放器右下拖动与上一首/下一首、隐私保险箱列表/网格与缩略图、手机连接 / 远程访问双栏布局、开机自启 / 托盘 / 端口可视化配置；Android 播放页修复选集上方空白与进度条裁切。存储空间页面重设计只记入 [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md)，暂不实施。本轮不升版本号。
 
@@ -666,4 +668,19 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **索引 / Web**：SQLite 补 `size`、`(lib_id,size)`、`(lib_id,mod_time)` 索引；文件浏览长列表按 200 项分批渲染、滚动到底自动追加。
 - **Android 对齐**：独立设备管理页（改名 / 禁止 / 踢下线 / 清空记录）、告警中心、存储分析只读页、正文内容搜索、服务端同步「继续观看」、维护页正文索引统计、缩略图类型占位。
 - **验证**：`go vet ./...`、`go test ./...`；`npm run test`（78 例）、`npm run build`、`npm run build:embed`；`:app:testDebugUnitTest`（105 例）、`:app:assembleDebug`；`release.ps1 -AndroidOnly` 产出 1.8.24 APK 与 `android-version.json`。
+
+### M32 上传/备份/设备管理修复(2026-11-29,服务端 1.12.3 / Android 1.8.25)
+
+- **传输页**：上传 / 缓存 / 下载卡片的速度改为左下角独立文案，状态行只保留「上传中 42%」；Android 文件间并行上传 3 → 4 路，OkHttp 每主机连接上限放宽到 8。
+- **多选上传**：`GetMultipleContents` 改为 `OpenMultipleDocuments`（ACTION_OPEN_DOCUMENT），一次可选多个文件，并尝试持久化读取权限。
+- **备份偏好**：新增 `GET/POST /api/backup/prefs` 与 `DataDir/backup_prefs.json`，按账号保存备份目录、指纹集合与 MediaStore 游标；Android 启动、Worker 与保存设置时双向同步，重装后目录不退回默认、指纹不丢。上传前再按目标目录同名同大小文件兜底去重。
+- **设备去重**：Android 请求带 `X-Device-Id`（ANDROID_ID + 包名 SHA-256 前 16 位）与 `X-Device-Name`；服务端优先按设备 ID 归并，旧客户端则用去掉 App 版本号的规范 UA，并把旧 ID 的别名 / 禁止状态迁到新 ID。
+- **验证**：`go vet ./...`、`go test ./...`；`:app:testDebugUnitTest`、`:app:assembleDebug`；`release.ps1` 产出服务端 1.12.3 与 Android 1.8.25 APK / `android-version.json`。
+
+### M33 传输限速与批量选择(2026-11-30,Android 1.8.26)
+
+- **传输不限速 + 可选上传限速**：上传、下载默认都不设速率上限；设置页新增「传输 → 上传限速」，开关 + 具体 KB/s，开启后 `UploadService.limitBytesPerSec()` 生效，`LinNasClient.upload` 按累计发送量把 16 MiB 分片再切成按速率计算的小片并 sleep 补齐，关闭即恢复满速。
+- **保险箱导入多选**：手机侧 `OpenMultipleDocuments`；存储库侧目录浏览器内逐个勾选，点「导入所选」一次 `client.vaultImport(token, vps, vaultPath)` 移入多个。
+- **长按批量选择**：长按文件进入选择模式，单击勾选/取消，底部 `batchBar` 提供已选数、全选、操作、取消；「更多 → 批量选择…」移除；批量操作新增「移入保险箱」。
+- **验证**：`:app:testDebugUnitTest`、`:app:assembleDebug`；`release.ps1 -AndroidOnly` 产出 1.8.26 APK 与 `android-version.json`；服务端 1.12.3 不变。
 

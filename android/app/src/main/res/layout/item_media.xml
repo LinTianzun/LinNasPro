@@ -37,6 +37,18 @@
                 android:tint="#FFFFFFFF"
                 android:visibility="gone"
                 android:contentDescription="已在媒体库隐藏" />
+            <ImageView
+                android:id="@+id/mcheck"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="top|end"
+                android:layout_margin="6dp"
+                android:background="@drawable/bg_badge"
+                android:padding="3dp"
+                android:src="@drawable/ic_sheet_check"
+                android:tint="#FFFFFFFF"
+                android:visibility="gone"
+                android:contentDescription="已选中" />
         </FrameLayout>
         <TextView
             android:id="@+id/mname"

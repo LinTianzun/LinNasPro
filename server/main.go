@@ -215,6 +215,9 @@ func main() {
 	}
 
 	srv := NewServer(cfg)
+	if srv.space != nil {
+		defer func() { _ = srv.space.Close() }()
+	}
 
 	// 后台探测硬件编码器,避免首次播放非原生格式时因探测而延迟。
 	if ff := findFFmpeg(); ff != "" {
