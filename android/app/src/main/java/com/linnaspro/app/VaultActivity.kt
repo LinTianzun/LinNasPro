@@ -15,11 +15,15 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
+import coil.load
 import com.linnaspro.app.backup.BackupConfig
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** 保险箱:密码解锁后浏览/上传/播放/删除(AES 加密目录在服务端)。 */
 class VaultActivity : AppCompatActivity() {
@@ -34,24 +38,33 @@ class VaultActivity : AppCompatActivity() {
     private lateinit var lockedPanel: View
     private lateinit var unlockedPanel: View
     private lateinit var emptyView: View
+    private lateinit var progressBox: View
+    private lateinit var progressLabel: TextView
+    private lateinit var progressBar: LinearProgressIndicator
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         val token = vt ?: return@registerForActivityResult
         if (uris.isEmpty()) return@registerForActivityResult
         lifecycleScope.launch {
-            for (uri in uris) {
-                try {
+            try {
+                for ((i, uri) in uris.withIndex()) {
                     val name = queryName(uri) ?: "vault_${System.currentTimeMillis()}"
                     val size = querySize(uri)
+                    showProgress("上传 ${i + 1}/${uris.size} · $name", 0, size)
                     withContext(Dispatchers.IO) {
-                        client.vaultUpload(token, name, { contentResolver.openInputStream(uri)!! }, size, vaultPath)
+                        client.vaultUpload(
+                            token, name,
+                            { contentResolver.openInputStream(uri)!! }, size, vaultPath,
+                        ) { sent -> showProgress("上传 ${i + 1}/${uris.size} · $name", sent, size) }
                     }
-                    toast("已上传 $name")
-                } catch (e: Exception) {
-                    toast("上传失败: ${e.message}")
                 }
+                toast("已上传 ${uris.size} 个文件")
+            } catch (e: Exception) {
+                toast("上传失败: ${e.message}")
+            } finally {
+                hideProgress()
+                loadList()
             }
-            loadList()
         }
     }
 
@@ -66,6 +79,9 @@ class VaultActivity : AppCompatActivity() {
         lockedPanel = findViewById(R.id.vaultLocked)
         unlockedPanel = findViewById(R.id.vaultUnlocked)
         emptyView = findViewById(R.id.vaultEmpty)
+        progressBox = findViewById(R.id.vaultProgressBox)
+        progressLabel = findViewById(R.id.vaultProgressLabel)
+        progressBar = findViewById(R.id.vaultProgressBar)
 
         findViewById<View>(R.id.btnVaultBack).setOnClickListener { finish() }
         findViewById<View>(R.id.btnVaultLock).setOnClickListener { lockNow() }
@@ -329,8 +345,29 @@ class VaultActivity : AppCompatActivity() {
             for (e in entries) {
                 val rel = e.path.ifBlank { vaultJoin(vaultPath, e.name) }
                 val row = layoutInflater.inflate(R.layout.item_file, list, false)
-                row.findViewById<ImageView>(R.id.ficon).setImageResource(if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file)
-                row.findViewById<ImageView>(R.id.ficon).imageTintList = ThemeColors.csl(this@VaultActivity, R.attr.lPrimary)
+                val icon = row.findViewById<ImageView>(R.id.ficon)
+                val thumb = row.findViewById<ImageView>(R.id.fthumb)
+                val ext = e.name.substringAfterLast('.', "").lowercase()
+                if (!e.isDir && (ext in FileListAdapter.VIDEO || ext in FileListAdapter.IMAGE)) {
+                    // 图片 / 视频显示服务端缩略图(经 vt 鉴权)
+                    icon.visibility = View.GONE
+                    thumb.visibility = View.VISIBLE
+                    thumb.load(client.vaultThumbUrl(token, rel)) {
+                        crossfade(true)
+                        listener(onError = { _, _ ->
+                            // 缩略图生成失败(格式不支持等)时回退到文件图标
+                            thumb.visibility = View.GONE
+                            icon.visibility = View.VISIBLE
+                            icon.setImageResource(R.drawable.ic_file)
+                            icon.imageTintList = ThemeColors.csl(this@VaultActivity, R.attr.lPrimary)
+                        })
+                    }
+                } else {
+                    icon.visibility = View.VISIBLE
+                    thumb.visibility = View.GONE
+                    icon.setImageResource(if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file)
+                    icon.imageTintList = ThemeColors.csl(this@VaultActivity, R.attr.lPrimary)
+                }
                 row.findViewById<TextView>(R.id.fname).text = e.name
                 row.findViewById<TextView>(R.id.fmeta).text =
                     if (e.isDir) ""
@@ -347,6 +384,24 @@ class VaultActivity : AppCompatActivity() {
                 }
                 list.addView(row)
             }
+        }
+    }
+
+    /** 保险箱内上传/下载进度:只在本页展示。 */
+    private fun showProgress(label: String, done: Long, total: Long) {
+        runOnUiThread {
+            progressBox.visibility = View.VISIBLE
+            val pct = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else 0
+            progressLabel.text =
+                if (total > 0) "$label · $pct%" else "$label · ${FileListAdapter.fmtSize(done)}"
+            progressBar.setProgressCompat(pct, true)
+        }
+    }
+
+    private fun hideProgress() {
+        runOnUiThread {
+            progressBox.visibility = View.GONE
+            progressBar.progress = 0
         }
     }
 
@@ -422,8 +477,59 @@ class VaultActivity : AppCompatActivity() {
                 putExtra(PlayerActivity.EXTRA_TITLE, e.name)
             })
         } else {
-            Downloads.enqueue(this, url, e.name)
-            toast("开始下载 ${e.name}")
+            downloadToLocal(token, e, rel)
+        }
+    }
+
+    /**
+     * 保险箱内下载:页内进度条 + 保存到应用 Download 目录后打开。
+     * 刻意不走系统下载/普通传输页,保险箱记录只留在本页。
+     */
+    private fun downloadToLocal(token: String, e: VaultEntry, rel: String) {
+        lifecycleScope.launch {
+            val dir = File(getExternalFilesDir(null) ?: filesDir, "Download")
+            val safe = e.name.replace('/', '_').replace('\\', '_')
+            val dest = File(dir, safe)
+            showProgress("下载 ${e.name}", 0, e.size)
+            try {
+                withContext(Dispatchers.IO) {
+                    client.vaultDownload(token, rel, dest) { done, total ->
+                        showProgress("下载 ${e.name}", done, if (total > 0) total else e.size)
+                    }
+                }
+                toast("已下载 ${e.name}")
+                openLocalFile(dest)
+            } catch (ex: Exception) {
+                toast("下载失败: ${ex.message}")
+            } finally {
+                hideProgress()
+            }
+        }
+    }
+
+    private fun openLocalFile(f: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mimeOf(f.name))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        } catch (_: Exception) {
+            toast("已保存到应用 Download 目录")
+        }
+    }
+
+    private fun mimeOf(name: String): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            in FileListAdapter.VIDEO -> "video/*"
+            in FileListAdapter.AUDIO -> "audio/*"
+            in FileListAdapter.IMAGE -> "image/*"
+            "pdf" -> "application/pdf"
+            "apk" -> "application/vnd.android.package-archive"
+            "zip" -> "application/zip"
+            "txt" -> "text/plain"
+            else -> "application/octet-stream"
         }
     }
 

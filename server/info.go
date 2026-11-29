@@ -88,6 +88,7 @@ func probeMedia(abs string) probeResult {
 	}
 	var buf bytes.Buffer
 	cmd := exec.Command(fp, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", abs)
+	cmd.SysProcAttr = hiddenProcAttr()
 	cmd.Stdout = &buf
 	if err := cmd.Run(); err != nil {
 		return pr

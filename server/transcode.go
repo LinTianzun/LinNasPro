@@ -70,6 +70,7 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 		"pipe:1",
 	)
 	cmd := exec.Command(ff, args...)
+	cmd.SysProcAttr = hiddenProcAttr()
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		if part != "" {

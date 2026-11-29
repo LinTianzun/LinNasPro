@@ -28,8 +28,8 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | 1.8.6 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.16（versionCode 25） | `android/app/build.gradle.kts` |
+| Windows 服务端 | 1.8.7 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.8.18（versionCode 27） | `android/app/build.gradle.kts` |
 | Web 管理端 | 1.1.0 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -94,6 +94,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
 
 - 面向用户的改动写进 [CHANGELOG.md](CHANGELOG.md) 与 [PLAN.md](PLAN.md)。
 - 当前进度见 [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md)，任务流水见 [docs/TASK_HISTORY.md](docs/TASK_HISTORY.md)。
+- **Android 每次更新都必须让 App 内可检查到更新**：改动 Android 后必须递增 `versionCode`（`android/app/build.gradle.kts`），并运行
+  `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -AndroidOnly`
+  产出 `release/linNasPro-<版本>-debug.apk` 与 `release/android-version.json`（脚本自动写入 versionName/versionCode/file）。
+  服务端 `GET /api/app/version` 只读取这两个产物；不发版、不递增 `versionCode`，App 内「检查更新」就不会发现新版本。
 
 ## 上下文压缩失败时怎么办（写给后续 AI）
 

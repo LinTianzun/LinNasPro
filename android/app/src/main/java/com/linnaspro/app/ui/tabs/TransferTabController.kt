@@ -69,11 +69,16 @@ class TransferTabController(
     // ---------- 上传区 ----------
 
     private fun renderUploads() {
-        transferList.removeAllViews()
-        uploadViews.clear()
         val tasks = UploadService.progress.values.toList()
         transferEmpty.visibility = if (tasks.isEmpty()) View.VISIBLE else View.GONE
         val inflater = android.view.LayoutInflater.from(ctx)
+        // 复用已有行视图:不要每次轮询都 removeAllViews,否则进度条每秒从 0 重播,看起来像没进度。
+        val alive = tasks.mapTo(HashSet()) { it.name }
+        val stale = uploadViews.keys.filter { it !in alive }
+        for (k in stale) {
+            uploadViews.remove(k)?.let { transferList.removeView(it) }
+            uploadSpeeds.remove(k)
+        }
         for (t in tasks) {
             // Phase A2a:状态→文案/进度/按钮的计算交给纯函数装配(可单测),视图只渲染模型
             val row = com.linnaspro.app.transfer.UploadRows.build(
@@ -81,15 +86,22 @@ class TransferTabController(
                 uploadSpeeds.getOrPut(t.name) { SpeedMeter() },
                 System.currentTimeMillis(),
             )
-            val v = inflater.inflate(R.layout.item_transfer, transferList, false)
-            uploadViews[t.name] = v
+            var v = uploadViews[t.name]
+            val isNew = v == null
+            if (v == null) {
+                v = inflater.inflate(R.layout.item_transfer, transferList, false)
+                uploadViews[t.name] = v
+                transferList.addView(v)
+            }
             v.findViewById<TextView>(R.id.tname).text = row.name
             v.findViewById<TextView>(R.id.tstate).text = row.stateText
             val bar = v.findViewById<LinearProgressIndicator>(R.id.tprog)
             bar.max = 100
-            // 动画只在进度真的变化时播放,避免每 tick 重播动画造成"闪烁"
-            val target = row.pct
-            if (bar.progress != target) bar.setProgressCompat(target, true)
+            if (isNew) {
+                bar.setProgressCompat(row.pct, false)
+            } else if (bar.progress != row.pct) {
+                bar.setProgressCompat(row.pct, true)
+            }
             bar.visibility = if (row.showBar) View.VISIBLE else View.GONE
             val btn = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.tact)
             btn.visibility = if (row.showAction) View.VISIBLE else View.GONE
@@ -112,7 +124,6 @@ class TransferTabController(
                 refresh()
             }
             v.findViewById<View>(R.id.tmore).visibility = View.GONE
-            transferList.addView(v)
         }
     }
 

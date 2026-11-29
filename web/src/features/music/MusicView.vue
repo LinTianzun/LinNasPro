@@ -223,6 +223,12 @@ const artistOf = (path: string) => {
 }
 const loopMeta = computed(() => LOOP_UI.find((m) => m.key === music.loop) ?? LOOP_UI[0])
 const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume.value) * 100))
+const currentExt = computed(() => (player.current ? extOf(player.current.name) : ''))
+const currentSize = computed(() => {
+  const p = player.current?.path
+  if (!p) return 0
+  return hits.value.find((h) => h.path === p)?.size ?? 0
+})
 </script>
 
 <template>
@@ -230,17 +236,30 @@ const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume
     <div class="music-hero">
       <!-- 左:播放器卡 -->
       <LnCard class="player-card">
+        <div class="player-card__glow" aria-hidden="true" />
         <div v-if="sleepRemain" class="player-card__sleep-badge" title="睡眠定时剩余">🌙 {{ sleepRemain }}</div>
-        <div class="player-card__disc" :class="{ 'player-card__disc--spin': engine.playing.value }">
-          <LnIcon name="music" :size="56" />
+
+        <div class="player-card__stage">
+          <div class="player-card__disc" :class="{ 'player-card__disc--spin': engine.playing.value }">
+            <span v-for="n in 4" :key="n" class="player-card__groove" :style="{ inset: `${n * 12}px` }" />
+            <div class="player-card__label">
+              <LnIcon name="music" :size="30" />
+            </div>
+          </div>
         </div>
+
         <div class="player-card__track">
-          <span class="player-card__name" :title="player.current?.name">{{ player.current ? titleOf(player.current.name) : '未在播放' }}</span>
-          <span class="player-card__artist">{{ player.current ? artistOf(player.current.path) : '选择曲目开始播放' }}</span>
-          <button v-if="player.current" class="player-card__add" type="button" @click="addCurrent">＋ 加入歌单</button>
+          <span class="player-card__name" :title="player.current?.name">{{ player.current ? titleOf(player.current.name) : '未选择歌曲' }}</span>
+          <span class="player-card__artist">{{ player.current ? artistOf(player.current.path) : '在右侧列表中选择一首开始播放' }}</span>
+          <div class="player-card__tags">
+            <span v-if="currentExt" class="player-card__tag">{{ currentExt }}</span>
+            <span v-if="currentSize" class="player-card__tag">{{ fmtSize(currentSize) }}</span>
+            <button v-if="player.current" class="player-card__add" type="button" @click="addCurrent">＋ 加入歌单</button>
+          </div>
         </div>
+
         <div class="player-card__eq" :class="{ 'player-card__eq--on': engine.playing.value }">
-          <i v-for="n in 12" :key="n" :style="{ animationDelay: `${n * 0.08}s` }" />
+          <i v-for="n in 14" :key="n" :style="{ animationDelay: `${n * 0.07}s` }" />
         </div>
 
         <div class="player-card__progress">
@@ -255,17 +274,17 @@ const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume
             <span class="player-card__loop">{{ loopMeta.icon }}</span>
           </button>
           <button class="player-card__ctl" type="button" title="上一首" @click="prevTrack">
-            <LnIcon name="prev" :size="20" />
+            <LnIcon name="prev" :size="22" />
           </button>
           <button class="player-card__ctl player-card__ctl--main" type="button" :title="engine.playing.value ? '暂停' : '播放'" @click="engine.toggle()">
-            <LnIcon :name="engine.playing.value ? 'pause' : 'play'" :size="24" />
+            <LnIcon :name="engine.playing.value ? 'pause' : 'play'" :size="30" />
           </button>
           <button class="player-card__ctl" type="button" title="下一首" @click="nextTrack">
-            <LnIcon name="next" :size="20" />
+            <LnIcon name="next" :size="22" />
           </button>
           <div class="player-card__sleep-wrap">
             <button class="player-card__ctl" type="button" title="睡眠定时" @click="sleepOpen = !sleepOpen">
-              <LnIcon name="moon" :size="19" />
+              <LnIcon name="moon" :size="20" />
             </button>
             <div v-if="sleepOpen" class="player-card__sleep">
               <button class="player-card__sleep-item" type="button" @click="toggleSleep(0)">关闭定时</button>
@@ -281,7 +300,7 @@ const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume
 
         <div class="player-card__volume">
           <button class="player-card__ctl" type="button" :title="engine.muted.value ? '取消静音' : '静音'" @click="engine.toggleMute()">
-            <LnIcon :name="engine.muted.value || engine.volume.value === 0 ? 'volume-off' : 'volume'" :size="17" />
+            <LnIcon :name="engine.muted.value || engine.volume.value === 0 ? 'volume-off' : 'volume'" :size="18" />
           </button>
           <input class="player-card__vol" type="range" min="0" max="1" step="0.05" :value="engine.muted.value ? 0 : engine.volume.value" @input="onVolume">
           <span class="player-card__vol-pct">{{ volPct }}%</span>
@@ -359,34 +378,92 @@ const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume
 </template>
 
 <style scoped>
-.music { display: flex; flex-direction: column; }
-.music-hero { display: grid; grid-template-columns: minmax(320px, 5fr) minmax(380px, 7fr); gap: var(--sp-3); align-items: center; }
-@media (max-width: 720px) { .music-hero { grid-template-columns: 1fr; } }
+.music {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100vh - var(--header-h) - var(--sp-6));
+}
+.music-hero { width: 100%; display: grid; grid-template-columns: minmax(340px, 5fr) minmax(380px, 7fr); gap: var(--sp-3); align-items: stretch; }
+@media (max-width: 720px) { .music { min-height: 0; } .music-hero { grid-template-columns: 1fr; } }
 
 /* 左:播放器卡 */
-.player-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-5); }
-.player-card__sleep-badge { position: absolute; top: var(--sp-3); right: var(--sp-3); font-size: var(--fs-caption); color: var(--l-amber); background: color-mix(in srgb, var(--l-amber) 12%, transparent); padding: 2px 8px; border-radius: var(--radius-pill); }
-.player-card__disc { width: 168px; height: 168px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--l-surface-high), var(--l-outline)); border: 4px solid var(--l-outline); color: var(--l-primary); }
-.player-card__disc--spin { animation: disc-spin 8s linear infinite; }
+.player-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  padding: var(--sp-6) var(--sp-5);
+  border-radius: var(--radius-xl);
+  background: linear-gradient(165deg, color-mix(in srgb, var(--l-primary) 9%, var(--l-surface)), var(--l-surface) 58%);
+}
+.player-card__glow {
+  position: absolute;
+  top: -42%;
+  left: 50%;
+  width: 340px;
+  height: 340px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--l-primary) 30%, transparent), transparent 70%);
+  filter: blur(8px);
+  pointer-events: none;
+}
+.player-card__sleep-badge { position: absolute; top: var(--sp-3); right: var(--sp-3); z-index: 2; font-size: var(--fs-caption); color: var(--l-amber); background: color-mix(in srgb, var(--l-amber) 12%, transparent); padding: 2px 8px; border-radius: var(--radius-pill); }
+.player-card__stage { position: relative; z-index: 1; display: grid; place-items: center; }
+.player-card__disc {
+  position: relative;
+  width: 190px;
+  height: 190px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 38%, #2c2c31, #101014 60%, #050506);
+  box-shadow: 0 20px 44px rgb(0 0 0 / 45%), inset 0 0 0 1px rgb(255 255 255 / 8%), inset 0 0 30px rgb(0 0 0 / 70%);
+}
+.player-card__groove { position: absolute; border-radius: 50%; border: 1px solid rgb(255 255 255 / 7%); }
+.player-card__label {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 52%, #fff));
+  color: var(--l-on-primary);
+  box-shadow: 0 0 0 5px rgb(0 0 0 / 55%), 0 0 18px color-mix(in srgb, var(--l-primary) 55%, transparent);
+}
+.player-card__disc--spin { animation: disc-spin 12s linear infinite; }
 @keyframes disc-spin { to { transform: rotate(360deg); } }
-.player-card__track { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; }
-.player-card__name { font-size: var(--fs-lg); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.player-card__artist { font-size: var(--fs-caption); color: var(--l-text-dim); }
-.player-card__add { margin-top: var(--sp-1); font-size: var(--fs-caption); color: var(--l-primary); padding: 2px 10px; border-radius: var(--radius-pill); border: var(--stroke) dashed color-mix(in srgb, var(--l-primary) 45%, transparent); }
+.player-card__track { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
+.player-card__name { font-size: var(--fs-xl); font-weight: 750; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.player-card__artist { font-size: var(--fs-sm); color: var(--l-text-dim); letter-spacing: 0.02em; }
+.player-card__tags { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); flex-wrap: wrap; justify-content: center; }
+.player-card__tag { font-size: var(--fs-xs); color: var(--l-text-dim); padding: 1px 8px; border-radius: var(--radius-pill); background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); }
+.player-card__add { font-size: var(--fs-caption); color: var(--l-primary); padding: 2px 10px; border-radius: var(--radius-pill); border: var(--stroke) dashed color-mix(in srgb, var(--l-primary) 45%, transparent); }
 .player-card__add:hover { background: color-mix(in srgb, var(--l-primary) 12%, transparent); }
-.player-card__eq { display: flex; align-items: flex-end; gap: 3px; height: 20px; }
-.player-card__eq i { width: 3px; height: 4px; background: var(--l-primary); border-radius: 2px; opacity: 0.35; }
+.player-card__eq { position: relative; z-index: 1; display: flex; align-items: flex-end; gap: 3px; height: 22px; }
+.player-card__eq i { width: 3px; height: 4px; background: var(--l-primary); border-radius: 2px; opacity: 0.3; }
 .player-card__eq--on i { opacity: 1; animation: eq-bounce 0.9s ease-in-out infinite alternate; }
-@keyframes eq-bounce { from { height: 4px; } to { height: 18px; } }
-.player-card__progress { display: flex; align-items: center; gap: var(--sp-2); width: 100%; }
-.player-card__time { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; min-width: 38px; text-align: center; }
-.player-card__seek { flex: 1; height: 4px; accent-color: var(--l-primary); cursor: pointer; }
-.player-card__controls { display: flex; align-items: center; gap: var(--sp-3); }
-.player-card__ctl { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--l-text-dim); }
+@keyframes eq-bounce { from { height: 4px; } to { height: 20px; } }
+.player-card__progress { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); width: 100%; }
+.player-card__time { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; min-width: 40px; text-align: center; }
+.player-card__seek { flex: 1; height: 5px; accent-color: var(--l-primary); cursor: pointer; }
+.player-card__controls { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-4); }
+.player-card__ctl { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--l-text-dim); transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
 .player-card__ctl:hover { color: var(--l-text); background: var(--l-surface-high); }
-.player-card__ctl--main { width: 48px; height: 48px; background: var(--l-primary); color: var(--l-on-primary); }
-.player-card__ctl--main:hover { background: var(--l-primary); color: var(--l-on-primary); filter: brightness(1.08); }
-.player-card__loop { font-size: 20px; line-height: 1; }
+.player-card__ctl--main {
+  width: 62px;
+  height: 62px;
+  background: linear-gradient(145deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, #000));
+  color: var(--l-on-primary);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--l-primary) 42%, transparent);
+}
+.player-card__ctl--main:hover { color: var(--l-on-primary); background: var(--l-primary); filter: brightness(1.06); transform: scale(1.03); }
+.player-card__loop { font-size: 22px; line-height: 1; }
 .player-card__sleep-wrap { position: relative; }
 .player-card__sleep { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); min-width: 140px; padding: var(--sp-1); background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); box-shadow: 0 8px 24px color-mix(in srgb, var(--l-ink) 35%, transparent); z-index: 300; }
 .player-card__sleep-item { display: block; width: 100%; min-height: 34px; padding: 0 var(--sp-3); border-radius: var(--radius-sm); font-size: var(--fs-sm); color: var(--l-text); text-align: left; white-space: nowrap; }
@@ -394,12 +471,22 @@ const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume
 .player-card__sleep-custom { display: flex; gap: var(--sp-1); padding: var(--sp-1); }
 .player-card__sleep-custom input { width: 64px; padding: 2px 6px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
 .player-card__sleep-custom button { padding: 0 var(--sp-2); background: var(--l-primary); color: var(--l-on-primary); border-radius: var(--radius-sm); }
-.player-card__volume { display: flex; align-items: center; gap: var(--sp-2); width: 100%; }
-.player-card__vol { flex: 1; height: 4px; accent-color: var(--l-primary); cursor: pointer; }
+.player-card__volume { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); width: 88%; padding-top: var(--sp-2); border-top: var(--stroke) solid color-mix(in srgb, var(--l-text) 8%, transparent); }
+.player-card__vol { flex: 1; height: 5px; accent-color: var(--l-primary); cursor: pointer; }
 .player-card__vol-pct { font-size: var(--fs-caption); color: var(--l-text-dim); min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* 右:播放列表卡 */
-.playlist-card { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-4); min-width: 0; }
+.playlist-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  min-width: 0;
+  border-radius: var(--radius-xl);
+  background:
+    radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--l-primary) 8%, transparent) 0%, transparent 52%),
+    var(--l-surface);
+}
 .playlist-card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
 .playlist-card__title { font-size: var(--fs-md); }
 .playlist-card__title span { font-size: var(--fs-caption); color: var(--l-text-dim); font-weight: 400; }
@@ -412,7 +499,16 @@ const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume
 .pl-new:hover { color: var(--l-primary); border-color: var(--l-primary); }
 .pl-new-form { display: flex; align-items: center; gap: var(--sp-2); }
 .pl-new-form input { flex: 1; min-width: 0; height: 34px; padding: 0 var(--sp-3); background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); color: var(--l-text); font-size: var(--fs-sm); }
-.playlist-card__list { display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow-y: auto; }
+.playlist-card__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--sp-1);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--l-ink) 38%, transparent);
+}
 .trow { display: flex; align-items: center; gap: var(--sp-2); min-height: 42px; padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); border-left: 2px solid transparent; cursor: pointer; }
 .trow:hover { background: var(--l-surface-high); }
 .trow--playing { background: color-mix(in srgb, var(--l-primary) 10%, transparent); border-left-color: var(--l-primary); }

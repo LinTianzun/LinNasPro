@@ -40,6 +40,8 @@ export function areaChart(
   const fmt = opts.label ?? ((p: ChartPoint) => fmtAxis(p.bytes))
   const first = points[0]
   const last = points[points.length - 1]
+  const firstLabelY = Math.max(pad.top + 9, y(first.bytes) - 8)
+  const lastLabelY = Math.max(pad.top + 9, y(last.bytes) - 8)
   const dots = [
     `<circle cx="${x(0)}" cy="${y(first.bytes)}" r="3" class="chart-dot"/>`,
     `<circle cx="${x(points.length - 1)}" cy="${y(last.bytes)}" r="3" class="chart-dot"/>`,
@@ -50,8 +52,8 @@ export function areaChart(
     <path d="${area}" class="chart-area"/>
     <path d="${line}" class="chart-line"/>
     ${dots}
-    <text x="${x(0)}" y="${y(first.bytes) - 8}" class="chart-val">${fmt(first)}</text>
-    <text x="${x(points.length - 1)}" y="${y(last.bytes) - 8}" text-anchor="end" class="chart-val">${fmt(last)}</text>
+    <text x="${x(0)}" y="${firstLabelY}" class="chart-val">${fmt(first)}</text>
+    <text x="${x(points.length - 1)}" y="${lastLabelY}" text-anchor="end" class="chart-val">${fmt(last)}</text>
   </svg>`
 }
 
@@ -76,8 +78,10 @@ export function sparkline(
   const x = (i: number) => pad + (iw * i) / Math.max(points.length - 1, 1)
   const y = (v: number) => pad + ih - ((v - min) * ih) / span
   const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.bytes).toFixed(1)}`).join('')
+  const area = `${line}L${x(points.length - 1).toFixed(1)},${(h - pad).toFixed(1)}L${x(0).toFixed(1)},${(h - pad).toFixed(1)}Z`
   const last = points[points.length - 1]
   return `<svg viewBox="0 0 ${w} ${h}" class="spark" preserveAspectRatio="none">
+    <path d="${area}" fill="${color}" opacity="0.12"/>
     <path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
     <circle cx="${x(points.length - 1).toFixed(1)}" cy="${y(last.bytes).toFixed(1)}" r="2.5" fill="${color}"/>
   </svg>`

@@ -2,7 +2,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-29）：Windows 服务端 **1.8.6**；Android 客户端 **1.8.16**（`versionCode` 25）；Web 管理端 **1.1.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-29）：Windows 服务端 **1.8.7**；Android 客户端 **1.8.18**（`versionCode` 27）；Web 管理端 **1.1.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -579,3 +579,12 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **兼容不变(零迁移)**:数据目录 `linnas-data`、`.linNasTrash`/`.linNasVault`、`linnas.log`、备份前缀 `linNas-data-*`、全部 `LINNAS_*` 环境变量、mDNS 服务类型 `_linnas._tcp.`、UDP 魔数 `LINNAS_DISCOVER`、配对 scheme `linnas://`、Android SharedPreferences(`linnas`/`linnas_ui`/… )与生物识别 Keystore alias(`linnas_bio_key`/`linnas_cred_*`)、三端 localStorage 键(`linnas_token`/`linnas_pos:` 等)、签名 keystore(`linnas-release.jks`/`keyAlias=linnas`)——存储库路径/索引/账号/分享/会话/主题偏好全部无缝沿用。
 - **迁移说明**:同机升级先退出旧实例再启动新 exe(端口 52700 占用已有弹窗指引);旧自启脚本由启动迁移逻辑接管;防火墙跑一次新放行脚本即自动清理旧规则;Android 需卸载重装一次(旧 App 可先连新服务端验证再迁移);确认新服务正常后手动删除旧 exe。并行体验/副实例设 `LINNAS_NO_AUTOSTART=1` 跳过自启迁移与自愈,防止副实例改写正式实例的自启脚本。
 - **实测**:`go test ./...`(含新增 autostart 迁移与 findAPK 新旧前缀用例)、`go vet ./...`、`go build` 全绿;Web 端 Vitest 29 单测 + `npm run build`(vue-tsc)通过;`gradlew :app:testDebugUnitTest :app:assembleDebug` 全绿。
+
+### M24 存储空间重设计、播放器与移动端发布(2026-11-29,服务端 1.8.7 / Android 1.8.17)
+
+- **修复**：目录选择器盘符对象渲染为 JSON/`[object Object]`(改 `FsDrive` 类型并按 `letter/freeMB` 渲染)；下拉框外层重复描边(存储/分享/搜索/用户管理)；总览容量三段顺序改为非存储库→存储库→可用，磁盘健康直接显示可用空间；存储趋势标签裁切与总览趋势图过扁。
+- **存储空间重设计**：概览页改为「顶部横幅图片 + 存储库卡片」；支持选择服务器目录添加存储库、自定义显示库名(不改磁盘名)、移除存储库(仅取消注册)；容量进度与可用空间、文件数一目了然。
+- **音乐播放器**：大唱片封面 + 居中曲目信息 + 格式/大小标签 + 大号播放键/上一首/下一首 + 音量区；右侧歌单同步拉通。
+- **手机连接页**：右列新增连接提示卡片，消除右下空白与左右高度失衡。
+- **发布链路**：Android 1.8.17(versionCode 26)；`release.ps1` 构建后自动写 `release/android-version.json`，服务端 `/api/app/version` 据此返回新版本；服务端构建加 `-H windowsgui`，双击 exe 不再出现 cmd 黑窗口。
+- **Android 1.8.18（versionCode 27）**：上传记录与进度条修复；保险箱缩略图、页内上传/下载进度条，保险箱传输不再进入普通传输页/审计日志；每次 Android 更新递增 `versionCode` 并用 `release.ps1 -AndroidOnly` 发布 APK 与版本清单，确保 App 内「检查更新」可发现新版本。

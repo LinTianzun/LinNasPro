@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 存储空间分析:概览 / 趋势 / 磁盘健康 / 大文件 / 重复文件 / 巡检 / 自动整理。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnCard from '@/components/ui/LnCard.vue'
 import LnChip from '@/components/ui/LnChip.vue'
@@ -9,8 +10,11 @@ import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnInput from '@/components/ui/LnInput.vue'
+import LnField from '@/components/ui/LnField.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
+import DirPickModal from '@/features/browse/DirPickModal.vue'
 import { rawDownloadUrl } from '@/api/modules/files'
+import { addLib as apiAddLib, updateLib as apiUpdateLib, removeLib as apiRemoveLib } from '@/api/modules/system'
 import { useAppStore } from '@/stores/app'
 import { toast } from '@/stores/toast'
 import { fmtSize, fmtTime } from '@/lib/format'
@@ -21,6 +25,7 @@ import type { OrganizeJob, OrganizeRule, OrganizeMatch, OrganizeAction } from '@
 type RuleDraft = OrganizeRule & { match: Required<OrganizeMatch>; action: Required<OrganizeAction> }
 
 const app = useAppStore()
+const router = useRouter()
 
 const TABS = ['概览', '趋势', '磁盘健康', '大文件', '重复文件', '巡检', '自动整理'] as const
 const tab = ref<(typeof TABS)[number]>('概览')
@@ -45,8 +50,158 @@ const groupByOptions = [
   { value: 'yearmonth', label: '按年月' },
 ]
 
-// ---- 概览 ----
-const summary = ref<st.StorageSummaryLib[] | null>(null)
+// ---- 概览 / 存储库管理 ----
+const libOverview = ref<st.OverviewResp | null>(null)
+const libsLoading = ref(false)
+
+const libCards = computed(() =>
+  app.libs.map((l) => {
+    const cap = libOverview.value?.libs.find((x) => x.id === l.id)
+    return {
+      id: l.id,
+      name: l.name,
+      path: l.path,
+      enabled: l.enabled,
+      readOnly: !!l.readOnly,
+      files: cap?.files ?? 0,
+      bytes: cap?.bytes ?? 0,
+      totalMB: cap?.totalMB ?? 0,
+      freeMB: cap?.freeMB ?? 0,
+    }
+  }),
+)
+
+const libTotalBytes = (l: { totalMB: number }) => Math.max(0, l.totalMB) * 1024 * 1024
+const libFreeBytes = (l: { freeMB: number }) => Math.max(0, l.freeMB) * 1024 * 1024
+function libUsedPct(l: { totalMB: number; freeMB: number }): number {
+  const t = libTotalBytes(l)
+  if (t <= 0) return 0
+  return Math.min(100, Math.round(((t - libFreeBytes(l)) / t) * 100))
+}
+
+async function loadLibsOverview() {
+  libsLoading.value = true
+  try {
+    libOverview.value = await st.overview()
+    if (app.libs.length === 0) await app.refreshLibs()
+    try {
+      healthSummary.value = await st.disksHealth('added')
+    } catch {
+      /* 磁盘健康为可选信息,失败不阻塞概览 */
+    }
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '读取存储库失败', 'err')
+  } finally {
+    libsLoading.value = false
+  }
+}
+
+// 添加存储库:选服务器目录 → 自定义库名
+const addPickOpen = ref(false)
+const addNameOpen = ref(false)
+const addPath = ref('')
+const addName = ref('')
+const addBusy = ref(false)
+
+function openAddLib() {
+  addPickOpen.value = true
+}
+function onAddPathPicked(p: string) {
+  addPath.value = p
+  addPickOpen.value = false
+  addName.value = p.split(/[\\/]/).filter(Boolean).pop() ?? ''
+  addNameOpen.value = true
+}
+async function confirmAddLib() {
+  const path = addPath.value.trim()
+  if (!path || addBusy.value) return
+  addBusy.value = true
+  try {
+    await apiAddLib(addName.value.trim() || path.split(/[\\/]/).filter(Boolean).pop() || '新目录', path)
+    addNameOpen.value = false
+    addPath.value = ''
+    addName.value = ''
+    toast('存储库已添加', 'ok')
+    await app.refreshLibs()
+    await loadLibsOverview()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '添加失败', 'err')
+  } finally {
+    addBusy.value = false
+  }
+}
+
+// 存储库设置:库名 / 目录 / 只读
+const renameOpen = ref(false)
+const renameTarget = ref<{ id: string; name: string; path: string; readOnly: boolean; enabled: boolean } | null>(null)
+const renameName = ref('')
+const renamePath = ref('')
+const renameReadOnly = ref(false)
+const settingsPickOpen = ref(false)
+const renameBusy = ref(false)
+
+function openRename(l: { id: string; name: string; path: string; readOnly: boolean; enabled: boolean }) {
+  renameTarget.value = { id: l.id, name: l.name, path: l.path, readOnly: l.readOnly, enabled: l.enabled }
+  renameName.value = l.name
+  renamePath.value = l.path
+  renameReadOnly.value = l.readOnly
+  renameOpen.value = true
+}
+function onSettingsPathPicked(p: string) {
+  renamePath.value = p
+  settingsPickOpen.value = false
+}
+async function confirmRename() {
+  const t = renameTarget.value
+  const name = renameName.value.trim()
+  if (!t || !name || renameBusy.value) return
+  renameBusy.value = true
+  try {
+    await apiUpdateLib(t.id, {
+      name,
+      path: renamePath.value.trim() || t.path,
+      readOnly: renameReadOnly.value,
+      enabled: t.enabled,
+    })
+    renameOpen.value = false
+    toast('存储库设置已更新', 'ok')
+    await app.refreshLibs()
+    await loadLibsOverview()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '保存失败', 'err')
+  } finally {
+    renameBusy.value = false
+  }
+}
+
+async function removeLibrary(l: { id: string; name: string }) {
+  if (!confirm(`移除存储库「${l.name}」?\n仅从列表取消注册,不会删除磁盘上的任何文件。`)) return
+  try {
+    await apiRemoveLib(l.id)
+    toast('存储库已移除', 'ok')
+    await app.refreshLibs()
+    await loadLibsOverview()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '移除失败', 'err')
+  }
+}
+
+/** 概览统计:总容量 / 已用 / 可用 / 文件数。 */
+const overviewStats = computed(() => {
+  const libs = libOverview.value?.libs ?? []
+  const total = libs.reduce((a, l) => a + Math.max(0, l.totalMB) * 1024 * 1024, 0)
+  const free = libs.reduce((a, l) => a + Math.max(0, l.freeMB) * 1024 * 1024, 0)
+  const files = libs.reduce((a, l) => a + (l.files ?? 0), 0)
+  return { total, used: Math.max(0, total - free), free, files }
+})
+const overviewUsedPct = computed(() => {
+  const t = overviewStats.value.total
+  if (t <= 0) return 0
+  return Math.min(100, Math.round((overviewStats.value.used / t) * 100))
+})
+
+// ---- 概览:磁盘健康摘要 ----
+const healthSummary = ref<st.DiskHealthResp | null>(null)
 
 // ---- 趋势 ----
 const trendDays = ref(30)
@@ -76,7 +231,7 @@ const previewItems = ref<{ path: string; dest: string; conflict: boolean }[]>([]
 
 async function loadTab(t: (typeof TABS)[number]) {
   try {
-    if (t === '概览' && !summary.value) summary.value = (await st.storageSummary()).libs
+    if (t === '概览') await loadLibsOverview()
     if (t === '趋势') await loadTrend()
     if (t === '磁盘健康' && !health.value) health.value = await st.disksHealth(libFilter.value || 'added')
     if (t === '大文件') await loadLarge()
@@ -280,7 +435,10 @@ function downloadItem(path: string) {
 const healthClass = (s: string) => (s === 'Healthy' ? 'ok' : s === 'Warning' ? 'warn' : 'bad')
 const dupTotalWaste = computed(() => (dups.value?.groups ?? []).reduce((a, g) => a + g.size * (g.count - 1), 0))
 
-onMounted(() => void loadTab('概览'))
+onMounted(() => {
+  void app.refreshLibs()
+  void loadTab('概览')
+})
 onBeforeUnmount(() => {
   if (dupTimer !== null) window.clearTimeout(dupTimer)
   if (patrolTimer !== null) window.clearTimeout(patrolTimer)
@@ -294,19 +452,125 @@ onBeforeUnmount(() => {
       <LnSelect v-model="libFilter" class="stv__select" :options="libOptions" title="按存储库过滤" @change="loadTab(tab)" />
     </div>
 
-    <!-- 概览 -->
+    <!-- 概览:存储库管理 -->
     <template v-if="tab === '概览'">
-      <LnSpinner v-if="!summary" class="stv__loading" />
-      <div v-else class="stv__summary">
-        <LnCard v-for="l in summary" :key="l.id" class="stv__sumcard">
-          <div class="stv__sumrow">
-            <span class="stv__sumname">{{ l.name }}</span>
-            <span class="stv__summeta">{{ l.files.toLocaleString() }} 文件 · {{ fmtSize(l.bytes) }}</span>
+      <section class="stv__hero">
+        <div class="stv__hero-gauge" :style="{ '--pct': `${overviewUsedPct}%` }">
+          <span class="stv__hero-gauge-inner">
+            <b>{{ overviewUsedPct }}%</b>
+            <small>已用</small>
+          </span>
+        </div>
+        <div class="stv__hero-body">
+          <div class="stv__hero-text">
+            <span class="stv__hero-eyebrow">STORAGE LIBRARIES</span>
+            <h2 class="stv__hero-title">存储空间</h2>
+            <p class="stv__hero-sub">
+              {{ app.libs.length }} 个存储库 · 共 {{ fmtSize(overviewStats.total) }} 容量 · 剩余
+              <b>{{ fmtSize(overviewStats.free) }}</b> 可用
+            </p>
           </div>
-          <p class="stv__sumpath">{{ l.path }}</p>
-        </LnCard>
-        <p v-if="summary.length === 0" class="stv__empty-hint">还没有存储库</p>
+        </div>
+      </section>
+
+      <div class="stv__stats">
+        <div class="stv__stat"><span>总容量</span><strong>{{ fmtSize(overviewStats.total) }}</strong></div>
+        <div class="stv__stat"><span>已用</span><strong>{{ fmtSize(overviewStats.used) }}</strong></div>
+        <div class="stv__stat"><span>可用</span><strong>{{ fmtSize(overviewStats.free) }}</strong></div>
+        <div class="stv__stat"><span>文件数</span><strong>{{ overviewStats.files.toLocaleString() }}</strong></div>
       </div>
+
+      <LnSpinner v-if="libsLoading && !libOverview" class="stv__loading" />
+      <div v-else class="stv__libgrid">
+        <article v-for="l in libCards" :key="l.id" class="stv__libcard">
+          <div class="stv__libcard-top">
+            <span class="stv__libcover"><LnIcon name="drive" :size="22" /></span>
+            <div class="stv__libtitles">
+              <strong>{{ l.name }}</strong>
+              <span :title="l.path">{{ l.path }}</span>
+            </div>
+            <span v-if="l.readOnly" class="stv__pill stv__pill--idle">只读</span>
+          </div>
+          <div class="stv__libbar">
+            <div class="stv__libfill" :style="{ width: `${libUsedPct(l)}%` }" />
+          </div>
+          <div class="stv__libmeta">
+            <span>已用 {{ libUsedPct(l) }}%</span>
+            <span>可用 {{ fmtSize(libFreeBytes(l)) }} / {{ fmtSize(libTotalBytes(l)) }}</span>
+          </div>
+          <p class="stv__libfiles">{{ l.files.toLocaleString() }} 文件 · {{ fmtSize(l.bytes) }}</p>
+          <div class="stv__libops">
+            <LnBtn variant="tonal" size="sm" icon="folder" @click="router.push(`/browse?lib=${l.id}`)">浏览</LnBtn>
+            <LnBtn variant="ghost" size="sm" icon="edit" @click="openRename(l)">设置</LnBtn>
+            <LnBtn variant="ghost" size="sm" icon="trash" @click="removeLibrary(l)">移除</LnBtn>
+          </div>
+        </article>
+        <button class="stv__libadd" type="button" @click="openAddLib">
+          <LnIcon name="plus" :size="28" />
+          <span>添加存储库</span>
+          <small>选择服务器目录,并可自定义库名</small>
+        </button>
+      </div>
+
+      <LnCard v-if="healthSummary" class="stv__card stv__hb">
+        <div class="stv__hb-head">
+          <h3 class="stv__card-title">磁盘健康</h3>
+          <LnBtn variant="ghost" size="sm" @click="switchTab('磁盘健康')">查看详情</LnBtn>
+        </div>
+        <p v-if="!healthSummary.supported" class="stv__dim">{{ healthSummary.reason || '当前环境不支持磁盘健康查询' }}</p>
+        <div v-else class="stv__hb-list">
+          <div v-for="d in healthSummary.disks" :key="d.drive + d.model" class="stv__hb-item">
+            <span class="stv__hb-drive">{{ d.drive }}</span>
+            <span class="stv__hb-model stv__clip" :title="d.model">{{ d.model }}</span>
+            <span class="stv__pill" :class="`stv__pill--${healthClass(d.healthStatus)}`">{{ d.healthStatus }}</span>
+            <span class="stv__hb-free"><b>{{ d.freeGB }} GB</b> 可用</span>
+          </div>
+        </div>
+      </LnCard>
+
+      <DirPickModal :open="addPickOpen" @update:open="addPickOpen = $event" @confirm="onAddPathPicked" />
+      <LnModal v-model="addNameOpen" title="存储库名称" width="400px">
+        <p class="stv__modal-path">{{ addPath }}</p>
+        <LnField label="显示名称" hint="只是库的显示名称,不会修改磁盘或目录名">
+          <LnInput v-model="addName" placeholder="例如:电影库 / H盘备份" @enter="confirmAddLib" />
+        </LnField>
+        <template #footer>
+          <LnBtn variant="ghost" @click="addNameOpen = false">取消</LnBtn>
+          <LnBtn variant="primary" :loading="addBusy" @click="confirmAddLib">添加</LnBtn>
+        </template>
+      </LnModal>
+
+      <LnModal v-model="renameOpen" title="存储库设置" width="440px">
+        <p v-if="renameTarget" class="stv__modal-path">{{ renameTarget.path }}</p>
+        <LnField label="自定义库名" hint="仅修改显示名称,不会修改磁盘名或目录名">
+          <LnInput v-model="renameName" placeholder="存储库显示名称" @enter="confirmRename" />
+        </LnField>
+        <LnField label="存储目录" hint="更换后仅改变本库指向的文件夹,不会移动磁盘上的文件">
+          <div class="stv__dirpick">
+            <span class="stv__dirpick-path" :title="renamePath">{{ renamePath || '（未选择）' }}</span>
+            <LnBtn variant="tonal" size="sm" icon="folder" @click="settingsPickOpen = true">更改目录</LnBtn>
+          </div>
+        </LnField>
+        <div class="stv__switchrow">
+          <div class="stv__switchtext">
+            <strong>只读模式</strong>
+            <span>开启后禁止在本库上传、重命名、删除等写操作</span>
+          </div>
+          <button
+            type="button"
+            class="stv__switch"
+            :class="{ 'stv__switch--on': renameReadOnly }"
+            role="switch"
+            :aria-checked="renameReadOnly"
+            @click="renameReadOnly = !renameReadOnly"
+          ><span /></button>
+        </div>
+        <template #footer>
+          <LnBtn variant="ghost" @click="renameOpen = false">取消</LnBtn>
+          <LnBtn variant="primary" :loading="renameBusy" @click="confirmRename">保存</LnBtn>
+        </template>
+      </LnModal>
+      <DirPickModal :open="settingsPickOpen" @update:open="settingsPickOpen = $event" @confirm="onSettingsPathPicked" />
     </template>
 
     <!-- 趋势 -->
@@ -329,16 +593,15 @@ onBeforeUnmount(() => {
     <template v-else-if="tab === '磁盘健康'">
       <LnEmptyState v-if="health && !health.supported" icon="info" title="当前环境不支持磁盘健康查询" :hint="health.reason" />
       <div v-else-if="health" class="stv__table">
-        <div class="stv__tr stv__tr--head">
-          <span>盘符</span><span>型号</span><span>类型</span><span>健康</span><span>卷容量</span><span>可用</span>
+        <div class="stv__tr stv__tr--head stv__tr--disk">
+          <span>盘符</span><span>型号</span><span>类型</span><span>健康</span><span>可用空间</span>
         </div>
-        <div v-for="d in health.disks" :key="d.drive + d.model" class="stv__tr">
+        <div v-for="d in health.disks" :key="d.drive + d.model" class="stv__tr stv__tr--disk">
           <span>{{ d.drive }}</span>
           <span class="stv__clip">{{ d.model }}</span>
           <span>{{ d.mediaType }}</span>
           <span><span class="stv__pill" :class="`stv__pill--${healthClass(d.healthStatus)}`">{{ d.healthStatus }}</span></span>
-          <span>{{ d.totalGB }} GB</span>
-          <span>{{ d.freeGB }} GB</span>
+          <span class="stv__free"><b>{{ d.freeGB }} GB</b><small>/ {{ d.totalGB }} GB</small></span>
         </div>
       </div>
       <p v-if="health?.note" class="stv__note">{{ health.note }}</p>
@@ -347,8 +610,8 @@ onBeforeUnmount(() => {
     <!-- 大文件 -->
     <template v-else-if="tab === '大文件'">
       <div class="stv__table">
-        <div class="stv__tr stv__tr--head"><span>文件</span><span>大小</span><span>修改时间</span><span></span></div>
-        <div v-for="it in large" :key="it.path" class="stv__tr">
+        <div class="stv__tr stv__tr--head stv__tr--files"><span>文件</span><span>大小</span><span>修改时间</span><span></span></div>
+        <div v-for="it in large" :key="it.path" class="stv__tr stv__tr--files">
           <span class="stv__clip" :title="it.path">{{ it.name }}</span>
           <span>{{ fmtSize(it.size) }}</span>
           <span>{{ fmtTime(it.modTime) }}</span>
@@ -493,33 +756,229 @@ onBeforeUnmount(() => {
 <style scoped>
 .stv { display: flex; flex-direction: column; gap: var(--sp-3); }
 .stv__tabs { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-.stv__select {
-  min-height: 34px;
-  padding: 0 var(--sp-2);
-  background: var(--l-surface-high);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  color: var(--l-text);
-  font-size: var(--fs-sm);
-}
+.stv__select { min-width: 148px; }
 .stv__select--full { width: 100%; }
 .stv__loading { align-self: center; margin: var(--sp-8) 0; }
 .stv__card { padding: var(--sp-3); }
 .stv__card-title { font-size: var(--fs-sm); color: var(--l-text-dim); margin-bottom: var(--sp-2); }
 
-.stv__summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--sp-3); }
-.stv__sumcard { display: flex; flex-direction: column; gap: var(--sp-1); }
-.stv__sumrow { display: flex; justify-content: space-between; gap: var(--sp-2); }
-.stv__sumname { font-size: var(--fs-md); font-weight: 600; }
-.stv__summeta { font-size: var(--fs-caption); color: var(--l-text-dim); }
-.stv__sumpath { font-size: var(--fs-xs); color: var(--l-text-dim); word-break: break-all; }
+/* 概览英雄区(纯 CSS 渐变 + 网格,不依赖远程生成图片) */
+.stv__hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  min-height: 168px;
+  padding: var(--sp-5) var(--sp-6);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: var(--stroke) solid var(--l-outline);
+  background:
+    radial-gradient(120% 140% at 88% 8%, color-mix(in srgb, var(--l-primary) 34%, transparent) 0%, transparent 55%),
+    linear-gradient(135deg, #0d1a26 0%, #122a3d 48%, #0b141d 100%);
+}
+.stv__hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--l-primary) 14%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--l-primary) 14%, transparent) 1px, transparent 1px);
+  background-size: 34px 34px;
+  -webkit-mask-image: radial-gradient(120% 120% at 100% 0%, #000 0%, transparent 70%);
+  mask-image: radial-gradient(120% 120% at 100% 0%, #000 0%, transparent 70%);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.stv__hero-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #fff;
+}
+.stv__hero-text { display: flex; flex-direction: column; gap: 4px; color: #fff; }
+.stv__hero-eyebrow { font-size: var(--fs-xs); letter-spacing: 0.16em; color: rgb(255 255 255 / 62%); }
+.stv__hero-title { font-size: var(--fs-2xl); font-weight: 750; letter-spacing: -0.02em; }
+.stv__hero-sub { font-size: var(--fs-sm); color: rgb(255 255 255 / 82%); }
+.stv__hero-sub b { color: #fff; }
+.stv__hero-gauge {
+  position: relative;
+  z-index: 1;
+  width: 104px;
+  height: 104px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: conic-gradient(var(--l-primary) var(--pct, 0%), rgb(255 255 255 / 14%) 0);
+}
+.stv__hero-gauge-inner {
+  width: 80px;
+  height: 80px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #0d1a26;
+  color: #fff;
+}
+.stv__hero-gauge-inner b { font-size: var(--fs-xl); font-weight: 750; font-variant-numeric: tabular-nums; }
+.stv__hero-gauge-inner small { font-size: var(--fs-xs); color: rgb(255 255 255 / 62%); }
+
+/* 概览统计 */
+.stv__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
+.stv__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+}
+.stv__stat span { font-size: var(--fs-caption); color: var(--l-text-dim); }
+.stv__stat strong { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
+
+/* 概览磁盘健康摘要 */
+.stv__hb { display: flex; flex-direction: column; gap: var(--sp-2); }
+.stv__hb-head { display: flex; align-items: center; justify-content: space-between; }
+.stv__hb-head .stv__card-title { margin-bottom: 0; }
+.stv__hb-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-2); }
+.stv__hb-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--l-surface-high);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+}
+.stv__hb-drive { font-weight: 700; }
+.stv__hb-model { flex: 1; min-width: 0; font-size: var(--fs-xs); color: var(--l-text-dim); }
+.stv__hb-free { white-space: nowrap; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.stv__hb-free b { color: var(--l-success); }
+
+/* 存储库卡片 */
+.stv__libgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: var(--sp-3); }
+.stv__libcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.stv__libcard:hover { border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline)); transform: translateY(-2px); }
+.stv__libcard-top { display: flex; align-items: center; gap: var(--sp-2); }
+.stv__libcover {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  color: var(--l-primary);
+}
+.stv__libtitles { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.stv__libtitles strong { font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stv__libtitles span { font-size: var(--fs-xs); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stv__libbar { height: 8px; margin-top: var(--sp-1); border-radius: var(--radius-pill); background: var(--l-surface-high); overflow: hidden; }
+.stv__libfill { height: 100%; border-radius: var(--radius-pill); background: linear-gradient(90deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 60%, #fff)); transition: width var(--dur) var(--ease); }
+.stv__libmeta { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.stv__libfiles { font-size: var(--fs-xs); color: var(--l-text-dim); }
+.stv__libops { display: flex; gap: var(--sp-1); flex-wrap: wrap; margin-top: var(--sp-1); }
+.stv__libadd {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-height: 196px;
+  padding: var(--sp-4);
+  border: 2px dashed var(--l-outline);
+  border-radius: var(--radius-lg);
+  color: var(--l-text-dim);
+  background: transparent;
+}
+.stv__libadd:hover { color: var(--l-primary); border-color: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 5%, transparent); }
+.stv__libadd span { font-size: var(--fs-md); font-weight: 600; }
+.stv__libadd small { font-size: var(--fs-xs); }
+.stv__modal-path {
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+  word-break: break-all;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--l-surface-high);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--sp-3);
+}
 .stv__empty-hint { font-size: var(--fs-sm); color: var(--l-text-dim); padding: var(--sp-3); }
+
+/* 存储库设置:目录选择 + 只读开关 */
+.stv__dirpick { display: flex; align-items: center; gap: var(--sp-2); }
+.stv__dirpick-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--l-surface-high);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+}
+.stv__switchrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+  padding: var(--sp-2) 0;
+}
+.stv__switchtext { display: flex; flex-direction: column; gap: 2px; }
+.stv__switchtext strong { font-size: var(--fs-sm); }
+.stv__switchtext span { font-size: var(--fs-caption); color: var(--l-text-dim); }
+.stv__switch {
+  width: 44px;
+  height: 26px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  border: var(--stroke) solid var(--l-outline);
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.stv__switch span {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--l-text-dim);
+  transition: transform var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.stv__switch--on { background: var(--l-primary); border-color: var(--l-primary); }
+.stv__switch--on span { transform: translateX(18px); background: var(--l-on-primary); }
+
+@media (max-width: 720px) {
+  .stv__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 .stv__trend-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 .stv__trend-delta { font-size: var(--fs-sm); color: var(--l-success); }
 .stv__trend-delta--up { color: var(--l-amber); }
 .stv__trend-days { display: flex; gap: var(--sp-2); }
-.stv__chart :deep(svg) { width: 100%; height: auto; }
+.stv__chart { min-height: 200px; }
+.stv__chart :deep(svg) { width: 100%; height: auto; min-height: 200px; display: block; overflow: visible; }
 .stv__chart :deep(.chart-grid) { stroke: var(--l-outline); stroke-width: 1; }
 .stv__chart :deep(.chart-tick) { fill: var(--l-text-dim); font-size: 10px; }
 .stv__chart :deep(.chart-area) { fill: color-mix(in srgb, var(--l-primary) 18%, transparent); }
@@ -538,6 +997,13 @@ onBeforeUnmount(() => {
   font-size: var(--fs-sm);
   border-bottom: var(--stroke) solid var(--l-outline);
 }
+/* 磁盘健康:盘符 / 型号 / 类型 / 健康 / 可用空间 */
+.stv__tr--disk { grid-template-columns: 62px minmax(0, 1.5fr) 92px 96px 150px; }
+/* 大文件:文件 / 大小 / 修改时间 / 操作 */
+.stv__tr--files { grid-template-columns: minmax(0, 1fr) 110px 150px 72px; }
+.stv__free { display: flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; }
+.stv__free b { color: var(--l-success); }
+.stv__free small { font-size: var(--fs-xs); color: var(--l-text-dim); }
 .stv__tr:last-child { border-bottom: none; }
 .stv__tr--head { color: var(--l-text-dim); font-size: var(--fs-caption); background: var(--l-surface-high); }
 .stv__clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

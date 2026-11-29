@@ -279,6 +279,7 @@ func runPowershellJSON(script string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), diskHealthCmdTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", script)
+	cmd.SysProcAttr = hiddenProcAttr()
 	raw, err := cmd.Output()
 	if ctx.Err() == context.DeadlineExceeded {
 		return nil, fmt.Errorf("PowerShell 命令超时")

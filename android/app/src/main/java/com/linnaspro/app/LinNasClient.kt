@@ -506,17 +506,67 @@ class LinNasProClient {
             if (download) put("dl", "1")
         })
 
-    fun vaultUpload(vt: String, name: String, streamFactory: () -> InputStream, size: Long, path: String = "") {
+    /** 保险箱内图片/视频缩略图地址(与普通缩略图共用缓存,但需 vt 会话)。 */
+    fun vaultThumbUrl(vt: String, path: String, width: Int = 240): String =
+        url("/api/vault/thumb", mapOf("vt" to vt, "path" to path, "w" to width.toString()))
+
+    /**
+     * 保险箱下载:直接流式写到目标文件并回报进度。
+     * 不走系统 DownloadManager / 传输页,避免保险箱记录出现在普通下载列表里。
+     */
+    fun vaultDownload(
+        vt: String,
+        path: String,
+        dest: java.io.File,
+        onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
+    ) {
+        val req = Request.Builder()
+            .url(url("/api/vault/raw", buildMap { put("vt", vt); put("path", path); put("dl", "1") }))
+            .build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                throw ApiException(parseErr(resp.body?.string() ?: "", resp.code))
+            }
+            val body = resp.body ?: throw ApiException("响应为空")
+            val total = body.contentLength()
+            dest.parentFile?.mkdirs()
+            body.byteStream().use { input ->
+                java.io.FileOutputStream(dest).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        onProgress(done, total)
+                    }
+                }
+            }
+        }
+    }
+
+    fun vaultUpload(
+        vt: String,
+        name: String,
+        streamFactory: () -> InputStream,
+        size: Long,
+        path: String = "",
+        onProgress: (Long) -> Unit = {},
+    ) {
         val body = object : RequestBody() {
             override fun contentType() = "application/octet-stream".toMediaType()
             override fun contentLength() = size
             override fun writeTo(sink: okio.BufferedSink) {
                 streamFactory().use { input ->
                     val buf = ByteArray(64 * 1024)
+                    var sent = 0L
                     while (true) {
                         val n = input.read(buf)
                         if (n <= 0) break
                         sink.write(buf, 0, n)
+                        sent += n
+                        onProgress(sent)
                     }
                 }
             }

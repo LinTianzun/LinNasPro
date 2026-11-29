@@ -4,12 +4,12 @@ LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善�
 
 ## 当前版本
 
-- 版本名：**1.8.16**
-- `versionCode`：**25**
+- 版本名：**1.8.18**
+- `versionCode`：**27**
 - 最低系统：Android 7.0（API 24）
-- 对齐服务端 **v1.8.6**
+- 对齐服务端 **v1.8.7**
 - 包名：`com.linnaspro.app`（由 `com.linnas.app` 改名，升级需卸载重装）
-- 当前分发包：[`release/linNasPro-1.8.16-debug.apk`](../release/linNasPro-1.8.16-debug.apk)
+- 当前分发包：[`release/linNasPro-1.8.18-debug.apk`](../release/linNasPro-1.8.18-debug.apk)
 
 该 APK 使用 Android debug 签名，适合手动安装和测试；不是 Google Play 发布包。服务端与 Android 客户端独立版本化，发布步骤见根目录 [RELEASING.md](../RELEASING.md)。
 
@@ -61,6 +61,8 @@ LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善�
 
 ## 版本历史
 
+- **1.8.18**（versionCode 27）：上传进度条修复、上传后自动切到传输页；保险箱图片/视频缩略图、页内上传/下载进度条，且保险箱传输不再进入普通传输页与操作日志。每次更新递增 `versionCode` 并用 `release.ps1 -AndroidOnly` 发布，App 内「检查更新」可发现新版本。
+- **1.8.17**（versionCode 26）：服务端新增 `release/android-version.json` 版本清单，App 内「检查更新」可正确识别新版本；发布脚本构建后自动生成清单。
 - **1.8.16**（versionCode 25）：包名改 `com.linnaspro.app`、品牌同步 LinNasPro；图库 GIF 动图播放与首帧修复、服务器名称与地址同时展示。此前 1.8.11~1.8.15 含选集独立滚动区、路径自动创建、镜像翻转、跨设备播放进度、release 签名与 CI 发布流程。
 - **渐进式现代化（进行中）**：Phase A 抽取 `domain/` 纯 Kotlin 状态机（连接 / 文件路径 / 媒体文件夹 / 设置），Phase B 落地 Jetpack Compose 主题映射（`compose/LinNasComposeTheme.kt` 六主题 + `LinNasTheme.kt` 运行时解析 XML 属性）与 WolActivity 试点；每步配 JVM 单测。
 - **1.8.2**（versionCode 11）：传输中心提速、播放器更多菜单与横屏右侧选集、二级页视觉重做。

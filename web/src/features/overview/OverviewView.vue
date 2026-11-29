@@ -104,7 +104,7 @@ const trendPoints = computed(() => {
   const p = trend.value?.total?.points ?? []
   return p.slice(-14)
 })
-const trendSvg = computed(() => sparkline(trendPoints.value, { w: 420, h: 56 }))
+const trendSvg = computed(() => sparkline(trendPoints.value, { w: 720, h: 120 }))
 const trendDelta = computed(() => {
   const t = trend.value?.total
   if (!t) return { text: '—', up: false }
@@ -237,20 +237,20 @@ const KPIS = computed(() => [
                 </span>
               </div>
               <div class="ov__lib-bar">
-                <div class="ov__seg ov__seg--lib" :style="{ width: `${libSegments(l).libPct}%` }" title="存储库占用" />
                 <div class="ov__seg ov__seg--nonlib" :style="{ width: `${libSegments(l).nonLibPct}%` }" title="非存储库占用" />
+                <div class="ov__seg ov__seg--lib" :style="{ width: `${libSegments(l).libPct}%` }" title="存储库占用" />
               </div>
             </div>
             <p v-if="data.libs.length === 0" class="ov__empty">还没有存储库</p>
             <div v-if="totalSegments" class="ov__lib ov__lib--total">
               <div class="ov__lib-row"><span class="ov__lib-name">合计</span><span class="ov__lib-meta">{{ totalSegments.totalLabel }}<b> {{ totalSegments.usedPct }}%</b></span></div>
               <div class="ov__lib-bar">
-                <div class="ov__seg ov__seg--lib" :style="{ width: `${totalSegments.libPct}%` }" />
                 <div class="ov__seg ov__seg--nonlib" :style="{ width: `${totalSegments.nonLibPct}%` }" />
+                <div class="ov__seg ov__seg--lib" :style="{ width: `${totalSegments.libPct}%` }" />
               </div>
               <div class="ov__legend">
-                <span><i class="ov__dot ov__dot--lib" />存储库占用 {{ totalSegments.libLabel }}</span>
                 <span><i class="ov__dot ov__dot--nonlib" />非存储库占用 {{ totalSegments.nonLibLabel }}</span>
+                <span><i class="ov__dot ov__dot--lib" />存储库占用 {{ totalSegments.libLabel }}</span>
                 <span><i class="ov__dot ov__dot--free" />可用 {{ totalSegments.freeLabel }}</span>
               </div>
             </div>
@@ -290,7 +290,7 @@ const KPIS = computed(() => [
               <span class="ov__disk-drive">{{ d.drive }}</span>
               <span class="ov__disk-model" :title="d.model">{{ d.model }}</span>
               <span class="ov__disk-health" :class="{ 'ov__disk-health--bad': healthOf(d) !== '正常' }">{{ healthOf(d) }}</span>
-              <span class="ov__disk-use">{{ fmtSize((d.totalGB - d.freeGB) * 1024 ** 3) }} / {{ fmtSize(d.totalGB * 1024 ** 3) }}</span>
+              <span class="ov__disk-use">可用 {{ fmtSize(d.freeGB * 1024 ** 3) }}</span>
             </div>
             <p v-if="!health || health.disks.length === 0" class="ov__empty">{{ health?.note || '暂无磁盘健康数据' }}</p>
           </div>
@@ -471,7 +471,7 @@ const KPIS = computed(() => [
 .ov__trend-up { color: var(--l-danger); }
 .ov__trend-down { color: var(--l-success); }
 .ov__spark { width: 100%; }
-.ov__spark :deep(.spark) { width: 100%; height: 56px; display: block; }
+.ov__spark :deep(.spark) { width: 100%; height: 120px; display: block; }
 
 .ov__disks { display: flex; flex-direction: column; gap: var(--sp-1); }
 .ov__disk { display: grid; grid-template-columns: 34px 1fr auto auto; align-items: center; gap: var(--sp-2); font-size: var(--fs-caption); padding: var(--sp-1) 0; border-bottom: var(--stroke) solid var(--l-outline); }

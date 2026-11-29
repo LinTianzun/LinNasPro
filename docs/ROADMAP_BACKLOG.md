@@ -1,6 +1,6 @@
 # LinNasPro 路线图与任务清单（ROADMAP BACKLOG）
 
-> 更新：2026-11-28 ｜ 基线：Windows 服务端 **1.8.6** / Android **1.8.16**（versionCode 25） / Web **1.0.0**
+> 更新：2026-11-29 ｜ 基线：Windows 服务端 **1.8.7** / Android **1.8.17**（versionCode 26） / Web **1.1.0**
 > 本文件把「还能做什么」整理成可执行任务：优先级、最小可交付、验收标准、涉及文件、依赖与建议排期。
 > 方向性构想见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)；已完成历史见 [PLAN.md](../PLAN.md) 与 [TASK_HISTORY.md](TASK_HISTORY.md)；当前状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。
 
@@ -15,8 +15,8 @@
 
 | 项 | 现状 |
 |---|---|
-| 服务端 | 1.8.6（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI、纯 Go SQLite |
-| Android | 1.8.16 / versionCode 25（`android/app/build.gradle.kts`），debug 签名（已配置 release 签名，见 `android/keystore.properties`） |
+| 服务端 | 1.8.7（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI、纯 Go SQLite |
+| Android | 1.8.17 / versionCode 26（`android/app/build.gradle.kts`），debug 签名（已配置 release 签名，见 `android/keystore.properties`） |
 | Web | 1.1.0（Vue 3 版，已切换为内嵌 UI） |
 | 测试 | Go `*_test.go`；Android JVM 单测（2026-11-28 起含状态机与 Compose 主题映射）、3 个仪器测试；Web Vitest 42 个 |
 | CI | `.github/workflows/ci.yml`：`go-windows` / `go-race` / `android-emulator` / `web-build`；`release.yml` 标签触发双端发布 |

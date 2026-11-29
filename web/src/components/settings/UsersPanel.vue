@@ -183,24 +183,11 @@ async function doReset() {
 }
 .urow__meta { font-size: var(--fs-caption); color: var(--l-text-dim); }
 .up__role {
-  min-height: 32px;
-  padding: 0 var(--sp-2);
-  background: var(--l-surface-high);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  color: var(--l-text);
-  font-size: var(--fs-sm);
   flex: none;
 }
 .up__ops { display: flex; gap: var(--sp-1); flex-wrap: wrap; }
 .up__form { display: flex; flex-direction: column; gap: var(--sp-3); }
 .up__select {
   width: 100%;
-  min-height: 44px;
-  padding: 0 var(--sp-3);
-  background: var(--l-surface-high);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  color: var(--l-text);
 }
 </style>

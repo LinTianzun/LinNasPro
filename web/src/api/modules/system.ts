@@ -50,6 +50,19 @@ export function addLib(name: string, path: string): Promise<unknown> {
   return api('/api/libs', { method: 'POST', body: { name, path } })
 }
 
+/** 修改存储库名称/路径等(仅改名时也要回传 readOnly/enabled,避免被重置)。 */
+export function updateLib(
+  id: string,
+  patch: Partial<Pick<Library, 'name' | 'path' | 'readOnly' | 'enabled' | 'exclude'>>,
+): Promise<Library> {
+  return api('/api/libs/update', { method: 'POST', body: { id, ...patch } })
+}
+
+/** 移除存储库(仅取消注册,不删除磁盘文件)。 */
+export function removeLib(id: string): Promise<{ ok: boolean }> {
+  return api(`/api/libs?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
 // ---- 手机连接:Windows 移动热点(仅管理员 / 单机) ----
 export interface HotspotStatus {
   supported: boolean

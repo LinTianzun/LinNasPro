@@ -40,11 +40,20 @@ export interface DirEntry {
   path: string
 }
 
+export interface FsDrive {
+  /** 盘符根路径,如 "C:\" */
+  letter: string
+  name?: string
+  type?: string
+  freeMB?: number
+  totalMB?: number
+}
+
 export interface FsDirsResult {
   path: string
   parent: string
   dirs: DirEntry[]
-  drives?: string[]
+  drives?: FsDrive[]
 }
 
 export function ls(vpath: string): Promise<LsResult> {

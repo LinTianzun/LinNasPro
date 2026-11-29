@@ -361,7 +361,9 @@ func openInBrowser(url string) {
 	var err error
 	switch runtime.GOOS {
 	case "windows":
-		err = exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+		c := exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+		c.SysProcAttr = hiddenProcAttr()
+		err = c.Start()
 	case "darwin":
 		err = exec.Command("open", url).Start()
 	default:

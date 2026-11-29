@@ -162,6 +162,7 @@ func (s *Server) serveThumbAbs(w http.ResponseWriter, r *http.Request, abs strin
 			"-y", tmp,
 		)
 		cmd := exec.Command(ff, args...)
+		cmd.SysProcAttr = hiddenProcAttr()
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
 		if runErr := cmd.Run(); runErr != nil {
@@ -171,6 +172,7 @@ func (s *Server) serveThumbAbs(w http.ResponseWriter, r *http.Request, abs strin
 					"-frames:v", "1", "-vf", fmt.Sprintf("scale=%d:-2", width),
 					"-q:v", "4", "-f", "image2", "-y", tmp}
 				cmd2 := exec.Command(ff, args2...)
+				cmd2.SysProcAttr = hiddenProcAttr()
 				if err2 := cmd2.Run(); err2 != nil {
 					_ = os.Remove(tmp)
 					writeErr(w, 500, "生成缩略图失败: "+strings.TrimSpace(stderr.String()))

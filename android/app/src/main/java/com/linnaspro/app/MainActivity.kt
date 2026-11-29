@@ -163,6 +163,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (uris.isEmpty()) return@registerForActivityResult
         if (pathState.atRoot) { toast("先进入一个存储库"); return@registerForActivityResult }
         for (u in uris) enqueueUpload(u)
+        // 选完文件直接切到「传输」页,让上传记录/进度立即可见。
+        selectTab(2)
+        transferTab.refresh()
     }
 
     private val permLauncher =

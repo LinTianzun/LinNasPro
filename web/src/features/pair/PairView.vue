@@ -154,9 +154,9 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
         </LnCard>
       </div>
 
-      <!-- 移动热点卡(仅管理员/单机) -->
-      <div v-if="auth.isAdmin" class="pair__col">
-        <LnCard class="pair__card pair__hotspot">
+      <!-- 右列:移动热点(管理员) + 连接提示 -->
+      <div class="pair__col">
+        <LnCard v-if="auth.isAdmin" class="pair__card pair__hotspot">
           <div class="pair__hotspot-head">
             <h3 class="pair__title"><LnIcon name="wifi" :size="16" />Windows 移动热点</h3>
             <LnBtn variant="ghost" size="sm" icon="refresh" :loading="hsLoading" @click="loadHotspot">刷新</LnBtn>
@@ -208,6 +208,16 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
             </div>
           </template>
         </LnCard>
+
+        <LnCard class="pair__card pair__tips">
+          <h3 class="pair__title"><LnIcon name="info" :size="16" />连接提示</h3>
+          <ul class="pair__tips-list">
+            <li>手机与电脑需连接同一个 WiFi 或热点</li>
+            <li>扫码无反应时，可在 App 中手动输入上方地址</li>
+            <li>Windows 防火墙需放行本服务端口(默认 52780)</li>
+            <li>不在同一网络时，可用 Tailscale 远程访问</li>
+          </ul>
+        </LnCard>
       </div>
     </div>
   </div>
@@ -219,7 +229,7 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
 .pair__h1 { font-size: var(--fs-xl); font-weight: 750; letter-spacing: -0.01em; }
 .pair__sub { font-size: var(--fs-sm); color: var(--l-text-dim); }
 .pair__loading { align-self: center; margin: var(--sp-8) 0; }
-.pair__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--sp-4); align-items: start; }
+.pair__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--sp-4); align-items: stretch; }
 .pair__col { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .pair__card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-5); }
 .pair__card--qr { align-items: center; text-align: center; }
@@ -273,6 +283,20 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
 .pair__hs-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
 .pair__hs-field > span { color: var(--l-text-dim); }
 .pair__hs-actions { display: flex; gap: var(--sp-2); margin-top: var(--sp-1); }
+
+/* 连接提示 */
+.pair__tips { margin-top: auto; }
+.pair__tips-list { display: flex; flex-direction: column; gap: var(--sp-2); list-style: none; padding: 0; }
+.pair__tips-list li { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--l-text-dim); line-height: 1.5; }
+.pair__tips-list li::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-top: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--l-primary);
+}
 
 @media (max-width: 900px) {
   .pair__grid { grid-template-columns: minmax(0, 1fr); }

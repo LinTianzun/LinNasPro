@@ -281,10 +281,16 @@ function onDropTo(vpath: string, e: DragEvent) {
   }
 }
 
-// ---------- 整窗拖入上传 ----------
+// ---------- 拖入上传(仅限文件浏览区域,内部拖拽移动不触发) ----------
 let dragDepth = 0
+function isInternalDrag(e: DragEvent): boolean {
+  return Array.from(e.dataTransfer?.types ?? []).includes('application/x-linnaspro-vpaths')
+}
+function hasFiles(e: DragEvent): boolean {
+  return Array.from(e.dataTransfer?.types ?? []).includes('Files')
+}
 function onDragEnter(e: DragEvent) {
-  if (!Array.from(e.dataTransfer?.types ?? []).includes('Files')) return
+  if (!hasFiles(e) || isInternalDrag(e)) return
   dragDepth++
   up.setDrop(true)
 }
@@ -293,9 +299,11 @@ function onDragLeave() {
   if (dragDepth === 0) up.setDrop(false)
 }
 function onDragOver(e: DragEvent) {
+  if (!hasFiles(e) || isInternalDrag(e)) return
   e.preventDefault()
 }
 function onDrop(e: DragEvent) {
+  if (isInternalDrag(e)) return // 内部拖拽移动由 FileEntry 的 drop-on 处理
   e.preventDefault()
   dragDepth = 0
   up.setDrop(false)
@@ -304,19 +312,7 @@ function onDrop(e: DragEvent) {
     up.addFiles(fs, store.path)
   }
 }
-onMounted(() => {
-  window.addEventListener('dragenter', onDragEnter)
-  window.addEventListener('dragleave', onDragLeave)
-  window.addEventListener('dragover', onDragOver)
-  window.addEventListener('drop', onDrop)
-})
-onBeforeUnmount(() => {
-  window.removeEventListener('dragenter', onDragEnter)
-  window.removeEventListener('dragleave', onDragLeave)
-  window.removeEventListener('dragover', onDragOver)
-  window.removeEventListener('drop', onDrop)
-  up.setDrop(false)
-})
+onBeforeUnmount(() => up.setDrop(false))
 
 // ---------- 上传按钮 ----------
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -338,7 +334,13 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 </script>
 
 <template>
-  <div class="browse">
+  <div
+    class="browse"
+    @dragenter="onDragEnter"
+    @dragleave="onDragLeave"
+    @dragover="onDragOver"
+    @drop="onDrop"
+  >
     <!-- 头部:面包屑 + 工具栏 -->
     <div class="browse__head">
       <Breadcrumb
@@ -439,6 +441,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             @toggle-select="store.toggleSelect(store.joinPath(e.name))"
             @menu="(ev) => onRowMenu(e, ev)"
             @drag-start="onDragStart(e, $event)"
+            @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
           />
         </div>
 
@@ -455,6 +458,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             @toggle-select="store.toggleSelect(store.joinPath(e.name))"
             @menu="(ev) => onRowMenu(e, ev)"
             @drag-start="onDragStart(e, $event)"
+            @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
           />
         </div>
 
@@ -476,7 +480,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             class="rowmenu__item"
             :class="{ 'rowmenu__item--danger': it.danger, 'rowmenu__item--disabled': it.disabled }"
             type="button"
-            @click.stop="closeRowMenu(); onMenuSelect(it.key)"
+            @click.stop="onMenuSelect(it.key)"
           >
             <LnIcon v-if="it.icon" :name="it.icon" :size="15" />
             <span>{{ it.label }}</span>

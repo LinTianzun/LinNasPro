@@ -199,13 +199,6 @@ const empty = computed(() => done.value && !busy.value && nameHits.value.length 
 }
 .search__lib {
   margin-left: auto;
-  min-height: 34px;
-  padding: 0 var(--sp-2);
-  background: var(--l-surface-high);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  color: var(--l-text);
-  font-size: var(--fs-sm);
 }
 .search__error {
   font-size: var(--fs-sm);

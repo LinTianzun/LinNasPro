@@ -40,6 +40,7 @@ async function confirmAddLib() {
   try {
     await addLib(addName.value.trim() || path.split(/[\\/]/).filter(Boolean).pop() || '新目录', path)
     addOpen.value = false
+    nameOpen.value = false
     addPath.value = ''
     addName.value = ''
     toast('存储库已添加', 'ok')

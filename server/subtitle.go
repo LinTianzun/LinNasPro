@@ -159,6 +159,7 @@ func (s *Server) handleSubtitleContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmd := exec.Command(ff, "-v", "error", "-nostdin", "-i", abs, "-f", "webvtt", "pipe:1")
+	cmd.SysProcAttr = hiddenProcAttr()
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb

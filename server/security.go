@@ -653,7 +653,6 @@ var auditActions = []struct{ prefix, action string }{
 	{"/api/upload/abort", "取消上传"},
 	{"/api/reindex", "重建索引"},
 	{"/api/trash", "回收站"},
-	{"/api/vault", "保险箱"},
 	{"/api/devices/clear", "清空设备"},
 }
 
@@ -671,6 +670,10 @@ func shouldAudit(r *http.Request) bool {
 		return false
 	}
 	p := r.URL.Path
+	// 保险箱读写涉及隐私:不写入普通审计日志(操作日志/总览最近活动)。
+	if strings.HasPrefix(p, "/api/vault") {
+		return false
+	}
 	if p == "/api/upload/chunk" || p == "/api/upload/status" || p == "/api/auth/status" || p == "/api/auth/login" {
 		return false
 	}

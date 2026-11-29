@@ -182,6 +182,33 @@
             </LinearLayout>
         </ScrollView>
 
+        <!-- 保险箱内上传/下载进度:只在保险箱页面展示,不进入普通传输页 -->
+        <LinearLayout
+            android:id="@+id/vaultProgressBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="4dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/vaultProgressLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="?attr/lTextDim"
+                android:textSize="12sp" />
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/vaultProgressBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:max="100"
+                app:trackCornerRadius="4dp" />
+        </LinearLayout>
+
         <!-- 底部动作条 -->
         <LinearLayout
             android:layout_width="match_parent"

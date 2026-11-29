@@ -13,9 +13,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// hiddenProcAttr 让子进程(ffmpeg / tailscale 等)不弹出控制台窗口。
+// hiddenProcAttr 让子进程(ffmpeg / ffprobe / powershell / tailscale 等)不弹出控制台窗口。
+// HideWindow 对 windowsgui 主进程启动的控制台子进程不一定生效,再加 CREATE_NO_WINDOW。
 func hiddenProcAttr() *syscall.SysProcAttr {
-	return &syscall.SysProcAttr{HideWindow: true}
+	return &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 }
 
 // traySupported 报告当前平台是否支持托盘。

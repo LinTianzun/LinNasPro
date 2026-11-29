@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$GradleCommand,
     [switch]$Overwrite,
@@ -127,7 +127,8 @@ try {
                 throw "go vet failed."
             }
 
-            & go build -trimpath -o (Join-Path $stageDir (Split-Path -Leaf $serverArtifact)) .
+            # -H windowsgui:双击启动时不弹 cmd 黑窗口(托盘/后台运行)。
+            & go build -trimpath -ldflags "-H windowsgui -s -w" -o (Join-Path $stageDir (Split-Path -Leaf $serverArtifact)) .
             if ($LASTEXITCODE -ne 0) {
                 throw "Server build failed."
             }
@@ -175,6 +176,23 @@ try {
     foreach ($artifact in $stagedArtifacts) {
         Move-Item -LiteralPath $artifact -Destination (Join-Path $releaseDir (Split-Path -Leaf $artifact)) -Force:$Overwrite
         Move-Item -LiteralPath "$artifact.sha256" -Destination (Join-Path $releaseDir ((Split-Path -Leaf $artifact) + ".sha256")) -Force:$Overwrite
+    }
+
+    # 生成 Android 在线更新清单:服务端 /api/app/version 读取它判断 versionCode。
+    if (-not $ServerOnly) {
+        $manifest = [ordered]@{
+            versionName = $androidVersion
+            versionCode = $androidVersionCode
+            file        = (Split-Path -Leaf $androidArtifact)
+            notes       = "LinNasPro Android $androidVersion"
+        } | ConvertTo-Json
+        $manifestPath = Join-Path $releaseDir "android-version.json"
+        [System.IO.File]::WriteAllText(
+            $manifestPath,
+            $manifest,
+            (New-Object System.Text.UTF8Encoding($false))
+        )
+        Write-Host "Android version manifest: $manifestPath"
     }
 }
 finally {

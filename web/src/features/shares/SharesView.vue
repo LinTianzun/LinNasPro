@@ -276,14 +276,6 @@ const statusOf = (s: ShareItem) => (s.disabled ? '已失效' : s.expired ? '已�
 
 .shares__form { display: flex; flex-direction: column; gap: var(--sp-3); }
 .shares__target { font-size: var(--fs-sm); color: var(--l-text); word-break: break-all; }
-.shares__select {
-  min-height: 44px;
-  padding: 0 var(--sp-3);
-  background: var(--l-surface-high);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  color: var(--l-text);
-}
 .shares__opt {
   display: flex;
   align-items: center;

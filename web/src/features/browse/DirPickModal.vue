@@ -5,7 +5,8 @@ import LnModal from '@/components/ui/LnModal.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
-import { fsDirs, type FsDirsResult } from '@/api/modules/files'
+import { fsDirs, type FsDirsResult, type FsDrive } from '@/api/modules/files'
+import { fmtSize } from '@/lib/format'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ 'update:open': [v: boolean]; confirm: [absPath: string] }>()
@@ -13,7 +14,7 @@ const emit = defineEmits<{ 'update:open': [v: boolean]; confirm: [absPath: strin
 const path = ref('')
 const parent = ref('')
 const dirs = ref<{ name: string; path: string }[]>([])
-const drives = ref<string[]>([])
+const drives = ref<FsDrive[]>([])
 const loading = ref(false)
 
 watch(
@@ -43,8 +44,20 @@ async function load(p: string) {
   }
 }
 
-function goDrive(d: string) {
-  void load(`${d}\\`)
+function goDrive(d: FsDrive) {
+  void load(d.letter)
+}
+
+const DRIVE_TYPE: Record<string, string> = {
+  fixed: '本地磁盘',
+  removable: '可移动',
+  network: '网络',
+  ramdisk: '内存盘',
+}
+
+function driveFree(d: FsDrive): string {
+  if (typeof d.freeMB !== 'number' || d.freeMB <= 0) return ''
+  return `可用 ${fmtSize(d.freeMB * 1024 * 1024)}`
 }
 </script>
 
@@ -57,9 +70,12 @@ function goDrive(d: string) {
       </div>
 
       <div v-if="!path && drives.length" class="dp__drives">
-        <button v-for="d in drives" :key="d" class="dp__drive" type="button" @click="goDrive(d)">
+        <button v-for="d in drives" :key="d.letter" class="dp__drive" type="button" @click="goDrive(d)">
           <LnIcon name="drive" :size="17" />
-          <span>{{ d }}</span>
+          <span class="dp__drive-body">
+            <span class="dp__drive-name">{{ d.letter }}</span>
+            <span class="dp__drive-meta">{{ DRIVE_TYPE[d.type ?? ''] ?? '磁盘' }}{{ driveFree(d) ? ` · ${driveFree(d)}` : '' }}</span>
+          </span>
         </button>
       </div>
 
@@ -97,7 +113,7 @@ function goDrive(d: string) {
 }
 .dp__drives {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: var(--sp-2);
   margin-bottom: var(--sp-3);
 }
@@ -105,15 +121,26 @@ function goDrive(d: string) {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 46px;
-  padding: 0 var(--sp-3);
+  min-height: 54px;
+  padding: var(--sp-2) var(--sp-3);
   border-radius: var(--radius-md);
   background: var(--l-surface-high);
   border: var(--stroke) solid var(--l-outline);
   color: var(--l-text);
   font-size: var(--fs-md);
+  text-align: left;
 }
 .dp__drive:hover { border-color: var(--l-primary); }
+.dp__drive svg { color: var(--l-primary); flex: none; }
+.dp__drive-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dp__drive-name { font-weight: 600; }
+.dp__drive-meta {
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .dp__dirs {
   display: flex;
   flex-direction: column;
