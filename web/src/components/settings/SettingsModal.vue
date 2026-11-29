@@ -13,11 +13,13 @@ import {
 } from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
+import { SIZE_META, useUiStore, type UiSize } from '@/stores/ui'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ 'update:open': [v: boolean] }>()
 
 const auth = useAuthStore()
+const ui = useUiStore()
 const TABS = ['常规', '网络唤醒', '维护', '系统信息', ...(auth.isAdmin ? (['用户'] as const) : [])]
 const tab = ref<(typeof TABS)[number]>('常规')
 
@@ -138,6 +140,10 @@ async function cleanup() {
     toast(e instanceof Error ? e.message : '执行失败', 'err')
   }
 }
+
+function setSize(s: UiSize) {
+  ui.setSize(s)
+}
 </script>
 
 <template>
@@ -157,6 +163,24 @@ async function cleanup() {
 
     <!-- 常规 -->
     <div v-if="tab === '常规'" class="set__form">
+      <div class="set__appearance">
+        <div class="set__appearance-label">
+          <span>界面大小</span>
+          <span class="set__dim">只影响本机浏览器,立即生效</span>
+        </div>
+        <div class="set__seg">
+          <button
+            v-for="s in SIZE_META"
+            :key="s.id"
+            type="button"
+            class="set__seg-btn"
+            :class="{ 'set__seg-btn--on': ui.size === s.id }"
+            @click="setSize(s.id)"
+          >
+            {{ s.label }}
+          </button>
+        </div>
+      </div>
       <LnField label="服务器名称" hint="显示在标题栏、品牌区与扫码说明">
         <LnInput v-model="serverName" placeholder="例如:林知雨的NAS" />
       </LnField>
@@ -234,6 +258,35 @@ async function cleanup() {
 .set__tab--on { background: var(--l-primary); color: var(--l-on-primary); }
 
 .set__form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.set__appearance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+}
+.set__appearance-label { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
+.set__seg {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--l-ink);
+  border: 1px solid var(--l-outline);
+}
+.set__seg-btn {
+  min-width: 60px;
+  height: 32px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.set__seg-btn--on { background: var(--l-primary); color: var(--l-on-primary); }
 .set__grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

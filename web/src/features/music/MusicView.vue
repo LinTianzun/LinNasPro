@@ -29,6 +29,10 @@ const error = ref('')
 const sleepOpen = ref(false)
 const customSleepOpen = ref(false)
 const customSleepMin = ref(30)
+/** 当前选中的自定义歌单(id);空 = 全部 / 收藏 */
+const activePl = ref('')
+const plNewOpen = ref(false)
+const plNewName = ref('')
 
 const LOOP_UI: { key: LoopMode; icon: string; label: string; next: string }[] = [
   { key: 'list', icon: '⥁', label: '列表播放', next: '单曲循环' },
@@ -57,11 +61,66 @@ onMounted(() => void load())
 
 const shown = computed(() => {
   let list = hits.value
-  if (music.favOnly) list = list.filter((h) => music.isFav(h.path))
+  if (activePl.value) {
+    const p = music.playlists.find((x) => x.id === activePl.value)
+    const byPath = new Map(hits.value.map((h) => [h.path, h]))
+    list = (p?.paths ?? []).map((pp) => byPath.get(pp)).filter((x): x is IndexHit => !!x)
+  } else if (music.favOnly) {
+    list = list.filter((h) => music.isFav(h.path))
+  }
   const kw = filter.value.trim().toLowerCase()
   if (kw) list = list.filter((h) => h.name.toLowerCase().includes(kw))
   return list
 })
+
+const activePlaylist = computed(() => music.playlists.find((p) => p.id === activePl.value) ?? null)
+
+function selectPl(id: string) {
+  activePl.value = id
+  if (id) music.favOnly = false
+}
+function createPl() {
+  const p = music.createPlaylist(plNewName.value)
+  if (!p) return
+  plNewName.value = ''
+  plNewOpen.value = false
+  activePl.value = p.id
+  music.favOnly = false
+  toast(`已创建歌单「${p.name}」`, 'ok')
+}
+function deleteActivePl() {
+  if (!activePl.value) return
+  const p = activePlaylist.value
+  if (!p) return
+  if (!confirm(`删除歌单「${p.name}」?(不会删除文件)`)) return
+  music.deletePlaylist(p.id)
+  activePl.value = ''
+  toast('歌单已删除', 'ok')
+}
+/** 把曲目加入当前歌单;没有选中歌单时自动建一个「我的歌单」。 */
+function addToPlaylist(h: { path: string; name: string }) {
+  let id = activePl.value
+  if (!id) {
+    const p = music.playlists[0] ?? music.createPlaylist('我的歌单')
+    if (!p) return
+    id = p.id
+  }
+  const added = music.addToPlaylist(id, h.path)
+  const name = music.playlists.find((p) => p.id === id)?.name ?? '歌单'
+  toast(added ? `已加入「${name}」` : `「${name}」中已有这首歌`, added ? 'ok' : 'info')
+}
+function addCurrent() {
+  const p = player.current
+  if (!p) {
+    toast('还没有在播放的曲目', 'info')
+    return
+  }
+  addToPlaylist(p)
+}
+function removeFromPl(h: { path: string }) {
+  if (!activePl.value) return
+  music.removeFromPlaylist(activePl.value, h.path)
+}
 
 /** 播放列表中点击:整列表作为播放序列,音频不弹全屏 modal(由引擎 + 内嵌卡接管)。 */
 function playAt(i: number) {
@@ -178,6 +237,7 @@ const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume
         <div class="player-card__track">
           <span class="player-card__name" :title="player.current?.name">{{ player.current ? titleOf(player.current.name) : '未在播放' }}</span>
           <span class="player-card__artist">{{ player.current ? artistOf(player.current.path) : '选择曲目开始播放' }}</span>
+          <button v-if="player.current" class="player-card__add" type="button" @click="addCurrent">＋ 加入歌单</button>
         </div>
         <div class="player-card__eq" :class="{ 'player-card__eq--on': engine.playing.value }">
           <i v-for="n in 12" :key="n" :style="{ animationDelay: `${n * 0.08}s` }" />
@@ -231,16 +291,26 @@ const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume
       <!-- 右:播放列表卡 -->
       <LnCard class="playlist-card">
         <div class="playlist-card__head">
-          <h3 class="playlist-card__title">播放列表 <span>{{ shown.length }} 首</span></h3>
+          <h3 class="playlist-card__title">{{ activePlaylist ? activePlaylist.name : '播放列表' }} <span>{{ shown.length }} 首</span></h3>
           <div class="playlist-card__tools">
             <LnInput v-model="filter" placeholder="筛选歌名…" class="playlist-card__filter" />
             <LnSelect v-model="lib" class="playlist-card__lib" :options="libOptions" title="按存储库筛选" @change="load()" />
           </div>
         </div>
         <div class="playlist-card__chips">
-          <LnChip :active="!music.favOnly" clickable @click="music.favOnly = false">全部</LnChip>
-          <LnChip :active="music.favOnly" clickable @click="music.favOnly = !music.favOnly">♥ 收藏{{ music.favOnly ? '' : `(${music.favs.size})` }}</LnChip>
+          <LnChip :active="!activePl && !music.favOnly" clickable @click="activePl = ''; music.favOnly = false">全部</LnChip>
+          <LnChip :active="!activePl && music.favOnly" clickable @click="activePl = ''; music.favOnly = !music.favOnly">♥ 收藏{{ music.favOnly ? '' : `(${music.favs.size})` }}</LnChip>
+          <LnChip v-for="p in music.playlists" :key="p.id" :active="activePl === p.id" clickable @click="selectPl(p.id)">
+            ♪ {{ p.name }} ({{ p.paths.length }})
+          </LnChip>
+          <button class="pl-new" type="button" @click="plNewOpen = !plNewOpen">+ 新建歌单</button>
+          <LnBtn v-if="activePlaylist" variant="ghost" size="sm" icon="trash" @click="deleteActivePl">删除歌单</LnBtn>
           <LnBtn variant="primary" size="sm" icon="play" @click="playAll">播放全部</LnBtn>
+        </div>
+        <div v-if="plNewOpen" class="pl-new-form">
+          <input v-model="plNewName" placeholder="歌单名称" maxlength="30" @keyup.enter="createPl">
+          <LnBtn variant="primary" size="sm" :disabled="!plNewName.trim()" @click="createPl">创建</LnBtn>
+          <LnBtn variant="ghost" size="sm" @click="plNewOpen = false">取消</LnBtn>
         </div>
 
         <div v-if="error" class="music__error">{{ error }}</div>
@@ -261,6 +331,20 @@ const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume
             <span class="trow__meta">{{ fmtSize(h.size) }} · {{ fmtTime(h.modTime) }}</span>
             <span class="trow__ext">{{ extOf(h.name) }}</span>
             <button
+              v-if="activePl"
+              class="trow__fav trow__fav--on"
+              type="button"
+              title="从歌单移除"
+              @click.stop="removeFromPl(h)"
+            >×</button>
+            <button
+              v-else
+              class="trow__add"
+              type="button"
+              title="加入歌单"
+              @click.stop="addToPlaylist(h)"
+            >＋</button>
+            <button
               class="trow__fav"
               :class="{ 'trow__fav--on': music.isFav(h.path) }"
               type="button"
@@ -276,7 +360,7 @@ const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume
 
 <style scoped>
 .music { display: flex; flex-direction: column; }
-.music-hero { display: grid; grid-template-columns: minmax(320px, 5fr) minmax(380px, 7fr); gap: var(--sp-3); align-items: start; }
+.music-hero { display: grid; grid-template-columns: minmax(320px, 5fr) minmax(380px, 7fr); gap: var(--sp-3); align-items: center; }
 @media (max-width: 720px) { .music-hero { grid-template-columns: 1fr; } }
 
 /* 左:播放器卡 */
@@ -288,6 +372,8 @@ const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume
 .player-card__track { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; }
 .player-card__name { font-size: var(--fs-lg); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .player-card__artist { font-size: var(--fs-caption); color: var(--l-text-dim); }
+.player-card__add { margin-top: var(--sp-1); font-size: var(--fs-caption); color: var(--l-primary); padding: 2px 10px; border-radius: var(--radius-pill); border: var(--stroke) dashed color-mix(in srgb, var(--l-primary) 45%, transparent); }
+.player-card__add:hover { background: color-mix(in srgb, var(--l-primary) 12%, transparent); }
 .player-card__eq { display: flex; align-items: flex-end; gap: 3px; height: 20px; }
 .player-card__eq i { width: 3px; height: 4px; background: var(--l-primary); border-radius: 2px; opacity: 0.35; }
 .player-card__eq--on i { opacity: 1; animation: eq-bounce 0.9s ease-in-out infinite alternate; }
@@ -320,8 +406,12 @@ const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume
 .playlist-card__tools { display: flex; align-items: center; gap: var(--sp-2); }
 .playlist-card__filter { width: 180px; }
 .playlist-card__lib { width: 132px; }
-.playlist-card__chips { display: flex; align-items: center; gap: var(--sp-2); }
-.playlist-card__chips :deep(.ln-btn) { margin-left: auto; }
+.playlist-card__chips { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.playlist-card__chips :deep(.ln-btn:last-child) { margin-left: auto; }
+.pl-new { font-size: var(--fs-caption); color: var(--l-text-dim); padding: 2px 10px; border-radius: var(--radius-pill); border: var(--stroke) dashed var(--l-outline); }
+.pl-new:hover { color: var(--l-primary); border-color: var(--l-primary); }
+.pl-new-form { display: flex; align-items: center; gap: var(--sp-2); }
+.pl-new-form input { flex: 1; min-width: 0; height: 34px; padding: 0 var(--sp-3); background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); color: var(--l-text); font-size: var(--fs-sm); }
 .playlist-card__list { display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow-y: auto; }
 .trow { display: flex; align-items: center; gap: var(--sp-2); min-height: 42px; padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); border-left: 2px solid transparent; cursor: pointer; }
 .trow:hover { background: var(--l-surface-high); }
@@ -334,6 +424,9 @@ const volPct = computed(() => Math.round((engine.muted.value ? 0 : engine.volume
 .trow__fav { flex: none; width: 24px; font-size: var(--fs-md); color: var(--l-outline); opacity: 0; }
 .trow:hover .trow__fav, .trow__fav--on { opacity: 1; }
 .trow__fav--on { color: var(--l-amber); }
+.trow__add { flex: none; width: 24px; font-size: var(--fs-md); color: var(--l-text-dim); opacity: 0; }
+.trow:hover .trow__add { opacity: 1; }
+.trow__add:hover { color: var(--l-primary); }
 
 .music__error { font-size: var(--fs-sm); color: var(--l-danger); }
 .music__loading { align-self: center; margin: var(--sp-8) 0; }

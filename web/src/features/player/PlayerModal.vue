@@ -5,7 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import { usePlayerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
-import { rawUrl } from '@/api/modules/files'
+import { rawUrl, thumbUrl } from '@/api/modules/files'
 import { subtitleList, playbackGet, playbackSet, type SubTrack } from '@/api/modules/media'
 import { streamUrl, withToken } from '@/api/client'
 import { loadLocalPos, resumePosition, saveLocalPos, shouldClear, shouldSave } from '@/lib/playerKit'
@@ -40,6 +40,18 @@ const rate = ref(1)
 const tracks = ref<SubTrack[]>([])
 const activeTrack = ref(0)
 const rateOpen = ref(false)
+/** 选集面板:范围由打开播放时的列表决定(文件夹 / 整个媒体库) */
+const epOpen = ref(false)
+const epThumbFailed = ref(new Set<string>())
+
+function pickEpisode(i: number) {
+  if (i === player.index) {
+    epOpen.value = false
+    return
+  }
+  player.index = i
+  epOpen.value = false
+}
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2, 3]
 
@@ -447,6 +459,10 @@ onBeforeUnmount(() => {
           <input class="pl__vol" type="range" min="0" max="1" step="0.05" :value="muted ? 0 : volume" @input="onVolume">
 
           <template v-if="isVideo">
+            <button v-if="player.list.length > 1" class="pl__btn pl__btn--eps" type="button" title="选集" @click.stop="epOpen = !epOpen">
+              <LnIcon name="list" :size="16" />
+              <span class="pl__ep-btn-label">选集</span>
+            </button>
             <button v-if="tracks.length > 0" class="pl__btn" type="button" title="切换字幕" @click="cycleTrack">
               <LnIcon name="info" :size="16" />
             </button>
@@ -461,6 +477,34 @@ onBeforeUnmount(() => {
             </button>
           </template>
         </footer>
+
+        <!-- 选集抽屉:列出当前播放范围(文件夹 / 媒体库)内的视频 -->
+        <aside v-if="epOpen && isVideo" class="pl__ep" @click.stop>
+          <header class="pl__ep-head">
+            <span>选集</span>
+            <span class="pl__ep-count">{{ player.index + 1 }} / {{ player.list.length }}</span>
+            <button class="pl__btn" type="button" title="关闭选集" @click="epOpen = false">
+              <LnIcon name="x" :size="16" />
+            </button>
+          </header>
+          <div class="pl__ep-list">
+            <button
+              v-for="(it, i) in player.list"
+              :key="it.path"
+              class="pl__ep-item"
+              :class="{ 'pl__ep-item--on': i === player.index }"
+              type="button"
+              @click="pickEpisode(i)"
+            >
+              <span class="pl__ep-thumb">
+                <img v-if="!epThumbFailed.has(it.path)" :src="thumbUrl(it.path, 160)" loading="lazy" alt="" @error="epThumbFailed.add(it.path)">
+                <LnIcon v-else name="video" :size="18" />
+                <span v-if="i === player.index" class="pl__ep-playing"><LnIcon name="play" :size="14" /></span>
+              </span>
+              <span class="pl__ep-name" :title="it.name">{{ it.name }}</span>
+            </button>
+          </div>
+        </aside>
 
         <!-- 倍速菜单 -->
         <div v-if="rateOpen" class="pl__rate" @click.stop>
@@ -596,6 +640,79 @@ onBeforeUnmount(() => {
 }
 .pl__vol { width: 84px; height: 4px; accent-color: #6ea8fe; cursor: pointer; flex: none; }
 .pl__rate-label { font-size: var(--fs-xs); font-weight: 700; }
+.pl__btn--eps { width: auto; padding: 0 var(--sp-2); gap: 4px; }
+.pl__ep-btn-label { font-size: var(--fs-xs); }
+
+/* 选集抽屉 */
+.pl__ep {
+  position: absolute;
+  top: 58px;
+  right: var(--sp-4);
+  bottom: 64px;
+  z-index: 20;
+  width: min(360px, 88vw);
+  display: flex;
+  flex-direction: column;
+  background: rgba(14, 17, 22, 0.97);
+  border: 1px solid #2a323e;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+}
+.pl__ep-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid #2a323e;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.pl__ep-count { margin-left: auto; font-size: var(--fs-xs); color: #9aa4b2; }
+.pl__ep-list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-1); }
+.pl__ep-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-1);
+  border-radius: var(--radius-md);
+  color: #d8dde6;
+  text-align: left;
+}
+.pl__ep-item:hover { background: rgba(255, 255, 255, 0.08); }
+.pl__ep-item--on { background: rgba(110, 168, 254, 0.16); color: #fff; }
+.pl__ep-thumb {
+  position: relative;
+  width: 68px;
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: #1c222c;
+  overflow: hidden;
+  color: #8b95a5;
+}
+.pl__ep-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.pl__ep-playing {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+.pl__ep-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .pl__rate {
   position: absolute;

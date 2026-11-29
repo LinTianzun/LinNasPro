@@ -521,9 +521,15 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     </LnModal>
 
     <!-- 删除确认 -->
-    <LnModal v-model="deleteOpen" title="确认删除" width="420px">
+    <LnModal v-model="deleteOpen" width="420px">
+      <template #header>
+        <div class="browse__delhead">
+          <span class="browse__delhead-icon"><LnIcon name="trash" :size="20" /></span>
+          <h2 class="browse__delhead-title">确认删除</h2>
+        </div>
+      </template>
       <p class="browse__deltext">
-        将把以下 {{ deleteList.length }} 项移入<b>回收站</b>:
+        将把以下 {{ deleteList.length }} 项移入<b>回收站</b>，之后仍可从回收站恢复：
       </p>
       <ul class="browse__dellist">
         <li v-for="vp in deleteList.slice(0, 8)" :key="vp">{{ vp.split('/').pop() }}</li>
@@ -694,6 +700,29 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 }
 .browse__more:hover { color: var(--l-text); background: var(--l-outline); }
 
+.browse__delhead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+}
+.browse__delhead-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-md);
+  color: var(--l-danger);
+  background: color-mix(in srgb, var(--l-danger) 14%, transparent);
+  border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 32%, transparent);
+}
+.browse__delhead-title {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--l-danger);
+}
 .browse__deltext {
   font-size: var(--fs-sm);
   color: var(--l-text-dim);

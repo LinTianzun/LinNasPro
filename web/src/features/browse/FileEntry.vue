@@ -114,10 +114,25 @@ function allowDrop(e: DragEvent) {
   padding: var(--sp-1) var(--sp-3);
   border-radius: var(--radius-md);
   cursor: pointer;
-  transition: background var(--dur-fast) var(--ease);
+  position: relative;
+  transition: background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
-.fe:hover { background: var(--l-surface-high); }
+.fe::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--l-primary);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.fe:hover { background: var(--l-surface-high); transform: translateX(2px); }
+.fe:hover::before { opacity: 0.7; }
 .fe--selected { background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
+.fe--selected::before { opacity: 1; }
 .fe--cut { opacity: 0.55; }
 
 .fe__check { color: var(--l-text-dim); display: inline-flex; }
@@ -138,8 +153,8 @@ function allowDrop(e: DragEvent) {
 }
 .fe__ic--dir { color: var(--l-primary); }
 .fe__thumb {
-  width: 160px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   flex: none;
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -181,9 +196,13 @@ function allowDrop(e: DragEvent) {
   border-radius: var(--radius-md);
   overflow: hidden;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
-.feg:hover { border-color: var(--l-primary); }
+.feg:hover {
+  border-color: var(--l-primary);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--l-ink) 40%, transparent);
+}
 .feg--selected { border-color: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
 .feg--cut { opacity: 0.55; }
 

@@ -108,7 +108,11 @@ function onSettings() {
               type="button"
               @click="setTheme(t.id)"
             >
-              <span class="topbar__swatch" :style="{ background: t.swatch }" :class="{ 'topbar__swatch--light': !t.dark }" />
+              <span class="topbar__theme-preview" :style="{ background: t.surface }" :class="{ 'topbar__theme-preview--light': !t.dark }">
+                <span class="topbar__theme-preview-accent" :style="{ background: t.accent }" />
+                <span class="topbar__theme-preview-line" />
+                <span class="topbar__theme-preview-line topbar__theme-preview-line--short" />
+              </span>
               <span>{{ t.label }}</span>
               <LnIcon v-if="ui.choice === t.id" name="check" :size="14" />
             </button>
@@ -118,7 +122,11 @@ function onSettings() {
               type="button"
               @click="setTheme('system')"
             >
-              <span class="topbar__swatch topbar__swatch--split" />
+              <span class="topbar__theme-preview topbar__theme-preview--split">
+                <span class="topbar__theme-preview-accent" />
+                <span class="topbar__theme-preview-line" />
+                <span class="topbar__theme-preview-line topbar__theme-preview-line--short" />
+              </span>
               <span>跟随系统</span>
               <LnIcon v-if="ui.choice === 'system'" name="check" :size="14" />
             </button>
@@ -237,7 +245,7 @@ function onSettings() {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  min-width: 168px;
+  min-width: 186px;
   padding: var(--sp-1);
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
@@ -279,17 +287,44 @@ function onSettings() {
   padding: 1px 8px;
 }
 
-.topbar__swatch {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
+/* 主题 mini 预览:背景色 + 强调色条 + 两行占位线,切换前即可感知配色效果 */
+.topbar__theme-preview {
+  position: relative;
+  width: 30px;
+  height: 22px;
+  border-radius: var(--radius-sm);
   border: var(--stroke) solid var(--l-outline);
   flex: none;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 3px;
 }
-.topbar__swatch--light { border-color: var(--l-text-dim); }
-.topbar__swatch--split {
-  background: linear-gradient(135deg, #0B0D11 50%, #F4F6FA 50%);
+.topbar__theme-preview--light { border-color: var(--l-text-dim); }
+.topbar__theme-preview--split {
+  background: linear-gradient(135deg, #14181F 50%, #F4F6FA 50%);
 }
+.topbar__theme-preview-accent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+}
+.topbar__theme-preview--split .topbar__theme-preview-accent {
+  background: linear-gradient(90deg, #6EA8FE 50%, #285BC8 50%);
+}
+.topbar__theme-preview-line {
+  display: block;
+  height: 2px;
+  width: 100%;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.35;
+}
+.topbar__theme-preview-line--short { width: 60%; }
 
 .pop-enter-active, .pop-leave-active { transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(-4px); }

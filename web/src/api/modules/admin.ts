@@ -77,6 +77,7 @@ export interface RemoteInfo {
   primaryUrl: string
   lanUrls: string[]
   tray: boolean
+  trayEnabled: boolean
   autostart: boolean
   tailscale: {
     installed: boolean
@@ -179,6 +180,25 @@ export function remoteInfo(): Promise<RemoteInfo> {
 
 export function remoteServe(on: boolean): Promise<unknown> {
   return api('/api/remote/serve', { method: 'POST', body: { on } })
+}
+
+// ---- 开机自启 ----
+export interface AutostartInfo {
+  supported: boolean
+  enabled: boolean
+  path?: string
+  exe?: string
+  target?: string
+  stale?: boolean
+  tray?: boolean
+}
+
+export function autostartInfo(): Promise<AutostartInfo> {
+  return api('/api/autostart')
+}
+
+export function autostartSet(enable: boolean): Promise<AutostartInfo> {
+  return api('/api/autostart', { method: 'POST', body: { enable } })
 }
 
 // ---- 维护 ----

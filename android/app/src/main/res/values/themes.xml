@@ -270,8 +270,8 @@
     </style>
     <style name="RowDivider">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">1dp</item>
-        <item name="android:layout_marginStart">64dp</item>
+        <item name="android:layout_height">@dimen/stroke_hairline</item>
+        <item name="android:layout_marginStart">@dimen/divider_inset</item>
         <item name="android:background">@drawable/bg_divider</item>
     </style>
     <style name="RowChevron">

@@ -4,17 +4,47 @@ import { defineStore } from 'pinia'
 export type ThemeChoice = 'system' | 'blue' | 'green' | 'amber' | 'celadon' | 'cloud' | 'sand'
 export type ThemeId = Exclude<ThemeChoice, 'system'>
 
-export const THEME_META: { id: ThemeChoice; label: string; swatch: string; dark: boolean }[] = [
-  { id: 'blue', label: '墨蓝', swatch: '#0B0D11', dark: true },
-  { id: 'green', label: '墨绿', swatch: '#06100C', dark: true },
-  { id: 'amber', label: '琥珀', swatch: '#100D08', dark: true },
-  { id: 'celadon', label: '青瓷', swatch: '#E8F1ED', dark: false },
-  { id: 'cloud', label: '云白', swatch: '#F4F6FA', dark: false },
-  { id: 'sand', label: '暖沙', swatch: '#FAF6F1', dark: false },
+export interface ThemeMeta {
+  id: ThemeChoice
+  label: string
+  /** 主题底色(ink),用于色点预览 */
+  swatch: string
+  /** 主题主色(primary),用于 mini 预览条的强调色 */
+  accent: string
+  /** 主题表面色(surface),用于 mini 预览块背景 */
+  surface: string
+  dark: boolean
+}
+
+export const THEME_META: ThemeMeta[] = [
+  { id: 'blue', label: '墨蓝', swatch: '#0B0D11', accent: '#6EA8FE', surface: '#14181F', dark: true },
+  { id: 'green', label: '墨绿', swatch: '#06100C', accent: '#59D3A6', surface: '#0E1A15', dark: true },
+  { id: 'amber', label: '琥珀', swatch: '#100D08', accent: '#E7B368', surface: '#1A150E', dark: true },
+  { id: 'celadon', label: '青瓷', swatch: '#E8F1ED', accent: '#2E7D6B', surface: '#FFFFFF', dark: false },
+  { id: 'cloud', label: '云白', swatch: '#F4F6FA', accent: '#285BC8', surface: '#FFFFFF', dark: false },
+  { id: 'sand', label: '暖沙', swatch: '#FAF6F1', accent: '#A0521B', surface: '#FFFFFF', dark: false },
+]
+
+export type UiSize = 'compact' | 'normal' | 'large'
+
+export const SIZE_META: { id: UiSize; label: string }[] = [
+  { id: 'compact', label: '紧凑' },
+  { id: 'normal', label: '标准' },
+  { id: 'large', label: '大' },
 ]
 
 const LS_KEY = 'linnas_theme'
+const LS_SIZE = 'linnas_ui_size'
 const MEDIA_DARK = '(prefers-color-scheme: dark)'
+
+function readSize(): UiSize {
+  const v = localStorage.getItem(LS_SIZE)
+  return v === 'compact' || v === 'large' ? v : 'normal'
+}
+
+function applySize(size: UiSize) {
+  document.documentElement.dataset.uiSize = size
+}
 
 function readChoice(): ThemeChoice {
   const v = localStorage.getItem(LS_KEY)
@@ -40,6 +70,8 @@ export const useUiStore = defineStore('ui', {
     choice: readChoice() as ThemeChoice,
     /** 实际生效的主题(跟随系统时由系统决定) */
     resolved: 'blue' as ThemeId,
+    /** 界面字号 / 控件尺寸档位 */
+    size: readSize() as UiSize,
   }),
   getters: {
     resolvedMeta: (s) => THEME_META.find((t) => t.id === s.resolved),
@@ -51,6 +83,12 @@ export const useUiStore = defineStore('ui', {
         if (this.choice === 'system') this.resolveAndApply()
       })
       this.resolveAndApply()
+      applySize(this.size)
+    },
+    setSize(size: UiSize) {
+      this.size = size
+      localStorage.setItem(LS_SIZE, size)
+      applySize(size)
     },
     setChoice(c: ThemeChoice) {
       this.choice = c

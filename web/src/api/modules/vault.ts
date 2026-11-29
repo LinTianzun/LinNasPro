@@ -83,3 +83,8 @@ export function vaultRawUrl(vt: string, path: string, dl = false): string {
   const dlPart = dl ? '&dl=1' : ''
   return `${base}${dlPart}&vt=${encodeURIComponent(vt)}`
 }
+
+/** 保险箱图片 / 视频缩略图地址(需已解锁会话 vt)。 */
+export function vaultThumbUrl(vt: string, path: string, w = 320): string {
+  return streamUrl(`/api/vault/thumb?w=${w}&path=${encodeURIComponent(path)}&vt=${encodeURIComponent(vt)}`)
+}

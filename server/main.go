@@ -69,6 +69,7 @@ func main() {
 	// -tray runs the server with a system tray icon (no console window).
 	openBrowser := true
 	trayMode := false
+	trayExplicit := false
 	// -ui-dir <dir> serves the web UI straight from an on-disk directory
 	// (development mode: edit CSS/JS, no rebuild). LINNAS_UI_DIR is the
 	// environment equivalent; the command-line flag wins when both are set.
@@ -80,6 +81,7 @@ func main() {
 			openBrowser = false
 		case "-tray":
 			trayMode = true
+			trayExplicit = true
 			openBrowser = false
 		case "-ui-dir":
 			if i+1 >= len(args) {
@@ -145,6 +147,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("读取配置失败: %v", err)
 	}
+	// 用户可在网页里关闭「托盘运行」:静默/开机启动时只跑后台服务,不常驻托盘。
+	// 显式 -tray 或终端启动不受影响。
+	if trayMode && !trayExplicit && !cfg.Tray {
+		trayMode = false
+		log.Printf("配置已关闭托盘运行,本次不创建托盘图标")
+	}
 
 	// 双击启动时控制台已隐藏,把日志同时写进 dataDir/linnas.log,便于排查。
 	if quietLaunch {
@@ -174,6 +182,10 @@ func main() {
 				} else {
 					log.Printf("开机自启原指向旧版本 %s,已更新为 %s", old, autostartExe())
 				}
+			}
+			// 让启动脚本的 -tray 参数与用户设置保持一致。
+			if setErr := autostartSetTray(cfg.Tray); setErr != nil {
+				log.Printf("同步开机自启托盘设置失败: %v", setErr)
 			}
 		}
 	}

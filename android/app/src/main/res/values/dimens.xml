@@ -45,7 +45,13 @@
     <dimen name="tile_md">42dp</dimen>
     <dimen name="tile_lg">44dp</dimen>
     <dimen name="row_min_height">64dp</dimen>
+    <!-- 设置行分隔线缩进:paddingStart16 + 图标42 + 图文间距14,对齐标题文字左缘 -->
+    <dimen name="divider_inset">72dp</dimen>
     <dimen name="header_height">56dp</dimen>
+    <!-- 底部导航 + FAB 布局:列表底部留白 = 底栏 + FAB 空间,FAB 距底 = 底栏 + 悬浮间距 -->
+    <dimen name="bottom_nav_height">56dp</dimen>
+    <dimen name="list_bottom_pad">104dp</dimen>
+    <dimen name="fab_bottom_offset">78dp</dimen>
     <dimen name="button_height">44dp</dimen>
     <dimen name="touch_target">44dp</dimen>
     <dimen name="card_padding">16dp</dimen>

@@ -1215,6 +1215,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             BiometricGate.setEnabled(this, checked)
             toast(if (checked) "已开启指纹登录与保险箱解锁" else "已关闭指纹登录与保险箱解锁")
         }
+        // 整行可点:点击开关以外的区域也能切换,扩大触控面积。
+        // 开关本身是 CompoundButton,会自行消费点击,不会冒泡到父行,因此不会双重触发。
+        findViewById<View>(R.id.rowSettingsBio).setOnClickListener {
+            swBio.isChecked = !swBio.isChecked
+        }
         // 设置页「高级管理」折叠:默认收起,减少首屏信息密度(日志/会话/用户/维护等运维低频入口)
         val advToggle = findViewById<TextView>(R.id.btnAdvancedToggle)
         val advCard = findViewById<View>(R.id.advancedCard)

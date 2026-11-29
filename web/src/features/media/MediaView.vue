@@ -39,6 +39,8 @@ const exhausted = ref(false)
 const thumbFailed = ref(new Set<string>())
 const groupMode = ref(false)
 const collapsed = ref(new Set<string>())
+/** 分组收起时保留一行文件预览的数量(其余用展开按钮兜住) */
+const GROUP_PREVIEW = 5
 
 async function load(reset = true) {
   if (loading.value) return
@@ -71,13 +73,20 @@ function thumbFailedOnce(p: string) {
 const isThumbable = (h: IndexHit) => (type.value === 'image' || type.value === 'video') && !thumbFailed.value.has(h.path)
 
 /** 打开:图片 → 浏览器;音频/视频 → 播放器。音频单击即播放。 */
-function openAt(i: number) {
-  const list = hits.value.map((h) => ({ path: h.path, name: h.name }))
+function openIn(list: { path: string; name: string }[], i: number) {
+  if (i < 0) return
   if (type.value === 'image') {
     viewer.show(list, i)
   } else {
     player.play(list, i, type.value === 'audio' ? 'audio' : 'video')
   }
+}
+function openAt(i: number) {
+  openIn(hits.value.map((h) => ({ path: h.path, name: h.name })), i)
+}
+/** 分组视图:选集范围收敛到当前文件夹。 */
+function openGroup(g: MediaGroup, path: string) {
+  openIn(g.items.map((x) => ({ path: x.h.path, name: x.h.name })), g.items.findIndex((x) => x.h.path === path))
 }
 
 /** 卡片 hover:打开所在文件夹(跳转浏览页并定位父目录)。 */
@@ -177,22 +186,43 @@ const sortOptions = [
     <!-- 按文件夹分组 -->
     <div v-else class="media__groups">
       <div v-for="g in groups" :key="g.key" class="mgroup">
-        <button class="mgroup__head" type="button" @click="toggleGroup(g.key)">
-          <LnIcon :name="collapsed.has(g.key) ? 'chevron-right' : 'chevron-down'" :size="15" />
-          <span class="mgroup__name">{{ g.name }}</span>
-          <span class="mgroup__count">{{ g.items.length }}</span>
-          <button class="mgroup__open" type="button" title="在文件浏览中打开" @click.stop="router.push({ path: '/browse', query: { lib: g.items[0].h.libId, path: g.key } })">
+        <div class="mgroup__head">
+          <span class="mgroup__title">
+            <span class="mgroup__name">{{ g.name }}</span>
+            <span class="mgroup__count">{{ g.items.length }}</span>
+          </span>
+          <button class="mgroup__open" type="button" title="在文件浏览中打开" @click="router.push({ path: '/browse', query: { lib: g.items[0].h.libId, path: g.key } })">
             <LnIcon name="folder" :size="14" />
           </button>
-        </button>
-        <div v-if="collapsed.has(g.key)" class="media__grid mgroup__collapsed">
+          <button class="mgroup__toggle" type="button" :title="collapsed.has(g.key) ? '展开' : '收起'" @click="toggleGroup(g.key)">
+            <LnIcon :name="collapsed.has(g.key) ? 'chevron-right' : 'chevron-down'" :size="16" />
+          </button>
+        </div>
+        <!-- 收起:保留一行文件预览,最后一格是展开按钮 -->
+        <div v-if="collapsed.has(g.key)" class="media__row">
+          <div v-for="it in g.items.slice(0, GROUP_PREVIEW)" :key="it.h.path" class="mcard" @click="openGroup(g, it.h.path)">
+            <div class="mcard__thumb">
+              <img
+                v-if="isThumbable(it.h)"
+                :src="thumbUrl(it.h.path, 320)"
+                loading="lazy"
+                alt=""
+                @error="thumbFailedOnce(it.h.path)"
+              >
+              <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(it.h.name) === 'video' ? 'video' : 'image'" :size="30" />
+              <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
+            </div>
+            <div class="mcard__label">
+              <span class="mcard__name" :title="it.h.name">{{ it.h.name }}</span>
+            </div>
+          </div>
           <button class="mgroup__expand" type="button" @click="toggleGroup(g.key)">
-            <LnIcon name="folder" :size="26" />
-            <span>+{{ g.items.length }} 展开</span>
+            <LnIcon name="chevron-down" :size="22" />
+            <span>展开全部 {{ g.items.length }}</span>
           </button>
         </div>
         <div v-else class="media__grid">
-          <div v-for="it in g.items" :key="it.h.path" class="mcard" @click="openAt(it.i)">
+          <div v-for="it in g.items" :key="it.h.path" class="mcard" @click="openGroup(g, it.h.path)">
             <div class="mcard__thumb">
               <img
                 v-if="isThumbable(it.h)"
@@ -236,9 +266,13 @@ const sortOptions = [
 .media__loading { align-self: center; margin: var(--sp-8) 0; }
 
 .media__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3); }
+/* 收起预览固定一行:5 个文件 + 展开磁贴,窄屏等比压缩不换行 */
+.media__row { display: flex; gap: var(--sp-3); overflow: hidden; }
+.media__row > .mcard { flex: 1 1 0; min-width: 0; }
+.media__row > .mgroup__expand { flex: 0 0 130px; align-self: stretch; }
 .mcard { position: relative; display: flex; flex-direction: column; background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; cursor: pointer; transition: border-color var(--dur-fast) var(--ease); }
 .mcard:hover { border-color: var(--l-primary); }
-.mcard__thumb { position: relative; aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); }
+.mcard__thumb { position: relative; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
 .mcard__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mcard__play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, 0.85); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
 .mcard__label { padding: var(--sp-2); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -265,14 +299,17 @@ const sortOptions = [
 /* 分组 */
 .media__groups { display: flex; flex-direction: column; gap: var(--sp-4); }
 .mgroup { display: flex; flex-direction: column; gap: var(--sp-2); }
-.mgroup__head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); background: var(--l-surface-high); font-size: var(--fs-sm); color: var(--l-text); }
-.mgroup__head:hover { color: var(--l-primary); }
-.mgroup__name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mgroup__count { font-size: var(--fs-caption); color: var(--l-text-dim); }
-.mgroup__open { display: inline-flex; padding: 4px; border-radius: var(--radius-sm); color: var(--l-text-dim); }
+.mgroup__head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); background: var(--l-surface-high); }
+.mgroup__title { display: flex; align-items: center; gap: var(--sp-2); flex: 1; min-width: 0; text-align: left; color: var(--l-text); font-size: var(--fs-sm); }
+.mgroup__title:hover { color: var(--l-primary); }
+.mgroup__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mgroup__count { font-size: var(--fs-caption); color: var(--l-text-dim); flex: none; }
+.mgroup__open { display: inline-flex; padding: 4px; border-radius: var(--radius-sm); color: var(--l-text-dim); flex: none; }
 .mgroup__open:hover { color: var(--l-primary); background: var(--l-surface); }
-.mgroup__collapsed { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
-.mgroup__expand { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 118px; border: var(--stroke) dashed var(--l-outline); border-radius: var(--radius-md); color: var(--l-text-dim); font-size: var(--fs-sm); }
+/* 收起/展开按钮统一放右侧 */
+.mgroup__toggle { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--radius-sm); color: var(--l-text-dim); flex: none; }
+.mgroup__toggle:hover { color: var(--l-primary); background: var(--l-surface); }
+.mgroup__expand { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 0; border: var(--stroke) dashed var(--l-outline); border-radius: var(--radius-md); color: var(--l-text-dim); font-size: var(--fs-sm); }
 .mgroup__expand:hover { color: var(--l-primary); border-color: var(--l-primary); }
 
 .media__more { display: flex; justify-content: center; padding: var(--sp-2) 0 var(--sp-4); }

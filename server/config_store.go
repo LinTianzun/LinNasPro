@@ -19,6 +19,7 @@ func LoadConfig(dataDir string) (*Config, error) {
 		Port:                 DefaultPort,
 		Host:                 "",
 		DataDir:              dataDir,
+		Tray:                 true,
 		IdleLockMinutes:      30,
 		TrashRetentionDays:   defaultTrashRetentionDays,
 		TranscodeCacheMB:     defaultTranscodeCacheMB,

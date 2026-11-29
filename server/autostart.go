@@ -73,8 +73,17 @@ func autostartExe() string {
 //
 // 运行时传给 CreateProcess 的才是 "C:\path\linNasPro-server.exe" -tray
 func autostartScript(exe string) string {
+	return autostartScriptMode(exe, true)
+}
+
+// autostartScriptMode 生成启动脚本;tray=false 时不带 -tray,让服务只跑后台。
+func autostartScriptMode(exe string, tray bool) string {
+	flag := ""
+	if tray {
+		flag = " -tray"
+	}
 	return "Set sh = CreateObject(\"WScript.Shell\")\r\n" +
-		"sh.Run \"\"\"" + exe + "\"\" -tray\", 0, False\r\n"
+		"sh.Run \"\"\"" + exe + "\"\"" + flag + "\", 0, False\r\n"
 }
 
 // autostartRunRe 匹配脚本里 sh.Run """<exe>"" -tray" 中的 exe 路径
@@ -169,6 +178,19 @@ func autostartSet(on bool) error {
 		_ = os.Remove(lp)
 	}
 	return nil
+}
+
+// autostartSetTray 在已开启开机自启时,按 tray 选择重写启动脚本的 -tray 参数。
+// 未开启自启时无事可做(下次开启自启时会用 current cfg 重新生成)。
+func autostartSetTray(tray bool) error {
+	p := autostartPath()
+	if p == "" {
+		return os.ErrInvalid
+	}
+	if !autostartEnabled() {
+		return nil
+	}
+	return os.WriteFile(p, []byte(autostartScriptMode(autostartExe(), tray)), 0o644)
 }
 
 // autostartHeal 把指向旧 exe 的启动脚本改写为当前 exe,返回被替换的旧路径。

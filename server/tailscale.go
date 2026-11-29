@@ -43,6 +43,7 @@ type remoteInfo struct {
 	PrimaryURL string        `json:"primaryUrl"`
 	LANURLs    []string      `json:"lanUrls"`
 	Tray       bool          `json:"tray"`
+	TrayEnabled bool         `json:"trayEnabled"`
 	Autostart  bool          `json:"autostart"`
 	Tailscale  tailscaleInfo `json:"tailscale"`
 }
@@ -238,11 +239,12 @@ func (s *Server) handleRemoteInfo(w http.ResponseWriter, r *http.Request) {
 	force := r.URL.Query().Get("refresh") != ""
 	ts := detectTailscale(s.cfg.Port, force)
 	info := remoteInfo{
-		Port:       s.cfg.Port,
-		PrimaryURL: "http://" + primaryIP() + ":" + itoa(s.cfg.Port) + "/ui/",
-		Tray:       trayRunning(),
-		Autostart:  autostartEnabled(),
-		Tailscale:  ts,
+		Port:        s.cfg.Port,
+		PrimaryURL:  "http://" + primaryIP() + ":" + itoa(s.cfg.Port) + "/ui/",
+		Tray:        trayRunning(),
+		TrayEnabled: s.cfg.Tray,
+		Autostart:   autostartEnabled(),
+		Tailscale:   ts,
 	}
 	for _, ip := range localIPs() {
 		info.LANURLs = append(info.LANURLs, "http://"+ip+":"+itoa(s.cfg.Port)+"/ui/")

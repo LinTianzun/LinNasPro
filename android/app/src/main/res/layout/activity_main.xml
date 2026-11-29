@@ -30,7 +30,7 @@
                     android:layout_height="wrap_content"
                     android:text="LinNasPro"
                     android:textColor="?attr/lText"
-                    android:textSize="21sp"
+                    android:textSize="@dimen/text_2xl"
                     android:textStyle="bold"
                     android:letterSpacing="0.01" />
 
@@ -40,7 +40,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="1dp"
                     android:textColor="?attr/lTextDim"
-                    android:textSize="11sp" />
+                    android:textSize="@dimen/text_xs" />
             </LinearLayout>
 
             <Space
@@ -208,7 +208,7 @@
                         android:layout_height="match_parent"
                         android:clipToPadding="false"
                         android:paddingTop="4dp"
-                        android:paddingBottom="104dp" />
+                        android:paddingBottom="@dimen/list_bottom_pad" />
 
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/fileGrid"
@@ -216,7 +216,7 @@
                         android:layout_height="match_parent"
                         android:clipToPadding="false"
                         android:paddingTop="4dp"
-                        android:paddingBottom="104dp"
+                        android:paddingBottom="@dimen/list_bottom_pad"
                         android:visibility="gone" />
 
                     <LinearLayout
@@ -227,20 +227,34 @@
                         android:gravity="center"
                         android:visibility="gone">
 
-                        <ImageView
-                            android:layout_width="56dp"
-                            android:layout_height="56dp"
-                            android:src="@drawable/ic_folder"
-                            android:tint="?attr/lOutline"
-                            android:contentDescription="空" />
+                        <FrameLayout
+                            android:layout_width="@dimen/screen_empty_illustration"
+                            android:layout_height="@dimen/screen_empty_illustration">
+
+                            <ImageView
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:src="@drawable/bg_empty"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no" />
+
+                            <ImageView
+                                android:layout_width="@dimen/icon_lg"
+                                android:layout_height="@dimen/icon_lg"
+                                android:layout_gravity="center"
+                                android:src="@drawable/ic_folder"
+                                android:tint="?attr/lPrimary"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no" />
+                        </FrameLayout>
 
                         <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:text="这里还没有文件"
-                            android:textColor="?attr/lTextDim"
-                            android:textSize="14sp" />
+                            style="@style/EmptyTitle"
+                            android:text="这里还没有文件" />
+
+                        <TextView
+                            style="@style/EmptyHint"
+                            android:text="点右下角上传按钮，把文件放进这个目录" />
                     </LinearLayout>
                 </FrameLayout>
             </LinearLayout>
@@ -340,17 +354,46 @@
                     android:layout_weight="1"
                     android:layout_marginTop="12dp"
                     android:clipToPadding="false"
-                    android:paddingBottom="104dp" />
+                    android:paddingBottom="@dimen/list_bottom_pad" />
 
-                <TextView
+                <LinearLayout
                     android:id="@+id/mediaEmpty"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:paddingTop="40dp"
-                    android:text="还没有媒体文件"
-                    android:textColor="?attr/lTextDim"
-                    android:visibility="gone" />
+                    android:orientation="vertical"
+                    android:gravity="center_horizontal"
+                    android:paddingTop="16dp"
+                    android:visibility="gone">
+
+                    <FrameLayout
+                        android:layout_width="@dimen/screen_empty_illustration"
+                        android:layout_height="@dimen/screen_empty_illustration">
+
+                        <ImageView
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:src="@drawable/bg_empty"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no" />
+
+                        <ImageView
+                            android:layout_width="@dimen/icon_lg"
+                            android:layout_height="@dimen/icon_lg"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_image"
+                            android:tint="?attr/lPrimary"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no" />
+                    </FrameLayout>
+
+                    <TextView
+                        style="@style/EmptyTitle"
+                        android:text="还没有媒体文件" />
+
+                    <TextView
+                        style="@style/EmptyHint"
+                        android:text="切换类型或上传视频、图片、音乐后即可浏览" />
+                </LinearLayout>
             </LinearLayout>
 
             <ScrollView
@@ -535,14 +578,30 @@
                         android:layout_marginTop="10dp"
                         android:orientation="vertical" />
 
-                    <TextView
+                    <LinearLayout
                         android:id="@+id/transferEmpty"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
                         android:paddingTop="16dp"
-                        android:text="暂无上传任务"
-                        android:textColor="?attr/lTextDim"
-                        android:textSize="13sp" />
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:layout_width="@dimen/icon_sm"
+                            android:layout_height="@dimen/icon_sm"
+                            android:src="@drawable/ic_upload"
+                            android:tint="?attr/lOutline"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no" />
+
+                        <TextView
+                            style="@style/EmptyHint"
+                            android:layout_marginTop="0dp"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="0dp"
+                            android:text="暂无上传任务" />
+                    </LinearLayout>
 
                     <TextView
                         style="@style/TextLabel"
@@ -558,14 +617,30 @@
                         android:layout_marginTop="10dp"
                         android:orientation="vertical" />
 
-                    <TextView
+                    <LinearLayout
                         android:id="@+id/offlineEmpty"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
                         android:paddingTop="10dp"
-                        android:text="暂无离线缓存"
-                        android:textColor="?attr/lTextDim"
-                        android:textSize="13sp" />
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:layout_width="@dimen/icon_sm"
+                            android:layout_height="@dimen/icon_sm"
+                            android:src="@drawable/ic_download"
+                            android:tint="?attr/lOutline"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no" />
+
+                        <TextView
+                            style="@style/EmptyHint"
+                            android:layout_marginTop="0dp"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="0dp"
+                            android:text="暂无离线缓存" />
+                    </LinearLayout>
 
                     <TextView
                         style="@style/TextLabel"
@@ -624,14 +699,30 @@
                         android:layout_marginTop="10dp"
                         android:orientation="vertical" />
 
-                    <TextView
+                    <LinearLayout
                         android:id="@+id/downloadEmpty"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
                         android:paddingTop="10dp"
-                        android:text="暂无下载任务"
-                        android:textColor="?attr/lTextDim"
-                        android:textSize="13sp" />
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:layout_width="@dimen/icon_sm"
+                            android:layout_height="@dimen/icon_sm"
+                            android:src="@drawable/ic_download"
+                            android:tint="?attr/lOutline"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no" />
+
+                        <TextView
+                            style="@style/EmptyHint"
+                            android:layout_marginTop="0dp"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="0dp"
+                            android:text="暂无下载任务" />
+                    </LinearLayout>
                 </LinearLayout>
             </ScrollView>
 
@@ -889,9 +980,8 @@
                             <View style="@style/RowDivider" />
 
                             <LinearLayout
-                                style="@style/RowItem"
-                                android:clickable="false"
-                                android:focusable="false">
+                                android:id="@+id/rowSettingsBio"
+                                style="@style/RowItem">
 
                                 <ImageView
                                     style="@style/RowIcon"
@@ -1415,7 +1505,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
             android:layout_marginEnd="18dp"
-            android:layout_marginBottom="78dp"
+            android:layout_marginBottom="@dimen/fab_bottom_offset"
             android:contentDescription="上传"
             app:backgroundTint="?attr/lPrimary"
             app:borderWidth="0dp"

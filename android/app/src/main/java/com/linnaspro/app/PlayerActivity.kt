@@ -442,6 +442,8 @@ class PlayerActivity : AppCompatActivity() {
         videoContainer.layoutParams = params
         // 手势区高度补进 bottomBar,否则横屏进度条会被系统手势条压住
         applyBottomBarInsets()
+        // 竖屏重排详情区高度(选集为空时恢复占满)
+        contentScroll.post { fitContentHeight() }
         // 选集按钮只在横屏且有多集时出现(竖屏藏在下方内容区)
         updateEpisodeButtonVisibility()
     }
@@ -708,8 +710,38 @@ class PlayerActivity : AppCompatActivity() {
         // 滚动它只动选集列表,不会带动上方简介/标题。
         rv.isNestedScrollingEnabled = true
         applyEpisodeAreaVisibility()
+        contentScroll.post { fitContentHeight() }
         // 打开就对齐到「正在播放」的那一集,长列表不用自己找
         if (playIdx in playlist.indices) rv.post { rv.scrollToPosition(playIdx) }
+    }
+
+    /**
+     * 竖屏:详情区按内容收缩,把剩余高度留给选集,避免选集上方一大片空白。
+     * 详情内容超过可用高度 62% 时才让 ScrollView 自身滚动。
+     */
+    private fun fitContentHeight() {
+        if (isLandscape()) return
+        val scroll = contentScroll as? ScrollView ?: return
+        val child = scroll.getChildAt(0) ?: return
+        val lp = scroll.layoutParams as? LinearLayout.LayoutParams ?: return
+        // 没有选集:详情区占满剩余空间
+        if (playlist.isEmpty()) {
+            lp.height = 0
+            lp.weight = 1f
+            scroll.layoutParams = lp
+            return
+        }
+        val parentH = (scroll.parent as? View)?.height ?: return
+        if (scroll.width == 0 || parentH == 0) return
+        child.measure(
+            View.MeasureSpec.makeMeasureSpec(scroll.width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val need = child.measuredHeight + scroll.paddingTop + scroll.paddingBottom
+        val maxH = (parentH * 0.62f).toInt()
+        lp.weight = 0f
+        lp.height = need.coerceAtMost(maxH).coerceAtLeast(dp(150))
+        scroll.layoutParams = lp
     }
 
     /** 竖屏且有多集时才占位;没有选集或横屏时整块收起,把空间还给详情区。 */

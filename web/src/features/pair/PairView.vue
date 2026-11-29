@@ -125,93 +125,134 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
 
 <template>
   <div class="pair">
+    <header class="pair__head">
+      <h1 class="pair__h1">手机连接</h1>
+      <p class="pair__sub">同一 WiFi 下用 Android App 扫码配对，也可以手动输入地址。</p>
+    </header>
     <LnSpinner v-if="loading && !info" class="pair__loading" />
-    <template v-else-if="info">
-      <LnCard class="pair__card">
-        <div class="pair__qr">
-          <img :src="qrUrl()" alt="配对二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
-        </div>
-        <p class="pair__hint">用手机 App 扫码即可自动填入服务器地址与凭据</p>
-      </LnCard>
+    <div v-else-if="info" class="pair__grid">
+      <div class="pair__col">
+        <LnCard class="pair__card pair__card--qr">
+          <h3 class="pair__title"><LnIcon name="smartphone" :size="16" />扫码配对</h3>
+          <div class="pair__qr">
+            <img :src="qrUrl()" alt="配对二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
+          </div>
+          <ol class="pair__steps">
+            <li>在手机打开 LinNasPro App</li>
+            <li>用 App 内的「扫一扫」对准二维码</li>
+            <li>自动填入地址与凭据，确认连接</li>
+          </ol>
+        </LnCard>
 
-      <LnCard class="pair__card">
-        <h3 class="pair__title"><LnIcon name="smartphone" :size="16" />手动输入</h3>
-        <div v-for="u in info.urls" :key="u" class="pair__url">
-          <span>{{ u }}</span>
-          <button class="pair__copy" type="button" title="复制" @click="copy(u)"><LnIcon name="copy" :size="14" /></button>
-        </div>
-        <p class="pair__meta">App 在同一 WiFi 下也可通过「局域网发现」自动找到本服务器(mDNS / UDP 52701)。</p>
-      </LnCard>
+        <LnCard class="pair__card">
+          <h3 class="pair__title"><LnIcon name="link" :size="16" />手动输入</h3>
+          <div v-for="u in info.urls" :key="u" class="pair__url">
+            <span>{{ u }}</span>
+            <button class="pair__copy" type="button" title="复制" @click="copy(u)"><LnIcon name="copy" :size="14" /></button>
+          </div>
+          <p class="pair__meta">App 在同一 WiFi 下也可通过「局域网发现」自动找到本服务器(mDNS / UDP 52701)。</p>
+        </LnCard>
+      </div>
 
       <!-- 移动热点卡(仅管理员/单机) -->
-      <LnCard v-if="auth.isAdmin" class="pair__card pair__hotspot">
-        <div class="pair__hotspot-head">
-          <h3 class="pair__title"><LnIcon name="wifi" :size="16" />Windows 移动热点</h3>
-          <LnBtn variant="ghost" size="sm" icon="refresh" :loading="hsLoading" @click="loadHotspot">刷新</LnBtn>
-        </div>
-
-        <LnSpinner v-if="hsLoading && !hs" class="pair__loading" />
-
-        <!-- 不支持 -->
-        <template v-else-if="hs && !hs.supported">
-          <div class="pair__hs-state pair__hs-state--off">
-            <LnIcon name="wifi" :size="28" />
-            <p class="pair__hs-reason">{{ hsReasonText }}</p>
+      <div v-if="auth.isAdmin" class="pair__col">
+        <LnCard class="pair__card pair__hotspot">
+          <div class="pair__hotspot-head">
+            <h3 class="pair__title"><LnIcon name="wifi" :size="16" />Windows 移动热点</h3>
+            <LnBtn variant="ghost" size="sm" icon="refresh" :loading="hsLoading" @click="loadHotspot">刷新</LnBtn>
           </div>
-          <LnBtn variant="tonal" size="sm" @click="openSettings">打开 Windows 移动热点设置</LnBtn>
-        </template>
+          <p class="pair__meta">电脑开一个 Wi-Fi 热点，手机连上后即可与本服务器同网配对。</p>
 
-        <!-- 运行中 -->
-        <template v-else-if="hs && hs.running">
-          <div class="pair__hs-running">
-            <div class="pair__hs-qr">
-              <img v-if="wifiQrImg" :src="wifiQrImg" alt="Wi-Fi 二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
+          <LnSpinner v-if="hsLoading && !hs" class="pair__loading" />
+
+          <!-- 不支持 -->
+          <template v-else-if="hs && !hs.supported">
+            <div class="pair__hs-state pair__hs-state--off">
+              <LnIcon name="wifi" :size="28" />
+              <p class="pair__hs-reason">{{ hsReasonText }}</p>
             </div>
-            <div class="pair__hs-detail">
-              <div class="pair__hs-row"><span>网络名称</span><b>{{ hs.ssid || '—' }}</b></div>
-              <div class="pair__hs-row">
-                <span>密码</span>
-                <b>{{ hs.password || '（无密码）' }}</b>
-                <button v-if="hs.password" class="pair__copy" type="button" title="复制密码" @click="copy(hs.password || '')"><LnIcon name="copy" :size="14" /></button>
+            <LnBtn variant="tonal" size="sm" @click="openSettings">打开 Windows 移动热点设置</LnBtn>
+          </template>
+
+          <!-- 运行中 -->
+          <template v-else-if="hs && hs.running">
+            <div class="pair__hs-running">
+              <div class="pair__hs-qr">
+                <img v-if="wifiQrImg" :src="wifiQrImg" alt="Wi-Fi 二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
               </div>
-              <div class="pair__hs-row"><span>已连接</span><b>{{ hs.clients ?? 0 }} / {{ hs.maxClients ?? '—' }} 台</b></div>
-              <p class="pair__hs-hint">用手机扫上方二维码即可加入热点,再回到本页扫码配对。</p>
-              <div class="pair__hs-actions">
-                <LnBtn variant="danger" size="sm" :loading="hsLoading" @click="stopHotspot">关闭热点</LnBtn>
+              <div class="pair__hs-detail">
+                <div class="pair__hs-row"><span>网络名称</span><b>{{ hs.ssid || '—' }}</b></div>
+                <div class="pair__hs-row">
+                  <span>密码</span>
+                  <b>{{ hs.password || '（无密码）' }}</b>
+                  <button v-if="hs.password" class="pair__copy" type="button" title="复制密码" @click="copy(hs.password || '')"><LnIcon name="copy" :size="14" /></button>
+                </div>
+                <div class="pair__hs-row"><span>已连接</span><b>{{ hs.clients ?? 0 }} / {{ hs.maxClients ?? '—' }} 台</b></div>
+                <p class="pair__hs-hint">用手机扫上方二维码即可加入热点，再回到本页扫码配对。</p>
+                <div class="pair__hs-actions">
+                  <LnBtn variant="danger" size="sm" :loading="hsLoading" @click="stopHotspot">关闭热点</LnBtn>
+                </div>
               </div>
             </div>
-          </div>
-        </template>
+          </template>
 
-        <!-- 未开启 -->
-        <template v-else-if="hs">
-          <p class="pair__hs-hint">电脑开一个 Wi-Fi 热点,手机连上后即可与本服务器同网配对。</p>
-          <div class="pair__hs-form">
-            <label class="pair__hs-field"><span>热点名称</span><LnInput v-model="ssid" placeholder="LinNasPro" /></label>
-            <label class="pair__hs-field"><span>密码(至少 8 位)</span><LnInput v-model="password" type="password" placeholder="至少 8 位;留空则开放网络" /></label>
-          </div>
-          <div class="pair__hs-actions">
-            <LnBtn variant="primary" size="sm" :loading="hsLoading" @click="startHotspot">开启热点</LnBtn>
-            <LnBtn variant="tonal" size="sm" @click="openSettings">系统设置</LnBtn>
-          </div>
-        </template>
-      </LnCard>
-    </template>
+          <!-- 未开启 -->
+          <template v-else-if="hs">
+            <div class="pair__hs-form">
+              <label class="pair__hs-field"><span>热点名称</span><LnInput v-model="ssid" placeholder="LinNasPro" /></label>
+              <label class="pair__hs-field"><span>密码(至少 8 位)</span><LnInput v-model="password" type="password" placeholder="至少 8 位;留空则开放网络" /></label>
+            </div>
+            <div class="pair__hs-actions">
+              <LnBtn variant="primary" size="sm" :loading="hsLoading" @click="startHotspot">开启热点</LnBtn>
+              <LnBtn variant="tonal" size="sm" @click="openSettings">系统设置</LnBtn>
+            </div>
+          </template>
+        </LnCard>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.pair { display: flex; flex-direction: column; gap: var(--sp-3); }
+.pair { display: flex; flex-direction: column; gap: var(--sp-4); }
+.pair__head { display: flex; flex-direction: column; gap: 4px; }
+.pair__h1 { font-size: var(--fs-xl); font-weight: 750; letter-spacing: -0.01em; }
+.pair__sub { font-size: var(--fs-sm); color: var(--l-text-dim); }
 .pair__loading { align-self: center; margin: var(--sp-8) 0; }
-.pair__card { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: var(--sp-6); }
-.pair__qr img { width: 200px; height: 200px; border-radius: var(--radius-md); background: #fff; padding: 8px; }
+.pair__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--sp-4); align-items: start; }
+.pair__col { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.pair__card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-5); }
+.pair__card--qr { align-items: center; text-align: center; }
+.pair__card--qr .pair__title { align-self: center; }
+.pair__qr {
+  padding: var(--sp-3);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--l-ink) 22%, transparent);
+}
+.pair__qr img { width: 200px; height: 200px; display: block; border-radius: var(--radius-sm); }
+.pair__steps { display: flex; flex-direction: column; gap: var(--sp-1); list-style: none; counter-reset: step; text-align: left; width: 100%; }
+.pair__steps li { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--l-text-dim); counter-increment: step; }
+.pair__steps li::before {
+  content: counter(step);
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--l-primary) 18%, transparent);
+  color: var(--l-primary);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
 .pair__hint { font-size: var(--fs-sm); color: var(--l-text-dim); }
 .pair__title { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); align-self: flex-start; }
-.pair__card > .pair__url:first-of-type { margin-top: var(--sp-2); }
-.pair__url { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; padding: var(--sp-2) var(--sp-3); background: var(--l-surface-high); border-radius: var(--radius-md); font-size: var(--fs-sm); }
+.pair__card > .pair__url:first-of-type { margin-top: var(--sp-1); }
+.pair__url { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; padding: var(--sp-2) var(--sp-3); background: var(--l-surface-high); border-radius: var(--radius-md); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .pair__copy { color: var(--l-text-dim); display: inline-flex; padding: var(--sp-1); border-radius: var(--radius-sm); }
 .pair__copy:hover { color: var(--l-text); background: var(--l-outline); }
-.pair__meta { font-size: var(--fs-caption); color: var(--l-text-dim); align-self: flex-start; }
+.pair__meta { font-size: var(--fs-caption); color: var(--l-text-dim); }
 
 /* 热点 */
 .pair__hotspot { align-items: stretch; }
@@ -221,8 +262,9 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
 .pair__hs-state--off { color: var(--l-amber); }
 .pair__hs-reason { font-size: var(--fs-sm); text-align: center; max-width: 420px; }
 .pair__hs-running { display: flex; gap: var(--sp-4); flex-wrap: wrap; }
-.pair__hs-qr img { width: 200px; height: 200px; border-radius: var(--radius-md); background: #fff; padding: 8px; }
-.pair__hs-detail { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: var(--sp-2); }
+.pair__hs-qr { padding: var(--sp-2); border-radius: var(--radius-md); background: #fff; }
+.pair__hs-qr img { width: 160px; height: 160px; display: block; }
+.pair__hs-detail { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: var(--sp-2); }
 .pair__hs-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--l-surface-high); border-radius: var(--radius-md); font-size: var(--fs-sm); }
 .pair__hs-row > span { color: var(--l-text-dim); min-width: 64px; }
 .pair__hs-row b { flex: 1; word-break: break-all; }
@@ -231,4 +273,8 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
 .pair__hs-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
 .pair__hs-field > span { color: var(--l-text-dim); }
 .pair__hs-actions { display: flex; gap: var(--sp-2); margin-top: var(--sp-1); }
+
+@media (max-width: 900px) {
+  .pair__grid { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

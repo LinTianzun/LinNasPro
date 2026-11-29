@@ -13,15 +13,38 @@ import Breadcrumb from '@/features/browse/Breadcrumb.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import { useVaultStore } from '@/stores/vault'
 import { toast } from '@/stores/toast'
-import { vaultLs, vaultSetup, vaultMkdir, vaultDelete, vaultUpload, vaultExport, vaultRawUrl, vaultChangePassword, type VaultEntry } from '@/api/modules/vault'
-import { fileIcon, fmtSize, fmtTime } from '@/lib/format'
+import { vaultLs, vaultSetup, vaultMkdir, vaultDelete, vaultUpload, vaultExport, vaultRawUrl, vaultThumbUrl, vaultChangePassword, type VaultEntry } from '@/api/modules/vault'
+import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 
 const vault = useVaultStore()
+
+type ViewMode = 'list' | 'grid'
+const LS_VIEW = 'linnas_vault_view'
+function loadView(): ViewMode {
+  try {
+    return localStorage.getItem(LS_VIEW) === 'grid' ? 'grid' : 'list'
+  } catch {
+    return 'list'
+  }
+}
 
 const path = ref('') // 相对保险箱根(""=根)
 const entries = ref<VaultEntry[]>([])
 const loading = ref(false)
 const error = ref('')
+const view = ref<ViewMode>(loadView())
+const thumbFailed = ref(new Set<string>())
+
+function setView(v: ViewMode) {
+  view.value = v
+  try {
+    localStorage.setItem(LS_VIEW, v)
+  } catch {
+    /* 忽略存储失败 */
+  }
+}
+
+const thumbable = (e: VaultEntry) => !e.isDir && ['video', 'image'].includes(fileKind(e.name)) && !thumbFailed.value.has(e.path)
 
 // 初始化 / 解锁 / 改密表单
 const pw = ref('')
@@ -273,6 +296,10 @@ async function menuSelect(key: string) {
       <div class="vault__bar">
         <Breadcrumb :path="crumbPath" :lib-name="'保险箱'" @navigate="(vp) => goSeg(vp.replace(/^\/v/, ''))" />
         <div class="vault__ops">
+          <div class="vault__seg">
+            <button class="vault__seg-btn" :class="{ 'vault__seg-btn--on': view === 'list' }" type="button" title="列表" @click="setView('list')"><LnIcon name="list" :size="15" /></button>
+            <button class="vault__seg-btn" :class="{ 'vault__seg-btn--on': view === 'grid' }" type="button" title="网格" @click="setView('grid')"><LnIcon name="grid" :size="15" /></button>
+          </div>
           <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
           <LnBtn variant="primary" size="sm" icon="upload" @click="pickFiles">上传</LnBtn>
           <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
@@ -285,14 +312,34 @@ async function menuSelect(key: string) {
       <LnSpinner v-if="loading" class="vault__loading" />
       <LnEmptyState v-else-if="entries.length === 0" icon="lock" title="保险箱是空的" hint="上传文件,或以后从文件浏览导入" />
 
-      <div v-else class="vault__list">
+      <div v-else-if="view === 'list'" class="vault__list">
         <div v-for="e in entries" :key="e.path" class="vrow" @click="enter(e)">
-          <span class="vrow__ic"><LnIcon :name="fileIcon(e.name, e.isDir)" :size="17" /></span>
+          <span v-if="thumbable(e)" class="vrow__thumb">
+            <img :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
+          </span>
+          <span v-else class="vrow__ic"><LnIcon :name="fileIcon(e.name, e.isDir)" :size="17" /></span>
           <span class="vrow__name">{{ e.name }}</span>
           <span class="vrow__meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }} · {{ fmtTime(e.modTime) }}</span>
           <button class="vrow__more" type="button" title="更多" @click.stop="openMenu(e, $event)">
             <LnIcon name="list" :size="15" />
           </button>
+        </div>
+      </div>
+
+      <!-- 网格视图:正方形缩略图卡片 -->
+      <div v-else class="vault__grid">
+        <div v-for="e in entries" :key="e.path" class="vcard" @click="enter(e)">
+          <div class="vcard__thumb">
+            <img v-if="thumbable(e)" :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
+            <LnIcon v-else :name="fileIcon(e.name, e.isDir)" :size="32" />
+            <button class="vcard__more" type="button" title="更多" @click.stop="openMenu(e, $event)">
+              <LnIcon name="list" :size="15" />
+            </button>
+          </div>
+          <div class="vcard__label">
+            <span class="vcard__name" :title="e.name">{{ e.name }}</span>
+            <span class="vcard__meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }}</span>
+          </div>
         </div>
       </div>
 
@@ -371,6 +418,9 @@ async function menuSelect(key: string) {
   flex-wrap: wrap;
 }
 .vault__ops { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.vault__seg { display: inline-flex; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; }
+.vault__seg-btn { width: 34px; height: 30px; display: inline-flex; align-items: center; justify-content: center; color: var(--l-text-dim); }
+.vault__seg-btn--on { background: var(--l-primary); color: var(--l-on-primary); }
 .vault__error { font-size: var(--fs-sm); color: var(--l-danger); }
 .vault__loading { align-self: center; margin: var(--sp-8) 0; }
 .vault__list { display: flex; flex-direction: column; gap: 2px; }
@@ -384,7 +434,9 @@ async function menuSelect(key: string) {
   cursor: pointer;
 }
 .vrow:hover { background: var(--l-surface-high); }
-.vrow__ic { color: var(--l-text-dim); display: inline-flex; flex: none; }
+.vrow__thumb { width: 40px; height: 40px; flex: none; border-radius: var(--radius-sm); overflow: hidden; background: var(--l-surface-high); }
+.vrow__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vrow__ic { color: var(--l-text-dim); display: inline-flex; flex: none; width: 40px; justify-content: center; }
 .vrow__name {
   flex: 1;
   min-width: 0;
@@ -405,6 +457,35 @@ async function menuSelect(key: string) {
   color: var(--l-text-dim);
 }
 .vrow__more:hover { color: var(--l-text); background: var(--l-outline); }
+
+/* 网格:方块卡片 */
+.vault__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
+.vcard {
+  display: flex;
+  flex-direction: column;
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.vcard:hover { border-color: var(--l-primary); transform: translateY(-2px); }
+.vcard__thumb { position: relative; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
+.vcard__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.vcard__more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--l-ink) 45%, transparent);
+  color: var(--l-text);
+}
+.vcard__label { padding: var(--sp-2); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vcard__name { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vcard__meta { font-size: var(--fs-xs); color: var(--l-text-dim); }
 
 .vault__mask { position: fixed; inset: 0; z-index: 1100; }
 .vault__menu {

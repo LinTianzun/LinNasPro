@@ -183,7 +183,7 @@ const libOptions = computed(() => [
 .trash__list { display: flex; flex-direction: column; gap: 2px; }
 .trow { display: flex; align-items: center; gap: var(--sp-3); min-height: 58px; padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); }
 .trow:hover { background: var(--l-surface-high); }
-.trow__thumb { width: 160px; height: 42px; flex: none; border-radius: var(--radius-sm); overflow: hidden; background: var(--l-surface-high); }
+.trow__thumb { width: 44px; height: 44px; flex: none; border-radius: var(--radius-sm); overflow: hidden; background: var(--l-surface-high); }
 .trow__thumb img { width: 100%; height: 100%; object-fit: cover; }
 .trow__ic { width: 34px; height: 34px; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-md); background: var(--l-surface-high); color: var(--l-text-dim); }
 .trow__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -196,11 +196,11 @@ const libOptions = computed(() => [
 .trow__op:hover { color: var(--l-primary); background: var(--l-surface); }
 .trow__op--danger:hover { color: var(--l-danger); }
 
-/* 网格 */
-.trash__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-3); }
+/* 网格:方块卡片(正方形缩略图),不再用 16/10 长条 */
+.trash__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
 .tcard { display: flex; flex-direction: column; background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; }
-.tcard__thumb { position: relative; aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); }
-.tcard__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.tcard__thumb { position: relative; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
+.tcard__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .tcard__ops { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); background: color-mix(in srgb, var(--l-ink) 55%, transparent); opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .tcard:hover .tcard__ops { opacity: 1; }
 .tcard__op { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--l-surface); color: var(--l-text); }

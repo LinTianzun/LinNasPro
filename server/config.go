@@ -16,12 +16,14 @@ const DefaultPort = 52780
 
 // Config holds all server configuration.
 type Config struct {
-	Port      int       // HTTP listen port
+	Port      int       `json:"port"` // HTTP listen port
 	Host      string    // listen address, "" = all interfaces
 	Token     string    // shared access token; empty = no auth (LAN only)
 	DataDir   string    // where LinNasPro keeps its own data (config etc.)
 	VaultDir  string    // 隐私保险箱目录(默认放在第一个可写存储库里,如 H:\NAS\.linNasVault)
 	Libraries []Library // registered storage libraries
+	// Tray 静默/开机启动时是否驻留系统托盘(关闭 = 只跑后台服务,不显示托盘图标)。
+	Tray bool `json:"tray"`
 	// IdleLockMinutes 会话闲置多少分钟后自动锁定(需重新登录),默认 30。
 	IdleLockMinutes int `json:"idleLockMinutes,omitempty"`
 	// TrashRetentionDays 回收站保留天数,超过后自动清理;0 = 不自动清理。默认 30。

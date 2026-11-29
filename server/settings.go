@@ -13,6 +13,7 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 		"version":              Version,
 		"serverName":           s.cfg.ServerName,
 		"port":                 s.cfg.Port,
+		"tray":                 s.cfg.Tray,
 		"host":                 s.cfg.Host,
 		"dataDir":              s.cfg.DataDir,
 		"tokenSet":             s.cfg.Token != "",
@@ -49,6 +50,8 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Token                *string `json:"token"`
 		ServerName           *string `json:"serverName"`
+		Port                 *int    `json:"port"`
+		Tray                 *bool   `json:"tray"`
 		IdleLockMinutes      *int    `json:"idleLockMinutes"`
 		TrashRetentionDays   *int    `json:"trashRetentionDays"`
 		TranscodeCacheMB     *int    `json:"transcodeCacheMB"`
@@ -59,6 +62,28 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
 		return
+	}
+	restartRequired := false
+	if req.Port != nil {
+		p := *req.Port
+		if p < 1024 || p > 65535 {
+			writeErr(w, 400, "端口需在 1024–65535 之间")
+			return
+		}
+		if p != s.cfg.Port {
+			s.cfg.Port = p
+			restartRequired = true
+		}
+	}
+	if req.Tray != nil && *req.Tray != s.cfg.Tray {
+		s.cfg.Tray = *req.Tray
+		// 已开启开机自启时同步改写启动脚本的 -tray 参数,下次开机生效。
+		if autostartEnabled() {
+			if err := autostartSetTray(s.cfg.Tray); err != nil {
+				writeErr(w, 500, "保存托盘设置失败: "+err.Error())
+				return
+			}
+		}
 	}
 	if req.Token != nil {
 		s.cfg.Token = *req.Token
@@ -138,6 +163,9 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
 		"ok":                   true,
 		"serverName":           s.cfg.DisplayName(),
+		"port":                 s.cfg.Port,
+		"tray":                 s.cfg.Tray,
+		"restartRequired":      restartRequired,
 		"tokenSet":             s.cfg.Token != "",
 		"idleLockMinutes":      s.auth.IdleMinutes(),
 		"trashRetentionDays":   s.cfg.TrashRetentionDays,

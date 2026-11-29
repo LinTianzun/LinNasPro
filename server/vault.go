@@ -457,6 +457,21 @@ func (s *Server) handleVaultRaw(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
+// handleVaultThumb GET /api/vault/thumb?path=&vt=&w=
+// 保险箱内的图片 / 视频缩略图:与普通缩略图共用缓存,但必须通过 vt 会话校验。
+func (s *Server) handleVaultThumb(w http.ResponseWriter, r *http.Request) {
+	if !vaultAuthed(r) {
+		writeErr(w, 401, "保险箱未解锁")
+		return
+	}
+	abs, err := s.vaultAbs(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, 400, "路径无效")
+		return
+	}
+	s.serveThumbAbs(w, r, abs, thumbWidth(r))
+}
+
 // handleVaultDelete POST /api/vault/delete {paths:[], names:[]}
 func (s *Server) handleVaultDelete(w http.ResponseWriter, r *http.Request) {
 	if !vaultAuthed(r) {

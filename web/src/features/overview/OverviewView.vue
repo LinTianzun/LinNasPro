@@ -47,6 +47,13 @@ onMounted(() => {
 
 const totalBytes = computed(() => (data.value ? fmtSize(data.value.totals.bytes) : '—'))
 const freeBytes = computed(() => (data.value ? fmtSize(data.value.totals.freeMB * 1024 * 1024) : '—'))
+/** 容量拆成「数值 + 单位」,单位降一级显示,数字主体更聚焦。 */
+function splitSize(s: string): { num: string; unit: string } {
+  const m = s.trim().match(/^([\d,.]+)\s*(.*)$/)
+  return m ? { num: m[1], unit: m[2] } : { num: s, unit: '' }
+}
+const totalParts = computed(() => splitSize(totalBytes.value))
+const freeParts = computed(() => splitSize(freeBytes.value))
 const fileCount = computed(() => (data.value ? data.value.totals.files.toLocaleString() : '—'))
 const indexCount = computed(() => (data.value?.index ? data.value.index.fileCount.toLocaleString() : '—'))
 const shareCount = computed(() => (data.value ? data.value.shares?.count ?? 0 : '—'))
@@ -133,6 +140,25 @@ const healthOf = (d: { healthStatus?: string; operationalStatus?: string }) => {
   const s = `${d.healthStatus ?? ''} ${d.operationalStatus ?? ''}`.toLowerCase()
   return s.includes('healthy') && s.includes('ok') ? '正常' : (d.healthStatus || d.operationalStatus || '未知')
 }
+
+/** 环形容量仪表:已用百分比 + SVG 圆周长偏移。 */
+const usedPct = computed(() => totalSegments.value?.usedPct ?? 0)
+const ringDash = computed(() => {
+  const r = 52
+  const c = 2 * Math.PI * r
+  return { r, c, offset: c * (1 - Math.min(100, Math.max(0, usedPct.value)) / 100) }
+})
+
+const KPIS = computed(() => [
+  { icon: 'drive', tone: 'blue', num: totalParts.value.num, unit: totalParts.value.unit, label: '已用容量' },
+  { icon: 'check-square', tone: 'green', num: freeParts.value.num, unit: freeParts.value.unit, label: '可用容量' },
+  { icon: 'file', tone: 'amber', num: fileCount.value, unit: '', label: '文件总数' },
+  { icon: 'search', tone: 'purple', num: indexCount.value, unit: '', label: '索引文件' },
+  { icon: 'link', tone: 'blue', num: String(shareCount.value), unit: '', label: '分享链接' },
+  { icon: 'folder', tone: 'green', num: String(data.value?.libs.length ?? 0), unit: '', label: '存储库' },
+  { icon: 'trash', tone: 'amber', num: String(data.value?.trash.count ?? 0), unit: '', label: '回收站条目' },
+  { icon: 'smartphone', tone: 'purple', num: String(data.value?.devices.count ?? 0), unit: '', label: '活跃设备' },
+])
 </script>
 
 <template>
@@ -144,6 +170,39 @@ const healthOf = (d: { healthStatus?: string; operationalStatus?: string }) => {
 
     <LnSpinner v-if="loading && !data" class="ov__loading" />
     <template v-else-if="data">
+      <!-- 顶部氛围区:品牌 + 容量仪表 + 运行状态 -->
+      <section class="ov__hero">
+        <div class="ov__hero-main">
+          <span class="ov__hero-eyebrow"><i class="ov__live" />家庭云盘 · 运行中</span>
+          <h1 class="ov__hero-title">LinNasPro</h1>
+          <p class="ov__hero-sub">所有文件都保存在你自己的硬盘上，局域网内随时访问。</p>
+          <div class="ov__hero-pills">
+            <span class="ov__pill">版本 {{ data.version }}</span>
+            <span class="ov__pill">{{ data.libs.length }} 个存储库</span>
+            <span class="ov__pill">{{ data.devices.count }} 台设备在线</span>
+            <span v-if="data.index" class="ov__pill">{{ data.index.scanning ? '正在扫描索引' : '索引就绪' }}</span>
+          </div>
+        </div>
+        <div class="ov__gauge">
+          <svg viewBox="0 0 128 128" class="ov__gauge-svg" aria-hidden="true">
+            <circle cx="64" cy="64" :r="ringDash.r" class="ov__gauge-track" />
+            <circle
+              cx="64"
+              cy="64"
+              :r="ringDash.r"
+              class="ov__gauge-value"
+              :class="{ 'ov__gauge-value--warn': usedPct > 90 }"
+              :stroke-dasharray="ringDash.c"
+              :stroke-dashoffset="ringDash.offset"
+            />
+          </svg>
+          <div class="ov__gauge-text">
+            <b>{{ usedPct }}%</b>
+            <span>已使用</span>
+          </div>
+        </div>
+      </section>
+
       <!-- 告警(只显示未读) -->
       <div v-if="unreadAlerts.length > 0" class="ov__alerts">
         <div v-for="a in unreadAlerts" :key="a.id ?? a.text" class="ov__alert" :class="`ov__alert--${a.level}`">
@@ -155,14 +214,13 @@ const healthOf = (d: { healthStatus?: string; operationalStatus?: string }) => {
 
       <!-- KPI:8 项 -->
       <div class="ov__kpis">
-        <LnCard class="ov__kpi"><span class="ov__kpi-num">{{ totalBytes }}</span><span class="ov__kpi-label">已用容量</span></LnCard>
-        <LnCard class="ov__kpi"><span class="ov__kpi-num">{{ freeBytes }}</span><span class="ov__kpi-label">可用容量</span></LnCard>
-        <LnCard class="ov__kpi"><span class="ov__kpi-num">{{ fileCount }}</span><span class="ov__kpi-label">文件总数</span></LnCard>
-        <LnCard class="ov__kpi"><span class="ov__kpi-num">{{ indexCount }}</span><span class="ov__kpi-label">索引文件</span></LnCard>
-        <LnCard class="ov__kpi"><span class="ov__kpi-num">{{ shareCount }}</span><span class="ov__kpi-label">分享链接</span></LnCard>
-        <LnCard class="ov__kpi"><span class="ov__kpi-num">{{ data.libs.length }}</span><span class="ov__kpi-label">存储库</span></LnCard>
-        <LnCard class="ov__kpi"><span class="ov__kpi-num">{{ data.trash.count }}</span><span class="ov__kpi-label">回收站条目</span></LnCard>
-        <LnCard class="ov__kpi"><span class="ov__kpi-num">{{ data.devices.count }}</span><span class="ov__kpi-label">活跃设备</span></LnCard>
+        <LnCard v-for="k in KPIS" :key="k.label" class="ov__kpi">
+          <span class="ov__kpi-icon" :class="`ov__kpi-icon--${k.tone}`"><LnIcon :name="k.icon" :size="18" /></span>
+          <span class="ov__kpi-body">
+            <span class="ov__kpi-num">{{ k.num }}<small v-if="k.unit" class="ov__kpi-unit">{{ k.unit }}</small></span>
+            <span class="ov__kpi-label">{{ k.label }}</span>
+          </span>
+        </LnCard>
       </div>
 
       <!-- 12 列栅格 -->
@@ -279,9 +337,95 @@ const healthOf = (d: { healthStatus?: string; operationalStatus?: string }) => {
 .ov__alert--info { background: color-mix(in srgb, var(--l-primary) 10%, transparent); color: var(--l-primary); }
 .ov__ack { align-self: flex-end; font-size: var(--fs-caption); color: var(--l-primary); padding: var(--sp-1) var(--sp-2); }
 
-.ov__kpis { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--sp-3); }
-.ov__kpi { display: flex; flex-direction: column; gap: var(--sp-1); }
-.ov__kpi-num { font-size: var(--fs-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* ---- 氛围区 ---- */
+.ov__hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-6);
+  padding: var(--sp-6);
+  border-radius: var(--radius-xl);
+  border: var(--stroke) solid var(--l-outline);
+  background:
+    radial-gradient(120% 180% at 0% 0%, color-mix(in srgb, var(--l-primary) 22%, transparent), transparent 55%),
+    radial-gradient(90% 140% at 100% 0%, color-mix(in srgb, var(--l-mint) 14%, transparent), transparent 60%),
+    linear-gradient(135deg, var(--l-surface), var(--l-surface-high));
+  overflow: hidden;
+}
+.ov__hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(color-mix(in srgb, var(--l-text) 7%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+  opacity: 0.35;
+  pointer-events: none;
+  mask-image: linear-gradient(100deg, transparent 30%, #000 100%);
+}
+.ov__hero-main { position: relative; z-index: 1; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.ov__hero-eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-caption); color: var(--l-text-dim); letter-spacing: 0.04em; }
+.ov__live { width: 8px; height: 8px; border-radius: 50%; background: var(--l-success); box-shadow: 0 0 0 4px color-mix(in srgb, var(--l-success) 22%, transparent); animation: ovPulse 2.4s var(--ease) infinite; }
+@keyframes ovPulse {
+  0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-success) 20%, transparent); }
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--l-success) 6%, transparent); }
+}
+.ov__hero-title { font-size: var(--fs-2xl); font-weight: 750; letter-spacing: -0.02em; line-height: 1.1; }
+.ov__hero-sub { font-size: var(--fs-sm); color: var(--l-text-dim); }
+.ov__hero-pills { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-1); }
+.ov__pill {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: var(--stroke) solid color-mix(in srgb, var(--l-text) 12%, transparent);
+  background: color-mix(in srgb, var(--l-ink) 35%, transparent);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  backdrop-filter: blur(4px);
+}
+.ov__gauge { position: relative; z-index: 1; width: 128px; height: 128px; flex: none; }
+.ov__gauge-svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ov__gauge-track { fill: none; stroke: color-mix(in srgb, var(--l-text) 10%, transparent); stroke-width: 10; }
+.ov__gauge-value {
+  fill: none;
+  stroke: var(--l-primary);
+  stroke-width: 10;
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--dur-slow) var(--ease);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--l-primary) 45%, transparent));
+}
+.ov__gauge-value--warn { stroke: var(--l-danger); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--l-danger) 45%, transparent)); }
+.ov__gauge-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.ov__gauge-text b { font-size: var(--fs-2xl); font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1; }
+.ov__gauge-text span { font-size: var(--fs-caption); color: var(--l-text-dim); }
+
+.ov__kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
+.ov__kpi {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.ov__kpi:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline)); }
+.ov__kpi-icon {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+}
+.ov__kpi-icon--blue { background: color-mix(in srgb, var(--l-primary) 16%, transparent); color: var(--l-primary); }
+.ov__kpi-icon--green { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.ov__kpi-icon--amber { background: color-mix(in srgb, var(--l-amber) 18%, transparent); color: var(--l-amber); }
+.ov__kpi-icon--purple { background: color-mix(in srgb, #B79CFF 18%, transparent); color: #B79CFF; }
+.ov__kpi-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ov__kpi-num { font-size: var(--fs-xl); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.ov__kpi-unit {
+  margin-left: 2px;
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  color: var(--l-text-dim);
+}
 .ov__kpi-label { font-size: var(--fs-caption); color: var(--l-text-dim); }
 
 .ov__grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--sp-3); }
@@ -291,6 +435,13 @@ const healthOf = (d: { healthStatus?: string; operationalStatus?: string }) => {
 .ov__card--8 { grid-column: span 8; }
 .ov__card { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .ov__card-title { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); color: var(--l-text-dim); }
+.ov__card-title::before {
+  content: '';
+  width: 3px;
+  height: 15px;
+  border-radius: var(--radius-pill);
+  background: var(--l-primary);
+}
 .ov__empty { font-size: var(--fs-sm); color: var(--l-text-dim); }
 
 .ov__libs { display: flex; flex-direction: column; gap: var(--sp-3); }
@@ -345,5 +496,7 @@ const healthOf = (d: { healthStatus?: string; operationalStatus?: string }) => {
 @media (max-width: 980px) {
   .ov__kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ov__card--7, .ov__card--5, .ov__card--4, .ov__card--8 { grid-column: span 12; }
+  .ov__hero { flex-direction: column; align-items: flex-start; }
+  .ov__gauge { align-self: center; }
 }
 </style>
