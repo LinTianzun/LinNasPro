@@ -2,7 +2,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-29）：Windows 服务端 **1.12.0**；Android 客户端 **1.8.23**（`versionCode` 32）；Web 管理端 **1.5.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-29）：Windows 服务端 **1.12.1**；Android 客户端 **1.8.23**（`versionCode` 32）；Web 管理端 **1.5.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -639,7 +639,7 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **设备页（Web 1.4.4）**：`devices.go` 增加设备元数据持久化（`DataDir/devices.json`，别名 / 黑名单，重启不丢）、`/api/devices/update`、`/api/devices/kick`（按 IP 吊销会话），`recordDevice` 对被禁止设备直接 403；`DevicesView` 新增统计卡、搜索与在线 / App / 浏览器 / 已禁止筛选、改名 / 禁止 / 踢下线操作，30 秒静默刷新在线状态。
 - **实测**：`go vet ./...`、`go test -count=1 ./...` 全绿（新增 logrotate / lockout / housekeeping / api hardening / ui handler / thumb scheduler / io limit / routes 测试）；`npm run build:embed`；Android 单测 + `assembleDebug` + `release.ps1 -AndroidOnly` 产出 1.8.23 APK。
 
-### M30 存储空间页完善(2026-11-29,Web 1.5.0;服务端 1.12.0 兼容增强)
+### M30 存储空间页完善(2026-11-29,Web 1.5.0;服务端 1.12.1 兼容增强)
 
 - **统一交互**：7 个页签共用工具栏（存储库筛选 / 刷新 / 导出 CSV）；筛选、趋势周期与指标、大文件与重复扫描参数写入 `localStorage`，重新进入沿用上次选择；加载态改骨架屏，空态统一。
 - **概览**：库卡展示名称 / 路径、使用率条、已用 / 总量、文件数、运行 / 只读状态，浏览 / 设置 / 移除收进 `···` 菜单；添加库卡片与库卡同高；磁盘健康摘要最多 2 行。

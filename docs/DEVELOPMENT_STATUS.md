@@ -8,7 +8,7 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.12.0 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.12.1 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.23（versionCode 32，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 1.5.0（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
