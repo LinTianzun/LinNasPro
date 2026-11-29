@@ -3,6 +3,7 @@ package com.linnaspro.app
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 
 /** 下载:用系统 DownloadManager(带进度通知),并记录任务供「传输」页展示进度。 */
@@ -17,6 +18,13 @@ object Downloads {
         val dir = if (subDir.isBlank()) Environment.DIRECTORY_DOWNLOADS
         else Environment.DIRECTORY_DOWNLOADS + "/" + subDir.replace('/', '_').replace('\\', '_')
         val req = DownloadManager.Request(Uri.parse(url))
+            // 系统下载器默认没有设备身份,补齐后不会在设备管理里多出一条。
+            .addRequestHeader("X-Device-Id", Prefs.deviceId())
+            .addRequestHeader("X-Device-Name", Build.MODEL.ifBlank { "Android" })
+            .addRequestHeader(
+                "User-Agent",
+                DeviceUserAgent.build(Prefs.versionName(), Build.MODEL, Build.VERSION.RELEASE),
+            )
             .setTitle(safe)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(ctx, dir, safe)

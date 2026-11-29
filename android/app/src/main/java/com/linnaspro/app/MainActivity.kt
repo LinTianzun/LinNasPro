@@ -1487,7 +1487,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         fun renderLimitUi() {
             val on = swLimit.isChecked
             limitWrap.visibility = if (on) View.VISIBLE else View.GONE
-            limitHint.text = if (on) "已开启:按设定速率上传" else "关闭时不限速"
+            limitHint.text = if (on) "已开启:多文件同时上传时共享该速率,立即生效" else "关闭时不限速"
         }
         swLimit.isChecked = Prefs.getBool(UploadService.PREF_LIMIT_ON, false)
         val savedKbps = Prefs.get(UploadService.PREF_LIMIT_KBPS, "1024").toLongOrNull() ?: 1024
@@ -1509,7 +1509,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             Prefs.set(UploadService.PREF_LIMIT_KBPS, kbps.toString())
             Prefs.setBool(UploadService.PREF_LIMIT_ON, true)
             swLimit.isChecked = true
-            toast("已保存:${kbps} KB/s")
+            toast("已保存:${kbps} KB/s(正在上传的任务立即生效)")
         }
     }
 

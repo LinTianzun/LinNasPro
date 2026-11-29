@@ -127,3 +127,51 @@ func TestDeviceRegistryMergesByDeviceID(t *testing.T) {
 		t.Fatalf("访问次数应为 2,实际 %v", list[0]["count"])
 	}
 }
+
+// 同一台手机上的 App、播放器、下载器(后两者没有 X-Device-Id)
+// 必须合并成一台设备,而不是在列表里出现多条。
+func TestDeviceRegistryMergesClientsByIP(t *testing.T) {
+	d := newDeviceRegistry(t.TempDir())
+	d.record("192.168.1.10", "LinNasPro-Android/1.8.27 (RMX5010)", "RMX5010", "did-phone")
+	d.record("192.168.1.10", "LinNasPro-Android/1.8.27 (RMX5010)", "", "") // 播放器
+	d.record("192.168.1.10", "okhttp/4.12.0", "", "")                      // 下载 / 缩略图
+	d.record("192.168.1.10", "Mozilla/5.0 (Linux; Android 14) Chrome/120", "", "")
+	list := d.list()
+	if len(list) != 1 {
+		t.Fatalf("同一 IP 的客户端应归并为 1 条,实际 %d 条: %+v", len(list), list)
+	}
+	if list[0]["name"] != "RMX5010" {
+		t.Fatalf("应保留上报的设备名,实际 %v", list[0]["name"])
+	}
+}
+
+// 同一台机器上的 App 与浏览器各自上报不同的设备 ID,仍应归并为一台。
+func TestDeviceRegistryMergesDifferentDidsOnSameIP(t *testing.T) {
+	d := newDeviceRegistry(t.TempDir())
+	d.record("192.168.1.10", "LinNasPro-Android/1.8.27 (RMX5010)", "RMX5010", "did-app")
+	d.record("192.168.1.10", "Mozilla/5.0 (Linux; Android 14) Chrome/120", "Chrome · Android", "did-web")
+	list := d.list()
+	if len(list) != 1 {
+		t.Fatalf("同 IP 的 App 与浏览器应归并为 1 条,实际 %d 条: %+v", len(list), list)
+	}
+}
+
+// 无设备 ID 的请求先到时按 IP 建记录;后续带设备 ID 的请求要吸收它。
+func TestDeviceRegistryAbsorbsIPRecordWhenDidAppears(t *testing.T) {
+	d := newDeviceRegistry(t.TempDir())
+	d.record("192.168.1.10", "okhttp/4.12.0", "", "")
+	if got := len(d.list()); got != 1 {
+		t.Fatalf("初始应有 1 条,实际 %d", got)
+	}
+	d.record("192.168.1.10", "LinNasPro-Android/1.8.27 (RMX5010)", "RMX5010", "did-phone")
+	list := d.list()
+	if len(list) != 1 {
+		t.Fatalf("设备 ID 出现后应吸收旧记录,实际 %d 条: %+v", len(list), list)
+	}
+	if list[0]["name"] != "RMX5010" {
+		t.Fatalf("应更新为上报的设备名,实际 %v", list[0]["name"])
+	}
+	if c, _ := list[0]["count"].(int64); c != 2 {
+		t.Fatalf("访问次数应累计为 2,实际 %v", list[0]["count"])
+	}
+}

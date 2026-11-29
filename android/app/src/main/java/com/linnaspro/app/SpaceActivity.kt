@@ -397,19 +397,31 @@ class SpaceActivity : AppCompatActivity() {
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
+    /** 是否本机发出的消息:两端同为同一账号,只能按发送端设备 ID 区分。 */
+    private fun isMine(m: SpaceMessage): Boolean =
+        m.deviceId.isNotBlank() && m.deviceId == Prefs.deviceId()
+
+    private fun sourceText(m: SpaceMessage): String {
+        val platform = m.platform.ifBlank { "其他" }
+        return if (m.deviceName.isBlank()) platform else "$platform · ${m.deviceName}"
+    }
+
     private fun messageRow(m: SpaceMessage): View {
+        val mine = isMine(m)
         val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.END
+            gravity = if (mine) Gravity.END else Gravity.START
+            setPadding(if (mine) dp(56) else 0, 0, if (mine) 0 else dp(56), 0)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(10) }
+            ).apply { bottomMargin = dp(12) }
         }
+        val fgAttr = if (mine) R.attr.lOnPrimary else R.attr.lText
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = bubbleBackground()
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = bubbleBackground(mine)
+            setPadding(dp(13), dp(9), dp(13), dp(9))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -417,22 +429,27 @@ class SpaceActivity : AppCompatActivity() {
         }
         if (m.text.isNotBlank()) {
             bubble.addView(
-                ScreenUi.text(this, m.text, R.dimen.text_md, R.attr.lText).apply {
+                ScreenUi.text(this, m.text, R.dimen.text_md, fgAttr).apply {
                     setLineSpacing(0f, 1.15f)
                 },
             )
         }
         m.attachments.forEach { a ->
-            bubble.addView(attachmentView(a))
+            bubble.addView(attachmentView(a, fgAttr))
         }
         wrap.addView(bubble)
 
         val meta = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(3), 0, 0)
+            setPadding(0, dp(4), 0, 0)
         }
-        meta.addView(ScreenUi.text(this, fmtTime(m.created), R.dimen.text_caption, R.attr.lTextDim))
+        meta.addView(sourceChip(m, mine))
+        meta.addView(
+            ScreenUi.text(this, fmtTime(m.created), R.dimen.text_caption, R.attr.lTextDim).apply {
+                setPadding(dp(6), 0, 0, 0)
+            },
+        )
         meta.addView(
             ImageView(this).apply {
                 setImageResource(R.drawable.ic_trash_bin)
@@ -448,7 +465,25 @@ class SpaceActivity : AppCompatActivity() {
         return wrap
     }
 
-    private fun attachmentView(a: SpaceAttachment): View {
+    /** 来源端标签:PC / Android / iOS + 设备名,一眼看出消息来自哪一端。 */
+    private fun sourceChip(m: SpaceMessage, mine: Boolean): TextView {
+        val chip = ScreenUi.text(this, sourceText(m), R.dimen.text_caption, R.attr.lTextDim).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+        }
+        val bg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(9).toFloat()
+            val c = ThemeColors.color(this@SpaceActivity, if (mine) R.attr.lPrimary else R.attr.lSurfaceHigh)
+            setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(c, if (mine) 34 else 255))
+            setStroke(dp(1), ThemeColors.color(this@SpaceActivity, R.attr.lOutline))
+        }
+        chip.background = bg
+        return chip
+    }
+
+    private fun attachmentView(a: SpaceAttachment, fgAttr: Int): View {
         return if (a.mime.startsWith("image/")) {
             ImageView(this).apply {
                 load(client.spaceAttachmentUrl(a.id)) {
@@ -471,7 +506,7 @@ class SpaceActivity : AppCompatActivity() {
                 addView(
                     ImageView(this@SpaceActivity).apply {
                         setImageResource(R.drawable.ic_file)
-                        imageTintList = ThemeColors.csl(this@SpaceActivity, R.attr.lPrimary)
+                        imageTintList = ThemeColors.csl(this@SpaceActivity, fgAttr)
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         contentDescription = ""
                     },
@@ -482,7 +517,7 @@ class SpaceActivity : AppCompatActivity() {
                         this@SpaceActivity,
                         "${a.name}\n${fmtSize(a.size)}",
                         R.dimen.text_sm,
-                        R.attr.lText,
+                        fgAttr,
                         maxLines = 2,
                         ellipsize = true,
                     ).apply {
@@ -493,7 +528,7 @@ class SpaceActivity : AppCompatActivity() {
                 addView(
                     ImageView(this@SpaceActivity).apply {
                         setImageResource(R.drawable.ic_more)
-                        imageTintList = ThemeColors.csl(this@SpaceActivity, R.attr.lTextDim)
+                        imageTintList = ThemeColors.csl(this@SpaceActivity, fgAttr)
                         scaleType = ImageView.ScaleType.FIT_CENTER
                         contentDescription = "附件操作"
                     },
@@ -503,11 +538,22 @@ class SpaceActivity : AppCompatActivity() {
         }
     }
 
-    private fun bubbleBackground(): GradientDrawable = GradientDrawable().apply {
+    /** 本机消息用主题色气泡靠右,对端消息用中性气泡靠左,并保留一个尖角。 */
+    private fun bubbleBackground(mine: Boolean): GradientDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
-        cornerRadius = dp(16).toFloat()
-        setColor(ThemeColors.color(this@SpaceActivity, R.attr.lSurfaceHigh))
-        setStroke(dp(1), ThemeColors.color(this@SpaceActivity, R.attr.lOutline))
+        val r = dp(16).toFloat()
+        val small = dp(5).toFloat()
+        cornerRadii = if (mine) {
+            floatArrayOf(r, r, r, r, small, small, r, r)
+        } else {
+            floatArrayOf(r, r, small, small, r, r, r, r)
+        }
+        if (mine) {
+            setColor(ThemeColors.color(this@SpaceActivity, R.attr.lPrimary))
+        } else {
+            setColor(ThemeColors.color(this@SpaceActivity, R.attr.lSurfaceHigh))
+            setStroke(dp(1), ThemeColors.color(this@SpaceActivity, R.attr.lOutline))
+        }
     }
 
     // ---- 附件操作 ----

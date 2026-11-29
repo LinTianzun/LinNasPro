@@ -46,6 +46,9 @@ class UploadService : Service() {
             return if (kbps > 0) kbps * 1024 else 0
         }
 
+        /** 正在上传的文件数:多个文件并行时用于分摊总速率。 */
+        fun activeUploads(): Int = progress.values.count { it.state == ST_RUNNING }
+
         private val queue = java.util.concurrent.ConcurrentLinkedQueue<Task>()
         val progress = java.util.concurrent.ConcurrentHashMap<String, Task>()
 
@@ -195,7 +198,11 @@ class UploadService : Service() {
             client.upload(factory, task.size, task.name, task.dir, { sent ->
                 task.sent = sent
                 updateNotification(task)
-            }, ctrl, rateLimitBps = limitBytesPerSec())
+            }, ctrl, rateLimit = {
+                // 多个文件并行时共享同一个总速率,避免「4 路 × 设定值」实际超速。
+                val total = limitBytesPerSec()
+                if (total <= 0) 0L else maxOf(1L, total / maxOf(1, activeUploads()))
+            })
             task.sent = task.size
             task.state = ST_DONE
         } catch (e: LinNasProClient.UploadInterrupted) {

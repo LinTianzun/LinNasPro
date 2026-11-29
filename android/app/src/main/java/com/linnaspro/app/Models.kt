@@ -127,6 +127,10 @@ data class SpaceMessage(
     val text: String,
     val sender: String,
     val clientId: String,
+    /** 发送端稳定标识与可读名称,用于区分本机/对端。 */
+    val deviceId: String = "",
+    val deviceName: String = "",
+    val platform: String = "",
     val created: Long,
     val attachments: List<SpaceAttachment> = emptyList(),
 )

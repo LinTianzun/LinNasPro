@@ -22,6 +22,7 @@ import (
 const deviceOnlineWindow = 2 * time.Minute
 
 type deviceInfo struct {
+	Key     string `json:"-"` // 归并键:did:xxx 或 ip:xxx
 	ID      string `json:"id"`
 	IP      string `json:"ip"`
 	UA      string `json:"ua"`
@@ -44,8 +45,9 @@ type deviceMetaDoc struct {
 
 type deviceRegistry struct {
 	mu   sync.Mutex
-	m    map[string]*deviceInfo // ip|ua -> 记录
+	m    map[string]*deviceInfo // 归并键(did:xxx / ip:xxx) -> 记录
 	meta map[string]deviceMeta  // 设备 ID -> 别名/禁止状态
+	dids map[string]string      // 客户端设备 ID -> 归并键(跨 IP 变化保持稳定)
 	path string
 }
 
@@ -53,6 +55,7 @@ func newDeviceRegistry(dataDir string) *deviceRegistry {
 	d := &deviceRegistry{
 		m:    map[string]*deviceInfo{},
 		meta: map[string]deviceMeta{},
+		dids: map[string]string{},
 		path: filepath.Join(dataDir, "devices.json"),
 	}
 	d.load()
@@ -88,7 +91,8 @@ func legacyDeviceID(ip, ua string) string {
 }
 
 // deviceIdentity 计算设备的归并键与展示 ID。
-// 优先用客户端上报的稳定 X-Device-Id;没有时才退回「IP + 规范化 UA」。
+// 优先用客户端上报的稳定 X-Device-Id;没有时按 IP 归并:
+// 同一台机器上的 App、浏览器、下载器、播放器不再各算一台设备。
 func deviceIdentity(ip, ua, did string) (key, id string) {
 	did = strings.TrimSpace(did)
 	if did != "" {
@@ -97,7 +101,7 @@ func deviceIdentity(ip, ua, did string) (key, id string) {
 		}
 		key = "did:" + did
 	} else {
-		key = "ip:" + strings.TrimSpace(ip) + "|" + canonicalUA(ua)
+		key = "ip:" + strings.TrimSpace(ip)
 	}
 	sum := sha256.Sum256([]byte(key))
 	return key, hex.EncodeToString(sum[:6])
@@ -131,6 +135,60 @@ func normUA(ua string) string {
 	return ua
 }
 
+// resolveLocked 决定本次请求归并到哪条记录(调用方需持有 d.mu)。
+// 规则:一个 IP 只保留一条设备记录。
+//   - 带 X-Device-Id:先按 dids 找回原记录(跨 IP 变化),否则并入该 IP 已有记录,
+//     都没有才新建;
+//   - 不带 X-Device-Id:并入该 IP 唯一/代表记录,都没有才按 IP 新建。
+func (d *deviceRegistry) resolveLocked(ip, ua, did string) (key, id string) {
+	ip = strings.TrimSpace(ip)
+	did = strings.TrimSpace(did)
+	if len(did) > 128 {
+		did = did[:128]
+	}
+	if did != "" {
+		if k, ok := d.dids[did]; ok {
+			if rec, has := d.m[k]; has {
+				return k, rec.ID
+			}
+			delete(d.dids, did)
+		}
+		if k, rec := d.pickByIPLocked(ip); rec != nil {
+			d.dids[did] = k
+			return k, rec.ID
+		}
+		key, id = deviceIdentity(ip, ua, did)
+		d.dids[did] = key
+		return key, id
+	}
+	if k, rec := d.pickByIPLocked(ip); rec != nil {
+		return k, rec.ID
+	}
+	return deviceIdentity(ip, ua, "")
+}
+
+// pickByIPLocked 选同 IP 的代表记录:优先有上报名、最近活跃的一条。
+func (d *deviceRegistry) pickByIPLocked(ip string) (string, *deviceInfo) {
+	var bestKey string
+	var best *deviceInfo
+	for k, v := range d.m {
+		if v.IP != ip {
+			continue
+		}
+		if best == nil {
+			best, bestKey = v, k
+			continue
+		}
+		switch {
+		case v.Name != "" && best.Name == "":
+			best, bestKey = v, k
+		case (v.Name != "") == (best.Name != "") && v.Last > best.Last:
+			best, bestKey = v, k
+		}
+	}
+	return bestKey, best
+}
+
 func (d *deviceRegistry) record(ip, ua, name, did string) {
 	if ip == "" {
 		return
@@ -140,11 +198,11 @@ func (d *deviceRegistry) record(ip, ua, name, did string) {
 	if len(name) > 80 {
 		name = name[:80]
 	}
-	key, id := deviceIdentity(ip, ua, did)
-	legacy := legacyDeviceID(ip, ua)
 	now := time.Now().Unix()
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	key, id := d.resolveLocked(ip, ua, did)
+	legacy := legacyDeviceID(ip, ua)
 	// 服务端升级后的第一台旧客户端:把旧 ID 下的别名 / 禁止状态搬过来。
 	if legacy != id {
 		if _, ok := d.meta[id]; !ok {
@@ -157,14 +215,33 @@ func (d *deviceRegistry) record(ip, ua, name, did string) {
 	}
 	di, ok := d.m[key]
 	if !ok {
-		di = &deviceInfo{ID: id, IP: ip, UA: ua, First: now}
+		di = &deviceInfo{Key: key, ID: id, IP: ip, UA: ua, First: now}
 		d.m[key] = di
+	}
+	// 设备 ID 上报后,吸收同一 IP 上此前按 IP 归并的旧记录。
+	if ipKey := "ip:" + ip; key != ipKey {
+		if old, has := d.m[ipKey]; has {
+			if old.First > 0 && (di.First == 0 || old.First < di.First) {
+				di.First = old.First
+			}
+			di.Count += old.Count
+			if m, has := d.meta[old.ID]; has {
+				if _, exist := d.meta[id]; !exist {
+					d.meta[id] = m
+				}
+				delete(d.meta, old.ID)
+				d.saveLocked()
+			}
+			delete(d.m, ipKey)
+		}
 	}
 	// 设备 ID 稳定归并后,IP / UA(含 App 版本)变化只更新展示,不新建设备。
 	di.IP = ip
 	di.UA = ua
-	// 上报名随请求更新(客户端改名后即时生效)。
-	di.Name = name
+	// 上报名随请求更新(客户端改名后即时生效);没有上报名时保留已有名称。
+	if name != "" {
+		di.Name = name
+	}
 	di.Last = now
 	di.Count++
 	if m, ok := d.meta[di.ID]; ok {
@@ -221,10 +298,10 @@ func (d *deviceRegistry) get(id string) *deviceInfo {
 // blocked reports whether the client is currently banned.
 func (d *deviceRegistry) blocked(ip, ua, did string) bool {
 	ua = normUA(ua)
-	_, id := deviceIdentity(ip, ua, did)
-	legacy := legacyDeviceID(ip, ua)
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	_, id := d.resolveLocked(ip, ua, did)
+	legacy := legacyDeviceID(ip, ua)
 	return d.meta[id].Blocked || (legacy != id && d.meta[legacy].Blocked)
 }
 

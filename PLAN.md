@@ -2,7 +2,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-30）：Windows 服务端 **1.12.3**；Android 客户端 **1.8.26**（`versionCode` 35）；Web 管理端 **1.5.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-30）：Windows 服务端 **1.12.4**；Android 客户端 **1.8.27**（`versionCode` 36）；Web 管理端 **1.5.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -683,4 +683,14 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **保险箱导入多选**：手机侧 `OpenMultipleDocuments`；存储库侧目录浏览器内逐个勾选，点「导入所选」一次 `client.vaultImport(token, vps, vaultPath)` 移入多个。
 - **长按批量选择**：长按文件进入选择模式，单击勾选/取消，底部 `batchBar` 提供已选数、全选、操作、取消；「更多 → 批量选择…」移除；批量操作新增「移入保险箱」。
 - **验证**：`:app:testDebugUnitTest`、`:app:assembleDebug`；`release.ps1 -AndroidOnly` 产出 1.8.26 APK 与 `android-version.json`；服务端 1.12.3 不变。
+
+### M34 对话空间来源端与设备归并(2026-11-30,服务端 1.12.4 / Web 1.5.1 / Android 1.8.27)
+
+- **对话空间来源端**：`space_messages` 新增 `device_id / device_name / platform`(旧库自动 `ALTER TABLE`)，发送时由 `X-Device-Id / X-Device-Name` 与 UA 推导来源端；Web / Android 按本机设备 ID 判断左右分栏，气泡下方显示「PC · Chrome · Windows」「Android · RMX5010」来源标签。
+- **对话空间样式**：Web 重写气泡分组(自己主题色靠右、对端中性色靠左、尖角、来源胶囊、聊天区底色)；Android 对应改造气泡圆角、文字对比色、来源胶囊与附件配色。
+- **设备归并**：`deviceIdentity` 无 `X-Device-Id` 时改为按 IP 归并；新增 `resolveLocked` 把无 ID 请求并入同 IP 唯一一条已上报记录，并在 ID 出现时吸收 IP 记录及其别名/禁止状态。同一手机上的 App / 浏览器 / 播放器 / 下载器 / 缩略图不再各算一台。
+- **Android 设备身份补齐**：`TransferHttp`、系统 `DownloadManager`、ExoPlayer `DefaultHttpDataSource`、Coil 图片加载器统一携带 `X-Device-Id / X-Device-Name / User-Agent`。
+- **设备页在线状态**：Android 设备列表用「● 在线」绿点加文字展示，离线显示最近活跃时间。
+- **上传限速即时生效**：上传循环每片通过 `rateLimit` 回调重读设置；并行文件按活跃任务数分摊总速率；PhotoBackup 同样受该限速约束。
+- **验证**：`go vet ./...`、`go test ./...`；`npm run test`、`npm run build`；`:app:testDebugUnitTest`、`:app:assembleDebug`；`release.ps1` 产出服务端 1.12.4 与 Android 1.8.27 APK / `android-version.json`。
 

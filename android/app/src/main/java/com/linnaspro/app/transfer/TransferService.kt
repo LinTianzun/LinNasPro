@@ -65,6 +65,8 @@ object TransferHttp {
     const val MAX_PARALLEL_DOWNLOADS = 2
 
     val client: OkHttpClient = OkHttpClient.Builder()
+        // 下载/打包也带上与主客户端一致的设备身份,避免设备管理里多出一条「未知设备」。
+        .addInterceptor(com.linnaspro.app.deviceIdentityInterceptor())
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)

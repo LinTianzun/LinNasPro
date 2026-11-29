@@ -208,7 +208,7 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                     ctx.contentResolver.openInputStream(item.uri)
                         ?: throw java.io.IOException("无法读取 ${item.displayName}")
                 }
-                client.upload(factory, size, item.displayName, dir)
+                client.upload(factory, size, item.displayName, dir, rateLimit = { com.linnaspro.app.upload.UploadService.limitBytesPerSec() })
                 BackupConfig.markUploaded(ctx, item.key)
                 newKeys += item.key
                 uploaded++

@@ -23,6 +23,12 @@ class LinNasProApp : Application(), ImageLoaderFactory {
     /** 全 App 共用的 Coil 图片加载器:磁盘缓存固定 64MiB,内存缓存保持 Coil 默认策略。 */
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
+            // 缩略图请求也携带设备身份,避免服务端把它当成一台新设备。
+            .okHttpClient(
+                okhttp3.OkHttpClient.Builder()
+                    .addInterceptor(deviceIdentityInterceptor())
+                    .build(),
+            )
             .diskCache(
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))

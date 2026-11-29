@@ -514,11 +514,19 @@ class PlayerActivity : AppCompatActivity() {
         // 构建播放器:开启解码器回退,并通过 512MB 磁盘缓存复用已缓冲片段。
         val renderers = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
         // 局域网读盘/转码偶有抖动,放宽连接与读取超时,避免误判为网络错误。
+        val devHeaders = deviceHeaders()
         val httpFactory = DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(30_000)
             .setAllowCrossProtocolRedirects(true)
-            .setUserAgent("LinNasPro-Android")
+            .setUserAgent(devHeaders["User-Agent"] ?: "LinNasPro-Android")
+            // 播放/转码请求也带设备身份,避免设备管理里多出一条无主设备。
+            .setDefaultRequestProperties(
+                mapOf(
+                    "X-Device-Id" to (devHeaders["X-Device-Id"] ?: ""),
+                    "X-Device-Name" to (devHeaders["X-Device-Name"] ?: "Android"),
+                ),
+            )
         val cacheDataSource = CacheDataSource.Factory()
             .setCache(VideoCacheStore.get(this))
             .setCacheKeyFactory(VideoCacheStore.keyFactory())

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SpaceAttachment, SpaceMessage } from '@/api/modules/space'
-import { isImageAttachment, maxSeq, mergeMessages, newClientId } from './space'
+import { isImageAttachment, isMine, maxSeq, mergeMessages, newClientId, sourceLabel } from './space'
 
 function msg(seq: number, text = ''): SpaceMessage {
   return { seq, kind: 'text', text, sender: '', created: seq }
@@ -41,5 +41,26 @@ describe('isImageAttachment', () => {
 describe('newClientId', () => {
   it('连续两次生成不同值', () => {
     expect(newClientId()).not.toBe(newClientId())
+  })
+})
+
+describe('isMine', () => {
+  it('按发送端设备 ID 判断左右分栏', () => {
+    const mine = { ...msg(1), deviceId: 'did-a' }
+    const other = { ...msg(2), deviceId: 'did-b' }
+    expect(isMine(mine, 'did-a')).toBe(true)
+    expect(isMine(other, 'did-a')).toBe(false)
+  })
+
+  it('没有设备标识的旧消息按对端处理', () => {
+    expect(isMine(msg(1), 'did-a')).toBe(false)
+  })
+})
+
+describe('sourceLabel', () => {
+  it('平台与设备名组合展示', () => {
+    expect(sourceLabel({ ...msg(1), platform: 'Android', deviceName: 'Pixel 7' })).toBe('Android · Pixel 7')
+    expect(sourceLabel({ ...msg(1), platform: 'PC' })).toBe('PC')
+    expect(sourceLabel(msg(1))).toBe('其他')
   })
 })

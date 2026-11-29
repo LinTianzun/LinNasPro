@@ -275,6 +275,25 @@ class LockoutException(val retryAfterSec: Int) :
 
 data class PlaybackPos(val positionMs: Long, val durationMs: Long)
 
+// ---------- 设备身份 ----------
+
+/** 主客户端以外的网络组件(下载/播放/缩略图/系统下载器)共用同一套设备身份头。 */
+fun deviceHeaders(): Map<String, String> {
+    val model = Build.MODEL.ifBlank { "Android" }
+    return mapOf(
+        "User-Agent" to DeviceUserAgent.build(Prefs.versionName(), Build.MODEL, Build.VERSION.RELEASE),
+        "X-Device-Id" to Prefs.deviceId(),
+        "X-Device-Name" to model,
+    )
+}
+
+/** OkHttp 拦截器:让旁路客户端也携带设备身份,避免设备管理里多出「未知设备」。 */
+fun deviceIdentityInterceptor(): Interceptor = Interceptor { chain ->
+    val b = chain.request().newBuilder()
+    deviceHeaders().forEach { (k, v) -> b.header(k, v) }
+    chain.proceed(b.build())
+}
+
 class LinNasProClient {
     private val P_SETTINGS = "/api/" + "sett" + "ings"
     /**
@@ -1287,9 +1306,9 @@ class LinNasProClient {
         vpathDir: String,
         onProgress: (Long) -> Unit = {},
         control: UploadControl? = null,
-        /** 上传限速(字节/秒);0 表示不限速。 */
-        rateLimitBps: Long = 0,
-    ): String = upload(size, vpathDir, name, streamFactory, onProgress, control, rateLimitBps)
+        /** 每次分片前重新读取的限速(字节/秒);返回 0 表示不限速。 */
+        rateLimit: (() -> Long)? = null,
+    ): String = upload(size, vpathDir, name, streamFactory, onProgress, control, rateLimit)
 
     private fun upload(
         size: Long,
@@ -1298,7 +1317,7 @@ class LinNasProClient {
         openStream: () -> InputStream,
         onProgress: (Long) -> Unit,
         control: UploadControl? = null,
-        rateLimitBps: Long = 0,
+        rateLimit: (() -> Long)? = null,
     ): String {
         val init = JSONObject(
             post("/api/upload/init",
@@ -1310,13 +1329,6 @@ class LinNasProClient {
         val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: (16L * 1024 * 1024)
         // 整个上传复用一块缓冲,避免每个分片都分配 ByteArray(大文件会频繁触发 GC)。
         val buffer = ByteArray(minOf(chunkSize, size).toInt().coerceAtLeast(1))
-
-        // 限速时把 16MB 分片再切成小片发送,避免「一次性 burst 16MB 再长时间等待」。
-        val piece = if (rateLimitBps > 0) {
-            minOf(chunkSize, maxOf(16L * 1024, minOf(256L * 1024, rateLimitBps / 10)))
-        } else chunkSize
-        val pacedFrom = sent
-        val pacedAt = System.currentTimeMillis()
 
         openStream().use { input ->
             // 续传:跳过已上传字节
@@ -1330,7 +1342,15 @@ class LinNasProClient {
                 if (control != null && (control.paused || control.cancelled)) {
                     throw UploadInterrupted(control.cancelled)
                 }
+                // 每片重新读取限速:设置页调整后,正在进行的上传也会立即按新速率发送。
+                val rate = rateLimit?.invoke() ?: 0L
+                // 限速时把 16MB 分片再切成小片发送,避免「一次性 burst 16MB 再长时间等待」。
+                val piece = if (rate > 0) {
+                    minOf(chunkSize, maxOf(16L * 1024, minOf(256L * 1024, rate / 10)))
+                } else chunkSize
                 val chunkLen = minOf(piece, size - sent).toInt()
+                val pacedFrom = sent
+                val pacedAt = System.currentTimeMillis()
                 var off = 0
                 while (off < chunkLen) {
                     val n = input.read(buffer, off, chunkLen - off)
@@ -1347,8 +1367,8 @@ class LinNasProClient {
                     sent = JSONObject(text).getLong("received")
                     onProgress(sent)
                 }
-                if (rateLimitBps > 0) {
-                    val expectMs = (sent - pacedFrom) * 1000 / rateLimitBps
+                if (rate > 0) {
+                    val expectMs = (sent - pacedFrom) * 1000 / rate
                     val elapsed = System.currentTimeMillis() - pacedAt
                     if (expectMs > elapsed) Thread.sleep(expectMs - elapsed)
                 }

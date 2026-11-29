@@ -72,8 +72,9 @@ class DevicesActivity : ScreenScaffold() {
                     if (d.ip.isNotBlank()) append(" · ").append(d.ip)
                 }
                 val value = buildString {
-                    if (d.blocked) append("已禁止 · ")
-                    append(if (d.online) "在线" else "最近 " + formatTs(d.last))
+                    if (d.blocked) append("已禁止")
+                    else if (d.online) append("● 在线")
+                    else append("最近 " + formatTs(d.last))
                 }
                 addIconRow(
                     icon,

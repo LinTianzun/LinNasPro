@@ -1,4 +1,4 @@
-﻿package main
+package main
 
 import (
 	"bytes"
@@ -208,10 +208,10 @@ func TestSpaceStoreIsolatesAccounts(t *testing.T) {
 	}
 	defer st.Close()
 
-	if _, err := st.send("id:a", "a 的消息", "", "", nil); err != nil {
+	if _, err := st.send("id:a", "a 的消息", "", "", nil, spaceDevice{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.send("id:b", "b 的消息", "", "", nil); err != nil {
+	if _, err := st.send("id:b", "b 的消息", "", "", nil, spaceDevice{}); err != nil {
 		t.Fatal(err)
 	}
 	aMsgs, _, err := st.list("id:a", 0, 0, 50)
@@ -231,3 +231,39 @@ func TestSpaceStoreIsolatesAccounts(t *testing.T) {
 }
 
 func spaceItoa(v int64) string { return strconv.FormatInt(v, 10) }
+
+// TestSpaceDeviceRecorded 校验消息会记录发送端,供 Web/Android 区分左右与来源。
+func TestSpaceDeviceRecorded(t *testing.T) {
+	s := newSpaceTestServer(t)
+	h := s.Handler()
+
+	req := httptest.NewRequest(http.MethodPost, "/api/space/messages",
+		strings.NewReader(`{"text":"来自手机","clientId":"dev-1"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "LinNasPro-Android/1.8.27 (RMX5010; Android 14)")
+	req.Header.Set("X-Device-Id", "did-phone")
+	req.Header.Set("X-Device-Name", "RMX5010")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("发送失败: %d %s", rec.Code, rec.Body.String())
+	}
+	var msg spaceMessage
+	decodeJSON(t, rec, &msg)
+	if msg.DeviceID != "did-phone" || msg.DeviceName != "RMX5010" || msg.Platform != "Android" {
+		t.Fatalf("发送端记录异常: %+v", msg)
+	}
+
+	// 浏览器请求没有设备 ID 时,按 UA 派生稳定标识并识别为 PC。
+	req = httptest.NewRequest(http.MethodPost, "/api/space/messages",
+		strings.NewReader(`{"text":"来自电脑","clientId":"dev-2"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120 Safari/537.36")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var webMsg spaceMessage
+	decodeJSON(t, rec, &webMsg)
+	if webMsg.DeviceID == "" || webMsg.Platform != "PC" || webMsg.DeviceName == "" {
+		t.Fatalf("浏览器发送端记录异常: %+v", webMsg)
+	}
+}

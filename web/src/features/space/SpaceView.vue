@@ -19,10 +19,13 @@ import {
 } from '@/api/modules/space'
 import { streamUrl } from '@/api/client'
 import { fmtSize, fmtTime, fileIcon } from '@/lib/format'
-import { isImageAttachment, maxSeq, mergeMessages, newClientId } from '@/lib/space'
+import { isImageAttachment, isMine, maxSeq, mergeMessages, newClientId, sourceLabel } from '@/lib/space'
+import { localDeviceId } from '@/lib/device'
 import { toast } from '@/stores/toast'
 
 const PAGE = 50
+/** 本机浏览器设备 ID:用于把「自己发的」放右侧,对端发的放左侧。 */
+const myDeviceId = localDeviceId()
 
 const msgs = ref<SpaceMessage[]>([])
 const cursor = ref(0)
@@ -271,7 +274,12 @@ onBeforeUnmount(() => {
         />
 
         <template v-else>
-          <article v-for="m in msgs" :key="m.seq" class="msg">
+          <article
+            v-for="m in msgs"
+            :key="m.seq"
+            class="msg"
+            :class="isMine(m, myDeviceId) ? 'msg--mine' : 'msg--other'"
+          >
           <div class="msg__bubble">
             <p v-if="m.text" class="msg__text">{{ m.text }}</p>
 
@@ -299,7 +307,8 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="msg__meta">
-            <span>{{ fmtTime(m.created) }}</span>
+            <span class="msg__src" :title="sourceLabel(m)">{{ sourceLabel(m) }}</span>
+            <span class="msg__time">{{ fmtTime(m.created) }}</span>
             <button class="msg__del" type="button" title="删除消息" @click="deleteTarget = m">
               <LnIcon name="trash" :size="14" />
             </button>
@@ -401,10 +410,11 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
+  gap: var(--sp-4);
+  background: color-mix(in srgb, var(--l-ink) 35%, var(--l-surface));
 }
 .space__older { display: flex; justify-content: center; }
 .space__center {
@@ -418,18 +428,29 @@ onBeforeUnmount(() => {
 .msg {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  max-width: 78%;
-  margin-left: auto;
+  gap: 4px;
+  max-width: 76%;
 }
+.msg--mine { align-self: flex-end; align-items: flex-end; }
+.msg--other { align-self: flex-start; align-items: flex-start; }
+
 .msg__bubble {
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-lg);
-  border-bottom-right-radius: var(--radius-sm);
-  background: var(--l-primary);
-  color: var(--l-on-primary);
+  padding: 10px 14px;
+  border-radius: 16px;
   max-width: 100%;
   overflow-wrap: anywhere;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.msg--mine .msg__bubble {
+  border-bottom-right-radius: 6px;
+  background: var(--l-primary);
+  color: var(--l-on-primary);
+}
+.msg--other .msg__bubble {
+  border-bottom-left-radius: 6px;
+  background: var(--l-surface-high);
+  color: var(--l-text);
+  border: var(--stroke) solid var(--l-outline);
 }
 .msg__text { white-space: pre-wrap; font-size: var(--fs-md); line-height: 1.55; }
 .msg__atts { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); }
@@ -438,10 +459,24 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  margin-top: 4px;
+  padding: 0 4px;
   font-size: var(--fs-xs);
   color: var(--l-text-dim);
 }
+.msg__src {
+  display: inline-flex;
+  align-items: center;
+  max-width: 240px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  border: var(--stroke) solid var(--l-outline);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.msg__time { flex: none; }
 .msg__del {
   color: var(--l-text-dim);
   padding: 2px;
@@ -473,7 +508,12 @@ onBeforeUnmount(() => {
   max-width: 340px;
   padding: var(--sp-2);
   border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--l-ink) 10%, var(--l-surface));
+  border: var(--stroke) solid var(--l-outline);
+}
+.msg--mine .att-file {
   background: color-mix(in srgb, var(--l-ink) 26%, var(--l-primary));
+  border-color: transparent;
 }
 .att-file__meta { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
 .att-file__name {
@@ -560,5 +600,8 @@ onBeforeUnmount(() => {
   .space { height: calc(100vh - var(--header-h) - var(--sp-3) * 2); }
   .msg { max-width: 88%; }
   .space__sub { display: none; }
+}
+@media (hover: none) {
+  .msg__del { opacity: 1; }
 }
 </style>

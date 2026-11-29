@@ -18,6 +18,10 @@ export interface SpaceMessage {
   text: string
   sender: string
   clientId?: string
+  /** 发送端稳定标识与可读名称,用于区分本机/对端。 */
+  deviceId?: string
+  deviceName?: string
+  platform?: string
   created: number
   attachments?: SpaceAttachment[]
 }

@@ -27,6 +27,18 @@ export function isImageAttachment(a: SpaceAttachment): boolean {
   return a.mime.toLowerCase().startsWith('image/')
 }
 
+/** 消息是否由本机设备发出(按 deviceId 判断;没有设备标识的旧消息按对端处理)。 */
+export function isMine(m: SpaceMessage, myDeviceId: string): boolean {
+  return !!myDeviceId && !!m.deviceId && m.deviceId === myDeviceId
+}
+
+/** 来源端展示文案,例如「PC · Chrome · Windows」「Android · Pixel 7」。 */
+export function sourceLabel(m: SpaceMessage): string {
+  const platform = (m.platform || '').trim() || '其他'
+  const name = (m.deviceName || '').trim()
+  return name ? `${platform} · ${name}` : platform
+}
+
 /**
  * 生成一次发送的幂等 ID。优先用 crypto.randomUUID,
  * 旧浏览器回退到时间戳 + 随机串。

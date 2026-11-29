@@ -10,7 +10,9 @@ package main
 // ============================================================
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -57,8 +59,18 @@ type spaceMessage struct {
 	Text        string            `json:"text"`
 	Sender      string            `json:"sender"`
 	ClientID    string            `json:"clientId,omitempty"`
+	DeviceID    string            `json:"deviceId,omitempty"`   // 发送端稳定标识,用于判断「是否本机发出」
+	DeviceName  string            `json:"deviceName,omitempty"` // 发送端可读名称(Pixel 7 / Chrome · Windows)
+	Platform    string            `json:"platform,omitempty"`   // PC | Android | iOS
 	Created     int64             `json:"created"`
 	Attachments []spaceAttachment `json:"attachments,omitempty"`
+}
+
+// spaceDevice 是发送端身份,由请求头 X-Device-Id / X-Device-Name 与 UA 推导。
+type spaceDevice struct {
+	ID       string
+	Name     string
+	Platform string
 }
 
 // spaceStore 是对话空间的 SQLite 存储。
@@ -114,7 +126,124 @@ func openSpaceStore(dataDir string) (*spaceStore, error) {
 			return nil, err
 		}
 	}
+	if err := ensureSpaceMessageColumns(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	return &spaceStore{db: db, filesDir: filesDir}, nil
+}
+
+// ensureSpaceMessageColumns 为旧库补上发送端设备列(SQLite 不支持加列时 IF NOT EXISTS)。
+func ensureSpaceMessageColumns(db *sql.DB) error {
+	rows, err := db.Query(`PRAGMA table_info(space_messages)`)
+	if err != nil {
+		return err
+	}
+	have := map[string]bool{}
+	for rows.Next() {
+		var (
+			cid, notNull, pk int
+			name, typ        string
+			dflt             any
+		)
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		have[name] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, col := range []string{"device_id", "device_name", "platform"} {
+		if have[col] {
+			continue
+		}
+		if _, err := db.Exec(`ALTER TABLE space_messages ADD COLUMN ` + col + ` TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// spaceDeviceOf 从请求头与 UA 识别消息来源端,供两端区分「本机/对端」。
+func spaceDeviceOf(r *http.Request) spaceDevice {
+	ua := normUA(r.UserAgent())
+	did := strings.TrimSpace(r.Header.Get("X-Device-Id"))
+	name := strings.TrimSpace(r.Header.Get("X-Device-Name"))
+	platform := spacePlatform(ua)
+	if name == "" {
+		name = spaceClientLabel(ua)
+	}
+	if len(name) > 80 {
+		name = name[:80]
+	}
+	if did == "" {
+		// 旧客户端没有 X-Device-Id:用规范化 UA 派生稳定标识,
+		// 至少能区分「PC 浏览器」与「Android 浏览器」。
+		sum := sha256.Sum256([]byte("ua:" + canonicalUA(ua)))
+		did = hex.EncodeToString(sum[:6])
+	}
+	if len(did) > 128 {
+		did = did[:128]
+	}
+	return spaceDevice{ID: did, Name: name, Platform: platform}
+}
+
+func spacePlatform(ua string) string {
+	lu := strings.ToLower(ua)
+	switch {
+	case strings.Contains(lu, "linnaspro-android"), strings.Contains(lu, "android"):
+		return "Android"
+	case strings.Contains(lu, "iphone"), strings.Contains(lu, "ipad"), strings.Contains(lu, "ios"):
+		return "iOS"
+	default:
+		return "PC"
+	}
+}
+
+// spaceClientLabel 为没有上报名(X-Device-Name)的请求推断可读名称。
+func spaceClientLabel(ua string) string {
+	ua = strings.TrimSpace(ua)
+	if ua == "" {
+		return "未知客户端"
+	}
+	lu := strings.ToLower(ua)
+	var browser, osName string
+	switch {
+	case strings.Contains(lu, "edg/"):
+		browser = "Edge"
+	case strings.Contains(lu, "firefox/"):
+		browser = "Firefox"
+	case strings.Contains(lu, "chrome/"), strings.Contains(lu, "crios/"):
+		browser = "Chrome"
+	case strings.Contains(lu, "safari/"):
+		browser = "Safari"
+	}
+	switch {
+	case strings.Contains(lu, "windows"):
+		osName = "Windows"
+	case strings.Contains(lu, "android"):
+		osName = "Android"
+	case strings.Contains(lu, "iphone"), strings.Contains(lu, "ipad"):
+		osName = "iOS"
+	case strings.Contains(lu, "mac os"), strings.Contains(lu, "macintosh"):
+		osName = "macOS"
+	case strings.Contains(lu, "linux"):
+		osName = "Linux"
+	}
+	switch {
+	case browser != "" && osName != "":
+		return browser + " · " + osName
+	case browser != "":
+		return browser
+	case osName != "":
+		return osName
+	case strings.HasPrefix(lu, "linnaspro-android/"):
+		return "Android App"
+	}
+	return "未知客户端"
 }
 
 func (st *spaceStore) Close() error {
@@ -153,7 +282,7 @@ func (st *spaceStore) attachURL(id string) string {
 
 // send 追加一条消息,并把指定附件关联到该消息。
 // clientID 非空时按 (owner, clientID) 幂等,重复提交返回已有消息。
-func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string) (spaceMessage, error) {
+func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string, dev spaceDevice) (spaceMessage, error) {
 	if clientID != "" {
 		var seq int64
 		err := st.db.QueryRow(`SELECT seq FROM space_messages WHERE owner = ? AND client_id = ?`,
@@ -196,8 +325,8 @@ func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string
 		}
 	}
 	created := time.Now().Unix()
-	res, err := tx.Exec(`INSERT INTO space_messages(owner, kind, body, sender, client_id, created)
-		VALUES(?, ?, ?, ?, ?, ?)`, owner, kind, text, sender, clientID, created)
+	res, err := tx.Exec(`INSERT INTO space_messages(owner, kind, body, sender, client_id, device_id, device_name, platform, created)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, owner, kind, text, sender, clientID, dev.ID, dev.Name, dev.Platform, created)
 	if err != nil {
 		// 并发重复提交:唯一索引冲突后回读已存在的那条。
 		if clientID != "" {
@@ -224,7 +353,8 @@ func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string
 	}
 	return spaceMessage{
 		Seq: seq, Kind: kind, Text: text, Sender: sender,
-		ClientID: clientID, Created: created, Attachments: atts,
+		ClientID: clientID, DeviceID: dev.ID, DeviceName: dev.Name, Platform: dev.Platform,
+		Created: created, Attachments: atts,
 	}, nil
 }
 
@@ -248,15 +378,15 @@ func (st *spaceStore) list(owner string, after, before int64, limit int) ([]spac
 	var err error
 	switch {
 	case before > 0:
-		rows, err = st.db.Query(`SELECT seq, kind, body, sender, client_id, created
+		rows, err = st.db.Query(`SELECT seq, kind, body, sender, client_id, device_id, device_name, platform, created
 			FROM space_messages WHERE owner = ? AND seq < ? ORDER BY seq DESC LIMIT ?`,
 			owner, before, limit)
 	case after > 0:
-		rows, err = st.db.Query(`SELECT seq, kind, body, sender, client_id, created
+		rows, err = st.db.Query(`SELECT seq, kind, body, sender, client_id, device_id, device_name, platform, created
 			FROM space_messages WHERE owner = ? AND seq > ? ORDER BY seq ASC LIMIT ?`,
 			owner, after, limit)
 	default:
-		rows, err = st.db.Query(`SELECT seq, kind, body, sender, client_id, created
+		rows, err = st.db.Query(`SELECT seq, kind, body, sender, client_id, device_id, device_name, platform, created
 			FROM space_messages WHERE owner = ? ORDER BY seq DESC LIMIT ?`, owner, limit)
 	}
 	if err != nil {
@@ -266,7 +396,8 @@ func (st *spaceStore) list(owner string, after, before int64, limit int) ([]spac
 	msgs := make([]spaceMessage, 0, limit)
 	for rows.Next() {
 		var m spaceMessage
-		if err := rows.Scan(&m.Seq, &m.Kind, &m.Text, &m.Sender, &m.ClientID, &m.Created); err != nil {
+		if err := rows.Scan(&m.Seq, &m.Kind, &m.Text, &m.Sender, &m.ClientID,
+			&m.DeviceID, &m.DeviceName, &m.Platform, &m.Created); err != nil {
 			return nil, 0, err
 		}
 		msgs = append(msgs, m)
@@ -288,9 +419,10 @@ func (st *spaceStore) list(owner string, after, before int64, limit int) ([]spac
 
 func (st *spaceStore) messageBySeq(owner string, seq int64) (spaceMessage, error) {
 	var m spaceMessage
-	err := st.db.QueryRow(`SELECT seq, kind, body, sender, client_id, created
+	err := st.db.QueryRow(`SELECT seq, kind, body, sender, client_id, device_id, device_name, platform, created
 		FROM space_messages WHERE owner = ? AND seq = ?`, owner, seq).
-		Scan(&m.Seq, &m.Kind, &m.Text, &m.Sender, &m.ClientID, &m.Created)
+		Scan(&m.Seq, &m.Kind, &m.Text, &m.Sender, &m.ClientID,
+			&m.DeviceID, &m.DeviceName, &m.Platform, &m.Created)
 	if err != nil {
 		return spaceMessage{}, err
 	}
@@ -501,7 +633,7 @@ func (s *Server) handleSpaceSend(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "clientId 过长")
 		return
 	}
-	msg, err := sp.send(spaceOwner(r), text, currentUserName(r), strings.TrimSpace(req.ClientID), req.Attachments)
+	msg, err := sp.send(spaceOwner(r), text, currentUserName(r), strings.TrimSpace(req.ClientID), req.Attachments, spaceDeviceOf(r))
 	if errors.Is(err, errSpaceAttachmentBusy) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return

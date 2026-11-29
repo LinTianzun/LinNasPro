@@ -1,6 +1,7 @@
 // 共享 API 客户端:统一 JSON 请求、X-Token 鉴权、401 处理。
 // 令牌不再放 URL 查询串(修复旧版 token 进 URL 的问题);仅媒体流地址
 // (<video>/<img> src)由调用方自行拼 ?token=,用 streamUrl() 生成。
+import { localDeviceId, localDeviceName } from '@/lib/device'
 
 export class ApiError extends Error {
   status: number
@@ -58,6 +59,9 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   const tok = bridge.getToken()
   if (tok) headers['X-Token'] = tok
+  // 稳定设备标识:设备管理按它归并,对话空间按它区分「本机/对端」。
+  headers['X-Device-Id'] = localDeviceId()
+  headers['X-Device-Name'] = localDeviceName()
   let reqBody: BodyInit | undefined
   if (opts.rawBody !== undefined) {
     reqBody = opts.rawBody
