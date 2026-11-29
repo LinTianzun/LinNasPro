@@ -31,7 +31,7 @@ func TestScanLibFailurePreservesPreviousRows(t *testing.T) {
 	if err := ix.scanLib(cfg, lib, ""); err == nil {
 		t.Fatal("scanLib succeeded for a missing library")
 	}
-	hits, err := ix.Search("old.txt", "lib1", 10)
+	hits, err := ix.Search("old.txt", "lib1", 10, SearchModeFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,11 +58,11 @@ func TestScanLibReplacesRowsAfterSuccessfulScan(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	oldHits, err := ix.Search("old.txt", "lib1", 10)
+	oldHits, err := ix.Search("old.txt", "lib1", 10, SearchModeFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	newHits, err := ix.Search("new.txt", "lib1", 10)
+	newHits, err := ix.Search("new.txt", "lib1", 10, SearchModeFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestScanLibSkipsHiddenAndExcludedPaths(t *testing.T) {
 	}
 
 	for _, hidden := range []string{"hidden.txt", "unfinished.part", "deleted.dat"} {
-		hits, err := ix.Search(hidden, "lib1", 10)
+		hits, err := ix.Search(hidden, "lib1", 10, SearchModeFile)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +119,7 @@ func TestScanLibSkipsHiddenAndExcludedPaths(t *testing.T) {
 			t.Errorf("index unexpectedly contains %q: %#v", hidden, hits)
 		}
 	}
-	hits, err := ix.Search("visible.txt", "lib1", 10)
+	hits, err := ix.Search("visible.txt", "lib1", 10, SearchModeFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestScanAllUnavailableLibraryKeepsIndexAndScanTime(t *testing.T) {
 	if note := status["note"].(string); !strings.HasPrefix(note, "部分失败") {
 		t.Fatalf("scan status does not report partial failure: %q", note)
 	}
-	hits, err := ix.Search("old.txt", "lib1", 10)
+	hits, err := ix.Search("old.txt", "lib1", 10, SearchModeFile)
 	if err != nil {
 		t.Fatal(err)
 	}

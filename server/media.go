@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // ---- ffmpeg discovery ----
@@ -138,14 +140,12 @@ func (s *Server) serveThumbAbs(w http.ResponseWriter, r *http.Request, abs strin
 		return
 	}
 
-	thumbDir := filepath.Join(s.cfg.DataDir, "thumbs")
+	thumbDir := s.thumbCacheDir(abs)
 	if err := os.MkdirAll(thumbDir, 0o755); err != nil {
 		writeErr(w, 500, "创建缓存目录失败")
 		return
 	}
-	keyRaw := fmt.Sprintf("%s|%d|%d", strings.ToLower(abs), info.ModTime().UnixNano(), width)
-	sum := sha1.Sum([]byte(keyRaw))
-	out := filepath.Join(thumbDir, hex.EncodeToString(sum[:])+".jpg")
+	out := filepath.Join(thumbDir, fmt.Sprintf("%d_%d.jpg", width, info.ModTime().UnixNano()))
 
 	if _, err := os.Stat(out); err != nil {
 		tmp := out + "." + strconv.FormatInt(info.ModTime().UnixNano(), 36) + ".tmp.jpg"
@@ -202,6 +202,60 @@ func (s *Server) serveThumbAbs(w http.ResponseWriter, r *http.Request, abs strin
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	st, _ := f.Stat()
 	http.ServeContent(w, r, filepath.Base(out), st.ModTime(), f)
+}
+
+// thumbCacheDir 按源文件路径哈希分目录,便于删除/移动文件时整目录清理,
+// 也避免几十万缩略图平铺在一个目录里。
+func (s *Server) thumbCacheDir(abs string) string {
+	sum := sha1.Sum([]byte(strings.ToLower(filepath.Clean(abs))))
+	return filepath.Join(s.cfg.DataDir, "thumbs", hex.EncodeToString(sum[:]))
+}
+
+// purgeThumbFor 删除某个源文件对应的缩略图缓存。
+func (s *Server) purgeThumbFor(abs string) {
+	_ = os.RemoveAll(s.thumbCacheDir(abs))
+}
+
+// purgeThumbForTree 删除目录树下所有文件对应的缩略图缓存(移入保险箱前调用)。
+func (s *Server) purgeThumbForTree(root string) {
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		s.purgeThumbFor(p)
+		return nil
+	})
+}
+
+// cleanThumbCache 清理旧版平铺缩略图与 30 天未访问的缓存目录。
+// 旧版会把保险箱明文缩略图写在 thumbs/ 根目录,升级后必须清掉。
+func (s *Server) cleanThumbCache() (legacy, stale int) {
+	root := filepath.Join(s.cfg.DataDir, "thumbs")
+	ents, err := os.ReadDir(root)
+	if err != nil {
+		return 0, 0
+	}
+	cutoff := time.Now().Add(-30 * 24 * time.Hour)
+	for _, e := range ents {
+		if !e.IsDir() {
+			if strings.HasSuffix(strings.ToLower(e.Name()), ".jpg") {
+				if os.Remove(filepath.Join(root, e.Name())) == nil {
+					legacy++
+				}
+			}
+			continue
+		}
+		info, ierr := e.Info()
+		if ierr != nil {
+			continue
+		}
+		if info.ModTime().Before(cutoff) {
+			if os.RemoveAll(filepath.Join(root, e.Name())) == nil {
+				stale++
+			}
+		}
+	}
+	return legacy, stale
 }
 
 // ---- 转码流 ----

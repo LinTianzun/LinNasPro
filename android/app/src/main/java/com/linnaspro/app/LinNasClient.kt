@@ -556,7 +556,10 @@ class LinNasProClient {
     ) {
         val body = object : RequestBody() {
             override fun contentType() = "application/octet-stream".toMediaType()
-            override fun contentLength() = size
+            // size <= 0 表示大小未知:返回 -1 让 OkHttp 用 chunked 上传。
+            // 若这里声明 0 而实际有数据,OkHttp 会因写入字节数不符而中止,
+            // 服务端只收到半成品并清理,表现为「上传后文件不存在」。
+            override fun contentLength() = if (size > 0) size else -1L
             override fun writeTo(sink: okio.BufferedSink) {
                 streamFactory().use { input ->
                     val buf = ByteArray(64 * 1024)
@@ -597,6 +600,26 @@ class LinNasProClient {
         post("/api/vault/export",
             JSONObject().put("names", JSONArray(names)).put("dest", dest).toString(),
             mapOf("vt" to vt))
+    }
+
+    /**
+     * 把保险箱里历史遗留的明文文件就地加密。
+     * confirm=false 只统计(files/bytes/plaintext/legacyContainers);true 真正迁移。
+     * 迁移可能耗时较长,单独放宽读超时,避免大文件被 60s 读超时打断。
+     */
+    fun vaultMigrate(vt: String, confirm: Boolean): JSONObject {
+        val body: RequestBody = JSONObject().put("confirm", confirm)
+            .toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+        val req = Request.Builder()
+            .url(url("/api/vault/migrate", mapOf("vt" to vt)))
+            .post(body).withSession().build()
+        val client = http.newBuilder().readTimeout(30, TimeUnit.MINUTES).build()
+        client.newCall(req).execute().use { resp ->
+            val text = resp.body?.string() ?: ""
+            if (resp.code == 401) throw ApiException(parseErr(text, 401))
+            if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code))
+            return JSONObject(text)
+        }
     }
 
     // ---- 服务器文件系统目录(添加存储库用) ----

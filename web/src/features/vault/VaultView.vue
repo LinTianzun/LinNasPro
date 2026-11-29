@@ -13,7 +13,7 @@ import Breadcrumb from '@/features/browse/Breadcrumb.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import { useVaultStore } from '@/stores/vault'
 import { toast } from '@/stores/toast'
-import { vaultLs, vaultSetup, vaultMkdir, vaultDelete, vaultUpload, vaultExport, vaultRawUrl, vaultThumbUrl, vaultChangePassword, type VaultEntry } from '@/api/modules/vault'
+import { vaultLs, vaultSetup, vaultMkdir, vaultDelete, vaultUpload, vaultExport, vaultMigrate, vaultRawUrl, vaultThumbUrl, vaultChangePassword, type VaultEntry, type VaultMigratePlan } from '@/api/modules/vault'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 
 const vault = useVaultStore()
@@ -62,6 +62,9 @@ const delConfirm = ref<VaultEntry | null>(null)
 const pickOpen = ref(false)
 const exportItem = ref<VaultEntry | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
+const migrateOpen = ref(false)
+const migratePlan = ref<VaultMigratePlan | null>(null)
+const migrating = ref(false)
 
 onMounted(async () => {
   await vault.refreshStatus()
@@ -176,6 +179,36 @@ async function doChpw() {
 }
 
 // ---------- 操作 ----------
+async function startMigrate() {
+  try {
+    const r = (await vaultMigrate(vault.vt, false)) as VaultMigratePlan
+    if (!r.files) {
+      toast('没有需要加密的文件', 'ok')
+      return
+    }
+    migratePlan.value = r
+    migrateOpen.value = true
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '扫描失败', 'err')
+  }
+}
+
+async function doMigrate() {
+  migrating.value = true
+  try {
+    const r = (await vaultMigrate(vault.vt, true)) as { migrated: number; failed: number; errors: string[] }
+    if (r.failed) toast(`已加密 ${r.migrated} 个,失败 ${r.failed} 个:${r.errors[0] ?? ''}`, 'err')
+    else toast(`已加密 ${r.migrated} 个文件`, 'ok')
+    migrateOpen.value = false
+    migratePlan.value = null
+    await load()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '加密失败', 'err')
+  } finally {
+    migrating.value = false
+  }
+}
+
 async function doMkdir() {
   const name = mkdirName.value.trim()
   if (!name) return
@@ -267,7 +300,7 @@ async function menuSelect(key: string) {
 <template>
   <div class="vault">
     <!-- 状态一:未初始化 -->
-    <LnEmptyState v-if="vault.probed && !vault.exists" icon="lock" title="还没有创建保险箱" hint="保险箱是存储库里的隐藏目录(.linNasVault),用密码保护;它不是加密,拿到磁盘的人仍能看到文件">
+    <LnEmptyState v-if="vault.probed && !vault.exists" icon="lock" title="还没有创建保险箱" hint="保险箱文件以 .lvault 容器加密存储(AES-256-GCM),目录本身也隐藏;创建时请牢记密码,忘记后无法找回">
       <div class="vault__form">
         <LnField label="设置保险箱密码">
           <LnInput v-model="pw" type="password" placeholder="至少 4 位" />
@@ -303,6 +336,7 @@ async function menuSelect(key: string) {
           <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
           <LnBtn variant="primary" size="sm" icon="upload" @click="pickFiles">上传</LnBtn>
           <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
+          <LnBtn variant="tonal" size="sm" icon="lock" title="把保险箱里的旧明文文件加密" @click="startMigrate">加密</LnBtn>
           <LnBtn variant="tonal" size="sm" icon="unlock" @click="vault.lock()">上锁</LnBtn>
           <LnBtn variant="ghost" size="sm" icon="key" @click="chpwOpen = true">改密</LnBtn>
         </div>
@@ -392,6 +426,19 @@ async function menuSelect(key: string) {
       <template #footer>
         <LnBtn variant="ghost" @click="chpwOpen = false">取消</LnBtn>
         <LnBtn variant="primary" :loading="busy" @click="doChpw">修改</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 加密旧文件 -->
+    <LnModal v-model="migrateOpen" title="加密现有文件" width="420px">
+      <p class="vault__confirm">
+        将把保险箱中的 <b>{{ migratePlan?.files ?? 0 }}</b> 个文件(共 {{ fmtSize(migratePlan?.bytes ?? 0) }})加密为 .lvault 容器。
+        其中旧明文 {{ migratePlan?.plaintext ?? 0 }} 个、旧容器 {{ migratePlan?.legacyContainers ?? 0 }} 个。
+        <br><br>迁移会删除旧文件,过程中请不要关闭服务。确定继续?
+      </p>
+      <template #footer>
+        <LnBtn variant="ghost" @click="migrateOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :loading="migrating" @click="doMigrate">开始加密</LnBtn>
       </template>
     </LnModal>
 

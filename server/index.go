@@ -948,8 +948,27 @@ func kindForExt(ext string) string {
 	return "other"
 }
 
-// Search does a substring match on file names (case-insensitive via LIKE).
-func (ix *Index) Search(q string, libID string, limit int) ([]IndexHit, error) {
+// Search modes used by Index.Search and GET /api/search?type=.
+const (
+	SearchModeFile = "file"
+	SearchModeDir  = "dir"
+	SearchModeAll  = "all"
+)
+
+// normalizeSearchMode 把外部传入的 mode 归一到 file/dir/all,未知值按 file 处理。
+func normalizeSearchMode(mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case SearchModeDir:
+		return SearchModeDir
+	case SearchModeAll:
+		return SearchModeAll
+	}
+	return SearchModeFile
+}
+
+// Search does a substring match on names (case-insensitive via LIKE).
+// mode: file(默认,只匹配文件) / dir(只匹配文件夹) / all(文件+文件夹,目录优先)。
+func (ix *Index) Search(q string, libID string, limit int, mode string) ([]IndexHit, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
@@ -957,15 +976,28 @@ func (ix *Index) Search(q string, libID string, limit int) ([]IndexHit, error) {
 	if q == "" {
 		return []IndexHit{}, nil
 	}
+	mode = normalizeSearchMode(mode)
 	args := []any{"%" + q + "%"}
-	where := "name LIKE ? AND is_dir = 0"
+	where := "name LIKE ?"
+	switch mode {
+	case SearchModeDir:
+		where += " AND is_dir = 1"
+	case SearchModeAll:
+		// 文件与文件夹都返回
+	default:
+		where += " AND is_dir = 0"
+	}
 	if libID != "" {
 		where += " AND lib_id = ?"
 		args = append(args, libID)
 	}
+	order := "CASE kind WHEN 'video' THEN 0 WHEN 'image' THEN 1 WHEN 'audio' THEN 2 ELSE 3 END, name"
+	if mode == SearchModeAll {
+		order = "is_dir DESC, " + order
+	}
 	args = append(args, limit)
 	rows, err := ix.db.Query(`SELECT lib_id,path,name,size,mod_time,kind FROM files WHERE `+where+
-		` ORDER BY CASE kind WHEN 'video' THEN 0 WHEN 'image' THEN 1 WHEN 'audio' THEN 2 ELSE 3 END, name LIMIT ?`, args...)
+		` ORDER BY `+order+` LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}

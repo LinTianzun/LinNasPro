@@ -105,6 +105,10 @@ class VaultActivity : AppCompatActivity() {
             if (vt == null) { toast("请先解锁"); return@setOnClickListener }
             showChangePassword()
         }
+        findViewById<View>(R.id.btnVaultMigrate).setOnClickListener {
+            if (vt == null) { toast("请先解锁"); return@setOnClickListener }
+            startMigrate()
+        }
         enter()
     }
 
@@ -405,6 +409,15 @@ class VaultActivity : AppCompatActivity() {
         }
     }
 
+    /** 没有百分比的任务(如加密迁移):只显示文案,不显示「0 B」之类的假进度。 */
+    private fun showBusy(label: String) {
+        runOnUiThread {
+            progressBox.visibility = View.VISIBLE
+            progressLabel.text = label
+            progressBar.setProgressCompat(0, false)
+        }
+    }
+
     private fun vaultJoin(dir: String, name: String) =
         if (dir.isBlank()) name else dir.trimEnd('/') + "/" + name
 
@@ -465,6 +478,63 @@ class VaultActivity : AppCompatActivity() {
         }
         sheet.tonal("取消") { sheet.dismiss() }
         sheet.show()
+    }
+
+    /**
+     * 把保险箱里历史遗留的明文文件就地加密。
+     * 先 dry-run 统计,dry-run 失败/无文件时直接提示;有文件再弹确认框执行。
+     */
+    private fun startMigrate() {
+        val token = vt ?: return
+        lifecycleScope.launch {
+            showBusy("正在检查保险箱…")
+            val stat = try {
+                withContext(Dispatchers.IO) { client.vaultMigrate(token, confirm = false) }
+            } catch (e: Exception) {
+                hideProgress()
+                toast("检查失败: ${e.message}")
+                return@launch
+            }
+            hideProgress()
+            val files = stat.optInt("files", 0)
+            val bytes = stat.optLong("bytes", 0L)
+            if (files <= 0) {
+                toast("没有需要加密的文件")
+                return@launch
+            }
+            val sheet = Sheet(
+                this@VaultActivity, "加密现有文件",
+                "发现 $files 个未加密文件,共 ${FileListAdapter.fmtSize(bytes)}。" +
+                    "将就地加密为保险箱格式,过程可能需要一段时间,请保持页面打开。",
+            )
+            sheet.primary("开始加密") {
+                sheet.dismiss()
+                runMigrate(token)
+            }
+            sheet.tonal("取消") { sheet.dismiss() }
+            sheet.show()
+        }
+    }
+
+    /** 执行真正的迁移;完成后刷新列表,保证看到的都是已加密文件。 */
+    private fun runMigrate(token: String) {
+        lifecycleScope.launch {
+            showBusy("正在加密文件…")
+            try {
+                val res = withContext(Dispatchers.IO) { client.vaultMigrate(token, confirm = true) }
+                val migrated = res.optInt("migrated", 0)
+                val failed = res.optInt("failed", 0)
+                toast(
+                    if (failed > 0) "加密完成:成功 $migrated 个,失败 $failed 个"
+                    else "加密完成:共 $migrated 个文件"
+                )
+            } catch (e: Exception) {
+                toast("加密失败: ${e.message}")
+            } finally {
+                hideProgress()
+                loadList()
+            }
+        }
     }
 
     private fun openEntry(e: VaultEntry, rel: String) {
@@ -663,10 +733,27 @@ class VaultActivity : AppCompatActivity() {
         if (i >= 0 && c.moveToFirst()) c.getString(i) else null
     }
 
-    private fun querySize(uri: Uri): Long = contentResolver.query(uri, null, null, null, null)?.use { c ->
-        val i = c.getColumnIndex(OpenableColumns.SIZE)
-        if (i >= 0 && c.moveToFirst()) c.getLong(i) else 0L
-    } ?: 0L
+    /**
+     * 查询文件大小;查询不到时返回 -1(未知),而不是 0。
+     *
+     * 很多 Provider(尤其是相册/网盘类选择器)不提供 OpenableColumns.SIZE 列。
+     * 以前返回 0 会让上传按长度 0 声明,OkHttp 发现实际写入字节与声明不符而中止,
+     * 服务端收不到完整文件、半成品被清理,用户就「上传成功却看不到文件」。
+     * 现在再尝试 AssetFileDescriptor.length;仍未知返回 -1,由上传走 chunked。
+     */
+    private fun querySize(uri: Uri): Long {
+        val fromProvider = contentResolver.query(uri, null, null, null, null)?.use { c ->
+            val i = c.getColumnIndex(OpenableColumns.SIZE)
+            if (i >= 0 && c.moveToFirst()) c.getLong(i) else -1L
+        } ?: -1L
+        if (fromProvider > 0) return fromProvider
+        val fromFd = try {
+            contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+        } catch (_: Exception) {
+            -1L
+        }
+        return if (fromFd > 0) fromFd else -1L
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 

@@ -2,7 +2,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-29）：Windows 服务端 **1.8.7**；Android 客户端 **1.8.18**（`versionCode` 27）；Web 管理端 **1.1.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-29）：Windows 服务端 **1.9.0**；Android 客户端 **1.8.19**（`versionCode` 28）；Web 管理端 **1.2.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -588,3 +588,12 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **手机连接页**：右列新增连接提示卡片，消除右下空白与左右高度失衡。
 - **发布链路**：Android 1.8.17(versionCode 26)；`release.ps1` 构建后自动写 `release/android-version.json`，服务端 `/api/app/version` 据此返回新版本；服务端构建加 `-H windowsgui`，双击 exe 不再出现 cmd 黑窗口。
 - **Android 1.8.18（versionCode 27）**：上传记录与进度条修复；保险箱缩略图、页内上传/下载进度条，保险箱传输不再进入普通传输页/审计日志；每次 Android 更新递增 `versionCode` 并用 `release.ps1 -AndroidOnly` 发布 APK 与版本清单，确保 App 内「检查更新」可发现新版本。
+
+### M25 保险箱静态加密、文件夹搜索与大文件上传修复(2026-11-29,服务端 1.9.0 / Android 1.8.19 / Web 1.2.0)
+
+- **保险箱静态加密(阶段 A,对齐上游 1.9.0)**：新增 `.lvault` 容器(AES-256-GCM / 64KB 分块 / 512B 头 / AAD 块索引)、信封密钥(PBKDF2 KEK 包裹随机 VMK,每文件 CEK)、磁盘 token 文件名与加密显示名；上传/导入流式加密,下载/播放/缩略图按需解密并支持 Range。
+- **迁移**：`POST /api/vault/migrate` 支持 dry-run 与逐文件迁移(写新容器→校验→删旧);Web/Android 均加入口;旧明文文件可读可迁移。
+- **缩略图保密**：保险箱缩略图只在内存解密,不再落盘;普通缩略图改为按源文件哈希分目录,删除/移动/导入时清理,启动清理旧版平铺缓存与 30 天未访问缓存。
+- **文件夹搜索**：`/api/search?type=file|dir|all`;Web 新增「文件夹」范围,「全部」文件+文件夹、目录优先,点击目录直接跳转。
+- **大文件上传**：Android 对未知大小的 `content://` URI 使用 chunked 上传,修复 5GB 视频上传中止且不可见的问题。
+- **实测**：`go test ./...`、`go vet ./...`、`npm run test`(42 用例)、`npm run build:embed`、`go build`、Android `:app:testDebugUnitTest :app:assembleDebug` 全绿。

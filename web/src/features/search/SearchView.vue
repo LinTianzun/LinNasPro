@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 全局搜索:文件名(索引)+ 正文内容(命中片段高亮);范围与库可筛选。
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -18,10 +19,12 @@ import { fileIcon, fileKind, fmtSize, fmtTime, type FileKind } from '@/lib/forma
 const app = useAppStore()
 const player = usePlayerStore()
 const viewer = useImageViewerStore()
+const router = useRouter()
 
-type Scope = 'name' | 'content' | 'all'
+type Scope = 'name' | 'dir' | 'content' | 'all'
 const SCOPES: { key: Scope; label: string }[] = [
   { key: 'name', label: '文件名' },
+  { key: 'dir', label: '文件夹' },
   { key: 'content', label: '内容' },
   { key: 'all', label: '全部' },
 ]
@@ -51,9 +54,10 @@ async function run() {
   contentTotal.value = 0
   expanded.value.clear()
   const tasks: Promise<void>[] = []
-  if (scope.value === 'name' || scope.value === 'all') {
+  if (scope.value !== 'content') {
+    const type = scope.value === 'dir' ? 'dir' : scope.value === 'all' ? 'all' : 'file'
     tasks.push(
-      search(query, lib.value).then((r) => {
+      search(query, lib.value, type).then((r) => {
         nameHits.value = r
         nameTotal.value = r.length
       }),
@@ -75,8 +79,12 @@ async function run() {
   done.value = true
 }
 
-/** 文件命中点开:媒体直接播放/看图;其他类型提示下载。 */
-function openHit(h: { path: string; name: string }) {
+/** 文件命中点开:目录跳转文件浏览,媒体直接播放/看图,其他类型提示下载。 */
+function openHit(h: { path: string; name: string; kind?: string; libId?: string }) {
+  if (h.kind === 'dir') {
+    if (h.libId) router.push({ path: '/browse', query: { lib: h.libId, path: h.path } })
+    return
+  }
   const kind = fileKind(h.name) as FileKind | 'other'
   const item = { path: h.path, name: h.name }
   if (kind === 'video') player.play([item], 0, 'video')
@@ -84,6 +92,8 @@ function openHit(h: { path: string; name: string }) {
   else if (kind === 'image') viewer.show([item], 0)
   else toast('非媒体文件请在文件浏览或菜单中下载', 'info')
 }
+
+const isDirHit = (h: IndexHit) => h.kind === 'dir'
 
 function toggleExpand(path: string) {
   if (expanded.value.has(path)) expanded.value.delete(path)
@@ -109,13 +119,19 @@ const libOptions = computed(() => [
   ...app.enabledLibs.map((l) => ({ value: l.id, label: l.name })),
 ])
 const libName = (id: string) => app.libs.find((l) => l.id === id)?.name ?? id
+/** 结果行副标题:目录显示路径,文件保留库名/大小/时间。 */
+function hitMeta(h: IndexHit): string {
+  if (isDirHit(h)) return `${libName(h.libId)} · ${h.path}`
+  return `${libName(h.libId)} · ${fmtSize(h.size)} · ${fmtTime(h.modTime)}`
+}
 const empty = computed(() => done.value && !busy.value && nameHits.value.length === 0 && contentHits.value.length === 0)
+const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : scope.value === 'all' ? '文件与文件夹' : '文件名'))
 </script>
 
 <template>
   <div class="search">
     <div class="search__bar">
-      <LnInput v-model="q" placeholder="搜索文件名或正文内容…" @enter="run" />
+      <LnInput v-model="q" placeholder="搜索文件名、文件夹或正文内容…" @enter="run" />
       <LnBtn variant="primary" :loading="busy" @click="run">搜索</LnBtn>
     </div>
 
@@ -138,15 +154,15 @@ const empty = computed(() => done.value && !busy.value && nameHits.value.length 
     />
 
     <template v-else>
-      <!-- 文件名命中 -->
+      <!-- 文件名 / 文件夹命中 -->
       <section v-if="nameHits.length > 0" class="search__sec">
-        <h2 class="search__sec-title">文件名 · {{ nameTotal }} 个结果</h2>
+        <h2 class="search__sec-title">{{ nameScopeLabel }} · {{ nameTotal }} 个结果</h2>
         <div class="search__rows">
           <div v-for="h in nameHits" :key="h.path" class="srow" @click="openHit(h)">
-            <span class="srow__ic"><LnIcon :name="fileIcon(h.name, false)" :size="17" /></span>
+            <span class="srow__ic"><LnIcon :name="fileIcon(h.name, isDirHit(h))" :size="17" /></span>
             <span class="srow__name" :title="h.path">{{ h.name }}</span>
-            <span class="srow__meta">{{ libName(h.libId) }} · {{ fmtSize(h.size) }} · {{ fmtTime(h.modTime) }}</span>
-            <button class="srow__dl" type="button" title="下载" @click.stop="downloadHit(h)">
+            <span class="srow__meta">{{ hitMeta(h) }}</span>
+            <button v-if="!isDirHit(h)" class="srow__dl" type="button" title="下载" @click.stop="downloadHit(h)">
               <LnIcon name="download" :size="15" />
             </button>
           </div>

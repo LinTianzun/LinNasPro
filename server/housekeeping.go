@@ -35,4 +35,7 @@ func (s *Server) runHousekeeping() {
 	if n := pruneVaultSessions(); n > 0 {
 		log.Printf("清理过期保险箱会话: %d 个", n)
 	}
+	if legacy, stale := s.cleanThumbCache(); legacy+stale > 0 {
+		log.Printf("缩略图缓存清理: 旧版明文 %d 个,长期未访问 %d 个", legacy, stale)
+	}
 }

@@ -250,5 +250,25 @@
                 app:icon="@drawable/ic_download"
                 app:iconGravity="textStart" />
         </LinearLayout>
+
+        <!-- 迁移入口:把保险箱里历史遗留的明文文件就地加密 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="16dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnVaultMigrate"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="44dp"
+                android:text="加密现有文件"
+                app:icon="@drawable/ic_key"
+                app:iconGravity="textStart" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

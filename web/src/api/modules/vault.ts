@@ -13,6 +13,23 @@ export interface VaultEntry {
   size: number
   modTime: number
   isDir: boolean
+  encrypted?: boolean
+}
+
+export interface VaultMigratePlan {
+  confirm: false
+  files: number
+  bytes: number
+  plaintext: number
+  legacyContainers: number
+}
+
+export interface VaultMigrateResult {
+  confirm: true
+  ok: boolean
+  migrated: number
+  failed: number
+  errors: string[]
 }
 
 export interface VaultOpResult {
@@ -75,6 +92,11 @@ export function vaultImport(vt: string, vpaths: string[], dest: string): Promise
 /** 从保险箱导出回存储库。paths 为保险箱内相对路径,names 为对应文件名,dest 为目标库虚拟路径。 */
 export function vaultExport(vt: string, paths: string[], names: string[], dest: string): Promise<VaultOpResult> {
   return api(withVt('/api/vault/export', vt), { method: 'POST', body: { paths, names, dest } })
+}
+
+/** 一次性把保险箱里的旧明文文件 / 旧容器加密成 v2 容器;confirm=false 只统计。 */
+export function vaultMigrate(vt: string, confirm: boolean): Promise<VaultMigratePlan | VaultMigrateResult> {
+  return api(withVt('/api/vault/migrate', vt), { method: 'POST', body: { confirm } })
 }
 
 /** 保险箱文件直链(<img>/<video> src / 下载;含 vt 与登录 token)。 */

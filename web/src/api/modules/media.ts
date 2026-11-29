@@ -58,8 +58,10 @@ export function mediaList(
   return api(`/api/media?${p.toString()}`)
 }
 
-export function search(q: string, lib = '', limit = 200): Promise<IndexHit[]> {
-  const p = new URLSearchParams({ q })
+export type SearchType = 'file' | 'dir' | 'all'
+
+export function search(q: string, lib = '', type: SearchType = 'file', limit = 200): Promise<IndexHit[]> {
+  const p = new URLSearchParams({ q, type })
   if (lib) p.set('lib', lib)
   if (limit) p.set('limit', String(limit))
   return api(`/api/search?${p.toString()}`)

@@ -1,6 +1,6 @@
 # 开发状态（DEVELOPMENT STATUS）
 
-> 快照时间：2026-11-28（Asia/Shanghai）。
+> 快照时间：2026-11-29（Asia/Shanghai）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 > 本文件是**当前状态**快照；任务流水见 [TASK_HISTORY.md](TASK_HISTORY.md)，正在做的事见 [CURRENT_TASK.md](CURRENT_TASK.md)。
 
@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.8.7 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.17（versionCode 26，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.1.0（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.9.0 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.8.19（versionCode 28，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 1.2.0（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -30,6 +30,7 @@
 
 ## 最近改动
 
+- 2026-11-29 **服务端 1.9.0 / Web 1.2.0 / Android 1.8.19（阶段 A）**：保险箱改为 `.lvault` 容器静态加密（AES-256-GCM / 64KB 分块 / 信封密钥 / 文件名加密），新增 `POST /api/vault/migrate` 与 Web/Android 迁移入口；保险箱缩略图改为内存解密不落盘，普通缩略图缓存按路径哈希分目录并清理旧平铺缓存；`GET /api/search` 新增 `type=file|dir|all`，Web 搜索新增「文件夹」范围；Android 未知大小 `content://` 文件改 chunked 上传，修复 5GB 视频上传后不可见。验证：`go test ./...`、`go vet`、`npm run test`（42 例）、`npm run build:embed`、`go build`、Android 单测与 `assembleDebug` 全绿。
 - 2026-11-29 **Web 升版 1.1.0 + 新增 Web 端重构规划**：`web/package.json` 版本 1.0.0 → **1.1.0**（对应 13 项体验改造），全仓版本快照同步（README / PLAN / AGENTS / ARCHITECTURE / RELEASING / ROADMAP_BACKLOG / REFACTOR_OPPORTUNITIES / web-README）；新增 [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md)——按「工程护栏 → 拆上帝组件 → 性能与可访问性」三波规划：现状盘点（11,661 行 / 85 文件、4 个上帝组件 2398 行、42 例单测全为纯函数、无 lint 门禁、无虚拟滚动、`aria` 仅 16 处）→ 波次 1（ESLint + Prettier + CI 门禁、`@vue/test-utils` 组件测试 ≥30 例、`useAsync` + 错误边界、死代码与样式收敛）→ 波次 2（`BrowseView` 749 / `PlayerModal` 627 / `StorageView` 587 / `VaultView` 435 逐个拆分，目标单文件 ≤300 行，新增 `videoEngine` 与 `FileListView` 共用）→ 波次 3（自研 `useVirtualList`、焦点陷阱与 `aria`、设计令牌单一来源、分包瘦身）。含全局验收基线与硬约束（行为 1:1、`build:embed` 后必须重新 `go build` 重启、六主题零漂移）。
 - 2026-11-28 **Android A3b（波次 1 第二步，进行中）**：新增 `ui/tabs/TabHost.kt`（控制器↔宿主契约，只暴露跨 Tab 能力）+ `MediaTabController`（210 行）+ `TransferTabController`（461 行），媒体与传输两个 Tab 的视图绑定、渲染、轮询与全部管理动作从 MainActivity 搬出；`MainActivity` **2537 → 1998 行**，JVM 单测 103 例全绿、`assembleDebug` 通过。剩余：`FileTabController`、`SettingsTabController`。
 - 2026-11-28 **Web 管理端体验改造（对齐原版 + 13 项反馈）+ 设备名称三端联动**：新增 `components/ui/LnSelect.vue`（泛型 `T extends string | number`，复用 LnMenu 浮层 / 外点关闭 / ESC，补 ↑↓Enter 键盘与选中打勾）替换全部 11 处原生 `select`（UsersPanel ×2、MediaView ×2、SearchView、SharesView、BrowseView、TrashView、MusicView、AuditView、StorageView）；总览 8 项 KPI + 12 列栅格（容量概览 span7 / 媒体统计+系统信息 span5 / 趋势 span7 / 磁盘健康 span5 / 快捷入口 span4 / 近期活动 span8，≤980px 折单列），容量概览改为**每库三色堆叠条**（存储库占用 / 非存储库占用 / 可用），新增 `charts.ts:sparkline()`（近 14 点 + 较上周）与告警按 `acked` 前端过滤；`FileEntry.vue` 列表模式 160px / 网格 420px 缩略图；`browse` store 新增 `typeFilter='folder'` 与 `toggleSelectAll()`，工具栏重排 + 全选半选 + Ctrl+A + 「已选 n/N」；媒体库文件夹分组 / hover 打开所在文件夹 / 音频单击播放；音乐页双栏重构 + 新增 `lib/audioEngine.ts`（模块级 `new Audio()` 单例）与 `lib/audioController.ts`（换源 / 续播 / 结束推进 / 10s 回写 / 睡眠），`player.play('audio')` 走 `minimized` 不再弹全屏，`/music` 隐藏 MiniPlayer；回收站列表/网格双视图（`linnas_trash_view`）；PairView 热点卡三态（`/api/hotspot`、`/api/qr`、`/api/system/open`）；新增 `components/ui/LnPagination.vue`，操作日志一次拉 5000 前端分页。**设备名称**：`server/devices.go` 读 `X-Device-Name`（trim / ≤80）并输出 `name`；Android 新增 `DeviceUserAgent`（`LinNasPro-Android/<版本> (<机型>; Android <版本>)`）+ `LinNasClient` OkHttp 拦截器（版本号经 `PackageManager` 读取，AGP 8 默认不生成 BuildConfig）+ `DeviceUserAgentTest` 4 例；Web 新增 `lib/deviceName.ts`（上报名 > App UA > `浏览器 · 系统`）+ 8 例单测，`DevicesView` 显示友好名并把原始 UA 放行 `title`，顺带修复设备列表字段大小写不匹配。验证：`vue-tsc` 通过、Web 42 例、`go build` + 设备 3 例、Android 103 例 + `assembleDebug` 通过、演示实例 `/api/thumb` 实测 200、`/api/devices` 回显 `name`。

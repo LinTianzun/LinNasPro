@@ -18,7 +18,9 @@ func (s *Server) indexUpdate(changes ...IndexChange) {
 
 // filterHits 只保留当前确实存在于存储库所选路径内、且不属于保险箱的条目,
 // 防止索引里残留的旧路径(例如库路径改小前扫到的整盘文件)混进结果。
-func (s *Server) filterHits(hits []IndexHit) []IndexHit {
+// mode 决定保留文件、文件夹还是两者:file 只保留文件,dir 只保留目录,all 两者都保留。
+func (s *Server) filterHits(hits []IndexHit, mode string) []IndexHit {
+	mode = normalizeSearchMode(mode)
 	out := make([]IndexHit, 0, len(hits))
 	for _, h := range hits {
 		_, abs, err := s.cfg.Resolve(h.Path)
@@ -28,7 +30,14 @@ func (s *Server) filterHits(hits []IndexHit) []IndexHit {
 		if s.inVault(abs) {
 			continue
 		}
-		if st, serr := os.Stat(abs); serr != nil || st.IsDir() {
+		st, serr := os.Stat(abs)
+		if serr != nil {
+			continue
+		}
+		if mode == SearchModeDir && !st.IsDir() {
+			continue
+		}
+		if mode == SearchModeFile && st.IsDir() {
 			continue
 		}
 		out = append(out, h)
@@ -36,8 +45,9 @@ func (s *Server) filterHits(hits []IndexHit) []IndexHit {
 	return out
 }
 
-// handleSearch 按文件名搜索(全库或指定库)。
-// GET /api/search?q=xxx&lib=lib1&limit=100
+// handleSearch 按名称搜索文件 / 文件夹(全库或指定库)。
+// GET /api/search?q=xxx&lib=lib1&limit=100&type=file|dir|all
+// type 缺省为 file,保持旧客户端只搜文件的行为。
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	if s.index == nil {
 		writeErr(w, 503, "索引未启用")
@@ -45,13 +55,14 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query().Get("q")
 	lib := r.URL.Query().Get("lib")
+	mode := normalizeSearchMode(r.URL.Query().Get("type"))
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	hits, err := s.index.Search(q, lib, limit)
+	hits, err := s.index.Search(q, lib, limit, mode)
 	if err != nil {
 		writeErr(w, 500, "搜索失败: "+err.Error())
 		return
 	}
-	writeJSON(w, 200, s.filterHits(hits))
+	writeJSON(w, 200, s.filterHits(hits, mode))
 }
 
 // handleMedia 媒体库列表(视频/图片/音频)。
@@ -75,7 +86,7 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "查询失败: "+err.Error())
 		return
 	}
-	writeJSON(w, 200, s.filterHits(hits))
+	writeJSON(w, 200, s.filterHits(hits, SearchModeFile))
 }
 
 // handleReindex 触发后台重建索引。

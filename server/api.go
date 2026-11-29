@@ -149,6 +149,7 @@ func NewServer(cfg *Config) *Server {
 	api.HandleFunc("POST /api/vault/mkdir", s.handleVaultMkdir)
 	api.HandleFunc("POST /api/vault/import", s.handleVaultImport)
 	api.HandleFunc("POST /api/vault/export", s.handleVaultExport)
+	api.HandleFunc("POST /api/vault/migrate", s.handleVaultMigrate)
 
 	// 设备管理
 	api.HandleFunc("GET /api/devices", s.handleDevices)
