@@ -71,7 +71,13 @@ class MediaGridAdapter(
                 val e = it.entry
                 h.name.text = e.name
                 val vp = e.vpath ?: return
-                h.thumb.load(thumbUrlFor(vp)) { crossfade(true) }
+                val ext = e.name.substringAfterLast('.', "").lowercase()
+                val ph = if (ext in FileListAdapter.VIDEO) R.drawable.ic_video else R.drawable.ic_image
+                h.thumb.load(thumbUrlFor(vp)) {
+                    crossfade(true)
+                    placeholder(ph)
+                    error(ph)
+                }
                 h.itemView.setOnClickListener { onOpen(e) }
             }
         }

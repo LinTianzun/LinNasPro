@@ -97,7 +97,13 @@ class FileListAdapter(
                     if ((ext in VIDEO || ext in IMAGE) && fullVpath.isNotEmpty()) {
                         h.icon.visibility = View.GONE
                         h.thumb.visibility = View.VISIBLE
-                        h.thumb.load(thumbUrlFor(fullVpath)) { crossfade(true) }
+                        val ph = if (ext in VIDEO) R.drawable.ic_video else R.drawable.ic_image
+                        h.thumb.load(thumbUrlFor(fullVpath)) {
+                            crossfade(true)
+                            // 服务端抽帧期间显示类型图标,避免大片空白。
+                            placeholder(ph)
+                            error(ph)
+                        }
                     }
                 }
             }

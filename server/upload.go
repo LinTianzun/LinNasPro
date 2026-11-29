@@ -15,8 +15,17 @@ import (
 	"time"
 )
 
-// chunkSize is the fixed upload chunk size (5 MiB).
-const chunkSize = 5 << 20
+// chunkSize is the upload chunk size advertised to clients. 16 MiB 把 5 GB 文件的
+// HTTP 往返次数从约 640 次降到 320 次,单块内存占用仍在可控范围。
+const chunkSize = 16 << 20
+
+// uploadCopyBuf 复用上传分片的读取缓冲,避免每个分片分配 256 KiB。
+var uploadCopyBuf = sync.Pool{
+	New: func() any {
+		b := make([]byte, 256<<10)
+		return &b
+	},
+}
 
 // uploadSession tracks one in-flight resumable upload.
 type uploadSession struct {
@@ -27,6 +36,31 @@ type uploadSession struct {
 	Size      int64
 	Received  int64
 	StartedAt int64
+	// part 是常驻的 .part 句柄。分片之间不再反复 open/close/seek,
+	// 5 GB 文件可少 300+ 次文件句柄操作;受 mu 保护,会话结束/清理时关闭。
+	part *os.File
+}
+
+// partFile 返回常驻的 .part 句柄,首次调用时打开。调用方必须持有 sess.mu。
+func (s *uploadSession) partFile() (*os.File, error) {
+	if s.part != nil {
+		return s.part, nil
+	}
+	f, err := os.OpenFile(s.DestAbs+".part", os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	s.part = f
+	return f, nil
+}
+
+// closePart 关闭并释放常驻句柄(幂等)。调用方必须持有 sess.mu。
+func (s *uploadSession) closePart() {
+	if s.part == nil {
+		return
+	}
+	_ = s.part.Close()
+	s.part = nil
 }
 
 type uploadSessionStore struct {
@@ -112,6 +146,21 @@ func (us *uploadSessionStore) remove(sess *uploadSession) {
 	}
 }
 
+// closeAll 关闭所有会话的常驻句柄(测试清理用;运行期由空闲清理负责)。
+func (us *uploadSessionStore) closeAll() {
+	us.mu.RLock()
+	all := make([]*uploadSession, 0, len(us.sessions))
+	for _, sess := range us.sessions {
+		all = append(all, sess)
+	}
+	us.mu.RUnlock()
+	for _, sess := range all {
+		sess.mu.Lock()
+		sess.closePart()
+		sess.mu.Unlock()
+	}
+}
+
 // cleanupIdle 移除 StartedAt 早于 cutoff 的上传会话,并尽力删除对应的 .part 临时文件。
 // 返回被清理的会话数量。StartedAt 创建后不再修改,可直接在锁内读取。
 func (us *uploadSessionStore) cleanupIdle(cutoff time.Time) int {
@@ -127,6 +176,10 @@ func (us *uploadSessionStore) cleanupIdle(cutoff time.Time) int {
 
 	removed := 0
 	for _, sess := range stale {
+		// 关闭常驻句柄后再删临时文件(Windows 下打开中的文件无法删除)。
+		sess.mu.Lock()
+		sess.closePart()
+		sess.mu.Unlock()
 		// 删除临时文件是「尽力而为」,失败(如已被完成上传改名)不影响会话清理。
 		_ = os.Remove(sess.DestAbs + ".part")
 		removed++
@@ -138,7 +191,7 @@ func (us *uploadSessionStore) cleanupIdle(cutoff time.Time) int {
 
 // handleUploadInit creates an upload session.
 // Request: {"vpath":"/lib1/videos","name":"movie.mp4","size":12345}
-// Response: {"uploadId":"...","received":0,"chunkSize":5242880}
+// Response: {"uploadId":"...","received":0,"chunkSize":16777216}
 func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		VPath string `json:"vpath"`
@@ -247,40 +300,35 @@ func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxChunk)
 
-	f, err := os.OpenFile(sess.DestAbs+".part", os.O_CREATE|os.O_WRONLY, 0o644)
+	// 复用会话常驻句柄;TRUNCATE/SEEK 只用于丢弃上次失败分片可能残留的尾部。
+	f, err := sess.partFile()
 	if err != nil {
 		writeErr(w, 500, "写文件失败: "+err.Error())
 		return
 	}
 	start := sess.Received
 	if err := f.Truncate(start); err != nil {
-		if closeErr := f.Close(); closeErr != nil {
-			writeErr(w, 500, "准备临时文件失败: "+err.Error()+"; 关闭文件失败: "+closeErr.Error())
-			return
-		}
+		sess.closePart()
 		writeErr(w, 500, "准备临时文件失败: "+err.Error())
 		return
 	}
 	if _, err := f.Seek(start, io.SeekStart); err != nil {
-		if closeErr := f.Close(); closeErr != nil {
-			writeErr(w, 500, "定位临时文件失败: "+err.Error()+"; 关闭文件失败: "+closeErr.Error())
-			return
-		}
+		sess.closePart()
 		writeErr(w, 500, "定位临时文件失败: "+err.Error())
 		return
 	}
-	n, copyErr := io.Copy(f, r.Body)
+	// 复用 256 KiB 缓冲,减少分片写入的系统调用次数。
+	buf := uploadCopyBuf.Get().(*[]byte)
+	n, copyErr := io.CopyBuffer(f, r.Body, *buf)
+	uploadCopyBuf.Put(buf)
 	if copyErr != nil {
-		truncateErr := f.Truncate(start)
-		closeErr := f.Close()
-		if truncateErr != nil {
+		// 回滚到分片起点后关闭句柄:错误分支较少发生,重试时会重新打开。
+		if truncateErr := f.Truncate(start); truncateErr != nil {
+			sess.closePart()
 			writeErr(w, 500, "回滚不完整分块失败: "+truncateErr.Error())
 			return
 		}
-		if closeErr != nil {
-			writeErr(w, 500, "关闭临时文件失败: "+closeErr.Error())
-			return
-		}
+		sess.closePart()
 		var maxErr *http.MaxBytesError
 		if errors.As(copyErr, &maxErr) {
 			writeErr(w, http.StatusRequestEntityTooLarge, "分块超过允许大小")
@@ -289,16 +337,8 @@ func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "接收数据失败: "+copyErr.Error())
 		return
 	}
-	closeErr := f.Close()
-	if closeErr != nil {
-		if truncateErr := os.Truncate(sess.DestAbs+".part", start); truncateErr != nil {
-			writeErr(w, 500, "关闭文件失败: "+closeErr.Error()+"; 回滚临时文件失败: "+truncateErr.Error())
-			return
-		}
-		writeErr(w, 500, "关闭文件失败: "+closeErr.Error())
-		return
-	}
 	if n == 0 {
+		sess.closePart()
 		writeErr(w, 400, "上传分块不能为空")
 		return
 	}
@@ -332,9 +372,12 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 	}
 	lib := s.cfg.LibraryByID(sess.LibID)
 	if lib == nil {
+		sess.closePart()
 		writeErr(w, 500, "存储库已移除")
 		return
 	}
+	// Windows 下重命名前必须先关闭常驻句柄。
+	sess.closePart()
 	if err := os.Rename(sess.DestAbs+".part", sess.DestAbs); err != nil {
 		writeErr(w, 500, "完成失败: "+err.Error())
 		return
@@ -368,6 +411,8 @@ func (s *Server) handleUploadAbort(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "上传会话不存在")
 		return
 	}
+	// 先关闭常驻句柄,否则 Windows 上删除会失败(文件被占用)。
+	sess.closePart()
 	if err := os.Remove(sess.DestAbs + ".part"); err != nil && !errors.Is(err, os.ErrNotExist) {
 		writeErr(w, 500, "清理临时文件失败: "+err.Error())
 		return

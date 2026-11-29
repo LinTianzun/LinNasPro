@@ -15,7 +15,9 @@ import com.linnaspro.app.Prefs
 import kotlinx.coroutines.*
 
 /**
- * 前台服务:串行上传队列,支持单任务暂停 / 继续 / 取消 / 重试。
+ * 前台服务:上传队列,支持单任务暂停 / 继续 / 取消 / 重试。
+ * 文件之间最多 MAX_PARALLEL 个并行(单文件内分片仍按顺序,便于服务端续传),
+ * 避免一串小文件把整体时间拖长。
  * 通过 startUpload(context, uri, displayName, size, vpathDir) 入队。
  */
 class UploadService : Service() {
@@ -29,6 +31,9 @@ class UploadService : Service() {
         const val ST_DONE = "完成"
         const val ST_PAUSED = "已暂停"
         const val ST_CANCELLED = "已取消"
+
+        /** 文件之间并行上传数;单文件分片仍串行,保证服务端 offset 续传。 */
+        private const val MAX_PARALLEL = 3
 
         private val queue = java.util.concurrent.ConcurrentLinkedQueue<Task>()
         val progress = java.util.concurrent.ConcurrentHashMap<String, Task>()
@@ -99,6 +104,9 @@ class UploadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var running = false
 
+    /** 正在上传的文件数;调度循环据此判断「队列空但仍有任务在跑」。 */
+    private val active = java.util.concurrent.atomic.AtomicInteger(0)
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -125,42 +133,31 @@ class UploadService : Service() {
         super.onDestroy()
     }
 
-    private suspend fun runQueue() {
+    private suspend fun runQueue() = supervisorScope {
         val client = LinNasProClient()
+        val slots = kotlinx.coroutines.sync.Semaphore(MAX_PARALLEL)
         while (true) {
-            val task = queue.poll() ?: break
+            val task = queue.poll()
+            if (task == null) {
+                // 队列空:等正在上传的任务结束;期间有新任务入队则继续调度。
+                if (active.get() == 0) {
+                    if (queue.isEmpty()) break
+                    continue
+                }
+                delay(200)
+                continue
+            }
             if (task.state == ST_CANCELLED) continue
-            task.state = ST_RUNNING
-            val ctrl = LinNasProClient.UploadControl()
-            task.ctrl = ctrl
-            updateNotification(task)
-            try {
-                val factory = {
-                    contentResolver.openInputStream(task.uri)
-                        ?: throw java.io.IOException("无法打开文件")
-                }
-                client.upload(factory, task.size, task.name, task.dir, { sent ->
-                    task.sent = sent
-                    updateNotification(task)
-                }, ctrl)
-                task.sent = task.size
-                task.state = ST_DONE
-            } catch (e: LinNasProClient.UploadInterrupted) {
-                if (e.cancelled) {
-                    ctrl.uploadId?.let { id -> runCatching { client.abortUpload(id) } }
-                    task.state = ST_CANCELLED
-                } else {
-                    task.state = ST_PAUSED
-                }
-            } catch (e: Exception) {
-                if (task.state == ST_CANCELLED) {
-                    ctrl.uploadId?.let { id -> runCatching { client.abortUpload(id) } }
-                } else {
-                    task.state = "失败: ${e.message ?: e.javaClass.simpleName}"
+            slots.acquire()
+            active.incrementAndGet()
+            launch {
+                try {
+                    uploadTask(client, task)
+                } finally {
+                    active.decrementAndGet()
+                    slots.release()
                 }
             }
-            task.ctrl = null
-            updateNotification(task)
         }
         running = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -170,6 +167,42 @@ class UploadService : Service() {
             stopForeground(true)
         }
         stopSelf()
+    }
+
+    /** 上传一个文件(单文件内分片串行,交给 client.upload 处理续传)。 */
+    private suspend fun uploadTask(client: LinNasProClient, task: Task) {
+        if (task.state == ST_CANCELLED) return
+        task.state = ST_RUNNING
+        val ctrl = LinNasProClient.UploadControl()
+        task.ctrl = ctrl
+        updateNotification(task)
+        try {
+            val factory = {
+                contentResolver.openInputStream(task.uri)
+                    ?: throw java.io.IOException("无法打开文件")
+            }
+            client.upload(factory, task.size, task.name, task.dir, { sent ->
+                task.sent = sent
+                updateNotification(task)
+            }, ctrl)
+            task.sent = task.size
+            task.state = ST_DONE
+        } catch (e: LinNasProClient.UploadInterrupted) {
+            if (e.cancelled) {
+                ctrl.uploadId?.let { id -> runCatching { client.abortUpload(id) } }
+                task.state = ST_CANCELLED
+            } else {
+                task.state = ST_PAUSED
+            }
+        } catch (e: Exception) {
+            if (task.state == ST_CANCELLED) {
+                ctrl.uploadId?.let { id -> runCatching { client.abortUpload(id) } }
+            } else {
+                task.state = "失败: ${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+        task.ctrl = null
+        updateNotification(task)
     }
 
     private fun buildNotification(title: String, progressPct: Int, size: Long): Notification =

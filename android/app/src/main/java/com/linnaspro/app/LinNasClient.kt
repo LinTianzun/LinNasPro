@@ -427,10 +427,12 @@ class LinNasProClient {
         })
 
     /** 转码流地址(avi/rmvb 等):服务端 ffmpeg 边转边发。 */
-    fun streamUrl(vpath: String, startSec: Long = 0): String =
+    fun streamUrl(vpath: String, startSec: Long = 0, forceTranscode: Boolean = false): String =
         url("/api/stream", buildMap {
             put("vpath", vpath)
             if (startSec > 0) put("t", startSec.toString())
+            // force=1 让服务端对能直接播放的格式也走转码,用于解码失败后的兜底。
+            if (forceTranscode) put("force", "1")
         })
 
     /** 磁盘/存储库剩余空间。 */
@@ -470,7 +472,18 @@ class LinNasProClient {
         val arr = JSONArray(get("/api/devices"))
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            Device(o.optString("ip"), o.optString("ua"), o.optLong("first"), o.optLong("last"), o.optInt("count"))
+            Device(
+                id = o.optString("id"),
+                ip = o.optString("ip"),
+                ua = o.optString("ua"),
+                name = o.optString("name"),
+                alias = o.optString("alias"),
+                blocked = o.optBoolean("blocked"),
+                online = o.optBoolean("online"),
+                first = o.optLong("first"),
+                last = o.optLong("last"),
+                count = o.optLong("count"),
+            )
         }
     } catch (_: Exception) {
         emptyList()
@@ -478,6 +491,104 @@ class LinNasProClient {
 
     fun clearDevices() {
         post("/api/devices/clear", "{}")
+    }
+
+    /** 保存设备别名 / 禁止状态(仅管理员)。 */
+    fun updateDevice(id: String, alias: String, blocked: Boolean) {
+        post(
+            "/api/devices/update",
+            JSONObject().put("id", id).put("alias", alias).put("blocked", blocked).toString(),
+        )
+    }
+
+    /** 踢掉该设备的全部登录会话,返回被注销的会话数(仅管理员)。 */
+    fun kickDevice(id: String): Int =
+        JSONObject(post("/api/devices/kick", JSONObject().put("id", id).toString())).optInt("revoked")
+
+    /** 告警列表 + 未读数(/api/alerts)。 */
+    fun alerts(): JSONObject = JSONObject(get("/api/alerts"))
+
+    /** 标记告警已读;all=true 表示全部(任意登录角色)。 */
+    fun ackAlerts(ids: List<String>, all: Boolean = false): JSONObject {
+        val arr = JSONArray()
+        ids.forEach { arr.put(it) }
+        return JSONObject(
+            post("/api/alerts/ack", JSONObject().put("ids", arr).put("all", all).toString()),
+        )
+    }
+
+    // ---- 存储分析(只读) ----
+
+    fun storageSummary(): JSONObject = JSONObject(get("/api/storage/summary"))
+
+    /** 大文件列表(按大小倒序)。 */
+    fun storageLarge(limit: Int = 20, minSizeMB: Int = 100): JSONObject =
+        JSONObject(
+            get(
+                "/api/storage/large",
+                mapOf(
+                    "limit" to limit.toString(),
+                    "minSizeMB" to minSizeMB.toString(),
+                    "sort" to "size",
+                ),
+            ),
+        )
+
+    fun duplicateScan(minSizeMB: Int = 1): JSONObject =
+        JSONObject(post("/api/storage/duplicates/scan", JSONObject().put("minSizeMB", minSizeMB).toString()))
+
+    fun duplicateStatus(): JSONObject = JSONObject(get("/api/storage/duplicates"))
+
+    fun patrolStatus(): JSONObject = JSONObject(get("/api/storage/patrol/status"))
+
+    fun patrolLast(limit: Int = 10): JSONObject =
+        JSONObject(get("/api/storage/patrol/last", mapOf("limit" to limit.toString())))
+
+    fun organizeRules(): JSONObject = JSONObject(get("/api/organize/rules"))
+
+    fun organizeJobs(): JSONObject = JSONObject(get("/api/organize/jobs"))
+
+    /** 物理磁盘健康(/api/disks/health,管理员;结果服务端缓存 5 分钟)。 */
+    fun disksHealth(lib: String = ""): JSONObject =
+        JSONObject(get("/api/disks/health", if (lib.isBlank()) emptyMap() else mapOf("lib" to lib)))
+
+    /** 内容索引状态(/api/content/status)。 */
+    fun contentStatus(): JSONObject = JSONObject(get("/api/content/status"))
+
+    /** 正文搜索(/api/search/content),返回按文件聚合的命中。 */
+    fun searchContent(q: String, limit: Int = 50): List<ContentHit> {
+        val o = JSONObject(
+            get("/api/search/content", mapOf("q" to q, "limit" to limit.toString())),
+        )
+        val arr = o.optJSONArray("hits") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val h = arr.optJSONObject(i) ?: return@mapNotNull null
+            val sn = h.optJSONArray("snippets")
+            val snippets = if (sn == null) emptyList() else (0 until sn.length()).mapNotNull { k ->
+                sn.optJSONObject(k)?.optString("text")
+            }
+            ContentHit(
+                vpath = h.optString("path"),
+                name = h.optString("name"),
+                size = h.optLong("size"),
+                snippets = snippets,
+            )
+        }
+    }
+
+    /** 最近播放/继续观看(/api/playback/recent)。 */
+    fun playbackRecent(limit: Int = 20): List<PlaybackRecent> {
+        val o = JSONObject(get("/api/playback/recent", mapOf("limit" to limit.toString())))
+        val arr = o.optJSONArray("items") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val e = arr.optJSONObject(i) ?: return@mapNotNull null
+            PlaybackRecent(
+                vpath = e.optString("vpath"),
+                position = e.optDouble("position"),
+                duration = e.optDouble("duration"),
+                updated = e.optLong("updated"),
+            )
+        }
     }
 
     fun vaultStatus(): JSONObject = JSONObject(get("/api/vault/status"))
@@ -1126,7 +1237,9 @@ class LinNasProClient {
         val uploadId = init.getString("uploadId")
         control?.uploadId = uploadId
         var sent = init.getLong("received")
-        val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: (5L * 1024 * 1024)
+        val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: (16L * 1024 * 1024)
+        // 整个上传复用一块缓冲,避免每个分片都分配 ByteArray(大文件会频繁触发 GC)。
+        val buffer = ByteArray(minOf(chunkSize, size).toInt().coerceAtLeast(1))
 
         openStream().use { input ->
             // 续传:跳过已上传字节
@@ -1141,14 +1254,13 @@ class LinNasProClient {
                     throw UploadInterrupted(control.cancelled)
                 }
                 val chunkLen = minOf(chunkSize, size - sent).toInt()
-                val buf = ByteArray(chunkLen)
                 var off = 0
                 while (off < chunkLen) {
-                    val n = input.read(buf, off, chunkLen - off)
+                    val n = input.read(buffer, off, chunkLen - off)
                     if (n <= 0) throw IOException("读取文件提前结束")
                     off += n
                 }
-                val body: RequestBody = buf.toRequestBody("application/octet-stream".toMediaType())
+                val body: RequestBody = buffer.toRequestBody("application/octet-stream".toMediaType(), 0, chunkLen)
                 val req = Request.Builder()
                     .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString())))
                     .post(body).build()

@@ -1,5 +1,6 @@
 package com.linnaspro.app
 
+import android.content.Intent
 import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.lifecycle.lifecycleScope
@@ -16,6 +17,7 @@ class MaintenanceActivity : ScreenScaffold() {
     override fun title() = "维护与索引"
 
     override fun onCreateScreen() {
+        addHeaderAction("存储分析") { startActivity(Intent(this, StorageActivity::class.java)) }
         addHeaderAction("刷新") { load() }
         load()
     }
@@ -34,6 +36,11 @@ class MaintenanceActivity : ScreenScaffold() {
             settings = info
             val idx = try {
                 withContext(Dispatchers.IO) { client.indexStatus() }
+            } catch (_: Exception) {
+                null
+            }
+            val contentStatus = try {
+                withContext(Dispatchers.IO) { client.contentStatus() }
             } catch (_: Exception) {
                 null
             }
@@ -82,6 +89,24 @@ class MaintenanceActivity : ScreenScaffold() {
                                 )
                             },
                         )
+                    }
+                    // 正文索引:供「内容搜索」使用,展示完成/排队/跳过/失败统计。
+                    if (contentStatus != null) {
+                        addKeyValue(
+                            card,
+                            "正文索引",
+                            if (!contentStatus.optBoolean("enabled")) "未启用"
+                            else "已完成 ${contentStatus.optLong("done")} · 队列 ${contentStatus.optInt("queued")} · " +
+                                "跳过 ${contentStatus.optLong("skipped")} · 失败 ${contentStatus.optLong("failed")}",
+                        )
+                        val contentErr = contentStatus.optString("lastError")
+                        if (contentErr.isNotBlank()) {
+                            card.addView(
+                                ScreenUi.text(this@MaintenanceActivity, "最近错误:$contentErr", R.dimen.text_caption, R.attr.lDanger).apply {
+                                    setPadding(0, dp(6), 0, 0)
+                                },
+                            )
+                        }
                     }
                 }
             }

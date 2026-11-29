@@ -92,6 +92,11 @@ func OpenIndex(dataDir string) (*Index, error) {
 		`CREATE INDEX IF NOT EXISTS idx_files_parent ON files(lib_id, parent)`,
 		`CREATE INDEX IF NOT EXISTS idx_files_kind ON files(lib_id, kind, name)`,
 		`CREATE INDEX IF NOT EXISTS idx_files_name ON files(name)`,
+		// 存储分析:大文件按大小排序 / 筛选,趋势按库+时间聚合。
+		// path 前缀查询已由主键 (lib_id, path) 覆盖。
+		`CREATE INDEX IF NOT EXISTS idx_files_size ON files(size)`,
+		`CREATE INDEX IF NOT EXISTS idx_files_lib_size ON files(lib_id, size)`,
+		`CREATE INDEX IF NOT EXISTS idx_files_lib_time ON files(lib_id, mod_time)`,
 		`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS storage_snapshots (
 			lib_id TEXT NOT NULL,

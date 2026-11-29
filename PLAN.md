@@ -2,9 +2,11 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-29）：Windows 服务端 **1.12.1**；Android 客户端 **1.8.23**（`versionCode` 32）；Web 管理端 **1.5.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-29）：Windows 服务端 **1.12.2**；Android 客户端 **1.8.24**（`versionCode` 33）；Web 管理端 **1.5.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
+
+> **进行中（2026-11-29，Android 对齐服务端）**：上传分片 16 MiB（服务端 + 客户端）已部署；Android 完成 P0（独立设备管理页：改名 / 禁止 / 踢下线；告警中心：列表 / 单条 / 全部已读；存储分析只读页：概览 / 磁盘健康 / 大文件 / 重复扫描 / 巡检历史 / 自动整理规则与作业）与 P1（正文搜索、服务端「继续观看」、维护页正文索引统计）。性能清单剩余项已补齐：上传 `.part` 句柄常驻 + 文件间 3 路上传并行、多段下载分段重试与完成位图、转码 seek 落盘缓存、播放错误自动兜底、SQLite 存储分析索引、Web 长列表分批渲染、缩略图占位。已发布服务端 1.12.2 / Android 1.8.24（versionCode 33）。
 
 > **进行中（2026-11-29）**：Web 管理端体验迭代——界面大小切换（紧凑 / 标准 / 大）、总览氛围区与容量环形仪表、缩略图统一方块、媒体库折叠单行预览、Web 播放器选集抽屉、音乐自定义歌单、迷你播放器右下拖动与上一首/下一首、隐私保险箱列表/网格与缩略图、手机连接 / 远程访问双栏布局、开机自启 / 托盘 / 端口可视化配置；Android 播放页修复选集上方空白与进度条裁切。存储空间页面重设计只记入 [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md)，暂不实施。本轮不升版本号。
 
@@ -648,4 +650,18 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **重复文件**：扫描请求支持 `exclude` 目录前缀（SQL `path NOT LIKE` 过滤），前端支持最小大小 / 排除目录、进度百分比、组内标记「保留」、一键勾选其余与批量清理确认；显示修改时间与完整路径。
 - **巡检 / 自动整理**：巡检结果支持定位到文件浏览或下载，并展示最近巡检历史；自动整理支持规则「试运行」命中数、全部规则启用 / 停用、作业分页与逐条撤销确认；表格在 <760px 自动转卡片。
 - **验证**：Vitest 78 例、`npm run build`、`go test ./...`、`npm run build:embed`、`go build` 全绿。
+- **传输性能(同日)**：服务端上传分片 5 MiB → 8 MiB（`chunkSize`,旧客户端仍兼容），分片落盘使用 256 KiB 复用缓冲；Android 上传后备分片同步为 8 MiB；离线下载队列改为 2 路并行、读写缓冲 256 KiB → 1 MiB；≥64 MiB 且无历史进度的单文件按 3 段 Range 并行下载（定位写同一 `.part`,失败/取消清理半成品）。`go test ./...`、`:app:testDebugUnitTest`（105 例）与 `:app:assembleDebug` 通过。
+- **转码拖动(同日)**：转码流改为「逻辑时间 = 起转点 + 播放器位置」；超出缓冲的 seek 用 `?t=` 重新起转，`/api/info` 提供真实时长，进度条/续播/跨设备进度均按完整时间轴。`:app:assembleDebug` 通过。
+- **转码加速(同日)**：服务端启动后异步探测 `h264_nvenc` / `h264_qsv` / `h264_amf`（各用 testsrc 实际编码 3 帧验证），选中后替代 libx264；转码前用 ffprobe 检查 `pix_fmt`，仅 8-bit 4:2:0 使用硬件编码，10/12-bit 或 4:2:2/4:4:4 自动回退；管道输出改 256 KiB 缓冲；`LINNAS_TRANSCODE_ENCODER` 可强制指定。新增 `transcode_test.go`。
+- **播放性能(同日)**：Android 播放器接入 512 MB LRU 磁盘缓存（`CacheDataSource` + `SimpleCache`,缓存键剔除 token）、`setEnableDecoderFallback(true)`、`DefaultLoadControl` 15s/45s、HTTP 超时 15s/30s；跨设备续播 seek 移到播放器创建之后。`:app:testDebugUnitTest`（105 例）与 `:app:assembleDebug` 通过。
 - **修复补丁(同日)**：磁盘健康 `?lib=added` 404（服务端兼容别名，前端改传 `libs`）；重复文件前端按服务端 `files` 字段渲染并补文件名 / 路径 / 所属库 / 定位；巡检启动同时接受查询串与 JSON 体，状态与历史增加 `baseline` 基线计数；自动整理作业键改为 `items`，规则保存 / 启停 / 执行 / 删除改用单条 POST/PUT/DELETE 与 `ruleId`；概览补空间构成 / 运行概况 / 最近活动 / 告警，趋势补统计卡与各库占用表。新增 `patrol_test.go:TestPatrolStartAcceptsJSONBody`。
+
+### M31 传输/播放性能收尾与 Android 对齐服务端(2026-11-29,服务端 1.12.2 / Android 1.8.24)
+
+- **上传**：分片 8 MiB → 16 MiB（客户端读取服务端 `chunkSize`，旧版兼容）；会话常驻 `.part` 文件句柄，分片间不再反复 open/seek/close，落盘使用 256 KiB `sync.Pool` 缓冲；Android 队列在文件之间最多 3 路并行（单文件分片仍串行以支持续传）。
+- **下载**：离线多段下载加入分段重试（最多 2 次、间隔 600ms）与完成位图，结束后校验总长度，失败删除半成品。
+- **转码 / 播放**：转码 seek 片段也写入磁盘缓存；播放器三级兜底（原地重试 → 本地缓存转在线 → 强制转码）；ExoPlayer 开启解码器回退与 512 MB LRU 磁盘缓存。
+- **索引 / Web**：SQLite 补 `size`、`(lib_id,size)`、`(lib_id,mod_time)` 索引；文件浏览长列表按 200 项分批渲染、滚动到底自动追加。
+- **Android 对齐**：独立设备管理页（改名 / 禁止 / 踢下线 / 清空记录）、告警中心、存储分析只读页、正文内容搜索、服务端同步「继续观看」、维护页正文索引统计、缩略图类型占位。
+- **验证**：`go vet ./...`、`go test ./...`；`npm run test`（78 例）、`npm run build`、`npm run build:embed`；`:app:testDebugUnitTest`（105 例）、`:app:assembleDebug`；`release.ps1 -AndroidOnly` 产出 1.8.24 APK 与 `android-version.json`。
+

@@ -57,7 +57,12 @@ class FileGridAdapter(
                 val ext = e.name.substringAfterLast('.', "").lowercase()
                 val fullVpath = e.vpath ?: if (basePath.isNotEmpty()) "$basePath/${e.name}" else ""
                 if (!e.isDir && (ext in FileListAdapter.VIDEO || ext in FileListAdapter.IMAGE) && fullVpath.isNotEmpty()) {
-                    h.thumb.load(thumbUrlFor(fullVpath)) { crossfade(true) }
+                    val ph = if (ext in FileListAdapter.VIDEO) R.drawable.ic_video else R.drawable.ic_image
+                    h.thumb.load(thumbUrlFor(fullVpath)) {
+                        crossfade(true)
+                        placeholder(ph)
+                        error(ph)
+                    }
                 } else {
                     val (icon, tint) = when {
                         e.isDir -> R.drawable.ic_folder to R.attr.lPrimary

@@ -85,6 +85,21 @@
             android:name=".MaintenanceActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- 设备管理:别名 / 禁止访问 / 踢下线 -->
+        <activity
+            android:name=".DevicesActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- 告警中心 -->
+        <activity
+            android:name=".AlertsActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- 存储分析(只读) -->
+        <activity
+            android:name=".StorageActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- v1.7.0 网络唤醒 -->
         <activity
             android:name=".WolActivity"

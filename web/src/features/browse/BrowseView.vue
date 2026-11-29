@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 文件浏览:列表/网格、面包屑、排序筛选、多选批量操作、内部拖拽移动、
 // 整窗拖入上传、分块上传管理器、新建/改名/删除/详情、目标目录选择。
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnChip from '@/components/ui/LnChip.vue'
@@ -108,11 +108,47 @@ const navEnabled = computed(
     !player.open && !viewer.open,
 )
 
+// ---------- 长列表分批渲染 ----------
+// 目录动辄上千项时一次性创建所有行会卡顿;先渲染一页,滚动到底或按「加载更多」继续追加。
+const RENDER_PAGE = 200
+const renderLimit = ref(RENDER_PAGE)
+const visibleEntries = computed(() => store.viewEntries.slice(0, renderLimit.value))
+const hasMoreEntries = computed(() => store.viewEntries.length > renderLimit.value)
+
+function loadMoreEntries() {
+  if (!hasMoreEntries.value) return
+  renderLimit.value = Math.min(store.viewEntries.length, renderLimit.value + RENDER_PAGE)
+}
+
+// 切目录 / 重新加载后回到第一页(保留当前 cursor 在已渲染范围内)。
+watch(
+  () => store.viewEntries,
+  () => {
+    renderLimit.value = Math.max(RENDER_PAGE, cursor.value + 1)
+  },
+)
+
+function ensureRendered(i: number) {
+  if (i >= renderLimit.value) {
+    renderLimit.value = Math.min(store.viewEntries.length, i + RENDER_PAGE)
+  }
+}
+
+// 滚到接近底部时自动追加下一页。
+function onWindowScroll() {
+  if (!hasMoreEntries.value) return
+  const doc = document.documentElement
+  if (doc.scrollHeight - (window.scrollY + window.innerHeight) < 600) loadMoreEntries()
+}
+onMounted(() => window.addEventListener('scroll', onWindowScroll, { passive: true }))
+onBeforeUnmount(() => window.removeEventListener('scroll', onWindowScroll))
+
 function moveCursor(delta: number, extend = false) {
   const list = store.viewEntries
   if (list.length === 0) return
   const base = cursor.value < 0 ? (delta > 0 ? -1 : 0) : cursor.value
   const next = Math.max(0, Math.min(base + delta, list.length - 1))
+  ensureRendered(next)
   cursor.value = next
   if (!extend) {
     anchor.value = next
@@ -129,6 +165,7 @@ function setCursorAt(i: number, extend = false) {
   const list = store.viewEntries
   if (list.length === 0) return
   const next = Math.max(0, Math.min(i, list.length - 1))
+  ensureRendered(next)
   if (extend) {
     moveCursor(next - cursor.value, true)
     return
@@ -631,7 +668,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         <!-- 列表 -->
         <div v-if="store.mode === 'list'" class="browse__list">
           <FileEntry
-            v-for="e in store.viewEntries"
+            v-for="e in visibleEntries"
             :key="e.name"
             :entry="e"
             :vpath="store.joinPath(e.name)"
@@ -644,14 +681,14 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             @menu="(ev) => onRowMenu(e, ev)"
             @drag-start="onDragStart(e, $event)"
             @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
-            :class="{ 'is-cursor': store.viewEntries.indexOf(e) === cursor }"
+            :class="{ 'is-cursor': visibleEntries.indexOf(e) === cursor }"
           />
         </div>
 
         <!-- 网格 -->
         <div v-else class="browse__grid">
           <FileEntry
-            v-for="e in store.viewEntries"
+            v-for="e in visibleEntries"
             :key="e.name"
             :entry="e"
             :vpath="store.joinPath(e.name)"
@@ -663,8 +700,15 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             @menu="(ev) => onRowMenu(e, ev)"
             @drag-start="onDragStart(e, $event)"
             @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
-            :class="{ 'is-cursor': store.viewEntries.indexOf(e) === cursor }"
+            :class="{ 'is-cursor': visibleEntries.indexOf(e) === cursor }"
           />
+        </div>
+
+        <!-- 长列表分批渲染:剩余条目在滚动到底部或点击时追加 -->
+        <div v-if="hasMoreEntries" class="browse__more">
+          <LnBtn variant="tonal" size="sm" @click="loadMoreEntries">
+            加载更多 · 剩余 {{ store.viewEntries.length - renderLimit }} 项
+          </LnBtn>
         </div>
 
         <!-- 目录统计 -->
@@ -887,6 +931,12 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .browse__stats {
   font-size: var(--fs-caption);
   color: var(--l-text-dim);
+}
+
+.browse__more {
+  display: flex;
+  justify-content: center;
+  padding: var(--sp-3) 0;
 }
 
 /* 行内浮动菜单 */

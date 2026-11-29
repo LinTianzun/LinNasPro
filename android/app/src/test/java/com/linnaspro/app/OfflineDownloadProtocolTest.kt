@@ -74,4 +74,21 @@ class OfflineDownloadProtocolTest {
             planDownloadResponse(200, null, 10, -1, 10)
         }
     }
+
+    @Test
+    fun splitDownloadRangesCoversWholeFileWithoutGaps() {
+        val ranges = splitDownloadRanges(1000, 3)
+
+        assertEquals(listOf(0L..333L, 334L..666L, 667L..999L), ranges)
+        assertEquals(1000L, ranges.sumOf { it.last - it.first + 1 })
+        assertEquals(0L, ranges.first().first)
+        assertEquals(999L, ranges.last().last)
+    }
+
+    @Test
+    fun splitDownloadRangesHandlesSmallFilesAndInvalidInput() {
+        assertEquals(listOf(0L..0L, 1L..1L), splitDownloadRanges(2, 3))
+        assertEquals(emptyList<LongRange>(), splitDownloadRanges(0, 3))
+        assertEquals(emptyList<LongRange>(), splitDownloadRanges(100, 0))
+    }
 }

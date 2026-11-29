@@ -60,13 +60,34 @@ data class UploadCompleteResp(
     val name: String,
 )
 
-/** 已连接设备(/api/devices)。 */
+/** 已连接设备(/api/devices)。id 为服务端持久化标识,别名/禁止状态按它保存。 */
 data class Device(
+    val id: String,
     val ip: String,
     val ua: String,
+    val name: String,
+    val alias: String,
+    val blocked: Boolean,
+    val online: Boolean,
     val first: Long,
     val last: Long,
-    val count: Int,
+    val count: Long,
+)
+
+/** 最近播放/继续观看条目(/api/playback/recent),position/duration 单位为秒。 */
+data class PlaybackRecent(
+    val vpath: String,
+    val position: Double,
+    val duration: Double,
+    val updated: Long,
+)
+
+/** 内容搜索命中(/api/search/content):同一文件的片段已聚合。 */
+data class ContentHit(
+    val vpath: String,
+    val name: String,
+    val size: Long,
+    val snippets: List<String>,
 )
 
 /** 保险箱条目(/api/vault/ls)。 */

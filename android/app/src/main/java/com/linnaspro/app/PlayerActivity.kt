@@ -39,7 +39,17 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.CacheKeyFactory
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -52,8 +62,52 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import java.io.File
 import java.util.Locale
 import kotlin.math.abs
+
+/**
+ * 播放缓存:局域网视频边下边播,已看过的片段再次拖动/重播直接读本地。
+ * 512MB LRU,放在 cacheDir,系统可在空间不足时回收。
+ */
+private object VideoCacheStore {
+    private const val MAX_BYTES = 512L * 1024 * 1024
+
+    @Volatile
+    private var cache: SimpleCache? = null
+
+    fun get(context: Context): SimpleCache {
+        cache?.let { return it }
+        synchronized(this) {
+            cache?.let { return it }
+            val created = SimpleCache(
+                File(context.applicationContext.cacheDir, "media_cache"),
+                LeastRecentlyUsedCacheEvictor(MAX_BYTES),
+                StandaloneDatabaseProvider(context.applicationContext),
+            )
+            cache = created
+            return created
+        }
+    }
+
+    /**
+     * 缓存键去掉 token:重新登录后 token 变化,仍能命中同一视频的缓存。
+     * 其它查询参数(如 vpath、t)保留,避免不同清晰度/起点互相覆盖。
+     */
+    fun keyFactory(): CacheKeyFactory = CacheKeyFactory { spec ->
+        val uri = spec.uri
+        val builder = uri.buildUpon().clearQuery()
+        uri.queryParameterNames
+            .filter { it != "token" }
+            .sorted()
+            .forEach { name ->
+                uri.getQueryParameters(name).forEach { value ->
+                    builder.appendQueryParameter(name, value)
+                }
+            }
+        builder.build().toString()
+    }
+}
 
 /**
  * 播放页(v1.8,B 站风格):
@@ -143,9 +197,18 @@ class PlayerActivity : AppCompatActivity() {
     private var playbackKey = ""
     private var brightness = -1f
     private var startPosition = 0L
+    // 转码流时间轴:服务端从 ?t= 起点重新转码,播放器内部从 0 开始,
+    // 逻辑时间 = transcodeBaseMs + 播放器位置。
+    private var transcodeMode = false
+    private var transcodeBaseMs = 0L
+    private var mediaDurationMs = 0L
+    private var transcodeReloading = false
     private var subtitleUrl: String? = null
     private var currentMediaUrl = ""
     private var currentSubtitleUrl: String? = null
+    // 播放失败自动兜底:0=正常 1=已重试直连 2=已切转码;切集/换片时重置。
+    private var playbackFallbacks = 0
+    private var forceTranscode = false
     private var locked = false
     private var shouldRestorePlay = true
     private var userSeeking = false
@@ -189,12 +252,151 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    /** 逻辑播放位置:转码流要加上服务端起转点。 */
+    private fun logicalPosition(): Long {
+        val p = player ?: return 0L
+        return (if (transcodeMode) transcodeBaseMs else 0L) + p.currentPosition.coerceAtLeast(0L)
+    }
+
+    private fun logicalDuration(): Long {
+        val p = player ?: return 0L
+        return if (transcodeMode && mediaDurationMs > 0) mediaDurationMs else p.duration.coerceAtLeast(0L)
+    }
+
+    /**
+     * 统一装载媒体。转码格式把续播/跳转起点拼进 ?t=,让服务端从该处起转,
+     * 客户端再按 transcodeBaseMs 把内部位置映射回完整时间轴。
+     */
+    private fun prepareMedia(
+        vp: String,
+        startMs: Long,
+        sub: String?,
+        ignoreLocal: Boolean = false,
+        force: Boolean = false,
+    ) {
+        val p = player ?: return
+        playbackKey = vp
+        currentSubtitleUrl = sub
+        transcodeMode = false
+        transcodeBaseMs = 0L
+        mediaDurationMs = 0L
+        val wantTranscode = force || forceTranscode
+
+        val direct = vp.startsWith("http://") || vp.startsWith("https://") || vp.startsWith("file://")
+        var localSeek = startMs.coerceAtLeast(0L)
+        currentMediaUrl = if (direct) {
+            vp
+        } else {
+            val ext = vp.substringAfterLast('.', "").lowercase()
+            val local = if (ignoreLocal) null else OfflineStore.localFile(this, vp)
+            when {
+                local != null -> "file://" + local.absolutePath
+                ext in TRANS_CODE || wantTranscode -> {
+                    transcodeMode = true
+                    val tSec = if (startMs > 1000) startMs / 1000 else 0L
+                    transcodeBaseMs = tSec * 1000
+                    localSeek = startMs - transcodeBaseMs
+                    loadMediaDuration(vp)
+                    client.streamUrl(vp, tSec, forceTranscode = wantTranscode)
+                }
+                else -> client.rawUrl(vp)
+            }
+        }
+        p.setMediaItem(buildMediaItem(currentMediaUrl, sub))
+        p.prepare()
+        if (localSeek > 0) p.seekTo(localSeek)
+        p.playWhenReady = true
+        updateProgress()
+    }
+
+    /**
+     * 播放错误自动兜底:先原地重试一次;本地缓存失败改在线;直连失败改强制转码。
+     * 返回 false 表示已无可用兜底,交给界面报错。
+     */
+    private fun tryPlaybackFallback(): Boolean {
+        val vp = playbackKey
+        if (vp.isBlank()) return false
+        val pos = logicalPosition()
+        when (playbackFallbacks) {
+            0 -> {
+                playbackFallbacks = 1
+                toast("播放出错,正在重试…")
+                prepareMedia(vp, pos, currentSubtitleUrl)
+                return true
+            }
+            1 -> {
+                playbackFallbacks = 2
+                if (currentMediaUrl.startsWith("file://")) {
+                    toast("本地缓存播放失败,改用在线播放")
+                    prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true)
+                    return true
+                }
+                if (!transcodeMode && vp.startsWith("/")) {
+                    forceTranscode = true
+                    toast("直连播放失败,切换转码播放")
+                    prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true)
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /** 转码流没有容器时长,异步从 /api/info 取真实时长供进度条使用。 */
+    private fun loadMediaDuration(vp: String) {
+        lifecycleScope.launch {
+            val info = withContext(Dispatchers.IO) { runCatching { client.info(vp) }.getOrNull() }
+            if (playbackKey != vp || transcodeReloading) return@launch
+            val ms = ((info?.duration ?: 0.0) * 1000).toLong()
+            if (ms > 0) {
+                mediaDurationMs = ms
+                updateProgress()
+            }
+        }
+    }
+
+    /** 按逻辑时间跳转;转码流超出已缓冲范围时带 ?t= 重新起转。 */
+    private fun seekToLogical(targetMs: Long) {
+        val p = player ?: return
+        val total = logicalDuration()
+        val target = if (total > 0) targetMs.coerceIn(0L, total) else targetMs.coerceAtLeast(0L)
+        if (!transcodeMode) {
+            p.seekTo(target)
+            return
+        }
+        val local = target - transcodeBaseMs
+        if (local >= 0 && local <= p.bufferedPosition) {
+            p.seekTo(local)
+            return
+        }
+        reloadTranscode(target)
+    }
+
+    private fun reloadTranscode(targetMs: Long) {
+        if (transcodeReloading) return
+        val p = player ?: return
+        val vp = playbackKey
+        if (vp.isBlank()) return
+        transcodeReloading = true
+        val wasPlaying = p.isPlaying
+        val tSec = targetMs / 1000
+        transcodeBaseMs = tSec * 1000
+        currentMediaUrl = client.streamUrl(vp, tSec, forceTranscode = forceTranscode)
+        p.setMediaItem(buildMediaItem(currentMediaUrl, currentSubtitleUrl))
+        p.prepare()
+        val local = targetMs - transcodeBaseMs
+        if (local > 0) p.seekTo(local)
+        p.playWhenReady = wasPlaying
+        transcodeReloading = false
+        updateProgress()
+    }
+
     private val saveProgressRunnable = object : Runnable {
         override fun run() {
             val p = player ?: return
             if (p.isPlaying) {
-                PlaybackStore.save(this@PlayerActivity, playbackKey, p.currentPosition, p.duration)
-                saveProgressToServer(p.currentPosition, p.duration)
+                PlaybackStore.save(this@PlayerActivity, playbackKey, logicalPosition(), logicalDuration())
+                saveProgressToServer(logicalPosition(), logicalDuration())
             }
             handler.postDelayed(this, 5000)
         }
@@ -245,6 +447,8 @@ class PlayerActivity : AppCompatActivity() {
         val title = intent.getStringExtra(EXTRA_TITLE) ?: ""
         val vpath = intent.getStringExtra(EXTRA_VPATH) ?: url
         playbackKey = vpath
+        playbackFallbacks = 0
+        forceTranscode = false
         subtitleUrl = intent.getStringExtra(EXTRA_SUB)
         currentMediaUrl = url
         currentSubtitleUrl = subtitleUrl
@@ -305,21 +509,30 @@ class PlayerActivity : AppCompatActivity() {
         startPosition = intent.getLongExtra(EXTRA_START, 0L)
         if (startPosition <= 0) {
             startPosition = PlaybackStore.position(this, playbackKey)
-            if (startPosition <= 0 && playbackKey.startsWith("/")) {
-                lifecycleScope.launch {
-                    val remote = withContext(Dispatchers.IO) {
-                        runCatching { client.getPlayback(playbackKey) }.getOrNull()
-                    }
-                    if (remote != null && remote.positionMs > startPosition) {
-                        startPosition = remote.positionMs
-                        player?.seekTo(remote.positionMs)
-                    }
-                }
-            }
         }
 
-        // 构建播放器
-        val p = ExoPlayer.Builder(this).build()
+        // 构建播放器:开启解码器回退,并通过 512MB 磁盘缓存复用已缓冲片段。
+        val renderers = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
+        // 局域网读盘/转码偶有抖动,放宽连接与读取超时,避免误判为网络错误。
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(30_000)
+            .setAllowCrossProtocolRedirects(true)
+            .setUserAgent("LinNasPro-Android")
+        val cacheDataSource = CacheDataSource.Factory()
+            .setCache(VideoCacheStore.get(this))
+            .setCacheKeyFactory(VideoCacheStore.keyFactory())
+            .setUpstreamDataSourceFactory(DefaultDataSource.Factory(this, httpFactory))
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val p = ExoPlayer.Builder(this, renderers)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(cacheDataSource))
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(15_000, 45_000, 2_000, 4_000)
+                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .build(),
+            )
+            .build()
         player = p
         view.player = p
         p.setAudioAttributes(
@@ -330,14 +543,23 @@ class PlayerActivity : AppCompatActivity() {
             true,
         )
         p.setHandleAudioBecomingNoisy(true)
-        p.setMediaItem(buildMediaItem(url, subtitleUrl))
-        p.prepare()
-        if (startPosition > 0) p.seekTo(startPosition)
-        p.playWhenReady = true
+        prepareMedia(vpath, startPosition, subtitleUrl)
+
+        // 本地没有进度时再拉服务端跨设备进度;此时播放器已创建,seek 不会丢失。
+        if (startPosition <= 0 && playbackKey.startsWith("/")) {
+            lifecycleScope.launch {
+                val remote = withContext(Dispatchers.IO) {
+                    runCatching { client.getPlayback(playbackKey) }.getOrNull()
+                }
+                if (remote != null && remote.positionMs > 0 && !isFinishing && !isDestroyed) {
+                    seekToLogical(remote.positionMs)
+                }
+            }
+        }
 
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
-                showPlaybackError(error)
+                if (!tryPlaybackFallback()) showPlaybackError(error)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -348,7 +570,7 @@ class PlayerActivity : AppCompatActivity() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) {
                     PlaybackStore.clear(this@PlayerActivity, playbackKey)
-                    saveProgressToServer(0, p.duration, true)
+                    saveProgressToServer(0, logicalDuration(), true)
                     when {
                         // 「播完本集」睡眠优先,触发后不再连播
                         sleepAtEnd -> {
@@ -360,7 +582,7 @@ class PlayerActivity : AppCompatActivity() {
                         }
                         // 单集循环:从头再播
                         loopMode == "single" -> {
-                            p.seekTo(0)
+                            seekToLogical(0)
                             p.play()
                         }
                         // 列表循环:整张播放列表循环
@@ -368,7 +590,7 @@ class PlayerActivity : AppCompatActivity() {
                             if (playlist.size > 1) {
                                 loadListIndex((playIdx.coerceAtLeast(0) + 1) % playlist.size)
                             } else {
-                                p.seekTo(0)
+                                seekToLogical(0)
                                 p.play()
                             }
                         }
@@ -559,18 +781,19 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun updateProgress() {
         val p = player ?: return
-        val dur = p.duration.coerceAtLeast(0L)
+        val dur = logicalDuration()
+        val pos = logicalPosition()
         val max = dur.toInt().coerceAtLeast(1)
         seekBar.max = max
         seekBarLand.max = max
         if (!userSeeking) {
-            val cur = p.currentPosition.toInt().coerceIn(0, max)
+            val cur = pos.toInt().coerceIn(0, max)
             seekBar.progress = cur
             seekBarLand.progress = cur
         }
-        tvPos.text = fmtTime(p.currentPosition)
+        tvPos.text = fmtTime(pos)
         tvDur.text = fmtTime(dur)
-        tvPosP.text = fmtTime(p.currentPosition)
+        tvPosP.text = fmtTime(pos)
         tvDurP.text = fmtTime(dur)
     }
 
@@ -590,7 +813,7 @@ class PlayerActivity : AppCompatActivity() {
 
             override fun onStopTrackingTouch(seek: SeekBar) {
                 userSeeking = false
-                player?.seekTo(seek.progress.toLong())
+                seekToLogical(seek.progress.toLong())
                 scheduleHide()
             }
         })
@@ -654,39 +877,28 @@ class PlayerActivity : AppCompatActivity() {
     /** 切到播放列表第 i 集:本地缓存/转码/原流 + 服务端字幕 + 每集独立续播。 */
     private fun loadListIndex(i: Int) {
         if (i < 0 || i >= playlist.size) return
-        val p = player ?: return
         val (vp, name) = playlist[i]
         playIdx = i
         playbackKey = vp
+        playbackFallbacks = 0
+        forceTranscode = false
         // 切集后"播完本集"睡眠作废
         sleepAtEnd = false
         uiPrefs.edit().putInt("player_sleep", if (sleepMinutes > 0) sleepMinutes else 0).apply()
         updateTitleWithIndex(name)
         refreshEpisodes()
         loadIntro()
+        val resume = PlaybackStore.position(this, vp)
         lifecycleScope.launch {
-            val (url, sub) = withContext(Dispatchers.IO) {
-                val ext = vp.substringAfterLast('.', "").lowercase()
-                val local = OfflineStore.localFile(this@PlayerActivity, vp)
-                val u = if (local != null) "file://" + local.absolutePath
-                    else if (ext in TRANS_CODE) client.streamUrl(vp)
-                    else client.rawUrl(vp)
-                u to findSubFor(vp)
-            }
-            currentMediaUrl = url
-            currentSubtitleUrl = sub
+            val sub = withContext(Dispatchers.IO) { findSubFor(vp) }
             subTracks.clear()
-            p.setMediaItem(buildMediaItem(url, sub))
-            p.prepare()
-            val resume = PlaybackStore.position(this@PlayerActivity, vp)
-            if (resume > 0) p.seekTo(resume)
+            prepareMedia(vp, resume, sub)
             lifecycleScope.launch {
                 val remote = withContext(Dispatchers.IO) {
                     runCatching { client.getPlayback(vp) }.getOrNull()
                 }
-                if (remote != null && remote.positionMs > resume) p.seekTo(remote.positionMs)
+                if (remote != null && remote.positionMs > resume) seekToLogical(remote.positionMs)
             }
-            p.playWhenReady = true
             showControls()
         }
     }
@@ -1583,9 +1795,9 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun seekBy(p: ExoPlayer, delta: Long) {
-        val dur = p.duration
-        val target = (p.currentPosition + delta).coerceAtLeast(0L)
-        p.seekTo(if (dur > 0) target.coerceAtMost(dur) else target)
+        val dur = logicalDuration()
+        val target = (logicalPosition() + delta).coerceAtLeast(0L)
+        seekToLogical(if (dur > 0) target.coerceAtMost(dur) else target)
         updateProgress()
         scheduleHide()
     }
@@ -1664,10 +1876,9 @@ class PlayerActivity : AppCompatActivity() {
                             showHint("亮度 ${(nb * 100).toInt()}%")
                         }
                         3 -> { // 水平拖动进度(松手生效)
-                            val p = player ?: return@setOnTouchListener true
-                            val total = p.duration.coerceAtLeast(1)
+                            val total = logicalDuration().coerceAtLeast(1)
                             val deltaMs = (dx / videoContainer.width * total).toLong()
-                            val target = (p.currentPosition + deltaMs).coerceIn(0, total)
+                            val target = (logicalPosition() + deltaMs).coerceIn(0, total)
                             val deltaSec = deltaMs / 1000
                             // v1.8.1:提示同时给出目标时间与偏移量,滑动时一目了然
                             showHint("→ ${fmtTime(target)}  (${if (deltaSec >= 0) "+" else ""}$deltaSec 秒)")
@@ -1682,7 +1893,7 @@ class PlayerActivity : AppCompatActivity() {
                         player?.setPlaybackSpeed(longPressSpeed)
                     }
                     if (mode == 3 && lastSeekPreview != null) {
-                        player?.seekTo(lastSeekPreview!!)
+                        seekToLogical(lastSeekPreview!!)
                         updateProgress()
                         lastSeekPreview = null
                     }
@@ -1741,7 +1952,7 @@ class PlayerActivity : AppCompatActivity() {
         if (isFinishing || isDestroyed) return
         showControls()
         player?.let {
-            PlaybackStore.save(this, playbackKey, it.currentPosition, it.duration)
+            PlaybackStore.save(this, playbackKey, logicalPosition(), logicalDuration())
         }
         dismissPlayerSheets()
         showPlayerSheet("播放失败") { body ->
@@ -1842,9 +2053,9 @@ class PlayerActivity : AppCompatActivity() {
         val url = intent.getStringExtra(EXTRA_URL)
         if (url.isNullOrBlank() || url == currentMediaUrl) return
         // 单实例复用:先把旧进度存好,再把播放器切到新视频(修复"点新视频仍播画中画旧片")
-        player?.let { p ->
-            PlaybackStore.save(this, playbackKey, p.currentPosition, p.duration)
-            saveProgressToServer(p.currentPosition, p.duration, true)
+        player?.let { _ ->
+            PlaybackStore.save(this, playbackKey, logicalPosition(), logicalDuration())
+            saveProgressToServer(logicalPosition(), logicalDuration(), true)
         }
         switchMedia(intent, url)
     }
@@ -1852,20 +2063,13 @@ class PlayerActivity : AppCompatActivity() {
     private fun switchMedia(intent: Intent, url: String) {
         val title = intent.getStringExtra(EXTRA_TITLE) ?: ""
         val vpath = intent.getStringExtra(EXTRA_VPATH) ?: url
-        playbackKey = vpath
         subtitleUrl = intent.getStringExtra(EXTRA_SUB)
-        currentMediaUrl = url
-        currentSubtitleUrl = subtitleUrl
         playlist = parsePlaylist(intent.getStringExtra(EXTRA_PLAYLIST))
         playIdx = intent.getIntExtra(EXTRA_PLAY_INDEX, -1)
         startPosition = intent.getLongExtra(EXTRA_START, 0L)
-        if (startPosition <= 0) startPosition = PlaybackStore.position(this, playbackKey)
+        if (startPosition <= 0) startPosition = PlaybackStore.position(this, vpath)
         findViewById<TextView>(R.id.tv_detail_title).text = title
-        val p = player ?: return
-        p.setMediaItem(buildMediaItem(url, subtitleUrl))
-        p.prepare()
-        if (startPosition > 0) p.seekTo(startPosition)
-        p.playWhenReady = true
+        prepareMedia(vpath, startPosition, subtitleUrl)
         refreshEpisodes()
         updateVideoSize()
         updateSpeedButton()
@@ -1895,7 +2099,7 @@ class PlayerActivity : AppCompatActivity() {
             // 画中画仍在则继续播;若小窗已被关闭,这个检查会暂停并结束页面
             handler.postDelayed(pipCloseCheck, 800)
         }
-        player?.let { p -> PlaybackStore.save(this, playbackKey, p.currentPosition, p.duration); saveProgressToServer(p.currentPosition, p.duration, true) }
+        player?.let { _ -> PlaybackStore.save(this, playbackKey, logicalPosition(), logicalDuration()); saveProgressToServer(logicalPosition(), logicalDuration(), true) }
     }
 
     override fun onDestroy() {
@@ -1911,7 +2115,7 @@ class PlayerActivity : AppCompatActivity() {
         handler.removeCallbacks(hideControlsRunnable)
         handler.removeCallbacks(sleepRunnable)
         handler.removeCallbacks(pipCloseCheck)
-        player?.let { p -> PlaybackStore.save(this, playbackKey, p.currentPosition, p.duration); saveProgressToServer(p.currentPosition, p.duration, true) }
+        player?.let { _ -> PlaybackStore.save(this, playbackKey, logicalPosition(), logicalDuration()); saveProgressToServer(logicalPosition(), logicalDuration(), true) }
         player?.release()
         player = null
         super.onDestroy()

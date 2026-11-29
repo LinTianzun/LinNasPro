@@ -875,6 +875,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         actions += "连接其他服务器" to { showDiscoveryDialog() }
         actions += "合集…" to { CollectionsActivity.start(this) }
         actions += "收藏与最近…" to { showFavoritesAndRecents() }
+        actions += "内容搜索(正文)…" to { showContentSearch() }
         actions += "搜索历史…" to { showSearchHistory() }
         actions += "按类型筛选…" to { chooseTypeFilter() }
         actions += "按大小筛选…" to { chooseSizeFilter() }
@@ -892,28 +893,102 @@ class MainActivity : AppCompatActivity(), TabHost {
         val favs = FavoritesStore.favorites(this)
         val recents = FavoritesStore.recents(this)
         if (favs.isEmpty() && recents.isEmpty()) { toast("还没有收藏或最近访问"); return }
-        val sheet = Sheet(this, "收藏与最近")
-        fun open(r: FavoritesStore.Ref) {
-            if (r.vpath.isNotBlank()) {
-                if (r.isDir) { pathState.clearCrumbs(); navigateTo(r.vpath) }
-                else openFile(Entry(r.name, false, 0L, 0L, r.vpath))
+        lifecycleScope.launch {
+            // 服务端「最近播放」按账号保存,换设备也能接着看;失败则只展示本地记录。
+            val played = withContext(Dispatchers.IO) {
+                runCatching { client.playbackRecent(20) }.getOrDefault(emptyList())
             }
-        }
-        if (favs.isNotEmpty()) {
-            sheet.section("收藏")
-            favs.forEach { r -> sheet.row(R.drawable.ic_file, r.name, onClick = { open(r) }) }
-        }
-        if (recents.isNotEmpty()) {
-            sheet.section("最近访问")
-            recents.forEach { r -> sheet.row(R.drawable.ic_history, r.name, onClick = { open(r) }) }
-        }
-        if (recents.isNotEmpty()) {
-            sheet.danger("清空最近") {
-                FavoritesStore.clearRecents(this); toast("已清空最近访问")
+            val sheet = Sheet(this@MainActivity, "收藏与最近")
+            fun open(r: FavoritesStore.Ref) {
+                if (r.vpath.isNotBlank()) {
+                    if (r.isDir) { pathState.clearCrumbs(); navigateTo(r.vpath) }
+                    else openFile(Entry(r.name, false, 0L, 0L, r.vpath))
+                }
             }
+            if (favs.isNotEmpty()) {
+                sheet.section("收藏")
+                favs.forEach { r -> sheet.row(R.drawable.ic_file, r.name, onClick = { open(r) }) }
+            }
+            if (recents.isNotEmpty()) {
+                sheet.section("最近访问")
+                recents.forEach { r -> sheet.row(R.drawable.ic_history, r.name, onClick = { open(r) }) }
+            }
+            if (played.isNotEmpty()) {
+                sheet.section("继续观看")
+                played.forEach { p ->
+                    val name = p.vpath.trimEnd('/').substringAfterLast('/').ifBlank { p.vpath }
+                    val value = if (p.duration > 0) {
+                        "已看 ${fmtClock(p.position)} / ${fmtClock(p.duration)}"
+                    } else "已看 ${fmtClock(p.position)}"
+                    sheet.row(R.drawable.ic_play, name, subtitle = fmtRecentTime(p.updated), value = value) {
+                        sheet.dismiss()
+                        openFile(Entry(name, false, 0L, 0L, p.vpath))
+                    }
+                }
+            }
+            if (recents.isNotEmpty()) {
+                sheet.danger("清空最近") {
+                    FavoritesStore.clearRecents(this@MainActivity); toast("已清空最近访问")
+                }
+            }
+            sheet.tonal("关闭") { sheet.dismiss() }
+            sheet.show()
         }
-        sheet.tonal("关闭") { sheet.dismiss() }
+    }
+
+    /** 秒级时间戳 → MM-dd HH:mm,用于「继续观看」最后播放时间。 */
+    private fun fmtRecentTime(sec: Long): String =
+        if (sec <= 0) "-" else java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+            .format(java.util.Date(sec * 1000))
+
+    /** 秒 → mm:ss / h:mm:ss,用于「继续观看」进度。 */
+    private fun fmtClock(sec: Double): String {
+        val total = sec.toLong().coerceAtLeast(0)
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val s = total % 60
+        return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
+    }
+
+    /** 内容搜索:在服务端已索引的文本文件正文里搜关键词(需服务端内容索引开启)。 */
+    private fun showContentSearch() {
+        val sheet = Sheet(this, "内容搜索", "在已索引的文本文件中搜索正文,需服务端开启内容索引")
+        sheet.input("关键词(至少 2 个字符)", "")
+        sheet.primary("搜索") {
+            val q = sheet.value().trim()
+            if (q.length < 2) { toast("请输入至少 2 个字符"); return@primary }
+            sheet.dismiss()
+            runContentSearch(q)
+        }
+        sheet.tonal("取消") { sheet.dismiss() }
         sheet.show()
+    }
+
+    private fun runContentSearch(q: String) {
+        lifecycleScope.launch {
+            val hits = try {
+                withContext(Dispatchers.IO) { client.searchContent(q) }
+            } catch (e: Exception) {
+                toast("搜索失败: ${e.message}")
+                return@launch
+            }
+            val res = Sheet(this@MainActivity, "内容搜索:$q", "命中 ${hits.size} 个文件")
+            if (hits.isEmpty()) res.text("没有找到包含该关键词的文件(可能内容索引未开启或尚未建完)")
+            hits.take(50).forEach { h ->
+                val snippet = h.snippets.firstOrNull()?.replace('\n', ' ')?.trim()
+                res.row(
+                    R.drawable.ic_file,
+                    h.name,
+                    subtitle = snippet?.take(80) ?: h.vpath,
+                    value = FileListAdapter.fmtSize(h.size),
+                ) {
+                    res.dismiss()
+                    openFile(Entry(h.name, false, h.size, 0L, h.vpath))
+                }
+            }
+            res.tonal("关闭") { res.dismiss() }
+            res.show()
+        }
     }
 
     private fun showSearchHistory() {
@@ -1256,7 +1331,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         findViewById<View>(R.id.btnManual).setOnClickListener { showManualDialog() }
         findViewById<View>(R.id.btnChangeToken).setOnClickListener { showTokenDialog() }
         findViewById<View>(R.id.btnSysInfo).setOnClickListener { showSysInfo() }
-        findViewById<View>(R.id.btnDevices).setOnClickListener { showDevices() }
+        findViewById<View>(R.id.btnDevices).setOnClickListener {
+            startActivity(Intent(this, DevicesActivity::class.java))
+        }
         findViewById<View>(R.id.btnVault).setOnClickListener {
             startActivity(Intent(this, VaultActivity::class.java))
         }
@@ -1648,80 +1725,6 @@ class MainActivity : AppCompatActivity(), TabHost {
                 sheet.show()
             } catch (e: Exception) { toast("读取失败: ${e.message}") }
         }
-    }
-
-    /** 最近活跃时间(秒 → MM-dd HH:mm)。 */
-    private fun fmtLastSeen(sec: Long): String =
-        if (sec <= 0) "-" else java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
-            .format(java.util.Date(sec * 1000))
-
-    /** 本机局域网 IPv4(用于在设备列表里标「本机」);取不到返回 null。 */
-    private fun localIpv4(): String? = try {
-        java.net.NetworkInterface.getNetworkInterfaces().toList()
-            .flatMap { it.inetAddresses.toList() }
-            .firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress }
-            ?.hostAddress
-    } catch (_: Exception) { null }
-
-    /**
-     * 按设备名/UA 猜平台:Android 系关键词与桌面系统关键词都不含时视为未知。
-     * 返回(图标, 平台中文名),只用于展示,不影响任何功能逻辑。
-     * 说明:okhttp 仍归 Android —— 本 App 自己请求的 UA 就是 "okhttp/x"(截图里 192.168.10.3
-     * 那台正是本机),移到脚本类会把本机错标成「命令行/脚本」。python/curl/wget/go-http 这类
-     * 无 android/mobile 的脚本客户端单独归到「命令行/脚本」,避免显示成手机或彻底未知。
-     */
-    private fun devicePlatform(ua: String): Pair<Int, String> {
-        val s = ua.trim().lowercase()
-        if (s.isEmpty()) return Pair(R.drawable.ic_device_unknown, "未知设备")
-        val androidKw = listOf("android", "mobile", "okhttp", "dalvik")
-        // "pc" 是 "crop"/"pci" 的子串会误判,去掉;windows/macintosh/linux/x11/desktop 已足够识别桌面。
-        val desktopKw = listOf("windows", "macintosh", "linux", "x11", "desktop")
-        val scriptKw = listOf("python", "curl", "wget", "go-http", "libwww", "java/")
-        return when {
-            androidKw.any { it in s } -> Pair(R.drawable.ic_device_phone, "Android 手机")
-            scriptKw.any { it in s } -> Pair(R.drawable.ic_device_desktop, "命令行/脚本")
-            desktopKw.any { it in s } -> Pair(R.drawable.ic_device_desktop, "桌面电脑")
-            else -> Pair(R.drawable.ic_device_unknown, "未知设备")
-        }
-    }
-
-    private fun showDevices() {
-        lifecycleScope.launch {
-            try {
-                val list = withContext(Dispatchers.IO) { client.devices() }
-                val myIp = withContext(Dispatchers.IO) { localIpv4() }
-                val sheet = Sheet(this@MainActivity, "已连接设备", "共 ${list.size} 台")
-                if (list.isEmpty()) sheet.text("暂无设备记录")
-                for (d in list) {
-                    val isMe = !myIp.isNullOrBlank() && d.ip == myIp
-                    val value = (if (isMe) "本机 · " else "") + "最近活跃 " + fmtLastSeen(d.last) + " · ${d.count} 次"
-                    // v1.8.5:按平台换图标,副标题前缀标明平台,方便一眼区分手机与电脑。
-                    // UA 为空时只显示平台,避免出现孤零零的「平台 · 」尾巴。
-                    val (icon, platform) = devicePlatform(d.ua)
-                    val subtitle = if (d.ua.isBlank()) platform else platform + " · " + d.ua.take(60)
-                    sheet.row(icon, d.ip, subtitle = subtitle, value = value)
-                }
-                if (list.isNotEmpty()) sheet.danger("清空记录") { confirmClearDevices(sheet) }
-                sheet.tonal("关闭") { sheet.dismiss() }
-                sheet.show()
-            } catch (e: Exception) { toast("读取失败: ${e.message}") }
-        }
-    }
-
-    private fun confirmClearDevices(sheet: Sheet) {
-        val confirm = Sheet(this, "清空设备记录?", "仅清除访问记录,不影响正在使用的设备")
-        confirm.danger("清空") {
-            confirm.dismiss()
-            sheet.dismiss()
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.clearDevices() }
-                    toast("已清空")
-                } catch (e: Exception) { toast("失败: ${e.message}") }
-            }
-        }
-        confirm.tonal("取消") { confirm.dismiss() }
-        confirm.show()
     }
 
     private fun bindSettings() {

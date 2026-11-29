@@ -216,6 +216,11 @@ func main() {
 
 	srv := NewServer(cfg)
 
+	// 后台探测硬件编码器,避免首次播放非原生格式时因探测而延迟。
+	if ff := findFFmpeg(); ff != "" {
+		go pickVideoEncoder(ff)
+	}
+
 	// 媒体/文件索引(SQLite,纯 Go 驱动)。失败不影响主功能。
 	if ix, ixErr := OpenIndex(dataDir); ixErr != nil {
 		log.Printf("打开索引失败(搜索/媒体库降级): %v", ixErr)

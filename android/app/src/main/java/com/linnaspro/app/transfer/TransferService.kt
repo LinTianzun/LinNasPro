@@ -19,7 +19,10 @@ import com.linnaspro.app.UiPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import okhttp3.ConnectionPool
@@ -55,8 +58,11 @@ import kotlin.coroutines.coroutineContext
  * 共享单例后连接可复用(同一 NAS 主机长连接),4 路并发上限也避免突发连接把 NAS 打满。
  */
 object TransferHttp {
-    /** 读写缓冲 256KB:比 64/128KB 更少系统调用,又不至于占太多内存。 */
-    const val BUFFER_SIZE = 256 * 1024
+    /** 读写缓冲 1MB:千兆局域网下更少系统调用,单任务仅多占约 1MB 内存。 */
+    const val BUFFER_SIZE = 1024 * 1024
+
+    /** 同时下载的任务数:局域网带宽足够,2 路并行可明显提升多文件总吞吐。 */
+    const val MAX_PARALLEL_DOWNLOADS = 2
 
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -173,16 +179,22 @@ class TransferService : Service() {
         super.onDestroy()
     }
 
-    private suspend fun runQueue() {
-        while (true) {
-            val id = queue.poll() ?: break
-            val item = TransferStore.get(applicationContext, id) ?: continue
-            if (item.state != TransferStore.ST_QUEUED) continue
-            if (cancelled.contains(id)) continue
-            runCatching { downloadOne(item) }
-            cancelled.remove(id)
-            paused.remove(id)
+    private suspend fun runQueue() = coroutineScope {
+        // 并行 worker:每个任务仍按单连接顺序下载,多个文件之间并发。
+        val workers = (1..TransferHttp.MAX_PARALLEL_DOWNLOADS).map {
+            async(Dispatchers.IO) {
+                while (true) {
+                    val id = queue.poll() ?: break
+                    val item = TransferStore.get(applicationContext, id) ?: continue
+                    if (item.state != TransferStore.ST_QUEUED) continue
+                    if (cancelled.contains(id)) continue
+                    runCatching { downloadOne(item) }
+                    cancelled.remove(id)
+                    paused.remove(id)
+                }
+            }
         }
+        workers.awaitAll()
         running = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
         else {

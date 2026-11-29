@@ -72,3 +72,4 @@ android/build_tmp_compile.log
 
 # ===== AI 工作目录（记忆 / 会话数据，不入库）=====
 .workbuddy-ai/
+.trae/

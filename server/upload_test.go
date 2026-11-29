@@ -19,7 +19,7 @@ func newUploadTestServer(t *testing.T) *Server {
 	if err := os.MkdirAll(libDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return &Server{
+	s := &Server{
 		cfg: &Config{
 			DataDir: root,
 			Libraries: []Library{{
@@ -31,6 +31,9 @@ func newUploadTestServer(t *testing.T) *Server {
 		},
 		uploads: newUploadSessionStore(),
 	}
+	// 常驻 .part 句柄要在 TempDir 清理前关闭,否则 Windows 会因文件占用删除失败。
+	t.Cleanup(s.uploads.closeAll)
+	return s
 }
 
 func startTestUpload(s *Server, name string, size int64) (*uploadSession, int, error) {
