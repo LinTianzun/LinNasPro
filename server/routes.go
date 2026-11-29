@@ -186,6 +186,11 @@ var apiRoutes = []apiRoute{
 
 	// 打包下载(文件夹/多选 → zip 流)
 	{http.MethodGet, "/api/zip", accessUser, (*Server).handleZip},
+	// ZIP 预览与安全解压(只读预览 + 后台解压任务,限条目/总量/压缩比)
+	{http.MethodGet, "/api/zip/list", accessUser, (*Server).handleZipList},
+	{http.MethodPost, "/api/zip/extract", accessUser, (*Server).handleZipExtract},
+	{http.MethodGet, "/api/zip/extract/status", accessUser, (*Server).handleZipExtractStatus},
+	{http.MethodPost, "/api/zip/extract/cancel", accessUser, (*Server).handleZipExtractCancel},
 
 	// Android 客户端在线更新(v1.8.0)
 	{http.MethodGet, "/api/app/version", accessUser, (*Server).handleAppVersion},

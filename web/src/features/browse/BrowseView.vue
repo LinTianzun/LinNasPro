@@ -27,6 +27,7 @@ import * as filesApi from '@/api/modules/files'
 import { vaultImport } from '@/api/modules/vault'
 import CollectionPickModal from '@/features/collection/CollectionPickModal.vue'
 import ShareCreateModal from '@/features/shares/ShareCreateModal.vue'
+import ZipPreviewModal from './ZipPreviewModal.vue'
 import type { LsEntry } from '@/api/modules/files'
 import { fmtSize, fileKind } from '@/lib/format'
 import { compareNatural } from '@/lib/naturalSort'
@@ -98,7 +99,7 @@ function anyDialogOpen(): boolean {
   return (
     mkdirOpen.value || renameOpen.value || deleteOpen.value || infoOpen.value ||
     collectOpen.value || vaultImportOpen.value || pickMode.value !== null || rowMenu.value !== null ||
-    shareOpen.value
+    shareOpen.value || zipOpen.value
   )
 }
 
@@ -236,6 +237,10 @@ const collectVPaths = ref<string[]>([])
 const shareOpen = ref(false)
 const shareTarget = ref({ vpath: '', name: '' })
 
+/** ZIP 预览 / 安全解压(仅 .zip 文件)。 */
+const zipOpen = ref(false)
+const zipTarget = ref({ vpath: '', name: '' })
+
 function onRowMenu(e: LsEntry, ev: MouseEvent) {
   const x = Math.min(ev.clientX, window.innerWidth - 170)
   const y = Math.min(ev.clientY, window.innerHeight - 40 * rowMenuItems(e).length - 16)
@@ -283,6 +288,10 @@ function onMenuSelect(key: string) {
     case 'share':
       shareTarget.value = { vpath: vp, name: e.name }
       shareOpen.value = true
+      break
+    case 'unzip':
+      zipTarget.value = { vpath: vp, name: e.name }
+      zipOpen.value = true
       break
     case 'collect':
       collectVPaths.value = [vp]
@@ -359,8 +368,10 @@ async function doVaultImport() {
 function rowMenuItems(e: LsEntry): MenuItem[] {
   const vp = store.joinPath(e.name)
   const hidden = isHidden(vp)
+  const isZip = !e.isDir && /\.zip$/i.test(e.name)
   return [
     ...(e.isDir ? [] : [{ key: 'download', label: '下载', icon: 'download' }]),
+    ...(isZip ? [{ key: 'unzip', label: '预览 / 解压', icon: 'archive' }] : []),
     { key: 'zip', label: e.isDir ? '打包下载' : 'Zip 下载', icon: 'archive' },
     { key: 'share', label: '分享', icon: 'link' },
     { key: 'collect', label: '加入合集', icon: 'film' },
@@ -803,6 +814,9 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 
     <!-- 分享当前条目 -->
     <ShareCreateModal v-model:open="shareOpen" :vpath="shareTarget.vpath" :name="shareTarget.name" />
+
+    <!-- ZIP 预览 / 安全解压 -->
+    <ZipPreviewModal v-model:open="zipOpen" :vpath="zipTarget.vpath" :name="zipTarget.name" @done="store.refresh()" />
 
     <!-- 详情 -->
     <LnModal :model-value="infoOpen" :title="infoData?.name ?? '详情'" width="420px" @update:model-value="infoOpen = $event">

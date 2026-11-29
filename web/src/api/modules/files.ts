@@ -118,3 +118,74 @@ export function thumbUrl(vpath: string, w = 320): string {
 export function mediaHide(vpath: string, hidden: boolean): Promise<{ ok: boolean; hidden: boolean; mediaHide: string[] }> {
   return api('/api/libs/media-hide', { method: 'POST', body: { vpath, hidden } })
 }
+
+// ---------- ZIP 预览 / 安全解压 ----------
+
+export interface ZipEntry {
+  /** 归档内完整路径;目录以 "/" 结尾,用于提交选择。 */
+  name: string
+  /** 当前目录下的显示名。 */
+  rel: string
+  isDir: boolean
+  size: number
+  modTime: number
+  unsafe?: boolean
+  symlink?: boolean
+  encrypted?: boolean
+  unsupported?: boolean
+}
+
+export interface ZipPreviewResult {
+  name: string
+  size: number
+  dir: string
+  entries: ZipEntry[]
+  total: number
+  files: number
+  totalSize: number
+  truncated: boolean
+}
+
+export interface ZipExtractStart {
+  id: string
+  dest: string
+  total: number
+  bytesTotal: number
+  skipped?: string[]
+}
+
+export interface ZipExtractStatus {
+  id: string
+  state: 'running' | 'done' | 'error' | 'canceled'
+  total: number
+  done: number
+  bytesTotal: number
+  bytesDone: number
+  current: string
+  error?: string
+  skipped?: string[]
+  dest: string
+}
+
+export function zipList(vpath: string, dir = ''): Promise<ZipPreviewResult> {
+  const q = `vpath=${encodeURIComponent(vpath)}${dir ? `&dir=${encodeURIComponent(dir)}` : ''}`
+  return api(`/api/zip/list?${q}`)
+}
+
+export function zipExtract(req: {
+  vpath: string
+  dest: string
+  subdir?: string
+  entries?: string[]
+  mode?: 'rename' | 'skip' | 'overwrite'
+}): Promise<ZipExtractStart> {
+  return api('/api/zip/extract', { method: 'POST', body: req })
+}
+
+export function zipExtractStatus(id: string): Promise<ZipExtractStatus> {
+  return api(`/api/zip/extract/status?id=${encodeURIComponent(id)}`)
+}
+
+export function zipExtractCancel(id: string): Promise<{ ok: boolean }> {
+  return api('/api/zip/extract/cancel', { method: 'POST', body: { id } })
+}

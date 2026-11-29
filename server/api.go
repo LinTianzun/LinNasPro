@@ -43,6 +43,8 @@ type Server struct {
 	collections *collectionStore
 	// vaultRoot 是启动时解析出的保险箱实际目录(含旧版自动接管),空则按配置计算。
 	vaultRoot string
+	// zipJobs 保存 ZIP 解压后台任务(进度 / 取消 / 结果)。
+	zipJobs *zipJobManager
 }
 
 // NewServer creates the HTTP mux with all routes registered.
@@ -64,6 +66,7 @@ func NewServer(cfg *Config) *Server {
 		organize:   newOrganizeManager(cfg.DataDir),
 		playback:   newPlaybackStore(cfg.DataDir),
 		collections: newCollectionStore(cfg.DataDir),
+		zipJobs:     newZipJobManager(),
 	}
 	s.vaultRoot = resolveVaultDir(cfg)
 
@@ -254,6 +257,7 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/upload/status": true, "/api/fs/dirs": true, "/api/settings": true,
 	"/api/devices": true, "/api/remote": true, "/api/autostart": true,
 	"/api/trash": true, "/api/trash/thumb": true, "/api/zip": true,
+	"/api/zip/list": true, "/api/zip/extract/status": true,
 	"/api/app/version": true, "/api/app/apk": true, "/api/wol": true,
 	"/api/hotspot": true, "/api/qr": true, "/api/shares": true,
 }
@@ -267,6 +271,7 @@ var nonAdminWritePaths = map[string]bool{
 	"/api/move": true, "/api/copy": true, "/api/reindex": true,
 	"/api/index/refresh": true, "/api/system/open": true, "/api/hotspot": true,
 	"/api/shares": true, "/api/users/password": true, "/api/alerts/ack": true,
+	"/api/zip/extract": true, "/api/zip/extract/cancel": true,
 }
 
 var nonAdminWritePrefixes = []string{

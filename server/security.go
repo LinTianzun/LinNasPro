@@ -799,6 +799,7 @@ var auditActions = []struct{ prefix, action string }{
 	{"/api/mkdir", "新建文件夹"},
 	{"/api/rename", "改名"},
 	{"/api/delete", "删除"},
+	{"/api/zip/extract", "解压"},
 	{"/api/move", "移动"},
 	{"/api/copy", "复制"},
 	{"/api/upload/complete", "上传"},
