@@ -130,7 +130,7 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
       <p class="pair__sub">同一 WiFi 下用 Android App 扫码配对，也可以手动输入地址。</p>
     </header>
     <LnSpinner v-if="loading && !info" class="pair__loading" />
-    <div v-else-if="info" class="pair__grid">
+    <div v-else-if="info" class="pair__grid" :class="{ 'pair__grid--sub': auth.isAdmin }">
       <div class="pair__col">
         <LnCard class="pair__card pair__card--qr">
           <h3 class="pair__title"><LnIcon name="smartphone" :size="16" />扫码配对</h3>
@@ -231,6 +231,9 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
 .pair__loading { align-self: center; margin: var(--sp-8) 0; }
 .pair__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--sp-4); align-items: stretch; }
 .pair__col { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+/* 管理员:两列共用两行,右列卡片高度按行与左列对齐(热点=二维码卡,提示=手动输入卡)。 */
+.pair__grid--sub { grid-template-rows: auto auto; }
+.pair__grid--sub .pair__col { display: grid; grid-template-rows: subgrid; grid-row: span 2; }
 .pair__card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-5); }
 .pair__card--qr { align-items: center; text-align: center; }
 .pair__card--qr .pair__title { align-self: center; }
@@ -286,6 +289,7 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
 
 /* 连接提示 */
 .pair__tips { margin-top: auto; }
+.pair__grid--sub .pair__tips { margin-top: 0; }
 .pair__tips-list { display: flex; flex-direction: column; gap: var(--sp-2); list-style: none; padding: 0; }
 .pair__tips-list li { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--l-text-dim); line-height: 1.5; }
 .pair__tips-list li::before {
@@ -300,5 +304,8 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
 
 @media (max-width: 900px) {
   .pair__grid { grid-template-columns: minmax(0, 1fr); }
+  .pair__grid--sub { grid-template-rows: none; }
+  .pair__grid--sub .pair__col { display: flex; grid-row: auto; }
+  .pair__grid--sub .pair__tips { margin-top: 0; }
 }
 </style>

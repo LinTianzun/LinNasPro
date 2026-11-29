@@ -10,6 +10,7 @@ import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnModal from '@/components/ui/LnModal.vue'
+import LibraryPickModal from '@/features/browse/LibraryPickModal.vue'
 import { useCollectionStore } from '@/stores/collection'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { thumbUrl } from '@/api/modules/files'
@@ -39,6 +40,7 @@ const hits = ref<IndexHit[]>([])
 const loading = ref(false)
 const thumbFailed = ref(new Set<string>())
 const showManage = ref(false)
+const pickOpen = ref(false)
 const renameOpen = ref(false)
 const renameText = ref('')
 
@@ -142,6 +144,18 @@ async function removeEntry(vpath: string) {
   }
 }
 
+/** 从存储库直接挑选文件 / 文件夹加入当前合集。 */
+async function onAddPicked(vpaths: string[]) {
+  if (!active.value || vpaths.length === 0) return
+  try {
+    await store.addEntries(active.value.id, vpaths)
+    toast(`已添加 ${vpaths.length} 项`, 'ok')
+    await loadDetail()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '添加失败', 'err')
+  }
+}
+
 function coverThumb(entries: CollectionEntry[] | null | undefined): string {
   const list = entries ?? []
   const e = list.find((x) => ['video', 'image'].includes(fileKind(x.name))) ?? list[0]
@@ -205,6 +219,7 @@ function coverThumb(entries: CollectionEntry[] | null | undefined): string {
         </div>
         <div class="coll__tools">
           <span class="coll__count">{{ active?.entries?.length ?? 0 }} 项 · 解析出 {{ hits.length }} 个{{ mediaType === 'video' ? '视频' : mediaType === 'image' ? '图片' : '音频' }}</span>
+          <LnBtn variant="tonal" size="sm" @click="pickOpen = true"><LnIcon name="plus" :size="14" /> 从存储库添加</LnBtn>
           <LnBtn variant="tonal" size="sm" :disabled="!hits.length" @click="playAll"><LnIcon name="play" :size="14" /> 播放全部</LnBtn>
           <LnBtn variant="ghost" size="sm" @click="showManage = !showManage">{{ showManage ? '完成管理' : '管理条目' }}</LnBtn>
         </div>
@@ -251,6 +266,9 @@ function coverThumb(entries: CollectionEntry[] | null | undefined): string {
           <LnBtn variant="primary" @click="confirmRename">保存</LnBtn>
         </template>
       </LnModal>
+
+      <!-- 从存储库选择文件 / 文件夹加入合集 -->
+      <LibraryPickModal v-model:open="pickOpen" title="添加到合集" confirm-text="添加" @confirm="onAddPicked" />
     </template>
   </div>
 </template>

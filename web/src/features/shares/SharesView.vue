@@ -10,7 +10,7 @@ import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
-import FolderPickModal from '@/features/browse/FolderPickModal.vue'
+import LibraryPickModal from '@/features/browse/LibraryPickModal.vue'
 import { sharesList, sharesCreate, sharesDelete, sharesDeleteBatch, type ShareItem } from '@/api/modules/shares'
 import { toast } from '@/stores/toast'
 import { fmtTime } from '@/lib/format'
@@ -91,10 +91,10 @@ function beginCreate() {
   pickOpen.value = true
 }
 
-async function onPicked(vp: string) {
+async function onPicked(vpaths: string[]) {
   pickOpen.value = false
-  targetVPath.value = vp
-  createOpen.value = true
+  targetVPath.value = vpaths[0] ?? ''
+  if (targetVPath.value) createOpen.value = true
 }
 
 async function doCreate() {
@@ -178,8 +178,15 @@ const statusOf = (s: ShareItem) => (s.disabled ? '已失效' : s.expired ? '已�
       </div>
     </div>
 
-    <!-- 选择要分享的文件/目录 -->
-    <FolderPickModal :open="pickOpen" @update:open="pickOpen = $event" @confirm="onPicked" />
+    <!-- 选择要分享的文件/目录(支持单选文件) -->
+    <LibraryPickModal
+      :open="pickOpen"
+      title="选择要分享的文件或文件夹"
+      :multiple="false"
+      confirm-text="下一步"
+      @update:open="pickOpen = $event"
+      @confirm="onPicked"
+    />
 
     <!-- 创建参数 -->
     <LnModal v-model="createOpen" title="新建分享链接" width="440px">

@@ -26,8 +26,10 @@ import { toast } from '@/stores/toast'
 import * as filesApi from '@/api/modules/files'
 import { vaultImport } from '@/api/modules/vault'
 import CollectionPickModal from '@/features/collection/CollectionPickModal.vue'
+import ShareCreateModal from '@/features/shares/ShareCreateModal.vue'
 import type { LsEntry } from '@/api/modules/files'
 import { fmtSize, fileKind } from '@/lib/format'
+import { compareNatural } from '@/lib/naturalSort'
 import { isPathMediaHidden } from '@/lib/mediaHide'
 import { useHotkeys } from '@/lib/hotkeys'
 
@@ -95,7 +97,8 @@ const anchor = ref(-1)
 function anyDialogOpen(): boolean {
   return (
     mkdirOpen.value || renameOpen.value || deleteOpen.value || infoOpen.value ||
-    collectOpen.value || vaultImportOpen.value || pickMode.value !== null || rowMenu.value !== null
+    collectOpen.value || vaultImportOpen.value || pickMode.value !== null || rowMenu.value !== null ||
+    shareOpen.value
   )
 }
 
@@ -192,6 +195,10 @@ const rowMenu = ref<{ entry: LsEntry; x: number; y: number } | null>(null)
 const collectOpen = ref(false)
 const collectVPaths = ref<string[]>([])
 
+/** 行菜单「分享」:直接为当前文件 / 文件夹创建分享链接。 */
+const shareOpen = ref(false)
+const shareTarget = ref({ vpath: '', name: '' })
+
 function onRowMenu(e: LsEntry, ev: MouseEvent) {
   const x = Math.min(ev.clientX, window.innerWidth - 170)
   const y = Math.min(ev.clientY, window.innerHeight - 40 * rowMenuItems(e).length - 16)
@@ -235,6 +242,10 @@ function onMenuSelect(key: string) {
       break
     case 'info':
       openInfo(vp)
+      break
+    case 'share':
+      shareTarget.value = { vpath: vp, name: e.name }
+      shareOpen.value = true
       break
     case 'collect':
       collectVPaths.value = [vp]
@@ -314,6 +325,7 @@ function rowMenuItems(e: LsEntry): MenuItem[] {
   return [
     ...(e.isDir ? [] : [{ key: 'download', label: '下载', icon: 'download' }]),
     { key: 'zip', label: e.isDir ? '打包下载' : 'Zip 下载', icon: 'archive' },
+    { key: 'share', label: '分享', icon: 'link' },
     { key: 'collect', label: '加入合集', icon: 'film' },
     ...(store.readonly
       ? []
@@ -329,8 +341,13 @@ function rowMenuItems(e: LsEntry): MenuItem[] {
   ]
 }
 
-function onDragStart(_e: LsEntry, _ev: DragEvent) {
-  /* 拖拽数据由 FileEntry 自行写入 dataTransfer */
+function onDragStart(e: LsEntry, ev: DragEvent) {
+  // FileEntry 默认只写入被拖拽的那一项;若它已在多选里,改为携带整批选中项。
+  const vp = store.joinPath(e.name)
+  if (!store.selected.has(vp)) return
+  const list = store.selectedVPaths
+  if (list.length <= 1) return
+  ev.dataTransfer?.setData('application/x-linnaspro-vpaths', JSON.stringify(list))
 }
 
 async function openInfo(vp: string) {
@@ -432,6 +449,8 @@ function openEntry(e: LsEntry, ev?: MouseEvent) {
   const mediaList = store.viewEntries
     .filter((x) => !x.isDir && ['video', 'image', 'audio'].includes(fileKind(x.name)))
     .map((x) => ({ path: store.joinPath(x.name), name: x.name }))
+    // 播放器「选集」固定按名称自然排序,不受列表当前排序方式影响。
+    .sort((a, b) => compareNatural(a.name, b.name))
   const mediaIdx = mediaList.findIndex((x) => x.name === e.name)
   if (kind === 'image') {
     viewer.show(mediaList, Math.max(0, mediaIdx))
@@ -737,6 +756,9 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 
     <!-- 加入合集 -->
     <CollectionPickModal v-model:open="collectOpen" :vpaths="collectVPaths" />
+
+    <!-- 分享当前条目 -->
+    <ShareCreateModal v-model:open="shareOpen" :vpath="shareTarget.vpath" :name="shareTarget.name" />
 
     <!-- 详情 -->
     <LnModal :model-value="infoOpen" :title="infoData?.name ?? '详情'" width="420px" @update:model-value="infoOpen = $event">

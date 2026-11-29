@@ -29,6 +29,26 @@ export interface LargeItem {
   name: string
   size: number
   modTime: number
+  kind?: string
+}
+
+export interface LargeQuery {
+  lib?: string
+  kind?: string
+  minSizeMB?: number
+  sort?: 'size' | 'time' | 'name'
+  order?: 'asc' | 'desc'
+  limit?: number
+  offset?: number
+}
+
+export interface LargeResp {
+  items: LargeItem[]
+  count: number
+  total: number
+  totalSize: number
+  limit: number
+  offset: number
 }
 
 export interface DupGroup {
@@ -40,8 +60,20 @@ export interface DupGroup {
 export interface DupStatus {
   scanning: boolean
   groups: DupGroup[]
+  progress?: { done: number; total: number }
+  scannedAt?: number
+  minSize?: number
+  candidateGroups?: number
+  candidateFiles?: number
+  wastedBytes?: number
   scannedFiles?: number
   error?: string
+}
+
+export interface DupScanOptions {
+  lib?: string
+  minSizeMB?: number
+  exclude?: string[]
 }
 
 export interface TrendLib {
@@ -146,21 +178,29 @@ export function storageSummary(): Promise<{ libs: StorageSummaryLib[] }> {
   return api('/api/storage/summary')
 }
 
-export function storageLarge(lib: string, limit = 20): Promise<{ items: LargeItem[] } | LargeItem[]> {
-  const q = lib ? `&lib=${encodeURIComponent(lib)}` : ''
-  return api(`/api/storage/large?limit=${limit}${q}`)
+export function storageLarge(q: LargeQuery = {}): Promise<LargeResp> {
+  const params = new URLSearchParams()
+  if (q.lib) params.set('lib', q.lib)
+  if (q.kind) params.set('kind', q.kind)
+  if (q.minSizeMB && q.minSizeMB > 0) params.set('minSizeMB', String(q.minSizeMB))
+  if (q.sort) params.set('sort', q.sort)
+  if (q.order) params.set('order', q.order)
+  params.set('limit', String(q.limit ?? 100))
+  params.set('offset', String(q.offset ?? 0))
+  return api(`/api/storage/large?${params.toString()}`)
 }
 
-export function dupScan(): Promise<{ started: boolean }> {
-  return api('/api/storage/duplicates/scan', { method: 'POST' })
+export function dupScan(opts: DupScanOptions = {}): Promise<{ started: boolean; busy?: boolean }> {
+  return api('/api/storage/duplicates/scan', { method: 'POST', body: opts })
 }
 
 export function dupStatus(): Promise<DupStatus> {
   return api('/api/storage/duplicates')
 }
 
-export function storageTrend(days: number): Promise<TrendResp> {
-  return api(`/api/storage/trend?days=${days}`)
+export function storageTrend(days: number, lib = ''): Promise<TrendResp> {
+  const q = lib ? `&lib=${encodeURIComponent(lib)}` : ''
+  return api(`/api/storage/trend?days=${days}${q}`)
 }
 
 export function disksHealth(lib = 'added'): Promise<DiskHealthResp> {
@@ -179,8 +219,21 @@ export function patrolCancel(): Promise<unknown> {
   return api('/api/storage/patrol/cancel', { method: 'POST' })
 }
 
-export function patrolLast(): Promise<PatrolStatus & { lastAt?: number }> {
-  return api('/api/storage/patrol/last')
+export interface PatrolHistoryItem {
+  startedAt: number
+  finishedAt: number
+  mode: string
+  libId: string
+  total: number
+  changed: number
+  missing: number
+  failed: number
+  durationSec: number
+  cancelled: boolean
+}
+
+export function patrolLast(limit = 20): Promise<{ items: PatrolHistoryItem[] }> {
+  return api(`/api/storage/patrol/last?limit=${limit}`)
 }
 
 // ---- 自动整理 ----

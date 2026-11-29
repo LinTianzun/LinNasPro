@@ -2,7 +2,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-29）：Windows 服务端 **1.12.0**；Android 客户端 **1.8.23**（`versionCode` 32）；Web 管理端 **1.4.2**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-29）：Windows 服务端 **1.12.0**；Android 客户端 **1.8.23**（`versionCode` 32）；Web 管理端 **1.5.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -627,7 +627,7 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **回归修复**：`collections.go` 空合集的 `entries` 由 `null` 改为 `[]`（前端同时兜底），修复新建合集后整页空白与「加入合集」无反应；播放器浮窗持久化 rect 越界导致不可见——`player` store 新增 `clampFloatRect`，加载 / 切换浮窗 / 窗口 resize 时夹紧；保险箱面包屑 `goSeg` 统一去首尾斜杠；音乐页歌曲 `＋` 改为打开「加入歌单」选择器（可新建歌单并加入）；Android `PlayerActivity` 画中画关闭兜底（`pipCloseCheck`）与 `onNewIntent` → `switchMedia`，修复取消小窗后后台续播、新视频仍播旧片；Android 新建 / 编辑用户角色改为分段选择器。
 - **实测**：`go vet ./...`、`go test -count=1 ./...`、`npm run test`（61 例）、`npm run build:embed`、`go build`、Android `:app:testDebugUnitTest :app:assembleDebug` 全绿，`release.ps1 -AndroidOnly` 产出 1.8.22 APK。
 
-### M29 阶段 C（P2）服务端加固 + 阶段 D Android 小项(2026-11-29,服务端 1.12.0 / Web 1.4.2 / Android 1.8.23)
+### M29 阶段 C（P2）服务端加固 + 阶段 D Android 小项(2026-11-29,服务端 1.12.0 / Web 1.4.4 / Android 1.8.23)
 
 - **C1 稳定性**：`http.Server` 增加 `IdleTimeout: 120s`，托盘/普通退出统一 `shutdownHTTP`（30s `Shutdown`，超时 `Close`）；新增 `logrotate.go`（10MB×3）；`recoverPanic` 覆盖全部路由；`uploadSessionStore.cleanupIdle` 清理 24h 会话，`cleanOrphanParts` 清理 7 天前孤立 `.part`；`checkpointIndex` 执行 `wal_checkpoint(TRUNCATE)` + `PRAGMA optimize`。
 - **C2 传输性能**：`ui_handler.go`（内容哈希 ETag / 304 / gzip / `Vary` / `nosniff` / 显式 MIME / assets immutable / index no-cache / SPA 回退）；`thumbsched.go`（并发 2、同 key 单飞、失败缓存 5 分钟）；`iolimit.go` 接入内容抽取、全量/增量索引、对账、巡检逐条目。
@@ -635,4 +635,16 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **C4 治理**：`routes.go` 的 `apiRoutes`（126 条，`accessPublic/accessUser/accessAdmin`）由 `api.go` 循环注册；`withToken` 使用 `publicPaths`；`route_test.go` 校验唯一性与白名单一致性。
 - **阶段 D Android**：release `isShrinkResources`；`LinNasProApp` 提供 Coil `ImageLoader`（64MiB 磁盘缓存）；主列表文件菜单「移入保险箱」（确认 + 未解锁提示）；版本 1.8.23 / vc32。
 - **修复**：播放器浮窗 `.pl__wrap--float` 的 `inset:auto !important` 覆盖内联 `left/top`，改为非 important 并显式 `right/bottom:auto`；音乐收藏图标 ★/☆ → ♥/♡；`app_update.go` 的 `releaseDir` 增加 exe 同级目录候选（按是否含 `android-version.json`/APK 选取），修复 exe 位于 `release/` 时 App 内更新 404；保险箱面包屑识别不到箱内文件夹（`/v${path}` 把一级文件夹 `a` 拼成 `/va`）——新增 `web/src/lib/vaultPath.ts` 统一 `/v/...` 与相对路径互转，附 6 例 Vitest。
+- **Web 1.4.4 体验**：浏览页多选拖拽改为整批移动；新增 `lib/naturalSort.ts`（数字自然序）并用于合集媒体列表与播放器「选集」；合集详情加「从存储库添加」（新组件 `LibraryPickModal`，可勾选文件 / 文件夹）；文件 / 文件夹行菜单加「分享」并复用新组件 `ShareCreateModal`，分享页新建改用同一选择器（支持单选文件）；手机连接页用 subgrid 让右列热点 / 提示卡片与左列按行等高。
+- **设备页（Web 1.4.4）**：`devices.go` 增加设备元数据持久化（`DataDir/devices.json`，别名 / 黑名单，重启不丢）、`/api/devices/update`、`/api/devices/kick`（按 IP 吊销会话），`recordDevice` 对被禁止设备直接 403；`DevicesView` 新增统计卡、搜索与在线 / App / 浏览器 / 已禁止筛选、改名 / 禁止 / 踢下线操作，30 秒静默刷新在线状态。
 - **实测**：`go vet ./...`、`go test -count=1 ./...` 全绿（新增 logrotate / lockout / housekeeping / api hardening / ui handler / thumb scheduler / io limit / routes 测试）；`npm run build:embed`；Android 单测 + `assembleDebug` + `release.ps1 -AndroidOnly` 产出 1.8.23 APK。
+
+### M30 存储空间页完善(2026-11-29,Web 1.5.0;服务端 1.12.0 兼容增强)
+
+- **统一交互**：7 个页签共用工具栏（存储库筛选 / 刷新 / 导出 CSV）；筛选、趋势周期与指标、大文件与重复扫描参数写入 `localStorage`，重新进入沿用上次选择；加载态改骨架屏，空态统一。
+- **概览**：库卡展示名称 / 路径、使用率条、已用 / 总量、文件数、运行 / 只读状态，浏览 / 设置 / 移除收进 `···` 菜单；添加库卡片与库卡同高；磁盘健康摘要最多 2 行。
+- **趋势**：新增 `charts.ts:multiAreaChart` 多序列面积图（按库分色、图例、悬停显示日期与数值、容量 / 文件数切换），补 4 例 Vitest。
+- **大文件**：服务端 `handleStorageLarge` 支持 `kind / minSizeMB / sort=size|time|name / order / offset`，响应增加筛选后的 `total / totalSize`；前端支持筛选、排序、分页、勾选批量「移入回收站」（二次确认弹窗）；
+- **重复文件**：扫描请求支持 `exclude` 目录前缀（SQL `path NOT LIKE` 过滤），前端支持最小大小 / 排除目录、进度百分比、组内标记「保留」、一键勾选其余与批量清理确认；显示修改时间与完整路径。
+- **巡检 / 自动整理**：巡检结果支持定位到文件浏览或下载，并展示最近巡检历史；自动整理支持规则「试运行」命中数、全部规则启用 / 停用、作业分页与逐条撤销确认；表格在 <760px 自动转卡片。
+- **验证**：Vitest 78 例、`npm run build`、`go test ./...`、`npm run build:embed`、`go build` 全绿。

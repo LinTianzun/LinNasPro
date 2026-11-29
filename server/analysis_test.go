@@ -1,6 +1,9 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -92,6 +95,69 @@ func TestGroupDuplicatesBySizeAndContent(t *testing.T) {
 	}
 	if lastDone != lastTotal {
 		t.Errorf("进度回调最终 done=%d total=%d,应相等", lastDone, lastTotal)
+	}
+}
+
+// TestHandleStorageLargeFiltersAndPaging 校验大文件接口的 kind / minSizeMB / 排序 / 分页与聚合。
+func TestHandleStorageLargeFiltersAndPaging(t *testing.T) {
+	dataDir := t.TempDir()
+	ix, err := OpenIndex(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ix.Close() })
+
+	const ins = `INSERT INTO files (lib_id,path,parent,name,is_dir,size,mod_time,kind)
+		VALUES (?,?,?,?,0,?,1,?)`
+	rows := []struct {
+		path, name, kind string
+		size             int64
+	}{
+		{"/lib1/big-video.mp4", "big-video.mp4", "video", 200 << 20},
+		{"/lib1/small-video.mp4", "small-video.mp4", "video", 100 << 20},
+		{"/lib1/tiny-video.mp4", "tiny-video.mp4", "video", 1 << 20},
+		{"/lib1/photo.jpg", "photo.jpg", "image", 300 << 20},
+	}
+	for _, r := range rows {
+		if _, e := ix.db.Exec(ins, "lib1", r.path, DirVirtual(r.path), r.name, r.size, r.kind); e != nil {
+			t.Fatal(e)
+		}
+	}
+
+	s := &Server{index: ix}
+	var resp struct {
+		Items     []IndexHit `json:"items"`
+		Count     int        `json:"count"`
+		Total     int        `json:"total"`
+		TotalSize int64      `json:"totalSize"`
+		Limit     int        `json:"limit"`
+		Offset    int        `json:"offset"`
+	}
+	call := func(query string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		s.handleStorageLarge(rec, httptest.NewRequest(http.MethodGet, "/api/storage/large?"+query, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		if e := json.Unmarshal(rec.Body.Bytes(), &resp); e != nil {
+			t.Fatalf("响应解析失败: %v body=%s", e, rec.Body.String())
+		}
+	}
+
+	// 只看 video 且 >= 10MB:命中 2 个,合计 300MB;升序分页每页 1 条。
+	call("kind=video&minSizeMB=10&sort=size&order=asc&limit=1&offset=0")
+	if resp.Total != 2 || resp.TotalSize != 300<<20 {
+		t.Fatalf("聚合结果 total=%d totalSize=%d, want 2 / %d", resp.Total, resp.TotalSize, int64(300<<20))
+	}
+	if resp.Count != 1 || len(resp.Items) != 1 || resp.Items[0].Name != "small-video.mp4" {
+		t.Fatalf("第一页应为 small-video.mp4,得到 %#v", resp.Items)
+	}
+
+	// 第二页:offset=1 应拿到 big-video.mp4。
+	call("kind=video&minSizeMB=10&sort=size&order=asc&limit=1&offset=1")
+	if resp.Offset != 1 || resp.Count != 1 || resp.Items[0].Name != "big-video.mp4" {
+		t.Fatalf("第二页应为 big-video.mp4,得到 %#v", resp.Items)
 	}
 }
 

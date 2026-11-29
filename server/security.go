@@ -592,6 +592,28 @@ func (a *authStore) Logout(tok string) {
 	a.saveSessionsLocked()
 }
 
+// RevokeByIP 吊销某 IP 的全部会话(设备踢下线);exceptHash 为调用者自身会话,
+// 便于管理员踢自己所在设备时保留当前会话。返回吊销数量。
+func (a *authStore) RevokeByIP(ip, exceptHash string) int {
+	if ip == "" {
+		return 0
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	n := 0
+	for key, s := range a.sessions {
+		if s.IP != ip || key == exceptHash {
+			continue
+		}
+		delete(a.sessions, key)
+		n++
+	}
+	if n > 0 {
+		a.saveSessionsLocked()
+	}
+	return n
+}
+
 // SessionInfo 是「活跃会话」列表里的一行(不暴露完整 token)。
 type SessionInfo struct {
 	ID       string `json:"id"` // token 前 6 位,用于吊销

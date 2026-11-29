@@ -57,8 +57,105 @@ export function areaChart(
   </svg>`
 }
 
-/** 轻量 sparkline 折线 SVG(总览用):不带网格/标签,只画趋势线与末端点。 */
-export function sparkline(
+export interface SeriesPoint {
+  t: number
+  v: number
+}
+
+export interface ChartSeries {
+  name: string
+  color: string
+  points: SeriesPoint[]
+}
+
+/**
+ * 多序列面积图(存储趋势):每个库一条面积+折线,共用时间轴与纵轴。
+ * 每个数据点带一个透明圆 + <title>,鼠标悬停可看到该点的时间与数值。
+ * 图例由调用方用色点 + name 渲染,不塞进 SVG。
+ */
+export function multiAreaChart(
+  series: ChartSeries[],
+  opts: { w?: number; h?: number; unit?: 'bytes' | 'files'; label?: (p: SeriesPoint) => string } = {},
+): string {
+  const w = opts.w ?? 720
+  const h = opts.h ?? 220
+  const pad = { top: 14, right: 16, bottom: 22, left: 60 }
+  const iw = w - pad.left - pad.right
+  const ih = h - pad.top - pad.bottom
+  const unit = opts.unit ?? 'bytes'
+  const fmtVal = opts.label ?? ((p: SeriesPoint) => (unit === 'bytes' ? fmtAxis(p.v) : p.v.toLocaleString()))
+
+  const active = series.filter((s) => s.points.length > 0)
+  if (active.length === 0) {
+    return `<svg viewBox="0 0 ${w} ${h}" class="chart"><text x="${w / 2}" y="${h / 2}" text-anchor="middle" class="chart-empty">暂无数据</text></svg>`
+  }
+
+  const all = active.flatMap((s) => s.points)
+  const minT = Math.min(...all.map((p) => p.t))
+  const maxT = Math.max(...all.map((p) => p.t))
+  const maxV = Math.max(...all.map((p) => p.v), 1)
+  const minV = Math.min(...all.map((p) => p.v), 0)
+  const spanV = Math.max(maxV - minV, 1)
+  const spanT = Math.max(maxT - minT, 1)
+  const x = (t: number) => (all.length === 1 || maxT === minT ? pad.left + iw / 2 : pad.left + (iw * (t - minT)) / spanT)
+  const y = (v: number) => pad.top + ih - (ih * (v - minV)) / spanV
+
+  const gridLines: string[] = []
+  for (let g = 0; g <= 2; g++) {
+    const gy = pad.top + (ih * g) / 2
+    const val = maxV - (spanV * g) / 2
+    gridLines.push(`<line x1="${pad.left}" y1="${gy}" x2="${w - pad.right}" y2="${gy}" class="chart-grid"/>`)
+    const text = unit === 'bytes' ? fmtAxis(val) : Math.round(val).toLocaleString()
+    gridLines.push(`<text x="${pad.left - 6}" y="${gy + 4}" text-anchor="end" class="chart-tick">${text}</text>`)
+  }
+
+  const paths: string[] = []
+  const dots: string[] = []
+  const hovers: string[] = []
+  for (const s of active) {
+    const line = s.points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('')
+    const lastX = x(s.points[s.points.length - 1].t).toFixed(1)
+    const area = `${line}L${lastX},${(pad.top + ih).toFixed(1)}L${x(s.points[0].t).toFixed(1)},${(pad.top + ih).toFixed(1)}Z`
+    paths.push(`<path d="${area}" fill="${s.color}" opacity="0.12"/>`)
+    paths.push(`<path d="${line}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`)
+    const last = s.points[s.points.length - 1]
+    dots.push(`<circle cx="${lastX}" cy="${y(last.v).toFixed(1)}" r="3" fill="${s.color}"/>`)
+    // 点太多时按步长抽样,避免 DOM 过重;悬停仍能读到趋势值。
+    const stride = Math.max(1, Math.ceil(s.points.length / 90))
+    for (let i = 0; i < s.points.length; i += stride) {
+      const p = s.points[i]
+      const tip = `${fmtDate(p.t)} · ${fmtVal(p)}`
+      hovers.push(
+        `<circle cx="${x(p.t).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="7" fill="transparent" class="chart-hover"><title>${escapeXml(tip)}</title></circle>`,
+      )
+    }
+  }
+
+  const xLabels = [
+    `<text x="${pad.left}" y="${h - 6}" class="chart-tick">${fmtDate(minT)}</text>`,
+    `<text x="${w - pad.right}" y="${h - 6}" text-anchor="end" class="chart-tick">${fmtDate(maxT)}</text>`,
+  ].join('')
+
+  return `<svg viewBox="0 0 ${w} ${h}" class="chart">
+    ${gridLines.join('')}
+    ${paths.join('')}
+    ${dots.join('')}
+    ${hovers.join('')}
+    ${xLabels}
+  </svg>`
+}
+
+function fmtDate(unix: number): string {
+  if (!Number.isFinite(unix) || unix <= 0) return ''
+  const d = new Date(unix * 1000)
+  return `${d.getMonth() + 1}/${d.getDate()}`
+}
+
+function escapeXml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+/** 轻量 sparkline 折线 SVG(总览用):不带网格/标签,只画趋势线与末端点。 */export function sparkline(
   points: ChartPoint[],
   opts: { w?: number; h?: number; color?: string } = {},
 ): string {

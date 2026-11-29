@@ -147,6 +147,8 @@ var apiRoutes = []apiRoute{
 	// 设备管理
 	{http.MethodGet, "/api/devices", accessUser, (*Server).handleDevices},
 	{http.MethodPost, "/api/devices/clear", accessAdmin, (*Server).handleDevicesClear},
+	{http.MethodPost, "/api/devices/update", accessAdmin, (*Server).handleDevicesUpdate},
+	{http.MethodPost, "/api/devices/kick", accessAdmin, (*Server).handleDeviceKick},
 
 	// 安全:多用户 / 会话 / 操作日志 / 分享链接
 	{http.MethodGet, "/api/auth/status", accessPublic, (*Server).handleAuthStatus},

@@ -57,10 +57,18 @@ export interface AuditEntry {
 }
 
 export interface DeviceItem {
+  /** 由服务端按 IP+UA 计算的稳定标识,用于改名 / 禁止 / 踢下线 */
+  id: string
   ip: string
   ua: string
   /** 客户端上报的设备名(X-Device-Name);空则由 UA 推导 */
   name?: string
+  /** 管理端设置的自定义名称 */
+  alias?: string
+  /** 是否已被禁止访问 */
+  blocked?: boolean
+  /** 最近 2 分钟内是否活跃 */
+  online?: boolean
   first: number
   last: number
   count: number
@@ -154,6 +162,16 @@ export function devicesList(): Promise<DeviceItem[]> {
 
 export function devicesClear(): Promise<{ ok: boolean }> {
   return api('/api/devices/clear', { method: 'POST' })
+}
+
+/** 修改设备别名 / 禁止状态(id 来自 devicesList)。 */
+export function devicesUpdate(req: { id: string; alias: string; blocked: boolean }): Promise<{ ok: boolean }> {
+  return api('/api/devices/update', { method: 'POST', body: req })
+}
+
+/** 踢下线:吊销该设备 IP 上的其它登录会话。 */
+export function devicesKick(id: string): Promise<{ ok: boolean; revoked: number }> {
+  return api('/api/devices/kick', { method: 'POST', body: { id } })
 }
 
 // ---- WoL ----

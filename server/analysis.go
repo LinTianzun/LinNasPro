@@ -128,20 +128,34 @@ func (s *Server) handleStorageSummary(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleStorageLarge GET /api/storage/large?lib=&limit=100 — 全库(或指定库)最大文件。
+// handleStorageLarge GET /api/storage/large
+// 参数:lib / kind / minSizeMB / sort=size|time|name / order=desc|asc / limit / offset。
+// 返回当前页 items,以及筛选后的 total(总数)与 totalSize(合计字节),便于前端展示占比。
 func (s *Server) handleStorageLarge(w http.ResponseWriter, r *http.Request) {
 	if s.index == nil {
 		writeErr(w, 503, "索引未启用")
 		return
 	}
-	libID := r.URL.Query().Get("lib")
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	q := r.URL.Query()
+	libID := q.Get("lib")
+	kind := strings.TrimSpace(q.Get("kind"))
+
+	limit, _ := strconv.Atoi(q.Get("limit"))
 	if limit <= 0 {
 		limit = 100
 	}
 	if limit > 500 {
 		limit = 500
 	}
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	if offset < 0 {
+		offset = 0
+	}
+	minSizeMB, _ := strconv.Atoi(q.Get("minSizeMB"))
+	if minSizeMB < 0 {
+		minSizeMB = 0
+	}
+	minSize := int64(minSizeMB) * 1024 * 1024
 
 	where := "is_dir = 0"
 	args := []any{}
@@ -149,10 +163,47 @@ func (s *Server) handleStorageLarge(w http.ResponseWriter, r *http.Request) {
 		where += " AND lib_id = ?"
 		args = append(args, libID)
 	}
-	args = append(args, limit)
+	if kind != "" {
+		where += " AND kind = ?"
+		args = append(args, kind)
+	}
+	if minSize > 0 {
+		where += " AND size >= ?"
+		args = append(args, minSize)
+	}
+
+	order := "size DESC"
+	switch q.Get("sort") {
+	case "time":
+		order = "mod_time DESC"
+	case "name":
+		order = "name COLLATE NOCASE ASC"
+	}
+	if strings.EqualFold(q.Get("order"), "asc") {
+		switch {
+		case strings.HasPrefix(order, "size"):
+			order = "size ASC"
+		case strings.HasPrefix(order, "mod_time"):
+			order = "mod_time ASC"
+		default:
+			order = "name COLLATE NOCASE DESC"
+		}
+	}
+
+	// 聚合:筛选后的总数与合计占用(不受分页影响)。
+	var total int
+	var totalSize int64
+	if err := s.index.db.QueryRow(
+		`SELECT COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE `+where, args...,
+	).Scan(&total, &totalSize); err != nil {
+		writeErr(w, 500, "查询失败: "+err.Error())
+		return
+	}
+
+	pageArgs := append(append([]any{}, args...), limit, offset)
 	rows, err := s.index.db.Query(
 		`SELECT lib_id,path,name,size,mod_time,kind FROM files WHERE `+where+
-			` ORDER BY size DESC LIMIT ?`, args...)
+			` ORDER BY `+order+` LIMIT ? OFFSET ?`, pageArgs...)
 	if err != nil {
 		writeErr(w, 500, "查询失败: "+err.Error())
 		return
@@ -163,14 +214,13 @@ func (s *Server) handleStorageLarge(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "查询失败: "+err.Error())
 		return
 	}
-	var totalSize int64
-	for _, it := range items {
-		totalSize += it.Size
-	}
 	writeJSON(w, 200, map[string]any{
 		"items":     items,
 		"count":     len(items),
+		"total":     total,
 		"totalSize": totalSize,
+		"limit":     limit,
+		"offset":    offset,
 	})
 }
 
@@ -181,8 +231,9 @@ func (s *Server) handleStorageDupScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Lib       string `json:"lib"`
-		MinSizeMB int    `json:"minSizeMB"`
+		Lib       string   `json:"lib"`
+		MinSizeMB int      `json:"minSizeMB"`
+		Exclude   []string `json:"exclude"`
 	}
 	// body 可空;解析错误时用默认值。
 	_ = readJSON(r, &req)
@@ -213,7 +264,7 @@ func (s *Server) handleStorageDupScan(w http.ResponseWriter, r *http.Request) {
 	s.dup.wastedBytes = 0
 	s.dup.mu.Unlock()
 
-	go s.runDupScan(req.Lib, minSize)
+	go s.runDupScan(req.Lib, minSize, req.Exclude)
 	writeJSON(w, 200, map[string]bool{"started": true})
 }
 
@@ -239,7 +290,8 @@ func (s *Server) handleStorageDupStatus(w http.ResponseWriter, r *http.Request) 
 }
 
 // runDupScan 执行一次后台重复扫描:按大小分组 → 抽样哈希 → 合并最终组。
-func (s *Server) runDupScan(libID string, minSize int64) {
+// exclude 是虚拟路径前缀列表,命中这些目录(含子目录)的文件不参与扫描。
+func (s *Server) runDupScan(libID string, minSize int64, exclude []string) {
 	defer func() {
 		s.dup.mu.Lock()
 		s.dup.scanning = false
@@ -257,6 +309,17 @@ func (s *Server) runDupScan(libID string, minSize int64) {
 		args = append(args, libID)
 		inner += " AND lib_id = ?"
 		iargs = append(iargs, libID)
+	}
+	// 排除目录:按虚拟路径前缀过滤(如 /lib1/tmp 排除其全部子文件)。
+	for _, ex := range exclude {
+		ex = strings.TrimSuffix(strings.ReplaceAll(strings.TrimSpace(ex), "\\", "/"), "/")
+		if ex == "" {
+			continue
+		}
+		base += " AND path NOT LIKE ? ESCAPE '\\'"
+		args = append(args, likeEscape(ex)+"/%")
+		inner += " AND path NOT LIKE ? ESCAPE '\\'"
+		iargs = append(iargs, likeEscape(ex)+"/%")
 	}
 	query := `SELECT lib_id,path,name,size,mod_time,kind FROM files WHERE ` + base +
 		` AND size IN (` + inner + ` GROUP BY size HAVING COUNT(*) >= 2) ORDER BY size DESC`
