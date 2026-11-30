@@ -20,7 +20,8 @@ import (
 // ============================================================
 
 // rewriteVaultNameInPlace 只改写容器 header 里的显示名,数据区原样保留。
-// 返回 false 表示该容器的数据区起点不是固定预留区,需要整文件重写。
+// 返回 false 表示该容器头部区放不下新显示名(例如旧版 512 字节头部区遇上
+// 长中文名),需要整文件重写。
 func rewriteVaultNameInPlace(mk []byte, abs, display string) (bool, error) {
 	f, err := os.OpenFile(abs, os.O_RDWR, 0)
 	if err != nil {
@@ -31,16 +32,17 @@ func rewriteVaultNameInPlace(mk []byte, abs, display string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if dataStart != lvaultHeaderReserve {
-		return false, nil
-	}
 	enc, nonce, serr := sealVaultName(mk, display)
 	if serr != nil {
 		return true, serr
 	}
 	h.Name = enc
 	h.NameNonce = nonce
-	if _, werr := writeLvaultHeaderFixed(f, h); werr != nil {
+	// 新名字放不进原头部区时退回整文件重写,绝不能用更大的预留区覆盖密文。
+	if ferr := lvaultHeaderFits(h, dataStart); ferr != nil {
+		return false, nil
+	}
+	if _, werr := writeLvaultHeaderFixed(f, h, dataStart); werr != nil {
 		return true, werr
 	}
 	return true, nil

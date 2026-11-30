@@ -1,6 +1,6 @@
 # LinNasPro 架构说明
 
-> 更新：2026-11-29。当前版本：Windows 服务端 1.8.7；Android 1.8.17（versionCode 26，包名 com.linnaspro.app）；Web 管理端 1.1.0（Vue 3 版，已切换为内嵌 UI）。
+> 更新：2026-11-30。当前版本：Windows 服务端 1.12.6；Android 1.8.31（versionCode 40，包名 com.linnaspro.app）；Web 管理端 1.5.1（Vue 3 版，已切换为内嵌 UI）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**，在原版 Go 服务端 + Kotlin 客户端基础上持续完善并重写 Web 管理端。
 > 本文描述**现状**；里程碑与版本演进见 [PLAN.md](../PLAN.md)，后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 
@@ -21,6 +21,7 @@
          ├─ 内嵌 Web UI（//go:embed ui）
          ├─ REST API（/api/*）+ 分享页（/s/{id}）+ 配对页（/pair）+ WebDAV（/dav/<lib>/）
          ├─ SQLite 索引（index.db，WAL）
+         ├─ 对话空间（space.db + space/files/，独立于索引）
          ├─ 缩略图 / 转码缓存（thumbs/、transcode/）
          └─ mDNS 广播 + UDP 52781 发现
                 |
@@ -46,9 +47,13 @@
 | `api.go` | 路由注册、中间件链、`Server` 结构、通用处理器 |
 | `security.go` | 用户 / 会话（pbkdf2 120000 轮）、自动锁定、角色 `authorize`、审计日志、分享链接与分享页 |
 | `index.go` / `api_index.go` | SQLite 索引（全量扫描、`UpdatePaths` 增量、`ReconcileAll` 对账）、搜索 / 媒体查询 |
-| `upload.go` | 分块上传（5 MiB）会话、断点续传、偏移 / 声明大小校验、冲突 / 回滚 |
+| `upload.go` | 分块上传（16 MiB）会话、断点续传、常驻 `.part` 句柄、偏移 / 声明大小校验、冲突 / 回滚 |
 | `media.go` / `subtitle.go` / `transcode.go` / `info.go` | 缩略图抽帧；字幕列表 / 转 WebVTT；ffmpeg 按需转码与缓存；ffprobe 详情 |
-| `vault.go` | 隐私保险箱（隐藏目录 + 密码，非加密；导入 / 导出 / 浏览 / 播放） |
+| `vault*.go` | 隐私保险箱：`.lvault` AES-256-GCM 容器（64KB 分块 / 信封密钥 / 文件名加密 / Range 解密）、旧数据接管、导入导出后台任务（`vault_tasks.json`）、缩略图内存解密 |
+| `space.go` | 对话空间：同账号 Web/Android 收件箱，文字与附件、`seq` 游标分页、设备来源与别名、按账号 / 设备已读游标与未读统计、配额与单文件限制、保留期及账号内清理、孤立附件 24h 回收；`space.db` + `space/files/` |
+| `zip_extract.go` | ZIP 只读预览与安全解压（路径穿越 / 设备名 / 压缩炸弹防护，后台任务与取消） |
+| `collections.go` | 合集：跨库文件/文件夹条目、按账号保存、媒体解析时绕过 MediaHide |
+| `routes.go` / `logrotate.go` / `thumbsched.go` / `iolimit.go` | 集中路由表与鉴权一致性校验、10MB×3 日志轮转、缩略图调度（单飞 / 失败缓存）、后台 IO 限流 |
 | `trash.go` | 回收站（`.linNasTrash` + `.meta`，恢复 / 彻底删除 / 清空 / 按天清理 / 缩略图） |
 | `fsops.go` / `size.go` / `disks.go` | 目录选择器 / 盘符枚举、移动 / 复制 / 改名 / 删除、目录递归大小、磁盘剩余 |
 | `analysis.go` | 存储空间分析：概览、大文件 Top N、重复文件候选（后台抽样哈希，人工确认后删除） |
@@ -67,18 +72,19 @@
 | `mdns.go` / `pair.go` | mDNS 广播 `_linnaspro._tcp.`、UDP 52781 发现 / 广播、配对 JSON / 二维码 / 配对页 |
 | `tailscale.go` / `hotspot.go` | Tailscale 状态与 serve；Windows 移动热点（WinRT）辅助未同网时配对 |
 | `autostart.go` / `tray*.go` | 开机自启、系统托盘（Windows / 其它平台构建变体） |
-| `housekeeping.go` | 周期维护：回收站按天清理、转码缓存淘汰、过期保险箱会话 |
+| `housekeeping.go` | 周期维护：回收站按天清理、转码缓存淘汰、过期保险箱会话、对话空间孤立附件与全账号保留期清理 |
 | `app_update.go` | `GET /api/app/version`、`GET /api/app/apk`（来源 `release/android-version.json` 与 APK，防穿越） |
 | `settings.go` / `devices.go` / `util.go` / `icon_windows.go` | 设置读写、设备记录、工具、Windows 图标 |
 
 ### 3.2 API 概览（`/api/*`，`?token=` 或 `X-Token` 鉴权）
 
-- 文件：`ls`、`raw`、`stream`、`thumb`、`upload/{init,chunk,complete,abort,status}`、`mkdir`、`rename`、`move`、`copy`、`delete`、`zip`、`size`、`info`
-- 媒体 / 索引：`search`、`search/content`、`content/status`、`media`、`index/status`、`index/refresh`、`reindex`、`subtitle`、`subtitle/content`
+- 文件：`ls`、`raw`、`stream`、`thumb`、`upload/{init,chunk,complete,abort,status}`、`mkdir`、`rename`、`move`、`copy`、`delete`、`zip`、`zip/list`、`zip/extract`、`size`、`info`
+- 媒体 / 索引：`search`（`type=file|dir|all`）、`search/content`、`content/status`、`media`、`index/status`、`index/refresh`、`reindex`、`subtitle`、`subtitle/content`
+- 合集 / 对话空间：`collections`（CRUD + entries + media）、`space/messages`、`space/messages/delete`、`space/attachment`、`space/attachments/save`、`space/upload/init`、`space/status`、`space/read`、`space/cleanup`
 - 自动整理：`organize/rules`（GET/POST/PUT/DELETE）、`organize/preview`、`organize/run`、`organize/undo`、`organize/status`、`organize/cancel`、`organize/jobs`（全部 admin only；规则存 `organize.json`，作业 `organize/jobs.json`，日志 `organize/journal-<jobID>.jsonl`）
 - 存储库 / 磁盘：`libs`（GET / POST / DELETE / update / media-hide）、`fs/dirs`、`disks`
-- 安全 / 账号：`auth/{login,logout,me,status,sessions,revoke}`、`users`（+password / update）、`audit`、`devices`、`shares`、`share/{id}`、`share/{id}/raw`
-- 保险箱：`vault/{status,setup,unlock,lock,ls,raw,upload,delete,mkdir,import,export,改密}`
+- 安全 / 账号：`auth/{login,logout,me,status,sessions,revoke}`、`users`（+password / update）、`audit`、`devices`（+update / kick）、`shares`、`share/{id}`、`share/{id}/raw`、`backup/prefs`
+- 保险箱：`vault/{status,setup,unlock,lock,ls,raw,upload,delete,mkdir,import,export,rename,move,copy,info,zip,tasks,task,改密}`
 - 回收站：`trash`、`trash/{restore,delete,empty,thumb}`
 - 其它：`health`、`settings`、`pair`、`pair/qr`、`qr`、`remote`、`remote/serve`、`hotspot`、`autostart`、`app/version`、`app/apk`、`wol`、`wol/send`、`maintenance/cleanup`、`system/open`、`overview`、`playback`、`playback/recent`、`storage/{summary,large,duplicates,duplicates/scan,trend}`、`disks/health`（可 `?lib=` 按存储库过滤）、`alerts`、`alerts/ack`、`storage/patrol/{start,status,cancel,last}`
 - 非 `/api`：`/pair`（配对页）、`/s/{id}`（分享页）、`/dav/<lib>/`（WebDAV）、`/ui/`（管理端）
@@ -88,7 +94,7 @@
 - 无用户且无全局口令：局域网开放（原单用户模式）。
 - 设了全局访问口令：视为 `admin`。
 - 创建用户后进入多用户模式，需登录拿会话 token；会话闲置超 `idleLockMinutes`（默认 30）视为自动锁定。
-- 角色：`admin` 全通；`user` 可读写文件但不能改 settings / libs / users / audit 等；`viewer` 只读（保险箱解锁 / 上锁除外）。
+- 角色：`admin` 全通；`user` 可读写文件但不能改 settings / libs / users / audit 等；`viewer` 只读（保险箱解锁 / 上锁、上报本人当前设备的对话已读游标除外）。
 - 登录防爆破：按「用户名 + IP」计失败，连续 5 次锁定 30s 起、指数退避封顶 15min，返回 `429` + 剩余秒数并入审计。
 
 ## 4. Android 客户端（Kotlin）
@@ -108,6 +114,7 @@
 | 传输 / 离线 | `upload/UploadService.kt`、`transfer/TransferService.kt`、`TransferStore.kt`、`Downloads.kt`、`OfflineDownloader.kt`、`OfflineDownloadProtocol.kt`、`OfflineStore.kt` |
 | 保险箱 / 安全 | `VaultActivity.kt`、`BiometricGate.kt`（BiometricPrompt / FingerprintManager + Keystore AES/GCM） |
 | 管理页 | `SessionsActivity.kt`、`UserAdminActivity.kt`、`MaintenanceActivity.kt`、`LibraryAdminActivity.kt`、`WolActivity.kt`、`SharesActivity.kt`、`TrashActivity.kt`、`AuditActivity.kt`、`VersionCheckActivity.kt` |
+| 对话空间 | `SpaceActivity.kt`（消息 / 附件同步、按设备已读上报、用量与策略查看、二次确认清理）；`MainActivity.kt` 设置入口未读角标与前台节流刷新 |
 | 偏好 / 主题 | `ThemeStore.kt`、`ThemeColors.kt`、`FavoritesStore.kt` |
 | 备份 | `backup/PhotoBackup.kt`（WorkManager 相册增量备份） |
 | 单测 | `app/src/test/java/com/linnaspro/app/`（如 `FileFiltersTest`、`OfflineDownloadProtocol` 等） |
@@ -120,10 +127,10 @@ Web 管理端已于 2026-11-28 完成 Vue 3 重构切换(P0~P5),**旧版原生 J
 
 - 技术栈:Vue 3 + Vite 7 + TypeScript + Vue Router(**hash 模式**,兼容旧 `#remote` 深链)+ Pinia;自研组件库(LnBtn/LnCard/LnModal/LnDrawer 等,不引第三方 UI 库)。
 - **设计 token 与 Android 端同源**:`web/src/styles/tokens.css` 语义层色值逐字取自 `android/app/src/main/res/values/colors.xml` 六主题(墨蓝/墨绿/琥珀深色,青瓷/云白/暖沙浅色)+ 跟随系统;字号/间距/圆角/扁平无阴影规范照搬 DESIGN.md。
-- 结构:`src/api/`(fetch 封装,**`X-Token` 头鉴权**,修复旧版 token 进 URL)、`src/stores/`(auth/ui/app/toast/upload/browse/player/vault/music)、`src/lib/`(uploader 分块上传引擎、speedmeter、playerKit 进度策略、charts SVG 图表、format、icons)、`src/components/`(ui 组件库、layout 壳、upload 面板、settings 弹窗)、`src/features/`(14 个视图)。
+- 结构:`src/api/`(fetch 封装,**`X-Token` 头鉴权**,修复旧版 token 进 URL)、`src/stores/`(app/auth/browse/collection/music/player/toast/ui/upload/vault 10 个 Pinia store)、`src/lib/`(uploader 分块上传引擎、speedmeter、playerKit 进度策略、charts SVG 图表、format、icons)、`src/components/`(ui 组件库、layout 壳、upload 面板、settings 弹窗)、`src/features/`(18 个功能视图)。
 - 构建:`npm run build:embed` 输出到 `server/ui/dist`(Vite `base: '/ui/'`),再 `go build` 内嵌;开发期 `npm run dev` 经代理对接运行中的服务端。`/ui/` 缓存策略:`assets/`(内容哈希)immutable 长缓存,`index.html` no-cache(`api.go` `uiCacheHeaders`)。
-- 功能:总览仪表盘、文件浏览(多选/拖拽/分块上传管理器/Zip)、媒体库、视频播放器(断点续播/字幕/倍速/PiP)、音乐页(收藏/三态循环/睡眠定时/迷你播放器)、全局搜索(文件名+正文)、回收站、保险箱、分享管理、存储空间分析(趋势/磁盘健康/巡检/重复文件/自动整理)、设备、远程访问、手机连接、操作日志、系统设置(含用户管理)、活跃会话。
-- 质量门:Vitest 42 单测(`npm run test`)、vue-tsc 类型检查 + 构建(`npm run build`)、`scripts/e2e/smoke.mjs` 浏览器冒烟(4 场景)、CI `web-build` 任务。
+- 功能:总览仪表盘、文件浏览(多选/拖拽/16MB 分块上传管理器/Zip 打包与预览解压)、媒体库与合集、视频播放器(断点续播/字幕/倍速/PiP/可拖动浮窗)、音乐页(收藏/三态循环/睡眠定时/迷你播放器)、全局搜索(文件名/文件夹/正文 FTS5)、回收站、保险箱(站内播放/看图)、分享管理、存储空间七页签、设备(改名/禁止/踢下线)、远程访问、手机连接、操作日志、系统设置(含用户管理)、活跃会话、对话空间（按设备已读、侧栏 / 抽屉未读角标、用量与策略设置、当前账号确认清理）。
+- 质量门:Vitest 95 单测(`npm run test`)、vue-tsc 类型检查 + 构建(`npm run build`)、`scripts/e2e/smoke.mjs` 浏览器冒烟(4 场景)、CI `web-build`(含 `build:embed`) 任务。
 
 ### 5.2 旧版(已退役,仅供历史参考)
 
@@ -132,10 +139,11 @@ Web 管理端已于 2026-11-28 完成 Vue 3 重构切换(P0~P5),**旧版原生 J
 ## 6. 数据与存储
 
 - **数据目录** `server/linnas-data/`（`LINNAS_DATA` 可覆盖）：
-  - `config.json`：端口、库列表、口令、`idleLockMinutes`、`trashRetentionDays`、`transcodeCacheMB`、`indexRefreshSeconds`、`wolHosts`。
+  - `config.json`：端口、库列表、口令、`idleLockMinutes`、`trashRetentionDays`、`transcodeCacheMB`、`indexRefreshSeconds`、`wolHosts`，以及对话空间 `spaceQuotaMB` / `spaceMaxFileMB` / `spaceRetentionDays`。
   - `users.json`、`shares.json`、`audit.log`（≤5000 条，启动读入）。
   - `index.db`（SQLite，WAL；伴随 `-wal/-shm`）；`thumbs/`、`transcode/`。
-  - 备份仅覆盖以上应用数据；媒体文件、保险箱文件（存储库内 `.linNasVault`）需另行备份，见 [DATA_BACKUP.md](../DATA_BACKUP.md)。
+  - `space.db`（消息、附件元数据与按账号 / 设备已读游标，WAL/SHM）与 `space/files/`（附件实体）；数据库及附件均纳入应用状态备份恢复。
+  - 备份覆盖应用数据与对话空间；媒体文件、保险箱文件（存储库内 `.linNasVault`）需另行备份，见 [DATA_BACKUP.md](../DATA_BACKUP.md)。
 - **存储库 `Library`**：`ID`（`lib1`…）、`Name`、`Path`（绝对路径）、`ReadOnly`、`Enabled`、`Exclude`（完全隐藏且不索引）、`MediaHide`（仍索引 / 可访问，仅不在媒体库展示）。
 - **索引表** `files(lib_id, path, parent, name, is_dir, size, mod_time, kind)`；全量扫描约 24.5 万文件 ~75s；启动 6 小时内不重扫。
 - **辅助表** `storage_snapshots(lib_id, ts, bytes, files)`（按小时容量快照，趋势用，保留 400 天）；`file_sig(lib_id, path, size, mod_time, sig, sig_at)`（巡检签名基线，`sig` 带 `quick:`/`deep:` 前缀）；`content(lib_id, path, mtime, size, text, indexed_at, PRIMARY KEY(lib_id, path))` 与 `content_meta(k, v)`（正文索引与抽取批次统计）。自动整理的规则与作业为独立 JSON 文件而非 SQLite 表：`organize.json`（规则）、`organize/jobs.json`（最近 50 个作业）、`organize/journal-<jobID>.jsonl`（逐条移动日志，撤销依据）。

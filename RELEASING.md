@@ -7,7 +7,7 @@
 | 组件 | 当前版本 | 版本号维护位置 |
 |---|---:|---|
 | Windows 服务端 | 1.12.6 | `server/config.go`（`Version`） |
-| Android 客户端 | 1.8.30，`versionCode` 为 39 | `android/app/build.gradle.kts` |
+| Android 客户端 | 1.8.31，`versionCode` 为 40 | `android/app/build.gradle.kts` |
 | Web 管理端 | 1.5.1（Vue 3 版，已切换为内嵌 UI） | `web/package.json` |
 
 发布前先更新对应组件的版本号。每次发布新的 Android APK 时，`versionCode` 必须递增。请同步更新对应组件的 README 和 `PLAN.md`；各组件版本号互不关联，不要根据其中一个推算另一个。
@@ -150,15 +150,15 @@ cd android
 # 生成 keystore 的 Base64
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\keys\linnas-release.jks")) | Set-Clipboard
 
-git tag v1.8.12
-git push origin v1.8.12
+git tag v1.12.6
+git push origin v1.12.6
 ```
 
 ## 验证与分发
 
 - 确认服务端启动信息或 `/api/health` 返回预期版本。
 - 在测试设备上安装 APK，确认能连接服务端并完成登录。
-- GitHub Actions 会运行 Go 测试、`go test -race`、`go vet`、Windows 服务端构建及 Android debug 构建；发布前仍需在目标 Windows 环境做一次手动启动与 WebDAV 客户端验证。
+- GitHub Actions 会运行 Go 测试、`go test -race`、`go vet`、Windows 服务端构建、Android 单测 / 构建及 Web 构建；发布前仍需在目标 Windows 环境做一次手动启动与 WebDAV 客户端验证。
 - 对照产物与校验和文件，例如：
 
   ```powershell

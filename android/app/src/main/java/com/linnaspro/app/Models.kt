@@ -141,6 +141,32 @@ data class SpaceListResp(
     val latest: Long,
 )
 
+/** GET /api/space/status:本机未读 + 当前账号容量。 */
+data class SpaceStatus(
+    val latest: Long,
+    val readSeq: Long,
+    val unread: Long,
+    val messageCount: Long,
+    val attachmentBytes: Long,
+    val quotaBytes: Long,
+    val maxFileBytes: Long,
+    val retentionDays: Int,
+)
+
+data class SpaceCleanupResp(
+    val deletedMessages: Long,
+    val deletedAttachments: Long,
+    val freedBytes: Long,
+    val status: SpaceStatus,
+)
+
+/** 未读入口角标;0 / 非法值隐藏,超过 99 显示 99+。 */
+fun spaceUnreadBadge(unread: Long): String = when {
+    unread <= 0 -> ""
+    unread > 99 -> "99+"
+    else -> unread.toString()
+}
+
 // ---------- M7 多用户 / 回收站 / 分享 ----------
 
 /** 登录响应(/api/auth/login)。 */

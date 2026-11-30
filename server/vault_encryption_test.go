@@ -581,6 +581,33 @@ func TestVaultSealsDisplayName(t *testing.T) {
 	}
 }
 
+// TestVaultMigrationSkipsTruncatedContainer 名字像 .lvault 但 magic 不对的
+// 文件是旧版导入中断的残片(头部从未写入、无法解密),不能被当成明文再加密。
+func TestVaultMigrationSkipsTruncatedContainer(t *testing.T) {
+	s := newVaultTestServer(t)
+	if err := os.MkdirAll(s.vaultDir(), 0o755); err != nil {
+		t.Fatalf("mkdir vault: %v", err)
+	}
+	truncated := filepath.Join(s.vaultDir(), "0123456789abcdef0123456789abcdef"+vaultExt)
+	if err := os.WriteFile(truncated, make([]byte, 4096), 0o600); err != nil {
+		t.Fatalf("write truncated fragment: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(s.vaultDir(), "plain.mp4"), []byte("real plaintext"), 0o644); err != nil {
+		t.Fatalf("write plaintext: %v", err)
+	}
+	m, err := s.scanVaultMigration(testMasterKey(t))
+	if err != nil {
+		t.Fatalf("scanVaultMigration: %v", err)
+	}
+	if len(m.files) != 1 || m.files[0].display != "plain.mp4" {
+		t.Fatalf("migration files = %+v, want only plain.mp4", m.files)
+	}
+	// 残片必须原样保留,交给用户确认处理。
+	if _, err := os.Stat(truncated); err != nil {
+		t.Fatalf("truncated fragment should be kept: %v", err)
+	}
+}
+
 // TestVaultMigration 覆盖旧明文文件 + 旧格式容器的迁移(干跑 + 确认执行)。
 func TestVaultMigration(t *testing.T) {
 	s := newVaultTestServer(t)

@@ -219,6 +219,9 @@ var apiRoutes = []apiRoute{
 	// 对话空间:同一账号的 Web 与 Android 之间的私人收件箱
 	{http.MethodGet, "/api/space/messages", accessUser, (*Server).handleSpaceMessages},
 	{http.MethodPost, "/api/space/messages", accessUser, (*Server).handleSpaceSend},
+	{http.MethodGet, "/api/space/status", accessUser, (*Server).handleSpaceStatus},
+	{http.MethodPost, "/api/space/read", accessUser, (*Server).handleSpaceRead},
+	{http.MethodPost, "/api/space/cleanup", accessUser, (*Server).handleSpaceCleanup},
 	{http.MethodPost, "/api/space/messages/delete", accessUser, (*Server).handleSpaceDelete},
 	{http.MethodGet, "/api/space/attachment", accessUser, (*Server).handleSpaceAttachment},
 	{http.MethodPost, "/api/space/attachments/save", accessUser, (*Server).handleSpaceAttachmentSave},

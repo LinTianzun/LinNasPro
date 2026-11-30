@@ -38,6 +38,37 @@ export interface SpaceListParams {
   limit?: number
 }
 
+export interface SpaceStatus {
+  latest: number
+  readSeq: number
+  unread: number
+  messageCount: number
+  attachmentBytes: number
+  quotaBytes: number
+  maxFileBytes: number
+  retentionDays: number
+}
+
+export function getSpaceStatus(): Promise<SpaceStatus> {
+  return api('/api/space/status')
+}
+
+export function markSpaceRead(seq: number): Promise<SpaceStatus> {
+  return api('/api/space/read', { method: 'POST', body: { seq } })
+}
+
+export interface SpaceCleanupResult {
+  ok: boolean
+  deletedMessages: number
+  deletedAttachments: number
+  freedBytes: number
+  status: SpaceStatus
+}
+
+export function cleanupSpace(all = true): Promise<SpaceCleanupResult> {
+  return api('/api/space/cleanup', { method: 'POST', body: { all } })
+}
+
 /** 按游标拉取消息;after 用于增量补齐,before 用于向前翻历史。 */
 export function listSpaceMessages(params: SpaceListParams = {}): Promise<SpaceListResult> {
   const q = new URLSearchParams()

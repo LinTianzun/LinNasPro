@@ -22,6 +22,12 @@ export function maxSeq(messages: SpaceMessage[]): number {
   return max
 }
 
+/** 导航角标最多显示 99+,非法值与 0 不显示。 */
+export function unreadBadge(count: number): string {
+  if (!Number.isFinite(count) || count <= 0) return ''
+  return count > 99 ? '99+' : String(Math.floor(count))
+}
+
 /** 附件是否按图片内联展示。 */
 export function isImageAttachment(a: SpaceAttachment): boolean {
   return a.mime.toLowerCase().startsWith('image/')

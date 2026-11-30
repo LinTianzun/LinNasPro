@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SpaceAttachment, SpaceMessage } from '@/api/modules/space'
-import { isImageAttachment, isMine, maxSeq, mergeMessages, newClientId, sourceLabel } from './space'
+import { isImageAttachment, isMine, maxSeq, mergeMessages, newClientId, sourceLabel, unreadBadge } from './space'
 
 function msg(seq: number, text = ''): SpaceMessage {
   return { seq, kind: 'text', text, sender: '', created: seq }
@@ -28,6 +28,16 @@ describe('maxSeq', () => {
   it('返回最大序号,空列表为 0', () => {
     expect(maxSeq([])).toBe(0)
     expect(maxSeq([msg(3), msg(9), msg(5)])).toBe(9)
+  })
+})
+
+describe('unreadBadge', () => {
+  it('限制两位以上角标并隐藏空值', () => {
+    expect(unreadBadge(0)).toBe('')
+    expect(unreadBadge(8)).toBe('8')
+    expect(unreadBadge(99)).toBe('99')
+    expect(unreadBadge(100)).toBe('99+')
+    expect(unreadBadge(Number.NaN)).toBe('')
   })
 })
 

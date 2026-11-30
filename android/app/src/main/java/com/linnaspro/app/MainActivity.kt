@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.text.Editable
@@ -155,6 +156,9 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var setServerVersion: TextView
     private lateinit var setAppVersion: TextView
     private lateinit var setDownloadDir: TextView
+    private lateinit var spaceBadge: TextView
+    private var lastSpaceStatusAt = -10000L
+    private var spaceStatusRunning = false
 
     private val handler = Handler(Looper.getMainLooper())
     // v1.8.1 传输页:复用行视图(此前每秒重建整页 → 进度条反复从 0 动画,看起来在闪烁)
@@ -162,6 +166,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private val poller = object : Runnable {
         override fun run() {
             if (currentTab == R.id.tab_transfers) transferTab.refresh()
+            if (SystemClock.elapsedRealtime() - lastSpaceStatusAt >= 10000) refreshSpaceUnread()
             handler.postDelayed(this, 1000)
         }
     }
@@ -362,6 +367,25 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
     }
     override fun onPause() { super.onPause(); handler.removeCallbacks(poller) }
+
+    /** 前台每 10 秒刷新设置页对话入口角标;旧服务端或离线时静默保留现状。 */
+    private fun refreshSpaceUnread() {
+        if (ServerConfig.baseUrl.isBlank() || spaceStatusRunning || !::spaceBadge.isInitialized) return
+        lastSpaceStatusAt = SystemClock.elapsedRealtime()
+        spaceStatusRunning = true
+        lifecycleScope.launch {
+            try {
+                val status = withContext(Dispatchers.IO) { client.spaceStatus() }
+                val badge = spaceUnreadBadge(status.unread)
+                spaceBadge.text = badge
+                spaceBadge.visibility = if (badge.isEmpty()) View.GONE else View.VISIBLE
+            } catch (_: Exception) {
+                // 未读只是辅助提示,不能影响文件与设置主页。
+            } finally {
+                spaceStatusRunning = false
+            }
+        }
+    }
 
     // ---------- 导航 ----------
 
@@ -1424,6 +1448,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         findViewById<View>(R.id.btnSpace).setOnClickListener {
             SpaceActivity.start(this)
+        }
+        spaceBadge = findViewById(R.id.spaceBadge)
+        spaceBadge.background = GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(ThemeColors.color(this@MainActivity, R.attr.lDanger))
         }
         findViewById<View>(R.id.btnTrash).setOnClickListener {
             startActivity(Intent(this, TrashActivity::class.java))

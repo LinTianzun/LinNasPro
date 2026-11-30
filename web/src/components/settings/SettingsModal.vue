@@ -13,14 +13,18 @@ import {
 } from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
+import { cleanupSpace, getSpaceStatus, type SpaceStatus } from '@/api/modules/space'
+import { fmtSize } from '@/lib/format'
 import { SIZE_META, useUiStore, type UiSize } from '@/stores/ui'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ 'update:open': [v: boolean] }>()
 
 const auth = useAuthStore()
+const app = useAppStore()
 const ui = useUiStore()
-const TABS = ['常规', '网络唤醒', '维护', '系统信息', ...(auth.isAdmin ? (['用户'] as const) : [])]
+const TABS = ['常规', '网络唤醒', '对话空间', '维护', '系统信息', ...(auth.isAdmin ? (['用户'] as const) : [])]
 const tab = ref<(typeof TABS)[number]>('常规')
 
 const info = ref<SettingsInfo | null>(null)
@@ -32,6 +36,11 @@ const cacheMB = ref(2048)
 const refreshSec = ref(600)
 const warnPct = ref(10)
 const critPct = ref(3)
+const spaceQuotaMB = ref(10240)
+const spaceMaxFileMB = ref(5120)
+const spaceRetentionDays = ref(0)
+const spaceState = ref<SpaceStatus | null>(null)
+const spaceCleaning = ref(false)
 const saving = ref(false)
 
 const hosts = ref<WolHost[]>([])
@@ -53,9 +62,13 @@ watch(
       refreshSec.value = s.indexRefreshSeconds
       warnPct.value = s.spaceWarnPercent
       critPct.value = s.spaceCriticalPercent
+      spaceQuotaMB.value = s.spaceQuotaMB ?? 10240
+      spaceMaxFileMB.value = s.spaceMaxFileMB ?? 5120
+      spaceRetentionDays.value = s.spaceRetentionDays ?? 0
       token.value = ''
-      const w = await wolList()
+      const [w, space] = await Promise.all([wolList(), getSpaceStatus().catch(() => null)])
       hosts.value = w.hosts
+      spaceState.value = space
     } catch (e) {
       toast(e instanceof Error ? e.message : '读取设置失败', 'err')
     }
@@ -71,6 +84,9 @@ const dirty = computed(() =>
     refreshSec.value !== info.value.indexRefreshSeconds ||
     warnPct.value !== info.value.spaceWarnPercent ||
     critPct.value !== info.value.spaceCriticalPercent ||
+    spaceQuotaMB.value !== (info.value.spaceQuotaMB ?? 10240) ||
+    spaceMaxFileMB.value !== (info.value.spaceMaxFileMB ?? 5120) ||
+    spaceRetentionDays.value !== (info.value.spaceRetentionDays ?? 0) ||
     token.value !== ''),
 )
 
@@ -85,12 +101,16 @@ async function save() {
       indexRefreshSeconds: refreshSec.value,
       spaceWarnPercent: warnPct.value,
       spaceCriticalPercent: critPct.value,
+      spaceQuotaMB: spaceQuotaMB.value,
+      spaceMaxFileMB: spaceMaxFileMB.value,
+      spaceRetentionDays: spaceRetentionDays.value,
     }
     if (token.value.trim()) patch.token = token.value.trim()
     await settingsUpdate(patch)
     toast('设置已保存(口令修改立即生效)', 'ok')
     token.value = ''
     info.value = await settingsInfo()
+    spaceState.value = await getSpaceStatus().catch(() => null)
   } catch (e) {
     toast(e instanceof Error ? e.message : '保存失败', 'err')
   } finally {
@@ -138,6 +158,22 @@ async function cleanup() {
     toast('维护清理已完成', 'ok')
   } catch (e) {
     toast(e instanceof Error ? e.message : '执行失败', 'err')
+  }
+}
+
+async function cleanupConversation() {
+  if (spaceCleaning.value) return
+  if (!confirm('永久删除当前账号的全部对话消息和附件?此操作不进入回收站,且无法撤销。')) return
+  spaceCleaning.value = true
+  try {
+    const result = await cleanupSpace(true)
+    spaceState.value = result.status
+    app.spaceUnread = result.status.unread
+    toast(`已删除 ${result.deletedMessages} 条消息,释放 ${fmtSize(result.freedBytes)}`, 'ok')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '清理对话空间失败', 'err')
+  } finally {
+    spaceCleaning.value = false
   }
 }
 
@@ -216,6 +252,38 @@ function setSize(s: UiSize) {
         <LnField label="名称"><LnInput v-model="wolName" placeholder="例如:台式机" /></LnField>
         <LnField label="MAC 地址"><LnInput v-model="wolMac" placeholder="aa:bb:cc:dd:ee:ff" @enter="addWol" /></LnField>
         <LnBtn variant="tonal" size="sm" icon="plus" @click="addWol">添加</LnBtn>
+      </div>
+    </div>
+
+    <!-- 对话空间 -->
+    <div v-else-if="tab === '对话空间'" class="set__form">
+      <template v-if="spaceState">
+        <div class="set__kv"><span>当前账号消息</span><span>{{ spaceState.messageCount.toLocaleString() }} 条</span></div>
+        <div class="set__kv">
+          <span>附件占用 / 配额</span>
+          <span>{{ fmtSize(spaceState.attachmentBytes) }} / {{ fmtSize(spaceState.quotaBytes) }}</span>
+        </div>
+        <div class="set__kv"><span>本机未读</span><span>{{ spaceState.unread }}</span></div>
+      </template>
+      <p v-else class="set__dim">正在读取当前账号的对话占用…</p>
+      <div class="set__grid">
+        <LnField label="每账号附件配额(MB)" hint="包含已发送和待发送附件">
+          <LnInput v-model.number="spaceQuotaMB" :disabled="!auth.isAdmin" />
+        </LnField>
+        <LnField label="单附件上限(MB)" hint="上传初始化与分块都会校验">
+          <LnInput v-model.number="spaceMaxFileMB" :disabled="!auth.isAdmin" />
+        </LnField>
+        <LnField label="消息保留(天)" hint="0 表示不自动删除;到期消息与附件一并清理">
+          <LnInput v-model.number="spaceRetentionDays" :disabled="!auth.isAdmin" />
+        </LnField>
+      </div>
+      <p class="set__dim">保留期由服务端后台执行。手动清空只影响当前登录账号,不影响其他用户。</p>
+      <div class="set__foot">
+        <LnBtn v-if="!auth.isViewer" variant="danger" size="sm" icon="trash" :loading="spaceCleaning" @click="cleanupConversation">
+          清空当前账号对话
+        </LnBtn>
+        <span v-else class="set__dim">只读账号不能清理对话</span>
+        <LnBtn v-if="auth.isAdmin" variant="primary" size="sm" :loading="saving" :disabled="!dirty" @click="save">保存策略</LnBtn>
       </div>
     </div>
 

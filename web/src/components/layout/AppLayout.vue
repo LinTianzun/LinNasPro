@@ -60,6 +60,7 @@ onMounted(() => {
   window.addEventListener('keydown', onKeydown)
   void app.refreshHealth()
   void app.refreshLibs()
+  void app.refreshSpaceUnread()
   app.startPolling()
 })
 onBeforeUnmount(() => {
@@ -75,11 +76,11 @@ onBeforeUnmount(() => {
 
     <div class="shell__body">
       <aside v-if="!isMobile" class="shell__sidebar">
-        <SideNav />
+        <SideNav :space-unread="app.spaceUnread" />
       </aside>
 
       <LnDrawer v-model="drawerOpen" side="left" title="导航">
-        <SideNav :mobile="true" />
+        <SideNav :mobile="true" :space-unread="app.spaceUnread" />
       </LnDrawer>
 
       <main class="shell__main">

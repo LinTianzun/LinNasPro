@@ -16,12 +16,16 @@ $script:LinnasStateFiles = @(
     "index.db",
     "index.db-wal",
     "index.db-shm",
+    "space.db",
+    "space.db-wal",
+    "space.db-shm",
     "linnas.log"
 )
 
 $script:LinnasStatePatterns = @(
     "organize/journal-*.jsonl",
-    "vault/**"
+    "vault/**",
+    "space/files/**"
 )
 
 function Get-LinnasStateFiles {

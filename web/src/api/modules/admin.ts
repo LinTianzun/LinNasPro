@@ -22,6 +22,9 @@ export interface SettingsInfo {
   indexRefreshSeconds: number
   spaceWarnPercent: number
   spaceCriticalPercent: number
+  spaceQuotaMB?: number
+  spaceMaxFileMB?: number
+  spaceRetentionDays?: number
   index: { scanning?: boolean; lastScan?: number; fileCount?: number; stats?: Record<string, unknown> } | null
   vaultExists?: boolean
 }

@@ -1436,6 +1436,34 @@ class LinNasProClient {
         post("/api/space/messages/delete", JSONObject().put("seq", seq).toString())
     }
 
+    private fun JSONObject.toSpaceStatus(): SpaceStatus = SpaceStatus(
+        latest = optLong("latest"),
+        readSeq = optLong("readSeq"),
+        unread = optLong("unread"),
+        messageCount = optLong("messageCount"),
+        attachmentBytes = optLong("attachmentBytes"),
+        quotaBytes = optLong("quotaBytes"),
+        maxFileBytes = optLong("maxFileBytes"),
+        retentionDays = optInt("retentionDays"),
+    )
+
+    fun spaceStatus(): SpaceStatus = JSONObject(get("/api/space/status")).toSpaceStatus()
+
+    fun spaceMarkRead(seq: Long): SpaceStatus = JSONObject(
+        post("/api/space/read", JSONObject().put("seq", seq).toString()),
+    ).toSpaceStatus()
+
+    fun spaceCleanup(all: Boolean = true): SpaceCleanupResp {
+        val o = JSONObject(post("/api/space/cleanup", JSONObject().put("all", all).toString()))
+        return SpaceCleanupResp(
+            deletedMessages = o.optLong("deletedMessages"),
+            deletedAttachments = o.optLong("deletedAttachments"),
+            freedBytes = o.optLong("freedBytes"),
+            status = o.optJSONObject("status")?.toSpaceStatus()
+                ?: throw ApiException("清理完成但未返回空间状态"),
+        )
+    }
+
     /** 附件直链(含 ?token=),可直接交给 Coil / DownloadManager。 */
     fun spaceAttachmentUrl(id: String, download: Boolean = false): String =
         url("/api/space/attachment", buildMap {

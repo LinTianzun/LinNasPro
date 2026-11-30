@@ -9,7 +9,7 @@
 | 组件 | 版本 | 说明 |
 |---|---|---|
 | Windows 服务端 | 1.12.6 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.30（versionCode 39，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Android 客户端 | 1.8.31（versionCode 40，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 1.5.1（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
@@ -23,13 +23,14 @@
 
 ## 测试与 CI
 
-- 服务端：`go vet ./...` 通过；`go test ./...` 本机仍有 2 个既有的 WebDAV 符号链接用例失败（`TestWebDAVHidesVaultReachedThroughSymlink`、`TestWebDAVRejectsBrokenSymlinkWrites`，未改动 `webdav.go`，Windows 符号链接环境相关），其余单测通过；Wave 0 新增权限白名单、审计脱敏、客户端 IP、配置原子写等单测。
-- Android：`:app:testDebugUnitTest` 通过（当前 **103 个 JVM 单测**，含连接 / 文件路径 / 媒体文件夹 / 设置页 / **底部 Tab** 状态机、UA 构造与 Compose 六主题映射）；`:app:assembleDebug` BUILD SUCCESSFUL（镜像 Gradle 8.7 + JDK 21）。
-- Web 管理端：`npm run test`（Vitest）通过（当前 78 个单测：format 8 + speedmeter 4 + uploader 3 + playerKit 11 + charts 10 + csv 3 + files 2 + deviceName 8 + 其它）；`npm run build`（vue-tsc 类型检查 + Vite 构建）通过，主包 gzip 约 49 KB；dev 代理与 Playwright 无头实测：登录页渲染、路由守卫跳转、health 探测（已连接 v1.8.5）均正常。
-- CI：`.github/workflows/ci.yml` 三个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）；Web 端构建将在 P5 切换时接入 CI。
+- 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理与 viewer 权限均有新增用例。
+- Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射与对话空间未读角标）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1 -AndroidOnly` 已产出 1.8.31（versionCode 40）APK、SHA-256 与更新清单。
+- Web 管理端：`npm run test`（Vitest）通过（当前 **95 个单测 / 15 个测试文件**，含对话空间未读角标纯逻辑）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
+- CI：`.github/workflows/ci.yml` 四个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
 
+- 2026-11-30 **对话空间 P0（M38：备份 / 未读 / 容量治理）**：`space.db`、WAL/SHM 与 `space/files/**` 纳入状态清单及备份恢复自测；新增按账号 / 设备已读游标、`/api/space/status|read|cleanup`，Web 与 Android 前台未读角标；默认每账号附件配额 10240 MiB、单文件 5120 MiB、保留期 0 天，初始化 / 逐块 / 完成上传均校验且覆盖未知大小；Web 设置与 Android「管理」提供用量、策略和当前账号确认清理。验证：备份恢复脚本、Go 全量测试 / vet / 构建、Web 95 例与两种构建、Android 单测 / APK 构建及 1.8.31（vc40）发布脚本全部通过。
 - 2026-11-30 **Android 1.8.30（M37：保险箱下载位置）**：新增 `DownloadSaver`，保险箱单文件 / 批量 / 打包 / 「⋯ → 下载」统一保存到设置里选择的下载文件夹（SAF），未选择时存到系统「下载/LinNasPro」（Android 10+ MediaStore；低版本有存储权限写公共目录，否则退回 App 外部下载目录并在提示中写明位置）；不再落到 `Android/data/...` 私有目录。删除确认框补充「保险箱内容永久删除、不进回收站」。验证：`:app:compileDebugKotlin`、`:app:testDebugUnitTest` 通过，`release.ps1 -AndroidOnly` 产出 1.8.30 APK（vc39）。
 - 2026-11-29 **Web 1.5.0（存储空间页完善）**：7 个页签共用工具栏（存储库筛选 / 刷新 / 导出 CSV）并把筛选偏好写入 localStorage；概览改为「库卡 + 使用率条 + `···` 菜单 + 同高添加卡」，磁盘健康摘要限 2 行；趋势支持容量 / 文件数切换、按库图例与悬停数值（新增 `charts.ts:multiAreaChart` + 4 例单测）；大文件支持最小大小 / 类型 / 排序与批量移入回收站（二次确认）、分页；重复文件支持最小大小与排除目录、扫描进度、组内「保留」+ 一键勾选其余；巡检结果可定位 / 下载并展示历史；自动整理支持规则试运行命中数、全部启用 / 停用、作业分页与撤销确认；表格窄屏转卡片。服务端 `/api/storage/large` 增 `kind/minSizeMB/sort/order/offset` 与 `total/totalSize`，重复扫描接受 `exclude` 目录前缀（`analysis_test.go` 增筛选分页用例）；Web 新增 `lib/csv.ts`（3 例）。验证：Vitest 78 例、`npm run build`、`go test ./...`、`build:embed`、`go build` 全绿。
 - 2026-11-29 **服务端 1.12.0 / Web 1.4.4 / Android 1.8.23（M29：阶段 C 服务端加固 + 阶段 D Android 小项）**：C1 优雅关闭 30s + IdleTimeout 120s、10MB×3 日志轮转、recoverPanic、上传会话 24h / 孤立 `.part` 7 天回收、WAL checkpoint + optimize；C2 `/ui/` gzip + ETag + nosniff、缩略图并发 2/单飞/失败缓存 5min、后台 IO 限流；C3 `X-Request-ID` + JSON 访问日志、安全响应头、`lockouts.json` 持久化、health `checks{index,ffmpeg,content,io}`；C4 `routes.go` 126 条路由表 + `route_test.go` 鉴权一致性校验。修复：播放器浮窗 `inset:auto !important` 覆盖内联定位导致不可见、音乐收藏星形改心形、`releaseDir` 支持 exe 位于 `release/` 时的 App 更新、保险箱面包屑识别不到箱内文件夹（新增 `lib/vaultPath.ts` + 6 例 Vitest）；设备页统计/筛选/改名/禁止/踢下线与 `devices.json` 持久化。Android：`isShrinkResources`、Coil 64MiB 磁盘缓存、主列表「移入保险箱」(1.8.23/vc32)。验证：`go vet`、`go test -count=1 ./...`、`build:embed`、Android 单测 + `assembleDebug`、`release.ps1 -AndroidOnly` 全绿。
@@ -92,12 +93,14 @@ v_episodes 在 ScrollView 里被 wrap_content 测量成可见几行且自身不�
 
 - **发布门槛**：真机基本回归已通过（2026-11-26，单设备）；建议在 Android 7 / 14 双版本与只读账号场景补测 [ANDROID_TESTING.md](../ANDROID_TESTING.md) 后再发布。
 - APK 为 **debug 签名**，仅适合安装测试，不是生产签名包。
-- `linnas-data` 备份不含媒体文件与保险箱实际文件，迁移 / 备份需另行处理。
+- `linnas-data` 备份不含媒体文件与保险箱实际文件，二者需另行备份；对话空间 `space.db`、WAL/SHM 与 `space/files/` 已纳入备份清单及恢复自测。
 - Windows 上 5353（mDNS）可能被系统 DNS Client 占用，发现依赖 UDP 52701 / 网段扫描兜底。
 - `server/linnas-data/` 内有本地运行数据与日志（已被忽略），勿提交。
 
 ## 下一步（候选，未排期）
 
-1. 完成 release 签名与 CI 发布自动化（见 [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md) BL-002 / BL-003）。
-2. （可选）在 Android 7 / 14 双版本补测关键路径；单机基本回归已通过。
-3. 后续功能方向见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) 与 [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md)（M15 / M16 已排定实施计划）。
+1. **对话空间 P1**：消息搜索、引用回复、发送失败重试态、SSE / WebSocket、分享入口与 Android 后台通知（见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) §对话空间）。
+2. **Android A3b 收尾**：拆 `FileTabController` 与 `SettingsTabController`，收口轮询与 ViewBinding（见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)）。
+3. **Web 波次 1（护栏）**：ESLint + Prettier + CI 门禁、组件测试、`useAsync` 与错误边界（见 [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md)）。
+4. **服务端 Wave 1（待确认）**：统一状态持久化、声明式路由与权限、按域拆文件（见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)）。
+5. （可选）在 Android 7 / 14 双版本补测关键路径；后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) 与 [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md)。

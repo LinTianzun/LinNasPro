@@ -1,11 +1,11 @@
 # Android 端渐进式现代化规划
 
-> 制定日期：2026-11-28 ｜ 基线：Android 1.8.16（versionCode 25，包名 `com.linnaspro.app`）
+> 制定日期：2026-11-28 ｜ 基线：Android 1.8.16（versionCode 25，包名 `com.linnaspro.app`）；**2026-11-30 复核：当前 1.8.31（versionCode 40）**
 > 本文是 Android 端后续重构的**独立规划文档**。原方案见 `.zcode/plans/plan-sess_bbbc4882-…md` 的 Track 2（已部分完成）；本文按**当前代码实际状态**重排剩余工作。当前状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)，整体优化地图见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
 
 ## 0. 一句话结论
 
-三阶段原计划只走完一半：**纯逻辑状态机已抽出（Phase A 的 A1~A2d）、Compose 地基与六主题映射已落地（Phase B1）、Tab 状态与 ViewModel 已接入（A3a）**，并已按 Tab 拆出媒体与传输两个控制器（A3b 进行中），但"剩下两个 Tab 的拆分"与"SessionsActivity Compose 试点"未做，Phase C 未开始。下一步把 MainActivity（1998 行）剩下的文件 / 设置两个 Tab 拆开，再扩 Compose 试点，最后按需要升级基础设施。
+三阶段原计划只走完一半：**纯逻辑状态机已抽出（Phase A 的 A1~A2d）、Compose 地基与六主题映射已落地（Phase B1）、Tab 状态与 ViewModel 已接入（A3a）**，并已按 Tab 拆出媒体与传输两个控制器（A3b 进行中），但"剩下两个 Tab 的拆分"与"SessionsActivity Compose 试点"未做，Phase C 未开始。**2026-11-30 复核：1.8.17–1.8.30 主要交付产品功能（设备管理、告警、存储分析、正文搜索、合集、对话空间、保险箱批量与下载目录等），结构欠账未减少**——`MainActivity` 因新入口回涨到 2222 行，下一步仍是把文件 / 设置两个 Tab 拆开，再扩 Compose 试点，最后按需要升级基础设施。
 
 ## 1. 现状盘点（对照原计划）
 
@@ -13,7 +13,7 @@
 |---|---|---|
 | A1 依赖 + 仓库层 + 连接状态机 | ✅ 完成 | `data/NasRepository.kt`、`domain/ConnectionStateMachine.kt` |
 | A2a 传输行装配 / A2b 媒体文件夹 / A2c 文件路径 / A2d 设置页 | ✅ 完成 | `transfer/UploadRows.kt`、`domain/{MediaFolderState,BrowsePathState,SettingsState}.kt`，共 4 个纯状态类 |
-| **A3 按 4 Tab 拆 MainActivity（TabController + ViewModel/StateFlow）** | 🚧 进行中（A3a ✅ / A3b 媒体·传输 ✅ / A3c 待做） | A3a：`domain/TabState.kt` + `ui/MainViewModel.kt` + `TabStateTest`（10 例）；A3b：`ui/tabs/{TabHost,MediaTabController,TransferTabController}.kt` 共 730 行搬出，`MainActivity.kt` **2537 → 1998 行** |
+| **A3 按 4 Tab 拆 MainActivity（TabController + ViewModel/StateFlow）** | 🚧 进行中（A3a ✅ / A3b 媒体·传输 ✅ / A3c 待做） | A3a：`domain/TabState.kt` + `ui/MainViewModel.kt` + `TabStateTest`（10 例）；A3b：`ui/tabs/{TabHost,MediaTabController,TransferTabController}.kt` 共 730 行搬出；`MainActivity.kt` 在 1.8.23 为 1998 行，1.8.24–1.8.30 新增设备 / 告警 / 合集 / 对话空间等入口后为 **2222 行** |
 | B1 Compose BOM + 六主题映射 + 试点 | ✅ 完成 | `compose/LinNasComposeTheme.kt`（显式表）、`LinNasTheme.kt`（运行时解析 XML 属性）、`WolActivity`（唯一 Compose 页） |
 | **B2 SessionsActivity 试点 / B3 新页面一律 Compose** | ❌ 未做 | 其余 14 个 Activity 仍是 XML + `ScreenScaffold` 代码动态视图 |
 | C1 Player Compose 化 / C2 Room / C3 Hilt | ❌ 未开始 | 无 Room / DataStore 依赖；本地存储为 20+ 处散落的 `SharedPreferences` |
@@ -21,11 +21,12 @@
 代码规模（Kotlin 源文件，按行数）：
 
 ```
-1998  MainActivity.kt        1809  PlayerActivity.kt
-1078  LinNasClient.kt         1077  ScreenScaffold.kt
- 676  ImageActivity.kt         642  VaultActivity.kt
- 469  OfflineDownloader.kt     468  LoginActivity.kt
+2222  MainActivity.kt        1966  PlayerActivity.kt
+1482  LinNasClient.kt         1202  VaultActivity.kt
+ 998  ScreenScaffold.kt        632  SpaceActivity.kt
+ 611  ImageActivity.kt        607  OfflineDownloader.kt
 ```
+（2026-11-30 实测；共 65 个 Kotlin 源文件。上次盘点为 1998 / 1809 / 1078 / 1077 / 676 / 642 / 469 / 468。）
 
 本地存储调用点：`MainActivity` 24 处、`LoginActivity` 24 处、`PlayerActivity` 18 处、`Models` 14 处——Room 化的主要工作面。
 
@@ -33,7 +34,7 @@
 
 ```
 波次 1 · 走完 Phase A          波次 2 · Phase B 剩余         波次 3 · Phase C（可选）
-拆 MainActivity（2537→1998 行）     SessionsActivity 试点         Player Compose / Room / Hilt
+拆 MainActivity（2537→2222 行）     SessionsActivity 试点         Player Compose / Room / Hilt
   A3a ViewModel + Tab 状态 ✅     B2 列表+吊销对话框重写         C1 PlayerActivity（最难）
   A3b 4 个 TabController(2/4)    B3 新页面一律 Compose          C2 20+ 处 SharedPreferences → Room
   A3c 视图绑定与轮询收敛         沉淀 Compose 组件库             C3 Hilt 注入仓库层

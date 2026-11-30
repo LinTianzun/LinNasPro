@@ -57,6 +57,7 @@ class SpaceActivity : AppCompatActivity() {
     private var loaded = false
     private var pollJob: Job? = null
     private var sending = false
+    private var reportedSeq = 0L
 
     private lateinit var scroll: ScrollView
     private lateinit var box: LinearLayout
@@ -101,6 +102,10 @@ class SpaceActivity : AppCompatActivity() {
                 setPadding(dp(4), 0, dp(4), 0)
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        bar.addView(
+            ScreenUi.headerTextButton(this, "管理") { showManage() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
         bar.addView(
             ScreenUi.headerTextButton(this, "刷新") {
@@ -230,6 +235,17 @@ class SpaceActivity : AppCompatActivity() {
 
     // ---- 数据 ----
 
+    private suspend fun reportRead() {
+        val seq = cursor
+        if (seq <= 0 || seq <= reportedSeq) return
+        try {
+            withContext(Dispatchers.IO) { client.spaceMarkRead(seq) }
+            reportedSeq = maxOf(reportedSeq, seq)
+        } catch (_: Exception) {
+            // 已读上报失败不影响收发,下一轮前台同步继续尝试。
+        }
+    }
+
     private suspend fun loadLatest() {
         try {
             val r = withContext(Dispatchers.IO) { client.spaceMessages(limit = 50) }
@@ -238,6 +254,7 @@ class SpaceActivity : AppCompatActivity() {
             cursor = maxOf(r.latest, messages.maxOfOrNull { it.seq } ?: 0L)
             loaded = true
             render()
+            reportRead()
         } catch (e: Exception) {
             if (!loaded) render()
             toast("读取消息失败：${e.message}")
@@ -255,6 +272,7 @@ class SpaceActivity : AppCompatActivity() {
             } else if (r.latest > cursor) {
                 cursor = r.latest
             }
+            reportRead()
         } catch (_: Exception) {
             // 网络暂时不可用:保留当前列表,下一轮轮询继续补。
         }
@@ -282,6 +300,7 @@ class SpaceActivity : AppCompatActivity() {
                 merge(listOf(m))
                 cursor = maxOf(cursor, m.seq)
                 render()
+                reportRead()
             } catch (e: Exception) {
                 toast("发送失败：${e.message}")
             } finally {
@@ -320,6 +339,7 @@ class SpaceActivity : AppCompatActivity() {
             merge(listOf(m))
             cursor = maxOf(cursor, m.seq)
             render()
+            reportRead()
         } catch (e: Exception) {
             toast("上传失败：${e.message}")
         } finally {
@@ -627,6 +647,49 @@ class SpaceActivity : AppCompatActivity() {
                 toast("保存失败：${e.message}")
             }
         }
+    }
+
+    private fun showManage() {
+        lifecycleScope.launch {
+            try {
+                val status = withContext(Dispatchers.IO) { client.spaceStatus() }
+                val retention = if (status.retentionDays > 0) "${status.retentionDays} 天" else "不自动删除"
+                val summary = "${status.messageCount} 条消息\n" +
+                    "附件 ${fmtSize(status.attachmentBytes)} / ${fmtSize(status.quotaBytes)}\n" +
+                    "单文件上限 ${fmtSize(status.maxFileBytes)} · 保留期 $retention"
+                val sheet = Sheet(this@SpaceActivity, "对话空间管理", summary)
+                if (ServerConfig.sessionRole != "viewer") {
+                    sheet.danger("清空当前账号对话") { confirmCleanup() }
+                }
+                sheet.tonal("关闭") {}.show()
+            } catch (e: Exception) {
+                toast("读取空间占用失败：${e.message}")
+            }
+        }
+    }
+
+    private fun confirmCleanup() {
+        Sheet(this, "永久清空对话？", "当前账号的全部消息和附件都会删除，不进入回收站，其他账号不受影响。")
+            .danger("永久删除") {
+                lifecycleScope.launch {
+                    sending = true
+                    try {
+                        val result = withContext(Dispatchers.IO) { client.spaceCleanup(true) }
+                        messages.clear()
+                        cursor = 0L
+                        reportedSeq = 0L
+                        loaded = true
+                        render()
+                        toast("已删除 ${result.deletedMessages} 条消息，释放 ${fmtSize(result.freedBytes)}")
+                    } catch (e: Exception) {
+                        toast("清理失败：${e.message}")
+                    } finally {
+                        sending = false
+                    }
+                }
+            }
+            .tonal("取消") {}
+            .show()
     }
 
     private fun confirmDelete(m: SpaceMessage) {

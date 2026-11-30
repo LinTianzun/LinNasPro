@@ -63,25 +63,25 @@ type Server struct {
 // NewServer creates the HTTP mux with all routes registered.
 func NewServer(cfg *Config) *Server {
 	s := &Server{
-		cfg:        cfg,
-		mux:        http.NewServeMux(),
-		uploads:    newUploadSessionStore(),
-		davLocks:   webdav.NewMemLS(),
-		devices:    newDeviceRegistry(cfg.DataDir),
-		auth:       newAuthStore(cfg.DataDir, cfg.IdleLockMinutes),
-		audit:      newAuditLog(cfg.DataDir),
-		shares:     newShareStore(cfg.DataDir),
-		dup:        newDupScanState(),
-		alerts:     newAlertStore(cfg.DataDir),
-		diskHealth: &diskHealthCache{},
-		patrol:     newPatrolManager(cfg.DataDir),
-		content:    &contentIndexer{},
-		organize:   newOrganizeManager(cfg.DataDir),
-		playback:   newPlaybackStore(cfg.DataDir),
-		collections: newCollectionStore(cfg.DataDir),
-		backupPrefs: newBackupPrefsStore(cfg.DataDir),
-		zipJobs:     newZipJobManager(),
-		vaultTasks:  newVaultTaskManager(cfg.DataDir),
+		cfg:            cfg,
+		mux:            http.NewServeMux(),
+		uploads:        newUploadSessionStore(),
+		davLocks:       webdav.NewMemLS(),
+		devices:        newDeviceRegistry(cfg.DataDir),
+		auth:           newAuthStore(cfg.DataDir, cfg.IdleLockMinutes),
+		audit:          newAuditLog(cfg.DataDir),
+		shares:         newShareStore(cfg.DataDir),
+		dup:            newDupScanState(),
+		alerts:         newAlertStore(cfg.DataDir),
+		diskHealth:     &diskHealthCache{},
+		patrol:         newPatrolManager(cfg.DataDir),
+		content:        &contentIndexer{},
+		organize:       newOrganizeManager(cfg.DataDir),
+		playback:       newPlaybackStore(cfg.DataDir),
+		collections:    newCollectionStore(cfg.DataDir),
+		backupPrefs:    newBackupPrefsStore(cfg.DataDir),
+		zipJobs:        newZipJobManager(),
+		vaultTasks:     newVaultTaskManager(cfg.DataDir),
 		vaultEncryptCh: make(chan struct{}, 1),
 	}
 	s.vaultRoot = resolveVaultDir(cfg)
@@ -334,6 +334,10 @@ func (s *Server) authorize(sess *Session, r *http.Request) bool {
 	}
 	// 告警已读状态只影响本人看到的提醒,任意登录角色(含 viewer)都可以标记。
 	if p == "/api/alerts/ack" {
+		return true
+	}
+	// 对话空间已读游标只影响本人本机的未读状态,viewer 也可以标记。
+	if p == "/api/space/read" {
 		return true
 	}
 	// 播放进度是每个账号自己的数据,任意登录角色(含 viewer)都可以读写。

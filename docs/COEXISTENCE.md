@@ -210,6 +210,6 @@ Android 侧必须同步改 `Discovery.kt`（`DISCOVERY_PORT`、`MAGIC`、默认�
 | 数据目录 `linnaspro-data` + 旧目录兜底 | 含脚本同步 | ✅ 2026-11-28 |
 | 托盘图标重绘（琥珀机架） | `server/assets/linNasPro.ico` | ✅ 2026-11-28 |
 | Android 图标重绘（琥珀六边形） | 传统 + 自适应两套 | ✅ 2026-11-28 |
-| 端口占用可操作报错 | 见 §4.2 | ⏳ 待做（Wave 2 / S6） |
+| 端口占用可操作报错 | 见 §4.2；`main.go` 监听失败时输出端口、占用原因与退出旧进程指引，托盘 / 静默模式弹窗 | ✅ 2026-11-27 |
 | 防火墙规则名隔离 | 若后续加入自动放行，规则名须为 `LinNasPro` | ⏳ 待做 |
 | 发布检查脚本自动化 | 把 §8 做成 `scripts/check-coexistence.ps1` | ⏳ 待做（Wave 2 / T1） |

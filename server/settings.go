@@ -31,6 +31,9 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 		"indexRefreshSeconds":  s.cfg.IndexRefreshSeconds,
 		"spaceWarnPercent":     s.cfg.SpaceWarnPercent,
 		"spaceCriticalPercent": s.cfg.SpaceCriticalPercent,
+		"spaceQuotaMB":         s.effectiveSpaceQuotaMB(),
+		"spaceMaxFileMB":       s.effectiveSpaceMaxFileMB(),
+		"spaceRetentionDays":   s.cfg.SpaceRetentionDays,
 	}
 	if s.index != nil {
 		st := s.index.Status()
@@ -58,6 +61,9 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		IndexRefreshSeconds  *int    `json:"indexRefreshSeconds"`
 		SpaceWarnPercent     *int    `json:"spaceWarnPercent"`
 		SpaceCriticalPercent *int    `json:"spaceCriticalPercent"`
+		SpaceQuotaMB         *int    `json:"spaceQuotaMB"`
+		SpaceMaxFileMB       *int    `json:"spaceMaxFileMB"`
+		SpaceRetentionDays   *int    `json:"spaceRetentionDays"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
@@ -156,6 +162,36 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		s.cfg.SpaceCriticalPercent = p
 	}
+	if req.SpaceQuotaMB != nil {
+		mb := *req.SpaceQuotaMB
+		if mb < 1 {
+			mb = 1
+		}
+		if mb > 1024*1024 {
+			mb = 1024 * 1024
+		}
+		s.cfg.SpaceQuotaMB = mb
+	}
+	if req.SpaceMaxFileMB != nil {
+		mb := *req.SpaceMaxFileMB
+		if mb < 1 {
+			mb = 1
+		}
+		if mb > 1024*1024 {
+			mb = 1024 * 1024
+		}
+		s.cfg.SpaceMaxFileMB = mb
+	}
+	if req.SpaceRetentionDays != nil {
+		days := *req.SpaceRetentionDays
+		if days < 0 {
+			days = 0
+		}
+		if days > 3650 {
+			days = 3650
+		}
+		s.cfg.SpaceRetentionDays = days
+	}
 	if err := s.cfg.SaveConfig(); err != nil {
 		writeErr(w, 500, "保存配置失败: "+err.Error())
 		return
@@ -173,6 +209,9 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		"indexRefreshSeconds":  s.cfg.IndexRefreshSeconds,
 		"spaceWarnPercent":     s.cfg.SpaceWarnPercent,
 		"spaceCriticalPercent": s.cfg.SpaceCriticalPercent,
+		"spaceQuotaMB":         s.effectiveSpaceQuotaMB(),
+		"spaceMaxFileMB":       s.effectiveSpaceMaxFileMB(),
+		"spaceRetentionDays":   s.cfg.SpaceRetentionDays,
 	})
 }
 

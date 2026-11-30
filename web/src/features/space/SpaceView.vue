@@ -22,8 +22,10 @@ import { fmtSize, fmtTime, fileIcon } from '@/lib/format'
 import { isImageAttachment, isMine, maxSeq, mergeMessages, newClientId, sourceLabel } from '@/lib/space'
 import { localDeviceId } from '@/lib/device'
 import { toast } from '@/stores/toast'
+import { useAppStore } from '@/stores/app'
 
 const PAGE = 50
+const app = useAppStore()
 /** 本机浏览器设备 ID:用于把「自己发的」放右侧,对端发的放左侧。 */
 const myDeviceId = localDeviceId()
 
@@ -47,6 +49,17 @@ const saving = ref(false)
 
 let timer: number | undefined
 let nearBottom = true
+let reportedSeq = 0
+
+async function reportRead(seq: number) {
+  if (seq <= 0 || seq <= reportedSeq) return
+  try {
+    await app.readSpace(seq)
+    reportedSeq = Math.max(reportedSeq, seq)
+  } catch {
+    /* 已读上报失败不影响消息收发,下一次同步会重试 */
+  }
+}
 
 const syncText = computed(() => {
   if (syncState.value === 'offline') return '连接中断，正在重试'
@@ -78,6 +91,7 @@ async function loadLatest() {
     hasOlder.value = r.messages.length >= PAGE && (r.messages[0]?.seq ?? 0) > 1
     syncState.value = 'idle'
     scrollToBottom(true)
+    void reportRead(cursor.value)
   } catch (e) {
     syncState.value = 'offline'
     toast(e instanceof Error ? e.message : '读取消息失败', 'err')
@@ -100,6 +114,7 @@ async function pull() {
       cursor.value = r.latest
     }
     syncState.value = 'idle'
+    void reportRead(cursor.value)
   } catch {
     syncState.value = 'offline'
   }
@@ -136,6 +151,7 @@ async function sendText() {
     draft.value = ''
     nearBottom = true
     scrollToBottom(true)
+    void reportRead(cursor.value)
   } catch (e) {
     toast(e instanceof Error ? e.message : '发送失败', 'err')
   } finally {
@@ -178,6 +194,7 @@ async function uploadAndSend(file: File) {
     cursor.value = Math.max(cursor.value, m.seq)
     nearBottom = true
     scrollToBottom(true)
+    void reportRead(cursor.value)
   } catch (e) {
     toast(e instanceof Error ? e.message : '上传失败', 'err')
   } finally {
@@ -227,7 +244,10 @@ async function confirmDelete() {
 }
 
 function onVisibility() {
-  if (!document.hidden) void pull()
+  if (!document.hidden) {
+    void pull()
+    void reportRead(cursor.value)
+  }
 }
 
 onMounted(() => {

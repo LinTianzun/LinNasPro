@@ -159,6 +159,19 @@ func writeEncryptedStreamNamed(dstPath string, src io.Reader, mk []byte, display
 			return 0, err
 		}
 	}
+	// 写入前按最坏情况的 PlainSize 预检头部大小:显示名超长时直接失败,
+	// 不必把整份文件加密一遍才在回填头部时报错(旧版会白跑一次全量加密)。
+	probe := lvaultHeader{
+		WrappedCEK: wrapped,
+		CekNonce:   cekNonce,
+		PlainSize:  int64(1) << 62,
+		BlockSize:  lvaultBlockSize,
+		Name:       nameEnc,
+		NameNonce:  nameNonce,
+	}
+	if err := lvaultHeaderFits(probe, lvaultHeaderReserve); err != nil {
+		return 0, err
+	}
 	f, err := os.OpenFile(dstPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return 0, err
@@ -207,7 +220,7 @@ func writeEncryptedStreamNamed(dstPath string, src io.Reader, mk []byte, display
 		Name:       nameEnc,
 		NameNonce:  nameNonce,
 	}
-	if _, err := writeLvaultHeaderFixed(f, h); err != nil {
+	if _, err := writeLvaultHeaderFixed(f, h, lvaultHeaderReserve); err != nil {
 		return 0, err
 	}
 	if err := f.Sync(); err != nil {

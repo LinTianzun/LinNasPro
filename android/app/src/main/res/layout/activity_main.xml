@@ -1185,6 +1185,21 @@
                                     style="@style/RowTitle"
                                     android:text="对话空间" />
 
+                                <TextView
+                                    android:id="@+id/spaceBadge"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="24dp"
+                                    android:layout_marginEnd="8dp"
+                                    android:background="@drawable/bg_badge"
+                                    android:gravity="center"
+                                    android:minWidth="24dp"
+                                    android:paddingStart="7dp"
+                                    android:paddingEnd="7dp"
+                                    android:textColor="#FFFFFFFF"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold"
+                                    android:visibility="gone" />
+
                                 <ImageView
                                     style="@style/RowChevron"
                                     android:contentDescription="进入"

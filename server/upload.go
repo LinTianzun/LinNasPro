@@ -326,6 +326,28 @@ func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maxChunk := int64(chunkSize)
+	if sess.Space {
+		sp := s.spaceStore()
+		if sp == nil {
+			writeErr(w, http.StatusServiceUnavailable, "对话空间不可用")
+			return
+		}
+		sp.uploadMu.Lock()
+		defer sp.uploadMu.Unlock()
+		budget, err := s.spaceUploadBudget(sp, sess.Owner, sess.ID)
+		if err != nil {
+			writeErr(w, 500, "校验对话空间配额失败: "+err.Error())
+			return
+		}
+		allowance := budget - sess.Received
+		if allowance <= 0 {
+			writeErr(w, http.StatusRequestEntityTooLarge, "附件超过单文件上限或对话空间配额")
+			return
+		}
+		if allowance < maxChunk {
+			maxChunk = allowance
+		}
+	}
 	if sess.Size > 0 {
 		remaining := sess.Size - sess.Received
 		if remaining <= 0 {
@@ -415,6 +437,10 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 	// 对话空间附件:落到 space/files 并写入附件表,不进入文件索引。
 	if sess.Space {
 		att, err := s.finalizeSpaceUpload(sess)
+		if errors.Is(err, errSpaceQuota) || errors.Is(err, errSpaceFileTooLarge) {
+			writeErr(w, http.StatusRequestEntityTooLarge, err.Error())
+			return
+		}
 		if err != nil {
 			writeErr(w, 500, "完成失败: "+err.Error())
 			return

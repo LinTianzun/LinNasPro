@@ -18,6 +18,10 @@ $stateFiles = [ordered]@{
     "organize/jobs.json"          = '{"jobs":[]}'
     "organize/journal-test.jsonl" = '{"action":"move"}'
     "vault/secret.txt"            = "vault-content"
+    "space.db"                    = "space-db-content"
+    "space.db-wal"                = "space-wal-content"
+    "space.db-shm"                = "space-shm-content"
+    "space/files/nested/a.bin"    = "space-attachment-content"
 }
 
 try {

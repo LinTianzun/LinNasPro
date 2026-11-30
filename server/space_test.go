@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // newSpaceTestServer 创建带临时数据目录的服务端,并在测试结束时关闭数据库
@@ -16,6 +19,7 @@ func newSpaceTestServer(t *testing.T) *Server {
 	t.Helper()
 	s := NewServer(&Config{DataDir: t.TempDir()})
 	t.Cleanup(func() {
+		s.uploads.closeAll()
 		if s.space != nil {
 			_ = s.space.Close()
 		}
@@ -26,9 +30,17 @@ func newSpaceTestServer(t *testing.T) *Server {
 // spaceReq 发起一次对话空间相关的 HTTP 请求并返回响应。
 func spaceReq(t *testing.T, h http.Handler, method, path string, body []byte) *httptest.ResponseRecorder {
 	t.Helper()
+	return spaceDeviceReq(t, h, method, path, body, "")
+}
+
+func spaceDeviceReq(t *testing.T, h http.Handler, method, path string, body []byte, deviceID string) *httptest.ResponseRecorder {
+	t.Helper()
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if deviceID != "" {
+		req.Header.Set("X-Device-Id", deviceID)
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -265,5 +277,202 @@ func TestSpaceDeviceRecorded(t *testing.T) {
 	decodeJSON(t, rec, &webMsg)
 	if webMsg.DeviceID == "" || webMsg.Platform != "PC" || webMsg.DeviceName == "" {
 		t.Fatalf("浏览器发送端记录异常: %+v", webMsg)
+	}
+}
+
+func TestSpaceUnreadCursorPerDeviceAndMonotonic(t *testing.T) {
+	s := newSpaceTestServer(t)
+	h := s.Handler()
+	send := func(device, text string) spaceMessage {
+		t.Helper()
+		body, _ := json.Marshal(map[string]string{"text": text, "clientId": device + "-" + text})
+		rec := spaceDeviceReq(t, h, http.MethodPost, "/api/space/messages", body, device)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("发送失败: %d %s", rec.Code, rec.Body.String())
+		}
+		var msg spaceMessage
+		decodeJSON(t, rec, &msg)
+		return msg
+	}
+	status := func(device string) spaceStatus {
+		t.Helper()
+		rec := spaceDeviceReq(t, h, http.MethodGet, "/api/space/status", nil, device)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("状态失败: %d %s", rec.Code, rec.Body.String())
+		}
+		var st spaceStatus
+		decodeJSON(t, rec, &st)
+		return st
+	}
+
+	first := send("phone", "第一条")
+	if got := status("phone").Unread; got != 0 {
+		t.Fatalf("发送端不应有自己的未读: %d", got)
+	}
+	if got := status("web"); got.Unread != 1 || got.Latest != first.Seq {
+		t.Fatalf("另一设备未读异常: %+v", got)
+	}
+	second := send("web", "第二条")
+	if got := status("web").Unread; got != 0 {
+		t.Fatalf("Web 发送后应全部已读: %d", got)
+	}
+	if got := status("phone").Unread; got != 1 {
+		t.Fatalf("手机只应有 Web 新消息未读: %d", got)
+	}
+
+	read := func(device string, seq int64) spaceStatus {
+		t.Helper()
+		body, _ := json.Marshal(map[string]int64{"seq": seq})
+		rec := spaceDeviceReq(t, h, http.MethodPost, "/api/space/read", body, device)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("已读失败: %d %s", rec.Code, rec.Body.String())
+		}
+		var st spaceStatus
+		decodeJSON(t, rec, &st)
+		return st
+	}
+	if got := read("phone", first.Seq); got.Unread != 1 {
+		t.Fatalf("读到第一条后仍应有第二条未读: %+v", got)
+	}
+	if got := read("phone", second.Seq+1000); got.Unread != 0 || got.ReadSeq != second.Seq {
+		t.Fatalf("已读序号应钳制到 latest: %+v", got)
+	}
+	if got := read("phone", first.Seq); got.Unread != 0 || got.ReadSeq != second.Seq {
+		t.Fatalf("已读游标不应回退: %+v", got)
+	}
+	if got := status("tablet").Unread; got != 2 {
+		t.Fatalf("新设备应独立统计未读: %d", got)
+	}
+}
+
+func TestSpaceUploadQuotaAndUnknownSize(t *testing.T) {
+	s := NewServer(&Config{DataDir: t.TempDir(), SpaceQuotaMB: 1, SpaceMaxFileMB: 1})
+	t.Cleanup(func() {
+		s.uploads.closeAll()
+		if s.space != nil {
+			_ = s.space.Close()
+		}
+	})
+	h := s.Handler()
+	initUpload := func(size int64) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]any{"name": "a.bin", "size": size, "mime": "application/octet-stream"})
+		return spaceReq(t, h, http.MethodPost, "/api/space/upload/init", body)
+	}
+	const mib = int64(1 << 20)
+	if rec := initUpload(mib + 1); rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("超过单文件上限应返回 413: %d %s", rec.Code, rec.Body.String())
+	}
+
+	const firstSize = int64(768 * 1024)
+	rec := initUpload(firstSize)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("配额内上传初始化失败: %d %s", rec.Code, rec.Body.String())
+	}
+	var initResp struct {
+		UploadID string `json:"uploadId"`
+	}
+	decodeJSON(t, rec, &initResp)
+	rec = spaceReq(t, h, http.MethodPost, "/api/upload/chunk?id="+initResp.UploadID+"&offset=0",
+		bytes.Repeat([]byte{'x'}, int(firstSize)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("配额内分块失败: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = spaceReq(t, h, http.MethodPost, "/api/upload/complete",
+		[]byte(`{"uploadId":"`+initResp.UploadID+`"}`))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("配额内上传完成失败: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := initUpload(512 * 1024); rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("已有附件 + 新附件超过配额应返回 413: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// size=0 的旧客户端上传也必须在分块入口受剩余配额限制。
+	rec = initUpload(0)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("未知大小上传初始化失败: %d %s", rec.Code, rec.Body.String())
+	}
+	decodeJSON(t, rec, &initResp)
+	rec = spaceReq(t, h, http.MethodPost, "/api/upload/chunk?id="+initResp.UploadID+"&offset=0",
+		bytes.Repeat([]byte{'x'}, 512*1024))
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("未知大小上传不应绕过配额: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = spaceDeviceReq(t, h, http.MethodGet, "/api/space/status", nil, "quota-device")
+	var st spaceStatus
+	decodeJSON(t, rec, &st)
+	if st.AttachmentBytes != firstSize || st.QuotaBytes != mib || st.MaxFileBytes != mib {
+		t.Fatalf("容量状态异常: %+v", st)
+	}
+}
+
+func TestSpaceCleanupRetentionAndAccountIsolation(t *testing.T) {
+	st, err := openSpaceStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	dev := spaceDevice{ID: "device"}
+	oldA, _ := st.send("a", "a-old", "", "", nil, dev)
+	newA, _ := st.send("a", "a-new", "", "", nil, dev)
+	oldB, _ := st.send("b", "b-old", "", "", nil, dev)
+	newB, _ := st.send("b", "b-new", "", "", nil, dev)
+	oldTime := time.Now().Add(-48 * time.Hour).Unix()
+	for _, seq := range []int64{oldA.Seq, oldB.Seq} {
+		if _, err := st.db.Exec(`UPDATE space_messages SET created = ? WHERE seq = ?`, oldTime, seq); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addAttachment := func(owner, id string, seq int64, content string) {
+		t.Helper()
+		if err := os.WriteFile(st.filePath(id), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := st.db.Exec(`INSERT INTO space_attachments(id, owner, message_seq, name, size, mime, path, created)
+			VALUES(?, ?, ?, ?, ?, 'application/octet-stream', ?, ?)`,
+			id, owner, seq, id+".bin", len(content), filepath.Base(st.filePath(id)), time.Now().Unix())
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	addAttachment("a", "old-a", oldA.Seq, "aaaa")
+	addAttachment("b", "old-b", oldB.Seq, "bbbbbb")
+	addAttachment("a", "orphan-a", 0, "orphan")
+
+	messages, atts, err := st.cleanup("", time.Now().Add(-24*time.Hour), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messages != 2 || len(atts) != 2 {
+		t.Fatalf("后台保留期应清理所有账号的过期消息: messages=%d atts=%d", messages, len(atts))
+	}
+	st.removeAttachmentFiles(atts)
+	for _, id := range []string{"old-a", "old-b"} {
+		if _, err := os.Stat(st.filePath(id)); !os.IsNotExist(err) {
+			t.Fatalf("过期附件文件未删除: %s, err=%v", id, err)
+		}
+	}
+	if msgs, _, _ := st.list("a", 0, 0, 10); len(msgs) != 1 || msgs[0].Seq != newA.Seq {
+		t.Fatalf("账号 a 保留期清理异常: %+v", msgs)
+	}
+	if msgs, _, _ := st.list("b", 0, 0, 10); len(msgs) != 1 || msgs[0].Seq != newB.Seq {
+		t.Fatalf("账号 b 保留期清理异常: %+v", msgs)
+	}
+
+	messages, atts, err = st.cleanup("a", time.Now(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if messages != 1 || len(atts) != 1 || atts[0].ID != "orphan-a" {
+		t.Fatalf("全部清理应包含当前账号孤立附件: messages=%d atts=%+v", messages, atts)
+	}
+	st.removeAttachmentFiles(atts)
+	if msgs, _, _ := st.list("a", 0, 0, 10); len(msgs) != 0 {
+		t.Fatalf("账号 a 全部清理后仍有消息: %+v", msgs)
+	}
+	if msgs, _, _ := st.list("b", 0, 0, 10); len(msgs) != 1 || msgs[0].Seq != newB.Seq {
+		t.Fatalf("账号 a 清理不应影响账号 b: %+v", msgs)
+	}
+	if _, err := os.Stat(st.filePath("orphan-a")); !os.IsNotExist(err) {
+		t.Fatalf("孤立附件未删除: %v", err)
 	}
 }

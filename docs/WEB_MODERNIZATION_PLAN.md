@@ -1,11 +1,13 @@
 # Web 管理端重构完善规划
 
-> 制定日期：2026-11-29 ｜ 基线：Web **1.1.0**（Vue 3.5 + Vite 7 + TypeScript 5.8，已切换为内嵌 UI）
+> 制定日期：2026-11-29 ｜ 基线：Web **1.1.0**；**2026-11-30 复核：当前 1.5.1**（Vue 3.5 + Vite 7 + TypeScript 5.8，已切换为内嵌 UI）
 > 本文是 Web 端后续重构的**独立规划文档**，与 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md) 平级。当前状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)，跨端优化地图见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)（其 C1 跨端契约 / C2 设计令牌单一来源与本规划波次 3 重合）。
 
 ## 0. 一句话结论
 
-功能已经追平并反超旧版（14 视图 + 1.1.0 的 13 项体验改造），**欠账全部转移到结构层**：4 个「上帝组件」吃掉 2398 行（`BrowseView` 749 / `PlayerModal` 627 / `StorageView` 587 / `VaultView` 435），异步加载靠 **18 处手写 `loading`/`error` + 104 处 `try/catch`** 各写一遍，组件内 CSS 累计 **2606 行**（占全量 22%）；测试 **42 例全是 lib 纯函数，组件层 0 例**，且**没有 ESLint / Prettier 门禁**、无虚拟滚动、`aria`/`role` 仅 16 处。
+功能已经追平并反超旧版（当前 19 个 features 视图），**欠账全部转移到结构层**。1.1.0 盘点：4 个「上帝组件」吃掉 2398 行（`BrowseView` 749 / `PlayerModal` 627 / `StorageView` 587 / `VaultView` 435），异步加载靠 **18 处手写 `loading`/`error` + 104 处 `try/catch`** 各写一遍，组件内 CSS 累计 **2606 行**（占全量 22%）；测试 **42 例全是 lib 纯函数，组件层 0 例**，且**没有 ESLint / Prettier 门禁**、无虚拟滚动、`aria`/`role` 仅 16 处。
+
+> **2026-11-30 复核（1.5.1）**：结构欠账未改善且更大——`web/src` 17,727 行 / 52 个 `.vue`；头部组件为 `StorageView` 2019、`BrowseView` 1002、`VaultView` 873、`PlayerModal` 865 行（新增 `ZipPreviewModal` 604、`SpaceView` 571）；单测 95 例 / 15 文件，仍全部是 lib 纯函数；ESLint / Prettier / `@vue/test-utils` 仍未引入，波次 1 尚未开始；`PlaceholderView.vue` 仍无引用。下文 1.1 节表格保留 1.1.0 快照，行号仅供定位参考。
 
 建议顺序：**先立工程护栏（lint + 组件测试 + 统一异步资源）→ 再拆 4 个上帝组件 → 最后做性能与可访问性**。前两波做完，代码规模会从「11.6k 行、单文件 749 行」收敛到「单文件 ≤ 300 行、可单测的组合式函数为主体」。
 
@@ -19,8 +21,8 @@
 | 组件库 | 14 个自研 `Ln*`（Btn / Card / Chip / Drawer / EmptyState / Field / Icon / Input / Menu / Modal / Pagination / Select / Spinner / ToastHost） | `src/components/ui/` |
 | 状态层 | 9 个 Pinia store（app / auth / browse / music / player / toast / ui / upload / vault） | `src/stores/` |
 | API 层 | `client.ts`（`api<T>()` + `ApiError` + `setAuthBridge`）+ 10 个领域 module | `src/api/` |
-| 路由 | hash 模式、14 视图全部懒加载、`beforeEach` 走 `auth.ensureInit()` | `src/router.ts:11-54` |
-| 单测 | **42 例 / 7 文件，全部是 lib 纯函数**（format 8、files 2、uploader 3、playerKit 11、charts 6、deviceName 8、speedmeter 4） | `npm run test` |
+| 路由 | hash 模式、18 视图全部懒加载、`beforeEach` 走 `auth.ensureInit()` | `src/router.ts:11-54` |
+| 单测 | **42 例 / 7 文件（1.1.0 快照）；2026-11-30 为 95 例 / 15 文件**，全部是 lib 纯函数（format 8、files 2、uploader 3、playerKit 11、charts 10、csv 3、deviceName 8、speedmeter 4、hotkeys 6、vaultPath 6、zipPreview、naturalSort 等） | `npm run test` |
 | 质量门 | CI `web-build`：`npm ci` → Vitest → `vue-tsc -b && vite build` → 产物上传 | `.github/workflows/ci.yml` |
 | e2e | `scripts/e2e/smoke.mjs`（417 行，零依赖 CDP 驱动本机 Chrome）4 场景：页面加载与路由守卫 / 健康信息 / 主题 token / 静态资源 | `scripts/e2e/` |
 | 构建产物 | 入口 `index-*.js` 125.7 kB（gzip 48.96 kB）、`AppLayout` 45.6 kB、`BrowseView` 21.8 kB、`StorageView` 17.4 kB | `vite build` 输出 |

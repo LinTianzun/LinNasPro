@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -41,6 +42,11 @@ const (
 
 // errSpaceAttachmentBusy 表示附件不存在、已属于其他消息,或不属于当前账号。
 var errSpaceAttachmentBusy = errors.New("附件不存在或已被使用")
+
+var (
+	errSpaceQuota        = errors.New("对话空间附件配额不足")
+	errSpaceFileTooLarge = errors.New("附件超过单文件大小上限")
+)
 
 // spaceAttachment 是一条消息附带的文件/图片元数据。
 type spaceAttachment struct {
@@ -66,6 +72,18 @@ type spaceMessage struct {
 	Attachments []spaceAttachment `json:"attachments,omitempty"`
 }
 
+// spaceStatus 同时提供未读与容量信息,供入口角标和设置页共用。
+type spaceStatus struct {
+	Latest          int64 `json:"latest"`
+	ReadSeq         int64 `json:"readSeq"`
+	Unread          int64 `json:"unread"`
+	MessageCount    int64 `json:"messageCount"`
+	AttachmentBytes int64 `json:"attachmentBytes"`
+	QuotaBytes      int64 `json:"quotaBytes"`
+	MaxFileBytes    int64 `json:"maxFileBytes"`
+	RetentionDays   int   `json:"retentionDays"`
+}
+
 // spaceDevice 是发送端身份,由请求头 X-Device-Id / X-Device-Name 与 UA 推导。
 type spaceDevice struct {
 	ID       string
@@ -77,6 +95,9 @@ type spaceDevice struct {
 type spaceStore struct {
 	db       *sql.DB
 	filesDir string
+	// uploadMu 串行化对话附件的容量预检、分块写入与完成入库,
+	// 使并发上传不能把同一账号的实际占用推过配额。
+	uploadMu sync.Mutex
 }
 
 func openSpaceStore(dataDir string) (*spaceStore, error) {
@@ -120,6 +141,14 @@ func openSpaceStore(dataDir string) (*spaceStore, error) {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_space_att_msg ON space_attachments(message_seq)`,
 		`CREATE INDEX IF NOT EXISTS idx_space_att_owner ON space_attachments(owner, created)`,
+		// 已读位置按账号 + 设备隔离;read_seq 只能单调向前。
+		`CREATE TABLE IF NOT EXISTS space_read_cursors (
+			owner     TEXT NOT NULL,
+			device_id TEXT NOT NULL,
+			read_seq  INTEGER NOT NULL DEFAULT 0,
+			updated   INTEGER NOT NULL,
+			PRIMARY KEY(owner, device_id)
+		)`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
 			_ = db.Close()
@@ -371,6 +400,16 @@ func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string
 			return spaceMessage{}, err
 		}
 	}
+	// 发送者已经在会话里,本机游标随新消息前进,不给自己显示未读角标。
+	if dev.ID != "" {
+		if _, err := tx.Exec(`INSERT INTO space_read_cursors(owner, device_id, read_seq, updated)
+			VALUES(?, ?, ?, ?)
+			ON CONFLICT(owner, device_id) DO UPDATE SET
+				read_seq = MAX(space_read_cursors.read_seq, excluded.read_seq),
+				updated = excluded.updated`, owner, dev.ID, seq, created); err != nil {
+			return spaceMessage{}, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return spaceMessage{}, err
 	}
@@ -596,7 +635,280 @@ func (st *spaceStore) filePath(id string) string {
 	return filepath.Join(st.filesDir, id+".bin")
 }
 
+func (s *Server) effectiveSpaceQuotaMB() int {
+	if s.cfg.SpaceQuotaMB <= 0 {
+		return defaultSpaceQuotaMB
+	}
+	return s.cfg.SpaceQuotaMB
+}
+
+func (s *Server) effectiveSpaceMaxFileMB() int {
+	if s.cfg.SpaceMaxFileMB <= 0 {
+		return defaultSpaceMaxFileMB
+	}
+	return s.cfg.SpaceMaxFileMB
+}
+
+func spaceMBToBytes(mb int) int64 {
+	if mb > 1024*1024 {
+		mb = 1024 * 1024
+	}
+	return int64(mb) << 20
+}
+
+func (s *Server) spaceQuotaBytes() int64 { return spaceMBToBytes(s.effectiveSpaceQuotaMB()) }
+func (s *Server) spaceMaxFileBytes() int64 {
+	return spaceMBToBytes(s.effectiveSpaceMaxFileMB())
+}
+
+// status 返回当前账号的未读数与实际附件占用(包含尚未发送的孤立附件)。
+func (st *spaceStore) status(owner, deviceID string, quotaBytes, maxFileBytes int64, retentionDays int) (spaceStatus, error) {
+	out := spaceStatus{QuotaBytes: quotaBytes, MaxFileBytes: maxFileBytes, RetentionDays: retentionDays}
+	err := st.db.QueryRow(`SELECT read_seq FROM space_read_cursors WHERE owner = ? AND device_id = ?`,
+		owner, deviceID).Scan(&out.ReadSeq)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return spaceStatus{}, err
+	}
+	if err := st.db.QueryRow(`SELECT COALESCE(MAX(seq), 0), COUNT(*),
+		COALESCE(SUM(CASE WHEN seq > ? THEN 1 ELSE 0 END), 0)
+		FROM space_messages WHERE owner = ?`, out.ReadSeq, owner).
+		Scan(&out.Latest, &out.MessageCount, &out.Unread); err != nil {
+		return spaceStatus{}, err
+	}
+	if err := st.db.QueryRow(`SELECT COALESCE(SUM(size), 0) FROM space_attachments WHERE owner = ?`, owner).
+		Scan(&out.AttachmentBytes); err != nil {
+		return spaceStatus{}, err
+	}
+	return out, nil
+}
+
+// markRead 单调推进游标,并把客户端序号钳制到当前 latest,避免错误的大序号藏掉未来消息。
+func (st *spaceStore) markRead(owner, deviceID string, seq int64) error {
+	if deviceID == "" {
+		return errors.New("设备标识为空")
+	}
+	tx, err := st.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var latest int64
+	if err := tx.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM space_messages WHERE owner = ?`, owner).
+		Scan(&latest); err != nil {
+		return err
+	}
+	if seq < 0 {
+		seq = 0
+	}
+	if seq > latest {
+		seq = latest
+	}
+	if _, err := tx.Exec(`INSERT INTO space_read_cursors(owner, device_id, read_seq, updated)
+		VALUES(?, ?, ?, ?)
+		ON CONFLICT(owner, device_id) DO UPDATE SET
+			read_seq = MAX(space_read_cursors.read_seq, excluded.read_seq),
+			updated = excluded.updated`, owner, deviceID, seq, time.Now().Unix()); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// spaceUploadBudget 返回一个新上传或续传会话最多可以占用的总字节数。
+// 调用方必须持有 st.uploadMu;其他在途上传按声明大小预留,未知大小按已接收量计。
+func (s *Server) spaceUploadBudget(st *spaceStore, owner, excludeID string) (int64, error) {
+	quota := s.spaceQuotaBytes()
+	var used int64
+	if err := st.db.QueryRow(`SELECT COALESCE(SUM(size), 0) FROM space_attachments WHERE owner = ?`, owner).
+		Scan(&used); err != nil {
+		return 0, err
+	}
+	if used < 0 {
+		return 0, errors.New("对话空间占用统计异常")
+	}
+	if used >= quota {
+		return 0, nil
+	}
+	remaining := quota - used
+	s.uploads.mu.RLock()
+	defer s.uploads.mu.RUnlock()
+	for _, other := range s.uploads.sessions {
+		if !other.Space || other.Owner != owner || other.ID == excludeID {
+			continue
+		}
+		reserved := other.Received
+		if other.Size > 0 {
+			reserved = other.Size
+		}
+		if reserved < 0 {
+			return 0, errors.New("对话空间上传大小异常")
+		}
+		if reserved >= remaining {
+			remaining = 0
+			break
+		}
+		remaining -= reserved
+	}
+	if maxFile := s.spaceMaxFileBytes(); remaining > maxFile {
+		remaining = maxFile
+	}
+	return remaining, nil
+}
+
+// cleanup 在事务中删除消息与附件记录;调用方在提交成功后再删除磁盘文件。
+// owner 为空仅用于后台按保留期清理所有账号;all=true 时必须指定账号。
+func (st *spaceStore) cleanup(owner string, cutoff time.Time, all bool) (int64, []spaceAttachment, error) {
+	if all && owner == "" {
+		return 0, nil, errors.New("拒绝清理所有账号的对话空间")
+	}
+	filter := "created < ?"
+	args := []any{cutoff.Unix()}
+	if all {
+		filter = "owner = ?"
+		args = []any{owner}
+	} else if owner != "" {
+		filter = "owner = ? AND created < ?"
+		args = []any{owner, cutoff.Unix()}
+	}
+
+	tx, err := st.db.Begin()
+	if err != nil {
+		return 0, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var messageCount int64
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM space_messages WHERE `+filter, args...).
+		Scan(&messageCount); err != nil {
+		return 0, nil, err
+	}
+	attFilter := "message_seq IN (SELECT seq FROM space_messages WHERE " + filter + ")"
+	attArgs := append([]any(nil), args...)
+	if all {
+		attFilter = "owner = ?" // 同时清掉上传后尚未关联消息的附件
+		attArgs = []any{owner}
+	}
+	rows, err := tx.Query(`SELECT id, size FROM space_attachments WHERE `+attFilter, attArgs...)
+	if err != nil {
+		return 0, nil, err
+	}
+	var atts []spaceAttachment
+	for rows.Next() {
+		var a spaceAttachment
+		if err := rows.Scan(&a.ID, &a.Size); err != nil {
+			rows.Close()
+			return 0, nil, err
+		}
+		atts = append(atts, a)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, nil, err
+	}
+	if _, err := tx.Exec(`DELETE FROM space_attachments WHERE `+attFilter, attArgs...); err != nil {
+		return 0, nil, err
+	}
+	if _, err := tx.Exec(`DELETE FROM space_messages WHERE `+filter, args...); err != nil {
+		return 0, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, nil, err
+	}
+	return messageCount, atts, nil
+}
+
+func (st *spaceStore) removeAttachmentFiles(atts []spaceAttachment) int64 {
+	var freed int64
+	for _, a := range atts {
+		if err := os.Remove(st.filePath(a.ID)); err == nil {
+			freed += a.Size
+		}
+	}
+	return freed
+}
+
 // ---- handlers ----
+
+func (s *Server) currentSpaceStatus(st *spaceStore, r *http.Request) (spaceStatus, error) {
+	owner := spaceOwner(r)
+	return st.status(owner, spaceDeviceOf(r).ID, s.spaceQuotaBytes(), s.spaceMaxFileBytes(), s.cfg.SpaceRetentionDays)
+}
+
+// handleSpaceStatus GET /api/space/status — 未读角标、占用与当前策略。
+func (s *Server) handleSpaceStatus(w http.ResponseWriter, r *http.Request) {
+	sp := s.spaceStore()
+	if sp == nil {
+		writeErr(w, http.StatusServiceUnavailable, "对话空间不可用")
+		return
+	}
+	status, err := s.currentSpaceStatus(sp, r)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "读取对话空间状态失败: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+// handleSpaceRead POST /api/space/read {seq} — 单调推进本机已读游标。
+func (s *Server) handleSpaceRead(w http.ResponseWriter, r *http.Request) {
+	sp := s.spaceStore()
+	if sp == nil {
+		writeErr(w, http.StatusServiceUnavailable, "对话空间不可用")
+		return
+	}
+	var req struct {
+		Seq int64 `json:"seq"`
+	}
+	if err := readJSON(r, &req); err != nil || req.Seq < 0 {
+		writeErr(w, http.StatusBadRequest, "已读序号无效")
+		return
+	}
+	owner := spaceOwner(r)
+	if err := sp.markRead(owner, spaceDeviceOf(r).ID, req.Seq); err != nil {
+		writeErr(w, http.StatusInternalServerError, "保存已读状态失败: "+err.Error())
+		return
+	}
+	status, err := s.currentSpaceStatus(sp, r)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "读取未读状态失败: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+// handleSpaceCleanup POST /api/space/cleanup {all:true};all=false 时按保留期清理。
+func (s *Server) handleSpaceCleanup(w http.ResponseWriter, r *http.Request) {
+	sp := s.spaceStore()
+	if sp == nil {
+		writeErr(w, http.StatusServiceUnavailable, "对话空间不可用")
+		return
+	}
+	var req struct {
+		All bool `json:"all"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "请求格式错误")
+		return
+	}
+	if !req.All && s.cfg.SpaceRetentionDays <= 0 {
+		writeErr(w, http.StatusBadRequest, "尚未设置对话保留期")
+		return
+	}
+	cutoff := time.Now().AddDate(0, 0, -s.cfg.SpaceRetentionDays)
+	messages, atts, err := sp.cleanup(spaceOwner(r), cutoff, req.All)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "清理对话空间失败: "+err.Error())
+		return
+	}
+	freed := sp.removeAttachmentFiles(atts)
+	status, err := s.currentSpaceStatus(sp, r)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "读取清理后状态失败: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "deletedMessages": messages, "deletedAttachments": len(atts),
+		"freedBytes": freed, "status": status,
+	})
+}
 
 // handleSpaceMessages GET /api/space/messages?after=&before=&limit=
 func (s *Server) handleSpaceMessages(w http.ResponseWriter, r *http.Request) {
@@ -841,11 +1153,28 @@ func (s *Server) handleSpaceUploadInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "文件大小不能为负数")
 		return
 	}
+	if req.Size > s.spaceMaxFileBytes() {
+		writeErr(w, http.StatusRequestEntityTooLarge,
+			fmt.Sprintf("%s(%d MB)", errSpaceFileTooLarge.Error(), s.effectiveSpaceMaxFileMB()))
+		return
+	}
 	if !SafeName(req.Name) {
 		writeErr(w, http.StatusBadRequest, "文件名不合法")
 		return
 	}
 	mimeType := sanitizeMime(req.Mime, req.Name)
+	sp.uploadMu.Lock()
+	defer sp.uploadMu.Unlock()
+	budget, err := s.spaceUploadBudget(sp, spaceOwner(r), "")
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "校验对话空间配额失败: "+err.Error())
+		return
+	}
+	if req.Size > budget {
+		writeErr(w, http.StatusRequestEntityTooLarge,
+			fmt.Sprintf("%s(每账号上限 %d MB)", errSpaceQuota.Error(), s.effectiveSpaceQuotaMB()))
+		return
+	}
 	sess, err := s.uploads.reserveSpace(spaceOwner(r), sp.filesDir, req.Name, req.Size, mimeType)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "准备上传失败: "+err.Error())
@@ -879,6 +1208,18 @@ func (s *Server) finalizeSpaceUpload(sess *uploadSession) (spaceAttachment, erro
 	if sp == nil {
 		return spaceAttachment{}, errors.New("对话空间不可用")
 	}
+	sp.uploadMu.Lock()
+	defer sp.uploadMu.Unlock()
+	if sess.Received > s.spaceMaxFileBytes() {
+		return spaceAttachment{}, errSpaceFileTooLarge
+	}
+	budget, err := s.spaceUploadBudget(sp, sess.Owner, sess.ID)
+	if err != nil {
+		return spaceAttachment{}, err
+	}
+	if sess.Received > budget {
+		return spaceAttachment{}, errSpaceQuota
+	}
 	sess.closePart()
 	if err := os.Rename(sess.DestAbs+".part", sess.DestAbs); err != nil {
 		return spaceAttachment{}, err
@@ -891,7 +1232,7 @@ func (s *Server) finalizeSpaceUpload(sess *uploadSession) (spaceAttachment, erro
 		Created: time.Now().Unix(),
 	}
 	att.URL = sp.attachURL(att.ID)
-	_, err := sp.db.Exec(`INSERT INTO space_attachments(id, owner, message_seq, name, size, mime, path, created)
+	_, err = sp.db.Exec(`INSERT INTO space_attachments(id, owner, message_seq, name, size, mime, path, created)
 		VALUES(?, ?, 0, ?, ?, ?, ?, ?)`,
 		att.ID, sess.Owner, att.Name, att.Size, att.Mime, filepath.Base(sess.DestAbs), att.Created)
 	if err != nil {

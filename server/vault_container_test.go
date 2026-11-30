@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -181,6 +182,64 @@ func TestEnsureCEKLen(t *testing.T) {
 	}
 	if err := ensureCEKLen(make([]byte, 16)); err == nil {
 		t.Fatal("16 bytes should be invalid")
+	}
+}
+
+// TestVaultLongDisplayNameContainer 长中文/日文文件名也要能写进容器头。
+// 头部区旧版只有 512 字节,而显示名以 hex 密文存储(长度约为名字节数两倍),
+// 长名字会让加密在回填头部时报「容器头过大」,导入后的文件一直停在明文。
+func TestVaultLongDisplayNameContainer(t *testing.T) {
+	name := "3rd（サードテイル） ナースとシスターのダブル癒し。迷える子羊たちの連続射精[AVC-1080P].mp4"
+	plain := bytes.Repeat([]byte("x"), 200*1024)
+	dst := filepath.Join(t.TempDir(), "long.lvault")
+	mk := testMasterKey(t)
+	if _, err := writeEncryptedStreamNamed(dst, bytes.NewReader(plain), mk, name); err != nil {
+		t.Fatalf("writeEncryptedStreamNamed(%d 字节名字): %v", len(name), err)
+	}
+	got, _, err := vaultContainerDisplay(mk, dst)
+	if err != nil || got != name {
+		t.Fatalf("display = %q, err = %v, want %q", got, err, name)
+	}
+	ef, err := openEncryptedFile(dst, mk)
+	if err != nil {
+		t.Fatalf("openEncryptedFile: %v", err)
+	}
+	defer func() { _ = ef.Close() }()
+	back, err := io.ReadAll(ef)
+	if err != nil {
+		t.Fatalf("read back: %v", err)
+	}
+	if !bytes.Equal(back, plain) {
+		t.Fatalf("round-trip mismatch: got %d bytes, want %d", len(back), len(plain))
+	}
+}
+
+// TestVaultRenameFallbackWhenHeaderTooLarge 新名字放不进头部区时,
+// 原地改名必须放弃(交给整文件重写),不能拿更大的预留区覆盖密文。
+func TestVaultRenameFallbackWhenHeaderTooLarge(t *testing.T) {
+	plain := bytes.Repeat([]byte("y"), 4096)
+	dst := filepath.Join(t.TempDir(), "r.lvault")
+	mk := testMasterKey(t)
+	if _, err := writeEncryptedStreamNamed(dst, bytes.NewReader(plain), mk, "短名.mp4"); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	ok, err := rewriteVaultNameInPlace(mk, dst, strings.Repeat("长", 1200))
+	if err != nil || ok {
+		t.Fatalf("rewriteVaultNameInPlace = (%v,%v), want (false,nil)", ok, err)
+	}
+	// 放弃原地改名后,旧显示名与数据都应保持完好。
+	disp, _, derr := vaultContainerDisplay(mk, dst)
+	if derr != nil || disp != "短名.mp4" {
+		t.Fatalf("display = %q, err = %v, want 短名.mp4", disp, derr)
+	}
+	ef, err := openEncryptedFile(dst, mk)
+	if err != nil {
+		t.Fatalf("open after failed rewrite: %v", err)
+	}
+	defer func() { _ = ef.Close() }()
+	back, err := io.ReadAll(ef)
+	if err != nil || !bytes.Equal(back, plain) {
+		t.Fatalf("data corrupted after failed rewrite: err=%v len=%d", err, len(back))
 	}
 }
 

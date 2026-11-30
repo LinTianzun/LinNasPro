@@ -1,6 +1,6 @@
 # LinNasPro 路线图与任务清单（ROADMAP BACKLOG）
 
-> 更新：2026-11-29 ｜ 基线：Windows 服务端 **1.9.0** / Android **1.8.19**（versionCode 28） / Web **1.2.0**
+> 更新：2026-11-30 ｜ 基线：Windows 服务端 **1.12.6** / Android **1.8.31**（versionCode 40） / Web **1.5.1**
 > 本文件把「还能做什么」整理成可执行任务：优先级、最小可交付、验收标准、涉及文件、依赖与建议排期。
 > 方向性构想见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)；已完成历史见 [PLAN.md](../PLAN.md) 与 [TASK_HISTORY.md](TASK_HISTORY.md)；当前状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。
 
@@ -15,12 +15,12 @@
 
 | 项 | 现状 |
 |---|---|
-| 服务端 | 1.9.0（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI、纯 Go SQLite |
-| Android | 1.8.19 / versionCode 28（`android/app/build.gradle.kts`），debug 签名（已配置 release 签名，见 `android/keystore.properties`） |
-| Web | 1.2.0（Vue 3 版，已切换为内嵌 UI） |
-| 测试 | Go `*_test.go`；Android JVM 单测（2026-11-28 起含状态机与 Compose 主题映射）、3 个仪器测试；Web Vitest 42 个 |
-| CI | `.github/workflows/ci.yml`：`go-windows` / `go-race` / `android-emulator` / `web-build`；`release.yml` 标签触发双端发布 |
-| 已知缺口 | 完整多机型 / 系统版本矩阵未覆盖；`linnas-data` 备份不含媒体 / 保险箱文件 |
+| 服务端 | 1.12.6（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI（Vue 3 1.5.1）、纯 Go SQLite |
+| Android | 1.8.31 / versionCode 40（`android/app/build.gradle.kts`），debug 签名（已配置 release 签名，见 `android/keystore.properties`） |
+| Web | 1.5.1（Vue 3 版，已切换为内嵌 UI） |
+| 测试 | Go 56 个 `*_test.go`；Android JVM 单测 105+（含状态机与 Compose 主题映射）、3 个仪器测试；Web Vitest 95 例 / 15 个测试文件 |
+| CI | `.github/workflows/ci.yml`：`go-windows` / `go-race` / `android-emulator` / `web-build`；`release.yml` 标签触发双端发布（含 `android-version.json`） |
+| 已知缺口 | 完整多机型 / 系统版本矩阵未覆盖；`linnas-data` 备份不含媒体 / 保险箱实际文件（对话空间数据库与附件已覆盖） |
 
 ## 2. Backlog 总览
 
@@ -29,8 +29,8 @@
 | BL-001 | P0 | Android 真机端到端验收（M10） | M | 已完成（单机基本回归） |
 | BL-002 | P0 | release 签名与构建加固 | M | 已完成 |
 | BL-003 | P0 | CI 发布自动化（tag → Release） | S–M | 已完成 |
-| BL-010 | P1 | 对话空间 MVP（个人设备收件箱） | L–XL | 待办 |
-| BL-011 | P1 | ZIP 预览与安全解压 | M–L | 待办 |
+| BL-010 | P1 | 对话空间 MVP（个人设备收件箱） | L–XL | 已完成（MVP + P0，后续见 `FEATURE_ROADMAP.md` §对话空间） |
+| BL-011 | P1 | ZIP 预览与安全解压 | M–L | 已完成（2026-11-29） |
 | BL-012 | P1 | 上传收集箱 | M | 待办 |
 | BL-013 | P1 | 跨设备播放进度 | S | 已完成 |
 | BL-014 | P1 | 内容搜索与自动整理 | L | 已完成（批次 3、批次 4 均交付） |
@@ -39,9 +39,9 @@
 | BL-017 | P1 | 分享能力增强 | S–M | 已完成 |
 | BL-018 | P2 | 通知与首次启动向导 | M | 待办 |
 | BL-020 | P2 | 测试补齐 | M | 待办（部分完成） |
-| BL-021 | P2 | 可观测性与日志 | M | 待办 |
-| BL-022 | P2 | 性能与容量 | M | 待办（部分） |
-| BL-023 | P2 | 安全加固 | M | 待办（部分） |
+| BL-021 | P2 | 可观测性与日志 | M | 已完成（阶段 C3） |
+| BL-022 | P2 | 性能与容量 | M | 部分完成（M31 传输 / 播放项已交付） |
+| BL-023 | P2 | 安全加固 | M | 部分完成（会话哈希 / 锁定持久化 / 安全头） |
 | BL-024 | P2 | 国际化与无障碍 | M | 待办 |
 | BL-025 | P2 | 发布工程（版本 / CHANGELOG 自动化） | S | 待办（部分） |
 | BL-026 | P0 | 保险箱静态加密与迁移（对齐上游 1.9.0） | XL | 已完成（1.9.0） |
@@ -83,23 +83,26 @@
 
 ### BL-010 对话空间 MVP（个人设备收件箱）
 
+- **现状**：✅ MVP 与 P0 已完成（2026-11-30）。`server/space.go` 提供消息、附件、分块上传初始化，以及 `GET /api/space/status`、`POST /api/space/read`、`POST /api/space/cleanup`；数据落 `DataDir/space.db` + `space/files/`，按账号隔离，数据库 / WAL/SHM / 附件均纳入备份恢复。Web `SpaceView.vue` 与 Android `SpaceActivity.kt` 支持文字、多附件、图片预览、下载 / 保存到存储库、游标分页、轮询补齐、设备来源与删除；按设备已读和未读角标、配额 / 单文件上限 / 保留期、用量查看与当前账号确认清理均已交付。
+- **后续缺口**：Android 锁屏 / 后台通知、引用 / 搜索 / 失败重试、SSE、分享入口、多人会话、安全审计仍待推进；详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) 的「现状与后续演进」。
 - **目标**：同一账号的 Web 与 Android 互发文字 / 文件，离线不丢。
 - **最小可交付**：
-  - 服务端：会话空间表（`spaces` / `messages` / `attachments` 或等价）、`GET/POST /api/chat/messages`（游标分页）、附件上传复用分块上传、附件与消息关联、权限校验在服务端。
+  - 服务端：会话空间表（`spaces` / `messages` / `attachments` 或等价）、`GET/POST /api/space/messages`（游标分页）、附件上传复用分块上传、附件与消息关联、权限校验在服务端。
   - Web：对话视图 + 发送文字 / 文件 + 历史分页 + 未读 / 失败态。
   - Android：对话页 + 发送文字 / 文件 + 前后台同步。
   - 同步：先轮询（简单可靠）或 SSE；断线后按游标补齐。
 - **验收标准**：Web ↔ Android 同账号互发文字与文件；历史一致；大文件中断后续传；对方离线重连后能收到；越权访问被拒。
 - **非目标**：群组、端到端加密、公开链接。
-- **涉及**：`server/chat*.go`、`server/api.go`、Web UI、`android` 新页面、`PLAN.md`。
+- **涉及**：`server/space.go`、`server/routes.go`、`server/upload.go`、Web UI、`android` `SpaceActivity.kt`、`PLAN.md`。
 - **依赖**：无（复用现有鉴权 / 分块上传）。
-- **风险**：附件配额 / 保留 / 清理策略需先定，避免无限增长。
+- **风险**：配额 / 保留 / 清理与备份恢复已落地；后续需关注轮询 / 推送负载、Android 后台通知和消息速率限制，清理必须保持账号隔离与显式确认。
 
 ### BL-011 ZIP 预览与安全解压
 
+- **现状**：✅ 已完成（2026-11-29）。实际落地为 `server/zip_extract.go`：`GET /api/zip/list`（只读逐级预览）、`POST /api/zip/extract`（后台任务 + `GET /api/zip/extract/status` / `POST /api/zip/extract/cancel`）；拒绝绝对路径 / 盘符 / `..` / Windows 设备名，跳过符号链接、加密与非 Store/Deflate 条目；单次 ≤20000 项、≤20 GiB，超 64 MiB 且压缩比 >200 跳过；Web 文件行菜单提供「预览 / 解压」（目录勾选、目标目录、子文件夹与同名策略、进度 / 取消）。TAR / GZIP 尚未支持。
 - **最小可交付**：`GET /api/archive/list?vpath=` 只读列目录；`POST /api/archive/extract` 选择性解压到指定目录；拒绝 `../`、绝对路径、越界符号链接；限制条目数 / 解压总大小 / 压缩比；同名策略；大任务后台 + 进度 / 取消。
-- **验收标准**：恶意 zip（穿越 / 炸弹 / 符号链接）被拒；正常 zip 可选文件解压正确；超大任务不阻塞服务。
-- **涉及**：`server/zip.go` 或新 `archive.go`、Web UI、Android 文件菜单。
+- **验收标准**：恶意 zip（穿越 / 炸弹 / 符号链接）被拒；正常 zip 可选文件解压正确；超大任务不阻塞服务。（已满足，`zip_extract_test.go`）
+- **涉及**：`server/zip_extract.go`、Web UI（Android 暂未提供解压入口）。
 - **依赖**：无。
 - **风险**：压缩炸弹阈值需可配置；解压目标必须在库内。
 
@@ -159,29 +162,32 @@
 
 ### BL-020 测试补齐
 
-- **现状**：Go 27 个测试文件；Android 4 个单测 + 3 个仪器测试。已补 `server/authorize_test.go`（admin/user/viewer × 约 45 条路由的授权矩阵）。
+- **现状**：Go 56 个测试文件；Android JVM 单测 105+、3 个仪器测试；Web Vitest 95 例 / 15 个测试文件。已完成 `authorize_test.go` 授权矩阵、`zip_extract_test.go`、`content_fts_test.go`、`route_test.go`、`vault_*_test.go`、`space_test.go` 等。仍缺：24.5 万文件规模下的索引 / 对账性能基线、Android 传输中心异常路径的仪器测试。
 - **最小可交付**（按风险排序）：
-  - Go：~~`authorize` 角色矩阵（admin/user/viewer × 读写接口）~~（已完成）、上传异常 / 回滚 / 同名冲突、WebDAV 边界（Range、只读、越权）、Zip 路径穿越、索引对账并发。
+  - Go：~~`authorize` 角色矩阵（admin/user/viewer × 读写接口）~~（已完成）、上传异常 / 回滚 / 同名冲突、WebDAV 边界（Range、只读、越权）、Zip 路径穿越（已完成）、索引对账并发。
   - Android：传输中心暂停 / 续传 / 取消、生物识别降级路径、版本检查 404 / 降级、筛选组合。
 - **验收标准**：新增用例在 CI 稳定通过；关键路径无回归。
 - **涉及**：`server/*_test.go`、`android/app/src/test|androidTest`。
 
 ### BL-021 可观测性与日志
 
+- **现状**：✅ 已完成（阶段 C3，服务端 1.12.0）。`X-Request-ID` + JSON 结构化访问日志；`logrotate.go` 10MB×3 轮转；安全响应头；`lockouts.json` 登录锁定持久化；`/api/health` 细分 `checks`（索引 / ffmpeg / 内容抽取 / IO）。
 - **最小可交付**：请求 ID、结构化日志（级别 / 耗时 / 状态）、健康检查细分（磁盘 / ffmpeg / 索引 / 队列）、审计日志轮转（现上限 5000）。
-- **验收标准**：一次请求可串起来；异常可定位；日志不泄敏。
+- **验收标准**：一次请求可串起来；异常可定位；日志不泄敏。（已满足）
 - **涉及**：`server/api.go`、`main.go`、`security.go`。
 
 ### BL-022 性能与容量
 
+- **现状**：部分完成。M31（服务端 1.12.2）已交付 16 MiB 分片、`.part` 句柄常驻、文件间并行上传、多段下载重试、转码 seek 缓存、播放三级兜底、SQLite `size` / 复合索引、Web 长列表分批渲染；M29 已加 WAL checkpoint 与 backend IO 限流。仍缺：24.5 万文件量级的索引 / 对账耗时基线记录与回放脚本。
 - **最小可交付**：大库索引 / 对账耗时基线、搜索分页与查询计划、缩略图 / 转码缓存淘汰验证、DB 体积与 WAL 检查点。
-- **验收标准**：24.5 万文件场景有基线数据；无长尾卡顿；缓存上限生效。
+- **验收标准**：24.5 万文件场景有基线数据；无长尾卡顿；缓存上限生效。（基线数据未落盘）
 - **涉及**：`server/index.go`、`media.go`、`transcode.go`。
 
 ### BL-023 安全加固
 
-- **最小可交付**：会话 token 存储与过期策略复核、分享 / 上传限速、登录锁定状态持久化（如需要）、依赖升级（govulncheck 等）、Web UI CSP 评估。
-- **验收标准**：无已知高危依赖；暴力 / 滥用有速率限制；锁定重启后仍生效（如需要）。
+- **现状**：部分完成。`sessions.json` 只落盘 SHA-256（B3）；`lockouts.json` 锁定持久化与安全响应头 / 请求 ID 已随阶段 C 交付；`X-Forwarded-For` 仅信任本机代理、口令常量时间比较、非 admin 白名单默认拒绝已随 Wave 0 交付。仍缺：govulncheck 纳入 CI、分享 / 上传速率限制、CSP 评估。
+- **最小可交付**：会话 token 存储与过期策略复核、分享 / 上传限速、登录锁定状态持久化（已完成）、依赖升级（govulncheck 等）、Web UI CSP 评估。
+- **验收标准**：无已知高危依赖；暴力 / 滥用有速率限制；锁定重启后仍生效（已满足）。
 - **涉及**：`server/security.go`、`go.mod`、Web UI。
 
 ### BL-024 国际化与无障碍
@@ -192,6 +198,7 @@
 
 ### BL-025 发布工程
 
+- **现状**：部分完成。`scripts/release.ps1` 产出带版本号的双端产物与 `.sha256`，`release.yml` 在 `v*` 标签创建 Release；版本号仍需手改，CHANGELOG 草稿未自动生成。
 - **最小可交付**：版本号自动递增脚本（服务端 `config.go` + Android `build.gradle.kts` 同步提示）、由 git log 生成 CHANGELOG 草稿、产物校验和。
 - **验收标准**：一条命令产出待发布版本与变更草稿；不误改版本。
 - **涉及**：`scripts/`、`CHANGELOG.md`。
@@ -200,12 +207,13 @@
 
 | 阶段 | 内容 | 建议周期 |
 |---|---|---|
-| Sprint 1 | BL-001 真机验收（已完成）、BL-002 release 签名、BL-003 CI 发布 | 1 周 |
-| Sprint 2 | BL-013 跨设备进度、BL-017 分享增强、BL-020 部分测试 | 1 周 |
-| Sprint 3–4 | BL-010 对话空间 MVP | 2 周 |
+| Sprint 1 | BL-001 真机验收、BL-002 release 签名、BL-003 CI 发布（均已完成） | 1 周 |
+| Sprint 2 | BL-013 跨设备进度、BL-017 分享增强、BL-020 部分测试（均已完成） | 1 周 |
+| Sprint 3–4 | BL-010 对话空间 MVP（已完成，服务端 1.12.4–1.12.5 / Web 1.5.1 / Android 1.8.27–1.8.28） | 2 周 |
 | Sprint 5 | BL-011 ZIP 预览 / 解压、BL-015 存储分析增强（已完成） | 1–2 周 |
-| Sprint 6 | BL-012 上传收集箱、BL-016 异地备份、BL-021 / BL-023 | 1–2 周 |
-| 持续 | BL-014 内容搜索（已完成）、BL-018 通知 / 向导、BL-022 / BL-024 / BL-025 | 按需 |
+| Sprint 6 | BL-021 可观测性（已完成）、BL-022 性能（部分完成）、BL-023 安全（部分完成） | 1–2 周 |
+| Sprint 7 | 对话空间 P0（已完成：备份 / 按设备未读 / 配额与清理）；BL-018 通知 / 向导；BL-024 / BL-025 | 1–2 周 |
+| 持续 | BL-012 上传收集箱、BL-016 异地备份、BL-014 已完成、BL-020 性能基线 | 按需 |
 
 ## 7. 暂不做 / 明确排除
 
@@ -217,12 +225,13 @@
 
 - 压缩炸弹 / 路径穿越阈值需可配置，默认保守。
 - 文档正文索引依赖解析库体积与许可证；FTS5 可用性需先验证。
-- 对话空间需先定附件配额 / 保留 / 清理策略，避免无限增长。
+- 对话空间后续需控制轮询 / 推送负载，并评估 Android 后台通知与消息速率限制；清理必须保持账号隔离和显式确认。
 - 发布签名密钥必须走 CI secret，不能入库。
 - 所有破坏性操作（重复文件清理、解压覆盖）必须人工确认 + 可回滚（回收站）。
 
 ## 9. 变更记录
 
+- 2026-11-30：BL-010 对话空间 P0 完成（备份恢复、按设备未读角标、配额 / 单文件上限 / 保留期、用量与账号内清理）；基线同步 Android 1.8.31（vc40），Web 当前为 95 例 Vitest。
 - 2026-11-27：BL-017 分享增强完成（下载次数上限 / 单次链接 / 批量撤销 / 访问统计），BL-013 跨设备播放进度完成；服务端升至 1.8.5，基线同步 Android 1.8.12（vc21）。
 - 2026-11-27：同步基线到服务端 1.8.4 / Android 1.8.11（vc20）；BL-015 标记为已完成（M15 批次 1/2）；测试数字更新为 Go 26 / Android 4+3；BL-020/022/023/025 标注「部分完成」；其余待办保持不变。
 - 2026-11-26：初版，基于 v1.7.0 / v1.8.0 基线与 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) 整理。

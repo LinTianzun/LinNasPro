@@ -48,12 +48,26 @@ func (s *Server) runHousekeeping() {
 			log.Printf("清理超时上传会话: %d 个", n)
 		}
 	}
-	// 清理对话空间里上传后 24 小时仍未发送的孤立附件。
-	if s.space != nil {
-		if n, err := s.space.cleanupOrphans(time.Now().Add(-spaceOrphanTTL)); err != nil {
+	// 清理对话空间孤立附件;设置保留期时即使尚未访问会话也打开数据库执行过期清理。
+	sp := s.space
+	if s.cfg.SpaceRetentionDays > 0 {
+		sp = s.spaceStore()
+	}
+	if sp != nil {
+		if n, err := sp.cleanupOrphans(time.Now().Add(-spaceOrphanTTL)); err != nil {
 			log.Printf("清理对话空间孤立附件失败: %v", err)
 		} else if n > 0 {
 			log.Printf("清理未发送的对话附件: %d 个", n)
+		}
+		if days := s.cfg.SpaceRetentionDays; days > 0 {
+			messages, atts, err := sp.cleanup("", time.Now().AddDate(0, 0, -days), false)
+			if err != nil {
+				log.Printf("清理过期对话失败: %v", err)
+			} else if messages > 0 || len(atts) > 0 {
+				freed := sp.removeAttachmentFiles(atts)
+				log.Printf("过期对话清理: %d 条消息,%d 个附件,释放 %.1f MB",
+					messages, len(atts), float64(freed)/(1024*1024))
+			}
 		}
 	}
 	// 清理各存储库中 7 天内没有任何修改的孤立 .part 文件(崩溃/强制关闭的残留)。

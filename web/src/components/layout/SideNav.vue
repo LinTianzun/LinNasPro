@@ -12,8 +12,10 @@ import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { toast } from '@/stores/toast'
 import { addLib } from '@/api/modules/system'
+import { unreadBadge } from '@/lib/space'
 
-const props = defineProps<{ mobile?: boolean }>()
+const props = defineProps<{ mobile?: boolean; spaceUnread?: number }>()
+const spaceBadge = computed(() => unreadBadge(props.spaceUnread ?? 0))
 
 const app = useAppStore()
 const auth = useAuthStore()
@@ -145,6 +147,7 @@ function onAddLib() {
           <RouterLink class="sidenav__item" :class="{ 'sidenav__item--active': isActive(item.to) }" :to="item.to">
             <LnIcon :name="item.icon" :size="17" />
             <span class="sidenav__nm">{{ item.label }}</span>
+            <span v-if="item.to === '/space' && spaceBadge" class="sidenav__badge">{{ spaceBadge }}</span>
           </RouterLink>
         </li>
         <li v-if="g.key === 'libs'">
@@ -228,6 +231,22 @@ function onAddLib() {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--fs-sm);
+}
+.sidenav__badge {
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--l-danger);
+  color: var(--l-on-primary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
 }
 .sidenav__add {
   display: flex;

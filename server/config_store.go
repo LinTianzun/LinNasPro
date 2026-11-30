@@ -26,6 +26,9 @@ func LoadConfig(dataDir string) (*Config, error) {
 		IndexRefreshSeconds:  120,
 		SpaceWarnPercent:     defaultSpaceWarnPercent,
 		SpaceCriticalPercent: defaultSpaceCriticalPercent,
+		SpaceQuotaMB:         defaultSpaceQuotaMB,
+		SpaceMaxFileMB:       defaultSpaceMaxFileMB,
+		SpaceRetentionDays:   0,
 	}
 	raw, err := os.ReadFile(filepath.Join(dataDir, configFileName))
 	if errors.Is(err, os.ErrNotExist) {

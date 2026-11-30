@@ -29,7 +29,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | 1.12.6 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.30（versionCode 39） | `android/app/build.gradle.kts` |
+| Android 客户端 | 1.8.31（versionCode 40） | `android/app/build.gradle.kts` |
 | Web 管理端 | 1.5.1 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -70,7 +70,7 @@ npm run build:embed  # 构建 Vue UI 并输出到 server/ui/dist 供 go:embed;�
 ```
 
 - 新 UI 鉴权走 `X-Token` 头;设计 token 与 Android 端 DESIGN.md 同源(`web/src/styles/tokens.css`,色值取自 `android/.../colors.xml` 六主题)。
-- `web/` 的 node_modules 已被忽略,不会被 go:embed 卷入;UI 已切换为 Vue 3 版(1.0.0),改 `web/` 后流程:`npm run build:embed` → `go build`。
+- `web/` 的 node_modules 已被忽略,不会被 go:embed 卷入;UI 已切换为 Vue 3 版(当前 1.5.1),改 `web/` 后流程:`npm run build:embed` → `go build`。
 
 发布与数据：
 

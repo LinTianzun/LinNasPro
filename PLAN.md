@@ -2,15 +2,15 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-30）：Windows 服务端 **1.12.6**；Android 客户端 **1.8.30**（`versionCode` 39）；Web 管理端 **1.5.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-30）：Windows 服务端 **1.12.6**；Android 客户端 **1.8.31**（`versionCode` 40）；Web 管理端 **1.5.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
-> **进行中（2026-11-29，Android 对齐服务端）**：上传分片 16 MiB（服务端 + 客户端）已部署；Android 完成 P0（独立设备管理页：改名 / 禁止 / 踢下线；告警中心：列表 / 单条 / 全部已读；存储分析只读页：概览 / 磁盘健康 / 大文件 / 重复扫描 / 巡检历史 / 自动整理规则与作业）与 P1（正文搜索、服务端「继续观看」、维护页正文索引统计）。性能清单剩余项已补齐：上传 `.part` 句柄常驻 + 文件间 3 路上传并行、多段下载分段重试与完成位图、转码 seek 落盘缓存、播放错误自动兜底、SQLite 存储分析索引、Web 长列表分批渲染、缩略图占位。已发布服务端 1.12.2 / Android 1.8.24（versionCode 33）。
+> **已完成（2026-11-29，Android 对齐服务端）**：上传分片 16 MiB（服务端 + 客户端）已部署；Android 完成 P0（独立设备管理页：改名 / 禁止 / 踢下线；告警中心：列表 / 单条 / 全部已读；存储分析只读页：概览 / 磁盘健康 / 大文件 / 重复扫描 / 巡检历史 / 自动整理规则与作业）与 P1（正文搜索、服务端「继续观看」、维护页正文索引统计）。性能清单剩余项已补齐：上传 `.part` 句柄常驻 + 文件间 3 路上传并行、多段下载分段重试与完成位图、转码 seek 落盘缓存、播放错误自动兜底、SQLite 存储分析索引、Web 长列表分批渲染、缩略图占位。已随服务端 1.12.2 / Android 1.8.24（versionCode 33）发布，后续修复见 M32–M37。
 
-> **进行中（2026-11-29，ZIP 预览与安全解压）**：服务端新增 `GET /api/zip/list`（只读逐级预览归档目录 / 文件名 / 大小）与 `POST /api/zip/extract`（后台解压任务，`GET /api/zip/extract/status` 查进度、`POST /api/zip/extract/cancel` 取消）。安全边界：拒绝绝对路径 / 盘符 / `..` 穿越 / Windows 设备名，跳过符号链接、加密与非 Store/Deflate 条目；单次 ≤20000 项、≤20 GiB，超过 64 MiB 的条目压缩比 >200 跳过，写入时累计校验；文件先写 `.part` 再改名，失败 / 取消清理半成品。Web 文件浏览 `.zip` 行菜单新增「预览 / 解压」弹窗（目录浏览、条目勾选、目标目录选择、子文件夹与同名策略、进度 / 取消）。本轮不升版本号，仅补 `zip_extract_test.go` 与 `web/src/lib/zipPreview.test.ts`。
+> **已完成（2026-11-29，ZIP 预览与安全解压）**：服务端新增 `GET /api/zip/list`（只读逐级预览归档目录 / 文件名 / 大小）与 `POST /api/zip/extract`（后台解压任务，`GET /api/zip/extract/status` 查进度、`POST /api/zip/extract/cancel` 取消）。安全边界：拒绝绝对路径 / 盘符 / `..` 穿越 / Windows 设备名，跳过符号链接、加密与非 Store/Deflate 条目；单次 ≤20000 项、≤20 GiB，超过 64 MiB 的条目压缩比 >200 跳过，写入时累计校验；文件先写 `.part` 再改名，失败 / 取消清理半成品。Web 文件浏览 `.zip` 行菜单新增「预览 / 解压」弹窗（目录浏览、条目勾选、目标目录选择、子文件夹与同名策略、进度 / 取消）。交付时补 `zip_extract_test.go` 与 `web/src/lib/zipPreview.test.ts`，未单独升版本号。
 
-> **进行中（2026-11-29，对话空间首期）**：同一账号的 Web 与 Android 共享一个私人收件箱（单会话），支持文字、图片与任意文件互发。服务端新增 `GET/POST /api/space/messages`、`POST /api/space/messages/delete`、`GET /api/space/attachment`、`POST /api/space/attachments/save`、`POST /api/space/upload/init`（分块仍走 `/api/upload/chunk|complete`）。消息与附件元数据存独立 `DataDir/space.db`，附件文件存 `DataDir/space/files`，不进入普通存储库与索引；按账号隔离（未登录开放模式归入 guest），按 `seq` 游标增量同步，未发送的孤立附件 24 小时后清理。Web 新增「对话空间」页（气泡列表、3 秒轮询补齐、分块上传进度、图片预览、下载 / 保存到存储库、删除消息）；Android 新增对话空间页与设置入口，前台 3 秒轮询、文件选择与分块上传、附件下载 / 保存到存储库。本轮不升版本号。
+> **已完成（2026-11-29 首期，2026-11-30 迭代）**：同一账号的 Web 与 Android 共享一个私人收件箱（单会话），支持文字、图片与任意文件互发。服务端新增 `GET/POST /api/space/messages`、`POST /api/space/messages/delete`、`GET /api/space/attachment`、`POST /api/space/attachments/save`、`POST /api/space/upload/init`（分块仍走 `/api/upload/chunk|complete`）。消息与附件元数据存独立 `DataDir/space.db`，附件文件存 `DataDir/space/files`，不进入普通存储库与索引；按账号隔离（未登录开放模式归入 guest），按 `seq` 游标增量同步，未发送的孤立附件 24 小时后清理。Web 新增「对话空间」页（气泡列表、3 秒轮询补齐、分块上传进度、图片预览、下载 / 保存到存储库、删除消息）；Android 新增对话空间页与设置入口，前台 3 秒轮询、文件选择与分块上传、附件下载 / 保存到存储库。后续已补来源端设备标识、设备归并与按设备别名显示（M34/M35）。
 
 > **进行中（2026-11-29）**：Web 管理端体验迭代——界面大小切换（紧凑 / 标准 / 大）、总览氛围区与容量环形仪表、缩略图统一方块、媒体库折叠单行预览、Web 播放器选集抽屉、音乐自定义歌单、迷你播放器右下拖动与上一首/下一首、隐私保险箱列表/网格与缩略图、手机连接 / 远程访问双栏布局、开机自启 / 托盘 / 端口可视化配置；Android 播放页修复选集上方空白与进度条裁切。存储空间页面重设计只记入 [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md)，暂不实施。本轮不升版本号。
 
@@ -83,10 +83,10 @@
   - MP4(H.264 + AAC):全设备直放
   - MKV / H.265(HEVC):大多数手机硬解可直放
   - AVI / FLV / RMVB 等老格式:点播时 ffmpeg 按需转码(或提示不支持)
-- **大文件上传**:5MB 分块,失败只重传该块
+- **大文件上传**:16MB 分块,失败只重传该块
 - **机械盘够用**:单盘顺序读 100MB/s+,支持 3~4 人同时看 1080p 无压力
 - **PC 不能睡眠**:手机访问时 PC 得醒着 → 电源计划设"接通电源时不睡眠"(二期可做 Wake-on-LAN 唤醒)
-- **Windows 防火墙**:首次运行提示放行端口(默认 52700)
+- **Windows 防火墙**:首次运行提示放行端口(默认 52780)
 
 ## 六、里程碑
 
@@ -710,6 +710,21 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **保险箱多选**：Android 长按进入多选(移除长按拖拽)，批量删除/导出/打包下载/下载/移动；导入支持长按文件夹或「当前文件夹」整体导入；文件页「移入保险箱」先选保险箱目录(`showVaultTargetPicker`)。
 - **进度展示与持久化**：新增 `TransferFormat` 统一「5.0 MB / 100.0 MB · 42%」文案；下载列表追加已传/总量；`UploadService` 任务落盘(`upload_tasks_v1`)并在启动时恢复为「已暂停」，可继续续传。
 - **验证**：`go vet ./...`、`go test ./...`(新增 `TestLoadConfigMigratesLegacyIdleLock`、`TestVaultImportAsyncMovesThenEncrypts`、`TestVaultAutoEncryptPlaintext`、`TestVaultSessionSlidingRenewal`)；`npm run test`、`npm run build`；`:app:testDebugUnitTest`、`:app:assembleDebug`；`release.ps1 -Overwrite` 产出服务端 1.12.6 与 Android 1.8.29 APK / `android-version.json`。
+
+### M38 对话空间备份、按设备未读与容量治理(2026-11-30,服务端 1.12.6 / Web 1.5.1 / Android 1.8.31)
+
+- **备份恢复**：`scripts/linnas-state.ps1` 状态清单补入 `space.db`、`space.db-wal`、`space.db-shm` 与 `space/files/**`；备份 / 恢复自测覆盖数据库、WAL/SHM 和嵌套附件，`DATA_BACKUP.md` 同步说明。媒体文件与保险箱实际文件仍需单独备份。
+- **按设备未读**：`space.db` 持久化每个账号、每台设备的最后已读 `seq`；新增 `GET /api/space/status`（最新游标 / 已读游标 / 未读数 / 消息数 / 附件占用与策略）和 `POST /api/space/read`。已读游标单调递增且夹紧到当前最新消息，发送消息时发送设备在同一事务内自动已读。Web 侧栏与移动抽屉显示 99+ 角标、前台每 10 秒刷新；Android 设置入口显示角标，复用现有前台轮询并按 10 秒节流。
+- **配额与上传防线**：新增 `spaceQuotaMB`（默认 10240 MiB / 账号）、`spaceMaxFileMB`（默认 5120 MiB / 文件）与 `spaceRetentionDays`（默认 0，不自动删除历史）。初始化、每个分块写入与完成阶段都检查限制；并发上传预留声明大小，未知大小上传按已接收字节计入，不能绕过配额。
+- **清理与设置**：新增 `POST /api/space/cleanup`，可仅执行保留期清理，或经确认永久清空当前账号的消息、附件及未关联上传；清理不进普通回收站，账号之间互不影响。后台保留期任务可覆盖所有账号。Web 设置新增「对话空间」页签，展示占用并允许管理员调整策略；Android 对话页新增「管理」，展示用量 / 策略并在二次确认后清理。
+- **兼容与验证**：原有消息与附件 API 保持可用，服务端 1.12.6、Web 1.5.1 不升版；Android 升至 1.8.31（versionCode 40）。备份恢复脚本、`go test ./... -count=1`、`go vet ./...`、Web 95 例 Vitest、`npm run build` / `build:embed`、Android 单测与 `assembleDebug` 均通过；`go build` 已内嵌新 UI，`release.ps1 -AndroidOnly` 产出 1.8.31 APK、SHA-256 与 `android-version.json`。
+
+### M37.1 保险箱长文件名加密修复(2026-11-30,服务端 1.12.6)
+
+- **原因**：`.lvault` 头部区固定 512 字节(可用 496)，而显示名以 hex 密文存进 header(长度约为名字节数的两倍)，较长的中文/日文文件名会超出上限；`writeEncryptedStreamNamed` 在写完整个文件、回填头部时才报「容器头过大」，`vaultAutoEncryptPass` 每轮重试都失败，导入后的文件一直停在明文。
+- **修复**：`lvaultHeaderReserve` 512 → 2048；`writeLvaultHeaderFixed` 增加 reserve 参数，旧 512 容器原地改名时按读到的 `dataStart` 写回，放不下则退回整文件重写；加密前按最坏 PlainSize 预检头部大小，避免为超长名字白跑一次全量加密。新增 `TestVaultLongDisplayNameContainer`、`TestVaultRenameFallbackWhenHeaderTooLarge`。
+- **已有数据**：重启并解锁保险箱后，自动加密会把遗留的明文文件改写为容器，无需重新导入；旧容器保持可读。
+- **残片防护**：`scanVaultMigration` 对扩展名为 `.lvault` 但 magic 无效的截断容器直接跳过并记日志。旧版导入被中断时头部(含包裹密钥)从未写入，这类残片若被当明文重加密，会得到一个显示名为 `token.lvault`、内容无法解密的垃圾容器，还会删掉唯一残片；实际案例中 `SP/movies/sp/jr` 就因此出现了一个 2.6 GB 假容器，源 mp4 仍在 `I:\NAS\movies\sp\jr`。新增 `TestVaultMigrationSkipsTruncatedContainer`。
 
 ### M37 保险箱下载保存到用户下载目录(2026-11-30,Android 1.8.30)
 
