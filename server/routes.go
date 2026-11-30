@@ -32,9 +32,10 @@ type apiRoute struct {
 // 分享页 / 配对接口注册在更具体的路径上、根本不会进入 withToken,
 // 因此不在此列。
 var publicPaths = map[string]bool{
-	"/api/health":      true,
-	"/api/auth/status": true,
-	"/api/auth/login":  true,
+	"/api/health":       true,
+	"/api/auth/status":  true,
+	"/api/auth/login":   true,
+	"/api/setup/status": true,
 }
 
 // apiRoutes 是所有 /api 路由的声明式清单。新增接口时先在这里登记,
@@ -87,6 +88,11 @@ var apiRoutes = []apiRoute{
 	// 告警记录:列表与标记已读(任意登录角色,只影响已读状态)
 	{http.MethodGet, "/api/alerts", accessUser, (*Server).handleAlerts},
 	{http.MethodPost, "/api/alerts/ack", accessUser, (*Server).handleAlertsAck},
+	// 通知中心:上传 / 备份 / 索引 / 磁盘告警的统一入口
+	{http.MethodGet, "/api/notifications", accessUser, (*Server).handleNotifications},
+	// 首次启动向导:状态免登录读取,完成标记仅管理员
+	{http.MethodGet, "/api/setup/status", accessPublic, (*Server).handleSetupStatus},
+	{http.MethodPost, "/api/setup/complete", accessAdmin, (*Server).handleSetupComplete},
 	{http.MethodGet, "/api/ls", accessUser, (*Server).handleList},
 	{http.MethodGet, "/api/size", accessUser, (*Server).handleSize},
 	{http.MethodGet, "/api/info", accessUser, (*Server).handleInfo},

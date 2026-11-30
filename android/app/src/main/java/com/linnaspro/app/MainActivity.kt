@@ -1026,14 +1026,16 @@ class MainActivity : AppCompatActivity(), TabHost {
     // ---------- 收藏 / 最近 / 搜索历史 / 筛选 ----------
 
     private fun showFavoritesAndRecents() {
-        val favs = FavoritesStore.favorites(this)
-        val recents = FavoritesStore.recents(this)
+        // 只展示普通存储库(/libN/...)的数据:保险箱的收藏/最近由保险箱页面单独维护,
+        // 这里再做一次路径过滤,避免历史版本残留数据混入普通界面。
+        val favs = FavoritesStore.favorites(this).filter { it.vpath.startsWith("/lib") }
+        val recents = FavoritesStore.recents(this).filter { it.vpath.startsWith("/lib") }
         if (favs.isEmpty() && recents.isEmpty()) { toast("还没有收藏或最近访问"); return }
         lifecycleScope.launch {
             // 服务端「最近播放」按账号保存,换设备也能接着看;失败则只展示本地记录。
             val played = withContext(Dispatchers.IO) {
                 runCatching { client.playbackRecent(20) }.getOrDefault(emptyList())
-            }
+            }.filter { it.vpath.startsWith("/lib") }
             val sheet = Sheet(this@MainActivity, "收藏与最近")
             fun open(r: FavoritesStore.Ref) {
                 if (r.vpath.isNotBlank()) {

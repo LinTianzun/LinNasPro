@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -95,6 +96,86 @@ func contentFTSNeedsRebuild(db *sql.DB) (bool, error) {
 func ftsPhrase(q string) string {
 	return `"` + strings.ReplaceAll(q, `"`, `""`) + `"`
 }
+
+// ============================================================
+//  FTS 写入自愈
+//  - content 表的 INSERT/UPDATE/DELETE 由触发器同步 content_fts;若索引与
+//    content 失步(历史版本、异常退出、外部工具改库等),触发器里的 'delete'
+//    指令会报 "database disk image is malformed",导致该文件永远写不进正文索引。
+//  - 这里在写入失败时自动按 content 重建一次 FTS 索引并重试,把「永久失败」
+//    变成一次性自愈;数据库忙(SQLITE_BUSY)时也做短暂退避重试。
+// ============================================================
+
+const (
+	// ftsWriteAttempts 是遇到 SQLITE_BUSY 时的最大尝试次数。
+	ftsWriteAttempts = 3
+	// ftsRepairCooldown 内只做一次全量重建,避免多 worker 反复重建。
+	ftsRepairCooldown = 10 * time.Second
+)
+
+// isBusyDBErr 报告错误是否为数据库忙/被锁(malformed 之外的临时错误)。
+func isBusyDBErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "database is locked") ||
+		strings.Contains(s, "database table is locked") ||
+		strings.Contains(s, "sqlite_busy")
+}
+
+// isMalformedDBErr 报告错误是否为 FTS5/数据库结构性损坏(索引失步)。
+func isMalformedDBErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	s := strings.ToLower(err.Error())
+	return strings.Contains(s, "malformed") || strings.Contains(s, "corrupt")
+}
+
+// rebuildContentFTS 按 content 表全量重建 FTS 索引(幂等,可在任意连接执行)。
+func rebuildContentFTS(db *sql.DB) error {
+	_, err := db.Exec(`INSERT INTO content_fts(content_fts) VALUES ('rebuild')`)
+	return err
+}
+
+// repairContentFTS 串行化地重建 FTS 索引;冷却期内直接返回,让调用方重试写入。
+func (ix *Index) repairContentFTS() error {
+	ix.ftsRepairMu.Lock()
+	defer ix.ftsRepairMu.Unlock()
+	if !ix.ftsRepairedAt.IsZero() && time.Since(ix.ftsRepairedAt) < ftsRepairCooldown {
+		return nil
+	}
+	if err := rebuildContentFTS(ix.db); err != nil {
+		return err
+	}
+	ix.ftsRepairedAt = time.Now()
+	return nil
+}
+
+// execFTSWrite 执行会触发 content_fts 同步的写语句:忙时退避重试,索引失步时
+// 自动重建 FTS 后重试一次。返回最终(可能仍失败)的错误。
+func (ix *Index) execFTSWrite(stmt string, args ...any) error {
+	var err error
+	for attempt := 0; attempt < ftsWriteAttempts; attempt++ {
+		if _, err = ix.db.Exec(stmt, args...); err == nil {
+			return nil
+		}
+		if !isBusyDBErr(err) {
+			break
+		}
+		time.Sleep(time.Duration(attempt+1) * 100 * time.Millisecond)
+	}
+	if err == nil || !isMalformedDBErr(err) {
+		return err
+	}
+	if rerr := ix.repairContentFTS(); rerr != nil {
+		return err
+	}
+	_, retryErr := ix.db.Exec(stmt, args...)
+	return retryErr
+}
+
 
 // useContentFTS 报告关键词是否长到可以走 FTS5(trigram 需要至少 3 个字符)。
 func useContentFTS(q string) bool {

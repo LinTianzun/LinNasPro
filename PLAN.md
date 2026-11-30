@@ -2,7 +2,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-30）：Windows 服务端 **1.15.2**；Android 客户端 **1.8.36**（`versionCode` 45）；Web 管理端 **1.8.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-30）：Windows 服务端 **1.15.3**；Android 客户端 **1.8.37**（`versionCode` 46）；Web 管理端 **1.8.2**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -710,6 +710,14 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **保险箱多选**：Android 长按进入多选(移除长按拖拽)，批量删除/导出/打包下载/下载/移动；导入支持长按文件夹或「当前文件夹」整体导入；文件页「移入保险箱」先选保险箱目录(`showVaultTargetPicker`)。
 - **进度展示与持久化**：新增 `TransferFormat` 统一「5.0 MB / 100.0 MB · 42%」文案；下载列表追加已传/总量；`UploadService` 任务落盘(`upload_tasks_v1`)并在启动时恢复为「已暂停」，可继续续传。
 - **验证**：`go vet ./...`、`go test ./...`(新增 `TestLoadConfigMigratesLegacyIdleLock`、`TestVaultImportAsyncMovesThenEncrypts`、`TestVaultAutoEncryptPlaintext`、`TestVaultSessionSlidingRenewal`)；`npm run test`、`npm run build`；`:app:testDebugUnitTest`、`:app:assembleDebug`；`release.ps1 -Overwrite` 产出服务端 1.12.6 与 Android 1.8.29 APK / `android-version.json`。
+
+### M45 通知中心 + 首次启动向导 + 正文索引自愈(2026-11-30,服务端 1.15.3 / Web 1.8.2 / Android 1.8.37)
+
+- **通知中心**:新增 `GET /api/notifications`,聚合 alerts(磁盘/空间)、正文索引错误与队列、异地备份健康、进行中的上传会话;Web 顶栏铃铛面板按级别排序、可全部已读、点击跳转。
+- **首次启动向导**:`authStore.EnsureDefaultAdmin` 在无用户且无全局口令时创建 admin/admin 并带 `mustChangePassword`;登录/`/api/auth/me` 回传标记,Web 自动弹改密并引导 `/setup` 三步(选库 / 设账号 / 连手机);新增 `GET /api/setup/status`(公开)与 `POST /api/setup/complete`(管理员),`DataDir/setup.json` 记录完成状态。
+- **正文索引修复**:`Index.execFTSWrite` 对 `malformed` 走 `repairContentFTS`(按 content 重建)后重试,`SQLITE_BUSY` 退避重试;`SearchContent` 同样自愈;抽取文本统一 `ToValidUTF8`,片段匹配改 ASCII 折叠避免越界。
+- **Android 隔离**:`FavoritesStore` 增加 `vault` 作用域(`favorites_vault` / `recent_vault`);保险箱新增「收藏与最近」入口与 ⋮ 收藏;普通界面过滤非 `/libN` 数据。
+- 验证:Go 新增默认管理员/向导/通知/索引自愈用例,Android `FavoritesScopeTest`;三端测试与构建通过,产物已生成。
 
 ### M44 Android 设置重构与体验优化(2026-11-30,服务端 1.15.2 / Android 1.8.36)
 

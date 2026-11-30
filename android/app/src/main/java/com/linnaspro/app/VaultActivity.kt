@@ -101,6 +101,10 @@ class VaultActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnVaultExport).setOnClickListener {
             toast("长按选中文件后点「批量操作」,或在文件右侧「⋯」菜单里选择「导出到…」")
         }
+        findViewById<View>(R.id.btnVaultFav).setOnClickListener {
+            if (vt == null) { toast("请先解锁"); return@setOnClickListener }
+            showVaultFavorites()
+        }
         findViewById<View>(R.id.btnVaultMkdir).setOnClickListener {
             if (vt == null) { toast("请先解锁"); return@setOnClickListener }
             showMkdir()
@@ -127,6 +131,7 @@ class VaultActivity : AppCompatActivity() {
         lockedPanel.visibility = View.VISIBLE
         unlockedPanel.visibility = View.GONE
         hint.text = ""
+        findViewById<View>(R.id.btnVaultFav).visibility = View.GONE
         findViewById<View>(R.id.btnVaultMkdir).visibility = View.GONE
         findViewById<View>(R.id.btnVaultPw).visibility = View.GONE
     }
@@ -134,6 +139,7 @@ class VaultActivity : AppCompatActivity() {
     private fun showUnlocked() {
         lockedPanel.visibility = View.GONE
         unlockedPanel.visibility = View.VISIBLE
+        findViewById<View>(R.id.btnVaultFav).visibility = View.VISIBLE
         findViewById<View>(R.id.btnVaultMkdir).visibility = View.VISIBLE
         findViewById<View>(R.id.btnVaultPw).visibility = View.VISIBLE
     }
@@ -426,7 +432,15 @@ class VaultActivity : AppCompatActivity() {
                 row.setOnClickListener {
                     when {
                         vaultSelected.isNotEmpty() -> toggleVaultSelection(rel)
-                        e.isDir -> { vaultPath = rel; loadList() }
+                        e.isDir -> {
+                            FavoritesStore.touchRecent(
+                                this@VaultActivity,
+                                FavoritesStore.Ref(rel, e.name, true),
+                                vault = true,
+                            )
+                            vaultPath = rel
+                            loadList()
+                        }
                         else -> openEntry(e, rel)
                     }
                 }
@@ -609,6 +623,11 @@ class VaultActivity : AppCompatActivity() {
         val token = vt ?: return
         val ext = e.name.substringAfterLast('.', "").lowercase()
         val url = client.vaultRawUrl(token, rel)
+        FavoritesStore.touchRecent(
+            this,
+            FavoritesStore.Ref(rel, e.name, false),
+            vault = true,
+        )
         when {
             ext in FileListAdapter.IMAGE -> ImageActivity.start(
                 this,
@@ -626,6 +645,49 @@ class VaultActivity : AppCompatActivity() {
         }
     }
 
+    /** 保险箱自己的「收藏与最近」:只读取保险箱作用域的数据,与普通界面完全隔离。 */
+    private fun showVaultFavorites() {
+        if (vt == null) { toast("请先解锁"); return }
+        val favs = FavoritesStore.favorites(this, vault = true)
+        val recents = FavoritesStore.recents(this, vault = true)
+        if (favs.isEmpty() && recents.isEmpty()) {
+            toast("保险箱还没有收藏或最近访问")
+            return
+        }
+        val sheet = Sheet(this, "保险箱 · 收藏与最近", "只显示保险箱内的文件")
+        fun openRef(r: FavoritesStore.Ref) {
+            if (r.vpath.isBlank()) return
+            sheet.dismiss()
+            FavoritesStore.touchRecent(this, r, vault = true)
+            if (r.isDir) {
+                vaultPath = r.vpath
+                loadList()
+            } else {
+                openEntry(VaultEntry(r.name, 0L, 0L, false, r.vpath), r.vpath)
+            }
+        }
+        if (favs.isNotEmpty()) {
+            sheet.section("收藏")
+            favs.forEach { r ->
+                sheet.row(R.drawable.ic_star, r.name, onClick = { openRef(r) })
+            }
+        }
+        if (recents.isNotEmpty()) {
+            sheet.section("最近访问")
+            recents.forEach { r ->
+                sheet.row(R.drawable.ic_history, r.name, onClick = { openRef(r) })
+            }
+        }
+        if (recents.isNotEmpty()) {
+            sheet.danger("清空最近") {
+                FavoritesStore.clearRecents(this, vault = true)
+                toast("已清空保险箱最近访问")
+            }
+        }
+        sheet.tonal("关闭") { sheet.dismiss() }
+        sheet.show()
+    }
+
     /** 保险箱条目的「⋯」菜单(视觉与其它 Sheet 一致)。 */
     private fun showEntryMenu(e: VaultEntry, rel: String) {
         val token = vt ?: return
@@ -633,6 +695,15 @@ class VaultActivity : AppCompatActivity() {
         if (!e.isDir) {
             sheet.row(R.drawable.ic_file, "查看") { openEntry(e, rel) }
             sheet.row(R.drawable.ic_download, "下载") { downloadToLocal(token, e, rel) }
+        }
+        val fav = FavoritesStore.isFavorite(this, rel, vault = true)
+        sheet.row(R.drawable.ic_star, if (fav) "取消收藏" else "收藏") {
+            val now = FavoritesStore.toggleFavorite(
+                this,
+                FavoritesStore.Ref(rel, e.name, e.isDir),
+                vault = true,
+            )
+            toast(if (now) "已加入保险箱收藏" else "已取消收藏")
         }
         sheet.row(R.drawable.ic_download, "打包下载") { zipEntry(token, e, rel) }
         sheet.row(R.drawable.ic_file, "重命名") { renameEntry(token, e, rel) }

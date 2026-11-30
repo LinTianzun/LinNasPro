@@ -1,0 +1,1 @@
+import{d as o,c as s,B as r,$ as t,k as n}from"./index-DOTvDAd8.js";import{_ as c}from"./LnBtn-QN4pZPBG.js";const d=o({__name:"LnCard",props:{pad:{type:Boolean,default:!0}},setup(a){return(e,p)=>(n(),s("section",{class:r(["ln-card",{"ln-card--pad":a.pad}])},[t(e.$slots,"default",{},void 0)],2))}}),m=c(d,[["__scopeId","data-v-c56c8fac"]]);export{m as L};

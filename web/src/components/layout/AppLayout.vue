@@ -61,6 +61,7 @@ onMounted(() => {
   void app.refreshHealth()
   void app.refreshLibs()
   void app.refreshSpaceUnread()
+  void app.refreshNotifications()
   app.startPolling()
 })
 onBeforeUnmount(() => {

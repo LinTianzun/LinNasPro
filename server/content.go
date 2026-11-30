@@ -326,10 +326,10 @@ func (s *Server) contentExtractJob(job contentJob, cancel chan struct{}) content
 
 	switch ex.Reason {
 	case "":
-		if _, werr := s.index.db.Exec(`INSERT OR REPLACE INTO content
+		if werr := s.index.execFTSWrite(`INSERT OR REPLACE INTO content
 			(lib_id,path,mtime,size,text,indexed_at) VALUES (?,?,?,?,?,?)`,
 			lib.ID, job.Path, ex.ModTime, ex.Size, ex.Text, time.Now().Unix()); werr != nil {
-			return contentOutcome{kind: "failed", errMsg: "写入内容索引失败: " + werr.Error()}
+			return contentOutcome{kind: "failed", errMsg: "写入内容索引失败(" + job.Path + "): " + werr.Error()}
 		}
 		return contentOutcome{kind: "done", truncated: ex.Truncated}
 	case "too-large", "encoding", "timeout", "cancelled":
@@ -347,14 +347,13 @@ func (s *Server) deleteContentRow(libID, vpath string) {
 	if s.index == nil {
 		return
 	}
-	_, _ = s.index.db.Exec(`DELETE FROM content WHERE lib_id = ? AND path = ?`, libID, vpath)
+	_ = s.index.execFTSWrite(`DELETE FROM content WHERE lib_id = ? AND path = ?`, libID, vpath)
 }
 
 // purgeMissingContent 删除索引(files 表)中已不存在的文件对应的 content 行。
 func purgeMissingContent(ix *Index) error {
-	_, err := ix.db.Exec(`DELETE FROM content WHERE NOT EXISTS (
+	return ix.execFTSWrite(`DELETE FROM content WHERE NOT EXISTS (
 		SELECT 1 FROM files f WHERE f.lib_id = content.lib_id AND f.path = content.path)`)
-	return err
 }
 
 // pendingContentJobs 返回需要(重新)抽取的虚拟路径:files 表里支持类型、且与
@@ -561,6 +560,9 @@ func extractContentFile(abs, ext string) contentExtract {
 		return res
 	}
 
+	// 统一为合法 UTF-8:PDF 等来源可能带坏字节,FTS trigram 分词与片段偏移都按 rune 处理。
+	text = strings.ToValidUTF8(text, "\uFFFD")
+
 	if len(text) > contentMaxTextLen {
 		text = text[:contentMaxTextLen]
 		// 避免截断到多字节字符中间。
@@ -765,7 +767,18 @@ func xmlCollectText(r io.Reader, textLocal, paraLocal string) (string, error) {
 // ============================================================
 
 // SearchContent 按正文关键词检索 content 表。q 为空返回空结果。
+// FTS 索引失步导致 MATCH 报错时,自动重建索引后重试一次。
 func (ix *Index) SearchContent(q, libID string, limit int) (contentSearchResp, error) {
+	resp, err := ix.searchContentOnce(q, libID, limit)
+	if err != nil && isMalformedDBErr(err) {
+		if rerr := ix.repairContentFTS(); rerr == nil {
+			return ix.searchContentOnce(q, libID, limit)
+		}
+	}
+	return resp, err
+}
+
+func (ix *Index) searchContentOnce(q, libID string, limit int) (contentSearchResp, error) {
 	resp := contentSearchResp{Hits: []contentHit{}, Total: 0, Truncated: false}
 	q = strings.TrimSpace(q)
 	if q == "" {
@@ -850,24 +863,20 @@ func (s *Server) handleSearchContent(w http.ResponseWriter, r *http.Request) {
 
 // contentSnippets 生成最多 contentSnippetMax 个片段:前后各 contentSnippetWindow 个字符窗口,
 // 换行归一化为空格;Start/Len 为命中词在片段内的字符偏移。
+// 用「按字节的 ASCII 大小写折叠」查找,避免 strings.ToLower 改变字节长度(如 İ→i̇)
+// 或遇到非法 UTF-8 时把字节偏移算错、切片越界。
 func contentSnippets(text, q string) []contentSnippet {
 	out := []contentSnippet{}
 	if q == "" {
 		return out
 	}
 	norm := normalizeSnippetText(text)
-	lowerNorm := strings.ToLower(norm)
-	lowerQ := strings.ToLower(q)
-	if lowerQ == "" {
-		return out
-	}
 	from := 0
 	for len(out) < contentSnippetMax {
-		idx := strings.Index(lowerNorm[from:], lowerQ)
+		idx := indexASCIIFold(norm, q, from)
 		if idx < 0 {
 			break
 		}
-		idx += from
 
 		ws := idx - contentSnippetWindow
 		if ws < 0 {
@@ -897,8 +906,40 @@ func contentSnippets(text, q string) []contentSnippet {
 	return out
 }
 
-// normalizeSnippetText 把各类换行统一为单个空格,便于片段展示。
+// indexASCIIFold 在 s[from:] 中查找 sub 的位置(仅对 ASCII 字母做大小写不敏感),
+// 返回的字节偏移可直接用于 s 切片。
+func indexASCIIFold(s, sub string, from int) int {
+	if from < 0 {
+		from = 0
+	}
+	n, m := len(s), len(sub)
+	if m == 0 || from+m > n {
+		return -1
+	}
+	for i := from; i+m <= n; i++ {
+		match := true
+		for j := 0; j < m; j++ {
+			if asciiLower(s[i+j]) != asciiLower(sub[j]) {
+				match = false
+				break
+			}
+		}
+		if match {
+			return i
+		}
+	}
+	return -1
+}
+
+func asciiLower(b byte) byte {
+	if b >= 'A' && b <= 'Z' {
+		return b + ('a' - 'A')
+	}
+	return b
+}
+
+// normalizeSnippetText 把各类换行统一为单个空格,并保证是合法 UTF-8(旧索引可能残留坏字节)。
 func normalizeSnippetText(s string) string {
 	replacer := strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ", "\t", " ")
-	return replacer.Replace(s)
+	return strings.ToValidUTF8(replacer.Replace(s), "\uFFFD")
 }

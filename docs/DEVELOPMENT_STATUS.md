@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.15.2 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.36（versionCode 45，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.8.1（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.15.3 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.8.37（versionCode 46，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 1.8.2（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -24,12 +24,13 @@
 ## 测试与 CI
 
 - 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理、viewer 权限、引用 / 消息搜索 / SSE broker 与 PDF 正文抽取均有新增用例。
-- Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1 -AndroidOnly` 已产出 1.8.36（versionCode 45）APK、SHA-256 与更新清单。
+- Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑、收藏 / 最近访问分库键）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1` 已产出 1.8.37（versionCode 46）APK、SHA-256 与更新清单。
 - Web 管理端：`npm run test`（Vitest）通过（当前 **145 个单测 / 21 个测试文件**，含对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作与重复文件保留规则纯逻辑）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
 - CI：`.github/workflows/ci.yml` 四个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
 
+- 2026-11-30 **通知中心 + 首次启动向导 + 正文索引自愈（M45，服务端 1.15.3 / Web 1.8.2 / Android 1.8.37）**：新增 `GET /api/notifications` 聚合上传 / 备份 / 索引 / 磁盘告警，Web 顶栏铃铛面板按级别展示并支持全部已读；首次启动自动创建 admin/admin（仅无用户且无口令时），登录后提示并自动进入「选库 → 设账号 → 连手机」向导，改密后清除标记；正文索引写入遇到 FTS 失步自动重建并重试、忙时退避，修复片段匹配在非法 UTF-8 / 折长字符下越界；Android 收藏与最近访问按普通 / 保险箱分库，普通界面过滤非 `/libN` 数据。验证：Go 新增默认管理员 / 向导 / 通知 / 索引自愈用例，Web 145 例与构建，Android 单测与 `assembleDebug`，`release.ps1` 产物。
 - 2026-11-30 **Android 设置重构与体验优化（M44，服务端 1.15.2 / Android 1.8.36）**：设置页按类别拆二级页（连接与账号 / 内容与服务 / 管理与维护 / 传输与外观）；对话空间通知并入「对话空间 → 管理」，添加存储库并入存储库管理；操作日志重做为概览卡 + 按日期分组 + 筛选；存储库行新增容量进度条；上传 / 设置页更多菜单隐藏新建文件夹与筛选；服务端补齐 ffprobe / 视频缩略图子进程隐藏窗口，不再弹出 cmd 窗口。验证：Android 编译与 `assembleDebug`、单测、`release.ps1` 产物。
 - 2026-11-30 **相册备份去重 + 重复文件清理（M43，服务端 1.15.1 / Web 1.8.1 / Android 1.8.35）**：新增 `POST /api/backup/exists` 按索引查询备份目录（含子目录）同名同大小文件，Android 备份在根层未命中时批量查询并跳过，解决整理进子目录后重复备份；重复文件默认保留路径更长（层级更深）的文件，新增「一键勾选 / 取消全选」，清理失败提示首个错误；服务端删除对陈旧文件幂等成功并对 Windows 占用重试。
 - 2026-11-30 **Android 系统分享面板（M42，Android 1.8.34）**：新增 exported `ShareReceiverActivity`，其他 App 可分享单 / 多文件与纯文字；文件可选发送到对话空间（合并一条消息）或上传到最近目录；未登录提示跳转；未知大小文件查文件描述符或落缓存。验证：ShareIntake 9 项单测、Android 单测与 `assembleDebug`、`release.ps1 -AndroidOnly` 通过。

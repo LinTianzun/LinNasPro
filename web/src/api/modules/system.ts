@@ -19,6 +19,57 @@ export interface AuthMe {
   role: string
   multiUser: boolean
   idleLockMinutes?: number
+  mustChangePassword?: boolean
+}
+
+// ---- 首次启动向导 ----
+export interface SetupStep {
+  done: boolean
+  hint?: string
+}
+
+export interface SetupStatus {
+  needsSetup: boolean
+  done: boolean
+  /** 是否仍在使用默认 admin/admin 密码 */
+  defaultAdmin: boolean
+  steps: Record<'library' | 'account' | 'phone', SetupStep>
+}
+
+export function setupStatus(): Promise<SetupStatus> {
+  return api('/api/setup/status')
+}
+
+export function completeSetup(): Promise<{ ok: boolean; status: SetupStatus }> {
+  return api('/api/setup/complete', { method: 'POST' })
+}
+
+// ---- 通知中心 ----
+export interface NotificationItem {
+  id: string
+  type: 'disk' | 'index' | 'backup' | 'upload' | 'system'
+  level: 'info' | 'warn' | 'error' | 'success'
+  title: string
+  detail?: string
+  time: number
+  link?: string
+  acked?: boolean
+  active: boolean
+}
+
+export interface NotificationsResp {
+  items: NotificationItem[]
+  unread: number
+  generatedAt: number
+}
+
+export function notifications(): Promise<NotificationsResp> {
+  return api('/api/notifications')
+}
+
+/** 标记告警为已读(all=true 标记全部)。 */
+export function ackAlerts(all = true, ids: string[] = []): Promise<{ acked: number; unread: number }> {
+  return api('/api/alerts/ack', { method: 'POST', body: { all, ids } })
 }
 
 export interface Library {

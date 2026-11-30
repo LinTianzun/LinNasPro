@@ -149,6 +149,11 @@ export function usersUpdate(id: string, patch: { role?: string; disabled?: boole
   return api('/api/users/update', { method: 'POST', body: { id, ...patch } })
 }
 
+/** 修改当前登录用户自己的密码(需要原密码)。 */
+export function changeOwnPassword(oldPassword: string, newPassword: string): Promise<{ ok: boolean }> {
+  return api('/api/users/password', { method: 'POST', body: { oldPassword, newPassword } })
+}
+
 // ---- 会话 ----
 export function sessionsList(): Promise<{ sessions: SessionItem[] }> {
   return api('/api/auth/sessions')

@@ -5,6 +5,7 @@ export interface LoginResult {
   token: string
   username: string
   role: string
+  mustChangePassword?: boolean
 }
 
 export function login(username: string, password: string): Promise<LoginResult> {

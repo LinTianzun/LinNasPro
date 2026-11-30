@@ -57,6 +57,8 @@ export const ICONS: Record<string, IconDef> = {
   pip: { d: '<rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="12" width="8" height="6" rx="1"/>' },
   maximize: { d: '<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M16 21h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>' },
   info: { d: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>' },
+  bell: { d: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>' },
+  alert: { d: '<path d="M12 3l9 16H3z"/><path d="M12 9v4M12 17h.01"/>' },
   prev: { d: '<path d="M18 5v14l-10-7z"/><path d="M6 5v14"/>' },
   next: { d: '<path d="M6 5v14l10-7z"/><path d="M18 5v14"/>' },
   user: { d: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>' },

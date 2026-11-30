@@ -62,6 +62,8 @@ type Server struct {
 	spaceFail bool
 	// spaceEvents 向已连接的 Web / Android 推送对话空间变更(SSE)。
 	spaceEvents *spaceBroker
+	// setup 记录首次启动向导是否已完成(DataDir/setup.json)。
+	setup *setupStore
 }
 
 // NewServer creates the HTTP mux with all routes registered.
@@ -89,6 +91,7 @@ func NewServer(cfg *Config) *Server {
 		zipJobs:        newZipJobManager(),
 		vaultTasks:     newVaultTaskManager(cfg.DataDir),
 		vaultEncryptCh: make(chan struct{}, 1),
+		setup:          newSetupStore(cfg.DataDir),
 	}
 	s.vaultRoot = resolveVaultDir(cfg)
 
@@ -271,7 +274,7 @@ func (s *Server) withToken(next http.Handler) http.Handler {
 // 必须显式登记，避免旧实现中「没写拒绝分支就默认放行」的 fail-open 风险。
 var nonAdminReadPaths = map[string]bool{
 	"/api/health": true, "/api/libs": true, "/api/disks": true,
-	"/api/overview": true, "/api/alerts": true, "/api/ls": true,
+	"/api/overview": true, "/api/alerts": true, "/api/notifications": true, "/api/ls": true,
 	"/api/size": true, "/api/info": true, "/api/subtitle": true,
 	"/api/subtitle/content": true, "/api/raw": true, "/api/stream": true,
 	"/api/thumb": true, "/api/search": true, "/api/search/content": true,

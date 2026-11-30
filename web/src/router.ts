@@ -20,6 +20,7 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: '', redirect: '/overview' },
       { path: 'overview', component: () => import('@/features/overview/OverviewView.vue'), meta: { title: '总览', icon: 'home' } },
+      { path: 'setup', component: () => import('@/features/setup/SetupWizard.vue'), meta: { title: '首次设置', icon: 'check-square' } },
       { path: 'space', component: () => import('@/features/space/SpaceView.vue'), meta: { title: '对话空间', icon: 'chat' } },
       { path: 'home', redirect: '/browse' },
       { path: 'browse', component: () => import('@/features/browse/BrowseView.vue'), meta: { title: '文件浏览', icon: 'folder' } },
@@ -51,6 +52,10 @@ router.beforeEach(async (to) => {
   await auth.ensureInit()
   if (!auth.authed) {
     return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  // 新安装:管理员登录后先完成首次设置(选库/改默认密码)。
+  if (auth.setupNeeded && auth.isAdmin && to.path !== '/setup') {
+    return { path: '/setup' }
   }
   return true
 })

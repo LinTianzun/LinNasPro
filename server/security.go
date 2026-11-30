@@ -40,6 +40,9 @@ type User struct {
 	Role      string `json:"role"` // admin | user | viewer
 	CreatedAt int64  `json:"createdAt"`
 	Disabled  bool   `json:"disabled"`
+	// MustChangePassword 为 true 时前端应提示用户尽快修改密码。
+	// 仅首次启动自动创建的默认 admin/admin 账号会带上该标记,改密后清除。
+	MustChangePassword bool `json:"mustChangePassword,omitempty"`
 }
 
 type usersDoc struct {
@@ -386,7 +389,44 @@ func (a *authStore) SetPassword(id, pw string) error {
 		return fmt.Errorf("用户不存在")
 	}
 	u.Salt, u.Hash = hashPassword(pw)
+	u.MustChangePassword = false
 	return a.saveLocked()
+}
+
+// EnsureDefaultAdmin 在「从未创建过用户」时创建默认 admin/admin 账号,
+// 并标记为必须修改密码。已有 users.json(哪怕列表为空)时不处理,避免覆盖用户操作。
+// 返回是否新建。
+func (a *authStore) EnsureDefaultAdmin() (bool, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.users) > 0 {
+		return false, nil
+	}
+	if _, err := os.Stat(a.path); err == nil {
+		return false, nil
+	}
+	salt, hash := hashPassword("admin")
+	u := User{
+		ID: a.nextUserIDLocked(), Username: "admin", Salt: salt, Hash: hash,
+		Role: "admin", CreatedAt: time.Now().Unix(), MustChangePassword: true,
+	}
+	a.users = append(a.users, u)
+	if err := a.saveLocked(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// PendingPasswordChange 报告是否存在仍需修改密码的账号(默认 admin 尚未改密)。
+func (a *authStore) PendingPasswordChange() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for i := range a.users {
+		if a.users[i].MustChangePassword {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *authStore) SetRole(id, role string) error {
@@ -448,6 +488,7 @@ func (a *authStore) List() []map[string]any {
 		out = append(out, map[string]any{
 			"id": u.ID, "username": u.Username, "role": u.Role,
 			"createdAt": u.CreatedAt, "disabled": u.Disabled,
+			"mustChangePassword": u.MustChangePassword,
 		})
 	}
 	return out
@@ -1140,6 +1181,7 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
 		"token": sess.Token, "username": sess.Username, "role": sess.Role,
 		"idleLockMinutes": s.auth.IdleMinutes(), "expiresIn": int(s.auth.idle / time.Second),
+		"mustChangePassword": s.auth.MustChangePasswordFor(sess.UserID),
 	})
 }
 
@@ -1176,7 +1218,22 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"username": "", "role": "", "multiUser": s.auth.MultiUser()})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"username": u.Username, "role": u.Role, "multiUser": s.auth.MultiUser(), "idleLockMinutes": s.auth.IdleMinutes()})
+	writeJSON(w, 200, map[string]any{
+		"username": u.Username, "role": u.Role, "multiUser": s.auth.MultiUser(),
+		"idleLockMinutes": s.auth.IdleMinutes(),
+		"mustChangePassword": s.auth.MustChangePasswordFor(u.UserID),
+	})
+}
+
+// MustChangePasswordFor 报告指定用户是否仍带「必须修改密码」标记(未知用户返回 false)。
+func (a *authStore) MustChangePasswordFor(id string) bool {
+	if id == "" {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	u := a.findByID(id)
+	return u != nil && u.MustChangePassword
 }
 
 func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {

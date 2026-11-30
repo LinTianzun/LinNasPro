@@ -24,6 +24,9 @@ const reason = computed(() => (route.query.reason as string) ?? '')
 const expired = computed(() => reason.value === 'expired')
 // 认知:multiUser 初始未知 → 默认展示账号输入,探测到单用户后隐藏
 const multiUser = ref(true)
+// 首次启动:仍在使用默认 admin/admin 时给出提示
+const defaultAdmin = ref(false)
+const setupNeeded = ref(false)
 
 onMounted(async () => {
   void app.refreshHealth()
@@ -33,6 +36,14 @@ onMounted(async () => {
   } catch {
     // 服务不可达也允许尝试提交(给出网络错误提示)
   }
+  try {
+    const ss = await import('@/api/modules/system').then((m) => m.setupStatus())
+    defaultAdmin.value = ss.defaultAdmin
+    setupNeeded.value = ss.needsSetup
+    if (ss.defaultAdmin) username.value = 'admin'
+  } catch {
+    // 忽略:旧服务端没有该接口
+  }
 })
 
 async function submit() {
@@ -41,6 +52,10 @@ async function submit() {
   busy.value = true
   try {
     await auth.doLogin(username.value.trim(), password.value)
+    if (auth.setupNeeded && auth.isAdmin) {
+      router.replace('/setup')
+      return
+    }
     const redirect = (route.query.redirect as string) ?? '/overview'
     router.replace(redirect)
   } catch (e) {
@@ -62,6 +77,10 @@ async function submit() {
       <p class="login__sub">局域网本地云盘 · LinNasPro Web</p>
 
       <p v-if="expired" class="login__notice">登录已过期,请重新登录</p>
+      <p v-if="defaultAdmin" class="login__notice">
+        首次使用:默认账号 <b>admin</b>,密码 <b>admin</b>。登录后请立即修改密码。
+        <template v-if="setupNeeded"> 系统会带你完成「选库 → 设账号 → 连手机」三步设置。</template>
+      </p>
 
       <form class="login__form" @submit.prevent="submit">
         <LnField v-if="multiUser" label="用户名">

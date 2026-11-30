@@ -219,6 +219,15 @@ func main() {
 	}
 
 	srv := NewServer(cfg)
+	// 首次启动:没有任何用户且未设置全局访问口令时,创建默认 admin/admin,
+	// 并提醒用户尽快修改密码(Web 登录后会自动弹出改密提示)。
+	if cfg.Token == "" {
+		if created, err := srv.auth.EnsureDefaultAdmin(); err != nil {
+			log.Printf("创建默认管理员失败: %v", err)
+		} else if created {
+			log.Printf("已创建默认管理员账号 admin/admin,请尽快在 Web 端修改密码")
+		}
+	}
 	if srv.space != nil {
 		defer func() { _ = srv.space.Close() }()
 	}

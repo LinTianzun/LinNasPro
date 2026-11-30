@@ -1,22 +1,36 @@
 <script setup lang="ts">
 // 顶栏:品牌 + 连接状态 + 搜索 + 主题菜单 + 用户菜单 + 设置。
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import SettingsModal from '@/components/settings/SettingsModal.vue'
 import SessionsModal from '@/components/settings/SessionsModal.vue'
+import PasswordModal from '@/components/settings/PasswordModal.vue'
+import NotificationBell from './NotificationBell.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore, THEME_META } from '@/stores/ui'
-import { toast } from '@/stores/toast'
 
 const router = useRouter()
+const route = useRoute()
 const app = useAppStore()
 const auth = useAuthStore()
 const ui = useUiStore()
 
 const settingsOpen = ref(false)
 const sessionsOpen = ref(false)
+const pwOpen = ref(false)
+const pwForced = computed(() => auth.mustChangePassword)
+
+// 默认 admin/admin(或管理员重置密码)登录后强制弹出改密,避免一直使用弱密码。
+// 首次设置向导页自带改密步骤,不在那里重复弹窗。
+watch(
+  [() => auth.mustChangePassword, () => route.path],
+  ([need, path]) => {
+    if (need && path !== '/setup') pwOpen.value = true
+  },
+  { immediate: true },
+)
 
 withDefaults(defineProps<{ showNavToggle?: boolean }>(), { showNavToggle: false })
 const emit = defineEmits<{ 'toggle-nav': []; help: [] }>()
@@ -59,7 +73,7 @@ function onLock() {
 
 function onPw() {
   userOpen.value = false
-  toast('修改密码将在后续版本提供(施工中)', 'info')
+  pwOpen.value = true
 }
 
 function onSessions() {
@@ -89,6 +103,8 @@ function onSettings() {
         <span class="topbar__conn-led" :class="`topbar__conn-led--${app.conn}`" />
         <span class="topbar__conn-text">{{ connText }}</span>
       </span>
+
+      <NotificationBell />
 
       <button class="topbar__btn" type="button" title="搜索 (Ctrl+K)" @click="goSearch">
         <LnIcon name="search" :size="18" />
@@ -165,6 +181,7 @@ function onSettings() {
 
     <SettingsModal :open="settingsOpen" @update:open="settingsOpen = $event" />
     <SessionsModal :open="sessionsOpen" @update:open="sessionsOpen = $event" />
+    <PasswordModal v-model:open="pwOpen" :forced="pwForced" />
   </header>
 </template>
 

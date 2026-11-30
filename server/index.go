@@ -31,6 +31,11 @@ type Index struct {
 	// afterIndexMu / afterIndex 是「扫描或对账完成后」的后台回调(用于触发内容索引增量入队)。
 	afterIndexMu sync.Mutex
 	afterIndex   func()
+
+	// ftsRepairMu / ftsRepairedAt 保护 FTS 索引的自愈重建:多个抽取 worker 同时
+	// 遇到索引失步时只重建一次,避免反复全量重建拖慢索引。
+	ftsRepairMu   sync.Mutex
+	ftsRepairedAt time.Time
 }
 
 // SetAfterIndex 注册扫描/对账完成后调用的回调(在后台 goroutine 中执行,不阻塞索引)。

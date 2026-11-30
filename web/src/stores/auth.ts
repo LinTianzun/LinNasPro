@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { setAuthBridge } from '@/api/client'
 import * as systemApi from '@/api/modules/system'
 import * as authApi from '@/api/modules/auth'
+import * as adminApi from '@/api/modules/admin'
 
 const LS_TOKEN = 'linnas_token'
 const LS_USER = 'linnas_user'
@@ -24,6 +25,10 @@ export const useAuthStore = defineStore('auth', {
     ready: false,
     multiUser: false,
     idleLockMinutes: 10080,
+    /** 当前账号仍在使用默认/弱密码,需要提醒修改 */
+    mustChangePassword: false,
+    /** 首次启动向导是否还需要展示 */
+    setupNeeded: false,
   }),
   getters: {
     authed: (s) => s.token !== '',
@@ -52,6 +57,7 @@ export const useAuthStore = defineStore('auth', {
       this.token = ''
       this.username = ''
       this.role = ''
+      this.mustChangePassword = false
       localStorage.removeItem(LS_TOKEN)
       localStorage.removeItem(LS_USER)
       localStorage.removeItem(LS_ROLE)
@@ -69,6 +75,7 @@ export const useAuthStore = defineStore('auth', {
               this.role = me.username ? me.role : 'admin'
               this.multiUser = me.multiUser
               this.idleLockMinutes = me.idleLockMinutes ?? 10080
+              this.mustChangePassword = me.mustChangePassword ?? false
               localStorage.setItem(LS_USER, this.username)
               localStorage.setItem(LS_ROLE, this.role)
             } catch {
@@ -83,10 +90,33 @@ export const useAuthStore = defineStore('auth', {
               /* 服务不可达,登录页会再探测 */
             }
           }
+          await this.refreshSetup()
           this.ready = true
         })()
       }
       return initOnce
+    },
+
+    /** 读取首次启动向导状态(公开接口,登录前后都可调用)。 */
+    async refreshSetup() {
+      try {
+        const st = await systemApi.setupStatus()
+        this.setupNeeded = st.needsSetup
+      } catch {
+        /* 服务不可达时保持现状 */
+      }
+    },
+
+    /** 标记首次启动向导已完成。 */
+    async completeSetup() {
+      await systemApi.completeSetup()
+      this.setupNeeded = false
+    },
+
+    /** 修改自己的密码;成功后清除「需改密」提醒。 */
+    async changePassword(oldPassword: string, newPassword: string) {
+      await adminApi.changeOwnPassword(oldPassword, newPassword)
+      this.mustChangePassword = false
     },
 
     /** 多用户登录;单用户模式 username 传空串(password 即访问口令)。 */
@@ -105,6 +135,8 @@ export const useAuthStore = defineStore('auth', {
       }
       const r = await authApi.login(username, password)
       this.saveSession(r.token, r.username, r.role)
+      this.mustChangePassword = r.mustChangePassword ?? false
+      await this.refreshSetup()
     },
 
     async doLogout() {
