@@ -1,0 +1,1 @@
+function l(e,h){const i=h.trim();if(!i||!e)return[{text:e,hit:!1}];const n=e.toLowerCase(),o=i.toLowerCase(),r=[];let s=0;for(;;){const t=n.indexOf(o,s);if(t<0){s<e.length&&r.push({text:e.slice(s),hit:!1});break}t>s&&r.push({text:e.slice(s,t),hit:!1}),r.push({text:e.slice(t,t+i.length),hit:!0}),s=t+i.length}return r}export{l as h};

@@ -40,6 +40,9 @@ import com.journeyapps.barcodescanner.ScanOptions
 import com.linnaspro.app.backup.BackupConfig
 import com.linnaspro.app.backup.PhotoBackupScheduler
 import com.linnaspro.app.data.NasRepository
+import com.linnaspro.app.space.SpaceNotifyConfig
+import com.linnaspro.app.space.SpaceNotifyPermission
+import com.linnaspro.app.space.SpaceNotifyScheduler
 import com.linnaspro.app.domain.ConnEffect
 import com.linnaspro.app.domain.ConnEvent
 import com.linnaspro.app.domain.BrowsePathState
@@ -53,6 +56,7 @@ import com.linnaspro.app.ui.tabs.TabHost
 import com.linnaspro.app.transfer.TransferService
 import com.linnaspro.app.upload.UploadService
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -122,6 +126,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     // 长按多选:长按任一文件进入选择模式,之后单击行勾选/取消。
     private var selecting = false
     private val selectedVps = linkedSetOf<String>()
+    // 正在分享到对话空间的 vpath:防重复点击(每次调用另生成幂等 clientId)
+    private val spaceSharing = mutableSetOf<String>()
     private lateinit var batchBar: View
     private lateinit var batchCount: TextView
     private lateinit var fabUpload: View
@@ -408,7 +414,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             when (tab) {
                 Tab.Media -> mediaTab.onTabSelected()
                 Tab.Transfers -> { transferTab.refresh(); updateBackupStatus() }
-                Tab.Settings -> bindSettings()
+                Tab.Settings -> { bindSettings(); SpaceNotifyPermission.requestIfNeeded(this) }
                 Tab.Files -> Unit
             }
             true
@@ -725,6 +731,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                 })
             }
         }
+        // 仅文件:把存储库里的文件作为链接分享到对话空间(文件夹不显示)。
+        if (!e.isDir) {
+            actions += "分享到对话空间" to { shareToSpace(vp) }
+        }
         actions += "详情" to { showInfoDialog(vp, e) }
         actions += "打包下载(ZIP)" to { downloadZip(vp, e) }
         if (playable) {
@@ -750,6 +760,23 @@ class MainActivity : AppCompatActivity(), TabHost {
             toast(if (nowFav) "已收藏" else "已取消收藏")
         }
         showActionSheet(e.name, actions)
+    }
+
+    /** 把文件作为链接分享到对话空间;失败时展示服务端返回的可读消息。 */
+    private fun shareToSpace(vp: String) {
+        if (!spaceSharing.add(vp)) return
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    client.shareSpaceFile(vp, clientId = UUID.randomUUID().toString())
+                }
+                toast("已分享到对话空间")
+            } catch (e: Exception) {
+                toast("分享失败：${e.message ?: "未知错误"}")
+            } finally {
+                spaceSharing.remove(vp)
+            }
+        }
     }
 
     // ---------- M27 媒体库排除(MediaHide) ----------
@@ -1499,6 +1526,23 @@ class MainActivity : AppCompatActivity(), TabHost {
         findViewById<View>(R.id.rowSettingsBio).setOnClickListener {
             swBio.isChecked = !swBio.isChecked
         }
+        // 对话空间后台通知(默认开):关闭时取消 Worker,开启时调度并请求通知权限。
+        val swSpaceNotify = findViewById<MaterialSwitch>(R.id.swSettingsSpaceNotify)
+        swSpaceNotify.isChecked = SpaceNotifyConfig.enabled(this)
+        swSpaceNotify.setOnCheckedChangeListener { _, checked ->
+            SpaceNotifyConfig.setEnabled(this, checked)
+            if (checked) {
+                SpaceNotifyPermission.requestIfNeeded(this)
+                SpaceNotifyScheduler.schedule(this)
+            } else {
+                SpaceNotifyScheduler.cancel(this)
+            }
+            toast(if (checked) "已开启对话空间通知" else "已关闭对话空间通知")
+        }
+        findViewById<View>(R.id.rowSettingsSpaceNotify).setOnClickListener {
+            swSpaceNotify.isChecked = !swSpaceNotify.isChecked
+        }
+        if (SpaceNotifyConfig.enabled(this)) SpaceNotifyScheduler.schedule(this)
         // 设置页「高级管理」折叠:默认收起,减少首屏信息密度(日志/会话/用户/维护等运维低频入口)
         val advToggle = findViewById<TextView>(R.id.btnAdvancedToggle)
         val advCard = findViewById<View>(R.id.advancedCard)
@@ -1553,6 +1597,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 BiometricGate.clearSecret(this@MainActivity, "bio_vault_pw|${base.trimEnd('/')}")
             }
             ServerConfig.clearSession()
+            SpaceNotifyConfig.reset(this@MainActivity)
             bindSettings()
             toast("已退出登录")
         }

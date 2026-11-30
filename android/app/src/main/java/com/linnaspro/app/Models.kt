@@ -133,12 +133,20 @@ data class SpaceMessage(
     val platform: String = "",
     val created: Long,
     val attachments: List<SpaceAttachment> = emptyList(),
+    /** 引用回复的目标 seq(0 表示非回复);replySender/replyText 为发送时服务端快照。 */
+    val replyTo: Long = 0,
+    val replySender: String = "",
+    val replyText: String = "",
 )
 
 /** GET /api/space/messages 的响应。latest 是当前账号的最大 seq。 */
 data class SpaceListResp(
     val messages: List<SpaceMessage>,
     val latest: Long,
+    /** 搜索关键词回显(仅带 q 查询时由服务端返回)。 */
+    val query: String = "",
+    /** 搜索命中条数(仅带 q 查询时由服务端返回)。 */
+    val total: Long = 0,
 )
 
 /** GET /api/space/status:本机未读 + 当前账号容量。 */
@@ -166,6 +174,38 @@ fun spaceUnreadBadge(unread: Long): String = when {
     unread > 99 -> "99+"
     else -> unread.toString()
 }
+
+/** 引用摘要:合并空白并截断,空正文(纯附件)以 [附件] 代替,与服务端快照一致。 */
+fun spaceReplySnippet(text: String, limit: Int = 60): String {
+    val clean = text.trim().replace(Regex("\\s+"), " ")
+    if (clean.isEmpty()) return "[附件]"
+    if (clean.length <= limit) return clean
+    return clean.take(limit.coerceAtLeast(1) - 1) + "…"
+}
+
+/** 搜索命中摘要:围绕首个命中位置截取上下文,两端超长时补省略号。 */
+fun spaceSearchSnippet(text: String, query: String, limit: Int = 60): String {
+    val clean = text.trim().replace(Regex("\\s+"), " ")
+    if (clean.isEmpty()) return "[附件]"
+    val max = limit.coerceAtLeast(1)
+    if (clean.length <= max) return clean
+    val idx = clean.indexOf(query, ignoreCase = true)
+    if (idx < 0) return clean.take(max - 1) + "…"
+    val start = (idx - max / 3).coerceIn(0, (clean.length - max).coerceAtLeast(0))
+    val end = (start + max).coerceAtMost(clean.length)
+    return buildString {
+        if (start > 0) append('…')
+        append(clean, start, end)
+        if (end < clean.length) append('…')
+    }
+}
+
+/** 引用条发送者展示名:服务端快照优先,缺失时按原消息是否本机回退。 */
+fun spaceReplySenderLabel(
+    replySender: String,
+    originalMine: Boolean?,
+    fallback: String = "原消息",
+): String = replySender.ifBlank { if (originalMine == true) "我" else fallback }
 
 // ---------- M7 多用户 / 回收站 / 分享 ----------
 

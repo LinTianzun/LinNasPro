@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func backupTestServer(t *testing.T) *Server {
@@ -157,8 +158,17 @@ func TestBackupAlerts(t *testing.T) {
 		t.Fatalf("unexpected alerts: %+v", alerts)
 	}
 
-	s.backup.runs = []backupRun{{OK: true, FinishedAt: 1}}
-	if alerts := s.backupAlerts(); len(alerts) != 0 {
-		t.Fatalf("successful backup should clear alert: %+v", alerts)
+	// 刚成功的备份生成一条 info 完成通知。
+	s.backup.runs = []backupRun{{OK: true, FinishedAt: time.Now().Unix(), Files: 3}}
+	alerts = s.backupAlerts()
+	if len(alerts) != 1 || alerts[0].ID != "backup:success" || alerts[0].Level != "info" {
+		t.Fatalf("unexpected success notice: %+v", alerts)
+	}
+
+	// 超过 2 倍间隔(且不少于 48 小时)没有成功备份时转为 stale 告警。
+	s.backup.runs = []backupRun{{OK: true, FinishedAt: time.Now().Add(-72 * time.Hour).Unix()}}
+	alerts = s.backupAlerts()
+	if len(alerts) != 1 || alerts[0].ID != "backup:stale" || alerts[0].Level != "warn" {
+		t.Fatalf("unexpected stale alert: %+v", alerts)
 	}
 }

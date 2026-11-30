@@ -2,7 +2,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-30）：Windows 服务端 **1.13.0**；Android 客户端 **1.8.31**（`versionCode` 40）；Web 管理端 **1.6.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-30）：Windows 服务端 **1.15.1**；Android 客户端 **1.8.35**（`versionCode` 44）；Web 管理端 **1.8.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -710,6 +710,40 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **保险箱多选**：Android 长按进入多选(移除长按拖拽)，批量删除/导出/打包下载/下载/移动；导入支持长按文件夹或「当前文件夹」整体导入；文件页「移入保险箱」先选保险箱目录(`showVaultTargetPicker`)。
 - **进度展示与持久化**：新增 `TransferFormat` 统一「5.0 MB / 100.0 MB · 42%」文案；下载列表追加已传/总量；`UploadService` 任务落盘(`upload_tasks_v1`)并在启动时恢复为「已暂停」，可继续续传。
 - **验证**：`go vet ./...`、`go test ./...`(新增 `TestLoadConfigMigratesLegacyIdleLock`、`TestVaultImportAsyncMovesThenEncrypts`、`TestVaultAutoEncryptPlaintext`、`TestVaultSessionSlidingRenewal`)；`npm run test`、`npm run build`；`:app:testDebugUnitTest`、`:app:assembleDebug`；`release.ps1 -Overwrite` 产出服务端 1.12.6 与 Android 1.8.29 APK / `android-version.json`。
+
+### M43 相册备份去重 + 重复文件清理改进(2026-11-30,服务端 1.15.1 / Web 1.8.1 / Android 1.8.35)
+
+- **备份去重**:新增 `POST /api/backup/exists {dir, items:[{name,size}]}`,由索引查询备份目录(含任意子目录)中同名同大小的文件;Android `PhotoBackupWorker` 在根层未命中时批量调用(每批 ≤200),命中即跳过,解决照片整理进子目录后被重复备份。
+- **重复文件保留规则**:Web 默认保留路径更长(层级更深)的文件(`lib/dupSelection.ts`),例如保留 `t/backup/other/1.jpg`;新增「一键勾选 / 取消全选」,清理失败时提示首个错误原因。
+- **删除健壮性**:`/api/delete` 对已不存在的文件视为成功(幂等);`moveToTrash` 在 Windows 短暂占用时重试;避免陈旧扫描结果导致批量清理中断。
+- 验证:新增 `TestFindBackupMatchesSearchesSubdirs` 与 `dupSelection.test.ts`(5 例);`go test ./...`、`go vet ./...`、Web Vitest 145 例与构建、Android 单测与 `assembleDebug` 通过;生成服务端 exe 与 Android 1.8.35(vc44)更新产物。
+
+### M42 Android 系统分享面板接入(2026-11-30,Android 1.8.34)
+
+- 新增 exported `ShareReceiverActivity`,声明 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`(`*/*`、`text/plain`),解析 `EXTRA_STREAM` / `ClipData` / `EXTRA_TEXT`,兼容单文件、多文件、图文混发与纯文字。
+- 文件目标:「发送到对话空间」走分块上传后合并为一条消息;「上传到存储库」复用 `UploadService` 入队到最近目录(否则首个可写库根)。纯文字只发对话空间;未登录提示跳转登录。
+- 未知大小文件先查文件描述符,仍未知则落缓存后上传,结束清理;`Sheet` 增加 `onDismiss`,返回键 / 点外部也能结束分享页。
+- 验证:新增 `ShareIntakeTest`(9 项),Android 单测与 `assembleDebug` 通过;`release.ps1 -AndroidOnly` 产出 1.8.34(vc43)APK、SHA-256 与 `android-version.json`。
+
+### M41 文件分享、后台通知与存储页补全(2026-11-30,服务端 1.15.0 / Web 1.8.0 / Android 1.8.33)
+
+- **分享到对话空间**:新增 `POST /api/space/share {vpath}` 与 `space_attachments.vpath`;存储库文件以链接形式发送,不复制、不占配额,保险箱 / 回收站拒绝;删除消息不删源文件。Web 行菜单与 Android 长按菜单接入。
+- **Android 后台通知**:WorkManager 15 分钟周期检查未读,按已通知游标增量拉取、过滤本机消息、聚合通知;设置开关 + Android 13 权限;首次绑定从当前已读位置开始,避免历史消息轰炸。
+- **存储空间页**:类型下钻(预设大文件筛选)、容量增长预测与预计写满日期、建议操作卡、库健康徽标 / 剩余空间 / 索引时间,以及各页签骨架与空态。
+- **验证**:服务端全量测试与 vet、Web 140 例 Vitest、`npm run build` / `build:embed`、Android 单测与 `assembleDebug`、`release.ps1 -AndroidOnly` 均通过。
+
+### M40 对话空间 P1 与搜索增强(2026-11-30,服务端 1.14.0 / Web 1.7.0 / Android 1.8.32)
+
+- **对话空间**：`space_messages` 增加 `reply_to` / `reply_sender` / `reply_text`，发送时可引用同账号消息（跨账号或不存在返回 400）；`GET /api/space/messages?q=` 按正文与附件名搜索，最多 100 条；新增 SSE `GET /api/space/events`，按账号广播 message / delete 并支持 catchup；Web / Android 优先 SSE、断线回退 10 秒轮询；两端补齐消息搜索、引用回复、失败重试与音视频站内播放。
+- **搜索增强**：`content.go` 接入纯 Go PDF 解析（`github.com/ledongthuc/pdf`），PDF 单独放宽到 32MB / 10 秒超时，进入既有 FTS/LIKE 内容索引；`/api/search` 支持 `sort` / `order`（先取 500 条再排序截断）；Web 增加名称排序、最近搜索与「仅 PDF」筛选。
+- **兼容**：消息接口新增字段均为可选；SSE 不可用时轮询行为保持；旧客户端无需改动即可继续收发。
+- **验证**：`go test ./...`、`go vet ./...`、Web 108 例 Vitest、`npm run build` / `build:embed`、Android 单测与 `assembleDebug`、`release.ps1 -AndroidOnly` 均通过。
+
+### M39.1 备份健康检查与完成通知(2026-11-30,服务端 1.13.1 / Web 1.6.1)
+
+- **健康检查**：`backupAlerts` 增加 stale 判定——启用且有目标时,最近成功超过 `max(2 × 间隔, 48h)` 生成 warn 告警;最近一次失败仍优先生成失败告警并附带最近尝试时间。
+- **完成通知**：成功 1 小时内生成 info 告警(告警中心可读),之后自动恢复;状态接口新增 `health`、`lastSuccessAt`、`staleAfterHours`,Web 设置展示健康状态与最近成功时间。
+- **验证**：`backup_test.go` 覆盖失败 / 成功通知 / stale 三种告警;Go 全量测试、Web 95 例与构建通过,内嵌 UI 已重建。
 
 ### M39 自动异地备份(2026-11-30,服务端 1.13.0 / Web 1.6.0)
 

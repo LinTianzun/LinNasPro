@@ -6,6 +6,11 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| M43 | 2026-11-30 | 服务端 1.15.1 / Web 1.8.1 / Android 1.8.35 (vc44) | 相册备份去重：新增 `POST /api/backup/exists` 按索引查询备份目录（含任意子目录）同名同大小文件，Android 根层未命中时批量查询并跳过；重复文件默认保留路径更长（层级更深）的文件，新增一键勾选 / 取消全选，清理失败提示首个错误；`/api/delete` 对陈旧文件幂等成功、Windows 占用重试。Go/Web/Android 测试与构建通过，服务端 exe 与 Android 更新产物已生成 |
+| M42 | 2026-11-30 | Android 1.8.34 (vc43) | 接入 Android 系统分享面板：新增 exported `ShareReceiverActivity` 处理 SEND / SEND_MULTIPLE，支持文件 / 多文件 / 图文 / 纯文字；文件可发对话空间（合并一条消息）或上传到最近目录；未知大小文件查文件描述符或落缓存；新增 ShareIntake 单测，构建与发布产物通过 |
+| M41 | 2026-11-30 | 服务端 1.15.0 / Web 1.8.0 / Android 1.8.33 (vc42) | 文件分享到对话空间（`POST /api/space/share` + `space_attachments.vpath`，链接不复制不占配额，保险箱 / 回收站拒绝）；Android WorkManager 15 分钟后台通知（增量游标、过滤本机、设置开关、Android 13 权限）；存储空间页类型下钻、预计写满、建议操作、库健康与骨架 / 空态；三端测试与构建通过，产物已生成 |
+| M40 | 2026-11-30 | 服务端 1.14.0 / Web 1.7.0 / Android 1.8.32 (vc41) | 对话空间 P1：消息搜索、引用回复（快照摘要）、失败重试（同 clientId）、音视频附件站内播放；新增 SSE `/api/space/events`（按账号广播、心跳、catchup），Web/Android 优先 SSE、断线回退 10 秒轮询。搜索增强：PDF 正文索引（纯 Go、≤32MB/10s）、`/api/search` 支持 sort/order；Web 增加名称排序、最近搜索与「仅 PDF」。Go/Web/Android 测试与构建通过，内嵌 UI 与 Android 1.8.32 更新产物已生成 |
+| M39.1 | 2026-11-30 | 服务端 1.13.1 / Web 1.6.1 | 备份线收尾：新增 stale 健康告警（超过 max(2×间隔, 48h) 未成功）、成功完成通知（告警中心 info，1h 后自动恢复）、状态接口 `health` / `lastSuccessAt` / `staleAfterHours`，Web 设置展示健康状态与最近成功时间；补 Go 告警用例，测试与构建通过 |
 | M39 | 2026-11-30 | 服务端 1.13.0 / Web 1.6.0 | 自动异地备份：按状态清单收集应用数据，SQLite `VACUUM INTO` 一致快照，tar.gz + 可选 AES-256-GCM 分块加密，写入本机 / 外置盘 / UNC 共享；每 5 分钟检查调度，按保留份数轮换，失败进总览告警并记录历史。新增管理员接口 `system/backup/status|run|verify`，Web 设置新增「异地备份」页签（目标 / 间隔 / 保留 / 口令 / 立即备份 / 恢复演练），并提供 `-restore-backup` 离线解密校验与解压。Go 全量测试 / vet、Web 95 例与构建、`build:embed` + 服务端构建全部通过 |
 | M38 | 2026-11-30 | 服务端 1.12.6 / Web 1.5.1 / Android 1.8.31 (vc40) | 对话空间 P0：备份清单与恢复自测纳入 `space.db`、WAL/SHM、`space/files/**`；按账号 / 设备持久化已读 `seq`，`space/status` 返回未读与用量，`space/read` 单调推进并夹紧到最新，发送设备同事务自动已读；Web 侧栏 / 抽屉与 Android 设置入口显示角标。新增账号配额、单文件上限、保留期与用量统计，初始化 / 逐块 / 完成上传均限制且覆盖未知大小；`space/cleanup` 支持保留期或确认后清理当前账号，Web 设置与 Android「管理」提供入口。Go / Web / Android 测试、构建与备份恢复脚本全绿，产出 1.8.31 APK / 更新清单 |
 | M37 | 2026-11-30 | Android 1.8.30 (vc39) | 保险箱下载（单文件 / 批量 / 打包 / ⋯ 菜单）统一保存到设置里选择的下载文件夹（SAF）；未选择时存到系统「下载/LinNasPro」（Android 10+ MediaStore，低版本有权限写公共目录、否则退回 App 外部下载目录并提示位置）；不再落到 App 私有目录。删除确认框补充「保险箱内容永久删除、不进回收站」 |

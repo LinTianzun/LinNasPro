@@ -201,6 +201,7 @@ var apiRoutes = []apiRoute{
 	// 相册备份偏好(按账号):目录 + 已备份指纹,重装 App 后可恢复,避免目录变化 / 重复备份
 	{http.MethodGet, "/api/backup/prefs", accessUser, (*Server).handleBackupPrefsGet},
 	{http.MethodPost, "/api/backup/prefs", accessUser, (*Server).handleBackupPrefsSet},
+	{http.MethodPost, "/api/backup/exists", accessUser, (*Server).handleBackupExists},
 	// 异地备份(系统级):状态、立即备份与恢复演练都仅管理员可访问。
 	{http.MethodGet, "/api/system/backup/status", accessAdmin, (*Server).handleBackupStatus},
 	{http.MethodPost, "/api/system/backup/run", accessAdmin, (*Server).handleBackupRun},
@@ -222,7 +223,9 @@ var apiRoutes = []apiRoute{
 
 	// 对话空间:同一账号的 Web 与 Android 之间的私人收件箱
 	{http.MethodGet, "/api/space/messages", accessUser, (*Server).handleSpaceMessages},
+	{http.MethodGet, "/api/space/events", accessUser, (*Server).handleSpaceEvents},
 	{http.MethodPost, "/api/space/messages", accessUser, (*Server).handleSpaceSend},
+	{http.MethodPost, "/api/space/share", accessUser, (*Server).handleSpaceShare},
 	{http.MethodGet, "/api/space/status", accessUser, (*Server).handleSpaceStatus},
 	{http.MethodPost, "/api/space/read", accessUser, (*Server).handleSpaceRead},
 	{http.MethodPost, "/api/space/cleanup", accessUser, (*Server).handleSpaceCleanup},

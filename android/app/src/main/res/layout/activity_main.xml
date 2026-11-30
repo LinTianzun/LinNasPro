@@ -1209,6 +1209,43 @@
                             <View style="@style/RowDivider" />
 
                             <LinearLayout
+                                android:id="@+id/rowSettingsSpaceNotify"
+                                style="@style/RowItem">
+
+                                <ImageView
+                                    style="@style/RowIcon"
+                                    android:contentDescription="对话空间通知"
+                                    android:src="@drawable/ic_chat" />
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="14dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        style="@style/RowTitle"
+                                        android:layout_width="match_parent"
+                                        android:text="对话空间通知" />
+
+                                    <TextView
+                                        style="@style/TextMeta"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:text="后台每 15 分钟检查一次新消息" />
+                                </LinearLayout>
+
+                                <com.google.android.material.materialswitch.MaterialSwitch
+                                    android:id="@+id/swSettingsSpaceNotify"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content" />
+                            </LinearLayout>
+
+                            <View style="@style/RowDivider" />
+
+                            <LinearLayout
                                 android:id="@+id/btnTrash"
                                 style="@style/RowItem">
 

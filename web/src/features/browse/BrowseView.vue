@@ -24,6 +24,8 @@ import { useVaultStore } from '@/stores/vault'
 import { useAppStore } from '@/stores/app'
 import { toast } from '@/stores/toast'
 import * as filesApi from '@/api/modules/files'
+import { shareSpaceFile } from '@/api/modules/space'
+import { newClientId } from '@/lib/space'
 import { vaultImport } from '@/api/modules/vault'
 import CollectionPickModal from '@/features/collection/CollectionPickModal.vue'
 import ShareCreateModal from '@/features/shares/ShareCreateModal.vue'
@@ -289,6 +291,9 @@ function onMenuSelect(key: string) {
       shareTarget.value = { vpath: vp, name: e.name }
       shareOpen.value = true
       break
+    case 'spaceshare':
+      void shareToSpace(vp)
+      break
     case 'unzip':
       zipTarget.value = { vpath: vp, name: e.name }
       zipOpen.value = true
@@ -303,6 +308,16 @@ function onMenuSelect(key: string) {
     case 'vault':
       void startVaultImport([vp])
       break
+  }
+}
+
+/** 行菜单「分享到对话空间」:把文件作为链接附件发送,不复制、不占空间配额。 */
+async function shareToSpace(vp: string) {
+  try {
+    await shareSpaceFile(vp, newClientId())
+    toast('已分享到对话空间', 'ok')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '分享到对话空间失败', 'err')
   }
 }
 
@@ -374,6 +389,7 @@ function rowMenuItems(e: LsEntry): MenuItem[] {
     ...(isZip ? [{ key: 'unzip', label: '预览 / 解压', icon: 'archive' }] : []),
     { key: 'zip', label: e.isDir ? '打包下载' : 'Zip 下载', icon: 'archive' },
     { key: 'share', label: '分享', icon: 'link' },
+    ...(e.isDir ? [] : [{ key: 'spaceshare', label: '分享到对话空间', icon: 'chat' }]),
     { key: 'collect', label: '加入合集', icon: 'film' },
     ...(store.readonly
       ? []

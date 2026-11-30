@@ -1,6 +1,6 @@
 # LinNasPro 架构说明
 
-> 更新：2026-11-30。当前版本：Windows 服务端 1.13.0；Android 1.8.31（versionCode 40，包名 com.linnaspro.app）；Web 管理端 1.6.0（Vue 3 版，已切换为内嵌 UI）。
+> 更新：2026-11-30。当前版本：Windows 服务端 1.15.1；Android 1.8.35（versionCode 44，包名 com.linnaspro.app）；Web 管理端 1.8.1（Vue 3 版，已切换为内嵌 UI）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**，在原版 Go 服务端 + Kotlin 客户端基础上持续完善并重写 Web 管理端。
 > 本文描述**现状**；里程碑与版本演进见 [PLAN.md](../PLAN.md)，后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 
@@ -50,7 +50,8 @@
 | `upload.go` | 分块上传（16 MiB）会话、断点续传、常驻 `.part` 句柄、偏移 / 声明大小校验、冲突 / 回滚 |
 | `media.go` / `subtitle.go` / `transcode.go` / `info.go` | 缩略图抽帧；字幕列表 / 转 WebVTT；ffmpeg 按需转码与缓存；ffprobe 详情 |
 | `vault*.go` | 隐私保险箱：`.lvault` AES-256-GCM 容器（64KB 分块 / 信封密钥 / 文件名加密 / Range 解密）、旧数据接管、导入导出后台任务（`vault_tasks.json`）、缩略图内存解密 |
-| `space.go` | 对话空间：同账号 Web/Android 收件箱，文字与附件、`seq` 游标分页、设备来源与别名、按账号 / 设备已读游标与未读统计、配额与单文件限制、保留期及账号内清理、孤立附件 24h 回收；`space.db` + `space/files/` |
+| `space.go` | 对话空间：同账号 Web/Android 收件箱，文字与附件、引用回复、消息搜索、`seq` 游标分页、设备来源与别名、按账号 / 设备已读游标与未读统计、配额与单文件限制、保留期及账号内清理、孤立附件 24h 回收、存储库文件链接分享（`vpath`，不复制不占配额）；`space.db` + `space/files/` |
+| `space_events.go` | 对话空间 SSE：按账号广播 message / delete，心跳与 catchup，连接断开自动退出 |
 | `zip_extract.go` | ZIP 只读预览与安全解压（路径穿越 / 设备名 / 压缩炸弹防护，后台任务与取消） |
 | `collections.go` | 合集：跨库文件/文件夹条目、按账号保存、媒体解析时绕过 MediaHide |
 | `routes.go` / `logrotate.go` / `thumbsched.go` / `iolimit.go` | 集中路由表与鉴权一致性校验、10MB×3 日志轮转、缩略图调度（单飞 / 失败缓存）、后台 IO 限流 |
@@ -82,7 +83,7 @@
 
 - 文件：`ls`、`raw`、`stream`、`thumb`、`upload/{init,chunk,complete,abort,status}`、`mkdir`、`rename`、`move`、`copy`、`delete`、`zip`、`zip/list`、`zip/extract`、`size`、`info`
 - 媒体 / 索引：`search`（`type=file|dir|all`）、`search/content`、`content/status`、`media`、`index/status`、`index/refresh`、`reindex`、`subtitle`、`subtitle/content`
-- 合集 / 对话空间：`collections`（CRUD + entries + media）、`space/messages`、`space/messages/delete`、`space/attachment`、`space/attachments/save`、`space/upload/init`、`space/status`、`space/read`、`space/cleanup`
+- 合集 / 对话空间：`collections`（CRUD + entries + media）、`space/messages`、`space/messages/delete`、`space/share`（存储库文件链接分享）、`space/attachment`、`space/attachments/save`、`space/upload/init`、`space/events`（SSE）、`space/status`、`space/read`、`space/cleanup`
 - 异地备份（仅管理员）：`system/backup/status`、`system/backup/run`、`system/backup/verify`
 - 自动整理：`organize/rules`（GET/POST/PUT/DELETE）、`organize/preview`、`organize/run`、`organize/undo`、`organize/status`、`organize/cancel`、`organize/jobs`（全部 admin only；规则存 `organize.json`，作业 `organize/jobs.json`，日志 `organize/journal-<jobID>.jsonl`）
 - 存储库 / 磁盘：`libs`（GET / POST / DELETE / update / media-hide）、`fs/dirs`、`disks`
@@ -117,7 +118,7 @@
 | 传输 / 离线 | `upload/UploadService.kt`、`transfer/TransferService.kt`、`TransferStore.kt`、`Downloads.kt`、`OfflineDownloader.kt`、`OfflineDownloadProtocol.kt`、`OfflineStore.kt` |
 | 保险箱 / 安全 | `VaultActivity.kt`、`BiometricGate.kt`（BiometricPrompt / FingerprintManager + Keystore AES/GCM） |
 | 管理页 | `SessionsActivity.kt`、`UserAdminActivity.kt`、`MaintenanceActivity.kt`、`LibraryAdminActivity.kt`、`WolActivity.kt`、`SharesActivity.kt`、`TrashActivity.kt`、`AuditActivity.kt`、`VersionCheckActivity.kt` |
-| 对话空间 | `SpaceActivity.kt`（消息 / 附件同步、按设备已读上报、用量与策略查看、二次确认清理）；`MainActivity.kt` 设置入口未读角标与前台节流刷新 |
+| 对话空间 | `SpaceActivity.kt`（SSE + 轮询兜底、消息搜索 / 引用 / 重试 / 音视频播放、按设备已读上报、用量与策略查看、二次确认清理）；`space/SpaceNotify.kt`（WorkManager 15 分钟后台通知，可设置关闭）；`MainActivity.kt` 设置入口未读角标、文件分享到对话空间与前台节流刷新 |
 | 偏好 / 主题 | `ThemeStore.kt`、`ThemeColors.kt`、`FavoritesStore.kt` |
 | 备份 | `backup/PhotoBackup.kt`（WorkManager 相册增量备份） |
 | 单测 | `app/src/test/java/com/linnaspro/app/`（如 `FileFiltersTest`、`OfflineDownloadProtocol` 等） |

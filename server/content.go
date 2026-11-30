@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/xml"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ledongthuc/pdf"
 	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
@@ -30,6 +32,10 @@ import (
 const (
 	// contentMaxFileSize 单文件参与抽取的最大字节数(超出跳过,reason=too-large)。
 	contentMaxFileSize = 2 * 1024 * 1024
+	// contentPDFMaxFileSize PDF 单独放宽到 32MB:扫描版之外的文档通常比纯文本大。
+	contentPDFMaxFileSize = 32 * 1024 * 1024
+	// contentPDFTimeout PDF 解析比纯文本慢,单独给更长的软超时。
+	contentPDFTimeout = 10 * time.Second
 	// contentMaxTextLen 抽取文本的最大长度(超出截断并标记 truncated)。
 	contentMaxTextLen = 1 * 1024 * 1024
 	// contentWorkers 并发抽取的 worker 数量。
@@ -55,8 +61,29 @@ var contentTextExts = map[string]bool{
 // contentZipExts 需要用 archive/zip + encoding/xml 抽取的 Office 文档扩展名。
 var contentZipExts = map[string]bool{"docx": true, "xlsx": true, "pptx": true}
 
+// contentPDFExts 需要用纯 Go PDF 解析器抽取正文的扩展名。
+var contentPDFExts = map[string]bool{"pdf": true}
+
 // isContentExt 报告某个(小写)扩展名是否属于内容索引支持的类型。
-func isContentExt(ext string) bool { return contentTextExts[ext] || contentZipExts[ext] }
+func isContentExt(ext string) bool {
+	return contentTextExts[ext] || contentZipExts[ext] || contentPDFExts[ext]
+}
+
+// contentMaxSizeFor 返回某类型允许抽取的最大文件大小。
+func contentMaxSizeFor(ext string) int64 {
+	if contentPDFExts[ext] {
+		return contentPDFMaxFileSize
+	}
+	return contentMaxFileSize
+}
+
+// contentTimeoutFor 返回某类型的抽取软超时。
+func contentTimeoutFor(ext string) time.Duration {
+	if contentPDFExts[ext] {
+		return contentPDFTimeout
+	}
+	return contentFileTimeout
+}
 
 // contentJob 是一条待抽取任务(路径为虚拟路径,如 /lib1/dir/a.md)。
 type contentJob struct {
@@ -290,7 +317,7 @@ func (s *Server) contentExtractJob(job contentJob, cancel chan struct{}) content
 	var ex contentExtract
 	select {
 	case ex = <-ch:
-	case <-time.After(contentFileTimeout):
+	case <-time.After(contentTimeoutFor(ext)):
 		s.deleteContentRow(lib.ID, job.Path)
 		return contentOutcome{kind: "skipped"}
 	case <-cancel:
@@ -492,7 +519,7 @@ func extractContentFile(abs, ext string) contentExtract {
 		return contentExtract{Reason: "is-dir"}
 	}
 	res := contentExtract{Size: info.Size(), ModTime: info.ModTime().Unix()}
-	if info.Size() > contentMaxFileSize {
+	if info.Size() > contentMaxSizeFor(ext) {
 		res.Reason = "too-large"
 		return res
 	}
@@ -522,6 +549,13 @@ func extractContentFile(abs, ext string) contentExtract {
 			return res
 		}
 		text = t
+	case contentPDFExts[ext]:
+		t, perr := extractPDFText(abs)
+		if perr != nil {
+			res.Reason = "read-error: " + perr.Error()
+			return res
+		}
+		text = t
 	default:
 		res.Reason = "unsupported"
 		return res
@@ -542,6 +576,64 @@ func extractContentFile(abs, ext string) contentExtract {
 	}
 	res.Text = text
 	return res
+}
+
+// extractPDFText 用纯 Go 解析器抽取 PDF 文本;损坏文件可能 panic,统一转为错误。
+func extractPDFText(abs string) (text string, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			text, err = "", fmt.Errorf("pdf 解析失败: %v", r)
+		}
+	}()
+	f, r, err := pdf.Open(abs)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	reader, err := r.GetPlainText()
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	buf := make([]byte, 32*1024)
+	for {
+		n, readErr := reader.Read(buf)
+		if n > 0 {
+			b.Write(buf[:n])
+			if b.Len() > contentMaxTextLen*2 {
+				break
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return "", readErr
+		}
+	}
+	return normalizePDFText(b.String()), nil
+}
+
+// normalizePDFText 统一换行并压缩空白,保留段落边界。
+func normalizePDFText(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	lines := strings.Split(s, "\n")
+	out := make([]string, 0, len(lines))
+	blank := false
+	for _, line := range lines {
+		line = strings.TrimSpace(strings.Join(strings.Fields(line), " "))
+		if line == "" {
+			if !blank && len(out) > 0 {
+				out = append(out, "")
+			}
+			blank = true
+			continue
+		}
+		blank = false
+		out = append(out, line)
+	}
+	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
 // decodeTextBytes 把文件字节解码为文本:UTF-8 优先;校验失败时按 GB18030 兜底

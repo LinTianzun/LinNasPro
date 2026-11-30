@@ -11,7 +11,7 @@
 
 ## 下一步（待办）
 
-1. **对话空间 P1**：消息搜索、引用回复、发送失败重试态、SSE / WebSocket 推送与文件浏览分享入口；Android 锁屏 / 后台通知另行评估。详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) §对话空间「现状与后续演进」。
+1. **对话空间 P1（已完成，M40）**：消息搜索、引用回复、发送失败重试与 SSE 推送已交付；剩余文件浏览「分享到对话空间」、Android 锁屏 / 后台通知、多人会话与安全审计。详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) §对话空间「现状与后续演进」。
 2. **Android A3b 收尾 → A3c**：继续拆 `FileTabController`（浏览/筛选/排序/搜索/批量操作）与 `SettingsTabController`（备份/用户与设备/主题/系统信息），再把每秒轮询与 ViewBinding 收口，目标 `MainActivity` < 800 行。
 3. **Web 波次 1（护栏，可并行）**：ESLint + Prettier + CI 门禁 → `@vue/test-utils` 组件测试 → `useAsync` + 错误边界 → 死代码与样式收敛，详见 [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md)。
 4. **服务端 Wave 1（待确认）**：统一 JSON 状态持久化层 → 声明式路由/权限 → 服务端按域拆文件，详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
@@ -24,6 +24,11 @@
 
 ## 最近完成
 
+- 2026-11-30 **M43 相册备份去重 + 重复文件清理**：新增 `POST /api/backup/exists` 按索引查询备份目录（含子目录）同名同大小文件，Android 备份根层未命中时批量查询并跳过；重复文件默认保留路径更长（层级更深）的文件，新增一键勾选 / 取消全选，清理失败提示首个错误；删除对陈旧文件幂等成功并重试 Windows 占用。服务端 1.15.1、Web 1.8.1、Android 1.8.35（vc44）。
+- 2026-11-30 **M42 Android 系统分享面板**：新增 `ShareReceiverActivity`，其他 App 可把文件 / 多文件 / 文字分享进来，选择发送到对话空间或上传到最近存储库目录；未登录提示登录；未知大小文件缓存兜底。Android 1.8.34（vc43）。
+- 2026-11-30 **M41 文件分享 + 后台通知 + 存储页补全**：文件浏览分享到对话空间（链接附件，不复制不占配额）；Android 15 分钟后台通知与设置开关；存储页类型下钻、预计写满、建议操作、库健康与骨架 / 空态。服务端 1.15.0、Web 1.8.0、Android 1.8.33（vc42）。
+- 2026-11-30 **M40 对话空间 P1 + 搜索增强**：消息搜索 / 引用回复 / 失败重试 / 音视频站内播放；新增 SSE 实时推送（断线回退轮询）；PDF 正文索引与搜索排序、最近搜索、「仅 PDF」筛选。服务端 1.14.0、Web 1.7.0、Android 1.8.32（vc41）。
+- 2026-11-30 **M39.1 备份线收尾**：新增 stale 健康告警（超过 2 倍间隔且不少于 48 小时未成功）、成功完成通知（告警中心 info，约 1 小时后自动恢复）与状态字段 `health` / `lastSuccessAt` / `staleAfterHours`；Web 设置展示健康状态与最近成功时间。服务端 1.13.1、Web 1.6.1。
 - 2026-11-30 **M39 自动异地备份**：新增服务端备份引擎（状态清单 + `VACUUM INTO` 快照 + tar.gz + 可选 AES-256-GCM），支持本机 / 外置盘 / UNC 目标、定时调度、保留轮换、失败告警与历史；Web 设置新增「异地备份」页签（立即备份 / 恢复演练），并提供 `-restore-backup` 离线恢复。服务端 1.13.0、Web 1.6.0，内嵌 UI 已重建。
 - 2026-11-30 **M38 对话空间 P0**：`space.db` / WAL/SHM / `space/files/**` 纳入备份恢复；按账号与设备持久化已读游标，Web / Android 显示未读角标；新增账号配额、单文件上限、保留期、用量统计和当前账号确认清理。Web 设置新增「对话空间」页签，Android 对话页新增「管理」。Android 1.8.31（vc40）APK 与更新清单已产出；Go / Web / Android 测试和构建通过。
 - 2026-11-30 **文档对齐**：按当前版本（服务端 1.12.6 / Web 1.5.1 / Android 1.8.30 vc39）更新 README、ARCHITECTURE、DATA_BACKUP、COEXISTENCE、CURRENT_TASK、TASK_HISTORY、ROADMAP_BACKLOG、FEATURE_ROADMAP、WEB/ANDROID 现代化规划与各子项目 README；对话空间补齐「现状与后续演进」。

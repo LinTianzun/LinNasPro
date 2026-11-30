@@ -82,7 +82,7 @@ func (s *Server) moveToTrash(lib *Library, abs string) (string, error) {
 		}
 		dst = filepath.Join(td, id+"_"+itoa(i)+"__"+name)
 	}
-	if err := os.Rename(abs, dst); err != nil {
+	if err := renameWithRetry(abs, dst); err != nil {
 		// 跨盘:复制再删除
 		if cerr := copyTree(abs, dst); cerr != nil {
 			return "", err
@@ -105,6 +105,21 @@ func (s *Server) moveToTrash(lib *Library, abs string) (string, error) {
 		_ = os.WriteFile(trashMetaPath(td, id), raw, 0o644)
 	}
 	return dst, nil
+}
+
+// renameWithRetry 对 Windows 上短暂的文件占用(杀毒 / 索引器)做少量重试。
+func renameWithRetry(src, dst string) error {
+	var err error
+	for i := 0; i < 3; i++ {
+		if err = os.Rename(src, dst); err == nil {
+			return nil
+		}
+		if os.IsNotExist(err) {
+			return err
+		}
+		time.Sleep(time.Duration(120*(i+1)) * time.Millisecond)
+	}
+	return err
 }
 
 func itoa(n int) string {

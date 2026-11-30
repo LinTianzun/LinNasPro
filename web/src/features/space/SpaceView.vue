@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 对话空间:单账号收件箱。Web 与 Android 共享同一份消息,
-// 打开时拉最近 50 条,之后按 seq 游标轮询补齐;附件走独立分块上传。
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+// 打开时拉最近 50 条,之后通过 SSE 实时补齐;连接不可用时回退 10 秒轮询。
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
@@ -11,6 +12,7 @@ import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import {
   deleteSpaceMessage,
   listSpaceMessages,
+  openSpaceEvents,
   saveSpaceAttachment,
   sendSpaceMessage,
   uploadSpaceAttachment,
@@ -19,12 +21,27 @@ import {
 } from '@/api/modules/space'
 import { streamUrl } from '@/api/client'
 import { fmtSize, fmtTime, fileIcon } from '@/lib/format'
-import { isImageAttachment, isMine, maxSeq, mergeMessages, newClientId, sourceLabel } from '@/lib/space'
+import { highlightParts } from '@/lib/highlight'
+import {
+  isAudioAttachment,
+  isImageAttachment,
+  isMine,
+  isVideoAttachment,
+  maxSeq,
+  mergeMessages,
+  messageSnippet,
+  newClientId,
+  sourceLabel,
+} from '@/lib/space'
 import { localDeviceId } from '@/lib/device'
 import { toast } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
 
 const PAGE = 50
+const POLL_MS = 10000
+const SSE_RETRY_MS = 5000
+const SEARCH_DEBOUNCE_MS = 300
+
 const app = useAppStore()
 /** 本机浏览器设备 ID:用于把「自己发的」放右侧,对端发的放左侧。 */
 const myDeviceId = localDeviceId()
@@ -38,6 +55,7 @@ const sending = ref(false)
 const draft = ref('')
 const syncState = ref<'idle' | 'syncing' | 'offline'>('idle')
 const listEl = ref<HTMLElement | null>(null)
+const draftEl = ref<HTMLTextAreaElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const uploading = ref<{ name: string; pct: number } | null>(null)
 
@@ -47,9 +65,44 @@ const saveTarget = ref<SpaceAttachment | null>(null)
 const saveOpen = ref(false)
 const saving = ref(false)
 
-let timer: number | undefined
+/** 消息搜索 */
+const searchQ = ref('')
+const searchHits = ref<SpaceMessage[]>([])
+const searching = ref(false)
+const searchMode = computed(() => searchQ.value.trim().length > 0)
+
+/** 引用回复 */
+const replyTarget = ref<SpaceMessage | null>(null)
+
+/** 发送失败待重试条目(沿用同一 clientId,服务端幂等) */
+interface FailedSend {
+  clientId: string
+  text: string
+  replyTo?: number
+  attachmentIds?: string[]
+  file?: File
+  error: string
+  busy?: boolean
+}
+const failed = ref<FailedSend[]>([])
+
+/** 定位高亮 */
+const flashSeq = ref(0)
+
+const msgEls = new Map<number, HTMLElement>()
+
 let nearBottom = true
 let reportedSeq = 0
+let searchTimer: number | undefined
+let searchToken = 0
+let flashTimer: number | undefined
+let sseCtrl: AbortController | null = null
+let sseRetryTimer: number | undefined
+let pollTimer: number | undefined
+
+function errText(e: unknown, fallback = '操作失败'): string {
+  return e instanceof Error && e.message ? e.message : fallback
+}
 
 async function reportRead(seq: number) {
   if (seq <= 0 || seq <= reportedSeq) return
@@ -81,6 +134,11 @@ function scrollToBottom(force = false) {
   })
 }
 
+function setMsgRef(seq: number, el: unknown) {
+  if (el instanceof HTMLElement) msgEls.set(seq, el)
+  else msgEls.delete(seq)
+}
+
 /** 首次加载与手动刷新:取最近一页,直接覆盖本地列表。 */
 async function loadLatest() {
   syncState.value = 'syncing'
@@ -94,7 +152,7 @@ async function loadLatest() {
     void reportRead(cursor.value)
   } catch (e) {
     syncState.value = 'offline'
-    toast(e instanceof Error ? e.message : '读取消息失败', 'err')
+    toast(errText(e, '读取消息失败'), 'err')
   } finally {
     loading.value = false
   }
@@ -109,7 +167,7 @@ async function pull() {
     if (r.messages.length > 0) {
       msgs.value = mergeMessages(msgs.value, r.messages)
       cursor.value = Math.max(cursor.value, r.latest, maxSeq(r.messages))
-      scrollToBottom()
+      if (!searchMode.value) scrollToBottom()
     } else if (r.latest > cursor.value) {
       cursor.value = r.latest
     }
@@ -134,26 +192,100 @@ async function loadOlder() {
     await nextTick()
     if (el) el.scrollTop = prevTop + (el.scrollHeight - prevHeight)
   } catch (e) {
-    toast(e instanceof Error ? e.message : '加载更早消息失败', 'err')
+    toast(errText(e, '加载更早消息失败'), 'err')
   } finally {
     loadingOlder.value = false
   }
 }
 
+// ---------- SSE 实时同步 ----------
+function stopPolling() {
+  if (pollTimer !== undefined) {
+    window.clearInterval(pollTimer)
+    pollTimer = undefined
+  }
+}
+
+/** SSE 不可用时的回退轮询(10 秒一次)。 */
+function startPolling() {
+  if (pollTimer !== undefined) return
+  pollTimer = window.setInterval(() => {
+    if (!document.hidden) void pull()
+  }, POLL_MS)
+}
+
+function removeLocal(seq: number) {
+  msgs.value = msgs.value.filter((x) => x.seq !== seq)
+  searchHits.value = searchHits.value.filter((x) => x.seq !== seq)
+  if (deleteTarget.value?.seq === seq) deleteTarget.value = null
+}
+
+function closeEvents() {
+  if (sseRetryTimer !== undefined) {
+    window.clearTimeout(sseRetryTimer)
+    sseRetryTimer = undefined
+  }
+  const ctrl = sseCtrl
+  sseCtrl = null
+  ctrl?.abort()
+}
+
+function connectEvents() {
+  if (sseCtrl || document.hidden) return
+  const ctrl = new AbortController()
+  sseCtrl = ctrl
+  if (sseRetryTimer !== undefined) {
+    window.clearTimeout(sseRetryTimer)
+    sseRetryTimer = undefined
+  }
+  void openSpaceEvents(
+    cursor.value,
+    (ev) => {
+      if (ev.type === 'delete') removeLocal(ev.seq)
+      else void pull()
+    },
+    ctrl.signal,
+    () => {
+      stopPolling()
+      void pull()
+    },
+  )
+    .catch(() => {
+      /* 断开后由 finally 回退轮询并安排重连 */
+    })
+    .finally(() => {
+      if (sseCtrl === ctrl) sseCtrl = null
+      if (ctrl.signal.aborted) return
+      startPolling()
+      sseRetryTimer = window.setTimeout(() => {
+        sseRetryTimer = undefined
+        if (!document.hidden) connectEvents()
+      }, SSE_RETRY_MS)
+    })
+}
+
+// ---------- 发送 / 失败重试 ----------
+function applySent(m: SpaceMessage) {
+  msgs.value = mergeMessages(msgs.value, [m])
+  cursor.value = Math.max(cursor.value, m.seq)
+  nearBottom = true
+  scrollToBottom(true)
+  void reportRead(cursor.value)
+}
+
 async function sendText() {
   const text = draft.value.trim()
   if (!text || sending.value) return
+  const clientId = newClientId()
+  const replyTo = replyTarget.value?.seq
   sending.value = true
   try {
-    const m = await sendSpaceMessage({ text, clientId: newClientId() })
-    msgs.value = mergeMessages(msgs.value, [m])
-    cursor.value = Math.max(cursor.value, m.seq)
+    const m = await sendSpaceMessage({ text, clientId, replyTo })
     draft.value = ''
-    nearBottom = true
-    scrollToBottom(true)
-    void reportRead(cursor.value)
+    replyTarget.value = null
+    applySent(m)
   } catch (e) {
-    toast(e instanceof Error ? e.message : '发送失败', 'err')
+    failed.value.push({ clientId, text, replyTo, error: errText(e, '发送失败') })
   } finally {
     sending.value = false
   }
@@ -178,32 +310,135 @@ async function uploadAndSend(file: File) {
     toast('请等待当前文件上传完成', 'info')
     return
   }
+  const clientId = newClientId()
+  const text = draft.value.trim()
+  const replyTo = replyTarget.value?.seq
   uploading.value = { name: file.name, pct: 0 }
+  let att: SpaceAttachment | null = null
   try {
-    const att = await uploadSpaceAttachment(file, (p) => {
+    att = await uploadSpaceAttachment(file, (p) => {
       if (uploading.value) uploading.value.pct = p
     })
-    const text = draft.value.trim()
-    const m = await sendSpaceMessage({
-      text,
-      clientId: newClientId(),
-      attachments: [att.id],
-    })
+    const m = await sendSpaceMessage({ text, clientId, replyTo, attachments: [att.id] })
     draft.value = ''
-    msgs.value = mergeMessages(msgs.value, [m])
-    cursor.value = Math.max(cursor.value, m.seq)
-    nearBottom = true
-    scrollToBottom(true)
-    void reportRead(cursor.value)
+    replyTarget.value = null
+    applySent(m)
   } catch (e) {
-    toast(e instanceof Error ? e.message : '上传失败', 'err')
+    failed.value.push({
+      clientId,
+      text,
+      replyTo,
+      attachmentIds: att ? [att.id] : undefined,
+      file: att ? undefined : file,
+      error: errText(e, '上传或发送失败'),
+    })
   } finally {
     uploading.value = null
   }
 }
 
+async function retryFailed(f: FailedSend) {
+  if (f.busy) return
+  f.busy = true
+  try {
+    let ids = f.attachmentIds
+    if (f.file) {
+      const att = await uploadSpaceAttachment(f.file)
+      ids = [att.id]
+      f.attachmentIds = ids
+      f.file = undefined
+    }
+    const m = await sendSpaceMessage({ text: f.text, clientId: f.clientId, replyTo: f.replyTo, attachments: ids })
+    failed.value = failed.value.filter((x) => x !== f)
+    if (replyTarget.value && replyTarget.value.seq === f.replyTo) replyTarget.value = null
+    applySent(m)
+  } catch (e) {
+    f.error = errText(e, '重试失败')
+  } finally {
+    f.busy = false
+  }
+}
+
+function discardFailed(f: FailedSend) {
+  failed.value = failed.value.filter((x) => x !== f)
+}
+
+// ---------- 引用回复 / 定位 ----------
+function beginReply(m: SpaceMessage) {
+  replyTarget.value = m
+  void nextTick(() => draftEl.value?.focus())
+}
+
+async function jumpToSeq(seq: number) {
+  if (seq <= 0) return
+  if (!msgs.value.some((x) => x.seq === seq)) {
+    try {
+      const r = await listSpaceMessages({ before: seq + 1, limit: PAGE })
+      msgs.value = mergeMessages(msgs.value, r.messages)
+    } catch (e) {
+      toast(errText(e, '加载原消息失败'), 'err')
+      return
+    }
+  }
+  await nextTick()
+  const el = msgEls.get(seq)
+  if (!el) {
+    toast('原消息已不在当前列表', 'info')
+    return
+  }
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  flashSeq.value = seq
+  if (flashTimer !== undefined) window.clearTimeout(flashTimer)
+  flashTimer = window.setTimeout(() => {
+    flashSeq.value = 0
+    flashTimer = undefined
+  }, 1600)
+}
+
+async function openSearchHit(m: SpaceMessage) {
+  searchQ.value = ''
+  await nextTick()
+  await jumpToSeq(m.seq)
+}
+
+// ---------- 消息搜索 ----------
+async function runSearch(q: string) {
+  const token = ++searchToken
+  searching.value = true
+  try {
+    const r = await listSpaceMessages({ q, limit: 100 })
+    if (token === searchToken && searchQ.value.trim()) searchHits.value = r.messages
+  } catch (e) {
+    if (token === searchToken) toast(errText(e, '搜索消息失败'), 'err')
+  } finally {
+    if (token === searchToken) searching.value = false
+  }
+}
+
+watch(searchQ, () => {
+  if (searchTimer !== undefined) window.clearTimeout(searchTimer)
+  const q = searchQ.value.trim()
+  if (!q) {
+    searchToken++
+    searchHits.value = []
+    searching.value = false
+    return
+  }
+  searching.value = true
+  searchTimer = window.setTimeout(() => {
+    searchTimer = undefined
+    void runSearch(q)
+  }, SEARCH_DEBOUNCE_MS)
+})
+
+// ---------- 附件 ----------
 function openImage(a: SpaceAttachment) {
   window.open(streamUrl('/api/space/attachment', { id: a.id }), '_blank', 'noopener')
+}
+
+/** 音视频直接走 streamUrl(带 token 查询参数),保留 Range 拖动,避免大文件整读进内存。 */
+function mediaSrc(a: SpaceAttachment): string {
+  return streamUrl('/api/space/attachment', { id: a.id })
 }
 
 function beginSave(a: SpaceAttachment) {
@@ -221,7 +456,7 @@ async function onSaveDir(vpath: string) {
     saveOpen.value = false
     saveTarget.value = null
   } catch (e) {
-    toast(e instanceof Error ? e.message : '保存失败', 'err')
+    toast(errText(e, '保存失败'), 'err')
   } finally {
     saving.value = false
   }
@@ -233,34 +468,40 @@ async function confirmDelete() {
   deleting.value = true
   try {
     await deleteSpaceMessage(m.seq)
-    msgs.value = msgs.value.filter((x) => x.seq !== m.seq)
+    removeLocal(m.seq)
     deleteTarget.value = null
     toast('消息已删除', 'ok')
   } catch (e) {
-    toast(e instanceof Error ? e.message : '删除失败', 'err')
+    toast(errText(e, '删除失败'), 'err')
   } finally {
     deleting.value = false
   }
 }
 
 function onVisibility() {
-  if (!document.hidden) {
-    void pull()
-    void reportRead(cursor.value)
+  if (document.hidden) {
+    closeEvents()
+    stopPolling()
+    return
   }
+  void pull()
+  void reportRead(cursor.value)
+  connectEvents()
 }
 
-onMounted(() => {
-  void loadLatest()
-  timer = window.setInterval(() => {
-    if (!document.hidden) void pull()
-  }, 3000)
+onMounted(async () => {
+  await loadLatest()
+  connectEvents()
   document.addEventListener('visibilitychange', onVisibility)
 })
 
 onBeforeUnmount(() => {
-  if (timer !== undefined) window.clearInterval(timer)
+  if (searchTimer !== undefined) window.clearTimeout(searchTimer)
+  if (flashTimer !== undefined) window.clearTimeout(flashTimer)
+  closeEvents()
+  stopPolling()
   document.removeEventListener('visibilitychange', onVisibility)
+  msgEls.clear()
 })
 </script>
 
@@ -272,6 +513,7 @@ onBeforeUnmount(() => {
         <p class="space__sub">同一账号的手机与电脑互发文字和文件，附件保存在服务端，不混入普通目录。</p>
       </div>
       <div class="space__side">
+        <LnInput v-model="searchQ" class="space__search" placeholder="搜索消息…" />
         <span class="space__state" :class="`space__state--${syncState}`">
           <i class="space__dot" />{{ syncText }}
         </span>
@@ -281,59 +523,120 @@ onBeforeUnmount(() => {
 
     <div class="space__panel">
       <div ref="listEl" class="space__list" @scroll="onScroll">
-        <div v-if="hasOlder" class="space__older">
-          <LnBtn variant="ghost" size="sm" :loading="loadingOlder" @click="loadOlder">加载更早的消息</LnBtn>
+        <!-- 消息搜索 -->
+        <div v-if="searchMode" class="space__search-list">
+          <div class="space__search-head">
+            <span>搜索结果 · {{ searchHits.length }} 条</span>
+            <LnSpinner v-if="searching" />
+          </div>
+          <p v-if="!searching && searchHits.length === 0" class="space__search-empty">没有匹配的消息</p>
+          <button
+            v-for="m in searchHits"
+            :key="m.seq"
+            class="sh"
+            type="button"
+            @click="openSearchHit(m)"
+          >
+            <span class="sh__top">
+              <span class="sh__who">{{ sourceLabel(m) }}</span>
+              <span class="sh__time">{{ fmtTime(m.created) }}</span>
+            </span>
+            <span class="sh__text">
+              <template v-for="(p, i) in highlightParts(messageSnippet(m, 120), searchQ)" :key="i">
+                <mark v-if="p.hit" class="hit">{{ p.text }}</mark>
+                <template v-else>{{ p.text }}</template>
+              </template>
+            </span>
+          </button>
         </div>
 
-        <div v-if="loading" class="space__center"><LnSpinner /></div>
-        <LnEmptyState
-          v-else-if="msgs.length === 0"
-          icon="chat"
-          title="还没有消息"
-          hint="在下方输入文字，或用左侧按钮选择文件；同一账号的手机打开对话空间即可看到。"
-        />
-
         <template v-else>
-          <article
-            v-for="m in msgs"
-            :key="m.seq"
-            class="msg"
-            :class="isMine(m, myDeviceId) ? 'msg--mine' : 'msg--other'"
-          >
-          <div class="msg__bubble">
-            <p v-if="m.text" class="msg__text">{{ m.text }}</p>
+          <div v-if="hasOlder" class="space__older">
+            <LnBtn variant="ghost" size="sm" :loading="loadingOlder" @click="loadOlder">加载更早的消息</LnBtn>
+          </div>
 
-            <div v-if="m.attachments?.length" class="msg__atts">
-              <template v-for="a in m.attachments" :key="a.id">
-                <button v-if="isImageAttachment(a)" class="att-img" type="button" @click="openImage(a)">
-                  <img :src="streamUrl('/api/space/attachment', { id: a.id })" :alt="a.name" loading="lazy" />
+          <div v-if="loading" class="space__center"><LnSpinner /></div>
+          <LnEmptyState
+            v-else-if="msgs.length === 0 && failed.length === 0"
+            icon="chat"
+            title="还没有消息"
+            hint="在下方输入文字，或用左侧按钮选择文件；同一账号的手机打开对话空间即可看到。"
+          />
+
+          <template v-else>
+            <article
+              v-for="m in msgs"
+              :key="m.seq"
+              :ref="(el) => setMsgRef(m.seq, el)"
+              class="msg"
+              :class="[isMine(m, myDeviceId) ? 'msg--mine' : 'msg--other', { 'msg--flash': flashSeq === m.seq }]"
+            >
+              <div class="msg__bubble">
+                <button
+                  v-if="m.replyTo || m.replyText"
+                  class="msg__quote"
+                  type="button"
+                  title="跳转到原消息"
+                  @click="jumpToSeq(m.replyTo ?? 0)"
+                >
+                  <span class="msg__quote-who">回复 {{ m.replySender || '消息' }}</span>
+                  <span class="msg__quote-text">{{ m.replyText }}</span>
                 </button>
-                <div v-else class="att-file">
-                  <LnIcon :name="fileIcon(a.name, false)" :size="22" />
-                  <span class="att-file__meta">
-                    <span class="att-file__name" :title="a.name">{{ a.name }}</span>
-                    <span class="att-file__size">{{ fmtSize(a.size) }}</span>
-                  </span>
+                <p v-if="m.text" class="msg__text">{{ m.text }}</p>
+
+                <div v-if="m.attachments?.length" class="msg__atts">
+                  <template v-for="a in m.attachments" :key="a.id">
+                    <button v-if="isImageAttachment(a)" class="att-img" type="button" @click="openImage(a)">
+                      <img :src="streamUrl('/api/space/attachment', { id: a.id })" :alt="a.name" loading="lazy" />
+                    </button>
+                    <div v-else-if="isAudioAttachment(a)" class="att-media" :title="a.name">
+                      <audio controls preload="metadata" :src="mediaSrc(a)" />
+                    </div>
+                    <div v-else-if="isVideoAttachment(a)" class="att-media att-media--video" :title="a.name">
+                      <video controls playsinline preload="metadata" :src="mediaSrc(a)" />
+                    </div>
+                    <div v-else class="att-file">
+                      <LnIcon :name="fileIcon(a.name, false)" :size="22" />
+                      <span class="att-file__meta">
+                        <span class="att-file__name" :title="a.name">{{ a.name }}</span>
+                        <span class="att-file__size">{{ fmtSize(a.size) }}</span>
+                      </span>
+                    </div>
+                    <div class="att-actions">
+                      <a class="att-act" :href="streamUrl('/api/space/attachment', { id: a.id, dl: '1' })" :download="a.name" title="下载">
+                        <LnIcon name="download" :size="15" />
+                      </a>
+                      <button class="att-act" type="button" title="保存到存储库" @click="beginSave(a)">
+                        <LnIcon name="folder-plus" :size="15" />
+                      </button>
+                    </div>
+                  </template>
                 </div>
-                <div class="att-actions">
-                  <a class="att-act" :href="streamUrl('/api/space/attachment', { id: a.id, dl: '1' })" :download="a.name" title="下载">
-                    <LnIcon name="download" :size="15" />
-                  </a>
-                  <button class="att-act" type="button" title="保存到存储库" @click="beginSave(a)">
-                    <LnIcon name="folder-plus" :size="15" />
-                  </button>
+              </div>
+              <div class="msg__meta">
+                <span class="msg__src" :title="sourceLabel(m)">{{ sourceLabel(m) }}</span>
+                <span class="msg__time">{{ fmtTime(m.created) }}</span>
+                <button class="msg__act" type="button" title="回复" @click="beginReply(m)">
+                  <LnIcon name="chat" :size="14" />
+                </button>
+                <button class="msg__del" type="button" title="删除消息" @click="deleteTarget = m">
+                  <LnIcon name="trash" :size="14" />
+                </button>
+              </div>
+            </article>
+
+            <!-- 发送失败待重试 -->
+            <article v-for="f in failed" :key="f.clientId" class="msg msg--mine msg--failed">
+              <div class="msg__bubble">
+                <p v-if="f.text" class="msg__text">{{ f.text }}</p>
+                <p class="msg__fail">发送失败 · {{ f.error }}</p>
+                <div class="msg__fail-acts">
+                  <LnBtn size="sm" variant="tonal" :loading="!!f.busy" @click="retryFailed(f)">重试</LnBtn>
+                  <button class="msg__fail-drop" type="button" @click="discardFailed(f)">丢弃</button>
                 </div>
-              </template>
-            </div>
-          </div>
-          <div class="msg__meta">
-            <span class="msg__src" :title="sourceLabel(m)">{{ sourceLabel(m) }}</span>
-            <span class="msg__time">{{ fmtTime(m.created) }}</span>
-            <button class="msg__del" type="button" title="删除消息" @click="deleteTarget = m">
-              <LnIcon name="trash" :size="14" />
-            </button>
-          </div>
-          </article>
+              </div>
+            </article>
+          </template>
         </template>
       </div>
 
@@ -342,11 +645,21 @@ onBeforeUnmount(() => {
           <span class="composer__prog-text">正在上传 {{ uploading.name }} · {{ Math.round(uploading.pct * 100) }}%</span>
           <span class="composer__bar"><i :style="{ width: `${Math.round(uploading.pct * 100)}%` }" /></span>
         </div>
+        <div v-if="replyTarget" class="composer__reply">
+          <div class="composer__reply-main">
+            <span class="composer__reply-who">回复 {{ sourceLabel(replyTarget) }}</span>
+            <span class="composer__reply-text">{{ messageSnippet(replyTarget) }}</span>
+          </div>
+          <button class="composer__reply-x" type="button" title="取消引用" @click="replyTarget = null">
+            <LnIcon name="x" :size="15" />
+          </button>
+        </div>
         <div class="composer__row">
           <button class="composer__attach" type="button" title="发送文件" :disabled="!!uploading" @click="pickFiles">
             <LnIcon name="plus" :size="20" />
           </button>
           <textarea
+            ref="draftEl"
             v-model="draft"
             class="composer__input"
             rows="2"
@@ -399,6 +712,7 @@ onBeforeUnmount(() => {
   gap: var(--sp-2);
   flex: none;
 }
+.space__search { width: 190px; }
 .space__state {
   display: inline-flex;
   align-items: center;
@@ -445,6 +759,49 @@ onBeforeUnmount(() => {
   padding: var(--sp-8);
 }
 
+/* 消息搜索 */
+.space__search-list { display: flex; flex-direction: column; gap: var(--sp-2); }
+.space__search-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.space__search-empty {
+  padding: var(--sp-6) 0;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+}
+.sh {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-md);
+  border: var(--stroke) solid transparent;
+  text-align: left;
+}
+.sh:hover { background: var(--l-surface-high); border-color: var(--l-outline); }
+.sh__top { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--l-text-dim); }
+.sh__who { font-weight: 600; }
+.sh__text {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.hit {
+  background: color-mix(in srgb, var(--l-primary) 32%, transparent);
+  color: var(--l-text);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
 .msg {
   display: flex;
   flex-direction: column;
@@ -460,6 +817,7 @@ onBeforeUnmount(() => {
   max-width: 100%;
   overflow-wrap: anywhere;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: box-shadow var(--dur-fast) var(--ease);
 }
 .msg--mine .msg__bubble {
   border-bottom-right-radius: 6px;
@@ -472,7 +830,35 @@ onBeforeUnmount(() => {
   color: var(--l-text);
   border: var(--stroke) solid var(--l-outline);
 }
+.msg--flash .msg__bubble {
+  box-shadow: 0 0 0 2px var(--l-primary), 0 0 0 6px color-mix(in srgb, var(--l-primary) 25%, transparent);
+}
 .msg__text { white-space: pre-wrap; font-size: var(--fs-md); line-height: 1.55; }
+
+.msg__quote {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border-left: 3px solid currentColor;
+  text-align: left;
+  background: color-mix(in srgb, var(--l-ink) 12%, transparent);
+}
+.msg__quote:hover { background: color-mix(in srgb, var(--l-ink) 22%, transparent); }
+.msg__quote-who { font-size: var(--fs-xs); font-weight: 600; opacity: 0.85; }
+.msg__quote-text {
+  font-size: var(--fs-xs);
+  opacity: 0.8;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
 .msg__atts { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); }
 .msg__atts:first-child { margin-top: 0; }
 .msg__meta {
@@ -497,6 +883,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 .msg__time { flex: none; }
+.msg__act,
 .msg__del {
   color: var(--l-text-dim);
   padding: 2px;
@@ -504,8 +891,26 @@ onBeforeUnmount(() => {
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
+.msg:hover .msg__act,
 .msg:hover .msg__del { opacity: 1; }
+.msg__act:hover { color: var(--l-primary); background: var(--l-surface-high); }
 .msg__del:hover { color: var(--l-danger); background: var(--l-surface-high); }
+
+/* 发送失败 */
+.msg--failed .msg__bubble {
+  background: color-mix(in srgb, var(--l-danger) 14%, var(--l-surface));
+  border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 45%, var(--l-outline));
+  color: var(--l-text);
+}
+.msg__fail { margin-top: 4px; font-size: var(--fs-xs); color: var(--l-danger); }
+.msg__fail-acts { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
+.msg__fail-drop {
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+}
+.msg__fail-drop:hover { color: var(--l-text); background: var(--l-surface-high); }
 
 .att-img {
   display: block;
@@ -519,6 +924,16 @@ onBeforeUnmount(() => {
   width: 100%;
   max-height: 320px;
   object-fit: cover;
+}
+.att-media { max-width: 320px; }
+.att-media audio { width: 100%; min-width: 240px; }
+.att-media video {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  max-height: 320px;
+  border-radius: var(--radius-md);
+  background: var(--l-ink);
 }
 .att-file {
   display: flex;
@@ -610,6 +1025,36 @@ onBeforeUnmount(() => {
   background: var(--l-primary);
   transition: width var(--dur-fast) linear;
 }
+.composer__reply {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+  padding: 6px 8px 6px 10px;
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+  border-left: 3px solid var(--l-primary);
+}
+.composer__reply-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.composer__reply-who { font-size: var(--fs-xs); font-weight: 600; color: var(--l-primary); }
+.composer__reply-text {
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer__reply-x {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+}
+.composer__reply-x:hover { color: var(--l-text); background: var(--l-outline); }
 .space__confirm {
   font-size: var(--fs-sm);
   color: var(--l-text-dim);
@@ -620,8 +1065,10 @@ onBeforeUnmount(() => {
   .space { height: calc(100vh - var(--header-h) - var(--sp-3) * 2); }
   .msg { max-width: 88%; }
   .space__sub { display: none; }
+  .space__search { width: 140px; }
 }
 @media (hover: none) {
+  .msg__act,
   .msg__del { opacity: 1; }
 }
 </style>

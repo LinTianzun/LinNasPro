@@ -33,6 +33,24 @@ export function isImageAttachment(a: SpaceAttachment): boolean {
   return a.mime.toLowerCase().startsWith('image/')
 }
 
+/** 附件是否按音频播放器内联展示。 */
+export function isAudioAttachment(a: SpaceAttachment): boolean {
+  return a.mime.toLowerCase().startsWith('audio/')
+}
+
+/** 附件是否按视频播放器内联展示。 */
+export function isVideoAttachment(a: SpaceAttachment): boolean {
+  return a.mime.toLowerCase().startsWith('video/')
+}
+
+/** 单行摘要:合并空白并截断,用于引用条与搜索结果。 */
+export function messageSnippet(m: SpaceMessage, max = 60): string {
+  const raw = (m.text || '').trim() || (m.attachments ?? []).map((a) => a.name).join(' ')
+  const text = raw ? raw.replace(/\s+/g, ' ') : '[附件]'
+  const runes = Array.from(text)
+  return runes.length > max ? `${runes.slice(0, max).join('')}…` : text
+}
+
 /** 消息是否由本机设备发出(按 deviceId 判断;没有设备标识的旧消息按对端处理)。 */
 export function isMine(m: SpaceMessage, myDeviceId: string): boolean {
   return !!myDeviceId && !!m.deviceId && m.deviceId === myDeviceId

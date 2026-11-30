@@ -4,12 +4,12 @@ LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善�
 
 ## 当前版本
 
-- 版本名：**1.8.31**
-- `versionCode`：**40**
+- 版本名：**1.8.35**
+- `versionCode`：**44**
 - 最低系统：Android 7.0（API 24）
-- 对齐服务端 **v1.13.0**
+- 对齐服务端 **v1.15.1**
 - 包名：`com.linnaspro.app`（由 `com.linnas.app` 改名，升级需卸载重装）
-- 当前分发包：[`release/linNasPro-1.8.31-debug.apk`](../release/linNasPro-1.8.31-debug.apk)
+- 当前分发包：[`release/linNasPro-1.8.35-debug.apk`](../release/linNasPro-1.8.35-debug.apk)
 
 该 APK 使用 Android debug 签名，适合手动安装和测试；不是 Google Play 发布包。服务端与 Android 客户端独立版本化，发布步骤见根目录 [RELEASING.md](../RELEASING.md)。
 
@@ -63,6 +63,10 @@ LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善�
 
 ## 版本历史
 
+- **1.8.35**（versionCode 44）：相册备份去重增强——备份时除检查备份目录根层外，还会批量查询服务端索引中任意子目录的同名同大小文件；用户把照片整理进 `backup/other/` 等子目录后，不会再被自动备份重复上传一份。
+- **1.8.34**（versionCode 43）：接入 Android 系统分享面板——相册 / 文件管理器 / 其他 App 可把单个或多个文件、纯文字分享到 LinNasPro，文件可选择「发送到对话空间」（合并为一条消息）或「上传到存储库」（最近目录，否则首个可写库根）；未登录会提示并跳转登录。
+- **1.8.33**（versionCode 42）：文件长按菜单新增「分享到对话空间」（存储库文件按链接分享，不复制、不占配额）；对话空间支持锁屏 / 后台通知（WorkManager 15 分钟周期、按已通知游标增量、过滤本机消息、可设置关闭），点击通知进入对话空间。
+- **1.8.32**（versionCode 41）：对话空间 P1——SSE 实时推送（断线回退 10 秒前台轮询）、消息搜索与定位、引用回复、发送失败重试（同 clientId 幂等）、音视频附件站内播放；搜索支持按名称 / 时间 / 大小排序。服务端 PDF 正文索引自动生效。
 - **1.8.31**（versionCode 40）：对话空间按设备上报已读并在设置入口显示未读角标；「管理」页可查看消息 / 附件占用、配额、单文件上限与保留期，并在二次确认后永久清理当前账号对话。
 - **1.8.30**（versionCode 39）：保险箱单文件 / 批量 / 打包 / 菜单下载统一保存到设置选择的 SAF 下载目录，未选择时存系统「下载/LinNasPro」；删除确认明确永久删除、不进回收站。
 - **1.8.29**（versionCode 38）：保险箱长按多选与批量操作、移入保险箱可选目标目录；后台导入 / 导出任务与进度；上传任务落盘，进程重启后可续传。

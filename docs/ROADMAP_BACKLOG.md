@@ -1,6 +1,6 @@
 # LinNasPro 路线图与任务清单（ROADMAP BACKLOG）
 
-> 更新：2026-11-30 ｜ 基线：Windows 服务端 **1.13.0** / Android **1.8.31**（versionCode 40） / Web **1.6.0**
+> 更新：2026-11-30 ｜ 基线：Windows 服务端 **1.15.1** / Android **1.8.35**（versionCode 44） / Web **1.8.1**
 > 本文件把「还能做什么」整理成可执行任务：优先级、最小可交付、验收标准、涉及文件、依赖与建议排期。
 > 方向性构想见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)；已完成历史见 [PLAN.md](../PLAN.md) 与 [TASK_HISTORY.md](TASK_HISTORY.md)；当前状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。
 
@@ -15,9 +15,9 @@
 
 | 项 | 现状 |
 |---|---|
-| 服务端 | 1.13.0（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI（Vue 3 1.6.0）、纯 Go SQLite |
-| Android | 1.8.31 / versionCode 40（`android/app/build.gradle.kts`），debug 签名（已配置 release 签名，见 `android/keystore.properties`） |
-| Web | 1.5.1（Vue 3 版，已切换为内嵌 UI） |
+| 服务端 | 1.15.0（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI（Vue 3 1.8.0）、纯 Go SQLite |
+| Android | 1.8.34 / versionCode 43（`android/app/build.gradle.kts`），debug 签名（已配置 release 签名，见 `android/keystore.properties`） |
+| Web | 1.8.0（Vue 3 版，已切换为内嵌 UI） |
 | 测试 | Go 56 个 `*_test.go`；Android JVM 单测 105+（含状态机与 Compose 主题映射）、3 个仪器测试；Web Vitest 95 例 / 15 个测试文件 |
 | CI | `.github/workflows/ci.yml`：`go-windows` / `go-race` / `android-emulator` / `web-build`；`release.yml` 标签触发双端发布（含 `android-version.json`） |
 | 已知缺口 | 完整多机型 / 系统版本矩阵未覆盖；`linnas-data` 备份不含媒体 / 保险箱实际文件（对话空间数据库与附件已覆盖） |
@@ -84,13 +84,13 @@
 ### BL-010 对话空间 MVP（个人设备收件箱）
 
 - **现状**：✅ MVP 与 P0 已完成（2026-11-30）。`server/space.go` 提供消息、附件、分块上传初始化，以及 `GET /api/space/status`、`POST /api/space/read`、`POST /api/space/cleanup`；数据落 `DataDir/space.db` + `space/files/`，按账号隔离，数据库 / WAL/SHM / 附件均纳入备份恢复。Web `SpaceView.vue` 与 Android `SpaceActivity.kt` 支持文字、多附件、图片预览、下载 / 保存到存储库、游标分页、轮询补齐、设备来源与删除；按设备已读和未读角标、配额 / 单文件上限 / 保留期、用量查看与当前账号确认清理均已交付。
-- **后续缺口**：Android 锁屏 / 后台通知、引用 / 搜索 / 失败重试、SSE、分享入口、多人会话、安全审计仍待推进；详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) 的「现状与后续演进」。
+- **后续缺口**：多人会话与安全审计仍待推进；搜索 / 引用 / 失败重试 / SSE（M40）、文件分享与 Android 15 分钟后台通知（M41）、Android 系统分享面板（M42）已交付，详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) 的「现状与后续演进」。
 - **目标**：同一账号的 Web 与 Android 互发文字 / 文件，离线不丢。
 - **最小可交付**：
   - 服务端：会话空间表（`spaces` / `messages` / `attachments` 或等价）、`GET/POST /api/space/messages`（游标分页）、附件上传复用分块上传、附件与消息关联、权限校验在服务端。
   - Web：对话视图 + 发送文字 / 文件 + 历史分页 + 未读 / 失败态。
   - Android：对话页 + 发送文字 / 文件 + 前后台同步。
-  - 同步：先轮询（简单可靠）或 SSE；断线后按游标补齐。
+  - 同步：已采用 SSE（M40），断线回退 10 秒轮询并按游标补齐。
 - **验收标准**：Web ↔ Android 同账号互发文字与文件；历史一致；大文件中断后续传；对方离线重连后能收到；越权访问被拒。
 - **非目标**：群组、端到端加密、公开链接。
 - **涉及**：`server/space.go`、`server/routes.go`、`server/upload.go`、Web UI、`android` `SpaceActivity.kt`、`PLAN.md`。
@@ -123,8 +123,8 @@
 
 ### BL-014 内容搜索与自动整理
 
-- **现状**：已全部交付并部署（2026-11-26 / 2026-11-27）。内容搜索见 `server/content.go`（txt/md/log/csv/json/xml/html/htm/srt/ass/vtt 直读 + docx/xlsx/pptx 抽取，PDF 未索引）；自动整理见 `server/organize.go`（规则 CRUD / 只读预览 / 单飞执行 journal / 撤销 / 作业记录，全部 admin only、不删除文件）。
-- **最小可交付**：~~先支持 `txt / md / pdf / docx` 等少量类型的正文提取入索引~~（已支持文本类 + Office，PDF 留 v2）；~~自动整理：规则（类型 / 扩展名 / 来源 / 日期）先预览 + 执行记录 + 撤销~~（已交付）。
+- **现状**：已全部交付并部署（2026-11-26 / 2026-11-27）。内容搜索见 `server/content.go`（txt/md/log/csv/json/xml/html/htm/srt/ass/vtt 直读 + docx/xlsx/pptx 抽取 + PDF 纯 Go 解析，M40）；自动整理见 `server/organize.go`（规则 CRUD / 只读预览 / 单飞执行 journal / 撤销 / 作业记录，全部 admin only、不删除文件）。
+- **最小可交付**：~~先支持 `txt / md / pdf / docx` 等少量类型的正文提取入索引~~（已支持文本类 + Office + PDF；图片 OCR 仍待评估）；~~自动整理：规则（类型 / 扩展名 / 来源 / 日期）先预览 + 执行记录 + 撤销~~（已交付）。
 - **验收标准**：正文关键词可搜到；排除目录不索引；规则执行可预览 / 撤销，不自动删除覆盖。（已满足）
 - **涉及**：`server/content.go`、`server/organize.go`、`server/index.go`、`server/ui/dist/`。
 - **依赖**：BL-022（性能）。
@@ -232,6 +232,10 @@
 
 ## 9. 变更记录
 
+- 2026-11-30：Android 系统分享面板接入（M42）——其他 App 可分享文件 / 多文件 / 文字，选择对话空间或最近目录；基线 Android 1.8.34（vc43）。
+- 2026-11-30：文件分享、Android 后台通知与存储页补全完成（M41）——`/api/space/share` 链接分享、15 分钟 WorkManager 通知、类型下钻 / 预计写满 / 建议操作 / 库健康 / 骨架空态；基线服务端 1.15.0 / Web 1.8.0 / Android 1.8.33（vc42）。
+- 2026-11-30：对话空间 P1 + 搜索增强完成（M40）——消息搜索 / 引用 / 重试 / 音视频播放、SSE 推送、PDF 正文索引与搜索排序 / 最近搜索 / 仅 PDF；基线同步服务端 1.14.0 / Web 1.7.0 / Android 1.8.32（vc41）。
+- 2026-11-30：备份线收尾（M39.1）——新增 stale 健康告警、成功完成通知与 Web 健康状态展示；基线服务端 1.13.1 / Web 1.6.1。
 - 2026-11-30：BL-016 自动异地备份完成（服务端定时归档、AES-256-GCM、保留轮换、失败告警、恢复演练与离线恢复）；基线同步服务端 1.13.0 / Web 1.6.0。
 - 2026-11-30：BL-010 对话空间 P0 完成（备份恢复、按设备未读角标、配额 / 单文件上限 / 保留期、用量与账号内清理）；基线同步 Android 1.8.31（vc40），Web 当前为 95 例 Vitest。
 - 2026-11-27：BL-017 分享增强完成（下载次数上限 / 单次链接 / 批量撤销 / 访问统计），BL-013 跨设备播放进度完成；服务端升至 1.8.5，基线同步 Android 1.8.12（vc21）。

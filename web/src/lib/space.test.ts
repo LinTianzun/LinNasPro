@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { SpaceAttachment, SpaceMessage } from '@/api/modules/space'
-import { isImageAttachment, isMine, maxSeq, mergeMessages, newClientId, sourceLabel, unreadBadge } from './space'
+import {
+  isAudioAttachment,
+  isImageAttachment,
+  isMine,
+  isVideoAttachment,
+  maxSeq,
+  mergeMessages,
+  messageSnippet,
+  newClientId,
+  sourceLabel,
+  unreadBadge,
+} from './space'
 
 function msg(seq: number, text = ''): SpaceMessage {
   return { seq, kind: 'text', text, sender: '', created: seq }
@@ -45,6 +56,28 @@ describe('isImageAttachment', () => {
   it('按 MIME 判断图片', () => {
     expect(isImageAttachment({ mime: 'image/png' } as SpaceAttachment)).toBe(true)
     expect(isImageAttachment({ mime: 'application/pdf' } as SpaceAttachment)).toBe(false)
+  })
+})
+
+describe('音视频附件判断', () => {
+  it('音频与视频按 MIME 前缀识别', () => {
+    expect(isAudioAttachment({ mime: 'audio/mpeg' } as SpaceAttachment)).toBe(true)
+    expect(isAudioAttachment({ mime: 'video/mp4' } as SpaceAttachment)).toBe(false)
+    expect(isVideoAttachment({ mime: 'video/mp4' } as SpaceAttachment)).toBe(true)
+    expect(isVideoAttachment({ mime: 'image/png' } as SpaceAttachment)).toBe(false)
+  })
+})
+
+describe('messageSnippet', () => {
+  it('优先正文,合并空白并截断', () => {
+    expect(messageSnippet({ ...msg(1), text: ' 你好\n世界 ' })).toBe('你好 世界')
+    expect(messageSnippet({ ...msg(1), text: '一二三四五' }, 3)).toBe('一二三…')
+  })
+
+  it('无正文时用附件名', () => {
+    const att = { id: 'a', name: '报告.pdf' } as SpaceAttachment
+    expect(messageSnippet({ ...msg(1), attachments: [att] })).toBe('报告.pdf')
+    expect(messageSnippet(msg(1))).toBe('[附件]')
   })
 })
 

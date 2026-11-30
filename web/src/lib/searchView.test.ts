@@ -1,6 +1,12 @@
 // searchView.ts 纯逻辑单测。
 import { describe, expect, it } from 'vitest'
-import { isThumbableHit, parseViewMode } from './searchView'
+import {
+  isPdfName,
+  isThumbableHit,
+  parseRecentSearches,
+  parseViewMode,
+  pushRecentSearch,
+} from './searchView'
 
 describe('parseViewMode', () => {
   it('grid 命中,其余(含空/非法)回退 list', () => {
@@ -20,5 +26,31 @@ describe('isThumbableHit', () => {
     expect(isThumbableHit('song.flac', false)).toBe(false)
     expect(isThumbableHit('notes.pdf', false)).toBe(false)
     expect(isThumbableHit('film.mp4', true)).toBe(false) // 目录不缩略
+  })
+})
+
+describe('最近搜索', () => {
+  it('解析时去空、去重并截断到 8 条', () => {
+    expect(parseRecentSearches(null)).toEqual([])
+    expect(parseRecentSearches('not-json')).toEqual([])
+    expect(parseRecentSearches('{"a":1}')).toEqual([])
+    expect(parseRecentSearches('["报告"," 报告 ","",3,"影集"]')).toEqual(['报告', '影集'])
+    const many = JSON.stringify(Array.from({ length: 12 }, (_, i) => `q${i}`))
+    expect(parseRecentSearches(many)).toHaveLength(8)
+  })
+
+  it('新查询置顶、去重并限制上限', () => {
+    expect(pushRecentSearch(['a', 'b'], 'b')).toEqual(['b', 'a'])
+    expect(pushRecentSearch(['a'], '  ')).toEqual(['a'])
+    expect(pushRecentSearch(['a', 'b', 'c'], 'd', 2)).toEqual(['d', 'a'])
+  })
+})
+
+describe('isPdfName', () => {
+  it('按扩展名识别 PDF(不区分大小写)', () => {
+    expect(isPdfName('报告.pdf')).toBe(true)
+    expect(isPdfName('REPORT.PDF')).toBe(true)
+    expect(isPdfName('pdf')).toBe(false)
+    expect(isPdfName('a.pdf.txt')).toBe(false)
   })
 })

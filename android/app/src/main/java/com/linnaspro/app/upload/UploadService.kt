@@ -59,7 +59,8 @@ class UploadService : Service() {
         class Task(
             val uri: Uri,
             val name: String,
-            val size: Long,
+            /** -1 表示分享 URI 拿不到大小,真正上传前由 uploadTask 解析/兜底。 */
+            @Volatile var size: Long,
             val dir: String,
         ) {
             @Volatile var sent: Long = 0
@@ -247,10 +248,28 @@ class UploadService : Service() {
         val ctrl = LinNasProClient.UploadControl()
         task.ctrl = ctrl
         updateNotification(task)
+        var temp: java.io.File? = null
         try {
-            val factory = {
-                contentResolver.openInputStream(task.uri)
-                    ?: throw java.io.IOException("无法打开文件")
+            // 分享进来的 URI 常拿不到 SIZE(-1):先问文件描述符,仍未知就落到缓存,
+            // 否则 init 会因负长度被服务端拒绝;缓存文件在本任务结束后删除。
+            if (task.size <= 0) task.size = resolveSize(task.uri)
+            val factory: () -> java.io.InputStream
+            if (task.size > 0) {
+                factory = {
+                    contentResolver.openInputStream(task.uri)
+                        ?: throw java.io.IOException("无法打开文件")
+                }
+            } else {
+                val f = java.io.File(
+                    cacheDir,
+                    "upload-${System.currentTimeMillis()}-${task.name.replace('/', '_')}",
+                )
+                temp = f
+                contentResolver.openInputStream(task.uri)?.use { input ->
+                    f.outputStream().use { input.copyTo(it) }
+                } ?: throw java.io.IOException("无法打开文件")
+                task.size = f.length()
+                factory = { java.io.FileInputStream(f) }
             }
             client.upload(factory, task.size, task.name, task.dir, { sent ->
                 task.sent = sent
@@ -278,8 +297,29 @@ class UploadService : Service() {
             }
         }
         task.ctrl = null
+        temp?.delete()
         persist(force = true)
         updateNotification(task)
+    }
+
+    /** 优先 OpenableColumns.SIZE,其次文件描述符长度;都拿不到返回 -1。 */
+    private fun resolveSize(uri: Uri): Long {
+        val fromProvider = runCatching {
+            contentResolver.query(
+                uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val i = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    if (i >= 0 && !c.isNull(i)) c.getLong(i) else -1L
+                } else -1L
+            } ?: -1L
+        }.getOrDefault(-1L)
+        if (fromProvider > 0) return fromProvider
+        return runCatching {
+            contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                if (afd.length > 0) afd.length else -1L
+            } ?: -1L
+        }.getOrDefault(-1L)
     }
 
     private fun buildNotification(title: String, progressPct: Int, size: Long): Notification =

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -220,10 +221,10 @@ func TestSpaceStoreIsolatesAccounts(t *testing.T) {
 	}
 	defer st.Close()
 
-	if _, err := st.send("id:a", "a 的消息", "", "", nil, spaceDevice{}); err != nil {
+	if _, err := st.send("id:a", "a 的消息", "", "", nil, spaceDevice{}, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.send("id:b", "b 的消息", "", "", nil, spaceDevice{}); err != nil {
+	if _, err := st.send("id:b", "b 的消息", "", "", nil, spaceDevice{}, 0); err != nil {
 		t.Fatal(err)
 	}
 	aMsgs, _, err := st.list("id:a", 0, 0, 50)
@@ -240,6 +241,102 @@ func TestSpaceStoreIsolatesAccounts(t *testing.T) {
 	if len(bMsgs) != 1 || bMsgs[0].Text != "b 的消息" {
 		t.Fatalf("账号隔离失效: %+v", bMsgs)
 	}
+}
+
+func TestSpaceReplyAndSearch(t *testing.T) {
+	st, err := openSpaceStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	first, err := st.send("id:a", "原始消息 关于 山与海", "小林", "", nil, spaceDevice{}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply, err := st.send("id:a", "收到", "阿青", "", nil, spaceDevice{}, first.Seq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply.ReplyTo != first.Seq || reply.ReplySender != "小林" ||
+		!strings.Contains(reply.ReplyText, "山与海") {
+		t.Fatalf("引用快照不正确: %+v", reply)
+	}
+	if _, err := st.send("id:a", "引用不存在的消息", "", "", nil, spaceDevice{}, 9999); !errors.Is(err, errSpaceReplyMissing) {
+		t.Fatalf("不存在的引用应报错, got %v", err)
+	}
+	// 其他账号不能引用本账号消息。
+	if _, err := st.send("id:b", "越权引用", "", "", nil, spaceDevice{}, first.Seq); !errors.Is(err, errSpaceReplyMissing) {
+		t.Fatalf("跨账号引用应报错, got %v", err)
+	}
+
+	hits, err := st.search("id:a", "山与海", 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].Seq != first.Seq {
+		t.Fatalf("正文搜索未命中: %+v", hits)
+	}
+	if hits, _ := st.search("id:b", "山与海", 20); len(hits) != 0 {
+		t.Fatalf("搜索必须按账号隔离: %+v", hits)
+	}
+}
+
+func TestSpaceShareFileIsLinkOnly(t *testing.T) {
+	st, err := openSpaceStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	msg, err := st.shareFile("id:a", "/lib1/movie.mkv", "movie.mkv", 5<<30,
+		"video/x-matroska", "小林", "", spaceDevice{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msg.Attachments) != 1 || msg.Attachments[0].VPath != "/lib1/movie.mkv" {
+		t.Fatalf("分享附件应保留 vpath: %+v", msg.Attachments)
+	}
+	att, err := st.attachment("id:a", msg.Attachments[0].ID)
+	if err != nil || att.VPath != "/lib1/movie.mkv" {
+		t.Fatalf("读取分享附件失败: %+v %v", att, err)
+	}
+	// 链接附件不复制文件,也不计入配额。
+	stt, err := st.status("id:a", "", 10<<30, 6<<30, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stt.AttachmentBytes != 0 {
+		t.Fatalf("分享文件不应计入占用: %d", stt.AttachmentBytes)
+	}
+	ids, err := st.delete("id:a", msg.Seq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 0 {
+		t.Fatalf("删除分享消息不应返回待删文件: %v", ids)
+	}
+}
+
+func TestSpaceBrokerFiltersByOwner(t *testing.T) {
+	b := newSpaceBroker()
+	a := b.subscribe("id:a")
+	other := b.subscribe("id:b")
+	b.publish("id:a", "message", 7)
+	select {
+	case ev := <-a.ch:
+		if ev.Type != "message" || ev.Seq != 7 {
+			t.Fatalf("unexpected event: %+v", ev)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("订阅者未收到事件")
+	}
+	select {
+	case ev := <-other.ch:
+		t.Fatalf("其他账号不应收到事件: %+v", ev)
+	default:
+	}
+	b.unsubscribe(a)
 }
 
 func spaceItoa(v int64) string { return strconv.FormatInt(v, 10) }
@@ -412,10 +509,10 @@ func TestSpaceCleanupRetentionAndAccountIsolation(t *testing.T) {
 	}
 	defer st.Close()
 	dev := spaceDevice{ID: "device"}
-	oldA, _ := st.send("a", "a-old", "", "", nil, dev)
-	newA, _ := st.send("a", "a-new", "", "", nil, dev)
-	oldB, _ := st.send("b", "b-old", "", "", nil, dev)
-	newB, _ := st.send("b", "b-new", "", "", nil, dev)
+	oldA, _ := st.send("a", "a-old", "", "", nil, dev, 0)
+	newA, _ := st.send("a", "a-new", "", "", nil, dev, 0)
+	oldB, _ := st.send("b", "b-old", "", "", nil, dev, 0)
+	newB, _ := st.send("b", "b-new", "", "", nil, dev, 0)
 	oldTime := time.Now().Add(-48 * time.Hour).Unix()
 	for _, seq := range []int64{oldA.Seq, oldB.Seq} {
 		if _, err := st.db.Exec(`UPDATE space_messages SET created = ? WHERE seq = ?`, oldTime, seq); err != nil {

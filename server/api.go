@@ -60,6 +60,8 @@ type Server struct {
 	space     *spaceStore
 	spaceMu   sync.Mutex
 	spaceFail bool
+	// spaceEvents 向已连接的 Web / Android 推送对话空间变更(SSE)。
+	spaceEvents *spaceBroker
 }
 
 // NewServer creates the HTTP mux with all routes registered.
@@ -83,6 +85,7 @@ func NewServer(cfg *Config) *Server {
 		collections:    newCollectionStore(cfg.DataDir),
 		backupPrefs:    newBackupPrefsStore(cfg.DataDir),
 		backup:         newBackupManager(cfg.DataDir),
+		spaceEvents:    newSpaceBroker(),
 		zipJobs:        newZipJobManager(),
 		vaultTasks:     newVaultTaskManager(cfg.DataDir),
 		vaultEncryptCh: make(chan struct{}, 1),
@@ -793,6 +796,12 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	info, err := os.Stat(abs)
 	if err != nil {
+		if os.IsNotExist(err) {
+			// 扫描结果可能已过期:目标已不存在视为删除成功,避免批量清理被单个陈旧项卡住。
+			s.indexUpdate(IndexChange{Remove: req.VPath})
+			writeJSON(w, 200, map[string]bool{"ok": true})
+			return
+		}
 		writeErr(w, 404, "文件不存在")
 		return
 	}

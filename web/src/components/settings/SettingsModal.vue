@@ -58,6 +58,22 @@ const backupRunning = ref(false)
 const backupVerifying = ref(false)
 const verifyReport = ref<BackupVerifyResult | null>(null)
 let backupPoll: number | null = null
+const backupHealthLabel = computed(() => {
+  switch (backupState.value?.health) {
+    case 'ok':
+      return '正常'
+    case 'stale':
+      return '超过预期未成功'
+    case 'failed':
+      return '最近一次失败'
+    case 'unconfigured':
+      return '未设置目标目录'
+    case 'disabled':
+      return '未启用'
+    default:
+      return '等待首次运行'
+  }
+})
 
 const hosts = ref<WolHost[]>([])
 const wolName = ref('')
@@ -436,6 +452,16 @@ onUnmounted(stopBackupPoll)
           <span>失败原因</span><span>{{ backupState.lastRun.error }}</span>
         </div>
         <div class="set__kv">
+          <span>健康状态</span>
+          <span :class="{ 'set__bad': backupState.health === 'failed' || backupState.health === 'stale' || backupState.health === 'unconfigured' }">
+            {{ backupHealthLabel }}
+          </span>
+        </div>
+        <div class="set__kv">
+          <span>最近成功</span>
+          <span>{{ backupState.lastSuccessAt ? fmtTime(backupState.lastSuccessAt) : '尚无成功记录' }}</span>
+        </div>
+        <div class="set__kv">
           <span>归档 / 占用</span>
           <span>{{ backupState.archiveCount }} 份 / {{ fmtSize(backupState.archiveBytes) }}</span>
         </div>
@@ -590,6 +616,7 @@ onUnmounted(stopBackupPoll)
   border-radius: var(--radius-md);
   background: var(--l-surface-high);
 }
+.set__bad { color: var(--l-danger, #e5534b); }
 .set__mismatch {
   margin: 0;
   padding-left: var(--sp-4);

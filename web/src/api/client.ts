@@ -55,13 +55,19 @@ export function withToken(url: string): string {
   return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(tok)}`
 }
 
-export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
+/** 供 SSE / 自定义流式请求复用的鉴权头(X-Token + 设备标识)。 */
+export function authHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {}
   const tok = bridge.getToken()
   if (tok) headers['X-Token'] = tok
   // 稳定设备标识:设备管理按它归并,对话空间按它区分「本机/对端」。
   headers['X-Device-Id'] = localDeviceId()
   headers['X-Device-Name'] = localDeviceName()
+  return headers
+}
+
+export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders() }
   let reqBody: BodyInit | undefined
   if (opts.rawBody !== undefined) {
     reqBody = opts.rawBody

@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.13.0 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.31（versionCode 40，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.5.1（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.15.1 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.8.35（versionCode 44，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 1.8.1（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -23,13 +23,18 @@
 
 ## 测试与 CI
 
-- 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理与 viewer 权限均有新增用例。
-- Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射与对话空间未读角标）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1 -AndroidOnly` 已产出 1.8.31（versionCode 40）APK、SHA-256 与更新清单。
-- Web 管理端：`npm run test`（Vitest）通过（当前 **95 个单测 / 15 个测试文件**，含对话空间未读角标纯逻辑）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
+- 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理、viewer 权限、引用 / 消息搜索 / SSE broker 与 PDF 正文抽取均有新增用例。
+- Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1 -AndroidOnly` 已产出 1.8.35（versionCode 44）APK、SHA-256 与更新清单。
+- Web 管理端：`npm run test`（Vitest）通过（当前 **145 个单测 / 21 个测试文件**，含对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作与重复文件保留规则纯逻辑）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
 - CI：`.github/workflows/ci.yml` 四个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
 
+- 2026-11-30 **相册备份去重 + 重复文件清理（M43，服务端 1.15.1 / Web 1.8.1 / Android 1.8.35）**：新增 `POST /api/backup/exists` 按索引查询备份目录（含子目录）同名同大小文件，Android 备份在根层未命中时批量查询并跳过，解决整理进子目录后重复备份；重复文件默认保留路径更长（层级更深）的文件，新增「一键勾选 / 取消全选」，清理失败提示首个错误；服务端删除对陈旧文件幂等成功并对 Windows 占用重试。验证：Go 全量测试与 vet、Web 145 例 Vitest 与构建、Android 单测与 `assembleDebug`、`release.ps1` 产物。
+- 2026-11-30 **Android 系统分享面板（M42，Android 1.8.34）**：新增 exported `ShareReceiverActivity`，其他 App 可分享单 / 多文件与纯文字；文件可选发送到对话空间（合并一条消息）或上传到最近目录；未登录提示跳转；未知大小文件查文件描述符或落缓存。验证：ShareIntake 9 项单测、Android 单测与 `assembleDebug`、`release.ps1 -AndroidOnly` 通过。
+- 2026-11-30 **文件分享 + 后台通知 + 存储页补全（M41，服务端 1.15.0 / Web 1.8.0 / Android 1.8.33）**：Web / Android 文件菜单可把存储库文件按链接分享到对话空间（不复制、不占配额，保险箱 / 回收站拒绝）；Android 新增 WorkManager 15 分钟后台通知（增量游标、过滤本机、设置开关、Android 13 权限）；存储空间页新增类型下钻、预计写满日期、建议操作卡、库健康与各页签骨架 / 空态。验证：Go 全量测试与 vet、Web 140 例 Vitest 与构建、Android 单测与 `assembleDebug`。
+- 2026-11-30 **对话空间 P1 + 搜索增强（M40，服务端 1.14.0 / Web 1.7.0 / Android 1.8.32）**：消息搜索、引用回复快照、失败重试、音视频附件站内播放；新增 SSE `/api/space/events`（按账号广播、心跳、catchup），两端优先 SSE、断线回退 10 秒轮询；PDF 正文纳入内容索引（≤32MB / 10s），`/api/search` 支持 sort/order，Web 增加名称排序、最近搜索与「仅 PDF」。验证：Go 全量测试与 vet、Web 108 例 Vitest 与构建、Android 单测与 `assembleDebug` 通过；`release.ps1 -AndroidOnly` 已产出 1.8.32（vc41）APK、SHA-256 与 `android-version.json`，内嵌 UI 已重建。
+- 2026-11-30 **备份线收尾（M39.1，服务端 1.13.1 / Web 1.6.1）**：新增 stale 健康告警（最近成功超过 `max(2×间隔, 48h)`）、失败告警附带最近尝试时间、成功后在告警中心生成 1 小时 info 完成通知；状态接口增加 `health` / `lastSuccessAt` / `staleAfterHours`，Web 设置展示健康状态与最近成功时间。验证：Go 全量测试（含三类告警用例）、Web 95 例与构建、内嵌 UI 重建通过。
 - 2026-11-30 **自动异地备份（M39，服务端 1.13.0 / Web 1.6.0）**：新增服务端备份引擎，按状态清单收集应用数据并用 `VACUUM INTO` 打快照，打包为 tar.gz 后可选 AES-256-GCM 分块加密，写入本机 / 外置盘 / UNC 共享；每 5 分钟调度检查、默认 24 小时间隔、按保留份数轮换，失败进入总览告警并记录 `backup_history.json`。新增管理员接口 `GET /api/system/backup/status`、`POST /api/system/backup/run`、`POST /api/system/backup/verify`；Web 设置新增「异地备份」页签（目标 / 间隔 / 保留 / 口令 / 立即备份 / 恢复演练），并提供 `-restore-backup` 离线恢复命令。验证：Go 全量测试与 vet、Web 95 例 Vitest 与 `npm run build`、`build:embed` 及服务端重建均通过。
 - 2026-11-30 **对话空间 P0（M38：备份 / 未读 / 容量治理）**：`space.db`、WAL/SHM 与 `space/files/**` 纳入状态清单及备份恢复自测；新增按账号 / 设备已读游标、`/api/space/status|read|cleanup`，Web 与 Android 前台未读角标；默认每账号附件配额 10240 MiB、单文件 5120 MiB、保留期 0 天，初始化 / 逐块 / 完成上传均校验且覆盖未知大小；Web 设置与 Android「管理」提供用量、策略和当前账号确认清理。验证：备份恢复脚本、Go 全量测试 / vet / 构建、Web 95 例与两种构建、Android 单测 / APK 构建及 1.8.31（vc40）发布脚本全部通过。
 - 2026-11-30 **Android 1.8.30（M37：保险箱下载位置）**：新增 `DownloadSaver`，保险箱单文件 / 批量 / 打包 / 「⋯ → 下载」统一保存到设置里选择的下载文件夹（SAF），未选择时存到系统「下载/LinNasPro」（Android 10+ MediaStore；低版本有存储权限写公共目录，否则退回 App 外部下载目录并在提示中写明位置）；不再落到 `Android/data/...` 私有目录。删除确认框补充「保险箱内容永久删除、不进回收站」。验证：`:app:compileDebugKotlin`、`:app:testDebugUnitTest` 通过，`release.ps1 -AndroidOnly` 产出 1.8.30 APK（vc39）。

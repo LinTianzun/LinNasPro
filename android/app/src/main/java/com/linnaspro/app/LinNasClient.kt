@@ -275,6 +275,19 @@ class LockoutException(val retryAfterSec: Int) :
 
 data class PlaybackPos(val positionMs: Long, val durationMs: Long)
 
+/** 对话空间 SSE 订阅句柄:close 后后台读线程随 Call 取消退出。 */
+class SpaceEventStream internal constructor(private val cancel: () -> Unit) {
+    @Volatile
+    var isClosed: Boolean = false
+        private set
+
+    fun close() {
+        if (isClosed) return
+        isClosed = true
+        runCatching { cancel() }
+    }
+}
+
 // ---------- 设备身份 ----------
 
 /** 主客户端以外的网络组件(下载/播放/缩略图/系统下载器)共用同一套设备身份头。 */
@@ -504,6 +517,22 @@ class LinNasProClient {
         if (lastTs != null && lastTs > 0) body.put("lastTs", lastTs)
         if (body.length() == 0) return
         post("/api/backup/prefs", body.toString())
+    }
+
+    /**
+     * 批量查询备份目录(含子目录)中是否已有同名同大小的文件。
+     * 返回与 items 等长的布尔列表;请求失败返回空列表,调用方降级为根层判断。
+     */
+    fun backupExists(dir: String, items: List<Pair<String, Long>>): List<Boolean> {
+        if (items.isEmpty()) return emptyList()
+        val arr = JSONArray()
+        items.forEach { (name, size) ->
+            arr.put(JSONObject().put("name", name).put("size", size))
+        }
+        val body = JSONObject().put("dir", dir).put("items", arr).toString()
+        val o = JSONObject(post("/api/backup/exists", body))
+        val flags = o.optJSONArray("existing") ?: return emptyList()
+        return (0 until items.size).map { flags.optBoolean(it) }
     }
 
     fun rawUrl(vpath: String, download: Boolean = false): String =
@@ -1410,30 +1439,128 @@ class LinNasProClient {
             attachments = (0 until arr.length()).mapNotNull { i ->
                 arr.optJSONObject(i)?.toSpaceAttachment()
             },
+            replyTo = optLong("replyTo"),
+            replySender = optString("replySender"),
+            replyText = optString("replyText"),
         )
     }
 
-    /** 按游标拉取消息:after 增量补齐,before 向前翻历史,都为 0 取最近一页。 */
-    fun spaceMessages(after: Long = 0, before: Long = 0, limit: Int = 50): SpaceListResp {
-        val q = mutableMapOf("limit" to limit.toString())
-        if (after > 0) q["after"] = after.toString()
-        if (before > 0) q["before"] = before.toString()
-        val o = JSONObject(get("/api/space/messages", q))
+    /** 按游标拉取消息:after 增量补齐,before 向前翻历史,都为 0 取最近一页;q 非空时按正文/附件名搜索。 */
+    fun spaceMessages(after: Long = 0, before: Long = 0, limit: Int = 50, q: String = ""): SpaceListResp {
+        val query = mutableMapOf("limit" to limit.toString())
+        if (after > 0) query["after"] = after.toString()
+        if (before > 0) query["before"] = before.toString()
+        val keyword = q.trim()
+        if (keyword.isNotEmpty()) query["q"] = keyword
+        val o = JSONObject(get("/api/space/messages", query))
         val arr = o.optJSONArray("messages") ?: JSONArray()
         val msgs = (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.toSpaceMessage() }
-        return SpaceListResp(msgs, o.optLong("latest"))
+        return SpaceListResp(
+            messages = msgs,
+            latest = o.optLong("latest"),
+            query = o.optString("query"),
+            total = o.optLong("total"),
+        )
     }
 
-    /** 发送文字和/或附件;clientId 用于离线重试幂等。 */
-    fun spaceSend(text: String, attachments: List<String> = emptyList(), clientId: String = ""): SpaceMessage {
+    /** 发送文字和/或附件;clientId 用于离线重试幂等,replyTo > 0 表示引用回复。 */
+    fun spaceSend(
+        text: String,
+        attachments: List<String> = emptyList(),
+        clientId: String = "",
+        replyTo: Long = 0,
+    ): SpaceMessage {
         val body = JSONObject().put("text", text)
         if (clientId.isNotBlank()) body.put("clientId", clientId)
         if (attachments.isNotEmpty()) body.put("attachments", JSONArray(attachments))
+        if (replyTo > 0) body.put("replyTo", replyTo)
         return JSONObject(post("/api/space/messages", body.toString())).toSpaceMessage()
     }
 
     fun spaceDelete(seq: Long) {
         post("/api/space/messages/delete", JSONObject().put("seq", seq).toString())
+    }
+
+    /**
+     * 把存储库里的文件作为链接分享到对话空间。
+     * 服务端会校验路径、保险箱/回收站与单文件上限,失败时返回可读错误信息。
+     */
+    fun shareSpaceFile(vpath: String, clientId: String = ""): SpaceMessage {
+        val body = JSONObject().put("vpath", vpath)
+        if (clientId.isNotBlank()) body.put("clientId", clientId)
+        return JSONObject(post("/api/space/share", body.toString())).toSpaceMessage()
+    }
+
+    /**
+     * 订阅对话空间 SSE(/api/space/events?after=):后台线程按行解析 event:/data:,
+     * 把 message / delete / catchup 与 seq 交给 [onEvent]。回调在后台线程,UI 侧自行切主线程。
+     * 流结束或异常时回调 [onClosed];主动 [SpaceEventStream.close] 不触发回调。
+     */
+    fun spaceSubscribe(
+        after: Long,
+        onEvent: (type: String, seq: Long) -> Unit,
+        onClosed: (Exception?) -> Unit = {},
+    ): SpaceEventStream {
+        val req = Request.Builder()
+            .url(url("/api/space/events", mapOf("after" to after.coerceAtLeast(0).toString())))
+            .header("Accept", "text/event-stream")
+            .withSession()
+            .build()
+        val call = http.newCall(req)
+        val stream = SpaceEventStream { call.cancel() }
+        Thread({
+            var error: Exception? = null
+            try {
+                call.execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        throw ApiException(parseErr(resp.body?.string().orEmpty(), resp.code))
+                    }
+                    val source = resp.body?.source() ?: throw IOException("连接已关闭")
+                    var event = ""
+                    val data = StringBuilder()
+                    while (!stream.isClosed) {
+                        val line = source.readUtf8Line() ?: break
+                        when {
+                            line.isEmpty() -> {
+                                if (data.isNotEmpty()) {
+                                    parseSpaceSseEvent(event, data.toString())?.let { (type, seq) ->
+                                        onEvent(type, seq)
+                                    }
+                                }
+                                event = ""
+                                data.setLength(0)
+                            }
+                            line.startsWith("event:") -> event = line.substring(6).trim()
+                            line.startsWith("data:") -> {
+                                if (data.isNotEmpty()) data.append('\n')
+                                data.append(line.substring(5).trim())
+                            }
+                            // ": ping" 心跳与 "retry:" 行忽略
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                error = e
+            }
+            if (!stream.isClosed) onClosed(error)
+        }, "space-sse").apply {
+            isDaemon = true
+            start()
+        }
+        return stream
+    }
+
+    /** 解析单条 SSE 事件;只认 message / delete / catchup,seq 非法时返回 null。 */
+    private fun parseSpaceSseEvent(event: String, data: String): Pair<String, Long>? {
+        val fallback = event.ifBlank { "message" }
+        if (fallback != "message" && fallback != "delete" && fallback != "catchup") return null
+        return try {
+            val o = JSONObject(data)
+            val seq = o.optLong("seq")
+            if (seq <= 0) null else o.optString("type").ifBlank { fallback } to seq
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun JSONObject.toSpaceStatus(): SpaceStatus = SpaceStatus(

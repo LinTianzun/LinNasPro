@@ -40,6 +40,9 @@ const (
 	spaceOrphanTTL = 24 * time.Hour
 )
 
+// errSpaceReplyMissing 表示引用回复指向的消息不存在或不属于当前账号。
+var errSpaceReplyMissing = errors.New("引用的消息不存在")
+
 // errSpaceAttachmentBusy 表示附件不存在、已属于其他消息,或不属于当前账号。
 var errSpaceAttachmentBusy = errors.New("附件不存在或已被使用")
 
@@ -56,6 +59,7 @@ type spaceAttachment struct {
 	Mime    string `json:"mime"`
 	Created int64  `json:"created"`
 	URL     string `json:"url"`
+	VPath   string `json:"-"` // 非空表示存储库文件链接
 }
 
 // spaceMessage 是对话空间里的一条消息。
@@ -69,8 +73,14 @@ type spaceMessage struct {
 	DeviceName  string            `json:"deviceName,omitempty"` // 发送端可读名称(Pixel 7 / Chrome · Windows)
 	Platform    string            `json:"platform,omitempty"`   // PC | Android | iOS
 	Created     int64             `json:"created"`
+	ReplyTo     int64             `json:"replyTo,omitempty"`
+	ReplySender string            `json:"replySender,omitempty"`
+	ReplyText   string            `json:"replyText,omitempty"`
 	Attachments []spaceAttachment `json:"attachments,omitempty"`
 }
+
+// spaceMessageColumns 是查询消息时统一使用的列顺序,新增列时只需改这里。
+const spaceMessageColumns = `seq, kind, body, sender, client_id, device_id, device_name, platform, created, reply_to, reply_sender, reply_text`
 
 // spaceStatus 同时提供未读与容量信息,供入口角标和设置页共用。
 type spaceStatus struct {
@@ -123,7 +133,10 @@ func openSpaceStore(dataDir string) (*spaceStore, error) {
 			body      TEXT NOT NULL,
 			sender    TEXT NOT NULL,
 			client_id TEXT NOT NULL DEFAULT '',
-			created   INTEGER NOT NULL
+			created   INTEGER NOT NULL,
+			reply_to     INTEGER NOT NULL DEFAULT 0,
+			reply_sender TEXT NOT NULL DEFAULT '',
+			reply_text   TEXT NOT NULL DEFAULT ''
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_space_msg_owner_seq ON space_messages(owner, seq)`,
 		// 同一账号内 client_id 幂等:离线重试不会产生重复消息。
@@ -137,6 +150,7 @@ func openSpaceStore(dataDir string) (*spaceStore, error) {
 			size        INTEGER NOT NULL,
 			mime        TEXT NOT NULL,
 			path        TEXT NOT NULL,
+			vpath       TEXT NOT NULL DEFAULT '',
 			created     INTEGER NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_space_att_msg ON space_attachments(message_seq)`,
@@ -154,6 +168,10 @@ func openSpaceStore(dataDir string) (*spaceStore, error) {
 			_ = db.Close()
 			return nil, err
 		}
+	}
+	if err := ensureSpaceAttachmentColumns(db); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 	if err := ensureSpaceMessageColumns(db); err != nil {
 		_ = db.Close()
@@ -185,11 +203,48 @@ func ensureSpaceMessageColumns(db *sql.DB) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	for _, col := range []string{"device_id", "device_name", "platform"} {
-		if have[col] {
+	for _, col := range []struct{ name, ddl string }{
+		{"device_id", "TEXT NOT NULL DEFAULT ''"},
+		{"device_name", "TEXT NOT NULL DEFAULT ''"},
+		{"platform", "TEXT NOT NULL DEFAULT ''"},
+		{"reply_to", "INTEGER NOT NULL DEFAULT 0"},
+		{"reply_sender", "TEXT NOT NULL DEFAULT ''"},
+		{"reply_text", "TEXT NOT NULL DEFAULT ''"},
+	} {
+		if have[col.name] {
 			continue
 		}
-		if _, err := db.Exec(`ALTER TABLE space_messages ADD COLUMN ` + col + ` TEXT NOT NULL DEFAULT ''`); err != nil {
+		if _, err := db.Exec(`ALTER TABLE space_messages ADD COLUMN ` + col.name + ` ` + col.ddl); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ensureSpaceAttachmentColumns 为旧库补充 vpath:非空表示附件是存储库文件链接,不占对话空间配额。
+func ensureSpaceAttachmentColumns(db *sql.DB) error {
+	rows, err := db.Query(`PRAGMA table_info(space_attachments)`)
+	if err != nil {
+		return err
+	}
+	have := map[string]bool{}
+	for rows.Next() {
+		var cid int
+		var name, typ string
+		var notNull, pk int
+		var dflt any
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		have[name] = true
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if !have["vpath"] {
+		if _, err := db.Exec(`ALTER TABLE space_attachments ADD COLUMN vpath TEXT NOT NULL DEFAULT ''`); err != nil {
 			return err
 		}
 	}
@@ -334,7 +389,7 @@ func (st *spaceStore) attachURL(id string) string {
 
 // send 追加一条消息,并把指定附件关联到该消息。
 // clientID 非空时按 (owner, clientID) 幂等,重复提交返回已有消息。
-func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string, dev spaceDevice) (spaceMessage, error) {
+func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string, dev spaceDevice, replyTo int64) (spaceMessage, error) {
 	if clientID != "" {
 		var seq int64
 		err := st.db.QueryRow(`SELECT seq FROM space_messages WHERE owner = ? AND client_id = ?`,
@@ -376,9 +431,27 @@ func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string
 			kind = "image"
 		}
 	}
+	// 引用回复只快照发送者与摘要,原消息删除后仍能显示引用内容。
+	var replySender, replyText string
+	if replyTo > 0 {
+		var origSender, origBody string
+		err := tx.QueryRow(`SELECT sender, body FROM space_messages WHERE owner = ? AND seq = ?`,
+			owner, replyTo).Scan(&origSender, &origBody)
+		if errors.Is(err, sql.ErrNoRows) {
+			return spaceMessage{}, errSpaceReplyMissing
+		}
+		if err != nil {
+			return spaceMessage{}, err
+		}
+		replySender = origSender
+		replyText = spaceReplySnippet(origBody)
+	}
 	created := time.Now().Unix()
-	res, err := tx.Exec(`INSERT INTO space_messages(owner, kind, body, sender, client_id, device_id, device_name, platform, created)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, owner, kind, text, sender, clientID, dev.ID, dev.Name, dev.Platform, created)
+	res, err := tx.Exec(`INSERT INTO space_messages
+		(owner, kind, body, sender, client_id, device_id, device_name, platform, created, reply_to, reply_sender, reply_text)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		owner, kind, text, sender, clientID, dev.ID, dev.Name, dev.Platform, created,
+		replyTo, replySender, replyText)
 	if err != nil {
 		// 并发重复提交:唯一索引冲突后回读已存在的那条。
 		if clientID != "" {
@@ -416,8 +489,105 @@ func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string
 	return spaceMessage{
 		Seq: seq, Kind: kind, Text: text, Sender: sender,
 		ClientID: clientID, DeviceID: dev.ID, DeviceName: dev.Name, Platform: dev.Platform,
-		Created: created, Attachments: atts,
+		Created: created, ReplyTo: replyTo, ReplySender: replySender, ReplyText: replyText,
+		Attachments: atts,
 	}, nil
+}
+
+// shareFile 把存储库文件作为链接附件发送到对话空间,不复制文件、不占对话空间配额。
+func (st *spaceStore) shareFile(owner, vpath, name string, size int64, mimeType, sender, clientID string, dev spaceDevice) (spaceMessage, error) {
+	if clientID != "" {
+		var seq int64
+		if err := st.db.QueryRow(`SELECT seq FROM space_messages WHERE owner = ? AND client_id = ?`,
+			owner, clientID).Scan(&seq); err == nil {
+			return st.messageBySeq(owner, seq)
+		}
+	}
+	kind := "file"
+	if strings.HasPrefix(strings.ToLower(mimeType), "image/") {
+		kind = "image"
+	}
+	tx, err := st.db.Begin()
+	if err != nil {
+		return spaceMessage{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	created := time.Now().Unix()
+	res, err := tx.Exec(`INSERT INTO space_messages
+		(owner, kind, body, sender, client_id, device_id, device_name, platform, created)
+		VALUES(?, ?, '', ?, ?, ?, ?, ?, ?)`,
+		owner, kind, sender, clientID, dev.ID, dev.Name, dev.Platform, created)
+	if err != nil {
+		return spaceMessage{}, err
+	}
+	seq, err := res.LastInsertId()
+	if err != nil {
+		return spaceMessage{}, err
+	}
+	att := spaceAttachment{
+		ID: "fa" + randHex(12), Name: name, Size: size, Mime: mimeType,
+		Created: created, VPath: vpath,
+	}
+	if _, err := tx.Exec(`INSERT INTO space_attachments(id, owner, message_seq, name, size, mime, path, vpath, created)
+		VALUES(?, ?, ?, ?, ?, ?, '', ?, ?)`,
+		att.ID, owner, seq, att.Name, att.Size, att.Mime, att.VPath, att.Created); err != nil {
+		return spaceMessage{}, err
+	}
+	if dev.ID != "" {
+		if _, err := tx.Exec(`INSERT INTO space_read_cursors(owner, device_id, read_seq, updated)
+			VALUES(?, ?, ?, ?)
+			ON CONFLICT(owner, device_id) DO UPDATE SET
+				read_seq = MAX(space_read_cursors.read_seq, excluded.read_seq),
+				updated = excluded.updated`, owner, dev.ID, seq, created); err != nil {
+			return spaceMessage{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return spaceMessage{}, err
+	}
+	att.URL = st.attachURL(att.ID)
+	return spaceMessage{
+		Seq: seq, Kind: kind, Sender: sender, ClientID: clientID,
+		DeviceID: dev.ID, DeviceName: dev.Name, Platform: dev.Platform,
+		Created: created, Attachments: []spaceAttachment{att},
+	}, nil
+}
+
+// openSpaceAttachment 打开附件:存储库链接读源文件,普通附件读 space/files。
+func (s *Server) openSpaceAttachment(st *spaceStore, att spaceAttachment) (*os.File, time.Time, error) {
+	if att.VPath != "" {
+		_, abs, err := s.cfg.Resolve(att.VPath)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		f, err := os.Open(abs)
+		if err != nil {
+			return nil, time.Time{}, err
+		}
+		info, err := f.Stat()
+		if err != nil {
+			_ = f.Close()
+			return nil, time.Time{}, err
+		}
+		return f, info.ModTime(), nil
+	}
+	f, err := os.Open(st.filePath(att.ID))
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	return f, time.Unix(att.Created, 0), nil
+}
+
+// spaceReplySnippet 生成引用摘要:合并空白并截断到 120 个字符。
+func spaceReplySnippet(body string) string {
+	s := strings.Join(strings.Fields(body), " ")
+	if s == "" {
+		return "[附件]"
+	}
+	if r := []rune(s); len(r) > 120 {
+		return string(r[:120]) + "…"
+	}
+	return s
 }
 
 // list 按游标拉取消息,返回消息列表与当前最大 seq。
@@ -440,15 +610,15 @@ func (st *spaceStore) list(owner string, after, before int64, limit int) ([]spac
 	var err error
 	switch {
 	case before > 0:
-		rows, err = st.db.Query(`SELECT seq, kind, body, sender, client_id, device_id, device_name, platform, created
+		rows, err = st.db.Query(`SELECT `+spaceMessageColumns+`
 			FROM space_messages WHERE owner = ? AND seq < ? ORDER BY seq DESC LIMIT ?`,
 			owner, before, limit)
 	case after > 0:
-		rows, err = st.db.Query(`SELECT seq, kind, body, sender, client_id, device_id, device_name, platform, created
+		rows, err = st.db.Query(`SELECT `+spaceMessageColumns+`
 			FROM space_messages WHERE owner = ? AND seq > ? ORDER BY seq ASC LIMIT ?`,
 			owner, after, limit)
 	default:
-		rows, err = st.db.Query(`SELECT seq, kind, body, sender, client_id, device_id, device_name, platform, created
+		rows, err = st.db.Query(`SELECT `+spaceMessageColumns+`
 			FROM space_messages WHERE owner = ? ORDER BY seq DESC LIMIT ?`, owner, limit)
 	}
 	if err != nil {
@@ -458,8 +628,7 @@ func (st *spaceStore) list(owner string, after, before int64, limit int) ([]spac
 	msgs := make([]spaceMessage, 0, limit)
 	for rows.Next() {
 		var m spaceMessage
-		if err := rows.Scan(&m.Seq, &m.Kind, &m.Text, &m.Sender, &m.ClientID,
-			&m.DeviceID, &m.DeviceName, &m.Platform, &m.Created); err != nil {
+		if err := scanSpaceMessage(rows, &m); err != nil {
 			return nil, 0, err
 		}
 		msgs = append(msgs, m)
@@ -481,10 +650,11 @@ func (st *spaceStore) list(owner string, after, before int64, limit int) ([]spac
 
 func (st *spaceStore) messageBySeq(owner string, seq int64) (spaceMessage, error) {
 	var m spaceMessage
-	err := st.db.QueryRow(`SELECT seq, kind, body, sender, client_id, device_id, device_name, platform, created
+	err := st.db.QueryRow(`SELECT `+spaceMessageColumns+`
 		FROM space_messages WHERE owner = ? AND seq = ?`, owner, seq).
 		Scan(&m.Seq, &m.Kind, &m.Text, &m.Sender, &m.ClientID,
-			&m.DeviceID, &m.DeviceName, &m.Platform, &m.Created)
+			&m.DeviceID, &m.DeviceName, &m.Platform, &m.Created,
+			&m.ReplyTo, &m.ReplySender, &m.ReplyText)
 	if err != nil {
 		return spaceMessage{}, err
 	}
@@ -494,6 +664,56 @@ func (st *spaceStore) messageBySeq(owner string, seq int64) (spaceMessage, error
 	}
 	m.Attachments = msgs[0].Attachments
 	return m, nil
+}
+
+// scanSpaceMessage 按 spaceMessageColumns 的顺序读取一行消息。
+func scanSpaceMessage(rows *sql.Rows, m *spaceMessage) error {
+	return rows.Scan(&m.Seq, &m.Kind, &m.Text, &m.Sender, &m.ClientID,
+		&m.DeviceID, &m.DeviceName, &m.Platform, &m.Created,
+		&m.ReplyTo, &m.ReplySender, &m.ReplyText)
+}
+
+// latest 返回当前账号的最大消息序号。
+func (st *spaceStore) latest(owner string) (int64, error) {
+	var latest int64
+	err := st.db.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM space_messages WHERE owner = ?`, owner).Scan(&latest)
+	return latest, err
+}
+
+// search 在正文与附件名中查找消息(按 seq 倒序,最多 100 条)。
+func (st *spaceStore) search(owner, q string, limit int) ([]spaceMessage, error) {
+	q = strings.TrimSpace(q)
+	if q == "" {
+		return []spaceMessage{}, nil
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 100
+	}
+	pattern := "%" + likeEscape(q) + "%"
+	rows, err := st.db.Query(`SELECT `+spaceMessageColumns+` FROM space_messages m
+		WHERE m.owner = ? AND (m.body LIKE ? ESCAPE '\' OR EXISTS (
+			SELECT 1 FROM space_attachments a
+			WHERE a.owner = m.owner AND a.message_seq = m.seq AND a.name LIKE ? ESCAPE '\'))
+		ORDER BY m.seq DESC LIMIT ?`, owner, pattern, pattern, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	msgs := make([]spaceMessage, 0, limit)
+	for rows.Next() {
+		var m spaceMessage
+		if err := scanSpaceMessage(rows, &m); err != nil {
+			return nil, err
+		}
+		msgs = append(msgs, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := st.attachAll(owner, msgs); err != nil {
+		return nil, err
+	}
+	return msgs, nil
 }
 
 // attachAll 一次性把附件挂到消息列表上,避免逐条查询。
@@ -533,8 +753,9 @@ func (st *spaceStore) attachAll(owner string, msgs []spaceMessage) error {
 // attachment 按账号校验附件归属。
 func (st *spaceStore) attachment(owner, id string) (spaceAttachment, error) {
 	var a spaceAttachment
-	err := st.db.QueryRow(`SELECT id, name, size, mime, created FROM space_attachments
-		WHERE id = ? AND owner = ?`, id, owner).Scan(&a.ID, &a.Name, &a.Size, &a.Mime, &a.Created)
+	err := st.db.QueryRow(`SELECT id, name, size, mime, created, vpath FROM space_attachments
+		WHERE id = ? AND owner = ?`, id, owner).
+		Scan(&a.ID, &a.Name, &a.Size, &a.Mime, &a.Created, &a.VPath)
 	if err != nil {
 		return spaceAttachment{}, err
 	}
@@ -550,7 +771,8 @@ func (st *spaceStore) delete(owner string, seq int64) ([]string, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	rows, err := tx.Query(`SELECT id FROM space_attachments WHERE owner = ? AND message_seq = ?`, owner, seq)
+	rows, err := tx.Query(`SELECT id FROM space_attachments
+		WHERE owner = ? AND message_seq = ? AND vpath = ''`, owner, seq)
 	if err != nil {
 		return nil, err
 	}
@@ -675,7 +897,8 @@ func (st *spaceStore) status(owner, deviceID string, quotaBytes, maxFileBytes in
 		Scan(&out.Latest, &out.MessageCount, &out.Unread); err != nil {
 		return spaceStatus{}, err
 	}
-	if err := st.db.QueryRow(`SELECT COALESCE(SUM(size), 0) FROM space_attachments WHERE owner = ?`, owner).
+	if err := st.db.QueryRow(`SELECT COALESCE(SUM(size), 0) FROM space_attachments
+		WHERE owner = ? AND vpath = ''`, owner).
 		Scan(&out.AttachmentBytes); err != nil {
 		return spaceStatus{}, err
 	}
@@ -718,7 +941,8 @@ func (st *spaceStore) markRead(owner, deviceID string, seq int64) error {
 func (s *Server) spaceUploadBudget(st *spaceStore, owner, excludeID string) (int64, error) {
 	quota := s.spaceQuotaBytes()
 	var used int64
-	if err := st.db.QueryRow(`SELECT COALESCE(SUM(size), 0) FROM space_attachments WHERE owner = ?`, owner).
+	if err := st.db.QueryRow(`SELECT COALESCE(SUM(size), 0) FROM space_attachments
+		WHERE owner = ? AND vpath = ''`, owner).
 		Scan(&used); err != nil {
 		return 0, err
 	}
@@ -786,14 +1010,14 @@ func (st *spaceStore) cleanup(owner string, cutoff time.Time, all bool) (int64, 
 		attFilter = "owner = ?" // 同时清掉上传后尚未关联消息的附件
 		attArgs = []any{owner}
 	}
-	rows, err := tx.Query(`SELECT id, size FROM space_attachments WHERE `+attFilter, attArgs...)
+	rows, err := tx.Query(`SELECT id, size, vpath FROM space_attachments WHERE `+attFilter, attArgs...)
 	if err != nil {
 		return 0, nil, err
 	}
 	var atts []spaceAttachment
 	for rows.Next() {
 		var a spaceAttachment
-		if err := rows.Scan(&a.ID, &a.Size); err != nil {
+		if err := rows.Scan(&a.ID, &a.Size, &a.VPath); err != nil {
 			rows.Close()
 			return 0, nil, err
 		}
@@ -818,6 +1042,9 @@ func (st *spaceStore) cleanup(owner string, cutoff time.Time, all bool) (int64, 
 func (st *spaceStore) removeAttachmentFiles(atts []spaceAttachment) int64 {
 	var freed int64
 	for _, a := range atts {
+		if a.VPath != "" {
+			continue // 存储库链接不占空间,删除消息不能删源文件
+		}
 		if err := os.Remove(st.filePath(a.ID)); err == nil {
 			freed += a.Size
 		}
@@ -923,7 +1150,26 @@ func (s *Server) handleSpaceMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-	msgs, latest, err := sp.list(spaceOwner(r), after, before, limit)
+	owner := spaceOwner(r)
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if query != "" {
+		msgs, serr := sp.search(owner, query, limit)
+		if serr != nil {
+			writeErr(w, http.StatusInternalServerError, "搜索消息失败: "+serr.Error())
+			return
+		}
+		latest, _ := sp.latest(owner)
+		s.applySpaceAliases(msgs)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"messages":   msgs,
+			"latest":     latest,
+			"query":      query,
+			"total":      len(msgs),
+			"serverTime": time.Now().Unix(),
+		})
+		return
+	}
+	msgs, latest, err := sp.list(owner, after, before, limit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "读取消息失败: "+err.Error())
 		return
@@ -947,6 +1193,7 @@ func (s *Server) handleSpaceSend(w http.ResponseWriter, r *http.Request) {
 		Text        string   `json:"text"`
 		ClientID    string   `json:"clientId"`
 		Attachments []string `json:"attachments"`
+		ReplyTo     int64    `json:"replyTo"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "请求格式错误")
@@ -969,8 +1216,10 @@ func (s *Server) handleSpaceSend(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "clientId 过长")
 		return
 	}
-	msg, err := sp.send(spaceOwner(r), text, currentUserName(r), strings.TrimSpace(req.ClientID), req.Attachments, spaceDeviceOf(r))
-	if errors.Is(err, errSpaceAttachmentBusy) {
+	owner := spaceOwner(r)
+	msg, err := sp.send(owner, text, currentUserName(r), strings.TrimSpace(req.ClientID),
+		req.Attachments, spaceDeviceOf(r), req.ReplyTo)
+	if errors.Is(err, errSpaceAttachmentBusy) || errors.Is(err, errSpaceReplyMissing) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -978,6 +1227,7 @@ func (s *Server) handleSpaceSend(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "发送失败: "+err.Error())
 		return
 	}
+	s.publishSpaceEvent(owner, "message", msg.Seq)
 	out := []spaceMessage{msg}
 	s.applySpaceAliases(out)
 	writeJSON(w, http.StatusOK, out[0])
@@ -1009,7 +1259,58 @@ func (s *Server) handleSpaceDelete(w http.ResponseWriter, r *http.Request) {
 	for _, id := range ids {
 		_ = os.Remove(sp.filePath(id))
 	}
+	s.publishSpaceEvent(spaceOwner(r), "delete", req.Seq)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// handleSpaceShare POST /api/space/share {vpath} 把存储库文件作为链接分享到对话空间。
+func (s *Server) handleSpaceShare(w http.ResponseWriter, r *http.Request) {
+	sp := s.spaceStore()
+	if sp == nil {
+		writeErr(w, http.StatusServiceUnavailable, "对话空间不可用")
+		return
+	}
+	var req struct {
+		VPath    string `json:"vpath"`
+		ClientID string `json:"clientId"`
+	}
+	if err := readJSON(r, &req); err != nil || strings.TrimSpace(req.VPath) == "" {
+		writeErr(w, http.StatusBadRequest, "请求格式错误")
+		return
+	}
+	_, abs, err := s.cfg.Resolve(strings.TrimSpace(req.VPath))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if s.inVault(abs) || s.inTrash(abs) {
+		writeErr(w, http.StatusForbidden, "该位置的文件不能分享到对话空间")
+		return
+	}
+	info, err := os.Stat(abs)
+	if err != nil || info.IsDir() {
+		writeErr(w, http.StatusNotFound, "文件不存在")
+		return
+	}
+	if info.Size() > s.spaceMaxFileBytes() {
+		writeErr(w, http.StatusRequestEntityTooLarge, "文件超过对话空间单文件上限")
+		return
+	}
+	mimeType := mime.TypeByExtension(filepath.Ext(abs))
+	if mimeType == "" {
+		mimeType = "application/octet-stream"
+	}
+	owner := spaceOwner(r)
+	msg, err := sp.shareFile(owner, req.VPath, filepath.Base(abs), info.Size(), mimeType,
+		currentUserName(r), strings.TrimSpace(req.ClientID), spaceDeviceOf(r))
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "分享失败: "+err.Error())
+		return
+	}
+	s.publishSpaceEvent(owner, "message", msg.Seq)
+	out := []spaceMessage{msg}
+	s.applySpaceAliases(out)
+	writeJSON(w, http.StatusOK, out[0])
 }
 
 // handleSpaceAttachment GET /api/space/attachment?id=&dl=1
@@ -1028,7 +1329,7 @@ func (s *Server) handleSpaceAttachment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "读取附件失败: "+err.Error())
 		return
 	}
-	f, err := os.Open(sp.filePath(att.ID))
+	f, modTime, err := s.openSpaceAttachment(sp, att)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "附件文件不存在")
 		return
@@ -1046,7 +1347,7 @@ func (s *Server) handleSpaceAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 	// 附件按随机 ID 不可变,允许客户端缓存,减少重复下载。
 	w.Header().Set("Cache-Control", "private, max-age=86400")
-	http.ServeContent(w, r, att.Name, time.Unix(att.Created, 0), f)
+	http.ServeContent(w, r, att.Name, modTime, f)
 }
 
 func isInlineMime(m string) bool {
@@ -1098,7 +1399,7 @@ func (s *Server) handleSpaceAttachmentSave(w http.ResponseWriter, r *http.Reques
 		writeErr(w, http.StatusNotFound, "目标目录不存在")
 		return
 	}
-	src, err := os.Open(sp.filePath(att.ID))
+	src, _, err := s.openSpaceAttachment(sp, att)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "附件文件不存在")
 		return

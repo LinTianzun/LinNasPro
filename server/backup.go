@@ -860,13 +860,32 @@ func (s *Server) handleBackupStatus(w http.ResponseWriter, r *http.Request) {
 	b.mu.Unlock()
 	resp["lastRun"] = last
 	resp["history"] = history
+	success := b.lastSuccess()
 	var nextAt int64
-	if s.cfg.BackupEnabled && strings.TrimSpace(s.cfg.BackupTarget) != "" {
-		if ok := b.lastSuccess(); ok != nil {
-			nextAt = ok.FinishedAt + int64(s.cfg.BackupIntervalHours)*3600
-		}
+	if s.cfg.BackupEnabled && strings.TrimSpace(s.cfg.BackupTarget) != "" && success != nil {
+		nextAt = success.FinishedAt + int64(s.cfg.BackupIntervalHours)*3600
 	}
 	resp["nextRunAt"] = nextAt
+	var lastSuccessAt int64
+	if success != nil {
+		lastSuccessAt = success.FinishedAt
+	}
+	resp["lastSuccessAt"] = lastSuccessAt
+	resp["staleAfterHours"] = int(backupStaleLimit(s.cfg).Hours())
+	health := "idle"
+	switch {
+	case !s.cfg.BackupEnabled:
+		health = "disabled"
+	case strings.TrimSpace(s.cfg.BackupTarget) == "":
+		health = "unconfigured"
+	case last != nil && !last.OK:
+		health = "failed"
+	case success != nil && time.Since(time.Unix(success.FinishedAt, 0)) >= backupStaleLimit(s.cfg):
+		health = "stale"
+	case success != nil:
+		health = "ok"
+	}
+	resp["health"] = health
 	count, bytes := archiveStats(s.cfg.BackupTarget)
 	resp["archiveCount"] = count
 	resp["archiveBytes"] = bytes
@@ -940,7 +959,19 @@ func archiveStats(target string) (int, int64) {
 	return len(matches), bytes
 }
 
-// backupAlerts 把最近一次失败或缺失配置转成总览告警。
+// backupStaleLimit 是没有成功备份多久后判定为异常:取 2 倍间隔,且不少于 48 小时。
+func backupStaleLimit(cfg *Config) time.Duration {
+	limit := time.Duration(cfg.BackupIntervalHours) * 2 * time.Hour
+	if limit < 48*time.Hour {
+		limit = 48 * time.Hour
+	}
+	return limit
+}
+
+// backupAlerts 根据配置与最近结果生成健康告警与完成通知:
+//   - 未配置目标目录 / 最近一次失败 → warn(一直保留到恢复或成功)
+//   - 最近成功距今超过 backupStaleLimit → warn(stale)
+//   - 成功发生在 1 小时内 → info(完成通知,随后自动恢复)
 func (s *Server) backupAlerts() []overviewAlert {
 	if s.cfg == nil || s.backup == nil || !s.cfg.BackupEnabled {
 		return nil
@@ -949,14 +980,36 @@ func (s *Server) backupAlerts() []overviewAlert {
 		return []overviewAlert{{ID: "backup:config", Level: "warn", Text: "异地备份已启用,但未设置目标目录"}}
 	}
 	last := s.backup.lastRun()
-	if last == nil || last.OK {
+	if last != nil && !last.OK {
+		text := "异地备份失败"
+		if last.Error != "" {
+			text += ": " + last.Error
+		}
+		text += "(最近尝试 " + time.Unix(last.FinishedAt, 0).Format("01-02 15:04") + ")"
+		return []overviewAlert{{ID: "backup:failed", Level: "warn", Text: text}}
+	}
+	success := s.backup.lastSuccess()
+	if success == nil {
 		return nil
 	}
-	text := "异地备份失败"
-	if last.Error != "" {
-		text += ": " + last.Error
+	age := time.Since(time.Unix(success.FinishedAt, 0))
+	if age >= backupStaleLimit(s.cfg) {
+		return []overviewAlert{{
+			ID:    "backup:stale",
+			Level: "warn",
+			Text:  fmt.Sprintf("异地备份已 %d 小时未成功,请检查备份目录与调度是否正常", int(age.Hours())),
+		}}
 	}
-	return []overviewAlert{{ID: "backup:failed", Level: "warn", Text: text}}
+	if age < time.Hour {
+		return []overviewAlert{{
+			ID:    "backup:success",
+			Level: "info",
+			Text: fmt.Sprintf("异地备份完成:%s(%d 个文件,%.1f MB)",
+				time.Unix(success.FinishedAt, 0).Format("01-02 15:04"), success.Files,
+				float64(success.Bytes)/(1024*1024)),
+		}}
+	}
+	return nil
 }
 
 // ---- 定时调度 ----

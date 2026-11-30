@@ -175,6 +175,19 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
             client.ls(dir).entries.filter { !it.isDir }.associate { it.name to it.size }
         }.getOrDefault(emptyMap())
 
+        // 根层未命中时,再查服务端索引:备份目录任意子目录已有同名同大小文件也跳过。
+        // 用户把照片整理进 backup/other/ 后,根层判断会失效,这里避免又备份一份。
+        val deepExisting = HashSet<String>() // "名称|大小"
+        val pending = items.filter { it.size > 0 && existing[it.displayName] != it.size }
+        for (chunk in pending.chunked(200)) {
+            val flags = runCatching {
+                client.backupExists(dir, chunk.map { it.displayName to it.size })
+            }.getOrDefault(emptyList())
+            chunk.forEachIndexed { i, item ->
+                if (flags.getOrElse(i) { false }) deepExisting.add("${item.displayName}|${item.size}")
+            }
+        }
+
         var uploaded = 0
         var skipped = 0
         var failed = 0
@@ -197,7 +210,9 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                     lastTs = maxOf(lastTs, item.dateAdded)
                     continue
                 }
-                if (existing[item.displayName] == size) {
+                if (existing[item.displayName] == size ||
+                    deepExisting.contains("${item.displayName}|$size")
+                ) {
                     BackupConfig.markUploaded(ctx, item.key)
                     newKeys += item.key
                     skipped++

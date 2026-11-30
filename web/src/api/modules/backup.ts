@@ -22,7 +22,10 @@ export interface BackupStatus {
   hasPassword: boolean
   running: boolean
   lastRun: BackupRun | null
+  lastSuccessAt: number
   nextRunAt: number
+  staleAfterHours: number
+  health: 'disabled' | 'unconfigured' | 'failed' | 'stale' | 'ok' | 'idle'
   archiveCount: number
   archiveBytes: number
   history: BackupRun[]

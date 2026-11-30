@@ -59,11 +59,21 @@ export function mediaList(
 }
 
 export type SearchType = 'file' | 'dir' | 'all'
+export type SearchSort = 'name' | 'mtime' | 'size'
+export type SearchOrder = 'asc' | 'desc'
 
-export function search(q: string, lib = '', type: SearchType = 'file', limit = 200): Promise<IndexHit[]> {
+export function search(
+  q: string,
+  lib = '',
+  type: SearchType = 'file',
+  limit = 200,
+  opts: { sort?: SearchSort; order?: SearchOrder } = {},
+): Promise<IndexHit[]> {
   const p = new URLSearchParams({ q, type })
   if (lib) p.set('lib', lib)
   if (limit) p.set('limit', String(limit))
+  if (opts.sort) p.set('sort', opts.sort)
+  if (opts.order) p.set('order', opts.order)
   return api(`/api/search?${p.toString()}`)
 }
 

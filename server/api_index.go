@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"sort"
 	"os"
 	"strconv"
 	"strings"
@@ -57,12 +58,45 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	lib := r.URL.Query().Get("lib")
 	mode := normalizeSearchMode(r.URL.Query().Get("type"))
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	hits, err := s.index.Search(q, lib, limit, mode)
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	// 先取较大集合再排序截断,保证按时间 / 大小排序时不会只排前 100 条。
+	hits, err := s.index.Search(q, lib, 500, mode)
 	if err != nil {
 		writeErr(w, 500, "搜索失败: "+err.Error())
 		return
 	}
-	writeJSON(w, 200, s.filterHits(hits, mode))
+	hits = s.filterHits(hits, mode)
+	// 未指定排序时保留索引默认顺序(目录优先 / 媒体类型分组)。
+	if sortBy := r.URL.Query().Get("sort"); sortBy != "" {
+		sortSearchHits(hits, sortBy, r.URL.Query().Get("order"))
+	}
+	if len(hits) > limit {
+		hits = hits[:limit]
+	}
+	writeJSON(w, 200, hits)
+}
+
+// sortSearchHits 按名称 / 时间 / 大小排序搜索结果;order 为空时名称升序、时间降序。
+func sortSearchHits(hits []IndexHit, sortBy, order string) {
+	desc := order == "desc"
+	if order == "" {
+		desc = sortBy == "mtime"
+	}
+	less := func(i, j int) bool { return hits[i].Name < hits[j].Name }
+	switch sortBy {
+	case "mtime":
+		less = func(i, j int) bool { return hits[i].ModTime < hits[j].ModTime }
+	case "size":
+		less = func(i, j int) bool { return hits[i].Size < hits[j].Size }
+	}
+	sort.SliceStable(hits, func(i, j int) bool {
+		if desc {
+			return less(j, i)
+		}
+		return less(i, j)
+	})
 }
 
 // handleMedia 媒体库列表(视频/图片/音频)。

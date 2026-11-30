@@ -22,6 +22,11 @@ import { toast } from '@/stores/toast'
 import { fmtSize, fmtTime, fileIcon } from '@/lib/format'
 import { multiAreaChart } from '@/lib/charts'
 import { toCsv, downloadCsv } from '@/lib/csv'
+import { forecastCapacity, forecastHeadline } from '@/lib/storageForecast'
+import { formatAgo, libHealth } from '@/lib/storageHealth'
+import { buildStorageActions } from '@/lib/storageActions'
+import type { StorageAction } from '@/lib/storageActions'
+import { pickKeepPath, selectablePaths } from '@/lib/dupSelection'
 import * as st from '@/api/modules/storage'
 import type { OrganizeJob, OrganizeRule, OrganizeMatch, OrganizeAction } from '@/api/modules/storage'
 
@@ -137,6 +142,17 @@ const libsLoading = ref(false)
 const libCards = computed(() =>
   app.libs.map((l) => {
     const cap = libOverview.value?.libs.find((x) => x.id === l.id)
+    const totalMB = cap?.totalMB ?? 0
+    const freeMB = cap?.freeMB ?? 0
+    const usedPct = libUsedPct({ totalMB, freeMB })
+    const alerts = (libOverview.value?.alerts ?? []).filter((a) => a.libId === l.id)
+    const health = libHealth({
+      usedPct,
+      path: l.path,
+      alerts,
+      disks: healthSummary.value?.disks,
+      diskSupported: healthSummary.value?.supported,
+    })
     return {
       id: l.id,
       name: l.name,
@@ -145,8 +161,11 @@ const libCards = computed(() =>
       readOnly: !!l.readOnly,
       files: cap?.files ?? 0,
       bytes: cap?.bytes ?? 0,
-      totalMB: cap?.totalMB ?? 0,
-      freeMB: cap?.freeMB ?? 0,
+      totalMB,
+      freeMB,
+      usedPct,
+      freeBytes: Math.max(0, freeMB) * 1024 * 1024,
+      health,
     }
   }),
 )
@@ -168,6 +187,11 @@ async function loadLibsOverview() {
       healthSummary.value = await st.disksHealth('libs')
     } catch {
       /* 磁盘健康为可选信息,失败不阻塞概览 */
+    }
+    try {
+      dups.value = await st.dupStatus()
+    } catch {
+      /* 重复文件摘要为可选信息,失败不阻塞概览 */
     }
   } catch (e) {
     toast(e instanceof Error ? e.message : '读取存储库失败', 'err')
@@ -325,17 +349,65 @@ const overviewQuick = computed(() => {
   ]
 })
 const overviewRecent = computed(() => (libOverview.value?.recent ?? []).slice(0, 6))
-const overviewAlerts = computed(() => (libOverview.value?.alerts ?? []).slice(0, 4))
+const alertsExpanded = ref(false)
+const overviewAlerts = computed(() => {
+  const all = libOverview.value?.alerts ?? []
+  return alertsExpanded.value ? all : all.slice(0, 4)
+})
 const overviewIndex = computed(() => libOverview.value?.index ?? null)
+const indexScanAgo = computed(() => formatAgo(overviewIndex.value?.lastScan ?? 0))
 const unreadAlertsLabel = computed(() => {
   const n = libOverview.value?.unreadAlerts ?? 0
   return n > 0 ? `${n} 条未读` : '全部已读'
 })
 
+// ---- 概览:建议操作(按真实数据生成,全部正常时为空) ----
+const storageActions = computed<StorageAction[]>(() =>
+  buildStorageActions({
+    trashCount: libOverview.value?.trash?.count ?? 0,
+    trashBytes: libOverview.value?.trash?.bytes ?? 0,
+    dupScanned: !!dups.value && (dups.value.scannedAt != null || (dups.value.groups?.length ?? 0) > 0),
+    dupGroups: dups.value?.candidateGroups ?? dups.value?.groups?.length ?? 0,
+    dupWastedBytes: dups.value?.wastedBytes ?? 0,
+    libs: libCards.value.map((l) => ({ id: l.id, name: l.name, usedPct: l.usedPct, freeBytes: l.freeBytes })),
+    unreadAlerts: libOverview.value?.unreadAlerts ?? 0,
+  }),
+)
+function actionIcon(kind: StorageAction['kind']): string {
+  switch (kind) {
+    case 'trash':
+      return 'trash'
+    case 'duplicates':
+      return 'copy'
+    case 'library':
+      return 'drive'
+    case 'alerts':
+      return 'info'
+  }
+}
+function runAction(a: StorageAction) {
+  switch (a.kind) {
+    case 'trash':
+      void router.push('/trash')
+      break
+    case 'duplicates':
+      switchTab('重复文件')
+      break
+    case 'library':
+      if (a.libId) void router.push(`/browse?lib=${a.libId}`)
+      break
+    case 'alerts':
+      alertsExpanded.value = true
+      requestAnimationFrame(() => document.getElementById('stv-alerts')?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+      break
+  }
+}
+
 // ---- 趋势 ----
 const TREND_COLORS = ['var(--l-primary)', 'var(--l-success)', 'var(--l-amber)', 'var(--l-danger)', '#8B5CF6', '#0EA5E9', '#F97316', '#14B8A6']
 const trendResp = ref<st.TrendResp | null>(null)
 const trendSvg = ref('')
+const trendLoading = ref(false)
 const trendLegend = computed(() =>
   (trendResp.value?.libs ?? []).map((l, i) => ({ name: l.name || l.id, color: TREND_COLORS[i % TREND_COLORS.length] })),
 )
@@ -386,6 +458,14 @@ const trendLibRows = computed(() => {
     }
   })
 })
+/** 容量预测:用当前趋势总容量点估算日均增长与写满日期。 */
+const forecast = computed(() =>
+  forecastCapacity(trendResp.value?.total?.points ?? [], overviewStats.value.total, overviewStats.value.used, {
+    windowDays: trendDays.value,
+    now: Math.floor(Date.now() / 1000),
+  }),
+)
+const forecastText = computed(() => forecastHeadline(forecast.value))
 
 // ---- 磁盘健康 ----
 const health = ref<st.DiskHealthResp | null>(null)
@@ -471,14 +551,19 @@ function onLibFilterChange() {
 
 // 趋势
 async function loadTrend() {
-  const r = await st.storageTrend(trendDays.value, libFilter.value)
-  trendResp.value = r
-  const series = r.libs.map((l, i) => ({
-    name: l.name || l.id,
-    color: TREND_COLORS[i % TREND_COLORS.length],
-    points: l.points.map((p) => ({ t: p.t, v: trendMetric.value === 'bytes' ? p.bytes : p.files })),
-  }))
-  trendSvg.value = multiAreaChart(series, { unit: trendMetric.value })
+  trendLoading.value = true
+  try {
+    const r = await st.storageTrend(trendDays.value, libFilter.value)
+    trendResp.value = r
+    const series = r.libs.map((l, i) => ({
+      name: l.name || l.id,
+      color: TREND_COLORS[i % TREND_COLORS.length],
+      points: l.points.map((p) => ({ t: p.t, v: trendMetric.value === 'bytes' ? p.bytes : p.files })),
+    }))
+    trendSvg.value = multiAreaChart(series, { unit: trendMetric.value })
+  } finally {
+    trendLoading.value = false
+  }
 }
 function setTrendDays(d: number) {
   trendDays.value = d
@@ -525,6 +610,19 @@ async function loadLarge() {
 function reloadLarge() {
   largePage.value = 1
   void loadLarge()
+}
+/** 从概览的类型构成下钻到大文件,并预设类型与「从大到小」排序。 */
+function drillKind(key: string) {
+  if (key === 'dir') return
+  largeKind.value = key
+  largeSort.value = 'size'
+  largeOrder.value = 'desc'
+  largePage.value = 1
+  switchTab('大文件')
+}
+function clearLargeKind() {
+  largeKind.value = ''
+  reloadLarge()
 }
 function onLargePage(p: number) {
   largePage.value = p
@@ -573,9 +671,15 @@ async function deleteLarge(item: st.LargeItem) {
 }
 
 // 重复文件
+const dupLoading = ref(false)
 async function loadDup() {
-  dups.value = await st.dupStatus()
-  if (dups.value.scanning) void pollDup()
+  dupLoading.value = true
+  try {
+    dups.value = await st.dupStatus()
+    if (dups.value.scanning) void pollDup()
+  } finally {
+    dupLoading.value = false
+  }
 }
 const dupGroups = computed(() => (dups.value?.groups ?? []).filter((g) => Array.isArray(g.files) && g.files.length > 0))
 const dupFileTotal = computed(() => dupGroups.value.reduce((a, g) => a + g.files.length, 0))
@@ -590,7 +694,7 @@ const dupTotalWaste = computed(() =>
     : dupGroups.value.reduce((a, g) => a + g.size * (g.files.length - 1), 0),
 )
 function keptPath(i: number, g: st.DupGroup): string {
-  return dupKeep.value[i] ?? g.files[0]?.path ?? ''
+  return dupKeep.value[i] ?? pickKeepPath(g.files)
 }
 function setKeep(i: number, path: string) {
   dupKeep.value = { ...dupKeep.value, [i]: path }
@@ -603,11 +707,23 @@ function toggleDup(path: string) {
 }
 function selectRest(i: number, g: st.DupGroup) {
   const keep = keptPath(i, g)
-  const paths = g.files.map((x) => x.path).filter((p) => p !== keep)
-  const allSelected = paths.every((p) => dupSelected.value.includes(p))
+  const paths = selectablePaths(g.files, keep)
+  const allSelected = paths.length > 0 && paths.every((p) => dupSelected.value.includes(p))
   dupSelected.value = allSelected
     ? dupSelected.value.filter((p) => !paths.includes(p))
     : Array.from(new Set([...dupSelected.value, ...paths]))
+}
+/** 全部重复项(排除每组保留项)。 */
+const dupAllSelectable = computed(() =>
+  dupGroups.value.flatMap((g, i) => selectablePaths(g.files, keptPath(i, g))),
+)
+const dupAllSelected = computed(
+  () =>
+    dupAllSelectable.value.length > 0 &&
+    dupAllSelectable.value.every((p) => dupSelected.value.includes(p)),
+)
+function toggleAllDup() {
+  dupSelected.value = dupAllSelected.value ? [] : Array.from(new Set(dupAllSelectable.value))
 }
 const dupSelectedBytes = computed(() => {
   let sum = 0
@@ -648,11 +764,17 @@ async function startDupScan() {
 }
 
 // 巡检
+const patrolLoading = ref(false)
 async function loadPatrol() {
-  const [s, h] = await Promise.all([st.patrolStatus(), st.patrolLast()])
-  patrol.value = s
-  patrolHistory.value = h.items
-  if (s.running) void pollPatrol()
+  patrolLoading.value = true
+  try {
+    const [s, h] = await Promise.all([st.patrolStatus(), st.patrolLast()])
+    patrol.value = s
+    patrolHistory.value = h.items
+    if (s.running) void pollPatrol()
+  } finally {
+    patrolLoading.value = false
+  }
 }
 const patrolGroups = computed(() => {
   const p = patrol.value
@@ -710,7 +832,9 @@ async function cancelPatrol() {
 }
 
 // 自动整理
+const orgLoading = ref(false)
 async function loadOrg() {
+  orgLoading.value = true
   try {
     const [r1, r2, r3] = await Promise.all([st.organizeRules(), st.organizeJobs(), st.organizeStatus()])
     rules.value = r1.rules ?? []
@@ -720,6 +844,8 @@ async function loadOrg() {
     if (r3.running) setTimeout(() => tab.value === '自动整理' && loadOrg(), 1500)
   } catch (e) {
     toast(e instanceof Error ? e.message : '加载自动整理失败', 'err')
+  } finally {
+    orgLoading.value = false
   }
 }
 const allRulesEnabled = computed(() => rules.value.length > 0 && rules.value.every((r) => r.enabled))
@@ -881,12 +1007,14 @@ async function runCleanup() {
   const { remove } = await import('@/api/modules/files')
   let ok = 0
   let fail = 0
+  let firstErr = ''
   for (const p of cleanupPaths.value) {
     try {
       await remove(p)
       ok++
-    } catch {
+    } catch (e) {
       fail++
+      if (!firstErr) firstErr = e instanceof Error ? e.message : String(e)
     }
   }
   cleanupBusy.value = false
@@ -898,7 +1026,12 @@ async function runCleanup() {
     dupSelected.value = []
     dups.value = await st.dupStatus()
   }
-  toast(fail ? `已移入回收站 ${ok} 个,失败 ${fail} 个` : `已移入回收站 ${ok} 个`, fail ? 'err' : 'ok')
+  toast(
+    fail
+      ? `已移入回收站 ${ok} 个,失败 ${fail} 个${firstErr ? `:${firstErr}` : ''}`
+      : `已移入回收站 ${ok} 个`,
+    fail ? 'err' : 'ok',
+  )
 }
 
 // 通用
@@ -1039,6 +1172,35 @@ onBeforeUnmount(() => {
         <div class="stv__stat"><span>文件数</span><strong>{{ overviewStats.files.toLocaleString() }}</strong></div>
       </div>
 
+      <LnCard v-if="libOverview" class="stv__card">
+        <div class="stv__hb-head">
+          <h3 class="stv__card-title">建议操作</h3>
+          <span v-if="storageActions.length" class="stv__dim">{{ storageActions.length }} 项待处理</span>
+        </div>
+        <div v-if="storageActions.length" class="stv__actions">
+          <button
+            v-for="(a, i) in storageActions"
+            :key="`${a.kind}-${a.libId || i}`"
+            class="stv__action"
+            type="button"
+            @click="runAction(a)"
+          >
+            <span class="stv__action-ic" :class="`stv__action-ic--${a.tone}`"><LnIcon :name="actionIcon(a.kind)" :size="16" /></span>
+            <span class="stv__action-main">
+              <strong>{{ a.title }}</strong>
+              <small>{{ a.hint }}</small>
+            </span>
+          </button>
+        </div>
+        <div v-else class="stv__good">
+          <LnIcon name="check" :size="20" />
+          <div>
+            <strong>状态良好</strong>
+            <span>暂无需要处理的存储建议</span>
+          </div>
+        </div>
+      </LnCard>
+
       <div v-if="libsLoading && !libOverview" class="stv__libgrid">
         <div v-for="n in 3" :key="n" class="stv__libcard stv__skeleton-card">
           <span class="stv__skeleton stv__skeleton--title" />
@@ -1063,19 +1225,25 @@ onBeforeUnmount(() => {
               <strong>{{ l.name }}</strong>
               <span :title="l.path">{{ l.path }}</span>
             </div>
+            <span
+              class="stv__pill"
+              :class="`stv__pill--${l.health.level}`"
+              :title="l.health.reasons.join(' · ') || '运行正常'"
+            >{{ l.health.label }}</span>
             <span class="stv__pill" :class="l.enabled ? 'stv__pill--ok' : 'stv__pill--idle'">{{ l.enabled ? '运行中' : '已停用' }}</span>
           </div>
           <div class="stv__libbar">
-            <div class="stv__libfill" :class="{ 'stv__libfill--warn': libUsedPct(l) >= 90 }" :style="{ width: `${libUsedPct(l)}%` }" />
+            <div class="stv__libfill" :class="{ 'stv__libfill--warn': l.usedPct >= 90 }" :style="{ width: `${l.usedPct}%` }" />
           </div>
           <div class="stv__libmeta">
-            <span>已用 {{ libUsedPct(l) }}%</span>
+            <span>已用 {{ l.usedPct }}%</span>
             <span>{{ fmtSize(libTotalBytes(l) - libFreeBytes(l)) }} / {{ fmtSize(libTotalBytes(l)) }}</span>
           </div>
           <p class="stv__libfiles">
-            {{ l.files.toLocaleString() }} 文件 · {{ fmtSize(l.bytes) }}
+            剩余 {{ fmtSize(l.freeBytes) }} · {{ l.files.toLocaleString() }} 文件 · {{ fmtSize(l.bytes) }}
             <span v-if="l.readOnly" class="stv__pill stv__pill--idle">只读</span>
           </p>
+          <p class="stv__libscan">索引扫描:{{ indexScanAgo }}</p>
           <div class="stv__libops">
             <LnBtn variant="tonal" size="sm" icon="folder" @click="router.push(`/browse?lib=${l.id}`)">浏览</LnBtn>
             <LnMenu
@@ -1118,8 +1286,18 @@ onBeforeUnmount(() => {
             <h3 class="stv__card-title">空间构成</h3>
             <span class="stv__dim">按索引文件类型</span>
           </div>
-          <div v-if="kindRows.length" class="stv__kinds">
-            <div v-for="k in kindRows" :key="k.key" class="stv__kind">
+          <div v-if="libsLoading && !libOverview" class="stv__skeleton-list">
+            <span v-for="n in 4" :key="n" class="stv__skeleton stv__skeleton--row" />
+          </div>
+          <div v-else-if="kindRows.length" class="stv__kinds">
+            <div
+              v-for="k in kindRows"
+              :key="k.key"
+              class="stv__kind"
+              :class="{ 'stv__kind--click': k.key !== 'dir' && k.count > 0 }"
+              :title="k.key !== 'dir' && k.count > 0 ? '在大文件中查看该类型' : ''"
+              @click="k.count > 0 && drillKind(k.key)"
+            >
               <span class="stv__kind-ic"><LnIcon :name="k.icon" :size="15" /></span>
               <div class="stv__kind-main">
                 <div class="stv__kind-top"><span>{{ k.label }}</span><b>{{ k.count.toLocaleString() }}</b></div>
@@ -1139,7 +1317,10 @@ onBeforeUnmount(() => {
 
         <LnCard class="stv__card">
           <h3 class="stv__card-title">运行概况</h3>
-          <div class="stv__quickgrid">
+          <div v-if="libsLoading && !libOverview" class="stv__skeleton-list">
+            <span v-for="n in 3" :key="n" class="stv__skeleton stv__skeleton--row" />
+          </div>
+          <div v-else class="stv__quickgrid">
             <div v-for="q in overviewQuick" :key="q.label" class="stv__quick">
               <span class="stv__quick-ic"><LnIcon :name="q.icon" :size="15" /></span>
               <div><strong>{{ q.value }}</strong><span>{{ q.label }} · {{ q.sub }}</span></div>
@@ -1159,8 +1340,14 @@ onBeforeUnmount(() => {
           <p v-else class="stv__empty-hint">暂无活动记录</p>
 
           <template v-if="overviewAlerts.length">
-            <h3 class="stv__card-title stv__card-title--gap">
+            <h3 id="stv-alerts" class="stv__card-title stv__card-title--gap">
               告警 <span class="stv__pill stv__pill--warn">{{ unreadAlertsLabel }}</span>
+              <LnBtn
+                v-if="alertsExpanded && (libOverview?.alerts?.length ?? 0) > 4"
+                variant="ghost"
+                size="sm"
+                @click="alertsExpanded = false"
+              >收起</LnBtn>
             </h3>
             <ul class="stv__alerts">
               <li v-for="(a, i) in overviewAlerts" :key="a.id || i">
@@ -1226,6 +1413,18 @@ onBeforeUnmount(() => {
         <div class="stv__stat"><span>快照点数</span><strong>{{ trendPointCount }}</strong></div>
       </div>
       <LnCard class="stv__card">
+        <div class="stv__hb-head">
+          <h3 class="stv__card-title">容量预测</h3>
+          <span class="stv__dim">基于近 {{ trendDays }} 天总容量快照</span>
+        </div>
+        <p class="stv__forecast-main" :class="`stv__forecast-main--${forecast.status}`">{{ forecastText }}</p>
+        <p class="stv__dim">
+          日均增长 <b>{{ forecast.dailyBytes > 0 ? `+${fmtSize(forecast.dailyBytes)}` : '—' }}</b>
+          <template v-if="forecast.windowDays"> · 近 {{ forecast.windowDays }} 天</template>
+          · 剩余 {{ fmtSize(forecast.remainingBytes) }}
+        </p>
+      </LnCard>
+      <LnCard class="stv__card">
         <div class="stv__trend-head">
           <div class="stv__trend-sum">
             <strong>{{ trendDeltaLabel }}</strong>
@@ -1238,7 +1437,10 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <!-- eslint-disable-next-line vue/no-v-html -->
-        <div v-if="trendHasData" class="stv__chart" v-html="trendSvg" />
+        <div v-if="trendLoading && !trendResp" class="stv__skeleton-list">
+          <span v-for="n in 6" :key="n" class="stv__skeleton stv__skeleton--row" />
+        </div>
+        <div v-else-if="trendHasData" class="stv__chart" v-html="trendSvg" />
         <LnEmptyState v-else icon="info" title="暂无趋势数据" hint="索引扫描或对账成功后才会生成按小时快照,稍后再来看看" />
       </LnCard>
 
@@ -1309,6 +1511,7 @@ onBeforeUnmount(() => {
       <div class="stv__filters">
         <LnSelect v-model="largeMinMB" :options="minSizeOptions" title="最小文件大小" @change="reloadLarge" />
         <LnSelect v-model="largeKind" :options="largeKindOptions" title="文件类型" @change="reloadLarge" />
+        <LnBtn v-if="largeKind" variant="ghost" size="sm" icon="x" @click="clearLargeKind">清除类型筛选</LnBtn>
         <LnSelect v-model="largeSort" :options="largeSortOptions" title="排序字段" @change="reloadLarge" />
         <LnChip :active="largeOrder === 'desc'" clickable @click="toggleLargeOrder">{{ largeOrder === 'desc' ? '从大到小' : '从小到大' }}</LnChip>
         <span class="stv__spacer" />
@@ -1377,12 +1580,19 @@ onBeforeUnmount(() => {
           {{ dups?.scanning ? '扫描中…' : '开始扫描' }}
         </LnBtn>
         <span class="stv__spacer" />
+        <LnBtn v-if="dupGroups.length" variant="ghost" size="sm" @click="toggleAllDup">
+          {{ dupAllSelected ? '取消全选' : '一键勾选' }}
+        </LnBtn>
         <LnBtn v-if="dupSelected.length" variant="danger" size="sm" icon="trash" @click="askCleanup('dup')">
           清理选中 ({{ dupSelected.length }})
         </LnBtn>
       </div>
 
-      <div v-if="dups?.scanning" class="stv__patrol-progress">
+      <div v-if="dupLoading && !dups" class="stv__skeleton-list">
+        <span v-for="n in 5" :key="n" class="stv__skeleton stv__skeleton--row" />
+      </div>
+      <template v-else>
+        <div v-if="dups?.scanning" class="stv__patrol-progress">
         <p>扫描中 {{ dupScanPct }}% · {{ dups.progress?.done ?? 0 }}/{{ dups.progress?.total ?? 0 }}</p>
         <div class="stv__patrol-bar"><div class="stv__patrol-fill" :style="{ width: `${dupScanPct}%` }" /></div>
       </div>
@@ -1446,6 +1656,7 @@ onBeforeUnmount(() => {
           </span>
         </div>
       </div>
+      </template>
     </template>
 
     <!-- 巡检 -->
@@ -1455,6 +1666,9 @@ onBeforeUnmount(() => {
         <LnBtn variant="tonal" size="sm" :loading="patrol?.running" @click="startPatrol('deep')">深度巡检</LnBtn>
         <LnBtn v-if="patrol?.running" variant="danger" size="sm" @click="cancelPatrol">取消</LnBtn>
         <span class="stv__dim">快速 = 大小 + 首尾 64KB 抽样哈希;深度 = 全文件 SHA-256(约 20MB/s),只报告不修改</span>
+      </div>
+      <div v-if="patrolLoading && !patrol" class="stv__skeleton-list">
+        <span v-for="n in 5" :key="n" class="stv__skeleton stv__skeleton--row" />
       </div>
       <div v-if="patrol?.running" class="stv__patrol-progress">
         <p>
@@ -1495,7 +1709,7 @@ onBeforeUnmount(() => {
         </div>
       </LnCard>
       <LnEmptyState
-        v-else-if="!patrol?.running"
+        v-else-if="!patrol?.running && !patrolLoading"
         icon="info"
         title="还没有巡检记录"
         hint="点击「快速巡检」或「深度巡检」开始;首次运行会先建立签名基线,不会修改任何文件"
@@ -1571,7 +1785,10 @@ onBeforeUnmount(() => {
             <button class="stv__op stv__op--danger" type="button" title="删除规则" @click="deleteRule(r)"><LnIcon name="trash" :size="14" /></button>
           </span>
         </div>
-        <p v-if="rules.length === 0" class="stv__empty-hint">还没有规则</p>
+        <template v-if="orgLoading && rules.length === 0">
+          <span v-for="n in 3" :key="n" class="stv__skeleton stv__skeleton--row" />
+        </template>
+        <p v-else-if="rules.length === 0" class="stv__empty-hint">还没有规则</p>
       </div>
 
       <h3 class="stv__jobs-title">最近作业</h3>
@@ -1588,7 +1805,10 @@ onBeforeUnmount(() => {
             </button>
           </span>
         </div>
-        <p v-if="jobs.length === 0" class="stv__empty-hint">还没有作业</p>
+        <template v-if="orgLoading && jobs.length === 0">
+          <span v-for="n in 3" :key="n" class="stv__skeleton stv__skeleton--row" />
+        </template>
+        <p v-else-if="jobs.length === 0" class="stv__empty-hint">还没有作业</p>
       </div>
       <LnPagination
         v-if="jobs.length > 0"
@@ -1820,6 +2040,7 @@ onBeforeUnmount(() => {
 .stv__libfill--warn { background: linear-gradient(90deg, var(--l-amber), var(--l-danger)); }
 .stv__libmeta { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 .stv__libfiles { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--l-text-dim); }
+.stv__libscan { font-size: var(--fs-caption); color: var(--l-text-dim); }
 .stv__libops { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; margin-top: auto; padding-top: var(--sp-1); }
 .stv__libadd {
   display: flex;
@@ -2075,6 +2296,48 @@ onBeforeUnmount(() => {
 .stv__dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 .stv__up { color: var(--l-danger); }
 .stv__down { color: var(--l-success); }
+
+/* 建议操作 */
+.stv__actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--sp-2); }
+.stv__action {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  background: var(--l-surface-high);
+  border: var(--stroke) solid transparent;
+  border-radius: var(--radius-md);
+  text-align: left;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+.stv__action:hover { border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline)); }
+.stv__action-ic { display: inline-flex; flex: none; padding: 6px; border-radius: var(--radius-sm); }
+.stv__action-ic--info { color: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 14%, transparent); }
+.stv__action-ic--warn { color: var(--l-amber); background: color-mix(in srgb, var(--l-amber) 14%, transparent); }
+.stv__action-ic--bad { color: var(--l-danger); background: color-mix(in srgb, var(--l-danger) 14%, transparent); }
+.stv__action-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stv__action-main strong { font-size: var(--fs-sm); }
+.stv__action-main small { font-size: var(--fs-caption); color: var(--l-text-dim); }
+.stv__good {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  color: var(--l-success);
+  background: color-mix(in srgb, var(--l-success) 8%, transparent);
+  border-radius: var(--radius-md);
+}
+.stv__good div { display: flex; flex-direction: column; gap: 2px; }
+.stv__good strong { font-size: var(--fs-sm); color: var(--l-text); }
+.stv__good span { font-size: var(--fs-caption); color: var(--l-text-dim); }
+
+/* 类型下钻 + 容量预测 */
+.stv__kind--click { cursor: pointer; border-radius: var(--radius-sm); padding: 2px 4px; margin: -2px -4px; }
+.stv__kind--click:hover { background: var(--l-surface-high); }
+.stv__forecast-main { font-size: var(--fs-xl); font-weight: 750; letter-spacing: -0.01em; margin-bottom: var(--sp-1); }
+.stv__forecast-main--risk { color: var(--l-danger); }
+.stv__forecast-main--safe { color: var(--l-success); }
+.stv__forecast-main--flat { color: var(--l-amber); }
 
 /* 重复文件 */
 .stv__dup-summary { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }

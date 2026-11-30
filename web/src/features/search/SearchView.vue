@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 全局搜索:文件名(索引)+ 正文内容(命中片段高亮);范围与库可筛选。
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnChip from '@/components/ui/LnChip.vue'
@@ -9,13 +9,22 @@ import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
-import { search, searchContent, type ContentHit, type IndexHit } from '@/api/modules/media'
+import { search, searchContent, type ContentHit, type IndexHit, type SearchSort } from '@/api/modules/media'
 import { rawDownloadUrl, thumbUrl } from '@/api/modules/files'
 import { useAppStore } from '@/stores/app'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import { fileIcon, fileKind, fmtSize, fmtTime, type FileKind } from '@/lib/format'
-import { isThumbableHit, parseViewMode, type SearchViewMode } from '@/lib/searchView'
+import { highlightParts } from '@/lib/highlight'
+import {
+  RECENT_SEARCH_KEY,
+  isPdfName,
+  isThumbableHit,
+  parseRecentSearches,
+  parseViewMode,
+  pushRecentSearch,
+  type SearchViewMode,
+} from '@/lib/searchView'
 
 const app = useAppStore()
 const player = usePlayerStore()
@@ -30,6 +39,12 @@ const SCOPES: { key: Scope; label: string }[] = [
   { key: 'all', label: '全部' },
 ]
 
+const SORTS: { value: SearchSort; label: string }[] = [
+  { value: 'name', label: '名称' },
+  { value: 'mtime', label: '修改时间' },
+  { value: 'size', label: '大小' },
+]
+
 const q = ref('')
 const scope = ref<Scope>('name')
 const lib = ref('')
@@ -40,8 +55,22 @@ const done = ref(false)
 const error = ref('')
 const nameTotal = ref(0)
 const contentTotal = ref(0)
+/** 名称结果排序(正文搜索不受影响) */
+const sortBy = ref<SearchSort>('name')
+const order = ref<'asc' | 'desc'>('asc')
+/** 仅显示 PDF 命中 */
+const pdfOnly = ref(false)
+/** 最近搜索(最多 8 条,仅搜索成功后写入) */
+const recent = ref<string[]>(parseRecentSearches(localStorage.getItem(RECENT_SEARCH_KEY)))
 /** 展开显示片段的正文命中 */
 const expanded = ref(new Set<string>())
+
+const filteredNameHits = computed(() => (pdfOnly.value ? nameHits.value.filter((h) => isPdfName(h.name)) : nameHits.value))
+const filteredContentHits = computed(() =>
+  pdfOnly.value ? contentHits.value.filter((h) => isPdfName(h.name)) : contentHits.value,
+)
+const shownNameTotal = computed(() => (pdfOnly.value ? filteredNameHits.value.length : nameTotal.value))
+const shownContentTotal = computed(() => (pdfOnly.value ? filteredContentHits.value.length : contentTotal.value))
 
 async function run() {
   const query = q.value.trim()
@@ -58,7 +87,7 @@ async function run() {
   if (scope.value !== 'content') {
     const type = scope.value === 'dir' ? 'dir' : scope.value === 'all' ? 'all' : 'file'
     tasks.push(
-      search(query, lib.value, type).then((r) => {
+      search(query, lib.value, type, 200, { sort: sortBy.value, order: order.value }).then((r) => {
         nameHits.value = r
         nameTotal.value = r.length
       }),
@@ -78,7 +107,39 @@ async function run() {
   }
   busy.value = false
   done.value = true
+  if (!error.value) rememberSearch(query)
 }
+
+function rememberSearch(query: string) {
+  recent.value = pushRecentSearch(recent.value, query)
+  try {
+    localStorage.setItem(RECENT_SEARCH_KEY, JSON.stringify(recent.value))
+  } catch {
+    /* 隐私模式下忽略 */
+  }
+}
+
+function clearRecent() {
+  recent.value = []
+  try {
+    localStorage.removeItem(RECENT_SEARCH_KEY)
+  } catch {
+    /* 隐私模式下忽略 */
+  }
+}
+
+function runRecent(query: string) {
+  q.value = query
+  void run()
+}
+
+function flipOrder() {
+  order.value = order.value === 'asc' ? 'desc' : 'asc'
+}
+
+watch([sortBy, order], () => {
+  if (done.value && q.value.trim() && scope.value !== 'content' && !busy.value) void run()
+})
 
 /** 文件命中点开:目录跳转文件浏览,媒体直接播放/看图,其他类型提示下载。 */
 function openHit(h: { path: string; name: string; kind?: string; libId?: string }) {
@@ -145,7 +206,9 @@ function hitMeta(h: IndexHit): string {
   if (isDirHit(h)) return `${libName(h.libId)} · ${h.path}`
   return `${libName(h.libId)} · ${fmtSize(h.size)} · ${fmtTime(h.modTime)}`
 }
-const empty = computed(() => done.value && !busy.value && nameHits.value.length === 0 && contentHits.value.length === 0)
+const empty = computed(
+  () => done.value && !busy.value && filteredNameHits.value.length === 0 && filteredContentHits.value.length === 0,
+)
 const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : scope.value === 'all' ? '文件与文件夹' : '文件名'))
 </script>
 
@@ -156,11 +219,32 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
       <LnBtn variant="primary" :loading="busy" @click="run">搜索</LnBtn>
     </div>
 
+    <div v-if="recent.length" class="search__recent">
+      <span class="search__recent-label">最近搜索</span>
+      <button v-for="r in recent" :key="r" class="search__recent-item" type="button" @click="runRecent(r)">
+        {{ r }}
+      </button>
+      <button class="search__recent-clear" type="button" @click="clearRecent">清空</button>
+    </div>
+
     <div class="search__filters">
       <LnChip v-for="s in SCOPES" :key="s.key" :active="scope === s.key" clickable @click="scope = s.key">
         {{ s.label }}
       </LnChip>
+      <LnChip :active="pdfOnly" clickable @click="pdfOnly = !pdfOnly">仅 PDF</LnChip>
       <div class="search__right">
+        <div class="search__sort">
+          <LnSelect v-model="sortBy" :options="SORTS" :disabled="scope === 'content'" title="排序方式" />
+          <button
+            class="search__order"
+            type="button"
+            :disabled="scope === 'content'"
+            :title="order === 'asc' ? '升序' : '降序'"
+            @click="flipOrder"
+          >
+            <LnIcon :name="order === 'asc' ? 'arrow-up' : 'arrow-down'" :size="15" />
+          </button>
+        </div>
         <div class="search__viewtoggle">
           <button class="search__vt" :class="{ on: viewMode === 'list' }" type="button" title="列表" @click="setView('list')">
             <LnIcon name="list" :size="16" />
@@ -186,14 +270,19 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
 
     <template v-else>
       <!-- 文件名 / 文件夹命中 -->
-      <section v-if="nameHits.length > 0" class="search__sec">
-        <h2 class="search__sec-title">{{ nameScopeLabel }} · {{ nameTotal }} 个结果</h2>
+      <section v-if="filteredNameHits.length > 0" class="search__sec">
+        <h2 class="search__sec-title">{{ nameScopeLabel }} · {{ shownNameTotal }} 个结果</h2>
         <!-- 列表 -->
         <div v-if="viewMode === 'list'" class="search__rows">
-          <div v-for="h in nameHits" :key="h.path" class="srow" @click="openHit(h)">
+          <div v-for="h in filteredNameHits" :key="h.path" class="srow" @click="openHit(h)">
             <span v-if="listThumb(h)" class="srow__thumb"><img :src="listThumb(h)" loading="lazy" alt="" @error="failThumb('l:' + h.path)"></span>
             <span v-else class="srow__ic"><LnIcon :name="fileIcon(h.name, isDirHit(h))" :size="17" /></span>
-            <span class="srow__name" :title="h.path">{{ h.name }}</span>
+            <span class="srow__name" :title="h.path">
+              <template v-for="(p, i) in highlightParts(h.name, q)" :key="i">
+                <mark v-if="p.hit" class="search__hit">{{ p.text }}</mark>
+                <template v-else>{{ p.text }}</template>
+              </template>
+            </span>
             <span class="srow__meta">{{ hitMeta(h) }}</span>
             <button v-if="!isDirHit(h)" class="srow__dl" type="button" title="下载" @click.stop="downloadHit(h)">
               <LnIcon name="download" :size="15" />
@@ -202,14 +291,19 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
         </div>
         <!-- 网格 -->
         <div v-else class="search__grid">
-          <div v-for="h in nameHits" :key="h.path" class="mcard" @click="openHit(h)">
+          <div v-for="h in filteredNameHits" :key="h.path" class="mcard" @click="openHit(h)">
             <div class="mcard__thumb">
               <img v-if="gridThumb(h)" :src="gridThumb(h)" loading="lazy" alt="" @error="failThumb('g:' + h.path)">
               <LnIcon v-else :name="gridIcon(h)" :size="28" />
               <span v-if="isPlayableHit(h)" class="mcard__play"><LnIcon name="play" :size="20" /></span>
             </div>
             <div class="mcard__label">
-              <span class="mcard__name" :title="h.path">{{ h.name }}</span>
+              <span class="mcard__name" :title="h.path">
+                <template v-for="(p, i) in highlightParts(h.name, q)" :key="i">
+                  <mark v-if="p.hit" class="search__hit">{{ p.text }}</mark>
+                  <template v-else>{{ p.text }}</template>
+                </template>
+              </span>
               <span class="mcard__meta">{{ hitMeta(h) }}</span>
             </div>
           </div>
@@ -217,10 +311,10 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
       </section>
 
       <!-- 正文命中 -->
-      <section v-if="contentHits.length > 0" class="search__sec">
-        <h2 class="search__sec-title">正文内容 · {{ contentTotal }} 个文件</h2>
+      <section v-if="filteredContentHits.length > 0" class="search__sec">
+        <h2 class="search__sec-title">正文内容 · {{ shownContentTotal }} 个文件</h2>
         <div class="search__cards">
-          <div v-for="h in contentHits" :key="h.path" class="scard">
+          <div v-for="h in filteredContentHits" :key="h.path" class="scard">
             <button class="scard__head" type="button" @click="openHit(h)">
               <span class="srow__ic"><LnIcon :name="fileIcon(h.name, false)" :size="16" /></span>
               <span class="srow__name">{{ h.name }}</span>
@@ -254,6 +348,31 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
 }
 .search__bar > :first-child { flex: 1; }
 
+.search__recent {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.search__recent-label { flex: none; }
+.search__recent-item {
+  max-width: 160px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  border: var(--stroke) solid var(--l-outline);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search__recent-item:hover { color: var(--l-primary); border-color: var(--l-primary); }
+.search__recent-clear { padding: 2px 4px; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.search__recent-clear:hover { color: var(--l-danger); }
+
 .search__filters {
   display: flex;
   align-items: center;
@@ -262,6 +381,20 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
 }
 .search__right { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
 .search__lib { margin-left: 0; }
+.search__sort { display: inline-flex; align-items: center; gap: 4px; }
+.search__order {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+}
+.search__order:hover:not(:disabled) { color: var(--l-primary); border-color: var(--l-primary); }
+.search__order:disabled { opacity: 0.5; }
 .search__viewtoggle {
   display: inline-flex;
   background: var(--l-surface-high);
@@ -318,6 +451,12 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
   flex: none;
   font-size: var(--fs-caption);
   color: var(--l-text-dim);
+}
+.search__hit {
+  background: color-mix(in srgb, var(--l-primary) 28%, transparent);
+  color: var(--l-text);
+  border-radius: 3px;
+  padding: 0 2px;
 }
 .srow__dl {
   flex: none;
