@@ -209,6 +209,45 @@
                 app:trackCornerRadius="4dp" />
         </LinearLayout>
 
+        <!-- 多选工具条:长按任意条目进入多选,批量删除 / 导出 / 打包下载 / 移动 -->
+        <LinearLayout
+            android:id="@+id/vaultSelectionBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="4dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/vaultSelectionLabel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="?attr/lText"
+                android:textSize="13sp"
+                android:text="已选 0 项" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnVaultSelActions"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="40dp"
+                android:text="批量操作" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnVaultSelCancel"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:minHeight="40dp"
+                android:text="取消" />
+        </LinearLayout>
+
         <!-- 底部动作条 -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -248,26 +287,6 @@
                 android:minHeight="44dp"
                 android:text="导出"
                 app:icon="@drawable/ic_download"
-                app:iconGravity="textStart" />
-        </LinearLayout>
-
-        <!-- 迁移入口:把保险箱里历史遗留的明文文件就地加密 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="16dp">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnVaultMigrate"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="44dp"
-                android:text="加密现有文件"
-                app:icon="@drawable/ic_key"
                 app:iconGravity="textStart" />
         </LinearLayout>
     </LinearLayout>

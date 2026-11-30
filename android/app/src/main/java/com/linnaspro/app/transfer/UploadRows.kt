@@ -1,6 +1,7 @@
 package com.linnaspro.app.transfer
 
 import com.linnaspro.app.SpeedMeter
+import com.linnaspro.app.TransferFormat
 import com.linnaspro.app.upload.UploadService
 
 /**
@@ -44,6 +45,8 @@ object UploadRows {
         val stateText = when {
             done -> "已完成"
             failed -> state
+            // 详细进度:上传中 42% · 5.0 MB / 100.0 MB
+            size > 0 -> "$state $pct% · ${TransferFormat.size(sent)} / ${TransferFormat.size(size)}"
             else -> "$state $pct%"
         }
         val speedText = if (!done && !failed && bps > 0) SpeedMeter.format(bps) else ""

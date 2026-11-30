@@ -246,6 +246,29 @@ func spaceClientLabel(ua string) string {
 	return "未知客户端"
 }
 
+// applySpaceAliases 用设备管理里的命名覆盖消息来源名称,
+// 让设备改名后历史消息也立即显示新名称。
+func (s *Server) applySpaceAliases(msgs []spaceMessage) {
+	if s.devices == nil {
+		return
+	}
+	cache := map[string]string{}
+	for i := range msgs {
+		did := msgs[i].DeviceID
+		if did == "" {
+			continue
+		}
+		name, ok := cache[did]
+		if !ok {
+			name = s.devices.displayNameFor(did)
+			cache[did] = name
+		}
+		if name != "" {
+			msgs[i].DeviceName = name
+		}
+	}
+}
+
 func (st *spaceStore) Close() error {
 	if st == nil || st.db == nil {
 		return nil
@@ -593,6 +616,7 @@ func (s *Server) handleSpaceMessages(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "读取消息失败: "+err.Error())
 		return
 	}
+	s.applySpaceAliases(msgs)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"messages":   msgs,
 		"latest":     latest,
@@ -642,7 +666,9 @@ func (s *Server) handleSpaceSend(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "发送失败: "+err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, msg)
+	out := []spaceMessage{msg}
+	s.applySpaceAliases(out)
+	writeJSON(w, http.StatusOK, out[0])
 }
 
 // handleSpaceDelete POST /api/space/messages/delete {seq}

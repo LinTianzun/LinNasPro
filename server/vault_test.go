@@ -613,9 +613,9 @@ func TestVaultImport(t *testing.T) {
 		t.Fatalf("import response = %+v, want ok=true count=2 no errors", resp)
 	}
 
-	// 保留了相对存储库根的目录结构;导入后落盘为加密容器
+	// 只导入所选文件本身,不再带入父目录链;导入后落盘为加密容器
 	for _, tc := range []struct{ rel, want string }{
-		{"imp/a/b.txt", "nested"},
+		{"imp/b.txt", "nested"},
 		{"imp/top.txt", "topdata"},
 	} {
 		encPath, isEnc := vaultTestDiskPath(t, s, vaultTestKey(t, tok), tc.rel)
@@ -888,5 +888,143 @@ func TestPruneVaultSessions(t *testing.T) {
 	}
 	if remaining != 1 {
 		t.Fatalf("remaining sessions = %d, want 1", remaining)
+	}
+}
+
+// ---- 后台任务 / 自动加密 ----
+
+// withVaultTaskSupport 给测试用 Server 补上后台队列与自动加密通道。
+func withVaultTaskSupport(s *Server) {
+	s.vaultTasks = newVaultTaskManager(s.cfg.DataDir)
+	s.vaultEncryptCh = make(chan struct{}, 1)
+}
+
+// 异步导入:先把明文搬进保险箱(立即完成),再由后台自动加密改写为容器。
+func TestVaultImportAsyncMovesThenEncrypts(t *testing.T) {
+	s := newVaultTestServer(t)
+	withVaultTaskSupport(s)
+	mustSetupVault(t, s, "asyncpw")
+	tok := mustUnlockVault(t, s, "asyncpw")
+
+	libDir := s.cfg.Libraries[0].Path
+	src := filepath.Join(libDir, "a", "b.txt")
+	if err := os.MkdirAll(filepath.Dir(src), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(src, []byte("async-data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := callVaultHandler(t, s.handleVaultImport, http.MethodPost, "/api/vault/import?vt="+tok,
+		map[string]any{"vpaths": []string{"/lib1/a/b.txt"}, "dest": "imp", "async": true})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("async import status = %d; body: %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		TaskID string `json:"taskId"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.TaskID == "" {
+		t.Fatalf("async import did not return taskId: %s", rec.Body.String())
+	}
+
+	// 后台协程会自动推进任务;这里轮询等待状态落定(测试里不额外手动驱动)。
+	var task *vaultTask
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		task = s.vaultTasks.get(resp.TaskID)
+		if task != nil && (task.State == vaultTaskDone || task.State == vaultTaskFailed) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if task == nil || task.State != vaultTaskDone {
+		t.Fatalf("task state = %+v, want done", task)
+	}
+	// 搬运阶段:源已删除。
+	if _, err := os.Stat(src); !os.IsNotExist(err) {
+		t.Fatalf("source should be gone, stat err = %v", err)
+	}
+	// 后台自动加密可能在任务完成时已并行触发,这里轮询等待容器出现。
+	var encPath string
+	var isEnc bool
+	for time.Now().Before(deadline) {
+		encPath, isEnc = vaultTestDiskPath(t, s, vaultTestKey(t, tok), "imp/b.txt")
+		if isEnc {
+			break
+		}
+		s.vaultAutoEncryptPass()
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !isEnc {
+		t.Fatalf("imported file is not encrypted after auto-encrypt")
+	}
+	if _, err := os.Stat(encPath); err != nil {
+		t.Fatalf("encrypted container missing: %v", err)
+	}
+	rawRec := httptest.NewRecorder()
+	s.handleVaultRaw(rawRec, httptest.NewRequest(http.MethodGet, "/api/vault/raw?path=imp/b.txt&vt="+tok, nil))
+	if rawRec.Code != http.StatusOK || rawRec.Body.String() != "async-data" {
+		t.Fatalf("raw = %d %q, want 200 async-data", rawRec.Code, rawRec.Body.String())
+	}
+}
+
+// 自动加密:保险箱里遗留的明文文件(旧数据)在解锁后被后台改成容器。
+func TestVaultAutoEncryptPlaintext(t *testing.T) {
+	s := newVaultTestServer(t)
+	withVaultTaskSupport(s)
+	mustSetupVault(t, s, "autopw")
+	tok := mustUnlockVault(t, s, "autopw")
+
+	dir := filepath.Join(s.vaultDir(), "docs")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	plain := filepath.Join(dir, "note.txt")
+	if err := os.WriteFile(plain, []byte("legacy-plain"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 触发后台自动加密(等价于「解锁后系统自己扫描」),轮询等待容器出现。
+	s.kickVaultAutoEncrypt()
+	var encPath string
+	var isEnc bool
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		encPath, isEnc = vaultTestDiskPath(t, s, vaultTestKey(t, tok), "docs/note.txt")
+		if isEnc {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !isEnc {
+		t.Fatalf("legacy plaintext was not converted to a container")
+	}
+	if _, err := os.Stat(encPath); err != nil {
+		t.Fatalf("container missing: %v", err)
+	}
+	rawRec := httptest.NewRecorder()
+	s.handleVaultRaw(rawRec, httptest.NewRequest(http.MethodGet, "/api/vault/raw?path=docs/note.txt&vt="+tok, nil))
+	if rawRec.Code != http.StatusOK || rawRec.Body.String() != "legacy-plain" {
+		t.Fatalf("raw = %d %q, want 200 legacy-plain", rawRec.Code, rawRec.Body.String())
+	}
+}
+
+// 保险箱会话在使用中滑动续期:临近过期时访问应把过期时间往后推。
+func TestVaultSessionSlidingRenewal(t *testing.T) {
+	resetVaultSessions(t)
+	mk := testMasterKey(t)
+	tok := "sliding"
+	setVaultSession(tok, time.Now().Add(30*time.Second).Unix(), mk)
+	if _, ok := vaultKeyForToken(tok); !ok {
+		t.Fatalf("session should be valid before expiry")
+	}
+	vault.mu.Lock()
+	exp := vault.sessions[tok]
+	vault.mu.Unlock()
+	if exp < time.Now().Add(vaultSessionTTL-time.Minute).Unix() {
+		t.Fatalf("session was not renewed: exp=%d", exp)
 	}
 }

@@ -282,6 +282,31 @@ func (d *deviceRegistry) list() []map[string]any {
 	return out
 }
 
+// displayNameFor 返回某台设备当前应显示的来源名称:别名 > 客户端上报名称 > 空。
+// 供对话空间等场景把历史消息里的旧名称替换成设备管理中的最新命名。
+func (d *deviceRegistry) displayNameFor(did string) string {
+	did = strings.TrimSpace(did)
+	if did == "" {
+		return ""
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if key, ok := d.dids[did]; ok {
+		if rec, has := d.m[key]; has {
+			if m, ok := d.meta[rec.ID]; ok && m.Alias != "" {
+				return m.Alias
+			}
+			return rec.Name
+		}
+	}
+	// 设备本次重启后尚未访问:按稳定 ID 从元数据里找回别名。
+	_, id := deviceIdentity("", "", did)
+	if m, ok := d.meta[id]; ok && m.Alias != "" {
+		return m.Alias
+	}
+	return ""
+}
+
 // get 返回某台设备的快照(用于踢下线时取 IP)。
 func (d *deviceRegistry) get(id string) *deviceInfo {
 	d.mu.Lock()

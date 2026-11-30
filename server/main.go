@@ -270,6 +270,9 @@ func main() {
 	srv.startDiscovery()
 	// 后台维护:回收站自动清理 + 转码缓存淘汰 + 过期保险箱会话清理
 	srv.startHousekeeping()
+	// 保险箱后台队列与自动加密:重启后续跑未完成的导入/导出,并把明文补成加密容器。
+	srv.vaultTasks.start(srv)
+	srv.kickVaultAutoEncrypt()
 
 	addr := srv.ListenAddr()
 	httpSrv := &http.Server{

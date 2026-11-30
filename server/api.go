@@ -46,6 +46,11 @@ type Server struct {
 	backupPrefs *backupPrefsStore
 	// vaultRoot 是启动时解析出的保险箱实际目录(含旧版自动接管),空则按配置计算。
 	vaultRoot string
+	// vaultTasks 保存保险箱导入/导出后台队列(DataDir/vault_tasks.json)。
+	vaultTasks *vaultTaskManager
+	// vaultEncryptCh / vaultEncryptOnce 驱动「导入后自动加密」的后台协程。
+	vaultEncryptCh   chan struct{}
+	vaultEncryptOnce sync.Once
 	// zipJobs 保存 ZIP 解压后台任务(进度 / 取消 / 结果)。
 	zipJobs *zipJobManager
 	// space 保存对话空间的消息与附件索引(DataDir/space.db)。
@@ -76,6 +81,8 @@ func NewServer(cfg *Config) *Server {
 		collections: newCollectionStore(cfg.DataDir),
 		backupPrefs: newBackupPrefsStore(cfg.DataDir),
 		zipJobs:     newZipJobManager(),
+		vaultTasks:  newVaultTaskManager(cfg.DataDir),
+		vaultEncryptCh: make(chan struct{}, 1),
 	}
 	s.vaultRoot = resolveVaultDir(cfg)
 

@@ -1,6 +1,6 @@
 # 开发状态（DEVELOPMENT STATUS）
 
-> 快照时间：2026-11-29（Asia/Shanghai）。
+> 快照时间：2026-11-30（Asia/Shanghai）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 > 本文件是**当前状态**快照；任务流水见 [TASK_HISTORY.md](TASK_HISTORY.md)，正在做的事见 [CURRENT_TASK.md](CURRENT_TASK.md)。
 
@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.12.2 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.24（versionCode 33，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.5.0（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.12.6 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.8.30（versionCode 39，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 1.5.1（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -30,6 +30,7 @@
 
 ## 最近改动
 
+- 2026-11-30 **Android 1.8.30（M37：保险箱下载位置）**：新增 `DownloadSaver`，保险箱单文件 / 批量 / 打包 / 「⋯ → 下载」统一保存到设置里选择的下载文件夹（SAF），未选择时存到系统「下载/LinNasPro」（Android 10+ MediaStore；低版本有存储权限写公共目录，否则退回 App 外部下载目录并在提示中写明位置）；不再落到 `Android/data/...` 私有目录。删除确认框补充「保险箱内容永久删除、不进回收站」。验证：`:app:compileDebugKotlin`、`:app:testDebugUnitTest` 通过，`release.ps1 -AndroidOnly` 产出 1.8.30 APK（vc39）。
 - 2026-11-29 **Web 1.5.0（存储空间页完善）**：7 个页签共用工具栏（存储库筛选 / 刷新 / 导出 CSV）并把筛选偏好写入 localStorage；概览改为「库卡 + 使用率条 + `···` 菜单 + 同高添加卡」，磁盘健康摘要限 2 行；趋势支持容量 / 文件数切换、按库图例与悬停数值（新增 `charts.ts:multiAreaChart` + 4 例单测）；大文件支持最小大小 / 类型 / 排序与批量移入回收站（二次确认）、分页；重复文件支持最小大小与排除目录、扫描进度、组内「保留」+ 一键勾选其余；巡检结果可定位 / 下载并展示历史；自动整理支持规则试运行命中数、全部启用 / 停用、作业分页与撤销确认；表格窄屏转卡片。服务端 `/api/storage/large` 增 `kind/minSizeMB/sort/order/offset` 与 `total/totalSize`，重复扫描接受 `exclude` 目录前缀（`analysis_test.go` 增筛选分页用例）；Web 新增 `lib/csv.ts`（3 例）。验证：Vitest 78 例、`npm run build`、`go test ./...`、`build:embed`、`go build` 全绿。
 - 2026-11-29 **服务端 1.12.0 / Web 1.4.4 / Android 1.8.23（M29：阶段 C 服务端加固 + 阶段 D Android 小项）**：C1 优雅关闭 30s + IdleTimeout 120s、10MB×3 日志轮转、recoverPanic、上传会话 24h / 孤立 `.part` 7 天回收、WAL checkpoint + optimize；C2 `/ui/` gzip + ETag + nosniff、缩略图并发 2/单飞/失败缓存 5min、后台 IO 限流；C3 `X-Request-ID` + JSON 访问日志、安全响应头、`lockouts.json` 持久化、health `checks{index,ffmpeg,content,io}`；C4 `routes.go` 126 条路由表 + `route_test.go` 鉴权一致性校验。修复：播放器浮窗 `inset:auto !important` 覆盖内联定位导致不可见、音乐收藏星形改心形、`releaseDir` 支持 exe 位于 `release/` 时的 App 更新、保险箱面包屑识别不到箱内文件夹（新增 `lib/vaultPath.ts` + 6 例 Vitest）；设备页统计/筛选/改名/禁止/踢下线与 `devices.json` 持久化。Android：`isShrinkResources`、Coil 64MiB 磁盘缓存、主列表「移入保险箱」(1.8.23/vc32)。验证：`go vet`、`go test -count=1 ./...`、`build:embed`、Android 单测 + `assembleDebug`、`release.ps1 -AndroidOnly` 全绿。
 - 2026-11-29 **服务端 1.11.0 / Web 1.4.0 / Android 1.8.22（M28：阶段 B P1 + 回归修复）**：B1 `lib/hotkeys.ts` 统一快捷键——浏览（↑↓/Home/End/PgUp/PgDn、Shift 扩选、空格预览、`u/n/r/v`、`Alt+←`）、保险箱（↑↓/Enter/空格/Delete/Backspace/`u/n/m/l/e/d`）、播放器（`j/l/k/f/p/n/b/[/]`）、顶栏 `?` 帮助、对话框 Enter/Esc、Ctrl/Shift 单击多选，补 6 例键位单测；B2 `content_fts` FTS5（trigram + 触发器 + 老库自动 rebuild，≥3 字符 MATCH / <3 字符 LIKE）与 `content_fts_test.go`；B3 会话落盘只存 SHA-256（`Session.Token` 不落盘，旧格式自动迁移）；B4 媒体库每帧 80 项分批渲染 + `content-visibility:auto`（>200 项）。回归修复：空合集 `entries:null` 致整页空白、「加入合集」无反应、播放器浮窗 rect 越界不可见（`clampFloatRect`）、保险箱面包屑、音乐「加入歌单」选择器；Android 画中画取消后后台续播与 `onNewIntent` 切新片、用户角色分段选择。验证：`go test -count=1 ./...`、`go vet`、Vitest 61 例、`build:embed`、`go build`、Android 单测 + `assembleDebug` 全绿。

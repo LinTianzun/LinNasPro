@@ -136,7 +136,7 @@ func newAuthStore(dataDir string, idleMinutes int) *authStore {
 		lockPath: filepath.Join(dataDir, "lockouts.json"),
 	}
 	if idleMinutes <= 0 {
-		idleMinutes = 30
+		idleMinutes = defaultIdleLockMinutes
 	}
 	a.idle = time.Duration(idleMinutes) * time.Minute
 	a.load()

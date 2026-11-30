@@ -145,6 +145,28 @@ func TestDeviceRegistryMergesClientsByIP(t *testing.T) {
 	}
 }
 
+// 对话空间按设备 ID 取展示名:别名优先于客户端上报名,重启后未访问也能取到。
+func TestDeviceRegistryDisplayNameFor(t *testing.T) {
+	dir := t.TempDir()
+	d := newDeviceRegistry(dir)
+	d.record("192.168.1.10", "LinNasPro-Android/1.8.27 (RMX5010)", "RMX5010", "did-phone")
+	id := d.list()[0]["id"].(string)
+	d.update(id, "林知雨的手机", false)
+
+	if got := d.displayNameFor("did-phone"); got != "林知雨的手机" {
+		t.Fatalf("displayNameFor = %q, want 别名", got)
+	}
+	if got := d.displayNameFor("did-unknown"); got != "" {
+		t.Fatalf("未知设备应返回空,实际 %q", got)
+	}
+
+	// 重启后设备尚未访问:仍能按稳定 ID 找回别名。
+	d2 := newDeviceRegistry(dir)
+	if got := d2.displayNameFor("did-phone"); got != "林知雨的手机" {
+		t.Fatalf("重启后 displayNameFor = %q, want 别名", got)
+	}
+}
+
 // 同一台机器上的 App 与浏览器各自上报不同的设备 ID,仍应归并为一台。
 func TestDeviceRegistryMergesDifferentDidsOnSameIP(t *testing.T) {
 	d := newDeviceRegistry(t.TempDir())

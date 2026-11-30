@@ -1,9 +1,7 @@
 package com.linnaspro.app
 
-import android.app.Activity
 import android.app.Application
 import android.content.Intent
-import android.os.Bundle
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -16,9 +14,6 @@ class LinNasProApp : Application(), ImageLoaderFactory {
         var instance: LinNasProApp? = null
             private set
     }
-
-    /** 当前处于「已启动」状态的 Activity 数量;归零表示整个 App 都不可见了。 */
-    private var startedActivities = 0
 
     /** 全 App 共用的 Coil 图片加载器:磁盘缓存固定 64MiB,内存缓存保持 Coil 默认策略。 */
     override fun newImageLoader(): ImageLoader =
@@ -42,26 +37,20 @@ class LinNasProApp : Application(), ImageLoaderFactory {
         super.onCreate()
         Prefs.init(applicationContext)
 
-        // 保险箱免密的「App 是否退出」判定:只有所有 Activity 都停止(开始归零)时
-        // 才算退到后台,这样从保险箱跳到播放器/文件选择器再返回不会误判成退出 App。
-        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-            override fun onActivityStarted(activity: Activity) {
-                startedActivities++
-                if (startedActivities == 1) VaultSession.onAppForeground()
-            }
+        // App 升级后保险箱需要重新解锁一次(用户明确要求升级算「重新开始」);
+        // 升级不改设备标识与登录会话,所以只清内存里的保险箱会话。
+        val code = runCatching {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else @Suppress("DEPRECATION") info.versionCode
+        }.getOrDefault(0)
+        val seen = Prefs.get("vault_last_version_code", "").toIntOrNull() ?: 0
+        if (seen != 0 && code != 0 && seen != code) {
+            VaultSession.lock()
+        }
+        if (code != 0) Prefs.set("vault_last_version_code", code.toString())
 
-            override fun onActivityStopped(activity: Activity) {
-                startedActivities = (startedActivities - 1).coerceAtLeast(0)
-                if (startedActivities == 0) VaultSession.onAppBackground()
-            }
-
-            // 其余回调不需要处理,但必须全部实现:低版本系统在运行时校验接口完整性。
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
-            override fun onActivityResumed(activity: Activity) {}
-            override fun onActivityPaused(activity: Activity) {}
-            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
-            override fun onActivityDestroyed(activity: Activity) {}
-        })
+        // 恢复上次未完成的上传任务(显示为「已暂停」,可在传输页继续续传)。
+        com.linnaspro.app.upload.UploadService.restore()
 
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->

@@ -52,6 +52,10 @@ class UploadService : Service() {
         private val queue = java.util.concurrent.ConcurrentLinkedQueue<Task>()
         val progress = java.util.concurrent.ConcurrentHashMap<String, Task>()
 
+        /** 上传任务列表的持久化键:进程被杀/重启后仍能在「传输」页看到并继续。 */
+        private const val PREF_TASKS = "upload_tasks_v1"
+        @Volatile private var lastPersist = 0L
+
         class Task(
             val uri: Uri,
             val name: String,
@@ -63,10 +67,59 @@ class UploadService : Service() {
             @Volatile var ctrl: LinNasProClient.UploadControl? = null
         }
 
+        /** 把当前任务快照写入本地(默认 1 秒节流,状态变化时强制写)。 */
+        private fun persist(force: Boolean = false) {
+            val now = System.currentTimeMillis()
+            if (!force && now - lastPersist < 1000) return
+            lastPersist = now
+            val arr = org.json.JSONArray()
+            progress.values.forEach { t ->
+                arr.put(
+                    org.json.JSONObject()
+                        .put("uri", t.uri.toString())
+                        .put("name", t.name)
+                        .put("size", t.size)
+                        .put("dir", t.dir)
+                        .put("sent", t.sent)
+                        .put("state", t.state)
+                        .put("updatedAt", now)
+                )
+            }
+            Prefs.set(PREF_TASKS, arr.toString())
+        }
+
+        /**
+         * App 启动时恢复上次未完成的上传:正在上传 / 排队中的恢复为「已暂停」,
+         * 用户可在传输页点「继续」从服务端已收字节续传;完成和已取消的丢弃。
+         */
+        fun restore() {
+            if (progress.isNotEmpty()) return
+            val raw = Prefs.get(PREF_TASKS, "")
+            if (raw.isBlank()) return
+            runCatching {
+                val arr = org.json.JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val state = o.optString("state")
+                    if (state == ST_DONE || state == ST_CANCELLED) continue
+                    val t = Task(
+                        Uri.parse(o.optString("uri")),
+                        o.optString("name"),
+                        o.optLong("size"),
+                        o.optString("dir"),
+                    )
+                    t.sent = o.optLong("sent")
+                    t.state = if (state == ST_RUNNING || state == ST_QUEUED) ST_PAUSED else state
+                    progress[t.name] = t
+                }
+            }
+        }
+
         fun startUpload(ctx: Context, uri: Uri, name: String, size: Long, dir: String) {
             val task = Task(uri, name, size, dir)
             queue.add(task)
             progress[name] = task
+            persist(force = true)
             kick(ctx)
         }
 
@@ -77,6 +130,7 @@ class UploadService : Service() {
             val wasQueued = queue.remove(t)
             t.state = ST_PAUSED
             if (!wasQueued) t.ctrl?.paused = true
+            persist(force = true)
         }
 
         /** 继续 / 重试:重新入队;upload() 按服务端已收字节续传。 */
@@ -87,6 +141,7 @@ class UploadService : Service() {
             t.ctrl = null
             t.state = ST_QUEUED
             queue.add(t)
+            persist(force = true)
             kick(ctx)
         }
 
@@ -97,12 +152,14 @@ class UploadService : Service() {
             queue.remove(t)
             t.state = ST_CANCELLED
             t.ctrl?.cancelled = true
+            persist(force = true)
         }
 
         /** 清掉已完成/已取消的记录。 */
         fun clearFinished() {
             progress.entries.removeAll { it.value.state == ST_DONE || it.value.state == ST_CANCELLED }
             queue.removeAll { it.state == ST_DONE || it.state == ST_CANCELLED }
+            persist(force = true)
         }
 
         private fun kick(ctx: Context) {
@@ -197,6 +254,7 @@ class UploadService : Service() {
             }
             client.upload(factory, task.size, task.name, task.dir, { sent ->
                 task.sent = sent
+                persist() // 1 秒节流,避免频繁写盘
                 updateNotification(task)
             }, ctrl, rateLimit = {
                 // 多个文件并行时共享同一个总速率,避免「4 路 × 设定值」实际超速。
@@ -220,6 +278,7 @@ class UploadService : Service() {
             }
         }
         task.ctrl = null
+        persist(force = true)
         updateNotification(task)
     }
 

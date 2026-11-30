@@ -220,9 +220,9 @@ class TransferTabController(
                 ) + " · " + d.fileName
                 TransferStore.ST_FAILED -> "失败:${d.error}"
                 TransferStore.ST_CANCELLED -> "已取消"
-                TransferStore.ST_PAUSED -> "已暂停 ${d.percent}%"
+                TransferStore.ST_PAUSED -> "已暂停 ${d.percent}%" + bytesDetail(d.done, d.total)
                 TransferStore.ST_QUEUED -> "排队中"
-                else -> "${d.percent}%"
+                else -> "${d.percent}%" + bytesDetail(d.done, d.total)
             }
             v.findViewById<TextView>(R.id.tstate).text = stateText
             val dspeed = v.findViewById<TextView>(R.id.tspeed)
@@ -276,6 +276,10 @@ class TransferTabController(
     }
 
     // ---------- 下载入队 / 打开 ----------
+
+    /** 详细进度后缀:` · 5.0 MB / 100.0 MB`(总大小未知时为空)。 */
+    private fun bytesDetail(done: Long, total: Long): String =
+        if (total > 0) " · ${com.linnaspro.app.TransferFormat.size(done)} / ${com.linnaspro.app.TransferFormat.size(total)}" else ""
 
     /** v1.8.0 统一入队下载:走 TransferService(可暂停/续传/重试,保存到用户选的目录)。 */
     fun startDownload(url: String, name: String, kind: String) {

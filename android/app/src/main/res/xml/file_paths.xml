@@ -5,4 +5,6 @@
     <files-path name="internal" path="." />
     <external-files-path name="offline" path="offline/" />
     <cache-path name="cache" path="." />
+    <!-- Android 9 及以下保存到公共「下载/LinNasPro」后打开用 -->
+    <external-path name="public_downloads" path="Download/LinNasPro/" />
 </paths>

@@ -20,7 +20,7 @@ func LoadConfig(dataDir string) (*Config, error) {
 		Host:                 "",
 		DataDir:              dataDir,
 		Tray:                 true,
-		IdleLockMinutes:      30,
+		IdleLockMinutes:      defaultIdleLockMinutes,
 		TrashRetentionDays:   defaultTrashRetentionDays,
 		TranscodeCacheMB:     defaultTranscodeCacheMB,
 		IndexRefreshSeconds:  120,
@@ -38,8 +38,17 @@ func LoadConfig(dataDir string) (*Config, error) {
 		return nil, err
 	}
 	cfg.DataDir = dataDir // never trust persisted DataDir
+	migrated := false
 	if cfg.IdleLockMinutes <= 0 {
-		cfg.IdleLockMinutes = 30
+		cfg.IdleLockMinutes = defaultIdleLockMinutes
+		migrated = true
+	} else if cfg.IdleLockMinutes == legacyIdleLockMinutes {
+		// 旧版默认 30 分钟:用户从未改过时自动放宽到 7 天,免得过一夜就掉登录。
+		cfg.IdleLockMinutes = defaultIdleLockMinutes
+		migrated = true
+	}
+	if migrated {
+		_ = cfg.SaveConfig()
 	}
 	if cfg.SpaceWarnPercent <= 0 {
 		cfg.SpaceWarnPercent = defaultSpaceWarnPercent

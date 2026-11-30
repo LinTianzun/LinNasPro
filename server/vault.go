@@ -25,7 +25,9 @@ import (
 //  密钥管理与容器格式见 vault_keystore.go / vault_container.go。
 // ============================================================
 
-const vaultSessionTTL = 2 * time.Hour
+// vaultSessionTTL 解锁会话有效期。每次带 token 的请求都会滑动续期,
+// 因此只要 App 一直在用(或进程还活着并定期访问),就不会因为「放了一晚」被锁。
+const vaultSessionTTL = 24 * time.Hour
 
 type vaultState struct {
 	mu       sync.Mutex
@@ -177,6 +179,8 @@ func vaultAuthed(r *http.Request) bool {
 		}
 		return false
 	}
+	// 滑动续期:只要仍在有效期内访问,就把过期时间往后推一整个 TTL。
+	vault.sessions[tok] = time.Now().Add(vaultSessionTTL).Unix()
 	return true
 }
 
@@ -369,6 +373,11 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 	exp := time.Now().Add(vaultSessionTTL).Unix()
 	setVaultSession(tok, exp, vmk)
 	_ = hideVaultPath(s.vaultDir())
+	// 解锁后立刻唤醒后台队列(导入/导出续跑)与自动加密。
+	if s.vaultTasks != nil {
+		s.vaultTasks.notify()
+	}
+	s.kickVaultAutoEncrypt()
 	writeJSON(w, 200, map[string]any{"token": tok, "expires": exp})
 }
 
@@ -424,6 +433,11 @@ func (s *Server) handleVaultList(w http.ResponseWriter, r *http.Request) {
 	items := make([]listed, 0, len(ents))
 	displayCount := map[string]int{}
 	for _, e := range ents {
+		// 跳过导入/加密过程中的半成品临时文件。
+		low := strings.ToLower(e.Name())
+		if strings.HasSuffix(low, ".part") || strings.HasSuffix(low, ".tmp") {
+			continue
+		}
 		info, ierr := e.Info()
 		if ierr != nil {
 			continue
@@ -596,8 +610,10 @@ func (s *Server) handleVaultDelete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "count": count})
 }
 
-// handleVaultImport POST /api/vault/import {vpaths:[], dest}
+// handleVaultImport POST /api/vault/import {vpaths:[], dest, async}
 // 把存储库里的文件/文件夹加密移入保险箱指定子目录(源文件随后删除)。
+// 只导入所选条目本身,不再带入它在存储库里的父目录链。
+// async=true 时立即返回 taskId,由后台队列搬运(先落明文再自动加密),进度可查询/续跑。
 func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 	vmk, ok := s.vaultRequestKey(w, r)
 	if !ok {
@@ -607,9 +623,14 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		VPaths []string `json:"vpaths"`
 		Dest   string   `json:"dest"` // 相对保险箱的目标文件夹(""=根)
+		Async  bool     `json:"async"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
+		return
+	}
+	if len(req.VPaths) == 0 {
+		writeErr(w, 400, "没有选择要导入的文件")
 		return
 	}
 	destAbs, derr := s.vaultAbs(req.Dest)
@@ -619,6 +640,13 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := os.MkdirAll(destAbs, 0o755); err != nil {
 		writeErr(w, 500, "创建目录失败")
+		return
+	}
+	if req.Async && s.vaultTasks != nil {
+		t := s.enqueueVaultImport(req.VPaths, req.Dest)
+		s.vaultTasks.add(t)
+		s.vaultTasks.start(s)
+		writeJSON(w, 200, map[string]any{"ok": true, "async": true, "taskId": t.ID, "count": len(t.Items)})
 		return
 	}
 	count := 0
@@ -635,17 +663,8 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 			errs = append(errs, "源存储库为只读: "+lib.Name)
 			continue
 		}
-		// 保留原目录结构:相对该存储库根的子路径原样搬到保险箱目标目录下
-		relDir := ""
-		if rel, e := filepath.Rel(filepath.Clean(lib.Path), filepath.Dir(abs)); e == nil && rel != "." && !strings.HasPrefix(rel, "..") {
-			relDir = rel
-		}
-		targetDir := filepath.Join(destAbs, relDir)
-		if err := os.MkdirAll(targetDir, 0o755); err != nil {
-			errs = append(errs, "创建目录失败: "+err.Error())
-			continue
-		}
-		if _, err := s.vaultImportOne(vmk, abs, targetDir); err != nil {
+		// 只导入所选条目本身:文件直接进目标目录,文件夹保留自己的名字。
+		if _, err := s.vaultImportOne(vmk, abs, destAbs); err != nil {
 			errs = append(errs, "导入失败: "+err.Error())
 			continue
 		}
@@ -657,8 +676,9 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": len(errs) == 0, "count": count, "errors": errs})
 }
 
-// handleVaultExport POST /api/vault/export {paths:[], names:[], dest}
+// handleVaultExport POST /api/vault/export {paths:[], names:[], dest, async}
 // 从保险箱解密移出到存储库(旧的明文文件原样搬出)。
+// async=true 时立即返回 taskId,由后台队列搬运并报告进度。
 func (s *Server) handleVaultExport(w http.ResponseWriter, r *http.Request) {
 	vmk, ok := s.vaultRequestKey(w, r)
 	if !ok {
@@ -669,6 +689,7 @@ func (s *Server) handleVaultExport(w http.ResponseWriter, r *http.Request) {
 		Paths []string `json:"paths"`
 		Names []string `json:"names"`
 		Dest  string   `json:"dest"`
+		Async bool     `json:"async"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
@@ -688,6 +709,17 @@ func (s *Server) handleVaultExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list := append(append([]string{}, req.Paths...), req.Names...)
+	if len(list) == 0 {
+		writeErr(w, 400, "没有选择要导出的条目")
+		return
+	}
+	if req.Async && s.vaultTasks != nil {
+		t := s.enqueueVaultExport(list, req.Dest, vmk)
+		s.vaultTasks.add(t)
+		s.vaultTasks.start(s)
+		writeJSON(w, 200, map[string]any{"ok": true, "async": true, "taskId": t.ID, "count": len(t.Items)})
+		return
+	}
 	count := 0
 	errs := []string{}
 	var indexChanges []IndexChange

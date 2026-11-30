@@ -6,7 +6,7 @@ import (
 )
 
 // Version of LinNasPro server.
-const Version = "1.12.4"
+const Version = "1.12.6"
 
 // DefaultPort is the port LinNasPro listens on by default.
 //
@@ -24,7 +24,8 @@ type Config struct {
 	Libraries []Library // registered storage libraries
 	// Tray 静默/开机启动时是否驻留系统托盘(关闭 = 只跑后台服务,不显示托盘图标)。
 	Tray bool `json:"tray"`
-	// IdleLockMinutes 会话闲置多少分钟后自动锁定(需重新登录),默认 30。
+	// IdleLockMinutes 会话闲置多少分钟后自动锁定(需重新登录),默认 7 天。
+	// 手机上长期挂着的客户端不应因为过一夜就掉登录,所以默认窗口放宽到一周。
 	IdleLockMinutes int `json:"idleLockMinutes,omitempty"`
 	// TrashRetentionDays 回收站保留天数,超过后自动清理;0 = 不自动清理。默认 30。
 	// 刻意不加 omitempty:0(关闭)也需要能持久化。
@@ -54,6 +55,12 @@ func (c Config) DisplayName() string {
 
 // 默认值(0 表示用户显式关闭,与「未设置」区分)。
 const (
+	// defaultIdleLockMinutes 会话闲置超时默认 7 天(10080 分钟)。
+	// 旧版默认是 30 分钟,加载配置时会自动迁移(见 LoadConfig)。
+	defaultIdleLockMinutes = 7 * 24 * 60
+	// legacyIdleLockMinutes 旧版默认值;仅用于识别「从未改过」的配置并迁移。
+	legacyIdleLockMinutes = 30
+
 	defaultTrashRetentionDays   = 30
 	defaultTranscodeCacheMB     = 2048
 	defaultSpaceWarnPercent     = 10

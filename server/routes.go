@@ -137,6 +137,8 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/vault/mkdir", accessUser, (*Server).handleVaultMkdir},
 	{http.MethodPost, "/api/vault/import", accessUser, (*Server).handleVaultImport},
 	{http.MethodPost, "/api/vault/export", accessUser, (*Server).handleVaultExport},
+	{http.MethodGet, "/api/vault/tasks", accessUser, (*Server).handleVaultTaskList},
+	{http.MethodGet, "/api/vault/task", accessUser, (*Server).handleVaultTaskGet},
 	{http.MethodPost, "/api/vault/migrate", accessUser, (*Server).handleVaultMigrate},
 	{http.MethodPost, "/api/vault/rename", accessUser, (*Server).handleVaultRename},
 	{http.MethodPost, "/api/vault/move", accessUser, (*Server).handleVaultMove},

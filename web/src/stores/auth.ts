@@ -23,7 +23,7 @@ export const useAuthStore = defineStore('auth', {
     locked: false,
     ready: false,
     multiUser: false,
-    idleLockMinutes: 30,
+    idleLockMinutes: 10080,
   }),
   getters: {
     authed: (s) => s.token !== '',
@@ -68,7 +68,7 @@ export const useAuthStore = defineStore('auth', {
               this.username = me.username || this.username
               this.role = me.username ? me.role : 'admin'
               this.multiUser = me.multiUser
-              this.idleLockMinutes = me.idleLockMinutes ?? 30
+              this.idleLockMinutes = me.idleLockMinutes ?? 10080
               localStorage.setItem(LS_USER, this.username)
               localStorage.setItem(LS_ROLE, this.role)
             } catch {

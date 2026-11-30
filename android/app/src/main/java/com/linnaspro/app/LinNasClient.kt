@@ -804,6 +804,26 @@ class LinNasProClient {
             mapOf("vt" to vt))
     }
 
+    /** 异步导入:服务端先快速搬入,再后台加密;返回 {taskId,count}。 */
+    fun vaultImportAsync(vt: String, vpaths: List<String>, dest: String = ""): JSONObject =
+        JSONObject(post("/api/vault/import",
+            JSONObject().put("vpaths", JSONArray(vpaths)).put("dest", dest).put("async", true).toString(),
+            mapOf("vt" to vt)))
+
+    /** 异步导出:后台解密搬运并持久化进度;返回 {taskId,count}。 */
+    fun vaultExportAsync(vt: String, paths: List<String>, dest: String): JSONObject =
+        JSONObject(post("/api/vault/export",
+            JSONObject().put("paths", JSONArray(paths)).put("dest", dest).put("async", true).toString(),
+            mapOf("vt" to vt)))
+
+    /** 查询单个保险箱后台任务进度。 */
+    fun vaultTask(vt: String, id: String): JSONObject =
+        JSONObject(get("/api/vault/task", mapOf("vt" to vt, "id" to id)))
+
+    /** 查询保险箱所有后台任务(重启/中断后可继续显示)。 */
+    fun vaultTasks(vt: String): JSONObject =
+        JSONObject(get("/api/vault/tasks", mapOf("vt" to vt)))
+
     /** POST /api/vault/rename {path,newName} → 重命名保险箱内的文件/文件夹。 */
     fun vaultRename(vt: String, path: String, newName: String) {
         post("/api/vault/rename",
@@ -870,25 +890,8 @@ class LinNasProClient {
         }
     }
 
-    /**
-     * 把保险箱里历史遗留的明文文件就地加密。
-     * confirm=false 只统计(files/bytes/plaintext/legacyContainers);true 真正迁移。
-     * 迁移可能耗时较长,单独放宽读超时,避免大文件被 60s 读超时打断。
-     */
-    fun vaultMigrate(vt: String, confirm: Boolean): JSONObject {
-        val body: RequestBody = JSONObject().put("confirm", confirm)
-            .toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-        val req = Request.Builder()
-            .url(url("/api/vault/migrate", mapOf("vt" to vt)))
-            .post(body).withSession().build()
-        val client = http.newBuilder().readTimeout(30, TimeUnit.MINUTES).build()
-        client.newCall(req).execute().use { resp ->
-            val text = resp.body?.string() ?: ""
-            if (resp.code == 401) throw ApiException(parseErr(text, 401))
-            if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code))
-            return JSONObject(text)
-        }
-    }
+    // 历史明文文件的加密已改为服务端自动完成(导入后 / 解锁后后台扫描),
+    // 客户端不再提供「加密现有文件」入口。
 
     // ---- 服务器文件系统目录(添加存储库用) ----
 
@@ -1400,6 +1403,9 @@ class LinNasProClient {
             text = optString("text"),
             sender = optString("sender"),
             clientId = optString("clientId"),
+            deviceId = optString("deviceId"),
+            deviceName = optString("deviceName"),
+            platform = optString("platform"),
             created = optLong("created"),
             attachments = (0 until arr.length()).mapNotNull { i ->
                 arr.optJSONObject(i)?.toSpaceAttachment()

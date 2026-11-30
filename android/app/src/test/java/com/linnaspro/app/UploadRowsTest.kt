@@ -15,7 +15,7 @@ class UploadRowsTest {
     @Test
     fun `进行中显示状态与百分比`() {
         val r = build("上传中", 50, 100)
-        assertEquals("上传中 50%", r.stateText)
+        assertEquals("上传中 50% · 50 B / 100 B", r.stateText)
         assertEquals(50, r.pct)
         assertTrue(r.showBar)
         assertTrue(r.showAction)

@@ -1,8 +1,8 @@
-# LinNasPro — 本地云盘/NAS 方案与版本路线图
+﻿# LinNasPro — 本地云盘/NAS 方案与版本路线图
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-30）：Windows 服务端 **1.12.4**；Android 客户端 **1.8.27**（`versionCode` 36）；Web 管理端 **1.5.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-30）：Windows 服务端 **1.12.6**；Android 客户端 **1.8.30**（`versionCode` 39）；Web 管理端 **1.5.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -693,4 +693,28 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **设备页在线状态**：Android 设备列表用「● 在线」绿点加文字展示，离线显示最近活跃时间。
 - **上传限速即时生效**：上传循环每片通过 `rateLimit` 回调重读设置；并行文件按活跃任务数分摊总速率；PhotoBackup 同样受该限速约束。
 - **验证**：`go vet ./...`、`go test ./...`；`npm run test`、`npm run build`；`:app:testDebugUnitTest`、`:app:assembleDebug`；`release.ps1` 产出服务端 1.12.4 与 Android 1.8.27 APK / `android-version.json`。
+
+### M35 对话空间按设备命名 + Android 左右分栏修复(2026-11-30,服务端 1.12.5 / Android 1.8.28)
+
+- **来源名称取设备别名**：`deviceRegistry.displayNameFor(did)` 按「别名 > 上报名」返回展示名；`applySpaceAliases` 在 `GET /api/space/messages` 与发送响应里覆盖消息的来源名称。设备管理改名后，历史消息与来源标签立即显示新名称。
+- **Android 解析修复**：`LinNasClient.toSpaceMessage()` 补上 `deviceId / deviceName / platform`，本机消息按 `Prefs.deviceId()` 正确靠右，对端消息靠左；来源标签不再一律显示「其他」。
+- **验证**：`go vet ./...`、`go test ./...`(新增 `TestDeviceRegistryDisplayNameFor`)；`:app:testDebugUnitTest`、`:app:assembleDebug`；`release.ps1 -AndroidOnly` 产出 1.8.28 APK 与 `android-version.json`。
+
+### M36 Web 登录持久化 + 保险箱导入/多选/自动加密 + 进度持久化(2026-11-30,服务端 1.12.6 / Android 1.8.29)
+
+- **Web 登录持久化**：`config_store.go` 默认 `IdleLockMinutes` 改为 10080(7 天)，加载时把旧默认 30 自动迁移并写回；`security.go` 缺省回退与 `settings.go` 上限同步调整；Web `auth.ts` / `SettingsModal.vue` 默认值改为 10080。
+- **保险箱会话**：`vaultSessionTTL` 2h → 24h，`vaultAuthed` / `vaultKeyForToken` 滑动续期；Android `VaultSession` 去掉 5 分钟窗口，改为「进程存活 + 未登出 + 未升级」即保持解锁；`LinNasApp` 检测 versionCode 变化后清会话，`doLogout` 清会话与已存密码。
+- **锁定态不挡操作**：`VaultActivity.withVaultToken` 与 `MainActivity.withVaultToken` 用 `BiometricGate` 保存的密码静默解锁，失败/未保存才弹一次密码框，成功后继续原动作。
+- **导入语义/速度**：`handleVaultImport` 去掉父目录链(`relDir`)，支持目录与多选；Android 走 `async=true`，服务端 `vault_task.go` 后台队列先 `vaultMovePlainIntoVault` 快速搬入(同盘 rename、跨盘带进度复制)，随后 `vaultAutoEncryptPass` 自动改写为 `.lvault`；删除 Android「加密现有文件」入口与 `vaultMigrate` 客户端调用。
+- **任务持久化**：新增 `vaultTaskManager`(DataDir/vault_tasks.json)，导入/导出任务记录条目、字节进度、状态与错误，服务重启后 running 回落 pending 续跑；新增 `GET /api/vault/tasks`、`GET /api/vault/task?id=`；Android `watchVaultTask` 轮询显示进度，重进页面 `syncActiveVaultTasks` 继续显示。
+- **保险箱多选**：Android 长按进入多选(移除长按拖拽)，批量删除/导出/打包下载/下载/移动；导入支持长按文件夹或「当前文件夹」整体导入；文件页「移入保险箱」先选保险箱目录(`showVaultTargetPicker`)。
+- **进度展示与持久化**：新增 `TransferFormat` 统一「5.0 MB / 100.0 MB · 42%」文案；下载列表追加已传/总量；`UploadService` 任务落盘(`upload_tasks_v1`)并在启动时恢复为「已暂停」，可继续续传。
+- **验证**：`go vet ./...`、`go test ./...`(新增 `TestLoadConfigMigratesLegacyIdleLock`、`TestVaultImportAsyncMovesThenEncrypts`、`TestVaultAutoEncryptPlaintext`、`TestVaultSessionSlidingRenewal`)；`npm run test`、`npm run build`；`:app:testDebugUnitTest`、`:app:assembleDebug`；`release.ps1 -Overwrite` 产出服务端 1.12.6 与 Android 1.8.29 APK / `android-version.json`。
+
+### M37 保险箱下载保存到用户下载目录(2026-11-30,Android 1.8.30)
+
+- **下载位置修复**：新增 `DownloadSaver`，保险箱的单文件下载、批量下载、打包下载与「⋯ → 下载」统一保存到「设置里选的下载文件夹(SAF)」；未选择时保存到系统「下载/LinNasPro」(Android 10+ 走 MediaStore，Android 9 及以下有存储权限时写公共下载目录、否则退回 App 外部下载目录并在提示里写明位置)。
+- **原因**：此前保险箱下载写入 `getExternalFilesDir/Download`(App 私有目录)，文件管理器看不到，用户不知道文件去了哪儿。
+- **删除文案**：保险箱单个/批量删除确认框明确「保险箱内容直接永久删除，不会进入回收站」(服务端 `handleVaultDelete` 走 `os.RemoveAll`)。
+- **验证**：`:app:compileDebugKotlin`、`:app:testDebugUnitTest`；`release.ps1 -AndroidOnly` 产出 1.8.30 APK(vc39)与 `android-version.json`。
 

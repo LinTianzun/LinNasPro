@@ -1516,6 +1516,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun doLogout() {
         lifecycleScope.launch {
             try { withContext(Dispatchers.IO) { client.logout() } } catch (_: Exception) { }
+            // 退出登录等于「重新开始」:保险箱会话与自动保存的保险箱密码一并清掉,
+            // 否则下一个登录到同一台服务器的人可以直接进保险箱。
+            val base = ServerConfig.baseUrl
+            VaultSession.lock()
+            if (base.isNotBlank()) {
+                BiometricGate.clearSecret(this@MainActivity, "bio_vault_pw|${base.trimEnd('/')}")
+            }
             ServerConfig.clearSession()
             bindSettings()
             toast("已退出登录")
@@ -1983,75 +1990,160 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     /**
-     * 「移入保险箱」:先确认,再复用已解锁的保险箱会话导入,
-     * 未解锁时只提示先解锁,不自动弹出密码框。
+     * 「移入保险箱」:先选保险箱内的目标文件夹,再确认导入。
+     * 保险箱处于锁定状态时会用已保存的密码静默解锁,没有保存才弹密码框。
      */
-    private fun moveToVault(vp: String) {
-        val sheet = Sheet(this, "移入保险箱", "文件将被加密移动到保险箱,并从当前存储库移除。确认继续?")
-        sheet.primary("确认移入") {
-            sheet.dismiss()
-            val token = VaultSession.token()
-            if (token.isNullOrBlank()) {
-                toast("请先解锁保险箱")
-                return@primary
-            }
-            importToVault(token, vp)
-        }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
-    }
+    private fun moveToVault(vp: String) = startVaultMove(listOf(vp))
 
     private fun confirmBatchVault(files: List<Entry>) {
         if (files.isEmpty()) return
-        val sheet = Sheet(this, "移入保险箱", "将 ${files.size} 个文件加密移入保险箱,并从当前存储库移除。确认继续?")
-        sheet.primary("确认移入") {
-            sheet.dismiss()
-            val token = VaultSession.token()
-            if (token.isNullOrBlank()) {
-                toast("请先解锁保险箱")
-                return@primary
+        startVaultMove(files.map { vpathOf(it) })
+    }
+
+    private fun startVaultMove(vps: List<String>) {
+        if (vps.isEmpty()) return
+        withVaultToken { token ->
+            showVaultTargetPicker(token) { dest ->
+                val sheet = Sheet(
+                    this, "移入保险箱",
+                    "将 ${vps.size} 项移动到保险箱 ${dest.ifBlank { "根目录" }} 并加密,原位置文件会被删除。确认继续?",
+                )
+                sheet.primary("确认移入") {
+                    sheet.dismiss()
+                    importToVault(token, vps, dest)
+                }
+                sheet.tonal("取消") { sheet.dismiss() }
+                sheet.show()
             }
-            importBatchToVault(token, files.map { vpathOf(it) })
+        }
+    }
+
+    /** 有 token 就直接用;否则用保存的密码静默解锁;再不行才弹密码框。 */
+    private fun withVaultToken(action: (String) -> Unit) {
+        val cur = VaultSession.token()
+        if (!cur.isNullOrBlank()) { action(cur); return }
+        val saved = BiometricGate.loadSecret(this, VaultSession.passwordKey())
+        if (!saved.isNullOrBlank()) {
+            lifecycleScope.launch {
+                val tok = try {
+                    withContext(Dispatchers.IO) { client.vaultUnlock(saved) }
+                } catch (_: Exception) { "" }
+                if (tok.isNotBlank()) {
+                    VaultSession.unlock(this@MainActivity, tok)
+                    action(tok)
+                } else {
+                    askVaultPassword(action)
+                }
+            }
+            return
+        }
+        askVaultPassword(action)
+    }
+
+    private fun askVaultPassword(action: (String) -> Unit) {
+        val sheet = Sheet(this, "解锁保险箱", "输入保险箱密码以继续操作。")
+        sheet.input(
+            "保险箱密码",
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        )
+        sheet.primary("解锁") {
+            val pw = sheet.inputView(0)?.text?.toString().orEmpty()
+            if (pw.isBlank()) { sheet.inputView(0)?.error = "请输入密码"; return@primary }
+            lifecycleScope.launch {
+                val tok = try {
+                    withContext(Dispatchers.IO) { client.vaultUnlock(pw) }
+                } catch (e: Exception) {
+                    toast("解锁失败: ${e.message}")
+                    return@launch
+                }
+                if (tok.isBlank()) { toast("密码不正确"); return@launch }
+                VaultSession.unlock(this@MainActivity, tok)
+                if (BiometricGate.isEnabled(this@MainActivity)) {
+                    BiometricGate.saveSecret(this@MainActivity, VaultSession.passwordKey(), pw)
+                }
+                sheet.dismiss()
+                action(tok)
+            }
         }
         sheet.tonal("取消") { sheet.dismiss() }
         sheet.show()
     }
 
-    private fun importBatchToVault(token: String, vps: List<String>) {
+    /** 保险箱内目录选择器(只列文件夹),返回相对保险箱根的路径。 */
+    private fun showVaultTargetPicker(token: String, onPick: (String) -> Unit) {
+        var current = ""
+        val sheet = Sheet(this, "选择保险箱文件夹", "移入后文件会加密保存在这里")
+        val area = sheet.customArea()
+        val crumb = TextView(this).apply {
+            setTextColor(ThemeColors.textDim(this@MainActivity)); textSize = 12f
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = androidx.core.widget.NestedScrollView(this).apply { addView(box) }
+        area.addView(crumb)
+        area.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(320)))
+
+        fun row(label: String, onClick: () -> Unit) {
+            val tv = TextView(this).apply {
+                text = label
+                setTextColor(ThemeColors.text(this@MainActivity))
+                textSize = 14f
+                setPadding(dp(8), dp(14), dp(8), dp(14))
+                setOnClickListener { onClick() }
+            }
+            box.addView(tv)
+        }
+        fun load(path: String) {
+            current = path
+            crumb.text = "位置: " + path.ifEmpty { "保险箱根目录" }
+            box.removeAllViews()
+            if (path.isNotEmpty()) {
+                row(".. 返回上级") { load(if (path.count { it == '/' } <= 0) "" else path.substringBeforeLast('/')) }
+            }
+            lifecycleScope.launch {
+                val entries = try { withContext(Dispatchers.IO) { client.vaultList(token, path) } } catch (_: Exception) { emptyList() }
+                entries.filter { it.isDir }.forEach { e ->
+                    val child = if (path.isBlank()) e.name else path.trimEnd('/') + "/" + e.name
+                    row("📁 " + e.name) { load(child) }
+                }
+            }
+        }
+        sheet.primary("导入到这里") {
+            sheet.dismiss()
+            onPick(current)
+        }
+        sheet.tonal("取消") { sheet.dismiss() }
+        load("")
+        sheet.show()
+    }
+
+    private fun importToVault(token: String, vps: List<String>, dest: String) {
         lifecycleScope.launch {
             try {
-                val resp = withContext(Dispatchers.IO) { client.vaultImport(token, vps, "") }
-                val count = resp.optInt("count", 0)
-                val errors = resp.optJSONArray("errors")
-                val fail = errors?.length() ?: 0
-                if (count == 0 && fail > 0) {
-                    toast("移入失败: ${errors?.optString(0).orEmpty().ifBlank { "未知错误" }}")
-                    return@launch
-                }
-                toast(if (fail > 0) "已移入 $count 个,失败 $fail 个" else "已移入 $count 个文件到保险箱")
+                val resp = withContext(Dispatchers.IO) { client.vaultImportAsync(token, vps, dest) }
+                val taskId = resp.optString("taskId")
+                val count = resp.optInt("count", vps.size)
+                toast("已加入保险箱导入队列($count 项),后台加密中")
                 exitSelection()
                 loadDir()
+                if (taskId.isNotBlank()) pollVaultTask(token, taskId)
             } catch (e: Exception) {
                 toast("移入失败: ${e.message}")
             }
         }
     }
 
-    private fun importToVault(token: String, vp: String) {
-        lifecycleScope.launch {
-            try {
-                val resp = withContext(Dispatchers.IO) { client.vaultImport(token, listOf(vp), "") }
-                val errors = resp.optJSONArray("errors")
-                if (!resp.optBoolean("ok", true) || (errors != null && errors.length() > 0)) {
-                    val reason = errors?.optString(0).orEmpty().ifBlank { "未知错误" }
-                    toast("移入失败: $reason")
-                    return@launch
-                }
-                toast("已移入保险箱")
+    /** 轮询后台任务,完成/失败时给一条结果提示(导入/加密在服务端继续,不随页面退出中断)。 */
+    private suspend fun pollVaultTask(token: String, taskId: String) {
+        while (true) {
+            val t = try { withContext(Dispatchers.IO) { client.vaultTask(token, taskId) } } catch (_: Exception) { return }
+            val state = t.optString("state")
+            if (state == "done" || state == "failed") {
+                val fail = t.optJSONArray("errors")?.length() ?: 0
+                toast(if (fail > 0) "保险箱导入完成,其中 $fail 项失败" else "保险箱导入完成")
                 loadDir()
-            } catch (e: Exception) {
-                toast("移入失败: ${e.message}")
+                return
             }
+            kotlinx.coroutines.delay(800)
         }
     }
 

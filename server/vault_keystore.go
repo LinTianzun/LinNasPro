@@ -182,7 +182,26 @@ func vaultKeyForToken(tok string) ([]byte, bool) {
 		delete(vault.sessions, tok)
 		return nil, false
 	}
+	// 滑动续期:活跃使用期间不断延长会话,避免长时间操作中途掉锁。
+	vault.sessions[tok] = time.Now().Add(vaultSessionTTL).Unix()
 	return append([]byte(nil), key...), true
+}
+
+// vaultAnyKey 取任意一个仍有效的解锁会话的主密钥副本。
+// 供「无请求上下文」的后台任务(自动加密 / 导入导出队列)使用。
+func vaultAnyKey() ([]byte, bool) {
+	now := time.Now().Unix()
+	vault.mu.Lock()
+	defer vault.mu.Unlock()
+	for tok, exp := range vault.sessions {
+		if exp < now {
+			continue
+		}
+		if key, ok := vault.keys[tok]; ok && len(key) == 32 {
+			return append([]byte(nil), key...), true
+		}
+	}
+	return nil, false
 }
 
 // dropVaultSession 使单个解锁会话失效并清除其密钥。
