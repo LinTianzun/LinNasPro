@@ -213,6 +213,7 @@ func (s *Server) buildOverview(r *http.Request) overviewResp {
 	now := time.Now()
 	alerts := buildOverviewAlerts(resp.Libs, resp.Index, now, s.cfg.IndexRefreshSeconds,
 		s.cfg.SpaceWarnPercent, s.cfg.SpaceCriticalPercent)
+	alerts = append(alerts, s.backupAlerts()...)
 	alerts = append(alerts, s.diskHealthAlerts()...)
 	if len(alerts) > overviewMaxAlerts {
 		alerts = alerts[:overviewMaxAlerts]

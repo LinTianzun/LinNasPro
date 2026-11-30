@@ -53,6 +53,8 @@ type Server struct {
 	vaultEncryptOnce sync.Once
 	// zipJobs 保存 ZIP 解压后台任务(进度 / 取消 / 结果)。
 	zipJobs *zipJobManager
+	// backup 保存异地备份历史与单飞状态(DataDir/backup_history.json)。
+	backup *backupManager
 	// space 保存对话空间的消息与附件索引(DataDir/space.db)。
 	// 首次访问时才打开,避免只用文件功能的测试也创建/占用数据库文件。
 	space     *spaceStore
@@ -80,6 +82,7 @@ func NewServer(cfg *Config) *Server {
 		playback:       newPlaybackStore(cfg.DataDir),
 		collections:    newCollectionStore(cfg.DataDir),
 		backupPrefs:    newBackupPrefsStore(cfg.DataDir),
+		backup:         newBackupManager(cfg.DataDir),
 		zipJobs:        newZipJobManager(),
 		vaultTasks:     newVaultTaskManager(cfg.DataDir),
 		vaultEncryptCh: make(chan struct{}, 1),

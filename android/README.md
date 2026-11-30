@@ -7,7 +7,7 @@ LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善�
 - 版本名：**1.8.31**
 - `versionCode`：**40**
 - 最低系统：Android 7.0（API 24）
-- 对齐服务端 **v1.12.6**
+- 对齐服务端 **v1.13.0**
 - 包名：`com.linnaspro.app`（由 `com.linnas.app` 改名，升级需卸载重装）
 - 当前分发包：[`release/linNasPro-1.8.31-debug.apk`](../release/linNasPro-1.8.31-debug.apk)
 

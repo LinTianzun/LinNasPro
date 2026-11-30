@@ -29,6 +29,8 @@ func LoadConfig(dataDir string) (*Config, error) {
 		SpaceQuotaMB:         defaultSpaceQuotaMB,
 		SpaceMaxFileMB:       defaultSpaceMaxFileMB,
 		SpaceRetentionDays:   0,
+		BackupIntervalHours:  defaultBackupIntervalHours,
+		BackupKeep:           defaultBackupKeep,
 	}
 	raw, err := os.ReadFile(filepath.Join(dataDir, configFileName))
 	if errors.Is(err, os.ErrNotExist) {
@@ -58,6 +60,12 @@ func LoadConfig(dataDir string) (*Config, error) {
 	}
 	if cfg.SpaceCriticalPercent <= 0 {
 		cfg.SpaceCriticalPercent = defaultSpaceCriticalPercent
+	}
+	if cfg.BackupIntervalHours <= 0 {
+		cfg.BackupIntervalHours = defaultBackupIntervalHours
+	}
+	if cfg.BackupKeep <= 0 {
+		cfg.BackupKeep = defaultBackupKeep
 	}
 	return cfg, nil
 }

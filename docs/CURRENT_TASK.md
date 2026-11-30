@@ -24,6 +24,7 @@
 
 ## 最近完成
 
+- 2026-11-30 **M39 自动异地备份**：新增服务端备份引擎（状态清单 + `VACUUM INTO` 快照 + tar.gz + 可选 AES-256-GCM），支持本机 / 外置盘 / UNC 目标、定时调度、保留轮换、失败告警与历史；Web 设置新增「异地备份」页签（立即备份 / 恢复演练），并提供 `-restore-backup` 离线恢复。服务端 1.13.0、Web 1.6.0，内嵌 UI 已重建。
 - 2026-11-30 **M38 对话空间 P0**：`space.db` / WAL/SHM / `space/files/**` 纳入备份恢复；按账号与设备持久化已读游标，Web / Android 显示未读角标；新增账号配额、单文件上限、保留期、用量统计和当前账号确认清理。Web 设置新增「对话空间」页签，Android 对话页新增「管理」。Android 1.8.31（vc40）APK 与更新清单已产出；Go / Web / Android 测试和构建通过。
 - 2026-11-30 **文档对齐**：按当前版本（服务端 1.12.6 / Web 1.5.1 / Android 1.8.30 vc39）更新 README、ARCHITECTURE、DATA_BACKUP、COEXISTENCE、CURRENT_TASK、TASK_HISTORY、ROADMAP_BACKLOG、FEATURE_ROADMAP、WEB/ANDROID 现代化规划与各子项目 README；对话空间补齐「现状与后续演进」。
 - 2026-11-30 **M37 Android 1.8.30**：保险箱单文件 / 批量 / 打包 / 菜单下载统一保存到设置选择的 SAF 下载目录，未选择时存系统「下载/LinNasPro」；删除确认明确永久删除不进回收站。

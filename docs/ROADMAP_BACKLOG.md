@@ -1,6 +1,6 @@
 # LinNasPro 路线图与任务清单（ROADMAP BACKLOG）
 
-> 更新：2026-11-30 ｜ 基线：Windows 服务端 **1.12.6** / Android **1.8.31**（versionCode 40） / Web **1.5.1**
+> 更新：2026-11-30 ｜ 基线：Windows 服务端 **1.13.0** / Android **1.8.31**（versionCode 40） / Web **1.6.0**
 > 本文件把「还能做什么」整理成可执行任务：优先级、最小可交付、验收标准、涉及文件、依赖与建议排期。
 > 方向性构想见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)；已完成历史见 [PLAN.md](../PLAN.md) 与 [TASK_HISTORY.md](TASK_HISTORY.md)；当前状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。
 
@@ -15,7 +15,7 @@
 
 | 项 | 现状 |
 |---|---|
-| 服务端 | 1.12.6（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI（Vue 3 1.5.1）、纯 Go SQLite |
+| 服务端 | 1.13.0（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI（Vue 3 1.6.0）、纯 Go SQLite |
 | Android | 1.8.31 / versionCode 40（`android/app/build.gradle.kts`），debug 签名（已配置 release 签名，见 `android/keystore.properties`） |
 | Web | 1.5.1（Vue 3 版，已切换为内嵌 UI） |
 | 测试 | Go 56 个 `*_test.go`；Android JVM 单测 105+（含状态机与 Compose 主题映射）、3 个仪器测试；Web Vitest 95 例 / 15 个测试文件 |
@@ -35,7 +35,7 @@
 | BL-013 | P1 | 跨设备播放进度 | S | 已完成 |
 | BL-014 | P1 | 内容搜索与自动整理 | L | 已完成（批次 3、批次 4 均交付） |
 | BL-015 | P1 | 存储空间分析增强 | M | 已完成（M15 批次 1/2） |
-| BL-016 | P1 | 自动化异地备份 | M–L | 待办 |
+| BL-016 | P1 | 自动化异地备份 | M–L | 已完成（M39，服务端 1.13.0 / Web 1.6.0） |
 | BL-017 | P1 | 分享能力增强 | S–M | 已完成 |
 | BL-018 | P2 | 通知与首次启动向导 | M | 待办 |
 | BL-020 | P2 | 测试补齐 | M | 待办（部分完成） |
@@ -138,11 +138,12 @@
 - **涉及**：`server/{trend,patrol,disk_health,alerts}.go`、`housekeeping.go`、Web UI。
 - **依赖**：无。
 
-### BL-016 自动化异地备份
+### BL-016 自动化异地备份（已完成，M39）
 
-- **最小可交付**：在 `scripts/backup-data.ps1` 基础上做定时 / 增量 / 加密（如 age/gpg 或应用层 AES）、保留策略、失败告警、恢复演练脚本。
-- **验收标准**：定时任务成功 / 失败可观测；备份可校验并成功恢复；保留「成功 ≠ 可恢复」的演练记录。
-- **涉及**：`scripts/`、`server` 配置、`docs/DATA_BACKUP.md`。
+- **已交付**：服务端内置定时备份（默认 24 小时）、`VACUUM INTO` 一致快照、tar.gz + 可选 AES-256-GCM 加密、本机 / 外置盘 / UNC 目标、保留份数轮换、失败告警与历史、Web 设置页（立即备份 / 恢复演练）、`-restore-backup` 离线恢复命令。
+- **范围**：仅应用状态；媒体文件与保险箱实际文件仍需另行备份（见 `DATA_BACKUP.md`）。
+- **验收标准**：定时任务成功 / 失败可观测；归档可通过恢复演练校验并可离线解压恢复；范围与安全提示已写入文档。（已满足）
+- **涉及**：`server/{backup,backup_restore}.go`、`server/settings.go`、`web/src/components/settings/SettingsModal.vue`、`docs/DATA_BACKUP.md`。
 - **依赖**：BL-021。
 
 ### BL-017 分享能力增强
@@ -213,7 +214,7 @@
 | Sprint 5 | BL-011 ZIP 预览 / 解压、BL-015 存储分析增强（已完成） | 1–2 周 |
 | Sprint 6 | BL-021 可观测性（已完成）、BL-022 性能（部分完成）、BL-023 安全（部分完成） | 1–2 周 |
 | Sprint 7 | 对话空间 P0（已完成：备份 / 按设备未读 / 配额与清理）；BL-018 通知 / 向导；BL-024 / BL-025 | 1–2 周 |
-| 持续 | BL-012 上传收集箱、BL-016 异地备份、BL-014 已完成、BL-020 性能基线 | 按需 |
+| 持续 | BL-012 上传收集箱、BL-020 测试补齐与性能基线；BL-016 已完成 | 按需 |
 
 ## 7. 暂不做 / 明确排除
 
@@ -231,6 +232,7 @@
 
 ## 9. 变更记录
 
+- 2026-11-30：BL-016 自动异地备份完成（服务端定时归档、AES-256-GCM、保留轮换、失败告警、恢复演练与离线恢复）；基线同步服务端 1.13.0 / Web 1.6.0。
 - 2026-11-30：BL-010 对话空间 P0 完成（备份恢复、按设备未读角标、配额 / 单文件上限 / 保留期、用量与账号内清理）；基线同步 Android 1.8.31（vc40），Web 当前为 95 例 Vitest。
 - 2026-11-27：BL-017 分享增强完成（下载次数上限 / 单次链接 / 批量撤销 / 访问统计），BL-013 跨设备播放进度完成；服务端升至 1.8.5，基线同步 Android 1.8.12（vc21）。
 - 2026-11-27：同步基线到服务端 1.8.4 / Android 1.8.11（vc20）；BL-015 标记为已完成（M15 批次 1/2）；测试数字更新为 Go 26 / Android 4+3；BL-020/022/023/025 标注「部分完成」；其余待办保持不变。

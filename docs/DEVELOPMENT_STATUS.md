@@ -8,7 +8,7 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.12.6 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.13.0 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.31（versionCode 40，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 1.5.1（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
@@ -30,6 +30,7 @@
 
 ## 最近改动
 
+- 2026-11-30 **自动异地备份（M39，服务端 1.13.0 / Web 1.6.0）**：新增服务端备份引擎，按状态清单收集应用数据并用 `VACUUM INTO` 打快照，打包为 tar.gz 后可选 AES-256-GCM 分块加密，写入本机 / 外置盘 / UNC 共享；每 5 分钟调度检查、默认 24 小时间隔、按保留份数轮换，失败进入总览告警并记录 `backup_history.json`。新增管理员接口 `GET /api/system/backup/status`、`POST /api/system/backup/run`、`POST /api/system/backup/verify`；Web 设置新增「异地备份」页签（目标 / 间隔 / 保留 / 口令 / 立即备份 / 恢复演练），并提供 `-restore-backup` 离线恢复命令。验证：Go 全量测试与 vet、Web 95 例 Vitest 与 `npm run build`、`build:embed` 及服务端重建均通过。
 - 2026-11-30 **对话空间 P0（M38：备份 / 未读 / 容量治理）**：`space.db`、WAL/SHM 与 `space/files/**` 纳入状态清单及备份恢复自测；新增按账号 / 设备已读游标、`/api/space/status|read|cleanup`，Web 与 Android 前台未读角标；默认每账号附件配额 10240 MiB、单文件 5120 MiB、保留期 0 天，初始化 / 逐块 / 完成上传均校验且覆盖未知大小；Web 设置与 Android「管理」提供用量、策略和当前账号确认清理。验证：备份恢复脚本、Go 全量测试 / vet / 构建、Web 95 例与两种构建、Android 单测 / APK 构建及 1.8.31（vc40）发布脚本全部通过。
 - 2026-11-30 **Android 1.8.30（M37：保险箱下载位置）**：新增 `DownloadSaver`，保险箱单文件 / 批量 / 打包 / 「⋯ → 下载」统一保存到设置里选择的下载文件夹（SAF），未选择时存到系统「下载/LinNasPro」（Android 10+ MediaStore；低版本有存储权限写公共目录，否则退回 App 外部下载目录并在提示中写明位置）；不再落到 `Android/data/...` 私有目录。删除确认框补充「保险箱内容永久删除、不进回收站」。验证：`:app:compileDebugKotlin`、`:app:testDebugUnitTest` 通过，`release.ps1 -AndroidOnly` 产出 1.8.30 APK（vc39）。
 - 2026-11-29 **Web 1.5.0（存储空间页完善）**：7 个页签共用工具栏（存储库筛选 / 刷新 / 导出 CSV）并把筛选偏好写入 localStorage；概览改为「库卡 + 使用率条 + `···` 菜单 + 同高添加卡」，磁盘健康摘要限 2 行；趋势支持容量 / 文件数切换、按库图例与悬停数值（新增 `charts.ts:multiAreaChart` + 4 例单测）；大文件支持最小大小 / 类型 / 排序与批量移入回收站（二次确认）、分页；重复文件支持最小大小与排除目录、扫描进度、组内「保留」+ 一键勾选其余；巡检结果可定位 / 下载并展示历史；自动整理支持规则试运行命中数、全部启用 / 停用、作业分页与撤销确认；表格窄屏转卡片。服务端 `/api/storage/large` 增 `kind/minSizeMB/sort/order/offset` 与 `total/totalSize`，重复扫描接受 `exclude` 目录前缀（`analysis_test.go` 增筛选分页用例）；Web 新增 `lib/csv.ts`（3 例）。验证：Vitest 78 例、`npm run build`、`go test ./...`、`build:embed`、`go build` 全绿。

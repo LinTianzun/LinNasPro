@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 系统设置弹窗:服务器名称 / 访问口令 / 安全与清理 / 告警阈值 / 网络唤醒 / 维护 / 系统信息。
 // 用户管理(admin)在此内嵌为独立页签。
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnInput from '@/components/ui/LnInput.vue'
@@ -15,6 +15,10 @@ import { toast } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { cleanupSpace, getSpaceStatus, type SpaceStatus } from '@/api/modules/space'
+import {
+  getBackupStatus, runBackup, verifyBackup,
+  type BackupStatus, type BackupVerifyResult,
+} from '@/api/modules/backup'
 import { fmtSize } from '@/lib/format'
 import { SIZE_META, useUiStore, type UiSize } from '@/stores/ui'
 
@@ -24,7 +28,7 @@ const emit = defineEmits<{ 'update:open': [v: boolean] }>()
 const auth = useAuthStore()
 const app = useAppStore()
 const ui = useUiStore()
-const TABS = ['常规', '网络唤醒', '对话空间', '维护', '系统信息', ...(auth.isAdmin ? (['用户'] as const) : [])]
+const TABS = ['常规', '网络唤醒', '对话空间', '异地备份', '维护', '系统信息', ...(auth.isAdmin ? (['用户'] as const) : [])]
 const tab = ref<(typeof TABS)[number]>('常规')
 
 const info = ref<SettingsInfo | null>(null)
@@ -42,6 +46,18 @@ const spaceRetentionDays = ref(0)
 const spaceState = ref<SpaceStatus | null>(null)
 const spaceCleaning = ref(false)
 const saving = ref(false)
+
+const backupEnabled = ref(false)
+const backupTarget = ref('')
+const backupIntervalHours = ref(24)
+const backupKeep = ref(7)
+const backupPassword = ref('')
+const clearBackupPassword = ref(false)
+const backupState = ref<BackupStatus | null>(null)
+const backupRunning = ref(false)
+const backupVerifying = ref(false)
+const verifyReport = ref<BackupVerifyResult | null>(null)
+let backupPoll: number | null = null
 
 const hosts = ref<WolHost[]>([])
 const wolName = ref('')
@@ -65,10 +81,23 @@ watch(
       spaceQuotaMB.value = s.spaceQuotaMB ?? 10240
       spaceMaxFileMB.value = s.spaceMaxFileMB ?? 5120
       spaceRetentionDays.value = s.spaceRetentionDays ?? 0
+      backupEnabled.value = s.backupEnabled ?? false
+      backupTarget.value = s.backupTarget ?? ''
+      backupIntervalHours.value = s.backupIntervalHours ?? 24
+      backupKeep.value = s.backupKeep ?? 7
+      backupPassword.value = ''
+      clearBackupPassword.value = false
+      verifyReport.value = null
       token.value = ''
-      const [w, space] = await Promise.all([wolList(), getSpaceStatus().catch(() => null)])
+      const [w, space, backup] = await Promise.all([
+        wolList(),
+        getSpaceStatus().catch(() => null),
+        getBackupStatus().catch(() => null),
+      ])
       hosts.value = w.hosts
       spaceState.value = space
+      backupState.value = backup
+      backupRunning.value = backup?.running ?? false
     } catch (e) {
       toast(e instanceof Error ? e.message : '读取设置失败', 'err')
     }
@@ -87,6 +116,12 @@ const dirty = computed(() =>
     spaceQuotaMB.value !== (info.value.spaceQuotaMB ?? 10240) ||
     spaceMaxFileMB.value !== (info.value.spaceMaxFileMB ?? 5120) ||
     spaceRetentionDays.value !== (info.value.spaceRetentionDays ?? 0) ||
+    backupEnabled.value !== (info.value.backupEnabled ?? false) ||
+    backupTarget.value !== (info.value.backupTarget ?? '') ||
+    backupIntervalHours.value !== (info.value.backupIntervalHours ?? 24) ||
+    backupKeep.value !== (info.value.backupKeep ?? 7) ||
+    backupPassword.value !== '' ||
+    clearBackupPassword.value ||
     token.value !== ''),
 )
 
@@ -104,13 +139,22 @@ async function save() {
       spaceQuotaMB: spaceQuotaMB.value,
       spaceMaxFileMB: spaceMaxFileMB.value,
       spaceRetentionDays: spaceRetentionDays.value,
+      backupEnabled: backupEnabled.value,
+      backupTarget: backupTarget.value.trim(),
+      backupIntervalHours: backupIntervalHours.value,
+      backupKeep: backupKeep.value,
     }
     if (token.value.trim()) patch.token = token.value.trim()
+    if (backupPassword.value.trim()) patch.backupPassword = backupPassword.value.trim()
+    if (clearBackupPassword.value) patch.clearBackupPassword = true
     await settingsUpdate(patch)
     toast('设置已保存(口令修改立即生效)', 'ok')
     token.value = ''
+    backupPassword.value = ''
+    clearBackupPassword.value = false
     info.value = await settingsInfo()
     spaceState.value = await getSpaceStatus().catch(() => null)
+    backupState.value = await getBackupStatus().catch(() => null)
   } catch (e) {
     toast(e instanceof Error ? e.message : '保存失败', 'err')
   } finally {
@@ -180,6 +224,71 @@ async function cleanupConversation() {
 function setSize(s: UiSize) {
   ui.setSize(s)
 }
+
+function fmtTime(ts: number): string {
+  if (!ts) return '—'
+  return new Date(ts * 1000).toLocaleString()
+}
+
+async function refreshBackupStatus() {
+  try {
+    backupState.value = await getBackupStatus()
+    backupRunning.value = backupState.value.running
+  } catch {
+    // 轮询失败时保留上次状态，下一次继续尝试。
+  }
+}
+
+function stopBackupPoll() {
+  if (backupPoll !== null) {
+    window.clearInterval(backupPoll)
+    backupPoll = null
+  }
+}
+
+function startBackupPoll() {
+  stopBackupPoll()
+  let ticks = 0
+  backupPoll = window.setInterval(async () => {
+    ticks++
+    await refreshBackupStatus()
+    if (!backupRunning.value || ticks > 300) stopBackupPoll()
+  }, 2000)
+}
+
+async function backupNow() {
+  if (backupRunning.value) return
+  try {
+    await runBackup()
+    backupRunning.value = true
+    toast('已开始备份，完成后可在本页查看结果', 'ok')
+    startBackupPoll()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '启动备份失败', 'err')
+  }
+}
+
+async function verifyLatest() {
+  if (backupVerifying.value) return
+  backupVerifying.value = true
+  verifyReport.value = null
+  try {
+    const report = await verifyBackup()
+    verifyReport.value = report
+    toast(report.ok ? `校验通过:${report.files} 个文件` : '校验发现问题，请查看明细', report.ok ? 'ok' : 'err')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '校验失败', 'err')
+  } finally {
+    backupVerifying.value = false
+  }
+}
+
+function clearPassword() {
+  clearBackupPassword.value = true
+  backupPassword.value = ''
+}
+
+onUnmounted(stopBackupPoll)
 </script>
 
 <template>
@@ -287,6 +396,96 @@ function setSize(s: UiSize) {
       </div>
     </div>
 
+    <!-- 异地备份 -->
+    <div v-else-if="tab === '异地备份'" class="set__form">
+      <label class="set__check">
+        <input v-model="backupEnabled" type="checkbox" :disabled="!auth.isAdmin" />
+        <span>启用定时自动备份</span>
+        <span class="set__dim">仅应用状态;媒体与保险箱实际文件需另行备份</span>
+      </label>
+      <LnField label="备份目标目录" hint="本机绝对路径或 UNC 共享,例如 D:\LinNasPro-backups、\\NAS\backup">
+        <LnInput v-model="backupTarget" :disabled="!auth.isAdmin" placeholder="D:\LinNasPro-backups" />
+      </LnField>
+      <div class="set__grid">
+        <LnField label="间隔(小时)" hint="1–168">
+          <LnInput v-model.number="backupIntervalHours" :disabled="!auth.isAdmin" />
+        </LnField>
+        <LnField label="保留份数" hint="1–60,超出后删除最旧归档">
+          <LnInput v-model.number="backupKeep" :disabled="!auth.isAdmin" />
+        </LnField>
+      </div>
+      <LnField
+        :label="backupState?.hasPassword ? '更换加密口令' : '加密口令(可留空)'"
+        hint="AES-256-GCM;留空表示不加密。修改口令不会改变已有归档的加密方式"
+      >
+        <LnInput v-model="backupPassword" type="password" :disabled="!auth.isAdmin" placeholder="留空保持不变" />
+      </LnField>
+      <div v-if="backupState?.hasPassword && auth.isAdmin" class="set__foot">
+        <span class="set__dim">当前归档使用口令加密</span>
+        <LnBtn variant="danger" size="sm" @click="clearPassword">清除口令(后续归档不加密)</LnBtn>
+      </div>
+
+      <template v-if="backupState">
+        <div class="set__kv">
+          <span>最近备份</span>
+          <span>
+            {{ backupState.lastRun ? `${fmtTime(backupState.lastRun.finishedAt)} · ${backupState.lastRun.ok ? '成功' : '失败'}` : '尚未运行' }}
+          </span>
+        </div>
+        <div v-if="backupState.lastRun && !backupState.lastRun.ok" class="set__kv">
+          <span>失败原因</span><span>{{ backupState.lastRun.error }}</span>
+        </div>
+        <div class="set__kv">
+          <span>归档 / 占用</span>
+          <span>{{ backupState.archiveCount }} 份 / {{ fmtSize(backupState.archiveBytes) }}</span>
+        </div>
+        <div class="set__kv">
+          <span>下次计划</span>
+          <span>{{ backupState.nextRunAt ? fmtTime(backupState.nextRunAt) : (backupState.enabled ? '等待首次调度' : '未启用') }}</span>
+        </div>
+      </template>
+
+      <div v-if="verifyReport" class="set__report">
+        <div class="set__kv"><span>恢复演练</span><span>{{ verifyReport.ok ? '通过' : '发现问题' }}</span></div>
+        <div class="set__kv"><span>归档</span><span>{{ verifyReport.file }}</span></div>
+        <div class="set__kv">
+          <span>文件 / 大小</span>
+          <span>{{ verifyReport.files }} 个 / {{ fmtSize(verifyReport.bytes) }}</span>
+        </div>
+        <ul v-if="verifyReport.mismatches.length" class="set__mismatch">
+          <li v-for="m in verifyReport.mismatches" :key="m">{{ m }}</li>
+        </ul>
+      </div>
+
+      <div class="set__foot">
+        <span class="set__dim">{{ backupRunning ? '备份进行中…' : '恢复演练只解密校验,不覆盖当前数据' }}</span>
+        <LnBtn
+          v-if="auth.isAdmin"
+          variant="tonal"
+          size="sm"
+          :loading="backupVerifying"
+          :disabled="!backupState || backupState.archiveCount === 0"
+          @click="verifyLatest"
+        >
+          恢复演练
+        </LnBtn>
+        <LnBtn
+          v-if="auth.isAdmin"
+          variant="primary"
+          size="sm"
+          :loading="backupRunning"
+          :disabled="backupRunning || !backupTarget.trim()"
+          @click="backupNow"
+        >
+          立即备份
+        </LnBtn>
+      </div>
+      <div class="set__foot">
+        <span class="set__dim">建议放在与数据盘不同的物理磁盘;保存后生效</span>
+        <LnBtn v-if="auth.isAdmin" variant="primary" size="sm" :loading="saving" :disabled="!dirty" @click="save">保存策略</LnBtn>
+      </div>
+    </div>
+
     <!-- 维护 -->
     <div v-else-if="tab === '维护'" class="set__form">
       <p class="set__dim">立即执行一次维护:按保留天数清理回收站、淘汰超出上限的转码缓存、清理过期保险箱会话。</p>
@@ -373,4 +572,29 @@ function setSize(s: UiSize) {
 .set__wol-name { flex: 1; font-size: var(--fs-sm); }
 .set__wol-mac { font-size: var(--fs-caption); color: var(--l-text-dim); font-family: monospace; }
 .set__users { min-height: 300px; }
+
+.set__check {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  flex-wrap: wrap;
+}
+.set__check input { width: 16px; height: 16px; accent-color: var(--l-primary); }
+.set__report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  border: 1px solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+}
+.set__mismatch {
+  margin: 0;
+  padding-left: var(--sp-4);
+  font-size: var(--fs-caption);
+  color: var(--l-danger, #e5534b);
+  word-break: break-all;
+}
 </style>

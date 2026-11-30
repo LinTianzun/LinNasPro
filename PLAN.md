@@ -2,7 +2,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-30）：Windows 服务端 **1.12.6**；Android 客户端 **1.8.31**（`versionCode` 40）；Web 管理端 **1.5.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-30）：Windows 服务端 **1.13.0**；Android 客户端 **1.8.31**（`versionCode` 40）；Web 管理端 **1.6.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -710,6 +710,14 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **保险箱多选**：Android 长按进入多选(移除长按拖拽)，批量删除/导出/打包下载/下载/移动；导入支持长按文件夹或「当前文件夹」整体导入；文件页「移入保险箱」先选保险箱目录(`showVaultTargetPicker`)。
 - **进度展示与持久化**：新增 `TransferFormat` 统一「5.0 MB / 100.0 MB · 42%」文案；下载列表追加已传/总量；`UploadService` 任务落盘(`upload_tasks_v1`)并在启动时恢复为「已暂停」，可继续续传。
 - **验证**：`go vet ./...`、`go test ./...`(新增 `TestLoadConfigMigratesLegacyIdleLock`、`TestVaultImportAsyncMovesThenEncrypts`、`TestVaultAutoEncryptPlaintext`、`TestVaultSessionSlidingRenewal`)；`npm run test`、`npm run build`；`:app:testDebugUnitTest`、`:app:assembleDebug`；`release.ps1 -Overwrite` 产出服务端 1.12.6 与 Android 1.8.29 APK / `android-version.json`。
+
+### M39 自动异地备份(2026-11-30,服务端 1.13.0 / Web 1.6.0)
+
+- **备份引擎**：`server/backup.go` 按状态清单收集应用数据，SQLite 经 `VACUUM INTO` 生成一致快照，打成 tar.gz 后按固定头 + 分块 AES-256-GCM 写入目标目录；无口令时写未加密归档。归档先写 `.part` 再原子改名，失败清理半成品。
+- **调度与轮换**：服务端每 5 分钟检查一次，启用且到达间隔（默认 24 小时）时自动执行；失败后 30 分钟再试。按保留份数（默认 7）删除最旧归档，历史记录写入 `backup_history.json`。
+- **告警与接口**：新增 `GET /api/system/backup/status`、`POST /api/system/backup/run`、`POST /api/system/backup/verify`（仅管理员）；失败或缺少目标目录进入总览告警。Web 设置新增「异地备份」页签，支持目标目录（绝对路径 / UNC）、间隔、保留份数、加密口令、立即备份与恢复演练。
+- **离线恢复**：`-restore-backup` 命令解密并校验归档后解压到新目录（不会覆盖运行中的数据目录），校验失败自动清理。
+- **验证**：新增 `backup_test.go` 覆盖加解密往返、错误口令、保留轮换、目标目录校验、告警与恢复；`go test ./... -count=1`、`go vet ./...`、Web 95 例 Vitest、`npm run build` / `build:embed` 通过，`go build` 已内嵌新 UI。范围与安全说明见 [DATA_BACKUP.md](DATA_BACKUP.md)。
 
 ### M38 对话空间备份、按设备未读与容量治理(2026-11-30,服务端 1.12.6 / Web 1.5.1 / Android 1.8.31)
 

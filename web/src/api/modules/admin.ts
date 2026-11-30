@@ -25,6 +25,11 @@ export interface SettingsInfo {
   spaceQuotaMB?: number
   spaceMaxFileMB?: number
   spaceRetentionDays?: number
+  backupEnabled?: boolean
+  backupTarget?: string
+  backupIntervalHours?: number
+  backupKeep?: number
+  backupPasswordSet?: boolean
   index: { scanning?: boolean; lastScan?: number; fileCount?: number; stats?: Record<string, unknown> } | null
   vaultExists?: boolean
 }

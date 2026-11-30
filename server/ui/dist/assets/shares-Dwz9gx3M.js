@@ -1,1 +1,0 @@
-import{P as s}from"./index-DvEqDg2f.js";function r(){return s("/api/shares")}function t(e){return s("/api/shares",{method:"POST",body:e})}function n(e){return s(`/api/shares?id=${encodeURIComponent(e)}`,{method:"DELETE"})}function o(e){return s(`/api/shares?ids=${e.map(encodeURIComponent).join(",")}`,{method:"DELETE"})}export{r as a,n as b,o as c,t as s};

@@ -66,6 +66,10 @@ func init() {
 }
 
 func main() {
+	// -restore-backup <file> 进入离线恢复模式:解压并校验归档后退出,不启动服务。
+	if runRestoreCommand(os.Args[1:]) {
+		return
+	}
 	// -no-browser disables auto-opening the admin page on start.
 	// -tray runs the server with a system tray icon (no console window).
 	openBrowser := true
@@ -270,6 +274,8 @@ func main() {
 	srv.startDiscovery()
 	// 后台维护:回收站自动清理 + 转码缓存淘汰 + 过期保险箱会话清理
 	srv.startHousekeeping()
+	// 异地备份:启用后按间隔自动生成加密归档并轮换旧备份。
+	srv.startBackupScheduler()
 	// 保险箱后台队列与自动加密:重启后续跑未完成的导入/导出,并把明文补成加密容器。
 	srv.vaultTasks.start(srv)
 	srv.kickVaultAutoEncrypt()

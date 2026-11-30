@@ -201,6 +201,10 @@ var apiRoutes = []apiRoute{
 	// 相册备份偏好(按账号):目录 + 已备份指纹,重装 App 后可恢复,避免目录变化 / 重复备份
 	{http.MethodGet, "/api/backup/prefs", accessUser, (*Server).handleBackupPrefsGet},
 	{http.MethodPost, "/api/backup/prefs", accessUser, (*Server).handleBackupPrefsSet},
+	// 异地备份(系统级):状态、立即备份与恢复演练都仅管理员可访问。
+	{http.MethodGet, "/api/system/backup/status", accessAdmin, (*Server).handleBackupStatus},
+	{http.MethodPost, "/api/system/backup/run", accessAdmin, (*Server).handleBackupRun},
+	{http.MethodPost, "/api/system/backup/verify", accessAdmin, (*Server).handleBackupVerify},
 
 	// Wake-on-LAN 网络唤醒:查询任意登录角色,增删/发送仅管理员
 	{http.MethodGet, "/api/wol", accessUser, (*Server).handleWolList},
