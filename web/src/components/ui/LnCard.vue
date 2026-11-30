@@ -14,6 +14,7 @@ withDefaults(defineProps<{ pad?: boolean }>(), { pad: true })
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow);
 }
 .ln-card--pad { padding: var(--sp-4); }
 </style>

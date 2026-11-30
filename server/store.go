@@ -1,12 +1,18 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path"
 	"path/filepath"
 	"sort"
 	"strings"
 )
+
+// copyTempPrefix 是移动/复制过程中使用的隐藏临时目标前缀。
+// 以它开头的条目不会出现在浏览、搜索、索引与打包下载里;正常路径会在成功后改名,
+// 只有进程崩溃才可能留下残留(可安全删除)。
+const copyTempPrefix = ".linnas-tmp-"
 
 var (
 	errBadPath   = pathError{"非法路径"}
@@ -49,7 +55,67 @@ func (c *Config) Resolve(vpath string) (*Library, string, error) {
 	if !withinRoot(lib.Path, abs) {
 		return nil, "", errBadPath
 	}
+	// 词法边界只能挡住 ../;存储库内的符号链接 / Windows junction 仍可能指向库外,
+	// 因此再解析一次真实路径并复核根目录。返回的仍是词法路径,调用方行为不变。
+	if err := verifyRealPath(lib.Path, abs); err != nil {
+		return nil, "", err
+	}
 	return lib, abs, nil
+}
+
+// verifyRealPath 解析符号链接 / Windows junction 后,确认 abs 的真实位置仍在 root 内。
+// 库根不存在时放行(后续 Stat 会返回不存在),避免把「存储库暂时离线」误判为非法路径。
+func verifyRealPath(root, abs string) error {
+	rootReal, err := finalPath(filepath.Clean(root))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return errBadPath
+	}
+	rel, err := filepath.Rel(filepath.Clean(root), abs)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return errBadPath
+	}
+	real, err := resolveRealPath(rootReal, filepath.Join(rootReal, rel))
+	if err != nil {
+		return errBadPath
+	}
+	if !withinRoot(rootReal, real) {
+		return errBadPath
+	}
+	return nil
+}
+
+// resolveRealPath 解析 abs 的真实路径;路径尾部尚不存在时,解析最近的已存在父目录后拼回缺失部分。
+// root 用于限制向上查找的范围,任何越界或遇到不可解析的组件都返回错误。
+func resolveRealPath(root, abs string) (string, error) {
+	abs = filepath.Clean(abs)
+	current := abs
+	var missing []string
+	for {
+		real, err := finalPath(current)
+		if err == nil {
+			for i := len(missing) - 1; i >= 0; i-- {
+				real = filepath.Join(real, missing[i])
+			}
+			return filepath.Clean(real), nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		if _, lstatErr := os.Lstat(current); lstatErr == nil {
+			return "", os.ErrPermission
+		} else if !errors.Is(lstatErr, os.ErrNotExist) {
+			return "", lstatErr
+		}
+		parent := filepath.Dir(current)
+		if parent == current || !withinRoot(root, parent) {
+			return "", os.ErrPermission
+		}
+		missing = append(missing, filepath.Base(current))
+		current = parent
+	}
 }
 
 // VirtualPath builds the virtual path for an absolute path inside lib.
@@ -212,6 +278,10 @@ func isSystemHiddenEntry(name string, isDir bool) bool {
 	ln := strings.ToLower(strings.TrimSpace(name))
 	if ln == "" {
 		return false
+	}
+	// 移动/复制的隐藏临时目标(见 copyTempPrefix),不属于用户数据。
+	if strings.HasPrefix(ln, copyTempPrefix) {
+		return true
 	}
 	if isDir && strings.HasPrefix(ln, ".linnasvault") {
 		return true

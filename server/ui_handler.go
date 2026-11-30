@@ -21,6 +21,15 @@ type uiHandler struct {
 
 func newUIHandler(fsys fs.FS) *uiHandler { return &uiHandler{fsys: fsys} }
 
+// uiContentSecurityPolicy 只作用于内嵌 Web UI 的 HTML 文档。
+// 构建产物(Vite)的脚本 / 样式都来自同源 assets,不需要 inline script 与 eval;
+// style-src 保留 'unsafe-inline' 以兼容组件运行时写入的行内样式。
+// 分享页 / 配对页由 security.go、pair.go 直接输出且仍使用内联脚本,不经过这里。
+const uiContentSecurityPolicy = "default-src 'self'; script-src 'self'; " +
+	"style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; " +
+	"font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; " +
+	"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+
 // uiContentTypes 按扩展名给出明确的 Content-Type(含字符集)。
 var uiContentTypes = map[string]string{
 	"html":        "text/html; charset=utf-8",
@@ -110,6 +119,10 @@ func (h *uiHandler) serveFile(w http.ResponseWriter, r *http.Request, name strin
 	hdr := w.Header()
 	hdr.Set("X-Content-Type-Options", "nosniff")
 	hdr.Set("Content-Type", ctype)
+	// 只给 HTML 文档加 CSP:限制脚本只能加载同源构建产物,降低 XSS 注入执行面。
+	if ext == "html" || ext == "htm" {
+		hdr.Set("Content-Security-Policy", uiContentSecurityPolicy)
+	}
 	// Vite 构建产物(assets/ 下带内容哈希)可长缓存,index.html 必须每次协商。
 	if isUIAsset(name) {
 		hdr.Set("Cache-Control", "public, max-age=31536000, immutable")

@@ -9,7 +9,7 @@
 | 组件 | 版本 | 说明 |
 |---|---|---|
 | Windows 服务端 | 1.15.3 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.37（versionCode 46，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Android 客户端 | 1.8.42（versionCode 51，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 1.8.2（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
@@ -24,7 +24,7 @@
 ## 测试与 CI
 
 - 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理、viewer 权限、引用 / 消息搜索 / SSE broker 与 PDF 正文抽取均有新增用例。
-- Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑、收藏 / 最近访问分库键）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1` 已产出 1.8.37（versionCode 46）APK、SHA-256 与更新清单。
+- Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑、收藏 / 最近访问分库键）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1` 已产出 1.8.42（versionCode 51）APK、SHA-256 与更新清单。
 - Web 管理端：`npm run test`（Vitest）通过（当前 **145 个单测 / 21 个测试文件**，含对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作与重复文件保留规则纯逻辑）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
 - CI：`.github/workflows/ci.yml` 四个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 

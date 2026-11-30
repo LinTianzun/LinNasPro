@@ -73,7 +73,7 @@ class TransferTabController(
         transferEmpty.visibility = if (tasks.isEmpty()) View.VISIBLE else View.GONE
         val inflater = android.view.LayoutInflater.from(ctx)
         // 复用已有行视图:不要每次轮询都 removeAllViews,否则进度条每秒从 0 重播,看起来像没进度。
-        val alive = tasks.mapTo(HashSet()) { it.name }
+        val alive = tasks.mapTo(HashSet()) { it.id }
         val stale = uploadViews.keys.filter { it !in alive }
         for (k in stale) {
             uploadViews.remove(k)?.let { transferList.removeView(it) }
@@ -83,14 +83,14 @@ class TransferTabController(
             // Phase A2a:状态→文案/进度/按钮的计算交给纯函数装配(可单测),视图只渲染模型
             val row = com.linnaspro.app.transfer.UploadRows.build(
                 t.name, t.state, t.sent, t.size,
-                uploadSpeeds.getOrPut(t.name) { SpeedMeter() },
+                uploadSpeeds.getOrPut(t.id) { SpeedMeter() },
                 System.currentTimeMillis(),
             )
-            var v = uploadViews[t.name]
+            var v = uploadViews[t.id]
             val isNew = v == null
             if (v == null) {
                 v = inflater.inflate(R.layout.item_transfer, transferList, false)
-                uploadViews[t.name] = v
+                uploadViews[t.id] = v
                 transferList.addView(v)
             }
             v.findViewById<TextView>(R.id.tname).text = row.name
@@ -112,18 +112,18 @@ class TransferTabController(
             btn.setOnClickListener {
                 when {
                     t.state == UploadService.ST_RUNNING || t.state == UploadService.ST_QUEUED ->
-                        UploadService.pause(ctx, t.name)
+                        UploadService.pause(ctx, t.id)
                     t.state == UploadService.ST_PAUSED || t.state.startsWith("失败") ->
-                        UploadService.resume(ctx, t.name)
-                    else -> UploadService.cancel(ctx, t.name)
+                        UploadService.resume(ctx, t.id)
+                    else -> UploadService.cancel(ctx, t.id)
                 }
                 refresh()
             }
             val clear = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.tclear)
             clear.visibility = if (row.showAction) View.GONE else View.VISIBLE
             clear.setOnClickListener {
-                UploadService.progress.remove(t.name)
-                uploadSpeeds.remove(t.name)
+                UploadService.progress.remove(t.id)
+                uploadSpeeds.remove(t.id)
                 refresh()
             }
             v.findViewById<View>(R.id.tmore).visibility = View.GONE

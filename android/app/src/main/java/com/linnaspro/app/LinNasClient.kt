@@ -269,6 +269,9 @@ object Prefs {
 
 open class ApiException(message: String) : IOException(message)
 
+/** 403 password_change_required:当前账号仍使用默认密码,必须先改密。 */
+class PasswordChangeRequiredException(message: String) : ApiException(message)
+
 /** 登录被锁定(服务端 v1.7.0 防爆破:429 + Retry-After)。 */
 class LockoutException(val retryAfterSec: Int) :
     ApiException("尝试次数过多,请在 $retryAfterSec 秒后重试")
@@ -341,14 +344,28 @@ class LinNasProClient {
     private fun effectiveToken(): String =
         ServerConfig.sessionToken.ifBlank { ServerConfig.token }
 
-    private fun url(path: String, query: Map<String, String> = emptyMap()): String {
+    /**
+     * 构造请求 URL。
+     *
+     * [withToken] 仅用于「URL 会被交给不携带请求头的组件」的场景(ExoPlayer / Coil /
+     * DownloadManager / WebView / 手动构建的流式请求),这些请求没法加 X-Token,只能把令牌
+     * 放进查询参数。普通 JSON API 一律走 [withSession] 的 X-Token 头,避免令牌出现在 URL
+     * 里被服务端访问日志、代理或分享出去的链接记录。
+     */
+    private fun url(
+        path: String,
+        query: Map<String, String> = emptyMap(),
+        withToken: Boolean = false,
+    ): String {
         var base = ServerConfig.baseUrl.trimEnd('/')
         if (!base.startsWith("http")) base = "http://$base"
         val sb = StringBuilder(base).append(path)
         var first = true
         val allQuery = query.toMutableMap()
-        val tk = effectiveToken()
-        if (tk.isNotBlank()) allQuery["token"] = tk
+        if (withToken) {
+            val tk = effectiveToken()
+            if (tk.isNotBlank()) allQuery["token"] = tk
+        }
         for ((k, v) in allQuery) {
             sb.append(if (first) '?' else '&')
                 .append(k).append('=').append(java.net.URLEncoder.encode(v, "UTF-8"))
@@ -357,10 +374,13 @@ class LinNasProClient {
         return sb.toString()
     }
 
-    /** M7:多用户会话非空时,所有请求额外携带 X-Token header(优先于 ?token= 口令)。 */
+    /**
+     * 所有 HTTP 请求携带 X-Token 头(服务端同时接受会话 token 与全局访问口令)。
+     * 普通 JSON API 不再把令牌拼进 URL,只有媒体/直链类 URL 才需要(?token=)。
+     */
     private fun Request.Builder.withSession(): Request.Builder {
-        val st = ServerConfig.sessionToken
-        if (st.isNotBlank()) header("X-Token", st)
+        val tk = effectiveToken()
+        if (tk.isNotBlank()) header("X-Token", tk)
         return this
     }
 
@@ -372,7 +392,7 @@ class LinNasProClient {
             if (resp.code == 401) throw ApiException(
                 if (ServerConfig.multiUser) "未登录或登录已过期" else parseErr(body, 401)
             )
-            if (!resp.isSuccessful) throw ApiException(parseErr(body, resp.code))
+            if (!resp.isSuccessful) throw apiFailure(resp.code, body)
             return body
         }
     }
@@ -384,7 +404,7 @@ class LinNasProClient {
             val text = resp.body?.string() ?: ""
             if (resp.code == 429) throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
             if (resp.code == 401) throw ApiException(parseErr(text, 401))
-            if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code))
+            if (!resp.isSuccessful) throw apiFailure(resp.code, text)
             return text
         }
     }
@@ -394,9 +414,24 @@ class LinNasProClient {
         val req = Request.Builder().url(url(path, query)).delete().withSession().build()
         http.newCall(req).execute().use { resp ->
             val text = resp.body?.string() ?: ""
-            if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code))
+            if (!resp.isSuccessful) throw apiFailure(resp.code, text)
             return text
         }
+    }
+
+    /**
+     * 非 2xx 响应统一转异常;403 + password_change_required 额外置全局标记,
+     * 让主界面在下一次 onResume / 加载时弹出强制改密。
+     */
+    private fun apiFailure(code: Int, body: String): IOException {
+        if (code == 403) {
+            val tag = try { JSONObject(body).optString("code") } catch (_: Exception) { "" }
+            if (tag == "password_change_required") {
+                ServerConfig.mustChangePassword = true
+                return PasswordChangeRequiredException("请先修改默认密码")
+            }
+        }
+        return ApiException(parseErr(body, code))
     }
 
     private fun parseErr(body: String, code: Int): String = try {
@@ -539,7 +574,7 @@ class LinNasProClient {
         url("/api/raw", buildMap {
             put("vpath", vpath)
             if (download) put("dl", "1")
-        })
+        }, withToken = true)
 
     /** 转码流地址(avi/rmvb 等):服务端 ffmpeg 边转边发。 */
     fun streamUrl(vpath: String, startSec: Long = 0, forceTranscode: Boolean = false): String =
@@ -548,7 +583,7 @@ class LinNasProClient {
             if (startSec > 0) put("t", startSec.toString())
             // force=1 让服务端对能直接播放的格式也走转码,用于解码失败后的兜底。
             if (forceTranscode) put("force", "1")
-        })
+        }, withToken = true)
 
     /** 磁盘/存储库剩余空间。 */
     fun disks(): List<DiskInfo> = try {
@@ -736,11 +771,11 @@ class LinNasProClient {
         url("/api/vault/raw", buildMap {
             put("vt", vt); put("name", name)
             if (download) put("dl", "1")
-        })
+        }, withToken = true)
 
     /** 保险箱内图片/视频缩略图地址(与普通缩略图共用缓存,但需 vt 会话)。 */
     fun vaultThumbUrl(vt: String, path: String, width: Int = 240): String =
-        url("/api/vault/thumb", mapOf("vt" to vt, "path" to path, "w" to width.toString()))
+        url("/api/vault/thumb", mapOf("vt" to vt, "path" to path, "w" to width.toString()), withToken = true)
 
     /**
      * 保险箱下载:直接流式写到目标文件并回报进度。
@@ -753,7 +788,7 @@ class LinNasProClient {
         onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
     ) {
         val req = Request.Builder()
-            .url(url("/api/vault/raw", buildMap { put("vt", vt); put("path", path); put("dl", "1") }))
+            .url(url("/api/vault/raw", buildMap { put("vt", vt); put("path", path); put("dl", "1") }, withToken = true))
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
@@ -808,7 +843,7 @@ class LinNasProClient {
         }
         val q = if (path.isBlank()) mapOf("vt" to vt, "name" to name) else mapOf("vt" to vt, "name" to name, "path" to path)
         val req = Request.Builder()
-            .url(url("/api/vault/upload", q))
+            .url(url("/api/vault/upload", q, withToken = true))
             .post(body).build()
         http.newCall(req).execute().use { resp ->
             val text = resp.body?.string() ?: ""
@@ -894,7 +929,7 @@ class LinNasProClient {
                 put("vt", vt)
                 put("paths", paths.joinToString(","))
                 if (name.isNotBlank()) put("name", name)
-            }))
+            }, withToken = true))
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) {
@@ -938,7 +973,7 @@ class LinNasProClient {
 
     /** 缩略图地址。 */
     fun thumbUrl(vpath: String, width: Int = 320): String =
-        url("/api/thumb", mapOf("vpath" to vpath, "w" to width.toString()))
+        url("/api/thumb", mapOf("vpath" to vpath, "w" to width.toString()), withToken = true)
 
     /** 媒体库列表(media3 索引):type = video/image/audio。 */
     fun media(type: String, offset: Int = 0, limit: Int = 200): List<Entry> {
@@ -1096,23 +1131,28 @@ class LinNasProClient {
             username = o.optString("username", username),
             role = o.optString("role", "user"),
             idleLockMinutes = o.optInt("idleLockMinutes"),
+            mustChangePassword = o.optBoolean("mustChangePassword"),
         )
         ServerConfig.sessionToken = resp.token
         ServerConfig.sessionUser = resp.username
         ServerConfig.sessionRole = resp.role
         ServerConfig.multiUser = true
+        ServerConfig.mustChangePassword = resp.mustChangePassword
         return resp
     }
 
     /** GET /api/auth/me → MeResp(未登录时 username 为空)。 */
     fun authMe(): MeResp {
         val o = JSONObject(get("/api/auth/me"))
-        return MeResp(
+        val me = MeResp(
             username = o.optString("username"),
             role = o.optString("role"),
             multiUser = o.optBoolean("multiUser"),
             idleLockMinutes = o.optInt("idleLockMinutes"),
+            mustChangePassword = o.optBoolean("mustChangePassword"),
         )
+        ServerConfig.mustChangePassword = me.mustChangePassword
+        return me
     }
 
     /**
@@ -1128,6 +1168,7 @@ class LinNasProClient {
             if (st.isNotBlank()) post("/api/auth/logout", "{}")
         } finally {
             Prefs.clearSessionToken()
+            ServerConfig.mustChangePassword = false
         }
     }
 
@@ -1391,7 +1432,7 @@ class LinNasProClient {
                 }
                 val body: RequestBody = buffer.toRequestBody("application/octet-stream".toMediaType(), 0, chunkLen)
                 val req = Request.Builder()
-                    .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString())))
+                    .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString()), withToken = true))
                     .post(body).build()
                 http.newCall(req).execute().use { resp ->
                     val text = resp.body?.string() ?: ""
@@ -1596,7 +1637,7 @@ class LinNasProClient {
         url("/api/space/attachment", buildMap {
             put("id", id)
             if (download) put("dl", "1")
-        })
+        }, withToken = true)
 
     /** 把附件显式保存到普通存储库目录,返回实际文件名。 */
     fun spaceSaveAttachment(id: String, vpath: String): String {
@@ -1649,7 +1690,7 @@ class LinNasProClient {
                 }
                 val body: RequestBody = buffer.toRequestBody("application/octet-stream".toMediaType(), 0, chunkLen)
                 val req = Request.Builder()
-                    .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString())))
+                    .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString()), withToken = true))
                     .post(body).build()
                 http.newCall(req).execute().use { resp ->
                     val text = resp.body?.string() ?: ""
@@ -1674,7 +1715,7 @@ class LinNasProClient {
         url("/api/zip", buildMap {
             put("vpaths", vpaths.joinToString(","))
             if (name.isNotBlank()) put("name", name)
-        })
+        }, withToken = true)
 
     // ---- 活跃会话管理 ----
 
@@ -1746,6 +1787,8 @@ class LinNasProClient {
     fun changeMyPassword(oldPassword: String, newPassword: String) {
         post("/api/users/password",
             JSONObject().put("oldPassword", oldPassword).put("newPassword", newPassword).toString())
+        // 改密成功后服务端清除 mustChangePassword 标记;本地同步解除强制改密。
+        ServerConfig.mustChangePassword = false
     }
 
     // ---- 维护清理 / 设置细项 ----

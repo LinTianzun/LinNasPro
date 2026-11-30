@@ -190,6 +190,7 @@ function onAddLib() {
   font-size: var(--fs-caption);
   color: var(--l-text-dim);
   letter-spacing: 0.05em;
+  margin-top: var(--sp-1);
 }
 .sidenav__list {
   display: flex;

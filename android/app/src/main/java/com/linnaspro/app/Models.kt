@@ -215,6 +215,7 @@ data class LoginResp(
     val username: String,
     val role: String,
     val idleLockMinutes: Int,
+    val mustChangePassword: Boolean = false,
 )
 
 /** 当前会话(/api/auth/me)。 */
@@ -223,6 +224,7 @@ data class MeResp(
     val role: String,
     val multiUser: Boolean,
     val idleLockMinutes: Int,
+    val mustChangePassword: Boolean = false,
 )
 
 /** 服务器端用户(/api/users)。 */
@@ -352,8 +354,19 @@ object ServerConfig {
         get() = Prefs.getBool("multi_user", false)
         set(v) = Prefs.setBool("multi_user", v)
 
+    /**
+     * 当前账号是否仍使用默认密码(服务端 mustChangePassword)。
+     * 为 true 时服务端只放行查询会话 / 退出登录 / 改密,主界面必须先弹强制改密。
+     */
+    var mustChangePassword: Boolean
+        get() = Prefs.getBool("must_change_password", false)
+        set(v) = Prefs.setBool("must_change_password", v)
+
     /** 清除本地会话(退出登录 / 会话失效时)。 */
-    fun clearSession() = Prefs.clearSession()
+    fun clearSession() {
+        Prefs.clearSession()
+        mustChangePassword = false
+    }
 
     /** baseUrl 去掉协议与结尾斜杠后的 host(:port),用于展示;地址为空返回 ""。 */
     fun host(): String = baseUrl.trim()

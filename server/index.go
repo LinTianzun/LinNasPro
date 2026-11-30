@@ -70,9 +70,10 @@ func OpenIndex(dataDir string) (*Index, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, err
 	}
+	dbPath := filepath.Join(dataDir, "index.db")
 	// recursive_triggers 让 INSERT OR REPLACE 冲突删除也触发 content 的 DELETE
 	// 触发器,保证 content_fts 外部内容表与 content 始终同步(否则会残留/撞 rowid)。
-	dsn := "file:" + filepath.ToSlash(filepath.Join(dataDir, "index.db")) +
+	dsn := "file:" + filepath.ToSlash(dbPath) +
 		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)" +
 		"&_pragma=recursive_triggers(1)"
 	db, err := sql.Open("sqlite", dsn)
@@ -80,20 +81,53 @@ func OpenIndex(dataDir string) (*Index, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(4)
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS files (
-		lib_id   TEXT NOT NULL,
-		path     TEXT NOT NULL,
-		parent   TEXT NOT NULL,
-		name     TEXT NOT NULL,
-		is_dir   INTEGER NOT NULL,
-		size     INTEGER NOT NULL,
-		mod_time INTEGER NOT NULL,
-		kind     TEXT NOT NULL,
-		PRIMARY KEY (lib_id, path)
-	)`); err != nil {
+	if err := applySchemaMigrations(db, "index", dbPath, []schemaMigration{
+		{version: 1, name: "baseline", apply: indexSchemaV1},
+	}); err != nil {
+		_ = db.Close()
 		return nil, err
 	}
+	// 上次扫描被进程中断时可能留下 staging 行;它只在单次扫描内有效,启动时直接清空。
+	if _, err := db.Exec(`DELETE FROM files_staging`); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	// 建立 FTS5 全文索引并同步触发器;旧库/失步时在此自动重建。
+	if err := initContentFTS(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	ix := &Index{db: db}
+	if err := ix.refreshCount(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	// 恢复上次扫描时间(用于判断启动时是否需要重扫)
+	var last string
+	if err := db.QueryRow(`SELECT v FROM meta WHERE k = 'last_scan'`).Scan(&last); err == nil {
+		if sec, perr := strconv.ParseInt(last, 10, 64); perr == nil && sec > 0 {
+			ix.lastScan = time.Unix(sec, 0)
+		}
+	}
+	return ix, nil
+}
+
+// indexSchemaV1 是索引库的基线结构(幂等 DDL):
+// 既用于全新数据库,也用于旧库(没有 schema_migrations 记录)的首次登记。
+// files_staging 是整库扫描时承接新索引的临时表,扫描完成后再短事务切换。
+func indexSchemaV1(ex schemaExecer) error {
 	for _, stmt := range []string{
+		`CREATE TABLE IF NOT EXISTS files (
+			lib_id   TEXT NOT NULL,
+			path     TEXT NOT NULL,
+			parent   TEXT NOT NULL,
+			name     TEXT NOT NULL,
+			is_dir   INTEGER NOT NULL,
+			size     INTEGER NOT NULL,
+			mod_time INTEGER NOT NULL,
+			kind     TEXT NOT NULL,
+			PRIMARY KEY (lib_id, path)
+		)`,
 		`CREATE INDEX IF NOT EXISTS idx_files_parent ON files(lib_id, parent)`,
 		`CREATE INDEX IF NOT EXISTS idx_files_kind ON files(lib_id, kind, name)`,
 		`CREATE INDEX IF NOT EXISTS idx_files_name ON files(name)`,
@@ -131,29 +165,24 @@ func OpenIndex(dataDir string) (*Index, error) {
 		)`,
 		`CREATE TABLE IF NOT EXISTS content_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
 		`CREATE INDEX IF NOT EXISTS idx_content_lib ON content(lib_id)`,
+		// 整库扫描的临时承接表:结构与 files 一致,只按 lib_id 使用。
+		`CREATE TABLE IF NOT EXISTS files_staging (
+			lib_id   TEXT NOT NULL,
+			path     TEXT NOT NULL,
+			parent   TEXT NOT NULL,
+			name     TEXT NOT NULL,
+			is_dir   INTEGER NOT NULL,
+			size     INTEGER NOT NULL,
+			mod_time INTEGER NOT NULL,
+			kind     TEXT NOT NULL,
+			PRIMARY KEY (lib_id, path)
+		)`,
 	} {
-		if _, err := db.Exec(stmt); err != nil {
-			return nil, err
+		if _, err := ex.Exec(stmt); err != nil {
+			return err
 		}
 	}
-	// 建立 FTS5 全文索引并同步触发器;旧库/失步时在此自动重建。
-	if err := initContentFTS(db); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-	ix := &Index{db: db}
-	if err := ix.refreshCount(); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-	// 恢复上次扫描时间(用于判断启动时是否需要重扫)
-	var last string
-	if err := db.QueryRow(`SELECT v FROM meta WHERE k = 'last_scan'`).Scan(&last); err == nil {
-		if sec, perr := strconv.ParseInt(last, 10, 64); perr == nil && sec > 0 {
-			ix.lastScan = time.Unix(sec, 0)
-		}
-	}
-	return ix, nil
+	return nil
 }
 
 // NeedsScan reports whether the index is older than maxAge (or never built).
@@ -365,33 +394,35 @@ func (ix *Index) removeUnconfiguredLibraries(enabled map[string]bool) error {
 	return tx.Commit()
 }
 
-// scanLib replaces one library's rows atomically; failed walks keep the old index.
+// scanLib rebuilds one library's rows via a staging table:
+// the walk writes files_staging in short batch transactions, and only the final
+// swap (delete old rows + copy staging) touches the real index in a short
+// transaction. Failed walks keep the old index because nothing was swapped.
 func (ix *Index) scanLib(cfg *Config, lib Library, vaultDir string) error {
-	tx, err := ix.db.Begin()
+	// 上一次异常退出可能留下该库的 staging 行;先清掉保证本次从头开始。
+	if err := ix.clearStaging(lib.ID); err != nil {
+		return err
+	}
+	count, err := ix.stageLib(cfg, lib, vaultDir)
 	if err != nil {
-		return err
-	}
-	committed := false
-	defer func() {
-		if !committed {
-			_ = tx.Rollback()
+		if cleanErr := ix.clearStaging(lib.ID); cleanErr != nil {
+			log.Printf("清理临时索引 %s 失败: %v", lib.ID, cleanErr)
 		}
-	}()
-	if _, err := tx.Exec(`DELETE FROM files WHERE lib_id = ?`, lib.ID); err != nil {
 		return err
 	}
-	stmt, err := tx.Prepare(`INSERT OR REPLACE INTO files
-		(lib_id,path,parent,name,is_dir,size,mod_time,kind) VALUES (?,?,?,?,?,?,?,?)`)
-	if err != nil {
-		return err
-	}
-	stmtClosed := false
-	defer func() {
-		if !stmtClosed {
-			_ = stmt.Close()
+	if err := ix.swapStaging(lib.ID); err != nil {
+		if cleanErr := ix.clearStaging(lib.ID); cleanErr != nil {
+			log.Printf("清理临时索引 %s 失败: %v", lib.ID, cleanErr)
 		}
-	}()
+		return err
+	}
+	log.Printf("库 %s 索引完成: %d 项", lib.Name, count)
+	return nil
+}
 
+// stageLib 遍历存储库并把索引行写入 files_staging(每 2000 行一个短事务)。
+// 文件系统遍历期间不持有正式索引的写锁。
+func (ix *Index) stageLib(cfg *Config, lib Library, vaultDir string) (int, error) {
 	type row struct {
 		path, parent, name, kind string
 		isDir                    bool
@@ -402,14 +433,33 @@ func (ix *Index) scanLib(cfg *Config, lib Library, vaultDir string) error {
 		if len(batch) == 0 {
 			return nil
 		}
+		tx, err := ix.db.Begin()
+		if err != nil {
+			return err
+		}
+		stmt, err := tx.Prepare(`INSERT OR REPLACE INTO files_staging
+			(lib_id,path,parent,name,is_dir,size,mod_time,kind) VALUES (?,?,?,?,?,?,?,?)`)
+		if err != nil {
+			_ = tx.Rollback()
+			return err
+		}
 		for _, r := range batch {
 			id := 0
 			if r.isDir {
 				id = 1
 			}
 			if _, err := stmt.Exec(lib.ID, r.path, r.parent, r.name, id, r.size, r.modTime, r.kind); err != nil {
+				_ = stmt.Close()
+				_ = tx.Rollback()
 				return err
 			}
+		}
+		if err := stmt.Close(); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
 		}
 		batch = batch[:0]
 		return nil
@@ -462,21 +512,49 @@ func (ix *Index) scanLib(cfg *Config, lib Library, vaultDir string) error {
 		return perr
 	})
 	if walkErr != nil {
-		return walkErr
+		return count, walkErr
 	}
 	if err := flush(); err != nil {
+		return count, err
+	}
+	return count, nil
+}
+
+// swapStaging 在一个短事务里用 staging 行替换该库的正式索引。
+func (ix *Index) swapStaging(libID string) error {
+	tx, err := ix.db.Begin()
+	if err != nil {
 		return err
 	}
-	if err := stmt.Close(); err != nil {
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+	if _, err := tx.Exec(`DELETE FROM files WHERE lib_id = ?`, libID); err != nil {
 		return err
 	}
-	stmtClosed = true
+	if _, err := tx.Exec(`INSERT INTO files
+		(lib_id,path,parent,name,is_dir,size,mod_time,kind)
+		SELECT lib_id,path,parent,name,is_dir,size,mod_time,kind
+		FROM files_staging WHERE lib_id = ?`, libID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM files_staging WHERE lib_id = ?`, libID); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
 	committed = true
-	log.Printf("库 %s 索引完成: %d 项", lib.Name, count)
 	return nil
+}
+
+// clearStaging 丢弃某个库尚未切换的临时索引行。
+func (ix *Index) clearStaging(libID string) error {
+	_, err := ix.db.Exec(`DELETE FROM files_staging WHERE lib_id = ?`, libID)
+	return err
 }
 
 // walkDecision says how the indexer treats one walked entry.

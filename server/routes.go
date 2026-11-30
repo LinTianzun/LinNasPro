@@ -106,8 +106,9 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/content/status", accessUser, (*Server).handleContentStatus},
 	{http.MethodGet, "/api/media", accessUser, (*Server).handleMedia},
 	{http.MethodGet, "/api/index/status", accessUser, (*Server).handleIndexStatus},
-	{http.MethodPost, "/api/reindex", accessUser, (*Server).handleReindex},
-	{http.MethodPost, "/api/index/refresh", accessUser, (*Server).handleIndexRefresh},
+	// 重建 / 对账会触发全库磁盘遍历与索引写入,属于系统级维护,仅管理员可发起
+	{http.MethodPost, "/api/reindex", accessAdmin, (*Server).handleReindex},
+	{http.MethodPost, "/api/index/refresh", accessAdmin, (*Server).handleIndexRefresh},
 	{http.MethodPost, "/api/mkdir", accessUser, (*Server).handleMkdir},
 	{http.MethodPost, "/api/rename", accessUser, (*Server).handleRename},
 	{http.MethodPost, "/api/delete", accessUser, (*Server).handleDelete},
@@ -118,7 +119,9 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/upload/abort", accessUser, (*Server).handleUploadAbort},
 
 	// 目录选择器 / 编辑存储库 / 文件移动复制
-	{http.MethodGet, "/api/fs/dirs", accessUser, (*Server).handleFsDirs},
+	// fs/dirs 会读取服务器任意绝对路径的目录结构,仅用于管理员的「添加/编辑存储库」,
+	// 因此只允许 admin;普通用户浏览文件走 /api/ls(受存储库根目录限制)。
+	{http.MethodGet, "/api/fs/dirs", accessAdmin, (*Server).handleFsDirs},
 	{http.MethodPost, "/api/fs/mkdir", accessAdmin, (*Server).handleFsMkdir},
 	{http.MethodPost, "/api/libs/update", accessAdmin, (*Server).handleLibUpdate},
 	{http.MethodPost, "/api/libs/media-hide", accessAdmin, (*Server).handleMediaHide},
@@ -224,8 +227,8 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/hotspot", accessUser, (*Server).handleHotspotAction},
 	// 任意文本二维码(热点 Wi-Fi 扫码加入等)
 	{http.MethodGet, "/api/qr", accessUser, (*Server).handleQRText},
-	// 在服务端所在电脑打开系统设置页
-	{http.MethodPost, "/api/system/open", accessUser, (*Server).handleOpenSettings},
+	// 在服务端所在电脑打开系统设置页(会操作服务器本机,仅管理员)
+	{http.MethodPost, "/api/system/open", accessAdmin, (*Server).handleOpenSettings},
 
 	// 对话空间:同一账号的 Web 与 Android 之间的私人收件箱
 	{http.MethodGet, "/api/space/messages", accessUser, (*Server).handleSpaceMessages},

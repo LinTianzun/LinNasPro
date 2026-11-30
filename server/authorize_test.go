@@ -37,6 +37,9 @@ func TestAuthorizeRoleMatrix(t *testing.T) {
 		{"user add lib", "user", http.MethodPost, "/api/libs", false},
 		{"user update lib", "user", http.MethodPost, "/api/libs/update", false},
 		{"user fs mkdir", "user", http.MethodPost, "/api/fs/mkdir", false},
+		{"user fs dirs", "user", http.MethodGet, "/api/fs/dirs", false},
+		{"viewer fs dirs", "viewer", http.MethodGet, "/api/fs/dirs", false},
+		{"admin fs dirs", "admin", http.MethodGet, "/api/fs/dirs", true},
 		{"user clear devices", "user", http.MethodPost, "/api/devices/clear", false},
 		{"user read remote", "user", http.MethodGet, "/api/remote", true},
 		{"user tailscale serve", "user", http.MethodPost, "/api/remote/serve", false},
@@ -50,6 +53,14 @@ func TestAuthorizeRoleMatrix(t *testing.T) {
 		{"user ack alerts", "user", http.MethodPost, "/api/alerts/ack", true},
 		{"user get playback", "user", http.MethodGet, "/api/playback", true},
 		{"user put playback", "user", http.MethodPost, "/api/playback", true},
+		// 系统级维护接口仅管理员:重建索引 / 对账 / 操作服务器本机设置页
+		{"user reindex", "user", http.MethodPost, "/api/reindex", false},
+		{"user index refresh", "user", http.MethodPost, "/api/index/refresh", false},
+		{"user open system settings", "user", http.MethodPost, "/api/system/open", false},
+		{"viewer reindex", "viewer", http.MethodPost, "/api/reindex", false},
+		{"admin reindex", "admin", http.MethodPost, "/api/reindex", true},
+		{"admin index refresh", "admin", http.MethodPost, "/api/index/refresh", true},
+		{"admin open system settings", "admin", http.MethodPost, "/api/system/open", true},
 
 		// ---- viewer：只读，例外仅 auth / vault unlock|lock / 自己的进度与告警 ----
 		{"viewer read files", "viewer", http.MethodGet, "/api/ls", true},
@@ -89,6 +100,54 @@ func TestAuthorizeRoleMatrix(t *testing.T) {
 			got := s.authorize(&Session{Role: tc.role, Username: "tester"}, req)
 			if got != tc.want {
 				t.Fatalf("authorize(%s %s) role=%s = %v, want %v", tc.method, tc.path, tc.role, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestFsDirsHTTPRequiresAdmin 从 HTTP 中间件层验证 /api/fs/dirs 的访问边界:
+// 未登录 401、普通用户 / 只读角色 403、管理员放行。
+func TestFsDirsHTTPRequiresAdmin(t *testing.T) {
+	dir := t.TempDir()
+	s := &Server{cfg: &Config{DataDir: dir}, auth: newAuthStore(dir, 30)}
+	for _, u := range []struct{ name, role string }{
+		{"alice", "user"}, {"vicky", "viewer"}, {"root", "admin"},
+	} {
+		if _, err := s.auth.CreateUser(u.name, "pw-123456", u.role); err != nil {
+			t.Fatalf("CreateUser(%s): %v", u.name, err)
+		}
+	}
+	token := func(name string) string {
+		sess, err := s.auth.Login(name, "pw-123456", "127.0.0.1")
+		if err != nil {
+			t.Fatalf("Login(%s): %v", name, err)
+		}
+		return sess.Token
+	}
+
+	h := s.withToken(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	cases := []struct {
+		name  string
+		token string
+		want  int
+	}{
+		{"anonymous", "", http.StatusUnauthorized},
+		{"user", token("alice"), http.StatusForbidden},
+		{"viewer", token("vicky"), http.StatusForbidden},
+		{"admin", token("root"), http.StatusOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/fs/dirs", nil)
+			if tc.token != "" {
+				req.Header.Set("X-Token", tc.token)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("status = %d, want %d (body %s)", rec.Code, tc.want, rec.Body.String())
 			}
 		})
 	}

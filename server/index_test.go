@@ -211,3 +211,50 @@ func TestFindBackupMatchesSearchesSubdirs(t *testing.T) {
 		}
 	}
 }
+
+// 整库扫描使用 files_staging 承接新索引:无论成功还是失败,结束后都不应残留
+// staging 行,且正式索引语义不变(失败保留旧行)。
+func TestScanLibClearsStagingRows(t *testing.T) {
+	ix, err := OpenIndex(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ix.Close()
+	seedIndexFile(t, ix, "lib1", "/lib1/old.txt", "old.txt")
+
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "new.txt"), []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &Config{}
+	lib := Library{ID: "lib1", Name: "library", Path: root, Enabled: true}
+	if err := ix.scanLib(cfg, lib, ""); err != nil {
+		t.Fatal(err)
+	}
+	var staging int
+	if err := ix.db.QueryRow(`SELECT COUNT(*) FROM files_staging`).Scan(&staging); err != nil {
+		t.Fatal(err)
+	}
+	if staging != 0 {
+		t.Fatalf("staging rows left after successful scan: %d", staging)
+	}
+
+	bad := Library{ID: "lib1", Name: "missing", Path: filepath.Join(t.TempDir(), "missing"), Enabled: true}
+	if err := ix.scanLib(cfg, bad, ""); err == nil {
+		t.Fatal("scanLib succeeded for a missing library")
+	}
+	if err := ix.db.QueryRow(`SELECT COUNT(*) FROM files_staging`).Scan(&staging); err != nil {
+		t.Fatal(err)
+	}
+	if staging != 0 {
+		t.Fatalf("staging rows left after failed scan: %d", staging)
+	}
+	hits, err := ix.Search("new.txt", "lib1", 10, SearchModeFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 {
+		t.Fatalf("index changed by failed scan: %#v", hits)
+	}
+}
+

@@ -4,7 +4,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**——在保留原版「局域网本地云盘 + 单 exe 服务端 + Android 客户端」核心能力的基础上，服务端持续完善（增量索引 / 存储分析 / 安全与分享增强等），Web 管理端重写为 Vue 3 版本，Android 端渐进式现代化（分层 + 状态机 + Jetpack Compose 试点）。仓库历史保留原版提交，原版仓库地址见上。
 
-> 当前组件版本：Windows 服务端 **1.15.3**；Android 客户端 **1.8.37**（`versionCode` 46）；Web 管理端 **1.8.2**（Vue 3 + Vite + TS 重构版,已切换为内嵌 UI）。组件独立演进，版本号不要求一致。发布说明见 [RELEASING.md](RELEASING.md)。
+> 当前组件版本：Windows 服务端 **1.15.7**；Android 客户端 **1.8.44**（`versionCode` 53）；Web 管理端 **1.8.5**（Vue 3 + Vite + TS 重构版,已切换为内嵌 UI）。组件独立演进，版本号不要求一致。发布说明见 [RELEASING.md](RELEASING.md)。
 
 ## 组成
 
@@ -67,6 +67,16 @@ go build -o linNasPro-server.exe .
 **Android**
 
 用 Android Studio / Gradle 打开 `android/` 构建 `app`，或直接安装 `release/` 下的 APK。详见 `android/README.md`。
+
+## 部署与安全边界
+
+LinNasPro 默认通过 **HTTP 明文**在局域网提供服务（Android 的 `usesCleartextTraffic` 也是为同一 WiFi 直连），账号密码、会话 Token 与文件内容在传输中不加密。
+
+- **仅在可信局域网或 Tailscale 私有网络中使用**；不要把 HTTP 端口直接映射 / 转发到公网。
+- 如需公网访问，请在服务端前加 **HTTPS 反向代理**（Nginx / Caddy 等），保留 `X-Token` 鉴权与角色权限；不要把服务端本身当成 TLS 终点。
+- 不要通过关闭客户端证书校验来解决 HTTPS 问题。
+- 首次登录后立即修改默认 `admin/admin` 密码；Web 端已提示 `mustChangePassword`，Android 请同样尽快改密。
+- Web 管理端的 HTML 文档已下发 CSP（`script-src 'self'` 等），但它不能替代网络层防护。
 
 ## 当前状态
 

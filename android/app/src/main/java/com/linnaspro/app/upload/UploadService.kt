@@ -62,6 +62,12 @@ class UploadService : Service() {
             /** -1 表示分享 URI 拿不到大小,真正上传前由 uploadTask 解析/兜底。 */
             @Volatile var size: Long,
             val dir: String,
+            /**
+             * 稳定任务 ID:作为队列/进度表主键与暂停/继续/取消除的主键。
+             * 不能再用文件名:同名文件(相册里大量 IMG_0001.jpg)会互相覆盖,
+             * 导致暂停/取消操作作用到另一个任务上。
+             */
+            val id: String = java.util.UUID.randomUUID().toString(),
         ) {
             @Volatile var sent: Long = 0
             @Volatile var state: String = ST_QUEUED
@@ -77,6 +83,7 @@ class UploadService : Service() {
             progress.values.forEach { t ->
                 arr.put(
                     org.json.JSONObject()
+                        .put("id", t.id)
                         .put("uri", t.uri.toString())
                         .put("name", t.name)
                         .put("size", t.size)
@@ -108,25 +115,29 @@ class UploadService : Service() {
                         o.optString("name"),
                         o.optLong("size"),
                         o.optString("dir"),
+                        // 旧版本没有 id:生成一个并回写,保证后续继续/取消仍然指向同一任务。
+                        id = o.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
                     )
                     t.sent = o.optLong("sent")
                     t.state = if (state == ST_RUNNING || state == ST_QUEUED) ST_PAUSED else state
-                    progress[t.name] = t
+                    progress[t.id] = t
                 }
+                // 兼容旧数据:把补出来的 id 写回本地,避免每次启动都重新生成。
+                persist(force = true)
             }
         }
 
         fun startUpload(ctx: Context, uri: Uri, name: String, size: Long, dir: String) {
             val task = Task(uri, name, size, dir)
             queue.add(task)
-            progress[name] = task
+            progress[task.id] = task
             persist(force = true)
             kick(ctx)
         }
 
         /** 暂停:进行中的在当前分块后停下(保留服务端 .part,可续传);排队中的直接移出队列。 */
-        fun pause(ctx: Context, name: String) {
-            val t = progress[name] ?: return
+        fun pause(ctx: Context, id: String) {
+            val t = progress[id] ?: return
             if (t.state == ST_DONE || t.state == ST_CANCELLED || t.state == ST_PAUSED) return
             val wasQueued = queue.remove(t)
             t.state = ST_PAUSED
@@ -135,8 +146,8 @@ class UploadService : Service() {
         }
 
         /** 继续 / 重试:重新入队;upload() 按服务端已收字节续传。 */
-        fun resume(ctx: Context, name: String) {
-            val t = progress[name] ?: return
+        fun resume(ctx: Context, id: String) {
+            val t = progress[id] ?: return
             if (t.state != ST_PAUSED && !t.state.startsWith("失败")) return
             t.ctrl?.paused = false
             t.ctrl = null
@@ -147,8 +158,8 @@ class UploadService : Service() {
         }
 
         /** 取消:中断当前分块并删除服务端未完成分片。 */
-        fun cancel(ctx: Context, name: String) {
-            val t = progress[name] ?: return
+        fun cancel(ctx: Context, id: String) {
+            val t = progress[id] ?: return
             if (t.state == ST_DONE || t.state == ST_CANCELLED) return
             queue.remove(t)
             t.state = ST_CANCELLED
@@ -176,6 +187,15 @@ class UploadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var running = false
 
+    /**
+     * 调度互斥锁:让「入队 → 启动」与「队列空 → 退出」互斥,
+     * 避免新任务恰好落在旧调度循环退出的窗口里而永久滞留。
+     */
+    private val schedulerLock = Any()
+
+    /** 最近一次 onStartCommand 的 startId,用于安全停止(有新启动时不停止)。 */
+    @Volatile private var lastStartId = 0
+
     /** 正在上传的文件数;调度循环据此判断「队列空但仍有任务在跑」。 */
     private val active = java.util.concurrent.atomic.AtomicInteger(0)
 
@@ -193,15 +213,24 @@ class UploadService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!running) {
-            running = true
-            scope.launch { runQueue() }
+        lastStartId = startId
+        synchronized(schedulerLock) {
+            if (!running) {
+                running = true
+                scope.launch { runQueue() }
+            }
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
         scope.cancel()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
         super.onDestroy()
     }
 
@@ -213,10 +242,23 @@ class UploadService : Service() {
             if (task == null) {
                 // 队列空:等正在上传的任务结束;期间有新任务入队则继续调度。
                 if (active.get() == 0) {
-                    if (queue.isEmpty()) break
+                    // 退出判定与 onStartCommand 的启动判定共用一把锁:
+                    // 若判定为空后立刻有新任务入队,onStartCommand 会看到 running=false
+                    // 重新启动循环;若新任务在判定前入队,这里会看到队列非空而继续。
+                    val stopId = synchronized(schedulerLock) {
+                        if (queue.isEmpty() && active.get() == 0) {
+                            running = false
+                            lastStartId
+                        } else -1
+                    }
+                    if (stopId >= 0) {
+                        // 退出后若又收到新的启动命令,startId 不匹配则服务不会被停掉。
+                        stopSelf(stopId)
+                        break
+                    }
                     continue
                 }
-                delay(200)
+                delay(100)
                 continue
             }
             if (task.state == ST_CANCELLED) continue
@@ -231,14 +273,6 @@ class UploadService : Service() {
                 }
             }
         }
-        running = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
-        stopSelf()
     }
 
     /** 上传一个文件(单文件内分片串行,交给 client.upload 处理续传)。 */

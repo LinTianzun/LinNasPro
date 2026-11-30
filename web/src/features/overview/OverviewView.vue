@@ -370,7 +370,7 @@ const KPIS = computed(() => [
   0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-success) 20%, transparent); }
   50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--l-success) 6%, transparent); }
 }
-.ov__hero-title { font-size: var(--fs-2xl); font-weight: 750; letter-spacing: -0.02em; line-height: 1.1; }
+.ov__hero-title { font-size: var(--fs-3xl); font-weight: 750; letter-spacing: -0.02em; line-height: 1.1; }
 .ov__hero-sub { font-size: var(--fs-sm); color: var(--l-text-dim); }
 .ov__hero-pills { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-1); }
 .ov__pill {

@@ -3,7 +3,7 @@ package com.linnaspro.app
 import android.content.Context
 
 /**
- * 主题:6 套可切换配色(3 深 + 3 浅),存 SharedPreferences,切换后 recreate。
+ * 主题:10 套可切换配色(5 深 + 5 浅),存 SharedPreferences,切换后 recreate。
  * [swatch] 是设置页色块预览用的颜色资源。
  */
 object ThemeStore {
@@ -20,9 +20,13 @@ object ThemeStore {
         T("blue", "墨蓝", true, R.style.Theme_LinNasPro, R.color.sw_blue, R.color.t_blue_primary),
         T("green", "墨绿", true, R.style.Theme_LinNasPro_Green, R.color.sw_green, R.color.t_green_primary),
         T("amber", "琥珀", true, R.style.Theme_LinNasPro_Amber, R.color.sw_amber, R.color.t_amber_primary),
+        T("rose", "玫紫", true, R.style.Theme_LinNasPro_Rose, R.color.sw_rose, R.color.t_rose_primary),
+        T("teal", "深湖", true, R.style.Theme_LinNasPro_Teal, R.color.sw_teal, R.color.t_teal_primary),
         T("light", "云白", false, R.style.Theme_LinNasPro_Light, R.color.sw_light, R.color.t_light_primary),
         T("mono", "青瓷", false, R.style.Theme_LinNasPro_Mono, R.color.sw_mono, R.color.t_mono_primary),
         T("warm", "暖沙", false, R.style.Theme_LinNasPro_Warm, R.color.sw_warm, R.color.t_warm_primary),
+        T("lilac", "丁香", false, R.style.Theme_LinNasPro_Lilac, R.color.sw_lilac, R.color.t_lilac_primary),
+        T("blush", "桃粉", false, R.style.Theme_LinNasPro_Blush, R.color.sw_blush, R.color.t_blush_primary),
     )
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("linnas_ui", Context.MODE_PRIVATE)
@@ -91,6 +95,11 @@ object UiPrefs {
 
     fun setDownloadTreeName(ctx: Context, name: String) =
         sp(ctx).edit().putString("download_tree_name", name).apply()
+
+    /** 设置页当前二级页(切换主题 recreate 后恢复,避免跳回设置首页)。0=首页。 */
+    fun settingsPage(ctx: Context): Int = sp(ctx).getInt("settings_page", 0)
+    fun setSettingsPage(ctx: Context, page: Int) =
+        sp(ctx).edit().putInt("settings_page", page).apply()
 
     /** 下载保存位置(旧字段:下载目录下的子文件夹名,仅用于显示回退)。 */
     fun downloadDir(ctx: Context): String = sp(ctx).getString("download_dir", "linNasPro") ?: ""

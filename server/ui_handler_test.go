@@ -46,6 +46,10 @@ func TestUIHandlerServesIndexWithNoCache(t *testing.T) {
 	if rec.Header().Get("ETag") == "" {
 		t.Errorf("缺少 ETag")
 	}
+	// 内嵌 Web UI 的 HTML 必须带 CSP,限制脚本只能加载同源构建产物。
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") {
+		t.Errorf("Content-Security-Policy = %q, want 含 script-src 'self'", csp)
+	}
 	if !bytes.Equal(rec.Body.Bytes(), testUIIndex) {
 		t.Errorf("index.html 内容不一致")
 	}

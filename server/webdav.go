@@ -240,35 +240,6 @@ func (fsys *davFileSystem) hiddenPath(lib *Library, abs, realPath, rootReal stri
 	return false
 }
 
-func resolveRealPath(root, abs string) (string, error) {
-	abs = filepath.Clean(abs)
-	current := abs
-	var missing []string
-	for {
-		real, err := filepath.EvalSymlinks(current)
-		if err == nil {
-			for i := len(missing) - 1; i >= 0; i-- {
-				real = filepath.Join(real, missing[i])
-			}
-			return filepath.Clean(real), nil
-		}
-		if !errors.Is(err, os.ErrNotExist) {
-			return "", err
-		}
-		if _, lstatErr := os.Lstat(current); lstatErr == nil {
-			return "", os.ErrPermission
-		} else if !errors.Is(lstatErr, os.ErrNotExist) {
-			return "", lstatErr
-		}
-		parent := filepath.Dir(current)
-		if parent == current || !withinRoot(root, parent) {
-			return "", os.ErrPermission
-		}
-		missing = append(missing, filepath.Base(current))
-		current = parent
-	}
-}
-
 func davWriteFlags(flag int) bool {
 	return flag&(os.O_WRONLY|os.O_RDWR|os.O_CREATE|os.O_TRUNC|os.O_APPEND) != 0
 }

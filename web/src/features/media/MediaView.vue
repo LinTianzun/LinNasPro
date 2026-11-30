@@ -41,6 +41,13 @@ const groupMode = ref(false)
 const collapsed = ref(new Set<string>())
 /** 分组收起时保留一行文件预览的数量(其余用展开按钮兜住) */
 const GROUP_PREVIEW = 5
+/** 分组条目数不超过该值时不需要折叠——直接整组平铺,不显示展开/收起按钮。
+ *  取 2 列宽(约两行预览)的上限:超过才值得折叠。 */
+const COLLAPSE_MIN = 2 * GROUP_PREVIEW
+/** 分组是否可折叠:条目数超过 COLLAPSE_MIN 才提供展开/收起,小文件夹直接平铺。 */
+function groupCollapsible(g: { items: unknown[] }): boolean {
+  return g.items.length > COLLAPSE_MIN
+}
 
 // 分帧渲染:大库一次性挂载全部卡片会卡顿,每帧最多追加 80 项,直到全部渲染完。
 const RENDER_BATCH = 80
@@ -234,12 +241,12 @@ const sortOptions = [
           <button class="mgroup__open" type="button" title="在文件浏览中打开" @click="router.push({ path: '/browse', query: { lib: g.items[0].h.libId, path: g.key } })">
             <LnIcon name="folder" :size="14" />
           </button>
-          <button class="mgroup__toggle" type="button" :title="collapsed.has(g.key) ? '展开' : '收起'" @click="toggleGroup(g.key)">
+          <button v-if="groupCollapsible(g)" class="mgroup__toggle" type="button" :title="collapsed.has(g.key) ? '展开' : '收起'" @click="toggleGroup(g.key)">
             <LnIcon :name="collapsed.has(g.key) ? 'chevron-right' : 'chevron-down'" :size="16" />
           </button>
         </div>
         <!-- 收起:保留一行文件预览,最后一格是展开按钮 -->
-        <div v-if="collapsed.has(g.key)" class="media__row">
+        <div v-if="groupCollapsible(g) && collapsed.has(g.key)" class="media__row">
           <div v-for="it in g.items.slice(0, GROUP_PREVIEW)" :key="it.h.path" class="mcard" @click="openGroup(g, it.h.path)">
             <div class="mcard__thumb">
               <img
@@ -342,7 +349,7 @@ const sortOptions = [
 .media__groups { display: flex; flex-direction: column; gap: var(--sp-4); }
 .mgroup { display: flex; flex-direction: column; gap: var(--sp-2); }
 .mgroup__head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); background: var(--l-surface-high); }
-.mgroup__title { display: flex; align-items: center; gap: var(--sp-2); flex: 1; min-width: 0; text-align: left; color: var(--l-text); font-size: var(--fs-sm); }
+.mgroup__title { display: flex; align-items: center; gap: var(--sp-2); flex: 1; min-width: 0; text-align: left; color: var(--l-text); font-size: var(--fs-md); font-weight: 600; }
 .mgroup__title:hover { color: var(--l-primary); }
 .mgroup__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mgroup__count { font-size: var(--fs-caption); color: var(--l-text-dim); flex: none; }

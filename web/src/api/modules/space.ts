@@ -58,8 +58,8 @@ export interface SpaceStatus {
   retentionDays: number
 }
 
-export function getSpaceStatus(): Promise<SpaceStatus> {
-  return api('/api/space/status')
+export function getSpaceStatus(signal?: AbortSignal): Promise<SpaceStatus> {
+  return api('/api/space/status', { signal })
 }
 
 export function markSpaceRead(seq: number): Promise<SpaceStatus> {

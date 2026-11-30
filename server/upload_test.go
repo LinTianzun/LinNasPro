@@ -238,3 +238,81 @@ func TestUploadCompleteRequiresDeclaredSize(t *testing.T) {
 		t.Fatalf("status = %d, want 409; body: %s", rec.Code, rec.Body.String())
 	}
 }
+
+func withTestUser(req *http.Request, sess *Session) *http.Request {
+	return req.WithContext(withUser(req.Context(), sess))
+}
+
+// TestUploadSessionBoundToOwner 校验 uploadId 只是创建者本人的续传凭据:
+// 其他账号即使拿到 ID,status/chunk/complete/abort 也一律按不存在处理。
+func TestUploadSessionBoundToOwner(t *testing.T) {
+	s := newUploadTestServer(t)
+	alice := &Session{UserID: "u-alice", Username: "alice", Role: "user"}
+	bob := &Session{UserID: "u-bob", Username: "bob", Role: "user"}
+
+	body, _ := json.Marshal(map[string]any{"vpath": "/lib1", "name": "own.bin", "size": 3})
+	initReq := withTestUser(httptest.NewRequest(http.MethodPost, "/api/upload/init", bytes.NewReader(body)), alice)
+	initRec := httptest.NewRecorder()
+	s.handleUploadInit(initRec, initReq)
+	if initRec.Code != http.StatusOK {
+		t.Fatalf("init: %d %s", initRec.Code, initRec.Body.String())
+	}
+	var initResp struct {
+		UploadID string `json:"uploadId"`
+	}
+	if err := json.Unmarshal(initRec.Body.Bytes(), &initResp); err != nil {
+		t.Fatal(err)
+	}
+
+	statusURL := "/api/upload/status?id=" + initResp.UploadID
+	chunkURL := "/api/upload/chunk?id=" + initResp.UploadID + "&offset=0"
+	completeBody, _ := json.Marshal(map[string]string{"uploadId": initResp.UploadID})
+
+	denied := []struct {
+		name string
+		req  *http.Request
+		run  func(http.ResponseWriter, *http.Request)
+	}{
+		{"status", withTestUser(httptest.NewRequest(http.MethodGet, statusURL, nil), bob), s.handleUploadStatus},
+		{"chunk", withTestUser(httptest.NewRequest(http.MethodPost, chunkURL, bytes.NewReader([]byte("abc"))), bob), s.handleUploadChunk},
+		{"complete", withTestUser(httptest.NewRequest(http.MethodPost, "/api/upload/complete", bytes.NewReader(completeBody)), bob), s.handleUploadComplete},
+		{"abort", withTestUser(httptest.NewRequest(http.MethodPost, "/api/upload/abort", bytes.NewReader(completeBody)), bob), s.handleUploadAbort},
+	}
+	for _, tc := range denied {
+		rec := httptest.NewRecorder()
+		tc.run(rec, tc.req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s: status = %d, want 404; body=%s", tc.name, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 创建者本人不受影响,仍可续传并完成
+	chunkRec := httptest.NewRecorder()
+	s.handleUploadChunk(chunkRec, withTestUser(
+		httptest.NewRequest(http.MethodPost, chunkURL, bytes.NewReader([]byte("abc"))), alice))
+	if chunkRec.Code != http.StatusOK {
+		t.Fatalf("owner chunk: %d %s", chunkRec.Code, chunkRec.Body.String())
+	}
+	doneRec := httptest.NewRecorder()
+	s.handleUploadComplete(doneRec, withTestUser(
+		httptest.NewRequest(http.MethodPost, "/api/upload/complete", bytes.NewReader(completeBody)), alice))
+	if doneRec.Code != http.StatusOK {
+		t.Fatalf("owner complete: %d %s", doneRec.Code, doneRec.Body.String())
+	}
+}
+
+// TestSpaceUploadSessionOwnerKey 确认对话空间上传会话同样记录归属键。
+func TestSpaceUploadSessionOwnerKey(t *testing.T) {
+	s := newSpaceTestServer(t)
+	sp := s.spaceStore()
+	if sp == nil {
+		t.Fatal("对话空间数据库未打开")
+	}
+	sess, err := s.uploads.reserveSpace("id:alice", sp.filesDir, "a.txt", 1, "text/plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess.OwnerKey != "id:alice" {
+		t.Fatalf("OwnerKey = %q, want %q", sess.OwnerKey, "id:alice")
+	}
+}

@@ -4,7 +4,7 @@
 
 方案与里程碑见 [PLAN.md](../PLAN.md)。
 
-> 当前服务端版本：**1.15.3**（`config.go` 中的 `Version`），内嵌 Web UI 为 Vue 3 **1.8.2**。服务端与 Android 客户端独立版本化。Windows 构建和发布步骤见根目录 [RELEASING.md](../RELEASING.md)。
+> 当前服务端版本：**1.15.7**（`config.go` 中的 `Version`），内嵌 Web UI 为 Vue 3 **1.8.5**。服务端与 Android 客户端独立版本化。Windows 构建和发布步骤见根目录 [RELEASING.md](../RELEASING.md)。
 
 ## 一键启动(推荐)
 
@@ -22,6 +22,8 @@
 2. 浏览器会自动打开 `http://127.0.0.1:52780/ui/`(没自动打开就手动访问)
 3. 「添加目录」注册 `H:\NAS`、`I:\NAS`(可设只读)
 4. 手机连同一 WiFi,浏览器访问启动日志里打印的 `http://<电脑IP>:52780/`
+
+> **安全边界**：服务只提供 HTTP 明文，请仅在可信局域网或 Tailscale 内使用；不要把该端口直接映射到公网。需要公网访问时请在前面加 HTTPS 反向代理，并保留 `X-Token` 鉴权与角色权限。
 
 ## Web UI 功能概览（服务端 1.15.2 / Web 1.8.1）
 
@@ -159,7 +161,7 @@ UI 是纯静态文件(`ui/dist/`),改完需重新 `go build` 才会嵌进 exe。
 | GET | /api/search?q=关键词&lib=&limit=100 | 文件名搜索(走索引,全库) |
 | GET | /api/media?type=video&lib=&sort=name\|mtime\|size&offset=0&limit=100 | 媒体库列表(视频/图片/音乐) |
 | GET | /api/index/status | 索引扫描状态 + 各类型文件数 |
-| POST | /api/reindex | 手动触发后台重建索引 |
+| POST | /api/reindex | 手动触发后台重建索引(仅管理员) |
 | POST | /api/mkdir | 新建目录 |
 | POST | /api/rename | 重命名 |
 | POST | /api/delete | 删除 |
@@ -167,7 +169,7 @@ UI 是纯静态文件(`ui/dist/`),改完需重新 `go build` 才会嵌进 exe。
 | GET | /api/upload/status?id= | 查询进度 |
 | POST | /api/upload/chunk?id=&offset= | 追加一块(原始字节流) |
 | POST | /api/upload/complete | 完成(.part → 正式文件) |
-| GET | /api/fs/dirs?path=E:\ | 目录选择器:列盘符/子目录 |
+| GET | /api/fs/dirs?path=E:\ | 目录选择器:列盘符/子目录(仅管理员) |
 | POST | /api/libs/update | 修改已有存储库(名称/路径/只读/启用) |
 | POST | /api/move | 移动文件/文件夹 `{vpaths:[],dest}` |
 | POST | /api/copy | 复制文件/文件夹 `{vpaths:[],dest}` |
@@ -176,7 +178,7 @@ UI 是纯静态文件(`ui/dist/`),改完需重新 `go build` 才会嵌进 exe。
 | GET | /api/devices | 已访问/连接过的设备列表 |
 | POST | /api/devices/clear | 清空设备记录 |
 
-虚拟路径规则:`/库名/子路径`,库根即注册目录;所有路径解析防 `..` 穿越。
+虚拟路径规则:`/库名/子路径`,库根即注册目录;所有路径解析先做 `..` 穿越防护,再解析符号链接 / junction 的真实位置,指向库外的链接一律拒绝(库内链接不受影响)。
 
 WebDAV 不属于 `/api` 路由：使用 `http://服务器地址:52780/dav/<库ID>/` 挂载单个存储库，支持常见的 PROPFIND、GET、PUT、MKCOL、DELETE、MOVE、COPY 与锁请求。已有多用户模式使用账号密码；配置全局访问口令时，可在 WebDAV 客户端使用用户名 `token`、密码为该口令。无认证配置时沿用当前局域网开放访问模式。只读角色和只读存储库不能写入；删除会进入服务端回收站；保险箱、回收站、排除目录、未完成上传文件及库外符号链接不可访问。HTTP Basic 凭据本身不加密，请只在可信局域网中使用，或通过已配置 TLS 的 Tailscale Serve 访问。
 

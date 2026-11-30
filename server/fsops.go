@@ -2,7 +2,9 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -276,16 +278,22 @@ func (s *Server) fsOp(w http.ResponseWriter, r *http.Request, move bool) {
 		if move {
 			merr := os.Rename(srcAbs, dst)
 			if merr != nil {
-				// 跨盘:先复制再删除
-				if cerr := copyTree(srcAbs, dst); cerr != nil {
+				// 跨盘:先复制到同盘隐藏临时目标并校验,再原子改名,最后删除源。
+				if cerr := copyVerified(srcAbs, dst); cerr != nil {
 					errs = append(errs, opErr{vp, "移动失败: " + cerr.Error()})
 					continue
 				}
-				_ = os.RemoveAll(srcAbs)
+				if rerr := os.RemoveAll(srcAbs); rerr != nil {
+					// 目标已成功写入,但源仍在:明确告知用户,索引保留两边。
+					errs = append(errs, opErr{vp, "已复制到目标,但源文件删除失败: " + rerr.Error()})
+					indexChanges = append(indexChanges, IndexChange{Add: dstVPath})
+					moved++
+					continue
+				}
 			}
 			indexChanges = append(indexChanges, IndexChange{Remove: vp, Add: dstVPath})
 		} else {
-			if cerr := copyTree(srcAbs, dst); cerr != nil {
+			if cerr := copyVerified(srcAbs, dst); cerr != nil {
 				errs = append(errs, opErr{vp, "复制失败: " + cerr.Error()})
 				continue
 			}
@@ -301,11 +309,74 @@ func (s *Server) fsOp(w http.ResponseWriter, r *http.Request, move bool) {
 	})
 }
 
-// copyTree copies a file or directory recursively.
-func copyTree(src, dst string) error {
-	info, err := os.Stat(src)
+// copyVerified 把 src 复制到同目录的隐藏临时目标,校验文件数与总字节一致后再改名为 dst。
+// 任一步失败都会清理临时目标,避免留下半成品;也不会覆盖已存在的 dst。
+func copyVerified(src, dst string) error {
+	tmp := filepath.Join(filepath.Dir(dst), copyTempPrefix+randHex(8))
+	if err := copyTree(src, tmp); err != nil {
+		_ = os.RemoveAll(tmp)
+		return err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }() // 改名成功后 tmp 已不存在,这里是 no-op
+	want, err := scanTree(src)
 	if err != nil {
 		return err
+	}
+	got, err := scanTree(tmp)
+	if err != nil {
+		return err
+	}
+	if want != got {
+		return fmt.Errorf("复制校验失败: 源 %d 个文件/%d 字节, 目标 %d 个文件/%d 字节",
+			want.files, want.bytes, got.files, got.bytes)
+	}
+	return os.Rename(tmp, dst)
+}
+
+// treeStat 是复制校验用的轻量指纹(文件数 / 目录数 / 文件总字节)。
+type treeStat struct {
+	files int
+	dirs  int
+	bytes int64
+}
+
+// scanTree 统计一棵树的文件数、目录数与总字节,并拒绝符号链接 / junction。
+func scanTree(root string) (treeStat, error) {
+	var st treeStat
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if p == root {
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 || isReparsePath(p) {
+			return fmt.Errorf("不支持复制符号链接或联接点: %s", d.Name())
+		}
+		info, ierr := d.Info()
+		if ierr != nil {
+			return ierr
+		}
+		if d.IsDir() {
+			st.dirs++
+			return nil
+		}
+		st.files++
+		st.bytes += info.Size()
+		return nil
+	})
+	return st, err
+}
+
+// copyTree copies a file or directory recursively.
+// 符号链接 / junction 一律拒绝,避免通过库内链接把库外内容复制进来。
+func copyTree(src, dst string) error {
+	info, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+	if isLinkOrReparse(src, info) {
+		return fmt.Errorf("不支持复制符号链接或联接点: %s", filepath.Base(src))
 	}
 	if info.IsDir() {
 		if err := os.MkdirAll(dst, 0o755); err != nil {

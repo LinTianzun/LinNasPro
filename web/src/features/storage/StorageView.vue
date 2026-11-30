@@ -1946,7 +1946,7 @@ onBeforeUnmount(() => {
 }
 .stv__hero-text { display: flex; flex-direction: column; gap: 4px; color: #fff; }
 .stv__hero-eyebrow { font-size: var(--fs-xs); letter-spacing: 0.16em; color: rgb(255 255 255 / 62%); }
-.stv__hero-title { font-size: var(--fs-2xl); font-weight: 750; letter-spacing: -0.02em; }
+.stv__hero-title { font-size: var(--fs-3xl); font-weight: 750; letter-spacing: -0.02em; }
 .stv__hero-sub { font-size: var(--fs-sm); color: rgb(255 255 255 / 82%); }
 .stv__hero-sub b { color: #fff; }
 .stv__hero-gauge {

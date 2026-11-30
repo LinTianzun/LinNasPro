@@ -90,9 +90,6 @@ class TransferService : Service() {
         private val cancelled = ConcurrentHashMap.newKeySet<String>()
         private val paused = ConcurrentHashMap.newKeySet<String>()
 
-        @Volatile
-        private var running = false
-
         /**
          * 未完成下载的临时文件位置(应用私有目录)。传输页删除任务时用它清理 .part 残留;
          * 只计算路径,不创建目录。
@@ -155,6 +152,18 @@ class TransferService : Service() {
     // 复用全局单例客户端(见文件顶部 TransferHttp),不再每个 Service 实例新建
     private val http = TransferHttp.client
 
+    /**
+     * 调度互斥锁:让「入队 → 启动」与「队列取空 → 退出」互斥,
+     * 避免新任务恰好落在最后一个 worker 退出、running 尚未复位的窗口里而滞留。
+     */
+    private val schedulerLock = Any()
+
+    /** 本 Service 实例是否已有调度循环在跑(实例级,服务重建后可重新启动)。 */
+    @Volatile private var running = false
+
+    /** 最近一次 onStartCommand 的 startId,用于安全停止(有新启动时不停止)。 */
+    @Volatile private var lastStartId = 0
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -169,41 +178,57 @@ class TransferService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!running) {
-            running = true
-            scope.launch { runQueue() }
+        lastStartId = startId
+        synchronized(schedulerLock) {
+            if (!running) {
+                running = true
+                scope.launch { runQueue() }
+            }
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
         scope.cancel()
-        super.onDestroy()
-    }
-
-    private suspend fun runQueue() = coroutineScope {
-        // 并行 worker:每个任务仍按单连接顺序下载,多个文件之间并发。
-        val workers = (1..TransferHttp.MAX_PARALLEL_DOWNLOADS).map {
-            async(Dispatchers.IO) {
-                while (true) {
-                    val id = queue.poll() ?: break
-                    val item = TransferStore.get(applicationContext, id) ?: continue
-                    if (item.state != TransferStore.ST_QUEUED) continue
-                    if (cancelled.contains(id)) continue
-                    runCatching { downloadOne(item) }
-                    cancelled.remove(id)
-                    paused.remove(id)
-                }
-            }
-        }
-        workers.awaitAll()
-        running = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
         else {
             @Suppress("DEPRECATION")
             stopForeground(true)
         }
-        stopSelf()
+        super.onDestroy()
+    }
+
+    private suspend fun runQueue() = coroutineScope {
+        while (true) {
+            // 并行 worker:每个任务仍按单连接顺序下载,多个文件之间并发。
+            val workers = (1..TransferHttp.MAX_PARALLEL_DOWNLOADS).map {
+                async(Dispatchers.IO) {
+                    while (true) {
+                        val id = queue.poll() ?: break
+                        val item = TransferStore.get(applicationContext, id) ?: continue
+                        if (item.state != TransferStore.ST_QUEUED) continue
+                        if (cancelled.contains(id)) continue
+                        runCatching { downloadOne(item) }
+                        cancelled.remove(id)
+                        paused.remove(id)
+                    }
+                }
+            }
+            workers.awaitAll()
+            // 退出判定与 onStartCommand 的启动判定共用一把锁:
+            // 若 worker 取空队列后又进了新任务,这里能看到队列非空并重新拉起 worker。
+            val stopId = synchronized(schedulerLock) {
+                if (queue.isEmpty()) {
+                    running = false
+                    lastStartId
+                } else -1
+            }
+            if (stopId >= 0) {
+                // 退出后若又收到新的启动命令,startId 不匹配则服务不会被停掉。
+                stopSelf(stopId)
+                break
+            }
+        }
     }
 
     private suspend fun downloadOne(item: TransferStore.Item) {

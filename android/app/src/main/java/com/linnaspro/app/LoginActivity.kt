@@ -371,6 +371,10 @@ class LoginActivity : AppCompatActivity() {
             ServerConfig.baseUrl,
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
         )
+        // 输入公网地址时提示 HTTP 明文风险(仅提示,不阻断保存)。
+        val warn = publicAddressWarning(this)
+        sheet.customArea().addView(warn)
+        bindPublicAddressHint(sheet.inputView(0), warn)
         fun save() {
             var addr = sheet.value(0)
             if (addr.isEmpty()) {

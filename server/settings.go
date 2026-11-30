@@ -50,6 +50,14 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 	if vc, err := s.readVaultCfg(); err == nil {
 		info["vaultExists"] = vc != nil
 	}
+	// 服务器绝对路径只对管理员可见:user/viewer 仍能读取其余系统信息(版本/配额等),
+	// 但 dataDir / vaultDir / backupTarget 置空,避免向普通账号暴露宿主目录结构。
+	// 字段保留是为了不改变响应 JSON 的形状。
+	if u := userFrom(r); u != nil && u.Role != "admin" {
+		info["dataDir"] = ""
+		info["vaultDir"] = ""
+		info["backupTarget"] = ""
+	}
 	writeJSON(w, 200, info)
 }
 

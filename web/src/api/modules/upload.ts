@@ -44,5 +44,10 @@ export function uploadAbort(uploadId: string): Promise<{ ok: boolean }> {
   return api('/api/upload/abort', { method: 'POST', body: { uploadId } })
 }
 
-/** 服务端固定分块大小:5 MiB。 */
+/**
+ * Web 端固定按 5 MiB 分块上传。
+ * 服务端单块上限是 16 MiB(见 server/upload.go 的 chunkSize),客户端块大小只需不超过
+ * 该上限;Web 选 5 MiB 是为了压低单请求内存与失败重传成本(弱网更稳)。
+ * 契约变化时先改服务端上限,再同步这里的常量与 uploader.test.ts。
+ */
 export const CHUNK_SIZE = 5 << 20

@@ -316,6 +316,8 @@ func main() {
 		log.Printf("  手机浏览器访问: http://%s:%d/", ip, cfg.Port)
 	}
 	log.Printf("  手机配对(二维码页): http://%s:%d/pair", primaryIP(), cfg.Port)
+	// 服务端不解耦 HTTP/TLS：把边界说清楚,避免用户直接把端口映射到公网。
+	log.Printf("  安全提示: 以上地址为 HTTP 明文,请仅在可信局域网或 Tailscale 内使用;如需公网访问,请通过 HTTPS 反向代理,不要直接暴露该端口")
 	if len(cfg.Libraries) == 0 {
 		log.Printf("尚未注册存储库,请打开管理界面添加 H:\\ I:\\ 等目录")
 	}

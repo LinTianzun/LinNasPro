@@ -31,7 +31,7 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOnOutside))
 
 function toggle() {
   open.value = !open.value
-  if (open.value) void app.refreshNotifications()
+  if (open.value) void app.refreshNotifications(true)
 }
 
 function go(it: NotificationItem) {
@@ -82,7 +82,7 @@ function levelIcon(level: string): string {
         </div>
 
         <div class="bell__foot">
-          <button class="bell__link" type="button" @click="app.refreshNotifications()">刷新</button>
+          <button class="bell__link" type="button" @click="app.refreshNotifications(true)">刷新</button>
           <button class="bell__link" type="button" @click="open = false; router.push('/storage')">存储与备份</button>
         </div>
       </div>

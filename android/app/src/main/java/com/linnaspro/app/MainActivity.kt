@@ -19,6 +19,7 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
@@ -356,6 +357,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun onResume() {
         super.onResume()
         handler.post(poller)
+        // 默认密码未修改:先弹强制改密,其它接口会被服务端 403 拦截。
+        if (ServerConfig.mustChangePassword) ensureDefaultPasswordChanged()
         // M7:多用户会话闲置超时失效后,回到页面时校验并重新登录(Phase A:改走仓库层)
         if (ServerConfig.multiUser && ServerConfig.sessionToken.isNotBlank()) {
             lifecycleScope.launch {
@@ -364,6 +367,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                     ServerConfig.clearSession()
                     bindSettings()
                     launchLogin()
+                } else if (me.mustChangePassword) {
+                    ensureDefaultPasswordChanged()
                 } else if (me.username != ServerConfig.sessionUser || me.role != ServerConfig.sessionRole) {
                     ServerConfig.sessionUser = me.username
                     ServerConfig.sessionRole = me.role
@@ -406,10 +411,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             val tab = Tab.fromId(item.itemId, R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_settings)
             val v = mainVm.select(tab, canWrite())
             UiPrefs.setLastTab(this, item.itemId)
-            findViewById<View>(R.id.pageFiles).visibility = if (v.showFiles) View.VISIBLE else View.GONE
-            findViewById<View>(R.id.pageMedia).visibility = if (v.showMedia) View.VISIBLE else View.GONE
-            findViewById<View>(R.id.pageTransfers).visibility = if (v.showTransfers) View.VISIBLE else View.GONE
-            findViewById<View>(R.id.pageSettings).visibility = if (v.showSettings) View.VISIBLE else View.GONE
+            // P3:页面切换 200ms ease-out 淡入 + 轻微上移(替代硬切,A10)。
+            animatePageIn(findViewById<View>(R.id.pageFiles), v.showFiles)
+            animatePageIn(findViewById<View>(R.id.pageMedia), v.showMedia)
+            animatePageIn(findViewById<View>(R.id.pageTransfers), v.showTransfers)
+            animatePageIn(findViewById<View>(R.id.pageSettings), v.showSettings)
             findViewById<View>(R.id.fabUpload).visibility = if (v.showFab) View.VISIBLE else View.GONE
             when (tab) {
                 Tab.Media -> mediaTab.onTabSelected()
@@ -420,6 +426,25 @@ class MainActivity : AppCompatActivity(), TabHost {
             true
         }
         restoreTab()
+    }
+
+    /** P3:页面切换动效。可见时 200ms ease-out 淡入 + 12dp 上移;不可见直接 GONE。 */
+    private fun animatePageIn(page: View, show: Boolean) {
+        if (!show) {
+            page.visibility = View.GONE
+            page.alpha = 1f
+            page.translationY = 0f
+            return
+        }
+        page.visibility = View.VISIBLE
+        page.alpha = 0f
+        page.translationY = dp(12).toFloat()
+        page.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(200)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
     }
 
     /** 主题切换会 recreate 重建 Activity:恢复上次所在的 tab,而不是回到文件页。 */
@@ -442,6 +467,12 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (selecting) { exitSelection(); return }
         // 媒体页文件夹模式:先在目录树里返回上一级
         if (currentTab == R.id.tab_media && mediaTab.folderBack()) return
+        // 设置页二级页:手势/系统返回先回设置首页,而不是退到其它 Tab
+        if (currentTab == R.id.tab_settings) {
+            val sp = UiPrefs.settingsPage(this).coerceIn(0, 4)
+            if (sp > 0) { showSettingsPageForBack(0); return }
+            // 已回到设置首页,继续走默认返回(切到文件页)
+        }
         if (currentTab != R.id.tab_files) {
             (findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav))
                 .selectedItemId = R.id.tab_files
@@ -452,6 +483,30 @@ class MainActivity : AppCompatActivity(), TabHost {
             is BrowsePathState.BackResult.GoUp -> navigateTo(b.vpath)
             BrowsePathState.BackResult.GoRoot -> showRoot()
         }
+    }
+
+    /** 供系统返回手势调用:回到设置首页(不跳 Tab)。复用 showSettingsPage(0) 的可见性逻辑。 */
+    private fun showSettingsPageForBack(page: Int) {
+        val visible = when (page) {
+            1 -> setOf(R.id.settingsPageConnection)
+            2 -> setOf(R.id.settingsPageContent)
+            3 -> setOf(R.id.settingsPageAdmin)
+            4 -> setOf(R.id.settingsPageAppearance)
+            else -> setOf(R.id.tvSettingsHome, R.id.cardSettingsHome, R.id.tvSecAbout, R.id.cardAbout)
+        }
+        val ids = listOf(
+            R.id.tvSettingsHome, R.id.cardSettingsHome,
+            R.id.settingsPageConnection, R.id.settingsPageContent,
+            R.id.settingsPageAdmin, R.id.settingsPageAppearance,
+            R.id.tvSecAbout, R.id.cardAbout,
+        )
+        ids.forEach { id ->
+            val v = findViewById<View>(id)
+            if (id in visible) animatePageIn(v, true) else v.visibility = View.GONE
+        }
+        UiPrefs.setSettingsPage(this, page)
+        findViewById<View>(R.id.btnSettingsBack).visibility = if (page == 0) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.pageSettings).scrollTo(0, 0)
     }
 
     // ---------- 连接 ----------
@@ -505,9 +560,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     private fun loadAfterAuth(silent: Boolean = true) {
+        if (!ensureDefaultPasswordChanged()) return
         lifecycleScope.launch {
             val loadedLibs = try { repo.libs() }
-            catch (e: Exception) {
+            catch (e: PasswordChangeRequiredException) {
+                withContext(Dispatchers.Main) { ensureDefaultPasswordChanged() }
+                return@launch
+            } catch (e: Exception) {
                 connMachine.on(ConnEvent.LibsResult(false, ServerConfig.multiUser, e.message)).executeConnEffects()
                 return@launch
             }
@@ -1384,9 +1443,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     private fun updateBackupStatus() {
-        val recorded = BackupConfig.uploadedKeyCount(this)
-        backupStatus.text = "上次:${BackupConfig.lastResult(this)}  ·  累计 ${BackupConfig.uploadedCount(this)} 张" +
-            if (recorded > 0) "  ·  已记录 $recorded 个" else ""
+        // 摘要一行,避免长串占 2~3 行(A6);详情点按查看。
+        backupStatus.text = "上次 ${BackupConfig.lastResult(this)}  ·  累计 ${BackupConfig.uploadedCount(this)} 张  详情 ›"
         backupStatus.setOnClickListener { showBackupRecords() }
     }
 
@@ -1549,7 +1607,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                 4 -> setOf(R.id.settingsPageAppearance)
                 else -> setOf(R.id.tvSettingsHome, R.id.cardSettingsHome, R.id.tvSecAbout, R.id.cardAbout)
             }
-            settingsPages.forEach { (id, v) -> v.visibility = if (id in visible) View.VISIBLE else View.GONE }
+            UiPrefs.setSettingsPage(this, page)
+            // P3:二级页切换同样 200ms ease-out 淡入(替代硬切,A10)。
+            settingsPages.forEach { (id, v) -> if (id in visible) animatePageIn(v, true) else v.visibility = View.GONE }
             findViewById<View>(R.id.btnSettingsBack).visibility = if (page == 0) View.GONE else View.VISIBLE
             settingsScroll.scrollTo(0, 0)
         }
@@ -1558,7 +1618,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         findViewById<View>(R.id.btnCatAdmin).setOnClickListener { showSettingsPage(3) }
         findViewById<View>(R.id.btnCatAppearance).setOnClickListener { showSettingsPage(4) }
         findViewById<View>(R.id.btnSettingsBack).setOnClickListener { showSettingsPage(0) }
-        showSettingsPage(0)
+        // 主题切换 recreate 后恢复所在二级页,而不是跳回首页。
+        showSettingsPage(UiPrefs.settingsPage(this).coerceIn(0, 4))
 
         // 上传限速:默认关闭 = 不限速;开启后按设置的 KB/s 限速。
         val swLimit = findViewById<MaterialSwitch>(R.id.swUploadLimit)
@@ -1592,6 +1653,65 @@ class MainActivity : AppCompatActivity(), TabHost {
             swLimit.isChecked = true
             toast("已保存:${kbps} KB/s(正在上传的任务立即生效)")
         }
+    }
+
+    private var forcedPwSheet: Sheet? = null
+
+    /**
+     * 默认管理员仍使用 admin/admin 时,服务端只放行查询会话 / 退出登录 / 改密。
+     * 这里弹出强制改密弹层;成功后解除标记并重新加载主流程。返回是否可以继续。
+     */
+    private fun ensureDefaultPasswordChanged(): Boolean {
+        if (!ServerConfig.mustChangePassword) return true
+        if (forcedPwSheet?.isShowing() == true) return false
+        val sheet = Sheet(this, "必须修改默认密码", "当前账号仍在使用默认密码，修改后才能继续使用")
+        val pwType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        sheet.input("当前密码", inputType = pwType)
+        sheet.input("新密码（至少 4 位）", inputType = pwType)
+        sheet.input("确认新密码", inputType = pwType)
+        sheet.primary("修改并继续") {
+            val old = sheet.inputView(0)?.text?.toString().orEmpty()
+            val nw = sheet.inputView(1)?.text?.toString().orEmpty()
+            val cf = sheet.inputView(2)?.text?.toString().orEmpty()
+            if (old.isBlank() || nw.length < 4) {
+                sheet.inputView(1)?.error = "请填写当前密码,新密码至少 4 位"
+                return@primary
+            }
+            if (nw != cf) {
+                sheet.inputView(2)?.error = "两次输入的新密码不一致"
+                return@primary
+            }
+            lifecycleScope.launch {
+                try {
+                    withContext(Dispatchers.IO) { client.changeMyPassword(old, nw) }
+                    sheet.dismiss()
+                    toast("密码已修改")
+                    connectAndLoad(silent = true)
+                } catch (e: Exception) {
+                    toast("修改失败: ${e.message}")
+                }
+            }
+        }
+        sheet.tonal("退出登录") {
+            sheet.dismiss()
+            lifecycleScope.launch {
+                try { withContext(Dispatchers.IO) { client.logout() } } catch (_: Exception) { }
+                // 与 doLogout 一致:退出即锁保险箱并清掉自动保存的保险箱密码。
+                val base = ServerConfig.baseUrl
+                VaultSession.lock()
+                if (base.isNotBlank()) {
+                    BiometricGate.clearSecret(this@MainActivity, "bio_vault_pw|${base.trimEnd('/')}")
+                }
+                ServerConfig.clearSession()
+                SpaceNotifyConfig.reset(this@MainActivity)
+                bindSettings()
+                launchLogin()
+            }
+        }
+        sheet.onDismiss { if (forcedPwSheet === sheet) forcedPwSheet = null }
+        forcedPwSheet = sheet
+        sheet.show()
+        return false
     }
 
     private fun doLogout() {
@@ -1817,6 +1937,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             "口令(没有可留空)", ServerConfig.token,
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
         )
+        // 输入公网地址时提示 HTTP 明文风险(仅提示,不阻断连接)。
+        val warn = publicAddressWarning(this)
+        sheet.customArea().addView(warn)
+        bindPublicAddressHint(sheet.inputView(0), warn)
         sheet.primary("连接") {
             val addr = sheet.value(0)
             if (!addr.startsWith("http://") && !addr.startsWith("https://")) {
@@ -2144,29 +2268,51 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
     }
 
-    /** 主题色块:6 套配色(4 深 + 2 浅),选中项描边加粗。 */
+    /** 主题色块:10 套配色(5 深 + 5 浅),每行内部可左右滑动,选中项描边加粗。 */
     private fun setupTheme() {
         val grid = findViewById<LinearLayout>(R.id.themeGrid)
         grid.removeAllViews()
         val cur = ThemeStore.index(this)
         val all = ThemeStore.all
+        // 每个色块固定宽度,不再被屏幕宽度压缩;整行放进 HorizontalScrollView,
+        // 窄屏下左右滑动浏览,避免 5 个色块挤在一起。
+        val cellW = dp(84)
         var start = 0
         while (start < all.size) {
             val rowL = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                if (start > 0) setPadding(0, dp(10), 0, 0)
+                // 首尾各留 2dp,避免色块贴卡片边缘;两行之间留 10dp 间距。
+                setPadding(dp(2), if (start > 0) dp(10) else 0, dp(2), 0)
             }
-            for (k in start until minOf(start + 3, all.size)) {
+            val rowEnd = minOf(start + 5, all.size)
+            for (k in start until rowEnd) {
                 rowL.addView(
                     themeCell(k, all[k], k == cur),
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    LinearLayout.LayoutParams(cellW, ViewGroup.LayoutParams.WRAP_CONTENT)
                 )
             }
+            val hsv = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                addView(rowL, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ))
+            }
             grid.addView(
-                rowL,
+                hsv,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             )
-            start += 3
+            // 当前选中的主题落在这一行时,布局完成后自动滚到可见(尽量居中)。
+            if (cur in start until rowEnd) {
+                val idxInRow = cur - start
+                hsv.post {
+                    val visible = hsv.width
+                    val target = idxInRow * cellW - (visible - cellW) / 2
+                    hsv.scrollTo(target.coerceAtLeast(0), 0)
+                }
+            }
+            start += 5
         }
     }
 
@@ -2181,6 +2327,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             isClickable = true
             isFocusable = true
             isSelected = selected
+            clipChildren = false
+            clipToPadding = false
             contentDescription = if (selected) "主题：${t.label}，已选择" else "主题：${t.label}"
             setPadding(dp(4), dp(6), dp(4), dp(6))
             background = ripple
@@ -2203,11 +2351,36 @@ class MainActivity : AppCompatActivity(), TabHost {
         val swatch = View(this).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             background = LayerDrawable(arrayOf(base, accent)).apply {
-                // 底部主题色条:6 套主题一眼可辨(原来只有近黑的底色)
+                // 底部主题色条:各套主题一眼可辨(原来只有近黑的底色)
                 setLayerInset(1, dp(10), dp(28), dp(10), dp(8))
             }
         }
-        cell.addView(swatch, LinearLayout.LayoutParams(dp(72), dp(46)))
+        // 选中态:右上角 primary 圆形对勾角标,替代"仅描边加粗"的弱辨识(A7)
+        val swatchWrap = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            addView(swatch, FrameLayout.LayoutParams(dp(72), dp(46)))
+            if (selected) {
+                val badge = FrameLayout(this@MainActivity).apply {
+                    background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_theme_check)
+                    val icon = ImageView(this@MainActivity).apply {
+                        setImageResource(R.drawable.ic_sheet_check)
+                        imageTintList = ColorStateList.valueOf(
+                            ContextCompat.getColor(this@MainActivity, android.R.color.white)
+                        )
+                    }
+                    addView(icon, FrameLayout.LayoutParams(dp(14), dp(14)).apply {
+                        gravity = Gravity.CENTER
+                    })
+                }
+                addView(badge, FrameLayout.LayoutParams(dp(20), dp(20)).apply {
+                    gravity = Gravity.TOP or Gravity.END
+                    topMargin = dp(-4)
+                    rightMargin = dp(-4)
+                })
+            }
+        }
+        cell.addView(swatchWrap, LinearLayout.LayoutParams(dp(72), dp(46)))
         cell.addView(TextView(this).apply {
             text = t.label
             textSize = 14f

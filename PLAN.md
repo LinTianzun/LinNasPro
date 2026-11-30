@@ -1,8 +1,30 @@
-﻿# LinNasPro — 本地云盘/NAS 方案与版本路线图
+# LinNasPro — 本地云盘/NAS 方案与版本路线图
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-30）：Windows 服务端 **1.15.3**；Android 客户端 **1.8.37**（`versionCode` 46）；Web 管理端 **1.8.2**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-01）：Windows 服务端 **1.15.7**；Android 客户端 **1.8.44**（`versionCode` 53）；Web 管理端 **1.8.5**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-01，默认管理员强制改密 M53）**：服务端对 `MustChangePassword`（仅默认 admin/admin 会设置）在改密前只放行查询会话、退出登录、修改自己的密码，其余接口返回 `403 password_change_required`；改密成功即解除。Web 设置向导页也会先弹改密；Android 1.8.44 在登录 / 会话校验 / 收到该 403 时弹强制改密弹层，改密后自动继续。普通账号、已改密账号与全局口令模式不受影响，不修改任何账号密码或标记。服务端 1.15.7 / Android 1.8.44（versionCode 53）。
+
+> **已完成（2026-12-01，部署安全边界 M52）**：README 与 `server/README.md` 增加「部署与安全边界」说明（服务仅提供 HTTP 明文，仅限可信局域网 / Tailscale，公网需 HTTPS 反向代理，不要关闭证书校验）；服务端启动日志增加明文 HTTP 安全提示；Android 手动输入服务器地址时，若主机为公网 IP / 公网域名，弹层以警示色提示 HTTP 明文风险（仅提示、不阻断连接，新增 `NetworkSafety` 纯逻辑与单测）。Android 1.8.43（versionCode 52），更新产物已生成。
+
+> **已完成（2026-12-01，Android 配色横滑优化 M51）**：设置 → 外观 → 配色方案，深色 / 浅色各 5 套改为每一行内部可左右滑动（`HorizontalScrollView`），色块固定宽度不再被屏幕压缩，窄屏下滑动浏览避免挤在一起；当前选中主题进页自动滚到可见。Android 1.8.42（versionCode 51），更新产物已生成。
+
+> **已完成（2026-12-01，权限收口与 Web 质量 M50）**：`POST /api/reindex`、`POST /api/index/refresh`、`POST /api/system/open` 收紧为仅管理员；`GET /api/settings` 对 user / viewer 把 `dataDir` / `vaultDir` / `backupTarget` 置空（字段保留，响应结构不变）；内嵌 Web UI 的 HTML 增加 CSP（`script-src 'self'` 等），降低 XSS 执行面；Web 轮询增加在途请求控制、页面隐藏中止、可见 / 网络恢复立即刷新与离开取消；新增长期契约测试扫描 Web / Android 的 `/api/...` 调用并核对服务端路由，修正 5 MiB / 16 MiB 分块常量的文档说明。服务端 1.15.6 / Web 1.8.5，Android 不变（1.8.41 / 50）。
+
+> **已完成（2026-11-30，Android 传输可靠性 M49）**：普通 JSON API 不再把 Token 拼进 URL，只走 `X-Token`（媒体/直链/上传分块等由 ExoPlayer、Coil、DownloadManager 消费的地址仍保留 `?token=`）；上传任务改用 UUID 主键，同名文件不再互相覆盖，旧 `upload_tasks_v1` 数据自动补 ID 并回写；上传/下载队列的「入队启动」与「队列取空退出」改为同一把锁内判定，并用 `stopSelf(startId)` 安全停止，消除结束阶段新任务滞留竞态。Android 1.8.41（versionCode 50），更新产物已生成。
+
+> **已完成（2026-11-30，服务端索引与数据库升级）**：全量索引扫描改为 staging 表承接（遍历期间每 2000 行一个短事务，结束后短事务切换正式索引），失败仍保留旧索引；`index.db` 与 `space.db` 新增 `schema_migrations` 版本化迁移，旧库首次启动自动登记基线 v1，真实升级前 `VACUUM INTO` 备份、升级后 `PRAGMA quick_check(1)` 检查。新增旧库升级、迁移失败回滚与 staging 清理测试。
+
+> **已完成（2026-11-30，界面美化第三批 M48）**：按实机反馈修正——浅色配色「鼠尾草」替换为「桃粉」（6→10 套不变）；主题网格重建后恢复到原二级页、选中项对勾角标不再被裁剪；「关于」移回设置主界面、「传输」与「外观」合并回「传输与外观」一页；设置二级页系统返回手势先回设置首页；Web 媒体库小文件夹不再显示展开/收起。服务端 1.15.5 / Web 1.8.4 / Android 1.8.40（versionCode 49），exe 与 Android 更新产物已生成。
+
+> **已完成（2026-11-30，界面美化第二批 M47）**：Android 页面切换动效（Tab 与设置二级页统一 200ms ease-out 淡入 + 上移）、设置页 IA 收敛（原「传输与外观」拆成「传输」+「外观与关于」两页，关于并入外观页）。服务端 1.15.4 / Web 1.8.3 / Android 1.8.39（versionCode 48），exe 与 Android 更新产物已生成。
+
+> **已完成（2026-11-30，安全收紧）**：`GET /api/fs/dirs` 由「任意登录用户」收紧为「仅管理员」（路由声明与 `nonAdminReadPaths` 同步调整，`authorize_test.go` 增加 admin/user/viewer 三角色断言）。该接口仅供添加/编辑存储库的目录选择器使用，Web/Android 调用点均在管理员流程；普通用户文件浏览仍走 `/api/ls`。接口路径与响应结构不变。
+
+> **已完成（2026-11-30，文件系统边界与复制可靠性）**：`Config.Resolve` 在词法边界后统一做真实路径复核（新增 `realpath_windows.go`，句柄级解析 symlink / junction），所有文件 API 共享同一套库内外判定；`fsops.go` 跨盘移动/复制改为隐藏临时目标 + 计数/字节校验 + 原子改名，失败清理，源删除失败单独报告；`copyTree` 与回收站跨盘路径拒绝链接。返回的虚拟路径与 API 结构不变。
+
+> **已完成（2026-11-30，上传归属与空间推送）**：上传会话新增创建者归属键，`status/chunk/complete/abort` 仅创建者可操作，跨账号持有 `uploadId` 按 404 处理（对话空间附件同样适用）；对话空间 SSE 调整为「先订阅、后读最新序号」，消除消息丢失窗口并跳过重复事件。API 结构与调用方式不变。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 

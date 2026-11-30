@@ -23,11 +23,11 @@ const pwOpen = ref(false)
 const pwForced = computed(() => auth.mustChangePassword)
 
 // 默认 admin/admin(或管理员重置密码)登录后强制弹出改密,避免一直使用弱密码。
-// 首次设置向导页自带改密步骤,不在那里重复弹窗。
+// 服务端在改密前只放行 /api/auth/me、退出与改密,因此设置向导页同样需要先改密。
 watch(
   [() => auth.mustChangePassword, () => route.path],
-  ([need, path]) => {
-    if (need && path !== '/setup') pwOpen.value = true
+  ([need]) => {
+    if (need) pwOpen.value = true
   },
   { immediate: true },
 )

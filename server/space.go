@@ -118,13 +118,26 @@ func openSpaceStore(dataDir string) (*spaceStore, error) {
 	if err := os.MkdirAll(filesDir, 0o755); err != nil {
 		return nil, err
 	}
-	dsn := "file:" + filepath.ToSlash(filepath.Join(dataDir, "space.db")) +
+	dbPath := filepath.Join(dataDir, "space.db")
+	dsn := "file:" + filepath.ToSlash(dbPath) +
 		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(4)
+	if err := applySchemaMigrations(db, "space", dbPath, []schemaMigration{
+		{version: 1, name: "baseline", apply: spaceSchemaV1},
+	}); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return &spaceStore{db: db, filesDir: filesDir}, nil
+}
+
+// spaceSchemaV1 是对话空间的基线结构(幂等 DDL):
+// 新库直接建全;旧库由 ensure* 补齐缺失列,并在 schema_migrations 登记版本。
+func spaceSchemaV1(ex schemaExecer) error {
 	for _, stmt := range []string{
 		`CREATE TABLE IF NOT EXISTS space_messages (
 			seq       INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -164,24 +177,18 @@ func openSpaceStore(dataDir string) (*spaceStore, error) {
 			PRIMARY KEY(owner, device_id)
 		)`,
 	} {
-		if _, err := db.Exec(stmt); err != nil {
-			_ = db.Close()
-			return nil, err
+		if _, err := ex.Exec(stmt); err != nil {
+			return err
 		}
 	}
-	if err := ensureSpaceAttachmentColumns(db); err != nil {
-		_ = db.Close()
-		return nil, err
+	if err := ensureSpaceAttachmentColumns(ex); err != nil {
+		return err
 	}
-	if err := ensureSpaceMessageColumns(db); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-	return &spaceStore{db: db, filesDir: filesDir}, nil
+	return ensureSpaceMessageColumns(ex)
 }
 
 // ensureSpaceMessageColumns 为旧库补上发送端设备列(SQLite 不支持加列时 IF NOT EXISTS)。
-func ensureSpaceMessageColumns(db *sql.DB) error {
+func ensureSpaceMessageColumns(db schemaExecer) error {
 	rows, err := db.Query(`PRAGMA table_info(space_messages)`)
 	if err != nil {
 		return err
@@ -222,7 +229,7 @@ func ensureSpaceMessageColumns(db *sql.DB) error {
 }
 
 // ensureSpaceAttachmentColumns 为旧库补充 vpath:非空表示附件是存储库文件链接,不占对话空间配额。
-func ensureSpaceAttachmentColumns(db *sql.DB) error {
+func ensureSpaceAttachmentColumns(db schemaExecer) error {
 	rows, err := db.Query(`PRAGMA table_info(space_attachments)`)
 	if err != nil {
 		return err

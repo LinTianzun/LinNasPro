@@ -63,8 +63,8 @@ export interface NotificationsResp {
   generatedAt: number
 }
 
-export function notifications(): Promise<NotificationsResp> {
-  return api('/api/notifications')
+export function notifications(signal?: AbortSignal): Promise<NotificationsResp> {
+  return api('/api/notifications', { signal })
 }
 
 /** 标记告警为已读(all=true 标记全部)。 */
@@ -83,8 +83,8 @@ export interface Library {
   mediaHide?: string[]
 }
 
-export function health(): Promise<HealthInfo> {
-  return api('/api/health')
+export function health(signal?: AbortSignal): Promise<HealthInfo> {
+  return api('/api/health', { signal })
 }
 
 export function authStatus(): Promise<AuthStatus> {

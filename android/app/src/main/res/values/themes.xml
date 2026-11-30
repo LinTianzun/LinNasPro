@@ -88,6 +88,62 @@
         <item name="android:textColorSecondary">@color/t_amber_text_dim</item>
     </style>
 
+    <!-- ===== 主题 7:玫紫(深色,新增) ===== -->
+    <style name="Theme.LinNasPro.Rose" parent="Theme.LinNasPro">
+        <item name="lInk">@color/t_rose_ink</item>
+        <item name="lSurface">@color/t_rose_surface</item>
+        <item name="lSurfaceHigh">@color/t_rose_surface_high</item>
+        <item name="lOutline">@color/t_rose_outline</item>
+        <item name="lText">@color/t_rose_text</item>
+        <item name="lTextDim">@color/t_rose_text_dim</item>
+        <item name="lPrimary">@color/t_rose_primary</item>
+        <item name="lOnPrimary">@color/t_rose_on_primary</item>
+        <item name="colorPrimary">@color/t_rose_primary</item>
+        <item name="colorOnPrimary">@color/t_rose_on_primary</item>
+        <item name="colorSecondary">@color/t_rose_primary</item>
+        <item name="colorOnSecondary">@color/t_rose_on_primary</item>
+        <item name="colorSurface">@color/t_rose_surface</item>
+        <item name="colorOnSurface">@color/t_rose_text</item>
+        <item name="colorSurfaceVariant">@color/t_rose_surface_high</item>
+        <item name="colorOnSurfaceVariant">@color/t_rose_text_dim</item>
+        <item name="colorOutline">@color/t_rose_outline</item>
+        <item name="colorOnBackground">@color/t_rose_text</item>
+        <item name="android:colorBackground">@color/t_rose_ink</item>
+        <item name="android:statusBarColor">@color/t_rose_ink</item>
+        <item name="android:navigationBarColor">@color/t_rose_ink</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:textColorPrimary">@color/t_rose_text</item>
+        <item name="android:textColorSecondary">@color/t_rose_text_dim</item>
+    </style>
+
+    <!-- ===== 主题 8:深湖(深色,新增) ===== -->
+    <style name="Theme.LinNasPro.Teal" parent="Theme.LinNasPro">
+        <item name="lInk">@color/t_teal_ink</item>
+        <item name="lSurface">@color/t_teal_surface</item>
+        <item name="lSurfaceHigh">@color/t_teal_surface_high</item>
+        <item name="lOutline">@color/t_teal_outline</item>
+        <item name="lText">@color/t_teal_text</item>
+        <item name="lTextDim">@color/t_teal_text_dim</item>
+        <item name="lPrimary">@color/t_teal_primary</item>
+        <item name="lOnPrimary">@color/t_teal_on_primary</item>
+        <item name="colorPrimary">@color/t_teal_primary</item>
+        <item name="colorOnPrimary">@color/t_teal_on_primary</item>
+        <item name="colorSecondary">@color/t_teal_primary</item>
+        <item name="colorOnSecondary">@color/t_teal_on_primary</item>
+        <item name="colorSurface">@color/t_teal_surface</item>
+        <item name="colorOnSurface">@color/t_teal_text</item>
+        <item name="colorSurfaceVariant">@color/t_teal_surface_high</item>
+        <item name="colorOnSurfaceVariant">@color/t_teal_text_dim</item>
+        <item name="colorOutline">@color/t_teal_outline</item>
+        <item name="colorOnBackground">@color/t_teal_text</item>
+        <item name="android:colorBackground">@color/t_teal_ink</item>
+        <item name="android:statusBarColor">@color/t_teal_ink</item>
+        <item name="android:navigationBarColor">@color/t_teal_ink</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:textColorPrimary">@color/t_teal_text</item>
+        <item name="android:textColorSecondary">@color/t_teal_text_dim</item>
+    </style>
+
     <!-- ===== 主题 4:月白(浅色) ===== -->
     <style name="Theme.LinNasPro.Mono" parent="Theme.LinNasPro.Light">
         <item name="lInk">@color/t_mono_ink</item>
@@ -178,6 +234,62 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:textColorPrimary">@color/t_warm_text</item>
         <item name="android:textColorSecondary">@color/t_warm_text_dim</item>
+    </style>
+
+    <!-- ===== 主题 9:丁香(浅色,新增) ===== -->
+    <style name="Theme.LinNasPro.Lilac" parent="Theme.LinNasPro.Light">
+        <item name="lInk">@color/t_lilac_ink</item>
+        <item name="lSurface">@color/t_lilac_surface</item>
+        <item name="lSurfaceHigh">@color/t_lilac_surface_high</item>
+        <item name="lOutline">@color/t_lilac_outline</item>
+        <item name="lText">@color/t_lilac_text</item>
+        <item name="lTextDim">@color/t_lilac_text_dim</item>
+        <item name="lPrimary">@color/t_lilac_primary</item>
+        <item name="lOnPrimary">@color/t_lilac_on_primary</item>
+        <item name="colorPrimary">@color/t_lilac_primary</item>
+        <item name="colorOnPrimary">@color/t_lilac_on_primary</item>
+        <item name="colorSecondary">@color/t_lilac_primary</item>
+        <item name="colorOnSecondary">@color/t_lilac_on_primary</item>
+        <item name="colorSurface">@color/t_lilac_surface</item>
+        <item name="colorOnSurface">@color/t_lilac_text</item>
+        <item name="colorSurfaceVariant">@color/t_lilac_surface_high</item>
+        <item name="colorOnSurfaceVariant">@color/t_lilac_text_dim</item>
+        <item name="colorOutline">@color/t_lilac_outline</item>
+        <item name="colorOnBackground">@color/t_lilac_text</item>
+        <item name="android:colorBackground">@color/t_lilac_ink</item>
+        <item name="android:statusBarColor">@color/t_lilac_ink</item>
+        <item name="android:navigationBarColor">@color/t_lilac_ink</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:textColorPrimary">@color/t_lilac_text</item>
+        <item name="android:textColorSecondary">@color/t_lilac_text_dim</item>
+    </style>
+
+    <!-- ===== 主题 10:桃粉(浅色,新增;原鼠尾草与青瓷过近,替换为明显偏粉的浅色) ===== -->
+    <style name="Theme.LinNasPro.Blush" parent="Theme.LinNasPro.Light">
+        <item name="lInk">@color/t_blush_ink</item>
+        <item name="lSurface">@color/t_blush_surface</item>
+        <item name="lSurfaceHigh">@color/t_blush_surface_high</item>
+        <item name="lOutline">@color/t_blush_outline</item>
+        <item name="lText">@color/t_blush_text</item>
+        <item name="lTextDim">@color/t_blush_text_dim</item>
+        <item name="lPrimary">@color/t_blush_primary</item>
+        <item name="lOnPrimary">@color/t_blush_on_primary</item>
+        <item name="colorPrimary">@color/t_blush_primary</item>
+        <item name="colorOnPrimary">@color/t_blush_on_primary</item>
+        <item name="colorSecondary">@color/t_blush_primary</item>
+        <item name="colorOnSecondary">@color/t_blush_on_primary</item>
+        <item name="colorSurface">@color/t_blush_surface</item>
+        <item name="colorOnSurface">@color/t_blush_text</item>
+        <item name="colorSurfaceVariant">@color/t_blush_surface_high</item>
+        <item name="colorOnSurfaceVariant">@color/t_blush_text_dim</item>
+        <item name="colorOutline">@color/t_blush_outline</item>
+        <item name="colorOnBackground">@color/t_blush_text</item>
+        <item name="android:colorBackground">@color/t_blush_ink</item>
+        <item name="android:statusBarColor">@color/t_blush_ink</item>
+        <item name="android:navigationBarColor">@color/t_blush_ink</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:textColorPrimary">@color/t_blush_text</item>
+        <item name="android:textColorSecondary">@color/t_blush_text_dim</item>
     </style>
 
     <!-- ===== 播放页(始终纯黑,不随主题) ===== -->

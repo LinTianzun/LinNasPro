@@ -83,11 +83,14 @@ func (s *Server) moveToTrash(lib *Library, abs string) (string, error) {
 		dst = filepath.Join(td, id+"_"+itoa(i)+"__"+name)
 	}
 	if err := renameWithRetry(abs, dst); err != nil {
-		// 跨盘:复制再删除
-		if cerr := copyTree(abs, dst); cerr != nil {
-			return "", err
+		// 跨盘:复制到隐藏临时目标并校验,再改名,最后删除源。
+		if cerr := copyVerified(abs, dst); cerr != nil {
+			return "", cerr
 		}
-		_ = os.RemoveAll(abs)
+		if rerr := os.RemoveAll(abs); rerr != nil {
+			_ = os.RemoveAll(dst)
+			return "", rerr
+		}
 	}
 	item := trashItem{
 		ID:        id,
@@ -263,11 +266,14 @@ func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 			dst = filepath.Join(filepath.Dir(dst), uniqueName(filepath.Dir(dst), filepath.Base(dst)))
 		}
 		if err := os.Rename(src, dst); err != nil {
-			if cerr := copyTree(src, dst); cerr != nil {
+			if cerr := copyVerified(src, dst); cerr != nil {
 				writeErr(w, 500, "恢复失败: "+cerr.Error())
 				return
 			}
-			_ = os.RemoveAll(src)
+			if rerr := os.RemoveAll(src); rerr != nil {
+				writeErr(w, 500, "已恢复到原位置,但清理回收站副本失败: "+rerr.Error())
+				return
+			}
 		}
 		_ = os.Remove(trashMetaPath(td, it.ID))
 		s.indexUpdate(IndexChange{Add: VirtualPath(lib, dst)})

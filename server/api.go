@@ -132,7 +132,8 @@ func NewServer(cfg *Config) *Server {
 // 最外层兜住 panic,并给所有路由(/api/、/ui/、/dav/、分享页等)统一加安全响应头。
 func (s *Server) Handler() http.Handler { return s.recoverPanic(s.securityHeaders(s.mux)) }
 
-// securityHeaders 为所有响应设置基础安全头;刻意不加 CSP,避免破坏 Web UI。
+// securityHeaders 为所有响应设置基础安全头。CSP 在 ui_handler.go 中只对
+// 内嵌 Web UI 的 HTML 文档下发(不含分享页 / 配对页,它们仍依赖内联脚本)。
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -266,8 +267,23 @@ func (s *Server) withToken(next http.Handler) http.Handler {
 			writeErr(w, http.StatusForbidden, "无权限执行此操作")
 			return
 		}
+		// 仍使用默认密码的账号(目前只有 EnsureDefaultAdmin 会打这个标记)在改密前
+		// 只能查询当前会话、退出登录、修改自己的密码,避免默认凭据长期可操作全站。
+		if sess.UserID != "" && s.auth.MustChangePasswordFor(sess.UserID) && !passwordChangePathAllowed(p) {
+			writeErrCode(w, http.StatusForbidden, "password_change_required", "请先修改默认密码")
+			return
+		}
 		next.ServeHTTP(w, r.WithContext(withUser(r.Context(), sess)))
 	})
+}
+
+// passwordChangePathAllowed 是「必须修改密码」状态下仍放行的接口白名单。
+func passwordChangePathAllowed(p string) bool {
+	switch p {
+	case "/api/auth/me", "/api/auth/logout", "/api/users/password":
+		return true
+	}
+	return false
 }
 
 // 非 admin 角色的可访问接口白名单。未知路由一律拒绝：新增 /api/* 接口
@@ -279,7 +295,7 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/subtitle/content": true, "/api/raw": true, "/api/stream": true,
 	"/api/thumb": true, "/api/search": true, "/api/search/content": true,
 	"/api/content/status": true, "/api/media": true, "/api/index/status": true,
-	"/api/upload/status": true, "/api/fs/dirs": true, "/api/settings": true,
+	"/api/upload/status": true, "/api/settings": true,
 	"/api/devices": true, "/api/remote": true, "/api/autostart": true,
 	"/api/trash": true, "/api/trash/thumb": true, "/api/zip": true,
 	"/api/zip/list": true, "/api/zip/extract/status": true,
@@ -294,8 +310,7 @@ var nonAdminReadPrefixes = []string{
 
 var nonAdminWritePaths = map[string]bool{
 	"/api/mkdir": true, "/api/rename": true, "/api/delete": true,
-	"/api/move": true, "/api/copy": true, "/api/reindex": true,
-	"/api/index/refresh": true, "/api/system/open": true, "/api/hotspot": true,
+	"/api/move": true, "/api/copy": true, "/api/hotspot": true,
 	"/api/shares": true, "/api/users/password": true, "/api/alerts/ack": true,
 	"/api/zip/extract": true, "/api/zip/extract/cancel": true,
 }
@@ -430,6 +445,12 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// writeErrCode 在错误响应里额外带机器可读的 code,供客户端触发专门流程
+// (如 password_change_required → 强制改密)。
+func writeErrCode(w http.ResponseWriter, status int, code, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg, "code": code})
 }
 
 func readJSON(r *http.Request, dst any) error {

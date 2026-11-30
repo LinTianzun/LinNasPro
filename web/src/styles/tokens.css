@@ -47,6 +47,9 @@
   --dur-slow: 250ms;
   --ease: cubic-bezier(0.2, 0.6, 0.3, 1);
 
+  /* ---- 卡片浮起阴影:深色扁平无阴影,浅色轻微浮起 ---- */
+  --card-shadow: none;
+
   /* ---- 布局 ---- */
   --page-max: 1280px;
 
@@ -146,6 +149,7 @@
   --l-on-primary: #FFFFFF;
   --l-danger: #C62828;
   --l-success: #1B7D5A;
+  --card-shadow: 0 1px 3px rgba(0,0,0,.06);
   color-scheme: light;
 }
 
@@ -161,6 +165,7 @@
   --l-on-primary: #FFFFFF;
   --l-danger: #C62828;
   --l-success: #1B7D5A;
+  --card-shadow: 0 1px 3px rgba(0,0,0,.05);
   color-scheme: light;
 }
 
@@ -176,5 +181,68 @@
   --l-on-primary: #FFFFFF;
   --l-danger: #C62828;
   --l-success: #1B7D5A;
+  --card-shadow: 0 1px 3px rgba(0,0,0,.06);
+  color-scheme: light;
+}
+
+/* ---- 主题 7:玫紫(深色,新增) ---- */
+[data-theme='rose'] {
+  --l-ink: #120B14;
+  --l-surface: #1B1220;
+  --l-surface-high: #251A2E;
+  --l-outline: #38283F;
+  --l-text: #F1E8F5;
+  --l-text-dim: #A791B0;
+  --l-primary: #C08BD9;
+  --l-on-primary: #160A1E;
+  --l-danger: #FF7A7A;
+  --l-success: #79E2B6;
+  color-scheme: dark;
+}
+
+/* ---- 主题 8:深湖(深色,新增) ---- */
+[data-theme='teal'] {
+  --l-ink: #07131A;
+  --l-surface: #0E1D24;
+  --l-surface-high: #152831;
+  --l-outline: #24404C;
+  --l-text: #E3F2F5;
+  --l-text-dim: #8AA9B2;
+  --l-primary: #4FB8C9;
+  --l-on-primary: #051219;
+  --l-danger: #FF7A7A;
+  --l-success: #79E2B6;
+  color-scheme: dark;
+}
+
+/* ---- 主题 9:丁香(浅色,新增) ---- */
+[data-theme='lilac'] {
+  --l-ink: #F5F4FA;
+  --l-surface: #FFFFFF;
+  --l-surface-high: #ECEAF6;
+  --l-outline: #D8D5EC;
+  --l-text: #1A1626;
+  --l-text-dim: #605C74;
+  --l-primary: #6C5CE7;
+  --l-on-primary: #FFFFFF;
+  --l-danger: #C62828;
+  --l-success: #1B7D5A;
+  --card-shadow: 0 1px 3px rgba(0,0,0,.05);
+  color-scheme: light;
+}
+
+/* ---- 主题 10:桃粉(浅色,新增;原鼠尾草与青瓷过近,替换为明显偏粉的浅色) ---- */
+[data-theme='blush'] {
+  --l-ink: #FAF1F3;
+  --l-surface: #FFFFFF;
+  --l-surface-high: #F5E2E7;
+  --l-outline: #E4C6CD;
+  --l-text: #241519;
+  --l-text-dim: #6E5A5F;
+  --l-primary: #C25E75;
+  --l-on-primary: #FFFFFF;
+  --l-danger: #C62828;
+  --l-success: #1B7D5A;
+  --card-shadow: 0 1px 3px rgba(0,0,0,.05);
   color-scheme: light;
 }

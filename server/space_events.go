@@ -92,6 +92,14 @@ func (s *Server) handleSpaceEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	owner := spaceOwner(r)
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	if s.spaceEvents == nil {
+		writeErr(w, http.StatusServiceUnavailable, "对话空间不可用")
+		return
+	}
+	// 先订阅、再读最新序号:两步之间发布的事件要么被 catchup 覆盖,
+	// 要么已经进入 sub.ch,不会出现「catchup 未包含、推送也错过」的缺口。
+	sub := s.spaceEvents.subscribe(owner)
+	defer s.spaceEvents.unsubscribe(sub)
 	latest, _ := sp.latest(owner)
 
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
@@ -101,8 +109,6 @@ func (s *Server) handleSpaceEvents(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprint(w, "retry: 3000\n\n")
 
-	sub := s.spaceEvents.subscribe(owner)
-	defer s.spaceEvents.unsubscribe(sub)
 	if latest > after {
 		payload, _ := json.Marshal(spaceEvent{Type: "catchup", Seq: latest})
 		fmt.Fprintf(w, "event: catchup\ndata: %s\n\n", payload)
@@ -116,6 +122,9 @@ func (s *Server) handleSpaceEvents(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case ev := <-sub.ch:
+			if ev.Seq <= latest {
+				continue // 已包含在 catchup 中,避免重复推送
+			}
 			payload, err := json.Marshal(ev)
 			if err != nil {
 				continue

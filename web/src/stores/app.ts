@@ -12,6 +12,60 @@ let pollTimer: number | null = null
 let spacePollTimer: number | null = null
 let notifyPollTimer: number | null = null
 
+// 轮询请求的 in-flight 控制:同类接口同一时刻只允许一个请求,避免上次未返回
+// 就叠加下一次;stopPolling 会 abort 进行中的请求,页面离开后不再占用连接。
+let healthReq: AbortController | null = null
+let spaceReq: AbortController | null = null
+let notifyReq: AbortController | null = null
+
+function clearPollTimers() {
+  if (pollTimer !== null) {
+    window.clearInterval(pollTimer)
+    pollTimer = null
+  }
+  if (spacePollTimer !== null) {
+    window.clearInterval(spacePollTimer)
+    spacePollTimer = null
+  }
+  if (notifyPollTimer !== null) {
+    window.clearInterval(notifyPollTimer)
+    notifyPollTimer = null
+  }
+}
+
+function abortInFlight() {
+  healthReq?.abort()
+  healthReq = null
+  spaceReq?.abort()
+  spaceReq = null
+  notifyReq?.abort()
+  notifyReq = null
+}
+
+function refreshNow() {
+  const app = useAppStore()
+  void app.refreshHealth()
+  void app.refreshSpaceUnread()
+  void app.refreshNotifications()
+}
+
+function onVisibilityChange() {
+  if (document.hidden) {
+    // 页面不可见时不继续拉对话空间 / 通知;切回来立即补一次。
+    spaceReq?.abort()
+    spaceReq = null
+    notifyReq?.abort()
+    notifyReq = null
+    return
+  }
+  refreshNow()
+}
+
+function onOnline() {
+  // 网络恢复后立即刷新,不用等下一个轮询周期。
+  refreshNow()
+}
+
 export const useAppStore = defineStore('app', {
   state: () => ({
     serverName: 'LinNasPro',
@@ -28,37 +82,56 @@ export const useAppStore = defineStore('app', {
   },
   actions: {
     async refreshHealth() {
+      if (healthReq) return
+      const ctrl = new AbortController()
+      healthReq = ctrl
       this.conn = 'checking'
       try {
-        const h: HealthInfo = await health()
+        const h: HealthInfo = await health(ctrl.signal)
         this.serverName = h.name || 'LinNasPro'
         this.version = h.version
         this.conn = 'ok'
         document.title = h.name ? `${h.name} · LinNasPro` : 'LinNasPro'
       } catch {
-        this.conn = 'down'
+        // 主动 abort(页面离开)不算服务不可达。
+        if (!ctrl.signal.aborted) this.conn = 'down'
+      } finally {
+        if (healthReq === ctrl) healthReq = null
       }
     },
     async refreshSpaceUnread() {
+      if (spaceReq) return
+      const ctrl = new AbortController()
+      spaceReq = ctrl
       try {
-        const status = await getSpaceStatus()
+        const status = await getSpaceStatus(ctrl.signal)
         this.spaceUnread = status.unread
       } catch {
         /* 未读角标失败不打断其他页面,下一轮自动重试 */
+      } finally {
+        if (spaceReq === ctrl) spaceReq = null
       }
     },
     async readSpace(seq: number) {
       const status = await postSpaceRead(seq)
       this.spaceUnread = status.unread
     },
-    /** 刷新通知中心聚合数据(上传/备份/索引/磁盘告警)。 */
-    async refreshNotifications() {
+    /** 刷新通知中心聚合数据(上传/备份/索引/磁盘告警)。force=true 时中止在途请求立即重拉。 */
+    async refreshNotifications(force = false) {
+      if (notifyReq) {
+        if (!force) return
+        notifyReq.abort()
+      }
+      const ctrl = new AbortController()
+      notifyReq = ctrl
       try {
-        const r = await notifications()
+        const r = await notifications(ctrl.signal)
         this.notifications = r.items ?? []
         this.notifyUnread = r.unread ?? 0
       } catch {
         /* 通知轮询失败不打断其它功能 */
+      } finally {
+        if (notifyReq === ctrl) notifyReq = null
       }
     },
     /** 标记全部告警已读,并刷新通知列表。 */
@@ -66,7 +139,7 @@ export const useAppStore = defineStore('app', {
       try {
         const r = await ackAlerts(true)
         this.notifyUnread = r.unread
-        await this.refreshNotifications()
+        await this.refreshNotifications(true)
       } catch {
         /* 忽略 */
       }
@@ -82,7 +155,10 @@ export const useAppStore = defineStore('app', {
       }
     },
     startPolling(intervalMs = 30000) {
-      this.stopPolling()
+      // 只重设定时器与监听器,不 abort 页面刚发起的首次刷新。
+      clearPollTimers()
+      window.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('online', onOnline)
       pollTimer = window.setInterval(() => {
         void this.refreshHealth()
       }, intervalMs)
@@ -92,20 +168,14 @@ export const useAppStore = defineStore('app', {
       notifyPollTimer = window.setInterval(() => {
         if (!document.hidden) void this.refreshNotifications()
       }, 30000)
+      window.addEventListener('visibilitychange', onVisibilityChange)
+      window.addEventListener('online', onOnline)
     },
     stopPolling() {
-      if (pollTimer !== null) {
-        window.clearInterval(pollTimer)
-        pollTimer = null
-      }
-      if (spacePollTimer !== null) {
-        window.clearInterval(spacePollTimer)
-        spacePollTimer = null
-      }
-      if (notifyPollTimer !== null) {
-        window.clearInterval(notifyPollTimer)
-        notifyPollTimer = null
-      }
+      clearPollTimers()
+      window.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('online', onOnline)
+      abortInFlight()
     },
   },
 })

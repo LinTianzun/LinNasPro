@@ -46,6 +46,10 @@ type uploadSession struct {
 	AttachmentID string
 	FileName     string
 	Mime         string
+	// OwnerKey 是创建会话时的账号隔离键(playbackUserKey)。后续
+	// status/chunk/complete/abort 必须来自同一账号,避免 uploadId 被当作
+	// 可转交的 bearer 凭据。创建后不再修改。
+	OwnerKey string
 }
 
 // partFile 返回常驻的 .part 句柄,首次调用时打开。调用方必须持有 sess.mu。
@@ -79,7 +83,7 @@ func newUploadSessionStore() *uploadSessionStore {
 	return &uploadSessionStore{sessions: make(map[string]*uploadSession)}
 }
 
-func (us *uploadSessionStore) reserve(libID, dir, name string, size int64) (*uploadSession, error) {
+func (us *uploadSessionStore) reserve(ownerKey, libID, dir, name string, size int64) (*uploadSession, error) {
 	us.mu.Lock()
 	defer us.mu.Unlock()
 
@@ -126,6 +130,7 @@ func (us *uploadSessionStore) reserve(libID, dir, name string, size int64) (*upl
 			Size:      size,
 			Received:  received,
 			StartedAt: time.Now().Unix(),
+			OwnerKey:  ownerKey,
 		}
 		us.sessions[sess.ID] = sess
 		return sess, nil
@@ -160,6 +165,7 @@ func (us *uploadSessionStore) reserveSpace(owner, filesDir, name string, size in
 		AttachmentID: attID,
 		FileName:     name,
 		Mime:         mimeType,
+		OwnerKey:     owner,
 	}
 	us.mu.Lock()
 	us.sessions[sess.ID] = sess
@@ -231,6 +237,12 @@ func (us *uploadSessionStore) cleanupIdle(cutoff time.Time) int {
 
 // ---- handlers ----
 
+// uploadOwned 确认上传会话属于当前账号。它把 uploadId 限定为「创建者本人的续传凭据」,
+// 不同账号拿到同一 ID 也按不存在处理,避免泄露会话是否存在。
+func (s *Server) uploadOwned(r *http.Request, sess *uploadSession) bool {
+	return sess.OwnerKey == playbackUserKey(r)
+}
+
 // handleUploadInit creates an upload session.
 // Request: {"vpath":"/lib1/videos","name":"movie.mp4","size":12345}
 // Response: {"uploadId":"...","received":0,"chunkSize":16777216}
@@ -269,7 +281,7 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "目标目录不存在")
 		return
 	}
-	sess, err := s.uploads.reserve(lib.ID, dirAbs, req.Name, req.Size)
+	sess, err := s.uploads.reserve(playbackUserKey(r), lib.ID, dirAbs, req.Name, req.Size)
 	if err != nil {
 		writeErr(w, 500, "准备上传失败: "+err.Error())
 		return
@@ -285,6 +297,10 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUploadStatus(w http.ResponseWriter, r *http.Request) {
 	sess, ok := s.uploads.get(r.URL.Query().Get("id"))
 	if !ok {
+		writeErr(w, 404, "上传会话不存在")
+		return
+	}
+	if !s.uploadOwned(r, sess) {
 		writeErr(w, 404, "上传会话不存在")
 		return
 	}
@@ -312,6 +328,10 @@ func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 	}
 	sess, ok := s.uploads.get(id)
 	if !ok {
+		writeErr(w, 404, "上传会话不存在")
+		return
+	}
+	if !s.uploadOwned(r, sess) {
 		writeErr(w, 404, "上传会话不存在")
 		return
 	}
@@ -424,6 +444,10 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "上传会话不存在")
 		return
 	}
+	if !s.uploadOwned(r, sess) {
+		writeErr(w, 404, "上传会话不存在")
+		return
+	}
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
 	if !s.uploads.isCurrent(sess) {
@@ -481,6 +505,10 @@ func (s *Server) handleUploadAbort(w http.ResponseWriter, r *http.Request) {
 	}
 	sess, ok := s.uploads.get(req.UploadID)
 	if !ok {
+		writeErr(w, 404, "上传会话不存在")
+		return
+	}
+	if !s.uploadOwned(r, sess) {
 		writeErr(w, 404, "上传会话不存在")
 		return
 	}
