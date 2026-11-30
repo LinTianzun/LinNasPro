@@ -1002,19 +1002,23 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun showTopMenu(anchor: View) {
         val actions = mutableListOf<Pair<String, () -> Unit>>()
-        if (canWrite()) actions += "新建文件夹" to { mkdirDialog() }
+        // 上传 / 设置页没有文件列表,不展示新建文件夹与筛选类操作。
+        val browseMenu = currentTab == R.id.tab_files || currentTab == R.id.tab_media
+        if (browseMenu && canWrite()) actions += "新建文件夹" to { mkdirDialog() }
         actions += "重新扫描服务器" to { connectAndLoad(silent = true) }
         actions += "连接其他服务器" to { showDiscoveryDialog() }
         actions += "合集…" to { CollectionsActivity.start(this) }
         actions += "收藏与最近…" to { showFavoritesAndRecents() }
         actions += "内容搜索(正文)…" to { showContentSearch() }
         actions += "搜索历史…" to { showSearchHistory() }
-        actions += "按类型筛选…" to { chooseTypeFilter() }
-        actions += "按大小筛选…" to { chooseSizeFilter() }
-        actions += "按时间筛选…" to { chooseTimeFilter() }
-        if (hasActiveFilter()) actions += "清除筛选" to {
-            typeFilter = "all"; sizeFilter = "all"; timeFilter = "all"
-            filterFiles(); toast("已清除筛选")
+        if (browseMenu) {
+            actions += "按类型筛选…" to { chooseTypeFilter() }
+            actions += "按大小筛选…" to { chooseSizeFilter() }
+            actions += "按时间筛选…" to { chooseTimeFilter() }
+            if (hasActiveFilter()) actions += "清除筛选" to {
+                typeFilter = "all"; sizeFilter = "all"; timeFilter = "all"
+                filterFiles(); toast("已清除筛选")
+            }
         }
         showActionSheet("更多", actions)
     }
@@ -1487,7 +1491,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         findViewById<View>(R.id.btnShares).setOnClickListener {
             startActivity(Intent(this, SharesActivity::class.java))
         }
-        findViewById<View>(R.id.btnAddLib).setOnClickListener { showAddLibrary() }
         findViewById<View>(R.id.btnLogin).setOnClickListener { launchLogin() }
         findViewById<View>(R.id.btnLogout).setOnClickListener { doLogout() }
         // P2:操作日志页(仅管理员可见)
@@ -1526,31 +1529,34 @@ class MainActivity : AppCompatActivity(), TabHost {
         findViewById<View>(R.id.rowSettingsBio).setOnClickListener {
             swBio.isChecked = !swBio.isChecked
         }
-        // 对话空间后台通知(默认开):关闭时取消 Worker,开启时调度并请求通知权限。
-        val swSpaceNotify = findViewById<MaterialSwitch>(R.id.swSettingsSpaceNotify)
-        swSpaceNotify.isChecked = SpaceNotifyConfig.enabled(this)
-        swSpaceNotify.setOnCheckedChangeListener { _, checked ->
-            SpaceNotifyConfig.setEnabled(this, checked)
-            if (checked) {
-                SpaceNotifyPermission.requestIfNeeded(this)
-                SpaceNotifyScheduler.schedule(this)
-            } else {
-                SpaceNotifyScheduler.cancel(this)
-            }
-            toast(if (checked) "已开启对话空间通知" else "已关闭对话空间通知")
-        }
-        findViewById<View>(R.id.rowSettingsSpaceNotify).setOnClickListener {
-            swSpaceNotify.isChecked = !swSpaceNotify.isChecked
-        }
+        // 对话空间通知设置已移到「对话空间 → 管理」里;这里只负责确保已开启时调度生效。
         if (SpaceNotifyConfig.enabled(this)) SpaceNotifyScheduler.schedule(this)
-        // 设置页「高级管理」折叠:默认收起,减少首屏信息密度(日志/会话/用户/维护等运维低频入口)
-        val advToggle = findViewById<TextView>(R.id.btnAdvancedToggle)
-        val advCard = findViewById<View>(R.id.advancedCard)
-        advToggle.setOnClickListener {
-            val expand = advCard.visibility != View.VISIBLE
-            advCard.visibility = if (expand) View.VISIBLE else View.GONE
-            advToggle.text = if (expand) "收起" else "展开"
+        // 设置页按类别拆二级页:首页只放分类入口,低频项进入各自页面。
+        val settingsPages = listOf(
+            R.id.tvSettingsHome, R.id.cardSettingsHome,
+            R.id.settingsPageConnection, R.id.settingsPageContent,
+            R.id.settingsPageAdmin, R.id.settingsPageAppearance,
+            R.id.tvSecAbout, R.id.cardAbout,
+        ).associateWith { findViewById<View>(it) }
+        val settingsScroll = findViewById<View>(R.id.pageSettings)
+        fun showSettingsPage(page: Int) {
+            val visible = when (page) {
+                1 -> setOf(R.id.settingsPageConnection)
+                2 -> setOf(R.id.settingsPageContent)
+                3 -> setOf(R.id.settingsPageAdmin)
+                4 -> setOf(R.id.settingsPageAppearance)
+                else -> setOf(R.id.tvSettingsHome, R.id.cardSettingsHome, R.id.tvSecAbout, R.id.cardAbout)
+            }
+            settingsPages.forEach { (id, v) -> v.visibility = if (id in visible) View.VISIBLE else View.GONE }
+            findViewById<View>(R.id.btnSettingsBack).visibility = if (page == 0) View.GONE else View.VISIBLE
+            settingsScroll.scrollTo(0, 0)
         }
+        findViewById<View>(R.id.btnCatConnection).setOnClickListener { showSettingsPage(1) }
+        findViewById<View>(R.id.btnCatContent).setOnClickListener { showSettingsPage(2) }
+        findViewById<View>(R.id.btnCatAdmin).setOnClickListener { showSettingsPage(3) }
+        findViewById<View>(R.id.btnCatAppearance).setOnClickListener { showSettingsPage(4) }
+        findViewById<View>(R.id.btnSettingsBack).setOnClickListener { showSettingsPage(0) }
+        showSettingsPage(0)
 
         // 上传限速:默认关闭 = 不限速;开启后按设置的 KB/s 限速。
         val swLimit = findViewById<MaterialSwitch>(R.id.swUploadLimit)
@@ -1601,203 +1607,6 @@ class MainActivity : AppCompatActivity(), TabHost {
             bindSettings()
             toast("已退出登录")
         }
-    }
-
-    /** 手机端添加存储库:单个 Sheet 内逐级浏览电脑目录 + 明确的下一步。 */
-    private fun showAddLibrary() {
-        val sheet = Sheet(this, "添加存储库", "选一个电脑上的目录,添加后手机上即可像云盘一样浏览")
-        var cur = ""             // 当前浏览的电脑路径("" = 磁盘列表)
-        var seq = 0              // 请求序号:丢弃过期/乱序回调,防连点闪烁
-        var nameEdited = false   // 用户是否手动改过名称
-        var suppressWatch = false // 程序自动填名时抑制 TextWatcher 误标记
-
-        sheet.section("选择目录")
-        val area = sheet.customArea()
-        val crumb = TextView(this).apply {
-            setTextColor(ThemeColors.textDim(this@MainActivity)); textSize = 12f
-            setPadding(dp(4), 0, dp(4), dp(8))
-            text = "位置:电脑(选择磁盘)"
-        }
-        area.addView(crumb)
-        val rowsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        area.addView(rowsBox)
-
-        sheet.section("存储库名称")
-        sheet.input("显示名称(留空 = 用目录名)", "")
-        val nameEt = sheet.inputView(0)
-        nameEt?.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) { if (!suppressWatch) nameEdited = true }
-        })
-
-        // 父级:盘符根(C:\)回到磁盘列表;其余回到上一级目录
-        fun parentOf(p: String): String {
-            if (p.isBlank()) return ""
-            val t = p.trimEnd('\\', '/')
-            if (t.length <= 2) return ""                    // "C:" -> 磁盘列表
-            val i = t.lastIndexOf('\\')
-            if (i < 0) return ""
-            val par = t.substring(0, i)
-            return if (par.length == 2 && par[1] == ':') par + "\\" else par  // "C:" -> "C:\"
-        }
-
-        // 未手动改名时,自动填成当前目录名(盘符根用「C盘」)
-        fun nameAuto() {
-            if (nameEdited) return
-            var nm = cur.trimEnd('\\', '/').substringAfterLast('\\').substringAfterLast('/')
-            if (nm.isBlank()) return
-            if (nm.length == 2 && nm[1] == ':') nm = nm.substring(0, 1) + "盘"
-            suppressWatch = true
-            nameEt?.setText(nm)
-            nameEt?.setSelection(nm.length)
-            suppressWatch = false
-        }
-
-        fun addCurrent() {
-            if (cur.isBlank()) { toast("先选择一个目录"); return }
-            val nm = sheet.value(0).ifBlank {
-                cur.trimEnd('\\', '/').substringAfterLast('\\').substringAfterLast('/').ifBlank { cur }
-            }.trim()
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.addLibrary(nm, cur) }
-                    sheet.dismiss()
-                    toast("已添加 $nm")
-                    connectAndLoad(silent = true)
-                } catch (e: Exception) { toast("添加失败: ${e.message}") }
-            }
-        }
-
-        // 只在这一层数据变化时整体重建 rowsBox,请求期间先放「加载中…」占位,避免逐行异步 addView 闪烁
-        fun reload() {
-            val mySeq = ++seq
-            val path = cur
-            crumb.text = if (path.isEmpty()) "位置:电脑(选择磁盘)" else "位置:$path"
-            rowsBox.removeAllViews()
-            if (path.isNotEmpty()) {
-                rowsBox.addView(ScreenUi.row(this@MainActivity, R.drawable.ic_folder, ".. 返回上一级", onClick = {
-                    cur = parentOf(path); nameAuto(); reload()
-                }))
-            }
-            val loading = TextView(this).apply {
-                text = "加载中…"; setTextColor(ThemeColors.textDim(this@MainActivity)); textSize = 12f
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-            }
-            rowsBox.addView(loading)
-            lifecycleScope.launch {
-                val o = try { withContext(Dispatchers.IO) { client.fsDirs(path) } } catch (e: Exception) {
-                    if (mySeq == seq && sheet.isShowing()) {
-                        rowsBox.removeView(loading)
-                        rowsBox.addView(TextView(this@MainActivity).apply {
-                            text = if (path.isEmpty()) "读取失败: ${e.message}" else "路径不存在或不可读: ${e.message}"
-                            setTextColor(ThemeColors.textDim(this@MainActivity)); textSize = 12f
-                            setPadding(dp(8), dp(8), dp(8), dp(8))
-                        })
-                        if (path.isNotEmpty()) toast("路径不存在或不可读")
-                    }
-                    return@launch
-                }
-                if (mySeq != seq || !sheet.isShowing()) return@launch
-                rowsBox.removeView(loading)
-                if (path.isEmpty()) {
-                    val drives = o.optJSONArray("drives")
-                    if (drives != null) for (i in 0 until drives.length()) {
-                        val el = drives.opt(i)
-                        if (el is org.json.JSONObject) {
-                            val letter = el.optString("letter").ifBlank { el.optString("name") }
-                            val free = el.optLong("freeMB", 0L)
-                            rowsBox.addView(ScreenUi.row(this@MainActivity, R.drawable.ic_server,
-                                "磁盘 " + letter.trimEnd('\\') + if (free > 0) " · 剩余 " + fmtGB(free) else "",
-                                onClick = { cur = letter; nameAuto(); reload() }))
-                        } else {
-                            val s = drives.optString(i)
-                            rowsBox.addView(ScreenUi.row(this@MainActivity, R.drawable.ic_server, "磁盘 $s",
-                                onClick = { cur = s; nameAuto(); reload() }))
-                        }
-                    }
-                } else {
-                    val dirs = o.optJSONArray("dirs")
-                    if (dirs != null) for (i in 0 until dirs.length()) {
-                        val d = dirs.optJSONObject(i) ?: continue
-                        rowsBox.addView(ScreenUi.row(this@MainActivity, R.drawable.ic_folder,
-                            d.optString("name") + "  /",
-                            onClick = { cur = d.optString("path"); nameAuto(); reload() }))
-                    }
-                    rowsBox.addView(ScreenUi.row(this@MainActivity, R.drawable.ic_sheet_check,
-                        "✓ 就选这个目录", onClick = { addCurrent() }))
-                }
-            }
-        }
-
-        // 兜底:手动粘贴完整路径,进入后照常逐级浏览/校验(统一走 Sheet,与其余弹层一致)
-        sheet.tonal("手动输入路径") {
-            val input = Sheet(this, "手动输入路径", "粘贴或输入电脑上的完整路径,不存在时会自动创建")
-            input.input("完整路径,如 D:\\电影", cur, InputType.TYPE_CLASS_TEXT)
-            fun submit() {
-                val p = input.value(0).trim()
-                if (p.isBlank()) {
-                    input.inputView(0)?.error = "请输入完整路径"
-                    return
-                }
-                if (!p.contains(':') && !p.startsWith("\\\\")) {
-                    input.inputView(0)?.error = "请输入绝对路径,如 D:\\电影"
-                    return
-                }
-                lifecycleScope.launch {
-                    val ok = try {
-                        withContext(Dispatchers.IO) { client.fsMkdir(p) }
-                        true
-                    } catch (e: Exception) {
-                        // 目录已存在等情况交给 addCurrent 兜底;仅提示网络类失败
-                        withContext(Dispatchers.Main) { toast("无法连接服务端: ${e.message}") }
-                        false
-                    }
-                    if (!ok) return@launch
-                    cur = if (p.endsWith('\\')) p else p + "\\"   // 与 fsDirs 的目录风格一致,便于继续下钻
-                    nameAuto()
-                    input.dismiss()
-                    reload()
-                }
-            }
-            input.onEnter { submit() }
-            input.primary("创建并进入") { submit() }
-            input.tonal("取消") { input.dismiss() }
-            input.show()
-        }
-        // 在当前位置下新建子文件夹,建完刷新列表即可点选
-        sheet.tonal("新建文件夹") {
-            val mk = Sheet(this, "新建文件夹", "在当前位置下创建新目录")
-            mk.input("文件夹名称,如 电影", "", InputType.TYPE_CLASS_TEXT)
-            fun create() {
-                val nm = mk.value(0).trim()
-                if (nm.isBlank()) { mk.inputView(0)?.error = "请输入名称"; return }
-                if (nm.contains('\\') || nm.contains('/') || nm == "." || nm == "..") {
-                    mk.inputView(0)?.error = "名称不能包含 \\ / 或为 . .."
-                    return
-                }
-                val base = cur.ifBlank { return.also { toast("先选择一个磁盘或目录") } }
-                val sep = if (base.endsWith('\\')) "" else "\\"
-                val target = base + sep + nm
-                lifecycleScope.launch {
-                    try {
-                        withContext(Dispatchers.IO) { client.fsMkdir(target) }
-                        mk.dismiss()
-                        toast("已创建 $nm")
-                        reload()
-                    } catch (e: Exception) {
-                        mk.inputView(0)?.error = "创建失败: ${e.message}"
-                    }
-                }
-            }
-            mk.onEnter { create() }
-            mk.primary("创建") { create() }
-            mk.tonal("取消") { mk.dismiss() }
-            mk.show()
-        }
-        sheet.primary("添加为存储库") { addCurrent() }
-        sheet.show()
-        reload()
     }
 
     /** 逐级浏览电脑目录,选中后回调完整路径。 */

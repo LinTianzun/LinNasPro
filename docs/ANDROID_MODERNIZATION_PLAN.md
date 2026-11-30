@@ -1,6 +1,6 @@
 # Android 端渐进式现代化规划
 
-> 制定日期：2026-11-28 ｜ 基线：Android 1.8.16（versionCode 25，包名 `com.linnaspro.app`）；**2026-11-30 复核：当前 1.8.35（versionCode 44）**
+> 制定日期：2026-11-28 ｜ 基线：Android 1.8.16（versionCode 25，包名 `com.linnaspro.app`）；**2026-11-30 复核：当前 1.8.36（versionCode 45）**
 > 本文是 Android 端后续重构的**独立规划文档**。原方案见 `.zcode/plans/plan-sess_bbbc4882-…md` 的 Track 2（已部分完成）；本文按**当前代码实际状态**重排剩余工作。当前状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)，整体优化地图见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
 
 ## 0. 一句话结论

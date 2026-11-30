@@ -808,12 +808,204 @@
                         android:layout_marginTop="3dp"
                         android:text="服务器、账号与外观" />
 
+                    <!-- 二级页返回入口(首页隐藏) -->
+                    <TextView
+                        android:id="@+id/btnSettingsBack"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:paddingTop="6dp"
+                        android:paddingBottom="6dp"
+                        android:paddingEnd="8dp"
+                        android:text="← 返回设置"
+                        android:textColor="?attr/lPrimary"
+                        android:textSize="13sp"
+                        android:visibility="gone" />
+
+                    <!-- ========== 设置项(首页) ========== -->
+                    <TextView
+                        android:id="@+id/tvSettingsHome"
+                        style="@style/TextSection"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:layout_marginBottom="10dp"
+                        android:text="设置项" />
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/cardSettingsHome"
+                        style="@style/CardGroup"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <LinearLayout
+                                android:id="@+id/btnCatConnection"
+                                style="@style/RowItem">
+
+                                <ImageView
+                                    style="@style/RowIcon"
+                                    android:contentDescription="连接与账号"
+                                    android:src="@drawable/ic_server" />
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="14dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        style="@style/RowTitle"
+                                        android:layout_width="match_parent"
+                                        android:text="连接与账号" />
+
+                                    <TextView
+                                        style="@style/TextMeta"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:text="当前服务器 · 登录 · 口令" />
+                                </LinearLayout>
+
+                                <ImageView
+                                    style="@style/RowChevron"
+                                    android:contentDescription="进入"
+                                    android:src="@drawable/ic_chevron" />
+                            </LinearLayout>
+
+                            <View style="@style/RowDivider" />
+
+                            <LinearLayout
+                                android:id="@+id/btnCatContent"
+                                style="@style/RowItem">
+
+                                <ImageView
+                                    style="@style/RowIcon"
+                                    android:contentDescription="内容与服务"
+                                    android:src="@drawable/ic_cloud" />
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="14dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        style="@style/RowTitle"
+                                        android:layout_width="match_parent"
+                                        android:text="内容与服务" />
+
+                                    <TextView
+                                        style="@style/TextMeta"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:text="设备 · 保险箱 · 对话空间 · 回收站 · 分享" />
+                                </LinearLayout>
+
+                                <ImageView
+                                    style="@style/RowChevron"
+                                    android:contentDescription="进入"
+                                    android:src="@drawable/ic_chevron" />
+                            </LinearLayout>
+
+                            <View style="@style/RowDivider" />
+
+                            <LinearLayout
+                                android:id="@+id/btnCatAdmin"
+                                style="@style/RowItem">
+
+                                <ImageView
+                                    style="@style/RowIcon"
+                                    android:contentDescription="管理与维护"
+                                    android:src="@drawable/ic_wrench" />
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="14dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        style="@style/RowTitle"
+                                        android:layout_width="match_parent"
+                                        android:text="管理与维护" />
+
+                                    <TextView
+                                        style="@style/TextMeta"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:text="存储库 · 用户 · 会话 · 日志 · 维护 · 版本" />
+                                </LinearLayout>
+
+                                <ImageView
+                                    style="@style/RowChevron"
+                                    android:contentDescription="进入"
+                                    android:src="@drawable/ic_chevron" />
+                            </LinearLayout>
+
+                            <View style="@style/RowDivider" />
+
+                            <LinearLayout
+                                android:id="@+id/btnCatAppearance"
+                                style="@style/RowItem">
+
+                                <ImageView
+                                    style="@style/RowIcon"
+                                    android:contentDescription="传输与外观"
+                                    android:src="@drawable/ic_theme" />
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="14dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        style="@style/RowTitle"
+                                        android:layout_width="match_parent"
+                                        android:text="传输与外观" />
+
+                                    <TextView
+                                        style="@style/TextMeta"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:text="上传限速 · 配色方案" />
+                                </LinearLayout>
+
+                                <ImageView
+                                    style="@style/RowChevron"
+                                    android:contentDescription="进入"
+                                    android:src="@drawable/ic_chevron" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- ========== 连接与账号(二级页) ========== -->
+                    <LinearLayout
+                        android:id="@+id/settingsPageConnection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
                     <!-- ========== 连接 ========== -->
                     <TextView
                         style="@style/TextSection"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="24dp"
+                        android:layout_marginTop="20dp"
                         android:layout_marginBottom="10dp"
                         android:text="连接" />
 
@@ -1090,12 +1282,21 @@
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 
-                    <!-- ========== 内容与服务 ========== -->
+                    </LinearLayout>
+
+                    <!-- ========== 内容与服务(二级页) ========== -->
+                    <LinearLayout
+                        android:id="@+id/settingsPageContent"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
                     <TextView
                         style="@style/TextSection"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="24dp"
+                        android:layout_marginTop="20dp"
                         android:layout_marginBottom="10dp"
                         android:text="内容与服务" />
 
@@ -1209,43 +1410,6 @@
                             <View style="@style/RowDivider" />
 
                             <LinearLayout
-                                android:id="@+id/rowSettingsSpaceNotify"
-                                style="@style/RowItem">
-
-                                <ImageView
-                                    style="@style/RowIcon"
-                                    android:contentDescription="对话空间通知"
-                                    android:src="@drawable/ic_chat" />
-
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="14dp"
-                                    android:layout_weight="1"
-                                    android:orientation="vertical">
-
-                                    <TextView
-                                        style="@style/RowTitle"
-                                        android:layout_width="match_parent"
-                                        android:text="对话空间通知" />
-
-                                    <TextView
-                                        style="@style/TextMeta"
-                                        android:layout_width="match_parent"
-                                        android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
-                                        android:text="后台每 15 分钟检查一次新消息" />
-                                </LinearLayout>
-
-                                <com.google.android.material.materialswitch.MaterialSwitch
-                                    android:id="@+id/swSettingsSpaceNotify"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content" />
-                            </LinearLayout>
-
-                            <View style="@style/RowDivider" />
-
-                            <LinearLayout
                                 android:id="@+id/btnTrash"
                                 style="@style/RowItem">
 
@@ -1287,43 +1451,29 @@
 
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
+                    </LinearLayout>
 
-                    <!-- ========== 高级管理(默认收起) ========== -->
+                    <!-- ========== 管理与维护(二级页) ========== -->
                     <LinearLayout
+                        android:id="@+id/settingsPageAdmin"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="24dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                    <TextView
+                        style="@style/TextSection"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
                         android:layout_marginBottom="10dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            style="@style/TextSection"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="高级管理" />
-
-                        <TextView
-                            android:id="@+id/btnAdvancedToggle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="?attr/selectableItemBackgroundBorderless"
-                            android:paddingStart="12dp"
-                            android:paddingTop="6dp"
-                            android:paddingEnd="4dp"
-                            android:paddingBottom="6dp"
-                            android:text="展开"
-                            android:textColor="?attr/lPrimary"
-                            android:textSize="13sp" />
-                    </LinearLayout>
+                        android:text="管理与维护" />
 
                     <com.google.android.material.card.MaterialCardView
                         android:id="@+id/advancedCard"
                         style="@style/CardGroup"
                         android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:visibility="gone">
+                        android:layout_height="wrap_content">
 
                         <LinearLayout
                             android:id="@+id/advancedGroup"
@@ -1458,27 +1608,6 @@
                             <View style="@style/RowDivider" />
 
                             <LinearLayout
-                                android:id="@+id/btnAddLib"
-                                style="@style/RowItem">
-
-                                <ImageView
-                                    style="@style/RowIcon"
-                                    android:contentDescription="存储库"
-                                    android:src="@drawable/ic_folder_add" />
-
-                                <TextView
-                                    style="@style/RowTitle"
-                                    android:text="添加存储库" />
-
-                                <ImageView
-                                    style="@style/RowChevron"
-                                    android:contentDescription="进入"
-                                    android:src="@drawable/ic_chevron" />
-                            </LinearLayout>
-
-                            <View style="@style/RowDivider" />
-
-                            <LinearLayout
                                 android:id="@+id/btnVersionCheck"
                                 style="@style/RowItem">
 
@@ -1498,13 +1627,22 @@
                             </LinearLayout>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
+                    </LinearLayout>
+
+                    <!-- ========== 传输与外观(二级页) ========== -->
+                    <LinearLayout
+                        android:id="@+id/settingsPageAppearance"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
 
                     <!-- ========== 传输 ========== -->
                     <TextView
                         style="@style/TextSection"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="24dp"
+                        android:layout_marginTop="20dp"
                         android:layout_marginBottom="10dp"
                         android:text="传输" />
 
@@ -1662,9 +1800,11 @@
                                 android:orientation="vertical" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
+                    </LinearLayout>
 
-                    <!-- ========== 关于 ========== -->
+                    <!-- ========== 关于(首页) ========== -->
                     <TextView
+                        android:id="@+id/tvSecAbout"
                         style="@style/TextSection"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -1673,6 +1813,7 @@
                         android:text="关于" />
 
                     <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/cardAbout"
                         style="@style/CardGroup"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content">

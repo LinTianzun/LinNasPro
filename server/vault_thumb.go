@@ -183,6 +183,7 @@ func (s *Server) renderVaultThumb(abs string, encrypted bool, vmk []byte, width 
 		"pipe:1",
 	}
 	cmd := exec.Command(ff, args...)
+	cmd.SysProcAttr = hiddenProcAttr()
 	var out, errBuf bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errBuf

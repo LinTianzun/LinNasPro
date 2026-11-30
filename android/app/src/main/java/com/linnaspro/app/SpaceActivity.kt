@@ -30,7 +30,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import coil.load
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.linnaspro.app.space.SpaceNotifyConfig
 import com.linnaspro.app.space.SpaceNotifyPermission
+import com.linnaspro.app.space.SpaceNotifyScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1209,6 +1212,37 @@ class SpaceActivity : AppCompatActivity() {
                     "附件 ${fmtSize(status.attachmentBytes)} / ${fmtSize(status.quotaBytes)}\n" +
                     "单文件上限 ${fmtSize(status.maxFileBytes)} · 保留期 $retention"
                 val sheet = Sheet(this@SpaceActivity, "对话空间管理", summary)
+                // 通知开关从设置页移到这里:只影响本机后台提醒,与空间数据无关。
+                val notifyRow = LinearLayout(this@SpaceActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(6), 0, dp(6))
+                }
+                val notifyCol = LinearLayout(this@SpaceActivity).apply { orientation = LinearLayout.VERTICAL }
+                notifyCol.addView(ScreenUi.text(this@SpaceActivity, "后台新消息通知", R.dimen.text_md, R.attr.lText))
+                notifyCol.addView(
+                    ScreenUi.text(this@SpaceActivity, "每 15 分钟检查一次新消息", R.dimen.text_caption, R.attr.lTextDim)
+                        .apply { setPadding(0, dp(2), 0, 0) },
+                )
+                notifyRow.addView(
+                    notifyCol,
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                val notifySwitch = MaterialSwitch(this@SpaceActivity).apply {
+                    isChecked = SpaceNotifyConfig.enabled(this@SpaceActivity)
+                }
+                notifySwitch.setOnCheckedChangeListener { _, checked ->
+                    SpaceNotifyConfig.setEnabled(this@SpaceActivity, checked)
+                    if (checked) {
+                        SpaceNotifyPermission.requestIfNeeded(this@SpaceActivity)
+                        SpaceNotifyScheduler.schedule(this@SpaceActivity)
+                    } else {
+                        SpaceNotifyScheduler.cancel(this@SpaceActivity)
+                    }
+                    toast(if (checked) "已开启对话空间通知" else "已关闭对话空间通知")
+                }
+                notifyRow.addView(notifySwitch)
+                sheet.customArea().addView(notifyRow)
                 if (ServerConfig.sessionRole != "viewer") {
                     sheet.danger("清空当前账号对话") { confirmCleanup() }
                 }

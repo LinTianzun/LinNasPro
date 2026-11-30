@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -158,6 +159,8 @@ object ScreenUi {
         onLongClick: (() -> Unit)? = null,
         checked: Boolean = false,
         more: ((View) -> Unit)? = null,
+        /** 0f~1f 的占用进度;非空时在副标题下画一条细进度条。 */
+        progress: Float? = null,
     ): LinearLayout {
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -213,6 +216,20 @@ object ScreenUi {
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                     ).apply { topMargin = dim(ctx, R.dimen.space_1) }
                 },
+            )
+        }
+        if (progress != null) {
+            col.addView(
+                ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    this.progress = (progress.coerceIn(0f, 1f) * 100).toInt()
+                    progressTintList = ThemeColors.csl(ctx, R.attr.lPrimary)
+                    progressBackgroundTintList = ThemeColors.csl(ctx, R.attr.lOutline)
+                },
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dim(ctx, R.dimen.space_1),
+                ).apply { topMargin = dim(ctx, R.dimen.space_2) },
             )
         }
         card.addView(col)
@@ -590,6 +607,7 @@ abstract class ScreenScaffold : AppCompatActivity() {
         subtitle: String = "",
         value: String = "",
         tintAttr: Int = R.attr.lPrimary,
+        progress: Float? = null,
         onClick: (() -> Unit)? = null,
         onLongClick: (() -> Unit)? = null,
     ): LinearLayout {
@@ -602,6 +620,7 @@ abstract class ScreenScaffold : AppCompatActivity() {
             tintAttr,
             onClick,
             onLongClick,
+            progress = progress,
         )
         content.addView(row)
         return row

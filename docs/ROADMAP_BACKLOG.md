@@ -1,6 +1,6 @@
 # LinNasPro 路线图与任务清单（ROADMAP BACKLOG）
 
-> 更新：2026-11-30 ｜ 基线：Windows 服务端 **1.15.1** / Android **1.8.35**（versionCode 44） / Web **1.8.1**
+> 更新：2026-11-30 ｜ 基线：Windows 服务端 **1.15.2** / Android **1.8.36**（versionCode 45） / Web **1.8.1**
 > 本文件把「还能做什么」整理成可执行任务：优先级、最小可交付、验收标准、涉及文件、依赖与建议排期。
 > 方向性构想见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)；已完成历史见 [PLAN.md](../PLAN.md) 与 [TASK_HISTORY.md](TASK_HISTORY.md)；当前状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。
 

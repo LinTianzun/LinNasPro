@@ -63,11 +63,13 @@ func sourceAllowsHardwareEncoder(abs string) bool {
 	allowed := true
 	if fp := findFFprobe(); fp != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		out, perr := exec.CommandContext(ctx, fp,
+		cmd := exec.CommandContext(ctx, fp,
 			"-v", "error", "-select_streams", "v:0",
 			"-show_entries", "stream=pix_fmt",
 			"-of", "default=nw=1:nk=1", abs,
-		).Output()
+		)
+		cmd.SysProcAttr = hiddenProcAttr()
+		out, perr := cmd.Output()
 		cancel()
 		if perr == nil {
 			if pf := strings.TrimSpace(string(out)); pf != "" {

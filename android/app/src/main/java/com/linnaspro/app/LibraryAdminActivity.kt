@@ -14,6 +14,7 @@ class LibraryAdminActivity : ScreenScaffold() {
     override fun title() = "存储库管理"
 
     override fun onCreateScreen() {
+        addHeaderAction("添加") { showAddLibrarySheet { load() } }
         addHeaderAction("刷新") { load() }
         load()
     }
@@ -39,7 +40,7 @@ class LibraryAdminActivity : ScreenScaffold() {
             }
             clearContent()
             if (libs.isEmpty()) {
-                addEmptyState("还没有存储库", "请先在「添加存储库」里添加一个目录")
+                addEmptyState("还没有存储库", "点右上角「添加」,选一个电脑上的目录加入")
                 return@launch
             }
 
@@ -47,6 +48,7 @@ class LibraryAdminActivity : ScreenScaffold() {
             val diskById = disks.associateBy { it.id }
             addSectionHeader("存储库")
             for (lib in libs) {
+                val disk = diskById[lib.id]
                 val flags = buildString {
                     if (lib.readOnly) append("只读")
                     if (!lib.enabled) {
@@ -57,12 +59,13 @@ class LibraryAdminActivity : ScreenScaffold() {
                 addIconRow(
                     iconRes = R.drawable.ic_server,
                     title = lib.name,
-                    // 副标题两行:第一行路径,第二行容量(已用/总量),一眼看清这个库占了多少盘
-                    subtitle = "${lib.path}\n${capacityLabel(diskById[lib.id])}",
+                    // 副标题两行:第一行路径,第二行容量(已用/总量/百分比),一眼看清这个库占了多少盘
+                    subtitle = "${lib.path}\n${capacityLabel(disk)}",
                     value = flags.ifBlank { "可读写" },
                     tintAttr = if (lib.enabled) R.attr.lPrimary else R.attr.lTextDim,
                     onClick = { showEdit(lib) },
                     onLongClick = { confirmDelete(lib) },
+                    progress = usedRatio(disk),
                 )
             }
             addText("共 ${libs.size} 个 · 点按编辑,长按删除\n容量为存储库所在磁盘的整体用量")
@@ -74,7 +77,15 @@ class LibraryAdminActivity : ScreenScaffold() {
         val d = disk ?: return "容量未知"
         if (d.totalMB <= 0) return "容量未知"
         val used = (d.totalMB - d.freeMB).coerceAtLeast(0)
-        return "已用 ${formatBytes(used)} · 共 ${formatBytes(d.totalMB)}"
+        val pct = (used * 100 / d.totalMB).coerceIn(0, 100)
+        return "已用 ${formatBytes(used)} · 共 ${formatBytes(d.totalMB)} · $pct%"
+    }
+
+    /** 进度条比例;拿不到容量时返回 null(不画进度条)。 */
+    private fun usedRatio(disk: DiskInfo?): Float? {
+        val d = disk ?: return null
+        if (d.totalMB <= 0) return null
+        return ((d.totalMB - d.freeMB).toDouble() / d.totalMB).toFloat().coerceIn(0f, 1f)
     }
 
     /** MB → 「1.2 TB / 812 GB / 123 MB」,与主界面 fmtGB 同口径(1024 进制)。 */

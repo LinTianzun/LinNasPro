@@ -2,7 +2,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-11-30）：Windows 服务端 **1.15.1**；Android 客户端 **1.8.35**（`versionCode` 44）；Web 管理端 **1.8.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-11-30）：Windows 服务端 **1.15.2**；Android 客户端 **1.8.36**（`versionCode` 45）；Web 管理端 **1.8.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > 下文保留早期技术决策与里程碑记录；历史版本号描述当时状态，不代表当前版本。
 
@@ -710,6 +710,14 @@ v1.8.8 只把「名 · host」拼成一行，用户反馈希望**名称和 IP �
 - **保险箱多选**：Android 长按进入多选(移除长按拖拽)，批量删除/导出/打包下载/下载/移动；导入支持长按文件夹或「当前文件夹」整体导入；文件页「移入保险箱」先选保险箱目录(`showVaultTargetPicker`)。
 - **进度展示与持久化**：新增 `TransferFormat` 统一「5.0 MB / 100.0 MB · 42%」文案；下载列表追加已传/总量；`UploadService` 任务落盘(`upload_tasks_v1`)并在启动时恢复为「已暂停」，可继续续传。
 - **验证**：`go vet ./...`、`go test ./...`(新增 `TestLoadConfigMigratesLegacyIdleLock`、`TestVaultImportAsyncMovesThenEncrypts`、`TestVaultAutoEncryptPlaintext`、`TestVaultSessionSlidingRenewal`)；`npm run test`、`npm run build`；`:app:testDebugUnitTest`、`:app:assembleDebug`；`release.ps1 -Overwrite` 产出服务端 1.12.6 与 Android 1.8.29 APK / `android-version.json`。
+
+### M44 Android 设置重构与体验优化(2026-11-30,服务端 1.15.2 / Android 1.8.36)
+
+- **设置页二级页**:首页只保留 4 个分类入口(连接与账号 / 内容与服务 / 管理与维护 / 传输与外观)与「关于」,各分类展开为独立页面,顶部「← 返回设置」;首屏不再堆满低频入口。
+- **入口归位**:对话空间后台通知移入「对话空间 → 管理」;「添加存储库」移入「存储库管理」右上角;存储库每行显示已用/总量与容量进度条。
+- **操作日志**:改为概览卡(记录数 / 失败数 / 涉及用户 / 最近一条)+ 按日期分组 + 全部/失败/登录/文件/管理筛选,点击查看详情。
+- **更多菜单**:上传 / 设置页右上角不再显示新建文件夹与类型 / 大小 / 时间筛选。
+- **不弹 cmd**:补齐 ffprobe 探测与视频保险箱缩略图子进程的 `HideWindow`,服务端 exe 仍按 Windows GUI 子系统构建。
 
 ### M43 相册备份去重 + 重复文件清理改进(2026-11-30,服务端 1.15.1 / Web 1.8.1 / Android 1.8.35)
 
