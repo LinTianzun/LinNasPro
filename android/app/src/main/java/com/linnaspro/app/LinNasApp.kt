@@ -5,10 +5,12 @@ import android.content.Intent
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
+import dagger.hilt.android.HiltAndroidApp
 import java.io.PrintWriter
 import java.io.StringWriter
 
 /** 全局崩溃捕获:把堆栈写到 crash.txt 并弹出可复制的错误页,方便定位闪退。 */
+@HiltAndroidApp
 class LinNasProApp : Application(), ImageLoaderFactory {
     companion object {
         var instance: LinNasProApp? = null

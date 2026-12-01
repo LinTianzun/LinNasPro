@@ -5,6 +5,8 @@ import com.linnaspro.app.Library
 import com.linnaspro.app.LinNasProClient
 import com.linnaspro.app.LsResp
 import com.linnaspro.app.MeResp
+import dagger.hilt.android.scopes.ActivityRetainedScoped
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -16,8 +18,14 @@ import org.json.JSONObject
  * 按页面逐步迁移,期间两套并存([raw] 是过渡出口)。
  *
  * 仓库层不做 UI 相关决策(弹窗/跳转),只返回数据或抛出异常。
+ *
+ * Phase C3:Hilt 注入 —— 客户端经 [AppModule] 提供,本仓库由 Hilt 构造并跨 Activity 复用;
+ * 无行为变化(原各调用点 `NasRepository(client)` / `NasRepository()` 等价)。
  */
-class NasRepository(private val client: LinNasProClient = LinNasProClient()) {
+@ActivityRetainedScoped
+class NasRepository @Inject constructor(
+    private val client: LinNasProClient,
+) {
 
     /** 过渡出口:尚未迁移的旧调用点可直接用原始客户端。 */
     val raw: LinNasProClient get() = client

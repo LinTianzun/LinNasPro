@@ -44,6 +44,8 @@ import com.linnaspro.app.compose.LinNasColors
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.data.NasRepository
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.launch
 
 /**
@@ -51,9 +53,11 @@ import kotlinx.coroutines.launch
  * 首个 Jetpack Compose 页面(原 ScreenScaffold + ScreenUi 实现整体重写),
  * 数据走 Phase A 的 NasRepository;主题由 LinNasTheme 运行时映射当前 XML 主题。
  */
+@AndroidEntryPoint
 class WolActivity : ComponentActivity() {
 
-    private val repo = NasRepository()
+    @Inject
+    lateinit var repo: NasRepository
 
     // 页面 UI 状态(简单页面直接用 mutableStateOf,不单独建 ViewModel)
     private var hosts by mutableStateOf<List<WolHost>>(emptyList())

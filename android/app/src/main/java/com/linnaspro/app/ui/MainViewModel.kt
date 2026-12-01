@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import com.linnaspro.app.domain.Tab
 import com.linnaspro.app.domain.TabState
 import com.linnaspro.app.domain.TabViewState
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,8 +16,11 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * 连接态 / 登录态仍由 ServerConfig + ConnectionStateMachine 管理,本 ViewModel
  * 暂不重复持有,避免两套事实源;后续 A3b 拆 TabController 时再按需收敛。
+ *
+ * Phase C3:Hilt 注入 —— 构造无依赖(纯 UI 状态),由 Hilt 提供,行为 1:1。
  */
-class MainViewModel : ViewModel() {
+@HiltViewModel
+class MainViewModel @Inject constructor() : ViewModel() {
 
     private val tabState = TabState()
 

@@ -42,6 +42,8 @@ import com.linnaspro.app.compose.LinNasColors
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.data.NasRepository
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.launch
 
 /**
@@ -49,9 +51,11 @@ import kotlinx.coroutines.launch
  * 第 2 个 Jetpack Compose 页面,验证"列表 + 吊销对话框"这类中等复杂度页面。
  * 原 ScreenScaffold + ScreenUi 实现整体重写;数据走 NasRepository;主题由 LinNasTheme 映射。
  */
+@AndroidEntryPoint
 class SessionsActivity : ComponentActivity() {
 
-    private val repo = NasRepository()
+    @Inject
+    lateinit var repo: NasRepository
 
     private var sessions by mutableStateOf<List<SessionInfo>>(emptyList())
     private var loading by mutableStateOf(false)

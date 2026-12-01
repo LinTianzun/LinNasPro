@@ -33,12 +33,15 @@ import com.linnaspro.app.ui.tabs.SettingsTabController
 import com.linnaspro.app.ui.tabs.TransferTabController
 import com.linnaspro.app.ui.tabs.TabHost
 import com.linnaspro.app.upload.UploadService
+import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Phase C3:Hilt 注入 —— MainActivity 作为入口页,注入 MainViewModel(经 @HiltViewModel)。 */
+@AndroidEntryPoint
 class MainActivity : AppCompatActivity(), TabHost {
 
     // Phase A3b:跨 Tab 共享能力由 TabHost 暴露,各 Tab 控制器只依赖接口。
