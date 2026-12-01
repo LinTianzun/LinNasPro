@@ -13,6 +13,8 @@ export interface OverviewResp {
   recent: { time: number; user: string; action: string; target: string; status: number }[]
   alerts: { id?: string; level: string; text: string; libId?: string; acked?: boolean }[]
   unreadAlerts: number
+  system?: { numCpu: number; goroutine: number; memAlloc: number; memHeapSys: number; uptimeSec: number; startAt: number }
+  uploads: { active: number }
 }
 
 export interface StorageSummaryLib {

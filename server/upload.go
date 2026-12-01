@@ -83,6 +83,13 @@ func newUploadSessionStore() *uploadSessionStore {
 	return &uploadSessionStore{sessions: make(map[string]*uploadSession)}
 }
 
+// Count 返回当前活跃上传会话数量。
+func (u *uploadSessionStore) Count() int {
+	u.mu.RLock()
+	defer u.mu.RUnlock()
+	return len(u.sessions)
+}
+
 func (us *uploadSessionStore) reserve(ownerKey, libID, dir, name string, size int64) (*uploadSession, error) {
 	us.mu.Lock()
 	defer us.mu.Unlock()

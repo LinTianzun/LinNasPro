@@ -159,6 +159,19 @@ const KPIS = computed(() => [
   { icon: 'trash', tone: 'amber', num: String(data.value?.trash.count ?? 0), unit: '', label: '回收站条目' },
   { icon: 'smartphone', tone: 'purple', num: String(data.value?.devices.count ?? 0), unit: '', label: '活跃设备' },
 ])
+
+/** 系统运行时:uptime 友好化 + 内存 MB */
+const systemUptime = computed(() => {
+  const sec = data.value?.system?.uptimeSec ?? 0
+  if (sec < 60) return `${sec}s`
+  if (sec < 3600) return `${Math.floor(sec / 60)}m ${sec % 60}s`
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  if (h < 24) return `${h}h ${m}m`
+  return `${Math.floor(h / 24)}d ${h % 24}h`
+})
+const systemMemAlloc = computed(() => fmtSize(data.value?.system?.memAlloc ?? 0))
+const systemMemHeap = computed(() => fmtSize(data.value?.system?.memHeapSys ?? 0))
 </script>
 
 <template>
@@ -282,7 +295,7 @@ const KPIS = computed(() => [
           <div class="ov__spark" v-html="trendSvg" />
         </LnCard>
 
-        <!-- 磁盘健康摘要(span 5) -->
+        <!-- 磁盘健康 + 系统运行时(span 5) -->
         <LnCard class="ov__card ov__card--5">
           <h3 class="ov__card-title"><LnIcon name="drive" :size="15" />磁盘健康</h3>
           <div class="ov__disks">
@@ -293,6 +306,17 @@ const KPIS = computed(() => [
               <span class="ov__disk-use">可用 {{ fmtSize(d.freeGB * 1024 ** 3) }}</span>
             </div>
             <p v-if="!health || health.disks.length === 0" class="ov__empty">{{ health?.note || '暂无磁盘健康数据' }}</p>
+          </div>
+          <div class="ov__runtime" v-if="data.system">
+            <h3 class="ov__card-title ov__card-title--sub"><LnIcon name="activity" :size="15" />系统运行时</h3>
+            <div class="ov__rt-grid">
+              <div class="ov__rt-item"><span class="ov__rt-num">{{ data.system.numCpu }}</span><span class="ov__rt-label">CPU 核</span></div>
+              <div class="ov__rt-item"><span class="ov__rt-num">{{ data.system.goroutine }}</span><span class="ov__rt-label">Goroutine</span></div>
+              <div class="ov__rt-item"><span class="ov__rt-num">{{ systemMemAlloc }}</span><span class="ov__rt-label">堆已用</span></div>
+              <div class="ov__rt-item"><span class="ov__rt-num">{{ systemMemHeap }}</span><span class="ov__rt-label">堆申请</span></div>
+              <div class="ov__rt-item"><span class="ov__rt-num">{{ systemUptime }}</span><span class="ov__rt-label">运行时长</span></div>
+              <div class="ov__rt-item"><span class="ov__rt-num">{{ data.uploads?.active ?? 0 }}</span><span class="ov__rt-label">活跃上传</span></div>
+            </div>
           </div>
         </LnCard>
 
@@ -480,6 +504,13 @@ const KPIS = computed(() => [
 .ov__disk-health { color: var(--l-success); }
 .ov__disk-health--bad { color: var(--l-danger); }
 .ov__disk-use { color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+
+.ov__runtime { margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: var(--stroke) solid var(--l-outline); }
+.ov__card-title--sub { font-size: var(--fs-sm); margin-bottom: var(--sp-2); }
+.ov__rt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); }
+.ov__rt-item { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2); border-radius: var(--radius-md); background: var(--l-surface-high); text-align: center; }
+.ov__rt-num { font-size: var(--fs-md); font-weight: 700; color: var(--l-text); font-variant-numeric: tabular-nums; }
+.ov__rt-label { font-size: var(--fs-caption); color: var(--l-text-dim); }
 
 .ov__quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: var(--sp-2); }
 .ov__quick-item { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); padding: var(--sp-3); border-radius: var(--radius-md); background: var(--l-surface-high); color: var(--l-text-dim); font-size: var(--fs-caption); transition: all var(--dur-fast) var(--ease); }

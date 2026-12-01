@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"net/http"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -108,6 +109,25 @@ type overviewResp struct {
 	Alerts  []overviewAlert     `json:"alerts"`
 	// UnreadAlerts 是告警 store 里仍生效且未标记已读的条数。
 	UnreadAlerts int `json:"unreadAlerts"`
+	// System 是服务运行时状态(CPU/内存/goroutine/uptime)。
+	System *overviewSystem `json:"system,omitempty"`
+	// Uploads 是当前活跃的上传会话数量。
+	Uploads overviewUploads `json:"uploads"`
+}
+
+// overviewSystem 是服务运行时状态(纯内存采集,不依赖外部)。
+type overviewSystem struct {
+	NumCPU   int    `json:"numCpu"`
+	Goroutine int   `json:"goroutine"`
+	MemAlloc uint64 `json:"memAlloc"`   // 当前堆已分配 bytes
+	MemHeapSys uint64 `json:"memHeapSys"` // 堆向 OS 申请的 bytes
+	UptimeSec int64  `json:"uptimeSec"`
+	StartAt   int64  `json:"startAt"` // Unix 秒
+}
+
+// overviewUploads 是上传/下载会话状态摘要。
+type overviewUploads struct {
+	Active int `json:"active"` // 当前活跃上传会话
 }
 
 // handleOverview GET /api/overview — 总览仪表盘数据(所有登录角色可访问)。
@@ -232,7 +252,34 @@ func (s *Server) buildOverview(r *http.Request) overviewResp {
 		// 告警 store 不可用(如测试里手工构造 Server):直接返回本轮结果。
 		resp.Alerts = alerts
 	}
+
+	// 10) 系统运行时状态(纯内存采集,不依赖外部,永不 panic)。
+	resp.System = buildOverviewSystem(s)
+
+	// 11) 上传会话摘要。
+	if s.uploads != nil {
+		resp.Uploads.Active = s.uploads.Count()
+	}
 	return resp
+}
+
+// buildOverviewSystem 采集运行时状态(纯函数 + 零依赖),任何失败都返回 nil 让
+// 前端把 system 字段当可选项跳过。
+func buildOverviewSystem(s *Server) *overviewSystem {
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	startAt := s.startedAt.Unix()
+	if startAt == 0 {
+		startAt = time.Now().Unix()
+	}
+	return &overviewSystem{
+		NumCPU:     runtime.NumCPU(),
+		Goroutine:  runtime.NumGoroutine(),
+		MemAlloc:   ms.Alloc,
+		MemHeapSys: ms.HeapSys,
+		UptimeSec:  int64(time.Since(s.startedAt).Seconds()),
+		StartAt:    startAt,
+	}
 }
 
 // diskHealthAlerts 把缓存中健康状态异常的磁盘转成 warn 告警;不会触发采集。

@@ -64,6 +64,8 @@ type Server struct {
 	spaceEvents *spaceBroker
 	// setup 记录首次启动向导是否已完成(DataDir/setup.json)。
 	setup *setupStore
+	// startedAt 服务启动时间,用于总览 uptime。
+	startedAt time.Time
 }
 
 // NewServer creates the HTTP mux with all routes registered.
@@ -92,6 +94,7 @@ func NewServer(cfg *Config) *Server {
 		vaultTasks:     newVaultTaskManager(cfg.DataDir),
 		vaultEncryptCh: make(chan struct{}, 1),
 		setup:          newSetupStore(cfg.DataDir),
+		startedAt:      time.Now(),
 	}
 	s.vaultRoot = resolveVaultDir(cfg)
 
