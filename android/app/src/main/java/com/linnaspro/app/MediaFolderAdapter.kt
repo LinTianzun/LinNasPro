@@ -12,6 +12,8 @@ import coil.load
  * v1.8.0 媒体库「文件夹模式」适配器:像文件页一样按目录浏览。
  * - 目录行:文件夹图标 + 名称 + 数量,点击进入该目录;
  * - 文件行:缩略图 + 名称,点击打开媒体。
+ *
+ * AND-P-01:`notifyDataSetChanged()` 改为 DiffUtil 增量更新,进目录/翻页只重绑变化的行。
  */
 class MediaFolderAdapter(
     private val thumbUrlFor: (String) -> String,
@@ -25,22 +27,24 @@ class MediaFolderAdapter(
         data class Media(val entry: Entry) : Item()
     }
 
-    private val items = mutableListOf<Item>()
+    private var items: List<Item> = emptyList()
 
     /** 提交当前目录内容:目录在前、文件在后。 */
     fun submit(entries: List<Entry>) {
-        items.clear()
         val dirs = entries.filter { it.isDir }
         val files = entries.filter { !it.isDir }
+        val next = ArrayList<Item>(dirs.size + files.size + 2)
         if (dirs.isNotEmpty()) {
-            items.add(Item.Header("文件夹(${dirs.size})"))
-            dirs.forEach { items.add(Item.Dir(it, 0)) }
+            next.add(Item.Header("文件夹(${dirs.size})"))
+            dirs.forEach { next.add(Item.Dir(it, 0)) }
         }
         if (files.isNotEmpty()) {
-            items.add(Item.Header("媒体(${files.size})"))
-            files.forEach { items.add(Item.Media(it)) }
+            next.add(Item.Header("媒体(${files.size})"))
+            files.forEach { next.add(Item.Media(it)) }
         }
-        notifyDataSetChanged()
+        val old = items
+        if (old == next) return
+        dispatchDiff(old, next, ::sameItem, ::sameContent) { items = it }
     }
 
     fun isHeader(position: Int): Boolean = items.getOrNull(position) is Item.Header
@@ -106,5 +110,16 @@ class MediaFolderAdapter(
                 h.itemView.setOnClickListener { onOpenFile(e) }
             }
         }
+    }
+
+    private companion object {
+        fun sameItem(a: Item, b: Item): Boolean = when {
+            a is Item.Header && b is Item.Header -> a.title == b.title
+            a is Item.Dir && b is Item.Dir -> a.entry.vpath == b.entry.vpath
+            a is Item.Media && b is Item.Media -> a.entry.vpath == b.entry.vpath
+            else -> false
+        }
+
+        fun sameContent(a: Item, b: Item): Boolean = a == b
     }
 }

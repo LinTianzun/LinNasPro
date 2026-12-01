@@ -87,10 +87,17 @@ object BackupConfig {
 object PhotoBackupScheduler {
     private const val WORK = "photo_backup_periodic"
 
-    private fun constraints(ctx: Context) = Constraints.Builder()
-        .setRequiredNetworkType(
-            if (BackupConfig.wifiOnly(ctx)) NetworkType.UNMETERED else NetworkType.CONNECTED
-        )
+    /**
+     * 相册备份的约束。AND-P-02:补上「电量不低」——备份会把手机相册持续上传几个小时,
+     * 原来只限制网络类型,低电量时也会启动,在低端机上很容易把电量耗到底。
+     * 只在电量低时推迟,充电中或电量正常时照常执行;手动「立即备份」与前台备份不走这里。
+     */
+    private fun constraints(ctx: Context) = constraintsFor(BackupConfig.wifiOnly(ctx))
+
+    /** 约束构造(抽成纯函数便于单测:`wifiOnly` 决定网络类型,电量低时一律推迟)。 */
+    internal fun constraintsFor(wifiOnly: Boolean) = Constraints.Builder()
+        .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+        .setRequiresBatteryNotLow(true)
         .build()
 
     fun schedule(ctx: Context) {

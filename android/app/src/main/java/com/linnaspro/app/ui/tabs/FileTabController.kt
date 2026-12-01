@@ -348,8 +348,9 @@ class FileTabController(
             count.text = "已选 ${selectedVps.size} 项"
         }
         fabUpload?.visibility = if (selecting) View.GONE else View.VISIBLE
-        if (::fileAdapter.isInitialized) fileAdapter.notifyDataSetChanged()
-        if (::gridAdapter.isInitialized) gridAdapter.notifyDataSetChanged()
+        // AND-P-01:只重刷可见行的勾选/徽标,不再整表重绑(会把缩略图全部重新请求)
+        if (::fileAdapter.isInitialized) fileAdapter.refreshVisuals()
+        if (::gridAdapter.isInitialized) gridAdapter.refreshVisuals()
     }
 
     /** 当前目录中真正被选中的条目(目录切换后自动忽略不存在的)。 */

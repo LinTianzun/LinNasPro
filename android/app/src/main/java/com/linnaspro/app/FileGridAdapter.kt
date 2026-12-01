@@ -20,12 +20,33 @@ class FileGridAdapter(
     private val onLongPress: ((ListRow, View) -> Unit)? = null,
 ) : RecyclerView.Adapter<FileGridAdapter.VH>() {
 
-    private val items = mutableListOf<ListRow>()
+    private var items: List<ListRow> = emptyList()
     private var basePath: String = ""
 
+    /** 提交新一屏(AND-P-01:DiffUtil 增量更新,不再整表 `notifyDataSetChanged()`)。 */
     fun submit(rows: List<ListRow>, basePath: String = "") {
-        items.clear(); items.addAll(rows); this.basePath = basePath
-        notifyDataSetChanged()
+        val decorated = decorateListRows(rows, hiddenFor)
+        val old = items
+        val pathChanged = basePath != this.basePath
+        this.basePath = basePath
+        if (pathChanged) {
+            items = decorated
+            notifyDataSetChanged()
+            return
+        }
+        if (old == decorated) {
+            if (old.isNotEmpty()) notifyItemRangeChanged(0, old.size, PAYLOAD_VISUALS)
+            return
+        }
+        dispatchDiff(old, decorated, FileListAdapter::listRowSameItem, ::listRowSameContent) {
+            items = it
+        }
+    }
+
+    /** 只重刷可见行的勾选 / 徽标状态,不重新请求缩略图。 */
+    fun refreshVisuals() {
+        if (items.isEmpty()) return
+        notifyItemRangeChanged(0, items.size, PAYLOAD_VISUALS)
     }
 
     class VH(root: View) : RecyclerView.ViewHolder(root) {
@@ -41,15 +62,33 @@ class FileGridAdapter(
     override fun getItemCount() = items.size
 
     override fun onBindViewHolder(h: VH, position: Int) {
-        val row = items[position]
+        bind(h, items[position], full = true)
+    }
+
+    override fun onBindViewHolder(h: VH, position: Int, payloads: MutableList<Any>) {
+        if (payloads.isEmpty()) bind(h, items[position], full = true)
+        else bind(h, items[position], full = false)
+    }
+
+    private fun bind(h: VH, row: ListRow, full: Boolean) {
         val ctx = h.itemView.context
-        h.thumb.scaleType = ImageView.ScaleType.CENTER_CROP
-        h.thumb.imageTintList = null
-        h.hide.visibility = View.GONE
         val selecting = selectingFor()
         val checked = selecting && row is ListRow.FileRow && selectedFor(row)
+        h.hide.visibility = if (row is ListRow.FileRow && row.hidden) View.VISIBLE else View.GONE
         h.check.visibility = if (selecting && row is ListRow.FileRow) View.VISIBLE else View.GONE
         h.check.alpha = if (checked) 1f else 0.35f
+        if (full) bindContent(h, row, ctx)
+        h.itemView.setOnClickListener { onOpen(row) }
+        if (onLongPress != null) {
+            h.itemView.setOnLongClickListener { v -> onLongPress.invoke(row, v); true }
+        } else {
+            h.itemView.setOnLongClickListener { onMore(row, it); true }
+        }
+    }
+
+    private fun bindContent(h: VH, row: ListRow, ctx: android.content.Context) {
+        h.thumb.scaleType = ImageView.ScaleType.CENTER_CROP
+        h.thumb.imageTintList = null
         when (row) {
             is ListRow.Lib -> {
                 h.name.text = row.lib.name
@@ -61,7 +100,6 @@ class FileGridAdapter(
             is ListRow.FileRow -> {
                 val e = row.e
                 h.name.text = e.name
-                h.hide.visibility = if (hiddenFor?.invoke(e) == true) View.VISIBLE else View.GONE
                 val ext = e.name.substringAfterLast('.', "").lowercase()
                 val fullVpath = e.vpath ?: if (basePath.isNotEmpty()) "$basePath/${e.name}" else ""
                 if (!e.isDir && (ext in FileListAdapter.VIDEO || ext in FileListAdapter.IMAGE) && fullVpath.isNotEmpty()) {
@@ -85,12 +123,6 @@ class FileGridAdapter(
                     h.thumb.imageTintList = ThemeColors.csl(ctx, tint)
                 }
             }
-        }
-        h.itemView.setOnClickListener { onOpen(row) }
-        if (onLongPress != null) {
-            h.itemView.setOnLongClickListener { v -> onLongPress.invoke(row, v); true }
-        } else {
-            h.itemView.setOnLongClickListener { onMore(row, it); true }
         }
     }
 }

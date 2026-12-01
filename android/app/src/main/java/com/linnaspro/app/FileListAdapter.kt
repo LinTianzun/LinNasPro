@@ -14,7 +14,13 @@ import coil.load
 /** 文件页列表的一行:存储库 或 文件/目录。 */
 sealed class ListRow {
     data class Lib(val lib: Library) : ListRow()
-    data class FileRow(val e: Entry) : ListRow()
+
+    /**
+     * @param hidden 已从媒体库隐藏(M27 MediaHide)。提交时由适配器折进来,使隐藏
+     *   状态参与 DiffUtil 的内容比较——否则切换隐藏后列表内容「看起来没变」,
+     *   徽标会一直停在旧状态。
+     */
+    data class FileRow(val e: Entry, val hidden: Boolean = false) : ListRow()
 }
 
 class FileListAdapter(
@@ -36,14 +42,39 @@ class FileListAdapter(
     private val onLongPress: ((ListRow, View) -> Unit)? = null,
 ) : RecyclerView.Adapter<FileListAdapter.VH>() {
 
-    private val items = mutableListOf<ListRow>()
+    private var items: List<ListRow> = emptyList()
     private var basePath: String = ""
 
+    /**
+     * 提交新一屏行(AND-P-01:由 `notifyDataSetChanged()` 改为 DiffUtil 增量更新)。
+     *
+     * 三种情况分开处理:
+     * 1. 目录没变且内容完全一致 —— 只做轻量视觉刷新,让「继续观看 · 还剩约 N 分钟」
+     *    这类绑定期才知道的状态跟上,不动缩略图;
+     * 2. 目录变了 —— 每行的缩略图 URL 都变了,整表重绑(等价旧行为);
+     * 3. 其余 —— 交给 DiffUtil 只重绑真正变化的行。
+     */
     fun submit(rows: List<ListRow>, basePath: String = "") {
-        items.clear()
-        items.addAll(rows)
+        val decorated = decorateListRows(rows, hiddenFor)
+        val old = items
+        val pathChanged = basePath != this.basePath
         this.basePath = basePath
-        notifyDataSetChanged()
+        if (pathChanged) {
+            items = decorated
+            notifyDataSetChanged()
+            return
+        }
+        if (old == decorated) {
+            if (old.isNotEmpty()) notifyItemRangeChanged(0, old.size, PAYLOAD_VISUALS)
+            return
+        }
+        dispatchDiff(old, decorated, ::listRowSameItem, ::listRowSameContent) { items = it }
+    }
+
+    /** 只重刷可见行的视觉状态(勾选、徽标、续播标签),不重新请求缩略图。 */
+    fun refreshVisuals() {
+        if (items.isEmpty()) return
+        notifyItemRangeChanged(0, items.size, PAYLOAD_VISUALS)
     }
 
     class VH(root: View) : RecyclerView.ViewHolder(root) {
@@ -62,36 +93,64 @@ class FileListAdapter(
     override fun getItemCount() = items.size
 
     override fun onBindViewHolder(h: VH, position: Int) {
-        val row = items[position]
+        bind(h, items[position], full = true)
+    }
+
+    override fun onBindViewHolder(h: VH, position: Int, payloads: MutableList<Any>) {
+        if (payloads.isEmpty()) bind(h, items[position], full = true)
+        else bind(h, items[position], full = false)
+    }
+
+    /**
+     * @param full true = 完整绑定(含缩略图请求);false = 只刷新视觉状态,
+     *   保留已加载的缩略图,避免选中/取消选中时整屏图片重新请求。
+     */
+    private fun bind(h: VH, row: ListRow, full: Boolean) {
+        val ctx = h.itemView.context
+        bindChrome(h, row)
+        if (full) {
+            bindContent(h, row, ctx)
+        } else if (row is ListRow.FileRow && !row.e.isDir) {
+            // 轻量刷新也要让「继续观看」标签跟上,否则从播放器返回后标签是旧的
+            h.meta.text = metaTextFor(row.e)
+        }
+        h.itemView.setOnClickListener { onOpen(row) }
+        h.more.setOnClickListener { onMore(row, it) }
+        bindLongPress(h, row)
+        bindDropTarget(h, row)
+    }
+
+    /** 勾选态 / 徽标 / 更多按钮 / 行背景:与缩略图无关,轻量刷新也会走这里。 */
+    private fun bindChrome(h: VH, row: ListRow) {
         val ctx = h.itemView.context
         val selecting = selectingFor()
         val checked = selecting && row is ListRow.FileRow && selectedFor(row)
-        // 复位可能残留的拖放高亮背景;多选模式下选中的行高亮
         if (checked) h.itemView.background = ScreenUi.checkedRowBackground(ctx)
         else h.itemView.setBackgroundResource(R.drawable.bg_card)
-        h.thumb.visibility = View.GONE
-        h.hide.visibility = View.GONE
+        h.hide.visibility = if (row is ListRow.FileRow && row.hidden) View.VISIBLE else View.GONE
         h.check.visibility = if (selecting && row is ListRow.FileRow) View.VISIBLE else View.GONE
         h.check.alpha = if (checked) 1f else 0.35f
+        h.more.visibility = if (selecting || row !is ListRow.FileRow) View.GONE else View.VISIBLE
+    }
+
+    /** 图标 / 缩略图 / 名称 / 元信息。只有完整绑定才会调用。 */
+    private fun bindContent(h: VH, row: ListRow, ctx: android.content.Context) {
+        h.thumb.visibility = View.GONE
         h.icon.visibility = View.VISIBLE
         h.icon.imageTintList = ThemeColors.csl(ctx, R.attr.lPrimary)
-
         when (row) {
             is ListRow.Lib -> {
                 h.icon.setImageResource(R.drawable.ic_cloud)
                 h.name.text = row.lib.name
                 h.meta.text = row.lib.path + if (row.lib.readOnly) "  ·  只读" else ""
-                h.more.visibility = View.GONE
             }
             is ListRow.FileRow -> {
                 val e = row.e
-                val ext = e.name.substringAfterLast('.', "").lowercase()
-                h.more.visibility = View.VISIBLE
                 h.name.text = e.name
-                h.hide.visibility = if (hiddenFor?.invoke(e) == true) View.VISIBLE else View.GONE
+                h.meta.text = metaTextFor(e)
+                val ext = e.name.substringAfterLast('.', "").lowercase()
                 if (e.isDir) {
                     h.icon.setImageResource(R.drawable.ic_folder)
-                    h.meta.text = "文件夹"
                 } else {
                     val (iconRes, tint) = when (ext) {
                         in VIDEO -> R.drawable.ic_video to R.attr.lPrimary
@@ -101,11 +160,8 @@ class FileListAdapter(
                     }
                     h.icon.setImageResource(iconRes)
                     h.icon.imageTintList = ThemeColors.csl(ctx, tint)
-                    val resume = resumeLabelFor(e.vpath ?: "")
-                    h.meta.text = if (resume != null) resume
-                    else fmtSize(e.size) + if (e.modTime > 0) "  ·  " + fmtDate(e.modTime) else ""
 
-                    val fullVpath = e.vpath ?: if (basePath.isNotEmpty()) "$basePath/${e.name}" else ""
+                    val fullVpath = fullVpathFor(e)
                     if ((ext in VIDEO || ext in IMAGE) && fullVpath.isNotEmpty()) {
                         h.icon.visibility = View.GONE
                         h.thumb.visibility = View.VISIBLE
@@ -120,10 +176,20 @@ class FileListAdapter(
                 }
             }
         }
-        h.itemView.setOnClickListener { onOpen(row) }
-        h.more.setOnClickListener { onMore(row, it) }
-        h.more.visibility = if (selecting || row !is ListRow.FileRow) View.GONE else View.VISIBLE
+    }
 
+    /** 行右侧的文字:预览进度优先,否则「大小 · 日期」;目录为固定文案。 */
+    private fun metaTextFor(e: Entry): CharSequence {
+        if (e.isDir) return "文件夹"
+        val resume = resumeLabelFor(e.vpath ?: "")
+        if (resume != null) return resume
+        return fmtSize(e.size) + if (e.modTime > 0) "  ·  " + fmtDate(e.modTime) else ""
+    }
+
+    private fun fullVpathFor(e: Entry): String =
+        e.vpath ?: if (basePath.isNotEmpty()) "$basePath/${e.name}" else ""
+
+    private fun bindLongPress(h: VH, row: ListRow) {
         if (onLongPress != null) {
             // 长按进入多选:之后单击行即勾选/取消
             h.itemView.isLongClickable = true
@@ -143,11 +209,15 @@ class FileListAdapter(
                 h.itemView.setOnLongClickListener(null)
             }
         }
+    }
 
-        // 文件夹行作为拖放落点
+    /** 文件夹行作为拖放落点。 */
+    private fun bindDropTarget(h: VH, row: ListRow) {
         if (row is ListRow.FileRow && row.e.isDir && onDropToFolder != null) {
-            val target = row.e.vpath ?: if (basePath.isNotEmpty()) "$basePath/${row.e.name}" else ""
+            val target = fullVpathFor(row.e)
+            // 绑定时的背景即「常态背景」(bindChrome 刚设过),拖动高亮结束后恢复它
             val normalBg = h.itemView.background
+            val ctx = h.itemView.context
             h.itemView.setOnDragListener { v, ev ->
                 when (ev.action) {
                     DragEvent.ACTION_DRAG_STARTED ->
@@ -183,6 +253,9 @@ class FileListAdapter(
         val VIDEO = setOf("mp4", "mkv", "mov", "avi", "webm", "m4v", "3gp", "ts", "m2ts", "rmvb", "flv", "wmv", "mpg", "mpeg", "vob", "ogv", "asf")
         val IMAGE = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic")
         val AUDIO = setOf("mp3", "flac", "wav", "aac", "ogg", "m4a", "wma")
+
+        /** DiffUtil:同一行的身份(库 / 条目),不包含隐藏徽标以免动画错位。 */
+        internal fun listRowSameItem(a: ListRow, b: ListRow): Boolean = listRowKey(a) == listRowKey(b)
 
         fun fmtSize(n: Long): String {
             if (n <= 0) return "0 B"

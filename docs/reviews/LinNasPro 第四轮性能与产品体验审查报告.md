@@ -415,26 +415,39 @@
 ### AND-P-01 四个列表适配器全部 `notifyDataSetChanged`（无 DiffUtil）
 - **编号**：AND-P-01
 - **模块**：Android / 文件与媒体列表
-- **文件路径**：`android/app/src/main/java/com/lintas/linnaspro/ui/`
-- **函数或组件**：`FileListAdapter.kt:46`、`FileGridAdapter.kt:28`、`MediaGridAdapter.kt:30`、`MediaGridAdapter.kt:41`、`MediaFolderAdapter.kt:43`
-- **当前实现情况**：均为经典 `RecyclerView.Adapter`，数据更新统一 `notifyDataSetChanged()`，**无 `DiffUtil` / `ListAdapter` / stable IDs**。
+- **文件路径**：`android/app/src/main/java/com/linnaspro/app/FileListAdapter.kt`、`FileGridAdapter.kt`、`MediaGridAdapter.kt`、`MediaFolderAdapter.kt`、`ui/tabs/FileTabController.kt`、`AdapterDiff.kt`（新增）
+- **函数或组件**：`FileListAdapter.submit`（原 `notifyDataSetChanged` 在 `:46`）、`FileGridAdapter.submit`（`:28`）、`MediaGridAdapter.submit`/`submitGrouped`（`:30`、`:41`）、`MediaFolderAdapter.submit`（`:43`）、`FileTabController.renderSelection`（`:351-352`）
+- **当前实现情况**：修复前四个适配器均为经典 `RecyclerView.Adapter`，数据更新统一 `notifyDataSetChanged()`，**无 `DiffUtil` / `ListAdapter` / stable IDs**。**已实施**：保留 `RecyclerView.Adapter` 基类（`ListAdapter<T,VH>` 的泛型参数会把 private 的行类型暴露进 public 签名），改用 `DiffUtil.calculateDiff` + `dispatchUpdatesTo` 做增量更新。
 - **问题原因**：`notifyDataSetChanged` 使 RecyclerView 认为整个数据集变化 → **重绑所有可见 ViewHolder**，并连带触发 Coil 重新加载/校验图片。静默轮询刷新、多选状态更新、媒体扫描都会触发。
 - **影响范围**：低端设备上文件浏览与媒体网格的滚动流畅度、图片闪烁、掉帧。Android 端目前仍是 XML + RecyclerView 为主（Compose 仅在 Sessions/Player 试点），所以这是**当前主要列表渲染路径**。
-- **优先级**：**P1**
+- **优先级**：**P1**（已实施）
 - **推荐解决方案**：迁移到 `ListAdapter` + `DiffUtil.ItemCallback`（按条目稳定 key 如 path+modTime 比较），或保留现适配器但实现 `DiffUtil` 差分 + 局部 `notifyItemRangeChanged`。选择「文件浏览」与「媒体网格」两条最高频路径先做。
 - **验收标准**：刷新时仅变化条目重绑（可用 `onBindViewHolder` 计数验证）；低端机（**需实机测试**，见 §17 帧率方法）滚动/刷新掉帧减少、图片不再整屏闪烁；功能与多选/排序不变，`android/app/src/test` 全绿。
+
+**实施记录（2026-12-01，阶段 C）**
+- 新增 `AdapterDiff.kt`：`dispatchDiff()`（`DiffUtil.calculateDiff(callback, detectMoves = true)` → 换列表 → `dispatchUpdatesTo(adapter)`）、`listRowKey()`（库行按 `lib.id`、文件行按 `vpath ?: name`）、`listRowSameContent()`、`decorateListRows()`（把媒体库隐藏状态折进行模型，**状态未变时返回原实例**避免多余分配）。
+- `FileListAdapter` 行模型改为 `FileRow(val e: Entry, val hidden: Boolean = false)`，`submit(rows, basePath)` 分三条路径：① **目录切换** → 整表刷新（每行缩略图 URL 都变，等价旧行为）；② **行内容完全相同** → `notifyItemRangeChanged(0, size, PAYLOAD_VISUALS)` 轻量刷新（让「继续观看 · 还剩约 N 分钟」这类绑定期状态跟上，且**不重发 Coil 请求**）；③ 其余 → Diff 增量更新。`bind()` 拆为 `bindChrome`（背景/勾选/隐藏徽标/更多）与 `bindContent`（图标/缩略图/名称）以支持 payload 局部绑定。
+- `FileGridAdapter`/`MediaGridAdapter`/`MediaFolderAdapter` 同套机制；`FileTabController.renderSelection()` 的裸 `notifyDataSetChanged()` 改为 `refreshVisuals()`。
+- 关键设计点：媒体库「隐藏」开关只改配置、不改 `Entry` 字段（`FileTabController.toggleMediaHide` 会重载当前目录），因此**隐藏标记必须参与内容比较**，否则重载后徽标不刷新；同时它**不能参与身份比较**，否则每行会被当成「删除 + 新增」导致列表动画错位。
+- 单测：`android/app/src/test/java/com/linnaspro/app/AdapterDiffTest.kt` 8 个用例（身份稳定、隐藏徽标改内容不改身份、decorate 折叠与零分配早退、内容比较看 `Entry` 字段）。
+- ⚠️ **收益未实机量化**：Android 工程无 Robolectric、无基准设施，`DiffUtil` 的帧率收益需真机 `dumpsys gfxinfo` 前后对比（§17 方法），本报告不给出未测得的数字。
 
 ### AND-P-02 相册备份缺「电量不低」约束（第三轮遗留）
 - **编号**：AND-P-02
 - **模块**：Android / 相册备份
-- **文件路径**：`android/app/src/main/java/com/lintas/linnaspro/backup/PhotoBackup.kt`
-- **函数或组件**：`buildPeriodicRequest` → `Constraints`（`:90-95`）
-- **当前实现情况**：`Constraints` 仅 `setRequiredNetworkType(...)`（wifiOnly 时 UNMETERED，否则 CONNECTED），**未设 `requiresBatteryNotLow` / `requiresCharging`**；`PeriodicWorkRequest` 间隔 6 小时（`:82`）。
+- **文件路径**：`android/app/src/main/java/com/linnaspro/app/backup/PhotoBackup.kt`
+- **函数或组件**：`PhotoBackupScheduler.constraints()`（原 `:90-95`）→ `Constraints`；`PeriodicWorkRequest` 间隔 6 小时（`:82`）
+- **当前实现情况**：`Constraints` 仅 `setRequiredNetworkType(...)`（wifiOnly 时 UNMETERED，否则 CONNECTED），**未设 `requiresBatteryNotLow` / `requiresCharging`**。**已实施**：抽出纯函数 `constraintsFor(wifiOnly: Boolean)`，追加 `.setRequiresBatteryNotLow(true)`。
 - **问题原因**：备份可能在低电量时唤醒并长时间运行，加剧耗电。此为 `docs/reviews/FINAL_CONCLUSION.md` 已记录的遗留项，**至今未改**。
 - **影响范围**：设备电量与后台唤醒；低电场景体验。
-- **优先级**：**P2**
+- **优先级**：**P2**（已实施）
 - **推荐解决方案**：`Constraints` 增加 `setRequiresBatteryNotLow(true)`（可按用户设置项开关）。保持 6h 周期与现有备份逻辑不变。
 - **验收标准**：低电量时备份自动推迟（WorkManager 约束生效）；`PhotoBackupTest` 补断言全绿。
+
+**实施记录（2026-12-01，阶段 C）**
+- `PhotoBackup.kt`：`constraints(ctx)` 改为 `constraintsFor(BackupConfig.wifiOnly(ctx))`，`constraintsFor` 为 `internal` 纯函数（便于单测），链式追加 `setRequiresBatteryNotLow(true)`；**不要求充电**（`requiresCharging` 保持 false，否则备份会在大部分时间被无限推迟，与「随时可备份」的产品预期冲突，已用单测锁定）。
+- 单测 `android/app/src/test/java/com/linnaspro/app/backup/PhotoBackupConstraintsTest.kt`：4 用例（wifiOnly→UNMETERED、false→CONNECTED、`requiresBatteryNotLow` 为 true、`requiresCharging` 为 false）。注意 `androidx.work.Constraints` 把电池类约束声明为 private 且无 getter，故用反射读取字段。
+- 行为变化：低电量下 6h 周期任务会被 WorkManager 推迟到电量恢复，不丢任务、不改备份内容与去重逻辑。
 
 ### AND-P-03 网络客户端连接池碎片（潜在）
 - **编号**：AND-P-03
@@ -447,6 +460,18 @@
 - **优先级**：**P2**（潜在）
 - **推荐解决方案**：抽取统一 `OkHttpClient`（共享 `ConnectionPool`/`Dispatcher`），Coil、`ImageActivity`、上传/下载均基于同一 client（各自可挂不同 interceptor）。
 - **验收标准**：全局仅 1 个 ConnectionPool；图片加载与原图查看功能不变。
+
+### AND-P-04 文件列表每绑定一行就做一次阻塞式 Room 查询（主线程 IO）
+- **编号**：AND-P-04
+- **模块**：Android / 文件列表
+- **文件路径**：`android/app/src/main/java/com/linnaspro/app/FileListAdapter.kt`、`PlaybackStore.kt`、`ui/tabs/FileTabController.kt`
+- **函数或组件**：`FileListAdapter.metaTextFor`（`:183-190`）→ 构造参数 `resumeLabelFor`（`:30`）→ `FileTabController` 注入的 `PlaybackStore.remainingMin`（`PlaybackStore.kt:41-50`，内部 `runBlocking { dao(ctx).get(key) }`）
+- **当前实现情况**：行右侧文案「继续观看 · 还剩约 N 分钟」在 `onBindViewHolder` 期间同步获取；`remainingMin` 用 `runBlocking` 包住 Room 查询，**直接跑在主线程**。目录（`isDir`）行已提前 return，但视频/音频/图片行都会查。
+- **问题原因**：绑定阶段做磁盘/DB 往返，违反「绑定期只做内存操作」；滚动时每进入一屏可见行都要等一次查询完成才能绘制。
+- **影响范围**：大目录（数百至数千文件）滚动与静默刷新时的**帧内阻塞**；低端机更明显。AND-P-01 改为 DiffUtil 后重绑行数大幅下降，但首次进入目录与滚动出新行仍逐行查（**需实机测试**，建议 `dumpsys gfxinfo` + StrictMode `detectDiskReads` 双证）。
+- **优先级**：**P2**（潜在影响；代码事实已确认，性能影响需实机量化）
+- **推荐解决方案**：进入目录时把该目录（或该库）的进度一次性批量读到内存 `Map<String, Int>` 再交给适配器，绑定期只读内存；进度保存后让缓存失效或局部更新。备选：`PlaybackStore` 内置内存 LRU + 变更回调，`remainingMin` 改为纯内存读。
+- **验收标准**：StrictMode `detectDiskReads` 在列表滚动时无违规；`gfxinfo` 掉帧率不高于 AND-P-01 修复后的基线；「继续观看」文案与进度写入保持一致（播放 5 s 后回到列表能看到更新）。
 
 ### ANDROID 良好实践（无需改动，记录）
 - `network/LinNasClient.kt:331` Dispatcher 并发 16/主机 8、超时 8/60/60s。
@@ -663,7 +688,7 @@
 | GO-P-01 | Go/搜索 | 文件名搜索全表扫描，无索引可用 | 已确认（已实施，实测 289–381×） |
 | GO-P-02 | Go/静态 | 每请求重算 ETag+gzip | 已确认（已实施，实测 289×） |
 | WEB-P-01 | Web/传输 | SSE 每事件全量重取任务列表 | 已确认（已实施：50 条突发事件 50 次全量请求 → 1 次） |
-| AND-P-01 | Android/列表 | 4 适配器 notifyDataSetChanged 无 DiffUtil | 已确认 |
+| AND-P-01 | Android/列表 | 4 适配器 notifyDataSetChanged 无 DiffUtil | 已确认（已实施：DiffUtil 增量更新 + payload 局部绑定） |
 | WEB-UX-01 | Web/文件管理 | 上传入口与任务中心割裂 | 已确认 |
 
 ### P2（中影响）
@@ -677,7 +702,8 @@
 | WEB-P-03 | Web/文件 | v-for 内 indexOf O(n²) | 已确认（已实施：2000 行 0.543 ms → 0.0008 ms） |
 | GO-P-03 | Go/IO | 大文件路径 io.Copy 未复用缓冲 | 已确认(代码)/潜在(影响) |
 | GO-P-04 | Go/媒体 | OFFSET 深分页 | 潜在/需实测 |
-| AND-P-02 | Android/备份 | 缺 requiresBatteryNotLow | 已确认 |
+| AND-P-02 | Android/备份 | 缺 requiresBatteryNotLow | 已确认（已实施） |
+| AND-P-04 | Android/列表 | 每绑定一行一次阻塞式 Room 查询（主线程 IO） | 已确认（代码）/需实测（影响） |
 | AND-P-03 | Android/网络 | 连接池碎片 | 潜在 |
 | AND-UX-01 | Android/交互 | 无触觉反馈 | 已确认 |
 
@@ -702,7 +728,7 @@
 
 > 每阶段「一次处理一个明确模块」，先高影响后低影响；每阶段完成做回归测试。
 >
-> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），✅ GO-P-06 已完成（2026-12-01，实测 9.2×），✅ GO-P-08 已完成（2026-12-01，实测 63×），✅ GO-P-02 已完成（2026-12-01，实测 289×），✅ GO-P-01 已完成（2026-12-01，10 万文件搜索 17–24 ms → 60 µs，实测 289–381×），**阶段 A 全部完成**（提交 `1db4278`）；✅ WEB-P-02 / WEB-P-03 / WEB-P-01 已完成（2026-12-01，**阶段 B 全部完成**，含单测）；阶段 C–E 待实施。
+> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），✅ GO-P-06 已完成（2026-12-01，实测 9.2×），✅ GO-P-08 已完成（2026-12-01，实测 63×），✅ GO-P-02 已完成（2026-12-01，实测 289×），✅ GO-P-01 已完成（2026-12-01，10 万文件搜索 17–24 ms → 60 µs，实测 289–381×），**阶段 A 全部完成**（提交 `1db4278`）；✅ WEB-P-02 / WEB-P-03 / WEB-P-01 已完成（2026-12-01，**阶段 B 全部完成**，含单测）；✅ AND-P-01 / AND-P-02 已完成（2026-12-01，**阶段 C 全部完成**，含单测，`testDebugUnitTest` + `assembleDebug` 通过）；阶段 D–E 待实施。
 
 **阶段 A：Go 服务端请求热路径 + 高性价比性能（优先，多为低风险）**
 - ✅ GO-P-07 播放进度 saveLocked 加 2 s 写盘合并 + 退出 flush（**已实施**：改动小、零协议变更；实测当前客户端 5 s/10 s 上报节奏下节流收益 ≈ 0，价值在于兜住多写者与未来高频客户端）
@@ -719,9 +745,10 @@
 - 回归：`npx vitest run` → 27 文件 / 196 测试通过；`npm run build`（vue-tsc + vite）通过
 
 **阶段 C：Android 列表流畅度 + 备份约束（中风险）**
-- AND-P-01 文件浏览 + 媒体网格迁 ListAdapter/DiffUtil
-- AND-P-02 相册备份 requiresBatteryNotLow
-- 回归：`gradlew :app:testDebugUnitTest`；实机帧率对比（§17）
+- ✅ AND-P-01 文件浏览 + 媒体网格迁 DiffUtil 增量更新（**已实施**：新增 `AdapterDiff.kt` 统一差分，四个适配器 + `renderSelection` 去掉裸 `notifyDataSetChanged`；目录切换仍整表刷新、内容不变时走 `PAYLOAD_VISUALS` 局部绑定不重发缩略图请求；媒体库隐藏状态折进行模型且状态未变时返回原实例零分配）
+- ✅ AND-P-02 相册备份 requiresBatteryNotLow（**已实施**：抽 `constraintsFor(wifiOnly)` 纯函数，补 4 个单测；不要求充电以免备份被无限推迟）
+- 回归：`gradlew :app:testDebugUnitTest` + `:app:assembleDebug` 均通过；实机帧率对比（§17，**尚未做**）
+- 新增遗留：AND-P-04（绑定期阻塞 Room 查询）已登记，建议并入阶段 D/E 处理
 
 **阶段 D：交互与任务中心一致性（中风险）**
 - WEB-UX-01 上传入口与任务中心联动（短期）→ 中期上传并入服务端任务
@@ -748,8 +775,9 @@
 | WEB-P-02 | **S** | 低 | ✅ 已实施：抽 `lib/ticker.ts` 通用定时器，卸载即停 |
 | WEB-P-03 | **S** | 低 | ✅ 已实施：`v-for` 序号替代 `indexOf`；模板 `reduce` 提为 `computed` |
 | WEB-P-01 | **M** | 中 | ✅ 已实施：250 ms 合并窗口 + 单条 `GET /api/tasks/{id}`，补 5 个单测；服务端未改 |
-| AND-P-01 | **M–L**（2–3 天） | 中 | 适配器迁移，需保证多选/排序/刷新行为不变 |
-| AND-P-02 | **S** | 低 | 加一个约束 + 测试 |
+| AND-P-01 | **M–L**（2–3 天） | 中 | ✅ 已实施：四适配器 + `renderSelection` 改 DiffUtil，新增 `AdapterDiff.kt` 与 8 个单测；多选/排序/拖拽/目录切换行为保持不变 |
+| AND-P-02 | **S** | 低 | ✅ 已实施：抽 `constraintsFor` 纯函数加 `setRequiresBatteryNotLow(true)`，补 4 个单测 |
+| AND-P-04 | **S–M** | 低 | 进度批量预取到内存 Map，绑定期零 DB；需先实机确认影响 |
 | AND-P-03 | **M** | 中 | 统一 OkHttpClient 需回归上传/下载/图片/播放 |
 | GO-P-09 | **S** | 低 | 按 id 定位，保 API 结构 |
 | GO-P-10 | **S–M** | 低 | 加短 TTL 缓存 |
