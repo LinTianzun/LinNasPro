@@ -101,6 +101,11 @@ func OpenIndex(dataDir string) (*Index, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	// 建立文件名 trigram 索引与触发器;旧库/失步时在此自动重建。
+	if err := initNameFTS(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	ix := &Index{db: db}
 	if err := ix.refreshCount(); err != nil {
 		_ = db.Close()
@@ -409,6 +414,9 @@ func (ix *Index) removeUnconfiguredLibraries(enabled map[string]bool) error {
 		return err
 	}
 	for _, id := range stale {
+		if err := dropNameFTSRows(tx, `lib_id = ?`, id); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`DELETE FROM files WHERE lib_id = ?`, id); err != nil {
 			return err
 		}
@@ -561,6 +569,11 @@ func (ix *Index) swapStaging(libID string) error {
 			_ = tx.Rollback()
 		}
 	}()
+	// 文件名索引与正式表在同一事务内按「整库」批量同步:
+	// 先按库删 FTS 条目,插入新行后按库回填,避免逐行触发器的 28 倍开销。
+	if err := dropNameFTSRows(tx, `lib_id = ?`, libID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM files WHERE lib_id = ?`, libID); err != nil {
 		return err
 	}
@@ -568,6 +581,9 @@ func (ix *Index) swapStaging(libID string) error {
 		(lib_id,path,parent,name,is_dir,size,mod_time,kind,taken_time)
 		SELECT lib_id,path,parent,name,is_dir,size,mod_time,kind,taken_time
 		FROM files_staging WHERE lib_id = ?`, libID); err != nil {
+		return err
+	}
+	if err := addNameFTSRows(tx, `lib_id = ?`, libID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM files_staging WHERE lib_id = ?`, libID); err != nil {
@@ -675,9 +691,11 @@ func libIDOf(vpath string) string {
 func (ix *Index) removeSubtreeRows(libID, vpath string) {
 	vpath = path.Clean("/" + strings.TrimPrefix(vpath, "/"))
 	pat := likeEscape(vpath) + "/%"
-	if _, err := ix.db.Exec(
-		`DELETE FROM files WHERE lib_id = ? AND (path = ? COLLATE NOCASE OR path LIKE ? ESCAPE '\')`,
-		libID, vpath, pat); err != nil {
+	const cond = `lib_id = ? AND (path = ? COLLATE NOCASE OR path LIKE ? ESCAPE '\')`
+	if err := dropNameFTSRows(ix.db, cond, libID, vpath, pat); err != nil {
+		log.Printf("移除文件名索引 %s 失败: %v", vpath, err)
+	}
+	if _, err := ix.db.Exec(`DELETE FROM files WHERE `+cond, libID, vpath, pat); err != nil {
 		log.Printf("移除索引 %s 失败: %v", vpath, err)
 	}
 }
@@ -1014,9 +1032,17 @@ func (ix *Index) ReconcileLib(cfg *Config, lib Library) error {
 					taken = ts
 				}
 			}
+			// INSERT OR REPLACE 会删旧行再插新行,rowid 随之变化,
+			// 所以先按 (库, 路径) 清掉旧的文件名索引条目,写完再补新的。
+			if err := dropNameFTSRows(tx, `lib_id = ? AND path = ?`, lib.ID, r.path); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(`INSERT OR REPLACE INTO files
 				(lib_id,path,parent,name,is_dir,size,mod_time,kind,taken_time) VALUES (?,?,?,?,?,?,?,?,?)`,
 				lib.ID, r.path, r.parent, r.name, id, r.size, r.modTime, r.kind, taken); err != nil {
+				return err
+			}
+			if err := addNameFTSRows(tx, `lib_id = ? AND path = ?`, lib.ID, r.path); err != nil {
 				return err
 			}
 			changed++
@@ -1025,6 +1051,9 @@ func (ix *Index) ReconcileLib(cfg *Config, lib Library) error {
 	}
 	// 剩余即「库有盘无」的残留行,删除。
 	for vpath := range dbRows {
+		if err := dropNameFTSRows(tx, `lib_id = ? AND path = ?`, lib.ID, vpath); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`DELETE FROM files WHERE lib_id = ? AND path = ?`, lib.ID, vpath); err != nil {
 			return err
 		}
@@ -1086,6 +1115,9 @@ func (ix *Index) ReconcileAll(cfg *Config) {
 // removed from the config or disabled).
 func (ix *Index) RemoveLibRows(libID string) {
 	go func() {
+		if err := dropNameFTSRows(ix.db, `lib_id = ?`, libID); err != nil {
+			log.Printf("移除库 %s 文件名索引失败: %v", libID, err)
+		}
 		if _, err := ix.db.Exec(`DELETE FROM files WHERE lib_id = ?`, libID); err != nil {
 			log.Printf("移除库 %s 索引失败: %v", libID, err)
 			return
@@ -1156,6 +1188,8 @@ func (ix *Index) FindBackupMatches(libID, dir string, items []BackupNameSize) []
 
 // Search does a substring match on names (case-insensitive via LIKE).
 // mode: file(默认,只匹配文件) / dir(只匹配文件夹) / all(文件+文件夹,目录优先)。
+// 关键词够长时走 files_fts trigram 索引(GO-P-01),否则退回 LIKE 全表扫描:
+// trigram 至少需要 3 个字符,过短的关键词无法建令牌。
 func (ix *Index) Search(q string, libID string, limit int, mode string) ([]IndexHit, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
@@ -1165,6 +1199,9 @@ func (ix *Index) Search(q string, libID string, limit int, mode string) ([]Index
 		return []IndexHit{}, nil
 	}
 	mode = normalizeSearchMode(mode)
+	if useNameFTS(q) {
+		return ix.searchNameFTS(q, libID, limit, mode)
+	}
 	args := []any{"%" + q + "%"}
 	where := "name LIKE ?"
 	switch mode {
@@ -1179,13 +1216,39 @@ func (ix *Index) Search(q string, libID string, limit int, mode string) ([]Index
 		where += " AND lib_id = ?"
 		args = append(args, libID)
 	}
-	order := "CASE kind WHEN 'video' THEN 0 WHEN 'image' THEN 1 WHEN 'audio' THEN 2 ELSE 3 END, name"
-	if mode == SearchModeAll {
-		order = "is_dir DESC, " + order
-	}
+	order := searchOrderSQL(mode, "")
 	args = append(args, limit)
 	rows, err := ix.db.Query(`SELECT lib_id,path,name,size,mod_time,kind FROM files WHERE `+where+
 		` ORDER BY `+order+` LIMIT ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanHits(rows)
+}
+
+// searchNameFTS 用 files_fts 的 trigram 索引做子串匹配,再按 rowid 回连 files
+// 取完整行。语义与 LIKE 版本一致(文件名子串、大小写不敏感、同样的排序与 limit)。
+func (ix *Index) searchNameFTS(q, libID string, limit int, mode string) ([]IndexHit, error) {
+	// ftsPhrase 把关键词包成 FTS5 短语:既避免 MATCH 语法注入,又保留子串语义。
+	args := []any{ftsPhrase(q)}
+	where := "files_fts MATCH ?"
+	switch mode {
+	case SearchModeDir:
+		where += " AND f.is_dir = 1"
+	case SearchModeAll:
+		// 文件与文件夹都返回
+	default:
+		where += " AND f.is_dir = 0"
+	}
+	if libID != "" {
+		where += " AND f.lib_id = ?"
+		args = append(args, libID)
+	}
+	args = append(args, limit)
+	rows, err := ix.db.Query(`SELECT f.lib_id,f.path,f.name,f.size,f.mod_time,f.kind
+		FROM files_fts JOIN files AS f ON f.rowid = files_fts.rowid
+		WHERE `+where+` ORDER BY `+searchOrderSQL(mode, "f.")+` LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}

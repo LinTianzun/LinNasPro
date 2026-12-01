@@ -131,6 +131,8 @@ func TestMediaHideStillSearchable(t *testing.T) {
 		}
 	}
 	hidden := []string{"/lib1/priv"}
+	// 手工种数据绕过了写入路径,补一次文件名索引重建,保持与生产一致。
+	nameFTSSyncAll(t, ix)
 
 	// 媒体库:secret 被排除。
 	media, _ := ix.Media("video", "", "", 0, 100, hidden)

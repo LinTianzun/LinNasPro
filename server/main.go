@@ -28,6 +28,11 @@ var uiEmbedded embed.FS
 // directory when started in development mode (-ui-dir / LINNAS_UI_DIR).
 var uiFS fs.FS
 
+// uiFSImmutable 标记 uiFS 是否为进程内不可变的内嵌产物。
+// 内嵌产物不会变,可以常驻缓存响应素材;开发期的磁盘目录会被编辑器改动,
+// 必须保持 false,让每次请求都重新读取。
+var uiFSImmutable bool
+
 // embeddedUIFS returns the UI embedded in the binary, rooted at server/ui/dist.
 func embeddedUIFS() (fs.FS, error) {
 	return fs.Sub(uiEmbedded, "ui/dist")
@@ -63,6 +68,7 @@ func init() {
 	if err != nil {
 		panic(err)
 	}
+	uiFSImmutable = true
 }
 
 func main() {
@@ -127,6 +133,7 @@ func main() {
 		log.Printf("Web UI 回退: %v", uiErr)
 	}
 	uiFS = resolvedUIFS
+	uiFSImmutable = uiSource != "disk"
 	if uiSource == "disk" {
 		abs, absErr := filepath.Abs(uiDir)
 		if absErr != nil {

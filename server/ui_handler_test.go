@@ -22,7 +22,7 @@ func newTestUIHandler() http.Handler {
 		"index.html":           {Data: testUIIndex},
 		"assets/app-abc123.js": {Data: testUIJS},
 		"favicon.svg":          {Data: testUISVG},
-	})
+	}, true)
 }
 
 // /ui/ 应返回 index.html:显式 Content-Type、nosniff、协商缓存与 ETag。

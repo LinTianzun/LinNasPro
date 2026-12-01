@@ -142,7 +142,7 @@ func NewServer(cfg *Config) *Server {
 	s.mux.HandleFunc("GET /api/pair/qr", s.handlePairQR)
 	s.mux.HandleFunc("GET /pair", s.handlePairPage)
 	// Web UI 由自定义 handler 直接服务:内容哈希 ETag + gzip + 显式 MIME。
-	s.mux.Handle("/ui/", newUIHandler(uiFS))
+	s.mux.Handle("/ui/", newUIHandler(uiFS, uiFSImmutable))
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)

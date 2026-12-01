@@ -1,8 +1,11 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"os"
+	"path"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,16 +26,22 @@ func (s *Server) indexUpdate(changes ...IndexChange) {
 func (s *Server) filterHits(hits []IndexHit, mode string) []IndexHit {
 	mode = normalizeSearchMode(mode)
 	out := make([]IndexHit, 0, len(hits))
+	if len(hits) == 0 {
+		return out
+	}
+	// 每次请求只建一个校验器:库根与父目录的真实路径在本请求内复用,
+	// 避免每条命中都重复付 finalPath 的代价(见 hitVerifier 注释)。
+	v := newHitVerifier(s)
 	for _, h := range hits {
-		_, abs, err := s.cfg.Resolve(h.Path)
+		lib, abs, err := v.resolveLexical(h.Path)
 		if err != nil {
 			continue
 		}
-		if s.inVault(abs) {
+		if withinRoot(v.vault, abs) {
 			continue
 		}
-		st, serr := os.Stat(abs)
-		if serr != nil {
+		st, ok := v.statEntry(h.Path, abs, lib)
+		if !ok {
 			continue
 		}
 		if mode == SearchModeDir && !st.IsDir() {
@@ -44,6 +53,138 @@ func (s *Server) filterHits(hits []IndexHit, mode string) []IndexHit {
 		out = append(out, h)
 	}
 	return out
+}
+
+// hitVerifier 在一次请求内缓存「库根真实路径」与「父目录真实路径」,替代逐条命中的
+// Config.Resolve。后者每次都走 verifyRealPath→finalPath,而 Windows 上 finalPath 是
+// 一次 os.Open + 两次 GetFinalPathNameByHandleW(实测约 90–100µs),搜索按 500 条取数
+// 时单这一项就要 100ms 以上。
+//
+// 语义与 Config.Resolve 等价:条目不是符号链接时,它的真实路径等于「父目录真实路径
+// + 文件名」,所以校验父目录即可推出条目位置;条目本身是符号链接 / junction 时,
+// 退回完整的 Resolve 检查,防御强度不变。
+type hitVerifier struct {
+	cfg   *Config
+	vault string // 保险箱目录,本请求内不变
+	roots map[string]rootCheck
+	dirs  map[string]dirCheck
+}
+
+// rootCheck 记录库根的真实路径解析结果。
+type rootCheck struct {
+	realPath string
+	ok       bool // 根可解析且确认存在
+	missing  bool // 根不存在:与 verifyRealPath 一致,放行后由 Lstat 决定
+}
+
+// dirCheck 记录目录的真实路径是否落在库根内。
+type dirCheck struct {
+	ok bool
+}
+
+func newHitVerifier(s *Server) *hitVerifier {
+	return &hitVerifier{
+		cfg:   s.cfg,
+		vault: s.vaultDir(),
+		roots: make(map[string]rootCheck, len(s.cfg.Libraries)),
+		dirs:  make(map[string]dirCheck),
+	}
+}
+
+// resolveLexical 复刻 Config.Resolve 的前半段(词法边界校验),不做真实路径解析。
+func (v *hitVerifier) resolveLexical(vpath string) (*Library, string, error) {
+	if vpath == "" {
+		vpath = "/"
+	}
+	vpath = strings.ReplaceAll(vpath, "\\", "/")
+	vpath = path.Clean("/" + strings.TrimPrefix(vpath, "/"))
+
+	parts := strings.Split(strings.TrimPrefix(vpath, "/"), "/")
+	libID := parts[0]
+	if libID == "" {
+		return nil, "", errNoLibrary
+	}
+	lib := v.cfg.LibraryByID(libID)
+	if lib == nil || !lib.Enabled {
+		return nil, "", errNoLibrary
+	}
+	rel := ""
+	if len(parts) > 1 {
+		rel = strings.Join(parts[1:], "/")
+	}
+	abs := filepath.Clean(lib.Path)
+	if rel != "" {
+		abs = filepath.Join(lib.Path, filepath.FromSlash(rel))
+	}
+	if !withinRoot(lib.Path, abs) {
+		return nil, "", errBadPath
+	}
+	return lib, abs, nil
+}
+
+// root 返回库根的真实路径(按库缓存,每请求每库只解析一次)。
+func (v *hitVerifier) root(lib *Library) rootCheck {
+	if rc, ok := v.roots[lib.ID]; ok {
+		return rc
+	}
+	var rc rootCheck
+	real, err := finalPath(filepath.Clean(lib.Path))
+	switch {
+	case err == nil:
+		rc = rootCheck{realPath: real, ok: true}
+	case errors.Is(err, os.ErrNotExist):
+		// 与 verifyRealPath 一致:库根离线时放行,由后续 Lstat 判定条目是否存在。
+		rc = rootCheck{missing: true}
+	}
+	v.roots[lib.ID] = rc
+	return rc
+}
+
+// dir 判断目录的真实路径是否在库根内(按目录缓存)。
+func (v *hitVerifier) dir(rc rootCheck, dir string) bool {
+	if d, ok := v.dirs[dir]; ok {
+		return d.ok
+	}
+	ok := false
+	if real, err := finalPath(dir); err == nil && withinRoot(rc.realPath, real) {
+		ok = true
+	}
+	v.dirs[dir] = dirCheck{ok: ok}
+	return ok
+}
+
+// statEntry 校验条目并返回其 FileInfo。返回 false 表示该条目不应出现在结果里。
+func (v *hitVerifier) statEntry(vpath, abs string, lib *Library) (os.FileInfo, bool) {
+	rc := v.root(lib)
+	if rc.missing {
+		st, err := os.Lstat(abs)
+		return st, err == nil
+	}
+	if !rc.ok {
+		return nil, false
+	}
+	clean := filepath.Clean(abs)
+	if clean == filepath.Clean(lib.Path) {
+		// 存储库根自身:父目录在库外,直接以根的真实路径判定。
+		st, err := os.Lstat(clean)
+		return st, err == nil
+	}
+	if !v.dir(rc, filepath.Dir(clean)) {
+		return nil, false
+	}
+	st, err := os.Lstat(clean)
+	if err != nil {
+		return nil, false
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		// 条目本身是符号链接 / junction:真实位置取决于目标,退回完整校验。
+		if _, _, rerr := v.cfg.Resolve(vpath); rerr != nil {
+			return nil, false
+		}
+		st, err = os.Stat(clean)
+		return st, err == nil
+	}
+	return st, true
 }
 
 // handleSearch 按名称搜索文件 / 文件夹(全库或指定库)。

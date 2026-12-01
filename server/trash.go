@@ -189,6 +189,33 @@ func (s *Server) listTrash(libID string) []trashItem {
 	return out
 }
 
+// trashUsage 统计回收站条目数与非目录条目总字节数,只读目录项,不解析 .meta。
+// 供首页仪表盘这类只需要汇总数字的调用方使用:listTrash 会为每个条目额外读一个
+// JSON meta 文件,条目多时全部是浪费(meta 里的 Size/IsDir 就是入回收站时
+// os.Stat 的同一份数据,目录项直接给得出来)。
+func (s *Server) trashUsage() (count int, bytes int64) {
+	for _, lib := range s.cfg.Libraries {
+		td := trashDirForLib(lib)
+		if td == "" {
+			continue
+		}
+		ents, err := os.ReadDir(td)
+		if err != nil {
+			continue
+		}
+		for _, e := range ents {
+			if e.Name() == ".meta" || !strings.Contains(e.Name(), "__") {
+				continue
+			}
+			count++
+			if info, ierr := e.Info(); ierr == nil && !info.IsDir() {
+				bytes += info.Size()
+			}
+		}
+	}
+	return count, bytes
+}
+
 // handleTrashList GET /api/trash?lib=
 func (s *Server) handleTrashList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, s.listTrash(r.URL.Query().Get("lib")))

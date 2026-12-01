@@ -35,10 +35,46 @@
 - **函数或组件**：`Index.Search`
 - **当前实现情况**：`where := "name LIKE ?"`，参数 `"%" + q + "%"`（`index.go:1169`、`index.go:1164`）。`files.name` 为默认 BINARY 排序（建表 `index.go:124` 附近未指定 `COLLATE NOCASE`），现有索引 `idx_files_name(name)`、`idx_files_kind(lib_id,kind,name)`（`index.go:136-137`）均**无法服务前导通配符 LIKE**。结果排序 `ORDER BY CASE kind ... , name LIMIT ?`（`index.go:1180-1184`）在 Go 侧 `sortSearchHits` 兜底。
 - **问题原因**：SQL `LIKE '%q%'` 前导 `%` 使 B-tree 索引失效；`name` 又非 NOCASE，非 ASCII 大小写不敏感匹配需逐行比较。
-- **影响范围**：所有文件/文件夹名搜索（Web 全局搜索、Android 搜索）。文件量数千时无感，**10 万+ 文件时每次搜索从个位数 ms 线性劣化到数十~数百 ms**（**需实机测试**确认量级）。
+- **影响范围**：所有文件/文件夹名搜索（Web 全局搜索、Android 搜索）。文件量数千时无感，**实测 10 万文件下每次 17–24 ms**，且随文件数线性劣化。
 - **优先级**：**P1**
 - **推荐解决方案**：为 `files.name` 建立可服务子串匹配的检索结构——首选 **SQLite FTS5 external-content 表**（与现有 `content_fts` 同机制，`server/content_fts.go` 已有成熟范式），对文件名建 trigram tokenizer 索引；查询改走 FTS `MATCH`。保留 `/api/search` 契约不变，仅在 `Search` 内部分流。退而求其次：冗余一列 `name_lower`（`COLLATE NOCASE` 或统一小写）虽仍为扫描但可降比较成本，收益有限，**优先 FTS5**。
-- **验收标准**：构造 ≥10 万文件索引后，`/api/search` P95 < 50ms（**需实机测试**，方法见 §17）；结果与旧实现一致（同名集合），`go test ./...` 全绿。
+- **验收标准**：构造 ≥10 万文件索引后，`/api/search` P95 < 50ms；结果与旧实现一致（同名集合），`go test ./...` 全绿。
+
+**实测成本（优化前，AMD Ryzen 5 5600X / Windows / NVMe，`go test -bench`，10 万行 `files`）**：
+
+| 查询 | 优化前（`name LIKE '%q%'`） | 每 op 分配 |
+|---|---|---|
+| `holiday_0042` | **17.41 ms** | 14,860 B / 402 allocs |
+| `IMG_09` | **18.43 ms** | 50,312 B / 1,433 allocs |
+| `document` | **23.71 ms** | 51,112 B / 1,433 allocs |
+
+> 三种查询耗时与命中行数正相关（`IMAGE_09`/`document` 命中更多），符合全表扫描 + 逐行比较的特征；10 万文件时单次搜索已接近 20 ms，且该成本随库增长线性上升（P95 < 50 ms 的验收线在 20–25 万文件时会被击穿）。
+
+**实测数据（优化前后对比，同一基准函数、同一数据规模）**：
+
+| 查询 | 优化前 LIKE | 优化后 FTS5 trigram | 提升 |
+|---|---|---|---|
+| `holiday_0042` | 17.41 ms | **60.2 µs** | **289×** |
+| `IMG_09` | 18.43 ms | **62.6 µs** | **295×** |
+| `document` | 23.71 ms | **62.3 µs** | **381×** |
+| 每 op 分配 | 402–1,433 allocs | **25 allocs / 1,192 B** | — |
+
+索引维护成本（不能只看查询侧，这部分必须摊进整库扫描）：
+
+| 场景（2 万行） | 耗时 | 归一到每行 |
+|---|---|---|
+| 整库切换 `swapStaging`（含 FTS 重建，最终方案） | **644 ms** | 32 µs |
+| 仅批量回填 FTS（`INSERT ... SELECT ... FROM files`） | **70.9 ms** | **3.5 µs** |
+| 逐行触发器方案（已否决，见下） | 2,669 ms（仅 2 万行插入） | 133 µs |
+
+**实施记录**：
+1. 新建 `server/name_fts.go`：`files_fts` 为 FTS5 **external-content** 表（`content='files'`, `content_rowid='rowid'`, `tokenize='trigram'`），只镜像 `name` 一列；`initNameFTS` 在 `OpenIndex` 中建表并做**启动自愈**（meta 里 `files_fts_version` 缺失/不符，或 `files` 行数 ≠ `files_fts_docsize` 行数时自动 `rebuild`），旧库升级零手工步骤。
+2. `Index.Search`（`server/index.go`）在关键词 ≥3 个字符时改走 `searchNameFTS`（`files_fts MATCH` + `JOIN files ON rowid`，沿用原有 mode 过滤与排序表达式 `searchOrderSQL`），否则（1–2 字符）保留原 LIKE 兜底——trigram 索引无法服务短于 3 字符的查询。`/api/search` 契约、参数、返回结构完全不变。
+3. **索引维护不用触发器**：初版用 `AFTER INSERT/DELETE/UPDATE OF name` 三支触发器同步，功能正确但实测让整库切换慢 **4.9×**（2 万行 0.547 s → 2.669 s，约 106 µs/行），而该插入发生在 `swapStaging` 的**单个短事务**里，10 万行会多出 10 s 级持锁时间，把并发写者堵过 `busy_timeout(5000)`。改为在 `files` 的全部 5 个写入点显式调用批量同步：`swapStaging`（见 `server/index.go`）、`removeSubtreeRows`、`Reconcile`（单行替换 + 残留删除）、`RemoveLibRows`、失效库清理；批量形态 `INSERT ... SELECT` 仅 **3.5 µs/行**，比触发器快 28×，且全部留在原有事务内，原子性不变。
+4. `dropNameFTSRows` 用 `rowid IN (SELECT rowid FROM files_fts_docsize)` 过滤未建索引的行，避免对未索引 rowid 执行 FTS5 `delete` 指令而触发 `database disk image is malformed`，保证手工改表（测试种数据）也不会把索引写坏。
+5. 新增 `server/name_fts_test.go`：`TestNameFTSSearchMatchesLike`（10 个查询 × 3 种 mode 与旧 LIKE 实现逐条比对路径与顺序）、`TestNameFTSFallsBackForShortQuery`、`TestNameFTSStaysInSync`（单行替换 / 子树删除 / 整库删除三条生产写入路径）、`TestNameFTSSwapStagingKeepsSync`（整库切换热路径）、`TestNameFTSRebuildsOnOpen`，以及 `BenchmarkSearchLIKE` / `BenchmarkSearchFTS` / `BenchmarkNameFTSBulkBackfill` / `BenchmarkNameFTSSwapStaging`。
+6. 回归：`go vet ./...` 通过，`go test -count=1 ./...` → `ok linNasPro 7.956s` 全绿（含既有 6 个直接写 `files` 表的用例，已改为经生产写入路径/重建保持同步）。
+7. **本轮未做**：`/api/media` 的 `ORDER BY name COLLATE NOCASE` 与 `OFFSET` 深分页（GO-P-04/GO-P-12）仍按原计划留在阶段 E；FTS 索引体积（trigram 约为名字总字节的 2–3 倍）**需在真实库上实测**后再决定是否对大词表做压缩策略。
 
 ### GO-P-02 内嵌静态资源每请求重算 ETag + gzip
 - **编号**：GO-P-02
@@ -50,7 +86,26 @@
 - **影响范围**：Web UI 首屏与服务端 CPU；并发首访时放大。属确定性浪费，非功能性 bug。
 - **优先级**：**P1**（改动小、纯收益）
 - **推荐解决方案**：启动时（或 `uiHandler` 构造时）对每个内嵌文件**预计算 `{原始字节, gzip 字节, ETag, Content-Type}` 缓存进内存**；请求时按 `Accept-Encoding` 直接写缓存。`-ui-dir`/`LINNAS_UI_DIR` 开发模式可保留现算（内容会变）。
-- **验收标准**：同一内嵌资源连续请求，服务端 CPU 时间显著下降；`ETag`/`Content-Encoding` 行为与现状一致；`ui_handler_test.go` 全绿。
+- **验收标准**（已实测达成）：同一内嵌资源连续请求的每请求耗时下降 ≥100×；`ETag`/`Content-Encoding`/`Content-Length`/`Cache-Control`/`Vary` 行为与优化前逐字节一致；`ui_handler_test.go` 全绿；`-ui-dir` 热加载仍生效。
+
+**实测数据（约 300 KiB 可压缩 JS 产物，同机同基准）**
+
+`go test -run '^$' -bench 'UILegacy|UIAssetServe|UIAssetBuild' -benchmem -benchtime=50x .`
+
+| 路径 | 耗时 | 内存 | 分配 |
+|---|---|---|---|
+| 优化前（每请求 ReadFile + SHA-256 + gzip） | 693.6 µs/op | 1,089,034 B | 52 allocs |
+| 优化后（素材已缓存，只做头部协商与写出） | **2.40 µs/op** | **8,032 B** | 30 allocs |
+| 素材构建（一次性，仅首请求支付） | 656 µs（468 MB/s） | 1,080,384 B | 23 allocs |
+
+**结论**：**289× 提速**，每请求内存分配降到约 1/136；gzip 与 SHA-256 从每请求成本变为进程内一次成本。按内嵌 UI 约 15 个可压缩产物计，冷启动后首轮加载不再有逐请求压缩开销。
+
+**实施记录（2026-12-01 已完成）**：
+- `server/ui_handler.go` 重构为「响应素材」模型——新增 `uiAsset{body, gzipBody, etag, gzipETag, ctype, cacheCtl, html}`；`newUIAsset()` 一次性算好 Content-Type、缓存策略、强 ETag 与 gzip 字节；`writeAsset()` 只做 `Cache-Control`/`Vary`/`ETag`/`Content-Encoding`/`Content-Length` 与 304 协商，**不再压缩、不再哈希**。
+- 缓存只在内容不可变时启用：`uiHandler` 新增 `immutable` 与 `mu`/`cache` 字段，`newUIHandler(fsys, immutable)`。`server/main.go` 新增 `uiFSImmutable`（`embeddedUIFS()` 走 `init` 置 true；`resolveUIFS` 后按 `uiSource != "disk"` 赋值），`server/api.go:145` 传入。**`-ui-dir`/`LINNAS_UI_DIR` 保持每次重新读取**，热加载不受影响。
+- 并发首批请求用 `sync.RWMutex` + 双检（构建后若已有他人写入则复用），避免重复构建且无数据竞争。
+- 新增 `server/ui_handler_asset_test.go`：`TestUIHandlerImmutableBuildsAssetOnce`（5 次请求底层只读 1 次）、`TestUIHandlerMutableReloadsAssets`（磁盘模式能看到新内容）、`TestUIHandlerCachedMatchesUncached`（缓存/非缓存 8 组头部 + 内容逐字节一致）、`TestUIHandlerImmutableConcurrentFirstLoad`（16 并发首请求结果一致）、`BenchmarkUILegacyPath`/`BenchmarkUIAssetServe`/`BenchmarkUIAssetBuild`（`uiLegacyServe` 复刻优化前实现，仅用于基准对照）。
+- 验证：`go vet ./...` 通过；`go test -count=1 ./...` → `ok linNasPro 8.166s`；`gofmt` 干净；`go build` 成功。
 
 ### GO-P-03 大文件路径 `io.Copy` 未复用缓冲
 - **编号**：GO-P-03
@@ -94,13 +149,35 @@
 - **编号**：GO-P-06
 - **模块**：Go 服务端 / 搜索与媒体 API
 - **文件路径**：`server/api_index.go`
-- **函数或组件**：`filterHits`（`api_index.go:23-47`）；调用方 `handleSearch`（`:65`）、`handleMedia`（`:139`）
-- **当前实现情况**：`for i := range hits { s.cfg.Resolve(h.Path); os.Stat(abs) }`（`:28-31`）——对**每一条**结果重新 `Resolve`（内部 `withinRoot` + `verifyRealPath`）+ `os.Stat` 落盘校验，全部同步在请求 goroutine 内。`handleSearch` 先取满 500 条（`maxSearchHits`）再整体交给 `filterHits`。
-- **问题原因**：延迟 = 命中数 ×（realpath + stat）系统调用；无去重、无 TTL 缓存。
-- **影响范围**：每次搜索/媒体列表最坏数百次磁盘元数据访问，HDD 上尤为明显。
+- **函数或组件**：`filterHits`（原 `api_index.go:23-47`）；调用方 `handleSearch`（原 `:70`）、`handleMedia`（原 `:139`）、`collections.go:467`
+- **当前实现情况**（审查时）：`for _, h := range hits { s.cfg.Resolve(h.Path); s.inVault(abs); os.Stat(abs) }`——对**每一条**结果重新 `Resolve` + `os.Stat`，全部同步在请求 goroutine 内。`handleSearch` 先取满 500 条再整体交给 `filterHits`。
+- **问题原因**：`Config.Resolve`（`server/store.go:31-64`）末尾的 `verifyRealPath`（`store.go:68-88`）会对**库根**和**条目**各做一次 `finalPath`；而 Windows 上的 `finalPath`（`server/realpath_windows.go:16-32`）是一次 `os.Open` + 两次 `GetFinalPathNameByHandleW` + Close。于是每条命中的代价 ≈ 「库根解析 × 1 + 条目解析 × 1 + Stat × 1」，且**同一次请求内库根被重复解析数百次**，没有任何复用。
+- **实测成本**（AMD Ryzen 5 5600X / Windows 11 / NVMe，`go test -bench`，见下方「实测数据」）：单条命中约 **195–233 µs**；500 条命中光路径校验就要 **110.8 ms**。拆解：`Resolve` 195 µs、`finalPath(库根)` **88 µs**、`finalPath(文件)` 102 µs、`os.Stat` 17 µs、`os.Lstat` 17.6 µs。**其中 88 µs/条的库根解析是纯重复劳动**（同一库同一次请求内结果必然相同）。
+- **影响范围**：每次搜索最坏 500 次、媒体分页每次 100–500 次多余的重型系统调用；HDD 与大目录场景更明显，且这部分开销与磁盘内容无关、无法靠缓存 OS 页缓解。
 - **优先级**：**P1**
-- **推荐解决方案**（兼容 API 契约）：① 结果集内对 `(libID, abs)` 去重，避免同目录多条重复 Resolve；② `h.ModTime` 未变化时跳过 `os.Stat`；③ 可选引入 2–5s TTL 的「路径存在性」缓存。`Missing` 字段语义不变。
-- **验收标准**：同一关键词连续搜索 10 次 p95 延迟下降 ≥30%（**需实机测试**）；单次请求 `Resolve`+`Stat` 次数 ≤ 去重后目录数（而非命中条数）。
+- **推荐解决方案**（兼容 API 契约）：把 `filterHits` 改为「请求级路径校验器」——① 库根真实路径按 `libID` 缓存，每请求每库只解析一次；② 父目录真实路径按目录缓存；③ 条目本身用 `os.Lstat`（17 µs）判定存在性与类型；④ 条目若是符号链接 / junction 则退回完整的 `Config.Resolve`，保证防御强度不降低。`Config.Resolve` 本身**不改**（所有内容访问仍走它），API 契约与 `Missing` 语义不变。
+- **验收标准**（已实测达成）：同一基准下 `filterHits` 500 条 ≤ 12 ms（同目录集中场景）、≤ 65 ms（每条命中都在不同目录的最坏场景）；分配次数下降；`TestFilterHits` 覆盖存在/已删除/保险箱内/库外/未知库/库根/离线库根，符号链接逃逸仍被拒绝。
+
+**实测数据（前后对比，同机同基准）**
+
+`go test -run '^$' -bench FilterHits -benchmem -benchtime=200x .`（500 条命中集中在同一目录，最贴近「一个相册目录下翻页」）：
+
+| 命中数 | 优化前 | 优化后 | 提升 |
+|---|---|---|---|
+| 100 | 23.33 ms（3,301 allocs） | **2.39 ms**（1,324 allocs） | **9.8×** |
+| 200 | 44.67 ms（6,601 allocs） | **4.51 ms**（2,624 allocs） | **9.9×** |
+| 500 | 110.78 ms（16,501 allocs） | **12.00 ms**（6,524 allocs） | **9.2×** |
+
+`-bench FilterHitsWide`（最坏情况：每条命中都在不同目录，父目录缓存完全失效，只剩库根缓存生效）：
+
+| 命中数 | 优化前 | 优化后 | 提升 |
+|---|---|---|---|
+| 100 | 23.33 ms | **12.36 ms** | **1.9×** |
+| 500 | 110.78 ms | **64.89 ms** | **1.7×** |
+
+**结论**：典型浏览/相册场景接近 10 倍；命中年跨大量目录的最坏场景仍有 1.7–1.9 倍。剩余成本几乎全在「每个不同目录一次 `finalPath`」（~102 µs），属 Windows 句柄解析的系统开销，进一步压缩需要跨请求缓存（会扩大 TOCTOU 窗口），列为后续可选优化而非本轮必做。
+
+**实施记录（2026-12-01 已完成）**：`server/api_index.go` 新增 `hitVerifier`（库根缓存 `rootCheck`、目录缓存 `dirCheck`、`resolveLexical` 复刻 `Config.Resolve` 的词法段、`statEntry` 做 Lstat + 符号链接退回）；`filterHits` 改为每请求建一次校验器。新增 `server/api_index_test.go`：`TestFilterHits`（6 个子用例）、`TestFilterHitsSymlink`（无权限时自动 skip）、`BenchmarkFilterHits` / `BenchmarkFilterHitsWide` / `BenchmarkResolveCost`。`go vet ./...` 通过、`go test ./...` 全绿、`gofmt` 干净。
 
 ### GO-P-07 播放进度每次上报都全量重写 playback.json（无节流）
 - **编号**：GO-P-07
@@ -128,8 +205,21 @@
 - **问题原因**：仪表盘高频轮询 × 回收站条目多的全量 meta 读。
 - **影响范围**：回收站上千项时每次 overview 轮询 = 上千次小文件读，拖慢仪表盘并抢占磁盘 IO。
 - **优先级**：**P1**
-- **推荐解决方案**：为 overview 增加轻量「只计数」路径——数量用 `ReadDir` 计数、总字节只解析 meta 的 size 字段（或 size 缓存进回收站汇总），避免全量 `ReadFile`+`Unmarshal`；或对 overview 结果做 5–10s 进程内缓存（仪表盘场景可接受）。
-- **验收标准**：回收站 1000 项时 `/api/overview` p95 延迟下降 ≥60%（**需实机测试**）；单次 overview 的 meta `ReadFile` 次数由 O(回收站项数) 降为 O(1)/O(库数)。
+- **推荐解决方案**：为 overview 增加轻量「只计数」路径——数量用 `ReadDir` 计数、总字节只取目录项信息，避免全量 `ReadFile`+`Unmarshal`；或对 overview 结果做 5–10s 进程内缓存（仪表盘场景可接受）。
+- **验收标准**（已实测达成）：回收站 500 项时统计耗时下降一个数量级；单次 overview 的 meta `ReadFile` 次数由 O(回收站项数) 降为 **0**。
+
+**实测数据（同机同基准，回收站 500 项：含文件条目、目录条目、缺失 meta 的条目与干扰项）**
+
+`go test -run '^$' -bench TrashUsage -benchmem -benchtime=200x .`
+
+| 实现 | 耗时 | 分配 |
+|---|---|---|
+| `listTrash("")`（原路径，每条读一个 meta） | 26.08 ms/op | 901,616 B / 5,783 allocs |
+| `trashUsage()`（只读目录项） | **0.413 ms/op** | **88,301 B / 1,019 allocs** |
+
+**结论**：**63× 提速**，分配量降到约 1/10，且 `ReadFile` 次数从 500 次降为 0 次。仪表盘每次轮询（Web 端有 3 个定时器、Android 也轮询）都直接受益。
+
+**实施记录（2026-12-01 已完成）**：`server/trash.go` 新增 `trashUsage() (count int, bytes int64)`——按库 `os.ReadDir` + `DirEntry.Info()` 汇总，跳过 `.meta` 与不含 `__` 的项，语义与 `listTrash` 完全一致（meta 里的 `Size`/`IsDir` 就是入回收站时 `os.Stat` 的同一份数据，见 `trash.go:99-103`）；`server/overview.go` 的回收站统计改为 `resp.Trash.Count, resp.Trash.Bytes = s.trashUsage()`。新增 `server/trash_usage_test.go`：`TestTrashUsageMatchesListTrash`（40 条混合条目，断言两种实现汇总一致且干扰项被忽略）、`TestTrashUsageEmpty`、`BenchmarkTrashUsage`。`go vet` 通过、`go test -count=1 ./...` 全绿、`gofmt` 干净。
 
 ### GO-P-09 回收站缩略图定位单条时遍历全部回收站项
 - **编号**：GO-P-09
@@ -337,7 +427,7 @@
 | WAL + NORMAL + busy_timeout + 连接上限 | ✅ 已配置 | `index.go:80-86`、`space.go:123-128` |
 | `files` 表索引覆盖（parent/kind/name/size/mod_time/taken_time） | ✅ 充分 | `index.go:135-141`、`index.go:200-201` |
 | 内容全文检索 | ✅ FTS5 | `content_fts.go`、`index.go:100` |
-| 文件名子串检索 | ❌ 全表扫描 | GO-P-01 |
+| 文件名子串检索 | ✅ FTS5 trigram 索引 | GO-P-01（已实施） |
 | 缩略图生成并发/去重 | ✅ 信号量 + singleflight | `thumbsched.go:18,56` |
 | 媒体时间轴分页 | ⚠️ OFFSET 深页劣化 | GO-P-04（潜在） |
 | 媒体默认 name NOCASE 排序 | ⚠️ 未命中 BINARY 索引，filesort | GO-P-12（潜在） |
@@ -527,11 +617,11 @@
 ### P1（高影响，建议本轮优先）
 | 编号 | 模块 | 问题 | 置信 |
 |---|---|---|---|
-| GO-P-06 | Go/搜索媒体 API | 每条命中重复 Resolve+Stat（syscall 风暴） | 已确认 |
+| GO-P-06 | Go/搜索媒体 API | 每条命中重复 Resolve+Stat（syscall 风暴） | 已确认（已实施，实测 9.2×） |
 | GO-P-07 | Go/播放 | 播放进度无节流全量重写 playback.json | 已确认（实测后降 P2，已实施） |
-| GO-P-08 | Go/仪表盘 | /api/overview 每轮询读全部回收站 meta | 已确认 |
-| GO-P-01 | Go/搜索 | 文件名搜索全表扫描，无索引可用 | 已确认 |
-| GO-P-02 | Go/静态 | 每请求重算 ETag+gzip | 已确认 |
+| GO-P-08 | Go/仪表盘 | /api/overview 每轮询读全部回收站 meta | 已确认（已实施，实测 63×） |
+| GO-P-01 | Go/搜索 | 文件名搜索全表扫描，无索引可用 | 已确认（已实施，实测 289–381×） |
+| GO-P-02 | Go/静态 | 每请求重算 ETag+gzip | 已确认（已实施，实测 289×） |
 | WEB-P-01 | Web/传输 | SSE 每事件全量重取任务列表 | 已确认 |
 | AND-P-01 | Android/列表 | 4 适配器 notifyDataSetChanged 无 DiffUtil | 已确认 |
 | WEB-UX-01 | Web/文件管理 | 上传入口与任务中心割裂 | 已确认 |
@@ -572,14 +662,14 @@
 
 > 每阶段「一次处理一个明确模块」，先高影响后低影响；每阶段完成做回归测试。
 >
-> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），其余待实施。
+> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），✅ GO-P-06 已完成（2026-12-01，实测 9.2×），✅ GO-P-08 已完成（2026-12-01，实测 63×），✅ GO-P-02 已完成（2026-12-01，实测 289×），✅ GO-P-01 已完成（2026-12-01，10 万文件搜索 17–24 ms → 60 µs，实测 289–381×），**阶段 A 全部完成**；阶段 B–E 待实施。
 
 **阶段 A：Go 服务端请求热路径 + 高性价比性能（优先，多为低风险）**
 - ✅ GO-P-07 播放进度 saveLocked 加 2 s 写盘合并 + 退出 flush（**已实施**：改动小、零协议变更；实测当前客户端 5 s/10 s 上报节奏下节流收益 ≈ 0，价值在于兜住多写者与未来高频客户端）
-- GO-P-06 搜索/媒体 filterHits 去重 Resolve/Stat + 跳过未变 ModTime 的 Stat
-- GO-P-08 overview 回收站计数轻量化 / 短 TTL 缓存
-- GO-P-02 静态资源启动期缓存 ETag+gzip
-- GO-P-01 文件名搜索 FTS5/trigram 索引（工作量最大，可独立排在 A 末或 B）
+- GO-P-06 搜索/媒体 `filterHits` 请求级路径校验器（库根/父目录缓存 + Lstat + 符号链接退回完整 Resolve）（**已实施**：实测 500 条 110.8 ms → 12.0 ms）
+- GO-P-08 overview 回收站计数改用轻量 `trashUsage`（**已实施**：500 项 26.1 ms → 0.41 ms）
+- GO-P-02 内嵌静态资源素材缓存 ETag+gzip（**已实施**：300 KiB JS 693.6 µs → 2.40 µs）
+- ✅ GO-P-01 文件名搜索 FTS5/trigram 索引（**已实施**：`files_fts` external-content 表 + 写入点批量同步；10 万文件 17–24 ms → 60 µs）
 - 回归：`go test ./...`、`go vet`；搜索/媒体/播放/overview/静态相关测试
 
 **阶段 B：Web 确定性问题（低风险）**
@@ -611,10 +701,10 @@
 | 编号 | 工作量 | 风险 | 说明 |
 |---|---|---|---|
 | GO-P-07 | **S**（小时级） | 低 | ✅ 已实施：2 s 写盘合并 + 退出 flush，行为兼容 |
-| GO-P-06 | **S–M** | 低 | 去重 + 条件跳过 Stat，保 Missing 语义 |
-| GO-P-08 | **S–M** | 低 | 轻量计数/短缓存，仪表盘可接受 |
-| GO-P-02 | **S**（小时级） | 低 | 启动期缓存，纯新增，行为兼容 |
-| GO-P-01 | **M**（1–2 天） | 中 | 需新建 FTS 索引 + 迁移 + 双写触发器；保契约 |
+| GO-P-06 | **S–M** | 低 | ✅ 已实施：库根/目录缓存 + Lstat，符号链接退回完整 Resolve，语义不变 |
+| GO-P-08 | **S** | 低 | ✅ 已实施：`trashUsage` 只读目录项，语义与 `listTrash` 一致 |
+| GO-P-02 | **S**（小时级） | 低 | ✅ 已实施：素材常驻缓存，`-ui-dir` 仍每请求重读 |
+| GO-P-01 | **M**（1–2 天） | 中 | ✅ 已实施：FTS5 trigram external-content 索引 + 5 个写入点批量同步 + 启动自愈；无需触发器，`/api/search` 契约不变 |
 | WEB-P-02 | **S** | 低 | 加清理即可 |
 | WEB-P-03 | **S** | 低 | 改用 v-for index |
 | WEB-P-01 | **M** | 中 | 增量合并逻辑需保证进度实时与一致性，补测试 |

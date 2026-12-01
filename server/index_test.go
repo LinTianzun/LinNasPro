@@ -16,6 +16,8 @@ func seedIndexFile(t *testing.T, ix *Index, libID, vpath, name string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 手工种数据绕过了写入路径,补一次文件名索引重建,保持与生产一致。
+	nameFTSSyncAll(t, ix)
 }
 
 func TestScanLibFailurePreservesPreviousRows(t *testing.T) {

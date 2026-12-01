@@ -225,12 +225,8 @@ func (s *Server) buildOverview(r *http.Request) overviewResp {
 	}
 
 	// 6) 回收站:条目数 + 非目录条目的字节数。
-	for _, it := range s.listTrash("") {
-		resp.Trash.Count++
-		if !it.IsDir {
-			resp.Trash.Bytes += it.Size
-		}
-	}
+	// 用轻量统计而非 listTrash:后者会为每个条目读一个 JSON meta,仪表盘只需要数字。
+	resp.Trash.Count, resp.Trash.Bytes = s.trashUsage()
 
 	// 7) 分享链接与活跃设备数量。
 	if s.shares != nil {

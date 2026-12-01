@@ -4,6 +4,7 @@
 
 > 当前组件版本（2026-12-01）：Windows 服务端 **1.18.3**；Android 客户端 **1.8.50**（`versionCode` 59）；Web 管理端 **1.10.3**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
+> **已完成（2026-12-01，第四轮性能优化阶段 A）**：按 [docs/reviews/LinNasPro 第四轮性能与产品体验审查报告.md](docs/reviews/LinNasPro%20第四轮性能与产品体验审查报告.md) 路线图实施服务端请求热路径优化——① 文件名搜索新增 FTS5 `trigram` external-content 索引（`server/name_fts.go`），在 `files` 的 5 个写入点显式批量同步、启动期按版本标记 + 行数比对自愈重建、短词回退 LIKE，10 万行实测 17–24 ms → 60–63 µs（289–381×）；② `filterHits` 引入请求级路径校验器（`server/api_index.go`），库根真实路径与目录真实路径按请求缓存、符号链接回退完整 `Config.Resolve`，500 条命中 111 ms → 12 ms（9.2×，每条命中不同目录的最坏情况仍有 1.7–1.9×）；③ `/api/overview` 回收站统计改用轻量 `os.ReadDir` 计数（`server/trash.go` `trashUsage`），500 项 26 ms → 0.41 ms（63×）；④ 内嵌 Web UI 静态资源启动期一次性预计算 Content-Type / ETag / gzip 并缓存（`server/ui_handler.go`），单请求 694 µs → 2.4 µs（289×），`-ui-dir` / `LINNAS_UI_DIR` 开发模式仍实时读盘；⑤ 播放进度落盘改为 2 秒合并写入并在正常关闭路径 flush（`server/playback.go`、`server/main.go`）。API 契约、`Config.Resolve` 的安全语义与数据库结构均未改变；全部改动附带 Go 单测与优化前后基准。
 > **已完成（2026-12-01，统一任务中心 M65）**：把上传 / 下载 / 照片备份三类任务收拢到服务端统一任务中心——单一真源、落盘持久化、SSE 实时推送，统一支持暂停 / 恢复 / 取消 / 移除。Web 右下角新增任务中心面板；上传跨端暂停（一个分块内优雅停止、保留进度）、下载改为服务端打包 + 断点续传、照片备份实时张数进度 + Web 远程暂停 / 重试（Android 15min 命令检查兜底）。服务端 1.18.4 / Web 1.10.4 / Android 1.8.51（versionCode 60）。
 
 > **已完成（2026-12-01，媒体库文件夹收起覆盖视频 / 音频 M63）**：文件夹收起阈值由「超过两行」改为「超过一行」，视频 / 音频中正好两行的文件夹也能收起，只有一行及以内仍不显示按钮；图片、视频、音频共用按实际列数计算的同一套逻辑。服务端 1.18.2 / Web 1.10.2。
