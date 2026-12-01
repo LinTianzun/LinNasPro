@@ -79,6 +79,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1     # 
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -Destination <目录>
 ```
 
+- **服务端 / Web 版本号一旦更新，必须重新打包 exe 并落到 `release/`**（UI 是 `go:embed` 进 exe 的，所以 Web 版本变化同样要重打包）：
+  `npm run build:embed`（在 `web/` 下）→ `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -ServerOnly`。
+  产物固定为 `E:\project\LinNasPro\release\linNasPro-server-<版本>-windows-amd64.exe` 与同名 `.sha256`。
+  若该版本已存在，先确认是有意重做再加 `-Overwrite`，否则先递增版本号。
+
 ## 硬性约定 / 注意
 
 - **运行期数据目录** `server/linnas-data/`（可用 `LINNAS_DATA` 覆盖）已被忽略，勿提交：含 `config.json`、`users.json`、`shares.json`、`audit.log`、`index.db`（WAL）、`thumbs/`、`transcode/`。
