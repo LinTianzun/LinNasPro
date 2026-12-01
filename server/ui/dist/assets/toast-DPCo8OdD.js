@@ -1,0 +1,1 @@
+import{a6 as o}from"./index-DwJEDIbx.js";let n=1;const a=o("toast",{state:()=>({items:[]}),actions:{push(t,s="info",i=3200){const e=n++;this.items.push({id:e,text:t,kind:s}),window.setTimeout(()=>this.remove(e),i)},remove(t){this.items=this.items.filter(s=>s.id!==t)}}});function r(t,s="info"){a().push(t,s)}export{r as t,a as u};

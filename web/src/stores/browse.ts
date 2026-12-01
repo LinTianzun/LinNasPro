@@ -11,6 +11,9 @@ export type TypeFilter = 'all' | FileKind | 'folder'
 
 const LS_KEY = 'linnas_browse_prefs'
 
+/** 同一时刻只保留一个 /api/ls 请求;静默轮询与用户操作共用。 */
+let refreshPromise: Promise<void> | null = null
+
 interface Prefs {
   mode: ViewMode
   sortKey: SortKey
@@ -115,28 +118,40 @@ export const useBrowseStore = defineStore('browse', {
       this.path = vpath
       await this.refresh()
     },
-    async refresh() {
+    /**
+     * 拉取当前目录。
+     * silent=true 时不显示加载态,供可见状态下的定时同步使用(避免每几秒闪一次 spinner)。
+     */
+    async refresh(opts: { silent?: boolean } = {}) {
       if (!this.path) return
-      this.loading = true
+      if (refreshPromise) return refreshPromise
+      const path = this.path
+      if (!opts.silent) this.loading = true
       this.errorMsg = ''
-      try {
-        const r = await filesApi.ls(this.path)
-        this.exists = r.exists
-        this.readonly = !!r.lib?.readOnly
-        this.libName = r.lib?.name || this.libName
-        this.entries = r.entries
-        // 清掉已不存在的选中项
-        const names = new Set(r.entries.map((e) => e.name))
-        for (const v of Array.from(this.selected)) {
-          if (!names.has(v.split('/').pop() ?? '')) this.selected.delete(v)
+      refreshPromise = (async () => {
+        try {
+          const r = await filesApi.ls(path)
+          if (this.path !== path) return // 期间已切换目录,丢弃过期结果
+          this.exists = r.exists
+          this.readonly = !!r.lib?.readOnly
+          this.libName = r.lib?.name || this.libName
+          this.entries = r.entries
+          // 清掉已不存在的选中项
+          const names = new Set(r.entries.map((e) => e.name))
+          for (const v of Array.from(this.selected)) {
+            if (!names.has(v.split('/').pop() ?? '')) this.selected.delete(v)
+          }
+        } catch (e) {
+          if (this.path !== path) return
+          this.exists = false
+          this.entries = []
+          this.errorMsg = e instanceof Error ? e.message : '读取目录失败'
+        } finally {
+          this.loading = false
+          refreshPromise = null
         }
-      } catch (e) {
-        this.exists = false
-        this.entries = []
-        this.errorMsg = e instanceof Error ? e.message : '读取目录失败'
-      } finally {
-        this.loading = false
-      }
+      })()
+      return refreshPromise
     },
     joinPath(name: string): string {
       return `${this.path.replace(/\/$/, '')}/${name}`

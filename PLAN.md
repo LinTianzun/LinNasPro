@@ -2,7 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-01）：Windows 服务端 **1.16.6**；Android 客户端 **1.8.46**（`versionCode` 55）；Web 管理端 **1.8.11**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-01）：Windows 服务端 **1.16.7**；Android 客户端 **1.8.47**（`versionCode` 56）；Web 管理端 **1.8.12**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-01，传输速度常驻与文件列表自动同步 M59）**：Android 传输页的下载 / 离线任务在排队、暂停、进行中均持续显示速度，完成后显示平均速度；Web 文件浏览页在可见时每 4 秒静默同步当前目录，本页上传完成立即刷新，跨设备修改无需手动刷新。服务端 1.16.7 / Web 1.8.12 / Android 1.8.47（versionCode 56）。
 
 > **已完成（2026-12-01，归档预览 / 解压支持 TAR / GZIP M58）**：ZIP 预览与安全解压扩展到 **TAR / TAR.GZ / TGZ / GZ**——服务端抽出统一 `archiveWalker`（`archive.go`），预览与解压共用路径穿越、符号链接 / 硬链接 / 设备文件、加密条目、条目数与总大小、压缩比等安全校验；`.gz` 按单文件解压并去掉扩展名。Web 文件菜单对全部支持的归档显示「预览 / 解压」，Android 文件菜单新增「解压到…」（选择目标目录 → 后台任务轮询进度）。服务端 1.16.6 / Web 1.8.11 / Android 1.8.46（versionCode 55）。
 

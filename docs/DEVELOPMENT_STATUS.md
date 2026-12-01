@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.16.6 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.46（versionCode 55，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.8.11（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.16.7 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.8.47（versionCode 56，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 1.8.12（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -24,12 +24,13 @@
 ## 测试与 CI
 
 - 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理、viewer 权限、引用 / 消息搜索 / SSE broker 与 PDF 正文抽取均有新增用例。
-- Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑、收藏 / 最近访问分库键、归档扩展名识别）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1` 已产出 1.8.46（versionCode 55）APK、SHA-256 与更新清单。
+- Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑、收藏 / 最近访问分库键、归档扩展名识别）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1` 已产出 1.8.47（versionCode 56）APK、SHA-256 与更新清单。
 - Web 管理端：`npm run test`（Vitest）通过（当前 **153 个单测 / 22 个测试文件**，含对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作（含长期未访问）、归档扩展名与默认解压目录纯逻辑）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
 - CI：`.github/workflows/ci.yml` 四个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
 
+- 2026-12-01 **传输速度常驻 + 文件列表自动同步（M59，服务端 1.16.7 / Web 1.8.12 / Android 1.8.47）**：Android 传输页下载 / 离线任务在排队、暂停、下载中持续显示速度（无采样时用上次速度或 0 KB/s），完成后显示平均速度；Web `BrowseView` 在页面可见时每 4 秒调用静默刷新（不闪加载态、弹窗打开时暂停），并监听上传任务完成立即刷新当前目录；`browse.refresh` 增加静默模式与同目录请求去重，避免过期响应覆盖。多设备上传沿用服务端同名自动改名 + 会话串行 offset 校验，互不覆盖。验证：Web Vitest 153、`npm run build`、Android 单测与 `assembleDebug` 通过。
 - 2026-12-01 **归档预览 / 解压支持 TAR / GZIP（M58，服务端 1.16.6 / Web 1.8.11 / Android 1.8.46）**：新增 `server/archive.go` 统一 `archiveWalker`（zip / tar / tar.gz / tgz / gz），预览与解压共用同一套安全校验（路径穿越、符号链接 / 硬链接 / 设备文件、加密条目、条目数 2 万、总量 20 GiB、压缩比 200）；`.gz` 作为单文件解压并去掉扩展名，gzip 预览用尾部 ISIZE 估算大小。Web 文件菜单对全部支持的归档显示「预览 / 解压」（`isArchiveName`）；Android 文件菜单新增「解压到…」，选择目标目录后调用 `/api/zip/extract` 并轮询进度。验证：新增 5 个 Go 用例（格式识别 / TAR 预览解压 / TAR.GZ / GZ / 不支持格式）、Web Vitest 153、Android 单测与 `assembleDebug` 均通过。
 - 2026-12-01 **Android 文件 Tab 拆分（A3b，结构重构）**：新增 `ui/tabs/FileTabController.kt`（~1250 行），把文件 Tab 从 MainActivity 全部搬出——浏览（`showRoot` / `enterLib` / `navigateTo` / `loadDir` / `filterFiles`）、面包屑与排序视图、长按多选与批量操作、行操作（打开 / 更多 / 详情 / 图片浏览）、收藏与最近、内容 / 历史搜索、类型 / 大小 / 时间筛选、媒体库排除、目录选择与移动复制、保险箱批量移入、上传入队；`TabHost` 接口补跨 Tab 能力（`scope` / `fetchLibs`），`MainActivity` 实现并委托。`MainActivity` **1781 → 671 行**，`:app:testDebugUnitTest` + `:app:assembleDebug` 通过。至此 **A3b 4 个 TabController 全部完成**，剩 A3c（ViewBinding + 轮询收敛）。
 - 2026-12-01 **Android 设置 Tab 拆分（A3b，结构重构）**：新增 `ui/tabs/SettingsTabController.kt`（~800 行），把设置页从 MainActivity 全部搬出——`setupSettings`（含上传限速）、`bindSettings`、备份（`setupBackup` / `saveBackup` / `updateBackupStatus` / `showBackupRecords`）、用户与设备 / 主题（`setupTheme` / `themeCell`）、系统信息、发现 / 手动连接、Token / 退出登录、保险箱与目录选择经 `TabHost` 回调宿主、`ensureMediaPermission`、`showPcDirPicker`；`TabHost` 接口扩充跨 Tab 能力（`libs` / `disks` / `serverVersion` / `currentPath` / `currentLibReadOnly` / `showDirPicker` / `vaultMove` / `startDownload` / `toggleOffline` / `enqueueUpload` / `refreshTransfers`），`MainActivity` 实现并委托。`MainActivity` **2222 → 1781 行**，`:app:testDebugUnitTest` + `:app:assembleDebug` 通过。剩余：`FileTabController`（波次 1 最后一块）。
@@ -87,6 +88,7 @@ v_episodes 在 ScrollView 里被 wrap_content 测量成可见几行且自身不�
 - 2026-11-27 跨设备播放进度（M21 / BL-013）：新增 `server/playback.go` 与 `playback_test.go`（按账号隔离、`DataDir/playback.json` 原子写、`GET/POST /api/playback` 与 `GET /api/playback/recent`，viewer 可读写自己的进度）；Web 播放器读取远端/本地较新位置并每 10s 回写；Android `LinNasProClient.getPlayback/putPlayback` + `PlayerActivity` 启动恢复与每 15s/暂停/结束同步。`go test/vet` 与 `node --check` 通过，Android `:app:testDebugUnitTest` / `:app:assembleDebug` 通过。
 - 2026-11-27 发布工程（M20 / BL-002、BL-003）：`android/app/build.gradle.kts` 增加 `signingConfigs.release`（环境变量或 `android/keystore.properties`）与 R8 `isMinifyEnabled`，新增 `android/app/proguard-rules.pro`；未配置密钥时回退 debug 签名仅供本地验证。新增 `.github/workflows/release.yml`：`v*` 标签触发双端构建 + `.sha256` + GitHub Release（密钥走 Secrets）。本地 `:app:assembleRelease` 通过，release APK 4.85 MB；`:app:testDebugUnitTest` 通过。
 - 2026-11-27 服务端 **1.8.4**（M19）：修开机自启仍拉起旧版 1.7.0——`server/autostart.go` 拆出 `autostartScript` / `autostartExeFromScript` / `autostartTargetAt` / `autostartSetAt` / `samePath` / `autostartStaleTarget` / `autostartHeal`，`main.go` 启动时自愈脚本（旧路径→当前 exe 并记日志），`GET /api/autostart` 新增 `target` / `stale`；端口被旧实例占用时托盘弹窗提示；新增 `server/autostart_test.go`；本机已把旧 `linNasPro.exe` 退役，52700 由 `linNasPro-server.exe` 提供服务。
+- 2026-12-01 Android **B2 完成**：`SessionsActivity` 从 ScreenScaffold + ScreenUi 重写为 **Jetpack Compose**（114 → 327 行），第 2 个 Compose 试点，验证「列表（当前/其他会话分组）+ 吊销对话框 + 改密码对话框」这类中等复杂度页面；数据走 `NasRepository`，主题走 `LinNasTheme`（`LocalLinNasColors` 语义色），与原页面行为 1:1（顶栏「改密码 / 刷新」、分组「当前会话 / 其他会话」、行点按吊销、当前会话显示「本机」）。`:app:testDebugUnitTest`（138 例 0 失败）+ `:app:assembleDebug` 通过。B（Compose 试点）全部收官，剩 Phase C（可选）。
 - 2026-12-01 Android **A3c 完成**：`MainActivity` 从 1781 → **625 行**（< 800 验收线），A3（按 4 Tab 拆 MainActivity）全部收官。引入 **ViewBinding**（`ActivityMainBinding`，删除 9 个死字段与 12+ 无用 import）；每秒传输轮询收进 `TransferTabController`（`startPolling` / `stopPolling`，随 `onResume` / `onPause` 启停，经构造 lambda `shouldRefresh` 做「传输 Tab 可见才渲染」判定），10 秒一次的空间未读角标轮询保留在宿主（`badgeHandler` / `badgePoller`）。`:app:testDebugUnitTest`（138 例 0 失败）+ `:app:assembleDebug` 通过。详见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。
 - 2026-12-01 Android **A3b 完成**：把文件 Tab 拆到 `ui/tabs/FileTabController.kt`（~1250 行），`MainActivity` 1781 → 671 行；`TabHost` 扩 `scope` / `fetchLibs`。`:app:testDebugUnitTest` + `:app:assembleDebug` 通过。
 - 2026-11-27 服务端 **1.8.3** + Android **1.8.11**（M13.11）：添加存储库支持**路径自动创建**——`POST /api/libs` 对不存在的绝对路径 `os.MkdirAll` 自动建目录；新增 `POST /api/fs/mkdir`（`fsops.go`，按绝对路径建目录、补建父目录、拒绝盘符根，仅管理员）与 `fsops_mkdir_test.go`；Android 侧「手动输入路径」改为先创建再进入、新增**「新建文件夹」**入口（`LinNasProClient.fsMkdir`）；`go test/vet` 全绿、Android 单测 15/15、出包 `release/linNasPro-1.8.11-debug.apk`。
@@ -115,7 +117,7 @@ v_episodes 在 ScrollView 里被 wrap_content 测量成可见几行且自身不�
 ## 下一步（候选，未排期）
 
 1. **对话空间 P1**：消息搜索、引用回复、发送失败重试态、SSE / WebSocket、分享入口与 Android 后台通知（见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) §对话空间）。
-2. **波次 2（Phase B 剩余）**：SessionsActivity Compose 试点、沉淀 Compose 组件库（见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)）。
+2. **波次 3（Phase C，可选）**：Player Compose / Room / Hilt 基础设施升级（见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)）。
 3. **Web 波次 1（护栏）**：ESLint + Prettier + CI 门禁、组件测试、`useAsync` 与错误边界（见 [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md)）。
 4. **服务端 Wave 1（待确认）**：统一状态持久化、声明式路由与权限、按域拆文件（见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)）。
 5. （可选）在 Android 7 / 14 双版本补测关键路径；后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) 与 [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md)。

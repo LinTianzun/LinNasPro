@@ -51,6 +51,9 @@ class TransferTabController(
     private val offlineViews = mutableMapOf<String, View>()
     private val downloadViews = mutableMapOf<String, View>()
     private val uploadSpeeds = mutableMapOf<String, SpeedMeter>()
+    /** 下载 / 离线任务最近一次非零速度,用于空闲、暂停与完成后的持续展示。 */
+    private val downloadSpeeds = mutableMapOf<String, Long>()
+    private val offlineSpeeds = mutableMapOf<String, Long>()
 
     // Phase A3c:每秒轮询收进本控制器(原 MainActivity.poller),随 onResume/onPause 启停。
     private val handler = Handler(Looper.getMainLooper())
@@ -176,8 +179,7 @@ class TransferTabController(
                 else -> "失败: ${o.msg}"
             }
             val ospeed = v.findViewById<TextView>(R.id.tspeed)
-            val offSpeed = if (o.status == OfflineStore.ST_DOWNLOADING && o.speedBps > 0)
-                SpeedMeter.format(o.speedBps) else ""
+            val offSpeed = offlineSpeedText(o)
             ospeed.text = offSpeed
             ospeed.visibility = if (offSpeed.isBlank()) View.GONE else View.VISIBLE
             val bar = v.findViewById<LinearProgressIndicator>(R.id.tprog)
@@ -222,6 +224,7 @@ class TransferTabController(
             v.setOnLongClickListener { confirmRemoveOffline(o); true }
             offlineList.addView(v)
         }
+        offlineSpeeds.keys.retainAll(offs.mapTo(HashSet()) { it.vpath })
     }
 
     // ---------- 下载区 ----------
@@ -250,9 +253,7 @@ class TransferTabController(
             }
             v.findViewById<TextView>(R.id.tstate).text = stateText
             val dspeed = v.findViewById<TextView>(R.id.tspeed)
-            val dlSpeed = if (d.state != TransferStore.ST_DONE && d.state != TransferStore.ST_PAUSED &&
-                d.state != TransferStore.ST_QUEUED && d.speedBps > 0
-            ) SpeedMeter.format(d.speedBps) else ""
+            val dlSpeed = downloadSpeedText(d)
             dspeed.text = dlSpeed
             dspeed.visibility = if (dlSpeed.isBlank()) View.GONE else View.VISIBLE
             val bar = v.findViewById<LinearProgressIndicator>(R.id.tprog)
@@ -297,6 +298,37 @@ class TransferTabController(
             v.findViewById<View>(R.id.tmore).visibility = View.GONE
             downloadList.addView(v)
         }
+        downloadSpeeds.keys.retainAll(downloads.mapTo(HashSet()) { it.id })
+    }
+
+    /**
+     * 下载行速度文案:任务存在期间持续展示。
+     * 进行中 / 排队 / 暂停显示最近一次速度(没有采样时退化为 0 KB/s);
+     * 完成后显示按总耗时计算的平均速度。
+     */
+    private fun downloadSpeedText(d: TransferStore.Item): String {
+        if (d.speedBps > 0) downloadSpeeds[d.id] = d.speedBps
+        val last = downloadSpeeds[d.id] ?: 0L
+        return when (d.state) {
+            TransferStore.ST_CANCELLED, TransferStore.ST_FAILED -> ""
+            TransferStore.ST_DONE -> {
+                val elapsed = d.updatedAt - d.createdAt
+                val avg = if (d.total > 0 && elapsed > 500) d.total * 1000 / elapsed else last
+                if (avg > 0) "平均 " + SpeedMeter.format(avg) else ""
+            }
+            else -> {
+                val bps = if (d.speedBps > 0) d.speedBps else last
+                if (bps > 0) SpeedMeter.format(bps) else "0 KB/s"
+            }
+        }
+    }
+
+    /** 离线缓存行速度文案:缓存中 / 暂停持续显示最近速度,完成或失败后隐藏。 */
+    private fun offlineSpeedText(o: OfflineStore.Item): String {
+        if (o.speedBps > 0) offlineSpeeds[o.vpath] = o.speedBps
+        if (o.status == OfflineStore.ST_DONE || o.status == OfflineStore.ST_FAILED) return ""
+        val bps = if (o.speedBps > 0) o.speedBps else offlineSpeeds[o.vpath] ?: 0L
+        return if (bps > 0) SpeedMeter.format(bps) else "0 KB/s"
     }
 
     // ---------- 下载入队 / 打开 ----------

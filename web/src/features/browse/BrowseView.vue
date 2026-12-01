@@ -59,6 +59,58 @@ watch(
   { immediate: true },
 )
 
+// ---------- 自动同步 ----------
+// 其它设备 / 客户端改动文件时,本页在可见状态下每 4 秒静默同步一次;
+// 本页上传完成后立即刷新,不必手动刷新才能看到新文件。
+const SYNC_MS = 4000
+let syncTimer: number | undefined
+let uploadSyncTimer: number | undefined
+const seenUploadDone = new Set<string>()
+
+function silentRefresh() {
+  if (!store.path || anyDialogOpen()) return
+  void store.refresh({ silent: true })
+}
+
+function scheduleUploadRefresh() {
+  if (uploadSyncTimer !== undefined) return
+  uploadSyncTimer = window.setTimeout(() => {
+    uploadSyncTimer = undefined
+    silentRefresh()
+  }, 300)
+}
+
+watch(
+  () => up.tasks,
+  (tasks) => {
+    let hit = false
+    for (const t of tasks) {
+      if (t.status === 'done' && t.dir === store.path && !seenUploadDone.has(t.id)) {
+        seenUploadDone.add(t.id)
+        hit = true
+      }
+    }
+    if (hit) scheduleUploadRefresh()
+  },
+)
+
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible') silentRefresh()
+}
+
+onMounted(() => {
+  syncTimer = window.setInterval(() => {
+    if (document.visibilityState === 'visible') silentRefresh()
+  }, SYNC_MS)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+
+onBeforeUnmount(() => {
+  if (syncTimer !== undefined) window.clearInterval(syncTimer)
+  if (uploadSyncTimer !== undefined) window.clearTimeout(uploadSyncTimer)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+})
+
 // ---------- 工具栏 ----------
 const sortOptions = [
   { value: 'name', label: '名称' },
