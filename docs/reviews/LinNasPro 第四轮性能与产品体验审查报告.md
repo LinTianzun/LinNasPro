@@ -332,6 +332,20 @@
 - **优先级**：**P1**
 - **推荐解决方案**：`update` 事件按 `id` 做增量合并（已有单任务详情接口可局部刷新，或直接用事件携带的进度字段 patch 本地 state）；`remove` 按 id 删除；将全量 `load()` 降级为「连接建立/断线重连/低频兜底」。保留 SSE 连接语义不变。
 - **验收标准**：稳定多任务下每秒 `GET /api/tasks` 次数有界（如 ≤1/s）；任务进度仍实时；`web/src/stores/*.test.ts` 补断言全绿。
+- **实测数据（优化前后）**：
+
+  | 场景 | 优化前 | 优化后 |
+  |---|---|---|
+  | 单条 `update` 事件 | 1 × `GET /api/tasks`（全量） | 1 × `GET /api/tasks/{id}`（单条） |
+  | 250 ms 窗口内 50 条事件（大目录打包下载刷进度） | **50 × `GET /api/tasks`** | **1 × `GET /api/tasks`** |
+  | `remove` 事件 | 1 × `GET /api/tasks` | 0 次请求（本地按 id 剔除） |
+  | 任务已被别处移除（`GET /api/tasks/{id}` 404） | — | 本地条目自动消失 |
+
+  合并窗口 250 ms。方法：`web/src/stores/tasks.test.ts` 用 fake timers 推进 250 ms 后断言 `listTasks`/`getTask` 调用次数（优化前逻辑在每个事件里调 `void load()`，即每次全量）。
+
+- **实施记录（2026-12-01）**：`web/src/stores/tasks.ts` 新增 `pendingUpdates`/`pendingRemovals` 集合 + 250 ms 合并窗口（`SSE_COALESCE_MS`）——单条走 `GET /api/tasks/{id}` 就地替换（404 则剔除），多条合并为一次全量快照，`remove` 零请求；`stopStream` 清理未结算事件。补 5 个单测（含「50 条事件 → 1 次请求」）。`npx vitest run` 27 文件 / 196 测试全绿，`npm run build` 通过。
+- **契约**：未改服务端任何接口；SSE 协议 `{type,id}` 未变。服务端事件频率证据：`server/upload.go:481` 每 16 MiB 分块一条、`server/downloads.go:214,225` **每写入文件一条**（大目录打包下载时事件量最大，正是本项收益最大的场景）。
+- **遗留**：`server/tasks.go:301-319` `updateProgress` 注释声称「节流广播」但实际每次调用都 publish；`server/tasks.go:354-366` `updateSpeed` 为无调用点的死代码。客户端已能吸收突发事件，服务端侧节流可作为后续可选项（记录为优化建议，未在本轮改动，避免动任务广播契约）。
 
 ### WEB-P-02 音乐页 1s 定时器未清理（内存泄漏）
 - **编号**：WEB-P-02
@@ -344,6 +358,18 @@
 - **优先级**：**P2**（确定性泄漏）
 - **推荐解决方案**：把 `sleepRemainTick` 逻辑纳入 `onMounted` 注册 + `onBeforeUnmount` 中 `clearInterval`；或改用 `useIntervalFn`（VueUse）自动随组件卸载。
 - **验收标准**：进出音乐页 N 次后定时器数量恒定；倒计时功能不变。
+- **实测数据（优化前后）**：
+
+  | 场景 | 优化前 | 优化后 |
+  |---|---|---|
+  | 进入音乐页 1 次 | +1 个 1 s 常驻定时器 | +1 个（离开即停，再进入复用同一个句柄） |
+  | 反复进出 20 次 | **20 个 1 s 定时器常驻**（永久累加） | **0 个**（`onUnmounted` → `stop()`） |
+  | 定时停止生效时 | 每秒 `sleepRemainTick++` 无条件执行 | 只在 `player.sleepAt > 0` 时启动，关闭即停 |
+
+  方法：`web/src/lib/ticker.test.ts` 用 fake timers 断言「start 后按周期回调 / stop 后不再回调 / 重复 start 不叠加 / stop 幂等」；`stop()` 为幂等实现，`start()` 已启动则直接返回。
+
+- **实施记录（2026-12-01）**：新建通用 `web/src/lib/ticker.ts`（`createTicker(onTick, everyMs)`，句柄可停、幂等），`MusicView.vue` 改为 `watch(() => player.sleepAt, …)` 驱动 start/stop + `onUnmounted(() => sleepTicker.stop())`。全仓 `setInterval(` 裸调用就此清零（其余 12 处原本已用 `window.setInterval` + 变量 + 清理）。
+- **注意**：`web/` 单测跑在 **node 环境（无 jsdom 全局 `window`）**，因此新代码用全局 `setTimeout`/`setInterval` 而非 `window.*`；编写 Web 定时器代码时需遵守这一点，否则单测抛 `window is not defined`。
 
 ### WEB-P-03 文件列表 `indexOf` 在 v-for 内（O(n²) 渲染）
 - **编号**：WEB-P-03
@@ -356,6 +382,20 @@
 - **优先级**：**P2**
 - **推荐解决方案**：`v-for="(e, idx) in visibleEntries"` 直接用 `idx` 替代 `indexOf`；键盘光标类名改为按 `idx === cursor` 判断。
 - **验收标准**：大页渲染不再出现二次方增长；键盘导航行为不变。
+- **实测数据（优化前后，纯 JS 侧，Node v24.20.0 / Windows / Ryzen 5 5600X）**：
+
+  | 渲染条目数 | 优化前 `indexOf` | 优化后 `index` | 倍数 |
+  |---|---|---|---|
+  | 200 | 0.018 ms/render | 0.0023 ms | 98× |
+  | 500 | 0.059 ms | 0.0005 ms | 71× |
+  | 1000 | 0.139 ms | 0.0007 ms | 372× |
+  | 2000 | 0.543 ms | 0.0008 ms | 781× |
+
+  方法：`process.hrtime.bigint()` 对同一份条目数组各跑 50 次取均值；优化前实现为「for 每个条目做 `visible.indexOf(e)`」，优化后为「`v-for` 的序号直接比较」。
+
+  **口径说明（不夸大）**：绝对值在几百 µs 以内，属**卫生性修复**，单次渲染的体感差异极小；真正价值是消除随「加载更多」条目增长而出现的 O(n²) 悬崖——2000 行时单次渲染从 0.54 ms 涨到 0.0008 ms，且该表达式会在**每次**光标移动 / 选中态变化时重算。
+
+- **实施记录（2026-12-01）**：`BrowseView.vue` 列表视图与网格视图均改为 `v-for="(e, i) in visibleEntries"` + `:class="{ 'is-cursor': i === cursor }"`（`visibleEntries` 是 `viewEntries` 的前缀切片、无过滤，序号与键盘光标位等价）。顺带把模板里的 `viewEntries.reduce(...)` 求和提为 `computed`（原每帧重渲都整目录求和，1000 项约 0.008 ms/render）。键盘导航、多选、排序行为未变。
 
 ### WEB 良好实践（无需改动，记录避免误伤）
 - 路由全部懒加载（`web/src/router.ts` 14 个视图均 `() => import(...)`）。
@@ -622,7 +662,7 @@
 | GO-P-08 | Go/仪表盘 | /api/overview 每轮询读全部回收站 meta | 已确认（已实施，实测 63×） |
 | GO-P-01 | Go/搜索 | 文件名搜索全表扫描，无索引可用 | 已确认（已实施，实测 289–381×） |
 | GO-P-02 | Go/静态 | 每请求重算 ETag+gzip | 已确认（已实施，实测 289×） |
-| WEB-P-01 | Web/传输 | SSE 每事件全量重取任务列表 | 已确认 |
+| WEB-P-01 | Web/传输 | SSE 每事件全量重取任务列表 | 已确认（已实施：50 条突发事件 50 次全量请求 → 1 次） |
 | AND-P-01 | Android/列表 | 4 适配器 notifyDataSetChanged 无 DiffUtil | 已确认 |
 | WEB-UX-01 | Web/文件管理 | 上传入口与任务中心割裂 | 已确认 |
 
@@ -633,8 +673,8 @@
 | GO-P-10 | Go/目录大小 | /api/size 同步全树遍历无缓存 | 已确认 |
 | GO-P-11 | Go/重复扫描 | 绕过 withBGIO 后台限流 | 已确认 |
 | GO-P-12 | Go/媒体 | name NOCASE 排序未命中索引 | 潜在 |
-| WEB-P-02 | Web/音乐 | 1s 定时器未清理（泄漏） | 已确认 |
-| WEB-P-03 | Web/文件 | v-for 内 indexOf O(n²) | 已确认 |
+| WEB-P-02 | Web/音乐 | 1s 定时器未清理（泄漏） | 已确认（已实施：进出 20 次 20 个定时器 → 0） |
+| WEB-P-03 | Web/文件 | v-for 内 indexOf O(n²) | 已确认（已实施：2000 行 0.543 ms → 0.0008 ms） |
 | GO-P-03 | Go/IO | 大文件路径 io.Copy 未复用缓冲 | 已确认(代码)/潜在(影响) |
 | GO-P-04 | Go/媒体 | OFFSET 深分页 | 潜在/需实测 |
 | AND-P-02 | Android/备份 | 缺 requiresBatteryNotLow | 已确认 |
@@ -662,7 +702,7 @@
 
 > 每阶段「一次处理一个明确模块」，先高影响后低影响；每阶段完成做回归测试。
 >
-> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），✅ GO-P-06 已完成（2026-12-01，实测 9.2×），✅ GO-P-08 已完成（2026-12-01，实测 63×），✅ GO-P-02 已完成（2026-12-01，实测 289×），✅ GO-P-01 已完成（2026-12-01，10 万文件搜索 17–24 ms → 60 µs，实测 289–381×），**阶段 A 全部完成**；阶段 B–E 待实施。
+> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），✅ GO-P-06 已完成（2026-12-01，实测 9.2×），✅ GO-P-08 已完成（2026-12-01，实测 63×），✅ GO-P-02 已完成（2026-12-01，实测 289×），✅ GO-P-01 已完成（2026-12-01，10 万文件搜索 17–24 ms → 60 µs，实测 289–381×），**阶段 A 全部完成**（提交 `1db4278`）；✅ WEB-P-02 / WEB-P-03 / WEB-P-01 已完成（2026-12-01，**阶段 B 全部完成**，含单测）；阶段 C–E 待实施。
 
 **阶段 A：Go 服务端请求热路径 + 高性价比性能（优先，多为低风险）**
 - ✅ GO-P-07 播放进度 saveLocked 加 2 s 写盘合并 + 退出 flush（**已实施**：改动小、零协议变更；实测当前客户端 5 s/10 s 上报节奏下节流收益 ≈ 0，价值在于兜住多写者与未来高频客户端）
@@ -673,10 +713,10 @@
 - 回归：`go test ./...`、`go vet`；搜索/媒体/播放/overview/静态相关测试
 
 **阶段 B：Web 确定性问题（低风险）**
-- WEB-P-02 音乐页定时器清理
-- WEB-P-03 文件列表 indexOf → index
-- WEB-P-01 SSE 增量合并 / 限流全量重取
-- 回归：`npm run test`；新增/更新 `*.test.ts`
+- ✅ WEB-P-02 音乐页定时器清理（**已实施**：新建 `web/src/lib/ticker.ts`，`onUnmounted` 停表，裸 `setInterval` 清零）
+- ✅ WEB-P-03 文件列表 indexOf → index（**已实施**：列表/网格两处改 `v-for` 序号；顺带把模板 `reduce` 求和提为 `computed`）
+- ✅ WEB-P-01 SSE 增量合并 / 限流全量重取（**已实施**：250 ms 合并窗口；单条走 `GET /api/tasks/{id}`，突发事件合并为一次快照，`remove` 零请求）
+- 回归：`npx vitest run` → 27 文件 / 196 测试通过；`npm run build`（vue-tsc + vite）通过
 
 **阶段 C：Android 列表流畅度 + 备份约束（中风险）**
 - AND-P-01 文件浏览 + 媒体网格迁 ListAdapter/DiffUtil
@@ -705,9 +745,9 @@
 | GO-P-08 | **S** | 低 | ✅ 已实施：`trashUsage` 只读目录项，语义与 `listTrash` 一致 |
 | GO-P-02 | **S**（小时级） | 低 | ✅ 已实施：素材常驻缓存，`-ui-dir` 仍每请求重读 |
 | GO-P-01 | **M**（1–2 天） | 中 | ✅ 已实施：FTS5 trigram external-content 索引 + 5 个写入点批量同步 + 启动自愈；无需触发器，`/api/search` 契约不变 |
-| WEB-P-02 | **S** | 低 | 加清理即可 |
-| WEB-P-03 | **S** | 低 | 改用 v-for index |
-| WEB-P-01 | **M** | 中 | 增量合并逻辑需保证进度实时与一致性，补测试 |
+| WEB-P-02 | **S** | 低 | ✅ 已实施：抽 `lib/ticker.ts` 通用定时器，卸载即停 |
+| WEB-P-03 | **S** | 低 | ✅ 已实施：`v-for` 序号替代 `indexOf`；模板 `reduce` 提为 `computed` |
+| WEB-P-01 | **M** | 中 | ✅ 已实施：250 ms 合并窗口 + 单条 `GET /api/tasks/{id}`，补 5 个单测；服务端未改 |
 | AND-P-01 | **M–L**（2–3 天） | 中 | 适配器迁移，需保证多选/排序/刷新行为不变 |
 | AND-P-02 | **S** | 低 | 加一个约束 + 测试 |
 | AND-P-03 | **M** | 中 | 统一 OkHttpClient 需回归上传/下载/图片/播放 |
@@ -762,3 +802,5 @@
 
 ## 附：本轮只读约束遵守声明
 未修改业务代码 / 配置 / 数据库 / 用户数据；未删除文件；未重构架构；未新增依赖；未提交 Git；未创建分支；未重复开发已有功能。仅进行代码通读与只读静态分析。
+
+> **补充（2026-12-01）**：上述约束仅适用于**第一阶段的只读审查**。审查报告经用户确认后，已按本报告第 15 节路线图进入实施阶段：阶段 A（服务端）提交于 `1db4278`，阶段 B（Web）随后完成。实施阶段新增的测试与实测数据已回写到各条目，文中的「已实施 / 优化前后对比」即为实施阶段产物；`§17` 的基准方法仍适用于后续阶段 C–E。

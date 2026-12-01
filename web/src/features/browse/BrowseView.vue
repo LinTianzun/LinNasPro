@@ -172,6 +172,10 @@ const RENDER_PAGE = 200
 const renderLimit = ref(RENDER_PAGE)
 const visibleEntries = computed(() => store.viewEntries.slice(0, renderLimit.value))
 const hasMoreEntries = computed(() => store.viewEntries.length > renderLimit.value)
+// 目录总大小提到 computed:早先写在模板里,每次重渲染(选中、移动光标)都要整目录再算一遍。
+const totalBytes = computed(() =>
+  store.viewEntries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0),
+)
 
 function loadMoreEntries() {
   if (!hasMoreEntries.value) return
@@ -750,7 +754,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         <!-- 列表 -->
         <div v-if="store.mode === 'list'" class="browse__list">
           <FileEntry
-            v-for="e in visibleEntries"
+            v-for="(e, i) in visibleEntries"
             :key="e.name"
             :entry="e"
             :vpath="store.joinPath(e.name)"
@@ -763,14 +767,14 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             @menu="(ev) => onRowMenu(e, ev)"
             @drag-start="onDragStart(e, $event)"
             @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
-            :class="{ 'is-cursor': visibleEntries.indexOf(e) === cursor }"
+            :class="{ 'is-cursor': i === cursor }"
           />
         </div>
 
         <!-- 网格 -->
         <div v-else class="browse__grid">
           <FileEntry
-            v-for="e in visibleEntries"
+            v-for="(e, i) in visibleEntries"
             :key="e.name"
             :entry="e"
             :vpath="store.joinPath(e.name)"
@@ -782,7 +786,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             @menu="(ev) => onRowMenu(e, ev)"
             @drag-start="onDragStart(e, $event)"
             @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
-            :class="{ 'is-cursor': visibleEntries.indexOf(e) === cursor }"
+            :class="{ 'is-cursor': i === cursor }"
           />
         </div>
 
@@ -796,7 +800,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         <!-- 目录统计 -->
         <p class="browse__stats">
           {{ store.viewEntries.length }} 项 ·
-          {{ fmtSize(store.viewEntries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0)) }}
+          {{ fmtSize(totalBytes) }}
         </p>
       </template>
     </template>

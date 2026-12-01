@@ -2,7 +2,7 @@
 // 服务端是单一真源,store 只拉取 / 渲染 / 转发;这里 mock 掉 API 模块,
 // 只验证 store 自身的编排逻辑(不真发网络请求)。
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLocalTaskDriver, useTaskStore } from './tasks'
 import type { Task, TaskState } from '@/api/modules/tasks'
 
@@ -17,6 +17,13 @@ vi.mock('@/api/modules/tasks', () => {
     resumeTask: vi.fn(async () => ({ ok: true })),
     cancelTask: vi.fn(async () => ({ ok: true })),
     removeTask: vi.fn(async () => ({ ok: true })),
+    getTask: vi.fn(async (id: string) => {
+      const t = currentTasks.find((x) => x.id === id)
+      if (t) return t
+      // 与真实客户端保持一致:任务不存在时抛 ApiError(404),store 据此剔除本地条目
+      const { ApiError } = await import('@/api/client')
+      throw new ApiError(404, '任务不存在')
+    }),
     openTaskStream: vi.fn(
       (_onEvent: unknown, signal: AbortSignal, onOpen?: () => void) =>
         new Promise<void>((resolve) => {
@@ -30,6 +37,7 @@ vi.mock('@/api/modules/tasks', () => {
 
 import {
   cancelTask,
+  getTask,
   listTasks,
   openTaskStream,
   pauseTask,
@@ -223,5 +231,106 @@ describe('tasks store 驱动本地上传执行器', () => {
     await store.load()
     setLocalTaskDriver(() => {})
     await expect(store.pause('u2')).resolves.toBeUndefined()
+  })
+})
+
+// ---- SSE 增量合并 ----
+// 服务端每个事件只带 {type, id}。验证:单条按 id 精确更新;突发多条合并成一次快照;
+// 请求次数与服务端事件条数解耦(大目录打包下载时每写一个文件就推一条 update)。
+describe('tasks store SSE 增量合并', () => {
+  type StreamHandler = (ev: { type: 'update' | 'remove'; id: string }) => void
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** 启动 store 并取出 SSE 事件处理器(start 内同步调用 openTaskStream)。 */
+  async function connect(): Promise<{ store: ReturnType<typeof useTaskStore>; emit: StreamHandler }> {
+    const store = useTaskStore()
+    store.start()
+    await vi.advanceTimersByTimeAsync(0)
+    const calls = (openTaskStream as unknown as { mock: { calls: unknown[][] } }).mock.calls
+    const emit = calls[0][0] as StreamHandler
+    vi.clearAllMocks()
+    return { store, emit }
+  }
+
+  it('单条 update 事件按 id 增量拉取,不再全量重取列表', async () => {
+    currentTasks = [mkTask('u1', 'upload', 'running', 10, 100)]
+    const store = useTaskStore()
+    await store.load()
+    const { emit } = await connect()
+
+    currentTasks = [mkTask('u1', 'upload', 'running', 60, 100)]
+    emit({ type: 'update', id: 'u1' })
+    await vi.advanceTimersByTimeAsync(250)
+
+    expect(getTask).toHaveBeenCalledWith('u1')
+    expect(listTasks).not.toHaveBeenCalled()
+    expect(store.tasks).toHaveLength(1)
+    expect(store.tasks[0].doneBytes).toBe(60)
+    store.stopStream()
+  })
+
+  it('突发多条事件合并为一次请求,请求次数与事件数解耦', async () => {
+    currentTasks = [mkTask('u1', 'upload', 'running'), mkTask('d1', 'download', 'running', 5, 100)]
+    const store = useTaskStore()
+    await store.load()
+    const { emit } = await connect()
+
+    // 模拟大目录打包下载:同一窗口内刷入 50 条事件(只涉及 2 个任务)
+    for (let i = 0; i < 50; i++) emit({ type: 'update', id: i % 2 === 0 ? 'u1' : 'd1' })
+    await vi.advanceTimersByTimeAsync(250)
+
+    expect(getTask).not.toHaveBeenCalled()
+    expect(listTasks).toHaveBeenCalledTimes(1)
+    store.stopStream()
+  })
+
+  it('remove 事件直接从本地列表剔除,不发任何请求', async () => {
+    currentTasks = [mkTask('u1', 'upload', 'running'), mkTask('d1', 'download', 'done')]
+    const store = useTaskStore()
+    await store.load()
+    const { emit } = await connect()
+
+    emit({ type: 'remove', id: 'd1' })
+    await vi.advanceTimersByTimeAsync(250)
+
+    expect(store.tasks.map((t) => t.id)).toEqual(['u1'])
+    expect(getTask).not.toHaveBeenCalled()
+    expect(listTasks).not.toHaveBeenCalled()
+    store.stopStream()
+  })
+
+  it('任务已被别处移除时返回 404,本地条目随之消失', async () => {
+    currentTasks = [mkTask('u1', 'upload', 'running'), mkTask('d1', 'download', 'done')]
+    const store = useTaskStore()
+    await store.load()
+    const { emit } = await connect()
+
+    // d1 已在其它设备被移除:update 事件拉单条会 404
+    currentTasks = [mkTask('u1', 'upload', 'running')]
+    emit({ type: 'update', id: 'd1' })
+    await vi.advanceTimersByTimeAsync(250)
+
+    expect(store.tasks.map((t) => t.id)).toEqual(['u1'])
+    store.stopStream()
+  })
+
+  it('stopStream 会丢弃未合并的事件,不再触达请求', async () => {
+    currentTasks = [mkTask('u1', 'upload', 'running')]
+    const store = useTaskStore()
+    await store.load()
+    const { emit } = await connect()
+
+    emit({ type: 'update', id: 'u1' })
+    store.stopStream()
+    await vi.advanceTimersByTimeAsync(250)
+
+    expect(getTask).not.toHaveBeenCalled()
+    expect(listTasks).not.toHaveBeenCalled()
   })
 })

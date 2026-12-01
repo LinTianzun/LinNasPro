@@ -7,6 +7,7 @@ import {
   cancelTask,
   createRawDownload,
   createZipDownload,
+  getTask,
   isTerminal,
   listTasks,
   openTaskStream,
@@ -15,6 +16,7 @@ import {
   resumeTask,
   type Task,
   type TaskKind,
+  type TaskStreamEvent,
 } from '@/api/modules/tasks'
 
 export type TaskFilter = 'all' | TaskKind
@@ -166,6 +168,69 @@ export const useTaskStore = defineStore('tasks', () => {
     panelOpen.value = !panelOpen.value
   }
 
+  // ---- SSE 增量合并 ----
+  // 服务端事件只带 {type, id}。若每个事件都全量 refetch,大目录打包下载(每写入一个
+  // 文件推一条 update)会放大成每秒上百次列表请求。这里把短窗口内的多条事件合并:
+  // 单条走 getTask 精确替换,多条合并成一次全量快照,条数再多请求数也有上界。
+  const SSE_COALESCE_MS = 250
+  let pendingUpdates = new Set<string>()
+  let pendingRemovals = new Set<string>()
+  let flushTimer: ReturnType<typeof setTimeout> | null = null
+
+  function scheduleFlush() {
+    if (flushTimer !== null) return
+    // 用全局 setTimeout(不用 window.*):单测在 node 环境下跑,没有 window
+    flushTimer = setTimeout(() => {
+      flushTimer = null
+      void flushStreamEvents()
+    }, SSE_COALESCE_MS)
+  }
+
+  async function flushStreamEvents() {
+    const removals = pendingRemovals
+    const updates = pendingUpdates
+    pendingRemovals = new Set()
+    pendingUpdates = new Set()
+
+    if (removals.size > 0) {
+      tasks.value = tasks.value.filter((t) => !removals.has(t.id))
+    }
+    const ids = [...updates]
+    if (ids.length === 0) return
+    if (ids.length > 1) {
+      // 多个任务同时变化:一次全量快照比 N 次单任务请求便宜
+      await load()
+      return
+    }
+    await applyTaskDelta(ids[0])
+  }
+
+  /** 按 id 拉单条任务并就地替换;任务已被别处移除(404)时从本地列表剔除。 */
+  async function applyTaskDelta(id: string) {
+    try {
+      const t = await getTask(id)
+      const idx = tasks.value.findIndex((x) => x.id === t.id)
+      if (idx >= 0) tasks.value[idx] = t
+      else tasks.value = [...tasks.value, t]
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) {
+        tasks.value = tasks.value.filter((x) => x.id !== id)
+      }
+      // 其它错误(断流 / 鉴权):交给重连时的全量快照补齐
+    }
+  }
+
+  function onStreamEvent(ev: TaskStreamEvent) {
+    if (ev.type === 'remove') {
+      pendingUpdates.delete(ev.id)
+      pendingRemovals.add(ev.id)
+    } else {
+      pendingRemovals.delete(ev.id)
+      pendingUpdates.add(ev.id)
+    }
+    scheduleFlush()
+  }
+
   // ---- SSE 生命周期 ----
   function runStream() {
     const ctl = new AbortController()
@@ -173,8 +238,8 @@ export const useTaskStore = defineStore('tasks', () => {
     ;(async () => {
       try {
         await openTaskStream(
-          () => {
-            void load()
+          (ev) => {
+            onStreamEvent(ev)
           },
           ctl.signal,
           () => {
@@ -210,6 +275,12 @@ export const useTaskStore = defineStore('tasks', () => {
       clearTimeout(reconnectTimer)
       reconnectTimer = null
     }
+    if (flushTimer !== null) {
+      clearTimeout(flushTimer)
+      flushTimer = null
+    }
+    pendingUpdates = new Set()
+    pendingRemovals = new Set()
     if (abortCtl) {
       abortCtl.abort()
       abortCtl = null

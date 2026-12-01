@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 音乐页(对齐原版):左播放器卡 + 右播放列表卡双栏(≤720px 单列)。
 // 音频引擎为 audioEngine 单例,控制与状态同源;三态循环 / 睡眠定时 / 续播沿用。
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -16,6 +16,7 @@ import { usePlayerStore, type LoopMode } from '@/stores/player'
 import { useMusicStore } from '@/stores/music'
 import { toast } from '@/stores/toast'
 import { fmtSize, fmtTime } from '@/lib/format'
+import { createTicker } from '@/lib/ticker'
 import * as engine from '@/lib/audioEngine'
 
 const app = useAppStore()
@@ -202,9 +203,20 @@ function applyCustomSleep() {
 }
 
 const sleepRemainTick = ref(0)
-setInterval(() => {
-  if (player.sleepAt > 0) sleepRemainTick.value++
-}, 1000)
+// 睡眠定时倒计时:只在定时生效期间跑,并在卸载时停掉。
+// 早先在 setup 顶层裸调 setInterval 且从不清理,每进一次音乐页就会多挂一个秒级定时器。
+const sleepTicker = createTicker(() => {
+  sleepRemainTick.value++
+})
+watch(
+  () => player.sleepAt,
+  (at) => {
+    if (at > 0) sleepTicker.start()
+    else sleepTicker.stop()
+  },
+  { immediate: true },
+)
+onUnmounted(() => sleepTicker.stop())
 const sleepRemain = computed(() => {
   void sleepRemainTick.value
   if (player.sleepAt <= 0) return ''
