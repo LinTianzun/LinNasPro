@@ -1,6 +1,7 @@
-// E2E:分块上传 → 上传面板出现 → 任务完成。
+// E2E:分块上传 → 统一任务中心出现该任务 → 任务完成。
 // 全部 API mock 返回成功,不依赖真实服务端。
 import { test, expect } from './fixtures'
+import { taskRegistry } from './mock/server'
 
 test.describe('文件上传', () => {
   test.beforeEach(async ({ page, setupMock }) => {
@@ -40,14 +41,14 @@ test.describe('文件上传', () => {
       buffer: Buffer.from('Hello LinNasPro E2E upload test\n'.repeat(100)), // ~3KB
     })
 
-    // 上传面板应自动展开(upload.store.addFiles → panelOpen = true)
-    await expect(page.locator('.uppanel')).toBeVisible()
-    await expect(page.getByText('上传中心')).toBeVisible()
+    // 统一任务中心应自动展开(upload.store.addFiles → 任务中心 panelOpen = true)
+    await expect(page.locator('.tcpanel')).toBeVisible()
+    await expect(page.getByText('任务中心')).toBeVisible()
 
     // 等待任务完成:mock 全部返回成功,UploadEngine 应该快速跑完
-    await expect(page.locator('.uptask')).toHaveCount(1, { timeout: 10_000 })
+    await expect(page.locator('.tctask')).toHaveCount(1, { timeout: 10_000 })
     // 状态变成 done(UploadPanel 模板里显示 "已完成")
-    await expect(page.getByText('已完成')).toBeVisible()
+    await expect(page.locator('.tctask__stat--done')).toBeVisible({ timeout: 10_000 })
   })
 
   test('上传过程点暂停 → 已暂停', async ({ page, setupMock }) => {
@@ -64,6 +65,14 @@ test.describe('文件上传', () => {
       scenario: 'normal-user',
       extraRoutes: [
         async (p) => {
+          // 把本次上传登记进 mock 任务表:合并 UploadPanel 后,任务只出现在统一任务中心。
+          taskRegistry?.add({
+            id: 'tk-e2e-pause',
+            kind: 'upload',
+            state: 'running',
+            title: 'large-e2e.bin',
+            totalBytes: 6 * 1024 * 1024,
+          })
           await p.route('**/api/upload/init', async (r) => {
             const u = new URL(r.request().url())
             if (!u.pathname.startsWith('/api/')) { await r.continue(); return }
@@ -71,7 +80,12 @@ test.describe('文件上传', () => {
             await r.fulfill({
               status: 200,
               contentType: 'application/json',
-              body: JSON.stringify({ uploadId: 'up-pause-test', received: 0, chunkSize: 5 << 20 }),
+              body: JSON.stringify({
+                uploadId: 'up-pause-test',
+                received: 0,
+                chunkSize: 5 << 20,
+                taskId: 'tk-e2e-pause',
+              }),
             })
           })
           await p.route('**/api/upload/chunk*', async (r) => {
@@ -98,16 +112,12 @@ test.describe('文件上传', () => {
       buffer: Buffer.alloc(6 * 1024 * 1024, 0x42),
     })
 
-    // 上传面板出现
-    await expect(page.locator('.uppanel')).toBeVisible()
+    // 统一任务中心自动展开,并出现该上传任务(等 SSE 重连后的全量快照)
+    await expect(page.locator('.tcpanel')).toBeVisible()
+    await expect(page.locator('.tctask')).toHaveCount(1, { timeout: 10_000 })
 
-    // 等待 uploading 状态出现
-    await expect(page.getByText(/等待中|Uploading|uploading/)).not.toBeVisible({ timeout: 3_000 }).catch(() => {})
-    await page.waitForTimeout(100)
-
-    // 点暂停
-    await page.locator('.uptask__op[title="暂停"]').first().click()
-    // 状态文本变成"已暂停"
-    await expect(page.getByText(/已暂停/)).toBeVisible({ timeout: 3_000 })
+    // 点暂停:任务中心 → POST /api/tasks/pause → 重拉列表 → 行状态变成「已暂停」
+    await page.locator('.tctask__op[title="暂停"]').first().click()
+    await expect(page.locator('.tctask__stat--paused')).toBeVisible({ timeout: 10_000 })
   })
 })

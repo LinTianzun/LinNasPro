@@ -179,6 +179,8 @@ export const useTaskStore = defineStore('tasks', () => {
           ctl.signal,
           () => {
             connected.value = true
+            // 重连成功后先拉一次全量快照:断流期间的变更靠这一步补齐(不能只依赖增量事件)。
+            void load()
           },
         )
       } catch (e) {

@@ -12,7 +12,30 @@ import { type Page } from '@playwright/test'
 
 const ADMIN_TOKEN = 'fixtok-admin-e2e'
 
-type Scenario = 'fresh-install' | 'normal-user' | 'expired-session' | 'login-fail'
+export type Scenario = 'fresh-install' | 'normal-user' | 'expired-session' | 'login-fail'
+
+/** 统一任务中心里的一条任务(与 server/tasks.go 的 Task JSON 对齐)。 */
+export interface MockTask {
+  id: string
+  kind: 'upload' | 'download' | 'photo_backup'
+  state: 'pending' | 'running' | 'paused' | 'done' | 'failed' | 'canceled'
+  title: string
+  totalBytes: number
+  doneBytes: number
+  error?: string
+  origin?: string
+  deviceId?: string
+  meta?: Record<string, unknown>
+  createdAt: number
+  updatedAt: number
+}
+
+/** 有状态的任务登记表(每个 setupMock 一个),供上传 / 下载 / 备份三条链路共享。 */
+export interface MockTaskRegistry {
+  tasks: MockTask[]
+  add(t: Partial<MockTask> & { kind: MockTask['kind']; title: string }): MockTask
+  find(id: string): MockTask | undefined
+}
 
 interface MockOpts {
   scenario?: Scenario
@@ -57,8 +80,83 @@ async function mock(page: Page, path: string, handler: (postBody?: Record<string
   })
 }
 
+/** 注册一个需要读 URL / 方法的路由(任务中心 ?id= 与 SSE 用)。 */
+async function mockRaw(
+  page: Page,
+  path: string,
+  handler: (url: URL, method: string, postBody?: Record<string, unknown>) => {
+    status: number
+    body?: unknown
+    raw?: { contentType: string; body: string; headers?: Record<string, string> }
+  },
+) {
+  await page.route(`**${path}`, async (route) => {
+    const url = route.request().url()
+    if (!isBackendApi(url)) {
+      await route.continue()
+      return
+    }
+    let postBody: Record<string, unknown> | undefined
+    if (route.request().method() === 'POST' || route.request().method() === 'PUT') {
+      try {
+        postBody = JSON.parse((await route.request().postData()) ?? '{}')
+      } catch {
+        postBody = {}
+      }
+    }
+    const res = handler(new URL(url), route.request().method(), postBody)
+    if (res.raw) {
+      await route.fulfill({
+        status: res.status,
+        contentType: res.raw.contentType,
+        headers: res.raw.headers,
+        body: res.raw.body,
+      })
+      return
+    }
+    await route.fulfill({ status: res.status, contentType: 'application/json', body: JSON.stringify(res.body ?? null) })
+  })
+}
+
+/** 最近一次 setupMock 建立的任务登记表(测试里用来预置 / 断言任务)。 */
+export let taskRegistry: MockTaskRegistry | null = null
+
 export async function setupMock(page: Page, opts: MockOpts = {}): Promise<void> {
   const scenario = opts.scenario ?? 'fresh-install'
+
+  // 有状态任务登记表:三条链路(上传 / 下载 / 备份)与任务中心 REST 共享同一份数据,
+  // 这样 e2e 能真正验证「任务出现在中心」「暂停 / 移除生效」。
+  const now = () => Math.floor(Date.now() / 1000)
+  let seq = 0
+  let latestUploadTask = ''
+  const tasks: MockTask[] = []
+  const registry: MockTaskRegistry = {
+    tasks,
+    add(t) {
+      const task: MockTask = {
+        id: t.id ?? `tk${++seq}`,
+        kind: t.kind,
+        state: t.state ?? 'running',
+        title: t.title,
+        totalBytes: t.totalBytes ?? 0,
+        doneBytes: t.doneBytes ?? 0,
+        error: t.error,
+        origin: t.origin ?? 'web',
+        deviceId: t.deviceId,
+        meta: t.meta,
+        createdAt: t.createdAt ?? now(),
+        updatedAt: now(),
+      }
+      const i = tasks.findIndex((x) => x.id === task.id)
+      if (i >= 0) tasks[i] = task
+      else tasks.push(task)
+      return task
+    },
+    find(id) {
+      return tasks.find((x) => x.id === id)
+    },
+  }
+  taskRegistry = registry
 
   // 1. 最先注册 catch-all(last registered wins):只处理真正的后端 API,其他放行
   await page.route('**/api/**', async (route) => {
@@ -156,15 +254,81 @@ export async function setupMock(page: Page, opts: MockOpts = {}): Promise<void> 
     status: 200, body: { enabled: true, code: 'E2E-TEST' },
   }))
 
+  // ---- 统一任务中心 REST ----
+  // 一个 handler 按 pathname 分派(pause/resume/cancel/remove/get/stream/列表)。
+  // 注意:SSE 返回空事件流(连接立即结束),store 会 3s 后重连——不影响断言。
+  // 用 `**` 收尾:`*` 不匹配 `/`,否则 /api/tasks/pause 之类会漏到 catch-all。
+  await mockRaw(page, '/api/tasks**', (url, method) => {
+    const p = url.pathname
+    const id = url.searchParams.get('id') ?? ''
+    if (p === '/api/tasks/stream') {
+      return { status: 200, raw: { contentType: 'text/event-stream', body: 'retry: 3000\n\n' } }
+    }
+    if (p === '/api/tasks/get') {
+      const t = registry.find(id)
+      return t ? { status: 200, body: t } : { status: 404, body: { error: '任务不存在' } }
+    }
+    if (p === '/api/tasks/pause' || p === '/api/tasks/resume' || p === '/api/tasks/cancel') {
+      const t = registry.find(id)
+      if (!t) return { status: 404, body: { error: '任务不存在' } }
+      t.state = p.endsWith('/pause') ? 'paused' : p.endsWith('/resume') ? 'pending' : 'canceled'
+      t.updatedAt = now()
+      return { status: 200, body: { ok: true } }
+    }
+    if (p === '/api/tasks/remove') {
+      const i = tasks.findIndex((x) => x.id === id)
+      if (i < 0) return { status: 404, body: { error: '任务不存在' } }
+      tasks.splice(i, 1)
+      return { status: 200, body: { ok: true } }
+    }
+    // 列表:支持 ?kind= 过滤
+    const kind = url.searchParams.get('kind')
+    const list = kind ? tasks.filter((t) => t.kind === kind) : tasks
+    return { status: 200, body: { tasks: list } }
+  })
+
+  // ---- 下载任务 ----
+  await mockRaw(page, '/api/downloads/zip', (_url, _m, body) => {
+    const name = String((body as any)?.name ?? '下载')
+    const t = registry.add({ kind: 'download', state: 'done', title: name, totalBytes: 1024, doneBytes: 1024, meta: { name, kind: 'zip', url: '/api/downloads/file?id=pending' } })
+    // 回填带真实任务 ID 的 url
+    ;(t.meta as any).url = `/api/downloads/file?id=${t.id}`
+    return { status: 200, body: { taskId: t.id } }
+  })
+  await mockRaw(page, '/api/downloads/raw', (_url, _m, body) => {
+    const name = String((body as any)?.name ?? '文件')
+    const t = registry.add({ kind: 'download', state: 'done', title: name, totalBytes: 5, doneBytes: 5, meta: { name, kind: 'raw' } })
+    return { status: 200, body: { taskId: t.id } }
+  })
+  await mockRaw(page, '/api/downloads/file*', () => ({
+    status: 200,
+    raw: {
+      contentType: 'application/zip',
+      headers: { 'Content-Disposition': "attachment; filename*=UTF-8''e2e-download.zip" },
+      body: 'PK\u0005\u0006' + '\u0000'.repeat(18),
+    },
+  }))
+
   // ---- 分块上传五段协议 ----
   // 技巧:init 返回 received=size 让 UploadEngine 的 while(received < size) 直接跳过 chunk,
   // 走 uploadComplete → done。这样 chunk mock 不需要正确计算 received。
   // 真实场景续传时 init 确实会返回服务端已有的字节数(>0)。
   await mock(page, '/api/upload/init', (body) => {
     const size = (body as any)?.size ?? 0
+    const n = (body as any)?.name ?? 'upload.bin'
+    // 登记到任务中心:上传成功后任务要能在中心看到(合并 UploadPanel 后唯一的展示位置)。
+    const t = registry.add({
+      kind: 'upload',
+      state: 'running',
+      title: n,
+      totalBytes: size,
+      doneBytes: size,
+      meta: { name: n },
+    })
+    latestUploadTask = t.id
     return {
       status: 200,
-      body: { uploadId: `up-${Date.now()}`, received: size, chunkSize: 5 << 20 },
+      body: { uploadId: `up-${Date.now()}`, received: size, chunkSize: 5 << 20, taskId: t.id },
     }
   })
   await mock(page, '/api/upload/chunk*', () => ({
@@ -173,10 +337,22 @@ export async function setupMock(page: Page, opts: MockOpts = {}): Promise<void> 
   await mock(page, '/api/upload/status*', () => ({
     status: 200, body: { received: 0, size: 0, chunkSize: 5 << 20, done: false },
   }))
-  await mock(page, '/api/upload/complete', () => ({
-    status: 200, body: { vpath: '/lib1/e2e-upload.txt', name: 'e2e-upload.txt' },
-  }))
-  await mock(page, '/api/upload/abort', () => ({ status: 200, body: { ok: true } }))
+  await mock(page, '/api/upload/complete', () => {
+    const t = registry.find(latestUploadTask)
+    if (t) {
+      t.state = 'done'
+      t.updatedAt = now()
+    }
+    return { status: 200, body: { vpath: '/lib1/e2e-upload.txt', name: 'e2e-upload.txt' } }
+  })
+  await mock(page, '/api/upload/abort', () => {
+    const t = registry.find(latestUploadTask)
+    if (t) {
+      t.state = 'canceled'
+      t.updatedAt = now()
+    }
+    return { status: 200, body: { ok: true } }
+  })
 
   // ---- 保险箱核心端点 ----
   await mock(page, '/api/vault/status', () => ({
