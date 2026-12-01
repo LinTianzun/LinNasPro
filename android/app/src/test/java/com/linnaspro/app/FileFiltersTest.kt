@@ -45,6 +45,18 @@ class FileFiltersTest {
     }
 
     @Test
+    fun extractableArchives() {
+        assertTrue(FileFilters.isExtractableArchive("a.zip"))
+        assertTrue(FileFilters.isExtractableArchive("A.TAR.GZ"))
+        assertTrue(FileFilters.isExtractableArchive("a.tgz"))
+        assertTrue(FileFilters.isExtractableArchive("a.tar"))
+        assertTrue(FileFilters.isExtractableArchive("a.gz"))
+        assertFalse(FileFilters.isExtractableArchive("a.rar"))
+        assertFalse(FileFilters.isExtractableArchive("a.7z"))
+        assertFalse(FileFilters.isExtractableArchive("a.txt"))
+    }
+
+    @Test
     fun timeFilters() {
         val now = 1_000_000_000_000L
         assertTrue(FileFilters.matches(entry("x", false, 0, now - 3600_000L), "all", "all", "today", now))

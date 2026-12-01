@@ -1,10 +1,11 @@
 package main
 
 // ============================================================
-//  ZIP 预览与安全解压
+//  归档预览与安全解压(ZIP / TAR / TAR.GZ / TGZ / GZ)
 //
 //  预览:只读列出归档内的目录 / 文件名 / 大小,支持逐级浏览,不改动磁盘。
 //  解压:选择条目解压到用户指定的存储库目录,作为后台任务执行,可查询进度与取消。
+//  各种格式的统一遍历见 archive.go。
 //
 //  安全边界:
 //   - 条目路径必须落在目标目录内:拒绝绝对路径、盘符、`..` 段与 Windows 非法字符;
@@ -113,17 +114,6 @@ func zipUnsupportedMethod(f *zip.File) bool {
 	return f.Method != zip.Store && f.Method != zip.Deflate
 }
 
-// zipEntryFlags 描述一个条目的风险标记,预览时用于禁用勾选。
-func zipEntryUnsafe(f *zip.File) (unsafe bool, encrypted bool, symlink bool, unsupported bool) {
-	encrypted = f.Flags&0x1 != 0
-	symlink = f.Mode()&os.ModeSymlink != 0
-	unsupported = zipUnsupportedMethod(f)
-	if _, ok := zipEntryPath(f.Name); !ok {
-		unsafe = true
-	}
-	return
-}
-
 // ---------------------------- 预览 ----------------------------
 
 type zipPreviewEntry struct {
@@ -186,50 +176,54 @@ func (s *Server) handleZipList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	zr, err := zip.OpenReader(abs)
-	if err != nil {
-		writeErr(w, 400, "不是有效的 ZIP 文件(当前仅支持 ZIP)")
+	kind := archiveKindOf(filepath.Base(abs))
+	if kind == archiveNone {
+		writeErr(w, 400, "不是支持的压缩格式(支持 ZIP / TAR / TAR.GZ / TGZ / GZ)")
 		return
 	}
-	defer zr.Close()
+	walker, err := openArchive(abs, kind)
+	if err != nil {
+		writeErr(w, 400, "无法读取 "+archiveLabel(kind)+" 文件")
+		return
+	}
+	defer walker.Close()
 
 	children := map[string]*zipPreviewChild{}
 	filesTotal := 0
 	var sizeTotal int64
 	scanned := 0
 	truncated := false
-	for _, f := range zr.File {
+	walkErr := walker.Walk(context.Background(), func(e archiveEntry, _ io.Reader) error {
 		if scanned >= zipPreviewMaxScan {
 			truncated = true
-			break
+			return errStopWalk
 		}
 		scanned++
-		isDir := strings.HasSuffix(f.Name, "/") || f.FileInfo().IsDir()
-		clean, ok := zipEntryPath(f.Name)
-		if !isDir {
+		clean, ok := zipEntryPath(e.Name)
+		if !e.IsDir {
 			filesTotal++
-			if f.UncompressedSize64 <= uint64(1<<62) {
-				sizeTotal += int64(f.UncompressedSize64)
+			if e.Size > 0 {
+				sizeTotal += e.Size
 			}
 		}
 		if !ok {
 			// 不安全条目只在根目录展示,且不可勾选。
 			if dir == "" {
-				rel := f.Name
-				children[rel] = &zipPreviewChild{name: rel, isDir: isDir, unsafe: true}
+				children[e.Name] = &zipPreviewChild{name: e.Name, isDir: e.IsDir, unsafe: true}
 			}
-			continue
+			return nil
 		}
+		rel := clean
 		if dir != "" {
-			if clean == dir || !strings.HasPrefix(clean, dir+"/") {
-				continue
+			if rel == dir || !strings.HasPrefix(rel, dir+"/") {
+				return nil
 			}
-			clean = strings.TrimPrefix(clean, dir+"/")
+			rel = strings.TrimPrefix(rel, dir+"/")
 		}
-		if clean == "" {
-			continue
+		if rel == "" {
+			return nil
 		}
-		parts := strings.SplitN(clean, "/", 2)
+		parts := strings.SplitN(rel, "/", 2)
 		if len(parts) == 2 {
 			// 更深层路径:聚合成子目录
 			c := children[parts[0]]
@@ -238,28 +232,31 @@ func (s *Server) handleZipList(w http.ResponseWriter, r *http.Request) {
 				children[parts[0]] = c
 			}
 			c.isDir = true
-			if !isDir {
-				c.size += zipEntrySize(f)
+			if !e.IsDir && e.Size > 0 {
+				c.size += e.Size
 			}
-			c.modTime = maxInt64(c.modTime, f.Modified.Unix())
-			continue
+			c.modTime = maxInt64(c.modTime, e.ModTime)
+			return nil
 		}
 		c := children[parts[0]]
 		if c == nil {
 			c = &zipPreviewChild{name: parts[0]}
 			children[parts[0]] = c
 		}
-		if isDir {
+		if e.IsDir {
 			c.isDir = true
 		} else if !c.isDir {
-			c.size = zipEntrySize(f)
+			c.size = e.Size
 		}
-		c.modTime = maxInt64(c.modTime, f.Modified.Unix())
-		unsafe, encrypt, symlink, unsup := zipEntryUnsafe(f)
-		c.unsafe = c.unsafe || unsafe
-		c.encrypt = c.encrypt || encrypt
-		c.symlink = c.symlink || symlink
-		c.unsup = c.unsup || unsup
+		c.modTime = maxInt64(c.modTime, e.ModTime)
+		c.encrypt = c.encrypt || e.Encrypt
+		c.symlink = c.symlink || e.Symlink
+		c.unsup = c.unsup || e.Unsup
+		return nil
+	})
+	if walkErr != nil {
+		writeErr(w, 400, "读取归档失败: "+walkErr.Error())
+		return
 	}
 
 	all := make([]*zipPreviewChild, 0, len(children))
@@ -329,7 +326,8 @@ type zipExtractJob struct {
 	Skipped    []string
 	Dest       string
 	DestVPath  string
-	CreatedDir bool // 目标子文件夹是否由本次任务创建(失败时尝试清理空目录)
+	Entries    []string // 用户勾选的条目;空表示全选
+	CreatedDir bool     // 目标子文件夹是否由本次任务创建(失败时尝试清理空目录)
 	cancel     context.CancelFunc
 	ended      time.Time
 }
@@ -520,81 +518,50 @@ func (s *Server) handleZipExtract(w http.ResponseWriter, r *http.Request) {
 		mode = "rename"
 	}
 
-	zr, err := zip.OpenReader(srcAbs)
-	if err != nil {
-		writeErr(w, 400, "不是有效的 ZIP 文件(当前仅支持 ZIP)")
+	kind := archiveKindOf(filepath.Base(srcAbs))
+	if kind == archiveNone {
+		writeErr(w, 400, "不是支持的压缩格式(支持 ZIP / TAR / TAR.GZ / TGZ / GZ)")
+		return
+	}
+	if err := validateArchive(srcAbs, kind); err != nil {
+		writeErr(w, 400, "无法读取 "+archiveLabel(kind)+" 文件: "+err.Error())
 		return
 	}
 
-	var picked []*zip.File
+	// ZIP 中央目录读取成本低,同步预扫描以立即返回选择 / 限额错误;
+	// TAR / GZ 需要顺序解压才能统计,放到后台任务里做,避免阻塞请求。
 	var skipped []string
 	fileTotal := 0
 	var bytesTotal int64
-	tooMany := false
-	for _, f := range zr.File {
-		isDir := strings.HasSuffix(f.Name, "/") || f.FileInfo().IsDir()
-		clean, ok := zipEntryPath(f.Name)
-		if !ok {
-			skipped = appendSkip(skipped, f.Name+"(路径不安全)")
-			continue
+	if kind == archiveZip {
+		walker, err := openArchive(srcAbs, kind)
+		if err != nil {
+			writeErr(w, 400, "无法读取 ZIP 文件: "+err.Error())
+			return
 		}
-		if !zipEntrySelected(clean, req.Entries) {
-			continue
+		res, scanErr := archivePreScan(walker, req.Entries)
+		_ = walker.Close()
+		if scanErr != nil {
+			writeErr(w, 400, "读取 ZIP 失败: "+scanErr.Error())
+			return
 		}
-		if f.Flags&0x1 != 0 {
-			skipped = appendSkip(skipped, clean+"(加密条目)")
-			continue
+		if res.TooMany {
+			writeErr(w, 400, "选中的条目过多,单次最多解压 20000 项")
+			return
 		}
-		if f.Mode()&os.ModeSymlink != 0 {
-			skipped = appendSkip(skipped, clean+"(符号链接)")
-			continue
+		if res.Bytes > zipExtractMaxTotal {
+			writeErr(w, 400, "解压后总大小超过 20 GiB 限制,请减少选择")
+			return
 		}
-		if zipUnsupportedMethod(f) {
-			skipped = appendSkip(skipped, clean+"(不支持的压缩算法)")
-			continue
+		if res.Picked == 0 {
+			writeErr(w, 400, "没有可解压的条目")
+			return
 		}
-		if !isDir {
-			if !f.Mode().IsRegular() {
-				skipped = appendSkip(skipped, clean+"(非普通文件)")
-				continue
-			}
-			if f.UncompressedSize64 > uint64(zipExtractMaxTotal) {
-				skipped = appendSkip(skipped, clean+"(超过单次解压上限)")
-				continue
-			}
-			if f.CompressedSize64 > 0 && f.UncompressedSize64 > uint64(zipExtractRatioFloor) &&
-				f.UncompressedSize64/f.CompressedSize64 > zipExtractMaxRatio {
-				skipped = appendSkip(skipped, clean+"(压缩比异常)")
-				continue
-			}
-			bytesTotal += int64(f.UncompressedSize64)
-			fileTotal++
-		}
-		picked = append(picked, f)
-		if len(picked) > zipExtractMaxEntries {
-			tooMany = true
-			break
-		}
-	}
-	if tooMany {
-		zr.Close()
-		writeErr(w, 400, "选中的条目过多,单次最多解压 20000 项")
-		return
-	}
-	if bytesTotal > zipExtractMaxTotal {
-		zr.Close()
-		writeErr(w, 400, "解压后总大小超过 20 GiB 限制,请减少选择")
-		return
-	}
-	if len(picked) == 0 {
-		zr.Close()
-		writeErr(w, 400, "没有可解压的条目")
-		return
+		skipped, fileTotal, bytesTotal = res.Skipped, res.Files, res.Bytes
 	}
 	// 校验通过后再创建目标子文件夹,避免失败时留下空目录。
 	if subAbs != "" {
 		if err := os.MkdirAll(subAbs, 0o755); err != nil {
-			zr.Close()
 			writeErr(w, 500, "创建子文件夹失败: "+err.Error())
 			return
 		}
@@ -608,10 +575,11 @@ func (s *Server) handleZipExtract(w http.ResponseWriter, r *http.Request) {
 	mgr.mu.Unlock()
 	job := &zipExtractJob{
 		ID: id, State: "running", Total: fileTotal, BytesTotal: bytesTotal,
-		Skipped: skipped, Dest: destAbs, DestVPath: destVPath, CreatedDir: createdDir, cancel: cancel,
+		Skipped: skipped, Dest: destAbs, DestVPath: destVPath, CreatedDir: createdDir,
+		Entries: req.Entries, cancel: cancel,
 	}
 	mgr.add(job)
-	go s.runZipExtractJob(ctx, job, zr, picked, destAbs, mode)
+	go s.runZipExtractJob(ctx, job, kind, srcAbs, destAbs, mode)
 	writeJSON(w, 200, map[string]any{"id": id, "dest": destVPath, "total": fileTotal, "bytesTotal": bytesTotal, "skipped": skipped})
 }
 
@@ -622,9 +590,8 @@ func appendSkip(list []string, msg string) []string {
 	return list
 }
 
-// runZipExtractJob 在后台执行解压:逐条目写 `.part` → 校验 → 改名。
-func (s *Server) runZipExtractJob(ctx context.Context, job *zipExtractJob, zr *zip.ReadCloser, files []*zip.File, destAbs, mode string) {
-	defer zr.Close()
+// runZipExtractJob 在后台执行解压:先统计选中条目,再逐条目写 `.part` → 校验 → 改名。
+func (s *Server) runZipExtractJob(ctx context.Context, job *zipExtractJob, kind archiveKind, srcAbs, destAbs, mode string) {
 	if err := os.MkdirAll(destAbs, 0o755); err != nil {
 		job.finish("error", "创建目标目录失败: "+err.Error())
 		return
@@ -637,49 +604,102 @@ func (s *Server) runZipExtractJob(ctx context.Context, job *zipExtractJob, zr *z
 			_ = os.Remove(destAbs) // 失败 / 取消:仅当子文件夹为空时移除
 		}
 	}()
-	buf := make([]byte, 256*1024)
-	for _, f := range files {
-		if ctx.Err() != nil {
-			job.finish("canceled", "")
+
+	// 第一遍:统计选中条目与总大小。ZIP 已在接口里同步扫描过,这里跳过。
+	job.mu.Lock()
+	needScan := job.Total == 0 && job.BytesTotal == 0
+	entries := append([]string(nil), job.Entries...)
+	job.mu.Unlock()
+	if needScan {
+		w, err := openArchive(srcAbs, kind)
+		if err != nil {
+			job.finish("error", "无法读取归档: "+err.Error())
 			return
 		}
-		clean, ok := zipEntryPath(f.Name)
+		res, scanErr := archivePreScan(w, entries)
+		_ = w.Close()
+		if scanErr != nil {
+			job.finish("error", "读取归档失败: "+scanErr.Error())
+			return
+		}
+		if res.TooMany {
+			job.finish("error", "选中的条目过多,单次最多解压 20000 项")
+			return
+		}
+		if res.Bytes > zipExtractMaxTotal {
+			job.finish("error", "解压后总大小超过 20 GiB 限制,请减少选择")
+			return
+		}
+		if res.Picked == 0 {
+			job.finish("error", "没有可解压的条目")
+			return
+		}
+		job.mu.Lock()
+		job.Total = res.Files
+		job.BytesTotal = res.Bytes
+		job.mu.Unlock()
+	}
+
+	w, err := openArchive(srcAbs, kind)
+	if err != nil {
+		job.finish("error", "无法读取归档: "+err.Error())
+		return
+	}
+	defer w.Close()
+	buf := make([]byte, 256*1024)
+	walkErr := w.Walk(ctx, func(e archiveEntry, r io.Reader) error {
+		clean, ok := zipEntryPath(e.Name)
 		if !ok {
-			continue // 入口已过滤,防御性跳过
+			return nil // 入口已过滤,防御性跳过
+		}
+		if !zipEntrySelected(clean, entries) {
+			return nil
+		}
+		if e.Encrypt || e.Symlink || e.Unsup || (!e.IsDir && !e.Regular) {
+			job.mu.Lock()
+			job.skipLocked(clean + "(不安全的条目类型)")
+			job.mu.Unlock()
+			return nil
 		}
 		target := filepath.Join(destAbs, filepath.FromSlash(clean))
 		if !withinRoot(destAbs, target) {
 			job.mu.Lock()
 			job.skipLocked(clean + "(越权路径)")
 			job.mu.Unlock()
-			continue
+			return nil
 		}
-		isDir := strings.HasSuffix(f.Name, "/") || f.FileInfo().IsDir()
-		if isDir {
+		if e.IsDir {
 			if err := os.MkdirAll(target, 0o755); err != nil {
 				job.mu.Lock()
 				job.skipLocked(clean + "(创建目录失败)")
 				job.mu.Unlock()
 			}
-			continue
+			return nil
 		}
-		if err := s.extractOne(ctx, job, f, target, mode, buf); err != nil {
+		if err := s.extractOne(ctx, job, r, target, mode, buf); err != nil {
 			if errors.Is(err, context.Canceled) {
-				job.finish("canceled", "")
-				return
+				return context.Canceled
 			}
 			job.mu.Lock()
 			job.skipLocked(clean + "(" + err.Error() + ")")
 			job.mu.Unlock()
-			continue
 		}
+		return nil
+	})
+	if ctx.Err() != nil || errors.Is(walkErr, context.Canceled) {
+		job.finish("canceled", "")
+		return
+	}
+	if walkErr != nil {
+		job.finish("error", walkErr.Error())
+		return
 	}
 	job.finish("done", "")
 	s.indexUpdate(IndexChange{Add: job.DestVPath})
 }
 
 // extractOne 解压单个文件:同名策略处理 → 写临时 .part → 原子改名。
-func (s *Server) extractOne(ctx context.Context, job *zipExtractJob, f *zip.File, target, mode string, buf []byte) error {
+func (s *Server) extractOne(ctx context.Context, job *zipExtractJob, src io.Reader, target, mode string, buf []byte) error {
 	parent := filepath.Dir(target)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return err
@@ -693,12 +713,6 @@ func (s *Server) extractOne(ctx context.Context, job *zipExtractJob, f *zip.File
 			target = filepath.Join(parent, uniqueName(parent, name))
 		}
 	}
-
-	rc, err := f.Open()
-	if err != nil {
-		return err
-	}
-	defer rc.Close()
 
 	part := target + ".part"
 	_ = os.Remove(part) // 清理上次遗留
@@ -722,7 +736,7 @@ func (s *Server) extractOne(ctx context.Context, job *zipExtractJob, f *zip.File
 		if ctx.Err() != nil {
 			return context.Canceled
 		}
-		n, rerr := rc.Read(buf)
+		n, rerr := src.Read(buf)
 		if n > 0 {
 			job.mu.Lock()
 			if job.BytesDone+int64(n) > zipExtractMaxTotal {
@@ -797,6 +811,14 @@ func zipEntrySize(f *zip.File) int64 {
 		return 1 << 62
 	}
 	return int64(f.UncompressedSize64)
+}
+
+// zipEntryCompressed 把压缩后大小安全转换为 int64;异常时为 -1。
+func zipEntryCompressed(f *zip.File) int64 {
+	if f.CompressedSize64 > uint64(1<<62) {
+		return -1
+	}
+	return int64(f.CompressedSize64)
 }
 
 func maxInt64(a, b int64) int64 {

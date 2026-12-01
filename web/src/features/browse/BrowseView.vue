@@ -34,6 +34,7 @@ import type { LsEntry } from '@/api/modules/files'
 import { fmtSize, fileKind } from '@/lib/format'
 import { compareNatural } from '@/lib/naturalSort'
 import { isPathMediaHidden } from '@/lib/mediaHide'
+import { isArchiveName } from '@/lib/zipPreview'
 import { useHotkeys } from '@/lib/hotkeys'
 
 const route = useRoute()
@@ -239,7 +240,7 @@ const collectVPaths = ref<string[]>([])
 const shareOpen = ref(false)
 const shareTarget = ref({ vpath: '', name: '' })
 
-/** ZIP 预览 / 安全解压(仅 .zip 文件)。 */
+/** 归档预览 / 安全解压(支持 ZIP / TAR / TAR.GZ / TGZ / GZ)。 */
 const zipOpen = ref(false)
 const zipTarget = ref({ vpath: '', name: '' })
 
@@ -383,10 +384,10 @@ async function doVaultImport() {
 function rowMenuItems(e: LsEntry): MenuItem[] {
   const vp = store.joinPath(e.name)
   const hidden = isHidden(vp)
-  const isZip = !e.isDir && /\.zip$/i.test(e.name)
+  const isArchive = !e.isDir && isArchiveName(e.name)
   return [
     ...(e.isDir ? [] : [{ key: 'download', label: '下载', icon: 'download' }]),
-    ...(isZip ? [{ key: 'unzip', label: '预览 / 解压', icon: 'archive' }] : []),
+    ...(isArchive ? [{ key: 'unzip', label: '预览 / 解压', icon: 'archive' }] : []),
     { key: 'zip', label: e.isDir ? '打包下载' : 'Zip 下载', icon: 'archive' },
     { key: 'share', label: '分享', icon: 'link' },
     ...(e.isDir ? [] : [{ key: 'spaceshare', label: '分享到对话空间', icon: 'chat' }]),
@@ -831,7 +832,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     <!-- 分享当前条目 -->
     <ShareCreateModal v-model:open="shareOpen" :vpath="shareTarget.vpath" :name="shareTarget.name" />
 
-    <!-- ZIP 预览 / 安全解压 -->
+    <!-- 归档预览 / 安全解压 -->
     <ZipPreviewModal v-model:open="zipOpen" :vpath="zipTarget.vpath" :name="zipTarget.name" @done="store.refresh()" />
 
     <!-- 详情 -->

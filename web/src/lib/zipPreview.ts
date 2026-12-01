@@ -1,8 +1,13 @@
-// ZIP 预览 / 解压弹窗用到的纯逻辑(便于单测)。
+// 归档预览 / 解压弹窗用到的纯逻辑(便于单测)。
 
-/** 从压缩包文件名推导默认解压子文件夹名:去掉 .zip、替换 Windows 非法字符。 */
+/** 是否支持预览 / 解压的归档文件名(ZIP / TAR / TAR.GZ / TGZ / GZ)。 */
+export function isArchiveName(name: string): boolean {
+  return /\.(zip|tar\.gz|tgz|tar|gz)$/i.test(name.trim())
+}
+
+/** 从归档文件名推导默认解压子文件夹名:去掉归档扩展名、替换 Windows 非法字符。 */
 export function zipFolderName(fileName: string): string {
-  let base = fileName.replace(/\.zip$/i, '').trim()
+  let base = fileName.replace(/\.(tar\.gz|tgz|zip|tar|gz)$/i, '').trim()
   base = base
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
     .replace(/[. ]+$/g, '')

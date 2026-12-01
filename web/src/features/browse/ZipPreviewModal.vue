@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// ZIP 预览与安全解压:只读浏览归档内目录 / 文件,勾选条目后台解压到指定目录,
+// 归档预览与安全解压:只读浏览归档内目录 / 文件,勾选条目后台解压到指定目录,
 // 显示进度、可取消;危险条目(路径穿越 / 符号链接 / 加密 / 非常规压缩)禁止选择。
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import LnModal from '@/components/ui/LnModal.vue'

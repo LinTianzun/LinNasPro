@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.16.5 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.45（versionCode 54，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.8.10（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.16.6 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.8.46（versionCode 55，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 1.8.11（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -24,12 +24,13 @@
 ## 测试与 CI
 
 - 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理、viewer 权限、引用 / 消息搜索 / SSE broker 与 PDF 正文抽取均有新增用例。
-- Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑、收藏 / 最近访问分库键）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1` 已产出 1.8.45（versionCode 54）APK、SHA-256 与更新清单。
-- Web 管理端：`npm run test`（Vitest）通过（当前 **149 个单测 / 22 个测试文件**，含对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作（含长期未访问）与重复文件保留规则纯逻辑）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
+- Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑、收藏 / 最近访问分库键、归档扩展名识别）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1` 已产出 1.8.46（versionCode 55）APK、SHA-256 与更新清单。
+- Web 管理端：`npm run test`（Vitest）通过（当前 **153 个单测 / 22 个测试文件**，含对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作（含长期未访问）、归档扩展名与默认解压目录纯逻辑）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
 - CI：`.github/workflows/ci.yml` 四个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
 
+- 2026-12-01 **归档预览 / 解压支持 TAR / GZIP（M58，服务端 1.16.6 / Web 1.8.11 / Android 1.8.46）**：新增 `server/archive.go` 统一 `archiveWalker`（zip / tar / tar.gz / tgz / gz），预览与解压共用同一套安全校验（路径穿越、符号链接 / 硬链接 / 设备文件、加密条目、条目数 2 万、总量 20 GiB、压缩比 200）；`.gz` 作为单文件解压并去掉扩展名，gzip 预览用尾部 ISIZE 估算大小。Web 文件菜单对全部支持的归档显示「预览 / 解压」（`isArchiveName`）；Android 文件菜单新增「解压到…」，选择目标目录后调用 `/api/zip/extract` 并轮询进度。验证：新增 5 个 Go 用例（格式识别 / TAR 预览解压 / TAR.GZ / GZ / 不支持格式）、Web Vitest 153、Android 单测与 `assembleDebug` 均通过。
 - 2026-12-01 **Android 文件 Tab 拆分（A3b，结构重构）**：新增 `ui/tabs/FileTabController.kt`（~1250 行），把文件 Tab 从 MainActivity 全部搬出——浏览（`showRoot` / `enterLib` / `navigateTo` / `loadDir` / `filterFiles`）、面包屑与排序视图、长按多选与批量操作、行操作（打开 / 更多 / 详情 / 图片浏览）、收藏与最近、内容 / 历史搜索、类型 / 大小 / 时间筛选、媒体库排除、目录选择与移动复制、保险箱批量移入、上传入队；`TabHost` 接口补跨 Tab 能力（`scope` / `fetchLibs`），`MainActivity` 实现并委托。`MainActivity` **1781 → 671 行**，`:app:testDebugUnitTest` + `:app:assembleDebug` 通过。至此 **A3b 4 个 TabController 全部完成**，剩 A3c（ViewBinding + 轮询收敛）。
 - 2026-12-01 **Android 设置 Tab 拆分（A3b，结构重构）**：新增 `ui/tabs/SettingsTabController.kt`（~800 行），把设置页从 MainActivity 全部搬出——`setupSettings`（含上传限速）、`bindSettings`、备份（`setupBackup` / `saveBackup` / `updateBackupStatus` / `showBackupRecords`）、用户与设备 / 主题（`setupTheme` / `themeCell`）、系统信息、发现 / 手动连接、Token / 退出登录、保险箱与目录选择经 `TabHost` 回调宿主、`ensureMediaPermission`、`showPcDirPicker`；`TabHost` 接口扩充跨 Tab 能力（`libs` / `disks` / `serverVersion` / `currentPath` / `currentLibReadOnly` / `showDirPicker` / `vaultMove` / `startDownload` / `toggleOffline` / `enqueueUpload` / `refreshTransfers`），`MainActivity` 实现并委托。`MainActivity` **2222 → 1781 行**，`:app:testDebugUnitTest` + `:app:assembleDebug` 通过。剩余：`FileTabController`（波次 1 最后一块）。
 - 2026-12-01 **存储空间长期未访问 + 目录两级下钻（M55，服务端 1.16.2 / Web 1.8.7）**：`GET /api/storage/large` 增加 `olderThanDays`（以修改时间近似未访问），概览新增带缩略图的「长期未访问」卡片与建议操作项，大文件页增加时间筛选；`GET /api/storage/breakdown` 增加 `path` 二级下钻与 `dir` 标记，空间构成可就地展开子目录。验证：新增 2 个 Go 用例（子级聚合、未知库）与 1 个 `olderThanDays` 用例，`go vet`、`go test ./... -count=1`、Web `npm run test`（149）、`npm run build`、`build:embed`、`go build` 均通过。

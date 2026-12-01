@@ -2,7 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-01）：Windows 服务端 **1.16.5**；Android 客户端 **1.8.45**（`versionCode` 54）；Web 管理端 **1.8.10**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-01）：Windows 服务端 **1.16.6**；Android 客户端 **1.8.46**（`versionCode` 55）；Web 管理端 **1.8.11**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-01，归档预览 / 解压支持 TAR / GZIP M58）**：ZIP 预览与安全解压扩展到 **TAR / TAR.GZ / TGZ / GZ**——服务端抽出统一 `archiveWalker`（`archive.go`），预览与解压共用路径穿越、符号链接 / 硬链接 / 设备文件、加密条目、条目数与总大小、压缩比等安全校验；`.gz` 按单文件解压并去掉扩展名。Web 文件菜单对全部支持的归档显示「预览 / 解压」，Android 文件菜单新增「解压到…」（选择目标目录 → 后台任务轮询进度）。服务端 1.16.6 / Web 1.8.11 / Android 1.8.46（versionCode 55）。
 
 > **已完成（2026-12-01，存储空间长期未访问 + 目录两级下钻 M55）**：`GET /api/storage/large` 新增 `olderThanDays`（索引无访问时间，以修改时间近似），概览新增「长期未访问」卡片，带图片/视频缩略图，超过一年未修改的文件按时间倒序展示并可「查看全部」跳大文件；「建议操作」新增对应条目。`GET /api/storage/breakdown` 新增 `path` 参数，空间构成可在页面内展开顶层目录的子目录（第二级），子级按父目录体积计算占比，目录行仍可点击直达浏览页。服务端 1.16.2 / Web 1.8.7，Android 不变（1.8.45 / 54）。
 

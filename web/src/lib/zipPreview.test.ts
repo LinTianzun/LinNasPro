@@ -1,10 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { isZipSelected, toggleZipSelection, zipFolderName, zipJoin, zipParent } from './zipPreview'
+import { isArchiveName, isZipSelected, toggleZipSelection, zipFolderName, zipJoin, zipParent } from './zipPreview'
+
+describe('isArchiveName', () => {
+  it('识别支持的归档扩展名', () => {
+    expect(isArchiveName('a.zip')).toBe(true)
+    expect(isArchiveName('A.TAR')).toBe(true)
+    expect(isArchiveName('a.tar.gz')).toBe(true)
+    expect(isArchiveName('a.tgz')).toBe(true)
+    expect(isArchiveName('a.gz')).toBe(true)
+    expect(isArchiveName('a.rar')).toBe(false)
+    expect(isArchiveName('a.txt')).toBe(false)
+  })
+})
 
 describe('zipFolderName', () => {
   it('去掉 .zip 后缀并替换非法字符', () => {
     expect(zipFolderName('相册.zip')).toBe('相册')
     expect(zipFolderName('a:b*c?.ZIP')).toBe('a_b_c_')
+  })
+  it('去掉 tar / tar.gz / tgz / gz 后缀', () => {
+    expect(zipFolderName('备份.tar')).toBe('备份')
+    expect(zipFolderName('备份.tar.gz')).toBe('备份')
+    expect(zipFolderName('备份.tgz')).toBe('备份')
+    expect(zipFolderName('日志.txt.gz')).toBe('日志.txt')
   })
   it('空名与纯符号回退到默认名', () => {
     expect(zipFolderName('.zip')).toBe('解压结果')

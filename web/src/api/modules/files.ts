@@ -119,7 +119,7 @@ export function mediaHide(vpath: string, hidden: boolean): Promise<{ ok: boolean
   return api('/api/libs/media-hide', { method: 'POST', body: { vpath, hidden } })
 }
 
-// ---------- ZIP 预览 / 安全解压 ----------
+// ---------- 归档预览 / 安全解压(ZIP / TAR / TAR.GZ / TGZ / GZ) ----------
 
 export interface ZipEntry {
   /** 归档内完整路径;目录以 "/" 结尾,用于提交选择。 */
