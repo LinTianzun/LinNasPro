@@ -74,6 +74,7 @@ var indexMigrations = []schemaMigration{
 	{version: 1, name: "baseline", apply: indexSchemaV1},
 	{version: 2, name: "media_taken_time", apply: indexSchemaV2},
 	{version: 3, name: "media_sort_nocase", apply: indexSchemaV3},
+	{version: 4, name: "overview_aggregate_cov", apply: indexSchemaV4},
 }
 
 // OpenIndex opens/creates index.db in dataDir.
@@ -231,6 +232,31 @@ func indexSchemaV3(ex schemaExecer) error {
 	_, err := ex.Exec(
 		`CREATE INDEX IF NOT EXISTS idx_files_kind_name_nocase ON files(kind, name COLLATE NOCASE)`)
 	return err
+}
+
+// indexSchemaV4 为总览页的两条聚合查询补覆盖索引。
+//
+// /api/overview 每次轮询都会跑:
+//
+//  1. SELECT lib_id, COUNT(*), SUM(size) FROM files WHERE is_dir = 0 GROUP BY lib_id
+//  2. SELECT kind, COUNT(*) FROM files GROUP BY kind
+//
+// 二者原本都退化为全表扫描(索引里缺 is_dir / kind 无法覆盖),耗时随文件数线性增长;
+// 第四轮端到端基准实测 /api/overview P50 从 2 千文件的 1.0 ms 涨到 2 万文件的 9.1 ms
+// (GO-P-18),而首页仪表盘会周期性轮询它。这里加两条索引让它们变成 index-only scan:
+//   - idx_files_lib_nodir(lib_id, size) WHERE is_dir = 0:正好覆盖查询 1 需要的三列;
+//   - idx_files_kind_only(kind):覆盖查询 2(它包含目录行 kind="dir",故不加 is_dir 过滤)。
+func indexSchemaV4(ex schemaExecer) error {
+	stmts := []string{
+		`CREATE INDEX IF NOT EXISTS idx_files_lib_nodir ON files(lib_id, size) WHERE is_dir = 0`,
+		`CREATE INDEX IF NOT EXISTS idx_files_kind_only ON files(kind)`,
+	}
+	for _, s := range stmts {
+		if _, err := ex.Exec(s); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // NeedsScan reports whether the index is older than maxAge (or never built).
