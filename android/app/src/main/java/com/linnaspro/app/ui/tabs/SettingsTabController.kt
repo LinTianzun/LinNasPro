@@ -23,6 +23,7 @@ import com.linnaspro.app.Discovery
 import com.linnaspro.app.LibraryAdminActivity
 import com.linnaspro.app.LinNasProClient
 import com.linnaspro.app.MaintenanceActivity
+import com.linnaspro.app.backup.BackupCommandScheduler
 import com.linnaspro.app.backup.PhotoBackupScheduler
 import com.linnaspro.app.Prefs
 import com.linnaspro.app.R
@@ -546,7 +547,10 @@ class SettingsTabController(
             PhotoBackupScheduler.runNow(c)
             host.toast("已加入备份任务,后台执行")
         }
-        if (BackupConfig.enabled(c)) PhotoBackupScheduler.schedule(c)
+        if (BackupConfig.enabled(c)) {
+            PhotoBackupScheduler.schedule(c)
+            BackupCommandScheduler.schedule(c)
+        }
     }
 
     private fun saveBackup(enable: Boolean) {
@@ -576,8 +580,16 @@ class SettingsTabController(
                 }
             }
         }
-        if (enable) { ensureMediaPermission(); PhotoBackupScheduler.schedule(c); host.toast("已开启自动备份 → $dir") }
-        else { PhotoBackupScheduler.cancel(c); host.toast("已关闭自动备份") }
+        if (enable) {
+            ensureMediaPermission()
+            PhotoBackupScheduler.schedule(c)
+            BackupCommandScheduler.schedule(c)
+            host.toast("已开启自动备份 → $dir")
+        } else {
+            PhotoBackupScheduler.cancel(c)
+            BackupCommandScheduler.cancel(c)
+            host.toast("已关闭自动备份")
+        }
         updateBackupStatus()
     }
 

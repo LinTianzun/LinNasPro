@@ -595,6 +595,8 @@ class LinNasProClient {
         failed: Int = 0,
         keys: Int = 0,
         lastTs: Long = 0,
+        state: String = "",
+        total: Int = 0,
     ) {
         val body = JSONObject()
             .put("dir", dir)
@@ -607,8 +609,30 @@ class LinNasProClient {
             .put("keys", keys)
             .put("lastTs", lastTs)
             .put("ranAt", System.currentTimeMillis() / 1000)
+            .put("state", state)
+            .put("total", total)
         post("/api/backup/report", body.toString())
     }
+
+    /**
+     * 拉取本设备的远程控制指令(paused|resume|retry,空串表示无)。
+     * 由轻量命令检查 worker 周期轮询;指令粘滞保留,据 controlAt 识别新指令。
+     */
+    fun backupCommand(): BackupCommand {
+        val o = JSONObject(get("/api/backup/command"))
+        return BackupCommand(
+            deviceId = o.optString("deviceId"),
+            control = o.optString("control"),
+            controlAt = o.optLong("controlAt"),
+        )
+    }
+
+    /** 远程控制指令。 */
+    class BackupCommand(
+        val deviceId: String,
+        val control: String,
+        val controlAt: Long,
+    )
 
     /** 当前账号下各设备的最近备份状态(按最近运行时间倒序)。 */
     fun backupDevices(): List<BackupDevice> {

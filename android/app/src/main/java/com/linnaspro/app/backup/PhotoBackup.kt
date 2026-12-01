@@ -113,6 +113,60 @@ object PhotoBackupScheduler {
     }
 }
 
+/**
+ * 轻量命令检查 worker(15min 周期):后台无常驻长连接,靠它轮询服务端下发的
+ * 远程控制指令,保证「Web 点暂停 / 重试」最坏 ≤15min 生效;前台打开 App 时由
+ * 任务中心 SSE 即时触发,不必等这个周期。
+ *  - paused  → 取消在跑的备份 unique work(下次 run 开始也会因 paused 跳过)
+ *  - resume / retry → runNow() 立即续跑
+ */
+object BackupCommandScheduler {
+    private const val WORK = "backup_command_periodic"
+    private const val SP = "linnas_backup_cmd"
+    private const val K_LAST_AT = "last_control_at"
+
+    private fun sp(ctx: Context) = ctx.getSharedPreferences(SP, Context.MODE_PRIVATE)
+
+    /** 上次已处理的指令时间,避免重复执行同一条粘滞指令。 */
+    fun lastHandledAt(ctx: Context): Long = sp(ctx).getLong(K_LAST_AT, 0L)
+    fun setLastHandledAt(ctx: Context, v: Long) = sp(ctx).edit().putLong(K_LAST_AT, v).apply()
+
+    fun schedule(ctx: Context) {
+        val req = PeriodicWorkRequestBuilder<BackupCommandWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(
+                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(),
+            )
+            .build()
+        WorkManager.getInstance(ctx)
+            .enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, req)
+    }
+
+    fun cancel(ctx: Context) {
+        WorkManager.getInstance(ctx).cancelUniqueWork(WORK)
+    }
+}
+
+/** 周期拉取远程控制指令并执行(暂停 / 续跑)。 */
+class BackupCommandWorker(appContext: Context, params: WorkerParameters) : Worker(appContext, params) {
+    override fun doWork(): Result {
+        val ctx = applicationContext
+        Prefs.init(ctx)
+        if (ServerConfig.baseUrl.isBlank()) return Result.success()
+
+        val client = LinNasProClient()
+        val cmd = runCatching { client.backupCommand() }.getOrNull() ?: return Result.success()
+        // 已处理过这条指令(按 controlAt 去重),跳过。
+        if (cmd.controlAt <= BackupCommandScheduler.lastHandledAt(ctx)) return Result.success()
+        BackupCommandScheduler.setLastHandledAt(ctx, cmd.controlAt)
+
+        when (cmd.control) {
+            "paused" -> PhotoBackupScheduler.cancel(ctx)
+            "resume", "retry" -> PhotoBackupScheduler.runNow(ctx)
+        }
+        return Result.success()
+    }
+}
+
 /** 扫描 MediaStore 中新增的照片/视频并上传。 */
 class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(appContext, params) {
 
@@ -136,6 +190,15 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
         }
 
         val client = LinNasProClient()
+
+        // 先拉远程控制指令:被其他设备暂停时本次不跑(任务中心已投影为 paused),
+        // 避免「Web 点暂停 → Android 仍整轮扫描上传」。
+        val cmd = runCatching { client.backupCommand() }.getOrNull()
+        if (cmd != null && cmd.control == "paused") {
+            BackupConfig.setLastResult(ctx, "已暂停(其他设备控制)")
+            return Result.success()
+        }
+
         var dir = BackupConfig.normalizeDir(BackupConfig.targetDir(ctx))
 
         // 先从服务端恢复备份偏好:重装/清数据后目录不再退回默认,指纹也不会丢。
@@ -166,7 +229,7 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
         val items = queryNewMedia(ctx, lastTs, limit)
         if (items.isEmpty()) {
             BackupConfig.setLastResult(ctx, "无新增照片/视频")
-            reportBackup(ctx, client, dir, 0, 0, 0)
+            reportBackup(ctx, client, dir, 0, 0, 0, state = "done", total = 0)
             return Result.success()
         }
 
@@ -192,12 +255,26 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
         var uploaded = 0
         var skipped = 0
         var failed = 0
+        val total = items.size
         val newKeys = mutableListOf<String>()
+        var sinceCheck = 0
+        var pausedRemote = false
         for (item in items) {
             // 已备份过的直接跳过,不重复上传
             if (BackupConfig.isUploaded(ctx, item.key)) {
                 lastTs = maxOf(lastTs, item.dateAdded)
                 continue
+            }
+            // 每 ~10 张拉一次远程控制指令:Web 点暂停后 ≤10 张内停(不删已传,续跑不重传)。
+            if (++sinceCheck >= 10) {
+                sinceCheck = 0
+                val c = runCatching { client.backupCommand() }.getOrNull()
+                if (c != null && c.control == "paused") {
+                    pausedRemote = true
+                    break
+                }
+                // 运行中增量进度上报(投影为 photo_backup 任务,Web 实时可见)。
+                reportBackup(ctx, client, dir, uploaded, skipped, failed, state = "running", total = total)
             }
             try {
                 // 有些 provider 的 SIZE 为空/0,用文件描述符补一个准确大小
@@ -238,7 +315,7 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                     ctx,
                     "已暂停(其他设备控制),本次已上传 %d 张,跳过 %d 张".format(uploaded, skipped),
                 )
-                reportBackup(ctx, client, dir, uploaded, skipped, failed)
+                reportBackup(ctx, client, dir, uploaded, skipped, failed, state = "paused", total = total)
                 return Result.success()
             } catch (e: Exception) {
                 failed++
@@ -249,6 +326,15 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
         if (uploaded > 0) BackupConfig.addUploaded(ctx, uploaded)
         // 新指纹与游标回写服务端,重装 App 后可直接续跑。
         runCatching { client.backupSave(addKeys = newKeys, lastTs = lastTs) }
+        if (pausedRemote) {
+            // 循环内检测到远程暂停:已传的逐条前移保留,本次不计失败,置 paused 终态。
+            BackupConfig.setLastResult(
+                ctx,
+                "已暂停(其他设备控制),本次已上传 %d 张,跳过 %d 张".format(uploaded, skipped),
+            )
+            reportBackup(ctx, client, dir, uploaded, skipped, failed, state = "paused", total = total)
+            return Result.success()
+        }
         BackupConfig.setLastResult(
             ctx,
             "本次上传 %d 张,跳过 %d 张,失败 %d 张,已记录 %d 个文件(%s)".format(
@@ -257,7 +343,7 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                     .format(java.util.Date())
             )
         )
-        reportBackup(ctx, client, dir, uploaded, skipped, failed)
+        reportBackup(ctx, client, dir, uploaded, skipped, failed, state = if (failed > 0) "failed" else "done", total = total)
         return if (failed > 0) Result.retry() else Result.success()
     }
 
@@ -269,6 +355,8 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
         uploaded: Int,
         skipped: Int,
         failed: Int,
+        state: String = "",
+        total: Int = 0,
     ) {
         runCatching {
             client.backupReport(
@@ -281,6 +369,8 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                 failed = failed,
                 keys = BackupConfig.uploadedKeyCount(ctx),
                 lastTs = BackupConfig.lastTs(ctx),
+                state = state,
+                total = total,
             )
         }
     }
