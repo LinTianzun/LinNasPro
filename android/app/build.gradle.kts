@@ -4,6 +4,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.devtools.ksp")
 }
 
 // release 签名：优先环境变量（CI secret），其次 android/keystore.properties（本地，已忽略）。
@@ -110,6 +111,10 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     // 分享链接二维码生成(M7)
     implementation("com.google.zxing:core:3.5.3")
+    // Phase C2:Room 本地数据库(KSP 注解处理;跨端持久化收藏/播放进度/离线/传输)
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")

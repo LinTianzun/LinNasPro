@@ -1,16 +1,20 @@
 package com.linnaspro.app
 
 import android.content.Context
-import org.json.JSONObject
+import com.linnaspro.app.data.AppDatabase
+import com.linnaspro.app.data.OfflineEntity
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.security.MessageDigest
 
 /**
  * 离线缓存登记表:把服务器上的文件下载到本机,按 vpath 记录进度与状态。
- * 数据存 SharedPreferences("linnas_offline"),文件存 getExternalFilesDir("offline")。
+ * 数据存 Room(offline 表),文件存 getExternalFilesDir("offline")。
+ *
+ * Phase C2:存储从 SharedPreferences("linnas_offline")迁到 Room;文件逻辑(dir/localFile/
+ * fileFor/partFor/fileName/stableId)不变。
  */
 object OfflineStore {
-    private const val PREF = "linnas_offline"
     private val lock = Any()
 
     const val ST_DOWNLOADING = "downloading"
@@ -67,36 +71,30 @@ object OfflineStore {
             .digest(value.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
-    private fun sp(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+    private fun dao(ctx: Context) = AppDatabase.get(ctx).offlineDao()
+
+    private fun toEntity(item: Item) = OfflineEntity(
+        vpath = item.vpath, name = item.name, size = item.size, bytes = item.bytes,
+        status = item.status, msg = item.msg, taskId = item.taskId,
+        speedBps = item.speedBps, savedUri = item.savedUri,
+    )
+
+    private fun toItem(e: OfflineEntity) = Item(
+        vpath = e.vpath, name = e.name, size = e.size, bytes = e.bytes,
+        status = e.status, msg = e.msg, taskId = e.taskId,
+        speedBps = e.speedBps, savedUri = e.savedUri,
+    )
 
     fun put(ctx: Context, item: Item) {
-        synchronized(lock) {
-            putUnlocked(ctx, item)
-        }
+        synchronized(lock) { runBlocking { dao(ctx).upsert(toEntity(item)) } }
     }
 
     fun putDurable(ctx: Context, item: Item): Boolean =
         synchronized(lock) {
-            sp(ctx).edit().putString(item.vpath, encode(item)).commit()
+            // Room 写入本身即同步落盘(事务提交即持久),无需 commit 区分。
+            runBlocking { dao(ctx).upsert(toEntity(item)) }
+            true
         }
-
-    private fun putUnlocked(ctx: Context, item: Item) {
-        sp(ctx).edit().putString(item.vpath, encode(item)).apply()
-    }
-
-    private fun encode(item: Item): String {
-        val o = JSONObject()
-            .put("vpath", item.vpath)
-            .put("name", item.name)
-            .put("size", item.size)
-            .put("bytes", item.bytes)
-            .put("status", item.status)
-            .put("msg", item.msg)
-            .put("taskId", item.taskId)
-            .put("speedBps", item.speedBps)
-            .put("savedUri", item.savedUri)
-        return o.toString()
-    }
 
     fun updateIfStatus(
         ctx: Context,
@@ -105,73 +103,33 @@ object OfflineStore {
         expectedTaskId: String? = null,
     ): Boolean =
         synchronized(lock) {
-            val current = getUnlocked(ctx, item.vpath) ?: return@synchronized false
+            val current = runBlocking { dao(ctx).get(item.vpath) } ?: return@synchronized false
             if (current.status != expectedStatus) return@synchronized false
             if (expectedTaskId != null && current.taskId != expectedTaskId) return@synchronized false
-            putUnlocked(ctx, item)
+            runBlocking { dao(ctx).upsert(toEntity(item)) }
             true
         }
 
     fun isStatus(ctx: Context, vpath: String, status: String): Boolean =
-        synchronized(lock) { getUnlocked(ctx, vpath)?.status == status }
+        synchronized(lock) { runBlocking { dao(ctx).get(vpath) }?.status == status }
 
-    fun get(ctx: Context, vpath: String): Item? {
-        synchronized(lock) {
-            return getUnlocked(ctx, vpath)
-        }
-    }
-
-    private fun getUnlocked(ctx: Context, vpath: String): Item? {
-        val raw = sp(ctx).getString(vpath, null) ?: return null
-        return try {
-            val o = JSONObject(raw)
-            Item(
-                vpath = o.optString("vpath", vpath),
-                name = o.optString("name", vpath.substringAfterLast('/')),
-                size = o.optLong("size", 0),
-                bytes = o.optLong("bytes", 0),
-                status = o.optString("status", ST_FAILED),
-                msg = o.optString("msg", ""),
-                taskId = o.optString("taskId", ""),
-                speedBps = o.optLong("speedBps"),
-                savedUri = o.optString("savedUri", ""),
-            )
-        } catch (_: Exception) {
-            null
-        }
-    }
+    fun get(ctx: Context, vpath: String): Item? =
+        synchronized(lock) { runBlocking { dao(ctx).get(vpath) }?.let(::toItem) }
 
     fun all(ctx: Context): List<Item> =
-        sp(ctx).all.values.mapNotNull { v ->
-            try {
-                val o = JSONObject(v as String)
-                Item(
-                    vpath = o.optString("vpath"),
-                    name = o.optString("name"),
-                    size = o.optLong("size", 0),
-                    bytes = o.optLong("bytes", 0),
-                    status = o.optString("status", ST_FAILED),
-                    msg = o.optString("msg", ""),
-                    taskId = o.optString("taskId", ""),
-                    speedBps = o.optLong("speedBps"),
-                    savedUri = o.optString("savedUri", ""),
-                )
-            } catch (_: Exception) {
-                null
-            }
-        }.sortedBy { it.name }
+        runBlocking { dao(ctx).all() }.map(::toItem).sortedBy { it.name }
 
     /** 删除记录与文件。 */
     fun remove(ctx: Context, vpath: String) {
         synchronized(lock) {
-            sp(ctx).edit().remove(vpath).apply()
+            runBlocking { dao(ctx).delete(vpath) }
             fileFor(ctx, vpath).delete()
             partFor(ctx, vpath).delete()
         }
     }
 
     /** 清理所有记录(不动已下载文件之外的其它数据)。 */
-    fun clearAll(ctx: Context) = synchronized(lock) { sp(ctx).edit().clear().apply() }
+    fun clearAll(ctx: Context) = synchronized(lock) { runBlocking { dao(ctx).clearAll() } }
 
-    fun totalBytes(ctx: Context): Long = all(ctx).sumOf { it.bytes }
+    fun totalBytes(ctx: Context): Long = runBlocking { dao(ctx).totalBytes() }
 }

@@ -1,12 +1,16 @@
 package com.linnaspro.app
 
 import android.content.Context
-import org.json.JSONObject
+import com.linnaspro.app.data.AppDatabase
+import com.linnaspro.app.data.TransferEntity
+import kotlinx.coroutines.runBlocking
 
 /**
  * 统一传输中心:记录「下载 / 打包下载」任务的进度与结果。
  * 与离线缓存(OfflineStore)、上传(UploadService)一起构成传输页三个区。
- * 数据存 SharedPreferences("linnas_transfer"),每条任务一个 key(任务 id)。
+ * 数据存 Room(transfer 表),每条任务一个主键(任务 id)。
+ *
+ * Phase C2:存储从 SharedPreferences("linnas_transfer")迁到 Room。
  */
 object TransferStore {
     const val ST_QUEUED = "queued"
@@ -48,58 +52,40 @@ object TransferStore {
             }
     }
 
-    private const val PREF = "linnas_transfer"
     private val lock = Any()
-    private fun sp(ctx: Context) = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+
+    private fun dao(ctx: Context) = AppDatabase.get(ctx).transferDao()
+
+    private fun toEntity(i: Item) = TransferEntity(
+        id = i.id, title = i.title, url = i.url, fileName = i.fileName, kind = i.kind,
+        treeUri = i.treeUri, total = i.total, done = i.done, state = i.state, error = i.error,
+        localUri = i.localUri, mime = i.mime, createdAt = i.createdAt,
+        speedBps = i.speedBps, updatedAt = i.updatedAt,
+    )
+
+    private fun toItem(e: TransferEntity) = Item(
+        id = e.id, title = e.title, url = e.url, fileName = e.fileName, kind = e.kind,
+        treeUri = e.treeUri, total = e.total, done = e.done, state = e.state, error = e.error,
+        localUri = e.localUri, mime = e.mime, createdAt = e.createdAt,
+        speedBps = e.speedBps, updatedAt = e.updatedAt,
+    )
 
     fun put(ctx: Context, item: Item) {
-        synchronized(lock) { sp(ctx).edit().putString(item.id, encode(item)).apply() }
+        synchronized(lock) { runBlocking { dao(ctx).upsert(toEntity(item)) } }
     }
 
-    fun get(ctx: Context, id: String): Item? = synchronized(lock) {
-        sp(ctx).getString(id, null)?.let { decode(it) }
-    }
+    fun get(ctx: Context, id: String): Item? =
+        synchronized(lock) { runBlocking { dao(ctx).get(id) }?.let(::toItem) }
 
     fun remove(ctx: Context, id: String) {
-        synchronized(lock) { sp(ctx).edit().remove(id).apply() }
+        synchronized(lock) { runBlocking { dao(ctx).delete(id) } }
     }
 
-    fun all(ctx: Context): List<Item> = synchronized(lock) {
-        sp(ctx).all.values.mapNotNull { (it as? String)?.let(::decode) }
-            .sortedByDescending { it.createdAt }
-    }
+    fun all(ctx: Context): List<Item> =
+        runBlocking { dao(ctx).all() }.map(::toItem).sortedByDescending { it.createdAt }
 
     /** 清掉已完成 / 已取消 / 已失败 的记录。 */
     fun clearFinished(ctx: Context) {
-        synchronized(lock) {
-            val e = sp(ctx).edit()
-            for ((k, v) in sp(ctx).all) {
-                val st = (v as? String)?.let(::decode)?.state
-                if (st == ST_DONE || st == ST_CANCELLED || st == ST_FAILED) e.remove(k)
-            }
-            e.apply()
-        }
-    }
-
-    private fun encode(i: Item): String = JSONObject()
-        .put("id", i.id).put("title", i.title).put("url", i.url).put("fileName", i.fileName)
-        .put("kind", i.kind).put("treeUri", i.treeUri).put("total", i.total).put("done", i.done)
-        .put("state", i.state).put("error", i.error).put("localUri", i.localUri)
-        .put("mime", i.mime).put("createdAt", i.createdAt)
-        .put("speedBps", i.speedBps).put("updatedAt", i.updatedAt).toString()
-
-    private fun decode(s: String): Item? = try {
-        val o = JSONObject(s)
-        Item(
-            id = o.optString("id"), title = o.optString("title"), url = o.optString("url"),
-            fileName = o.optString("fileName"), kind = o.optString("kind", KIND_DOWNLOAD),
-            treeUri = o.optString("treeUri"), total = o.optLong("total"), done = o.optLong("done"),
-            state = o.optString("state", ST_FAILED), error = o.optString("error"),
-            localUri = o.optString("localUri"), mime = o.optString("mime"),
-            createdAt = o.optLong("createdAt"),
-            speedBps = o.optLong("speedBps"), updatedAt = o.optLong("updatedAt"),
-        )
-    } catch (_: Exception) {
-        null
+        synchronized(lock) { runBlocking { dao(ctx).clearFinished() } }
     }
 }

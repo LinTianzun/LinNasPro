@@ -5,7 +5,7 @@
 
 ## 0. 一句话结论
 
-三阶段原计划只走完一半：**纯逻辑状态机已抽出（Phase A 的 A1~A2d）、Compose 地基与六主题映射已落地（Phase B1）、Tab 状态与 ViewModel 已接入（A3a）**，并已按 Tab 拆出媒体 / 传输 / 设置 / 文件四个控制器（A3b 完成），剩 Phase C 未做。**2026-12-01 复核：1.8.31–1.8.46 交付正文搜索、合集、对话空间、保险箱批量等产品功能，本次完成 A3c（ViewBinding + 轮询收敛，`MainActivity` 1781 → 625 行）与 B2（SessionsActivity Compose 试点），A3 与 B 全部收官**——下一步是 Phase C（可选，按需）：Player Compose / Room / Hilt。
+三阶段原计划只走完一半：**纯逻辑状态机已抽出（Phase A 的 A1~A2d）、Compose 地基与六主题映射已落地（Phase B1）、Tab 状态与 ViewModel 已接入（A3a）**，并已按 Tab 拆出媒体 / 传输 / 设置 / 文件四个控制器（A3b 完成）。**2026-12-01 复核：1.8.31–1.8.47 交付正文搜索、合集、对话空间、保险箱批量等产品功能，本次完成 A3c（ViewBinding + 轮询收敛，`MainActivity` 1781 → 625 行）、B2（SessionsActivity Compose 试点）与 C2（Room 化收藏/播放进度/离线/传输四类集合存储），A3、B 与 C2 收官**——下一步是 C1（Player Compose，最硬，建议最后）与 C3（Hilt，配合 Room 的 Repository 注入）。
 
 ## 1. 现状盘点（对照原计划）
 
@@ -16,7 +16,7 @@
 | **A3 按 4 Tab 拆 MainActivity（TabController + ViewModel/StateFlow）** | ✅ 完成（A3a ✅ / A3b ✅ / A3c ✅） | A3a：`domain/TabState.kt` + `ui/MainViewModel.kt` + `TabStateTest`（10 例）；A3b：`ui/tabs/{TabHost,MediaTabController,TransferTabController,SettingsTabController,FileTabController}.kt` 共 ~2900 行搬出；A3c：ViewBinding + 轮询收敛，`MainActivity.kt` **671 → 625 行** |
 | B1 Compose BOM + 六主题映射 + 试点 | ✅ 完成 | `compose/LinNasComposeTheme.kt`（显式表）、`LinNasTheme.kt`（运行时解析 XML 属性）、`WolActivity`（B1）+ `SessionsActivity`（B2）两个 Compose 页 |
 | **B2 SessionsActivity 试点 / B3 新页面一律 Compose** | ✅ 完成（B2 ✅ / B3 规则已定） | `WolActivity`（B1）+ `SessionsActivity`（B2）两个 Compose 试点；B3 规则见下文 |
-| C1 Player Compose 化 / C2 Room / C3 Hilt | ❌ 未开始 | 无 Room / DataStore 依赖；本地存储为 20+ 处散落的 `SharedPreferences` |
+| C1 Player Compose 化 / C2 Room / C3 Hilt | 🚧 进行中（C2 ✅） | C2：Room 2.6.1 + KSP，`data/AppDatabase.kt`（6 实体/6 DAO，`linnas_room.db`），收藏/播放进度/离线缓存/传输任务四类集合存储从 SharedPreferences 迁入；C1/C3 未做 |
 
 代码规模（Kotlin 源文件，按行数）：
 
@@ -40,7 +40,7 @@
   A3b 4 个 TabController(4/4)    B3 新页面一律 Compose          C2 20+ 处 SharedPreferences → Room
   A3c 视图绑定与轮询收敛         沉淀 Compose 组件库             C3 Hilt 注入仓库层
   目标 < 800 行 ✅              旧页面只修不改、不回退           按需，不必一次做完
-  B2 SessionsActivity 试点 ✅
+  B2 SessionsActivity 试点 ✅     C2 Room 化四类集合存储 ✅
 ```
 
 ### 波次 1：走完 Phase A —— 拆 MainActivity（最高优先，风险最高）
@@ -72,7 +72,7 @@
 ### 波次 3：Phase C —— 基础设施升级（可选，按需）
 
 - **C1 PlayerActivity Compose 化**：1809 行，最硬一块——ExoPlayer 桥接、手势、倍速 / 字幕 / 选集 / PiP、睡眠定时，建议最后做且保留原 PlayerView 作为兼容层。
-- **C2 Room 化本地存储**：把收藏、播放进度、离线缓存、主题、会话等 20+ 处 `SharedPreferences` 收敛到 Room；与跨端契约（续播策略）联动。
+- **C2 Room 化本地存储** —— ✅ 完成：收藏、播放进度、离线缓存、传输任务四类集合存储从 SharedPreferences 迁入 Room（`androidx.room:room-runtime/room-ktx:2.6.1` + `room-compiler` 经 KSP）；`data/AppDatabase.kt`（version=1，`linnas_room.db`，6 实体 / 6 DAO：Playback / Offline / Transfer / Favorite / Recent / Search）。`PlaybackStore` / `OfflineStore` / `TransferStore` / `FavoritesStore` 公开 API 全部不变（save / position / remainingMin / clear / put / get / remove / all / favorites / isFavorite / toggleFavorite / recents / touchRecent / clearRecents / searchHistory / addSearch / clearSearch），内部改 `runBlocking { dao.x() }`；单值 UI 偏好（`ThemeStore` / `UiPrefs` / `PlayerActivity` player_* / `LinNasClient` 会话 / `BiometricGate` / `PhotoBackup`）保留 SharedPreferences（惯用、迁移性价比低）。续播策略仍走 `PlaybackProgressPolicy`（跨端契约不动）。`FavoritesStore.scopeKeys` → `scopeOf(vault)`（"normal"/"vault"）。
 - **C3 Hilt 注入**：仓库层 / ViewModel 依赖注入，配合 Room 的 Repository 注入。
 - **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
 
@@ -95,7 +95,7 @@
 |---|---|---|---|
 | 波次 1 | A3a → A3b → A3c | MainActivity 拆分完成、可测 | 本规划文档 |
 | 波次 2 | B2 → B3 | 2 个 Compose 试点页（Wol + Sessions）+ 组件库 | 波次 1 完成 |
-| 波次 3 | C1 → C2 → C3 | 播放器 Compose + 存储/注入升级 | 明确长期维护需求 |
+| 波次 3 | C1 → C2 → C3 | 播放器 Compose + 存储/注入升级（C2 ✅，C1/C3 按需） | 明确长期维护需求 |
 
 每波以 `LINNASPRO_DATA` + 独立端口起副实例验证（`LINNAS_NO_AUTOSTART=1` 避免影响正在运行的 52780 正式实例）。
 
