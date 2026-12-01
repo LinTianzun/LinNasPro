@@ -122,6 +122,14 @@ describe('tasks store 控制操作', () => {
     expect(removeTask).toHaveBeenCalledWith('d1')
   })
 
+  it('resume 转发到 resumeTask(暂停/失败任务恢复)', async () => {
+    currentTasks = [mkTask('u1', 'upload', 'paused')]
+    const store = useTaskStore()
+    await store.load()
+    await store.resume('u1')
+    expect(resumeTask).toHaveBeenCalledWith('u1')
+  })
+
   it('clearFinished 只移除终端态任务', async () => {
     currentTasks = [
       mkTask('u1', 'upload', 'running'),

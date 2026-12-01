@@ -5,9 +5,12 @@ import { localDeviceId, localDeviceName } from '@/lib/device'
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  /** 服务端机器可读错误码(如 upload_paused),供客户端触发专门流程。 */
+  code?: string
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.status = status
+    this.code = code
     this.name = 'ApiError'
   }
 }
@@ -106,11 +109,13 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   }
 
   if (!res.ok) {
+    const obj = data && typeof data === 'object' ? (data as Record<string, unknown>) : null
     const msg =
-      data && typeof data === 'object' && 'error' in data && typeof (data as { error: unknown }).error === 'string'
-        ? (data as { error: string }).error
+      obj && typeof obj.error === 'string'
+        ? obj.error
         : `请求失败(HTTP ${res.status})`
-    throw new ApiError(res.status, msg)
+    const code = obj && typeof obj.code === 'string' ? obj.code : undefined
+    throw new ApiError(res.status, msg, code)
   }
   return data as T
 }

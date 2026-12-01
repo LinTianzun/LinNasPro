@@ -2,6 +2,7 @@
 // 5MiB 分块、3 并发、暂停/恢复、失败只重传该块、指数退避、409 偏移纠正(向服务端对齐)。
 // 引擎与 UI 解耦,只通过 onChange 回调通知(节流)。
 import * as up from '@/api/modules/upload'
+import { pauseTask, resumeTask } from '@/api/modules/tasks'
 import { SpeedMeter } from './speedmeter'
 
 export type UploadStatus = 'pending' | 'uploading' | 'paused' | 'done' | 'error' | 'canceled'
@@ -24,6 +25,8 @@ interface InternalTask {
   name: string
   size: number
   uploadId: string
+  /** 统一任务中心里的任务 ID(init 返回),用于跨端状态同步;Space 附件上传为空。 */
+  taskId?: string
   received: number
   status: UploadStatus
   speed: number
@@ -113,6 +116,8 @@ export class UploadEngine {
     t.abort?.abort()
     t.status = 'paused'
     t.speed = 0
+    // 同步到服务端任务中心(置位 session.Paused),让其他设备看到 paused。
+    if (t.taskId) void pauseTask(t.taskId).catch(() => {})
     this.notify()
     void this.pump()
   }
@@ -123,6 +128,8 @@ export class UploadEngine {
     t.status = 'pending'
     t.error = undefined
     t.retries = 0
+    // 清除服务端 Paused 门控,否则下一块会被 409 upload_paused 挡回。
+    if (t.taskId) void resumeTask(t.taskId).catch(() => {})
     this.notify()
     void this.pump()
   }
@@ -133,7 +140,7 @@ export class UploadEngine {
     t.abort?.abort()
     t.status = 'canceled'
     t.speed = 0
-    // 服务端清理 .part(尽力而为)
+    // 服务端清理 .part(abort handler 会把任务置 canceled,中心随之更新)
     if (t.uploadId) void up.uploadAbort(t.uploadId).catch(() => {})
     this.notify()
     void this.pump()
@@ -174,6 +181,7 @@ export class UploadEngine {
         const init = await up.uploadInit(t.dir, t.name, t.size)
         t.uploadId = init.uploadId
         t.received = init.received
+        t.taskId = init.taskId
         if (t.size > 0 && t.received > t.size) {
           throw new Error('服务端已有临时文件超过本次声明大小')
         }
@@ -211,11 +219,28 @@ export class UploadEngine {
     }
   }
 
-  /** 分块失败处理:暂停/取消直接返回;409 偏移不匹配向服务端对齐后重试;其余指数退避重试。 */
+  /** 分块失败处理:暂停/取消直接返回;409 upload_paused 视为远程暂停;404 视为远程取消;
+   *  409 偏移不匹配向服务端对齐后重试;其余指数退避重试。 */
   private async handleChunkError(t: InternalTask, e: unknown): Promise<void> {
     if (e instanceof DOMException && e.name === 'AbortError') return // pause/cancel 已改状态
     if (t.status !== 'uploading') return
-    const err = e as { status?: number; message?: string }
+    const err = e as { status?: number; message?: string; code?: string }
+    // 远程暂停(任务中心置位 session.Paused):服务端返回 409 + code=upload_paused。
+    // 识别为暂停而非失败,保留进度,等 resume 后从 offset 续传。
+    if (err.status === 409 && err.code === 'upload_paused') {
+      t.status = 'paused'
+      t.speed = 0
+      this.notify()
+      return
+    }
+    // 远程取消 / 会话被回收:服务端已删 .part,本端无法续传,按取消处理。
+    if (err.status === 404) {
+      t.status = 'canceled'
+      t.speed = 0
+      t.error = '已在其他设备取消或会话已过期'
+      this.notify()
+      return
+    }
     if (err.status === 409) {
       // 服务端 Received 与本地不一致(断点续传/并发错乱):以服务端为准
       try {

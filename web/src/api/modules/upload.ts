@@ -5,6 +5,8 @@ export interface UploadInitResult {
   uploadId: string
   received: number
   chunkSize: number
+  /** 统一任务中心里的任务 ID(库上传有,Space 附件上传为空)。 */
+  taskId?: string
 }
 
 export interface UploadStatus {
