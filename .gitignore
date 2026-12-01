@@ -70,6 +70,12 @@ android/build_tmp_compile.log
 # ===== ZCode 会话本地目录 =====
 .zcode/
 
-# ===== AI 工作目录（记忆 / 会话数据，不入库）=====
+# ===== AI 工作目录（记忆 / 会话数据,不入库）=====
 .workbuddy-ai/
 .trae/
+
+# ===== Playwright E2E 运行产物 =====
+web/test-results/
+web/playwright-report/
+web/e2e-diag.png
+web/test-debug.png

@@ -80,6 +80,11 @@ jobs:
       - name: Unit tests (Vitest)
         working-directory: web
         run: npm run test
+      - name: E2E (Playwright)
+        working-directory: web
+        run: |
+          npx playwright install chromium --with-deps
+          PLAYWRIGHT_BASE_URL=http://127.0.0.1:5173/ui/ npx playwright test
       - name: Type check + build (vue-tsc + Vite)
         working-directory: web
         run: npm run build
