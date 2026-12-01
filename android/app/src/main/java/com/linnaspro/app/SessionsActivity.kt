@@ -41,6 +41,10 @@ import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.compose.LinNasColors
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.compose.ConfirmDialog
+import com.linnaspro.app.ui.compose.EmptyState
+import com.linnaspro.app.ui.compose.ScreenTopBar
+import com.linnaspro.app.ui.compose.SectionHeader
 import com.linnaspro.app.data.NasRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -153,41 +157,29 @@ private fun SessionsScreen(
     Surface(color = lin.ink, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             // 顶栏(对应旧 PageHeader)
-            Row(
-                modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onBack) { Text("返回", color = lin.primary, fontSize = 13.sp) }
-                Text(
-                    "会话管理",
-                    modifier = Modifier.weight(1f),
-                    color = lin.text,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                TextButton(onClick = onChangePassword) { Text("改密码", color = lin.primary, fontSize = 13.sp) }
-                TextButton(onClick = onRefresh) { Text("刷新", color = lin.primary, fontSize = 13.sp) }
-            }
-            HorizontalDivider(color = lin.outline, modifier = Modifier.padding(horizontal = 16.dp))
+            ScreenTopBar(
+                "会话管理", onBack,
+                actions = listOf("改密码" to onChangePassword, "刷新" to onRefresh),
+            )
 
             when {
                 loading && sessions.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     CircularProgressIndicator(color = lin.primary)
                 }
-                error != null && sessions.isEmpty() -> EmptyState("读取失败", error!!, lin)
-                sessions.isEmpty() -> EmptyState("没有活跃会话", "当前没有设备登录到服务器", lin)
+                error != null && sessions.isEmpty() -> EmptyState("读取失败", error!!)
+                sessions.isEmpty() -> EmptyState("没有活跃会话", "当前没有设备登录到服务器")
                 else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                     val current = sessions.filter { it.current }
                     val others = sessions.filter { !it.current }
                     if (current.isNotEmpty()) {
-                        item { SectionHeader("当前会话", lin) }
+                        item { SectionHeader("当前会话") }
                         items(current, key = { it.id }) { s ->
                             SessionRow(s, lin, onClick = { onClick(s) })
                             HorizontalDivider(color = lin.outline)
                         }
                     }
                     if (others.isNotEmpty()) {
-                        item { SectionHeader("其他会话", lin) }
+                        item { SectionHeader("其他会话") }
                         items(others, key = { it.id }) { s ->
                             SessionRow(s, lin, onClick = { onClick(s) })
                             HorizontalDivider(color = lin.outline)
@@ -242,30 +234,6 @@ private fun SessionRow(s: SessionInfo, lin: LinNasColors, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SectionHeader(text: String, lin: LinNasColors) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) {
-        Box(Modifier.size(8.dp).background(lin.primary, CircleShape))
-        Spacer(Modifier.width(6.dp))
-        Text(text, color = lin.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun EmptyState(title: String, hint: String, lin: LinNasColors) {
-    Box(Modifier.fillMaxSize(), Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                Modifier.size(88.dp).background(Color.Transparent, CircleShape)
-                    .background(lin.surfaceHigh, CircleShape),
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(title, color = lin.text, fontSize = 15.sp)
-            Text(hint, color = lin.textDim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 32.dp))
-        }
-    }
-}
-
-@Composable
 private fun ChangePasswordDialog(onToast: (String) -> Unit, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
     var old by mutableStateOf("")
     var new by mutableStateOf("")
@@ -292,28 +260,6 @@ private fun ChangePasswordDialog(onToast: (String) -> Unit, onDismiss: () -> Uni
                 }
                 onSave(old, new)
             }) { Text("保存") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
-}
-
-@Composable
-private fun ConfirmDialog(
-    title: String,
-    text: String,
-    confirmText: String,
-    destructive: Boolean = false,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(confirmText, color = if (destructive) LocalLinNasColors.current.danger else LocalLinNasColors.current.primary)
-            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )

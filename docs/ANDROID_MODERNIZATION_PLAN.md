@@ -66,7 +66,7 @@
 ### 波次 2：Phase B 剩余 —— 扩 Compose 试点
 
 - **B2 SessionsActivity Compose 重写** —— ✅ 完成：第 2 个试点（原 ScreenScaffold + ScreenUi 实现整体重写，114 → 327 行），验证"列表（当前/其他会话分组）+ 吊销对话框 + 改密码对话框"这类中等复杂度页面；数据走 `NasRepository`，主题走 `LinNasTheme`（`LocalLinNasColors` 语义色），与原页面行为 1:1（顶栏「改密码 / 刷新」、分组「当前会话 / 其他会话」、行点按吊销、当前会话显示「本机」）。
-- **B3 规则与组件沉淀**：明确"新页面一律 Compose、旧页面只修不改不回退"；沉淀 Compose 组件库（按钮 / 卡片 / 列表行 / 对话框），与六主题 token 对齐。Compose 页面共用的 `SectionHeader` / `EmptyState` / `ConfirmDialog` 目前为 WolActivity 与 SessionsActivity 各自私有实现，后续沉淀为 `ui/compose/` 共享组件库时收敛。
+- **B3 规则与组件沉淀**：明确"新页面一律 Compose、旧页面只修不改不回退"；沉淀 Compose 组件库（按钮 / 卡片 / 列表行 / 对话框），与六主题 token 对齐。**组件库已落地（2026-12-01）**：新增 `ui/compose/LinNasComponents.kt`（package `com.linnaspro.app.ui.compose`），把 WolActivity 与 SessionsActivity 里逐字相同的私有 `SectionHeader` / `EmptyState` / `ConfirmDialog` 收敛为共享组件（颜色统一改读 `LocalLinNasColors`，去掉透传的 `lin` 参数），并把两处内联顶栏参数化为 `ScreenTopBar(title, onBack, actions)`；两 Activity 改用共享组件、删除各自私有副本，行为 1:1。`SectionHeader` / `EmptyState` / `ConfirmDialog` / `ScreenTopBar` 现为跨页复用入口，新页面优先复用。列表行（HostRow / SessionRow）实现差异较大、表单对话框（AddHostDialog / ChangePasswordDialog）字段与校验各异，保留各自实现。
 - **验收**：2 个 Compose 页主题跟随六主题无漂移；真机回归（Android 7 / 14）。
 
 ### 波次 3：Phase C —— 基础设施升级（可选，按需）
