@@ -1153,7 +1153,6 @@ onBeforeUnmount(() => {
         </div>
       </template>
       <span class="stv__spacer" />
-      <LnBtn variant="ghost" size="sm" icon="refresh" :loading="refreshing" aria-label="刷新当前数据" @click="refreshCurrent" />
       <LnBtn v-if="canExport" variant="ghost" size="sm" icon="download" @click="exportCsv">导出 CSV</LnBtn>
     </div>
 
@@ -1176,14 +1175,40 @@ onBeforeUnmount(() => {
             </p>
           </div>
         </div>
-        <!-- 系统运行时 -->
+        <!-- 刷新按钮:hero 右侧 -->
+        <LnBtn variant="ghost" size="sm" icon="refresh" :loading="refreshing" aria-label="刷新当前数据" @click="refreshCurrent" />
+        <!-- 系统运行时 6 宫格 -->
         <div class="stv__hero-rt" v-if="libOverview?.system">
-          <div class="stv__rt-item"><span class="stv__rt-num">{{ libOverview.system.numCpu }}</span><span class="stv__rt-label">CPU 核</span></div>
-          <div class="stv__rt-item"><span class="stv__rt-num">{{ libOverview.system.goroutine }}</span><span class="stv__rt-label">Goroutine</span></div>
-          <div class="stv__rt-item"><span class="stv__rt-num">{{ stvMemAlloc }}</span><span class="stv__rt-label">堆已用</span></div>
-          <div class="stv__rt-item"><span class="stv__rt-num">{{ stvMemHeap }}</span><span class="stv__rt-label">堆申请</span></div>
-          <div class="stv__rt-item"><span class="stv__rt-num">{{ stvSystemUptime }}</span><span class="stv__rt-label">运行时长</span></div>
-          <div class="stv__rt-item"><span class="stv__rt-num">{{ libOverview.uploads?.active ?? 0 }}</span><span class="stv__rt-label">活跃上传</span></div>
+          <div class="stv__rt-item">
+            <LnIcon name="cpu" :size="14" />
+            <span class="stv__rt-num">{{ libOverview.system.numCpu }}</span>
+            <span class="stv__rt-label">CPU 核</span>
+          </div>
+          <div class="stv__rt-item">
+            <LnIcon name="activity" :size="14" />
+            <span class="stv__rt-num">{{ libOverview.system.goroutine }}</span>
+            <span class="stv__rt-label">Goroutine</span>
+          </div>
+          <div class="stv__rt-item">
+            <LnIcon name="zap" :size="14" />
+            <span class="stv__rt-num">{{ stvMemAlloc }}</span>
+            <span class="stv__rt-label">堆已用</span>
+          </div>
+          <div class="stv__rt-item">
+            <LnIcon name="box" :size="14" />
+            <span class="stv__rt-num">{{ stvMemHeap }}</span>
+            <span class="stv__rt-label">堆申请</span>
+          </div>
+          <div class="stv__rt-item">
+            <LnIcon name="clock" :size="14" />
+            <span class="stv__rt-num">{{ stvSystemUptime }}</span>
+            <span class="stv__rt-label">运行时长</span>
+          </div>
+          <div class="stv__rt-item">
+            <LnIcon name="upload" :size="14" />
+            <span class="stv__rt-num">{{ libOverview.uploads?.active ?? 0 }}</span>
+            <span class="stv__rt-label">活跃上传</span>
+          </div>
         </div>
       </section>
 
@@ -1933,8 +1958,8 @@ onBeforeUnmount(() => {
 .stv__hero {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--sp-4);
   min-height: 168px;
   padding: var(--sp-5) var(--sp-6);
@@ -1996,39 +2021,48 @@ onBeforeUnmount(() => {
 .stv__hero-gauge-inner b { font-size: var(--fs-xl); font-weight: 750; font-variant-numeric: tabular-nums; }
 .stv__hero-gauge-inner small { font-size: var(--fs-xs); color: rgb(255 255 255 / 62%); }
 
-/* Hero 内系统运行时 6 宫格 */
+/* 刷新按钮:hero 右上角 */
+.stv__hero > .ln-btn,
+.stv__hero > .LnBtn { margin-left: auto; position: relative; z-index: 2; }
+
+/* Hero 内系统运行时:6 个紧凑小卡片 */
 .stv__hero-rt {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2px 12px;
-  flex: none;
-  padding: var(--sp-3) var(--sp-4);
-  border-radius: var(--radius-md);
-  background: rgb(255 255 255 / 8%);
-  backdrop-filter: blur(6px);
-  border: 1px solid rgb(255 255 255 / 14%);
+  gap: var(--sp-2);
+  width: 100%;
+  margin-top: var(--sp-1);
 }
 .stv__rt-item {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 4px 0;
-  min-width: 68px;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-md);
+  background: rgb(255 255 255 / 6%);
+  border: 1px solid rgb(255 255 255 / 10%);
+  color: #fff;
+  min-width: 0;
+}
+.stv__rt-item .ln-icon,
+.stv__rt-item > :first-child {
+  color: rgb(255 255 255 / 72%);
+  flex: none;
 }
 .stv__rt-num {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-base);
   font-weight: 600;
-  color: #fff;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
+  white-space: nowrap;
 }
 .stv__rt-label {
-  font-size: 10px;
-  color: rgb(255 255 255 / 60%);
+  font-size: 11px;
+  color: rgb(255 255 255 / 55%);
   white-space: nowrap;
+  margin-left: auto;
 }
 
 /* 概览统计 */
