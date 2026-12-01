@@ -65,6 +65,7 @@ var backupStateFiles = []string{
 	"playback.json",
 	"organize.json",
 	"organize/jobs.json",
+	"inbox.json",
 	"linnas.log",
 }
 

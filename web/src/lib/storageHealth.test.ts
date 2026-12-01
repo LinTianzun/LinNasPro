@@ -69,6 +69,18 @@ describe('libHealth', () => {
     expect(h.level).toBe('ok')
   })
 
+  it('离线库升级为警告', () => {
+    const h = libHealth({ ...base, offline: true })
+    expect(h.level).toBe('bad')
+    expect(h.reasons).toContain('路径不可访问')
+  })
+
+  it('只读库只提示原因、不升级级别', () => {
+    const h = libHealth({ ...base, readOnly: true })
+    expect(h.level).toBe('ok')
+    expect(h.reasons).toContain('只读')
+  })
+
   it('重复原因去重', () => {
     const h = libHealth({ ...base, usedPct: 95, alerts: [{ level: 'warning' }, { level: 'warn' }] })
     expect(h.reasons.filter((r) => r === '存在告警')).toHaveLength(1)

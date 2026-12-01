@@ -36,6 +36,11 @@ type overviewLib struct {
 	TotalMB int64  `json:"totalMB"`
 	Files   int64  `json:"files"`
 	Bytes   int64  `json:"bytes"`
+	// ReadOnly / Offline 供「库健康」显式展示;Offline 为 true 时容量字段为 0。
+	ReadOnly bool `json:"readOnly"`
+	Offline  bool `json:"offline"`
+	// MediaType 来自物理磁盘健康缓存(SSD / HDD / Unspecified),未知为空。
+	MediaType string `json:"mediaType,omitempty"`
 }
 
 // overviewTotals 是各存储库的合计。
@@ -156,23 +161,24 @@ func (s *Server) buildOverview(r *http.Request) overviewResp {
 	// 1) 索引:按库聚合文件数与字节(与存储空间分析同口径,只算 is_dir=0)。
 	byLib := s.overviewLibCounts()
 
-	// 2) 各库容量 + 索引计数(磁盘不可用的库跳过,不拖垮整个列表)。
+	// 2) 各库容量 + 索引计数。磁盘不可用的库仍列出并标记 offline,
+	//    让「库健康」能显式显示离线,而不是从列表里消失。
 	for _, lib := range s.cfg.Libraries {
+		c := byLib[lib.ID]
+		ol := overviewLib{
+			ID: lib.ID, Name: lib.Name, Path: lib.Path,
+			Files: c.files, Bytes: c.bytes,
+			ReadOnly: lib.ReadOnly, MediaType: s.mediaTypeForPath(lib.Path),
+		}
 		free, total, err := diskUsage(lib.Path)
 		if err != nil {
 			log.Printf("总览:读取库 %s 容量失败: %v", lib.Name, err)
-			continue
+			ol.Offline = true
+		} else {
+			ol.FreeMB = int64(free / 1e6)
+			ol.TotalMB = int64(total / 1e6)
 		}
-		c := byLib[lib.ID]
-		resp.Libs = append(resp.Libs, overviewLib{
-			ID:      lib.ID,
-			Name:    lib.Name,
-			Path:    lib.Path,
-			FreeMB:  int64(free / 1e6),
-			TotalMB: int64(total / 1e6),
-			Files:   c.files,
-			Bytes:   c.bytes,
-		})
+		resp.Libs = append(resp.Libs, ol)
 	}
 
 	// 3) 合计:容量与索引计数各自求和,已用百分比取整数。
@@ -325,6 +331,20 @@ func buildOverviewSystem(s *Server) *overviewSystem {
 	}
 }
 
+// mediaTypeForPath 从磁盘健康缓存里查库所在盘的介质类型;缓存未命中返回空。
+func (s *Server) mediaTypeForPath(path string) string {
+	drive := driveOfPath(path)
+	if drive == "" {
+		return ""
+	}
+	for _, d := range s.diskHealth.peek() {
+		if strings.EqualFold(strings.TrimSpace(d.Drive), drive) {
+			return d.MediaType
+		}
+	}
+	return ""
+}
+
 // diskHealthAlerts 把缓存中健康状态异常的磁盘转成 warn 告警;不会触发采集。
 func (s *Server) diskHealthAlerts() []overviewAlert {
 	var out []overviewAlert
@@ -434,6 +454,13 @@ func (s *Server) overviewKindCounts() overviewKinds {
 func buildOverviewAlerts(libs []overviewLib, index *overviewIndexState, now time.Time, refreshSeconds int, warnPct, critPct int) []overviewAlert {
 	alerts := []overviewAlert{}
 	for _, lib := range libs {
+		if lib.Offline {
+			alerts = append(alerts, overviewAlert{
+				ID: "lib:" + lib.ID + ":offline", LibID: lib.ID, Level: "warn",
+				Text: "「" + lib.Name + "」路径不可访问",
+			})
+			continue
+		}
 		if lib.TotalMB <= 0 {
 			continue // 容量未知,不做判断
 		}

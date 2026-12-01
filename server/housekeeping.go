@@ -48,6 +48,12 @@ func (s *Server) runHousekeeping() {
 			log.Printf("清理超时上传会话: %d 个", n)
 		}
 	}
+	// 清理已过期的上传收集箱及其待审核文件。
+	if s.inbox != nil {
+		if n := s.inbox.purgeExpired(time.Now()); n > 0 {
+			log.Printf("清理过期上传收集箱: %d 个", n)
+		}
+	}
 	// 清理对话空间孤立附件;设置保留期时即使尚未访问会话也打开数据库执行过期清理。
 	sp := s.space
 	if s.cfg.SpaceRetentionDays > 0 {

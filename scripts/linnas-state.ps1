@@ -13,6 +13,7 @@ $script:LinnasStateFiles = @(
     "playback.json",
     "organize.json",
     "organize/jobs.json",
+    "inbox.json",
     "index.db",
     "index.db-wal",
     "index.db-shm",

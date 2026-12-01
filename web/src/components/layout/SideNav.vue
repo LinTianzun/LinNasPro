@@ -106,6 +106,7 @@ const groups = computed<{ key: string; label?: string; items: NavItem[] }[]>(() 
     label: '分享与管理',
     items: [
       { to: '/shares', label: '分享链接', icon: 'link', show: !auth.isViewer },
+      { to: '/inbox', label: '上传收集箱', icon: 'upload', show: !auth.isViewer },
       { to: '/audit', label: '操作日志', icon: 'list', show: auth.isAdmin },
     ],
   },

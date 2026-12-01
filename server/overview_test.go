@@ -307,6 +307,20 @@ func TestBuildOverviewAlertsSpace(t *testing.T) {
 	}
 }
 
+// TestBuildOverviewAlertsOffline 覆盖离线存储库告警(即使容量为 0 也要提示)。
+func TestBuildOverviewAlertsOffline(t *testing.T) {
+	now := time.Now()
+	alerts := buildOverviewAlerts([]overviewLib{
+		{ID: "lib1", Name: "H盘", Offline: true},
+	}, &overviewIndexState{LastScan: now.Unix(), RefreshSeconds: 120}, now, 120, 10, 3)
+	if len(alerts) != 1 || alerts[0].Level != "warn" || alerts[0].Text != "「H盘」路径不可访问" {
+		t.Fatalf("离线库告警不正确: %#v", alerts)
+	}
+	if alerts[0].ID != "lib:lib1:offline" {
+		t.Errorf("离线库告警 ID 不正确: %q", alerts[0].ID)
+	}
+}
+
 // TestBuildOverviewAlertsIndex 纯函数:索引未启用 / 久未更新。
 func TestBuildOverviewAlertsIndex(t *testing.T) {
 	now := time.Now()

@@ -38,11 +38,23 @@ export function libHealth(input: {
   alerts?: LibAlertRef[]
   disks?: LibDiskRef[]
   diskSupported?: boolean
+  /** 路径当前不可访问(离线/盘符失效) */
+  offline?: boolean
+  /** 存储库配置为只读 */
+  readOnly?: boolean
 }): LibHealthInfo {
   const reasons: string[] = []
   let level: LibHealthLevel = 'ok'
   const bump = (next: LibHealthLevel) => {
     if (next === 'bad' || (next === 'warn' && level === 'ok')) level = next
+  }
+
+  if (input.offline) {
+    bump('bad')
+    reasons.push('路径不可访问')
+  }
+  if (input.readOnly) {
+    reasons.push('只读')
   }
 
   const used = Number.isFinite(input.usedPct) ? Math.max(0, input.usedPct) : 0

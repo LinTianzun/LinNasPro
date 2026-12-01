@@ -15,6 +15,7 @@ import LnSelect from '@/components/ui/LnSelect.vue'
 import LnMenu from '@/components/ui/LnMenu.vue'
 import LnPagination from '@/components/ui/LnPagination.vue'
 import DirPickModal from '@/features/browse/DirPickModal.vue'
+import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import { rawDownloadUrl, thumbUrl } from '@/api/modules/files'
 import { addLib as apiAddLib, updateLib as apiUpdateLib, removeLib as apiRemoveLib } from '@/api/modules/system'
 import { useAppStore } from '@/stores/app'
@@ -155,19 +156,25 @@ const libCards = computed(() =>
     const freeMB = cap?.freeMB ?? 0
     const usedPct = libUsedPct({ totalMB, freeMB })
     const alerts = (libOverview.value?.alerts ?? []).filter((a) => a.libId === l.id)
+    const offline = cap?.offline === true
+    const readOnly = cap?.readOnly ?? !!l.readOnly
     const health = libHealth({
       usedPct,
       path: l.path,
       alerts,
       disks: healthSummary.value?.disks,
       diskSupported: healthSummary.value?.supported,
+      offline,
+      readOnly,
     })
     return {
       id: l.id,
       name: l.name,
       path: l.path,
       enabled: l.enabled,
-      readOnly: !!l.readOnly,
+      readOnly,
+      offline,
+      mediaType: cap?.mediaType ?? '',
       files: cap?.files ?? 0,
       bytes: cap?.bytes ?? 0,
       totalMB,
@@ -1195,6 +1202,38 @@ async function runCleanup() {
   )
 }
 
+// 批量归档(长期未访问 / 大文件):移动到用户选择的目录
+const archivePickOpen = ref(false)
+const archiveBusy = ref(false)
+function startArchive() {
+  if (!largeSelected.value.length) {
+    toast('请先勾选要归档的文件', 'info')
+    return
+  }
+  archivePickOpen.value = true
+}
+async function onArchiveDest(dest: string) {
+  archivePickOpen.value = false
+  if (!dest || archiveBusy.value || !largeSelected.value.length) return
+  archiveBusy.value = true
+  try {
+    const { move } = await import('@/api/modules/files')
+    const r = await move(largeSelected.value, dest)
+    if (r.errors?.length) {
+      toast(`已归档 ${r.count} 个,${r.errors.length} 个失败`, 'err')
+    } else {
+      toast(`已归档 ${r.count} 个文件`, 'ok')
+    }
+    largeSelected.value = []
+    await loadLarge()
+    await loadStalePreview()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '归档失败', 'err')
+  } finally {
+    archiveBusy.value = false
+  }
+}
+
 // 通用
 function downloadItem(path: string) {
   location.href = rawDownloadUrl(path)
@@ -1571,14 +1610,20 @@ onBeforeUnmount(() => {
             <span class="stv__pill" :class="l.enabled ? 'stv__pill--ok' : 'stv__pill--idle'">{{ l.enabled ? '运行中' : '已停用' }}</span>
           </div>
           <div class="stv__libbar">
-            <div class="stv__libfill" :class="{ 'stv__libfill--warn': l.usedPct >= 90 }" :style="{ width: `${l.usedPct}%` }" />
+            <div class="stv__libfill" :class="{ 'stv__libfill--warn': l.usedPct >= 90, 'stv__libfill--off': l.offline }" :style="{ width: `${l.offline ? 100 : l.usedPct}%` }" />
           </div>
           <div class="stv__libmeta">
-            <span>已用 {{ l.usedPct }}%</span>
-            <span>{{ fmtSize(libTotalBytes(l) - libFreeBytes(l)) }} / {{ fmtSize(libTotalBytes(l)) }}</span>
+            <span v-if="l.offline">路径不可访问</span>
+            <template v-else>
+              <span>已用 {{ l.usedPct }}%</span>
+              <span>{{ fmtSize(libTotalBytes(l) - libFreeBytes(l)) }} / {{ fmtSize(libTotalBytes(l)) }}</span>
+            </template>
           </div>
           <p class="stv__libfiles">
-            剩余 {{ fmtSize(l.freeBytes) }} · {{ l.files.toLocaleString() }} 文件 · {{ fmtSize(l.bytes) }}
+            <template v-if="l.offline">索引记录 {{ l.files.toLocaleString() }} 文件 · {{ fmtSize(l.bytes) }}</template>
+            <template v-else>剩余 {{ fmtSize(l.freeBytes) }} · {{ l.files.toLocaleString() }} 文件 · {{ fmtSize(l.bytes) }}</template>
+            <span v-if="l.mediaType" class="stv__pill stv__pill--idle">{{ l.mediaType }}</span>
+            <span v-if="l.offline" class="stv__pill stv__pill--bad">离线</span>
             <span v-if="l.readOnly" class="stv__pill stv__pill--idle">只读</span>
           </p>
           <p class="stv__libscan">索引扫描:{{ indexScanAgo }}</p>
@@ -1879,6 +1924,9 @@ onBeforeUnmount(() => {
           共 {{ largeTotal }} 个 · 合计 {{ fmtSize(largeTotalSize) }}
           <template v-if="overviewStats.used > 0"> · 占已用 {{ largePct }}%</template>
         </span>
+        <LnBtn v-if="largeSelected.length" variant="tonal" size="sm" icon="archive" @click="startArchive">
+          归档到目录 ({{ largeSelected.length }})
+        </LnBtn>
         <LnBtn v-if="largeSelected.length" variant="danger" size="sm" icon="trash" @click="askCleanup('large')">
           移入回收站 ({{ largeSelected.length }})
         </LnBtn>
@@ -2231,6 +2279,9 @@ onBeforeUnmount(() => {
       </LnModal>
     </template>
 
+    <!-- 批量归档:选择目标目录后移动选中文件 -->
+    <FolderPickModal :open="archivePickOpen" @update:open="archivePickOpen = $event" @confirm="onArchiveDest" />
+
     <!-- 批量清理确认(大文件 / 重复文件共用) -->
     <LnModal v-model="cleanupOpen" title="移入回收站" width="440px">
       <p class="stv__cleanup-text">
@@ -2457,6 +2508,7 @@ onBeforeUnmount(() => {
 .stv__libbar { height: 8px; margin-top: var(--sp-1); border-radius: var(--radius-pill); background: var(--l-surface-high); overflow: hidden; }
 .stv__libfill { height: 100%; border-radius: var(--radius-pill); background: linear-gradient(90deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 60%, #fff)); transition: width var(--dur) var(--ease); }
 .stv__libfill--warn { background: linear-gradient(90deg, var(--l-amber), var(--l-danger)); }
+.stv__libfill--off { background: var(--l-outline); }
 .stv__libmeta { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 .stv__libfiles { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--l-text-dim); }
 .stv__libscan { font-size: var(--fs-caption); color: var(--l-text-dim); }

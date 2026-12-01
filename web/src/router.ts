@@ -34,6 +34,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'storage', component: () => import('@/features/storage/StorageView.vue'), meta: { title: '存储空间', icon: 'drive' } },
       { path: 'audit', component: () => import('@/features/audit/AuditView.vue'), meta: { title: '操作日志', icon: 'list' } },
       { path: 'shares', component: () => import('@/features/shares/SharesView.vue'), meta: { title: '分享链接', icon: 'link' } },
+      { path: 'inbox', component: () => import('@/features/inbox/InboxView.vue'), meta: { title: '上传收集箱', icon: 'upload' } },
       { path: 'remote', component: () => import('@/features/remote/RemoteView.vue'), meta: { title: '远程访问', icon: 'globe' } },
       { path: 'pair', component: () => import('@/features/pair/PairView.vue'), meta: { title: '手机连接', icon: 'smartphone' } },
     ],

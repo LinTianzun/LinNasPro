@@ -64,6 +64,8 @@ type Server struct {
 	spaceEvents *spaceBroker
 	// setup 记录首次启动向导是否已完成(DataDir/setup.json)。
 	setup *setupStore
+	// inbox 保存上传收集箱与待审核文件(DataDir/inbox.json + DataDir/inbox/)。
+	inbox *inboxStore
 	// startedAt 服务启动时间,用于总览 uptime。
 	startedAt time.Time
 }
@@ -94,6 +96,7 @@ func NewServer(cfg *Config) *Server {
 		vaultTasks:     newVaultTaskManager(cfg.DataDir),
 		vaultEncryptCh: make(chan struct{}, 1),
 		setup:          newSetupStore(cfg.DataDir),
+		inbox:          newInboxStore(cfg.DataDir),
 		startedAt:      time.Now(),
 	}
 	s.vaultRoot = resolveVaultDir(cfg)
@@ -115,6 +118,10 @@ func NewServer(cfg *Config) *Server {
 	s.mux.HandleFunc("GET /api/share/{id}", s.handleShareInfo)
 	s.mux.HandleFunc("GET /api/share/{id}/raw", s.handleShareRaw)
 	s.mux.HandleFunc("GET /s/{id}", s.handleSharePage)
+	// 上传收集箱公开访问(免登录),同样注册在更具体的路径上。
+	s.mux.HandleFunc("GET /api/inbox/{id}", s.handleInboxPublicInfo)
+	s.mux.HandleFunc("POST /api/inbox/{id}/upload", s.handleInboxUpload)
+	s.mux.HandleFunc("GET /c/{id}", s.handleInboxPage)
 	// 配对相关接口必须免 token(新设备还没有令牌),注册在更具体的路径上即可优先于 /api/
 	s.mux.HandleFunc("GET /api/pair", s.handlePairInfo)
 	s.mux.HandleFunc("GET /api/pair/qr", s.handlePairQR)
@@ -304,6 +311,7 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/zip/list": true, "/api/zip/extract/status": true,
 	"/api/app/version": true, "/api/app/apk": true, "/api/wol": true,
 	"/api/hotspot": true, "/api/qr": true, "/api/shares": true,
+	"/api/inbox": true,
 }
 
 var nonAdminReadPrefixes = []string{
@@ -315,6 +323,7 @@ var nonAdminWritePaths = map[string]bool{
 	"/api/mkdir": true, "/api/rename": true, "/api/delete": true,
 	"/api/move": true, "/api/copy": true, "/api/hotspot": true,
 	"/api/shares": true, "/api/users/password": true, "/api/alerts/ack": true,
+	"/api/inbox": true, "/api/inbox/archive": true, "/api/inbox/discard": true,
 	"/api/zip/extract": true, "/api/zip/extract/cancel": true,
 }
 

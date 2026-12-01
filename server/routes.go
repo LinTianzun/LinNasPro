@@ -179,6 +179,12 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/shares", accessUser, (*Server).handleSharesCreate},
 	{http.MethodGet, "/api/shares", accessUser, (*Server).handleSharesList},
 	{http.MethodDelete, "/api/shares", accessUser, (*Server).handleSharesDelete},
+	// 上传收集箱(只上传不浏览;创建者审核后归档)
+	{http.MethodGet, "/api/inbox", accessUser, (*Server).handleInboxList},
+	{http.MethodPost, "/api/inbox", accessUser, (*Server).handleInboxCreate},
+	{http.MethodDelete, "/api/inbox", accessUser, (*Server).handleInboxDelete},
+	{http.MethodPost, "/api/inbox/archive", accessUser, (*Server).handleInboxArchive},
+	{http.MethodPost, "/api/inbox/discard", accessUser, (*Server).handleInboxDiscard},
 
 	// 远程访问(Tailscale)与开机自启:读任意登录角色,写仅管理员
 	{http.MethodGet, "/api/remote", accessUser, (*Server).handleRemoteInfo},

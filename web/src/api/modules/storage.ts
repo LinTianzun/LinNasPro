@@ -3,7 +3,7 @@ import { api } from '../client'
 
 export interface OverviewResp {
   version: string
-  libs: { id: string; name: string; path: string; freeMB: number; totalMB: number; files: number; bytes: number }[]
+  libs: { id: string; name: string; path: string; freeMB: number; totalMB: number; files: number; bytes: number; readOnly?: boolean; offline?: boolean; mediaType?: string }[]
   totals: { freeMB: number; totalMB: number; files: number; bytes: number; usedPct: number }
   kinds: { video: number; image: number; audio: number; other: number; dir: number }
   index: { fileCount: number; lastScan: number; scanning: boolean; refreshSeconds: number } | null
