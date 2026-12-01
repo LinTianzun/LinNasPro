@@ -1113,6 +1113,16 @@ function ringStyle(pct: number): Record<string, string> {
   }
 }
 
+/** uptime 友好化 */
+const stvUptimeStr = computed(() => {
+  const sec = libOverview.value?.system?.uptimeSec ?? 0
+  if (sec < 60) return `${sec}s`
+  if (sec < 3600) return `${Math.floor(sec / 60)}m ${sec % 60}s`
+  const h = Math.floor(sec / 3600)
+  if (h < 24) return `${h}h ${Math.floor((sec % 3600) / 60)}m`
+  return `${Math.floor(h / 24)}d ${h % 24}h`
+})
+
 onMounted(() => {
   void app.refreshLibs()
   void loadTab('概览')
@@ -1125,35 +1135,44 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="stv">
+    <!-- tabs + 所有控件 + 刷新/导出 全部在同一行 -->
     <div class="stv__tabs">
-      <LnChip v-for="t in TABS" :key="t" :active="tab === t" clickable @click="switchTab(t)">{{ t }}</LnChip>
-    </div>
-
-    <!-- 统一工具栏:存储库筛选 + 页签内控件 + 刷新 / 导出 -->
-    <div class="stv__bar">
-      <LnSelect
-        v-if="showLibFilter"
-        v-model="libFilter"
-        class="stv__select"
-        :options="libOptions"
-        title="按存储库过滤"
-        @change="onLibFilterChange"
-      />
-      <template v-if="tab === '趋势'">
-        <div class="stv__seg">
-          <LnChip v-for="d in [7, 30, 90]" :key="d" :active="trendDays === d" clickable @click="setTrendDays(d)">{{ d }} 天</LnChip>
-        </div>
-        <div class="stv__seg">
-          <LnChip :active="trendMetric === 'bytes'" clickable @click="setTrendMetric('bytes')">容量</LnChip>
-          <LnChip :active="trendMetric === 'files'" clickable @click="setTrendMetric('files')">文件数</LnChip>
-        </div>
-      </template>
-      <span class="stv__spacer" />
-      <LnBtn v-if="canExport" variant="ghost" size="sm" icon="download" @click="exportCsv">导出 CSV</LnBtn>
+      <div class="stv__tabs-left">
+        <LnChip v-for="t in TABS" :key="t" :active="tab === t" clickable @click="switchTab(t)">{{ t }}</LnChip>
+        <LnSelect
+          v-if="showLibFilter"
+          v-model="libFilter"
+          class="stv__select"
+          :options="libOptions"
+          title="按存储库过滤"
+          @change="onLibFilterChange"
+        />
+        <template v-if="tab === '趋势'">
+          <div class="stv__seg">
+            <LnChip v-for="d in [7, 30, 90]" :key="d" :active="trendDays === d" clickable @click="setTrendDays(d)">{{ d }} 天</LnChip>
+          </div>
+          <div class="stv__seg">
+            <LnChip :active="trendMetric === 'bytes'" clickable @click="setTrendMetric('bytes')">容量</LnChip>
+            <LnChip :active="trendMetric === 'files'" clickable @click="setTrendMetric('files')">文件数</LnChip>
+          </div>
+        </template>
+      </div>
+      <div class="stv__tabs-right">
+        <LnBtn variant="ghost" size="sm" icon="refresh" :loading="refreshing" aria-label="刷新当前数据" @click="refreshCurrent" />
+        <LnBtn v-if="canExport" variant="ghost" size="sm" icon="download" @click="exportCsv">导出 CSV</LnBtn>
+      </div>
     </div>
 
     <!-- 概览:存储库管理 -->
     <template v-if="tab === '概览'">
+      <!-- hero 上方一行数据概览 -->
+      <div v-if="libOverview" class="stv__stats">
+        <div class="stv__stat"><span>总容量</span><strong>{{ fmtSize(overviewStats.total) }}</strong></div>
+        <div class="stv__stat"><span>已用</span><strong>{{ fmtSize(overviewStats.used) }}</strong></div>
+        <div class="stv__stat"><span>文件数</span><strong>{{ overviewStats.files.toLocaleString() }}</strong></div>
+        <div class="stv__stat"><span>可用</span><strong>{{ fmtSize(overviewStats.free) }}</strong></div>
+      </div>
+
       <section class="stv__hero">
         <!-- 3 个大卡片:CPU / 内存 / 存储空间 -->
         <div class="stv__hero-cards">
@@ -1171,6 +1190,7 @@ onBeforeUnmount(() => {
               <div class="stv__hero-detail-sub">
                 <span>{{ libOverview?.system?.goroutine ?? 0 }}</span> goroutine · <span>{{ libOverview?.system?.numCpu ?? 0 }}</span> 核
               </div>
+              <div class="stv__hero-detail-extra">GC <span>{{ libOverview?.system?.gcCount ?? 0 }}</span> 次 · uptime <span>{{ stvUptimeStr }}</span></div>
             </div>
           </div>
           <!-- 内存 -->
@@ -1187,6 +1207,7 @@ onBeforeUnmount(() => {
               <div class="stv__hero-detail-sub">
                 <span>已用</span> / <span>{{ fmtSize(libOverview?.system?.memHeapSys ?? 0) }}</span> 堆申请
               </div>
+              <div class="stv__hero-detail-extra">NextGC <span>{{ fmtSize(libOverview?.system?.nextGc ?? 0) }}</span> · Sys <span>{{ fmtSize(libOverview?.system?.memSys ?? 0) }}</span></div>
             </div>
           </div>
           <!-- 存储空间 -->
@@ -1203,25 +1224,16 @@ onBeforeUnmount(() => {
               <div class="stv__hero-detail-sub">
                 <span>{{ app.libs.length }}</span> 个存储库 · 共 <span>{{ fmtSize(overviewStats.total) }}</span>
               </div>
+              <div class="stv__hero-detail-extra"><span>{{ overviewStats.files.toLocaleString() }}</span> 文件 · {{ libOverview?.index?.scanning ? '索引中…' : '已索引' }}</div>
             </div>
           </div>
         </div>
       </section>
 
-      <div class="stv__stats">
-        <div class="stv__stat"><span>总容量</span><strong>{{ fmtSize(overviewStats.total) }}</strong></div>
-        <div class="stv__stat"><span>已用</span><strong>{{ fmtSize(overviewStats.used) }}</strong></div>
-        <div class="stv__stat"><span>可用</span><strong>{{ fmtSize(overviewStats.free) }}</strong></div>
-        <div class="stv__stat"><span>文件数</span><strong>{{ overviewStats.files.toLocaleString() }}</strong></div>
-      </div>
-
       <LnCard v-if="libOverview" class="stv__card">
         <div class="stv__hb-head">
           <h3 class="stv__card-title">建议操作</h3>
-          <div class="stv__hb-actions">
-            <span v-if="storageActions.length" class="stv__dim">{{ storageActions.length }} 项待处理</span>
-            <LnBtn variant="ghost" size="sm" icon="refresh" :loading="refreshing" aria-label="刷新当前数据" @click="refreshCurrent" />
-          </div>
+          <span v-if="storageActions.length" class="stv__dim">{{ storageActions.length }} 项待处理</span>
         </div>
         <div v-if="storageActions.length" class="stv__actions">
           <button
@@ -1934,7 +1946,15 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .stv { display: flex; flex-direction: column; gap: var(--sp-3); }
-.stv__tabs { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.stv__tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.stv__tabs-left { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
+.stv__tabs-right { display: flex; align-items: center; gap: var(--sp-2); }
 .stv__bar {
   display: flex;
   align-items: center;
@@ -2041,6 +2061,16 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.stv__hero-detail-extra {
+  font-size: 11px;
+  color: rgb(255 255 255 / 32%);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-top: 2px;
+  border-top: 1px dashed rgb(255 255 255 / 10%);
 }
 
 /* 概览统计 */

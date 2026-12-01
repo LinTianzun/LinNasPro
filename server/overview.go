@@ -121,10 +121,13 @@ type overviewSystem struct {
 	Goroutine  int     `json:"goroutine"`
 	MemAlloc   uint64  `json:"memAlloc"`   // 当前堆已分配 bytes
 	MemHeapSys uint64  `json:"memHeapSys"` // 堆向 OS 申请的 bytes
+	MemSys     uint64  `json:"memSys"`     // Go runtime 向 OS 申请的总 bytes
+	NextGC     uint64  `json:"nextGc"`     // 下次 GC 触发阈值(bytes)
+	GCCount    uint32  `json:"gcCount"`    // GC 总次数
 	UptimeSec  int64   `json:"uptimeSec"`
 	StartAt    int64   `json:"startAt"` // Unix 秒
-	CpuPct     float64 `json:"cpuPct"` // 估算 CPU 活跃度 0-100(基于 goroutine 调度密度)
-	MemPct     float64 `json:"memPct"` // 堆已用/堆申请 0-100
+	CpuPct     float64 `json:"cpuPct"`  // 估算 CPU 活跃度 0-100(基于 goroutine 调度密度)
+	MemPct     float64 `json:"memPct"`  // 堆已用/堆申请 0-100
 }
 
 // overviewUploads 是上传/下载会话状态摘要。
@@ -312,6 +315,9 @@ func buildOverviewSystem(s *Server) *overviewSystem {
 		Goroutine:  gr,
 		MemAlloc:   ms.Alloc,
 		MemHeapSys: ms.HeapSys,
+		MemSys:     ms.Sys,
+		NextGC:     ms.NextGC,
+		GCCount:    ms.NumGC,
 		UptimeSec:  int64(time.Since(s.startedAt).Seconds()),
 		StartAt:    startAt,
 		CpuPct:     cpuPct,
