@@ -1,0 +1,654 @@
+# LinNasPro 第四轮性能与产品体验审查报告
+
+> 审查类型：**只读审查**（未修改任何业务代码 / 配置 / 数据库 / 用户数据，未提交 Git，未建分支，未新增依赖）
+> 审查方式：直接通读 `server/`(Go)、`web/`(Vue 3)、`android/`(Kotlin) 三端当前实际代码，并以 `docs/` 下历史报告与 `MEMORY.md` 作交叉参考。
+> **重要声明**：本报告所有代码级结论均标注 `文件:行号`，可逐条核对。**性能类数值（响应时间 / 帧率 / 内存 / 吞吐）未在真实环境实测**，凡涉及具体数字的验收目标均标注为「**需实机测试**」并给出测试方法；本报告**不含任何伪造性能数据**。
+> 参考基线：`docs/reviews/FINAL_CONCLUSION.md`（第三轮稳定性审查，基线 server 1.15.7 / web 1.8.5 / Android 1.8.45(54)）；`docs/UI_POLISH_PLAN.md`（视觉打磨已于 2026-11-30 全部落地）；当前版本 server **1.18.3** / web **1.10.3** / Android **1.8.50(versionCode 59)**。
+
+---
+
+## 1. 项目当前性能总体评价
+
+**结论：架构健康度良好，具备成熟个人私有云的骨架；主要短板集中在「大数据量路径的查询/渲染扩展性」和「统一任务/交互规范的收敛」，而非结构性缺陷。**
+
+分维度评价：
+
+| 维度 | 评价 | 依据 |
+|---|---|---|
+| Go 服务端基础 | **良好** | SQLite 双库均已 `WAL + synchronous(NORMAL) + busy_timeout(5000) + SetMaxOpenConns(4)`（`server/index.go:80-86`、`server/space.go:123-128`）；缩略图有信号量并发上限 + singleflight 去重（`server/thumbsched.go:18,56`）；上传已有 `sync.Pool` 复用缓冲（`server/upload.go:23`）；API limit 有硬上限（搜索 ≤500）。 |
+| Go 服务端扩展性 | **存在明确瓶颈（含请求热路径）** | 文件名搜索走 `name LIKE '%q%'` 全表扫描（`server/index.go:1169`）；静态资源 gzip/ETag 每请求重算（`server/ui_handler.go:133,155`）；**搜索/媒体对每条命中重复 `Resolve`+`Stat`**（`server/api_index.go:28-31`）；**播放进度无节流全量重写 JSON**（`server/playback.go:58-68`）；**`/api/overview` 每轮询读全部回收站 meta**（`server/overview.go:228`、`server/trash.go:174`）。后三者为服务端专项深入审计补充的请求热路径问题。 |
+| Web 性能 | **整体良好，2 处需修** | 全部 14 个视图懒加载；文件列表渐进渲染 + 4s 静默刷新仅在页面可见时；媒体网格 `content-visibility:auto`。但 SSE 任务中心「每事件全量重取」（`web/src/stores/tasks.ts`）与音乐页 1s 定时器未清理（`web/src/features/music/MusicView.vue:205`）是确定性问题。 |
+| Android 性能 | **中规中矩，低端机有隐患** | OkHttp 并发/超时/缓冲参数合理；Coil 64MiB 共享磁盘缓存；Media3 弱网缓冲调优。但 **4 个 RecyclerView 适配器全部 `notifyDataSetChanged` 无 DiffUtil**，低端机滚动/刷新会掉帧+图片闪烁。 |
+| 交互/视觉 | **规范已成型，执行有缺口** | `DESIGN.md` token 系统完备（10 主题 / 44dp 触控 / 4dp 间距），Web `tokens.css` 同源。缺口：Android 无触觉反馈、无「减少动态效果」适配、触控目标 44dp 偏小。 |
+
+**总体评分（代码级静态评估）：B+（良好，有明确、可落地的提升项）。**
+未实测运行时指标，故不给 A；待第五阶段基准补齐后可复评。
+
+---
+
+## 2. Go 服务端性能问题
+
+### GO-P-01 文件名搜索为全表扫描（无索引可用）
+- **编号**：GO-P-01
+- **模块**：Go 服务端 / 索引与搜索
+- **文件路径**：`server/index.go`
+- **函数或组件**：`Index.Search`
+- **当前实现情况**：`where := "name LIKE ?"`，参数 `"%" + q + "%"`（`index.go:1169`、`index.go:1164`）。`files.name` 为默认 BINARY 排序（建表 `index.go:124` 附近未指定 `COLLATE NOCASE`），现有索引 `idx_files_name(name)`、`idx_files_kind(lib_id,kind,name)`（`index.go:136-137`）均**无法服务前导通配符 LIKE**。结果排序 `ORDER BY CASE kind ... , name LIMIT ?`（`index.go:1180-1184`）在 Go 侧 `sortSearchHits` 兜底。
+- **问题原因**：SQL `LIKE '%q%'` 前导 `%` 使 B-tree 索引失效；`name` 又非 NOCASE，非 ASCII 大小写不敏感匹配需逐行比较。
+- **影响范围**：所有文件/文件夹名搜索（Web 全局搜索、Android 搜索）。文件量数千时无感，**10 万+ 文件时每次搜索从个位数 ms 线性劣化到数十~数百 ms**（**需实机测试**确认量级）。
+- **优先级**：**P1**
+- **推荐解决方案**：为 `files.name` 建立可服务子串匹配的检索结构——首选 **SQLite FTS5 external-content 表**（与现有 `content_fts` 同机制，`server/content_fts.go` 已有成熟范式），对文件名建 trigram tokenizer 索引；查询改走 FTS `MATCH`。保留 `/api/search` 契约不变，仅在 `Search` 内部分流。退而求其次：冗余一列 `name_lower`（`COLLATE NOCASE` 或统一小写）虽仍为扫描但可降比较成本，收益有限，**优先 FTS5**。
+- **验收标准**：构造 ≥10 万文件索引后，`/api/search` P95 < 50ms（**需实机测试**，方法见 §17）；结果与旧实现一致（同名集合），`go test ./...` 全绿。
+
+### GO-P-02 内嵌静态资源每请求重算 ETag + gzip
+- **编号**：GO-P-02
+- **模块**：Go 服务端 / 静态资源
+- **文件路径**：`server/ui_handler.go`
+- **函数或组件**：`uiHandler.serveFile`
+- **当前实现情况**：每请求 `data, _ := fs.ReadFile(...)`（`ui_handler.go:105`），然后 `sum := sha256.Sum256(data)` 算强 ETag（`ui_handler.go:133`），命中 gzip 时 `gz := gzip.NewWriter(&buf)` **现场压缩**（`ui_handler.go:155`）。哈希类资源虽设 `Cache-Control: public, max-age=31536500, immutable`（`ui_handler.go:128`）使回访走 304，但**首次加载与缓存未命中时 CPU 开销随文件大小增长**（内嵌 `app.js`/`index-*.js` 为数百 KB 量级）。
+- **问题原因**：ETag 与 gzip 结果在进程生命周期内不变（内容随 exe 固定），却在每次未命中请求时重算。
+- **影响范围**：Web UI 首屏与服务端 CPU；并发首访时放大。属确定性浪费，非功能性 bug。
+- **优先级**：**P1**（改动小、纯收益）
+- **推荐解决方案**：启动时（或 `uiHandler` 构造时）对每个内嵌文件**预计算 `{原始字节, gzip 字节, ETag, Content-Type}` 缓存进内存**；请求时按 `Accept-Encoding` 直接写缓存。`-ui-dir`/`LINNAS_UI_DIR` 开发模式可保留现算（内容会变）。
+- **验收标准**：同一内嵌资源连续请求，服务端 CPU 时间显著下降；`ETag`/`Content-Encoding` 行为与现状一致；`ui_handler_test.go` 全绿。
+
+### GO-P-03 大文件路径 `io.Copy` 未复用缓冲
+- **编号**：GO-P-03
+- **模块**：Go 服务端 / 文件 IO
+- **文件路径**：多处（见下）
+- **函数或组件**：`copyFile`(`server/fsops.go:409`)、`addEntry`(`server/zip.go:196`)、`SaveFromURL`(`server/space.go:1425`)、`vault_ops.go:615/623`、`vault_transfer.go:212/244/312`、`backup.go:577/794`、`backup_restore.go:147`、`webdav.go:304`、`inbox.go:695`
+- **当前实现情况**：均使用 `io.Copy`（内部 32KB 缓冲，每次分配）。**对照**：上传分块 `server/upload.go` 已定义 `sync.Pool` 缓冲 `uploadCopyBuf`（`upload.go:23`）并配合 `io.CopyBuffer`，是正确范式。
+- **问题原因**：大文件复制/打包/导出/恢复路径未复用大缓冲，带来额外分配与 GC 压力。
+- **影响范围**：Zip 打包下载、保险箱导出/导入、备份/恢复、WebDAV、空间回收下载等大文件操作的服务端 CPU/GC。**多为低频管理/备份操作，影响为「锦上添花」而非主路径**。
+- **优先级**：**P2**
+- **推荐解决方案**：将 `uploadCopyBuf` 抽为通用 `copyBufPool`，上述热点路径（优先 `zip.go:196` 流式打包、`vault_ops.go` 导出）改 `io.CopyBuffer` + `Get/Put`。
+- **验收标准**：大文件 Zip 打包/保险箱导出期间 Go 堆分配次数下降（`runtime.MemStats` 或 pprof 对比，**需实机测试**）；功能不变，相关 `*_test.go` 全绿。
+
+### GO-P-04 媒体库时间轴 OFFSET 深分页（潜在）
+- **编号**：GO-P-04
+- **模块**：Go 服务端 / 媒体查询
+- **文件路径**：`server/index.go`
+- **函数或组件**：`Index.QueryMedia` / `MediaQuery`
+- **当前实现情况**：`MediaQuery` 含 `Offset, Limit`（`index.go:1219` 附近），排序 `ORDER BY taken_time DESC` 可用 `idx_files_kind_taken(kind,taken_time)`（`index.go:200`）；但 `hidden` 前缀用 `path NOT LIKE ?` 过滤，且 OFFSET 深翻页需跳过前 N 行。
+- **问题原因**：`OFFSET` 在深页码时 SQLite 仍需扫描并丢弃前 N 行；`NOT LIKE` 前缀过滤无法走索引。
+- **影响范围**：相册/时间轴照片数万张时，翻到后段页延迟上升。**需实机测试**确认。
+- **优先级**：**P2**（潜在）
+- **推荐解决方案**：时间轴改**游标分页**（`WHERE taken_time < ? ORDER BY taken_time DESC LIMIT ?`），前端传上一页末尾时间戳；隐藏前缀过滤若为少量规则可保留。
+- **验收标准**：末页与首页查询耗时接近（差值 <2×，**需实机测试**）；分页无重复/漏项。
+
+### GO-P-05 目录遍历串行 stat（需实机测试）
+- **编号**：GO-P-05
+- **模块**：Go 服务端 / 文件系统
+- **文件路径**：`server/index.go:491,804,925`、`server/size.go:48`、`server/housekeeping.go:99`、`server/media.go:243`、`server/backup.go:374`、`server/fsops.go:346`、`server/info.go:183`、`server/vault_discover.go:132`
+- **函数或组件**：各 `filepath.WalkDir` 调用点
+- **当前实现情况**：索引扫描、目录大小计算、巡检、媒体扫描、备份等均为 `WalkDir` 串行 `os.Stat`。
+- **问题原因**：海量小文件目录树串行 stat 受磁盘 IOPS 限制，扫描慢；但这些多为**后台任务且经 `iolimit` 令牌限流**（`server/iolimiter.go`），设计上已避免抢占前台。
+- **影响范围**：超大目录树首次索引/巡检耗时长；不影响前台请求延迟（限流保护）。
+- **优先级**：**P3**（需实机测试）
+- **推荐解决方案**：仅在确认成为瓶颈后，对**大小计算/巡检**类只读遍历引入有界并行 stat worker（并发数受 `iolimit` 约束）。索引主扫描需保持事务一致性，谨慎并行。
+- **验收标准**：并行化后超大树扫描耗时下降且不影响前台 API P95；不引入重复索引/漏扫。
+
+> 以下 GO-P-06～GO-P-16 来自服务端专项深入审计（逐文件阅读 `server/` 全量代码），补全了请求热路径上的若干高价值问题。
+
+### GO-P-06 搜索/媒体接口对每条命中重复做磁盘校验（syscall 风暴）
+- **编号**：GO-P-06
+- **模块**：Go 服务端 / 搜索与媒体 API
+- **文件路径**：`server/api_index.go`
+- **函数或组件**：`filterHits`（`api_index.go:23-47`）；调用方 `handleSearch`（`:65`）、`handleMedia`（`:139`）
+- **当前实现情况**：`for i := range hits { s.cfg.Resolve(h.Path); os.Stat(abs) }`（`:28-31`）——对**每一条**结果重新 `Resolve`（内部 `withinRoot` + `verifyRealPath`）+ `os.Stat` 落盘校验，全部同步在请求 goroutine 内。`handleSearch` 先取满 500 条（`maxSearchHits`）再整体交给 `filterHits`。
+- **问题原因**：延迟 = 命中数 ×（realpath + stat）系统调用；无去重、无 TTL 缓存。
+- **影响范围**：每次搜索/媒体列表最坏数百次磁盘元数据访问，HDD 上尤为明显。
+- **优先级**：**P1**
+- **推荐解决方案**（兼容 API 契约）：① 结果集内对 `(libID, abs)` 去重，避免同目录多条重复 Resolve；② `h.ModTime` 未变化时跳过 `os.Stat`；③ 可选引入 2–5s TTL 的「路径存在性」缓存。`Missing` 字段语义不变。
+- **验收标准**：同一关键词连续搜索 10 次 p95 延迟下降 ≥30%（**需实机测试**）；单次请求 `Resolve`+`Stat` 次数 ≤ 去重后目录数（而非命中条数）。
+
+### GO-P-07 播放进度每次上报都全量重写 playback.json（无节流）
+- **编号**：GO-P-07
+- **模块**：Go 服务端 / 播放进度
+- **文件路径**：`server/playback.go`
+- **函数或组件**：`saveLocked`（`playback.go:58-68`）；调用点 `:123`、`:138`（`set`）
+- **当前实现情况**：每次 `set` 无条件 `json.MarshalIndent(playbackDoc{Users: p.users})` 序列化**全部账号全部记录**（上限 1000 条/账号）+ `os.WriteFile` + `os.Rename`。**同仓库正确对照**：`server/tasks.go:178-183` 的 `saveLocked(force bool)` 有 2s 节流（`if !force && now-m.lastSave < 2 { return nil }`）。
+- **问题原因**：客户端播放时周期性 POST 进度，每次都全量序列化 + 落盘 + rename，无节流/脏标记；`MarshalIndent` 缩进进一步增大体积。
+- **影响范围**：每个活跃播放流每几秒一次 O(全局记录数) 序列化 + 磁盘写；多用户并发观看时放大。
+- **优先级**：**P1**
+- **推荐解决方案**：照搬 `tasks.go` 节流——`playbackStore` 增 `lastSave int64`，`saveLocked(force bool)`，`set` 用 `saveLocked(false)`（2s 节流），退出/关停 `saveLocked(true)` 兜底；可选缩进改紧凑 `json.Marshal`。
+- **验收标准**：单流播放 10 分钟磁盘写入次数降到 ≤ 每 2s 一次（**需实机测试**）；`/api/playback/set` p95 延迟下降 ≥50%（大记录集下）。
+
+### GO-P-08 /api/overview 每次轮询都同步统计回收站（每条读一个 meta）+ 各库磁盘用量
+- **编号**：GO-P-08
+- **模块**：Go 服务端 / 首页仪表盘
+- **文件路径**：`server/overview.go`、`server/trash.go`
+- **函数或组件**：`buildOverview`（`overview.go:156-283`，trash 统计 `:228`）；`listTrash`（`trash.go:148-190`，每条读 meta `:174`）
+- **当前实现情况**：`for _, lib := range libs { s.listTrash(lib.ID) }` 仅为计数/求和；`listTrash` 为拿 size/origPath 对**每个**回收站条目 `ReadFile` 一个 JSON meta。overview 只需「数量 + 总字节」，却付 N 次文件读；叠加 `diskUsage`（每库 syscall）与多条 SQL。
+- **问题原因**：仪表盘高频轮询 × 回收站条目多的全量 meta 读。
+- **影响范围**：回收站上千项时每次 overview 轮询 = 上千次小文件读，拖慢仪表盘并抢占磁盘 IO。
+- **优先级**：**P1**
+- **推荐解决方案**：为 overview 增加轻量「只计数」路径——数量用 `ReadDir` 计数、总字节只解析 meta 的 size 字段（或 size 缓存进回收站汇总），避免全量 `ReadFile`+`Unmarshal`；或对 overview 结果做 5–10s 进程内缓存（仪表盘场景可接受）。
+- **验收标准**：回收站 1000 项时 `/api/overview` p95 延迟下降 ≥60%（**需实机测试**）；单次 overview 的 meta `ReadFile` 次数由 O(回收站项数) 降为 O(1)/O(库数)。
+
+### GO-P-09 回收站缩略图定位单条时遍历全部回收站项
+- **编号**：GO-P-09
+- **模块**：Go 服务端 / 回收站
+- **文件路径**：`server/trash.go`
+- **函数或组件**：`handleTrashThumb`（`trash.go:211`）
+- **当前实现情况**：为找**一个** id 对应条目，先 `listTrash`（读全部 N 个 meta）再 `range` 匹配。
+- **问题原因**：缺按 id 的 O(1) 定位，退化为 O(N) 顺序扫描 + N 次 meta 读。
+- **影响范围**：回收站越大加载一张缩略图越慢；网格页并发拉多张时放大。
+- **优先级**：**P2**
+- **推荐解决方案**：回收站文件名/目录已含 id 时直接由 id 拼路径定位（O(1)），仅校验时读那一条 meta；API 返回结构不变。
+- **验收标准**：`/api/trash/thumb` 由 O(N) 降为 O(1)；1000 项时单张缩略图 meta 读次数 ~1000→1（**需实机测试**）。
+
+### GO-P-10 /api/size 同步全树遍历，无缓存
+- **编号**：GO-P-10
+- **模块**：Go 服务端 / 目录大小
+- **文件路径**：`server/size.go`
+- **函数或组件**：`handleSize`（`size.go:20-75`，`filepath.WalkDir` 在 `:48`，`d.Info()` 在 `:65`）
+- **当前实现情况**：目录大小在同步 HTTP 请求内一次性串行遍历整棵子树，逐文件取 Info；无结果缓存、无异步任务。
+- **问题原因**：同步 + 无缓存，大目录会长时间占用一个 goroutine 与磁盘；重复统计不命中缓存。
+- **影响范围**：对大目录点「统计大小」明显卡顿。
+- **优先级**：**P2**
+- **推荐解决方案**：① 引入 `(vpath, modtime) → size` 短 TTL 内存缓存；② 可选大目录走统一后台任务（复用 `tasks.go` 单飞 + `withBGIO`）前端轮询。最小改动是加缓存。
+- **验收标准**：同一目录 5 分钟内二次统计走缓存，延迟由 O(遍历) 降为 O(1)（**需实机测试**）；单次遍历不再长时间独占请求 goroutine。
+
+### GO-P-11 重复文件扫描绕过后台 IO 限流器（withBGIO），且逐候选 Resolve
+- **编号**：GO-P-11
+- **模块**：Go 服务端 / 重复文件分析
+- **文件路径**：`server/analysis.go`
+- **函数或组件**：`runDupScan`（`analysis.go:367-457`，候选循环 `:421` 的 `Resolve`）；`sampleHashOfFile`（`:461-495`）
+- **当前实现情况**：`sampleHashOfFile` 直接 `os.Open`+`ReadAt` 读首/中/尾采样，**未**包裹 `withBGIO`；候选循环逐文件 `Resolve`。**对照**：`withBGIO` 信号量（2 并发）在 `content.go:313`、`index.go:506/816/940/1400`、`patrol.go:376` 都正确使用，仅 dup 扫描缺失。
+- **问题原因**：采样哈希绕过 2 槽后台 IO 闸门，可在用户浏览/播放时饱和磁盘；候选上限 20000（`analysis.go:68`）逐条 Resolve 额外 syscall。
+- **影响范围**：后台重复扫描期间前台 IO 争用，浏览/播放卡顿。
+- **优先级**：**P2**
+- **推荐解决方案**：把 `sampleHashOfFile` 读取包进 `withBGIO(func(){...})`（与 patrol/content 一致）；候选循环按目录去重后再 Resolve。
+- **验收标准**：重复扫描运行时前台 `/api/ls`、`/api/raw` p95 不受显著影响（与 patrol deep 同标准）；采样读取并发 ≤2（**需实机测试**）。
+
+### GO-P-12 媒体库默认按 name NOCASE 排序无法命中 (lib_id,kind,name) 索引
+- **编号**：GO-P-12
+- **模块**：Go 服务端 / 媒体查询
+- **文件路径**：`server/index.go`
+- **函数或组件**：`QueryMedia`（`index.go:1229`、`:1245-1247`）
+- **当前实现情况**：默认 `ORDER BY name COLLATE NOCASE`；而 `idx_files_kind` 是 `(lib_id,kind,name)` **BINARY** 排序。
+- **问题原因**：BINARY 索引无法满足 NOCASE 排序，SQLite 需取出该 kind 全部行后 filesort。
+- **影响范围**：按名称浏览某个 kind（如全部视频）时每页都要对整个 kind 集合排序。
+- **优先级**：**P2**（潜在）
+- **推荐解决方案**：新增 `(lib_id,kind,name COLLATE NOCASE)` 索引（属 schema 变更，走 `schema_migrations.go` 迁移）；或查询改用可命中索引的排序并保持前端展示顺序等价。
+- **验收标准**：`EXPLAIN QUERY PLAN` 对默认 name 排序出现 `USING INDEX`（无 `USE TEMP B-TREE ORDER BY`）；分页首屏延迟下降（**需实机测试**）。
+
+### GO-P-13 缩略图失败缓存 map 仅在重试时清理，可能缓慢无界增长
+- **编号**：GO-P-13
+- **模块**：Go 服务端 / 缩略图
+- **文件路径**：`server/thumbsched.go`
+- **函数或组件**：`thumbFailures`（`thumbsched.go:31-35`）；删除仅在 `:49`
+- **当前实现情况**：条目只在「同一 key 再次请求且已过 5min TTL」时被 `delete`；生成失败一次后再无人请求该 key，则条目永久驻留。
+- **问题原因**：失败缓存无主动过期清扫。
+- **影响范围**：长期运行 map 缓慢增长（每个失败过的源路径一个 key），内存小泄漏。
+- **优先级**：**P3**
+- **推荐解决方案**：在 `cleanThumbCache`（housekeeping 6h 周期，`housekeeping.go:42`）里顺带按 TTL 清理 `thumbFailures` 过期项。
+- **验收标准**：长时间运行后 `thumbFailures` 条目数有上界（≤ 近期活跃失败 key 数），不再单调增长。
+
+### GO-P-14 collections 每次变更全量重写 collections.json（无节流）
+- **编号**：GO-P-14
+- **模块**：Go 服务端 / 合集
+- **文件路径**：`server/collections.go`
+- **函数或组件**：`saveLocked`（`collections.go:93-103`）
+- **当前实现情况**：与 playback 同模式，`json.MarshalIndent(collectionDoc{Users: ...})` + WriteFile + Rename，每次增删条目都全量写。
+- **问题原因**：无节流/脏标记；但合集变更由用户驱动、频率远低于播放进度，影响小于 GO-P-07。
+- **影响范围**：合集/条目很多时的写放大。
+- **优先级**：**P3**
+- **推荐解决方案**：与 tasks/playback 统一为「脏标记 + 短节流（1–2s）」；缩进改紧凑可选。
+- **验收标准**：批量添加 100 条目时磁盘写入次数由 100 降到 ≤ 节流窗口数。
+
+### GO-P-15 cleanOrphanParts 每 6 小时全量遍历所有存储库根
+- **编号**：GO-P-15
+- **模块**：Go 服务端 / 后台清理
+- **文件路径**：`server/housekeeping.go`
+- **函数或组件**：`cleanOrphanParts`（`housekeeping.go:89-119`，`filepath.WalkDir` 在 `:99`）；调用点 `runHousekeeping:80`
+- **当前实现情况**：为找 `*.part` 残留，每 6h 对每个库根做整树 `WalkDir`，逐条 `d.Info()`。
+- **问题原因**：全库遍历只为极少数 `.part`；与 `withBGIO` 限流无关，可能在用户高峰抢占磁盘。
+- **影响范围**：大库（百万文件）每 6h 一次长遍历。
+- **优先级**：**P3**（潜在）
+- **推荐解决方案**：① 遍历改到 `withBGIO` 内并降优先级；② 记录活跃上传的 `.part` 路径白名单，仅扫描这些目录；③ 拉长周期。
+- **验收标准**：housekeeping 运行期间前台 IO 延迟无明显抖动；大库上该步骤耗时下降或可跳过无残留目录（**需实机测试**）。
+
+### GO-P-16 API JSON 响应未启用 gzip（仅静态 UI 压缩）
+- **编号**：GO-P-16
+- **模块**：Go 服务端 / API 传输
+- **文件路径**：`server/api.go`
+- **函数或组件**：`writeJSON`（`api.go:460-465`）；gzip 仅存在于 `ui_handler.go:153-155`（静态）与 `backup.go:540`（tar.gz）
+- **当前实现情况**：API 响应明文输出，无 `Content-Encoding: gzip` 分支。
+- **问题原因**：目录列表/搜索/媒体网格等大 JSON 在局域网/远程未压缩传输。
+- **影响范围**：弱网/Tailscale 远程访问时大列表传输体积偏大；本地 LAN 影响小。
+- **优先级**：**P3**（潜在）
+- **推荐解决方案**：为 `writeJSON` 增加按 `Accept-Encoding: gzip` 的可选包装（复用 `ui_handler.go` gzip 逻辑 + `sync.Pool` gzip writer），仅响应体较大时启用。状态码/字段不变。
+- **验收标准**：大列表响应体积下降 ≥70%（JSON 典型压缩比），客户端解析结果不变（**需实机测试**）。
+
+---
+
+## 3. Web 性能问题
+
+### WEB-P-01 任务中心 SSE「每事件全量重取」
+- **编号**：WEB-P-01
+- **模块**：Web / 传输中心
+- **文件路径**：`web/src/stores/tasks.ts`；事件源 `web/src/lib/sse.ts`；协议 `web/src/api/modules/tasks.ts`
+- **函数或组件**：`useTaskStore.runStream`（及 `onEvent` 处理）
+- **当前实现情况**：SSE 事件体极小——`{type:'update'|'remove', id}`（`api/modules/tasks.ts` 的 `parseBlock`），但 `runStream` 在**每个事件**里调用 `void load()` 触发一次完整 `listTasks`（`GET /api/tasks`）重新拉取。文件管理静默刷新、相册备份等都会产生持续 update 事件。
+- **问题原因**：把「增量事件」当成「全量失效信号」，N 个并发任务 × 高频进度事件 → 每秒多次全量列表请求，服务端与前端都做无用功。
+- **影响范围**：传输中心页与全局任务徽标；多任务并发时网络/CPU 放大。
+- **优先级**：**P1**
+- **推荐解决方案**：`update` 事件按 `id` 做增量合并（已有单任务详情接口可局部刷新，或直接用事件携带的进度字段 patch 本地 state）；`remove` 按 id 删除；将全量 `load()` 降级为「连接建立/断线重连/低频兜底」。保留 SSE 连接语义不变。
+- **验收标准**：稳定多任务下每秒 `GET /api/tasks` 次数有界（如 ≤1/s）；任务进度仍实时；`web/src/stores/*.test.ts` 补断言全绿。
+
+### WEB-P-02 音乐页 1s 定时器未清理（内存泄漏）
+- **编号**：WEB-P-02
+- **模块**：Web / 媒体库（音乐）
+- **文件路径**：`web/src/features/music/MusicView.vue`
+- **函数或组件**：`<script setup>` 顶层 `setInterval(..., 1000)`
+- **当前实现情况**：`:205` 处 `setInterval` 每秒递增 `sleepRemainTick`（驱动「定时停止」倒计时显示），**全文件无 `clearInterval`、无 `onUnmounted`/`onBeforeUnmount`**。
+- **问题原因**：组件每次挂载都新增一个 1s 定时器，离开页面后仍运行并持有闭包。
+- **影响范围**：多次进出音乐页 → 定时器累积，长时间使用内存/定时器泄漏。
+- **优先级**：**P2**（确定性泄漏）
+- **推荐解决方案**：把 `sleepRemainTick` 逻辑纳入 `onMounted` 注册 + `onBeforeUnmount` 中 `clearInterval`；或改用 `useIntervalFn`（VueUse）自动随组件卸载。
+- **验收标准**：进出音乐页 N 次后定时器数量恒定；倒计时功能不变。
+
+### WEB-P-03 文件列表 `indexOf` 在 v-for 内（O(n²) 渲染）
+- **编号**：WEB-P-03
+- **模块**：Web / 文件管理
+- **文件路径**：`web/src/features/browse/BrowseView.vue`
+- **函数或组件**：文件行 `:class="{ 'is-cursor': visibleEntries.indexOf(e) === cursor }"`（`:764` 列表、`:783` 网格）
+- **当前实现情况**：渲染循环内对每个条目 `visibleEntries.indexOf(e)` 求当前索引，比较键盘光标位。
+- **问题原因**：`indexOf` 为 O(n)，循环体 → 单次渲染 O(n²)。受 `renderLimit` 渐进渲染（`browse.ts` 的 `RENDER_PAGE` + "加载更多"）约束，小页无感，但「加载更多」后页内条目变多时劣化。
+- **影响范围**：大文件夹 + 加载更多后，列表/网格滚动与键盘导航渲染变慢。
+- **优先级**：**P2**
+- **推荐解决方案**：`v-for="(e, idx) in visibleEntries"` 直接用 `idx` 替代 `indexOf`；键盘光标类名改为按 `idx === cursor` 判断。
+- **验收标准**：大页渲染不再出现二次方增长；键盘导航行为不变。
+
+### WEB 良好实践（无需改动，记录避免误伤）
+- 路由全部懒加载（`web/src/router.ts` 14 个视图均 `() => import(...)`）。
+- 媒体网格 `content-visibility:auto; contain-intrinsic-size:260px`（`web/src/features/media/MediaView.vue:663`）。
+- 文件管理渐进渲染 + 4s 静默刷新（`browse.ts` `SYNC_MS=4000`，仅在 `document.visibilityState==='visible'` 时；`refreshPromise` 去重；路径切换丢弃过期响应）。
+- 搜索为 **Enter 触发**（`web/src/features/search/SearchView.vue:218` `@enter="run"` + busy 守卫），无逐键请求洪峰，**无需再叠加防抖**。
+
+### WEB 其他轮询清理（潜在，需逐个核查）
+首页/设备/存储/空间/播放器等多处存在 `setInterval` 轮询（如 `web/src/stores/app.ts` 3 个定时器；`DevicesView.vue:103` 30s；`StorageView.vue:1413`/`:1021`；`SpaceView.vue:218`；`PlayerModal.vue:477`；`ZipPreviewModal.vue:217` 600ms；`SettingsModal.vue:268` backupPoll）。部分未逐一确认清理逻辑。
+- **优先级**：P3（潜在）
+- **建议**：第五阶段补一轮「定时器/监听器卸载审计」，确认每个 `setInterval`/`addEventListener` 都有对应清理；对常驻页轮询统一到 store 生命周期。
+
+---
+
+## 4. Android 性能问题
+
+### AND-P-01 四个列表适配器全部 `notifyDataSetChanged`（无 DiffUtil）
+- **编号**：AND-P-01
+- **模块**：Android / 文件与媒体列表
+- **文件路径**：`android/app/src/main/java/com/lintas/linnaspro/ui/`
+- **函数或组件**：`FileListAdapter.kt:46`、`FileGridAdapter.kt:28`、`MediaGridAdapter.kt:30`、`MediaGridAdapter.kt:41`、`MediaFolderAdapter.kt:43`
+- **当前实现情况**：均为经典 `RecyclerView.Adapter`，数据更新统一 `notifyDataSetChanged()`，**无 `DiffUtil` / `ListAdapter` / stable IDs**。
+- **问题原因**：`notifyDataSetChanged` 使 RecyclerView 认为整个数据集变化 → **重绑所有可见 ViewHolder**，并连带触发 Coil 重新加载/校验图片。静默轮询刷新、多选状态更新、媒体扫描都会触发。
+- **影响范围**：低端设备上文件浏览与媒体网格的滚动流畅度、图片闪烁、掉帧。Android 端目前仍是 XML + RecyclerView 为主（Compose 仅在 Sessions/Player 试点），所以这是**当前主要列表渲染路径**。
+- **优先级**：**P1**
+- **推荐解决方案**：迁移到 `ListAdapter` + `DiffUtil.ItemCallback`（按条目稳定 key 如 path+modTime 比较），或保留现适配器但实现 `DiffUtil` 差分 + 局部 `notifyItemRangeChanged`。选择「文件浏览」与「媒体网格」两条最高频路径先做。
+- **验收标准**：刷新时仅变化条目重绑（可用 `onBindViewHolder` 计数验证）；低端机（**需实机测试**，见 §17 帧率方法）滚动/刷新掉帧减少、图片不再整屏闪烁；功能与多选/排序不变，`android/app/src/test` 全绿。
+
+### AND-P-02 相册备份缺「电量不低」约束（第三轮遗留）
+- **编号**：AND-P-02
+- **模块**：Android / 相册备份
+- **文件路径**：`android/app/src/main/java/com/lintas/linnaspro/backup/PhotoBackup.kt`
+- **函数或组件**：`buildPeriodicRequest` → `Constraints`（`:90-95`）
+- **当前实现情况**：`Constraints` 仅 `setRequiredNetworkType(...)`（wifiOnly 时 UNMETERED，否则 CONNECTED），**未设 `requiresBatteryNotLow` / `requiresCharging`**；`PeriodicWorkRequest` 间隔 6 小时（`:82`）。
+- **问题原因**：备份可能在低电量时唤醒并长时间运行，加剧耗电。此为 `docs/reviews/FINAL_CONCLUSION.md` 已记录的遗留项，**至今未改**。
+- **影响范围**：设备电量与后台唤醒；低电场景体验。
+- **优先级**：**P2**
+- **推荐解决方案**：`Constraints` 增加 `setRequiresBatteryNotLow(true)`（可按用户设置项开关）。保持 6h 周期与现有备份逻辑不变。
+- **验收标准**：低电量时备份自动推迟（WorkManager 约束生效）；`PhotoBackupTest` 补断言全绿。
+
+### AND-P-03 网络客户端连接池碎片（潜在）
+- **编号**：AND-P-03
+- **模块**：Android / 网络
+- **文件路径**：`android/app/src/main/java/com/lintas/linnaspro/data/ImageActivity.kt:108`、`LinNasApp.kt:21`、`network/LinNasClient.kt:331`
+- **函数或组件**：`ImageActivity.httpClient`（`by lazy { OkHttpClient() }`）、Coil `ImageLoader` 自建 okHttpClient、`LinNasClient` Dispatcher
+- **当前实现情况**：存在 3 个独立 OkHttp 实例：主 API 客户端（Dispatcher maxRequests=16/perHost=8）、Coil 图片加载器（自建 okHttpClient 仅挂 deviceIdentityInterceptor）、`ImageActivity` 原图下载（`OkHttpClient()` 默认实例）。`TransferService.kt:67` 已用共享 client（注释表明为消除重复客户端）。
+- **问题原因**：独立实例 = 独立 `ConnectionPool`，无法跨用途复用 keep-alive 连接，弱网下重复握手开销。
+- **影响范围**：图片浏览/原图查看的网络复用效率；影响较小（**需实机测试**）。
+- **优先级**：**P2**（潜在）
+- **推荐解决方案**：抽取统一 `OkHttpClient`（共享 `ConnectionPool`/`Dispatcher`），Coil、`ImageActivity`、上传/下载均基于同一 client（各自可挂不同 interceptor）。
+- **验收标准**：全局仅 1 个 ConnectionPool；图片加载与原图查看功能不变。
+
+### ANDROID 良好实践（无需改动，记录）
+- `network/LinNasClient.kt:331` Dispatcher 并发 16/主机 8、超时 8/60/60s。
+- `transfer/TransferService.kt:67` 共享 client + `ConnectionPool(8, 5min)`。
+- `LinNasApp.kt:21` Coil `diskCache(64MiB)` 共享。
+- `upload/UploadService.kt` `MAX_PARALLEL=4`（`Semaphore`，`:239`），单文件分块串行保证断点续传正确。
+- `player/PlayerController.kt:333` `DefaultLoadControl.setBufferDurationsMs(15000,45000,2000,4000)` 弱网缓冲合理。
+- `LinNasApp.onCreate` 冷启动工作轻量（Prefs 初始化、保险箱版本检查、`UploadService.restore()`）。
+
+---
+
+## 5. 数据库和文件系统性能问题
+
+集中在 §2 GO-P-01/04/05，此处补充 DB/FS 专项结论：
+
+| 项 | 状态 | 依据 |
+|---|---|---|
+| WAL + NORMAL + busy_timeout + 连接上限 | ✅ 已配置 | `index.go:80-86`、`space.go:123-128` |
+| `files` 表索引覆盖（parent/kind/name/size/mod_time/taken_time） | ✅ 充分 | `index.go:135-141`、`index.go:200-201` |
+| 内容全文检索 | ✅ FTS5 | `content_fts.go`、`index.go:100` |
+| 文件名子串检索 | ❌ 全表扫描 | GO-P-01 |
+| 缩略图生成并发/去重 | ✅ 信号量 + singleflight | `thumbsched.go:18,56` |
+| 媒体时间轴分页 | ⚠️ OFFSET 深页劣化 | GO-P-04（潜在） |
+| 媒体默认 name NOCASE 排序 | ⚠️ 未命中 BINARY 索引，filesort | GO-P-12（潜在） |
+| 后台遍历限流 | ✅ `iolimiter.go`/`withBGIO` 令牌桶 | `patrol.go:376`、`content.go:313` 等 |
+| 重复文件扫描限流 | ❌ 绕过 `withBGIO` | GO-P-11 |
+| JSON 状态文件写入节流 | ⚠️ playback/collections 无节流（tasks 已有） | GO-P-07、GO-P-14（对照 `tasks.go:178-183`） |
+| 目录大小统计 | ⚠️ 同步全树遍历、无缓存 | GO-P-10 |
+| 目录遍历并行度 | ⚠️ 串行（限流保护下） | GO-P-05（需实测） |
+
+**DB/FS 结论**：底座（WAL/索引/限流/去重/迁移）已到位；确定性短板集中在——① 文件名搜索缺可服务索引（GO-P-01）；② **若干请求热路径对磁盘元数据/JSON 落盘的重复/无节流访问（GO-P-06/07/08，服务端专项审计补充，价值最高）**；③ 媒体 NOCASE 排序与 OFFSET 分页未充分命中索引（GO-P-12/04，潜在）。其余为需实测项。
+
+---
+
+## 6. 文件管理操作体验问题
+
+> 说明：本阶段为**只读审查**，操作体验问题主要通过代码反映的交互结构判断；`docs/UI_POLISH_PLAN.md` 显示视觉打磨已落地，故此处聚焦**操作步骤/入口/一致性**的结构性问题。部分交互手感（点击反馈、拖拽、动画）标注为「需实机体验」。
+
+### WEB-UX-01 上传入口与任务中心割裂（详见 §7）
+- **文件路径**：`web/src/components/taskcenter/TaskCenter.vue`、`web/src/stores/upload.ts`、上传面板组件
+- **当前实现**：上传走独立 `UploadEngine`（`lib/uploader`）+ 独立上传面板；`TaskCenter.vue` 标签仅「全部/上传/下载/相册备份」，且代码内有 `TODO: Phase 2: 上传迁入服务端任务后,移除 UploadPanel` 注释。
+- **问题**：上传状态出现在两处，用户需在「上传面板」和「任务中心」间切换理解进度；任务中心未成为唯一任务入口。
+- **优先级**：P1（体验一致性）
+- **建议**：短期在任务中心内嵌/联动上传面板（统一视觉入口），中期按 TODO 将上传并入服务端任务流。**不强行重构底层上传协议**。
+
+### WEB-UX-02 批量/多选操作入口（需实机体验）
+- **文件路径**：`web/src/features/browse/BrowseView.vue`
+- **说明**：列表/网格支持键盘光标（`cursor` 状态、`:764`），多选与批量操作的具体入口、步骤数需**实机走查**才能判定步骤是否过多/入口是否明确。列为**需实机体验**项。
+
+### WEB 良好实践
+- 面包屑导航、排序、列表/网格切换在 `BrowseView`/`browse.ts` 中结构清晰；渐进渲染保障大目录流畅。
+
+---
+
+## 7. 统一任务中心改进方案
+
+**现状盘点（各类任务归属）**：
+
+| 任务类型 | 执行层 | 当前展示入口 | 是否在统一任务中心 |
+|---|---|---|---|
+| 上传（Web） | 前端 `UploadEngine`(`lib/uploader`) | 独立上传面板 | ❌ 独立（TaskCenter 有 TODO 迁入） |
+| 下载 | 服务端任务 | TaskCenter「下载」标签 | ✅ |
+| 相册备份 | 服务端任务 | TaskCenter「相册备份」标签 | ✅ |
+| ZIP 打包 | 服务端 | ZipPreviewModal（`:217` 轮询） | ❌ |
+| 保险箱导入/导出 | 服务端 | 保险箱视图内 | ❌ |
+| 备份（存储快照） | 服务端 | SettingsModal backupPoll | ❌ |
+| 文件巡检 / 自动整理 | 服务端 | StorageView（`:1021` organize 1.5s 轮询） | ❌ |
+| 相册（照片）备份 | 服务端 | TaskCenter | ✅ |
+
+**问题**：统一任务中心目前只覆盖「下载 + 相册备份」两类服务端任务；上传、ZIP、保险箱、备份、巡检/整理分散在各功能页，缺乏统一进度查看与操作入口。TaskCenter.vue 代码内已自带 `TODO: Phase 2 上传迁入` 注释，说明方向已被认可但未实施。
+
+**改进方案（分层，不动底层执行架构）**：
+1. **短期（P1，低风险）**：任务中心增加「任务源」抽象——保持各任务执行层不变，但把**进度/状态汇总展示**接入统一中心（ZIP、保险箱、备份、整理任务已在 `/api/tasks` 或可低成本暴露状态）。上传先做**入口联动**：任务中心内嵌上传面板或提供「查看上传」跳转，避免两套 UI 观感割裂。
+2. **中期（P2）**：按 TaskCenter.vue 既有 TODO，将 Web 上传统一为服务端任务（复用 Android 已验证的 5MiB 分块 + 断点续传协议），移除独立 UploadPanel。
+3. **原则**：**统一的是「展示与操作入口」，不是底层执行引擎**。不为此重构上传/备份执行逻辑，保证 Go/Web/Android API 契约兼容。
+
+**验收标准**：用户可在一个入口看到所有进行中任务并暂停/取消；各任务功能行为不变；`tasks.ts`/`upload.ts` 相关单测全绿。
+
+---
+
+## 8. 媒体库和相册改进方案
+
+**当前实现**：
+- 服务端 `QueryMedia`（`index.go`）支持按 `taken_time/mtime/name/size` 排序、时间轴（From/To）、相册前缀下钻（Prefix）、大小过滤、隐藏前缀排除（MediaHide 语义：仍索引、可搜索，仅媒体库隐藏）。时间排序统一用 `taken_time`（图片优先 EXIF，缺失回退 mtime，迁移保证旧行 `taken_time=mod_time`）。
+- Web `MediaView.vue` 时间轴 + 相册 + 大小过滤，网格 `content-visibility:auto`。
+- Android `MediaGridAdapter`/`MediaFolderAdapter`（性能问题见 AND-P-01）；播放器 Media3 弱网缓冲已调优。
+
+**改进方案**：
+1. **时间轴分页改游标**（GO-P-04）：大相册深翻页性能。
+2. **Android 媒体网格 DiffUtil**（AND-P-01）：滚动流畅 + 图片不闪烁。
+3. **快速预览 / 收藏 / 批量整理**（价值评估）：
+   - 快速预览：Web 已有 `content-visibility` + 缩略图；Android 缩略图经 64MiB 共享缓存，**建议先补 DiffUtil 再谈预览增强**，否则低端机预览反而卡。
+   - 收藏：`files` 表无收藏字段，需新增列 + 索引，属**新功能**，超出「质量提升」本轮范围，列为候选（P3）。
+   - 批量整理：复用现有自动整理（StorageView organize）能力，在媒体库提供入口，P2。
+4. **原则**：本轮以「性能与手感」为主，收藏等新功能不在本轮落地。
+
+**验收标准**：万级照片时间轴翻页流畅（**需实机测试**）；媒体网格刷新不掉帧；播放/预览行为不变。
+
+---
+
+## 9. 搜索体验改进方案
+
+**当前实现**：
+- 文件名搜索：`Index.Search`，`name LIKE '%q%'`（GO-P-01 全表扫描）。
+- 内容全文检索：FTS5（`content_fts.go`）。
+- Web 搜索：`SearchView.vue`，Enter 触发、`type=file|dir|all`、busy 守卫、结果分页（limit ≤500）；无逐键洪峰。
+- 排序：`CASE kind WHEN video/image/audio...`，类型分类已具备。
+
+**改进方案**：
+1. **搜索性能**（P1，GO-P-01）：FTS5/trigram 索引文件名，保障 10 万+ 文件搜索 <50ms。这是搜索体验的**基础**。
+2. **搜索历史**：当前未见持久化搜索历史（Web/Android）。属**新功能**，列为候选（P3）。
+3. **结果预览/定位**：搜索结果点击定位到文件所在目录（Web 可复用 BrowseView 路径下钻），需确认现有跳转行为，列为**需实机体验**项。
+4. **类型筛选**：`type=file|dir|all` 已有；可考虑扩展按媒体类型（复用 `kind` 分类），P3。
+
+**验收标准**：搜索响应达标（GO-P-01 验收）；搜索结果准确无回归；不引入逐键请求。
+
+---
+
+## 10. 首次使用体验改进方案
+
+> 说明：首次启动/管理员创建/存储目录配置/备份配置/Android 配对流程涉及**运行时流程**，本阶段只读审查主要通过代码与历史文档判断结构，**具体引导步骤数与卡点需实机走查**。
+
+**当前认知**：
+- 服务端首次启动创建管理员、配置存储目录；数据目录 `server/linnas-data/`（含 config/users/shares/audit/index.db/thumbs/transcode）。
+- Android 配对：发现 + 配对流程（发现标识/端口有 COEXISTENCE 硬约束）。
+- Web 已有登录页、首页仪表盘、设置 IA（第三轮已拆分「系统设置/安全中心/关于」）。
+
+**评估与建议**：
+- **首次启动向导**：建议以「**分步引导**」形式串联 管理员创建 → 存储目录 → （可选）备份配置，而非一次性长表单。实现成本中等（P2）；Web 端可复用现有 `setup` 页与 `SetupWizard`（`web/src/components/SetupWizard.vue` 已存在，需核查覆盖步骤）。
+- **Android 配对**：确保配对成功后有明确「下一步」引导到文件/媒体主界面，减少首用迷茫。**需实机走查**。
+- **原则**：本轮优先级低于性能与一致性；向导为「体验加分项」，建议在性能 P0/P1 落地后实施。
+
+**验收标准**：新用户能在向导内完成「启动→建管理员→选存储→进入主界面」；跳过向导仍可用；流程步骤可数且无死路（**需实机走查**）。
+
+---
+
+## 11. 动画与交互反馈问题
+
+> 视觉打磨（200ms 页面淡入等）已于 2026-11-30 落地（`docs/UI_POLISH_PLAN.md`）。此处聚焦**反馈一致性与可达性**。
+
+### AND-UX-01 全端无触觉反馈
+- **编号**：AND-UX-01
+- **模块**：Android / 交互
+- **文件路径**：全 Android 源码（grep `performHaptic`/`HapticFeedback`/`VibrationEffect`/`vibrate` 均无命中）
+- **函数或组件**：列表长按、多选切换、上传完成、危险操作确认等
+- **当前实现**：**无任何触觉反馈**。
+- **影响**：长按多选、危险操作等关键时刻缺少触觉确认，手感偏「平」。
+- **优先级**：P2
+- **建议**：在长按多选进入、批量删除确认、上传/下载完成等关键节点加轻量 `HapticFeedback`（遵循系统触觉设置）。**不要全操作滥用**。
+
+### AND-UX-02 未适配「减少动态效果」
+- **编号**：AND-UX-02
+- **模块**：Android / 交互
+- **文件路径**：全 Android 源码（grep `ANIMATOR_DURATION_SCALE`/transition scale 无命中）
+- **当前实现**：未读取系统「移除动画/减少动态效果」设置。
+- **影响**：开启减少动效的用户仍看到页面过渡/动画。
+- **优先级**：P3
+- **建议**：读取 `Settings.Global.ANIMATOR_DURATION_SCALE`（=0 表示关闭动画）时跳过非必要过渡。
+
+### AND-UX-03 触控目标 44dp（低于 Android 48dp 建议）
+- **编号**：AND-UX-03
+- **模块**：Android / 设计规范
+- **文件路径**：`android/app/src/main/res/values/dimens.xml:55-56`；`DESIGN.md`
+- **当前实现**：`touch_target=44dp`、`button_height=44dp`。
+- **影响**：低于 Material/Android 48dp 最小触控建议，小屏误触风险略高。
+- **优先级**：P3
+- **建议**：评估提升到 48dp；若视觉受限，至少保证可点击图标/次级按钮的点击区域 padding 补足到 48dp。
+
+### 交互反馈一致性（需实机走查）
+- 点击反馈、按钮加载态、下拉刷新、成功/失败提示、网络断开提示、操作撤销、页面返回状态恢复等，需**实机走查**三端是否统一（避免各页各自实现）。`browse.ts` 已有「路径切换丢弃过期响应 + 骨架加载」是良好范式，可作为统一标准参考。
+- Web 端页面过渡统一 200ms 淡入已落地。
+
+---
+
+## 12. UI 视觉一致性问题
+
+> `docs/UI_POLISH_PLAN.md` 记录视觉打磨 7 批全部落地（Android 顶栏/首页留白/卡片描边/媒体分段控件/10 主题/设置 IA；Web LnCard 阴影/200ms 淡入）。因此**视觉一致性整体已达到「简洁现代克制」基线**，此处只列**仍存在的结构性差异**，避免以个人审美代替实际问题。
+
+- **主题同源性（已具备）**：Web `web/src/styles/tokens.css` 与 Android `DESIGN.md`/`colors.xml` 六（十）主题同源。
+- **仍需收敛（需实机走查确认程度）**：
+  1. **弹窗样式**：Web 存在多种 Modal（`PlayerModal`/`SettingsModal`/`ZipPreviewModal`/`MediaPreviewModal`/`SetupWizard` 等），圆角/阴影/标题栏结构需确认是否统一走 `LnCard`/统一 Modal 规范。
+  2. **空状态 / 加载态**：`empty_state` token 已定义；需确认各页空态文案与图标是否统一。
+  3. **深色模式**：10 主题含深色；需实机走查深色下卡片描边/对比度（第三轮已深描边，需复核深色表现）。
+  4. **移动端适配**：Web 管理端在窄屏下的响应式表现需**实机走查**。
+- **优先级**：P3（多为走查确认 + 局部收敛，非重构）。
+- **原则**：保持「简洁、现代、克制」，**不为视觉效果叠加渐变/发光/复杂动画**。
+
+---
+
+## 13. 需要新增或完善的设计规范
+
+基于本轮发现，建议在 `DESIGN.md`（Android）与 `web/src/styles/tokens.css`（Web）补充/强化以下规范：
+
+1. **触觉反馈规范（Android）**：定义「何时用轻/中/重触觉」（如长按进入多选=轻、危险确认=中），并声明遵循系统触觉开关。（对应 AND-UX-01）
+2. **动效可达性规范（Android）**：`ANIMATOR_DURATION_SCALE=0` 时禁用非必要过渡。（对应 AND-UX-02）
+3. **触控目标规范**：将最小触控从 44dp 评估提升到 48dp，或明确「视觉 44dp + 点击区 padding 补足 48dp」。（对应 AND-UX-03）
+4. **任务/进度展示规范**：统一「进行中/成功/失败/取消」的进度条、图标、文案与撤销交互，供任务中心与各页复用。（对应 §7）
+5. **轮询与实时刷新规范（Web）**：明确哪些数据用 SSE 增量、哪些用低频轮询、组件卸载必须清理定时器/监听器。（对应 WEB-P-01/02、§3 审计项）
+6. **列表刷新规范（Android）**：列表类 UI 统一用 `ListAdapter`+`DiffUtil`，禁用裸 `notifyDataSetChanged`。（对应 AND-P-01）
+7. **弹窗/空态/深色规范**：统一 Modal 结构与 `LnCard`、空态 token 用法、深色对比度要求。（对应 §12）
+
+---
+
+## 14. P0～P3 问题清单
+
+> 本轮**未发现 P0（阻断性/数据安全）问题**——第三轮稳定性审查已达 A 级，数据安全机制（回收站、保险箱、校验）健全。以下为性能与体验优先级排序。
+
+### P1（高影响，建议本轮优先）
+| 编号 | 模块 | 问题 | 置信 |
+|---|---|---|---|
+| GO-P-06 | Go/搜索媒体 API | 每条命中重复 Resolve+Stat（syscall 风暴） | 已确认 |
+| GO-P-07 | Go/播放 | 播放进度无节流全量重写 playback.json | 已确认 |
+| GO-P-08 | Go/仪表盘 | /api/overview 每轮询读全部回收站 meta | 已确认 |
+| GO-P-01 | Go/搜索 | 文件名搜索全表扫描，无索引可用 | 已确认 |
+| GO-P-02 | Go/静态 | 每请求重算 ETag+gzip | 已确认 |
+| WEB-P-01 | Web/传输 | SSE 每事件全量重取任务列表 | 已确认 |
+| AND-P-01 | Android/列表 | 4 适配器 notifyDataSetChanged 无 DiffUtil | 已确认 |
+| WEB-UX-01 | Web/文件管理 | 上传入口与任务中心割裂 | 已确认 |
+
+### P2（中影响）
+| 编号 | 模块 | 问题 | 置信 |
+|---|---|---|---|
+| GO-P-09 | Go/回收站 | 缩略图定位单条遍历全部回收站 O(N) | 已确认 |
+| GO-P-10 | Go/目录大小 | /api/size 同步全树遍历无缓存 | 已确认 |
+| GO-P-11 | Go/重复扫描 | 绕过 withBGIO 后台限流 | 已确认 |
+| GO-P-12 | Go/媒体 | name NOCASE 排序未命中索引 | 潜在 |
+| WEB-P-02 | Web/音乐 | 1s 定时器未清理（泄漏） | 已确认 |
+| WEB-P-03 | Web/文件 | v-for 内 indexOf O(n²) | 已确认 |
+| GO-P-03 | Go/IO | 大文件路径 io.Copy 未复用缓冲 | 已确认(代码)/潜在(影响) |
+| GO-P-04 | Go/媒体 | OFFSET 深分页 | 潜在/需实测 |
+| AND-P-02 | Android/备份 | 缺 requiresBatteryNotLow | 已确认 |
+| AND-P-03 | Android/网络 | 连接池碎片 | 潜在 |
+| AND-UX-01 | Android/交互 | 无触觉反馈 | 已确认 |
+
+### P3（低影响 / 加分项 / 需实测走查）
+| 编号 | 模块 | 问题 | 置信 |
+|---|---|---|---|
+| GO-P-13 | Go/缩略图 | 失败缓存 map 无界增长 | 已确认 |
+| GO-P-14 | Go/合集 | collections 全量重写无节流 | 已确认 |
+| GO-P-15 | Go/清理 | cleanOrphanParts 全库遍历 | 潜在 |
+| GO-P-16 | Go/API | API JSON 未 gzip | 潜在 |
+| GO-P-05 | Go/FS | 目录遍历串行 stat | 需实测 |
+| §3 轮询审计 | Web | 各页 setInterval 清理核查 | 潜在 |
+| AND-UX-02 | Android | 未适配减少动效 | 已确认 |
+| AND-UX-03 | Android | 触控 44dp 偏小 | 已确认 |
+| §12 弹窗/空态/深色/移动端 | Web | 视觉一致性走查收敛 | 需实机 |
+| §10 首次使用向导 | 全端 | 首用引导分步 | 优化建议 |
+| §9 搜索历史 / §8 收藏 | 全端 | 新功能候选 | 优化建议 |
+
+---
+
+## 15. 分阶段优化路线图
+
+> 每阶段「一次处理一个明确模块」，先高影响后低影响；每阶段完成做回归测试。**均为待用户确认后的实施计划，本轮不执行。**
+
+**阶段 A：Go 服务端高性价比性能（低风险、纯收益）**
+- GO-P-02 静态资源启动期缓存 ETag+gzip
+- GO-P-01 文件名搜索 FTS5/trigram 索引
+- 回归：`go test ./...`、`go vet`；搜索/静态资源相关测试
+
+**阶段 B：Web 确定性问题（低风险）**
+- WEB-P-02 音乐页定时器清理
+- WEB-P-03 文件列表 indexOf → index
+- WEB-P-01 SSE 增量合并 / 限流全量重取
+- 回归：`npm run test`；新增/更新 `*.test.ts`
+
+**阶段 C：Android 列表流畅度 + 备份约束（中风险）**
+- AND-P-01 文件浏览 + 媒体网格迁 ListAdapter/DiffUtil
+- AND-P-02 相册备份 requiresBatteryNotLow
+- 回归：`gradlew :app:testDebugUnitTest`；实机帧率对比（§17）
+
+**阶段 D：交互与任务中心一致性（中风险）**
+- WEB-UX-01 上传入口与任务中心联动（短期）→ 中期上传并入服务端任务
+- §7 统一任务中心展示层汇总（ZIP/保险箱/备份/整理）
+- AND-UX-01 关键节点触觉反馈；AND-UX-02/03 规范补齐
+
+**阶段 E：需实机验证项 + 加分项（低优先）**
+- GO-P-03/04/05、AND-P-03 经基准确认后再决定是否实施
+- §10 首用向导、§9 搜索历史、§8 收藏（新功能，单独评估）
+
+---
+
+## 16. 每项优化的工作量和风险
+
+| 编号 | 工作量 | 风险 | 说明 |
+|---|---|---|---|
+| GO-P-02 | **S**（小时级） | 低 | 启动期缓存，纯新增，行为兼容 |
+| GO-P-01 | **M**（1–2 天） | 中 | 需新建 FTS 索引 + 迁移 + 双写触发器；保契约 |
+| WEB-P-02 | **S** | 低 | 加清理即可 |
+| WEB-P-03 | **S** | 低 | 改用 v-for index |
+| WEB-P-01 | **M** | 中 | 增量合并逻辑需保证进度实时与一致性，补测试 |
+| AND-P-01 | **M–L**（2–3 天） | 中 | 适配器迁移，需保证多选/排序/刷新行为不变 |
+| AND-P-02 | **S** | 低 | 加一个约束 + 测试 |
+| AND-P-03 | **M** | 中 | 统一 OkHttpClient 需回归上传/下载/图片/播放 |
+| GO-P-03 | **S–M** | 低 | 抽公共缓冲池 |
+| GO-P-04 | **M** | 中 | 游标分页需前后端配合改分页协议 |
+| GO-P-05 | **L** | 高 | 遍历并行化需保证一致性，仅在实测确认瓶颈后做 |
+| WEB-UX-01 | **M–L** | 中 | 上传并入服务端任务涉及协议，分短期联动/中期迁移 |
+| AND-UX-01/02/03 | **S** | 低 | 触觉/动效/触控目标 |
+| §7 任务中心 | **M–L** | 中 | 分层实施，不动执行引擎 |
+| §10/§8/§9 新功能 | **L** | 中 | 单独立项评估 |
+
+---
+
+## 17. 优化前后验收标准（含基准方法）
+
+> **基准原则**：所有数值目标均需在**优化前先测得基线、优化后复测对比**。本报告未含任何实测数字；下述方法供第五阶段建基线使用。**不伪造数据**。
+
+**测试环境须记录**：机器配置（CPU/内存/磁盘类型 NVMe/HDD）、操作系统、服务端版本、数据规模（文件数/总大小/照片数）、网络（WiFi 标准/有线带宽）、Android 设备型号与系统版本、测试时间。
+
+| 指标 | 测量方法 | 目标（**需实机测试**） |
+|---|---|---|
+| Go API P50/P95 | 对 `/api/list`、`/api/search`、`/api/tasks` 等用压测工具（如 `hey`/`wrk`）在固定数据规模下取样 | 搜索 P95 在 10 万文件 <50ms（GO-P-01）；其余 API 无回归 |
+| Web 首屏加载 | 浏览器 DevTools Performance / Lighthouse，清缓存首次加载 | 无回归；静态资源首屏 CPU 下降（GO-P-02） |
+| 页面切换时间 | DevTools 测路由切换 | 200ms 淡入内无卡顿 |
+| 大目录列表渲染 | 10 万+ 文件目录，测渐进渲染 + 加载更多后交互 | WEB-P-03 修复后无二次方增长 |
+| 搜索耗时 | 固定查询词在固定数据规模取样 | GO-P-01 目标同上 |
+| 缩略图加载 | 大相册首屏缩略图可见时间 | 无回归（已有 singleflight） |
+| Android 冷启动 | `adb shell am start -W` 取 `TotalTime` | 无回归 |
+| Android 页面帧率 | `adb shell dumpsys gfxinfo` 或 `FrameMetrics` 滚动/刷新采样 | AND-P-01 修复后掉帧减少 |
+| Android 内存 | `adb shell dumpsys meminfo` 长时间使用前后 | WEB-P-02 类泄漏不出现（Web 侧）；Android 无明显增长 |
+| 上传/下载吞吐 | 固定大文件、固定网络，测平均吞吐 | GO-P-03 缓冲池后 CPU 占用下降，吞吐不降 |
+| 长时间运行内存 | 服务端 + Web 页面长时间运行前后内存采样 | 无持续增长（GO-P-02/WEB-P-02 相关） |
+
+**功能回归门槛（每阶段）**：
+- Go：`cd server && go test ./... && go vet ./...` 全绿。
+- Web：`cd web && npm run test && npm run build`（含 vue-tsc 类型检查）全绿。
+- Android：`gradlew :app:testDebugUnitTest :app:assembleDebug` 全绿。
+- 契约兼容：不破坏 Go/Web/Android API 契约（COEXISTENCE 硬约束端口/发现标识/图标不变）。
+
+---
+
+## 附：置信标签说明
+- **已确认**：经直接阅读当前代码确认存在。
+- **潜在**：代码结构显示可能存在问题，但影响程度待验证。
+- **优化建议**：非缺陷，为质量/体验提升项。
+- **需实机测试 / 需实机走查**：必须在实际运行环境验证或走查才能定性。
+
+## 附：本轮只读约束遵守声明
+未修改业务代码 / 配置 / 数据库 / 用户数据；未删除文件；未重构架构；未新增依赖；未提交 Git；未创建分支；未重复开发已有功能。仅进行代码通读与只读静态分析。

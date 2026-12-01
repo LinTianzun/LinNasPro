@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -50,6 +51,12 @@ type uploadSession struct {
 	// status/chunk/complete/abort 必须来自同一账号,避免 uploadId 被当作
 	// 可转交的 bearer 凭据。创建后不再修改。
 	OwnerKey string
+	// TaskID 是统一任务中心里对应的任务 ID(Phase 2)。init 时创建任务并回填,
+	// 使 chunk/complete/abort 能更新任务进度与状态;Space 附件上传不建任务(留空)。
+	TaskID string
+	// Paused 为 true 表示任务中心请求暂停:chunk 返回 409 + code=upload_paused,
+	// 不删 .part、保留进度,客户端应停止推送并等待 resume。
+	Paused bool
 }
 
 // partFile 返回常驻的 .part 句柄,首次调用时打开。调用方必须持有 sess.mu。
@@ -218,7 +225,9 @@ func (us *uploadSessionStore) closeAll() {
 
 // cleanupIdle 移除 StartedAt 早于 cutoff 的上传会话,并尽力删除对应的 .part 临时文件。
 // 返回被清理的会话数量。StartedAt 创建后不再修改,可直接在锁内读取。
-func (us *uploadSessionStore) cleanupIdle(cutoff time.Time) int {
+// onRemove 为可选回调,对每个被清理且关联了统一任务的会话回调 (ownerKey, taskID),
+// 供调用方(持有 s.tasks)把任务标记为 failed;.part 已删、无法续传。
+func (us *uploadSessionStore) cleanupIdle(cutoff time.Time, onRemove ...func(ownerKey, taskID string)) int {
 	us.mu.Lock()
 	var stale []*uploadSession
 	for id, sess := range us.sessions {
@@ -234,9 +243,16 @@ func (us *uploadSessionStore) cleanupIdle(cutoff time.Time) int {
 		// 关闭常驻句柄后再删临时文件(Windows 下打开中的文件无法删除)。
 		sess.mu.Lock()
 		sess.closePart()
+		taskID := sess.TaskID
+		ownerKey := sess.OwnerKey
 		sess.mu.Unlock()
 		// 删除临时文件是「尽力而为」,失败(如已被完成上传改名)不影响会话清理。
 		_ = os.Remove(sess.DestAbs + ".part")
+		if taskID != "" {
+			for _, cb := range onRemove {
+				cb(ownerKey, taskID)
+			}
+		}
 		removed++
 	}
 	return removed
@@ -293,10 +309,30 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "准备上传失败: "+err.Error())
 		return
 	}
+	// 纳入统一任务中心:库上传建任务并回填 TaskID,使进度 / 状态跨端可见。
+	// Space 附件上传不建任务(属对话空间,生命周期短且不经任务中心管理)。
+	owner := playbackUserKey(r)
+	meta, _ := json.Marshal(map[string]string{
+		"uploadId": sess.ID,
+		"vpath":    req.VPath,
+		"name":     req.Name,
+	})
+	if tk := s.tasks.add(owner, &Task{
+		Kind:       TaskKindUpload,
+		State:      TaskRunning,
+		Title:      req.Name,
+		TotalBytes: req.Size,
+		DoneBytes:  sess.Received,
+		Origin:     taskOrigin(r),
+		Meta:       meta,
+	}); tk != nil {
+		sess.TaskID = tk.ID
+	}
 	writeJSON(w, 200, map[string]any{
 		"uploadId":  sess.ID,
 		"received":  sess.Received,
 		"chunkSize": chunkSize,
+		"taskId":    sess.TaskID,
 	})
 }
 
@@ -350,6 +386,12 @@ func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 	}
 	if offset != sess.Received {
 		writeErr(w, 409, fmt.Sprintf("offset 不匹配,期望 %d,收到 %d", sess.Received, offset))
+		return
+	}
+	// 任务中心请求暂停:返回机器可读 code=upload_paused,保留 .part 与进度,
+	// 客户端应停止推送(识别为暂停而非失败),等 resume 后从 offset 续传。
+	if sess.Paused {
+		writeErrCode(w, 409, "upload_paused", "上传已暂停")
 		return
 	}
 	maxChunk := int64(chunkSize)
@@ -434,6 +476,10 @@ func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess.Received += n
+	// 进度上报到统一任务中心(节流写盘由 TaskManager 负责)。TaskID 在锁内读取安全。
+	if sess.TaskID != "" {
+		s.tasks.updateProgress(playbackUserKey(r), sess.TaskID, sess.Received)
+	}
 	writeJSON(w, 200, map[string]any{"received": sess.Received})
 }
 
@@ -493,6 +539,10 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.uploads.remove(sess)
+	// 上传完成:任务置 done(保留在中心供历史 / 移除)。
+	if sess.TaskID != "" {
+		s.tasks.setState(playbackUserKey(r), sess.TaskID, TaskDone, "")
+	}
 	s.indexUpdate(IndexChange{Add: VirtualPath(lib, sess.DestAbs)})
 	writeJSON(w, 200, map[string]string{
 		"vpath": VirtualPath(lib, sess.DestAbs),
@@ -532,10 +582,69 @@ func (s *Server) handleUploadAbort(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.uploads.remove(sess)
+	// 用户取消上传:任务置 canceled(.part 已删,不可续传)。
+	if sess.TaskID != "" {
+		s.tasks.setState(playbackUserKey(r), sess.TaskID, TaskCanceled, "")
+	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 // ---- helpers ----
+
+// taskOrigin 从请求推断任务发起端,仅用于任务中心展示,不参与鉴权。
+func taskOrigin(r *http.Request) string {
+	if strings.Contains(strings.ToLower(r.Header.Get("User-Agent")), "okhttp") {
+		return "android"
+	}
+	return "web"
+}
+
+// registerUploadTaskHooks 把 upload 任务的 pause/resume/cancel 副作用接到
+// uploadSession 上。由 NewServer 调用,保持 tasks.go 通用、无 kind 依赖。
+func registerUploadTaskHooks(s *Server) {
+	s.taskHooks[TaskKindUpload] = func(t *Task, action string) bool {
+		return s.uploadTaskAction(t, action)
+	}
+}
+
+// uploadTaskAction 对 upload 任务执行 pause / resume / cancel 副作用。
+// pause/resume 置位 / 清除 session.Paused(chunk 门控);cancel 删除 .part 并移除会话。
+func (s *Server) uploadTaskAction(t *Task, action string) bool {
+	if t == nil {
+		return true
+	}
+	var meta struct {
+		UploadID string `json:"uploadId"`
+	}
+	if t.Meta == nil || json.Unmarshal(t.Meta, &meta) != nil || meta.UploadID == "" {
+		return true // 无关联会话(如重启后),放行状态切换
+	}
+	sess, ok := s.uploads.get(meta.UploadID)
+	if !ok {
+		return true // 会话已不存在,放行(任务仅做状态记录)
+	}
+	switch action {
+	case "pause":
+		sess.mu.Lock()
+		sess.Paused = true
+		sess.mu.Unlock()
+		return true
+	case "resume":
+		sess.mu.Lock()
+		sess.Paused = false
+		sess.mu.Unlock()
+		return true
+	case "cancel":
+		// 复用既有 abort 清理逻辑:关句柄 + 删 .part + 移除会话。
+		sess.mu.Lock()
+		sess.closePart()
+		sess.mu.Unlock()
+		_ = os.Remove(sess.DestAbs + ".part")
+		s.uploads.remove(sess)
+		return true
+	}
+	return true
+}
 
 func newUploadID() string {
 	b := make([]byte, 16)

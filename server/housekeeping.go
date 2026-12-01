@@ -44,7 +44,10 @@ func (s *Server) runHousekeeping() {
 	}
 	// 清理 24 小时没有活动的上传会话及其 .part 临时文件。
 	if s.uploads != nil {
-		if n := s.uploads.cleanupIdle(time.Now().Add(-24 * time.Hour)); n > 0 {
+		if n := s.uploads.cleanupIdle(time.Now().Add(-24 * time.Hour), func(ownerKey, taskID string) {
+			// 会话超时回收后 .part 已删、无法续传,任务标记 failed(进度保留)。
+			s.tasks.setState(ownerKey, taskID, TaskFailed, "上传会话超时被清理")
+		}); n > 0 {
 			log.Printf("清理超时上传会话: %d 个", n)
 		}
 	}

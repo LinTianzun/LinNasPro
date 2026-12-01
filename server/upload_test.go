@@ -31,6 +31,9 @@ func newUploadTestServer(t *testing.T) *Server {
 		},
 		uploads: newUploadSessionStore(),
 	}
+	s.tasks = newTaskManager(root)
+	s.taskHooks = map[TaskKind]func(*Task, string) bool{}
+	registerUploadTaskHooks(s)
 	// 常驻 .part 句柄要在 TempDir 清理前关闭,否则 Windows 会因文件占用删除失败。
 	t.Cleanup(s.uploads.closeAll)
 	return s
@@ -315,4 +318,202 @@ func TestSpaceUploadSessionOwnerKey(t *testing.T) {
 	if sess.OwnerKey != "id:alice" {
 		t.Fatalf("OwnerKey = %q, want %q", sess.OwnerKey, "id:alice")
 	}
+}
+
+// ---- Phase 2:上传纳入统一任务中心 ----
+
+// doChunk 向会话追加一个分片(裸字节),返回 recorder 便于断言状态码 / code。
+func doChunk(s *Server, sess *uploadSession, offset int64, data []byte, user *Session) *httptest.ResponseRecorder {
+	url := fmt.Sprintf("/api/upload/chunk?id=%s&offset=%d", sess.ID, offset)
+	req := httptest.NewRequest(http.MethodPost, url, bytes.NewReader(data))
+	if user != nil {
+		req = req.WithContext(withUser(req.Context(), user))
+	}
+	rec := httptest.NewRecorder()
+	s.handleUploadChunk(rec, req)
+	return rec
+}
+
+// uploadTaskID 从 init 响应里取 taskId。
+func uploadTaskID(t *testing.T, s *Server, sessID string) string {
+	t.Helper()
+	sess, ok := s.uploads.get(sessID)
+	if !ok {
+		t.Fatalf("会话 %s 不存在", sessID)
+	}
+	return sess.TaskID
+}
+
+func TestUploadInitRegistersTask(t *testing.T) {
+	s := newUploadTestServer(t)
+	alice := &Session{UserID: "alice", Username: "alice", Role: "user"}
+	sess, _, err := startTestUploadAs(s, "movie.mp4", 1000, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID := uploadTaskID(t, s, sess.ID)
+	if taskID == "" {
+		t.Fatal("库上传应创建任务并回填 TaskID")
+	}
+	tk := s.tasks.get("id:alice", taskID)
+	if tk == nil {
+		t.Fatal("任务应存在且属于 alice")
+	}
+	if tk.Kind != TaskKindUpload || tk.State != TaskRunning {
+		t.Fatalf("kind/state = %s/%s, want upload/running", tk.Kind, tk.State)
+	}
+	if tk.TotalBytes != 1000 || tk.Title != "movie.mp4" {
+		t.Fatalf("total/title = %d/%q", tk.TotalBytes, tk.Title)
+	}
+}
+
+func TestUploadInitSpaceNoTask(t *testing.T) {
+	s := newUploadTestServer(t)
+	// Space 附件上传不建任务(TaskID 留空)。
+	filesDir := filepath.Join(s.cfg.DataDir, "space", "files")
+	sess, err := s.uploads.reserveSpace("id:alice", filesDir, "att.bin", 100, "application/octet-stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess.TaskID != "" {
+		t.Fatalf("Space 上传不应建任务,TaskID = %q", sess.TaskID)
+	}
+}
+
+func TestUploadChunkUpdatesTaskProgress(t *testing.T) {
+	s := newUploadTestServer(t)
+	alice := &Session{UserID: "alice", Username: "alice", Role: "user"}
+	sess, _, err := startTestUploadAs(s, "f.bin", 100, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID := sess.TaskID
+	rec := doChunk(s, sess, 0, []byte("hello"), alice)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("chunk failed: %s", rec.Body.String())
+	}
+	tk := s.tasks.get("id:alice", taskID)
+	if tk.DoneBytes != 5 {
+		t.Fatalf("任务进度 = %d, want 5", tk.DoneBytes)
+	}
+}
+
+func TestUploadPauseGatesChunk(t *testing.T) {
+	s := newUploadTestServer(t)
+	alice := &Session{UserID: "alice", Username: "alice", Role: "user"}
+	sess, _, err := startTestUploadAs(s, "f.bin", 100, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID := sess.TaskID
+	// 先写一部分
+	if rec := doChunk(s, sess, 0, []byte("hello"), alice); rec.Code != http.StatusOK {
+		t.Fatalf("首块 failed: %s", rec.Body.String())
+	}
+	// 任务中心请求暂停:置位 session.Paused
+	if !s.uploadTaskAction(s.tasks.get("id:alice", taskID), "pause") {
+		t.Fatal("pause 钩子应成功")
+	}
+	// 后续 chunk 返回 409 + code=upload_paused,且 .part 与进度保留
+	rec := doChunk(s, sess, 5, []byte("world"), alice)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("暂停后 chunk 应 409,实际 %d", rec.Code)
+	}
+	var body map[string]string
+	if json.Unmarshal(rec.Body.Bytes(), &body) != nil || body["code"] != "upload_paused" {
+		t.Fatalf("应返回 code=upload_paused,实际 %s", rec.Body.String())
+	}
+	// 进度保留、任务仍 running(pause 只置门控,不改任务状态,由 tasks.pause 改)
+	if got := s.tasks.get("id:alice", taskID).DoneBytes; got != 5 {
+		t.Fatalf("暂停后进度应保留 5,实际 %d", got)
+	}
+	// resume 后可续传
+	s.uploadTaskAction(s.tasks.get("id:alice", taskID), "resume")
+	if rec := doChunk(s, sess, 5, []byte("world"), alice); rec.Code != http.StatusOK {
+		t.Fatalf("resume 后 chunk 应成功: %s", rec.Body.String())
+	}
+}
+
+func TestUploadCancelRemovesPartAndTask(t *testing.T) {
+	s := newUploadTestServer(t)
+	alice := &Session{UserID: "alice", Username: "alice", Role: "user"}
+	sess, _, err := startTestUploadAs(s, "f.bin", 100, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID := sess.TaskID
+	if rec := doChunk(s, sess, 0, []byte("hello"), alice); rec.Code != http.StatusOK {
+		t.Fatalf("chunk failed: %s", rec.Body.String())
+	}
+	// 任务中心取消:走真实 cancel handler(钩子删 .part/会话 + 置 canceled)。
+	aliceSess := &Session{UserID: "alice", Username: "alice", Role: "user"}
+	cReq := httptest.NewRequest(http.MethodPost, "/api/tasks/cancel?id="+taskID, nil)
+	cReq = withTestUser(cReq, aliceSess)
+	cRec := httptest.NewRecorder()
+	s.handleTaskCancel(cRec, cReq)
+	if cRec.Code != http.StatusOK {
+		t.Fatalf("task cancel failed: %s", cRec.Body.String())
+	}
+	if _, ok := s.uploads.get(sess.ID); ok {
+		t.Fatal("取消后应移除上传会话")
+	}
+	if _, err := os.Stat(sess.DestAbs + ".part"); !os.IsNotExist(err) {
+		t.Fatal("取消后应删除 .part 临时文件")
+	}
+	// 任务置 canceled
+	if got := s.tasks.get("id:alice", taskID).State; got != TaskCanceled {
+		t.Fatalf("任务应 canceled,实际 %s", got)
+	}
+}
+
+func TestUploadCompleteMarksTaskDone(t *testing.T) {
+	s := newUploadTestServer(t)
+	alice := &Session{UserID: "alice", Username: "alice", Role: "user"}
+	sess, _, err := startTestUploadAs(s, "f.bin", 5, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID := sess.TaskID
+	if rec := doChunk(s, sess, 0, []byte("hello"), alice); rec.Code != http.StatusOK {
+		t.Fatalf("chunk failed: %s", rec.Body.String())
+	}
+	body, _ := json.Marshal(map[string]string{"uploadId": sess.ID})
+	req := httptest.NewRequest(http.MethodPost, "/api/upload/complete", bytes.NewReader(body))
+	req = withTestUser(req, alice)
+	rec := httptest.NewRecorder()
+	s.handleUploadComplete(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("complete failed: %s", rec.Body.String())
+	}
+	if got := s.tasks.get("id:alice", taskID).State; got != TaskDone {
+		t.Fatalf("任务应 done,实际 %s", got)
+	}
+}
+
+// startTestUploadAs 带账号发起上传(区分于无账号的 startTestUpload)。
+func startTestUploadAs(s *Server, name string, size int64, user *Session) (*uploadSession, int, error) {
+	body, err := json.Marshal(map[string]any{"vpath": "/lib1", "name": name, "size": size})
+	if err != nil {
+		return nil, 0, err
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/upload/init", bytes.NewReader(body))
+	if user != nil {
+		req = withTestUser(req, user)
+	}
+	rec := httptest.NewRecorder()
+	s.handleUploadInit(rec, req)
+	if rec.Code != http.StatusOK {
+		return nil, rec.Code, fmt.Errorf("init failed: %s", rec.Body.String())
+	}
+	var response struct {
+		UploadID string `json:"uploadId"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		return nil, rec.Code, err
+	}
+	sess, ok := s.uploads.get(response.UploadID)
+	if !ok {
+		return nil, rec.Code, fmt.Errorf("upload session not found")
+	}
+	return sess, rec.Code, nil
 }
