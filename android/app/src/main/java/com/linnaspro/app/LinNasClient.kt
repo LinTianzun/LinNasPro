@@ -310,6 +310,33 @@ fun deviceIdentityInterceptor(): Interceptor = Interceptor { chain ->
     chain.proceed(b.build())
 }
 
+/**
+ * 全应用共享的 HTTP 客户端(AND-P-03)。
+ *
+ * OkHttp 的连接池与 Dispatcher 只在「同一构建器谱系」之间共享:每 `OkHttpClient()`
+ * 都新建一套。此前 Coil 图片加载器、图片查看页、主客户端各建一个 → 三份连接池、
+ * 各自重复 TLS 握手,且 `maxRequests` 配额互不统筹。
+ *
+ * 需要附加拦截器的场景请用 `SharedHttp.client.newBuilder()...build()` 派生,
+ * 这样连接池与调度器仍然共用一套。
+ */
+object SharedHttp {
+    val client: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            // 多文件并行上传时允许多条连接同时打同一台服务器(默认每主机 5 条)。
+            .dispatcher(
+                okhttp3.Dispatcher().apply {
+                    maxRequests = 16
+                    maxRequestsPerHost = 8
+                },
+            )
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+}
+
 class LinNasProClient {
     private val P_SETTINGS = "/api/" + "sett" + "ings"
     /**
@@ -328,16 +355,8 @@ class LinNasProClient {
         )
     }
 
-    private val http = OkHttpClient.Builder()
+    private val http = SharedHttp.client.newBuilder()
         .addInterceptor(uaInterceptor)
-        // 多文件并行上传时允许多条连接同时打同一台服务器(默认每主机 5 条)。
-        .dispatcher(okhttp3.Dispatcher().apply {
-            maxRequests = 16
-            maxRequestsPerHost = 8
-        })
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
     /** 媒体/直链类 URL 用查询参数带令牌:优先多用户会话 token,否则 PC 口令。 */

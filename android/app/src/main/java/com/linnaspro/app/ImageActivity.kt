@@ -105,7 +105,8 @@ class ImageActivity : AppCompatActivity() {
 
     private var currentIndex = 0
     private var chromeVisible = true
-    private val httpClient by lazy { OkHttpClient() }
+    // AND-P-03:这些请求只取图片字节,用全应用共享的客户端,不再单独建连接池。
+    private val httpClient: OkHttpClient get() = SharedHttp.client
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

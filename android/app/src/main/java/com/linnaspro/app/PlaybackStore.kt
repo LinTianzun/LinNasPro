@@ -39,6 +39,35 @@ object PlaybackStore {
     /** 剩余秒数(用于"继续观看 · 还剩 x 分钟")。 */
     fun remainingMin(ctx: Context, key: String): Int {
         val e = runBlocking { dao(ctx).get(key) } ?: return 0
+        return remainingMinutesOf(e)
+    }
+
+    /**
+     * 批量读取剩余分钟数(AND-P-04)。
+     *
+     * 文件列表每绑定一行都调 [remainingMin] 会变成「一行一次阻塞式查库」,
+     * 滚动时主线程逐行 IO。改为进入目录时用本方法一次取回,适配器只读内存 map。
+     * [keys] 为空返回空 map;调用方须在后台线程调用(Room 不允许主线程查询)。
+     */
+    fun remainingMinutes(ctx: Context, keys: List<String>): Map<String, Int> {
+        if (keys.isEmpty()) return emptyMap()
+        val out = HashMap<String, Int>(keys.size * 2)
+        // SQLite 的绑定变量上限是 999,按 500 分块避免长目录触发上限。
+        var start = 0
+        while (start < keys.size) {
+            val end = if (start + 500 < keys.size) start + 500 else keys.size
+            val chunk: List<String> = keys.subList(start, end)
+            for (e in dao(ctx).getMany(chunk)) {
+                val min = remainingMinutesOf(e)
+                if (min > 0) out[e.vpath] = min
+            }
+            start = end
+        }
+        return out
+    }
+
+    /** 单条记录 → 剩余分钟数(纯函数,便于单测)。0 表示不可续播。 */
+    internal fun remainingMinutesOf(e: PlaybackEntity): Int {
         val duration = e.durationMs
         val position = PlaybackProgressPolicy.resumePosition(e.positionMs, duration)
         val remaining = duration - position

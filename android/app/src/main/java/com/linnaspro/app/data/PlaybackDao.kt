@@ -27,6 +27,10 @@ interface PlaybackDao {
     @Query("SELECT * FROM playback")
     fun all(): List<PlaybackEntity>
 
+    /** 批量读取:列表页进入目录时一次取回,避免每绑定一行就查一次库(AND-P-04)。 */
+    @Query("SELECT * FROM playback WHERE vpath IN (:vpaths)")
+    fun getMany(vpaths: List<String>): List<PlaybackEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun upsert(e: PlaybackEntity)
 

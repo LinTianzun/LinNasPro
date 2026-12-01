@@ -104,6 +104,12 @@ class FileTabController(
 
     private val handler = Handler(Looper.getMainLooper())
 
+    /** AND-P-04:当前目录的「剩余分钟」预取结果(vpath → 分钟);适配器只读这里。 */
+    private var resumeLabels: Map<String, Int> = emptyMap()
+
+    /** 预取序号:目录快速切换时丢弃过期的预取结果。 */
+    private var resumeGen = 0
+
     /** 是否在存储库根目录(宿主 FAB / 上传判定用)。 */
     val atRoot: Boolean get() = pathState.atRoot
 
@@ -121,8 +127,8 @@ class FileTabController(
             ::onRowOpen,
             ::onRowMore,
             resumeLabelFor = { vpath ->
-                val min = PlaybackStore.remainingMin(ctx, vpath)
-                if (min > 0) "继续观看 · 还剩约 $min 分钟" else null
+                // AND-P-04:只读预取好的内存 map,不再每次绑定都 runBlocking 查库。
+                resumeLabels[vpath]?.takeIf { it > 0 }?.let { "继续观看 · 还剩约 $it 分钟" }
             },
             hiddenFor = { e -> isMediaHidden(vpathOf(e)) },
             selectingFor = { selecting },
@@ -1225,6 +1231,33 @@ class FileTabController(
         fileGrid.visibility = if (viewMode == "grid") View.VISIBLE else View.GONE
         filesEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
         updateDiskInfo()
+        prefetchResumeLabels(sorted)
+    }
+
+    /**
+     * AND-P-04:进入目录后一次性预取「继续观看」剩余分钟。
+     *
+     * 原实现是适配器每绑定一行就调 [PlaybackStore.remainingMin](内部 runBlocking 查库),
+     * 滚动时主线程逐行 IO。改为后台一次批量查询,回到主线程刷新标签。
+     */
+    private fun prefetchResumeLabels(rows: List<ListRow>) {
+        val vps = rows.filterIsInstance<ListRow.FileRow>().map { vpathOf(it.e) }
+        val gen = ++resumeGen
+        if (vps.isEmpty()) {
+            resumeLabels = emptyMap()
+            fileAdapter.refreshVisuals()
+            gridAdapter.refreshVisuals()
+            return
+        }
+        host.launch {
+            val labels = withContext(Dispatchers.IO) {
+                runCatching { PlaybackStore.remainingMinutes(ctx, vps) }.getOrDefault(emptyMap())
+            }
+            if (gen != resumeGen) return@launch
+            resumeLabels = labels
+            fileAdapter.refreshVisuals()
+            gridAdapter.refreshVisuals()
+        }
     }
 
     private fun sortRows(rows: List<ListRow>): List<ListRow> {

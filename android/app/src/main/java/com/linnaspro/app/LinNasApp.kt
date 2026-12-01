@@ -21,8 +21,9 @@ class LinNasProApp : Application(), ImageLoaderFactory {
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
             // 缩略图请求也携带设备身份,避免服务端把它当成一台新设备。
+            // 用共享客户端的 newBuilder 派生:连接池与 Dispatcher 与主客户端共用(AND-P-03)。
             .okHttpClient(
-                okhttp3.OkHttpClient.Builder()
+                SharedHttp.client.newBuilder()
                     .addInterceptor(deviceIdentityInterceptor())
                     .build(),
             )

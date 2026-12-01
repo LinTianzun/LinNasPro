@@ -500,29 +500,44 @@
 - 单测 `android/app/src/test/java/com/linnaspro/app/backup/PhotoBackupConstraintsTest.kt`：4 用例（wifiOnly→UNMETERED、false→CONNECTED、`requiresBatteryNotLow` 为 true、`requiresCharging` 为 false）。注意 `androidx.work.Constraints` 把电池类约束声明为 private 且无 getter，故用反射读取字段。
 - 行为变化：低电量下 6h 周期任务会被 WorkManager 推迟到电量恢复，不丢任务、不改备份内容与去重逻辑。
 
-### AND-P-03 网络客户端连接池碎片（潜在）
+### AND-P-03 网络客户端连接池碎片（已实施）
 - **编号**：AND-P-03
 - **模块**：Android / 网络
-- **文件路径**：`android/app/src/main/java/com/lintas/linnaspro/data/ImageActivity.kt:108`、`LinNasApp.kt:21`、`network/LinNasClient.kt:331`
-- **函数或组件**：`ImageActivity.httpClient`（`by lazy { OkHttpClient() }`）、Coil `ImageLoader` 自建 okHttpClient、`LinNasClient` Dispatcher
-- **当前实现情况**：存在 3 个独立 OkHttp 实例：主 API 客户端（Dispatcher maxRequests=16/perHost=8）、Coil 图片加载器（自建 okHttpClient 仅挂 deviceIdentityInterceptor）、`ImageActivity` 原图下载（`OkHttpClient()` 默认实例）。`TransferService.kt:67` 已用共享 client（注释表明为消除重复客户端）。
-- **问题原因**：独立实例 = 独立 `ConnectionPool`，无法跨用途复用 keep-alive 连接，弱网下重复握手开销。
-- **影响范围**：图片浏览/原图查看的网络复用效率；影响较小（**需实机测试**）。
+- **文件路径**：`android/app/src/main/java/com/linnaspro/app/ImageActivity.kt:108`、`LinNasApp.kt:19-27`、`LinNasClient.kt:313-345`
+- **函数或组件**：`ImageActivity.httpClient`（原 `by lazy { OkHttpClient() }`）、Coil `ImageLoader.okHttpClient`、`LinNasProClient.http`
+- **当前实现情况**：存在 3 个独立 OkHttp 实例：主 API 客户端（Dispatcher maxRequests=16/perHost=8）、Coil 图片加载器（自建 okHttpClient 仅挂 `deviceIdentityInterceptor`）、`ImageActivity` 原图下载（裸 `OkHttpClient()` 默认实例）。`transfer/TransferService.kt` 虽已共享 client，但仍是第 4 套连接池。
+- **问题原因**：独立实例 = 独立 `ConnectionPool`，无法跨用途复用 keep-alive 连接，弱网下重复 TLS 握手；`maxRequests` 配额也互不统筹。
+- **影响范围**：图片浏览/原图查看/缩略图加载的网络复用效率；影响幅度小（**需实机测试**）。
 - **优先级**：**P2**（潜在）
-- **推荐解决方案**：抽取统一 `OkHttpClient`（共享 `ConnectionPool`/`Dispatcher`），Coil、`ImageActivity`、上传/下载均基于同一 client（各自可挂不同 interceptor）。
+- **推荐解决方案**：抽取统一 `SharedHttp.client`（共享 `ConnectionPool`/`Dispatcher`），需要拦截器的场景用 `client.newBuilder()...build()` 派生（派生客户端仍共用连接池与调度器）。
 - **验收标准**：全局仅 1 个 ConnectionPool；图片加载与原图查看功能不变。
+- **实施记录（2026-12-02，阶段 E-Android）**：
+  1. `LinNasClient.kt` 新增 `object SharedHttp`（`by lazy` 构建，Dispatcher 16/8、超时 8/60/60），作为全应用唯一连接池来源。
+  2. `LinNasProClient.http` 改为 `SharedHttp.client.newBuilder().addInterceptor(uaInterceptor).build()`，保留 UA/设备头注入，连接池与调度器归一。
+  3. `LinNasApp.newImageLoader()` 的 `okHttpClient` 改为 `SharedHttp.client.newBuilder().addInterceptor(deviceIdentityInterceptor()).build()`，Coil 复用同一连接池。
+  4. `ImageActivity.httpClient` 改为 `private val httpClient: OkHttpClient get() = SharedHttp.client`（原图/分享/保存三条取字节路径不变）。
+  5. 未改 `TransferService`：它自带 `ConnectionPool(8, 5min)` 且已有独立生命周期语义，改为共享属于更大范围重构（**遗留**，收益主要是再省一套池）。
+- **验证**：`:app:testDebugUnitTest` + `:app:assembleDebug` 通过（160 个单测全绿）；功能路径未改，行为等价。真实握手/复用收益**未做实机测量**。
 
-### AND-P-04 文件列表每绑定一行就做一次阻塞式 Room 查询（主线程 IO）
+### AND-P-04 文件列表每绑定一行就做一次阻塞式 Room 查询（已实施）
 - **编号**：AND-P-04
 - **模块**：Android / 文件列表
-- **文件路径**：`android/app/src/main/java/com/linnaspro/app/FileListAdapter.kt`、`PlaybackStore.kt`、`ui/tabs/FileTabController.kt`
-- **函数或组件**：`FileListAdapter.metaTextFor`（`:183-190`）→ 构造参数 `resumeLabelFor`（`:30`）→ `FileTabController` 注入的 `PlaybackStore.remainingMin`（`PlaybackStore.kt:41-50`，内部 `runBlocking { dao(ctx).get(key) }`）
+- **文件路径**：`android/app/src/main/java/com/linnaspro/app/FileListAdapter.kt`、`PlaybackStore.kt`、`ui/tabs/FileTabController.kt`、`data/PlaybackDao.kt`
+- **函数或组件**：`FileListAdapter.metaTextFor`（`:183-190`）→ 构造参数 `resumeLabelFor`（`:30`）→ `FileTabController` 注入的 `PlaybackStore.remainingMin`（`PlaybackStore.kt`，内部 `runBlocking { dao(ctx).get(key) }`）
 - **当前实现情况**：行右侧文案「继续观看 · 还剩约 N 分钟」在 `onBindViewHolder` 期间同步获取；`remainingMin` 用 `runBlocking` 包住 Room 查询，**直接跑在主线程**。目录（`isDir`）行已提前 return，但视频/音频/图片行都会查。
 - **问题原因**：绑定阶段做磁盘/DB 往返，违反「绑定期只做内存操作」；滚动时每进入一屏可见行都要等一次查询完成才能绘制。
-- **影响范围**：大目录（数百至数千文件）滚动与静默刷新时的**帧内阻塞**；低端机更明显。AND-P-01 改为 DiffUtil 后重绑行数大幅下降，但首次进入目录与滚动出新行仍逐行查（**需实机测试**，建议 `dumpsys gfxinfo` + StrictMode `detectDiskReads` 双证）。
-- **优先级**：**P2**（潜在影响；代码事实已确认，性能影响需实机量化）
-- **推荐解决方案**：进入目录时把该目录（或该库）的进度一次性批量读到内存 `Map<String, Int>` 再交给适配器，绑定期只读内存；进度保存后让缓存失效或局部更新。备选：`PlaybackStore` 内置内存 LRU + 变更回调，`remainingMin` 改为纯内存读。
-- **验收标准**：StrictMode `detectDiskReads` 在列表滚动时无违规；`gfxinfo` 掉帧率不高于 AND-P-01 修复后的基线；「继续观看」文案与进度写入保持一致（播放 5 s 后回到列表能看到更新）。
+- **影响范围**：大目录（数百至数千文件）滚动与静默刷新时的**帧内阻塞**；低端机更明显。
+- **优先级**：**P2**（代码事实已确认；性能影响需实机量化）
+- **推荐解决方案**：进入目录时批量预取到内存 `Map<String, Int>`，绑定期只读内存。
+- **验收标准**：StrictMode `detectDiskReads` 在列表滚动时无违规；「继续观看」文案与进度写入保持一致。
+- **实施记录（2026-12-02，阶段 E-Android）**：
+  1. `data/PlaybackDao.kt` 新增 `@Query("SELECT * FROM playback WHERE vpath IN (:vpaths)") fun getMany(vpaths: List<String>)`。
+  2. `PlaybackStore` 新增 `remainingMinutes(ctx, keys: List<String>): Map<String, Int>`——按 500 分块（SQLite 绑定变量上限 999）批量读，只保留 > 0 的条目；同时把单条换算逻辑抽成 `internal fun remainingMinutesOf(e): Int` 纯函数以便单测。原 `remainingMin(ctx, key)` 保留（播放器内单点调用），内部改为委托 `remainingMinutesOf`。
+  3. `ui/tabs/FileTabController.kt` 新增 `resumeLabels: Map<String, Int>` 与 `resumeGen` 序号；`applyAndSubmit` 末尾调 `prefetchResumeLabels(sorted)`：在 `host.launch` + `Dispatchers.IO` 里一次批量查询，回主线程后若序号未过期则替换 map 并 `fileAdapter.refreshVisuals()` / `gridAdapter.refreshVisuals()`（走 `PAYLOAD_VISUALS` 局部绑定，只改 meta 文案、不重发缩略图）。目录快速切换时旧结果因序号不匹配被丢弃。
+  4. 适配器 `resumeLabelFor` 改为 `resumeLabels[vpath]` 纯内存读，**绑定期零 IO**；签名未变，`FileListAdapter`/`FileGridAdapter` 无需改动。
+  5. 新增 `android/app/src/test/java/com/linnaspro/app/PlaybackStoreBatchTest.kt`（2 个用例、6 条断言）：向上取整（剩余 90 s → 2 分钟、剩余 30 s → 1 分钟）、不可续播边界（进度 < 10 s、距结尾 < 30 s、已播完、时长非法）。
+  6. **踩坑记录**：本包内有 `data class Collection`（`Models.kt:26`），会遮蔽 `kotlin.collections.Collection`，导致 `Collection<String>` 报「No type arguments expected」——签名因此定为 `List<String>`。
+- **验证**：`:app:testDebugUnitTest`（160 个单测全绿，含新增 2 个）+ `:app:assembleDebug` 通过。真实滚动帧率与 StrictMode 双证**未做**（需实机）。
 
 ### ANDROID 良好实践（无需改动，记录）
 - `network/LinNasClient.kt:331` Dispatcher 并发 16/主机 8、超时 8/60/60s。
@@ -788,8 +803,8 @@
 | GO-P-03 | Go/IO | 大文件路径 io.Copy 未复用缓冲 | 已确认(代码)/潜在(影响) |
 | GO-P-04 | Go/媒体 | OFFSET 深分页 | 潜在/需实测 |
 | AND-P-02 | Android/备份 | 缺 requiresBatteryNotLow | 已确认（已实施） |
-| AND-P-04 | Android/列表 | 每绑定一行一次阻塞式 Room 查询（主线程 IO） | 已确认（代码）/需实测（影响） |
-| AND-P-03 | Android/网络 | 连接池碎片 | 潜在 |
+| AND-P-04 | Android/列表 | 每绑定一行一次阻塞式 Room 查询（主线程 IO） | 已确认（已实施：进入目录批量预取到内存 Map，绑定期零 IO） |
+| AND-P-03 | Android/网络 | 连接池碎片 | 已确认（已实施：统一 `SharedHttp.client`，3 套池 → 1 套） |
 | AND-UX-01 | Android/交互 | 无触觉反馈 | 已确认（已实施：长按 6 处 + 选择态 2 处） |
 
 ### P3（低影响 / 加分项 / 需实测走查）
@@ -800,7 +815,7 @@
 | GO-P-15 | Go/清理 | cleanOrphanParts 全库遍历 | 潜在（需大库实测后再定方案） |
 | GO-P-16 | Go/API | API JSON 未 gzip | 已确认（已实施：1000 条目录 157.9 KB → 8.87 KB，17.8×） |
 | GO-P-05 | Go/FS | 目录遍历串行 stat | 需实测 |
-| §3 轮询审计 | Web | 各页 setInterval 清理核查 | 潜在 |
+| §3 轮询审计 | Web | 各页 setInterval 清理核查 | 已核查：13 处 `setInterval` 与 13 处 `clearInterval` 一一对应，未发现泄漏（`StorageView.vue:1023` 的单次 `setTimeout` 未清理，有 tab 守卫、无害） |
 | AND-UX-02 | Android | 未适配减少动效 | 已确认（已实施：6 文件 8 处） |
 | AND-UX-03 | Android | 触控 44dp 偏小 | 已确认（需设计确认；本轮不改） |
 | §12 弹窗/空态/深色/移动端 | Web | 视觉一致性走查收敛 | 需实机 |
@@ -813,7 +828,7 @@
 
 > 每阶段「一次处理一个明确模块」，先高影响后低影响；每阶段完成做回归测试。
 >
-> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），✅ GO-P-06 已完成（2026-12-01，实测 9.2×），✅ GO-P-08 已完成（2026-12-01，实测 63×），✅ GO-P-02 已完成（2026-12-01，实测 289×），✅ GO-P-01 已完成（2026-12-01，10 万文件搜索 17–24 ms → 60 µs，实测 289–381×），**阶段 A 全部完成**（提交 `1db4278`）；✅ WEB-P-02 / WEB-P-03 / WEB-P-01 已完成（2026-12-01，**阶段 B 全部完成**，含单测）；✅ AND-P-01 / AND-P-02 已完成（2026-12-01，**阶段 C 全部完成**，含单测，`testDebugUnitTest` + `assembleDebug` 通过）；✅ WEB-UX-01 已解决（由统一任务中心改动完成，本轮复核）、✅ AND-UX-01 / AND-UX-02 已完成（2026-12-01，**阶段 D 交互规范模块完成**，含 `UiMotionTest` 单测，`testDebugUnitTest` + `assembleDebug` 通过）、⏸ AND-UX-03 暂缓（需设计确认）；✅ GO-P-09 / GO-P-11 / GO-P-12 / GO-P-13 / GO-P-16 已完成（2026-12-02，**阶段 E 的 Go 次级性能项完成**，含单测与实测：回收站 301×、媒体名称排序 150×、大 JSON 响应 17.8×）；⏸ GO-P-10 / GO-P-14 / GO-P-15 经核查本轮不改（各有书面理由）。当前仅剩阶段 D 的「统一任务中心展示层汇总」（D2）与需实机验证的项（GO-P-03/04/05、AND-P-03、AND-P-04 影响面、AND-UX-03 设计确认）。
+> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），✅ GO-P-06 已完成（2026-12-01，实测 9.2×），✅ GO-P-08 已完成（2026-12-01，实测 63×），✅ GO-P-02 已完成（2026-12-01，实测 289×），✅ GO-P-01 已完成（2026-12-01，10 万文件搜索 17–24 ms → 60 µs，实测 289–381×），**阶段 A 全部完成**（提交 `1db4278`）；✅ WEB-P-02 / WEB-P-03 / WEB-P-01 已完成（2026-12-01，**阶段 B 全部完成**，含单测）；✅ AND-P-01 / AND-P-02 已完成（2026-12-01，**阶段 C 全部完成**，含单测，`testDebugUnitTest` + `assembleDebug` 通过）；✅ WEB-UX-01 已解决（由统一任务中心改动完成，本轮复核）、✅ AND-UX-01 / AND-UX-02 已完成（2026-12-01，**阶段 D 交互规范模块完成**，含 `UiMotionTest` 单测，`testDebugUnitTest` + `assembleDebug` 通过）、⏸ AND-UX-03 暂缓（需设计确认）；✅ GO-P-09 / GO-P-11 / GO-P-12 / GO-P-13 / GO-P-16 已完成（2026-12-02，**阶段 E 的 Go 次级性能项完成**，含单测与实测：回收站 301×、媒体名称排序 150×、大 JSON 响应 17.8×）；⏸ GO-P-10 / GO-P-14 / GO-P-15 经核查本轮不改（各有书面理由）；✅ AND-P-04 / AND-P-03 已完成（2026-12-02，**阶段 E 的 Android 项完成**，含 `PlaybackStoreBatchTest` 单测，`testDebugUnitTest` 160 个单测全绿 + `assembleDebug` 通过）；§3 Web 轮询审计已核查（13/13 一一对应，无泄漏）。当前仅剩阶段 D 的「统一任务中心展示层汇总」（D2，属产品功能扩展）与需实机验证的项（GO-P-03/05、AND-P-04 帧率收益、AND-UX-03 设计确认）。
 
 **阶段 A：Go 服务端请求热路径 + 高性价比性能（优先，多为低风险）**
 - ✅ GO-P-07 播放进度 saveLocked 加 2 s 写盘合并 + 退出 flush（**已实施**：改动小、零协议变更；实测当前客户端 5 s/10 s 上报节奏下节流收益 ≈ 0，价值在于兜住多写者与未来高频客户端）
@@ -851,7 +866,9 @@
 - GO-P-10 目录大小缓存 —— **本轮不改**（`dirSize()` / `dirBytes()` 全仓无调用点，等真实前端入口出现再做）
 - GO-P-14 collections 节流 —— **本轮不改**（用户显式 CRUD，节流的「延迟写盘」风险大于收益）
 - GO-P-15 清理遍历限流 —— **不改，需大库实测**（整树遍历占 `withBGIO` 槽位会饿死索引与巡检，白名单方案属跨模块改动）
-- GO-P-03/04/05、AND-P-03 经基准确认后再决定是否实施
+- ✅ AND-P-04 列表绑定期阻塞 Room 查询（**已实施**：`PlaybackDao.getMany` 批量查询 + `FileTabController` 进入目录预取到内存 Map，绑定期零 IO；新增 2 个单测）
+- ✅ AND-P-03 OkHttp 连接池碎片（**已实施**：新增 `SharedHttp.client`，主客户端/Coil/图片查看页派生共用；3 套池 → 1 套）
+- GO-P-03/05 经基准确认后再决定是否实施（GO-P-03 的 `io.Copy` 未复用缓冲属卫生性改动，GO-P-05 串行 stat 属 IO 受限）
 - GO-P-04（OFFSET 深分页）与 GO-P-12 残留的深分页代价，建议单独立项做 **keyset/游标分页**（属接口契约扩展）
 - §10 首用向导、§9 搜索历史、§8 收藏（新功能，单独评估）
 
@@ -880,7 +897,8 @@
 | WEB-P-01 | **M** | 中 | ✅ 已实施：250 ms 合并窗口 + 单条 `GET /api/tasks/{id}`，补 5 个单测；服务端未改 |
 | AND-P-01 | **M–L**（2–3 天） | 中 | ✅ 已实施：四适配器 + `renderSelection` 改 DiffUtil，新增 `AdapterDiff.kt` 与 8 个单测；多选/排序/拖拽/目录切换行为保持不变 |
 | AND-P-02 | **S** | 低 | ✅ 已实施：抽 `constraintsFor` 纯函数加 `setRequiresBatteryNotLow(true)`，补 4 个单测 |
-| AND-P-04 | **S–M** | 低 | 进度批量预取到内存 Map，绑定期零 DB；需先实机确认影响 |
+| AND-P-04 | **S–M** | 低 | ✅ 已实施：`PlaybackDao.getMany` + 进入目录批量预取到内存 Map，绑定期零 IO；新增 2 个单测。真实帧率收益待实机 `gfxinfo` 验证 |
+| AND-P-03 | **S** | 低 | ✅ 已实施：`SharedHttp` 统一连接池，3 套 → 1 套；未改 `TransferService`（自带池，属更大范围重构） |
 | AND-P-03 | **M** | 中 | 统一 OkHttpClient 需回归上传/下载/图片/播放 |
 | GO-P-09 | **S** | 低 | 按 id 定位，保 API 结构 |
 | GO-P-10 | **S–M** | 低 | 加短 TTL 缓存 |
