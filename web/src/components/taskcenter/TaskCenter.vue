@@ -1,0 +1,321 @@
+<script setup lang="ts">
+// 统一任务中心面板(右下角):上传 / 下载 / 照片备份统一管理,支持暂停 / 恢复 / 重试 / 取消 / 移除。
+// 状态真源在服务端,这里只渲染 tasks store 并转发控制操作。
+// TODO(Phase 2):上传迁入服务端任务后,移除 UploadPanel,本球落回 bottom: var(--sp-4)。
+import { computed } from 'vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
+import { fmtSize } from '@/lib/format'
+import { fmtSpeed } from '@/lib/speedmeter'
+import { useTaskStore, type TaskFilter } from '@/stores/tasks'
+import { isTerminal, type Task } from '@/api/modules/tasks'
+
+const store = useTaskStore()
+
+const TABS: { key: TaskFilter; label: string; icon: string }[] = [
+  { key: 'all', label: '全部', icon: 'list' },
+  { key: 'upload', label: '上传', icon: 'upload' },
+  { key: 'download', label: '下载', icon: 'download' },
+  { key: 'photo_backup', label: '备份', icon: 'image' },
+]
+
+const KIND_ICON: Record<string, string> = { upload: 'upload', download: 'download', photo_backup: 'image' }
+
+function pct(t: Task): number {
+  if (t.state === 'done') return 100
+  if (t.totalBytes > 0) return Math.min(100, Math.round((t.doneBytes / t.totalBytes) * 100))
+  return 0
+}
+
+function statusText(t: Task): string {
+  switch (t.state) {
+    case 'pending':
+      return '等待中'
+    case 'running':
+      return t.totalBytes > 0 ? `${fmtSize(t.doneBytes)}/${fmtSize(t.totalBytes)} · ${fmtSpeed(t.speedBps || 0)}` : '进行中'
+    case 'paused':
+      return t.totalBytes > 0 ? `已暂停 · ${fmtSize(t.doneBytes)}/${fmtSize(t.totalBytes)}` : '已暂停'
+    case 'done':
+      return '已完成'
+    case 'failed':
+      return '失败'
+    case 'canceled':
+      return '已取消'
+  }
+}
+
+function canPause(t: Task): boolean {
+  return t.state === 'running' || t.state === 'pending'
+}
+function canResume(t: Task): boolean {
+  return t.state === 'paused' || t.state === 'failed'
+}
+function canCancel(t: Task): boolean {
+  return !isTerminal(t.state)
+}
+function canRemove(t: Task): boolean {
+  return isTerminal(t.state)
+}
+
+const visibleCount = computed(() => store.filtered.length)
+</script>
+
+<template>
+  <Teleport to="body">
+    <!-- 悬浮球:Phase 1 暂叠在 UploadPanel 球上方,Phase 2 合并后落回右下角 -->
+    <button v-if="!store.panelOpen" class="tcfab" type="button" title="任务中心" @click="store.togglePanel()">
+      <LnIcon name="list" :size="20" />
+      <span v-if="store.errorCount > 0" class="tcfab__badge tcfab__badge--err">{{ store.errorCount }}</span>
+      <span v-else-if="store.activeCount > 0" class="tcfab__badge">{{ store.activeCount }}</span>
+      <span v-if="!store.connected" class="tcfab__dot tcfab__dot--off" title="实时连接断开" />
+    </button>
+
+    <Transition name="tc">
+      <section v-if="store.panelOpen" class="tcpanel" aria-label="任务中心">
+        <header class="tcpanel__head">
+          <h3 class="tcpanel__title">
+            <LnIcon name="list" :size="16" />
+            任务中心
+            <span v-if="store.totalProgress > 0" class="tcpanel__pct">{{ store.totalProgress }}%</span>
+            <span class="tcpanel__conn" :class="{ 'tcpanel__conn--on': store.connected }" :title="store.connected ? '实时连接正常' : '实时连接断开'">●</span>
+          </h3>
+          <div class="tcpanel__head-actions">
+            <button v-if="store.activeCount > 0" class="tcpanel__op" type="button" title="全部暂停" @click="store.pauseAll()">
+              <LnIcon name="pause" :size="15" />
+            </button>
+            <button class="tcpanel__op" type="button" title="清除已完成" @click="store.clearFinished()">
+              <LnIcon name="archive" :size="15" />
+            </button>
+            <button class="tcpanel__op" type="button" title="收起" @click="store.togglePanel()">
+              <LnIcon name="x" :size="15" />
+            </button>
+          </div>
+        </header>
+
+        <nav class="tcpanel__tabs">
+          <button
+            v-for="tab in TABS"
+            :key="tab.key"
+            class="tcpanel__tab"
+            :class="{ 'tcpanel__tab--on': store.filter === tab.key }"
+            type="button"
+            @click="store.setFilter(tab.key)"
+          >
+            <LnIcon :name="tab.icon" :size="13" />
+            {{ tab.label }}
+          </button>
+        </nav>
+
+        <div class="tcpanel__list">
+          <p v-if="visibleCount === 0" class="tcpanel__empty">暂无任务</p>
+          <div v-for="t in store.filtered" :key="t.id" class="tctask">
+            <div class="tctask__row">
+              <LnIcon :name="KIND_ICON[t.kind] || 'list'" :size="14" class="tctask__kind" />
+              <span class="tctask__name" :title="t.title">{{ t.title }}</span>
+              <span class="tctask__stat" :class="`tctask__stat--${t.state}`" :title="t.error">
+                {{ statusText(t) }}
+              </span>
+            </div>
+            <div class="tctask__bar">
+              <div
+                class="tctask__fill"
+                :class="{ 'tctask__fill--err': t.state === 'failed' }"
+                :style="{ width: `${pct(t)}%` }"
+              />
+            </div>
+            <div class="tctask__ops">
+              <button v-if="canPause(t)" class="tctask__op" type="button" title="暂停" @click="store.pause(t.id)"><LnIcon name="pause" :size="14" /></button>
+              <button v-if="canResume(t)" class="tctask__op" type="button" :title="t.state === 'failed' ? '重试' : '继续'" @click="store.resume(t.id)"><LnIcon name="refresh" :size="14" /></button>
+              <button v-if="canCancel(t)" class="tctask__op" type="button" title="取消" @click="store.cancel(t.id)"><LnIcon name="x" :size="14" /></button>
+              <button v-if="canRemove(t)" class="tctask__op" type="button" title="移除" @click="store.remove(t.id)"><LnIcon name="trash" :size="14" /></button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </Transition>
+  </Teleport>
+</template>
+
+<style scoped>
+.tcfab {
+  position: fixed;
+  right: var(--sp-4);
+  bottom: calc(var(--sp-4) + 68px);
+  z-index: 610;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--l-primary);
+  color: var(--l-on-primary);
+}
+.tcfab__badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  color: var(--l-text);
+  font-size: var(--fs-xs);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tcfab__badge--err { color: var(--l-danger); border-color: var(--l-danger); }
+.tcfab__dot {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--l-success);
+}
+.tcfab__dot--off { background: var(--l-text-dim); }
+
+.tcpanel {
+  position: fixed;
+  right: var(--sp-4);
+  bottom: calc(var(--sp-4) + 68px);
+  z-index: 610;
+  width: min(380px, 94vw);
+  max-height: min(460px, 64vh);
+  display: flex;
+  flex-direction: column;
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+}
+.tcpanel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+}
+.tcpanel__title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-md);
+}
+.tcpanel__pct { color: var(--l-primary); font-size: var(--fs-sm); }
+.tcpanel__conn { font-size: 10px; color: var(--l-text-dim); margin-left: 2px; }
+.tcpanel__conn--on { color: var(--l-success); }
+.tcpanel__head-actions { display: flex; gap: var(--sp-1); }
+.tcpanel__op {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+}
+.tcpanel__op:hover { color: var(--l-text); background: var(--l-surface-high); }
+
+.tcpanel__tabs {
+  display: flex;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-3) var(--sp-2);
+  border-bottom: var(--stroke) solid var(--l-outline);
+}
+.tcpanel__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+}
+.tcpanel__tab:hover { background: var(--l-surface-high); color: var(--l-text); }
+.tcpanel__tab--on { background: var(--l-primary); color: var(--l-on-primary); }
+
+.tcpanel__list {
+  overflow-y: auto;
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.tcpanel__empty {
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+  padding: var(--sp-4) 0;
+  text-align: center;
+}
+
+.tctask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  position: relative;
+}
+.tctask__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.tctask__kind { color: var(--l-text-dim); flex: none; }
+.tctask__name {
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+.tctask__stat {
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tctask__stat--failed { color: var(--l-danger); }
+.tctask__stat--done { color: var(--l-success); }
+.tctask__bar {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  overflow: hidden;
+}
+.tctask__fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--l-primary);
+  transition: width var(--dur) var(--ease);
+}
+.tctask__fill--err { background: var(--l-danger); }
+.tctask__ops {
+  position: absolute;
+  right: 0;
+  bottom: 6px;
+  display: flex;
+  gap: var(--sp-1);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.tctask:hover .tctask__ops { opacity: 1; }
+.tctask__op {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+}
+.tctask__op:hover { color: var(--l-text); }
+
+.tc-enter-active, .tc-leave-active { transition: all var(--dur) var(--ease); }
+.tc-enter-from, .tc-leave-to { opacity: 0; transform: translateY(12px); }
+</style>

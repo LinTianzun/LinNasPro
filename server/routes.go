@@ -120,6 +120,18 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/upload/complete", accessUser, (*Server).handleUploadComplete},
 	{http.MethodPost, "/api/upload/abort", accessUser, (*Server).handleUploadAbort},
 
+	// 统一任务中心(上传 / 下载 / 照片备份):按账号隔离,状态变更经 SSE 推送。
+	// 控制类接口用字面量路径 + ?id=(与 /api/shares?id= 同风格),避免路径参数
+	// 触发三端契约护栏(api_contract_test.go 提取不到带 ${id} 的模板字面量)。
+	// stream(字面量)与各控制字面量都显式登记。
+	{http.MethodGet, "/api/tasks", accessUser, (*Server).handleTaskList},
+	{http.MethodGet, "/api/tasks/stream", accessUser, (*Server).handleTaskStream},
+	{http.MethodGet, "/api/tasks/get", accessUser, (*Server).handleTaskGet},
+	{http.MethodPost, "/api/tasks/pause", accessUser, (*Server).handleTaskPause},
+	{http.MethodPost, "/api/tasks/resume", accessUser, (*Server).handleTaskResume},
+	{http.MethodPost, "/api/tasks/cancel", accessUser, (*Server).handleTaskCancel},
+	{http.MethodDelete, "/api/tasks/remove", accessUser, (*Server).handleTaskRemove},
+
 	// 目录选择器 / 编辑存储库 / 文件移动复制
 	// fs/dirs 会读取服务器任意绝对路径的目录结构,仅用于管理员的「添加/编辑存储库」,
 	// 因此只允许 admin;普通用户浏览文件走 /api/ls(受存储库根目录限制)。

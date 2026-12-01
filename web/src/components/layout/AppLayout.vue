@@ -5,6 +5,8 @@ import TopBar from './TopBar.vue'
 import SideNav from './SideNav.vue'
 import LockOverlay from './LockOverlay.vue'
 import UploadPanel from '@/components/upload/UploadPanel.vue'
+import TaskCenter from '@/components/taskcenter/TaskCenter.vue'
+import { useTaskStore } from '@/stores/tasks'
 import PlayerModal from '@/features/player/PlayerModal.vue'
 import MiniPlayer from '@/components/player/MiniPlayer.vue'
 import ImageViewer from '@/features/image/ImageViewer.vue'
@@ -21,6 +23,7 @@ const MOBILE_MAX = 899
 
 const app = useAppStore()
 const auth = useAuthStore()
+const tasks = useTaskStore()
 const router = useRouter()
 // 全局音频控制器:桥接 player store 与 audioEngine(音乐页内嵌卡 + 迷你播放器共用)。
 useAudioController()
@@ -63,11 +66,13 @@ onMounted(() => {
   void app.refreshSpaceUnread()
   void app.refreshNotifications()
   app.startPolling()
+  tasks.start()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
   window.removeEventListener('keydown', onKeydown)
   app.stopPolling()
+  tasks.stopStream()
 })
 </script>
 
@@ -91,6 +96,7 @@ onBeforeUnmount(() => {
 
     <LockOverlay v-if="auth.locked" />
     <UploadPanel />
+    <TaskCenter />
     <PlayerModal />
     <MiniPlayer />
     <ImageViewer />

@@ -62,6 +62,9 @@ type Server struct {
 	spaceFail bool
 	// spaceEvents 向已连接的 Web / Android 推送对话空间变更(SSE)。
 	spaceEvents *spaceBroker
+	// tasks 是统一任务中心(上传 / 下载 / 照片备份),DataDir/tasks.json 落盘,按账号隔离。
+	tasks     *taskManager
+	taskHooks map[TaskKind]func(*Task, string) bool
 	// setup 记录首次启动向导是否已完成(DataDir/setup.json)。
 	setup *setupStore
 	// inbox 保存上传收集箱与待审核文件(DataDir/inbox.json + DataDir/inbox/)。
@@ -94,6 +97,8 @@ func NewServer(cfg *Config) *Server {
 		backupPrefs:    newBackupPrefsStore(cfg.DataDir),
 		backup:         newBackupManager(cfg.DataDir),
 		spaceEvents:    newSpaceBroker(),
+		tasks:          newTaskManager(cfg.DataDir),
+		taskHooks:      map[TaskKind]func(*Task, string) bool{},
 		zipJobs:        newZipJobManager(),
 		vaultTasks:     newVaultTaskManager(cfg.DataDir),
 		vaultEncryptCh: make(chan struct{}, 1),
@@ -316,12 +321,12 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/zip/list": true, "/api/zip/extract/status": true,
 	"/api/app/version": true, "/api/app/apk": true, "/api/wol": true,
 	"/api/hotspot": true, "/api/qr": true, "/api/shares": true,
-	"/api/inbox": true,
+	"/api/inbox": true, "/api/tasks": true,
 }
 
 var nonAdminReadPrefixes = []string{
 	"/api/storage/", "/api/vault/", "/api/auth/", "/api/playback", "/api/trash/", "/api/collections",
-	"/api/space/", "/api/backup/",
+	"/api/space/", "/api/backup/", "/api/tasks/",
 }
 
 var nonAdminWritePaths = map[string]bool{
@@ -334,7 +339,7 @@ var nonAdminWritePaths = map[string]bool{
 
 var nonAdminWritePrefixes = []string{
 	"/api/upload/", "/api/vault/", "/api/trash/", "/api/storage/", "/api/auth/", "/api/playback", "/api/collections",
-	"/api/space/", "/api/backup/",
+	"/api/space/", "/api/backup/", "/api/tasks/",
 }
 
 func nonAdminAllowed(p, m string) bool {

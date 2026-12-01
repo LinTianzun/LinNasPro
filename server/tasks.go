@@ -1,0 +1,554 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+// ============================================================
+//  统一任务中心(上传 / 下载 / 照片备份)
+//
+//  服务端是任务状态的单一真源:任务落盘到 DataDir/tasks.json,
+//  按账号(owner)隔离,跨页面 / 设备 / 重启一致。前端只渲染,
+//  不自行维护与后端并行的任务队列(避免双源状态分裂)。
+//
+//  实时更新走 GET /api/tasks/stream(SSE,复用 spaceBroker 模式);
+//  客户端收到事件后 refetch 列表,不依赖推送里的完整载荷。
+// ============================================================
+
+const tasksFileName = "tasks.json"
+
+type TaskKind string
+
+const (
+	TaskKindUpload      TaskKind = "upload"
+	TaskKindDownload    TaskKind = "download"
+	TaskKindPhotoBackup TaskKind = "photo_backup"
+)
+
+type TaskState string
+
+const (
+	TaskPending  TaskState = "pending"
+	TaskRunning  TaskState = "running"
+	TaskPaused   TaskState = "paused"
+	TaskDone     TaskState = "done"
+	TaskFailed   TaskState = "failed"
+	TaskCanceled TaskState = "canceled"
+)
+
+func (s TaskState) terminal() bool {
+	return s == TaskDone || s == TaskFailed || s == TaskCanceled
+}
+
+// Task 是统一任务中心里的一条任务。Owner 用 json:"-" 避免在 HTTP 响应里
+// 泄露账号隔离键;持久化时由 taskRecord 单独写入 owner 字段。
+type Task struct {
+	ID         string          `json:"id"`
+	Kind       TaskKind        `json:"kind"`
+	State      TaskState       `json:"state"`
+	Title      string          `json:"title"`
+	TotalBytes int64           `json:"totalBytes"`
+	DoneBytes  int64           `json:"doneBytes"`
+	SpeedBps   int64           `json:"speedBps,omitempty"`
+	Error      string          `json:"error,omitempty"`
+	Owner      string          `json:"-"`
+	Origin     string          `json:"origin,omitempty"`
+	DeviceID   string          `json:"deviceId,omitempty"`
+	Meta       json.RawMessage `json:"meta,omitempty"`
+	CreatedAt  int64           `json:"createdAt"`
+	UpdatedAt  int64           `json:"updatedAt"`
+}
+
+// taskRecord 用于落盘:在 Task 之外补一个 owner 字段。
+type taskRecord struct {
+	*Task
+	Owner string `json:"owner"`
+}
+
+// ---- SSE 推送 ----
+
+type taskEvent struct {
+	Type string `json:"type"` // update | remove
+	ID   string `json:"id"`
+}
+
+type taskSubscriber struct {
+	owner string
+	ch    chan taskEvent
+}
+
+type taskBroker struct {
+	mu   sync.Mutex
+	subs map[*taskSubscriber]struct{}
+}
+
+func newTaskBroker() *taskBroker {
+	return &taskBroker{subs: map[*taskSubscriber]struct{}{}}
+}
+
+func (b *taskBroker) subscribe(owner string) *taskSubscriber {
+	sub := &taskSubscriber{owner: owner, ch: make(chan taskEvent, 32)}
+	b.mu.Lock()
+	b.subs[sub] = struct{}{}
+	b.mu.Unlock()
+	return sub
+}
+
+func (b *taskBroker) unsubscribe(sub *taskSubscriber) {
+	b.mu.Lock()
+	delete(b.subs, sub)
+	b.mu.Unlock()
+}
+
+// publish 非阻塞广播:单个连接积压时丢弃事件,客户端重连后 refetch 补齐。
+func (b *taskBroker) publish(owner, typ, id string) {
+	if b == nil {
+		return
+	}
+	ev := taskEvent{Type: typ, ID: id}
+	b.mu.Lock()
+	targets := make([]*taskSubscriber, 0, len(b.subs))
+	for sub := range b.subs {
+		if sub.owner == owner {
+			targets = append(targets, sub)
+		}
+	}
+	b.mu.Unlock()
+	for _, sub := range targets {
+		select {
+		case sub.ch <- ev:
+		default:
+		}
+	}
+}
+
+// ---- 管理器 ----
+
+type taskManager struct {
+	mu       sync.Mutex
+	path     string
+	tasks    map[string]*Task
+	broker   *taskBroker
+	lastSave int64
+}
+
+func newTaskManager(dataDir string) *taskManager {
+	m := &taskManager{
+		path:   filepath.Join(dataDir, tasksFileName),
+		tasks:  map[string]*Task{},
+		broker: newTaskBroker(),
+	}
+	m.load()
+	return m
+}
+
+func (m *taskManager) load() {
+	raw, err := os.ReadFile(m.path)
+	if err != nil {
+		return
+	}
+	var records []taskRecord
+	if json.Unmarshal(raw, &records) != nil {
+		return
+	}
+	now := time.Now().Unix()
+	for _, rec := range records {
+		if rec.Task == nil || rec.ID == "" {
+			continue
+		}
+		t := rec.Task
+		t.Owner = rec.Owner
+		// 上次进程退出时正在跑的任务:重置为 pending,等待发起端重连后续跑或被清理。
+		if t.State == TaskRunning {
+			t.State = TaskPending
+		}
+		if t.CreatedAt == 0 {
+			t.CreatedAt = now
+		}
+		m.tasks[t.ID] = t
+	}
+}
+
+func (m *taskManager) saveLocked(force bool) {
+	now := time.Now().Unix()
+	if !force && now-m.lastSave < 2 {
+		return
+	}
+	m.lastSave = now
+	records := make([]taskRecord, 0, len(m.tasks))
+	for _, t := range m.tasks {
+		records = append(records, taskRecord{Task: t, Owner: t.Owner})
+	}
+	raw, err := json.MarshalIndent(records, "", "  ")
+	if err != nil {
+		return
+	}
+	tmp := m.path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return
+	}
+	_ = os.Rename(tmp, m.path)
+}
+
+// pruneLocked 只保留最近 keep 条终端态任务,避免任务文件无限增长。
+func (m *taskManager) pruneLocked(keep int) {
+	if keep <= 0 {
+		keep = 200
+	}
+	finished := 0
+	for _, t := range m.tasks {
+		if t.State.terminal() {
+			finished++
+		}
+	}
+	for finished > keep {
+		var oldestID string
+		var oldestAt int64 = 1 << 62
+		for id, t := range m.tasks {
+			if t.State.terminal() && t.UpdatedAt < oldestAt {
+				oldestAt = t.UpdatedAt
+				oldestID = id
+			}
+		}
+		if oldestID == "" {
+			break
+		}
+		delete(m.tasks, oldestID)
+		finished--
+	}
+}
+
+func (m *taskManager) publish(owner, typ, id string) {
+	m.broker.publish(owner, typ, id)
+}
+
+// add 创建一条任务并落盘广播。若 t.ID 为空则自动生成。返回落盘后的副本。
+func (m *taskManager) add(owner string, t *Task) *Task {
+	if t.ID == "" {
+		t.ID = "tk" + randHex(8)
+	}
+	now := time.Now().Unix()
+	t.Owner = owner
+	if t.CreatedAt == 0 {
+		t.CreatedAt = now
+	}
+	t.UpdatedAt = now
+	if t.State == "" {
+		t.State = TaskPending
+	}
+	m.mu.Lock()
+	m.tasks[t.ID] = t
+	m.pruneLocked(200)
+	m.saveLocked(true)
+	m.mu.Unlock()
+	m.publish(owner, "update", t.ID)
+	return m.get(owner, t.ID)
+}
+
+func (m *taskManager) get(owner, id string) *Task {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.tasks[id]
+	if !ok || t.Owner != owner {
+		return nil
+	}
+	cp := *t
+	if t.Meta != nil {
+		cp.Meta = append(json.RawMessage(nil), t.Meta...)
+	}
+	return &cp
+}
+
+// snapshot 返回 owner 的任务(按创建时间倒序);kind 为空表示不过滤。
+func (m *taskManager) snapshot(owner string, kind TaskKind) []*Task {
+	m.mu.Lock()
+	out := make([]*Task, 0, len(m.tasks))
+	for _, t := range m.tasks {
+		if t.Owner != owner {
+			continue
+		}
+		if kind != "" && t.Kind != kind {
+			continue
+		}
+		cp := *t
+		if t.Meta != nil {
+			cp.Meta = append(json.RawMessage(nil), t.Meta...)
+		}
+		out = append(out, &cp)
+	}
+	m.mu.Unlock()
+	// 倒序:创建时间新的在前,时间相同按 ID 稳定排序。
+	for i := 1; i < len(out); i++ {
+		for j := i; j > 0; j-- {
+			a, b := out[j], out[j-1]
+			if a.CreatedAt > b.CreatedAt || (a.CreatedAt == b.CreatedAt && a.ID < b.ID) {
+				out[j], out[j-1] = out[j-1], out[j]
+			} else {
+				break
+			}
+		}
+	}
+	return out
+}
+
+// updateProgress 更新已完成字节(自动钳制到 [0, TotalBytes])并节流广播。
+func (m *taskManager) updateProgress(owner, id string, done int64) {
+	m.mu.Lock()
+	t, ok := m.tasks[id]
+	if !ok || t.Owner != owner {
+		m.mu.Unlock()
+		return
+	}
+	if done < 0 {
+		done = 0
+	}
+	if t.TotalBytes > 0 && done > t.TotalBytes {
+		done = t.TotalBytes
+	}
+	t.DoneBytes = done
+	t.UpdatedAt = time.Now().Unix()
+	m.saveLocked(false)
+	m.mu.Unlock()
+	m.publish(owner, "update", id)
+}
+
+// updateSpeed 更新瞬时速率(不写盘,仅广播给前端展示)。
+func (m *taskManager) updateSpeed(owner, id string, bps int64) {
+	m.mu.Lock()
+	t, ok := m.tasks[id]
+	if !ok || t.Owner != owner {
+		m.mu.Unlock()
+		return
+	}
+	t.SpeedBps = bps
+	m.mu.Unlock()
+	m.publish(owner, "update", id)
+}
+
+// setState 切换状态并强制落盘广播。err 仅在 failed 时有意义。
+func (m *taskManager) setState(owner, id string, st TaskState, err string) bool {
+	m.mu.Lock()
+	t, ok := m.tasks[id]
+	if !ok || t.Owner != owner {
+		m.mu.Unlock()
+		return false
+	}
+	t.State = st
+	if st != TaskFailed {
+		t.Error = ""
+	} else if err != "" {
+		t.Error = err
+	}
+	t.UpdatedAt = time.Now().Unix()
+	m.saveLocked(true)
+	m.mu.Unlock()
+	m.publish(owner, "update", id)
+	return true
+}
+
+// remove 删除一条终端态任务。非终端态拒绝(调用方应先 cancel)。
+func (m *taskManager) remove(owner, id string) bool {
+	m.mu.Lock()
+	t, ok := m.tasks[id]
+	if !ok || t.Owner != owner {
+		m.mu.Unlock()
+		return false
+	}
+	if !t.State.terminal() {
+		m.mu.Unlock()
+		return false
+	}
+	delete(m.tasks, id)
+	m.saveLocked(true)
+	m.mu.Unlock()
+	m.publish(owner, "remove", id)
+	return true
+}
+
+// findByUploadID 供上传侧把 uploadSession 与任务关联(Phase 2)。
+func (m *taskManager) findByUploadID(owner, uploadID string) *Task {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, t := range m.tasks {
+		if t.Owner != owner || t.Kind != TaskKindUpload {
+			continue
+		}
+		var meta struct {
+			UploadID string `json:"uploadId"`
+		}
+		if json.Unmarshal(t.Meta, &meta) == nil && meta.UploadID == uploadID {
+			cp := *t
+			return &cp
+		}
+	}
+	return nil
+}
+
+// ---- HTTP handlers ----
+
+// GET /api/tasks?kind=
+func (s *Server) handleTaskList(w http.ResponseWriter, r *http.Request) {
+	owner := playbackUserKey(r)
+	kind := TaskKind(r.URL.Query().Get("kind"))
+	writeJSON(w, http.StatusOK, map[string]any{"tasks": s.tasks.snapshot(owner, kind)})
+}
+
+// GET /api/tasks/get?id=
+func (s *Server) handleTaskGet(w http.ResponseWriter, r *http.Request) {
+	owner := playbackUserKey(r)
+	t := s.tasks.get(owner, r.URL.Query().Get("id"))
+	if t == nil {
+		writeErr(w, http.StatusNotFound, "任务不存在")
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}
+
+func (s *Server) taskOwned(owner, id string) (*Task, bool) {
+	t := s.tasks.get(owner, id)
+	return t, t != nil
+}
+
+// POST /api/tasks/pause?id=
+func (s *Server) handleTaskPause(w http.ResponseWriter, r *http.Request) {
+	owner := playbackUserKey(r)
+	t, ok := s.taskOwned(owner, r.URL.Query().Get("id"))
+	if !ok {
+		writeErr(w, http.StatusNotFound, "任务不存在")
+		return
+	}
+	if t.State != TaskPending && t.State != TaskRunning {
+		writeErr(w, http.StatusConflict, "当前状态不可暂停: "+string(t.State))
+		return
+	}
+	if !s.beforeTaskPause(t) {
+		writeErr(w, http.StatusConflict, "无法暂停该任务")
+		return
+	}
+	s.tasks.setState(owner, t.ID, TaskPaused, "")
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// POST /api/tasks/resume?id= (failed → pending 即重试)
+func (s *Server) handleTaskResume(w http.ResponseWriter, r *http.Request) {
+	owner := playbackUserKey(r)
+	t, ok := s.taskOwned(owner, r.URL.Query().Get("id"))
+	if !ok {
+		writeErr(w, http.StatusNotFound, "任务不存在")
+		return
+	}
+	if t.State != TaskPaused && t.State != TaskFailed {
+		writeErr(w, http.StatusConflict, "当前状态不可恢复: "+string(t.State))
+		return
+	}
+	if !s.beforeTaskResume(t) {
+		writeErr(w, http.StatusConflict, "无法恢复该任务")
+		return
+	}
+	s.tasks.setState(owner, t.ID, TaskPending, "")
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// POST /api/tasks/cancel?id=
+func (s *Server) handleTaskCancel(w http.ResponseWriter, r *http.Request) {
+	owner := playbackUserKey(r)
+	t, ok := s.taskOwned(owner, r.URL.Query().Get("id"))
+	if !ok {
+		writeErr(w, http.StatusNotFound, "任务不存在")
+		return
+	}
+	if t.State.terminal() {
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true}) // 幂等
+		return
+	}
+	s.beforeTaskCancel(t)
+	s.tasks.setState(owner, t.ID, TaskCanceled, "")
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// DELETE /api/tasks/remove?id= —— 仅终端态可移除
+func (s *Server) handleTaskRemove(w http.ResponseWriter, r *http.Request) {
+	owner := playbackUserKey(r)
+	id := r.URL.Query().Get("id")
+	t := s.tasks.get(owner, id)
+	if t == nil {
+		writeErr(w, http.StatusNotFound, "任务不存在")
+		return
+	}
+	if !t.State.terminal() {
+		writeErr(w, http.StatusConflict, "请先取消任务再移除")
+		return
+	}
+	s.tasks.remove(owner, id)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// GET /api/tasks/stream —— SSE 实时推送 update / remove 事件。
+func (s *Server) handleTaskStream(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeErr(w, http.StatusInternalServerError, "服务器不支持流式响应")
+		return
+	}
+	owner := playbackUserKey(r)
+	sub := s.tasks.broker.subscribe(owner)
+	defer s.tasks.broker.unsubscribe(sub)
+
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache, no-transform")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	fmt.Fprint(w, "retry: 3000\n\n")
+	flusher.Flush()
+
+	heartbeat := time.NewTicker(20 * time.Second)
+	defer heartbeat.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case ev := <-sub.ch:
+			payload, err := json.Marshal(ev)
+			if err != nil {
+				continue
+			}
+			fmt.Fprintf(w, "event: task\ndata: %s\n\n", payload)
+			flusher.Flush()
+		case <-heartbeat.C:
+			fmt.Fprint(w, ": ping\n\n")
+			flusher.Flush()
+		}
+	}
+}
+
+// ---- kind 专属钩子(默认空实现,各 Phase 在对应文件里覆盖行为) ----
+//
+// beforeTaskPause/Resume/Cancel 在状态切换前执行 kind 相关的副作用
+// (例如上传:置位 uploadSession.Paused;照片备份:写 device.Control)。
+// 返回 false 表示拒绝本次操作(已写错误响应由调用方处理)。
+// 这些是 Server 的方法,允许在 upload.go / backup_prefs.go / downloads.go
+// 里通过 switch 实现,保持 tasks.go 通用无依赖。
+
+func (s *Server) beforeTaskPause(t *Task) bool  { return s.taskKindHook(t, "pause") }
+func (s *Server) beforeTaskResume(t *Task) bool { return s.taskKindHook(t, "resume") }
+func (s *Server) beforeTaskCancel(t *Task)      { s.taskKindHook(t, "cancel") }
+
+// taskKindHook 分派到对应 kind 的副作用钩子。钩子在 NewServer 里注册
+// (各 kind 文件提供实现),未注册时默认放行。这样 tasks.go 保持通用、
+// 无 kind 依赖,也避免同包内重复声明方法。
+func (s *Server) taskKindHook(t *Task, action string) bool {
+	if s.taskHooks == nil {
+		return true
+	}
+	if fn, ok := s.taskHooks[t.Kind]; ok && fn != nil {
+		return fn(t, action)
+	}
+	return true
+}
