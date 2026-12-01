@@ -155,3 +155,29 @@ node scripts/e2e/smoke.mjs --base=http://192.168.1.10:52700/ui/
 - **首次新建保险箱后 UI 状态未同步（前端缺陷，非脚本问题）**：当前 `server/ui/dist/app.js` 的 `vaultSetup()` 在 `/api/vault/setup` 成功后直接调用 `vaultUnlock()`，但**没有把 `state.vault.exists` 置为 `true`**（该字段只在 `loadVaultStatus()` 里更新）。因此「全新环境首次创建保险箱」时，服务端 `setup`/`unlock`/`ls` 均返回 200 且弹出 toast「已解锁」，但 `#vault-chip` 仍停留在「未创建」（`renderVault()` 走 `if (!v.exists)` 分支提前返回）。此时场景 6 会按断言 FAIL，证据为：`#vault-chip` 实际值 `"未创建"`（期望含「已解锁」）。
   - 修复方向（前端）：在 `vaultSetup()` 里 `await api("/api/vault/setup", ...)` 成功后、调用 `vaultUnlock()` 前，补一句 `state.vault.exists = true;`（或 `await loadVaultStatus();`）。
   - 一旦保险箱已存在（再次运行走「解锁」分支），场景 6 即可正常通过，说明脚本与解锁链路本身无误。
+
+---
+
+## 附:统一任务中心进程级烟测 `tasks-smoke.sh`
+
+`scripts/e2e/tasks-smoke.sh` 与上面的浏览器冒烟互补:它直接拉起**真实服务端 exe**(不是 Vite),
+验证任务中心最关键的持久化与隔离契约,共 11 项断言。
+
+```bash
+# 用 release/ 下的 1.18.4 产物(不存在则现场 go build)
+bash scripts/e2e/tasks-smoke.sh
+
+# 指定 exe
+bash scripts/e2e/tasks-smoke.sh path/to/linNasPro-server.exe
+```
+
+覆盖内容:
+
+1. 用临时数据目录 + 指定端口启动服务端,登录 `admin/admin` 并改掉默认密码
+   (未改密时除白名单接口外一律 `403 password_change_required`,脚本会先处理掉)。
+2. 造一个已完成的下载任务(单文件登记)与一个**进行中**的文件夹打包任务。
+3. `kill -9` 硬杀进程模拟崩溃,校验 `tasks.json` 已落盘。
+4. 重启后:任务数量一致、无残留 `running`(崩溃恢复 `running→pending`)、`done` 仍为 `done`。
+5. 同一账号、两个不同 `X-Device-Id` 看到相同任务列表;未登录访问 `/api/tasks` 返回 401。
+
+脚本自带清理(临时目录 + 进程),不碰 `linnaspro-data/` 与正式服务。
