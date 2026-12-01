@@ -1149,7 +1149,6 @@ onBeforeUnmount(() => {
         </div>
       </template>
       <span class="stv__spacer" />
-      <LnBtn variant="ghost" size="sm" icon="refresh" :loading="refreshing" aria-label="刷新当前数据" @click="refreshCurrent" />
       <LnBtn v-if="canExport" variant="ghost" size="sm" icon="download" @click="exportCsv">导出 CSV</LnBtn>
     </div>
 
@@ -1165,12 +1164,12 @@ onBeforeUnmount(() => {
             </div>
             <div class="stv__hero-detail">
               <div class="stv__hero-detail-top">
-                <LnIcon name="cpu" :size="16" />
+                <LnIcon name="monitor" :size="15" />
                 <span class="stv__hero-label">CPU 活跃度</span>
               </div>
-              <div class="stv__hero-detail-bot">
-                <span>{{ libOverview?.system?.goroutine ?? 0 }}</span>
-                <em>goroutine · {{ libOverview?.system?.numCpu ?? 0 }} 核</em>
+              <div class="stv__hero-detail-big">{{ (libOverview?.system?.cpuPct ?? 0).toFixed(0) }}%</div>
+              <div class="stv__hero-detail-sub">
+                <span>{{ libOverview?.system?.goroutine ?? 0 }}</span> goroutine · <span>{{ libOverview?.system?.numCpu ?? 0 }}</span> 核
               </div>
             </div>
           </div>
@@ -1181,12 +1180,12 @@ onBeforeUnmount(() => {
             </div>
             <div class="stv__hero-detail">
               <div class="stv__hero-detail-top">
-                <LnIcon name="zap" :size="16" />
+                <LnIcon name="archive" :size="15" />
                 <span class="stv__hero-label">内存</span>
               </div>
-              <div class="stv__hero-detail-bot">
-                <span>{{ fmtSize(libOverview?.system?.memAlloc ?? 0) }}</span>
-                <em>/ {{ fmtSize(libOverview?.system?.memHeapSys ?? 0) }}</em>
+              <div class="stv__hero-detail-big">{{ fmtSize(libOverview?.system?.memAlloc ?? 0) }}</div>
+              <div class="stv__hero-detail-sub">
+                <span>已用</span> / <span>{{ fmtSize(libOverview?.system?.memHeapSys ?? 0) }}</span> 堆申请
               </div>
             </div>
           </div>
@@ -1197,12 +1196,12 @@ onBeforeUnmount(() => {
             </div>
             <div class="stv__hero-detail">
               <div class="stv__hero-detail-top">
-                <LnIcon name="database" :size="16" />
+                <LnIcon name="drive" :size="15" />
                 <span class="stv__hero-label">存储空间</span>
               </div>
-              <div class="stv__hero-detail-bot">
-                <span>{{ fmtSize(overviewStats.used) }}</span>
-                <em>/ {{ fmtSize(overviewStats.total) }}</em>
+              <div class="stv__hero-detail-big">{{ fmtSize(overviewStats.used) }}</div>
+              <div class="stv__hero-detail-sub">
+                <span>{{ app.libs.length }}</span> 个存储库 · 共 <span>{{ fmtSize(overviewStats.total) }}</span>
               </div>
             </div>
           </div>
@@ -1219,7 +1218,10 @@ onBeforeUnmount(() => {
       <LnCard v-if="libOverview" class="stv__card">
         <div class="stv__hb-head">
           <h3 class="stv__card-title">建议操作</h3>
-          <span v-if="storageActions.length" class="stv__dim">{{ storageActions.length }} 项待处理</span>
+          <div class="stv__hb-actions">
+            <span v-if="storageActions.length" class="stv__dim">{{ storageActions.length }} 项待处理</span>
+            <LnBtn variant="ghost" size="sm" icon="refresh" :loading="refreshing" aria-label="刷新当前数据" @click="refreshCurrent" />
+          </div>
         </div>
         <div v-if="storageActions.length" class="stv__actions">
           <button
@@ -1954,7 +1956,7 @@ onBeforeUnmount(() => {
 /* 概览英雄区:3 个大卡片(CPU/内存/存储) */
 .stv__hero {
   position: relative;
-  padding: var(--sp-5);
+  padding: var(--sp-6);
   border-radius: var(--radius-lg);
   overflow: hidden;
   border: var(--stroke) solid var(--l-outline);
@@ -1972,20 +1974,21 @@ onBeforeUnmount(() => {
 .stv__hero-card {
   display: flex;
   align-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-4);
+  gap: var(--sp-5);
+  padding: var(--sp-5) var(--sp-4);
   border-radius: var(--radius-md);
   background: rgb(255 255 255 / 5%);
   border: 1px solid rgb(255 255 255 / 10%);
   color: #fff;
   min-width: 0;
+  min-height: 140px;
 }
 /* 圆形进度环 */
 .stv__hero-ring {
   position: relative;
   flex: none;
-  width: 52px;
-  height: 52px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -1994,48 +1997,47 @@ onBeforeUnmount(() => {
 .stv__hero-ring::before {
   content: '';
   position: absolute;
-  inset: 4px;
+  inset: 5px;
   border-radius: 50%;
   background: #0d1a26;
 }
 .stv__hero-ring-inner {
   position: relative;
   z-index: 1;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: 14px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 /* 右侧详情 */
 .stv__hero-detail {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
+  flex: 1;
 }
 .stv__hero-detail-top {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: rgb(255 255 255 / 75%);
+  color: rgb(255 255 255 / 65%);
 }
 .stv__hero-label {
   font-size: 12px;
   font-weight: 500;
+  letter-spacing: 0.01em;
 }
-.stv__hero-detail-bot {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  font-size: 15px;
-  font-weight: 600;
+.stv__hero-detail-big {
+  font-size: 26px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  min-width: 0;
+  line-height: 1.1;
+  color: #fff;
 }
-.stv__hero-detail-bot em {
-  font-style: normal;
+.stv__hero-detail-sub {
   font-size: 11px;
-  font-weight: 400;
-  color: rgb(255 255 255 / 48%);
+  color: rgb(255 255 255 / 45%);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2059,6 +2061,7 @@ onBeforeUnmount(() => {
 .stv__hb { display: flex; flex-direction: column; gap: var(--sp-2); }
 .stv__hb-head { display: flex; align-items: center; justify-content: space-between; }
 .stv__hb-head .stv__card-title { margin-bottom: 0; }
+.stv__hb-actions { display: flex; align-items: center; gap: var(--sp-2); }
 .stv__hb-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-2); }
 .stv__hb-item {
   display: flex;
