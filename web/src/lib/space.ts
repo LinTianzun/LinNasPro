@@ -43,6 +43,21 @@ export function isVideoAttachment(a: SpaceAttachment): boolean {
   return a.mime.toLowerCase().startsWith('video/')
 }
 
+/** 复制用的纯文本:正文优先;纯附件消息返回附件名;没有内容时返回空串。 */
+export function messageCopyText(m: SpaceMessage): string {
+  const text = (m.text || '').trim()
+  if (text) return text
+  return (m.attachments ?? []).map((a) => a.name).join('、')
+}
+
+/** 多选复制:按消息顺序拼接非空文本,消息之间空一行。 */
+export function joinCopiedMessages(list: SpaceMessage[]): string {
+  return list
+    .map(messageCopyText)
+    .filter((t) => t.length > 0)
+    .join('\n\n')
+}
+
 /** 单行摘要:合并空白并截断,用于引用条与搜索结果。 */
 export function messageSnippet(m: SpaceMessage, max = 60): string {
   const raw = (m.text || '').trim() || (m.attachments ?? []).map((a) => a.name).join(' ')

@@ -5,8 +5,10 @@ import {
   isImageAttachment,
   isMine,
   isVideoAttachment,
+  joinCopiedMessages,
   maxSeq,
   mergeMessages,
+  messageCopyText,
   messageSnippet,
   newClientId,
   sourceLabel,
@@ -32,6 +34,30 @@ describe('mergeMessages', () => {
   it('支持向前补历史', () => {
     const merged = mergeMessages([msg(10), msg(11)], [msg(8), msg(9)])
     expect(merged.map((m) => m.seq)).toEqual([8, 9, 10, 11])
+  })
+})
+
+describe('消息复制文本', () => {
+  it('正文优先,纯附件消息回退为附件名', () => {
+    expect(messageCopyText(msg(1, ' 你好 '))).toBe('你好')
+    const att = {
+      seq: 2,
+      kind: 'file',
+      text: '',
+      sender: '',
+      created: 2,
+      attachments: [
+        { id: 'a', name: '报告.pdf', size: 1, mime: 'application/pdf', created: 1, url: '' },
+        { id: 'b', name: '照片.jpg', size: 2, mime: 'image/jpeg', created: 2, url: '' },
+      ],
+    } as SpaceMessage
+    expect(messageCopyText(att)).toBe('报告.pdf、照片.jpg')
+  })
+
+  it('多选按顺序拼接,跳过空文本并空一行分隔', () => {
+    const list = [msg(1, '第一行'), msg(2, '  '), msg(3, '第二行')]
+    expect(joinCopiedMessages(list)).toBe('第一行\n\n第二行')
+    expect(joinCopiedMessages([])).toBe('')
   })
 })
 

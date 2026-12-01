@@ -183,6 +183,10 @@ fun spaceReplySnippet(text: String, limit: Int = 60): String {
     return clean.take(limit.coerceAtLeast(1) - 1) + "…"
 }
 
+/** 多选复制:按消息顺序拼接非空文本,消息之间空一行。 */
+fun spaceJoinCopiedText(parts: List<String>): String =
+    parts.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
+
 /** 搜索命中摘要:围绕首个命中位置截取上下文,两端超长时补省略号。 */
 fun spaceSearchSnippet(text: String, query: String, limit: Int = 60): String {
     val clean = text.trim().replace(Regex("\\s+"), " ")

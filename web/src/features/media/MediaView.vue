@@ -89,9 +89,12 @@ function groupRows(g: { items: unknown[] }): number {
   return Math.ceil(g.items.length / Math.max(1, gridCols.value))
 }
 
-/** 只有超过两行的文件夹才提供收起;一两行的文件夹不显示无效的收起按钮。 */
+/**
+ * 超过一行就提供收起(视频 / 音频文件夹常常正好两行,也需要能收起);
+ * 只有一行或更少的文件夹不显示无效的收起按钮。
+ */
 function groupCollapsible(g: { items: unknown[] }): boolean {
-  return groupRows(g) > 2
+  return groupRows(g) > 1
 }
 
 // 分帧渲染:大库一次性挂载全部卡片会卡顿,每帧最多追加 80 项,直到全部渲染完。

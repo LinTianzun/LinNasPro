@@ -21,6 +21,12 @@ class SpaceChatLogicTest {
     }
 
     @Test
+    fun joinCopiedTextSkipsBlankAndSeparatesWithBlankLine() {
+        assertEquals("第一行\n\n第二行", spaceJoinCopiedText(listOf(" 第一行 ", "", "  ", "第二行")))
+        assertEquals("", spaceJoinCopiedText(listOf(" ", "")))
+    }
+
+    @Test
     fun searchSnippetKeepsHitAndAddsEllipsis() {
         val text = "0123456789abcdefghijKEYWORDklmnopqrstuvwxyz"
         val snippet = spaceSearchSnippet(text, "keyword", limit = 20)

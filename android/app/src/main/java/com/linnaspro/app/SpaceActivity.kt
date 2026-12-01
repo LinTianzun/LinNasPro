@@ -90,6 +90,12 @@ class SpaceActivity : AppCompatActivity() {
     private lateinit var replyBar: LinearLayout
     private lateinit var replyLabel: TextView
 
+    // ---- 多选复制 ----
+    private var selecting = false
+    private val selectedSeqs = linkedSetOf<Long>()
+    private lateinit var selectBar: LinearLayout
+    private lateinit var selectLabel: TextView
+
     private lateinit var scroll: ScrollView
     private lateinit var box: LinearLayout
     private lateinit var input: EditText
@@ -239,6 +245,23 @@ class SpaceActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, dp(4), 1f).apply { marginStart = dp(8) },
         )
         root.addView(progressRow)
+
+        // ---- 多选操作条(默认隐藏) ----
+        selectBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setBackgroundColor(ThemeColors.color(this@SpaceActivity, R.attr.lSurfaceHigh))
+            setPadding(dp(16), dp(6), dp(8), dp(6))
+        }
+        selectLabel = ScreenUi.text(this, "", R.dimen.text_caption, R.attr.lTextDim)
+        selectBar.addView(
+            selectLabel,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        selectBar.addView(ScreenUi.headerTextButton(this, "复制") { copySelected() })
+        selectBar.addView(ScreenUi.headerTextButton(this, "取消") { exitSelect() })
+        root.addView(selectBar)
 
         // ---- 引用条(默认隐藏) ----
         replyBar = LinearLayout(this).apply {
@@ -439,6 +462,7 @@ class SpaceActivity : AppCompatActivity() {
     }
 
     private fun sendText() {
+        if (selecting) exitSelect()
         val text = input.text?.toString()?.trim().orEmpty()
         if (text.isEmpty() || sending) return
         val replyTo = replyTarget?.seq ?: 0L
@@ -633,6 +657,17 @@ class SpaceActivity : AppCompatActivity() {
     // ---- 渲染 ----
 
     private fun render() {
+        // 消息被删除 / 重载后,清掉已不存在的选中项。
+        if (selecting) {
+            val alive = messages.mapTo(HashSet()) { it.seq }
+            selectedSeqs.retainAll(alive)
+            if (selectedSeqs.isEmpty()) {
+                selecting = false
+                selectBar.visibility = View.GONE
+            } else {
+                updateSelectBar()
+            }
+        }
         box.removeAllViews()
         rowViews.clear()
         if (searchMode) {
@@ -843,7 +878,13 @@ class SpaceActivity : AppCompatActivity() {
             bubble.addView(attachmentView(a, fgAttr))
         }
         wrap.addView(bubble)
-        wrap.setOnLongClickListener { showMessageActions(m); true }
+        if (selecting) {
+            wrap.setOnClickListener { toggleSelect(m.seq) }
+            wrap.setOnLongClickListener { toggleSelect(m.seq); true }
+            if (selectedSeqs.contains(m.seq)) wrap.background = selectionBackground()
+        } else {
+            wrap.setOnLongClickListener { showMessageActions(m); true }
+        }
 
         val meta = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -856,17 +897,19 @@ class SpaceActivity : AppCompatActivity() {
                 setPadding(dp(6), 0, 0, 0)
             },
         )
-        meta.addView(
-            ImageView(this).apply {
-                setImageResource(R.drawable.ic_trash_bin)
-                imageTintList = ThemeColors.csl(this@SpaceActivity, R.attr.lTextDim)
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = "删除消息"
-                setPadding(dp(4), dp(4), dp(4), dp(4))
-                setOnClickListener { confirmDelete(m) }
-            },
-            LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(4) },
-        )
+        if (!selecting) {
+            meta.addView(
+                ImageView(this).apply {
+                    setImageResource(R.drawable.ic_trash_bin)
+                    imageTintList = ThemeColors.csl(this@SpaceActivity, R.attr.lTextDim)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = "删除消息"
+                    setPadding(dp(4), dp(4), dp(4), dp(4))
+                    setOnClickListener { confirmDelete(m) }
+                },
+                LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(4) },
+            )
+        }
         wrap.addView(meta)
         return wrap
     }
@@ -951,9 +994,10 @@ class SpaceActivity : AppCompatActivity() {
             "回复",
             subtitle = spaceReplySnippet(summaryOf(m), 40),
         ) { startReply(m) }
-        if (m.text.isNotBlank()) {
+        if (summaryOf(m).isNotBlank()) {
             sheet.row(0, "复制文字") { copyText(m) }
         }
+        sheet.row(0, "多选复制…") { enterSelect(m.seq) }
         sheet.row(R.drawable.ic_trash_bin, "删除", destructive = true) { confirmDelete(m) }
         sheet.tonal("取消") {}
         sheet.show()
@@ -962,14 +1006,75 @@ class SpaceActivity : AppCompatActivity() {
     private fun copyText(m: SpaceMessage) {
         val text = summaryOf(m)
         if (text.isBlank()) return
+        copyToClipboard(text)
+        toast("已复制")
+    }
+
+    private fun copyToClipboard(text: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         cm.setPrimaryClip(ClipData.newPlainText("消息", text))
-        toast("已复制")
+    }
+
+    // ---- 多选复制 ----
+
+    private fun enterSelect(seq: Long) {
+        selecting = true
+        selectedSeqs.clear()
+        if (seq > 0) selectedSeqs.add(seq)
+        updateSelectBar()
+        render()
+    }
+
+    private fun toggleSelect(seq: Long) {
+        if (!selectedSeqs.add(seq)) selectedSeqs.remove(seq)
+        if (selectedSeqs.isEmpty()) {
+            exitSelect()
+            return
+        }
+        updateSelectBar()
+        render()
+    }
+
+    private fun exitSelect() {
+        selecting = false
+        selectedSeqs.clear()
+        if (::selectBar.isInitialized) selectBar.visibility = View.GONE
+        if (::box.isInitialized) render()
+    }
+
+    private fun updateSelectBar() {
+        if (!::selectBar.isInitialized) return
+        selectBar.visibility = if (selecting) View.VISIBLE else View.GONE
+        if (selecting) selectLabel.text = "已选 ${selectedSeqs.size} 条"
+    }
+
+    private fun copySelected() {
+        val picked = messages.filter { it.seq in selectedSeqs }
+        val text = spaceJoinCopiedText(picked.map { summaryOf(it) })
+        if (text.isBlank()) {
+            toast("没有可复制的文字")
+            return
+        }
+        copyToClipboard(text)
+        val n = picked.size
+        exitSelect()
+        toast(if (n > 1) "已复制 $n 条消息" else "已复制")
+    }
+
+    private fun selectionBackground(): GradientDrawable = GradientDrawable().apply {
+        cornerRadius = dp(14).toFloat()
+        setColor(
+            androidx.core.graphics.ColorUtils.setAlphaComponent(
+                ThemeColors.color(this@SpaceActivity, R.attr.lPrimary),
+                30,
+            ),
+        )
     }
 
     // ---- 搜索 ----
 
     private fun openSearch() {
+        if (selecting) exitSelect()
         searchBar.visibility = View.VISIBLE
         searchInput.requestFocus()
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager

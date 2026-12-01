@@ -27,8 +27,10 @@ import {
   isImageAttachment,
   isMine,
   isVideoAttachment,
+  joinCopiedMessages,
   maxSeq,
   mergeMessages,
+  messageCopyText,
   messageSnippet,
   newClientId,
   sourceLabel,
@@ -73,6 +75,10 @@ const searchMode = computed(() => searchQ.value.trim().length > 0)
 
 /** 引用回复 */
 const replyTarget = ref<SpaceMessage | null>(null)
+
+/** 多选复制 */
+const selectMode = ref(false)
+const selectedSeqs = ref<number[]>([])
 
 /** 发送失败待重试条目(沿用同一 clientId,服务端幂等) */
 interface FailedSend {
@@ -369,6 +375,65 @@ function beginReply(m: SpaceMessage) {
   void nextTick(() => draftEl.value?.focus())
 }
 
+// ---------- 复制 / 多选 ----------
+async function copyText(text: string, ok = '已复制') {
+  const value = text.trim()
+  if (!value) {
+    toast('没有可复制的文字', 'info')
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(value)
+  } catch {
+    // 非安全上下文 / 旧浏览器:退回到临时 textarea。
+    const ta = document.createElement('textarea')
+    ta.value = value
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    document.execCommand('copy')
+    ta.remove()
+  }
+  toast(ok, 'ok')
+}
+
+function copyMessage(m: SpaceMessage) {
+  void copyText(messageCopyText(m))
+}
+
+function enterSelect(seq = 0) {
+  selectMode.value = true
+  selectedSeqs.value = seq > 0 ? [seq] : []
+}
+
+function toggleSelect(seq: number) {
+  const cur = selectedSeqs.value
+  selectedSeqs.value = cur.includes(seq) ? cur.filter((s) => s !== seq) : [...cur, seq]
+  if (!selectedSeqs.value.length) exitSelect()
+}
+
+function exitSelect() {
+  selectMode.value = false
+  selectedSeqs.value = []
+}
+
+function copySelected() {
+  const list = msgs.value.filter((m) => selectedSeqs.value.includes(m.seq))
+  if (!list.length) return
+  const n = list.length
+  void copyText(joinCopiedMessages(list), n > 1 ? `已复制 ${n} 条消息` : '已复制')
+  exitSelect()
+}
+
+// 消息被删除 / 重载后,清掉已不存在的选中项。
+watch(msgs, (list) => {
+  if (!selectMode.value) return
+  const alive = new Set(list.map((m) => m.seq))
+  selectedSeqs.value = selectedSeqs.value.filter((s) => alive.has(s))
+  if (!selectedSeqs.value.length) exitSelect()
+})
+
 async function jumpToSeq(seq: number) {
   if (seq <= 0) return
   if (!msgs.value.some((x) => x.seq === seq)) {
@@ -569,7 +634,15 @@ onBeforeUnmount(() => {
               :key="m.seq"
               :ref="(el) => setMsgRef(m.seq, el)"
               class="msg"
-              :class="[isMine(m, myDeviceId) ? 'msg--mine' : 'msg--other', { 'msg--flash': flashSeq === m.seq }]"
+              :class="[
+                isMine(m, myDeviceId) ? 'msg--mine' : 'msg--other',
+                {
+                  'msg--flash': flashSeq === m.seq,
+                  'msg--select': selectMode,
+                  'msg--selected': selectMode && selectedSeqs.includes(m.seq),
+                },
+              ]"
+              @click="selectMode && toggleSelect(m.seq)"
             >
               <div class="msg__bubble">
                 <button
@@ -577,7 +650,7 @@ onBeforeUnmount(() => {
                   class="msg__quote"
                   type="button"
                   title="跳转到原消息"
-                  @click="jumpToSeq(m.replyTo ?? 0)"
+                  @click.stop="jumpToSeq(m.replyTo ?? 0)"
                 >
                   <span class="msg__quote-who">回复 {{ m.replySender || '消息' }}</span>
                   <span class="msg__quote-text">{{ m.replyText }}</span>
@@ -616,10 +689,16 @@ onBeforeUnmount(() => {
               <div class="msg__meta">
                 <span class="msg__src" :title="sourceLabel(m)">{{ sourceLabel(m) }}</span>
                 <span class="msg__time">{{ fmtTime(m.created) }}</span>
-                <button class="msg__act" type="button" title="回复" @click="beginReply(m)">
+                <button v-if="!selectMode" class="msg__act" type="button" title="复制" @click.stop="copyMessage(m)">
+                  <LnIcon name="copy" :size="14" />
+                </button>
+                <button v-if="!selectMode" class="msg__act" type="button" title="多选复制" @click.stop="enterSelect(m.seq)">
+                  <LnIcon name="check-square" :size="14" />
+                </button>
+                <button v-if="!selectMode" class="msg__act" type="button" title="回复" @click.stop="beginReply(m)">
                   <LnIcon name="chat" :size="14" />
                 </button>
-                <button class="msg__del" type="button" title="删除消息" @click="deleteTarget = m">
+                <button v-if="!selectMode" class="msg__del" type="button" title="删除消息" @click.stop="deleteTarget = m">
                   <LnIcon name="trash" :size="14" />
                 </button>
               </div>
@@ -641,6 +720,11 @@ onBeforeUnmount(() => {
       </div>
 
       <footer class="composer">
+        <div v-if="selectMode" class="composer__select">
+          <span class="composer__select-n">已选 {{ selectedSeqs.length }} 条</span>
+          <LnBtn size="sm" variant="tonal" :disabled="!selectedSeqs.length" @click="copySelected">复制</LnBtn>
+          <button class="composer__select-x" type="button" @click="exitSelect">取消</button>
+        </div>
         <div v-if="uploading" class="composer__prog">
           <span class="composer__prog-text">正在上传 {{ uploading.name }} · {{ Math.round(uploading.pct * 100) }}%</span>
           <span class="composer__bar"><i :style="{ width: `${Math.round(uploading.pct * 100)}%` }" /></span>
@@ -895,6 +979,12 @@ onBeforeUnmount(() => {
 .msg:hover .msg__del { opacity: 1; }
 .msg__act:hover { color: var(--l-primary); background: var(--l-surface-high); }
 .msg__del:hover { color: var(--l-danger); background: var(--l-surface-high); }
+/* 多选模式:整条消息可点选,气泡内的按钮暂时失效,避免误触打开附件。 */
+.msg--select { cursor: pointer; }
+.msg--select .msg__bubble { pointer-events: none; }
+.msg--selected .msg__bubble {
+  box-shadow: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgba(0, 0, 0, 0.08);
+}
 
 /* 发送失败 */
 .msg--failed .msg__bubble {
@@ -1055,6 +1145,25 @@ onBeforeUnmount(() => {
   color: var(--l-text-dim);
 }
 .composer__reply-x:hover { color: var(--l-text); background: var(--l-outline); }
+.composer__select {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+  padding: 6px 8px 6px 12px;
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+  border-left: 3px solid var(--l-primary);
+}
+.composer__select-n { flex: 1; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.composer__select-x {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.composer__select-x:hover { color: var(--l-text); background: var(--l-outline); }
 .space__confirm {
   font-size: var(--fs-sm);
   color: var(--l-text-dim);

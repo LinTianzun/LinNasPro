@@ -43,7 +43,11 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "linnas_room.db",
-                ).build().also { instance = it }
+                )
+                    // 这些表都是小型键值数据,且迁移后大量调用点仍是同步 API
+                    // (如传输页每秒刷新离线任务);允许主线程查询以避免崩溃,单次开销很小。
+                    .allowMainThreadQueries()
+                    .build().also { instance = it }
             }
     }
 }
