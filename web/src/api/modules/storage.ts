@@ -13,8 +13,11 @@ export interface OverviewResp {
   recent: { time: number; user: string; action: string; target: string; status: number }[]
   alerts: { id?: string; level: string; text: string; libId?: string; acked?: boolean }[]
   unreadAlerts: number
-  system?: { numCpu: number; goroutine: number; memAlloc: number; memHeapSys: number; memSys: number; nextGc: number; gcCount: number; uptimeSec: number; startAt: number; cpuPct: number; memPct: number }
+  system?: { numCpu: number; goroutine: number; memAlloc: number; memHeapSys: number; memSys: number; nextGc: number; gcCount: number; uptimeSec: number; startAt: number; cpuPct: number; memPct: number; upBps?: number; downBps?: number }
   uploads: { active: number }
+  /** 库可用空间告警阈值(百分比) */
+  spaceWarnPercent?: number
+  spaceCriticalPercent?: number
 }
 
 export interface StorageSummaryLib {

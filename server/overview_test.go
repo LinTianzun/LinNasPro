@@ -95,6 +95,7 @@ func TestOverviewResponseFields(t *testing.T) {
 	for _, key := range []string{
 		"version", "libs", "totals", "kinds", "index",
 		"trash", "shares", "devices", "recent", "alerts",
+		"spaceWarnPercent", "spaceCriticalPercent",
 	} {
 		if _, ok := raw[key]; !ok {
 			t.Errorf("响应缺少字段 %q: %s", key, rec.Body.String())
@@ -102,6 +103,9 @@ func TestOverviewResponseFields(t *testing.T) {
 	}
 	if raw["version"] != Version {
 		t.Errorf("version = %v, 应为 %q", raw["version"], Version)
+	}
+	if raw["spaceWarnPercent"] != float64(10) || raw["spaceCriticalPercent"] != float64(3) {
+		t.Errorf("空间阈值 = %v / %v, 应为 10 / 3", raw["spaceWarnPercent"], raw["spaceCriticalPercent"])
 	}
 	// 空集合必须是空数组(不能是 null)。
 	for _, key := range []string{"libs", "recent", "alerts"} {
@@ -147,7 +151,7 @@ func TestOverviewResponseFields(t *testing.T) {
 		t.Fatalf("libs 应有 1 个库,得到 %d: %s", len(libs), rec.Body.String())
 	}
 	lib0, _ := libs[0].(map[string]any)
-	for _, k := range []string{"id", "name", "path", "freeMB", "totalMB", "files", "bytes"} {
+	for _, k := range []string{"id", "name", "path", "freeMB", "totalMB", "files", "bytes", "readOnly", "offline"} {
 		if _, ok := lib0[k]; !ok {
 			t.Errorf("libs[0] 缺少字段 %q: %#v", k, lib0)
 		}

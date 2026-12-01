@@ -66,6 +66,8 @@ type Server struct {
 	setup *setupStore
 	// inbox 保存上传收集箱与待审核文件(DataDir/inbox.json + DataDir/inbox/)。
 	inbox *inboxStore
+	// net 统计进程实际收发的 HTTP 字节,用于总览的实时上传 / 下载速率。
+	net *netMeter
 	// startedAt 服务启动时间,用于总览 uptime。
 	startedAt time.Time
 }
@@ -97,6 +99,7 @@ func NewServer(cfg *Config) *Server {
 		vaultEncryptCh: make(chan struct{}, 1),
 		setup:          newSetupStore(cfg.DataDir),
 		inbox:          newInboxStore(cfg.DataDir),
+		net:            newNetMeter(),
 		startedAt:      time.Now(),
 	}
 	s.vaultRoot = resolveVaultDir(cfg)
@@ -140,7 +143,9 @@ func NewServer(cfg *Config) *Server {
 
 // Handler returns the root handler.
 // 最外层兜住 panic,并给所有路由(/api/、/ui/、/dav/、分享页等)统一加安全响应头。
-func (s *Server) Handler() http.Handler { return s.recoverPanic(s.securityHeaders(s.mux)) }
+func (s *Server) Handler() http.Handler {
+	return s.recoverPanic(s.netMeterMiddleware(s.securityHeaders(s.mux)))
+}
 
 // securityHeaders 为所有响应设置基础安全头。CSP 在 ui_handler.go 中只对
 // 内嵌 Web UI 的 HTML 文档下发(不含分享页 / 配对页,它们仍依赖内联脚本)。

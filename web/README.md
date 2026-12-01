@@ -6,7 +6,7 @@ Web 管理端已从「无构建的原生 JS 单文件」(`server/ui/dist/`)切�
 
 ## 当前状态
 
-**当前 1.8.8**:P0~P5 全部交付(2026-11-28 起 Vue 3 版即为内嵌 UI),功能与旧版完全对齐并持续增强 — 见 [CHANGELOG](../CHANGELOG.md) 的「Web 管理端」章节:
+**当前 1.8.10**:P0~P5 全部交付(2026-11-28 起 Vue 3 版即为内嵌 UI),功能与旧版完全对齐并持续增强 — 见 [CHANGELOG](../CHANGELOG.md) 的「Web 管理端」章节:
 
 - 工程脚手架(Vue 3 + Vite 7 + TS + Vue Router hash 模式 + Pinia)
 - 十套主题 token(`src/styles/tokens.css`,色值逐字取自 Android `colors.xml`)+ 主题切换

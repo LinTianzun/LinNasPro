@@ -118,6 +118,10 @@ type overviewResp struct {
 	System *overviewSystem `json:"system,omitempty"`
 	// Uploads 是当前活跃的上传会话数量。
 	Uploads overviewUploads `json:"uploads"`
+	// SpaceWarnPercent / SpaceCriticalPercent 是当前的库可用空间告警阈值,
+	// 供前端「库健康」直接展示判断口径。
+	SpaceWarnPercent     int `json:"spaceWarnPercent"`
+	SpaceCriticalPercent int `json:"spaceCriticalPercent"`
 }
 
 // overviewSystem 是服务运行时状态(纯内存采集,不依赖外部)。
@@ -133,6 +137,9 @@ type overviewSystem struct {
 	StartAt    int64   `json:"startAt"` // Unix 秒
 	CpuPct     float64 `json:"cpuPct"`  // 估算 CPU 活跃度 0-100(基于 goroutine 调度密度)
 	MemPct     float64 `json:"memPct"`  // 堆已用/堆申请 0-100
+	// UpBps / DownBps 是最近 5 秒的平均上传 / 下载速率(B/s),来自进程实际收发字节。
+	UpBps   int64 `json:"upBps"`
+	DownBps int64 `json:"downBps"`
 }
 
 // overviewUploads 是上传/下载会话状态摘要。
@@ -148,14 +155,16 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 // buildOverview 汇总总览数据;任一子查询失败都只降级对应项,不会让接口 500。
 func (s *Server) buildOverview(r *http.Request) overviewResp {
 	resp := overviewResp{
-		Version: Version,
-		Libs:    []overviewLib{},
-		Kinds:   overviewKinds{},
-		Trash:   overviewTrash{},
-		Shares:  overviewCount{},
-		Devices: overviewCount{},
-		Recent:  []overviewRecent{},
-		Alerts:  []overviewAlert{},
+		Version:              Version,
+		Libs:                 []overviewLib{},
+		Kinds:                overviewKinds{},
+		Trash:                overviewTrash{},
+		Shares:               overviewCount{},
+		Devices:              overviewCount{},
+		Recent:               []overviewRecent{},
+		Alerts:               []overviewAlert{},
+		SpaceWarnPercent:     s.cfg.SpaceWarnPercent,
+		SpaceCriticalPercent: s.cfg.SpaceCriticalPercent,
 	}
 
 	// 1) 索引:按库聚合文件数与字节(与存储空间分析同口径,只算 is_dir=0)。
@@ -316,6 +325,7 @@ func buildOverviewSystem(s *Server) *overviewSystem {
 			}
 		}
 	}
+	upBps, downBps := s.net.rate(time.Now())
 	return &overviewSystem{
 		NumCPU:     numCPU,
 		Goroutine:  gr,
@@ -328,6 +338,8 @@ func buildOverviewSystem(s *Server) *overviewSystem {
 		StartAt:    startAt,
 		CpuPct:     cpuPct,
 		MemPct:     memPct,
+		UpBps:      upBps,
+		DownBps:    downBps,
 	}
 }
 
