@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.3 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.50（versionCode 59，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.10.3（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.18.4 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.8.51（versionCode 60，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 1.10.4（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -25,7 +25,8 @@
 
 - 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理、viewer 权限、引用 / 消息搜索 / SSE broker 与 PDF 正文抽取均有新增用例；本轮新增 EXIF 解析、索引 `taken_time` 迁移、媒体日期 / 相册 / 大小筛选、自动相册统计与重复照片 `kind` 过滤用例，以及多设备照片备份状态的上报 / 非法输入 / 删除 / 上限淘汰、重复结果按路径剔除、回收站同名同大小命中的用例。
 - Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑、收藏 / 最近访问分库键、归档扩展名识别）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1` 已产出 1.8.50（versionCode 59）APK、SHA-256 与更新清单。
-- Web 管理端：`npm run test`（Vitest）通过（当前 **168 个单测 / 24 个测试文件**，含对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作（含长期未访问）、归档扩展名与默认解压目录纯逻辑、媒体时间轴分组与日期范围、照片备份健康度与数量摘要）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
+- Web 管理端：`npm run test`（Vitest）通过（当前 **185 个单测 / 26 个测试文件**，含统一任务中心 SSE 解析与 store 编排、对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作（含长期未访问）、归档扩展名与默认解压目录纯逻辑、媒体时间轴分组与日期范围、照片备份健康度与数量摘要）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
+- 统一任务中心（M65，2026-12-01）：服务端新增 `tasks.json` 落盘的 `TaskManager` + `taskBroker`（SSE），`/api/tasks`（列表 / get / pause / resume / cancel / remove / stream）与 `/api/downloads`（zip 打包 + Range 下发 / 单文件登记）、`/api/backup/command`（远程控制指令）；上传 init/chunk/complete/abort 与照片备份 report 投影为任务，zip 生成后台协程可取消。三端契约护栏 `api_contract_test.go` 通过。
 - CI：`.github/workflows/ci.yml` 四个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
