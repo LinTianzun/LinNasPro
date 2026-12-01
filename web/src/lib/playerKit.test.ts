@@ -1,8 +1,23 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { loadLocalPos, resumePosition, saveLocalPos, shouldClear, shouldSave } from './playerKit'
 
-describe('shouldSave', () => {
+/** 跨端共享契约向量(design/contracts.json),Web 直接消费,Android 镜像同一组。 */
+function sharedShouldSaveCases(): { name: string; position: number; duration: number; expected: boolean }[] {
+  // vitest 工作目录为 web/,契约文件在仓库根 design/ 下。
+  const raw = readFileSync(resolve(process.cwd(), '../design/contracts.json'), 'utf-8')
+  return JSON.parse(raw).sharedVectors.shouldSave.cases
+}
+
+describe('shouldSave(共享契约 design/contracts.json)', () => {
+  it('遍历共享向量,与 Android 端同规则', () => {
+    for (const c of sharedShouldSaveCases()) {
+      expect(shouldSave(c.position, c.duration), `${c.name}: shouldSave(${c.position}, ${c.duration})`).toBe(c.expected)
+    }
+  })
+
   it('播放不足 10 秒不保存', () => {
     expect(shouldSave(5, 600)).toBe(false)
   })

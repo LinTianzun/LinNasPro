@@ -134,7 +134,9 @@
 
 **现状**：Web（`web/src/api/`）、Android（`LinNasProClient.kt`）、server 各自维护 DTO 与协议；续播策略在 `playerKit.ts` 与 `PlaybackProgressPolicy.kt` 各写一遍；分块上传在 `uploader.ts` 与 `UploadService.kt` 各写一遍；下载 URL 靠 query string 携带 token（第 2 节 #5 已暴露问题）。
 
-**建议**：用 OpenAPI / JSON Schema 作为契约源，生成 TS 与 Kotlin DTO（或至少生成类型 + 契约测试）；为 Range 206、分块上传 409 偏移对齐、续播阈值、分享次数耗尽等建立三端共享测试向量；CI 增加 schema 校验，避免服务端字段变更后一端悄悄失效。
+**已落地（2026-12-01,部分）**：新建 **[design/contracts.json](../design/contracts.json)** 作为续播/分块上传语义的唯一权威描述。其中 `playback.save`（10s/30s）是两端**完全同源**的纯逻辑,以 `sharedVectors.shouldSave` 共享测试向量形式声明 —— Web `playerKit.test.ts` 直接读本文件遍历向量,Android `PlaybackProgressPolicyTest` 镜像同一组(秒→ms 换算),改契约只改 contracts.json 两端测试同步生效。续播 `resume`/`clear` 与分块上传参数在两端**有意分叉**(Android ms + 10s/30s vs Web s + 5s/3s 双源合并;Android 分块服务端下发兜底 16MiB vs Web 固定 5MiB),已作为已知产品决策记录在 contracts.json 的 `divergences` 注释里,避免悄悄漂移。
+
+**建议（剩余）**：用 OpenAPI / JSON Schema 作为 DTO 契约源,生成 TS 与 Kotlin 类型（或至少生成类型 + 契约测试）；为 Range 206、分块上传 409 偏移对齐、分享次数耗尽等建立三端共享测试向量；CI 增加 schema 校验，避免服务端字段变更后一端悄悄失效。
 
 ### C2｜设计令牌单一来源【✅ 已完成 2026-12-01】
 

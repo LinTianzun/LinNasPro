@@ -1,0 +1,50 @@
+{
+  "$comment": "LinNasPro 跨端契约(C1)。本文件声明 Android 与 Web 共享的纯逻辑契约与共享测试向量,是三端续播/分块上传语义的唯一权威描述。Web 测试(playerKit.test.ts)直接读本文件的 sharedVectors;Android 测试(PlaybackProgressPolicyTest)镜像同一组向量(单位换算 ms),并以此文件为准。续播 resume/clear 与分块上传参数在两端有意分叉(见 divergences),记录在此避免『悄悄漂移』——它们是已知的产品决策,不是 bug。",
+
+  "version": 1,
+
+  "playback": {
+    "save": {
+      "$comment": "两端完全同源的纯逻辑:播放超过 save_min_into 秒且距结尾超过 save_min_tail 秒才持久化。Android 单位 ms,Web 单位 s。",
+      "shared": true,
+      "save_min_into_seconds": 10,
+      "save_min_tail_seconds": 30
+    },
+    "clear": {
+      "$comment": "仅 Web 有 shouldClear(重看/看完清除本地进度)。Android 无此纯函数,清除逻辑内联在播放器。见 divergences。",
+      "shared": false,
+      "web_only": true,
+      "clear_min_into_seconds": 3,
+      "clear_min_tail_seconds": 3
+    },
+    "resume": {
+      "$comment": "resume 阈值两端有意不同:Android(ms)要求 ≥10s 且距尾 ≥30s;Web(s)要求 ≥5s 且距尾 ≥3s,且 Web 额外做 local/remote 双源『更新时间较新』合并。这是产品决策,不是漂移。",
+      "shared": false,
+      "android": { "unit": "ms", "min_into": 10000, "min_tail": 30000, "dual_source_merge": false },
+      "web": { "unit": "s", "min_into": 5, "min_tail": 3, "dual_source_merge": true }
+    }
+  },
+
+  "upload": {
+    "$comment": "分块上传两端结构性不同,有意分叉:Android 分块大小由服务端下发、兜底 16MiB、文件间并发 4 / 单文件内串行;Web 固定 5MiB、并发 3、MAX_RETRIES=3 指数退避(1s/2s/4s)、409 用 received 对齐。两端都用『以服务端 received 推进 offset』避免重复分块。",
+    "shared": false,
+    "android": { "chunk_size": "server-driven, fallback 16MiB", "inter_file_concurrency": 4, "intra_file": "serial", "rate_limit": "rate/10" },
+    "web": { "chunk_size_bytes": 5242880, "concurrency": 3, "max_retries": 3, "backoff_ms": [1000, 2000, 4000], "conflict_align": "409 → uploadStatus().received" }
+  },
+
+  "sharedVectors": {
+    "shouldSave": {
+      "$comment": "两端必须一致的 shouldSave 判定向量,单位秒(d>0)。Android 测试按 *1000 转 ms 后断言。覆盖:不足 into、正好 into、距尾不足 tail、正好 tail、正常中段、开头、时长未知、时长为负。",
+      "cases": [
+        { "name": "不足 into", "position": 5, "duration": 600, "expected": false },
+        { "name": "正好 into 边界", "position": 10, "duration": 600, "expected": true },
+        { "name": "距尾不足 tail", "position": 590, "duration": 600, "expected": false },
+        { "name": "正好 tail 边界", "position": 570, "duration": 600, "expected": true },
+        { "name": "正常中段", "position": 120, "duration": 600, "expected": true },
+        { "name": "开头 position=0", "position": 0, "duration": 600, "expected": false },
+        { "name": "时长未知", "position": 120, "duration": 0, "expected": false },
+        { "name": "时长为负", "position": 120, "duration": -1, "expected": false }
+      ]
+    }
+  }
+}
