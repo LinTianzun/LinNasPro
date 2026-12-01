@@ -51,6 +51,7 @@ import com.linnaspro.app.domain.ConnectionStateMachine
 import com.linnaspro.app.domain.SettingsState
 import com.linnaspro.app.domain.Tab
 import com.linnaspro.app.ui.MainViewModel
+import com.linnaspro.app.ui.tabs.FileTabController
 import com.linnaspro.app.ui.tabs.MediaTabController
 import com.linnaspro.app.ui.tabs.SettingsTabController
 import com.linnaspro.app.ui.tabs.TransferTabController
@@ -121,42 +122,19 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var transferTab: TransferTabController
     // Phase A3b:设置 Tab 的视图绑定 / 渲染 / 交互已搬到 ui/tabs/SettingsTabController
     private lateinit var settingsTab: SettingsTabController
+    // Phase A3b:文件 Tab 的视图绑定 / 加载 / 交互已搬到 ui/tabs/FileTabController
+    private lateinit var fileTab: FileTabController
 
     private var mLibs: List<Library> = emptyList()
-    // Phase A2c:文件 Tab 路径/面包屑/返回键收进纯状态类(可单测)
-    private val pathState = BrowsePathState()
-    private var allRows: List<ListRow> = emptyList()
     private var mServerVersion = ""
+    private var disksList: List<DiskInfo> = emptyList()
 
-    // 长按多选:长按任一文件进入选择模式,之后单击行勾选/取消。
-    private var selecting = false
-    private val selectedVps = linkedSetOf<String>()
-    // 正在分享到对话空间的 vpath:防重复点击(每次调用另生成幂等 clientId)
-    private val spaceSharing = mutableSetOf<String>()
-    private lateinit var batchBar: View
-    private lateinit var batchCount: TextView
+    // 上传 FAB(文件 Tab 控制器通过 fabUpload 引用控制可见性,点击回调留在宿主)
     private lateinit var fabUpload: View
 
-    // 视图
+    // 视图(连接状态 / 设置页)
     private lateinit var connDot: View
     private lateinit var connText: TextView
-    private lateinit var crumbsBar: LinearLayout
-    private lateinit var fileList: RecyclerView
-    private lateinit var fileGrid: RecyclerView
-    private lateinit var filesEmpty: View
-    private lateinit var diskInfo: TextView
-    private lateinit var gridAdapter: FileGridAdapter
-    private var disksList: List<DiskInfo> = emptyList()
-    private var viewMode = "list"
-    private var sortKey = "name"
-    private var sortAsc = true
-    // v1.8.0 文件列表筛选(类型/大小/时间)
-    private var typeFilter = "all"   // all/dir/video/image/audio/archive/other
-    private var sizeFilter = "all"   // all/lt10m/b10_100m/b100m_1g/gt1g
-    private var timeFilter = "all"   // all/today/7d/30d
-    private var globalSearch = false
-    private var searchSeq = 0
-    private lateinit var searchInput: TextInputEditText
     private lateinit var swBackup: MaterialSwitch
     private lateinit var swWifi: MaterialSwitch
     private lateinit var etBackupDir: TextInputEditText
@@ -186,14 +164,14 @@ class MainActivity : AppCompatActivity(), TabHost {
     private val pickFile =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             if (uris.isEmpty()) return@registerForActivityResult
-            if (pathState.atRoot) { toast("先进入一个存储库"); return@registerForActivityResult }
+            if (fileTab.atRoot) { toast("先进入一个存储库"); return@registerForActivityResult }
             for (u in uris) {
                 runCatching {
                     contentResolver.takePersistableUriPermission(
                         u, Intent.FLAG_GRANT_READ_URI_PERMISSION,
                     )
                 }
-                enqueueUploadImpl(u)
+                fileTab.enqueueUpload(u)
             }
             // 选完文件直接切到「传输」页,让上传记录/进度立即可见。
             selectTab(2)
@@ -255,18 +233,9 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
         }
         setContentView(R.layout.activity_main)
-        viewMode = UiPrefs.viewMode(this)
-        sortKey = UiPrefs.sortKey(this)
-        sortAsc = UiPrefs.sortAsc(this)
 
         connDot = findViewById(R.id.connDot)
         connText = findViewById(R.id.connText)
-        crumbsBar = findViewById(R.id.crumbs)
-        fileList = findViewById(R.id.fileList)
-        fileGrid = findViewById(R.id.fileGrid)
-        diskInfo = findViewById(R.id.diskInfo)
-        filesEmpty = findViewById(R.id.filesEmpty)
-        searchInput = findViewById(R.id.searchInput)
         swBackup = findViewById(R.id.swBackup)
         swWifi = findViewById(R.id.swWifi)
         etBackupDir = findViewById(R.id.etBackupDir)
@@ -278,50 +247,10 @@ class MainActivity : AppCompatActivity(), TabHost {
         setAppVersion = findViewById(R.id.setAppVersion)
         setDownloadDir = findViewById(R.id.setDownloadDir)
 
-        fileAdapter = FileListAdapter(
-            { vp -> client.thumbUrl(vp) },
-            ::onRowOpen,
-            ::onRowMore,
-            resumeLabelFor = { vpath ->
-                val min = PlaybackStore.remainingMin(this, vpath)
-                if (min > 0) "继续观看 · 还剩约 $min 分钟" else null
-            },
-            hiddenFor = { e -> isMediaHidden(vpathOf(e)) },
-            selectingFor = { selecting },
-            selectedFor = { row -> row is ListRow.FileRow && vpathOf(row.e) in selectedVps },
-            onLongPress = { row, _ -> startSelection(row) },
-        )
-        fileList.layoutManager = LinearLayoutManager(this)
-        fileList.adapter = fileAdapter
-
-        gridAdapter = FileGridAdapter(
-            { vp -> client.thumbUrl(vp) }, ::onRowOpen, ::onRowMore,
-            hiddenFor = { e -> isMediaHidden(vpathOf(e)) },
-            selectingFor = { selecting },
-            selectedFor = { row -> row is ListRow.FileRow && vpathOf(row.e) in selectedVps },
-            onLongPress = { row, _ -> startSelection(row) },
-        )
-        fileGrid.layoutManager = GridLayoutManager(this, 2)
-        fileGrid.adapter = gridAdapter
-
-        batchBar = findViewById(R.id.batchBar)
-        batchCount = findViewById(R.id.batchCount)
-        findViewById<View>(R.id.btnBatchCancel).setOnClickListener { exitSelection() }
-        findViewById<View>(R.id.btnBatchAll).setOnClickListener {
-            selectedVps.clear()
-            selectedVps.addAll(allRows.filterIsInstance<ListRow.FileRow>().map { vpathOf(it.e) })
-            renderSelection()
-        }
-        findViewById<View>(R.id.btnBatchMore).setOnClickListener {
-            val picked = selectedEntries()
-            if (picked.isEmpty()) toast("请先选择文件") else showBatchActions(picked)
-        }
-
-        // Phase A3b:媒体 / 传输 Tab 的视图绑定与交互搬进各自 Controller
+        // Phase A3b:媒体 / 传输 / 设置 / 文件 Tab 的视图绑定与交互搬进各自 Controller
         val tabRoot = findViewById<View>(android.R.id.content)
         mediaTab = MediaTabController(this).also { it.bind(tabRoot) }
         transferTab = TransferTabController(this).also { it.bind(tabRoot) }
-        // Phase A3b:设置 Tab 的视图绑定与交互搬进 SettingsTabController
         settingsTab = SettingsTabController(this).also {
             it.onReconnect = { connectAndLoad() }
             it.onConnect = { connectAndLoad() }
@@ -329,22 +258,20 @@ class MainActivity : AppCompatActivity(), TabHost {
             it.permLauncher = permLauncher
             it.bind(tabRoot)
         }
+        fileTab = FileTabController(this).also {
+            it.restorePrefs()
+            it.bind(tabRoot)
+        }
 
         findViewById<View>(R.id.btnRefresh).setOnClickListener { connectAndLoad(silent = true) }
         findViewById<View>(R.id.btnMenu).setOnClickListener { showTopMenu(it) }
         fabUpload = findViewById(R.id.fabUpload)
+        fileTab.fabUpload = fabUpload
         fabUpload.setOnClickListener {
-            if (pathState.atRoot) toast("先进入一个存储库") else pickFile.launch(arrayOf("*/*"))
+            if (fileTab.atRoot) toast("先进入一个存储库") else pickFile.launch(arrayOf("*/*"))
         }
 
-        searchInput.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) = onSearchChanged()
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-        })
-
         setupBottomNav()
-        setupSortView()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { handleBack() }
@@ -463,14 +390,13 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** 切到底部导航 tab:0 文件 / 1 媒体 / 2 传输 / 3 设置。 */
     override fun selectTab(index: Int) {
-        exitSelection()
+        fileTab.exitSelection()
         val id = intArrayOf(R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_settings)[index]
         findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav)
             .selectedItemId = id
     }
 
     private fun handleBack() {
-        if (selecting) { exitSelection(); return }
         // 媒体页文件夹模式:先在目录树里返回上一级
         if (currentTab == R.id.tab_media && mediaTab.folderBack()) return
         // 设置页二级页:手势/系统返回先回设置首页,而不是退到其它 Tab
@@ -484,7 +410,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 .selectedItemId = R.id.tab_files
             return
         }
-        when (val b = pathState.back()) {
+        when (val b = fileTab.pathState.back()) {
             is BrowsePathState.BackResult.ExitApp -> moveTaskToBack(true)
             is BrowsePathState.BackResult.GoUp -> navigateTo(b.vpath)
             BrowsePathState.BackResult.GoRoot -> showRoot()
@@ -563,415 +489,28 @@ class MainActivity : AppCompatActivity(), TabHost {
                 disksList = loadedDisks
                 connMachine.on(ConnEvent.LibsResult(true, ServerConfig.multiUser)).executeConnEffects()
                 settingsTab.bindSettings()
-                if (pathState.atRoot) showRoot() else loadDir()
-                updateDiskInfo()
+                if (fileTab.atRoot) fileTab.showRoot() else fileTab.loadDir()
+                fileTab.updateDiskInfo()
             }
         }
     }
 
     private fun showRoot() {
-        exitSelection()
-        pathState.showRoot()
-        allRows = mLibs.map { ListRow.Lib(it) }
-        renderCrumbs()
-        applyAndSubmit(allRows)
+        fileTab.showRoot()
     }
 
     private fun enterLib(lib: Library) {
-        exitSelection()
-        pathState.enterLib(lib)
-        loadDir()
+        fileTab.enterLib(lib)
     }
 
     private fun navigateTo(vpath: String) {
-        exitSelection()
-        pathState.navigateTo(vpath)
-        if (pathState.atRoot) showRoot() else loadDir()
+        fileTab.navigateTo(vpath)
     }
 
     private fun loadDir() {
-        val path = pathState.path
-        if (path.isEmpty()) { showRoot(); return }
-        lifecycleScope.launch {
-            try {
-                val resp = withContext(Dispatchers.IO) { client.ls(path) }
-                withContext(Dispatchers.Main) {
-                    allRows = resp.entries.map { ListRow.FileRow(it) }
-                    filterFiles()
-                    filesEmpty.visibility = if (resp.entries.isEmpty()) View.VISIBLE else View.GONE
-                    renderCrumbs()
-                }
-            } catch (e: Exception) {
-                toast("加载失败: ${e.message}")
-            }
-        }
+        fileTab.loadDir()
     }
 
-    private fun filterFiles() {
-        val raw = searchInput.text?.toString()?.trim().orEmpty()
-        val q = raw.lowercase()
-        if (q.length >= 2) FavoritesStore.addSearch(this, raw)
-        val byQuery = if (q.isEmpty()) allRows else allRows.filter {
-            when (it) {
-                is ListRow.Lib -> it.lib.name.lowercase().contains(q)
-                is ListRow.FileRow -> it.e.name.lowercase().contains(q)
-            }
-        }
-        applyAndSubmit(byQuery.filter { rowMatchesFilters(it) })
-        runCatching {
-            findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSort)
-                .text = sortLabelText()
-        }
-    }
-
-        /** v1.8.0 类型 / 大小 / 时间筛选(委托 FileFilters 纯函数,便于单测)。 */
-    private fun rowMatchesFilters(row: ListRow): Boolean {
-        if (row !is ListRow.FileRow) return true
-        return FileFilters.matches(row.e, typeFilter, sizeFilter, timeFilter, System.currentTimeMillis())
-    }
-
-    private fun hasActiveFilter(): Boolean =
-        typeFilter != "all" || sizeFilter != "all" || timeFilter != "all"
-
-    private fun sortLabelText(): String {
-        val k = when (sortKey) { "size" -> "大小"; "mtime" -> "时间"; else -> "名称" }
-        val base = k + (if (sortAsc) " ↑" else " ↓")
-        return if (hasActiveFilter()) "$base ·筛" else base
-    }
-
-    /** v1.8.0:媒体库按父文件夹分组(库根用库名,子目录用目录名)。 */
-    private fun groupByFolder(entries: List<Entry>): List<Pair<String, List<Entry>>> {
-        val map = LinkedHashMap<String, MutableList<Entry>>()
-        for (e in entries) {
-            val vp = e.vpath ?: ""
-            val parent = if (vp.isBlank()) "" else vp.substringBeforeLast('/', "")
-            val label = mLibs.firstOrNull { parent == "/" + it.id }?.name
-                ?: parent.substringAfterLast('/').ifBlank { "根目录" }
-            map.getOrPut(label) { mutableListOf() }.add(e)
-        }
-        return map.map { it.key to (it.value as List<Entry>) }
-    }
-
-    private fun renderCrumbs() {
-        crumbsBar.removeAllViews()
-        val crumbs = pathState.crumbs
-        if (crumbs.isEmpty()) {
-            crumbsBar.addView(chip("存储库", true) { showRoot() })
-            return
-        }
-        crumbs.forEachIndexed { i, (label, vp) ->
-            if (i > 0) {
-                val sep = TextView(this).apply {
-                    text = "/"
-                    setTextColor(ThemeColors.outline(this@MainActivity))
-                    textSize = 12f
-                    setPadding(dp(2), 0, dp(2), 0)
-                }
-                crumbsBar.addView(sep)
-            }
-            crumbsBar.addView(chip(label, i == crumbs.size - 1) { navigateTo(vp) })
-        }
-    }
-
-    private fun chip(label: String, active: Boolean, onClick: () -> Unit): TextView =
-        TextView(this).apply {
-            text = label
-            setTextColor(
-                if (active) ThemeColors.primary(this@MainActivity)
-                else ThemeColors.textDim(this@MainActivity)
-            )
-            textSize = 13f
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            maxWidth = dp(150)
-            setPadding(dp(11), dp(6), dp(11), dp(6))
-            background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_pill)
-            setOnClickListener { onClick() }
-        }
-
-    // ---------- 行操作 ----------
-
-    private fun onRowOpen(row: ListRow) {
-        // 多选模式:单击只切换勾选,不进入目录/打开文件。
-        if (selecting) {
-            if (row is ListRow.FileRow) toggleSelection(vpathOf(row.e))
-            return
-        }
-        when (row) {
-            is ListRow.Lib -> enterLib(row.lib)
-            is ListRow.FileRow -> {
-                val e = row.e
-                val vpNow = e.vpath ?: pathState.childPath(e.name)
-                FavoritesStore.touchRecent(this, FavoritesStore.Ref(vpNow, e.name, e.isDir))
-                if (e.isDir) {
-                    val vp = e.vpath ?: pathState.childPath(e.name)
-                    pathState.enterChild(e.name, vp)
-                    loadDir()
-                } else {
-                    openFile(e)
-                }
-            }
-        }
-    }
-
-    // ---------- 长按多选 ----------
-
-    private fun startSelection(row: ListRow) {
-        val e = (row as? ListRow.FileRow)?.e ?: return
-        selecting = true
-        selectedVps.clear()
-        selectedVps.add(vpathOf(e))
-        renderSelection()
-    }
-
-    private fun toggleSelection(vp: String) {
-        if (!selectedVps.remove(vp)) selectedVps.add(vp)
-        renderSelection()
-    }
-
-    private fun exitSelection() {
-        if (!selecting && selectedVps.isEmpty()) return
-        selecting = false
-        selectedVps.clear()
-        renderSelection()
-    }
-
-    private fun renderSelection() {
-        if (::batchBar.isInitialized) {
-            batchBar.visibility = if (selecting) View.VISIBLE else View.GONE
-            batchCount.text = "已选 ${selectedVps.size} 项"
-        }
-        if (::fabUpload.isInitialized) {
-            fabUpload.visibility = if (selecting) View.GONE else View.VISIBLE
-        }
-        if (::fileAdapter.isInitialized) fileAdapter.notifyDataSetChanged()
-        if (::gridAdapter.isInitialized) gridAdapter.notifyDataSetChanged()
-    }
-
-    /** 当前目录中真正被选中的条目(目录切换后自动忽略不存在的)。 */
-    private fun selectedEntries(): List<Entry> =
-        allRows.filterIsInstance<ListRow.FileRow>().map { it.e }
-            .filter { vpathOf(it) in selectedVps }
-
-    private fun onRowMore(row: ListRow, anchor: View) {
-        if (row !is ListRow.FileRow) return
-        val e = row.e
-        val vp = e.vpath ?: pathState.childPath(e.name)
-        val ext = e.name.substringAfterLast('.', "").lowercase()
-        val playable = !e.isDir && (ext in FileListAdapter.VIDEO || ext in FileListAdapter.AUDIO)
-        val offline = OfflineStore.get(this, vp)
-        val actions = mutableListOf<Pair<String, () -> Unit>>()
-        if (canWrite()) {
-            actions += "重命名" to { renameDialog(vp, e.name) }
-            actions += "删除" to { deleteConfirm(vp, e) }
-            actions += "移动到…" to { showDirPickerImpl { dest -> transferEntry(vp, dest, move = true) } }
-            actions += "复制到…" to { showDirPickerImpl { dest -> transferEntry(vp, dest, move = false) } }
-            if (!e.isDir && !isCurrentLibReadOnly()) actions += "移入保险箱" to { moveToVault(vp) }
-            actions += "分享链接…" to {
-                startActivity(Intent(this, SharesActivity::class.java).apply {
-                    putExtra(SharesActivity.EXTRA_INITIAL_VPATH, vp)
-                })
-            }
-        }
-        // 仅文件:把存储库里的文件作为链接分享到对话空间(文件夹不显示)。
-        if (!e.isDir) {
-            actions += "分享到对话空间" to { shareToSpace(vp) }
-        }
-        actions += "详情" to { showInfoDialog(vp, e) }
-        actions += "打包下载(ZIP)" to { downloadZip(vp, e) }
-        if (playable) {
-            when (offline?.status) {
-                OfflineStore.ST_DONE -> actions += "移除离线缓存" to { transferTab.toggleOffline(vp, e) }
-                OfflineStore.ST_DOWNLOADING, OfflineStore.ST_PAUSED ->
-                    actions += "离线下载中…" to { transferTab.toggleOffline(vp, e) }
-                else -> actions += "缓存到手机" to { transferTab.toggleOffline(vp, e) }
-            }
-        }
-        // M27:加入合集(任意登录角色,含 viewer;合集是自己的数据)
-        actions += "加入合集…" to { CollectionPicker.show(lifecycleScope, this, client, listOf(vp)) }
-        // M27:媒体库排除(仅管理员;属于系统级写,与服务端 /api/libs/media-hide 守卫一致)
-        if (ServerConfig.sessionRole == "admin") {
-            val hidden = isMediaHidden(vp)
-            actions += (if (hidden) "恢复媒体库展示" else "不在媒体库展示") to {
-                toggleMediaHide(vp, hidden = !hidden)
-            }
-        }
-        val fav = FavoritesStore.isFavorite(this, vp)
-        actions += (if (fav) "取消收藏" else "收藏") to {
-            val nowFav = FavoritesStore.toggleFavorite(this, FavoritesStore.Ref(vp, e.name, e.isDir))
-            toast(if (nowFav) "已收藏" else "已取消收藏")
-        }
-        showActionSheet(e.name, actions)
-    }
-
-    /** 把文件作为链接分享到对话空间;失败时展示服务端返回的可读消息。 */
-    private fun shareToSpace(vp: String) {
-        if (!spaceSharing.add(vp)) return
-        lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    client.shareSpaceFile(vp, clientId = UUID.randomUUID().toString())
-                }
-                toast("已分享到对话空间")
-            } catch (e: Exception) {
-                toast("分享失败：${e.message ?: "未知错误"}")
-            } finally {
-                spaceSharing.remove(vp)
-            }
-        }
-    }
-
-    // ---------- M27 媒体库排除(MediaHide) ----------
-
-    /** vp 形如 /libId/rel/path;服务端 MediaHide 存相对库根路径(正斜杠),精确或目录前缀命中。 */
-    private fun isMediaHidden(vp: String): Boolean {
-        val libId = vp.trimStart('/').substringBefore('/')
-        val lib = mLibs.firstOrNull { it.id == libId } ?: return false
-        if (lib.mediaHide.isEmpty()) return false
-        val rel = "/" + vp.trimStart('/').substringAfter('/', "")
-        return lib.mediaHide.any { h ->
-            val hh = if (h.startsWith('/')) h else "/$h"
-            hh == rel || rel.startsWith("$hh/")
-        }
-    }
-
-    /** 切换单条目的媒体库排除;成功后刷新库配置并重载当前目录以更新徽标。 */
-    private fun toggleMediaHide(vp: String, hidden: Boolean) {
-        lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching { client.mediaHide(vp, hidden) }.getOrDefault(false) }
-            withContext(Dispatchers.Main) {
-                if (ok) {
-                    toast(if (hidden) "已不在媒体库展示" else "已恢复媒体库展示")
-                    refreshLibs { if (!pathState.atRoot) loadDir() else showRoot() }
-                } else {
-                    toast("操作失败(需管理员权限)")
-                }
-            }
-        }
-    }
-
-    /** 批量切换媒体库排除。 */
-    private fun batchMediaHide(vps: List<String>, hidden: Boolean) {
-        lifecycleScope.launch {
-            var ok = 0
-            var fail = 0
-            for (vp in vps) {
-                if (withContext(Dispatchers.IO) { runCatching { client.mediaHide(vp, hidden) }.getOrDefault(false) }) ok++ else fail++
-            }
-            withContext(Dispatchers.Main) {
-                toast("已处理 $ok 项${if (fail > 0) ",失败 $fail 项" else ""}")
-                exitSelection()
-                refreshLibs { if (!pathState.atRoot) loadDir() else showRoot() }
-            }
-        }
-    }
-
-    /** 仅刷新库配置(不重连),用于 media-hide 等改动后更新本地缓存与徽标。 */
-    private fun refreshLibs(onDone: (() -> Unit)? = null) {
-        lifecycleScope.launch {
-            val loaded = withContext(Dispatchers.IO) { runCatching { repo.libs() }.getOrNull() }
-            withContext(Dispatchers.Main) {
-                loaded?.let { mLibs = it }
-                onDone?.invoke()
-            }
-        }
-    }
-
-    private fun downloadZip(vp: String, e: Entry) {
-        val base = (if (e.isDir) e.name else e.name.substringBeforeLast('.')).ifBlank { "下载" }
-        val zipName = "$base.zip"
-        transferTab.startDownload(client.zipUrl(listOf(vp), zipName), zipName, TransferStore.KIND_ZIP)
-    }
-
-    /** P1:/api/info 详情弹窗(文件夹给递归统计,媒体给 ffprobe 技术信息),改为分组 Sheet。 */
-    private fun showInfoDialog(vp: String, e: Entry) {
-        lifecycleScope.launch {
-            val info = try {
-                withContext(Dispatchers.IO) { client.info(vp) }
-            } catch (ex: Exception) {
-                toast("读取详情失败:${ex.message}")
-                return@launch
-            }
-            val sheet = Sheet(this@MainActivity, info.name.ifBlank { e.name }, if (info.isDir) "文件夹详情" else "文件详情")
-            sheet.section("文件")
-            sheet.keyValue("路径", info.path, mono = true)
-            sheet.keyValue("类型", if (info.isDir) "文件夹" else info.kind.ifBlank { info.ext.ifBlank { "文件" } })
-            if (!info.isDir) sheet.keyValue("大小", FileListAdapter.fmtSize(info.size))
-            sheet.keyValue("修改时间", FileListAdapter.fmtDate(info.modTime))
-            if (info.isDir) {
-                sheet.keyValue("包含", "${info.files} 个文件 / ${info.dirs} 个文件夹")
-                sheet.keyValue("总大小", FileListAdapter.fmtSize(info.totalBytes))
-            }
-            // 仅当存在媒体技术信息时才显示「媒体」分组,避免给普通文件塞空行
-            val hasMedia = (info.width > 0 && info.height > 0) || info.duration > 0 || info.fps > 0 ||
-                info.bitRate > 0 || info.videoCodec.isNotBlank() || info.audioCodec.isNotBlank()
-            if (hasMedia) {
-                sheet.section("媒体")
-                if (info.width > 0 && info.height > 0) sheet.keyValue("分辨率", "${info.width}×${info.height}")
-                if (info.duration > 0) sheet.keyValue("时长", fmtDuration(info.duration.toLong()))
-                if (info.fps > 0) sheet.keyValue("帧率", String.format("%.2f", info.fps) + " fps")
-                if (info.bitRate > 0) sheet.keyValue("码率", "${info.bitRate / 1000} kbps")
-                if (info.videoCodec.isNotBlank()) sheet.keyValue("视频编码", info.videoCodec)
-                if (info.audioCodec.isNotBlank()) sheet.keyValue("音频编码", info.audioCodec)
-            }
-            sheet.tonal("关闭") { sheet.dismiss() }
-            sheet.show()
-        }
-    }
-
-    private fun fmtDuration(sec: Long): String {
-        val h = sec / 3600
-        val m = (sec % 3600) / 60
-        val s = sec % 60
-        return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
-    }
-
-    private fun openFile(e: Entry) {
-        val vp = e.vpath ?: pathState.childPath(e.name)   // P2:跨库搜索结果带绝对 vpath
-        val ext = e.name.substringAfterLast('.', "").lowercase()
-        val transcode = setOf("avi", "rmvb", "rm", "flv", "wmv", "mpg", "mpeg", "vob", "asf", "ogv")
-        try {
-            when {
-                ext in FileListAdapter.VIDEO || ext in FileListAdapter.AUDIO -> lifecycleScope.launch {
-                    // 已离线缓存则直接播本地文件;字幕走服务端 /api/subtitle。
-                    val local = OfflineStore.localFile(this@MainActivity, vp)
-                    val sub = withContext(Dispatchers.IO) { findSubtitle(vp) }
-                    val url = local?.let { "file://" + it.absolutePath } ?: client.rawUrl(vp)
-                    val (pl, idx) = playlistFor(vp)
-                    startPlayer(url, e.name, vp, sub, pl, idx)
-                }
-                ext in transcode -> {
-                    val (pl, idx) = playlistFor(vp)
-                    startPlayer(client.streamUrl(vp), e.name, vp, null, pl, idx)
-                }
-                ext in FileListAdapter.IMAGE ->
-                    openImageGallery(vp, allRows.mapNotNull { (it as? ListRow.FileRow)?.e })
-                else -> {
-                    transferTab.startDownload(client.rawUrl(vp, true), e.name, TransferStore.KIND_DOWNLOAD)
-                }
-            }
-        } catch (_: Exception) {
-            toast("没有可用的打开方式")
-        }
-    }
-
-    /** 把一组图片交给应用内浏览器(左右滑动切换),currentVp 用于定位起始页。 */
-    private fun openImageGallery(currentVp: String, rows: List<Entry>) {
-        val imgs = rows.filter {
-            !it.isDir && it.name.substringAfterLast('.', "").lowercase() in FileListAdapter.IMAGE
-        }
-        if (imgs.isEmpty()) { toast("没有可浏览的图片"); return }
-        val vpaths = ArrayList<String>()
-        val names = ArrayList<String>()
-        val urls = ArrayList<String>()
-        for (e in imgs) {
-            val vp = e.vpath ?: pathState.childPath(e.name)
-            vpaths.add(vp)
-            names.add(e.name)
-            urls.add(client.rawUrl(vp))
-        }
-        ImageActivity.start(this, vpaths, names, urls, vpaths.indexOf(currentVp).coerceAtLeast(0))
-    }
 
     /** 浏览已缓存的图片(本地 file://,无网也能看)。 */
     override fun openOfflineGallery(cur: OfflineStore.Item) {
@@ -994,7 +533,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** P2:从当前浏览上下文(目录列表/全局搜索/媒体页)构建可播放列表,返回 (JSON 数组, 当前下标)。 */
     override fun playlistFor(currentVp: String): Pair<String, Int> {
         val rows: List<Entry> = when {
-            currentTab != R.id.tab_media -> allRows.mapNotNull { (it as? ListRow.FileRow)?.e }
+            currentTab != R.id.tab_media -> fileTab.allRows.mapNotNull { (it as? ListRow.FileRow)?.e }
             // 文件夹模式:选集只在本目录内(和用户看到的列表一致),不再跨目录串台
             mediaTab.mode == "folder" -> mediaTab.filesInFolder()
             // 全部模式:一个视频/音乐类型下的全部条目
@@ -1004,7 +543,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             val x = it.name.substringAfterLast('.', "").lowercase()
             !it.isDir && (x in FileListAdapter.VIDEO || x in FileListAdapter.AUDIO)
         }
-        val vps = playable.map { it.vpath ?: pathState.childPath(it.name) }
+        val vps = playable.map { it.vpath ?: fileTab.pathState.childPath(it.name) }
         val idx = vps.indexOf(currentVp)
         if (idx < 0 || playable.size < 2) return "[]" to -1
         val arr = StringBuilder("[")
@@ -1047,334 +586,23 @@ class MainActivity : AppCompatActivity(), TabHost {
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         // 上传 / 设置页没有文件列表,不展示新建文件夹与筛选类操作。
         val browseMenu = currentTab == R.id.tab_files || currentTab == R.id.tab_media
-        if (browseMenu && canWrite()) actions += "新建文件夹" to { mkdirDialog() }
+        if (browseMenu && canWrite()) actions += "新建文件夹" to { fileTab.mkdirDialog() }
         actions += "重新扫描服务器" to { connectAndLoad(silent = true) }
         actions += "连接其他服务器" to { settingsTab.showDiscoveryDialog() }
         actions += "合集…" to { CollectionsActivity.start(this) }
-        actions += "收藏与最近…" to { showFavoritesAndRecents() }
-        actions += "内容搜索(正文)…" to { showContentSearch() }
-        actions += "搜索历史…" to { showSearchHistory() }
+        actions += "收藏与最近…" to { fileTab.showFavoritesAndRecents() }
+        actions += "内容搜索(正文)…" to { fileTab.showContentSearch() }
+        actions += "搜索历史…" to { fileTab.showSearchHistory() }
         if (browseMenu) {
-            actions += "按类型筛选…" to { chooseTypeFilter() }
-            actions += "按大小筛选…" to { chooseSizeFilter() }
-            actions += "按时间筛选…" to { chooseTimeFilter() }
-            if (hasActiveFilter()) actions += "清除筛选" to {
-                typeFilter = "all"; sizeFilter = "all"; timeFilter = "all"
-                filterFiles(); toast("已清除筛选")
+            actions += "按类型筛选…" to { fileTab.chooseTypeFilter() }
+            actions += "按大小筛选…" to { fileTab.chooseSizeFilter() }
+            actions += "按时间筛选…" to { fileTab.chooseTimeFilter() }
+            if (fileTab.hasActiveFilter()) actions += "清除筛选" to {
+                fileTab.clearFilters(); toast("已清除筛选")
             }
         }
         showActionSheet("更多", actions)
     }
-
-    // ---------- 收藏 / 最近 / 搜索历史 / 筛选 ----------
-
-    private fun showFavoritesAndRecents() {
-        // 只展示普通存储库(/libN/...)的数据:保险箱的收藏/最近由保险箱页面单独维护,
-        // 这里再做一次路径过滤,避免历史版本残留数据混入普通界面。
-        val favs = FavoritesStore.favorites(this).filter { it.vpath.startsWith("/lib") }
-        val recents = FavoritesStore.recents(this).filter { it.vpath.startsWith("/lib") }
-        if (favs.isEmpty() && recents.isEmpty()) { toast("还没有收藏或最近访问"); return }
-        lifecycleScope.launch {
-            // 服务端「最近播放」按账号保存,换设备也能接着看;失败则只展示本地记录。
-            val played = withContext(Dispatchers.IO) {
-                runCatching { client.playbackRecent(20) }.getOrDefault(emptyList())
-            }.filter { it.vpath.startsWith("/lib") }
-            val sheet = Sheet(this@MainActivity, "收藏与最近")
-            fun open(r: FavoritesStore.Ref) {
-                if (r.vpath.isNotBlank()) {
-                    if (r.isDir) { pathState.clearCrumbs(); navigateTo(r.vpath) }
-                    else openFile(Entry(r.name, false, 0L, 0L, r.vpath))
-                }
-            }
-            if (favs.isNotEmpty()) {
-                sheet.section("收藏")
-                favs.forEach { r -> sheet.row(R.drawable.ic_file, r.name, onClick = { open(r) }) }
-            }
-            if (recents.isNotEmpty()) {
-                sheet.section("最近访问")
-                recents.forEach { r -> sheet.row(R.drawable.ic_history, r.name, onClick = { open(r) }) }
-            }
-            if (played.isNotEmpty()) {
-                sheet.section("继续观看")
-                played.forEach { p ->
-                    val name = p.vpath.trimEnd('/').substringAfterLast('/').ifBlank { p.vpath }
-                    val value = if (p.duration > 0) {
-                        "已看 ${fmtClock(p.position)} / ${fmtClock(p.duration)}"
-                    } else "已看 ${fmtClock(p.position)}"
-                    sheet.row(R.drawable.ic_play, name, subtitle = fmtRecentTime(p.updated), value = value) {
-                        sheet.dismiss()
-                        openFile(Entry(name, false, 0L, 0L, p.vpath))
-                    }
-                }
-            }
-            if (recents.isNotEmpty()) {
-                sheet.danger("清空最近") {
-                    FavoritesStore.clearRecents(this@MainActivity); toast("已清空最近访问")
-                }
-            }
-            sheet.tonal("关闭") { sheet.dismiss() }
-            sheet.show()
-        }
-    }
-
-    /** 秒级时间戳 → MM-dd HH:mm,用于「继续观看」最后播放时间。 */
-    private fun fmtRecentTime(sec: Long): String =
-        if (sec <= 0) "-" else java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
-            .format(java.util.Date(sec * 1000))
-
-    /** 秒 → mm:ss / h:mm:ss,用于「继续观看」进度。 */
-    private fun fmtClock(sec: Double): String {
-        val total = sec.toLong().coerceAtLeast(0)
-        val h = total / 3600
-        val m = (total % 3600) / 60
-        val s = total % 60
-        return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
-    }
-
-    /** 内容搜索:在服务端已索引的文本文件正文里搜关键词(需服务端内容索引开启)。 */
-    private fun showContentSearch() {
-        val sheet = Sheet(this, "内容搜索", "在已索引的文本文件中搜索正文,需服务端开启内容索引")
-        sheet.input("关键词(至少 2 个字符)", "")
-        sheet.primary("搜索") {
-            val q = sheet.value().trim()
-            if (q.length < 2) { toast("请输入至少 2 个字符"); return@primary }
-            sheet.dismiss()
-            runContentSearch(q)
-        }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
-    }
-
-    private fun runContentSearch(q: String) {
-        lifecycleScope.launch {
-            val hits = try {
-                withContext(Dispatchers.IO) { client.searchContent(q) }
-            } catch (e: Exception) {
-                toast("搜索失败: ${e.message}")
-                return@launch
-            }
-            val res = Sheet(this@MainActivity, "内容搜索:$q", "命中 ${hits.size} 个文件")
-            if (hits.isEmpty()) res.text("没有找到包含该关键词的文件(可能内容索引未开启或尚未建完)")
-            hits.take(50).forEach { h ->
-                val snippet = h.snippets.firstOrNull()?.replace('\n', ' ')?.trim()
-                res.row(
-                    R.drawable.ic_file,
-                    h.name,
-                    subtitle = snippet?.take(80) ?: h.vpath,
-                    value = FileListAdapter.fmtSize(h.size),
-                ) {
-                    res.dismiss()
-                    openFile(Entry(h.name, false, h.size, 0L, h.vpath))
-                }
-            }
-            res.tonal("关闭") { res.dismiss() }
-            res.show()
-        }
-    }
-
-    private fun showSearchHistory() {
-        val hist = FavoritesStore.searchHistory(this)
-        if (hist.isEmpty()) { toast("暂无搜索历史"); return }
-        val sheet = Sheet(this, "搜索历史")
-        hist.forEach { q ->
-            sheet.row(R.drawable.ic_history, q, onClick = {
-                searchInput.setText(q)
-                searchInput.setSelection(searchInput.text?.length ?: 0)
-            })
-        }
-        sheet.danger("清空") {
-            FavoritesStore.clearSearch(this); toast("已清空搜索历史")
-        }
-        sheet.tonal("关闭") { sheet.dismiss() }
-        sheet.show()
-    }
-
-    private fun chooseTypeFilter() {
-        val keys = arrayOf("all", "dir", "video", "image", "audio", "archive", "other")
-        val names = arrayOf("全部", "仅文件夹", "视频", "图片", "音乐", "压缩包", "其他")
-        val sheet = Sheet(this, "按类型筛选")
-        keys.forEachIndexed { i, k ->
-            sheet.row(0, names[i], checked = typeFilter == k, onClick = {
-                typeFilter = k; filterFiles()
-            })
-        }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
-    }
-
-    private fun chooseSizeFilter() {
-        val keys = arrayOf("all", "lt10m", "b10_100m", "b100m_1g", "gt1g")
-        val names = arrayOf("全部", "小于 10MB", "10–100MB", "100MB–1GB", "大于 1GB")
-        val sheet = Sheet(this, "按大小筛选")
-        keys.forEachIndexed { i, k ->
-            sheet.row(0, names[i], checked = sizeFilter == k, onClick = {
-                sizeFilter = k; filterFiles()
-            })
-        }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
-    }
-
-    private fun chooseTimeFilter() {
-        val keys = arrayOf("all", "today", "7d", "30d")
-        val names = arrayOf("全部", "今天", "近 7 天", "近 30 天")
-        val sheet = Sheet(this, "按时间筛选")
-        keys.forEachIndexed { i, k ->
-            sheet.row(0, names[i], checked = timeFilter == k, onClick = {
-                timeFilter = k; filterFiles()
-            })
-        }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
-    }
-
-    // ---------- v1.8.0 多选 + 批量操作 ----------
-
-    /** 当前目录可选条目(文件与文件夹)。 */
-    private fun currentEntries(): List<Entry> =
-        allRows.mapNotNull { (it as? ListRow.FileRow)?.e }
-
-    private fun vpathOf(e: Entry): String = e.vpath ?: pathState.childPath(e.name)
-
-    private fun showBatchActions(picked: List<Entry>) {
-        val vps = picked.map { vpathOf(it) }
-        val sheet = Sheet(this, "已选 ${picked.size} 项")
-        sheet.row(R.drawable.ic_download, "打包下载(ZIP)") {
-            val zipName = pathState.zipName(picked.size, picked[0].name)
-            transferTab.startDownload(client.zipUrl(vps, zipName), zipName, TransferStore.KIND_ZIP)
-        }
-        if (canWrite()) {
-            sheet.row(R.drawable.ic_trash_bin, "删除", destructive = true) { confirmBatchDelete(picked) }
-            sheet.row(R.drawable.ic_folder, "移动到…") { showDirPickerImpl { dest -> batchTransfer(vps, dest, move = true) } }
-            sheet.row(R.drawable.ic_folder, "复制到…") { showDirPickerImpl { dest -> batchTransfer(vps, dest, move = false) } }
-            if (!isCurrentLibReadOnly() && picked.any { !it.isDir }) {
-                sheet.row(R.drawable.ic_lock, "移入保险箱") { confirmBatchVault(picked.filter { !it.isDir }) }
-            }
-        }
-        // M27:加入合集
-        sheet.row(R.drawable.ic_folder_add, "加入合集") { CollectionPicker.show(lifecycleScope, this, client, vps) }
-        // M27:批量媒体库排除(仅管理员)
-        if (ServerConfig.sessionRole == "admin") {
-            sheet.row(R.drawable.ic_folder, "不在媒体库展示") { batchMediaHide(vps, hidden = true) }
-            sheet.row(R.drawable.ic_folder, "恢复媒体库展示") { batchMediaHide(vps, hidden = false) }
-        }
-        sheet.row(R.drawable.ic_download, "加入离线缓存") { batchOffline(picked) }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
-    }
-
-    private fun confirmBatchDelete(picked: List<Entry>) {
-        if (!canWrite()) { toast("只读账号无法删除"); return }
-        val sheet = Sheet(this, "批量删除 ${picked.size} 项?", "可到回收站找回(若服务端启用了回收站)")
-        sheet.danger("删除") {
-            sheet.dismiss()
-            lifecycleScope.launch {
-                var ok = 0
-                var fail = 0
-                for (e in picked) {
-                    try {
-                        withContext(Dispatchers.IO) { client.delete(vpathOf(e)) }
-                        ok++
-                    } catch (_: Exception) {
-                        fail++
-                    }
-                }
-                toast("已删除 $ok 项${if (fail > 0) ",失败 $fail 项" else ""}")
-                exitSelection()
-                loadDir()
-            }
-        }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
-    }
-
-    private fun batchTransfer(vps: List<String>, dest: String, move: Boolean) {
-        lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    if (move) client.move(vps, dest) else client.copy(vps, dest)
-                }
-                toast("已${if (move) "移动" else "复制"} ${vps.size} 项")
-                exitSelection()
-                loadDir()
-            } catch (e: Exception) {
-                toast("批量操作失败:${e.message}")
-            }
-        }
-    }
-
-    private fun batchOffline(picked: List<Entry>) {
-        val files = picked.filter { !it.isDir }
-        if (files.isEmpty()) { toast("只有文件可以离线缓存"); return }
-        lifecycleScope.launch {
-            var started = 0
-            for (e in files) {
-                if (OfflineDownloader.start(this@MainActivity, vpathOf(e), e.name, e.size)) started++
-            }
-            toast("已加入离线缓存 $started 项")
-            exitSelection()
-            selectTab(2)
-            transferTab.refresh()
-        }
-    }
-
-    private fun mkdirDialog() {
-        if (pathState.atRoot) { toast("先进入一个存储库"); return }
-        val sheet = Sheet(this, "新建文件夹", pathState.path)
-        sheet.input("文件夹名称")
-        sheet.primary("创建") { doMkdir(sheet) }
-        sheet.onEnter { doMkdir(sheet) }
-        sheet.show()
-    }
-
-    private fun doMkdir(sheet: Sheet) {
-        val name = sheet.value()
-        if (name.isBlank()) { sheet.inputView(0)?.error = "名称不能为空"; return }
-        lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.IO) { client.mkdir(pathState.childPath(name)) }
-                sheet.dismiss()
-                loadDir()
-            } catch (e: Exception) { toast("失败: ${e.message}") }
-        }
-    }
-
-    private fun renameDialog(vp: String, oldName: String) {
-        val sheet = Sheet(this, "重命名", "输入新的名称")
-        sheet.input("新名称", oldName)
-        sheet.primary("确定") { doRename(sheet, vp) }
-        sheet.onEnter { doRename(sheet, vp) }
-        sheet.show()
-    }
-
-    private fun doRename(sheet: Sheet, vp: String) {
-        val name = sheet.value()
-        if (name.isBlank()) { sheet.inputView(0)?.error = "名称不能为空"; return }
-        lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.IO) { client.rename(vp, name) }
-                sheet.dismiss()
-                loadDir()
-            } catch (e: Exception) { toast("失败: ${e.message}") }
-        }
-    }
-
-    private fun deleteConfirm(vp: String, e: Entry) {
-        val sheet = Sheet(this, "删除 ${e.name}?", "将移入回收站,可恢复")
-        sheet.danger("删除") {
-            sheet.dismiss()
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.delete(vp) }
-                    loadDir(); toast("已删除")
-                } catch (ex: Exception) { toast("失败: ${ex.message}") }
-            }
-        }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
-    }
-
-    // ---------- 备份 ----------
 
     /** v1.8.0 下载保存位置:用系统文件夹选择器(SAF)让用户直接选手机里的目录。 */
     override fun showDownloadDirDialog() {
@@ -1396,354 +624,12 @@ class MainActivity : AppCompatActivity(), TabHost {
         sheet.show()
     }
 
-    // ---------- 传输 ----------
-
-    private fun enqueueUploadImpl(uri: Uri) {
-        val name = queryName(uri) ?: "file_${System.currentTimeMillis()}"
-        val size = querySize(uri)
-        UploadService.startUpload(this, uri, name, size, pathState.path)
-        toast("已加入上传队列: $name")
-        transferTab.refresh()
-    }
-
-    private fun queryName(uri: Uri): String? = contentResolver.query(uri, null, null, null, null)?.use { c ->
-        val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-        if (i >= 0 && c.moveToFirst()) c.getString(i) else null
-    }
-
-    private fun querySize(uri: Uri): Long = contentResolver.query(uri, null, null, null, null)?.use { c ->
-        val i = c.getColumnIndex(OpenableColumns.SIZE)
-        if (i >= 0 && c.moveToFirst()) c.getLong(i) else 0L
-    } ?: 0L
-
-    // ---------- 设置 ----------
-
-
-    // ---------- 搜索(当前目录 / 全库) ----------
-
-    private fun onSearchChanged() {
-        val q = searchInput.text?.toString()?.trim().orEmpty()
-        if (!globalSearch || q.isEmpty()) {
-            filterFiles()
-            return
-        }
-        val seq = ++searchSeq
-        handler.postDelayed({
-            if (seq != searchSeq) return@postDelayed
-            lifecycleScope.launch {
-                val hits = try { withContext(Dispatchers.IO) { client.search(q, 200) } } catch (_: Exception) { emptyList() }
-                if (seq != searchSeq) return@launch
-                allRows = hits.map { ListRow.FileRow(it) }
-                applyAndSubmit(allRows)
-            }
-        }, 320)
-    }
-
-    // ---------- 移动 / 复制 + 目录选择 ----------
-
-    private fun transferEntry(vp: String, dest: String, move: Boolean) {
-        if (dest == pathState.path.trimEnd('/')) { toast("已经在这个目录了"); return }
-        lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    if (move) client.move(listOf(vp), dest) else client.copy(listOf(vp), dest)
-                }
-                toast(if (move) "已移动" else "已复制")
-                loadDir()
-            } catch (e: Exception) { toast("失败: ${e.message}") }
-        }
-    }
-
     /** 当前所在存储库是否只读(根目录或未知库按可写处理)。 */
     private fun isCurrentLibReadOnly(): Boolean {
-        if (pathState.atRoot) return false
-        val libId = pathState.path.trimStart('/').substringBefore('/')
+        if (fileTab.pathState.atRoot) return false
+        val libId = fileTab.pathState.path.trimStart('/').substringBefore('/')
         return mLibs.firstOrNull { it.id == libId }?.readOnly == true
     }
-
-    /**
-     * 「移入保险箱」:先选保险箱内的目标文件夹,再确认导入。
-     * 保险箱处于锁定状态时会用已保存的密码静默解锁,没有保存才弹密码框。
-     */
-    private fun moveToVault(vp: String) = startVaultMove(listOf(vp))
-
-    private fun confirmBatchVault(files: List<Entry>) {
-        if (files.isEmpty()) return
-        startVaultMove(files.map { vpathOf(it) })
-    }
-
-    private fun startVaultMove(vps: List<String>) {
-        if (vps.isEmpty()) return
-        withVaultToken { token ->
-            showVaultTargetPicker(token) { dest ->
-                val sheet = Sheet(
-                    this, "移入保险箱",
-                    "将 ${vps.size} 项移动到保险箱 ${dest.ifBlank { "根目录" }} 并加密,原位置文件会被删除。确认继续?",
-                )
-                sheet.primary("确认移入") {
-                    sheet.dismiss()
-                    importToVault(token, vps, dest)
-                }
-                sheet.tonal("取消") { sheet.dismiss() }
-                sheet.show()
-            }
-        }
-    }
-
-    /** 有 token 就直接用;否则用保存的密码静默解锁;再不行才弹密码框。 */
-    private fun withVaultToken(action: (String) -> Unit) {
-        val cur = VaultSession.token()
-        if (!cur.isNullOrBlank()) { action(cur); return }
-        val saved = BiometricGate.loadSecret(this, VaultSession.passwordKey())
-        if (!saved.isNullOrBlank()) {
-            lifecycleScope.launch {
-                val tok = try {
-                    withContext(Dispatchers.IO) { client.vaultUnlock(saved) }
-                } catch (_: Exception) { "" }
-                if (tok.isNotBlank()) {
-                    VaultSession.unlock(this@MainActivity, tok)
-                    action(tok)
-                } else {
-                    askVaultPassword(action)
-                }
-            }
-            return
-        }
-        askVaultPassword(action)
-    }
-
-    private fun askVaultPassword(action: (String) -> Unit) {
-        val sheet = Sheet(this, "解锁保险箱", "输入保险箱密码以继续操作。")
-        sheet.input(
-            "保险箱密码",
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
-        )
-        sheet.primary("解锁") {
-            val pw = sheet.inputView(0)?.text?.toString().orEmpty()
-            if (pw.isBlank()) { sheet.inputView(0)?.error = "请输入密码"; return@primary }
-            lifecycleScope.launch {
-                val tok = try {
-                    withContext(Dispatchers.IO) { client.vaultUnlock(pw) }
-                } catch (e: Exception) {
-                    toast("解锁失败: ${e.message}")
-                    return@launch
-                }
-                if (tok.isBlank()) { toast("密码不正确"); return@launch }
-                VaultSession.unlock(this@MainActivity, tok)
-                if (BiometricGate.isEnabled(this@MainActivity)) {
-                    BiometricGate.saveSecret(this@MainActivity, VaultSession.passwordKey(), pw)
-                }
-                sheet.dismiss()
-                action(tok)
-            }
-        }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
-    }
-
-    /** 保险箱内目录选择器(只列文件夹),返回相对保险箱根的路径。 */
-    private fun showVaultTargetPicker(token: String, onPick: (String) -> Unit) {
-        var current = ""
-        val sheet = Sheet(this, "选择保险箱文件夹", "移入后文件会加密保存在这里")
-        val area = sheet.customArea()
-        val crumb = TextView(this).apply {
-            setTextColor(ThemeColors.textDim(this@MainActivity)); textSize = 12f
-        }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = androidx.core.widget.NestedScrollView(this).apply { addView(box) }
-        area.addView(crumb)
-        area.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(320)))
-
-        fun row(label: String, onClick: () -> Unit) {
-            val tv = TextView(this).apply {
-                text = label
-                setTextColor(ThemeColors.text(this@MainActivity))
-                textSize = 14f
-                setPadding(dp(8), dp(14), dp(8), dp(14))
-                setOnClickListener { onClick() }
-            }
-            box.addView(tv)
-        }
-        fun load(path: String) {
-            current = path
-            crumb.text = "位置: " + path.ifEmpty { "保险箱根目录" }
-            box.removeAllViews()
-            if (path.isNotEmpty()) {
-                row(".. 返回上级") { load(if (path.count { it == '/' } <= 0) "" else path.substringBeforeLast('/')) }
-            }
-            lifecycleScope.launch {
-                val entries = try { withContext(Dispatchers.IO) { client.vaultList(token, path) } } catch (_: Exception) { emptyList() }
-                entries.filter { it.isDir }.forEach { e ->
-                    val child = if (path.isBlank()) e.name else path.trimEnd('/') + "/" + e.name
-                    row("📁 " + e.name) { load(child) }
-                }
-            }
-        }
-        sheet.primary("导入到这里") {
-            sheet.dismiss()
-            onPick(current)
-        }
-        sheet.tonal("取消") { sheet.dismiss() }
-        load("")
-        sheet.show()
-    }
-
-    private fun importToVault(token: String, vps: List<String>, dest: String) {
-        lifecycleScope.launch {
-            try {
-                val resp = withContext(Dispatchers.IO) { client.vaultImportAsync(token, vps, dest) }
-                val taskId = resp.optString("taskId")
-                val count = resp.optInt("count", vps.size)
-                toast("已加入保险箱导入队列($count 项),后台加密中")
-                exitSelection()
-                loadDir()
-                if (taskId.isNotBlank()) pollVaultTask(token, taskId)
-            } catch (e: Exception) {
-                toast("移入失败: ${e.message}")
-            }
-        }
-    }
-
-    /** 轮询后台任务,完成/失败时给一条结果提示(导入/加密在服务端继续,不随页面退出中断)。 */
-    private suspend fun pollVaultTask(token: String, taskId: String) {
-        while (true) {
-            val t = try { withContext(Dispatchers.IO) { client.vaultTask(token, taskId) } } catch (_: Exception) { return }
-            val state = t.optString("state")
-            if (state == "done" || state == "failed") {
-                val fail = t.optJSONArray("errors")?.length() ?: 0
-                toast(if (fail > 0) "保险箱导入完成,其中 $fail 项失败" else "保险箱导入完成")
-                loadDir()
-                return
-            }
-            kotlinx.coroutines.delay(800)
-        }
-    }
-
-    private fun showDirPickerImpl(onPick: (String) -> Unit) {
-        var current = if (pathState.atRoot) "" else pathState.path.trimEnd('/')
-        val sheet = Sheet(this, "选择目标文件夹", "移动 / 复制到指定目录")
-        val list = sheet.customArea()
-        fun render() {
-            list.removeAllViews()
-            list.addView(TextView(this).apply {
-                text = "当前: " + current.ifEmpty { "存储库" }
-                setTextColor(ThemeColors.textDim(this@MainActivity)); textSize = 12f
-                setPadding(dp(4), 0, dp(4), dp(8))
-            })
-            val path = current
-            fun addRow(label: String, target: String, icon: Int) {
-                list.addView(ScreenUi.row(this, icon, label, onClick = {
-                    current = target
-                    render()
-                }))
-            }
-            if (path.isEmpty()) {
-                mLibs.forEach { lib -> addRow(lib.name, "/" + lib.id, R.drawable.ic_library) }
-                return
-            }
-            addRow(".. 上一级", if (path.count { it == '/' } <= 1) "" else path.substringBeforeLast('/'), R.drawable.ic_folder)
-            lifecycleScope.launch {
-                val entries = try { withContext(Dispatchers.IO) { client.ls(path).entries } } catch (_: Exception) { emptyList() }
-                if (!sheet.isShowing() || current != path) return@launch
-                entries.filter { it.isDir }.forEach { e ->
-                    addRow(e.name + " /", path.trimEnd('/') + "/" + e.name, R.drawable.ic_folder)
-                }
-            }
-        }
-        sheet.primary("选择此目录") {
-            if (current.isEmpty()) toast("先进入一个库") else { sheet.dismiss(); onPick(current) }
-        }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
-        render()
-    }
-
-    // ---------- 排序 / 视图 / 主题 / 磁盘 ----------
-
-    /** 排序后同时喂给列表与网格适配器,并按 viewMode 切换显示。 */
-    private fun applyAndSubmit(rows: List<ListRow>) {
-        val sorted = sortRows(rows)
-        fileAdapter.submit(sorted, pathState.path)
-        gridAdapter.submit(sorted, pathState.path)
-        fileList.visibility = if (viewMode == "grid") View.GONE else View.VISIBLE
-        fileGrid.visibility = if (viewMode == "grid") View.VISIBLE else View.GONE
-        filesEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
-        updateDiskInfo()
-    }
-
-    private fun sortRows(rows: List<ListRow>): List<ListRow> {
-        val cmp = Comparator<ListRow> { a, b ->
-            val aDir = a is ListRow.Lib || (a as? ListRow.FileRow)?.e?.isDir == true
-            val bDir = b is ListRow.Lib || (b as? ListRow.FileRow)?.e?.isDir == true
-            if (aDir != bDir) return@Comparator if (aDir) -1 else 1
-            val an = when (a) { is ListRow.Lib -> a.lib.name; is ListRow.FileRow -> a.e.name }
-            val bn = when (b) { is ListRow.Lib -> b.lib.name; is ListRow.FileRow -> b.e.name }
-            val base = when (sortKey) {
-                "size" -> ((a as? ListRow.FileRow)?.e?.size ?: 0L)
-                    .compareTo((b as? ListRow.FileRow)?.e?.size ?: 0L)
-                "mtime" -> ((a as? ListRow.FileRow)?.e?.modTime ?: 0L)
-                    .compareTo((b as? ListRow.FileRow)?.e?.modTime ?: 0L)
-                else -> an.lowercase().compareTo(bn.lowercase())
-            }
-            if (sortAsc) base else -base
-        }
-        return rows.sortedWith(cmp)
-    }
-
-    private fun setupSortView() {
-        val btnSort = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSort)
-        btnSort.text = sortLabelText()
-        btnSort.setOnClickListener {
-            val popup = PopupMenu(this, btnSort)
-            popup.menu.add(0, 1, 0, "按名称").isCheckable = true
-            popup.menu.add(0, 2, 1, "按大小").isCheckable = true
-            popup.menu.add(0, 3, 2, "按时间").isCheckable = true
-            popup.menu.add(0, 4, 3, if (sortAsc) "改为降序" else "改为升序")
-            popup.setOnMenuItemClickListener { mi ->
-                when (mi.itemId) {
-                    1 -> sortKey = "name"
-                    2 -> sortKey = "size"
-                    3 -> sortKey = "mtime"
-                    4 -> sortAsc = !sortAsc
-                }
-                UiPrefs.setSortKey(this, sortKey)
-                UiPrefs.setSortAsc(this, sortAsc)
-                btnSort.text = sortLabelText()
-                filterFiles()
-                true
-            }
-            popup.show()
-        }
-        val btnView = findViewById<android.widget.ImageButton>(R.id.btnView)
-        btnView.setImageResource(if (viewMode == "grid") R.drawable.ic_list else R.drawable.ic_grid)
-        btnView.setOnClickListener {
-            viewMode = if (viewMode == "grid") "list" else "grid"
-            UiPrefs.setViewMode(this, viewMode)
-            btnView.setImageResource(if (viewMode == "grid") R.drawable.ic_list else R.drawable.ic_grid)
-            applyAndSubmit(allRows)
-        }
-        val btnGlobal = findViewById<com.google.android.material.button.MaterialButton>(R.id.btnGlobal)
-        btnGlobal.setOnClickListener {
-            globalSearch = !globalSearch
-            btnGlobal.setTextColor(if (globalSearch) ThemeColors.primary(this) else ThemeColors.textDim(this))
-            toast(if (globalSearch) "全库搜索" else "当前目录搜索")
-            onSearchChanged()
-        }
-    }
-
-    private fun updateDiskInfo() {
-        val text = if (!pathState.atRoot) {
-            val libId = pathState.path.trimStart('/').substringBefore('/')
-            val d = disksList.firstOrNull { it.id == libId }
-            if (d != null) "${d.name} · 剩余 ${fmtGB(d.freeMB)}" else ""
-        } else {
-            val total = disksList.sumOf { it.freeMB }
-            if (disksList.isEmpty()) "" else "共剩余 ${fmtGB(total)}"
-        }
-        diskInfo.text = text
-    }
-
-    // ---------- 小工具 ----------
 
     /** 统一的「更多」动作面板:改用 Sheet 视觉(拖动条 + 圆角卡片行),替代默认 PopupMenu 的突兀样式。 */
     private fun showActionSheet(title: String?, actions: List<Pair<String, () -> Unit>>) {
@@ -1761,6 +647,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         lifecycleScope.launch { block() }
     }
 
+    override val scope: kotlinx.coroutines.CoroutineScope get() = lifecycleScope
+
     override fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
     override fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
@@ -1770,12 +658,14 @@ class MainActivity : AppCompatActivity(), TabHost {
     override val libs: List<Library> get() = mLibs
     override val disks: List<DiskInfo> get() = disksList
     override val serverVersion: String get() = mServerVersion
-    override fun currentPath(): String = pathState.path
+    override fun currentPath(): String = fileTab.pathState.path
     override fun currentLibReadOnly(): Boolean = isCurrentLibReadOnly()
-    override fun showDirPicker(onPick: (String) -> Unit) = showDirPickerImpl(onPick)
-    override fun vaultMove(vp: String) = moveToVault(vp)
+    override fun showDirPicker(onPick: (String) -> Unit) = fileTab.showDirPicker(onPick)
+    override fun vaultMove(vp: String) = fileTab.moveToVault(vp)
     override fun startDownload(url: String, name: String, kind: String) = transferTab.startDownload(url, name, kind)
     override fun toggleOffline(vp: String, e: Entry) = transferTab.toggleOffline(vp, e)
-    override fun enqueueUpload(uri: Uri) = enqueueUploadImpl(uri)
+    override fun enqueueUpload(uri: Uri) = fileTab.enqueueUpload(uri)
     override fun refreshTransfers() = transferTab.refresh()
+
+    override suspend fun fetchLibs(): List<Library>? = runCatching { repo.libs() }.getOrNull()
 }

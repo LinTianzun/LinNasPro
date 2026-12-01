@@ -31,6 +31,9 @@ interface TabHost {
     /** 在 Activity 生命周期内跑协程(等价 lifecycleScope.launch)。 */
     fun launch(block: suspend CoroutineScope.() -> Unit)
 
+    /** Activity 的 lifecycleScope(供 CollectionPicker 等需要显式作用域的组件)。 */
+    val scope: CoroutineScope
+
     fun toast(msg: String)
 
     fun dp(v: Int): Int
@@ -98,4 +101,7 @@ interface TabHost {
 
     /** 刷新传输页(上传 / 下载 / 离线)。 */
     fun refreshTransfers()
+
+    /** 重新拉取存储库配置(media-hide 等改动后刷新本地缓存与徽标)。 */
+    suspend fun fetchLibs(): List<Library>?
 }

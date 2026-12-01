@@ -5,7 +5,7 @@
 
 ## 0. 一句话结论
 
-三阶段原计划只走完一半：**纯逻辑状态机已抽出（Phase A 的 A1~A2d）、Compose 地基与六主题映射已落地（Phase B1）、Tab 状态与 ViewModel 已接入（A3a）**，并已按 Tab 拆出媒体与传输两个控制器（A3b 进行中），但"剩下两个 Tab 的拆分"与"SessionsActivity Compose 试点"未做，Phase C 未开始。**2026-11-30 复核：1.8.17–1.8.30 主要交付产品功能（设备管理、告警、存储分析、正文搜索、合集、对话空间、保险箱批量与下载目录等），结构欠账未减少**——`MainActivity` 因新入口回涨到 2222 行，下一步仍是把文件 / 设置两个 Tab 拆开，再扩 Compose 试点，最后按需要升级基础设施。
+三阶段原计划只走完一半：**纯逻辑状态机已抽出（Phase A 的 A1~A2d）、Compose 地基与六主题映射已落地（Phase B1）、Tab 状态与 ViewModel 已接入（A3a）**，并已按 Tab 拆出媒体 / 传输 / 设置 / 文件四个控制器（A3b 完成），剩 "SessionsActivity Compose 试点" 与 Phase C 未做。**2026-12-01 复核：1.8.31–1.8.45 交付正文搜索、合集、对话空间、保险箱批量等产品功能，本次把文件 Tab 也拆出，`MainActivity` 从 1781 → 671 行**——下一步是 A3c 视图绑定与轮询收敛，再扩 Compose 试点，最后按需要升级基础设施。
 
 ## 1. 现状盘点（对照原计划）
 
@@ -13,7 +13,7 @@
 |---|---|---|
 | A1 依赖 + 仓库层 + 连接状态机 | ✅ 完成 | `data/NasRepository.kt`、`domain/ConnectionStateMachine.kt` |
 | A2a 传输行装配 / A2b 媒体文件夹 / A2c 文件路径 / A2d 设置页 | ✅ 完成 | `transfer/UploadRows.kt`、`domain/{MediaFolderState,BrowsePathState,SettingsState}.kt`，共 4 个纯状态类 |
-| **A3 按 4 Tab 拆 MainActivity（TabController + ViewModel/StateFlow）** | 🚧 进行中（A3a ✅ / A3b 媒体·传输·设置 ✅ / A3c 待做） | A3a：`domain/TabState.kt` + `ui/MainViewModel.kt` + `TabStateTest`（10 例）；A3b：`ui/tabs/{TabHost,MediaTabController,TransferTabController,SettingsTabController}.kt` 共 ~1500 行搬出；`MainActivity.kt` 在 1.8.23 为 1998 行，1.8.24–1.8.30 新增入口后为 2222 行，本次拆出设置 Tab 后为 **1781 行** |
+| **A3 按 4 Tab 拆 MainActivity（TabController + ViewModel/StateFlow）** | 🚧 进行中（A3a ✅ / A3b 媒体·传输·设置·文件 ✅ / A3c 待做） | A3a：`domain/TabState.kt` + `ui/MainViewModel.kt` + `TabStateTest`（10 例）；A3b：`ui/tabs/{TabHost,MediaTabController,TransferTabController,SettingsTabController,FileTabController}.kt` 共 ~2750 行搬出；`MainActivity.kt` 拆出设置 Tab 后为 1781 行，本次拆出文件 Tab 后为 **671 行** |
 | B1 Compose BOM + 六主题映射 + 试点 | ✅ 完成 | `compose/LinNasComposeTheme.kt`（显式表）、`LinNasTheme.kt`（运行时解析 XML 属性）、`WolActivity`（唯一 Compose 页） |
 | **B2 SessionsActivity 试点 / B3 新页面一律 Compose** | ❌ 未做 | 其余 14 个 Activity 仍是 XML + `ScreenScaffold` 代码动态视图 |
 | C1 Player Compose 化 / C2 Room / C3 Hilt | ❌ 未开始 | 无 Room / DataStore 依赖；本地存储为 20+ 处散落的 `SharedPreferences` |
@@ -21,12 +21,13 @@
 代码规模（Kotlin 源文件，按行数）：
 
 ```
-1781  MainActivity.kt        1966  PlayerActivity.kt
-1482  LinNasClient.kt         1202  VaultActivity.kt
- 998  ScreenScaffold.kt        632  SpaceActivity.kt
- 611  ImageActivity.kt        607  OfflineDownloader.kt
+ 671  MainActivity.kt        1966  PlayerActivity.kt
+1249  FileTabController.kt   1482  LinNasClient.kt
+1202  VaultActivity.kt        998  ScreenScaffold.kt
+ 632  SpaceActivity.kt        611  ImageActivity.kt
+ 607  OfflineDownloader.kt
 ```
-（2026-11-30 实测；共 65 个 Kotlin 源文件。上次盘点为 1998 / 1809 / 1078 / 1077 / 676 / 642 / 469 / 468。）
+（2026-12-01 实测；共 66 个 Kotlin 源文件。上次盘点为 1781 / 1966 / 1482 / 1202 / 998 / 632 / 611 / 607。）
 
 本地存储调用点：`MainActivity` 24 处、`LoginActivity` 24 处、`PlayerActivity` 18 处、`Models` 14 处——Room 化的主要工作面。
 
@@ -34,9 +35,9 @@
 
 ```
 波次 1 · 走完 Phase A          波次 2 · Phase B 剩余         波次 3 · Phase C（可选）
-拆 MainActivity（2537→1781 行）     SessionsActivity 试点         Player Compose / Room / Hilt
+拆 MainActivity（2537→671 行）     SessionsActivity 试点         Player Compose / Room / Hilt
   A3a ViewModel + Tab 状态 ✅     B2 列表+吊销对话框重写         C1 PlayerActivity（最难）
-  A3b 4 个 TabController(3/4)    B3 新页面一律 Compose          C2 20+ 处 SharedPreferences → Room
+  A3b 4 个 TabController(4/4)    B3 新页面一律 Compose          C2 20+ 处 SharedPreferences → Room
   A3c 视图绑定与轮询收敛         沉淀 Compose 组件库             C3 Hilt 注入仓库层
   目标 < 800 行                 旧页面只修不改、不回退           按需，不必一次做完
 ```
@@ -51,13 +52,13 @@
   - `MainActivity`：`mainVm by viewModels()`；`currentTab` 由散字段改为**只读属性**（`Tab` → `R.id.tab_*` 映射）；`setupBottomNav` 改走 `mainVm.select(tab, canWrite())`，用 `TabViewState` 统一写 4 个 page 与 FAB 的 visibility；`UiPrefs.lastTab` 持久化行为不变。
   - 单测：`TabStateTest`（10 例）覆盖顺序、反查、FAB、轮询、单一 page 可见、select/restore。全工程 JVM 单测 **103 例全绿**。
   - 顺带修复：`buildFeatures` 补 `buildConfig = true`（`LinNasClient` 的 UA 拦截器需要 `BuildConfig.VERSION_NAME`）。
-- **A3b 4 个 TabController** —— 🚧 进行中（媒体 / 传输 / 设置已完成，文件待做）
-  - 新增 `ui/tabs/TabHost.kt`：控制器与宿主之间的契约，只暴露**跨 Tab 复用**的能力（`context` / `client` / `launch` / `toast` / `dp` / `canWrite` / `selectTab` / `showDownloadDirDialog` / `openOfflineGallery` / `playlistFor` / `findSubtitle` / `startPlayer`，以及为拆文件 / 设置 Tab 扩充的 `libs` / `disks` / `serverVersion` / `currentPath` / `currentLibReadOnly` / `showDirPicker` / `vaultMove` / `startDownload` / `toggleOffline` / `enqueueUpload` / `refreshTransfers`）。控制器只依赖接口，不依赖 MainActivity 具体类型。
+- **A3b 4 个 TabController** —— ✅ 完成（媒体 / 传输 / 设置 / 文件）
+  - 新增 `ui/tabs/TabHost.kt`：控制器与宿主之间的契约，只暴露**跨 Tab 复用**的能力（`context` / `client` / `launch` / `toast` / `dp` / `canWrite` / `selectTab` / `showDownloadDirDialog` / `openOfflineGallery` / `playlistFor` / `findSubtitle` / `startPlayer`，以及为拆文件 / 设置 Tab 扩充的 `libs` / `disks` / `serverVersion` / `currentPath` / `currentLibReadOnly` / `showDirPicker` / `vaultMove` / `startDownload` / `toggleOffline` / `enqueueUpload` / `refreshTransfers`，本次再补 `scope` / `fetchLibs`）。控制器只依赖接口，不依赖 MainActivity 具体类型。
   - 新增 `ui/tabs/MediaTabController.kt`（210 行）：媒体 Tab 的适配器 / 平铺与文件夹模式切换 / 类型切换 / 加载分页 / 打开条目全部搬入；`MediaFolderState` 纯状态类不动。
   - 新增 `ui/tabs/TransferTabController.kt`（461 行）：上传 / 离线缓存 / 下载三段渲染、行视图缓存（防进度条闪烁）、每秒轮询入口 `refresh()`、下载入队、打开、三种删除路径（SAF / FileProvider / 私有目录）、离线缓存的播放 / 另存 / 开关。
   - 新增 `ui/tabs/SettingsTabController.kt`（~800 行）：设置页全部搬入——`setupSettings`（含上传限速）、`bindSettings`、备份（`setupBackup` / `saveBackup` / `updateBackupStatus` / `showBackupRecords`）、用户与设备 / 主题（`setupTheme` / `themeCell`）、系统信息、发现 / 手动连接、Token / 退出登录、保险箱与目录选择经 `TabHost` 回调宿主、`ensureMediaPermission`、`showPcDirPicker`。`MainActivity` 侧新增 `settingsTab` 字段并在 `onCreate` 绑定，`onResume` / `setupBottomNav` / `handleBack` / 连接效果与登录后都改走 `settingsTab.*`。
-  - `MainActivity` 相应瘦身 **2537 → 1998 → 1781 行**，只保留生命周期、连接状态机、导航分发与文件 Tab（设置 Tab 已全部搬出）。
-  - 待做：`FileTabController`（最大一块：浏览 / 筛选 / 排序 / 搜索 / 批量操作 / 保险箱 / 目录选择 / 各类对话框）。
+  - `MainActivity` 相应瘦身 **2537 → 1998 → 1781 → 671 行**，只保留生命周期、连接状态机与导航分发（文件 / 设置 Tab 已全部搬出）。
+  - 新增 `ui/tabs/FileTabController.kt`（~1250 行）：文件 Tab 全部搬入——浏览（`showRoot` / `enterLib` / `navigateTo` / `loadDir` / `filterFiles`）、面包屑与排序视图（`renderCrumbs` / `chip` / `setupSortView`）、长按多选与批量操作（`startSelection` / `toggleSelection` / `exitSelection` / `renderSelection` / `showBatchActions` / `confirmBatchDelete` / `batchTransfer` / `batchOffline`）、行操作（`onRowOpen` / `onRowMore` / `openFile` / `openImageGallery` / `showInfoDialog`）、收藏与最近（`showFavoritesAndRecents`）、内容 / 历史搜索（`showContentSearch` / `runContentSearch` / `showSearchHistory`）、类型 / 大小 / 时间筛选（`chooseTypeFilter` / `chooseSizeFilter` / `chooseTimeFilter`）、媒体库排除（`isMediaHidden` / `toggleMediaHide` / `batchMediaHide`）、目录选择与移动复制（`showDirPicker` / `transferEntry`）、保险箱批量移入（`moveToVault` / `startVaultMove` / `withVaultToken` / `askVaultPassword` / `showVaultTargetPicker` / `importToVault` / `pollVaultTask`）、上传入队（`enqueueUpload`）。跨 Tab 能力走 `TabHost`。
 - **A3c 视图绑定与轮询收敛**：引入 ViewBinding（依赖已开启），替换散落的 `findViewById`；把每秒 `poller`（`:150-155`）也收进 TransferTabController（A3b 已把 `refreshTransfers` 搬过去，poller 目前仍在宿主）。
 - **验收**：MainActivity < 800 行；`:app:testDebugUnitTest` + `:app:assembleDebug` 通过；**回归重点**：返回键三态（`handleBack`:404）、每秒传输轮询、会话失效重连（`onResume`:341-359）。
 
