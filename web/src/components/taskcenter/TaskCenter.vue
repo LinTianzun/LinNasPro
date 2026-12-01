@@ -26,14 +26,26 @@ function pct(t: Task): number {
   return 0
 }
 
+/** photo_backup 任务以「张数」为进度单位(服务端把 uploaded+skipped 记入 doneBytes、total 记入 totalBytes)。 */
+function progressText(t: Task): string {
+  if (t.kind === 'photo_backup') {
+    return t.totalBytes > 0 ? `${t.doneBytes}/${t.totalBytes} 张` : ''
+  }
+  return t.totalBytes > 0 ? `${fmtSize(t.doneBytes)}/${fmtSize(t.totalBytes)}` : ''
+}
+
 function statusText(t: Task): string {
   switch (t.state) {
     case 'pending':
       return '等待中'
-    case 'running':
-      return t.totalBytes > 0 ? `${fmtSize(t.doneBytes)}/${fmtSize(t.totalBytes)} · ${fmtSpeed(t.speedBps || 0)}` : '进行中'
-    case 'paused':
-      return t.totalBytes > 0 ? `已暂停 · ${fmtSize(t.doneBytes)}/${fmtSize(t.totalBytes)}` : '已暂停'
+    case 'running': {
+      const p = progressText(t)
+      return p ? `${p} · ${fmtSpeed(t.speedBps || 0)}` : '进行中'
+    }
+    case 'paused': {
+      const p = progressText(t)
+      return p ? `已暂停 · ${p}` : '已暂停'
+    }
     case 'done':
       return '已完成'
     case 'failed':
