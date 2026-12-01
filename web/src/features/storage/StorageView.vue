@@ -1104,13 +1104,60 @@ function exportCsv() {
   toast('当前页签没有可导出的表格', 'info')
 }
 
-/** 生成圆形进度环 conic-gradient CSS */
-function ringStyle(pct: number): Record<string, string> {
+/** 生成圆形进度环 conic-gradient CSS(每张卡片固定不同色) */
+function ringColor(kind: 'cpu' | 'mem' | 'net', pct: number): Record<string, string> {
   const clamped = Math.max(0, Math.min(100, pct))
-  const color = clamped >= 80 ? '#ef4444' : clamped >= 50 ? '#f59e0b' : '#22c55e'
+  const colorMap: Record<string, string> = { cpu: '#3b82f6', mem: '#a78bfa', net: '#f97316' }
+  const c = colorMap[kind] ?? '#22c55e'
   return {
-    background: `conic-gradient(${color} 0% ${clamped}%, rgb(255 255 255 / 12%) ${clamped}% 100%)`,
+    background: `conic-gradient(${c} 0% ${clamped}%, rgb(255 255 255 / 14%) ${clamped}% 100%)`,
   }
+}
+
+// ---------- mock 时序数据(给 SVG 折线图) ----------
+const HIST_WINDOW = 30 // 保留最近 30 秒
+const stvCpuHist = ref<number[]>([])
+const stvMemHist = ref<number[]>([])
+const stvUpHist = ref<number[]>([])
+const stvDnHist = ref<number[]>([])
+let stvHistTimer: number | null = null
+
+function stvPush(arr: number[], v: number) {
+  arr.push(v)
+  if (arr.length > HIST_WINDOW) arr.shift()
+}
+
+function stvMockTick() {
+  // 用当前 overview 真实值 + 一点随机抖动
+  const baseCpu = libOverview.value?.system?.cpuPct ?? 30
+  const baseMem = libOverview.value?.system?.memPct ?? 50
+  stvPush(stvCpuHist.value, Math.max(2, Math.min(98, baseCpu + (Math.random() - 0.5) * 20)))
+  stvPush(stvMemHist.value, Math.max(5, Math.min(98, baseMem + (Math.random() - 0.5) * 8)))
+  stvPush(stvUpHist.value, Math.max(0, Math.random() * 80 + 10))
+  stvPush(stvDnHist.value, Math.max(0, Math.random() * 60 + 5))
+}
+
+/** SVG viewBox — 折线图 100×40 网格, preserveAspectRatio none 撑满容器 */
+const sparkViewBox = '0 0 100 40'
+
+/** 折线 path — 用 0-100 映射到 0-40(Y 轴翻转,上方=高值) */
+function sparkLine(arr: number[]): string {
+  if (arr.length < 2) return ''
+  const w = 100
+  const h = 40
+  const step = w / (arr.length - 1)
+  return arr.map((v, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)},${(h - (v / 100) * h).toFixed(1)}`).join(' ')
+}
+
+/** 面积 path — 折线 + 下底线闭合 */
+function sparkArea(arr: number[]): string {
+  if (arr.length < 2) return ''
+  const w = 100
+  const h = 40
+  const step = w / (arr.length - 1)
+  let d = arr.map((v, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)},${(h - (v / 100) * h).toFixed(1)}`).join(' ')
+  d += ` L${w},${h} L0,${h} Z`
+  return d
 }
 
 /** uptime 友好化 */
@@ -1126,10 +1173,14 @@ const stvUptimeStr = computed(() => {
 onMounted(() => {
   void app.refreshLibs()
   void loadTab('概览')
+  // 折线图 mock 数据:每秒推送一个新点
+  stvMockTick()
+  stvHistTimer = window.setInterval(stvMockTick, 1000)
 })
 onBeforeUnmount(() => {
   if (dupTimer !== null) window.clearTimeout(dupTimer)
   if (patrolTimer !== null) window.clearTimeout(patrolTimer)
+  if (stvHistTimer !== null) { window.clearInterval(stvHistTimer); stvHistTimer = null }
 })
 </script>
 
@@ -1165,70 +1216,104 @@ onBeforeUnmount(() => {
 
     <!-- 概览:存储库管理 -->
     <template v-if="tab === '概览'">
-      <!-- hero 上方一行数据概览 -->
+      <section class="stv__hero">
+        <!-- 3 大卡片 + 下方折线图小卡片 -->
+        <div class="stv__hero-cards">
+          <!-- CPU -->
+          <div class="stv__hero-col">
+            <div class="stv__hero-card">
+              <div class="stv__hero-ring" :style="ringColor('cpu', libOverview?.system?.cpuPct ?? 0)">
+                <span class="stv__hero-ring-inner">{{ (libOverview?.system?.cpuPct ?? 0).toFixed(0) }}%</span>
+              </div>
+              <div class="stv__hero-detail">
+                <div class="stv__hero-detail-top">
+                  <LnIcon name="monitor" :size="15" />
+                  <span class="stv__hero-label">CPU 活跃度</span>
+                </div>
+                <div class="stv__hero-detail-big">{{ (libOverview?.system?.cpuPct ?? 0).toFixed(0) }}%</div>
+                <div class="stv__hero-detail-sub">
+                  <span>{{ libOverview?.system?.goroutine ?? 0 }}</span> goroutine · <span>{{ libOverview?.system?.numCpu ?? 0 }}</span> 核
+                </div>
+                <div class="stv__hero-detail-extra">GC <span>{{ libOverview?.system?.gcCount ?? 0 }}</span> 次 · uptime <span>{{ stvUptimeStr }}</span></div>
+              </div>
+            </div>
+            <div class="stv__hero-spark">
+              <div class="stv__hero-spark-title">CPU 使用率 ({{ stvCpuHist.length }}s)</div>
+              <svg :viewBox="sparkViewBox" preserveAspectRatio="none" class="stv__hero-spark-svg">
+                <defs><linearGradient id="sparkCpu" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#3b82f6" stop-opacity="0.35"/><stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/></linearGradient></defs>
+                <path :d="sparkArea(stvCpuHist)" fill="url(#sparkCpu)" />
+                <path :d="sparkLine(stvCpuHist)" fill="none" stroke="#3b82f6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+          </div>
+          <!-- 内存 -->
+          <div class="stv__hero-col">
+            <div class="stv__hero-card">
+              <div class="stv__hero-ring" :style="ringColor('mem', libOverview?.system?.memPct ?? 0)">
+                <span class="stv__hero-ring-inner">{{ (libOverview?.system?.memPct ?? 0).toFixed(0) }}%</span>
+              </div>
+              <div class="stv__hero-detail">
+                <div class="stv__hero-detail-top">
+                  <LnIcon name="archive" :size="15" />
+                  <span class="stv__hero-label">内存</span>
+                </div>
+                <div class="stv__hero-detail-big">{{ fmtSize(libOverview?.system?.memAlloc ?? 0) }}</div>
+                <div class="stv__hero-detail-sub">
+                  <span>已用</span> / <span>{{ fmtSize(libOverview?.system?.memHeapSys ?? 0) }}</span> 堆申请
+                </div>
+                <div class="stv__hero-detail-extra">NextGC <span>{{ fmtSize(libOverview?.system?.nextGc ?? 0) }}</span> · Sys <span>{{ fmtSize(libOverview?.system?.memSys ?? 0) }}</span></div>
+              </div>
+            </div>
+            <div class="stv__hero-spark">
+              <div class="stv__hero-spark-title">内存使用率 ({{ stvMemHist.length }}s)</div>
+              <svg :viewBox="sparkViewBox" preserveAspectRatio="none" class="stv__hero-spark-svg">
+                <defs><linearGradient id="sparkMem" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#a78bfa" stop-opacity="0.35"/><stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/></linearGradient></defs>
+                <path :d="sparkArea(stvMemHist)" fill="url(#sparkMem)" />
+                <path :d="sparkLine(stvMemHist)" fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+          </div>
+          <!-- 存储空间(上传/下载) -->
+          <div class="stv__hero-col">
+            <div class="stv__hero-card">
+              <div class="stv__hero-ring" :style="ringColor('net', overviewUsedPct)">
+                <span class="stv__hero-ring-inner">{{ overviewUsedPct }}%</span>
+              </div>
+              <div class="stv__hero-detail">
+                <div class="stv__hero-detail-top">
+                  <LnIcon name="drive" :size="15" />
+                  <span class="stv__hero-label">存储空间</span>
+                </div>
+                <div class="stv__hero-detail-big">{{ fmtSize(overviewStats.used) }}</div>
+                <div class="stv__hero-detail-sub">
+                  <span>{{ app.libs.length }}</span> 个存储库 · 共 <span>{{ fmtSize(overviewStats.total) }}</span>
+                </div>
+                <div class="stv__hero-detail-extra"><span>{{ overviewStats.files.toLocaleString() }}</span> 文件 · {{ libOverview?.index?.scanning ? '索引中…' : '已索引' }}</div>
+              </div>
+            </div>
+            <div class="stv__hero-spark">
+              <div class="stv__hero-spark-title">
+                网络 ({{ stvUpHist.length }}s)
+                <span class="stv__legend"><i style="background:#22c55e"/>上 <i style="background:#f97316"/>下</span>
+              </div>
+              <svg :viewBox="sparkViewBox" preserveAspectRatio="none" class="stv__hero-spark-svg">
+                <path :d="sparkArea(stvUpHist)" fill="#22c55e" fill-opacity="0.22" />
+                <path :d="sparkLine(stvUpHist)" fill="none" stroke="#22c55e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                <path :d="sparkArea(stvDnHist)" fill="#f97316" fill-opacity="0.22" />
+                <path :d="sparkLine(stvDnHist)" fill="none" stroke="#f97316" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- hero 下方一行数据概览 -->
       <div v-if="libOverview" class="stv__stats">
         <div class="stv__stat"><span>总容量</span><strong>{{ fmtSize(overviewStats.total) }}</strong></div>
         <div class="stv__stat"><span>已用</span><strong>{{ fmtSize(overviewStats.used) }}</strong></div>
         <div class="stv__stat"><span>文件数</span><strong>{{ overviewStats.files.toLocaleString() }}</strong></div>
         <div class="stv__stat"><span>可用</span><strong>{{ fmtSize(overviewStats.free) }}</strong></div>
       </div>
-
-      <section class="stv__hero">
-        <!-- 3 个大卡片:CPU / 内存 / 存储空间 -->
-        <div class="stv__hero-cards">
-          <!-- CPU -->
-          <div class="stv__hero-card">
-            <div class="stv__hero-ring" :style="ringStyle(libOverview?.system?.cpuPct ?? 0)">
-              <span class="stv__hero-ring-inner">{{ (libOverview?.system?.cpuPct ?? 0).toFixed(0) }}%</span>
-            </div>
-            <div class="stv__hero-detail">
-              <div class="stv__hero-detail-top">
-                <LnIcon name="monitor" :size="15" />
-                <span class="stv__hero-label">CPU 活跃度</span>
-              </div>
-              <div class="stv__hero-detail-big">{{ (libOverview?.system?.cpuPct ?? 0).toFixed(0) }}%</div>
-              <div class="stv__hero-detail-sub">
-                <span>{{ libOverview?.system?.goroutine ?? 0 }}</span> goroutine · <span>{{ libOverview?.system?.numCpu ?? 0 }}</span> 核
-              </div>
-              <div class="stv__hero-detail-extra">GC <span>{{ libOverview?.system?.gcCount ?? 0 }}</span> 次 · uptime <span>{{ stvUptimeStr }}</span></div>
-            </div>
-          </div>
-          <!-- 内存 -->
-          <div class="stv__hero-card">
-            <div class="stv__hero-ring" :style="ringStyle(libOverview?.system?.memPct ?? 0)">
-              <span class="stv__hero-ring-inner">{{ (libOverview?.system?.memPct ?? 0).toFixed(0) }}%</span>
-            </div>
-            <div class="stv__hero-detail">
-              <div class="stv__hero-detail-top">
-                <LnIcon name="archive" :size="15" />
-                <span class="stv__hero-label">内存</span>
-              </div>
-              <div class="stv__hero-detail-big">{{ fmtSize(libOverview?.system?.memAlloc ?? 0) }}</div>
-              <div class="stv__hero-detail-sub">
-                <span>已用</span> / <span>{{ fmtSize(libOverview?.system?.memHeapSys ?? 0) }}</span> 堆申请
-              </div>
-              <div class="stv__hero-detail-extra">NextGC <span>{{ fmtSize(libOverview?.system?.nextGc ?? 0) }}</span> · Sys <span>{{ fmtSize(libOverview?.system?.memSys ?? 0) }}</span></div>
-            </div>
-          </div>
-          <!-- 存储空间 -->
-          <div class="stv__hero-card">
-            <div class="stv__hero-ring" :style="ringStyle(overviewUsedPct)">
-              <span class="stv__hero-ring-inner">{{ overviewUsedPct }}%</span>
-            </div>
-            <div class="stv__hero-detail">
-              <div class="stv__hero-detail-top">
-                <LnIcon name="drive" :size="15" />
-                <span class="stv__hero-label">存储空间</span>
-              </div>
-              <div class="stv__hero-detail-big">{{ fmtSize(overviewStats.used) }}</div>
-              <div class="stv__hero-detail-sub">
-                <span>{{ app.libs.length }}</span> 个存储库 · 共 <span>{{ fmtSize(overviewStats.total) }}</span>
-              </div>
-              <div class="stv__hero-detail-extra"><span>{{ overviewStats.files.toLocaleString() }}</span> 文件 · {{ libOverview?.index?.scanning ? '索引中…' : '已索引' }}</div>
-            </div>
-          </div>
-        </div>
-      </section>
 
       <LnCard v-if="libOverview" class="stv__card">
         <div class="stv__hb-head">
@@ -1991,6 +2076,7 @@ onBeforeUnmount(() => {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--sp-4);
 }
+.stv__hero-col { display: flex; flex-direction: column; gap: var(--sp-3); }
 .stv__hero-card {
   display: flex;
   align-items: center;
@@ -2001,9 +2087,9 @@ onBeforeUnmount(() => {
   border: 1px solid rgb(255 255 255 / 10%);
   color: #fff;
   min-width: 0;
-  min-height: 140px;
+  flex: 1;
 }
-/* 圆形进度环 */
+/* 圆形进度环 —— 去掉黑色内圈,纯圆弧 */
 .stv__hero-ring {
   position: relative;
   flex: none;
@@ -2014,19 +2100,15 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
 }
-.stv__hero-ring::before {
-  content: '';
-  position: absolute;
-  inset: 5px;
-  border-radius: 50%;
-  background: #0d1a26;
-}
+/* 旧的 ::before 挖黑洞已删除 —— 现在圆环内部是透明的,露出 hero 背景渐变 */
 .stv__hero-ring-inner {
   position: relative;
   z-index: 1;
   font-size: 14px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
 }
 /* 右侧详情 */
 .stv__hero-detail {
@@ -2072,6 +2154,26 @@ onBeforeUnmount(() => {
   padding-top: 2px;
   border-top: 1px dashed rgb(255 255 255 / 10%);
 }
+/* 折线图小卡片 */
+.stv__hero-spark {
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  padding: 6px 8px 4px;
+  color: var(--l-text-dim);
+}
+.stv__hero-spark-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--l-text-dim);
+  padding: 0 2px 4px;
+}
+.stv__legend { display: inline-flex; align-items: center; gap: 10px; font-size: 10px; }
+.stv__legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 2px; vertical-align: middle; }
+.stv__hero-spark-svg { width: 100%; height: 44px; display: block; }
 
 /* 概览统计 */
 .stv__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
