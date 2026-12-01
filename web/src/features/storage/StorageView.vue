@@ -1104,6 +1104,19 @@ function exportCsv() {
   toast('当前页签没有可导出的表格', 'info')
 }
 
+/** 系统运行时:uptime 友好化 + 内存 MB */
+const stvSystemUptime = computed(() => {
+  const sec = libOverview.value?.system?.uptimeSec ?? 0
+  if (sec < 60) return `${sec}s`
+  if (sec < 3600) return `${Math.floor(sec / 60)}m ${sec % 60}s`
+  const h = Math.floor(sec / 3600)
+  const m = Math.floor((sec % 3600) / 60)
+  if (h < 24) return `${h}h ${m}m`
+  return `${Math.floor(h / 24)}d ${h % 24}h`
+})
+const stvMemAlloc = computed(() => fmtSize(libOverview.value?.system?.memAlloc ?? 0))
+const stvMemHeap = computed(() => fmtSize(libOverview.value?.system?.memHeapSys ?? 0))
+
 onMounted(() => {
   void app.refreshLibs()
   void loadTab('概览')
@@ -1140,7 +1153,7 @@ onBeforeUnmount(() => {
         </div>
       </template>
       <span class="stv__spacer" />
-      <LnBtn variant="ghost" size="sm" icon="refresh" :loading="refreshing" @click="refreshCurrent">刷新</LnBtn>
+      <LnBtn variant="ghost" size="sm" icon="refresh" :loading="refreshing" aria-label="刷新当前数据" @click="refreshCurrent" />
       <LnBtn v-if="canExport" variant="ghost" size="sm" icon="download" @click="exportCsv">导出 CSV</LnBtn>
     </div>
 
@@ -1162,6 +1175,15 @@ onBeforeUnmount(() => {
               <b>{{ fmtSize(overviewStats.free) }}</b> 可用
             </p>
           </div>
+        </div>
+        <!-- 系统运行时 -->
+        <div class="stv__hero-rt" v-if="libOverview?.system">
+          <div class="stv__rt-item"><span class="stv__rt-num">{{ libOverview.system.numCpu }}</span><span class="stv__rt-label">CPU 核</span></div>
+          <div class="stv__rt-item"><span class="stv__rt-num">{{ libOverview.system.goroutine }}</span><span class="stv__rt-label">Goroutine</span></div>
+          <div class="stv__rt-item"><span class="stv__rt-num">{{ stvMemAlloc }}</span><span class="stv__rt-label">堆已用</span></div>
+          <div class="stv__rt-item"><span class="stv__rt-num">{{ stvMemHeap }}</span><span class="stv__rt-label">堆申请</span></div>
+          <div class="stv__rt-item"><span class="stv__rt-num">{{ stvSystemUptime }}</span><span class="stv__rt-label">运行时长</span></div>
+          <div class="stv__rt-item"><span class="stv__rt-num">{{ libOverview.uploads?.active ?? 0 }}</span><span class="stv__rt-label">活跃上传</span></div>
         </div>
       </section>
 
@@ -1973,6 +1995,41 @@ onBeforeUnmount(() => {
 }
 .stv__hero-gauge-inner b { font-size: var(--fs-xl); font-weight: 750; font-variant-numeric: tabular-nums; }
 .stv__hero-gauge-inner small { font-size: var(--fs-xs); color: rgb(255 255 255 / 62%); }
+
+/* Hero 内系统运行时 6 宫格 */
+.stv__hero-rt {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px 12px;
+  flex: none;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-md);
+  background: rgb(255 255 255 / 8%);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgb(255 255 255 / 14%);
+}
+.stv__rt-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 0;
+  min-width: 68px;
+}
+.stv__rt-num {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.stv__rt-label {
+  font-size: 10px;
+  color: rgb(255 255 255 / 60%);
+  white-space: nowrap;
+}
 
 /* 概览统计 */
 .stv__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }

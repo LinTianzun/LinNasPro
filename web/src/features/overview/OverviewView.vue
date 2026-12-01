@@ -160,18 +160,6 @@ const KPIS = computed(() => [
   { icon: 'smartphone', tone: 'purple', num: String(data.value?.devices.count ?? 0), unit: '', label: '活跃设备' },
 ])
 
-/** 系统运行时:uptime 友好化 + 内存 MB */
-const systemUptime = computed(() => {
-  const sec = data.value?.system?.uptimeSec ?? 0
-  if (sec < 60) return `${sec}s`
-  if (sec < 3600) return `${Math.floor(sec / 60)}m ${sec % 60}s`
-  const h = Math.floor(sec / 3600)
-  const m = Math.floor((sec % 3600) / 60)
-  if (h < 24) return `${h}h ${m}m`
-  return `${Math.floor(h / 24)}d ${h % 24}h`
-})
-const systemMemAlloc = computed(() => fmtSize(data.value?.system?.memAlloc ?? 0))
-const systemMemHeap = computed(() => fmtSize(data.value?.system?.memHeapSys ?? 0))
 </script>
 
 <template>
@@ -266,18 +254,6 @@ const systemMemHeap = computed(() => fmtSize(data.value?.system?.memHeapSys ?? 0
                 <span><i class="ov__dot ov__dot--lib" />存储库占用 {{ totalSegments.libLabel }}</span>
                 <span><i class="ov__dot ov__dot--free" />可用 {{ totalSegments.freeLabel }}</span>
               </div>
-            </div>
-          </div>
-          <!-- 系统运行时 6 宫格 -->
-          <div class="ov__runtime" v-if="data.system">
-            <h3 class="ov__card-title ov__card-title--sub"><LnIcon name="activity" :size="15" />系统运行时</h3>
-            <div class="ov__rt-grid">
-              <div class="ov__rt-item"><span class="ov__rt-num">{{ data.system.numCpu }}</span><span class="ov__rt-label">CPU 核</span></div>
-              <div class="ov__rt-item"><span class="ov__rt-num">{{ data.system.goroutine }}</span><span class="ov__rt-label">Goroutine</span></div>
-              <div class="ov__rt-item"><span class="ov__rt-num">{{ systemMemAlloc }}</span><span class="ov__rt-label">堆已用</span></div>
-              <div class="ov__rt-item"><span class="ov__rt-num">{{ systemMemHeap }}</span><span class="ov__rt-label">堆申请</span></div>
-              <div class="ov__rt-item"><span class="ov__rt-num">{{ systemUptime }}</span><span class="ov__rt-label">运行时长</span></div>
-              <div class="ov__rt-item"><span class="ov__rt-num">{{ data.uploads?.active ?? 0 }}</span><span class="ov__rt-label">活跃上传</span></div>
             </div>
           </div>
         </LnCard>
