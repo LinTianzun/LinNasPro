@@ -219,6 +219,12 @@ func main() {
 	}
 
 	srv := NewServer(cfg)
+	// 播放进度按 2 秒合并落盘,退出前强制 flush,避免正常关闭时丢掉最后几秒进度。
+	defer func() {
+		if srv.playback != nil {
+			_ = srv.playback.flush()
+		}
+	}()
 	// 首次启动:没有任何用户且未设置全局访问口令时,创建默认 admin/admin,
 	// 并提醒用户尽快修改密码(Web 登录后会自动弹出改密提示)。
 	if cfg.Token == "" {

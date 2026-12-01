@@ -18,6 +18,9 @@ const (
 	// playbackMinSeconds 小于该位置（或距结尾少于该值）视为“不必续播”，直接删除记录。
 	playbackMinSeconds = 3.0
 	playbackMaxVPath   = 4096
+	// playbackSaveInterval 合并同一次播放期间的高频进度上报:内存中的进度始终实时,
+	// 只有磁盘写入按该间隔合并,避免播放器每条上报都全量重写 playback.json。
+	playbackSaveInterval = 2 * time.Second
 )
 
 // playbackEntry 是某个账号在某个虚拟路径上的播放进度（秒）。
@@ -35,15 +38,20 @@ type playbackDoc struct {
 
 // playbackStore 按账号保存播放进度，落盘 DataDir/playback.json。
 type playbackStore struct {
-	mu    sync.Mutex
-	users map[string][]playbackEntry
-	path  string
+	mu       sync.Mutex
+	users    map[string][]playbackEntry
+	path     string
+	lastSave time.Time // 上次真正落盘的时刻,用于合并高频进度上报
+	dirty    bool      // 内存已更新但尚未落盘
+	// saveInterval 两次落盘的最小间隔,默认 playbackSaveInterval;测试可调大以保证确定性。
+	saveInterval time.Duration
 }
 
 func newPlaybackStore(dataDir string) *playbackStore {
 	st := &playbackStore{
-		users: map[string][]playbackEntry{},
-		path:  filepath.Join(dataDir, "playback.json"),
+		users:        map[string][]playbackEntry{},
+		path:         filepath.Join(dataDir, "playback.json"),
+		saveInterval: playbackSaveInterval,
 	}
 	if raw, err := os.ReadFile(st.path); err == nil {
 		var doc playbackDoc
@@ -55,16 +63,44 @@ func newPlaybackStore(dataDir string) *playbackStore {
 }
 
 // saveLocked 先写临时文件再原子替换（调用方需持有 mu）。
-func (p *playbackStore) saveLocked() error {
+// force=false 时按 playbackSaveInterval 合并写入:未到间隔的更新只标记 dirty,
+// 由下一次到期写入或 flush 兜底,避免播放器每条进度上报都全量重写文件。
+func (p *playbackStore) saveLocked(force bool) error {
+	interval := p.saveInterval
+	if interval <= 0 {
+		interval = playbackSaveInterval
+	}
+	if !force && time.Since(p.lastSave) < interval {
+		p.dirty = true
+		return nil
+	}
+	p.lastSave = time.Now()
 	raw, err := json.MarshalIndent(playbackDoc{Users: p.users}, "", "  ")
 	if err != nil {
+		p.dirty = true
 		return err
 	}
 	tmp := p.path + ".tmp"
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		p.dirty = true
 		return err
 	}
-	return os.Rename(tmp, p.path)
+	if err := os.Rename(tmp, p.path); err != nil {
+		p.dirty = true
+		return err
+	}
+	p.dirty = false
+	return nil
+}
+
+// flush 把尚未落盘的进度强制写盘,供进程退出前兜底（调用方无需持有 mu）。
+func (p *playbackStore) flush() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.dirty {
+		return nil
+	}
+	return p.saveLocked(true)
 }
 
 // playbackUserKey 返回当前账号的隔离键；未登录（局域网开放模式）归入 guest。
@@ -120,7 +156,8 @@ func (p *playbackStore) set(user, vpath string, position, duration float64) (pla
 	if remove {
 		if idx >= 0 {
 			p.users[user] = append(list[:idx], list[idx+1:]...)
-			_ = p.saveLocked()
+			// 删除是「不再续播」的终态,立即落盘(量小且同一路径不会连续触发)。
+			_ = p.saveLocked(true)
 		}
 		return playbackEntry{VPath: vpath}, false
 	}
@@ -135,7 +172,7 @@ func (p *playbackStore) set(user, vpath string, position, duration float64) (pla
 		list = list[:playbackMaxPerUser]
 	}
 	p.users[user] = list
-	_ = p.saveLocked()
+	_ = p.saveLocked(false)
 	return e, true
 }
 

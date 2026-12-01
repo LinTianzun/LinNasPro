@@ -19,6 +19,7 @@ import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import { rawDownloadUrl, thumbUrl } from '@/api/modules/files'
 import { addLib as apiAddLib, updateLib as apiUpdateLib, removeLib as apiRemoveLib } from '@/api/modules/system'
 import { useAppStore } from '@/stores/app'
+import { useTaskStore } from '@/stores/tasks'
 import { toast } from '@/stores/toast'
 import { fmtSize, fmtTime, fileIcon } from '@/lib/format'
 import { fmtSpeed } from '@/lib/speedmeter'
@@ -35,6 +36,7 @@ import type { OrganizeJob, OrganizeRule, OrganizeMatch, OrganizeAction } from '@
 type RuleDraft = OrganizeRule & { match: Required<OrganizeMatch>; action: Required<OrganizeAction> }
 
 const app = useAppStore()
+const tasks = useTaskStore()
 const router = useRouter()
 
 const TABS = ['概览', '趋势', '磁盘健康', '大文件', '重复文件', '巡检', '自动整理'] as const
@@ -1253,7 +1255,7 @@ async function onArchiveDest(dest: string) {
 
 // 通用
 function downloadItem(path: string) {
-  location.href = rawDownloadUrl(path)
+  void tasks.downloadRaw(path, path.split('/').pop() || '文件', rawDownloadUrl(path))
 }
 function locateItem(it: { libId: string; path: string }) {
   const i = it.path.lastIndexOf('/')

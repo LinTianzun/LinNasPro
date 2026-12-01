@@ -19,6 +19,7 @@ import SelectionBar from './SelectionBar.vue'
 import FolderPickModal from './FolderPickModal.vue'
 import { useBrowseStore } from '@/stores/browse'
 import { useUploadStore } from '@/stores/upload'
+import { useTaskStore } from '@/stores/tasks'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { useVaultStore } from '@/stores/vault'
 import { useAppStore } from '@/stores/app'
@@ -40,6 +41,7 @@ import { useHotkeys } from '@/lib/hotkeys'
 const route = useRoute()
 const store = useBrowseStore()
 const up = useUploadStore()
+const tasks = useTaskStore()
 const player = usePlayerStore()
 const viewer = useImageViewerStore()
 const vaultStore = useVaultStore()
@@ -313,10 +315,10 @@ function onMenuSelect(key: string) {
   const vp = store.joinPath(e.name)
   switch (key) {
     case 'download':
-      location.href = filesApi.rawDownloadUrl(vp)
+      void tasks.downloadRaw(vp, e.name, filesApi.rawDownloadUrl(vp))
       break
     case 'zip':
-      location.href = filesApi.zipUrl([vp], e.isDir ? e.name : '下载')
+      void tasks.downloadZip([vp], e.isDir ? e.name : '下载')
       break
     case 'rename':
       renameVPath.value = vp
@@ -645,7 +647,7 @@ function onFilesChosen(ev: Event) {
 
 /** 多选 Zip 打包下载 */
 function downloadZipSelection() {
-  location.href = filesApi.zipUrl(store.selectedVPaths, store.libName || '下载')
+  void tasks.downloadZip(store.selectedVPaths, store.libName || '下载')
 }
 
 const showList = computed(() => store.exists && store.viewEntries.length > 0)

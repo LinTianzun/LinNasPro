@@ -3,9 +3,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import { useImageViewerStore } from '@/stores/player'
+import { useTaskStore } from '@/stores/tasks'
 import { rawDownloadUrl, rawUrl } from '@/api/modules/files'
 
 const viewer = useImageViewerStore()
+const tasks = useTaskStore()
 
 const scale = ref(1)
 const tx = ref(0)
@@ -91,7 +93,9 @@ onBeforeUnmount(() => {
 function download() {
   const cur = viewer.current
   if (!cur) return
-  location.href = cur.download ?? rawDownloadUrl(cur.path)
+  const url = cur.download ?? rawDownloadUrl(cur.path)
+  const name = cur.path.split('/').pop() || '图片'
+  void tasks.downloadRaw(cur.path, name, url)
 }
 </script>
 

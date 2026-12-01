@@ -51,6 +51,21 @@ export function removeTask(id: string): Promise<{ ok: boolean }> {
   return api(`/api/tasks/remove?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
+// ---- 下载任务(Phase 3) ----
+
+/**
+ * 文件夹 / 多选打包下载:服务端后台生成临时 zip(带进度 / 可取消),
+ * 完成后 meta.url 指向 /api/downloads/file?id=,由前端触发浏览器下载。
+ */
+export function createZipDownload(vpaths: string[], name: string): Promise<{ taskId: string }> {
+  return api('/api/downloads/zip', { method: 'POST', body: { vpaths, name } })
+}
+
+/** 单文件下载登记:委托浏览器原生传输,仅登记任务供可见性 / 历史 / 重试。 */
+export function createRawDownload(vpath: string, name: string): Promise<{ taskId: string }> {
+  return api('/api/downloads/raw', { method: 'POST', body: { vpath, name } })
+}
+
 // ---- SSE 增量解析(便于 Vitest 覆盖) ----
 
 export interface TaskStreamEvent {

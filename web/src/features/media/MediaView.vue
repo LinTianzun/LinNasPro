@@ -21,6 +21,7 @@ import {
 import { info as fileInfo, rawDownloadUrl, thumbUrl, type InfoResult } from '@/api/modules/files'
 import { dupScan, dupStatus, type DupStatus } from '@/api/modules/storage'
 import { useAppStore } from '@/stores/app'
+import { useTaskStore } from '@/stores/tasks'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import { fileKind, fmtSize, fmtTime } from '@/lib/format'
@@ -28,6 +29,7 @@ import { buildTimeline, fmtDuration, monthRange } from '@/lib/mediaTimeline'
 
 const router = useRouter()
 const app = useAppStore()
+const tasks = useTaskStore()
 const player = usePlayerStore()
 const viewer = useImageViewerStore()
 
@@ -331,7 +333,7 @@ const libName = (id: string) => app.libs.find((l) => l.id === id)?.name ?? id
 
 function download(h: { name: string; path: string }) {
   toast(`已开始下载:${h.name}`, 'info')
-  location.href = rawDownloadUrl(h.path)
+  void tasks.downloadRaw(h.path, h.name, rawDownloadUrl(h.path))
 }
 
 /** 父目录聚合:组头可折叠,收起时行末「+N 展开」磁贴。 */

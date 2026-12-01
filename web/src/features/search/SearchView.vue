@@ -12,6 +12,7 @@ import LnSelect from '@/components/ui/LnSelect.vue'
 import { search, searchContent, type ContentHit, type IndexHit, type SearchSort } from '@/api/modules/media'
 import { rawDownloadUrl, thumbUrl } from '@/api/modules/files'
 import { useAppStore } from '@/stores/app'
+import { useTaskStore } from '@/stores/tasks'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import { fileIcon, fileKind, fmtSize, fmtTime, type FileKind } from '@/lib/format'
@@ -27,6 +28,7 @@ import {
 } from '@/lib/searchView'
 
 const app = useAppStore()
+const tasks = useTaskStore()
 const player = usePlayerStore()
 const viewer = useImageViewerStore()
 const router = useRouter()
@@ -193,7 +195,7 @@ function renderSnippet(sn: { text: string; start: number; len: number }): { befo
 
 function downloadHit(h: IndexHit) {
   toast(`已开始下载:${h.name}`, 'info')
-  location.href = rawDownloadUrl(h.path)
+  void tasks.downloadRaw(h.path, h.name, rawDownloadUrl(h.path))
 }
 
 const libOptions = computed(() => [
