@@ -65,6 +65,8 @@ type Server struct {
 	// tasks 是统一任务中心(上传 / 下载 / 照片备份),DataDir/tasks.json 落盘,按账号隔离。
 	tasks     *taskManager
 	taskHooks map[TaskKind]func(*Task, string) bool
+	// downloads 管理打包下载任务的后台 zip 生成 + 临时文件目录(DataDir/transfers)。
+	downloads *downloadManager
 	// setup 记录首次启动向导是否已完成(DataDir/setup.json)。
 	setup *setupStore
 	// inbox 保存上传收集箱与待审核文件(DataDir/inbox.json + DataDir/inbox/)。
@@ -99,6 +101,7 @@ func NewServer(cfg *Config) *Server {
 		spaceEvents:    newSpaceBroker(),
 		tasks:          newTaskManager(cfg.DataDir),
 		taskHooks:      map[TaskKind]func(*Task, string) bool{},
+		downloads:      newDownloadManager(cfg.DataDir),
 		zipJobs:        newZipJobManager(),
 		vaultTasks:     newVaultTaskManager(cfg.DataDir),
 		vaultEncryptCh: make(chan struct{}, 1),
@@ -110,6 +113,7 @@ func NewServer(cfg *Config) *Server {
 	s.vaultRoot = resolveVaultDir(cfg)
 	// 统一任务中心:注册各 kind 的 pause/resume/cancel 副作用钩子。
 	registerUploadTaskHooks(s)
+	registerDownloadTaskHooks(s)
 
 	// /api 路由统一由 routes.go 的声明式表注册;Method 为空表示不限制方法。
 	api := http.NewServeMux()
@@ -328,7 +332,7 @@ var nonAdminReadPaths = map[string]bool{
 
 var nonAdminReadPrefixes = []string{
 	"/api/storage/", "/api/vault/", "/api/auth/", "/api/playback", "/api/trash/", "/api/collections",
-	"/api/space/", "/api/backup/", "/api/tasks/",
+	"/api/space/", "/api/backup/", "/api/tasks/", "/api/downloads/",
 }
 
 var nonAdminWritePaths = map[string]bool{
@@ -341,7 +345,7 @@ var nonAdminWritePaths = map[string]bool{
 
 var nonAdminWritePrefixes = []string{
 	"/api/upload/", "/api/vault/", "/api/trash/", "/api/storage/", "/api/auth/", "/api/playback", "/api/collections",
-	"/api/space/", "/api/backup/", "/api/tasks/",
+	"/api/space/", "/api/backup/", "/api/tasks/", "/api/downloads/",
 }
 
 func nonAdminAllowed(p, m string) bool {

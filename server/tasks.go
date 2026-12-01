@@ -318,6 +318,39 @@ func (m *taskManager) updateProgress(owner, id string, done int64) {
 	m.publish(owner, "update", id)
 }
 
+// setMeta 更新任务 meta(如 zip 完成后回填下载 url)并强制落盘广播。
+func (m *taskManager) setMeta(owner, id string, meta json.RawMessage) {
+	m.mu.Lock()
+	t, ok := m.tasks[id]
+	if !ok || t.Owner != owner {
+		m.mu.Unlock()
+		return
+	}
+	t.Meta = meta
+	t.UpdatedAt = time.Now().Unix()
+	m.saveLocked(true)
+	m.mu.Unlock()
+	m.publish(owner, "update", id)
+}
+
+// updateTotal 更新任务总字节数(zip 生成前置扫描后回填)。强制广播。
+func (m *taskManager) updateTotal(owner, id string, total int64) {
+	m.mu.Lock()
+	t, ok := m.tasks[id]
+	if !ok || t.Owner != owner {
+		m.mu.Unlock()
+		return
+	}
+	if total < 0 {
+		total = 0
+	}
+	t.TotalBytes = total
+	t.UpdatedAt = time.Now().Unix()
+	m.saveLocked(true)
+	m.mu.Unlock()
+	m.publish(owner, "update", id)
+}
+
 // updateSpeed 更新瞬时速率(不写盘,仅广播给前端展示)。
 func (m *taskManager) updateSpeed(owner, id string, bps int64) {
 	m.mu.Lock()

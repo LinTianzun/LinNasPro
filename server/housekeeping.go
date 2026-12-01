@@ -57,6 +57,10 @@ func (s *Server) runHousekeeping() {
 			log.Printf("清理过期上传收集箱: %d 个", n)
 		}
 	}
+	// 清理超过 24h 的打包下载临时 zip(transfers/)。
+	if n := s.cleanupTransfers(24 * time.Hour); n > 0 {
+		log.Printf("清理过期打包下载临时文件: %d 个", n)
+	}
 	// 清理对话空间孤立附件;设置保留期时即使尚未访问会话也打开数据库执行过期清理。
 	sp := s.space
 	if s.cfg.SpaceRetentionDays > 0 {

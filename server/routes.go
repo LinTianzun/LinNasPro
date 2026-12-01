@@ -132,6 +132,12 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/tasks/cancel", accessUser, (*Server).handleTaskCancel},
 	{http.MethodDelete, "/api/tasks/remove", accessUser, (*Server).handleTaskRemove},
 
+	// 下载任务(Phase 3):zip 打包后台生成 + Range 下发;单文件登记。
+	// 控制类用字面量路径 + ?id=(与任务中心同风格),过三端契约护栏。
+	{http.MethodPost, "/api/downloads/zip", accessUser, (*Server).handleDownloadZip},
+	{http.MethodPost, "/api/downloads/raw", accessUser, (*Server).handleDownloadRaw},
+	{http.MethodGet, "/api/downloads/file", accessUser, (*Server).handleDownloadFile},
+
 	// 目录选择器 / 编辑存储库 / 文件移动复制
 	// fs/dirs 会读取服务器任意绝对路径的目录结构,仅用于管理员的「添加/编辑存储库」,
 	// 因此只允许 admin;普通用户浏览文件走 /api/ls(受存储库根目录限制)。
