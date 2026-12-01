@@ -1,9 +1,6 @@
 /* ============================================================
-   LinNasPro Web 设计 token —— 与 Android 端 DESIGN.md 同源
-   色值逐字取自 android/app/src/main/res/values/colors.xml 六主题:
-   深色:blue 墨蓝 / green 墨绿 / amber 琥珀
-   浅色:celadon 青瓷 / cloud 云白 / sand 暖沙
-   语义层(跨主题不变):
+   LinNasPro Web 设计 token —— 由 scripts/gen-tokens.mjs 从 design/tokens.json 生成,勿手改。
+   与 Android 端 DESIGN.md / colors.xml 同源;语义层(跨主题不变):
    ink=页面底色 surface=卡片底 surface-high=次级表面 outline=描边/分隔
    text=主文本 text-dim=辅助文本 primary=强调色 on-primary=强调色上的文字
    ============================================================ */
@@ -89,6 +86,7 @@
   --sp-8: 26px;
 }
 
+/* ---- 界面尺寸档位:设置里的「大小」切换,只影响排版与控件,不影响主题 ---- */
 [data-ui-size='large'] {
   --fs-2xl: 28px;
   --fs-xl: 23px;
@@ -107,7 +105,7 @@
   --page-max: 1440px;
 }
 
-/* ---- 主题 2:墨绿 ---- */
+/* ---- 主题 2:墨绿(深色) ---- */
 [data-theme='green'] {
   --l-ink: #06100C;
   --l-surface: #0E1A15;
@@ -122,7 +120,7 @@
   color-scheme: dark;
 }
 
-/* ---- 主题 3:琥珀 ---- */
+/* ---- 主题 3:琥珀(深色) ---- */
 [data-theme='amber'] {
   --l-ink: #100D08;
   --l-surface: #1A150E;
@@ -231,7 +229,7 @@
   color-scheme: light;
 }
 
-/* ---- 主题 10:桃粉(浅色,新增;原鼠尾草与青瓷过近,替换为明显偏粉的浅色) ---- */
+/* ---- 主题 10:桃粉(浅色,新增) ---- */
 [data-theme='blush'] {
   --l-ink: #FAF1F3;
   --l-surface: #FFFFFF;

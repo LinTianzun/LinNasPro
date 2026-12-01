@@ -1,24 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 本文件由 scripts/gen-tokens.mjs 从 design/tokens.json 生成,勿手改。 -->
+
     <!-- 语义色(跨主题不变) -->
     <color name="mint">#79E2B6</color>
     <color name="amber">#F2C879</color>
     <color name="danger">#FF7A7A</color>
     <color name="danger_light">#C62828</color>
     <color name="mint_light">#1B7D5A</color>
-    <color name="text_dim">#98A2B3</color>
-    <color name="text">#E9EDF5</color>
-    <color name="primary">#6EA8FE</color>
-    <color name="on_primary">#071021</color>
     <color name="ink">#0B0D11</color>
     <color name="surface">#14181F</color>
     <color name="surface_high">#1C222C</color>
     <color name="outline">#2A323E</color>
+    <color name="text">#E9EDF5</color>
+    <color name="text_dim">#98A2B3</color>
+    <color name="primary">#6EA8FE</color>
+    <color name="on_primary">#071021</color>
+
     <!-- 应用图标专用色:与上游 LinNAS 的蓝色系区分,见 docs/COEXISTENCE.md §6 -->
     <color name="ic_bg">#0B1220</color>
     <color name="ic_accent">#F5A524</color>
 
-    <!-- 主题 1:墨蓝 -->
+    <!-- 主题 1:墨蓝(深色) -->
     <color name="t_blue_ink">#0B0D11</color>
     <color name="t_blue_surface">#14181F</color>
     <color name="t_blue_surface_high">#1C222C</color>
@@ -27,8 +30,10 @@
     <color name="t_blue_text_dim">#98A2B3</color>
     <color name="t_blue_primary">#6EA8FE</color>
     <color name="t_blue_on_primary">#071021</color>
+    <color name="t_blue_danger">#FF7A7A</color>
+    <color name="t_blue_success">#79E2B6</color>
 
-    <!-- 主题 2:墨绿 -->
+    <!-- 主题 2:墨绿(深色) -->
     <color name="t_green_ink">#06100C</color>
     <color name="t_green_surface">#0E1A15</color>
     <color name="t_green_surface_high">#15241D</color>
@@ -37,8 +42,10 @@
     <color name="t_green_text_dim">#8FA79A</color>
     <color name="t_green_primary">#59D3A6</color>
     <color name="t_green_on_primary">#04140D</color>
+    <color name="t_green_danger">#FF7A7A</color>
+    <color name="t_green_success">#79E2B6</color>
 
-    <!-- 主题 3:琥珀 -->
+    <!-- 主题 3:琥珀(深色) -->
     <color name="t_amber_ink">#100D08</color>
     <color name="t_amber_surface">#1A150E</color>
     <color name="t_amber_surface_high">#241D13</color>
@@ -47,8 +54,10 @@
     <color name="t_amber_text_dim">#B3A491</color>
     <color name="t_amber_primary">#E7B368</color>
     <color name="t_amber_on_primary">#1A1206</color>
+    <color name="t_amber_danger">#FF7A7A</color>
+    <color name="t_amber_success">#79E2B6</color>
 
-    <!-- 主题 4:青瓷(浅绿灰,v1.8.4 由「月白」改版——月白与云白过近,换成明显偏青的浅色) -->
+    <!-- 主题 4:青瓷(浅色) -->
     <color name="t_mono_ink">#E8F1ED</color>
     <color name="t_mono_surface">#FFFFFF</color>
     <color name="t_mono_surface_high">#D9E8E1</color>
@@ -57,26 +66,32 @@
     <color name="t_mono_text_dim">#4C615A</color>
     <color name="t_mono_primary">#2E7D6B</color>
     <color name="t_mono_on_primary">#FFFFFF</color>
+    <color name="t_mono_danger">#C62828</color>
+    <color name="t_mono_success">#1B7D5A</color>
 
     <!-- 主题 5:云白(浅色) -->
     <color name="t_light_ink">#F4F6FA</color>
     <color name="t_light_surface">#FFFFFF</color>
     <color name="t_light_surface_high">#ECEFF5</color>
-    <color name="t_light_outline">#CDD6E3</color>
+    <color name="t_light_outline">#DCE1EA</color>
     <color name="t_light_text">#12161C</color>
     <color name="t_light_text_dim">#5A6472</color>
     <color name="t_light_primary">#285BC8</color>
     <color name="t_light_on_primary">#FFFFFF</color>
+    <color name="t_light_danger">#C62828</color>
+    <color name="t_light_success">#1B7D5A</color>
 
     <!-- 主题 6:暖沙(浅色) -->
     <color name="t_warm_ink">#FAF6F1</color>
     <color name="t_warm_surface">#FFFFFF</color>
     <color name="t_warm_surface_high">#F1EADF</color>
-    <color name="t_warm_outline">#D8C8B4</color>
+    <color name="t_warm_outline">#E3D8C8</color>
     <color name="t_warm_text">#1B1712</color>
     <color name="t_warm_text_dim">#6B6157</color>
     <color name="t_warm_primary">#A0521B</color>
     <color name="t_warm_on_primary">#FFFFFF</color>
+    <color name="t_warm_danger">#C62828</color>
+    <color name="t_warm_success">#1B7D5A</color>
 
     <!-- 主题 7:玫紫(深色,新增) -->
     <color name="t_rose_ink">#120B14</color>
@@ -87,6 +102,8 @@
     <color name="t_rose_text_dim">#A791B0</color>
     <color name="t_rose_primary">#C08BD9</color>
     <color name="t_rose_on_primary">#160A1E</color>
+    <color name="t_rose_danger">#FF7A7A</color>
+    <color name="t_rose_success">#79E2B6</color>
 
     <!-- 主题 8:深湖(深色,新增) -->
     <color name="t_teal_ink">#07131A</color>
@@ -97,18 +114,22 @@
     <color name="t_teal_text_dim">#8AA9B2</color>
     <color name="t_teal_primary">#4FB8C9</color>
     <color name="t_teal_on_primary">#051219</color>
+    <color name="t_teal_danger">#FF7A7A</color>
+    <color name="t_teal_success">#79E2B6</color>
 
     <!-- 主题 9:丁香(浅色,新增) -->
     <color name="t_lilac_ink">#F5F4FA</color>
     <color name="t_lilac_surface">#FFFFFF</color>
     <color name="t_lilac_surface_high">#ECEAF6</color>
-    <color name="t_lilac_outline">#C8C4E0</color>
+    <color name="t_lilac_outline">#D8D5EC</color>
     <color name="t_lilac_text">#1A1626</color>
     <color name="t_lilac_text_dim">#605C74</color>
     <color name="t_lilac_primary">#6C5CE7</color>
     <color name="t_lilac_on_primary">#FFFFFF</color>
+    <color name="t_lilac_danger">#C62828</color>
+    <color name="t_lilac_success">#1B7D5A</color>
 
-    <!-- 主题 10:桃粉(浅色,新增;原鼠尾草与青瓷过近,替换为明显偏粉的浅色) -->
+    <!-- 主题 10:桃粉(浅色,新增) -->
     <color name="t_blush_ink">#FAF1F3</color>
     <color name="t_blush_surface">#FFFFFF</color>
     <color name="t_blush_surface_high">#F5E2E7</color>
@@ -117,6 +138,8 @@
     <color name="t_blush_text_dim">#6E5A5F</color>
     <color name="t_blush_primary">#C25E75</color>
     <color name="t_blush_on_primary">#FFFFFF</color>
+    <color name="t_blush_danger">#C62828</color>
+    <color name="t_blush_success">#1B7D5A</color>
 
     <!-- 主题预览色块(设置页主题选择器) -->
     <color name="sw_blue">#0B0D11</color>

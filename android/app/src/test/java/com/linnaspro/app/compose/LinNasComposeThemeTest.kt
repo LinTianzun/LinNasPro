@@ -6,8 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 六主题显式映射单测(Phase B):逐字校验 colors.xml / DESIGN.md 的语义色值与深浅划分,
- * 保证 Compose 色板与 XML 主题不漂移。纯 JVM,不依赖 Android Context。
+ * 十主题显式映射单测(Phase B):逐字校验 design/tokens.json / colors.xml / tokens.css
+ * 的语义色值与深浅划分,保证 Compose 色板与 XML / Web 主题不漂移。纯 JVM,不依赖 Android Context。
+ * 本测试与 scripts/gen-tokens.mjs 同源:三端产物均由 design/tokens.json 生成,CI 校验一致性。
  */
 class LinNasComposeThemeTest {
 
@@ -15,10 +16,10 @@ class LinNasComposeThemeTest {
         assertEquals(expected, with(LinNasComposeTheme) { actual.hex() })
 
     @Test
-    fun `六主题齐全且顺序与ThemeStore一致`() {
-        assertEquals(6, LinNasComposeTheme.themes.size)
+    fun `十主题齐全且key唯一`() {
+        assertEquals(10, LinNasComposeTheme.themes.size)
         assertEquals(
-            listOf("blue", "green", "amber", "light", "mono", "warm"),
+            listOf("blue", "green", "amber", "rose", "teal", "light", "mono", "warm", "lilac", "blush"),
             LinNasComposeTheme.keys,
         )
         LinNasComposeTheme.keys.forEach { assertTrue(LinNasComposeTheme.themes.containsKey(it)) }
@@ -79,6 +80,50 @@ class LinNasComposeThemeTest {
         assertHex("#FFFAF6F1", c.ink)
         assertHex("#FFA0521B", c.primary)
         assertFalse(c.isDark)
+    }
+
+    @Test
+    fun `新增四主题_玫紫深湖丁香桃粉色值`() {
+        // 玫紫(深色)
+        val rose = LinNasComposeTheme.of("rose")
+        assertHex("#FF120B14", rose.ink)
+        assertHex("#FFC08BD9", rose.primary)
+        assertHex("#FFFF7A7A", rose.danger)
+        assertTrue(rose.isDark)
+        // 深湖(深色)
+        val teal = LinNasComposeTheme.of("teal")
+        assertHex("#FF07131A", teal.ink)
+        assertHex("#FF4FB8C9", teal.primary)
+        assertTrue(teal.isDark)
+        // 丁香(浅色)
+        val lilac = LinNasComposeTheme.of("lilac")
+        assertHex("#FFF5F4FA", lilac.ink)
+        assertHex("#FF6C5CE7", lilac.primary)
+        assertHex("#FFC62828", lilac.danger)
+        assertFalse(lilac.isDark)
+        // 桃粉(浅色)
+        val blush = LinNasComposeTheme.of("blush")
+        assertHex("#FFFAF1F3", blush.ink)
+        assertHex("#FFC25E75", blush.primary)
+        assertFalse(blush.isDark)
+    }
+
+    @Test
+    fun `深浅主题danger变体_深色FF7A7A浅色C62828`() {
+        // 消除「深/浅→danger 变体」隐式约定:深色主题 danger=#FF7A7A,浅色=#C62828。
+        LinNasComposeTheme.keys.forEach { key ->
+            val expected = if (LinNasComposeTheme.darkKeys.contains(key)) "#FFFF7A7A" else "#FFC62828"
+            assertEquals("主题 $key danger", expected, with(LinNasComposeTheme) { LinNasComposeTheme.of(key).danger.hex() })
+        }
+    }
+
+    @Test
+    fun `云白暖沙丁香outline三端对齐`() {
+        // 历史漂移已收敛:这三处 outline 曾在 colors.xml / tokens.css / Compose 不一致,
+        // 现统一由 design/tokens.json 单一来源生成。
+        assertHex("#FFDCE1EA", LinNasComposeTheme.of("light").outline) // 云白
+        assertHex("#FFE3D8C8", LinNasComposeTheme.of("warm").outline) // 暖沙
+        assertHex("#FFD8D5EC", LinNasComposeTheme.of("lilac").outline) // 丁香
     }
 
     @Test

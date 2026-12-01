@@ -136,11 +136,11 @@
 
 **建议**：用 OpenAPI / JSON Schema 作为契约源，生成 TS 与 Kotlin DTO（或至少生成类型 + 契约测试）；为 Range 206、分块上传 409 偏移对齐、续播阈值、分享次数耗尽等建立三端共享测试向量；CI 增加 schema 校验，避免服务端字段变更后一端悄悄失效。
 
-### C2｜设计令牌单一来源
+### C2｜设计令牌单一来源【✅ 已完成 2026-12-01】
 
-**现状**：`web/src/styles/tokens.css` 色值手工取自 `android/.../colors.xml`；Android Phase B 的 `compose/LinNasColors.kt` 又手工映射一遍。
+**现状**：~~`web/src/styles/tokens.css` 色值手工取自 `android/.../colors.xml`；Android Phase B 的 `compose/LinNasColors.kt` 又手工映射一遍~~ → 已收敛为单一来源 [design/tokens.json](../design/tokens.json)。收敛前三端已实际漂移:云白/暖沙/丁香 outline 三处 hex 在 colors.xml / tokens.css / Compose 不一致,且 Compose 只有 6 套主题(落后于 XML/CSS 的 10 套)。
 
-**建议**：维护 `design/tokens.json` 作为唯一来源，生成 `colors.xml`、`tokens.css`、Compose 色板与 DESIGN.md 表格；CI 校验生成物无漂移。
+**已落地**：`design/tokens.json` 是唯一来源(10 主题 × 10 语义色 + 语义默认色 + Android 专属图标/遮罩 + Web 静态 token),`scripts/gen-tokens.mjs` 生成 `colors.xml` / `tokens.css` / `compose/LinNasComposeTheme.kt` 三端产物。CI 新增 `design-tokens` job(生成器 + `git diff --exit-code`)挡漂移;`LinNasComposeThemeTest` 断言 10 主题色值/深浅/danger 变体/三处 outline 对齐。改色值一律改 tokens.json 后重跑生成器,勿手改产物。
 
 ### T1｜测试金字塔与 CI 质量门
 

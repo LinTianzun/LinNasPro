@@ -71,6 +71,23 @@ jobs:
         working-directory: server
         run: go test -race ./...
 
+  design-tokens:
+    name: Design tokens (single source)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Regenerate tokens from design/tokens.json
+        run: node scripts/gen-tokens.mjs
+      - name: Fail if generated artifacts drifted
+        run: |
+          git diff --exit-code -- android/app/src/main/res/values/colors.xml \
+                                   web/src/styles/tokens.css \
+                                   android/app/src/main/java/com/linnaspro/app/compose/LinNasComposeTheme.kt \
+            || { echo "::error::设计令牌产物与 design/tokens.json 不一致 —— 运行 node scripts/gen-tokens.mjs 后提交"; exit 1; }
+
   web-build:
     runs-on: ubuntu-latest
     steps:
