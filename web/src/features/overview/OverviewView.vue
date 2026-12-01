@@ -178,7 +178,7 @@ const systemMemHeap = computed(() => fmtSize(data.value?.system?.memHeapSys ?? 0
   <div class="ov">
     <div class="ov__head">
       <h1 class="ov__title">总览</h1>
-      <LnBtn variant="tonal" size="sm" icon="refresh" :loading="loading" @click="() => { load(); loadExtras() }">刷新</LnBtn>
+      <LnBtn variant="tonal" size="sm" icon="refresh" :loading="loading" aria-label="刷新总览" @click="() => { load(); loadExtras() }" />
     </div>
 
     <LnSpinner v-if="loading && !data" class="ov__loading" />
@@ -268,6 +268,18 @@ const systemMemHeap = computed(() => fmtSize(data.value?.system?.memHeapSys ?? 0
               </div>
             </div>
           </div>
+          <!-- 系统运行时 6 宫格 -->
+          <div class="ov__runtime" v-if="data.system">
+            <h3 class="ov__card-title ov__card-title--sub"><LnIcon name="activity" :size="15" />系统运行时</h3>
+            <div class="ov__rt-grid">
+              <div class="ov__rt-item"><span class="ov__rt-num">{{ data.system.numCpu }}</span><span class="ov__rt-label">CPU 核</span></div>
+              <div class="ov__rt-item"><span class="ov__rt-num">{{ data.system.goroutine }}</span><span class="ov__rt-label">Goroutine</span></div>
+              <div class="ov__rt-item"><span class="ov__rt-num">{{ systemMemAlloc }}</span><span class="ov__rt-label">堆已用</span></div>
+              <div class="ov__rt-item"><span class="ov__rt-num">{{ systemMemHeap }}</span><span class="ov__rt-label">堆申请</span></div>
+              <div class="ov__rt-item"><span class="ov__rt-num">{{ systemUptime }}</span><span class="ov__rt-label">运行时长</span></div>
+              <div class="ov__rt-item"><span class="ov__rt-num">{{ data.uploads?.active ?? 0 }}</span><span class="ov__rt-label">活跃上传</span></div>
+            </div>
+          </div>
         </LnCard>
 
         <!-- 媒体统计 + 系统信息(span 5) -->
@@ -295,7 +307,7 @@ const systemMemHeap = computed(() => fmtSize(data.value?.system?.memHeapSys ?? 0
           <div class="ov__spark" v-html="trendSvg" />
         </LnCard>
 
-        <!-- 磁盘健康 + 系统运行时(span 5) -->
+        <!-- 磁盘健康(span 5) -->
         <LnCard class="ov__card ov__card--5">
           <h3 class="ov__card-title"><LnIcon name="drive" :size="15" />磁盘健康</h3>
           <div class="ov__disks">
@@ -306,17 +318,6 @@ const systemMemHeap = computed(() => fmtSize(data.value?.system?.memHeapSys ?? 0
               <span class="ov__disk-use">可用 {{ fmtSize(d.freeGB * 1024 ** 3) }}</span>
             </div>
             <p v-if="!health || health.disks.length === 0" class="ov__empty">{{ health?.note || '暂无磁盘健康数据' }}</p>
-          </div>
-          <div class="ov__runtime" v-if="data.system">
-            <h3 class="ov__card-title ov__card-title--sub"><LnIcon name="activity" :size="15" />系统运行时</h3>
-            <div class="ov__rt-grid">
-              <div class="ov__rt-item"><span class="ov__rt-num">{{ data.system.numCpu }}</span><span class="ov__rt-label">CPU 核</span></div>
-              <div class="ov__rt-item"><span class="ov__rt-num">{{ data.system.goroutine }}</span><span class="ov__rt-label">Goroutine</span></div>
-              <div class="ov__rt-item"><span class="ov__rt-num">{{ systemMemAlloc }}</span><span class="ov__rt-label">堆已用</span></div>
-              <div class="ov__rt-item"><span class="ov__rt-num">{{ systemMemHeap }}</span><span class="ov__rt-label">堆申请</span></div>
-              <div class="ov__rt-item"><span class="ov__rt-num">{{ systemUptime }}</span><span class="ov__rt-label">运行时长</span></div>
-              <div class="ov__rt-item"><span class="ov__rt-num">{{ data.uploads?.active ?? 0 }}</span><span class="ov__rt-label">活跃上传</span></div>
-            </div>
           </div>
         </LnCard>
 
