@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// 统一任务中心面板(右下角):上传 / 下载 / 照片备份统一管理,支持暂停 / 恢复 / 重试 / 取消 / 移除。
-// 状态真源在服务端,这里只渲染 tasks store 并转发控制操作。
-// TODO(Phase 2):上传迁入服务端任务后,移除 UploadPanel,本球落回 bottom: var(--sp-4)。
+// 统一任务中心面板(右下角唯一入口):上传 / 下载 / 照片备份统一管理,
+// 支持暂停 / 恢复 / 重试 / 取消 / 移除。状态真源在服务端,这里只渲染 tasks store
+// 并转发控制操作;上传的执行协程在本地引擎里,由 tasks store 通过
+// setLocalTaskDriver 桥接驱动(见 stores/upload.ts)。
 import { computed } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import { fmtSize } from '@/lib/format'
@@ -73,7 +74,7 @@ const visibleCount = computed(() => store.filtered.length)
 
 <template>
   <Teleport to="body">
-    <!-- 悬浮球:Phase 1 暂叠在 UploadPanel 球上方,Phase 2 合并后落回右下角 -->
+    <!-- 悬浮球:统一任务中心唯一入口(上传 / 下载 / 备份) -->
     <button v-if="!store.panelOpen" class="tcfab" type="button" title="任务中心" @click="store.togglePanel()">
       <LnIcon name="list" :size="20" />
       <span v-if="store.errorCount > 0" class="tcfab__badge tcfab__badge--err">{{ store.errorCount }}</span>
@@ -118,7 +119,7 @@ const visibleCount = computed(() => store.filtered.length)
         </nav>
 
         <div class="tcpanel__list">
-          <p v-if="visibleCount === 0" class="tcpanel__empty">暂无任务</p>
+          <p v-if="visibleCount === 0" class="tcpanel__empty">暂无任务,把文件拖到页面里即可上传</p>
           <div v-for="t in store.filtered" :key="t.id" class="tctask">
             <div class="tctask__row">
               <LnIcon :name="KIND_ICON[t.kind] || 'list'" :size="14" class="tctask__kind" />
@@ -151,7 +152,7 @@ const visibleCount = computed(() => store.filtered.length)
 .tcfab {
   position: fixed;
   right: var(--sp-4);
-  bottom: calc(var(--sp-4) + 68px);
+  bottom: var(--sp-4);
   z-index: 610;
   width: 52px;
   height: 52px;
@@ -193,7 +194,7 @@ const visibleCount = computed(() => store.filtered.length)
 .tcpanel {
   position: fixed;
   right: var(--sp-4);
-  bottom: calc(var(--sp-4) + 68px);
+  bottom: var(--sp-4);
   z-index: 610;
   width: min(380px, 94vw);
   max-height: min(460px, 64vh);

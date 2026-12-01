@@ -19,6 +19,18 @@ import {
 
 export type TaskFilter = 'all' | TaskKind
 
+/**
+ * 本地上传执行器桥:上传的并发/分块/重试跑在浏览器内存的 UploadEngine 里,
+ * 服务端任务状态变了,本地协程也必须跟着起停,否则「服务端已恢复」而本端 pump 停着。
+ * 由 stores/upload.ts 注册(单向依赖 upload → tasks,避免循环 import)。
+ */
+export type LocalTaskAction = 'pause' | 'resume' | 'cancel'
+let localTaskDriver: ((taskId: string, action: LocalTaskAction) => void) | null = null
+
+export function setLocalTaskDriver(fn: (taskId: string, action: LocalTaskAction) => void): void {
+  localTaskDriver = fn
+}
+
 export const useTaskStore = defineStore('tasks', () => {
   const tasks = ref<Task[]>([])
   const panelOpen = ref(false)
@@ -63,14 +75,23 @@ export const useTaskStore = defineStore('tasks', () => {
     }
   }
 
-  function pause(id: string) {
-    return withReload(() => pauseTask(id))
+  // 上传任务的执行器在本浏览器内存里:服务端状态变了,本地协程也得跟着起停,
+  // 否则「服务端已恢复」而本端 pump 停着,任务永远不动。
+  function driveLocalUploader(taskId: string, action: LocalTaskAction) {
+    localTaskDriver?.(taskId, action)
   }
-  function resume(id: string) {
-    return withReload(() => resumeTask(id))
+
+  async function pause(id: string) {
+    await withReload(() => pauseTask(id))
+    driveLocalUploader(id, 'pause')
   }
-  function cancel(id: string) {
-    return withReload(() => cancelTask(id))
+  async function resume(id: string) {
+    await withReload(() => resumeTask(id))
+    driveLocalUploader(id, 'resume')
+  }
+  async function cancel(id: string) {
+    await withReload(() => cancelTask(id))
+    driveLocalUploader(id, 'cancel')
   }
   function remove(id: string) {
     return withReload(() => removeTask(id))

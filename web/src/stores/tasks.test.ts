@@ -3,7 +3,7 @@
 // 只验证 store 自身的编排逻辑(不真发网络请求)。
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useTaskStore } from './tasks'
+import { setLocalTaskDriver, useTaskStore } from './tasks'
 import type { Task, TaskState } from '@/api/modules/tasks'
 
 // mock 掉 API 模块:openTaskStream 返回一个永不 resolve 的 promise,
@@ -188,5 +188,40 @@ describe('tasks store SSE 生命周期', () => {
     store.start()
     await vi.waitFor(() => expect(openTaskStream).toHaveBeenCalled())
     store.stopStream()
+  })
+})
+
+describe('tasks store 驱动本地上传执行器', () => {
+  it('pause/resume/cancel 会按 taskId 驱动本地协程(桥接),动作与状态一致', async () => {
+    currentTasks = [mkTask('u1', 'upload', 'running')]
+    const store = useTaskStore()
+    await store.load()
+
+    const calls: Array<[string, string]> = []
+    setLocalTaskDriver((id, action) => calls.push([id, action]))
+
+    await store.pause('u1')
+    await store.resume('u1')
+    await store.cancel('u1')
+
+    expect(calls).toEqual([
+      ['u1', 'pause'],
+      ['u1', 'resume'],
+      ['u1', 'cancel'],
+    ])
+    // 桥接不重复调服务端接口:每次操作只调一次对应 API
+    expect(pauseTask).toHaveBeenCalledTimes(1)
+    expect(resumeTask).toHaveBeenCalledTimes(1)
+    expect(cancelTask).toHaveBeenCalledTimes(1)
+
+    setLocalTaskDriver(() => {})
+  })
+
+  it('未注册桥接时控制操作不抛异常(仅服务端状态)', async () => {
+    currentTasks = [mkTask('u2', 'upload', 'running')]
+    const store = useTaskStore()
+    await store.load()
+    setLocalTaskDriver(() => {})
+    await expect(store.pause('u2')).resolves.toBeUndefined()
   })
 })

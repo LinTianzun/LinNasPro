@@ -9,6 +9,8 @@ export type UploadStatus = 'pending' | 'uploading' | 'paused' | 'done' | 'error'
 
 export interface UploadTaskView {
   id: string
+  /** 服务端统一任务中心里的任务 ID(init 后才有);为空表示还没注册。 */
+  taskId?: string
   name: string
   dir: string
   size: number
@@ -93,8 +95,18 @@ export class UploadEngine {
   }
 
   snapshot(): UploadTaskView[] {
-    return Array.from(this.tasks.values()).map((t) => ({
+    return Array.from(this.tasks.values()).map((t) => this.view(t))
+  }
+
+  get(id: string): UploadTaskView | undefined {
+    const t = this.tasks.get(id)
+    return t ? this.view(t) : undefined
+  }
+
+  private view(t: InternalTask): UploadTaskView {
+    return {
       id: t.id,
+      taskId: t.taskId,
       name: t.name,
       dir: t.dir,
       size: t.size,
@@ -102,46 +114,73 @@ export class UploadEngine {
       status: t.status,
       speed: t.speed,
       error: t.error,
-    }))
+    }
   }
 
-  get(id: string): UploadTaskView | undefined {
-    const t = this.tasks.get(id)
-    return t ? { id: t.id, name: t.name, dir: t.dir, size: t.size, received: t.received, status: t.status, speed: t.speed, error: t.error } : undefined
+  // ---- 按服务端任务 ID 驱动的本地操作(统一任务中心调用) ----
+  // mirror=false:调用方已经直接调过服务端接口,无需重复镜像。
+
+  /** 找本地引擎里绑定了该服务端任务 ID 的任务。 */
+  private byTaskId(taskId: string): InternalTask | undefined {
+    for (const t of this.tasks.values()) {
+      if (t.taskId === taskId) return t
+    }
+    return undefined
   }
 
-  pause(id: string): void {
+  pauseByTaskId(taskId: string, mirror = false): boolean {
+    const t = this.byTaskId(taskId)
+    if (!t) return false
+    this.pause(t.id, mirror)
+    return true
+  }
+
+  resumeByTaskId(taskId: string, mirror = false): boolean {
+    const t = this.byTaskId(taskId)
+    if (!t) return false
+    this.resume(t.id, mirror)
+    return true
+  }
+
+  cancelByTaskId(taskId: string, mirror = false): boolean {
+    const t = this.byTaskId(taskId)
+    if (!t) return false
+    this.cancel(t.id, mirror)
+    return true
+  }
+
+  pause(id: string, mirror = true): void {
     const t = this.tasks.get(id)
     if (!t || (t.status !== 'pending' && t.status !== 'uploading')) return
     t.abort?.abort()
     t.status = 'paused'
     t.speed = 0
     // 同步到服务端任务中心(置位 session.Paused),让其他设备看到 paused。
-    if (t.taskId) void pauseTask(t.taskId).catch(() => {})
+    if (mirror && t.taskId) void pauseTask(t.taskId).catch(() => {})
     this.notify()
     void this.pump()
   }
 
-  resume(id: string): void {
+  resume(id: string, mirror = true): void {
     const t = this.tasks.get(id)
     if (!t || t.status !== 'paused' && t.status !== 'error') return
     t.status = 'pending'
     t.error = undefined
     t.retries = 0
     // 清除服务端 Paused 门控,否则下一块会被 409 upload_paused 挡回。
-    if (t.taskId) void resumeTask(t.taskId).catch(() => {})
+    if (mirror && t.taskId) void resumeTask(t.taskId).catch(() => {})
     this.notify()
     void this.pump()
   }
 
-  cancel(id: string): void {
+  cancel(id: string, mirror = true): void {
     const t = this.tasks.get(id)
     if (!t || t.status === 'done' || t.status === 'canceled') return
     t.abort?.abort()
     t.status = 'canceled'
     t.speed = 0
     // 服务端清理 .part(abort handler 会把任务置 canceled,中心随之更新)
-    if (t.uploadId) void up.uploadAbort(t.uploadId).catch(() => {})
+    if (mirror && t.uploadId) void up.uploadAbort(t.uploadId).catch(() => {})
     this.notify()
     void this.pump()
   }

@@ -4,7 +4,6 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import TopBar from './TopBar.vue'
 import SideNav from './SideNav.vue'
 import LockOverlay from './LockOverlay.vue'
-import UploadPanel from '@/components/upload/UploadPanel.vue'
 import TaskCenter from '@/components/taskcenter/TaskCenter.vue'
 import { useTaskStore } from '@/stores/tasks'
 import PlayerModal from '@/features/player/PlayerModal.vue'
@@ -95,7 +94,6 @@ onBeforeUnmount(() => {
     </div>
 
     <LockOverlay v-if="auth.locked" />
-    <UploadPanel />
     <TaskCenter />
     <PlayerModal />
     <MiniPlayer />
