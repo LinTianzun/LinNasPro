@@ -2,7 +2,11 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-01）：Windows 服务端 **1.15.7**；Android 客户端 **1.8.44**（`versionCode` 53）；Web 管理端 **1.8.5**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-01）：Windows 服务端 **1.16.2**；Android 客户端 **1.8.45**（`versionCode` 54）；Web 管理端 **1.8.7**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-01，存储空间长期未访问 + 目录两级下钻 M55）**：`GET /api/storage/large` 新增 `olderThanDays`（索引无访问时间，以修改时间近似），概览新增「长期未访问」卡片，带图片/视频缩略图，超过一年未修改的文件按时间倒序展示并可「查看全部」跳大文件；「建议操作」新增对应条目。`GET /api/storage/breakdown` 新增 `path` 参数，空间构成可在页面内展开顶层目录的子目录（第二级），子级按父目录体积计算占比，目录行仍可点击直达浏览页。服务端 1.16.2 / Web 1.8.7，Android 不变（1.8.45 / 54）。
+
+> **已完成（2026-12-01，存储空间「空间构成」下钻 M54）**：新增 `GET /api/storage/breakdown?group=dir|kind&lib=&limit=`，按顶层目录或文件类型聚合索引体积（库根散文件归入「根目录文件」，多库时带库名前缀），返回体积降序 Top N 与分组总数；Web 存储空间概览的「空间构成」卡片支持「按目录 / 按类型」切换，显示体积与占比，点击目录直达文件浏览对应路径、点击类型沿用大文件筛选。服务端 1.16.1 / Web 1.8.6，Android 不变（1.8.45 / 54）。
 
 > **已完成（2026-12-01，默认管理员强制改密 M53）**：服务端对 `MustChangePassword`（仅默认 admin/admin 会设置）在改密前只放行查询会话、退出登录、修改自己的密码，其余接口返回 `403 password_change_required`；改密成功即解除。Web 设置向导页也会先弹改密；Android 1.8.44 在登录 / 会话校验 / 收到该 403 时弹强制改密弹层，改密后自动继续。普通账号、已改密账号与全局口令模式不受影响，不修改任何账号密码或标记。服务端 1.15.7 / Android 1.8.44（versionCode 53）。
 

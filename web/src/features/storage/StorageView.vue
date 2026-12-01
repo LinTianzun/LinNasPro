@@ -15,7 +15,7 @@ import LnSelect from '@/components/ui/LnSelect.vue'
 import LnMenu from '@/components/ui/LnMenu.vue'
 import LnPagination from '@/components/ui/LnPagination.vue'
 import DirPickModal from '@/features/browse/DirPickModal.vue'
-import { rawDownloadUrl } from '@/api/modules/files'
+import { rawDownloadUrl, thumbUrl } from '@/api/modules/files'
 import { addLib as apiAddLib, updateLib as apiUpdateLib, removeLib as apiRemoveLib } from '@/api/modules/system'
 import { useAppStore } from '@/stores/app'
 import { toast } from '@/stores/toast'
@@ -48,6 +48,7 @@ interface Prefs {
   largeKind: string
   largeSort: 'size' | 'time' | 'name'
   largeOrder: 'asc' | 'desc'
+  largeOlderDays: number
   dupMinMB: number
   dupExclude: string
 }
@@ -69,10 +70,11 @@ const largeSort = ref<'size' | 'time' | 'name'>(
   saved.largeSort === 'time' || saved.largeSort === 'name' ? saved.largeSort : 'size',
 )
 const largeOrder = ref<'asc' | 'desc'>(saved.largeOrder === 'asc' ? 'asc' : 'desc')
+const largeOlderDays = ref(typeof saved.largeOlderDays === 'number' ? saved.largeOlderDays : 0)
 const dupMinMB = ref(typeof saved.dupMinMB === 'number' ? saved.dupMinMB : 1)
 const dupExclude = ref(typeof saved.dupExclude === 'string' ? saved.dupExclude : '')
 
-watch([libFilter, trendDays, trendMetric, largeMinMB, largeKind, largeSort, largeOrder, dupMinMB, dupExclude], () => {
+watch([libFilter, trendDays, trendMetric, largeMinMB, largeKind, largeSort, largeOrder, largeOlderDays, dupMinMB, dupExclude], () => {
   const prefs: Prefs = {
     lib: libFilter.value,
     trendDays: trendDays.value,
@@ -81,6 +83,7 @@ watch([libFilter, trendDays, trendMetric, largeMinMB, largeKind, largeSort, larg
     largeKind: largeKind.value,
     largeSort: largeSort.value,
     largeOrder: largeOrder.value,
+    largeOlderDays: largeOlderDays.value,
     dupMinMB: dupMinMB.value,
     dupExclude: dupExclude.value,
   }
@@ -123,6 +126,12 @@ const largeSortOptions = [
   { value: 'size', label: '按大小' },
   { value: 'time', label: '按修改时间' },
   { value: 'name', label: '按名称' },
+]
+const staleAgeOptions = [
+  { value: 0, label: '不限时间' },
+  { value: 180, label: '早于 180 天' },
+  { value: 365, label: '早于 1 年' },
+  { value: 730, label: '早于 2 年' },
 ]
 const groupByOptions = [
   { value: '', label: '不分组' },
@@ -193,6 +202,8 @@ async function loadLibsOverview() {
     } catch {
       /* 重复文件摘要为可选信息,失败不阻塞概览 */
     }
+    await loadBreakdown()
+    await loadStalePreview()
   } catch (e) {
     toast(e instanceof Error ? e.message : '读取存储库失败', 'err')
   } finally {
@@ -322,23 +333,129 @@ const overviewUsedPct = computed(() => {
 // ---- 概览:磁盘健康摘要(最多两行) ----
 const healthSummary = ref<st.DiskHealthResp | null>(null)
 
-// 概览增强:类型构成 / 快捷状态 / 最近活动 / 未读告警
-const KIND_ROWS = [
-  { key: 'video', label: '视频', icon: 'video', color: 'var(--l-primary)' },
-  { key: 'image', label: '图片', icon: 'image', color: 'var(--l-success)' },
-  { key: 'audio', label: '音频', icon: 'music', color: 'var(--l-amber)' },
-  { key: 'other', label: '其它文件', icon: 'file', color: '#8B5CF6' },
-  { key: 'dir', label: '文件夹', icon: 'folder', color: '#0EA5E9' },
-] as const
-const kindRows = computed(() => {
-  const k = libOverview.value?.kinds
-  if (!k) return []
-  const total = KIND_ROWS.reduce((a, r) => a + (k[r.key] ?? 0), 0)
-  return KIND_ROWS.map((r) => {
-    const n = k[r.key] ?? 0
-    return { ...r, count: n, pct: total > 0 ? Math.round((n / total) * 100) : 0 }
-  })
+// 概览增强:空间构成(按顶层目录 / 文件类型) / 快捷状态 / 最近活动 / 未读告警
+const KIND_META: Record<string, { label: string; icon: string; color: string }> = {
+  video: { label: '视频', icon: 'video', color: 'var(--l-primary)' },
+  image: { label: '图片', icon: 'image', color: 'var(--l-success)' },
+  audio: { label: '音频', icon: 'music', color: 'var(--l-amber)' },
+  other: { label: '其他文件', icon: 'file', color: '#8B5CF6' },
+}
+const breakGroup = ref<'dir' | 'kind'>('dir')
+const breakdown = ref<st.BreakdownResp | null>(null)
+const breakdownLoading = ref(false)
+// 二级下钻:展开中的目录与已加载的子级数据(按目录 key 缓存)。
+const expandedDirs = ref<Record<string, boolean>>({})
+const dirChildren = ref<Record<string, st.BreakdownResp | null>>({})
+const dirLoading = ref<Record<string, boolean>>({})
+
+interface BreakRow {
+  key: string
+  libId: string
+  name: string
+  bytes: number
+  files: number
+  icon: string
+  color: string
+  pct: number
+  depth: number
+  expandable: boolean
+  open: boolean
+}
+
+const breakRows = computed<BreakRow[]>(() => {
+  const resp = breakdown.value
+  if (!resp || resp.group !== breakGroup.value) return []
+  const total = Math.max(0, resp.totalBytes)
+  const isDir = breakGroup.value === 'dir'
+  const rows: BreakRow[] = []
+  for (const it of resp.items) {
+    const meta = isDir ? { label: it.name, icon: 'folder', color: 'var(--l-primary)' } : (KIND_META[it.key] ?? KIND_META.other)
+    const open = isDir && !!expandedDirs.value[it.key]
+    rows.push({
+      key: it.key,
+      libId: it.libId ?? '',
+      name: isDir ? meta.label : meta.label,
+      bytes: it.bytes,
+      files: it.files,
+      icon: meta.icon,
+      color: meta.color,
+      pct: total > 0 ? Math.max(1, Math.round((it.bytes / total) * 100)) : 0,
+      depth: 0,
+      expandable: isDir && it.dir,
+      open,
+    })
+    if (!open) continue
+    const child = dirChildren.value[it.key]
+    if (!child) continue
+    const childTotal = Math.max(1, child.totalBytes)
+    for (const c of child.items) {
+      rows.push({
+        key: c.key,
+        libId: c.libId ?? it.libId ?? '',
+        name: c.name,
+        bytes: c.bytes,
+        files: c.files,
+        icon: 'folder',
+        color: meta.color,
+        pct: Math.max(1, Math.round((c.bytes / childTotal) * 100)),
+        depth: 1,
+        expandable: false,
+        open: false,
+      })
+    }
+  }
+  return rows
 })
+/** 超出 top N 之后剩余的目录 / 类型,汇总成一行提示。 */
+const breakRest = computed(() => {
+  const resp = breakdown.value
+  if (!resp || resp.group !== breakGroup.value) return null
+  const shown = resp.items.reduce((a, i) => a + i.bytes, 0)
+  const count = resp.count - resp.items.length
+  const bytes = resp.totalBytes - shown
+  return count > 0 && bytes > 0 ? { count, bytes } : null
+})
+async function loadBreakdown() {
+  breakdownLoading.value = true
+  expandedDirs.value = {}
+  dirChildren.value = {}
+  try {
+    breakdown.value = await st.storageBreakdown(breakGroup.value)
+  } catch {
+    breakdown.value = null
+  } finally {
+    breakdownLoading.value = false
+  }
+}
+watch(breakGroup, () => {
+  void loadBreakdown()
+})
+/** 展开 / 收起某个目录;首次展开才请求子级数据。 */
+async function toggleDir(key: string) {
+  if (expandedDirs.value[key]) {
+    expandedDirs.value = { ...expandedDirs.value, [key]: false }
+    return
+  }
+  expandedDirs.value = { ...expandedDirs.value, [key]: true }
+  if (dirChildren.value[key] !== undefined) return
+  dirLoading.value = { ...dirLoading.value, [key]: true }
+  try {
+    const r = await st.storageBreakdown('dir', '', key)
+    dirChildren.value = { ...dirChildren.value, [key]: r }
+  } catch {
+    dirChildren.value = { ...dirChildren.value, [key]: null }
+  } finally {
+    dirLoading.value = { ...dirLoading.value, [key]: false }
+  }
+}
+/** 按目录时跳到对应文件夹浏览;按类型时沿用「大文件按类型筛选」。 */
+function onBreakRow(r: { key: string; libId: string }) {
+  if (breakGroup.value === 'kind') {
+    drillKind(r.key)
+    return
+  }
+  if (r.libId) void router.push(`/browse?lib=${r.libId}&path=${encodeURIComponent(r.key)}`)
+}
 const overviewQuick = computed(() => {
   const o = libOverview.value
   return [
@@ -361,6 +478,42 @@ const unreadAlertsLabel = computed(() => {
   return n > 0 ? `${n} 条未读` : '全部已读'
 })
 
+// ---- 概览:长期未访问(>1 年未修改)预览,带缩略图 ----
+const STALE_DAYS = 365
+const stalePreview = ref<st.LargeResp | null>(null)
+const staleLoading = ref(false)
+async function loadStalePreview() {
+  staleLoading.value = true
+  try {
+    stalePreview.value = await st.storageLarge({ olderThanDays: STALE_DAYS, sort: 'time', order: 'asc', limit: 8 })
+  } catch {
+    stalePreview.value = null
+  } finally {
+    staleLoading.value = false
+  }
+}
+const staleItems = computed(() => (stalePreview.value?.items ?? []).filter((i) => i.libId && i.path))
+function staleThumb(it: st.LargeItem): string {
+  return thumbUrl(it.path, 240)
+}
+function staleHasThumb(it: st.LargeItem): boolean {
+  return it.kind === 'image' || it.kind === 'video'
+}
+/** 打开文件所在目录(浏览页不定位到文件本身,避免依赖额外参数)。 */
+function openStale(it: st.LargeItem) {
+  const parent = it.path.slice(0, it.path.lastIndexOf('/')) || `/${it.libId}`
+  void router.push(`/browse?lib=${it.libId}&path=${encodeURIComponent(parent)}`)
+}
+function gotoStaleList() {
+  largeKind.value = ''
+  largeMinMB.value = 0
+  largeOlderDays.value = STALE_DAYS
+  largeSort.value = 'time'
+  largeOrder.value = 'asc'
+  largePage.value = 1
+  switchTab('大文件')
+}
+
 // ---- 概览:建议操作(按真实数据生成,全部正常时为空) ----
 const storageActions = computed<StorageAction[]>(() =>
   buildStorageActions({
@@ -371,6 +524,8 @@ const storageActions = computed<StorageAction[]>(() =>
     dupWastedBytes: dups.value?.wastedBytes ?? 0,
     libs: libCards.value.map((l) => ({ id: l.id, name: l.name, usedPct: l.usedPct, freeBytes: l.freeBytes })),
     unreadAlerts: libOverview.value?.unreadAlerts ?? 0,
+    staleCount: stalePreview.value?.total ?? 0,
+    staleBytes: stalePreview.value?.totalSize ?? 0,
   }),
 )
 function actionIcon(kind: StorageAction['kind']): string {
@@ -383,6 +538,8 @@ function actionIcon(kind: StorageAction['kind']): string {
       return 'drive'
     case 'alerts':
       return 'info'
+    case 'stale':
+      return 'archive'
   }
 }
 function runAction(a: StorageAction) {
@@ -399,6 +556,9 @@ function runAction(a: StorageAction) {
     case 'alerts':
       alertsExpanded.value = true
       requestAnimationFrame(() => document.getElementById('stv-alerts')?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+      break
+    case 'stale':
+      gotoStaleList()
       break
   }
 }
@@ -591,6 +751,7 @@ async function loadLarge() {
       lib: libFilter.value,
       kind: largeKind.value,
       minSizeMB: largeMinMB.value,
+      olderThanDays: largeOlderDays.value || undefined,
       sort: largeSort.value,
       order: largeOrder.value,
       limit: largePageSize.value,
@@ -1344,6 +1505,40 @@ onBeforeUnmount(() => {
         </div>
       </LnCard>
 
+      <!-- 长期未访问:>1 年未修改的文件,带缩略图 -->
+      <LnCard v-if="libOverview" class="stv__card">
+        <div class="stv__hb-head">
+          <h3 class="stv__card-title">长期未访问</h3>
+          <div class="stv__hb-right">
+            <span v-if="stalePreview?.total" class="stv__dim">
+              {{ stalePreview.total.toLocaleString() }} 个 · {{ fmtSize(stalePreview.totalSize) }}
+            </span>
+            <LnBtn variant="ghost" size="sm" @click="gotoStaleList">查看全部</LnBtn>
+          </div>
+        </div>
+        <div v-if="staleLoading && !stalePreview" class="stv__skeleton-list">
+          <span v-for="n in 3" :key="n" class="stv__skeleton stv__skeleton--row" />
+        </div>
+        <div v-else-if="staleItems.length" class="stv__stale">
+          <button
+            v-for="it in staleItems"
+            :key="it.path"
+            class="stv__stalecard"
+            type="button"
+            :title="it.path"
+            @click="openStale(it)"
+          >
+            <span class="stv__stalethumb">
+              <img v-if="staleHasThumb(it)" :src="staleThumb(it)" :alt="it.name" loading="lazy" />
+              <LnIcon v-else :name="it.kind === 'audio' ? 'music' : 'file'" :size="24" />
+            </span>
+            <span class="stv__stalename">{{ it.name }}</span>
+            <span class="stv__stalemeta">{{ fmtSize(it.size) }} · {{ formatAgo(it.modTime) }}</span>
+          </button>
+        </div>
+        <p v-else class="stv__empty-hint">近一年内都有修改,没有需要归档的旧文件</p>
+      </LnCard>
+
       <div v-if="libsLoading && !libOverview" class="stv__libgrid">
         <div v-for="n in 3" :key="n" class="stv__libcard stv__skeleton-card">
           <span class="stv__skeleton stv__skeleton--title" />
@@ -1427,29 +1622,50 @@ onBeforeUnmount(() => {
         <LnCard class="stv__card">
           <div class="stv__hb-head">
             <h3 class="stv__card-title">空间构成</h3>
-            <span class="stv__dim">按索引文件类型</span>
+            <div class="stv__seg">
+              <LnChip :active="breakGroup === 'dir'" clickable @click="breakGroup = 'dir'">按目录</LnChip>
+              <LnChip :active="breakGroup === 'kind'" clickable @click="breakGroup = 'kind'">按类型</LnChip>
+            </div>
           </div>
-          <div v-if="libsLoading && !libOverview" class="stv__skeleton-list">
+          <div v-if="breakdownLoading || (libsLoading && !breakdown)" class="stv__skeleton-list">
             <span v-for="n in 4" :key="n" class="stv__skeleton stv__skeleton--row" />
           </div>
-          <div v-else-if="kindRows.length" class="stv__kinds">
+          <div v-else-if="breakRows.length" class="stv__kinds">
             <div
-              v-for="k in kindRows"
+              v-for="k in breakRows"
               :key="k.key"
               class="stv__kind"
-              :class="{ 'stv__kind--click': k.key !== 'dir' && k.count > 0 }"
-              :title="k.key !== 'dir' && k.count > 0 ? '在大文件中查看该类型' : ''"
-              @click="k.count > 0 && drillKind(k.key)"
+              :class="{ 'stv__kind--click': k.bytes > 0, 'stv__kind--child': k.depth > 0 }"
+              :title="`${k.files.toLocaleString()} 个文件 · ${fmtSize(k.bytes)}`"
+              @click="k.bytes > 0 && onBreakRow(k)"
             >
-              <span class="stv__kind-ic"><LnIcon :name="k.icon" :size="15" /></span>
+              <span class="stv__kind-ic">
+                <button
+                  v-if="k.expandable"
+                  class="stv__kexp"
+                  :class="{ 'stv__kexp--open': k.open }"
+                  type="button"
+                  :title="k.open ? '收起子目录' : '展开子目录'"
+                  @click.stop="toggleDir(k.key)"
+                >
+                  <LnIcon :name="k.open ? 'chevron-down' : 'chevron-right'" :size="13" />
+                </button>
+                <LnIcon v-else :name="k.icon" :size="15" />
+              </span>
               <div class="stv__kind-main">
-                <div class="stv__kind-top"><span>{{ k.label }}</span><b>{{ k.count.toLocaleString() }}</b></div>
+                <div class="stv__kind-top">
+                  <span class="stv__clip">{{ k.name }}</span>
+                  <b>{{ fmtSize(k.bytes) }}</b>
+                </div>
                 <div class="stv__kind-bar"><i :style="{ width: `${k.pct}%`, background: k.color }" /></div>
               </div>
               <span class="stv__kind-pct">{{ k.pct }}%</span>
             </div>
           </div>
-          <p v-else class="stv__empty-hint">还没有索引数据,完成一次索引后这里会展示文件类型构成</p>
+          <p v-else class="stv__empty-hint">
+            {{ breakGroup === 'dir' ? '还没有索引数据,完成一次索引后这里会展示目录占用' : '还没有索引数据,完成一次索引后这里会展示文件类型构成' }}
+          </p>
+          <p v-if="breakRest" class="stv__dim">其余 {{ breakRest.count }} 项 · {{ fmtSize(breakRest.bytes) }}</p>
           <p class="stv__dim stv__indexline">
             索引文件 {{ (overviewIndex?.fileCount ?? overviewStats.files).toLocaleString() }} 个 ·
             <template v-if="overviewIndex?.scanning">正在扫描…</template>
@@ -1653,6 +1869,7 @@ onBeforeUnmount(() => {
     <template v-else-if="tab === '大文件'">
       <div class="stv__filters">
         <LnSelect v-model="largeMinMB" :options="minSizeOptions" title="最小文件大小" @change="reloadLarge" />
+        <LnSelect v-model="largeOlderDays" :options="staleAgeOptions" title="修改时间" @change="reloadLarge" />
         <LnSelect v-model="largeKind" :options="largeKindOptions" title="文件类型" @change="reloadLarge" />
         <LnBtn v-if="largeKind" variant="ghost" size="sm" icon="x" @click="clearLargeKind">清除类型筛选</LnBtn>
         <LnSelect v-model="largeSort" :options="largeSortOptions" title="排序字段" @change="reloadLarge" />
@@ -2474,11 +2691,59 @@ onBeforeUnmount(() => {
 .stv__card-title--gap { margin-top: var(--sp-4); }
 .stv__indexline { margin-top: var(--sp-2); }
 .stv__kinds { display: flex; flex-direction: column; gap: var(--sp-2); }
+/* 目录二级下钻 */
+.stv__kexp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--l-text-dim);
+  cursor: pointer;
+}
+.stv__kexp:hover { background: var(--l-surface-high); color: var(--l-text); }
+.stv__kind--child { padding-left: 16px; }
+.stv__kind--child .stv__kind-bar { opacity: 0.75; }
+/* 长期未访问:缩略图网格 */
+.stv__hb-right { display: flex; align-items: center; gap: var(--sp-2); }
+.stv__stale { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--sp-3); }
+.stv__stalecard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.stv__stalethumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-sm);
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+  overflow: hidden;
+}
+.stv__stalethumb img { width: 100%; height: 100%; object-fit: cover; }
+.stv__stalecard:hover .stv__stalethumb { outline: 1px solid var(--l-outline); }
+.stv__stalename,
+.stv__stalemeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); }
+.stv__stalename { color: var(--l-text); }
+.stv__stalemeta { color: var(--l-text-dim); }
 .stv__kind { display: grid; grid-template-columns: 26px minmax(0, 1fr) 40px; align-items: center; gap: var(--sp-2); }
 .stv__kind-ic { color: var(--l-text-dim); display: inline-flex; justify-content: center; }
 .stv__kind-main { min-width: 0; }
-.stv__kind-top { display: flex; justify-content: space-between; font-size: var(--fs-xs); margin-bottom: 3px; }
-.stv__kind-top b { font-variant-numeric: tabular-nums; }
+.stv__kind-top { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-xs); margin-bottom: 3px; }
+.stv__kind-top .stv__clip { min-width: 0; flex: 1; }
+.stv__kind-top b { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stv__kind-bar { height: 6px; border-radius: var(--radius-pill); background: var(--l-surface-high); overflow: hidden; }
 .stv__kind-bar i { display: block; height: 100%; border-radius: var(--radius-pill); }
 .stv__kind-pct { font-size: var(--fs-xs); color: var(--l-text-dim); text-align: right; font-variant-numeric: tabular-nums; }

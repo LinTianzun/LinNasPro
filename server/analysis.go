@@ -129,7 +129,7 @@ func (s *Server) handleStorageSummary(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleStorageLarge GET /api/storage/large
-// 参数:lib / kind / minSizeMB / sort=size|time|name / order=desc|asc / limit / offset。
+// 参数:lib / kind / minSizeMB / olderThanDays / sort=size|time|name / order=desc|asc / limit / offset。
 // 返回当前页 items,以及筛选后的 total(总数)与 totalSize(合计字节),便于前端展示占比。
 func (s *Server) handleStorageLarge(w http.ResponseWriter, r *http.Request) {
 	if s.index == nil {
@@ -170,6 +170,12 @@ func (s *Server) handleStorageLarge(w http.ResponseWriter, r *http.Request) {
 	if minSize > 0 {
 		where += " AND size >= ?"
 		args = append(args, minSize)
+	}
+	// 长期未访问:索引没有访问时间,用修改时间近似(至少 olderThanDays 天未变动)。
+	if olderThanDays, _ := strconv.Atoi(q.Get("olderThanDays")); olderThanDays > 0 {
+		cutoff := time.Now().AddDate(0, 0, -olderThanDays).Unix()
+		where += " AND mod_time > 0 AND mod_time < ?"
+		args = append(args, cutoff)
 	}
 
 	order := "size DESC"

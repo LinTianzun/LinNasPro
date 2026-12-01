@@ -12,6 +12,8 @@ function input(overrides: Partial<StorageActionInput> = {}): StorageActionInput 
     dupWastedBytes: 0,
     libs: [],
     unreadAlerts: 0,
+    staleCount: 0,
+    staleBytes: 0,
     ...overrides,
   }
 }
@@ -67,7 +69,14 @@ describe('buildStorageActions', () => {
     expect(actions[0].title).toContain('2 条')
   })
 
-  it('多项同时存在时按告警、库、重复、回收站排序', () => {
+  it('长期未访问文件生成归档建议', () => {
+    const actions = buildStorageActions(input({ staleCount: 12, staleBytes: 3 * GB }))
+    expect(actions[0].kind).toBe('stale')
+    expect(actions[0].title).toContain('12 个')
+    expect(actions[0].hint).toContain('3.0 GB')
+  })
+
+  it('多项同时存在时按告警、库、重复、回收站、长期未访问排序', () => {
     const actions = buildStorageActions(
       input({
         unreadAlerts: 1,
@@ -76,8 +85,10 @@ describe('buildStorageActions', () => {
         dupWastedBytes: 1,
         trashCount: 1,
         trashBytes: 1,
+        staleCount: 1,
+        staleBytes: 1,
       }),
     )
-    expect(actions.map((a) => a.kind)).toEqual(['alerts', 'library', 'duplicates', 'trash'])
+    expect(actions.map((a) => a.kind)).toEqual(['alerts', 'library', 'duplicates', 'trash', 'stale'])
   })
 })

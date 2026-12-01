@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // mustWrite 写入一个测试文件(字节内容)。
@@ -175,5 +176,59 @@ func TestGroupDuplicatesSkipsUnreadable(t *testing.T) {
 	groups := groupDuplicates(files, nil)
 	if len(groups) != 1 || len(groups[0].Files) != 2 {
 		t.Fatalf("读失败的文件应被跳过,仍应得到 a1+a2 一组,得到 %#v", groups)
+	}
+}
+
+// TestHandleStorageLargeOlderThan 校验「长期未访问」按修改时间过滤。
+func TestHandleStorageLargeOlderThan(t *testing.T) {
+	ix, err := OpenIndex(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ix.Close() })
+
+	now := time.Now().Unix()
+	rows := []struct {
+		path string
+		mod  int64
+	}{
+		{"/lib1/old.mkv", now - 400*86400},
+		{"/lib1/fresh.mkv", now - 10*86400},
+	}
+	for _, r := range rows {
+		if _, err := ix.db.Exec(`INSERT INTO files
+			(lib_id,path,parent,name,is_dir,size,mod_time,kind) VALUES (?,?,?,?,0,?,?,?)`,
+			"lib1", r.path, "/lib1", filepath.Base(r.path), 10, r.mod, "video"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	s := &Server{index: ix}
+	call := func(query string) (total int, names []string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		s.handleStorageLarge(rec, httptest.NewRequest(http.MethodGet, "/api/storage/large?"+query, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var resp struct {
+			Items []IndexHit `json:"items"`
+			Total int        `json:"total"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("解析失败: %v", err)
+		}
+		for _, it := range resp.Items {
+			names = append(names, it.Name)
+		}
+		return resp.Total, names
+	}
+
+	total, names := call("olderThanDays=365&sort=time&order=asc")
+	if total != 1 || len(names) != 1 || names[0] != "old.mkv" {
+		t.Fatalf("olderThanDays=365 应只命中 old.mkv,得到 total=%d names=%v", total, names)
+	}
+	if total, _ := call("olderThanDays=0"); total != 2 {
+		t.Fatalf("不带过滤应命中 2 个,得到 %d", total)
 	}
 }

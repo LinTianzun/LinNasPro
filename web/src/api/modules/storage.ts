@@ -38,6 +38,8 @@ export interface LargeQuery {
   lib?: string
   kind?: string
   minSizeMB?: number
+  /** 只看修改时间早于 N 天的文件(索引无访问时间,用修改时间近似「长期未访问」) */
+  olderThanDays?: number
   sort?: 'size' | 'time' | 'name'
   order?: 'asc' | 'desc'
   limit?: number
@@ -186,8 +188,37 @@ export function overview(): Promise<OverviewResp> {
   return api('/api/overview')
 }
 
+export interface BreakdownItem {
+  key: string
+  name: string
+  libId?: string
+  files: number
+  bytes: number
+  /** 目录分组(可继续展开);直接文件聚合组为 false */
+  dir: boolean
+}
+
+export interface BreakdownResp {
+  group: 'dir' | 'kind'
+  lib: string
+  /** 二级下钻时的目录虚拟路径;顶层为空 */
+  path: string
+  totalBytes: number
+  totalFiles: number
+  count: number
+  items: BreakdownItem[]
+}
+
 export function storageSummary(): Promise<{ libs: StorageSummaryLib[] }> {
   return api('/api/storage/summary')
+}
+
+/** 空间构成:按顶层目录或文件类型聚合体积,items 按体积降序;path 用于目录二级下钻。 */
+export function storageBreakdown(group: 'dir' | 'kind', lib = '', path = '', limit = 12): Promise<BreakdownResp> {
+  const params = new URLSearchParams({ group, limit: String(limit) })
+  if (lib) params.set('lib', lib)
+  if (path) params.set('path', path)
+  return api(`/api/storage/breakdown?${params.toString()}`)
 }
 
 export function storageLarge(q: LargeQuery = {}): Promise<LargeResp> {
@@ -195,6 +226,7 @@ export function storageLarge(q: LargeQuery = {}): Promise<LargeResp> {
   if (q.lib) params.set('lib', q.lib)
   if (q.kind) params.set('kind', q.kind)
   if (q.minSizeMB && q.minSizeMB > 0) params.set('minSizeMB', String(q.minSizeMB))
+  if (q.olderThanDays && q.olderThanDays > 0) params.set('olderThanDays', String(q.olderThanDays))
   if (q.sort) params.set('sort', q.sort)
   if (q.order) params.set('order', q.order)
   params.set('limit', String(q.limit ?? 100))

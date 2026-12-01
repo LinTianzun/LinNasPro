@@ -266,7 +266,7 @@ WebDAV 不属于 `/api` 路由：使用 `http://服务器地址:52780/dav/<库ID
 - **网络唤醒(Wake-on-LAN)**:`GET/POST/DELETE /api/wol` 管理主机,`POST /api/wol/send` 发送 102 字节 magic packet(默认广播 `255.255.255.255:9`)。
 - **在线音乐播放器**:Web UI「音乐」视图,渐变背景 + 旋转唱片 + 自绘进度条 + 播放列表,支持上一/下一、自动连播、拖动进度。
 - **索引定时自动对账**:配置项 `indexRefreshSeconds`(默认 120 秒,0=关闭),周期性 `Index.ReconcileAll` 发现资源管理器等外部移动/删除/重命名;启动后延迟 30 秒首次执行,全量扫描进行中自动跳过。
-- **存储空间分析**:`GET /api/storage/summary|large`、重复文件 `GET /api/storage/duplicates`、`POST /api/storage/duplicates/scan`——库占用概览、大文件 Top N、重复文件候选(按大小分组 + 抽样 SHA-256,后台异步单飞、结果缓存);删除复用 `POST /api/delete` 移入回收站,需人工确认。
+- **存储空间分析**:`GET /api/storage/summary|large`、重复文件 `GET /api/storage/duplicates`、`POST /api/storage/duplicates/scan`、空间构成 `GET /api/storage/breakdown?group=dir|kind&lib=&path=&limit=`——库占用概览、大文件 Top N(`large` 支持 `olderThanDays` 按修改时间筛选「长期未访问」)、重复文件候选(按大小分组 + 抽样 SHA-256,后台异步单飞、结果缓存)、按顶层目录 / 文件类型的体积聚合(`path` 用于子目录二级下钻);删除复用 `POST /api/delete` 移入回收站,需人工确认。
 - **媒体库排除(不在媒体库展示)**:`POST /api/libs/media-hide`,存储库 `MediaHide` 记录相对库根路径;这些路径仍索引、仍可在文件浏览/搜索访问,只是不出现在媒体库(视频/图片/音乐)。
 - **测试**:新增索引增量、登录防爆破、会话管理、维护清理、Zip、WoL、存储空间分析、媒体库排除单元测试。
 - 截图:`docs/screenshots/v17-01-music.png`(音乐播放器)、`v17-02-wol.png`(网络唤醒)、`v17-03-maintenance.png`(存储与维护)、`v17-04-sessions.png`(活跃会话)。

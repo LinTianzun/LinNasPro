@@ -63,6 +63,7 @@ var apiRoutes = []apiRoute{
 	// 存储空间分析:汇总 / 大文件 / 重复文件候选
 	{http.MethodGet, "/api/storage/summary", accessUser, (*Server).handleStorageSummary},
 	{http.MethodGet, "/api/storage/large", accessUser, (*Server).handleStorageLarge},
+	{http.MethodGet, "/api/storage/breakdown", accessUser, (*Server).handleStorageBreakdown},
 	{http.MethodPost, "/api/storage/duplicates/scan", accessUser, (*Server).handleStorageDupScan},
 	{http.MethodGet, "/api/storage/duplicates", accessUser, (*Server).handleStorageDupStatus},
 	// 存储空间趋势(按小时快照)与物理磁盘健康(支持 ?lib=<库ID> 按存储库过滤)

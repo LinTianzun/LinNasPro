@@ -2,7 +2,7 @@
 // 全部正常时返回空数组,由界面展示「状态良好」卡片。
 import { fmtSize } from './format'
 
-export type StorageActionKind = 'trash' | 'duplicates' | 'library' | 'alerts'
+export type StorageActionKind = 'trash' | 'duplicates' | 'library' | 'alerts' | 'stale'
 export type StorageActionTone = 'info' | 'warn' | 'bad'
 
 export interface StorageAction {
@@ -31,6 +31,9 @@ export interface StorageActionInput {
   dupWastedBytes: number
   libs: StorageActionLib[]
   unreadAlerts: number
+  /** 超过一年未修改的文件数与占用(索引无访问时间,以修改时间近似) */
+  staleCount: number
+  staleBytes: number
 }
 
 export function buildStorageActions(input: StorageActionInput): StorageAction[] {
@@ -79,6 +82,15 @@ export function buildStorageActions(input: StorageActionInput): StorageAction[] 
       title: `回收站有 ${input.trashCount} 项文件`,
       hint: `占用 ${fmtSize(input.trashBytes)},可清理或恢复`,
       tone: 'warn',
+    })
+  }
+
+  if (input.staleCount > 0) {
+    actions.push({
+      kind: 'stale',
+      title: `${input.staleCount} 个文件超过一年未变动`,
+      hint: `占用 ${fmtSize(input.staleBytes)},可归档或清理`,
+      tone: 'info',
     })
   }
 
