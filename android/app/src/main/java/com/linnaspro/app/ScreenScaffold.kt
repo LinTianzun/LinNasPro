@@ -188,7 +188,12 @@ object ScreenUi {
             }
             if (onLongClick != null) {
                 isLongClickable = true
-                setOnLongClickListener { onLongClick(); true }
+                setOnLongClickListener {
+                    // AND-UX-01:长按呼出操作菜单是全局通用节点,统一给一次系统「长按」触觉
+                    Haptics.longPress(this)
+                    onLongClick()
+                    true
+                }
             }
         }
 

@@ -199,6 +199,12 @@ class ImageActivity : AppCompatActivity() {
 
     private fun animateBar(view: View, show: Boolean) {
         view.animate().cancel()
+        // AND-UX-02:关闭动画时直接切终态(含隐藏后的 visibility)
+        if (!UiMotion.enabled(this)) {
+            view.alpha = if (show) 1f else 0f
+            view.visibility = if (show) View.VISIBLE else View.GONE
+            return
+        }
         if (show) {
             view.visibility = View.VISIBLE
             view.animate().alpha(1f).setDuration(200).start()

@@ -85,6 +85,11 @@
 行最小高度 `row_min_height` 64dp；顶栏 `header_height` 56dp；按钮 `button_height` 44dp；
 可点击区域最小 `touch_target` 44dp；描边 `stroke_hairline` 1dp。
 
+> **待定项**：`button_height` / `touch_target` 的 44dp 低于 Material 建议的 48dp 最小触控目标
+> （见第四轮性能与产品体验审查报告 AND-UX-03）。它是全站密度基准，改动会影响所有页面视觉稿，
+> 需设计确认后再统一调整，或采用「视觉 44dp + 周边 padding 补足 48dp 点击区」的折中方案。
+> 在此之前**不要**单独把某一页的按钮改大，避免出现两种密度。
+
 ### 1.6 层级与动效建议
 
 - **层级**：一律扁平化——`cardElevation=0dp`，用 `lSurface`/`lSurfaceHigh` 的明度差 + `lOutline` 1dp 描边
@@ -93,6 +98,22 @@
   颜色取 `?android:attr/colorControlHighlight`，mask 圆角跟随组件）。
   建议过渡时长 150~250ms、缓动 `ease-out`；主题切换用 `ThemeStore` 的 `recreate()`，
   动画交给系统默认即可，不要自建属性动画框架。
+- **减少动态效果**：所有非必要过渡必须经 `UiMotion.enabled(ctx)` 判定；`ANIMATOR_DURATION_SCALE == 0`
+  （开发者选项或无障碍里的「移除动画」）时直接切终态，不要播放过渡。时长可直接用
+  `UiMotion.duration(ctx, 180L)`，关闭时返回 0。
+- **触觉反馈**：统一走 `Haptics`（`android/app/src/main/java/com/linnaspro/app/Haptics.kt`），
+  不要直接调 `performHapticFeedback`，也不要自建 `Vibrator` 逻辑（`performHapticFeedback`
+  本身遵守系统触觉总开关）。
+
+| 场景 | 调用 |
+|---|---|
+| 长按呼出操作菜单 / 进入多选 | `Haptics.longPress(view)`（`LONG_PRESS`） |
+| 多选态下切换某项选中 | `Haptics.selection(view)`（`CLOCK_TICK`） |
+| 需要强化的轻操作（少用） | `Haptics.tap(view)`（`VIRTUAL_KEY`） |
+| 上传/下载完成等异步事件 | 不加触觉；在任务中心面板可见时统一提示 |
+
+**约束**：不要全操作滥用触觉；普通浏览、普通点击不震动。新增过渡动画时禁止裸
+`animate().setDuration(n).start()`，必须先过 `UiMotion` 判定。
 
 ---
 

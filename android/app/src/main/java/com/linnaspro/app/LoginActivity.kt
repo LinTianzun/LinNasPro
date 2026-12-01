@@ -341,6 +341,8 @@ class LoginActivity : AppCompatActivity() {
     /** 让「切换」按钮脉冲两下，引导用户去设置服务器地址。 */
     private fun highlightSwitchServer() {
         val b = btnSwitchServerView ?: return
+        // AND-UX-02:系统关闭动画时不脉冲,保持可点击但不闪
+        if (!UiMotion.enabled(this)) return
         ObjectAnimator.ofFloat(b, View.ALPHA, 1f, 0.2f, 1f, 0.2f, 1f).apply {
             duration = 1200
             start()

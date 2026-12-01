@@ -114,7 +114,12 @@ class FileListAdapter(
             // 轻量刷新也要让「继续观看」标签跟上,否则从播放器返回后标签是旧的
             h.meta.text = metaTextFor(row.e)
         }
-        h.itemView.setOnClickListener { onOpen(row) }
+        h.itemView.setOnClickListener { v ->
+            // AND-UX-01:多选态下每次点击都在改选择集,给一次轻「滴答」;普通点击进目录/预览不加,
+            // 避免连续浏览时被震动打断。
+            if (selectingFor()) Haptics.selection(v)
+            onOpen(row)
+        }
         h.more.setOnClickListener { onMore(row, it) }
         bindLongPress(h, row)
         bindDropTarget(h, row)
@@ -193,13 +198,18 @@ class FileListAdapter(
         if (onLongPress != null) {
             // 长按进入多选:之后单击行即勾选/取消
             h.itemView.isLongClickable = true
-            h.itemView.setOnLongClickListener { v -> onLongPress.invoke(row, v); true }
+            h.itemView.setOnLongClickListener { v ->
+                Haptics.longPress(v)
+                onLongPress.invoke(row, v)
+                true
+            }
         } else {
             // 兼容旧的拖拽行为:长按开始拖动(拖到文件夹行即移动)
             val dragVp = dragVpathFor?.invoke(row)
             if (!dragVp.isNullOrBlank() && onDropToFolder != null) {
                 h.itemView.isLongClickable = true
                 h.itemView.setOnLongClickListener { v ->
+                    Haptics.longPress(v)
                     val data = ClipData.newPlainText(DRAG_LABEL, dragVp)
                     v.startDragAndDrop(data, View.DragShadowBuilder(v), dragVp, 0)
                     true

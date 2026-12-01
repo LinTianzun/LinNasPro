@@ -16,6 +16,7 @@ import com.linnaspro.app.R
 import com.linnaspro.app.Sheet
 import com.linnaspro.app.SpeedMeter
 import com.linnaspro.app.transfer.TransferService
+import com.linnaspro.app.Haptics
 import com.linnaspro.app.TransferStore
 import com.linnaspro.app.UiPrefs
 import com.linnaspro.app.upload.UploadService
@@ -221,7 +222,7 @@ class TransferTabController(
             clear.text = if (o.status == OfflineStore.ST_DONE) "移除" else "取消"
             clear.setOnClickListener { confirmRemoveOffline(o) }
             // 长按卡片删除离线缓存(与「移除」一致)
-            v.setOnLongClickListener { confirmRemoveOffline(o); true }
+            v.setOnLongClickListener { vv -> Haptics.longPress(vv); confirmRemoveOffline(o); true }
             offlineList.addView(v)
         }
         offlineSpeeds.keys.retainAll(offs.mapTo(HashSet()) { it.vpath })
@@ -294,7 +295,7 @@ class TransferTabController(
                 }
             }
             // 长按整张卡片也能删除(与「删除」按钮一致)
-            v.setOnLongClickListener { confirmDeleteDownload(d); true }
+            v.setOnLongClickListener { vv -> Haptics.longPress(vv); confirmDeleteDownload(d); true }
             v.findViewById<View>(R.id.tmore).visibility = View.GONE
             downloadList.addView(v)
         }

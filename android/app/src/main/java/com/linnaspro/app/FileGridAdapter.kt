@@ -78,11 +78,23 @@ class FileGridAdapter(
         h.check.visibility = if (selecting && row is ListRow.FileRow) View.VISIBLE else View.GONE
         h.check.alpha = if (checked) 1f else 0.35f
         if (full) bindContent(h, row, ctx)
-        h.itemView.setOnClickListener { onOpen(row) }
+        h.itemView.setOnClickListener { v ->
+            // AND-UX-01:多选态下的勾选/取消给一次轻「滴答」(与列表视图一致)
+            if (selectingFor()) Haptics.selection(v)
+            onOpen(row)
+        }
         if (onLongPress != null) {
-            h.itemView.setOnLongClickListener { v -> onLongPress.invoke(row, v); true }
+            h.itemView.setOnLongClickListener { v ->
+                Haptics.longPress(v)
+                onLongPress.invoke(row, v)
+                true
+            }
         } else {
-            h.itemView.setOnLongClickListener { onMore(row, it); true }
+            h.itemView.setOnLongClickListener { v ->
+                Haptics.longPress(v)
+                onMore(row, v)
+                true
+            }
         }
     }
 

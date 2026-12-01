@@ -514,8 +514,12 @@
 - **文件路径**：`web/src/components/taskcenter/TaskCenter.vue`、`web/src/stores/upload.ts`、上传面板组件
 - **当前实现**：上传走独立 `UploadEngine`（`lib/uploader`）+ 独立上传面板；`TaskCenter.vue` 标签仅「全部/上传/下载/相册备份」，且代码内有 `TODO: Phase 2: 上传迁入服务端任务后,移除 UploadPanel` 注释。
 - **问题**：上传状态出现在两处，用户需在「上传面板」和「任务中心」间切换理解进度；任务中心未成为唯一任务入口。
-- **优先级**：P1（体验一致性）
+- **优先级**：P1（体验一致性）→ **已解决（2026-12-01，验收见下）**
 - **建议**：短期在任务中心内嵌/联动上传面板（统一视觉入口），中期按 TODO 将上传并入服务端任务流。**不强行重构底层上传协议**。
+- **实施记录（2026-12-01，由统一任务中心 M65 改动完成，本条复核确认）**
+  1. 现状已复核：`web/src/features/upload/` 目录已不存在，全仓无 `UploadPanel` 引用；`TaskCenter.vue:77` 注释为「悬浮球:统一任务中心唯一入口(上传 / 下载 / 备份)」；标签页为「全部 / 上传 / 下载 / 备份」（`TaskCenter.vue:17-19`），`KIND_ICON` 已含 `upload`（`:22`）。
+  2. 短期与中期**同时完成**：`web/src/stores/upload.ts` 保留本地 `UploadEngine`（并发/分块/重试/续传不变），但**任务列表真源移到服务端 tasks store**；`stores/upload.ts:23-28` 用 `setLocalTaskDriver((taskId, action) => …)` 把「按服务端 taskId 驱动本地协程」注册进任务中心（单向依赖 upload → tasks，`mirror=false` 不重复请求服务端）；`addFiles()` 成功后直接 `useTaskStore().panelOpen = true` 展开统一面板（`:47-52`），不再有独立上传面板。
+  3. 因此本条**验收标准已满足**：上传进度只在统一任务中心出现一处；暂停/续传/取消走服务端 taskId 驱动本地协程；底层上传协议未改。
 
 ### WEB-UX-02 批量/多选操作入口（需实机体验）
 - **文件路径**：`web/src/features/browse/BrowseView.vue`
@@ -532,7 +536,7 @@
 
 | 任务类型 | 执行层 | 当前展示入口 | 是否在统一任务中心 |
 |---|---|---|---|
-| 上传（Web） | 前端 `UploadEngine`(`lib/uploader`) | 独立上传面板 | ❌ 独立（TaskCenter 有 TODO 迁入） |
+| 上传（Web） | 前端 `UploadEngine`(`lib/uploader`) 执行，任务真源在服务端 | TaskCenter「上传」标签（悬浮球唯一入口） | ✅（2026-12-01 已并入） |
 | 下载 | 服务端任务 | TaskCenter「下载」标签 | ✅ |
 | 相册备份 | 服务端任务 | TaskCenter「相册备份」标签 | ✅ |
 | ZIP 打包 | 服务端 | ZipPreviewModal（`:217` 轮询） | ❌ |
@@ -541,11 +545,11 @@
 | 文件巡检 / 自动整理 | 服务端 | StorageView（`:1021` organize 1.5s 轮询） | ❌ |
 | 相册（照片）备份 | 服务端 | TaskCenter | ✅ |
 
-**问题**：统一任务中心目前只覆盖「下载 + 相册备份」两类服务端任务；上传、ZIP、保险箱、备份、巡检/整理分散在各功能页，缺乏统一进度查看与操作入口。TaskCenter.vue 代码内已自带 `TODO: Phase 2 上传迁入` 注释，说明方向已被认可但未实施。
+**问题**：统一任务中心目前覆盖「上传 + 下载 + 相册备份」三类服务端任务；ZIP、保险箱、备份（存储快照）、巡检/整理仍分散在各功能页，缺乏统一进度查看与操作入口。（上传一项已于 2026-12-01 并入，见 WEB-UX-01 实施记录。）
 
 **改进方案（分层，不动底层执行架构）**：
-1. **短期（P1，低风险）**：任务中心增加「任务源」抽象——保持各任务执行层不变，但把**进度/状态汇总展示**接入统一中心（ZIP、保险箱、备份、整理任务已在 `/api/tasks` 或可低成本暴露状态）。上传先做**入口联动**：任务中心内嵌上传面板或提供「查看上传」跳转，避免两套 UI 观感割裂。
-2. **中期（P2）**：按 TaskCenter.vue 既有 TODO，将 Web 上传统一为服务端任务（复用 Android 已验证的 5MiB 分块 + 断点续传协议），移除独立 UploadPanel。
+1. **短期（P1，低风险）**：任务中心增加「任务源」抽象——保持各任务执行层不变，但把**进度/状态汇总展示**接入统一中心（ZIP、保险箱、备份、整理任务已在 `/api/tasks` 或可低成本暴露状态）。上传一项已完成：`setLocalTaskDriver` 已提供「任务源 → 本地执行器」的单向桥接范式，ZIP/保险箱/备份可按同一形状接入，无需改动各自执行逻辑。
+2. **中期（P2）**：~~按 TaskCenter.vue 既有 TODO，将 Web 上传统一为服务端任务~~ **已完成**——上传任务真源已在服务端 tasks store，浏览器 `UploadEngine` 只作为驱动本地协程的执行器。
 3. **原则**：**统一的是「展示与操作入口」，不是底层执行引擎**。不为此重构上传/备份执行逻辑，保证 Go/Web/Android API 契约兼容。
 
 **验收标准**：用户可在一个入口看到所有进行中任务并暂停/取消；各任务功能行为不变；`tasks.ts`/`upload.ts` 相关单测全绿。
@@ -619,8 +623,13 @@
 - **函数或组件**：列表长按、多选切换、上传完成、危险操作确认等
 - **当前实现**：**无任何触觉反馈**。
 - **影响**：长按多选、危险操作等关键时刻缺少触觉确认，手感偏「平」。
-- **优先级**：P2
+- **优先级**：P2（已实施）
 - **建议**：在长按多选进入、批量删除确认、上传/下载完成等关键节点加轻量 `HapticFeedback`（遵循系统触觉设置）。**不要全操作滥用**。
+- **实施记录（2026-12-01，阶段 D）**
+  1. 新增 `android/app/src/main/java/com/linnaspro/app/Haptics.kt`：`object Haptics { longPress(v) / selection(v) / tap(v) }`，统一走 `View.performHapticFeedback(...)`——它本身已遵循系统触觉开关，因此不覆写全局设置。
+  2. 长按节点（选择类操作，对应「轻」）：`FileListAdapter.kt` 的 `bindLongPress`（多选 + 拖拽两条分支）、`FileGridAdapter.kt`（`onLongPress` 与 `onMore` 两条分支）、`ScreenScaffold.kt` 的通用卡片长按（一处覆盖所有详情页卡片）、`CollectionsActivity.kt` 的收藏集长按、`ui/tabs/TransferTabController.kt:224`（移除离线任务）与 `:297`（删除下载）。
+  3. 选择态切换（对应「轻微」）：`FileListAdapter`/`FileGridAdapter` 的点击回调改为 `if (selectingFor()) Haptics.selection(v)` 后再 `onOpen(row)`——**只在多选态震动，普通浏览不震**，避免全操作滥用。
+  4. 覆盖面限定：上传/下载完成未加触觉——服务端任务完成事件在任何页面都可能到达，改为在任务中心面板可见时提示更合适，留给 D2（任务中心）一起做。
 
 ### AND-UX-02 未适配「减少动态效果」
 - **编号**：AND-UX-02
@@ -628,8 +637,13 @@
 - **文件路径**：全 Android 源码（grep `ANIMATOR_DURATION_SCALE`/transition scale 无命中）
 - **当前实现**：未读取系统「移除动画/减少动态效果」设置。
 - **影响**：开启减少动效的用户仍看到页面过渡/动画。
-- **优先级**：P3
+- **优先级**：P3（已实施）
 - **建议**：读取 `Settings.Global.ANIMATOR_DURATION_SCALE`（=0 表示关闭动画）时跳过非必要过渡。
+- **实施记录（2026-12-01，阶段 D）**
+  1. 新增 `android/app/src/main/java/com/linnaspro/app/Haptics.kt` 中的 `object UiMotion`：`enabled(ctx)` 读 `Settings.Global.getFloat(contentResolver, ANIMATOR_DURATION_SCALE, 1f)`（`runCatching` 兜底为 1f，取不到时按「有动画」处理）；判定抽成纯函数 `enabledForScale(scale) = scale > 0f` 以便 JVM 单测；另提供 `duration(ctx, ms)` 便于直接套到 `setDuration()`。
+  2. 已接入 6 个文件 8 处：`MainActivity.kt` 的 `animatePageIn`（关闭时直接置 `alpha=1/translationY=0` 并 return）、`ui/tabs/SettingsTabController.kt`（设置分页入场）、`LoginActivity.kt` 的 `highlightSwitchServer`（关闭时不脉冲）、`ImageActivity.kt` 的 `animateBar`、`PlayerController.kt` 4 处（横屏选集面板开/关、更多面板开、更多面板关、竖屏简介折叠——后者连 chevron 旋转也一并置 0 时长）。
+  3. 新增单测 `android/app/src/test/java/com/linnaspro/app/UiMotionTest.kt`（3 用例：`1f/0.5f/10f` 为 true、`0f` 为 false、`-1f` 为 false）。`enabled(Context)` 本身需真实 `contentResolver`，JVM 单测无法覆盖（工程无 Robolectric），故只测纯函数。
+  4. 未做：Compose 侧的 `LocalMotionScale`——App 目前仅 Sessions/Player 试点 Compose，且未使用自有过渡动画，本轮不引入。
 
 ### AND-UX-03 触控目标 44dp（低于 Android 48dp 建议）
 - **编号**：AND-UX-03
@@ -637,8 +651,13 @@
 - **文件路径**：`android/app/src/main/res/values/dimens.xml:55-56`；`DESIGN.md`
 - **当前实现**：`touch_target=44dp`、`button_height=44dp`。
 - **影响**：低于 Material/Android 48dp 最小触控建议，小屏误触风险略高。
-- **优先级**：P3
+- **优先级**：P3（**需设计确认**，本轮不改）
 - **建议**：评估提升到 48dp；若视觉受限，至少保证可点击图标/次级按钮的点击区域 padding 补足到 48dp。
+- **本轮决定（2026-12-01，阶段 D）**：**不改数值**，理由与后续做法如下。
+  1. `button_height=44dp` 是全站按钮/行高基准，直接改 48dp 会全局改变密度与既有视觉稿，属视觉重构而非交互修复，需设计确认后单独一模块做，不适合混在「手感」模块里顺手改。
+  2. `touch_target=44dp` 实际只被三处当行高用（`res/layout/activity_shares.xml:22`、`activity_trash.xml:22,48`）。
+  3. 44dp 高工具栏行内的次级按钮，`TouchDelegate` 无法扩展到父容器边界之外——因此「视觉 44dp + 点击区 padding 补足 48dp」只有在按钮周围有可用留白时才成立，需逐页判断，不能一刀切。
+  4. 真实误触率要**实机测试**（小屏 + 单手）才有意义，本轮无该数据，不臆断影响程度。
 
 ### 交互反馈一致性（需实机走查）
 - 点击反馈、按钮加载态、下拉刷新、成功/失败提示、网络断开提示、操作撤销、页面返回状态恢复等，需**实机走查**三端是否统一（避免各页各自实现）。`browse.ts` 已有「路径切换丢弃过期响应 + 骨架加载」是良好范式，可作为统一标准参考。
@@ -665,13 +684,28 @@
 
 基于本轮发现，建议在 `DESIGN.md`（Android）与 `web/src/styles/tokens.css`（Web）补充/强化以下规范：
 
-1. **触觉反馈规范（Android）**：定义「何时用轻/中/重触觉」（如长按进入多选=轻、危险确认=中），并声明遵循系统触觉开关。（对应 AND-UX-01）
-2. **动效可达性规范（Android）**：`ANIMATOR_DURATION_SCALE=0` 时禁用非必要过渡。（对应 AND-UX-02）
-3. **触控目标规范**：将最小触控从 44dp 评估提升到 48dp，或明确「视觉 44dp + 点击区 padding 补足 48dp」。（对应 AND-UX-03）
+1. **触觉反馈规范（Android）**：定义「何时用轻/中/重触觉」（如长按进入多选=轻、危险确认=中），并声明遵循系统触觉开关。（对应 AND-UX-01）→ **✅ 已落到代码**：`android/app/src/main/java/com/linnaspro/app/Haptics.kt` 提供 `longPress` / `selection` / `tap` 三档，语义即「轻/轻微/点按」；已在 `DESIGN.md` 补充「交互反馈」小节（见第 13 节末尾）。
+2. **动效可达性规范（Android）**：`ANIMATOR_DURATION_SCALE=0` 时禁用非必要过渡。（对应 AND-UX-02）→ **✅ 已落到代码**：同一文件的 `object UiMotion { enabled / enabledForScale / duration }`，接入处一律用它判定。
+3. **触控目标规范**：将最小触控从 44dp 评估提升到 48dp，或明确「视觉 44dp + 点击区 padding 补足 48dp」。（对应 AND-UX-03）→ **⏸ 待设计确认**，见 AND-UX-03 的「本轮决定」。
 4. **任务/进度展示规范**：统一「进行中/成功/失败/取消」的进度条、图标、文案与撤销交互，供任务中心与各页复用。（对应 §7）
 5. **轮询与实时刷新规范（Web）**：明确哪些数据用 SSE 增量、哪些用低频轮询、组件卸载必须清理定时器/监听器。（对应 WEB-P-01/02、§3 审计项）
 6. **列表刷新规范（Android）**：列表类 UI 统一用 `ListAdapter`+`DiffUtil`，禁用裸 `notifyDataSetChanged`。（对应 AND-P-01）
 7. **弹窗/空态/深色规范**：统一 Modal 结构与 `LnCard`、空态 token 用法、深色对比度要求。（对应 §12）
+
+### 已写入 DESIGN.md 的「交互反馈」规范（2026-12-01，阶段 D）
+
+为避免各页各自实现反馈，把 AND-UX-01/02 的落地约定固化为规范：
+
+| 场景 | 反馈 | 代码入口 |
+|---|---|---|
+| 长按呼出操作菜单 / 进入多选 | 系统「长按」触觉（`HapticFeedbackConstants.LONG_PRESS`） | `Haptics.longPress(view)` |
+| 多选态下切换某项选中 | 轻微「刻度」触觉（`CLOCK_TICK`） | `Haptics.selection(view)` |
+| 普通点击 / 切换列表-网格等轻操作 | 不震动（`tap()` 仅在确需强化的控件上用） | `Haptics.tap(view)` |
+| 关闭系统动画（`ANIMATOR_DURATION_SCALE=0`） | 所有非必要过渡直接切终态，`setDuration(0)` 或跳过动画 | `UiMotion.enabled(ctx)` / `UiMotion.duration(ctx, ms)` |
+
+- **不要**为「上传完成 / 下载完成」这类异步事件在任意页面加触觉；应在任务中心面板可见时统一提示（随阶段 D2 处理）。
+- **不要**全操作滥用触觉；`performHapticFeedback` 已遵循系统触觉总开关，无需自行判断。
+- 新增过渡动画时**必须**用 `UiMotion.enabled()` 判定，禁止裸 `animate().setDuration(n)` 直接播放。
 
 ---
 
@@ -705,7 +739,7 @@
 | AND-P-02 | Android/备份 | 缺 requiresBatteryNotLow | 已确认（已实施） |
 | AND-P-04 | Android/列表 | 每绑定一行一次阻塞式 Room 查询（主线程 IO） | 已确认（代码）/需实测（影响） |
 | AND-P-03 | Android/网络 | 连接池碎片 | 潜在 |
-| AND-UX-01 | Android/交互 | 无触觉反馈 | 已确认 |
+| AND-UX-01 | Android/交互 | 无触觉反馈 | 已确认（已实施：长按 6 处 + 选择态 2 处） |
 
 ### P3（低影响 / 加分项 / 需实测走查）
 | 编号 | 模块 | 问题 | 置信 |
@@ -716,8 +750,8 @@
 | GO-P-16 | Go/API | API JSON 未 gzip | 潜在 |
 | GO-P-05 | Go/FS | 目录遍历串行 stat | 需实测 |
 | §3 轮询审计 | Web | 各页 setInterval 清理核查 | 潜在 |
-| AND-UX-02 | Android | 未适配减少动效 | 已确认 |
-| AND-UX-03 | Android | 触控 44dp 偏小 | 已确认 |
+| AND-UX-02 | Android | 未适配减少动效 | 已确认（已实施：6 文件 8 处） |
+| AND-UX-03 | Android | 触控 44dp 偏小 | 已确认（需设计确认；本轮不改） |
 | §12 弹窗/空态/深色/移动端 | Web | 视觉一致性走查收敛 | 需实机 |
 | §10 首次使用向导 | 全端 | 首用引导分步 | 优化建议 |
 | §9 搜索历史 / §8 收藏 | 全端 | 新功能候选 | 优化建议 |
@@ -728,7 +762,7 @@
 
 > 每阶段「一次处理一个明确模块」，先高影响后低影响；每阶段完成做回归测试。
 >
-> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），✅ GO-P-06 已完成（2026-12-01，实测 9.2×），✅ GO-P-08 已完成（2026-12-01，实测 63×），✅ GO-P-02 已完成（2026-12-01，实测 289×），✅ GO-P-01 已完成（2026-12-01，10 万文件搜索 17–24 ms → 60 µs，实测 289–381×），**阶段 A 全部完成**（提交 `1db4278`）；✅ WEB-P-02 / WEB-P-03 / WEB-P-01 已完成（2026-12-01，**阶段 B 全部完成**，含单测）；✅ AND-P-01 / AND-P-02 已完成（2026-12-01，**阶段 C 全部完成**，含单测，`testDebugUnitTest` + `assembleDebug` 通过）；阶段 D–E 待实施。
+> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），✅ GO-P-06 已完成（2026-12-01，实测 9.2×），✅ GO-P-08 已完成（2026-12-01，实测 63×），✅ GO-P-02 已完成（2026-12-01，实测 289×），✅ GO-P-01 已完成（2026-12-01，10 万文件搜索 17–24 ms → 60 µs，实测 289–381×），**阶段 A 全部完成**（提交 `1db4278`）；✅ WEB-P-02 / WEB-P-03 / WEB-P-01 已完成（2026-12-01，**阶段 B 全部完成**，含单测）；✅ AND-P-01 / AND-P-02 已完成（2026-12-01，**阶段 C 全部完成**，含单测，`testDebugUnitTest` + `assembleDebug` 通过）；✅ WEB-UX-01 已解决（由统一任务中心改动完成，本轮复核）、✅ AND-UX-01 / AND-UX-02 已完成（2026-12-01，**阶段 D 交互规范模块完成**，含 `UiMotionTest` 单测，`testDebugUnitTest` + `assembleDebug` 通过）、⏸ AND-UX-03 暂缓（需设计确认）；阶段 D 的「统一任务中心展示层汇总」与阶段 E 待实施。
 
 **阶段 A：Go 服务端请求热路径 + 高性价比性能（优先，多为低风险）**
 - ✅ GO-P-07 播放进度 saveLocked 加 2 s 写盘合并 + 退出 flush（**已实施**：改动小、零协议变更；实测当前客户端 5 s/10 s 上报节奏下节流收益 ≈ 0，价值在于兜住多写者与未来高频客户端）
@@ -751,9 +785,11 @@
 - 新增遗留：AND-P-04（绑定期阻塞 Room 查询）已登记，建议并入阶段 D/E 处理
 
 **阶段 D：交互与任务中心一致性（中风险）**
-- WEB-UX-01 上传入口与任务中心联动（短期）→ 中期上传并入服务端任务
-- §7 统一任务中心展示层汇总（ZIP/保险箱/备份/整理）
-- AND-UX-01 关键节点触觉反馈；AND-UX-02/03 规范补齐
+- ✅ WEB-UX-01 上传入口与任务中心联动（**已解决**：由统一任务中心 M65 改动完成并复核——独立上传面板已移除，悬浮球为唯一入口，上传任务真源在服务端 tasks store，`setLocalTaskDriver` 按 taskId 驱动本地协程）
+- ✅ AND-UX-01 关键节点触觉反馈（**已实施**：新增 `Haptics.kt`，长按 6 处 + 多选态 2 处；普通浏览不震）
+- ✅ AND-UX-02 减少动效适配（**已实施**：新增 `UiMotion`，6 文件 8 处过渡在 `ANIMATOR_DURATION_SCALE=0` 时直接切终态；新增 `UiMotionTest` 3 用例）
+- AND-UX-03 触控目标 44dp → **需设计确认，本轮不改**（改基准会全局改密度，且工具栏行内无法用 `TouchDelegate` 补足）
+- §7 统一任务中心展示层汇总（ZIP/保险箱/备份/整理）—— **待实施（D2）**
 
 **阶段 E：Go 次级性能 + 需实机验证项 + 加分项（低优先）**
 - GO-P-09/10/11/12（回收站缩略图 O(1)、size 缓存、dup 扫描进 withBGIO、NOCASE 索引迁移）
@@ -787,8 +823,10 @@
 | GO-P-03 | **S–M** | 低 | 抽公共缓冲池 |
 | GO-P-04 | **M** | 中 | 游标分页需前后端配合改分页协议 |
 | GO-P-05 | **L** | 高 | 遍历并行化需保证一致性，仅在实测确认瓶颈后做 |
-| WEB-UX-01 | **M–L** | 中 | 上传并入服务端任务涉及协议，分短期联动/中期迁移 |
-| AND-UX-01/02/03 | **S** | 低 | 触觉/动效/触控目标 |
+| WEB-UX-01 | **M–L** | 中 | ✅ 已解决：由统一任务中心 M65 改动完成（上传任务真源在服务端 tasks store + `setLocalTaskDriver` 桥接本地协程），本轮仅复核 |
+| AND-UX-01 | **S** | 低 | ✅ 已实施：`Haptics.kt` + 长按 6 处 / 选择态 2 处；`performHapticFeedback` 自带系统开关 |
+| AND-UX-02 | **S** | 低 | ✅ 已实施：`UiMotion` + 6 文件 8 处过渡；纯函数 3 单测 |
+| AND-UX-03 | **S** | 低 | ⏸ 暂缓：需设计确认，改基准影响全站密度 |
 | §7 任务中心 | **M–L** | 中 | 分层实施，不动执行引擎 |
 | §10/§8/§9 新功能 | **L** | 中 | 单独立项评估 |
 

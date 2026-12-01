@@ -327,6 +327,12 @@ class MainActivity : AppCompatActivity(), TabHost {
             return
         }
         page.visibility = View.VISIBLE
+        if (!UiMotion.enabled(this)) {
+            // AND-UX-02:系统关闭动画时直接到终态,不播过渡
+            page.alpha = 1f
+            page.translationY = 0f
+            return
+        }
         page.alpha = 0f
         page.translationY = dp(12).toFloat()
         page.animate()

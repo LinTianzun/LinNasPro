@@ -209,7 +209,7 @@ class CollectionsActivity : AppCompatActivity() {
                 h.cover.imageTintList = ThemeColors.csl(this@CollectionsActivity, R.attr.lPrimary)
             }
             h.card.setOnClickListener { openDetail(c.id) }
-            h.card.setOnLongClickListener { showCollectionActions(c); true }
+            h.card.setOnLongClickListener { v -> Haptics.longPress(v); showCollectionActions(c); true }
         }
 
         override fun getItemCount() = cols.size

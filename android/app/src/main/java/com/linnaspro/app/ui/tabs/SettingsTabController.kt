@@ -15,6 +15,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.linnaspro.app.UiMotion
 import com.linnaspro.app.backup.BackupConfig
 import com.linnaspro.app.BiometricGate
 import com.linnaspro.app.CollectionsActivity
@@ -186,10 +187,16 @@ class SettingsTabController(
             val v = activity.findViewById<View>(id)
             if (id in visible) {
                 v.visibility = View.VISIBLE
-                v.alpha = 0f
-                v.translationY = host.dp(12).toFloat()
-                v.animate().alpha(1f).translationY(0f).setDuration(200)
-                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                if (!UiMotion.enabled(activity)) {
+                    // AND-UX-02:关闭动画时直接显示终态
+                    v.alpha = 1f
+                    v.translationY = 0f
+                } else {
+                    v.alpha = 0f
+                    v.translationY = host.dp(12).toFloat()
+                    v.animate().alpha(1f).translationY(0f).setDuration(200)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+                }
             } else {
                 v.visibility = View.GONE
             }

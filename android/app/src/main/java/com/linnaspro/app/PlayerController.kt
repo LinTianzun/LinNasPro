@@ -816,8 +816,13 @@ class PlayerController(private val host: PlayerHost) {
             }
             landEpisodeScrim.visibility = View.VISIBLE
             landEpisodePanel.visibility = View.VISIBLE
-            landEpisodePanel.translationX = (panelW + host.dp(20)).toFloat()
-            landEpisodePanel.animate().translationX(0f).setDuration(180).start()
+            if (UiMotion.enabled(host.context)) {
+                landEpisodePanel.translationX = (panelW + host.dp(20)).toFloat()
+                landEpisodePanel.animate().translationX(0f).setDuration(180).start()
+            } else {
+                // AND-UX-02:关闭动画时直接贴右显示
+                landEpisodePanel.translationX = 0f
+            }
             // 面板开着时暂停自动隐藏,并保证控制层可见(关闭按钮在面板里)
             handler.removeCallbacks(hideControlsRunnable)
             overlay.visibility = View.VISIBLE
@@ -825,9 +830,14 @@ class PlayerController(private val host: PlayerHost) {
             landEpisodesOpen = false
             landEpisodeScrim.visibility = View.GONE
             val w = if (landEpisodePanel.width > 0) landEpisodePanel.width else host.dp(300)
-            landEpisodePanel.animate().translationX((w + host.dp(20)).toFloat()).setDuration(160)
-                .withEndAction { landEpisodePanel.visibility = View.GONE }
-                .start()
+            if (UiMotion.enabled(host.context)) {
+                landEpisodePanel.animate().translationX((w + host.dp(20)).toFloat()).setDuration(160)
+                    .withEndAction { landEpisodePanel.visibility = View.GONE }
+                    .start()
+            } else {
+                landEpisodePanel.visibility = View.GONE
+                landEpisodePanel.translationX = 0f
+            }
             if (player?.isPlaying == true) scheduleHide()
         }
     }
@@ -1247,7 +1257,11 @@ class PlayerController(private val host: PlayerHost) {
             playerMorePanel.translationX = 0f
         } else {
             playerMorePanel.translationX = (panelW + host.dp(20)).toFloat()
-            playerMorePanel.animate().translationX(0f).setDuration(180).start()
+            if (UiMotion.enabled(host.context)) {
+                playerMorePanel.animate().translationX(0f).setDuration(180).start()
+            } else {
+                playerMorePanel.translationX = 0f
+            }
         }
         // 面板开着时暂停控制层自动隐藏,并保证控制层可见(关闭入口在面板里)
         handler.removeCallbacks(hideControlsRunnable)
@@ -1260,7 +1274,7 @@ class PlayerController(private val host: PlayerHost) {
         landSheetOpen = false
         playerMoreScrim.visibility = View.GONE
         playerMorePanel.animate().cancel()
-        if (!animate) {
+        if (!animate || !UiMotion.enabled(host.context)) {
             playerMorePanel.visibility = View.GONE
             playerMoreBody.removeAllViews()
             if (player?.isPlaying == true) scheduleHide()
@@ -1487,11 +1501,13 @@ class PlayerController(private val host: PlayerHost) {
     private fun applyDetailCollapsed(collapsed: Boolean, animate: Boolean) {
         uiPrefs.edit().putBoolean("player_detail_collapsed", collapsed).apply()
         tvDetailToggle.text = if (collapsed) "简介 · 展开" else "简介 · 收起"
+        // AND-UX-02:系统关闭动画时立即切终态(chevron 直接旋转到位)
+        val motion = animate && UiMotion.enabled(host.context)
         imgDetailChevron.animate().rotation(if (collapsed) 90f else -90f)
-            .setDuration(if (animate) 150 else 0).start()
+            .setDuration(if (motion) 150 else 0).start()
         detailBody.animate().cancel()
         if (collapsed) {
-            if (animate) {
+            if (motion) {
                 detailBody.animate().alpha(0f).setDuration(150).withEndAction {
                     detailBody.visibility = View.GONE
                     detailBody.alpha = 1f
@@ -1502,7 +1518,7 @@ class PlayerController(private val host: PlayerHost) {
             }
         } else {
             detailBody.visibility = View.VISIBLE
-            if (animate) {
+            if (motion) {
                 detailBody.alpha = 0f
                 detailBody.animate().alpha(1f).setDuration(150).start()
             } else {
