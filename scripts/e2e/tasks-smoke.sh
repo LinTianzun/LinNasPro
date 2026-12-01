@@ -21,10 +21,22 @@ say()  { printf '%s\n' "$*"; }
 pass() { PASS=$((PASS+1)); say "PASS  $*"; }
 fail() { FAIL=$((FAIL+1)); say "FAIL  $*"; }
 
-cleanup() {
-  if [ -n "${SRV_PID:-}" ] && kill -0 "$SRV_PID" 2>/dev/null; then
+# Windows 下 MSYS 的 kill 对原生 exe 不一定生效,统一用 taskkill 兜底,避免残留进程
+# 占住 release/ 里的 exe(会导致下次打包 Permission denied)。
+kill_server() {
+  if [ -n "${SRV_PID:-}" ]; then
     kill -9 "$SRV_PID" 2>/dev/null || true
   fi
+  # MSYS 会把 /PID 当路径转义,必须 MSYS_NO_PATHCONV=1;`//PID` 反而不被接受。
+  if [ -n "${SRV_PID:-}" ]; then
+    MSYS_NO_PATHCONV=1 taskkill /PID "$SRV_PID" /T /F >/dev/null 2>&1 || true
+  fi
+  # 兜底:按镜像名收掉本脚本拉起的同款进程(避免残留占住 release/ 里的 exe)。
+  MSYS_NO_PATHCONV=1 taskkill /IM "$(basename "$EXE")" /F >/dev/null 2>&1 || true
+}
+
+cleanup() {
+  kill_server
   rm -rf "$DATA" 2>/dev/null || true
 }
 trap cleanup EXIT

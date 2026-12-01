@@ -1,1 +1,0 @@
-import{d as o,c as s,A as r,Z as t,k as n}from"./index-l-aEpW_m.js";import{_ as c}from"./LnBtn-Bit-UbHN.js";const d=o({__name:"LnCard",props:{pad:{type:Boolean,default:!0}},setup(a){return(e,p)=>(n(),s("section",{class:r(["ln-card",{"ln-card--pad":a.pad}])},[t(e.$slots,"default",{},void 0)],2))}}),m=c(d,[["__scopeId","data-v-3142fa14"]]);export{m as L};
