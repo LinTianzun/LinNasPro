@@ -74,8 +74,13 @@ android/build_tmp_compile.log
 .workbuddy-ai/
 .trae/
 
+# ===== Go 覆盖率报告 =====
+server/coverage.out
+server/coverage.html
+
 # ===== Playwright E2E 运行产物 =====
 web/test-results/
 web/playwright-report/
 web/e2e-diag.png
 web/test-debug.png
+web/coverage/

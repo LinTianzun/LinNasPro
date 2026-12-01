@@ -33,5 +33,20 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html', 'lcovonly'],
+      reportDir: 'coverage',
+      // 阈值只对 src/lib 主战场设——这里是所有纯逻辑单测的归宿
+      // src/api 虽有模块级单测,但 admin.ts、vault.ts 等薄封装 0% 拉低整体
+      // .vue 组件靠 Playwright E2E 覆盖,不在 Vitest 阈值范围内
+      include: ['src/lib/**'],
+      exclude: ['**/*.vue', '**/*.spec.ts', '**/node_modules/**', 'e2e/**'],
+      thresholds: {
+        lines: 70,      // 当前 lib 实际 72.16%
+        functions: 80,  // 当前 lib 实际 90.47%
+        branches: 75,   // 当前 lib 实际 87.21%
+      },
+    },
   },
 })

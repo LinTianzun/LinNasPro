@@ -18,7 +18,13 @@ jobs:
           cache-dependency-path: server/go.sum
       - name: Test server
         working-directory: server
-        run: go test ./...
+        run: go test -coverprofile coverage.out ./...
+      - name: Coverage threshold (55%)
+        working-directory: server
+        run: |
+          $total = (go tool cover "-func=coverage.out" | Select-Object -Last 1).Split([char]9)[-1].Trim().TrimEnd('%')
+          Write-Host "Go coverage: $total %"
+          if ([double]$total -lt 55) { Write-Error "Coverage $total% < 55% threshold"; exit 1 }
       - name: Vet server
         working-directory: server
         run: go vet ./...
