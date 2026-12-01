@@ -9,14 +9,19 @@ import { fmtSize } from '@/lib/format'
 import { fmtSpeed } from '@/lib/speedmeter'
 import { useTaskStore, type TaskFilter } from '@/stores/tasks'
 import { isTerminal, type Task } from '@/api/modules/tasks'
+import { LOCAL_TASK_KIND_LABEL, useLocalTaskStore, type LocalTask } from '@/stores/localTasks'
 
 const store = useTaskStore()
+// 本地任务登记簿(§7 展示层汇总):ZIP 打包 / 自动整理 / 存储备份 / 保险箱等
+// 仍在自己页面里执行,这里只负责汇总展示,不接管它们的控制流。
+const local = useLocalTaskStore()
 
 const TABS: { key: TaskFilter; label: string; icon: string }[] = [
   { key: 'all', label: '全部', icon: 'list' },
   { key: 'upload', label: '上传', icon: 'upload' },
   { key: 'download', label: '下载', icon: 'download' },
   { key: 'photo_backup', label: '备份', icon: 'image' },
+  { key: 'local', label: '其他', icon: 'archive' },
 ]
 
 const KIND_ICON: Record<string, string> = { upload: 'upload', download: 'download', photo_backup: 'image' }
@@ -69,7 +74,40 @@ function canRemove(t: Task): boolean {
   return isTerminal(t.state)
 }
 
-const visibleCount = computed(() => store.filtered.length)
+const visibleCount = computed(() => serverRows.value.length + localRows.value.length)
+
+/** 「其他」标签只显示本地任务,服务端任务列表在该标签下为空。 */
+const serverRows = computed(() => (store.filter === 'local' ? [] : store.filtered))
+/** 本地任务在「全部」与「其他」两个标签下都显示。 */
+const localRows = computed(() => (store.filter === 'all' || store.filter === 'local' ? local.ordered : []))
+
+/** 悬浮球角标:服务端在跑的任务 + 本地在跑的长任务。 */
+const activeAll = computed(() => store.activeCount + local.runningCount)
+
+/** 本地任务进度:没有确定百分比时返回 null,由样式渲染不确定进度条。 */
+function localPct(t: LocalTask): number | null {
+  if (t.state === 'done') return 100
+  if (t.percent == null) return null
+  return Math.max(0, Math.min(100, Math.round(t.percent)))
+}
+
+function localStatus(t: LocalTask): string {
+  if (t.state === 'done') return '已完成'
+  if (t.state === 'failed') return '失败'
+  const p = localPct(t)
+  const tail = t.detail ? ` · ${t.detail}` : ''
+  return p == null ? (t.detail || '进行中') : `${p}%${tail}`
+}
+
+function localTitle(t: LocalTask): string {
+  return `${LOCAL_TASK_KIND_LABEL[t.kind]} · ${t.title}`
+}
+
+/** 「清除已完成」同时清服务端任务与本地登记。 */
+function clearAllFinished(): void {
+  store.clearFinished()
+  local.clearFinished()
+}
 </script>
 
 <template>
@@ -78,7 +116,7 @@ const visibleCount = computed(() => store.filtered.length)
     <button v-if="!store.panelOpen" class="tcfab" type="button" title="任务中心" @click="store.togglePanel()">
       <LnIcon name="list" :size="20" />
       <span v-if="store.errorCount > 0" class="tcfab__badge tcfab__badge--err">{{ store.errorCount }}</span>
-      <span v-else-if="store.activeCount > 0" class="tcfab__badge">{{ store.activeCount }}</span>
+      <span v-else-if="activeAll > 0" class="tcfab__badge">{{ activeAll }}</span>
       <span v-if="!store.connected" class="tcfab__dot tcfab__dot--off" title="实时连接断开" />
     </button>
 
@@ -95,7 +133,7 @@ const visibleCount = computed(() => store.filtered.length)
             <button v-if="store.activeCount > 0" class="tcpanel__op" type="button" title="全部暂停" @click="store.pauseAll()">
               <LnIcon name="pause" :size="15" />
             </button>
-            <button class="tcpanel__op" type="button" title="清除已完成" @click="store.clearFinished()">
+            <button class="tcpanel__op" type="button" title="清除已完成" @click="clearAllFinished()">
               <LnIcon name="archive" :size="15" />
             </button>
             <button class="tcpanel__op" type="button" title="收起" @click="store.togglePanel()">
@@ -120,7 +158,7 @@ const visibleCount = computed(() => store.filtered.length)
 
         <div class="tcpanel__list">
           <p v-if="visibleCount === 0" class="tcpanel__empty">暂无任务,把文件拖到页面里即可上传</p>
-          <div v-for="t in store.filtered" :key="t.id" class="tctask">
+          <div v-for="t in serverRows" :key="t.id" class="tctask">
             <div class="tctask__row">
               <LnIcon :name="KIND_ICON[t.kind] || 'list'" :size="14" class="tctask__kind" />
               <span class="tctask__name" :title="t.title">{{ t.title }}</span>
@@ -140,6 +178,28 @@ const visibleCount = computed(() => store.filtered.length)
               <button v-if="canResume(t)" class="tctask__op" type="button" :title="t.state === 'failed' ? '重试' : '继续'" @click="store.resume(t.id)"><LnIcon name="refresh" :size="14" /></button>
               <button v-if="canCancel(t)" class="tctask__op" type="button" title="取消" @click="store.cancel(t.id)"><LnIcon name="x" :size="14" /></button>
               <button v-if="canRemove(t)" class="tctask__op" type="button" title="移除" @click="store.remove(t.id)"><LnIcon name="trash" :size="14" /></button>
+            </div>
+          </div>
+
+          <!-- 本地长任务:由各页面登记(ZIP 打包 / 自动整理 / 存储备份 / 保险箱),
+               这里只汇总展示,不提供启停——控制仍在原页面,避免两处都能操作导致状态打架。 -->
+          <div v-for="t in localRows" :key="`local:${t.id}`" class="tctask tctask--local">
+            <div class="tctask__row">
+              <LnIcon name="archive" :size="14" class="tctask__kind" />
+              <span class="tctask__name" :title="localTitle(t)">{{ t.title }}</span>
+              <span class="tctask__stat" :class="`tctask__stat--${t.state === 'running' ? 'running' : t.state}`">
+                {{ localStatus(t) }}
+              </span>
+            </div>
+            <div class="tctask__bar">
+              <div
+                class="tctask__fill"
+                :class="{
+                  'tctask__fill--err': t.state === 'failed',
+                  'tctask__fill--indet': localPct(t) === null && t.state === 'running',
+                }"
+                :style="localPct(t) === null ? undefined : { width: `${localPct(t)}%` }"
+              />
             </div>
           </div>
         </div>
@@ -307,6 +367,8 @@ const visibleCount = computed(() => store.filtered.length)
   transition: width var(--dur) var(--ease);
 }
 .tctask__fill--err { background: var(--l-danger); }
+/* 没有确定进度的本地任务(如「正在扫描」):细条低透明度,避免看起来卡在 0%。 */
+.tctask__fill--indet { width: 35%; opacity: 0.55; }
 .tctask__ops {
   position: absolute;
   right: 0;

@@ -605,20 +605,29 @@
 | 上传（Web） | 前端 `UploadEngine`(`lib/uploader`) 执行，任务真源在服务端 | TaskCenter「上传」标签（悬浮球唯一入口） | ✅（2026-12-01 已并入） |
 | 下载 | 服务端任务 | TaskCenter「下载」标签 | ✅ |
 | 相册备份 | 服务端任务 | TaskCenter「相册备份」标签 | ✅ |
-| ZIP 打包 | 服务端 | ZipPreviewModal（`:217` 轮询） | ❌ |
-| 保险箱导入/导出 | 服务端 | 保险箱视图内 | ❌ |
-| 备份（存储快照） | 服务端 | SettingsModal backupPoll | ❌ |
-| 文件巡检 / 自动整理 | 服务端 | StorageView（`:1021` organize 1.5s 轮询） | ❌ |
+| ZIP 解压 | 服务端 | ZipPreviewModal（`:217` 轮询）+ 任务中心「其他」 | ✅（2026-12-02 展示层汇总） |
+| 保险箱导入/导出 | 服务端 | 保险箱视图内 | ⏳ 未接入 | 
+| 备份（存储快照） | 服务端 | SettingsModal backupPoll + 任务中心「其他」 | ✅（2026-12-02 展示层汇总） |
+| 文件巡检 / 自动整理 | 服务端 | StorageView（`:1021` organize 1.5s 轮询）+ 任务中心「其他」 | ✅（2026-12-02 展示层汇总） |
 | 相册（照片）备份 | 服务端 | TaskCenter | ✅ |
 
-**问题**：统一任务中心目前覆盖「上传 + 下载 + 相册备份」三类服务端任务；ZIP、保险箱、备份（存储快照）、巡检/整理仍分散在各功能页，缺乏统一进度查看与操作入口。（上传一项已于 2026-12-01 并入，见 WEB-UX-01 实施记录。）
+**问题**：统一任务中心原先只覆盖「上传 + 下载 + 相册备份」三类服务端任务；ZIP、保险箱、备份（存储快照）、巡检/整理分散在各功能页，缺乏统一进度查看入口。（上传一项已于 2026-12-01 并入，见 WEB-UX-01 实施记录；ZIP/备份/整理/巡检已于 2026-12-02 接入展示层汇总，见下方实施记录。）
 
 **改进方案（分层，不动底层执行架构）**：
-1. **短期（P1，低风险）**：任务中心增加「任务源」抽象——保持各任务执行层不变，但把**进度/状态汇总展示**接入统一中心（ZIP、保险箱、备份、整理任务已在 `/api/tasks` 或可低成本暴露状态）。上传一项已完成：`setLocalTaskDriver` 已提供「任务源 → 本地执行器」的单向桥接范式，ZIP/保险箱/备份可按同一形状接入，无需改动各自执行逻辑。
+1. **短期（P1，低风险）：任务中心增加「任务源」抽象，只汇总展示。** ✅ **已实施**——新增 `web/src/stores/localTasks.ts` 作为「本地长任务登记簿」，各页面在自己已有的轮询回调里登记进度，任务中心新增「其他」标签统一展示；**不接管任何任务的启停**，执行层与 API 契约完全未变。已接入 4 个生产者：ZIP 解压、自动整理、巡检、存储备份。
 2. **中期（P2）**：~~按 TaskCenter.vue 既有 TODO，将 Web 上传统一为服务端任务~~ **已完成**——上传任务真源已在服务端 tasks store，浏览器 `UploadEngine` 只作为驱动本地协程的执行器。
 3. **原则**：**统一的是「展示与操作入口」，不是底层执行引擎**。不为此重构上传/备份执行逻辑，保证 Go/Web/Android API 契约兼容。
 
+**实施记录（2026-12-02，阶段 D 的 D2）**：
+1. `web/src/stores/localTasks.ts`（新增）：`LocalTaskKind = 'zip' | 'organize' | 'backup' | 'vault' | 'other'`、`LocalTask { id, kind, title, detail?, state: 'running'|'done'|'failed', percent?, startedAt }`；`upsert()` 同 id 就地更新并保留 `startedAt`，另有 `remove()` / `clearFinished()` / `ordered`（按 startedAt 倒序）/ `runningCount`。
+2. `web/src/components/taskcenter/TaskCenter.vue`：标签页增加「其他」（`key: 'local'`）；新增 `serverRows`（`filter === 'local'` 时为空）/ `localRows`（`filter` 为 `all` 或 `local` 时取本地登记）/ `visibleCount` / `activeAll`（悬浮球角标 = 服务端在跑 + 本地在跑）；本地任务行**只读展示**（不提供启停），无确定进度时用 `.tctask__fill--indet` 渲染不确定态；「清除已完成」同时清理两侧。
+3. `web/src/stores/tasks.ts`：`TaskFilter` 扩展为 `'all' | TaskKind | 'local'`，`filtered` 在该标签下返回空数组。
+4. 生产者接线（都在各自**已有**的轮询回调里，未新增任何定时器）：`features/browse/ZipPreviewModal.vue`（`poll()` 里按 `done/total`、`bytesDone/bytesTotal` 登记「解压压缩包」，终态或弹窗卸载即撤销）；`features/storage/StorageView.vue`（`loadOrg()` 按 `r3.total/done` 登记「自动整理」，`pollPatrol()` / `startPatrol()` / `cancelPatrol()` 按 `PatrolStatus` 登记「快速巡检/深度校验巡检」）；`components/settings/SettingsModal.vue`（`refreshBackupStatus()` 按 `BackupStatus.running` 登记「存储备份」，弹出卸载即撤销）。
+5. 新增单测 `web/src/stores/localTasks.test.ts`（4 用例：默认 running 与倒序、就地更新保留 startedAt、只改 state、remove / clearFinished）。`npx vitest run` → **28 文件 / 200 测试全绿**；`npm run build`（`vue-tsc -b && vite build`）通过。
+6. **未接入**：保险箱导入/导出（`VaultView` 的进度是本地估算，服务端 `/api/vault/*` 无统一状态端点），需要先暴露状态接口才值得接入，登记为后续项。
+
 **验收标准**：用户可在一个入口看到所有进行中任务并暂停/取消；各任务功能行为不变；`tasks.ts`/`upload.ts` 相关单测全绿。
+→ **部分满足**：所有进行中的长任务均可在单一入口**看到**；「暂停/取消」仍留在各任务原页面（有意为之，避免两处控制同一任务导致状态打架），待后续按任务源逐步开放。
 
 ---
 
@@ -828,7 +837,7 @@
 
 > 每阶段「一次处理一个明确模块」，先高影响后低影响；每阶段完成做回归测试。
 >
-> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），✅ GO-P-06 已完成（2026-12-01，实测 9.2×），✅ GO-P-08 已完成（2026-12-01，实测 63×），✅ GO-P-02 已完成（2026-12-01，实测 289×），✅ GO-P-01 已完成（2026-12-01，10 万文件搜索 17–24 ms → 60 µs，实测 289–381×），**阶段 A 全部完成**（提交 `1db4278`）；✅ WEB-P-02 / WEB-P-03 / WEB-P-01 已完成（2026-12-01，**阶段 B 全部完成**，含单测）；✅ AND-P-01 / AND-P-02 已完成（2026-12-01，**阶段 C 全部完成**，含单测，`testDebugUnitTest` + `assembleDebug` 通过）；✅ WEB-UX-01 已解决（由统一任务中心改动完成，本轮复核）、✅ AND-UX-01 / AND-UX-02 已完成（2026-12-01，**阶段 D 交互规范模块完成**，含 `UiMotionTest` 单测，`testDebugUnitTest` + `assembleDebug` 通过）、⏸ AND-UX-03 暂缓（需设计确认）；✅ GO-P-09 / GO-P-11 / GO-P-12 / GO-P-13 / GO-P-16 已完成（2026-12-02，**阶段 E 的 Go 次级性能项完成**，含单测与实测：回收站 301×、媒体名称排序 150×、大 JSON 响应 17.8×）；⏸ GO-P-10 / GO-P-14 / GO-P-15 经核查本轮不改（各有书面理由）；✅ AND-P-04 / AND-P-03 已完成（2026-12-02，**阶段 E 的 Android 项完成**，含 `PlaybackStoreBatchTest` 单测，`testDebugUnitTest` 160 个单测全绿 + `assembleDebug` 通过）；§3 Web 轮询审计已核查（13/13 一一对应，无泄漏）。当前仅剩阶段 D 的「统一任务中心展示层汇总」（D2，属产品功能扩展）与需实机验证的项（GO-P-03/05、AND-P-04 帧率收益、AND-UX-03 设计确认）。
+> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），✅ GO-P-06 已完成（2026-12-01，实测 9.2×），✅ GO-P-08 已完成（2026-12-01，实测 63×），✅ GO-P-02 已完成（2026-12-01，实测 289×），✅ GO-P-01 已完成（2026-12-01，10 万文件搜索 17–24 ms → 60 µs，实测 289–381×），**阶段 A 全部完成**（提交 `1db4278`）；✅ WEB-P-02 / WEB-P-03 / WEB-P-01 已完成（2026-12-01，**阶段 B 全部完成**，含单测）；✅ AND-P-01 / AND-P-02 已完成（2026-12-01，**阶段 C 全部完成**，含单测，`testDebugUnitTest` + `assembleDebug` 通过）；✅ WEB-UX-01 已解决（由统一任务中心改动完成，本轮复核）、✅ AND-UX-01 / AND-UX-02 已完成（2026-12-01，**阶段 D 交互规范模块完成**，含 `UiMotionTest` 单测，`testDebugUnitTest` + `assembleDebug` 通过）、⏸ AND-UX-03 暂缓（需设计确认）；✅ GO-P-09 / GO-P-11 / GO-P-12 / GO-P-13 / GO-P-16 已完成（2026-12-02，**阶段 E 的 Go 次级性能项完成**，含单测与实测：回收站 301×、媒体名称排序 150×、大 JSON 响应 17.8×）；⏸ GO-P-10 / GO-P-14 / GO-P-15 经核查本轮不改（各有书面理由）；✅ AND-P-04 / AND-P-03 已完成（2026-12-02，**阶段 E 的 Android 项完成**，含 `PlaybackStoreBatchTest` 单测，`testDebugUnitTest` 160 个单测全绿 + `assembleDebug` 通过）；✅ §3 Web 轮询审计已核查（13/13 一一对应，无泄漏）；✅ §7 统一任务中心展示层汇总（2026-12-02 实施：`stores/localTasks.ts` + 任务中心「其他」标签，接入 ZIP 解压 / 自动整理 / 巡检 / 存储备份，**阶段 D 全部完成**，`vitest` 200 测试 + `npm run build` 通过）。**路线图 A–E 五阶段全部完成**，仅剩需实机验证的项（GO-P-03/05、AND-P-04 帧率收益、AND-UX-03 设计确认）与三处已书面说明不改的项（GO-P-10/14/15）。
 
 **阶段 A：Go 服务端请求热路径 + 高性价比性能（优先，多为低风险）**
 - ✅ GO-P-07 播放进度 saveLocked 加 2 s 写盘合并 + 退出 flush（**已实施**：改动小、零协议变更；实测当前客户端 5 s/10 s 上报节奏下节流收益 ≈ 0，价值在于兜住多写者与未来高频客户端）
@@ -855,7 +864,7 @@
 - ✅ AND-UX-01 关键节点触觉反馈（**已实施**：新增 `Haptics.kt`，长按 6 处 + 多选态 2 处；普通浏览不震）
 - ✅ AND-UX-02 减少动效适配（**已实施**：新增 `UiMotion`，6 文件 8 处过渡在 `ANIMATOR_DURATION_SCALE=0` 时直接切终态；新增 `UiMotionTest` 3 用例）
 - AND-UX-03 触控目标 44dp → **需设计确认，本轮不改**（改基准会全局改密度，且工具栏行内无法用 `TouchDelegate` 补足）
-- §7 统一任务中心展示层汇总（ZIP/保险箱/备份/整理）—— **待实施（D2）**
+- ✅ §7 统一任务中心展示层汇总（**已实施**：`stores/localTasks.ts` 登记簿 + 任务中心「其他」标签，只读汇总 ZIP 解压 / 自动整理 / 巡检 / 存储备份；执行层与 API 契约未动，保险箱待服务端暴露状态接口后再接）
 
 **阶段 E：Go 次级性能 + 需实机验证项 + 加分项（低优先）**
 - ✅ GO-P-09 回收站条目按 id 定位（**已实施**：`findTrashItem`，顺带修掉「meta 缺失时清空静默失效」的既有缺陷；实测 301×）
@@ -899,7 +908,6 @@
 | AND-P-02 | **S** | 低 | ✅ 已实施：抽 `constraintsFor` 纯函数加 `setRequiresBatteryNotLow(true)`，补 4 个单测 |
 | AND-P-04 | **S–M** | 低 | ✅ 已实施：`PlaybackDao.getMany` + 进入目录批量预取到内存 Map，绑定期零 IO；新增 2 个单测。真实帧率收益待实机 `gfxinfo` 验证 |
 | AND-P-03 | **S** | 低 | ✅ 已实施：`SharedHttp` 统一连接池，3 套 → 1 套；未改 `TransferService`（自带池，属更大范围重构） |
-| AND-P-03 | **M** | 中 | 统一 OkHttpClient 需回归上传/下载/图片/播放 |
 | GO-P-09 | **S** | 低 | 按 id 定位，保 API 结构 |
 | GO-P-10 | **S–M** | 低 | 加短 TTL 缓存 |
 | GO-P-11 | **S** | 低 | 包进 withBGIO |
@@ -912,7 +920,7 @@
 | AND-UX-01 | **S** | 低 | ✅ 已实施：`Haptics.kt` + 长按 6 处 / 选择态 2 处；`performHapticFeedback` 自带系统开关 |
 | AND-UX-02 | **S** | 低 | ✅ 已实施：`UiMotion` + 6 文件 8 处过渡；纯函数 3 单测 |
 | AND-UX-03 | **S** | 低 | ⏸ 暂缓：需设计确认，改基准影响全站密度 |
-| §7 任务中心 | **M–L** | 中 | 分层实施，不动执行引擎 |
+| §7 任务中心 | **M–L** | 低–中 | ✅ 已实施（展示层汇总）：新增 `stores/localTasks.ts` 登记簿 + 任务中心「其他」标签，接入 ZIP 解压 / 自动整理 / 巡检 / 存储备份 4 个生产者；未改任何执行层与 API 契约，未新增定时器 |
 | §10/§8/§9 新功能 | **L** | 中 | 单独立项评估 |
 
 ---

@@ -11,6 +11,7 @@ import LnSelect from '@/components/ui/LnSelect.vue'
 import FolderPickModal from './FolderPickModal.vue'
 import * as filesApi from '@/api/modules/files'
 import { toast } from '@/stores/toast'
+import { useLocalTaskStore } from '@/stores/localTasks'
 import { fmtSize } from '@/lib/format'
 import { isZipSelected, toggleZipSelection, zipFolderName, zipParent } from '@/lib/zipPreview'
 
@@ -35,6 +36,26 @@ const jobId = ref('')
 const job = ref<filesApi.ZipExtractStatus | null>(null)
 const runMsg = ref('')
 let timer: number | undefined
+
+// 解压是长任务:登记到任务中心做汇总展示(控制仍在弹窗里,汇总面板不提供启停)。
+const localTasks = useLocalTaskStore()
+const LOCAL_TASK_ID = 'zip-extract'
+
+function syncLocalTask(st: filesApi.ZipExtractStatus): void {
+  if (st.state === 'running') {
+    const pct = st.bytesTotal > 0 ? (st.bytesDone / st.bytesTotal) * 100 : st.total > 0 ? (st.done / st.total) * 100 : undefined
+    localTasks.upsert({
+      id: LOCAL_TASK_ID,
+      kind: 'zip',
+      title: '解压压缩包',
+      detail: st.total > 0 ? `${st.done}/${st.total} 项` : st.current,
+      percent: pct,
+    })
+    return
+  }
+  // 结束(成功/失败/取消)即从汇总里撤下:结果由本弹窗的提示与列表刷新表达。
+  localTasks.remove(LOCAL_TASK_ID)
+}
 
 const MODES = [
   { value: 'rename', label: '同名文件自动改名' },
@@ -172,7 +193,11 @@ watch(
   },
 )
 
-onBeforeUnmount(stopPoll)
+onBeforeUnmount(() => {
+  stopPoll()
+  // 弹窗关闭后没人再轮询,残留的登记会变成永远「进行中」的假任务。
+  localTasks.remove(LOCAL_TASK_ID)
+})
 
 function onDestPick(vpath: string) {
   destPath.value = vpath
@@ -223,6 +248,7 @@ async function poll() {
   try {
     const st = await filesApi.zipExtractStatus(jobId.value)
     job.value = st
+    syncLocalTask(st)
     if (st.state === 'running') return
     stopPoll()
     if (st.state === 'done') {

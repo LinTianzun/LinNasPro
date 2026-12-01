@@ -19,7 +19,7 @@ import {
   type TaskStreamEvent,
 } from '@/api/modules/tasks'
 
-export type TaskFilter = 'all' | TaskKind
+export type TaskFilter = 'all' | TaskKind | 'local'
 
 /**
  * 本地上传执行器桥:上传的并发/分块/重试跑在浏览器内存的 UploadEngine 里,
@@ -43,9 +43,12 @@ export const useTaskStore = defineStore('tasks', () => {
   let abortCtl: AbortController | null = null
   let reconnectTimer: number | null = null
 
-  const filtered = computed(() =>
-    filter.value === 'all' ? tasks.value : tasks.value.filter((t) => t.kind === filter.value),
-  )
+  const filtered = computed(() => {
+    // 'local' 是任务中心「其他」标签，只展示本地登记的任务（见 stores/localTasks.ts），
+    // 服务端任务列表在该标签下为空。
+    if (filter.value === 'local') return []
+    return filter.value === 'all' ? tasks.value : tasks.value.filter((t) => t.kind === filter.value)
+  })
   const activeCount = computed(() => tasks.value.filter((t) => !isTerminal(t.state)).length)
   const errorCount = computed(() => tasks.value.filter((t) => t.state === 'failed').length)
   const totalProgress = computed(() => {

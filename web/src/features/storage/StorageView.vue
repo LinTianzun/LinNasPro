@@ -20,6 +20,7 @@ import { rawDownloadUrl, thumbUrl } from '@/api/modules/files'
 import { addLib as apiAddLib, updateLib as apiUpdateLib, removeLib as apiRemoveLib } from '@/api/modules/system'
 import { useAppStore } from '@/stores/app'
 import { useTaskStore } from '@/stores/tasks'
+import { useLocalTaskStore } from '@/stores/localTasks'
 import { toast } from '@/stores/toast'
 import { fmtSize, fmtTime, fileIcon } from '@/lib/format'
 import { fmtSpeed } from '@/lib/speedmeter'
@@ -975,6 +976,39 @@ const patrolClean = computed(() => {
   return !!p && !p.running && p.finishedAt > 0 && !patrolHasResult.value && !p.lastError
 })
 
+// 自动整理 / 巡检都是长任务,登记到任务中心做汇总展示(启停仍在本页)。
+const localTasks = useLocalTaskStore()
+
+function syncOrganizeTask(status: { running: boolean; total?: number; done?: number; current?: string; kind?: string } | null): void {
+  if (status?.running) {
+    const pct = status.total && status.total > 0 ? ((status.done ?? 0) / status.total) * 100 : undefined
+    localTasks.upsert({
+      id: 'organize',
+      kind: 'organize',
+      title: '自动整理',
+      detail: status.total ? `${status.done ?? 0}/${status.total} 项` : status.current || status.kind || '',
+      percent: pct,
+    })
+    return
+  }
+  localTasks.remove('organize')
+}
+
+function syncPatrolTask(status: { running: boolean; mode?: string; done?: number; total?: number; current?: string } | null): void {
+  if (status?.running) {
+    const pct = status.total && status.total > 0 ? ((status.done ?? 0) / status.total) * 100 : undefined
+    localTasks.upsert({
+      id: 'patrol',
+      kind: 'other',
+      title: status.mode === 'deep' ? '深度校验巡检' : '快速巡检',
+      detail: status.total ? `${status.done ?? 0}/${status.total} 项` : status.current || '',
+      percent: pct,
+    })
+    return
+  }
+  localTasks.remove('patrol')
+}
+
 let patrolTimer: number | null = null
 async function pollPatrol() {
   if (patrolTimer !== null) window.clearTimeout(patrolTimer)
@@ -982,6 +1016,7 @@ async function pollPatrol() {
     if (tab.value !== '巡检') return
     try {
       patrol.value = await st.patrolStatus()
+      syncPatrolTask(patrol.value)
       if (patrol.value?.running) void pollPatrol()
       else patrolHistory.value = (await st.patrolLast()).items
     } catch {
@@ -994,6 +1029,7 @@ async function startPatrol(mode: 'quick' | 'deep') {
     await st.patrolStart(mode, libFilter.value)
     toast(`校验巡检已启动(${mode === 'quick' ? '快速' : '深度'})`, 'info')
     patrol.value = await st.patrolStatus()
+    syncPatrolTask(patrol.value)
     void pollPatrol()
   } catch (e) {
     toast(e instanceof Error ? e.message : '启动巡检失败', 'err')
@@ -1019,6 +1055,7 @@ async function loadOrg() {
     rules.value = r1.rules ?? []
     jobs.value = r2.items ?? []
     orgStatus.value = r3
+    syncOrganizeTask(r3)
     if ((jobPage.value - 1) * jobPageSize.value >= jobs.value.length) jobPage.value = 1
     if (r3.running) setTimeout(() => tab.value === '自动整理' && loadOrg(), 1500)
   } catch (e) {

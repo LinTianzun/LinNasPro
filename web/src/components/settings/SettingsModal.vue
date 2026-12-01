@@ -12,6 +12,7 @@ import {
   type SettingsInfo, type WolHost,
 } from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
+import { useLocalTaskStore } from '@/stores/localTasks'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { cleanupSpace, getSpaceStatus, type SpaceStatus } from '@/api/modules/space'
@@ -55,6 +56,7 @@ const backupPassword = ref('')
 const clearBackupPassword = ref(false)
 const backupState = ref<BackupStatus | null>(null)
 const backupRunning = ref(false)
+const localTasks = useLocalTaskStore()
 const backupVerifying = ref(false)
 const verifyReport = ref<BackupVerifyResult | null>(null)
 let backupPoll: number | null = null
@@ -250,6 +252,12 @@ async function refreshBackupStatus() {
   try {
     backupState.value = await getBackupStatus()
     backupRunning.value = backupState.value.running
+    // 存储备份是长任务:登记到任务中心汇总展示(启停仍在本弹窗)。
+    if (backupRunning.value) {
+      localTasks.upsert({ id: 'backup', kind: 'backup', title: '存储备份', detail: backupState.value.target || '' })
+    } else {
+      localTasks.remove('backup')
+    }
   } catch {
     // 轮询失败时保留上次状态，下一次继续尝试。
   }
@@ -304,7 +312,11 @@ function clearPassword() {
   backupPassword.value = ''
 }
 
-onUnmounted(stopBackupPoll)
+onUnmounted(() => {
+  stopBackupPoll()
+  // 关窗后没人再轮询,残留登记会变成永远「进行中」的假任务。
+  localTasks.remove('backup')
+})
 </script>
 
 <template>
