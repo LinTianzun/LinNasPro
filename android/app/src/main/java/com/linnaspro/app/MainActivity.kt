@@ -1,54 +1,30 @@
 package com.linnaspro.app
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.LayerDrawable
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.DocumentsContract
-import android.provider.OpenableColumns
-import android.text.Editable
-import android.text.InputType
-import android.text.TextWatcher
-import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.button.MaterialButtonToggleGroup
-import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.progressindicator.LinearProgressIndicator
-import com.google.android.material.textfield.TextInputEditText
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
-import com.linnaspro.app.backup.BackupConfig
-import com.linnaspro.app.backup.PhotoBackupScheduler
 import com.linnaspro.app.data.NasRepository
-import com.linnaspro.app.space.SpaceNotifyConfig
-import com.linnaspro.app.space.SpaceNotifyPermission
-import com.linnaspro.app.space.SpaceNotifyScheduler
+import com.linnaspro.app.databinding.ActivityMainBinding
 import com.linnaspro.app.domain.ConnEffect
 import com.linnaspro.app.domain.ConnEvent
 import com.linnaspro.app.domain.BrowsePathState
 import com.linnaspro.app.domain.ConnectionStateMachine
-import com.linnaspro.app.domain.SettingsState
 import com.linnaspro.app.domain.Tab
 import com.linnaspro.app.ui.MainViewModel
 import com.linnaspro.app.ui.tabs.FileTabController
@@ -56,8 +32,6 @@ import com.linnaspro.app.ui.tabs.MediaTabController
 import com.linnaspro.app.ui.tabs.SettingsTabController
 import com.linnaspro.app.ui.tabs.TransferTabController
 import com.linnaspro.app.ui.tabs.TabHost
-import com.linnaspro.app.ui.tabs.fmtGB
-import com.linnaspro.app.transfer.TransferService
 import com.linnaspro.app.upload.UploadService
 import java.io.File
 import java.util.UUID
@@ -124,38 +98,26 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var settingsTab: SettingsTabController
     // Phase A3b:文件 Tab 的视图绑定 / 加载 / 交互已搬到 ui/tabs/FileTabController
     private lateinit var fileTab: FileTabController
+    // Phase A3c:ViewBinding 绑定宿主视图,替换散落的 findViewById
+    private lateinit var binding: ActivityMainBinding
 
     private var mLibs: List<Library> = emptyList()
     private var mServerVersion = ""
     private var disksList: List<DiskInfo> = emptyList()
 
     // 上传 FAB(文件 Tab 控制器通过 fabUpload 引用控制可见性,点击回调留在宿主)
-    private lateinit var fabUpload: View
+    private val fabUpload: View get() = binding.fabUpload
 
-    // 视图(连接状态 / 设置页)
-    private lateinit var connDot: View
-    private lateinit var connText: TextView
-    private lateinit var swBackup: MaterialSwitch
-    private lateinit var swWifi: MaterialSwitch
-    private lateinit var etBackupDir: TextInputEditText
-    private lateinit var backupStatus: TextView
-    private lateinit var setServer: TextView
-    private lateinit var setServerAddr: TextView
-    private lateinit var setToken: TextView
-    private lateinit var setServerVersion: TextView
-    private lateinit var setAppVersion: TextView
-    private lateinit var setDownloadDir: TextView
     private var lastSpaceStatusAt = -10000L
     private var spaceStatusRunning = false
 
-    private val handler = Handler(Looper.getMainLooper())
-    // v1.8.1 传输页:复用行视图(此前每秒重建整页 → 进度条反复从 0 动画,看起来在闪烁)
-
-    private val poller = object : Runnable {
+    // Phase A3c:每秒传输轮询已收进 TransferTabController(startPolling/stopPolling)。
+    // 这里保留 10 秒一次的设置页「对话空间」未读角标轮询(独立于传输页)。
+    private val badgeHandler = Handler(Looper.getMainLooper())
+    private val badgePoller = object : Runnable {
         override fun run() {
-            if (currentTab == R.id.tab_transfers) transferTab.refresh()
             if (SystemClock.elapsedRealtime() - lastSpaceStatusAt >= 10000) refreshSpaceUnread()
-            handler.postDelayed(this, 1000)
+            badgeHandler.postDelayed(this, 1000)
         }
     }
 
@@ -191,7 +153,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 UiPrefs.setDownloadTree(this, uri.toString())
                 val name = queryTreeName(uri)
                 UiPrefs.setDownloadTreeName(this, name)
-                setDownloadDir.text = name
+                binding.setDownloadDir.text = name
                 toast("下载将保存到「$name」")
             } catch (e: Exception) {
                 toast("无法使用该文件夹:${e.message ?: "权限被拒绝"}")
@@ -232,25 +194,13 @@ class MainActivity : AppCompatActivity(), TabHost {
                 toast("检查离线下载状态失败:${e.message ?: "未知错误"}")
             }
         }
-        setContentView(R.layout.activity_main)
-
-        connDot = findViewById(R.id.connDot)
-        connText = findViewById(R.id.connText)
-        swBackup = findViewById(R.id.swBackup)
-        swWifi = findViewById(R.id.swWifi)
-        etBackupDir = findViewById(R.id.etBackupDir)
-        backupStatus = findViewById(R.id.backupStatus)
-        setServer = findViewById(R.id.setServer)
-        setServerAddr = findViewById(R.id.setServerAddr)
-        setToken = findViewById(R.id.setToken)
-        setServerVersion = findViewById(R.id.setServerVersion)
-        setAppVersion = findViewById(R.id.setAppVersion)
-        setDownloadDir = findViewById(R.id.setDownloadDir)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
 
         // Phase A3b:媒体 / 传输 / 设置 / 文件 Tab 的视图绑定与交互搬进各自 Controller
-        val tabRoot = findViewById<View>(android.R.id.content)
+        val tabRoot = binding.root
         mediaTab = MediaTabController(this).also { it.bind(tabRoot) }
-        transferTab = TransferTabController(this).also { it.bind(tabRoot) }
+        transferTab = TransferTabController(this) { currentTab == R.id.tab_transfers }.also { it.bind(tabRoot) }
         settingsTab = SettingsTabController(this).also {
             it.onReconnect = { connectAndLoad() }
             it.onConnect = { connectAndLoad() }
@@ -263,9 +213,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             it.bind(tabRoot)
         }
 
-        findViewById<View>(R.id.btnRefresh).setOnClickListener { connectAndLoad(silent = true) }
-        findViewById<View>(R.id.btnMenu).setOnClickListener { showTopMenu(it) }
-        fabUpload = findViewById(R.id.fabUpload)
+        binding.btnRefresh.setOnClickListener { connectAndLoad(silent = true) }
+        binding.btnMenu.setOnClickListener { showTopMenu(it) }
         fileTab.fabUpload = fabUpload
         fabUpload.setOnClickListener {
             if (fileTab.atRoot) toast("先进入一个存储库") else pickFile.launch(arrayOf("*/*"))
@@ -277,7 +226,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             override fun handleOnBackPressed() { handleBack() }
         })
 
-        findViewById<View>(R.id.btnClearFinished).setOnClickListener {
+        binding.btnClearFinished.setOnClickListener {
             UploadService.clearFinished()
             transferTab.refresh()
         }
@@ -291,7 +240,8 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun onResume() {
         super.onResume()
-        handler.post(poller)
+        transferTab.startPolling()
+        badgeHandler.post(badgePoller)
         // 默认密码未修改:先弹强制改密,其它接口会被服务端 403 拦截。
         if (ServerConfig.mustChangePassword) settingsTab.ensureDefaultPasswordChanged()
         // M7:多用户会话闲置超时失效后,回到页面时校验并重新登录(Phase A:改走仓库层)
@@ -312,7 +262,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
         }
     }
-    override fun onPause() { super.onPause(); handler.removeCallbacks(poller) }
+    override fun onPause() {
+        super.onPause()
+        transferTab.stopPolling()
+        badgeHandler.removeCallbacks(badgePoller)
+    }
 
     /** 前台每 10 秒刷新设置页对话入口角标;旧服务端或离线时静默保留现状。 */
     private fun refreshSpaceUnread() {
@@ -334,7 +288,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     // ---------- 导航 ----------
 
     private fun setupBottomNav() {
-        val nav = findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav)
+        val nav = binding.bottomNav
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         val csl = ColorStateList(states, intArrayOf(ThemeColors.primary(this), ThemeColors.textDim(this)))
         nav.itemIconTintList = csl
@@ -345,11 +299,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             val v = mainVm.select(tab, canWrite())
             UiPrefs.setLastTab(this, item.itemId)
             // P3:页面切换 200ms ease-out 淡入 + 轻微上移(替代硬切,A10)。
-            animatePageIn(findViewById<View>(R.id.pageFiles), v.showFiles)
-            animatePageIn(findViewById<View>(R.id.pageMedia), v.showMedia)
-            animatePageIn(findViewById<View>(R.id.pageTransfers), v.showTransfers)
-            animatePageIn(findViewById<View>(R.id.pageSettings), v.showSettings)
-            findViewById<View>(R.id.fabUpload).visibility = if (v.showFab) View.VISIBLE else View.GONE
+            animatePageIn(binding.pageFiles, v.showFiles)
+            animatePageIn(binding.pageMedia, v.showMedia)
+            animatePageIn(binding.pageTransfers, v.showTransfers)
+            animatePageIn(binding.pageSettings, v.showSettings)
+            binding.fabUpload.visibility = if (v.showFab) View.VISIBLE else View.GONE
             when (tab) {
                 Tab.Media -> mediaTab.onTabSelected()
                 Tab.Transfers -> { transferTab.refresh(); settingsTab.updateBackupStatus() }
@@ -384,7 +338,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun restoreTab() {
         val id = UiPrefs.lastTab(this)
         if (id == R.id.tab_files) return
-        findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav)
+        binding.bottomNav
             .selectedItemId = id
     }
 
@@ -392,7 +346,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun selectTab(index: Int) {
         fileTab.exitSelection()
         val id = intArrayOf(R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_settings)[index]
-        findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav)
+        binding.bottomNav
             .selectedItemId = id
     }
 
@@ -406,7 +360,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             // 已回到设置首页,继续走默认返回(切到文件页)
         }
         if (currentTab != R.id.tab_files) {
-            (findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav))
+            (binding.bottomNav)
                 .selectedItemId = R.id.tab_files
             return
         }
@@ -426,8 +380,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             "connecting" -> R.color.amber to "连接中"
             else -> R.color.danger to "未连接"
         }
-        connDot.backgroundTintList = ContextCompat.getColorStateList(this, color)
-        connText.text = label
+        binding.connDot.backgroundTintList = ContextCompat.getColorStateList(this, color)
+        binding.connText.text = label
     }
 
     /** 执行连接状态机产出的副作用(点灯/弹窗/跳登录/清会话/toast)。 */
@@ -616,7 +570,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         sheet.tonal("清除") {
             UiPrefs.setDownloadTree(this, "")
             UiPrefs.setDownloadTreeName(this, "")
-            setDownloadDir.text = "下载目录"
+            binding.setDownloadDir.text = "下载目录"
             sheet.dismiss()
             toast("已改回应用私有目录(仅本应用可见)")
         }

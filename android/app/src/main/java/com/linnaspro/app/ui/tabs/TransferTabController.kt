@@ -2,6 +2,8 @@ package com.linnaspro.app.ui.tabs
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.DocumentsContract
 import android.view.View
 import android.widget.LinearLayout
@@ -33,6 +35,8 @@ import kotlinx.coroutines.withContext
  */
 class TransferTabController(
     private val host: TabHost,
+    /** 宿主告知「传输 Tab 当前可见」;不可见时跳过渲染(与原 poller 的 currentTab 判断一致)。 */
+    private val shouldRefresh: () -> Boolean = { true },
 ) {
 
     private lateinit var transferList: LinearLayout
@@ -48,6 +52,15 @@ class TransferTabController(
     private val downloadViews = mutableMapOf<String, View>()
     private val uploadSpeeds = mutableMapOf<String, SpeedMeter>()
 
+    // Phase A3c:每秒轮询收进本控制器(原 MainActivity.poller),随 onResume/onPause 启停。
+    private val handler = Handler(Looper.getMainLooper())
+    private val poller = object : Runnable {
+        override fun run() {
+            if (shouldRefresh()) refresh()
+            handler.postDelayed(this, 1000)
+        }
+    }
+
     private val ctx get() = host.context
 
     fun bind(root: View) {
@@ -57,6 +70,17 @@ class TransferTabController(
         downloadEmpty = root.findViewById(R.id.downloadEmpty)
         offlineList = root.findViewById(R.id.offlineList)
         offlineEmpty = root.findViewById(R.id.offlineEmpty)
+    }
+
+    /** 开始每秒轮询(在 onResume 调用;幂等,先移除旧回调)。 */
+    fun startPolling() {
+        handler.removeCallbacks(poller)
+        handler.post(poller)
+    }
+
+    /** 停止每秒轮询(在 onPause 调用)。 */
+    fun stopPolling() {
+        handler.removeCallbacks(poller)
     }
 
     /** 每秒轮询入口(原 poller 只在本 Tab 可见时调用)。 */
