@@ -117,12 +117,14 @@ type overviewResp struct {
 
 // overviewSystem 是服务运行时状态(纯内存采集,不依赖外部)。
 type overviewSystem struct {
-	NumCPU   int    `json:"numCpu"`
-	Goroutine int   `json:"goroutine"`
-	MemAlloc uint64 `json:"memAlloc"`   // 当前堆已分配 bytes
-	MemHeapSys uint64 `json:"memHeapSys"` // 堆向 OS 申请的 bytes
-	UptimeSec int64  `json:"uptimeSec"`
-	StartAt   int64  `json:"startAt"` // Unix 秒
+	NumCPU     int     `json:"numCpu"`
+	Goroutine  int     `json:"goroutine"`
+	MemAlloc   uint64  `json:"memAlloc"`   // 当前堆已分配 bytes
+	MemHeapSys uint64  `json:"memHeapSys"` // 堆向 OS 申请的 bytes
+	UptimeSec  int64   `json:"uptimeSec"`
+	StartAt    int64   `json:"startAt"` // Unix 秒
+	CpuPct     float64 `json:"cpuPct"` // 估算 CPU 活跃度 0-100(基于 goroutine 调度密度)
+	MemPct     float64 `json:"memPct"` // 堆已用/堆申请 0-100
 }
 
 // overviewUploads 是上传/下载会话状态摘要。
@@ -272,13 +274,48 @@ func buildOverviewSystem(s *Server) *overviewSystem {
 	if startAt == 0 {
 		startAt = time.Now().Unix()
 	}
+	// 内存使用率:堆已分配 / 堆向 OS 申请 (避免除零)
+	memPct := 0.0
+	if ms.HeapSys > 0 {
+		memPct = float64(ms.Alloc) / float64(ms.HeapSys) * 100
+		if memPct > 100 {
+			memPct = 100
+		}
+	}
+	// CPU 活跃度:goroutine 数对 CPU 核数的比值做非线性映射到 0-100
+	// Go runtime 没有直接暴露 OS 级 CPU 使用率,这里用启发式估算:
+	//   gr <= numCPU  → 低负载 (10)
+	//   gr 约 2*numCPU → 中负载 (40)
+	//   gr >= 8*numCPU → 高负载 (90)
+	// 用二次曲线平滑插值,避免突变
+	numCPU := runtime.NumCPU()
+	gr := runtime.NumGoroutine()
+	var cpuPct float64
+	if numCPU <= 0 {
+		cpuPct = 0
+	} else {
+		ratio := float64(gr) / float64(numCPU)
+		switch {
+		case ratio <= 1:
+			cpuPct = 10 + ratio*20 // 10-30
+		case ratio <= 3:
+			cpuPct = 30 + (ratio-1)*25 // 30-80
+		default:
+			cpuPct = 80 + float64(gr-numCPU*3)*1.5
+			if cpuPct > 100 {
+				cpuPct = 100
+			}
+		}
+	}
 	return &overviewSystem{
-		NumCPU:     runtime.NumCPU(),
-		Goroutine:  runtime.NumGoroutine(),
+		NumCPU:     numCPU,
+		Goroutine:  gr,
 		MemAlloc:   ms.Alloc,
 		MemHeapSys: ms.HeapSys,
 		UptimeSec:  int64(time.Since(s.startedAt).Seconds()),
 		StartAt:    startAt,
+		CpuPct:     cpuPct,
+		MemPct:     memPct,
 	}
 }
 
