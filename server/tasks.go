@@ -130,19 +130,43 @@ func (b *taskBroker) publish(owner, typ, id string) {
 
 // ---- 管理器 ----
 
+// taskProgressPublishInterval 限制同一任务的进度广播频率。
+// 分块上传(每 16 MiB 一次)、多选打包下载(每个条目一 次)、照片备份(每张一次)
+// 都会高频回调 updateProgress;不节流时大目录下载能刷出成千上万条 SSE 帧,
+// 浏览器端要逐条解析,白白占用主线程。
+const taskProgressPublishInterval = 400 * time.Millisecond
+
+// taskSpeedSample 记录上一次进度采样,用于估算瞬时速率。
+type taskSpeedSample struct {
+	bytes int64
+	at    time.Time
+	bps   float64
+}
+
 type taskManager struct {
 	mu       sync.Mutex
 	path     string
 	tasks    map[string]*Task
 	broker   *taskBroker
 	lastSave int64
+
+	// speed 由 updateProgress 维护(瞬时速率),受 mu 保护。
+	speed map[string]*taskSpeedSample
+
+	// pubMu 保护节流广播状态;独立于 mu,避免广播时长时间持有任务锁。
+	pubMu   sync.Mutex
+	lastPub map[string]time.Time
+	pending map[string]struct{}
 }
 
 func newTaskManager(dataDir string) *taskManager {
 	m := &taskManager{
-		path:   filepath.Join(dataDir, tasksFileName),
-		tasks:  map[string]*Task{},
-		broker: newTaskBroker(),
+		path:    filepath.Join(dataDir, tasksFileName),
+		tasks:   map[string]*Task{},
+		broker:  newTaskBroker(),
+		speed:   map[string]*taskSpeedSample{},
+		lastPub: map[string]time.Time{},
+		pending: map[string]struct{}{},
 	}
 	m.load()
 	return m
@@ -220,6 +244,8 @@ func (m *taskManager) pruneLocked(keep int) {
 			break
 		}
 		delete(m.tasks, oldestID)
+		delete(m.speed, oldestID)
+		m.forgetThrottle(oldestID)
 		finished--
 	}
 }
@@ -297,7 +323,8 @@ func (m *taskManager) snapshot(owner string, kind TaskKind) []*Task {
 	return out
 }
 
-// updateProgress 更新已完成字节(自动钳制到 [0, TotalBytes])并节流广播。
+// updateProgress 更新已完成字节(自动钳制到 [0, TotalBytes]),估算瞬时速率,
+// 并按 taskProgressPublishInterval 节流广播(末尾那一次一定会补发,不会丢最终值)。
 func (m *taskManager) updateProgress(owner, id string, done int64) {
 	m.mu.Lock()
 	t, ok := m.tasks[id]
@@ -313,9 +340,78 @@ func (m *taskManager) updateProgress(owner, id string, done int64) {
 	}
 	t.DoneBytes = done
 	t.UpdatedAt = time.Now().Unix()
+	m.sampleSpeedLocked(id, t, done)
 	m.saveLocked(false)
 	m.mu.Unlock()
+	m.publishThrottled(owner, id)
+}
+
+// sampleSpeedLocked 由相邻两次进度采样估算速率并做指数平滑。
+// 采样间隔小于 200 ms 时直接跳过,避免分块极小时把速率算成尖峰。
+func (m *taskManager) sampleSpeedLocked(id string, t *Task, done int64) {
+	now := time.Now()
+	prev := m.speed[id]
+	if prev == nil {
+		m.speed[id] = &taskSpeedSample{bytes: done, at: now}
+		return
+	}
+	elapsed := now.Sub(prev.at)
+	if elapsed < 200*time.Millisecond {
+		return
+	}
+	bps := float64(done-prev.bytes) / elapsed.Seconds()
+	if bps < 0 {
+		bps = 0
+	}
+	if prev.bps > 0 {
+		// 旧值权重更高:分块大小不均时不会让显示速率来回跳。
+		bps = prev.bps*0.6 + bps*0.4
+	}
+	prev.bytes = done
+	prev.at = now
+	prev.bps = bps
+	t.SpeedBps = int64(bps)
+}
+
+// publishThrottled 节流广播进度;被压下的那一次用尾部定时器补发。
+func (m *taskManager) publishThrottled(owner, id string) {
+	m.pubMu.Lock()
+	now := time.Now()
+	if last, ok := m.lastPub[id]; ok {
+		if wait := taskProgressPublishInterval - now.Sub(last); wait > 0 {
+			if _, scheduled := m.pending[id]; !scheduled {
+				m.pending[id] = struct{}{}
+				time.AfterFunc(wait, func() { m.flushPublish(owner, id) })
+			}
+			m.pubMu.Unlock()
+			return
+		}
+	}
+	m.lastPub[id] = now
+	m.pubMu.Unlock()
 	m.publish(owner, "update", id)
+}
+
+func (m *taskManager) flushPublish(owner, id string) {
+	m.pubMu.Lock()
+	delete(m.pending, id)
+	m.lastPub[id] = time.Now()
+	m.pubMu.Unlock()
+	m.publish(owner, "update", id)
+}
+
+// forgetThrottle 清掉某任务的节流状态(任务结束 / 被删除后不再需要)。
+func (m *taskManager) forgetThrottle(id string) {
+	m.pubMu.Lock()
+	delete(m.lastPub, id)
+	delete(m.pending, id)
+	m.pubMu.Unlock()
+}
+
+// resetSpeedLocked 清空速率采样(任务结束时调用,避免把「已经在跑」的旧样本
+// 用到下一次重跑上)。
+func (m *taskManager) resetSpeedLocked(id string) {
+	delete(m.speed, id)
 }
 
 // setMeta 更新任务 meta(如 zip 完成后回填下载 url)并强制落盘广播。
@@ -351,19 +447,6 @@ func (m *taskManager) updateTotal(owner, id string, total int64) {
 	m.publish(owner, "update", id)
 }
 
-// updateSpeed 更新瞬时速率(不写盘,仅广播给前端展示)。
-func (m *taskManager) updateSpeed(owner, id string, bps int64) {
-	m.mu.Lock()
-	t, ok := m.tasks[id]
-	if !ok || t.Owner != owner {
-		m.mu.Unlock()
-		return
-	}
-	t.SpeedBps = bps
-	m.mu.Unlock()
-	m.publish(owner, "update", id)
-}
-
 // setState 切换状态并强制落盘广播。err 仅在 failed 时有意义。
 func (m *taskManager) setState(owner, id string, st TaskState, err string) bool {
 	m.mu.Lock()
@@ -379,8 +462,16 @@ func (m *taskManager) setState(owner, id string, st TaskState, err string) bool 
 		t.Error = err
 	}
 	t.UpdatedAt = time.Now().Unix()
+	if st.terminal() {
+		// 终态:速率归零、采样与节流状态一并清掉(重跑时从头开始)。
+		t.SpeedBps = 0
+		m.resetSpeedLocked(id)
+	}
 	m.saveLocked(true)
 	m.mu.Unlock()
+	if st.terminal() {
+		m.forgetThrottle(id)
+	}
 	m.publish(owner, "update", id)
 	return true
 }
@@ -398,8 +489,10 @@ func (m *taskManager) remove(owner, id string) bool {
 		return false
 	}
 	delete(m.tasks, id)
+	m.resetSpeedLocked(id)
 	m.saveLocked(true)
 	m.mu.Unlock()
+	m.forgetThrottle(id)
 	m.publish(owner, "remove", id)
 	return true
 }

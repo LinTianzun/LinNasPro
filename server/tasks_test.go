@@ -302,3 +302,91 @@ func TestTaskHandlerStreamDeliversUpdate(t *testing.T) {
 		t.Fatal("取消后 SSE 处理未退出")
 	}
 }
+
+// drainTaskEvents 取走订阅通道里当前已排队的事件(非阻塞)。
+func drainTaskEvents(ch chan taskEvent) []taskEvent {
+	var out []taskEvent
+	for {
+		select {
+		case ev := <-ch:
+			out = append(out, ev)
+		default:
+			return out
+		}
+	}
+}
+
+// 分块上传 / 多选打包下载会高频调用 updateProgress;广播必须被合并,
+// 否则一次大目录下载就能刷出成千上万条 SSE 帧。
+func TestTaskProgressPublishThrottled(t *testing.T) {
+	m := newTaskManager(t.TempDir())
+	sub := m.broker.subscribe("id:alice")
+	defer m.broker.unsubscribe(sub)
+	tk := m.add("id:alice", &Task{Kind: TaskKindUpload, TotalBytes: 10000})
+	drainTaskEvents(sub.ch) // add 自己会广播一条
+
+	for i := 0; i < 200; i++ {
+		m.updateProgress("id:alice", tk.ID, int64(i+1))
+	}
+	// 窗口内的第一次立即发出,其余 199 次被压成一次尾部补发。
+	if got := drainTaskEvents(sub.ch); len(got) > 1 {
+		t.Fatalf("节流窗口内广播了 %d 条,应至多 1 条", len(got))
+	}
+	select {
+	case <-sub.ch:
+	case <-time.After(3 * time.Second):
+		t.Fatal("节流窗口结束后应补发一次进度广播(否则前端停在旧进度)")
+	}
+	// 被压下的只是广播,内存状态必须始终是最新值。
+	if got := m.get("id:alice", tk.ID).DoneBytes; got != 200 {
+		t.Fatalf("DoneBytes = %d, want 200", got)
+	}
+}
+
+// 速率由相邻两次进度采样算出(此前 updateSpeed 是死代码,SpeedBps 永远是 0)。
+func TestTaskProgressReportsSpeed(t *testing.T) {
+	m := newTaskManager(t.TempDir())
+	tk := m.add("id:alice", &Task{Kind: TaskKindUpload, TotalBytes: 1 << 20})
+	m.updateProgress("id:alice", tk.ID, 0)
+	time.Sleep(250 * time.Millisecond)
+	m.updateProgress("id:alice", tk.ID, 100000)
+	got := m.get("id:alice", tk.ID).SpeedBps
+	if got <= 0 {
+		t.Fatalf("SpeedBps = %d, 应大于 0", got)
+	}
+	// 100000 B / 0.25 s ≈ 400 KB/s,允许调度抖动但不应离谱。
+	if got > 5<<20 {
+		t.Fatalf("SpeedBps = %d, 明显超出采样区间", got)
+	}
+}
+
+// 任务进入终态后速率清零、采样与节流状态一并回收,重跑时从零开始。
+func TestTaskTerminalResetsSpeed(t *testing.T) {
+	m := newTaskManager(t.TempDir())
+	tk := m.add("id:alice", &Task{Kind: TaskKindUpload, TotalBytes: 1 << 20})
+	m.updateProgress("id:alice", tk.ID, 0)
+	time.Sleep(250 * time.Millisecond)
+	m.updateProgress("id:alice", tk.ID, 1<<19)
+	if m.get("id:alice", tk.ID).SpeedBps <= 0 {
+		t.Fatal("前置条件:应已算出速率")
+	}
+	if !m.setState("id:alice", tk.ID, TaskDone, "") {
+		t.Fatal("setState 应成功")
+	}
+	if got := m.get("id:alice", tk.ID).SpeedBps; got != 0 {
+		t.Fatalf("终态 SpeedBps = %d, want 0", got)
+	}
+	m.mu.Lock()
+	_, hasSample := m.speed[tk.ID]
+	m.mu.Unlock()
+	if hasSample {
+		t.Fatal("终态应清掉速率采样")
+	}
+	m.pubMu.Lock()
+	_, hasPub := m.lastPub[tk.ID]
+	_, hasPending := m.pending[tk.ID]
+	m.pubMu.Unlock()
+	if hasPub || hasPending {
+		t.Fatal("终态应清掉节流状态")
+	}
+}
