@@ -107,6 +107,57 @@ class VersionCheckActivity : ScreenScaffold() {
             addRow("本机版本", local.first)
             addRow("服务端版本", serverVersion.ifBlank { "读取失败" })
             addButton("检查更新") { checkUpdate(local.second) }
+            addShareApkButton()
+        }
+    }
+
+    /** 分享当前安装的 LinNasPro APK 给微信 / QQ / 邮件等 App。 */
+    private fun addShareApkButton() {
+        addTonalButton("分享安装包给朋友") {
+            lifecycleScope.launch {
+                val file = withContext(Dispatchers.IO) { copyInstalledApk() }
+                if (file == null) {
+                    toast("无法读取当前安装包")
+                    return@launch
+                }
+                try {
+                    val uri = FileProvider.getUriForFile(this@VersionCheckActivity, "$packageName.fileprovider", file)
+                    val local = readLocalVersion()
+                    startActivity(Intent(Intent.ACTION_SEND).apply {
+                        type = "application/vnd.android.package-archive"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, "LinNasPro v${local.first}")
+                        putExtra(Intent.EXTRA_TEXT, "局域网云盘 LinNasPro,分享给你。")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    })
+                } catch (e: Exception) {
+                    toast("分享失败:${e.message ?: "未知错误"}")
+                }
+            }
+        }
+    }
+
+    /**
+     * 把 `/data/app/.../base.apk` copy 到 cacheDir 并返回副本路径,供 FileProvider 授权分享。
+     * 不直接暴露 sourceDir:FileProvider 不允许分享 root-path 以外的系统目录。
+     * 副本命名 linnaspro-share-<versionName>-<code>.apk,便于接收方识别。
+     */
+    private fun copyInstalledApk(): File? {
+        val src = packageManager.getApplicationInfo(packageName, 0).sourceDir
+            ?: return null
+        val srcFile = java.io.File(src)
+        if (!srcFile.exists() || srcFile.length() <= 0) return null
+        val local = readLocalVersion()
+        val verName = safeName(local.first.substringBefore(" ("))
+        val dest = java.io.File(cacheDir, "linnaspro-share-$verName.apk")
+        if (dest.exists()) dest.delete()
+        return try {
+            java.io.FileInputStream(srcFile).use { input ->
+                java.io.FileOutputStream(dest).use { output -> input.copyTo(output) }
+            }
+            if (dest.exists() && dest.length() > 0) dest else null
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -144,10 +195,12 @@ class VersionCheckActivity : ScreenScaffold() {
                     addText("已是最新版本 v${ver.name} (版本码 ${ver.code})")
                 }
                 addButton("再次检查") { checkUpdate(localCode) }
+                addShareApkButton()
             } catch (e: Exception) {
                 clearContent()
                 addText(e.message ?: "检查更新失败,请稍后重试")
                 addButton("重新检查") { checkUpdate(localCode) }
+                addShareApkButton()
             }
         }
     }

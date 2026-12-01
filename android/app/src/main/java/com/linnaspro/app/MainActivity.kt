@@ -877,6 +877,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
             withContext(Dispatchers.Main) {
                 toast("已处理 $ok 项${if (fail > 0) ",失败 $fail 项" else ""}")
+                exitSelection()
                 refreshLibs { if (!pathState.atRoot) loadDir() else showRoot() }
             }
         }
@@ -1296,6 +1297,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                     }
                 }
                 toast("已删除 $ok 项${if (fail > 0) ",失败 $fail 项" else ""}")
+                exitSelection()
                 loadDir()
             }
         }
@@ -1310,6 +1312,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                     if (move) client.move(vps, dest) else client.copy(vps, dest)
                 }
                 toast("已${if (move) "移动" else "复制"} ${vps.size} 项")
+                exitSelection()
                 loadDir()
             } catch (e: Exception) {
                 toast("批量操作失败:${e.message}")
@@ -1326,6 +1329,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 if (OfflineDownloader.start(this@MainActivity, vpathOf(e), e.name, e.size)) started++
             }
             toast("已加入离线缓存 $started 项")
+            exitSelection()
             selectTab(2)
             transferTab.refresh()
         }
