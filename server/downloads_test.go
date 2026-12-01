@@ -169,21 +169,34 @@ func TestDownloadZipCancelStopsGeneration(t *testing.T) {
 	if crec.Code != http.StatusOK {
 		t.Fatalf("cancel 失败: %s", crec.Body.String())
 	}
-	// 等待任务进入终态(done 或 canceled,取决于取消时机),且半成品被清理或完整
+	// 等生成协程完全退出(job 从 jobs 表移除),否则 TempDir 清理会与后台写盘竞争。
+	waitZipJobDone(t, s, resp.TaskID)
+	// 任务应进入终态;若取消成功,临时文件不应残留;若已完成,文件应存在。
+	tk := s.tasks.get("id:alice", resp.TaskID)
+	if tk == nil || !tk.State.terminal() {
+		t.Fatalf("任务应进入终态,实际 %+v", tk)
+	}
+	if tk.State == TaskCanceled {
+		if _, err := os.Stat(s.downloads.zipPath(resp.TaskID)); err == nil {
+			t.Fatal("取消后不应残留临时 zip")
+		}
+	}
+}
+
+// waitZipJobDone 轮询等待某任务的 zip 生成协程退出(job 从 jobs 表移除)。
+func waitZipJobDone(t *testing.T, s *Server, taskID string) {
+	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		tk := s.tasks.get("id:alice", resp.TaskID)
-		if tk != nil && tk.State.terminal() {
-			// 若取消成功,临时文件不应残留;若已完成,文件应存在。
-			_, statErr := os.Stat(s.downloads.zipPath(resp.TaskID))
-			if tk.State == TaskCanceled && statErr == nil {
-				t.Fatal("取消后不应残留临时 zip")
-			}
+		s.downloads.mu.Lock()
+		_, active := s.downloads.jobs[taskID]
+		s.downloads.mu.Unlock()
+		if !active {
 			return
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("任务未在期限内进入终态")
+	t.Fatal("zip 生成协程未在期限内退出")
 }
 
 func TestDownloadRawRegistersDoneTask(t *testing.T) {

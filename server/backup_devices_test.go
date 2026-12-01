@@ -161,3 +161,128 @@ func TestBackupDeviceLimitEvictsOldest(t *testing.T) {
 		}
 	}
 }
+
+// ---- Phase 4:照片备份实时进度 + 远程暂停/重试 ----
+
+// newBackupTaskTestServer 构造一个带 backupPrefs + tasks 的服务端,用于任务投影 / 控制指令测试。
+func newBackupTaskTestServer(t *testing.T) *Server {
+	t.Helper()
+	dir := t.TempDir()
+	s := &Server{backupPrefs: newBackupPrefsStore(dir)}
+	s.tasks = newTaskManager(dir)
+	s.taskHooks = map[TaskKind]func(*Task, string) bool{}
+	registerPhotoBackupTaskHooks(s)
+	return s
+}
+
+func TestBackupReportProjectsPhotoBackupTask(t *testing.T) {
+	s := newBackupTaskTestServer(t)
+	owner := playbackUserKey(httptest.NewRequest("GET", "/", nil)) // guest
+
+	// 运行中增量上报(每 3 张一次)
+	reportBackupDevice(t, s, "did-1", "手机", `{
+		"dir":"/lib1/备份","enabled":true,"state":"running",
+		"uploaded":3,"skipped":1,"total":10,"ranAt":1700000000}`)
+	tid := backupTaskID("did-1")
+	tk := s.tasks.get(owner, tid)
+	if tk == nil {
+		t.Fatal("运行中上报应创建 photo_backup 任务")
+	}
+	if tk.Kind != TaskKindPhotoBackup || tk.State != TaskRunning {
+		t.Fatalf("kind/state = %s/%s, want photo_backup/running", tk.Kind, tk.State)
+	}
+	if tk.DeviceID != "did-1" || tk.DoneBytes != 4 || tk.TotalBytes != 10 {
+		t.Fatalf("进度错误: device=%s done=%d total=%d", tk.DeviceID, tk.DoneBytes, tk.TotalBytes)
+	}
+
+	// 继续上报:进度前移
+	reportBackupDevice(t, s, "did-1", "手机", `{
+		"dir":"/lib1/备份","enabled":true,"state":"running",
+		"uploaded":6,"skipped":2,"total":10,"ranAt":1700000010}`)
+	if got := s.tasks.get(owner, tid).DoneBytes; got != 8 {
+		t.Fatalf("增量后 done = %d, want 8", got)
+	}
+
+	// 结束上报:任务置 done
+	reportBackupDevice(t, s, "did-1", "手机", `{
+		"dir":"/lib1/备份","enabled":true,"state":"done",
+		"uploaded":8,"skipped":2,"total":10,"ranAt":1700000020}`)
+	if got := s.tasks.get(owner, tid).State; got != TaskDone {
+		t.Fatalf("结束上报后任务应 done,实际 %s", got)
+	}
+}
+
+func TestBackupReportFailedMarksTaskFailed(t *testing.T) {
+	s := newBackupTaskTestServer(t)
+	owner := playbackUserKey(httptest.NewRequest("GET", "/", nil))
+	tid := backupTaskID("did-f")
+	reportBackupDevice(t, s, "did-f", "手机", `{"enabled":true,"state":"running","uploaded":1,"total":5,"ranAt":1}`)
+	reportBackupDevice(t, s, "did-f", "手机", `{"enabled":true,"state":"failed","result":"网络中断","uploaded":1,"total":5,"ranAt":2}`)
+	if got := s.tasks.get(owner, tid).State; got != TaskFailed {
+		t.Fatalf("失败上报后任务应 failed,实际 %s", got)
+	}
+}
+
+func TestBackupTaskPauseWritesDeviceControl(t *testing.T) {
+	s := newBackupTaskTestServer(t)
+	owner := playbackUserKey(httptest.NewRequest("GET", "/", nil))
+	reportBackupDevice(t, s, "did-p", "手机", `{"enabled":true,"state":"running","uploaded":2,"total":9,"ranAt":1}`)
+	tid := backupTaskID("did-p")
+	// 任务中心请求暂停 → 写入 device.Control=paused(owner 与上报一致,均为 guest)
+	preq := httptest.NewRequest("POST", "/api/tasks/pause?id="+tid, nil)
+	prec := httptest.NewRecorder()
+	s.handleTaskPause(prec, preq)
+	if prec.Code != 200 {
+		t.Fatalf("pause 失败: %s", prec.Body.String())
+	}
+	ctrl, _, ok := s.backupPrefs.deviceControl(owner, "did-p")
+	if !ok || ctrl != "paused" {
+		t.Fatalf("pause 应写 device.Control=paused,实际 %q (ok=%v)", ctrl, ok)
+	}
+	// resume → resume
+	rreq := httptest.NewRequest("POST", "/api/tasks/resume?id="+tid, nil)
+	rrec := httptest.NewRecorder()
+	s.handleTaskResume(rrec, rreq)
+	if rrec.Code != 200 {
+		t.Fatalf("resume 失败: %s", rrec.Body.String())
+	}
+	if ctrl, _, _ := s.backupPrefs.deviceControl(owner, "did-p"); ctrl != "resume" {
+		t.Fatalf("resume 应写 device.Control=resume,实际 %q", ctrl)
+	}
+}
+
+func TestBackupCommandReturnsControl(t *testing.T) {
+	s := newBackupTaskTestServer(t)
+	owner := playbackUserKey(httptest.NewRequest("GET", "/", nil))
+	reportBackupDevice(t, s, "did-c", "手机", `{"enabled":true,"state":"running","uploaded":1,"total":5,"ranAt":1}`)
+
+	// 初始无指令
+	rec := httptest.NewRecorder()
+	s.handleBackupCommand(rec, httptest.NewRequest("GET", "/api/backup/command?deviceId=did-c", nil))
+	var got struct {
+		Control string `json:"control"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &got)
+	if got.Control != "" {
+		t.Fatalf("初始应无指令,实际 %q", got.Control)
+	}
+
+	// 下发 pause 后命令端点返回 paused
+	s.backupPrefs.setDeviceControl(owner, "did-c", "paused")
+	rec = httptest.NewRecorder()
+	s.handleBackupCommand(rec, httptest.NewRequest("GET", "/api/backup/command?deviceId=did-c", nil))
+	if rec.Code != 200 {
+		t.Fatalf("command 失败: %d %s", rec.Code, rec.Body.String())
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &got)
+	if got.Control != "paused" {
+		t.Fatalf("应返回 paused,实际 %q", got.Control)
+	}
+
+	// 未知设备 → 404
+	rec = httptest.NewRecorder()
+	s.handleBackupCommand(rec, httptest.NewRequest("GET", "/api/backup/command?deviceId=nope", nil))
+	if rec.Code != 404 {
+		t.Fatalf("未知设备应 404,实际 %d", rec.Code)
+	}
+}

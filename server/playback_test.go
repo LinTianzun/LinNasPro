@@ -137,8 +137,8 @@ func BenchmarkPlaybackSaveCost(b *testing.B) {
 		users int
 		each  int
 	}{
-		{"typical_2users_40", 2, 40},   // 常见小规模部署
-		{"max_4users_1000", 4, 1000},   // playbackMaxPerUser 压满
+		{"typical_2users_40", 2, 40}, // 常见小规模部署
+		{"max_4users_1000", 4, 1000}, // playbackMaxPerUser 压满
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			st := newPlaybackStore(b.TempDir())

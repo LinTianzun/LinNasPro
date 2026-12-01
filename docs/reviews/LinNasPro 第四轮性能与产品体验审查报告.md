@@ -108,11 +108,16 @@
 - **文件路径**：`server/playback.go`
 - **函数或组件**：`saveLocked`（`playback.go:58-68`）；调用点 `:123`、`:138`（`set`）
 - **当前实现情况**：每次 `set` 无条件 `json.MarshalIndent(playbackDoc{Users: p.users})` 序列化**全部账号全部记录**（上限 1000 条/账号）+ `os.WriteFile` + `os.Rename`。**同仓库正确对照**：`server/tasks.go:178-183` 的 `saveLocked(force bool)` 有 2s 节流（`if !force && now-m.lastSave < 2 { return nil }`）。
-- **问题原因**：客户端播放时周期性 POST 进度，每次都全量序列化 + 落盘 + rename，无节流/脏标记；`MarshalIndent` 缩进进一步增大体积。
-- **影响范围**：每个活跃播放流每几秒一次 O(全局记录数) 序列化 + 磁盘写；多用户并发观看时放大。
-- **优先级**：**P1**
-- **推荐解决方案**：照搬 `tasks.go` 节流——`playbackStore` 增 `lastSave int64`，`saveLocked(force bool)`，`set` 用 `saveLocked(false)`（2s 节流），退出/关停 `saveLocked(true)` 兜底；可选缩进改紧凑 `json.Marshal`。
-- **验收标准**：单流播放 10 分钟磁盘写入次数降到 ≤ 每 2s 一次（**需实机测试**）；`/api/playback/set` p95 延迟下降 ≥50%（大记录集下）。
+- **问题原因**：一次进度上报 = 全文档重写（写放大），无节流/脏标记；`MarshalIndent` 缩进进一步放大体积。
+- **实测成本**（2026-12-01，AMD Ryzen 5 5600X / Windows 11 / NVMe，`go test -bench 'PlaybackSaveCost' -benchmem -run '^$' .`）：
+  - 典型 2 账号 × 40 条：**654 µs/次**，22 KB/次
+  - 压满 4 账号 × 1000 条：**2.82 ms/次**，1.36 MB/次
+  - 拆解：`MarshalIndent` 仅 41.8 µs、紧凑 `json.Marshal` 22.7 µs → **典型场景约 94% 的耗时在 `WriteFile`+`Rename` 落盘，而非序列化**
+- **客户端上报频率（决定节流收益上限）**：Android `PlayerController.kt:1865` 每 **5 s** 上报一次；Web 视频 `PlayerModal.vue:244` 每 **10 s** 上报一次。两者间隔都已大于 2 s 节流窗口，**2 s 节流在「单客户端播放」这一主场景下实测收益 ≈ 0**；收益只体现在多设备 / 多标签页并发上报时（把 N 个写者压到每 2 s 一次）。
+- **影响范围**：每个活跃播放流每 5–10 s 一次 O(全局记录数) 序列化 + 磁盘写；多用户并发观看时线性放大。绝对值不大，但属于本可避免的写放大。
+- **优先级**：**P2**（原列 P1，经实测下调）
+- **推荐解决方案**：已实施——`saveLocked(force bool)` + `dirty` 脏标记 + 2 s 写盘合并 + 「看完删除」强制立即落盘 + 退出前 `flush()` 兜底，保留为**最坏情况兜底**（防止未来客户端改成按 `timeupdate` 上报时打爆磁盘）。若后续要真正降低典型场景成本，方向是**消除全量重写**（按账号分片 `playback/<user>.json`，或改用紧凑 `json.Marshal` 把压满场景 400 KB → 160 KB），两者都涉及落盘格式与备份兼容，需单独立项。
+- **验收标准**：`go test -run Playback` 全绿；高频上报时 `playback.json` 写入次数 ≤ 每 2 s 一次（`TestPlaybackStoreThrottlesDiskWrites`）；「看完即删」立即落盘（`TestPlaybackStoreRemovalPersistsImmediately`）；进程正常退出后最后 2 s 内的进度不丢（`flush`，主流程 defer）。
 
 ### GO-P-08 /api/overview 每次轮询都同步统计回收站（每条读一个 meta）+ 各库磁盘用量
 - **编号**：GO-P-08
@@ -523,7 +528,7 @@
 | 编号 | 模块 | 问题 | 置信 |
 |---|---|---|---|
 | GO-P-06 | Go/搜索媒体 API | 每条命中重复 Resolve+Stat（syscall 风暴） | 已确认 |
-| GO-P-07 | Go/播放 | 播放进度无节流全量重写 playback.json | 已确认 |
+| GO-P-07 | Go/播放 | 播放进度无节流全量重写 playback.json | 已确认（实测后降 P2，已实施） |
 | GO-P-08 | Go/仪表盘 | /api/overview 每轮询读全部回收站 meta | 已确认 |
 | GO-P-01 | Go/搜索 | 文件名搜索全表扫描，无索引可用 | 已确认 |
 | GO-P-02 | Go/静态 | 每请求重算 ETag+gzip | 已确认 |
@@ -565,10 +570,12 @@
 
 ## 15. 分阶段优化路线图
 
-> 每阶段「一次处理一个明确模块」，先高影响后低影响；每阶段完成做回归测试。**均为待用户确认后的实施计划，本轮不执行。**
+> 每阶段「一次处理一个明确模块」，先高影响后低影响；每阶段完成做回归测试。
+>
+> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），其余待实施。
 
 **阶段 A：Go 服务端请求热路径 + 高性价比性能（优先，多为低风险）**
-- GO-P-07 播放进度 saveLocked 加 2s 节流（照搬 `tasks.go`，改动小、收益高）
+- ✅ GO-P-07 播放进度 saveLocked 加 2 s 写盘合并 + 退出 flush（**已实施**：改动小、零协议变更；实测当前客户端 5 s/10 s 上报节奏下节流收益 ≈ 0，价值在于兜住多写者与未来高频客户端）
 - GO-P-06 搜索/媒体 filterHits 去重 Resolve/Stat + 跳过未变 ModTime 的 Stat
 - GO-P-08 overview 回收站计数轻量化 / 短 TTL 缓存
 - GO-P-02 静态资源启动期缓存 ETag+gzip
@@ -603,7 +610,7 @@
 
 | 编号 | 工作量 | 风险 | 说明 |
 |---|---|---|---|
-| GO-P-07 | **S**（小时级） | 低 | 照搬 tasks.go 2s 节流，行为兼容 |
+| GO-P-07 | **S**（小时级） | 低 | ✅ 已实施：2 s 写盘合并 + 退出 flush，行为兼容 |
 | GO-P-06 | **S–M** | 低 | 去重 + 条件跳过 Stat，保 Missing 语义 |
 | GO-P-08 | **S–M** | 低 | 轻量计数/短缓存，仪表盘可接受 |
 | GO-P-02 | **S**（小时级） | 低 | 启动期缓存，纯新增，行为兼容 |

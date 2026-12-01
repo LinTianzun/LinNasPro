@@ -239,6 +239,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/backup/exists", accessUser, (*Server).handleBackupExists},
 	// 多设备照片备份:每台设备上报最近一次备份结果,Web 设备页汇总展示。
 	{http.MethodGet, "/api/backup/devices", accessUser, (*Server).handleBackupDevices},
+	{http.MethodGet, "/api/backup/command", accessUser, (*Server).handleBackupCommand},
 	{http.MethodPost, "/api/backup/report", accessUser, (*Server).handleBackupReport},
 	{http.MethodPost, "/api/backup/devices/delete", accessUser, (*Server).handleBackupDeviceDelete},
 	// 异地备份(系统级):状态、立即备份与恢复演练都仅管理员可访问。

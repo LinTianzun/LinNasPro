@@ -114,6 +114,7 @@ func NewServer(cfg *Config) *Server {
 	// 统一任务中心:注册各 kind 的 pause/resume/cancel 副作用钩子。
 	registerUploadTaskHooks(s)
 	registerDownloadTaskHooks(s)
+	registerPhotoBackupTaskHooks(s)
 
 	// /api 路由统一由 routes.go 的声明式表注册;Method 为空表示不限制方法。
 	api := http.NewServeMux()

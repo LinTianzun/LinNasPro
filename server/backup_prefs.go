@@ -47,6 +47,10 @@ type backupDeviceStatus struct {
 	LastTs   int64  `json:"lastTs,omitempty"`
 	RanAt    int64  `json:"ranAt"`
 	Updated  int64  `json:"updated"`
+	// Control 是 Web 任务中心下发给该设备的远程控制指令(none|paused|resume|retry),
+	// Android 命令检查 worker 轮询消费;ControlAt 是下发时间(设备据此识别新指令)。
+	Control   string `json:"control,omitempty"`
+	ControlAt int64  `json:"controlAt,omitempty"`
 }
 
 type backupUserPrefs struct {
@@ -197,6 +201,37 @@ func (b *backupPrefsStore) deleteDevice(user, id string) bool {
 	return true
 }
 
+// setDeviceControl 下发一条远程控制指令(paused|resume|retry)给指定设备。
+// 返回 false 表示该账号下不存在此设备。
+func (b *backupPrefsStore) setDeviceControl(user, id, control string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	p := b.users[user]
+	d, ok := p.Devices[id]
+	if !ok {
+		return false
+	}
+	d.Control = control
+	d.ControlAt = time.Now().Unix()
+	p.Devices[id] = d
+	p.Updated = d.ControlAt
+	b.users[user] = p
+	b.saveLocked()
+	return true
+}
+
+// deviceControl 返回某设备待执行的远程控制指令(空串表示无)。
+func (b *backupPrefsStore) deviceControl(user, id string) (string, int64, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	p := b.users[user]
+	d, ok := p.Devices[id]
+	if !ok {
+		return "", 0, false
+	}
+	return d.Control, d.ControlAt, true
+}
+
 // devices 返回按最近运行时间倒序排列的设备备份状态。
 func (b *backupPrefsStore) devices(user string) []backupDeviceStatus {
 	b.mu.Lock()
@@ -280,22 +315,29 @@ func (s *Server) handleBackupPrefsSet(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// backupReportReq 是相册备份上报请求体(state=running 表示运行中增量进度)。
+type backupReportReq struct {
+	DeviceID string `json:"deviceId"`
+	Name     string `json:"name"`
+	Dir      string `json:"dir"`
+	Enabled  bool   `json:"enabled"`
+	WifiOnly bool   `json:"wifiOnly"`
+	Result   string `json:"result"`
+	State    string `json:"state"`
+	Uploaded int    `json:"uploaded"`
+	Skipped  int    `json:"skipped"`
+	Failed   int    `json:"failed"`
+	Total    int    `json:"total"`
+	Keys     int    `json:"keys"`
+	LastTs   int64  `json:"lastTs"`
+	RanAt    int64  `json:"ranAt"`
+}
+
 // POST /api/backup/report — Android 上报本次相册备份结果(按 X-Device-Id 归并)。
+// state="running" 表示运行中增量进度(每 N 张上报一次),投影为 photo_backup 任务;
+// 其余(state 空 / done / failed)为结束上报,任务落到 done / failed。
 func (s *Server) handleBackupReport(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		DeviceID string `json:"deviceId"`
-		Name     string `json:"name"`
-		Dir      string `json:"dir"`
-		Enabled  bool   `json:"enabled"`
-		WifiOnly bool   `json:"wifiOnly"`
-		Result   string `json:"result"`
-		Uploaded int    `json:"uploaded"`
-		Skipped  int    `json:"skipped"`
-		Failed   int    `json:"failed"`
-		Keys     int    `json:"keys"`
-		LastTs   int64  `json:"lastTs"`
-		RanAt    int64  `json:"ranAt"`
-	}
+	var req backupReportReq
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
 		writeErr(w, http.StatusBadRequest, "请求格式错误")
 		return
@@ -316,17 +358,135 @@ func (s *Server) handleBackupReport(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = truncateRunes(req.Name, backupMaxNameLen)
 	}
-	st := s.backupPrefs.reportDevice(playbackUserKey(r), backupDeviceStatus{
+	owner := playbackUserKey(r)
+	st := s.backupPrefs.reportDevice(owner, backupDeviceStatus{
 		ID: id, Name: name, Dir: req.Dir, Enabled: req.Enabled, WifiOnly: req.WifiOnly,
 		Result: truncateRunes(req.Result, backupMaxResLen), Uploaded: req.Uploaded,
 		Skipped: req.Skipped, Failed: req.Failed, Keys: req.Keys, LastTs: req.LastTs, RanAt: req.RanAt,
 	})
+	// 投影为统一任务中心的 photo_backup 任务(运行中实时进度 / 结束态)。
+	s.projectBackupTask(owner, id, name, req.State, req)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "device": st})
+}
+
+// backupTaskID 返回某设备当前备份运行对应的确定性任务 ID(一台设备同时只跑一次)。
+func backupTaskID(deviceID string) string {
+	return "tkbk_" + sanitizeTaskID(deviceID)
+}
+
+// sanitizeTaskID 把设备 ID 限制成任务 ID 安全字符集。
+func sanitizeTaskID(s string) string {
+	var b strings.Builder
+	for _, c := range strings.ToLower(strings.TrimSpace(s)) {
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' {
+			b.WriteRune(c)
+		} else {
+			b.WriteRune('_')
+		}
+		if b.Len() >= 40 {
+			break
+		}
+	}
+	if b.Len() == 0 {
+		return "dev"
+	}
+	return b.String()
+}
+
+// projectBackupTask 把一次备份上报(运行中增量 / 结束)投影为 photo_backup 任务。
+// 用确定性 ID(upsert):运行中反复更新进度,结束落到终态。
+func (s *Server) projectBackupTask(owner, deviceID, deviceName, state string, req backupReportReq) {
+	if s.tasks == nil {
+		return // 无任务中心(部分测试 / 极简构造),仅记录设备状态
+	}
+	title := deviceName
+	if title == "" {
+		title = "相册备份"
+	}
+	meta, _ := json.Marshal(map[string]any{
+		"deviceId": deviceID,
+		"dir":      req.Dir,
+		"total":    req.Total,
+	})
+	tid := backupTaskID(deviceID)
+	done := req.Uploaded + req.Skipped
+	total := req.Total
+	if total < done {
+		total = done
+	}
+	// 已存在则复用(保留 createdAt),否则新建。
+	existing := s.tasks.get(owner, tid)
+	if existing == nil {
+		s.tasks.add(owner, &Task{
+			ID:         tid,
+			Kind:       TaskKindPhotoBackup,
+			State:      TaskRunning,
+			Title:      title,
+			TotalBytes: int64(total),
+			DoneBytes:  int64(done),
+			Origin:     "android",
+			DeviceID:   deviceID,
+			Meta:       meta,
+		})
+		return
+	}
+	s.tasks.updateTotal(owner, tid, int64(total))
+	s.tasks.updateProgress(owner, tid, int64(done))
+	switch state {
+	case "running":
+		s.tasks.setState(owner, tid, TaskRunning, "")
+	case "failed":
+		s.tasks.setState(owner, tid, TaskFailed, truncateRunes(req.Result, backupMaxResLen))
+	default: // 结束(成功 / 停止):置 done
+		s.tasks.setState(owner, tid, TaskDone, "")
+	}
 }
 
 // GET /api/backup/devices — 当前账号各设备的最近备份状态。
 func (s *Server) handleBackupDevices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"devices": s.backupPrefs.devices(playbackUserKey(r))})
+}
+
+// GET /api/backup/command?deviceId= — Android 命令检查 worker 轮询:返回该设备的
+// 待执行远程控制指令(paused|resume|retry,空串表示无)。指令粘滞保留(不读即清),
+// 设备据 ControlAt 识别新指令,避免重复执行。
+func (s *Server) handleBackupCommand(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.URL.Query().Get("deviceId"))
+	if id == "" {
+		id = strings.TrimSpace(r.Header.Get("X-Device-Id"))
+	}
+	if id == "" || len(id) > backupMaxDeviceID {
+		writeErr(w, http.StatusBadRequest, "设备标识不合法")
+		return
+	}
+	owner := playbackUserKey(r)
+	control, at, ok := s.backupPrefs.deviceControl(owner, id)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "设备不存在")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deviceId": id, "control": control, "controlAt": at})
+}
+
+// registerPhotoBackupTaskHooks 把 photo_backup 任务的 pause/resume/retry 副作用
+// 写入对应设备的 Control 字段(Android 命令检查 worker 轮询消费)。由 NewServer 调用。
+func registerPhotoBackupTaskHooks(s *Server) {
+	s.taskHooks[TaskKindPhotoBackup] = func(t *Task, action string) bool {
+		if t == nil || t.DeviceID == "" {
+			return true
+		}
+		owner := t.Owner
+		switch action {
+		case "pause":
+			_ = s.backupPrefs.setDeviceControl(owner, t.DeviceID, "paused")
+		case "resume":
+			_ = s.backupPrefs.setDeviceControl(owner, t.DeviceID, "resume")
+		case "cancel":
+			// 取消备份运行 = 暂停(停止当前 run,不删已传)。
+			_ = s.backupPrefs.setDeviceControl(owner, t.DeviceID, "paused")
+		}
+		return true
+	}
 }
 
 // POST /api/backup/devices/delete {deviceId} — 移除一台设备的备份记录(不影响已上传文件)。
