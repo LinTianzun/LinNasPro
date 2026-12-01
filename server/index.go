@@ -63,6 +63,9 @@ type IndexHit struct {
 	Size    int64  `json:"size"`
 	ModTime int64  `json:"modTime"`
 	Kind    string `json:"kind"` // video|image|audio|other
+	// TakenTime 是媒体实际时间:图片优先 EXIF 拍摄时间,缺失回退文件修改时间。
+	// 只由媒体库查询填充,搜索等其它结果保持 0。
+	TakenTime int64 `json:"takenTime,omitempty"`
 }
 
 // OpenIndex opens/creates index.db in dataDir.
@@ -83,6 +86,7 @@ func OpenIndex(dataDir string) (*Index, error) {
 	db.SetMaxOpenConns(4)
 	if err := applySchemaMigrations(db, "index", dbPath, []schemaMigration{
 		{version: 1, name: "baseline", apply: indexSchemaV1},
+		{version: 2, name: "media_taken_time", apply: indexSchemaV2},
 	}); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -177,6 +181,24 @@ func indexSchemaV1(ex schemaExecer) error {
 			kind     TEXT NOT NULL,
 			PRIMARY KEY (lib_id, path)
 		)`,
+	} {
+		if _, err := ex.Exec(stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// indexSchemaV2 为媒体时间轴补充 taken_time:
+// 图片优先 EXIF 拍摄时间,没有 EXIF 时写入文件修改时间;
+// 旧库升级时先用 mod_time 兜底,随后由 BackfillTakenTimes 在后台补齐 EXIF。
+func indexSchemaV2(ex schemaExecer) error {
+	for _, stmt := range []string{
+		`ALTER TABLE files ADD COLUMN taken_time INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE files_staging ADD COLUMN taken_time INTEGER NOT NULL DEFAULT 0`,
+		`UPDATE files SET taken_time = mod_time WHERE taken_time = 0`,
+		`CREATE INDEX IF NOT EXISTS idx_files_kind_taken ON files(kind, taken_time)`,
+		`CREATE INDEX IF NOT EXISTS idx_files_lib_kind_taken ON files(lib_id, kind, taken_time)`,
 	} {
 		if _, err := ex.Exec(stmt); err != nil {
 			return err
@@ -426,7 +448,7 @@ func (ix *Index) stageLib(cfg *Config, lib Library, vaultDir string) (int, error
 	type row struct {
 		path, parent, name, kind string
 		isDir                    bool
-		size, modTime            int64
+		size, modTime, takenTime int64
 	}
 	batch := make([]row, 0, 2000)
 	flush := func() error {
@@ -438,7 +460,7 @@ func (ix *Index) stageLib(cfg *Config, lib Library, vaultDir string) (int, error
 			return err
 		}
 		stmt, err := tx.Prepare(`INSERT OR REPLACE INTO files_staging
-			(lib_id,path,parent,name,is_dir,size,mod_time,kind) VALUES (?,?,?,?,?,?,?,?)`)
+			(lib_id,path,parent,name,is_dir,size,mod_time,kind,taken_time) VALUES (?,?,?,?,?,?,?,?,?)`)
 		if err != nil {
 			_ = tx.Rollback()
 			return err
@@ -448,7 +470,7 @@ func (ix *Index) stageLib(cfg *Config, lib Library, vaultDir string) (int, error
 			if r.isDir {
 				id = 1
 			}
-			if _, err := stmt.Exec(lib.ID, r.path, r.parent, r.name, id, r.size, r.modTime, r.kind); err != nil {
+			if _, err := stmt.Exec(lib.ID, r.path, r.parent, r.name, id, r.size, r.modTime, r.kind, r.takenTime); err != nil {
 				_ = stmt.Close()
 				_ = tx.Rollback()
 				return err
@@ -497,7 +519,14 @@ func (ix *Index) stageLib(cfg *Config, lib Library, vaultDir string) (int, error
 			} else {
 				kind = kindForExt(fileExt(p))
 			}
-			batch = append(batch, row{vpath, parentV, d.Name(), kind, d.IsDir(), size, mt})
+			// 图片优先用 EXIF 拍摄时间,没有 EXIF 时回退修改时间。
+			taken := mt
+			if kind == "image" {
+				if ts := exifShotTime(p); ts > 0 {
+					taken = ts
+				}
+			}
+			batch = append(batch, row{vpath, parentV, d.Name(), kind, d.IsDir(), size, mt, taken})
 			count++
 			if len(batch) >= 2000 {
 				if err := flush(); err != nil {
@@ -536,8 +565,8 @@ func (ix *Index) swapStaging(libID string) error {
 		return err
 	}
 	if _, err := tx.Exec(`INSERT INTO files
-		(lib_id,path,parent,name,is_dir,size,mod_time,kind)
-		SELECT lib_id,path,parent,name,is_dir,size,mod_time,kind
+		(lib_id,path,parent,name,is_dir,size,mod_time,kind,taken_time)
+		SELECT lib_id,path,parent,name,is_dir,size,mod_time,kind,taken_time
 		FROM files_staging WHERE lib_id = ?`, libID); err != nil {
 		return err
 	}
@@ -742,9 +771,10 @@ func (ix *Index) ensureAncestorRows(lib *Library, abs string) error {
 			continue
 		}
 		vp := VirtualPath(lib, p)
+		mt := info.ModTime().Unix()
 		if _, err := ix.db.Exec(`INSERT OR IGNORE INTO files
-			(lib_id,path,parent,name,is_dir,size,mod_time,kind) VALUES (?,?,?,?,1,0,?,?)`,
-			lib.ID, vp, DirVirtual(vp), filepath.Base(p), info.ModTime().Unix(), "dir"); err != nil {
+			(lib_id,path,parent,name,is_dir,size,mod_time,kind,taken_time) VALUES (?,?,?,?,1,0,?,?,?)`,
+			lib.ID, vp, DirVirtual(vp), filepath.Base(p), mt, "dir", mt); err != nil {
 			return err
 		}
 	}
@@ -765,7 +795,7 @@ func (ix *Index) insertSubtree(cfg *Config, lib *Library, vaultDir, abs string) 
 		}
 	}()
 	stmt, err := tx.Prepare(`INSERT OR REPLACE INTO files
-		(lib_id,path,parent,name,is_dir,size,mod_time,kind) VALUES (?,?,?,?,?,?,?,?)`)
+		(lib_id,path,parent,name,is_dir,size,mod_time,kind,taken_time) VALUES (?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		return err
 	}
@@ -798,7 +828,14 @@ func (ix *Index) insertSubtree(cfg *Config, lib *Library, vaultDir, abs string) 
 			} else {
 				kind = kindForExt(fileExt(p))
 			}
-			if _, err := stmt.Exec(lib.ID, vpath, DirVirtual(vpath), d.Name(), id, pi.Size(), pi.ModTime().Unix(), kind); err != nil {
+			mt := pi.ModTime().Unix()
+			taken := mt
+			if kind == "image" {
+				if ts := exifShotTime(p); ts > 0 {
+					taken = ts
+				}
+			}
+			if _, err := stmt.Exec(lib.ID, vpath, DirVirtual(vpath), d.Name(), id, pi.Size(), mt, kind, taken); err != nil {
 				perr = err
 			}
 		})
@@ -969,9 +1006,17 @@ func (ix *Index) ReconcileLib(cfg *Config, lib Library) error {
 		}
 		old, ok := dbRows[vpath]
 		if !ok || old.isDir != id || old.size != r.size || old.modTime != r.modTime {
+			// 只对本次变化的图片计算 EXIF,避免对账时读取全部图片头部。
+			taken := r.modTime
+			if r.kind == "image" {
+				abs := filepath.Join(lib.Path, filepath.FromSlash(strings.TrimPrefix(vpath, "/"+lib.ID)))
+				if ts := exifShotTime(abs); ts > 0 {
+					taken = ts
+				}
+			}
 			if _, err := tx.Exec(`INSERT OR REPLACE INTO files
-				(lib_id,path,parent,name,is_dir,size,mod_time,kind) VALUES (?,?,?,?,?,?,?,?)`,
-				lib.ID, r.path, r.parent, r.name, id, r.size, r.modTime, r.kind); err != nil {
+				(lib_id,path,parent,name,is_dir,size,mod_time,kind,taken_time) VALUES (?,?,?,?,?,?,?,?,?)`,
+				lib.ID, r.path, r.parent, r.name, id, r.size, r.modTime, r.kind, taken); err != nil {
 				return err
 			}
 			changed++
@@ -1151,28 +1196,82 @@ func (ix *Index) Search(q string, libID string, limit int, mode string) ([]Index
 // Media lists files of one kind (video/image/audio) for the media view.
 // hidden 为「不在媒体库展示」的完整虚拟前缀(如 /lib1/dir),命中的路径被排除。
 func (ix *Index) Media(kind, libID, sortBy string, offset, limit int, hidden []string) ([]IndexHit, error) {
-	if limit <= 0 || limit > 500 {
-		limit = 100
+	return ix.QueryMedia(MediaQuery{
+		Kind: kind, LibID: libID, SortBy: sortBy, Offset: offset, Limit: limit, Hidden: hidden,
+	})
+}
+
+// MediaQuery 是媒体库列表的筛选条件。
+type MediaQuery struct {
+	Kind          string
+	LibID         string
+	SortBy        string // taken|mtime|name|size
+	Order         string // asc|desc,默认时间倒序
+	Prefix        string // 虚拟路径前缀(相册下钻),含子目录
+	From          int64  // taken_time >= From(0 表示不限)
+	To            int64  // taken_time <= To(0 表示不限)
+	MinSize       int64  // size >= MinSize(0 表示不限)
+	Offset, Limit int
+	Hidden        []string
+}
+
+// QueryMedia 按时间轴 / 相册 / 大小等条件查询媒体。
+// 时间排序统一使用 taken_time(图片优先 EXIF,缺失回退修改时间),
+// 迁移时已保证旧行 taken_time = mod_time,因此不会出现空时间。
+func (ix *Index) QueryMedia(q MediaQuery) ([]IndexHit, error) {
+	if q.Limit <= 0 || q.Limit > 500 {
+		q.Limit = 100
 	}
-	if offset < 0 {
-		offset = 0
+	if q.Offset < 0 {
+		q.Offset = 0
 	}
-	order := "name"
-	if sortBy == "mtime" {
-		order = "mod_time DESC"
-	} else if sortBy == "size" {
-		order = "size DESC"
-	} else {
-		order = "name"
+	asc := q.Order == "asc"
+	order := "name COLLATE NOCASE ASC"
+	switch q.SortBy {
+	case "mtime", "taken":
+		if asc {
+			order = "taken_time ASC"
+		} else {
+			order = "taken_time DESC"
+		}
+	case "size":
+		if asc {
+			order = "size ASC"
+		} else {
+			order = "size DESC"
+		}
+	default:
+		if asc {
+			order = "name COLLATE NOCASE ASC"
+		} else {
+			order = "name COLLATE NOCASE DESC"
+		}
 	}
-	args := []any{kind}
-	where := "kind = ?"
-	if libID != "" {
+	args := []any{q.Kind}
+	where := "kind = ? AND is_dir = 0"
+	if q.LibID != "" {
 		where += " AND lib_id = ?"
-		args = append(args, libID)
+		args = append(args, q.LibID)
+	}
+	if q.Prefix != "" {
+		prefix := strings.TrimSuffix(strings.ReplaceAll(q.Prefix, "\\", "/"), "/")
+		where += ` AND (path = ? COLLATE NOCASE OR path LIKE ? ESCAPE '\')`
+		args = append(args, prefix, likeEscape(prefix)+"/%")
+	}
+	if q.From > 0 {
+		where += " AND taken_time >= ?"
+		args = append(args, q.From)
+	}
+	if q.To > 0 {
+		where += " AND taken_time <= ?"
+		args = append(args, q.To)
+	}
+	if q.MinSize > 0 {
+		where += " AND size >= ?"
+		args = append(args, q.MinSize)
 	}
 	// 排除「不在媒体库展示」的前缀:等于前缀本身,或位于其子目录下。
-	for _, prefix := range hidden {
+	for _, prefix := range q.Hidden {
 		prefix = strings.TrimSuffix(strings.ReplaceAll(prefix, "\\", "/"), "/")
 		if prefix == "" {
 			continue
@@ -1180,14 +1279,148 @@ func (ix *Index) Media(kind, libID, sortBy string, offset, limit int, hidden []s
 		where += ` AND path <> ? COLLATE NOCASE AND path NOT LIKE ? ESCAPE '\'`
 		args = append(args, prefix, likeEscape(prefix)+"/%")
 	}
-	args = append(args, limit, offset)
-	rows, err := ix.db.Query(`SELECT lib_id,path,name,size,mod_time,kind FROM files WHERE `+where+
+	args = append(args, q.Limit, q.Offset)
+	rows, err := ix.db.Query(`SELECT lib_id,path,name,size,mod_time,kind,taken_time FROM files WHERE `+where+
 		` ORDER BY `+order+` LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	return scanHits(rows)
+	return scanMediaHits(rows)
+}
+
+// scanMediaHits 读取带 taken_time 的媒体行。
+func scanMediaHits(rows *sql.Rows) ([]IndexHit, error) {
+	out := []IndexHit{}
+	for rows.Next() {
+		var h IndexHit
+		if err := rows.Scan(&h.LibID, &h.Path, &h.Name, &h.Size, &h.ModTime, &h.Kind, &h.TakenTime); err != nil {
+			return nil, err
+		}
+		if h.TakenTime <= 0 {
+			h.TakenTime = h.ModTime
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// exifBackfillMetaKey 记录「旧索引的 EXIF 拍摄时间已回填」,避免每次启动重复扫描图片头。
+const exifBackfillMetaKey = "exif_time_v1"
+
+// BackfillTakenTimes 为升级前已索引的图片补齐 EXIF 拍摄时间(后台执行)。
+// 迁移时 taken_time 已用 mod_time 兜底,这里只把有 EXIF 的行改为真实拍摄时间。
+func (ix *Index) BackfillTakenTimes(cfg *Config) {
+	var v string
+	if err := ix.db.QueryRow(`SELECT v FROM meta WHERE k = ?`, exifBackfillMetaKey).Scan(&v); err == nil && v != "" {
+		return
+	}
+	roots := make(map[string]string, len(cfg.Libraries))
+	for _, lib := range cfg.Libraries {
+		roots[lib.ID] = lib.Path
+	}
+	go func() {
+		// 全量扫描会自己写入 EXIF;等它结束再回填,避免两边同时抢磁盘。
+		for i := 0; i < 60; i++ {
+			ix.mu.Lock()
+			busy := ix.scanning
+			ix.mu.Unlock()
+			if !busy {
+				break
+			}
+			time.Sleep(10 * time.Second)
+		}
+		ix.mu.Lock()
+		busy := ix.scanning
+		ix.mu.Unlock()
+		if busy {
+			return // 扫描仍未结束,下次启动再回填
+		}
+		type item struct {
+			libID, vpath string
+			modTime      int64
+		}
+		rows, err := ix.db.Query(`SELECT lib_id,path,mod_time FROM files WHERE kind = 'image' AND is_dir = 0`)
+		if err != nil {
+			log.Printf("EXIF 拍摄时间回填: 读取索引失败: %v", err)
+			return
+		}
+		var items []item
+		for rows.Next() {
+			var it item
+			if err := rows.Scan(&it.libID, &it.vpath, &it.modTime); err != nil {
+				_ = rows.Close()
+				log.Printf("EXIF 拍摄时间回填: 读取索引失败: %v", err)
+				return
+			}
+			items = append(items, it)
+		}
+		_ = rows.Close()
+		if err := rows.Err(); err != nil {
+			log.Printf("EXIF 拍摄时间回填: 读取索引失败: %v", err)
+			return
+		}
+
+		type upd struct {
+			libID, vpath string
+			ts           int64
+		}
+		var batch []upd
+		flush := func() error {
+			if len(batch) == 0 {
+				return nil
+			}
+			tx, err := ix.db.Begin()
+			if err != nil {
+				return err
+			}
+			for _, u := range batch {
+				if _, err := tx.Exec(`UPDATE files SET taken_time = ? WHERE lib_id = ? AND path = ?`,
+					u.ts, u.libID, u.vpath); err != nil {
+					_ = tx.Rollback()
+					return err
+				}
+			}
+			if err := tx.Commit(); err != nil {
+				return err
+			}
+			batch = batch[:0]
+			return nil
+		}
+
+		updated := 0
+		for _, it := range items {
+			root := roots[it.libID]
+			if root == "" {
+				continue
+			}
+			rel := strings.TrimPrefix(it.vpath, "/"+it.libID)
+			abs := filepath.Join(root, filepath.FromSlash(rel))
+			var ts int64
+			withBGIO(func() { ts = exifShotTime(abs) })
+			if ts <= 0 || ts == it.modTime {
+				continue
+			}
+			batch = append(batch, upd{it.libID, it.vpath, ts})
+			updated++
+			if len(batch) >= 200 {
+				if err := flush(); err != nil {
+					log.Printf("EXIF 拍摄时间回填: 写入失败: %v", err)
+					return
+				}
+			}
+		}
+		if err := flush(); err != nil {
+			log.Printf("EXIF 拍摄时间回填: 写入失败: %v", err)
+			return
+		}
+		if _, err := ix.db.Exec(`INSERT OR REPLACE INTO meta(k, v) VALUES (?, ?)`,
+			exifBackfillMetaKey, strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
+			log.Printf("EXIF 拍摄时间回填: 记录完成状态失败: %v", err)
+			return
+		}
+		log.Printf("EXIF 拍摄时间回填完成: 更新 %d 张图片", updated)
+	}()
 }
 
 // MediaUnderPaths 列出位于给定虚拟路径集合下的指定类型媒体(供合集解析复用)。

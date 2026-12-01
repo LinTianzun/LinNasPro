@@ -162,6 +162,32 @@ func TestHandleStorageLargeFiltersAndPaging(t *testing.T) {
 	}
 }
 
+func TestDupRemovePathsDropsDeleted(t *testing.T) {
+	st := newDupScanState()
+	st.groups = []dupGroup{
+		{Size: 10, Files: []dupFile{
+			{Path: "/lib1/a/1.jpg"}, {Path: "/lib1/a/2.jpg"}, {Path: "/lib1/b/3.jpg"},
+		}},
+		{Size: 20, Files: []dupFile{
+			{Path: "/lib1/c/1.jpg"}, {Path: "/lib1/c/2.jpg"},
+		}},
+	}
+	st.removePaths([]string{"/lib1/a/2.jpg"})
+	if len(st.groups) != 2 || st.wastedBytes != 30 || st.candidateFiles != 4 {
+		t.Fatalf("删除单个文件后应保留两组: %#v wasted=%d files=%d", st.groups, st.wastedBytes, st.candidateFiles)
+	}
+	// 删除目录:其下所有文件都应从结果中剔除,不足两个文件的组一并移除。
+	st.removePaths([]string{"/lib1/c"})
+	if len(st.groups) != 1 || st.wastedBytes != 10 || st.candidateGroups != 1 {
+		t.Fatalf("删除 /lib1/c 后应只剩一组: %#v wasted=%d", st.groups, st.wastedBytes)
+	}
+	// 再删一个只剩一个文件,该组失去「重复」意义。
+	st.removePaths([]string{"/lib1/b/3.jpg"})
+	if len(st.groups) != 0 || st.wastedBytes != 0 || st.candidateFiles != 0 {
+		t.Fatalf("只剩一个文件时该组应消失: %#v", st.groups)
+	}
+}
+
 func TestGroupDuplicatesSkipsUnreadable(t *testing.T) {
 	dir := t.TempDir()
 	a1 := filepath.Join(dir, "a1.dat")

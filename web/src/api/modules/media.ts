@@ -8,6 +8,8 @@ export interface IndexHit {
   size: number
   modTime: number
   kind: string
+  /** 拍摄时间(EXIF 优先,缺失回退修改时间),媒体库查询才有。 */
+  takenTime?: number
 }
 
 export interface ContentSnippet {
@@ -48,14 +50,68 @@ export interface SubTrack {
 
 export type MediaType = 'video' | 'image' | 'audio'
 
-export function mediaList(
-  type: MediaType,
-  opts: { lib?: string; sort?: 'name' | 'mtime' | 'size'; offset?: number; limit?: number } = {},
-): Promise<IndexHit[]> {
-  const p = new URLSearchParams({ type, ...(opts.lib ? { lib: opts.lib } : {}), ...(opts.sort ? { sort: opts.sort } : {}) })
+export interface MediaListOptions {
+  lib?: string
+  sort?: 'taken' | 'mtime' | 'name' | 'size'
+  order?: 'asc' | 'desc'
+  /** 虚拟路径前缀(相册下钻,含子目录)。 */
+  prefix?: string
+  /** taken_time >= from(unix 秒)。 */
+  from?: number
+  /** taken_time <= to(unix 秒)。 */
+  to?: number
+  minSizeMB?: number
+  offset?: number
+  limit?: number
+}
+
+export interface MediaYearCount {
+  year: string
+  count: number
+}
+
+export interface MediaMonthCount {
+  year: string
+  month: number
+  count: number
+}
+
+export interface MediaAlbum {
+  libId: string
+  path: string
+  name: string
+  count: number
+  cover?: string
+  latest?: number
+}
+
+export interface MediaStats {
+  total: number
+  years: MediaYearCount[]
+  months: MediaMonthCount[]
+  albums: MediaAlbum[]
+}
+
+export function mediaList(type: MediaType, opts: MediaListOptions = {}): Promise<IndexHit[]> {
+  const p = new URLSearchParams({ type })
+  if (opts.lib) p.set('lib', opts.lib)
+  if (opts.sort) p.set('sort', opts.sort)
+  if (opts.order) p.set('order', opts.order)
+  if (opts.prefix) p.set('prefix', opts.prefix)
+  if (opts.from) p.set('from', String(opts.from))
+  if (opts.to) p.set('to', String(opts.to))
+  if (opts.minSizeMB) p.set('minSizeMB', String(opts.minSizeMB))
   if (opts.offset !== undefined) p.set('offset', String(opts.offset))
   if (opts.limit !== undefined) p.set('limit', String(opts.limit))
   return api(`/api/media?${p.toString()}`)
+}
+
+/** 媒体库统计:年份 / 月份分布与自动相册(库根下一级目录)。 */
+export function mediaStats(type: MediaType, opts: { lib?: string; prefix?: string } = {}): Promise<MediaStats> {
+  const p = new URLSearchParams({ type })
+  if (opts.lib) p.set('lib', opts.lib)
+  if (opts.prefix) p.set('prefix', opts.prefix)
+  return api(`/api/media/stats?${p.toString()}`)
 }
 
 export type SearchType = 'file' | 'dir' | 'all'

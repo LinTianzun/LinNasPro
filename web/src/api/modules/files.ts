@@ -33,6 +33,26 @@ export interface InfoResult {
   isDir: boolean
   size: number
   modTime: number
+  ext?: string
+  kind?: string
+  files?: number
+  dirs?: number
+  totalBytes?: number
+  width?: number
+  height?: number
+  duration?: number
+  bitRate?: number
+  videoCodec?: string
+  audioCodec?: string
+  fps?: string
+  /** 照片 EXIF(仅图片;缺失时字段为空)。 */
+  shotTime?: number
+  camera?: string
+  lens?: string
+  iso?: number
+  fNumber?: string
+  exposure?: string
+  focalLength?: string
 }
 
 export interface DirEntry {

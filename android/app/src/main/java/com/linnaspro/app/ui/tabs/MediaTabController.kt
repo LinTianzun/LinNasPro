@@ -108,33 +108,65 @@ class MediaTabController(
     /** 进入媒体 Tab 时加载(替代原 setupBottomNav 的 `Tab.Media -> loadMedia(mediaType)`)。 */
     fun onTabSelected() = load(type)
 
-    fun load(type: String = this.type) {
+    private var loadSeq = 0
+    /** 各类型最近一次加载结果:在视频 / 图片 / 音频之间来回切换时先复用,避免每次全量重拉。 */
+    private val cached = HashMap<String, List<Entry>>()
+    private val cachedAt = HashMap<String, Long>()
+
+    private companion object {
+        const val CACHE_MS = 60_000L
+        /** 单次拉取条数:300 比 100 减少请求次数,首屏仍然很快。 */
+        const val PAGE_SIZE = 300
+        const val MAX_ENTRIES = 1200
+    }
+
+    fun load(type: String = this.type, force: Boolean = false) {
         this.type = type
+        val seq = ++loadSeq
+        val cachedList = cached[type]
+        val fresh = System.currentTimeMillis() - (cachedAt[type] ?: 0L) < CACHE_MS
+        if (!force && cachedList != null && fresh) {
+            applyEntries(cachedList, seq)
+            return
+        }
         empty.visibility = View.GONE
         host.launch {
             val all = mutableListOf<Entry>()
             var off = 0
             try {
-                while (all.size < 1000) {
-                    val page = withContext(Dispatchers.IO) { host.client.media(type, off, 100) }
+                while (all.size < MAX_ENTRIES) {
+                    val page = withContext(Dispatchers.IO) { host.client.media(type, off, PAGE_SIZE) }
+                    if (seq != loadSeq) return@launch
                     if (page.isEmpty()) break
-                    all += page; off += page.size
-                    if (page.size < 100) break
+                    all += page
+                    off += page.size
+                    // 第一页立即渲染,剩余分页继续补齐:切到图片时不再长时间白屏。
+                    applyEntries(all.toList(), seq)
+                    if (page.size < PAGE_SIZE) break
+                }
+                if (seq == loadSeq) {
+                    cached[type] = all.toList()
+                    cachedAt[type] = System.currentTimeMillis()
                 }
             } catch (_: Exception) {
             }
-            withContext(Dispatchers.Main) {
-                allEntries = all
-                folder.setEntries(all)
-                if (mode == "flat") {
-                    // 全部模式:平铺展示,所有媒体一屏可见
-                    adapter.submit(all)
-                } else {
-                    renderFolder()
-                }
+            if (seq == loadSeq) {
                 empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
             }
         }
+    }
+
+    /** 把一批媒体条目应用到当前视图;序号变化(用户已切换类型 / 条件)时丢弃旧响应。 */
+    private fun applyEntries(list: List<Entry>, seq: Int) {
+        if (seq != loadSeq) return
+        allEntries = list
+        folder.setEntries(list)
+        if (mode == "flat") {
+            adapter.submit(list)
+        } else {
+            renderFolder()
+        }
+        empty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
     }
 
     /** 当前目录下的直属文件(与 renderFolder 的列表口径一致,供播放列表推导用)。 */

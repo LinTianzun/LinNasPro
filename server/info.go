@@ -51,6 +51,14 @@ type infoResp struct {
 	VideoCodec string  `json:"videoCodec,omitempty"`
 	AudioCodec string  `json:"audioCodec,omitempty"`
 	FPS        string  `json:"fps,omitempty"`
+	// 照片 EXIF(仅图片;缺失时字段为空)。
+	ShotTime    int64  `json:"shotTime,omitempty"`
+	Camera      string `json:"camera,omitempty"`
+	Lens        string `json:"lens,omitempty"`
+	ISO         int    `json:"iso,omitempty"`
+	FNumber     string `json:"fNumber,omitempty"`
+	Exposure    string `json:"exposure,omitempty"`
+	FocalLength string `json:"focalLength,omitempty"`
 }
 
 type probeResult struct {
@@ -209,5 +217,34 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 		resp.AudioCodec = pr.AudioCodec
 		resp.FPS = pr.FPS
 	}
+	if resp.Kind == "image" {
+		ex := readEXIF(abs)
+		resp.ShotTime = ex.ShotTime
+		resp.Camera = joinCamera(ex.Make, ex.Model)
+		resp.Lens = ex.Lens
+		resp.ISO = ex.ISO
+		if ex.FNumber > 0 {
+			resp.FNumber = "f/" + strconv.FormatFloat(ex.FNumber, 'f', -1, 64)
+		}
+		resp.Exposure = ex.Exposure
+		if ex.FocalLength > 0 {
+			resp.FocalLength = strconv.FormatFloat(ex.FocalLength, 'f', -1, 64) + "mm"
+		}
+	}
 	writeJSON(w, 200, resp)
+}
+
+// joinCamera 合并 EXIF 的厂商与型号,避免 "-" 之类的占位型号重复展示。
+func joinCamera(make, model string) string {
+	make = strings.TrimSpace(make)
+	model = strings.TrimSpace(model)
+	model = strings.TrimPrefix(model, make)
+	model = strings.TrimLeft(model, "-_ /")
+	if make == "" {
+		return model
+	}
+	if model == "" {
+		return make
+	}
+	return make + " " + model
 }

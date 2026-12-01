@@ -254,6 +254,8 @@ func main() {
 				// 索引较新时也补一次内容索引(可能上次未完成)。
 				srv.enqueueContentIndex()
 			}
+			// 升级到带 EXIF 拍摄时间的索引后,为旧图片补一次 taken_time。
+			ix.BackfillTakenTimes(cfg)
 		}()
 		// 周期性增量对账:发现资源管理器等外部改动(移动/删除/重命名)。
 		// 首次延迟,避免与启动全量扫描抢资源(扫描中 Reconcile 会自然跳过)。

@@ -689,6 +689,8 @@ const jobPageSize = ref(10)
 const cleanupOpen = ref(false)
 const cleanupBusy = ref(false)
 const cleanupKind = ref<'large' | 'dup'>('large')
+/** 批量清理进度,让用户能确认清理正在执行 / 已完成多少。 */
+const cleanupDone = ref(0)
 
 async function loadTab(t: (typeof TABS)[number]) {
   refreshing.value = true
@@ -1174,11 +1176,13 @@ function askCleanup(kind: 'large' | 'dup') {
     return
   }
   cleanupKind.value = kind
+  cleanupDone.value = 0
   cleanupOpen.value = true
 }
 async function runCleanup() {
   if (cleanupBusy.value) return
   cleanupBusy.value = true
+  cleanupDone.value = 0
   const { remove } = await import('@/api/modules/files')
   let ok = 0
   let fail = 0
@@ -1190,21 +1194,27 @@ async function runCleanup() {
     } catch (e) {
       fail++
       if (!firstErr) firstErr = e instanceof Error ? e.message : String(e)
+    } finally {
+      cleanupDone.value++
     }
   }
+  const wasDup = cleanupKind.value === 'dup'
   cleanupBusy.value = false
   cleanupOpen.value = false
-  if (cleanupKind.value === 'large') {
+  if (wasDup) {
+    dupSelected.value = []
+    // 服务端已在删除时同步剔除结果中的路径,这里重新读取即可立即看到清理效果。
+    dups.value = await st.dupStatus()
+    dupKeep.value = {}
+  } else {
     largeSelected.value = []
     await loadLarge()
-  } else {
-    dupSelected.value = []
-    dups.value = await st.dupStatus()
   }
+  const left = wasDup ? `,重复列表已更新(剩余 ${dupGroups.value.length} 组)` : ''
   toast(
     fail
-      ? `已移入回收站 ${ok} 个,失败 ${fail} 个${firstErr ? `:${firstErr}` : ''}`
-      : `已移入回收站 ${ok} 个`,
+      ? `已移入回收站 ${ok} 个,失败 ${fail} 个${firstErr ? `:${firstErr}` : ''}${left}`
+      : `已移入回收站 ${ok} 个${left}`,
     fail ? 'err' : 'ok',
   )
 }
@@ -2325,6 +2335,9 @@ onBeforeUnmount(() => {
         <b>{{ fmtSize(cleanupBytes) }}</b>。
       </p>
       <p class="stv__dim">不会永久删除;确认后逐个执行,失败会汇总提示。</p>
+      <p v-if="cleanupBusy" class="stv__dim">
+        正在清理 {{ cleanupDone }} / {{ cleanupPaths.length }} …
+      </p>
       <template #footer>
         <LnBtn variant="ghost" @click="cleanupOpen = false">取消</LnBtn>
         <LnBtn variant="danger" :loading="cleanupBusy" @click="runCleanup">确认移入回收站</LnBtn>

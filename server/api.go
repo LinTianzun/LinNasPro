@@ -309,7 +309,7 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/size": true, "/api/info": true, "/api/subtitle": true,
 	"/api/subtitle/content": true, "/api/raw": true, "/api/stream": true,
 	"/api/thumb": true, "/api/search": true, "/api/search/content": true,
-	"/api/content/status": true, "/api/media": true, "/api/index/status": true,
+	"/api/content/status": true, "/api/media": true, "/api/media/stats": true, "/api/index/status": true,
 	"/api/upload/status": true, "/api/settings": true,
 	"/api/devices": true, "/api/remote": true, "/api/autostart": true,
 	"/api/trash": true, "/api/trash/thumb": true, "/api/zip": true,
@@ -840,6 +840,7 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 		if os.IsNotExist(err) {
 			// 扫描结果可能已过期:目标已不存在视为删除成功,避免批量清理被单个陈旧项卡住。
 			s.indexUpdate(IndexChange{Remove: req.VPath})
+			s.dup.removePaths([]string{req.VPath})
 			writeJSON(w, 200, map[string]bool{"ok": true})
 			return
 		}
@@ -866,5 +867,7 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.indexUpdate(IndexChange{Remove: req.VPath})
+	// 重复文件列表可能正被打开:立即剔除已删除项,避免清理后页面看起来没变化。
+	s.dup.removePaths([]string{req.VPath})
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }

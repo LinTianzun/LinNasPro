@@ -11,15 +11,23 @@ import LnField from '@/components/ui/LnField.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import { devicesList, devicesClear, devicesUpdate, devicesKick, type DeviceItem } from '@/api/modules/admin'
+import {
+  deletePhotoBackupDevice,
+  getPhotoBackupDevices,
+  type PhotoBackupDevice,
+} from '@/api/modules/backup'
 import { toast } from '@/stores/toast'
 import { useAuthStore } from '@/stores/auth'
 import { fmtTime } from '@/lib/format'
 import { deviceName, isAppUa, osOf } from '@/lib/deviceName'
+import { photoBackupHealth, photoBackupHealthLabel, photoBackupSummary } from '@/lib/photoBackup'
 
 type Filter = 'all' | 'online' | 'app' | 'browser' | 'blocked'
 
 const auth = useAuthStore()
 const items = ref<DeviceItem[]>([])
+/** 当前账号下各手机上报的照片备份状态。 */
+const backupDevices = ref<PhotoBackupDevice[]>([])
 const loading = ref(false)
 const kw = ref('')
 const filter = ref<Filter>('all')
@@ -60,11 +68,32 @@ const filtered = computed(() => {
 async function load(silent = false) {
   if (!silent) loading.value = true
   try {
-    items.value = await devicesList()
+    // 照片备份状态读取失败(旧版服务端)不应影响设备列表。
+    const [list, backup] = await Promise.all([
+      devicesList(),
+      getPhotoBackupDevices().catch(() => ({ devices: [] as PhotoBackupDevice[] })),
+    ])
+    items.value = list
+    backupDevices.value = backup.devices ?? []
   } catch (e) {
     if (!silent) toast(e instanceof Error ? e.message : '读取设备失败', 'err')
   } finally {
     loading.value = false
+  }
+}
+
+const backupHealth = (d: PhotoBackupDevice) => photoBackupHealth(d, Math.floor(Date.now() / 1000))
+const backupName = (d: PhotoBackupDevice) => d.name || d.id.slice(0, 8)
+
+// ---------- 照片备份:移除设备记录 ----------
+async function removeBackupDevice(d: PhotoBackupDevice) {
+  if (!confirm(`移除「${backupName(d)}」的照片备份记录?\n只清除这台设备的备份状态,已上传的照片不受影响。`)) return
+  try {
+    await deletePhotoBackupDevice(d.id)
+    toast('已移除备份记录', 'ok')
+    await load(true)
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '移除失败', 'err')
   }
 }
 
@@ -150,6 +179,44 @@ async function clearAll() {
       <div class="dv__stat"><b :class="{ dv__warn: stats.blocked > 0 }">{{ stats.blocked }}</b><span>已禁止</span></div>
     </div>
 
+    <!-- 照片备份:各手机上报的最近一次相册备份状态 -->
+    <section class="pb">
+      <div class="pb__head">
+        <span class="pb__title"><LnIcon name="smartphone" :size="16" /> 照片备份</span>
+        <span class="pb__sub">{{ backupDevices.length }} 台设备上报</span>
+      </div>
+      <div v-if="backupDevices.length === 0" class="pb__empty">
+        暂无设备上报。在手机 App「设置 → 相册备份」开启后,这里会显示每台设备的最近备份时间与结果。
+      </div>
+      <div v-else class="pb__list">
+        <div v-for="b in backupDevices" :key="b.id" class="pbrow">
+          <span class="pbrow__ic"><LnIcon name="smartphone" :size="16" /></span>
+          <span class="pbrow__main">
+            <span class="pbrow__name">
+              {{ backupName(b) }}
+              <span class="pbrow__chip" :class="`pbrow__chip--${backupHealth(b)}`">
+                {{ photoBackupHealthLabel[backupHealth(b)] }}
+              </span>
+            </span>
+            <span class="pbrow__meta">
+              {{ b.dir || '未设置目录' }} · {{ b.wifiOnly ? '仅 Wi-Fi' : '任意网络' }} · 最近
+              {{ b.ranAt ? fmtTime(b.ranAt) : '尚未运行' }}
+            </span>
+            <span class="pbrow__result" :title="b.result">{{ b.result || '暂无备份结果' }}</span>
+          </span>
+          <span class="pbrow__counts">{{ photoBackupSummary(b) }}</span>
+          <button
+            class="drow__btn drow__btn--danger"
+            type="button"
+            title="移除备份记录"
+            @click="removeBackupDevice(b)"
+          >
+            <LnIcon name="trash" :size="15" />
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- 工具栏 -->
     <div class="dv__tools">
       <div class="dv__search"><LnInput v-model="kw" placeholder="搜索名称 / IP / UA" /></div>
@@ -215,6 +282,22 @@ async function clearAll() {
 .dv__stat span { font-size: var(--fs-caption); color: var(--l-text-dim); }
 .dv__ok { color: var(--l-green, var(--l-primary)); }
 .dv__warn { color: var(--l-danger, #e5484d); }
+.pb { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-md); background: var(--l-surface); border: var(--stroke) solid var(--l-outline); }
+.pb__head { display: flex; align-items: center; gap: var(--sp-2); }
+.pb__title { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-md); font-weight: 600; }
+.pb__sub { font-size: var(--fs-caption); color: var(--l-text-dim); }
+.pb__empty { font-size: var(--fs-caption); color: var(--l-text-dim); padding: var(--sp-2) 0; }
+.pb__list { display: flex; flex-direction: column; gap: 2px; }
+.pbrow { display: flex; align-items: center; gap: var(--sp-3); min-height: 48px; padding: var(--sp-1) 0; }
+.pbrow__ic { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--l-surface-high); color: var(--l-text-dim); flex: none; }
+.pbrow__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pbrow__name { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); }
+.pbrow__meta, .pbrow__result { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbrow__counts { flex: none; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.pbrow__chip { font-size: var(--fs-xs); border-radius: var(--radius-pill); padding: 0 8px; background: var(--l-surface-high); color: var(--l-text-dim); flex: none; }
+.pbrow__chip--ok { color: var(--l-green, #33c758); background: rgba(51, 199, 88, 0.14); }
+.pbrow__chip--failed { color: var(--l-danger, #e5484d); background: rgba(229, 72, 77, 0.14); }
+.pbrow__chip--stale { color: #f5a524; background: rgba(245, 165, 36, 0.16); }
 .dv__tools { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .dv__search { width: 240px; }
 .dv__filters { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
@@ -242,5 +325,6 @@ async function clearAll() {
   .dv__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dv__search { width: 100%; }
   .drow__meta { display: none; }
+  .pbrow__counts { display: none; }
 }
 </style>

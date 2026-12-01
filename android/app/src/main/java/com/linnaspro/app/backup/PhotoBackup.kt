@@ -166,6 +166,7 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
         val items = queryNewMedia(ctx, lastTs, limit)
         if (items.isEmpty()) {
             BackupConfig.setLastResult(ctx, "无新增照片/视频")
+            reportBackup(ctx, client, dir, 0, 0, 0)
             return Result.success()
         }
 
@@ -246,7 +247,32 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                     .format(java.util.Date())
             )
         )
+        reportBackup(ctx, client, dir, uploaded, skipped, failed)
         return if (failed > 0) Result.retry() else Result.success()
+    }
+
+    /** 把本次结果上报服务端,供 Web 设备页汇总多台设备的备份状态。失败不影响备份。 */
+    private fun reportBackup(
+        ctx: Context,
+        client: LinNasProClient,
+        dir: String,
+        uploaded: Int,
+        skipped: Int,
+        failed: Int,
+    ) {
+        runCatching {
+            client.backupReport(
+                enabled = BackupConfig.enabled(ctx),
+                wifiOnly = BackupConfig.wifiOnly(ctx),
+                dir = dir,
+                result = BackupConfig.lastResult(ctx),
+                uploaded = uploaded,
+                skipped = skipped,
+                failed = failed,
+                keys = BackupConfig.uploadedKeyCount(ctx),
+                lastTs = BackupConfig.lastTs(ctx),
+            )
+        }
     }
 
     private fun queryNewMedia(ctx: Context, sinceSec: Long, limit: Int): List<MediaItem> {

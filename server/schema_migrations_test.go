@@ -81,15 +81,15 @@ func TestIndexLegacyDatabaseMigratesToV1(t *testing.T) {
 	}
 	defer ix.Close()
 
-	if v, err := currentSchemaVersion(ix.db); err != nil || v != 1 {
-		t.Fatalf("schema version = %d (err=%v), want 1", v, err)
+	if v, err := currentSchemaVersion(ix.db); err != nil || v != 2 {
+		t.Fatalf("schema version = %d (err=%v), want 2", v, err)
 	}
 	var rows int
 	if err := ix.db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&rows); err != nil {
 		t.Fatal(err)
 	}
-	if rows != 1 {
-		t.Fatalf("schema_migrations rows = %d, want 1", rows)
+	if rows != 2 {
+		t.Fatalf("schema_migrations rows = %d, want 2", rows)
 	}
 	var staging int
 	if err := ix.db.QueryRow(`SELECT COUNT(*) FROM files_staging`).Scan(&staging); err != nil {
@@ -102,6 +102,14 @@ func TestIndexLegacyDatabaseMigratesToV1(t *testing.T) {
 	if old != 1 {
 		t.Fatalf("legacy row lost after migration")
 	}
+	// v2 迁移应为旧行补上 taken_time = mod_time,媒体时间轴才有可排序时间。
+	var taken int64
+	if err := ix.db.QueryRow(`SELECT taken_time FROM files WHERE path = '/lib1/old.txt'`).Scan(&taken); err != nil {
+		t.Fatalf("taken_time missing: %v", err)
+	}
+	if taken != 1 {
+		t.Fatalf("taken_time = %d, want mod_time 1", taken)
+	}
 	_ = ix.Close()
 
 	// 再次打开:迁移已登记,不应重复执行。
@@ -113,8 +121,8 @@ func TestIndexLegacyDatabaseMigratesToV1(t *testing.T) {
 	if err := ix2.db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&rows); err != nil {
 		t.Fatal(err)
 	}
-	if rows != 1 {
-		t.Fatalf("schema_migrations rows after reopen = %d, want 1", rows)
+	if rows != 2 {
+		t.Fatalf("schema_migrations rows after reopen = %d, want 2", rows)
 	}
 }
 

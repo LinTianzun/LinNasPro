@@ -2,8 +2,8 @@ package main
 
 import (
 	"net/http"
-	"sort"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -100,27 +100,73 @@ func sortSearchHits(hits []IndexHit, sortBy, order string) {
 }
 
 // handleMedia 媒体库列表(视频/图片/音频)。
-// GET /api/media?type=video&lib=&sort=name|mtime|size&offset=0&limit=100
+// GET /api/media?type=video&lib=&sort=taken|mtime|name|size&order=asc|desc
+//
+//	&from=&to=(unix 秒,按 taken_time 筛选)&minSizeMB=&prefix=(虚拟路径前缀,相册下钻)
+//	&offset=0&limit=100
 func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 	if s.index == nil {
 		writeErr(w, 503, "索引未启用")
 		return
 	}
-	kind := r.URL.Query().Get("type")
+	q := r.URL.Query()
+	kind := q.Get("type")
 	if kind == "" {
 		kind = "video"
 	}
-	lib := r.URL.Query().Get("lib")
-	sortBy := r.URL.Query().Get("sort")
-	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	hidden := mediaHiddenPrefixes(s.cfg)
-	hits, err := s.index.Media(kind, lib, sortBy, offset, limit, hidden)
+	offset, _ := strconv.Atoi(q.Get("offset"))
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	from, _ := strconv.ParseInt(q.Get("from"), 10, 64)
+	to, _ := strconv.ParseInt(q.Get("to"), 10, 64)
+	minSizeMB, _ := strconv.Atoi(q.Get("minSizeMB"))
+	hits, err := s.index.QueryMedia(MediaQuery{
+		Kind:    kind,
+		LibID:   q.Get("lib"),
+		SortBy:  q.Get("sort"),
+		Order:   q.Get("order"),
+		Prefix:  q.Get("prefix"),
+		From:    from,
+		To:      to,
+		MinSize: int64(minSizeMB) * 1024 * 1024,
+		Offset:  offset,
+		Limit:   limit,
+		Hidden:  mediaHiddenPrefixes(s.cfg),
+	})
 	if err != nil {
 		writeErr(w, 500, "查询失败: "+err.Error())
 		return
 	}
 	writeJSON(w, 200, s.filterHits(hits, SearchModeFile))
+}
+
+// handleMediaStats GET /api/media/stats?type=image&lib=&prefix=
+// 返回年份 / 月份分布与自动相册(库根下一级目录),供时间轴筛选与相册分类使用。
+func (s *Server) handleMediaStats(w http.ResponseWriter, r *http.Request) {
+	if s.index == nil {
+		writeErr(w, 503, "索引未启用")
+		return
+	}
+	q := r.URL.Query()
+	kind := q.Get("type")
+	if kind == "" {
+		kind = "image"
+	}
+	st, err := s.index.MediaStats(kind, q.Get("lib"), q.Get("prefix"), mediaHiddenPrefixes(s.cfg))
+	if err != nil {
+		writeErr(w, 500, "统计失败: "+err.Error())
+		return
+	}
+	// 库根目录的自动相册用存储库名称展示,比 "/lib1" 更友好。
+	names := map[string]string{}
+	for _, lib := range s.cfg.Libraries {
+		names["/"+lib.ID] = lib.Name
+	}
+	for i := range st.Albums {
+		if n := names[st.Albums[i].Path]; n != "" {
+			st.Albums[i].Name = n
+		}
+	}
+	writeJSON(w, 200, st)
 }
 
 // handleReindex 触发后台重建索引。

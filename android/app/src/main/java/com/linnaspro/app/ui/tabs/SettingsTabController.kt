@@ -21,6 +21,7 @@ import com.linnaspro.app.CollectionsActivity
 import com.linnaspro.app.DevicesActivity
 import com.linnaspro.app.Discovery
 import com.linnaspro.app.LibraryAdminActivity
+import com.linnaspro.app.LinNasProClient
 import com.linnaspro.app.MaintenanceActivity
 import com.linnaspro.app.backup.PhotoBackupScheduler
 import com.linnaspro.app.Prefs
@@ -560,7 +561,20 @@ class SettingsTabController(
         BackupConfig.setWifiOnly(c, swWifi.isChecked)
         BackupConfig.setEnabled(c, enable)
         host.launch {
-            withContext(Dispatchers.IO) { runCatching { host.client.backupSave(dir = dir) } }
+            withContext(Dispatchers.IO) {
+                runCatching { host.client.backupSave(dir = dir) }
+                // 开关/目录变化也上报一次状态,Web 设备页能立刻看到「已关闭 / 新目录」。
+                runCatching {
+                    host.client.backupReport(
+                        enabled = enable,
+                        wifiOnly = BackupConfig.wifiOnly(c),
+                        dir = dir,
+                        result = BackupConfig.lastResult(c),
+                        keys = BackupConfig.uploadedKeyCount(c),
+                        lastTs = BackupConfig.lastTs(c),
+                    )
+                }
+            }
         }
         if (enable) { ensureMediaPermission(); PhotoBackupScheduler.schedule(c); host.toast("已开启自动备份 → $dir") }
         else { PhotoBackupScheduler.cancel(c); host.toast("已关闭自动备份") }
@@ -574,27 +588,52 @@ class SettingsTabController(
         backupStatus.setOnClickListener { showBackupRecords() }
     }
 
-    /** v1.8.0:展示已备份文件清单,回答「备份了哪些 / 会不会重复」。 */
+    /** v1.8.0:展示已备份文件清单,回答「备份了哪些 / 会不会重复」;v1.8.48 起附带多设备状态。 */
     private fun showBackupRecords() {
         val c = host.context
         val names = BackupConfig.uploadedNames(c)
-        if (names.isEmpty()) {
+        host.launch {
+            val devices = withContext(Dispatchers.IO) {
+                runCatching { host.client.backupDevices() }.getOrDefault(emptyList())
+            }
+            renderBackupRecords(c, names, devices)
+        }
+    }
+
+    private fun renderBackupRecords(
+        c: android.content.Context,
+        names: List<String>,
+        devices: List<LinNasProClient.BackupDevice>,
+    ) {
+        if (names.isEmpty() && devices.isEmpty()) {
             host.toast("还没有已备份记录")
             return
         }
         val shown = names.takeLast(50).reversed()
-        val sheet = Sheet(c, "已备份文件", "共 ${names.size} 个")
-        sheet.text("已记录 ${names.size} 个已备份文件(按名称去重)。\n重复的同名同大小文件不会再次上传;更换备份目录会重置记录。")
-        if (names.size > shown.size) sheet.text("仅显示最近 ${shown.size} 个:")
-        shown.forEach { n -> sheet.text("· $n") }
-        sheet.danger("清空记录") {
-            sheet.dismiss()
-            BackupConfig.clearUploaded(c)
-            host.launch {
-                withContext(Dispatchers.IO) { runCatching { host.client.backupSave(clearKeys = true) } }
+        val sheet = Sheet(c, "已备份文件", if (names.isEmpty()) "本机暂无记录" else "共 ${names.size} 个")
+        if (devices.isNotEmpty()) {
+            sheet.text("多设备备份(此账号)")
+            val fmt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+            devices.forEach { d ->
+                val state = if (d.enabled) "已开启" else "已关闭"
+                val whenText = if (d.ranAt > 0) fmt.format(java.util.Date(d.ranAt * 1000)) else "尚未运行"
+                sheet.text("· ${d.name.ifBlank { d.id.take(8) }} · $state · $whenText")
+                if (d.result.isNotBlank()) sheet.text("  ${d.result}")
             }
-            updateBackupStatus()
-            host.toast("已清空备份记录")
+        }
+        if (names.isNotEmpty()) {
+            sheet.text("已记录 ${names.size} 个已备份文件(按名称去重)。\n重复的同名同大小文件不会再次上传;更换备份目录会重置记录。")
+            if (names.size > shown.size) sheet.text("仅显示最近 ${shown.size} 个:")
+            shown.forEach { n -> sheet.text("· $n") }
+            sheet.danger("清空记录") {
+                sheet.dismiss()
+                BackupConfig.clearUploaded(c)
+                host.launch {
+                    withContext(Dispatchers.IO) { runCatching { host.client.backupSave(clearKeys = true) } }
+                }
+                updateBackupStatus()
+                host.toast("已清空备份记录")
+            }
         }
         sheet.tonal("关闭") { sheet.dismiss() }
         sheet.show()

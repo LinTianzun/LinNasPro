@@ -79,6 +79,7 @@ export interface DupStatus {
   progress?: { done: number; total: number }
   scannedAt?: number
   minSize?: number
+  kind?: string
   candidateGroups?: number
   candidateFiles?: number
   wastedBytes?: number
@@ -90,6 +91,8 @@ export interface DupScanOptions {
   lib?: string
   minSizeMB?: number
   exclude?: string[]
+  /** 只扫描某一类型:image 用于「重复照片」。 */
+  kind?: 'image' | 'video' | 'audio'
 }
 
 export interface TrendLib {

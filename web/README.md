@@ -2,11 +2,11 @@
 
 LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**；本 Web 管理端是其中「从原生 JS 单文件重写为 Vue 3」的部分。
 
-Web 管理端已从「无构建的原生 JS 单文件」(`server/ui/dist/`)切换为 **Vue 3 + Vite + TypeScript**(当前 1.8.7,P0~P5 与后续 1.1.0~1.8.7 全部交付,旧版已退役;后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](../docs/WEB_MODERNIZATION_PLAN.md))。设计语言与 Android 端 [DESIGN.md](../DESIGN.md) 同源:十套主题(墨蓝 / 墨绿 / 琥珀 / 玫紫 / 深湖 / 青瓷 / 云白 / 暖沙 / 丁香 / 桃粉)+ 跟随系统,扁平无阴影、4px 间距节奏、150~250ms ease-out 动效。
+Web 管理端已从「无构建的原生 JS 单文件」(`server/ui/dist/`)切换为 **Vue 3 + Vite + TypeScript**(当前 1.10.1,P0~P5 与后续 1.1.0~1.10.1 全部交付,旧版已退役;后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](../docs/WEB_MODERNIZATION_PLAN.md))。设计语言与 Android 端 [DESIGN.md](../DESIGN.md) 同源:十套主题(墨蓝 / 墨绿 / 琥珀 / 玫紫 / 深湖 / 青瓷 / 云白 / 暖沙 / 丁香 / 桃粉)+ 跟随系统,扁平无阴影、4px 间距节奏、150~250ms ease-out 动效。
 
 ## 当前状态
 
-**当前 1.8.12**:P0~P5 全部交付(2026-11-28 起 Vue 3 版即为内嵌 UI),功能与旧版完全对齐并持续增强 — 见 [CHANGELOG](../CHANGELOG.md) 的「Web 管理端」章节:
+**当前 1.10.1**:P0~P5 全部交付(2026-11-28 起 Vue 3 版即为内嵌 UI),功能与旧版完全对齐并持续增强 — 见 [CHANGELOG](../CHANGELOG.md) 的「Web 管理端」章节:
 
 - 工程脚手架(Vue 3 + Vite 7 + TS + Vue Router hash 模式 + Pinia)
 - 十套主题 token(`src/styles/tokens.css`,色值逐字取自 Android `colors.xml`)+ 主题切换

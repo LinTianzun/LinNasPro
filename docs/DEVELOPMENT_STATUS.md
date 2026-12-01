@@ -1,6 +1,6 @@
 # 开发状态（DEVELOPMENT STATUS）
 
-> 快照时间：2026-11-30（Asia/Shanghai）。
+> 快照时间：2026-12-01（Asia/Shanghai）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 > 本文件是**当前状态**快照；任务流水见 [TASK_HISTORY.md](TASK_HISTORY.md)，正在做的事见 [CURRENT_TASK.md](CURRENT_TASK.md)。
 
@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.16.7 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.47（versionCode 56，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.8.12（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.18.1 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.8.49（versionCode 58，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 1.10.1（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -23,13 +23,18 @@
 
 ## 测试与 CI
 
-- 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理、viewer 权限、引用 / 消息搜索 / SSE broker 与 PDF 正文抽取均有新增用例。
-- Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑、收藏 / 最近访问分库键、归档扩展名识别）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1` 已产出 1.8.47（versionCode 56）APK、SHA-256 与更新清单。
-- Web 管理端：`npm run test`（Vitest）通过（当前 **153 个单测 / 22 个测试文件**，含对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作（含长期未访问）、归档扩展名与默认解压目录纯逻辑）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
+- 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理、viewer 权限、引用 / 消息搜索 / SSE broker 与 PDF 正文抽取均有新增用例；本轮新增 EXIF 解析、索引 `taken_time` 迁移、媒体日期 / 相册 / 大小筛选、自动相册统计与重复照片 `kind` 过滤用例，以及多设备照片备份状态的上报 / 非法输入 / 删除 / 上限淘汰、重复结果按路径剔除、回收站同名同大小命中的用例。
+- Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑、收藏 / 最近访问分库键、归档扩展名识别）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1` 已产出 1.8.49（versionCode 58）APK、SHA-256 与更新清单。
+- Web 管理端：`npm run test`（Vitest）通过（当前 **166 个单测 / 24 个测试文件**，含对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作（含长期未访问）、归档扩展名与默认解压目录纯逻辑、媒体时间轴分组与日期范围、照片备份健康度与数量摘要）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
 - CI：`.github/workflows/ci.yml` 四个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
 
+- 2026-12-01 **清理反馈与媒体体验修复（M62，服务端 1.18.1 / Web 1.10.1 / Android 1.8.49）**：`/api/delete` 成功后立即从重复扫描结果里剔除路径（含目录前缀）并重算释放空间，Web 批量清理弹窗显示 `正在清理 X/Y`、完成提示剩余组数；相册备份的存在性检查把回收站纳入（同名同大小视为已备份），被清理的重复照片不会再回传，指纹上限提升到 10 万；媒体库文件夹视图按实测网格列数判断行数，超过两行才显示收起按钮、收起预览保持一行，入口名改为「文件夹」；Android 媒体库改为每页 300 条、首屏立即渲染后分页补齐，并缓存各类型结果 60 秒、丢弃过期响应。验证：新增 Go 用例（重复结果剔除、回收站命中）、Web 166 例 Vitest、Android 单测与构建通过。
+- 2026-12-01 **照片备份状态与多设备管理（M61，服务端 1.18.0 / Web 1.10.0 / Android 1.8.48）**：Android 相册备份 Worker 在每次运行（含无新增、失败重试）与设置开关 / 目录变化时上报本设备状态——备份开关、目标目录、仅 Wi-Fi、最近结果与上传 / 跳过 / 失败 / 已记录指纹数量；服务端 `backup_prefs.json` 增加按账号的 `devices`（按 `X-Device-Id` 归并，上限 32 台，超出淘汰最久未运行），新增 `POST /api/backup/report`、`GET /api/backup/devices`、`POST /api/backup/devices/delete`。Web 设备页新增「照片备份」面板，逐台展示健康度（正常 / 有失败 / 已停滞 / 已关闭 / 待运行）、最近运行时间、目录、网络限制、结果与数量，并可移除失效设备记录（只清状态，不影响已上传照片）；Android 设置页「已备份文件」详情列出此账号下各设备状态。验证：新增 4 个 Go 备份设备用例（上报 / 非法输入 / 删除 / 上限淘汰）、Web 7 例 Vitest（健康度与摘要）、Android `compileDebugKotlin` 与单元测试、构建通过。
+- 2026-12-01 Android **C2 完成（Room 化本地存储）**：新增 Room 2.6.1 + KSP，`data/AppDatabase.kt`（version=1，`linnas_room.db`，6 实体 / 6 DAO：Playback / Offline / Transfer / Favorite / Recent / Search）。把收藏、播放进度、离线缓存、传输任务四类集合存储从 SharedPreferences 迁入 Room：`PlaybackStore` / `OfflineStore` / `TransferStore` / `FavoritesStore` 公开 API 全部不变（save / position / remainingMin / clear / put / get / remove / all / favorites / isFavorite / toggleFavorite / recents / touchRecent / clearRecents / searchHistory / addSearch / clearSearch），内部改 `runBlocking { dao.x() }`；单值 UI 偏好（`ThemeStore` / `UiPrefs` / `PlayerActivity` player_* / `LinNasClient` 会话 / `BiometricGate` / `PhotoBackup`）保留 SharedPreferences。续播策略仍走 `PlaybackProgressPolicy`（跨端契约不动）；`FavoritesStore.scopeKeys` → `scopeOf(vault)`（"normal"/"vault"）。`:app:testDebugUnitTest`（138 例 0 失败）+ `:app:assembleDebug` 通过。详见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。
+- 2026-12-01 Android **C3 完成（Hilt 依赖注入）**：新增 `com.google.dagger:hilt-android:2.52` + `hilt-android-compiler`（KSP），根 / app 构建脚本加 `com.google.dagger.hilt.android` 插件；`LinNasProApp` → `@HiltAndroidApp`；`MainViewModel` → `@HiltViewModel @Inject constructor()`；`NasRepository` → `@ActivityRetainedScoped @Inject constructor(client)`，客户端经 `di/AppModule.kt` 的 `@Provides @Singleton` 提供（请求期才读 `ServerConfig` 静态量，构造无需运行时配置）；`SessionsActivity` / `WolActivity` → `@AndroidEntryPoint` + `@Inject lateinit var repo`；`MainActivity` 仍持 `repo = NasRepository(client)` 作为连接根（客户端按会话配置的过渡出口，暂不注入）。行为 1:1，`:app:testDebugUnitTest`（138 例 0 失败）+ `:app:assembleDebug` 通过。至此 **C2 / C3 完成，剩 C1（Player Compose，最硬）**。详见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。
+- 2026-12-01 **照片时间轴与相册分类（M60，服务端 1.17.0 / Web 1.9.0）**：索引新增 `taken_time`（图片优先 EXIF 拍摄时间，缺失回退修改时间），升级时自动迁移并为旧图片后台回填；`GET /api/media` 支持 `from/to/prefix/minSizeMB/order` 并返回 `takenTime`，新增 `GET /api/media/stats` 提供年份 / 月份分布与库根一级目录自动相册；`GET /api/info` 返回 EXIF（拍摄时间、相机、镜头、光圈、快门、ISO、焦距），重复扫描新增 `kind` 可只扫图片。Web 媒体库图片默认时间轴（月 / 日分组、滚动自动加载、年份 / 月份 / 大小筛选），新增「相册」分类卡片与进入相册、卡片「媒体信息」弹窗、「重复照片」识别面板（仅提示，删除仍需人工确认）。验证：新增 4 个 Go 测试（EXIF 解析 / 媒体筛选与统计 / 重复照片 kind / 迁移），`go vet`、`go test ./... -count=1`、Web Vitest 159、`npm run build` 均通过。
 - 2026-12-01 **传输速度常驻 + 文件列表自动同步（M59，服务端 1.16.7 / Web 1.8.12 / Android 1.8.47）**：Android 传输页下载 / 离线任务在排队、暂停、下载中持续显示速度（无采样时用上次速度或 0 KB/s），完成后显示平均速度；Web `BrowseView` 在页面可见时每 4 秒调用静默刷新（不闪加载态、弹窗打开时暂停），并监听上传任务完成立即刷新当前目录；`browse.refresh` 增加静默模式与同目录请求去重，避免过期响应覆盖。多设备上传沿用服务端同名自动改名 + 会话串行 offset 校验，互不覆盖。验证：Web Vitest 153、`npm run build`、Android 单测与 `assembleDebug` 通过。
 - 2026-12-01 **归档预览 / 解压支持 TAR / GZIP（M58，服务端 1.16.6 / Web 1.8.11 / Android 1.8.46）**：新增 `server/archive.go` 统一 `archiveWalker`（zip / tar / tar.gz / tgz / gz），预览与解压共用同一套安全校验（路径穿越、符号链接 / 硬链接 / 设备文件、加密条目、条目数 2 万、总量 20 GiB、压缩比 200）；`.gz` 作为单文件解压并去掉扩展名，gzip 预览用尾部 ISIZE 估算大小。Web 文件菜单对全部支持的归档显示「预览 / 解压」（`isArchiveName`）；Android 文件菜单新增「解压到…」，选择目标目录后调用 `/api/zip/extract` 并轮询进度。验证：新增 5 个 Go 用例（格式识别 / TAR 预览解压 / TAR.GZ / GZ / 不支持格式）、Web Vitest 153、Android 单测与 `assembleDebug` 均通过。
 - 2026-12-01 **Android 文件 Tab 拆分（A3b，结构重构）**：新增 `ui/tabs/FileTabController.kt`（~1250 行），把文件 Tab 从 MainActivity 全部搬出——浏览（`showRoot` / `enterLib` / `navigateTo` / `loadDir` / `filterFiles`）、面包屑与排序视图、长按多选与批量操作、行操作（打开 / 更多 / 详情 / 图片浏览）、收藏与最近、内容 / 历史搜索、类型 / 大小 / 时间筛选、媒体库排除、目录选择与移动复制、保险箱批量移入、上传入队；`TabHost` 接口补跨 Tab 能力（`scope` / `fetchLibs`），`MainActivity` 实现并委托。`MainActivity` **1781 → 671 行**，`:app:testDebugUnitTest` + `:app:assembleDebug` 通过。至此 **A3b 4 个 TabController 全部完成**，剩 A3c（ViewBinding + 轮询收敛）。
@@ -117,7 +122,7 @@ v_episodes 在 ScrollView 里被 wrap_content 测量成可见几行且自身不�
 ## 下一步（候选，未排期）
 
 1. **对话空间 P1**：消息搜索、引用回复、发送失败重试态、SSE / WebSocket、分享入口与 Android 后台通知（见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) §对话空间）。
-2. **波次 3（Phase C，可选）**：Player Compose / Room / Hilt 基础设施升级（见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)）。
+2. **Phase C 剩余（可选）**：C1 PlayerActivity Compose 化（最硬，建议最后）；C2 Room 化与 C3 Hilt 注入均已完成（见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)）。
 3. **Web 波次 1（护栏）**：ESLint + Prettier + CI 门禁、组件测试、`useAsync` 与错误边界（见 [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md)）。
 4. **服务端 Wave 1（待确认）**：统一状态持久化、声明式路由与权限、按域拆文件（见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)）。
 5. （可选）在 Android 7 / 14 双版本补测关键路径；后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) 与 [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md)。

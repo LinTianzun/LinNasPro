@@ -554,6 +554,74 @@ class LinNasProClient {
         post("/api/backup/prefs", body.toString())
     }
 
+    /** 一台设备最近一次相册备份的状态(服务端按 X-Device-Id 归并)。 */
+    data class BackupDevice(
+        val id: String,
+        val name: String,
+        val dir: String,
+        val enabled: Boolean,
+        val wifiOnly: Boolean,
+        val result: String,
+        val uploaded: Int,
+        val skipped: Int,
+        val failed: Int,
+        val keys: Int,
+        val lastTs: Long,
+        val ranAt: Long,
+    )
+
+    /**
+     * 上报本设备的相册备份状态。服务端从请求头读取 X-Device-Id / X-Device-Name,
+     * 因此同一账号在多台手机上开启备份时,Web 设备页能分别展示每台设备的最近结果。
+     */
+    fun backupReport(
+        enabled: Boolean,
+        wifiOnly: Boolean,
+        dir: String,
+        result: String,
+        uploaded: Int = 0,
+        skipped: Int = 0,
+        failed: Int = 0,
+        keys: Int = 0,
+        lastTs: Long = 0,
+    ) {
+        val body = JSONObject()
+            .put("dir", dir)
+            .put("enabled", enabled)
+            .put("wifiOnly", wifiOnly)
+            .put("result", result)
+            .put("uploaded", uploaded)
+            .put("skipped", skipped)
+            .put("failed", failed)
+            .put("keys", keys)
+            .put("lastTs", lastTs)
+            .put("ranAt", System.currentTimeMillis() / 1000)
+        post("/api/backup/report", body.toString())
+    }
+
+    /** 当前账号下各设备的最近备份状态(按最近运行时间倒序)。 */
+    fun backupDevices(): List<BackupDevice> {
+        val o = JSONObject(get("/api/backup/devices"))
+        val arr = o.optJSONArray("devices") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            val d = arr.optJSONObject(i) ?: return@mapNotNull null
+            BackupDevice(
+                id = d.optString("id"),
+                name = d.optString("name"),
+                dir = d.optString("dir"),
+                enabled = d.optBoolean("enabled"),
+                wifiOnly = d.optBoolean("wifiOnly"),
+                result = d.optString("result"),
+                uploaded = d.optInt("uploaded"),
+                skipped = d.optInt("skipped"),
+                failed = d.optInt("failed"),
+                keys = d.optInt("keys"),
+                lastTs = d.optLong("lastTs"),
+                ranAt = d.optLong("ranAt"),
+            )
+        }
+    }
+
     /**
      * 批量查询备份目录(含子目录)中是否已有同名同大小的文件。
      * 返回与 items 等长的布尔列表;请求失败返回空列表,调用方降级为根层判断。

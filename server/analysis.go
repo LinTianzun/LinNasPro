@@ -57,6 +57,7 @@ type dupScanState struct {
 	total           int
 	scannedAt       int64
 	minSize         int64
+	kind            string // 为空表示全部类型;图片 / 视频可单独扫描
 	groups          []dupGroup
 	candidateGroups int
 	candidateFiles  int
@@ -71,6 +72,59 @@ const dupSampleChunk = 4096
 
 func newDupScanState() *dupScanState {
 	return &dupScanState{groups: []dupGroup{}}
+}
+
+// removePaths 从上次重复扫描结果里剔除已删除的路径(含其子路径),
+// 并重算可释放空间。这样批量清理后再次读取状态就能立即看到变化,
+// 不需要等下一次完整扫描。
+func (st *dupScanState) removePaths(paths []string) {
+	if len(paths) == 0 {
+		return
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if len(st.groups) == 0 {
+		return
+	}
+	groups := make([]dupGroup, 0, len(st.groups))
+	var files int
+	var wasted int64
+	for _, g := range st.groups {
+		kept := make([]dupFile, 0, len(g.Files))
+		for _, f := range g.Files {
+			if pathRemoved(f.Path, paths) {
+				continue
+			}
+			kept = append(kept, f)
+		}
+		if len(kept) < 2 {
+			continue
+		}
+		g.Files = kept
+		groups = append(groups, g)
+		files += len(kept)
+		wasted += g.Size * int64(len(kept)-1)
+	}
+	st.groups = groups
+	st.candidateGroups = len(groups)
+	st.candidateFiles = files
+	st.wastedBytes = wasted
+}
+
+// pathRemoved 判断 vpath 是否等于某个被删除路径,或位于被删除目录之下。
+func pathRemoved(vpath string, removed []string) bool {
+	for _, p := range removed {
+		if p == "" {
+			continue
+		}
+		if vpath == p {
+			return true
+		}
+		if strings.HasPrefix(vpath, strings.TrimSuffix(p, "/")+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // handleStorageSummary GET /api/storage/summary — 每库文件数与占用字节。
@@ -240,16 +294,26 @@ func (s *Server) handleStorageDupScan(w http.ResponseWriter, r *http.Request) {
 		Lib       string   `json:"lib"`
 		MinSizeMB int      `json:"minSizeMB"`
 		Exclude   []string `json:"exclude"`
+		Kind      string   `json:"kind"`
 	}
 	// body 可空;解析错误时用默认值。
 	_ = readJSON(r, &req)
+	req.Kind = strings.TrimSpace(req.Kind)
+	if req.Kind != "image" && req.Kind != "video" && req.Kind != "audio" {
+		req.Kind = ""
+	}
+	if req.Kind != "" {
+		// 与媒体库口径一致:被「不在媒体库展示」的目录不参与重复照片 / 视频识别。
+		req.Exclude = append(req.Exclude, mediaHiddenPrefixes(s.cfg)...)
+	}
 	if req.MinSizeMB < 0 {
 		req.MinSizeMB = 0
 	}
 	if req.MinSizeMB > 1024*1024 {
 		req.MinSizeMB = 1024 * 1024
 	}
-	if req.MinSizeMB == 0 {
+	// 照片 / 视频单独扫描时允许 0 字节起,避免小图或截图被默认 1MB 门槛漏掉。
+	if req.MinSizeMB == 0 && req.Kind == "" {
 		req.MinSizeMB = 1
 	}
 	minSize := int64(req.MinSizeMB) * 1024 * 1024
@@ -264,13 +328,14 @@ func (s *Server) handleStorageDupScan(w http.ResponseWriter, r *http.Request) {
 	s.dup.done = 0
 	s.dup.total = 0
 	s.dup.minSize = minSize
+	s.dup.kind = req.Kind
 	s.dup.groups = []dupGroup{}
 	s.dup.candidateGroups = 0
 	s.dup.candidateFiles = 0
 	s.dup.wastedBytes = 0
 	s.dup.mu.Unlock()
 
-	go s.runDupScan(req.Lib, minSize, req.Exclude)
+	go s.runDupScan(req.Lib, minSize, req.Exclude, req.Kind)
 	writeJSON(w, 200, map[string]bool{"started": true})
 }
 
@@ -286,6 +351,7 @@ func (s *Server) handleStorageDupStatus(w http.ResponseWriter, r *http.Request) 
 		"progress":        map[string]int{"done": s.dup.done, "total": s.dup.total},
 		"scannedAt":       s.dup.scannedAt,
 		"minSize":         s.dup.minSize,
+		"kind":            s.dup.kind,
 		"groups":          groups,
 		"candidateGroups": s.dup.candidateGroups,
 		"candidateFiles":  s.dup.candidateFiles,
@@ -297,7 +363,8 @@ func (s *Server) handleStorageDupStatus(w http.ResponseWriter, r *http.Request) 
 
 // runDupScan 执行一次后台重复扫描:按大小分组 → 抽样哈希 → 合并最终组。
 // exclude 是虚拟路径前缀列表,命中这些目录(含子目录)的文件不参与扫描。
-func (s *Server) runDupScan(libID string, minSize int64, exclude []string) {
+// kind 非空时只扫描该类型(例如 image 用于「重复照片」)。
+func (s *Server) runDupScan(libID string, minSize int64, exclude []string, kind string) {
 	defer func() {
 		s.dup.mu.Lock()
 		s.dup.scanning = false
@@ -310,6 +377,12 @@ func (s *Server) runDupScan(libID string, minSize int64, exclude []string) {
 	args := []any{minSize}
 	inner := "SELECT size FROM files WHERE is_dir = 0 AND size >= ?"
 	iargs := []any{minSize}
+	if kind != "" {
+		base += " AND kind = ?"
+		args = append(args, kind)
+		inner += " AND kind = ?"
+		iargs = append(iargs, kind)
+	}
 	if libID != "" {
 		base += " AND lib_id = ?"
 		args = append(args, libID)

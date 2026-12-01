@@ -2,6 +2,8 @@ package main
 
 import (
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
 )
 
@@ -32,5 +34,56 @@ func (s *Server) handleBackupExists(w http.ResponseWriter, r *http.Request) {
 	if s.index != nil {
 		existing = s.index.FindBackupMatches(lib.ID, dir, req.Items)
 	}
+	// 同名同大小的文件可能刚被「重复文件清理」移入回收站。此时若只查索引,
+	// 下次相册备份会把它当成缺失文件重新上传;把回收站也纳入判断,
+	// 被清理过的照片就不会再备份回来。
+	s.backupMatchesInTrash(lib.ID, req.Items, existing)
 	writeJSON(w, http.StatusOK, map[string]any{"existing": existing})
+}
+
+// backupMatchesInTrash 用回收站里的原始文件名 + 大小补齐 existing。
+// 回收站文件名为 <id>__<原名>,因此可直接从文件名还原;只处理尚未命中的项。
+func (s *Server) backupMatchesInTrash(libID string, items []BackupNameSize, existing []bool) {
+	want := map[string][]int{}
+	for i, it := range items {
+		if existing[i] || it.Name == "" || it.Size < 0 {
+			continue
+		}
+		key := strings.ToLower(it.Name) + "|" + strconv.FormatInt(it.Size, 10)
+		want[key] = append(want[key], i)
+	}
+	if len(want) == 0 {
+		return
+	}
+	for _, lib := range s.cfg.Libraries {
+		if lib.ID != libID {
+			continue
+		}
+		td := trashDirForLib(lib)
+		if td == "" {
+			continue
+		}
+		ents, err := os.ReadDir(td)
+		if err != nil {
+			continue
+		}
+		for _, e := range ents {
+			if e.IsDir() {
+				continue
+			}
+			name := e.Name()
+			sep := strings.Index(name, "__")
+			if sep < 0 {
+				continue
+			}
+			info, ierr := e.Info()
+			if ierr != nil {
+				continue
+			}
+			key := strings.ToLower(name[sep+2:]) + "|" + strconv.FormatInt(info.Size(), 10)
+			for _, idx := range want[key] {
+				existing[idx] = true
+			}
+		}
+	}
 }

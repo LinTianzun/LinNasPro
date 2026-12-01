@@ -106,6 +106,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/search/content", accessUser, (*Server).handleSearchContent},
 	{http.MethodGet, "/api/content/status", accessUser, (*Server).handleContentStatus},
 	{http.MethodGet, "/api/media", accessUser, (*Server).handleMedia},
+	{http.MethodGet, "/api/media/stats", accessUser, (*Server).handleMediaStats},
 	{http.MethodGet, "/api/index/status", accessUser, (*Server).handleIndexStatus},
 	// 重建 / 对账会触发全库磁盘遍历与索引写入,属于系统级维护,仅管理员可发起
 	{http.MethodPost, "/api/reindex", accessAdmin, (*Server).handleReindex},
@@ -218,6 +219,10 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/backup/prefs", accessUser, (*Server).handleBackupPrefsGet},
 	{http.MethodPost, "/api/backup/prefs", accessUser, (*Server).handleBackupPrefsSet},
 	{http.MethodPost, "/api/backup/exists", accessUser, (*Server).handleBackupExists},
+	// 多设备照片备份:每台设备上报最近一次备份结果,Web 设备页汇总展示。
+	{http.MethodGet, "/api/backup/devices", accessUser, (*Server).handleBackupDevices},
+	{http.MethodPost, "/api/backup/report", accessUser, (*Server).handleBackupReport},
+	{http.MethodPost, "/api/backup/devices/delete", accessUser, (*Server).handleBackupDeviceDelete},
 	// 异地备份(系统级):状态、立即备份与恢复演练都仅管理员可访问。
 	{http.MethodGet, "/api/system/backup/status", accessAdmin, (*Server).handleBackupStatus},
 	{http.MethodPost, "/api/system/backup/run", accessAdmin, (*Server).handleBackupRun},
