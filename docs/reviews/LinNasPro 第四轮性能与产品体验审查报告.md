@@ -74,7 +74,7 @@
 4. `dropNameFTSRows` 用 `rowid IN (SELECT rowid FROM files_fts_docsize)` 过滤未建索引的行，避免对未索引 rowid 执行 FTS5 `delete` 指令而触发 `database disk image is malformed`，保证手工改表（测试种数据）也不会把索引写坏。
 5. 新增 `server/name_fts_test.go`：`TestNameFTSSearchMatchesLike`（10 个查询 × 3 种 mode 与旧 LIKE 实现逐条比对路径与顺序）、`TestNameFTSFallsBackForShortQuery`、`TestNameFTSStaysInSync`（单行替换 / 子树删除 / 整库删除三条生产写入路径）、`TestNameFTSSwapStagingKeepsSync`（整库切换热路径）、`TestNameFTSRebuildsOnOpen`，以及 `BenchmarkSearchLIKE` / `BenchmarkSearchFTS` / `BenchmarkNameFTSBulkBackfill` / `BenchmarkNameFTSSwapStaging`。
 6. 回归：`go vet ./...` 通过，`go test -count=1 ./...` → `ok linNasPro 7.956s` 全绿（含既有 6 个直接写 `files` 表的用例，已改为经生产写入路径/重建保持同步）。
-7. **本轮未做**：`/api/media` 的 `ORDER BY name COLLATE NOCASE` 与 `OFFSET` 深分页（GO-P-04/GO-P-12）仍按原计划留在阶段 E；FTS 索引体积（trigram 约为名字总字节的 2–3 倍）**需在真实库上实测**后再决定是否对大词表做压缩策略。
+7. **阶段 E 补充（2026-12-02）**：`/api/media` 的 `ORDER BY name COLLATE NOCASE` 已通过迁移 V3 的 `idx_files_kind_name_nocase` 解决（GO-P-12，10 万行首屏 150×）；仅剩 **OFFSET 深分页**（GO-P-04）未解决——它需要 keyset/游标分页，属接口契约扩展。FTS 索引体积（trigram 约为名字总字节的 2–3 倍）**仍需在真实库上实测**后再决定是否对大词表做压缩策略。
 
 ### GO-P-02 内嵌静态资源每请求重算 ETag + gzip
 - **编号**：GO-P-02
@@ -225,13 +225,24 @@
 - **编号**：GO-P-09
 - **模块**：Go 服务端 / 回收站
 - **文件路径**：`server/trash.go`
-- **函数或组件**：`handleTrashThumb`（`trash.go:211`）
-- **当前实现情况**：为找**一个** id 对应条目，先 `listTrash`（读全部 N 个 meta）再 `range` 匹配。
-- **问题原因**：缺按 id 的 O(1) 定位，退化为 O(N) 顺序扫描 + N 次 meta 读。
+- **函数或组件**：`handleTrashThumb`（`trash.go:211`，原实现）；新增 `findTrashItem`（`trash.go:194-237`）
+- **当前实现情况**（优化前）：为找**一个** id 对应条目，先 `listTrash`（读全部 N 个 meta）再 `range` 匹配。`handleTrashRestore`、`handleTrashDelete` 同模式；`handleTrashEmpty` 在库循环里各自 `listTrash(lib.ID)`，随库数平方增长。
+- **问题原因**：回收站目录项名已是 `<id>__<原名>`，具备 O(1) 定位能力，却退化为 O(N) 扫描 + N 次 meta 读。
 - **影响范围**：回收站越大加载一张缩略图越慢；网格页并发拉多张时放大。
-- **优先级**：**P2**
-- **推荐解决方案**：回收站文件名/目录已含 id 时直接由 id 拼路径定位（O(1)），仅校验时读那一条 meta；API 返回结构不变。
-- **验收标准**：`/api/trash/thumb` 由 O(N) 降为 O(1)；1000 项时单张缩略图 meta 读次数 ~1000→1（**需实机测试**）。
+- **优先级**：**P2（已实施）**
+- **推荐解决方案**：新增 `findTrashItem(lib, id)` —— 直接读该 id 的 `.meta`（单次 ReadFile），失败再退化为一次 `ReadDir` 前缀匹配；三处调用点改用它。`handleTrashEmpty` 改为一次 `listTrash("")` 后按 `it.LibID` 取库。
+- **验收标准**：`/api/trash` 的缩略图/恢复/彻底删除由 O(N) 降为 O(1)，meta 读次数 1000 项时 ~1000→1。
+- **实施记录（2026-12-02，阶段 E）**：
+  - `server/trash.go`：新增 `findTrashItem`；`handleTrashThumb` / `handleTrashRestore` / `handleTrashDelete` 改用；`handleTrashEmpty` 改单次遍历。
+  - 顺带修正一个**既有缺陷**：`listTrash` 在 meta 缺失/损坏时的回退分支原先把 `it.Name` 设成目录项全名（含 `<id>__` 前缀），而清空/按龄清理都按 `id+"__"+Name` 拼路径，拼接后会变成 `<id>__<id>__<原名>` 从而静默删不掉、文件永久残留。现改为去掉前缀的原始文件名（`server/trash.go:180-186`）。
+  - 新增 `server/trash_find_test.go`：`TestFindTrashItemMatchesListTrash`（逐条与 `listTrash` 比对 name/IsDir/Size 并校验真实路径可 Stat）、`TestFindTrashItemFallsBackWithoutMeta`、`TestFindTrashItemUnknown`、`TestTrashEmptyAcrossLibraries`（走真实 handler，覆盖「全部清空」与「按库清空」）。
+- **实测数据（Windows 11 / AMD Ryzen 5 5600X / NVMe，回收站 500 项，`-benchtime=100x`）**：
+
+| 实现 | 耗时 | 分配 | 说明 |
+|---|---|---|---|
+| 优化前 `listTrash` + 线性查找 | **28.26 ms/op** | 890 KB / 5,768 allocs | 500 次 meta ReadFile |
+| 优化后 `findTrashItem` | **93.8 µs/op** | 2.3 KB / 14 allocs | 1 次 meta ReadFile |
+| 倍数 | **301×** | 分配次数 412× | meta 读 500→1 |
 
 ### GO-P-10 /api/size 同步全树遍历，无缓存
 - **编号**：GO-P-10
@@ -241,45 +252,67 @@
 - **当前实现情况**：目录大小在同步 HTTP 请求内一次性串行遍历整棵子树，逐文件取 Info；无结果缓存、无异步任务。
 - **问题原因**：同步 + 无缓存，大目录会长时间占用一个 goroutine 与磁盘；重复统计不命中缓存。
 - **影响范围**：对大目录点「统计大小」明显卡顿。
-- **优先级**：**P2**
-- **推荐解决方案**：① 引入 `(vpath, modtime) → size` 短 TTL 内存缓存；② 可选大目录走统一后台任务（复用 `tasks.go` 单飞 + `withBGIO`）前端轮询。最小改动是加缓存。
-- **验收标准**：同一目录 5 分钟内二次统计走缓存，延迟由 O(遍历) 降为 O(1)（**需实机测试**）；单次遍历不再长时间独占请求 goroutine。
+- **优先级**：**P2 → P3（本轮不改）**
+- **推荐解决方案**：① 引入 `(vpath, modtime) → size` 短 TTL 内存缓存；② 可选大目录走统一后台任务（复用 `tasks.go` 单飞 + `withBGIO`）。
+- **验收标准**：同一目录 5 分钟内二次统计走缓存，延迟由 O(遍历) 降为 O(1)。
+- **本轮结论（2026-12-02，阶段 E）**：**暂不实现**。核查发现两个客户端封装（`web/src/api/modules/files.ts` 的 `dirSize()`、`android/.../LinNasClient.kt` 的 `dirBytes()`）**全仓无任何调用点**，该端点当前没有前端入口在调用；此时加缓存属于为假设中的调用方优化，属投机改动。建议待前端引入「统计目录大小」入口时，与调用侧一起设计（缓存或后台任务）。
+- **状态**：**优化建议**（保留，等待真实调用场景）。
 
 ### GO-P-11 重复文件扫描绕过后台 IO 限流器（withBGIO），且逐候选 Resolve
 - **编号**：GO-P-11
 - **模块**：Go 服务端 / 重复文件分析
 - **文件路径**：`server/analysis.go`
-- **函数或组件**：`runDupScan`（`analysis.go:367-457`，候选循环 `:421` 的 `Resolve`）；`sampleHashOfFile`（`:461-495`）
-- **当前实现情况**：`sampleHashOfFile` 直接 `os.Open`+`ReadAt` 读首/中/尾采样，**未**包裹 `withBGIO`；候选循环逐文件 `Resolve`。**对照**：`withBGIO` 信号量（2 并发）在 `content.go:313`、`index.go:506/816/940/1400`、`patrol.go:376` 都正确使用，仅 dup 扫描缺失。
-- **问题原因**：采样哈希绕过 2 槽后台 IO 闸门，可在用户浏览/播放时饱和磁盘；候选上限 20000（`analysis.go:68`）逐条 Resolve 额外 syscall。
+- **函数或组件**：`groupDuplicates`（`analysis.go:377`）内调用 `sampleHashOfFile`（`:461-495`）
+- **当前实现情况**（优化前）：`sampleHashOfFile` 直接 `os.Open`+`ReadAt` 读首/中/尾采样，**未**包裹 `withBGIO`。**对照**：`withBGIO` 信号量（2 并发）在 `content.go:313`、`index.go:506/816/940/1400`、`patrol.go:376` 都正确使用，仅 dup 扫描缺失。
+- **问题原因**：采样哈希绕过 2 槽后台 IO 闸门，可在用户浏览/播放时饱和磁盘。
 - **影响范围**：后台重复扫描期间前台 IO 争用，浏览/播放卡顿。
-- **优先级**：**P2**
-- **推荐解决方案**：把 `sampleHashOfFile` 读取包进 `withBGIO(func(){...})`（与 patrol/content 一致）；候选循环按目录去重后再 Resolve。
-- **验收标准**：重复扫描运行时前台 `/api/ls`、`/api/raw` p95 不受显著影响（与 patrol deep 同标准）；采样读取并发 ≤2（**需实机测试**）。
+- **优先级**：**P2（已实施）**
+- **推荐解决方案**：把 `sampleHashOfFile` 读取包进 `withBGIO(func(){...})`（与 patrol/content 一致）。
+- **验收标准**：重复扫描运行时前台 `/api/ls`、`/api/raw` p95 不受显著影响（与 patrol deep 同标准）；采样读取并发 ≤2。
+- **实施记录（2026-12-02，阶段 E）**：`server/analysis.go` 的 `groupDuplicates` 里改为
+  `var h string; var herr error; withBGIO(func() { h, herr = sampleHashOfFile(f.Abs, f.Size) })`。
+  调用方 `server/analysis.go:338` 的 `go s.runDupScan(...)` 本身不持有闸门槽位，故无自锁风险。
+- **说明**：前台延迟是否受影响属**需实机测试**项（需在真实库上跑重复扫描并同时压 `/api/ls`），本轮未伪造该数据。
 
 ### GO-P-12 媒体库默认按 name NOCASE 排序无法命中 (lib_id,kind,name) 索引
 - **编号**：GO-P-12
 - **模块**：Go 服务端 / 媒体查询
 - **文件路径**：`server/index.go`
-- **函数或组件**：`QueryMedia`（`index.go:1229`、`:1245-1247`）
-- **当前实现情况**：默认 `ORDER BY name COLLATE NOCASE`；而 `idx_files_kind` 是 `(lib_id,kind,name)` **BINARY** 排序。
-- **问题原因**：BINARY 索引无法满足 NOCASE 排序，SQLite 需取出该 kind 全部行后 filesort。
-- **影响范围**：按名称浏览某个 kind（如全部视频）时每页都要对整个 kind 集合排序。
-- **优先级**：**P2**（潜在）
-- **推荐解决方案**：新增 `(lib_id,kind,name COLLATE NOCASE)` 索引（属 schema 变更，走 `schema_migrations.go` 迁移）；或查询改用可命中索引的排序并保持前端展示顺序等价。
-- **验收标准**：`EXPLAIN QUERY PLAN` 对默认 name 排序出现 `USING INDEX`（无 `USE TEMP B-TREE ORDER BY`）；分页首屏延迟下降（**需实机测试**）。
+- **函数或组件**：`QueryMedia`（`index.go:1288-1370`）；迁移 `indexSchemaV3`（`index.go:196-215`）
+- **当前实现情况**（优化前）：默认 `ORDER BY name COLLATE NOCASE`；而 `idx_files_kind` 是 `(lib_id,kind,name)` **BINARY** 排序。
+- **问题原因**：BINARY 索引无法满足 NOCASE 排序，SQLite 需取出该 kind 全部行后建临时 B 树排序。
+- **影响范围**：按名称浏览某个 kind（如全部图片/视频）时每页都要对整个 kind 集合排序。
+- **优先级**：**P2（已实施）**
+- **推荐解决方案**：走 `schema_migrations` 新增索引 `idx_files_kind_name_nocase ON files(kind, name COLLATE NOCASE)`。
+  选 `(kind, name)` 而非 `(lib_id, kind, name)` 的理由：媒体库接口允许不传 `lib`（跨库浏览），那时 `(lib_id, ...)` 最左列无等值约束就无法供序；把 `kind` 放最左后「按库」和「跨库」两种查询都能直接走索引顺序，`lib_id` 作为残余条件在索引条目上过滤即可。
+- **验收标准**：`EXPLAIN QUERY PLAN` 对默认 name 排序出现 `USING INDEX idx_files_kind_name_nocase`（无 `USE TEMP B-TREE ORDER BY`）。
+- **实施记录（2026-12-02，阶段 E）**：
+  - `server/index.go`：迁移清单提为包级变量 `indexMigrations`（便于测试断言「旧库能升到最新版本」），新增 `indexSchemaV3`。
+  - 新增 `server/media_sort_test.go`：`TestQueryMediaSortNameUsesIndex` 对「按库/跨库 × 升序/降序」4 种组合断言执行计划既不含 `TEMP B-TREE` 又确实用上了新索引（防后人删索引或改排序表达式）；`TestMediaSortIndexMigration` 断言迁移已建索引。
+  - 新增 `server/media_query_bench_test.go`：10 万行 image 的 `QueryMedia` 基准（名称升序、名称深分页、时间序对照）。
+- **实测数据（Windows 11 / Ryzen 5 5600X / NVMe，10 万张图片，`-benchtime=20x`）**：
+
+| 场景 | 优化前 | 优化后 | 倍数 |
+|---|---|---|---|
+| 名称升序，首屏 `offset 0, limit 100` | **60.69 ms** | **0.404 ms** | **150×** |
+| 名称升序，深分页 `offset 50000` | **510.28 ms** | **331.30 ms** | 1.54× |
+| 时间序（对照组） | 0.257 ms | 0.207 ms | — |
+
+- **遗留（诚实标注）**：深分页仍慢，原因是 `OFFSET` 必须逐条跳过 5 万条索引项并回表取列，这是 OFFSET 分页的固有代价，不是索引问题。彻底解决需要 **keyset/游标分页**（`/api/media` 增加 `after` 参数），属**接口契约扩展**，需前后端同步，建议单独立项；日常「加载更多」的 offset（数百到数千）已在 10 ms 量级。该数字为**需实机测试**复核项（真实库的行宽、磁盘冷热不同）。
 
 ### GO-P-13 缩略图失败缓存 map 仅在重试时清理，可能缓慢无界增长
 - **编号**：GO-P-13
 - **模块**：Go 服务端 / 缩略图
 - **文件路径**：`server/thumbsched.go`
-- **函数或组件**：`thumbFailures`（`thumbsched.go:31-35`）；删除仅在 `:49`
-- **当前实现情况**：条目只在「同一 key 再次请求且已过 5min TTL」时被 `delete`；生成失败一次后再无人请求该 key，则条目永久驻留。
-- **问题原因**：失败缓存无主动过期清扫。
+- **函数或组件**：`thumbFailures`（`thumbsched.go:31-35`）；新增 `pruneThumbFailuresLocked`（`:60-95`）
+- **当前实现情况**（优化前）：条目只在「同一 key 再次请求且已过 5min TTL」时被 `delete`；生成失败一次后再无人请求该 key，则条目永久驻留。
+- **问题原因**：失败缓存无主动过期清扫、无容量上限。
 - **影响范围**：长期运行 map 缓慢增长（每个失败过的源路径一个 key），内存小泄漏。
-- **优先级**：**P3**
-- **推荐解决方案**：在 `cleanThumbCache`（housekeeping 6h 周期，`housekeeping.go:42`）里顺带按 TTL 清理 `thumbFailures` 过期项。
-- **验收标准**：长时间运行后 `thumbFailures` 条目数有上界（≤ 近期活跃失败 key 数），不再单调增长。
+- **优先级**：**P3（已实施）**
+- **推荐解决方案**：写入失败缓存后触发清理——先删过期项，仍超上限则按时间丢掉最旧的一半。
+- **验收标准**：长时间运行后 `thumbFailures` 条目数有上界，不再单调增长。
+- **实施记录（2026-12-02，阶段 E）**：`server/thumbsched.go` 新增常量 `thumbFailureMax = 4096` 与 `pruneThumbFailuresLocked(now)`；`generateThumbOnce` 在写入失败缓存后调用。选 4096 的依据：失败条目只在「文件确实无法生成缩略图」时产生，正常库里属极少数；4096 条 ≈ 数十万字节量级内存，远低于一次缩略图解码的瞬时占用。
+  新增 `server/thumbsched_test.go` 的 `TestThumbFailuresBounded`（插入上限 +512 条后长度不超上限且非 0）、`TestThumbFailuresPruneExpired`（满额过期项 + 一次新失败 → 过期项清空只剩 1 条）。
 
 ### GO-P-14 collections 每次变更全量重写 collections.json（无节流）
 - **编号**：GO-P-14
@@ -287,11 +320,13 @@
 - **文件路径**：`server/collections.go`
 - **函数或组件**：`saveLocked`（`collections.go:93-103`）
 - **当前实现情况**：与 playback 同模式，`json.MarshalIndent(collectionDoc{Users: ...})` + WriteFile + Rename，每次增删条目都全量写。
-- **问题原因**：无节流/脏标记；但合集变更由用户驱动、频率远低于播放进度，影响小于 GO-P-07。
+- **问题原因**：无节流/脏标记。
 - **影响范围**：合集/条目很多时的写放大。
 - **优先级**：**P3**
-- **推荐解决方案**：与 tasks/playback 统一为「脏标记 + 短节流（1–2s）」；缩进改紧凑可选。
+- **推荐解决方案**：与 tasks/playback 统一为「脏标记 + 短节流（1–2s）」。
 - **验收标准**：批量添加 100 条目时磁盘写入次数由 100 降到 ≤ 节流窗口数。
+- **本轮结论（2026-12-02，阶段 E）**：**不改**。与播放进度（GO-P-07，客户端每 5–10 s 自动上报）不同，合集的写只由用户显式操作触发（新建/改名/删除/加条目/删条目），单用户几次点击就是几次写，绝对量极小；而节流化会把「已保存」变成「稍后保存」，崩溃或断电时可能丢掉用户刚确认的改动——风险和收益方向相反。若将来出现「批量导入到合集」这类高频写入，再按 GO-P-07 的同一套节流实现（`lastSave` + `dirty` + 退出 `flush`）处理。
+- **状态**：**优化建议**（保留，当前风险低于改动风险）。
 
 ### GO-P-15 cleanOrphanParts 每 6 小时全量遍历所有存储库根
 - **编号**：GO-P-15
@@ -299,23 +334,39 @@
 - **文件路径**：`server/housekeeping.go`
 - **函数或组件**：`cleanOrphanParts`（`housekeeping.go:89-119`，`filepath.WalkDir` 在 `:99`）；调用点 `runHousekeeping:80`
 - **当前实现情况**：为找 `*.part` 残留，每 6h 对每个库根做整树 `WalkDir`，逐条 `d.Info()`。
-- **问题原因**：全库遍历只为极少数 `.part`；与 `withBGIO` 限流无关，可能在用户高峰抢占磁盘。
+- **问题原因**：全库遍历只为极少数 `.part`。
 - **影响范围**：大库（百万文件）每 6h 一次长遍历。
-- **优先级**：**P3**（潜在）
-- **推荐解决方案**：① 遍历改到 `withBGIO` 内并降优先级；② 记录活跃上传的 `.part` 路径白名单，仅扫描这些目录；③ 拉长周期。
-- **验收标准**：housekeeping 运行期间前台 IO 延迟无明显抖动；大库上该步骤耗时下降或可跳过无残留目录（**需实机测试**）。
+- **优先级**：**P3**
+- **推荐解决方案**：① 记录活跃上传的 `.part` 路径白名单，仅扫描这些目录；② 拉长周期；③ 分片遍历（按子目录分批，避免单次长时间占用）。
+- **验收标准**：housekeeping 运行期间前台 IO 延迟无明显抖动；大库上该步骤耗时下降或可跳过无残留目录。
+- **本轮结论（2026-12-02，阶段 E）**：**不改**，理由三条：① 直接包进 `withBGIO` 不可行——该闸门是「单次短操作」语义（2 槽），整树遍历要占用数分钟会饿死内容索引与巡检，反而更糟；② 白名单方案需要上传侧登记活跃 `.part` 路径并在崩溃后清理，属跨模块改动，会牵动上传流程的可靠性；③ 频率仅 6 小时一次、按目录项遍历（不读文件内容），实测影响需在百万级真实库上测，本轮无该规模数据，不臆断。
+- **状态**：**潜在问题**（需实机测试大库表现后再定方案）。
 
 ### GO-P-16 API JSON 响应未启用 gzip（仅静态 UI 压缩）
 - **编号**：GO-P-16
 - **模块**：Go 服务端 / API 传输
 - **文件路径**：`server/api.go`
-- **函数或组件**：`writeJSON`（`api.go:460-465`）；gzip 仅存在于 `ui_handler.go:153-155`（静态）与 `backup.go:540`（tar.gz）
-- **当前实现情况**：API 响应明文输出，无 `Content-Encoding: gzip` 分支。
+- **函数或组件**：新增 `writeJSONGzip`（`api.go:479-525`）；接入 `handleList`（`api.go:729`）、`handleSearch`（`api_index.go:219`）、`handleMedia`（`api_index.go:280`）
+- **当前实现情况**（优化前）：API 响应明文输出，无 `Content-Encoding: gzip` 分支；gzip 只用于静态 UI 与备份 tar.gz。
 - **问题原因**：目录列表/搜索/媒体网格等大 JSON 在局域网/远程未压缩传输。
-- **影响范围**：弱网/Tailscale 远程访问时大列表传输体积偏大；本地 LAN 影响小。
-- **优先级**：**P3**（潜在）
-- **推荐解决方案**：为 `writeJSON` 增加按 `Accept-Encoding: gzip` 的可选包装（复用 `ui_handler.go` gzip 逻辑 + `sync.Pool` gzip writer），仅响应体较大时启用。状态码/字段不变。
-- **验收标准**：大列表响应体积下降 ≥70%（JSON 典型压缩比），客户端解析结果不变（**需实机测试**）。
+- **影响范围**：弱网/Tailscale 远程访问时大列表传输体积偏大。
+- **优先级**：**P3（已实施）**
+- **推荐解决方案**：新增按 `Accept-Encoding` 的可选包装，仅在大响应体时启用；gzip writer 与 buffer 走 `sync.Pool`。
+- **验收标准**：大列表响应体积下降 ≥70%，客户端解析结果不变。
+- **实施记录（2026-12-02，阶段 E）**：
+  - `server/api.go`：新增 `jsonGzipMinBytes = 2 KiB`、`writeJSONGzip(w, r, status, v)`，输出字节与 `writeJSON` **完全一致**（同样带结尾换行，便于与既有断言对齐）；始终设 `Vary: Accept-Encoding`；压缩失败自动退回明文，不影响可用性；复用了 `ui_handler.go` 已有的 `acceptsGzip` 解析（正确处理 `q=`）。
+  - `jsonBufPool` / `jsonGzipPool` 两个 `sync.Pool`：未池化时每次压缩要多分配约 1 MB 临时对象。
+  - **刻意不用全局中间件**：SSE（`/api/tasks/stream`）与长轮询需要逐条 flush，压缩会引入缓冲；只在「一次性返回大 JSON」的 3 个 handler 上显式启用，风险面最小。
+  - 新增 `server/api_gzip_test.go`：大响应必须压缩且解压后与 `writeJSON` 逐字节一致、小响应不压缩、`Accept-Encoding` 缺失/`identity`/`gzip;q=0` 均不压缩。
+- **实测数据（Windows 11 / Ryzen 5 5600X，1000 条目录项响应体，`-benchtime=50x`）**：
+
+| 模式 | 响应体字节 | 服务端耗时 | 分配 |
+|---|---|---|---|
+| 明文 | **157,945 B** | 0.41 ms/op | 343 KB |
+| gzip | **8,869 B**（**17.8×** 更小） | 0.93 ms/op | 377 KB |
+| 差值 | 少传 149 KB | +0.52 ms CPU | — |
+
+  结论：局域网（千兆）下 149 KB ≈ 1.2 ms 传输，压缩 CPU 约 0.5 ms，基本打平；WiFi 与 Tailscale 远程（上行常 < 1 MB/s）下净收益明显。池化后分配从 1.36 MB 降到 377 KB。**真实端到端耗时属需实机测试项**（本轮未在弱网环境实测）。
 
 ---
 
@@ -495,11 +546,11 @@
 | 文件名子串检索 | ✅ FTS5 trigram 索引 | GO-P-01（已实施） |
 | 缩略图生成并发/去重 | ✅ 信号量 + singleflight | `thumbsched.go:18,56` |
 | 媒体时间轴分页 | ⚠️ OFFSET 深页劣化 | GO-P-04（潜在） |
-| 媒体默认 name NOCASE 排序 | ⚠️ 未命中 BINARY 索引，filesort | GO-P-12（潜在） |
+| 媒体默认 name NOCASE 排序 | ✅ NOCASE 索引（V3 迁移），无 filesort | GO-P-12（已实施，150×） |
 | 后台遍历限流 | ✅ `iolimiter.go`/`withBGIO` 令牌桶 | `patrol.go:376`、`content.go:313` 等 |
-| 重复文件扫描限流 | ❌ 绕过 `withBGIO` | GO-P-11 |
-| JSON 状态文件写入节流 | ⚠️ playback/collections 无节流（tasks 已有） | GO-P-07、GO-P-14（对照 `tasks.go:178-183`） |
-| 目录大小统计 | ⚠️ 同步全树遍历、无缓存 | GO-P-10 |
+| 重复文件扫描限流 | ✅ 采样哈希进 `withBGIO` | GO-P-11（已实施） |
+| JSON 状态文件写入节流 | ✅ playback 已节流；collections 保持即时写（用户显式 CRUD） | GO-P-07（已实施）、GO-P-14（评估后不改） |
+| 目录大小统计 | ⚠️ 同步全树遍历、无缓存（端点当前无调用点） | GO-P-10（本轮不改） |
 | 目录遍历并行度 | ⚠️ 串行（限流保护下） | GO-P-05（需实测） |
 
 **DB/FS 结论**：底座（WAL/索引/限流/去重/迁移）已到位；确定性短板集中在——① 文件名搜索缺可服务索引（GO-P-01）；② **若干请求热路径对磁盘元数据/JSON 落盘的重复/无节流访问（GO-P-06/07/08，服务端专项审计补充，价值最高）**；③ 媒体 NOCASE 排序与 OFFSET 分页未充分命中索引（GO-P-12/04，潜在）。其余为需实测项。
@@ -728,10 +779,10 @@
 ### P2（中影响）
 | 编号 | 模块 | 问题 | 置信 |
 |---|---|---|---|
-| GO-P-09 | Go/回收站 | 缩略图定位单条遍历全部回收站 O(N) | 已确认 |
-| GO-P-10 | Go/目录大小 | /api/size 同步全树遍历无缓存 | 已确认 |
-| GO-P-11 | Go/重复扫描 | 绕过 withBGIO 后台限流 | 已确认 |
-| GO-P-12 | Go/媒体 | name NOCASE 排序未命中索引 | 潜在 |
+| GO-P-09 | Go/回收站 | 缩略图定位单条遍历全部回收站 O(N) | 已确认（已实施：500 项 28.26 ms → 93.8 µs） |
+| GO-P-10 | Go/目录大小 | /api/size 同步全树遍历无缓存 | 已确认（本轮不改：两端均无调用点） |
+| GO-P-11 | Go/重复扫描 | 绕过 withBGIO 后台限流 | 已确认（已实施：采样哈希进 withBGIO） |
+| GO-P-12 | Go/媒体 | name NOCASE 排序未命中索引 | 已确认（已实施：10 万行 60.69 ms → 0.404 ms） |
 | WEB-P-02 | Web/音乐 | 1s 定时器未清理（泄漏） | 已确认（已实施：进出 20 次 20 个定时器 → 0） |
 | WEB-P-03 | Web/文件 | v-for 内 indexOf O(n²) | 已确认（已实施：2000 行 0.543 ms → 0.0008 ms） |
 | GO-P-03 | Go/IO | 大文件路径 io.Copy 未复用缓冲 | 已确认(代码)/潜在(影响) |
@@ -744,10 +795,10 @@
 ### P3（低影响 / 加分项 / 需实测走查）
 | 编号 | 模块 | 问题 | 置信 |
 |---|---|---|---|
-| GO-P-13 | Go/缩略图 | 失败缓存 map 无界增长 | 已确认 |
-| GO-P-14 | Go/合集 | collections 全量重写无节流 | 已确认 |
-| GO-P-15 | Go/清理 | cleanOrphanParts 全库遍历 | 潜在 |
-| GO-P-16 | Go/API | API JSON 未 gzip | 潜在 |
+| GO-P-13 | Go/缩略图 | 失败缓存 map 无界增长 | 已确认（已实施：上限 4096 + 过期清扫） |
+| GO-P-14 | Go/合集 | collections 全量重写无节流 | 已确认（本轮不改：用户显式 CRUD，节流反而有丢数据风险） |
+| GO-P-15 | Go/清理 | cleanOrphanParts 全库遍历 | 潜在（需大库实测后再定方案） |
+| GO-P-16 | Go/API | API JSON 未 gzip | 已确认（已实施：1000 条目录 157.9 KB → 8.87 KB，17.8×） |
 | GO-P-05 | Go/FS | 目录遍历串行 stat | 需实测 |
 | §3 轮询审计 | Web | 各页 setInterval 清理核查 | 潜在 |
 | AND-UX-02 | Android | 未适配减少动效 | 已确认（已实施：6 文件 8 处） |
@@ -762,7 +813,7 @@
 
 > 每阶段「一次处理一个明确模块」，先高影响后低影响；每阶段完成做回归测试。
 >
-> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），✅ GO-P-06 已完成（2026-12-01，实测 9.2×），✅ GO-P-08 已完成（2026-12-01，实测 63×），✅ GO-P-02 已完成（2026-12-01，实测 289×），✅ GO-P-01 已完成（2026-12-01，10 万文件搜索 17–24 ms → 60 µs，实测 289–381×），**阶段 A 全部完成**（提交 `1db4278`）；✅ WEB-P-02 / WEB-P-03 / WEB-P-01 已完成（2026-12-01，**阶段 B 全部完成**，含单测）；✅ AND-P-01 / AND-P-02 已完成（2026-12-01，**阶段 C 全部完成**，含单测，`testDebugUnitTest` + `assembleDebug` 通过）；✅ WEB-UX-01 已解决（由统一任务中心改动完成，本轮复核）、✅ AND-UX-01 / AND-UX-02 已完成（2026-12-01，**阶段 D 交互规范模块完成**，含 `UiMotionTest` 单测，`testDebugUnitTest` + `assembleDebug` 通过）、⏸ AND-UX-03 暂缓（需设计确认）；阶段 D 的「统一任务中心展示层汇总」与阶段 E 待实施。
+> **实施状态**：本报告交付时全部为待确认计划；用户确认后已启动阶段 A。当前进度 —— ✅ GO-P-07 已完成（2026-12-01，含单测与实测数据），✅ GO-P-06 已完成（2026-12-01，实测 9.2×），✅ GO-P-08 已完成（2026-12-01，实测 63×），✅ GO-P-02 已完成（2026-12-01，实测 289×），✅ GO-P-01 已完成（2026-12-01，10 万文件搜索 17–24 ms → 60 µs，实测 289–381×），**阶段 A 全部完成**（提交 `1db4278`）；✅ WEB-P-02 / WEB-P-03 / WEB-P-01 已完成（2026-12-01，**阶段 B 全部完成**，含单测）；✅ AND-P-01 / AND-P-02 已完成（2026-12-01，**阶段 C 全部完成**，含单测，`testDebugUnitTest` + `assembleDebug` 通过）；✅ WEB-UX-01 已解决（由统一任务中心改动完成，本轮复核）、✅ AND-UX-01 / AND-UX-02 已完成（2026-12-01，**阶段 D 交互规范模块完成**，含 `UiMotionTest` 单测，`testDebugUnitTest` + `assembleDebug` 通过）、⏸ AND-UX-03 暂缓（需设计确认）；✅ GO-P-09 / GO-P-11 / GO-P-12 / GO-P-13 / GO-P-16 已完成（2026-12-02，**阶段 E 的 Go 次级性能项完成**，含单测与实测：回收站 301×、媒体名称排序 150×、大 JSON 响应 17.8×）；⏸ GO-P-10 / GO-P-14 / GO-P-15 经核查本轮不改（各有书面理由）。当前仅剩阶段 D 的「统一任务中心展示层汇总」（D2）与需实机验证的项（GO-P-03/04/05、AND-P-03、AND-P-04 影响面、AND-UX-03 设计确认）。
 
 **阶段 A：Go 服务端请求热路径 + 高性价比性能（优先，多为低风险）**
 - ✅ GO-P-07 播放进度 saveLocked 加 2 s 写盘合并 + 退出 flush（**已实施**：改动小、零协议变更；实测当前客户端 5 s/10 s 上报节奏下节流收益 ≈ 0，价值在于兜住多写者与未来高频客户端）
@@ -792,9 +843,16 @@
 - §7 统一任务中心展示层汇总（ZIP/保险箱/备份/整理）—— **待实施（D2）**
 
 **阶段 E：Go 次级性能 + 需实机验证项 + 加分项（低优先）**
-- GO-P-09/10/11/12（回收站缩略图 O(1)、size 缓存、dup 扫描进 withBGIO、NOCASE 索引迁移）
-- GO-P-13/14/15/16（失败缓存清理、collections 节流、清理遍历限流、API gzip）
+- ✅ GO-P-09 回收站条目按 id 定位（**已实施**：`findTrashItem`，顺带修掉「meta 缺失时清空静默失效」的既有缺陷；实测 301×）
+- ✅ GO-P-11 重复扫描采样哈希进 `withBGIO`（**已实施**：与 content/patrol 口径一致）
+- ✅ GO-P-12 媒体名称排序索引（**已实施**：`schema_migrations` V3 新增 `idx_files_kind_name_nocase`；10 万行首屏 150×，深分页仍受 OFFSET 限制）
+- ✅ GO-P-13 缩略图失败缓存上限（**已实施**：4096 条上限 + 过期清扫）
+- ✅ GO-P-16 大 JSON 响应 gzip（**已实施**：3 个列表 handler 显式启用 + `sync.Pool`；17.8× 体积）
+- GO-P-10 目录大小缓存 —— **本轮不改**（`dirSize()` / `dirBytes()` 全仓无调用点，等真实前端入口出现再做）
+- GO-P-14 collections 节流 —— **本轮不改**（用户显式 CRUD，节流的「延迟写盘」风险大于收益）
+- GO-P-15 清理遍历限流 —— **不改，需大库实测**（整树遍历占 `withBGIO` 槽位会饿死索引与巡检，白名单方案属跨模块改动）
 - GO-P-03/04/05、AND-P-03 经基准确认后再决定是否实施
+- GO-P-04（OFFSET 深分页）与 GO-P-12 残留的深分页代价，建议单独立项做 **keyset/游标分页**（属接口契约扩展）
 - §10 首用向导、§9 搜索历史、§8 收藏（新功能，单独评估）
 
 ---
@@ -807,6 +865,15 @@
 | GO-P-06 | **S–M** | 低 | ✅ 已实施：库根/目录缓存 + Lstat，符号链接退回完整 Resolve，语义不变 |
 | GO-P-08 | **S** | 低 | ✅ 已实施：`trashUsage` 只读目录项，语义与 `listTrash` 一致 |
 | GO-P-02 | **S**（小时级） | 低 | ✅ 已实施：素材常驻缓存，`-ui-dir` 仍每请求重读 |
+| GO-P-01 | **M** | 中 | ✅ 已实施：FTS5 trigram + 5 个写入点批量同步（否决了触发器方案：整库切换慢 4.9×） |
+| GO-P-09 | **S** | 低 | ✅ 已实施：`findTrashItem` O(1) 定位；顺带修 `listTrash` 回退分支的 Name 拼接缺陷 |
+| GO-P-11 | **XS** | 低 | ✅ 已实施：一行 `withBGIO` 包裹，与既有口径一致 |
+| GO-P-12 | **S** | 低–中 | ✅ 已实施：新增迁移 V3；`kind` 前置兼顾跨库查询；有执行计划回归测试 |
+| GO-P-13 | **XS** | 低 | ✅ 已实施：上限 + 过期清扫，含两条单测 |
+| GO-P-16 | **S–M** | 中 | ✅ 已实施：仅 3 个列表 handler 显式启用（不用全局中间件，避开 SSE 缓冲） |
+| GO-P-10 | **S** | 低 | ⏸ 本轮不改：端点无调用点 |
+| GO-P-14 | **S** | 低 | ⏸ 本轮不改：风险大于收益 |
+| GO-P-15 | **M** | 中 | ⏸ 需大库实测后再定 |
 | GO-P-01 | **M**（1–2 天） | 中 | ✅ 已实施：FTS5 trigram external-content 索引 + 5 个写入点批量同步 + 启动自愈；无需触发器，`/api/search` 契约不变 |
 | WEB-P-02 | **S** | 低 | ✅ 已实施：抽 `lib/ticker.ts` 通用定时器，卸载即停 |
 | WEB-P-03 | **S** | 低 | ✅ 已实施：`v-for` 序号替代 `indexOf`；模板 `reduce` 提为 `computed` |

@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -472,6 +475,57 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	}
 }
 
+// jsonGzipMinBytes 是启用响应压缩的阈值:小于它的 JSON 体压缩后反而更大,
+// 且多出的 CPU 与头部开销不划算。
+const jsonGzipMinBytes = 2 << 10 // 2 KiB
+
+// gzip 缓冲池:大响应压缩每次都 new 一个 gzip.Writer 与 bytes.Buffer 会带来
+// 每请求约 1 MB 的临时分配,压到池里后只剩输出缓冲本身。
+var (
+	jsonBufPool  = sync.Pool{New: func() any { return new(bytes.Buffer) }}
+	jsonGzipPool = sync.Pool{New: func() any { return gzip.NewWriter(io.Discard) }}
+)
+
+// writeJSONGzip 与 writeJSON 输出完全相同的字节(含结尾换行),但会在
+// 响应体达到 jsonGzipMinBytes 且客户端声明支持 gzip 时压缩后发送。
+//
+// 只用于「一次性返回大 JSON」的接口(目录列表 / 搜索结果 / 媒体列表 / 仪表盘),
+// 不要用于 SSE 或长轮询:那些需要逐条 flush,压缩会引入缓冲(第四轮审查 GO-P-16)。
+func writeJSONGzip(w http.ResponseWriter, r *http.Request, status int, v any) {
+	data, err := json.Marshal(v)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "编码响应失败: "+err.Error())
+		return
+	}
+	data = append(data, '\n') // 与 json.Encoder.Encode 保持一致
+	h := w.Header()
+	h.Set("Content-Type", "application/json; charset=utf-8")
+	h.Add("Vary", "Accept-Encoding")
+	if len(data) >= jsonGzipMinBytes && acceptsGzip(r.Header.Get("Accept-Encoding")) {
+		buf := jsonBufPool.Get().(*bytes.Buffer)
+		buf.Reset()
+		zw := jsonGzipPool.Get().(*gzip.Writer)
+		zw.Reset(buf)
+		_, werr := zw.Write(data)
+		cerr := zw.Close()
+		if werr == nil && cerr == nil {
+			h.Set("Content-Encoding", "gzip")
+			h.Set("Content-Length", strconv.Itoa(buf.Len()))
+			w.WriteHeader(status)
+			_, _ = w.Write(buf.Bytes())
+			jsonGzipPool.Put(zw)
+			jsonBufPool.Put(buf)
+			return
+		}
+		// 压缩失败时退回未压缩的原始字节,不影响可用性。
+		jsonGzipPool.Put(zw)
+		jsonBufPool.Put(buf)
+	}
+	h.Set("Content-Length", strconv.Itoa(len(data)))
+	w.WriteHeader(status)
+	_, _ = w.Write(data)
+}
+
 func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
@@ -687,7 +741,7 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp.Entries = ents
-	writeJSON(w, 200, resp)
+	writeJSONGzip(w, r, 200, resp)
 }
 
 // handleRaw streams a file with full Range support (206) — the core of

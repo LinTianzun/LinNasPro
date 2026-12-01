@@ -216,7 +216,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	if len(hits) > limit {
 		hits = hits[:limit]
 	}
-	writeJSON(w, 200, hits)
+	writeJSONGzip(w, r, 200, hits)
 }
 
 // sortSearchHits 按名称 / 时间 / 大小排序搜索结果;order 为空时名称升序、时间降序。
@@ -277,7 +277,7 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "查询失败: "+err.Error())
 		return
 	}
-	writeJSON(w, 200, s.filterHits(hits, SearchModeFile))
+	writeJSONGzip(w, r, 200, s.filterHits(hits, SearchModeFile))
 }
 
 // handleMediaStats GET /api/media/stats?type=image&lib=&prefix=

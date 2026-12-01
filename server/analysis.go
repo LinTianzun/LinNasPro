@@ -527,7 +527,11 @@ func groupDuplicates(files []dupCandidate, onProgress func(done, total int)) []d
 		byHash := map[string][]dupFile{}
 		var hashes []string
 		for _, f := range g {
-			h, herr := sampleHashOfFile(f.Abs, f.Size)
+			// GO-P-11:抽样哈希是后台重 IO,必须和索引扫描/正文抽取一样进全局限流,
+			// 否则重复扫描进行中浏览与播放会被磁盘读竞争拖慢。
+			var h string
+			var herr error
+			withBGIO(func() { h, herr = sampleHashOfFile(f.Abs, f.Size) })
 			done++
 			if onProgress != nil {
 				onProgress(done, total)

@@ -68,6 +68,14 @@ type IndexHit struct {
 	TakenTime int64 `json:"takenTime,omitempty"`
 }
 
+// indexMigrations 是索引库的迁移清单(按 version 升序)。
+// 单独成变量便于测试断言「旧库能升到最新版本」,新增迁移时只需在这里加一行。
+var indexMigrations = []schemaMigration{
+	{version: 1, name: "baseline", apply: indexSchemaV1},
+	{version: 2, name: "media_taken_time", apply: indexSchemaV2},
+	{version: 3, name: "media_sort_nocase", apply: indexSchemaV3},
+}
+
 // OpenIndex opens/creates index.db in dataDir.
 func OpenIndex(dataDir string) (*Index, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
@@ -84,10 +92,7 @@ func OpenIndex(dataDir string) (*Index, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(4)
-	if err := applySchemaMigrations(db, "index", dbPath, []schemaMigration{
-		{version: 1, name: "baseline", apply: indexSchemaV1},
-		{version: 2, name: "media_taken_time", apply: indexSchemaV2},
-	}); err != nil {
+	if err := applySchemaMigrations(db, "index", dbPath, indexMigrations); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -210,6 +215,22 @@ func indexSchemaV2(ex schemaExecer) error {
 		}
 	}
 	return nil
+}
+
+// indexSchemaV3 为媒体库默认的「按名称排序」补一条与排序规则匹配的索引。
+//
+// 媒体库默认 order 是 `name COLLATE NOCASE`,而 idx_files_kind(lib_id, kind, name)
+// 里 name 是 BINARY 序,SQLite 无法用它供序,只能把命中行全部取出再建临时 B 树排序:
+// 实测 10 万张图片、limit 100 时 60.7 ms,深分页(offset 50000)高达 510 ms
+// (第四轮审查 GO-P-12)。这条索引按 NOCASE 序存 name,让排序退化为顺序扫描。
+//
+// 选 (kind, name) 而不是 (lib_id, kind, name):媒体库接口允许不传 lib(跨库浏览),
+// 那时 (lib_id, ...) 的最左列无等值约束就无法供序;把 kind 放最左后,两种情况都能
+// 直接走索引顺序,lib_id 作为残余条件在索引条目上过滤即可。
+func indexSchemaV3(ex schemaExecer) error {
+	_, err := ex.Exec(
+		`CREATE INDEX IF NOT EXISTS idx_files_kind_name_nocase ON files(kind, name COLLATE NOCASE)`)
+	return err
 }
 
 // NeedsScan reports whether the index is older than maxAge (or never built).

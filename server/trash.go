@@ -180,13 +180,62 @@ func (s *Server) listTrash(libID string) []trashItem {
 				}
 			}
 			if it.Name == "" {
-				it.Name = e.Name()
+				// meta 缺失/损坏时用目录项里的原始文件名(去掉 "<id>__" 前缀)。
+				// 不能用 e.Name() 全名:清空/按龄清理会按 id+"__"+Name 拼路径,
+				// 带上 id 前缀会拼出不存在的路径,导致静默删不掉(残留文件)。
+				it.Name = e.Name()[len(id)+len("__"):]
 			}
 			out = append(out, it)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].TrashedAt > out[j].TrashedAt })
 	return out
+}
+
+// findTrashItem 按 id 定位回收站中的单个条目,不遍历整个回收站。
+//
+// listTrash 会为每个条目 ReadFile 一个 .meta JSON;只需要一个条目时那是
+// O(回收站条目数) 的浪费(第四轮审查 GO-P-09:缩略图/恢复/彻底删除都走这条路)。
+// 这里直接读该 id 的 meta;meta 缺失或损坏时退化为单次 ReadDir 的前缀匹配,
+// 仍然不做每项 ReadFile。id 截取规则与 listTrash 完全一致(取第一个 "__")。
+func (s *Server) findTrashItem(lib *Library, id string) (trashItem, string, bool) {
+	td := trashDirFor(lib)
+	if td == "" || id == "" {
+		return trashItem{}, "", false
+	}
+	if raw, err := os.ReadFile(trashMetaPath(td, id)); err == nil {
+		var it trashItem
+		if json.Unmarshal(raw, &it) == nil && it.Name != "" {
+			src := filepath.Join(td, id+"__"+it.Name)
+			if _, serr := os.Stat(src); serr == nil {
+				it.ID = id
+				it.LibID = lib.ID
+				return it, src, true
+			}
+		}
+	}
+	ents, err := os.ReadDir(td)
+	if err != nil {
+		return trashItem{}, "", false
+	}
+	for _, e := range ents {
+		name := e.Name()
+		sep := strings.Index(name, "__")
+		if name == ".meta" || sep < 0 || name[:sep] != id {
+			continue
+		}
+		// Name 与 listTrash 的回退分支保持一致(目录项里的原始文件名),
+		// 避免同一 条目在列表/缩略图/恢复三处显示不同的名字。
+		it := trashItem{ID: id, LibID: lib.ID, Name: name[sep+2:]}
+		if info, ierr := e.Info(); ierr == nil {
+			it.TrashedAt = info.ModTime().Unix()
+			it.Size = info.Size()
+			it.ModTime = info.ModTime().Unix()
+			it.IsDir = info.IsDir()
+		}
+		return it, filepath.Join(td, name), true
+	}
+	return trashItem{}, "", false
 }
 
 // trashUsage 统计回收站条目数与非目录条目总字节数,只读目录项,不解析 .meta。
@@ -235,23 +284,20 @@ func (s *Server) handleTrashThumb(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "存储库不存在")
 		return
 	}
-	for _, it := range s.listTrash(lib.ID) {
-		if it.ID != id {
-			continue
-		}
-		if it.IsDir {
-			writeErr(w, 400, "文件夹没有缩略图")
-			return
-		}
-		src := filepath.Join(trashDirForLib(*lib), it.ID+"__"+it.Name)
-		if info, err := os.Stat(src); err != nil || info.IsDir() {
-			writeErr(w, 404, "文件不存在")
-			return
-		}
-		s.serveThumbAbs(w, r, src, thumbWidth(r))
+	it, src, ok := s.findTrashItem(lib, id)
+	if !ok {
+		writeErr(w, 404, "回收站中没有该文件")
 		return
 	}
-	writeErr(w, 404, "回收站中没有该文件")
+	if it.IsDir {
+		writeErr(w, 400, "文件夹没有缩略图")
+		return
+	}
+	if info, err := os.Stat(src); err != nil || info.IsDir() {
+		writeErr(w, 404, "文件不存在")
+		return
+	}
+	s.serveThumbAbs(w, r, src, thumbWidth(r))
 }
 
 // handleTrashRestore POST /api/trash/restore {id, lib}
@@ -270,44 +316,40 @@ func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	td := trashDirFor(lib)
-	items := s.listTrash(lib.ID)
-	for _, it := range items {
-		if it.ID != req.ID {
-			continue
-		}
-		src := filepath.Join(td, it.ID+"__"+it.Name)
-		if _, err := os.Stat(src); err != nil {
-			writeErr(w, 404, "文件不存在")
-			return
-		}
-		dst := it.OrigPath
-		if dst == "" {
-			writeErr(w, 400, "缺少原始位置")
-			return
-		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			writeErr(w, 500, "创建目录失败")
-			return
-		}
-		if _, err := os.Stat(dst); err == nil {
-			dst = filepath.Join(filepath.Dir(dst), uniqueName(filepath.Dir(dst), filepath.Base(dst)))
-		}
-		if err := os.Rename(src, dst); err != nil {
-			if cerr := copyVerified(src, dst); cerr != nil {
-				writeErr(w, 500, "恢复失败: "+cerr.Error())
-				return
-			}
-			if rerr := os.RemoveAll(src); rerr != nil {
-				writeErr(w, 500, "已恢复到原位置,但清理回收站副本失败: "+rerr.Error())
-				return
-			}
-		}
-		_ = os.Remove(trashMetaPath(td, it.ID))
-		s.indexUpdate(IndexChange{Add: VirtualPath(lib, dst)})
-		writeJSON(w, 200, map[string]string{"restored": dst})
+	it, src, ok := s.findTrashItem(lib, req.ID)
+	if !ok {
+		writeErr(w, 404, "回收站中没有该文件")
 		return
 	}
-	writeErr(w, 404, "回收站中没有该文件")
+	if _, err := os.Stat(src); err != nil {
+		writeErr(w, 404, "文件不存在")
+		return
+	}
+	dst := it.OrigPath
+	if dst == "" {
+		writeErr(w, 400, "缺少原始位置")
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		writeErr(w, 500, "创建目录失败")
+		return
+	}
+	if _, err := os.Stat(dst); err == nil {
+		dst = filepath.Join(filepath.Dir(dst), uniqueName(filepath.Dir(dst), filepath.Base(dst)))
+	}
+	if err := os.Rename(src, dst); err != nil {
+		if cerr := copyVerified(src, dst); cerr != nil {
+			writeErr(w, 500, "恢复失败: "+cerr.Error())
+			return
+		}
+		if rerr := os.RemoveAll(src); rerr != nil {
+			writeErr(w, 500, "已恢复到原位置,但清理回收站副本失败: "+rerr.Error())
+			return
+		}
+	}
+	_ = os.Remove(trashMetaPath(td, it.ID))
+	s.indexUpdate(IndexChange{Add: VirtualPath(lib, dst)})
+	writeJSON(w, 200, map[string]string{"restored": dst})
 }
 
 // handleTrashDelete POST /api/trash/delete {id, lib}  彻底删除
@@ -326,17 +368,14 @@ func (s *Server) handleTrashDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	td := trashDirFor(lib)
-	for _, it := range s.listTrash(lib.ID) {
-		if it.ID != req.ID {
-			continue
-		}
-		src := filepath.Join(td, it.ID+"__"+it.Name)
-		_ = os.RemoveAll(src)
-		_ = os.Remove(trashMetaPath(td, it.ID))
-		writeJSON(w, 200, map[string]bool{"ok": true})
+	it, src, ok := s.findTrashItem(lib, req.ID)
+	if !ok {
+		writeErr(w, 404, "回收站中没有该文件")
 		return
 	}
-	writeErr(w, 404, "回收站中没有该文件")
+	_ = os.RemoveAll(src)
+	_ = os.Remove(trashMetaPath(td, it.ID))
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 // handleTrashEmpty POST /api/trash/empty {lib}  清空回收站
@@ -346,16 +385,21 @@ func (s *Server) handleTrashEmpty(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = readJSON(r, &req)
 	count := 0
-	for _, lib := range s.cfg.Libraries {
-		if req.Lib != "" && lib.ID != req.Lib {
+	// 一次遍历全部条目再按库分组:原先在库循环里各自调 listTrash(lib.ID),
+	// 每库都要重新枚举一遍所有库的回收站 → O(库数²)。(第四轮审查 GO-P-09)
+	items := s.listTrash("")
+	for _, it := range items {
+		if req.Lib != "" && it.LibID != req.Lib {
 			continue
 		}
-		td := trashDirForLib(lib)
-		for _, it := range s.listTrash(lib.ID) {
-			_ = os.RemoveAll(filepath.Join(td, it.ID+"__"+it.Name))
-			_ = os.Remove(trashMetaPath(td, it.ID))
-			count++
+		lib := s.cfg.LibraryByID(it.LibID)
+		if lib == nil {
+			continue
 		}
+		td := trashDirFor(lib)
+		_ = os.RemoveAll(filepath.Join(td, it.ID+"__"+it.Name))
+		_ = os.Remove(trashMetaPath(td, it.ID))
+		count++
 	}
 	writeJSON(w, 200, map[string]int{"count": count})
 }

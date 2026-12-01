@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -89,4 +90,66 @@ func TestGenerateThumbOnceCachesFailure(t *testing.T) {
 	if got := atomic.LoadInt32(&runs); got != 1 {
 		t.Fatalf("失败后被重复执行 %d 次, want 1", got)
 	}
+}
+
+// 失败缓存必须有界:反复浏览坏文件不应让 thumbFailures 无限增长(GO-P-13)。
+func TestThumbFailuresBounded(t *testing.T) {
+	resetThumbFailures()
+	t.Cleanup(resetThumbFailures)
+
+	fail := func() error { return errors.New("boom") }
+	for i := 0; i < thumbFailureMax+512; i++ {
+		_ = generateThumbOnce("test-bounded-"+strconv.Itoa(i), fail)
+	}
+	thumbSchedMu.Lock()
+	got := len(thumbFailures)
+	thumbSchedMu.Unlock()
+	if got > thumbFailureMax {
+		t.Fatalf("失败缓存条目数 = %d,超过上限 %d", got, thumbFailureMax)
+	}
+	if got == 0 {
+		t.Fatal("失败缓存被清空,应保留最近失败的条目")
+	}
+}
+
+// 过期条目在插入新失败时被清理,不会永久占用内存。
+func TestThumbFailuresPruneExpired(t *testing.T) {
+	resetThumbFailures()
+	t.Cleanup(resetThumbFailures)
+
+	// 先塞满上限,全部标记为已过期。
+	thumbSchedMu.Lock()
+	for i := 0; i < thumbFailureMax; i++ {
+		thumbFailures["stale-"+strconv.Itoa(i)] = thumbFailure{
+			at:  time.Now().Add(-2 * thumbFailTTL),
+			err: errors.New("boom"),
+		}
+	}
+	thumbSchedMu.Unlock()
+
+	fail := func() error { return errors.New("boom") }
+	if err := generateThumbOnce("test-after-prune", fail); err == nil {
+		t.Fatal("应返回 error")
+	}
+
+	thumbSchedMu.Lock()
+	_, staleKept := thumbFailures["stale-0"]
+	_, freshKept := thumbFailures["test-after-prune"]
+	size := len(thumbFailures)
+	thumbSchedMu.Unlock()
+	if staleKept {
+		t.Fatal("过期条目应被清理")
+	}
+	if !freshKept {
+		t.Fatal("新失败条目应被保留")
+	}
+	if size != 1 {
+		t.Fatalf("清理后只应剩 1 条,实际 %d", size)
+	}
+}
+
+func resetThumbFailures() {
+	thumbSchedMu.Lock()
+	thumbFailures = map[string]thumbFailure{}
+	thumbSchedMu.Unlock()
 }

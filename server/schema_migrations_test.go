@@ -81,15 +81,16 @@ func TestIndexLegacyDatabaseMigratesToV1(t *testing.T) {
 	}
 	defer ix.Close()
 
-	if v, err := currentSchemaVersion(ix.db); err != nil || v != 2 {
-		t.Fatalf("schema version = %d (err=%v), want 2", v, err)
+	wantVer := len(indexMigrations)
+	if v, err := currentSchemaVersion(ix.db); err != nil || v != wantVer {
+		t.Fatalf("schema version = %d (err=%v), want %d", v, err, wantVer)
 	}
 	var rows int
 	if err := ix.db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&rows); err != nil {
 		t.Fatal(err)
 	}
-	if rows != 2 {
-		t.Fatalf("schema_migrations rows = %d, want 2", rows)
+	if rows != wantVer {
+		t.Fatalf("schema_migrations rows = %d, want %d", rows, wantVer)
 	}
 	var staging int
 	if err := ix.db.QueryRow(`SELECT COUNT(*) FROM files_staging`).Scan(&staging); err != nil {
@@ -121,8 +122,8 @@ func TestIndexLegacyDatabaseMigratesToV1(t *testing.T) {
 	if err := ix2.db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&rows); err != nil {
 		t.Fatal(err)
 	}
-	if rows != 2 {
-		t.Fatalf("schema_migrations rows after reopen = %d, want 2", rows)
+	if rows != wantVer {
+		t.Fatalf("schema_migrations rows after reopen = %d, want %d", rows, wantVer)
 	}
 }
 
