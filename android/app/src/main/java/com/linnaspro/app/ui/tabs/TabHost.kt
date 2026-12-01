@@ -1,6 +1,10 @@
 package com.linnaspro.app.ui.tabs
 
 import android.content.Context
+import android.net.Uri
+import com.linnaspro.app.DiskInfo
+import com.linnaspro.app.Entry
+import com.linnaspro.app.Library
 import com.linnaspro.app.LinNasProClient
 import kotlinx.coroutines.CoroutineScope
 
@@ -9,8 +13,9 @@ import kotlinx.coroutines.CoroutineScope
  *
  * 设计意图:把 4 个 Tab 的视图绑定 / 渲染 / 交互从 MainActivity 搬进各自的
  * Controller 后,控制器仍然需要少量**跨 Tab 共享**的能力(HTTP 客户端、协程作用域、
- * 播放器入口、播放列表推导、Toast)。这些能力通过本接口暴露,控制器只依赖接口,
- * 不依赖 MainActivity 具体类型——后续要把某个 Tab 抽成独立页面/可测单元时不必再动它。
+ * 播放器入口、播放列表推导、Toast、保险箱移动、目录选择、上传入队、传输能力)。
+ * 这些能力通过本接口暴露,控制器只依赖接口,不依赖 MainActivity 具体类型——
+ * 后续要把某个 Tab 抽成独立页面/可测单元时不必再动它。
  *
  * 约定:接口只放**跨 Tab 复用**的东西。只属于某个 Tab 的状态与视图一律留在该
  * Controller 内部,不要往这里加。
@@ -56,4 +61,41 @@ interface TabHost {
         playlist: String = "[]",
         playIndex: Int = -1,
     )
+
+    // ---------- Phase A3b:跨 Tab 共享的只读状态(供 Settings / File 控制器使用) ----------
+
+    /** 已加载的存储库列表(设置页 / 目录选择器 / 只读判定共用)。 */
+    val libs: List<Library>
+
+    /** 磁盘信息(设置页 / 文件页磁盘摘要共用)。 */
+    val disks: List<DiskInfo>
+
+    /** 服务端版本号(设置页「关于」展示)。 */
+    val serverVersion: String
+
+    /** 当前浏览路径(目录选择器默认起点 / 只读判定)。 */
+    fun currentPath(): String
+
+    /** 当前所在存储库是否只读(根目录或未知库按可写处理)。 */
+    fun currentLibReadOnly(): Boolean
+
+    // ---------- Phase A3b:跨 Tab 共享能力(由宿主委托到对应 Controller) ----------
+
+    /** 移动 / 复制到指定目录的目录选择器。 */
+    fun showDirPicker(onPick: (String) -> Unit)
+
+    /** 「移入保险箱」单文件入口。 */
+    fun vaultMove(vp: String)
+
+    /** 发起 ZIP / 文件下载(委托 TransferTabController)。 */
+    fun startDownload(url: String, name: String, kind: String)
+
+    /** 切换离线缓存(委托 TransferTabController)。 */
+    fun toggleOffline(vp: String, e: Entry)
+
+    /** 将所选文件加入上传队列。 */
+    fun enqueueUpload(uri: Uri)
+
+    /** 刷新传输页(上传 / 下载 / 离线)。 */
+    fun refreshTransfers()
 }

@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.16.3 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.16.4 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.45（versionCode 54，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.8.8（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Web 管理端 | 1.8.9（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -30,6 +30,7 @@
 
 ## 最近改动
 
+- 2026-12-01 **Android 设置 Tab 拆分（A3b，结构重构）**：新增 `ui/tabs/SettingsTabController.kt`（~800 行），把设置页从 MainActivity 全部搬出——`setupSettings`（含上传限速）、`bindSettings`、备份（`setupBackup` / `saveBackup` / `updateBackupStatus` / `showBackupRecords`）、用户与设备 / 主题（`setupTheme` / `themeCell`）、系统信息、发现 / 手动连接、Token / 退出登录、保险箱与目录选择经 `TabHost` 回调宿主、`ensureMediaPermission`、`showPcDirPicker`；`TabHost` 接口扩充跨 Tab 能力（`libs` / `disks` / `serverVersion` / `currentPath` / `currentLibReadOnly` / `showDirPicker` / `vaultMove` / `startDownload` / `toggleOffline` / `enqueueUpload` / `refreshTransfers`），`MainActivity` 实现并委托。`MainActivity` **2222 → 1781 行**，`:app:testDebugUnitTest` + `:app:assembleDebug` 通过。剩余：`FileTabController`（波次 1 最后一块，A3b 4 个 TabController 完成 3/4）。
 - 2026-12-01 **存储空间长期未访问 + 目录两级下钻（M55，服务端 1.16.2 / Web 1.8.7）**：`GET /api/storage/large` 增加 `olderThanDays`（以修改时间近似未访问），概览新增带缩略图的「长期未访问」卡片与建议操作项，大文件页增加时间筛选；`GET /api/storage/breakdown` 增加 `path` 二级下钻与 `dir` 标记，空间构成可就地展开子目录。验证：新增 2 个 Go 用例（子级聚合、未知库）与 1 个 `olderThanDays` 用例，`go vet`、`go test ./... -count=1`、Web `npm run test`（149）、`npm run build`、`build:embed`、`go build` 均通过。
 - 2026-12-01 **存储空间「空间构成」下钻（M54，服务端 1.16.1 / Web 1.8.6）**：新增 `GET /api/storage/breakdown?group=dir|kind&lib=&limit=`，在 Go 侧按虚拟路径首段聚合顶层目录体积（库根散文件归入「根目录文件」，多库带库名前缀），按类型则按 kind 聚合且未知类型并入「其他文件」；Web 概览「空间构成」卡片改为「按目录 / 按类型」切换，展示体积与占比，目录点击直达文件浏览、类型点击跳大文件筛选，超出 Top N 的剩余项汇总提示。验证：新增 4 个 Go 用例（目录 / 类型 / 未知库 404 / limit），`go vet`、`go test ./... -count=1`、Web `npm run test`（148）、`npm run build`、`build:embed` 与 `go build` 均通过。
 - 2026-11-30 **通知中心 + 首次启动向导 + 正文索引自愈（M45，服务端 1.15.3 / Web 1.8.2 / Android 1.8.37）**：新增 `GET /api/notifications` 聚合上传 / 备份 / 索引 / 磁盘告警，Web 顶栏铃铛面板按级别展示并支持全部已读；首次启动自动创建 admin/admin（仅无用户且无口令时），登录后提示并自动进入「选库 → 设账号 → 连手机」向导，改密后清除标记；正文索引写入遇到 FTS 失步自动重建并重试、忙时退避，修复片段匹配在非法 UTF-8 / 折长字符下越界；Android 收藏与最近访问按普通 / 保险箱分库，普通界面过滤非 `/libN` 数据。验证：Go 新增默认管理员 / 向导 / 通知 / 索引自愈用例，Web 145 例与构建，Android 单测与 `assembleDebug`，`release.ps1` 产物。
@@ -110,7 +111,7 @@ v_episodes 在 ScrollView 里被 wrap_content 测量成可见几行且自身不�
 ## 下一步（候选，未排期）
 
 1. **对话空间 P1**：消息搜索、引用回复、发送失败重试态、SSE / WebSocket、分享入口与 Android 后台通知（见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) §对话空间）。
-2. **Android A3b 收尾**：拆 `FileTabController` 与 `SettingsTabController`，收口轮询与 ViewBinding（见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)）。
+2. **Android A3b 收尾**：拆 `FileTabController`，收口轮询与 ViewBinding（见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)）。
 3. **Web 波次 1（护栏）**：ESLint + Prettier + CI 门禁、组件测试、`useAsync` 与错误边界（见 [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md)）。
 4. **服务端 Wave 1（待确认）**：统一状态持久化、声明式路由与权限、按域拆文件（见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)）。
 5. （可选）在 Android 7 / 14 双版本补测关键路径；后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) 与 [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md)。
