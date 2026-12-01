@@ -26,6 +26,37 @@ go build -o linNasPro-server.exe .   # 内嵌新 UI
 
 日常 UI 开发用 `npm run dev`(代理对接运行中的服务端,免重建)。e2e 冒烟:`node scripts/e2e/smoke.mjs --base=http://localhost:5173/`(dev)或 `--base=http://127.0.0.1:52780/ui/`(部署后)。
 
+## 重要：Git Commit ≠ 构建产物
+
+`git commit` 和 `git push` **只提交源代码，不会自动生成 EXE 或 APK**。发布产物生成是独立的构建步骤，需要手动执行或由 GitHub Actions CI 在打 tag 时自动触发。
+
+**每次改完代码想拿到可执行文件**，任选其一：
+
+| 场景 | 命令 | 产物位置 |
+|------|------|---------|
+| **本地快速构建（推荐开发阶段）** | 见下方「快速构建」 | `release/` 或自定义路径 |
+| **一键完整发布（含 SHA256、版本号校验、自动生成 android-version.json）** | `scripts\release.ps1` | `release/` |
+| **GitHub Release（打 tag 触发）** | `git tag vX.Y.Z && git push origin vX.Y.Z` | GitHub Releases 页面 |
+
+**改了 Web 前端（`web/`）再 build EXE 时，必须先跑 `npm run build:embed`**，否则 EXE 里还是旧的内嵌 UI（见下节）。
+
+## 快速构建（本地手动）
+
+只需要构建服务端 EXE 做本地测试时，跑这三步：
+
+```powershell
+# 1. 先把 Web UI 编译到 server/ui/dist（如果改了 web/ 才需要）
+cd web
+npm install              # 首次
+npm run build:embed      # 输出到 ../server/ui/dist,自动清空重建
+
+# 2. 编译 Go 服务端
+cd ../server
+go build -trimpath -ldflags "-s -w" -o ..\release\linNasPro-server-1.15.7-windows-amd64.exe .
+```
+
+产物直接落到 `release/`，跟 `release.ps1` 产出的命名格式一致，方便替换旧文件。
+
 ## Windows 构建与打包
 
 请先安装与 `server/go.mod` 兼容的 Go、JDK 17 或更高版本，以及 Android SDK 34。默认使用 Gradle Wrapper 构建 Android 客户端。
