@@ -5,7 +5,7 @@
 
 ## 0. 一句话结论
 
-三阶段原计划只走完一半：**纯逻辑状态机已抽出（Phase A 的 A1~A2d）、Compose 地基与六主题映射已落地（Phase B1）、Tab 状态与 ViewModel 已接入（A3a）**，并已按 Tab 拆出媒体 / 传输 / 设置 / 文件四个控制器（A3b 完成），剩 "SessionsActivity Compose 试点" 与 Phase C 未做。**2026-12-01 复核：1.8.31–1.8.46 交付正文搜索、合集、对话空间、保险箱批量等产品功能，本次完成 A3c（ViewBinding + 轮询收敛），`MainActivity` 从 1781 → 625 行，A3 全部收官**——下一步是扩 Compose 试点（SessionsActivity），再按需要升级基础设施。
+三阶段原计划只走完一半：**纯逻辑状态机已抽出（Phase A 的 A1~A2d）、Compose 地基与六主题映射已落地（Phase B1）、Tab 状态与 ViewModel 已接入（A3a）**，并已按 Tab 拆出媒体 / 传输 / 设置 / 文件四个控制器（A3b 完成），剩 Phase C 未做。**2026-12-01 复核：1.8.31–1.8.46 交付正文搜索、合集、对话空间、保险箱批量等产品功能，本次完成 A3c（ViewBinding + 轮询收敛，`MainActivity` 1781 → 625 行）与 B2（SessionsActivity Compose 试点），A3 与 B 全部收官**——下一步是 Phase C（可选，按需）：Player Compose / Room / Hilt。
 
 ## 1. 现状盘点（对照原计划）
 
@@ -14,8 +14,8 @@
 | A1 依赖 + 仓库层 + 连接状态机 | ✅ 完成 | `data/NasRepository.kt`、`domain/ConnectionStateMachine.kt` |
 | A2a 传输行装配 / A2b 媒体文件夹 / A2c 文件路径 / A2d 设置页 | ✅ 完成 | `transfer/UploadRows.kt`、`domain/{MediaFolderState,BrowsePathState,SettingsState}.kt`，共 4 个纯状态类 |
 | **A3 按 4 Tab 拆 MainActivity（TabController + ViewModel/StateFlow）** | ✅ 完成（A3a ✅ / A3b ✅ / A3c ✅） | A3a：`domain/TabState.kt` + `ui/MainViewModel.kt` + `TabStateTest`（10 例）；A3b：`ui/tabs/{TabHost,MediaTabController,TransferTabController,SettingsTabController,FileTabController}.kt` 共 ~2900 行搬出；A3c：ViewBinding + 轮询收敛，`MainActivity.kt` **671 → 625 行** |
-| B1 Compose BOM + 六主题映射 + 试点 | ✅ 完成 | `compose/LinNasComposeTheme.kt`（显式表）、`LinNasTheme.kt`（运行时解析 XML 属性）、`WolActivity`（唯一 Compose 页） |
-| **B2 SessionsActivity 试点 / B3 新页面一律 Compose** | ❌ 未做 | 其余 14 个 Activity 仍是 XML + `ScreenScaffold` 代码动态视图 |
+| B1 Compose BOM + 六主题映射 + 试点 | ✅ 完成 | `compose/LinNasComposeTheme.kt`（显式表）、`LinNasTheme.kt`（运行时解析 XML 属性）、`WolActivity`（B1）+ `SessionsActivity`（B2）两个 Compose 页 |
+| **B2 SessionsActivity 试点 / B3 新页面一律 Compose** | ✅ 完成（B2 ✅ / B3 规则已定） | `WolActivity`（B1）+ `SessionsActivity`（B2）两个 Compose 试点；B3 规则见下文 |
 | C1 Player Compose 化 / C2 Room / C3 Hilt | ❌ 未开始 | 无 Room / DataStore 依赖；本地存储为 20+ 处散落的 `SharedPreferences` |
 
 代码规模（Kotlin 源文件，按行数）：
@@ -39,7 +39,8 @@
   A3a ViewModel + Tab 状态 ✅     B2 列表+吊销对话框重写         C1 PlayerActivity（最难）
   A3b 4 个 TabController(4/4)    B3 新页面一律 Compose          C2 20+ 处 SharedPreferences → Room
   A3c 视图绑定与轮询收敛         沉淀 Compose 组件库             C3 Hilt 注入仓库层
-  目标 < 800 行                 旧页面只修不改、不回退           按需，不必一次做完
+  目标 < 800 行 ✅              旧页面只修不改、不回退           按需，不必一次做完
+  B2 SessionsActivity 试点 ✅
 ```
 
 ### 波次 1：走完 Phase A —— 拆 MainActivity（最高优先，风险最高）
@@ -64,8 +65,8 @@
 
 ### 波次 2：Phase B 剩余 —— 扩 Compose 试点
 
-- **B2 SessionsActivity Compose 重写**：第 2 个试点，验证"列表 + 吊销对话框"这类中等复杂度页面；数据走 `NasRepository`，主题走 `LinNasTheme`。
-- **B3 规则与组件沉淀**：明确"新页面一律 Compose、旧页面只修不改不回退"；沉淀 Compose 组件库（按钮 / 卡片 / 列表行 / 对话框），与六主题 token 对齐。
+- **B2 SessionsActivity Compose 重写** —— ✅ 完成：第 2 个试点（原 ScreenScaffold + ScreenUi 实现整体重写，114 → 327 行），验证"列表（当前/其他会话分组）+ 吊销对话框 + 改密码对话框"这类中等复杂度页面；数据走 `NasRepository`，主题走 `LinNasTheme`（`LocalLinNasColors` 语义色），与原页面行为 1:1（顶栏「改密码 / 刷新」、分组「当前会话 / 其他会话」、行点按吊销、当前会话显示「本机」）。
+- **B3 规则与组件沉淀**：明确"新页面一律 Compose、旧页面只修不改不回退"；沉淀 Compose 组件库（按钮 / 卡片 / 列表行 / 对话框），与六主题 token 对齐。Compose 页面共用的 `SectionHeader` / `EmptyState` / `ConfirmDialog` 目前为 WolActivity 与 SessionsActivity 各自私有实现，后续沉淀为 `ui/compose/` 共享组件库时收敛。
 - **验收**：2 个 Compose 页主题跟随六主题无漂移；真机回归（Android 7 / 14）。
 
 ### 波次 3：Phase C —— 基础设施升级（可选，按需）
@@ -93,7 +94,7 @@
 | 波次 | 内容 | 目标 | 前置条件 |
 |---|---|---|---|
 | 波次 1 | A3a → A3b → A3c | MainActivity 拆分完成、可测 | 本规划文档 |
-| 波次 2 | B2 → B3 | 2 个 Compose 试点页 + 组件库 | 波次 1 完成 |
+| 波次 2 | B2 → B3 | 2 个 Compose 试点页（Wol + Sessions）+ 组件库 | 波次 1 完成 |
 | 波次 3 | C1 → C2 → C3 | 播放器 Compose + 存储/注入升级 | 明确长期维护需求 |
 
 每波以 `LINNASPRO_DATA` + 独立端口起副实例验证（`LINNAS_NO_AUTOSTART=1` 避免影响正在运行的 52780 正式实例）。
