@@ -230,6 +230,16 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                 uploaded++
                 lastTs = maxOf(lastTs, item.dateAdded)
                 BackupConfig.setLastTs(ctx, lastTs) // 逐条前移,避免失败重传
+            } catch (e: LinNasProClient.UploadInterrupted) {
+                // 任务中心远程暂停:已传的逐条前移保留,本次不计失败、下次续跑。
+                BackupConfig.setLastTs(ctx, lastTs)
+                runCatching { client.backupSave(addKeys = newKeys, lastTs = lastTs) }
+                BackupConfig.setLastResult(
+                    ctx,
+                    "已暂停(其他设备控制),本次已上传 %d 张,跳过 %d 张".format(uploaded, skipped),
+                )
+                reportBackup(ctx, client, dir, uploaded, skipped, failed)
+                return Result.success()
             } catch (e: Exception) {
                 failed++
                 break // 出错就停,下次从 lastTs 续

@@ -440,6 +440,17 @@ class LinNasProClient {
         "HTTP $code"
     }
 
+    /**
+     * 分块上传失败分流:服务端任务中心请求暂停时返回 409 + code=upload_paused,
+     * 这里转成 UploadInterrupted(cancelled=false) 让 worker 优雅停止(保留 .part 进度、
+     * 不计失败、不重试),等 resume 后从 offset 续传。非暂停错误返回 null,由调用方按原逻辑抛 ApiException。
+     */
+    private fun uploadPauseSignal(body: String, code: Int): UploadInterrupted? {
+        if (code != 409) return null
+        val tag = try { JSONObject(body).optString("code") } catch (_: Exception) { "" }
+        return if (tag == "upload_paused") UploadInterrupted(cancelled = false) else null
+    }
+
     private fun JSONArray.toListEntry(): List<Entry> = (0 until length()).mapNotNull { i ->
         val o = optJSONObject(i) ?: return@mapNotNull null
         Entry(o.getString("name"), o.getBoolean("isDir"), o.getLong("size"), o.getLong("modTime"))
@@ -1504,7 +1515,10 @@ class LinNasProClient {
                     .post(body).build()
                 http.newCall(req).execute().use { resp ->
                     val text = resp.body?.string() ?: ""
-                    if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code))
+                    if (!resp.isSuccessful) {
+                        // 任务中心远程暂停:优雅停止(非失败),等 resume 续传。
+                        throw uploadPauseSignal(text, resp.code) ?: ApiException(parseErr(text, resp.code))
+                    }
                     sent = JSONObject(text).getLong("received")
                     onProgress(sent)
                 }
@@ -1762,7 +1776,10 @@ class LinNasProClient {
                     .post(body).build()
                 http.newCall(req).execute().use { resp ->
                     val text = resp.body?.string() ?: ""
-                    if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code))
+                    if (!resp.isSuccessful) {
+                        // 任务中心远程暂停:优雅停止(非失败),等 resume 续传。
+                        throw uploadPauseSignal(text, resp.code) ?: ApiException(parseErr(text, resp.code))
+                    }
                     sent = JSONObject(text).getLong("received")
                     onProgress(sent)
                 }
