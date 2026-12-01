@@ -128,6 +128,14 @@ class PlayerController(private val host: PlayerHost) {
     // ---------- 播放器与视图 ----------
 
     private var player: ExoPlayer? = null
+
+    /**
+     * 播放器布局根视图(C1b 阶段0)。由宿主 inflate 后传入 [bind],
+     * 控制器所有 findViewById 走这棵子树而非 Activity decorView,
+     * 使 Compose `setContent` + `AndroidView` 宿主与原 `setContentView` 行为一致。
+     */
+    private lateinit var rootView: View
+
     private lateinit var view: PlayerView
     private lateinit var hintView: TextView
     private lateinit var videoContainer: View
@@ -227,8 +235,9 @@ class PlayerController(private val host: PlayerHost) {
 
     // ---------- 绑定 ----------
 
-    /** 绑定视图与交互。替代原 onCreate 的播放器段落;由宿主在 setContentView 后调用。 */
-    fun bind(savedInstanceState: Bundle?): Boolean {
+    /** 绑定视图与交互。替代原 onCreate 的播放器段落;由宿主 inflate 根视图后调用。 */
+    fun bind(root: View, savedInstanceState: Bundle?): Boolean {
+        rootView = root
         val url = activity.intent.getStringExtra(EXTRA_URL)
         if (url.isNullOrBlank()) return false
         val title = activity.intent.getStringExtra(EXTRA_TITLE) ?: ""
@@ -241,50 +250,50 @@ class PlayerController(private val host: PlayerHost) {
         currentSubtitleUrl = subtitleUrl
 
         // 视图绑定
-        view = activity.findViewById(R.id.player_view)
-        videoContainer = activity.findViewById(R.id.videoContainer)
-        contentScroll = activity.findViewById(R.id.contentScroll)
-        episodeArea = activity.findViewById(R.id.episodeArea)
-        portraitVideoOverlay = activity.findViewById(R.id.portraitVideoOverlay)
-        overlay = activity.findViewById(R.id.playerOverlay)
-        hintView = activity.findViewById(R.id.gestureHint)
-        btnPlay = activity.findViewById(R.id.btn_play)
-        btnPortraitPlay = activity.findViewById(R.id.btn_portrait_play)
-        seekBar = activity.findViewById(R.id.player_seek)
-        seekBarLand = activity.findViewById(R.id.player_seek_land)
-        tvPos = activity.findViewById(R.id.tv_pos)
-        tvDur = activity.findViewById(R.id.tv_dur)
-        tvPosP = activity.findViewById(R.id.tv_pos_p)
-        tvDurP = activity.findViewById(R.id.tv_dur_p)
-        btnSpeed = activity.findViewById(R.id.btn_speed)
-        btnEpisodes = activity.findViewById(R.id.btn_episodes)
-        tvQuality = activity.findViewById(R.id.tv_quality)
-        landEpisodePanel = activity.findViewById(R.id.landEpisodePanel)
-        landEpisodeScrim = activity.findViewById(R.id.landEpisodeScrim)
-        rvLandEpisodes = activity.findViewById(R.id.rv_land_episodes)
+        view = rootView.findViewById(R.id.player_view)
+        videoContainer = rootView.findViewById(R.id.videoContainer)
+        contentScroll = rootView.findViewById(R.id.contentScroll)
+        episodeArea = rootView.findViewById(R.id.episodeArea)
+        portraitVideoOverlay = rootView.findViewById(R.id.portraitVideoOverlay)
+        overlay = rootView.findViewById(R.id.playerOverlay)
+        hintView = rootView.findViewById(R.id.gestureHint)
+        btnPlay = rootView.findViewById(R.id.btn_play)
+        btnPortraitPlay = rootView.findViewById(R.id.btn_portrait_play)
+        seekBar = rootView.findViewById(R.id.player_seek)
+        seekBarLand = rootView.findViewById(R.id.player_seek_land)
+        tvPos = rootView.findViewById(R.id.tv_pos)
+        tvDur = rootView.findViewById(R.id.tv_dur)
+        tvPosP = rootView.findViewById(R.id.tv_pos_p)
+        tvDurP = rootView.findViewById(R.id.tv_dur_p)
+        btnSpeed = rootView.findViewById(R.id.btn_speed)
+        btnEpisodes = rootView.findViewById(R.id.btn_episodes)
+        tvQuality = rootView.findViewById(R.id.tv_quality)
+        landEpisodePanel = rootView.findViewById(R.id.landEpisodePanel)
+        landEpisodeScrim = rootView.findViewById(R.id.landEpisodeScrim)
+        rvLandEpisodes = rootView.findViewById(R.id.rv_land_episodes)
         rvLandEpisodes.layoutManager = LinearLayoutManager(context)
         // 选集面板必须能关:关闭按钮 + 点面板外 scrim 都收起(原来只绑了按钮,面板一开容易退不出去)
-        activity.findViewById<View>(R.id.landEpisodeClose).setOnClickListener { toggleLandEpisodes(false) }
+        rootView.findViewById<View>(R.id.landEpisodeClose).setOnClickListener { toggleLandEpisodes(false) }
         landEpisodeScrim.setOnClickListener { toggleLandEpisodes(false) }
         // 横屏右侧「更多/二级面板」:关闭按钮 + 点面板外 scrim 都能收起
-        playerMorePanel = activity.findViewById(R.id.playerMorePanel)
-        playerMoreScrim = activity.findViewById(R.id.playerMoreScrim)
-        playerMoreTitle = activity.findViewById(R.id.playerMoreTitle)
-        playerMoreBody = activity.findViewById(R.id.playerMoreBody)
+        playerMorePanel = rootView.findViewById(R.id.playerMorePanel)
+        playerMoreScrim = rootView.findViewById(R.id.playerMoreScrim)
+        playerMoreTitle = rootView.findViewById(R.id.playerMoreTitle)
+        playerMoreBody = rootView.findViewById(R.id.playerMoreBody)
         playerMoreScrim.setOnClickListener { closeLandSheet() }
-        activity.findViewById<View>(R.id.playerMoreClose).setOnClickListener { closeLandSheet() }
+        rootView.findViewById<View>(R.id.playerMoreClose).setOnClickListener { closeLandSheet() }
         // 竖屏「简介」折叠条
-        detailBody = activity.findViewById(R.id.detailBody)
-        tvDetailToggle = activity.findViewById(R.id.tv_detail_toggle)
-        imgDetailChevron = activity.findViewById(R.id.img_detail_chevron)
-        activity.findViewById<View>(R.id.detailToggleRow).setOnClickListener {
+        detailBody = rootView.findViewById(R.id.detailBody)
+        tvDetailToggle = rootView.findViewById(R.id.tv_detail_toggle)
+        imgDetailChevron = rootView.findViewById(R.id.img_detail_chevron)
+        rootView.findViewById<View>(R.id.detailToggleRow).setOnClickListener {
             applyDetailCollapsed(detailBody.visibility != View.GONE, true)
         }
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
         // 标题
-        activity.findViewById<TextView>(R.id.tv_detail_title).text = title
-        activity.findViewById<TextView>(R.id.tv_detail_meta).text = "离线优先 · 自动连播 · 画中画"
+        rootView.findViewById<TextView>(R.id.tv_detail_title).text = title
+        rootView.findViewById<TextView>(R.id.tv_detail_meta).text = "离线优先 · 自动连播 · 画中画"
 
         // 播放列表
         playlist = parsePlaylist(activity.intent.getStringExtra(EXTRA_PLAYLIST))
@@ -641,17 +650,17 @@ class PlayerController(private val host: PlayerHost) {
 
     private fun setupPlaylistButtons() {
         val hasList = playlist.size > 1
-        activity.findViewById<View>(R.id.btn_prev).visibility = if (hasList) View.VISIBLE else View.GONE
-        activity.findViewById<View>(R.id.btn_next).visibility = if (hasList) View.VISIBLE else View.GONE
+        rootView.findViewById<View>(R.id.btn_prev).visibility = if (hasList) View.VISIBLE else View.GONE
+        rootView.findViewById<View>(R.id.btn_next).visibility = if (hasList) View.VISIBLE else View.GONE
         // 选集按钮:横屏才显示(竖屏用下方内容区的选集列表),且需要多集
         updateEpisodeButtonVisibility()
-        activity.findViewById<View>(R.id.btn_prev_p).visibility = if (hasList) View.VISIBLE else View.GONE
-        activity.findViewById<View>(R.id.btn_next_p).visibility = if (hasList) View.VISIBLE else View.GONE
+        rootView.findViewById<View>(R.id.btn_prev_p).visibility = if (hasList) View.VISIBLE else View.GONE
+        rootView.findViewById<View>(R.id.btn_next_p).visibility = if (hasList) View.VISIBLE else View.GONE
 
-        activity.findViewById<View>(R.id.btn_prev).setOnClickListener { loadListIndex(playIdx - 1) }
-        activity.findViewById<View>(R.id.btn_next).setOnClickListener { loadListIndex(playIdx + 1) }
-        activity.findViewById<View>(R.id.btn_prev_p).setOnClickListener { loadListIndex(playIdx - 1) }
-        activity.findViewById<View>(R.id.btn_next_p).setOnClickListener { loadListIndex(playIdx + 1) }
+        rootView.findViewById<View>(R.id.btn_prev).setOnClickListener { loadListIndex(playIdx - 1) }
+        rootView.findViewById<View>(R.id.btn_next).setOnClickListener { loadListIndex(playIdx + 1) }
+        rootView.findViewById<View>(R.id.btn_prev_p).setOnClickListener { loadListIndex(playIdx - 1) }
+        rootView.findViewById<View>(R.id.btn_next_p).setOnClickListener { loadListIndex(playIdx + 1) }
         btnEpisodes.setOnClickListener { showEpisodeSheet() }
     }
 
@@ -693,16 +702,16 @@ class PlayerController(private val host: PlayerHost) {
 
     private fun updateTitleWithIndex(name: String) {
         val t = if (playlist.size > 1) "${playIdx + 1}/${playlist.size} · $name" else name
-        activity.findViewById<TextView>(R.id.player_title).text = t
-        activity.findViewById<TextView>(R.id.tv_detail_title).text = name
+        rootView.findViewById<TextView>(R.id.player_title).text = t
+        rootView.findViewById<TextView>(R.id.tv_detail_title).text = name
     }
 
     // ---------- 选集列表 ----------
 
     private fun refreshEpisodes() {
-        val header = activity.findViewById<TextView>(R.id.tv_episode_header)
+        val header = rootView.findViewById<TextView>(R.id.tv_episode_header)
         header.text = if (playlist.isEmpty()) "选集" else "选集(${playlist.size})"
-        val rv = activity.findViewById<RecyclerView>(R.id.rv_episodes)
+        val rv = rootView.findViewById<RecyclerView>(R.id.rv_episodes)
         rv.visibility = if (playlist.isEmpty()) View.GONE else View.VISIBLE
         rv.layoutManager = LinearLayoutManager(context)
         rv.adapter = EpisodeAdapter(playlist, playIdx) { i -> loadListIndex(i) }
@@ -796,7 +805,7 @@ class PlayerController(private val host: PlayerHost) {
             val lp = landEpisodePanel.layoutParams
             lp.width = panelW
             landEpisodePanel.layoutParams = lp
-            activity.findViewById<TextView>(R.id.landEpisodeTitle).text = "选集(${playlist.size})"
+            rootView.findViewById<TextView>(R.id.landEpisodeTitle).text = "选集(${playlist.size})"
             rvLandEpisodes.adapter = EpisodeAdapter(playlist, playIdx, onDark = true) { i ->
                 // 选完某一集自动收起面板
                 toggleLandEpisodes(false)
@@ -889,7 +898,7 @@ class PlayerController(private val host: PlayerHost) {
                 try { client.info(playbackKey) } catch (_: Exception) { null }
             }
             introLoading = false
-            val tv = activity.findViewById<TextView>(R.id.tv_intro) ?: return@launch
+            val tv = rootView.findViewById<TextView>(R.id.tv_intro) ?: return@launch
             tv.text = buildIntroText(info)
             // 横屏左下角清晰度标签(用 /api/info 的分辨率估算)
             updateQualityLabel(info)
@@ -1442,7 +1451,7 @@ class PlayerController(private val host: PlayerHost) {
         resizeIdx = (resizeIdx + 1) % resizeModes.size
         view.resizeMode = resizeModes[resizeIdx]
         val label = when (resizeIdx) { 0 -> "适应"; 1 -> "裁剪"; else -> "拉伸" }
-        activity.findViewById<TextView>(R.id.btn_aspect).text = label
+        rootView.findViewById<TextView>(R.id.btn_aspect).text = label
         showHint("画面:$label")
     }
 
@@ -1505,34 +1514,34 @@ class PlayerController(private val host: PlayerHost) {
     // ---------- 按钮 ----------
 
     private fun setupButtons(p: ExoPlayer) {
-        activity.findViewById<View>(R.id.btn_back).setOnClickListener { activity.finish() }
-        activity.findViewById<View>(R.id.btn_back_portrait).setOnClickListener { activity.finish() }
+        rootView.findViewById<View>(R.id.btn_back).setOnClickListener { activity.finish() }
+        rootView.findViewById<View>(R.id.btn_back_portrait).setOnClickListener { activity.finish() }
         // v1.8.0 横屏播放:竖屏点全屏 → 横屏沉浸;横屏点退出 → 回竖屏
-        activity.findViewById<View>(R.id.btn_fullscreen).setOnClickListener { enterFullscreen() }
-        activity.findViewById<View>(R.id.btn_exit_fullscreen).setOnClickListener { exitFullscreen() }
+        rootView.findViewById<View>(R.id.btn_fullscreen).setOnClickListener { enterFullscreen() }
+        rootView.findViewById<View>(R.id.btn_exit_fullscreen).setOnClickListener { exitFullscreen() }
         btnPlay.setOnClickListener { togglePlay() }
         btnPortraitPlay.setOnClickListener { togglePlay() }
-        activity.findViewById<MaterialButton>(R.id.btn_seek_back).setOnClickListener {
+        rootView.findViewById<MaterialButton>(R.id.btn_seek_back).setOnClickListener {
             seekBy(p, -10_000)
             showHint("快退 10 秒")
         }
-        activity.findViewById<MaterialButton>(R.id.btn_seek_fwd).setOnClickListener {
+        rootView.findViewById<MaterialButton>(R.id.btn_seek_fwd).setOnClickListener {
             seekBy(p, 10_000)
             showHint("快进 10 秒")
         }
-        activity.findViewById<View>(R.id.btn_aspect).setOnClickListener { cycleResize() }
+        rootView.findViewById<View>(R.id.btn_aspect).setOnClickListener { cycleResize() }
 
         btnSpeed.text = "1.0x"
         btnSpeed.setOnClickListener { showSpeedPanel() }
-        activity.findViewById<View>(R.id.btn_subtitle).setOnClickListener { showSubtitlePanel() }
+        rootView.findViewById<View>(R.id.btn_subtitle).setOnClickListener { showSubtitlePanel() }
         btnEpisodes.setOnClickListener { showEpisodeSheet() }
-        activity.findViewById<View>(R.id.btn_more).setOnClickListener { showMorePanel() }
+        rootView.findViewById<View>(R.id.btn_more).setOnClickListener { showMorePanel() }
 
         // 竖屏操作行
-        activity.findViewById<View>(R.id.act_speed).setOnClickListener { showSpeedPanel() }
-        activity.findViewById<View>(R.id.act_subtitle).setOnClickListener { showSubtitlePanel() }
-        activity.findViewById<View>(R.id.act_pip).setOnClickListener { enterPictureInPictureIfPossible() }
-        activity.findViewById<View>(R.id.act_more).setOnClickListener { showMorePanel() }
+        rootView.findViewById<View>(R.id.act_speed).setOnClickListener { showSpeedPanel() }
+        rootView.findViewById<View>(R.id.act_subtitle).setOnClickListener { showSubtitlePanel() }
+        rootView.findViewById<View>(R.id.act_pip).setOnClickListener { enterPictureInPictureIfPossible() }
+        rootView.findViewById<View>(R.id.act_more).setOnClickListener { showMorePanel() }
     }
 
     private fun supportsPip(): Boolean =
@@ -1839,7 +1848,7 @@ class PlayerController(private val host: PlayerHost) {
         playIdx = intent.getIntExtra(EXTRA_PLAY_INDEX, -1)
         startPosition = intent.getLongExtra(EXTRA_START, 0L)
         if (startPosition <= 0) startPosition = PlaybackStore.position(context, vpath)
-        activity.findViewById<TextView>(R.id.tv_detail_title).text = title
+        rootView.findViewById<TextView>(R.id.tv_detail_title).text = title
         prepareMedia(vpath, startPosition, subtitleUrl)
         refreshEpisodes()
         updateVideoSize()

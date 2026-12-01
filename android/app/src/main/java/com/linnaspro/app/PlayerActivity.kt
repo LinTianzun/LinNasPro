@@ -6,11 +6,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
+import com.linnaspro.app.compose.LinNasTheme
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -72,11 +79,22 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
         // 主题先于 super 设置,确保控件解析主题属性色
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_player)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        // C1b 阶段0:Compose 成为宿主根,通过 AndroidView 挂载既有 activity_player.xml,
+        // 控制器绑定到该根视图 —— 行为与原 setContentView 装载完全一致,为后续阶段
+        // 用 Compose 逐块替换覆盖控件(保持 #player_view 为 AndroidView)打地基。
+        val root = layoutInflater.inflate(R.layout.activity_player, null)
         controller = PlayerController(this)
-        if (controller.bind(savedInstanceState)) {
+        if (controller.bind(root, savedInstanceState)) {
+            setContent {
+                LinNasTheme {
+                    AndroidView(
+                        factory = { root },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
             onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     controller.handleBack()
