@@ -155,7 +155,9 @@ func (s *Server) serveThumbAbs(w http.ResponseWriter, r *http.Request, abs strin
 			return generateThumbFile(ff, abs, out, ext, width, info.ModTime().UnixNano())
 		})
 		if genErr != nil {
-			writeErr(w, 500, genErr.Error())
+			// 缩略图是"尽力而为"的附件:文件损坏 / 编码不支持 / ffmpeg 解码失败都属常态,
+			// 返回 404 让前端回落到类型图标,避免每次浏览都在控制台刷 500。
+			writeErr(w, 404, "无法生成缩略图")
 			return
 		}
 	}
