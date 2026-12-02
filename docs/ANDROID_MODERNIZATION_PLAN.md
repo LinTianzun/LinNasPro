@@ -86,6 +86,14 @@
 - **C3 Hilt 注入** —— ✅ 完成：`com.google.dagger:hilt-android:2.52` + `hilt-android-compiler`（KSP），根 / app 构建脚本加 `com.google.dagger.hilt.android` 插件；`LinNasProApp` → `@HiltAndroidApp`；`MainViewModel` → `@HiltViewModel @Inject constructor()`；`NasRepository` → `@ActivityRetainedScoped @Inject constructor(client)`（客户端经 `di/AppModule.kt` 的 `@Provides @Singleton` 提供，请求期才读 `ServerConfig` 静态量，构造无需运行时配置）；`SessionsActivity` / `WolActivity` → `@AndroidEntryPoint` + `@Inject lateinit var repo`；`MainActivity` 仍持 `repo = NasRepository(client)` 作为连接根（客户端按会话配置的过渡出口，暂不注入）。行为 1:1，138 单测 0 失败 + `assembleDebug` 通过。
 - **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
 
+### B③-5a 文件 Tab 顶部区 Compose 化(2026-12-02,1.8.73)
+
+- 新增 `android/app/src/main/java/com/linnaspro/app/ui/files/FilesHeader.kt`：`FilesHeaderState`(crumbs/query/sortLabel/gridMode/globalSearch/empty/selectionCount)、`FilesHeaderBar`、`FilesEmptyState`、`FilesBatchBar`,纯函数 `sortLabel(key, asc, filtered)` 与 `crumbPairs(crumbs)`。
+- `activity_main.xml`：文件页的 `HorizontalScrollView#crumbs`、工具行(`btnGlobal`/`btnSort`/`btnView`)、`TextInputLayout#searchWrap`、`filesEmpty`、`batchBar` 五块换成 `files_header_compose` / `files_empty_compose` / `batch_bar_compose`(917 → 759 行)。
+- `ui/tabs/FileTabController.kt`：删 `crumbsBar`/`filesEmpty`/`searchInput` 字段与 `chip()`/面包屑分隔符构建;`renderCrumbs()` 只写状态;`filterFiles()`/`onSearchChanged()` 读 `headerState.query`;排序文案走 `sortLabel(...)`;新增 `installHeaderChrome()`/`showSortPopup()`/`toggleViewMode()`/`toggleGlobalSearch()`。
+- 新增 `FilesHeaderTest` 5 例,`:app:testDebugUnitTest` 235 例 0 失败。
+- 下一步 B③-5b：文件列表 / 网格行改 Compose(`FileListAdapter` / `FileGridAdapter`)。
+
 ### B③-4 设置「传输与外观」页 Compose 化(2026-12-02,1.8.72)
 
 - 新增 `android/app/src/main/java/com/linnaspro/app/ui/settings/SettingsAppearanceScreen.kt`：`SettingsAppearanceState`(`limitOn`/`limitText`/`themeIndex`)、`SettingsAppearanceScreen`、`ThemeGrid`/`ThemeCell`,纯函数 `uploadLimitHint(on)`、`parseUploadLimitKbps(text)`、`themeGridRows(total)`、常量 `THEME_GRID_COLUMNS = 5`。

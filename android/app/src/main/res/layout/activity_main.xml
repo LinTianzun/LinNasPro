@@ -111,91 +111,10 @@
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp">
 
-                <HorizontalScrollView
+                                <androidx.compose.ui.platform.ComposeView
+                    android:id="@+id/files_header_compose"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:scrollbars="none"
-                    android:paddingBottom="2dp">
-
-                    <LinearLayout
-                        android:id="@+id/crumbs"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical" />
-                </HorizontalScrollView>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="8dp">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnGlobal"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:minWidth="0dp"
-                        android:text="全库"
-                        android:textColor="?attr/lTextDim"
-                        android:textSize="13sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnSort"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:minWidth="0dp"
-                        android:text="名称"
-                        android:textColor="?attr/lTextDim"
-                        android:textSize="13sp"
-                        app:icon="@drawable/ic_sort"
-                        app:iconSize="18dp"
-                        app:iconTint="?attr/lTextDim" />
-
-                    <Space
-                        android:layout_width="0dp"
-                        android:layout_height="1dp"
-                        android:layout_weight="1" />
-
-                    <ImageButton
-                        android:id="@+id/btnView"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:padding="9dp"
-                        android:src="@drawable/ic_grid"
-                        android:tint="?attr/lTextDim"
-                        android:contentDescription="切换视图" />
-                </LinearLayout>
-
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/searchWrap"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="搜索当前目录"
-                    app:boxBackgroundColor="?attr/lSurface"
-                    app:boxCornerRadiusBottomEnd="12dp"
-                    app:boxCornerRadiusBottomStart="12dp"
-                    app:boxCornerRadiusTopEnd="12dp"
-                    app:boxCornerRadiusTopStart="12dp"
-                    app:boxStrokeColor="?attr/lOutline"
-                    app:startIconDrawable="@drawable/ic_search"
-                    app:startIconTint="?attr/lTextDim">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/searchInput"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:textColor="?attr/lText"
-                        android:textSize="14sp"
-                        android:maxLines="1"
-                        android:inputType="text" />
-                </com.google.android.material.textfield.TextInputLayout>
+                    android:layout_height="wrap_content" />
 
                 <FrameLayout
                     android:layout_width="match_parent"
@@ -220,95 +139,17 @@
                         android:paddingBottom="@dimen/list_bottom_pad"
                         android:visibility="gone" />
 
-                    <LinearLayout
-                        android:id="@+id/filesEmpty"
+                                        <androidx.compose.ui.platform.ComposeView
+                        android:id="@+id/files_empty_compose"
                         android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:orientation="vertical"
-                        android:gravity="center"
-                        android:visibility="gone">
-
-                        <FrameLayout
-                            android:layout_width="@dimen/screen_empty_illustration"
-                            android:layout_height="@dimen/screen_empty_illustration">
-
-                            <ImageView
-                                android:layout_width="match_parent"
-                                android:layout_height="match_parent"
-                                android:src="@drawable/bg_empty"
-                                android:contentDescription="@null"
-                                android:importantForAccessibility="no" />
-
-                            <ImageView
-                                android:layout_width="@dimen/icon_lg"
-                                android:layout_height="@dimen/icon_lg"
-                                android:layout_gravity="center"
-                                android:src="@drawable/ic_folder"
-                                android:tint="?attr/lPrimary"
-                                android:contentDescription="@null"
-                                android:importantForAccessibility="no" />
-                        </FrameLayout>
-
-                        <TextView
-                            style="@style/EmptyTitle"
-                            android:text="这里还没有文件" />
-
-                        <TextView
-                            style="@style/EmptyHint"
-                            android:text="点右下角上传按钮，把文件放进这个目录" />
-                    </LinearLayout>
+                        android:layout_height="match_parent" />
 
                     <!-- 长按文件进入多选后的底部操作条 -->
-                    <LinearLayout
-                        android:id="@+id/batchBar"
+                                        <androidx.compose.ui.platform.ComposeView
+                        android:id="@+id/batch_bar_compose"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_gravity="bottom"
-                        android:layout_margin="@dimen/space_2"
-                        android:background="@drawable/bg_card"
-                        android:elevation="8dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="@dimen/space_3"
-                        android:paddingEnd="@dimen/space_1"
-                        android:visibility="gone">
-
-                        <TextView
-                            android:id="@+id/batchCount"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="已选 0 项"
-                            android:textColor="?attr/lText"
-                            android:textSize="@dimen/text_sm" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnBatchAll"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minWidth="0dp"
-                            android:text="全选"
-                            android:textColor="?attr/lPrimary" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnBatchMore"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minWidth="0dp"
-                            android:text="操作"
-                            android:textColor="?attr/lPrimary" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnBatchCancel"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minWidth="0dp"
-                            android:text="取消"
-                            android:textColor="?attr/lTextDim" />
-                    </LinearLayout>
+                        android:layout_gravity="bottom" />
                 </FrameLayout>
             </LinearLayout>
 

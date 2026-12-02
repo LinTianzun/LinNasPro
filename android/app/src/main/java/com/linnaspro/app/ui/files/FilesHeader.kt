@@ -1,0 +1,325 @@
+package com.linnaspro.app.ui.files
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.linnaspro.app.R
+import com.linnaspro.app.compose.LocalLinNasColors
+
+/**
+ * Phase B③-5a:文件 Tab 顶部区(面包屑 / 全库 / 排序 / 视图切换 / 搜索框)、空状态与多选操作条。
+ *
+ * 列表与网格仍是 RecyclerView(经 AndroidView 留在布局里),这里只接管它上方的控件与两处浮层,
+ * 视觉与交互与旧 XML 1:1。
+ */
+
+/** 文件 Tab 顶部区的可观察状态。 */
+@Stable
+class FilesHeaderState {
+    /** 面包屑:(标签, 虚拟路径);空列表表示「存储库」根。 */
+    var crumbs by mutableStateOf<List<Pair<String, String>>>(emptyList())
+    var query by mutableStateOf("")
+    var sortLabel by mutableStateOf("名称 ↑")
+    var gridMode by mutableStateOf(false)
+    var globalSearch by mutableStateOf(false)
+    var empty by mutableStateOf(false)
+    var selectionCount by mutableStateOf(0)
+}
+
+/** 排序按钮文案:"名称 ↑"、"大小 ↓ ·筛"(有筛选时追加)。 */
+internal fun sortLabel(key: String, asc: Boolean, filtered: Boolean): String {
+    val name = when (key) {
+        "size" -> "大小"
+        "mtime" -> "时间"
+        else -> "名称"
+    }
+    val base = name + (if (asc) " ↑" else " ↓")
+    return if (filtered) "$base ·筛" else base
+}
+
+/** 面包屑列表:为空时回落为单个「存储库」根。 */
+internal fun crumbPairs(crumbs: List<Pair<String, String>>): List<Pair<String, String>> =
+    if (crumbs.isEmpty()) listOf("存储库" to "") else crumbs
+
+@Composable
+fun FilesHeaderBar(
+    state: FilesHeaderState,
+    onCrumb: (String) -> Unit,
+    onGlobalToggle: () -> Unit,
+    onSortClick: () -> Unit,
+    onViewToggle: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLinNasColors.current
+    val trail = crumbPairs(state.crumbs)
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            trail.forEachIndexed { index, (label, vpath) ->
+                if (index > 0) {
+                    Text(
+                        text = "/",
+                        color = colors.outline,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 2.dp),
+                    )
+                }
+                val active = index == trail.lastIndex
+                Text(
+                    text = label,
+                    color = if (active) colors.primary else colors.textDim,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(max = 150.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.surfaceHigh)
+                        .clickable { onCrumb(vpath) }
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HeaderTextButton(
+                text = "全库",
+                active = state.globalSearch,
+                onClick = onGlobalToggle,
+            )
+            HeaderTextButton(
+                text = state.sortLabel,
+                active = false,
+                onClick = onSortClick,
+                iconRes = R.drawable.ic_sort,
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Icon(
+                painter = painterResource(if (state.gridMode) R.drawable.ic_list else R.drawable.ic_grid),
+                contentDescription = "切换视图",
+                tint = colors.textDim,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable { onViewToggle() }
+                    .padding(9.dp),
+            )
+        }
+
+        SearchField(
+            query = state.query,
+            hint = if (state.globalSearch) "搜索全库" else "搜索当前目录",
+            onQueryChange = onQueryChange,
+        )
+    }
+}
+
+@Composable
+private fun HeaderTextButton(
+    text: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    iconRes: Int? = null,
+) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (iconRes != null) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = colors.textDim,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+        }
+        Text(
+            text = text,
+            color = if (active) colors.primary else colors.textDim,
+            fontSize = 13.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun SearchField(
+    query: String,
+    hint: String,
+    onQueryChange: (String) -> Unit,
+) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_search),
+            contentDescription = null,
+            tint = colors.textDim,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(modifier = Modifier.weight(1f)) {
+            if (query.isEmpty()) {
+                Text(text = hint, color = colors.textDim, fontSize = 14.sp, maxLines = 1)
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(color = colors.text, fontSize = 14.sp),
+                cursorBrush = SolidColor(colors.primary),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Text(
+                text = "×",
+                color = colors.textDim,
+                fontSize = 15.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable { onQueryChange("") }
+                    .padding(horizontal = 6.dp),
+            )
+        }
+    }
+}
+
+/** 目录为空时的插画 + 两行文案。 */
+@Composable
+fun FilesEmptyState(modifier: Modifier = Modifier) {
+    val colors = LocalLinNasColors.current
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(132.dp)) {
+            Image(
+                painter = painterResource(R.drawable.bg_empty),
+                contentDescription = null,
+                modifier = Modifier.size(132.dp),
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_folder),
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(34.dp),
+            )
+        }
+        Text(
+            text = "这里还没有文件",
+            color = colors.text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 14.dp),
+        )
+        Text(
+            text = "点右下角上传按钮，把文件放进这个目录",
+            color = colors.textDim,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}
+
+/** 长按多选后的底部操作条(浮在列表上)。 */
+@Composable
+fun FilesBatchBar(
+    count: Int,
+    onSelectAll: () -> Unit,
+    onMore: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(8.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.outline, RoundedCornerShape(16.dp))
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "已选 $count 项",
+            color = colors.text,
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f),
+        )
+        BatchAction("全选", colors.primary, onSelectAll)
+        BatchAction("操作", colors.primary, onMore)
+        BatchAction("取消", colors.textDim, onCancel)
+    }
+}
+
+@Composable
+private fun BatchAction(text: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Text(
+        text = text,
+        color = color,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    )
+}

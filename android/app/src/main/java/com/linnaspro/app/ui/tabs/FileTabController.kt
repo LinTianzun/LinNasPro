@@ -5,14 +5,11 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -41,7 +38,21 @@ import com.linnaspro.app.ThemeColors
 import com.linnaspro.app.TransferStore
 import com.linnaspro.app.UiPrefs
 import com.linnaspro.app.VaultSession
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.domain.BrowsePathState
+import com.linnaspro.app.ui.files.FilesBatchBar
+import com.linnaspro.app.ui.files.FilesEmptyState
+import com.linnaspro.app.ui.files.FilesHeaderBar
+import com.linnaspro.app.ui.files.FilesHeaderState
+import com.linnaspro.app.ui.files.crumbPairs
+import com.linnaspro.app.ui.files.sortLabel
 import com.linnaspro.app.upload.UploadService
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -80,14 +91,15 @@ class FileTabController(
     private val spaceSharing = mutableSetOf<String>()
 
     // 视图
-    private lateinit var crumbsBar: LinearLayout
     private lateinit var fileList: RecyclerView
     private lateinit var fileGrid: RecyclerView
-    private lateinit var filesEmpty: View
     private lateinit var diskInfo: TextView
     private lateinit var fileAdapter: FileListAdapter
     private lateinit var gridAdapter: FileGridAdapter
-    private lateinit var searchInput: com.google.android.material.textfield.TextInputEditText
+    private lateinit var headerCompose: ComposeView
+
+    /** 文件 Tab 顶部区(面包屑/全库/排序/视图/搜索)、空状态与多选条的状态。 */
+    private val headerState = FilesHeaderState()
 
     private var viewMode = "list"
     private var sortKey = "name"
@@ -115,12 +127,11 @@ class FileTabController(
 
     /** 绑定视图与交互。替代原 onCreate 里的文件段落。 */
     fun bind(root: View) {
-        crumbsBar = root.findViewById(R.id.crumbs)
         fileList = root.findViewById(R.id.fileList)
         fileGrid = root.findViewById(R.id.fileGrid)
-        filesEmpty = root.findViewById(R.id.filesEmpty)
         diskInfo = root.findViewById(R.id.diskInfo)
-        searchInput = root.findViewById(R.id.searchInput)
+        headerCompose = root.findViewById(R.id.files_header_compose)
+        installHeaderChrome(root)
 
         fileAdapter = FileListAdapter(
             { vp -> host.client.thumbUrl(vp) },
@@ -148,24 +159,54 @@ class FileTabController(
         fileGrid.layoutManager = GridLayoutManager(ctx, 2)
         fileGrid.adapter = gridAdapter
 
-        root.findViewById<View>(R.id.btnBatchCancel).setOnClickListener { exitSelection() }
-        root.findViewById<View>(R.id.btnBatchAll).setOnClickListener {
-            selectedVps.clear()
-            selectedVps.addAll(allRowsPrivate.filterIsInstance<ListRow.FileRow>().map { vpathOf(it.e) })
-            renderSelection()
-        }
-        root.findViewById<View>(R.id.btnBatchMore).setOnClickListener {
-            val picked = selectedEntries()
-            if (picked.isEmpty()) host.toast("请先选择文件") else showBatchActions(picked)
-        }
-
-        searchInput.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) = onSearchChanged()
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-        })
-
         setupSortView()
+    }
+
+    /** 顶部工具条(面包屑/排序/视图/搜索)与空状态、多选条:一次装配,状态驱动。 */
+    private fun installHeaderChrome(root: View) {
+        headerCompose.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme {
+                    FilesHeaderBar(
+                        state = headerState,
+                        onCrumb = { vpath -> navigateTo(vpath) },
+                        onGlobalToggle = { toggleGlobalSearch() },
+                        onSortClick = { showSortPopup() },
+                        onViewToggle = { toggleViewMode() },
+                        onQueryChange = { q -> headerState.query = q; onSearchChanged() },
+                    )
+                }
+            }
+        }
+        root.findViewById<ComposeView>(R.id.files_empty_compose).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme { if (headerState.empty) FilesEmptyState(Modifier.fillMaxSize()) }
+            }
+        }
+        root.findViewById<ComposeView>(R.id.batch_bar_compose).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme {
+                    if (headerState.selectionCount > 0) {
+                        FilesBatchBar(
+                            count = headerState.selectionCount,
+                            onSelectAll = {
+                                selectedVps.clear()
+                                selectedVps.addAll(allRowsPrivate.filterIsInstance<ListRow.FileRow>().map { vpathOf(it.e) })
+                                renderSelection()
+                            },
+                            onMore = {
+                                val picked = selectedEntries()
+                                if (picked.isEmpty()) host.toast("请先选择文件") else showBatchActions(picked)
+                            },
+                            onCancel = { exitSelection() },
+                        )
+                    }
+                }
+            }
+        }
     }
 
     /** 恢复上次的视图偏好(主题切换 recreate 后调用)。 */
@@ -211,7 +252,7 @@ class FileTabController(
                 withContext(Dispatchers.Main) {
                     allRowsPrivate = resp.entries.map { ListRow.FileRow(it) }
                     filterFiles()
-                    filesEmpty.visibility = if (resp.entries.isEmpty()) View.VISIBLE else View.GONE
+                    headerState.empty = resp.entries.isEmpty()
                     renderCrumbs()
                 }
             } catch (e: Exception) {
@@ -221,7 +262,7 @@ class FileTabController(
     }
 
     fun filterFiles() {
-        val raw = searchInput.text?.toString()?.trim().orEmpty()
+        val raw = headerState.query.trim()
         val q = raw.lowercase()
         if (q.length >= 2) FavoritesStore.addSearch(ctx, raw)
         val byQuery = if (q.isEmpty()) allRowsPrivate else allRowsPrivate.filter {
@@ -231,10 +272,7 @@ class FileTabController(
             }
         }
         applyAndSubmit(byQuery.filter { rowMatchesFilters(it) })
-        runCatching {
-            activity.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSort)
-                .text = sortLabelText()
-        }
+        headerState.sortLabel = sortLabelText()
     }
 
     /** v1.8.0 类型 / 大小 / 时间筛选(委托 FileFilters 纯函数,便于单测)。 */
@@ -243,11 +281,7 @@ class FileTabController(
         return FileFilters.matches(row.e, typeFilter, sizeFilter, timeFilter, System.currentTimeMillis())
     }
 
-    private fun sortLabelText(): String {
-        val k = when (sortKey) { "size" -> "大小"; "mtime" -> "时间"; else -> "名称" }
-        val base = k + (if (sortAsc) " ↑" else " ↓")
-        return if (hasActiveFilter()) "$base ·筛" else base
-    }
+    private fun sortLabelText(): String = sortLabel(sortKey, sortAsc, hasActiveFilter())
 
     /** v1.8.0:媒体库按父文件夹分组(库根用库名,子目录用目录名)。 */
     private fun groupByFolder(entries: List<Entry>): List<Pair<String, List<Entry>>> {
@@ -263,43 +297,8 @@ class FileTabController(
     }
 
     private fun renderCrumbs() {
-        crumbsBar.removeAllViews()
-        val crumbs = pathState.crumbs
-        if (crumbs.isEmpty()) {
-            crumbsBar.addView(chip("存储库", true) { showRoot() })
-            return
-        }
-        crumbs.forEachIndexed { i, (label, vp) ->
-            if (i > 0) {
-                val sep = TextView(ctx).apply {
-                    text = "/"
-                    setTextColor(ThemeColors.outline(ctx))
-                    textSize = 12f
-                    setPadding(host.dp(2), 0, host.dp(2), 0)
-                }
-                crumbsBar.addView(sep)
-            }
-            crumbsBar.addView(chip(label, i == crumbs.size - 1) { navigateTo(vp) })
-        }
+        headerState.crumbs = pathState.crumbs.toList()
     }
-
-    private fun chip(label: String, active: Boolean, onClick: () -> Unit): TextView =
-        TextView(ctx).apply {
-            text = label
-            setTextColor(
-                if (active) ThemeColors.primary(ctx)
-                else ThemeColors.textDim(ctx)
-            )
-            textSize = 13f
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            maxWidth = host.dp(150)
-            setPadding(host.dp(11), host.dp(6), host.dp(11), host.dp(6))
-            background = ContextCompat.getDrawable(ctx, R.drawable.bg_pill)
-            setOnClickListener { onClick() }
-        }
-
-    // ---------- 行操作 ----------
 
     private fun onRowOpen(row: ListRow) {
         // 多选模式:单击只切换勾选,不进入目录/打开文件。
@@ -347,12 +346,7 @@ class FileTabController(
     }
 
     private fun renderSelection() {
-        val bar = activity.findViewById<View>(R.id.batchBar)
-        val count = activity.findViewById<TextView>(R.id.batchCount)
-        if (bar != null) {
-            bar.visibility = if (selecting) View.VISIBLE else View.GONE
-            count.text = "已选 ${selectedVps.size} 项"
-        }
+        headerState.selectionCount = if (selecting) selectedVps.size else 0
         fabUpload?.visibility = if (selecting) View.GONE else View.VISIBLE
         // AND-P-01:只重刷可见行的勾选/徽标,不再整表重绑(会把缩略图全部重新请求)
         if (::fileAdapter.isInitialized) fileAdapter.refreshVisuals()
@@ -762,8 +756,8 @@ class FileTabController(
         val sheet = Sheet(ctx, "搜索历史")
         hist.forEach { q ->
             sheet.row(R.drawable.ic_history, q, onClick = {
-                searchInput.setText(q)
-                searchInput.setSelection(searchInput.text?.length ?: 0)
+                headerState.query = q
+                onSearchChanged()
             })
         }
         sheet.danger("清空") {
@@ -990,7 +984,7 @@ class FileTabController(
     // ---------- 搜索(当前目录 / 全库) ----------
 
     fun onSearchChanged() {
-        val q = searchInput.text?.toString()?.trim().orEmpty()
+        val q = headerState.query.trim()
         if (!globalSearch || q.isEmpty()) {
             filterFiles()
             return
@@ -1229,7 +1223,9 @@ class FileTabController(
         gridAdapter.submit(sorted, pathState.path)
         fileList.visibility = if (viewMode == "grid") View.GONE else View.VISIBLE
         fileGrid.visibility = if (viewMode == "grid") View.VISIBLE else View.GONE
-        filesEmpty.visibility = if (sorted.isEmpty()) View.VISIBLE else View.GONE
+        headerState.gridMode = viewMode == "grid"
+        headerState.empty = sorted.isEmpty()
+        headerState.crumbs = pathState.crumbs.toList()
         updateDiskInfo()
         prefetchResumeLabels(sorted)
     }
@@ -1280,44 +1276,48 @@ class FileTabController(
     }
 
     private fun setupSortView() {
-        val btnSort = activity.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnSort)
-        btnSort.text = sortLabelText()
-        btnSort.setOnClickListener {
-            val popup = PopupMenu(ctx, btnSort)
-            popup.menu.add(0, 1, 0, "按名称").isCheckable = true
-            popup.menu.add(0, 2, 1, "按大小").isCheckable = true
-            popup.menu.add(0, 3, 2, "按时间").isCheckable = true
-            popup.menu.add(0, 4, 3, if (sortAsc) "改为降序" else "改为升序")
-            popup.setOnMenuItemClickListener { mi ->
-                when (mi.itemId) {
-                    1 -> sortKey = "name"
-                    2 -> sortKey = "size"
-                    3 -> sortKey = "mtime"
-                    4 -> sortAsc = !sortAsc
-                }
-                UiPrefs.setSortKey(ctx, sortKey)
-                UiPrefs.setSortAsc(ctx, sortAsc)
-                btnSort.text = sortLabelText()
-                filterFiles()
-                true
+        headerState.sortLabel = sortLabelText()
+        headerState.gridMode = viewMode == "grid"
+        headerState.globalSearch = globalSearch
+    }
+
+    /** 排序菜单:锚在顶部工具条上,选项与旧实现一致。 */
+    private fun showSortPopup() {
+        val popup = PopupMenu(ctx, headerCompose)
+        popup.menu.add(0, 1, 0, "按名称").isCheckable = true
+        popup.menu.add(0, 2, 1, "按大小").isCheckable = true
+        popup.menu.add(0, 3, 2, "按时间").isCheckable = true
+        popup.menu.add(0, 4, 3, if (sortAsc) "改为降序" else "改为升序")
+        popup.setOnMenuItemClickListener { mi ->
+            when (mi.itemId) {
+                1 -> sortKey = "name"
+                2 -> sortKey = "size"
+                3 -> sortKey = "mtime"
+                4 -> sortAsc = !sortAsc
             }
-            popup.show()
+            UiPrefs.setSortKey(ctx, sortKey)
+            UiPrefs.setSortAsc(ctx, sortAsc)
+            headerState.sortLabel = sortLabelText()
+            filterFiles()
+            true
         }
-        val btnView = activity.findViewById<android.widget.ImageButton>(R.id.btnView)
-        btnView.setImageResource(if (viewMode == "grid") R.drawable.ic_list else R.drawable.ic_grid)
-        btnView.setOnClickListener {
-            viewMode = if (viewMode == "grid") "list" else "grid"
-            UiPrefs.setViewMode(ctx, viewMode)
-            btnView.setImageResource(if (viewMode == "grid") R.drawable.ic_list else R.drawable.ic_grid)
-            applyAndSubmit(allRowsPrivate)
-        }
-        val btnGlobal = activity.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnGlobal)
-        btnGlobal.setOnClickListener {
-            globalSearch = !globalSearch
-            btnGlobal.setTextColor(if (globalSearch) ThemeColors.primary(ctx) else ThemeColors.textDim(ctx))
-            host.toast(if (globalSearch) "全库搜索" else "当前目录搜索")
-            onSearchChanged()
-        }
+        popup.show()
+    }
+
+    /** 列表 / 网格切换。 */
+    private fun toggleViewMode() {
+        viewMode = if (viewMode == "grid") "list" else "grid"
+        UiPrefs.setViewMode(ctx, viewMode)
+        headerState.gridMode = viewMode == "grid"
+        applyAndSubmit(allRowsPrivate)
+    }
+
+    /** 当前目录搜索 / 全库搜索切换。 */
+    private fun toggleGlobalSearch() {
+        globalSearch = !globalSearch
+        headerState.globalSearch = globalSearch
+        host.toast(if (globalSearch) "全库搜索" else "当前目录搜索")
+        onSearchChanged()
     }
 
     fun updateDiskInfo() {
