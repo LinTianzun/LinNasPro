@@ -184,6 +184,7 @@ class FileTabController(
                         onSortClick = { showSortPopup() },
                         onViewToggle = { toggleViewMode() },
                         onQueryChange = { q -> headerState.query = q; onSearchChanged() },
+                        onMore = { host.showOverflowMenu() },
                     )
                 }
             }

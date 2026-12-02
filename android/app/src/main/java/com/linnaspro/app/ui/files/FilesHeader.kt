@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -90,6 +91,7 @@ fun FilesHeaderBar(
     onSortClick: () -> Unit,
     onViewToggle: () -> Unit,
     onQueryChange: (String) -> Unit,
+    onMore: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
@@ -156,6 +158,9 @@ fun FilesHeaderBar(
                     .clickable { onViewToggle() }
                     .padding(9.dp),
             )
+            IconButton(onClick = onMore, modifier = Modifier.size(32.dp)) {
+                Icon(painterResource(R.drawable.ic_more), null, tint = colors.textDim, modifier = Modifier.size(18.dp))
+            }
         }
 
         SearchField(

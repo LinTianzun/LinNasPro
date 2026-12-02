@@ -49,6 +49,9 @@ interface TabHost {
     /** 可写角色判定(viewer 只读)。 */
     fun canWrite(): Boolean
 
+    /** 打开「更多」动作单(原顶栏 ⋯ 菜单:扫描/连接其他服务器/合集/收藏/内容搜索/搜索历史/筛选…)。 */
+    fun showOverflowMenu()
+
     /** 切到底部导航 tab:0 文件 / 1 媒体 / 2 传输 / 3 设置。 */
     fun selectTab(index: Int)
 

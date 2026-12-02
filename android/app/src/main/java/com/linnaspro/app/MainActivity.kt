@@ -225,6 +225,9 @@ class MainActivity : AppCompatActivity(), TabHost {
             it.bind(tabRoot)
         }
 
+        // v4 外壳:全局顶栏下线(原型每个页面自带 header)。顶栏视图仍保留但隐藏,
+        // 连接状态改由首页状态卡展示;原 ⋯ 菜单搬到文件页页头「更多」。
+        binding.topBar.visibility = android.view.View.GONE
         binding.btnRefresh.setOnClickListener { connectAndLoad(silent = true) }
         binding.btnMenu.setOnClickListener { showTopMenu(it) }
         fileTab.fabUpload = fabUpload
@@ -685,6 +688,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
         }
         showActionSheet("更多", actions)
+    }
+
+    override fun showOverflowMenu() {
+        showTopMenu(binding.pageFiles)
     }
 
     /** v1.8.0 下载保存位置:用系统文件夹选择器(SAF)让用户直接选手机里的目录。 */
