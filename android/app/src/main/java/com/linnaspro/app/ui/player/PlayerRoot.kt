@@ -193,6 +193,7 @@ private fun LandscapeRoot(
                 onBackground = actions.background,
                 onLoop = actions.loop,
                 onMirror = actions.mirror,
+                onSetting = actions.setting,
             )
         }
     }
@@ -225,7 +226,7 @@ private fun LandControls(ui: PlayerUiState, actions: PlayerActions) {
                 )
             }
             SeekChip(
-                text = "-10s",
+                text = "-${ui.seekStepSec}s",
                 onClick = actions.seekBack,
                 modifier = Modifier.padding(start = if (ui.showPrevNext) 10.dp else 0.dp),
             )
@@ -238,7 +239,7 @@ private fun LandControls(ui: PlayerUiState, actions: PlayerActions) {
                 circle = false,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
-            SeekChip(text = "+10s", onClick = actions.seekFwd)
+            SeekChip(text = "+${ui.seekStepSec}s", onClick = actions.seekFwd)
             if (ui.showPrevNext) {
                 CircleIconButton(
                     iconRes = R.drawable.ic_skip_next,
@@ -422,6 +423,8 @@ class PlayerActions(
     val background: (Boolean) -> Unit,
     val loop: (String) -> Unit,
     val mirror: (Boolean) -> Unit,
+    /** 播放设置回调:(分组 0 步长 / 1 灵敏度 / 2 字幕, 分段下标)。 */
+    val setting: (Int, Int) -> Unit,
     val pickEpisode: (Int) -> Unit,
     val closeLandSheet: () -> Unit,
     val closeLandEpisodes: () -> Unit,

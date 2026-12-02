@@ -2,7 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.64**（`versionCode` 73）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.65**（`versionCode` 74）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-02，Android 播放器打磨：选集搜索 + 播放设置 / 1.8.65）**：选集抽屉与横屏面板加搜索框（`searchEpisodes` 纯函数返回原下标，8 例单测）；「更多」第 7 个入口「播放设置」提供快进步长 5/10/15/30 秒、手势灵敏度低/中/高、字幕字号小/中/大，三项持久化到 `uiPrefs`，横屏 −N/+N 按钮与手势系数随之变化；竖屏与横屏共用同一份设置内容。202 例单测全绿，产出 1.8.65 APK。
 
 > **已完成（2026-12-02，Android C1b 阶段5b 真机修复：简介折叠 + 后台播放退出 / 1.8.64）**：`toggleExpanded` 参数传反（`applyDetailCollapsed(!detailState.expanded)` → 改成 `applyDetailCollapsed(detailState.expanded, true)`），简介点击恢复翻转；新增 `exitPlayerPage()`：开启后台播放且正在播时左上角退出改为 `moveTaskToBack(true)`（保活前台服务与通知，音频不断），否则照旧 `finish()`；竖屏返回键页面出口复用同一入口。194 例单测全绿，产出 1.8.64 APK。
 

@@ -141,6 +141,15 @@ class PlayerUiState {
 
     /** 「更多」面板:定时关闭「自定义」段的文案(未选中时就是「自定义」,选中后显示 h:mm)。 */
     var sleepCustomLabel by mutableStateOf("自定义")
+
+    /** 播放设置:快进 / 快退步长(秒)。 */
+    var seekStepSec by mutableStateOf(10)
+
+    /** 播放设置:手势灵敏度档位(0 低 / 1 中 / 2 高)。 */
+    var gestureSens by mutableStateOf(1)
+
+    /** 播放设置:字幕字号档位(0 小 / 1 中 / 2 大)。 */
+    var subtitleScale by mutableStateOf(1)
 }
 
 /**

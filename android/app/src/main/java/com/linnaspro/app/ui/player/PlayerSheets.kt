@@ -22,6 +22,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -66,7 +70,41 @@ import java.util.Locale
 
 /** 「更多」面板第一段的六个入口。 */
 enum class PlayerMoreAction {
-    SPEED, SUBTITLE, ASPECT, PIP, EXTERNAL, ROTATE
+    SPEED, SUBTITLE, ASPECT, PIP, EXTERNAL, ROTATE, SETTINGS
+}
+
+/** 播放设置:快进 / 快退步长候选(秒),与 uiPrefs 的 `player_seek_step` 同源。 */
+internal val SEEK_STEP_SECONDS = listOf(5, 10, 15, 30)
+
+/** 快进步长分段文案(与 [SEEK_STEP_SECONDS] 下标一一对应)。 */
+internal fun seekStepOptions(): List<String> = SEEK_STEP_SECONDS.map { "$it 秒" }
+
+/** 步长(秒)→ 分段下标;不在候选里时回落到 10 秒那档。 */
+internal fun seekStepIndex(sec: Int): Int = SEEK_STEP_SECONDS.indexOf(sec).takeIf { it >= 0 } ?: 1
+
+/** 手势灵敏度档位文案与倍率(音量 / 亮度每像素的换算系数)。 */
+internal val GESTURE_SENS_OPTIONS = listOf("低", "中", "高")
+internal val GESTURE_SENS_FACTORS = listOf(0.6f, 1f, 1.6f)
+
+/** 字幕字号档位文案与相对字号(PlayerView.subtitleView 的 fractionalTextSize)。 */
+internal val SUBTITLE_SCALE_OPTIONS = listOf("小", "中", "大")
+internal val SUBTITLE_SCALE_FRACTIONS = listOf(0.036f, 0.046f, 0.058f)
+
+/** 档位索引容错:越界统一回落到默认档(默认档再按范围夹紧)。 */
+internal fun clampSettingIndex(index: Int, size: Int, fallback: Int = 0): Int =
+    if (index in 0 until size) index else fallback.coerceIn(0, (size - 1).coerceAtLeast(0))
+
+/**
+ * 选集搜索:不区分大小写,命中文件路径或显示名都算;
+ * 返回**原列表下标**,保证点选后仍能 loadListIndex 到正确的一集。
+ */
+internal fun searchEpisodes(items: List<Pair<String, String>>, query: String): List<Int> {
+    val q = query.trim()
+    if (q.isEmpty()) return items.indices.toList()
+    return items.indices.filter { i ->
+        val (path, name) = items[i]
+        name.contains(q, ignoreCase = true) || path.contains(q, ignoreCase = true)
+    }
 }
 
 /**
@@ -184,8 +222,9 @@ internal fun ColumnScope.PlayerMoreSections(
             Triple(R.drawable.ic_player_pip, "画中画", PlayerMoreAction.PIP),
             Triple(R.drawable.ic_player_external, "外部播放器", PlayerMoreAction.EXTERNAL),
             Triple(R.drawable.ic_rotate, "锁定横屏", PlayerMoreAction.ROTATE),
+            Triple(R.drawable.ic_player_settings, "播放设置", PlayerMoreAction.SETTINGS),
         )
-        entries.chunked(3).forEach { row ->
+        entries.chunked(4).forEach { row ->
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -195,8 +234,8 @@ internal fun ColumnScope.PlayerMoreSections(
                 row.forEach { (icon, label, action) ->
                     MoreCell(icon, label) { onAction(action) }
                 }
-                // 每行固定三格,补齐空格让图标列对齐(当前 6 个入口正好两整行)
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                // 每行固定四格,补齐空格让图标列对齐(7 个入口 = 4 + 3)
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -348,6 +387,73 @@ fun PlayerOptionSheet(
         ) {
             options.forEachIndexed { i, label ->
                 OptionRow(label = label, selected = i == selected) { onPick(i) }
+            }
+        }
+    }
+}
+
+/**
+ * 选集搜索框:玻璃卡内(深色)与主题抽屉(浅色)共用一套样式,
+ * 命中即过滤列表,点 × 清空。空查询时行为与原来完全一致。
+ */
+@Composable
+private fun EpisodeSearchField(
+    query: String,
+    onQuery: (String) -> Unit,
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLinNasColors.current
+    val textColor = if (dark) TextStrong else colors.text
+    val hintColor = if (dark) TextDim else colors.textDim
+    val fill = if (dark) Color(0x1FFFFFFF) else colors.surfaceHigh
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 4.dp)
+            .height(40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(fill)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_search),
+            contentDescription = null,
+            tint = hintColor,
+            modifier = Modifier.size(16.dp),
+        )
+        Box(
+            Modifier
+                .weight(1f)
+                .padding(start = 8.dp),
+        ) {
+            if (query.isEmpty()) {
+                Text(text = "搜索选集", color = hintColor, fontSize = 13.sp, maxLines = 1)
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQuery,
+                singleLine = true,
+                textStyle = TextStyle(color = textColor, fontSize = 13.sp),
+                cursorBrush = SolidColor(colors.primary),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .clickable { onQuery("") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = "清空搜索",
+                    tint = hintColor,
+                    modifier = Modifier.size(14.dp),
+                )
             }
         }
     }
@@ -570,6 +676,87 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
  * 横屏右侧面板当前内容。面板外壳(玻璃底 / 宽度 / 滑入滑出)仍是 XML 的
  * [playerMorePanel] / [landEpisodePanel],这里只描述里面装什么。
  */
+/**
+ * 播放设置内容本体:快进步长 / 手势灵敏度 / 字幕字号三组分段,
+ * 竖屏玻璃卡与横屏右侧面板共用同一份,避免两处漂移。
+ */
+@Composable
+internal fun ColumnScope.PlayerSettingsSections(
+    seekStepSec: Int,
+    gestureSens: Int,
+    subtitleScale: Int,
+    onSeekStep: (Int) -> Unit,
+    onGestureSens: (Int) -> Unit,
+    onSubtitleScale: (Int) -> Unit,
+) {
+    SectionTitle("快进 / 快退时长")
+    SegmentRow(
+        options = seekStepOptions(),
+        selected = seekStepIndex(seekStepSec),
+        onSelect = onSeekStep,
+    )
+    SettingHint("横屏 −N/+N 按钮与快进快退提示都按这个步长")
+
+    SectionTitle("手势灵敏度")
+    SegmentRow(
+        options = GESTURE_SENS_OPTIONS,
+        selected = clampSettingIndex(gestureSens, GESTURE_SENS_OPTIONS.size, 1),
+        onSelect = onGestureSens,
+    )
+    SettingHint("视频区上下滑动调音量 / 亮度时的变化速度")
+
+    SectionTitle("字幕字号")
+    SegmentRow(
+        options = SUBTITLE_SCALE_OPTIONS,
+        selected = clampSettingIndex(subtitleScale, SUBTITLE_SCALE_OPTIONS.size, 1),
+        onSelect = onSubtitleScale,
+    )
+    SettingHint("对内嵌字幕与外部字幕轨都生效")
+}
+
+/** 设置项下面的一行灰色说明。 */
+@Composable
+private fun SettingHint(text: String) {
+    Text(
+        text = text,
+        color = TextDim,
+        fontSize = 12.sp,
+        modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp),
+    )
+}
+
+/** 竖屏播放设置卡片(与「更多」同一套玻璃外观)。 */
+@Composable
+fun PlayerSettingsSheet(
+    seekStepSec: Int,
+    gestureSens: Int,
+    subtitleScale: Int,
+    onSeekStep: (Int) -> Unit,
+    onGestureSens: (Int) -> Unit,
+    onSubtitleScale: (Int) -> Unit,
+    onClose: () -> Unit,
+    bottomInsetPx: Int = 0,
+    modifier: Modifier = Modifier,
+) {
+    PlayerSheetCard(bottomInsetPx, modifier) {
+        SheetHeader("播放设置", onClose)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+        ) {
+            PlayerSettingsSections(
+                seekStepSec = seekStepSec,
+                gestureSens = gestureSens,
+                subtitleScale = subtitleScale,
+                onSeekStep = onSeekStep,
+                onGestureSens = onGestureSens,
+                onSubtitleScale = onSubtitleScale,
+            )
+        }
+    }
+}
+
 sealed interface LandContent {
     /** 面板已收起(内容同时清空,下次打开重建)。 */
     object None : LandContent
@@ -579,6 +766,8 @@ sealed interface LandContent {
     data class Options(val title: String, val options: List<String>, val selected: Int) : LandContent
     /** 提示(播放失败):标题 + 说明 + 按钮文案。 */
     data class Message(val title: String, val message: String, val actions: List<String>) : LandContent
+    /** 播放设置:数值直接读 [PlayerUiState],点分段回写到控制器。 */
+    object Settings : LandContent
 }
 
 /** 横屏「更多 / 二级面板」的内容状态;控制器只写这里,Compose 负责渲染。 */
@@ -591,6 +780,9 @@ class LandSheetState {
         internal set
     /** 提示面板的按钮回调(索引)。 */
     var onAction by mutableStateOf<(Int) -> Unit>({})
+        internal set
+    /** 播放设置回调:(分组 0 步长 / 1 灵敏度 / 2 字幕, 分段下标)。 */
+    var onSetting by mutableStateOf<(Int, Int) -> Unit>({ _, _ -> })
         internal set
 
     fun showMore() {
@@ -605,6 +797,11 @@ class LandSheetState {
     fun showMessage(title: String, message: String, actions: List<String>, onAction: (Int) -> Unit) {
         this.onAction = onAction
         content = LandContent.Message(title, message, actions)
+    }
+
+    fun showSettings(onSetting: (Int, Int) -> Unit) {
+        this.onSetting = onSetting
+        content = LandContent.Settings
     }
 
     fun clear() {
@@ -646,6 +843,7 @@ fun PlayerLandSheet(
     onBackground: (Boolean) -> Unit,
     onLoop: (String) -> Unit,
     onMirror: (Boolean) -> Unit,
+    onSetting: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
@@ -684,6 +882,24 @@ fun PlayerLandSheet(
                     )
                 }
             }
+            is LandContent.Settings -> {
+                LandHeader("播放设置", onClose)
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 12.dp),
+                ) {
+                    PlayerSettingsSections(
+                        seekStepSec = ui.seekStepSec,
+                        gestureSens = ui.gestureSens,
+                        subtitleScale = ui.subtitleScale,
+                        onSeekStep = { onSetting(0, it) },
+                        onGestureSens = { onSetting(1, it) },
+                        onSubtitleScale = { onSetting(2, it) },
+                    )
+                }
+            }
         }
     }
 }
@@ -698,22 +914,34 @@ fun PlayerLandEpisodes(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    var query by remember { mutableStateOf("") }
+    val shown = remember(state.items, query) { searchEpisodes(state.items, query) }
     LaunchedEffect(state.items, state.selected) {
-        if (state.selected >= 0 && state.selected < state.items.size) {
+        if (query.isEmpty() && state.selected >= 0 && state.selected < state.items.size) {
             listState.scrollToItem(state.selected)
         }
     }
     Column(modifier.fillMaxSize()) {
         LandHeader(title, onClose)
+        EpisodeSearchField(query = query, onQuery = { query = it }, dark = true)
+        if (shown.isEmpty()) {
+            Text(
+                text = "没有匹配的选集",
+                color = TextDim,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+            )
+        }
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
-            itemsIndexed(state.items) { index, item ->
+            items(shown.size) { pos ->
+                val index = shown[pos]
                 PlayerEpisodeRow(
                     index = index,
-                    item = item,
+                    item = state.items[index],
                     selected = index == state.selected,
                     thumbUrlOf = thumbUrlOf,
                     onClick = { state.onPick(index) },
@@ -854,8 +1082,10 @@ fun PlayerEpisodesSheet(
     val inset = with(LocalDensity.current) { bottomInsetPx.toDp() }
     val screenH = LocalConfiguration.current.screenHeightDp.dp
     val listState = rememberLazyListState()
+    var query by remember { mutableStateOf("") }
+    val shown = remember(items, query) { searchEpisodes(items, query) }
     LaunchedEffect(items, selected) {
-        if (selected >= 0 && selected < items.size) listState.scrollToItem(selected)
+        if (query.isEmpty() && selected >= 0 && selected < items.size) listState.scrollToItem(selected)
     }
     Column(
         modifier
@@ -902,15 +1132,25 @@ fun PlayerEpisodesSheet(
                 )
             }
         }
+        EpisodeSearchField(query = query, onQuery = { query = it }, dark = false)
+        if (shown.isEmpty()) {
+            Text(
+                text = "没有匹配的选集",
+                color = colors.textDim,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(vertical = 18.dp),
+            )
+        }
         LazyColumn(
             state = listState,
-            modifier = Modifier.heightIn(max = screenH * 0.56f),
+            modifier = Modifier.heightIn(max = screenH * 0.52f),
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
-            itemsIndexed(items) { index, item ->
+            items(shown.size) { pos ->
+                val index = shown[pos]
                 PlayerEpisodeRow(
                     index = index,
-                    item = item,
+                    item = items[index],
                     selected = index == selected,
                     thumbUrlOf = thumbUrlOf,
                     onClick = { onPick(index) },
