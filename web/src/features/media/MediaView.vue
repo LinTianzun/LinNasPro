@@ -4,7 +4,6 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
-import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
@@ -19,7 +18,7 @@ import {
   type MediaType,
 } from '@/api/modules/media'
 import { info as fileInfo, rawDownloadUrl, thumbUrl, type InfoResult } from '@/api/modules/files'
-import { dupScan, dupStatus, type DupStatus } from '@/api/modules/storage'
+import { dupScan, dupStatus, overview, type DupStatus } from '@/api/modules/storage'
 import { useAppStore } from '@/stores/app'
 import { useTaskStore } from '@/stores/tasks'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
@@ -48,9 +47,17 @@ const VIEWS: { key: ViewMode; label: string }[] = [
 ]
 
 const type = ref<MediaType>('image')
+/** 三类媒体的总量(来自 /api/overview 的 kinds),只用于页头副标题。 */
+const counts = ref({ video: 0, image: 0, audio: 0 })
+const visibleViews = computed(() =>
+  type.value === 'image' ? VIEWS : VIEWS.filter((v) => v.key === 'folder' || v.key === 'grid'),
+)
+function visibilityRules() {
+  toast('Exclude 完全隐藏并跳过索引；MediaHide 仍索引、可在文件浏览与搜索访问，只是不出现在媒体库', 'ok')
+}
 const lib = ref('')
 const sort = ref<'taken' | 'name' | 'size'>('taken')
-const view = ref<ViewMode>('timeline')
+const view = ref<ViewMode>('folder')
 const year = ref('')
 const month = ref('')
 const minSizeMB = ref(0)
@@ -287,6 +294,12 @@ async function showInfo(h: IndexHit) {
 }
 
 onMounted(() => {
+  void overview()
+    .then((r) => {
+      counts.value = { video: r.kinds.video, image: r.kinds.image, audio: r.kinds.audio }
+    })
+    .catch(() => {})
+
   // 支持 /media?type=audio 这类深链(旧「音乐」入口重定向到这里,音乐长期并入媒体库)
   const q = route.query.type
   if (q === 'audio' || q === 'video' || q === 'image') type.value = q
@@ -357,6 +370,21 @@ const groups = computed<MediaGroup[]>(() => {
     items,
   }))
 })
+/** 原型里分组默认只铺一行、右侧给「展开全部」;这里首次出现某个分组时自动收起。 */
+const seenGroups = new Set<string>()
+watch(
+  groups,
+  (gs) => {
+    for (const g of gs) {
+      if (!seenGroups.has(g.key) && groupCollapsible(g)) {
+        seenGroups.add(g.key)
+        collapsed.value.add(g.key)
+      }
+    }
+  },
+  { immediate: true },
+)
+
 function toggleGroup(key: string) {
   // 用新 Set 赋值触发更新,避免原地修改 Set 在某些浏览器 / 版本下不刷新视图。
   const next = new Set(collapsed.value)
@@ -409,28 +437,52 @@ const sizeOptions = [
 
 <template>
   <div class="media">
-    <div class="media__head">
-      <div class="media__filters">
-        <LnChip v-for="t in TYPES" :key="t.key" :active="type === t.key" clickable @click="type = t.key">
-          {{ t.label }}
-        </LnChip>
-        <span class="media__divider" />
-        <LnChip
-          v-for="v in VIEWS"
-          v-show="type === 'image' || (v.key !== 'timeline' && v.key !== 'albums')"
+    <div class="med__head">
+      <div class="med__hd-main">
+        <div class="med__crumb">
+          <b>媒体</b>
+          <LnIcon name="chevron-right" :size="12" />
+          <b>媒体库</b>
+        </div>
+        <h1 class="med__h1">媒体库</h1>
+        <p class="med__sub">
+          视频 {{ counts.video }} · 图片 {{ counts.image }} · 音乐 {{ counts.audio }}　·　MediaHide 的内容不出现在媒体库，但仍可搜索
+        </p>
+      </div>
+      <div class="med__acts">
+        <LnBtn variant="ghost" size="sm" icon="shield" @click="visibilityRules">可见性规则</LnBtn>
+        <LnBtn variant="primary" size="sm" icon="plus" @click="router.push('/collections')">新建合集</LnBtn>
+      </div>
+    </div>
+
+    <div class="med__bar">
+      <div class="med__seg">
+        <button
+          v-for="t in TYPES"
+          :key="t.key"
+          type="button"
+          :class="{ on: type === t.key }"
+          @click="type = t.key"
+        >
+          {{ t.key === 'audio' ? '音乐' : t.label }}
+        </button>
+      </div>
+      <div class="med__seg">
+        <button
+          v-for="v in visibleViews"
           :key="v.key"
-          :active="view === v.key"
-          clickable
+          type="button"
+          :class="{ on: view === v.key }"
           @click="view = v.key"
         >
-          {{ v.label }}
-        </LnChip>
+          {{ v.key === 'grid' ? '全部' : v.label }}
+        </button>
       </div>
-      <div class="media__tools">
+      <div class="med__tools">
         <LnSelect v-model="lib" class="media__select" :options="libOptions" title="按存储库筛选" />
-        <LnSelect v-if="type === 'image' && view !== 'albums'" v-model="year" class="media__select" :options="yearOptions" title="按年份筛选" />
+        <LnSelect v-if="type === 'image' && view === 'albums'" v-model="year" class="media__select" :options="yearOptions" title="按年份筛选" />
         <LnSelect
-          v-if="type === 'image' && view !== 'albums' && year"
+          v-if="type === 'image' && view === 'albums' && year"
           v-model="month"
           class="media__select"
           :options="monthOptions"
@@ -539,15 +591,21 @@ const sizeOptions = [
       <div v-else ref="groupsWrap" class="media__groups">
         <div v-for="g in groups" :key="g.key" class="mgroup">
           <div class="mgroup__head">
+            <span class="mgroup__icon"><LnIcon name="folder" :size="14" /></span>
             <span class="mgroup__title">
               <span class="mgroup__name">{{ g.name }}</span>
-              <span class="mgroup__count">{{ g.items.length }}</span>
+              <span class="mgroup__count">{{ g.items.length }} 个{{ type === 'video' ? '视频' : type === 'image' ? '图片' : '音乐' }}</span>
             </span>
-            <button class="mgroup__open" type="button" title="在文件浏览中打开" @click="router.push({ path: '/browse', query: { lib: g.items[0].h.libId, path: g.key } })">
-              <LnIcon name="folder" :size="14" />
+            <button
+              v-if="groupCollapsible(g)"
+              class="mgroup__chip"
+              type="button"
+              @click="toggleGroup(g.key)"
+            >
+              {{ collapsed.has(g.key) ? '展开全部' : '收起' }}
             </button>
-            <button v-if="groupCollapsible(g)" class="mgroup__toggle" type="button" :title="collapsed.has(g.key) ? '展开' : '收起'" @click="toggleGroup(g.key)">
-              <LnIcon :name="collapsed.has(g.key) ? 'chevron-right' : 'chevron-down'" :size="16" />
+            <button class="mgroup__open" type="button" title="在文件浏览中打开" @click="router.push({ path: '/browse', query: { lib: g.items[0].h.libId, path: g.key } })">
+              <LnIcon name="chevron-right" :size="15" />
             </button>
           </div>
           <!-- 收起:保留一行文件预览,最后一格是展开按钮 -->
@@ -562,10 +620,6 @@ const sizeOptions = [
                 <span class="mcard__name" :title="it.h.name">{{ it.h.name }}</span>
               </div>
             </div>
-            <button class="mgroup__expand" type="button" @click="toggleGroup(g.key)">
-              <LnIcon name="chevron-down" :size="22" />
-              <span>展开全部 {{ g.items.length }}</span>
-            </button>
           </div>
           <div v-else class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
             <div v-for="it in g.items" :key="it.h.path" class="mcard" @click="openGroup(g, it.h.path)">
@@ -758,4 +812,81 @@ const sizeOptions = [
 .dup__vpath { font-size: var(--fs-xs); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dup__btn { flex: none; font-size: var(--fs-xs); padding: 4px 8px; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
 .dup__btn:hover { border-color: var(--l-primary); color: var(--l-primary); }
+
+/* ---------- 页头 + 分段控件(对齐 v9 原型 viewMedia) ---------- */
+.med__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--sp-3); }
+.med__crumb { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--l-text-dim); margin-bottom: 6px; }
+.med__crumb b { font-weight: 600; }
+.med__h1 { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
+.med__sub { margin-top: 4px; font-size: var(--fs-sm); color: var(--l-text-dim); }
+.med__acts { display: flex; gap: var(--sp-2); flex: none; }
+.med__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.med__seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--l-surface-high); }
+.med__seg button {
+  height: calc(var(--touch-target) - 12px);
+  padding: 0 14px;
+  border-radius: calc(var(--radius-md) - 4px);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.med__seg button:hover { color: var(--l-text); }
+.med__seg button.on {
+  background: var(--l-surface);
+  color: var(--l-text);
+  font-weight: 600;
+  box-shadow: var(--card-shadow);
+}
+.med__tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-left: auto; }
+
+/* ---------- 文件夹分组的行(对齐 .mrow) ---------- */
+.media__groups { display: flex; flex-direction: column; gap: var(--sp-5); }
+.mgroup__head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.mgroup__icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--l-primary);
+  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+}
+.mgroup__title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.mgroup__name { font-size: var(--fs-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mgroup__count { font-size: var(--fs-xs); color: var(--l-text-dim); font-weight: 400; }
+.mgroup__chip {
+  margin-left: auto;
+  height: calc(var(--touch-target) - 16px);
+  padding: 0 10px;
+  border-radius: var(--radius-pill, 999px);
+  border: var(--stroke) solid var(--l-outline);
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+}
+.mgroup__chip:hover { color: var(--l-primary); border-color: var(--l-primary); }
+.mgroup__open {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+}
+.mgroup__open:hover { background: var(--l-surface-high); color: var(--l-text); }
+
+/* ---------- 海报卡(对齐 .poster) ---------- */
+.media__grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3); }
+.mcard { border-radius: 12px; transition: transform 0.16s var(--ease), box-shadow 0.16s var(--ease), border-color var(--dur-fast) var(--ease); }
+.mcard:hover {
+  transform: translateY(-2px);
+  border-color: var(--l-outline);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--l-ink) 16%, transparent);
+}
+.mcard__thumb { aspect-ratio: 16 / 10; }
+.mcard__label { padding: 9px 11px 11px; gap: 1px; }
+.mcard__name { font-size: var(--fs-caption); font-weight: 600; }
+.mcard__meta { font-size: 10.5px; }
+.media__row { gap: var(--sp-3); }
 </style>
