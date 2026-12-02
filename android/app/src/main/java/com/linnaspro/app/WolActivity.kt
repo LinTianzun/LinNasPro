@@ -32,6 +32,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -225,8 +226,8 @@ private fun HostRow(h: WolHost, lin: LinNasColors, onClick: () -> Unit, onLongCl
 
 @Composable
 private fun AddHostDialog(onToast: (String) -> Unit, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    var name by mutableStateOf("")
-    var mac by mutableStateOf("")
+    var name by remember { mutableStateOf("") }
+    var mac by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("添加唤醒主机") },

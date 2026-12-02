@@ -493,6 +493,12 @@ class ImageActivity : AppCompatActivity() {
             if (zoom <= 1.02f) post { resetToFit() }
         }
 
+        // 无障碍:自定义触摸处理需同时提供 performClick,让 TalkBack 的「点击」动作生效。
+        override fun performClick(): Boolean {
+            super.performClick()
+            return true
+        }
+
         override fun onTouchEvent(event: MotionEvent): Boolean {
             scaleDetector.onTouchEvent(event)
             gestureDetector.onTouchEvent(event)

@@ -1,3 +1,8 @@
+// media3 的 @UnstableApi 是 Java 的 @RequiresOptIn:编译期由下面的 @file:OptIn 约束,
+// 而 lint 的 UnsafeOptInUsageError 只认 Java 注解,故在同一文件显式抑制,避免 50 条假错误。
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+@file:Suppress("UnsafeOptInUsageError")
+
 package com.linnaspro.app
 
 import android.annotation.SuppressLint
@@ -340,8 +345,11 @@ class PlayerController(private val host: PlayerHost) {
 
         // 视图装配(C1b 阶段5b):PlayerView 从最小 XML inflate(surface_type 只有 XML 属性),
         // 其余 UI 全由 Compose 渲染,activity_player.xml 已删除。
-        view = android.view.LayoutInflater.from(context)
+        // 传 null 作 root:该 PlayerView 由 AndroidView 挂载,不能提前挂到别的父容器上。
+        @Suppress("InflateParams")
+        val surface = android.view.LayoutInflater.from(context)
             .inflate(R.layout.view_player_surface, null, false) as PlayerView
+        view = surface
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         actions = buildActions()
         (activity as? ComponentActivity)?.setContent {
@@ -1357,8 +1365,13 @@ class PlayerController(private val host: PlayerHost) {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
-    /** 按真实视频宽高比构建 PiP 参数(夹紧到系统允许区间),SDK31+ 开启自动进入与无缝缩放。 */
-    private fun pipParams(): PictureInPictureParams {
+    /**
+     * 按真实视频宽高比构建 PiP 参数(夹紧到系统允许区间),SDK31+ 开启自动进入与无缝缩放。
+     * API 26 以下没有 PictureInPictureParams.Builder,lint 看不到 `supportsPip()` 里的版本判断,
+     * 所以在入口处再显式守一次(同时让调用点必须处理 null)。
+     */
+    private fun pipParams(): PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
         val b = PictureInPictureParams.Builder()
         runCatching {
             val vf = player?.videoFormat
@@ -1389,8 +1402,12 @@ class PlayerController(private val host: PlayerHost) {
             try { activity.finish() } catch (_: Exception) { }
             return
         }
+        val params = pipParams() ?: run {
+            host.toast("当前设备不支持画中画")
+            return
+        }
         try {
-            host.enterPip(pipParams())
+            host.enterPip(params)
         } catch (_: Exception) {
             host.toast("当前场景无法进入画中画")
         }
@@ -1558,7 +1575,7 @@ class PlayerController(private val host: PlayerHost) {
         val p = player ?: return
         if (supportsPip() && p.isPlaying && p.playbackState != Player.STATE_ENDED) {
             shouldRestorePlay = false
-            try { host.enterPip(pipParams()) } catch (_: Exception) { }
+            pipParams()?.let { params -> try { host.enterPip(params) } catch (_: Exception) { } }
         }
     }
 

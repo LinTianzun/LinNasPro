@@ -27,7 +27,10 @@
     <!-- 应用内下载更新包后拉起系统安装器(Android 8.0+ 必须声明,否则安装器不响应) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <application
+        <!-- 相机仅用于扫码连接(可选硬件):声明 required=false,避免平板/ChromeOS 被商店过滤。 -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+<application
         android:name=".LinNasProApp"
         android:label="LinNasPro"
         android:icon="@drawable/ic_launcher_vec"

@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -235,8 +236,8 @@ private fun SessionRow(s: SessionInfo, lin: LinNasColors, onClick: () -> Unit) {
 
 @Composable
 private fun ChangePasswordDialog(onToast: (String) -> Unit, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    var old by mutableStateOf("")
-    var new by mutableStateOf("")
+    var old by remember { mutableStateOf("") }
+    var new by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("修改我的密码") },

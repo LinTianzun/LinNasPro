@@ -179,7 +179,7 @@ object ScreenUi {
             } else {
                 setBackgroundResource(R.drawable.bg_card)
             }
-            foreground = ctx.getDrawable(R.drawable.bg_ripple)
+            foreground = androidx.appcompat.content.res.AppCompatResources.getDrawable(ctx, R.drawable.bg_ripple)
             setPadding(
                 dim(ctx, R.dimen.card_padding),
                 dim(ctx, R.dimen.space_3),
@@ -817,7 +817,7 @@ class Sheet(private val ctx: Context, title: String, subtitle: String? = null) {
             } else {
                 setBackgroundResource(R.drawable.bg_sheet_row)
             }
-            foreground = ctx.getDrawable(R.drawable.bg_ripple)
+            foreground = androidx.appcompat.content.res.AppCompatResources.getDrawable(ctx, R.drawable.bg_ripple)
             setPadding(dp(12), dp(8), dp(12), dp(8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,

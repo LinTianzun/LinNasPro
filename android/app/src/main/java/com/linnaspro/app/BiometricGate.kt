@@ -1,5 +1,6 @@
 package com.linnaspro.app
 
+import androidx.annotation.RequiresApi
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
@@ -60,11 +61,9 @@ object BiometricGate {
     fun canUse(ctx: Context): Boolean = fingerprintEnrolled(ctx)
 
     private fun fingerprintEnrolled(ctx: Context): Boolean = try {
-        if (Build.VERSION.SDK_INT < 23) false
-        else {
-            val fm = ctx.getSystemService(FingerprintManager::class.java) ?: return false
-            fm.isHardwareDetected && fm.hasEnrolledFingerprints()
-        }
+        // minSdk 24:API 23 的版本判断已无意义。
+        val fm = ctx.getSystemService(FingerprintManager::class.java) ?: return false
+        fm.isHardwareDetected && fm.hasEnrolledFingerprints()
     } catch (_: Exception) {
         false
     }
@@ -111,6 +110,7 @@ object BiometricGate {
     }
 
     /** API 28+:平台 android.hardware.biometrics.BiometricPrompt。 */
+    @RequiresApi(android.os.Build.VERSION_CODES.P)
     private fun authenticatePlatform(
         activity: FragmentActivity,
         title: String,
@@ -118,6 +118,10 @@ object BiometricGate {
         onSuccess: () -> Unit,
         onFail: (String) -> Unit,
     ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            onFail("生物识别不可用:系统版本过低")
+            return
+        }
         try {
             val executor = ContextCompat.getMainExecutor(activity)
             val prompt = BiometricPrompt.Builder(activity)

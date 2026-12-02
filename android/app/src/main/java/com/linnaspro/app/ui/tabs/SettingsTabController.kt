@@ -68,6 +68,7 @@ import com.linnaspro.app.fsDirs
 import com.linnaspro.app.logout
 import com.linnaspro.app.settingsInfo
 import com.linnaspro.app.updateToken
+import java.util.Locale
 
 /**
  * Phase A3b:设置 Tab 的视图绑定、渲染与交互。
@@ -789,7 +790,7 @@ class SettingsTabController(
 fun fmtGB(mb: Long): String {
     if (mb <= 0) return "0 GB"
     val tb = mb / 1024.0 / 1024.0
-    return if (tb >= 1) String.format("%.1f TB", tb) else String.format("%.0f GB", mb / 1024.0)
+    return if (tb >= 1) String.format(Locale.US, "%.1f TB", tb) else String.format(Locale.US, "%.0f GB", mb / 1024.0)
 }
 
 /** 便捷:在 Activity 上 findViewById,避免 controller 里到处强转。 */

@@ -74,6 +74,7 @@ import com.linnaspro.app.searchContent
 import com.linnaspro.app.streamUrl
 import com.linnaspro.app.thumbUrl
 import com.linnaspro.app.zipUrl
+import java.util.Locale
 
 /**
  * Phase A3b:文件 Tab 的视图绑定、数据加载与全部交互。
@@ -586,7 +587,7 @@ class FileTabController(
                 sheet.section("媒体")
                 if (info.width > 0 && info.height > 0) sheet.keyValue("分辨率", "${info.width}×${info.height}")
                 if (info.duration > 0) sheet.keyValue("时长", fmtDuration(info.duration.toLong()))
-                if (info.fps > 0) sheet.keyValue("帧率", String.format("%.2f", info.fps) + " fps")
+                if (info.fps > 0) sheet.keyValue("帧率", String.format(Locale.US, "%.2f", info.fps) + " fps")
                 if (info.bitRate > 0) sheet.keyValue("码率", "${info.bitRate / 1000} kbps")
                 if (info.videoCodec.isNotBlank()) sheet.keyValue("视频编码", info.videoCodec)
                 if (info.audioCodec.isNotBlank()) sheet.keyValue("音频编码", info.audioCodec)
@@ -600,7 +601,7 @@ class FileTabController(
         val h = sec / 3600
         val m = (sec % 3600) / 60
         val s = sec % 60
-        return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%d:%02d", m, s)
+        return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
     }
 
     private fun openFile(e: Entry) {
@@ -712,7 +713,7 @@ class FileTabController(
         val h = total / 3600
         val m = (total % 3600) / 60
         val s = total % 60
-        return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
+        return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%02d:%02d", m, s)
     }
 
     /** 内容搜索:在服务端已索引的文本文件正文里搜关键词(需服务端内容索引开启)。 */
@@ -1335,8 +1336,8 @@ class FileTabController(
         diskInfo.text = text
     }
 
-    private fun fmtGB(mb: Long): String = if (mb >= 1024) String.format("%.1f TB", mb / 1024f / 1024f)
-    else String.format("%.1f GB", mb / 1024f)
+    private fun fmtGB(mb: Long): String = if (mb >= 1024) String.format(Locale.US, "%.1f TB", mb / 1024f / 1024f)
+    else String.format(Locale.US, "%.1f GB", mb / 1024f)
 
     // ---------- 小工具 ----------
 

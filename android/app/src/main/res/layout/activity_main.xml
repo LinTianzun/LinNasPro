@@ -84,7 +84,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:padding="8dp"
                 android:src="@drawable/ic_refresh"
-                android:tint="?attr/lTextDim"
+                app:tint="?attr/lTextDim"
                 android:contentDescription="刷新" />
 
             <ImageButton
@@ -94,7 +94,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:padding="10dp"
                 android:src="@drawable/ic_more"
-                android:tint="?attr/lTextDim"
+                app:tint="?attr/lTextDim"
                 android:contentDescription="更多" />
         </LinearLayout>
 
@@ -265,7 +265,7 @@
                             android:layout_height="@dimen/icon_lg"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_image"
-                            android:tint="?attr/lPrimary"
+                            app:tint="?attr/lPrimary"
                             android:contentDescription="@null"
                             android:importantForAccessibility="no" />
                     </FrameLayout>
@@ -475,7 +475,7 @@
                             android:layout_width="@dimen/icon_sm"
                             android:layout_height="@dimen/icon_sm"
                             android:src="@drawable/ic_upload"
-                            android:tint="?attr/lOutline"
+                            app:tint="?attr/lOutline"
                             android:contentDescription="@null"
                             android:importantForAccessibility="no" />
 
@@ -514,7 +514,7 @@
                             android:layout_width="@dimen/icon_sm"
                             android:layout_height="@dimen/icon_sm"
                             android:src="@drawable/ic_download"
-                            android:tint="?attr/lOutline"
+                            app:tint="?attr/lOutline"
                             android:contentDescription="@null"
                             android:importantForAccessibility="no" />
 
@@ -550,7 +550,7 @@
                             android:layout_height="20dp"
                             android:contentDescription="下载位置"
                             android:src="@drawable/ic_download"
-                            android:tint="?attr/lTextDim" />
+                            app:tint="?attr/lTextDim" />
 
                         <TextView
                             android:layout_width="0dp"
@@ -596,7 +596,7 @@
                             android:layout_width="@dimen/icon_sm"
                             android:layout_height="@dimen/icon_sm"
                             android:src="@drawable/ic_download"
-                            android:tint="?attr/lOutline"
+                            app:tint="?attr/lOutline"
                             android:contentDescription="@null"
                             android:importantForAccessibility="no" />
 
@@ -640,8 +640,8 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:background="?attr/selectableItemBackgroundBorderless"
-                        android:drawableStart="@drawable/ic_back"
-                        android:drawableTint="?attr/lPrimary"
+                        app:drawableStartCompat="@drawable/ic_back"
+                        app:drawableTint="?attr/lPrimary"
                         android:drawablePadding="4dp"
                         android:gravity="center_vertical"
                         android:paddingTop="6dp"

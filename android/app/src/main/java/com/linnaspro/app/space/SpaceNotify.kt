@@ -159,6 +159,13 @@ class SpaceNotifyWorker(appContext: Context, params: WorkerParameters) : Worker(
     private fun notify(ctx: Context, incoming: List<SpaceMessage>) {
         if (!canNotify(ctx)) return
         val latest = incoming.maxByOrNull { it.seq } ?: return
+        // 权限检查写在同一方法里:lint 的 MissingPermission 只看调用点可见的守卫。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "对话空间", NotificationManager.IMPORTANCE_LOW),

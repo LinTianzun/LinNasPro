@@ -152,7 +152,7 @@ class StorageActivity : ScreenScaffold() {
                     FileFormat.size(f.optLong("size")),
                 )
                 row.isClickable = true
-                row.foreground = getDrawable(R.drawable.bg_ripple)
+                row.foreground = androidx.appcompat.content.res.AppCompatResources.getDrawable(this, R.drawable.bg_ripple)
                 row.setOnClickListener { showPath(f) }
                 card.addView(row)
             }

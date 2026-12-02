@@ -277,8 +277,8 @@ fun PlayerMessageSheet(
     message: String,
     actions: List<Pair<String, () -> Unit>>,
     bottomInsetPx: Int = 0,
-    onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onClose: () -> Unit,
 ) {
     PlayerSheetCard(bottomInsetPx, modifier) {
         SheetHeader(title, onClose)
@@ -371,8 +371,8 @@ fun PlayerOptionSheet(
     selected: Int,
     bottomInsetPx: Int = 0,
     onPick: (Int) -> Unit,
-    onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onClose: () -> Unit,
 ) {
     PlayerSheetCard(bottomInsetPx, modifier) {
         SheetHeader(title, onClose)
@@ -734,9 +734,9 @@ fun PlayerSettingsSheet(
     onSeekStep: (Int) -> Unit,
     onGestureSens: (Int) -> Unit,
     onSubtitleScale: (Int) -> Unit,
+    modifier: Modifier = Modifier,
     onClose: () -> Unit,
     bottomInsetPx: Int = 0,
-    modifier: Modifier = Modifier,
 ) {
     PlayerSheetCard(bottomInsetPx, modifier) {
         SheetHeader("播放设置", onClose)
@@ -910,8 +910,8 @@ fun PlayerLandEpisodes(
     state: LandEpisodesState,
     title: String,
     thumbUrlOf: (String) -> String,
-    onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onClose: () -> Unit,
 ) {
     val listState = rememberLazyListState()
     var query by remember { mutableStateOf("") }
@@ -1074,9 +1074,9 @@ fun PlayerEpisodesSheet(
     selected: Int,
     thumbUrlOf: (String) -> String,
     onPick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
     onClose: () -> Unit,
     bottomInsetPx: Int = 0,
-    modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
     val inset = with(LocalDensity.current) { bottomInsetPx.toDp() }

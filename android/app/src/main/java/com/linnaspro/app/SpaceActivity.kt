@@ -1,3 +1,8 @@
+// media3 的 @UnstableApi 是 Java 的 @RequiresOptIn:编译期由下面的 @file:OptIn 约束,
+// 而 lint 的 UnsafeOptInUsageError 只认 Java 注解,故在同一文件显式抑制,避免 50 条假错误。
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+@file:Suppress("UnsafeOptInUsageError")
+
 package com.linnaspro.app
 
 import android.content.ActivityNotFoundException
@@ -712,7 +717,7 @@ class SpaceActivity : AppCompatActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_sheet_row)
-            foreground = getDrawable(R.drawable.bg_ripple)
+            foreground = androidx.appcompat.content.res.AppCompatResources.getDrawable(getContext(), R.drawable.bg_ripple)
             setPadding(dp(12), dp(10), dp(12), dp(10))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,

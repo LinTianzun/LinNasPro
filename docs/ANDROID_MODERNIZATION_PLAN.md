@@ -170,6 +170,31 @@
 > 内含快进步长 / 手势灵敏度 / 字幕字号三组,持久化 `player_seek_step`、`player_gesture_sens`、`player_subtitle_scale`,横屏 −N/+N 与手势系数联动。
 > 竖屏 `PlayerSettingsSheet` 与横屏 `LandContent.Settings` 共用 `PlayerSettingsSections`,不产生双源。测试 202 例 0 失败。
 
+### C⑤ Android Lint 基线(2026-12-02,1.8.79)
+
+**起点**:`:app:lintDebug` 直接失败 —— 14 处 error(NewApi 12 / MissingPermission 1 /
+PermissionImpliesUnsupportedChromeOsHardware 1),另有 222 warning;因为 never 跑过 lint,历史欠账一次性暴露。
+
+**修掉的 error**:
+- `NewApi`(BiometricPrompt API 28、PiP API 26):`pipParams()` 改成「SDK < O 返回 null」并让两个调用点处理 null;
+  `PlayerActivity.enterPip` 与 `authenticatePlatform` 加显式版本守卫/`@RequiresApi`。
+- `MissingPermission`(POST_NOTIFICATIONS):把权限检查挪进 `notify()` 同一个方法,让 lint 能看见守卫。
+- `PermissionImpliesUnsupportedChromeOsHardware`:Manifest 补 `<uses-feature android:hardware.camera required="false">`。
+- `UnsafeOptInUsageError` ×50(media3 `@UnstableApi` 是 Java `@RequiresOptIn`):5 个文件加
+  `@file:OptIn(UnstableApi::class)`(编译期约束)+ `@file:Suppress("UnsafeOptInUsageError")`(lint 只认 Java 注解)。
+- `UseAppTint` ×14:布局里 `android:tint` → `app:tint`(`item_media_folder`/`item_server` 补 `xmlns:app`)。
+- `UnrememberedMutableState` ×4:两个 Compose 对话框的 `mutableStateOf` 加 `remember`(真 bug:重组时输入被清空)。
+
+**修掉的 warning(30 条)**:`DefaultLocale`(10,`String.format` 显式 `Locale.US`)、
+`UseCompatLoadingForDrawables`(8,改 `AppCompatResources.getDrawable`)、`ObsoleteSdkInt`(3,删 minSdk 已覆盖的判断)、
+`UseCompatTextViewDrawableXml`(2,`app:drawableStartCompat`/`app:drawableTint`)、`ManifestOrder`(1)、
+`InflateParams`(1,加说明性抑制)、`ClickableViewAccessibility`(1,`ZoomableImageView` 补 `performClick`)、
+`StaticFieldLeak`/`HardwareIds`(2,`Prefs` 持有 Application Context 与 ANDROID_ID 是有意为之,加说明性抑制)。
+
+**基线**:0 error / **192 warning**(原 222)。剩余以 i18n 为主(HardcodedText 73、SetTextI18n 28)与
+未用资源(UnusedResources 70);`Overdraw`/`ModifierParameter`/`UseCompoundDrawables`/`SelectedPhotoAccess`/
+`LockedOrientationActivity` 保留为设计性告警,后续做 i18n 专项时一并处理。
+
 ### C④ 页面数据访问收口(2026-12-02,1.8.78)
 
 **问题**:UI 层散着 45 处 `client.xxx()` 直调(文件页签 26、设置页签 11、媒体页签 5、主页面 6),

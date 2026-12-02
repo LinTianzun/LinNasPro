@@ -190,11 +190,8 @@ class TransferService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
-        else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
+        // minSdk 24:STOP_FOREGROUND_REMOVE 自 API 24 起可用,无需再分支。
+        stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
