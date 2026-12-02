@@ -345,6 +345,9 @@ class SettingsTabController(
         return false
     }
 
+    /** 供「我的」页调用:与设置页退出登录同一条路径。 */
+    fun logout() = doLogout()
+
     private fun doLogout() {
         val c = host.context
         host.launch {

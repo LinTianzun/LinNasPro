@@ -114,3 +114,10 @@ fun backupRowsOf(devices: List<Pair<String, String>>): List<HomeBackupRow> =
             hasFailure = s == "fail" || s == "error",
         )
     }
+
+/** MB → 展示文本(「1.23 TB」/「456 GB」/「78 MB」);仅供 UI,单位不翻译。 */
+fun sizeTextMB(mb: Double): String = when {
+    mb >= 1024.0 * 1024.0 -> String.format(java.util.Locale.US, "%.2f TB", mb / 1024.0 / 1024.0)
+    mb >= 1024.0 -> String.format(java.util.Locale.US, "%.1f GB", mb / 1024.0)
+    else -> String.format(java.util.Locale.US, "%.0f MB", mb)
+}

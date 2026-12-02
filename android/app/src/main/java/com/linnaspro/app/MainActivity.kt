@@ -390,12 +390,52 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
     }
 
+    /** 「我的」页展示用的服务器/容量数据(由概览刷新时更新)。 */
+    private val meVersion = androidx.compose.runtime.mutableStateOf("")
+    private val meUsed = androidx.compose.runtime.mutableStateOf("")
+    private val meTotal = androidx.compose.runtime.mutableStateOf("")
+    private val meUsedPercent = androidx.compose.runtime.mutableStateOf(0)
+
+    /** 「我的」入口路由:只做导航,不改既有页面行为;未实现的入口明确提示。 */
+    private fun onMeItem(item: com.linnaspro.app.ui.me.MeItem) {
+        when (item) {
+            com.linnaspro.app.ui.me.MeItem.Space -> startActivity(Intent(this, SpaceActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Vault -> startActivity(Intent(this, VaultActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Shares -> startActivity(Intent(this, SharesActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.LibraryAdmin -> startActivity(Intent(this, LibraryAdminActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Storage -> startActivity(Intent(this, StorageActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Maintenance -> startActivity(Intent(this, MaintenanceActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Sessions -> startActivity(Intent(this, SessionsActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Devices -> startActivity(Intent(this, DevicesActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.VersionCheck -> startActivity(Intent(this, VersionCheckActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Alerts -> startActivity(Intent(this, AlertsActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Audit -> startActivity(Intent(this, AuditActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Users -> startActivity(Intent(this, UserAdminActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Theme, com.linnaspro.app.ui.me.MeItem.Language -> {
+                binding.pageSettings.visibility = android.view.View.VISIBLE
+                settingsTab.showSettingsPage(4)
+            }
+            com.linnaspro.app.ui.me.MeItem.BackupPrefs, com.linnaspro.app.ui.me.MeItem.DownloadDir -> {
+                binding.pageSettings.visibility = android.view.View.VISIBLE
+                settingsTab.showSettingsPage(2)
+            }
+            com.linnaspro.app.ui.me.MeItem.Password -> toast(getString(R.string.me_soon))
+            else -> toast(getString(R.string.me_soon))
+        }
+    }
+
     private fun setupV4Pages() {
         homeTab = HomeTabController(
             ctx = this,
             scope = lifecycleScope,
             repo = repo,
             onState = { homeState.value = it },
+            onOverview = { ov ->
+                meVersion.value = ov.version
+                meUsed.value = com.linnaspro.app.ui.home.sizeTextMB(ov.totalMB - ov.freeMB)
+                meTotal.value = com.linnaspro.app.ui.home.sizeTextMB(ov.totalMB)
+                meUsedPercent.value = ov.usedPercent
+            },
             onError = { toast(it) },
         )
         binding.pageHome.findViewById<androidx.compose.ui.platform.ComposeView>(R.id.home_compose)
@@ -411,7 +451,17 @@ class MainActivity : AppCompatActivity(), TabHost {
         binding.pageMe.findViewById<androidx.compose.ui.platform.ComposeView>(R.id.me_compose)
             .setContent {
                 com.linnaspro.app.compose.LinNasTheme {
-                    androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.me_placeholder))
+                    com.linnaspro.app.ui.me.MeScreen(
+                        userName = com.linnaspro.app.Prefs.get("user", ""),
+                        roleAdmin = Prefs.get("role", "user") == "admin",
+                        serverName = Prefs.get("server_name", ""),
+                        serverVersion = meVersion.value,
+                        usedText = meUsed.value,
+                        totalText = meTotal.value,
+                        usedPercent = meUsedPercent.value,
+                        onOpen = ::onMeItem,
+                        onLogout = { settingsTab.logout() },
+                    )
                 }
             }
     }
