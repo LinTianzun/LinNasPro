@@ -73,7 +73,7 @@ function pick(key: string) {
   <aside class="rail">
     <div class="rail__sec">
       <p class="rail__title">范围</p>
-      <button class="rail__item" :class="{ 'rail__item--on': isOn('all') }" type="button" @click="pick('all')">
+      <button class="rail__item" data-testid="scope-all" :class="{ 'rail__item--on': isOn('all') }" type="button" @click="pick('all')">
         <LnIcon name="drive" :size="15" />
         <span class="rail__nm">全部文件</span>
         <span v-if="fmtCount(c.all)" class="rail__count">{{ fmtCount(c.all) }}</span>
@@ -82,6 +82,7 @@ function pick(key: string) {
         v-for="l in enabledLibs"
         :key="l.id"
         class="rail__item rail__item--lib"
+        :data-testid="`scope-lib-${l.id}`"
         :class="{ 'rail__item--on': isOn(`lib:${l.id}`) }"
         type="button"
         :title="`${l.name} · ${l.path} · ${tb(l.totalMB - (l.freeMB || 0))}/${tb(l.totalMB)}`"
@@ -104,6 +105,7 @@ function pick(key: string) {
         v-for="k in KINDS"
         :key="k.key"
         class="rail__item rail__item--sub"
+        :data-testid="`scope-kind-${k.key}`"
         :class="{ 'rail__item--on': isOn(`type:${k.key}`) }"
         type="button"
         :title="`跨全部存储库的${k.label}（排除媒体库不可见）`"
@@ -118,19 +120,19 @@ function pick(key: string) {
     <div class="rail__divider" />
 
     <div class="rail__sec">
-      <button class="rail__item" :class="{ 'rail__item--on': isOn('favorites') }" type="button" @click="pick('favorites')">
+      <button class="rail__item" data-testid="scope-favorites" :class="{ 'rail__item--on': isOn('favorites') }" type="button" @click="pick('favorites')">
         <LnIcon name="star" :size="15" /><span class="rail__nm">我的收藏</span>
         <span v-if="fmtCount(c.favorites)" class="rail__count">{{ fmtCount(c.favorites) }}</span>
       </button>
-      <button class="rail__item" :class="{ 'rail__item--on': isOn('collections') }" type="button" @click="pick('collections')">
+      <button class="rail__item" data-testid="scope-collections" :class="{ 'rail__item--on': isOn('collections') }" type="button" @click="pick('collections')">
         <LnIcon name="film" :size="15" /><span class="rail__nm">我的合集</span>
         <span v-if="fmtCount(c.collections)" class="rail__count">{{ fmtCount(c.collections) }}</span>
       </button>
-      <button class="rail__item" :class="{ 'rail__item--on': isOn('shares') }" type="button" @click="pick('shares')">
+      <button class="rail__item" data-testid="scope-shares" :class="{ 'rail__item--on': isOn('shares') }" type="button" @click="pick('shares')">
         <LnIcon name="link" :size="15" /><span class="rail__nm">文件分享</span>
         <span v-if="fmtCount(c.shares)" class="rail__count">{{ fmtCount(c.shares) }}</span>
       </button>
-      <button class="rail__item" :class="{ 'rail__item--on': isOn('trash') }" type="button" @click="pick('trash')">
+      <button class="rail__item" data-testid="scope-trash" :class="{ 'rail__item--on': isOn('trash') }" type="button" @click="pick('trash')">
         <LnIcon name="trash" :size="15" /><span class="rail__nm">回收站</span>
         <span v-if="fmtCount(c.trash)" class="rail__count">{{ fmtCount(c.trash) }}</span>
       </button>

@@ -10,7 +10,7 @@ async function login(page: import('@playwright/test').Page) {
   await page.getByPlaceholder('输入密码').fill('admin')
   await page.getByRole('button', { name: '登 录' }).click()
   await expect(page).toHaveURL(/#\/overview/)
-  await page.getByRole('link', { name: '家庭影音' }).click()
+  await goBrowseLib1(page)
   await expect(page).toHaveURL(/#\/browse/)
 }
 
@@ -98,3 +98,9 @@ test.describe('统一任务中心', () => {
     await expect(page.locator('.tctask__stat--done').first()).toBeVisible({ timeout: 10_000 })
   })
 })
+
+/** 改版后侧栏不再直接挂库链接:用深链进入某库。 */
+async function goBrowseLib1(page: import('@playwright/test').Page) {
+  await page.goto('/#/browse?lib=lib1')
+  await expect(page.getByTestId('upload')).toBeVisible()
+}

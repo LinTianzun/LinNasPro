@@ -33,7 +33,7 @@ function onDrop(e: DragEvent, vpath: string) {
 </script>
 
 <template>
-  <nav class="crumbs" aria-label="路径">
+  <nav class="crumbs" data-testid="breadcrumb" aria-label="路径">
     <template v-for="(c, i) in crumbs" :key="c.vpath">
       <span v-if="i > 0" class="crumbs__sep"><LnIcon name="chevron-right" :size="14" /></span>
       <button

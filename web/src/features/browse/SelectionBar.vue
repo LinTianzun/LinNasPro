@@ -70,6 +70,7 @@ function onResize() {
   <div
     ref="bar"
     class="selbar"
+    data-testid="selbar"
     :class="{ 'selbar--pinned': pos }"
     :style="pos ? { left: `${pos.x}px`, top: `${pos.y}px`, bottom: 'auto', transform: 'none' } : undefined"
     @pointerdown="onDown"

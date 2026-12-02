@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 全局搜索:文件名(索引)+ 正文内容(命中片段高亮);范围与库可筛选。
-import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
@@ -30,6 +30,7 @@ const tasks = useTaskStore()
 const player = usePlayerStore()
 const viewer = useImageViewerStore()
 const router = useRouter()
+const route = useRoute()
 
 type Scope = 'name' | 'dir' | 'content' | 'all'
 const SCOPES: { key: Scope; label: string }[] = [
@@ -75,6 +76,8 @@ const shownContentTotal = computed(() => (pdfOnly.value ? filteredContentHits.va
 async function run() {
   const query = q.value.trim()
   if (!query || busy.value) return
+  // 查询串写进地址栏,方便刷新 / 分享 / 前进后退复现同一次搜索
+  if (route.query.q !== query) void router.replace({ query: { ...route.query, q: query } })
   busy.value = true
   error.value = ''
   done.value = false
@@ -209,6 +212,14 @@ function hitMeta(h: IndexHit): string {
 const empty = computed(
   () => done.value && !busy.value && filteredNameHits.value.length === 0 && filteredContentHits.value.length === 0,
 )
+onMounted(() => {
+  const initial = String(route.query.q ?? '').trim()
+  if (initial) {
+    q.value = initial
+    void run()
+  }
+})
+
 </script>
 
 <template>
@@ -219,6 +230,7 @@ const empty = computed(
       <input
         v-model="q"
         class="src-bar__in"
+        data-testid="search-input"
         placeholder="搜索文件名、文件夹或正文内容…"
         @keyup.enter="run"
       >
@@ -228,6 +240,7 @@ const empty = computed(
           v-for="sc in SCOPES"
           :key="sc.key"
           class="src-scope"
+          :data-testid="`search-scope-${sc.key}`"
           :class="{ 'src-scope--on': scope === sc.key }"
           type="button"
           @click="scope = sc.key"
@@ -235,7 +248,7 @@ const empty = computed(
           {{ sc.label }}
         </button>
       </div>
-      <LnBtn variant="primary" :loading="busy" class="src-bar__go" @click="run">搜索</LnBtn>
+      <LnBtn variant="primary" :loading="busy" class="src-bar__go" data-testid="search-submit" @click="run">搜索</LnBtn>
     </div>
 
     <div v-if="recent.length" class="search__recent">
@@ -285,11 +298,11 @@ const empty = computed(
 
     <div v-else class="src-cols" :class="{ 'src-cols--single': !(filteredNameHits.length && filteredContentHits.length) }">
       <!-- 文件名 / 文件夹命中 -->
-      <section v-if="filteredNameHits.length > 0" class="search__sec">
+      <section v-if="filteredNameHits.length > 0" class="search__sec" data-testid="search-section-files">
         <h2 class="search__sec-title">文件 <span class="search__sec-count">（{{ shownNameTotal }}）</span></h2>
         <!-- 列表 -->
         <div v-if="viewMode === 'list'" class="search__rows">
-          <div v-for="h in filteredNameHits" :key="h.path" class="srow" @click="openHit(h)">
+          <div v-for="h in filteredNameHits" :key="h.path" class="srow" data-testid="search-row" @click="openHit(h)">
             <span v-if="listThumb(h)" class="srow__thumb"><img :src="listThumb(h)" loading="lazy" alt="" @error="failThumb('l:' + h.path)"></span>
             <span v-else class="srow__ic"><LnIcon :name="fileIcon(h.name, isDirHit(h))" :size="17" /></span>
             <span class="srow__name" :title="h.path">

@@ -17,8 +17,8 @@ test.describe('保险箱', () => {
     await page.getByRole('link', { name: '隐私保险箱' }).click()
     await expect(page).toHaveURL(/#\/vault/)
 
-    // 未解锁状态 → 看到密码输入框(label="保险箱密码", placeholder="输入密码")
-    await expect(page.getByText('保险箱已上锁')).toBeVisible()
+    // 未解锁状态 → 锁屏卡片 + 口令输入框(aria-label="保险箱密码")
+    await expect(page.getByText('隐私保险箱').first()).toBeVisible()
     await expect(page.getByLabel('保险箱密码')).toBeVisible()
 
     // 输入密码并解锁

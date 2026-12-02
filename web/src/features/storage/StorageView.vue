@@ -1488,6 +1488,7 @@ onBeforeUnmount(() => {
           :key="t"
           type="button"
           class="stv__chip"
+          :data-testid="`storage-tab-${t}`"
           :class="{ on: tab === t }"
           @click="switchTab(t)"
         >
@@ -1515,7 +1516,7 @@ onBeforeUnmount(() => {
 
     <!-- 概览:存储库管理 -->
     <template v-if="tab === '概览'">
-      <section class="stv__hero">
+      <section class="stv__hero" data-testid="storage-hero">
         <!-- 3 张实时指标卡:环形仪表 + 明细行 -->
         <div class="stv__hero-cards">
           <!-- CPU -->
@@ -1618,7 +1619,7 @@ onBeforeUnmount(() => {
 
       <!-- hero 下方一行数据概览 -->
       <div v-if="libOverview" class="stv__stats">
-        <div class="stv__stat"><span>总容量</span><strong>{{ fmtSize(overviewStats.total) }}</strong></div>
+        <div class="stv__stat" data-testid="storage-stat"><span>总容量</span><strong>{{ fmtSize(overviewStats.total) }}</strong></div>
         <div class="stv__stat"><span>已用</span><strong>{{ fmtSize(overviewStats.used) }}</strong></div>
         <div class="stv__stat"><span>文件数</span><strong>{{ fmtInt(overviewStats.files) }}</strong></div>
         <div class="stv__stat"><span>可用</span><strong>{{ fmtSize(overviewStats.free) }}</strong></div>

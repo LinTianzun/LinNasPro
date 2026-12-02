@@ -49,9 +49,10 @@ test.describe('正常状态登录', () => {
     await expect(page.getByRole('link', { name: '总览' })).toBeVisible()
     await expect(page.getByRole('link', { name: '对话空间' })).toBeVisible()
     await expect(page.getByRole('link', { name: '隐私保险箱' })).toBeVisible()
-    // mock 返回 3 个库,分组标题和第一个库名应可见
-    await expect(page.getByText('存储库')).toBeVisible()
-    await expect(page.getByRole('link', { name: '家庭影音' })).toBeVisible()
+    // 改版后侧栏只有二级入口,库清单在「我的文件」左栏
+    await page.getByRole('link', { name: '我的文件' }).click()
+    await expect(page.getByText('全部文件').first()).toBeVisible()
+    await expect(page.getByTestId('scope-all')).toBeVisible()
   })
 })
 

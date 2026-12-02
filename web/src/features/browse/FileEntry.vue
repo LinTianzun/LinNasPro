@@ -63,6 +63,8 @@ function allowDrop(e: DragEvent) {
   <div
     v-if="mode === 'list'"
     class="fe"
+    data-testid="file-entry"
+    :data-vpath="vpath"
     :class="{ 'fe--selected': selected, 'fe--active': active, 'fe--cut': clipboardActive }"
     draggable="true"
     @dragstart="onDragStart"
@@ -70,7 +72,7 @@ function allowDrop(e: DragEvent) {
     @drop="onDrop"
     @click="emit('open', $event)"
   >
-    <button class="fe__check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
+    <button class="fe__check" data-testid="entry-check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
       <LnIcon :name="selected ? 'check-square' : 'square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
     </button>
     <span v-if="listThumb" class="fe__thumb">
@@ -83,7 +85,7 @@ function allowDrop(e: DragEvent) {
     <span v-if="hidden" class="fe__hide" title="不在媒体库展示"><LnIcon name="eye-off" :size="13" /></span>
     <span class="fe__meta">{{ sizeText }}</span>
     <span class="fe__meta fe__time">{{ timeText }}</span>
-    <button class="fe__more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
+    <button class="fe__more" data-testid="entry-more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
       <LnIcon name="more" :size="16" />
     </button>
   </div>
@@ -92,6 +94,8 @@ function allowDrop(e: DragEvent) {
   <div
     v-else
     class="feg"
+    data-testid="file-card"
+    :data-vpath="vpath"
     :class="[cardKindClass, { 'feg--selected': selected, 'feg--active': active, 'feg--cut': clipboardActive }]"
     draggable="true"
     @dragstart="onDragStart"
@@ -102,10 +106,10 @@ function allowDrop(e: DragEvent) {
     <div class="feg__thumb">
       <img v-if="thumb" :src="thumb" loading="lazy" alt="" @error="gridThumbFailed = true">
       <LnIcon v-else :name="fileIcon(entry.name, entry.isDir)" :size="34" />
-      <button class="feg__check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
+      <button class="feg__check" data-testid="entry-check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
         <LnIcon :name="selected ? 'check-square' : 'square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
       </button>
-      <button class="feg__more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
+      <button class="feg__more" data-testid="entry-more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
         <LnIcon name="more" :size="15" />
       </button>
       <span v-if="hidden" class="feg__hide" title="不在媒体库展示"><LnIcon name="eye-off" :size="12" /></span>

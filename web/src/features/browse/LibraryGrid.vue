@@ -31,6 +31,7 @@ function usedMB(l: LibInfo): number {
       v-for="l in libs"
       :key="l.id"
       class="libcard"
+      :data-testid="`lib-card-${l.id}`"
       :class="{ 'libcard--on': activeId === l.id, 'libcard--off': l.offline }"
       type="button"
       :title="`${l.name} · ${l.path} · 双击进入`"

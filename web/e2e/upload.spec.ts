@@ -17,7 +17,7 @@ test.describe('文件上传', () => {
     await expect(page).toHaveURL(/#\/overview/)
 
     // 导航到浏览页
-    await page.getByRole('link', { name: '家庭影音' }).click()
+    await goBrowseLib1(page)
     await expect(page).toHaveURL(/#\/browse/)
 
     // 工具栏上传按钮可见
@@ -30,7 +30,7 @@ test.describe('文件上传', () => {
     await page.getByPlaceholder('输入用户名').fill('admin')
     await page.getByPlaceholder('输入密码').fill('admin')
     await page.getByRole('button', { name: '登 录' }).click()
-    await page.getByRole('link', { name: '家庭影音' }).click()
+    await goBrowseLib1(page)
 
     // 构造一个真实的 File 对象(用 Buffer)塞进 hidden <input type="file">
     // Playwright 的 fileInput 选择器:BrowseView.vue 第 668 行
@@ -43,7 +43,7 @@ test.describe('文件上传', () => {
 
     // 统一任务中心应自动展开(upload.store.addFiles → 任务中心 panelOpen = true)
     await expect(page.locator('.tcpanel')).toBeVisible()
-    await expect(page.getByText('任务中心')).toBeVisible()
+    await expect(page.getByText('任务中心').first()).toBeVisible()
 
     // 等待任务完成:mock 全部返回成功,UploadEngine 应该快速跑完
     await expect(page.locator('.tctask')).toHaveCount(1, { timeout: 10_000 })
@@ -57,7 +57,7 @@ test.describe('文件上传', () => {
     await page.getByPlaceholder('输入用户名').fill('admin')
     await page.getByPlaceholder('输入密码').fill('admin')
     await page.getByRole('button', { name: '登 录' }).click()
-    await page.getByRole('link', { name: '家庭影音' }).click()
+    await goBrowseLib1(page)
 
     // 覆盖 init:返回 received=0 让 UploadEngine 进入 chunk 循环
     // 覆盖 chunk:延迟 300ms,给暂停按钮留出点击窗口
@@ -121,3 +121,9 @@ test.describe('文件上传', () => {
     await expect(page.locator('.tctask__stat--paused')).toBeVisible({ timeout: 10_000 })
   })
 })
+
+/** 改版后侧栏不再直接挂库链接:用深链进入某库。 */
+async function goBrowseLib1(page: import('@playwright/test').Page) {
+  await page.goto('/#/browse?lib=lib1')
+  await expect(page.getByTestId('upload')).toBeVisible()
+}

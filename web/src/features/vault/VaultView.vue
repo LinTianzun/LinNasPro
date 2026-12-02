@@ -658,6 +658,7 @@ useHotkeys(
             class="vl__input"
             :type="showPw ? 'text' : 'password'"
             placeholder="至少 4 位"
+            aria-label="设置口令"
             autocomplete="new-password"
             @keyup.enter="doSetup"
           >
@@ -670,6 +671,7 @@ useHotkeys(
             class="vl__input"
             :type="showPw ? 'text' : 'password'"
             placeholder="再输一次"
+            aria-label="确认口令"
             autocomplete="new-password"
             @keyup.enter="doSetup"
           >
@@ -698,6 +700,7 @@ useHotkeys(
             class="vl__input"
             :type="showPw ? 'text' : 'password'"
             placeholder="输入保险箱口令"
+            aria-label="保险箱密码"
             autocomplete="current-password"
             @keyup.enter="doUnlock"
           >

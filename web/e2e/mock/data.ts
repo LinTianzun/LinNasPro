@@ -1,0 +1,141 @@
+// 浏览 / 搜索 / 存储三条 E2E 需要的业务数据端点。
+// 与 mock/server.ts 的分工：server.ts 管鉴权、任务、上传、保险箱；
+// 这里补「概览 + 索引 + 搜索 + 存储分析」等页面数据。
+// 用法（必须在 setupMock 之后调用，last registered wins）：
+//   await setupMock(page, { scenario: 'normal-user' })
+//   await setupDataMock(page)
+import { type Page } from '@playwright/test'
+
+const now = 1735689600
+
+/** 存储库概览：与 web/src/api/modules/storage.ts 的 OverviewResp 对齐。 */
+export const OVERVIEW = {
+  libs: [
+    {
+      id: 'lib1',
+      name: '家庭影音',
+      path: 'D:\\Media\\Movies',
+      enabled: true,
+      media: true,
+      music: false,
+      readOnly: false,
+      offline: false,
+      totalMB: 1_048_576,
+      freeMB: 524_288,
+      files: 3,
+      bytes: 566_231_040,
+    },
+    {
+      id: 'lib2',
+      name: '照片归档',
+      path: 'D:\\Media\\Photos',
+      enabled: true,
+      media: true,
+      music: false,
+      readOnly: false,
+      offline: true,
+      totalMB: 524_288,
+      freeMB: 262_144,
+      files: 0,
+      bytes: 0,
+    },
+  ],
+  totals: { totalMB: 1_572_864, freeMB: 786_432, files: 3, bytes: 566_231_040, usedPct: 50 },
+  kinds: { video: 1, image: 1, audio: 0, other: 1, dir: 1 },
+  index: { fileCount: 3, lastScan: now, scanning: false },
+  trash: { count: 2, bytes: 4096 },
+  shares: { count: 1 },
+  devices: { count: 1 },
+  recent: [{ time: now, user: 'admin', action: '上传', target: '/lib1/2024年春节.mp4', status: 200 }],
+  alerts: [],
+  system: {
+    uptimeSec: 3600,
+    cpuPct: 12,
+    memPct: 34,
+    goroutine: 20,
+    numCpu: 8,
+    gc: 3,
+    heapMB: 20,
+    sysMB: 40,
+    nextGC: 60,
+    procCount: 1,
+  },
+}
+
+/** 文件浏览：/api/ls 的三条固定条目（与 server.ts 保持一致，便于断言）。 */
+export const LS_ENTRIES = [
+  { name: '2024年春节.mp4', size: 1_258_291_200, isDir: false, vpath: '/lib1/2024年春节.mp4', mtime: now },
+  { name: '家庭照片', size: 0, isDir: true, vpath: '/lib1/家庭照片', mtime: now },
+  { name: '个人文档.txt', size: 2048, isDir: false, vpath: '/lib1/个人文档.txt', mtime: now },
+]
+
+/** 搜索命中：文件名搜索结果。 */
+export const SEARCH_HITS = [
+  { libId: 'lib1', path: '/lib1/2024年春节.mp4', name: '2024年春节.mp4', size: 1_258_291_200, modTime: now, kind: 'video' },
+  { libId: 'lib1', path: '/lib1/个人文档.txt', name: '个人文档.txt', size: 2048, modTime: now, kind: 'other' },
+]
+
+/** 搜索命中：正文搜索结果。 */
+export const CONTENT_HITS = {
+  hits: [
+    {
+      libId: 'lib1',
+      path: '/lib1/个人文档.txt',
+      name: '个人文档.txt',
+      size: 2048,
+      modTime: now,
+      snippets: [{ text: '这里是正文里命中的一行内容', line: 3 }],
+    },
+  ],
+  total: 1,
+  truncated: false,
+}
+
+async function mockJson(page: Page, path: string, body: unknown) {
+  await page.route(`**${path}`, async (route) => {
+    const url = route.request().url()
+    try {
+      if (!new URL(url).pathname.startsWith('/api/')) {
+        await route.continue()
+        return
+      }
+    } catch {
+      await route.continue()
+      return
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+  })
+}
+
+/** 注册浏览 / 搜索 / 存储页面需要的数据端点。 */
+export async function setupDataMock(page: Page): Promise<void> {
+  await mockJson(page, '/api/overview', OVERVIEW)
+  await mockJson(page, '/api/ls*', {
+    lib: { id: 'lib1', name: '家庭影音', path: 'D:\\Media\\Movies', readOnly: false },
+    path: '/lib1',
+    exists: true,
+    entries: LS_ENTRIES.map(({ vpath: _v, ...rest }) => rest),
+  })
+  await mockJson(page, '/api/index/status', { index: { scanning: false, lastScan: now, fileCount: 3, stats: { video: 1, image: 1, other: 1 } } })
+  await mockJson(page, '/api/files/by-kind*', { items: [], total: 0 })
+  await mockJson(page, '/api/favorites', [{ vpath: '/lib1/个人文档.txt', name: '个人文档.txt', isDir: false, addedAt: now }])
+  await mockJson(page, '/api/collections', { items: [{ id: 'c1', name: '春节合集', count: 2 }] })
+  await mockJson(page, '/api/shares', [{ name: '家庭照片分享', path: '/lib1/家庭照片', visits: 3, expired: false }])
+  await mockJson(page, '/api/trash*', { items: [], total: 0 })
+  await mockJson(page, '/api/search?*', SEARCH_HITS)
+  await mockJson(page, '/api/search/content*', CONTENT_HITS)
+  await mockJson(page, '/api/storage/summary', { libs: OVERVIEW.libs, totals: OVERVIEW.totals })
+  await mockJson(page, '/api/storage/breakdown*', { video: 1, image: 1, audio: 0, other: 1, dir: 1 })
+  await mockJson(page, '/api/storage/large*', { items: [], total: 0 })
+  await mockJson(page, '/api/storage/duplicates', { groups: [], scannedFiles: 0 })
+  await mockJson(page, '/api/index/refresh', { ok: true })
+  await mockJson(page, '/api/app/version', { name: 'LinNasPro', version: '1.18.8', androidVersion: '1.8.92' })
+  await mockJson(page, '/api/alerts*', { items: [] })
+  await mockJson(page, '/api/playback/recent*', { items: [] })
+  await mockJson(page, '/api/backup/devices*', { devices: [] })
+  await mockJson(page, '/api/organize/rules', [])
+  await mockJson(page, '/api/organize/status', { running: false })
+  await mockJson(page, '/api/organize/jobs', [])
+  await mockJson(page, '/api/devices', [])
+  await mockJson(page, '/api/audit*', { items: [], total: 0 })
+}

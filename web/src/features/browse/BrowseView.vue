@@ -1104,8 +1104,8 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         <p class="browse__sub">{{ headSub }}</p>
       </div>
       <div v-if="canPageWrite" class="browse__acts">
-        <LnBtn variant="tonal" size="sm" icon="folder-plus" :disabled="creating" @click="openMkdir">新建文件夹</LnBtn>
-        <LnBtn variant="primary" size="sm" icon="upload" :disabled="uploading" @click="pickFiles">{{ uploading ? '上传中…' : '上传' }}</LnBtn>
+        <LnBtn variant="tonal" size="sm" icon="folder-plus" data-testid="new-folder" :disabled="creating" @click="openMkdir">新建文件夹</LnBtn>
+        <LnBtn variant="primary" size="sm" icon="upload" data-testid="upload" :disabled="uploading" @click="pickFiles">{{ uploading ? '上传中…' : '上传' }}</LnBtn>
       </div>
       <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
     </header>
@@ -1182,7 +1182,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             </button>
           </div>
 
-          <label class="browse__selectall" :title="allSelected ? '取消全选' : '全选(Ctrl+A)'">
+          <label class="browse__selectall" data-testid="select-all" :title="allSelected ? '取消全选' : '全选(Ctrl+A)'">
             <input ref="selectAllRef" type="checkbox" :checked="allSelected" :disabled="store.viewEntries.length === 0" @change="store.toggleSelectAll()">
             <span>全选</span>
           </label>
@@ -1284,7 +1284,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         :title="store.typeFilter === 'all' ? '这里是空的' : '该类型下没有文件'"
         :hint="store.typeFilter === 'all' ? '把文件拖进页面即可上传' : '换个筛选类型试试'"
       >
-        <LnBtn v-if="!store.readonly" variant="primary" size="sm" icon="upload" @click="pickFiles">上传文件</LnBtn>
+        <LnBtn v-if="!store.readonly" variant="primary" size="sm" icon="upload" data-testid="upload-empty" @click="pickFiles">上传文件</LnBtn>
       </LnEmptyState>
 
       <template v-else>
@@ -1341,7 +1341,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         <p class="browse__stats">{{ contentStats }}</p>
       </div>
 
-      <aside v-if="!detailEntry && !detailLib && typeRow" class="bwdetail" aria-label="文件详情">
+      <aside v-if="!detailEntry && !detailLib && typeRow" class="bwdetail" data-testid="detail-type" aria-label="文件详情">
         <div class="bwdetail__hd">
           <span class="bwdetail__hd-t">详情</span>
           <button class="bwdetail__x" type="button" title="关闭" @click="typeRow = null">
@@ -1362,7 +1362,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         </div>
       </aside>
 
-      <aside v-if="detailEntry" class="bwdetail" aria-label="条目详情">
+      <aside v-if="detailEntry" class="bwdetail" data-testid="detail" aria-label="条目详情">
         <div class="bwdetail__hd">
           <span class="bwdetail__hd-t">详情</span>
           <button class="bwdetail__x" type="button" title="关闭" @click="detailEntry = null">
@@ -1420,7 +1420,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         </div>
       </aside>
 
-      <aside v-if="!detailEntry && !detailLib && !typeRow && !aggRow" class="bwdetail" aria-label="详情">
+      <aside v-if="!detailEntry && !detailLib && !typeRow && !aggRow" class="bwdetail" data-testid="detail-empty" aria-label="详情">
         <div class="bwdetail__hd">
           <span class="bwdetail__hd-t">详情</span>
         </div>
@@ -1433,7 +1433,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         </div>
       </aside>
 
-      <aside v-if="!detailEntry && detailLib" class="bwdetail" aria-label="存储库详情">
+      <aside v-if="!detailEntry && detailLib" class="bwdetail" data-testid="detail-lib" aria-label="存储库详情">
         <div class="bwdetail__hd">
           <span class="bwdetail__hd-t">详情</span>
           <button class="bwdetail__x" type="button" title="关闭" @click="detailLib = null">
@@ -1929,7 +1929,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .browse__strip-i + .browse__strip-i::before { content: '·'; margin-right: var(--sp-2); color: var(--l-text-dim); }
 .browse__strip-i b { color: var(--l-text); font-weight: 600; }
 .browse__strip-i small { font-size: 10px; }
-.browse__strip-note { margin-left: auto; font-size: var(--fs-xs); opacity: .8; }
+.browse__strip-note { margin-left: auto; font-size: var(--fs-xs); color: var(--l-text-dim); }
 .browse__wrap {
   display: grid;
   grid-template-columns: 190px minmax(0, 1fr) 280px;
