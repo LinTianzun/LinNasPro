@@ -13,6 +13,7 @@ import {
 } from '@/api/modules/system'
 import { withToken } from '@/api/client'
 import { toast } from '@/stores/toast'
+import LnPageHead from '@/components/ui/LnPageHead.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -125,10 +126,11 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
 
 <template>
   <div class="pair">
-    <header class="pair__head">
-      <h1 class="pair__h1">手机连接</h1>
-      <p class="pair__sub">同一 WiFi 下用 Android App 扫码配对，也可以手动输入地址。</p>
-    </header>
+    <LnPageHead
+      :crumb="[{ label: '设备与系统' }, { label: '手机连接' }]"
+      title="手机连接"
+      sub="同一 WiFi 下用 Android App 扫码配对,也可以手动输入地址;配对后手机可在 App 内直接上传与播放"
+    />
     <LnSpinner v-if="loading && !info" class="pair__loading" />
     <div v-else-if="info" class="pair__grid" :class="{ 'pair__grid--sub': auth.isAdmin }">
       <div class="pair__col">
@@ -225,8 +227,6 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
 
 <style scoped>
 .pair { display: flex; flex-direction: column; gap: var(--sp-4); }
-.pair__head { display: flex; flex-direction: column; gap: 4px; }
-.pair__h1 { font-size: var(--fs-xl); font-weight: 750; letter-spacing: -0.01em; }
 .pair__sub { font-size: var(--fs-sm); color: var(--l-text-dim); }
 .pair__loading { align-self: center; margin: var(--sp-8) 0; }
 .pair__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--sp-4); align-items: stretch; }

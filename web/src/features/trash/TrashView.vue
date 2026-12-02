@@ -8,6 +8,7 @@ import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
+import LnPageHead from '@/components/ui/LnPageHead.vue'
 import { trashEmpty, trashList, trashRestore, trashDelete, trashThumbUrl, type TrashItem } from '@/api/modules/trash'
 import { useAppStore } from '@/stores/app'
 import { toast } from '@/stores/toast'
@@ -95,13 +96,13 @@ const libOptions = computed(() => [
 </script>
 
 <template>
-  <div class="trash">
-    <div class="trash__head">
-      <div class="trash__info">
-        <span>{{ items.length }} 项 · {{ fmtSize(totalSize) }}</span>
-        <span class="trash__dim">回收站按设置的保留天数自动清理;彻底删除不可恢复</span>
-      </div>
-      <div class="trash__tools">
+  <div class="pg">
+    <LnPageHead
+      :crumb="[{ label: '存储', to: '/storage' }, { label: '回收站' }]"
+      title="回收站"
+      :sub="`${items.length} 项 · ${fmtSize(totalSize)}　·　按设置的保留天数自动清理,彻底删除不可恢复`"
+    >
+      <template #actions>
         <div class="trash__seg">
           <button class="trash__seg-btn" :class="{ 'trash__seg-btn--on': view === 'list' }" type="button" title="列表" @click="setView('list')"><LnIcon name="list" :size="15" /></button>
           <button class="trash__seg-btn" :class="{ 'trash__seg-btn--on': view === 'grid' }" type="button" title="网格" @click="setView('grid')"><LnIcon name="grid" :size="15" /></button>
@@ -109,10 +110,11 @@ const libOptions = computed(() => [
         <LnBtn variant="tonal" size="sm" icon="refresh" :loading="loading" @click="load">刷新</LnBtn>
         <LnSelect v-model="lib" class="trash__select" :options="libOptions" @change="load()" />
         <LnBtn variant="danger" size="sm" icon="trash" :disabled="items.length === 0" @click="confirmOpen = 'empty'; confirmItem = null">清空回收站</LnBtn>
-      </div>
-    </div>
+      </template>
+    </LnPageHead>
 
-    <LnSpinner v-if="loading" class="trash__loading" />
+    <div class="pgcard">
+    <div v-if="loading" class="pgcenter"><LnSpinner /></div>
     <LnEmptyState v-else-if="items.length === 0" icon="trash" title="回收站是空的" hint="删除的文件会先进入所在存储库的回收站" />
 
     <!-- 列表视图 -->
@@ -150,6 +152,7 @@ const libOptions = computed(() => [
         </div>
       </div>
     </div>
+    </div>
 
     <!-- 确认弹窗 -->
     <LnModal :model-value="confirmOpen !== ''" :title="confirmOpen === 'empty' ? '清空回收站' : '彻底删除'" width="400px" @update:model-value="confirmOpen = ''">
@@ -168,16 +171,11 @@ const libOptions = computed(() => [
 </template>
 
 <style scoped>
-.trash { display: flex; flex-direction: column; gap: var(--sp-3); }
-.trash__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
-.trash__info { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
-.trash__dim { font-size: var(--fs-caption); color: var(--l-text-dim); }
-.trash__tools { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .trash__seg { display: inline-flex; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; }
 .trash__seg-btn { width: 34px; height: 32px; display: inline-flex; align-items: center; justify-content: center; color: var(--l-text-dim); }
 .trash__seg-btn--on { background: var(--l-primary); color: var(--l-on-primary); }
 .trash__select { width: 132px; }
-.trash__loading { align-self: center; margin: var(--sp-8) 0; }
+
 
 /* 列表 */
 .trash__list { display: flex; flex-direction: column; gap: 2px; }

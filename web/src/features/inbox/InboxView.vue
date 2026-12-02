@@ -20,8 +20,11 @@ import {
   type InboxItem,
 } from '@/api/modules/inbox'
 import { toast } from '@/stores/toast'
+import { useAppStore } from '@/stores/app'
+import LnPageHead from '@/components/ui/LnPageHead.vue'
 import { fmtSize, fmtTime } from '@/lib/format'
 
+const app = useAppStore()
 const items = ref<InboxItem[]>([])
 const loading = ref(false)
 const selected = ref<Record<string, string[]>>({})
@@ -188,18 +191,39 @@ async function copyCreated() {
 }
 
 const totalPending = computed(() => items.value.reduce((a, it) => a + it.pending.length, 0))
+
+// 归档目标显示:把 /libX/... 里的库 id 换成库名(接口只回 lib id),否则界面上会出现 "lib3" 这种内部标识
+function targetLabel(it: { targetVpath?: string; targetName?: string }): string {
+  const vp = it.targetVpath || ''
+  const m = /^\/(lib\d+)(\/.*)?$/.exec(vp)
+  if (!m) return it.targetName || vp || '—'
+  const lib = app.enabledLibs.find((l) => l.id === m[1])
+  const name = lib?.name ?? m[1]
+  const rest = (m[2] || '').replace(/^\/+/, '')
+  return rest ? `${name} / ${rest}` : name
+}
 </script>
 
 <template>
-  <div class="inbox">
-    <div class="inbox__head">
-      <span class="inbox__dim">
-        共 {{ items.length }} 个收集箱 · {{ totalPending }} 个待审核文件
-      </span>
-      <LnBtn variant="primary" size="sm" icon="plus" @click="beginCreate">新建收集箱</LnBtn>
-    </div>
+  <div class="pg">
+    <LnPageHead
+      :crumb="[{ label: '安全' }, { label: '上传收集箱' }]"
+      title="上传收集箱"
+      sub="只能上传、不能浏览的收集链接;对方上传后由你审核,再归档到指定目录"
+    >
+      <template #meta>
+        <div class="inbox__stat">
+          <span>共 <b>{{ items.length }}</b> 个收集箱</span>
+          <span v-if="totalPending > 0" class="inbox__statpend">待审核 {{ totalPending }}</span>
+        </div>
+      </template>
+      <template #actions>
+        <LnBtn variant="primary" size="sm" icon="plus" @click="beginCreate">新建收集箱</LnBtn>
+      </template>
+    </LnPageHead>
 
-    <LnSpinner v-if="loading" class="inbox__loading" />
+    <div class="pgcard">
+    <div v-if="loading" class="pgcenter"><LnSpinner /></div>
     <LnEmptyState
       v-else-if="items.length === 0"
       icon="upload"
@@ -213,7 +237,7 @@ const totalPending = computed(() => items.value.reduce((a, it) => a + it.pending
           <span class="ibox__cover"><LnIcon name="upload" :size="20" /></span>
           <div class="ibox__titles">
             <strong>{{ it.name }}</strong>
-            <span :title="it.targetVpath">归档到 {{ it.targetName || it.targetVpath }}</span>
+            <span :title="it.targetVpath">归档到 {{ targetLabel(it) }}</span>
           </div>
           <LnChip :active="!isExpired(it)">{{ isExpired(it) ? '已过期' : '进行中' }}</LnChip>
           <LnBtn variant="tonal" size="sm" icon="copy" @click="copyLink(it)">复制链接</LnBtn>
@@ -300,14 +324,14 @@ const totalPending = computed(() => items.value.reduce((a, it) => a + it.pending
         </template>
       </template>
     </LnModal>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.inbox { display: flex; flex-direction: column; gap: var(--sp-3); }
-.inbox__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
-.inbox__dim { font-size: var(--fs-sm); color: var(--l-text-dim); }
-.inbox__loading { align-self: center; margin: var(--sp-8) 0; }
+.inbox__stat { display: flex; align-items: center; gap: var(--sp-3); margin-top: 8px; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.inbox__stat b { color: var(--l-text); font-size: var(--fs-sm); }
+.inbox__statpend { color: var(--l-amber); font-weight: 600; }
 .inbox__list { display: flex; flex-direction: column; gap: var(--sp-3); }
 
 .ibox {

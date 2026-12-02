@@ -17,6 +17,7 @@ import {
   type PhotoBackupDevice,
 } from '@/api/modules/backup'
 import { toast } from '@/stores/toast'
+import LnPageHead from '@/components/ui/LnPageHead.vue'
 import { useAuthStore } from '@/stores/auth'
 import { fmtTime } from '@/lib/format'
 import { deviceName, isAppUa, osOf } from '@/lib/deviceName'
@@ -170,7 +171,21 @@ async function clearAll() {
 </script>
 
 <template>
-  <div class="dv">
+  <div class="pg">
+    <LnPageHead
+      :crumb="[{ label: '设备与系统' }, { label: '设备' }]"
+      title="设备"
+      sub="登录过这台服务器的浏览器与 Android App;可查看最近活动、重命名或禁止某台设备继续访问"
+    >
+      <template #meta>
+        <div class="dv__statline">
+          <span>共 <b>{{ stats.total }}</b> 台</span>
+          <span class="dv__statline-ok">在线 {{ stats.online }}</span>
+          <span v-if="stats.blocked > 0" class="dv__statline-bad">已禁止 {{ stats.blocked }}</span>
+        </div>
+      </template>
+    </LnPageHead>
+
     <!-- 统计 -->
     <div class="dv__stats">
       <div class="dv__stat"><b>{{ stats.total }}</b><span>设备总数</span></div>
@@ -217,7 +232,8 @@ async function clearAll() {
       </div>
     </section>
 
-    <!-- 工具栏 -->
+    <!-- 工具栏 + 列表:收进一张卡片 -->
+    <div class="pgcard dv__panel">
     <div class="dv__tools">
       <div class="dv__search"><LnInput v-model="kw" placeholder="搜索名称 / IP / UA" /></div>
       <div class="dv__filters">
@@ -262,6 +278,8 @@ async function clearAll() {
       </div>
     </div>
 
+    </div>
+
     <LnModal v-model="renameOpen" title="设备名称" width="380px">
       <LnField label="自定义名称" hint="留空则恢复为客户端上报名 / UA 推导名">
         <LnInput v-model="renameText" placeholder="例如:客厅电视" auto-focus @enter="doRename" />
@@ -275,7 +293,12 @@ async function clearAll() {
 </template>
 
 <style scoped>
-.dv { display: flex; flex-direction: column; gap: var(--sp-3); }
+.dv__statline { display: flex; align-items: center; gap: var(--sp-3); margin-top: 8px; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.dv__statline b { color: var(--l-text); font-size: var(--fs-sm); }
+.dv__statline-ok { color: var(--l-success); font-weight: 600; }
+.dv__statline-bad { color: var(--l-danger); font-weight: 600; }
+.dv__panel { padding: 0; }
+.dv__tools { padding: var(--sp-3) var(--sp-4); border-bottom: var(--stroke) solid var(--l-outline); }
 .dv__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
 .dv__stat { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-md); background: var(--l-surface); border: var(--stroke) solid var(--l-outline); }
 .dv__stat b { font-size: var(--fs-xl); font-weight: 700; }

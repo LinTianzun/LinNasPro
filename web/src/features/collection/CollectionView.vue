@@ -18,6 +18,7 @@ import type { CollectionEntry } from '@/api/modules/collection'
 import type { IndexHit, MediaType } from '@/api/modules/media'
 import { fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { toast } from '@/stores/toast'
+import LnPageHead from '@/components/ui/LnPageHead.vue'
 
 const store = useCollectionStore()
 const route = useRoute()
@@ -167,12 +168,18 @@ function coverThumb(entries: CollectionEntry[] | null | undefined): string {
   <div class="coll">
     <!-- 列表视图 -->
     <template v-if="!activeId">
-      <div class="coll__head">
-        <h2 class="coll__title">合集</h2>
-        <LnBtn variant="primary" size="sm" @click="creating = true">
-          <LnIcon name="plus" :size="15" /> 新建合集
-        </LnBtn>
-      </div>
+      <LnPageHead
+        :crumb="[{ label: '内容', to: '/browse' }, { label: '合集' }]"
+        title="合集"
+        sub="把跨存储库的媒体归到一个专题里;在文件浏览里选中文件 / 文件夹,选「加入合集」即可创建"
+      >
+        <template #meta>
+          <div class="coll__stat">共 <b>{{ store.items.length }}</b> 个合集</div>
+        </template>
+        <template #actions>
+          <LnBtn variant="primary" size="sm" icon="plus" @click="creating = true">新建合集</LnBtn>
+        </template>
+      </LnPageHead>
 
       <LnEmptyState v-if="!store.loading && store.items.length === 0" icon="film" title="还没有合集" hint="在文件浏览里选中文件 / 文件夹,选择「加入合集」即可创建" />
       <LnSpinner v-else-if="store.loading && store.items.length === 0" class="coll__loading" />
@@ -275,7 +282,8 @@ function coverThumb(entries: CollectionEntry[] | null | undefined): string {
 
 <style scoped>
 .coll { display: flex; flex-direction: column; gap: var(--sp-3); }
-.coll__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+.coll__stat { margin-top: 8px; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.coll__stat b { color: var(--l-text); font-size: var(--fs-sm); }
 .coll__titlebar { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .coll__title { font-size: var(--fs-lg); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .coll__tools { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }

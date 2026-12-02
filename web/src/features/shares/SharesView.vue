@@ -10,6 +10,7 @@ import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
+import LnPageHead from '@/components/ui/LnPageHead.vue'
 import LibraryPickModal from '@/features/browse/LibraryPickModal.vue'
 import { sharesList, sharesCreate, sharesDelete, sharesDeleteBatch, type ShareItem } from '@/api/modules/shares'
 import { toast } from '@/stores/toast'
@@ -140,18 +141,28 @@ const statusOf = (s: ShareItem) => (s.disabled ? '已失效' : s.expired ? '已�
 </script>
 
 <template>
-  <div class="shares">
-    <div class="shares__head">
-      <span class="shares__dim">共 {{ items.length }} 个链接{{ expiredCount > 0 ? ` · ${expiredCount} 个已失效` : '' }}</span>
-      <div class="shares__tools">
+  <div class="pg">
+    <LnPageHead
+      :crumb="[{ label: '内容', to: '/browse' }, { label: '分享链接' }]"
+      title="分享链接"
+      sub="把文件或文件夹生成带密码 / 有效期 / 次数限制的链接,局域网内任何人可用浏览器打开;撤销后链接立即失效"
+    >
+      <template #meta>
+        <div class="shares__stat">
+          <span>共 <b>{{ items.length }}</b> 个链接</span>
+          <span v-if="expiredCount > 0" class="shares__statbad">已失效 {{ expiredCount }}</span>
+        </div>
+      </template>
+      <template #actions>
         <LnBtn v-if="checked.size > 0" variant="danger" size="sm" icon="trash" @click="revokeChecked">
           撤销选中({{ checked.size }})
         </LnBtn>
         <LnBtn variant="primary" size="sm" icon="link" @click="beginCreate">新建分享</LnBtn>
-      </div>
-    </div>
+      </template>
+    </LnPageHead>
 
-    <LnSpinner v-if="loading" class="shares__loading" />
+    <div class="pgcard">
+    <div v-if="loading" class="pgcenter"><LnSpinner /></div>
     <LnEmptyState v-else-if="items.length === 0" icon="link" title="还没有分享链接" hint="把文件或文件夹生成带密码 / 有效期 / 次数限制的链接,局域网内任何人可通过浏览器打开" />
 
     <div v-else class="shares__list">
@@ -176,6 +187,7 @@ const statusOf = (s: ShareItem) => (s.disabled ? '已失效' : s.expired ? '已�
           <LnBtn v-if="!s.disabled" variant="danger" size="sm" icon="x" @click="revoke(s)">撤销</LnBtn>
         </div>
       </div>
+    </div>
     </div>
 
     <!-- 选择要分享的文件/目录(支持单选文件) -->
@@ -231,17 +243,9 @@ const statusOf = (s: ShareItem) => (s.disabled ? '已失效' : s.expired ? '已�
 </template>
 
 <style scoped>
-.shares { display: flex; flex-direction: column; gap: var(--sp-3); }
-.shares__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
-}
-.shares__dim { font-size: var(--fs-sm); color: var(--l-text-dim); }
-.shares__tools { display: flex; gap: var(--sp-2); }
-.shares__loading { align-self: center; margin: var(--sp-8) 0; }
+.shares__stat { display: flex; align-items: center; gap: var(--sp-3); margin-top: 8px; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.shares__stat b { color: var(--l-text); font-size: var(--fs-sm); }
+.shares__statbad { color: var(--l-danger); }
 
 .shares__list { display: flex; flex-direction: column; gap: 2px; }
 .shrow {

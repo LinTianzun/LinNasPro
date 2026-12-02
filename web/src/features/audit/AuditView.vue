@@ -9,6 +9,7 @@ import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnPagination from '@/components/ui/LnPagination.vue'
 import { auditList, type AuditEntry } from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
+import LnPageHead from '@/components/ui/LnPageHead.vue'
 import { fmtTime } from '@/lib/format'
 
 const raw = ref<AuditEntry[]>([])
@@ -54,10 +55,20 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
 </script>
 
 <template>
-  <div class="au">
+  <div class="pg">
+    <LnPageHead
+      :crumb="[{ label: '设备与系统' }, { label: '操作日志' }]"
+      title="操作日志"
+      sub="删除 / 上传 / 登录 / 分享 / 保险箱等写操作都会记录在这里;按用户、目标、IP 搜索,或按动作筛选"
+    >
+      <template #actions>
+        <LnBtn variant="tonal" size="sm" icon="refresh" :loading="loading" @click="load">刷新</LnBtn>
+      </template>
+    </LnPageHead>
+
+    <div class="pgcard">
     <div class="au__bar">
       <LnInput v-model="filter" placeholder="搜索用户 / 目标 / IP…" class="au__search" />
-      <LnBtn variant="tonal" size="sm" icon="refresh" :loading="loading" @click="load">刷新</LnBtn>
     </div>
     <div class="au__filters">
       <LnChip :active="!actionFilter" clickable @click="actionFilter = ''">全部动作</LnChip>
@@ -81,14 +92,15 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
       </div>
       <LnPagination v-model:page="page" v-model:page-size="pageSize" :total="shown.length" :sizes="[50, 100, 200]" />
     </template>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.au { display: flex; flex-direction: column; gap: var(--sp-3); }
-.au__bar { display: flex; gap: var(--sp-2); align-items: center; }
-.au__search { flex: 1; max-width: 320px; }
-.au__filters { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+
+.au__bar { display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-3) var(--sp-4); border-bottom: var(--stroke) solid var(--l-outline); }
+.au__search { flex: 1; max-width: 360px; }
+.au__filters { display: flex; gap: var(--sp-2); flex-wrap: wrap; padding: var(--sp-2) var(--sp-4); }
 .au__loading { align-self: center; margin: var(--sp-8) 0; }
 
 .au__table {

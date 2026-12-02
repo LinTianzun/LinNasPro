@@ -67,3 +67,31 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---- 页面骨架工具类(工程化阶段统一新增页使用) ---- */
+.pg { display: flex; flex-direction: column; gap: var(--sp-4); }
+
+/* 通用内容卡片:页面里的"一块内容"都收进这种卡片,别直接铺在页面背景上 */
+.pgcard {
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow);
+  padding: var(--sp-4);
+  min-width: 0;
+}
+.pgcard--flush { padding: 0; overflow: hidden; }
+.pgcard__hd {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: var(--stroke) solid var(--l-outline);
+  font-size: var(--fs-sm); font-weight: 600;
+}
+.pgcard__hd .pgcard__meta { margin-left: auto; font-weight: 400; color: var(--l-text-dim); font-size: var(--fs-caption); }
+.pgcard__body { padding: var(--sp-4); }
+
+/* 页内分隔小标题 */
+.pgsec { font-size: var(--fs-caption); font-weight: 600; color: var(--l-text-dim); letter-spacing: 0.02em; }
+
+/* 空态/加载在卡片里居中 */
+.pgcard .pgcenter { display: flex; align-items: center; justify-content: center; padding: var(--sp-8) 0; }

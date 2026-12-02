@@ -8,6 +8,7 @@ import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import { remoteInfo, remoteServe, autostartSet, settingsUpdate, type RemoteInfo } from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
+import LnPageHead from '@/components/ui/LnPageHead.vue'
 
 const info = ref<RemoteInfo | null>(null)
 const loading = ref(false)
@@ -115,15 +116,17 @@ const stateText = (s: string) =>
 
 <template>
   <div class="rm">
-    <header class="rm__head">
-      <div>
-        <h1 class="rm__h1">远程访问</h1>
-        <p class="rm__sub">局域网直连，或通过 Tailscale 在任何网络下安全访问。</p>
-      </div>
-      <span v-if="info" class="rm__state" :class="{ 'rm__state--ok': info.tailscale.ready }">
-        {{ info.tailscale.ready ? '远程通道已就绪' : stateText(info.tailscale.state) }}
-      </span>
-    </header>
+    <LnPageHead
+      :crumb="[{ label: '设备与系统' }, { label: '远程访问' }]"
+      title="远程访问"
+      sub="局域网直连,或通过 Tailscale 在任何网络下安全访问;启用后同一账号可在外网打开这一份 Web 管理端"
+    >
+      <template #actions>
+        <span v-if="info" class="rm__state" :class="{ 'rm__state--ok': info.tailscale.ready }">
+          {{ info.tailscale.ready ? '远程通道已就绪' : stateText(info.tailscale.state) }}
+        </span>
+      </template>
+    </LnPageHead>
 
     <LnSpinner v-if="loading && !info" class="rm__loading" />
     <div v-else-if="info" class="rm__grid">
@@ -239,8 +242,6 @@ const stateText = (s: string) =>
 
 <style scoped>
 .rm { display: flex; flex-direction: column; gap: var(--sp-4); }
-.rm__head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
-.rm__h1 { font-size: var(--fs-xl); font-weight: 750; letter-spacing: -0.01em; }
 .rm__sub { margin-top: 4px; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .rm__loading { align-self: center; margin: var(--sp-8) 0; }
 .rm__grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
