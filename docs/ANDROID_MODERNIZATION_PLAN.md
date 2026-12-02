@@ -170,6 +170,80 @@
 > 内含快进步长 / 手势灵敏度 / 字幕字号三组,持久化 `player_seek_step`、`player_gesture_sens`、`player_subtitle_scale`,横屏 −N/+N 与手势系数联动。
 > 竖屏 `PlayerSettingsSheet` 与横屏 `LandContent.Settings` 共用 `PlayerSettingsSections`,不产生双源。测试 202 例 0 失败。
 
+### C⑥ Compose UI 测试基建(2026-12-02,1.8.80)
+
+**问题**:Compose 化之后界面没有任何自动化保障 —— 单元测试只覆盖纯函数,UI 行为(行渲染、点击、开关)只能靠真机手点。
+
+**方案**:`Robolectric 4.14.1` + `androidx.compose.ui:ui-test-junit4`(来自 Compose BOM 2024.09.03),
+让 Compose UI 测试跑在 **JVM** 上,直接并入 `:app:testDebugUnitTest`;`testOptions.unitTests.isIncludeAndroidResources = true`
+让测试能读真实资源,`debugImplementation("androidx.compose.ui:ui-test-manifest")` 提供宿主 Activity。
+
+**踩坑**:Robolectric 首次运行要下载 `android-all-instrumented`(约 160 MB)。本机访问 Maven Central 只有 ~70 KB/s,
+一次测试跑 40 分钟不动;**解决办法是在 build 里把 `robolectric.dependency.repo.url` 指向国内镜像**
+(默认阿里云,可用 `-ProbolectricRepo=` 或 `ROBOLECTRIC_REPO` 覆盖),下载后缓存在 `~/.m2`,后续秒级。
+
+**首批 12 例**:`FilesUiTest`(文件列表行/目录「文件夹」标签/点击打开/长按多选/网格模式/续播标签)、
+`PlayerSheetsUiTest`(更多面板入口与开关/倍速入口回调/后台播放开关/定时关闭分段/播放设置面板)、`RobolectricBaselineTest`(基础设施自检)。
+
+**现状**:`./gradlew :app:testDebugUnitTest` **276 例 0 失败**(含 13 例 UI 测试 + 1 例静态守卫,约 +30 秒)。
+
+**上线后的第一个真实回归(1.8.81)**:用户真机进入**空文件夹**时崩在 `FilesEmptyState` ——
+空状态插图 `bg_empty` 是 `<layer-list>`,而 Compose 的 `painterResource` 只接受 `<vector>`/位图,
+运行时抛 `IllegalArgumentException`。有内容的目录不走空状态分支,所以直到遇到空目录才暴露。
+修复:改用 Compose 直接绘制同心圆;并补两处防护 —— `FilesUiTest.emptyStateRendersWithoutCrash`
+(渲染即会复现)与 `architecture/ComposeDrawableGuardTest`(扫描所有 `painterResource(R.drawable.*)`,
+命中 shape/layer-list/selector 即失败;注意读取资源要剥掉 UTF-8 BOM 与 XML 声明再判断首元素)。
+
+### C⑤ Android Lint 基线(2026-12-02,1.8.79)
+
+**起点**:`:app:lintDebug` 直接失败 —— 14 处 error(NewApi 12 / MissingPermission 1 /
+PermissionImpliesUnsupportedChromeOsHardware 1),另有 222 warning;因为 never 跑过 lint,历史欠账一次性暴露。
+
+**修掉的 error**:
+- `NewApi`(BiometricPrompt API 28、PiP API 26):`pipParams()` 改成「SDK < O 返回 null」并让两个调用点处理 null;
+  `PlayerActivity.enterPip` 与 `authenticatePlatform` 加显式版本守卫/`@RequiresApi`。
+- `MissingPermission`(POST_NOTIFICATIONS):把权限检查挪进 `notify()` 同一个方法,让 lint 能看见守卫。
+- `PermissionImpliesUnsupportedChromeOsHardware`:Manifest 补 `<uses-feature android:hardware.camera required="false">`。
+- `UnsafeOptInUsageError` ×50(media3 `@UnstableApi` 是 Java `@RequiresOptIn`):5 个文件加
+  `@file:OptIn(UnstableApi::class)`(编译期约束)+ `@file:Suppress("UnsafeOptInUsageError")`(lint 只认 Java 注解)。
+- `UseAppTint` ×14:布局里 `android:tint` → `app:tint`(`item_media_folder`/`item_server` 补 `xmlns:app`)。
+- `UnrememberedMutableState` ×4:两个 Compose 对话框的 `mutableStateOf` 加 `remember`(真 bug:重组时输入被清空)。
+
+**修掉的 warning(30 条)**:`DefaultLocale`(10,`String.format` 显式 `Locale.US`)、
+`UseCompatLoadingForDrawables`(8,改 `AppCompatResources.getDrawable`)、`ObsoleteSdkInt`(3,删 minSdk 已覆盖的判断)、
+`UseCompatTextViewDrawableXml`(2,`app:drawableStartCompat`/`app:drawableTint`)、`ManifestOrder`(1)、
+`InflateParams`(1,加说明性抑制)、`ClickableViewAccessibility`(1,`ZoomableImageView` 补 `performClick`)、
+`StaticFieldLeak`/`HardwareIds`(2,`Prefs` 持有 Application Context 与 ANDROID_ID 是有意为之,加说明性抑制)。
+
+**基线**:0 error / **192 warning**(原 222)。剩余以 i18n 为主(HardcodedText 73、SetTextI18n 28)与
+未用资源(UnusedResources 70);`Overdraw`/`ModifierParameter`/`UseCompoundDrawables`/`SelectedPhotoAccess`/
+`LockedOrientationActivity` 保留为设计性告警,后续做 i18n 专项时一并处理。
+
+### C④ 页面数据访问收口(2026-12-02,1.8.78)
+
+**问题**:UI 层散着 45 处 `client.xxx()` 直调(文件页签 26、设置页签 11、媒体页签 5、主页面 6),
+每处各自 `withContext(Dispatchers.IO)`,既重复又让「换实现」要改遍页面。
+
+**做法**:把 `NasRepository`(Phase A 已建的仓库层)补全为唯一数据入口 —— 新增文件/传输、保险箱、账号设置备份、
+概览与 URL 拼装五组方法(共 40 个),页面改调 `host.repo.*` / `MainActivity.repo.*`;仓库内部统一 `io { }` 切线程,
+页面里 29 处单表达式 `withContext(Dispatchers.IO)` 直接内联删除。URL 拼装(`thumbUrl`/`rawUrl`/`streamUrl`/`zipUrl`/
+`absoluteUrl`)做成**非挂起**方法,便于主线程直接拼地址。
+
+**守卫**:新增 `DataAccessGuardTest`,扫描 `ui/**` 与 `MainActivity.kt` 源码,禁止出现
+`client.<接口名>(` 与 `host.client.`,命中即失败并打印文件行;这样后续新增页面不会把直连写法带回来。
+
+**结果**:界面层 `client.*` 直调 45 → 0,`MainActivity.kt` 里 `repo.call { client.x() }` 包装一并去掉;
+262 例单测全绿。
+
+### C③ 播放器控制器拆分(2026-12-02,1.8.77)
+
+- `PlayerController.kt` 2075 → 1950 行,抽出四块互不依赖的实现:
+  - `ui/player/PlayerGestureController.kt`:单击/双击/长按 2 倍速 + 上下滑音量/亮度 + 左右滑进度,副作用全部走回调;
+  - `ui/player/PlayerGestureMath.kt`:模式判定、音量/亮度/进度换算与提示文案的纯函数;
+  - `ui/player/PlayerSleepTimer.kt`:定时关闭状态机(关 / N 分钟 / 播完本集)与 `player_sleep` 持久化;
+  - `ui/player/PlayerSettingsStore.kt`:快进步长 / 手势灵敏度 / 字幕字号的读取、钳制与写回。
+- `fmtTime` 与 `formatClock` 合并为一个实现;新增 14 例单测(手势换算边界、定时轮询间隔、设置默认值与越界回落)。
+
 ### C①/C② 网络客户端工程化(2026-12-02,1.8.76)
 
 - `LinNasClient.kt` 2024 行 → 10 个文件:`LinNasClient.kt`(265 行:包级注释 + `LinNasProClient` 核心字段 `P_SETTINGS` / `uaInterceptor` / `http` / `effectiveToken` / `url` / `withSession` / `get` / `post` / `del` / `apiFailure` / `parseErr` / 内嵌 `BackupCommand`),`Prefs.kt`、`ApiTypes.kt`、`HttpCore.kt`、`ClientFiles.kt`(文件/媒体库/回收站/分享)、`ClientMedia.kt`(媒体/检索/合集)、`ClientAdmin.kt`(系统管理/运维/设备/备份)、`ClientVault.kt`、`ClientSpace.kt`、`ClientUpload.kt`。
@@ -199,6 +273,89 @@
 | 波次 3 | C1 → C2 → C3 | 播放器控制器抽取/Compose + 存储/注入升级（C1a ✅ / C2 ✅ / C3 ✅，C1 Compose 化按需） | 明确长期维护需求 |
 
 每波以 `LINNASPRO_DATA` + 独立端口起副实例验证（`LINNAS_NO_AUTOSTART=1` 避免影响正在运行的 52780 正式实例）。
+
+## 5.4 国际化(i18n)
+
+1.8.82 起启动文案国际化专项:资源进 `res/values/strings.xml`(中文默认)+ `values-en/strings.xml`,首批迁移播放器外壳、播放详情区、文件行、回收站四处共 17 条文案,并用 `I18nGuardTest` 把「硬编码中文总数」固定在基线(`src/test/resources/i18n-baseline.txt`,1800 处 / 70 文件)上只降不升;Android 13+ 的应用内语言入口由 `android:localeConfig="@xml/locales_config"` 提供。分期计划(i18n-2 播放器弹层与设置页 → i18n-3 纯函数文案 → i18n-4 Activity 与 XML 布局 → i18n-5 格式化/复数/语言切换)与词条命名约定见 [INTERNATIONALIZATION.md](INTERNATIONALIZATION.md)。
+
+## 5.5 选集顺序与 i18n 第二期(2026-12-03,1.8.83)
+
+选集列表此前只有顺序固定的呈现:`PlayerEpisodeList` / `PlayerEpisodesSheet` / `PlayerLandEpisodes` 各写一份索引映射。1.8.83 抽出`orderedEpisodeIndexes(count, order)`、`nextEpisodeOrder(order)`、`episodeOrderLabelRes(order)` 三个纯函数,三处列表统一读 `uiState.episodeOrder`(持久化键 `player_episode_order`),标题行共用 `EpisodeOrderChip`;因为映射只作用于展示,`playIdx` / 当前集高亮 / 续播键都不受影响,搜索时的下标也统一走 `orderedEpisodeIndexes` + `searchEpisodes` 的交集。
+
+i18n 第二期沿用 1.8.82 的闸门:新增 83 条中英词条,并把四类「列表型文案」从 Kotlin 字面量改成资源 ID —— 快进步长(`player_seconds_format` + `seekStepLabels()`)、手势灵敏度(`gestureSensLabels()`)、字幕字号(`subtitleScaleLabels()`)、定时关闭的「自定义」(`sleepCustomLabel(custom, ...)` 由调用方传 `getString`);设置页的行顺序常量(内容 / 管理与维护 / 连接与账号)由 `List<String>` 改为 `List<Int>` 资源 id,单测改为断言 id,避免测试锁死中文。基线从 1800 处 / 70 文件降到 1686 处 / 65 文件。
+
+## 5.6 i18n 第三期:文件页与纯函数文案(2026-12-03,1.8.84)
+
+- **范围**:文件页顶部区(`ui/files/FilesHeader.kt` 12 处)+ 由函数产出的文案 —— `sortLabel`、`crumbPairs`、
+  `rowMeta` / `dirMetaLabel`(`ui/files/FilesList.kt`)、`trashHint` / `DEFAULT_HINT`(`ui/trash/TrashScreen.kt`)、
+  `detailToggleLabel` / `episodeHeaderText` / `DETAIL_META`(`ui/player/PlayerDetailPane.kt`)。
+- **改法**:能返回词条的直接返回 `@StringRes Int`(`sortKeyRes` / `detailToggleRes` / `episodeHeaderRes`);
+  需要拼装的接受 `Resources`(`sortLabel(res, …)` / `trashHintText(res, count)`);`rowMeta` 拆成语义类型
+  `RowMeta`(`Lib` / `Resume` / `Folder` / `Plain`)+ `rowMetaKind`,文案只在 Compose 侧用 `stringResource` 拼。
+- **词条**:新增 25 条(总数 104 → 129);`files_sort_filtered` 用引号包住前导空格(否则 aapt 会裁掉)。
+- **测试**:`FilesHeaderTest` / `TrashScreenTest` 改 Robolectric(`zh-rCN` 限定)断言真实文案;`FilesListTest` 断言语义类型;
+  `PlayerDetailPaneTest` 断言资源 id;`FilesUiTest` 的 `@Config` 补 `zh-rCN`(默认 locale 会命中 `values-en`)。
+- **基线**:1686 处 / 65 文件 → **1658 处 / 61 文件**;287 例单测全绿,`lintDebug` 仍 0 error。
+
+## 5.12 i18n 第四期 c-1:XML 布局文案(2026-12-03,1.8.90)
+
+- 范围:`res/layout/` 下 10 个文件 67 处(`activity_login` 13、`activity_main` 30、`activity_image` 5、`activity_crash` 4、`activity_shares` 4、`item_media` 3、`item_transfer` 3、`item_server` 2、`dialog_password` 2、`item_media_folder` 1)。
+- 手法:`android:text/hint/title/contentDescription` → `@string/<key>`;同一个中文串在多个文件出现时复用同一词条(`action_back`/`action_close`/`files_folder`/`action_selected`/`files_hidden_badge` 等)。
+- 结果:词条 620 → 668;`res/layout/` 下中文字面量归零;单测保持 291。剩余 i18n-4c-2/3 为各 Tab 控制器代码内文案。
+
+## 5.11 i18n 第四期 b-3:存储分析与版本检查页(2026-12-03,1.8.89)
+
+- 范围:`StorageActivity`(81)、`VersionCheckActivity`(64)。
+- 手法:同前;存储页把「文件总数 / 占用空间 / 重复组 / 可释放空间 / 巡检四态 / 规则启停 / 作业移动失败」等参数化文案全部改成位置化格式串;版本检查页把下载进度、校验失败、安装权限引导、直链复制等提示资源化,`ApiException(getString(...))` 保持异常消息可本地化。
+- 结果:词条 493 → 620;基线 1176 → **1031 处 / 52 文件**;单测保持 291。i18n-4b 收口。
+
+## 5.10 i18n 第四期 b-2:设备管理与维护页(2026-12-03,1.8.88)
+
+- 范围:`DevicesActivity`(57)、`MaintenanceActivity`(57)。
+- 手法:同 4a/4b-1;`DevicesActivity.runUpdate(..., okText: String)` 的提示由调用方传 `getString(...)`;`devicePlatform()` 的平台名与 `devices_summary`/`devices_last_seen` 等带参文案走位置化格式串;`MaintenanceActivity` 的索引状态、正文索引统计、清理结果(`maint_cleanup_done`)全部参数化。
+- 结果:词条 408 → 493;基线 1290 → **1176 处 / 54 文件**;单测保持 291。
+
+## 5.9 i18n 第四期 b-1:四个管理页(2026-12-03,1.8.87)
+
+- 范围:`AlertsActivity`(34)、`AuditActivity`(35)、`LibraryAdminActivity`(34)、`UserAdminActivity`(35),共 138 处中文字面量。
+- 手法与 4a 一致:字面量换 `getString(R.string.*)`;带参文案用位置化格式串(`alerts_summary`、`lib_capacity`、`lib_delete_body`、`user_delete_body`、`user_created`);共用词条抽出来(`action_refresh`/`action_save`/`action_add`/`action_new`/`action_cancel`/`state_saved`/`state_deleted`/`state_disabled`/`read_failed_title`/`save_failed`/`delete_failed`/`create_failed`)。
+- `UserAdminActivity.ROLE_LABELS` 是 Activity 属性初始化,早于 Context 挂载,改成 `by lazy { listOf(getString(...)) }`。
+- `AuditActivity.matches()` 里 `e.action.contains("登录")` 是**匹配服务端返回文本**,不翻译,基线保留 1 处并加注释说明。
+- 结果:词条 303 → 408;基线 1427 → **1290 处 / 56 文件**;单测保持 291。
+
+## 5.8 设置页语言切换(2026-12-03,1.8.86)
+
+**动机**:i18n 做完了词条,但用户没有任何入口切语言 —— `locales_config.xml` 只在系统设置里可见,App 内不可达。
+
+**做法(Per-App Language,零新依赖)**:
+- `MainActivity` 等页面本就继承 `AppCompatActivity`,项目已带 `androidx.appcompat:appcompat:1.7.0`,直接用 `AppCompatDelegate.setApplicationLocales(LocaleListCompat)`。
+- `SettingsAppearanceScreen` 新增「语言」分区:`LANGUAGE_TAGS = ["", "zh-CN", "en"]`(空串 = 跟随系统)、`languageLabelRes(tag)`、`normalizeLanguageTag(tags)`(把 `getApplicationLocales().toLanguageTags()` 归一成候选);每一行带选中勾。
+- `SettingsTabController.applyLanguage(tag)`:`tag` 为空 → `getEmptyLocaleList()`,否则 `forLanguageTags(tag)`;AppCompat 触发界面重建,`syncAppearanceUi()` 回到状态里。
+- Manifest 加 `AppLocalesMetadataHolderService` + `autoStoreLocales=true`,选择持久化。
+
+**结果**:切换立即生效、重启保持;新增词条 6 条(总计 303);单测 289 → 291。
+
+## 5.7 i18n 第四期 a:保险箱与图片查看(2026-12-03,1.8.85)
+
+- **范围**:`VaultActivity.kt`(162 处)、`ui/vault/VaultScreen.kt`(18 处)、`ImageActivity.kt`(17 处)。
+- **改法**:Activity 侧统一 `getString(R.string.*)`,带参文案改成位置化格式串(`vault_upload_progress` `上传 %1$d/%2$d · %3$s`、
+  `vault_delete_selected_hint`、`vault_downloaded_to`、`vault_task_done_partial` 等);Compose 侧 `stringResource(...)`;
+  「已保存到「X」」抽成共用词条 `saved_to_named`,与后续文件页/下载复用。
+- **词条**:新增 168 条(合计 297),`values` 与 `values-en` 一一对应。
+- **测试**:新增 `VaultScreenUiTest`(Robolectric + `zh-rCN`:锁定态标题/解锁按钮、解锁后空状态与三个底部按钮);
+  `VaultScreenTest` 保持纯状态断言;单测 289 全绿。
+- **基线**:1658 处 / 61 文件 → **1427 处 / 59 文件**。
+
+## 5.13 i18n 第四期 c-2（文件 Tab，2026-12-03，1.8.91）
+
+- `ui/tabs/FileTabController.kt` 197 处中文文案 → `ctx.getString`；新增 113 条 `ft_*` 词条。
+- 硬编码基线 1031 → 835 处（52 文件不变）。
+
+## 5.14 i18n 第四期 c-3/c-4（2026-12-03，1.8.92）
+
+- 脚本化迁移：24 个文件、269 处中文字面量 → `getString` / `ctx.getString`；新增 391 条词条（总计 1059）。
+- 基线 835 → **625 处 / 48 文件**；`PlayerController`、`OfflineDownloader`、`TransferService`、`ThemeStore`、`BiometricGate`、`UploadService`、`PhotoBackup`、`PlaybackService`、`ScreenScaffold` 因上下文形态复杂回退到 main 版本待办。
+- 剩余集中在上下文无关工具类与带插值文案（`AddLibrarySheet` 42、`SpaceActivity` 90、`CollectionsActivity` 35、`SharesActivity` 47 等）。
 
 ## 6. 相关文档
 

@@ -2,8 +2,42 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.76**（`versionCode` 85）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-03）：Windows 服务端 **1.18.8**；Android 客户端 **1.8.92**（`versionCode` 101）；Web 管理端 **2.0.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
+> **已完成（2026-12-03，**我的文件参考图视觉还原** / Web 2.0.0 / 服务端 1.18.8）**：`BrowseView` 对齐页头、真实容量摘要、三栏布局与底部统计；`LibraryGrid` / `ScopeRail` / `FileEntry` 统一卡片、导航和详情选中态，完成 1180 / 900 px 响应式与深色适配。新建/上传复用目录选择器并支持全部文件与类型视图指定目标；修复聚合/类型视图残留多选和旧 `scope`。52802 独立实例完成桌面、窄屏、深浅主题、读写与只读验收；Web 28 个测试文件 200 项全绿，类型检查与构建通过。
+
+> **已完成（2026-12-03，**i18n 第四期 c-3/c-4:Activity 与控制器文案资源化** / 1.8.92）**：24 个文件 269 处文案迁移，词条 1059 条，基线 625 处 / 48 文件。
+
+> **已完成（2026-12-03，**i18n 第四期 c-2:文件 Tab 文案资源化** / 1.8.91）**：`FileTabController` 197 处文案资源化，页面提示、批量与保险箱流程全部可翻译。
+
+> **已完成（2026-12-03，**i18n 第四期 c-1** / 1.8.90）**：10 个布局文件 67 处文案资源化(登录/主壳/崩溃/图片/分享/密码框/媒体卡/服务器/传输项),新增中英词条各 48 条(总计 668),`res/layout/` 下中文字面量清零;下一步 i18n-4c-2(文件 Tab 控制器 197 处)。
+
+> **已完成（2026-12-03，**i18n 第四期 b-3** / 1.8.89）**：存储分析与版本检查两页词条化(145 处),新增中英词条各 127 条(总计 620),硬编码基线 1176 → **1031 处 / 52 文件**;i18n 第四期 b(8 个管理页)收口,下一步 i18n-4c(各 Tab 页 + XML 布局)。
+
+> **已完成（2026-12-03，**i18n 第四期 b-2** / 1.8.88）**：设备管理与维护与索引两页词条化(共 114 处),新增中英词条各 85 条(总计 493),硬编码基线 1290 → **1176 处 / 54 文件**;剩存储分析(81)与版本检查(64)两页留作 b-3。
+
+> **已完成（2026-12-03，**i18n 第四期 b-1** / 1.8.87）**：告警中心、操作日志、存储库管理、用户管理四个管理页中文字面量全部词条化(共 138 处),新增中英词条各 105 条(总计 408),硬编码基线 1427 → **1290 处 / 56 文件**;剩余 4 个管理页(设备/维护/存储分析/版本检查,约 259 处)留作 i18n-4b-2。
+
+> **已完成（2026-12-03，**设置页语言切换** / 1.8.86）**：「设置 → 传输与外观」新增「语言」分区(跟随系统 / 简体中文 / English),基于 `AppCompatDelegate.setApplicationLocales` 与 `autoStoreLocales`,切换后全局立即重建生效并持久化;新增中英词条各 6 条(总计 303);单测 289 → 291。
+
+> **已完成（2026-12-03，**i18n 第四期 a:保险箱与图片查看** / 1.8.85）**：保险箱(`VaultActivity` 162 处 + `VaultScreen` 18 处)与图片查看(`ImageActivity` 17 处)的中文字面量全部词条化,新增中英词条各 168 条(总计 297),`getString(..., args)` 承接带参文案(上传进度、批量删除确认、多处「已保存到「X」」);硬编码基线 1658 → **1427 处 / 59 文件**;新增 `VaultScreenUiTest` 2 例,单测 287 → 289。
+
+> **已完成（2026-12-03，**i18n 第三期:文件页与纯函数文案** / 1.8.84）**：`sortLabel` / `crumbPairs` / `rowMeta` / `trashHint` / `detailToggleLabel` / `episodeHeaderText` 这批「函数产出文案」全部改成资源驱动(`@StringRes` 词条 + `Resources` 参数,或语义类型 `RowMeta` + Compose 侧拼装),文件页顶部区 12 处硬编码改 `stringResource`;词条 104 → 129,硬编码基线 1686 → **1658 处 / 61 文件**;单测 285 → 287。
+
+> **已完成（2026-12-03，**选集正序/倒序 + i18n 第二期** / 1.8.83）**：三处选集列表(竖屏详情区、竖屏抽屉、横屏面板)的标题行新增「正序 / 倒序」切换(`EpisodeOrderChip`),顺序只影响展示、当前集自动定位,偏好键 `player_episode_order`;纯逻辑抽成 `orderedEpisodeIndexes` / `nextEpisodeOrder` 并补 6 例单测。i18n-2 把播放器弹层与设置五页共 114 处硬编码抽成词条(新增 83 条中英),列表型文案改为资源 ID、设置行清单改为 `List<Int>`,硬编码基线 1800 → **1686 处 / 65 文件**。单测 279 → 285。
+>
+> **已完成（2026-12-03，**i18n 专项启动 + 退出不再自动小窗 + 保险箱选集** / 1.8.82）**：新建 `values/` + `values-en/` 双语资源与 `xml/locales_config.xml`(Android 13+ 应用内语言入口),首批抽取播放器外壳/详情区/文件行/回收站 17 处文案;新增 `I18nGuardTest` 两道闸(硬编码中文不得超基线、词条必须有英文),硬编码基线 1800 处 / 70 文件落盘,后续每期只降不升(分期见 [docs/INTERNATIONALIZATION.md](docs/INTERNATIONALIZATION.md))。同时修掉两处体验问题:退出播放页不再自动进画中画(只由用户主动点开);保险箱视频按同目录组装选集,播放键改 `vault:相对路径` 伪键(不含会话串,可持久化续播)。单测 276 → 279。
+
+> **已完成（2026-12-02，**修复空目录闪退** / 1.8.81）**：空状态插图 `bg_empty` 是 `layer-list`,Compose `painterResource` 不支持 → 进入空目录必崩;
+改为 Compose 绘制同心圆,并补「空状态 UI 测试」+「painterResource 资源类型静态守卫」,单测 274 → 276。
+
+> **已完成（2026-12-02，C⑥ Compose UI 测试基建 / 1.8.80）**：接入 Robolectric 4.14.1 + `compose-ui-test`,界面测试落在 JVM 上无需设备;首批 12 例(FilesUiTest 6 / PlayerSheetsUiTest 5 / 基础设施自检 1)覆盖文件列表与播放器弹层;**单测总数 262 → 274 全绿**;Robolectric 的 `android-all`(160 MB)默认走阿里云镜像下载(可用 `-ProbolectricRepo=` 覆盖)。
+
+> **已完成（2026-12-02，C⑤ Android Lint 基线 / 1.8.79）**：`:app:lintDebug` 从「14 处 error 阻塞」修到 **0 error / 192 warning**(原 222),修掉的告警含 DefaultLocale / UseCompatLoadingForDrawables / ObsoleteSdkInt / ClickableViewAccessibility / ManifestOrder 等;剩余告警集中在 i18n(HardcodedText 73、SetTextI18n 28)与未用资源(70),作为后续专项基线;262 例单测全绿。
+
+> **已完成（2026-12-02，C④ 页面数据访问收口 / 1.8.78）**：界面层 45 处 `client.*` 直调全部改走 `NasRepository`(文件/保险箱/账号/备份/概览/URL 拼装五组方法),页面里重复的 `withContext(Dispatchers.IO)` 一并下放到仓库;新增 `DataAccessGuardTest` 源码守卫,262 例单测全绿。
+
+> **已完成（2026-12-02，C③ 播放器控制器拆分 / 1.8.77）**：`PlayerController.kt` 2075 → 1950 行,手势、手势换算、睡眠定时、播放设置分别落到 `PlayerGestureController` / `PlayerGestureMath` / `PlayerSleepTimer` / `PlayerSettingsStore`;行为 1:1,261 例单测全绿。
 > **已完成（2026-12-02，C①/C② 工程化 / 1.8.76）**：`LinNasClient.kt` 从 2024 行拆成 10 个文件(`Prefs` / `ApiTypes` / `HttpCore` / `ClientFiles` / `ClientMedia` / `ClientAdmin` / `ClientVault` / `ClientSpace` / `ClientUpload`),主文件剩 265 行;按域以扩展函数实现,调用点只补 import,行为 1:1。247 例单测全绿。
 > **已完成（2026-12-02，B③-6 收尾 / 1.8.75）**：新增 `FileRows.kt` 把文件行数据与展示工具(`FileKinds` / `FileFormat`) 从适配器里抽出，删除 `FileListAdapter` / `FileGridAdapter` 与 `item_file.xml`；回收站改为全 Compose(`ui/trash/TrashScreen.kt`)，删 `activity_trash.xml`；清理 11 个无引用 drawable。247 例单测全绿。
 > **已完成（2026-12-02，B③-5b 文件列表 / 网格 Compose 化 / 1.8.74）**：新增 `ui/files/FilesList.kt`，`activity_main.xml` 的 `RecyclerView#fileList` / `#fileGrid` 换成单个 `ComposeView#files_list_compose`；`FileTabController` 删两套适配器与两个 RecyclerView 字段，改为 `FilesListState` 状态驱动；长按多选 / 续播标签 / 隐藏徽标 1:1，`FileGridAdapter.kt` 已删；243 例单测全绿。
