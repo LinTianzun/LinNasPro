@@ -48,6 +48,60 @@ const app = useAppStore()
 /** 本机浏览器设备 ID:用于把「自己发的」放右侧,对端发的放左侧。 */
 const myDeviceId = localDeviceId()
 
+/**
+ * 会话列表:服务端的对话空间是「同一账号的收件箱」,所以这里按发送设备聚合成会话,
+ * 默认展示「全部消息」;点某台设备只看它发的消息。
+ */
+const activeThread = ref<string>('all')
+
+const threads = computed(() => {
+  const map = new Map<string, { count: number; last: number }>()
+  for (const m of msgs.value) {
+    const name = sourceLabel(m)
+    const cur = map.get(name)
+    if (cur) {
+      cur.count += 1
+      cur.last = Math.max(cur.last, m.created)
+    } else {
+      map.set(name, { count: 1, last: m.created })
+    }
+  }
+  const list = [...map.entries()].sort((a, b) => b[1].last - a[1].last)
+  return [
+    { id: 'all', name: '全部消息', meta: `${msgs.value.length} 条 · 与所有设备互通`, initial: '全' },
+    ...list.map(([name, v]) => ({
+      id: name,
+      name,
+      meta: `${v.count} 条 · 最近 ${fmtTime(v.last)}`,
+      initial: name.slice(0, 1),
+    })),
+  ]
+})
+
+const visibleMsgs = computed(() =>
+  activeThread.value === 'all' ? msgs.value : msgs.value.filter((m) => sourceLabel(m) === activeThread.value),
+)
+
+const chatTitle = computed(() => threads.value.find((t) => t.id === activeThread.value)?.name ?? '对话空间')
+const chatMeta = computed(
+  () => threads.value.find((t) => t.id === activeThread.value)?.meta ?? '与所有设备互通',
+)
+const chatInitial = computed(() => (chatTitle.value || '对话空间').slice(0, 1))
+
+const AV_TONES = [
+  'linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 55%, #7c3aed))',
+  'linear-gradient(135deg, var(--l-success), color-mix(in srgb, var(--l-success) 55%, #0ea5e9))',
+  'linear-gradient(135deg, var(--l-amber), color-mix(in srgb, var(--l-amber) 55%, #f97316))',
+  'linear-gradient(135deg, #8b5cf6, #6366f1)',
+]
+
+/** 头像底色按名字哈希取,保证同一设备颜色稳定。 */
+function avTone(name: string): string {
+  let h = 0
+  for (let i = 0; i < name.length; i += 1) h = (h * 31 + name.charCodeAt(i)) % 9973
+  return AV_TONES[h % AV_TONES.length]
+}
+
 const msgs = ref<SpaceMessage[]>([])
 const cursor = ref(0)
 const hasOlder = ref(false)
@@ -575,18 +629,59 @@ onBeforeUnmount(() => {
     <header class="space__head">
       <div class="space__intro">
         <h1 class="space__title">对话空间</h1>
-        <p class="space__sub">同一账号的手机与电脑互发文字和文件，附件保存在服务端，不混入普通目录。</p>
-      </div>
-      <div class="space__side">
-        <LnInput v-model="searchQ" class="space__search" placeholder="搜索消息…" />
-        <span class="space__state" :class="`space__state--${syncState}`">
-          <i class="space__dot" />{{ syncText }}
-        </span>
-        <LnBtn variant="ghost" size="sm" icon="refresh" title="立即同步" @click="loadLatest" />
+        <p class="space__sub">房内即时沟通，附件直接落到对应存储库；消息不做端到端加密，勿传敏感凭据。</p>
       </div>
     </header>
 
-    <div class="space__panel">
+    <div class="sp2">
+      <aside class="sp2__list">
+        <div class="sp2__list-hd">
+          <span>对话空间</span>
+          <button
+            class="sp2__add"
+            type="button"
+            title="同一账号的 Web 与手机共用一条会话流"
+            @click="toast('当前版本：同一账号共用一条会话流', 'ok')"
+          >
+            <LnIcon name="plus" :size="15" />
+          </button>
+        </div>
+        <div class="sp2__threads">
+          <button
+            v-for="t in threads"
+            :key="t.id"
+            class="sp2__thread"
+            :class="{ on: t.id === activeThread }"
+            type="button"
+            @click="activeThread = t.id"
+          >
+            <span class="sp2__av" :style="{ background: avTone(t.name) }">{{ t.initial }}</span>
+            <span class="sp2__tx">
+              <b>{{ t.name }}</b>
+              <small>{{ t.meta }}</small>
+            </span>
+          </button>
+        </div>
+      </aside>
+
+      <div class="sp2__chat">
+        <div class="sp2__chat-hd">
+          <span class="sp2__av sp2__av--lg" :style="{ background: avTone(chatTitle) }">{{ chatInitial }}</span>
+          <div class="sp2__tx">
+            <b>{{ chatTitle }}</b>
+            <small>{{ chatMeta }}</small>
+          </div>
+          <div class="sp2__tools">
+            <LnInput v-model="searchQ" class="sp2__search" placeholder="搜索消息…" />
+            <span class="sp2__state" :class="`sp2__state--${syncState}`" :title="syncText">
+              <i />{{ syncText }}
+            </span>
+            <button class="sp2__icon" type="button" title="立即同步" @click="loadLatest">
+              <LnIcon name="refresh" :size="16" />
+            </button>
+          </div>
+        </div>
+        <div class="space__panel">
       <div ref="listEl" class="space__list" @scroll="onScroll">
         <!-- 消息搜索 -->
         <div v-if="searchMode" class="space__search-list">
@@ -630,7 +725,7 @@ onBeforeUnmount(() => {
 
           <template v-else>
             <article
-              v-for="m in msgs"
+              v-for="m in visibleMsgs"
               :key="m.seq"
               :ref="(el) => setMsgRef(m.seq, el)"
               class="msg"
@@ -750,12 +845,14 @@ onBeforeUnmount(() => {
             placeholder="输入消息，Enter 发送，Shift + Enter 换行"
             @keydown.enter.exact.prevent="sendText"
           />
-          <LnBtn variant="primary" icon="arrow-up" :loading="sending" :disabled="!draft.trim() || sending" @click="sendText">
+          <LnBtn class="composer__send" variant="primary" :loading="sending" :disabled="!draft.trim() || sending" @click="sendText">
             发送
           </LnBtn>
         </div>
         <input ref="fileInput" type="file" multiple hidden @change="onFilesPicked" />
       </footer>
+        </div>
+      </div>
     </div>
 
     <LnModal :model-value="!!deleteTarget" title="删除消息" width="400px" @update:model-value="deleteTarget = null">
@@ -775,7 +872,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
-  height: calc(100vh - var(--header-h) - var(--sp-8) - var(--sp-4));
+  height: calc(100vh - var(--header-h) - var(--sp-8) - var(--sp-4) - 56px);
   min-height: 420px;
 }
 .space__head {
@@ -1179,5 +1276,150 @@ onBeforeUnmount(() => {
 @media (hover: none) {
   .msg__act,
   .msg__del { opacity: 1; }
+}
+
+/* ---------- 两卡布局(会话列表 + 聊天) ---------- */
+.sp2 {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 258px minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: stretch;
+}
+.sp2__list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.sp2__list-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 12px var(--sp-4);
+  border-bottom: var(--stroke) solid var(--l-outline);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.sp2__add {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+}
+.sp2__add:hover { background: var(--l-surface-high); color: var(--l-text); }
+.sp2__threads { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-2); display: flex; flex-direction: column; gap: 2px; }
+.sp2__thread {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 9px;
+  border-radius: var(--radius-md);
+  text-align: left;
+}
+.sp2__thread:hover { background: var(--l-surface-high); }
+.sp2__thread.on { background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
+.sp2__av {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.sp2__av--lg { width: 38px; height: 38px; border-radius: 11px; }
+.sp2__tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sp2__tx b {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sp2__tx small {
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sp2__chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.sp2__chat-hd {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 10px var(--sp-4);
+  border-bottom: var(--stroke) solid var(--l-outline);
+}
+.sp2__chat-hd .sp2__tx b { font-size: var(--fs-md); }
+.sp2__tools { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); }
+.sp2__search { width: 190px; }
+.sp2__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+  white-space: nowrap;
+}
+.sp2__state i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--l-success);
+}
+.sp2__state--syncing i { background: var(--l-primary); }
+.sp2__state--offline { color: var(--l-danger); }
+.sp2__state--offline i { background: var(--l-danger); }
+.sp2__icon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+}
+.sp2__icon:hover { background: var(--l-surface-high); color: var(--l-text); }
+
+.composer__send {
+  min-height: 38px;
+  padding-left: var(--sp-5);
+  padding-right: var(--sp-5);
+  flex: none;
+}
+
+/* 聊天卡内部沿用原来的面板,去掉重复边框 */
+.sp2__chat .space__panel {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 980px) {
+  .sp2 { grid-template-columns: minmax(0, 1fr); }
+  .sp2__list { display: none; }
+  .sp2__search { width: 130px; }
 }
 </style>

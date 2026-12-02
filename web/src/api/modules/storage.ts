@@ -327,3 +327,8 @@ export function organizeCancel(): Promise<unknown> {
 export function organizeJobs(): Promise<{ items: OrganizeJob[] }> {
   return api('/api/organize/jobs')
 }
+
+/** 触发一次索引刷新(admin):服务端立即返回,扫描在后台继续。 */
+export function indexRefresh(): Promise<{ ok: boolean }> {
+  return api('/api/index/refresh', { method: 'POST' })
+}
