@@ -442,6 +442,39 @@ useHotkeys(
 // ---------- 弹窗状态 ----------
 const mkdirOpen = ref(false)
 const mkdirName = ref('')
+const creating = ref(false)
+const uploading = computed(() => up.hasActivity)
+/** 页头标题:库名 > 类型视图名 > 我的文件 */
+const headTitle = computed(() => {
+  if (typeKind.value) return typeLabel(typeKind.value)
+  return store.libId ? store.libName || '我的文件' : '我的文件'
+})
+/** 页头概要:与原型一致的一句话(范围 · 项数 · 大小 · 库用量) */
+const headSub = computed(() => {
+  if (typeKind.value) {
+    return `全部存储库 · ${typeTotal.value} 项 · 已隐藏「媒体库不可见」的内容`
+  }
+  if (!store.libId) {
+    const used = railLibs.value.reduce((a, l) => a + (l.totalMB - l.freeMB) * 1024 * 1024, 0)
+    const total = railLibs.value.reduce((a, l) => a + l.totalMB * 1024 * 1024, 0)
+    return `${railLibs.value.length} 个存储库 · 已用 ${fmtSize(used)} / ${fmtSize(total)} · 各库根目录汇总`
+  }
+  const lib = railLibs.value.find((l) => l.id === store.libId)
+  const used = lib ? (lib.totalMB - lib.freeMB) * 1024 * 1024 : 0
+  const total = lib ? lib.totalMB * 1024 * 1024 : 0
+  const p = store.path && store.path !== '/' ? store.path : '/'
+  return `${p === '/' ? '根目录' : p} · ${store.viewEntries.length} 项 · 已用 ${fmtSize(used)} / ${fmtSize(total)}`
+})
+/** 内容区底部统计 */
+const footText = computed(() => {
+  const list = store.viewEntries
+  const bytes = list.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0)
+  return `${list.length} 项 · ${fmtSize(bytes)}`
+})
+function openMkdir() {
+  if (creating.value) return
+  mkdirOpen.value = true
+}
 const renameOpen = ref(false)
 const renameValue = ref('')
 const renameVPath = ref('')
@@ -676,7 +709,8 @@ async function openInfo(vp: string) {
 // ---------- 写操作 ----------
 async function doMkdir() {
   const name = mkdirName.value.trim()
-  if (!name) return
+  if (!name || creating.value) return
+  creating.value = true
   try {
     await filesApi.mkdir(store.joinPath(name))
     mkdirOpen.value = false
@@ -685,6 +719,8 @@ async function doMkdir() {
     await store.refresh()
   } catch (e) {
     toast(e instanceof Error ? e.message : '创建失败', 'err')
+  } finally {
+    creating.value = false
   }
 }
 
@@ -891,7 +927,32 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     @dragover="onDragOver"
     @drop="onDrop"
   >
-    <ScopeRail class="browse__rail" :active="scopeActive" @select="onRailSelect" />
+    <!-- 页头:标题 + 概要 + 主要动作 -->
+    <header class="browse__pagehead">
+      <div>
+        <h1 class="browse__h1">{{ headTitle }}</h1>
+        <p class="browse__sub">{{ headSub }}</p>
+      </div>
+      <div class="browse__acts">
+        <template v-if="store.libId && !store.readonly">
+          <LnBtn variant="tonal" size="sm" icon="folder-plus" :disabled="creating" @click="openMkdir">新建文件夹</LnBtn>
+          <LnBtn variant="primary" size="sm" icon="upload" :disabled="uploading" @click="pickFiles">{{ uploading ? '上传中…' : '上传' }}</LnBtn>
+        </template>
+        <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
+      </div>
+    </header>
+
+    <!-- 存储库一览(与左栏联动) -->
+    <div class="browse__strip">
+      <span class="browse__strip-t">存储库</span>
+      <span v-for="l in railLibs" :key="l.id" class="browse__strip-i">
+        {{ l.name }} <b>{{ fmtSize(l.totalMB * 1024 * 1024 - l.freeMB * 1024 * 1024) }}</b> / {{ fmtSize(l.totalMB * 1024 * 1024) }}
+      </span>
+      <span class="browse__strip-note">我的文件 = 下列存储库路径的汇总</span>
+    </div>
+
+    <div class="browse__wrap">
+      <ScopeRail class="browse__rail" :active="scopeActive" @select="onRailSelect" />
 
     <!-- 头部:面包屑 + 工具栏 -->
     <div class="browse__head">
@@ -902,6 +963,11 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         @navigate="(vp) => store.jump(vp)"
         @drop-on="(e, vp) => onDropTo(vp, e)"
       />
+
+      <div v-if="!store.libId" class="browse__scope">
+        <LnIcon :name="typeKind ? 'filter' : 'folder'" :size="15" />
+        <span>{{ typeKind ? typeLabel(typeKind) + ' · 全部存储库' : '全部文件 · 存储库根目录汇总' }}</span>
+      </div>
 
       <div v-if="store.libId" class="browse__tools">
         <div class="browse__filters">
@@ -948,11 +1014,6 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             <span>全选</span>
           </label>
 
-          <div class="browse__ops-right">
-            <LnBtn v-if="!store.readonly" variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
-            <LnBtn v-if="!store.readonly" variant="primary" size="sm" icon="upload" @click="pickFiles">上传</LnBtn>
-          </div>
-          <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
         </div>
       </div>
     </div>
@@ -1074,6 +1135,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         </p>
       </template>
     </template>
+        <div v-if="store.libId && !typeKind" class="browse__foot">{{ footText }}</div>
       </div>
 
       <aside v-if="!detailEntry && !detailLib && typeRow" class="bwdetail" aria-label="文件详情">
@@ -1187,6 +1249,8 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     </Teleport>
 
     <!-- 多选操作栏 -->
+    </div>
+
     <SelectionBar
       v-if="store.hasSelection"
       :count="store.selected.size"
@@ -1601,6 +1665,77 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 @media (max-width: 980px) {
   .tvrow { grid-template-columns: 18px minmax(0, 1fr) 84px; }
   .tvrow__time { display: none; }
+}
+
+.browse__scope { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); }
+
+/* ===== 统一三栏容器(对齐原型:一张卡内的 左范围栏 / 中内容 / 右详情) ===== */
+.browse { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; align-items: stretch; }
+.browse > :not(.browse__rail) { grid-column: auto; min-width: 0; }
+.browse__pagehead { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; }
+.browse__h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
+.browse__sub { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--l-text-dim); }
+.browse__acts { display: flex; align-items: center; gap: var(--sp-2); }
+.browse__strip {
+  display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
+  padding: 8px var(--sp-3);
+  background: var(--l-surface); border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-caption); color: var(--l-text-dim);
+}
+.browse__strip-t { font-weight: 600; color: var(--l-text); }
+.browse__strip-i b { color: var(--l-text); font-weight: 600; }
+.browse__strip-note { margin-left: auto; }
+.browse__wrap {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  background: var(--l-surface);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+  height: min(calc(100vh - 268px), 720px);
+  min-height: 460px;
+}
+.browse__rail {
+  grid-column: 1; grid-row: 1 / -1;
+  min-width: 0; min-height: 0; overflow: auto;
+  padding: var(--sp-2);
+  border-right: var(--stroke) solid var(--l-outline);
+  background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
+}
+.browse__rail :deep(.rail) { border: 0; box-shadow: none; background: transparent; padding: 0; border-radius: 0; }
+.browse__head {
+  grid-column: 2; grid-row: 1;
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface);
+}
+.browse__body {
+  grid-column: 2; grid-row: 2;
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0; min-height: 0; overflow: hidden;
+}
+.browse__body--split { grid-template-columns: minmax(0, 1fr) 280px; }
+.browse__main { min-width: 0; min-height: 0; overflow: auto; padding: var(--sp-3); display: flex; flex-direction: column; }
+.browse__foot {
+  margin-top: auto; padding-top: var(--sp-3);
+  border-top: var(--stroke) dashed var(--l-outline);
+  font-size: var(--fs-caption); color: var(--l-text-dim);
+}
+.bwdetail {
+  width: auto; flex: none; position: static; top: auto;
+  border: 0; border-left: var(--stroke) solid var(--l-outline); border-radius: 0;
+  overflow: auto; padding: var(--sp-3);
+}
+@media (max-width: 1180px) {
+  .browse__wrap { grid-template-columns: minmax(0, 1fr); }
+  .browse__rail { display: none; }
+  .browse__head, .browse__body { grid-column: 1; }
+  .browse__body--split { grid-template-columns: minmax(0, 1fr); }
+  .bwdetail { display: none; }
 }
 
 </style>
