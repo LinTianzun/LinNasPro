@@ -3,7 +3,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnIcon from '@/components/ui/LnIcon.vue'
-import SettingsModal from '@/components/settings/SettingsModal.vue'
 import SessionsModal from '@/components/settings/SessionsModal.vue'
 import PasswordModal from '@/components/settings/PasswordModal.vue'
 import NotificationBell from './NotificationBell.vue'
@@ -17,7 +16,6 @@ const app = useAppStore()
 const auth = useAuthStore()
 const ui = useUiStore()
 
-const settingsOpen = ref(false)
 const sessionsOpen = ref(false)
 const pwOpen = ref(false)
 const pwForced = computed(() => auth.mustChangePassword)
@@ -82,7 +80,7 @@ function onSessions() {
 }
 
 function onSettings() {
-  settingsOpen.value = true
+  void router.push('/settings')
 }
 </script>
 
@@ -179,7 +177,6 @@ function onSettings() {
       </button>
     </div>
 
-    <SettingsModal :open="settingsOpen" @update:open="settingsOpen = $event" />
     <SessionsModal :open="sessionsOpen" @update:open="sessionsOpen = $event" />
     <PasswordModal v-model:open="pwOpen" :forced="pwForced" />
   </header>
