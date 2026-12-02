@@ -1,14 +1,23 @@
 package com.linnaspro.app.ui.player
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -17,37 +26,72 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
+import java.util.Locale
 
 /**
  * 播放器 Compose 覆盖层(C1b)。
  *
- * 阶段1:先把**顶栏**(返回 / 标题 / 更多 / 退出全屏)从 `activity_player.xml`
+ * 阶段1:把**顶栏**(返回 / 标题 / 更多 / 退出全屏)从 `activity_player.xml`
  * 换成 Compose 实现,`#player_view` 与其余控制层仍是 XML(经 `AndroidView` 宿主),
  * 行为与原 `ImageButton` / `TextView` 1:1 —— 44dp 热区、10dp 内边距、白色着色、
  * `bg_player_top` 顶部渐变、标题单行**中间省略**。
+ *
+ * 阶段2:把**底栏**(进度 / 时间 / 清晰度 / 画面比例 / 字幕 / 倍速 / 选集)换成
+ * [PlayerBottomBar],与原 `bottomBar` 1:1 —— 同渐变背景、同内边距、同胶囊按钮,
+ * 进度条改成自绘(拖动只改预览时间,松手才 seek)。
  *
  * 控制器通过 [PlayerUiState] 驱动 Compose,不再直接 `findViewById(...).text = ...`;
  * 后续阶段(底栏 / 弹层 / 选集列表)按同一模式逐步接入。
  */
 
-/** 播放器 UI 状态。阶段1 只有标题;后续阶段把控制层显隐、播放态、进度等收拢进来。 */
+/** 播放器 UI 状态。阶段1 只有标题;阶段2 增底栏(进度 / 清晰度 / 画面比例 / 倍速 / 选集)。 */
 @Stable
 class PlayerUiState {
     /** 顶栏标题(多集时带「序号/总数 · 」前缀)。 */
     var title by mutableStateOf("")
+
+    /** 底栏:已播进度(毫秒)。 */
+    var positionMs by mutableStateOf(0L)
+
+    /** 底栏:总时长(毫秒),转码流用的是逻辑时长。 */
+    var durationMs by mutableStateOf(0L)
+
+    /** 底栏:清晰度文案(自动 / 720P / 1080P / 4K ...)。 */
+    var quality by mutableStateOf("自动")
+
+    /** 底栏:画面比例文案(适应 / 裁剪 / 拉伸)。 */
+    var aspect by mutableStateOf("适应")
+
+    /** 底栏:倍速文案(1.0x / 1.25x ...)。 */
+    var speed by mutableStateOf("1.0x")
+
+    /** 底栏:是否显示「选集」(多集且横屏)。 */
+    var showEpisodes by mutableStateOf(false)
+
+    /** 底栏:需额外补齐的底部 inset(px),横屏全屏时让内容避开手势条。 */
+    var bottomInsetPx by mutableStateOf(0)
 }
 
 /**
@@ -170,4 +214,196 @@ private fun PlayerIconButton(iconRes: Int, contentDesc: String, onClick: () -> U
             tint = Color.White,
         )
     }
+}
+
+/**
+ * 时间轴文案(与原 `fmtTime` 1:1):不满 1 小时 `m:ss`,否则 `h:mm:ss`。
+ */
+internal fun formatClock(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+    } else {
+        String.format(Locale.US, "%d:%02d", m, s)
+    }
+}
+
+/**
+ * 播放器底栏:进度 / 时间 / 清晰度 / 画面比例 / 字幕 / 倍速 / 选集。
+ *
+ * 与原 `bottomBar` 1:1:左右 14dp、顶部 10dp、底部 8dp(再叠底部 inset),
+ * 背景是「底部深、向上透明」的渐变;进度条自绘(3dp 轨道 + 7dp 白点),
+ * 拖动时只更新预览时间,松手才真正 seek([onSeekStart] / [onSeekCommit])。
+ */
+@Composable
+fun PlayerBottomBar(
+    ui: PlayerUiState,
+    onSeekStart: () -> Unit,
+    onSeekCommit: (Float) -> Unit,
+    onAspect: () -> Unit,
+    onSubtitle: () -> Unit,
+    onSpeed: () -> Unit,
+    onEpisodes: () -> Unit,
+    onBarTap: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val navPad = with(LocalDensity.current) { ui.bottomInsetPx.toDp() }
+    // 拖动中的预览进度(0..1);null = 跟随播放进度
+    var scrub by remember { mutableStateOf<Float?>(null) }
+    val duration = ui.durationMs
+    val shownMs = scrub?.let { (it * duration).toLong() } ?: ui.positionMs
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000))))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onBarTap,
+            )
+            .padding(start = 14.dp, top = 10.dp, end = 14.dp, bottom = 8.dp + navPad),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = formatClock(shownMs),
+                color = Color.White,
+                fontSize = 12.sp,
+                maxLines = 1,
+                modifier = Modifier.width(54.dp),
+            )
+            PlayerScrubber(
+                fraction = if (duration > 0) shownMs.toFloat() / duration else 0f,
+                enabled = duration > 0,
+                onScrubStart = onSeekStart,
+                onScrubChange = { f -> scrub = f },
+                onScrubEnd = { f ->
+                    scrub = null
+                    onSeekCommit(f)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 10.dp),
+            )
+            Text(
+                text = formatClock(duration),
+                color = Color(0xB3FFFFFF),
+                fontSize = 12.sp,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                modifier = Modifier.width(54.dp),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = ui.quality, color = Color(0x99FFFFFF), fontSize = 12.sp, maxLines = 1)
+            Spacer(Modifier.weight(1f))
+            PlayerChip(text = ui.aspect, onClick = onAspect)
+            Spacer(Modifier.width(4.dp))
+            PlayerChip(text = "字幕", onClick = onSubtitle)
+            Spacer(Modifier.width(4.dp))
+            PlayerChip(text = ui.speed, onClick = onSpeed)
+            if (ui.showEpisodes) {
+                Spacer(Modifier.width(4.dp))
+                PlayerChip(text = "选集", onClick = onEpisodes)
+            }
+        }
+    }
+}
+
+/**
+ * 自绘进度条:3dp 轨道(未播 #59FFFFFF / 已播 #FFFFFF)+ 7dp 白点。
+ *
+ * 拖动与点击都换算成 0..1 的比例回调,由调用方决定「预览 / 真正 seek」的时机。
+ */
+@Composable
+private fun PlayerScrubber(
+    fraction: Float,
+    enabled: Boolean,
+    onScrubStart: () -> Unit,
+    onScrubChange: (Float) -> Unit,
+    onScrubEnd: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shown = fraction.coerceIn(0f, 1f)
+    val latestShown = rememberUpdatedState(shown)
+    var widthPx by remember { mutableStateOf(0) }
+    fun fractionAt(x: Float): Float = if (widthPx <= 0) 0f else (x / widthPx).coerceIn(0f, 1f)
+
+    Canvas(
+        modifier = modifier
+            .height(20.dp)
+            .fillMaxWidth()
+            .onSizeChanged { widthPx = it.width }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        onScrubStart()
+                        onScrubChange(fractionAt(offset.x))
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        onScrubChange(fractionAt(change.position.x))
+                    },
+                    onDragEnd = { onScrubEnd(latestShown.value) },
+                    onDragCancel = { onScrubEnd(latestShown.value) },
+                )
+            }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures { offset ->
+                    onScrubStart()
+                    onScrubEnd(fractionAt(offset.x))
+                }
+            },
+    ) {
+        val trackY = size.height / 2f
+        val trackH = 3.dp.toPx()
+        val radius = CornerRadius(trackH / 2f, trackH / 2f)
+        drawRoundRect(
+            color = Color(0x59FFFFFF),
+            topLeft = Offset(0f, trackY - trackH / 2f),
+            size = Size(size.width, trackH),
+            cornerRadius = radius,
+        )
+        val playedW = size.width * shown
+        if (playedW > 0f) {
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(0f, trackY - trackH / 2f),
+                size = Size(playedW, trackH),
+                cornerRadius = radius,
+            )
+        }
+        drawCircle(color = Color.White, radius = 7.dp.toPx(), center = Offset(playedW, trackY))
+    }
+}
+
+/** 底栏胶囊按钮(对应原 `TextView` + `bg_player_chip` selector:按下 #66FFFFFF、圆角 8dp)。 */
+@Composable
+private fun PlayerChip(text: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Text(
+        text = text,
+        color = Color(0xE6FFFFFF),
+        fontSize = 12.sp,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (pressed) Color(0x66FFFFFF) else Color.Transparent)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
 }

@@ -4,10 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * C1b 阶段1:顶栏纯逻辑单测。
+ * 播放器覆盖层纯逻辑单测。
  *
- * [playerTitle] 与 XML 时代 `updateTitleWithIndex` 的拼接口径必须完全一致;
+ * 阶段1:[playerTitle] 与 XML 时代 `updateTitleWithIndex` 的拼接口径必须完全一致,
  * [middleEllipsis] 负责在没有 XML `ellipsize="middle"` 的情况下做中间省略。
+ * 阶段2:[formatClock] 与控制器原 `fmtTime` 的口径必须完全一致。
  */
 class PlayerOverlayTest {
 
@@ -73,5 +74,33 @@ class PlayerOverlayTest {
             // 省略号固定在 head 之后:head 长度 = (kept + 1) / 2
             assertEquals('…', out[(kept + 1) / 2])
         }
+    }
+
+    // ---------- formatClock(阶段2 底栏时间轴) ----------
+
+    @Test
+    fun `clock keeps m ss under one hour`() {
+        assertEquals("0:00", formatClock(0))
+        assertEquals("0:09", formatClock(9_500))
+        assertEquals("1:05", formatClock(65_000))
+        assertEquals("59:59", formatClock(3_599_000))
+    }
+
+    @Test
+    fun `clock switches to h mm ss from one hour`() {
+        assertEquals("1:00:00", formatClock(3_600_000))
+        assertEquals("1:01:01", formatClock(3_661_000))
+        assertEquals("6:39:59", formatClock(23_999_000))
+    }
+
+    @Test
+    fun `clock clamps negative to zero`() {
+        assertEquals("0:00", formatClock(-1))
+    }
+
+    @Test
+    fun `clock pads minutes and seconds`() {
+        assertEquals("10:00", formatClock(600_000))
+        assertEquals("1:00:09", formatClock(3_609_000))
     }
 }

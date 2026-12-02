@@ -55,6 +55,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.player.PlayerBottomBar
 import com.linnaspro.app.ui.player.PlayerTopBar
 import com.linnaspro.app.ui.player.PlayerUiState
 import com.linnaspro.app.ui.player.playerTitle
@@ -152,14 +153,8 @@ class PlayerController(private val host: PlayerHost) {
     private lateinit var btnPlay: ImageButton
     private lateinit var btnPortraitPlay: ImageButton
     private lateinit var seekBar: SeekBar
-    private lateinit var seekBarLand: SeekBar
-    private lateinit var tvPos: TextView
-    private lateinit var tvDur: TextView
     private lateinit var tvPosP: TextView
     private lateinit var tvDurP: TextView
-    private lateinit var btnSpeed: TextView
-    private lateinit var btnEpisodes: TextView
-    private lateinit var tvQuality: TextView
     private lateinit var audioManager: AudioManager
     private lateinit var landEpisodePanel: View
     private lateinit var landEpisodeScrim: View
@@ -212,6 +207,8 @@ class PlayerController(private val host: PlayerHost) {
     private var locked = false
     private var shouldRestorePlay = true
     private var userSeeking = false
+    /** fitContentHeight 的宽度未就绪重试计数。 */
+    private var contentFitRetries = 0
     private var introLoading = false
 
     // ---------- 睡眠定时 ----------
@@ -284,14 +281,33 @@ class PlayerController(private val host: PlayerHost) {
         btnPlay = rootView.findViewById(R.id.btn_play)
         btnPortraitPlay = rootView.findViewById(R.id.btn_portrait_play)
         seekBar = rootView.findViewById(R.id.player_seek)
-        seekBarLand = rootView.findViewById(R.id.player_seek_land)
-        tvPos = rootView.findViewById(R.id.tv_pos)
-        tvDur = rootView.findViewById(R.id.tv_dur)
         tvPosP = rootView.findViewById(R.id.tv_pos_p)
         tvDurP = rootView.findViewById(R.id.tv_dur_p)
-        btnSpeed = rootView.findViewById(R.id.btn_speed)
-        btnEpisodes = rootView.findViewById(R.id.btn_episodes)
-        tvQuality = rootView.findViewById(R.id.tv_quality)
+        // 底栏(C1b 阶段2):进度条 / 时间 / 清晰度 / 画面比例 / 字幕 / 倍速 / 选集交给 Compose
+        rootView.findViewById<ComposeView>(R.id.player_bottom_bar).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme {
+                    PlayerBottomBar(
+                        ui = uiState,
+                        onSeekStart = {
+                            userSeeking = true
+                            handler.removeCallbacks(hideControlsRunnable)
+                        },
+                        onSeekCommit = { fraction ->
+                            userSeeking = false
+                            seekToLogical((fraction * uiState.durationMs).toLong())
+                            scheduleHide()
+                        },
+                        onAspect = { cycleResize() },
+                        onSubtitle = { showSubtitlePanel() },
+                        onSpeed = { showSpeedPanel() },
+                        onEpisodes = { showEpisodeSheet() },
+                        onBarTap = { toggleControls() },
+                    )
+                }
+            }
+        }
         landEpisodePanel = rootView.findViewById(R.id.landEpisodePanel)
         landEpisodeScrim = rootView.findViewById(R.id.landEpisodeScrim)
         rvLandEpisodes = rootView.findViewById(R.id.rv_land_episodes)
@@ -437,7 +453,6 @@ class PlayerController(private val host: PlayerHost) {
         setupButtons(p)
         setupGestures()
         setupSeekBar(seekBar)
-        setupSeekBar(seekBarLand)
 
         // 初始布局:竖屏 16:9 / 横屏全屏
         updateVideoSize()
@@ -492,10 +507,11 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     /**
-     * 把手势/导航区高度补进 bottomBar。
+     * 把手势/导航区高度交给 Compose 底栏。
      * 横屏全屏用了 decorFitsSystemWindows=false,布局会延伸到手势条下面,
-     * bottomBar 固定 8dp 的 paddingBottom 不够,进度条/按钮会被系统手势条压住;
-     * 这里按真实 WindowInsets 动态补齐(保留 8dp 视觉留白),旋转/进入横屏都会重算。
+     * 底栏固定 8dp 的 paddingBottom 不够,进度条/按钮会被系统手势条压住;
+     * 这里按真实 WindowInsets 写进 [PlayerUiState.bottomInsetPx],由 `PlayerBottomBar`
+     * 叠到 paddingBottom 上(保留 8dp 视觉留白),旋转/进入横屏都会重算。
      */
     private fun applyBottomBarInsets() {
         overlay.post {
@@ -507,11 +523,7 @@ class PlayerController(private val host: PlayerHost) {
             } else {
                 @Suppress("DEPRECATION") insets.stableInsetBottom
             }
-            val bar = overlay.findViewById<View>(R.id.bottomBar) ?: return@post
-            val pad = host.dp(8) + nav
-            if (bar.paddingBottom != pad) {
-                bar.setPadding(bar.paddingLeft, bar.paddingTop, bar.paddingRight, pad)
-            }
+            uiState.bottomInsetPx = nav
         }
     }
 
@@ -598,15 +610,11 @@ class PlayerController(private val host: PlayerHost) {
         val dur = logicalDuration()
         val pos = logicalPosition()
         val max = dur.toInt().coerceAtLeast(1)
+        // 竖屏自己的 SeekBar 仍走 XML;横屏底栏由 Compose 读 uiState
         seekBar.max = max
-        seekBarLand.max = max
-        if (!userSeeking) {
-            val cur = pos.toInt().coerceIn(0, max)
-            seekBar.progress = cur
-            seekBarLand.progress = cur
-        }
-        tvPos.text = fmtTime(pos)
-        tvDur.text = fmtTime(dur)
+        if (!userSeeking) seekBar.progress = pos.toInt().coerceIn(0, max)
+        uiState.positionMs = pos
+        uiState.durationMs = dur
         tvPosP.text = fmtTime(pos)
         tvDurP.text = fmtTime(dur)
     }
@@ -615,7 +623,6 @@ class PlayerController(private val host: PlayerHost) {
         sb.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seek: SeekBar, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
-                    tvPos.text = fmtTime(progress.toLong())
                     tvPosP.text = fmtTime(progress.toLong())
                 }
             }
@@ -687,7 +694,6 @@ class PlayerController(private val host: PlayerHost) {
         rootView.findViewById<View>(R.id.btn_next).setOnClickListener { loadListIndex(playIdx + 1) }
         rootView.findViewById<View>(R.id.btn_prev_p).setOnClickListener { loadListIndex(playIdx - 1) }
         rootView.findViewById<View>(R.id.btn_next_p).setOnClickListener { loadListIndex(playIdx + 1) }
-        btnEpisodes.setOnClickListener { showEpisodeSheet() }
     }
 
     /** 切到播放列表第 i 集:本地缓存/转码/原流 + 服务端字幕 + 每集独立续播。 */
@@ -753,6 +759,9 @@ class PlayerController(private val host: PlayerHost) {
     /**
      * 竖屏:详情区按内容收缩,把剩余高度留给选集,避免选集上方一大片空白。
      * 详情内容超过可用高度 62% 时才让 ScrollView 自身滚动。
+     *
+     * 高度一律按「简介收起」量:简介展开只让内容在 ScrollView 内部滚动,
+     * 不改变上下两块的分界 —— 展开/收起时选集区不位移、不闪动(设计上互不影响)。
      */
     private fun fitContentHeight() {
         if (isLandscape()) return
@@ -767,12 +776,23 @@ class PlayerController(private val host: PlayerHost) {
             return
         }
         val parentH = (scroll.parent as? View)?.height ?: return
-        if (scroll.width == 0 || parentH == 0) return
+        if (scroll.width == 0 || parentH == 0) {
+            // bind 早期还没量到宽度:等一次布局再量(有限重试,避免无谓的 post 循环)
+            if (contentFitRetries < 8) {
+                contentFitRetries++
+                scroll.post { fitContentHeight() }
+            }
+            return
+        }
+        contentFitRetries = 0
+        val detailWasVisible = detailBody.visibility != View.GONE
+        if (detailWasVisible) detailBody.visibility = View.GONE
         child.measure(
             View.MeasureSpec.makeMeasureSpec(scroll.width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         )
         val need = child.measuredHeight + scroll.paddingTop + scroll.paddingBottom
+        if (detailWasVisible) detailBody.visibility = View.VISIBLE
         val maxH = (parentH * 0.62f).toInt()
         lp.weight = 0f
         lp.height = need.coerceAtMost(maxH).coerceAtLeast(host.dp(150))
@@ -870,7 +890,7 @@ class PlayerController(private val host: PlayerHost) {
 
     /** 选集按钮仅横屏且有多集时显示(竖屏隐藏在下方内容区)。 */
     private fun updateEpisodeButtonVisibility() {
-        btnEpisodes.visibility = if (playlist.size > 1 && isLandscape()) View.VISIBLE else View.GONE
+        uiState.showEpisodes = playlist.size > 1 && isLandscape()
     }
 
     private inner class EpisodeAdapter(
@@ -944,7 +964,7 @@ class PlayerController(private val host: PlayerHost) {
     /** 用视频分辨率估算清晰度标签(4K/1080P/720P…),拿不到就显示"自动"。 */
     private fun updateQualityLabel(info: FileInfo?) {
         val h = info?.height ?: 0
-        tvQuality.text = when {
+        uiState.quality = when {
             h >= 2000 -> "4K"
             h >= 1000 -> "1080P"
             h >= 700 -> "720P"
@@ -994,7 +1014,7 @@ class PlayerController(private val host: PlayerHost) {
     // ---------- 面板 ----------
 
     private fun updateSpeedButton() {
-        btnSpeed.text = String.format(Locale.US, "%.2fx", speeds[speedIdx]).replace(".00", ".0")
+        uiState.speed = String.format(Locale.US, "%.2fx", speeds[speedIdx]).replace(".00", ".0")
     }
 
     /** 倍速面板:0.5 / 0.75 / 1.0 / 1.25 / 1.5 / 2.0,玻璃面板选中态列表(替代 AlertDialog 单选)。 */
@@ -1491,7 +1511,7 @@ class PlayerController(private val host: PlayerHost) {
         resizeIdx = (resizeIdx + 1) % resizeModes.size
         view.resizeMode = resizeModes[resizeIdx]
         val label = when (resizeIdx) { 0 -> "适应"; 1 -> "裁剪"; else -> "拉伸" }
-        rootView.findViewById<TextView>(R.id.btn_aspect).text = label
+        uiState.aspect = label
         showHint("画面:$label")
     }
 
@@ -1551,26 +1571,6 @@ class PlayerController(private val host: PlayerHost) {
                 detailBody.alpha = 1f
             }
         }
-        applyContentShare(collapsed)
-    }
-
-    /**
-     * 竖屏上下两块的高度分配:简介收起时上方内容本来就短,继续等分(50/50)会在选集上方留一大块空白,
-     * 所以收起时让上方按内容高度自适应、剩余全部给选集;展开时恢复等分,保证简介有独立滚动空间。
-     */
-    private fun applyContentShare(collapsed: Boolean) {
-        val scroll = rootView.findViewById<View>(R.id.contentScroll)
-        val episodes = rootView.findViewById<View>(R.id.episodeArea)
-        val scrollLp = scroll.layoutParams as? LinearLayout.LayoutParams ?: return
-        val episodesLp = episodes.layoutParams as? LinearLayout.LayoutParams ?: return
-        val targetHeight = if (collapsed) ViewGroup.LayoutParams.WRAP_CONTENT else 0
-        val targetWeight = if (collapsed) 0f else 1f
-        if (scrollLp.height == targetHeight && scrollLp.weight == targetWeight) return
-        scrollLp.height = targetHeight
-        scrollLp.weight = targetWeight
-        episodesLp.weight = 1f
-        scroll.layoutParams = scrollLp
-        episodes.layoutParams = episodesLp
     }
 
     // ---------- 按钮 ----------
@@ -1589,12 +1589,8 @@ class PlayerController(private val host: PlayerHost) {
             seekBy(p, 10_000)
             showHint("快进 10 秒")
         }
-        rootView.findViewById<View>(R.id.btn_aspect).setOnClickListener { cycleResize() }
 
-        btnSpeed.text = "1.0x"
-        btnSpeed.setOnClickListener { showSpeedPanel() }
-        rootView.findViewById<View>(R.id.btn_subtitle).setOnClickListener { showSubtitlePanel() }
-        btnEpisodes.setOnClickListener { showEpisodeSheet() }
+        // 底栏(画面比例 / 字幕 / 倍速 / 选集)由 Compose PlayerBottomBar 渲染,见 bind()
 
         // 顶栏(返回 / 更多 / 退出全屏)由 Compose PlayerTopBar 渲染,见 bind()
 
