@@ -86,6 +86,12 @@
 - **C3 Hilt 注入** —— ✅ 完成：`com.google.dagger:hilt-android:2.52` + `hilt-android-compiler`（KSP），根 / app 构建脚本加 `com.google.dagger.hilt.android` 插件；`LinNasProApp` → `@HiltAndroidApp`；`MainViewModel` → `@HiltViewModel @Inject constructor()`；`NasRepository` → `@ActivityRetainedScoped @Inject constructor(client)`（客户端经 `di/AppModule.kt` 的 `@Provides @Singleton` 提供，请求期才读 `ServerConfig` 静态量，构造无需运行时配置）；`SessionsActivity` / `WolActivity` → `@AndroidEntryPoint` + `@Inject lateinit var repo`；`MainActivity` 仍持 `repo = NasRepository(client)` 作为连接根（客户端按会话配置的过渡出口，暂不注入）。行为 1:1，138 单测 0 失败 + `assembleDebug` 通过。
 - **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
 
+### 播放器打磨(2026-12-02,1.8.65)
+
+> 三波收尾后按「用户可感知优先」做的第一轮:①选集搜索(竖屏抽屉 + 横屏面板,`searchEpisodes` 返回原下标);②「更多」新增「播放设置」入口(网格 3→4 列),
+> 内含快进步长 / 手势灵敏度 / 字幕字号三组,持久化 `player_seek_step`、`player_gesture_sens`、`player_subtitle_scale`,横屏 −N/+N 与手势系数联动。
+> 竖屏 `PlayerSettingsSheet` 与横屏 `LandContent.Settings` 共用 `PlayerSettingsSections`,不产生双源。测试 202 例 0 失败。
+
 ## 3. 跨端事项（不在原 Track 2 内，建议搭车）
 
 - **C1 跨端契约**（见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) 的 C1）：续播阈值（`playerKit.ts` / `PlaybackProgressPolicy.kt`）、分块上传（`uploader.ts` / `UploadService.kt`）在两端各写一遍，重构时收敛为共享测试向量。

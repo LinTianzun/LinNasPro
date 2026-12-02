@@ -67,7 +67,14 @@ import com.linnaspro.app.ui.player.PlayerMessageSheet
 import com.linnaspro.app.ui.player.PlayerMoreAction
 import com.linnaspro.app.ui.player.PlayerMoreSheet
 import com.linnaspro.app.ui.player.PlayerOptionSheet
+import com.linnaspro.app.ui.player.GESTURE_SENS_FACTORS
+import com.linnaspro.app.ui.player.GESTURE_SENS_OPTIONS
 import com.linnaspro.app.ui.player.PlayerRoot
+import com.linnaspro.app.ui.player.PlayerSettingsSheet
+import com.linnaspro.app.ui.player.SEEK_STEP_SECONDS
+import com.linnaspro.app.ui.player.SUBTITLE_SCALE_FRACTIONS
+import com.linnaspro.app.ui.player.SUBTITLE_SCALE_OPTIONS
+import com.linnaspro.app.ui.player.clampSettingIndex
 import com.linnaspro.app.ui.player.PlayerTopBar
 import com.linnaspro.app.ui.player.PlayerUiState
 import com.linnaspro.app.ui.player.playerTitle
@@ -184,6 +191,9 @@ class PlayerController(private val host: PlayerHost) {
     private var loopMode = "none"            // 循环播放:single | list | none
     private var mirror = false               // 镜像翻转
     private var bgAudio = false              // 后台播放(切后台/锁屏继续出声)
+    private var seekStepSec = 10             // 快进/快退步长(秒,播放设置可改)
+    private var gestureSens = 1              // 手势灵敏度档位(0 低 / 1 中 / 2 高)
+    private var subtitleScale = 1            // 字幕字号档位(0 小 / 1 中 / 2 大)
 
     private val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
     private var speedIdx = speeds.indexOf(1.0f).coerceAtLeast(0)
@@ -419,12 +429,12 @@ class PlayerController(private val host: PlayerHost) {
         exitFullscreen = { exitFullscreen() },
         togglePlay = { togglePlay() },
         seekBack = {
-            player?.let { seekBy(it, -10_000) }
-            showHint("快退 10 秒")
+            player?.let { seekBy(it, -(seekStepSec * 1000L)) }
+            showHint("快退 ${seekStepSec} 秒")
         },
         seekFwd = {
-            player?.let { seekBy(it, 10_000) }
-            showHint("快进 10 秒")
+            player?.let { seekBy(it, seekStepSec * 1000L) }
+            showHint("快进 ${seekStepSec} 秒")
         },
         prev = { loadListIndex(playIdx - 1) },
         next = { loadListIndex(playIdx + 1) },
@@ -461,6 +471,7 @@ class PlayerController(private val host: PlayerHost) {
             syncMoreState()
         },
         mirror = { on -> applyMirror(on) },
+        setting = { group, value -> applyPlayerSetting(group, value) },
         pickEpisode = { i -> loadListIndex(i) },
         closeLandSheet = { closeLandSheet() },
         closeLandEpisodes = { toggleLandEpisodes(false) },
@@ -1071,6 +1082,7 @@ class PlayerController(private val host: PlayerHost) {
             PlayerMoreAction.PIP -> enterPictureInPictureIfPossible()
             PlayerMoreAction.EXTERNAL -> openExternalPlayer()
             PlayerMoreAction.ROTATE -> toggleRotationLock()
+            PlayerMoreAction.SETTINGS -> showSettingsSheet()
         }
     }
 
@@ -1140,6 +1152,96 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     /** 二级单选面板(倍速 / 字幕):竖屏 Compose 玻璃弹层,横屏仍走右侧面板 + XML 行。 */
+    // ---------- 播放设置(1.8.65) ----------
+
+    /** 竖屏玻璃卡 / 横屏右侧面板共用的设置入口。 */
+    private fun showSettingsSheet() {
+        handler.removeCallbacks(hideControlsRunnable)
+        if (isLandscape()) {
+            uiState.landSheet.showSettings { group, value -> applyPlayerSetting(group, value) }
+            openLandSheet()
+            return
+        }
+        // 与倍速 / 字幕面板同一套做法:先收起已开的弹层,再挂 Compose 内容
+        moreSheet?.dismiss()
+        moreSheet = null
+        sheetPanel?.dismiss()
+        sheetPanel = null
+        val navPx = mutableStateOf(0)
+        val content = ComposeView(activity).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            installHostOwners()
+            setContent {
+                LinNasTheme {
+                    PlayerSettingsSheet(
+                        seekStepSec = uiState.seekStepSec,
+                        gestureSens = uiState.gestureSens,
+                        subtitleScale = uiState.subtitleScale,
+                        onSeekStep = { applyPlayerSetting(0, it) },
+                        onGestureSens = { applyPlayerSetting(1, it) },
+                        onSubtitleScale = { applyPlayerSetting(2, it) },
+                        onClose = { sheetPanel?.dismiss() },
+                        bottomInsetPx = navPx.value,
+                    )
+                }
+            }
+        }
+        content.post { navPx.value = navBottomPx(content) }
+        sheetPanel = BottomSheetDialog(activity).apply {
+            setContentView(content)
+            findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                ?.setBackgroundColor(Color.TRANSPARENT)
+            window?.setDimAmount(0.12f)
+            setOnDismissListener { sheetPanel = null; if (player?.isPlaying == true) scheduleHide() }
+        }
+        sheetPanel?.show()
+    }
+
+    /**
+     * 播放设置回写:group 0 快进步长 / 1 手势灵敏度 / 2 字幕字号,value 为分段下标。
+     * 三个值都落 uiPrefs,下次进播放页自动恢复。
+     */
+    private fun applyPlayerSetting(group: Int, value: Int) {
+        when (group) {
+            0 -> {
+                val sec = SEEK_STEP_SECONDS[clampSettingIndex(value, SEEK_STEP_SECONDS.size, 1)]
+                applySeekStep(sec, true)
+            }
+            1 -> applyGestureSens(clampSettingIndex(value, GESTURE_SENS_OPTIONS.size, 1), true)
+            else -> applySubtitleScale(clampSettingIndex(value, SUBTITLE_SCALE_OPTIONS.size, 1), true)
+        }
+    }
+
+    private fun applySeekStep(sec: Int, persist: Boolean) {
+        seekStepSec = sec
+        uiState.seekStepSec = sec
+        if (persist) uiPrefs.edit().putInt("player_seek_step", sec).apply()
+    }
+
+    private fun applyGestureSens(index: Int, persist: Boolean) {
+        gestureSens = index
+        uiState.gestureSens = index
+        if (persist) uiPrefs.edit().putInt("player_gesture_sens", index).apply()
+    }
+
+    private fun applySubtitleScale(index: Int, persist: Boolean) {
+        subtitleScale = index
+        uiState.subtitleScale = index
+        applySubtitleStyle()
+        if (persist) uiPrefs.edit().putInt("player_subtitle_scale", index).apply()
+    }
+
+    /** 字幕字号只作用于 PlayerView 的 subtitleView,内嵌 / 外部字幕轨一起生效。 */
+    private fun applySubtitleStyle() {
+        if (!::view.isInitialized) return
+        val fraction = SUBTITLE_SCALE_FRACTIONS[clampSettingIndex(subtitleScale, SUBTITLE_SCALE_FRACTIONS.size, 1)]
+        view.subtitleView?.setFractionalTextSize(fraction)
+    }
+
+    /** 手势灵敏度倍率:音量 / 亮度上下滑动的换算系数。 */
+    private val gestureSensFactor: Float
+        get() = GESTURE_SENS_FACTORS[clampSettingIndex(gestureSens, GESTURE_SENS_FACTORS.size, 1)]
+
     private fun showOptionSheet(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
         handler.removeCallbacks(hideControlsRunnable)
         if (isLandscape()) {
@@ -1233,6 +1335,10 @@ class PlayerController(private val host: PlayerHost) {
         loopMode = uiPrefs.getString("player_loop", "none") ?: "none"
         applyMirror(uiPrefs.getBoolean("player_mirror", false))
         applyBackgroundAudio(uiPrefs.getBoolean("player_bg_audio", false))
+        // 播放设置:步长 / 灵敏度 / 字幕字号(默认 10 秒 / 中 / 中)
+        applySeekStep(uiPrefs.getInt("player_seek_step", 10), false)
+        applyGestureSens(uiPrefs.getInt("player_gesture_sens", 1), false)
+        applySubtitleScale(uiPrefs.getInt("player_subtitle_scale", 1), false)
         // 定时关闭:恢复上次选择并继续计时(状态真实生效)
         val savedSleep = uiPrefs.getInt("player_sleep", 0)
         when {
@@ -1381,13 +1487,13 @@ class PlayerController(private val host: PlayerHost) {
                 when (touchMode) {
                     1 -> { // 音量
                         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                        val delta = (-dy / areaH * max).toInt()
+                        val delta = (-dy / areaH * max * gestureSensFactor).toInt()
                         val nv = (touchStartVol + delta).coerceIn(0, max)
                         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nv, 0)
                         showHint("音量 $nv / $max")
                     }
                     2 -> { // 亮度
-                        val delta = (-dy / areaH * 1.0f)
+                        val delta = (-dy / areaH * gestureSensFactor)
                         val nb = (touchStartBright + delta).coerceIn(0.01f, 1f)
                         setBrightness(nb)
                         showHint("亮度 ${(nb * 100).toInt()}%")
