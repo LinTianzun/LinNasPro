@@ -38,11 +38,14 @@ import com.linnaspro.app.ThemeColors
 import com.linnaspro.app.ThemeStore
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.ui.settings.SettingsAdminScreen
+import com.linnaspro.app.ui.settings.SettingsAppearanceScreen
+import com.linnaspro.app.ui.settings.SettingsAppearanceState
 import com.linnaspro.app.ui.settings.SettingsAdminState
 import com.linnaspro.app.ui.settings.SettingsConnectionScreen
 import com.linnaspro.app.ui.settings.SettingsConnectionState
 import com.linnaspro.app.ui.settings.SettingsContentScreen
 import com.linnaspro.app.ui.settings.SettingsContentState
+import com.linnaspro.app.ui.settings.parseUploadLimitKbps
 import com.linnaspro.app.ui.settings.SettingsHomeScreen
 import com.linnaspro.app.ui.settings.SettingsHomeState
 import com.linnaspro.app.UiPrefs
@@ -86,6 +89,9 @@ class SettingsTabController(
 
     /** 设置 →「管理与维护」二级页由 Compose 渲染(管理员项按角色显隐)。 */
     private val adminState = SettingsAdminState()
+
+    /** 设置 →「传输与外观」二级页由 Compose 渲染(上传限速 + 配色)。 */
+    private val appearanceState = SettingsAppearanceState()
 
     /** 绑定设置页视图与交互。替代原 onCreate 里的 setupSettings + setupBackup + setupTheme。 */
     fun bind(root: View) {
@@ -220,37 +226,50 @@ class SettingsTabController(
             if (page == 0) View.GONE else View.VISIBLE
         activity.findViewById<View>(R.id.pageSettings).scrollTo(0, 0)
 
-        // 上传限速:默认关闭 = 不限速;开启后按设置的 KB/s 限速。
-        val swLimit = activity.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swUploadLimit)
-        val limitWrap = activity.findViewById<View>(R.id.uploadLimitWrap)
-        val etLimit = activity.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.etUploadLimit)
-        val limitHint = activity.findViewById<TextView>(R.id.uploadLimitHint)
-        fun renderLimitUi() {
-            val on = swLimit.isChecked
-            limitWrap.visibility = if (on) View.VISIBLE else View.GONE
-            limitHint.text = if (on) "已开启:多文件同时上传时共享该速率,立即生效" else "关闭时不限速"
-        }
-        swLimit.isChecked = Prefs.getBool(UploadService.PREF_LIMIT_ON, false)
+        // 上传限速与配色都由 Compose 渲染,这里只同步状态(Phase B③-4)。
+        syncAppearanceUi()
+    }
+
+    /** 把上传限速与当前主题读进 Compose 状态。 */
+    private fun syncAppearanceUi() {
+        val c = host.context
+        appearanceState.limitOn = Prefs.getBool(UploadService.PREF_LIMIT_ON, false)
         val savedKbps = Prefs.get(UploadService.PREF_LIMIT_KBPS, "1024").toLongOrNull() ?: 1024
-        etLimit.setText(if (savedKbps > 0) savedKbps.toString() else "1024")
-        renderLimitUi()
-        swLimit.setOnCheckedChangeListener { _, checked ->
-            Prefs.setBool(UploadService.PREF_LIMIT_ON, checked)
-            if (checked && (etLimit.text?.toString()?.toLongOrNull() ?: 0L) <= 0) {
-                etLimit.setText("1024")
-            }
-            renderLimitUi()
+        appearanceState.limitText = if (savedKbps > 0) savedKbps.toString() else "1024"
+        appearanceState.themeIndex = ThemeStore.index(c)
+    }
+
+    /** 上传限速开关:开启时若输入框为空/非法补默认 1024。 */
+    private fun applyUploadLimitToggle(checked: Boolean) {
+        val c = host.context
+        Prefs.setBool(UploadService.PREF_LIMIT_ON, checked)
+        if (checked && (appearanceState.limitText.toLongOrNull() ?: 0L) <= 0) {
+            appearanceState.limitText = "1024"
         }
-        activity.findViewById<View>(R.id.btnSaveUploadLimit).setOnClickListener {
-            val kbps = etLimit.text?.toString()?.trim()?.toLongOrNull() ?: 0
-            if (kbps !in 1..1_048_576) {
-                host.toast("请输入 1–1048576 之间的 KB/s")
-                return@setOnClickListener
-            }
-            Prefs.set(UploadService.PREF_LIMIT_KBPS, kbps.toString())
-            Prefs.setBool(UploadService.PREF_LIMIT_ON, true)
-            swLimit.isChecked = true
-            host.toast("已保存:${kbps} KB/s(正在上传的任务立即生效)")
+        appearanceState.limitOn = checked
+    }
+
+    /** 保存限速值:校验 1–1048576 KB/s,通过后写入并顺带打开开关。 */
+    private fun saveUploadLimit() {
+        val c = host.context
+        val kbps = parseUploadLimitKbps(appearanceState.limitText)
+        if (kbps == null) {
+            host.toast("请输入 1–1048576 之间的 KB/s")
+            return
+        }
+        Prefs.set(UploadService.PREF_LIMIT_KBPS, kbps.toString())
+        Prefs.setBool(UploadService.PREF_LIMIT_ON, true)
+        appearanceState.limitOn = true
+        appearanceState.limitText = kbps.toString()
+        host.toast("已保存:${kbps} KB/s(正在上传的任务立即生效)")
+    }
+
+    /** 切换配色:写偏好后重建 Activity,与旧实现一致。 */
+    private fun pickTheme(index: Int) {
+        val c = host.context
+        if (index != ThemeStore.index(c)) {
+            ThemeStore.setIndex(c, index)
+            activity.recreate()
         }
     }
 
@@ -678,128 +697,24 @@ class SettingsTabController(
     // ---------- 主题 ----------
 
     /** 主题色块:10 套配色(5 深 + 5 浅),每行内部可左右滑动,选中项描边加粗。 */
+    /** Phase B③-4:「传输与外观」页整体改由 Compose 渲染(上传限速 + 配色网格)。 */
     private fun setupTheme() {
         val c = host.context
-        val grid = c.findView<LinearLayout>(R.id.themeGrid)
-        grid.removeAllViews()
-        val cur = ThemeStore.index(c)
-        val all = ThemeStore.all
-        val cellW = host.dp(84)
-        var start = 0
-        while (start < all.size) {
-            val rowL = LinearLayout(c).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(host.dp(2), if (start > 0) host.dp(10) else 0, host.dp(2), 0)
-            }
-            val rowEnd = minOf(start + 5, all.size)
-            for (k in start until rowEnd) {
-                rowL.addView(
-                    themeCell(k, all[k], k == cur),
-                    LinearLayout.LayoutParams(cellW, ViewGroup.LayoutParams.WRAP_CONTENT),
-                )
-            }
-            val hsv = HorizontalScrollView(c).apply {
-                isHorizontalScrollBarEnabled = false
-                overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-                addView(rowL, FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ))
-            }
-            grid.addView(
-                hsv,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-            )
-            if (cur in start until rowEnd) {
-                val idxInRow = cur - start
-                hsv.post {
-                    val visible = hsv.width
-                    val target = idxInRow * cellW - (visible - cellW) / 2
-                    hsv.scrollTo(target.coerceAtLeast(0), 0)
+        syncAppearanceUi()
+        activity.findViewById<ComposeView>(R.id.settings_appearance_compose).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme {
+                    SettingsAppearanceScreen(
+                        state = appearanceState,
+                        onLimitToggle = { applyUploadLimitToggle(it) },
+                        onLimitText = { appearanceState.limitText = it },
+                        onSaveLimit = { saveUploadLimit() },
+                        onPickTheme = { pickTheme(it) },
+                    )
                 }
             }
-            start += 5
         }
-    }
-
-    @android.annotation.SuppressLint("UseCompatLoadingForDrawables")
-    private fun themeCell(index: Int, t: ThemeStore.T, selected: Boolean): View {
-        val c = host.context
-        val ripple = (host.context as android.app.Activity).theme
-            .obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).let {
-                val d = it.getDrawable(0); it.recycle(); d
-            }
-        val cell = LinearLayout(c).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            isClickable = true
-            isFocusable = true
-            isSelected = selected
-            clipChildren = false
-            clipToPadding = false
-            contentDescription = if (selected) "主题：${t.label}，已选择" else "主题：${t.label}"
-            setPadding(host.dp(4), host.dp(6), host.dp(4), host.dp(6))
-            background = ripple
-        }
-        val base = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = host.dp(14).toFloat()
-            setColor(ContextCompat.getColor(c, t.swatch))
-            setStroke(
-                host.dp(if (selected) 2 else 1),
-                if (selected) ThemeColors.primary(c) else ThemeColors.outline(c),
-            )
-        }
-        val accent = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = host.dp(14).toFloat()
-            setColor(ContextCompat.getColor(c, t.primary))
-        }
-        val swatch = View(c).apply {
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            background = android.graphics.drawable.LayerDrawable(arrayOf(base, accent)).apply {
-                setLayerInset(1, host.dp(10), host.dp(28), host.dp(10), host.dp(8))
-            }
-        }
-        val swatchWrap = FrameLayout(c).apply {
-            clipChildren = false
-            clipToPadding = false
-            addView(swatch, FrameLayout.LayoutParams(host.dp(72), host.dp(46)))
-            if (selected) {
-                val badge = FrameLayout(c).apply {
-                    background = ContextCompat.getDrawable(c, R.drawable.bg_theme_check)
-                    val icon = ImageView(c).apply {
-                        setImageResource(R.drawable.ic_sheet_check)
-                        imageTintList = android.content.res.ColorStateList.valueOf(
-                            ContextCompat.getColor(c, android.R.color.white),
-                        )
-                    }
-                    addView(icon, FrameLayout.LayoutParams(host.dp(14), host.dp(14)).apply {
-                        gravity = Gravity.CENTER
-                    })
-                }
-                addView(badge, FrameLayout.LayoutParams(host.dp(20), host.dp(20)).apply {
-                    gravity = Gravity.TOP or Gravity.END
-                    topMargin = host.dp(-4)
-                    rightMargin = host.dp(-4)
-                })
-            }
-        }
-        cell.addView(swatchWrap, LinearLayout.LayoutParams(host.dp(72), host.dp(46)))
-        cell.addView(TextView(c).apply {
-            text = t.label
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setPadding(0, host.dp(6), 0, 0)
-            setTextColor(if (selected) ThemeColors.primary(c) else ThemeColors.textDim(c))
-        })
-        cell.setOnClickListener {
-            if (index != ThemeStore.index(c)) {
-                ThemeStore.setIndex(c, index)
-                (host.context as android.app.Activity).recreate()
-            }
-        }
-        return cell
     }
 
     /** 逐级浏览电脑目录,选中后回调完整路径。 */

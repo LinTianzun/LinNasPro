@@ -1,0 +1,243 @@
+package com.linnaspro.app.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.linnaspro.app.R
+import com.linnaspro.app.ThemeStore
+import com.linnaspro.app.compose.LocalLinNasColors
+
+/** 设置 →「传输与外观」二级页的状态(上传限速 + 当前配色)。 */
+@Stable
+class SettingsAppearanceState {
+    var limitOn by mutableStateOf(false)
+    var limitText by mutableStateOf("1024")
+    var themeIndex by mutableIntStateOf(0)
+}
+
+/** 限速提示文案(与原 XML 版逐字一致)。 */
+internal fun uploadLimitHint(on: Boolean): String =
+    if (on) "已开启:多文件同时上传时共享该速率,立即生效" else "关闭时不限速"
+
+/** 限速值校验:1–1048576 KB/s,非法返回 null。 */
+internal fun parseUploadLimitKbps(text: String): Long? {
+    val kbps = text.trim().toLongOrNull() ?: return null
+    return if (kbps in 1..1_048_576L) kbps else null
+}
+
+/** 主题色块每行 5 个(与原实现一致)。 */
+internal const val THEME_GRID_COLUMNS = 5
+
+/** 按每行 5 个切分主题下标,供横向滚动的多行网格使用。 */
+internal fun themeGridRows(total: Int): List<IntRange> {
+    if (total <= 0) return emptyList()
+    return (0 until total step THEME_GRID_COLUMNS).map { it until minOf(it + THEME_GRID_COLUMNS, total) }
+}
+
+@Composable
+fun SettingsAppearanceScreen(
+    state: SettingsAppearanceState,
+    onLimitToggle: (Boolean) -> Unit,
+    onLimitText: (String) -> Unit,
+    onSaveLimit: () -> Unit,
+    onPickTheme: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLinNasColors.current
+    Column(modifier = modifier.fillMaxWidth()) {
+        SettingsSectionTitle("传输", Modifier.padding(top = 20.dp, bottom = 10.dp))
+        SettingsGroupCard {
+            Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingsIconTile(R.drawable.ic_upload)
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text("上传限速", fontSize = 15.sp, color = colors.text)
+                        Text(
+                            uploadLimitHint(state.limitOn),
+                            fontSize = 12.sp,
+                            color = colors.textDim,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    Switch(checked = state.limitOn, onCheckedChange = onLimitToggle)
+                }
+                if (state.limitOn) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = state.limitText,
+                            onValueChange = onLimitText,
+                            singleLine = true,
+                            label = { Text("限速值(KB/s)", fontSize = 12.sp) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onSaveLimit, modifier = Modifier.padding(start = 8.dp)) {
+                            Text("保存", fontSize = 13.sp, color = colors.primary)
+                        }
+                    }
+                }
+            }
+        }
+
+        SettingsSectionTitle("外观", Modifier.padding(top = 20.dp, bottom = 10.dp))
+        SettingsGroupCard {
+            Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingsIconTile(R.drawable.ic_theme)
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text("配色方案", fontSize = 15.sp, color = colors.text)
+                        Text(
+                            "深色 5 套 · 浅色 5 套",
+                            fontSize = 12.sp,
+                            color = colors.textDim,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+                ThemeGrid(
+                    themes = ThemeStore.all,
+                    selected = state.themeIndex,
+                    onPick = onPickTheme,
+                    modifier = Modifier.padding(top = 14.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeGrid(
+    themes: List<ThemeStore.T>,
+    selected: Int,
+    onPick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        themeGridRows(themes.size).forEachIndexed { rowIndex, range ->
+            val scroll = rememberScrollState()
+            LaunchedEffect(selected, themes.size) {
+                if (selected in range) {
+                    val cell = 84
+                    val target = (selected - range.first) * cell - (scroll.maxValue - cell) / 2
+                    scroll.animateScrollTo(target.coerceAtLeast(0))
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(scroll)
+                    .padding(top = if (rowIndex > 0) 10.dp else 0.dp),
+            ) {
+                range.forEach { index ->
+                    ThemeCell(
+                        theme = themes[index],
+                        selected = index == selected,
+                        onClick = { onPick(index) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeCell(theme: ThemeStore.T, selected: Boolean, onClick: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    val swatch = colorResource(theme.swatch)
+    val accent = colorResource(theme.primary)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(84.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+    ) {
+        Box(Modifier.size(width = 72.dp, height = 46.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(width = 72.dp, height = 46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(swatch)
+                    .border(
+                        width = if (selected) 2.dp else 1.dp,
+                        color = if (selected) colors.primary else colors.outline,
+                        shape = RoundedCornerShape(14.dp),
+                    ),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(accent),
+                )
+            }
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(colors.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sheet_check),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+        Text(
+            text = theme.label,
+            fontSize = 14.sp,
+            color = if (selected) colors.primary else colors.textDim,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}
