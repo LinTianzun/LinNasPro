@@ -253,6 +253,7 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
   display: grid;
   place-items: center;
   border-radius: 50%;
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 18%, transparent);
   color: var(--l-primary);
   font-size: var(--fs-xs);

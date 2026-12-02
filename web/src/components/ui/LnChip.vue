@@ -37,6 +37,7 @@ const emit = defineEmits<{ click: [e: MouseEvent] }>()
 .ln-chip--active {
   border-color: var(--l-primary);
   color: var(--l-primary);
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface-high));
 }
 </style>

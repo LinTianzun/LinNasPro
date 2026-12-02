@@ -174,6 +174,7 @@ function pick(key: string) {
 .rail__item:hover { background: var(--l-surface-high); }
 .rail__item > :deep(.ln-ic) { color: var(--l-text-dim); }
 .rail__item--on {
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface));
   color: var(--l-primary);
   font-weight: 600;
@@ -216,6 +217,7 @@ function pick(key: string) {
   width: 20px;
   height: 20px;
   border-radius: 6px;
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent);
   color: var(--l-primary);
   font-size: 11px;

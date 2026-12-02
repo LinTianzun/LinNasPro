@@ -927,6 +927,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
+  background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 35%, var(--l-surface));
 }
 .space__older { display: flex; justify-content: center; }
@@ -975,6 +976,7 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 .hit {
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 32%, transparent);
   color: var(--l-text);
   border-radius: 3px;
@@ -1024,6 +1026,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-sm);
   border-left: 3px solid currentColor;
   text-align: left;
+  background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 12%, transparent);
 }
 .msg__quote:hover { background: color-mix(in srgb, var(--l-ink) 22%, transparent); }
@@ -1083,7 +1086,9 @@ onBeforeUnmount(() => {
 
 /* 发送失败 */
 .msg--failed .msg__bubble {
+  background: var(--l-danger); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-danger) 14%, var(--l-surface));
+  border: --l-outline; /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 45%, var(--l-outline));
   color: var(--l-text);
 }
@@ -1128,10 +1133,12 @@ onBeforeUnmount(() => {
   max-width: 340px;
   padding: var(--sp-2);
   border-radius: var(--radius-md);
+  background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 10%, var(--l-surface));
   border: var(--stroke) solid var(--l-outline);
 }
 .msg--mine .att-file {
+  background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 26%, var(--l-primary));
   border-color: transparent;
 }
@@ -1152,6 +1159,7 @@ onBeforeUnmount(() => {
   height: 28px;
   border-radius: var(--radius-sm);
   color: inherit;
+  background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 18%, transparent);
 }
 .att-act:hover { background: color-mix(in srgb, var(--l-ink) 32%, transparent); }
@@ -1184,6 +1192,7 @@ onBeforeUnmount(() => {
   padding: 0 12px;
   border-radius: 10px;
   border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
   color: var(--l-text);
   font-size: var(--fs-sm);
@@ -1299,6 +1308,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 0;
   border-right: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
   padding: 10px 8px;
 }
@@ -1455,6 +1465,7 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 .sp2__chat .space__list {
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 92%, var(--l-ink));
   padding: 16px 14px;
 }

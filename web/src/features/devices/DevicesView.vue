@@ -357,6 +357,7 @@ async function clearAll() {
 .dvcard__ic {
   position: relative; display: grid; place-items: center; flex: none;
   width: 38px; height: 38px; border-radius: var(--radius-md);
+  background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 12%, transparent); color: var(--l-text-dim);
 }
 .dvcard__ic--on { background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }

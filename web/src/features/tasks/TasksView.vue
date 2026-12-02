@@ -143,6 +143,7 @@ async function run(key: string) {
   width: 26px;
   height: 26px;
   border-radius: 8px;
+  background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 14%, transparent);
   color: var(--l-text-dim);
 }
@@ -187,6 +188,7 @@ async function run(key: string) {
 }
 .tk__act:hover:not(:disabled) {
   transform: translateY(-1px);
+  border-color: --l-outline; /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
   box-shadow: 0 8px 20px rgb(15 23 42 / 10%);
 }
@@ -201,6 +203,7 @@ async function run(key: string) {
   height: 32px;
   flex: none;
   border-radius: 10px;
+  background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 12%, transparent);
   color: var(--l-text-dim);
 }

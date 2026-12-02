@@ -374,6 +374,7 @@ const empty = computed(
 }
 .src-scope:hover {
   color: var(--l-primary);
+  border-color: --l-outline; /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
 }
 .src-scope--on {
@@ -574,6 +575,7 @@ const empty = computed(
   color: var(--l-text-dim);
 }
 .search__hit {
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 28%, transparent);
   color: var(--l-text);
   border-radius: 3px;
@@ -669,6 +671,7 @@ const empty = computed(
 .scard__snips--open .scard__snip { -webkit-line-clamp: unset; }
 .scard__dots { color: var(--l-outline); }
 .scard__hit {
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 25%, transparent);
   color: var(--l-text);
   border-radius: 3px;

@@ -1610,6 +1610,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   margin: var(--sp-3) var(--sp-4);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-md);
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 3%, var(--l-surface));
   color: var(--l-text-dim);
 }
@@ -1799,7 +1800,9 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   flex: none;
   border-radius: var(--radius-md);
   color: var(--l-danger);
+  background: var(--l-danger); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-danger) 14%, transparent);
+  border: --l-danger; /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 32%, transparent);
 }
 .browse__delhead-title {
@@ -1844,6 +1847,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   display: flex;
   align-items: center;
   justify-content: center;
+  background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 72%, transparent);
   pointer-events: none;
 }
@@ -1946,6 +1950,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   overflow: auto;
   padding: var(--sp-2);
   border-right: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
 }
 .browse__foot {

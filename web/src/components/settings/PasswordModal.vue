@@ -90,7 +90,9 @@ async function submit() {
 .pw__hint {
   font-size: var(--fs-sm);
   color: var(--l-amber);
+  background: var(--l-amber); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-amber) 12%, transparent);
+  border: --l-amber; /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-amber) 40%, transparent);
   border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-3);

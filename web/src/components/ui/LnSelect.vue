@@ -140,7 +140,9 @@ watch(open, (v) => {
 }
 .ln-select--full .ln-select__btn { min-height: calc(var(--touch-target) - 2px); padding: 0 var(--sp-3); }
 .ln-select__btn:hover:not(:disabled) {
+  border-color: --l-outline; /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 46%, var(--l-outline));
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
 }
 .ln-select__btn:focus-visible {

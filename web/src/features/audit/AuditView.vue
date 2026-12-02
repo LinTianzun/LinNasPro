@@ -132,6 +132,7 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
 .au__stat-ic {
   display: grid; place-items: center; flex: none;
   width: 30px; height: 30px; border-radius: 9px;
+  background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 12%, transparent); color: var(--l-text-dim);
 }
 .au__stat-ic--pri { background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }

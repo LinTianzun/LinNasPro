@@ -742,6 +742,7 @@ const sizeOptions = [
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-sm);
+  background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 50%, transparent);
   color: #eee;
   opacity: 0;
@@ -850,6 +851,7 @@ const sizeOptions = [
   place-items: center;
   border-radius: 8px;
   color: var(--l-primary);
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent);
 }
 .mgroup__title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }

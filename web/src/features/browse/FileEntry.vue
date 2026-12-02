@@ -206,6 +206,7 @@ function allowDrop(e: DragEvent) {
   width: 20px;
   height: 20px;
   border-radius: var(--radius-pill);
+  background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 22%, transparent);
   color: var(--l-text-dim);
   flex: none;
@@ -256,8 +257,10 @@ function allowDrop(e: DragEvent) {
   align-items: center;
   justify-content: center;
   padding: 2px;
+  border: --l-outline; /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-outline) 72%, transparent);
   border-radius: 6px;
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 88%, transparent);
   color: var(--l-text-dim);
 }
@@ -271,6 +274,7 @@ function allowDrop(e: DragEvent) {
   justify-content: center;
   padding: 0;
   border-radius: 7px;
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 82%, transparent);
   color: var(--l-text-dim);
 }
@@ -285,6 +289,7 @@ function allowDrop(e: DragEvent) {
   width: 20px;
   height: 20px;
   border-radius: var(--radius-pill);
+  background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 60%, transparent);
   color: #fff;
 }

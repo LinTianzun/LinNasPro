@@ -193,7 +193,9 @@ function onSettings() {
     box-shadow var(--dur-fast) var(--ease);
 }
 .topbar__theme:hover {
+  border-color: --l-outline; /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 46%, var(--l-outline));
+  background-color: var(--l-primary); /* fallback: color-mix 不支持时 */
   background-color: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
 }
 .topbar__theme:focus-visible { border-color: var(--l-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent); }

@@ -514,7 +514,9 @@ function actTone(index: number): string {
 }
 .ov__refresh:hover {
   color: var(--l-primary);
+  border-color: --l-outline; /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
 }
 .ov__refresh:disabled { opacity: 0.55; cursor: default; }
@@ -626,6 +628,7 @@ function actTone(index: number): string {
   stroke-width: 10;
   stroke-linecap: round;
   transition: stroke-dasharray 0.6s var(--ease), stroke-dashoffset 0.6s var(--ease);
+  filter: var(--l-mint); /* fallback: color-mix 不支持时 */
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--l-mint) 55%, transparent));
 }
 .ovring__c {
@@ -710,6 +713,7 @@ function actTone(index: number): string {
   display: flex;
   height: 6px;
   border-radius: var(--radius-pill);
+  background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
   overflow: hidden;
   margin: 2px 0;
@@ -748,6 +752,7 @@ function actTone(index: number): string {
 .ovk__act {
   margin-left: auto;
   padding: 2px 8px;
+  border: --l-outline; /* fallback: color-mix 不支持时 */
   border: 1px solid color-mix(in srgb, var(--l-primary) 36%, var(--l-outline));
   border-radius: var(--radius-pill);
   background: none;
@@ -758,6 +763,7 @@ function actTone(index: number): string {
   white-space: nowrap;
 }
 .ovk__act:hover {
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 12%, transparent);
 }
 .ovk__act:disabled {
@@ -811,6 +817,7 @@ function actTone(index: number): string {
   height: 26px;
   border-radius: 8px;
   color: var(--l-primary);
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent);
 }
 .ovpanel__meta {
@@ -840,6 +847,7 @@ function actTone(index: number): string {
   align-items: start;
 }
 .ovlib + .ovlib {
+  border-top: --l-text-dim; /* fallback: color-mix 不支持时 */
   border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .ovlib:first-child {
@@ -854,6 +862,7 @@ function actTone(index: number): string {
   font-size: 13px;
   font-weight: 700;
   color: #fff;
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 55%, #8b5cf6));
 }
 .ovlib--warn .ovlib__ic {
@@ -888,6 +897,7 @@ function actTone(index: number): string {
 }
 .ovlib__badge--off {
   color: var(--l-text-dim);
+  background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
 }
 .ovlib__amt {
@@ -901,6 +911,7 @@ function actTone(index: number): string {
 .ovlib__bar {
   height: 6px;
   border-radius: var(--radius-pill);
+  background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
   margin: 6px 0 5px;
   overflow: hidden;
@@ -939,6 +950,7 @@ function actTone(index: number): string {
   padding: 10px;
   border: 1px solid var(--l-outline);
   border-radius: var(--radius-md);
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 94%, var(--l-ink));
   text-align: left;
   cursor: pointer;
@@ -946,6 +958,7 @@ function actTone(index: number): string {
 }
 .ovquick__t:hover {
   transform: translateY(-1px);
+  border-color: --l-outline; /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
 }
 .ovquick__ic {
@@ -955,6 +968,7 @@ function actTone(index: number): string {
   height: 26px;
   border-radius: 8px;
   color: var(--l-primary);
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent);
 }
 .ovquick__l {
@@ -981,8 +995,10 @@ function actTone(index: number): string {
   align-items: center;
   gap: 3px;
   padding: 9px 6px;
+  border: --l-outline; /* fallback: color-mix 不支持时 */
   border: 1px solid color-mix(in srgb, var(--l-outline) 80%, transparent);
   border-radius: var(--radius-md);
+  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface-high) 62%, var(--l-surface));
 }
 .ovtile__ic {
@@ -992,6 +1008,7 @@ function actTone(index: number): string {
   height: 22px;
   border-radius: 6px;
   color: var(--l-primary);
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent);
 }
 .ovtile__v {
@@ -1009,6 +1026,7 @@ function actTone(index: number): string {
   gap: 6px;
   margin-top: var(--sp-3);
   padding-top: var(--sp-3);
+  border-top: --l-text-dim; /* fallback: color-mix 不支持时 */
   border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .ovkv__row {
@@ -1041,6 +1059,7 @@ function actTone(index: number): string {
   cursor: pointer;
 }
 .ovpanel__act:hover {
+  border-color: --l-outline; /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
   color: var(--l-primary);
 }
@@ -1062,6 +1081,7 @@ function actTone(index: number): string {
   cursor: pointer;
 }
 .ovresume + .ovresume {
+  border-top: --l-text-dim; /* fallback: color-mix 不支持时 */
   border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .ovresume__cv {
@@ -1096,6 +1116,7 @@ function actTone(index: number): string {
   display: block;
   height: 4px;
   border-radius: var(--radius-pill);
+  background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
   overflow: hidden;
 }
@@ -1114,6 +1135,7 @@ function actTone(index: number): string {
   padding: 9px 0;
 }
 .ovact + .ovact {
+  border-top: --l-text-dim; /* fallback: color-mix 不支持时 */
   border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .ovact__dot {

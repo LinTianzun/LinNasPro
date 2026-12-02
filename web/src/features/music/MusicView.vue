@@ -455,6 +455,7 @@ const currentSize = computed(() => {
   gap: var(--sp-3);
   padding: var(--sp-6) var(--sp-5);
   border-radius: var(--radius-xl);
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: linear-gradient(165deg, color-mix(in srgb, var(--l-primary) 9%, var(--l-surface)), var(--l-surface) 58%);
 }
 .player-card__glow {
@@ -489,6 +490,7 @@ const currentSize = computed(() => {
   border-radius: 50%;
   display: grid;
   place-items: center;
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 52%, #fff));
   color: var(--l-on-primary);
   box-shadow: 0 0 0 5px rgb(0 0 0 / 55%), 0 0 18px color-mix(in srgb, var(--l-primary) 55%, transparent);
@@ -515,6 +517,7 @@ const currentSize = computed(() => {
 .player-card__ctl--main {
   width: 62px;
   height: 62px;
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(145deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, #000));
   color: var(--l-on-primary);
   box-shadow: 0 10px 26px color-mix(in srgb, var(--l-primary) 42%, transparent);
@@ -564,6 +567,7 @@ const currentSize = computed(() => {
   overflow-y: auto;
   padding: var(--sp-1);
   border-radius: var(--radius-md);
+  background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 38%, transparent);
 }
 .trow { display: flex; align-items: center; gap: var(--sp-2); min-height: 42px; padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); border-left: 2px solid transparent; cursor: pointer; }

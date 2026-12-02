@@ -54,6 +54,7 @@ async function submit() {
   display: flex;
   align-items: center;
   justify-content: center;
+  background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 88%, black);
   backdrop-filter: blur(6px);
   padding: var(--sp-4);

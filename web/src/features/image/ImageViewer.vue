@@ -148,6 +148,7 @@ function download() {
   z-index: 1250;
   display: flex;
   flex-direction: column;
+  background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 94%, black);
 }
 .iv__top {

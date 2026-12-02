@@ -2618,6 +2618,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   border-radius: var(--radius-md);
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent);
   color: var(--l-primary);
 }
@@ -2664,6 +2665,7 @@ onBeforeUnmount(() => {
 .stv__skeleton {
   display: block;
   border-radius: var(--radius-sm);
+  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
   background: linear-gradient(90deg, var(--l-surface-high) 25%, color-mix(in srgb, var(--l-surface-high) 55%, var(--l-outline)) 50%, var(--l-surface-high) 75%);
   background-size: 200% 100%;
   animation: stvSkeleton 1.2s ease-in-out infinite;
@@ -2964,6 +2966,7 @@ onBeforeUnmount(() => {
   gap: var(--sp-3);
   padding: var(--sp-3);
   color: var(--l-success);
+  background: var(--l-success); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-success) 8%, transparent);
   border-radius: var(--radius-md);
 }

@@ -997,7 +997,9 @@ useHotkeys(
 .vl__badge {
   width: 62px; height: 62px; margin: 0 auto 16px; border-radius: 20px;
   display: grid; place-items: center; color: var(--l-primary);
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(140deg, color-mix(in srgb, var(--l-primary) 20%, transparent), color-mix(in srgb, var(--l-primary) 7%, transparent));
+  border: --l-primary; /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-primary) 22%, transparent);
 }
 .vl__title { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; }
@@ -1027,6 +1029,7 @@ useHotkeys(
   display: flex; align-items: center; justify-content: center; gap: 8px;
   width: 100%; height: 46px; margin-top: 14px; border: 0; border-radius: var(--radius-md); cursor: pointer;
   font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--l-on-primary);
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, #8b5cf6));
   box-shadow: 0 8px 20px color-mix(in srgb, var(--l-primary) 30%, transparent);
 }
@@ -1041,6 +1044,7 @@ useHotkeys(
 .vl__tips {
   display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px;
   margin: 16px auto 0; padding-top: 14px;
+  border-top: --l-outline; /* fallback: color-mix 不支持时 */
   border-top: 1px dashed color-mix(in srgb, var(--l-outline) 80%, transparent);
 }
 .vl__tips span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--l-text-dim); white-space: nowrap; }
@@ -1157,6 +1161,7 @@ useHotkeys(
   display: inline-flex;
   padding: 4px;
   border-radius: var(--radius-sm);
+  background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 45%, transparent);
   color: var(--l-text);
 }
@@ -1195,6 +1200,7 @@ useHotkeys(
 .vrow--drop,
 .vcard--drop {
   border-color: var(--l-primary) !important;
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent);
 }
 
@@ -1231,6 +1237,7 @@ useHotkeys(
   gap: 2px;
   padding: var(--sp-3) var(--sp-2);
   border-right: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
   overflow-y: auto;
 }
@@ -1260,6 +1267,7 @@ useHotkeys(
 }
 .vsr__item:hover { background: var(--l-surface-high); }
 .vsr__item--on {
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface));
   color: var(--l-primary);
   font-weight: 600;

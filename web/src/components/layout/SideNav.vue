@@ -338,6 +338,7 @@ function onAddLib() {
 /* 选中态:左侧竖条(Android 同款)+ 主题色文字 */
 .sidenav__item--active {
   position: relative;
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface));
   color: var(--l-primary);
   font-weight: 600;
@@ -423,6 +424,7 @@ function onAddLib() {
   height: 8px;
   border-radius: 4px;
   overflow: hidden;
+  background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .sidenav__bar i { display: block; height: 100%; }

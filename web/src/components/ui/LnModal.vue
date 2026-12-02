@@ -82,6 +82,7 @@ watch(
   align-items: center;
   justify-content: center;
   padding: var(--sp-4);
+  background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 72%, transparent);
   backdrop-filter: blur(2px);
 }

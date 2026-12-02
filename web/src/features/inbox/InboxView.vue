@@ -417,6 +417,7 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 .ibox-item__ic {
   display: grid; place-items: center; flex: none;
   width: 30px; height: 30px; border-radius: 9px;
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary);
 }
 .ibox-item__tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
@@ -435,6 +436,7 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 .ibox-detail__cover {
   display: grid; place-items: center; flex: none;
   width: 40px; height: 40px; border-radius: var(--radius-md);
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary);
 }
 .ibox-detail__titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
@@ -445,8 +447,10 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 .ibox-detail__qr {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   min-height: 148px; padding: var(--sp-3);
+  border: --l-text-dim; /* fallback: color-mix 不支持时 */
   border: 1px dashed color-mix(in srgb, var(--l-text-dim) 34%, transparent);
   border-radius: var(--radius-md);
+  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface-high) 60%, var(--l-surface));
   text-align: center;
 }
@@ -477,6 +481,7 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 .ibox-detail__op {
   padding: 2px 8px; border-radius: var(--radius-sm);
   font-size: var(--fs-xs); color: var(--l-primary);
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 10%, transparent);
 }
 .ibox-detail__op:hover { background: color-mix(in srgb, var(--l-primary) 18%, transparent); }
