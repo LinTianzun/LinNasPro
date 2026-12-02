@@ -21,8 +21,6 @@ import com.linnaspro.app.UiPrefs
 import com.linnaspro.app.upload.UploadService
 import com.linnaspro.app.FileKinds
 import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * Phase A3b:传输 Tab 的视图绑定、三段列表渲染(上传 / 离线缓存 / 下载)与全部管理动作。
@@ -392,7 +390,7 @@ class TransferTabController(
             return
         }
         host.launch {
-            val ok = withContext(Dispatchers.IO) { copyToDownloadTree(tree, src, o.name) }
+            val ok = copyToDownloadTree(tree, src, o.name)
             val where = UiPrefs.downloadTreeName(ctx).ifBlank { "下载目录" }
             host.toast(if (ok) "已另存到「$where」" else "另存失败,请重试")
         }

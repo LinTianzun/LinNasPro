@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     override val client = LinNasProClient()
 
     // Phase A 渐进式现代化:仓库层 + 连接状态机(连接流程唯一事实源,见 domain/ConnectionStateMachine)
-    private val repo = NasRepository(client)
+    override val repo = NasRepository(client)
     private val connMachine = ConnectionStateMachine()
     // Phase A3a:4 Tab 状态交给 ViewModel(纯判定在 domain/TabState,可 JVM 单测)
     private val mainVm: MainViewModel by viewModels()
@@ -277,7 +277,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         spaceStatusRunning = true
         lifecycleScope.launch {
             try {
-                val status = withContext(Dispatchers.IO) { client.spaceStatus() }
+                val status = repo.spaceStatus()
                 settingsTab.setSpaceUnread(status.unread)
             } catch (_: Exception) {
                 // 未读只是辅助提示,不能影响文件与设置主页。
@@ -441,10 +441,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                 connMachine.on(ConnEvent.LibsResult(false, ServerConfig.multiUser, e.message)).executeConnEffects()
                 return@launch
             }
-            val loadedDisks = repo.call { client.disks() }
-            mServerVersion = repo.call { client.version() }
+            val loadedDisks = repo.disks()
+            mServerVersion = repo.version()
             // 服务端自定义显示名(如「客厅NAS」):缓存后用于替代 IP 展示。
-            val remoteName = repo.call { client.serverName() }
+            val remoteName = repo.serverName()
             if (remoteName.isNotBlank()) Prefs.setServerName(ServerConfig.baseUrl, remoteName)
             withContext(Dispatchers.Main) {
                 mLibs = loadedLibs
@@ -523,13 +523,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** P1:用服务端 /api/subtitle 找同目录字幕(优先中文),返回可播放的 VTT 地址。 */
     override fun findSubtitle(vpath: String): String? {
         val tracks = try {
-            client.subtitles(vpath)
+            repo.raw.subtitles(vpath)
         } catch (_: Exception) {
             return null
         }
         if (tracks.isEmpty()) return null
         val pick = tracks.firstOrNull { it.lang.startsWith("zh") } ?: tracks.first()
-        return client.absoluteUrl(pick.url)
+        return repo.absoluteUrl(pick.url)
     }
 
     override fun startPlayer(url: String, title: String, vpath: String, subtitle: String?,

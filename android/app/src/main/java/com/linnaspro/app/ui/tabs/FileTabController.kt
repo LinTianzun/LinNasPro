@@ -160,7 +160,7 @@ class FileTabController(
                 LinNasTheme {
                     FilesList(
                         state = listState,
-                        thumbUrlOf = { vp -> host.client.thumbUrl(vp) },
+                        thumbUrlOf = { vp -> host.repo.thumbUrl(vp) },
                         onOpen = ::onRowOpen,
                         onMore = ::onRowMore,
                         onLongPress = { row -> startSelection(row) },
@@ -256,7 +256,7 @@ class FileTabController(
         if (path.isEmpty()) { showRoot(); return }
         host.launch {
             try {
-                val resp = withContext(Dispatchers.IO) { host.client.ls(path) }
+                val resp = host.repo.ls(path)
                 withContext(Dispatchers.Main) {
                     allRowsPrivate = resp.entries.map { ListRow.FileRow(it) }
                     filterFiles()
@@ -426,9 +426,7 @@ class FileTabController(
         if (!spaceSharing.add(vp)) return
         host.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    host.client.shareSpaceFile(vp, clientId = UUID.randomUUID().toString())
-                }
+                host.repo.shareSpaceFile(vp, clientId = UUID.randomUUID().toString())
                 host.toast("已分享到对话空间")
             } catch (e: Exception) {
                 host.toast("分享失败：${e.message ?: "未知错误"}")
@@ -455,7 +453,7 @@ class FileTabController(
     /** 切换单条目的媒体库排除;成功后刷新库配置并重载当前目录以更新徽标。 */
     private fun toggleMediaHide(vp: String, hidden: Boolean) {
         host.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching { host.client.mediaHide(vp, hidden) }.getOrDefault(false) }
+            val ok = runCatching { host.repo.mediaHide(vp, hidden) }.getOrDefault(false)
             withContext(Dispatchers.Main) {
                 if (ok) {
                     host.toast(if (hidden) "已不在媒体库展示" else "已恢复媒体库展示")
@@ -473,7 +471,7 @@ class FileTabController(
             var ok = 0
             var fail = 0
             for (vp in vps) {
-                if (withContext(Dispatchers.IO) { runCatching { host.client.mediaHide(vp, hidden) }.getOrDefault(false) }) ok++ else fail++
+                if (withContext(Dispatchers.IO) { runCatching { host.repo.mediaHide(vp, hidden) }.getOrDefault(false) }) ok++ else fail++
             }
             withContext(Dispatchers.Main) {
                 host.toast("已处理 $ok 项${if (fail > 0) ",失败 $fail 项" else ""}")
@@ -486,7 +484,7 @@ class FileTabController(
     /** 仅刷新库配置(不重连),用于 media-hide 等改动后更新本地缓存与徽标。 */
     private fun refreshLibs(onDone: (() -> Unit)? = null) {
         host.launch {
-            val loaded = withContext(Dispatchers.IO) { host.fetchLibs() }
+            val loaded = host.fetchLibs()
             withContext(Dispatchers.Main) {
                 loaded?.let { /* 宿主已更新 libs */ }
                 onDone?.invoke()
@@ -497,7 +495,7 @@ class FileTabController(
     private fun downloadZip(vp: String, e: Entry) {
         val base = (if (e.isDir) e.name else e.name.substringBeforeLast('.')).ifBlank { "下载" }
         val zipName = "$base.zip"
-        host.startDownload(host.client.zipUrl(listOf(vp), zipName), zipName, TransferStore.KIND_ZIP)
+        host.startDownload(host.repo.zipUrl(listOf(vp), zipName), zipName, TransferStore.KIND_ZIP)
     }
 
     /** 去掉归档扩展名作为解压子文件夹名,并替换 Windows 非法字符。 */
@@ -521,7 +519,7 @@ class FileTabController(
         val subdir = archiveFolderName(e.name)
         host.launch {
             val id = try {
-                withContext(Dispatchers.IO) { host.client.archiveExtract(vp, dest, subdir) }
+                host.repo.archiveExtract(vp, dest, subdir)
             } catch (ex: Exception) {
                 host.toast("解压失败：${ex.message ?: "未知错误"}")
                 return@launch
@@ -531,7 +529,7 @@ class FileTabController(
             while (true) {
                 kotlinx.coroutines.delay(800)
                 val st = try {
-                    withContext(Dispatchers.IO) { host.client.archiveExtractStatus(id) }
+                    host.repo.archiveExtractStatus(id)
                 } catch (ex: Exception) {
                     host.toast("解压进度查询失败：${ex.message ?: "未知错误"}")
                     return@launch
@@ -566,7 +564,7 @@ class FileTabController(
     private fun showInfoDialog(vp: String, e: Entry) {
         host.launch {
             val info = try {
-                withContext(Dispatchers.IO) { host.client.info(vp) }
+                host.repo.info(vp)
             } catch (ex: Exception) {
                 host.toast("读取详情失败:${ex.message}")
                 return@launch
@@ -614,19 +612,19 @@ class FileTabController(
                 ext in FileKinds.VIDEO || ext in FileKinds.AUDIO -> host.launch {
                     // 已离线缓存则直接播本地文件;字幕走服务端 /api/subtitle。
                     val local = OfflineStore.localFile(ctx, vp)
-                    val sub = withContext(Dispatchers.IO) { host.findSubtitle(vp) }
-                    val url = local?.let { "file://" + it.absolutePath } ?: host.client.rawUrl(vp)
+                    val sub = host.findSubtitle(vp)
+                    val url = local?.let { "file://" + it.absolutePath } ?: host.repo.rawUrl(vp)
                     val (pl, idx) = host.playlistFor(vp)
                     host.startPlayer(url, e.name, vp, sub, pl, idx)
                 }
                 ext in transcode -> {
                     val (pl, idx) = host.playlistFor(vp)
-                    host.startPlayer(host.client.streamUrl(vp), e.name, vp, null, pl, idx)
+                    host.startPlayer(host.repo.streamUrl(vp), e.name, vp, null, pl, idx)
                 }
                 ext in FileKinds.IMAGE ->
                     openImageGallery(vp, allRowsPrivate.mapNotNull { (it as? ListRow.FileRow)?.e })
                 else -> {
-                    host.startDownload(host.client.rawUrl(vp, true), e.name, TransferStore.KIND_DOWNLOAD)
+                    host.startDownload(host.repo.rawUrl(vp, true), e.name, TransferStore.KIND_DOWNLOAD)
                 }
             }
         } catch (_: Exception) {
@@ -647,7 +645,7 @@ class FileTabController(
             val vp = e.vpath ?: pathState.childPath(e.name)
             vpaths.add(vp)
             names.add(e.name)
-            urls.add(host.client.rawUrl(vp))
+            urls.add(host.repo.rawUrl(vp))
         }
         ImageActivity.start(ctx, vpaths, names, urls, vpaths.indexOf(currentVp).coerceAtLeast(0))
     }
@@ -663,7 +661,7 @@ class FileTabController(
         host.launch {
             // 服务端「最近播放」按账号保存,换设备也能接着看;失败则只展示本地记录。
             val played = withContext(Dispatchers.IO) {
-                runCatching { host.client.playbackRecent(20) }.getOrDefault(emptyList())
+                runCatching { host.repo.playbackRecent(20) }.getOrDefault(emptyList())
             }.filter { it.vpath.startsWith("/lib") }
             val sheet = Sheet(ctx, "收藏与最近")
             fun open(r: FavoritesStore.Ref) {
@@ -734,7 +732,7 @@ class FileTabController(
     private fun runContentSearch(q: String) {
         host.launch {
             val hits = try {
-                withContext(Dispatchers.IO) { host.client.searchContent(q) }
+                host.repo.searchContent(q)
             } catch (e: Exception) {
                 host.toast("搜索失败: ${e.message}")
                 return@launch
@@ -836,7 +834,7 @@ class FileTabController(
         val sheet = Sheet(ctx, "已选 ${picked.size} 项")
         sheet.row(R.drawable.ic_download, "打包下载(ZIP)") {
             val zipName = pathState.zipName(picked.size, picked[0].name)
-            host.startDownload(host.client.zipUrl(vps, zipName), zipName, TransferStore.KIND_ZIP)
+            host.startDownload(host.repo.zipUrl(vps, zipName), zipName, TransferStore.KIND_ZIP)
         }
         if (host.canWrite()) {
             sheet.row(R.drawable.ic_trash_bin, "删除", destructive = true) { confirmBatchDelete(picked) }
@@ -868,7 +866,7 @@ class FileTabController(
                 var fail = 0
                 for (e in picked) {
                     try {
-                        withContext(Dispatchers.IO) { host.client.delete(vpathOf(e)) }
+                        host.repo.delete(vpathOf(e))
                         ok++
                     } catch (_: Exception) {
                         fail++
@@ -886,9 +884,7 @@ class FileTabController(
     private fun batchTransfer(vps: List<String>, dest: String, move: Boolean) {
         host.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    if (move) host.client.move(vps, dest) else host.client.copy(vps, dest)
-                }
+                if (move) host.repo.move(vps, dest) else host.repo.copy(vps, dest)
                 host.toast("已${if (move) "移动" else "复制"} ${vps.size} 项")
                 exitSelection()
                 loadDir()
@@ -927,7 +923,7 @@ class FileTabController(
         if (name.isBlank()) { sheet.inputView(0)?.error = "名称不能为空"; return }
         host.launch {
             try {
-                withContext(Dispatchers.IO) { host.client.mkdir(pathState.childPath(name)) }
+                host.repo.mkdir(pathState.childPath(name))
                 sheet.dismiss()
                 loadDir()
             } catch (e: Exception) { host.toast("失败: ${e.message}") }
@@ -947,7 +943,7 @@ class FileTabController(
         if (name.isBlank()) { sheet.inputView(0)?.error = "名称不能为空"; return }
         host.launch {
             try {
-                withContext(Dispatchers.IO) { host.client.rename(vp, name) }
+                host.repo.rename(vp, name)
                 sheet.dismiss()
                 loadDir()
             } catch (e: Exception) { host.toast("失败: ${e.message}") }
@@ -960,7 +956,7 @@ class FileTabController(
             sheet.dismiss()
             host.launch {
                 try {
-                    withContext(Dispatchers.IO) { host.client.delete(vp) }
+                    host.repo.delete(vp)
                     loadDir(); host.toast("已删除")
                 } catch (ex: Exception) { host.toast("失败: ${ex.message}") }
             }
@@ -1001,7 +997,7 @@ class FileTabController(
         handler.postDelayed({
             if (seq != searchSeq) return@postDelayed
             host.launch {
-                val hits = try { withContext(Dispatchers.IO) { host.client.search(q, 200) } } catch (_: Exception) { emptyList() }
+                val hits = try { host.repo.search(q, 200) } catch (_: Exception) { emptyList() }
                 if (seq != searchSeq) return@launch
                 allRowsPrivate = hits.map { ListRow.FileRow(it) }
                 applyAndSubmit(allRowsPrivate)
@@ -1015,9 +1011,7 @@ class FileTabController(
         if (dest == pathState.path.trimEnd('/')) { host.toast("已经在这个目录了"); return }
         host.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    if (move) host.client.move(listOf(vp), dest) else host.client.copy(listOf(vp), dest)
-                }
+                if (move) host.repo.move(listOf(vp), dest) else host.repo.copy(listOf(vp), dest)
                 host.toast(if (move) "已移动" else "已复制")
                 loadDir()
             } catch (e: Exception) { host.toast("失败: ${e.message}") }
@@ -1061,7 +1055,7 @@ class FileTabController(
         if (!saved.isNullOrBlank()) {
             host.launch {
                 val tok = try {
-                    withContext(Dispatchers.IO) { host.client.vaultUnlock(saved) }
+                    host.repo.vaultUnlock(saved)
                 } catch (_: Exception) { "" }
                 if (tok.isNotBlank()) {
                     VaultSession.unlock(ctx, tok)
@@ -1086,7 +1080,7 @@ class FileTabController(
             if (pw.isBlank()) { sheet.inputView(0)?.error = "请输入密码"; return@primary }
             host.launch {
                 val tok = try {
-                    withContext(Dispatchers.IO) { host.client.vaultUnlock(pw) }
+                    host.repo.vaultUnlock(pw)
                 } catch (e: Exception) {
                     host.toast("解锁失败: ${e.message}")
                     return@launch
@@ -1135,7 +1129,7 @@ class FileTabController(
                 row(".. 返回上级") { load(if (path.count { it == '/' } <= 0) "" else path.substringBeforeLast('/')) }
             }
             host.launch {
-                val entries = try { withContext(Dispatchers.IO) { host.client.vaultList(token, path) } } catch (_: Exception) { emptyList() }
+                val entries = try { host.repo.vaultList(token, path) } catch (_: Exception) { emptyList() }
                 entries.filter { it.isDir }.forEach { e ->
                     val child = if (path.isBlank()) e.name else path.trimEnd('/') + "/" + e.name
                     row("📁 " + e.name) { load(child) }
@@ -1154,7 +1148,7 @@ class FileTabController(
     private fun importToVault(token: String, vps: List<String>, dest: String) {
         host.launch {
             try {
-                val resp = withContext(Dispatchers.IO) { host.client.vaultImportAsync(token, vps, dest) }
+                val resp = host.repo.vaultImportAsync(token, vps, dest)
                 val taskId = resp.optString("taskId")
                 val count = resp.optInt("count", vps.size)
                 host.toast("已加入保险箱导入队列($count 项),后台加密中")
@@ -1170,7 +1164,7 @@ class FileTabController(
     /** 轮询后台任务,完成/失败时给一条结果提示(导入/加密在服务端继续,不随页面退出中断)。 */
     private suspend fun pollVaultTask(token: String, taskId: String) {
         while (true) {
-            val t = try { withContext(Dispatchers.IO) { host.client.vaultTask(token, taskId) } } catch (_: Exception) { return }
+            val t = try { host.repo.vaultTask(token, taskId) } catch (_: Exception) { return }
             val state = t.optString("state")
             if (state == "done" || state == "failed") {
                 val fail = t.optJSONArray("errors")?.length() ?: 0
@@ -1207,7 +1201,7 @@ class FileTabController(
             }
             addRow(".. 上一级", if (path.count { it == '/' } <= 1) "" else path.substringBeforeLast('/'), R.drawable.ic_folder)
             host.launch {
-                val entries = try { withContext(Dispatchers.IO) { host.client.ls(path).entries } } catch (_: Exception) { emptyList() }
+                val entries = try { host.repo.ls(path).entries } catch (_: Exception) { emptyList() }
                 if (!sheet.isShowing() || current != path) return@launch
                 entries.filter { it.isDir }.forEach { e ->
                     addRow(e.name + " /", path.trimEnd('/') + "/" + e.name, R.drawable.ic_folder)

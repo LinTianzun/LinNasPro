@@ -2,7 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.77**（`versionCode` 86）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.78**（`versionCode` 87）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-02，C④ 页面数据访问收口 / 1.8.78）**：界面层 45 处 `client.*` 直调全部改走 `NasRepository`(文件/保险箱/账号/备份/概览/URL 拼装五组方法),页面里重复的 `withContext(Dispatchers.IO)` 一并下放到仓库;新增 `DataAccessGuardTest` 源码守卫,262 例单测全绿。
 
 > **已完成（2026-12-02，C③ 播放器控制器拆分 / 1.8.77）**：`PlayerController.kt` 2075 → 1950 行,手势、手势换算、睡眠定时、播放设置分别落到 `PlayerGestureController` / `PlayerGestureMath` / `PlayerSleepTimer` / `PlayerSettingsStore`;行为 1:1,261 例单测全绿。
 > **已完成（2026-12-02，C①/C② 工程化 / 1.8.76）**：`LinNasClient.kt` 从 2024 行拆成 10 个文件(`Prefs` / `ApiTypes` / `HttpCore` / `ClientFiles` / `ClientMedia` / `ClientAdmin` / `ClientVault` / `ClientSpace` / `ClientUpload`),主文件剩 265 行;按域以扩展函数实现,调用点只补 import,行为 1:1。247 例单测全绿。

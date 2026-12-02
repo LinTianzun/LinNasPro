@@ -170,6 +170,22 @@
 > 内含快进步长 / 手势灵敏度 / 字幕字号三组,持久化 `player_seek_step`、`player_gesture_sens`、`player_subtitle_scale`,横屏 −N/+N 与手势系数联动。
 > 竖屏 `PlayerSettingsSheet` 与横屏 `LandContent.Settings` 共用 `PlayerSettingsSections`,不产生双源。测试 202 例 0 失败。
 
+### C④ 页面数据访问收口(2026-12-02,1.8.78)
+
+**问题**:UI 层散着 45 处 `client.xxx()` 直调(文件页签 26、设置页签 11、媒体页签 5、主页面 6),
+每处各自 `withContext(Dispatchers.IO)`,既重复又让「换实现」要改遍页面。
+
+**做法**:把 `NasRepository`(Phase A 已建的仓库层)补全为唯一数据入口 —— 新增文件/传输、保险箱、账号设置备份、
+概览与 URL 拼装五组方法(共 40 个),页面改调 `host.repo.*` / `MainActivity.repo.*`;仓库内部统一 `io { }` 切线程,
+页面里 29 处单表达式 `withContext(Dispatchers.IO)` 直接内联删除。URL 拼装(`thumbUrl`/`rawUrl`/`streamUrl`/`zipUrl`/
+`absoluteUrl`)做成**非挂起**方法,便于主线程直接拼地址。
+
+**守卫**:新增 `DataAccessGuardTest`,扫描 `ui/**` 与 `MainActivity.kt` 源码,禁止出现
+`client.<接口名>(` 与 `host.client.`,命中即失败并打印文件行;这样后续新增页面不会把直连写法带回来。
+
+**结果**:界面层 `client.*` 直调 45 → 0,`MainActivity.kt` 里 `repo.call { client.x() }` 包装一并去掉;
+262 例单测全绿。
+
 ### C③ 播放器控制器拆分(2026-12-02,1.8.77)
 
 - `PlayerController.kt` 2075 → 1950 行,抽出四块互不依赖的实现:
