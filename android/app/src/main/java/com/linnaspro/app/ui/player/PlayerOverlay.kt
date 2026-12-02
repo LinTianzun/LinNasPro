@@ -127,6 +127,18 @@ class PlayerUiState {
     var episodes by mutableStateOf<List<Pair<String, String>>>(emptyList())
     var episodeIndex by mutableStateOf(-1)
 
+    /** 播放器当前是否在播(决定中央/竖屏播放键显示 ic_pause 还是 ic_play)。 */
+    var playing by mutableStateOf(false)
+
+    /** 手势提示气泡文案(音量 / 亮度 / 快进快退 / 倍速),null 表示不显示。 */
+    var hint by mutableStateOf<String?>(null)
+
+    /** 横屏中央控制行是否显示「上一集 / 下一集」(多集时才有意义)。 */
+    var showPrevNext by mutableStateOf(false)
+
+    /** 是否处于画中画:画中画里要隐藏竖屏浮层(返回 / 播放 / 全屏)。 */
+    var pip by mutableStateOf(false)
+
     /** 「更多」面板:定时关闭「自定义」段的文案(未选中时就是「自定义」,选中后显示 h:mm)。 */
     var sleepCustomLabel by mutableStateOf("自定义")
 }

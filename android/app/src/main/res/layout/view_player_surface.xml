@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  视频渲染面 —— 播放器保留下来的唯一 XML。
+
+  为什么不能删:media3 的 PlayerView 的 surface_type / resize_mode / use_controller
+  等参数只有 XML 属性这一条构造路径(1.4.1 没有程序化 setter,TextureView 靠
+  `app:surface_type="texture_view"` 选择,镜像翻转 scaleX 需要它)。
+  除本文件外,播放页 UI(视频区尺寸、竖屏浮层、横屏控制层、右侧面板)全部由
+  Compose 渲染,见 ui/player/PlayerRoot.kt。
+-->
+<androidx.media3.ui.PlayerView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/player_view"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    app:resize_mode="fit"
+    app:show_buffering="when_playing"
+    app:surface_type="texture_view"
+    app:use_controller="false" />

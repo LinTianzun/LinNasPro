@@ -9,23 +9,18 @@ import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
-import com.linnaspro.app.compose.LinNasTheme
 import kotlinx.coroutines.CoroutineScope
 
 /**
  * 视频播放页。
  *
  * Phase C1a:播放逻辑已抽到 [PlayerController](行为 1:1),
- * 本类退化为薄壳 —— 仅负责主题、布局装载、生命周期转发与 Activity 侧能力实现([PlayerHost])。
- * 后续 Compose 化(C1b)可在此基础上替换 setContentView 为 setContent,控制器接口不变。
+ * 本类退化为薄壳 —— 只负责主题、生命周期转发与 Activity 侧能力实现([PlayerHost])。
+ * Phase C1b 阶段5b:播放页 UI 全部由 Compose 渲染(见 ui/player/PlayerRoot.kt),
+ * 本类不再 inflate 任何播放器布局。
  */
 @UnstableApi
 class PlayerActivity : AppCompatActivity(), PlayerHost {
@@ -81,20 +76,10 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        // C1b 阶段0:Compose 成为宿主根,通过 AndroidView 挂载既有 activity_player.xml,
-        // 控制器绑定到该根视图 —— 行为与原 setContentView 装载完全一致,为后续阶段
-        // 用 Compose 逐块替换覆盖控件(保持 #player_view 为 AndroidView)打地基。
-        val root = layoutInflater.inflate(R.layout.activity_player, null)
+        // C1b 阶段5b:整页由 Compose 渲染(PlayerRoot),控制器负责创建 PlayerView、
+        // 装好 setContent 并持有全部播放状态;activity_player.xml 已删除。
         controller = PlayerController(this)
-        if (controller.bind(root, savedInstanceState)) {
-            setContent {
-                LinNasTheme {
-                    AndroidView(
-                        factory = { root },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
+        if (controller.bind(savedInstanceState)) {
             onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     controller.handleBack()
