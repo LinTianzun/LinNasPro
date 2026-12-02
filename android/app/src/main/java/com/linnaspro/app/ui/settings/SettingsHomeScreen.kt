@@ -30,21 +30,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
 
 /** 设置首页里的一张分类卡片(点击进入二级页 1–4)。 */
 internal data class SettingsCategory(
     val page: Int,
     val iconRes: Int,
-    val title: String,
-    val subtitle: String,
+    @StringRes val titleRes: Int,
+    @StringRes val subtitleRes: Int,
 )
 
 /** 四个分类入口,顺序与文案保持与 1.8.68 的 XML 版一致。 */
 internal val SETTINGS_CATEGORIES = listOf(
-    SettingsCategory(1, R.drawable.ic_server, "连接与账号", "当前服务器 · 登录 · 口令"),
-    SettingsCategory(2, R.drawable.ic_cloud, "内容与服务", "设备 · 保险箱 · 对话空间 · 回收站 · 分享"),
-    SettingsCategory(3, R.drawable.ic_wrench, "管理与维护", "存储库 · 用户 · 会话 · 日志 · 维护 · 版本"),
-    SettingsCategory(4, R.drawable.ic_theme, "传输与外观", "上传限速 · 配色方案"),
+    SettingsCategory(1, R.drawable.ic_server, R.string.settings_cat_connection, R.string.settings_cat_connection_sub),
+    SettingsCategory(2, R.drawable.ic_cloud, R.string.settings_cat_content, R.string.settings_cat_content_sub),
+    SettingsCategory(3, R.drawable.ic_wrench, R.string.settings_cat_admin, R.string.settings_cat_admin_sub),
+    SettingsCategory(4, R.drawable.ic_theme, R.string.settings_cat_appearance, R.string.settings_cat_appearance_sub),
 )
 
 /** 首页需要随登录状态/服务端版本刷新的两行文案。 */
@@ -68,7 +70,7 @@ fun SettingsHomeScreen(
 ) {
     val colors = LocalLinNasColors.current
     Column(modifier = modifier.fillMaxWidth()) {
-        SectionTitle("设置项", Modifier.padding(top = 20.dp, bottom = 10.dp))
+        SectionTitle(stringResource(R.string.settings_items), Modifier.padding(top = 20.dp, bottom = 10.dp))
         SettingsCard {
             SETTINGS_CATEGORIES.forEachIndexed { index, category ->
                 if (index > 0) {
@@ -82,7 +84,7 @@ fun SettingsHomeScreen(
             }
         }
 
-        SectionTitle("关于", Modifier.padding(top = 24.dp, bottom = 10.dp))
+        SectionTitle(stringResource(R.string.settings_about), Modifier.padding(top = 24.dp, bottom = 10.dp))
         SettingsCard {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -98,7 +100,7 @@ fun SettingsHomeScreen(
                     }
                 }
                 Text(
-                    "手机与电脑连同一 WiFi 即可自动发现服务器，首次连接后会记住。",
+                    stringResource(R.string.settings_discover_hint),
                     fontSize = 12.sp,
                     color = colors.textDim,
                     lineHeight = 18.sp,
@@ -142,9 +144,9 @@ private fun CategoryRow(category: SettingsCategory, onClick: () -> Unit) {
     ) {
         IconTile(category.iconRes)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(category.title, fontSize = 15.sp, color = colors.text)
+            Text(stringResource(category.titleRes), fontSize = 15.sp, color = colors.text)
             Text(
-                category.subtitle,
+                stringResource(category.subtitleRes),
                 fontSize = 12.sp,
                 color = colors.textDim,
                 modifier = Modifier.padding(top = 2.dp),
@@ -152,7 +154,7 @@ private fun CategoryRow(category: SettingsCategory, onClick: () -> Unit) {
         }
         Icon(
             painter = painterResource(R.drawable.ic_chevron),
-            contentDescription = "进入",
+            contentDescription = stringResource(R.string.action_enter),
             tint = colors.textDim,
             modifier = Modifier.padding(start = 8.dp).size(18.dp),
         )

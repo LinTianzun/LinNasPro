@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
@@ -77,17 +78,41 @@ enum class PlayerMoreAction {
 internal val SEEK_STEP_SECONDS = listOf(5, 10, 15, 30)
 
 /** 快进步长分段文案(与 [SEEK_STEP_SECONDS] 下标一一对应)。 */
-internal fun seekStepOptions(): List<String> = SEEK_STEP_SECONDS.map { "$it 秒" }
+/** 步长取值(语言无关,供测试锁定秒数)。 */
+internal fun seekStepOptions(): List<String> = SEEK_STEP_SECONDS.map { it.toString() }
+
+/** 步长选项的本地化文案(「5 秒」/「5 s」)。 */
+@Composable
+internal fun seekStepLabels(): List<String> {
+    val format = stringResource(R.string.player_seconds_format)
+    return SEEK_STEP_SECONDS.map { String.format(Locale.US, format, it) }
+}
 
 /** 步长(秒)→ 分段下标;不在候选里时回落到 10 秒那档。 */
 internal fun seekStepIndex(sec: Int): Int = SEEK_STEP_SECONDS.indexOf(sec).takeIf { it >= 0 } ?: 1
 
 /** 手势灵敏度档位文案与倍率(音量 / 亮度每像素的换算系数)。 */
-internal val GESTURE_SENS_OPTIONS = listOf("低", "中", "高")
+internal val GESTURE_SENS_OPTIONS = listOf("low", "mid", "high")
+
+/** 手势灵敏度选项文案(低 / 中 / 高)。 */
+@Composable
+internal fun gestureSensLabels(): List<String> = listOf(
+    stringResource(R.string.player_sens_low),
+    stringResource(R.string.player_sens_mid),
+    stringResource(R.string.player_sens_high),
+)
 internal val GESTURE_SENS_FACTORS = listOf(0.6f, 1f, 1.6f)
 
 /** 字幕字号档位文案与相对字号(PlayerView.subtitleView 的 fractionalTextSize)。 */
-internal val SUBTITLE_SCALE_OPTIONS = listOf("小", "中", "大")
+internal val SUBTITLE_SCALE_OPTIONS = listOf("small", "mid", "large")
+
+/** 字幕字号选项文案(小 / 中 / 大)。 */
+@Composable
+internal fun subtitleScaleLabels(): List<String> = listOf(
+    stringResource(R.string.player_subsize_small),
+    stringResource(R.string.player_subsize_mid),
+    stringResource(R.string.player_subsize_large),
+)
 internal val SUBTITLE_SCALE_FRACTIONS = listOf(0.036f, 0.046f, 0.058f)
 
 /** 档位索引容错:越界统一回落到默认档(默认档再按范围夹紧)。 */
@@ -107,6 +132,51 @@ internal fun searchEpisodes(items: List<Pair<String, String>>, query: String): L
     }
 }
 
+
+/**
+ * 选集排序:asc 正序(默认)/ desc 倒序。
+ */
+internal const val EPISODE_ORDER_ASC = "asc"
+internal const val EPISODE_ORDER_DESC = "desc"
+
+/**
+ * 选集列表的显示顺序:返回**原始下标**序列,倒序时从最后一集排到第一集。
+ * 播放逻辑始终用原始下标,排序只影响展示与自动定位。
+ */
+internal fun orderedEpisodeIndexes(count: Int, order: String): List<Int> =
+    if (order == EPISODE_ORDER_DESC) (count - 1 downTo 0).toList() else (0 until count).toList()
+
+/** 顺序切换:正序 ↔ 倒序。 */
+internal fun nextEpisodeOrder(order: String): String =
+    if (order == EPISODE_ORDER_DESC) EPISODE_ORDER_ASC else EPISODE_ORDER_DESC
+
+/** 顺序文案资源:正序 / 倒序。 */
+internal fun episodeOrderLabelRes(order: String): Int =
+    if (order == EPISODE_ORDER_DESC) R.string.player_episode_order_desc else R.string.player_episode_order_asc
+
+/** 选集顺序切换胶囊:显示当前顺序,点按切换;深色浮层用白字。 */
+@Composable
+internal fun EpisodeOrderChip(
+    order: String,
+    onToggle: () -> Unit,
+    dark: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLinNasColors.current
+    val textColor = if (dark) Color(0xE6FFFFFF) else colors.primary
+    val borderColor = if (dark) Color(0x33FFFFFF) else colors.outline
+    Text(
+        text = stringResource(episodeOrderLabelRes(order)),
+        color = textColor,
+        fontSize = 13.sp,
+        modifier = modifier
+            .clip(RoundedCornerShape(999.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(999.dp))
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
+}
+
 /**
  * 定时关闭状态 → 分段选中索引:0 不开启 / 1 15 分钟 / 2 30 分钟 / 3 60 分钟 / 4 自定义;
  * -1 表示「播完本集」,此时没有段被选中。
@@ -122,8 +192,8 @@ internal fun sleepSegmentIndex(sleepAtEnd: Boolean, sleepMinutes: Int): Int = wh
 }
 
 /** 「自定义」段文案:选中时显示已选时长 h:mm,否则回到默认文案。 */
-internal fun sleepCustomLabel(segIndex: Int, sleepMinutes: Int): String =
-    if (segIndex == 4) String.format(Locale.US, "%d:%02d", sleepMinutes / 60, sleepMinutes % 60) else "自定义"
+internal fun sleepCustomLabel(custom: String, segIndex: Int, sleepMinutes: Int): String =
+    if (segIndex == 4) String.format(Locale.US, "%d:%02d", sleepMinutes / 60, sleepMinutes % 60) else custom
 
 /** 倍速文案:1.0x / 0.75x(与控制器 updateSpeedButton 同口径)。 */
 internal fun speedLabel(speed: Float): String =
@@ -216,13 +286,13 @@ internal fun ColumnScope.PlayerMoreSections(
             .padding(start = 8.dp, end = 8.dp, top = 4.dp),
     ) {
         val entries = listOf(
-            Triple(R.drawable.ic_player_speed, "倍速播放", PlayerMoreAction.SPEED),
-            Triple(R.drawable.ic_player_subtitle, "字幕", PlayerMoreAction.SUBTITLE),
-            Triple(R.drawable.ic_player_aspect, "画面比例", PlayerMoreAction.ASPECT),
-            Triple(R.drawable.ic_player_pip, "画中画", PlayerMoreAction.PIP),
-            Triple(R.drawable.ic_player_external, "外部播放器", PlayerMoreAction.EXTERNAL),
-            Triple(R.drawable.ic_rotate, "锁定横屏", PlayerMoreAction.ROTATE),
-            Triple(R.drawable.ic_player_settings, "播放设置", PlayerMoreAction.SETTINGS),
+            Triple(R.drawable.ic_player_speed, stringResource(R.string.player_more_speed), PlayerMoreAction.SPEED),
+            Triple(R.drawable.ic_player_subtitle, stringResource(R.string.player_subtitle), PlayerMoreAction.SUBTITLE),
+            Triple(R.drawable.ic_player_aspect, stringResource(R.string.player_aspect), PlayerMoreAction.ASPECT),
+            Triple(R.drawable.ic_player_pip, stringResource(R.string.player_pip), PlayerMoreAction.PIP),
+            Triple(R.drawable.ic_player_external, stringResource(R.string.player_external), PlayerMoreAction.EXTERNAL),
+            Triple(R.drawable.ic_rotate, stringResource(R.string.player_rotate_lock), PlayerMoreAction.ROTATE),
+            Triple(R.drawable.ic_player_settings, stringResource(R.string.player_settings_title), PlayerMoreAction.SETTINGS),
         )
         entries.chunked(4).forEach { row ->
             Row(
@@ -240,9 +310,9 @@ internal fun ColumnScope.PlayerMoreSections(
         }
     }
 
-    SectionTitle("定时关闭")
+    SectionTitle(stringResource(R.string.player_sleep_title))
     // 索引与控制器里 SLEEP_PRESETS 一一对应:0/15/30/60 分钟与「自定义」
-    val sleepLabels = listOf("不开启", "15:00", "30:00", "60:00", ui.sleepCustomLabel)
+    val sleepLabels = listOf(stringResource(R.string.player_sleep_off), "15:00", "30:00", "60:00", ui.sleepCustomLabel)
     SegmentRow(
         options = sleepLabels,
         selected = ui.sleepSeg,
@@ -251,20 +321,20 @@ internal fun ColumnScope.PlayerMoreSections(
 
     SwitchRow(
         iconRes = R.drawable.ic_skip_next,
-        label = "自动连播",
+        label = stringResource(R.string.player_autonext),
         checked = ui.autoNext,
         onChecked = onAutoNext,
     )
     SwitchRow(
         iconRes = R.drawable.ic_player_background,
-        label = "后台播放",
+        label = stringResource(R.string.player_background),
         checked = ui.backgroundAudio,
         onChecked = onBackground,
     )
     LoopRow(mode = ui.loopMode, onLoop = onLoop)
     SwitchRow(
         iconRes = R.drawable.ic_player_mirror,
-        label = "镜像翻转",
+        label = stringResource(R.string.player_mirror),
         checked = ui.mirror,
         onChecked = onMirror,
     )
@@ -355,7 +425,7 @@ private fun SheetHeader(title: String, onClose: () -> Unit) {
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_close),
-                contentDescription = "关闭面板",
+                contentDescription = stringResource(R.string.player_close_panel),
                 tint = TextStrong,
                 modifier = Modifier.size(20.dp),
             )
@@ -429,7 +499,7 @@ private fun EpisodeSearchField(
                 .padding(start = 8.dp),
         ) {
             if (query.isEmpty()) {
-                Text(text = "搜索选集", color = hintColor, fontSize = 13.sp, maxLines = 1)
+                Text(text = stringResource(R.string.player_search_episode), color = hintColor, fontSize = 13.sp, maxLines = 1)
             }
             BasicTextField(
                 value = query,
@@ -450,7 +520,7 @@ private fun EpisodeSearchField(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_close),
-                    contentDescription = "清空搜索",
+                    contentDescription = stringResource(R.string.action_clear_search),
                     tint = hintColor,
                     modifier = Modifier.size(14.dp),
                 )
@@ -621,14 +691,18 @@ private fun LoopRow(mode: String, onLoop: (String) -> Unit) {
             modifier = Modifier.size(24.dp),
         )
         Text(
-            text = "循环播放",
+            text = stringResource(R.string.player_loop),
             color = TextBody,
             fontSize = 14.sp,
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 10.dp),
         )
-        listOf("single" to "单集循环", "list" to "列表循环", "none" to "不循环").forEach { (value, label) ->
+        listOf(
+            "single" to stringResource(R.string.player_loop_single),
+            "list" to stringResource(R.string.player_loop_list),
+            "none" to stringResource(R.string.player_loop_none),
+        ).forEach { (value, label) ->
             val on = mode == value
             Text(
                 text = label,
@@ -689,29 +763,29 @@ internal fun ColumnScope.PlayerSettingsSections(
     onGestureSens: (Int) -> Unit,
     onSubtitleScale: (Int) -> Unit,
 ) {
-    SectionTitle("快进 / 快退时长")
+    SectionTitle(stringResource(R.string.player_settings_seek_step))
     SegmentRow(
-        options = seekStepOptions(),
+        options = seekStepLabels(),
         selected = seekStepIndex(seekStepSec),
         onSelect = onSeekStep,
     )
-    SettingHint("横屏 −N/+N 按钮与快进快退提示都按这个步长")
+    SettingHint(stringResource(R.string.player_settings_seek_hint))
 
-    SectionTitle("手势灵敏度")
+    SectionTitle(stringResource(R.string.player_settings_sensitivity))
     SegmentRow(
-        options = GESTURE_SENS_OPTIONS,
+        options = gestureSensLabels(),
         selected = clampSettingIndex(gestureSens, GESTURE_SENS_OPTIONS.size, 1),
         onSelect = onGestureSens,
     )
-    SettingHint("视频区上下滑动调音量 / 亮度时的变化速度")
+    SettingHint(stringResource(R.string.player_settings_sens_hint))
 
-    SectionTitle("字幕字号")
+    SectionTitle(stringResource(R.string.player_settings_subtitle_size))
     SegmentRow(
-        options = SUBTITLE_SCALE_OPTIONS,
+        options = subtitleScaleLabels(),
         selected = clampSettingIndex(subtitleScale, SUBTITLE_SCALE_OPTIONS.size, 1),
         onSelect = onSubtitleScale,
     )
-    SettingHint("对内嵌字幕与外部字幕轨都生效")
+    SettingHint(stringResource(R.string.player_settings_subsize_hint))
 }
 
 /** 设置项下面的一行灰色说明。 */
@@ -739,7 +813,7 @@ fun PlayerSettingsSheet(
     bottomInsetPx: Int = 0,
 ) {
     PlayerSheetCard(bottomInsetPx, modifier) {
-        SheetHeader("播放设置", onClose)
+        SheetHeader(stringResource(R.string.player_settings_title), onClose)
         Column(
             Modifier
                 .fillMaxWidth()
@@ -850,7 +924,7 @@ fun PlayerLandSheet(
         when (val c = state.content) {
             is LandContent.None -> Unit
             is LandContent.More -> {
-                LandHeader("更多", onClose)
+                LandHeader(stringResource(R.string.player_more), onClose)
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -883,7 +957,7 @@ fun PlayerLandSheet(
                 }
             }
             is LandContent.Settings -> {
-                LandHeader("播放设置", onClose)
+                LandHeader(stringResource(R.string.player_settings_title), onClose)
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -909,24 +983,29 @@ fun PlayerLandSheet(
 fun PlayerLandEpisodes(
     state: LandEpisodesState,
     title: String,
+    order: String,
     thumbUrlOf: (String) -> String,
+    onToggleOrder: () -> Unit,
     modifier: Modifier = Modifier,
     onClose: () -> Unit,
 ) {
     val listState = rememberLazyListState()
     var query by remember { mutableStateOf("") }
-    val shown = remember(state.items, query) { searchEpisodes(state.items, query) }
-    LaunchedEffect(state.items, state.selected) {
-        if (query.isEmpty() && state.selected >= 0 && state.selected < state.items.size) {
-            listState.scrollToItem(state.selected)
-        }
+    val orderIdx = remember(state.items, order) { orderedEpisodeIndexes(state.items.size, order) }
+    val shown = remember(state.items, query, order) {
+        val hits = searchEpisodes(state.items, query).toSet()
+        orderIdx.filter { it in hits }
+    }
+    LaunchedEffect(state.items, state.selected, order) {
+        val pos = shown.indexOf(state.selected)
+        if (pos >= 0) listState.scrollToItem(pos)
     }
     Column(modifier.fillMaxSize()) {
-        LandHeader(title, onClose)
+        LandHeader(title, onClose, trailing = { EpisodeOrderChip(order, onToggleOrder, dark = true) })
         EpisodeSearchField(query = query, onQuery = { query = it }, dark = true)
         if (shown.isEmpty()) {
             Text(
-                text = "没有匹配的选集",
+                text = stringResource(R.string.player_no_match),
                 color = TextDim,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
@@ -953,7 +1032,11 @@ fun PlayerLandEpisodes(
 
 /** 面板标题行:15sp 加粗白字 + 36dp 关闭按钮(与 XML 版 panelMoreTitle 同尺寸)。 */
 @Composable
-private fun LandHeader(title: String, onClose: () -> Unit) {
+private fun LandHeader(
+    title: String,
+    onClose: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -969,6 +1052,7 @@ private fun LandHeader(title: String, onClose: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        trailing?.invoke()
         Box(
             Modifier
                 .size(36.dp)
@@ -978,7 +1062,7 @@ private fun LandHeader(title: String, onClose: () -> Unit) {
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_close),
-                contentDescription = "关闭面板",
+                contentDescription = stringResource(R.string.player_close_panel),
                 tint = TextStrong,
                 modifier = Modifier.size(20.dp),
             )
@@ -1052,7 +1136,7 @@ private fun PlayerEpisodeRow(
         )
         if (selected) {
             Text(
-                text = "播放中",
+                text = stringResource(R.string.player_now_playing),
                 color = if (onDark) Color(0xFFF2F2F7) else colors.primary,
                 fontSize = 11.sp,
                 maxLines = 1,
@@ -1072,8 +1156,10 @@ fun PlayerEpisodesSheet(
     title: String,
     items: List<Pair<String, String>>,
     selected: Int,
+    order: String,
     thumbUrlOf: (String) -> String,
     onPick: (Int) -> Unit,
+    onToggleOrder: () -> Unit,
     modifier: Modifier = Modifier,
     onClose: () -> Unit,
     bottomInsetPx: Int = 0,
@@ -1083,9 +1169,14 @@ fun PlayerEpisodesSheet(
     val screenH = LocalConfiguration.current.screenHeightDp.dp
     val listState = rememberLazyListState()
     var query by remember { mutableStateOf("") }
-    val shown = remember(items, query) { searchEpisodes(items, query) }
-    LaunchedEffect(items, selected) {
-        if (query.isEmpty() && selected >= 0 && selected < items.size) listState.scrollToItem(selected)
+    val orderIdx = remember(items, order) { orderedEpisodeIndexes(items.size, order) }
+    val shown = remember(items, query, order) {
+        val hits = searchEpisodes(items, query).toSet()
+        orderIdx.filter { it in hits }
+    }
+    LaunchedEffect(items, selected, order) {
+        val pos = shown.indexOf(selected)
+        if (pos >= 0) listState.scrollToItem(pos)
     }
     Column(
         modifier
@@ -1116,6 +1207,7 @@ fun PlayerEpisodesSheet(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
+            EpisodeOrderChip(order, onToggleOrder, modifier = Modifier.padding(end = 4.dp))
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -1126,7 +1218,7 @@ fun PlayerEpisodesSheet(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_close),
-                    contentDescription = "关闭",
+                    contentDescription = stringResource(R.string.player_close),
                     tint = colors.text,
                     modifier = Modifier.size(20.dp),
                 )
@@ -1135,7 +1227,7 @@ fun PlayerEpisodesSheet(
         EpisodeSearchField(query = query, onQuery = { query = it }, dark = false)
         if (shown.isEmpty()) {
             Text(
-                text = "没有匹配的选集",
+                text = stringResource(R.string.player_no_match),
                 color = colors.textDim,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(vertical = 18.dp),
@@ -1169,23 +1261,27 @@ fun PlayerEpisodesSheet(
 fun PlayerEpisodeList(
     items: List<Pair<String, String>>,
     selected: Int,
+    order: String,
     thumbUrlOf: (String) -> String,
     onPick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    LaunchedEffect(items, selected) {
-        if (selected >= 0 && selected < items.size) listState.scrollToItem(selected)
+    val orderIdx = remember(items, order) { orderedEpisodeIndexes(items.size, order) }
+    LaunchedEffect(items, selected, order) {
+        val pos = orderIdx.indexOf(selected)
+        if (pos >= 0) listState.scrollToItem(pos)
     }
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 8.dp),
     ) {
-        itemsIndexed(items) { index, item ->
+        items(orderIdx.size) { pos ->
+            val index = orderIdx[pos]
             PlayerEpisodeRow(
                 index = index,
-                item = item,
+                item = items[index],
                 selected = index == selected,
                 thumbUrlOf = thumbUrlOf,
                 onClick = { onPick(index) },

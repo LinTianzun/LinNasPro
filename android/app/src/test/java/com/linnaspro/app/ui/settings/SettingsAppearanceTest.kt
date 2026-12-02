@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.settings
 
+import com.linnaspro.app.R
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -10,8 +12,8 @@ class SettingsAppearanceTest {
 
     @Test
     fun `hint follows switch state`() {
-        assertTrue(uploadLimitHint(false).contains("关闭时不限速"))
-        assertTrue(uploadLimitHint(true).contains("立即生效"))
+        assertEquals(R.string.settings_upload_limit_hint_off, uploadLimitHintRes(false))
+        assertEquals(R.string.settings_upload_limit_hint_on, uploadLimitHintRes(true))
     }
 
     @Test

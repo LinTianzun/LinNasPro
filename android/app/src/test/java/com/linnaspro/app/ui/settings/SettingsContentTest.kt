@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.settings
 
+import com.linnaspro.app.R
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,11 +29,11 @@ class SettingsContentTest {
 
     @Test
     fun `admin rows hide admin-only entries for normal users`() {
-        assertFalse(adminRowsFor(false).contains("操作日志"))
-        assertFalse(adminRowsFor(false).contains("用户管理"))
-        assertFalse(adminRowsFor(false).contains("维护与索引"))
-        assertFalse(adminRowsFor(false).contains("存储库管理"))
-        assertTrue(adminRowsFor(false).contains("会话管理"))
+        assertFalse(adminRowsFor(false).contains(R.string.settings_audit))
+        assertFalse(adminRowsFor(false).contains(R.string.settings_users))
+        assertFalse(adminRowsFor(false).contains(R.string.settings_maintenance))
+        assertFalse(adminRowsFor(false).contains(R.string.settings_libraries))
+        assertTrue(adminRowsFor(false).contains(R.string.settings_sessions))
         assertEquals(3, adminRowsFor(false).size)
         assertEquals(7, adminRowsFor(true).size)
         assertEquals(SETTINGS_ADMIN_ROWS_ALL, adminRowsFor(true))
@@ -40,10 +42,17 @@ class SettingsContentTest {
     @Test
     fun `rows keep migrated xml order`() {
         assertEquals(
-            listOf("设备管理", "保险箱", "合集", "对话空间", "回收站", "分享管理"),
+            listOf(
+                R.string.settings_devices,
+                R.string.settings_vault,
+                R.string.settings_collections,
+                R.string.settings_space,
+                R.string.settings_recycle,
+                R.string.settings_shares,
+            ),
             SETTINGS_CONTENT_ROWS,
         )
-        assertEquals("操作日志", SETTINGS_ADMIN_ROWS_ALL.first())
-        assertEquals("版本检查 / 更新", SETTINGS_ADMIN_ROWS_ALL.last())
+        assertEquals(R.string.settings_audit, SETTINGS_ADMIN_ROWS_ALL.first())
+        assertEquals(R.string.settings_version_check, SETTINGS_ADMIN_ROWS_ALL.last())
     }
 }

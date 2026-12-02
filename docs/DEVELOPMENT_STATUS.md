@@ -9,7 +9,7 @@
 | 组件 | 版本 | 说明 |
 |---|---|---|
 | Windows 服务端 | 1.18.4 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.82（versionCode 91，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Android 客户端 | 1.8.83（versionCode 92，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 1.10.4（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
@@ -32,6 +32,7 @@
 
 ## 最近改动
 
+- 2026-12-03 Android **选集正序/倒序 + i18n 第二期(1.8.83 / versionCode 92)**:三处选集列表(竖屏详情区 `PlayerContentPane` 的`EpisodeHeaderRow`、竖屏选集抽屉 `PlayerEpisodesSheet`、横屏右侧 `PlayerLandEpisodes`)的标题行统一加了「正序 / 倒序」切换(`EpisodeOrderChip`),纯逻辑 `orderedEpisodeIndexes` / `nextEpisodeOrder` / `episodeOrderLabelRes` 落盘并单测 6 例;顺序只影响展示,播放下标与当前集高亮不变,选择持久化到 `player_episode_order`,列表重建时自动滚到当前集。i18n-2 把播放器弹层(`PlayerSheets.kt` 41 处)与设置五页(`SettingsHomeScreen` / `SettingsConnectionScreen` / `SettingsContentScreen` / `SettingsAppearanceScreen` 共 73 处)抽出,新增 **83 条中英词条**(总数 19 → 104),列表型文案(快进步长 `player_seconds_format`、手势灵敏度、字幕字号、定时「自定义」)改为资源 ID,设置的行顺序清单由 `List<String>` 改为 `List<Int>` 资源 id 以便断言;硬编码基线 **1800 → 1686 处 / 65 文件**。单测 **285 例 0 失败**。
 - 2026-12-03 Android **i18n 专项启动 + 播放器两处行为修复(1.8.82 / versionCode 91)**:新建 `res/values/strings.xml`(中文默认)与 `values-en/strings.xml` 双语资源、`res/xml/locales_config.xml`(Android 13+ 应用内语言入口),`AndroidManifest` 的 `android:label` 改为 `@string/app_name` 并挂 `android:localeConfig`;首批把播放器外壳(`PlayerRoot`)、详情区(`PlayerDetailPane`)、文件行(`FilesList`)、回收站(`TrashScreen`)的 17 处文案抽成词条;新增 `I18nGuardTest` 两道闸(硬编码中文不得超基线 + 每个词条必须有英文),硬编码基线 **1800 处 / 70 个 Kotlin 文件** 落盘为 `src/test/resources/i18n-baseline.txt`,后续每期只降不升,专项进度与分期见 [INTERNATIONALIZATION.md](INTERNATIONALIZATION.md)。同版修复:①`PlayerController.onUserLeaveHint()` 删除「离开播放页自动进画中画」,小窗只由用户点「画中画」开启;②保险箱视频新增选集——播放器支持 `vault:相对路径` 伪键(键不含会话串,续播可持久化),`VaultActivity.startVaultPlayer()` 把同目录视频组装成 playlist 并传 `EXTRA_PLAYLIST` / `EXTRA_PLAY_INDEX`。单测 **279 例 0 失败**。
 - 2026-12-01 **传输页崩溃修复与对话空间多选复制（M64，服务端 1.18.3 / Web 1.10.3 / Android 1.8.50）**：Room 迁移后传输页每秒同步查询离线任务触发主线程数据库断言，`AppDatabase` 改为允许主线程查询（均为小型键值表）；对话空间双端新增多选复制——Web 消息新增复制 / 多选按钮与底部已选操作条，Android 长按菜单新增「多选复制」、顶部显示已选条，原有引用回复保留；复制文本跳过空消息并以空行分隔。验证：Web 168 例 Vitest / 构建、Go 全量测试、Android 单测与构建通过。
 - 2026-12-01 **文件夹收起覆盖视频 / 音频（M63，服务端 1.18.2 / Web 1.10.2）**：媒体库文件夹视图的收起阈值由「超过两行」调整为「超过一行」，视频 / 音频中正好两行的文件夹也会出现收起按钮并可正常收起；只有一行及以内的文件夹仍不显示按钮。图片、视频、音频共用按实测列数计算的同一套逻辑。验证：Web 单测与构建通过，服务端重新打包。

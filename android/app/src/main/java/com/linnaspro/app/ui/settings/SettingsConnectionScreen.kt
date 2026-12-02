@@ -34,14 +34,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import androidx.compose.ui.res.stringResource
 
 /** 「连接与账号」二级页需要随连接/登录/指纹状态刷新的文案与开关。 */
 @Stable
 class SettingsConnectionState {
-    var serverTitle by mutableStateOf("未连接")
+    var serverTitle by mutableStateOf("")
     var serverSubtitle by mutableStateOf("")
     var tokenLabel by mutableStateOf("")
-    var loginUserLabel by mutableStateOf("未登录(口令访问)")
+    var loginUserLabel by mutableStateOf("")
     var loggedIn by mutableStateOf(false)
     var bioEnabled by mutableStateOf(false)
 }
@@ -66,7 +67,7 @@ fun SettingsConnectionScreen(
 ) {
     val colors = LocalLinNasColors.current
     Column(modifier = modifier.fillMaxWidth()) {
-        SettingsSectionTitle("连接", Modifier.padding(top = 20.dp, bottom = 10.dp))
+        SettingsSectionTitle(stringResource(R.string.settings_section_connect), Modifier.padding(top = 20.dp, bottom = 10.dp))
         SettingsGroupCard {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 14.dp),
@@ -74,9 +75,9 @@ fun SettingsConnectionScreen(
             ) {
                 SettingsIconTile(R.drawable.ic_server)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text("当前服务器", fontSize = 12.sp, color = colors.textDim)
+                    Text(stringResource(R.string.settings_current_server), fontSize = 12.sp, color = colors.textDim)
                     Text(
-                        state.serverTitle,
+                        state.serverTitle.ifBlank { stringResource(R.string.settings_status_disconnected) },
                         fontSize = 16.sp,
                         color = colors.text,
                         maxLines = 1,
@@ -104,12 +105,12 @@ fun SettingsConnectionScreen(
                 }
             }
             HorizontalDivider(color = colors.outline, thickness = 1.dp, modifier = Modifier.padding(start = 16.dp))
-            SettingsChevronRow(R.drawable.ic_scan, "扫描局域网", onScan)
+            SettingsChevronRow(R.drawable.ic_scan, stringResource(R.string.settings_scan_lan), onScan)
             HorizontalDivider(color = colors.outline, thickness = 1.dp, modifier = Modifier.padding(start = 72.dp))
-            SettingsChevronRow(R.drawable.ic_manual, "手动输入地址", onManual)
+            SettingsChevronRow(R.drawable.ic_manual, stringResource(R.string.settings_manual_address), onManual)
         }
 
-        SettingsSectionTitle("账号", Modifier.padding(top = 24.dp, bottom = 10.dp))
+        SettingsSectionTitle(stringResource(R.string.settings_section_account), Modifier.padding(top = 24.dp, bottom = 10.dp))
         SettingsGroupCard {
             Row(
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
@@ -118,25 +119,25 @@ fun SettingsConnectionScreen(
             ) {
                 SettingsIconTile(R.drawable.ic_user)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text("登录状态", fontSize = 15.sp, color = colors.text)
+                    Text(stringResource(R.string.settings_login_status), fontSize = 15.sp, color = colors.text)
                     Text(
-                        state.loginUserLabel,
+                        state.loginUserLabel.ifBlank { stringResource(R.string.settings_status_guest) },
                         fontSize = 12.sp,
                         color = colors.textDim,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
                 if (state.loggedIn) {
-                    SettingsChipButton("退出", colors.textDim, onLogout)
+                    SettingsChipButton(stringResource(R.string.action_logout), colors.textDim, onLogout)
                 } else {
-                    SettingsChipButton("登录", colors.primary, onLogin)
+                    SettingsChipButton(stringResource(R.string.action_login), colors.primary, onLogin)
                 }
             }
         }
 
-        SettingsSectionTitle("服务器与安全", Modifier.padding(top = 24.dp, bottom = 10.dp))
+        SettingsSectionTitle(stringResource(R.string.settings_section_server_security), Modifier.padding(top = 24.dp, bottom = 10.dp))
         SettingsGroupCard {
-            SettingsChevronRow(R.drawable.ic_key, "改访问口令", onChangeToken)
+            SettingsChevronRow(R.drawable.ic_key, stringResource(R.string.settings_change_token), onChangeToken)
             HorizontalDivider(color = colors.outline, thickness = 1.dp, modifier = Modifier.padding(start = 72.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
@@ -146,9 +147,9 @@ fun SettingsConnectionScreen(
             ) {
                 SettingsIconTile(R.drawable.ic_login_fingerprint)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text("生物识别", fontSize = 15.sp, color = colors.text)
+                    Text(stringResource(R.string.settings_biometric), fontSize = 15.sp, color = colors.text)
                     Text(
-                        "指纹登录与保险箱解锁",
+                        stringResource(R.string.settings_biometric_sub),
                         fontSize = 12.sp,
                         color = colors.textDim,
                         modifier = Modifier.padding(top = 2.dp),
@@ -157,7 +158,7 @@ fun SettingsConnectionScreen(
                 Switch(checked = state.bioEnabled, onCheckedChange = onBio)
             }
             HorizontalDivider(color = colors.outline, thickness = 1.dp, modifier = Modifier.padding(start = 72.dp))
-            SettingsChevronRow(R.drawable.ic_info, "系统信息", onSysInfo)
+            SettingsChevronRow(R.drawable.ic_info, stringResource(R.string.settings_sysinfo), onSysInfo)
         }
     }
 }
@@ -222,7 +223,7 @@ internal fun SettingsChevronRow(
         trailing?.invoke()
         Icon(
             painter = painterResource(R.drawable.ic_chevron),
-            contentDescription = "进入",
+            contentDescription = stringResource(R.string.action_enter),
             tint = colors.textDim,
             modifier = Modifier.padding(start = 8.dp).size(18.dp),
         )
@@ -249,9 +250,9 @@ internal fun SettingsConnectionState.snapshot(): List<String> =
 
 /** 行内容固定,顺序与 XML 版一致:扫描 → 手动 → 改口令 → 生物识别 → 系统信息。 */
 internal val SETTINGS_CONNECTION_ROWS = listOf(
-    "扫描局域网",
-    "手动输入地址",
-    "改访问口令",
-    "生物识别",
-    "系统信息",
+    R.string.settings_scan_lan,
+    R.string.settings_manual_address,
+    R.string.settings_change_token,
+    R.string.settings_biometric,
+    R.string.settings_sysinfo,
 )

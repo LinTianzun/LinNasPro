@@ -32,16 +32,16 @@ class PlayerSheetsTest {
 
     @Test
     fun `选中自定义段时文案显示已选时长`() {
-        assertEquals("1:15", sleepCustomLabel(segIndex = 4, sleepMinutes = 75))
-        assertEquals("0:05", sleepCustomLabel(segIndex = 4, sleepMinutes = 5))
-        assertEquals("23:59", sleepCustomLabel(segIndex = 4, sleepMinutes = 1439))
+        assertEquals("1:15", sleepCustomLabel("自定义", segIndex = 4, sleepMinutes = 75))
+        assertEquals("0:05", sleepCustomLabel("自定义", segIndex = 4, sleepMinutes = 5))
+        assertEquals("23:59", sleepCustomLabel("自定义", segIndex = 4, sleepMinutes = 1439))
     }
 
     @Test
     fun `未选中自定义段时文案回到默认`() {
-        assertEquals("自定义", sleepCustomLabel(segIndex = 0, sleepMinutes = 75))
-        assertEquals("自定义", sleepCustomLabel(segIndex = 3, sleepMinutes = 60))
-        assertEquals("自定义", sleepCustomLabel(segIndex = -1, sleepMinutes = 30))
+        assertEquals("自定义", sleepCustomLabel("自定义", segIndex = 0, sleepMinutes = 75))
+        assertEquals("自定义", sleepCustomLabel("自定义", segIndex = 3, sleepMinutes = 60))
+        assertEquals("自定义", sleepCustomLabel("自定义", segIndex = -1, sleepMinutes = 30))
     }
 
     @Test

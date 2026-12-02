@@ -278,6 +278,12 @@ PermissionImpliesUnsupportedChromeOsHardware 1),另有 222 warning;因为 never 
 
 1.8.82 起启动文案国际化专项:资源进 `res/values/strings.xml`(中文默认)+ `values-en/strings.xml`,首批迁移播放器外壳、播放详情区、文件行、回收站四处共 17 条文案,并用 `I18nGuardTest` 把「硬编码中文总数」固定在基线(`src/test/resources/i18n-baseline.txt`,1800 处 / 70 文件)上只降不升;Android 13+ 的应用内语言入口由 `android:localeConfig="@xml/locales_config"` 提供。分期计划(i18n-2 播放器弹层与设置页 → i18n-3 纯函数文案 → i18n-4 Activity 与 XML 布局 → i18n-5 格式化/复数/语言切换)与词条命名约定见 [INTERNATIONALIZATION.md](INTERNATIONALIZATION.md)。
 
+## 5.5 选集顺序与 i18n 第二期(2026-12-03,1.8.83)
+
+选集列表此前只有顺序固定的呈现:`PlayerEpisodeList` / `PlayerEpisodesSheet` / `PlayerLandEpisodes` 各写一份索引映射。1.8.83 抽出`orderedEpisodeIndexes(count, order)`、`nextEpisodeOrder(order)`、`episodeOrderLabelRes(order)` 三个纯函数,三处列表统一读 `uiState.episodeOrder`(持久化键 `player_episode_order`),标题行共用 `EpisodeOrderChip`;因为映射只作用于展示,`playIdx` / 当前集高亮 / 续播键都不受影响,搜索时的下标也统一走 `orderedEpisodeIndexes` + `searchEpisodes` 的交集。
+
+i18n 第二期沿用 1.8.82 的闸门:新增 83 条中英词条,并把四类「列表型文案」从 Kotlin 字面量改成资源 ID —— 快进步长(`player_seconds_format` + `seekStepLabels()`)、手势灵敏度(`gestureSensLabels()`)、字幕字号(`subtitleScaleLabels()`)、定时关闭的「自定义」(`sleepCustomLabel(custom, ...)` 由调用方传 `getString`);设置页的行顺序常量(内容 / 管理与维护 / 连接与账号)由 `List<String>` 改为 `List<Int>` 资源 id,单测改为断言 id,避免测试锁死中文。基线从 1800 处 / 70 文件降到 1686 处 / 65 文件。
+
 ## 6. 相关文档
 
 [ARCHITECTURE.md](ARCHITECTURE.md) · [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) · [DESIGN.md](../DESIGN.md) · [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) · [CHANGELOG.md](../CHANGELOG.md)

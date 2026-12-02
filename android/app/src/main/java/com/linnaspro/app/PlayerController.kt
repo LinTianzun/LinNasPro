@@ -66,7 +66,9 @@ import com.linnaspro.app.ui.player.PlayerDetailState
 import com.linnaspro.app.player.BackgroundPlaybackControls
 import com.linnaspro.app.player.DetachedPlayer
 import com.linnaspro.app.player.PlaybackService
+import com.linnaspro.app.ui.player.EPISODE_ORDER_ASC
 import com.linnaspro.app.ui.player.PlayerActions
+import com.linnaspro.app.ui.player.nextEpisodeOrder
 import com.linnaspro.app.ui.player.PlayerBottomBar
 import com.linnaspro.app.ui.player.PlayerEpisodeList
 import com.linnaspro.app.ui.player.PlayerEpisodesSheet
@@ -506,10 +508,17 @@ class PlayerController(private val host: PlayerHost) {
         mirror = { on -> applyMirror(on) },
         setting = { group, value -> applyPlayerSetting(group, value) },
         pickEpisode = { i -> loadListIndex(i) },
+        toggleEpisodeOrder = { toggleEpisodeOrder() },
         closeLandSheet = { closeLandSheet() },
         closeLandEpisodes = { toggleLandEpisodes(false) },
         toggleExpanded = { applyDetailCollapsed(detailState.expanded, true) },
     )
+
+    /** 选集正序 / 倒序:只改展示顺序,播放下标与续播键都不变。 */
+    private fun toggleEpisodeOrder() {
+        uiState.episodeOrder = nextEpisodeOrder(uiState.episodeOrder)
+        uiPrefs.edit().putString("player_episode_order", uiState.episodeOrder).apply()
+    }
 
     // ---------- 配置与布局 ----------
 
@@ -813,8 +822,10 @@ class PlayerController(private val host: PlayerHost) {
                         title = "选集(${episodes.size})",
                         items = episodes,
                         selected = current,
+                        order = uiState.episodeOrder,
                         thumbUrlOf = { vp -> thumbUrlFor(vp) },
                         onPick = { i -> sheetPanel?.dismiss(); loadListIndex(i) },
+                        onToggleOrder = { toggleEpisodeOrder() },
                         onClose = { sheetPanel?.dismiss() },
                         bottomInsetPx = navPx.value,
                     )
@@ -1007,7 +1018,7 @@ class PlayerController(private val host: PlayerHost) {
     private fun syncMoreState() {
         val seg = sleep.segIndex
         uiState.sleepSeg = seg
-        uiState.sleepCustomLabel = sleepCustomLabel(seg, sleep.minutes)
+        uiState.sleepCustomLabel = sleepCustomLabel(activity.getString(R.string.player_sleep_custom), seg, sleep.minutes)
         uiState.autoNext = autoNext
         uiState.loopMode = loopMode
         uiState.mirror = mirror
@@ -1335,6 +1346,9 @@ class PlayerController(private val host: PlayerHost) {
     /** 恢复更多面板的开关/分段与竖屏「简介」折叠状态(linnas_ui)。 */
     private fun restoreUiPrefs() {
         autoNext = uiPrefs.getBoolean("player_autonext", true)
+        // 选集顺序:正序 / 倒序(默认正序),只影响展示
+        uiState.episodeOrder = uiPrefs.getString("player_episode_order", EPISODE_ORDER_ASC)
+            ?: EPISODE_ORDER_ASC
         loopMode = uiPrefs.getString("player_loop", "none") ?: "none"
         applyMirror(uiPrefs.getBoolean("player_mirror", false))
         applyBackgroundAudio(uiPrefs.getBoolean("player_bg_audio", false))

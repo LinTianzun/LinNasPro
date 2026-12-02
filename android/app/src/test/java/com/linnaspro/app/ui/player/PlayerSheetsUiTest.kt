@@ -18,7 +18,7 @@ import org.robolectric.annotation.GraphicsMode
  * 覆盖「更多」面板入口、后台播放开关、播放设置分段。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w411dp-h891dp-xhdpi")
+@Config(sdk = [33], qualifiers = "zh-rCN-w411dp-h891dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PlayerSheetsUiTest {
 

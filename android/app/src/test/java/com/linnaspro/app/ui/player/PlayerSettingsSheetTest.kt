@@ -47,7 +47,7 @@ class PlayerSettingsSheetTest {
         assertEquals(2, seekStepIndex(15))
         assertEquals(3, seekStepIndex(30))
         assertEquals(1, seekStepIndex(7))
-        assertEquals(listOf("5 秒", "10 秒", "15 秒", "30 秒"), seekStepOptions())
+        assertEquals(listOf("5", "10", "15", "30"), seekStepOptions())
     }
 
     @Test

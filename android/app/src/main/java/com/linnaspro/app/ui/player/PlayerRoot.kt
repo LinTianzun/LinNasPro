@@ -108,7 +108,9 @@ private fun PortraitRoot(
             detail = detail,
             episodes = ui.episodes,
             episodeIndex = ui.episodeIndex,
+            episodeOrder = ui.episodeOrder,
             thumbUrlOf = thumbUrlOf,
+            onToggleOrder = actions.toggleEpisodeOrder,
             onToggleExpanded = actions.toggleExpanded,
             onSeekStart = actions.seekStart,
             onSeekCommit = actions.seekCommit,
@@ -179,7 +181,9 @@ private fun LandscapeRoot(
             PlayerLandEpisodes(
                 state = ui.landEpisodes,
                 title = episodeHeaderText(ui.landEpisodes.items.size),
+                order = ui.episodeOrder,
                 thumbUrlOf = actions.thumbUrlOf,
+                onToggleOrder = actions.toggleEpisodeOrder,
                 onClose = actions.closeLandEpisodes,
             )
         }
@@ -427,6 +431,8 @@ class PlayerActions(
     /** 播放设置回调:(分组 0 步长 / 1 灵敏度 / 2 字幕, 分段下标)。 */
     val setting: (Int, Int) -> Unit,
     val pickEpisode: (Int) -> Unit,
+    /** 选集正序 / 倒序切换。 */
+    val toggleEpisodeOrder: () -> Unit,
     val closeLandSheet: () -> Unit,
     val closeLandEpisodes: () -> Unit,
     val toggleExpanded: () -> Unit,

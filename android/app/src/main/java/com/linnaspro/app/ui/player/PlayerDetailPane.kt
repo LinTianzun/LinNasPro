@@ -85,7 +85,9 @@ fun PlayerContentPane(
     detail: PlayerDetailState,
     episodes: List<Pair<String, String>>,
     episodeIndex: Int,
+    episodeOrder: String,
     thumbUrlOf: (String) -> String,
+    onToggleOrder: () -> Unit,
     onToggleExpanded: () -> Unit,
     onSeekStart: () -> Unit,
     onSeekCommit: (Float) -> Unit,
@@ -137,12 +139,15 @@ fun PlayerContentPane(
                     EpisodeHeaderRow(
                         count = episodes.size,
                         hasList = episodes.size > 1,
+                        order = episodeOrder,
+                        onToggleOrder = onToggleOrder,
                         onPrev = onPrev,
                         onNext = onNext,
                     )
                     PlayerEpisodeList(
                         items = episodes,
                         selected = episodeIndex,
+                        order = episodeOrder,
                         thumbUrlOf = thumbUrlOf,
                         onPick = onPick,
                         modifier = Modifier
@@ -308,7 +313,14 @@ private fun ActionCell(iconRes: Int, label: String, modifier: Modifier, onClick:
 }
 
 @Composable
-private fun EpisodeHeaderRow(count: Int, hasList: Boolean, onPrev: () -> Unit, onNext: () -> Unit) {
+private fun EpisodeHeaderRow(
+    count: Int,
+    hasList: Boolean,
+    order: String,
+    onToggleOrder: () -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+) {
     val colors = LocalLinNasColors.current
     Row(
         modifier = Modifier
@@ -324,6 +336,7 @@ private fun EpisodeHeaderRow(count: Int, hasList: Boolean, onPrev: () -> Unit, o
             modifier = Modifier.weight(1f),
         )
         if (hasList) {
+            EpisodeOrderChip(order, onToggleOrder, modifier = Modifier.padding(end = 6.dp))
             EpisodeChip(stringResource(R.string.action_prev_episode), onPrev)
             EpisodeChip(stringResource(R.string.action_next_episode), onNext, Modifier.padding(start = 6.dp))
         }

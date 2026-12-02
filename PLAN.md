@@ -2,8 +2,10 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.82**（`versionCode` 91）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.83**（`versionCode` 92）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
+> **已完成（2026-12-03，**选集正序/倒序 + i18n 第二期** / 1.8.83）**：三处选集列表(竖屏详情区、竖屏抽屉、横屏面板)的标题行新增「正序 / 倒序」切换(`EpisodeOrderChip`),顺序只影响展示、当前集自动定位,偏好键 `player_episode_order`;纯逻辑抽成 `orderedEpisodeIndexes` / `nextEpisodeOrder` 并补 6 例单测。i18n-2 把播放器弹层与设置五页共 114 处硬编码抽成词条(新增 83 条中英),列表型文案改为资源 ID、设置行清单改为 `List<Int>`,硬编码基线 1800 → **1686 处 / 65 文件**。单测 279 → 285。
+>
 > **已完成（2026-12-03，**i18n 专项启动 + 退出不再自动小窗 + 保险箱选集** / 1.8.82）**：新建 `values/` + `values-en/` 双语资源与 `xml/locales_config.xml`(Android 13+ 应用内语言入口),首批抽取播放器外壳/详情区/文件行/回收站 17 处文案;新增 `I18nGuardTest` 两道闸(硬编码中文不得超基线、词条必须有英文),硬编码基线 1800 处 / 70 文件落盘,后续每期只降不升(分期见 [docs/INTERNATIONALIZATION.md](docs/INTERNATIONALIZATION.md))。同时修掉两处体验问题:退出播放页不再自动进画中画(只由用户主动点开);保险箱视频按同目录组装选集,播放键改 `vault:相对路径` 伪键(不含会话串,可持久化续播)。单测 276 → 279。
 
 > **已完成（2026-12-02，**修复空目录闪退** / 1.8.81）**：空状态插图 `bg_empty` 是 `layer-list`,Compose `painterResource` 不支持 → 进入空目录必崩;

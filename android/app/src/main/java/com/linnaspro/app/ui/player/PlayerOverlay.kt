@@ -127,6 +127,9 @@ class PlayerUiState {
     var episodes by mutableStateOf<List<Pair<String, String>>>(emptyList())
     var episodeIndex by mutableStateOf(-1)
 
+    /** 选集显示顺序:asc 正序(默认)/ desc 倒序;只影响列表展示,播放下标不变。 */
+    var episodeOrder by mutableStateOf(EPISODE_ORDER_ASC)
+
     /** 播放器当前是否在播(决定中央/竖屏播放键显示 ic_pause 还是 ic_play)。 */
     var playing by mutableStateOf(false)
 

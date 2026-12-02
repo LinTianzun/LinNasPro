@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.ThemeStore
 import com.linnaspro.app.compose.LocalLinNasColors
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
 
 /** 设置 →「传输与外观」二级页的状态(上传限速 + 当前配色)。 */
 @Stable
@@ -51,9 +53,10 @@ class SettingsAppearanceState {
     var themeIndex by mutableIntStateOf(0)
 }
 
-/** 限速提示文案(与原 XML 版逐字一致)。 */
-internal fun uploadLimitHint(on: Boolean): String =
-    if (on) "已开启:多文件同时上传时共享该速率,立即生效" else "关闭时不限速"
+/** 限速提示词条(文案在 strings.xml,测试只断言词条)。 */
+@StringRes
+internal fun uploadLimitHintRes(on: Boolean): Int =
+    if (on) R.string.settings_upload_limit_hint_on else R.string.settings_upload_limit_hint_off
 
 /** 限速值校验:1–1048576 KB/s,非法返回 null。 */
 internal fun parseUploadLimitKbps(text: String): Long? {
@@ -81,15 +84,15 @@ fun SettingsAppearanceScreen(
 ) {
     val colors = LocalLinNasColors.current
     Column(modifier = modifier.fillMaxWidth()) {
-        SettingsSectionTitle("传输", Modifier.padding(top = 20.dp, bottom = 10.dp))
+        SettingsSectionTitle(stringResource(R.string.settings_section_transfer), Modifier.padding(top = 20.dp, bottom = 10.dp))
         SettingsGroupCard {
             Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SettingsIconTile(R.drawable.ic_upload)
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text("上传限速", fontSize = 15.sp, color = colors.text)
+                        Text(stringResource(R.string.settings_upload_limit), fontSize = 15.sp, color = colors.text)
                         Text(
-                            uploadLimitHint(state.limitOn),
+                            stringResource(uploadLimitHintRes(state.limitOn)),
                             fontSize = 12.sp,
                             color = colors.textDim,
                             modifier = Modifier.padding(top = 2.dp),
@@ -106,27 +109,27 @@ fun SettingsAppearanceScreen(
                             value = state.limitText,
                             onValueChange = onLimitText,
                             singleLine = true,
-                            label = { Text("限速值(KB/s)", fontSize = 12.sp) },
+                            label = { Text(stringResource(R.string.settings_upload_limit_value), fontSize = 12.sp) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = onSaveLimit, modifier = Modifier.padding(start = 8.dp)) {
-                            Text("保存", fontSize = 13.sp, color = colors.primary)
+                            Text(stringResource(R.string.settings_save), fontSize = 13.sp, color = colors.primary)
                         }
                     }
                 }
             }
         }
 
-        SettingsSectionTitle("外观", Modifier.padding(top = 20.dp, bottom = 10.dp))
+        SettingsSectionTitle(stringResource(R.string.settings_section_appearance), Modifier.padding(top = 20.dp, bottom = 10.dp))
         SettingsGroupCard {
             Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SettingsIconTile(R.drawable.ic_theme)
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text("配色方案", fontSize = 15.sp, color = colors.text)
+                        Text(stringResource(R.string.settings_theme), fontSize = 15.sp, color = colors.text)
                         Text(
-                            "深色 5 套 · 浅色 5 套",
+                            stringResource(R.string.settings_theme_sub),
                             fontSize = 12.sp,
                             color = colors.textDim,
                             modifier = Modifier.padding(top = 2.dp),
