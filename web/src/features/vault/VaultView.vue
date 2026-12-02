@@ -53,106 +53,6 @@ function setView(v: ViewMode) {
 
 const entriesSizeText = computed(() => fmtSize(entries.value.reduce((sum, e) => sum + (e.size || 0), 0)))
 
-// ---------------- 系列视图（范围 / 按类型） ----------------
-type VScope = 'dir' | 'all' | 'series' | `k:${string}`
-const scope = ref<VScope>('all')
-const flat = ref<VaultEntry[]>([])
-const flatLoading = ref(false)
-const sel = ref('')
-
-const KIND_TABS: { k: string; label: string; icon: string }[] = [
-  { k: 'video', label: '视频', icon: 'video' },
-  { k: 'image', label: '图片', icon: 'image' },
-  { k: 'doc', label: '文档', icon: 'file' },
-  { k: 'archive', label: '压缩包', icon: 'archive' },
-  { k: 'other', label: '其他', icon: 'file' },
-]
-
-async function walkVault(from: string, depth = 0, out: VaultEntry[] = []): Promise<VaultEntry[]> {
-  if (depth > 5 || out.length > 2000) return out
-  let list: VaultEntry[] = []
-  try {
-    list = await vaultLs(vault.vt, from)
-  } catch {
-    return out
-  }
-  for (const e of list) {
-    out.push(e)
-    if (e.isDir) await walkVault(e.path, depth + 1, out)
-  }
-  return out
-}
-
-async function loadFlat() {
-  if (!vault.unlocked || flatLoading.value) return
-  flatLoading.value = true
-  try {
-    flat.value = await walkVault('')
-  } finally {
-    flatLoading.value = false
-  }
-}
-
-const kindCounts = computed<Record<string, number>>(() => {
-  const m: Record<string, number> = {}
-  for (const e of flat.value) {
-    if (e.isDir) continue
-    const k = fileKind(e.name)
-    const key = ['video', 'image', 'doc', 'archive'].includes(k) ? k : 'other'
-    m[key] = (m[key] || 0) + 1
-  }
-  return m
-})
-
-const seriesCount = computed(() => flat.value.filter((e) => !e.isDir).length)
-const dirCount = computed(() => flat.value.filter((e) => e.isDir).length)
-
-function relDir(pth: string): string {
-  const i = pth.lastIndexOf('/')
-  return i <= 0 ? '根目录' : pth.slice(0, i)
-}
-
-const displayEntries = computed<VaultEntry[]>(() => {
-  if (scope.value === 'dir') return entries.value
-  const list = flat.value
-  let out: VaultEntry[]
-  if (scope.value === 'all') out = list.slice()
-  else if (scope.value === 'series') out = list.filter((e) => !e.isDir)
-  else {
-    const k = String(scope.value).slice(2)
-    out = list.filter((e) => {
-      if (e.isDir) return false
-      const kk = fileKind(e.name)
-      if (k === 'other') return !['video', 'image', 'doc', 'archive'].includes(kk)
-      return kk === k
-    })
-  }
-  return out.sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1))
-})
-
-
-function setScope(v: VScope) {
-  scope.value = v
-  sel.value = ''
-  if (v !== 'dir' && !flat.value.length) void loadFlat()
-}
-
-function pickRow(e: VaultEntry) {
-  sel.value = e.path
-}
-
-watch(
-  () => vault.unlocked,
-  (on) => {
-    if (on) void loadFlat()
-    else {
-      flat.value = []
-      sel.value = ''
-    }
-  },
-  { immediate: true },
-)
-
 const thumbable = (e: VaultEntry) => !e.isDir && ['video', 'image'].includes(fileKind(e.name)) && !thumbFailed.value.has(e.path)
 
 // 初始化 / 解锁 / 改密表单
@@ -719,7 +619,9 @@ useHotkeys(
     <template v-else>
       <div class="vhead">
         <div class="vhead__main">
+          <div class="vhead__crumb">存储<LnIcon name="next" :size="12" />隐私保险箱</div>
           <h1 class="vhead__h1">隐私保险箱</h1>
+          <p class="vhead__sub">已解锁 · {{ entries.length }} 项 · {{ entriesSizeText }} · 加密存储，锁定时自动退出</p>
         </div>
         <div class="vhead__acts">
           <LnBtn variant="tonal" size="sm" icon="lock" title="把保险箱里的旧明文文件加密" @click="startMigrate">加密旧文件</LnBtn>
@@ -729,34 +631,6 @@ useHotkeys(
       </div>
 
       <div class="vault__panel">
-      <aside class="vsr">
-        <p class="vsr__title">范围</p>
-        <button class="vsr__item" :class="{ 'vsr__item--on': scope === 'all' }" type="button" @click="setScope('all')">
-          <LnIcon name="lock" :size="15" /><span class="vsr__nm">全部文件</span>
-          <span class="vsr__count" :title="`共 ${entriesSizeText}`">{{ flat.length }}</span>
-        </button>
-        <button class="vsr__item" :class="{ 'vsr__item--on': scope === 'series' }" type="button" @click="setScope('series')">
-          <LnIcon name="film" :size="15" /><span class="vsr__nm">我的系列</span>
-          <span class="vsr__count">{{ seriesCount }}</span>
-        </button>
-        <p class="vsr__title">按类型</p>
-        <button
-          v-for="t in KIND_TABS"
-          :key="t.k"
-          class="vsr__item vsr__item--sub"
-          :class="{ 'vsr__item--on': scope === `k:${t.k}` }"
-          type="button"
-          @click="setScope(`k:${t.k}`)"
-        >
-          <LnIcon :name="t.icon" :size="15" /><span class="vsr__nm">{{ t.label }}</span>
-          <span class="vsr__count">{{ kindCounts[t.k] || 0 }}</span>
-        </button>
-        <div class="vsr__divider" />
-        <button class="vsr__item" type="button" @click="setScope('dir')">
-          <LnIcon name="folder" :size="15" /><span class="vsr__nm">目录浏览</span>
-          <span class="vsr__count">{{ dirCount }}</span>
-        </button>
-      </aside>
       <div class="vault__bar">
         <Breadcrumb :path="crumbPath" :lib-name="'保险箱'" @navigate="goSeg" />
         <div class="vault__ops">
@@ -772,29 +646,28 @@ useHotkeys(
 
         <div class="vault__body">
         <div v-if="error" class="vault__error">{{ error }}</div>
-        <LnSpinner v-if="loading || flatLoading" class="vault__loading" />
-        <LnEmptyState v-else-if="displayEntries.length === 0" icon="lock" title="这里还没有内容" hint="上传文件,或切换到「目录浏览」新建文件夹" />
+        <LnSpinner v-if="loading" class="vault__loading" />
+        <LnEmptyState v-else-if="entries.length === 0" icon="lock" title="保险箱是空的" hint="上传文件,或以后从文件浏览导入" />
 
         <div v-else-if="view === 'list'" class="vault__list">
           <div
-            v-for="e in displayEntries"
+            v-for="e in entries"
             :key="e.path"
             class="vrow"
-            :class="{ 'vrow--drop': dropTarget === e.path, 'is-cursor': displayEntries.indexOf(e) === cursor, 'vrow--on': sel === e.path }"
+            :class="{ 'vrow--drop': dropTarget === e.path, 'is-cursor': entries.indexOf(e) === cursor }"
             draggable="true"
             @dragstart="onDragStart(e, $event)"
             @dragend="onDragEnd"
             @dragover.prevent="e.isDir && (dropTarget = e.path)"
             @dragleave="dropTarget = dropTarget === e.path ? '' : dropTarget"
             @drop="e.isDir && onDropFolder(e, $event)"
-            @click="pickRow(e)" @dblclick="enter(e)"
+            @click="enter(e)"
           >
             <span v-if="thumbable(e)" class="vrow__thumb">
               <img :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
             </span>
             <span v-else class="vrow__ic"><LnIcon :name="fileIcon(e.name, e.isDir)" :size="17" /></span>
             <span class="vrow__name">{{ e.name }}</span>
-            <span v-if="scope !== 'dir'" class="vrow__dir">{{ relDir(e.path) }}</span>
             <span class="vrow__meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }} · {{ fmtTime(e.modTime) }}</span>
             <button class="vrow__more" type="button" title="更多" @click.stop="openMenu(e, $event)">
               <LnIcon name="list" :size="15" />
@@ -805,17 +678,17 @@ useHotkeys(
         <!-- 网格视图:正方形缩略图卡片 -->
         <div v-else class="vault__grid">
           <div
-            v-for="e in displayEntries"
+            v-for="e in entries"
             :key="e.path"
             class="vcard"
-            :class="{ 'vcard--drop': dropTarget === e.path, 'is-cursor': displayEntries.indexOf(e) === cursor, 'vcard--on': sel === e.path }"
+            :class="{ 'vcard--drop': dropTarget === e.path, 'is-cursor': entries.indexOf(e) === cursor }"
             draggable="true"
             @dragstart="onDragStart(e, $event)"
             @dragend="onDragEnd"
             @dragover.prevent="e.isDir && (dropTarget = e.path)"
             @dragleave="dropTarget = dropTarget === e.path ? '' : dropTarget"
             @drop="e.isDir && onDropFolder(e, $event)"
-            @click="pickRow(e)" @dblclick="enter(e)"
+            @click="enter(e)"
           >
             <div class="vcard__thumb">
               <img v-if="thumbable(e)" :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
@@ -1046,19 +919,13 @@ useHotkeys(
 .vl__tips span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--l-text-dim); white-space: nowrap; }
 
 .vault__panel {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  align-items: stretch;
   padding: 0;
   background: var(--l-surface); border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg); box-shadow: var(--card-shadow);
   overflow: hidden;
 }
 .vault__panel .vault__bar { padding: var(--sp-2) var(--sp-3); border-bottom: var(--stroke) solid var(--l-outline); }
-.vault__body {
-  grid-column: 2;
-  grid-row: 2; padding: var(--sp-2) var(--sp-3) var(--sp-3); min-height: 220px; }
+.vault__body { padding: var(--sp-2) var(--sp-3) var(--sp-3); min-height: 220px; }
 .vault__panel .vault__list { gap: 0; }
 .vault__panel .vrow { border-radius: var(--radius-md); padding-left: var(--sp-2); padding-right: var(--sp-2); }
 .vault__panel .vcard { background: var(--l-surface-high); }
@@ -1086,8 +953,6 @@ useHotkeys(
 }
 .vault__err { font-size: var(--fs-sm); color: var(--l-danger); }
 .vault__bar {
-  grid-column: 2;
-  grid-row: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1221,67 +1086,4 @@ useHotkeys(
 }
 .vault__pickitem span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vault__pickitem:hover { background: var(--l-surface-high); }
-
-/* ---- 左范围栏（系列视图） ---- */
-.vsr {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--sp-3) var(--sp-2);
-  border-right: var(--stroke) solid var(--l-outline);
-  background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
-  overflow-y: auto;
-}
-.vsr__title {
-  margin: 6px 0 4px;
-  padding: 0 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--l-text-dim);
-}
-.vsr__item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: calc(var(--touch-target) - 8px);
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--l-text);
-  font-size: var(--fs-sm);
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-}
-.vsr__item:hover { background: var(--l-surface-high); }
-.vsr__item--on {
-  background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface));
-  color: var(--l-primary);
-  font-weight: 600;
-}
-.vsr__item--sub { padding-left: 22px; }
-.vsr__nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vsr__count { flex: none; font-size: 10.5px; color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
-.vsr__divider { height: var(--stroke); background: var(--l-outline); margin: 6px; }
-
-/* 系列行：类型列与选中/双击语义 */
-.vrow { cursor: pointer; }
-.vrow--on { background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface)); }
-.vrow__dir {
-  flex: 0 0 auto;
-  max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  background: var(--l-surface-high);
-  color: var(--l-text-dim);
-  font-size: 10.5px;
-}
 </style>
