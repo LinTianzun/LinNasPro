@@ -170,6 +170,23 @@
 > 内含快进步长 / 手势灵敏度 / 字幕字号三组,持久化 `player_seek_step`、`player_gesture_sens`、`player_subtitle_scale`,横屏 −N/+N 与手势系数联动。
 > 竖屏 `PlayerSettingsSheet` 与横屏 `LandContent.Settings` 共用 `PlayerSettingsSections`,不产生双源。测试 202 例 0 失败。
 
+### C⑥ Compose UI 测试基建(2026-12-02,1.8.80)
+
+**问题**:Compose 化之后界面没有任何自动化保障 —— 单元测试只覆盖纯函数,UI 行为(行渲染、点击、开关)只能靠真机手点。
+
+**方案**:`Robolectric 4.14.1` + `androidx.compose.ui:ui-test-junit4`(来自 Compose BOM 2024.09.03),
+让 Compose UI 测试跑在 **JVM** 上,直接并入 `:app:testDebugUnitTest`;`testOptions.unitTests.isIncludeAndroidResources = true`
+让测试能读真实资源,`debugImplementation("androidx.compose.ui:ui-test-manifest")` 提供宿主 Activity。
+
+**踩坑**:Robolectric 首次运行要下载 `android-all-instrumented`(约 160 MB)。本机访问 Maven Central 只有 ~70 KB/s,
+一次测试跑 40 分钟不动;**解决办法是在 build 里把 `robolectric.dependency.repo.url` 指向国内镜像**
+(默认阿里云,可用 `-ProbolectricRepo=` 或 `ROBOLECTRIC_REPO` 覆盖),下载后缓存在 `~/.m2`,后续秒级。
+
+**首批 12 例**:`FilesUiTest`(文件列表行/目录「文件夹」标签/点击打开/长按多选/网格模式/续播标签)、
+`PlayerSheetsUiTest`(更多面板入口与开关/倍速入口回调/后台播放开关/定时关闭分段/播放设置面板)、`RobolectricBaselineTest`(基础设施自检)。
+
+**现状**:`./gradlew :app:testDebugUnitTest` **274 例 0 失败**(含 12 例 UI 测试,约 +25 秒)。
+
 ### C⑤ Android Lint 基线(2026-12-02,1.8.79)
 
 **起点**:`:app:lintDebug` 直接失败 —— 14 处 error(NewApi 12 / MissingPermission 1 /

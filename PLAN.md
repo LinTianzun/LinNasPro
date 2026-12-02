@@ -2,7 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.79**（`versionCode` 88）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.80**（`versionCode` 89）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-02，C⑥ Compose UI 测试基建 / 1.8.80）**：接入 Robolectric 4.14.1 + `compose-ui-test`,界面测试落在 JVM 上无需设备;首批 12 例(FilesUiTest 6 / PlayerSheetsUiTest 5 / 基础设施自检 1)覆盖文件列表与播放器弹层;**单测总数 262 → 274 全绿**;Robolectric 的 `android-all`(160 MB)默认走阿里云镜像下载(可用 `-ProbolectricRepo=` 覆盖)。
 
 > **已完成（2026-12-02，C⑤ Android Lint 基线 / 1.8.79）**：`:app:lintDebug` 从「14 处 error 阻塞」修到 **0 error / 192 warning**(原 222),修掉的告警含 DefaultLocale / UseCompatLoadingForDrawables / ObsoleteSdkInt / ClickableViewAccessibility / ManifestOrder 等;剩余告警集中在 i18n(HardcodedText 73、SetTextI18n 28)与未用资源(70),作为后续专项基线;262 例单测全绿。
 
