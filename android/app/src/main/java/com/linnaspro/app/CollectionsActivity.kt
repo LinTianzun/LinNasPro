@@ -435,9 +435,9 @@ class CollectionsActivity : AppCompatActivity() {
         val (pl, idx) = buildPlaylist(vp)
         when {
             ext in transcode -> startPlayer(client.streamUrl(vp), e.name, vp, null, pl, idx)
-            ext in FileListAdapter.IMAGE -> {
+            ext in FileKinds.IMAGE -> {
                 val imgs = mediaList.filter {
-                    !it.isDir && it.name.substringAfterLast('.', "").lowercase() in FileListAdapter.IMAGE
+                    !it.isDir && it.name.substringAfterLast('.', "").lowercase() in FileKinds.IMAGE
                 }.ifEmpty { listOf(e) }
                 val vpaths = ArrayList<String>()
                 val names = ArrayList<String>()
@@ -469,7 +469,7 @@ class CollectionsActivity : AppCompatActivity() {
     private fun playAll() {
         val first = mediaList.firstOrNull { e ->
             val x = e.name.substringAfterLast('.', "").lowercase()
-            x in FileListAdapter.VIDEO || x in FileListAdapter.AUDIO
+            x in FileKinds.VIDEO || x in FileKinds.AUDIO
         }
         if (first == null) { toast("当前类型没有可播放文件"); return }
         openEntry(first)
@@ -478,7 +478,7 @@ class CollectionsActivity : AppCompatActivity() {
     private fun buildPlaylist(currentVp: String): Pair<String, Int> {
         val playable = mediaList.filter { e ->
             val x = e.name.substringAfterLast('.', "").lowercase()
-            x in FileListAdapter.VIDEO || x in FileListAdapter.AUDIO
+            x in FileKinds.VIDEO || x in FileKinds.AUDIO
         }
         val vps = playable.map { it.vpath ?: "" }
         val idx = vps.indexOf(currentVp)

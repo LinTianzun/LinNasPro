@@ -71,14 +71,14 @@ class StorageActivity : ScreenScaffold() {
                 return@addCard
             }
             addKeyValue(card, "文件总数", summary.optLong("totalFiles").toString())
-            addKeyValue(card, "占用空间", FileListAdapter.fmtSize(summary.optLong("totalBytes")))
+            addKeyValue(card, "占用空间", FileFormat.size(summary.optLong("totalBytes")))
             val libs = summary.optJSONArray("libs") ?: JSONArray()
             for (i in 0 until libs.length()) {
                 val lib = libs.optJSONObject(i) ?: continue
                 addKeyValue(
                     card,
                     lib.optString("name").ifBlank { lib.optString("id") },
-                    "${FileListAdapter.fmtSize(lib.optLong("bytes"))} · ${lib.optLong("files")} 个文件",
+                    "${FileFormat.size(lib.optLong("bytes"))} · ${lib.optLong("files")} 个文件",
                 )
             }
         }
@@ -137,7 +137,7 @@ class StorageActivity : ScreenScaffold() {
                     this,
                     R.drawable.ic_file,
                     "大文件 Top ${items.length()}",
-                    if (total > 0) "≥ 100 MB · 共 $total 个 · 合计 ${FileListAdapter.fmtSize(totalSize)}" else "≥ 100 MB",
+                    if (total > 0) "≥ 100 MB · 共 $total 个 · 合计 ${FileFormat.size(totalSize)}" else "≥ 100 MB",
                 ),
             )
             if (items.length() == 0) {
@@ -149,7 +149,7 @@ class StorageActivity : ScreenScaffold() {
                 val row = ScreenUi.keyValue(
                     this,
                     f.optString("name").ifBlank { f.optString("path") },
-                    FileListAdapter.fmtSize(f.optLong("size")),
+                    FileFormat.size(f.optLong("size")),
                 )
                 row.isClickable = true
                 row.foreground = getDrawable(R.drawable.bg_ripple)
@@ -162,7 +162,7 @@ class StorageActivity : ScreenScaffold() {
     private fun showPath(f: JSONObject) {
         val sheet = Sheet(this, f.optString("name").ifBlank { "文件详情" })
         sheet.keyValue("路径", f.optString("path"), mono = true)
-        sheet.keyValue("大小", FileListAdapter.fmtSize(f.optLong("size")))
+        sheet.keyValue("大小", FileFormat.size(f.optLong("size")))
         sheet.keyValue("修改时间", formatTs(f.optLong("modTime")))
         sheet.keyValue("类型", f.optString("kind").ifBlank { "-" })
         sheet.tonal("关闭") { sheet.dismiss() }
@@ -196,9 +196,9 @@ class StorageActivity : ScreenScaffold() {
             )
             if (dup != null) {
                 addKeyValue(card, "重复组", groups.length().toString())
-                addKeyValue(card, "可释放空间", FileListAdapter.fmtSize(wasted))
+                addKeyValue(card, "可释放空间", FileFormat.size(wasted))
                 val minSize = dup.optLong("minSize")
-                if (minSize > 0) addKeyValue(card, "最小文件", FileListAdapter.fmtSize(minSize))
+                if (minSize > 0) addKeyValue(card, "最小文件", FileFormat.size(minSize))
             }
             card.addView(
                 ScreenUi.tonalButton(this, if (scanning) "扫描中…" else "开始扫描") {
@@ -260,7 +260,7 @@ class StorageActivity : ScreenScaffold() {
             }
             sheet.row(
                 0,
-                "${files.length()} 个副本 · ${FileListAdapter.fmtSize(g.optLong("size"))}",
+                "${files.length()} 个副本 · ${FileFormat.size(g.optLong("size"))}",
                 subtitle = names.joinToString("、"),
             )
         }

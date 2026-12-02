@@ -87,13 +87,13 @@ class AuditActivity : ScreenScaffold() {
             addKeyValue(card, "失败", "${list.count { it.status >= 400 }} 条")
             addKeyValue(card, "涉及用户", list.mapNotNull { it.user.ifBlank { null } }.distinct().size.toString())
             val latest = list.firstOrNull { it.time > 0 }
-            addKeyValue(card, "最近一条", latest?.let { FileListAdapter.fmtDate(it.time) } ?: "—")
+            addKeyValue(card, "最近一条", latest?.let { FileFormat.date(it.time) } ?: "—")
         }
     }
 
     private fun buildMeta(e: AuditEntry): String {
         val sb = StringBuilder()
-        if (e.time > 0) sb.append(FileListAdapter.fmtDate(e.time))
+        if (e.time > 0) sb.append(FileFormat.date(e.time))
         if (e.user.isNotBlank()) {
             sb.append(if (sb.isEmpty()) "" else "  ·  ").append(e.user)
         }
@@ -104,7 +104,7 @@ class AuditActivity : ScreenScaffold() {
 
     private fun showDetail(e: AuditEntry) {
         val sheet = Sheet(this, e.action.ifBlank { e.method })
-        sheet.keyValue("时间", if (e.time > 0) FileListAdapter.fmtDate(e.time) else "—")
+        sheet.keyValue("时间", if (e.time > 0) FileFormat.date(e.time) else "—")
         sheet.keyValue("用户", e.user.ifBlank { "—" })
         sheet.keyValue("IP", e.ip.ifBlank { "—" })
         sheet.keyValue("动作", e.action.ifBlank { "—" })

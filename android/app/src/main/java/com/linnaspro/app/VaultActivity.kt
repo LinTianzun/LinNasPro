@@ -377,7 +377,7 @@ class VaultActivity : AppCompatActivity() {
                 vaultEntries[rel] = e
                 val ext = e.name.substringAfterLast('.', "").lowercase()
                 // 图片 / 视频用服务端缩略图(经 vt 鉴权),失败时 Compose 侧仍显示图标底。
-                val thumb = if (!e.isDir && (ext in FileListAdapter.VIDEO || ext in FileListAdapter.IMAGE)) {
+                val thumb = if (!e.isDir && (ext in FileKinds.VIDEO || ext in FileKinds.IMAGE)) {
                     client.vaultThumbUrl(token, rel)
                 } else {
                     null
@@ -385,8 +385,8 @@ class VaultActivity : AppCompatActivity() {
                 rows += VaultItem(
                     rel = rel,
                     name = e.name,
-                    meta = if (e.isDir) "" else FileListAdapter.fmtSize(e.size) +
-                        if (e.modTime > 0) "  ·  " + FileListAdapter.fmtDate(e.modTime) else "",
+                    meta = if (e.isDir) "" else FileFormat.size(e.size) +
+                        if (e.modTime > 0) "  ·  " + FileFormat.date(e.modTime) else "",
                     isDir = e.isDir,
                     thumbUrl = thumb,
                 )
@@ -566,14 +566,14 @@ class VaultActivity : AppCompatActivity() {
             vault = true,
         )
         when {
-            ext in FileListAdapter.IMAGE -> ImageActivity.start(
+            ext in FileKinds.IMAGE -> ImageActivity.start(
                 this,
                 arrayListOf(rel),
                 arrayListOf(e.name),
                 arrayListOf(url),
                 0,
             )
-            ext in FileListAdapter.VIDEO || ext in FileListAdapter.AUDIO ->
+            ext in FileKinds.VIDEO || ext in FileKinds.AUDIO ->
                 startActivity(Intent(this, PlayerActivity::class.java).apply {
                     putExtra(PlayerActivity.EXTRA_URL, url)
                     putExtra(PlayerActivity.EXTRA_TITLE, e.name)
@@ -731,8 +731,8 @@ class VaultActivity : AppCompatActivity() {
                     e.name.substringAfterLast('.', "").ifBlank { "文件" }
                 },
             )
-            if (!isDir) sheet.keyValue("大小", FileListAdapter.fmtSize(info.optLong("size", e.size)))
-            if (modTime > 0) sheet.keyValue("修改时间", FileListAdapter.fmtDate(modTime))
+            if (!isDir) sheet.keyValue("大小", FileFormat.size(info.optLong("size", e.size)))
+            if (modTime > 0) sheet.keyValue("修改时间", FileFormat.date(modTime))
             if (isDir) sheet.keyValue("包含", "${info.optInt("fileCount", 0)} 个文件")
             sheet.keyValue(
                 "存储",

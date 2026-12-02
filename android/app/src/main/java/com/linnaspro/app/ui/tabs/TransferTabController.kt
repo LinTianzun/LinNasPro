@@ -9,7 +9,6 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.progressindicator.LinearProgressIndicator
-import com.linnaspro.app.FileListAdapter
 import com.linnaspro.app.OfflineDownloader
 import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.R
@@ -20,6 +19,7 @@ import com.linnaspro.app.Haptics
 import com.linnaspro.app.TransferStore
 import com.linnaspro.app.UiPrefs
 import com.linnaspro.app.upload.UploadService
+import com.linnaspro.app.FileKinds
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -376,7 +376,7 @@ class TransferTabController(
         val f = OfflineStore.localFile(ctx, o.vpath)
         if (f == null) { host.toast("本地缓存文件不存在,请重新缓存"); return }
         val ext = o.name.substringAfterLast('.', "").lowercase()
-        if (ext in FileListAdapter.IMAGE) { host.openOfflineGallery(o); return }
+        if (ext in FileKinds.IMAGE) { host.openOfflineGallery(o); return }
         val (pl, idx) = host.playlistFor(o.vpath)
         host.startPlayer("file://" + f.absolutePath, o.name, o.vpath, null, pl, idx)
     }
@@ -418,9 +418,9 @@ class TransferTabController(
     private fun mimeOf(name: String): String {
         val ext = name.substringAfterLast('.', "").lowercase()
         return when (ext) {
-            in FileListAdapter.VIDEO -> "video/*"
-            in FileListAdapter.AUDIO -> "audio/*"
-            in FileListAdapter.IMAGE -> "image/*"
+            in FileKinds.VIDEO -> "video/*"
+            in FileKinds.AUDIO -> "audio/*"
+            in FileKinds.IMAGE -> "image/*"
             "apk" -> "application/vnd.android.package-archive"
             "zip" -> "application/zip"
             "pdf" -> "application/pdf"

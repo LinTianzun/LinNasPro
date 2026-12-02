@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,7 +42,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.load
 import com.linnaspro.app.Entry
-import com.linnaspro.app.FileListAdapter
+import com.linnaspro.app.FileFormat
+import com.linnaspro.app.FileKinds
 import com.linnaspro.app.Haptics
 import com.linnaspro.app.ListRow
 import com.linnaspro.app.R
@@ -90,7 +90,7 @@ internal fun rowMeta(row: ListRow, resumeLabels: Map<String, Int>, basePath: Str
             if (resume != null) {
                 "继续观看 · 还剩约 $resume 分钟"
             } else {
-                FileListAdapter.fmtSize(e.size) + if (e.modTime > 0) "  ·  " + FileListAdapter.fmtDate(e.modTime) else ""
+                FileFormat.size(e.size) + if (e.modTime > 0) "  ·  " + FileFormat.date(e.modTime) else ""
             }
         }
     }
@@ -104,9 +104,9 @@ internal fun rowIcon(row: ListRow): Pair<Int, Boolean> = when (row) {
         val ext = e.name.substringAfterLast('.', "").lowercase()
         when {
             e.isDir -> R.drawable.ic_folder to true
-            ext in FileListAdapter.VIDEO -> R.drawable.ic_video to true
-            ext in FileListAdapter.IMAGE -> R.drawable.ic_image to true
-            ext in FileListAdapter.AUDIO -> R.drawable.ic_music to true
+            ext in FileKinds.VIDEO -> R.drawable.ic_video to true
+            ext in FileKinds.IMAGE -> R.drawable.ic_image to true
+            ext in FileKinds.AUDIO -> R.drawable.ic_music to true
             else -> R.drawable.ic_file to false
         }
     }
@@ -118,7 +118,7 @@ internal fun rowThumb(x: ListRow, basePath: String): String? {
     val e = x.e
     if (e.isDir) return null
     val ext = e.name.substringAfterLast('.', "").lowercase()
-    if (ext !in FileListAdapter.VIDEO && ext !in FileListAdapter.IMAGE) return null
+    if (ext !in FileKinds.VIDEO && ext !in FileKinds.IMAGE) return null
     val vp = e.vpath ?: if (basePath.isNotEmpty()) "$basePath/${e.name}" else ""
     return vp.ifEmpty { null }
 }

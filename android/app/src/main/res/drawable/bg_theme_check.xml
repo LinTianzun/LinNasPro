@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 主题色块选中对勾角标:primary 圆形底 + 白色对勾,叠加在色块右上 -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-    <solid android:color="?attr/lPrimary" />
-</shape>

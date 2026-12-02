@@ -1,0 +1,187 @@
+package com.linnaspro.app.ui.trash
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.linnaspro.app.FileFormat
+import com.linnaspro.app.R
+import com.linnaspro.app.TrashItem
+import com.linnaspro.app.compose.LocalLinNasColors
+
+/**
+ * B③-6:回收站的列表与占位改由 Compose 渲染(替换 `activity_trash.xml` + `item_file.xml`)。
+ * 行内容、恢复/删除入口、只读提示与旧实现 1:1;逻辑仍在 `TrashActivity`。
+ */
+
+/** 一行回收站条目的展示数据。 */
+data class TrashRow(val item: TrashItem, val meta: String)
+
+@Stable
+class TrashUiState {
+    var hint by mutableStateOf(DEFAULT_HINT)
+    var rows by mutableStateOf<List<TrashRow>>(emptyList())
+    var empty by mutableStateOf(false)
+}
+
+internal const val DEFAULT_HINT = "删除的文件先进入回收站,可恢复或彻底删除。"
+
+/** 副标题:大小 · 删除时间 · 所属库(库名可缺省)。 */
+internal fun trashMetaLabel(size: Long, trashedAt: Long, libName: String?): String = buildString {
+    append(FileFormat.size(size))
+    if (trashedAt > 0) append("  ·  " + FileFormat.date(trashedAt))
+    if (!libName.isNullOrBlank()) append("  ·  " + libName)
+}
+
+/** 提示行文案:空回收站与有条目两种。 */
+internal fun trashHint(count: Int): String =
+    if (count <= 0) "回收站是空的" else "共 $count 个已删除条目"
+
+@Composable
+fun TrashScreen(
+    state: TrashUiState,
+    onBack: () -> Unit,
+    onEmpty: () -> Unit,
+    onRowMore: (TrashItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLinNasColors.current
+    Column(modifier = modifier.fillMaxSize().background(colors.ink)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onBack) {
+                Text("返回", color = colors.primary, fontSize = 13.sp)
+            }
+            Text(
+                text = "回收站",
+                color = colors.text,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
+            )
+            TextButton(onClick = onEmpty) {
+                Text("清空", color = colors.danger, fontSize = 13.sp)
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .size(width = 1.dp, height = 1.dp)
+                .background(colors.outline),
+        )
+        Text(
+            text = state.hint,
+            color = colors.textDim,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+        )
+        if (state.empty) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("回收站是空的", color = colors.textDim, fontSize = 13.sp)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = 24.dp,
+                ),
+            ) {
+                items(state.rows, key = { it.item.id }) { row ->
+                    TrashRowItem(row = row, onMore = onRowMore)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrashRowItem(row: TrashRow, onMore: (TrashItem) -> Unit) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surface)
+            .clickable { onMore(row.item) }
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Start,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(colors.surfaceHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(if (row.item.isDir) R.drawable.ic_folder else R.drawable.ic_file),
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(
+                text = row.item.name,
+                color = colors.text,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = row.meta,
+                color = colors.textDim,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_more),
+            contentDescription = "更多操作",
+            tint = colors.textDim,
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .clickable { onMore(row.item) }
+                .padding(12.dp),
+        )
+    }
+}
