@@ -1,24 +1,37 @@
 <script setup lang="ts">
-// 总览仪表盘(视觉对齐原型 v9):问候头部 + 空间提醒 + 四宫格 KPI + 存储摘要 / 最近活动 / 索引状态 / 快捷入口。
-// 数据全部来自真实接口:GET /api/overview、/api/storage/trend、/api/backup/devices、/api/playback/recent。
+// 总览仪表盘(视觉对齐原版首页):
+//   「家庭云盘 · 运行中」hero 卡片(三端版本 + 存储库 + 设备在线 + 已用环形)
+//   → 8 宫格 KPI → 存储容量概览 / 媒体与内容统计 → 存储趋势 / 磁盘健康
+//   → 继续观看(无数据时占位) / 近期活动 → 快捷入口
+// 数据全部来自真实接口:GET /api/overview、/api/storage/trend、/api/disks/health、
+// /api/playback/recent、/api/app/version。
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { overview, storageTrend, type OverviewResp, type TrendResp } from '@/api/modules/storage'
-import { getPhotoBackupDevices, type PhotoBackupDevice } from '@/api/modules/backup'
+import {
+  disksHealth,
+  overview,
+  storageTrend,
+  type DiskHealthResp,
+  type OverviewResp,
+  type TrendResp,
+} from '@/api/modules/storage'
 import { playbackRecent, type PlaybackInfo } from '@/api/modules/media'
-import { useAuthStore } from '@/stores/auth'
+import { appVersion } from '@/api/modules/system'
 import { toast } from '@/stores/toast'
 import { fmtSize, fmtTime } from '@/lib/format'
-import { sparkline } from '@/lib/charts'
+import LnIcon from '@/components/ui/LnIcon.vue'
 
 const router = useRouter()
-const auth = useAuthStore()
 
 const data = ref<OverviewResp | null>(null)
 const trend = ref<TrendResp | null>(null)
-const devices = ref<PhotoBackupDevice[]>([])
+const disks = ref<DiskHealthResp | null>(null)
 const resume = ref<PlaybackInfo[]>([])
+const androidVersion = ref('')
 const loading = ref(false)
+
+/** 构建期注入(见 vite.config.ts),避免页面里手写版本号。 */
+const WEB_VERSION = __WEB_VERSION__
 
 async function load() {
   loading.value = true
@@ -32,21 +45,20 @@ async function load() {
 }
 
 async function loadExtras() {
-  try {
-    trend.value = await storageTrend(30)
-  } catch {
-    trend.value = null
-  }
-  try {
-    devices.value = (await getPhotoBackupDevices()).devices
-  } catch {
-    devices.value = []
-  }
-  try {
-    resume.value = (await playbackRecent(6)).items.filter((i) => i.found && i.duration > 0)
-  } catch {
-    resume.value = []
-  }
+  await Promise.all([
+    storageTrend(30)
+      .then((v) => (trend.value = v))
+      .catch(() => (trend.value = null)),
+    disksHealth()
+      .then((v) => (disks.value = v))
+      .catch(() => (disks.value = null)),
+    playbackRecent(6)
+      .then((v) => (resume.value = v.items.filter((i) => i.found && i.duration > 0)))
+      .catch(() => (resume.value = [])),
+    appVersion()
+      .then((v) => (androidVersion.value = v.versionName))
+      .catch(() => (androidVersion.value = '')),
+  ])
 }
 
 onMounted(() => {
@@ -54,126 +66,165 @@ onMounted(() => {
   void loadExtras()
 })
 
-/** 顶部问候:按本地时间切换,名字取不到时不带称呼。 */
-const WEB_VERSION = __WEB_VERSION__
-
-const greet = computed(() => {
-  const h = new Date().getHours()
-  const word = h < 6 ? '夜深了' : h < 12 ? '早上好' : h < 18 ? '下午好' : '晚上好'
-  return auth.username ? `${word}，${auth.username}` : word
-})
-
-const host = computed(() => (typeof location !== 'undefined' ? location.host : ''))
-
-const uptimeText = computed(() => {
-  const s = data.value?.system?.uptimeSec ?? 0
-  if (s <= 0) return '—'
-  const d = Math.floor(s / 86400)
-  const h = Math.floor((s % 86400) / 3600)
-  return d > 0 ? `${d} 天 ${h} 小时` : `${h} 小时`
-})
-
-/** 容量拆成「数值 + 单位」,单位降一级显示。 */
-function splitSize(s: string): { num: string; unit: string } {
-  const m = s.trim().match(/^([\d,.]+)\s*(.*)$/)
-  return m ? { num: m[1], unit: m[2] } : { num: s, unit: '' }
+async function refresh() {
+  await Promise.all([load(), loadExtras()])
+  toast('已刷新', 'ok')
 }
 
-const stats = computed(() => {
-  const d = data.value!
-  const used = splitSize(fmtSize(d.totals.bytes))
-  const free = splitSize(fmtSize(d.totals.freeMB * 1024 * 1024))
-  const idx = d.index
-  const kinds = d.kinds
-  const devOk = devices.value.filter((x) => x.ranAt > 0 && Date.now() / 1000 - x.ranAt < 7 * 86400).length
+const libs = computed(() => data.value?.libs ?? [])
+const usedPct = computed(() => data.value?.totals.usedPct ?? 0)
+
+/** hero 右侧环形:conic-gradient 直接画进度。 */
+const donutStyle = computed(() => ({
+  background:
+    `conic-gradient(var(--l-primary) 0% ${usedPct.value}%, ` +
+    `color-mix(in srgb, var(--l-text-dim) 16%, transparent) ${usedPct.value}% 100%)`,
+}))
+
+const online = computed(() => !!data.value)
+const indexReady = computed(() => {
+  const idx = data.value?.index
+  return !!idx && !idx.scanning
+})
+const lastScanText = computed(() => fmtTime(data.value?.index?.lastScan ?? 0))
+
+/** 8 宫格 KPI。 */
+const kpis = computed(() => {
+  const d = data.value
+  const used = fmtSize(d?.totals.bytes ?? 0)
+  const free = fmtSize((d?.totals.freeMB ?? 0) * 1024 * 1024)
+  const totalFiles = d?.totals.files ?? 0
+  const idxFiles = d?.index?.fileCount ?? totalFiles
   return [
-    {
-      key: 'server',
-      label: 'NAS 服务端',
-      num: '运行中',
-      numSmall: uptimeText.value,
-      bar: 0,
-      foot: [
-        { text: `${host.value} · 局域网`, tone: 'dim' as const },
-        { text: idx?.scanning ? '索引中' : '索引正常', tone: idx?.scanning ? ('warn' as const) : ('ok' as const) },
-      ],
-    },
-    {
-      key: 'space',
-      label: '存储空间',
-      num: used.num,
-      numSmall: used.unit,
-      bar: d.totals.usedPct,
-      foot: [
-        { text: `可用 ${free.num} ${free.unit}`, tone: 'dim' as const },
-        { text: `已用 ${d.totals.usedPct}%`, tone: d.totals.usedPct >= 90 ? ('bad' as const) : ('dim' as const) },
-      ],
-    },
-    {
-      key: 'index',
-      label: '文件索引',
-      num: (idx ? idx.fileCount : d.totals.files).toLocaleString(),
-      numSmall: '个文件',
-      bar: 0,
-      foot: [
-        { text: `视频 ${kinds.video.toLocaleString()} · 图片 ${kinds.image.toLocaleString()} · 音频 ${kinds.audio.toLocaleString()}`, tone: 'dim' as const },
-      ],
-    },
-    {
-      key: 'backup',
-      label: '照片备份',
-      num: devices.value.length ? `${devOk}` : '—',
-      numSmall: devices.value.length ? `/ ${devices.value.length} 台正常` : '暂无设备',
-      bar: devices.value.length ? Math.round((devOk / devices.value.length) * 100) : 0,
-      foot: devices.value.slice(0, 3).map((x) => ({
-        text: x.name || x.id.slice(0, 8),
-        tone: (x.ranAt > 0 && Date.now() / 1000 - x.ranAt < 7 * 86400 ? 'ok' : 'warn') as 'ok' | 'warn',
-      })),
-    },
+    { key: 'used', label: '已用容量', value: used, icon: 'drive', tone: 'blue' },
+    { key: 'free', label: '可用容量', value: free, icon: 'check-square', tone: 'green' },
+    { key: 'files', label: '文件总数', value: totalFiles.toLocaleString(), icon: 'file', tone: 'amber' },
+    { key: 'index', label: '索引文件', value: idxFiles.toLocaleString(), icon: 'search', tone: 'violet' },
+    { key: 'shares', label: '分享链接', value: String(d?.shares?.count ?? 0), icon: 'link', tone: 'blue' },
+    { key: 'libs', label: '存储库', value: String(libs.value.length), icon: 'folder', tone: 'green' },
+    { key: 'trash', label: '回收站条目', value: String(d?.trash?.count ?? 0), icon: 'trash', tone: 'amber' },
+    { key: 'devices', label: '活跃设备', value: String(d?.devices?.count ?? 0), icon: 'monitor', tone: 'violet' },
   ]
 })
 
-/** 存储库行:已用 / 总量 / 百分比,超 90% 用危险色。 */
+/** 存储容量概览:每个存储库一条,末尾合计 + 图例。 */
 const libRows = computed(() =>
-  (data.value?.libs ?? []).map((l) => {
+  libs.value.map((l) => {
     const total = l.totalMB > 0 ? l.totalMB * 1024 * 1024 : 0
     const pct = total > 0 ? Math.min(100, Math.round((Math.max(0, l.bytes) / total) * 100)) : 0
     return {
       id: l.id,
       name: l.name,
-      path: l.path,
-      mount: (l.name || '库').slice(0, 1).toUpperCase(),
       usedText: total > 0 ? `${fmtSize(Math.max(0, l.bytes))} / ${fmtSize(total)}` : fmtSize(Math.max(0, l.bytes)),
-      freeText: fmtSize(Math.max(0, l.freeMB * 1024 * 1024)),
       pct,
       warn: pct >= 90,
-      offline: !!l.offline,
     }
   }),
 )
 
-const activities = computed(() => (data.value?.recent ?? []).slice(0, 6))
-
-const alerts = computed(() => (data.value?.alerts ?? []).filter((a) => !a.acked))
-
-const trendPoints = computed(() => (trend.value?.total?.points ?? []).slice(-24))
-const trendSvg = computed(() => sparkline(trendPoints.value, { w: 320, h: 64 }))
-const trendDelta = computed(() => {
-  const t = trend.value?.total
-  if (!t) return { text: '—', up: false }
-  const pct = t.weekDeltaPct ?? 0
-  const bytes = t.weekDeltaBytes ?? 0
+const totalsRow = computed(() => {
+  const t = data.value?.totals
+  const total = (t?.totalMB ?? 0) * 1024 * 1024
   return {
-    text: `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% · ${pct >= 0 ? '+' : ''}${fmtSize(Math.abs(bytes))}`,
-    up: bytes >= 0,
+    usedText: `${fmtSize(t?.bytes ?? 0)} / ${fmtSize(total)}`,
+    freeText: fmtSize((t?.freeMB ?? 0) * 1024 * 1024),
+    pct: t?.usedPct ?? 0,
   }
 })
 
+/** 非存储库占用 = 磁盘已用 - 各库索引字节(截断到 0)。 */
+const otherUsedText = computed(() => {
+  const t = data.value?.totals
+  if (!t) return fmtSize(0)
+  const diskUsed = Math.max(0, t.totalMB - t.freeMB) * 1024 * 1024
+  const libBytes = libs.value.reduce((s, l) => s + Math.max(0, l.bytes), 0)
+  return fmtSize(Math.max(0, diskUsed - libBytes))
+})
+const libsUsedText = computed(() => fmtSize(libs.value.reduce((s, l) => s + Math.max(0, l.bytes), 0)))
+
+/** 媒体与内容统计。 */
+const mediaTiles = computed(() => {
+  const k = data.value?.kinds
+  return [
+    { label: '视频', value: (k?.video ?? 0).toLocaleString() },
+    { label: '图片', value: (k?.image ?? 0).toLocaleString() },
+    { label: '音频', value: (k?.audio ?? 0).toLocaleString() },
+    { label: '其他文件', value: (k?.other ?? 0).toLocaleString() },
+    { label: '文件夹', value: (k?.dir ?? 0).toLocaleString() },
+  ]
+})
+
+const alerts = computed(() => (data.value?.alerts ?? []).filter((a) => !a.acked))
+
+/** 存储趋势:面积图 + 较上周增量。 */
+const trendChart = computed(() => {
+  const pts = trend.value?.total?.points ?? []
+  if (pts.length < 2) return ''
+  const w = 640
+  const h = 200
+  const padX = 6
+  const padY = 14
+  const vals = pts.map((p) => p.bytes)
+  const min = Math.min(...vals)
+  const max = Math.max(...vals)
+  const span = max - min || 1
+  const step = (w - padX * 2) / (pts.length - 1)
+  const xy = vals.map((v, i) => {
+    const x = padX + i * step
+    const y = h - padY - ((v - min) / span) * (h - padY * 2)
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  })
+  const line = xy.join(' ')
+  const area = `${padX},${h - padY} ${line} ${(w - padX).toFixed(1)},${h - padY}`
+  return (
+    `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" class="ovtrend__svg">` +
+    `<polygon points="${area}" fill="var(--l-primary)" fill-opacity="0.12" />` +
+    `<polyline points="${line}" fill="none" stroke="var(--l-primary)" stroke-width="2" ` +
+    `stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />` +
+    `</svg>`
+  )
+})
+
+const trendDelta = computed(() => {
+  const t = trend.value?.total
+  if (!t) return { text: '暂无采样', up: true }
+  const pct = t.weekDeltaPct ?? 0
+  const bytes = t.weekDeltaBytes ?? 0
+  const sign = bytes >= 0 ? '+' : '-'
+  return { text: `较上周 ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% · ${sign}${fmtSize(Math.abs(bytes))}`, up: bytes >= 0 }
+})
+
+/** 磁盘健康。 */
+const diskRows = computed(() => {
+  const d = disks.value
+  if (!d || !d.supported) return []
+  return d.disks.map((x) => {
+    const raw = x.healthStatus || x.operationalStatus || ''
+    // 服务端多为英文枚举,统一成中文标签;认不出的枚举原样显示。
+    const state =
+      /^healthy$|^ok$/i.test(raw) ? '正常'
+        : /caution|warn/i.test(raw) ? '注意'
+          : /bad|fail|unknown/i.test(raw) ? '异常'
+            : raw || '未知'
+    return {
+      drive: x.drive,
+      model: x.model || '未知型号',
+      state,
+      ok: !/注意|异常|警告|错误/.test(state),
+      free: fmtSize(x.freeGB * 1024 ** 3),
+    }
+  })
+})
+
+const activities = computed(() => (data.value?.recent ?? []).slice(0, 8))
+
 const QUICK = [
-  { to: '/browse', label: '文件管理', icon: 'folder' },
-  { to: '/media', label: '媒体库', icon: 'film' },
-  { to: '/space', label: '对话空间', icon: 'chat' },
-  { to: '/vault', label: '隐私保险箱', icon: 'lock' },
+  { to: '/browse', label: '文件浏览', icon: 'folder' },
+  { to: '/media', label: '媒体库', icon: 'image' },
+  { to: '/storage', label: '存储空间', icon: 'drive' },
+  { to: '/shares', label: '分享链接', icon: 'link' },
+  { to: '/trash', label: '回收站', icon: 'trash' },
+  { to: '/media?type=audio', label: '音乐', icon: 'music' },
 ]
 
 function go(to: string) {
@@ -185,6 +236,14 @@ function libOfVPath(vpath: string): string {
   return m ? m[1] : ''
 }
 
+function baseName(vpath: string): string {
+  return vpath.slice(vpath.lastIndexOf('/') + 1)
+}
+
+function pctOf(item: PlaybackInfo): number {
+  return item.duration > 0 ? Math.min(100, Math.round((item.position / item.duration) * 100)) : 0
+}
+
 function openResume(item: PlaybackInfo) {
   const lib = libOfVPath(item.vpath)
   if (!lib) {
@@ -194,184 +253,205 @@ function openResume(item: PlaybackInfo) {
   const dir = item.vpath.slice(0, item.vpath.lastIndexOf('/'))
   void router.push({ path: '/browse', query: { lib, path: dir } })
 }
-
-function baseName(vpath: string): string {
-  return vpath.slice(vpath.lastIndexOf('/') + 1)
-}
-
-function pctOf(item: PlaybackInfo): number {
-  return item.duration > 0 ? Math.min(100, Math.round((item.position / item.duration) * 100)) : 0
-}
-
-async function ackAll() {
-  try {
-    const { api } = await import('@/api/client')
-    await api('/api/alerts/ack', { method: 'POST', body: { all: true } })
-    toast('告警已全部标记已读', 'ok')
-    await load()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '操作失败', 'err')
-  }
-}
 </script>
 
 <template>
   <div class="ov">
-    <!-- 头部:问候 + 版本 + 操作 -->
+    <!-- 标题行:总览 + 刷新 -->
     <div class="ov__head">
-      <div class="ov__headmain">
-        <div class="ov__crumb">总览</div>
-        <h1 class="ov__h1">{{ greet }}</h1>
-        <p v-if="data" class="ov__sub">
-          家里 NAS 正常运转，{{ (data.index?.fileCount ?? data.totals.files).toLocaleString() }} 个文件已索引，
-          {{ data.libs.length }} 个存储库在线{{ devices.length ? `，照片备份覆盖 ${devices.length} 台设备` : '' }}
-        </p>
-        <div v-if="data" class="ov__vers">
-          <span class="ov__ver"><i class="ov__dot" />服务端 {{ data.version }}</span>
-          <span class="ov__ver"><i class="ov__dot" />Web {{ WEB_VERSION }}</span>
-          <span class="ov__ver"><i class="ov__dot" />局域网 {{ host }}</span>
-        </div>
-      </div>
-      <div class="ov__acts">
-        <button class="btn" type="button" @click="go('/audit')">查看日志</button>
-        <button class="btn btn--pri" type="button" @click="go('/browse')">上传文件</button>
-      </div>
+      <h1 class="ov__title">总览</h1>
+      <button class="ov__refresh" type="button" title="刷新" aria-label="刷新" :disabled="loading" @click="refresh">
+        <LnIcon name="refresh" :size="16" />
+      </button>
     </div>
 
-    <!-- 空间提醒 -->
-    <div v-if="alerts.length" class="banner">
-      <span class="banner__txt"><b>空间提醒</b>　{{ alerts[0].text }}</span>
-      <button class="btn btn--sm" type="button" @click="go('/storage')">去清理</button>
-    </div>
-
-    <!-- 四宫格 KPI -->
-    <div v-if="data" class="grid g4">
-      <div v-for="s in stats" :key="s.key" class="stat">
-        <div class="stat__label">{{ s.label }}</div>
-        <div class="stat__num">{{ s.num }}<s>{{ s.numSmall }}</s></div>
-        <div class="stat__bar">
-          <div class="progress"><i :style="{ width: `${s.bar}%` }" /></div>
+    <!-- hero:家庭云盘运行中 -->
+    <section class="ovhero">
+      <div class="ovhero__main">
+        <div class="ovhero__state">
+          <i class="ovhero__led" :class="{ 'ovhero__led--off': !online }" />
+          家庭云盘 · {{ online ? '运行中' : '未连接' }}
         </div>
-        <div class="stat__foot">
-          <span v-for="(f, i) in s.foot" :key="i" :class="`tone--${f.tone}`">{{ f.text }}</span>
+        <h2 class="ovhero__title">LinNasPro</h2>
+        <p class="ovhero__sub">所有文件都保存在你自己的硬盘上，局域网内随时访问。</p>
+        <div class="ovhero__chips">
+          <span class="ovchip"><b>服务端</b> {{ data?.version ?? '—' }}</span>
+          <span class="ovchip"><b>Web</b> {{ WEB_VERSION }}</span>
+          <span class="ovchip"><b>Android</b> {{ androidVersion || '—' }}</span>
+          <span class="ovchip">{{ libs.length }} 个存储库</span>
+          <span class="ovchip">{{ data?.devices?.count ?? 0 }} 台设备在线</span>
+          <span class="ovchip">{{ indexReady ? '索引就绪' : '索引进行中' }}</span>
         </div>
       </div>
-    </div>
-
-    <!-- 两栏主体 -->
-    <div v-if="data" class="ov__cols">
-      <div class="stack">
-        <!-- 存储摘要 -->
-        <section class="card">
-          <div class="card__hd">
-            <div class="card__title">存储摘要</div>
-            <button class="link-btn" type="button" @click="go('/storage')">管理存储库</button>
+      <div class="ovhero__ring">
+        <div class="ovhero__donut" :style="donutStyle">
+          <div class="ovhero__donut-in">
+            <b>{{ usedPct }}%</b>
+            <small>已使用</small>
           </div>
-          <div v-for="l in libRows" :key="l.id" class="lib">
-            <div class="lib__top">
-              <span class="lib__mount">{{ l.mount }}</span>
-              <div class="lib__main">
-                <div class="lib__name">{{ l.name }}</div>
-                <div class="lib__path">{{ l.path }}</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 告警条(有未读才出现) -->
+    <section v-if="alerts.length" class="ovalert">
+      <span class="ovalert__ic"><LnIcon name="alert" :size="15" /></span>
+      <span class="ovalert__txt">{{ alerts[0].text }}</span>
+      <span class="ovalert__n">{{ alerts.length }} 条未读</span>
+    </section>
+
+    <template v-if="data">
+      <!-- 8 宫格 KPI -->
+      <div class="ovkpi">
+        <div v-for="k in kpis" :key="k.key" class="ovkpi__item">
+          <span class="ovkpi__ic" :class="'ovkpi__ic--' + k.tone"><LnIcon :name="k.icon" :size="16" /></span>
+          <div class="ovkpi__body">
+            <div class="ovkpi__v">{{ k.value }}</div>
+            <div class="ovkpi__l">{{ k.label }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 存储容量概览 / 媒体与内容统计 -->
+      <div class="ovgrid">
+        <section class="ovcard">
+          <div class="ovcard__hd">
+            <span class="ovcard__ic"><LnIcon name="drive" :size="15" /></span>
+            <b class="ovcard__title">存储容量概览</b>
+          </div>
+          <div class="ovstore">
+            <div v-for="l in libRows" :key="l.id" class="ovstore__row">
+              <div class="ovstore__top">
+                <span class="ovstore__nm">{{ l.name }}</span>
+                <span class="ovstore__amt">{{ l.usedText }} <b>{{ l.pct }}%</b></span>
               </div>
-              <div class="lib__used">{{ l.usedText }}</div>
+              <div class="progress">
+                <i :style="{ width: l.pct + '%', background: l.warn ? 'var(--l-danger)' : 'var(--l-primary)' }" />
+              </div>
             </div>
-            <div class="progress" :class="{ 'progress--thin': !l.warn }">
-              <i :style="{ width: `${l.pct}%`, background: l.warn ? 'var(--l-danger)' : 'var(--l-primary)' }" />
+            <div class="ovstore__row">
+              <div class="ovstore__top">
+                <span class="ovstore__nm">合计</span>
+                <span class="ovstore__amt">{{ totalsRow.usedText }} <b>{{ totalsRow.pct }}%</b></span>
+              </div>
+              <div class="progress">
+                <i :style="{ width: totalsRow.pct + '%', background: 'var(--l-primary)' }" />
+              </div>
             </div>
-            <div class="lib__foot">
-              <span>已用 {{ l.pct }}% · 可用 {{ l.freeText }}</span>
-              <span v-if="l.offline" class="tone--bad">离线</span>
-              <span v-else-if="l.warn" class="tone--bad">建议清理</span>
+            <div class="ovstore__legend">
+              <span><i class="ovstore__dot" style="background: var(--l-amber)" />非存储库占用 {{ otherUsedText }}</span>
+              <span><i class="ovstore__dot" style="background: var(--l-primary)" />存储库占用 {{ libsUsedText }}</span>
+              <span><i class="ovstore__dot" style="background: color-mix(in srgb, var(--l-text-dim) 35%, transparent)" />可用 {{ totalsRow.freeText }}</span>
             </div>
-          </div>
-          <div class="empty" v-if="!libRows.length">还没有添加存储库</div>
-          <div class="divider" />
-          <div class="card__footline">
-            索引状态：{{ data.index?.scanning ? '正在扫描' : '正常' }}
-            <template v-if="data.index"> · 增量扫描 {{ fmtTime(data.index.lastScan) }}</template>
           </div>
         </section>
 
-        <!-- 最近活动 -->
-        <section class="card">
-          <div class="card__hd">
-            <div class="card__title">最近活动</div>
-            <button class="link-btn" type="button" @click="go('/audit')">审计日志</button>
+        <section class="ovcard">
+          <div class="ovcard__hd">
+            <span class="ovcard__ic"><LnIcon name="grid" :size="15" /></span>
+            <b class="ovcard__title">媒体与内容统计</b>
           </div>
-          <table class="tbl">
-            <tbody>
-              <tr v-for="(a, i) in activities" :key="i">
-                <td class="tbl__ico"><span class="ico-box">{{ a.action.slice(0, 1) }}</span></td>
-                <td>
-                  <div class="tbl__main">{{ a.user || '系统' }} · {{ a.action }}</div>
-                  <div class="tbl__sub">{{ a.target }}</div>
-                </td>
-                <td class="tbl__time">{{ fmtTime(a.time) }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <div class="empty" v-if="!activities.length">暂无活动记录</div>
+          <div class="ovmedia">
+            <div v-for="m in mediaTiles" :key="m.label" class="ovmedia__tile">
+              <b>{{ m.value }}</b>
+              <small>{{ m.label }}</small>
+            </div>
+          </div>
+          <div class="ovmedia__foot">
+            <span>系统版本 {{ data.version }}</span>
+            <span>索引 · 上次扫描 {{ lastScanText }}</span>
+          </div>
         </section>
       </div>
 
-      <div class="stack">
-        <!-- 继续观看 -->
-        <section v-if="resume.length" class="card">
-          <div class="card__hd">
-            <div class="card__title">继续观看</div>
-            <span class="card__hint">跨设备续播</span>
+      <!-- 存储趋势 / 磁盘健康 -->
+      <div class="ovgrid">
+        <section class="ovcard">
+          <div class="ovcard__hd">
+            <span class="ovcard__ic"><LnIcon name="arrow-up" :size="15" /></span>
+            <b class="ovcard__title">存储趋势</b>
+            <span class="ovcard__meta" :class="trendDelta.up ? 'tone--bad' : 'tone--ok'">{{ trendDelta.text }}</span>
           </div>
-          <button v-for="r in resume.slice(0, 2)" :key="r.vpath" class="resume" type="button" @click="openResume(r)">
-            <span class="resume__poster"><i :style="{ width: `${pctOf(r)}%` }" /></span>
-            <span class="resume__main">
-              <span class="resume__name">{{ baseName(r.vpath) }}</span>
-              <span class="resume__meta">已看 {{ pctOf(r) }}%</span>
-            </span>
-          </button>
+          <div v-if="trendChart" class="ovtrend" v-html="trendChart" />
+          <div v-else class="ovempty">近 30 天采样点不足，暂无趋势</div>
         </section>
 
-        <!-- 索引状态 -->
-        <section class="card">
-          <div class="card__hd"><div class="card__title">索引状态</div></div>
-          <div class="kv"><span>已索引文件</span><b>{{ (data.index?.fileCount ?? 0).toLocaleString() }}</b></div>
-          <div class="kv"><span>存储库文件</span><b>{{ data.totals.files.toLocaleString() }}</b></div>
-          <div class="kv"><span>回收站</span><b>{{ data.trash.count }} 项 · {{ fmtSize(data.trash.bytes) }}</b></div>
-          <div class="kv"><span>分享链接</span><b>{{ data.shares?.count ?? 0 }}</b></div>
-          <div class="divider" />
-          <div class="trend">
-            <div class="trend__hd">
-              <span>近 30 天占用</span>
-              <b :class="trendDelta.up ? 'tone--bad' : 'tone--ok'">{{ trendDelta.text }}</b>
+        <section class="ovcard">
+          <div class="ovcard__hd">
+            <span class="ovcard__ic"><LnIcon name="drive" :size="15" /></span>
+            <b class="ovcard__title">磁盘健康</b>
+          </div>
+          <div v-if="diskRows.length" class="ovdisk">
+            <div v-for="d in diskRows" :key="d.drive" class="ovdisk__row">
+              <b class="ovdisk__drive">{{ d.drive }}</b>
+              <span class="ovdisk__model">{{ d.model }}</span>
+              <span class="ovdisk__state" :class="d.ok ? 'tone--ok' : 'tone--bad'">{{ d.state }}</span>
+              <span class="ovdisk__free">可用 {{ d.free }}</span>
             </div>
-            <div v-if="trendPoints.length >= 2" class="trend__svg" v-html="trendSvg" />
-            <div v-else class="empty">采样点不足，暂无趋势</div>
           </div>
+          <div v-else class="ovempty">未读取到磁盘健康信息</div>
         </section>
+      </div>
 
-        <!-- 告警 + 快捷入口 -->
-        <section class="card">
-          <div class="card__hd">
-            <div class="card__title">告警</div>
-            <button v-if="alerts.length" class="link-btn" type="button" @click="ackAll">全部已读</button>
+      <!-- 继续观看 / 近期活动 -->
+      <div class="ovgrid">
+        <section class="ovcard">
+          <div class="ovcard__hd">
+            <span class="ovcard__ic"><LnIcon name="play" :size="15" /></span>
+            <b class="ovcard__title">继续观看</b>
+            <span class="ovcard__meta tone--dim">跨设备续播</span>
           </div>
-          <div v-for="(a, i) in alerts.slice(0, 3)" :key="i" class="alertrow">
-            <span :class="`dot dot--${a.level === 'error' || a.level === 'critical' ? 'bad' : 'warn'}`" />
-            <span class="alertrow__txt">{{ a.text }}</span>
-          </div>
-          <div v-if="!alerts.length" class="empty">没有未读告警</div>
-          <div class="divider" />
-          <div class="quick">
-            <button v-for="q in QUICK" :key="q.to" class="quick__btn" type="button" @click="go(q.to)">
-              {{ q.label }}
+          <div v-if="resume.length" class="ovwatch">
+            <button v-for="r in resume" :key="r.vpath" class="ovwatch__card" type="button" @click="openResume(r)">
+              <span class="ovwatch__cover"><LnIcon name="play" :size="16" /></span>
+              <span class="ovwatch__info">
+                <b>{{ baseName(r.vpath) }}</b>
+                <small>{{ fmtTime(r.updated) }} · 已看 {{ pctOf(r) }}%</small>
+                <span class="progress progress--thin"><i :style="{ width: pctOf(r) + '%' }" /></span>
+              </span>
             </button>
           </div>
+          <div v-else class="ovwatch__empty">
+            <span class="ovwatch__cover"><LnIcon name="play" :size="16" /></span>
+            <div>
+              <b>暂无续播记录</b>
+              <small>在任意设备播放过的视频会出现在这里，进度跨端同步。</small>
+            </div>
+          </div>
+        </section>
+
+        <section class="ovcard">
+          <div class="ovcard__hd">
+            <span class="ovcard__ic"><LnIcon name="list" :size="15" /></span>
+            <b class="ovcard__title">近期活动</b>
+            <button class="ovcard__link" type="button" @click="go('/audit')">审计日志</button>
+          </div>
+          <div v-if="activities.length" class="ovact">
+            <div v-for="a in activities" :key="`${a.time}-${a.user}-${a.action}`" class="ovact__row">
+              <span class="ovact__time">{{ fmtTime(a.time) }}</span>
+              <span class="ovact__user">{{ a.user || '—' }}</span>
+              <span class="ovact__act">{{ a.action }} <em>{{ a.target }}</em></span>
+              <span class="ovact__code" :class="a.status < 300 ? 'tone--ok' : 'tone--bad'">{{ a.status }}</span>
+            </div>
+          </div>
+          <div v-else class="ovempty">还没有操作记录</div>
         </section>
       </div>
-    </div>
 
-    <div v-else-if="loading" class="empty">正在读取总览…</div>
-    <div v-else class="empty">读取总览失败，稍后重试</div>
+      <!-- 快捷入口 -->
+      <section class="ovcard">
+        <div class="ovcard__hd">
+          <span class="ovcard__ic"><LnIcon name="grid" :size="15" /></span>
+          <b class="ovcard__title">快捷入口</b>
+        </div>
+        <div class="ovquick">
+          <button v-for="q in QUICK" :key="q.to" class="ovquick__tile" type="button" @click="go(q.to)">
+            <span class="ovquick__ic"><LnIcon :name="q.icon" :size="17" /></span>
+            <span class="ovquick__label">{{ q.label }}</span>
+          </button>
+        </div>
+      </section>
+    </template>
   </div>
 </template>
 
@@ -380,488 +460,663 @@ async function ackAll() {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
+  /* 右下角有任务中心悬浮球,留出避让空间 */
+  padding-bottom: 56px;
 }
 
-/* 头部 */
+/* 标题行 */
 .ov__head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--sp-4);
-  flex-wrap: wrap;
-}
-.ov__crumb {
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
-.ov__h1 {
-  margin: 2px 0 0;
-  font-size: var(--fs-2xl);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--l-text);
-}
-.ov__sub {
-  margin: 6px 0 0;
-  font-size: var(--fs-sm);
-  color: var(--l-text-dim);
-}
-.ov__vers {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: var(--sp-2);
-}
-.ov__ver {
-  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  font-size: var(--fs-xs);
-  color: var(--l-text-dim);
-  background: var(--l-surface);
-  border: 1px solid var(--l-outline);
-  border-radius: var(--radius-pill);
-}
-.ov__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--l-primary);
-}
-.ov__acts {
-  display: flex;
-  gap: var(--sp-2);
+  justify-content: space-between;
+  gap: var(--sp-3);
 }
 
-/* 按钮 */
-.btn {
+.ov__title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+}
+
+.ov__refresh {
+  width: var(--touch-target);
+  height: var(--touch-target);
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--l-outline);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.ov__refresh:hover:not(:disabled) {
+  background: var(--l-surface-high);
+  color: var(--l-text);
+}
+
+.ov__refresh:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* hero */
+.ovhero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-5);
+  padding: var(--sp-5);
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--l-primary) 18%, var(--l-outline));
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--l-primary) 14%, transparent) 0%, transparent 58%),
+    linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)) 0%, var(--l-surface) 52%, color-mix(in srgb, var(--l-primary) 5%, var(--l-surface)) 100%);
+}
+
+.ovhero__state {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: calc(var(--touch-target) - 10px);
-  padding: 0 var(--sp-3);
+  gap: 7px;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--l-success);
+}
+
+.ovhero__led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--l-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-success) 22%, transparent);
+}
+
+.ovhero__led--off {
+  background: var(--l-text-dim);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-text-dim) 22%, transparent);
+}
+
+.ovhero__title {
+  margin: 6px 0 4px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.ovhero__sub {
+  margin: 0 0 var(--sp-3);
   font-size: var(--fs-sm);
-  color: var(--l-text);
-  background: var(--l-surface);
-  border: 1px solid var(--l-outline);
-  border-radius: var(--radius-md);
-  cursor: pointer;
+  color: var(--l-text-dim);
+}
+
+.ovhero__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ovchip {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--l-text-dim) 24%, transparent);
+  background: color-mix(in srgb, var(--l-surface) 72%, transparent);
+  color: var(--l-text-dim);
+  font-size: var(--fs-xs);
   white-space: nowrap;
 }
-.btn:hover {
-  border-color: var(--l-primary);
-  color: var(--l-primary);
-}
-.btn--pri {
-  background: var(--l-primary);
-  border-color: var(--l-primary);
-  color: var(--l-on-primary);
-}
-.btn--pri:hover {
-  color: var(--l-on-primary);
-  filter: brightness(1.04);
-}
-.btn--sm {
-  min-height: calc(var(--touch-target) - 16px);
-  font-size: var(--fs-caption);
-}
-.link-btn {
-  border: 0;
-  background: none;
-  padding: 0;
-  font-size: var(--fs-caption);
-  color: var(--l-primary);
-  cursor: pointer;
+
+.ovchip b {
+  color: var(--l-text);
+  font-weight: 600;
 }
 
-/* 提醒条 */
-.banner {
+.ovhero__ring {
+  flex: none;
+}
+
+.ovhero__donut {
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+.ovhero__donut-in {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  background: var(--l-surface);
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 1px;
+}
+
+.ovhero__donut-in b {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ovhero__donut-in small {
+  font-size: 10px;
+  color: var(--l-text-dim);
+}
+
+/* 告警条 */
+.ovalert {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 9px var(--sp-3);
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--l-amber) 40%, transparent);
+  background: color-mix(in srgb, var(--l-amber) 12%, var(--l-surface));
+  font-size: var(--fs-sm);
+}
+
+.ovalert__ic {
+  display: grid;
+  place-items: center;
+  color: var(--l-amber);
+}
+
+.ovalert__txt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ovalert__n {
+  color: var(--l-text-dim);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+/* 8 宫格 */
+.ovkpi {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.ovkpi__item {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  padding: 10px var(--sp-3);
-  font-size: var(--fs-sm);
-  color: var(--l-text);
-  background: color-mix(in srgb, var(--l-amber, #f2c879) 16%, var(--l-surface));
-  border: 1px solid color-mix(in srgb, var(--l-amber, #f2c879) 42%, var(--l-outline));
+  padding: var(--sp-3);
   border-radius: var(--radius-md);
-}
-.banner__txt {
-  flex: 1;
+  border: 1px solid var(--l-outline);
+  background: var(--l-surface);
   min-width: 0;
+}
+
+.ovkpi__ic {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+}
+
+.ovkpi__ic--blue {
+  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  color: var(--l-primary);
+}
+
+.ovkpi__ic--green {
+  background: color-mix(in srgb, var(--l-success) 16%, transparent);
+  color: var(--l-success);
+}
+
+.ovkpi__ic--amber {
+  background: color-mix(in srgb, var(--l-amber) 20%, transparent);
+  color: color-mix(in srgb, var(--l-amber) 70%, var(--l-text));
+}
+
+.ovkpi__ic--violet {
+  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high));
+  color: color-mix(in srgb, var(--l-primary) 60%, var(--l-text));
+}
+
+.ovkpi__body {
+  min-width: 0;
+}
+
+.ovkpi__v {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ovkpi__l {
+  margin-top: 2px;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
 }
 
 /* 栅格 */
-.grid {
+.ovgrid {
   display: grid;
-  gap: var(--sp-3);
+  grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: stretch;
 }
-.g4 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.stack {
+
+.ovcard {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-}
-
-/* KPI 卡 */
-.stat {
-  display: flex;
-  flex-direction: column;
-  padding: var(--sp-3) var(--sp-4);
-  background: var(--l-surface);
-  border: 1px solid var(--l-outline);
-  border-radius: var(--radius-lg);
-}
-.stat__label {
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
-.stat__num {
-  margin-top: 2px;
-  font-size: 21px;
-  font-weight: 700;
-  color: var(--l-text);
-  font-variant-numeric: tabular-nums;
-}
-.stat__num s {
-  margin-left: 4px;
-  font-size: var(--fs-sm);
-  font-weight: 500;
-  color: var(--l-text-dim);
-  text-decoration: none;
-}
-.stat__bar {
-  margin-top: 8px;
-}
-.stat__foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: var(--fs-xs);
-  color: var(--l-text-dim);
-}
-
-/* 进度条 */
-.progress {
-  height: 6px;
-  background: var(--l-surface-high);
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-}
-.progress > i {
-  display: block;
-  height: 100%;
-  background: var(--l-primary);
-  border-radius: inherit;
-}
-.stat__bar .progress {
-  height: 4px;
-}
-
-/* 卡片 */
-.card {
   padding: var(--sp-4);
-  background: var(--l-surface);
-  border: 1px solid var(--l-outline);
   border-radius: var(--radius-lg);
+  border: 1px solid var(--l-outline);
+  background: var(--l-surface);
+  min-width: 0;
 }
-.card__hd {
+
+.ovcard__hd {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--sp-2);
-  margin-bottom: var(--sp-3);
 }
-.card__title {
+
+.ovcard__ic {
+  display: grid;
+  place-items: center;
+  color: var(--l-primary);
+}
+
+.ovcard__title {
   font-size: var(--fs-md);
   font-weight: 600;
-  color: var(--l-text);
-}
-.card__hint,
-.card__footline {
-  font-size: var(--fs-xs);
-  color: var(--l-text-dim);
-}
-.card__footline {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.divider {
-  height: 1px;
-  margin: var(--sp-3) 0;
-  background: var(--l-outline);
 }
 
-/* 存储库行 */
-.lib {
-  padding: 6px 0 10px;
-}
-.lib__top {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-bottom: 7px;
-}
-.lib__mount {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
-  border-radius: var(--radius-sm);
+.ovcard__meta {
+  margin-left: auto;
   font-size: var(--fs-caption);
-  font-weight: 700;
-  color: var(--l-primary);
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
-}
-.lib__main {
-  min-width: 0;
-  flex: 1;
-}
-.lib__name {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--l-text);
-}
-.lib__path {
-  font-size: var(--fs-xs);
-  color: var(--l-text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.lib__used {
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-  font-variant-numeric: tabular-nums;
-}
-.lib__foot {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  margin-top: 6px;
-  font-size: var(--fs-xs);
-  color: var(--l-text-dim);
-}
 
-/* 表格 */
-.tbl {
-  width: 100%;
-  border-collapse: collapse;
-}
-.tbl td {
-  padding: 8px 6px;
-  border-bottom: 1px solid var(--l-outline);
-  vertical-align: middle;
-}
-.tbl tr:last-child td {
-  border-bottom: 0;
-}
-.tbl__ico {
-  width: 34px;
-}
-.ico-box {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-caption);
-  color: var(--l-primary);
-  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
-}
-.tbl__main {
-  font-size: var(--fs-sm);
-  color: var(--l-text);
-}
-.tbl__sub {
-  font-size: var(--fs-xs);
-  color: var(--l-text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tbl__time {
-  width: 110px;
-  text-align: right;
-  font-size: var(--fs-xs);
-  color: var(--l-text-dim);
-  font-variant-numeric: tabular-nums;
-}
-
-/* 继续观看 */
-.resume {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  width: 100%;
-  padding: 7px 0;
+.ovcard__link {
+  margin-left: auto;
   border: 0;
-  background: none;
-  text-align: left;
+  background: transparent;
+  color: var(--l-primary);
+  font-size: var(--fs-caption);
   cursor: pointer;
-}
-.resume__poster {
-  position: relative;
-  width: 92px;
-  aspect-ratio: 16 / 10;
-  flex: 0 0 92px;
-  border-radius: var(--radius-sm);
-  background: linear-gradient(135deg, #e8eefc, #dfe7fb);
-  overflow: hidden;
-}
-.resume__poster > i {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 3px;
-  background: var(--l-primary);
-}
-.resume__main {
-  min-width: 0;
-}
-.resume__name {
-  display: block;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--l-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.resume__meta {
-  font-size: var(--fs-xs);
-  color: var(--l-text-dim);
+  padding: 0;
 }
 
-/* 键值 */
-.kv {
+/* 存储容量概览 */
+.ovstore {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ovstore__top {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: 5px;
+}
+
+.ovstore__nm {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.ovstore__amt {
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  white-space: nowrap;
+}
+
+.ovstore__amt b {
+  margin-left: 6px;
+  color: var(--l-text);
+}
+
+.ovstore__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--l-outline);
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+}
+
+.ovstore__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ovstore__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+/* 媒体与内容统计 */
+.ovmedia {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.ovmedia__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 6px;
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+  min-width: 0;
+}
+
+.ovmedia__tile b {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.ovmedia__tile small {
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+}
+
+.ovmedia__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--l-outline);
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+}
+
+/* 存储趋势 */
+.ovtrend {
+  flex: 1;
+  min-height: 150px;
+  display: flex;
+}
+
+.ovtrend :deep(svg) {
+  width: 100%;
+  height: 100%;
+}
+
+/* 磁盘健康 */
+.ovdisk {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ovdisk__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 7px 0;
+  font-size: var(--fs-sm);
+  border-bottom: 1px solid color-mix(in srgb, var(--l-outline) 60%, transparent);
+  min-width: 0;
+}
+
+.ovdisk__row:last-child {
+  border-bottom: 0;
+}
+
+.ovdisk__drive {
+  width: 22px;
+  flex: none;
+  font-weight: 700;
+}
+
+.ovdisk__model {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+}
+
+.ovdisk__state {
+  flex: none;
+  font-size: var(--fs-caption);
+}
+
+.ovdisk__free {
+  flex: none;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  white-space: nowrap;
+}
+
+/* 继续观看 */
+.ovwatch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.ovwatch__card {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 8px;
+  border: 1px solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.ovwatch__card:hover {
+  background: var(--l-surface-high);
+}
+
+.ovwatch__cover {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface-high));
+  color: var(--l-primary);
+}
+
+.ovwatch__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ovwatch__info b {
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ovwatch__info small {
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+}
+
+.ovwatch__empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px dashed color-mix(in srgb, var(--l-text-dim) 32%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--l-surface-high) 60%, transparent);
+}
+
+.ovwatch__empty b {
+  display: block;
+  font-size: var(--fs-sm);
+}
+
+.ovwatch__empty small {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+}
+
+/* 近期活动 */
+.ovact {
+  display: flex;
+  flex-direction: column;
+}
+
+.ovact__row {
+  display: grid;
+  grid-template-columns: 82px 62px minmax(0, 1fr) 40px;
+  align-items: center;
   gap: var(--sp-2);
   padding: 6px 0;
   font-size: var(--fs-caption);
-  color: var(--l-text-dim);
+  border-bottom: 1px solid color-mix(in srgb, var(--l-outline) 55%, transparent);
 }
-.kv b {
-  color: var(--l-text);
-  font-weight: 600;
+
+.ovact__row:last-child {
+  border-bottom: 0;
+}
+
+.ovact__time {
+  color: var(--l-text-dim);
   font-variant-numeric: tabular-nums;
 }
 
-/* 趋势 */
-.trend__hd {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
-.trend__svg {
-  margin-top: 6px;
-}
-.trend__svg :deep(svg) {
-  width: 100%;
-  height: auto;
-  display: block;
+.ovact__user {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* 告警 */
-.alertrow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 0;
-  font-size: var(--fs-caption);
-  color: var(--l-text);
-}
-.alertrow__txt {
+.ovact__act {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 7px;
-  border-radius: 50%;
+
+.ovact__act em {
+  margin-left: 4px;
+  font-style: normal;
+  color: var(--l-text-dim);
 }
-.dot--bad {
-  background: var(--l-danger);
-}
-.dot--warn {
-  background: var(--l-amber, #f2c879);
+
+.ovact__code {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 快捷入口 */
-.quick {
+.ovquick {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--sp-2);
 }
-.quick__btn {
-  min-height: calc(var(--touch-target) - 4px);
-  font-size: var(--fs-caption);
-  color: var(--l-text);
+
+.ovquick__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 6px;
+  border-radius: var(--radius-md);
   background: var(--l-surface-high);
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
   cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
 }
-.quick__btn:hover {
-  border-color: var(--l-primary);
+
+.ovquick__tile:hover {
+  border-color: color-mix(in srgb, var(--l-primary) 40%, transparent);
+  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+}
+
+.ovquick__ic {
   color: var(--l-primary);
 }
 
-/* 色调 */
-.tone--ok {
-  color: var(--l-success);
-}
-.tone--warn {
-  color: var(--l-amber, #f2c879);
-}
-.tone--bad {
-  color: var(--l-danger);
-}
-.tone--dim {
-  color: var(--l-text-dim);
+.ovquick__label {
+  font-size: var(--fs-caption);
+  color: var(--l-text);
 }
 
-.empty {
-  padding: var(--sp-3) 0;
+/* 空态 */
+.ovempty {
+  padding: var(--sp-4);
+  text-align: center;
   font-size: var(--fs-caption);
   color: var(--l-text-dim);
-  text-align: center;
-}
-
-/* 两栏 */
-.ov__cols {
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: var(--sp-3);
-  align-items: start;
 }
 
 @media (max-width: 1180px) {
-  .g4 {
+  .ovkpi {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .ov__cols {
+
+  .ovgrid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .ovquick {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
+
 @media (max-width: 720px) {
-  .g4 {
-    grid-template-columns: minmax(0, 1fr);
+  .ovhero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ovhero__ring {
+    align-self: flex-end;
+  }
+
+  .ovkpi,
+  .ovmedia,
+  .ovquick {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ovact__row {
+    grid-template-columns: 70px minmax(0, 1fr) 34px;
+  }
+
+  .ovact__user {
+    display: none;
   }
 }
 </style>

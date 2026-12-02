@@ -150,3 +150,15 @@ export function openSystemSettings(target: 'mobilehotspot' | 'wifi' | 'network')
 export function wifiQrUrl(text: string, size = 240): string {
   return `/api/qr?text=${encodeURIComponent(text)}&size=${size}`
 }
+
+/** 已发布 Android 客户端版本(`GET /api/app/version`);服务端未放 APK 时抛错。 */
+export interface AppVersionResp {
+  versionName: string
+  versionCode: number
+  url: string
+  notes: string
+}
+
+export function appVersion(): Promise<AppVersionResp> {
+  return api('/api/app/version')
+}
