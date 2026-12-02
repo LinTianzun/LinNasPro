@@ -124,7 +124,9 @@ const groups = computed<{ key: string; label?: string; items: NavItem[] }[]>(() 
     key: 'content',
     label: '内容',
     items: [
-      // 我的文件:每个启用的存储库一个入口(与旧版「存储库」分组等价)
+      // 我的文件:统一入口
+      { to: '/browse', label: '我的文件', icon: 'folder' },
+      // 每个启用的存储库一个入口
       ...app.enabledLibs.map((l) => ({ to: `/browse?lib=${l.id}`, label: l.name, icon: 'drive' as const })),
       { to: '/favorites', label: '我的收藏', icon: 'star' },
       { to: '/collections', label: '合集', icon: 'film' },
