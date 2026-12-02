@@ -3,6 +3,7 @@
 // 单击 = 选中并在右侧显示库信息；双击 = 进入该库
 import LnIcon from '@/components/ui/LnIcon.vue'
 import type { OverviewResp } from '@/api/modules/storage'
+import { fmtInt } from '@/lib/format'
 
 type LibInfo = OverviewResp['libs'][number]
 
@@ -45,7 +46,7 @@ function usedMB(l: LibInfo): number {
         <span class="libcard__meta">{{ tb(usedMB(l)) }} / {{ tb(l.totalMB) }}</span>
         <div class="libcard__bar" aria-hidden="true"><i :style="{ width: pct(l) + '%' }" /></div>
         <div class="libcard__foot">
-          <span>{{ (l.files || 0).toLocaleString() }} 个文件</span>
+          <span>{{ fmtInt(l.files || 0) }} 个文件</span>
           <span>{{ pct(l) }}%</span>
         </div>
       </div>

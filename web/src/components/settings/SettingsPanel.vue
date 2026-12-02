@@ -20,7 +20,7 @@ import {
   getBackupStatus, runBackup, verifyBackup,
   type BackupStatus, type BackupVerifyResult,
 } from '@/api/modules/backup'
-import { fmtSize } from '@/lib/format'
+import { fmtDateTime, fmtInt, fmtSize } from '@/lib/format'
 import { dupScan, indexRefresh, patrolStart } from '@/api/modules/storage'
 import { SIZE_META, THEME_META, useUiStore, type UiSize } from '@/stores/ui'
 
@@ -307,7 +307,7 @@ function setSize(s: UiSize) {
 
 function fmtTime(ts: number): string {
   if (!ts) return '—'
-  return new Date(ts * 1000).toLocaleString()
+  return fmtDateTime(ts)
 }
 
 async function refreshBackupStatus() {
@@ -493,7 +493,7 @@ onUnmounted(() => {
   <!-- 对话空间 -->
   <div v-else-if="tab === '对话空间'" class="set__form">
     <template v-if="spaceState">
-      <div class="set__kv"><span>当前账号消息</span><span>{{ spaceState.messageCount.toLocaleString() }} 条</span></div>
+      <div class="set__kv"><span>当前账号消息</span><span>{{ fmtInt(spaceState.messageCount) }} 条</span></div>
       <div class="set__kv">
         <span>附件占用 / 配额</span>
         <span>{{ fmtSize(spaceState.attachmentBytes) }} / {{ fmtSize(spaceState.quotaBytes) }}</span>
@@ -653,7 +653,7 @@ onUnmounted(() => {
       <div class="set__kv"><span>保险箱目录</span><span>{{ info.vaultDir }}</span></div>
       <div class="set__kv"><span>服务端口</span><span>{{ info.port }}</span></div>
       <div class="set__kv"><span>ffmpeg</span><span>{{ info.ffmpeg ? '可用(转码已启用)' : '未安装(老格式无法转码)' }}</span></div>
-      <div class="set__kv"><span>索引文件数</span><span>{{ info.index?.fileCount?.toLocaleString() ?? '—' }}</span></div>
+      <div class="set__kv"><span>索引文件数</span><span>{{ info.index?.fileCount == null ? '—' : fmtInt(info.index.fileCount) }}</span></div>
       <div class="set__kv"><span>多用户模式</span><span>{{ info.multiUser ? `是(${info.userCount} 个用户)` : '否' }}</span></div>
       <div class="set__kv"><span>访问口令</span><span>{{ info.tokenSet ? '已设置' : '未设置(局域网开放)' }}</span></div>
     </template>

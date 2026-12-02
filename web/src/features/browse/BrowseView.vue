@@ -41,7 +41,7 @@ import CollectionPickModal from '@/features/collection/CollectionPickModal.vue'
 import ShareCreateModal from '@/features/shares/ShareCreateModal.vue'
 import ZipPreviewModal from './ZipPreviewModal.vue'
 import type { KindHit, LsEntry } from '@/api/modules/files'
-import { fmtSize, fmtTime, fileKind, fileIcon } from '@/lib/format'
+import { fileIcon, fileKind, fmtDateTime, fmtInt, fmtSize, fmtTime } from '@/lib/format'
 import { compareNatural } from '@/lib/naturalSort'
 import { isPathMediaHidden } from '@/lib/mediaHide'
 import { isArchiveName } from '@/lib/zipPreview'
@@ -1447,7 +1447,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
           <div><dt>容量</dt><dd>{{ fmtSize((detailLib.totalMB || 0) * 1024 * 1024) }}</dd></div>
           <div><dt>已用</dt><dd>{{ fmtSize(Math.max(0, (detailLib.totalMB || 0) - (detailLib.freeMB || 0)) * 1024 * 1024) }}</dd></div>
           <div><dt>可用</dt><dd>{{ fmtSize((detailLib.freeMB || 0) * 1024 * 1024) }}</dd></div>
-          <div><dt>文件</dt><dd>{{ (detailLib.files || 0).toLocaleString() }} 个</dd></div>
+          <div><dt>文件</dt><dd>{{ fmtInt(detailLib.files || 0) }} 个</dd></div>
           <div><dt>属性</dt><dd>{{ detailLib.offline ? '离线' : detailLib.readOnly ? '只读' : '可读写' }}</dd></div>
         </dl>
         <div class="bwdetail__grid">
@@ -1551,7 +1551,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       <div v-if="infoData" class="browse__info">
         <div class="browse__info-row"><span>类型</span><span>{{ infoData.isDir ? '文件夹' : '文件' }}</span></div>
         <div class="browse__info-row"><span>大小</span><span>{{ fmtSize(infoData.size) }}</span></div>
-        <div class="browse__info-row"><span>修改时间</span><span>{{ new Date(infoData.modTime * 1000).toLocaleString('zh-CN') }}</span></div>
+        <div class="browse__info-row"><span>修改时间</span><span>{{ fmtDateTime(infoData.modTime) }}</span></div>
         <div class="browse__info-row"><span>路径</span><span class="browse__info-path">{{ infoVPath }}</span></div>
       </div>
       <LnSpinner v-else class="browse__loading" />

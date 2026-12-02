@@ -71,3 +71,10 @@ export function fmtPct(n: number, digits = 0): string {
   if (!Number.isFinite(n)) return '—'
   return `${n.toFixed(digits)}%`
 }
+
+/** unix 秒 → "YYYY-MM-DD HH:mm:ss"（详情类弹窗用完整时间）。 */
+export function fmtDateTime(unix: number): string {
+  if (!Number.isFinite(unix) || unix <= 0) return '—'
+  const d = new Date(unix * 1000)
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}

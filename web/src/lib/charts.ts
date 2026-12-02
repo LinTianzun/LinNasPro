@@ -1,6 +1,8 @@
 // 轻量 SVG 图表:面积图(存储趋势)与进度环。框架无关,输出 SVG 字符串由组件 v-html 渲染。
 // 移植自旧版 app.js trSvgChart 的语义:面积 + 折线 + 网格 + 首尾值标注。
 
+import { fmtInt } from '@/lib/format'
+
 export interface ChartPoint {
   t: number
   bytes: number
@@ -83,7 +85,7 @@ export function multiAreaChart(
   const iw = w - pad.left - pad.right
   const ih = h - pad.top - pad.bottom
   const unit = opts.unit ?? 'bytes'
-  const fmtVal = opts.label ?? ((p: SeriesPoint) => (unit === 'bytes' ? fmtAxis(p.v) : p.v.toLocaleString()))
+  const fmtVal = opts.label ?? ((p: SeriesPoint) => (unit === 'bytes' ? fmtAxis(p.v) : fmtInt(p.v)))
 
   const active = series.filter((s) => s.points.length > 0)
   if (active.length === 0) {
@@ -105,7 +107,7 @@ export function multiAreaChart(
     const gy = pad.top + (ih * g) / 2
     const val = maxV - (spanV * g) / 2
     gridLines.push(`<line x1="${pad.left}" y1="${gy}" x2="${w - pad.right}" y2="${gy}" class="chart-grid"/>`)
-    const text = unit === 'bytes' ? fmtAxis(val) : Math.round(val).toLocaleString()
+    const text = unit === 'bytes' ? fmtAxis(val) : fmtInt(val)
     gridLines.push(`<text x="${pad.left - 6}" y="${gy + 4}" text-anchor="end" class="chart-tick">${text}</text>`)
   }
 

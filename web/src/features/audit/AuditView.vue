@@ -11,7 +11,7 @@ import LnIcon from '@/components/ui/LnIcon.vue'
 import { auditList, type AuditEntry } from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
 import LnPageHead from '@/components/ui/LnPageHead.vue'
-import { fmtTime } from '@/lib/format'
+import { fmtTime, fmtInt } from '@/lib/format'
 
 const raw = ref<AuditEntry[]>([])
 const loading = ref(false)
@@ -43,9 +43,9 @@ const stats = computed(() => {
   const startSec = start.getTime() / 1000
   const users = new Set(raw.value.map((e) => e.user).filter(Boolean))
   return [
-    { key: 'total', label: '日志总条数', value: raw.value.length.toLocaleString(), icon: 'list', tone: 'pri' },
-    { key: 'today', label: '今日操作', value: raw.value.filter((e) => e.time >= startSec).length.toLocaleString(), icon: 'refresh', tone: 'ok' },
-    { key: 'fail', label: '失败 / 拒绝', value: raw.value.filter((e) => e.status >= 400).length.toLocaleString(), icon: 'alert', tone: 'bad' },
+    { key: 'total', label: '日志总条数', value: fmtInt(raw.value.length), icon: 'list', tone: 'pri' },
+    { key: 'today', label: '今日操作', value: raw.value.filter((e) => e.time >= startSec).length, icon: 'refresh', tone: 'ok' },
+    { key: 'fail', label: '失败 / 拒绝', value: raw.value.filter((e) => e.status >= 400).length, icon: 'alert', tone: 'bad' },
     { key: 'users', label: '涉及用户', value: String(users.size), icon: 'user', tone: '' },
   ]
 })

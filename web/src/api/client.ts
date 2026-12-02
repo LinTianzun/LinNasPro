@@ -2,6 +2,7 @@
 // 令牌不再放 URL 查询串(修复旧版 token 进 URL 的问题);仅媒体流地址
 // (<video>/<img> src)由调用方自行拼 ?token=,用 streamUrl() 生成。
 import { localDeviceId, localDeviceName } from '@/lib/device'
+import { humanizeError } from '@/lib/messages'
 
 export class ApiError extends Error {
   status: number
@@ -115,7 +116,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
         ? obj.error
         : `请求失败(HTTP ${res.status})`
     const code = obj && typeof obj.code === 'string' ? obj.code : undefined
-    throw new ApiError(res.status, msg, code)
+    throw new ApiError(res.status, humanizeError(res.status, msg), code)
   }
   return data as T
 }

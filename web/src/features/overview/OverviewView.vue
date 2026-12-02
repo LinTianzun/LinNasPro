@@ -11,7 +11,7 @@ import { appVersion } from '@/api/modules/system'
 import { getPhotoBackupDevices, type PhotoBackupDevice } from '@/api/modules/backup'
 import { playbackRecent, type PlaybackInfo } from '@/api/modules/media'
 import { toast } from '@/stores/toast'
-import { fmtSize, fmtTime } from '@/lib/format'
+import { fmtSize, fmtTime, fmtInt } from '@/lib/format'
 import LnIcon from '@/components/ui/LnIcon.vue'
 
 const router = useRouter()
@@ -151,26 +151,26 @@ const barSegments = computed(() => {
 const mediaTiles = computed(() => {
   const k = data.value?.kinds
   return [
-    { key: 'video', icon: 'film', label: '视频', value: (k?.video ?? 0).toLocaleString() },
-    { key: 'image', icon: 'image', label: '图片', value: (k?.image ?? 0).toLocaleString() },
-    { key: 'audio', icon: 'music', label: '音频', value: (k?.audio ?? 0).toLocaleString() },
-    { key: 'other', icon: 'file', label: '其他文件', value: (k?.other ?? 0).toLocaleString() },
-    { key: 'dir', icon: 'folder', label: '文件夹', value: (k?.dir ?? 0).toLocaleString() },
+    { key: 'video', icon: 'film', label: '视频', value: fmtInt(k?.video ?? 0) },
+    { key: 'image', icon: 'image', label: '图片', value: fmtInt(k?.image ?? 0) },
+    { key: 'audio', icon: 'music', label: '音频', value: fmtInt(k?.audio ?? 0) },
+    { key: 'other', icon: 'file', label: '其他文件', value: fmtInt(k?.other ?? 0) },
+    { key: 'dir', icon: 'folder', label: '文件夹', value: fmtInt(k?.dir ?? 0) },
   ]
 })
 const indexRows = computed(() => {
   const d = data.value
   const step = d?.index?.refreshSeconds ?? 0
   return [
-    { k: '已索引文件', v: (d?.index?.fileCount ?? 0).toLocaleString() },
+    { k: '已索引文件', v: fmtInt(d?.index?.fileCount ?? 0) },
     { k: '增量扫描', v: d?.index?.lastScan ? fmtTime(d.index.lastScan) : '—' },
     { k: '全量对账', v: step > 0 ? '每 ' + step + ' 秒' : '—' },
   ]
 })
 const kindRows = computed(() => [
-  { key: 'video', icon: 'film', label: '视频', value: (data.value?.kinds.video ?? 0).toLocaleString() },
-  { key: 'image', icon: 'image', label: '图片', value: (data.value?.kinds.image ?? 0).toLocaleString() },
-  { key: 'audio', icon: 'music', label: '音频', value: (data.value?.kinds.audio ?? 0).toLocaleString() },
+  { key: 'video', icon: 'film', label: '视频', value: fmtInt(data.value?.kinds.video ?? 0) },
+  { key: 'image', icon: 'image', label: '图片', value: fmtInt(data.value?.kinds.image ?? 0) },
+  { key: 'audio', icon: 'music', label: '音频', value: fmtInt(data.value?.kinds.audio ?? 0) },
 ])
 
 // ---- KPI:照片备份 ----
@@ -200,7 +200,7 @@ const libRows = computed(() =>
       usedText: fmtSize((l.totalMB - l.freeMB) * 1024 * 1024),
       totalText: fmtSize(l.totalMB * 1024 * 1024),
       freeText: fmtSize(l.freeMB * 1024 * 1024),
-      files: l.files.toLocaleString(),
+      files: fmtInt(l.files),
       pct,
       warn: pct >= 90,
       offline: !!l.offline,
@@ -212,7 +212,7 @@ const libRows = computed(() =>
 const quickTiles = computed(() => {
   const d = data.value
   return [
-    { to: '/browse', label: '文件管理', sub: (d?.totals.files ?? 0).toLocaleString() + ' 个', icon: 'folder' },
+    { to: '/browse', label: '文件管理', sub: fmtInt(d?.totals.files ?? 0) + ' 个', icon: 'folder' },
     { to: '/media', label: '媒体', sub: '照片/视频/音乐', icon: 'film' },
     { to: '/space', label: '对话空间', sub: (d?.shares.count ?? 0) > 0 ? '房内即时沟通' : '房内即时沟通', icon: 'chat' },
     { to: '/vault', label: '保险箱', sub: 'AES-256', icon: 'lock' },
@@ -324,7 +324,7 @@ function actTone(index: number): string {
 
       <article class="ovk">
         <header class="ovk__hd"><span class="ovk__lbl">文件索引</span></header>
-        <div class="ovk__val">{{ (data?.index?.fileCount ?? 0).toLocaleString() }}</div>
+        <div class="ovk__val">{{ fmtInt(data?.index?.fileCount ?? 0) }}</div>
         <div class="ovk__kinds">
           <span v-for="k in kindRows" :key="k.key" class="ovk__kind">
             <LnIcon :name="k.icon" :size="12" /> {{ k.value }}

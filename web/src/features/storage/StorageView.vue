@@ -22,7 +22,7 @@ import { useAppStore } from '@/stores/app'
 import { useTaskStore } from '@/stores/tasks'
 import { useLocalTaskStore } from '@/stores/localTasks'
 import { toast } from '@/stores/toast'
-import { fmtSize, fmtTime, fileIcon } from '@/lib/format'
+import { fmtSize, fmtTime, fileIcon, fmtInt } from '@/lib/format'
 import { fmtSpeed } from '@/lib/speedmeter'
 import { multiAreaChart } from '@/lib/charts'
 import { toCsv, downloadCsv } from '@/lib/csv'
@@ -600,14 +600,14 @@ const trendDelta = computed(() => {
 const trendDeltaLabel = computed(() => {
   const d = trendDelta.value
   if (d === 0) return '区间持平'
-  const word = trendMetric.value === 'bytes' ? fmtSize(Math.abs(d)) : `${Math.abs(d).toLocaleString()} 个`
+  const word = trendMetric.value === 'bytes' ? fmtSize(Math.abs(d)) : `${fmtInt(Math.abs(d))} 个`
   return d > 0 ? `区间增长 ${word}` : `区间减少 ${word}`
 })
 const trendPointCount = computed(() => trendResp.value?.total?.points?.length ?? 0)
 const trendLatest = computed(() => {
   const pts = trendResp.value?.total?.points ?? []
   const p = pts[pts.length - 1]
-  return p ? (trendMetric.value === 'bytes' ? fmtSize(p.bytes) : `${p.files.toLocaleString()} 个`) : '—'
+  return p ? (trendMetric.value === 'bytes' ? fmtSize(p.bytes) : `${fmtInt(p.files)} 个`) : '—'
 })
 const trendWeekDelta = computed(() => {
   const t = trendResp.value?.total
@@ -1568,7 +1568,7 @@ onBeforeUnmount(() => {
                 <li><span>已用</span><b>{{ fmtSize(overviewStats.used) }}</b></li>
                 <li><span>总容量</span><b>{{ fmtSize(overviewStats.total) }}</b></li>
                 <li><span>可用</span><b>{{ fmtSize(overviewStats.free) }}</b></li>
-                <li><span>文件数</span><b>{{ overviewStats.files.toLocaleString() }}</b></li>
+                <li><span>文件数</span><b>{{ fmtInt(overviewStats.files) }}</b></li>
               </ul>
             </div>
           </div>
@@ -1620,7 +1620,7 @@ onBeforeUnmount(() => {
       <div v-if="libOverview" class="stv__stats">
         <div class="stv__stat"><span>总容量</span><strong>{{ fmtSize(overviewStats.total) }}</strong></div>
         <div class="stv__stat"><span>已用</span><strong>{{ fmtSize(overviewStats.used) }}</strong></div>
-        <div class="stv__stat"><span>文件数</span><strong>{{ overviewStats.files.toLocaleString() }}</strong></div>
+        <div class="stv__stat"><span>文件数</span><strong>{{ fmtInt(overviewStats.files) }}</strong></div>
         <div class="stv__stat"><span>可用</span><strong>{{ fmtSize(overviewStats.free) }}</strong></div>
       </div>
 
@@ -1659,7 +1659,7 @@ onBeforeUnmount(() => {
           <h3 class="stv__card-title">长期未访问</h3>
           <div class="stv__hb-right">
             <span v-if="stalePreview?.total" class="stv__dim">
-              {{ stalePreview.total.toLocaleString() }} 个 · {{ fmtSize(stalePreview.totalSize) }}
+              {{ fmtInt(stalePreview.total) }} 个 · {{ fmtSize(stalePreview.totalSize) }}
             </span>
             <LnBtn variant="ghost" size="sm" @click="gotoStaleList">查看全部</LnBtn>
           </div>
@@ -1729,8 +1729,8 @@ onBeforeUnmount(() => {
             </template>
           </div>
           <p class="stv__libfiles">
-            <template v-if="l.offline">索引记录 {{ l.files.toLocaleString() }} 文件 · {{ fmtSize(l.bytes) }}</template>
-            <template v-else>剩余 {{ fmtSize(l.freeBytes) }} ({{ l.freePct }}%) · {{ l.files.toLocaleString() }} 文件 · {{ fmtSize(l.bytes) }}</template>
+            <template v-if="l.offline">索引记录 {{ fmtInt(l.files) }} 文件 · {{ fmtSize(l.bytes) }}</template>
+            <template v-else>剩余 {{ fmtSize(l.freeBytes) }} ({{ l.freePct }}%) · {{ fmtInt(l.files) }} 文件 · {{ fmtSize(l.bytes) }}</template>
             <span v-if="l.mediaType" class="stv__pill stv__pill--idle">{{ l.mediaType }}</span>
             <span v-if="l.offline" class="stv__pill stv__pill--bad">离线</span>
             <span v-if="l.readOnly" class="stv__pill stv__pill--idle">只读</span>
@@ -1791,7 +1791,7 @@ onBeforeUnmount(() => {
               :key="k.key"
               class="stv__kind"
               :class="{ 'stv__kind--click': k.bytes > 0, 'stv__kind--child': k.depth > 0 }"
-              :title="`${k.files.toLocaleString()} 个文件 · ${fmtSize(k.bytes)}`"
+              :title="`${fmtInt(k.files)} 个文件 · ${fmtSize(k.bytes)}`"
               @click="k.bytes > 0 && onBreakRow(k)"
             >
               <span class="stv__kind-ic">
@@ -1822,7 +1822,7 @@ onBeforeUnmount(() => {
           </p>
           <p v-if="breakRest" class="stv__dim">其余 {{ breakRest.count }} 项 · {{ fmtSize(breakRest.bytes) }}</p>
           <p class="stv__dim stv__indexline">
-            索引文件 {{ (overviewIndex?.fileCount ?? overviewStats.files).toLocaleString() }} 个 ·
+            索引文件 {{ fmtInt(overviewIndex?.fileCount ?? overviewStats.files) }} 个 ·
             <template v-if="overviewIndex?.scanning">正在扫描…</template>
             <template v-else-if="overviewIndex?.lastScan">最近扫描 {{ fmtTime(overviewIndex.lastScan) }}</template>
             <template v-else>尚未完成扫描</template>
@@ -1969,7 +1969,7 @@ onBeforeUnmount(() => {
               <i class="stv__dot" :style="{ background: l.color }" />{{ l.name }}
             </span>
             <span class="stv__cell" data-label="最新占用">{{ fmtSize(l.latest) }}</span>
-            <span class="stv__cell" data-label="文件数">{{ l.files.toLocaleString() }}</span>
+            <span class="stv__cell" data-label="文件数">{{ fmtInt(l.files) }}</span>
             <span class="stv__cell" data-label="区间变化" :class="l.delta > 0 ? 'stv__up' : l.delta < 0 ? 'stv__down' : ''">
               {{ l.delta === 0 ? '持平' : `${l.delta > 0 ? '+' : '-'}${fmtSize(Math.abs(l.delta))}` }}
             </span>
@@ -2119,7 +2119,7 @@ onBeforeUnmount(() => {
         <span class="stv__pill stv__pill--idle">{{ dupFileTotal }} 个文件</span>
         <span class="stv__pill stv__pill--ok">可节省 {{ fmtSize(dupTotalWaste) }}</span>
         <span class="stv__dim">
-          <template v-if="dups.scannedFiles">已扫描 {{ dups.scannedFiles.toLocaleString() }} 个文件 · </template>
+          <template v-if="dups.scannedFiles">已扫描 {{ fmtInt(dups.scannedFiles) }} 个文件 · </template>
           <template v-if="dups.scannedAt">扫描于 {{ fmtTime(dups.scannedAt) }} · </template>
           已勾选 {{ dupSelected.length }} 项({{ fmtSize(dupSelectedBytes) }}),清理前请确认「保留」项
         </span>
