@@ -446,7 +446,7 @@ const sizeOptions = [
         </div>
         <h1 class="med__h1">媒体库</h1>
         <p class="med__sub">
-          视频 {{ counts.video }} · 图片 {{ counts.image }} · 音乐 {{ counts.audio }}　·　MediaHide 的内容不出现在媒体库，但仍可搜索
+          视频 {{ counts.video }} · 图片 {{ counts.image }} · 音乐 {{ counts.audio }} · MediaHide 的内容不出现在媒体库，但仍可搜索
         </p>
       </div>
       <div class="med__acts">

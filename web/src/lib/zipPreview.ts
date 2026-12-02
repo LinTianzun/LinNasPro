@@ -9,6 +9,7 @@ export function isArchiveName(name: string): boolean {
 export function zipFolderName(fileName: string): string {
   let base = fileName.replace(/\.(tar\.gz|tgz|zip|tar|gz)$/i, '').trim()
   base = base
+    // eslint-disable-next-line no-control-regex -- 文件名里必须剔除控制字符
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
     .replace(/[. ]+$/g, '')
     .trim()

@@ -25,7 +25,7 @@ import { dupScan, indexRefresh, patrolStart } from '@/api/modules/storage'
 import { SIZE_META, THEME_META, useUiStore, type UiSize } from '@/stores/ui'
 
 // 面板既可嵌在弹窗(SettingsModal)里,也可作为 /settings 页面主体。
-const props = withDefaults(defineProps<{ open?: boolean }>(), { open: true })
+withDefaults(defineProps<{ open?: boolean }>(), { open: true })
 
 const auth = useAuthStore()
 const app = useAppStore()

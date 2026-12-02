@@ -100,7 +100,7 @@ const libOptions = computed(() => [
     <LnPageHead
       :crumb="[{ label: '存储', to: '/storage' }, { label: '回收站' }]"
       title="回收站"
-      :sub="`${items.length} 项 · ${fmtSize(totalSize)}　·　按设置的保留天数自动清理,彻底删除不可恢复`"
+      :sub="`${items.length} 项 · ${fmtSize(totalSize)} · 按设置的保留天数自动清理,彻底删除不可恢复`"
     >
       <template #actions>
         <div class="trash__seg">
