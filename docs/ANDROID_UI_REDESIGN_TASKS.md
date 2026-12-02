@@ -160,4 +160,5 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-018/T-019 | 首页 Compose 首屏（`ui/home/HomeScreen.kt`）：状态卡/8 宫格/传输中心/继续观看/照片备份；`HomeTabController` 装载 overview+继续观看；`MainActivity` 接线；中英文案 31 条。全量单测 299 例通过。 |
 | 2026-12-03 | 本条 | T-013/T-014（部分） | `activity_main.xml` 新增 `pageHome`/`pageMe` 两个 ComposeView 宿主（现为占位）；`MainActivity` 5 帧绑定、5 段 `selectTab`、返回键回「我的」；`selectTab(2)` 调用点全部改 3。**顶栏下线与我的页实装未做**，见下一提交。 |
 | 2026-12-03 | 本条 | T-020/T-021 | 「我的」页 Compose 实装（`ui/me/MeScreen.kt` + `MeScreenTest`）：8 组 23 入口、权限过滤、置灰项保留入口；`MeItem`→现有 Activity/设置页路由；存储卡数据接 `/api/overview`；退出登录复用 `SettingsTabController.logout()`。全量单测 303 例通过。 |
+| 2026-12-03 | 本条 | T-024 | 版本号 1.9.0 / versionCode 102，`release.ps1 -AndroidOnly` 产出 `release/linNasPro-1.9.0-debug.apk`（sha256 同名）与 `release/android-version.json`；P1 全部完成。 |
 | 2026-12-03 | 本条 | T-013/T-022 | 顶栏下线（`topBar` 隐藏，视图保留避免空指针）；`TabHost.showOverflowMenu()` + `FilesHeaderBar.onMore`，原 8 类 ⋯ 菜单整体移到文件页页头；首页状态卡右上角加刷新。全量单测 303 例通过。 |
