@@ -139,6 +139,9 @@ class NasRepository @Inject constructor(
     }
 
     suspend fun backupDevices() = io { client.backupDevices() }
+    suspend fun serverBackupStatus(): ServerBackupStatus = io { client.serverBackupStatus() }
+    suspend fun serverBackupRun(): Boolean = io { client.serverBackupRun() }
+    suspend fun serverBackupVerify(file: String = ""): String = io { client.serverBackupVerify(file) }
 
     // ---------- 概览 / 版本 ----------
 

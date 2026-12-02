@@ -169,3 +169,6 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-040…T-044 | 「我的」页升级：profile 卡（头像/角色/版本/连接 chip/存储三数值）、存储卡（`meDiskRows` 关联 `/api/disks`+`/api/libs`，最多 5 条 + 查看全部）、8 组折叠（`MeGroupsPrefs` 持久化，默认展开 个人/数据安全/关于）、置灰项 `showMeDisabledHint` 弹说明、`SettingsTabController.changePasswordFlow()` 复用改密接口。 |
 | 2026-12-03 | 本条 | T-045 | 新增 `MeUiStateTest` 8 例（磁盘关联/容量钳位/默认展开/切换/白名单）；全量单测 311 例通过。 |
 | 2026-12-03 | 本条 | T-046 | i18n 新增 24 条（`me_connected`/`me_storage_*`/`me_pw_*` 等双语）；版本 1.9.2 / versionCode 104 + APK；P3 全部完成。 |
+| 2026-12-03 | 本条 | T-050/T-051 | 新增 `ui/backup/BackupActivity`+`BackupScreen`（Compose）：A 区本机相册备份（开关/仅 Wi-Fi/目录弹窗/立即备份/记录弹窗），B 区服务器异地备份（管理员 health chip + 三字段 + 立即运行/校验）；`MeItem.Backup` 改为进入新页；传输页旧备份卡（`backupHeading`/`backupCard`）隐藏，`SettingsTabController.setupBackup()` 保留但不再展示。 |
+| 2026-12-03 | 本条 | T-053 | 新增 `data/ServerBackup.kt`：`ServerBackupStatus`/`ServerBackupRun` 映射 `/api/system/backup/status`，`serverBackupRun/Verify` 对应 POST；`ui/backup/BackupState.kt` 六态 mapper（含 running 优先、idle 回落、未知回落 Ok）；`NasRepository` 三个包装。 |
+| 2026-12-03 | 本条 | T-054/T-056/T-057 | `BackupStateTest` 7 例（含 `canRunServerBackup` 边界）；全量单测 318 例通过；上传暂停语义沿用 v1.8.x 的 409 处理（`ClientUpload`/`UploadInterrupted`），备份走同一上传路径；`compileDebugKotlin` 零告警。 |

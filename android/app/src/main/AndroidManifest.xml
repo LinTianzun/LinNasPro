@@ -108,6 +108,11 @@
             android:name=".AuditActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- v4 界面改版 P4:备份与恢复 -->
+        <activity
+            android:name=".ui.backup.BackupActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- v1.7.0 活跃会话管理 -->
         <activity
             android:name=".SessionsActivity"

@@ -430,6 +430,9 @@ class MainActivity : AppCompatActivity(), TabHost {
                 binding.pageSettings.visibility = android.view.View.VISIBLE
                 settingsTab.showSettingsPage(4)
             }
+            com.linnaspro.app.ui.me.MeItem.Backup -> startActivity(
+                Intent(this, com.linnaspro.app.ui.backup.BackupActivity::class.java),
+            )
             com.linnaspro.app.ui.me.MeItem.BackupPrefs, com.linnaspro.app.ui.me.MeItem.DownloadDir -> {
                 binding.pageSettings.visibility = android.view.View.VISIBLE
                 settingsTab.showSettingsPage(2)

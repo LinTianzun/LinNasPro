@@ -603,6 +603,10 @@ class SettingsTabController(
 
     private fun setupBackup() {
         val c = host.context
+        // v4 界面改版 P4:备份块已搬到独立的「备份与恢复」页(我的 → 数据安全),这里只保留
+        // 隐藏的旧视图以兼容旧调用方;不再在传输页展示,避免两处入口语义冲突。
+        c.findView<View>(R.id.backupHeading)?.visibility = View.GONE
+        c.findView<View>(R.id.backupCard)?.visibility = View.GONE
         val swBackup = c.findView<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swBackup)
         val swWifi = c.findView<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swWifi)
         val etBackupDir = c.findView<com.google.android.material.textfield.TextInputEditText>(R.id.etBackupDir)
