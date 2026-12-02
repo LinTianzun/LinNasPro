@@ -86,6 +86,14 @@
 - **C3 Hilt 注入** —— ✅ 完成：`com.google.dagger:hilt-android:2.52` + `hilt-android-compiler`（KSP），根 / app 构建脚本加 `com.google.dagger.hilt.android` 插件；`LinNasProApp` → `@HiltAndroidApp`；`MainViewModel` → `@HiltViewModel @Inject constructor()`；`NasRepository` → `@ActivityRetainedScoped @Inject constructor(client)`（客户端经 `di/AppModule.kt` 的 `@Provides @Singleton` 提供，请求期才读 `ServerConfig` 静态量，构造无需运行时配置）；`SessionsActivity` / `WolActivity` → `@AndroidEntryPoint` + `@Inject lateinit var repo`；`MainActivity` 仍持 `repo = NasRepository(client)` 作为连接根（客户端按会话配置的过渡出口，暂不注入）。行为 1:1，138 单测 0 失败 + `assembleDebug` 通过。
 - **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
 
+### B③-2 设置「连接与账号」页 Compose 化(2026-12-02,1.8.70)
+
+- 新增 `android/app/src/main/java/com/linnaspro/app/ui/settings/SettingsConnectionScreen.kt`：`SettingsConnectionState`(`serverTitle`/`serverSubtitle`/`tokenLabel`/`loginUserLabel`/`loggedIn`/`bioEnabled`)+ `SettingsConnectionScreen`,以及可复用的 `SettingsSectionTitle`/`SettingsGroupCard`/`SettingsIconTile`。
+- `activity_main.xml`：`settingsPageConnection` 内「连接 / 账号 / 服务器与安全」三段(约 290 行)换成 `ComposeView#settings_connection_compose`,外层 `LinearLayout` 保留作显隐容器。
+- `ui/tabs/SettingsTabController.kt`：删 `private lateinit var swBio: MaterialSwitch` 与 12 处 `findViewById`/监听,改为 `connectionState` + `setContent { LinNasTheme { SettingsConnectionScreen(...) } }`;`bindSettings()` 的文案改写入状态;生物识别开关由 `onBio` 回调统一持久化 + toast。
+- 新增 `SettingsConnectionTest` 4 例（初始态 / 快照 / 游客标记 / 行顺序），`:app:testDebugUnitTest` 221 例 0 失败。
+- 下一步：B③-3「内容与服务」「管理与维护」两页合并迁移 → B③-4「传输与外观」→ B③-5 文件 Tab。
+
 ### B③-1 设置首页 Compose 化(2026-12-02,1.8.69)
 
 > - 新增 `ui/settings/SettingsHomeScreen.kt`:`SettingsHomeState`(应用/服务端版本两行文案)、`SettingsHomeScreen(state, onCategory)`、`SETTINGS_CATEGORIES`(page 1–4 与标题固定)。
