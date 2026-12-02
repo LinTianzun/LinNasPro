@@ -36,7 +36,7 @@ import { vaultImport } from '@/api/modules/vault'
 import CollectionPickModal from '@/features/collection/CollectionPickModal.vue'
 import ShareCreateModal from '@/features/shares/ShareCreateModal.vue'
 import ZipPreviewModal from './ZipPreviewModal.vue'
-import type { LsEntry } from '@/api/modules/files'
+import type { KindHit, LsEntry } from '@/api/modules/files'
 import { fmtSize, fmtTime, fileKind, fileIcon } from '@/lib/format'
 import { compareNatural } from '@/lib/naturalSort'
 import { isPathMediaHidden } from '@/lib/mediaHide'
@@ -65,6 +65,7 @@ watch(
   },
   { immediate: true },
 )
+
 
 // ---------- 自动同步 ----------
 // 其它设备 / 客户端改动文件时,本页在可见状态下每 4 秒静默同步一次;
@@ -165,8 +166,23 @@ const router = useRouter()
 const auth = useAuthStore()
 const railLibs = ref<RailLib[]>([])
 const detailLib = ref<RailLib | null>(null)
-const showDetail = computed(() => !!detailEntry.value || !!detailLib.value)
-const scopeActive = computed(() => (store.libId ? `lib:${store.libId}` : 'all'))
+// 跨库「按类型」视图:数据来自服务端索引(已排除媒体库不可见内容)
+const typeKind = ref('')
+const typeItems = ref<KindHit[]>([])
+const typeTotal = ref(0)
+const typeLoading = ref(false)
+const typeRow = ref<KindHit | null>(null)
+const showDetail = computed(() => !!detailEntry.value || !!detailLib.value || !!typeRow.value)
+const scopeActive = computed(() => {
+  if (typeKind.value) return `type:${typeKind.value}`
+  return store.libId ? `lib:${store.libId}` : 'all'
+})
+const TYPE_LABELS: Record<string, string> = {
+  doc: '文档', image: '图片', video: '视频', audio: '音乐', archive: '压缩包', other: '其他文件',
+}
+function typeLabel(kind: string): string {
+  return TYPE_LABELS[kind] ?? '按类型'
+}
 
 async function loadRailLibs() {
   try {
@@ -184,12 +200,16 @@ function clearLib() {
 
 function onRailSelect(key: string) {
   if (key === 'all') {
+    typeKind.value = ''
+    typeRow.value = null
     clearLib()
     return
   }
   if (key.startsWith('lib:')) {
     const lib = railLibs.value.find((x) => x.id === key.slice(4))
     if (lib) {
+      typeKind.value = ''
+      typeRow.value = null
       detailLib.value = null
       detailEntry.value = null
       void store.open(lib.id, lib.name)
@@ -201,7 +221,8 @@ function onRailSelect(key: string) {
   if (key === 'shares') { void router.push('/shares'); return }
   if (key === 'trash') { void router.push('/trash'); return }
   if (key.startsWith('type:')) {
-    toast('跨库类型视图正在接入，先按存储库浏览', 'info')
+    openTypeScope(key.slice(5))
+    void router.replace({ query: { scope: key } })
   }
 }
 
@@ -214,6 +235,76 @@ function enterLib(l: RailLib) {
   clearLib()
   void store.open(l.id, l.name)
 }
+
+// ---------- 跨库按类型 ----------
+async function loadType(kind: string, append = false) {
+  typeLoading.value = true
+  try {
+    const res = await filesApi.filesByKind(kind, {
+      limit: 80,
+      offset: append ? typeItems.value.length : 0,
+    })
+    typeItems.value = append ? [...typeItems.value, ...res.items] : res.items
+    typeTotal.value = res.total
+  } catch (e) {
+    if (!append) {
+      typeItems.value = []
+      typeTotal.value = 0
+    }
+    toast((e as Error).message || '跨库类型查询失败', 'err')
+  } finally {
+    typeLoading.value = false
+  }
+}
+
+function openTypeScope(kind: string) {
+  typeKind.value = kind
+  typeRow.value = null
+  detailLib.value = null
+  detailEntry.value = null
+  typeItems.value = []
+  typeTotal.value = 0
+  void loadType(kind)
+}
+
+function activateTypeRow(h: KindHit) {
+  const kind = fileKind(h.name)
+  const list = [{ path: h.vpath, name: h.name }]
+  if (kind === 'image') {
+    viewer.show(list, 0)
+  } else if (kind === 'video' || kind === 'audio') {
+    player.play(list, 0, kind === 'audio' ? 'audio' : 'video')
+  } else {
+    toast('该类型暂不支持在线预览，可在所在存储库中下载', 'info')
+  }
+}
+
+// 跳到该文件所在的存储库目录,继续用普通浏览/下载
+function revealTypeRow(h: KindHit) {
+  const lib = railLibs.value.find((x) => x.id === h.libId)
+  if (!lib) return
+  typeKind.value = ''
+  typeRow.value = null
+  const dir = h.dir.replace(new RegExp('^/' + h.libId), '') || '/'
+  void store.open(lib.id, lib.name, dir)
+}
+
+// 地址栏 scope=type:xxx 时直接进跨库类型视图(可分享、刷新保持)
+// 放在状态声明之后注册,避免 immediate 回调在 const 初始化之前触发(TDZ)。
+watch(
+  () => route.query.scope as string,
+  (scope) => {
+    const s2 = scope ?? ''
+    const kind = s2.replace(/^type:/, '')
+    if (s2.startsWith('type:') && kind && kind !== typeKind.value) {
+      openTypeScope(kind)
+    } else if (!s2.startsWith('type:') && typeKind.value) {
+      typeKind.value = ''
+      typeRow.value = null
+    }
+  },
+  { immediate: true },
+)
 
 watch(
   () => auth.token,
@@ -872,13 +963,51 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
       <LibraryGrid
-        v-if="!store.libId"
+        v-if="!store.libId && !typeKind"
         class="browse__libs"
         :libs="railLibs"
         :active-id="detailLib?.id"
         @select="pickLib"
         @open="enterLib"
       />
+      <div v-else-if="typeKind" class="tv">
+        <div class="tv__head">
+          <span class="tv__title">{{ typeLabel(typeKind) }} · 全部存储库</span>
+          <span class="tv__sub">共 {{ typeTotal }} 项 · 已隐藏「媒体库不可见」的内容</span>
+        </div>
+        <div class="tv__list">
+          <button
+            v-for="h in typeItems"
+            :key="h.vpath"
+            class="tvrow"
+            :class="{ 'is-cur': typeRow?.vpath === h.vpath }"
+            type="button"
+            :title="h.vpath"
+            @click="typeRow = h"
+            @dblclick="activateTypeRow(h)"
+          >
+            <LnIcon :name="fileIcon(h.name, false)" :size="16" class="tvrow__ic" />
+            <span class="tvrow__main">
+              <span class="tvrow__name">{{ h.name }}</span>
+              <span class="tvrow__dir">{{ h.libName }} · {{ h.dir }}</span>
+            </span>
+            <span class="tvrow__size">{{ fmtSize(h.size) }}</span>
+            <span class="tvrow__time">{{ fmtTime(h.modTime) }}</span>
+          </button>
+        </div>
+        <div v-if="typeLoading" class="tv__more"><LnSpinner /></div>
+        <div v-else-if="typeItems.length && typeItems.length < typeTotal" class="tv__more">
+          <LnBtn variant="tonal" size="sm" @click="loadType(typeKind, true)">
+            加载更多 · 还有 {{ typeTotal - typeItems.length }} 项
+          </LnBtn>
+        </div>
+        <LnEmptyState
+          v-else-if="!typeItems.length"
+          icon="info"
+          title="这个类型下还没有文件"
+          hint="换个类型看看,或者先把文件上传到存储库"
+        />
+      </div>
       <LnEmptyState v-else-if="!store.exists" icon="info" title="目录不存在" :hint="store.errorMsg">
         <LnBtn variant="tonal" size="sm" icon="chevron-left" @click="store.goUp()">返回上一级</LnBtn>
       </LnEmptyState>
@@ -946,6 +1075,30 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       </template>
     </template>
       </div>
+
+      <aside v-if="!detailEntry && !detailLib && typeRow" class="bwdetail" aria-label="文件详情">
+        <div class="bwdetail__head">
+          <LnIcon :name="fileIcon(typeRow.name, false)" :size="18" />
+          <span class="bwdetail__name" :title="typeRow.name">{{ typeRow.name }}</span>
+          <button class="bwdetail__x" type="button" title="关闭" @click="typeRow = null">
+            <LnIcon name="x" :size="14" />
+          </button>
+        </div>
+        <dl class="bwdetail__rows">
+          <div><dt>存储库</dt><dd>{{ typeRow.libName }}</dd></div>
+          <div><dt>目录</dt><dd class="bwdetail__path" :title="typeRow.dir">{{ typeRow.dir }}</dd></div>
+          <div><dt>大小</dt><dd>{{ fmtSize(typeRow.size) }}</dd></div>
+          <div><dt>修改</dt><dd>{{ fmtTime(typeRow.modTime) }}</dd></div>
+        </dl>
+        <div class="bwdetail__ops">
+          <button class="bwdetail__op" type="button" @click="activateTypeRow(typeRow)">
+            <LnIcon name="play" :size="15" />打开
+          </button>
+          <button class="bwdetail__op" type="button" title="跳到该文件所在的存储库目录" @click="revealTypeRow(typeRow)">
+            <LnIcon name="folder" :size="15" />定位
+          </button>
+        </div>
+      </aside>
 
       <aside v-if="detailEntry" class="bwdetail" aria-label="条目详情">
         <div class="bwdetail__head">
@@ -1414,4 +1567,40 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   color: var(--l-primary);
   font-size: var(--fs-lg);
 }
+/* 跨库按类型视图 */
+.tv { display: flex; flex-direction: column; gap: var(--sp-3); }
+.tv__head { display: flex; align-items: baseline; gap: var(--sp-3); }
+.tv__title { font-size: var(--fs-md); font-weight: 600; }
+.tv__sub { font-size: var(--fs-caption); color: var(--l-text-dim); }
+.tv__list {
+  display: flex; flex-direction: column;
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.tvrow {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 84px 104px;
+  align-items: center; gap: var(--sp-3);
+  padding: 10px var(--sp-4);
+  border: 0; border-bottom: var(--stroke) solid var(--l-outline);
+  background: transparent; text-align: left;
+  font-size: var(--fs-sm); color: var(--l-text); cursor: pointer;
+}
+.tvrow:last-child { border-bottom: 0; }
+.tvrow:hover { background: color-mix(in srgb, var(--l-primary) 5%, transparent); }
+.tvrow.is-cur { background: color-mix(in srgb, var(--l-primary) 10%, transparent); }
+.tvrow__ic { color: var(--l-primary); }
+.tvrow__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; line-height: 1.35; }
+.tvrow__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tvrow__dir, .tvrow__time { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tvrow__size { font-size: var(--fs-caption); color: var(--l-text-dim); text-align: right; font-variant-numeric: tabular-nums; }
+.tv__more { display: flex; justify-content: center; padding: var(--sp-2) 0; }
+.bwdetail__op { white-space: nowrap; }
+@media (max-width: 980px) {
+  .tvrow { grid-template-columns: 18px minmax(0, 1fr) 84px; }
+  .tvrow__time { display: none; }
+}
+
 </style>

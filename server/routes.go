@@ -107,6 +107,8 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/stream", accessUser, (*Server).handleStream},
 	{http.MethodGet, "/api/thumb", accessUser, (*Server).handleThumb},
 	{http.MethodGet, "/api/search", accessUser, (*Server).handleSearch},
+	// 跨库按类型列文件(我的文件 → 按类型)
+	{http.MethodGet, "/api/files/by-kind", accessUser, (*Server).handleFilesByKind},
 	{http.MethodGet, "/api/search/content", accessUser, (*Server).handleSearchContent},
 	{http.MethodGet, "/api/content/status", accessUser, (*Server).handleContentStatus},
 	{http.MethodGet, "/api/media", accessUser, (*Server).handleMedia},

@@ -209,3 +209,34 @@ export function zipExtractStatus(id: string): Promise<ZipExtractStatus> {
 export function zipExtractCancel(id: string): Promise<{ ok: boolean }> {
   return api('/api/zip/extract/cancel', { method: 'POST', body: { id } })
 }
+
+// 跨库「按类型」列表:检索服务端索引,后端已按媒体库口径排除 MediaHide 内容。
+export interface KindHit {
+  libId: string
+  libName: string
+  vpath: string
+  name: string
+  size: number
+  modTime: number
+  kind: string
+  dir: string
+}
+
+export interface KindResult {
+  items: KindHit[]
+  total: number
+  limit: number
+  offset: number
+  kind: string
+}
+
+export function filesByKind(
+  kind: string,
+  opts: { lib?: string; limit?: number; offset?: number } = {},
+): Promise<KindResult> {
+  const q = new URLSearchParams({ kind })
+  if (opts.lib) q.set('lib', opts.lib)
+  if (opts.limit) q.set('limit', String(opts.limit))
+  if (opts.offset) q.set('offset', String(opts.offset))
+  return api(`/api/files/by-kind?${q.toString()}`)
+}

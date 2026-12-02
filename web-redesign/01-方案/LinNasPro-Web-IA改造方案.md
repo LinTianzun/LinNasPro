@@ -710,3 +710,29 @@ H盘 1.50 / 3.15 TB · I盘 0.93 / 2.58 TB · …　·　共 6.13 TB，可用 3.
 ### 数据与接口
 - 复用 `vaultLs(vt, path)` 递归展平；未新增服务端接口。
 - 注意：保险箱条目 `path` 不带前导斜杠（如 `media/旅行记录.mp4`），相对目录胶囊按最后一个 `/` 切分。
+
+---
+
+## §3.17 「我的文件 → 按类型」跨库视图（点击类目即跨全部存储库检索索引）
+
+### 3.17.1 口径（与媒体库一致，硬要求）
+- 跨**全部存储库**，但**排除被标记「媒体库不可见」（MediaHide）的文件与目录**——由服务端过滤，前端不再二次判断。页头固定写「共 N 项 · 已隐藏「媒体库不可见」的内容」，让用户知道这里不是全集。
+- 数据来自**索引表**（`files`），不是实时遍历磁盘：索引未建/未扫完时结果可能偏少，页头不显示「上次扫描」以免误导。
+
+### 3.17.2 服务端
+- `GET /api/files/by-kind?kind=doc|image|video|audio|archive|other&lib=<id>&limit=&offset=`（`server/files_kind.go`，`accessUser`）。
+- `kind` 映射：`video/image/audio` 直接查 `files.kind`；`doc`/`archive` 是 `kind='other'` + 扩展名白名单（`docExts`/`archiveExts`）；`other` 是排除上述两类后的剩余。
+- 响应 `{items:[{libId,libName,vpath,name,size,modTime,kind,dir}],total,limit,offset,kind}`；`total` 是先 `COUNT(*)` 得到的真实总数，用于「加载更多 · 还有 N 项」。
+- MediaHide 过滤：`filesKindHiddenClause()` 生成 `NOT ((path = ? COLLATE NOCASE OR path LIKE ? ESCAPE '\') OR …)`，LIKE 参数经 `escapeLike()` 转义 `% _ \`，避免 `私有/` 这种前缀把 `私有笔记/` 也算进去或反过来漏掉。
+
+### 3.17.3 前端
+- `web/src/api/modules/files.ts` → `filesByKind(kind, { lib, limit, offset })`，类型 `KindHit`/`KindResult`。
+- `web/src/features/browse/BrowseView.vue`：左栏点击 `按类型` 里的类目 → `openTypeScope(kind)` → `router.replace({ query: { scope: 'type:doc' } })`（**可分享、可刷新**）；离开类型视图（点库/全部文件）时清空 `typeKind`。
+- 列表行：图标 + 名称 + `存储库 · 目录` 副行 + 大小 + 时间（**不要单列目录**，中区被右栏压窄时文件名会被挤成「年度报…」）。单击行 = 右栏详情（存储库/目录/大小/修改 + 「打开」「定位」），双击行 = 打开（图片看图器、音视频播放器、其它提示下载）。
+- 「定位」= 跳到该文件所在存储库的目录，恢复普通浏览（可下载/改名/删除）。
+- 分页：一次 80 条，底部「加载更多 · 还有 N 项」。
+
+### 3.17.4 明确不做
+- 不做「空文件夹」类型（需要遍历所有目录，代价过高）。
+- 不在类型视图里提供新建文件夹 / 上传（没有确定的落点库）。
+- 不给类型视图加全选/多选栏（跨库批量删除风险太大，先去「定位」再操作）。
