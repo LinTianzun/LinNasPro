@@ -6,6 +6,12 @@
 
 格式参考 Keep a Changelog；日期为本地时间（Asia/Shanghai）。
 
+## 未发布（Android 1.8.81，2026-12-02）
+
+- **修复:进入空文件夹时闪退。** 空状态插图用的是 `layer-list`,而 Compose 的 `painterResource` 只接受矢量/位图,
+  1.8.74 文件页 Compose 化后进入**空目录**必崩(有内容的目录不受影响,所以之前没暴露)。改为 Compose 直接绘制同心圆。
+- 新增两条守卫:①空状态渲染的 UI 测试;②静态守卫扫描所有 `painterResource(R.drawable.*)`,发现 shape/layer-list/selector 直接失败。
+
 ## 未发布（Android 1.8.80，2026-12-02）
 
 - **内部质量(C⑥)**:接入 Robolectric + Compose UI 测试,界面测试现在**跑在 JVM 上**(`./gradlew :app:testDebugUnitTest` 即可),不需要真机或模拟器;

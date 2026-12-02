@@ -1,7 +1,7 @@
 package com.linnaspro.app.ui.files
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -250,10 +250,22 @@ fun FilesEmptyState(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center,
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(132.dp)) {
-            Image(
-                painter = painterResource(R.drawable.bg_empty),
-                contentDescription = null,
-                modifier = Modifier.size(132.dp),
+            // 同心圆直接用 Compose 画:bg_empty 是 layer-list,Compose 的 painterResource 只支持矢量/位图,
+            // 直接引用会在「空目录」时抛 IllegalArgumentException 把页面打崩(v1.8.80 真机复现)。
+            Box(
+                Modifier
+                    .size(104.dp)
+                    .background(colors.surfaceHigh.copy(alpha = 0.45f), CircleShape),
+            )
+            Box(
+                Modifier
+                    .size(72.dp)
+                    .background(colors.surfaceHigh.copy(alpha = 0.7f), CircleShape),
+            )
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .background(colors.outline, CircleShape),
             )
             Icon(
                 painter = painterResource(R.drawable.ic_folder),

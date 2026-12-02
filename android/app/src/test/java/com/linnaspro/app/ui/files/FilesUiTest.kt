@@ -104,6 +104,13 @@ class FilesUiTest {
     }
 
     @Test
+    fun emptyStateRendersWithoutCrash() {
+        // 回归:v1.8.80 空目录进入即崩(painterResource 不支持 layer-list),见 FilesHeader.kt FilesEmptyState
+        compose.setContent { FilesEmptyState() }
+        compose.onNodeWithText("这里还没有文件").assertIsDisplayed()
+    }
+
+    @Test
     fun emptyListRendersNothingButDoesNotCrash() {
         setList(FilesListState())
         compose.onNodeWithText("电影.mp4").assertDoesNotExist()

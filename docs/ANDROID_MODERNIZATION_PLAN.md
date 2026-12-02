@@ -185,7 +185,14 @@
 **首批 12 例**:`FilesUiTest`(文件列表行/目录「文件夹」标签/点击打开/长按多选/网格模式/续播标签)、
 `PlayerSheetsUiTest`(更多面板入口与开关/倍速入口回调/后台播放开关/定时关闭分段/播放设置面板)、`RobolectricBaselineTest`(基础设施自检)。
 
-**现状**:`./gradlew :app:testDebugUnitTest` **274 例 0 失败**(含 12 例 UI 测试,约 +25 秒)。
+**现状**:`./gradlew :app:testDebugUnitTest` **276 例 0 失败**(含 13 例 UI 测试 + 1 例静态守卫,约 +30 秒)。
+
+**上线后的第一个真实回归(1.8.81)**:用户真机进入**空文件夹**时崩在 `FilesEmptyState` ——
+空状态插图 `bg_empty` 是 `<layer-list>`,而 Compose 的 `painterResource` 只接受 `<vector>`/位图,
+运行时抛 `IllegalArgumentException`。有内容的目录不走空状态分支,所以直到遇到空目录才暴露。
+修复:改用 Compose 直接绘制同心圆;并补两处防护 —— `FilesUiTest.emptyStateRendersWithoutCrash`
+(渲染即会复现)与 `architecture/ComposeDrawableGuardTest`(扫描所有 `painterResource(R.drawable.*)`,
+命中 shape/layer-list/selector 即失败;注意读取资源要剥掉 UTF-8 BOM 与 XML 声明再判断首元素)。
 
 ### C⑤ Android Lint 基线(2026-12-02,1.8.79)
 
