@@ -364,16 +364,22 @@ fun PlayerBottomBar(
  * 拖动与点击都换算成 0..1 的比例回调,由调用方决定「预览 / 真正 seek」的时机。
  */
 @Composable
-private fun PlayerScrubber(
+internal fun PlayerScrubber(
     fraction: Float,
     enabled: Boolean,
     onScrubStart: () -> Unit,
     onScrubChange: (Float) -> Unit,
     onScrubEnd: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    trackColor: Color = Color(0x59FFFFFF),
+    playedColor: Color = Color.White,
+    thumbColor: Color = Color.White,
 ) {
     val shown = fraction.coerceIn(0f, 1f)
     val latestShown = rememberUpdatedState(shown)
+    // 拖动中的比例:只在本次手势内生效,松手后回到播放位置(否则拇指与松手 seek 都会落后一拍)
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+    val drawn = dragFraction ?: shown
     var widthPx by remember { mutableStateOf(0) }
     fun fractionAt(x: Float): Float = if (widthPx <= 0) 0f else (x / widthPx).coerceIn(0f, 1f)
 
@@ -386,15 +392,27 @@ private fun PlayerScrubber(
                 if (!enabled) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
+                        val f = fractionAt(offset.x)
+                        dragFraction = f
                         onScrubStart()
-                        onScrubChange(fractionAt(offset.x))
+                        onScrubChange(f)
                     },
                     onHorizontalDrag = { change, _ ->
                         change.consume()
-                        onScrubChange(fractionAt(change.position.x))
+                        val f = fractionAt(change.position.x)
+                        dragFraction = f
+                        onScrubChange(f)
                     },
-                    onDragEnd = { onScrubEnd(latestShown.value) },
-                    onDragCancel = { onScrubEnd(latestShown.value) },
+                    onDragEnd = {
+                        val f = dragFraction ?: latestShown.value
+                        dragFraction = null
+                        onScrubEnd(f)
+                    },
+                    onDragCancel = {
+                        val f = dragFraction ?: latestShown.value
+                        dragFraction = null
+                        onScrubEnd(f)
+                    },
                 )
             }
             .pointerInput(enabled) {
@@ -409,21 +427,21 @@ private fun PlayerScrubber(
         val trackH = 3.dp.toPx()
         val radius = CornerRadius(trackH / 2f, trackH / 2f)
         drawRoundRect(
-            color = Color(0x59FFFFFF),
+            color = trackColor,
             topLeft = Offset(0f, trackY - trackH / 2f),
             size = Size(size.width, trackH),
             cornerRadius = radius,
         )
-        val playedW = size.width * shown
+        val playedW = size.width * drawn
         if (playedW > 0f) {
             drawRoundRect(
-                color = Color.White,
+                color = playedColor,
                 topLeft = Offset(0f, trackY - trackH / 2f),
                 size = Size(playedW, trackH),
                 cornerRadius = radius,
             )
         }
-        drawCircle(color = Color.White, radius = 7.dp.toPx(), center = Offset(playedW, trackY))
+        drawCircle(color = thumbColor, radius = 7.dp.toPx(), center = Offset(playedW, trackY))
     }
 }
 
