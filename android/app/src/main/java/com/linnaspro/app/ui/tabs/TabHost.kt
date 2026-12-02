@@ -7,6 +7,7 @@ import com.linnaspro.app.Entry
 import com.linnaspro.app.Library
 import com.linnaspro.app.LinNasProClient
 import kotlinx.coroutines.CoroutineScope
+import com.linnaspro.app.vaultMove
 
 /**
  * Phase A3b:Tab 控制器与宿主(MainActivity)之间的契约。

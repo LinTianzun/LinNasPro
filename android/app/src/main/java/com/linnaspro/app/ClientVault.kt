@@ -1,0 +1,280 @@
+package com.linnaspro.app
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+
+// ---------- 保险箱(Vault)API:C② 从 LinNasClient.kt 拆出 ----------
+
+internal fun LinNasProClient.vaultStatus(): JSONObject = JSONObject(get("/api/vault/status"))
+
+internal fun LinNasProClient.vaultSetup(password: String) {
+    post("/api/vault/setup", JSONObject().put("password", password).toString())
+}
+
+internal fun LinNasProClient.vaultUnlock(password: String): String {
+    val text = post("/api/vault/unlock", JSONObject().put("password", password).toString())
+    return JSONObject(text).optString("token")
+}
+
+internal fun LinNasProClient.vaultLock(vt: String) {
+    post("/api/vault/lock", "{}", mapOf("vt" to vt))
+}
+
+internal fun LinNasProClient.vaultList(vt: String, path: String = ""): List<VaultEntry> = try {
+    val q = if (path.isBlank()) mapOf("vt" to vt) else mapOf("vt" to vt, "path" to path)
+    val arr = JSONArray(get("/api/vault/ls", q))
+    (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        VaultEntry(o.optString("name"), o.optLong("size"), o.optLong("modTime"), o.optBoolean("isDir"), o.optString("path"))
+    }
+} catch (_: Exception) {
+    emptyList()
+}
+
+internal fun LinNasProClient.vaultRawUrl(vt: String, name: String, download: Boolean = false): String =
+    url("/api/vault/raw", buildMap {
+        put("vt", vt); put("name", name)
+        if (download) put("dl", "1")
+    }, withToken = true)
+
+/** 保险箱内图片/视频缩略图地址(与普通缩略图共用缓存,但需 vt 会话)。 */
+
+/** 保险箱内图片/视频缩略图地址(与普通缩略图共用缓存,但需 vt 会话)。 */
+internal fun LinNasProClient.vaultThumbUrl(vt: String, path: String, width: Int = 240): String =
+    url("/api/vault/thumb", mapOf("vt" to vt, "path" to path, "w" to width.toString()), withToken = true)
+
+/**
+ * 保险箱下载:直接流式写到目标文件并回报进度。
+ * 不走系统 DownloadManager / 传输页,避免保险箱记录出现在普通下载列表里。
+ */
+
+/**
+ * 保险箱下载:直接流式写到目标文件并回报进度。
+ * 不走系统 DownloadManager / 传输页,避免保险箱记录出现在普通下载列表里。
+ */
+internal fun LinNasProClient.vaultDownload(
+    vt: String,
+    path: String,
+    dest: java.io.File,
+    onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
+) {
+    val req = Request.Builder()
+        .url(url("/api/vault/raw", buildMap { put("vt", vt); put("path", path); put("dl", "1") }, withToken = true))
+        .build()
+    http.newCall(req).execute().use { resp ->
+        if (!resp.isSuccessful) {
+            throw ApiException(parseErr(resp.body?.string() ?: "", resp.code))
+        }
+        val body = resp.body ?: throw ApiException("响应为空")
+        val total = body.contentLength()
+        dest.parentFile?.mkdirs()
+        body.byteStream().use { input ->
+            java.io.FileOutputStream(dest).use { out ->
+                val buf = ByteArray(64 * 1024)
+                var done = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                    done += n
+                    onProgress(done, total)
+                }
+            }
+        }
+    }
+}
+
+internal fun LinNasProClient.vaultUpload(
+    vt: String,
+    name: String,
+    streamFactory: () -> InputStream,
+    size: Long,
+    path: String = "",
+    onProgress: (Long) -> Unit = {},
+) {
+    val body = object : RequestBody() {
+        override fun contentType() = "application/octet-stream".toMediaType()
+        // size <= 0 表示大小未知:返回 -1 让 OkHttp 用 chunked 上传。
+        // 若这里声明 0 而实际有数据,OkHttp 会因写入字节数不符而中止,
+        // 服务端只收到半成品并清理,表现为「上传后文件不存在」。
+        override fun contentLength() = if (size > 0) size else -1L
+        override fun writeTo(sink: okio.BufferedSink) {
+            streamFactory().use { input ->
+                val buf = ByteArray(64 * 1024)
+                var sent = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    sink.write(buf, 0, n)
+                    sent += n
+                    onProgress(sent)
+                }
+            }
+        }
+    }
+    val q = if (path.isBlank()) mapOf("vt" to vt, "name" to name) else mapOf("vt" to vt, "name" to name, "path" to path)
+    val req = Request.Builder()
+        .url(url("/api/vault/upload", q, withToken = true))
+        .post(body).build()
+    http.newCall(req).execute().use { resp ->
+        val text = resp.body?.string() ?: ""
+        if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code))
+    }
+}
+
+internal fun LinNasProClient.vaultDelete(vt: String, names: List<String>) {
+    post("/api/vault/delete", JSONObject().put("names", JSONArray(names)).toString(), mapOf("vt" to vt))
+}
+
+/** 保险箱导入:把存储库里的文件/文件夹移入保险箱(dest 为保险箱内相对目录,""=根),返回 {ok,count,errors}。 */
+
+/** 保险箱导入:把存储库里的文件/文件夹移入保险箱(dest 为保险箱内相对目录,""=根),返回 {ok,count,errors}。 */
+internal fun LinNasProClient.vaultImport(vt: String, vpaths: List<String>, dest: String = ""): JSONObject =
+    JSONObject(post("/api/vault/import",
+        JSONObject().put("vpaths", JSONArray(vpaths)).put("dest", dest).toString(),
+        mapOf("vt" to vt)))
+
+/** 保险箱导出:移出到存储库目录(dest 为虚拟路径)。 */
+
+/** 保险箱导出:移出到存储库目录(dest 为虚拟路径)。 */
+internal fun LinNasProClient.vaultExport(vt: String, names: List<String>, dest: String) {
+    post("/api/vault/export",
+        JSONObject().put("names", JSONArray(names)).put("dest", dest).toString(),
+        mapOf("vt" to vt))
+}
+
+/** 异步导入:服务端先快速搬入,再后台加密;返回 {taskId,count}。 */
+
+/** 异步导入:服务端先快速搬入,再后台加密;返回 {taskId,count}。 */
+internal fun LinNasProClient.vaultImportAsync(vt: String, vpaths: List<String>, dest: String = ""): JSONObject =
+    JSONObject(post("/api/vault/import",
+        JSONObject().put("vpaths", JSONArray(vpaths)).put("dest", dest).put("async", true).toString(),
+        mapOf("vt" to vt)))
+
+/** 异步导出:后台解密搬运并持久化进度;返回 {taskId,count}。 */
+
+/** 异步导出:后台解密搬运并持久化进度;返回 {taskId,count}。 */
+internal fun LinNasProClient.vaultExportAsync(vt: String, paths: List<String>, dest: String): JSONObject =
+    JSONObject(post("/api/vault/export",
+        JSONObject().put("paths", JSONArray(paths)).put("dest", dest).put("async", true).toString(),
+        mapOf("vt" to vt)))
+
+/** 查询单个保险箱后台任务进度。 */
+
+/** 查询单个保险箱后台任务进度。 */
+internal fun LinNasProClient.vaultTask(vt: String, id: String): JSONObject =
+    JSONObject(get("/api/vault/task", mapOf("vt" to vt, "id" to id)))
+
+/** 查询保险箱所有后台任务(重启/中断后可继续显示)。 */
+
+/** 查询保险箱所有后台任务(重启/中断后可继续显示)。 */
+internal fun LinNasProClient.vaultTasks(vt: String): JSONObject =
+    JSONObject(get("/api/vault/tasks", mapOf("vt" to vt)))
+
+/** POST /api/vault/rename {path,newName} → 重命名保险箱内的文件/文件夹。 */
+
+/** POST /api/vault/rename {path,newName} → 重命名保险箱内的文件/文件夹。 */
+internal fun LinNasProClient.vaultRename(vt: String, path: String, newName: String) {
+    post("/api/vault/rename",
+        JSONObject().put("path", path).put("newName", newName).toString(),
+        mapOf("vt" to vt))
+}
+
+/** POST /api/vault/move {paths,dest} → {ok,count,errors}(dest 为保险箱内相对目录,""=根)。 */
+
+/** POST /api/vault/move {paths,dest} → {ok,count,errors}(dest 为保险箱内相对目录,""=根)。 */
+internal fun LinNasProClient.vaultMove(vt: String, paths: List<String>, dest: String): JSONObject =
+    JSONObject(post("/api/vault/move",
+        JSONObject().put("paths", JSONArray(paths)).put("dest", dest).toString(),
+        mapOf("vt" to vt)))
+
+/** POST /api/vault/copy {paths,dest} → {ok,count,errors}。 */
+
+/** POST /api/vault/copy {paths,dest} → {ok,count,errors}。 */
+internal fun LinNasProClient.vaultCopy(vt: String, paths: List<String>, dest: String): JSONObject =
+    JSONObject(post("/api/vault/copy",
+        JSONObject().put("paths", JSONArray(paths)).put("dest", dest).toString(),
+        mapOf("vt" to vt)))
+
+/** POST /api/vault/info {path} → 单个条目详情(name/path/size/modTime/isDir/encrypted/kind/fileCount)。 */
+
+/** POST /api/vault/info {path} → 单个条目详情(name/path/size/modTime/isDir/encrypted/kind/fileCount)。 */
+internal fun LinNasProClient.vaultInfo(vt: String, path: String): JSONObject =
+    JSONObject(post("/api/vault/info",
+        JSONObject().put("path", path).toString(),
+        mapOf("vt" to vt)))
+
+/**
+ * 保险箱打包下载:服务端边解密边打包成 zip,直接流式写到目标文件并回报进度。
+ * URL 构造与 [vaultRawUrl] 一致(走 [url] 统一追加 vt 与登录 token 查询参数)。
+ */
+
+/**
+ * 保险箱打包下载:服务端边解密边打包成 zip,直接流式写到目标文件并回报进度。
+ * URL 构造与 [vaultRawUrl] 一致(走 [url] 统一追加 vt 与登录 token 查询参数)。
+ */
+internal fun LinNasProClient.vaultZip(
+    vt: String,
+    paths: List<String>,
+    name: String,
+    dest: java.io.File,
+    onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
+) {
+    val req = Request.Builder()
+        .url(url("/api/vault/zip", buildMap {
+            put("vt", vt)
+            put("paths", paths.joinToString(","))
+            if (name.isNotBlank()) put("name", name)
+        }, withToken = true))
+        .build()
+    http.newCall(req).execute().use { resp ->
+        if (!resp.isSuccessful) {
+            throw ApiException(parseErr(resp.body?.string() ?: "", resp.code))
+        }
+        val body = resp.body ?: throw ApiException("响应为空")
+        val total = body.contentLength()
+        dest.parentFile?.mkdirs()
+        body.byteStream().use { input ->
+            java.io.FileOutputStream(dest).use { out ->
+                val buf = ByteArray(64 * 1024)
+                var done = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                    done += n
+                    onProgress(done, total)
+                }
+            }
+        }
+    }
+}
+
+// 历史明文文件的加密已改为服务端自动完成(导入后 / 解锁后后台扫描),
+// 客户端不再提供「加密现有文件」入口。
+
+// ---- 服务器文件系统目录(添加存储库用) ----
+
+/** POST /api/vault/password {oldPassword,newPassword} → 修改保险箱密码(成功后所有保险箱会话失效)。 */
+internal fun LinNasProClient.vaultChangePassword(oldPassword: String, newPassword: String) {
+    post("/api/vault/" + "pass" + "word",
+        JSONObject().put("oldPassword", oldPassword).put("newPassword", newPassword).toString())
+}
+
+/** POST /api/vault/mkdir {path} → 在保险箱内新建文件夹(path 相对根)。 */
+
+/** POST /api/vault/mkdir {path} → 在保险箱内新建文件夹(path 相对根)。 */
+internal fun LinNasProClient.vaultMkdir(vt: String, path: String) {
+    post("/api/vault/mkdir", JSONObject().put("path", path).toString(), mapOf("vt" to vt))
+}
+
+// ---- 存储库编辑 / 删除 ----
+
+/** POST /api/libs/update {id,name,path,readOnly,enabled} → 更新存储库。 */

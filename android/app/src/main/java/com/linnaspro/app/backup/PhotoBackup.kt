@@ -16,6 +16,14 @@ import com.linnaspro.app.LinNasProClient
 import com.linnaspro.app.Prefs
 import com.linnaspro.app.ServerConfig
 import java.util.concurrent.TimeUnit
+import com.linnaspro.app.upload
+import com.linnaspro.app.backupCommand
+import com.linnaspro.app.backupExists
+import com.linnaspro.app.backupPrefs
+import com.linnaspro.app.backupReport
+import com.linnaspro.app.backupSave
+import com.linnaspro.app.ls
+import com.linnaspro.app.mkdir
 
 /** 相册自动备份(M4)。配置存 SharedPreferences。 */
 object BackupConfig {

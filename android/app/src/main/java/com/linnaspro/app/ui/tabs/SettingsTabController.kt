@@ -25,6 +25,7 @@ import com.linnaspro.app.DevicesActivity
 import com.linnaspro.app.Discovery
 import com.linnaspro.app.LibraryAdminActivity
 import com.linnaspro.app.LinNasProClient
+import com.linnaspro.app.BackupDevice
 import com.linnaspro.app.MaintenanceActivity
 import com.linnaspro.app.backup.BackupCommandScheduler
 import com.linnaspro.app.backup.PhotoBackupScheduler
@@ -60,6 +61,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.linnaspro.app.ScreenUi
 import com.linnaspro.app.upload.UploadService
+import com.linnaspro.app.backupDevices
+import com.linnaspro.app.backupPrefs
+import com.linnaspro.app.backupReport
+import com.linnaspro.app.backupSave
+import com.linnaspro.app.changeMyPassword
+import com.linnaspro.app.fsDirs
+import com.linnaspro.app.logout
+import com.linnaspro.app.settingsInfo
+import com.linnaspro.app.updateToken
 
 /**
  * Phase A3b:设置 Tab 的视图绑定、渲染与交互。
@@ -647,7 +657,7 @@ class SettingsTabController(
     private fun renderBackupRecords(
         c: android.content.Context,
         names: List<String>,
-        devices: List<LinNasProClient.BackupDevice>,
+        devices: List<BackupDevice>,
     ) {
         if (names.isEmpty() && devices.isEmpty()) {
             host.toast("还没有已备份记录")

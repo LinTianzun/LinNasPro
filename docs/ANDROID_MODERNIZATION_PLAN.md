@@ -170,6 +170,13 @@
 > 内含快进步长 / 手势灵敏度 / 字幕字号三组,持久化 `player_seek_step`、`player_gesture_sens`、`player_subtitle_scale`,横屏 −N/+N 与手势系数联动。
 > 竖屏 `PlayerSettingsSheet` 与横屏 `LandContent.Settings` 共用 `PlayerSettingsSections`,不产生双源。测试 202 例 0 失败。
 
+### C①/C② 网络客户端工程化(2026-12-02,1.8.76)
+
+- `LinNasClient.kt` 2024 行 → 10 个文件:`LinNasClient.kt`(265 行:包级注释 + `LinNasProClient` 核心字段 `P_SETTINGS` / `uaInterceptor` / `http` / `effectiveToken` / `url` / `withSession` / `get` / `post` / `del` / `apiFailure` / `parseErr` / 内嵌 `BackupCommand`),`Prefs.kt`、`ApiTypes.kt`、`HttpCore.kt`、`ClientFiles.kt`(文件/媒体库/回收站/分享)、`ClientMedia.kt`(媒体/检索/合集)、`ClientAdmin.kt`(系统管理/运维/设备/备份)、`ClientVault.kt`、`ClientSpace.kt`、`ClientUpload.kt`。
+- 拆分方式:`LinNasProClient` 的成员方法改为**同包扩展函数**(`internal fun LinNasProClient.xxx(...)`),跨包调用点只补 `import com.linnaspro.app.xxx`;必要的私有助手(`url`/`get`/`post`/`del`/`parseErr`/`apiFailure`/`effectiveToken`/`absBase`/`http`/`P_SETTINGS`/`toListEntry`/`parseCollection`)放宽为 `internal`。
+- `BackupDevice` / `BackupPrefs` 两个内嵌 data class 提升为顶层类;`SettingsTabController` 引用点同步。
+- 验证:`:app:compileDebugKotlin` + `:app:testDebugUnitTest` **247 例 0 失败**;行为零改动。
+
 ## 3. 跨端事项（不在原 Track 2 内，建议搭车）
 
 - **C1 跨端契约**（见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) 的 C1）：续播阈值（`playerKit.ts` / `PlaybackProgressPolicy.kt`）、分块上传（`uploader.ts` / `UploadService.kt`）在两端各写一遍，重构时收敛为共享测试向量。

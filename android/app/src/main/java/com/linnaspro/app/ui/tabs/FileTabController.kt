@@ -53,6 +53,27 @@ import com.linnaspro.app.FileKinds
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.linnaspro.app.vaultImportAsync
+import com.linnaspro.app.vaultList
+import com.linnaspro.app.vaultTask
+import com.linnaspro.app.vaultUnlock
+import com.linnaspro.app.archiveExtract
+import com.linnaspro.app.archiveExtractStatus
+import com.linnaspro.app.copy
+import com.linnaspro.app.delete
+import com.linnaspro.app.info
+import com.linnaspro.app.ls
+import com.linnaspro.app.mediaHide
+import com.linnaspro.app.mkdir
+import com.linnaspro.app.move
+import com.linnaspro.app.playbackRecent
+import com.linnaspro.app.rawUrl
+import com.linnaspro.app.rename
+import com.linnaspro.app.search
+import com.linnaspro.app.searchContent
+import com.linnaspro.app.streamUrl
+import com.linnaspro.app.thumbUrl
+import com.linnaspro.app.zipUrl
 
 /**
  * Phase A3b:文件 Tab 的视图绑定、数据加载与全部交互。

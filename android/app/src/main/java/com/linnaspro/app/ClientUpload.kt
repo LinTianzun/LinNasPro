@@ -1,0 +1,128 @@
+package com.linnaspro.app
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+
+// ---------- 上传:C② 从 LinNasClient.kt 拆出 ----------
+
+/**
+ * 分块上传失败分流:服务端任务中心请求暂停时返回 409 + code=upload_paused,
+ * 这里转成 LinNasProClient.UploadInterrupted(cancelled=false) 让 worker 优雅停止(保留 .part 进度、
+ * 不计失败、不重试),等 resume 后从 offset 续传。非暂停错误返回 null,由调用方按原逻辑抛 ApiException。
+ */
+internal fun uploadPauseSignal(body: String, code: Int): LinNasProClient.UploadInterrupted? {
+    if (code != 409) return null
+    val tag = try { JSONObject(body).optString("code") } catch (_: Exception) { "" }
+    return if (tag == "upload_paused") LinNasProClient.UploadInterrupted(cancelled = false) else null
+}
+
+/** 丢弃未完成的上传会话(取消上传时调用)。 */
+internal fun LinNasProClient.abortUpload(uploadId: String) {
+    post("/api/upload/abort", JSONObject().put("uploadId", uploadId).toString())
+}
+
+/** 从本地文件上传。 */
+
+/** 从本地文件上传。 */
+internal fun LinNasProClient.upload(
+    source: java.io.File,
+    vpathDir: String,
+    onProgress: (Long) -> Unit = {},
+    control: LinNasProClient.UploadControl? = null,
+): String = upload(source.length(), vpathDir, source.name, { java.io.FileInputStream(source) }, onProgress, control)
+
+/** 从任意输入流上传(ContentResolver 等)。 */
+
+/** 从任意输入流上传(ContentResolver 等)。 */
+internal fun LinNasProClient.upload(
+    streamFactory: () -> InputStream,
+    size: Long,
+    name: String,
+    vpathDir: String,
+    onProgress: (Long) -> Unit = {},
+    control: LinNasProClient.UploadControl? = null,
+    /** 每次分片前重新读取的限速(字节/秒);返回 0 表示不限速。 */
+    rateLimit: (() -> Long)? = null,
+): String = upload(size, vpathDir, name, streamFactory, onProgress, control, rateLimit)
+
+internal fun LinNasProClient.upload(
+    size: Long,
+    vpathDir: String,
+    name: String,
+    openStream: () -> InputStream,
+    onProgress: (Long) -> Unit,
+    control: LinNasProClient.UploadControl? = null,
+    rateLimit: (() -> Long)? = null,
+): String {
+    val init = JSONObject(
+        post("/api/upload/init",
+            JSONObject().put("vpath", vpathDir).put("name", name).put("size", size).toString())
+    )
+    val uploadId = init.getString("uploadId")
+    control?.uploadId = uploadId
+    var sent = init.getLong("received")
+    val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: (16L * 1024 * 1024)
+    // 整个上传复用一块缓冲,避免每个分片都分配 ByteArray(大文件会频繁触发 GC)。
+    val buffer = ByteArray(minOf(chunkSize, size).toInt().coerceAtLeast(1))
+
+    openStream().use { input ->
+        // 续传:跳过已上传字节
+        var skipped = 0L
+        while (skipped < sent) {
+            val n = input.skip(sent - skipped)
+            if (n <= 0) break
+            skipped += n
+        }
+        while (sent < size) {
+            if (control != null && (control.paused || control.cancelled)) {
+                throw LinNasProClient.UploadInterrupted(control.cancelled)
+            }
+            // 每片重新读取限速:设置页调整后,正在进行的上传也会立即按新速率发送。
+            val rate = rateLimit?.invoke() ?: 0L
+            // 限速时把 16MB 分片再切成小片发送,避免「一次性 burst 16MB 再长时间等待」。
+            val piece = if (rate > 0) {
+                minOf(chunkSize, maxOf(16L * 1024, minOf(256L * 1024, rate / 10)))
+            } else chunkSize
+            val chunkLen = minOf(piece, size - sent).toInt()
+            val pacedFrom = sent
+            val pacedAt = System.currentTimeMillis()
+            var off = 0
+            while (off < chunkLen) {
+                val n = input.read(buffer, off, chunkLen - off)
+                if (n <= 0) throw IOException("读取文件提前结束")
+                off += n
+            }
+            val body: RequestBody = buffer.toRequestBody("application/octet-stream".toMediaType(), 0, chunkLen)
+            val req = Request.Builder()
+                .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString()), withToken = true))
+                .post(body).build()
+            http.newCall(req).execute().use { resp ->
+                val text = resp.body?.string() ?: ""
+                if (!resp.isSuccessful) {
+                    // 任务中心远程暂停:优雅停止(非失败),等 resume 续传。
+                    throw uploadPauseSignal(text, resp.code) ?: ApiException(parseErr(text, resp.code))
+                }
+                sent = JSONObject(text).getLong("received")
+                onProgress(sent)
+            }
+            if (rate > 0) {
+                val expectMs = (sent - pacedFrom) * 1000 / rate
+                val elapsed = System.currentTimeMillis() - pacedAt
+                if (expectMs > elapsed) Thread.sleep(expectMs - elapsed)
+            }
+        }
+    }
+    if (control != null && control.cancelled) throw LinNasProClient.UploadInterrupted(true)
+    val done = JSONObject(
+        post("/api/upload/complete", JSONObject().put("uploadId", uploadId).toString())
+    )
+    return done.optString("vpath")
+}
+
+// ---- 对话空间:单账号收件箱 ----

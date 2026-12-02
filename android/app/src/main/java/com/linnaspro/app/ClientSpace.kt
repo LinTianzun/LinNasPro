@@ -1,0 +1,282 @@
+package com.linnaspro.app
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+
+// ---------- 对话空间(Space)API:C② 从 LinNasClient.kt 拆出 ----------
+
+internal fun JSONObject.toSpaceAttachment(): SpaceAttachment = SpaceAttachment(
+    id = optString("id"),
+    name = optString("name"),
+    size = optLong("size"),
+    mime = optString("mime"),
+    created = optLong("created"),
+    url = optString("url"),
+)
+
+internal fun JSONObject.toSpaceMessage(): SpaceMessage {
+    val arr = optJSONArray("attachments") ?: JSONArray()
+    return SpaceMessage(
+        seq = optLong("seq"),
+        kind = optString("kind", "text"),
+        text = optString("text"),
+        sender = optString("sender"),
+        clientId = optString("clientId"),
+        deviceId = optString("deviceId"),
+        deviceName = optString("deviceName"),
+        platform = optString("platform"),
+        created = optLong("created"),
+        attachments = (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.toSpaceAttachment()
+        },
+        replyTo = optLong("replyTo"),
+        replySender = optString("replySender"),
+        replyText = optString("replyText"),
+    )
+}
+
+/** 按游标拉取消息:after 增量补齐,before 向前翻历史,都为 0 取最近一页;q 非空时按正文/附件名搜索。 */
+
+/** 按游标拉取消息:after 增量补齐,before 向前翻历史,都为 0 取最近一页;q 非空时按正文/附件名搜索。 */
+internal fun LinNasProClient.spaceMessages(after: Long = 0, before: Long = 0, limit: Int = 50, q: String = ""): SpaceListResp {
+    val query = mutableMapOf("limit" to limit.toString())
+    if (after > 0) query["after"] = after.toString()
+    if (before > 0) query["before"] = before.toString()
+    val keyword = q.trim()
+    if (keyword.isNotEmpty()) query["q"] = keyword
+    val o = JSONObject(get("/api/space/messages", query))
+    val arr = o.optJSONArray("messages") ?: JSONArray()
+    val msgs = (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.toSpaceMessage() }
+    return SpaceListResp(
+        messages = msgs,
+        latest = o.optLong("latest"),
+        query = o.optString("query"),
+        total = o.optLong("total"),
+    )
+}
+
+/** 发送文字和/或附件;clientId 用于离线重试幂等,replyTo > 0 表示引用回复。 */
+
+/** 发送文字和/或附件;clientId 用于离线重试幂等,replyTo > 0 表示引用回复。 */
+internal fun LinNasProClient.spaceSend(
+    text: String,
+    attachments: List<String> = emptyList(),
+    clientId: String = "",
+    replyTo: Long = 0,
+): SpaceMessage {
+    val body = JSONObject().put("text", text)
+    if (clientId.isNotBlank()) body.put("clientId", clientId)
+    if (attachments.isNotEmpty()) body.put("attachments", JSONArray(attachments))
+    if (replyTo > 0) body.put("replyTo", replyTo)
+    return JSONObject(post("/api/space/messages", body.toString())).toSpaceMessage()
+}
+
+internal fun LinNasProClient.spaceDelete(seq: Long) {
+    post("/api/space/messages/delete", JSONObject().put("seq", seq).toString())
+}
+
+/**
+ * 把存储库里的文件作为链接分享到对话空间。
+ * 服务端会校验路径、保险箱/回收站与单文件上限,失败时返回可读错误信息。
+ */
+
+/**
+ * 订阅对话空间 SSE(/api/space/events?after=):后台线程按行解析 event:/data:,
+ * 把 message / delete / catchup 与 seq 交给 [onEvent]。回调在后台线程,UI 侧自行切主线程。
+ * 流结束或异常时回调 [onClosed];主动 [SpaceEventStream.close] 不触发回调。
+ */
+internal fun LinNasProClient.spaceSubscribe(
+    after: Long,
+    onEvent: (type: String, seq: Long) -> Unit,
+    onClosed: (Exception?) -> Unit = {},
+): SpaceEventStream {
+    val req = Request.Builder()
+        .url(url("/api/space/events", mapOf("after" to after.coerceAtLeast(0).toString())))
+        .header("Accept", "text/event-stream")
+        .withSession()
+        .build()
+    val call = http.newCall(req)
+    val stream = SpaceEventStream { call.cancel() }
+    Thread({
+        var error: Exception? = null
+        try {
+            call.execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw ApiException(parseErr(resp.body?.string().orEmpty(), resp.code))
+                }
+                val source = resp.body?.source() ?: throw IOException("连接已关闭")
+                var event = ""
+                val data = StringBuilder()
+                while (!stream.isClosed) {
+                    val line = source.readUtf8Line() ?: break
+                    when {
+                        line.isEmpty() -> {
+                            if (data.isNotEmpty()) {
+                                parseSpaceSseEvent(event, data.toString())?.let { (type, seq) ->
+                                    onEvent(type, seq)
+                                }
+                            }
+                            event = ""
+                            data.setLength(0)
+                        }
+                        line.startsWith("event:") -> event = line.substring(6).trim()
+                        line.startsWith("data:") -> {
+                            if (data.isNotEmpty()) data.append('\n')
+                            data.append(line.substring(5).trim())
+                        }
+                        // ": ping" 心跳与 "retry:" 行忽略
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            error = e
+        }
+        if (!stream.isClosed) onClosed(error)
+    }, "space-sse").apply {
+        isDaemon = true
+        start()
+    }
+    return stream
+}
+
+/** 解析单条 SSE 事件;只认 message / delete / catchup,seq 非法时返回 null。 */
+
+/** 解析单条 SSE 事件;只认 message / delete / catchup,seq 非法时返回 null。 */
+internal fun parseSpaceSseEvent(event: String, data: String): Pair<String, Long>? {
+    val fallback = event.ifBlank { "message" }
+    if (fallback != "message" && fallback != "delete" && fallback != "catchup") return null
+    return try {
+        val o = JSONObject(data)
+        val seq = o.optLong("seq")
+        if (seq <= 0) null else o.optString("type").ifBlank { fallback } to seq
+    } catch (_: Exception) {
+        null
+    }
+}
+
+internal fun JSONObject.toSpaceStatus(): SpaceStatus = SpaceStatus(
+    latest = optLong("latest"),
+    readSeq = optLong("readSeq"),
+    unread = optLong("unread"),
+    messageCount = optLong("messageCount"),
+    attachmentBytes = optLong("attachmentBytes"),
+    quotaBytes = optLong("quotaBytes"),
+    maxFileBytes = optLong("maxFileBytes"),
+    retentionDays = optInt("retentionDays"),
+)
+
+internal fun LinNasProClient.spaceStatus(): SpaceStatus = JSONObject(get("/api/space/status")).toSpaceStatus()
+
+internal fun LinNasProClient.spaceMarkRead(seq: Long): SpaceStatus = JSONObject(
+    post("/api/space/read", JSONObject().put("seq", seq).toString()),
+).toSpaceStatus()
+
+internal fun LinNasProClient.spaceCleanup(all: Boolean = true): SpaceCleanupResp {
+    val o = JSONObject(post("/api/space/cleanup", JSONObject().put("all", all).toString()))
+    return SpaceCleanupResp(
+        deletedMessages = o.optLong("deletedMessages"),
+        deletedAttachments = o.optLong("deletedAttachments"),
+        freedBytes = o.optLong("freedBytes"),
+        status = o.optJSONObject("status")?.toSpaceStatus()
+            ?: throw ApiException("清理完成但未返回空间状态"),
+    )
+}
+
+/** 附件直链(含 ?token=),可直接交给 Coil / DownloadManager。 */
+
+/** 附件直链(含 ?token=),可直接交给 Coil / DownloadManager。 */
+internal fun LinNasProClient.spaceAttachmentUrl(id: String, download: Boolean = false): String =
+    url("/api/space/attachment", buildMap {
+        put("id", id)
+        if (download) put("dl", "1")
+    }, withToken = true)
+
+/** 把附件显式保存到普通存储库目录,返回实际文件名。 */
+
+/** 把附件显式保存到普通存储库目录,返回实际文件名。 */
+internal fun LinNasProClient.spaceSaveAttachment(id: String, vpath: String): String {
+    val o = JSONObject(
+        post("/api/space/attachments/save",
+            JSONObject().put("id", id).put("vpath", vpath).toString()),
+    )
+    return o.optString("name")
+}
+
+/**
+ * 上传对话附件:init 走 /api/space/upload/init,分块与完成复用通用上传协议,
+ * 完成后返回附件元数据(而不是普通上传的 vpath)。
+ */
+
+/**
+ * 上传对话附件:init 走 /api/space/upload/init,分块与完成复用通用上传协议,
+ * 完成后返回附件元数据(而不是普通上传的 vpath)。
+ */
+internal fun LinNasProClient.spaceUpload(
+    streamFactory: () -> InputStream,
+    size: Long,
+    name: String,
+    mime: String,
+    onProgress: (Long) -> Unit = {},
+    control: LinNasProClient.UploadControl? = null,
+): SpaceAttachment {
+    val init = JSONObject(
+        post("/api/space/upload/init",
+            JSONObject().put("name", name).put("size", size).put("mime", mime).toString()),
+    )
+    val uploadId = init.getString("uploadId")
+    control?.uploadId = uploadId
+    var sent = init.getLong("received")
+    val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: (16L * 1024 * 1024)
+    val buffer = ByteArray(minOf(chunkSize, size).toInt().coerceAtLeast(1))
+
+    streamFactory().use { input ->
+        var skipped = 0L
+        while (skipped < sent) {
+            val n = input.skip(sent - skipped)
+            if (n <= 0) break
+            skipped += n
+        }
+        while (sent < size) {
+            if (control != null && (control.paused || control.cancelled)) {
+                throw LinNasProClient.UploadInterrupted(control.cancelled)
+            }
+            val chunkLen = minOf(chunkSize, size - sent).toInt()
+            var off = 0
+            while (off < chunkLen) {
+                val n = input.read(buffer, off, chunkLen - off)
+                if (n <= 0) throw IOException("读取文件提前结束")
+                off += n
+            }
+            val body: RequestBody = buffer.toRequestBody("application/octet-stream".toMediaType(), 0, chunkLen)
+            val req = Request.Builder()
+                .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString()), withToken = true))
+                .post(body).build()
+            http.newCall(req).execute().use { resp ->
+                val text = resp.body?.string() ?: ""
+                if (!resp.isSuccessful) {
+                    // 任务中心远程暂停:优雅停止(非失败),等 resume 续传。
+                    throw uploadPauseSignal(text, resp.code) ?: ApiException(parseErr(text, resp.code))
+                }
+                sent = JSONObject(text).getLong("received")
+                onProgress(sent)
+            }
+        }
+    }
+    if (control != null && control.cancelled) throw LinNasProClient.UploadInterrupted(true)
+    val done = JSONObject(
+        post("/api/upload/complete", JSONObject().put("uploadId", uploadId).toString())
+    )
+    return done.optJSONObject("attachment")?.toSpaceAttachment()
+        ?: throw ApiException("上传完成但未返回附件信息")
+}
+
+// ---- v1.7.0:打包下载 / 会话 / 用户 / 维护 / 索引 / 网络唤醒 ----
+
+/** 文件夹/文件打包成 zip 的下载地址(/api/zip?vpaths=a,b&name=x.zip)。 */

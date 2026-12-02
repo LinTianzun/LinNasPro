@@ -24,6 +24,8 @@ import com.linnaspro.app.ServerConfig
 import com.linnaspro.app.SpaceActivity
 import com.linnaspro.app.SpaceMessage
 import java.util.concurrent.TimeUnit
+import com.linnaspro.app.spaceMessages
+import com.linnaspro.app.spaceStatus
 
 /**
  * 对话空间后台通知配置(默认开启)。

@@ -13,6 +13,8 @@ import androidx.core.app.NotificationCompat
 import com.linnaspro.app.LinNasProClient
 import com.linnaspro.app.Prefs
 import kotlinx.coroutines.*
+import com.linnaspro.app.abortUpload
+import com.linnaspro.app.upload
 
 /**
  * 前台服务:上传队列,支持单任务暂停 / 继续 / 取消 / 重试。

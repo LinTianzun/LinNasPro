@@ -1,0 +1,29 @@
+package com.linnaspro.app
+
+import java.io.IOException
+
+// ---------- API 客户端 ----------
+
+open class ApiException(message: String) : IOException(message)
+
+/** 403 password_change_required:当前账号仍使用默认密码,必须先改密。 */
+class PasswordChangeRequiredException(message: String) : ApiException(message)
+
+/** 登录被锁定(服务端 v1.7.0 防爆破:429 + Retry-After)。 */
+class LockoutException(val retryAfterSec: Int) :
+    ApiException("尝试次数过多,请在 $retryAfterSec 秒后重试")
+
+data class PlaybackPos(val positionMs: Long, val durationMs: Long)
+
+/** 对话空间 SSE 订阅句柄:close 后后台读线程随 Call 取消退出。 */
+class SpaceEventStream internal constructor(private val cancel: () -> Unit) {
+    @Volatile
+    var isClosed: Boolean = false
+        private set
+
+    fun close() {
+        if (isClosed) return
+        isClosed = true
+        runCatching { cancel() }
+    }
+}
