@@ -7,7 +7,21 @@ import { overview, type OverviewResp } from '@/api/modules/storage'
 
 type LibInfo = OverviewResp['libs'][number]
 
-const props = defineProps<{ active: string }>()
+export interface RailCounts {
+  all: number
+  libs: Record<string, number>
+  types: Record<string, number>
+  favorites: number
+  collections: number
+  shares: number
+  trash: number
+}
+
+const props = withDefaults(
+  defineProps<{ active: string; counts?: RailCounts }>(),
+  { counts: () => ({ all: 0, libs: {}, types: {}, favorites: 0, collections: 0, shares: 0, trash: 0 }) },
+)
+const c = computed(() => props.counts)
 const emit = defineEmits<{ (e: 'select', key: string): void }>()
 
 const libs = ref<LibInfo[]>([])
@@ -30,10 +44,10 @@ onMounted(async () => {
 })
 
 const enabledLibs = computed(() => libs.value)
-const kindCounts = computed<Record<string, number>>(() => {
-  const m: Record<string, number> = {}
-  return m
-})
+function fmtCount(n: number | undefined): string {
+  if (!n || n <= 0) return ''
+  return n > 9999 ? `${Math.round(n / 1000)}k` : String(n)
+}
 
 function tb(mb: number): string {
   if (!mb || mb <= 0) return '—'
@@ -55,6 +69,7 @@ function pick(key: string) {
       <button class="rail__item" :class="{ 'rail__item--on': isOn('all') }" type="button" @click="pick('all')">
         <LnIcon name="drive" :size="15" />
         <span class="rail__nm">全部文件</span>
+        <span v-if="fmtCount(c.all)" class="rail__count">{{ fmtCount(c.all) }}</span>
       </button>
       <button
         v-for="l in enabledLibs"
@@ -62,7 +77,7 @@ function pick(key: string) {
         class="rail__item rail__item--lib"
         :class="{ 'rail__item--on': isOn(`lib:${l.id}`) }"
         type="button"
-        :title="`${l.name} · ${l.path}`"
+        :title="`${l.name} · ${l.path} · ${tb(l.totalMB - (l.freeMB || 0))}/${tb(l.totalMB)}`"
         @click="pick(`lib:${l.id}`)"
       >
         <span class="rail__letter" :class="{ 'rail__letter--off': l.offline }">{{ (l.name || '?').slice(0, 1) }}</span>
@@ -71,7 +86,7 @@ function pick(key: string) {
           <small v-if="l.offline">离线</small>
           <small v-else-if="l.readOnly">只读</small>
         </span>
-        <span class="rail__meta">{{ tb(l.totalMB - (l.freeMB || 0)) }}/{{ tb(l.totalMB) }}</span>
+        <span v-if="fmtCount(c.libs[l.id])" class="rail__count">{{ fmtCount(c.libs[l.id]) }}</span>
       </button>
       <p v-if="!enabledLibs.length" class="rail__hint">还没有启用存储库</p>
     </div>
@@ -84,11 +99,11 @@ function pick(key: string) {
         class="rail__item rail__item--sub"
         :class="{ 'rail__item--on': isOn(`type:${k.key}`) }"
         type="button"
-        :title="'跨库类型视图（P2 接入）'"
+        :title="`跨全部存储库的${k.label}（排除媒体库不可见）`"
         @click="pick(`type:${k.key}`)"
       >
         <span class="rail__nm">{{ k.label }}</span>
-        <span v-if="kindCounts[k.key]" class="rail__count">{{ kindCounts[k.key] }}</span>
+        <span v-if="fmtCount(c.types[k.key])" class="rail__count">{{ fmtCount(c.types[k.key]) }}</span>
       </button>
     </div>
 
@@ -97,15 +112,19 @@ function pick(key: string) {
     <div class="rail__sec">
       <button class="rail__item" :class="{ 'rail__item--on': isOn('favorites') }" type="button" @click="pick('favorites')">
         <LnIcon name="star" :size="15" /><span class="rail__nm">我的收藏</span>
+        <span v-if="fmtCount(c.favorites)" class="rail__count">{{ fmtCount(c.favorites) }}</span>
       </button>
       <button class="rail__item" :class="{ 'rail__item--on': isOn('collections') }" type="button" @click="pick('collections')">
         <LnIcon name="film" :size="15" /><span class="rail__nm">我的合集</span>
+        <span v-if="fmtCount(c.collections)" class="rail__count">{{ fmtCount(c.collections) }}</span>
       </button>
       <button class="rail__item" :class="{ 'rail__item--on': isOn('shares') }" type="button" @click="pick('shares')">
         <LnIcon name="link" :size="15" /><span class="rail__nm">文件分享</span>
+        <span v-if="fmtCount(c.shares)" class="rail__count">{{ fmtCount(c.shares) }}</span>
       </button>
       <button class="rail__item" :class="{ 'rail__item--on': isOn('trash') }" type="button" @click="pick('trash')">
         <LnIcon name="trash" :size="15" /><span class="rail__nm">回收站</span>
+        <span v-if="fmtCount(c.trash)" class="rail__count">{{ fmtCount(c.trash) }}</span>
       </button>
     </div>
   </aside>
@@ -168,13 +187,20 @@ function pick(key: string) {
   font-size: 10px;
   color: var(--l-text-dim);
 }
-.rail__meta {
-  flex: none;
-  font-size: 10.5px;
+.rail__count {
+  margin-left: auto;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--l-text-dim) 14%, transparent);
   color: var(--l-text-dim);
+  font-size: 10.5px;
+  line-height: 16px;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.rail__count {
+.rail__item--on .rail__count { background: color-mix(in srgb, var(--l-primary) 18%, transparent); color: var(--l-primary); }
+.rail__meta {
   flex: none;
   font-size: 10.5px;
   color: var(--l-text-dim);

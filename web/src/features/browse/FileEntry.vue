@@ -30,6 +30,12 @@ const emit = defineEmits<{
 const isMedia = computed(() => ['video', 'image'].includes(fileKind(props.entry.name)))
 const listThumbFailed = ref(false)
 const gridThumbFailed = ref(false)
+/** 卡片类型类名:用于缩略区按文件类型着色(图片/视频/音频/文档/压缩包/文件夹) */
+const cardKindClass = computed(() => {
+  if (props.entry.isDir) return 'feg--dir'
+  const k = fileKind(props.entry.name)
+  return k === 'image' ? 'feg--img' : k === 'video' ? 'feg--vid' : k === 'audio' ? 'feg--aud' : k === 'archive' ? 'feg--zip' : 'feg--doc'
+})
 /** 原版行为:列表模式 160 宽缩略图,网格 420 宽。 */
 const listThumb = computed(() => (props.mode === 'list' && isMedia.value && !listThumbFailed.value ? thumbUrl(props.vpath, 160) : ''))
 const thumb = computed(() => (props.mode === 'grid' && isMedia.value && !gridThumbFailed.value ? thumbUrl(props.vpath, 420) : ''))
@@ -84,7 +90,7 @@ function allowDrop(e: DragEvent) {
   <div
     v-else
     class="feg"
-    :class="{ 'feg--selected': selected, 'feg--cut': clipboardActive }"
+    :class="[cardKindClass, { 'feg--selected': selected, 'feg--cut': clipboardActive }]"
     draggable="true"
     @dragstart="onDragStart"
     @dragover="allowDrop"

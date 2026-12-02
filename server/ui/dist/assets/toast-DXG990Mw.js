@@ -1,1 +1,0 @@
-import{E as o}from"./index-B1Ris29O.js";let n=1;const m=o("toast",{state:()=>({items:[]}),actions:{push(t,s="info",i=3200){const e=n++;this.items.push({id:e,text:t,kind:s}),window.setTimeout(()=>this.remove(e),i)},remove(t){this.items=this.items.filter(s=>s.id!==t)}}});function r(t,s="info"){m().push(t,s)}export{r as t,m as u};

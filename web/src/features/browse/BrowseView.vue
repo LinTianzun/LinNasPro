@@ -20,6 +20,8 @@ import LibraryGrid from './LibraryGrid.vue'
 import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
+import { collectionsList } from '@/api/modules/collection'
+import { sharesList } from '@/api/modules/shares'
 import SelectionBar from './SelectionBar.vue'
 import FolderPickModal from './FolderPickModal.vue'
 import { useBrowseStore } from '@/stores/browse'
@@ -172,6 +174,36 @@ const typeItems = ref<KindHit[]>([])
 const typeTotal = ref(0)
 const typeLoading = ref(false)
 const typeRow = ref<KindHit | null>(null)
+// 左栏徽标计数(懒加载,失败不打扰)
+const counts = ref({
+  all: 0,
+  libs: {} as Record<string, number>,
+  types: {} as Record<string, number>,
+  favorites: 0,
+  collections: 0,
+  shares: 0,
+  trash: 0,
+})
+async function loadCounts() {
+  const libs: Record<string, number> = {}
+  let all = 0
+  for (const l of railLibs.value) {
+    libs[l.id] = l.files ?? 0
+    all += l.files ?? 0
+  }
+  const [types, favs, cols, shr, ov] = await Promise.all([
+    Promise.all(
+      ['doc', 'image', 'video', 'audio', 'archive'].map((k) =>
+        filesApi.filesByKind(k, { limit: 1 }).then((r) => [k, r.total] as [string, number]).catch(() => [k, 0] as [string, number]),
+      ),
+    ),
+    favoritesList().then((r) => r.length).catch(() => 0),
+    collectionsList().then((r) => (r.items ?? []).length).catch(() => 0),
+    sharesList().then((r) => r.length).catch(() => 0),
+    overview().then((r) => r.trash?.count ?? 0).catch(() => 0),
+  ])
+  counts.value = { all, libs, types: Object.fromEntries(types), favorites: favs, collections: cols, shares: shr, trash: ov }
+}
 const showDetail = computed(() => !!detailEntry.value || !!detailLib.value || !!typeRow.value)
 const scopeActive = computed(() => {
   if (typeKind.value) return `type:${typeKind.value}`
@@ -186,7 +218,10 @@ function typeLabel(kind: string): string {
 
 async function loadRailLibs() {
   try {
-    railLibs.value = (await overview()).libs ?? []
+    const o = await overview()
+    railLibs.value = o.libs ?? []
+    counts.value = { ...counts.value, trash: o.trash?.count ?? 0 }
+    void loadCounts()
   } catch {
     railLibs.value = []
   }
@@ -464,12 +499,6 @@ const headSub = computed(() => {
   const total = lib ? lib.totalMB * 1024 * 1024 : 0
   const p = store.path && store.path !== '/' ? store.path : '/'
   return `${p === '/' ? '根目录' : p} · ${store.viewEntries.length} 项 · 已用 ${fmtSize(used)} / ${fmtSize(total)}`
-})
-/** 内容区底部统计 */
-const footText = computed(() => {
-  const list = store.viewEntries
-  const bytes = list.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0)
-  return `${list.length} 项 · ${fmtSize(bytes)}`
 })
 function openMkdir() {
   if (creating.value) return
@@ -952,7 +981,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     </div>
 
     <div class="browse__wrap">
-      <ScopeRail class="browse__rail" :active="scopeActive" @select="onRailSelect" />
+      <ScopeRail class="browse__rail" :active="scopeActive" :counts="counts" @select="onRailSelect" />
 
     <!-- 头部:面包屑 + 工具栏 -->
     <div class="browse__head">
@@ -1135,7 +1164,6 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         </p>
       </template>
     </template>
-        <div v-if="store.libId && !typeKind" class="browse__foot">{{ footText }}</div>
       </div>
 
       <aside v-if="!detailEntry && !detailLib && typeRow" class="bwdetail" aria-label="文件详情">
@@ -1426,21 +1454,34 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .bwdetail__ops--one { grid-template-columns: 1fr; }
 .browse__head {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
   gap: var(--sp-2);
+  min-width: 0;
+  overflow: hidden;
+}
+.browse__head :deep(.crumbs) {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  white-space: nowrap;
 }
 .browse__tools {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
-}
-.browse__filters {
-  display: flex;
   gap: var(--sp-2);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
+.browse__filters { display: flex; gap: 6px; flex-wrap: nowrap; flex: 0 1 auto; min-width: 0; }
+.browse__head { padding: 6px var(--sp-3); }
+.browse__head :deep(.ln-chip) { --chip-h: 26px; }
+.browse__ops { flex: none; gap: 6px; flex-wrap: nowrap; }
+.browse__sort { width: 84px; }
+.browse__selectall span { font-size: var(--fs-caption); }
 .browse__ops {
   display: flex;
   align-items: center;
@@ -1495,7 +1536,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 }
 .browse__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: var(--sp-3);
 }
 .browse__stats {
@@ -1668,6 +1709,15 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 }
 
 .browse__scope { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); }
+
+.browse__main :deep(.feg__thumb) { border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.browse__main :deep(.feg--img .feg__thumb) { background: color-mix(in srgb, #4f6ef7 12%, var(--l-surface-high)); color: #4f6ef7; }
+.browse__main :deep(.feg--vid .feg__thumb) { background: color-mix(in srgb, #8b5cf6 14%, var(--l-surface-high)); color: #8b5cf6; }
+.browse__main :deep(.feg--aud .feg__thumb) { background: color-mix(in srgb, #ec4899 12%, var(--l-surface-high)); color: #ec4899; }
+.browse__main :deep(.feg--doc .feg__thumb) { background: color-mix(in srgb, #22c55e 12%, var(--l-surface-high)); color: #22c55e; }
+.browse__main :deep(.feg--zip .feg__thumb) { background: color-mix(in srgb, #f59e0b 14%, var(--l-surface-high)); color: #b45309; }
+.browse__main :deep(.feg--dir .feg__thumb) { background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high)); color: var(--l-primary); }
+.browse__main :deep(.feg) { border-radius: var(--radius-md); }
 
 /* ===== 统一三栏容器(对齐原型:一张卡内的 左范围栏 / 中内容 / 右详情) ===== */
 .browse { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; align-items: stretch; }

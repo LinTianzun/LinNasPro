@@ -126,13 +126,7 @@ const groups = computed<{ key: string; label?: string; items: NavItem[] }[]>(() 
     items: [
       // 我的文件:统一入口
       { to: '/browse', label: '我的文件', icon: 'folder' },
-      // 每个启用的存储库一个入口
-      ...app.enabledLibs.map((l) => ({ to: `/browse?lib=${l.id}`, label: l.name, icon: 'drive' as const })),
-      { to: '/favorites', label: '我的收藏', icon: 'star' },
-      { to: '/collections', label: '合集', icon: 'film' },
-      { to: '/shares', label: '分享链接', icon: 'link', show: !auth.isViewer },
-      { to: '/trash', label: '回收站', icon: 'trash' },
-      { to: '/media', label: '媒体', icon: 'film' },
+      { to: '/media', label: '媒体库', icon: 'film' },
       { to: '/search', label: '全局搜索', icon: 'search' },
     ],
   },
