@@ -86,6 +86,15 @@
 - **C3 Hilt 注入** —— ✅ 完成：`com.google.dagger:hilt-android:2.52` + `hilt-android-compiler`（KSP），根 / app 构建脚本加 `com.google.dagger.hilt.android` 插件；`LinNasProApp` → `@HiltAndroidApp`；`MainViewModel` → `@HiltViewModel @Inject constructor()`；`NasRepository` → `@ActivityRetainedScoped @Inject constructor(client)`（客户端经 `di/AppModule.kt` 的 `@Provides @Singleton` 提供，请求期才读 `ServerConfig` 静态量，构造无需运行时配置）；`SessionsActivity` / `WolActivity` → `@AndroidEntryPoint` + `@Inject lateinit var repo`；`MainActivity` 仍持 `repo = NasRepository(client)` 作为连接根（客户端按会话配置的过渡出口，暂不注入）。行为 1:1，138 单测 0 失败 + `assembleDebug` 通过。
 - **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
 
+### 画中画行为修复(2026-12-02,1.8.68)
+
+> - `pipParams()` 的 `setAutoEnterEnabled(true)` → `false`:系统自动进入会在主动结束播放页时也触发(退出后出现空小窗);进小窗统一由 `onUserLeaveHint` 显式进入。
+> - 新增 `leavingPage` 标记:退出/返回/已在 PiP 中结束页面时置位,`onUserLeaveHint` 首行即返回;`onStart` 复位。
+> - `pipCloseCheck` 新增纯函数 `shouldPauseAfterPipDismiss(inPip, pageResumed, finishing)`:原实现用 `host.isActive()`(仅表示未 finish/destroy)判断「没回前台」,
+>   小窗被关掉但页面仅进入 stop 时永不暂停 → 后台一直出声;现以 `Lifecycle.State.RESUMED` 判断,未回前台即停播并 `finishAndRemoveTask()`,
+>   后台播放开着时改为 `transferToBackground()`。
+> - 测试:`PipDismissPolicyTest` 4 例;212 例单测 0 失败。
+
 ### B② 保险箱 Compose 化(2026-12-02,1.8.67)
 
 > 新增 `ui/vault/VaultScreen.kt`:`VaultUiState`(unlocked / hint / items / empty / selection / progress)+ 顶栏(返回 / 标题 / 收藏 / 新建文件夹 / 修改密码 / 锁定)、
