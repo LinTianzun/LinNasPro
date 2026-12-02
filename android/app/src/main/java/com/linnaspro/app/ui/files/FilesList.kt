@@ -360,6 +360,15 @@ private fun ReadOnlyBanner() {
     }
 }
 
+/** 存储库 id 对应的磁盘信息(缺省 = 离线/未知)。 */
+internal fun libDiskOf(libId: String, disks: Map<String, DiskInfo>): DiskInfo? = disks[libId]
+
+/** 已用空间占比(0..1);无磁盘信息或总量为 0 时为 null。 */
+internal fun libUsedFraction(disk: DiskInfo?): Float? {
+    if (disk == null || disk.totalMB <= 0) return null
+    return ((disk.totalMB - disk.freeMB).toFloat() / disk.totalMB.toFloat()).coerceIn(0f, 1f)
+}
+
 /** 根视图的「库卡」:容量细条 + 可用空间 + 只读/离线 chip(v4 预览 §文件库卡)。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -374,11 +383,9 @@ private fun LibCard(
     val ctx = LocalContext.current
     val view = LocalView.current
     val lib = row.lib
-    val disk = state.libDisks[lib.id]
+    val disk = libDiskOf(lib.id, state.libDisks)
     val offline = state.libDisks.isNotEmpty() && disk == null
-    val usedPercent = if (disk != null && disk.totalMB > 0) {
-        ((disk.totalMB - disk.freeMB).toFloat() / disk.totalMB.toFloat()).coerceIn(0f, 1f)
-    } else null
+    val usedPercent = libUsedFraction(disk)
 
     Column(
         modifier = Modifier
