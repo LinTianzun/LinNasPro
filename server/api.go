@@ -266,6 +266,17 @@ func (w *loggingResponseWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
+// Flush 让 SSE 端点(/api/tasks/stream、/api/space/events)能穿过这层日志包装。
+// 少了它,handler 里的 w.(http.Flusher) 断言失败,SSE 会直接回 500「不支持流式响应」。
+func (w *loggingResponseWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// Unwrap 供 http.ResponseController 沿链找到底层 writer(ReadDeadline/SetWriteDeadline 等)。
+func (w *loggingResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // withToken enforces authentication and role-based authorization.
 // 未配置任何用户且未设口令时开放访问(局域网单机默认行为)。
 // 否则接受两种凭据:全局访问口令(视为 admin 兜底)或用户登录会话 token。

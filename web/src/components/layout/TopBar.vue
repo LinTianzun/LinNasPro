@@ -248,7 +248,7 @@ function onSettings() {
 
 .topbar__btn {
   width: 38px;
-  height: 38px;
+  height: calc(var(--touch-target) - 6px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -276,7 +276,7 @@ function onSettings() {
   align-items: center;
   gap: var(--sp-2);
   width: 100%;
-  min-height: 36px;
+  min-height: calc(var(--touch-target) - 8px);
   padding: 0 var(--sp-3);
   border-radius: var(--radius-sm);
   font-size: var(--fs-sm);

@@ -11,6 +11,10 @@ import { useTaskStore, type TaskFilter } from '@/stores/tasks'
 import { isTerminal, type Task } from '@/api/modules/tasks'
 import { LOCAL_TASK_KIND_LABEL, useLocalTaskStore, type LocalTask } from '@/stores/localTasks'
 
+// inline:整页使用时由页面提供卡片容器,不再走右下角浮层/Teleport。
+const props = withDefaults(defineProps<{ inline?: boolean; hideFab?: boolean }>(), { inline: false, hideFab: false })
+const showPanel = computed(() => props.inline || store.panelOpen)
+
 const store = useTaskStore()
 // 本地任务登记簿(§7 展示层汇总):ZIP 打包 / 自动整理 / 存储备份 / 保险箱等
 // 仍在自己页面里执行,这里只负责汇总展示,不接管它们的控制流。
@@ -111,9 +115,9 @@ function clearAllFinished(): void {
 </script>
 
 <template>
-  <Teleport to="body">
+  <Teleport to="body" :disabled="props.inline">
     <!-- 悬浮球:统一任务中心唯一入口(上传 / 下载 / 备份) -->
-    <button v-if="!store.panelOpen" class="tcfab" type="button" title="任务中心" @click="store.togglePanel()">
+    <button v-if="!props.inline && !props.hideFab && !store.panelOpen" class="tcfab" type="button" title="任务中心" @click="store.togglePanel()">
       <LnIcon name="list" :size="20" />
       <span v-if="store.errorCount > 0" class="tcfab__badge tcfab__badge--err">{{ store.errorCount }}</span>
       <span v-else-if="activeAll > 0" class="tcfab__badge">{{ activeAll }}</span>
@@ -121,7 +125,7 @@ function clearAllFinished(): void {
     </button>
 
     <Transition name="tc">
-      <section v-if="store.panelOpen" class="tcpanel" aria-label="任务中心">
+      <section v-if="showPanel" class="tcpanel" :class="{ 'tcpanel--inline': props.inline }" aria-label="任务中心">
         <header class="tcpanel__head">
           <h3 class="tcpanel__title">
             <LnIcon name="list" :size="16" />
@@ -136,7 +140,7 @@ function clearAllFinished(): void {
             <button class="tcpanel__op" type="button" title="清除已完成" @click="clearAllFinished()">
               <LnIcon name="archive" :size="15" />
             </button>
-            <button class="tcpanel__op" type="button" title="收起" @click="store.togglePanel()">
+            <button v-if="!props.inline" class="tcpanel__op" type="button" title="收起" @click="store.togglePanel()">
               <LnIcon name="x" :size="15" />
             </button>
           </div>
@@ -263,6 +267,13 @@ function clearAllFinished(): void {
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg);
+}
+.tcpanel--inline {
+  position: static;
+  width: 100%;
+  max-height: none;
+  flex: 1;
+  min-height: 0;
 }
 .tcpanel__head {
   display: flex;

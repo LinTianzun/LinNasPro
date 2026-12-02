@@ -280,7 +280,8 @@ const KPIS = computed(() => [
             <LnIcon name="info" :size="15" />存储趋势
             <span class="ov__trend-delta" :class="trendDelta.up ? 'ov__trend-up' : 'ov__trend-down'">较上周 {{ trendDelta.text }}</span>
           </h3>
-          <div class="ov__spark" v-html="trendSvg" />
+          <div v-if="trendPoints.length > 1" class="ov__spark" v-html="trendSvg" />
+          <p v-else class="ov__empty">暂无趋势数据:服务端每小时采样一次,积累 2 个采样点后展示曲线</p>
         </LnCard>
 
         <!-- 磁盘健康(span 5) -->

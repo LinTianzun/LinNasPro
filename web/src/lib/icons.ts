@@ -69,4 +69,6 @@ export const ICONS: Record<string, IconDef> = {
   volume: { d: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9.5 9.5 0 0 1 0 13"/>' },
   'volume-off': { d: '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9l6 6M22 9l-6 6"/>' },
   chat: { d: '<path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/>' },
+  star: { d: '<path d="M12 3.6l2.7 5.5 6 .9-4.35 4.25 1.02 6-5.37-2.83-5.37 2.83 1.02-6L3.3 10l6-.9z"/>' },
+  'star-fill': { d: '<path d="M12 3.6l2.7 5.5 6 .9-4.35 4.25 1.02 6-5.37-2.83-5.37 2.83 1.02-6L3.3 10l6-.9z"/>', fill: true },
 }

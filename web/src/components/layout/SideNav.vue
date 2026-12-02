@@ -80,7 +80,7 @@ const groups = computed<{ key: string; label?: string; items: NavItem[] }[]>(() 
       { to: '/collections', label: '合集', icon: 'film' },
       { to: '/shares', label: '分享链接', icon: 'link', show: !auth.isViewer },
       { to: '/trash', label: '回收站', icon: 'trash' },
-      { to: '/media', label: '媒体库', icon: 'film' },
+      { to: '/media', label: '媒体', icon: 'film' },
       { to: '/search', label: '全局搜索', icon: 'search' },
     ],
   },
@@ -205,7 +205,7 @@ function onAddLib() {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 40px;
+  min-height: calc(var(--touch-target) - 4px);
   padding: 0 var(--sp-3);
   border-radius: var(--radius-md);
   color: var(--l-text-dim);
@@ -257,7 +257,7 @@ function onAddLib() {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 36px;
+  min-height: calc(var(--touch-target) - 8px);
   padding: 0 var(--sp-3);
   border-radius: var(--radius-md);
   color: var(--l-text-dim);

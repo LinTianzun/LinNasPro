@@ -15,7 +15,7 @@ import TaskCenter from '@/components/taskcenter/TaskCenter.vue'
       </div>
     </div>
     <div class="tasks-page__body">
-      <TaskCenter />
+      <TaskCenter inline />
     </div>
   </div>
 </template>

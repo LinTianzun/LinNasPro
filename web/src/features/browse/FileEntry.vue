@@ -63,7 +63,7 @@ function allowDrop(e: DragEvent) {
     @click="emit('open', $event)"
   >
     <button class="fe__check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
-      <LnIcon :name="selected ? 'check-square' : 'check-square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
+      <LnIcon :name="selected ? 'check-square' : 'square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
     </button>
     <span v-if="listThumb" class="fe__thumb">
       <img :src="listThumb" loading="lazy" alt="" @error="listThumbFailed = true">
@@ -95,7 +95,7 @@ function allowDrop(e: DragEvent) {
       <img v-if="thumb" :src="thumb" loading="lazy" alt="" @error="gridThumbFailed = true">
       <LnIcon v-else :name="fileIcon(entry.name, entry.isDir)" :size="34" />
       <button class="feg__check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
-        <LnIcon name="check-square" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
+        <LnIcon :name="selected ? 'check-square' : 'square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
       </button>
       <button class="feg__more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
         <LnIcon name="list" :size="15" />
