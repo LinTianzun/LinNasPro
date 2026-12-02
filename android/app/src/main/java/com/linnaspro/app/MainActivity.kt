@@ -322,6 +322,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             animatePageIn(binding.pageMe, v.showMe)
             // 「我的」接管设置入口后,旧 settings 页只作二级路由宿主,默认隐藏
             binding.pageSettings.visibility = View.GONE
+            binding.bottomNav.visibility = View.VISIBLE
             binding.fabUpload.visibility = if (v.showFab) View.VISIBLE else View.GONE
             when (tab) {
                 Tab.Media -> mediaTab.onTabSelected()
@@ -426,20 +427,31 @@ class MainActivity : AppCompatActivity(), TabHost {
             com.linnaspro.app.ui.me.MeItem.Alerts -> startActivity(Intent(this, AlertsActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Audit -> startActivity(Intent(this, AuditActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Users -> startActivity(Intent(this, UserAdminActivity::class.java))
-            com.linnaspro.app.ui.me.MeItem.Theme, com.linnaspro.app.ui.me.MeItem.Language -> {
-                binding.pageSettings.visibility = android.view.View.VISIBLE
-                settingsTab.showSettingsPage(4)
-            }
+            com.linnaspro.app.ui.me.MeItem.Theme, com.linnaspro.app.ui.me.MeItem.Language -> openSettings(4)
             com.linnaspro.app.ui.me.MeItem.Backup -> startActivity(
                 Intent(this, com.linnaspro.app.ui.backup.BackupActivity::class.java),
             )
-            com.linnaspro.app.ui.me.MeItem.BackupPrefs, com.linnaspro.app.ui.me.MeItem.DownloadDir -> {
-                binding.pageSettings.visibility = android.view.View.VISIBLE
-                settingsTab.showSettingsPage(2)
-            }
+            com.linnaspro.app.ui.me.MeItem.BackupPrefs, com.linnaspro.app.ui.me.MeItem.DownloadDir -> openSettings(2)
             com.linnaspro.app.ui.me.MeItem.Password -> settingsTab.changePasswordFlow()
             else -> toast(getString(R.string.me_soon))
         }
+    }
+
+    /** 打开设置(全屏覆盖层):隐藏底部导航与 FAB,避免出现两层导航的割裂感。 */
+    private fun openSettings(page: Int) {
+        binding.pageSettings.visibility = android.view.View.VISIBLE
+        binding.bottomNav.visibility = android.view.View.GONE
+        binding.fabUpload.visibility = android.view.View.GONE
+        settingsTab.showSettingsPage(page)
+    }
+
+    /** 关闭设置覆盖层,回到当前 Tab。 */
+    private fun closeSettings() {
+        binding.pageSettings.visibility = android.view.View.GONE
+        binding.bottomNav.visibility = android.view.View.VISIBLE
+        val tab = mainVm.currentTab
+        binding.fabUpload.visibility =
+            if (com.linnaspro.app.domain.TabViewState.of(tab, canWrite()).showFab) android.view.View.VISIBLE else android.view.View.GONE
     }
 
     private fun setupV4Pages() {
@@ -517,7 +529,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (binding.pageSettings.visibility == View.VISIBLE) {
             val sp = UiPrefs.settingsPage(this).coerceIn(0, 4)
             if (sp > 0) { settingsTab.showSettingsPage(0); return }
-            binding.pageSettings.visibility = View.GONE
+            closeSettings()
             binding.bottomNav.selectedItemId = R.id.tab_me
             return
         }

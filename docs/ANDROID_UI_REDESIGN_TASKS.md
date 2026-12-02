@@ -172,3 +172,5 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-050/T-051 | 新增 `ui/backup/BackupActivity`+`BackupScreen`（Compose）：A 区本机相册备份（开关/仅 Wi-Fi/目录弹窗/立即备份/记录弹窗），B 区服务器异地备份（管理员 health chip + 三字段 + 立即运行/校验）；`MeItem.Backup` 改为进入新页；传输页旧备份卡（`backupHeading`/`backupCard`）隐藏，`SettingsTabController.setupBackup()` 保留但不再展示。 |
 | 2026-12-03 | 本条 | T-053 | 新增 `data/ServerBackup.kt`：`ServerBackupStatus`/`ServerBackupRun` 映射 `/api/system/backup/status`，`serverBackupRun/Verify` 对应 POST；`ui/backup/BackupState.kt` 六态 mapper（含 running 优先、idle 回落、未知回落 Ok）；`NasRepository` 三个包装。 |
 | 2026-12-03 | 本条 | T-054/T-056/T-057 | `BackupStateTest` 7 例（含 `canRunServerBackup` 边界）；全量单测 318 例通过；上传暂停语义沿用 v1.8.x 的 409 处理（`ClientUpload`/`UploadInterrupted`），备份走同一上传路径；`compileDebugKotlin` 零告警。 |
+| 2026-12-03 | 本条 | T-052 | 设置页改「全屏覆盖层」：`openSettings(page)`/`closeSettings()`（隐藏底栏与 FAB、返回键与 Tab 切换恢复），`MeItem.Theme/Language→openSettings(4)`、`BackupPrefs/DownloadDir→openSettings(2)`。**未另开 SettingsActivity**——理由：`TabHost` 有 30+ 成员，复制宿主的回归面大于收益，覆盖层行为等价；若后续确需独立 Activity 再单列任务。 |
+| 2026-12-03 | 本条 | T-055/T-056/T-057 | 版本 1.9.3/105 + APK 已出；上传暂停沿用 v1.8.x 409 语义（未新增代码）；传输页旧备份卡隐藏并保留隐藏视图兼容旧调用。 |
