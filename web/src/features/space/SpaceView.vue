@@ -53,6 +53,13 @@ const myDeviceId = localDeviceId()
  * 默认展示「全部消息」;点某台设备只看它发的消息。
  */
 const activeThread = ref<string>('all')
+/** 搜索框默认收起(v9 原型里搜索是头部图标),点图标展开。 */
+const searchOpen = ref(false)
+
+function closeSearch() {
+  searchOpen.value = false
+  searchQ.value = ''
+}
 
 const threads = computed(() => {
   const map = new Map<string, { count: number; last: number }>()
@@ -666,20 +673,33 @@ onBeforeUnmount(() => {
 
       <div class="sp2__chat">
         <div class="sp2__chat-hd">
-          <span class="sp2__av sp2__av--lg" :style="{ background: avTone(chatTitle) }">{{ chatInitial }}</span>
+          <span class="sp2__av" :style="{ background: avTone(chatTitle) }">{{ chatInitial }}</span>
           <div class="sp2__tx">
             <b>{{ chatTitle }}</b>
             <small>{{ chatMeta }}</small>
           </div>
-          <div class="sp2__tools">
-            <LnInput v-model="searchQ" class="sp2__search" placeholder="搜索消息…" />
-            <span class="sp2__state" :class="`sp2__state--${syncState}`" :title="syncText">
-              <i />{{ syncText }}
-            </span>
+          <div class="sp2__acts">
+            <span class="sp2__state" :class="`sp2__state--${syncState}`" :title="syncText"><i /></span>
+            <button class="sp2__icon" type="button" title="成员与配额" @click="toast('同一账号的 Web 与手机共用这条会话，暂不支持多人房间', 'ok')">
+              <LnIcon name="users" :size="16" />
+            </button>
+            <button
+              class="sp2__icon"
+              type="button"
+              title="搜索本空间消息"
+              :class="{ on: searchOpen }"
+              @click="searchOpen = !searchOpen"
+            >
+              <LnIcon name="search" :size="16" />
+            </button>
             <button class="sp2__icon" type="button" title="立即同步" @click="loadLatest">
               <LnIcon name="refresh" :size="16" />
             </button>
           </div>
+        </div>
+        <div v-if="searchOpen" class="sp2__searchbar">
+          <LnInput v-model="searchQ" placeholder="搜索消息…" />
+          <button class="sp2__searchbar-x" type="button" @click="closeSearch">取消</button>
         </div>
         <div class="space__panel">
       <div ref="listEl" class="space__list" @scroll="onScroll">
@@ -782,8 +802,7 @@ onBeforeUnmount(() => {
                 </div>
               </div>
               <div class="msg__meta">
-                <span class="msg__src" :title="sourceLabel(m)">{{ sourceLabel(m) }}</span>
-                <span class="msg__time">{{ fmtTime(m.created) }}</span>
+                <span class="msg__time">{{ m.sender || '我' }} · {{ fmtTime(m.created) }}</span>
                 <button v-if="!selectMode" class="msg__act" type="button" title="复制" @click.stop="copyMessage(m)">
                   <LnIcon name="copy" :size="14" />
                 </button>
@@ -1160,10 +1179,11 @@ onBeforeUnmount(() => {
 
 .composer {
   border-top: var(--stroke) solid var(--l-outline);
-  padding: var(--sp-3);
+  padding: 10px 76px 10px 12px;
   background: var(--l-surface);
 }
-.composer__row { display: flex; align-items: flex-end; gap: var(--sp-2); }
+.composer__row { display: flex; align-items: center; gap: var(--sp-2); }
+.composer__send { height: 40px; }
 .composer__attach {
   width: 40px;
   height: 40px;
@@ -1180,16 +1200,18 @@ onBeforeUnmount(() => {
 .composer__attach:disabled { opacity: 0.5; }
 .composer__input {
   flex: 1;
-  min-height: 40px;
-  max-height: 132px;
-  resize: vertical;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-md);
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
   border: var(--stroke) solid var(--l-outline);
-  background: var(--l-ink);
+  background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
   color: var(--l-text);
-  font-size: var(--fs-md);
-  line-height: 1.5;
+  font-size: var(--fs-sm);
+  line-height: 20px;
+  padding-top: 10px;
+  resize: none;
+  overflow-y: auto;
 }
 .composer__input:focus { border-color: var(--l-primary); outline: none; }
 .composer__prog { margin-bottom: var(--sp-2); }
@@ -1278,34 +1300,37 @@ onBeforeUnmount(() => {
   .msg__del { opacity: 1; }
 }
 
-/* ---------- 两卡布局(会话列表 + 聊天) ---------- */
+/* ---------- 聊天:单卡两栏(对齐 v9 原型) ---------- */
 .sp2 {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 258px minmax(0, 1fr);
-  gap: var(--sp-3);
-  align-items: stretch;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 0;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  background: var(--l-surface);
+  overflow: hidden;
+  box-shadow: var(--card-shadow);
+  height: min(calc(100vh - var(--header-h) - 150px), 680px);
+  min-height: 480px;
 }
 .sp2__list {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
+  border-right: var(--stroke) solid var(--l-outline);
+  background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
+  padding: 10px 8px;
 }
 .sp2__list-hd {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  padding: 12px var(--sp-4);
-  border-bottom: var(--stroke) solid var(--l-outline);
-  font-size: var(--fs-sm);
-  font-weight: 600;
+  padding: 2px 6px 8px;
 }
+.sp2__list-hd > span { font-size: var(--fs-sm); font-weight: 600; }
 .sp2__add {
   width: 26px;
   height: 26px;
@@ -1315,31 +1340,32 @@ onBeforeUnmount(() => {
   color: var(--l-text-dim);
 }
 .sp2__add:hover { background: var(--l-surface-high); color: var(--l-text); }
-.sp2__threads { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-2); display: flex; flex-direction: column; gap: 2px; }
+.sp2__threads { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .sp2__thread {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   width: 100%;
-  padding: 8px 9px;
-  border-radius: var(--radius-md);
+  min-width: 0;
+  padding: 8px;
+  border-radius: 10px;
   text-align: left;
+  color: var(--l-text);
 }
 .sp2__thread:hover { background: var(--l-surface-high); }
-.sp2__thread.on { background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
+.sp2__thread.on { background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface)); }
 .sp2__av {
-  width: 34px;
-  height: 34px;
   flex: none;
-  border-radius: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
   display: grid;
   place-items: center;
   color: #fff;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: 700;
 }
-.sp2__av--lg { width: 38px; height: 38px; border-radius: 11px; }
-.sp2__tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sp2__tx { display: flex; flex-direction: column; min-width: 0; }
 .sp2__tx b {
   font-size: var(--fs-sm);
   font-weight: 600;
@@ -1359,29 +1385,17 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
 }
 .sp2__chat-hd {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  padding: 10px var(--sp-4);
+  gap: 10px;
+  padding: 10px 14px;
   border-bottom: var(--stroke) solid var(--l-outline);
 }
 .sp2__chat-hd .sp2__tx b { font-size: var(--fs-md); }
-.sp2__tools { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); }
-.sp2__search { width: 190px; }
-.sp2__state {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: var(--fs-xs);
-  color: var(--l-text-dim);
-  white-space: nowrap;
-}
+.sp2__acts { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.sp2__state { display: inline-flex; align-items: center; }
 .sp2__state i {
   width: 7px;
   height: 7px;
@@ -1389,7 +1403,6 @@ onBeforeUnmount(() => {
   background: var(--l-success);
 }
 .sp2__state--syncing i { background: var(--l-primary); }
-.sp2__state--offline { color: var(--l-danger); }
 .sp2__state--offline i { background: var(--l-danger); }
 .sp2__icon {
   width: 30px;
@@ -1399,16 +1412,26 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-sm);
   color: var(--l-text-dim);
 }
-.sp2__icon:hover { background: var(--l-surface-high); color: var(--l-text); }
-
-.composer__send {
-  min-height: 38px;
-  padding-left: var(--sp-5);
-  padding-right: var(--sp-5);
-  flex: none;
+.sp2__icon:hover,
+.sp2__icon.on { background: var(--l-surface-high); color: var(--l-text); }
+.sp2__searchbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 8px 12px;
+  border-bottom: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high);
 }
+.sp2__searchbar-x {
+  flex: none;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+}
+.sp2__searchbar-x:hover { background: var(--l-surface); color: var(--l-text); }
 
-/* 聊天卡内部沿用原来的面板,去掉重复边框 */
+/* 聊天卡内部沿用原来的面板,去掉重复边框与底色 */
 .sp2__chat .space__panel {
   border: 0;
   border-radius: 0;
@@ -1416,10 +1439,22 @@ onBeforeUnmount(() => {
   flex: 1;
   min-height: 0;
 }
+.sp2__chat .space__list {
+  background: color-mix(in srgb, var(--l-surface) 92%, var(--l-ink));
+  padding: 16px 14px;
+}
+.sp2__chat .msg__bubble { border-radius: 12px; padding: 9px 12px; }
+.sp2__chat .msg--mine .msg__bubble { border-color: transparent; }
+.sp2__chat .msg--other .msg__bubble {
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+}
+.sp2__chat .msg__text { font-size: var(--fs-sm); line-height: 1.6; }
+.sp2__chat .msg__meta { padding: 0 2px; font-size: 10.5px; }
+.sp2__chat .composer { padding: 10px 12px; }
 
 @media (max-width: 980px) {
-  .sp2 { grid-template-columns: minmax(0, 1fr); }
+  .sp2 { grid-template-columns: minmax(0, 1fr); height: auto; }
   .sp2__list { display: none; }
-  .sp2__search { width: 130px; }
 }
 </style>
