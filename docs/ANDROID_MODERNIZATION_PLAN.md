@@ -86,6 +86,14 @@
 - **C3 Hilt 注入** —— ✅ 完成：`com.google.dagger:hilt-android:2.52` + `hilt-android-compiler`（KSP），根 / app 构建脚本加 `com.google.dagger.hilt.android` 插件；`LinNasProApp` → `@HiltAndroidApp`；`MainViewModel` → `@HiltViewModel @Inject constructor()`；`NasRepository` → `@ActivityRetainedScoped @Inject constructor(client)`（客户端经 `di/AppModule.kt` 的 `@Provides @Singleton` 提供，请求期才读 `ServerConfig` 静态量，构造无需运行时配置）；`SessionsActivity` / `WolActivity` → `@AndroidEntryPoint` + `@Inject lateinit var repo`；`MainActivity` 仍持 `repo = NasRepository(client)` 作为连接根（客户端按会话配置的过渡出口，暂不注入）。行为 1:1，138 单测 0 失败 + `assembleDebug` 通过。
 - **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
 
+### B③-1 设置首页 Compose 化(2026-12-02,1.8.69)
+
+> - 新增 `ui/settings/SettingsHomeScreen.kt`:`SettingsHomeState`(应用/服务端版本两行文案)、`SettingsHomeScreen(state, onCategory)`、`SETTINGS_CATEGORIES`(page 1–4 与标题固定)。
+> - `activity_main.xml`:`tvSettingsHome` / `cardSettingsHome`(4 张分类卡) / `tvSecAbout` / `cardAbout` 整段(约 250 行)替换为 `<ComposeView android:id="@+id/settings_home_compose" />`。
+> - `SettingsTabController`:`setupSettings()` 里 4 个 `btnCat*` 监听删除 → Compose `onCategory = { showSettingsPage(it) }`;`bindSettings()` 的 `setAppVersion`/`setServerVersion` 改 `homeState` 状态;`showSettingsPage()` 的可见集合与 id 列表改用 `settings_home_compose`。
+> - 视觉沿用 XML 样式:56dp 行高、42dp 圆形图标底(9dp 内边距)、15sp 标题 + 12sp 副标题、18sp chevron、16dp 圆角 + 1dp `lOutline` 描边、分割线左缩进 72dp。
+> - 测试:`SettingsHomeTest` 5 例;217 例单测 0 失败。
+
 ### 画中画行为修复(2026-12-02,1.8.68)
 
 > - `pipParams()` 的 `setAutoEnterEnabled(true)` → `false`:系统自动进入会在主动结束播放页时也触发(退出后出现空小窗);进小窗统一由 `onUserLeaveHint` 显式进入。

@@ -1,0 +1,176 @@
+package com.linnaspro.app.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.linnaspro.app.R
+import com.linnaspro.app.compose.LocalLinNasColors
+
+/** 设置首页里的一张分类卡片(点击进入二级页 1–4)。 */
+internal data class SettingsCategory(
+    val page: Int,
+    val iconRes: Int,
+    val title: String,
+    val subtitle: String,
+)
+
+/** 四个分类入口,顺序与文案保持与 1.8.68 的 XML 版一致。 */
+internal val SETTINGS_CATEGORIES = listOf(
+    SettingsCategory(1, R.drawable.ic_server, "连接与账号", "当前服务器 · 登录 · 口令"),
+    SettingsCategory(2, R.drawable.ic_cloud, "内容与服务", "设备 · 保险箱 · 对话空间 · 回收站 · 分享"),
+    SettingsCategory(3, R.drawable.ic_wrench, "管理与维护", "存储库 · 用户 · 会话 · 日志 · 维护 · 版本"),
+    SettingsCategory(4, R.drawable.ic_theme, "传输与外观", "上传限速 · 配色方案"),
+)
+
+/** 首页需要随登录状态/服务端版本刷新的两行文案。 */
+@Stable
+class SettingsHomeState {
+    var appVersionLabel by mutableStateOf("LinNasPro App")
+    var serverVersionLabel by mutableStateOf("")
+}
+
+/**
+ * 设置首页「设置项」分类卡 + 「关于」卡片。
+ *
+ * Phase B③-1:从 `activity_main.xml` 的 `tvSettingsHome/cardSettingsHome/tvSecAbout/cardAbout`
+ * 整段搬成 Compose,布局尺寸沿用原样式(56dp 行、42dp 圆形图标底、16dp 圆角卡片、1dp 描边)。
+ */
+@Composable
+fun SettingsHomeScreen(
+    state: SettingsHomeState,
+    onCategory: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLinNasColors.current
+    Column(modifier = modifier.fillMaxWidth()) {
+        SectionTitle("设置项", Modifier.padding(top = 20.dp, bottom = 10.dp))
+        SettingsCard {
+            SETTINGS_CATEGORIES.forEachIndexed { index, category ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        color = colors.outline,
+                        thickness = 1.dp,
+                        modifier = Modifier.padding(start = 72.dp),
+                    )
+                }
+                CategoryRow(category) { onCategory(category.page) }
+            }
+        }
+
+        SectionTitle("关于", Modifier.padding(top = 24.dp, bottom = 10.dp))
+        SettingsCard {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(R.drawable.ic_cloud)
+                    Column(Modifier.padding(start = 14.dp)) {
+                        Text(state.appVersionLabel, fontSize = 15.sp, color = colors.text)
+                        Text(
+                            state.serverVersionLabel,
+                            fontSize = 12.sp,
+                            color = colors.textDim,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+                Text(
+                    "手机与电脑连同一 WiFi 即可自动发现服务器，首次连接后会记住。",
+                    fontSize = 12.sp,
+                    color = colors.textDim,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    val colors = LocalLinNasColors.current
+    Text(text = text, fontSize = 14.sp, color = colors.text, modifier = modifier)
+}
+
+@Composable
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    val colors = LocalLinNasColors.current
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface)
+            .border(1.dp, colors.outline, shape),
+        content = content,
+    )
+}
+
+@Composable
+private fun CategoryRow(category: SettingsCategory, onClick: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconTile(category.iconRes)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(category.title, fontSize = 15.sp, color = colors.text)
+            Text(
+                category.subtitle,
+                fontSize = 12.sp,
+                color = colors.textDim,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron),
+            contentDescription = "进入",
+            tint = colors.textDim,
+            modifier = Modifier.padding(start = 8.dp).size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun IconTile(iconRes: Int) {
+    val colors = LocalLinNasColors.current
+    Box(
+        modifier = Modifier.size(42.dp).clip(CircleShape).background(colors.surfaceHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = colors.primary,
+            modifier = Modifier.fillMaxSize().padding(9.dp),
+        )
+    }
+}

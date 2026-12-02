@@ -12,6 +12,8 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -34,6 +36,9 @@ import com.linnaspro.app.Sheet
 import com.linnaspro.app.SpaceActivity
 import com.linnaspro.app.ThemeColors
 import com.linnaspro.app.ThemeStore
+import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.settings.SettingsHomeScreen
+import com.linnaspro.app.ui.settings.SettingsHomeState
 import com.linnaspro.app.UiPrefs
 import com.linnaspro.app.VaultActivity
 import com.linnaspro.app.WolActivity
@@ -65,6 +70,9 @@ class SettingsTabController(
 
     private lateinit var swBio: MaterialSwitch
     private lateinit var spaceBadge: TextView
+
+    /** 设置首页(分类卡片 + 关于)由 Compose 渲染,文案随登录/版本状态刷新。 */
+    private val homeState = SettingsHomeState()
 
     /** 绑定设置页视图与交互。替代原 onCreate 里的 setupSettings + setupBackup + setupTheme。 */
     fun bind(root: View) {
@@ -158,10 +166,13 @@ class SettingsTabController(
         if (SpaceNotifyConfig.enabled(c)) SpaceNotifyScheduler.schedule(c)
 
         // 设置页按类别拆二级页:首页只放分类入口,低频项进入各自页面。
-        activity.findViewById<View>(R.id.btnCatConnection).setOnClickListener { showSettingsPage(1) }
-        activity.findViewById<View>(R.id.btnCatContent).setOnClickListener { showSettingsPage(2) }
-        activity.findViewById<View>(R.id.btnCatAdmin).setOnClickListener { showSettingsPage(3) }
-        activity.findViewById<View>(R.id.btnCatAppearance).setOnClickListener { showSettingsPage(4) }
+        // Phase B③-1:首页「设置项」+「关于」改由 Compose 渲染(ui/settings/SettingsHomeScreen.kt)。
+        activity.findViewById<ComposeView>(R.id.settings_home_compose).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme { SettingsHomeScreen(homeState, onCategory = { showSettingsPage(it) }) }
+            }
+        }
         activity.findViewById<View>(R.id.btnSettingsBack).setOnClickListener { showSettingsPage(0) }
         // 主题切换 recreate 后恢复所在二级页,而不是跳回首页。
         showSettingsPage(UiPrefs.settingsPage(c).coerceIn(0, 4))
@@ -175,13 +186,12 @@ class SettingsTabController(
             2 -> setOf(R.id.settingsPageContent)
             3 -> setOf(R.id.settingsPageAdmin)
             4 -> setOf(R.id.settingsPageAppearance)
-            else -> setOf(R.id.tvSettingsHome, R.id.cardSettingsHome, R.id.tvSecAbout, R.id.cardAbout)
+            else -> setOf(R.id.settings_home_compose)
         }
         val ids = listOf(
-            R.id.tvSettingsHome, R.id.cardSettingsHome,
+            R.id.settings_home_compose,
             R.id.settingsPageConnection, R.id.settingsPageContent,
             R.id.settingsPageAdmin, R.id.settingsPageAppearance,
-            R.id.tvSecAbout, R.id.cardAbout,
         )
         ids.forEach { id ->
             val v = activity.findViewById<View>(id)
@@ -411,8 +421,8 @@ class SettingsTabController(
         c.findView<TextView>(R.id.setServerAddr).visibility =
             if (v.serverSubtitle.isBlank()) View.GONE else View.VISIBLE
         c.findView<TextView>(R.id.setToken).text = v.tokenLabel
-        c.findView<TextView>(R.id.setServerVersion).text = v.serverVersionLabel
-        c.findView<TextView>(R.id.setAppVersion).text = v.appVersionLabel
+        homeState.serverVersionLabel = v.serverVersionLabel
+        homeState.appVersionLabel = v.appVersionLabel
         val lb = c.findView<View>(R.id.btnLogin)
         val lo = c.findView<View>(R.id.btnLogout)
         lb.visibility = if (v.loggedIn) View.GONE else View.VISIBLE
