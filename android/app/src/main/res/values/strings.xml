@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 默认语言:中文(简体)。
+     新增界面文案:先在这里加词条,再在代码里用 stringResource()/getString() 引用,
+     并在 res/values-en/strings.xml 补同名词条(I18nGuardTest 会校验)。 -->
+<resources>
+    <string name="action_back">返回</string>
+    <string name="action_more">更多操作</string>
+    <string name="action_next_episode">下一集</string>
+    <string name="action_pause">暂停</string>
+    <string name="action_play">播放</string>
+    <string name="action_prev_episode">上一集</string>
+    <string name="action_selected">已选中</string>
+    <string name="app_name">LinNasPro</string>
+    <string name="files_hidden_badge">已在媒体库隐藏</string>
+    <string name="player_fullscreen_landscape">全屏横屏播放</string>
+    <string name="player_intro">简介</string>
+    <string name="player_intro_toggle">展开或收起简介</string>
+    <string name="player_more">更多</string>
+    <string name="player_pip">画中画</string>
+    <string name="player_speed">倍速</string>
+    <string name="player_subtitle">字幕</string>
+    <string name="trash_empty_action">清空</string>
+    <string name="trash_empty_hint">回收站是空的</string>
+    <string name="trash_title">回收站</string>
+</resources>

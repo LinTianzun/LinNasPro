@@ -358,7 +358,7 @@ class PlayerController(private val host: PlayerHost) {
                     ui = uiState,
                     detail = detailState,
                     videoView = view,
-                    thumbUrlOf = { vp -> client.thumbUrl(vp, 240) },
+                    thumbUrlOf = { vp -> thumbUrlFor(vp) },
                     onVideoTouch = { ev -> gestures.onTouch(ev) },
                     onVideoSized = { w, h -> videoW = w; videoH = h },
                     actions = actions,
@@ -456,7 +456,7 @@ class PlayerController(private val host: PlayerHost) {
 
     /** 播放页回调集合:Compose 侧所有入口最终都落到这里(便于一处审查行为)。 */
     private fun buildActions(): PlayerActions = PlayerActions(
-        thumbUrlOf = { vp -> client.thumbUrl(vp, 240) },
+        thumbUrlOf = { vp -> thumbUrlFor(vp) },
         back = { exitPlayerPage() },
         more = { showMorePanel() },
         enterFullscreen = { enterFullscreen() },
@@ -771,6 +771,7 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     private fun findSubFor(vp: String): String? {
+        if (vp.startsWith(VAULT_PREFIX)) return null
         val tracks = try { client.subtitles(vp) } catch (_: Exception) { return null }
         if (tracks.isEmpty()) return null
         val pick = tracks.firstOrNull { it.lang.startsWith("zh") } ?: tracks.first()
@@ -812,7 +813,7 @@ class PlayerController(private val host: PlayerHost) {
                         title = "选集(${episodes.size})",
                         items = episodes,
                         selected = current,
-                        thumbUrlOf = { vp -> client.thumbUrl(vp, 240) },
+                        thumbUrlOf = { vp -> thumbUrlFor(vp) },
                         onPick = { i -> sheetPanel?.dismiss(); loadListIndex(i) },
                         onClose = { sheetPanel?.dismiss() },
                         bottomInsetPx = navPx.value,
@@ -871,6 +872,11 @@ class PlayerController(private val host: PlayerHost) {
 
     private fun loadIntro() {
         if (introLoading) return
+        if (playbackKey.startsWith(VAULT_PREFIX)) {
+            detailState.intro = ""
+            updateQualityLabel(null)
+            return
+        }
         introLoading = true
         host.scope.launch {
             val info = withContext(Dispatchers.IO) {
@@ -1569,15 +1575,8 @@ class PlayerController(private val host: PlayerHost) {
 
     // ---------- 画中画 ----------
 
-    /** 宿主在 onUserLeaveHint 时调用:离开时若有前台播放,自动进画中画小窗。 */
-    fun onUserLeaveHint() {
-        if (leavingPage || activity.isFinishing || activity.isDestroyed) return
-        val p = player ?: return
-        if (supportsPip() && p.isPlaying && p.playbackState != Player.STATE_ENDED) {
-            shouldRestorePlay = false
-            pipParams()?.let { params -> try { host.enterPip(params) } catch (_: Exception) { } }
-        }
-    }
+    // 画中画只由用户主动点「画中画」开启(1.8.82):此前离开播放页会自动进小窗,
+    // 在「退出去继续听」与「直接切到别处」两种习惯下都很打扰,已按反馈移除自动进入。
 
     /** 宿主在 onPictureInPictureModeChanged 时调用。 */
     fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -1803,6 +1802,17 @@ class PlayerController(private val host: PlayerHost) {
      * 统一装载媒体。转码格式把续播/跳转起点拼进 ?t=,让服务端从该处起转,
      * 客户端再按 transcodeBaseMs 把内部位置映射回完整时间轴。
      */
+    /** 选集缩略图:保险箱条目走服务端保险箱缩略图接口,其余走普通缩略图。 */
+    private fun thumbUrlFor(vp: String): String {
+        if (!vp.startsWith(VAULT_PREFIX)) return client.thumbUrl(vp, 240)
+        val vt = VaultSession.token()
+        return if (vt.isNullOrBlank()) "" else client.vaultThumbUrl(vt, vp.removePrefix(VAULT_PREFIX), 240)
+    }
+
+    /** 保险箱条目的播放直链(键为 `vault:相对路径`)。 */
+    private fun vaultUrlFor(vp: String): String =
+        client.vaultRawUrl(VaultSession.token().orEmpty(), vp.removePrefix(VAULT_PREFIX))
+
     private fun prepareMedia(
         vp: String,
         startMs: Long,
@@ -1819,9 +1829,13 @@ class PlayerController(private val host: PlayerHost) {
         val wantTranscode = force || forceTranscode
 
         val direct = vp.startsWith("http://") || vp.startsWith("https://") || vp.startsWith("file://")
+        // 保险箱条目用 `vault:相对路径` 作键:既能进选集/续播(键里不含会话串),又能解析成直链。
+        val vaultKey = vp.startsWith(VAULT_PREFIX)
         var localSeek = startMs.coerceAtLeast(0L)
         currentMediaUrl = if (direct) {
             vp
+        } else if (vaultKey) {
+            vaultUrlFor(vp)
         } else {
             val ext = vp.substringAfterLast('.', "").lowercase()
             val local = if (ignoreLocal) null else OfflineStore.localFile(context, vp)
@@ -1960,6 +1974,9 @@ class PlayerController(private val host: PlayerHost) {
  * 画中画有自己的保活路径(onStop 里单独处理),抽成纯函数便于单测。
  */
 /** 小窗被关掉(而非还原为全屏)后是否该停播:不在小窗、页面不再前台、且没有正在结束。 */
+/** 保险箱条目的播放键前缀:后面拼保险箱内相对路径(不含会话串,可安全持久化)。 */
+internal const val VAULT_PREFIX = "vault:"
+
 internal fun shouldPauseAfterPipDismiss(inPip: Boolean, pageResumed: Boolean, finishing: Boolean): Boolean =
     !inPip && !pageResumed && !finishing
 

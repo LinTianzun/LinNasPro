@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import androidx.compose.ui.res.stringResource
 
 /**
  * 竖屏详情区的状态(C1b 阶段5)。
@@ -194,7 +195,7 @@ private fun DetailItems(
         )
         Image(
             painter = painterResource(R.drawable.ic_chevron),
-            contentDescription = "展开或收起简介",
+            contentDescription = stringResource(R.string.player_intro_toggle),
             colorFilter = ColorFilter.tint(colors.textDim),
             modifier = Modifier
                 .size(16.dp)
@@ -216,7 +217,7 @@ private fun DetailItems(
                 .background(colors.outline),
         )
         Text(
-            text = "简介",
+            text = stringResource(R.string.player_intro),
             color = colors.text,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
@@ -271,12 +272,12 @@ private fun DetailItems(
             .padding(top = 16.dp)
             .fillMaxWidth(),
     ) {
-        ActionCell(R.drawable.ic_player_speed, "倍速", Modifier.weight(1f), onSpeed)
-        ActionCell(R.drawable.ic_player_subtitle, "字幕", Modifier.weight(1f).padding(start = 8.dp), onSubtitle)
+        ActionCell(R.drawable.ic_player_speed, stringResource(R.string.player_speed), Modifier.weight(1f), onSpeed)
+        ActionCell(R.drawable.ic_player_subtitle, stringResource(R.string.player_subtitle), Modifier.weight(1f).padding(start = 8.dp), onSubtitle)
         if (detail.showPip) {
-            ActionCell(R.drawable.ic_player_pip, "画中画", Modifier.weight(1f).padding(start = 8.dp), onPip)
+            ActionCell(R.drawable.ic_player_pip, stringResource(R.string.player_pip), Modifier.weight(1f).padding(start = 8.dp), onPip)
         }
-        ActionCell(R.drawable.ic_more, "更多", Modifier.weight(1f).padding(start = 8.dp), onMore)
+        ActionCell(R.drawable.ic_more, stringResource(R.string.player_more), Modifier.weight(1f).padding(start = 8.dp), onMore)
     }
 }
 
@@ -323,8 +324,8 @@ private fun EpisodeHeaderRow(count: Int, hasList: Boolean, onPrev: () -> Unit, o
             modifier = Modifier.weight(1f),
         )
         if (hasList) {
-            EpisodeChip("上一集", onPrev)
-            EpisodeChip("下一集", onNext, Modifier.padding(start = 6.dp))
+            EpisodeChip(stringResource(R.string.action_prev_episode), onPrev)
+            EpisodeChip(stringResource(R.string.action_next_episode), onNext, Modifier.padding(start = 6.dp))
         }
     }
 }

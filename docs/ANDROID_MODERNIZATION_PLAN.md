@@ -274,6 +274,10 @@ PermissionImpliesUnsupportedChromeOsHardware 1),另有 222 warning;因为 never 
 
 每波以 `LINNASPRO_DATA` + 独立端口起副实例验证（`LINNAS_NO_AUTOSTART=1` 避免影响正在运行的 52780 正式实例）。
 
+## 5.4 国际化(i18n)
+
+1.8.82 起启动文案国际化专项:资源进 `res/values/strings.xml`(中文默认)+ `values-en/strings.xml`,首批迁移播放器外壳、播放详情区、文件行、回收站四处共 17 条文案,并用 `I18nGuardTest` 把「硬编码中文总数」固定在基线(`src/test/resources/i18n-baseline.txt`,1800 处 / 70 文件)上只降不升;Android 13+ 的应用内语言入口由 `android:localeConfig="@xml/locales_config"` 提供。分期计划(i18n-2 播放器弹层与设置页 → i18n-3 纯函数文案 → i18n-4 Activity 与 XML 布局 → i18n-5 格式化/复数/语言切换)与词条命名约定见 [INTERNATIONALIZATION.md](INTERNATIONALIZATION.md)。
+
 ## 6. 相关文档
 
 [ARCHITECTURE.md](ARCHITECTURE.md) · [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) · [DESIGN.md](../DESIGN.md) · [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) · [CHANGELOG.md](../CHANGELOG.md)

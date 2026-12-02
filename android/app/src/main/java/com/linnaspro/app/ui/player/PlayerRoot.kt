@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.linnaspro.app.R
+import androidx.compose.ui.res.stringResource
 
 /**
  * 播放页根布局(C1b 阶段5b)。
@@ -128,7 +129,7 @@ private fun PortraitRoot(
 private fun BoxScope.PortraitChrome(ui: PlayerUiState, actions: PlayerActions) {
     CircleIconButton(
         iconRes = R.drawable.ic_back,
-        contentDescription = "返回",
+        contentDescription = stringResource(R.string.action_back),
         size = 40.dp,
         padding = 9.dp,
         onClick = actions.back,
@@ -136,7 +137,7 @@ private fun BoxScope.PortraitChrome(ui: PlayerUiState, actions: PlayerActions) {
     )
     CircleIconButton(
         iconRes = if (ui.playing) R.drawable.ic_pause else R.drawable.ic_play,
-        contentDescription = if (ui.playing) "暂停" else "播放",
+        contentDescription = stringResource(if (ui.playing) R.string.action_pause else R.string.action_play),
         size = 60.dp,
         padding = 16.dp,
         onClick = actions.togglePlay,
@@ -144,7 +145,7 @@ private fun BoxScope.PortraitChrome(ui: PlayerUiState, actions: PlayerActions) {
     )
     CircleIconButton(
         iconRes = R.drawable.ic_player_fullscreen,
-        contentDescription = "全屏横屏播放",
+        contentDescription = stringResource(R.string.player_fullscreen_landscape),
         size = 40.dp,
         padding = 9.dp,
         onClick = actions.enterFullscreen,
@@ -218,7 +219,7 @@ private fun LandControls(ui: PlayerUiState, actions: PlayerActions) {
             if (ui.showPrevNext) {
                 CircleIconButton(
                     iconRes = R.drawable.ic_skip_prev,
-                    contentDescription = "上一集",
+                    contentDescription = stringResource(R.string.action_prev_episode),
                     size = 48.dp,
                     padding = 12.dp,
                     onClick = actions.prev,
@@ -232,7 +233,7 @@ private fun LandControls(ui: PlayerUiState, actions: PlayerActions) {
             )
             CircleIconButton(
                 iconRes = if (ui.playing) R.drawable.ic_pause else R.drawable.ic_play,
-                contentDescription = if (ui.playing) "暂停" else "播放",
+                contentDescription = stringResource(if (ui.playing) R.string.action_pause else R.string.action_play),
                 size = 64.dp,
                 padding = 14.dp,
                 onClick = actions.togglePlay,
@@ -243,7 +244,7 @@ private fun LandControls(ui: PlayerUiState, actions: PlayerActions) {
             if (ui.showPrevNext) {
                 CircleIconButton(
                     iconRes = R.drawable.ic_skip_next,
-                    contentDescription = "下一集",
+                    contentDescription = stringResource(R.string.action_next_episode),
                     size = 48.dp,
                     padding = 12.dp,
                     onClick = actions.next,

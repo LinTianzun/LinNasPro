@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English translations.
+     新增界面文案:先在这里加词条,再在代码里用 stringResource()/getString() 引用,
+     并在 res/values-en/strings.xml 补同名词条(I18nGuardTest 会校验)。 -->
+<resources>
+    <string name="action_back">Back</string>
+    <string name="action_more">More actions</string>
+    <string name="action_next_episode">Next</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_play">Play</string>
+    <string name="action_prev_episode">Previous</string>
+    <string name="action_selected">Selected</string>
+    <string name="app_name">LinNasPro</string>
+    <string name="files_hidden_badge">Hidden from library</string>
+    <string name="player_fullscreen_landscape">Play fullscreen</string>
+    <string name="player_intro">Synopsis</string>
+    <string name="player_intro_toggle">Expand or collapse synopsis</string>
+    <string name="player_more">More</string>
+    <string name="player_pip">Picture in picture</string>
+    <string name="player_speed">Speed</string>
+    <string name="player_subtitle">Subtitles</string>
+    <string name="trash_empty_action">Empty</string>
+    <string name="trash_empty_hint">Recycle bin is empty</string>
+    <string name="trash_title">Recycle bin</string>
+</resources>

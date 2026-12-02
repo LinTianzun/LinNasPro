@@ -2,7 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.81**（`versionCode` 90）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.82**（`versionCode` 91）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-03，**i18n 专项启动 + 退出不再自动小窗 + 保险箱选集** / 1.8.82）**：新建 `values/` + `values-en/` 双语资源与 `xml/locales_config.xml`(Android 13+ 应用内语言入口),首批抽取播放器外壳/详情区/文件行/回收站 17 处文案;新增 `I18nGuardTest` 两道闸(硬编码中文不得超基线、词条必须有英文),硬编码基线 1800 处 / 70 文件落盘,后续每期只降不升(分期见 [docs/INTERNATIONALIZATION.md](docs/INTERNATIONALIZATION.md))。同时修掉两处体验问题:退出播放页不再自动进画中画(只由用户主动点开);保险箱视频按同目录组装选集,播放键改 `vault:相对路径` 伪键(不含会话串,可持久化续播)。单测 276 → 279。
 
 > **已完成（2026-12-02，**修复空目录闪退** / 1.8.81）**：空状态插图 `bg_empty` 是 `layer-list`,Compose `painterResource` 不支持 → 进入空目录必崩;
 改为 Compose 绘制同心圆,并补「空状态 UI 测试」+「painterResource 资源类型静态守卫」,单测 274 → 276。

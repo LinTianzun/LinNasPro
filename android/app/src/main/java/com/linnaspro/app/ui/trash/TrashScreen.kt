@@ -33,6 +33,7 @@ import com.linnaspro.app.FileFormat
 import com.linnaspro.app.R
 import com.linnaspro.app.TrashItem
 import com.linnaspro.app.compose.LocalLinNasColors
+import androidx.compose.ui.res.stringResource
 
 /**
  * B③-6:回收站的列表与占位改由 Compose 渲染(替换 `activity_trash.xml` + `item_file.xml`)。
@@ -79,10 +80,10 @@ fun TrashScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(onClick = onBack) {
-                Text("返回", color = colors.primary, fontSize = 13.sp)
+                Text(stringResource(R.string.action_back), color = colors.primary, fontSize = 13.sp)
             }
             Text(
-                text = "回收站",
+                text = stringResource(R.string.trash_title),
                 color = colors.text,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -91,7 +92,7 @@ fun TrashScreen(
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
             TextButton(onClick = onEmpty) {
-                Text("清空", color = colors.danger, fontSize = 13.sp)
+                Text(stringResource(R.string.trash_empty_action), color = colors.danger, fontSize = 13.sp)
             }
         }
         Box(
@@ -109,7 +110,7 @@ fun TrashScreen(
         )
         if (state.empty) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("回收站是空的", color = colors.textDim, fontSize = 13.sp)
+                Text(stringResource(R.string.trash_empty_hint), color = colors.textDim, fontSize = 13.sp)
             }
         } else {
             LazyColumn(
@@ -175,7 +176,7 @@ private fun TrashRowItem(row: TrashRow, onMore: (TrashItem) -> Unit) {
         }
         Icon(
             painter = painterResource(R.drawable.ic_more),
-            contentDescription = "更多操作",
+            contentDescription = stringResource(R.string.action_more),
             tint = colors.textDim,
             modifier = Modifier
                 .size(42.dp)

@@ -578,14 +578,48 @@ class VaultActivity : AppCompatActivity() {
                 arrayListOf(url),
                 0,
             )
-            ext in FileKinds.VIDEO || ext in FileKinds.AUDIO ->
+            ext in FileKinds.VIDEO -> startVaultPlayer(e, rel)
+            ext in FileKinds.AUDIO ->
                 startActivity(Intent(this, PlayerActivity::class.java).apply {
                     putExtra(PlayerActivity.EXTRA_URL, url)
                     putExtra(PlayerActivity.EXTRA_TITLE, e.name)
+                    putExtra(PlayerActivity.EXTRA_VPATH, vaultKeyOf(rel))
                 })
             else -> showVaultInfo(token, e, rel)
         }
     }
+
+    /** 保险箱内视频的播放键:`vault:相对路径`(不含会话串,可安全写进续播记录)。 */
+    private fun vaultKeyOf(rel: String): String = VAULT_PREFIX + rel
+
+    /** 保险箱视频进播放页:同目录视频组成选集列表(URL 由播放页按 `vault:` 键现拼)。 */
+    private fun startVaultPlayer(e: VaultEntry, rel: String) {
+        val token = vt ?: return
+        val dir = rel.substringBeforeLast('/', "")
+        val siblings: List<Pair<String, VaultEntry>> = vaultEntries.entries
+            .filter { (r, v) ->
+                !v.isDir && r.substringBeforeLast('/', "") == dir &&
+                    v.name.substringAfterLast('.', "").lowercase() in FileKinds.VIDEO
+            }
+            .sortedBy { it.value.name.lowercase() }
+            .map { it.key to it.value }
+            .ifEmpty { listOf(rel to e) }
+        val index = siblings.indexOfFirst { it.first == rel }.coerceAtLeast(0)
+        val playlist = siblings.joinToString(",", prefix = "[", postfix = "]") { (r, v) ->
+            "{\"name\":\"" + jsonEsc(v.name) + "\",\"vpath\":\"" + jsonEsc(vaultKeyOf(r)) + "\"}"
+        }
+        startActivity(Intent(this, PlayerActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(PlayerActivity.EXTRA_URL, client.vaultRawUrl(token, rel))
+            putExtra(PlayerActivity.EXTRA_TITLE, e.name)
+            putExtra(PlayerActivity.EXTRA_VPATH, vaultKeyOf(rel))
+            putExtra(PlayerActivity.EXTRA_PLAYLIST, playlist)
+            putExtra(PlayerActivity.EXTRA_PLAY_INDEX, index)
+        })
+    }
+
+    private fun jsonEsc(s: String): String =
+        s.replace("\\", "\\\\").replace("\"", "\\\"")
 
     /** 保险箱自己的「收藏与最近」:只读取保险箱作用域的数据,与普通界面完全隔离。 */
     private fun showVaultFavorites() {

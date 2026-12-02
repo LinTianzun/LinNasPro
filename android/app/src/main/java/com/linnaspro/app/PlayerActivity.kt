@@ -46,7 +46,11 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
     override fun isInPipMode(): Boolean = isInPictureInPictureMode
 
     override fun enterPip(params: PictureInPictureParams): Boolean =
-        enterPictureInPictureMode(params)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            enterPictureInPictureMode(params)
+        } else {
+            false
+        }
 
     override fun requestOrientation(orientation: Int) {
         requestedOrientation = orientation
@@ -125,11 +129,6 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
         super.onNewIntent(intent)
         setIntent(intent)
         if (::controller.isInitialized) controller.onNewIntent(intent)
-    }
-
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        if (::controller.isInitialized) controller.onUserLeaveHint()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {

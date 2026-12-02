@@ -48,6 +48,7 @@ import com.linnaspro.app.Haptics
 import com.linnaspro.app.ListRow
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import androidx.compose.ui.res.stringResource
 
 /**
  * Phase B③-5b:文件页的列表 / 网格由 Compose 渲染(替换 FileListAdapter / FileGridAdapter)。
@@ -238,7 +239,7 @@ private fun FileListRowItem(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_sheet_check),
-                        contentDescription = "已选中",
+                        contentDescription = stringResource(R.string.action_selected),
                         tint = Color.White,
                         modifier = Modifier.size(12.dp),
                     )
@@ -275,7 +276,7 @@ private fun FileListRowItem(
         if (!state.selecting && row is ListRow.FileRow) {
             Icon(
                 painter = painterResource(R.drawable.ic_more),
-                contentDescription = "更多操作",
+                contentDescription = stringResource(R.string.action_more),
                 tint = colors.textDim,
                 modifier = Modifier
                     .size(42.dp)
@@ -355,7 +356,7 @@ private fun FileGridCard(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_sheet_check),
-                        contentDescription = "已选中",
+                        contentDescription = stringResource(R.string.action_selected),
                         tint = Color.White,
                         modifier = Modifier.size(14.dp),
                     )
@@ -389,7 +390,7 @@ private fun BadgeIcon(iconRes: Int, modifier: Modifier = Modifier) {
     ) {
         Icon(
             painter = painterResource(iconRes),
-            contentDescription = "已在媒体库隐藏",
+            contentDescription = stringResource(R.string.files_hidden_badge),
             tint = Color.White,
             modifier = Modifier.size(12.dp),
         )

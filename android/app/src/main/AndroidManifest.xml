@@ -32,7 +32,8 @@
 
 <application
         android:name=".LinNasProApp"
-        android:label="LinNasPro"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:icon="@drawable/ic_launcher_vec"
         android:theme="@style/Theme.LinNasPro"
         android:usesCleartextTraffic="true">
