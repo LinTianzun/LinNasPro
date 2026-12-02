@@ -40,15 +40,21 @@ class I18nGuardTest {
             .toMap()
     }
 
-    /** 统计一行 Kotlin 代码里的中文字符串字面量,跳过 `//` 与 `/* */` 注释。 */
+    /**
+     * 统计一行 Kotlin 代码里的中文字符串字面量。
+     *
+     * 跳过 `//` 与 `/* */` 注释;跳过整行是 `Log.*` 调用的调试日志(不给用户看,保持中文便于排查)。
+     */
     internal fun countCjkLiterals(text: String): Int {
         var count = 0
         var i = 0
         val n = text.length
+        val logLine = DEBUG_LOG.containsMatchIn(text)
         while (i < n) {
             val c = text[i]
             when {
                 c == '"' -> {
+                    if (logLine) { i = skipString(text, i); continue }
                     var j = i + 1
                     var hasCjk = false
                     while (j < n) {
@@ -76,6 +82,23 @@ class I18nGuardTest {
             }
         }
         return count
+    }
+
+    private fun skipString(text: String, start: Int): Int {
+        var j = start + 1
+        while (j < text.length) {
+            when (text[j]) {
+                '\\' -> j += 2
+                '"' -> return j + 1
+                else -> j++
+            }
+        }
+        return text.length
+    }
+
+    private companion object {
+        /** 调试日志行(不参与「可见文案」统计)。 */
+        val DEBUG_LOG = Regex("""\bLog\.[vdwie]\s*\(|android\.util\.Log""")
     }
 
     @Test

@@ -66,7 +66,7 @@ class ShareReceiverActivity : AppCompatActivity() {
 
         val payload = parsePayload(intent)
         if (payload.isEmpty) {
-            toast("没有可分享的内容")
+            toast(getString(R.string.ui_nothing_to_share))
             finish()
             return
         }
@@ -97,9 +97,9 @@ class ShareReceiverActivity : AppCompatActivity() {
 
     private fun promptLogin() {
         AlertDialog.Builder(this)
-            .setTitle("请先登录并连接服务器")
-            .setMessage("分享到 LinNasPro 需要先连接服务器并登录账号。")
-            .setPositiveButton("打开登录") { _, _ ->
+            .setTitle(getString(R.string.ui_sign_in_and_connect_to))
+            .setMessage(getString(R.string.ui_sharing_to_linnaspro_requires_connecting))
+            .setPositiveButton(getString(R.string.ui_open_sign_in)) { _, _ ->
                 startActivity(Intent(this, LoginActivity::class.java))
                 finish()
             }
@@ -117,10 +117,10 @@ class ShareReceiverActivity : AppCompatActivity() {
             }
             if (payload.text.isNotBlank()) {
                 if (isNotEmpty()) append(" · ")
-                append("文字 ").append(ShareIntake.snippet(payload.text, 30))
+                append(getString(R.string.ui_text)).append(ShareIntake.snippet(payload.text, 30))
             }
         }
-        val sheet = Sheet(this, "分享到 LinNasPro", subtitle)
+        val sheet = Sheet(this, getString(R.string.ui_share_to_linnaspro), subtitle)
         if (payload.text.isNotBlank() && payload.files.isNotEmpty()) {
             sheet.text("文字：${ShareIntake.snippet(payload.text, 120)}")
         }
@@ -133,22 +133,22 @@ class ShareReceiverActivity : AppCompatActivity() {
         if (payload.files.isEmpty()) {
             sheet.row(
                 R.drawable.ic_chat,
-                "发送到对话空间",
-                subtitle = "发到同一账号的对话空间",
+                getString(R.string.ui_send_to_space),
+                subtitle = getString(R.string.ui_send_to_the_space_of),
             ) { choose { startSpaceSend(payload) } }
         } else {
             sheet.row(
                 R.drawable.ic_chat,
-                "发送到对话空间",
-                subtitle = if (payload.text.isBlank()) "上传文件并合并为一条消息" else "上传文件并附带这段文字",
+                getString(R.string.ui_send_to_space),
+                subtitle = if (payload.text.isBlank()) getString(R.string.ui_upload_files_and_merge_them) else getString(R.string.ui_upload_files_with_this_text),
             ) { choose { startSpaceSend(payload) } }
             sheet.row(
                 R.drawable.ic_upload,
-                "上传到存储库",
+                getString(R.string.ui_upload_to_library),
                 subtitle = if (payload.text.isBlank()) {
-                    "加入后台上传队列（最近使用的目录）"
+                    getString(R.string.ui_add_to_background_upload_queue)
                 } else {
-                    "仅上传文件，文字不会保存"
+                    getString(R.string.ui_upload_files_only_the_text)
                 },
             ) { choose { startStorageUpload(payload.files) } }
         }
@@ -167,7 +167,7 @@ class ShareReceiverActivity : AppCompatActivity() {
             return
         }
         val files = payload.files
-        val dialog = showProgress("发送到对话空间")
+        val dialog = showProgress(getString(R.string.ui_send_to_space))
         lifecycleScope.launch {
             var inFlight: LinNasProClient.UploadControl? = null
             val ids = mutableListOf<String>()
@@ -211,7 +211,7 @@ class ShareReceiverActivity : AppCompatActivity() {
                 val clientId = UUID.randomUUID().toString()
                 withContext(Dispatchers.IO) { client.spaceSend(payload.text, ids, clientId) }
                 dismissProgress()
-                toast("已发送到对话空间")
+                toast(getString(R.string.ui_sent_to_the_space))
                 finish()
             } catch (e: Exception) {
                 dismissProgress()
@@ -226,13 +226,13 @@ class ShareReceiverActivity : AppCompatActivity() {
     }
 
     private fun sendTextOnly(text: String) {
-        val dialog = showProgress("发送到对话空间")
+        val dialog = showProgress(getString(R.string.ui_send_to_space))
         lifecycleScope.launch {
             try {
                 val clientId = UUID.randomUUID().toString()
                 withContext(Dispatchers.IO) { client.spaceSend(text, emptyList(), clientId) }
                 dialog.dismiss()
-                toast("已发送到对话空间")
+                toast(getString(R.string.ui_sent_to_the_space))
                 finish()
             } catch (e: Exception) {
                 dialog.dismiss()
@@ -246,12 +246,12 @@ class ShareReceiverActivity : AppCompatActivity() {
         val uri = Uri.parse(item.uri)
         if (item.size > 0) {
             return Prepared(item.name, item.size, {
-                contentResolver.openInputStream(uri) ?: throw IOException("无法读取文件")
+                contentResolver.openInputStream(uri) ?: throw IOException(getString(R.string.ui_couldn_t_read_the_file))
             }, {})
         }
         val tmp = File(cacheDir, "share-${System.currentTimeMillis()}-${item.name.replace('/', '_')}")
         try {
-            val input = contentResolver.openInputStream(uri) ?: throw IOException("无法读取文件")
+            val input = contentResolver.openInputStream(uri) ?: throw IOException(getString(R.string.ui_couldn_t_read_the_file))
             input.use { source -> tmp.outputStream().use { source.copyTo(it) } }
         } catch (e: Exception) {
             tmp.delete()
@@ -274,7 +274,7 @@ class ShareReceiverActivity : AppCompatActivity() {
             try {
                 val dir = withContext(Dispatchers.IO) { resolveUploadDir() }
                 if (dir.isBlank()) {
-                    showError("没有可写入的存储库，请检查服务器连接与账号权限")
+                    showError(getString(R.string.ui_no_writable_library_check_the))
                     return@launch
                 }
                 files.forEach { f ->
@@ -282,7 +282,7 @@ class ShareReceiverActivity : AppCompatActivity() {
                         this@ShareReceiverActivity, Uri.parse(f.uri), f.name, f.size, dir,
                     )
                 }
-                toast("已加入上传队列")
+                toast(getString(R.string.ui_added_to_the_upload_queue))
                 finish()
             } catch (e: Exception) {
                 showError("加入上传队列失败：${readable(e)}")
@@ -373,7 +373,7 @@ class ShareReceiverActivity : AppCompatActivity() {
             isIndeterminate = true
         }
         val label = TextView(this).apply {
-            text = "准备中…"
+            text = getString(R.string.ui_preparing)
             setTextColor(ThemeColors.color(this@ShareReceiverActivity, R.attr.lTextDim))
             setTextSize(
                 TypedValue.COMPLEX_UNIT_SP,
@@ -431,9 +431,9 @@ class ShareReceiverActivity : AppCompatActivity() {
     private fun showError(message: String) {
         if (isFinishing || isDestroyed) return
         AlertDialog.Builder(this)
-            .setTitle("分享失败")
+            .setTitle(getString(R.string.ui_sharing_failed))
             .setMessage(message)
-            .setPositiveButton("知道了") { _, _ -> finish() }
+            .setPositiveButton(getString(R.string.ui_got_it)) { _, _ -> finish() }
             .setOnCancelListener { finish() }
             .show()
     }

@@ -136,8 +136,8 @@ class CollectionsActivity : AppCompatActivity() {
                 collections = cols
                 contentFrame.removeAllViews()
                 if (cols.isEmpty()) {
-                    contentFrame.addView(ScreenUi.emptyState(this@CollectionsActivity, "还没有合集",
-                        "在文件里选视频/图片/音乐,长按或点更多 →「加入合集」,就能在这整集连续观看"))
+                    contentFrame.addView(ScreenUi.emptyState(this@CollectionsActivity, getString(R.string.ui_no_collections_yet),
+                        getString(R.string.ui_in_files_pick_videos_images)))
                 } else {
                     contentFrame.addView(buildListGrid(cols))
                 }
@@ -228,14 +228,14 @@ class CollectionsActivity : AppCompatActivity() {
     private fun showCollectionActions(c: Collection) {
         val sheet = Sheet(this, c.name, "${c.entries.size} 项")
         sheet.row(R.drawable.ic_folder_add, "重命名") { showRenameSheet(c) }
-        sheet.row(R.drawable.ic_trash_bin, "删除合集", destructive = true) { confirmDelete(c) }
+        sheet.row(R.drawable.ic_trash_bin, getString(R.string.ui_delete_collection), destructive = true) { confirmDelete(c) }
         sheet.tonal("取消") { sheet.dismiss() }
         sheet.show()
     }
 
     private fun showCreateSheet() {
-        val sheet = Sheet(this, "新建合集")
-        sheet.input("合集名称")
+        val sheet = Sheet(this, getString(R.string.ui_new_collection))
+        sheet.input(getString(R.string.ui_collection_name))
         sheet.onEnter { doCreate(sheet) }
         sheet.primary("创建") { doCreate(sheet) }
         sheet.tonal("取消") { sheet.dismiss() }
@@ -249,14 +249,14 @@ class CollectionsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) { runCatching { client.collectionCreate(name) }.getOrNull() }
             withContext(Dispatchers.Main) {
-                if (ok != null) { toast("已创建「$name」"); loadList() } else toast("创建失败")
+                if (ok != null) { toast("已创建「$name」"); loadList() } else toast(getString(R.string.ui_creation_failed))
             }
         }
     }
 
     private fun showRenameSheet(c: Collection) {
-        val sheet = Sheet(this, "重命名合集", c.name)
-        sheet.input("合集名称", initial = c.name)
+        val sheet = Sheet(this, getString(R.string.ui_rename_collection), c.name)
+        sheet.input(getString(R.string.ui_collection_name), initial = c.name)
         sheet.onEnter { doRename(sheet, c) }
         sheet.primary("保存") { doRename(sheet, c) }
         sheet.tonal("取消") { sheet.dismiss() }
@@ -272,20 +272,20 @@ class CollectionsActivity : AppCompatActivity() {
                 runCatching { client.collectionRename(c.id, name) }.isSuccess
             }
             withContext(Dispatchers.Main) {
-                toast(if (ok) "已重命名" else "重命名失败")
+                toast(if (ok) getString(R.string.ui_renamed) else getString(R.string.ui_rename_failed))
                 loadList()
             }
         }
     }
 
     private fun confirmDelete(c: Collection) {
-        val sheet = Sheet(this, "删除「${c.name}」?", "仅删除合集本身,不会删除源文件")
+        val sheet = Sheet(this, "删除「${c.name}」?", getString(R.string.ui_only_the_collection_itself_is))
         sheet.danger("删除") {
             sheet.dismiss()
             lifecycleScope.launch {
                 val ok = withContext(Dispatchers.IO) { runCatching { client.collectionDelete(c.id) }.isSuccess }
                 withContext(Dispatchers.Main) {
-                    toast(if (ok) "已删除" else "删除失败")
+                    toast(if (ok) "已删除" else getString(R.string.ui_delete_failed))
                     loadList()
                 }
             }
@@ -308,7 +308,7 @@ class CollectionsActivity : AppCompatActivity() {
                 runCatching { client.collectionMedia(id, currentType, 0, 500) }.getOrDefault(emptyList())
             } else emptyList()
             withContext(Dispatchers.Main) {
-                if (col == null) { toast("合集不存在"); currentId = null; loadList(); return@withContext }
+                if (col == null) { toast(getString(R.string.ui_collection_not_found)); currentId = null; loadList(); return@withContext }
                 currentCollection = col
                 mediaList = media
                 titleView.text = col.name
@@ -327,7 +327,7 @@ class CollectionsActivity : AppCompatActivity() {
             setPadding(dp(12), dp(10), dp(12), dp(6))
         }
         head.addView(buildTypeBar(), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val playAll = ScreenUi.headerTextButton(this, "播放全部") { playAll() }
+        val playAll = ScreenUi.headerTextButton(this, getString(R.string.ui_play_all)) { playAll() }
         head.addView(playAll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         wrap.addView(head)
 
@@ -404,7 +404,7 @@ class CollectionsActivity : AppCompatActivity() {
         val col = currentCollection ?: return
         val sheet = Sheet(this, "${col.name} · 条目", "${col.entries.size} 项")
         if (col.entries.isEmpty()) {
-            sheet.text("合集还是空的。到文件里选条目,点更多 →「加入合集」即可添加。")
+            sheet.text(getString(R.string.ui_the_collection_is_empty_in))
         } else {
             col.entries.forEach { e ->
                 sheet.row(
@@ -415,7 +415,7 @@ class CollectionsActivity : AppCompatActivity() {
                 ) { confirmRemoveEntry(col, e) }
             }
         }
-        sheet.tonal("完成") { sheet.dismiss() }
+        sheet.tonal(getString(R.string.ui_done)) { sheet.dismiss() }
         sheet.show()
     }
 
@@ -425,7 +425,7 @@ class CollectionsActivity : AppCompatActivity() {
                 runCatching { client.collectionRemoveEntries(col.id, listOf(e.vpath)) }.isSuccess
             }
             withContext(Dispatchers.Main) {
-                toast(if (ok) "已移除「${e.name}」" else "移除失败")
+                toast(if (ok) "已移除「${e.name}」" else getString(R.string.ui_remove_failed))
                 if (ok) loadDetail()
             }
         }
@@ -476,7 +476,7 @@ class CollectionsActivity : AppCompatActivity() {
             val x = e.name.substringAfterLast('.', "").lowercase()
             x in FileKinds.VIDEO || x in FileKinds.AUDIO
         }
-        if (first == null) { toast("当前类型没有可播放文件"); return }
+        if (first == null) { toast(getString(R.string.ui_no_playable_files_of_the)); return }
         openEntry(first)
     }
 

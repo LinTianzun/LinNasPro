@@ -189,7 +189,7 @@ class SpaceActivity : AppCompatActivity() {
             setPadding(dp(12), dp(4), dp(12), dp(4))
         }
         searchInput = EditText(this).apply {
-            hint = "搜索消息或附件名…"
+            hint = getString(R.string.ui_search_messages_or_attachment_names)
             setSingleLine(true)
             setHintTextColor(ThemeColors.color(this@SpaceActivity, R.attr.lTextDim))
             setTextColor(ThemeColors.color(this@SpaceActivity, R.attr.lText))
@@ -298,7 +298,7 @@ class SpaceActivity : AppCompatActivity() {
                 setImageResource(R.drawable.ic_upload)
                 imageTintList = ThemeColors.csl(this@SpaceActivity, R.attr.lPrimary)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = "发送文件"
+                contentDescription = getString(R.string.ui_send_file)
                 setPadding(dp(8), dp(8), dp(8), dp(8))
                 background = ScreenUi.borderlessBackground(this@SpaceActivity)
                 setOnClickListener { pickFiles.launch(arrayOf("*/*")) }
@@ -306,7 +306,7 @@ class SpaceActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(8) },
         )
         input = EditText(this).apply {
-            hint = "输入消息…"
+            hint = getString(R.string.ui_type_a_message)
             setHintTextColor(ThemeColors.color(this@SpaceActivity, R.attr.lTextDim))
             setTextColor(ThemeColors.color(this@SpaceActivity, R.attr.lText))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, ScreenUi.sp(this@SpaceActivity, R.dimen.text_sm))
@@ -322,7 +322,7 @@ class SpaceActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
         sendBtn = Button(this).apply {
-            text = "发送"
+            text = getString(R.string.ui_send)
             isAllCaps = false
             setTextColor(ThemeColors.color(this@SpaceActivity, R.attr.lOnPrimary))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, ScreenUi.sp(this@SpaceActivity, R.dimen.text_sm))
@@ -492,7 +492,7 @@ class SpaceActivity : AppCompatActivity() {
                 input.setText("")
                 clearReply()
                 render()
-                toast("发送失败，已保留在列表，可点击重试")
+                toast(getString(R.string.ui_send_failed_kept_in_the))
             } finally {
                 sending = false
                 sendBtn.isEnabled = true
@@ -552,7 +552,7 @@ class SpaceActivity : AppCompatActivity() {
             input.setText("")
             clearReply()
             render()
-            toast("发送失败，已保留在列表，可点击重试")
+            toast(getString(R.string.ui_send_failed_kept_in_the))
         } finally {
             prepared.cleanup()
             hideProgress()
@@ -623,13 +623,13 @@ class SpaceActivity : AppCompatActivity() {
         val known = querySize(uri)
         if (known != null) {
             return Prepared(name, known, mime, {
-                contentResolver.openInputStream(uri) ?: throw IOException("无法读取文件")
+                contentResolver.openInputStream(uri) ?: throw IOException(getString(R.string.ui_couldn_t_read_the_file))
             }, {})
         }
         val tmp = java.io.File(cacheDir, "space-${System.currentTimeMillis()}-${name.replace('/', '_')}")
         contentResolver.openInputStream(uri)?.use { input ->
             tmp.outputStream().use { out -> input.copyTo(out) }
-        } ?: throw IOException("无法读取文件")
+        } ?: throw IOException(getString(R.string.ui_couldn_t_read_the_file))
         return Prepared(name, tmp.length(), mime, { tmp.inputStream() }, { tmp.delete() })
     }
 
@@ -643,7 +643,7 @@ class SpaceActivity : AppCompatActivity() {
                 }
             }
         }
-        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "附件"
+        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: getString(R.string.ui_attachment_2)
     }
 
     private fun querySize(uri: Uri): Long? {
@@ -683,8 +683,8 @@ class SpaceActivity : AppCompatActivity() {
             box.addView(
                 ScreenUi.emptyState(
                     this,
-                    "还没有消息",
-                    "在下方输入文字，或点左侧按钮选择文件；同一账号的电脑打开对话空间即可看到。",
+                    getString(R.string.ui_no_messages_yet),
+                    getString(R.string.ui_type_below_or_tap_the),
                 ),
             )
             return
@@ -701,7 +701,7 @@ class SpaceActivity : AppCompatActivity() {
     private fun renderSearchResults() {
         if (searchResults.isEmpty()) {
             box.addView(
-                ScreenUi.emptyState(this, "没有匹配的消息", "换个关键词试试，可搜索消息正文与附件名。"),
+                ScreenUi.emptyState(this, getString(R.string.ui_no_matching_messages), getString(R.string.ui_try_another_keyword_message_text)),
             )
             return
         }
@@ -775,7 +775,7 @@ class SpaceActivity : AppCompatActivity() {
 
     /** 引用条与气泡里的发送者展示名。 */
     private fun senderName(m: SpaceMessage): String =
-        m.sender.ifBlank { if (isMine(m)) "我" else m.deviceName.ifBlank { "对方" } }
+        m.sender.ifBlank { if (isMine(m)) getString(R.string.ui_me) else m.deviceName.ifBlank { getString(R.string.ui_other_party) } }
 
     /** 用当前输入区引用目标生成「回复 某某：摘要」快照。 */
     private fun currentReplyPreview(): String {
@@ -831,7 +831,7 @@ class SpaceActivity : AppCompatActivity() {
                 render()
                 revealMessage(seq)
             } catch (_: Exception) {
-                toast("找不到原消息")
+                toast(getString(R.string.ui_original_message_not_found))
             }
         }
     }
@@ -908,7 +908,7 @@ class SpaceActivity : AppCompatActivity() {
                     setImageResource(R.drawable.ic_trash_bin)
                     imageTintList = ThemeColors.csl(this@SpaceActivity, R.attr.lTextDim)
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                    contentDescription = "删除消息"
+                    contentDescription = getString(R.string.ui_delete_message)
                     setPadding(dp(4), dp(4), dp(4), dp(4))
                     setOnClickListener { confirmDelete(m) }
                 },
@@ -924,7 +924,7 @@ class SpaceActivity : AppCompatActivity() {
         val mine = isMine(m)
         val originalMine = messages.firstOrNull { it.seq == m.replyTo }?.let { isMine(it) }
         val label = spaceReplySenderLabel(m.replySender, originalMine)
-        val snippet = m.replyText.ifBlank { "[附件]" }
+        val snippet = m.replyText.ifBlank { getString(R.string.ui_attachment) }
         val tint = ThemeColors.color(this, if (mine) R.attr.lOnPrimary else R.attr.lPrimary)
         return ScreenUi.text(
             this,
@@ -984,7 +984,7 @@ class SpaceActivity : AppCompatActivity() {
         }
         wrap.addView(bubble)
         wrap.addView(
-            ScreenUi.text(this, "发送失败 · 点击重试", R.dimen.text_caption, R.attr.lDanger).apply {
+            ScreenUi.text(this, getString(R.string.ui_send_failed_tap_to_retry), R.dimen.text_caption, R.attr.lDanger).apply {
                 setPadding(0, dp(4), 0, 0)
             },
         )
@@ -993,16 +993,16 @@ class SpaceActivity : AppCompatActivity() {
 
     /** 长按消息:回复 / 复制 / 删除。 */
     private fun showMessageActions(m: SpaceMessage) {
-        val sheet = Sheet(this, "消息操作")
+        val sheet = Sheet(this, getString(R.string.ui_message_actions))
         sheet.row(
             0,
-            "回复",
+            getString(R.string.ui_reply),
             subtitle = spaceReplySnippet(summaryOf(m), 40),
         ) { startReply(m) }
         if (summaryOf(m).isNotBlank()) {
-            sheet.row(0, "复制文字") { copyText(m) }
+            sheet.row(0, getString(R.string.ui_copy_text)) { copyText(m) }
         }
-        sheet.row(0, "多选复制…") { enterSelect(m.seq) }
+        sheet.row(0, getString(R.string.ui_multi_select_copy)) { enterSelect(m.seq) }
         sheet.row(R.drawable.ic_trash_bin, "删除", destructive = true) { confirmDelete(m) }
         sheet.tonal("取消") {}
         sheet.show()
@@ -1017,7 +1017,7 @@ class SpaceActivity : AppCompatActivity() {
 
     private fun copyToClipboard(text: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        cm.setPrimaryClip(ClipData.newPlainText("消息", text))
+        cm.setPrimaryClip(ClipData.newPlainText(getString(R.string.ui_messages), text))
     }
 
     // ---- 多选复制 ----
@@ -1057,7 +1057,7 @@ class SpaceActivity : AppCompatActivity() {
         val picked = messages.filter { it.seq in selectedSeqs }
         val text = spaceJoinCopiedText(picked.map { summaryOf(it) })
         if (text.isBlank()) {
-            toast("没有可复制的文字")
+            toast(getString(R.string.ui_no_text_to_copy))
             return
         }
         copyToClipboard(text)
@@ -1199,7 +1199,7 @@ class SpaceActivity : AppCompatActivity() {
                         setImageResource(R.drawable.ic_more)
                         imageTintList = ThemeColors.csl(this@SpaceActivity, fgAttr)
                         scaleType = ImageView.ScaleType.FIT_CENTER
-                        contentDescription = "附件操作"
+                        contentDescription = getString(R.string.ui_attachment_actions)
                         setOnClickListener { showAttachmentActions(a) }
                     },
                     LinearLayout.LayoutParams(dp(24), dp(24)),
@@ -1246,17 +1246,17 @@ class SpaceActivity : AppCompatActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(client.spaceAttachmentUrl(a.id))))
         } catch (_: ActivityNotFoundException) {
-            toast("没有可打开该文件的应用")
+            toast(getString(R.string.ui_no_app_can_open_this))
         }
     }
 
     private fun showAttachmentActions(a: SpaceAttachment) {
         Sheet(this, a.name, fmtSize(a.size))
-            .row(R.drawable.ic_download, "下载到手机") {
+            .row(R.drawable.ic_download, getString(R.string.ui_download_to_phone)) {
                 Downloads.enqueue(this, client.spaceAttachmentUrl(a.id, true), a.name, "LinNasPro/对话空间")
-                toast("已加入下载列表")
+                toast(getString(R.string.ui_added_to_the_download_list))
             }
-            .row(R.drawable.ic_library, "保存到存储库") { pickLibrary(a) }
+            .row(R.drawable.ic_library, getString(R.string.ui_save_to_library)) { pickLibrary(a) }
             .tonal("取消") {}
             .show()
     }
@@ -1265,10 +1265,10 @@ class SpaceActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val libs = withContext(Dispatchers.IO) { client.libs() }.filter { !it.readOnly }
             if (libs.isEmpty()) {
-                toast("没有可写入的存储库")
+                toast(getString(R.string.ui_no_writable_library))
                 return@launch
             }
-            val sheet = Sheet(this@SpaceActivity, "保存到存储库", a.name)
+            val sheet = Sheet(this@SpaceActivity, getString(R.string.ui_save_to_library), a.name)
             libs.forEach { lib ->
                 sheet.row(R.drawable.ic_library, lib.name, lib.path) {
                     browseDir("/" + lib.id, a)
@@ -1287,15 +1287,15 @@ class SpaceActivity : AppCompatActivity() {
                 toast("读取目录失败：${e.message}")
                 return@launch
             }
-            val sheet = Sheet(this@SpaceActivity, "选择保存目录", vpath)
-            sheet.row(R.drawable.ic_folder_add, "保存到当前目录") { doSave(a, vpath) }
+            val sheet = Sheet(this@SpaceActivity, getString(R.string.ui_choose_the_save_folder), vpath)
+            sheet.row(R.drawable.ic_folder_add, getString(R.string.ui_save_to_current_folder)) { doSave(a, vpath) }
             r.entries.filter { it.isDir }.forEach { e ->
                 val child = if (vpath.endsWith("/")) vpath + e.name else "$vpath/${e.name}"
                 sheet.row(R.drawable.ic_folder, e.name) { browseDir(child, a) }
             }
             if (vpath.count { it == '/' } > 1) {
                 val parent = vpath.substringBeforeLast('/')
-                sheet.row(R.drawable.ic_back, "返回上级") { browseDir(parent.ifBlank { "/" }, a) }
+                sheet.row(R.drawable.ic_back, getString(R.string.ui_up_one_level)) { browseDir(parent.ifBlank { "/" }, a) }
             }
             sheet.tonal("取消") {}
             sheet.show()
@@ -1317,11 +1317,11 @@ class SpaceActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val status = withContext(Dispatchers.IO) { client.spaceStatus() }
-                val retention = if (status.retentionDays > 0) "${status.retentionDays} 天" else "不自动删除"
+                val retention = if (status.retentionDays > 0) "${status.retentionDays} 天" else getString(R.string.ui_don_t_delete_automatically)
                 val summary = "${status.messageCount} 条消息\n" +
                     "附件 ${fmtSize(status.attachmentBytes)} / ${fmtSize(status.quotaBytes)}\n" +
                     "单文件上限 ${fmtSize(status.maxFileBytes)} · 保留期 $retention"
-                val sheet = Sheet(this@SpaceActivity, "对话空间管理", summary)
+                val sheet = Sheet(this@SpaceActivity, getString(R.string.ui_space_management), summary)
                 // 通知开关从设置页移到这里:只影响本机后台提醒,与空间数据无关。
                 val notifyRow = LinearLayout(this@SpaceActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -1329,9 +1329,9 @@ class SpaceActivity : AppCompatActivity() {
                     setPadding(0, dp(6), 0, dp(6))
                 }
                 val notifyCol = LinearLayout(this@SpaceActivity).apply { orientation = LinearLayout.VERTICAL }
-                notifyCol.addView(ScreenUi.text(this@SpaceActivity, "后台新消息通知", R.dimen.text_md, R.attr.lText))
+                notifyCol.addView(ScreenUi.text(this@SpaceActivity, getString(R.string.ui_background_new_message_notification), R.dimen.text_md, R.attr.lText))
                 notifyCol.addView(
-                    ScreenUi.text(this@SpaceActivity, "每 15 分钟检查一次新消息", R.dimen.text_caption, R.attr.lTextDim)
+                    ScreenUi.text(this@SpaceActivity, getString(R.string.ui_check_for_new_messages_every), R.dimen.text_caption, R.attr.lTextDim)
                         .apply { setPadding(0, dp(2), 0, 0) },
                 )
                 notifyRow.addView(
@@ -1349,12 +1349,12 @@ class SpaceActivity : AppCompatActivity() {
                     } else {
                         SpaceNotifyScheduler.cancel(this@SpaceActivity)
                     }
-                    toast(if (checked) "已开启对话空间通知" else "已关闭对话空间通知")
+                    toast(if (checked) getString(R.string.ui_space_notifications_turned_on) else getString(R.string.ui_space_notifications_turned_off))
                 }
                 notifyRow.addView(notifySwitch)
                 sheet.customArea().addView(notifyRow)
                 if (ServerConfig.sessionRole != "viewer") {
-                    sheet.danger("清空当前账号对话") { confirmCleanup() }
+                    sheet.danger(getString(R.string.ui_clear_this_account_s_space)) { confirmCleanup() }
                 }
                 sheet.tonal("关闭") {}.show()
             } catch (e: Exception) {
@@ -1364,8 +1364,8 @@ class SpaceActivity : AppCompatActivity() {
     }
 
     private fun confirmCleanup() {
-        Sheet(this, "永久清空对话？", "当前账号的全部消息和附件都会删除，不进入回收站，其他账号不受影响。")
-            .danger("永久删除") {
+        Sheet(this, getString(R.string.ui_permanently_clear_the_space), getString(R.string.ui_all_messages_and_attachments_of))
+            .danger(getString(R.string.ui_delete_permanently_2)) {
                 lifecycleScope.launch {
                     sending = true
                     try {
@@ -1390,7 +1390,7 @@ class SpaceActivity : AppCompatActivity() {
     }
 
     private fun confirmDelete(m: SpaceMessage) {
-        Sheet(this, "删除这条消息？", "附件会一并删除，其他设备也会同步消失。")
+        Sheet(this, getString(R.string.ui_delete_this_message), getString(R.string.ui_attachments_are_deleted_too_and))
             .danger("删除") {
                 lifecycleScope.launch {
                     try {

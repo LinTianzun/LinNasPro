@@ -351,6 +351,12 @@ i18n 第二期沿用 1.8.82 的闸门:新增 83 条中英词条,并把四类「�
 - `ui/tabs/FileTabController.kt` 197 处中文文案 → `ctx.getString`；新增 113 条 `ft_*` 词条。
 - 硬编码基线 1031 → 835 处（52 文件不变）。
 
+## 5.14 i18n 第四期 c-3/c-4（2026-12-03，1.8.92）
+
+- 脚本化迁移：24 个文件、269 处中文字面量 → `getString` / `ctx.getString`；新增 391 条词条（总计 1059）。
+- 基线 835 → **625 处 / 48 文件**；`PlayerController`、`OfflineDownloader`、`TransferService`、`ThemeStore`、`BiometricGate`、`UploadService`、`PhotoBackup`、`PlaybackService`、`ScreenScaffold` 因上下文形态复杂回退到 main 版本待办。
+- 剩余集中在上下文无关工具类与带插值文案（`AddLibrarySheet` 42、`SpaceActivity` 90、`CollectionsActivity` 35、`SharesActivity` 47 等）。
+
 ## 6. 相关文档
 
 [ARCHITECTURE.md](ARCHITECTURE.md) · [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) · [DESIGN.md](../DESIGN.md) · [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) · [CHANGELOG.md](../CHANGELOG.md)

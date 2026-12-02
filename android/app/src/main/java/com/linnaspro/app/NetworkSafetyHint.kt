@@ -13,7 +13,7 @@ import com.linnaspro.app.domain.NetworkSafety
  * 地址框内容变化时由 [bindPublicAddressHint] 控制显隐。
  */
 fun publicAddressWarning(ctx: Context): TextView =
-    ScreenUi.note(ctx, "该地址可能经公网访问。服务端使用 HTTP 明文，建议仅在局域网或 Tailscale 内使用；公网访问请通过 HTTPS 反向代理。")
+    ScreenUi.note(ctx, ctx.getString(R.string.ui_this_address_may_be_reachable))
         .apply {
             setTextColor(ThemeColors.color(ctx, R.attr.lDanger))
             visibility = View.GONE

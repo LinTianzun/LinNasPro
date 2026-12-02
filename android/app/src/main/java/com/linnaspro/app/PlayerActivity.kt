@@ -60,7 +60,7 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
         try {
             startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(url), mime))
         } catch (_: android.content.ActivityNotFoundException) {
-            toast("没有可用的外部播放器")
+            toast(getString(R.string.ui_no_external_player_available))
         }
     }
 

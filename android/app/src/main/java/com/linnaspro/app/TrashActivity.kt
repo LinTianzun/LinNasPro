@@ -65,13 +65,13 @@ class TrashActivity : AppCompatActivity() {
     /** 行操作:恢复 / 彻底删除(只读用户直接提示)。 */
     private fun showRowSheet(it: TrashItem) {
         if (!canWrite()) {
-            toast("只读用户无法操作回收站")
+            toast(getString(R.string.ui_read_only_users_can_t_2))
             return
         }
         // 用底部 Sheet 替代系统弹出菜单,与其余二级页统一主题化观感
         val sheet = Sheet(this, it.name)
-        sheet.row(R.drawable.ic_refresh, "恢复") { restoreEntry(it) }
-        sheet.row(R.drawable.ic_trash_bin, "彻底删除", destructive = true) { confirmDeleteEntry(it) }
+        sheet.row(R.drawable.ic_refresh, getString(R.string.ui_restore)) { restoreEntry(it) }
+        sheet.row(R.drawable.ic_trash_bin, getString(R.string.ui_delete_permanently), destructive = true) { confirmDeleteEntry(it) }
         sheet.show()
     }
 
@@ -86,7 +86,7 @@ class TrashActivity : AppCompatActivity() {
     }
 
     private fun confirmDeleteEntry(it: TrashItem) {
-        val sheet = Sheet(this, "彻底删除", "彻底删除「${it.name}」?此操作不可恢复。")
+        val sheet = Sheet(this, getString(R.string.ui_delete_permanently), "彻底删除「${it.name}」?此操作不可恢复。")
         sheet.danger("删除") {
             sheet.dismiss()
             lifecycleScope.launch {
@@ -105,13 +105,13 @@ class TrashActivity : AppCompatActivity() {
         val scope = lib ?: run {
             val names = libs.joinToString("、") { it.name }
             if (libs.isEmpty()) return@confirmEmpty
-            val allSheet = Sheet(this, "清空回收站", "将清空 $names 下的回收站内容,此操作不可恢复。")
+            val allSheet = Sheet(this, getString(R.string.ui_empty_recycle_bin), "将清空 $names 下的回收站内容,此操作不可恢复。")
             allSheet.danger("清空") { allSheet.dismiss(); doEmpty("") }
             allSheet.tonal("取消") { allSheet.dismiss() }
             allSheet.show()
             return@confirmEmpty
         }
-        val sheet = Sheet(this, "清空回收站", "将清空「${scope.name}」的回收站内容,此操作不可恢复。")
+        val sheet = Sheet(this, getString(R.string.ui_empty_recycle_bin), "将清空「${scope.name}」的回收站内容,此操作不可恢复。")
         sheet.danger("清空") { sheet.dismiss(); doEmpty(scope.id) }
         sheet.tonal("取消") { sheet.dismiss() }
         sheet.show()

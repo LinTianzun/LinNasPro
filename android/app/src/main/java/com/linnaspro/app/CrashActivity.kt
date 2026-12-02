@@ -14,7 +14,7 @@ class CrashActivity : AppCompatActivity() {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_crash)
-        val trace = intent.getStringExtra("trace") ?: "(无堆栈)"
+        val trace = intent.getStringExtra("trace") ?: getString(R.string.ui_no_stack_trace)
         findViewById<TextView>(R.id.crashText).text = trace
         findViewById<Button>(R.id.btnCrashCopy).setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

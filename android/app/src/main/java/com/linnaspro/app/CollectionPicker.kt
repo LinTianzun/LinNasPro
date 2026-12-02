@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
 object CollectionPicker {
 
     fun show(scope: CoroutineScope, ctx: Context, client: LinNasProClient, vpaths: List<String>) {
-        if (vpaths.isEmpty()) { Toast.makeText(ctx, "没有可加入的条目", Toast.LENGTH_SHORT).show(); return }
+        if (vpaths.isEmpty()) { Toast.makeText(ctx, ctx.getString(R.string.ui_nothing_to_add), Toast.LENGTH_SHORT).show(); return }
         scope.launch {
             val cols = withContext(Dispatchers.IO) {
                 runCatching { client.collectionsList() }.getOrDefault(emptyList())
@@ -29,7 +29,7 @@ object CollectionPicker {
     ) {
         val sheet = Sheet(ctx, "加入合集", "${vpaths.size} 项")
         if (cols.isEmpty()) {
-            sheet.text("还没有合集,在下方新建一个即可加入。")
+            sheet.text(ctx.getString(R.string.ui_no_collections_yet_create_one))
         } else {
             cols.forEach { c ->
                 sheet.row(R.drawable.ic_folder, c.name, "${c.entries.size} 项") {
@@ -37,9 +37,9 @@ object CollectionPicker {
                 }
             }
         }
-        sheet.section("新建合集")
-        sheet.input("合集名称")
-        sheet.primary("新建并加入") {
+        sheet.section(ctx.getString(R.string.ui_new_collection))
+        sheet.input(ctx.getString(R.string.ui_collection_name))
+        sheet.primary(ctx.getString(R.string.ui_create_and_add)) {
             val name = sheet.value()
             if (name.isBlank()) { sheet.inputView()?.error = "请输入名称"; return@primary }
             val inputName = name
@@ -50,7 +50,7 @@ object CollectionPicker {
                 }
                 withContext(Dispatchers.Main) {
                     if (created == null) {
-                        Toast.makeText(ctx, "创建失败", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, ctx.getString(R.string.ui_creation_failed), Toast.LENGTH_SHORT).show()
                         return@withContext
                     }
                     addToCollection(scope, ctx, client, created.id, created.name, vpaths)
@@ -70,7 +70,7 @@ object CollectionPicker {
                 runCatching { client.collectionAddEntries(id, vpaths) }.isSuccess
             }
             withContext(Dispatchers.Main) {
-                Toast.makeText(ctx, if (ok) "已加入「$name」" else "加入失败", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, if (ok) "已加入「$name」" else ctx.getString(R.string.ui_couldn_t_add), Toast.LENGTH_SHORT).show()
             }
         }
     }

@@ -174,7 +174,7 @@ class TransferTabController(
                 OfflineStore.ST_PAUSED -> "已暂停 $pct%"
                 OfflineStore.ST_DONE -> if (o.savedUri.isNotBlank())
                     "已缓存 · 已保存到「${UiPrefs.downloadTreeName(ctx).ifBlank { "下载目录" }}」"
-                else "已缓存 · 仅本应用可播"
+                else ctx.getString(R.string.ui_cached_playable_only_in_this)
                 else -> "失败: ${o.msg}"
             }
             val ospeed = v.findViewById<TextView>(R.id.tspeed)
@@ -191,8 +191,8 @@ class TransferTabController(
             val btn = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.tact)
             btn.visibility = View.VISIBLE
             btn.text = when (o.status) {
-                OfflineStore.ST_DONE -> "打开"
-                OfflineStore.ST_PAUSED -> "继续"
+                OfflineStore.ST_DONE -> ctx.getString(R.string.ui_open)
+                OfflineStore.ST_PAUSED -> ctx.getString(R.string.ui_continue)
                 OfflineStore.ST_FAILED -> "重试"
                 else -> "暂停"
             }
@@ -201,7 +201,7 @@ class TransferTabController(
                     OfflineStore.ST_DONE -> playOffline(o)
                     OfflineStore.ST_PAUSED, OfflineStore.ST_FAILED -> host.launch {
                         if (!OfflineDownloader.resume(ctx, o.vpath, o.name, o.size)) {
-                            host.toast("无法恢复离线缓存，请重试")
+                            host.toast(ctx.getString(R.string.ui_couldn_t_resume_offline_caching))
                         }
                         refresh()
                     }
@@ -239,15 +239,15 @@ class TransferTabController(
             downloadViews[d.id] = v
             v.findViewById<TextView>(R.id.tname).text = d.title
             val stateText = when (d.state) {
-                TransferStore.ST_DONE -> "已保存 · " + (
+                TransferStore.ST_DONE -> ctx.getString(R.string.ui_saved) + (
                     if (d.localUri.startsWith("content:"))
-                        UiPrefs.downloadTreeName(ctx).ifBlank { "所选文件夹" }
-                    else "应用私有目录"
+                        UiPrefs.downloadTreeName(ctx).ifBlank { ctx.getString(R.string.ui_selected_folder) }
+                    else ctx.getString(R.string.ui_app_private_folder)
                 ) + " · " + d.fileName
                 TransferStore.ST_FAILED -> "失败:${d.error}"
-                TransferStore.ST_CANCELLED -> "已取消"
+                TransferStore.ST_CANCELLED -> ctx.getString(R.string.ui_cancelled)
                 TransferStore.ST_PAUSED -> "已暂停 ${d.percent}%" + bytesDetail(d.done, d.total)
-                TransferStore.ST_QUEUED -> "排队中"
+                TransferStore.ST_QUEUED -> ctx.getString(R.string.ui_queued)
                 else -> "${d.percent}%" + bytesDetail(d.done, d.total)
             }
             v.findViewById<TextView>(R.id.tstate).text = stateText
@@ -264,12 +264,12 @@ class TransferTabController(
             when (d.state) {
                 TransferStore.ST_DONE -> {
                     btn.visibility = View.VISIBLE
-                    btn.text = "打开"
+                    btn.text = ctx.getString(R.string.ui_open)
                     btn.setOnClickListener { openTransferFile(d) }
                 }
                 TransferStore.ST_PAUSED, TransferStore.ST_FAILED -> {
                     btn.visibility = View.VISIBLE
-                    btn.text = "继续"
+                    btn.text = ctx.getString(R.string.ui_continue)
                     btn.setOnClickListener { TransferService.resume(ctx, d.id); refresh() }
                 }
                 TransferStore.ST_CANCELLED -> btn.visibility = View.GONE
@@ -313,7 +313,7 @@ class TransferTabController(
             TransferStore.ST_DONE -> {
                 val elapsed = d.updatedAt - d.createdAt
                 val avg = if (d.total > 0 && elapsed > 500) d.total * 1000 / elapsed else last
-                if (avg > 0) "平均 " + SpeedMeter.format(avg) else ""
+                if (avg > 0) ctx.getString(R.string.ui_average) + SpeedMeter.format(avg) else ""
             }
             else -> {
                 val bps = if (d.speedBps > 0) d.speedBps else last
@@ -347,7 +347,7 @@ class TransferTabController(
             treeUri = UiPrefs.downloadTreeUri(ctx),
         )
         TransferService.enqueue(ctx, item)
-        val dest = UiPrefs.downloadTreeName(ctx).ifBlank { "应用私有目录" }
+        val dest = UiPrefs.downloadTreeName(ctx).ifBlank { ctx.getString(R.string.ui_app_private_folder) }
         host.toast("开始下载 $name → $dest")
         host.selectTab(2)
         refresh()
@@ -355,7 +355,7 @@ class TransferTabController(
 
     /** v1.8.0 打开已完成的下载文件(content:// 走系统查看器,file:// 走 FileProvider)。 */
     private fun openTransferFile(item: TransferStore.Item) {
-        val uri = item.localUri.ifBlank { host.toast("暂无可用文件"); return }
+        val uri = item.localUri.ifBlank { host.toast(ctx.getString(R.string.ui_no_files_available)); return }
         val mime = item.mime.ifBlank { "application/octet-stream" }
         try {
             ctx.startActivity(Intent(Intent.ACTION_VIEW).apply {
@@ -372,7 +372,7 @@ class TransferTabController(
     /** 离线缓存完成:直接播放本机文件(图片走系统查看器)。 */
     private fun playOffline(o: OfflineStore.Item) {
         val f = OfflineStore.localFile(ctx, o.vpath)
-        if (f == null) { host.toast("本地缓存文件不存在,请重新缓存"); return }
+        if (f == null) { host.toast(ctx.getString(R.string.ui_the_cached_file_no_longer_2)); return }
         val ext = o.name.substringAfterLast('.', "").lowercase()
         if (ext in FileKinds.IMAGE) { host.openOfflineGallery(o); return }
         val (pl, idx) = host.playlistFor(o.vpath)
@@ -382,17 +382,17 @@ class TransferTabController(
     /** 把应用内离线缓存另存到用户选的下载目录(SAF),方便在「文件」里找到。 */
     private fun exportOffline(o: OfflineStore.Item) {
         val src = OfflineStore.localFile(ctx, o.vpath)
-        if (src == null) { host.toast("本地缓存文件不存在"); return }
+        if (src == null) { host.toast(ctx.getString(R.string.ui_the_cached_file_no_longer)); return }
         val tree = UiPrefs.downloadTreeUri(ctx)
         if (tree.isBlank()) {
-            host.toast("请先选择下载文件夹")
+            host.toast(ctx.getString(R.string.ui_choose_the_download_folder_first))
             host.showDownloadDirDialog()
             return
         }
         host.launch {
             val ok = copyToDownloadTree(tree, src, o.name)
             val where = UiPrefs.downloadTreeName(ctx).ifBlank { "下载目录" }
-            host.toast(if (ok) "已另存到「$where」" else "另存失败,请重试")
+            host.toast(if (ok) "已另存到「$where」" else ctx.getString(R.string.ui_save_as_failed_please_retry))
         }
     }
 
@@ -437,13 +437,13 @@ class TransferTabController(
                     // 若之前另存到了下载目录,SAF 副本也一并删除
                     OfflineStore.get(ctx, vp)?.savedUri?.takeIf { it.isNotBlank() }?.let { deleteLocalUri(it) }
                     OfflineStore.remove(ctx, vp)
-                    host.toast("已移除离线缓存")
+                    host.toast(ctx.getString(R.string.ui_offline_cache_removed))
                 }
                 sheet.tonal("取消") { sheet.dismiss() }
                 sheet.show()
             }
             OfflineStore.ST_DOWNLOADING, OfflineStore.ST_PAUSED -> {
-                host.toast("已在离线下载中,可到「传输」页管理")
+                host.toast(ctx.getString(R.string.ui_already_offline_downloading_manage_it))
                 host.selectTab(2)
             }
             else -> {
@@ -452,7 +452,7 @@ class TransferTabController(
                         host.toast("开始离线缓存:${e.name}")
                         host.selectTab(2)
                     } else {
-                        host.toast("无法启动离线缓存，请重试")
+                        host.toast(ctx.getString(R.string.ui_couldn_t_start_offline_caching))
                     }
                 }
             }
@@ -504,7 +504,7 @@ class TransferTabController(
 
     /** 删除一条下载(记录 + 本地文件),二次确认。 */
     private fun confirmDeleteDownload(d: TransferStore.Item) {
-        val sheet = Sheet(ctx, "删除「${d.title}」?", "下载记录与本地文件将一并删除,无法恢复")
+        val sheet = Sheet(ctx, "删除「${d.title}」?", ctx.getString(R.string.ui_the_download_record_and_the))
         sheet.danger("删除") {
             sheet.dismiss()
             if (d.state != TransferStore.ST_DONE) TransferService.cancel(ctx, d.id)
@@ -527,16 +527,16 @@ class TransferTabController(
         val done = o.status == OfflineStore.ST_DONE
         val sheet = Sheet(
             ctx,
-            if (done) "移除离线缓存" else "取消离线缓存",
+            if (done) "移除离线缓存" else ctx.getString(R.string.ui_cancel_offline_cache),
             "「${o.name}」的本机缓存文件将被删除,服务器文件不受影响",
         )
-        sheet.danger(if (done) "移除" else "取消下载") {
+        sheet.danger(if (done) "移除" else ctx.getString(R.string.ui_cancel_download)) {
             sheet.dismiss()
             if (!done) OfflineDownloader.cancel(ctx, o.vpath)  // 内部已取消任务并移除记录
             if (o.savedUri.isNotBlank()) deleteLocalUri(o.savedUri)
             OfflineStore.remove(ctx, o.vpath)                   // 删 offline 目录文件 + .part + 记录
             refresh()
-            host.toast("已移除缓存")
+            host.toast(ctx.getString(R.string.ui_cache_removed))
         }
         sheet.tonal("取消") { sheet.dismiss() }
         sheet.show()
