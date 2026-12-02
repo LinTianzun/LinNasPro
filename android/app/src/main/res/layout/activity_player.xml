@@ -208,45 +208,11 @@
             android:focusable="true"
             android:orientation="vertical"
             android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingTop="12dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="8dp">
-
-                <TextView
-                    android:id="@+id/landEpisodeTitle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <ImageButton
-                    android:id="@+id/landEpisodeClose"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="关闭选集"
-                    android:padding="8dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_close"
-                    android:tint="#FFFFFF" />
-            </LinearLayout>
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rv_land_episodes"
+            <androidx.compose.ui.platform.ComposeView
+                android:id="@+id/land_episodes_compose"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1"
-                android:clipToPadding="false"
-                android:paddingBottom="16dp" />
+                android:layout_weight="1" />
         </LinearLayout>
 
         <!-- 「更多」/二级面板打开时铺满全屏的 scrim:点面板外即关闭(层级在面板之下、控制层之上)。
@@ -275,42 +241,8 @@
             android:focusable="true"
             android:orientation="vertical"
             android:visibility="gone">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingTop="12dp"
-                android:paddingEnd="8dp"
-                android:paddingBottom="8dp">
-
-                <TextView
-                    android:id="@+id/playerMoreTitle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="更多"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <ImageButton
-                    android:id="@+id/playerMoreClose"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="关闭面板"
-                    android:padding="8dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_close"
-                    android:tint="#FFFFFF" />
-            </LinearLayout>
-
-            <!-- 内容容器:横竖屏共用同一份「更多」内容(buildMoreContent),横屏直接挂这里 -->
-            <FrameLayout
-                android:id="@+id/playerMoreBody"
+            <androidx.compose.ui.platform.ComposeView
+                android:id="@+id/player_more_compose"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1" />

@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -16,6 +18,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +29,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,10 +44,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.linnaspro.app.R
+import android.widget.ImageView
+import coil.load
 import com.linnaspro.app.compose.LocalLinNasColors
 import java.util.Locale
 
@@ -125,7 +140,7 @@ fun PlayerSheetCard(
     }
 }
 
-/** 「更多」面板:六个入口 + 定时关闭分段 + 自动连播 / 循环播放 / 镜像翻转三行。 */
+/** 「更多」面板:六个入口 + 定时关闭分段 + 自动连播 / 后台播放 / 循环播放 / 镜像翻转。 */
 @Composable
 fun PlayerMoreSheet(
     ui: PlayerUiState,
@@ -139,63 +154,173 @@ fun PlayerMoreSheet(
     modifier: Modifier = Modifier,
 ) {
     PlayerSheetCard(bottomInsetPx, modifier) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 8.dp, end = 8.dp, top = 4.dp),
-        ) {
-            val entries = listOf(
-                Triple(R.drawable.ic_player_speed, "倍速播放", PlayerMoreAction.SPEED),
-                Triple(R.drawable.ic_player_subtitle, "字幕", PlayerMoreAction.SUBTITLE),
-                Triple(R.drawable.ic_player_aspect, "画面比例", PlayerMoreAction.ASPECT),
-                Triple(R.drawable.ic_player_pip, "画中画", PlayerMoreAction.PIP),
-                Triple(R.drawable.ic_player_external, "外部播放器", PlayerMoreAction.EXTERNAL),
-                Triple(R.drawable.ic_rotate, "锁定横屏", PlayerMoreAction.ROTATE),
-            )
-            entries.chunked(3).forEach { row ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    row.forEach { (icon, label, action) ->
-                        MoreCell(icon, label) { onAction(action) }
-                    }
-                    // 每行固定三格,补齐空格让图标列对齐(当前 6 个入口正好两整行)
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+        PlayerMoreSections(ui, onAction, onSleepSeg, onAutoNext, onBackground, onLoop, onMirror)
+    }
+}
+
+/**
+ * 「更多」内容本体:竖屏玻璃卡片与横屏右侧面板共用同一份,
+ * 两处的入口格 / 分段 / 开关行尺寸与取色因此天然一致,不存在双源漂移。
+ */
+@Composable
+internal fun ColumnScope.PlayerMoreSections(
+    ui: PlayerUiState,
+    onAction: (PlayerMoreAction) -> Unit,
+    onSleepSeg: (Int) -> Unit,
+    onAutoNext: (Boolean) -> Unit,
+    onBackground: (Boolean) -> Unit,
+    onLoop: (String) -> Unit,
+    onMirror: (Boolean) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp, end = 8.dp, top = 4.dp),
+    ) {
+        val entries = listOf(
+            Triple(R.drawable.ic_player_speed, "倍速播放", PlayerMoreAction.SPEED),
+            Triple(R.drawable.ic_player_subtitle, "字幕", PlayerMoreAction.SUBTITLE),
+            Triple(R.drawable.ic_player_aspect, "画面比例", PlayerMoreAction.ASPECT),
+            Triple(R.drawable.ic_player_pip, "画中画", PlayerMoreAction.PIP),
+            Triple(R.drawable.ic_player_external, "外部播放器", PlayerMoreAction.EXTERNAL),
+            Triple(R.drawable.ic_rotate, "锁定横屏", PlayerMoreAction.ROTATE),
+        )
+        entries.chunked(3).forEach { row ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                row.forEach { (icon, label, action) ->
+                    MoreCell(icon, label) { onAction(action) }
                 }
+                // 每行固定三格,补齐空格让图标列对齐(当前 6 个入口正好两整行)
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+    }
 
-        SectionTitle("定时关闭")
-        // 索引与控制器里 SLEEP_PRESETS 一一对应:0/15/30/60 分钟与「自定义」
-        val sleepLabels = listOf("不开启", "15:00", "30:00", "60:00", ui.sleepCustomLabel)
-        SegmentRow(
-            options = sleepLabels,
-            selected = ui.sleepSeg,
-            onSelect = onSleepSeg,
-        )
+    SectionTitle("定时关闭")
+    // 索引与控制器里 SLEEP_PRESETS 一一对应:0/15/30/60 分钟与「自定义」
+    val sleepLabels = listOf("不开启", "15:00", "30:00", "60:00", ui.sleepCustomLabel)
+    SegmentRow(
+        options = sleepLabels,
+        selected = ui.sleepSeg,
+        onSelect = onSleepSeg,
+    )
 
-        SwitchRow(
-            iconRes = R.drawable.ic_skip_next,
-            label = "自动连播",
-            checked = ui.autoNext,
-            onChecked = onAutoNext,
+    SwitchRow(
+        iconRes = R.drawable.ic_skip_next,
+        label = "自动连播",
+        checked = ui.autoNext,
+        onChecked = onAutoNext,
+    )
+    SwitchRow(
+        iconRes = R.drawable.ic_player_background,
+        label = "后台播放",
+        checked = ui.backgroundAudio,
+        onChecked = onBackground,
+    )
+    LoopRow(mode = ui.loopMode, onLoop = onLoop)
+    SwitchRow(
+        iconRes = R.drawable.ic_player_mirror,
+        label = "镜像翻转",
+        checked = ui.mirror,
+        onChecked = onMirror,
+    )
+}
+
+/** 播放失败一类提示:标题 + 说明 + 一组并排按钮(竖屏玻璃卡片版)。 */
+@Composable
+fun PlayerMessageSheet(
+    title: String,
+    message: String,
+    actions: List<Pair<String, () -> Unit>>,
+    bottomInsetPx: Int = 0,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PlayerSheetCard(bottomInsetPx, modifier) {
+        SheetHeader(title, onClose)
+        PlayerMessageSections(message, actions)
+    }
+}
+
+/** 提示内容本体(说明文字 + 并排按钮),竖屏卡片与横屏右侧面板共用。 */
+@Composable
+internal fun ColumnScope.PlayerMessageSections(
+    message: String,
+    actions: List<Pair<String, () -> Unit>>,
+) {
+    Text(
+        text = message,
+        color = Color(0xB3FFFFFF),
+        fontSize = 13.sp,
+        lineHeight = 19.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp),
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        actions.forEach { (label, action) ->
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(RowFill)
+                    .border(1.dp, RowBorder, RoundedCornerShape(12.dp))
+                    .clickable(onClick = action),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    color = TextStrong,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** 卡片顶部行:标题 16sp 加粗 + 36dp 关闭按钮(竖屏弹层 / 二级面板共用)。 */
+@Composable
+private fun SheetHeader(title: String, onClose: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, top = 10.dp, end = 8.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = TextStrong,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
         )
-        SwitchRow(
-            iconRes = R.drawable.ic_player_background,
-            label = "后台播放",
-            checked = ui.backgroundAudio,
-            onChecked = onBackground,
-        )
-        LoopRow(mode = ui.loopMode, onLoop = onLoop)
-        SwitchRow(
-            iconRes = R.drawable.ic_player_mirror,
-            label = "镜像翻转",
-            checked = ui.mirror,
-            onChecked = onMirror,
-        )
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(percent = 50))
+                .clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_close),
+                contentDescription = "关闭面板",
+                tint = TextStrong,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
@@ -211,34 +336,7 @@ fun PlayerOptionSheet(
     modifier: Modifier = Modifier,
 ) {
     PlayerSheetCard(bottomInsetPx, modifier) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, top = 10.dp, end = 8.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                color = TextStrong,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .clickable(onClick = onClose),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_close),
-                    contentDescription = "关闭面板",
-                    tint = TextStrong,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
+        SheetHeader(title, onClose)
         // 字幕轨可能很多:超过屏幕 62% 就在面板里滚动,不硬撑高
         val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.62f
         Column(
@@ -463,5 +561,262 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
         )
+    }
+}
+
+// ---------------- 横屏右侧面板(阶段 3b) ----------------
+
+/**
+ * 横屏右侧面板当前内容。面板外壳(玻璃底 / 宽度 / 滑入滑出)仍是 XML 的
+ * [playerMorePanel] / [landEpisodePanel],这里只描述里面装什么。
+ */
+sealed interface LandContent {
+    /** 面板已收起(内容同时清空,下次打开重建)。 */
+    object None : LandContent
+    /** 「更多」:与竖屏卡片同一份内容。 */
+    object More : LandContent
+    /** 二级单选(倍速 / 字幕)。 */
+    data class Options(val title: String, val options: List<String>, val selected: Int) : LandContent
+    /** 提示(播放失败):标题 + 说明 + 按钮文案。 */
+    data class Message(val title: String, val message: String, val actions: List<String>) : LandContent
+}
+
+/** 横屏「更多 / 二级面板」的内容状态;控制器只写这里,Compose 负责渲染。 */
+@Stable
+class LandSheetState {
+    var content by mutableStateOf<LandContent>(LandContent.None)
+        internal set
+    /** 单选面板的回调(索引)。 */
+    var onPick by mutableStateOf<(Int) -> Unit>({})
+        internal set
+    /** 提示面板的按钮回调(索引)。 */
+    var onAction by mutableStateOf<(Int) -> Unit>({})
+        internal set
+
+    fun showMore() {
+        content = LandContent.More
+    }
+
+    fun showOptions(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+        this.onPick = onPick
+        content = LandContent.Options(title, options, selected)
+    }
+
+    fun showMessage(title: String, message: String, actions: List<String>, onAction: (Int) -> Unit) {
+        this.onAction = onAction
+        content = LandContent.Message(title, message, actions)
+    }
+
+    fun clear() {
+        content = LandContent.None
+    }
+}
+
+/** 横屏选集面板的内容状态(列表 + 当前集 + 点击回调)。 */
+@Stable
+class LandEpisodesState {
+    var items by mutableStateOf<List<Pair<String, String>>>(emptyList())
+        private set
+    var selected by mutableStateOf(-1)
+        private set
+    var onPick by mutableStateOf<(Int) -> Unit>({})
+        internal set
+
+    fun load(items: List<Pair<String, String>>, selected: Int, onPick: (Int) -> Unit) {
+        this.items = items
+        this.selected = selected
+        this.onPick = onPick
+    }
+
+    fun clear() {
+        items = emptyList()
+        selected = -1
+    }
+}
+
+/** 横屏右侧「更多 / 二级面板」内容:标题行 + 对应内容,尺寸随面板变。 */
+@Composable
+fun PlayerLandSheet(
+    state: LandSheetState,
+    ui: PlayerUiState,
+    onClose: () -> Unit,
+    onAction: (PlayerMoreAction) -> Unit,
+    onSleepSeg: (Int) -> Unit,
+    onAutoNext: (Boolean) -> Unit,
+    onBackground: (Boolean) -> Unit,
+    onLoop: (String) -> Unit,
+    onMirror: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize()) {
+        when (val c = state.content) {
+            is LandContent.None -> Unit
+            is LandContent.More -> {
+                LandHeader("更多", onClose)
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 12.dp),
+                ) {
+                    PlayerMoreSections(ui, onAction, onSleepSeg, onAutoNext, onBackground, onLoop, onMirror)
+                }
+            }
+            is LandContent.Options -> {
+                LandHeader(c.title, onClose)
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 4.dp, bottom = 12.dp),
+                ) {
+                    c.options.forEachIndexed { i, label ->
+                        OptionRow(label = label, selected = i == c.selected) { state.onPick(i) }
+                    }
+                }
+            }
+            is LandContent.Message -> {
+                LandHeader(c.title, onClose)
+                Column(Modifier.fillMaxSize()) {
+                    PlayerMessageSections(
+                        message = c.message,
+                        actions = c.actions.mapIndexed { i, label -> label to { state.onAction(i) } },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 横屏右侧选集面板:标题行 + 可滚动列表(打开时自动滚到当前集)。 */
+@Composable
+fun PlayerLandEpisodes(
+    state: LandEpisodesState,
+    title: String,
+    thumbUrlOf: (String) -> String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.items, state.selected) {
+        if (state.selected >= 0 && state.selected < state.items.size) {
+            listState.scrollToItem(state.selected)
+        }
+    }
+    Column(modifier.fillMaxSize()) {
+        LandHeader(title, onClose)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 16.dp),
+        ) {
+            itemsIndexed(state.items) { index, item ->
+                LandEpisodeRow(
+                    index = index,
+                    item = item,
+                    selected = index == state.selected,
+                    thumbUrlOf = thumbUrlOf,
+                    onClick = { state.onPick(index) },
+                )
+            }
+        }
+    }
+}
+
+/** 面板标题行:15sp 加粗白字 + 36dp 关闭按钮(与 XML 版 panelMoreTitle 同尺寸)。 */
+@Composable
+private fun LandHeader(title: String, onClose: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            color = TextStrong,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(percent = 50))
+                .clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_close),
+                contentDescription = "关闭面板",
+                tint = TextStrong,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/** 选集行:序号 28dp + 封面 72×42dp + 名称两行 + 「播放中」标记,行高至少 56dp。 */
+@Composable
+private fun LandEpisodeRow(
+    index: Int,
+    item: Pair<String, String>,
+    selected: Boolean,
+    thumbUrlOf: (String) -> String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = (index + 1).toString(),
+            color = if (selected) TextStrong else Color(0x80FFFFFF),
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(28.dp),
+        )
+        AndroidView(
+            factory = { ctx ->
+                ImageView(ctx).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setBackgroundResource(R.drawable.bg_player_action)
+                }
+            },
+            update = { view ->
+                // 服务端 ffmpeg 抽帧;失败时留深色底,不闪白
+                view.load(thumbUrlOf(item.first)) { crossfade(true) }
+            },
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .size(width = 72.dp, height = 42.dp)
+                .clip(RoundedCornerShape(10.dp)),
+        )
+        Text(
+            text = item.second,
+            color = if (selected) TextStrong else TextBody,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 10.dp),
+        )
+        if (selected) {
+            Text(
+                text = "播放中",
+                color = Color(0xFFF2F2F7),
+                fontSize = 11.sp,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
     }
 }
