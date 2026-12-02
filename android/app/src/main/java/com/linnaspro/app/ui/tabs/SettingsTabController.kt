@@ -37,6 +37,8 @@ import com.linnaspro.app.SpaceActivity
 import com.linnaspro.app.ThemeColors
 import com.linnaspro.app.ThemeStore
 import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.settings.SettingsConnectionScreen
+import com.linnaspro.app.ui.settings.SettingsConnectionState
 import com.linnaspro.app.ui.settings.SettingsHomeScreen
 import com.linnaspro.app.ui.settings.SettingsHomeState
 import com.linnaspro.app.UiPrefs
@@ -68,11 +70,13 @@ class SettingsTabController(
 
     private val activity get() = host.context as android.app.Activity
 
-    private lateinit var swBio: MaterialSwitch
     private lateinit var spaceBadge: TextView
 
     /** 设置首页(分类卡片 + 关于)由 Compose 渲染,文案随登录/版本状态刷新。 */
     private val homeState = SettingsHomeState()
+
+    /** 设置 →「连接与账号」二级页由 Compose 渲染。 */
+    private val connectionState = SettingsConnectionState()
 
     /** 绑定设置页视图与交互。替代原 onCreate 里的 setupSettings + setupBackup + setupTheme。 */
     fun bind(root: View) {
@@ -97,10 +101,6 @@ class SettingsTabController(
 
     private fun setupSettings() {
         val c = host.context
-        activity.findViewById<View>(R.id.btnScan).setOnClickListener { showDiscoveryDialog() }
-        activity.findViewById<View>(R.id.btnManual).setOnClickListener { showManualDialog() }
-        activity.findViewById<View>(R.id.btnChangeToken).setOnClickListener { showTokenDialog() }
-        activity.findViewById<View>(R.id.btnSysInfo).setOnClickListener { showSysInfo() }
         activity.findViewById<View>(R.id.btnDevices).setOnClickListener {
             activity.startActivity(Intent(c, DevicesActivity::class.java))
         }
@@ -125,8 +125,6 @@ class SettingsTabController(
         activity.findViewById<View>(R.id.btnShares).setOnClickListener {
             activity.startActivity(Intent(c, com.linnaspro.app.SharesActivity::class.java))
         }
-        activity.findViewById<View>(R.id.btnLogin).setOnClickListener { launchLogin() }
-        activity.findViewById<View>(R.id.btnLogout).setOnClickListener { doLogout() }
         // P2:操作日志页(仅管理员可见)
         activity.findViewById<View>(R.id.btnAudit).setOnClickListener {
             activity.startActivity(Intent(c, com.linnaspro.app.AuditActivity::class.java))
@@ -151,16 +149,29 @@ class SettingsTabController(
         activity.findViewById<View>(R.id.btnVersionCheck).setOnClickListener {
             activity.startActivity(Intent(c, com.linnaspro.app.VersionCheckActivity::class.java))
         }
+        // Phase B③-2:「连接与账号」二级页(连接 / 账号 / 服务器与安全)改由 Compose 渲染。
         // v1.8.5 生物识别总开关:只切开关,不校验硬件——没指纹的设备由 authenticate 的降级路径兜底。
-        swBio = activity.findViewById(R.id.swSettingsBio)
-        swBio.isChecked = BiometricGate.isEnabled(c)
-        swBio.setOnCheckedChangeListener { _, checked ->
-            BiometricGate.setEnabled(c, checked)
-            host.toast(if (checked) "已开启指纹登录与保险箱解锁" else "已关闭指纹登录与保险箱解锁")
-        }
-        // 整行可点:点击开关以外的区域也能切换,扩大触控面积。
-        activity.findViewById<View>(R.id.rowSettingsBio).setOnClickListener {
-            swBio.isChecked = !swBio.isChecked
+        connectionState.bioEnabled = BiometricGate.isEnabled(c)
+        activity.findViewById<ComposeView>(R.id.settings_connection_compose).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme {
+                    SettingsConnectionScreen(
+                        state = connectionState,
+                        onScan = { showDiscoveryDialog() },
+                        onManual = { showManualDialog() },
+                        onLogin = { launchLogin() },
+                        onLogout = { doLogout() },
+                        onChangeToken = { showTokenDialog() },
+                        onBio = { checked ->
+                            connectionState.bioEnabled = checked
+                            BiometricGate.setEnabled(c, checked)
+                            host.toast(if (checked) "已开启指纹登录与保险箱解锁" else "已关闭指纹登录与保险箱解锁")
+                        },
+                        onSysInfo = { showSysInfo() },
+                    )
+                }
+            }
         }
         // 对话空间通知设置已移到「对话空间 → 管理」里;这里只负责确保已开启时调度生效。
         if (SpaceNotifyConfig.enabled(c)) SpaceNotifyScheduler.schedule(c)
@@ -416,18 +427,14 @@ class SettingsTabController(
             role = ServerConfig.sessionRole,
             multiUser = ServerConfig.multiUser,
         )
-        c.findView<TextView>(R.id.setServer).text = v.serverTitle
-        c.findView<TextView>(R.id.setServerAddr).text = v.serverSubtitle
-        c.findView<TextView>(R.id.setServerAddr).visibility =
-            if (v.serverSubtitle.isBlank()) View.GONE else View.VISIBLE
-        c.findView<TextView>(R.id.setToken).text = v.tokenLabel
+        connectionState.serverTitle = v.serverTitle
+        connectionState.serverSubtitle = v.serverSubtitle
+        connectionState.tokenLabel = v.tokenLabel
+        connectionState.loginUserLabel = v.loginUserLabel
+        connectionState.loggedIn = v.loggedIn
+        connectionState.bioEnabled = BiometricGate.isEnabled(c)
         homeState.serverVersionLabel = v.serverVersionLabel
         homeState.appVersionLabel = v.appVersionLabel
-        val lb = c.findView<View>(R.id.btnLogin)
-        val lo = c.findView<View>(R.id.btnLogout)
-        lb.visibility = if (v.loggedIn) View.GONE else View.VISIBLE
-        lo.visibility = if (v.loggedIn) View.VISIBLE else View.GONE
-        c.findView<TextView>(R.id.setLoginUser).text = v.loginUserLabel
         // P2:操作日志仅管理员可见;v1.7.0:用户管理 / 维护与索引 / 存储库管理 同样仅管理员可见
         val adminVisible = if (v.canAdmin) View.VISIBLE else View.GONE
         c.findView<View>(R.id.btnAudit).visibility = adminVisible
