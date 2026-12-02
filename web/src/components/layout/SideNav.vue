@@ -110,6 +110,7 @@ const groups = computed<{ key: string; label?: string; items: NavItem[] }[]>(() 
       { to: '/remote', label: '远程访问', icon: 'globe' },
       { to: '/devices', label: '设备', icon: 'monitor' },
       { to: '/audit', label: '操作日志', icon: 'list', show: auth.isAdmin },
+      { to: '/settings', label: '系统设置', icon: 'settings' },
     ],
   },
 ])

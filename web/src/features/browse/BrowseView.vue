@@ -15,6 +15,7 @@ import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
 import Breadcrumb from './Breadcrumb.vue'
 import FileEntry from './FileEntry.vue'
+import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
 import SelectionBar from './SelectionBar.vue'
 import FolderPickModal from './FolderPickModal.vue'
 import { useBrowseStore } from '@/stores/browse'
@@ -105,6 +106,7 @@ onMounted(() => {
     if (document.visibilityState === 'visible') silentRefresh()
   }, SYNC_MS)
   document.addEventListener('visibilitychange', onVisibilityChange)
+  void loadFavorites()
 })
 
 onBeforeUnmount(() => {
@@ -324,6 +326,9 @@ function onMenuSelect(key: string) {
     case 'zip':
       void tasks.downloadZip([vp], e.isDir ? e.name : '下载')
       break
+    case 'fav':
+      void toggleFavorite(vp)
+      break
     case 'rename':
       renameVPath.value = vp
       renameValue.value = e.name
@@ -439,6 +444,27 @@ async function doVaultImport() {
   }
 }
 
+// 我的收藏:按账号保存的 vpath 集合,列表行 ⋯ 菜单里可加入 / 取消。
+const favSet = ref<Set<string>>(new Set())
+async function loadFavorites() {
+  try {
+    const items = await favoritesList()
+    favSet.value = new Set(items.map((i) => i.vpath))
+  } catch {
+    // 收藏是增强功能,读失败不影响文件浏览
+  }
+}
+async function toggleFavorite(vp: string) {
+  const had = favSet.value.has(vp)
+  try {
+    const items = had ? await favoritesRemove(vp) : await favoritesAdd(vp)
+    favSet.value = new Set(items.map((i) => i.vpath))
+    toast(had ? '已取消收藏' : '已加入收藏', 'ok')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '操作失败', 'err')
+  }
+}
+
 function rowMenuItems(e: LsEntry): MenuItem[] {
   const vp = store.joinPath(e.name)
   const hidden = isHidden(vp)
@@ -450,6 +476,7 @@ function rowMenuItems(e: LsEntry): MenuItem[] {
     { key: 'share', label: '分享', icon: 'link' },
     ...(e.isDir ? [] : [{ key: 'spaceshare', label: '分享到对话空间', icon: 'chat' }]),
     { key: 'collect', label: '加入合集', icon: 'film' },
+    { key: 'fav', label: favSet.value.has(vp) ? '取消收藏' : '加入收藏', icon: 'star' },
     ...(store.readonly
       ? []
       : [
