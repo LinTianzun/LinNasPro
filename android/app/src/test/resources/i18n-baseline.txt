@@ -1,6 +1,6 @@
-# i18n 基线:每行 <中文字符串字面量数>\t<相对 app/src/main/java 的路径>
+# i18n 基线:每行 <中文字符串字面量数>	<相对 app/src/main/java 的路径>
 # 迁移一个文件后把该行数字调小或删掉;新文件不许凭空出现。
-# 合计 1031 处 / 52 个文件
+# 合计 835 处 / 52 个文件
 42	com/linnaspro/app/AddLibrarySheet.kt
 1	com/linnaspro/app/ApiTypes.kt
 1	com/linnaspro/app/AuditActivity.kt
@@ -48,7 +48,7 @@
 1	com/linnaspro/app/ui/player/PlayerGestureMath.kt
 8	com/linnaspro/app/ui/player/PlayerOverlay.kt
 4	com/linnaspro/app/ui/player/PlayerSleepTimer.kt
-197	com/linnaspro/app/ui/tabs/FileTabController.kt
+1	com/linnaspro/app/ui/tabs/FileTabController.kt
 1	com/linnaspro/app/ui/tabs/MediaTabController.kt
 108	com/linnaspro/app/ui/tabs/SettingsTabController.kt
 57	com/linnaspro/app/ui/tabs/TransferTabController.kt

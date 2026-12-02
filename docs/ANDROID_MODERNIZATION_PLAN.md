@@ -346,6 +346,11 @@ i18n 第二期沿用 1.8.82 的闸门:新增 83 条中英词条,并把四类「�
   `VaultScreenTest` 保持纯状态断言;单测 289 全绿。
 - **基线**:1658 处 / 61 文件 → **1427 处 / 59 文件**。
 
+## 5.13 i18n 第四期 c-2（文件 Tab，2026-12-03，1.8.91）
+
+- `ui/tabs/FileTabController.kt` 197 处中文文案 → `ctx.getString`；新增 113 条 `ft_*` 词条。
+- 硬编码基线 1031 → 835 处（52 文件不变）。
+
 ## 6. 相关文档
 
 [ARCHITECTURE.md](ARCHITECTURE.md) · [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) · [DESIGN.md](../DESIGN.md) · [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) · [CHANGELOG.md](../CHANGELOG.md)
