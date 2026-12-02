@@ -26,6 +26,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.widget.NestedScrollView
@@ -52,6 +54,10 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.linnaspro.app.R
+import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.player.PlayerTopBar
+import com.linnaspro.app.ui.player.PlayerUiState
+import com.linnaspro.app.ui.player.playerTitle
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.min
@@ -169,6 +175,9 @@ class PlayerController(private val host: PlayerHost) {
     private var longPressSpeed = 1f
     private var longPressing = false
 
+    /** C1b:Compose 覆盖层状态(阶段1 只有顶栏标题)。 */
+    private val uiState = PlayerUiState()
+
     /** linnas_ui:更多面板的开关/分段与竖屏详情折叠状态都存在这里。 */
     private val uiPrefs by lazy { context.getSharedPreferences("linnas_ui", Context.MODE_PRIVATE) }
     private var autoNext = true              // 自动连播(播完自动下一集)
@@ -256,6 +265,21 @@ class PlayerController(private val host: PlayerHost) {
         episodeArea = rootView.findViewById(R.id.episodeArea)
         portraitVideoOverlay = rootView.findViewById(R.id.portraitVideoOverlay)
         overlay = rootView.findViewById(R.id.playerOverlay)
+
+        // C1b 阶段1:顶栏改由 Compose 渲染,控制器通过 uiState 驱动(标题/点击回调)
+        rootView.findViewById<ComposeView>(R.id.player_top_bar).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme {
+                    PlayerTopBar(
+                        title = uiState.title,
+                        onBack = { activity.finish() },
+                        onMore = { showMorePanel() },
+                        onExitFullscreen = { exitFullscreen() },
+                    )
+                }
+            }
+        }
         hintView = rootView.findViewById(R.id.gestureHint)
         btnPlay = rootView.findViewById(R.id.btn_play)
         btnPortraitPlay = rootView.findViewById(R.id.btn_portrait_play)
@@ -701,8 +725,7 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     private fun updateTitleWithIndex(name: String) {
-        val t = if (playlist.size > 1) "${playIdx + 1}/${playlist.size} · $name" else name
-        rootView.findViewById<TextView>(R.id.player_title).text = t
+        uiState.title = playerTitle(name, playIdx, playlist.size)
         rootView.findViewById<TextView>(R.id.tv_detail_title).text = name
     }
 
@@ -1530,11 +1553,9 @@ class PlayerController(private val host: PlayerHost) {
     // ---------- 按钮 ----------
 
     private fun setupButtons(p: ExoPlayer) {
-        rootView.findViewById<View>(R.id.btn_back).setOnClickListener { activity.finish() }
         rootView.findViewById<View>(R.id.btn_back_portrait).setOnClickListener { activity.finish() }
         // v1.8.0 横屏播放:竖屏点全屏 → 横屏沉浸;横屏点退出 → 回竖屏
         rootView.findViewById<View>(R.id.btn_fullscreen).setOnClickListener { enterFullscreen() }
-        rootView.findViewById<View>(R.id.btn_exit_fullscreen).setOnClickListener { exitFullscreen() }
         btnPlay.setOnClickListener { togglePlay() }
         btnPortraitPlay.setOnClickListener { togglePlay() }
         rootView.findViewById<MaterialButton>(R.id.btn_seek_back).setOnClickListener {
@@ -1551,7 +1572,8 @@ class PlayerController(private val host: PlayerHost) {
         btnSpeed.setOnClickListener { showSpeedPanel() }
         rootView.findViewById<View>(R.id.btn_subtitle).setOnClickListener { showSubtitlePanel() }
         btnEpisodes.setOnClickListener { showEpisodeSheet() }
-        rootView.findViewById<View>(R.id.btn_more).setOnClickListener { showMorePanel() }
+
+        // 顶栏(返回 / 更多 / 退出全屏)由 Compose PlayerTopBar 渲染,见 bind()
 
         // 竖屏操作行
         rootView.findViewById<View>(R.id.act_speed).setOnClickListener { showSpeedPanel() }

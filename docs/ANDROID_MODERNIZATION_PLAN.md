@@ -5,7 +5,7 @@
 
 ## 0. 一句话结论
 
-三阶段原计划只走完一半：**纯逻辑状态机已抽出（Phase A 的 A1~A2d）、Compose 地基与六主题映射已落地（Phase B1）、Tab 状态与 ViewModel 已接入（A3a）**，并已按 Tab 拆出媒体 / 传输 / 设置 / 文件四个控制器（A3b 完成）。**2026-12-01 复核：1.8.31–1.8.47 交付正文搜索、合集、对话空间、保险箱批量等产品功能，本次完成 A3c（ViewBinding + 轮询收敛，`MainActivity` 1781 → 625 行）、B2（SessionsActivity Compose 试点）、C2（Room 化收藏/播放进度/离线/传输四类集合存储）、C3（Hilt 注入仓库层/ViewModel）与 C1a（`PlayerActivity` 播放逻辑抽成 `PlayerController`，2131 → 135 行薄壳），A3、B、C 全部收官**——C1 的 Compose 化（`PlayerView` 换 `setContent`）留待日后，控制器层已就绪。
+三阶段原计划只走完一半：**纯逻辑状态机已抽出（Phase A 的 A1~A2d）、Compose 地基与六主题映射已落地（Phase B1）、Tab 状态与 ViewModel 已接入（A3a）**，并已按 Tab 拆出媒体 / 传输 / 设置 / 文件四个控制器（A3b 完成）。**2026-12-01 复核：1.8.31–1.8.47 交付正文搜索、合集、对话空间、保险箱批量等产品功能，本次完成 A3c（ViewBinding + 轮询收敛，`MainActivity` 1781 → 625 行）、B2（SessionsActivity Compose 试点）、C2（Room 化收藏/播放进度/离线/传输四类集合存储）、C3（Hilt 注入仓库层/ViewModel）与 C1a（`PlayerActivity` 播放逻辑抽成 `PlayerController`，2131 → 135 行薄壳），A3、B、C 全部收官**——C1 的 Compose 化已启动：阶段0（Compose 宿主 + `AndroidView`）与阶段1（顶栏换 `PlayerTopBar`）已落地，阶段2–5 逐块替换、每阶段出 APK 真机回归。
 
 ## 1. 现状盘点（对照原计划）
 
@@ -71,7 +71,11 @@
 
 ### 波次 3：Phase C —— 基础设施升级（可选，按需）
 
-- **C1 PlayerActivity Compose 化** —— 🚧 阶段0 完成（Compose 宿主，行为 1:1）：`PlayerActivity.onCreate` 从 `setContentView` 改为 `inflate` 后经 `setContent { LinNasTheme { AndroidView { root } } }` 挂载同一棵 `activity_player.xml`，Compose 成为宿主根；`PlayerController.bind` 增加 `root: View` 形参 + `rootView` 字段，62 处 `activity.findViewById` 改走 `rootView.findViewById`（绑 inflate 出的子树）。C1a 播放逻辑抽成 `PlayerController.kt`（经 `PlayerHost` 契约），`PlayerActivity` 退为薄壳。**这是 Compose 化地基**——后续阶段（Compose 逐块替换覆盖控件 / 状态收拢 / 弹层列表 / 删 XML，`#player_view` 保持 AndroidView）需真机回归，留待日后。C1 跨端契约同见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) 的 C1。
+- **C1 PlayerActivity Compose 化** —— 🚧 阶段0–1 完成（行为 1:1，每阶段出 APK 真机回归）：
+  - **阶段0 Compose 宿主**：`PlayerActivity.onCreate` 从 `setContentView` 改为 `inflate` 后经 `setContent { LinNasTheme { AndroidView { root } } }` 挂载同一棵 `activity_player.xml`，Compose 成为宿主根；`PlayerController.bind` 增加 `root: View` 形参 + `rootView` 字段，62 处 `activity.findViewById` 改走 `rootView.findViewById`（绑 inflate 出的子树）。C1a 播放逻辑抽成 `PlayerController.kt`（经 `PlayerHost` 契约），`PlayerActivity` 退为薄壳（135 行）。
+  - **阶段1 顶栏**：`activity_player.xml` 顶栏（`btn_back` / `player_title` / `btn_more` / `btn_exit_fullscreen`）替换为 `ComposeView#player_top_bar`；新建 `ui/player/PlayerOverlay.kt`（`PlayerUiState` + `PlayerTopBar` + `playerTitle` + `middleEllipsis` + `PlayerIconButton` + `MiddleEllipsisText`），渐变底、44dp 图标、15sp 标题、中间省略全部与 XML 时代一致；控制器经 `uiState.title` 驱动标题、三个点击回调走 Compose。纯逻辑 8 例单测（`PlayerOverlayTest`）。
+  - **后续阶段**（逐块替换，`#player_view` 始终保留 AndroidView）：阶段2 底栏（播放/快进快退/进度条/时间/画质/比例/字幕/倍速/选集）→ 阶段3 弹层（更多/倍速/字幕/选集 + 横屏右侧面板）→ 阶段4 状态收拢 `PlayerUiState` → 阶段5 删 XML。每阶段递增 `versionCode` 并 `release.ps1 -AndroidOnly` 出 APK 真机回归。
+
 - **C2 Room 化本地存储** —— ✅ 完成：收藏、播放进度、离线缓存、传输任务四类集合存储从 SharedPreferences 迁入 Room（`androidx.room:room-runtime/room-ktx:2.6.1` + `room-compiler` 经 KSP）；`data/AppDatabase.kt`（version=1，`linnas_room.db`，6 实体 / 6 DAO：Playback / Offline / Transfer / Favorite / Recent / Search）。`PlaybackStore` / `OfflineStore` / `TransferStore` / `FavoritesStore` 公开 API 全部不变（save / position / remainingMin / clear / put / get / remove / all / favorites / isFavorite / toggleFavorite / recents / touchRecent / clearRecents / searchHistory / addSearch / clearSearch），内部改 `runBlocking { dao.x() }`；单值 UI 偏好（`ThemeStore` / `UiPrefs` / `PlayerActivity` player_* / `LinNasClient` 会话 / `BiometricGate` / `PhotoBackup`）保留 SharedPreferences（惯用、迁移性价比低）。续播策略仍走 `PlaybackProgressPolicy`（跨端契约不动）。`FavoritesStore.scopeKeys` → `scopeOf(vault)`（"normal"/"vault"）。
 - **C3 Hilt 注入** —— ✅ 完成：`com.google.dagger:hilt-android:2.52` + `hilt-android-compiler`（KSP），根 / app 构建脚本加 `com.google.dagger.hilt.android` 插件；`LinNasProApp` → `@HiltAndroidApp`；`MainViewModel` → `@HiltViewModel @Inject constructor()`；`NasRepository` → `@ActivityRetainedScoped @Inject constructor(client)`（客户端经 `di/AppModule.kt` 的 `@Provides @Singleton` 提供，请求期才读 `ServerConfig` 静态量，构造无需运行时配置）；`SessionsActivity` / `WolActivity` → `@AndroidEntryPoint` + `@Inject lateinit var repo`；`MainActivity` 仍持 `repo = NasRepository(client)` 作为连接根（客户端按会话配置的过渡出口，暂不注入）。行为 1:1，138 单测 0 失败 + `assembleDebug` 通过。
 - **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
