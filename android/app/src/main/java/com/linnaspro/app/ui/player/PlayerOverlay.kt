@@ -92,6 +92,21 @@ class PlayerUiState {
 
     /** 底栏:需额外补齐的底部 inset(px),横屏全屏时让内容避开手势条。 */
     var bottomInsetPx by mutableStateOf(0)
+
+    /** 「更多」面板:定时关闭选中段(0 不开启 / 1 15 分钟 / 2 30 分钟 / 3 60 分钟 / 4 自定义;-1 = 均未选中,即播完本集)。 */
+    var sleepSeg by mutableStateOf(0)
+
+    /** 「更多」面板:自动连播开关。 */
+    var autoNext by mutableStateOf(true)
+
+    /** 「更多」面板:循环播放(single / list / none)。 */
+    var loopMode by mutableStateOf("none")
+
+    /** 「更多」面板:镜像翻转开关。 */
+    var mirror by mutableStateOf(false)
+
+    /** 「更多」面板:定时关闭「自定义」段的文案(未选中时就是「自定义」,选中后显示 h:mm)。 */
+    var sleepCustomLabel by mutableStateOf("自定义")
 }
 
 /**

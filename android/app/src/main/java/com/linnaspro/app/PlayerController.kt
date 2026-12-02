@@ -26,9 +26,14 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.core.view.WindowCompat
 import androidx.core.widget.NestedScrollView
 import androidx.media3.common.AudioAttributes
@@ -56,9 +61,15 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.ui.player.PlayerBottomBar
+import com.linnaspro.app.ui.player.PlayerMoreAction
+import com.linnaspro.app.ui.player.PlayerMoreSheet
+import com.linnaspro.app.ui.player.PlayerOptionSheet
 import com.linnaspro.app.ui.player.PlayerTopBar
 import com.linnaspro.app.ui.player.PlayerUiState
 import com.linnaspro.app.ui.player.playerTitle
+import com.linnaspro.app.ui.player.sleepCustomLabel
+import com.linnaspro.app.ui.player.sleepSegmentIndex
+import com.linnaspro.app.ui.player.speedLabel
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.min
@@ -1014,22 +1025,18 @@ class PlayerController(private val host: PlayerHost) {
     // ---------- 面板 ----------
 
     private fun updateSpeedButton() {
-        uiState.speed = String.format(Locale.US, "%.2fx", speeds[speedIdx]).replace(".00", ".0")
+        uiState.speed = speedLabel(speeds[speedIdx])
     }
 
     /** 倍速面板:0.5 / 0.75 / 1.0 / 1.25 / 1.5 / 2.0,玻璃面板选中态列表(替代 AlertDialog 单选)。 */
     private fun showSpeedPanel() {
         handler.removeCallbacks(hideControlsRunnable)
-        showPlayerSheet("倍速播放") { body ->
-            speeds.forEachIndexed { i, speed ->
-                val label = String.format(Locale.US, "%.2fx", speed).replace(".00", ".0")
-                body.addView(optionRow(label, i == speedIdx) {
-                    speedIdx = i
-                    player?.setPlaybackSpeed(speed)
-                    updateSpeedButton()
-                    dismissPlayerSheets()
-                }, optionRowParams())
-            }
+        val labels = speeds.map { speedLabel(it) }
+        showOptionSheet("倍速播放", labels, speedIdx) { i ->
+            speedIdx = i
+            player?.setPlaybackSpeed(speeds[i])
+            updateSpeedButton()
+            dismissPlayerSheets()
         }
     }
 
@@ -1055,19 +1062,18 @@ class PlayerController(private val host: PlayerHost) {
             }
             if (pos >= 0) checked = pos + 1
         }
-        showPlayerSheet("字幕") { body ->
-            body.addView(optionRow("关闭", checked == 0) {
+        val labels = listOf("关闭") + subTracks.map { track ->
+            track.label.ifBlank { track.name }.ifBlank { track.lang }
+        }
+        showOptionSheet("字幕", labels, checked) { index ->
+            if (index == 0) {
                 applySubtitle(null)
-                dismissPlayerSheets()
-            }, optionRowParams())
-            subTracks.forEachIndexed { i, track ->
-                val label = track.label.ifBlank { track.name }.ifBlank { track.lang }
-                body.addView(optionRow(label, checked == i + 1) {
-                    val url = try { client.absoluteUrl(track.url) } catch (_: Exception) { null }
-                    applySubtitle(url)
-                    dismissPlayerSheets()
-                }, optionRowParams())
+            } else {
+                val track = subTracks.getOrNull(index - 1)
+                val url = try { track?.let { client.absoluteUrl(it.url) } } catch (_: Exception) { null }
+                applySubtitle(url)
             }
+            dismissPlayerSheets()
         }
     }
 
@@ -1095,6 +1101,20 @@ class PlayerController(private val host: PlayerHost) {
         } else {
             host.toast("已关闭睡眠定时")
         }
+        syncMoreState()
+    }
+
+    /** 定时关闭状态 → 「更多」面板的选中段(-1 表示「播完本集」,此时没有段被选中)。 */
+    private fun sleepSegIndex(): Int = sleepSegmentIndex(sleepAtEnd, sleepMinutes)
+
+    /** 把「更多」面板的状态(定时/连播/循环/镜像)同步给 Compose 侧。 */
+    private fun syncMoreState() {
+        val seg = sleepSegIndex()
+        uiState.sleepSeg = seg
+        uiState.sleepCustomLabel = sleepCustomLabel(seg, sleepMinutes)
+        uiState.autoNext = autoNext
+        uiState.loopMode = loopMode
+        uiState.mirror = mirror
     }
 
     /**
@@ -1115,10 +1135,58 @@ class PlayerController(private val host: PlayerHost) {
         }
     }
 
-    /** 竖屏「更多」:玻璃底 + 12dp 外边距 + 透明 BottomSheet,内容即 buildMoreContent()。 */
+    /**
+     * 竖屏「更多」:内容由 Compose [PlayerMoreSheet] 渲染,
+     * BottomSheetDialog 只当容器用(透明背板 + 0.12 压暗,与改造前一致)。
+     */
     private fun showPortraitMoreSheet() {
-        val content = buildMoreContent()
-        padForNavIfNeeded(content)
+        syncMoreState()
+        val navPx = mutableStateOf(0)
+        val content = ComposeView(activity).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            installHostOwners()
+            setContent {
+                LinNasTheme {
+                    PlayerMoreSheet(
+                        ui = uiState,
+                        bottomInsetPx = navPx.value,
+                        onAction = { action ->
+                            // 竖屏先收起弹窗再开二级面板,避免叠两层
+                            dismissPlayerSheets()
+                            when (action) {
+                                PlayerMoreAction.SPEED -> showSpeedPanel()
+                                PlayerMoreAction.SUBTITLE -> showSubtitlePanel()
+                                PlayerMoreAction.ASPECT -> cycleResize()
+                                PlayerMoreAction.PIP -> enterPictureInPictureIfPossible()
+                                PlayerMoreAction.EXTERNAL -> openExternalPlayer()
+                                PlayerMoreAction.ROTATE -> toggleRotationLock()
+                            }
+                        },
+                        onSleepSeg = { index ->
+                            val preset = SLEEP_PRESETS[index]
+                            if (preset == -2) {
+                                showCustomSleepPicker(activity.window.decorView)
+                            } else {
+                                applySleepOption(preset)
+                            }
+                            syncMoreState()
+                        },
+                        onAutoNext = { on ->
+                            autoNext = on
+                            uiPrefs.edit().putBoolean("player_autonext", on).apply()
+                            syncMoreState()
+                        },
+                        onLoop = { mode ->
+                            loopMode = mode
+                            uiPrefs.edit().putString("player_loop", mode).apply()
+                            syncMoreState()
+                        },
+                        onMirror = { on -> applyMirror(on) },
+                    )
+                }
+            }
+        }
+        content.post { navPx.value = navBottomPx(content) }
         moreSheet = BottomSheetDialog(activity).apply {
             setContentView(content)
             // 去掉 BottomSheet 默认白色圆角背板,改用内容自带的深色半透明圆角
@@ -1351,16 +1419,90 @@ class PlayerController(private val host: PlayerHost) {
      */
     private fun padForNavIfNeeded(v: View) {
         v.post {
-            val insets = v.rootWindowInsets ?: return@post
-            val nav = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-            } else {
-                @Suppress("DEPRECATION") insets.stableInsetBottom
-            }
+            val nav = navBottomPx(v)
             if (nav > v.paddingBottom) {
                 v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, nav)
             }
         }
+    }
+
+    /**
+     * 弹层里的 ComposeView 不在 Activity 的 View 树上,默认找不到 Lifecycle / SavedStateRegistry
+     * 宿主,组合时会直接抛异常;这里显式补上(宿主就是当前 Activity)。
+     */
+    private fun ComposeView.installHostOwners() {
+        // 播放页宿主是 PlayerActivity(ComponentActivity),三种 owner 它都实现了
+        val owner = activity as? ComponentActivity ?: return
+        setViewTreeLifecycleOwner(owner)
+        setViewTreeViewModelStoreOwner(owner)
+        setViewTreeSavedStateRegistryOwner(owner)
+    }
+
+    /** 取窗口底部导航 / 手势区高度(px);拿不到 insets 时返回 0。 */
+    private fun navBottomPx(v: View): Int {
+        val insets = v.rootWindowInsets ?: return 0
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+        } else {
+            @Suppress("DEPRECATION") insets.stableInsetBottom
+        }
+    }
+
+    /** 二级单选面板(倍速 / 字幕):竖屏 Compose 玻璃弹层,横屏仍走右侧面板 + XML 行。 */
+    private fun showOptionSheet(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+        handler.removeCallbacks(hideControlsRunnable)
+        if (isLandscape()) {
+            openLandSheet(title) { body ->
+                val scroll = NestedScrollView(context)
+                scroll.isVerticalScrollBarEnabled = false
+                scroll.clipToPadding = false
+                val list = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, host.dp(4), 0, host.dp(12))
+                }
+                options.forEachIndexed { i, label ->
+                    list.addView(optionRow(label, i == selected) {
+                        onPick(i)
+                        dismissPlayerSheets()
+                    }, optionRowParams())
+                }
+                scroll.addView(list, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                body.addView(scroll)
+            }
+            return
+        }
+        // 竖屏弹层不叠层:先把已开的收起
+        moreSheet?.dismiss()
+        moreSheet = null
+        sheetPanel?.dismiss()
+        sheetPanel = null
+        val navPx = mutableStateOf(0)
+        val content = ComposeView(activity).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            installHostOwners()
+            setContent {
+                LinNasTheme {
+                    PlayerOptionSheet(
+                        title = title,
+                        options = options,
+                        selected = selected,
+                        bottomInsetPx = navPx.value,
+                        onPick = { i -> onPick(i) },
+                        onClose = { sheetPanel?.dismiss() },
+                    )
+                }
+            }
+        }
+        content.post { navPx.value = navBottomPx(content) }
+        sheetPanel = BottomSheetDialog(activity).apply {
+            setContentView(content)
+            // 与「更多」同一套做法:去掉默认白色背板,只留内容自带的深色玻璃圆角
+            findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                ?.setBackgroundColor(Color.TRANSPARENT)
+            window?.setDimAmount(0.12f)
+            setOnDismissListener { sheetPanel = null; if (player?.isPlaying == true) scheduleHide() }
+        }
+        sheetPanel?.show()
     }
 
     /** 玻璃面板里的单选行:选中 = 白字加粗 + #22FFFFFF 圆角底,未选 = 60% 白。 */
@@ -1419,14 +1561,15 @@ class PlayerController(private val host: PlayerHost) {
             else -> 0
         }
         ids.forEachIndexed { i, id ->
-            val tv = root.findViewById<TextView>(id)
+            // 传入的 root 可能不是这份 XML(Compose 弹层只用来刷新 uiState),找不到就跳过
+            val tv = root.findViewById<TextView>(id) ?: return@forEachIndexed
             val on = i == checked
             tv.setBackgroundResource(if (on) R.drawable.bg_player_seg_on else R.drawable.bg_player_seg)
             tv.setTextColor(if (on) Color.parseColor("#F2F2F7") else Color.parseColor("#99FFFFFF"))
             tv.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
         }
         // 自定义段显示已选时长(h:mm),否则回到「自定义」
-        root.findViewById<TextView>(R.id.seg_sleep_custom).text =
+        root.findViewById<TextView>(R.id.seg_sleep_custom)?.text =
             if (checked == 4) String.format(Locale.US, "%d:%02d", sleepMinutes / 60, sleepMinutes % 60) else "自定义"
     }
 
@@ -1438,7 +1581,7 @@ class PlayerController(private val host: PlayerHost) {
             R.id.seg_loop_none to "none",
         )
         pairs.forEach { (id, mode) ->
-            val tv = root.findViewById<TextView>(id)
+            val tv = root.findViewById<TextView>(id) ?: return@forEach
             val on = loopMode == mode
             tv.setTextColor(if (on) Color.parseColor("#FFFFFF") else Color.parseColor("#99FFFFFF"))
             tv.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
@@ -1450,6 +1593,7 @@ class PlayerController(private val host: PlayerHost) {
         val base = if (sleepMinutes in 1..1439) sleepMinutes else 0
         android.app.TimePickerDialog(context, { _, hour, minute ->
             applySleepOption(hour * 60 + minute)
+            syncMoreState()
             updateSleepSegment(root)
         }, base / 60, base % 60, true).show()
     }
@@ -1534,6 +1678,7 @@ class PlayerController(private val host: PlayerHost) {
         }
         // 竖屏简介默认收起(B 站默认折叠),用户展开后记住
         applyDetailCollapsed(uiPrefs.getBoolean("player_detail_collapsed", true), false)
+        syncMoreState()
     }
 
     /** 镜像翻转:只翻 PlayerView 画面本身(scaleX = -1),字幕层以外的 UI 不动。 */
@@ -1541,6 +1686,7 @@ class PlayerController(private val host: PlayerHost) {
         mirror = on
         view.scaleX = if (on) -1f else 1f
         uiPrefs.edit().putBoolean("player_mirror", on).apply()
+        uiState.mirror = on
     }
 
     /** 竖屏「简介」折叠:收起 meta + 简介区,150ms 过渡,状态持久化。 */
