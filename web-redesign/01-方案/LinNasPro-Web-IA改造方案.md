@@ -313,3 +313,10 @@
 | 2026-12-02 | PR1（部分） | 折叠侧栏可记忆：`stores/ui.ts`（`navCollapsed`/`toggleNav`/`linnas_nav_collapsed`）+ `AppLayout.vue`（`.shell--nav-collapsed`、边缘折叠按钮、宽度过渡）+ `SideNav.vue`（`collapsed` 属性、图标态、`title` 提示） | ✅ `vue-tsc` 0 错、`npm run test` 200/200、`npm run build` 通过 |
 | 2026-12-02 | PR2 | 我的收藏全栈：`server/favorites.go`（`GET/POST/DELETE /api/favorites`、`DataDir/favorites.json` 按账号隔离、`Config.Resolve` 校验、幂等增删）+ `server/favorites_test.go` + 路由与非管理员白名单登记；前端 `api/modules/favorites.ts`、`features/favorites/FavoritesView.vue`、`/favorites` 路由 | ✅ `go test` 全绿 |
 | 2026-12-02 | PR3 | 侧栏 6 组新 IA（个人空间 / 内容 / 传输与任务 / 安全 / 存储 / 设备与系统）；新增 `/tasks` 页（复用 `TaskCenter`）；音乐移出侧栏（`/music` 深链保留） | ✅ `vue-tsc` 0 错、`npm test` 200/200、`build` 通过 |
+| 2026-12-02 | PR4 | 设置从弹窗搬到独立页：新增 `components/settings/SettingsPanel.vue`（原 `SettingsModal.vue` 的面板与脚本整体抽出，`watch(props.open)` 改成 `onMounted(loadSettings)`）+ `SettingsModal.vue` 退化为 18 行外壳（`LnModal` + `<SettingsPanel v-if="open" />`，行为保持不变）+ `features/settings/SettingsView.vue` + `/settings` 路由；`TopBar.vue` 齿轮改为 `router.push('/settings')`，侧栏「设备与系统」组末位增「系统设置」 | ✅ `vue-tsc` 0 错、`build` 通过 |
+| 2026-12-02 | PR4 | 文件页交互对齐定稿语义：`BrowseView.vue` 拆出 `entryClick()`（单击=单选该条目；`Ctrl/Cmd`=切换；`Shift`=范围；400ms 内同一条目第二次点击=打开）与 `activateEntry()`（文件夹进入 / 图片看图 / 音视频播放），键盘 Enter 仍直接打开；`SelectionBar.vue` 增拖拽手柄（`pointerdown/move/up`、视口夹紧、`localStorage['linnas_selbar_pos']` 记忆、`resize` 重新夹紧） | ✅ `build` 通过 |
+| 2026-12-02 | PR5（部分） | 媒体合并音乐：`MediaView.vue` 支持 `/media?type=audio` 深链；`/music` 改为 `redirect: /media?type=audio`（`MusicView.vue` 文件保留未删，路由不再挂载） | ✅ `build` 通过 |
+| 2026-12-02 | PR6（部分） | 嵌入与端到端验证：`npm run build:embed` → `server/ui/dist` 产出 `SettingsView` / `FavoritesView` / `TasksView` 分块；`go vet ./...`、`go test ./...`（`ok linNasPro 11.98s`）、`go build -trimpath` 均通过；用临时数据目录起服务实测 `/api/health`=200（v1.18.4）、静态 UI 可加载、`/api/favorites` 未登录返回 401（路由已注册） | ✅ 通过 |
+
+> **未做（留给合并时）**：`web/package.json` 版本号未递增、`release/` 未重新打包——分支尚未合并，按仓库硬性约定「版本变化必须重新打包 exe」应在合入 `main` 后再一并 bump 到 `1.11.0` 并 `release.ps1 -ServerOnly`。
+> **待人工验收**：主题 × 界面密度（10 套主题 × 3 档尺寸）在新页面（设置、收藏、任务）上的观感回归；需要登录后逐页走查（自动化只能覆盖构建与单测）。
