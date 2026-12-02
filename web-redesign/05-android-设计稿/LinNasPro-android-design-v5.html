@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LinNasPro · Android 界面设计 v5（项目原生）</title>
+<title>LinNasPro · Android 界面设计 v5.3（项目原生）</title>
 <style>
   :root{
     --ink:#0B0D11; --surface:#14181F; --surface-high:#1C222C; --outline:#2A323E;
@@ -81,10 +81,10 @@
   .role{font-size:10.5px;padding:2px 8px;border-radius:99px;background:var(--surface-high);color:var(--text-dim);border:1px solid var(--outline)}
 
   .bar{height:6px;border-radius:99px;background:color-mix(in oklab,var(--text) 9%,transparent);overflow:hidden;margin-top:8px}
-  .bar > i{background:linear-gradient(90deg,color-mix(in oklab,var(--primary) 52%,transparent),var(--primary));box-shadow:0 0 10px color-mix(in oklab,var(--primary) 45%,transparent)}
+  .bar > i{background:linear-gradient(90deg,color-mix(in oklab,var(--primary) 55%,transparent),var(--primary))}
   .bar > i{display:block;height:100%;border-radius:99px}
   .bar.thin{height:4px;margin-top:6px}
-  .bar > i.warnf{background:linear-gradient(90deg,color-mix(in oklab,var(--warn) 55%,transparent),var(--warn));box-shadow:0 0 10px color-mix(in oklab,var(--warn) 40%,transparent)}
+  .bar > i.warnf{background:linear-gradient(90deg,color-mix(in oklab,var(--warn) 55%,transparent),var(--warn))}
 
   /* identity */
   .identity{display:flex;align-items:center;gap:8px;padding:2px 0 10px}
@@ -292,7 +292,7 @@
   .hero .hstats::after{content:"";position:absolute;left:-60px;bottom:-70px;width:150px;height:150px;border-radius:50%;
         background:radial-gradient(circle,color-mix(in oklab,var(--hero-fg) 8%,transparent),transparent 70%);pointer-events:none}
   .hero .greet{font-size:20px}
-  .hero .hbar>i{box-shadow:0 0 10px color-mix(in oklab,var(--hero-fg) 46%,transparent)}
+  .hero .hbar>i{box-shadow:0 0 8px color-mix(in oklab,var(--hero-fg) 30%,transparent)}
   .hero .hstats b{font-size:16px}
 
   /* tabbar：选中项胶囊 + 微透明底 */
@@ -302,14 +302,14 @@
 
   /* 媒体：三组分类色轮换的占位 */
   .grid3{gap:7px}
-  .ph{border-radius:12px;border-color:color-mix(in oklab,var(--outline) 82%,transparent);
-      background:linear-gradient(140deg,color-mix(in oklab,var(--cat-image) 30%,var(--surface-high)),var(--surface) 78%)}
-  .ph:nth-child(3n+2){background:linear-gradient(140deg,color-mix(in oklab,var(--cat-video) 30%,var(--surface-high)),var(--surface) 78%)}
-  .ph:nth-child(3n+3){background:linear-gradient(140deg,color-mix(in oklab,var(--cat-audio) 26%,var(--surface-high)),var(--surface) 78%)}
+  .ph{border-radius:12px;border-color:color-mix(in oklab,var(--outline) 70%,transparent);
+      background:linear-gradient(140deg,color-mix(in oklab,var(--cat-image) 42%,var(--surface-high)),color-mix(in oklab,var(--cat-image) 10%,var(--surface)) 82%)}
+  .ph:nth-child(3n+2){background:linear-gradient(140deg,color-mix(in oklab,var(--cat-video) 40%,var(--surface-high)),color-mix(in oklab,var(--cat-video) 10%,var(--surface)) 82%)}
+  .ph:nth-child(3n+3){background:linear-gradient(140deg,color-mix(in oklab,var(--cat-audio) 34%,var(--surface-high)),color-mix(in oklab,var(--cat-audio) 9%,var(--surface)) 82%)}
 
   /* 海报卡 + 我的 */
   .poster{border-radius:14px}
-  .poster .art{background:linear-gradient(135deg,color-mix(in oklab,var(--cat-video) 34%,var(--surface-high)),color-mix(in oklab,var(--cat-image) 20%,var(--surface)) 70%)}
+  .poster .art{background:linear-gradient(140deg,color-mix(in oklab,var(--cat-video) 62%,var(--ink)),color-mix(in oklab,var(--cat-image) 26%,var(--surface-high)) 78%)}
   .profile{border-radius:20px;background:linear-gradient(150deg,color-mix(in oklab,var(--primary) 24%,var(--surface)),var(--surface) 64%)}
   .avatar{background:linear-gradient(150deg,var(--primary),color-mix(in oklab,var(--primary) 42%,var(--cat-video)));
           box-shadow:0 0 0 3px color-mix(in oklab,var(--primary) 18%,transparent)}
@@ -359,8 +359,7 @@
   /* 进度条：4px 轨道 + 按类型取色的渐变填充（原型 pbar） */
   .pb{height:4px;border-radius:99px;background:color-mix(in oklab,var(--text) 9%,transparent);overflow:hidden;margin:7px 0 6px}
   .pb i{display:block;height:100%;border-radius:99px}
-  .pb i.up{background:linear-gradient(90deg,color-mix(in oklab,var(--primary) 58%,transparent),var(--primary));
-           box-shadow:0 0 9px color-mix(in oklab,var(--primary) 55%,transparent)}
+  .pb i.up{background:linear-gradient(90deg,color-mix(in oklab,var(--primary) 60%,transparent),var(--primary))}
   .pb i.dl{background:linear-gradient(90deg,color-mix(in oklab,var(--warn) 50%,transparent),var(--warn))}
   .pb i.bk{background:linear-gradient(90deg,color-mix(in oklab,var(--success) 50%,transparent),var(--success))}
   .pb i.pv{background:var(--primary)}
