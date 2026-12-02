@@ -311,3 +311,5 @@
 |---|---|---|---|
 | 2026-12-02 | `feat/web-ia-v2` | 资料包入库（方案 + 9 版预览 + 截图 + 原型） | ✅ 已提交 |
 | 2026-12-02 | PR1（部分） | 折叠侧栏可记忆：`stores/ui.ts`（`navCollapsed`/`toggleNav`/`linnas_nav_collapsed`）+ `AppLayout.vue`（`.shell--nav-collapsed`、边缘折叠按钮、宽度过渡）+ `SideNav.vue`（`collapsed` 属性、图标态、`title` 提示） | ✅ `vue-tsc` 0 错、`npm run test` 200/200、`npm run build` 通过 |
+| 2026-12-02 | PR2 | 我的收藏全栈：`server/favorites.go`（`GET/POST/DELETE /api/favorites`、`DataDir/favorites.json` 按账号隔离、`Config.Resolve` 校验、幂等增删）+ `server/favorites_test.go` + 路由与非管理员白名单登记；前端 `api/modules/favorites.ts`、`features/favorites/FavoritesView.vue`、`/favorites` 路由 | ✅ `go test` 全绿 |
+| 2026-12-02 | PR3 | 侧栏 6 组新 IA（个人空间 / 内容 / 传输与任务 / 安全 / 存储 / 设备与系统）；新增 `/tasks` 页（复用 `TaskCenter`）；音乐移出侧栏（`/music` 深链保留） | ✅ `vue-tsc` 0 错、`npm test` 200/200、`build` 通过 |
