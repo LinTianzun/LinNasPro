@@ -11,13 +11,20 @@ import kotlinx.coroutines.withContext
 class UserAdminActivity : ScreenScaffold() {
 
     private val ROLE_CODES = listOf("user", "admin", "viewer")
-    private val ROLE_LABELS = listOf("用户", "管理员", "只读")
+    // Activity 属性初始化早于 Context 挂载,故用 lazy 在首次使用时再取词条。
+    private val ROLE_LABELS by lazy {
+        listOf(
+            getString(R.string.user_role_user),
+            getString(R.string.user_role_admin),
+            getString(R.string.user_role_viewer),
+        )
+    }
 
-    override fun title() = "用户管理"
+    override fun title() = getString(R.string.user_title)
 
     override fun onCreateScreen() {
-        addHeaderAction("新建") { showCreate() }
-        addHeaderAction("刷新") { load() }
+        addHeaderAction(getString(R.string.action_new)) { showCreate() }
+        addHeaderAction(getString(R.string.action_refresh)) { load() }
         load()
     }
 
@@ -29,12 +36,12 @@ class UserAdminActivity : ScreenScaffold() {
                 withContext(Dispatchers.IO) { client.users() }
             } catch (e: Exception) {
                 clearContent()
-                addEmptyState("读取失败", e.message ?: "无法获取用户列表")
+                addEmptyState(getString(R.string.read_failed_title), e.message ?: getString(R.string.user_read_failed_body))
                 return@launch
             }
             clearContent()
             if (list.isEmpty()) {
-                addEmptyState("还没有用户", "点右上角「新建」创建第一个账号")
+                addEmptyState(getString(R.string.user_empty), getString(R.string.user_empty_hint))
                 return@launch
             }
 
@@ -42,21 +49,21 @@ class UserAdminActivity : ScreenScaffold() {
             val normal = list.filter { it.role != "admin" }
 
             if (admins.isNotEmpty()) {
-                addSectionHeader("管理员")
+                addSectionHeader(getString(R.string.user_section_admin))
                 for (u in admins) addUserRow(u)
             }
             if (normal.isNotEmpty()) {
-                addSectionHeader("普通用户")
+                addSectionHeader(getString(R.string.user_section_normal))
                 for (u in normal) addUserRow(u)
             }
-            addText("共 ${list.size} 个用户 · 点按编辑,长按删除")
+            addText(getString(R.string.user_hint, list.size))
         }
     }
 
     /** 一条用户卡片行。 */
     private fun addUserRow(u: ServerUser) {
         val status = when {
-            u.disabled -> "已停用"
+            u.disabled -> getString(R.string.state_disabled)
             else -> roleLabel(u.role)
         }
         addIconRow(
@@ -71,39 +78,39 @@ class UserAdminActivity : ScreenScaffold() {
     }
 
     private fun showCreate() {
-        val sheet = Sheet(this, "新建用户")
-        sheet.input("用户名")
-        sheet.input("密码", inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val sheet = Sheet(this, getString(R.string.user_create_title))
+        sheet.input(getString(R.string.user_username))
+        sheet.input(getString(R.string.user_password), inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         // 角色用分段选择,避免手打 admin/user/viewer 出错
         var role = "user"
         sheet.segmented(ROLE_LABELS, ROLE_CODES.indexOf("user")) { role = ROLE_CODES[it] }
-        sheet.primary("创建") {
+        sheet.primary(getString(R.string.user_create)) {
             val u = sheet.value(0)
             val p = sheet.inputView(1)?.text?.toString().orEmpty()
             if (u.isBlank() || p.isBlank()) {
-                sheet.inputView(0)?.error = "用户名和密码不能为空"
-                toast("用户名和密码不能为空")
+                sheet.inputView(0)?.error = getString(R.string.user_required)
+                toast(getString(R.string.user_required))
                 return@primary
             }
             lifecycleScope.launch {
                 try {
                     withContext(Dispatchers.IO) { client.createUser(u, p, role) }
                     sheet.dismiss()
-                    toast("已创建 $u")
+                    toast(getString(R.string.user_created, u))
                     load()
-                } catch (e: Exception) { toast("创建失败: ${e.message}") }
+                } catch (e: Exception) { toast(getString(R.string.create_failed, e.message ?: "")) }
             }
         }
-        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
         sheet.show()
     }
 
     private fun showEdit(u: ServerUser) {
-        val sheet = Sheet(this, "编辑「${u.username}」")
-        sheet.input("新密码(留空则不改)", inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val sheet = Sheet(this, getString(R.string.user_edit_title, u.username))
+        sheet.input(getString(R.string.user_new_password), inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         var role = u.role
         sheet.segmented(ROLE_LABELS, ROLE_CODES.indexOf(u.role).coerceAtLeast(0)) { role = ROLE_CODES[it] }
-        sheet.primary("保存") {
+        sheet.primary(getString(R.string.action_save)) {
             val p = sheet.inputView(0)?.text?.toString().orEmpty()
             val r = role
             lifecycleScope.launch {
@@ -112,28 +119,28 @@ class UserAdminActivity : ScreenScaffold() {
                         client.updateUser(u.id, p.takeIf { it.isNotBlank() }, r.takeIf { it.isNotBlank() })
                     }
                     sheet.dismiss()
-                    toast("已保存")
+                    toast(getString(R.string.state_saved))
                     load()
-                } catch (e: Exception) { toast("保存失败: ${e.message}") }
+                } catch (e: Exception) { toast(getString(R.string.save_failed, e.message ?: "")) }
             }
         }
-        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
         sheet.show()
     }
 
     private fun confirmDelete(u: ServerUser) {
-        val sheet = Sheet(this, "删除用户", "确定删除用户「${u.username}」?此操作不可恢复。")
-        sheet.danger("删除") {
+        val sheet = Sheet(this, getString(R.string.user_delete_title), getString(R.string.user_delete_body, u.username))
+        sheet.danger(getString(R.string.action_delete)) {
             sheet.dismiss()
             lifecycleScope.launch {
                 try {
                     withContext(Dispatchers.IO) { client.deleteUser(u.id) }
-                    toast("已删除")
+                    toast(getString(R.string.state_deleted))
                     load()
-                } catch (e: Exception) { toast("删除失败: ${e.message}") }
+                } catch (e: Exception) { toast(getString(R.string.delete_failed, e.message ?: "")) }
             }
         }
-        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
         sheet.show()
     }
 }

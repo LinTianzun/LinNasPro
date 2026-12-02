@@ -14,8 +14,6 @@ import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.R
 import com.linnaspro.app.domain.MediaFolderState
 import com.linnaspro.app.FileKinds
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.linnaspro.app.media
 import com.linnaspro.app.rawUrl
 import com.linnaspro.app.streamUrl
@@ -61,9 +59,9 @@ class MediaTabController(
         empty = root.findViewById(R.id.mediaEmpty)
         pathText = root.findViewById(R.id.mediaPath)
 
-        adapter = MediaGridAdapter({ vp -> host.client.thumbUrl(vp) }, ::openEntry)
+        adapter = MediaGridAdapter({ vp -> host.repo.thumbUrl(vp) }, ::openEntry)
         folderAdapter = MediaFolderAdapter(
-            { vp -> host.client.thumbUrl(vp) },
+            { vp -> host.repo.thumbUrl(vp) },
             ::openFolder,
             ::openEntry,
         )
@@ -139,7 +137,7 @@ class MediaTabController(
             var off = 0
             try {
                 while (all.size < MAX_ENTRIES) {
-                    val page = withContext(Dispatchers.IO) { host.client.media(type, off, PAGE_SIZE) }
+                    val page = host.repo.media(type, off, PAGE_SIZE)
                     if (seq != loadSeq) return@launch
                     if (page.isEmpty()) break
                     all += page
@@ -210,7 +208,7 @@ class MediaTabController(
         val transcode = setOf("avi", "rmvb", "rm", "flv", "wmv", "mpg", "mpeg", "vob", "asf", "ogv")
         val (pl, idx) = host.playlistFor(vp)
         when {
-            ext in transcode -> host.startPlayer(host.client.streamUrl(vp), e.name, vp, null, pl, idx)
+            ext in transcode -> host.startPlayer(host.repo.streamUrl(vp), e.name, vp, null, pl, idx)
             ext in FileKinds.IMAGE -> {
                 // 用应用内图片浏览器打开:从媒体页列表筛出所有图片,支持左右滑动
                 val imgs = allEntries.filter { en ->
@@ -224,7 +222,7 @@ class MediaTabController(
                     val ivp = en.vpath ?: ""
                     vpaths.add(ivp)
                     names.add(en.name)
-                    urls.add(host.client.rawUrl(ivp))
+                    urls.add(host.repo.rawUrl(ivp))
                     if (ivp == vp) start = i
                 }
                 ImageActivity.start(
@@ -237,8 +235,8 @@ class MediaTabController(
             }
             else -> host.launch {
                 val local = OfflineStore.localFile(host.context, vp)
-                val sub = withContext(Dispatchers.IO) { host.findSubtitle(vp) }
-                val url = local?.let { "file://" + it.absolutePath } ?: host.client.rawUrl(vp)
+                val sub = host.findSubtitle(vp)
+                val url = local?.let { "file://" + it.absolutePath } ?: host.repo.rawUrl(vp)
                 host.startPlayer(url, e.name, vp, sub, pl, idx)
             }
         }

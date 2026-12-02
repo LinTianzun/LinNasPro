@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -42,6 +43,8 @@ import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.ThemeStore
 import com.linnaspro.app.compose.LocalLinNasColors
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
 
 /** 设置 →「传输与外观」二级页的状态(上传限速 + 当前配色)。 */
 @Stable
@@ -49,16 +52,40 @@ class SettingsAppearanceState {
     var limitOn by mutableStateOf(false)
     var limitText by mutableStateOf("1024")
     var themeIndex by mutableIntStateOf(0)
+    /** 应用语言标签:空串表示跟随系统。 */
+    var languageTag by mutableStateOf("")
 }
 
-/** 限速提示文案(与原 XML 版逐字一致)。 */
-internal fun uploadLimitHint(on: Boolean): String =
-    if (on) "已开启:多文件同时上传时共享该速率,立即生效" else "关闭时不限速"
+/** 限速提示词条(文案在 strings.xml,测试只断言词条)。 */
+@StringRes
+internal fun uploadLimitHintRes(on: Boolean): Int =
+    if (on) R.string.settings_upload_limit_hint_on else R.string.settings_upload_limit_hint_off
 
 /** 限速值校验:1–1048576 KB/s,非法返回 null。 */
 internal fun parseUploadLimitKbps(text: String): Long? {
     val kbps = text.trim().toLongOrNull() ?: return null
     return if (kbps in 1..1_048_576L) kbps else null
+}
+
+/** 应用语言候选:空串 = 跟随系统。 */
+internal val LANGUAGE_TAGS = listOf("", "zh-CN", "en")
+
+/** 语言选项文案。 */
+@StringRes
+internal fun languageLabelRes(tag: String): Int = when (tag) {
+    "zh-CN" -> R.string.lang_zh
+    "en" -> R.string.lang_en
+    else -> R.string.lang_system
+}
+
+/** 把 AppCompat 返回的语言列表归一成候选标签(只认中/英,其余按跟随系统显示)。 */
+internal fun normalizeLanguageTag(tags: String): String {
+    val first = tags.split(',').firstOrNull()?.trim()?.lowercase().orEmpty()
+    return when {
+        first.startsWith("zh") -> "zh-CN"
+        first.startsWith("en") -> "en"
+        else -> ""
+    }
 }
 
 /** 主题色块每行 5 个(与原实现一致)。 */
@@ -77,19 +104,44 @@ fun SettingsAppearanceScreen(
     onLimitText: (String) -> Unit,
     onSaveLimit: () -> Unit,
     onPickTheme: (Int) -> Unit,
+    onPickLanguage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
     Column(modifier = modifier.fillMaxWidth()) {
-        SettingsSectionTitle("传输", Modifier.padding(top = 20.dp, bottom = 10.dp))
+        SettingsSectionTitle(stringResource(R.string.settings_section_language), Modifier.padding(top = 20.dp, bottom = 10.dp))
+        SettingsGroupCard {
+            Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingsIconTile(R.drawable.ic_globe)
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text(stringResource(R.string.settings_language), fontSize = 15.sp, color = colors.text)
+                        Text(
+                            stringResource(R.string.settings_language_sub),
+                            fontSize = 12.sp,
+                            color = colors.textDim,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+                Column(Modifier.padding(top = 10.dp)) {
+                    LANGUAGE_TAGS.forEachIndexed { index, tag ->
+                        if (index > 0) SettingsRowDivider(inset = 8.dp)
+                        LanguageRow(tag = tag, selected = tag == state.languageTag) { onPickLanguage(tag) }
+                    }
+                }
+            }
+        }
+
+        SettingsSectionTitle(stringResource(R.string.settings_section_transfer), Modifier.padding(top = 20.dp, bottom = 10.dp))
         SettingsGroupCard {
             Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SettingsIconTile(R.drawable.ic_upload)
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text("上传限速", fontSize = 15.sp, color = colors.text)
+                        Text(stringResource(R.string.settings_upload_limit), fontSize = 15.sp, color = colors.text)
                         Text(
-                            uploadLimitHint(state.limitOn),
+                            stringResource(uploadLimitHintRes(state.limitOn)),
                             fontSize = 12.sp,
                             color = colors.textDim,
                             modifier = Modifier.padding(top = 2.dp),
@@ -106,27 +158,27 @@ fun SettingsAppearanceScreen(
                             value = state.limitText,
                             onValueChange = onLimitText,
                             singleLine = true,
-                            label = { Text("限速值(KB/s)", fontSize = 12.sp) },
+                            label = { Text(stringResource(R.string.settings_upload_limit_value), fontSize = 12.sp) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = onSaveLimit, modifier = Modifier.padding(start = 8.dp)) {
-                            Text("保存", fontSize = 13.sp, color = colors.primary)
+                            Text(stringResource(R.string.settings_save), fontSize = 13.sp, color = colors.primary)
                         }
                     }
                 }
             }
         }
 
-        SettingsSectionTitle("外观", Modifier.padding(top = 20.dp, bottom = 10.dp))
+        SettingsSectionTitle(stringResource(R.string.settings_section_appearance), Modifier.padding(top = 20.dp, bottom = 10.dp))
         SettingsGroupCard {
             Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SettingsIconTile(R.drawable.ic_theme)
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text("配色方案", fontSize = 15.sp, color = colors.text)
+                        Text(stringResource(R.string.settings_theme), fontSize = 15.sp, color = colors.text)
                         Text(
-                            "深色 5 套 · 浅色 5 套",
+                            stringResource(R.string.settings_theme_sub),
                             fontSize = 12.sp,
                             color = colors.textDim,
                             modifier = Modifier.padding(top = 2.dp),
@@ -140,6 +192,32 @@ fun SettingsAppearanceScreen(
                     modifier = Modifier.padding(top = 14.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun LanguageRow(tag: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(languageLabelRes(tag)),
+            fontSize = 14.sp,
+            color = if (selected) colors.primary else colors.text,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                painter = painterResource(R.drawable.ic_sheet_check),
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

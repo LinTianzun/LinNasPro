@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 服务器行:圆角卡片 + 圆形图标底 + 点击涟漪。所有 id 与 Kotlin 引用保持一致。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="horizontal"
@@ -20,8 +21,8 @@
         android:padding="@dimen/space_3"
         android:background="@drawable/bg_icon_circle"
         android:src="@drawable/ic_wifi"
-        android:tint="@color/mint"
-        android:contentDescription="服务器" />
+        app:tint="@color/mint"
+        android:contentDescription="@string/label_server" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -49,6 +50,6 @@
         android:layout_height="@dimen/icon_md"
         android:layout_marginStart="@dimen/space_1"
         android:src="@drawable/ic_chevron"
-        android:tint="?attr/lTextDim"
-        android:contentDescription="连接" />
+        app:tint="?attr/lTextDim"
+        android:contentDescription="@string/server_connect" />
 </LinearLayout>

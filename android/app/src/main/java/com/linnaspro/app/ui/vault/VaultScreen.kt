@@ -1,5 +1,6 @@
 package com.linnaspro.app.ui.vault
 
+import androidx.compose.ui.res.stringResource
 import android.widget.ImageView
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -179,9 +180,9 @@ private fun VaultTopBar(
             .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HeaderIcon(R.drawable.ic_back, "返回", colors.text, onBack)
+        HeaderIcon(R.drawable.ic_back, stringResource(R.string.action_back), colors.text, onBack)
         Text(
-            text = "保险箱",
+            text = stringResource(R.string.vault_title),
             color = colors.text,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
@@ -192,11 +193,11 @@ private fun VaultTopBar(
                 .padding(start = 6.dp),
         )
         if (unlocked) {
-            HeaderIcon(R.drawable.ic_star, "收藏与最近", colors.textDim, onFavorites)
-            HeaderIcon(R.drawable.ic_folder, "新建文件夹", colors.textDim, onCreateFolder)
-            HeaderIcon(R.drawable.ic_gear, "修改密码", colors.textDim, onChangePassword)
+            HeaderIcon(R.drawable.ic_star, stringResource(R.string.vault_favorites_recent), colors.textDim, onFavorites)
+            HeaderIcon(R.drawable.ic_folder, stringResource(R.string.vault_new_folder), colors.textDim, onCreateFolder)
+            HeaderIcon(R.drawable.ic_gear, stringResource(R.string.vault_change_password), colors.textDim, onChangePassword)
         }
-        HeaderIcon(R.drawable.ic_lock, "锁定", colors.textDim, onLock)
+        HeaderIcon(R.drawable.ic_lock, stringResource(R.string.action_lock), colors.textDim, onLock)
     }
 }
 
@@ -232,14 +233,14 @@ private fun LockedPanel(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
                 .alpha(0.5f),
         )
         Text(
-            text = "保险箱已锁定",
+            text = stringResource(R.string.vault_locked_title),
             color = colors.text,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 16.dp),
         )
         Text(
-            text = "输入密码后可以浏览、上传、播放私密文件。文件在电脑上加密保存;已开启生物识别时,进入保险箱会自动验证指纹。",
+            text = stringResource(R.string.vault_locked_hint),
             color = colors.textDim,
             fontSize = 13.sp,
             lineHeight = 19.sp,
@@ -252,7 +253,7 @@ private fun LockedPanel(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
                 .heightIn(min = 44.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
         ) {
-            Text("解锁保险箱", fontSize = 14.sp)
+            Text(stringResource(R.string.vault_unlock), fontSize = 14.sp)
         }
     }
 }
@@ -341,7 +342,7 @@ private fun VaultRow(
                     .clickableNoRipple { if (selected) onToggle() else onMore() },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_more), "更多操作", tint = colors.textDim, modifier = Modifier.size(20.dp))
+                Icon(painterResource(R.drawable.ic_more), stringResource(R.string.action_more), tint = colors.textDim, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -366,14 +367,14 @@ private fun EmptyPanel(modifier: Modifier = Modifier) {
                 .alpha(0.4f),
         )
         Text(
-            text = "保险箱是空的",
+            text = stringResource(R.string.vault_empty),
             color = colors.text,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 14.dp),
         )
         Text(
-            text = "点下方「上传」加入手机里的文件,或用「导入」把媒体库里的文件移进来。",
+            text = stringResource(R.string.vault_empty_hint),
             color = colors.textDim,
             fontSize = 13.sp,
             lineHeight = 19.sp,
@@ -423,7 +424,7 @@ private fun SelectionBar(count: Int, onBatch: () -> Unit, onCancel: () -> Unit) 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "已选 $count 项",
+            text = stringResource(R.string.vault_selected_count, count),
             color = colors.text,
             fontSize = 13.sp,
             modifier = Modifier.weight(1f),
@@ -433,10 +434,10 @@ private fun SelectionBar(count: Int, onBatch: () -> Unit, onCancel: () -> Unit) 
             modifier = Modifier.heightIn(min = 40.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceHigh, contentColor = colors.text),
         ) {
-            Text("批量操作", fontSize = 13.sp)
+            Text(stringResource(R.string.vault_batch), fontSize = 13.sp)
         }
         TextButton(onClick = onCancel, modifier = Modifier.padding(start = 4.dp)) {
-            Text("取消", color = colors.primary, fontSize = 13.sp)
+            Text(stringResource(R.string.action_cancel), color = colors.primary, fontSize = 13.sp)
         }
     }
 }
@@ -459,7 +460,7 @@ private fun BottomBar(onUpload: () -> Unit, onImport: () -> Unit, onExport: () -
         ) {
             Icon(painterResource(R.drawable.ic_upload), null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text("上传", fontSize = 13.sp)
+            Text(stringResource(R.string.action_upload), fontSize = 13.sp)
         }
         OutlinedButton(
             onClick = onImport,
@@ -469,7 +470,7 @@ private fun BottomBar(onUpload: () -> Unit, onImport: () -> Unit, onExport: () -
         ) {
             Icon(painterResource(R.drawable.ic_folder), null, tint = colors.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text("导入", color = colors.primary, fontSize = 13.sp)
+            Text(stringResource(R.string.action_import), color = colors.primary, fontSize = 13.sp)
         }
         OutlinedButton(
             onClick = onExport,
@@ -479,7 +480,7 @@ private fun BottomBar(onUpload: () -> Unit, onImport: () -> Unit, onExport: () -
         ) {
             Icon(painterResource(R.drawable.ic_download), null, tint = colors.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text("导出", color = colors.primary, fontSize = 13.sp)
+            Text(stringResource(R.string.action_export), color = colors.primary, fontSize = 13.sp)
         }
     }
 }

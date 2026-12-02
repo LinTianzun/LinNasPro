@@ -16,11 +16,11 @@ class AlertsActivity : ScreenScaffold() {
     private var unread = 0
     private var items: List<JSONObject> = emptyList()
 
-    override fun title() = "告警中心"
+    override fun title() = getString(R.string.alerts_title)
 
     override fun onCreateScreen() {
-        addHeaderAction("全部已读") { ackAll() }
-        addHeaderAction("刷新") { load() }
+        addHeaderAction(getString(R.string.alerts_ack_all)) { ackAll() }
+        addHeaderAction(getString(R.string.action_refresh)) { load() }
         load()
     }
 
@@ -32,7 +32,7 @@ class AlertsActivity : ScreenScaffold() {
                 withContext(Dispatchers.IO) { client.alerts() }
             } catch (e: Exception) {
                 clearContent()
-                addEmptyState("读取失败", e.message ?: "无法获取告警列表")
+                addEmptyState(getString(R.string.read_failed_title), e.message ?: getString(R.string.alerts_read_failed_body))
                 return@launch
             }
             unread = resp.optInt("unread")
@@ -46,18 +46,18 @@ class AlertsActivity : ScreenScaffold() {
         clearContent()
         val active = items.count { it.optBoolean("active") }
 
-        addSectionHeader("概览")
+        addSectionHeader(getString(R.string.alerts_overview))
         addIconRow(
             R.drawable.ic_history,
-            "告警状态",
-            "共 ${items.size} 条 · 生效中 $active 条",
-            value = if (unread > 0) "未读 $unread" else "全部已读",
+            getString(R.string.alerts_status),
+            getString(R.string.alerts_summary, items.size, active),
+            value = if (unread > 0) getString(R.string.alerts_unread_count, unread) else getString(R.string.alerts_ack_all),
             tintAttr = if (unread > 0) R.attr.lDanger else R.attr.lPrimary,
         )
 
-        addSectionHeader("告警列表")
+        addSectionHeader(getString(R.string.alerts_list))
         if (items.isEmpty()) {
-            addEmptyState("暂无告警", "磁盘空间或健康出现异常时,告警会出现在这里")
+            addEmptyState(getString(R.string.alerts_empty), getString(R.string.alerts_empty_hint))
             return
         }
         for (a in items) {
@@ -66,15 +66,15 @@ class AlertsActivity : ScreenScaffold() {
             val level = a.optString("level")
             val libId = a.optString("libId")
             val subtitle = buildString {
-                append(if (isActive) "生效中" else "已恢复")
+                append(if (isActive) getString(R.string.alerts_state_active) else getString(R.string.alerts_state_recovered))
                 append(" · ").append(formatTs(a.optLong("lastAt")))
                 if (libId.isNotBlank()) append(" · ").append(libId)
             }
             addIconRow(
                 R.drawable.ic_info,
-                a.optString("text").ifBlank { "空间告警" },
+                a.optString("text").ifBlank { getString(R.string.alerts_space) },
                 subtitle = subtitle,
-                value = if (acked) "已读" else "未读",
+                value = if (acked) getString(R.string.alerts_read) else getString(R.string.alerts_unread),
                 tintAttr = when {
                     isActive && level == "warn" -> R.attr.lDanger
                     isActive -> R.attr.lPrimary
@@ -94,34 +94,34 @@ class AlertsActivity : ScreenScaffold() {
                     withContext(Dispatchers.IO) { client.ackAlerts(listOf(id)) }
                     load()
                 } catch (e: Exception) {
-                    toast("标记失败: ${e.message}")
+                    toast(getString(R.string.alerts_mark_failed, e.message ?: ""))
                 }
             }
             return
         }
-        val sheet = Sheet(this, a.optString("text").ifBlank { "告警详情" })
-        sheet.keyValue("级别", if (a.optString("level") == "warn") "警告" else "提示")
-        sheet.keyValue("状态", if (a.optBoolean("active")) "生效中" else "已恢复")
-        sheet.keyValue("首次出现", formatTs(a.optLong("firstAt")))
-        sheet.keyValue("最近出现", formatTs(a.optLong("lastAt")))
-        if (a.optString("libId").isNotBlank()) sheet.keyValue("存储库", a.optString("libId"))
-        sheet.keyValue("标识", a.optString("id"), mono = true)
-        sheet.tonal("关闭") { sheet.dismiss() }
+        val sheet = Sheet(this, a.optString("text").ifBlank { getString(R.string.alerts_detail) })
+        sheet.keyValue(getString(R.string.alerts_level), if (a.optString("level") == "warn") getString(R.string.alerts_level_warn) else getString(R.string.alerts_level_info))
+        sheet.keyValue(getString(R.string.label_status), if (a.optBoolean("active")) getString(R.string.alerts_state_active) else getString(R.string.alerts_state_recovered))
+        sheet.keyValue(getString(R.string.alerts_first_seen), formatTs(a.optLong("firstAt")))
+        sheet.keyValue(getString(R.string.alerts_last_seen), formatTs(a.optLong("lastAt")))
+        if (a.optString("libId").isNotBlank()) sheet.keyValue(getString(R.string.alerts_library), a.optString("libId"))
+        sheet.keyValue(getString(R.string.alerts_id), a.optString("id"), mono = true)
+        sheet.tonal(getString(R.string.action_close)) { sheet.dismiss() }
         sheet.show()
     }
 
     private fun ackAll() {
         if (unread <= 0) {
-            toast("暂无未读告警")
+            toast(getString(R.string.alerts_no_unread))
             return
         }
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { client.ackAlerts(emptyList(), all = true) }
-                toast("已全部标记为已读")
+                toast(getString(R.string.alerts_all_acked))
                 load()
             } catch (e: Exception) {
-                toast("标记失败: ${e.message}")
+                toast(getString(R.string.alerts_mark_failed, e.message ?: ""))
             }
         }
     }

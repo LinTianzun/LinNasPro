@@ -46,7 +46,11 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
     override fun isInPipMode(): Boolean = isInPictureInPictureMode
 
     override fun enterPip(params: PictureInPictureParams): Boolean =
-        enterPictureInPictureMode(params)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            enterPictureInPictureMode(params)
+        } else {
+            false
+        }
 
     override fun requestOrientation(orientation: Int) {
         requestedOrientation = orientation
@@ -56,7 +60,7 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
         try {
             startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse(url), mime))
         } catch (_: android.content.ActivityNotFoundException) {
-            toast("没有可用的外部播放器")
+            toast(getString(R.string.ui_no_external_player_available))
         }
     }
 
@@ -125,11 +129,6 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
         super.onNewIntent(intent)
         setIntent(intent)
         if (::controller.isInitialized) controller.onNewIntent(intent)
-    }
-
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        if (::controller.isInitialized) controller.onUserLeaveHint()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {

@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import java.util.Locale
+
 /**
  * 文件页的一行:存储库 或 文件/目录。
  *
@@ -43,7 +45,7 @@ object FileFormat {
             v /= 1024
             i++
         }
-        return if (i == 0) "$n B" else String.format("%.1f %s", v, units[i])
+        return if (i == 0) "$n B" else String.format(Locale.US, "%.1f %s", v, units[i])
     }
 
     fun date(ts: Long): String {

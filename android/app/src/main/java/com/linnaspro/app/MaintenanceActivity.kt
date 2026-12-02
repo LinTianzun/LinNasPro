@@ -14,11 +14,11 @@ class MaintenanceActivity : ScreenScaffold() {
 
     private var settings: JSONObject? = null
 
-    override fun title() = "维护与索引"
+    override fun title() = getString(R.string.maint_title)
 
     override fun onCreateScreen() {
-        addHeaderAction("存储分析") { startActivity(Intent(this, StorageActivity::class.java)) }
-        addHeaderAction("刷新") { load() }
+        addHeaderAction(getString(R.string.maint_storage_analysis)) { startActivity(Intent(this, StorageActivity::class.java)) }
+        addHeaderAction(getString(R.string.action_refresh)) { load() }
         load()
     }
 
@@ -30,7 +30,7 @@ class MaintenanceActivity : ScreenScaffold() {
                 withContext(Dispatchers.IO) { client.settingsInfo() }
             } catch (e: Exception) {
                 clearContent()
-                addEmptyState("读取失败", e.message ?: "无法获取维护设置")
+                addEmptyState(getString(R.string.read_failed_title), e.message ?: getString(R.string.maint_read_failed_body))
                 return@launch
             }
             settings = info
@@ -47,19 +47,19 @@ class MaintenanceActivity : ScreenScaffold() {
             clearContent()
 
             // ---- 索引状态 ----
-            addSectionHeader("索引状态")
+            addSectionHeader(getString(R.string.maint_section_index_status))
             addCard { card ->
                 card.addView(
                     ScreenUi.cardHeader(
                         this@MaintenanceActivity,
                         R.drawable.ic_index,
-                        "媒体索引",
-                        if (idx == null) "未启用或不可用" else "扫描与统计",
+                        getString(R.string.maint_media_index),
+                        if (idx == null) getString(R.string.maint_disabled) else getString(R.string.maint_enabled_hint),
                     ),
                 )
                 if (idx == null) {
                     card.addView(
-                        ScreenUi.text(this@MaintenanceActivity, "索引未启用或不可用", R.dimen.text_sm, R.attr.lTextDim).apply {
+                        ScreenUi.text(this@MaintenanceActivity, getString(R.string.maint_index_disabled), R.dimen.text_sm, R.attr.lTextDim).apply {
                             layoutParams = LinearLayout.LayoutParams(
                                 LinearLayout.LayoutParams.MATCH_PARENT,
                                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -69,14 +69,14 @@ class MaintenanceActivity : ScreenScaffold() {
                 } else {
                     val stats = idx.optJSONObject("stats") ?: idx
                     val scanning = idx.optBoolean("scanning")
-                    addKeyValue(card, "状态", if (scanning) "扫描中…" else "空闲")
-                    addKeyValue(card, "已索引文件", idx.optInt("fileCount").toString())
+                    addKeyValue(card, getString(R.string.label_status), if (scanning) getString(R.string.maint_state_scanning) else getString(R.string.maint_state_idle))
+                    addKeyValue(card, getString(R.string.maint_indexed_files), idx.optInt("fileCount").toString())
                     val last = idx.optLong("lastScan")
-                    addKeyValue(card, "上次扫描", if (last > 0) formatTs(last) else "无")
+                    addKeyValue(card, getString(R.string.maint_last_scan), if (last > 0) formatTs(last) else getString(R.string.maint_none))
                     addKeyValue(
                         card,
-                        "媒体分类",
-                        "视频 ${stats.optInt("video")}  ·  图片 ${stats.optInt("image")}  ·  音乐 ${stats.optInt("audio")}",
+                        getString(R.string.maint_media_kinds),
+                        getString(R.string.maint_media_counts, stats.optInt("video"), stats.optInt("image"), stats.optInt("audio")),
                     )
                     val note = idx.optString("note")
                     if (note.isNotBlank()) {
@@ -94,15 +94,20 @@ class MaintenanceActivity : ScreenScaffold() {
                     if (contentStatus != null) {
                         addKeyValue(
                             card,
-                            "正文索引",
-                            if (!contentStatus.optBoolean("enabled")) "未启用"
-                            else "已完成 ${contentStatus.optLong("done")} · 队列 ${contentStatus.optInt("queued")} · " +
-                                "跳过 ${contentStatus.optLong("skipped")} · 失败 ${contentStatus.optLong("failed")}",
+                            getString(R.string.maint_content_index),
+                            if (!contentStatus.optBoolean("enabled")) getString(R.string.maint_not_enabled)
+                            else getString(
+                                R.string.maint_content_stats,
+                                contentStatus.optLong("done"),
+                                contentStatus.optInt("queued"),
+                                contentStatus.optLong("skipped"),
+                                contentStatus.optLong("failed"),
+                            ),
                         )
                         val contentErr = contentStatus.optString("lastError")
                         if (contentErr.isNotBlank()) {
                             card.addView(
-                                ScreenUi.text(this@MaintenanceActivity, "最近错误:$contentErr", R.dimen.text_caption, R.attr.lDanger).apply {
+                                ScreenUi.text(this@MaintenanceActivity, getString(R.string.maint_last_error, contentErr), R.dimen.text_caption, R.attr.lDanger).apply {
                                     setPadding(0, dp(6), 0, 0)
                                 },
                             )
@@ -112,18 +117,18 @@ class MaintenanceActivity : ScreenScaffold() {
             }
 
             // ---- 清理 ----
-            addSectionHeader("清理")
+            addSectionHeader(getString(R.string.maint_section_cleanup))
             addCard { card ->
                 card.addView(
                     ScreenUi.cardHeader(
                         this@MaintenanceActivity,
                         R.drawable.ic_sweep,
-                        "回收站与转码缓存",
-                        "回收站 ${info.optInt("trashRetentionDays")} 天 · 转码缓存上限 ${info.optInt("transcodeCacheMB")} MB",
+                        getString(R.string.maint_trash_cache),
+                        getString(R.string.maint_trash_cache_summary, info.optInt("trashRetentionDays"), info.optInt("transcodeCacheMB")),
                     ),
                 )
                 card.addView(
-                    ScreenUi.tonalButton(this@MaintenanceActivity, "立即清理(回收站 + 转码缓存)") { doCleanup() }.apply {
+                    ScreenUi.tonalButton(this@MaintenanceActivity, getString(R.string.maint_clean_now)) { doCleanup() }.apply {
                         layoutParams = LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,
                             dp(44),
@@ -133,18 +138,18 @@ class MaintenanceActivity : ScreenScaffold() {
             }
 
             // ---- 设置 ----
-            addSectionHeader("设置")
+            addSectionHeader(getString(R.string.maint_section_settings))
             addCard { card ->
                 card.addView(
                     ScreenUi.cardHeader(
                         this@MaintenanceActivity,
                         R.drawable.ic_gear,
-                        "保留期与缓存上限",
-                        "修改后立即生效",
+                        getString(R.string.maint_retention_cache),
+                        getString(R.string.maint_take_effect),
                     ),
                 )
                 card.addView(
-                    ScreenUi.tonalButton(this@MaintenanceActivity, "修改保留期 / 缓存设置") { showSettingsDialog() }.apply {
+                    ScreenUi.tonalButton(this@MaintenanceActivity, getString(R.string.maint_edit_limits)) { showSettingsDialog() }.apply {
                         layoutParams = LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,
                             dp(44),
@@ -153,18 +158,18 @@ class MaintenanceActivity : ScreenScaffold() {
                 )
             }
 
-            addSectionHeader("索引")
+            addSectionHeader(getString(R.string.maint_section_index))
             addCard { card ->
                 card.addView(
                     ScreenUi.cardHeader(
                         this@MaintenanceActivity,
                         R.drawable.ic_index,
-                        "媒体索引",
-                        "扫描全部媒体库并重建索引",
+                        getString(R.string.maint_media_index),
+                        getString(R.string.maint_rebuild_desc),
                     ),
                 )
                 card.addView(
-                    ScreenUi.primaryButton(this@MaintenanceActivity, "重建媒体索引") { doReindex() }.apply {
+                    ScreenUi.primaryButton(this@MaintenanceActivity, getString(R.string.maint_rebuild)) { doReindex() }.apply {
                         layoutParams = LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,
                             dp(44),
@@ -176,16 +181,16 @@ class MaintenanceActivity : ScreenScaffold() {
     }
 
     private fun showSettingsDialog() {
-        val base = settings ?: run { toast("尚未加载"); return }
-        val sheet = Sheet(this, "维护设置")
-        sheet.input("回收站保留天数(0-3650)", base.optInt("trashRetentionDays").toString())
-        sheet.input("转码缓存上限 MB(0-1048576)", base.optInt("transcodeCacheMB").toString())
-        sheet.primary("保存") {
+        val base = settings ?: run { toast(getString(R.string.maint_not_loaded)); return }
+        val sheet = Sheet(this, getString(R.string.maint_settings_title))
+        sheet.input(getString(R.string.maint_retention_hint), base.optInt("trashRetentionDays").toString())
+        sheet.input(getString(R.string.maint_cache_hint), base.optInt("transcodeCacheMB").toString())
+        sheet.primary(getString(R.string.action_save)) {
             val days = sheet.value(0).toIntOrNull()
             val cache = sheet.value(1).toIntOrNull()
             if (days == null || cache == null) {
-                sheet.inputView(0)?.error = "请输入数字"
-                toast("请输入数字")
+                sheet.inputView(0)?.error = getString(R.string.maint_number_required)
+                toast(getString(R.string.maint_number_required))
                 return@primary
             }
             lifecycleScope.launch {
@@ -196,12 +201,12 @@ class MaintenanceActivity : ScreenScaffold() {
                         )
                     }
                     sheet.dismiss()
-                    toast("已保存")
+                    toast(getString(R.string.state_saved))
                     load()
-                } catch (e: Exception) { toast("保存失败: ${e.message}") }
+                } catch (e: Exception) { toast(getString(R.string.save_failed, e.message ?: "")) }
             }
         }
-        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
         sheet.show()
     }
 
@@ -210,12 +215,16 @@ class MaintenanceActivity : ScreenScaffold() {
             try {
                 val r = withContext(Dispatchers.IO) { client.maintenanceCleanup() }
                 toast(
-                    "清理完成:回收站 ${r.optInt("trashRemoved")} 项,转码缓存 ${r.optInt("transcodeRemoved")} 项," +
-                        "释放 ${"%.1f".format(r.optDouble("freedMB"))} MB",
+                    getString(
+                        R.string.maint_cleanup_done,
+                        r.optInt("trashRemoved"),
+                        r.optInt("transcodeRemoved"),
+                        "%.1f".format(r.optDouble("freedMB")),
+                    ),
                 )
                 load()
             } catch (e: Exception) {
-                toast("清理失败: ${e.message}")
+                toast(getString(R.string.maint_cleanup_failed, e.message ?: ""))
             }
         }
     }
@@ -224,10 +233,10 @@ class MaintenanceActivity : ScreenScaffold() {
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { client.reindex() }
-                toast("已开始重建索引")
+                toast(getString(R.string.maint_reindex_started))
                 load()
             } catch (e: Exception) {
-                toast("无法重建: ${e.message}")
+                toast(getString(R.string.maint_reindex_failed, e.message ?: ""))
             }
         }
     }

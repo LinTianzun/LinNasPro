@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- v1.8.0 媒体库「文件夹模式」的目录行 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="horizontal"
@@ -15,11 +16,11 @@
         android:layout_width="@dimen/tile_md"
         android:layout_height="@dimen/tile_md"
         android:background="@drawable/bg_icon_circle"
-        android:contentDescription="文件夹"
+        android:contentDescription="@string/files_folder"
         android:padding="9dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_folder"
-        android:tint="?attr/lPrimary" />
+        app:tint="?attr/lPrimary" />
 
     <TextView
         android:id="@+id/mfolderName"

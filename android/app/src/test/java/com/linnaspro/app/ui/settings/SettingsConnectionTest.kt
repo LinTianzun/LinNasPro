@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.settings
 
+import com.linnaspro.app.R
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,10 +13,10 @@ class SettingsConnectionTest {
     @Test
     fun `initial state is disconnected guest`() {
         val s = SettingsConnectionState()
-        assertEquals("未连接", s.serverTitle)
+        assertEquals("", s.serverTitle)
         assertEquals("", s.serverSubtitle)
         assertEquals("", s.tokenLabel)
-        assertEquals("未登录(口令访问)", s.loginUserLabel)
+        assertEquals("", s.loginUserLabel)
         assertFalse(s.loggedIn)
         assertFalse(s.bioEnabled)
     }
@@ -43,9 +45,18 @@ class SettingsConnectionTest {
     @Test
     fun `row list keeps original xml order`() {
         assertEquals(
-            listOf("扫描局域网", "手动输入地址", "改访问口令", "生物识别", "系统信息"),
+            listOf(
+                R.string.settings_scan_lan,
+                R.string.settings_manual_address,
+                R.string.settings_change_token,
+                R.string.settings_biometric,
+                R.string.settings_sysinfo,
+            ),
             SETTINGS_CONNECTION_ROWS,
         )
-        assertTrue(SETTINGS_CONNECTION_ROWS.indexOf("生物识别") < SETTINGS_CONNECTION_ROWS.indexOf("系统信息"))
+        assertTrue(
+            SETTINGS_CONNECTION_ROWS.indexOf(R.string.settings_biometric) <
+                SETTINGS_CONNECTION_ROWS.indexOf(R.string.settings_sysinfo),
+        )
     }
 }

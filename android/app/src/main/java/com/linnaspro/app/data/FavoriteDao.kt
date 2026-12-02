@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import com.linnaspro.app.delete
 
 /**
  * 收藏/最近访问条目表。普通界面与保险箱用 [scope] 隔离("normal" / "vault")。

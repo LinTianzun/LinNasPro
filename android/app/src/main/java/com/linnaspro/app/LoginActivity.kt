@@ -86,7 +86,7 @@ class LoginActivity : AppCompatActivity() {
             val p = etPassword.text.toString()
             if (u.isEmpty() || p.isEmpty()) {
                 error.visibility = View.VISIBLE
-                error.text = "请输入用户名和密码"
+                error.text = getString(R.string.ui_enter_your_username_and_password)
                 return@setOnClickListener
             }
             btnLogin.isEnabled = false
@@ -127,7 +127,7 @@ class LoginActivity : AppCompatActivity() {
                         left--
                     }
                     btnLogin.isEnabled = true
-                    error.text = "可以重新登录了"
+                    error.text = getString(R.string.ui_you_can_sign_in_again)
                 } catch (e: Exception) {
                     btnLogin.isEnabled = true
                     error.visibility = View.VISIBLE
@@ -185,7 +185,7 @@ class LoginActivity : AppCompatActivity() {
             hasSaved -> {
                 btn.visibility = View.VISIBLE
                 divider.visibility = View.VISIBLE
-                btn.text = if (savedUser.isNotBlank()) "使用已保存的登录信息进入 · $savedUser" else "使用已保存的登录信息进入"
+                btn.text = if (savedUser.isNotBlank()) "使用已保存的登录信息进入 · $savedUser" else getString(R.string.ui_sign_in_with_saved_credentials)
                 btn.setOnClickListener { lifecycleScope.launch { enterWithSession(btn, error) } }
                 hint.visibility = View.GONE
             }
@@ -220,7 +220,7 @@ class LoginActivity : AppCompatActivity() {
                 if (cred == null) {
                     btn.isEnabled = true
                     error.visibility = View.VISIBLE
-                    error.text = "还没有保存登录信息,请先用账号密码登录一次"
+                    error.text = getString(R.string.ui_no_saved_sign_in_yet)
                     etUserView?.requestFocus()
                     return@launch
                 }
@@ -243,10 +243,10 @@ class LoginActivity : AppCompatActivity() {
                 if (result.exceptionOrNull() is ApiException) {
                     // 401 等 API 错误：保存的密码已失效，清凭据让用户重新用密码登录
                     Prefs.clearBioCredentials(this@LoginActivity)
-                    error.text = "保存的密码已失效,请用密码重新登录"
+                    error.text = getString(R.string.ui_the_saved_password_is_no)
                 } else {
                     // 纯网络异常：不清凭据，稍后重试
-                    error.text = "无法连接服务器,请确认服务端已启动后重试"
+                    error.text = getString(R.string.ui_can_t_reach_the_server)
                 }
             }
         }
@@ -259,7 +259,7 @@ class LoginActivity : AppCompatActivity() {
                 error.text = msg
             }
         }
-        BiometricGate.authenticate(this, "生物识别登录", "验证后直接进入 LinNasPro", onSuccess, onFail)
+        BiometricGate.authenticate(this, getString(R.string.ui_biometric_sign_in), getString(R.string.ui_enter_linnaspro_directly_after_verificat), onSuccess, onFail)
     }
 
     /**
@@ -274,9 +274,9 @@ class LoginActivity : AppCompatActivity() {
         if (ServerConfig.baseUrl.isBlank()) {
             btn.isEnabled = true
             if (!silent) {
-                toast("请先设置服务器地址")
+                toast(getString(R.string.ui_set_the_server_address_first))
                 error.visibility = View.VISIBLE
-                error.text = "请先设置服务器地址"
+                error.text = getString(R.string.ui_set_the_server_address_first)
                 highlightSwitchServer()
             }
             return false
@@ -285,7 +285,7 @@ class LoginActivity : AppCompatActivity() {
         if (!applySavedSession()) {
             btn.isEnabled = true
             if (!silent) {
-                toast("还没有保存的登录信息,请先用账号密码登录一次")
+                toast(getString(R.string.ui_no_saved_sign_in_yet_2))
                 etUserView?.requestFocus()
             }
             return false
@@ -324,7 +324,7 @@ class LoginActivity : AppCompatActivity() {
             ServerConfig.sessionRole = ""
             if (!silent) {
                 error.visibility = View.VISIBLE
-                error.text = "登录已过期,请重新输入密码"
+                error.text = getString(R.string.ui_sign_in_expired_enter_your)
                 etUserView?.requestFocus()
                 // 重绑按钮为「指纹登录」引导态，而不是继续指着一条死会话
                 val cb = cbBioView
@@ -333,7 +333,7 @@ class LoginActivity : AppCompatActivity() {
             }
         } else if (!silent) {
             error.visibility = View.VISIBLE
-            error.text = "无法连接服务器,请确认服务端已启动后重试"
+            error.text = getString(R.string.ui_can_t_reach_the_server)
         }
         return false
     }
@@ -366,7 +366,7 @@ class LoginActivity : AppCompatActivity() {
      */
     private fun showSwitchServerSheet(tv: TextView) {
         scanning = false
-        val sheet = Sheet(this, "服务器地址", "手动输入,或在局域网内自动发现")
+        val sheet = Sheet(this, getString(R.string.ui_server_address), getString(R.string.ui_enter_manually_or_discover_automatically))
         // URI 键盘少误触空格/联想；必须带 TYPE_CLASS_TEXT，单独的 VARIATION 位无效
         sheet.input(
             "http://192.168.x.x:52780",
@@ -380,7 +380,7 @@ class LoginActivity : AppCompatActivity() {
         fun save() {
             var addr = sheet.value(0)
             if (addr.isEmpty()) {
-                sheet.inputView(0)?.error = "地址不能为空"
+                sheet.inputView(0)?.error = getString(R.string.ui_the_address_can_t_be)
                 return
             }
             // 缺协议自动补 http://（用户常只输 ip:port）
@@ -389,12 +389,12 @@ class LoginActivity : AppCompatActivity() {
             ServerConfig.baseUrl = addr
             tv.text = ServerConfig.displayLabel().ifBlank { addr }
             sheet.dismiss()
-            toast("服务器地址已保存")
+            toast(getString(R.string.ui_server_address_saved))
         }
         sheet.primary("保存") { save() }
         sheet.onEnter { save() }
         // 扫描行不关弹层：发现结果要就地列出来让用户挑
-        sheet.row(R.drawable.ic_scan, "扫描局域网", "自动发现同一 WiFi 下的 LinNasPro 服务器", dismissOnClick = false) {
+        sheet.row(R.drawable.ic_scan, "扫描局域网", getString(R.string.ui_automatically_discover_linnaspro_servers), dismissOnClick = false) {
             scanServersIntoSheet(sheet)
         }
         sheet.tonal("取消") { sheet.dismiss() }
@@ -409,7 +409,7 @@ class LoginActivity : AppCompatActivity() {
         if (scanning) return
         scanning = true
         val status = TextView(this).apply {
-            text = "正在扫描(广播 + mDNS + 网段扫描)…"
+            text = getString(R.string.ui_scanning_broadcast_mdns_subnet_scan)
             setTextColor(ThemeColors.color(this@LoginActivity, R.attr.lTextDim))
             textSize = 12f
             setPadding(0, dp(6), 0, dp(6))
@@ -432,7 +432,7 @@ class LoginActivity : AppCompatActivity() {
                 scanning = false
                 if (!sheet.isShowing()) return@runOnUiThread
                 status.text = if (found.isEmpty()) {
-                    "没找到服务器。确认电脑端已启动、手机连的是同一个 WiFi。"
+                    getString(R.string.ui_no_server_found_make_sure_2)
                 } else {
                     "扫描完成,共找到 ${found.size} 台服务器"
                 }

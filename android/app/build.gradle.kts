@@ -8,6 +8,12 @@ plugins {
     id("com.google.dagger.hilt.android")
 }
 
+// Robolectric 运行时要下载 android-all(约 160 MB)。默认走国内镜像,Maven Central 在本机只有 ~70 KB/s。
+// 需要换源时:`-ProbolectricRepo=<url>` 或环境变量 ROBOLECTRIC_REPO。
+val robolectricRepo = (project.findProperty("robolectricRepo") as String?)
+    ?: System.getenv("ROBOLECTRIC_REPO")
+    ?: "https://maven.aliyun.com/repository/public"
+
 // release 签名：优先环境变量（CI secret），其次 android/keystore.properties（本地，已忽略）。
 // 两者都没有时回退 debug 签名，只为让 assembleRelease 能在本地跑通；正式发布必须配置密钥。
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -36,8 +42,8 @@ android {
         applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 85
-        versionName = "1.8.76"
+        versionCode = 101
+        versionName = "1.8.92"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -84,6 +90,16 @@ android {
     packaging {
         resources.excludes += "META-INF/*.md"
     }
+    // Compose UI 测试跑在 JVM 上（Robolectric），需要真正的资源与 debug 清单。
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+tasks.withType<Test>().configureEach {
+    systemProperty("robolectric.dependency.repo.url", robolectricRepo)
+    // Robolectric 在 Windows 上首次跑会解压 android-all,给够时间
+    maxHeapSize = "2g"
 }
 
 dependencies {
@@ -121,6 +137,12 @@ dependencies {
     ksp("com.google.dagger:hilt-android-compiler:2.52")
 
     testImplementation("junit:junit:4.13.2")
+    // Compose UI 测试：Robolectric 在 JVM 上跑，无需真机/模拟器
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation(platform("androidx.compose:compose-bom:2024.09.03"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.test:core:1.6.1")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core:1.6.1")

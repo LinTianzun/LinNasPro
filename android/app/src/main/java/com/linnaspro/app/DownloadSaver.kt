@@ -93,7 +93,7 @@ object DownloadSaver {
             dir.mkdirs()
             val dst = uniqueFile(dir, name)
             src.inputStream().use { input -> dst.outputStream().use { input.copyTo(it) } }
-            val label = if (canWrite) "下载/LinNasPro" else "应用下载目录(Android/data)"
+            val label = if (canWrite) "下载/LinNasPro" else ctx.getString(R.string.ui_app_download_folder_android_data)
             Saved(label, null, dst, mime)
         } catch (_: Exception) {
             null

@@ -1,3 +1,8 @@
+// media3 的 @UnstableApi 是 Java 的 @RequiresOptIn:编译期由下面的 @file:OptIn 约束,
+// 而 lint 的 UnsafeOptInUsageError 只认 Java 注解,故在同一文件显式抑制,避免 50 条假错误。
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+@file:Suppress("UnsafeOptInUsageError")
+
 package com.linnaspro.app
 
 import android.content.Intent
@@ -49,7 +54,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     override val client = LinNasProClient()
 
     // Phase A 渐进式现代化:仓库层 + 连接状态机(连接流程唯一事实源,见 domain/ConnectionStateMachine)
-    private val repo = NasRepository(client)
+    override val repo = NasRepository(client)
     private val connMachine = ConnectionStateMachine()
     // Phase A3a:4 Tab 状态交给 ViewModel(纯判定在 domain/TabState,可 JVM 单测)
     private val mainVm: MainViewModel by viewModels()
@@ -69,7 +74,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (contents.isNullOrBlank()) return@registerForActivityResult
         val s = Discovery.parsePair(contents)
         if (s == null) {
-            toast("二维码内容无法识别")
+            toast(getString(R.string.ui_couldn_t_recognize_the_qr))
             return@registerForActivityResult
         }
         ServerConfig.baseUrl = s.baseUrl
@@ -80,7 +85,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun startQrScan() {
         val opts = ScanOptions().apply {
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            setPrompt("对准电脑 LinNasPro 配对页上的二维码")
+            setPrompt(getString(R.string.ui_aim_at_the_qr_code))
             setBeepEnabled(false)
             // 扫码页锁定竖屏(与 manifest 覆盖 zxing 的 sensorLandscape 呼应)
             setOrientationLocked(true)
@@ -166,9 +171,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         contentResolver.query(uri, null, null, null, null)?.use { c ->
             val idx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
             if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
-        } ?: uri.lastPathSegment ?: "已选文件夹"
+        } ?: uri.lastPathSegment ?: getString(R.string.ui_folder_selected)
     } catch (_: Exception) {
-        uri.lastPathSegment ?: "已选文件夹"
+        uri.lastPathSegment ?: getString(R.string.ui_folder_selected)
     }
 
     private val loginLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -277,7 +282,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         spaceStatusRunning = true
         lifecycleScope.launch {
             try {
-                val status = withContext(Dispatchers.IO) { client.spaceStatus() }
+                val status = repo.spaceStatus()
                 settingsTab.setSpaceUnread(status.unread)
             } catch (_: Exception) {
                 // 未读只是辅助提示,不能影响文件与设置主页。
@@ -384,8 +389,8 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     private fun setConnState(state: String) {
         val (color, label) = when (state) {
-            "online" -> R.color.mint to "已连接"
-            "connecting" -> R.color.amber to "连接中"
+            "online" -> R.color.mint to getString(R.string.ui_connected)
+            "connecting" -> R.color.amber to getString(R.string.ui_connecting)
             else -> R.color.danger to "未连接"
         }
         binding.connDot.backgroundTintList = ContextCompat.getColorStateList(this, color)
@@ -441,10 +446,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                 connMachine.on(ConnEvent.LibsResult(false, ServerConfig.multiUser, e.message)).executeConnEffects()
                 return@launch
             }
-            val loadedDisks = repo.call { client.disks() }
-            mServerVersion = repo.call { client.version() }
+            val loadedDisks = repo.disks()
+            mServerVersion = repo.version()
             // 服务端自定义显示名(如「客厅NAS」):缓存后用于替代 IP 展示。
-            val remoteName = repo.call { client.serverName() }
+            val remoteName = repo.serverName()
             if (remoteName.isNotBlank()) Prefs.setServerName(ServerConfig.baseUrl, remoteName)
             withContext(Dispatchers.Main) {
                 mLibs = loadedLibs
@@ -488,7 +493,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             names.add(item.name)
             urls.add("file://" + f.absolutePath)
         }
-        if (vpaths.isEmpty()) { toast("没有可浏览的缓存图片"); return }
+        if (vpaths.isEmpty()) { toast(getString(R.string.ui_no_cached_images_to_browse)); return }
         ImageActivity.start(this, vpaths, names, urls, vpaths.indexOf(cur.vpath).coerceAtLeast(0))
     }
 
@@ -523,13 +528,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** P1:用服务端 /api/subtitle 找同目录字幕(优先中文),返回可播放的 VTT 地址。 */
     override fun findSubtitle(vpath: String): String? {
         val tracks = try {
-            client.subtitles(vpath)
+            repo.raw.subtitles(vpath)
         } catch (_: Exception) {
             return null
         }
         if (tracks.isEmpty()) return null
         val pick = tracks.firstOrNull { it.lang.startsWith("zh") } ?: tracks.first()
-        return client.absoluteUrl(pick.url)
+        return repo.absoluteUrl(pick.url)
     }
 
     override fun startPlayer(url: String, title: String, vpath: String, subtitle: String?,
@@ -552,18 +557,18 @@ class MainActivity : AppCompatActivity(), TabHost {
         // 上传 / 设置页没有文件列表,不展示新建文件夹与筛选类操作。
         val browseMenu = currentTab == R.id.tab_files || currentTab == R.id.tab_media
         if (browseMenu && canWrite()) actions += "新建文件夹" to { fileTab.mkdirDialog() }
-        actions += "重新扫描服务器" to { connectAndLoad(silent = true) }
-        actions += "连接其他服务器" to { settingsTab.showDiscoveryDialog() }
-        actions += "合集…" to { CollectionsActivity.start(this) }
-        actions += "收藏与最近…" to { fileTab.showFavoritesAndRecents() }
-        actions += "内容搜索(正文)…" to { fileTab.showContentSearch() }
-        actions += "搜索历史…" to { fileTab.showSearchHistory() }
+        actions += getString(R.string.ui_scan_for_servers_again) to { connectAndLoad(silent = true) }
+        actions += getString(R.string.ui_connect_to_another_server) to { settingsTab.showDiscoveryDialog() }
+        actions += getString(R.string.ui_collections) to { CollectionsActivity.start(this) }
+        actions += getString(R.string.ui_favorites_and_recent) to { fileTab.showFavoritesAndRecents() }
+        actions += getString(R.string.ui_search_file_contents) to { fileTab.showContentSearch() }
+        actions += getString(R.string.ui_search_history) to { fileTab.showSearchHistory() }
         if (browseMenu) {
-            actions += "按类型筛选…" to { fileTab.chooseTypeFilter() }
-            actions += "按大小筛选…" to { fileTab.chooseSizeFilter() }
-            actions += "按时间筛选…" to { fileTab.chooseTimeFilter() }
-            if (fileTab.hasActiveFilter()) actions += "清除筛选" to {
-                fileTab.clearFilters(); toast("已清除筛选")
+            actions += getString(R.string.ui_filter_by_type) to { fileTab.chooseTypeFilter() }
+            actions += getString(R.string.ui_filter_by_size) to { fileTab.chooseSizeFilter() }
+            actions += getString(R.string.ui_filter_by_time) to { fileTab.chooseTimeFilter() }
+            if (fileTab.hasActiveFilter()) actions += getString(R.string.ui_clear_filters) to {
+                fileTab.clearFilters(); toast(getString(R.string.ui_filters_cleared))
             }
         }
         showActionSheet("更多", actions)
@@ -571,10 +576,10 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** v1.8.0 下载保存位置:用系统文件夹选择器(SAF)让用户直接选手机里的目录。 */
     override fun showDownloadDirDialog() {
-        val current = UiPrefs.downloadTreeName(this).ifBlank { "未选择(保存到应用私有目录)" }
+        val current = UiPrefs.downloadTreeName(this).ifBlank { getString(R.string.ui_not_selected_saved_to_the) }
         val sheet = Sheet(this, "下载保存位置", "当前:$current")
-        sheet.text("选择一个手机里可见的文件夹,下载与打包的文件会保存到那里,完成后可在「传输」页直接打开或分享。")
-        sheet.primary("选择文件夹") {
+        sheet.text(getString(R.string.ui_pick_a_folder_visible_on))
+        sheet.primary(getString(R.string.ui_choose_folder)) {
             sheet.dismiss()
             downloadTreeLauncher.launch(null)
         }
@@ -583,7 +588,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             UiPrefs.setDownloadTreeName(this, "")
             binding.setDownloadDir.text = "下载目录"
             sheet.dismiss()
-            toast("已改回应用私有目录(仅本应用可见)")
+            toast(getString(R.string.ui_switched_back_to_the_app))
         }
         sheet.tonal("取消") { sheet.dismiss() }
         sheet.show()

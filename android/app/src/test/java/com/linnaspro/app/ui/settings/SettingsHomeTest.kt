@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.settings
 
+import com.linnaspro.app.R
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,16 +17,21 @@ class SettingsHomeTest {
     @Test
     fun categoriesHaveTitleAndSubtitle() {
         SETTINGS_CATEGORIES.forEach { category ->
-            assertTrue("title blank", category.title.isNotBlank())
-            assertTrue("subtitle blank", category.subtitle.isNotBlank())
+            assertTrue("title res", category.titleRes != 0)
+            assertTrue("subtitle res", category.subtitleRes != 0)
         }
     }
 
     @Test
     fun categoriesKeepTitlesInOrder() {
         assertEquals(
-            listOf("连接与账号", "内容与服务", "管理与维护", "传输与外观"),
-            SETTINGS_CATEGORIES.map { it.title },
+            listOf(
+                R.string.settings_cat_connection,
+                R.string.settings_cat_content,
+                R.string.settings_cat_admin,
+                R.string.settings_cat_appearance,
+            ),
+            SETTINGS_CATEGORIES.map { it.titleRes },
         )
     }
 

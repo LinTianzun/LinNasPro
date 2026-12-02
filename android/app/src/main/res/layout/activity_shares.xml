@@ -28,14 +28,14 @@
             android:textSize="@dimen/text_sm"
             android:textColor="?attr/lPrimary"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:text="返回" />
+            android:text="@string/action_back" />
 
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="@dimen/space_1"
-            android:text="分享管理"
+            android:text="@string/shares_title"
             android:textColor="?attr/lText"
             android:textSize="@dimen/text_lg"
             android:textStyle="bold"
@@ -53,7 +53,7 @@
             android:paddingStart="@dimen/space_4"
             android:paddingEnd="@dimen/space_4"
             android:textSize="@dimen/text_sm"
-            android:text="新建" />
+            android:text="@string/action_new" />
     </LinearLayout>
 
     <View
@@ -72,7 +72,7 @@
         android:textColor="?attr/lTextDim"
         android:textSize="@dimen/text_caption"
         android:lineSpacingExtra="2dp"
-        android:text="已创建的分享链接,可复制链接、查看二维码或取消。" />
+        android:text="@string/shares_hint" />
 
     <ScrollView
         android:layout_width="match_parent"

@@ -1,7 +1,7 @@
 package com.linnaspro.app.ui.files
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -29,7 +29,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.annotation.StringRes
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import android.content.res.Resources
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,7 +54,7 @@ class FilesHeaderState {
     /** 面包屑:(标签, 虚拟路径);空列表表示「存储库」根。 */
     var crumbs by mutableStateOf<List<Pair<String, String>>>(emptyList())
     var query by mutableStateOf("")
-    var sortLabel by mutableStateOf("名称 ↑")
+    var sortLabel by mutableStateOf("")
     var gridMode by mutableStateOf(false)
     var globalSearch by mutableStateOf(false)
     var empty by mutableStateOf(false)
@@ -59,19 +62,25 @@ class FilesHeaderState {
 }
 
 /** 排序按钮文案:"名称 ↑"、"大小 ↓ ·筛"(有筛选时追加)。 */
-internal fun sortLabel(key: String, asc: Boolean, filtered: Boolean): String {
-    val name = when (key) {
-        "size" -> "大小"
-        "mtime" -> "时间"
-        else -> "名称"
-    }
-    val base = name + (if (asc) " ↑" else " ↓")
-    return if (filtered) "$base ·筛" else base
+@StringRes
+internal fun sortKeyRes(key: String): Int = when (key) {
+    "size" -> R.string.files_sort_size
+    "mtime" -> R.string.files_sort_time
+    else -> R.string.files_sort_name
+}
+
+/** 升/降序箭头(纯符号,不进词条)。 */
+internal fun sortArrow(asc: Boolean): String = if (asc) " ↑" else " ↓"
+
+/** 排序按钮文案(控制器等非 Compose 处使用)。 */
+internal fun sortLabel(res: Resources, key: String, asc: Boolean, filtered: Boolean): String {
+    val base = res.getString(sortKeyRes(key)) + sortArrow(asc)
+    return if (filtered) base + res.getString(R.string.files_sort_filtered) else base
 }
 
 /** 面包屑列表:为空时回落为单个「存储库」根。 */
 internal fun crumbPairs(crumbs: List<Pair<String, String>>): List<Pair<String, String>> =
-    if (crumbs.isEmpty()) listOf("存储库" to "") else crumbs
+    if (crumbs.isEmpty()) listOf("" to "") else crumbs
 
 @Composable
 fun FilesHeaderBar(
@@ -104,7 +113,7 @@ fun FilesHeaderBar(
                 }
                 val active = index == trail.lastIndex
                 Text(
-                    text = label,
+                    text = label.ifEmpty { stringResource(R.string.files_root) },
                     color = if (active) colors.primary else colors.textDim,
                     fontSize = 13.sp,
                     maxLines = 1,
@@ -126,12 +135,12 @@ fun FilesHeaderBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HeaderTextButton(
-                text = "全库",
+                text = stringResource(R.string.files_global),
                 active = state.globalSearch,
                 onClick = onGlobalToggle,
             )
             HeaderTextButton(
-                text = state.sortLabel,
+                text = state.sortLabel.ifEmpty { stringResource(sortKeyRes("name")) + sortArrow(true) },
                 active = false,
                 onClick = onSortClick,
                 iconRes = R.drawable.ic_sort,
@@ -139,7 +148,7 @@ fun FilesHeaderBar(
             Spacer(modifier = Modifier.weight(1f))
             Icon(
                 painter = painterResource(if (state.gridMode) R.drawable.ic_list else R.drawable.ic_grid),
-                contentDescription = "切换视图",
+                contentDescription = stringResource(R.string.files_toggle_view),
                 tint = colors.textDim,
                 modifier = Modifier
                     .size(40.dp)
@@ -151,7 +160,7 @@ fun FilesHeaderBar(
 
         SearchField(
             query = state.query,
-            hint = if (state.globalSearch) "搜索全库" else "搜索当前目录",
+            hint = if (state.globalSearch) stringResource(R.string.files_search_global) else stringResource(R.string.files_search_current),
             onQueryChange = onQueryChange,
         )
     }
@@ -250,10 +259,22 @@ fun FilesEmptyState(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center,
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(132.dp)) {
-            Image(
-                painter = painterResource(R.drawable.bg_empty),
-                contentDescription = null,
-                modifier = Modifier.size(132.dp),
+            // 同心圆直接用 Compose 画:bg_empty 是 layer-list,Compose 的 painterResource 只支持矢量/位图,
+            // 直接引用会在「空目录」时抛 IllegalArgumentException 把页面打崩(v1.8.80 真机复现)。
+            Box(
+                Modifier
+                    .size(104.dp)
+                    .background(colors.surfaceHigh.copy(alpha = 0.45f), CircleShape),
+            )
+            Box(
+                Modifier
+                    .size(72.dp)
+                    .background(colors.surfaceHigh.copy(alpha = 0.7f), CircleShape),
+            )
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .background(colors.outline, CircleShape),
             )
             Icon(
                 painter = painterResource(R.drawable.ic_folder),
@@ -263,14 +284,14 @@ fun FilesEmptyState(modifier: Modifier = Modifier) {
             )
         }
         Text(
-            text = "这里还没有文件",
+            text = stringResource(R.string.files_empty_title),
             color = colors.text,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 14.dp),
         )
         Text(
-            text = "点右下角上传按钮，把文件放进这个目录",
+            text = stringResource(R.string.files_empty_hint),
             color = colors.textDim,
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 6.dp),
@@ -299,14 +320,14 @@ fun FilesBatchBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "已选 $count 项",
+            text = stringResource(R.string.files_selected_count, count),
             color = colors.text,
             fontSize = 13.sp,
             modifier = Modifier.weight(1f),
         )
-        BatchAction("全选", colors.primary, onSelectAll)
-        BatchAction("操作", colors.primary, onMore)
-        BatchAction("取消", colors.textDim, onCancel)
+        BatchAction(stringResource(R.string.action_select_all), colors.primary, onSelectAll)
+        BatchAction(stringResource(R.string.action_batch_operations), colors.primary, onMore)
+        BatchAction(stringResource(R.string.action_cancel), colors.textDim, onCancel)
     }
 }
 

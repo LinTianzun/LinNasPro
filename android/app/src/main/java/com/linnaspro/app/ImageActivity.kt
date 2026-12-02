@@ -129,7 +129,7 @@ class ImageActivity : AppCompatActivity() {
         normalize()
 
         if (urls.isEmpty()) {
-            toast("没有可显示的图片")
+            toast(getString(R.string.image_no_images))
             finish()
             return
         }
@@ -183,7 +183,7 @@ class ImageActivity : AppCompatActivity() {
     }
 
     private fun updateChrome() {
-        tvName.text = names.getOrElse(currentIndex) { "" }.ifBlank { "图片" }
+        tvName.text = names.getOrElse(currentIndex) { "" }.ifBlank { getString(R.string.image_default_name) }
         tvIndex.text = "${currentIndex + 1} / ${urls.size}"
         // 保存只对 http(s) 网络图片开放,其余置灰但不隐藏。
         val canSave = isHttp(urls.getOrElse(currentIndex) { "" })
@@ -221,19 +221,19 @@ class ImageActivity : AppCompatActivity() {
     private fun saveCurrent() {
         val url = urls.getOrElse(currentIndex) { "" }
         if (!isHttp(url)) {
-            toast("仅网络图片可保存")
+            toast(getString(R.string.image_save_network_only))
             return
         }
         val tree = UiPrefs.downloadTreeUri(this)
         if (tree.isBlank()) {
-            toast("请先在设置里选择下载目录")
+            toast(getString(R.string.download_no_dir))
             return
         }
         val name = names.getOrElse(currentIndex) { "" }.ifBlank { "image_${System.currentTimeMillis()}.jpg" }
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) { saveToTree(tree, url, name) }
-            val where = UiPrefs.downloadTreeName(this@ImageActivity).ifBlank { "下载目录" }
-            toast(if (ok) "已保存到「$where」" else "保存失败,请重试")
+            val where = UiPrefs.downloadTreeName(this@ImageActivity).ifBlank { getString(R.string.download_dir_default) }
+            toast(if (ok) getString(R.string.saved_to_named, where) else getString(R.string.save_failed_retry))
         }
     }
 
@@ -266,14 +266,14 @@ class ImageActivity : AppCompatActivity() {
     private fun shareCurrent() {
         val url = urls.getOrElse(currentIndex) { "" }
         if (url.isBlank()) {
-            toast("没有可分享的图片")
+            toast(getString(R.string.image_nothing_to_share))
             return
         }
         val name = names.getOrElse(currentIndex) { "" }
         lifecycleScope.launch {
             val uri = withContext(Dispatchers.IO) { prepareShareUri(url, name) }
             if (uri == null) {
-                toast("分享失败,请重试")
+                toast(getString(R.string.share_failed_retry))
                 return@launch
             }
             val send = Intent(Intent.ACTION_SEND).apply {
@@ -282,9 +282,9 @@ class ImageActivity : AppCompatActivity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             try {
-                startActivity(Intent.createChooser(send, "分享图片"))
+                startActivity(Intent.createChooser(send, getString(R.string.image_share_title)))
             } catch (_: Exception) {
-                toast("没有可用的分享方式")
+                toast(getString(R.string.share_no_target))
             }
         }
     }
@@ -324,11 +324,11 @@ class ImageActivity : AppCompatActivity() {
         val name = names.getOrElse(currentIndex) { "" }
         val vp = vpaths.getOrElse(currentIndex) { "" }
         val url = urls.getOrElse(currentIndex) { "" }
-        Sheet(this, "图片详情", name.ifBlank { "图片" })
-            .keyValue("文件名", name.ifBlank { "—" })
-            .keyValue("虚拟路径", vp.ifBlank { "—" }, true)
-            .keyValue("地址", url.ifBlank { "—" }, true)
-            .primary("关闭") {}
+        Sheet(this, getString(R.string.image_details_title), name.ifBlank { getString(R.string.image_default_name) })
+            .keyValue(getString(R.string.label_file_name), name.ifBlank { "—" })
+            .keyValue(getString(R.string.label_virtual_path), vp.ifBlank { "—" }, true)
+            .keyValue(getString(R.string.label_url), url.ifBlank { "—" }, true)
+            .primary(getString(R.string.action_close)) {}
             .show()
     }
 
@@ -493,6 +493,12 @@ class ImageActivity : AppCompatActivity() {
             if (zoom <= 1.02f) post { resetToFit() }
         }
 
+        // 无障碍:自定义触摸处理需同时提供 performClick,让 TalkBack 的「点击」动作生效。
+        override fun performClick(): Boolean {
+            super.performClick()
+            return true
+        }
+
         override fun onTouchEvent(event: MotionEvent): Boolean {
             scaleDetector.onTouchEvent(event)
             gestureDetector.onTouchEvent(event)
@@ -608,12 +614,12 @@ class ImageActivity : AppCompatActivity() {
                     Gravity.CENTER
                 )
                 addView(TextView(ctx).apply {
-                    text = "图片加载失败"
+                    text = ctx.getString(R.string.image_load_failed)
                     setTextColor(Color.WHITE)
                     textSize = 15f
                 })
                 addView(TextView(ctx).apply {
-                    text = "点击重试"
+                    text = ctx.getString(R.string.image_tap_retry)
                     setTextColor(Color.parseColor("#7FB4FF"))
                     textSize = 14f
                     setPadding(0, dp(10), 0, 0)

@@ -6,6 +6,7 @@ import com.linnaspro.app.DiskInfo
 import com.linnaspro.app.Entry
 import com.linnaspro.app.Library
 import com.linnaspro.app.LinNasProClient
+import com.linnaspro.app.data.NasRepository
 import kotlinx.coroutines.CoroutineScope
 import com.linnaspro.app.vaultMove
 
@@ -28,6 +29,12 @@ interface TabHost {
 
     /** 全局唯一的 HTTP 客户端(带会话令牌与 UA)。 */
     val client: LinNasProClient
+
+    /**
+     * 数据入口(C④):页面读写服务端一律走仓库层,仓库负责 IO 线程切换。
+     * 直接调 `client` 只保留给尚未迁移的入口与纯 URL 拼装(见 [NasRepository.raw])。
+     */
+    val repo: NasRepository
 
     /** 在 Activity 生命周期内跑协程(等价 lifecycleScope.launch)。 */
     fun launch(block: suspend CoroutineScope.() -> Unit)

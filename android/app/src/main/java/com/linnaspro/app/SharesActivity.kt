@@ -40,7 +40,7 @@ class SharesActivity : AppCompatActivity() {
 
         findViewById<View>(R.id.btnSharesBack).setOnClickListener { finish() }
         findViewById<View>(R.id.btnSharesNew).setOnClickListener {
-            if (!canWrite()) { toast("只读用户无法创建分享"); return@setOnClickListener }
+            if (!canWrite()) { toast(getString(R.string.ui_read_only_users_can_t)); return@setOnClickListener }
             promptCreate(initialVpath())
         }
         val initial = initialVpath()
@@ -61,15 +61,15 @@ class SharesActivity : AppCompatActivity() {
                 toast("读取失败: ${e.message}")
                 list.removeAllViews()
                 list.addView(
-                    ScreenUi.emptyState(this@SharesActivity, "读取失败", e.message ?: "无法获取分享列表"),
+                    ScreenUi.emptyState(this@SharesActivity, "读取失败", e.message ?: getString(R.string.ui_couldn_t_load_the_share)),
                 )
                 return@launch
             }
             list.removeAllViews()
             if (items.isEmpty()) {
-                hint.text = "还没有分享链接,点右上角「新建」"
+                hint.text = getString(R.string.ui_no_share_links_yet_tap)
                 list.addView(
-                    ScreenUi.emptyState(this@SharesActivity, "还没有分享链接", "点右上角「新建」创建一个分享链接"),
+                    ScreenUi.emptyState(this@SharesActivity, getString(R.string.ui_no_share_links_yet), getString(R.string.ui_tap_new_at_the_top)),
                 )
                 return@launch
             }
@@ -79,9 +79,9 @@ class SharesActivity : AppCompatActivity() {
                 val meta = buildString {
                     append(s.vpath)
                     append("  ·  ")
-                    append(if (s.expiresAt > 0) "${formatDate(s.expiresAt)} 过期" else "永久")
-                    if (s.hasPassword) append("  ·  密码保护")
-                    if (s.allowDownload) append("  ·  可下载")
+                    append(if (s.expiresAt > 0) "${formatDate(s.expiresAt)} 过期" else getString(R.string.ui_forever))
+                    if (s.hasPassword) append(getString(R.string.ui_password_protected))
+                    if (s.allowDownload) append(getString(R.string.ui_downloadable))
                 }
                 list.addView(
                     ScreenUi.row(
@@ -89,7 +89,7 @@ class SharesActivity : AppCompatActivity() {
                         R.drawable.ic_link,
                         s.name.ifBlank { s.vpath },
                         meta,
-                        value = if (s.expiresAt > 0) formatDate(s.expiresAt) else "永久",
+                        value = if (s.expiresAt > 0) formatDate(s.expiresAt) else getString(R.string.ui_forever),
                         onClick = { showShareDialog(s, url) },
                         more = { _ -> showMoreMenu(s, url) },
                     ),
@@ -102,8 +102,8 @@ class SharesActivity : AppCompatActivity() {
     private fun showMoreMenu(s: Share, url: String) {
         // 用底部 Sheet 替代系统弹出菜单,与其他二级页统一主题化观感
         val sheet = Sheet(this, s.name.ifBlank { s.vpath })
-        sheet.row(R.drawable.ic_link, "复制链接") { copyUrl(url); toast("链接已复制") }
-        sheet.row(R.drawable.ic_close, "取消分享", destructive = true) { confirmDelete(s) }
+        sheet.row(R.drawable.ic_link, getString(R.string.ui_copy_link)) { copyUrl(url); toast(getString(R.string.ui_link_copied)) }
+        sheet.row(R.drawable.ic_close, getString(R.string.ui_cancel_sharing), destructive = true) { confirmDelete(s) }
         sheet.show()
     }
 
@@ -111,42 +111,42 @@ class SharesActivity : AppCompatActivity() {
         ServerConfig.baseUrl.trimEnd('/') + "/s/" + id
 
     private fun showShareDialog(s: Share, url: String) {
-        val sheet = Sheet(this, "分享链接")
+        val sheet = Sheet(this, getString(R.string.ui_share_link))
         sheet.text(url)
-        sheet.keyValue("密码", if (s.hasPassword) "已设置" else "无")
-        sheet.keyValue("下载", if (s.allowDownload) "允许" else "禁止")
+        sheet.keyValue("密码", if (s.hasPassword) getString(R.string.ui_set) else "无")
+        sheet.keyValue("下载", if (s.allowDownload) getString(R.string.ui_allow) else getString(R.string.ui_block))
         val bmp = QrCode.make(url, 520)
         if (bmp != null) {
             val area = sheet.customArea().apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
             area.addView(
                 ImageView(this).apply {
                     setImageBitmap(bmp)
-                    contentDescription = "分享二维码"
+                    contentDescription = getString(R.string.ui_share_qr_code)
                 },
                 LinearLayout.LayoutParams(dp(200), dp(200)).apply { topMargin = dp(8) },
             )
         } else {
-            sheet.text("(二维码生成失败,可用「复制链接」)")
+            sheet.text(getString(R.string.ui_couldn_t_create_qr_code))
         }
         // 「复制链接」不关闭弹层,便于同时扫码;与旧版行为一致
-        sheet.primary("复制链接") { copyUrl(url); toast("链接已复制") }
+        sheet.primary(getString(R.string.ui_copy_link)) { copyUrl(url); toast(getString(R.string.ui_link_copied)) }
         sheet.tonal("关闭") { sheet.dismiss() }
         sheet.show()
     }
 
     private fun promptCreate(initialVpath: String = "") {
-        val sheet = Sheet(this, "新建分享链接")
-        sheet.input("虚拟路径(如 /movie/intro.mkv)", initialVpath)
-        sheet.input("有效期(小时,留空=永久)", "", InputType.TYPE_CLASS_NUMBER)
-        sheet.input("访问密码(留空=无)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val sheet = Sheet(this, getString(R.string.ui_new_share_link))
+        sheet.input(getString(R.string.ui_virtual_path_e_g_movie), initialVpath)
+        sheet.input(getString(R.string.ui_valid_for_hours_blank_forever), "", InputType.TYPE_CLASS_NUMBER)
+        sheet.input(getString(R.string.ui_access_password_blank_none), "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         // 用分段选择器替代「允许下载」复选框,默认禁止下载
         var allowDownload = false
-        sheet.segmented(listOf("禁止下载", "允许下载"), 0) { i -> allowDownload = i == 1 }
+        sheet.segmented(listOf(getString(R.string.ui_block_downloads), getString(R.string.ui_allow_downloads)), 0) { i -> allowDownload = i == 1 }
         sheet.primary("创建") {
             val vpath = sheet.value(0)
             if (vpath.isEmpty()) {
-                sheet.inputView(0)?.error = "请填写路径"
-                toast("请填写路径")
+                sheet.inputView(0)?.error = getString(R.string.ui_enter_a_path)
+                toast(getString(R.string.ui_enter_a_path))
                 return@primary
             }
             lifecycleScope.launch {
@@ -166,24 +166,24 @@ class SharesActivity : AppCompatActivity() {
     }
 
     private fun confirmDelete(s: Share) {
-        val sheet = Sheet(this, "取消分享", "取消「${s.name}」的分享链接?链接将立即失效。")
-        sheet.danger("取消分享") {
+        val sheet = Sheet(this, getString(R.string.ui_cancel_sharing), "取消「${s.name}」的分享链接?链接将立即失效。")
+        sheet.danger(getString(R.string.ui_cancel_sharing)) {
             sheet.dismiss()
             lifecycleScope.launch {
                 try {
                     withContext(Dispatchers.IO) { client.deleteShare(s.id) }
-                    toast("已取消分享")
+                    toast(getString(R.string.ui_sharing_cancelled))
                     loadList()
                 } catch (e: Exception) { toast("操作失败: ${e.message}") }
             }
         }
-        sheet.tonal("保留") { sheet.dismiss() }
+        sheet.tonal(getString(R.string.ui_keep)) { sheet.dismiss() }
         sheet.show()
     }
 
     private fun copyUrl(url: String) {
         val cm = getSystemService(android.content.ClipboardManager::class.java)
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("LinNasPro分享", url))
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.ui_linnaspro_share), url))
     }
 
     private fun formatDate(unix: Long): String = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())

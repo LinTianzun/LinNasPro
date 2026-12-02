@@ -1,5 +1,6 @@
 package com.linnaspro.app.data
 
+import com.linnaspro.app.*
 import com.linnaspro.app.Entry
 import com.linnaspro.app.Library
 import com.linnaspro.app.LinNasProClient
@@ -10,6 +11,11 @@ import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.linnaspro.app.authMe
+import com.linnaspro.app.authStatus
+import com.linnaspro.app.health
+import com.linnaspro.app.libs
+import com.linnaspro.app.ls
 
 /**
  * 仓库层 —— Phase A 渐进式现代化:把 [LinNasProClient] 的同步 OkHttp 调用包装成 suspend,
@@ -48,6 +54,111 @@ class NasRepository @Inject constructor(
 
     /** GET /api/ls;失败抛异常(调用方 catch 后自行提示)。 */
     suspend fun ls(vpath: String): LsResp = withContext(Dispatchers.IO) { client.ls(vpath) }
+
+
+    // ---------- 文件 / 传输(C④:页面统一走仓库,不再直接调客户端) ----------
+
+    suspend fun shareSpaceFile(vpath: String, clientId: String = "") =
+        io { client.shareSpaceFile(vpath, clientId) }
+
+    suspend fun mediaHide(vpath: String, hidden: Boolean) = io { client.mediaHide(vpath, hidden) }
+
+    suspend fun archiveExtract(vpath: String, dest: String, subdir: String = "") =
+        io { client.archiveExtract(vpath, dest, subdir) }
+
+    suspend fun archiveExtractStatus(id: String) = io { client.archiveExtractStatus(id) }
+
+    suspend fun info(vpath: String) = io { client.info(vpath) }
+
+    suspend fun playbackRecent(limit: Int = 20) = io { client.playbackRecent(limit) }
+
+    suspend fun searchContent(q: String, limit: Int = 50) = io { client.searchContent(q, limit) }
+
+    suspend fun search(q: String, limit: Int = 100) = io { client.search(q, limit) }
+
+    suspend fun media(type: String, offset: Int = 0, limit: Int = 200) =
+        io { client.media(type, offset, limit) }
+
+    suspend fun delete(vpath: String) = io { client.delete(vpath) }
+
+    suspend fun move(vpaths: List<String>, dest: String) = io { client.move(vpaths, dest) }
+
+    suspend fun copy(vpaths: List<String>, dest: String) = io { client.copy(vpaths, dest) }
+
+    suspend fun mkdir(vpath: String) = io { client.mkdir(vpath) }
+
+    suspend fun rename(vpath: String, newName: String) = io { client.rename(vpath, newName) }
+
+    suspend fun fsDirs(path: String) = io { client.fsDirs(path) }
+
+    // ---------- 保险箱 ----------
+
+    suspend fun vaultUnlock(password: String) = io { client.vaultUnlock(password) }
+
+    suspend fun vaultList(vt: String, path: String = "") = io { client.vaultList(vt, path) }
+
+    suspend fun vaultImportAsync(vt: String, vpaths: List<String>, dest: String = "") =
+        io { client.vaultImportAsync(vt, vpaths, dest) }
+
+    suspend fun vaultTask(vt: String, id: String) = io { client.vaultTask(vt, id) }
+
+    // ---------- 账号 / 设置 / 备份 ----------
+
+    suspend fun changeMyPassword(old: String, new: String) = io { client.changeMyPassword(old, new) }
+
+    suspend fun logout() = io { client.logout() }
+
+    suspend fun updateToken(newToken: String) = io { client.updateToken(newToken) }
+
+    suspend fun settingsInfo() = io { client.settingsInfo() }
+
+    suspend fun backupPrefs() = io { client.backupPrefs() }
+
+    suspend fun backupSave(dir: String? = null, clearKeys: Boolean = false) =
+        io { client.backupSave(dir = dir, clearKeys = clearKeys) }
+
+    suspend fun backupReport(
+        enabled: Boolean,
+        wifiOnly: Boolean,
+        dir: String,
+        result: String,
+        keys: Int = 0,
+        lastTs: Long = 0,
+    ) = io {
+        client.backupReport(
+            enabled = enabled,
+            wifiOnly = wifiOnly,
+            dir = dir,
+            result = result,
+            keys = keys,
+            lastTs = lastTs,
+        )
+    }
+
+    suspend fun backupDevices() = io { client.backupDevices() }
+
+    // ---------- 概览 / 版本 ----------
+
+    suspend fun spaceStatus() = io { client.spaceStatus() }
+
+    suspend fun disks() = io { client.disks() }
+
+    suspend fun version() = io { client.version() }
+
+    suspend fun serverName() = io { client.serverName() }
+
+    // ---------- URL 拼装(纯字符串拼接,主线程安全) ----------
+
+    fun thumbUrl(vpath: String, width: Int = 320): String = client.thumbUrl(vpath, width)
+
+    fun rawUrl(vpath: String, download: Boolean = false): String = client.rawUrl(vpath, download)
+
+    fun streamUrl(vpath: String, startSec: Long = 0, forceTranscode: Boolean = false): String =
+        client.streamUrl(vpath, startSec, forceTranscode)
+
+    fun zipUrl(vpaths: List<String>, name: String = ""): String = client.zipUrl(vpaths, name)
+
+    fun absoluteUrl(relativePath: String): String = client.absoluteUrl(relativePath)
 
     // ---------- 通用 ----------
 

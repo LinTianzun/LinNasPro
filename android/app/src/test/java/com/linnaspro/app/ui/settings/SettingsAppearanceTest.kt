@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.settings
 
+import com.linnaspro.app.R
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -10,8 +12,8 @@ class SettingsAppearanceTest {
 
     @Test
     fun `hint follows switch state`() {
-        assertTrue(uploadLimitHint(false).contains("关闭时不限速"))
-        assertTrue(uploadLimitHint(true).contains("立即生效"))
+        assertEquals(R.string.settings_upload_limit_hint_off, uploadLimitHintRes(false))
+        assertEquals(R.string.settings_upload_limit_hint_on, uploadLimitHintRes(true))
     }
 
     @Test
@@ -48,5 +50,23 @@ class SettingsAppearanceTest {
         assertEquals(false, s.limitOn)
         assertEquals("1024", s.limitText)
         assertEquals(0, s.themeIndex)
+    }
+
+    @Test
+    fun `language tag normalizes to supported candidates`() {
+        assertEquals("zh-CN", normalizeLanguageTag("zh-CN"))
+        assertEquals("zh-CN", normalizeLanguageTag("zh-Hans-CN"))
+        assertEquals("en", normalizeLanguageTag("en-US"))
+        assertEquals("", normalizeLanguageTag("fr-FR"))
+        assertEquals("", normalizeLanguageTag(""))
+    }
+
+    @Test
+    fun `language label maps every candidate`() {
+        assertEquals(R.string.lang_system, languageLabelRes(""))
+        assertEquals(R.string.lang_zh, languageLabelRes("zh-CN"))
+        assertEquals(R.string.lang_en, languageLabelRes("en"))
+        assertEquals(R.string.lang_system, languageLabelRes("fr"))
+        assertEquals(listOf("", "zh-CN", "en"), LANGUAGE_TAGS)
     }
 }

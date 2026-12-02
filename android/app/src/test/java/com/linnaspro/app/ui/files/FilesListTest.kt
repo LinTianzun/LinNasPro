@@ -30,23 +30,26 @@ class FilesListTest {
     }
 
     @Test
-    fun `lib meta appends readonly marker`() {
-        assertEquals("/media  ·  只读", rowMeta(ListRow.Lib(lib), emptyMap(), "/media"))
-        assertEquals("/media", rowMeta(ListRow.Lib(lib.copy(readOnly = false)), emptyMap(), "/media"))
+    fun `lib meta keeps path and read-only flag`() {
+        assertEquals(RowMeta.Lib("/media", true), rowMetaKind(ListRow.Lib(lib), emptyMap(), "/media"))
+        assertEquals(RowMeta.Lib("/media", false), rowMetaKind(ListRow.Lib(lib.copy(readOnly = false)), emptyMap(), "/media"))
     }
 
     @Test
-    fun `dir meta is fixed folder label`() {
-        assertEquals("文件夹", rowMeta(ListRow.FileRow(dir), emptyMap(), "/media"))
-        assertEquals("文件夹", dirMetaLabel())
+    fun `dir meta is folder kind`() {
+        assertEquals(RowMeta.Folder, rowMetaKind(ListRow.FileRow(dir), emptyMap(), "/media"))
+    }
+
+    @Test
+    fun `plain file meta is size and date`() {
+        assertEquals(RowMeta.Plain("1.0 KB"), rowMetaKind(ListRow.FileRow(video), emptyMap(), "/media"))
     }
 
     @Test
     fun `resume label wins over size and date`() {
         val row = ListRow.FileRow(video, hidden = false)
-        val meta = rowMeta(row, mapOf("/media/a.mp4" to 12), "/media")
-        assertEquals("继续观看 · 还剩约 12 分钟", meta)
-        assertEquals("文件夹", rowMeta(ListRow.FileRow(dir), mapOf("/media/sub" to 3), "/media"))
+        assertEquals(RowMeta.Resume(12), rowMetaKind(row, mapOf("/media/a.mp4" to 12), "/media"))
+        assertEquals(RowMeta.Folder, rowMetaKind(ListRow.FileRow(dir), mapOf("/media/sub" to 3), "/media"))
     }
 
     @Test

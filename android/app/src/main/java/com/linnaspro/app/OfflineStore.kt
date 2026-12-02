@@ -42,8 +42,8 @@ object OfflineStore {
     fun dir(ctx: Context): File {
         val parent = ctx.getExternalFilesDir(null) ?: ctx.filesDir
         return File(parent, "offline").apply {
-            if (!exists() && !mkdirs()) throw IllegalStateException("无法创建离线缓存目录")
-            if (!isDirectory) throw IllegalStateException("离线缓存路径不是文件夹")
+            if (!exists() && !mkdirs()) throw IllegalStateException(ctx.getString(R.string.ui_couldn_t_create_the_offline))
+            if (!isDirectory) throw IllegalStateException(ctx.getString(R.string.ui_the_offline_cache_path_isn))
         }
     }
 

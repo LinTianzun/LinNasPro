@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
+import androidx.compose.ui.res.stringResource
 
 /** 「内容与服务」二级页:对话空间的未读角标会随轮询刷新。 */
 @Stable
@@ -49,21 +50,21 @@ fun SettingsContentScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        SettingsSectionTitle("内容与服务", Modifier.padding(top = 20.dp, bottom = 10.dp))
+        SettingsSectionTitle(stringResource(R.string.settings_cat_content), Modifier.padding(top = 20.dp, bottom = 10.dp))
         SettingsGroupCard {
-            SettingsChevronRow(R.drawable.ic_devices, "设备管理", onDevices)
+            SettingsChevronRow(R.drawable.ic_devices, stringResource(R.string.settings_devices), onDevices)
             SettingsRowDivider(inset = 16.dp)
-            SettingsChevronRow(R.drawable.ic_lock, "保险箱", onVault)
+            SettingsChevronRow(R.drawable.ic_lock, stringResource(R.string.settings_vault), onVault)
             SettingsRowDivider()
-            SettingsChevronRow(R.drawable.ic_folder_add, "合集", onCollections)
+            SettingsChevronRow(R.drawable.ic_folder_add, stringResource(R.string.settings_collections), onCollections)
             SettingsRowDivider()
-            SettingsChevronRow(R.drawable.ic_chat, "对话空间", onSpace, trailing = {
+            SettingsChevronRow(R.drawable.ic_chat, stringResource(R.string.settings_space), onSpace, trailing = {
                 if (state.spaceBadge.isNotEmpty()) SettingsSpaceBadge(state.spaceBadge)
             })
             SettingsRowDivider()
-            SettingsChevronRow(R.drawable.ic_trash_bin, "回收站", onTrash)
+            SettingsChevronRow(R.drawable.ic_trash_bin, stringResource(R.string.settings_recycle), onTrash)
             SettingsRowDivider()
-            SettingsChevronRow(R.drawable.ic_link, "分享管理", onShares)
+            SettingsChevronRow(R.drawable.ic_link, stringResource(R.string.settings_shares), onShares)
         }
     }
 }
@@ -82,27 +83,27 @@ fun SettingsAdminScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        SettingsSectionTitle("管理与维护", Modifier.padding(top = 20.dp, bottom = 10.dp))
+        SettingsSectionTitle(stringResource(R.string.settings_cat_admin), Modifier.padding(top = 20.dp, bottom = 10.dp))
         SettingsGroupCard {
             if (state.canAdmin) {
-                SettingsChevronRow(R.drawable.ic_history, "操作日志", onAudit)
+                SettingsChevronRow(R.drawable.ic_history, stringResource(R.string.settings_audit), onAudit)
                 SettingsRowDivider()
             }
-            SettingsChevronRow(R.drawable.ic_session, "会话管理", onSessions)
+            SettingsChevronRow(R.drawable.ic_session, stringResource(R.string.settings_sessions), onSessions)
             SettingsRowDivider()
             if (state.canAdmin) {
-                SettingsChevronRow(R.drawable.ic_users, "用户管理", onUsers)
+                SettingsChevronRow(R.drawable.ic_users, stringResource(R.string.settings_users), onUsers)
                 SettingsRowDivider()
             }
-            SettingsChevronRow(R.drawable.ic_wake, "网络唤醒", onWol)
+            SettingsChevronRow(R.drawable.ic_wake, stringResource(R.string.settings_wol), onWol)
             SettingsRowDivider()
             if (state.canAdmin) {
-                SettingsChevronRow(R.drawable.ic_wrench, "维护与索引", onMaintenance)
+                SettingsChevronRow(R.drawable.ic_wrench, stringResource(R.string.settings_maintenance), onMaintenance)
                 SettingsRowDivider()
-                SettingsChevronRow(R.drawable.ic_library, "存储库管理", onLibAdmin)
+                SettingsChevronRow(R.drawable.ic_library, stringResource(R.string.settings_libraries), onLibAdmin)
                 SettingsRowDivider()
             }
-            SettingsChevronRow(R.drawable.ic_update, "版本检查 / 更新", onVersionCheck)
+            SettingsChevronRow(R.drawable.ic_update, stringResource(R.string.settings_version_check), onVersionCheck)
         }
     }
 }
@@ -138,14 +139,31 @@ private fun SettingsSpaceBadge(text: String) {
 internal fun contentBadgeLabel(unread: Long): String = com.linnaspro.app.spaceUnreadBadge(unread)
 
 /** 行顺序(供单测锁定,顺序与迁移前的 XML 一致)。 */
-internal val SETTINGS_CONTENT_ROWS = listOf("设备管理", "保险箱", "合集", "对话空间", "回收站", "分享管理")
-
-internal val SETTINGS_ADMIN_ROWS_ALL = listOf(
-    "操作日志", "会话管理", "用户管理", "网络唤醒", "维护与索引", "存储库管理", "版本检查 / 更新",
+internal val SETTINGS_CONTENT_ROWS = listOf(
+    R.string.settings_devices,
+    R.string.settings_vault,
+    R.string.settings_collections,
+    R.string.settings_space,
+    R.string.settings_recycle,
+    R.string.settings_shares,
 )
 
-internal val SETTINGS_ADMIN_ROWS_NON_ADMIN = listOf("会话管理", "网络唤醒", "版本检查 / 更新")
+internal val SETTINGS_ADMIN_ROWS_ALL = listOf(
+    R.string.settings_audit,
+    R.string.settings_sessions,
+    R.string.settings_users,
+    R.string.settings_wol,
+    R.string.settings_maintenance,
+    R.string.settings_libraries,
+    R.string.settings_version_check,
+)
+
+internal val SETTINGS_ADMIN_ROWS_NON_ADMIN = listOf(
+    R.string.settings_sessions,
+    R.string.settings_wol,
+    R.string.settings_version_check,
+)
 
 /** 按角色计算可见行,与旧实现逐行设置 visibility 等价。 */
-internal fun adminRowsFor(canAdmin: Boolean): List<String> =
+internal fun adminRowsFor(canAdmin: Boolean): List<Int> =
     if (canAdmin) SETTINGS_ADMIN_ROWS_ALL else SETTINGS_ADMIN_ROWS_NON_ADMIN

@@ -1,5 +1,6 @@
 package com.linnaspro.app.domain
 
+
 /**
  * 连接流程纯状态机 —— Phase A 从 MainActivity.connectAndLoad/loadAfterAuth 抽取。
  *

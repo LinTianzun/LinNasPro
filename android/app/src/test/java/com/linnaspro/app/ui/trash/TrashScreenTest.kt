@@ -1,11 +1,21 @@
 package com.linnaspro.app.ui.trash
 
+import android.content.Context
+import android.content.res.Resources
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-/** B③-6:回收站行的副标题与提示文案(纯逻辑)。 */
+/** B③-6:回收站行的副标题与提示文案(i18n-3 起文案走资源)。 */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], qualifiers = "zh-rCN")
 class TrashScreenTest {
+
+    private val resources: Resources get() = ApplicationProvider.getApplicationContext<Context>().resources
 
     @Test
     fun metaContainsSizeTimeAndLibrary() {
@@ -25,14 +35,14 @@ class TrashScreenTest {
 
     @Test
     fun hintReflectsCount() {
-        assertEquals("回收站是空的", trashHint(0))
-        assertEquals("共 3 个已删除条目", trashHint(3))
+        assertEquals("回收站是空的", trashHintText(resources, 0))
+        assertEquals("共 3 个已删除条目", trashHintText(resources, 3))
     }
 
     @Test
-    fun stateStartsFromDocumentedDefaults() {
+    fun stateStartsUnsetSoScreenFallsBackToDefaultHint() {
         val state = TrashUiState()
-        assertEquals(DEFAULT_HINT, state.hint)
+        assertEquals("", state.hint)
         assertEquals(emptyList<TrashRow>(), state.rows)
         assertEquals(false, state.empty)
     }

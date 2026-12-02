@@ -40,6 +40,7 @@ import com.linnaspro.app.ThemeStore
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.ui.settings.SettingsAdminScreen
 import com.linnaspro.app.ui.settings.SettingsAppearanceScreen
+import com.linnaspro.app.ui.settings.normalizeLanguageTag
 import com.linnaspro.app.ui.settings.SettingsAppearanceState
 import com.linnaspro.app.ui.settings.SettingsAdminState
 import com.linnaspro.app.ui.settings.SettingsConnectionScreen
@@ -57,8 +58,6 @@ import com.linnaspro.app.publicAddressWarning
 import com.linnaspro.app.space.SpaceNotifyConfig
 import com.linnaspro.app.space.SpaceNotifyPermission
 import com.linnaspro.app.space.SpaceNotifyScheduler
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.linnaspro.app.ScreenUi
 import com.linnaspro.app.upload.UploadService
 import com.linnaspro.app.backupDevices
@@ -70,6 +69,7 @@ import com.linnaspro.app.fsDirs
 import com.linnaspro.app.logout
 import com.linnaspro.app.settingsInfo
 import com.linnaspro.app.updateToken
+import java.util.Locale
 
 /**
  * Phase A3b:设置 Tab 的视图绑定、渲染与交互。
@@ -240,6 +240,17 @@ class SettingsTabController(
         syncAppearanceUi()
     }
 
+    /** 应用语言:空串 = 跟随系统。AppCompat 会持久化并重建界面。 */
+    private fun applyLanguage(tag: String) {
+        val localeList = if (tag.isBlank()) {
+            androidx.core.os.LocaleListCompat.getEmptyLocaleList()
+        } else {
+            androidx.core.os.LocaleListCompat.forLanguageTags(tag)
+        }
+        androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(localeList)
+        appearanceState.languageTag = tag
+    }
+
     /** 把上传限速与当前主题读进 Compose 状态。 */
     private fun syncAppearanceUi() {
         val c = host.context
@@ -247,6 +258,9 @@ class SettingsTabController(
         val savedKbps = Prefs.get(UploadService.PREF_LIMIT_KBPS, "1024").toLongOrNull() ?: 1024
         appearanceState.limitText = if (savedKbps > 0) savedKbps.toString() else "1024"
         appearanceState.themeIndex = ThemeStore.index(c)
+        appearanceState.languageTag = normalizeLanguageTag(
+            androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        )
     }
 
     /** 上传限速开关:开启时若输入框为空/非法补默认 1024。 */
@@ -312,7 +326,7 @@ class SettingsTabController(
             }
             host.launch {
                 try {
-                    withContext(Dispatchers.IO) { host.client.changeMyPassword(old, nw) }
+                    host.repo.changeMyPassword(old, nw)
                     sheet.dismiss()
                     host.toast("密码已修改")
                     reconnect()
@@ -334,7 +348,7 @@ class SettingsTabController(
     private fun doLogout() {
         val c = host.context
         host.launch {
-            try { withContext(Dispatchers.IO) { host.client.logout() } } catch (_: Exception) { }
+            try { host.repo.logout() } catch (_: Exception) { }
             // 退出登录等于「重新开始」:保险箱会话与自动保存的保险箱密码一并清掉,
             // 否则下一个登录到同一台服务器的人可以直接进保险箱。
             val base = ServerConfig.baseUrl
@@ -387,7 +401,7 @@ class SettingsTabController(
         }
         host.launch {
             try {
-                withContext(Dispatchers.IO) { host.client.updateToken(a) }
+                host.repo.updateToken(a)
                 ServerConfig.token = a
                 sheet.dismiss()
                 bindSettings()
@@ -399,7 +413,7 @@ class SettingsTabController(
     private fun showSysInfo() {
         host.launch {
             try {
-                val o = withContext(Dispatchers.IO) { host.client.settingsInfo() }
+                val o = host.repo.settingsInfo()
                 val idx = o.optJSONObject("index")
                 val sheet = Sheet(host.context, "系统信息", "服务端运行状态")
                 sheet.section("应用")
@@ -562,7 +576,7 @@ class SettingsTabController(
         updateBackupStatus()
         // 从服务端恢复备份目录/指纹:即使本地数据被清(重装、换机),目录也不会退回默认值。
         host.launch {
-            val p = withContext(Dispatchers.IO) { runCatching { host.client.backupPrefs() }.getOrNull() } ?: return@launch
+            val p = runCatching { host.repo.backupPrefs() }.getOrNull() ?: return@launch
             if (p.dir.isNotBlank()) {
                 val d = BackupConfig.normalizeDir(p.dir)
                 BackupConfig.setTargetDir(c, d)
@@ -607,19 +621,17 @@ class SettingsTabController(
         BackupConfig.setWifiOnly(c, swWifi.isChecked)
         BackupConfig.setEnabled(c, enable)
         host.launch {
-            withContext(Dispatchers.IO) {
-                runCatching { host.client.backupSave(dir = dir) }
-                // 开关/目录变化也上报一次状态,Web 设备页能立刻看到「已关闭 / 新目录」。
-                runCatching {
-                    host.client.backupReport(
-                        enabled = enable,
-                        wifiOnly = BackupConfig.wifiOnly(c),
-                        dir = dir,
-                        result = BackupConfig.lastResult(c),
-                        keys = BackupConfig.uploadedKeyCount(c),
-                        lastTs = BackupConfig.lastTs(c),
-                    )
-                }
+            runCatching { host.repo.backupSave(dir = dir) }
+            // 开关/目录变化也上报一次状态,Web 设备页能立刻看到「已关闭 / 新目录」。
+            runCatching {
+                host.repo.backupReport(
+                    enabled = enable,
+                    wifiOnly = BackupConfig.wifiOnly(c),
+                    dir = dir,
+                    result = BackupConfig.lastResult(c),
+                    keys = BackupConfig.uploadedKeyCount(c),
+                    lastTs = BackupConfig.lastTs(c),
+                )
             }
         }
         if (enable) {
@@ -647,9 +659,7 @@ class SettingsTabController(
         val c = host.context
         val names = BackupConfig.uploadedNames(c)
         host.launch {
-            val devices = withContext(Dispatchers.IO) {
-                runCatching { host.client.backupDevices() }.getOrDefault(emptyList())
-            }
+            val devices = runCatching { host.repo.backupDevices() }.getOrDefault(emptyList())
             renderBackupRecords(c, names, devices)
         }
     }
@@ -683,7 +693,7 @@ class SettingsTabController(
                 sheet.dismiss()
                 BackupConfig.clearUploaded(c)
                 host.launch {
-                    withContext(Dispatchers.IO) { runCatching { host.client.backupSave(clearKeys = true) } }
+                    runCatching { host.repo.backupSave(clearKeys = true) }
                 }
                 updateBackupStatus()
                 host.toast("已清空备份记录")
@@ -721,6 +731,7 @@ class SettingsTabController(
                         onLimitText = { appearanceState.limitText = it },
                         onSaveLimit = { saveUploadLimit() },
                         onPickTheme = { pickTheme(it) },
+                        onPickLanguage = { applyLanguage(it) },
                     )
                 }
             }
@@ -752,7 +763,7 @@ class SettingsTabController(
                 addRow(".. 返回上一级", parent)
             }
             host.launch {
-                val o = try { withContext(Dispatchers.IO) { host.client.fsDirs(path) } } catch (e: Exception) {
+                val o = try { host.repo.fsDirs(path) } catch (e: Exception) {
                     host.toast("读取失败: ${e.message}"); return@launch
                 }
                 if (!sheet.isShowing() || current != path) return@launch
@@ -795,7 +806,7 @@ class SettingsTabController(
 fun fmtGB(mb: Long): String {
     if (mb <= 0) return "0 GB"
     val tb = mb / 1024.0 / 1024.0
-    return if (tb >= 1) String.format("%.1f TB", tb) else String.format("%.0f GB", mb / 1024.0)
+    return if (tb >= 1) String.format(Locale.US, "%.1f TB", tb) else String.format(Locale.US, "%.0f GB", mb / 1024.0)
 }
 
 /** 便捷:在 Activity 上 findViewById,避免 controller 里到处强转。 */

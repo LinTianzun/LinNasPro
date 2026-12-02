@@ -34,7 +34,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.annotation.StringRes
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import androidx.compose.ui.res.stringResource
 
 /**
  * 竖屏详情区的状态(C1b 阶段5)。
@@ -54,7 +57,7 @@ class PlayerDetailState {
     /** 文件名(不带 n/N 前缀,与 1.8.60 的 tv_detail_title 一致)。 */
     var title by mutableStateOf("")
     /** 概要行:路径/大小/服务器。 */
-    var meta by mutableStateOf(DETAIL_META)
+    var meta by mutableStateOf("")
     /** 简介正文(buildIntroText 的结果)。 */
     var intro by mutableStateOf("")
     /** 简介是否展开;收起时详情区只留标题 + 折叠条 + 进度 + 操作行。 */
@@ -65,13 +68,24 @@ class PlayerDetailState {
     var showPip by mutableStateOf(false)
 }
 
-internal const val DETAIL_META = "离线优先 · 自动连播 · 画中画"
+/** 概要行默认文案的词条(离线优先 / 自动连播 / 画中画)。 */
+@StringRes
+internal val DETAIL_META_RES = R.string.player_meta_line
 
-/** 折叠条文案(展开 = 可点收起)。 */
-internal fun detailToggleLabel(expanded: Boolean): String = if (expanded) "简介 · 收起" else "简介 · 展开"
+/** 折叠条词条(展开 = 可点收起)。 */
+@StringRes
+internal fun detailToggleRes(expanded: Boolean): Int =
+    if (expanded) R.string.player_detail_collapse else R.string.player_detail_expand
 
-/** 选集标题文案:多集时带总数。 */
-internal fun episodeHeaderText(count: Int): String = if (count <= 0) "选集" else "选集($count)"
+/** 选集标题词条:多集时带总数。 */
+@StringRes
+internal fun episodeHeaderRes(count: Int): Int =
+    if (count <= 0) R.string.player_episodes else R.string.player_episodes_count
+
+/** 选集标题文案(Compose 侧按当前语言渲染)。 */
+@Composable
+internal fun episodeHeaderText(count: Int): String =
+    if (count <= 0) stringResource(R.string.player_episodes) else stringResource(R.string.player_episodes_count, count)
 
 /**
  * 竖屏下方内容区:详情 + 选集两块。
@@ -84,7 +98,9 @@ fun PlayerContentPane(
     detail: PlayerDetailState,
     episodes: List<Pair<String, String>>,
     episodeIndex: Int,
+    episodeOrder: String,
     thumbUrlOf: (String) -> String,
+    onToggleOrder: () -> Unit,
     onToggleExpanded: () -> Unit,
     onSeekStart: () -> Unit,
     onSeekCommit: (Float) -> Unit,
@@ -136,12 +152,15 @@ fun PlayerContentPane(
                     EpisodeHeaderRow(
                         count = episodes.size,
                         hasList = episodes.size > 1,
+                        order = episodeOrder,
+                        onToggleOrder = onToggleOrder,
                         onPrev = onPrev,
                         onNext = onNext,
                     )
                     PlayerEpisodeList(
                         items = episodes,
                         selected = episodeIndex,
+                        order = episodeOrder,
                         thumbUrlOf = thumbUrlOf,
                         onPick = onPick,
                         modifier = Modifier
@@ -187,14 +206,14 @@ private fun DetailItems(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = detailToggleLabel(detail.expanded),
+            text = stringResource(detailToggleRes(detail.expanded)),
             color = colors.textDim,
             fontSize = 13.sp,
             modifier = Modifier.weight(1f),
         )
         Image(
             painter = painterResource(R.drawable.ic_chevron),
-            contentDescription = "展开或收起简介",
+            contentDescription = stringResource(R.string.player_intro_toggle),
             colorFilter = ColorFilter.tint(colors.textDim),
             modifier = Modifier
                 .size(16.dp)
@@ -203,7 +222,7 @@ private fun DetailItems(
     }
     if (detail.expanded) {
         Text(
-            text = detail.meta,
+            text = detail.meta.ifEmpty { stringResource(R.string.player_meta_line) },
             color = colors.textDim,
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 6.dp),
@@ -216,7 +235,7 @@ private fun DetailItems(
                 .background(colors.outline),
         )
         Text(
-            text = "简介",
+            text = stringResource(R.string.player_intro),
             color = colors.text,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
@@ -271,12 +290,12 @@ private fun DetailItems(
             .padding(top = 16.dp)
             .fillMaxWidth(),
     ) {
-        ActionCell(R.drawable.ic_player_speed, "倍速", Modifier.weight(1f), onSpeed)
-        ActionCell(R.drawable.ic_player_subtitle, "字幕", Modifier.weight(1f).padding(start = 8.dp), onSubtitle)
+        ActionCell(R.drawable.ic_player_speed, stringResource(R.string.player_speed), Modifier.weight(1f), onSpeed)
+        ActionCell(R.drawable.ic_player_subtitle, stringResource(R.string.player_subtitle), Modifier.weight(1f).padding(start = 8.dp), onSubtitle)
         if (detail.showPip) {
-            ActionCell(R.drawable.ic_player_pip, "画中画", Modifier.weight(1f).padding(start = 8.dp), onPip)
+            ActionCell(R.drawable.ic_player_pip, stringResource(R.string.player_pip), Modifier.weight(1f).padding(start = 8.dp), onPip)
         }
-        ActionCell(R.drawable.ic_more, "更多", Modifier.weight(1f).padding(start = 8.dp), onMore)
+        ActionCell(R.drawable.ic_more, stringResource(R.string.player_more), Modifier.weight(1f).padding(start = 8.dp), onMore)
     }
 }
 
@@ -307,7 +326,14 @@ private fun ActionCell(iconRes: Int, label: String, modifier: Modifier, onClick:
 }
 
 @Composable
-private fun EpisodeHeaderRow(count: Int, hasList: Boolean, onPrev: () -> Unit, onNext: () -> Unit) {
+private fun EpisodeHeaderRow(
+    count: Int,
+    hasList: Boolean,
+    order: String,
+    onToggleOrder: () -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+) {
     val colors = LocalLinNasColors.current
     Row(
         modifier = Modifier
@@ -323,8 +349,9 @@ private fun EpisodeHeaderRow(count: Int, hasList: Boolean, onPrev: () -> Unit, o
             modifier = Modifier.weight(1f),
         )
         if (hasList) {
-            EpisodeChip("上一集", onPrev)
-            EpisodeChip("下一集", onNext, Modifier.padding(start = 6.dp))
+            EpisodeOrderChip(order, onToggleOrder, modifier = Modifier.padding(end = 6.dp))
+            EpisodeChip(stringResource(R.string.action_prev_episode), onPrev)
+            EpisodeChip(stringResource(R.string.action_next_episode), onNext, Modifier.padding(start = 6.dp))
         }
     }
 }

@@ -2,9 +2,11 @@ package com.linnaspro.app
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.annotation.SuppressLint
 
 // ---------- 简易 SharedPreferences 包装 ----------
 
+@SuppressLint("StaticFieldLeak", "HardwareIds")
 object Prefs {
     // 会话持久化键：token 仅进加密存储；user/role/baseUrl 为非敏感元数据，可明文。
     private const val KEY_SESS_TOKEN = "sess_token"
