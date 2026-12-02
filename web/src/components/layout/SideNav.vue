@@ -63,50 +63,52 @@ interface NavItem {
 
 const groups = computed<{ key: string; label?: string; items: NavItem[] }[]>(() => [
   {
-    key: 'lead',
+    key: 'personal',
+    label: '个人空间',
     items: [
       { to: '/overview', label: '总览', icon: 'home' },
       { to: '/space', label: '对话空间', icon: 'chat' },
     ],
   },
   {
-    key: 'libs',
-    label: '存储库',
-    items: app.enabledLibs.map((l) => ({ to: `/browse?lib=${l.id}`, label: l.name, icon: 'drive' })),
+    key: 'content',
+    label: '内容',
+    items: [
+      // 我的文件:每个启用的存储库一个入口(与旧版「存储库」分组等价)
+      ...app.enabledLibs.map((l) => ({ to: `/browse?lib=${l.id}`, label: l.name, icon: 'drive' as const })),
+      { to: '/favorites', label: '我的收藏', icon: 'star' },
+      { to: '/collections', label: '合集', icon: 'film' },
+      { to: '/shares', label: '分享链接', icon: 'link', show: !auth.isViewer },
+      { to: '/trash', label: '回收站', icon: 'trash' },
+      { to: '/media', label: '媒体库', icon: 'film' },
+      { to: '/search', label: '全局搜索', icon: 'search' },
+    ],
   },
   {
-    key: 'media',
-    label: '媒体',
+    key: 'tasks',
+    label: '传输与任务',
+    items: [{ to: '/tasks', label: '传输与任务', icon: 'refresh' }],
+  },
+  {
+    key: 'secure',
+    label: '安全',
     items: [
-      { to: '/media', label: '媒体库', icon: 'film' },
-      { to: '/collections', label: '合集', icon: 'film' },
-      { to: '/music', label: '音乐', icon: 'music' },
+      { to: '/vault', label: '隐私保险箱', icon: 'lock' },
+      { to: '/inbox', label: '上传收集箱', icon: 'upload', show: !auth.isViewer },
     ],
   },
   {
     key: 'storage',
     label: '存储',
-    items: [
-      { to: '/storage', label: '存储空间', icon: 'drive' },
-      { to: '/trash', label: '回收站', icon: 'trash' },
-      { to: '/vault', label: '隐私保险箱', icon: 'lock' },
-    ],
+    items: [{ to: '/storage', label: '存储空间', icon: 'drive' }],
   },
   {
-    key: 'network',
-    label: '设备与网络',
+    key: 'devices',
+    label: '设备与系统',
     items: [
       { to: '/pair', label: '手机连接', icon: 'smartphone' },
       { to: '/remote', label: '远程访问', icon: 'globe' },
       { to: '/devices', label: '设备', icon: 'monitor' },
-    ],
-  },
-  {
-    key: 'admin',
-    label: '分享与管理',
-    items: [
-      { to: '/shares', label: '分享链接', icon: 'link', show: !auth.isViewer },
-      { to: '/inbox', label: '上传收集箱', icon: 'upload', show: !auth.isViewer },
       { to: '/audit', label: '操作日志', icon: 'list', show: auth.isAdmin },
     ],
   },

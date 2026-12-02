@@ -57,6 +57,10 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/collections", accessUser, (*Server).handleCollectionsCreate},
 	{http.MethodPost, "/api/collections/update", accessUser, (*Server).handleCollectionsUpdate},
 	{http.MethodPost, "/api/collections/delete", accessUser, (*Server).handleCollectionsDelete},
+	// 我的收藏(按账号隔离,所有登录角色可管理自己的收藏)
+	{http.MethodGet, "/api/favorites", accessUser, (*Server).handleFavoritesList},
+	{http.MethodPost, "/api/favorites", accessUser, (*Server).handleFavoritesAdd},
+	{http.MethodDelete, "/api/favorites", accessUser, (*Server).handleFavoritesRemove},
 	{http.MethodPost, "/api/collections/entries", accessUser, (*Server).handleCollectionsEntriesAdd},
 	{http.MethodPost, "/api/collections/entries/remove", accessUser, (*Server).handleCollectionsEntriesRemove},
 	{http.MethodGet, "/api/collections/media", accessUser, (*Server).handleCollectionsMedia},

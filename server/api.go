@@ -45,6 +45,7 @@ type Server struct {
 	playback *playbackStore
 	// collections 按账号保存的媒体合集(DataDir/collections.json)。
 	collections *collectionStore
+	favorites   *favoriteStore
 	// backupPrefs 按账号保存相册备份目录与已备份指纹(DataDir/backup_prefs.json)。
 	backupPrefs *backupPrefsStore
 	// vaultRoot 是启动时解析出的保险箱实际目录(含旧版自动接管),空则按配置计算。
@@ -99,6 +100,7 @@ func NewServer(cfg *Config) *Server {
 		organize:       newOrganizeManager(cfg.DataDir),
 		playback:       newPlaybackStore(cfg.DataDir),
 		collections:    newCollectionStore(cfg.DataDir),
+		favorites:      newFavoriteStore(cfg.DataDir),
 		backupPrefs:    newBackupPrefsStore(cfg.DataDir),
 		backup:         newBackupManager(cfg.DataDir),
 		spaceEvents:    newSpaceBroker(),
@@ -331,7 +333,7 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/zip/list": true, "/api/zip/extract/status": true,
 	"/api/app/version": true, "/api/app/apk": true, "/api/wol": true,
 	"/api/hotspot": true, "/api/qr": true, "/api/shares": true,
-	"/api/inbox": true, "/api/tasks": true,
+	"/api/inbox": true, "/api/tasks": true, "/api/favorites": true,
 }
 
 var nonAdminReadPrefixes = []string{
@@ -340,6 +342,7 @@ var nonAdminReadPrefixes = []string{
 }
 
 var nonAdminWritePaths = map[string]bool{
+	"/api/favorites": true,
 	"/api/mkdir": true, "/api/rename": true, "/api/delete": true,
 	"/api/move": true, "/api/copy": true, "/api/hotspot": true,
 	"/api/shares": true, "/api/users/password": true, "/api/alerts/ack": true,
@@ -402,6 +405,10 @@ func (s *Server) authorize(sess *Session, r *http.Request) bool {
 	}
 	// 媒体合集是每个账号自己的数据,任意登录角色(含 viewer)都可以管理自己的合集。
 	if strings.HasPrefix(p, "/api/collections") {
+		return true
+	}
+	// 我的收藏同样是每个账号自己的数据,任意登录角色(含 viewer)都可以增删。
+	if strings.HasPrefix(p, "/api/favorites") {
 		return true
 	}
 	// 管理员专属
