@@ -296,11 +296,18 @@
 | 2026-12-02 | 方案 v2 | 新增 §3.5 文件页交互规范；§3.5.1 改为「勾选框=选中 / 单击=只看详情 / 双击=打开」三分工 |
 | 2026-12-02 | 方案 v3 | 新增 §3.5.3b「⋯」弹出菜单（文件夹 7 项 / 文件 9 项、定位翻转）、§3.5.3c 文件树与面包屑（特殊节点=进入视图、标题同步、隐藏新建/上传）、§3.5.3d 底部多选栏可拖拽并按 `localStorage['lnp-selbar']` 记忆；§8 增第 10 条验收 |
 
-## 附录 C. 已知待决策
+## 附录 C. 已定稿决策（2026-12-02）
 
-| # | 议题 | 现状 |
-|---|---|---|
-| 1 | 「我的收藏」是否真做 | 预览为占位；需服务端 `/api/favorites` + `security.go` 授权 + 单测，建议排在 5 个 PR 之后 |
-| 2 | 快捷键 `Ctrl/Cmd+单击` 是否保留 | 预览保留（等价点勾选框）；如坚持「只用勾选框」可去掉 |
-| 3 | 音乐是否长期留在「媒体」内 | 按定稿已并入媒体 tab；若后续要独立页，恢复路由即可 |
-| 4 | 折叠侧栏状态是否记忆 | 预览未持久化，落地时可写入 `localStorage` |
+| # | 议题 | 决策 | 落地要点 |
+|---|---|---|---|
+| 1 | 「我的收藏」 | **做** | 服务端新增 `server/favorites.go` + `GET/POST/DELETE /api/favorites`（按用户维度存 `linnas-data/favorites.json`，路径走 `Config.Resolve` 校验，写操作在 `security.go` 守卫，附 `favorites_test.go`）；前端新增 `api/modules/favorites.ts`、`/favorites` 路由与页面（复用 `BrowseView` 列表能力），条目「☆」入口加在列表行/网格卡/详情栏/行内菜单四处 |
+| 2 | `Ctrl/Cmd + 单击` 快捷键 | **保留** | 等价于点勾选框（切换单项选中）；`Shift + 单击` 范围选中同样保留 |
+| 3 | 音乐位置 | **长期留在「媒体」内**（tab 切换，不设独立侧栏项） | 路由 `/music` 保留以兼容旧深链，侧栏不再出现「音乐」 |
+| 4 | 折叠侧栏 | **记忆**（`localStorage`） | `stores/ui.ts` 增 `navCollapsed` + `setNavCollapsed/toggleNav`，键名 `linnas_nav_collapsed`；`AppLayout.vue` 折叠类 `.shell--nav-collapsed`（236px → 76px），`SideNav.vue` 折叠态只留图标并挂 `title` 提示 |
+
+## 附录 D. 实施记录
+
+| 时间 | 分支 / PR | 内容 | 状态 |
+|---|---|---|---|
+| 2026-12-02 | `feat/web-ia-v2` | 资料包入库（方案 + 9 版预览 + 截图 + 原型） | ✅ 已提交 |
+| 2026-12-02 | PR1（部分） | 折叠侧栏可记忆：`stores/ui.ts`（`navCollapsed`/`toggleNav`/`linnas_nav_collapsed`）+ `AppLayout.vue`（`.shell--nav-collapsed`、边缘折叠按钮、宽度过渡）+ `SideNav.vue`（`collapsed` 属性、图标态、`title` 提示） | ✅ `vue-tsc` 0 错、`npm run test` 200/200、`npm run build` 通过 |

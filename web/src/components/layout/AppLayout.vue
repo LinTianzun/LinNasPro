@@ -15,6 +15,7 @@ import LnToastHost from '@/components/ui/LnToastHost.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
+import { useUiStore } from '@/stores/ui'
 import { useAudioController } from '@/lib/audioController'
 import { useHotkeys } from '@/lib/hotkeys'
 
@@ -22,6 +23,7 @@ const MOBILE_MAX = 899
 
 const app = useAppStore()
 const auth = useAuthStore()
+const ui = useUiStore()
 const tasks = useTaskStore()
 const router = useRouter()
 // 全局音频控制器:桥接 player store 与 audioEngine(音乐页内嵌卡 + 迷你播放器共用)。
@@ -76,12 +78,15 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="shell">
+  <div class="shell" :class="{ 'shell--nav-collapsed': ui.navCollapsed }">
     <TopBar :show-nav-toggle="isMobile" @toggle-nav="drawerOpen = true" @help="helpOpen = true" />
 
     <div class="shell__body">
       <aside v-if="!isMobile" class="shell__sidebar">
-        <SideNav :space-unread="app.spaceUnread" />
+        <SideNav :space-unread="app.spaceUnread" :collapsed="ui.navCollapsed" />
+        <button class="shell__collapse" type="button" :title="ui.navCollapsed ? '展开侧栏' : '收起侧栏'" @click="ui.toggleNav()">
+          <LnIcon :name="ui.navCollapsed ? 'next' : 'prev'" :size="16" />
+        </button>
       </aside>
 
       <LnDrawer v-model="drawerOpen" side="left" title="导航">
@@ -128,11 +133,33 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 .shell__sidebar {
+  position: relative;
   width: var(--sidebar-w);
   flex: none;
   background: var(--l-surface);
   border-right: var(--stroke) solid var(--l-outline);
+  transition: width var(--dur) var(--ease);
 }
+.shell--nav-collapsed .shell__sidebar { width: 76px; }
+.shell__collapse {
+  position: absolute;
+  right: -12px;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  margin-top: -12px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: 50%;
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  z-index: 3;
+}
+.shell__sidebar:hover .shell__collapse,
+.shell__collapse:focus-visible { display: inline-flex; }
+.shell__collapse:hover { color: var(--l-primary); border-color: var(--l-primary); }
 .shell__main {
   flex: 1;
   min-width: 0;
