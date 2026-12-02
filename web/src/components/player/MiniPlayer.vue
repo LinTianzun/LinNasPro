@@ -147,6 +147,7 @@ function nextTrack() {
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-pill);
+  box-shadow: 0 6px 24px rgb(15 23 42 / 0.35);
   box-shadow: 0 6px 24px color-mix(in srgb, var(--l-ink) 35%, transparent);
   max-width: min(400px, 86vw);
   cursor: grab;

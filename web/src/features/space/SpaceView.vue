@@ -1012,6 +1012,7 @@ onBeforeUnmount(() => {
   border: var(--stroke) solid var(--l-outline);
 }
 .msg--flash .msg__bubble {
+  box-shadow: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(40 91 200 / 0.25);
   box-shadow: 0 0 0 2px var(--l-primary), 0 0 0 6px color-mix(in srgb, var(--l-primary) 25%, transparent);
 }
 .msg__text { white-space: pre-wrap; font-size: var(--fs-md); line-height: 1.55; }
@@ -1029,7 +1030,7 @@ onBeforeUnmount(() => {
   background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 12%, transparent);
 }
-.msg__quote:hover { background: color-mix(in srgb, var(--l-ink) 22%, transparent); }
+.msg__quote:hover { background: rgb(15 23 42 / 0.22); background: color-mix(in srgb, var(--l-ink) 22%, transparent); }
 .msg__quote-who { font-size: var(--fs-xs); font-weight: 600; opacity: 0.85; }
 .msg__quote-text {
   font-size: var(--fs-xs);
@@ -1162,7 +1163,7 @@ onBeforeUnmount(() => {
   background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 18%, transparent);
 }
-.att-act:hover { background: color-mix(in srgb, var(--l-ink) 32%, transparent); }
+.att-act:hover { background: rgb(15 23 42 / 0.32); background: color-mix(in srgb, var(--l-ink) 32%, transparent); }
 
 .composer {
   border-top: var(--stroke) solid var(--l-outline);
@@ -1342,7 +1343,7 @@ onBeforeUnmount(() => {
   color: var(--l-text);
 }
 .sp2__thread:hover { background: var(--l-surface-high); }
-.sp2__thread.on { background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface)); }
+.sp2__thread.on { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface)); }
 .sp2__av {
   flex: none;
   width: 30px;
@@ -1394,7 +1395,7 @@ onBeforeUnmount(() => {
   border: var(--stroke) solid var(--l-outline);
   background: var(--l-surface-high);
 }
-.sp2__search:focus-within { border-color: var(--l-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent); }
+.sp2__search:focus-within { border-color: var(--l-primary); box-shadow: 0 0 0 3px rgb(40 91 200 / 0.14); box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent); }
 .sp2__search-ic { position: absolute; left: 9px; color: var(--l-text-dim); pointer-events: none; }
 .sp2__search-in {
   width: 100%;

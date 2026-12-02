@@ -97,7 +97,7 @@ onMounted(load)
   padding: 9px var(--sp-3); border-radius: var(--radius-sm); cursor: default;
 }
 .fav__row:hover { background: var(--l-surface-high); }
-.fav__row--cur { background: color-mix(in srgb, var(--l-primary) 8%, transparent); }
+.fav__row--cur { background: rgb(40 91 200 / 0.08); background: color-mix(in srgb, var(--l-primary) 8%, transparent); }
 .fav__ic {
   width: 34px; height: 34px; flex: none; display: flex; align-items: center; justify-content: center;
   border-radius: var(--radius-sm); background: var(--l-surface-high); color: var(--l-text-dim);

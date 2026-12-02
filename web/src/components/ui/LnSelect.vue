@@ -148,6 +148,7 @@ watch(open, (v) => {
 .ln-select__btn:focus-visible {
   outline: none;
   border-color: var(--l-primary);
+  box-shadow: 0 0 0 3px rgb(40 91 200 / 0.14);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent);
 }
 .ln-select__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

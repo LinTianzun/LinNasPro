@@ -351,7 +351,7 @@ async function clearAll() {
   background: var(--l-surface);
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
-.dvcard:hover { border-color: color-mix(in srgb, var(--l-primary) 34%, var(--l-outline)); box-shadow: 0 8px 20px rgb(15 23 42 / 8%); }
+.dvcard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 34%, var(--l-outline)); box-shadow: 0 8px 20px rgb(15 23 42 / 8%); }
 .dvcard--off { opacity: 0.7; }
 .dvcard__hd { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .dvcard__ic {
@@ -360,14 +360,14 @@ async function clearAll() {
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 12%, transparent); color: var(--l-text-dim);
 }
-.dvcard__ic--on { background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
+.dvcard__ic--on { background: rgb(40 91 200 / 0.14); background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
 .dvcard__dot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--l-success); border: 2px solid var(--l-surface); }
 .dvcard__titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .dvcard__nm { font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dvcard__os { font-size: 11px; color: var(--l-text-dim); }
 .dvcard__state { flex: none; padding: 2px 8px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 600; background: var(--l-surface-high); color: var(--l-text-dim); }
-.dvcard__state--on { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
-.dvcard__state--bad { background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
+.dvcard__state--on { background: rgb(22 163 74 / 0.16); background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.dvcard__state--bad { background: rgb(220 38 38 / 0.14); background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
 .dvcard__rows { display: flex; flex-direction: column; gap: 6px; margin: 0; }
 .dvcard__rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
 .dvcard__rows dt { font-size: 11px; color: var(--l-text-dim); }

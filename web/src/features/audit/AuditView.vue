@@ -135,9 +135,9 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 12%, transparent); color: var(--l-text-dim);
 }
-.au__stat-ic--pri { background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
-.au__stat-ic--ok { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
-.au__stat-ic--bad { background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
+.au__stat-ic--pri { background: rgb(40 91 200 / 0.14); background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
+.au__stat-ic--ok { background: rgb(22 163 74 / 0.16); background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.au__stat-ic--bad { background: rgb(220 38 38 / 0.14); background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
 .au__stat-tx { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
 .au__stat-tx b { font-size: var(--fs-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
 .au__stat-tx small { font-size: 10.5px; color: var(--l-text-dim); }

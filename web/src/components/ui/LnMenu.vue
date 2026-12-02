@@ -94,7 +94,7 @@ function pick(item: MenuItem) {
 }
 .ln-menu__item:hover { background: var(--l-surface-high); }
 .ln-menu__item--danger { color: var(--l-danger); }
-.ln-menu__item--danger:hover { background: color-mix(in srgb, var(--l-danger) 12%, transparent); }
+.ln-menu__item--danger:hover { background: rgb(220 38 38 / 0.12); background: color-mix(in srgb, var(--l-danger) 12%, transparent); }
 .ln-menu__item--disabled { opacity: 0.45; }
 
 .pop-enter-active, .pop-leave-active { transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }

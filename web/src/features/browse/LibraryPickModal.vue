@@ -190,7 +190,7 @@ const currentSelected = computed(() => isSelected(path.value))
 .lp__list { display: flex; flex-direction: column; gap: 2px; max-height: 46vh; overflow: auto; }
 .lp__row { display: flex; align-items: center; gap: var(--sp-1); border-radius: var(--radius-sm); padding-right: var(--sp-2); }
 .lp__row:hover { background: var(--l-surface-high); }
-.lp__row--on { background: color-mix(in srgb, var(--l-primary) 14%, transparent); }
+.lp__row--on { background: rgb(40 91 200 / 0.14); background: color-mix(in srgb, var(--l-primary) 14%, transparent); }
 .lp__row--off { opacity: 0.55; }
 .lp__check { display: inline-flex; width: 30px; height: 34px; align-items: center; justify-content: center; color: var(--l-text-dim); }
 .lp__check-on { color: var(--l-primary); }

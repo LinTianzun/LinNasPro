@@ -537,6 +537,7 @@ function actTone(index: number): string {
   content: '';
   position: absolute;
   inset: 0;
+  background: radial-gradient(circle at 78% 30%, rgb(40 91 200 / 0.42), transparent 58%);
   background: radial-gradient(circle at 78% 30%, color-mix(in srgb, var(--l-primary) 42%, transparent), transparent 58%);
   pointer-events: none;
 }
@@ -559,6 +560,7 @@ function actTone(index: number): string {
   height: 7px;
   border-radius: 50%;
   background: var(--l-mint);
+  box-shadow: 0 0 0 3px rgb(121 226 182 / 0.28);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-mint) 28%, transparent);
 }
 .ovhero__title {
@@ -658,7 +660,9 @@ function actTone(index: number): string {
   gap: 8px;
   padding: 9px var(--sp-4);
   border-radius: var(--radius-md);
+  border: 1px solid var(--l-outline);
   border: 1px solid color-mix(in srgb, #f59e0b 40%, var(--l-outline));
+  background: var(--l-surface);
   background: color-mix(in srgb, #f59e0b 10%, var(--l-surface));
   color: var(--l-text);
   font-size: var(--fs-caption);
@@ -693,6 +697,7 @@ function actTone(index: number): string {
   height: 7px;
   border-radius: 50%;
   background: var(--l-success);
+  box-shadow: 0 0 0 3px rgb(22 163 74 / 0.22);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-success) 22%, transparent);
 }
 .ovk__lbl {
@@ -893,6 +898,7 @@ function actTone(index: number): string {
   border-radius: var(--radius-pill);
   font-size: 10px;
   color: #b45309;
+  background: rgb(245 158 11 / 0.18);
   background: color-mix(in srgb, #f59e0b 18%, transparent);
 }
 .ovlib__badge--off {

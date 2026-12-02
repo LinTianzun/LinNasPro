@@ -301,7 +301,7 @@ function coverThumb(entries: CollectionEntry[] | null | undefined): string {
 .ccard:hover { border-color: var(--l-primary); transform: translateY(-2px); }
 .ccard__cover { position: relative; aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
 .ccard__cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.ccard__play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,0.9); background: color-mix(in srgb, var(--l-ink) 35%, transparent); opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.ccard__play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,0.9); background: rgb(15 23 42 / 0.35); background: color-mix(in srgb, var(--l-ink) 35%, transparent); opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .ccard:hover .ccard__play { opacity: 1; }
 .ccard__label { padding: var(--sp-2); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ccard__name { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

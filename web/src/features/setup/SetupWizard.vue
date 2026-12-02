@@ -271,7 +271,7 @@ function skip() {
 }
 .setup__steps { display: flex; flex-direction: column; gap: var(--sp-3); }
 .setup__card { padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
-.setup__card--done { border-color: color-mix(in srgb, var(--l-success) 45%, var(--l-outline)); }
+.setup__card--done { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-success) 45%, var(--l-outline)); }
 .setup__card-head { display: flex; gap: var(--sp-3); align-items: flex-start; }
 .setup__num {
   width: 26px;
@@ -285,7 +285,7 @@ function skip() {
   font-size: var(--fs-sm);
   font-weight: 700;
 }
-.setup__num--done { background: color-mix(in srgb, var(--l-success) 20%, transparent); color: var(--l-success); }
+.setup__num--done { background: rgb(22 163 74 / 0.20); background: color-mix(in srgb, var(--l-success) 20%, transparent); color: var(--l-success); }
 .setup__title { font-size: var(--fs-md); font-weight: 650; }
 .setup__desc { font-size: var(--fs-sm); color: var(--l-text-dim); }
 .setup__form { display: flex; flex-direction: column; gap: var(--sp-2); padding-left: 38px; }

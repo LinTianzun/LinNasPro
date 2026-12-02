@@ -147,10 +147,10 @@ async function run(key: string) {
   background: color-mix(in srgb, var(--l-text-dim) 14%, transparent);
   color: var(--l-text-dim);
 }
-.tk__stat-ic--pri { background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
-.tk__stat-ic--ok { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
-.tk__stat-ic--warn { background: color-mix(in srgb, var(--l-amber) 20%, transparent); color: color-mix(in srgb, var(--l-amber) 70%, var(--l-text)); }
-.tk__stat-ic--bad { background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
+.tk__stat-ic--pri { background: rgb(40 91 200 / 0.14); background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
+.tk__stat-ic--ok { background: rgb(22 163 74 / 0.16); background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.tk__stat-ic--warn { background: rgb(242 200 121 / 0.20); background: rgb(242 200 121 / 0.20); background: color-mix(in srgb, var(--l-amber) 20%, transparent); color: var(--l-text); color: var(--l-text); color: color-mix(in srgb, var(--l-amber) 70%, var(--l-text)); }
+.tk__stat-ic--bad { background: rgb(220 38 38 / 0.14); background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
 .tk__stat-tx {
   display: flex;
   flex-direction: row;
@@ -207,9 +207,9 @@ async function run(key: string) {
   background: color-mix(in srgb, var(--l-text-dim) 12%, transparent);
   color: var(--l-text-dim);
 }
-.tk__act-ic--pri { background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
-.tk__act-ic--ok { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
-.tk__act-ic--warn { background: color-mix(in srgb, var(--l-amber) 20%, transparent); color: color-mix(in srgb, var(--l-amber) 70%, var(--l-text)); }
+.tk__act-ic--pri { background: rgb(40 91 200 / 0.14); background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
+.tk__act-ic--ok { background: rgb(22 163 74 / 0.16); background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.tk__act-ic--warn { background: rgb(242 200 121 / 0.20); background: rgb(242 200 121 / 0.20); background: color-mix(in srgb, var(--l-amber) 20%, transparent); color: var(--l-text); color: var(--l-text); color: color-mix(in srgb, var(--l-amber) 70%, var(--l-text)); }
 .tk__act-tx {
   display: flex;
   flex-direction: column;

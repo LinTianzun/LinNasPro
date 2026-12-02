@@ -715,7 +715,7 @@ const sizeOptions = [
 .media__back { display: inline-flex; align-items: center; gap: 2px; color: var(--l-primary); font-size: var(--fs-sm); }
 .media__crumbname { font-size: var(--fs-sm); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.media__error { font-size: var(--fs-sm); color: var(--l-danger); padding: var(--sp-3); background: color-mix(in srgb, var(--l-danger) 10%, transparent); border-radius: var(--radius-md); }
+.media__error { font-size: var(--fs-sm); color: var(--l-danger); padding: var(--sp-3); background: rgb(220 38 38 / 0.10); background: color-mix(in srgb, var(--l-danger) 10%, transparent); border-radius: var(--radius-md); }
 .media__loading { align-self: center; margin: var(--sp-8) 0; }
 
 .media__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3); }
@@ -884,6 +884,7 @@ const sizeOptions = [
 .mcard:hover {
   transform: translateY(-2px);
   border-color: var(--l-outline);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.16);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--l-ink) 16%, transparent);
 }
 .mcard__thumb { aspect-ratio: 16 / 10; }

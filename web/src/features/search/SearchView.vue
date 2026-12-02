@@ -448,6 +448,7 @@ onMounted(() => {
 }
 .src-bar:focus-within {
   border-color: var(--l-primary);
+  box-shadow: 0 0 0 3px rgb(40 91 200 / 0.12);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 12%, transparent);
 }
 .src-bar__ic { flex: none; color: var(--l-text-dim); }
@@ -505,7 +506,7 @@ onMounted(() => {
   color: var(--l-text-dim); font-size: var(--fs-caption); font-weight: 500;
   transition: background 0.14s, border-color 0.14s, color 0.14s;
 }
-.src-chip:hover { color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline)); }
+.src-chip:hover { color: var(--l-primary); border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline)); }
 .src-chip--on { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); }
 
 .search__filters {

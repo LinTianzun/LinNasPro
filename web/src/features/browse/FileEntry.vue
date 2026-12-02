@@ -147,9 +147,9 @@ function allowDrop(e: DragEvent) {
 }
 .fe:hover { background: var(--l-surface-high); transform: translateX(2px); }
 .fe:hover::before { opacity: 0.7; }
-.fe--selected { background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
+.fe--selected { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
 .fe--selected::before { opacity: 1; }
-.fe--active { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--l-primary) 45%, transparent); }
+.fe--active { box-shadow: inset 0 0 0 1px rgb(40 91 200 / 0.45); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--l-primary) 45%, transparent); }
 .fe--cut { opacity: 0.55; }
 
 .fe__check { color: var(--l-text-dim); display: inline-flex; }
@@ -230,10 +230,11 @@ function allowDrop(e: DragEvent) {
 .feg:hover {
   border-color: var(--l-primary);
   transform: translateY(-2px);
+  box-shadow: 0 6px 18px -6px rgb(15 23 42 / 0.40);
   box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--l-ink) 40%, transparent);
 }
-.feg--selected { border-color: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
-.feg--active { border-color: var(--l-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent); }
+.feg--selected { border-color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
+.feg--active { border-color: var(--l-primary); box-shadow: 0 0 0 2px rgb(40 91 200 / 0.22); box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent); }
 .feg--cut { opacity: 0.55; }
 
 .feg__thumb {

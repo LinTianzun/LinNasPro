@@ -199,7 +199,7 @@ const libOptions = computed(() => [
 .tcard { display: flex; flex-direction: column; background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; }
 .tcard__thumb { position: relative; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
 .tcard__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.tcard__ops { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); background: color-mix(in srgb, var(--l-ink) 55%, transparent); opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.tcard__ops { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); background: rgb(15 23 42 / 0.55); background: color-mix(in srgb, var(--l-ink) 55%, transparent); opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .tcard:hover .tcard__ops { opacity: 1; }
 .tcard__op { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--l-surface); color: var(--l-text); }
 .tcard__op:hover { color: var(--l-primary); }

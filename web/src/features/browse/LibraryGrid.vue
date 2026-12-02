@@ -79,10 +79,12 @@ function usedMB(l: LibInfo): number {
 .libcard:hover {
   border-color: --l-outline; /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
+  box-shadow: 0 6px 18px -8px rgb(15 23 42 / 0.28);
   box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--l-ink) 28%, transparent);
 }
 .libcard--on {
   border-color: var(--l-primary);
+  box-shadow: 0 0 0 2px rgb(40 91 200 / 0.22);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent);
 }
 .libcard--off { opacity: 0.68; }

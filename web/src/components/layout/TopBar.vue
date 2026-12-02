@@ -198,7 +198,7 @@ function onSettings() {
   background-color: var(--l-primary); /* fallback: color-mix 不支持时 */
   background-color: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
 }
-.topbar__theme:focus-visible { border-color: var(--l-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent); }
+.topbar__theme:focus-visible { border-color: var(--l-primary); box-shadow: 0 0 0 3px rgb(40 91 200 / 0.14); box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent); }
 
 .topbar__actions {
   display: flex;
@@ -264,7 +264,7 @@ function onSettings() {
 .topbar__pop-item:hover { background: var(--l-surface-high); }
 .topbar__pop-item--active { color: var(--l-primary); }
 .topbar__pop-item--danger { color: var(--l-danger); }
-.topbar__pop-item--danger:hover { background: color-mix(in srgb, var(--l-danger) 12%, transparent); }
+.topbar__pop-item--danger:hover { background: rgb(220 38 38 / 0.12); background: color-mix(in srgb, var(--l-danger) 12%, transparent); }
 
 .topbar__um-head {
   display: flex;
@@ -337,7 +337,7 @@ function onSettings() {
   color: var(--l-text-dim);
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-.topbar__collapse:hover { background: color-mix(in srgb, var(--l-text-dim) 18%, var(--l-surface)); color: var(--l-text); }
+.topbar__collapse:hover { background: var(--l-surface); background: color-mix(in srgb, var(--l-text-dim) 18%, var(--l-surface)); color: var(--l-text); }
 
 .topbar__search {
   flex: 1;
@@ -354,7 +354,7 @@ function onSettings() {
   text-align: left;
   transition: background var(--dur-fast) var(--ease);
 }
-.topbar__search:hover { background: color-mix(in srgb, var(--l-text-dim) 14%, var(--l-surface)); }
+.topbar__search:hover { background: var(--l-surface); background: color-mix(in srgb, var(--l-text-dim) 14%, var(--l-surface)); }
 .topbar__search-ph {
   flex: 1;
   overflow: hidden;

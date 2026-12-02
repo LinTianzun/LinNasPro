@@ -412,7 +412,7 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
   transition: background var(--dur-fast) var(--ease);
 }
 .ibox-item:hover { background: var(--l-surface-high); }
-.ibox-item.on { background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
+.ibox-item.on { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
 .ibox-item.dead { opacity: 0.66; }
 .ibox-item__ic {
   display: grid; place-items: center; flex: none;
@@ -424,8 +424,8 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 .ibox-item__tx b { font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ibox-item__tx small { font-size: 11px; color: var(--l-text-dim); }
 .ibox-item__state { flex: none; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: var(--radius-pill); }
-.ibox-item__state.ok { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
-.ibox-item__state.bad { background: color-mix(in srgb, var(--l-danger) 13%, transparent); color: var(--l-danger); }
+.ibox-item__state.ok { background: rgb(22 163 74 / 0.16); background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.ibox-item__state.bad { background: rgb(220 38 38 / 0.13); background: color-mix(in srgb, var(--l-danger) 13%, transparent); color: var(--l-danger); }
 .ibox-detail {
   display: flex; flex-direction: column; gap: var(--sp-3);
   padding: var(--sp-4);
@@ -484,9 +484,9 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 10%, transparent);
 }
-.ibox-detail__op:hover { background: color-mix(in srgb, var(--l-primary) 18%, transparent); }
-.ibox-detail__op--danger { color: var(--l-danger); background: color-mix(in srgb, var(--l-danger) 10%, transparent); }
-.ibox-detail__op--danger:hover { background: color-mix(in srgb, var(--l-danger) 18%, transparent); }
+.ibox-detail__op:hover { background: rgb(40 91 200 / 0.18); background: color-mix(in srgb, var(--l-primary) 18%, transparent); }
+.ibox-detail__op--danger { color: var(--l-danger); background: rgb(220 38 38 / 0.10); background: color-mix(in srgb, var(--l-danger) 10%, transparent); }
+.ibox-detail__op--danger:hover { background: rgb(220 38 38 / 0.18); background: color-mix(in srgb, var(--l-danger) 18%, transparent); }
 .ibox-detail__empty { margin: 0; padding: var(--sp-4); text-align: center; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .ibox-detail__ft { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; padding-top: var(--sp-2); border-top: var(--stroke) solid var(--l-outline); }
 .ibox-detail__bulk { display: flex; gap: var(--sp-2); flex-wrap: wrap; }

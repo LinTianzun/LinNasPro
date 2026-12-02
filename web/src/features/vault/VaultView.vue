@@ -1015,6 +1015,7 @@ useHotkeys(
 }
 .vl__field:focus-within {
   background: var(--l-surface); border-color: var(--l-primary);
+  box-shadow: 0 0 0 3px rgb(40 91 200 / 0.15);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 15%, transparent);
 }
 .vl__input {
@@ -1026,7 +1027,7 @@ useHotkeys(
   color: var(--l-text-dim); font: inherit; font-size: var(--fs-xs); font-weight: 600;
   padding: 4px 8px; border-radius: var(--radius-sm);
 }
-.vl__eye:hover { color: var(--l-primary); background: color-mix(in srgb, var(--l-surface-high) 70%, var(--l-surface)); }
+.vl__eye:hover { color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-surface-high) 70%, var(--l-surface)); }
 .vl__err { margin: 10px 0 0; text-align: left; font-size: var(--fs-xs); color: var(--l-danger); }
 .vl__submit {
   display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -1034,6 +1035,7 @@ useHotkeys(
   font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--l-on-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, #8b5cf6));
+  box-shadow: 0 8px 20px rgb(40 91 200 / 0.30);
   box-shadow: 0 8px 20px color-mix(in srgb, var(--l-primary) 30%, transparent);
 }
 .vl__submit:hover { filter: brightness(1.06); }
@@ -1180,6 +1182,7 @@ useHotkeys(
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-md);
+  box-shadow: 0 8px 28px rgb(15 23 42 / 0.40);
   box-shadow: 0 8px 28px color-mix(in srgb, var(--l-ink) 40%, transparent);
 }
 .vault__menu-item {
@@ -1282,7 +1285,7 @@ useHotkeys(
 
 /* 系列行：类型列与选中/双击语义 */
 .vrow { cursor: pointer; }
-.vrow--on { background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface)); }
+.vrow--on { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface)); }
 .vrow__dir {
   flex: 0 0 auto;
   max-width: 140px;

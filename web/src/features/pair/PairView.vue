@@ -240,6 +240,7 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
   padding: var(--sp-3);
   border-radius: var(--radius-lg);
   background: #fff;
+  box-shadow: 0 10px 30px rgb(15 23 42 / 0.22);
   box-shadow: 0 10px 30px color-mix(in srgb, var(--l-ink) 22%, transparent);
 }
 .pair__qr img { width: 200px; height: 200px; display: block; border-radius: var(--radius-sm); }
