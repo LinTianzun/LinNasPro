@@ -76,10 +76,15 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        // 画中画里再从列表点开新视频时 singleTop 会新建实例;先把仍在 PiP 的旧实例收掉,
+        // 否则旧小窗会一直悬着(两个播放器一起出声)。
+        current?.get()?.let { old -> if (old !== this) runCatching { old.finishAndRemoveTask() } }
+
         // C1b 阶段5b:整页由 Compose 渲染(PlayerRoot),控制器负责创建 PlayerView、
         // 装好 setContent 并持有全部播放状态;activity_player.xml 已删除。
         controller = PlayerController(this)
         if (controller.bind(savedInstanceState)) {
+            current = java.lang.ref.WeakReference(this)
             onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     controller.handleBack()
@@ -111,6 +116,7 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
     }
 
     override fun onDestroy() {
+        if (current?.get() === this) current = null
         if (::controller.isInitialized) controller.onDestroy()
         super.onDestroy()
     }
@@ -132,6 +138,10 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
     }
 
     companion object {
+        /** 进程内最近一个存活实例:新建播放页时把旧的(可能正处在画中画)收掉,避免两个播放器/两个小窗。 */
+        @Volatile
+        private var current: java.lang.ref.WeakReference<PlayerActivity>? = null
+
         const val EXTRA_URL = PlayerController.EXTRA_URL
         const val EXTRA_TITLE = PlayerController.EXTRA_TITLE
         const val EXTRA_START = PlayerController.EXTRA_START
