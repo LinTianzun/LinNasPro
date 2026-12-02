@@ -347,6 +347,20 @@ const overviewUsedPct = computed(() => {
   return Math.min(100, Math.round((overviewStats.value.used / t) * 100))
 })
 
+/** 页头副标题:各库「已用 / 总量」+ 合计 + 可用 + 索引文件数(全部来自 /api/storage 概览)。 */
+const headSub = computed(() => {
+  const libs = libOverview.value?.libs ?? []
+  const st0 = overviewStats.value
+  const tb = (mb: number) => (mb / 1024 / 1024).toFixed(2)
+  // overviewStats 里是字节,单独换算成 TB
+  const tbBytes = (b: number) => (b / 1024 ** 4).toFixed(2)
+  const libTxt = libs
+    .map((l) => `${l.name} ${tb(Math.max(0, l.totalMB - l.freeMB))} / ${tb(l.totalMB)} TB`)
+    .join(' · ')
+  const tail = `共 ${tbBytes(st0.total)} TB，可用 ${tbBytes(st0.free)} TB · 索引 ${(libOverview.value?.index?.fileCount ?? 0).toLocaleString()} 个文件`
+  return libTxt ? `${libTxt}　·　${tail}` : tail
+})
+
 // ---- 概览:磁盘健康摘要(最多两行) ----
 const healthSummary = ref<st.DiskHealthResp | null>(null)
 
@@ -1460,10 +1474,36 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="stv">
-    <!-- tabs + 所有控件 + 刷新/导出 全部在同一行 -->
+    <!-- 页头(对齐原型 v9 存储空间) -->
+    <div class="stv__head">
+      <div class="stv__hd-main">
+        <div class="stv__crumb">
+          <b>存储</b>
+          <LnIcon name="chevron-right" :size="12" />
+          <b>存储空间</b>
+        </div>
+        <h1 class="stv__h1">存储空间</h1>
+        <p class="stv__sub">{{ headSub }}</p>
+      </div>
+      <div class="stv__hd-acts">
+        <LnBtn variant="ghost" size="sm" icon="refresh" :loading="refreshing" @click="refreshCurrent">重新统计</LnBtn>
+        <LnBtn variant="ghost" size="sm" icon="shield" @click="switchTab('磁盘健康')">磁盘健康</LnBtn>
+        <LnBtn v-if="canExport" variant="ghost" size="sm" icon="download" @click="exportCsv">导出 CSV</LnBtn>
+      </div>
+    </div>
+
     <div class="stv__tabs">
       <div class="stv__tabs-left">
-        <LnChip v-for="t in TABS" :key="t" :active="tab === t" clickable @click="switchTab(t)">{{ t }}</LnChip>
+        <button
+          v-for="t in TABS"
+          :key="t"
+          type="button"
+          class="stv__chip"
+          :class="{ on: tab === t }"
+          @click="switchTab(t)"
+        >
+          {{ t }}
+        </button>
         <LnSelect
           v-if="showLibFilter"
           v-model="libFilter"
@@ -1481,10 +1521,6 @@ onBeforeUnmount(() => {
             <LnChip :active="trendMetric === 'files'" clickable @click="setTrendMetric('files')">文件数</LnChip>
           </div>
         </template>
-      </div>
-      <div class="stv__tabs-right">
-        <LnBtn variant="ghost" size="sm" icon="refresh" :loading="refreshing" aria-label="刷新当前数据" @click="refreshCurrent" />
-        <LnBtn v-if="canExport" variant="ghost" size="sm" icon="download" @click="exportCsv">导出 CSV</LnBtn>
       </div>
     </div>
 
@@ -2987,4 +3023,25 @@ onBeforeUnmount(() => {
   .stv__patrolrow { grid-template-columns: 1fr; }
   .stv__patrolrow .stv__ops { justify-content: flex-end; }
 }
+
+/* ---------- 页头 + chip 标签(对齐 v9 存储空间) ---------- */
+.stv__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--sp-3); }
+.stv__crumb { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--l-text-dim); margin-bottom: 6px; }
+.stv__crumb b { font-weight: 600; }
+.stv__h1 { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
+.stv__sub { margin-top: 4px; font-size: var(--fs-sm); color: var(--l-text-dim); }
+.stv__hd-acts { display: flex; gap: var(--sp-2); flex: none; flex-wrap: wrap; }
+.stv__tabs { margin-bottom: var(--sp-3); }
+.stv__chip {
+  height: calc(var(--touch-target) - 8px);
+  padding: 0 12px;
+  border-radius: var(--radius-pill, 999px);
+  border: var(--stroke) solid var(--l-outline);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+  background: var(--l-surface);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.stv__chip:hover { color: var(--l-text); border-color: var(--l-text-dim); }
+.stv__chip.on { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); font-weight: 600; }
 </style>
