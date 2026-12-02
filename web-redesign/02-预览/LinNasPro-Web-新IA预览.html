@@ -1,0 +1,1930 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LinNasPro · Web 管理端预览（对齐原型 v4 · 数据取自真实项目）</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --card: var(--l-surface, #fff);
+    --bg: var(--l-ink, #e9edf5);
+    --page-bg: color-mix(in srgb, var(--l-surface, #fff) 58%, var(--l-ink, #e9edf5));
+    --border: var(--l-outline, #e8ecf4);
+    --text: var(--l-text, #0f172a);
+    --muted: var(--l-text-dim, #64748b);
+    --primary: var(--l-primary, #4f6ef7);
+    --primary-soft: color-mix(in srgb, var(--l-primary, #4f6ef7) 10%, var(--l-surface, #fff));
+    --soft: color-mix(in srgb, var(--l-surface, #fff) 94%, var(--l-text, #0f172a) 4%);
+    --soft2: color-mix(in srgb, var(--l-surface, #fff) 86%, var(--l-ink, #e9edf5));
+    --track: color-mix(in srgb, var(--l-surface, #fff) 88%, var(--l-ink, #e9edf5));
+    --radius: 14px;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px rgba(16, 24, 40, .05);
+    --shadow-lg: 0 10px 34px rgba(16, 24, 40, .12);
+    --c-img: #4f6ef7; --c-vid: #8b5cf6; --c-doc: #22c55e; --c-aud: #ec4899; --c-arc: #f59e0b; --c-oth: #64748b;
+    /* 兼容别名：页面内联样式仍在用的旧 token */
+    --fs-2xl: 24px; --fs-xl: 20px; --fs-lg: 17px; --fs-md: 15px; --fs-sm: 13px; --fs-caption: 12px; --fs-xs: 11px;
+    --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
+    --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px; --radius-xl: 20px; --radius-pill: 999px;
+    --dur-fast: 150ms; --dur: 200ms; --dur-slow: 250ms; --ease: cubic-bezier(.2,.6,.3,1);
+  }
+  html { height: 100%; }
+  body {
+    margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 13px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; text-decoration: none; }
+  button { font-family: inherit; }
+  svg.i { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; flex-shrink: 0; }
+  svg.i-sm { width: 15px; height: 15px; }
+  svg.i-lg { width: 22px; height: 22px; }
+  svg.i-xl { width: 28px; height: 28px; }
+
+  /* ============ 外壳 ============ */
+  .app { display: flex; height: 100vh; overflow: hidden; }
+  .side {
+    width: 236px; flex-shrink: 0; background: var(--card); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 16px 18px 12px; font-weight: 700; font-size: 15px; }
+  .brand__logo {
+    width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #4f6ef7, #8b5cf6); color: var(--card); font-size: 14px; flex-shrink: 0; font-weight: 700;
+  }
+  .brand__name { font-size: 15px; font-weight: 700; letter-spacing: -.2px; }
+  .brand__sub { font-size: 11px; color: var(--muted); font-weight: 400; font-family: ui-monospace, monospace; }
+  .nav { flex: 1; overflow-y: auto; padding: 4px 10px 10px; }
+  .nav__grp {
+    font-size: 11px; font-weight: 600; color: #94a3b8; letter-spacing: .5px;
+    padding: 12px 10px 5px; text-transform: uppercase;
+  }
+  .nav__item {
+    width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 1px;
+    border: none; background: none; border-radius: 9px; font-size: 13.5px; color: #475569;
+    cursor: pointer; text-align: left; transition: .15s; white-space: nowrap;
+  }
+  .nav__item:hover { background: var(--soft2); color: var(--text); }
+  .nav__item.on { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+  .nav__badge {
+    margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    background: #ef4444; color: var(--card); font-size: 10.5px; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .nav__count { margin-left: auto; font-size: 11px; color: #94a3b8; }
+  .side__foot { padding: 12px 16px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted); }
+  .side__meta { display: flex; justify-content: space-between; align-items: center; }
+  .side__bar { height: 6px; border-radius: 3px; background: var(--track); margin: 8px 0 6px; overflow: hidden; }
+  .side__bar i { display: block; height: 100%; border-radius: 3px; background: var(--primary); }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; background: var(--page-bg); }
+  .top {
+    height: 56px; flex-shrink: 0; background: var(--card); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px; padding: 0 18px; position: relative; z-index: 50;
+  }
+  .search {
+    flex: 1; max-width: 440px; height: 34px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--soft); padding: 0 12px 0 34px; font-size: 13px; color: #94a3b8;
+    display: flex; align-items: center; cursor: pointer; position: relative; outline: none; text-align: left;
+  }
+  .search svg { position: absolute; left: 11px; top: 9px; width: 16px; height: 16px; stroke: #94a3b8; fill: none; stroke-width: 2; }
+  .search kbd { position: absolute; right: 10px; top: 6px; font-size: 11px; color: #94a3b8; border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; background: var(--card); font-family: inherit; }
+  .top__spacer { flex: 1; }
+  .seg { display: flex; background: var(--soft2); border-radius: 9px; padding: 3px; }
+  .seg button {
+    border: none; background: none; padding: 4px 10px; border-radius: 7px; font-size: 12px;
+    color: #64748b; cursor: pointer; font-weight: 500; transition: .15s;
+  }
+  .seg button.on { background: var(--card); color: var(--primary); box-shadow: 0 1px 2px rgba(0, 0, 0, .08); font-weight: 600; }
+  .icon-btn {
+    width: 32px; height: 32px; border-radius: 9px; border: none; background: var(--soft2); color: #475569;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; position: relative; transition: .15s;
+  }
+  .icon-btn:hover { background: var(--soft2); }
+  .avatar {
+    width: 32px; height: 32px; border-radius: 50%; border: none; cursor: pointer;
+    background: linear-gradient(135deg, #4f6ef7, #8b5cf6); color: var(--card); font-size: 12px; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  select.seg { appearance: none; border: none; height: 32px; font-size: 12px; color: #475569; padding: 0 8px; cursor: pointer; }
+
+  /* ============ 页面骨架 ============ */
+  .page { flex: 1; overflow-y: auto; padding: 20px 24px 40px; }
+  .page__in { max-width: 1240px; margin: 0 auto; }
+  .crumb { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #94a3b8; margin-bottom: 8px; }
+  .crumb b { color: #64748b; font-weight: 500; }
+  .h1 { font-size: 23px; font-weight: 700; margin: 0 0 4px; letter-spacing: -.3px; }
+  .h2 { font-size: 16px; font-weight: 700; margin: 0; }
+  .h3 { font-size: 14px; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 7px; color: var(--text); }
+  .sub { font-size: 13px; color: var(--muted); margin: 0; }
+  .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+  .head__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ver-chips { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .ver {
+    display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 7px;
+    background: var(--card); border: 1px solid var(--border); font-size: 11.5px; color: #475569;
+  }
+  .ver b { color: var(--text); font-weight: 600; font-family: ui-monospace, monospace; }
+  .ver i.dot { width: 6px; height: 6px; border-radius: 50%; background: #22c55e; }
+
+  /* ============ 卡片 / 栅格 ============ */
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; }
+  .card--flat { box-shadow: none; }
+  .card__hd { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--soft2); }
+  .card__hd .h3 { flex: 1; }
+  .grid { display: grid; gap: 14px; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stack { display: flex; flex-direction: column; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .wrap { flex-wrap: wrap; }
+  .ml { margin-left: auto; }
+  .muted { color: var(--muted); }
+  .tnum { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  /* ============ 按钮 / 徽章 ============ */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 9px;
+    border: 1px solid var(--border); background: var(--card); color: #334155; font-size: 13px; font-weight: 500;
+    cursor: pointer; transition: .15s;
+  }
+  .btn:hover { border-color: #cbd5e1; background: var(--soft); }
+  .btn--pri { background: var(--primary); border-color: var(--primary); color: var(--card); }
+  .btn--pri:hover { background: #3f5de6; border-color: #3f5de6; }
+  .btn--danger { color: #dc2626; border-color: #fecaca; }
+  .btn--danger:hover { background: #fef2f2; }
+  .btn--ghost { border-color: transparent; background: none; color: #64748b; }
+  .btn--ghost:hover { background: var(--soft2); }
+  .btn--sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--card); color: #475569; font-size: 12px; cursor: pointer; transition: .15s;
+  }
+  .chip:hover { border-color: var(--primary); color: var(--primary); }
+  .tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+  .tag--ok { background: #ecfdf5; color: #059669; }
+  .tag--warn { background: #fffbeb; color: #d97706; }
+  .tag--bad { background: #fef2f2; color: #dc2626; }
+  .tag--dim { background: var(--soft2); color: #64748b; }
+  .tag--pri { background: var(--primary-soft); color: var(--primary); }
+
+  /* ============ Tabs / 进度 / 键值 ============ */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; overflow-x: auto; }
+  .tabs button {
+    border: none; background: none; padding: 9px 14px; font-size: 13px; color: #64748b; cursor: pointer;
+    font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; transition: .15s;
+  }
+  .tabs button:hover { color: var(--text); }
+  .tabs button.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+  .progress { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+  .progress i, .progress span { display: block; height: 100%; border-radius: 3px; background: var(--primary); }
+  .progress--thin { height: 3px; }
+  .bar-row { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+  .kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--soft); font-size: 13px; }
+  .kv:last-child { border-bottom: none; }
+  .kv span { color: var(--muted); }
+  .kv b { font-weight: 600; text-align: right; }
+  .divider { height: 1px; background: var(--soft2); margin: 12px 0; }
+  .ico-box {
+    width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--primary-soft); color: var(--primary);
+  }
+  .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 52px 20px; text-align: center; color: var(--muted); }
+  .empty svg { width: 40px; height: 40px; opacity: .35; margin-bottom: 12px; }
+  .empty b { color: var(--text); font-size: 14px; margin-bottom: 6px; }
+  .skeleton { height: 12px; border-radius: 6px; background: var(--track); }
+
+  /* ============ 表格 ============ */
+  .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tbl th {
+    text-align: left; font-size: 11px; font-weight: 600; color: #94a3b8; text-transform: uppercase;
+    letter-spacing: .4px; padding: 0 10px 9px; border-bottom: 1px solid var(--soft2); white-space: nowrap;
+  }
+  .tbl td { padding: 10px; border-bottom: 1px solid var(--soft); vertical-align: middle; }
+  .tbl tr:last-child td { border-bottom: none; }
+  .tbl tbody tr:hover { background: var(--soft); }
+  .tbl .num { text-align: right; font-variant-numeric: tabular-nums; color: #475569; }
+
+  /* ============ 文件类型图标 ============ */
+  .ftype {
+    width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center; color: var(--card);
+  }
+  .ftype--video { background: linear-gradient(135deg, #8b5cf6, #6d5bd0); }
+  .ftype--image { background: linear-gradient(135deg, #4f6ef7, #3f5de6); }
+  .ftype--audio { background: linear-gradient(135deg, #ec4899, #db2777); }
+  .ftype--doc { background: linear-gradient(135deg, #22c55e, #16a34a); }
+  .ftype--archive { background: linear-gradient(135deg, #f59e0b, #d97706); }
+  .ftype--dir { background: linear-gradient(135deg, #64748b, #475569); }
+
+  /* ============ 媒体 ============ */
+  .media-rows { display: flex; flex-direction: column; gap: 18px; }
+  .mrow__hd { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .mrow__strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); gap: 12px; }
+  .poster { border-radius: 12px; overflow: hidden; background: var(--card); border: 1px solid var(--border); cursor: pointer; transition: .16s; }
+  .poster:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(16, 24, 40, .12); }
+  .poster__img { height: 96px; position: relative; }
+  .poster__meta { padding: 9px 11px 11px; }
+  .poster__meta b { display: block; font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .poster__meta span { font-size: 10.5px; color: var(--muted); }
+  .poster__badge {
+    position: absolute; top: 7px; left: 7px; padding: 2px 6px; border-radius: 5px;
+    background: rgba(15, 23, 42, .72); color: var(--card); font-size: 9.5px; font-weight: 700; letter-spacing: .3px;
+  }
+  .poster__prog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .35); }
+  .poster__prog i { display: block; height: 100%; background: var(--primary); }
+
+  /* ============ 图表 ============ */
+  .donut {
+    width: 132px; height: 132px; border-radius: 50%; flex-shrink: 0; position: relative;
+    background: conic-gradient(var(--c1) 0 46%, var(--c2) 46% 78%, var(--c3) 78% 93%, var(--c4) 93% 100%);
+  }
+  .donut::after { content: ""; position: absolute; inset: 17px; border-radius: 50%; background: var(--card); }
+  .donut__txt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 1; text-align: center; }
+  .legend { display: flex; flex-direction: column; gap: 9px; font-size: 12px; min-width: 150px; }
+  .legend .row { gap: 8px; }
+  .legend i { width: 8px; height: 8px; border-radius: 3px; flex-shrink: 0; }
+  .legend b { font-weight: 600; }
+  .trend { display: flex; align-items: flex-end; gap: 8px; height: 130px; padding-top: 8px; }
+  .trend__col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; }
+  .trend__bar { width: 100%; max-width: 34px; border-radius: 6px 6px 3px 3px; background: linear-gradient(180deg, #7c93ff, #4f6ef7); }
+  .trend__lbl { font-size: 10.5px; color: #94a3b8; }
+
+  /* ============ 保险箱 ============ */
+  .lock { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 48px 24px; text-align: center; }
+  .lock__icon {
+    width: 62px; height: 62px; border-radius: 18px; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #4f6ef7, #8b5cf6); color: var(--card); box-shadow: 0 8px 22px rgba(79, 110, 247, .3);
+  }
+  .pwd { display: flex; gap: 8px; width: 100%; max-width: 320px; }
+  .pwd input {
+    flex: 1; height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--soft);
+    padding: 0 13px; font-size: 13px; outline: none; font-family: inherit;
+  }
+  .pwd input:focus { border-color: var(--primary); background: var(--card); }
+
+  /* ============ 对话空间 ============ */
+  .chat { display: flex; height: calc(100vh - 168px); min-height: 460px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--card); box-shadow: var(--shadow); }
+  .chat__list { width: 250px; border-right: 1px solid var(--border); overflow-y: auto; padding: 10px; flex-shrink: 0; }
+  .chat__item { padding: 10px 12px; border-radius: 10px; cursor: pointer; margin-bottom: 3px; }
+  .chat__item:hover { background: var(--soft); }
+  .chat__item.on { background: var(--primary-soft); }
+  .chat__item b { display: block; font-size: 13px; font-weight: 600; color: var(--text); }
+  .chat__item span { font-size: 11.5px; color: var(--muted); }
+  .chat__main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .chat__hd { display: flex; align-items: center; gap: 10px; padding: 13px 18px; border-bottom: 1px solid var(--border); }
+  .chat__body { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; background: var(--soft); }
+  .msg { display: flex; gap: 10px; max-width: 74%; }
+  .msg__body { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 13px; font-size: 13px; line-height: 1.6; }
+  .msg--me { margin-left: auto; flex-direction: row-reverse; }
+  .msg--me .msg__body { background: var(--primary); border-color: var(--primary); color: var(--card); }
+  .msg__meta { font-size: 10.5px; color: #94a3b8; margin-top: 5px; }
+  .chat__in { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); background: var(--card); }
+  .chat__in input { flex: 1; height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--soft); padding: 0 14px; font-size: 13px; outline: none; font-family: inherit; }
+  .chat__in input:focus { border-color: var(--primary); background: var(--card); }
+
+  /* ============ 弹层 ============ */
+  .overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); backdrop-filter: blur(2px); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .overlay[hidden] { display: none; }
+  .modal { background: var(--card); border-radius: 16px; box-shadow: var(--shadow-lg); width: min(880px, 100%); max-height: 86vh; display: flex; flex-direction: column; overflow: hidden; }
+  .modal__hd { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--border); font-size: 15px; font-weight: 700; }
+  .modal__body { display: flex; min-height: 0; flex: 1; }
+  .modal__nav { width: 168px; flex-shrink: 0; border-right: 1px solid var(--border); padding: 10px; overflow-y: auto; background: var(--soft); }
+  .modal__nav button {
+    width: 100%; text-align: left; border: none; background: none; padding: 9px 12px; border-radius: 9px;
+    font-size: 13px; color: #475569; cursor: pointer; margin-bottom: 2px;
+  }
+  .modal__nav button:hover { background: var(--card); }
+  .modal__nav button.on { background: var(--card); color: var(--primary); font-weight: 600; box-shadow: var(--shadow); }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 402px; background: var(--card); z-index: 210;
+    box-shadow: -12px 0 40px rgba(16, 24, 40, .14); display: flex; flex-direction: column;
+  }
+  .drawer[hidden] { display: none; }
+  .drawer__hd { display: flex; align-items: center; gap: 8px; padding: 16px 18px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 700; }
+  .drawer__body { flex: 1; overflow-y: auto; padding: 6px 18px 18px; }
+  .task { padding: 13px 0; border-bottom: 1px solid var(--soft); }
+  .task:last-child { border-bottom: none; }
+  .toast {
+    position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(10px);
+    background: #0f172a; color: var(--card); font-size: 13px; padding: 10px 16px; border-radius: 10px;
+    z-index: 400; opacity: 0; pointer-events: none; transition: .2s; box-shadow: var(--shadow-lg); max-width: 80vw;
+  }
+  .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .fab-tasks {
+    position: fixed; right: 26px; bottom: 26px; width: 52px; height: 52px; border-radius: 16px; border: none;
+    background: linear-gradient(135deg, #4f6ef7, #8b5cf6); color: var(--card); cursor: pointer; z-index: 150;
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 26px rgba(79, 110, 247, .38);
+  }
+  .fab-tasks:hover { transform: translateY(-2px); }
+  .fab-tasks b {
+    position: absolute; top: -5px; right: -5px; min-width: 19px; height: 19px; border-radius: 10px;
+    background: #ef4444; color: var(--card); font-size: 10.5px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--card);
+  }
+
+  /* ============ KPI / 提醒条 ============ */
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .stat__lbl { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .stat__val { font-size: 21px; font-weight: 700; display: flex; align-items: baseline; gap: 6px; letter-spacing: -.3px; }
+  .stat__meta { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .up { color: #059669; font-weight: 600; }
+  .down { color: #dc2626; font-weight: 600; }
+  .banner {
+    display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-radius: 12px;
+    background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 12.5px; margin-bottom: 14px;
+  }
+  .banner b { font-weight: 600; }
+  .banner .ico-box { background: rgba(255, 255, 255, .75); color: #b45309; }
+
+  /* ============ 响应式 ============ */
+  @media (max-width: 1180px) { .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 1000px) { .g2 { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) {
+    .side { width: 68px; }
+    .brand__txt, .nav__grp, .side__foot { display: none; }
+    .nav__item { justify-content: center; padding: 10px 0; }
+    .nav__item span, .nav__badge, .nav__count { display: none; }
+    .g3, .g4 { grid-template-columns: 1fr; }
+    .page { padding: 16px; }
+  }
+
+  .nav__item--sub { padding-left: 30px; font-size: 12.5px; }
+  .nav__item--sub > .i { width: 14px; height: 14px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/><path d="M9.5 21v-6h5v6"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12Z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2.5h8.5A1.5 1.5 0 0 1 21 10v8.5A1.5 1.5 0 0 1 19.5 20h-15A1.5 1.5 0 0 1 3 18.5Z"/></symbol>
+  <symbol id="i-media" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m10 9 5 3-5 3Z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.2 1 5.9L12 17l-5.2 2.8 1-5.9-4.3-4.2 5.9-.8Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4M8.2 13.2l7.6 4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V5h5v2M6.5 7l.8 12.2A1.8 1.8 0 0 0 9.1 21h5.8a1.8 1.8 0 0 0 1.8-1.8L17.5 7"/><path d="M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="10.5" rx="2.5"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></symbol>
+  <symbol id="i-storage" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="6" rx="2"/><rect x="3" y="13.5" width="18" height="6" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 5.5h2"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.3 3.6 8.5S14.4 18.6 12 20.5c-2.4-2-3.6-5.3-3.6-8.5S9.6 5.9 12 3.5Z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 0 4 21.5Z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5A1.5 1.5 0 0 1 20 21.5Z"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13.5 5.5 5h13L21 13.5V19a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19Z"/><path d="M3 13.5h5l1.5 3h5l1.5-3h5"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 3.5h9l4 4V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z"/><path d="M14.5 3.7V8h4M8.5 12h7M8.5 16h4.5"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><circle cx="7" cy="17.5" r="2.6"/><circle cx="18" cy="15.5" r="2.6"/><path d="M9.6 17.5V7l11-2v10.5"/></symbol>
+  <symbol id="i-collection" viewBox="0 0 24 24"><rect x="3" y="6" width="6" height="6" rx="1.5"/><rect x="12" y="6" width="6" height="6" rx="1.5"/><rect x="3" y="15" width="6" height="6" rx="1.5"/><rect x="12" y="15" width="6" height="6" rx="1.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5m0 0-5.5 5.5M12 5l5.5 5.5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14m0 0 5.5-5.5M12 19l-5.5-5.5"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 10a6 6 0 1 1 12 0c0 4.2 1.5 5.5 1.5 5.5h-15S6 14.2 6 10Z"/><path d="M10.2 19a2 2 0 0 0 3.6 0"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.2a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4Z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-right-sm" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5 19 12 8 18.5Z"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4.5 18 5-5 3.5 3.5 3-2.5 3.5 4"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 11 6-3.5v9L15 13Z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.5h8l4.5 4.5V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z"/><path d="M13.5 3.7V8h4.3"/></symbol>
+  <symbol id="i-zip" viewBox="0 0 24 24"><path d="M6 3.5h8l4.5 4.5V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z"/><path d="M13.5 3.7V8h4.3M10 11h2M10 14h2M10 17h2"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6.6M17.5 20a5.6 5.6 0 0 0-1.6-3.9"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1 .6-8 5.5 5.5 0 0 1 10.5 1.6A3.4 3.4 0 0 1 17.6 18Z"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.2 2.8 7.6 7 9 4.2-1.4 7-4.8 7-9V6Z"/><path d="m9 12 2 2 4-4"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="brand__logo">L</div>
+      <div class="brand__txt">
+        <div class="brand__name">LinNasPro</div>
+        <div class="brand__sub" id="brand-sub">192.168.1.5:52780</div>
+      </div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side__foot">
+      <div class="side__meta"><span>H 盘 · I 盘</span><span id="side-pct" class="tnum">58%</span></div>
+      <div class="side__bar"><i id="side-bar" style="width:58%"></i></div>
+      <div class="side__meta"><span id="side-used" class="tnum">3.5 TB 已用</span><span id="side-free" class="tnum">可用 2.5 TB</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <button class="icon-btn" id="nav-toggle" title="菜单" style="display:none"><svg class="i"><use href="#i-home"/></svg></button>
+      <div class="search" id="search-btn">
+        <svg class="i i-sm"><use href="#i-search"/></svg>
+        <span>搜索文件、照片、消息…（支持正文索引）</span>
+        <kbd>⌘K</kbd>
+      </div>
+      <div class="top__spacer"></div>
+      <div class="seg" id="role-seg">
+        <button data-role="admin" class="on">管理员</button>
+        <button data-role="user">普通用户</button>
+        <button data-role="viewer">只读用户</button>
+      </div>
+      <div class="seg" id="size-seg" title="界面尺寸（对应设置里的「大小」）">
+        <button data-size="compact">小</button>
+        <button data-size="" class="on">标准</button>
+        <button data-size="large">大</button>
+      </div>
+      <select id="theme-sel" class="chip" title="主题（10 套，与 Android 同源）" style="height:30px"></select>
+      <button class="icon-btn" id="bell" title="通知">
+        <svg class="i i-lg"><use href="#i-bell"/></svg><span class="dot"></span>
+      </button>
+      <button class="icon-btn" id="gear" title="设置"><svg class="i i-lg"><use href="#i-gear"/></svg></button>
+      <button class="avatar" id="avatar" title="账号">林</button>
+    </header>
+    <div class="page" id="page"><div class="page__in" id="view"></div></div>
+  </div>
+</div>
+
+<button class="fab-tasks" id="fab" title="任务中心">
+  <svg class="i i-lg"><use href="#i-up"/></svg><b id="fab-badge">3</b>
+</button>
+
+<div class="overlay" id="ov" hidden><div class="modal" id="modal"></div></div>
+
+<aside class="drawer" id="drawer" hidden>
+  <div class="drawer__hd">
+    <div>
+      <div class="h2">任务中心</div>
+      <div class="muted" style="font-size:var(--fs-caption)">上传 / 下载 / 备份 / 本地任务 · 服务端统一真源</div>
+    </div>
+    <button class="icon-btn ml" id="drawer-x"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div style="padding:0 16px"><div class="tabs" id="task-tabs"></div></div>
+  <div class="drawer__body" id="drawer-body"></div>
+</aside>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =====================================================================
+   数据层：字段名与语义对齐真实服务端（/api/overview、/api/storage/breakdown、
+   /api/files、/api/shares、/api/audit、/api/backup/devices 等）
+   ===================================================================== */
+const THEMES = [
+  {k:"blue", w:null, n:"墨蓝", dark:true, c:{ink:"#0B0D11",surface:"#14181F",surfaceHigh:"#1C222C",outline:"#2A323E",text:"#E9EDF5",textDim:"#98A2B3",primary:"#6EA8FE",onPrimary:"#071021",danger:"#FF7A7A",success:"#79E2B6"}},
+  {k:"green", w:"green", n:"墨绿", dark:true, c:{ink:"#06100C",surface:"#0E1A15",surfaceHigh:"#15241D",outline:"#23352B",text:"#E6F2EB",textDim:"#8FA79A",primary:"#59D3A6",onPrimary:"#04140D",danger:"#FF7A7A",success:"#79E2B6"}},
+  {k:"amber", w:"amber", n:"琥珀", dark:true, c:{ink:"#100D08",surface:"#1A150E",surfaceHigh:"#241D13",outline:"#3A2F22",text:"#F4EDE1",textDim:"#B3A491",primary:"#E7B368",onPrimary:"#1A1206",danger:"#FF7A7A",success:"#79E2B6"}},
+  {k:"mono", w:"celadon", n:"青瓷", dark:false, c:{ink:"#E8F1ED",surface:"#FFFFFF",surfaceHigh:"#D9E8E1",outline:"#C6D9D1",text:"#0E1A16",textDim:"#4C615A",primary:"#2E7D6B",onPrimary:"#FFFFFF",danger:"#C62828",success:"#1B7D5A"}},
+  {k:"light", w:"cloud", n:"云白", dark:false, c:{ink:"#E9EDF5",surface:"#FFFFFF",surfaceHigh:"#F1F5F9",outline:"#E8ECF4",text:"#0F172A",textDim:"#64748B",primary:"#4F6EF7",onPrimary:"#FFFFFF",danger:"#DC2626",success:"#16A34A"}},
+  {k:"warm", w:"sand", n:"暖沙", dark:false, c:{ink:"#FAF6F1",surface:"#FFFFFF",surfaceHigh:"#F1EADF",outline:"#E3D8C8",text:"#1B1712",textDim:"#6B6157",primary:"#A0521B",onPrimary:"#FFFFFF",danger:"#C62828",success:"#1B7D5A"}},
+  {k:"rose", w:"rose", n:"玫紫", dark:true, c:{ink:"#120B14",surface:"#1B1220",surfaceHigh:"#251A2E",outline:"#38283F",text:"#F1E8F5",textDim:"#A791B0",primary:"#C08BD9",onPrimary:"#160A1E",danger:"#FF7A7A",success:"#79E2B6"}},
+  {k:"teal", w:"teal", n:"深湖", dark:true, c:{ink:"#07131A",surface:"#0E1D24",surfaceHigh:"#152831",outline:"#24404C",text:"#E3F2F5",textDim:"#8AA9B2",primary:"#4FB8C9",onPrimary:"#051219",danger:"#FF7A7A",success:"#79E2B6"}},
+  {k:"lilac", w:"lilac", n:"丁香", dark:false, c:{ink:"#F5F4FA",surface:"#FFFFFF",surfaceHigh:"#ECEAF6",outline:"#D8D5EC",text:"#1A1626",textDim:"#605C74",primary:"#6C5CE7",onPrimary:"#FFFFFF",danger:"#C62828",success:"#1B7D5A"}},
+  {k:"blush", w:"blush", n:"桃粉", dark:false, c:{ink:"#FAF1F3",surface:"#FFFFFF",surfaceHigh:"#F5E2E7",outline:"#E4C6CD",text:"#241519",textDim:"#6E5A5F",primary:"#C25E75",onPrimary:"#FFFFFF",danger:"#C62828",success:"#1B7D5A"}}
+];
+
+const S = {
+  version:{server:"1.18.4", web:"1.10.4", android:"1.8.54 (63)"},
+  host:"192.168.1.5:52780", uptime:"12 天 4 小时",
+  libs:[
+    {id:1, name:"媒体库", kind:"媒体", mount:"H:", path:"H:\\媒体库", used:2.10, total:3.30, pct:64},
+    {id:2, name:"归档与备份", kind:"归档", mount:"I:", path:"I:\\归档备份", used:2.48, total:2.70, pct:92, warn:true}
+  ],
+  index:{total:244998, video:16959, image:6917, audio:174, scanned:"4 分钟前", lastFull:"今天 02:00"},
+  backup:{ok:3, total:4},
+  alarm:"I 盘可用空间 8.2%，低于提醒阈值 10%，建议清理大文件或迁移至 H 盘"
+};
+
+const NAV = [
+  {grp:"个人空间", items:[
+    {id:"overview", label:"总览", icon:"home"},
+    {id:"space", label:"对话空间", icon:"chat", badge:2}
+  ]},
+  {grp:"内容", items:[
+    {id:"browse", label:"我的文件", icon:"folder", count:"H 盘", children:[
+      {id:"favorites", label:"我的收藏", icon:"star"},
+      {id:"collections", label:"合集", icon:"collection"},
+      {id:"shares", label:"分享链接", icon:"share"},
+      {id:"trash", label:"回收站", icon:"trash"}
+    ]},
+    {id:"media", label:"媒体", icon:"media"},
+    {id:"search", label:"全局搜索", icon:"search"}
+  ]},
+  {grp:"传输与任务", items:[
+    {id:"tasks", label:"任务中心", icon:"up", count:"3"}
+  ]},
+  {grp:"安全", items:[
+    {id:"vault", label:"隐私保险箱", icon:"lock"},
+    {id:"inbox", label:"上传收集箱", icon:"inbox", hideFor:["viewer"]}
+  ]},
+  {grp:"存储", items:[
+    {id:"storage", label:"存储空间", icon:"storage", count:"58%"},
+    {id:"browse2", label:"归档与备份", icon:"folder", count:"2.48 TB"}
+  ]},
+  {grp:"设备与系统", items:[
+    {id:"pair", label:"手机连接", icon:"phone"},
+    {id:"remote", label:"远程访问", icon:"globe"},
+    {id:"devices", label:"设备", icon:"server"},
+    {id:"audit", label:"操作日志", icon:"log", admin:true},
+    {id:"settings", label:"设置", icon:"gear"}
+  ]}
+];
+
+const FILES = [
+  {n:"2024 京都", dir:true, count:128, mtime:"2026-11-28 21:14"},
+  {n:"2024 杭州", dir:true, count:96, mtime:"2026-11-20 09:02"},
+  {n:"家庭合影", dir:true, count:41, mtime:"2026-10-06 18:40"},
+  {n:"旅行记录_京都_4K.mp4", kind:"video", size:3.8, mtime:"2026-11-29 20:11"},
+  {n:"IMG_20241128_1832.jpg", kind:"image", size:4.2, mtime:"2026-11-28 20:47"},
+  {n:"旅行照片_2024.zip", kind:"archive", size:1.24, mtime:"2026-11-27 12:03"},
+  {n:"行程与预算.xlsx", kind:"doc", size:0.09, mtime:"2026-11-26 22:31"},
+  {n:"BGM_轻音乐合集.mp3", kind:"audio", size:0.008, mtime:"2026-11-25 08:12"},
+  {n:"旅行笔记.docx", kind:"doc", size:0.04, mtime:"2026-11-24 21:05"},
+  {n:"视频_20241127_1.mp4", kind:"video", size:1.62, mtime:"2026-11-27 19:38"},
+  {n:"视频_20241127_2.mp4", kind:"video", size:2.05, mtime:"2026-11-27 19:44"},
+  {n:"IMG_20241126_0931.jpg", kind:"image", size:3.61, mtime:"2026-11-26 09:31"},
+  {n:"IMG_20241126_1402.heic", kind:"image", size:2.88, mtime:"2026-11-26 14:02"},
+  {n:"原片备份_2024.tar.gz", kind:"archive", size:6.40, mtime:"2026-11-18 02:10"},
+  {n:"游记草稿.md", kind:"doc", size:0.006, mtime:"2026-11-15 23:47"},
+  {n:"录音_会议纪要.m4a", kind:"audio", size:0.023, mtime:"2026-11-12 15:20"}
+];
+
+const MEDIA = {
+  video:[
+    {title:"旅行记录 · 京都", meta:"4K HDR · 24:18 · 看过 42%", g:"linear-gradient(140deg,#4C6EF5,#9B5DE5 60%,#F15BB5)", badge:"4K", prog:42},
+    {title:"海洋纪录片 · 第 3 集", meta:"1080p · 46:00 · 看过 68%", g:"linear-gradient(140deg,#0FB9B1,#2D9CDB 70%,#6C5CE7)", badge:"1080P", prog:68},
+    {title:"生日会 2024", meta:"1080p · 12:31", g:"linear-gradient(140deg,#F9A03F,#F15BB5 80%)"},
+    {title:"城市夜行 · 延时", meta:"4K · 3:12", g:"linear-gradient(140deg,#2D3436,#0984E3 85%)", badge:"4K"},
+    {title:"家庭录像 · 2016", meta:"720p · 05:44", g:"linear-gradient(140deg,#636E72,#B2BEC3)"},
+    {title:"滑雪 · 元旦", meta:"1080p · 08:20", g:"linear-gradient(140deg,#74B9FF,#00CEC9)"}
+  ],
+  image:[
+    {title:"IMG_20241128_1832.jpg", meta:"4032×3024 · 4.2 MB", g:"linear-gradient(140deg,#FDCB82,#F78FB3)"},
+    {title:"IMG_20241128_1845.jpg", meta:"4032×3024 · 4.0 MB", g:"linear-gradient(140deg,#A8E6CF,#56CCF2)"},
+    {title:"IMG_20241127_1120.jpg", meta:"4032×3024 · 3.7 MB", g:"linear-gradient(140deg,#FFD3A5,#FD6585)"},
+    {title:"IMG_20241126_0931.jpg", meta:"3024×4032 · 3.1 MB", g:"linear-gradient(140deg,#C2E9FB,#A1C4FD)"},
+    {title:"IMG_20241120_1542.jpg", meta:"4032×3024 · 4.4 MB", g:"linear-gradient(140deg,#D4FC79,#96E6A1)"},
+    {title:"IMG_20241006_1740.jpg", meta:"4032×3024 · 3.9 MB", g:"linear-gradient(140deg,#FBC2EB,#A6C1EE)"}
+  ],
+  audio:[
+    {title:"被神明写的歌", meta:"K.D · 04:12 · 320kbps", g:"linear-gradient(140deg,#8E7CFF,#5B8DEF)"},
+    {title:"夜航", meta:"林 · 03:48 · 320kbps", g:"linear-gradient(140deg,#43E97B,#38F9D7)"},
+    {title:"旧城", meta:"佚名 · 05:02 · 192kbps", g:"linear-gradient(140deg,#FA709A,#FEE140)"},
+    {title:"钢琴练习 07", meta:"自录 · 02:31 · 128kbps", g:"linear-gradient(140deg,#A18CD1,#FBC2EB)"}
+  ]
+};
+
+const STORAGE = {
+  kinds:[
+    {name:"视频", pct:46, size:"1.61 TB", color:"#6EA8FE"},
+    {name:"图片", pct:32, size:"1.12 TB", color:"#59D3A6"},
+    {name:"音频与其他", pct:15, size:"0.52 TB", color:"#E7B368"},
+    {name:"文档", pct:7, size:"0.25 TB", color:"#C08BD9"}
+  ],
+  trend:[{d:"11-26",v:62},{d:"11-27",v:64},{d:"11-28",v:67},{d:"11-29",v:71},{d:"11-30",v:74},{d:"12-01",v:78},{d:"12-02",v:82}],
+  big:[
+    {n:"电影_沙丘2.mkv", size:38.2, lib:"H 盘", path:"/lib1/电影/沙丘2.mkv"},
+    {n:"备份_2024全年.zip", size:24.6, lib:"I 盘", path:"/lib2/backup/2024.zip"},
+    {n:"旅行素材_原始.mov", size:18.9, lib:"H 盘", path:"/lib1/素材/旅行.mov"},
+    {n:"家庭录像_合集.mp4", size:12.3, lib:"H 盘", path:"/lib1/视频/家庭.mp4"}
+  ],
+  dup:[
+    {size:14.2, count:3, keep:"/lib1/照片/2023/IMG_0091.jpg", others:["/lib1/备份/IMG_0091.jpg","/lib2/old/IMG_0091.jpg"]},
+    {size:3.6, count:2, keep:"/lib1/视频/海洋纪录片.mp4", others:["/lib2/下载/海洋纪录片.mp4"]}
+  ]
+};
+
+const TRASH = [
+  {n:"旧手机备份.zip", size:2.4, kind:"archive", from:"/lib2/backup/", del:"2026-11-30 14:12", left:"28 天"},
+  {n:"IMG_20240102.jpg", size:3.1, kind:"image", from:"/lib1/照片/2024/", del:"2026-11-28 09:31", left:"26 天"},
+  {n:"项目文档（旧）.docx", size:0.4, kind:"doc", from:"/lib2/文档/", del:"2026-11-25 21:04", left:"23 天"}
+];
+
+const SHARES = [
+  {name:"家庭影集 2024", path:"/lib1/照片/2024", code:"8f2Kq9", pwd:true, expire:"2026-12-20", dl:"12 / 50", visits:34, last:"2 小时前"},
+  {name:"旅行照片（无口令）", path:"/lib1/照片/2024 京都", code:"Lm4Tb1", pwd:false, expire:"长期有效", dl:"3 / ∞", visits:8, last:"昨天 18:22"},
+  {name:"给同事的项目资料", path:"/lib2/文档/项目", code:"Xk7Pz0", pwd:true, expire:"2026-12-05", dl:"0 / 5", visits:1, last:"11-29 10:10"}
+];
+
+const INBOX = {code:"LN-7421", title:"旅拍素材收集", target:"/lib1/收集/旅拍", count:12, size:"1.8 GB", expire:"2026-12-15",
+  subs:[
+    {by:"小米 14", n:"IMG_0451.jpg", size:"4.1 MB", t:"2026-12-02 09:41"},
+    {by:"浏览器上传", n:"素材包.zip", size:"820 MB", t:"2026-12-01 20:12"},
+    {by:"Pixel 8", n:"IMG_0452.jpg", size:"3.8 MB", t:"2026-12-01 18:03"}
+  ]};
+
+const AUDIT = [
+  {t:"2026-12-02 09:41", who:"林", act:"上传", target:"/lib1/照片/2024/IMG_20241128_1832.jpg", ip:"192.168.1.23", ok:true},
+  {t:"2026-12-02 08:12", who:"小米 14", act:"备份", target:"24 张照片写入 /lib1/照片/Pixel8", ip:"192.168.1.31", ok:true},
+  {t:"2026-12-02 03:00", who:"系统", act:"巡检", target:"快速巡检通过 · 42 秒", ip:"-", ok:true},
+  {t:"2026-12-02 02:00", who:"系统", act:"备份", target:"每日备份成功 · 8.4 GB · SHA-256 通过", ip:"-", ok:true},
+  {t:"2026-12-01 22:44", who:"访客", act:"分享访问", target:"家庭影集 2024", ip:"203.0.113.9", ok:true},
+  {t:"2026-12-01 21:10", who:"林", act:"删除", target:"旧手机备份.zip → 回收站", ip:"192.168.1.23", ok:true},
+  {t:"2026-12-01 14:02", who:"未知设备", act:"登录失败", target:"密码错误 ×2", ip:"192.168.1.88", ok:false},
+  {t:"2026-12-01 09:30", who:"林", act:"索引", target:"增量索引 · 扫描 75 秒 · 新增 128", ip:"-", ok:true}
+];
+
+const DEVICES = [
+  {name:"Pixel 8", model:"Android 14 · 备份已开启", ip:"192.168.1.31", state:"在线", last:"2 分钟前"},
+  {name:"MacBook Pro", model:"Chrome · Web 管理端", ip:"192.168.1.23", state:"在线", last:"刚刚"},
+  {name:"旧小米 8", model:"Android 10 · 备份已关闭", ip:"192.168.1.44", state:"离线", last:"15 天前"}
+];
+
+const BACKUP_DEV = [
+  {name:"Pixel 8", state:"正常", last:"2 分钟前", dir:"/lib1/照片/Pixel8", wifi:"仅 Wi-Fi", up:"24 张 · 182 MB"},
+  {name:"林的小米 14", state:"正常", last:"今天 07:20", dir:"/lib1/照片/小米14", wifi:"仅 Wi-Fi", up:"9 张 · 64 MB"},
+  {name:"平板", state:"待运行", last:"从未运行", dir:"/lib1/照片/平板", wifi:"任意网络", up:"—"},
+  {name:"旧小米 8", state:"已停滞", last:"15 天前", dir:"/lib1/照片/小米8", wifi:"仅 Wi-Fi", up:"12 张失败"}
+];
+
+const TASKS = {
+  up:[
+    {title:"旅行照片_2024.zip", sub:"12.4 MB/s · 剩余 1 分 40 秒", pct:64, state:"跑", kind:"upload"},
+    {title:"素材包.zip", sub:"排队中", pct:0, state:"等", kind:"upload"}
+  ],
+  down:[
+    {title:"电影_沙丘2.mkv", sub:"8.1 MB/s · 断点续传", pct:28, state:"跑", kind:"download"}
+  ],
+  backup:[
+    {title:"每日备份 → I 盘", sub:"昨天 02:00 · 成功 · 8.4 GB", pct:100, state:"完", kind:"backup"}
+  ],
+  local:[
+    {title:"解压 zip", sub:"浏览页触发 · 正在解压", pct:41, state:"跑", kind:"zip"},
+    {title:"快速巡检", sub:"存储空间页触发 · 不确定进度", pct:null, state:"跑", kind:"patrol"}
+  ]
+};
+
+const SPACE = {
+  convs:[
+    {id:"c1", name:"家里三台设备", members:"林、Pixel 8、MacBook", unread:2, last:"晚上 21:04"},
+    {id:"c2", name:"和妈妈", members:"林、妈妈", unread:0, last:"昨天 18:20"}
+  ],
+  msgs:[
+    {who:"Pixel 8", me:false, t:"21:02", text:"旅行照片备份完成，今天一共 24 张，已写入 /lib1/照片/2024。"},
+    {who:"林", me:true, t:"21:03", text:"好，等会儿我在网页端挑几张做个合集。"},
+    {who:"MacBook", me:false, t:"21:03", text:"已把「旅行记录 · 京都」加进合集「2024 旅行」。", file:"合集：2024 旅行"},
+    {who:"林", me:true, t:"21:04", text:"收到 👍"},
+    {who:"妈妈", me:false, t:"21:04", text:"周末回来吃饭吗？"}
+  ]
+};
+
+/* =====================================================================
+   工具函数
+   ===================================================================== */
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const icon = (n, cls) => `<svg class="i ${cls || ""}"><use href="#i-${n}"/></svg>`;
+const num = (n) => n.toLocaleString("en-US");
+const size = (gb) => (gb >= 1 ? gb.toFixed(2) + " GB" : (gb * 1024).toFixed(0) + " MB");
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("on");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove("on"), 2000);
+}
+
+function applyTheme(key) {
+  const th = THEMES.find((x) => x.k === key) || THEMES[4];
+  const r = document.documentElement;
+  const map = { ink: "--l-ink", surface: "--l-surface", surfaceHigh: "--l-surface-high", outline: "--l-outline",
+    text: "--l-text", textDim: "--l-text-dim", primary: "--l-primary", onPrimary: "--l-on-primary",
+    danger: "--l-danger", success: "--l-success" };
+  for (const [k, v] of Object.entries(th.c)) r.style.setProperty(map[k], v);
+  r.dataset.theme = th.k;
+  r.style.colorScheme = th.dark ? "dark" : "light";
+  localStorage.setItem("lnp-theme", th.k);
+}
+
+/* =====================================================================
+   通用组件
+   ===================================================================== */
+function card(inner, cls) { return `<section class="card ${cls || ""}">${inner}</section>`; }
+function cardHd(title, more) {
+  return `<div class="card__hd"><div class="h3">${title}</div>${more ? `<span class="more" data-toast="演示：跳转到「${more}」">${more} ${icon("right-sm", "i-sm")}</span>` : ""}</div>`;
+}
+function tag(text, kind) { return `<span class="tag tag--${kind}">${text}</span>`; }
+function stat(lbl, val, meta, dot) {
+  return `<div class="card stat">
+    <div class="stat__lbl">${dot ? "<i></i>" : icon("server", "i-sm")}${lbl}</div>
+    <div class="stat__val">${val}</div>
+    <div class="stat__meta">${meta}</div>
+  </div>`;
+}
+function ftype(kind) {
+  const m = { video: ["video", "video"], image: ["photo", "image"], audio: ["music", "audio"],
+    doc: ["file", "doc"], archive: ["zip", "archive"], dir: ["folder", "dir"] };
+  const [ic, cls] = m[kind] || ["file", ""];
+  return `<span class="ftype ftype--${cls}">${icon(ic, "i-sm")}</span>`;
+}
+function progress(pct, thin) {
+  return `<div class="progress ${thin ? "progress--thin" : ""}"><i style="width:${pct}%"></i></div>`;
+}
+
+/* =====================================================================
+   页面：总览
+   ===================================================================== */
+function viewOverview() {
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>总览</b></div>
+      <h1 class="h1">早上好，林</h1>
+      <p class="sub">家里 NAS 正常运转，${num(S.index.total)} 个文件已索引，照片备份覆盖 3 台设备</p>
+      <div class="ver-chips">
+        <span class="ver"><i></i>服务端 ${S.version.server}</span>
+        <span class="ver"><i></i>Web ${S.version.web}</span>
+        <span class="ver"><i></i>Android ${S.version.android}</span>
+      </div>
+    </div>
+    <div class="head__actions">
+      <button class="btn" data-toast="演示：打开「操作日志」">${icon("log", "i-sm")} 查看日志</button>
+      <button class="btn btn--pri" data-toast="演示：打开上传面板">${icon("up", "i-sm")} 上传文件</button>
+    </div>
+  </div>
+
+  <div class="banner" style="margin-bottom:var(--sp-4)">
+    ${icon("shield", "i-sm")}
+    <span><b>空间提醒</b>　${S.alarm}</span>
+    <button class="btn btn--sm ml" data-toast="演示：跳转存储空间 → 大文件">去清理</button>
+  </div>
+
+  <div class="grid g4" style="margin-bottom:var(--sp-4)">
+    ${stat("NAS 服务端", "运行中 <s>12 天</s>", `<span class="muted">${S.host} · 局域网</span><span class="up">· 索引正常</span>`, true)}
+    ${stat("存储空间", "3.5 <s>TB</s>", `${progress(58, true)}<span class="muted tnum">可用 2.5 TB · 较上周 +38 GB</span>`)}
+    ${stat("文件索引", num(S.index.total), `<span class="muted">视频 ${num(S.index.video)} · 图片 ${num(S.index.image)} · 音频 ${num(S.index.audio)}</span><span class="muted">· ${S.index.scanned}扫描</span>`)}
+    ${stat("照片备份", "3 <s>/ 4 台正常</s>", `${progress(75, true)}<span class="muted">Pixel 8 · 妈妈的小米 · 旧小米 8</span><span class="down">旧小米 8 已 15 天未运行</span>`)}
+  </div>
+
+  <div class="grid" style="grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)">
+    <div class="stack">
+      ${card(`
+        ${cardHd("存储摘要", "管理存储库")}
+        ${S.libs.map((l) => `
+          <div style="padding:6px 0 10px">
+            <div class="row" style="margin-bottom:7px">
+              <span class="ico-box" style="width:28px;height:28px;border-radius:8px;color:var(--l-primary);background:color-mix(in srgb,var(--l-primary) 14%,transparent)">${l.mount}</span>
+              <div><div style="font-size:var(--fs-sm);font-weight:600">${l.name}</div>
+                <div class="muted" style="font-size:var(--fs-xs)">${l.path}</div></div>
+              <div class="ml tnum" style="font-size:var(--fs-caption);color:var(--l-text-dim)">${l.used.toFixed(2)} / ${l.total.toFixed(2)} TB</div>
+            </div>
+            <div class="progress ${l.warn ? "" : "progress--thin"}"><i style="width:${l.pct}%;background:${l.warn ? "var(--l-danger)" : "var(--l-primary)"}"></i></div>
+            <div class="row" style="margin-top:6px;font-size:var(--fs-xs);color:var(--l-text-dim)">
+              <span>已用 ${l.pct}% · 可用 ${(l.total - l.used).toFixed(2)} TB</span>
+              ${l.warn ? `<span class="ml down">建议清理</span>` : ""}
+            </div>
+          </div>`).join("")}
+        <div class="divider"></div>
+        <div class="row" style="font-size:var(--fs-caption);color:var(--l-text-dim)">
+          ${icon("storage", "i-sm")} 磁盘健康：H 盘 良好 · I 盘 良好 · 上次巡检 42 秒通过
+          <span class="ml" data-toast="演示：打开存储空间">${icon("right-sm", "i-sm")}</span>
+        </div>`)}
+
+      ${card(`
+        ${cardHd("最近活动", "审计日志")}
+        <table class="tbl"><tbody>
+        ${AUDIT.slice(0, 6).map((a) => `
+          <tr data-toast="演示：日志筛选「${a.act}」">
+            <td style="width:34px">${ftype(a.act === "删除" ? "archive" : a.act === "备份" || a.act === "巡检" ? "dir" : "image")}</td>
+            <td><div style="font-size:var(--fs-sm)">${esc(a.who)} · ${esc(a.act)}</div>
+                <div class="muted" style="font-size:var(--fs-xs)">${esc(a.target)}</div></td>
+            <td class="num" style="width:120px">${esc(a.t.slice(5, 16))}</td>
+          </tr>`).join("")}
+        </tbody></table>`)}
+    </div>
+
+    <div class="stack">
+      ${card(`
+        ${cardHd("继续观看", "跨设备续播")}
+        ${MEDIA.video.slice(0, 2).map((m) => `
+          <div class="row" style="gap:12px;padding:7px 0">
+            <div class="poster" style="width:96px;aspect-ratio:16/10;flex:none">
+              <div class="poster__img" style="background:${m.g}"></div>
+              <div class="poster__prog"><i style="width:${m.prog}%"></i></div>
+            </div>
+            <div style="min-width:0">
+              <div style="font-size:var(--fs-sm);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${m.title}</div>
+              <div class="muted" style="font-size:var(--fs-xs)">${m.meta}</div>
+            </div>
+            <button class="icon-btn ml" data-toast="演示：播放器（浮动小窗）">${icon("play")}</button>
+          </div>`).join("")}`)}
+
+      ${card(`
+        ${cardHd("索引状态", "")}
+        <div class="kv"><span>已索引文件</span><b>${num(S.index.total)}</b></div>
+        <div class="kv"><span>视频 / 图片 / 音频</span><b>${num(S.index.video)} / ${num(S.index.image)} / ${num(S.index.audio)}</b></div>
+        <div class="kv"><span>增量扫描</span><b>75 秒 · 4 分钟前</b></div>
+        <div class="kv"><span>全量对账</span><b>${S.index.lastFull} · 120 秒</b></div>
+        <div class="divider"></div>
+        <button class="btn btn--sm" style="width:100%" data-toast="演示：POST /api/index/refresh（需管理员）">${icon("search", "i-sm")} 立即刷新索引</button>`)}
+
+      ${card(`
+        ${cardHd("快捷入口", "")}
+        <div class="grid g2" style="gap:8px">
+          ${[["browse", "文件管理", "folder"], ["media", "媒体库", "media"], ["space", "对话空间", "chat"], ["vault", "保险箱", "lock"]]
+            .map(([r, t, ic]) => `<button class="btn" style="justify-content:flex-start;height:40px" data-go="${r}">${icon(ic, "i-sm")} ${t}</button>`).join("")}
+        </div>`)}
+    </div>
+  </div>`;
+}
+
+/* =====================================================================
+   页面：文件管理（/browse）
+   ===================================================================== */
+let browseState = { view: "list", sel: new Set() };
+function viewBrowse(lib) {
+  const L = S.libs.find((x) => x.id === (lib || 1)) || S.libs[0];
+  const sel = browseState.sel.size;
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><a data-go="overview">总览</a>${icon("right-sm", "i-sm")}<span>${L.mount}</span>${icon("right-sm", "i-sm")}<b>照片</b>${icon("right-sm", "i-sm")}<b>2024 京都</b></div>
+      <h1 class="h1">2024 京都</h1>
+      <p class="sub">128 个文件 · 3.8 GB · 虚拟路径 <code>/lib${L.id}/照片/2024%20京都</code></p>
+    </div>
+    <div class="head__actions">
+      <button class="btn" data-toast="演示：新建文件夹（POST /api/mkdir）">${icon("plus", "i-sm")} 新建</button>
+      <button class="btn btn--pri" data-toast="演示：打开上传（分块上传 + 断点续传）">${icon("up", "i-sm")} 上传</button>
+    </div>
+  </div>
+
+  <div class="card" style="padding:var(--sp-3) var(--sp-4);margin-bottom:var(--sp-3)">
+    <div class="row wrap">
+      <div class="seg" id="bview">
+        <button data-v="list" class="${browseState.view === "list" ? "on" : ""}">列表</button>
+        <button data-v="grid" class="${browseState.view === "grid" ? "on" : ""}">网格</button>
+      </div>
+      <button class="chip" data-toast="演示：按名称 / 大小 / 修改时间排序（含目录优先）">${icon("up", "i-sm")} 名称</button>
+      <button class="chip" data-toast="演示：显示隐藏文件 / 不在媒体库展示（MediaHide）">${icon("shield", "i-sm")} 媒体可见性</button>
+      <button class="chip ml" data-toast="演示：压缩下载（服务端打包 + 断点续传）">${icon("down", "i-sm")} 压缩下载</button>
+    </div>
+  </div>
+
+  ${sel ? `<div class="card row" style="padding:10px 16px;margin-bottom:var(--sp-3);border-color:color-mix(in srgb,var(--l-primary) 45%,transparent)">
+      <b style="font-size:var(--fs-sm)">已选 ${sel} 项</b>
+      <button class="btn btn--sm" data-toast="演示：批量下载">${icon("down", "i-sm")} 下载</button>
+      <button class="btn btn--sm" data-toast="演示：加入合集">${icon("collection", "i-sm")} 加入合集</button>
+      <button class="btn btn--sm btn--danger" data-toast="演示：确认后 POST /api/delete（进回收站）">${icon("trash", "i-sm")} 删除</button>
+      <button class="btn btn--sm btn--ghost ml" data-clear-sel>取消选择</button>
+    </div>` : ""}
+
+  ${browseState.view === "list" ? `
+  <div class="card" style="padding:var(--sp-3) var(--sp-2)">
+    <table class="tbl">
+      <thead><tr>
+        <th style="width:34px"></th><th>名称</th><th class="num" style="width:110px">类型</th>
+        <th class="num" style="width:110px">大小</th><th class="num" style="width:170px">修改时间</th><th style="width:80px"></th>
+      </tr></thead>
+      <tbody>
+      ${FILES.map((f, i) => `
+        <tr data-row="${i}" class="${browseState.sel.has(i) ? "sel" : ""}">
+          <td><input type="checkbox" data-check="${i}" ${browseState.sel.has(i) ? "checked" : ""} style="accent-color:var(--l-primary)"></td>
+          <td><div class="name">${ftype(f.dir ? "dir" : f.kind)}<span>${esc(f.n)}${f.dir ? `<span class="muted" style="font-size:var(--fs-xs)"> · ${f.count} 项</span>` : ""}</span></div></td>
+          <td class="num">${f.dir ? "文件夹" : (f.kind === "video" ? "视频" : f.kind === "image" ? "图片" : f.kind === "audio" ? "音频" : f.kind === "archive" ? "压缩包" : "文档")}</td>
+          <td class="num">${f.dir ? "—" : size(f.size)}</td>
+          <td class="num">${f.mtime}</td>
+          <td class="num"><span class="act"><button class="icon-btn" data-toast="演示：行菜单（下载 / 分享 / 重命名 / 加入合集 / 删除）">${icon("more")}</button></span></td>
+        </tr>`).join("")}
+      </tbody>
+    </table>
+  </div>` : `
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">
+    ${FILES.map((f) => `
+      <div class="card" style="padding:10px;cursor:pointer" data-toast="演示：${f.dir ? "进入目录" : "预览"}" >
+        <div style="aspect-ratio:4/3;border-radius:10px;display:grid;place-items:center;margin-bottom:8px;
+          background:${f.dir ? "color-mix(in srgb,var(--l-primary) 12%,transparent)" : "var(--l-surface-high)"}">
+          ${ftype(f.dir ? "dir" : f.kind)}
+        </div>
+        <div style="font-size:var(--fs-sm);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(f.n)}</div>
+        <div class="muted" style="font-size:var(--fs-xs)">${f.dir ? f.count + " 项" : size(f.size)} · ${f.mtime.slice(5)}</div>
+      </div>`).join("")}
+  </div>`}`;
+}
+
+/* =====================================================================
+   页面：媒体库（/media）——文件夹按行列聚合，超过一行才收起
+   ===================================================================== */
+let mediaState = { type: "video", mode: "folder", expanded: false };
+function viewMedia() {
+  if (mediaState.type === "audio") return viewMediaMusic();
+  const t = mediaState.type;
+  const items = MEDIA[t];
+  const fold = (name, mapper) => ({ name, items: items.slice(0, 6).map(mapper) });
+  const rows = [
+    fold("2025 京都", (x) => x),
+    fold("2024 杭州", (x) => ({ ...x, title: x.title.replace("京都", "杭州").replace("_2024", "_2023") })),
+    fold("2023 大阪", (x) => ({ ...x, title: x.title.replace("京都", "大阪").replace("_2024", "_2022").replace("2024", "2022") }))
+  ];
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>媒体</b>${icon("right-sm", "i-sm")}<b>媒体</b></div>
+      <h1 class="h1">媒体</h1>
+      <p class="sub">视频 ${num(S.index.video)} · 图片 ${num(S.index.image)} · 音频 ${num(S.index.audio)}　·　MediaHide 的内容不出现在媒体库，但仍可搜索</p>
+    </div>
+    <div class="head__actions">
+      <button class="btn" data-toast="演示：媒体库排除规则（Exclude 完全隐藏 / MediaHide 仅媒体库隐藏）">${icon("shield", "i-sm")} 可见性规则</button>
+      <button class="btn btn--pri" data-toast="演示：新建合集（把任意文件 / 文件夹加入命名合集）">${icon("plus", "i-sm")} 新建合集</button>
+    </div>
+  </div>
+
+  <div class="row wrap" style="margin-bottom:var(--sp-4)">
+    <div class="seg" id="mtype">
+      ${[["video", "视频"], ["image", "图片"], ["audio", "音乐"]].map(([k, n]) => `<button data-t="${k}" class="${t === k ? "on" : ""}">${n}</button>`).join("")}
+    </div>
+    <div class="seg" id="mmode">
+      <button data-m="folder" class="${mediaState.mode === "folder" ? "on" : ""}">文件夹</button>
+      <button data-m="all" class="${mediaState.mode === "all" ? "on" : ""}">全部</button>
+    </div>
+    <span class="muted" style="font-size:var(--fs-caption);margin-left:auto">文件夹视图：按实测列数算行，超过一行才出现「展开全部」</span>
+  </div>
+
+  ${mediaState.mode === "folder" ? `
+  <div class="media-rows">
+    ${rows.map((r, ri) => `
+      <div>
+        <div class="mrow__hd">
+          <span class="ico-box" style="width:26px;height:26px;border-radius:8px;color:var(--l-primary);background:color-mix(in srgb,var(--l-primary) 14%,transparent)">${icon("folder", "i-sm")}</span>
+          <div class="h3">${r.name}</div>
+          <span class="muted" style="font-size:var(--fs-xs)">${r.items.length} 个${t === "video" ? "视频" : t === "image" ? "图片" : "音频"}</span>
+          <button class="chip ml" data-toggle-strip>${mediaState.expanded ? "收起" : "展开全部"}</button>
+        </div>
+        <div class="mrow__strip" ${!mediaState.expanded ? 'style="grid-template-rows:1fr;overflow:hidden;max-height:172px"' : ""}>
+          ${r.items.map((m) => poster(m, t)).join("")}
+        </div>
+      </div>`).join("")}
+  </div>` : `
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr))">
+    ${items.map((m) => poster(m, t)).join("")}
+  </div>`}`;
+}
+function poster(m, t) {
+  return `<div class="poster" data-toast="演示：${t === "audio" ? "播放（MiniPlayer / 播放器页）" : "打开播放器（浮动小窗 + PiP）"}">
+    <div class="poster__img" style="background:${m.g}"></div>
+    ${m.badge ? `<span class="poster__badge">${m.badge}</span>` : ""}
+    ${m.prog ? `<div class="poster__prog"><i style="width:${m.prog}%"></i></div>` : ""}
+    <div class="poster__meta"><b>${esc(m.title)}</b><span style="opacity:.85">${esc(m.meta)}</span></div>
+  </div>`;
+}
+
+/* =====================================================================
+   页面：合集 / 音乐
+   ===================================================================== */
+function viewCollections() {
+  const cols = [
+    { n: "2024 旅行", cnt: 3, files: 46, g: "linear-gradient(140deg,#4C6EF5,#F15BB5)" },
+    { n: "电影", cnt: 2, files: 12, g: "linear-gradient(140deg,#2D3436,#0984E3)" },
+    { n: "家人照片", cnt: 2, files: 128, g: "linear-gradient(140deg,#FDCB82,#F78FB3)" },
+    { n: "轻音乐", cnt: 1, files: 24, g: "linear-gradient(140deg,#8E7CFF,#5B8DEF)" }
+  ];
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>媒体</b>${icon("right-sm", "i-sm")}<b>合集</b></div>
+      <h1 class="h1">合集</h1>
+      <p class="sub">把任意文件或文件夹加入命名合集集中观看，按账号保存（collections.json），多设备同步、多用户隔离</p>
+    </div>
+    <div class="head__actions">
+      <button class="btn btn--pri" data-toast="演示：新建合集（POST /api/collections）">${icon("plus", "i-sm")} 新建合集</button>
+    </div>
+  </div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr))">
+    ${cols.map((c) => `
+      <div class="card" style="padding:0;overflow:hidden;cursor:pointer" data-toast="演示：打开合集「${c.n}」">
+        <div style="height:120px;background:${c.g};position:relative">
+          <div style="position:absolute;inset:0;display:grid;place-items:center;color:#fff;opacity:.9">${icon("collection", "i-xl")}</div>
+        </div>
+        <div style="padding:12px 16px 16px">
+          <div class="h3">${c.n}</div>
+          <div class="muted" style="font-size:var(--fs-caption)">${c.cnt} 个来源 · ${c.files} 个文件</div>
+        </div>
+      </div>`).join("")}
+  </div>`;
+}
+
+function viewMusic() {
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>媒体</b>${icon("right-sm", "i-sm")}<b>音乐</b></div>
+      <h1 class="h1">音乐</h1>
+      <p class="sub">${num(S.index.audio)} 个音频文件 · 播放列表、收藏与迷你播放器（MiniPlayer）</p>
+    </div>
+    <div class="head__actions">
+      <button class="btn btn--pri" data-toast="演示：播放全部（播放器由 Media3 / ExoPlayer 驱动）">${icon("play", "i-sm")} 播放全部</button>
+    </div>
+  </div>
+  <div class="card" style="padding:var(--sp-2) var(--sp-3)">
+    <table class="tbl"><tbody>
+      ${MEDIA.audio.map((m, i) => `
+        <tr data-toast="演示：播放「${m.title}」">
+          <td style="width:44px"><div style="width:36px;height:36px;border-radius:9px;background:${m.g};display:grid;place-items:center;color:#fff">${icon("play", "i-sm")}</div></td>
+          <td><div style="font-size:var(--fs-sm);font-weight:600">${m.title}</div>
+              <div class="muted" style="font-size:var(--fs-xs)">${m.meta}</div></td>
+          <td class="num" style="width:90px">${i === 0 ? tag("正在播放", "pri") : ""}</td>
+          <td class="num" style="width:60px"><button class="icon-btn act" data-toast="演示：收藏 / 加入播放列表">${icon("star")}</button></td>
+          <td class="num" style="width:60px"><button class="icon-btn act" data-toast="演示：行菜单">${icon("more")}</button></td>
+        </tr>`).join("")}
+    </tbody></table>
+  </div>`;
+}
+
+/* =====================================================================
+   页面：存储空间（/storage）——7 个 tab 与真实页面一致
+   ===================================================================== */
+let stState = { tab: 0 };
+const ST_TABS = ["概览", "趋势", "磁盘健康", "大文件", "重复文件", "巡检", "自动整理"];
+function viewStorage() {
+  const tab = stState.tab;
+  const body = [
+    () => {
+      const kpis = [["已用容量", "3.5 TB", "共 6.0 TB · 58%"], ["可用容量", "2.5 TB", "低于阈值时顶栏告警"], ["索引文件", "244,998", "4 分钟前增量扫描"], ["长期未访问", "1,284", "> 180 天 · 可清理"]]
+        .map((r) => '<div class="card stat"><div class="muted" style="font-size:var(--fs-caption)">' + r[0] + '</div>' +
+          '<div style="font-size:var(--fs-xl);font-weight:700;margin-top:4px">' + r[1] + '</div>' +
+          '<div class="muted" style="font-size:var(--fs-xs);margin-top:2px">' + r[2] + '</div></div>')
+        .join("");
+      const legend = STORAGE.kinds.map((k) =>
+        '<div class="row"><i style="background:' + k.color + '"></i><span>' + k.name + '</span>' +
+        '<b class="ml tnum" style="font-weight:600">' + k.size + '</b>' +
+        '<span class="muted tnum" style="width:44px;text-align:right">' + k.pct + '%</span></div>').join("");
+      const libs = S.libs.map((l) =>
+        '<div><div class="row" style="font-size:var(--fs-sm);margin-bottom:6px"><b>' + l.name + '</b>' +
+        '<span class="ml muted tnum" style="font-size:var(--fs-caption)">' + l.used.toFixed(2) + " / " + l.total.toFixed(2) + ' TB</span></div>' +
+        progress(l.pct) + '</div>').join("");
+      const donut = card('<div class="row wrap" style="gap:var(--sp-6);align-items:flex-start">' +
+        '<div class="row" style="gap:var(--sp-5)"><div class="donut" style="--c1:#6EA8FE;--c2:#59D3A6;--c3:#E7B368;--c4:#C08BD9"><div class="donut__txt">' +
+        '<div style="text-align:center"><div style="font-size:var(--fs-xl);font-weight:700">3.5 TB</div>' +
+        '<div class="muted" style="font-size:var(--fs-xs)">已用 · 共 6.0 TB</div></div></div></div>' +
+        '<div class="legend">' + legend + '</div></div>' +
+        '<div class="stack" style="flex:1;min-width:220px">' + libs +
+        '<div class="muted" style="font-size:var(--fs-caption)">分类口径来自服务端 <code>/api/storage/breakdown?group=kind</code>（视频 / 图片 / 音频 / 其他）</div></div></div>');
+      const sug = [["I 盘剩余 8.2%，低于 10% 阈值", "迁移归档或清理大文件", "优先"], ["发现 2 组重复文件，可释放 17.8 GB", "打开「重复文件」逐组确认", "一般"], ["1,284 个文件超过 180 天未访问", "确认后可批量清理", "一般"]]
+        .map((r) => '<div style="padding:9px 10px;border-radius:var(--radius-sm);background:var(--l-surface-high)">' +
+          '<div class="row"><b style="font-size:var(--fs-sm);font-weight:600">' + r[0] + '</b>' +
+          '<span class="ml">' + tag(r[2], r[2] === "优先" ? "warn" : "dim") + '</span></div>' +
+          '<div class="muted" style="font-size:var(--fs-xs);margin-top:4px">' + r[1] + '</div></div>').join("");
+      const stale = [["2023 旅行原片.zip", "12.4 GB", "I 盘"], ["旧手机备份 2022", "8.1 GB", "I 盘"], ["纪录片合集.mp4", "6.7 GB", "H 盘"], ["课程录像_2023", "5.2 GB", "I 盘"]]
+        .map((r) => '<tr><td style="font-size:var(--fs-sm)">' + r[0] + '</td><td class="num muted" style="font-size:var(--fs-xs)">' + r[2] + '</td><td class="num">' + r[1] + '</td></tr>').join("");
+      const libRows = S.libs.map((l) =>
+        '<tr><td><div class="row">' + icon("storage", "i-sm") + '<b style="font-size:var(--fs-sm);font-weight:600">' + l.name + '</b></div>' +
+        '<div class="muted" style="font-size:var(--fs-xs);margin-left:22px">' + l.path + '</div></td>' +
+        '<td class="num">' + l.used.toFixed(2) + " / " + l.total.toFixed(2) + ' TB</td>' +
+        '<td class="num">' + num(l.id === 1 ? 168320 : 76678) + '</td>' +
+        '<td class="num">' + (l.id === 1 ? "+38 GB" : "+4 GB") + '</td>' +
+        '<td class="num">' + l.pct + '%</td></tr>').join("");
+      return '<div class="grid g4" style="margin-bottom:var(--sp-4)">' + kpis + '</div>' + donut +
+        '<div class="grid g3" style="margin-top:var(--sp-4)">' +
+        card(cardHd("建议操作", "") + '<div class="stack" style="gap:10px">' + sug + '</div>') +
+        card(cardHd("长期未访问（> 180 天）", "") + '<table class="tbl"><tbody>' + stale + '</tbody></table>' +
+          '<div class="row" style="margin-top:var(--sp-2)"><button class="btn btn--sm" data-toast="演示：查看全部 1,284 项">查看全部</button></div>') +
+        card(cardHd("索引与巡检", "") +
+          '<div class="kv"><span>索引条目</span><b>244,998</b></div>' +
+          '<div class="kv"><span>增量扫描</span><b>4 分钟前 · 42 秒</b></div>' +
+          '<div class="kv"><span>全量对账</span><b>今天 02:00 · 120 秒</b></div>' +
+          '<div class="kv"><span>上次巡检</span><b>今天 03:00 · 通过</b></div>' +
+          '<div class="kv"><span>Smart 采样</span><b>每 6 小时</b></div>' +
+          '<div class="row" style="margin-top:var(--sp-2)"><button class="btn btn--sm" data-toast="演示：立即刷新索引（登记任务）">立即刷新</button></div>') +
+        '</div>' +
+        '<div style="margin-top:var(--sp-4)">' + card(cardHd("各存储库占用", "") +
+          '<table class="tbl"><thead><tr><th>存储库</th><th class="num">最新占用</th><th class="num">文件数</th><th class="num">区间变化</th><th class="num">占比</th></tr></thead><tbody>' +
+          libRows + '</tbody></table>') + '</div>';
+    },
+    () => card(`
+      <div class="row" style="margin-bottom:var(--sp-3)"><div class="h3">近 7 天占用变化</div>
+        <span class="ml muted" style="font-size:var(--fs-caption)">+0.42 TB · 主要来自照片备份与电影</span></div>
+      <div class="trend">${STORAGE.trend.map((x) => `<div class="trend__col">
+        <div class="muted tnum" style="font-size:var(--fs-xs)">${x.v}%</div>
+        <div class="trend__bar" style="height:${x.v}%"></div>
+        <div class="trend__lbl">${x.d}</div></div>`).join("")}</div>`),
+    () => card(`
+      <div class="grid g3">
+        ${[["H 盘 · 媒体库", "良好", "• 通电 4 年 2 月 · 温度 38℃"], ["I 盘 · 归档与备份", "注意", "• 剩余 8.2%，写入放大偏高"], ["系统盘 C:", "良好", "• 仅存服务与索引库"]]
+          .map(([n, st, m]) => `<div>
+            <div class="row"><b style="font-size:var(--fs-sm)">${n}</b>${st === "良好" ? tag("良好", "ok") : tag("注意", "warn")}</div>
+            <div class="muted" style="font-size:var(--fs-caption);margin-top:6px">${m}</div>
+          </div>`).join("")}
+      </div>
+      <div class="divider"></div>
+      <div class="row" style="font-size:var(--fs-caption);color:var(--l-text-dim)">${icon("shield", "i-sm")} SMART 数据定时采样，异常时在「通知」与操作日志里告警</div>`),
+    () => card(`
+      <table class="tbl"><thead><tr><th>文件</th><th class="num">大小</th><th class="num">位置</th><th style="width:90px"></th></tr></thead><tbody>
+        ${STORAGE.big.map((f) => `<tr>
+          <td><div class="name">${ftype(/\.(mp4|mkv|mov)$/.test(f.n) ? "video" : "archive")}<span>${f.n}</span></div></td>
+          <td class="num">${f.size} GB</td><td class="num">${f.lib}</td>
+          <td class="num"><span class="act"><button class="btn btn--sm btn--danger" data-toast="演示：确认后 POST /api/delete（进回收站）">清理</button></span></td>
+        </tr>`).join("")}
+      </tbody></table>`),
+    () => card(`
+      <div class="row" style="margin-bottom:var(--sp-2)">
+        <b style="font-size:var(--fs-sm)">发现 ${STORAGE.dup.length} 组重复文件，可释放 17.8 GB</b>
+        <button class="btn btn--sm ml" data-toast="演示：一键勾选 → 清理选中（每组保留一份）">${icon("check", "i-sm")} 一键勾选</button>
+        <button class="btn btn--sm btn--pri" data-toast="演示：清理选中（删除成功后从扫描结果剔除）">清理选中</button>
+      </div>
+      ${STORAGE.dup.map((g) => `<div style="padding:10px 0;border-top:var(--stroke) solid color-mix(in srgb,var(--l-outline) 55%,transparent)">
+        <div class="row"><span class="tag tag--dim">${g.count} 份</span>
+          <b style="font-size:var(--fs-sm)">${size(g.size)} 每组</b>
+          <span class="ml muted" style="font-size:var(--fs-caption)">建议保留第一份</span></div>
+        <div class="muted" style="font-size:var(--fs-xs);margin-top:6px">${esc(g.keep)}</div>
+        ${g.others.map((o) => `<div class="muted" style="font-size:var(--fs-xs);margin-top:2px;opacity:.75">${esc(o)}</div>`).join("")}
+      </div>`).join("")}`),
+    () => card(`
+      <div class="grid g2">
+        <div>
+          <div class="h3">上次巡检</div>
+          <p class="sub">今天 03:00 · 快速巡检 · 42 秒 · 通过</p>
+          <div class="kv"><span>扫描文件</span><b>${num(S.index.total)}</b></div>
+          <div class="kv"><span>异常项</span><b>0</b></div>
+          <div class="kv"><span>深度校验</span><b>上次 11-30 · 1 小时 12 分</b></div>
+        </div>
+        <div class="card card--flat" style="display:flex;flex-direction:column;gap:10px">
+          <div class="muted" style="font-size:var(--fs-sm)">巡检是长任务：发起后进入任务中心「其他」标签，可取消；不确定进度用不确定态进度条。</div>
+          <div class="row"><button class="btn btn--pri" data-toast="演示：开始快速巡检（任务中心登记「快速巡检」）">${icon("search", "i-sm")} 快速巡检</button>
+          <button class="btn" data-toast="演示：开始深度校验巡检">${icon("shield", "i-sm")} 深度校验</button></div>
+        </div>
+      </div>`),
+    () => card(`
+      <div class="h3">自动整理规则</div>
+      <p class="sub">按扩展名把新文件归入媒体库对应分类目录；索引完成后运行，动作写入操作日志。</p>
+      <div class="grid g2" style="margin-top:var(--sp-3)">
+        ${[["照片 → /照片/YYYY/MM", true], ["视频 → /视频", true], ["压缩包 → /归档", false], ["文档 → /文档", true]]
+          .map(([n, on]) => `<label class="row" style="padding:10px;border:var(--stroke) solid var(--l-outline);border-radius:var(--radius-md);cursor:pointer">
+            <input type="checkbox" ${on ? "checked" : ""} style="accent-color:var(--l-primary)">
+            <span style="font-size:var(--fs-sm)">${n}</span><span class="ml muted" style="font-size:var(--fs-xs)">${on ? "运行中" : "已暂停"}</span></label>`).join("")}
+      </div>
+      <div class="row" style="margin-top:var(--sp-3)">
+        <button class="btn btn--pri" data-toast="演示：立即整理（任务中心显示「自动整理」）">立即整理</button>
+        <span class="muted" style="font-size:var(--fs-caption);margin-left:8px">上次：今天 02:14 · 移动 36 个文件</span>
+      </div>`)
+  ][tab]();
+
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>存储</b>${icon("right-sm", "i-sm")}<b>存储空间</b></div>
+      <h1 class="h1">存储空间</h1>
+      <p class="sub">H 盘 2.10 / 3.30 TB · I 盘 2.48 / 2.70 TB · 共 6.0 TB，可用 2.5 TB</p>
+    </div>
+    <div class="head__actions">
+      <button class="btn" data-toast="演示：重新计算用量（GET /api/storage）">${icon("search", "i-sm")} 重新统计</button>
+      <button class="btn btn--pri" data-toast="演示：打开磁盘健康">${icon("shield", "i-sm")} 磁盘健康</button>
+    </div>
+  </div>
+  <div class="tabs" id="sttabs">${ST_TABS.map((t, i) => `<button data-t="${i}" class="${tab === i ? "on" : ""}">${t}</button>`).join("")}</div>
+  ${body}`;
+}
+
+/* =====================================================================
+   页面：回收站 / 保险箱
+   ===================================================================== */
+function viewTrash() {
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>存储</b>${icon("right-sm", "i-sm")}<b>回收站</b></div>
+      <h1 class="h1">回收站</h1>
+      <p class="sub">删除的文件先进入回收站，保留 30 天；期间可恢复，过期自动清理</p>
+    </div>
+    <div class="head__actions">
+      <button class="btn btn--danger" data-toast="演示：清空回收站（需二次确认）">${icon("trash", "i-sm")} 清空回收站</button>
+    </div>
+  </div>
+  <div class="card" style="padding:var(--sp-3) var(--sp-2)">
+    <table class="tbl">
+      <thead><tr><th style="width:34px"></th><th>名称</th><th class="num">大小</th><th class="num">原位置</th><th class="num">删除时间</th><th class="num" style="width:90px">剩余</th><th style="width:160px"></th></tr></thead>
+      <tbody>
+      ${TRASH.map((f, i) => `<tr>
+        <td><input type="checkbox" data-check="${i}" style="accent-color:var(--l-primary)"></td>
+        <td><div class="name">${ftype(f.kind)}<span>${esc(f.n)}</span></div></td>
+        <td class="num">${size(f.size)}</td>
+        <td class="num muted" style="font-size:var(--fs-xs)">${esc(f.from)}</td>
+        <td class="num">${f.del}</td>
+        <td class="num"><span class="tag tag--dim">${f.left}</span></td>
+        <td class="num"><span class="act row" style="justify-content:flex-end;gap:6px">
+          <button class="btn btn--sm" data-toast="演示：恢复（POST /api/trash/restore）">恢复</button>
+          <button class="btn btn--sm btn--danger" data-toast="演示：彻底删除（不可恢复，需确认）">彻底删除</button></span></td>
+      </tr>`).join("")}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+let vaultOpen = false;
+function viewVault() {
+  if (!vaultOpen) {
+    return `
+    <div class="lock">
+      <div class="lock__icon">${icon("lock", "i-xl")}</div>
+      <h1 class="h1" style="font-size:var(--fs-xl)">隐私保险箱已锁定</h1>
+      <p class="sub" style="text-align:center">保险箱内容加密存储（AES-256），解锁前不参与索引、不在媒体库出现，也无法被搜索到。</p>
+      <input class="pwd" type="password" placeholder="输入保险箱密码" style="margin-top:8px">
+      <button class="btn btn--pri" style="width:100%;justify-content:center" data-unlock>${icon("lock", "i-sm")} 解锁</button>
+      <div class="muted" style="font-size:var(--fs-caption)">连续 5 次错误将锁定 5 分钟 · 当前登录：管理员</div>
+    </div>`;
+  }
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>存储</b>${icon("right-sm", "i-sm")}<b>隐私保险箱</b></div>
+      <h1 class="h1">隐私保险箱</h1>
+      <p class="sub">已解锁 · 3 个文件 · 2.4 GB · 加密存储，锁定时自动退出</p>
+    </div>
+    <div class="head__actions">
+      <button class="btn" data-toast="演示：上传加密文件（写入前本地加密）">${icon("up", "i-sm")} 上传加密</button>
+      <button class="btn btn--pri" data-lock>${icon("lock", "i-sm")} 锁定</button>
+    </div>
+  </div>
+  <div class="card" style="padding:var(--sp-2) var(--sp-3)">
+    <table class="tbl"><tbody>
+      ${[["身份证扫描件.pdf", "doc", 0.9], ["家庭住址照片.zip", "archive", 1.2], ["合同草稿.docx", "doc", 0.3]].map(([n, k, s]) => `
+        <tr><td style="width:44px">${ftype(k)}</td><td><div style="font-size:var(--fs-sm)">${n}</div>
+          <div class="muted" style="font-size:var(--fs-xs)">加密 · 仅本账号可见</div></td>
+          <td class="num">${size(s)}</td>
+          <td class="num" style="width:80px"><span class="act"><button class="icon-btn" data-toast="演示：下载（解密后传输）">${icon("down")}</button></span></td></tr>`).join("")}
+    </tbody></table>
+  </div>`;
+}
+
+/* =====================================================================
+   页面：分享链接 / 上传收集箱
+   ===================================================================== */
+function viewShares() {
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>分享与管理</b>${icon("right-sm", "i-sm")}<b>分享链接</b></div>
+      <h1 class="h1">分享链接</h1>
+      <p class="sub">支持口令、有效期、下载次数上限、单次链接与访问统计；下载 1 次即失效的链接会标记「一次性」</p>
+    </div>
+    <div class="head__actions">
+      <button class="btn" data-toast="演示：批量撤销（DELETE /api/shares?ids=…）">${icon("x", "i-sm")} 批量撤销</button>
+      <button class="btn btn--pri" data-toast="演示：新建分享（路径 / 口令 / 有效期 / 次数上限）">${icon("share", "i-sm")} 新建分享</button>
+    </div>
+  </div>
+  <div class="grid g3">
+    ${SHARES.map((s) => `<div class="card">
+      <div class="row"><span class="ico-box" style="color:var(--l-primary);background:color-mix(in srgb,var(--l-primary) 14%,transparent)">${icon("share")}</span>
+        <div style="min-width:0"><div style="font-weight:600;font-size:var(--fs-sm)">${s.name}</div>
+        <div class="muted" style="font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s.path)}</div></div>
+        ${s.pwd ? tag("口令", "pri") : tag("公开", "dim")}
+      </div>
+      <div class="divider"></div>
+      <div class="kv"><span>链接</span><b>/s/${s.code}</b></div>
+      <div class="kv"><span>有效期</span><b>${s.expire}</b></div>
+      <div class="kv"><span>下载</span><b class="tnum">${s.dl}</b></div>
+      <div class="kv"><span>访问</span><b class="tnum">${s.visits} 次 · ${s.last}</b></div>
+      <div class="row" style="margin-top:var(--sp-3)">
+        <button class="btn btn--sm" data-toast="演示：复制链接 /s/${s.code}">复制</button>
+        <button class="btn btn--sm" data-toast="演示：访问记录（visits / lastVisitAt / lastVisitIp）">统计</button>
+        <button class="btn btn--sm btn--danger ml" data-toast="演示：撤销该链接">撤销</button>
+      </div>
+    </div>`).join("")}
+  </div>`;
+}
+
+function viewInbox() {
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>分享与管理</b>${icon("right-sm", "i-sm")}<b>上传收集箱</b></div>
+      <h1 class="h1">上传收集箱</h1>
+      <p class="sub">把收集码给访客，对方无需账号即可上传到你指定目录；提交记录可在下方查看</p>
+    </div>
+    <div class="head__actions">
+      <button class="btn btn--pri" data-toast="演示：新建收集箱（目录 / 有效期 / 大小上限）">${icon("plus", "i-sm")} 新建收集箱</button>
+    </div>
+  </div>
+  <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)">
+    ${card(`
+      <div class="h3">${INBOX.title}</div>
+      <p class="sub">收集码</p>
+      <div class="row" style="gap:10px;margin:6px 0 12px">
+        <div style="font-size:30px;font-weight:800;letter-spacing:4px;color:var(--l-primary)">${INBOX.code}</div>
+        <button class="chip" data-toast="演示：复制收集码">复制</button>
+      </div>
+      <div style="height:120px;border-radius:var(--radius-md);border:1px dashed var(--l-outline);display:grid;place-items:center;color:var(--l-text-dim);font-size:var(--fs-caption)">二维码占位（扫码上传）</div>
+      <div class="divider"></div>
+      <div class="kv"><span>目标目录</span><b>${INBOX.target}</b></div>
+      <div class="kv"><span>有效期至</span><b>${INBOX.expire}</b></div>
+      <div class="kv"><span>已收集</span><b>${INBOX.count} 个文件 · ${INBOX.size}</b></div>`)}
+    ${card(`
+      ${cardHd("提交记录", "")}
+      <table class="tbl"><thead><tr><th>来源</th><th>文件</th><th class="num">大小</th><th class="num">时间</th></tr></thead><tbody>
+        ${INBOX.subs.map((s) => `<tr><td style="font-size:var(--fs-sm)">${s.by}</td>
+          <td class="muted" style="font-size:var(--fs-sm)">${esc(s.n)}</td>
+          <td class="num">${s.size}</td><td class="num">${s.t.slice(5)}</td></tr>`).join("")}
+      </tbody></table>`)}
+  </div>`;
+}
+
+/* =====================================================================
+   页面：操作日志 / 设备 / 远程 / 手机连接
+   ===================================================================== */
+function viewAudit() {
+  const acts = ["全部", "登录", "上传", "删除", "分享访问", "索引", "巡检"];
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>分享与管理</b>${icon("right-sm", "i-sm")}<b>操作日志</b></div>
+      <h1 class="h1">操作日志</h1>
+      <p class="sub">所有写操作、登录与后台任务都记录在 audit.log（JSON Lines），保留最近 90 天</p>
+    </div>
+    <div class="head__actions">
+      <button class="btn" data-toast="演示：导出日志（需管理员）">${icon("down", "i-sm")} 导出</button>
+    </div>
+  </div>
+  <div class="row wrap" style="margin-bottom:var(--sp-3)">
+    ${acts.map((a, i) => `<button class="chip ${i === 0 ? "on" : ""}" data-toast="演示：按「${a}」筛选">${a}</button>`).join("")}
+    <span class="ml muted" style="font-size:var(--fs-caption)">共 ${AUDIT.length} 条 · 时间按本地时区</span>
+  </div>
+  ${card(`
+    <table class="tbl"><thead><tr><th class="num" style="width:150px">时间</th><th style="width:110px">操作者</th><th style="width:110px">动作</th><th>对象</th><th class="num" style="width:140px">来源 IP</th><th style="width:70px"></th></tr></thead>
+    <tbody>
+      ${AUDIT.map((a) => `<tr>
+        <td class="num" style="font-size:var(--fs-caption)">${a.t}</td>
+        <td style="font-size:var(--fs-sm)">${esc(a.who)}</td>
+        <td>${tag(a.act, a.act === "登录失败" ? "bad" : a.act === "删除" ? "warn" : "dim")}</td>
+        <td class="muted" style="font-size:var(--fs-sm)">${esc(a.target)}</td>
+        <td class="num muted" style="font-size:var(--fs-caption)">${a.ip}</td>
+        <td>${a.ok ? tag("成功", "ok") : tag("失败", "bad")}</td>
+      </tr>`).join("")}
+    </tbody></table>`, "flat")}`;
+}
+
+function viewDevices() {
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>设备与网络</b>${icon("right-sm", "i-sm")}<b>设备</b></div>
+      <h1 class="h1">设备</h1>
+      <p class="sub">已登录的设备与照片备份健康度；移除状态记录不影响已上传的照片</p>
+    </div>
+    <div class="head__actions">
+      <button class="btn" data-toast="演示：移除失效设备记录（只清状态）">${icon("x", "i-sm")} 清理失效记录</button>
+    </div>
+  </div>
+  <div class="grid g3" style="margin-bottom:var(--sp-4)">
+    ${DEVICES.map((d) => `<div class="card">
+      <div class="row"><span class="ico-box" style="color:var(--l-primary);background:color-mix(in srgb,var(--l-primary) 14%,transparent)">${icon(d.name.includes("Mac") ? "server" : "phone")}</span>
+        <div><div style="font-weight:600;font-size:var(--fs-sm)">${d.name}</div>
+        <div class="muted" style="font-size:var(--fs-xs)">${d.model}</div></div>
+        <span class="ml">${d.state === "在线" ? tag("在线", "ok") : tag("离线", "dim")}</span></div>
+      <div class="divider"></div>
+      <div class="kv"><span>内网地址</span><b>${d.ip}</b></div>
+      <div class="kv"><span>最近活动</span><b>${d.last}</b></div>
+    </div>`).join("")}
+  </div>
+  ${card(`
+    ${cardHd("照片备份", "")}
+    <table class="tbl"><thead><tr><th>设备</th><th>状态</th><th class="num">最近运行</th><th>目标目录</th><th class="num">网络</th><th class="num">结果</th></tr></thead>
+    <tbody>
+      ${BACKUP_DEV.map((b) => `<tr>
+        <td style="font-size:var(--fs-sm)">${b.name}</td>
+        <td>${b.state === "正常" ? tag("正常", "ok") : b.state === "已停滞" ? tag("已停滞", "bad") : tag("待运行", "dim")}</td>
+        <td class="num">${b.last}</td>
+        <td class="muted" style="font-size:var(--fs-xs)">${b.dir}</td>
+        <td class="num">${b.wifi}</td>
+        <td class="num" style="font-size:var(--fs-xs)">${b.up}</td>
+      </tr>`).join("")}
+    </tbody></table>`)}`;
+}
+
+function viewRemote() {
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>设备与网络</b>${icon("right-sm", "i-sm")}<b>远程访问</b></div>
+      <h1 class="h1">远程访问</h1>
+      <p class="sub">在家走局域网直连；外出时通过 Tailscale 组建的私有网络访问，无需公网端口映射</p>
+    </div>
+    <div class="head__actions">
+      <button class="btn btn--pri" data-toast="演示：启用 Tailscale（需在服务端安装并登录）">${icon("globe", "i-sm")} 启用远程访问</button>
+    </div>
+  </div>
+  <div class="grid g2">
+    ${card(`
+      <div class="row"><span class="ico-box" style="color:var(--l-text-dim)">${icon("server")}</span>
+        <div><div class="h3">局域网直连</div><div class="muted" style="font-size:var(--fs-caption)">同一 WiFi 下自动发现（mDNS）</div></div>
+        <span class="ml">${tag("已启用", "ok")}</span></div>
+      <div class="divider"></div>
+      <div class="kv"><span>地址</span><b>${S.host}</b></div>
+      <div class="kv"><span>发现方式</span><b>mDNS + 广播（与上游 LinNAS 共存，标识不冲突）</b></div>
+      <div class="kv"><span>Wi-Fi 5 实测</span><b>~ 92 MB/s</b></div>`)}
+    ${card(`
+      <div class="row"><span class="ico-box" style="color:var(--l-text-dim)">${icon("globe")}</span>
+        <div><div class="h3">Tailscale 私有网络</div><div class="muted" style="font-size:var(--fs-caption)">离开局域网时的访问通道</div></div>
+        <span class="ml">${tag("未启用", "dim")}</span></div>
+      <div class="divider"></div>
+      <div class="stack" style="gap:8px;font-size:var(--fs-sm)">
+        <div class="row">${icon("check", "i-sm")} <span>1. 服务端安装 Tailscale 并 <code>tailscale up</code></span></div>
+        <div class="row">${icon("check", "i-sm")} <span>2. 手机 / 电脑加入同一 tailnet</span></div>
+        <div class="row">${icon("check", "i-sm")} <span>3. 用 100.x 地址打开管理端或 App</span></div>
+      </div>
+      <div class="row" style="margin-top:var(--sp-3)"><button class="btn btn--sm" data-toast="演示：复制开启指引">复制指引</button>
+        <button class="btn btn--sm ml" data-go="pair">配对新设备</button></div>`)}
+  </div>`;
+}
+
+function viewPair() {
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>设备与网络</b>${icon("right-sm", "i-sm")}<b>手机连接</b></div>
+      <h1 class="h1">手机连接</h1>
+      <p class="sub">在 Android 客户端输入服务器地址或扫码即可配对；也可用配对码临时授权</p>
+    </div>
+  </div>
+  <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)">
+    ${card(`
+      <div class="h3">服务器地址</div>
+      <div class="row" style="gap:10px;margin-top:10px">
+        <div class="card card--flat" style="flex:1;padding:10px 14px;font-weight:600;letter-spacing:.4px">${S.host}</div>
+        <button class="chip" data-toast="演示：复制地址">复制</button>
+      </div>
+      <div class="divider"></div>
+      <div class="h3">配对码</div>
+      <div style="font-size:32px;font-weight:800;letter-spacing:8px;color:var(--l-primary);margin:8px 0 4px">7 4 2 9 1 6</div>
+      <div class="muted" style="font-size:var(--fs-caption)">5 分钟内有效 · 仅管理员可生成</div>
+      <button class="btn btn--pri" style="width:100%;justify-content:center;margin-top:12px" data-toast="演示：生成新配对码（旧码立即失效）">${icon("plus", "i-sm")} 生成新配对码</button>`)}
+    ${card(`
+      ${cardHd("已连接的手机", "")}
+      <div class="row" style="gap:12px;padding:10px 0;border-bottom:var(--stroke) solid color-mix(in srgb,var(--l-outline) 55%,transparent)">
+        <span class="ico-box" style="color:var(--l-primary);background:color-mix(in srgb,var(--l-primary) 14%,transparent)">${icon("phone")}</span>
+        <div><div style="font-size:var(--fs-sm);font-weight:600">Pixel 8</div>
+          <div class="muted" style="font-size:var(--fs-xs)">Android 14 · 1.8.54 (63) · 192.168.1.31</div></div>
+        <span class="ml">${tag("在线", "ok")}</span></div>
+      <div class="row" style="gap:12px;padding:10px 0">
+        <span class="ico-box" style="color:var(--l-text-dim)">${icon("phone")}</span>
+        <div><div style="font-size:var(--fs-sm);font-weight:600">旧小米 8</div>
+          <div class="muted" style="font-size:var(--fs-xs)">Android 10 · 1.8.41 · 192.168.1.44</div></div>
+        <span class="ml">${tag("离线 15 天", "dim")}</span></div>
+      <div class="divider"></div>
+      <div class="muted" style="font-size:var(--fs-caption)">App 内「设置 → 服务器」可切换服务器；更新通过 <code>/api/app/version</code> 检查</div>`)}
+  </div>`;
+}
+
+/* =====================================================================
+   页面：对话空间 / 全局搜索
+   ===================================================================== */
+function viewSpace() {
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>对话空间</b></div>
+      <h1 class="h1">对话空间</h1>
+      <p class="sub">把文件、照片直接拖进对话；消息可引用、可多选复制，附件会写进对应存储库</p>
+    </div>
+    <div class="head__actions"><button class="btn btn--pri" data-toast="演示：新建对话">${icon("plus", "i-sm")} 新建对话</button></div>
+  </div>
+  <div class="chat">
+    <div class="chat__list">
+      ${SPACE.convs.map((c, i) => `<div class="chat__item ${i === 0 ? "on" : ""}" data-toast="演示：切换到「${c.name}」">
+        <div class="avatar" style="width:34px;height:34px;font-size:13px">${c.name.slice(0, 1)}</div>
+        <div style="min-width:0;flex:1"><div class="row"><b style="font-size:var(--fs-sm)">${c.name}</b>
+          <span class="ml muted" style="font-size:10px">${c.last}</span></div>
+          <div class="muted" style="font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.members}</div></div>
+        ${c.unread ? `<span class="nav__badge">${c.unread}</span>` : ""}
+      </div>`).join("")}
+    </div>
+    <div class="chat__main">
+      <div class="chat__hd">${icon("chat", "i-sm")} <b style="font-size:var(--fs-sm)">家里三台设备</b>
+        <span class="muted" style="font-size:var(--fs-caption)">林、Pixel 8、MacBook</span>
+        <button class="btn btn--sm btn--ghost ml" data-toast="演示：多选复制 / 引用回复">多选</button></div>
+      <div class="chat__body">
+        ${SPACE.msgs.map((m) => `<div class="msg ${m.me ? "msg--me" : ""}">
+          <div class="avatar" style="width:28px;height:28px;font-size:12px">${m.who.slice(0, 1)}</div>
+          <div><div class="msg__body">${esc(m.text)}${m.file ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--l-primary) 12%,transparent);font-size:var(--fs-xs)">${icon("collection", "i-sm")} ${m.file}</div>` : ""}</div>
+            <div class="msg__meta" style="text-align:${m.me ? "right" : "left"}">${m.who} · ${m.t}</div></div>
+        </div>`).join("")}
+      </div>
+      <div class="chat__in">
+        <div class="search" style="flex:1;cursor:text"><span>输入消息，或拖入文件…</span></div>
+        <button class="btn btn--pri" data-toast="演示：发送（附件走上传协议）">${icon("up", "i-sm")} 发送</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function viewSearch() {
+  return `
+  <div class="head">
+    <div>
+      <div class="crumb"><b>全局搜索</b></div>
+      <h1 class="h1">搜索「京都」</h1>
+      <p class="sub">文件名 + 正文索引（已索引文档的内容）；结果按类型分组，支持列表 / 网格视图</p>
+    </div>
+  </div>
+  <div class="card row" style="padding:10px 14px;margin-bottom:var(--sp-4)">
+    ${icon("search", "i-sm")}
+    <input value="京都" style="flex:1;border:0;background:none;outline:none;font-size:var(--fs-md)" />
+    <button class="chip on">文件</button><button class="chip">照片</button><button class="chip">音乐</button><button class="chip">消息</button>
+  </div>
+  <div class="grid" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)">
+    ${card(`
+      ${cardHd("文件（8）", "")}
+      <table class="tbl"><tbody>
+        ${[["2024 京都", "dir", "文件夹 · 128 项"], ["旅行记录_京都_4K.mp4", "video", "3.8 GB · 2026-11-29"], ["IMG_20241128_1832.jpg", "image", "4.2 MB · 2026-11-28"], ["京都行程与预算.xlsx", "doc", "92 KB · 2026-11-26"]]
+          .map(([n, k, m]) => `<tr><td style="width:44px">${ftype(k)}</td>
+            <td><div style="font-size:var(--fs-sm)">${n}</div><div class="muted" style="font-size:var(--fs-xs)">${m}</div></td>
+            <td class="num" style="width:70px"><button class="icon-btn" data-toast="演示：打开">${icon("right")}</button></td></tr>`).join("")}
+      </tbody></table>`)}
+    ${card(`
+      ${cardHd("正文命中（2）", "")}
+      <div class="stack" style="gap:10px">
+        ${[["京都行程与预算.xlsx", "…10 月 12 日 京都 → 岚山，车程 40 分钟；宿 京都站 附近…"], ["旅行笔记.docx", "…京都 的寺院在早上 8 点最安静，建议先去 清水寺…"]]
+          .map(([n, s]) => `<div style="padding:10px;border-radius:var(--radius-md);background:var(--l-surface-high)">
+            <div class="row">${icon("file", "i-sm")}<b style="font-size:var(--fs-sm)">${n}</b></div>
+            <div class="muted" style="font-size:var(--fs-xs);margin-top:6px;line-height:1.6">${s}</div></div>`).join("")}
+      </div>`)}
+  </div>`;
+}
+
+/* =====================================================================
+   设置弹窗（7 个分组，与 SettingsModal 一致；「用户」仅管理员可见）
+   ===================================================================== */
+let setState = { tab: 0 };
+const SET_TABS = ["常规", "网络唤醒", "对话空间", "异地备份", "维护", "系统信息", "用户"];
+function settingsTabs() { return SET_TABS.filter((_, i) => i < 6 || state.role === "admin"); }
+function settingsParts() {
+  const tabs = settingsTabs();
+  const names = SET_TABS.slice(0, tabs.length);
+  const panels = [
+    () => `
+      <div class="h3" style="margin-bottom:10px">外观</div>
+      <div class="muted" style="font-size:var(--fs-caption);margin-bottom:10px">主题与 Android 客户端同源（design/tokens.json → tokens.css / colors.xml），切换即时生效并记住选择。</div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px">
+        ${THEMES.map((t) => `<button class="card card--flat" data-theme="${t.k}" style="padding:10px;text-align:left;cursor:pointer;${t.k === state.theme ? "border-color:var(--l-primary)" : ""}">
+          <div style="height:34px;border-radius:8px;background:linear-gradient(135deg,${t.c.surface},${t.c.primary});border:1px solid ${t.c.outline}"></div>
+          <div style="font-size:var(--fs-xs);font-weight:600;margin-top:8px">${t.n}</div>
+          <div class="muted" style="font-size:10px">${t.dark ? "深色" : "浅色"}${t.k === state.theme ? " · 当前" : ""}</div>
+        </button>`).join("")}
+      </div>
+      <div class="divider"></div>
+      <div class="h3" style="margin-bottom:6px">界面</div>
+      <div class="kv"><span>界面尺寸</span><b>顶栏右侧「小 / 标准 / 大」切换（同时作用于字号与控件高度）</b></div>
+      <div class="kv"><span>语言</span><b>简体中文</b></div>
+      <div class="kv"><span>默认落地页</span><b>总览</b></div>
+      <div class="kv"><span>首页快捷操作</span><b>已开启（上传 / 新建文件夹 / 搜索 / 分享）</b></div>
+      <div class="divider"></div>
+      <div class="h3" style="margin-bottom:6px">服务端</div>
+      <div class="kv"><span>监听地址</span><b>0.0.0.0:52780</b></div>
+      <div class="kv"><span>局域网地址</span><b>${S.host}</b></div>
+      <div class="kv"><span>开机自启 / 托盘</span><b>已启用</b></div>
+      <div class="kv"><span>mDNS 广播</span><b>_linnaspro._tcp（与上游 LinNAS 不同值，可同机共存）</b></div>`,
+    () => `
+      <div class="h3" style="margin-bottom:10px">网络唤醒（WoL）</div>
+      <div class="muted" style="font-size:var(--fs-caption);margin-bottom:12px">对支持 WoL 的设备发送魔术包（UDP 9），用于远程唤醒工作站或第二台 NAS。</div>
+      ${card(`
+        <table class="tbl"><thead><tr><th>设备</th><th>MAC</th><th class="num">广播地址</th><th class="num">最近唤醒</th><th style="width:90px"></th></tr></thead><tbody>
+          ${[["书房工作站", "9C:6B:00:1A:2B:3C", "192.168.1.255", "11-28 08:12"], ["客厅 MiniPC", "B4:2E:99:4D:5E:6F", "192.168.1.255", "从未"]]
+            .map(([n, m, b, t]) => `<tr><td style="font-size:var(--fs-sm)">${n}</td>
+              <td class="num" style="font-size:var(--fs-xs)">${m}</td><td class="num">${b}</td><td class="num">${t}</td>
+              <td class="num"><button class="btn btn--sm" data-toast="演示：发送唤醒魔术包（WoL）">唤醒</button></td></tr>`).join("")}
+        </tbody></table>`)}
+      <div class="row" style="margin-top:var(--sp-3)"><button class="btn btn--pri" data-toast="演示：添加唤醒设备（名称 / MAC / 广播地址）">${icon("plus", "i-sm")} 添加设备</button></div>`,
+    () => `
+      <div class="h3" style="margin-bottom:10px">对话空间</div>
+      <div class="kv"><span>允许其他账号与你对话</span><b>已开启</b></div>
+      <div class="kv"><span>消息保留</span><b>最近 2,000 条 / 会话</b></div>
+      <div class="kv"><span>附件上限</span><b>2 GB / 个（写入对应存储库）</b></div>
+      <div class="kv"><span>链接预览</span><b>已关闭（局域网内不请求外网）</b></div>
+      <div class="divider"></div>
+      <div class="muted" style="font-size:var(--fs-caption)">对话与会话文件保存在服务端，多设备同步；删除对话不删除已发送的附件文件。</div>`,
+    () => `
+      <div class="h3" style="margin-bottom:10px">异地备份（Backup）</div>
+      <div class="kv"><span>备份目标</span><b>I:\\归档与备份\\LinNasPro</b></div>
+      <div class="kv"><span>上次成功</span><b>今天 02:00 · 4.2 GB · 用时 6 分 12 秒</b></div>
+      <div class="kv"><span>保留策略</span><b>最近 7 份 · 每周日全量</b></div>
+      <div class="kv"><span>包含</span><b>配置 / 用户 / 分享 / 合集 / 回收站索引（不含媒体文件本体）</b></div>
+      <div class="row" style="margin-top:var(--sp-3);gap:8px">
+        <button class="btn btn--pri" data-toast="演示：立即备份（任务中心显示「异地备份」）">${icon("up", "i-sm")} 立即备份</button>
+        <button class="btn" data-toast="演示：从备份恢复（需二次确认）">${icon("down", "i-sm")} 从备份恢复</button>
+        <button class="btn" data-toast="演示：查看备份历史">历史记录</button>
+      </div>`,
+    () => `
+      <div class="h3" style="margin-bottom:10px">维护</div>
+      <div class="stack" style="gap:8px">
+        ${[["重建索引", "重新扫描全部存储库，登记「重建索引」任务", "刷新"], ["清理缩略图缓存", "释放约 1.2 GB", "清理"], ["清理转码缓存", "释放约 3.4 GB（片段播放的临时文件）", "清理"], ["清空回收站", "永久删除 12 项 · 22.7 GB", "清空"]]
+          .map(([t, d, b]) => `<div class="row" style="padding:10px 0;border-bottom:var(--stroke) solid color-mix(in srgb,var(--l-outline) 55%,transparent)">
+            <div style="flex:1"><div style="font-size:var(--fs-sm);font-weight:600">${t}</div><div class="muted" style="font-size:var(--fs-xs)">${d}</div></div>
+            <button class="btn btn--sm" data-toast="演示：${t}">${b}</button></div>`).join("")}
+      </div>
+      <div class="row" style="margin-top:var(--sp-3)"><button class="btn" data-toast="演示：导出操作日志（audit.log）">${icon("down", "i-sm")} 导出日志</button></div>`,
+    () => `
+      <div class="h3" style="margin-bottom:10px">系统信息</div>
+      <div class="kv"><span>服务端</span><b>v${S.version.server}</b></div>
+      <div class="kv"><span>Web 管理端</span><b>v${S.version.web}</b></div>
+      <div class="kv"><span>Android 客户端</span><b>v${S.version.android}</b></div>
+      <div class="kv"><span>运行时长</span><b>${S.uptime}</b></div>
+      <div class="kv"><span>数据目录</span><b>E:\\LinNasPro\\linnas-data</b></div>
+      <div class="kv"><span>索引库</span><b>SQLite（WAL）· 244,998 条</b></div>
+      <div class="kv"><span>存储库</span><b>2 个（H: 媒体库 / I: 归档与备份）</b></div>
+      <div class="kv"><span>并发上传 / 下载</span><b>2 / 0</b></div>
+      <div class="row" style="margin-top:var(--sp-3)"><button class="btn btn--pri" data-toast="演示：检查更新（对比 /api/app/version）">${icon("down", "i-sm")} 检查更新</button>
+        <span class="muted" style="font-size:var(--fs-caption);margin-left:10px">已是最新</span></div>`,
+    () => `
+      <div class="row" style="margin-bottom:var(--sp-3)"><div class="h3">用户（3）</div>
+        <button class="btn btn--sm btn--pri ml" data-toast="演示：新建用户（用户名 / 角色 / 初始密码）">${icon("plus", "i-sm")} 新建用户</button></div>
+      ${card(`
+        <table class="tbl"><thead><tr><th>用户</th><th>角色</th><th class="num">最近登录</th><th>状态</th><th style="width:130px"></th></tr></thead><tbody>
+          ${[["林", "管理员", "刚刚", true], ["小周", "普通用户", "今天 09:12", true], ["客厅", "只读用户", "昨天 21:40", true]]
+            .map(([n, r, t, on]) => `<tr><td><div class="row"><span class="avatar" style="width:26px;height:26px;font-size:11px">${String(n).slice(0, 1)}</span><b style="font-size:var(--fs-sm);font-weight:600">${n}</b></div></td>
+              <td>${tag(r, r === "管理员" ? "pri" : "dim")}</td><td class="num">${t}</td><td>${tag(on ? "启用" : "停用", on ? "ok" : "dim")}</td>
+              <td class="num"><span class="row" style="justify-content:flex-end;gap:6px">
+                <button class="btn btn--sm" data-toast="演示：重置密码">重置密码</button>
+                <button class="btn btn--sm btn--danger" data-toast="演示：停用账号">停用</button></span></td></tr>`).join("")}
+        </tbody></table>`)}
+      <div class="muted" style="font-size:var(--fs-caption);margin-top:10px">角色权限：管理员可改配置 / 删文件 / 看日志；普通用户可上传下载与分享；只读用户仅浏览与播放。</div>`
+  ];
+  return { names, panels };
+}
+function settingsHtml() {
+  const p = settingsParts();
+  return `<div class="modal__hd">${icon("gear", "i-sm")}<b style="font-size:var(--fs-md)">设置</b>
+      <button class="icon-btn ml" data-close>${icon("x")}</button></div>
+    <div class="modal__body">
+      <div class="modal__nav">
+        ${p.names.map((n, i) => `<button data-set-tab="${i}" class="${setState.tab === i ? "on" : ""}">${n}</button>`).join("")}
+      </div>
+      <div>${p.panels[setState.tab]()}</div>
+    </div>`;
+}
+
+function openSettings(tab) {
+  setState.tab = tab ?? setState.tab;
+  if (setState.tab > 5 && state.role !== "admin") setState.tab = 0;
+  $("#modal").innerHTML = settingsHtml();
+  $("#ov").hidden = false;
+}
+function closeOverlay() { $("#ov").hidden = true; }
+
+/* =====================================================================
+   任务中心（右下角悬浮球 → 抽屉，4 个分类与 TaskCenter 一致）
+   ===================================================================== */
+let taskTab = "up";
+const TASK_TABS = [["up", "上传"], ["down", "下载"], ["backup", "备份"], ["local", "其他"]];
+function drawerHtml() {
+  const list = TASKS[taskTab] || [];
+  return `<div class="drawer__hd">${icon("up", "i-sm")}<b style="font-size:var(--fs-md)">任务中心</b>
+      <span class="tag tag--dim" style="margin-left:8px">${list.length} 项</span>
+      <button class="icon-btn ml" data-close-drawer>${icon("x")}</button></div>
+    <div style="padding:0 var(--sp-4);border-bottom:var(--stroke) solid var(--l-outline)">
+      <div class="tabs" id="task-tabs" style="margin-bottom:0">
+        ${TASK_TABS.map(([k, n]) => `<button data-tt="${k}" class="${taskTab === k ? "on" : ""}">${n}</button>`).join("")}
+      </div>
+    </div>
+    <div class="drawer__body">
+      ${list.length ? list.map((t) => {
+        const pend = t.pct === null || t.pct === undefined;
+        const chip = t.state === "完" ? tag("已完成", "ok") : t.state === "等" ? tag("等待中", "dim") : pend ? tag("进行中", "pri") : tag(t.pct + "%", "dim");
+        const bar = pend ? `<div class="progress progress--thin" style="opacity:.55"><i style="width:38%"></i></div>` : progress(t.pct, true);
+        return `<div style="padding:12px 0;border-bottom:var(--stroke) solid color-mix(in srgb,var(--l-outline) 55%,transparent)">
+        <div class="row"><b style="font-size:var(--fs-sm);font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</b>
+          <span class="ml">${chip}</span></div>
+        <div style="margin:8px 0 6px">${bar}</div>
+        <div class="row" style="font-size:var(--fs-xs);color:var(--l-text-dim)">
+          <span>${esc(t.sub || "")}</span>
+          <span class="row ml" style="gap:6px">
+            <button class="btn btn--sm btn--ghost" data-toast="演示：暂停 / 继续任务">${t.state === "完" ? "移除" : "暂停"}</button>
+            <button class="btn btn--sm btn--ghost" data-toast="演示：取消任务">取消</button>
+          </span></div>
+      </div>`; }).join("") : `<div class="empty"><span class="ico-box">${icon("check")}</span><div>暂无任务</div></div>`}
+      <div class="muted" style="font-size:var(--fs-caption);margin-top:12px">任务在顶栏与侧栏常驻计数；长任务（索引 / 巡检 / 备份）在「其他」标签，可取消。</div>
+    </div>`;
+}
+function openTasks(tab) {
+  taskTab = tab || taskTab;
+  $("#drawer").innerHTML = drawerHtml();
+  $("#drawer").hidden = false;
+}
+
+/* =====================================================================
+   全局状态 / 路由 / 事件
+   ===================================================================== */
+/* ===== 新增页面（方案：6 组 20 项） ===== */
+function viewFavorites() {
+  return `
+  <div class="head"><div>
+    <div class="crumb"><b>内容</b>${icon("right-sm", "i-sm")}<b>我的文件</b>${icon("right-sm", "i-sm")}<b>我的收藏</b></div>
+    <h1 class="h1">我的收藏</h1>
+    <p class="sub">跨存储库收藏常用文件与文件夹，与单个库的位置无关 —— 本阶段为占位页</p>
+  </div></div>
+  <div class="card"><div class="empty">
+    <span class="ico-box">${icon("star")}</span>
+    <div style="font-weight:600;margin-top:6px">还没有收藏</div>
+    <div class="muted" style="font-size:var(--fs-sm);margin-top:4px">在「我的文件」里点 ☆ 即可收藏，收藏会出现在这里并按存储库分组</div>
+    <button class="btn btn--pri" style="margin-top:14px" data-go="browse">去我的文件</button>
+  </div></div>
+  <div class="muted" style="font-size:var(--fs-caption);margin-top:12px">方案说明：服务端暂无 /api/favorites，此页为占位实现，收藏功能后续单独排期。</div>`;
+}
+
+function tasksList() {
+  const list = TASKS[taskTab] || [];
+  if (!list.length) {
+    return `<div class="card"><div class="empty"><span class="ico-box">${icon("check")}</span><div>暂无任务</div></div></div>`;
+  }
+  return `<div class="card">${list.map((t) => {
+    const pend = t.pct === null || t.pct === undefined;
+    const chip = t.state === "完" ? tag("已完成", "ok") : t.state === "等" ? tag("等待中", "dim") : tag("进行中", "pri");
+    const bar = pend ? `<div class="progress progress--thin" style="opacity:.55"><i style="width:38%"></i></div>` : progress(t.pct, true);
+    return `<div style="padding:14px 0;border-bottom:var(--stroke) solid color-mix(in srgb,var(--l-outline) 55%,transparent)">
+      <div class="row"><b style="font-size:var(--fs-md);font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</b>
+        <span class="ml">${chip}</span></div>
+      <div style="margin:10px 0 8px">${bar}</div>
+      <div class="row" style="font-size:var(--fs-xs);color:var(--l-text-dim)"><span>${esc(t.sub || "")}</span>
+        <span class="row ml" style="gap:6px">
+          <button class="btn btn--sm btn--ghost" data-toast="演示：暂停 / 继续任务">${t.state === "完" ? "移除" : "暂停"}</button>
+          <button class="btn btn--sm btn--ghost" data-toast="演示：取消任务">取消</button>
+        </span></div>
+    </div>`;
+  }).join("")}</div>`;
+}
+
+function viewTasks() {
+  const running = Object.keys(TASKS).reduce((n, k) => n + TASKS[k].filter((t) => t.state !== "完").length, 0);
+  return `
+  <div class="head"><div>
+    <div class="crumb"><b>传输与任务</b>${icon("right-sm", "i-sm")}<b>任务中心</b></div>
+    <h1 class="h1">任务中心</h1>
+    <p class="sub">上传、下载、Zip 打包、索引 / 巡检 / 备份等长任务统一在此；右下角悬浮球保留为快捷入口</p>
+  </div>
+  <div class="head__actions">
+    <button class="btn" data-toast="演示：暂停全部可暂停任务">${icon("down", "i-sm")} 全部暂停</button>
+    <button class="btn btn--pri" data-toast="演示：清理已完成任务">${icon("check", "i-sm")} 清理已完成</button>
+  </div></div>
+  <div class="grid g4" style="margin-bottom:var(--sp-4)">
+    ${[["进行中", String(running), "含 1 个 Zip 打包"], ["今日完成", "12", "平均 3.2 MB/s"], ["失败", "1", "可重试"], ["并发上限", "4", "上传 2 / 下载 2"]]
+      .map(([l, v, m]) => `<div class="card stat"><div class="muted" style="font-size:var(--fs-caption)">${l}</div>
+        <div style="font-size:var(--fs-xl);font-weight:700;margin-top:4px">${v}</div>
+        <div class="muted" style="font-size:var(--fs-xs);margin-top:2px">${m}</div></div>`).join("")}
+  </div>
+  <div class="tabs" style="margin-bottom:var(--sp-3)">
+    ${TASK_TABS.map(([k, n]) => `<button data-tt="${k}" class="${taskTab === k ? "on" : ""}">${n}</button>`).join("")}
+  </div>
+  <div id="tasks-panel">${tasksList()}</div>`;
+}
+
+function viewMediaMusic() {
+  const tracks = MEDIA.audio || [];
+  return `
+  <div class="head"><div>
+    <div class="crumb"><b>内容</b>${icon("right-sm", "i-sm")}<b>媒体</b>${icon("right-sm", "i-sm")}<b>音乐</b></div>
+    <h1 class="h1">媒体 · 音乐</h1>
+    <p class="sub">音频 ${num(S.index.audio)} 个 · 侧栏不再单列「音乐」，统一从媒体页进入（原 /music 会落到这里）</p>
+  </div>
+  <div class="head__actions"><button class="btn btn--pri" data-toast="演示：新建歌单">${icon("plus", "i-sm")} 新建歌单</button></div></div>
+  <div class="row wrap" style="margin-bottom:var(--sp-4)">
+    <div class="seg" id="mtype">
+      ${[["video", "视频"], ["image", "图片"], ["audio", "音乐"]].map(([k, n]) => `<button data-t="${k}" class="${mediaState.type === k ? "on" : ""}">${n}</button>`).join("")}
+    </div>
+  </div>
+  <div class="grid g3" style="margin-bottom:var(--sp-4)">
+    ${[["最近添加", "32 首"], ["收藏", "18 首"], ["未播放", "7 首"]].map(([t, c]) => `<div class="card stat"><div class="muted" style="font-size:var(--fs-caption)">${t}</div><div style="font-size:var(--fs-lg);font-weight:700;margin-top:4px">${c}</div></div>`).join("")}
+  </div>
+  <div class="card">
+    ${tracks.map((x, i) => `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--border)">
+      <span class="muted tnum" style="width:22px;font-size:var(--fs-xs)">${i + 1}</span>
+      <span class="ftype ftype--audio" style="width:30px;height:30px;border-radius:8px">${icon("music", "i-sm")}</span>
+      <div style="flex:1;min-width:0;margin-left:10px">
+        <div style="font-size:var(--fs-sm);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.title || x.n || "")}</div>
+        <div class="muted" style="font-size:var(--fs-xs)">${esc(x.artist || x.sub || "未知艺术家")}</div>
+      </div>
+      <button class="btn btn--sm" data-toast="演示：播放 ${esc(x.title || x.n || "")}">${icon("play", "i-sm")} 播放</button>
+    </div>`).join("")}
+  </div>`;
+}
+
+function viewSettings() {
+  const p = settingsParts();
+  return `
+  <div class="head"><div>
+    <div class="crumb"><b>设备与系统</b>${icon("right-sm", "i-sm")}<b>设置</b></div>
+    <h1 class="h1">设置</h1>
+    <p class="sub">原来的弹窗改为独立页面：${p.names.length} 个分组，可深链（#settings）并随左侧导航高亮</p>
+  </div></div>
+  <div class="tabs" id="set-tabs" style="margin-bottom:var(--sp-4)">
+    ${p.names.map((n, i) => `<button data-set-tab="${i}" class="${setState.tab === i ? "on" : ""}">${n}</button>`).join("")}
+  </div>
+  <div id="settings-panel">${p.panels[setState.tab]()}</div>`;
+}
+
+const state = { role: "admin", size: "norm", theme: "light", route: "overview" };
+const ROUTES = {
+  overview: () => viewOverview(), browse: () => viewBrowse(1), browse2: () => viewBrowse(2),
+  search: () => viewSearch(), space: () => viewSpace(), media: () => viewMedia(),
+  collections: () => viewCollections(), storage: () => viewStorage(),
+  trash: () => viewTrash(), vault: () => viewVault(), shares: () => viewShares(),
+  inbox: () => viewInbox(), audit: () => viewAudit(), devices: () => viewDevices(),
+  remote: () => viewRemote(), pair: () => viewPair(),
+  tasks: () => viewTasks(), settings: () => viewSettings(), favorites: () => viewFavorites(),
+  music: () => { mediaState.type = "audio"; return viewMedia(); }
+};
+
+function showNav(it) {
+
+  if (it.admin && state.role !== "admin") return false;
+  if (it.hideFor && it.hideFor.indexOf(state.role) >= 0) return false;
+  return true;
+}
+function navItem(it, sub) {
+  return `<button class="nav__item ${sub ? "nav__item--sub" : ""} ${state.route === it.id ? "on" : ""}" data-go="${it.id}">
+    ${icon(it.icon, "i-sm")}<span>${it.label}</span>
+    ${it.badge ? `<span class="nav__badge">${it.badge}</span>` : ""}
+    ${it.count ? `<span class="nav__count">${it.count}</span>` : ""}
+  </button>`;
+}
+function renderNav() {
+  $("#nav").innerHTML = NAV.map((g) =>
+    (g.grp ? `<div class="nav__grp">${g.grp}</div>` : "") +
+    g.items.filter(showNav).map((it) =>
+      navItem(it, false) + (it.children || []).filter(showNav).map((c) => navItem(c, true)).join("")
+    ).join("")
+  ).join("");
+}
+
+function render() {
+
+  $("#view").innerHTML = (ROUTES[state.route] || ROUTES.overview)();
+  renderNav();
+  if (location.hash.slice(1) !== state.route) history.replaceState(null, "", "#" + state.route);
+}
+function go(id) {
+  if (!ROUTES[id]) return;
+  state.route = id;
+  vaultOpen = id === "vault" ? vaultOpen : false;
+  render();
+  window.scrollTo({ top: 0 });
+}
+
+/* 事件委托 */
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-go],[data-toast],[data-close],[data-close-drawer],[data-set-tab],[data-theme],[data-unlock],[data-lock],[data-toggle-strip],[data-bview],[data-tt]");
+  if (!t) return;
+
+  if (t.dataset.go !== undefined && t.dataset.go !== "") { go(t.dataset.go); return; }
+  if (t.dataset.setTab !== undefined) { setState.tab = +t.dataset.setTab; if ($("#settings-panel")) render(); else $("#modal").innerHTML = settingsHtml(); return; }
+  if (t.dataset.theme) { applyTheme(t.dataset.theme); state.theme = t.dataset.theme; $("#theme-sel").value = t.dataset.theme; if ($("#settings-panel")) render(); else $("#modal").innerHTML = settingsHtml(); toast(`主题已切换：${t.dataset.theme}`); return; }
+  if (t.hasAttribute("data-unlock")) { vaultOpen = true; render(); toast("保险箱已解锁（演示）"); return; }
+  if (t.hasAttribute("data-lock")) { vaultOpen = false; render(); toast("保险箱已锁定"); return; }
+  if (t.hasAttribute("data-toggle-strip")) { mediaState.expanded = !mediaState.expanded; render(); return; }
+  if (t.dataset.bview) { browseState.view = t.dataset.bview; render(); return; }
+  if (t.dataset.tt) { taskTab = t.dataset.tt; if ($("#tasks-panel")) render(); else $("#drawer").innerHTML = drawerHtml(); return; }
+  if (t.hasAttribute("data-close")) { closeOverlay(); return; }
+  if (t.hasAttribute("data-close-drawer")) { $("#drawer").hidden = true; return; }
+  if (t.dataset.toast) { toast(t.dataset.toast); return; }
+});
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.id === "theme-sel") { applyTheme(el.value); state.theme = el.value; toast("主题已切换"); }
+  if (el.dataset.check !== undefined) {
+    const i = +el.dataset.check;
+    el.checked ? browseState.sel.add(i) : browseState.sel.delete(i);
+    const bar = $("#selbar");
+    if (bar) bar.innerHTML = browseState.sel.size
+      ? `已选 ${browseState.sel.size} 项　<button class="btn btn--sm" data-toast="演示：批量下载（Zip 打包、单次一包、重复不可并发）">下载</button> <button class="btn btn--sm" data-toast="演示：批量移动">移动</button> <button class="btn btn--sm btn--danger" data-toast="演示：移入回收站（需确认）">放入回收站</button> <button class="btn btn--sm btn--ghost" data-clear-sel>取消</button>`
+      : "";
+  }
+});
+document.addEventListener("click", (e) => {
+  const c = e.target.closest("[data-clear-sel]");
+  if (c) { browseState.sel.clear(); render(); }
+});
+$("#role-seg").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-role]"); if (!b) return;
+  state.role = b.dataset.role;
+  $$("#role-seg button").forEach((x) => x.classList.toggle("on", x === b));
+  if (state.role !== "admin" && state.route === "audit") state.route = "overview";
+  render(); toast(state.role === "admin" ? "已切换：管理员（可改配置 / 删文件 / 看日志）" : state.role === "user" ? "已切换：普通用户" : "已切换：只读用户（仅浏览与播放）");
+});
+$("#size-seg")?.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-size]"); if (!b) return;
+  state.size = b.dataset.size;
+  document.documentElement.dataset.uiSize = state.size === "norm" ? "" : state.size === "sm" ? "compact" : "large";
+  $$("#size-seg button").forEach((x) => x.classList.toggle("on", x === b));
+  toast("界面尺寸已切换");
+});
+$("#fab")?.addEventListener("click", () => openTasks());
+$("#gear")?.addEventListener("click", () => go("settings"));
+$("#bell")?.addEventListener("click", () => toast("通知：I 盘剩余 8.2%（注意）；Pixel 8 照片备份正常"));
+$("#search-btn")?.addEventListener("click", () => go("search"));
+$("#ov")?.addEventListener("click", (e) => { if (e.target.id === "ov") closeOverlay(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeOverlay(); $("#drawer").hidden = true; } });
+window.addEventListener("hashchange", () => { const r = location.hash.slice(1); if (ROUTES[r] && r !== state.route) go(r); });
+
+document.addEventListener("click", (e) => {
+  const tb = e.target.closest("[data-t]");
+  if (tb) { mediaState.type = tb.dataset.t; mediaState.expanded = false; render(); return; }
+  const mb = e.target.closest("[data-m]");
+  if (mb) { mediaState.mode = mb.dataset.m; render(); }
+});
+
+/* 启动 */
+(function boot() {
+  state.theme = localStorage.getItem("lnp-theme") || "light";
+  applyTheme(state.theme);
+  const sel = $("#theme-sel");
+  if (sel) { sel.innerHTML = THEMES.map((t) => `<option value="${t.k}">${t.n}${t.dark ? " · 深" : " · 浅"}</option>`).join(""); sel.value = state.theme; }
+  const r = location.hash.slice(1);
+  state.route = ROUTES[r] ? r : "overview";
+  render();
+})();
+</script>
+</body>
+</html>
+
