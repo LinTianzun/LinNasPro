@@ -2,8 +2,10 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.70**（`versionCode` 79）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.71**（`versionCode` 80）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
+> **已完成（2026-12-02，B③-3「内容与服务」「管理与维护」页 Compose 化 / 1.8.71）**：新增 `ui/settings/SettingsContentScreen.kt`,`activity_main.xml` 两页(约 340 行)换成 `ComposeView#settings_content_compose` / `#settings_admin_compose`;`SettingsTabController` 去掉 `spaceBadge` 与 13 处视图绑定,管理员行由 `SettingsAdminState.canAdmin` 驱动;225 例单测全绿。
+>
 > **已完成（2026-12-02，B③-2「连接与账号」页 Compose 化 / 1.8.70）**：新增 `ui/settings/SettingsConnectionScreen.kt`,`activity_main.xml` 的 `settingsPageConnection` 三张卡(约 290 行)换成 `ComposeView#settings_connection_compose`;`SettingsTabController` 去掉 `swBio` 与 12 处视图绑定,改状态 + Compose 回调;221 例单测全绿。
 >
 > **已完成（2026-12-02，B③-1 设置首页 Compose 化 / 1.8.69）**：新增 `ui/settings/SettingsHomeScreen.kt`,`activity_main.xml` 的 4 张分类卡 + 关于卡(约 250 行)换成 `ComposeView#settings_home_compose`;`SettingsTabController` 分类监听改 Compose 回调、版本文案改状态驱动;217 例单测全绿。

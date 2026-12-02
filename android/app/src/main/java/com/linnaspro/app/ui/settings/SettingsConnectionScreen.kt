@@ -3,7 +3,6 @@ package com.linnaspro.app.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -200,7 +199,12 @@ internal fun SettingsIconTile(iconRes: Int) {
 }
 
 @Composable
-private fun SettingsChevronRow(iconRes: Int, title: String, onClick: () -> Unit) {
+internal fun SettingsChevronRow(
+    iconRes: Int,
+    title: String,
+    onClick: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     val colors = LocalLinNasColors.current
     Row(
         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
@@ -215,6 +219,7 @@ private fun SettingsChevronRow(iconRes: Int, title: String, onClick: () -> Unit)
             color = colors.text,
             modifier = Modifier.weight(1f).padding(start = 14.dp),
         )
+        trailing?.invoke()
         Icon(
             painter = painterResource(R.drawable.ic_chevron),
             contentDescription = "进入",
@@ -250,6 +255,3 @@ internal val SETTINGS_CONNECTION_ROWS = listOf(
     "生物识别",
     "系统信息",
 )
-
-@Suppress("unused")
-private val previewSpacing = Arrangement.Center
