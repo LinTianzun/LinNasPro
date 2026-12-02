@@ -56,6 +56,7 @@ import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.ui.player.PlayerContentPane
 import com.linnaspro.app.ui.player.PlayerDetailState
 import com.linnaspro.app.player.BackgroundPlaybackControls
+import com.linnaspro.app.player.DetachedPlayer
 import com.linnaspro.app.player.PlaybackService
 import com.linnaspro.app.ui.player.PlayerActions
 import com.linnaspro.app.ui.player.PlayerBottomBar
@@ -195,6 +196,10 @@ class PlayerController(private val host: PlayerHost) {
     private var gestureSens = 1              // 手势灵敏度档位(0 低 / 1 中 / 2 高)
     private var subtitleScale = 1            // 字幕字号档位(0 小 / 1 中 / 2 大)
 
+    /** 播放器已转交后台持有者(退出播放页但音频继续),销毁时不再释放。 */
+    private var transferred = false
+    private val appContext by lazy { context.applicationContext }
+
     private val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
     private var speedIdx = speeds.indexOf(1.0f).coerceAtLeast(0)
     private val resizeModes = listOf(
@@ -254,7 +259,61 @@ class PlayerController(private val host: PlayerHost) {
     // ---------- 绑定 ----------
 
     /** 装配播放页(C1b 阶段5b):创建 PlayerView、交给 Compose 渲染、绑定交互。 */
+    /** 播放器事件监听:抽成字段,便于把播放器转交后台持有者时摘除,避免回调打到已销毁的页面。 */
+    private val playerListener = object : Player.Listener {
+        override fun onPlayerError(error: PlaybackException) {
+            if (!tryPlaybackFallback()) showPlaybackError(error)
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            updatePlayIcon()
+            if (isPlaying) scheduleHide() else showControls()
+            PlaybackService.refresh(context)
+        }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_ENDED) {
+                PlaybackStore.clear(context, playbackKey)
+                saveProgressToServer(0, logicalDuration(), true)
+                when {
+                    // 「播完本集」睡眠优先,触发后不再连播
+                    sleepAtEnd -> {
+                        sleepAtEnd = false
+                        uiPrefs.edit().putInt("player_sleep", 0).apply()
+                        player?.pause()
+                        host.toast("本集播放完毕，睡眠定时已触发")
+                        showControls()
+                    }
+                    // 单集循环:从头再播
+                    loopMode == "single" -> {
+                        seekToLogical(0)
+                        player?.play()
+                    }
+                    // 列表循环:整张播放列表循环
+                    loopMode == "list" -> {
+                        if (playlist.size > 1) {
+                            loadListIndex((playIdx.coerceAtLeast(0) + 1) % playlist.size)
+                        } else {
+                            seekToLogical(0)
+                            player?.play()
+                        }
+                    }
+                    // 自动连播:播到列表末尾为止;关闭则停在当前集
+                    autoNext && playIdx >= 0 && playIdx < playlist.size - 1 -> loadListIndex(playIdx + 1)
+                    else -> showControls()
+                }
+            }
+            updatePlayIcon()
+            updateProgress()
+        }
+    }
     fun bind(savedInstanceState: Bundle?): Boolean {
+        // 上一次「退出播放页但继续播放」留下的播放器在这里回收:新页面接管播放,
+        // 否则会有两路声音同时出声。
+        if (DetachedPlayer.isHolding) {
+            runCatching { DetachedPlayer.release() }
+            runCatching { PlaybackService.stop(appContext) }
+        }
         val url = activity.intent.getStringExtra(EXTRA_URL)
         if (url.isNullOrBlank()) return false
         val title = activity.intent.getStringExtra(EXTRA_TITLE) ?: ""
@@ -361,53 +420,7 @@ class PlayerController(private val host: PlayerHost) {
             }
         }
 
-        p.addListener(object : Player.Listener {
-            override fun onPlayerError(error: PlaybackException) {
-                if (!tryPlaybackFallback()) showPlaybackError(error)
-            }
-
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                updatePlayIcon()
-                if (isPlaying) scheduleHide() else showControls()
-                PlaybackService.refresh(context)
-            }
-
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) {
-                    PlaybackStore.clear(context, playbackKey)
-                    saveProgressToServer(0, logicalDuration(), true)
-                    when {
-                        // 「播完本集」睡眠优先,触发后不再连播
-                        sleepAtEnd -> {
-                            sleepAtEnd = false
-                            uiPrefs.edit().putInt("player_sleep", 0).apply()
-                            p.pause()
-                            host.toast("本集播放完毕，睡眠定时已触发")
-                            showControls()
-                        }
-                        // 单集循环:从头再播
-                        loopMode == "single" -> {
-                            seekToLogical(0)
-                            p.play()
-                        }
-                        // 列表循环:整张播放列表循环
-                        loopMode == "list" -> {
-                            if (playlist.size > 1) {
-                                loadListIndex((playIdx.coerceAtLeast(0) + 1) % playlist.size)
-                            } else {
-                                seekToLogical(0)
-                                p.play()
-                            }
-                        }
-                        // 自动连播:播到列表末尾为止;关闭则停在当前集
-                        autoNext && playIdx >= 0 && playIdx < playlist.size - 1 -> loadListIndex(playIdx + 1)
-                        else -> showControls()
-                    }
-                }
-                updatePlayIcon()
-                updateProgress()
-            }
-        })
+        p.addListener(playerListener)
 
         gestureDetector = buildGestureDetector()
 
@@ -1718,7 +1731,10 @@ class PlayerController(private val host: PlayerHost) {
         handler.removeCallbacks(uiRunnable)
         handler.removeCallbacks(hideControlsRunnable)
         handler.removeCallbacks(sleepRunnable)
-        if (!host.isInPipMode()) {
+        if (transferred) {
+            // 播放器已转交后台持有者并已在通知里挂着,这里不要再动服务控制器,
+            // 否则会把通知的「关闭」绑回即将销毁的页面。
+        } else if (!host.isInPipMode()) {
             handler.removeCallbacks(saveProgressRunnable)
             if (bgShouldKeepPlaying(bgAudio, false, player?.playWhenReady == true)) {
                 // 后台播放:不暂停,交给前台服务保活并继续写进度
@@ -1750,9 +1766,14 @@ class PlayerController(private val host: PlayerHost) {
         handler.removeCallbacks(sleepRunnable)
         handler.removeCallbacks(pipCloseCheck)
         player?.let { _ -> PlaybackStore.save(context, playbackKey, logicalPosition(), logicalDuration()); saveProgressToServer(logicalPosition(), logicalDuration(), true) }
-        stopBackgroundPlayback()
-        player?.release()
-        player = null
+        if (transferred) {
+            // 播放器已交给 DetachedPlayer + 前台服务,页面销毁不能停掉它
+            player = null
+        } else {
+            stopBackgroundPlayback()
+            player?.release()
+            player = null
+        }
     }
 
     // ---------- 返回键 ----------
@@ -1763,13 +1784,40 @@ class PlayerController(private val host: PlayerHost) {
      * (通知栏可暂停/继续/关闭,点通知回到播放页);否则正常结束播放页。
      */
     private fun exitPlayerPage() {
-        if (bgShouldKeepPlaying(bgAudio, host.isInPipMode(), player?.playWhenReady == true)) {
-            startBackgroundPlayback()
-            if (!activity.moveTaskToBack(true)) {
-                try { activity.finish() } catch (_: Exception) { }
-            }
-        } else {
-            try { activity.finish() } catch (_: Exception) { }
+        val p = player
+        if (p != null && bgShouldKeepPlaying(bgAudio, host.isInPipMode(), p.playWhenReady)) {
+            transferToBackground(p)
+        }
+        try { activity.finish() } catch (_: Exception) { }
+    }
+
+    /**
+     * 「后台播放」开着时退出播放页:把播放器从视图上摘下来、交给进程级持有者,
+     * 由前台服务维持播放;页面照常 finish 回到上一页,不再把整个 Task 推到后台。
+     */
+    private fun transferToBackground(p: Player) {
+        if (transferred) return
+        transferred = true
+        runCatching {
+            DetachedPlayer.title = uiState.title
+            view.player = null
+            p.removeListener(playerListener)
+            saveProgressToServer(logicalPosition(), logicalDuration(), true)
+            DetachedPlayer.hold(p)
+            val ctx = appContext
+            PlaybackService.controls = BackgroundPlaybackControls(
+                title = { DetachedPlayer.title.ifBlank { "正在播放" } },
+                isPlaying = { DetachedPlayer.peek()?.isPlaying == true },
+                onToggle = {
+                    DetachedPlayer.peek()?.let { if (it.isPlaying) it.pause() else it.play() }
+                    PlaybackService.refresh(ctx)
+                },
+                onStop = {
+                    runCatching { DetachedPlayer.release() }
+                    runCatching { PlaybackService.stop(ctx) }
+                },
+            )
+            PlaybackService.start(ctx)
         }
     }
 

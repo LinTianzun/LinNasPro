@@ -86,6 +86,12 @@
 - **C3 Hilt 注入** —— ✅ 完成：`com.google.dagger:hilt-android:2.52` + `hilt-android-compiler`（KSP），根 / app 构建脚本加 `com.google.dagger.hilt.android` 插件；`LinNasProApp` → `@HiltAndroidApp`；`MainViewModel` → `@HiltViewModel @Inject constructor()`；`NasRepository` → `@ActivityRetainedScoped @Inject constructor(client)`（客户端经 `di/AppModule.kt` 的 `@Provides @Singleton` 提供，请求期才读 `ServerConfig` 静态量，构造无需运行时配置）；`SessionsActivity` / `WolActivity` → `@AndroidEntryPoint` + `@Inject lateinit var repo`；`MainActivity` 仍持 `repo = NasRepository(client)` 作为连接根（客户端按会话配置的过渡出口，暂不注入）。行为 1:1，138 单测 0 失败 + `assembleDebug` 通过。
 - **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
 
+### B① ScreenScaffold 收口(2026-12-02,1.8.66)
+
+> `ScreenScaffold` 是 8 个管理页(告警 / 审计 / 设备 / 用户 / 存储 / 维护 / 媒体库 / 版本检查)的基类,原先用 400 行手搓 View 建外壳。
+> 现在外壳交给 `ui/compose/ScreenScaffoldHost`(顶栏返回 + 单行省略标题 + 右侧动作 + 1dp 分隔线 + 滚动容器),
+> 内容区仍是同一个 `content: LinearLayout`,8 个页面代码零改动;后续可逐页把内容迁到 Compose(宿主同时支持 Compose 与 `AndroidView` 内容)。
+
 ### 播放器打磨(2026-12-02,1.8.65)
 
 > 三波收尾后按「用户可感知优先」做的第一轮:①选集搜索(竖屏抽屉 + 横屏面板,`searchEpisodes` 返回原下标);②「更多」新增「播放设置」入口(网格 3→4 列),
