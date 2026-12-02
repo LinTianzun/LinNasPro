@@ -413,7 +413,7 @@ class PlayerController(private val host: PlayerHost) {
     /** 播放页回调集合:Compose 侧所有入口最终都落到这里(便于一处审查行为)。 */
     private fun buildActions(): PlayerActions = PlayerActions(
         thumbUrlOf = { vp -> client.thumbUrl(vp, 240) },
-        back = { activity.finish() },
+        back = { exitPlayerPage() },
         more = { showMorePanel() },
         enterFullscreen = { enterFullscreen() },
         exitFullscreen = { exitFullscreen() },
@@ -464,7 +464,7 @@ class PlayerController(private val host: PlayerHost) {
         pickEpisode = { i -> loadListIndex(i) },
         closeLandSheet = { closeLandSheet() },
         closeLandEpisodes = { toggleLandEpisodes(false) },
-        toggleExpanded = { applyDetailCollapsed(!detailState.expanded, true) },
+        toggleExpanded = { applyDetailCollapsed(detailState.expanded, true) },
     )
 
     // ---------- 配置与布局 ----------
@@ -1651,6 +1651,22 @@ class PlayerController(private val host: PlayerHost) {
 
     // ---------- 返回键 ----------
 
+    /**
+     * 左上角「退出」(竖屏) / 返回键落到页面出口时调用。
+     * 后台播放开着且正在播时不销毁播放器,改为把任务退到后台继续出声
+     * (通知栏可暂停/继续/关闭,点通知回到播放页);否则正常结束播放页。
+     */
+    private fun exitPlayerPage() {
+        if (bgShouldKeepPlaying(bgAudio, host.isInPipMode(), player?.playWhenReady == true)) {
+            startBackgroundPlayback()
+            if (!activity.moveTaskToBack(true)) {
+                try { activity.finish() } catch (_: Exception) { }
+            }
+        } else {
+            try { activity.finish() } catch (_: Exception) { }
+        }
+    }
+
     /** 返回键统一处理:面板开着先关面板,再退全屏/页面,画中画收小窗。 */
     fun handleBack(): Boolean {
         return when {
@@ -1664,7 +1680,7 @@ class PlayerController(private val host: PlayerHost) {
                 enterPictureInPictureIfPossible()
                 true
             }
-            else -> { activity.finish(); true }
+            else -> { exitPlayerPage(); true }
         }
     }
 

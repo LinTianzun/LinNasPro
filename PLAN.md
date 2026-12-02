@@ -2,7 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.63**（`versionCode` 72）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.64**（`versionCode` 73）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-02，Android C1b 阶段5b 真机修复：简介折叠 + 后台播放退出 / 1.8.64）**：`toggleExpanded` 参数传反（`applyDetailCollapsed(!detailState.expanded)` → 改成 `applyDetailCollapsed(detailState.expanded, true)`），简介点击恢复翻转；新增 `exitPlayerPage()`：开启后台播放且正在播时左上角退出改为 `moveTaskToBack(true)`（保活前台服务与通知，音频不断），否则照旧 `finish()`；竖屏返回键页面出口复用同一入口。194 例单测全绿，产出 1.8.64 APK。
 
 > **已完成（2026-12-02，Android C1b 阶段5b：播放页整页 Compose，`activity_player.xml` 删除 / 1.8.63）**：视频层与横屏控制层外壳搬进 Compose —— 新建 `ui/player/PlayerRoot.kt`（`PlayerRoot` + `PlayerActions` + `PortraitRoot` / `LandscapeRoot` / `PortraitChrome` / `LandControls` / `LandPanel` / `VideoSurface` / `HintLayer`），竖屏视频区高度 `min(235dp, 屏宽×9/16)` 下限 160dp，横屏控制层 `AnimatedVisibility` 淡入淡出，两个右侧面板 `AnimatedVisibility` + `slideInHorizontally/slideOutHorizontally`（180/160ms）+ scrim，宽度 `min(340dp/300dp, 屏宽×0.44/0.42)`；手势经 `pointerInteropFilter` 回传 MotionEvent 给控制器的 `GestureDetector`（音量/亮度/进度拖动 1:1）；`PlayerUiState` 加 `playing` / `hint` / `showPrevNext` / `pip`，控制器删掉 13 个 View 字段与 `setupButtons()`，`bind(root, bundle)` → `bind(bundle)`，`PlayerActivity` 缩到 143 行。唯一保留的 XML 是最小 `view_player_surface.xml`（Media3 `PlayerView` 的 `surface_type=texture_view` 只有 XML 属性，1.4.1 无 `setSurfaceType` API）。单测 194 例全绿，产出 1.8.63 APK。**C1 PlayerActivity Compose 化 0–5b 全部收官。**
 
