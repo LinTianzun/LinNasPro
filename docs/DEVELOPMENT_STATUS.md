@@ -9,7 +9,7 @@
 | 组件 | 版本 | 说明 |
 |---|---|---|
 | Windows 服务端 | 1.18.4 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.88（versionCode 97，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Android 客户端 | 1.8.89（versionCode 98，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 1.10.4（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
@@ -32,6 +32,7 @@
 
 ## 最近改动
 
+- 2026-12-03 **i18n 第四期 b-3:存储分析与版本检查页（1.8.89 / versionCode 98）** —— `StorageActivity`(81 处)、`VersionCheckActivity`(64 处)字面量词条化,新增中英词条各 127 条(总计 620);新增 `state_enabled` / `label_path` / `label_size` / `label_modified` / `label_kind` / `list_separator` 等通用词条;硬编码基线 1176 处 / 54 文件 → **1031 处 / 52 文件**;单测保持 291。i18n-4b(8 个管理页)全部完成。
 - 2026-12-03 **i18n 第四期 b-2:设备管理与维护页（1.8.88 / versionCode 97）** —— `DevicesActivity`(57 处)、`MaintenanceActivity`(57 处)字面量词条化,新增中英词条各 85 条(总计 493);硬编码基线 1290 处 / 56 文件 → **1176 处 / 54 文件**;单测保持 291。
 - 2026-12-03 **i18n 第四期 b-1:告警/日志/存储库/用户四个管理页（1.8.87 / versionCode 96）** —— `AlertsActivity`(34 处)、`AuditActivity`(35 处)、`LibraryAdminActivity`(34 处)、`UserAdminActivity`(35 处)中文字面量词条化,新增中英词条各 105 条(总计 408);硬编码基线 1427 处 / 59 文件 → **1290 处 / 56 文件**(`AuditActivity` 保留 1 处用于匹配服务端动作文本);单测保持 291。
 - 2026-12-03 **设置页应用语言切换（1.8.86 / versionCode 95）** —— 「传输与外观」页新增「语言」分区(跟随系统 / 简体中文 / English),`AppCompatDelegate.setApplicationLocales` + `autoStoreLocales` 持久化、切换后整个 App 立即重建生效;AppCompat 依赖本来就在(1.7.0),不需新增依赖;新增词条 6 条(总计 303);单测 289 → 291。

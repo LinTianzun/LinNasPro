@@ -53,7 +53,7 @@ cd android && ./gradlew.bat --no-daemon :app:testDebugUnitTest --tests 'com.linn
 | i18n-2 ✅(1.8.83) | 播放器弹层(`PlayerSheets.kt`,含「更多 / 倍速 / 字幕 / 选集 / 播放设置」)+ 设置四页(`ui/settings/*`) | 114 处;列表型文案改为资源 ID(`seekStepLabels()` / `gestureSensLabels()` / `subtitleScaleLabels()` / `sleepCustomLabel(custom, …)`),设置行清单改 `List<Int>`,7 个单测同步 |
 | i18n-3 ✅(1.8.84) | 文件页顶部区(`FilesHeader.kt`)+ 纯函数文案(`sortLabel`、`crumbPairs`、`rowMetaKind`、`trashHintText`、`detailToggleRes`、`episodeHeaderRes`、`DETAIL_META_RES`) | 37 处;纯函数改为返回 `@StringRes Int` 或接受 `Resources`,`rowMeta` 拆成语义类型 `RowMeta` + Compose 侧拼装,5 个单测同步 |
 | i18n-4a ✅(1.8.85) | 保险箱(`VaultActivity` + `VaultScreen`)与图片查看(`ImageActivity`) | 197 处;Activity 用 `getString(...)`、带参文案改位置化格式串,新增 168 条词条 |
-| i18n-4b | 8 个管理页(`Alerts`/`Audit`/`Devices`/`LibraryAdmin`/`Maintenance`/`Storage`/`UserAdmin`/`VersionCheck`)+ 存储页 | 约 400 处 |
+| i18n-4b ✅ 8 个管理页(存储库/用户/告警/日志/设备/维护/存储分析/版本检查)共 538 处,词条 620,基线 1031 处 / 52 文件
 | i18n-4c | `FileTabController` / `SettingsTabController` / `TransferTabController` / `MainActivity` / `SpaceActivity` / `CollectionsActivity` / `SharesActivity` 等 + XML 布局 `android:text` | 约 700 处 + 47 处(布局) |
 | i18n-5 | 日期/大小/时长按语言格式化(`String.format(Locale.US, ...)` 的本地化)、复数字符串(`plurals`)、App 内语言切换(可作为 `AppCompatDelegate.setApplicationLocales` 入口)、伪语言(pseudo-locale)回归 | — |
 

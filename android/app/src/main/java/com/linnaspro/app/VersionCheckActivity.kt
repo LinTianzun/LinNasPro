@@ -56,7 +56,7 @@ class VersionCheckActivity : ScreenScaffold() {
                 // 授权成功:自动继续安装一次。
                 launchInstaller(file)
             } else {
-                toast("尚未开启安装权限,可在浏览器中下载后手动安装")
+                toast(getString(R.string.vc_install_permission_sub))
             }
         }
     }
@@ -87,7 +87,7 @@ class VersionCheckActivity : ScreenScaffold() {
         val versionCode: Long,
     )
 
-    override fun title() = "版本检查"
+    override fun title() = getString(R.string.vc_title)
 
     override fun onCreateScreen() {
         load()
@@ -95,7 +95,7 @@ class VersionCheckActivity : ScreenScaffold() {
 
     private fun load() {
         clearContent()
-        addText("加载中…")
+        addText(getString(R.string.vc_loading))
         lifecycleScope.launch {
             val local = readLocalVersion()
             val serverVersion = try {
@@ -104,20 +104,20 @@ class VersionCheckActivity : ScreenScaffold() {
                 ""
             }
             clearContent()
-            addRow("本机版本", local.first)
-            addRow("服务端版本", serverVersion.ifBlank { "读取失败" })
-            addButton("检查更新") { checkUpdate(local.second) }
+            addRow(getString(R.string.vc_local_version), local.first)
+            addRow(getString(R.string.vc_server_version), serverVersion.ifBlank { getString(R.string.vc_read_failed) })
+            addButton(getString(R.string.vc_check_update)) { checkUpdate(local.second) }
             addShareApkButton()
         }
     }
 
     /** 分享当前安装的 LinNasPro APK 给微信 / QQ / 邮件等 App。 */
     private fun addShareApkButton() {
-        addTonalButton("分享安装包给朋友") {
+        addTonalButton(getString(R.string.vc_share_apk)) {
             lifecycleScope.launch {
                 val file = withContext(Dispatchers.IO) { copyInstalledApk() }
                 if (file == null) {
-                    toast("无法读取当前安装包")
+                    toast(getString(R.string.vc_cannot_read_apk))
                     return@launch
                 }
                 try {
@@ -127,11 +127,11 @@ class VersionCheckActivity : ScreenScaffold() {
                         type = "application/vnd.android.package-archive"
                         putExtra(Intent.EXTRA_STREAM, uri)
                         putExtra(Intent.EXTRA_SUBJECT, "LinNasPro v${local.first}")
-                        putExtra(Intent.EXTRA_TEXT, "局域网云盘 LinNasPro,分享给你。")
+                        putExtra(Intent.EXTRA_TEXT, getString(R.string.vc_share_text))
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     })
                 } catch (e: Exception) {
-                    toast("分享失败:${e.message ?: "未知错误"}")
+                    toast(getString(R.string.vc_share_failed, e.message ?: getString(R.string.vc_unknown)))
                 }
             }
         }
@@ -165,41 +165,41 @@ class VersionCheckActivity : ScreenScaffold() {
     private fun readLocalVersion(): Pair<String, Long> = try {
         val pm = applicationContext.packageManager
         val info = pm.getPackageInfo(applicationContext.packageName, 0)
-        val name = info.versionName ?: "未知"
+        val name = info.versionName ?: getString(R.string.vc_unknown)
         val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
-        "v$name (版本码 $code)" to code
+        getString(R.string.vc_version_line, name, code) to code
     } catch (_: Exception) {
-        "未知" to 0L
+        getString(R.string.vc_unknown) to 0L
     }
 
     private fun checkUpdate(localCode: Long) {
         clearContent()
-        addText("正在检查更新…")
+        addText(getString(R.string.vc_checking))
         lifecycleScope.launch {
             try {
                 val ver = withContext(Dispatchers.IO) { fetchVersion() }
                 clearContent()
                 if (ver.code > localCode) {
-                    addRow("发现新版本", "v${ver.name} (版本码 ${ver.code})")
-                    if (ver.notes.isNotBlank()) addText("更新说明:${ver.notes}")
+                    addRow(getString(R.string.vc_new_version), getString(R.string.vc_version_line, ver.name, ver.code))
+                    if (ver.notes.isNotBlank()) addText(getString(R.string.vc_release_notes, ver.notes))
                     if (ver.url.isNotBlank()) {
-                        addButton("下载并安装") { downloadUpdate(ver) }
+                        addButton(getString(R.string.vc_download_install)) { downloadUpdate(ver) }
                     } else {
-                        addText("该版本暂未提供下载地址")
+                        addText(getString(R.string.vc_no_download_url))
                     }
                     // 兜底入口:应用内安装若被系统拦截(如未开未知来源、厂商限制),可改用浏览器下载安装。
                     addWebUpdateSection()
                 } else if (ver.code < 0) {
-                    addText("未能解析服务端版本信息")
+                    addText(getString(R.string.vc_parse_failed))
                 } else {
-                    addText("已是最新版本 v${ver.name} (版本码 ${ver.code})")
+                    addText(getString(R.string.vc_up_to_date, ver.name, ver.code))
                 }
-                addButton("再次检查") { checkUpdate(localCode) }
+                addButton(getString(R.string.vc_check_again)) { checkUpdate(localCode) }
                 addShareApkButton()
             } catch (e: Exception) {
                 clearContent()
-                addText(e.message ?: "检查更新失败,请稍后重试")
-                addButton("重新检查") { checkUpdate(localCode) }
+                addText(e.message ?: getString(R.string.vc_check_failed))
+                addButton(getString(R.string.vc_recheck)) { checkUpdate(localCode) }
                 addShareApkButton()
             }
         }
@@ -211,21 +211,21 @@ class VersionCheckActivity : ScreenScaffold() {
      */
     private fun downloadUpdate(ver: ServerVer) {
         clearContent()
-        addRow("正在下载", "v${ver.name} (版本码 ${ver.code})")
-        val status = addLiveText("准备下载…")
+        addRow(getString(R.string.vc_downloading), getString(R.string.vc_version_line, ver.name, ver.code))
+        val status = addLiveText(getString(R.string.vc_prepare_download))
         lifecycleScope.launch {
             val speed = SpeedMeter()
             try {
                 val file = withContext(Dispatchers.IO) { downloadApk(ver, speed) { p, total ->
                     status.text = if (total > 0)
-                        "已下载 $p% · ${SpeedMeter.format(speed.latest())}"
-                    else "已下载 ${SpeedMeter.format(speed.latest())}"
+                        getString(R.string.vc_downloaded_pct, p, SpeedMeter.format(speed.latest()))
+                    else getString(R.string.vc_downloaded, SpeedMeter.format(speed.latest()))
                 } }
-                status.text = "下载完成:${file.name}(${file.length() / 1024 / 1024} MB),正在校验安装包…"
+                status.text = getString(R.string.vc_download_done, file.name, file.length() / 1024 / 1024)
                 installApk(file, ver, status)
             } catch (e: Exception) {
-                status.text = "下载失败:${e.message ?: "未知错误"}"
-                addButton("重试") { downloadUpdate(ver) }
+                status.text = getString(R.string.vc_download_failed, e.message ?: getString(R.string.vc_unknown))
+                addButton(getString(R.string.vc_retry)) { downloadUpdate(ver) }
             }
         }
     }
@@ -294,7 +294,7 @@ class VersionCheckActivity : ScreenScaffold() {
         val req = Request.Builder().url(ver.url).get().build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
-            val body = resp.body ?: throw IllegalStateException("服务器返回空响应")
+            val body = resp.body ?: throw IllegalStateException(getString(R.string.vc_empty_response))
             val total = body.contentLength()
             // 文件名按版本唯一化:不同版本落到不同文件,避免安装器/PackageInstaller 复用同一 content URI 对应的旧包。
             val out = File(cacheDir, "linnaspro-update-${ver.code}-${safeName(ver.name)}.apk")
@@ -319,7 +319,7 @@ class VersionCheckActivity : ScreenScaffold() {
                     }
                 }
             }
-            if (total > 0 && received != total) throw IllegalStateException("下载不完整")
+            if (total > 0 && received != total) throw IllegalStateException(getString(R.string.vc_incomplete))
             return out
         }
     }
@@ -333,19 +333,19 @@ class VersionCheckActivity : ScreenScaffold() {
     private fun installApk(file: File, expected: ServerVer, status: TextView? = null) {
         if (!file.exists() || file.length() <= 1024L * 1024L || !hasZipHeader(file)) {
             file.delete()
-            toast("安装包损坏,请重新下载")
+            toast(getString(R.string.vc_apk_corrupt))
             return
         }
         // 核心:安装前核对包内真实版本号,防止装到上一个版本的包(不能只靠界面显示)。
         val info = readApkInfo(file)
         if (info == null) {
             file.delete()
-            toast("安装包无法解析,请重新下载")
+            toast(getString(R.string.vc_apk_unparsable))
             return
         }
         if (info.packageName != packageName) {
             file.delete()
-            toast("安装包应用标识不符(${info.packageName}),已删除")
+            toast(getString(R.string.vc_apk_package_mismatch, info.packageName))
             return
         }
         val mismatch = if (expected.code > 0) {
@@ -358,22 +358,22 @@ class VersionCheckActivity : ScreenScaffold() {
             file.delete()
             Sheet(
                 this,
-                "安装包版本不符",
-                "服务器给的是 v${info.versionName}(版本码 ${info.versionCode}),页面显示 v${expected.name}(版本码 ${expected.code})",
+                getString(R.string.vc_apk_version_mismatch),
+                getString(R.string.vc_apk_version_mismatch_sub, info.versionName, info.versionCode, expected.name, expected.code),
             )
-                .text("已删除错误的安装包,不会安装旧版本。\n请先「再次检查」;若仍是旧包,说明服务端 release 目录里的 android-version.json / apk 文件不一致。\n也可用下面的网页更新入口手动安装。")
-                .primary("再次检查") { checkUpdate(readLocalVersion().second) }
-                .tonal("取消") {}
+                .text(getString(R.string.vc_apk_deleted_wrong))
+                .primary(getString(R.string.vc_check_again)) { checkUpdate(readLocalVersion().second) }
+                .tonal(getString(R.string.vc_cancel)) {}
                 .show()
             return
         }
-        status?.text = "校验通过:v${info.versionName}(版本码 ${info.versionCode}),正在打开安装器…"
+        status?.text = getString(R.string.vc_verified, info.versionName, info.versionCode)
         // API 26+ 必须由用户显式允许「安装未知来源应用」,否则系统安装器会静默失败/被拒。
         if (!canInstallPackages()) {
             pendingInstallFile = file
-            Sheet(this, "需要安装权限", "请允许本应用安装未知来源应用,返回后会自动继续安装")
-                .text("接下来会跳转到系统的「安装未知应用」设置页,请找到本应用并打开允许开关。")
-                .primary("去开启") {
+            Sheet(this, getString(R.string.vc_need_install_permission), getString(R.string.vc_install_permission_sub))
+                .text(getString(R.string.vc_install_permission_detail))
+                .primary(getString(R.string.vc_go_enable)) {
                     try {
                         // 走 launcher:从设置页返回时会回调,若已授权就自动继续安装(否则用户还得再点一次「下载并安装」)。
                         installPermissionLauncher.launch(
@@ -383,10 +383,10 @@ class VersionCheckActivity : ScreenScaffold() {
                             ),
                         )
                     } catch (e: Exception) {
-                        toast("无法打开设置页:${e.message ?: "未知错误"}")
+                        toast(getString(R.string.vc_cannot_open_settings, e.message ?: getString(R.string.vc_unknown)))
                     }
                 }
-                .tonal("取消") { pendingInstallFile = null }
+                .tonal(getString(R.string.vc_cancel)) { pendingInstallFile = null }
                 .show()
             return
         }
@@ -421,7 +421,7 @@ class VersionCheckActivity : ScreenScaffold() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             })
         } catch (e: Exception) {
-            toast("无法打开安装器:${e.message ?: "未知错误"},请用浏览器打开更新页下载安装")
+            toast(getString(R.string.vc_cannot_open_installer, e.message ?: getString(R.string.vc_unknown)))
         }
     }
 
@@ -441,35 +441,35 @@ class VersionCheckActivity : ScreenScaffold() {
     private fun addWebUpdateSection() {
         var base = ServerConfig.baseUrl.trimEnd('/')
         if (base.isNotBlank() && !base.startsWith("http")) base = "http://$base"
-        addTonalButton("在浏览器中打开更新页") {
+        addTonalButton(getString(R.string.vc_open_web_update)) {
             if (base.isBlank()) {
-                toast("请先连接服务器")
+                toast(getString(R.string.vc_need_server))
             } else {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(base)))
                 } catch (e: Exception) {
-                    toast("无法打开浏览器:${e.message ?: "未知错误"}")
+                    toast(getString(R.string.vc_cannot_open_browser, e.message ?: getString(R.string.vc_unknown)))
                 }
             }
         }
         val direct = apkDirectUrl()
         if (direct.isNotBlank()) {
-            addText("更新包下载直链:\n$direct")
-            addTonalButton("复制下载直链") { copyToClipboard(direct) }
+            addText(getString(R.string.vc_direct_link, direct))
+            addTonalButton(getString(R.string.vc_copy_link)) { copyToClipboard(direct) }
         }
-        addText("如果手机不允许安装未知来源应用,可以先在浏览器里下载更新包,再从「下载」里点开安装。")
+        addText(getString(R.string.vc_web_hint))
     }
 
     private fun copyToClipboard(text: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("更新包直链", text))
-        toast("已复制下载直链")
+        cm.setPrimaryClip(ClipData.newPlainText(getString(R.string.vc_link_label), text))
+        toast(getString(R.string.vc_link_copied))
     }
 
     /** GET {baseUrl}/api/app/version?token=...,自行拼 URL(不改 LinNasProClient)。 */
     private fun fetchVersion(): ServerVer {
         var base = ServerConfig.baseUrl.trimEnd('/')
-        if (base.isBlank()) throw ApiException("尚未配置服务器地址")
+        if (base.isBlank()) throw ApiException(getString(R.string.vc_no_server_config))
         if (!base.startsWith("http")) base = "http://$base"
         val token = ServerConfig.sessionToken.ifBlank { ServerConfig.token }
         val q = if (token.isBlank()) "" else "?token=" + URLEncoder.encode(token, "UTF-8")
@@ -477,9 +477,9 @@ class VersionCheckActivity : ScreenScaffold() {
         http.newCall(req).execute().use { resp ->
             val body = resp.body?.string() ?: ""
             when {
-                resp.code == 404 -> throw ApiException("服务端暂不支持在线更新检查")
-                resp.code == 401 -> throw ApiException("登录状态已失效,请重新登录")
-                !resp.isSuccessful -> throw ApiException("检查更新失败(HTTP ${resp.code})")
+                resp.code == 404 -> throw ApiException(getString(R.string.vc_server_unsupported))
+                resp.code == 401 -> throw ApiException(getString(R.string.vc_session_expired))
+                !resp.isSuccessful -> throw ApiException(getString(R.string.vc_http_failed, resp.code))
             }
             val o = JSONObject(body)
             return ServerVer(

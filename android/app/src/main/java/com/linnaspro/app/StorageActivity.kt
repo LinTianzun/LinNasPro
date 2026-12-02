@@ -22,10 +22,10 @@ class StorageActivity : ScreenScaffold() {
     private val canOrganize: Boolean
         get() = SettingsState.canAdmin(ServerConfig.multiUser, ServerConfig.sessionRole)
 
-    override fun title() = "存储分析"
+    override fun title() = getString(R.string.storage_title)
 
     override fun onCreateScreen() {
-        addHeaderAction("刷新") { load() }
+        addHeaderAction(getString(R.string.action_refresh)) { load() }
         load()
     }
 
@@ -63,71 +63,71 @@ class StorageActivity : ScreenScaffold() {
         }
 
     private fun renderSummary(summary: JSONObject?) {
-        addSectionHeader("概览")
+        addSectionHeader(getString(R.string.label_overview))
         addCard { card ->
-            card.addView(ScreenUi.cardHeader(this, R.drawable.ic_cloud, "存储占用", "按存储库汇总"))
+            card.addView(ScreenUi.cardHeader(this, R.drawable.ic_cloud, getString(R.string.storage_card_title), getString(R.string.storage_card_sub)))
             if (summary == null) {
-                card.addView(ScreenUi.note(this, "索引未启用或读取失败"))
+                card.addView(ScreenUi.note(this, getString(R.string.storage_index_off)))
                 return@addCard
             }
-            addKeyValue(card, "文件总数", summary.optLong("totalFiles").toString())
-            addKeyValue(card, "占用空间", FileFormat.size(summary.optLong("totalBytes")))
+            addKeyValue(card, getString(R.string.storage_total_files), summary.optLong("totalFiles").toString())
+            addKeyValue(card, getString(R.string.storage_total_bytes), FileFormat.size(summary.optLong("totalBytes")))
             val libs = summary.optJSONArray("libs") ?: JSONArray()
             for (i in 0 until libs.length()) {
                 val lib = libs.optJSONObject(i) ?: continue
                 addKeyValue(
                     card,
                     lib.optString("name").ifBlank { lib.optString("id") },
-                    "${FileFormat.size(lib.optLong("bytes"))} · ${lib.optLong("files")} 个文件",
+                    getString(R.string.storage_lib_line, FileFormat.size(lib.optLong("bytes")), lib.optLong("files")),
                 )
             }
         }
     }
 
     private fun renderDisks(resp: JSONObject?) {
-        addSectionHeader("磁盘健康")
+        addSectionHeader(getString(R.string.storage_section_disks))
         addCard { card ->
             card.addView(
                 ScreenUi.cardHeader(
                     this,
                     R.drawable.ic_devices,
-                    "物理磁盘",
-                    "型号 / 介质 / 健康状态(服务端缓存 5 分钟)",
+                    getString(R.string.storage_disks_title),
+                    getString(R.string.storage_disks_sub),
                 ),
             )
             if (resp == null) {
-                card.addView(ScreenUi.note(this, "读取失败或权限不足"))
+                card.addView(ScreenUi.note(this, getString(R.string.storage_read_denied)))
                 return@addCard
             }
             if (!resp.optBoolean("supported")) {
-                card.addView(ScreenUi.note(this, resp.optString("reason").ifBlank { "当前平台不支持读取物理磁盘健康" }))
+                card.addView(ScreenUi.note(this, resp.optString("reason").ifBlank { getString(R.string.storage_disks_unsupported) }))
                 return@addCard
             }
             val note = resp.optString("note")
             if (note.isNotBlank()) card.addView(ScreenUi.note(this, note))
             val disks = resp.optJSONArray("disks") ?: JSONArray()
             if (disks.length() == 0) {
-                card.addView(ScreenUi.note(this, "未读取到物理磁盘信息"))
+                card.addView(ScreenUi.note(this, getString(R.string.storage_disks_empty)))
                 return@addCard
             }
             for (i in 0 until disks.length()) {
                 val d = disks.optJSONObject(i) ?: continue
                 val health = d.optString("healthStatus").ifBlank { "Unknown" }
-                val title = d.optString("drive").ifBlank { "-" } + " · " + d.optString("model").ifBlank { "未知型号" }
+                val title = d.optString("drive").ifBlank { "-" } + " · " + d.optString("model").ifBlank { getString(R.string.storage_unknown_model) }
                 val total = d.optLong("totalGB")
                 val used = total - d.optLong("freeGB")
-                val use = if (total > 0) " · 已用 $used/$total GB" else ""
+                val use = if (total > 0) getString(R.string.storage_used_gb, used, total) else ""
                 addKeyValue(
                     card,
                     title,
-                    d.optString("mediaType").ifBlank { "未知介质" } + " · " + health + use,
+                    d.optString("mediaType").ifBlank { getString(R.string.storage_unknown_media) } + " · " + health + use,
                 )
             }
         }
     }
 
     private fun renderLarge(large: JSONObject?) {
-        addSectionHeader("大文件")
+        addSectionHeader(getString(R.string.storage_section_large))
         val items = large?.optJSONArray("items") ?: JSONArray()
         val total = large?.optInt("total") ?: 0
         val totalSize = large?.optLong("totalSize") ?: 0
@@ -136,12 +136,12 @@ class StorageActivity : ScreenScaffold() {
                 ScreenUi.cardHeader(
                     this,
                     R.drawable.ic_file,
-                    "大文件 Top ${items.length()}",
-                    if (total > 0) "≥ 100 MB · 共 $total 个 · 合计 ${FileFormat.size(totalSize)}" else "≥ 100 MB",
+                    getString(R.string.storage_large_title, items.length()),
+                    if (total > 0) getString(R.string.storage_large_sub, total, FileFormat.size(totalSize)) else getString(R.string.storage_large_sub_only),
                 ),
             )
             if (items.length() == 0) {
-                card.addView(ScreenUi.note(this, "没有超过 100 MB 的文件"))
+                card.addView(ScreenUi.note(this, getString(R.string.storage_large_empty)))
                 return@addCard
             }
             for (i in 0 until items.length()) {
@@ -160,17 +160,17 @@ class StorageActivity : ScreenScaffold() {
     }
 
     private fun showPath(f: JSONObject) {
-        val sheet = Sheet(this, f.optString("name").ifBlank { "文件详情" })
-        sheet.keyValue("路径", f.optString("path"), mono = true)
-        sheet.keyValue("大小", FileFormat.size(f.optLong("size")))
-        sheet.keyValue("修改时间", formatTs(f.optLong("modTime")))
-        sheet.keyValue("类型", f.optString("kind").ifBlank { "-" })
-        sheet.tonal("关闭") { sheet.dismiss() }
+        val sheet = Sheet(this, f.optString("name").ifBlank { getString(R.string.storage_file_detail) })
+        sheet.keyValue(getString(R.string.label_path), f.optString("path"), mono = true)
+        sheet.keyValue(getString(R.string.label_size), FileFormat.size(f.optLong("size")))
+        sheet.keyValue(getString(R.string.label_modified), formatTs(f.optLong("modTime")))
+        sheet.keyValue(getString(R.string.label_kind), f.optString("kind").ifBlank { "-" })
+        sheet.tonal(getString(R.string.action_close)) { sheet.dismiss() }
         sheet.show()
     }
 
     private fun renderDup(dup: JSONObject?) {
-        addSectionHeader("重复文件")
+        addSectionHeader(getString(R.string.storage_section_dup))
         val scanning = dup?.optBoolean("scanning") ?: false
         dupScanning = scanning
         val progress = dup?.optJSONObject("progress")
@@ -185,23 +185,23 @@ class StorageActivity : ScreenScaffold() {
                 ScreenUi.cardHeader(
                     this,
                     R.drawable.ic_scan,
-                    "重复文件扫描",
+                    getString(R.string.storage_dup_title),
                     when {
-                        dup == null -> "索引未启用或读取失败"
-                        scanning -> "扫描中 $done / $total"
-                        scannedAt > 0 -> "上次扫描 " + formatTs(scannedAt)
-                        else -> "尚未扫描"
+                        dup == null -> getString(R.string.storage_index_off)
+                        scanning -> getString(R.string.storage_scanning_progress, done, total)
+                        scannedAt > 0 -> getString(R.string.storage_last_scan) + formatTs(scannedAt)
+                        else -> getString(R.string.storage_never_scanned)
                     },
                 ),
             )
             if (dup != null) {
-                addKeyValue(card, "重复组", groups.length().toString())
-                addKeyValue(card, "可释放空间", FileFormat.size(wasted))
+                addKeyValue(card, getString(R.string.storage_dup_groups), groups.length().toString())
+                addKeyValue(card, getString(R.string.storage_reclaimable), FileFormat.size(wasted))
                 val minSize = dup.optLong("minSize")
-                if (minSize > 0) addKeyValue(card, "最小文件", FileFormat.size(minSize))
+                if (minSize > 0) addKeyValue(card, getString(R.string.storage_min_size), FileFormat.size(minSize))
             }
             card.addView(
-                ScreenUi.tonalButton(this, if (scanning) "扫描中…" else "开始扫描") {
+                ScreenUi.tonalButton(this, if (scanning) getString(R.string.storage_scanning) else getString(R.string.storage_start_scan)) {
                     if (!dupScanning) startDupScan()
                 }.apply {
                     layoutParams = android.widget.LinearLayout.LayoutParams(
@@ -212,7 +212,7 @@ class StorageActivity : ScreenScaffold() {
             )
             if (groups.length() > 0) {
                 card.addView(
-                    ScreenUi.tonalButton(this, "查看重复组") { showDupGroups(groups) }.apply {
+                    ScreenUi.tonalButton(this, getString(R.string.storage_view_dup_groups)) { showDupGroups(groups) }.apply {
                         layoutParams = android.widget.LinearLayout.LayoutParams(
                             android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
                             dp(44),
@@ -225,32 +225,32 @@ class StorageActivity : ScreenScaffold() {
 
     private fun startDupScan() {
         if (dupScanning) {
-            toast("扫描进行中,请稍候")
+            toast(getString(R.string.storage_scan_busy))
             return
         }
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { client.duplicateScan(1) }
-                toast("已开始扫描")
+                toast(getString(R.string.storage_scan_started))
                 // 轮询到扫描结束(最多约 2 分钟),期间保持页面可操作。
                 repeat(60) {
                     delay(2000)
                     val st = fetch { client.duplicateStatus() } ?: return@repeat
                     if (!st.optBoolean("scanning")) {
-                        toast("扫描完成")
+                        toast(getString(R.string.storage_scan_done))
                         load()
                         return@launch
                     }
                     if (it % 5 == 0) load()
                 }
             } catch (e: Exception) {
-                toast("启动失败: ${e.message}")
+                toast(getString(R.string.storage_scan_start_failed, e.message ?: ""))
             }
         }
     }
 
     private fun showDupGroups(groups: JSONArray) {
-        val sheet = Sheet(this, "重复文件组", "共 ${groups.length()} 组,可按需在 Web 管理端清理")
+        val sheet = Sheet(this, getString(R.string.storage_dup_groups_title), getString(R.string.storage_dup_groups_sub, groups.length()))
         val limit = minOf(groups.length(), 30)
         for (i in 0 until limit) {
             val g = groups.optJSONObject(i) ?: continue
@@ -260,47 +260,47 @@ class StorageActivity : ScreenScaffold() {
             }
             sheet.row(
                 0,
-                "${files.length()} 个副本 · ${FileFormat.size(g.optLong("size"))}",
-                subtitle = names.joinToString("、"),
+                getString(R.string.storage_dup_row, files.length(), FileFormat.size(g.optLong("size"))),
+                subtitle = names.joinToString(getString(R.string.list_separator)),
             )
         }
-        if (groups.length() > limit) sheet.text("仅显示前 $limit 组,请到 Web 管理端查看全部")
-        sheet.tonal("关闭") { sheet.dismiss() }
+        if (groups.length() > limit) sheet.text(getString(R.string.storage_dup_limit, limit))
+        sheet.tonal(getString(R.string.action_close)) { sheet.dismiss() }
         sheet.show()
     }
 
     private fun renderPatrol(patrol: JSONObject?, history: JSONObject?) {
-        addSectionHeader("校验巡检")
+        addSectionHeader(getString(R.string.storage_section_patrol))
         addCard { card ->
-            card.addView(ScreenUi.cardHeader(this, R.drawable.ic_wrench, "巡检状态", "只报告文件变化 / 缺失,不修改任何文件"))
+            card.addView(ScreenUi.cardHeader(this, R.drawable.ic_wrench, getString(R.string.storage_patrol_title), getString(R.string.storage_patrol_sub)))
             if (patrol == null) {
-                card.addView(ScreenUi.note(this, "巡检未启用或读取失败"))
+                card.addView(ScreenUi.note(this, getString(R.string.storage_patrol_off)))
             } else {
                 val running = patrol.optBoolean("running")
                 val done = patrol.optInt("done")
                 val total = patrol.optInt("total")
-                addKeyValue(card, "状态", if (running) "巡检中 $done / $total" else "空闲")
+                addKeyValue(card, getString(R.string.label_status), if (running) getString(R.string.storage_patrol_running, done, total) else getString(R.string.storage_patrol_idle))
                 if (running && patrol.optString("current").isNotBlank()) {
-                    addKeyValue(card, "当前", patrol.optString("current"))
+                    addKeyValue(card, getString(R.string.storage_patrol_current), patrol.optString("current"))
                 }
-                addKeyValue(card, "基线文件", patrol.optInt("baseline").toString())
-                addKeyValue(card, "内容变化", (patrol.optJSONArray("changed")?.length() ?: 0).toString())
-                addKeyValue(card, "文件缺失", (patrol.optJSONArray("missing")?.length() ?: 0).toString())
-                addKeyValue(card, "读取失败", (patrol.optJSONArray("failed")?.length() ?: 0).toString())
+                addKeyValue(card, getString(R.string.storage_patrol_baseline), patrol.optInt("baseline").toString())
+                addKeyValue(card, getString(R.string.storage_patrol_changed), (patrol.optJSONArray("changed")?.length() ?: 0).toString())
+                addKeyValue(card, getString(R.string.storage_patrol_missing), (patrol.optJSONArray("missing")?.length() ?: 0).toString())
+                addKeyValue(card, getString(R.string.storage_patrol_failed), (patrol.optJSONArray("failed")?.length() ?: 0).toString())
                 val lastError = patrol.optString("lastError")
-                if (lastError.isNotBlank()) card.addView(ScreenUi.note(this, "最近错误:$lastError"))
+                if (lastError.isNotBlank()) card.addView(ScreenUi.note(this, getString(R.string.storage_patrol_last_error, lastError)))
             }
 
             val items = history?.optJSONArray("items") ?: JSONArray()
             if (items.length() > 0) {
-                card.addView(ScreenUi.note(this, "最近巡检"))
+                card.addView(ScreenUi.note(this, getString(R.string.storage_patrol_recent)))
                 for (i in 0 until items.length()) {
                     val h = items.optJSONObject(i) ?: continue
-                    val mode = if (h.optString("mode") == "deep") "深度" else "快速"
+                    val mode = if (h.optString("mode") == "deep") getString(R.string.storage_patrol_deep) else getString(R.string.storage_patrol_quick)
                     addKeyValue(
                         card,
                         "$mode · ${formatTs(h.optLong("finishedAt"))}",
-                        "检查 ${h.optInt("total")} · 变化 ${h.optInt("changed")} · 缺失 ${h.optInt("missing")} · ${h.optLong("durationSec")}s",
+                        getString(R.string.storage_patrol_row, h.optInt("total"), h.optInt("changed"), h.optInt("missing"), h.optLong("durationSec")),
                     )
                 }
             }
@@ -308,12 +308,12 @@ class StorageActivity : ScreenScaffold() {
     }
 
     private fun renderOrganize(rules: JSONObject?, jobs: JSONObject?) {
-        addSectionHeader("自动整理")
+        addSectionHeader(getString(R.string.storage_section_organize))
         addCard { card ->
-            card.addView(ScreenUi.cardHeader(this, R.drawable.ic_folder, "整理规则", "只读查看;新建与执行请用 Web 管理端"))
+            card.addView(ScreenUi.cardHeader(this, R.drawable.ic_folder, getString(R.string.storage_rules_title), getString(R.string.storage_rules_sub)))
             val arr = rules?.optJSONArray("rules") ?: JSONArray()
             if (arr.length() == 0) {
-                card.addView(ScreenUi.note(this, "暂无整理规则"))
+                card.addView(ScreenUi.note(this, getString(R.string.storage_rules_empty)))
             } else {
                 for (i in 0 until arr.length()) {
                     val r = arr.optJSONObject(i) ?: continue
@@ -322,27 +322,27 @@ class StorageActivity : ScreenScaffold() {
                     addKeyValue(
                         card,
                         r.optString("name").ifBlank { r.optString("id") },
-                        (if (r.optBoolean("enabled")) "启用" else "停用") +
+                        (if (r.optBoolean("enabled")) getString(R.string.state_enabled) else getString(R.string.state_disabled)) +
                             (if (target.isNotBlank()) " · → $target" else ""),
                     )
                 }
             }
         }
         addCard { card ->
-            card.addView(ScreenUi.cardHeader(this, R.drawable.ic_history, "最近作业", "整理 / 撤销记录"))
+            card.addView(ScreenUi.cardHeader(this, R.drawable.ic_history, getString(R.string.storage_jobs_title), getString(R.string.storage_jobs_sub)))
             val arr = jobs?.optJSONArray("items") ?: JSONArray()
             if (arr.length() == 0) {
-                card.addView(ScreenUi.note(this, "暂无作业记录"))
+                card.addView(ScreenUi.note(this, getString(R.string.storage_jobs_empty)))
                 return@addCard
             }
             val limit = minOf(arr.length(), 10)
             for (i in 0 until limit) {
                 val j = arr.optJSONObject(i) ?: continue
-                val kind = if (j.optString("kind") == "undo") "撤销" else "整理"
+                val kind = if (j.optString("kind") == "undo") getString(R.string.storage_job_undo) else getString(R.string.storage_job_organize)
                 addKeyValue(
                     card,
                     "$kind · ${j.optString("ruleName").ifBlank { j.optString("ruleId") }}",
-                    "移动 ${j.optInt("moved")} · 失败 ${j.optInt("failed")} · " + formatTs(j.optLong("finishedAt")),
+                    getString(R.string.storage_job_row, j.optInt("moved"), j.optInt("failed")) + formatTs(j.optLong("finishedAt")),
                 )
             }
         }
