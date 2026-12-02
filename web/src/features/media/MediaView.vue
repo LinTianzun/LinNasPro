@@ -2,7 +2,7 @@
 // 媒体库:视频/图片/音频三态 + 时间轴 / 网格 / 文件夹 / 相册分类;
 // 支持年份/月份/大小筛选、自动相册、媒体信息与重复照片识别。
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -28,6 +28,7 @@ import { fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { buildTimeline, fmtDuration, monthRange } from '@/lib/mediaTimeline'
 
 const router = useRouter()
+const route = useRoute()
 const app = useAppStore()
 const tasks = useTaskStore()
 const player = usePlayerStore()
@@ -286,6 +287,9 @@ async function showInfo(h: IndexHit) {
 }
 
 onMounted(() => {
+  // 支持 /media?type=audio 这类深链(旧「音乐」入口重定向到这里,音乐长期并入媒体库)
+  const q = route.query.type
+  if (q === 'audio' || q === 'video' || q === 'image') type.value = q
   void loadStats()
   void load(true)
 })
