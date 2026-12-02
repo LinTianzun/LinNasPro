@@ -22,6 +22,7 @@ import { useAuthStore } from '@/stores/auth'
 import { fmtTime } from '@/lib/format'
 import { deviceName, isAppUa, osOf } from '@/lib/deviceName'
 import { photoBackupHealth, photoBackupHealthLabel, photoBackupSummary } from '@/lib/photoBackup'
+import { askConfirm } from '@/lib/confirm'
 
 type Filter = 'all' | 'online' | 'app' | 'browser' | 'blocked'
 
@@ -90,7 +91,7 @@ const backupName = (d: PhotoBackupDevice) => d.name || d.id.slice(0, 8)
 
 // ---------- 照片备份:移除设备记录 ----------
 async function removeBackupDevice(d: PhotoBackupDevice) {
-  if (!confirm(`移除「${backupName(d)}」的照片备份记录?\n只清除这台设备的备份状态,已上传的照片不受影响。`)) return
+  if (!await askConfirm(`移除「${backupName(d)}」的照片备份记录?\n只清除这台设备的备份状态,已上传的照片不受影响。`)) return
   try {
     await deletePhotoBackupDevice(d.id)
     toast('已移除备份记录', 'ok')
@@ -139,7 +140,7 @@ async function toggleBlock(d: DeviceItem) {
   const tip = next
     ? `禁止「${displayName(d)}」访问?\n该设备将无法登录 / 调用接口(可在本页解禁)。`
     : `解除对「${displayName(d)}」的访问限制?`
-  if (!confirm(tip)) return
+  if (!await askConfirm(tip)) return
   try {
     await devicesUpdate({ id: d.id, alias: d.alias ?? '', blocked: next })
     toast(next ? '已禁止该设备' : '已解除限制', 'ok')
@@ -151,7 +152,7 @@ async function toggleBlock(d: DeviceItem) {
 
 // ---------- 踢下线 ----------
 async function kick(d: DeviceItem) {
-  if (!confirm(`将「${displayName(d)}」踢下线?\n该 IP 上的其它登录会话会立即失效。`)) return
+  if (!await askConfirm(`将「${displayName(d)}」踢下线?\n该 IP 上的其它登录会话会立即失效。`)) return
   try {
     const r = await devicesKick(d.id)
     toast(r.revoked > 0 ? `已吊销 ${r.revoked} 个会话` : '没有可吊销的会话', 'ok')
@@ -161,7 +162,7 @@ async function kick(d: DeviceItem) {
 }
 
 async function clearAll() {
-  if (!confirm('清空全部设备记录?(不影响已登录会话与黑名单)')) return
+  if (!await askConfirm('清空全部设备记录?(不影响已登录会话与黑名单)')) return
   try {
     await devicesClear()
     toast('已清空设备记录', 'ok')

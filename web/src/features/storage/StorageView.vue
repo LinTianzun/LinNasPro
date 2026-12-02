@@ -33,6 +33,7 @@ import type { StorageAction } from '@/lib/storageActions'
 import { pickKeepPath, selectablePaths } from '@/lib/dupSelection'
 import * as st from '@/api/modules/storage'
 import type { OrganizeJob, OrganizeRule, OrganizeMatch, OrganizeAction } from '@/api/modules/storage'
+import { askConfirm } from '@/lib/confirm'
 
 type RuleDraft = OrganizeRule & { match: Required<OrganizeMatch>; action: Required<OrganizeAction> }
 
@@ -322,7 +323,7 @@ async function confirmRename() {
 }
 
 async function removeLibrary(l: { id: string; name: string }) {
-  if (!confirm(`移除存储库「${l.name}」?\n仅从列表取消注册,不会删除磁盘上的任何文件。`)) return
+  if (!await askConfirm(`移除存储库「${l.name}」?\n仅从列表取消注册,不会删除磁盘上的任何文件。`)) return
   try {
     await apiRemoveLib(l.id)
     toast('存储库已移除', 'ok')
@@ -842,7 +843,7 @@ const largePct = computed(() => {
 })
 
 async function deleteLarge(item: st.LargeItem) {
-  if (!confirm(`把「${item.name}」移入回收站?`)) return
+  if (!await askConfirm(`把「${item.name}」移入回收站?`)) return
   try {
     const { remove } = await import('@/api/modules/files')
     await remove(item.path)
@@ -1177,7 +1178,7 @@ async function toggleRule(r: OrganizeRule) {
 }
 
 async function deleteRule(r: OrganizeRule) {
-  if (!confirm(`删除规则「${r.name}」?\n只删除规则,不会移动或删除任何文件。`)) return
+  if (!await askConfirm(`删除规则「${r.name}」?\n只删除规则,不会移动或删除任何文件。`)) return
   try {
     await st.organizeDeleteRule(r.id)
     toast('规则已删除', 'ok')
@@ -1188,7 +1189,7 @@ async function deleteRule(r: OrganizeRule) {
 }
 
 async function runRule(r: OrganizeRule) {
-  if (!confirm(`执行「${r.name}」?执行前会移动命中的文件(不删除),可用撤销回搬。`)) return
+  if (!await askConfirm(`执行「${r.name}」?执行前会移动命中的文件(不删除),可用撤销回搬。`)) return
   try {
     await st.organizeRun(r.id)
     toast('整理任务已开始', 'info')
@@ -1199,7 +1200,7 @@ async function runRule(r: OrganizeRule) {
 }
 
 async function undoJob(j: OrganizeJob) {
-  if (!confirm(`撤销作业「${j.ruleName}」?\n将按日志倒序把文件搬回原位置;原位置被占用时会跳过。`)) return
+  if (!await askConfirm(`撤销作业「${j.ruleName}」?\n将按日志倒序把文件搬回原位置;原位置被占用时会跳过。`)) return
   try {
     await st.organizeUndo(j.jobId)
     toast('撤销任务已开始', 'info')

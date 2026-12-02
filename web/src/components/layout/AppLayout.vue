@@ -13,6 +13,7 @@ import LnDrawer from '@/components/ui/LnDrawer.vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnToastHost from '@/components/ui/LnToastHost.vue'
 import LnModal from '@/components/ui/LnModal.vue'
+import LnConfirmHost from '@/components/ui/LnConfirmHost.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
@@ -135,7 +136,8 @@ onBeforeUnmount(() => {
 
     <LnToastHost />
   </div>
-</template>
+  <LnConfirmHost />
+  </template>
 
 <style scoped>
 .shell {

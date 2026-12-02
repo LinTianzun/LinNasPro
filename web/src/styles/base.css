@@ -95,3 +95,16 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 
 /* 空态/加载在卡片里居中 */
 .pgcard .pgcenter { display: flex; align-items: center; justify-content: center; padding: var(--sp-8) 0; }
+
+/* 仅供读屏的文本(页面需要标题但视觉上不要) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

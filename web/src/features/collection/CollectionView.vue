@@ -19,6 +19,7 @@ import type { IndexHit, MediaType } from '@/api/modules/media'
 import { fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { toast } from '@/stores/toast'
 import LnPageHead from '@/components/ui/LnPageHead.vue'
+import { askConfirm } from '@/lib/confirm'
 
 const store = useCollectionStore()
 const route = useRoute()
@@ -109,7 +110,7 @@ async function confirmRename() {
 }
 async function confirmDelete() {
   if (!active.value) return
-  if (!window.confirm(`确定删除合集「${active.value.name}」?`)) return
+  if (!await askConfirm(`确定删除合集「${active.value.name}」?`)) return
   try {
     await store.remove(active.value.id)
     back()

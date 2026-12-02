@@ -225,6 +225,7 @@ onMounted(() => {
 <template>
   <div class="search">
 
+    <h1 class="sr-only">全局搜索</h1>
     <div class="src-bar">
       <LnIcon name="search" :size="17" class="src-bar__ic" />
       <input

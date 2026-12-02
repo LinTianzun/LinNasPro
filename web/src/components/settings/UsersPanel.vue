@@ -16,6 +16,7 @@ import {
 } from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
 import { fmtTime } from '@/lib/format'
+import { askConfirm } from '@/lib/confirm'
 
 const items = ref<UserItem[]>([])
 const createOpen = ref(false)
@@ -109,7 +110,7 @@ async function toggleDisabled(u: UserItem) {
 }
 
 async function doDelete(u: UserItem) {
-  if (!confirm(`删除用户「${u.username}」?其会话将立即失效。`)) return
+  if (!await askConfirm(`删除用户「${u.username}」?其会话将立即失效。`)) return
   try {
     await usersDelete(u.id)
     toast('已删除', 'ok')

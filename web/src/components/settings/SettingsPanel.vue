@@ -23,6 +23,7 @@ import {
 import { fmtDateTime, fmtInt, fmtSize } from '@/lib/format'
 import { dupScan, indexRefresh, patrolStart } from '@/api/modules/storage'
 import { SIZE_META, THEME_META, useUiStore, type UiSize } from '@/stores/ui'
+import { askConfirm } from '@/lib/confirm'
 
 // 面板既可嵌在弹窗(SettingsModal)里,也可作为 /settings 页面主体。
 withDefaults(defineProps<{ open?: boolean }>(), { open: true })
@@ -264,8 +265,8 @@ const MAINT: { key: string; title: string; desc: string; action: string; icon: s
     action: '清理',
     icon: 'smartphone',
     danger: true,
-    run: () => {
-      if (!confirm('确定清空记住的设备记录?已配对的手机需要重新扫码。')) return
+    run: async () => {
+      if (!await askConfirm('确定清空记住的设备记录?已配对的手机需要重新扫码。')) return
       void runMaint('devices', () => devicesClear().then(() => undefined), '设备记录已清空')
     },
   },
@@ -287,7 +288,7 @@ async function runMaint(key: string, fn: () => Promise<unknown>, okMsg: string) 
 
 async function cleanupConversation() {
   if (spaceCleaning.value) return
-  if (!confirm('永久删除当前账号的全部对话消息和附件?此操作不进入回收站,且无法撤销。')) return
+  if (!await askConfirm('永久删除当前账号的全部对话消息和附件?此操作不进入回收站,且无法撤销。')) return
   spaceCleaning.value = true
   try {
     const result = await cleanupSpace(true)

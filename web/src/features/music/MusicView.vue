@@ -18,6 +18,7 @@ import { toast } from '@/stores/toast'
 import { fmtSize, fmtTime } from '@/lib/format'
 import { createTicker } from '@/lib/ticker'
 import * as engine from '@/lib/audioEngine'
+import { askConfirm } from '@/lib/confirm'
 
 const app = useAppStore()
 const player = usePlayerStore()
@@ -94,11 +95,11 @@ function createPl() {
   music.favOnly = false
   toast(`已创建歌单「${p.name}」`, 'ok')
 }
-function deleteActivePl() {
+async function deleteActivePl() {
   if (!activePl.value) return
   const p = activePlaylist.value
   if (!p) return
-  if (!confirm(`删除歌单「${p.name}」?(不会删除文件)`)) return
+  if (!await askConfirm(`删除歌单「${p.name}」?(不会删除文件)`)) return
   music.deletePlaylist(p.id)
   activePl.value = ''
   toast('歌单已删除', 'ok')

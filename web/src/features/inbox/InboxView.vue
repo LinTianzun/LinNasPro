@@ -23,6 +23,7 @@ import { toast } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
 import LnPageHead from '@/components/ui/LnPageHead.vue'
 import { fmtSize, fmtTime } from '@/lib/format'
+import { askConfirm } from '@/lib/confirm'
 
 const app = useAppStore()
 const items = ref<InboxItem[]>([])
@@ -110,7 +111,7 @@ async function doDiscard(it: InboxItem, names: string[]) {
     toast('请先选择文件', 'err')
     return
   }
-  if (!confirm(`丢弃 ${names.length} 个待审核文件?此操作不可恢复。`)) return
+  if (!await askConfirm(`丢弃 ${names.length} 个待审核文件?此操作不可恢复。`)) return
   try {
     await discardInbox(it.id, names)
     toast('已丢弃', 'ok')
@@ -122,7 +123,7 @@ async function doDiscard(it: InboxItem, names: string[]) {
 }
 
 async function removeInbox(it: InboxItem) {
-  if (!confirm(`删除收集箱「${it.name}」?待审核文件会一并删除,链接立即失效。`)) return
+  if (!await askConfirm(`删除收集箱「${it.name}」?待审核文件会一并删除,链接立即失效。`)) return
   try {
     await deleteInbox(it.id)
     toast('收集箱已删除', 'ok')
