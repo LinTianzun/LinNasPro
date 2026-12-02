@@ -58,3 +58,16 @@ export function fileIcon(name: string, isDir: boolean): string {
     default: return 'file'
   }
 }
+
+/** 整数千分位（全站数字统一用它，不依赖系统 locale）。 */
+export function fmtInt(n: number): string {
+  if (!Number.isFinite(n)) return '—'
+  const s = String(Math.round(n))
+  return s.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}
+
+/** 百分比：默认取整，可指定小数位。 */
+export function fmtPct(n: number, digits = 0): string {
+  if (!Number.isFinite(n)) return '—'
+  return `${n.toFixed(digits)}%`
+}
