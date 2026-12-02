@@ -23,6 +23,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.compose.ScreenHeaderAction
+import com.linnaspro.app.ui.compose.ScreenScaffoldHost
 
 /**
  * v1.8 二级页通用视觉构件(纯代码生成视图,无 Compose)。
@@ -522,12 +530,16 @@ object ScreenUi {
  *
  * 会话管理 / 用户管理 / 维护与索引 / 网络唤醒 / 存储库管理 / 版本检查 都复用它,
  * 避免为每个小页面新增 XML 布局。
+ *
+ * 1.8.66(B①):外壳改为 Compose(`ScreenScaffoldHost`)——顶栏/分隔线/滚动容器由 Compose 渲染,
+ * 内容区仍然是同一个 `content` LinearLayout,页面代码零改动;后续页面可逐页把内容迁到 Compose。
  */
 abstract class ScreenScaffold : AppCompatActivity() {
 
     protected val client = LinNasProClient()
     protected lateinit var content: LinearLayout
-    private lateinit var actionBarRow: LinearLayout
+    /** 顶栏右侧动作;Compose 外壳直接读这个列表,页面可以在 onCreateScreen 里追加。 */
+    private val headerActions = mutableStateListOf<ScreenHeaderAction>()
 
     /** 页面标题。 */
     protected abstract fun title(): String
@@ -540,60 +552,36 @@ abstract class ScreenScaffold : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         Prefs.init(applicationContext)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(ThemeColors.color(this@ScreenScaffold, R.attr.lInk))
-        }
-
-        // ---- 顶栏:左侧「返回」+ 中间标题 + 右侧动作 ----
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(56)
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-        }
-        bar.addView(
-            ScreenUi.headerTextButton(this, "返回") { finish() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
-        bar.addView(
-            ScreenUi.text(this, title(), R.dimen.text_lg, R.attr.lText, bold = true, maxLines = 1, ellipsize = true).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(4), 0, dp(4), 0)
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        actionBarRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        bar.addView(actionBarRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        // 顶栏下分隔线
-        root.addView(
-            View(this).apply { setBackgroundResource(R.drawable.bg_divider) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                setMargins(dp(16), 0, dp(16), 0)
-            },
-        )
-
-        // ---- 内容区 ----
+        // 内容区沿用旧 API(子类仍通过 addSectionHeader / addRow 等往 content 里塞 View),
+        // 外壳交给 Compose:8 个管理页共享同一顶栏与滚动容器,后续可按页迁移内容。
         val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(24))
         }
         scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root)
+        setContent {
+            LinNasTheme {
+                ScreenScaffoldHost(
+                    title = title(),
+                    actions = headerActions,
+                    onBack = { finish() },
+                    content = {
+                        AndroidView(
+                            factory = { scroll },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    },
+                )
+            }
+        }
 
         onCreateScreen()
     }
 
     /** 顶栏右侧加动作按钮(主色文字按钮)。 */
     protected fun addHeaderAction(label: String, onClick: () -> Unit) {
-        actionBarRow.addView(
-            ScreenUi.headerTextButton(this, label, onClick),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
+        headerActions += ScreenHeaderAction(label, onClick)
     }
 
     protected fun clearContent() = content.removeAllViews()

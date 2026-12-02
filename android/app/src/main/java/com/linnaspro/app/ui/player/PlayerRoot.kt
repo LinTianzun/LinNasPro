@@ -205,7 +205,7 @@ private fun LandControls(ui: PlayerUiState, actions: PlayerActions) {
     Box(Modifier.fillMaxSize()) {
         PlayerTopBar(
             title = ui.title,
-            onBack = actions.back,
+            onBack = actions.exitFullscreen,
             onMore = actions.more,
             onExitFullscreen = actions.exitFullscreen,
             modifier = Modifier.align(Alignment.TopCenter),
