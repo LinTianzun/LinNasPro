@@ -198,6 +198,9 @@ class PlayerController(private val host: PlayerHost) {
 
     /** 播放器已转交后台持有者(退出播放页但音频继续),销毁时不再释放。 */
     private var transferred = false
+
+    /** 正在主动结束播放页(退出 / 返回)。此时系统仍可能回调 onUserLeaveHint,不能再进画中画。 */
+    private var leavingPage = false
     private val appContext by lazy { context.applicationContext }
 
     private val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
@@ -1403,7 +1406,9 @@ class PlayerController(private val host: PlayerHost) {
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            b.setAutoEnterEnabled(true)
+            // 不用系统自动进入:autoEnter 在「退出播放页」时也会把小窗弹出来(退出后无端出现小窗),
+            // 进小窗统一由 onUserLeaveHint 显式触发(按 Home / 切走时才会调用)。
+            b.setAutoEnterEnabled(false)
             b.setSeamlessResizeEnabled(true)
         }
         return b.build()
@@ -1413,6 +1418,7 @@ class PlayerController(private val host: PlayerHost) {
         if (!supportsPip()) { host.toast("当前设备不支持画中画"); return }
         if (host.isInPipMode()) {
             // 已在画中画:结束页面即关闭小窗(兼容性最好)
+            leavingPage = true
             try { activity.finish() } catch (_: Exception) { }
             return
         }
@@ -1654,6 +1660,7 @@ class PlayerController(private val host: PlayerHost) {
 
     /** 宿主在 onUserLeaveHint 时调用:离开时若有前台播放,自动进画中画小窗。 */
     fun onUserLeaveHint() {
+        if (leavingPage || activity.isFinishing || activity.isDestroyed) return
         val p = player ?: return
         if (supportsPip() && p.isPlaying && p.playbackState != Player.STATE_ENDED) {
             shouldRestorePlay = false
@@ -1676,14 +1683,30 @@ class PlayerController(private val host: PlayerHost) {
         }
     }
 
-    /** 画中画被「拖到取消」兜底:回调顺序因厂商而异,延迟确认后若仍未回前台就停播并结束。 */
+    /** 画中画被「拖到取消 / 点关闭」兜底:回调顺序因厂商而异,延迟确认后若仍未回前台就不再后台出声。 */
     private val pipCloseCheck = Runnable {
-        if (activity.isFinishing || activity.isDestroyed) return@Runnable
-        if (!host.isInPipMode() && !host.isActive()) {
-            player?.pause()
-            host.finishAndRemoveTask()
+        if (shouldPauseAfterPipDismiss(
+                inPip = host.isInPipMode(),
+                pageResumed = isPageResumed(),
+                finishing = activity.isFinishing || activity.isDestroyed,
+            ).not()
+        ) return@Runnable
+        val p = player
+        if (p != null && bgAudio && p.playWhenReady) {
+            // 开了后台播放:转交进程级持有者,页面可以安全结束
+            transferToBackground(p)
+        } else {
+            p?.pause()
+            updatePlayIcon()
         }
+        host.finishAndRemoveTask()
     }
+
+    /** 页面是否仍在前台(RESUMED)。用于区分「小窗被关掉」与「小窗还原回全屏」。 */
+    private fun isPageResumed(): Boolean =
+        (activity as? androidx.lifecycle.LifecycleOwner)
+            ?.lifecycle?.currentState
+            ?.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) == true
 
     /** 宿主在 onNewIntent 时调用(单实例复用:先存旧进度,再切到新视频)。 */
     fun onNewIntent(intent: Intent) {
@@ -1717,6 +1740,7 @@ class PlayerController(private val host: PlayerHost) {
 
     /** 宿主在 onStart 时调用。 */
     fun onStart() {
+        leavingPage = false
         // 回到前台:后台播放的保活服务与通知都可以收掉了
         stopBackgroundPlayback()
         if (player != null) {
@@ -1784,6 +1808,7 @@ class PlayerController(private val host: PlayerHost) {
      * (通知栏可暂停/继续/关闭,点通知回到播放页);否则正常结束播放页。
      */
     private fun exitPlayerPage() {
+        leavingPage = true
         val p = player
         if (p != null && bgShouldKeepPlaying(bgAudio, host.isInPipMode(), p.playWhenReady)) {
             transferToBackground(p)
@@ -2042,5 +2067,9 @@ class PlayerController(private val host: PlayerHost) {
  * 切后台时是否保持播放:仅当「后台播放」开启、播放器仍要播、且不在画中画时。
  * 画中画有自己的保活路径(onStop 里单独处理),抽成纯函数便于单测。
  */
+/** 小窗被关掉(而非还原为全屏)后是否该停播:不在小窗、页面不再前台、且没有正在结束。 */
+internal fun shouldPauseAfterPipDismiss(inPip: Boolean, pageResumed: Boolean, finishing: Boolean): Boolean =
+    !inPip && !pageResumed && !finishing
+
 internal fun bgShouldKeepPlaying(bgAudio: Boolean, inPip: Boolean, playWhenReady: Boolean): Boolean =
     bgAudio && !inPip && playWhenReady
