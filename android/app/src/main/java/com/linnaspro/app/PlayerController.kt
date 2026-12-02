@@ -53,6 +53,9 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.player.PlayerSettingsStore
+import com.linnaspro.app.ui.player.PlayerSleepTimer
+import com.linnaspro.app.ui.player.PlayerGestureController
 import com.linnaspro.app.ui.player.PlayerContentPane
 import com.linnaspro.app.ui.player.PlayerDetailState
 import com.linnaspro.app.player.BackgroundPlaybackControls
@@ -82,6 +85,13 @@ import com.linnaspro.app.ui.player.playerTitle
 import com.linnaspro.app.ui.player.sleepCustomLabel
 import com.linnaspro.app.ui.player.sleepSegmentIndex
 import com.linnaspro.app.ui.player.speedLabel
+import com.linnaspro.app.ui.player.brightnessTarget
+import com.linnaspro.app.ui.player.formatClock
+import com.linnaspro.app.ui.player.gestureModeFor
+import com.linnaspro.app.ui.player.portraitVerticalIgnored
+import com.linnaspro.app.ui.player.seekHintFor
+import com.linnaspro.app.ui.player.seekTargetFor
+import com.linnaspro.app.ui.player.volumeTarget
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.min
@@ -170,14 +180,10 @@ class PlayerController(private val host: PlayerHost) {
     /** 视频区当前尺寸(Compose 布局回调),手势据此换算音量/亮度/进度步长。 */
     private var videoW = 0
     private var videoH = 0
-    private var gestureDetector: android.view.GestureDetector? = null
     /** 播放页回调集合(Compose 只依赖它,控制器负责实现)。 */
     private lateinit var actions: PlayerActions
-    private var touchDownX = 0f
-    private var touchDownY = 0f
-    private var touchStartVol = 0
-    private var touchStartBright = 0f
-    private var touchMode = 0 // 0 未判定 1 音量 2 亮度 3 水平拖动
+    /** C③:视频区手势(单击/双击/长按 + 音量/亮度/进度拖动),纯计算在 PlayerGestureMath.kt。 */
+    private lateinit var gestures: PlayerGestureController
     private var longPressSpeed = 1f
     private var longPressing = false
 
@@ -192,9 +198,8 @@ class PlayerController(private val host: PlayerHost) {
     private var loopMode = "none"            // 循环播放:single | list | none
     private var mirror = false               // 镜像翻转
     private var bgAudio = false              // 后台播放(切后台/锁屏继续出声)
-    private var seekStepSec = 10             // 快进/快退步长(秒,播放设置可改)
-    private var gestureSens = 1              // 手势灵敏度档位(0 低 / 1 中 / 2 高)
-    private var subtitleScale = 1            // 字幕字号档位(0 小 / 1 中 / 2 大)
+    // 播放设置(C③:持久化与钳制在 PlayerSettingsStore)
+    private val settings = PlayerSettingsStore(uiPrefs)
 
     /** 播放器已转交后台持有者(退出播放页但音频继续),销毁时不再释放。 */
     private var transferred = false
@@ -232,10 +237,18 @@ class PlayerController(private val host: PlayerHost) {
     private var userSeeking = false
     private var introLoading = false
 
-    // ---------- 睡眠定时 ----------
-    private var sleepMinutes = 0       // 0 = 关
-    private var sleepEndsAt = 0L       // 定时时刻(毫秒)
-    private var sleepAtEnd = false     // 播完本集
+    // ---------- 睡眠定时(C③:计时与状态机在 PlayerSleepTimer) ----------
+    private val sleep: PlayerSleepTimer by lazy {
+        PlayerSleepTimer(
+            handler = handler,
+            prefs = uiPrefs,
+            now = { System.currentTimeMillis() },
+            onPause = { player?.pause() },
+            onToast = { msg -> host.toast(msg) },
+            onShowControls = { showControls() },
+            onStateChanged = { syncMoreState() },
+        )
+    }
 
     // ---------- 字幕轨 ----------
     private val subTracks = mutableListOf<SubtitleTrack>()
@@ -257,7 +270,6 @@ class PlayerController(private val host: PlayerHost) {
 
     private var lastServerSave = 0L
 
-    private var lastSeekPreview: Long? = null
 
     // ---------- 绑定 ----------
 
@@ -280,9 +292,7 @@ class PlayerController(private val host: PlayerHost) {
                 saveProgressToServer(0, logicalDuration(), true)
                 when {
                     // 「播完本集」睡眠优先,触发后不再连播
-                    sleepAtEnd -> {
-                        sleepAtEnd = false
-                        uiPrefs.edit().putInt("player_sleep", 0).apply()
+                    sleep.fireAtEnd() -> {
                         player?.pause()
                         host.toast("本集播放完毕，睡眠定时已触发")
                         showControls()
@@ -341,7 +351,7 @@ class PlayerController(private val host: PlayerHost) {
                     detail = detailState,
                     videoView = view,
                     thumbUrlOf = { vp -> client.thumbUrl(vp, 240) },
-                    onVideoTouch = { ev -> handleVideoTouch(ev) },
+                    onVideoTouch = { ev -> gestures.onTouch(ev) },
                     onVideoSized = { w, h -> videoW = w; videoH = h },
                     actions = actions,
                 )
@@ -425,7 +435,7 @@ class PlayerController(private val host: PlayerHost) {
 
         p.addListener(playerListener)
 
-        gestureDetector = buildGestureDetector()
+        gestures = buildGestureController()
 
         // 初始布局:竖屏 16:9 / 横屏全屏
         updateVideoSize()
@@ -445,12 +455,12 @@ class PlayerController(private val host: PlayerHost) {
         exitFullscreen = { exitFullscreen() },
         togglePlay = { togglePlay() },
         seekBack = {
-            player?.let { seekBy(it, -(seekStepSec * 1000L)) }
-            showHint("快退 ${seekStepSec} 秒")
+            player?.let { seekBy(it, -(settings.seekStepSec * 1000L)) }
+            showHint("快退 ${settings.seekStepSec} 秒")
         },
         seekFwd = {
-            player?.let { seekBy(it, seekStepSec * 1000L) }
-            showHint("快进 ${seekStepSec} 秒")
+            player?.let { seekBy(it, settings.seekStepSec * 1000L) }
+            showHint("快进 ${settings.seekStepSec} 秒")
         },
         prev = { loadListIndex(playIdx - 1) },
         next = { loadListIndex(playIdx + 1) },
@@ -472,8 +482,7 @@ class PlayerController(private val host: PlayerHost) {
         moreAction = { action -> onMoreAction(action) },
         sleepSeg = { index ->
             val preset = SLEEP_PRESETS[index]
-            if (preset == -2) showCustomSleepPicker() else applySleepOption(preset)
-            syncMoreState()
+            if (preset == -2) showCustomSleepPicker() else sleep.apply(preset)
         },
         autoNext = { on ->
             autoNext = on
@@ -734,8 +743,7 @@ class PlayerController(private val host: PlayerHost) {
         playbackFallbacks = 0
         forceTranscode = false
         // 切集后"播完本集"睡眠作废
-        sleepAtEnd = false
-        uiPrefs.edit().putInt("player_sleep", if (sleepMinutes > 0) sleepMinutes else 0).apply()
+        sleep.onEpisodeChanged()
         updateTitleWithIndex(name)
         refreshEpisodes()
         loadIntro()
@@ -888,7 +896,7 @@ class PlayerController(private val host: PlayerHost) {
             lines.add("分辨率：${info.width}×${info.height}")
         }
         if (info != null && info.duration > 0) {
-            lines.add("时长：${fmtTime((info.duration * 1000).toLong())}")
+            lines.add("时长：${formatClock((info.duration * 1000).toLong())}")
         }
         if (!info?.videoCodec.isNullOrBlank()) {
             val audio = info.audioCodec
@@ -981,32 +989,11 @@ class PlayerController(private val host: PlayerHost) {
         p.playWhenReady = p.isPlaying
     }
 
-    /** 应用定时关闭(分钟;0=关闭,-1=播完本集)。状态写 linnas_ui,下次进页面沿用。 */
-    private fun applySleepOption(minutes: Int) {
-        handler.removeCallbacks(sleepRunnable)
-        sleepAtEnd = minutes == -1
-        sleepMinutes = if (minutes == -1) 0 else minutes
-        sleepEndsAt = if (minutes > 0) System.currentTimeMillis() + minutes * 60_000L else 0L
-        uiPrefs.edit().putInt("player_sleep", if (sleepAtEnd) -1 else sleepMinutes).apply()
-        if (sleepMinutes > 0) {
-            handler.postDelayed(sleepRunnable, minOf(sleepEndsAt - System.currentTimeMillis(), 15_000L))
-            host.toast("${sleepMinutes} 分钟后自动暂停")
-        } else if (sleepAtEnd) {
-            host.toast("本集播放完毕后暂停")
-        } else {
-            host.toast("已关闭睡眠定时")
-        }
-        syncMoreState()
-    }
-
-    /** 定时关闭状态 → 「更多」面板的选中段(-1 表示「播完本集」,此时没有段被选中)。 */
-    private fun sleepSegIndex(): Int = sleepSegmentIndex(sleepAtEnd, sleepMinutes)
-
     /** 把「更多」面板的状态(定时/连播/循环/镜像)同步给 Compose 侧。 */
     private fun syncMoreState() {
-        val seg = sleepSegIndex()
+        val seg = sleep.segIndex
         uiState.sleepSeg = seg
-        uiState.sleepCustomLabel = sleepCustomLabel(seg, sleepMinutes)
+        uiState.sleepCustomLabel = sleepCustomLabel(seg, sleep.minutes)
         uiState.autoNext = autoNext
         uiState.loopMode = loopMode
         uiState.mirror = mirror
@@ -1054,7 +1041,7 @@ class PlayerController(private val host: PlayerHost) {
                             if (preset == -2) {
                                 showCustomSleepPicker()
                             } else {
-                                applySleepOption(preset)
+                                sleep.apply(preset)
                             }
                             syncMoreState()
                         },
@@ -1190,9 +1177,9 @@ class PlayerController(private val host: PlayerHost) {
             setContent {
                 LinNasTheme {
                     PlayerSettingsSheet(
-                        seekStepSec = uiState.seekStepSec,
-                        gestureSens = uiState.gestureSens,
-                        subtitleScale = uiState.subtitleScale,
+                        seekStepSec = settings.seekStepSec,
+                        gestureSens = settings.gestureSens,
+                        subtitleScale = settings.subtitleScale,
                         onSeekStep = { applyPlayerSetting(0, it) },
                         onGestureSens = { applyPlayerSetting(1, it) },
                         onSubtitleScale = { applyPlayerSetting(2, it) },
@@ -1220,43 +1207,29 @@ class PlayerController(private val host: PlayerHost) {
     private fun applyPlayerSetting(group: Int, value: Int) {
         when (group) {
             0 -> {
-                val sec = SEEK_STEP_SECONDS[clampSettingIndex(value, SEEK_STEP_SECONDS.size, 1)]
-                applySeekStep(sec, true)
+                val sec = settings.setSeekStep(
+                    SEEK_STEP_SECONDS[clampSettingIndex(value, SEEK_STEP_SECONDS.size, PlayerSettingsStore.DEFAULT_INDEX)],
+                    persist = true,
+                )
+                uiState.seekStepSec = sec
             }
-            1 -> applyGestureSens(clampSettingIndex(value, GESTURE_SENS_OPTIONS.size, 1), true)
-            else -> applySubtitleScale(clampSettingIndex(value, SUBTITLE_SCALE_OPTIONS.size, 1), true)
+            1 -> {
+                val index = settings.setGestureSens(value, persist = true)
+                uiState.gestureSens = index
+            }
+            else -> {
+                val index = settings.setSubtitleScale(value, persist = true)
+                uiState.subtitleScale = index
+                applySubtitleStyle()
+            }
         }
-    }
-
-    private fun applySeekStep(sec: Int, persist: Boolean) {
-        seekStepSec = sec
-        uiState.seekStepSec = sec
-        if (persist) uiPrefs.edit().putInt("player_seek_step", sec).apply()
-    }
-
-    private fun applyGestureSens(index: Int, persist: Boolean) {
-        gestureSens = index
-        uiState.gestureSens = index
-        if (persist) uiPrefs.edit().putInt("player_gesture_sens", index).apply()
-    }
-
-    private fun applySubtitleScale(index: Int, persist: Boolean) {
-        subtitleScale = index
-        uiState.subtitleScale = index
-        applySubtitleStyle()
-        if (persist) uiPrefs.edit().putInt("player_subtitle_scale", index).apply()
     }
 
     /** 字幕字号只作用于 PlayerView 的 subtitleView,内嵌 / 外部字幕轨一起生效。 */
     private fun applySubtitleStyle() {
         if (!::view.isInitialized) return
-        val fraction = SUBTITLE_SCALE_FRACTIONS[clampSettingIndex(subtitleScale, SUBTITLE_SCALE_FRACTIONS.size, 1)]
-        view.subtitleView?.setFractionalTextSize(fraction)
+        view.subtitleView?.setFractionalTextSize(settings.subtitleFraction)
     }
-
-    /** 手势灵敏度倍率:音量 / 亮度上下滑动的换算系数。 */
-    private val gestureSensFactor: Float
-        get() = GESTURE_SENS_FACTORS[clampSettingIndex(gestureSens, GESTURE_SENS_FACTORS.size, 1)]
 
     private fun showOptionSheet(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
         handler.removeCallbacks(hideControlsRunnable)
@@ -1304,9 +1277,9 @@ class PlayerController(private val host: PlayerHost) {
 
     /** 自定义定时:系统时间选择器(24h),得到 h:mm 后换算成分钟。 */
     private fun showCustomSleepPicker() {
-        val base = if (sleepMinutes in 1..1439) sleepMinutes else 0
+        val base = if (sleep.minutes in 1..1439) sleep.minutes else 0
         android.app.TimePickerDialog(context, { _, hour, minute ->
-            applySleepOption(hour * 60 + minute)
+            sleep.apply(hour * 60 + minute)
             syncMoreState()
         }, base / 60, base % 60, true).show()
     }
@@ -1352,19 +1325,13 @@ class PlayerController(private val host: PlayerHost) {
         applyMirror(uiPrefs.getBoolean("player_mirror", false))
         applyBackgroundAudio(uiPrefs.getBoolean("player_bg_audio", false))
         // 播放设置:步长 / 灵敏度 / 字幕字号(默认 10 秒 / 中 / 中)
-        applySeekStep(uiPrefs.getInt("player_seek_step", 10), false)
-        applyGestureSens(uiPrefs.getInt("player_gesture_sens", 1), false)
-        applySubtitleScale(uiPrefs.getInt("player_subtitle_scale", 1), false)
+        settings.load()
+        uiState.seekStepSec = settings.seekStepSec
+        uiState.gestureSens = settings.gestureSens
+        uiState.subtitleScale = settings.subtitleScale
+        applySubtitleStyle()
         // 定时关闭:恢复上次选择并继续计时(状态真实生效)
-        val savedSleep = uiPrefs.getInt("player_sleep", 0)
-        when {
-            savedSleep == -1 -> sleepAtEnd = true
-            savedSleep > 0 -> {
-                sleepMinutes = savedSleep
-                sleepEndsAt = System.currentTimeMillis() + savedSleep * 60_000L
-                handler.postDelayed(sleepRunnable, minOf(sleepEndsAt - System.currentTimeMillis(), 15_000L))
-            }
-        }
+        sleep.restore(uiPrefs.getInt("player_sleep", 0))
         // 竖屏简介默认收起(B 站默认折叠),用户展开后记住
         applyDetailCollapsed(uiPrefs.getBoolean("player_detail_collapsed", true), false)
         syncMoreState()
@@ -1439,110 +1406,45 @@ class PlayerController(private val host: PlayerHost) {
 
     // ---------- 手势 ----------
 
-    @SuppressLint("ClickableViewAccessibility")
-    /** 单击显隐控制层(横屏)/播放暂停(竖屏),双击播放暂停,长按临时 2 倍速。 */
-    private fun buildGestureDetector(): android.view.GestureDetector =
-        android.view.GestureDetector(
-            context,
-            object : android.view.GestureDetector.SimpleOnGestureListener() {
-                override fun onDown(e: MotionEvent): Boolean {
-                    touchDownX = e.x
-                    touchDownY = e.y
-                    touchMode = 0
-                    return true
-                }
-
-                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                    if (isLandscape()) toggleControls() else togglePlay()
-                    return true
-                }
-
-                override fun onDoubleTap(e: MotionEvent): Boolean {
-                    togglePlay()
-                    return true
-                }
-
-                /** v1.8.1:长按视频临时 2 倍速,松手恢复原倍速。 */
-                override fun onLongPress(e: MotionEvent) {
-                    val p = player ?: return
-                    if (longPressing) return
-                    longPressing = true
-                    longPressSpeed = p.playbackParameters.speed
-                    p.setPlaybackSpeed(2f)
-                    showHint("2.0x 倍速播放")
-                }
-            },
+    /** C③:手势控制器只通过回调触碰播放器,识别与换算逻辑在 PlayerGestureController/PlayerGestureMath。 */
+    private fun buildGestureController(): PlayerGestureController =
+        PlayerGestureController(
+            context = context,
+            isLandscape = { isLandscape() },
+            videoWidth = { videoW },
+            videoHeight = { videoH },
+            sensitivity = { settings.sensFactor },
+            startVolume = { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) },
+            maxVolume = { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) },
+            setVolume = { nv -> audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nv, 0) },
+            startBrightness = { currentBrightness() },
+            setBrightness = { nb -> setBrightness(nb) },
+            positionMs = { logicalPosition() },
+            durationMs = { logicalDuration().coerceAtLeast(1) },
+            onSeekCommit = { target -> seekToLogical(target); updateProgress() },
+            onHint = { text -> showHint(text) },
+            onSingleTap = { if (isLandscape()) toggleControls() else togglePlay() },
+            onDoubleTap = { togglePlay() },
+            onLongPressStart = { startLongPressSpeed() },
+            onLongPressEnd = { endLongPressSpeed() },
+            onTouchEnd = { handler.postDelayed({ uiState.hint = null }, 700) },
         )
 
-    /**
-     * 视频区手势(阶段5b:从 `videoContainer.setOnTouchListener` 搬来,逻辑 1:1)。
-     * Compose 侧用 `pointerInteropFilter` 把 MotionEvent 原样交过来,坐标仍是视频区局部坐标。
-     */
-    private fun handleVideoTouch(ev: MotionEvent): Boolean {
-        gestureDetector?.onTouchEvent(ev)
-        when (ev.action) {
-            MotionEvent.ACTION_DOWN -> {
-                touchDownX = ev.x
-                touchDownY = ev.y
-                touchStartVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                touchStartBright = currentBrightness()
-                touchMode = 0
-            }
-            MotionEvent.ACTION_MOVE -> {
-                val dx = ev.x - touchDownX
-                val dy = ev.y - touchDownY
-                // v1.8.1:竖屏也支持左右滑动调进度(左右滑动优先于上下滑动)
-                if (!isLandscape() && abs(dx) <= abs(dy) && abs(dy) > 24) return true
-                if (touchMode == 0) {
-                    val half = videoW / 2f
-                    if (abs(dx) > 12 && abs(dx) >= abs(dy)) {
-                        touchMode = 3
-                    } else if (abs(dy) > 24 && abs(dy) > abs(dx)) {
-                        touchMode = if (touchDownX < half) 2 else 1 // 左半亮度,右半音量
-                    }
-                }
-                val areaH = videoH.coerceAtLeast(1)
-                val areaW = videoW.coerceAtLeast(1)
-                when (touchMode) {
-                    1 -> { // 音量
-                        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                        val delta = (-dy / areaH * max * gestureSensFactor).toInt()
-                        val nv = (touchStartVol + delta).coerceIn(0, max)
-                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nv, 0)
-                        showHint("音量 $nv / $max")
-                    }
-                    2 -> { // 亮度
-                        val delta = (-dy / areaH * gestureSensFactor)
-                        val nb = (touchStartBright + delta).coerceIn(0.01f, 1f)
-                        setBrightness(nb)
-                        showHint("亮度 ${(nb * 100).toInt()}%")
-                    }
-                    3 -> { // 水平拖动进度(松手生效)
-                        val total = logicalDuration().coerceAtLeast(1)
-                        val deltaMs = (dx / areaW * total).toLong()
-                        val target = (logicalPosition() + deltaMs).coerceIn(0, total)
-                        val deltaSec = deltaMs / 1000
-                        // v1.8.1:提示同时给出目标时间与偏移量,滑动时一目了然
-                        showHint("→ ${fmtTime(target)}  (${if (deltaSec >= 0) "+" else ""}$deltaSec 秒)")
-                        lastSeekPreview = target
-                    }
-                }
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (longPressing) {
-                    longPressing = false
-                    player?.setPlaybackSpeed(longPressSpeed)
-                }
-                if (touchMode == 3 && lastSeekPreview != null) {
-                    seekToLogical(lastSeekPreview!!)
-                    updateProgress()
-                    lastSeekPreview = null
-                }
-                touchMode = 0
-                handler.postDelayed({ uiState.hint = null }, 700)
-            }
+    /** v1.8.1:长按视频临时 2 倍速,松手恢复原倍速。 */
+    private fun startLongPressSpeed() {
+        val p = player ?: return
+        if (longPressing) return
+        longPressing = true
+        longPressSpeed = p.playbackParameters.speed
+        p.setPlaybackSpeed(2f)
+        showHint("2.0x 倍速播放")
+    }
+
+    private fun endLongPressSpeed() {
+        if (longPressing) {
+            longPressing = false
+            player?.setPlaybackSpeed(longPressSpeed)
         }
-        return true
     }
 
     private fun currentBrightness(): Float {
@@ -1564,14 +1466,6 @@ class PlayerController(private val host: PlayerHost) {
 
     private val hideHint = Runnable { uiState.hint = null }
 
-    private fun fmtTime(ms: Long): String {
-        val total = (ms / 1000).coerceAtLeast(0)
-        val h = total / 3600
-        val m = (total % 3600) / 60
-        val s = total % 60
-        return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
-        else String.format(Locale.US, "%d:%02d", m, s)
-    }
 
     private fun toast(msg: String) = host.toast(msg)
 
@@ -1754,7 +1648,7 @@ class PlayerController(private val host: PlayerHost) {
     fun onStop() {
         handler.removeCallbacks(uiRunnable)
         handler.removeCallbacks(hideControlsRunnable)
-        handler.removeCallbacks(sleepRunnable)
+        sleep.cancel()
         if (transferred) {
             // 播放器已转交后台持有者并已在通知里挂着,这里不要再动服务控制器,
             // 否则会把通知的「关闭」绑回即将销毁的页面。
@@ -1787,7 +1681,7 @@ class PlayerController(private val host: PlayerHost) {
         handler.removeCallbacks(saveProgressRunnable)
         handler.removeCallbacks(uiRunnable)
         handler.removeCallbacks(hideControlsRunnable)
-        handler.removeCallbacks(sleepRunnable)
+        sleep.cancel()
         handler.removeCallbacks(pipCloseCheck)
         player?.let { _ -> PlaybackStore.save(context, playbackKey, logicalPosition(), logicalDuration()); saveProgressToServer(logicalPosition(), logicalDuration(), true) }
         if (transferred) {
@@ -2039,25 +1933,6 @@ class PlayerController(private val host: PlayerHost) {
         if (uiState.landEpisodesOpen || uiState.landSheetOpen) return@Runnable
         if (uiState.landSheetOpen) return@Runnable
         if (player?.isPlaying == true) hideControls()
-    }
-
-    // 睡眠定时检查
-    private val sleepRunnable = object : Runnable {
-        override fun run() {
-            val remain = sleepEndsAt - System.currentTimeMillis()
-            if (remain > 0L) {
-                // 剩余时间只在「更多」弹窗打开时由分段控件展示,这里只需继续轮询
-                handler.postDelayed(this, minOf(remain, 15_000L))
-            } else {
-                sleepEndsAt = 0L
-                sleepMinutes = 0
-                // 计时结束即取消,不再持久化,避免下次进页面又莫名暂停
-                uiPrefs.edit().putInt("player_sleep", 0).apply()
-                player?.pause()
-                toast("睡眠定时已到，已暂停")
-                showControls()
-            }
-        }
     }
 
     // deviceHeaders():同包顶层函数(LinNasClient.kt)读取共享设备身份头,直接调用,无需私有包装。

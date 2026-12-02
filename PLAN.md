@@ -2,8 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.76**（`versionCode` 85）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.77**（`versionCode` 86）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
+> **已完成（2026-12-02，C③ 播放器控制器拆分 / 1.8.77）**：`PlayerController.kt` 2075 → 1950 行,手势、手势换算、睡眠定时、播放设置分别落到 `PlayerGestureController` / `PlayerGestureMath` / `PlayerSleepTimer` / `PlayerSettingsStore`;行为 1:1,261 例单测全绿。
 > **已完成（2026-12-02，C①/C② 工程化 / 1.8.76）**：`LinNasClient.kt` 从 2024 行拆成 10 个文件(`Prefs` / `ApiTypes` / `HttpCore` / `ClientFiles` / `ClientMedia` / `ClientAdmin` / `ClientVault` / `ClientSpace` / `ClientUpload`),主文件剩 265 行;按域以扩展函数实现,调用点只补 import,行为 1:1。247 例单测全绿。
 > **已完成（2026-12-02，B③-6 收尾 / 1.8.75）**：新增 `FileRows.kt` 把文件行数据与展示工具(`FileKinds` / `FileFormat`) 从适配器里抽出，删除 `FileListAdapter` / `FileGridAdapter` 与 `item_file.xml`；回收站改为全 Compose(`ui/trash/TrashScreen.kt`)，删 `activity_trash.xml`；清理 11 个无引用 drawable。247 例单测全绿。
 > **已完成（2026-12-02，B③-5b 文件列表 / 网格 Compose 化 / 1.8.74）**：新增 `ui/files/FilesList.kt`，`activity_main.xml` 的 `RecyclerView#fileList` / `#fileGrid` 换成单个 `ComposeView#files_list_compose`；`FileTabController` 删两套适配器与两个 RecyclerView 字段，改为 `FilesListState` 状态驱动；长按多选 / 续播标签 / 隐藏徽标 1:1，`FileGridAdapter.kt` 已删；243 例单测全绿。

@@ -170,6 +170,15 @@
 > 内含快进步长 / 手势灵敏度 / 字幕字号三组,持久化 `player_seek_step`、`player_gesture_sens`、`player_subtitle_scale`,横屏 −N/+N 与手势系数联动。
 > 竖屏 `PlayerSettingsSheet` 与横屏 `LandContent.Settings` 共用 `PlayerSettingsSections`,不产生双源。测试 202 例 0 失败。
 
+### C③ 播放器控制器拆分(2026-12-02,1.8.77)
+
+- `PlayerController.kt` 2075 → 1950 行,抽出四块互不依赖的实现:
+  - `ui/player/PlayerGestureController.kt`:单击/双击/长按 2 倍速 + 上下滑音量/亮度 + 左右滑进度,副作用全部走回调;
+  - `ui/player/PlayerGestureMath.kt`:模式判定、音量/亮度/进度换算与提示文案的纯函数;
+  - `ui/player/PlayerSleepTimer.kt`:定时关闭状态机(关 / N 分钟 / 播完本集)与 `player_sleep` 持久化;
+  - `ui/player/PlayerSettingsStore.kt`:快进步长 / 手势灵敏度 / 字幕字号的读取、钳制与写回。
+- `fmtTime` 与 `formatClock` 合并为一个实现;新增 14 例单测(手势换算边界、定时轮询间隔、设置默认值与越界回落)。
+
 ### C①/C② 网络客户端工程化(2026-12-02,1.8.76)
 
 - `LinNasClient.kt` 2024 行 → 10 个文件:`LinNasClient.kt`(265 行:包级注释 + `LinNasProClient` 核心字段 `P_SETTINGS` / `uaInterceptor` / `http` / `effectiveToken` / `url` / `withSession` / `get` / `post` / `del` / `apiFailure` / `parseErr` / 内嵌 `BackupCommand`),`Prefs.kt`、`ApiTypes.kt`、`HttpCore.kt`、`ClientFiles.kt`(文件/媒体库/回收站/分享)、`ClientMedia.kt`(媒体/检索/合集)、`ClientAdmin.kt`(系统管理/运维/设备/备份)、`ClientVault.kt`、`ClientSpace.kt`、`ClientUpload.kt`。
