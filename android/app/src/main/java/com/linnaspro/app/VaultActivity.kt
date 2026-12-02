@@ -12,15 +12,18 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
-import coil.load
 import com.linnaspro.app.backup.BackupConfig
-import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.vault.VaultItem
+import com.linnaspro.app.ui.vault.VaultScreen
+import com.linnaspro.app.ui.vault.VaultUiState
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -36,16 +39,10 @@ class VaultActivity : AppCompatActivity() {
     private var pendingTokenAction: ((String) -> Unit)? = null
     /** 多选中的保险箱相对路径(长按进入多选)。 */
     private val vaultSelected = linkedSetOf<String>()
-    /** 当前列表的行视图,多选切换时原地更新勾选样式,避免整页重载。 */
-    private val vaultRowViews = mutableMapOf<String, View>()
-    private lateinit var list: LinearLayout
-    private lateinit var hint: TextView
-    private lateinit var lockedPanel: View
-    private lateinit var unlockedPanel: View
-    private lateinit var emptyView: View
-    private lateinit var progressBox: View
-    private lateinit var progressLabel: TextView
-    private lateinit var progressBar: LinearProgressIndicator
+    /** 页面展示状态(B②:视图改由 Compose 渲染,见 ui/vault/VaultScreen.kt)。 */
+    private val ui = VaultUiState()
+    /** rel → 服务端条目:列表行回调里需要原始 VaultEntry 才能走打开 / 菜单。 */
+    private val vaultEntries = mutableMapOf<String, VaultEntry>()
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val token = vt ?: return@registerForActivityResult
@@ -77,44 +74,51 @@ class VaultActivity : AppCompatActivity() {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         Prefs.init(applicationContext)
-        setContentView(R.layout.activity_vault)
-        list = findViewById(R.id.vaultList)
-        hint = findViewById(R.id.vaultHint)
-
-        lockedPanel = findViewById(R.id.vaultLocked)
-        unlockedPanel = findViewById(R.id.vaultUnlocked)
-        emptyView = findViewById(R.id.vaultEmpty)
-        progressBox = findViewById(R.id.vaultProgressBox)
-        progressLabel = findViewById(R.id.vaultProgressLabel)
-        progressBar = findViewById(R.id.vaultProgressBar)
-
-        findViewById<View>(R.id.btnVaultBack).setOnClickListener { finish() }
-        findViewById<View>(R.id.btnVaultLock).setOnClickListener { lockNow() }
-        findViewById<View>(R.id.btnVaultUnlock).setOnClickListener { promptUnlock() }
-        // 上传 / 导入不再要求页面处于解锁态:有已保存密码就静默解锁,没有才弹密码框。
-        findViewById<View>(R.id.btnVaultUpload).setOnClickListener {
-            withVaultToken { pickFile.launch(arrayOf("*/*")) }
+        setContent {
+            LinNasTheme {
+                VaultScreen(
+                    ui = ui,
+                    onBack = { finish() },
+                    onLock = { lockNow() },
+                    onUnlock = { promptUnlock() },
+                    onFavorites = { if (vt == null) toast("请先解锁") else showVaultFavorites() },
+                    onCreateFolder = { if (vt == null) toast("请先解锁") else showMkdir() },
+                    onChangePassword = { if (vt == null) toast("请先解锁") else showChangePassword() },
+                    onUpload = { withVaultToken { pickFile.launch(arrayOf("*/*")) } },
+                    onImport = { withVaultToken { pickLibraryFiles { vps -> importPaths(vps) } } },
+                    onExport = {
+                        toast("长按选中文件后点「批量操作」,或在文件右侧「⋯」菜单里选择「导出到…」")
+                    },
+                    onOpen = { item ->
+                        if (item.up) {
+                            vaultPath = if (vaultPath.contains('/')) vaultPath.substringBeforeLast('/') else ""
+                            loadList()
+                        } else {
+                            val e = vaultEntries[item.rel]
+                            if (e != null) {
+                                when {
+                                    vaultSelected.isNotEmpty() -> toggleVaultSelection(item.rel)
+                                    e.isDir -> {
+                                        FavoritesStore.touchRecent(
+                                            this@VaultActivity,
+                                            FavoritesStore.Ref(item.rel, e.name, true),
+                                            vault = true,
+                                        )
+                                        vaultPath = item.rel
+                                        loadList()
+                                    }
+                                    else -> openEntry(e, item.rel)
+                                }
+                            }
+                        }
+                    },
+                    onMore = { item -> vaultEntries[item.rel]?.let { e -> showEntryMenu(e, item.rel) } },
+                    onToggle = { item -> if (!item.up) toggleVaultSelection(item.rel) },
+                    onCancelSelection = { exitVaultSelection() },
+                    onBatchActions = { showBatchActions() },
+                )
+            }
         }
-        findViewById<View>(R.id.btnVaultImport).setOnClickListener {
-            withVaultToken { pickLibraryFiles { vps -> importPaths(vps) } }
-        }
-        findViewById<View>(R.id.btnVaultExport).setOnClickListener {
-            toast("长按选中文件后点「批量操作」,或在文件右侧「⋯」菜单里选择「导出到…」")
-        }
-        findViewById<View>(R.id.btnVaultFav).setOnClickListener {
-            if (vt == null) { toast("请先解锁"); return@setOnClickListener }
-            showVaultFavorites()
-        }
-        findViewById<View>(R.id.btnVaultMkdir).setOnClickListener {
-            if (vt == null) { toast("请先解锁"); return@setOnClickListener }
-            showMkdir()
-        }
-        findViewById<View>(R.id.btnVaultPw).setOnClickListener {
-            if (vt == null) { toast("请先解锁"); return@setOnClickListener }
-            showChangePassword()
-        }
-        findViewById<View>(R.id.btnVaultSelCancel).setOnClickListener { exitVaultSelection() }
-        findViewById<View>(R.id.btnVaultSelActions).setOnClickListener { showBatchActions() }
         enter()
     }
 
@@ -128,20 +132,12 @@ class VaultActivity : AppCompatActivity() {
     }
 
     private fun showLocked() {
-        lockedPanel.visibility = View.VISIBLE
-        unlockedPanel.visibility = View.GONE
-        hint.text = ""
-        findViewById<View>(R.id.btnVaultFav).visibility = View.GONE
-        findViewById<View>(R.id.btnVaultMkdir).visibility = View.GONE
-        findViewById<View>(R.id.btnVaultPw).visibility = View.GONE
+        ui.unlocked = false
+        ui.hint = ""
     }
 
     private fun showUnlocked() {
-        lockedPanel.visibility = View.GONE
-        unlockedPanel.visibility = View.VISIBLE
-        findViewById<View>(R.id.btnVaultFav).visibility = View.VISIBLE
-        findViewById<View>(R.id.btnVaultMkdir).visibility = View.VISIBLE
-        findViewById<View>(R.id.btnVaultPw).visibility = View.VISIBLE
+        ui.unlocked = true
     }
 
     // ---- v1.8.0 指纹快速解锁实现见文件末尾「生物识别快速解锁」小节 ----
@@ -196,7 +192,7 @@ class VaultActivity : AppCompatActivity() {
                 if (tok.isNotBlank()) {
                     vt = tok
                     VaultSession.unlock(this@VaultActivity, tok)
-                    hint.text = "已解锁 · 文件在服务端加密存储"
+                    ui.hint = "已解锁 · 文件在服务端加密存储"
                     showUnlocked()
                     loadList()
                     toast("保险箱已创建")
@@ -301,7 +297,7 @@ class VaultActivity : AppCompatActivity() {
                 VaultSession.unlock(this@VaultActivity, tok)
                 // 解锁成功后自动关闭密码输入弹层,避免停留在已解锁页面上。
                 sheet?.dismiss()
-                hint.text = if (viaBio) "已通过生物识别解锁 · 文件在服务端加密存储" else "已解锁 · 文件在服务端加密存储"
+                ui.hint = if (viaBio) "已通过生物识别解锁 · 文件在服务端加密存储" else "已解锁 · 文件在服务端加密存储"
                 showUnlocked()
                 loadList()
                 pendingTokenAction?.let { act ->
@@ -339,8 +335,9 @@ class VaultActivity : AppCompatActivity() {
             vt = null
             vaultPath = ""
             VaultSession.lock()
-            list.removeAllViews()
-            emptyView.visibility = View.GONE
+            ui.items = emptyList()
+            ui.empty = false
+            ui.selection = emptySet()
             // 手动锁定只清会话,不清已保存的指纹密码:重进保险箱仍可自动弹指纹。
             // 真正要清理的是「改密码」和「设置里关闭生物识别」两条路径。
             showLocked()
@@ -368,87 +365,38 @@ class VaultActivity : AppCompatActivity() {
                 return@launch
             }
             resumedFromSession = false
-            list.removeAllViews()
-            vaultRowViews.clear()
-            // 面包屑/当前位置
-            hint.text = if (vaultPath.isBlank()) "保险箱根目录 · 服务端加密存储" else "位置: /$vaultPath"
-            // 返回上级
+            vaultEntries.clear()
+            // 面包屑 / 当前位置
+            ui.hint = if (vaultPath.isBlank()) "保险箱根目录 · 服务端加密存储" else "位置: /$vaultPath"
+            val rows = ArrayList<VaultItem>(entries.size + 1)
             if (vaultPath.isNotBlank()) {
-                val up = layoutInflater.inflate(R.layout.item_file, list, false)
-                up.findViewById<ImageView>(R.id.ficon).setImageResource(R.drawable.ic_folder)
-                up.findViewById<ImageView>(R.id.ficon).imageTintList = ThemeColors.csl(this@VaultActivity, R.attr.lTextDim)
-                up.findViewById<TextView>(R.id.fname).text = ".. 返回上级"
-                up.findViewById<TextView>(R.id.fmeta).text = ""
-                up.findViewById<View>(R.id.fmore).visibility = View.GONE
-                up.setOnClickListener {
-                    vaultPath = if (vaultPath.contains('/')) vaultPath.substringBeforeLast('/') else ""
-                    loadList()
-                }
-                list.addView(up)
+                rows += VaultItem(rel = "..", name = ".. 返回上级", meta = "", isDir = true, up = true)
             }
-            emptyView.visibility = if (entries.isEmpty() && vaultPath.isBlank()) View.VISIBLE else View.GONE
-            if (entries.isEmpty() && vaultPath.isBlank()) { hint.text = "保险箱是空的"; return@launch }
             for (e in entries) {
                 val rel = e.path.ifBlank { vaultJoin(vaultPath, e.name) }
-                val row = layoutInflater.inflate(R.layout.item_file, list, false)
-                val icon = row.findViewById<ImageView>(R.id.ficon)
-                val thumb = row.findViewById<ImageView>(R.id.fthumb)
+                vaultEntries[rel] = e
                 val ext = e.name.substringAfterLast('.', "").lowercase()
-                if (!e.isDir && (ext in FileListAdapter.VIDEO || ext in FileListAdapter.IMAGE)) {
-                    // 图片 / 视频显示服务端缩略图(经 vt 鉴权)
-                    icon.visibility = View.GONE
-                    thumb.visibility = View.VISIBLE
-                    thumb.load(client.vaultThumbUrl(token, rel)) {
-                        crossfade(true)
-                        listener(onError = { _, _ ->
-                            // 缩略图生成失败(格式不支持等)时回退到文件图标
-                            thumb.visibility = View.GONE
-                            icon.visibility = View.VISIBLE
-                            icon.setImageResource(R.drawable.ic_file)
-                            icon.imageTintList = ThemeColors.csl(this@VaultActivity, R.attr.lPrimary)
-                        })
-                    }
+                // 图片 / 视频用服务端缩略图(经 vt 鉴权),失败时 Compose 侧仍显示图标底。
+                val thumb = if (!e.isDir && (ext in FileListAdapter.VIDEO || ext in FileListAdapter.IMAGE)) {
+                    client.vaultThumbUrl(token, rel)
                 } else {
-                    icon.visibility = View.VISIBLE
-                    thumb.visibility = View.GONE
-                    icon.setImageResource(if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file)
-                    icon.imageTintList = ThemeColors.csl(this@VaultActivity, R.attr.lPrimary)
+                    null
                 }
-                row.findViewById<TextView>(R.id.fname).text = e.name
-                row.findViewById<TextView>(R.id.fmeta).text =
-                    if (e.isDir) ""
-                    else FileListAdapter.fmtSize(e.size) + if (e.modTime > 0) "  ·  " + FileListAdapter.fmtDate(e.modTime) else ""
-                row.findViewById<TextView>(R.id.fname).tag = e.name
-                row.findViewById<View>(R.id.fmore).setOnClickListener { _ ->
-                    if (vaultSelected.isNotEmpty()) toggleVaultSelection(rel)
-                    else showEntryMenu(e, rel)
-                }
-                // 长按进入多选(替代原来的拖拽:长按拖拽与多选手势冲突,用户反馈「很不舒服」)
-                row.isLongClickable = true
-                row.setOnLongClickListener {
-                    toggleVaultSelection(rel)
-                    true
-                }
-                row.setOnClickListener {
-                    when {
-                        vaultSelected.isNotEmpty() -> toggleVaultSelection(rel)
-                        e.isDir -> {
-                            FavoritesStore.touchRecent(
-                                this@VaultActivity,
-                                FavoritesStore.Ref(rel, e.name, true),
-                                vault = true,
-                            )
-                            vaultPath = rel
-                            loadList()
-                        }
-                        else -> openEntry(e, rel)
-                    }
-                }
-                vaultRowViews[rel] = row
-                applyVaultRowSelection(row, rel)
-                list.addView(row)
+                rows += VaultItem(
+                    rel = rel,
+                    name = e.name,
+                    meta = if (e.isDir) "" else FileListAdapter.fmtSize(e.size) +
+                        if (e.modTime > 0) "  ·  " + FileListAdapter.fmtDate(e.modTime) else "",
+                    isDir = e.isDir,
+                    thumbUrl = thumb,
+                )
             }
-            applyVaultSelectionBar()
+            val isEmpty = entries.isEmpty() && vaultPath.isBlank()
+            ui.items = rows
+            ui.empty = isEmpty
+            if (isEmpty) ui.hint = "保险箱是空的"
+            // 目录已变:丢掉上一层遗留的选中项,避免批量操作作用到已经看不见的条目上。
+            validateSelection()
             syncActiveVaultTasks(token)
         }
     }
@@ -471,25 +419,20 @@ class VaultActivity : AppCompatActivity() {
         }
     }
 
-    /** 多选状态切换;只更新现有行,不重新请求目录。 */
+    /** 多选状态切换;只改状态,不重新请求目录。 */
     private fun toggleVaultSelection(rel: String) {
         if (!vaultSelected.remove(rel)) vaultSelected.add(rel)
-        vaultRowViews[rel]?.let { applyVaultRowSelection(it, rel) }
         applyVaultSelectionBar()
     }
 
-    private fun applyVaultRowSelection(row: View, rel: String) {
-        val on = rel in vaultSelected
-        row.background = if (on) ScreenUi.checkedRowBackground(this) else null
-        val nameTv = row.findViewById<TextView>(R.id.fname)
-        val base = nameTv.tag?.toString() ?: nameTv.text.toString().removePrefix("✓ ")
-        nameTv.text = if (on) "✓ $base" else base
+    /** 把选中集合同步给 Compose(B② 之前是逐个改行视图的勾选样式)。 */
+    private fun applyVaultSelectionBar() {
+        ui.selection = vaultSelected.toSet()
     }
 
-    private fun applyVaultSelectionBar() {
-        findViewById<View>(R.id.vaultSelectionBar).visibility =
-            if (vaultSelected.isEmpty()) View.GONE else View.VISIBLE
-        findViewById<TextView>(R.id.vaultSelectionLabel).text = "已选 ${vaultSelected.size} 项"
+    /** 目录刷新后剔除不存在的选中项。 */
+    private fun validateSelection() {
+        if (vaultSelected.retainAll(vaultEntries.keys)) applyVaultSelectionBar() else ui.selection = vaultSelected.toSet()
     }
 
     private fun exitVaultSelection() {
@@ -531,25 +474,18 @@ class VaultActivity : AppCompatActivity() {
     /** 保险箱内上传/下载进度:只在本页展示。 */
     private fun showProgress(label: String, done: Long, total: Long) {
         runOnUiThread {
-            progressBox.visibility = View.VISIBLE
             val pct = if (total > 0) ((done * 100) / total).toInt().coerceIn(0, 100) else 0
-            progressLabel.text =
+            ui.progressLabel =
                 if (total > 0) "$label · ${TransferFormat.progress(done, total)}"
                 else "$label · ${TransferFormat.size(done)}"
-            if (total > 0) {
-                progressBar.isIndeterminate = false
-                progressBar.setProgressCompat(pct, true)
-            } else {
-                progressBar.isIndeterminate = true
-            }
+            ui.progressPct = if (total > 0) pct / 100f else null
         }
     }
 
     private fun hideProgress() {
         runOnUiThread {
-            progressBox.visibility = View.GONE
-            progressBar.isIndeterminate = false
-            progressBar.progress = 0
+            ui.progressLabel = null
+            ui.progressPct = null
         }
     }
 
@@ -601,8 +537,9 @@ class VaultActivity : AppCompatActivity() {
                     vt = null
                     vaultPath = ""
                     VaultSession.lock()
-                    list.removeAllViews()
-                    emptyView.visibility = View.GONE
+                    ui.items = emptyList()
+                    ui.empty = false
+                    ui.selection = emptySet()
                     // 旧密码已作废,清掉之前自动保存的指纹密码;下次解锁成功会重新自动保存。
                     BiometricGate.clearSecret(this@VaultActivity, vaultPwKey())
                     sheet.dismiss()

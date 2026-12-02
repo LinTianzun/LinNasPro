@@ -1,0 +1,489 @@
+package com.linnaspro.app.ui.vault
+
+import android.widget.ImageView
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import coil.load
+import com.linnaspro.app.R
+import com.linnaspro.app.compose.LocalLinNasColors
+
+/** 保险箱列表的一行;`up` 为「返回上级」伪条目。 */
+data class VaultItem(
+    val rel: String,
+    val name: String,
+    val meta: String,
+    val isDir: Boolean,
+    val thumbUrl: String? = null,
+    val up: Boolean = false,
+)
+
+/**
+ * 保险箱页面的全部展示状态。
+ *
+ * Phase B②:保险箱从 XML + 手搓行视图改成 Compose 渲染。业务逻辑(`VaultActivity` 里的
+ * 解锁 / 上传 / 导入 / 导出 / 批处理 / 任务轮询)一行未动,只是把「怎么画」交给这里,
+ * 每条改动都写成一次状态赋值,避免行视图缓存与整页重载。
+ */
+@Stable
+class VaultUiState {
+    /** 已解锁(is false 时显示居中锁形说明 + 解锁按钮)。 */
+    var unlocked by mutableStateOf(false)
+
+    /** 列表上方的说明行(根目录 / 当前路径 / 解锁方式提示)。 */
+    var hint by mutableStateOf("")
+
+    /** 当前目录的条目,首项可能是「.. 返回上级」。 */
+    var items by mutableStateOf<List<VaultItem>>(emptyList())
+
+    /** 是否显示「保险箱是空的」空状态。 */
+    var empty by mutableStateOf(false)
+
+    /** 多选中的相对路径集合。 */
+    var selection by mutableStateOf<Set<String>>(emptySet())
+
+    /** 保险箱内上传 / 下载进度:label 为 null 时整块隐藏;progressPct 为 null 表示不确定进度。 */
+    var progressLabel by mutableStateOf<String?>(null)
+    var progressPct by mutableStateOf<Float?>(null)
+}
+
+@Composable
+fun VaultScreen(
+    ui: VaultUiState,
+    onBack: () -> Unit,
+    onLock: () -> Unit,
+    onUnlock: () -> Unit,
+    onFavorites: () -> Unit,
+    onCreateFolder: () -> Unit,
+    onChangePassword: () -> Unit,
+    onUpload: () -> Unit,
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+    onOpen: (VaultItem) -> Unit,
+    onMore: (VaultItem) -> Unit,
+    onToggle: (VaultItem) -> Unit,
+    onCancelSelection: () -> Unit,
+    onBatchActions: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLinNasColors.current
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(colors.ink),
+    ) {
+        VaultTopBar(
+            unlocked = ui.unlocked,
+            onBack = onBack,
+            onLock = onLock,
+            onFavorites = onFavorites,
+            onCreateFolder = onCreateFolder,
+            onChangePassword = onChangePassword,
+        )
+        if (!ui.unlocked) {
+            LockedPanel(onUnlock = onUnlock, modifier = Modifier.weight(1f))
+        } else {
+            Column(Modifier.weight(1f)) {
+                if (ui.hint.isNotBlank()) {
+                    Text(
+                        text = ui.hint,
+                        color = colors.textDim,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    )
+                }
+                Box(Modifier.weight(1f)) {
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        if (ui.items.isEmpty() && ui.empty) {
+                            item { EmptyPanel(Modifier.fillParentMaxHeight(0.8f)) }
+                        }
+                        items(ui.items, key = { it.rel }) { item ->
+                            VaultRow(
+                                item = item,
+                                selected = item.rel in ui.selection,
+                                onOpen = { onOpen(item) },
+                                onLongPress = { onToggle(item) },
+                                onMore = { onMore(item) },
+                                onToggle = { onToggle(item) },
+                            )
+                        }
+                    }
+                }
+                ProgressPanel(label = ui.progressLabel, pct = ui.progressPct)
+                if (ui.selection.isNotEmpty()) {
+                    SelectionBar(
+                        count = ui.selection.size,
+                        onBatch = onBatchActions,
+                        onCancel = onCancelSelection,
+                    )
+                }
+                BottomBar(onUpload = onUpload, onImport = onImport, onExport = onExport)
+            }
+        }
+    }
+}
+
+@Composable
+private fun VaultTopBar(
+    unlocked: Boolean,
+    onBack: () -> Unit,
+    onLock: () -> Unit,
+    onFavorites: () -> Unit,
+    onCreateFolder: () -> Unit,
+    onChangePassword: () -> Unit,
+) {
+    val colors = LocalLinNasColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HeaderIcon(R.drawable.ic_back, "返回", colors.text, onBack)
+        Text(
+            text = "保险箱",
+            color = colors.text,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 6.dp),
+        )
+        if (unlocked) {
+            HeaderIcon(R.drawable.ic_star, "收藏与最近", colors.textDim, onFavorites)
+            HeaderIcon(R.drawable.ic_folder, "新建文件夹", colors.textDim, onCreateFolder)
+            HeaderIcon(R.drawable.ic_gear, "修改密码", colors.textDim, onChangePassword)
+        }
+        HeaderIcon(R.drawable.ic_lock, "锁定", colors.textDim, onLock)
+    }
+}
+
+@Composable
+private fun HeaderIcon(icon: Int, label: String, tint: Color, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .clickableNoRipple(onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun LockedPanel(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = LocalLinNasColors.current
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_lock),
+            contentDescription = null,
+            tint = colors.textDim,
+            modifier = Modifier
+                .size(56.dp)
+                .alpha(0.5f),
+        )
+        Text(
+            text = "保险箱已锁定",
+            color = colors.text,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        Text(
+            text = "输入密码后可以浏览、上传、播放私密文件。文件在电脑上加密保存;已开启生物识别时,进入保险箱会自动验证指纹。",
+            color = colors.textDim,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Button(
+            onClick = onUnlock,
+            modifier = Modifier
+                .padding(top = 20.dp)
+                .heightIn(min = 44.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+        ) {
+            Text("解锁保险箱", fontSize = 14.sp)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun VaultRow(
+    item: VaultItem,
+    selected: Boolean,
+    onOpen: () -> Unit,
+    onLongPress: () -> Unit,
+    onMore: () -> Unit,
+    onToggle: () -> Unit,
+) {
+    val colors = LocalLinNasColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) colors.surfaceHigh else colors.surface)
+            .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
+            .heightIn(min = 64.dp)
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(colors.surfaceHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (item.up) {
+                Icon(painterResource(R.drawable.ic_folder), null, tint = colors.textDim, modifier = Modifier.size(24.dp))
+            } else if (item.thumbUrl != null) {
+                AndroidView(
+                    factory = { ctx ->
+                        ImageView(ctx).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            clipToOutline = true
+                        }
+                    },
+                    update = { view -> view.load(item.thumbUrl) { crossfade(true) } },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape),
+                )
+            } else {
+                Icon(
+                    painterResource(if (item.isDir) R.drawable.ic_folder else R.drawable.ic_file),
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = 12.dp),
+        ) {
+            Text(
+                text = if (selected) "✓ ${item.name}" else item.name,
+                color = colors.text,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.meta.isNotBlank()) {
+                Text(
+                    text = item.meta,
+                    color = colors.textDim,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        if (!item.up) {
+            Box(
+                Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .clickableNoRipple { if (selected) onToggle() else onMore() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_more), "更多操作", tint = colors.textDim, modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyPanel(modifier: Modifier = Modifier) {
+    val colors = LocalLinNasColors.current
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_file),
+            contentDescription = null,
+            tint = colors.textDim,
+            modifier = Modifier
+                .size(48.dp)
+                .alpha(0.4f),
+        )
+        Text(
+            text = "保险箱是空的",
+            color = colors.text,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 14.dp),
+        )
+        Text(
+            text = "点下方「上传」加入手机里的文件,或用「导入」把媒体库里的文件移进来。",
+            color = colors.textDim,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun ProgressPanel(label: String?, pct: Float?) {
+    if (label == null) return
+    val colors = LocalLinNasColors.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+    ) {
+        Text(text = label, color = colors.textDim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(colors.outline),
+        ) {
+            val fraction = (pct ?: 0f).coerceIn(0f, 1f)
+            if (fraction > 0f) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(fraction)
+                        .fillMaxHeight()
+                        .background(colors.primary),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionBar(count: Int, onBatch: () -> Unit, onCancel: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "已选 $count 项",
+            color = colors.text,
+            fontSize = 13.sp,
+            modifier = Modifier.weight(1f),
+        )
+        Button(
+            onClick = onBatch,
+            modifier = Modifier.heightIn(min = 40.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceHigh, contentColor = colors.text),
+        ) {
+            Text("批量操作", fontSize = 13.sp)
+        }
+        TextButton(onClick = onCancel, modifier = Modifier.padding(start = 4.dp)) {
+            Text("取消", color = colors.primary, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(onUpload: () -> Unit, onImport: () -> Unit, onExport: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Button(
+            onClick = onUpload,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 44.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+        ) {
+            Icon(painterResource(R.drawable.ic_upload), null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("上传", fontSize = 13.sp)
+        }
+        OutlinedButton(
+            onClick = onImport,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 44.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_folder), null, tint = colors.primary, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("导入", color = colors.primary, fontSize = 13.sp)
+        }
+        OutlinedButton(
+            onClick = onExport,
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 44.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_download), null, tint = colors.primary, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("导出", color = colors.primary, fontSize = 13.sp)
+        }
+    }
+}
+
+/** 图标按钮的点击(与 XML 的 selectableItemBackgroundBorderless 观感一致)。 */
+private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
+    this.then(Modifier.clickable(onClick = onClick))

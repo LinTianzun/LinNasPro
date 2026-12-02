@@ -2,7 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.66**（`versionCode` 75）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.67**（`versionCode` 76）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-02，画中画小窗叠影修复 + 保险箱 Compose 化 / 1.8.67）**：播放页启动 Intent 补 `CLEAR_TOP|SINGLE_TOP`，`PlayerActivity` 加进程级实例表，新的播放页会把仍在 PiP 的旧实例收掉；新增 `ui/vault/VaultScreen.kt`，保险箱整页（顶栏/锁定态/列表/空态/进度/多选条/底部三键）改 Compose，`VaultActivity` 只保留业务逻辑，`activity_vault.xml` 已删除。208 例单测全绿，产出 1.8.67 APK。
 
 > **已完成（2026-12-02，Android 播放页退出修复 + ScreenScaffold 收口 / 1.8.66）**：`launchMode` 由 `singleTask` 改 `singleTop`，播放页退出回到上一页；后台播放改为把 ExoPlayer 转交 `DetachedPlayer` + `PlaybackService`，退出页面不再整个 App 退到桌面；新增 `ScreenScaffoldHost`，8 个管理页外壳统一到 Compose，内容区 API 不变。204 例单测全绿，产出 1.8.66 APK。
 

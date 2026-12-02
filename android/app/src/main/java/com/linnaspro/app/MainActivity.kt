@@ -536,6 +536,9 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun startPlayer(url: String, title: String, vpath: String, subtitle: String?,
                              playlist: String, playIndex: Int) {
         startActivity(Intent(this, PlayerActivity::class.java).apply {
+            // 已有播放页(例如正在画中画)时复用同一个实例:清掉其上方的页面并走 onNewIntent,
+            // 否则 singleTop 会新建第二个播放器,旧的小窗会一直挂着。
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(PlayerActivity.EXTRA_URL, url)
             putExtra(PlayerActivity.EXTRA_TITLE, title)
             putExtra(PlayerActivity.EXTRA_VPATH, vpath)

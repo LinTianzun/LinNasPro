@@ -86,6 +86,13 @@
 - **C3 Hilt 注入** —— ✅ 完成：`com.google.dagger:hilt-android:2.52` + `hilt-android-compiler`（KSP），根 / app 构建脚本加 `com.google.dagger.hilt.android` 插件；`LinNasProApp` → `@HiltAndroidApp`；`MainViewModel` → `@HiltViewModel @Inject constructor()`；`NasRepository` → `@ActivityRetainedScoped @Inject constructor(client)`（客户端经 `di/AppModule.kt` 的 `@Provides @Singleton` 提供，请求期才读 `ServerConfig` 静态量，构造无需运行时配置）；`SessionsActivity` / `WolActivity` → `@AndroidEntryPoint` + `@Inject lateinit var repo`；`MainActivity` 仍持 `repo = NasRepository(client)` 作为连接根（客户端按会话配置的过渡出口，暂不注入）。行为 1:1，138 单测 0 失败 + `assembleDebug` 通过。
 - **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
 
+### B② 保险箱 Compose 化(2026-12-02,1.8.67)
+
+> 新增 `ui/vault/VaultScreen.kt`:`VaultUiState`(unlocked / hint / items / empty / selection / progress)+ 顶栏(返回 / 标题 / 收藏 / 新建文件夹 / 修改密码 / 锁定)、
+> 锁定态居中说明 + 解锁按钮、行列表(combinedClickable 长按多选、右侧「⋯」、44dp 圆形图标底、Coil 缩略图走 AndroidView)、空态、进度条、多选工具条、底部三键。
+> `VaultActivity` 删掉 `activity_vault.xml` 与全部 findViewById / vaultRowViews / applyVaultRowSelection,改为状态赋值;解锁、上传、导入、导出、批量、任务轮询逻辑不变。
+> 目录切换会 validateSelection() 剔除遗留选中项。测试 208 例 0 失败。
+
 ### B① ScreenScaffold 收口(2026-12-02,1.8.66)
 
 > `ScreenScaffold` 是 8 个管理页(告警 / 审计 / 设备 / 用户 / 存储 / 维护 / 媒体库 / 版本检查)的基类,原先用 400 行手搓 View 建外壳。
