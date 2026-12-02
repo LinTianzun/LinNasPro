@@ -1260,4 +1260,27 @@
     <string name="me_soon">Coming soon</string>
     <string name="me_server_title">Server</string>
     <string name="me_group_system_admin">Admin only</string>
+    <string name="me_connected">Connected</string>
+    <string name="me_offline">Offline</string>
+    <string name="me_storage_used">Used</string>
+    <string name="me_storage_free">Free</string>
+    <string name="me_storage_total">Total</string>
+    <string name="me_storage_libs">%1$d libraries</string>
+    <string name="me_storage_empty">No library data yet</string>
+    <string name="me_storage_more">View all storage ›</string>
+    <string name="me_disk_usage">%1$s / %2$s</string>
+    <string name="me_group_expand">Expand</string>
+    <string name="me_group_collapse">Collapse</string>
+    <string name="me_disabled_title">Not available</string>
+    <string name="me_disabled_body">This capability is not connected in this version yet; it will come in a later release.</string>
+    <string name="me_pw_title">Change password</string>
+    <string name="me_pw_old">Current password</string>
+    <string name="me_pw_new">New password (at least 4 characters)</string>
+    <string name="me_pw_confirm">Confirm new password</string>
+    <string name="me_pw_short">Enter the current password; the new one needs at least 4 characters</string>
+    <string name="me_pw_mismatch">The two new passwords do not match</string>
+    <string name="me_pw_done">Password changed</string>
+    <string name="me_pw_fail">Change failed: %1$s</string>
+    <string name="me_pw_save">Save</string>
+    <string name="me_pw_cancel">Cancel</string>
 </resources>

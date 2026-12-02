@@ -1,6 +1,12 @@
 package com.linnaspro.app.ui.me
 
+import android.text.format.Formatter
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -141,96 +147,195 @@ private fun MeIcon(icon: Int, enabled: Boolean) {
     ) { Icon(painterResource(icon), null, tint = if (enabled) lin.primary else lin.textDim, modifier = Modifier.size(16.dp)) }
 }
 
-/** 「我的」页:profile 卡 + 存储卡 + 8 组可折叠入口 + 退出登录。 */
+/** 「我的」页:profile 卡(含存储三数值) + 存储卡 + 8 组可折叠入口 + 退出登录。 */
 @Composable
 fun MeScreen(
-    userName: String,
-    roleAdmin: Boolean,
-    serverName: String,
-    serverVersion: String,
-    usedText: String,
-    totalText: String,
-    usedPercent: Int,
+    profile: MeProfile,
+    disks: List<MeDiskRow>,
+    expanded: Set<Int>,
+    onToggleGroup: (Int) -> Unit,
     onOpen: (MeItem) -> Unit,
+    onDisabled: (MeItem) -> Unit,
     onLogout: () -> Unit,
 ) {
     val lin = LocalLinNasColors.current
-    var collapsed by remember { mutableStateOf(emptySet<Int>()) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
 
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(lin.surface).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        // ---- profile 卡 ----
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(lin.surface).padding(14.dp),
         ) {
-            Icon(painterResource(R.drawable.ic_user), null, tint = lin.primary, modifier = Modifier.size(34.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    userName.ifBlank { stringResource(R.string.me_server_title) },
-                    color = lin.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(44.dp).clip(RoundedCornerShape(999.dp))
+                        .background(lin.primary.copy(alpha = .16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_user), null,
+                        tint = lin.primary, modifier = Modifier.size(24.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        profile.userName.ifBlank { stringResource(R.string.me_server_title) },
+                        color = lin.text, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MeChip(
+                            stringResource(if (profile.roleAdmin) R.string.me_profile_role_admin else R.string.me_profile_role_user),
+                            lin.primary,
+                        )
+                        if (profile.serverVersion.isNotBlank()) MeChip("v" + profile.serverVersion, lin.textDim)
+                        MeChip(
+                            stringResource(if (profile.connected) R.string.me_connected else R.string.me_offline),
+                            if (profile.connected) lin.success else lin.danger,
+                            dot = true,
+                        )
+                    }
+                }
+            }
+            val serverLabel = if (profile.serverName.isBlank()) {
+                stringResource(R.string.home_server_fallback)
+            } else {
+                profile.serverName
+            }
+            Text(
+                serverLabel, color = lin.textDim, fontSize = 11.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
+            )
+            Box(
+                Modifier.fillMaxWidth().padding(top = 7.dp).height(5.dp)
+                    .clip(RoundedCornerShape(3.dp)).background(lin.surfaceHigh),
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(profile.usedPercent / 100f).height(5.dp)
+                        .background(if (profile.usedPercent >= 90) lin.danger else lin.primary),
                 )
-                Text(
-                    stringResource(if (roleAdmin) R.string.me_profile_role_admin else R.string.me_profile_role_user),
-                    color = lin.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp),
-                )
-                Text(
-                    if (serverVersion.isBlank()) serverName else serverName + " · v" + serverVersion,
-                    color = lin.textDim, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 9.dp)) {
+                MeStat(stringResource(R.string.me_storage_used), profile.usedText, Modifier.weight(1f))
+                MeStat(stringResource(R.string.me_storage_free), profile.freeText, Modifier.weight(1f))
+                MeStat(stringResource(R.string.me_storage_total), profile.totalText, Modifier.weight(1f))
             }
         }
 
+        // ---- 存储卡:存储库列表 ----
         Column(
             Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(16.dp))
-                .background(lin.surface).padding(14.dp),
+                .background(lin.surface).padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(R.string.me_storage_title), color = lin.text, fontSize = 12.sp,
+                    stringResource(R.string.me_storage_title), color = lin.text, fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
                 )
-                Text(stringResource(R.string.me_storage_summary, usedText, totalText), color = lin.textDim, fontSize = 10.sp)
+                Text(
+                    stringResource(R.string.me_storage_libs, disks.size), color = lin.textDim, fontSize = 10.sp,
+                )
             }
-            Box(
-                Modifier.fillMaxWidth().padding(top = 8.dp).height(5.dp)
-                    .clip(RoundedCornerShape(3.dp)).background(lin.surfaceHigh),
-            ) { Box(Modifier.fillMaxWidth(usedPercent / 100f).height(5.dp).background(lin.primary)) }
+            if (disks.isEmpty()) {
+                Text(
+                    stringResource(R.string.me_storage_empty), color = lin.textDim, fontSize = 11.sp,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            } else {
+                disks.take(5).forEach { d ->
+                    Column(Modifier.fillMaxWidth().padding(top = 9.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                d.name, color = lin.text, fontSize = 12.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                            )
+                            if (d.readOnly) {
+                                Spacer(Modifier.width(6.dp))
+                                MeChip(stringResource(R.string.files_read_only), lin.primary)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                stringResource(
+                                    R.string.me_disk_usage,
+                                    Formatter.formatShortFileSize(LocalContext.current, (d.totalMB - d.freeMB) * 1024L * 1024L),
+                                    Formatter.formatShortFileSize(LocalContext.current, d.totalMB * 1024L * 1024L),
+                                ),
+                                color = lin.textDim, fontSize = 10.sp,
+                            )
+                        }
+                        Box(
+                            Modifier.fillMaxWidth().padding(top = 5.dp).height(3.dp)
+                                .clip(RoundedCornerShape(2.dp)).background(lin.surfaceHigh),
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth(d.usedPercent() / 100f).height(3.dp)
+                                    .background(lin.primary),
+                            )
+                        }
+                    }
+                }
+                Text(
+                    stringResource(R.string.me_storage_more), color = lin.primary, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 10.dp).clickable { onOpen(MeItem.Storage) },
+                )
+            }
         }
 
-        buildGroups(roleAdmin).forEach { g ->
-            val isCollapsed = g.titleRes in collapsed
+        // ---- 8 组入口 ----
+        buildGroups(profile.roleAdmin).forEachIndexed { index, g ->
+            val isExpanded = index in expanded
             Row(
-                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp)
-                    .clickable { collapsed = if (isCollapsed) collapsed - g.titleRes else collapsed + g.titleRes },
+                Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)
+                    .clickable { onToggleGroup(index) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(g.titleRes), color = lin.textDim, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(if (isCollapsed) "+" else "−", color = lin.textDim, fontSize = 12.sp)
+                Text(
+                    stringResource(g.titleRes), color = lin.textDim, fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    painterResource(if (isExpanded) R.drawable.ic_chevron else R.drawable.ic_chevron),
+                    contentDescription = stringResource(
+                        if (isExpanded) R.string.me_group_collapse else R.string.me_group_expand,
+                    ),
+                    tint = lin.textDim,
+                    modifier = Modifier.size(16.dp).rotate(if (isExpanded) 90f else 0f),
+                )
             }
-            if (!isCollapsed) {
+            androidx.compose.animation.AnimatedVisibility(visible = isExpanded) {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(lin.surface)
                         .padding(horizontal = 14.dp),
                 ) {
-                    g.rows.forEach { row ->
+                    g.rows.forEachIndexed { rowIndex, row ->
+                        if (rowIndex > 0) {
+                            Box(
+                                Modifier.fillMaxWidth().height(1.dp)
+                                    .background(lin.outline.copy(alpha = .6f)),
+                            )
+                        }
                         Row(
                             Modifier.fillMaxWidth()
-                                .clickable(enabled = row.enabled) { onOpen(row.item) }
+                                .clickable { if (row.enabled) onOpen(row.item) else onDisabled(row.item) }
                                 .padding(vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             MeIcon(iconOf(row.item), row.enabled)
                             Spacer(Modifier.width(10.dp))
-                            Text(
-                                stringResource(row.labelRes),
-                                color = if (row.enabled) lin.text else lin.textDim, fontSize = 13.sp,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                if (row.enabled) "›" else stringResource(R.string.me_soon),
-                                color = lin.textDim, fontSize = 10.sp,
-                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(row.labelRes),
+                                    color = if (row.enabled) lin.text else lin.textDim, fontSize = 13.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                if (!row.enabled) {
+                                    Text(
+                                        stringResource(R.string.me_soon), color = lin.textDim, fontSize = 10.sp,
+                                        modifier = Modifier.padding(top = 1.dp),
+                                    )
+                                }
+                            }
+                            Text("›", color = lin.textDim, fontSize = 14.sp)
                         }
                     }
                 }
@@ -239,8 +344,36 @@ fun MeScreen(
 
         Text(
             stringResource(R.string.me_logout), color = lin.danger, fontSize = 13.sp,
-            modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp).clickable { onLogout() },
+            modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable { onLogout() }
+                .padding(vertical = 10.dp),
         )
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun MeChip(text: String, tint: Color, dot: Boolean = false) {
+    Row(
+        Modifier.clip(RoundedCornerShape(5.dp)).background(tint.copy(alpha = .14f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (dot) {
+            Box(Modifier.size(5.dp).clip(RoundedCornerShape(999.dp)).background(tint))
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(text, color = tint, fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun MeStat(label: String, value: String, modifier: Modifier = Modifier) {
+    val lin = LocalLinNasColors.current
+    Column(modifier) {
+        Text(value, color = lin.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+        Text(label, color = lin.textDim, fontSize = 9.5.sp, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
     }
 }

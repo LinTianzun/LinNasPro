@@ -345,6 +345,40 @@ class SettingsTabController(
         return false
     }
 
+    /** 「我的」→ 修改密码:复用同一接口,成功后提示(不强制重登,服务端仍校验旧 token)。 */
+    fun changePasswordFlow() {
+        val c = host.context
+        val sheet = Sheet(c, c.getString(R.string.me_pw_title))
+        val pwType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        sheet.input(c.getString(R.string.me_pw_old), inputType = pwType)
+        sheet.input(c.getString(R.string.me_pw_new), inputType = pwType)
+        sheet.input(c.getString(R.string.me_pw_confirm), inputType = pwType)
+        sheet.primary(c.getString(R.string.me_pw_save)) {
+            val old = sheet.inputView(0)?.text?.toString().orEmpty()
+            val nw = sheet.inputView(1)?.text?.toString().orEmpty()
+            val cf = sheet.inputView(2)?.text?.toString().orEmpty()
+            if (old.isBlank() || nw.length < 4) {
+                sheet.inputView(1)?.error = c.getString(R.string.me_pw_short)
+                return@primary
+            }
+            if (nw != cf) {
+                sheet.inputView(2)?.error = c.getString(R.string.me_pw_mismatch)
+                return@primary
+            }
+            host.launch {
+                try {
+                    host.repo.changeMyPassword(old, nw)
+                    sheet.dismiss()
+                    host.toast(c.getString(R.string.me_pw_done))
+                } catch (e: Exception) {
+                    host.toast(c.getString(R.string.me_pw_fail, e.message ?: ""))
+                }
+            }
+        }
+        sheet.tonal(c.getString(R.string.me_pw_cancel)) { sheet.dismiss() }
+        sheet.show()
+    }
+
     /** 供「我的」页调用:与设置页退出登录同一条路径。 */
     fun logout() = doLogout()
 

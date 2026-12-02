@@ -1260,4 +1260,27 @@
     <string name="me_soon">即将到来</string>
     <string name="me_server_title">服务器</string>
     <string name="me_group_system_admin">仅管理员可见</string>
+    <string name="me_connected">已连接</string>
+    <string name="me_offline">未连接</string>
+    <string name="me_storage_used">已用</string>
+    <string name="me_storage_free">可用</string>
+    <string name="me_storage_total">总量</string>
+    <string name="me_storage_libs">%1$d 个存储库</string>
+    <string name="me_storage_empty">暂无存储库信息</string>
+    <string name="me_storage_more">查看全部存储 ›</string>
+    <string name="me_disk_usage">%1$s / %2$s</string>
+    <string name="me_group_expand">展开</string>
+    <string name="me_group_collapse">收起</string>
+    <string name="me_disabled_title">暂不支持</string>
+    <string name="me_disabled_body">该能力在当前版本尚未接入,后续版本会补齐。</string>
+    <string name="me_pw_title">修改密码</string>
+    <string name="me_pw_old">当前密码</string>
+    <string name="me_pw_new">新密码(至少 4 位)</string>
+    <string name="me_pw_confirm">确认新密码</string>
+    <string name="me_pw_short">请填写当前密码,新密码至少 4 位</string>
+    <string name="me_pw_mismatch">两次输入的新密码不一致</string>
+    <string name="me_pw_done">密码已修改</string>
+    <string name="me_pw_fail">修改失败:%1$s</string>
+    <string name="me_pw_save">保存</string>
+    <string name="me_pw_cancel">取消</string>
 </resources>

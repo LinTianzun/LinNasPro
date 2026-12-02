@@ -166,3 +166,6 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-032/T-033 | 确认列表/网格与「筛选」沿用 v1.8.0 `FileFilters`（内联筛选面板，`FileFiltersTest` 覆盖）；上传 FAB 由 `TabViewState.showFab` 限定在文件 Tab 且无写权限时隐藏。 |
 | 2026-12-03 | 本条 | T-035/T-036 | `FilesListTest` 新增 `libDiskOf`/`libUsedFraction` 5 例（缺失盘、零总量、异常数据钳位）；`lintDebug` 0 error；新增词条 `files_lib_free`/`files_lib_offline`/`files_read_only_banner` 双语。 |
 | 2026-12-03 | 本条 | T-037 | 版本号 1.9.1 / versionCode 103，`release.ps1 -AndroidOnly` 产出 APK；P2 全部完成。 |
+| 2026-12-03 | 本条 | T-040…T-044 | 「我的」页升级：profile 卡（头像/角色/版本/连接 chip/存储三数值）、存储卡（`meDiskRows` 关联 `/api/disks`+`/api/libs`，最多 5 条 + 查看全部）、8 组折叠（`MeGroupsPrefs` 持久化，默认展开 个人/数据安全/关于）、置灰项 `showMeDisabledHint` 弹说明、`SettingsTabController.changePasswordFlow()` 复用改密接口。 |
+| 2026-12-03 | 本条 | T-045 | 新增 `MeUiStateTest` 8 例（磁盘关联/容量钳位/默认展开/切换/白名单）；全量单测 311 例通过。 |
+| 2026-12-03 | 本条 | T-046 | i18n 新增 24 条（`me_connected`/`me_storage_*`/`me_pw_*` 等双语）；版本 1.9.2 / versionCode 104 + APK；P3 全部完成。 |

@@ -398,8 +398,20 @@ class MainActivity : AppCompatActivity(), TabHost {
     private val meUsed = androidx.compose.runtime.mutableStateOf("")
     private val meTotal = androidx.compose.runtime.mutableStateOf("")
     private val meUsedPercent = androidx.compose.runtime.mutableStateOf(0)
+    private val meConnected = androidx.compose.runtime.mutableStateOf(false)
+    private val meFree = androidx.compose.runtime.mutableStateOf("")
+    private val meDisks = androidx.compose.runtime.mutableStateOf<List<com.linnaspro.app.ui.me.MeDiskRow>>(emptyList())
+    private val meExpanded = androidx.compose.runtime.mutableStateOf(com.linnaspro.app.ui.me.defaultExpandedGroups())
 
     /** 「我的」入口路由:只做导航,不改既有页面行为;未实现的入口明确提示。 */
+    /** 置灰项点按:说明「暂不支持」的原因,不误导成已可用。 */
+    private fun showMeDisabledHint(item: com.linnaspro.app.ui.me.MeItem) {
+        val sheet = Sheet(this, getString(R.string.me_disabled_title))
+        sheet.text(getString(R.string.me_disabled_body))
+        sheet.tonal(getString(R.string.me_pw_cancel)) { sheet.dismiss() }
+        sheet.show()
+    }
+
     private fun onMeItem(item: com.linnaspro.app.ui.me.MeItem) {
         when (item) {
             com.linnaspro.app.ui.me.MeItem.Space -> startActivity(Intent(this, SpaceActivity::class.java))
@@ -422,12 +434,17 @@ class MainActivity : AppCompatActivity(), TabHost {
                 binding.pageSettings.visibility = android.view.View.VISIBLE
                 settingsTab.showSettingsPage(2)
             }
-            com.linnaspro.app.ui.me.MeItem.Password -> toast(getString(R.string.me_soon))
+            com.linnaspro.app.ui.me.MeItem.Password -> settingsTab.changePasswordFlow()
             else -> toast(getString(R.string.me_soon))
         }
     }
 
     private fun setupV4Pages() {
+        meExpanded.value = com.linnaspro.app.ui.me.MeGroupsPrefs.expanded(this)
+        lifecycleScope.launch {
+            val disks = runCatching { repo.disks() }.getOrDefault(emptyList())
+            meDisks.value = com.linnaspro.app.ui.me.meDiskRows(mLibs, disks)
+        }
         homeTab = HomeTabController(
             ctx = this,
             scope = lifecycleScope,
@@ -438,6 +455,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 meUsed.value = com.linnaspro.app.ui.home.sizeTextMB(ov.totalMB - ov.freeMB)
                 meTotal.value = com.linnaspro.app.ui.home.sizeTextMB(ov.totalMB)
                 meUsedPercent.value = ov.usedPercent
+                meFree.value = com.linnaspro.app.ui.home.sizeTextMB(ov.freeMB)
             },
             onError = { toast(it) },
         )
@@ -455,14 +473,26 @@ class MainActivity : AppCompatActivity(), TabHost {
             .setContent {
                 com.linnaspro.app.compose.LinNasTheme {
                     com.linnaspro.app.ui.me.MeScreen(
-                        userName = com.linnaspro.app.Prefs.get("user", ""),
-                        roleAdmin = Prefs.get("role", "user") == "admin",
-                        serverName = Prefs.get("server_name", ""),
-                        serverVersion = meVersion.value,
-                        usedText = meUsed.value,
-                        totalText = meTotal.value,
-                        usedPercent = meUsedPercent.value,
+                        profile = com.linnaspro.app.ui.me.MeProfile(
+                            userName = com.linnaspro.app.Prefs.get("user", ""),
+                            roleAdmin = Prefs.get("role", "user") == "admin",
+                            serverName = Prefs.get("server_name", ""),
+                            serverVersion = meVersion.value,
+                            connected = meConnected.value,
+                            usedText = meUsed.value,
+                            freeText = meFree.value,
+                            totalText = meTotal.value,
+                            usedPercent = meUsedPercent.value,
+                        ),
+                        disks = meDisks.value,
+                        expanded = meExpanded.value,
+                        onToggleGroup = { key ->
+                            val next = com.linnaspro.app.ui.me.toggleGroup(meExpanded.value, key)
+                            meExpanded.value = next
+                            com.linnaspro.app.ui.me.MeGroupsPrefs.save(this, next)
+                        },
                         onOpen = ::onMeItem,
+                        onDisabled = ::showMeDisabledHint,
                         onLogout = { settingsTab.logout() },
                     )
                 }
@@ -511,6 +541,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         binding.connDot.backgroundTintList = ContextCompat.getColorStateList(this, color)
         binding.connText.text = label
+        meConnected.value = state == "online"
     }
 
     /** 执行连接状态机产出的副作用(点灯/弹窗/跳登录/清会话/toast)。 */
