@@ -1,0 +1,152 @@
+# Android UI 改造 · 实施任务清单
+
+> 依据：`docs/ANDROID_UI_REDESIGN_PLAN.md`（v3，14.5 人日）+ `docs/ANDROID_UI_DESIGN.md`（v5.4）+ `web-redesign/05-android-设计稿/LinNasPro-android-design-v5.html`（v5.4 预览稿）。
+> 基线：Android **1.8.92 / versionCode 101**（HEAD `93707e0`），分支 **`android-ui-redesign`**，worktree `E:\project\LinNasPro\.agents\worktrees\android-ui-redesign`。
+> 本清单是「执行板」：任务编号、触及文件、依赖、验收都写死；每完成一项勾选并提交。
+
+## 0. 执行规则（每个任务/每个 PR 都必须满足）
+
+| 门禁 | 命令 / 判据 |
+|---|---|
+| 单测 | `cd android && .\gradlew.bat --no-daemon :app:testDebugUnitTest` 全绿，新逻辑有对应 `*Test.kt` |
+| 编译 | `.\gradlew.bat --no-daemon :app:assembleDebug` 成功 |
+| Lint | `.\gradlew.bat --no-daemon :app:lintDebug` 0 error |
+| 架构守卫 | `I18nGuardTest`（中文字面量不超 `src/test/resources/i18n-baseline.txt`）、`DataAccessGuardTest`（页面不直连 `client.*`，只走 `NasRepository`）、`ComposeDrawableGuardTest`（`painterResource` 不指向 shape/layer-list/selector） |
+| i18n | 每条新增文案同时进 `values/strings.xml` 与 `values-en/strings.xml`；新增 key 后按 `I18nGuardTest` 提示更新基线 |
+| 版本 | **每个 PR 递增一次 `versionCode`**（101→108），并 `.\scripts\release.ps1 -AndroidOnly` 产出 APK 与 `release/android-version.json`（否则 App 内「检查更新」发现不了） |
+| 记录 | 面向用户的改动进 `CHANGELOG.md`（`## 未发布（Android x.y.z，日期）` 段）+ `PLAN.md` + `docs/DEVELOPMENT_STATUS.md` |
+| 提交习惯 | 中间提交只含代码/测试/文档，不含临时脚本与敏感值；`.md` 保持 UTF-8、**LF**（改完 `git ls-files --eol` 自查） |
+
+任务粒度约定：**≤0.5 人日**一项；一次提交完成一项或一组强相关项；`T-` 前缀为任务号，`P` 为 PR。
+
+---
+
+## 1. 总览
+
+| PR | 主题 | 任务 | 任务估算合计 | versionCode |
+|---|---|---|---|---|
+| P1 | 外壳 5 Tab + 首页 + 我的入口骨架 | T-010…T-024 | 3.3d | 101→102 |
+| P2 | 文件页（页头/库卡/顶栏下线） | T-030…T-037 | 3.0d | 102→103 |
+| P3 | 我的页（8 组 + 修改密码 + 置灰） | T-040…T-046 | 2.0d | 103→104 |
+| P4 | 备份与恢复页 + 设置四屏迁移 | T-050…T-057 | 3.2d | 104→105 |
+| P5 | 传输页（tasks/SSE + SSE 横幅） | T-060…T-065 | 2.0d | 105→106 |
+| P6 | 媒体页（chips/月分组/Compose） | T-070…T-075 | 2.5d | 106→107 |
+| P7 | 收尾（回归/i18n/发版/真机验收） | T-080…T-084 | 1.0d | 107→108 |
+
+**估算口径**：计划文档的 **14.5 人日**是 PR 级压缩估算（不含逐项自测/双语文案/真机核对的缓冲）；执行板按 ≤0.5d 拆细后合计 **≈17.0d**，差异集中在 P1、P3、P4、P5 的 i18n + 测试项。若必须守住 14.5d，可按「压缩路径」裁剪：T-020 下拉刷新（−0.2）、T-033 FAB 迁移（−0.3）、T-037/T-046/T-055/T-064/T-075 的 i18n 合并到各 PR 末尾统一做（约 −1.0）、T-065 离线区保留改后续（−0.3）、真机验收压缩到 1 次（−0.2），合计约 −2.0d；剩余差额靠 P5/P6 并行消化。
+
+依赖顺序：`P1 → P2 → P3 → P4 → P5 → P6 → P7`；P5、P6 在 P4 之后可并行（不同文件集：`ui/tabs/TransferTabController` vs `ui/media`），P3 与 P4 也可并行（`ui/me` vs `ui/backup` + `ui/settings` 迁移）。**冲突面**：`MainActivity.kt`、`activity_main.xml`、`ui/tabs/TabHost.kt`、`domain/TabState.kt` 只在 P1 动；之后各 PR 只动自己的页面文件。
+
+---
+
+## 2. P1 · 外壳与首页（3.3d，vc 101→102）
+
+| # | 任务 | 主要文件 | 依赖 | 估算 | 验收 |
+|---|---|---|---|---|---|
+| T-010 | 设计/计划文档与 `DESIGN.md` 对齐：5 Tab、我的 8 组、卡片行结构、投影与微动效规则写入 `DESIGN.md`（根目录文档当前仍写 4 Tab/6 主题） | `DESIGN.md`、`docs/ANDROID_UI_DESIGN.md` | — | 0.3d | 文档无 4 Tab/6 主题残留；与预览稿一致 |
+| T-011 | `Tab` 枚举扩 5：`Home/Files/Media/Transfers/Me`；`TabViewState` 加 `showHome/showMe`；`Tab.fromId`/`lastTab` 迁移纯函数（旧 int→新枚举，Settings→Me） | `domain/TabState.kt`、`ui/MainViewModel.kt`、`test/.../TabStateTest.kt` | — | 0.3d | `TabStateTest` 扩到 5 Tab + 迁移用例；`UiPrefs.lastTab` 旧值可迁移 |
+| T-012 | 底部导航 5 项：重写 `res/menu/nav_main.xml`（home/files/media/transfers/me），新增矢量图标 `ic_home`、`ic_me`（优先复用 `ic_folder/ic_play/ic_transfer`，风格对齐现有 24dp） | `res/menu/nav_main.xml`、`res/drawable/ic_home.xml`、`ic_me.xml` | T-011 | 0.3d | 5 项可点、选中态与 10 主题 primary 一致；深色下图标可辨 |
+| T-013 | `activity_main.xml` 外壳：保留 FrameLayout，新增 `pageHome`/`pageMe`（各放 ComposeView），`pageSettings` 降级为「我的」内入口宿主或删除；**顶栏（diskInfo/connChip/标题/刷新/溢出菜单）下线** | `res/layout/activity_main.xml`、`MainActivity.kt` | T-011 | 0.5d | 顶栏 id 不再被引用；4 个旧页不崩；`activity_main.xml` ≤ 800 行（当前 746，新增两页后仍应 ≤760） |
+| T-014 | `MainActivity` 绑定 5 帧：`setupBottomNav` 走 5 个 `TabHost`；`animatePageIn`；FAB 只文件页且 `canWrite`；`pollTransfers` 只在传输页 | `MainActivity.kt`（641 行） | T-013 | 0.4d | 切页 5 个视图互不回跳；旋转后停在当前 Tab；FAB 显隐正确 |
+| T-015 | 我的入口骨架：`ui/tabs/MeTabController` 接管原 `SettingsTabController` 的 24 个入口跳转（先沿用原 `Intent`，不重排视觉）；`SettingsTabController` 只留"设置细节页"职责或删除 | `ui/tabs/MeTabController.kt`(新)、`ui/tabs/SettingsTabController.kt`(813 行)、`ui/tabs/TabHost.kt` | T-014 | 0.4d | 24 个入口逐一点开正常（清单见设计文档 §2.2/§2.3）；`DataAccessGuardTest` 通过 |
+| T-016 | `overview()` 客户端方法：`LinNasClient.overview()` + `NasRepository.overview()`，解析 `/api/overview`（`Libs/Totals/Kinds/Index/Trash/Shares/Devices/Uploads/Recent`），失败降级 | `data/LinNasClient.kt`(2024 行)、`data/NasRepository.kt` | — | 0.4d | 单测覆盖正常/空库/服务端 500 三种 JSON；守卫允许（仓库层） |
+| T-017 | `HomeUiState` + mapper：hero（服务端名/版本/角色/连接态/存储双段/三统计）、`QuickActions` 8 项、传输中心 3 行、照片备份 3 行、继续观看 2 条、最近文件 3 条；`indexScanning` 时传输中心插「正在索引」行 | `ui/home/HomeUiState.kt`(新)、`ui/home/HomeViewModel.kt`(新) | T-016 | 0.4d | mapper 单测 ≥10 例（含无库/空文件/备份失败/离线） |
+| T-018 | `HomeScreen` Compose：6 区块（hero 双段条渐变 + 呼吸点、8 宫格、传输中心 4dp 分色进度、照片备份渐变设备块、继续观看 76×48 缩略图、最近文件 36dp 分类色块）+ 分节标题「全部›/管理›」+ 空块不占位 | `ui/home/HomeScreen.kt`(新)、`ui/compose/LinNasComponents.kt`、`compose/theme` | T-017 | 0.5d | Robolectric 渲染：6 区块全为空时不崩且不渲染空卡；浅/深 10 主题无对比度事故 |
+| T-019 | `ui/home/Rows` 组件：`TaskRow/DeviceRow/WatchRow/RecentFileRow` 提取到 `ui/compose/` 供 P5/P6 复用；配 Robolectric 行渲染测试 | `ui/compose/HomeRows.kt`(新) | T-018 | 0.3d | 行测试覆盖：长文件名截断、状态 chip、进度 0/100 |
+| T-020 | 首页刷新入口：下拉手势或 hero 右上刷新（无全局顶栏后必须有）；`swipeRefresh` 与 `HomeViewModel.refresh()`；限流 400ms | `ui/home/HomeScreen.kt`、`HomeViewModel.kt` | T-018 | 0.2d | 连续点击不并发请求；失败 toast 文案双语 |
+| T-024 | 首页与外壳的 i18n：新增约 22 词条（home_*/me_*/tab_*），`values-en` 同步；更新 `i18n-baseline.txt` | `res/values/strings.xml`、`values-en/strings.xml`、`src/test/resources/i18n-baseline.txt` | T-018 | 0.2d | `I18nGuardTest` 绿；英文模式首屏无截断（截图核对） |
+
+P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出现、首页 6 区块在真机首屏（空数据显示占位说明）、`我的` 能进原 24 个入口、无崩溃。
+
+---
+
+## 3. P2 · 文件页（3.0d，vc 102→103）
+
+| # | 任务 | 主要文件 | 依赖 | 估算 | 验收 |
+|---|---|---|---|---|---|
+| T-030 | 文件页页头接管原顶栏功能：面包屑/根切换、排序、最近/收藏入口、**刷新**、**溢出菜单 8 项**（重新扫描、连接其他服务器、合集、搜索历史、新建文件夹、筛选、内容搜索、下载目录） | `ui/files/FilesHeader.kt`(346 行)、`FilesHeaderState` | P1 | 0.6d | 8 项菜单逐项可达；`FilesHeaderTest` 扩用例 |
+| T-031 | 根视图「库卡列表」：借 `libs` 渲染 4 类入口（存储库卡 H盘/I盘/手机备份/文档）+ 收藏/分享/回收站一组；库卡含容量细条、`只读/离线/无媒体` chip；只读提示条 | `ui/files/FilesList.kt`(443 行)、`FilesHeader.kt` | T-030 | 0.5d | 20 个库单列表高度不变；只读库进入后写操作全禁用且横幅可见 |
+| T-032 | 列表/网格沿用并接 `listFilter`（原「筛选」项降级为列表内联）；回到根目录时库卡与文件列表切换无跳动 | `FilesList.kt` | T-031 | 0.4d | 根/子目录切换 20 次无白屏；空目录空态复用 `drawable empty*` |
+| T-033 | 上传 FAB 与长按菜单：FAB 移至页内右下（`pageFiles` 内并随滚动位置）；多选条与批量操作沿用 | `activity_main.xml`、`MainActivity.kt` | T-031 | 0.3d | 多选 10 项批量删/移动/压缩正常 |
+| T-034 | 磁盘/剩余空间显示：库卡内 `freeMB/totalMB` + 顶栏 diskInfo 下线后的替代（文件页根「存储」小节） | `FilesList.kt`、`FilesHeaderState` | T-031 | 0.3d | 只读盘、离线盘 chip 与容量均显示 |
+| T-035 | 测试与守卫：`FilesHeaderTest`/`FilesListTest` 扩展根视图库卡与只读横幅；DataAccessGuard 绿；Lint 0 error | 同目录 `*Test.kt` | 全部 | 0.4d | 上述门禁全绿 |
+| T-036 | i18n + 文档：文件页新增词条约 18 条；CHANGELOG/PLAN/DEVELOPMENT_STATUS 记录 | `strings.xml`、`values-en`、`baseline` | 全部 | 0.3d | 英文下单行/多选条不截断 |
+| T-037 | versionCode 102 + `release.ps1 -AndroidOnly` | `build.gradle.kts`、`release/` | 全部 | 0.2d | APK 与 `android-version.json` 版本一致 |
+
+---
+
+## 4. P3 · 我的页（2.0d，vc 103→104）
+
+| # | 任务 | 主要文件 | 依赖 | 估算 | 验收 |
+|---|---|---|---|---|---|
+| T-040 | `MeScreen` Compose：profile 卡（头像/名/角色/版本 chip/连接/存储一行三数值）+ 8 组折叠 23+ 项（个人/数据安全/存储管理/账号与安全/外观与体验/传输与备份/关于），组间 2px、行 8dp、图标 6 色轮换（只染图标） | `ui/me/MeScreen.kt`(新)、`ui/me/MeUiState.kt`(新) | P1 | 0.5d | 一屏可见 profile + 3 组；折叠展开动画 ≤200ms；长按不选中文字 |
+| T-041 | 折叠状态持久化 + 默认展开：`MeGroupsPrefs`（SharedPreferences 记 8 组开关，默认：个人/数据安全/关于 展开） | `ui/me/MeGroupsPrefs.kt`(新) | T-040 | 0.2d | 重启后折叠状态保持；首启默认态正确 |
+| T-042 | 修改密码入口：`dialog_password` 复用 + `POST /api/auth/change-password`（仓库存根已有 `changeMyPassword`），成功强制重登提示 | `MeScreen.kt`、`data/NasRepository.kt`、`res/layout/dialog_password.xml` | T-040 | 0.3d | 密码错误 401 文案正确；成功后 token 失效回登录页 |
+| T-043 | 置灰项组件 `DisabledHintRow`：生物识别/新设备提醒/深色跟随系统/帮助与反馈/后台任务 5 项，点按弹底部说明（不装：能力缺失原因） | `ui/compose/`(新组件)、`MeScreen.kt` | T-040 | 0.2d | 置灰项不可误触；无障碍读屏含「暂不支持」 |
+| T-044 | 我的页数据组装：`MeViewModel`（`overview()` + `authMe` + `version` + 备份状态摘要 + 存储卡 20 库 `disks()`） | `ui/me/MeViewModel.kt`(新) | T-040 | 0.3d | 离线时显示连接胶囊「未连接」+ 重试 |
+| T-045 | 测试：`MeUiStateTest`/`MeScreenTest`（8 组、置灰、修改密码弹窗、20 库高度） | `test/.../ui/me/*` | T-040…T-044 | 0.3d | Robolectric 渲染 + 状态单测各 ≥6 例 |
+| T-046 | i18n + versionCode 103 + CHANGELOG/PLAN | `strings.xml`、`values-en`、文档 | 全部 | 0.2d | 英文模式 8 组标题不换行溢出 |
+
+---
+
+## 5. P4 · 备份与恢复页 + 设置四屏迁移（3.2d，vc 104→105）
+
+| # | 任务 | 主要文件 | 依赖 | 估算 | 验收 |
+|---|---|---|---|---|---|
+| T-050 | 新建 `BackupActivity`（继承 `ScreenScaffold` 或 Compose 壳）：A 区「本机相册备份」（开关/目录/仅 Wi-Fi/上次结果/立即备份/备份记录），B 区「服务器异地备份·仅管理员」（健康 chip/计划/归档/目标 SMB/立即运行/校验） | `ui/backup/BackupActivity.kt`(新)、`ui/backup/BackupScreen.kt`(新)、`AndroidManifest.xml` | P1 | 0.5d | 从「我的→数据安全→备份与恢复」进入；返回栈正确；非 admin 看不到 B 区 |
+| T-051 | 迁移备份逻辑：把 `SettingsTabController` 的 `setupBackup/saveBackup/updateBackupStatus/showBackupRecords/renderBackupRecords/ensureMediaPermission`（行 567–706）移到 `BackupController`，删原实现 | `SettingsTabController.kt`、`ui/backup/BackupController.kt`(新) | T-050 | 0.5d | 传输页不再有备份块；开关/目录/立即备份/记录 行为与 1.8.92 完全一致 |
+| T-052 | 设置四屏迁移：`settings_home/connection/content/admin/appearance` 五段 ComposeView 从 `pageSettings` 搬到独立 Activity（默认方案）或「我的」内嵌；`btnSettingsBack` 文字链删除 | `MainActivity.kt`、`activity_main.xml`、新 `SettingsActivity` | T-050 | 0.5d | 四屏逐屏可达；上传限速/主题/语言/内容策略无回归 |
+| T-053 | 服务器异地备份数据层：`NasRepository.backupStatus/backupRun/backupVerify`（`/api/system/backup/*`，admin），六态 mapper（未配置/运行中/成功/失败/校验失败/离线） | `data/NasRepository.kt`、`ui/backup/BackupState.kt`(新) | T-050 | 0.4d | mapper 单测 6 态；403 时不请求 |
+| T-054 | 备份页测试：`BackupStateTest` + Robolectric 渲染 A/B 区；权限拒绝/无媒体/目录失效分支 | `test/.../ui/backup/*` | T-050…T-053 | 0.3d | ≥8 例 |
+| T-055 | i18n + versionCode 104 + CHANGELOG | `strings.xml`、文档 | 全部 | 0.3d | backup_* 词条双语 |
+| T-056 | 上传暂停语义接线：`Web 端暂停上传` 横幅的状态不在此页，但备份上传需遵循 `uploadPauseSignal`（409 后下一次不自动重试） | `backup/PhotoBackup.kt`、`data/NasRepository.kt` | T-050 | 0.4d | 暂停期间备份不重复报错；恢复后第 61 秒自动续传 |
+| T-057 | 回归：原「传输页」删块后 `TransferTabController`/布局无悬空引用 | `TransferTabController.kt`、`activity_main.xml` | T-051 | 0.3d | 编译零告警；传输页新建前仍可显示本地任务 |
+
+---
+
+## 6. P5 · 传输页（2.0d，vc 105→106）
+
+| # | 任务 | 主要文件 | 依赖 | 估算 | 验收 |
+|---|---|---|---|---|---|
+| T-060 | `TaskBridge` 数据层：`/api/tasks` 轮询 + `/api/tasks/stream`(SSE) + `pause/resume/cancel/remove`；失败降级 3s 轮询；合并上传/下载/相册备份三源（keyed diff，防闪烁） | `ui/tabs/TransferTabController.kt`(544 行)、`data/TaskBridge.kt`(新) | P4 | 0.5d | 双端同时传输时列表不抖、无重复行；断网 10s 重连 |
+| T-061 | 传输页重写：四源任务（上传/排队/下载/相册备份）同构行 + `Web 端暂停上传` inline 提示（`UploadPausedBanner`）+ 已完成列表 + 每源暂停/删除按钮 | 同 T-060 + `activity_main.xml`、新 Compose 行 | T-060 | 0.5d | 暂停 409 后横幅出现、点「继续」恢复；删除任务确认弹窗 |
+| T-062 | 生命周期与权限：页面不可见时停 SSE；`onDestroy` 关连接；无网络时状态行显示原因 | 同 T-060 | T-061 | 0.2d | 切后台 5 分钟回来数据仍对齐 |
+| T-063 | 测试：`TaskBridgeTest`（暂停/恢复/取消/三源合并）+ `TransferRowModelTest` ≥12 例 | `test/.../transfer/*` | T-060 | 0.3d | 门禁绿 |
+| T-064 | i18n + versionCode 105 + CHANGELOG | 文档 | 全部 | 0.2d | SSE 相关文案双语 |
+| T-065 | 离线缓存区保留：现有离线/下载列表在新页底部保留（不重写） | `TransferTabController.kt` | T-061 | 0.3d | 离线播放入口可用 |
+
+---
+
+## 7. P6 · 媒体页（2.5d，vc 106→107）
+
+| # | 任务 | 主要文件 | 依赖 | 估算 | 验收 |
+|---|---|---|---|---|---|
+| T-070 | 媒体页头部：库 chips（全部/H盘/I盘/手机备份，来自 `libs`）+ 4 段（全部/照片/视频/音乐）真实计数；空库置灰「无媒体」 | `ui/tabs/MediaTabController.kt`(244 行)、`activity_main.xml` | P5 | 0.5d | 空库 chip 不可点；计数来自 `/api/media/stats` 或 overview Kinds |
+| T-071 | 时间线：照片/视频按月分组（含「今天/昨天」标签），`MediaTimelineState` 纯函数 + 测试；懒加载（按天分页） | `ui/media/MediaTimelineState.kt`(新) | T-070 | 0.5d | 3 万张不卡（滚动 60fps 目测）；月分组边界正确 |
+| T-072 | 媒体页迁 Compose：段切换/网格/空态/加载骨架；`ExoPlayer` 缩略图与 `Media3` 用法不变；保留 `MediaTabController` 作为胶水 | `ui/media/MediaScreen.kt`(新) | T-071 | 0.6d | 视频缩略图能播、音乐封面正常 |
+| T-073 | 详情/继续观看：点图进 `ImageActivity`，点视频进 `PlayerActivity`；继续观看条（`playbackRecent` 2 条） | 同 T-072 | T-070 | 0.3d | 返回位置记忆（现有 `Playback` 表） |
+| T-074 | 测试 + 守卫：`MediaTimelineStateTest` ≥8、媒体网格 Robolectric 渲染；`ComposeDrawableGuardTest` 绿 | `test/.../media/*` | T-072 | 0.3d | 门禁绿 |
+| T-075 | i18n + versionCode 106 + CHANGELOG | 文档 | 全部 | 0.3d | 相册月份格式随语言 |
+
+---
+
+## 8. P7 · 收尾（1.0d，vc 107→108）
+
+| # | 任务 | 内容 | 估算 |
+|---|---|---|---|
+| T-080 | 全量回归：`testDebugUnitTest` + `assembleDebug` + `lintDebug` + 三条守卫；真机跑 5 Tab/首页/文件/我的/备份/传输/媒体 主路径 | 0.3d |
+| T-081 | i18n 全面补齐：逐屏中文截图对照英文；`i18n-baseline.txt` 更新；英文下单行不溢出 | 0.2d |
+| T-082 | 发版：`versionCode 108`、`CHANGELOG/PLAN/DEVELOPMENT_STATUS/TASK_HISTORY` 更新、`release.ps1 -AndroidOnly` | 0.2d |
+| T-083 | 真机验收清单（对照设计文档 §10 12 条）：浅/深主题、10 主题抽 3 套、断网、只读库、空库、20 库、SSE 断连、长文件名、多选、置灰项 | 0.2d |
+| T-084 | 回滚预案：`git revert`/分支回退说明；`feat` 分支合并到主干的方式（squash 或 merge 待定） | 0.1d |
+
+---
+
+## 9. 立即可做（建议顺序）
+
+1. **T-010/T-011/T-012**（0.9d）：这三项不依赖任何页面，先落 `Tab` 5 枚举 + 迁移函数 + 5 项菜单 + 图标，跑通 `TabStateTest`。
+2. **T-016/T-017**（0.8d）：`overview()` + `HomeUiState` mapper 纯函数，可先于 UI 写好并单测通过。
+3. **T-013/T-014**（0.9d）：外壳切 5 帧，此时页面还是占位，但能整体跑起来看导航。
+4. 之后按 P1→P2→…串行推进；P5/P6 可在 P4 后并行（文件不重叠）。
+
+> 待你确认的三处拍板（计划 §6 注）：① PR4 设置四屏「独立 Activity（默认）」还是「我的内嵌」；② PR6 媒体页是否接受整体迁 Compose（默认接受，2.5d）；③ 合并方式（默认保留 `android-ui-redesign` 分支，全部完成后 squash 合入主线）。
