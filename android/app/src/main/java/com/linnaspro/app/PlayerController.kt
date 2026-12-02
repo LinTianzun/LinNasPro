@@ -24,10 +24,11 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.runtime.mutableStateOf
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
-import androidx.activity.ComponentActivity
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
@@ -56,6 +57,7 @@ import com.linnaspro.app.ui.player.PlayerContentPane
 import com.linnaspro.app.ui.player.PlayerDetailState
 import com.linnaspro.app.player.BackgroundPlaybackControls
 import com.linnaspro.app.player.PlaybackService
+import com.linnaspro.app.ui.player.PlayerActions
 import com.linnaspro.app.ui.player.PlayerBottomBar
 import com.linnaspro.app.ui.player.PlayerEpisodeList
 import com.linnaspro.app.ui.player.PlayerEpisodesSheet
@@ -65,6 +67,7 @@ import com.linnaspro.app.ui.player.PlayerMessageSheet
 import com.linnaspro.app.ui.player.PlayerMoreAction
 import com.linnaspro.app.ui.player.PlayerMoreSheet
 import com.linnaspro.app.ui.player.PlayerOptionSheet
+import com.linnaspro.app.ui.player.PlayerRoot
 import com.linnaspro.app.ui.player.PlayerTopBar
 import com.linnaspro.app.ui.player.PlayerUiState
 import com.linnaspro.app.ui.player.playerTitle
@@ -153,22 +156,20 @@ class PlayerController(private val host: PlayerHost) {
      * 控制器所有 findViewById 走这棵子树而非 Activity decorView,
      * 使 Compose `setContent` + `AndroidView` 宿主与原 `setContentView` 行为一致。
      */
-    private lateinit var rootView: View
-
+    /** 视频渲染面(C1b 阶段5b):由控制器 inflate,交给 Compose 的 AndroidView 挂载。 */
     private lateinit var view: PlayerView
-    private lateinit var hintView: TextView
-    private lateinit var videoContainer: View
-    private lateinit var detailPane: ComposeView
-    private lateinit var portraitVideoOverlay: View
-    private lateinit var overlay: View
-    private lateinit var btnPlay: ImageButton
-    private lateinit var btnPortraitPlay: ImageButton
     private lateinit var audioManager: AudioManager
-    private lateinit var landEpisodePanel: View
-    private lateinit var landEpisodeScrim: View
-    // 横屏右侧「更多/二级面板」容器(与选集面板同款玻璃样式,两者互斥)
-    private lateinit var playerMorePanel: View
-    private lateinit var playerMoreScrim: View
+    /** 视频区当前尺寸(Compose 布局回调),手势据此换算音量/亮度/进度步长。 */
+    private var videoW = 0
+    private var videoH = 0
+    private var gestureDetector: android.view.GestureDetector? = null
+    /** 播放页回调集合(Compose 只依赖它,控制器负责实现)。 */
+    private lateinit var actions: PlayerActions
+    private var touchDownX = 0f
+    private var touchDownY = 0f
+    private var touchStartVol = 0
+    private var touchStartBright = 0f
+    private var touchMode = 0 // 0 未判定 1 音量 2 亮度 3 水平拖动
     private var longPressSpeed = 1f
     private var longPressing = false
 
@@ -242,9 +243,8 @@ class PlayerController(private val host: PlayerHost) {
 
     // ---------- 绑定 ----------
 
-    /** 绑定视图与交互。替代原 onCreate 的播放器段落;由宿主 inflate 根视图后调用。 */
-    fun bind(root: View, savedInstanceState: Bundle?): Boolean {
-        rootView = root
+    /** 装配播放页(C1b 阶段5b):创建 PlayerView、交给 Compose 渲染、绑定交互。 */
+    fun bind(savedInstanceState: Bundle?): Boolean {
         val url = activity.intent.getStringExtra(EXTRA_URL)
         if (url.isNullOrBlank()) return false
         val title = activity.intent.getStringExtra(EXTRA_TITLE) ?: ""
@@ -256,143 +256,23 @@ class PlayerController(private val host: PlayerHost) {
         currentMediaUrl = url
         currentSubtitleUrl = subtitleUrl
 
-        // 视图绑定
-        view = rootView.findViewById(R.id.player_view)
-        videoContainer = rootView.findViewById(R.id.videoContainer)
-        detailPane = rootView.findViewById(R.id.player_detail_compose)
-        portraitVideoOverlay = rootView.findViewById(R.id.portraitVideoOverlay)
-        overlay = rootView.findViewById(R.id.playerOverlay)
-
-        // C1b 阶段1:顶栏改由 Compose 渲染,控制器通过 uiState 驱动(标题/点击回调)
-        rootView.findViewById<ComposeView>(R.id.player_top_bar).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                LinNasTheme {
-                    PlayerTopBar(
-                        title = uiState.title,
-                        onBack = { activity.finish() },
-                        onMore = { showMorePanel() },
-                        onExitFullscreen = { exitFullscreen() },
-                    )
-                }
-            }
-        }
-        hintView = rootView.findViewById(R.id.gestureHint)
-        btnPlay = rootView.findViewById(R.id.btn_play)
-        btnPortraitPlay = rootView.findViewById(R.id.btn_portrait_play)
-        // 底栏(C1b 阶段2):进度条 / 时间 / 清晰度 / 画面比例 / 字幕 / 倍速 / 选集交给 Compose
-        rootView.findViewById<ComposeView>(R.id.player_bottom_bar).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                LinNasTheme {
-                    PlayerBottomBar(
-                        ui = uiState,
-                        onSeekStart = {
-                            userSeeking = true
-                            handler.removeCallbacks(hideControlsRunnable)
-                        },
-                        onSeekCommit = { fraction ->
-                            userSeeking = false
-                            seekToLogical((fraction * uiState.durationMs).toLong())
-                            scheduleHide()
-                        },
-                        onAspect = { cycleResize() },
-                        onSubtitle = { showSubtitlePanel() },
-                        onSpeed = { showSpeedPanel() },
-                        onEpisodes = { showEpisodeSheet() },
-                        onBarTap = { toggleControls() },
-                    )
-                }
-            }
-        }
-        landEpisodePanel = rootView.findViewById(R.id.landEpisodePanel)
-        landEpisodeScrim = rootView.findViewById(R.id.landEpisodeScrim)
-        // 选集面板必须能关:关闭按钮在 Compose 里,点面板外 scrim 也收起
-        landEpisodeScrim.setOnClickListener { toggleLandEpisodes(false) }
-        // 横屏选集(阶段3b):列表 + 关闭按钮都由 Compose 渲染,宿主 View 只建一次
-        rootView.findViewById<ComposeView>(R.id.land_episodes_compose).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            installHostOwners()
-            setContent {
-                LinNasTheme {
-                    PlayerLandEpisodes(
-                        state = uiState.landEpisodes,
-                        title = "选集(${uiState.landEpisodes.items.size})",
-                        thumbUrlOf = { vp -> client.thumbUrl(vp, 240) },
-                        onClose = { toggleLandEpisodes(false) },
-                    )
-                }
-            }
-        }
-        // 横屏右侧「更多/二级面板」:内容由 Compose PlayerLandSheet 渲染,点面板外 scrim 收起
-        playerMorePanel = rootView.findViewById(R.id.playerMorePanel)
-        playerMoreScrim = rootView.findViewById(R.id.playerMoreScrim)
-        playerMoreScrim.setOnClickListener { closeLandSheet() }
-        rootView.findViewById<ComposeView>(R.id.player_more_compose).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            installHostOwners()
-            setContent {
-                LinNasTheme {
-                    PlayerLandSheet(
-                        state = uiState.landSheet,
-                        ui = uiState,
-                        onClose = { closeLandSheet() },
-                        onAction = { action -> onMoreAction(action) },
-                        onSleepSeg = { index ->
-                            val preset = SLEEP_PRESETS[index]
-                            if (preset == -2) {
-                                showCustomSleepPicker()
-                            } else {
-                                applySleepOption(preset)
-                            }
-                            syncMoreState()
-                        },
-                        onAutoNext = { on ->
-                            autoNext = on
-                            uiPrefs.edit().putBoolean("player_autonext", on).apply()
-                            syncMoreState()
-                        },
-                        onBackground = { on -> applyBackgroundAudio(on) },
-                        onLoop = { mode ->
-                            loopMode = mode
-                            uiPrefs.edit().putString("player_loop", mode).apply()
-                            syncMoreState()
-                        },
-                        onMirror = { on -> applyMirror(on) },
-                    )
-                }
-            }
-        }
-        // 竖屏下方内容区(C1b 阶段5):标题 / 简介 / 进度 / 操作行 + 选集列表整块 Compose 渲染
-        detailPane.apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            installHostOwners()
-            setContent {
-                LinNasTheme {
-                    PlayerContentPane(
-                        detail = detailState,
-                        episodes = uiState.episodes,
-                        episodeIndex = uiState.episodeIndex,
-                        thumbUrlOf = { vp -> client.thumbUrl(vp, 240) },
-                        onToggleExpanded = { applyDetailCollapsed(!detailState.expanded, true) },
-                        onSeekStart = {
-                            userSeeking = true
-                            handler.removeCallbacks(hideControlsRunnable)
-                        },
-                        onSeekCommit = { fraction ->
-                            userSeeking = false
-                            seekToLogical((fraction * detailState.durationMs).toLong())
-                            scheduleHide()
-                        },
-                        onSpeed = { showSpeedPanel() },
-                        onSubtitle = { showSubtitlePanel() },
-                        onPip = { enterPictureInPictureIfPossible() },
-                        onMore = { showMorePanel() },
-                        onPrev = { loadListIndex(playIdx - 1) },
-                        onNext = { loadListIndex(playIdx + 1) },
-                        onPick = { i -> loadListIndex(i) },
-                    )
-                }
+        // 视图装配(C1b 阶段5b):PlayerView 从最小 XML inflate(surface_type 只有 XML 属性),
+        // 其余 UI 全由 Compose 渲染,activity_player.xml 已删除。
+        view = android.view.LayoutInflater.from(context)
+            .inflate(R.layout.view_player_surface, null, false) as PlayerView
+        audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        actions = buildActions()
+        (activity as? ComponentActivity)?.setContent {
+            LinNasTheme {
+                PlayerRoot(
+                    ui = uiState,
+                    detail = detailState,
+                    videoView = view,
+                    thumbUrlOf = { vp -> client.thumbUrl(vp, 240) },
+                    onVideoTouch = { ev -> handleVideoTouch(ev) },
+                    onVideoSized = { w, h -> videoW = w; videoH = h },
+                    actions = actions,
+                )
             }
         }
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -519,8 +399,7 @@ class PlayerController(private val host: PlayerHost) {
             }
         })
 
-        setupButtons(p)
-        setupGestures()
+        gestureDetector = buildGestureDetector()
 
         // 初始布局:竖屏 16:9 / 横屏全屏
         updateVideoSize()
@@ -531,6 +410,63 @@ class PlayerController(private val host: PlayerHost) {
         return true
     }
 
+    /** 播放页回调集合:Compose 侧所有入口最终都落到这里(便于一处审查行为)。 */
+    private fun buildActions(): PlayerActions = PlayerActions(
+        thumbUrlOf = { vp -> client.thumbUrl(vp, 240) },
+        back = { activity.finish() },
+        more = { showMorePanel() },
+        enterFullscreen = { enterFullscreen() },
+        exitFullscreen = { exitFullscreen() },
+        togglePlay = { togglePlay() },
+        seekBack = {
+            player?.let { seekBy(it, -10_000) }
+            showHint("快退 10 秒")
+        },
+        seekFwd = {
+            player?.let { seekBy(it, 10_000) }
+            showHint("快进 10 秒")
+        },
+        prev = { loadListIndex(playIdx - 1) },
+        next = { loadListIndex(playIdx + 1) },
+        tap = { toggleControls() },
+        seekStart = {
+            userSeeking = true
+            handler.removeCallbacks(hideControlsRunnable)
+        },
+        seekCommit = { fraction ->
+            userSeeking = false
+            seekToLogical((fraction * uiState.durationMs).toLong())
+            scheduleHide()
+        },
+        speed = { showSpeedPanel() },
+        subtitle = { showSubtitlePanel() },
+        aspect = { cycleResize() },
+        pip = { enterPictureInPictureIfPossible() },
+        episodes = { showEpisodeSheet() },
+        moreAction = { action -> onMoreAction(action) },
+        sleepSeg = { index ->
+            val preset = SLEEP_PRESETS[index]
+            if (preset == -2) showCustomSleepPicker() else applySleepOption(preset)
+            syncMoreState()
+        },
+        autoNext = { on ->
+            autoNext = on
+            uiPrefs.edit().putBoolean("player_autonext", on).apply()
+            syncMoreState()
+        },
+        background = { on -> applyBackgroundAudio(on) },
+        loop = { mode ->
+            loopMode = mode
+            uiPrefs.edit().putString("player_loop", mode).apply()
+            syncMoreState()
+        },
+        mirror = { on -> applyMirror(on) },
+        pickEpisode = { i -> loadListIndex(i) },
+        closeLandSheet = { closeLandSheet() },
+        closeLandEpisodes = { toggleLandEpisodes(false) },
+        toggleExpanded = { applyDetailCollapsed(!detailState.expanded, true) },
+    )
+
     // ---------- 配置与布局 ----------
 
     /** 宿主在 onConfigurationChanged 时调用:旋屏不重建,这里重排视频区。 */
@@ -538,33 +474,22 @@ class PlayerController(private val host: PlayerHost) {
         updateVideoSize()
     }
 
-    /** 竖屏视频区按 16:9 定高(不超过 235dp);横屏全屏沉浸并显示控制层。 */
+    /** 竖屏/横屏切换(阶段5b):尺寸由 Compose 按屏宽算,这里只处理系统栏、浮层与 inset。 */
     private fun updateVideoSize() {
         // 竖屏内容置于系统栏之下,横屏全屏沉浸
         WindowCompat.setDecorFitsSystemWindows(activity.window, !isLandscape())
-        val params = videoContainer.layoutParams
-        // 两个右侧浮层都是 videoContainer 的子视图:切回竖屏前必须先收起,
-        // 否则它们会盖在只有 235dp 高的竖屏视频区上(控制层/面板残留)
+        uiState.pip = host.isInPipMode()
+        // 两个右侧浮层只在横屏有意义:切回竖屏前先收起,避免面板残留在另一套布局里
         if (uiState.landEpisodesOpen) toggleLandEpisodes(false)
         if (uiState.landSheetOpen) closeLandSheet()
         if (isLandscape()) {
-            params.height = ViewGroup.LayoutParams.MATCH_PARENT
-            detailPane.visibility = View.GONE
             setControlsShown(true)
-            portraitVideoOverlay.visibility = View.GONE
             applyImmersion(false)
         } else {
-            val w = context.resources.displayMetrics.widthPixels
-            // 16:9 但封顶 235dp:控制层(顶栏 + 中央按钮 + 底部进度行/按钮行)定高约 240dp,
-            // 视频区再高也不会更宽松;窄屏(如 360dp 宽)的 9/16 只有约 202dp,给个下限免得进度行被裁
-            params.height = minOf(host.dp(235), (w * 9 / 16.0).toInt()).coerceAtLeast(host.dp(160))
-            detailPane.visibility = View.VISIBLE
             setControlsShown(false)
-            portraitVideoOverlay.visibility = View.VISIBLE
             applyImmersion(true)
         }
-        videoContainer.layoutParams = params
-        // 手势区高度补进 bottomBar,否则横屏进度条会被系统手势条压住
+        // 手势区高度补进横屏底栏,否则进度条会被系统手势条压住
         applyBottomBarInsets()
         // 选集按钮只在横屏且有多集时出现(竖屏藏在下方内容区)
         updateEpisodeButtonVisibility()
@@ -578,8 +503,9 @@ class PlayerController(private val host: PlayerHost) {
      * 叠到 paddingBottom 上(保留 8dp 视觉留白),旋转/进入横屏都会重算。
      */
     private fun applyBottomBarInsets() {
-        overlay.post {
-            val insets = overlay.rootWindowInsets ?: return@post
+        val decor = activity.window.decorView
+        decor.post {
+            val insets = decor.rootWindowInsets ?: return@post
             val nav = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 insets.getInsets(
                     WindowInsets.Type.navigationBars() or WindowInsets.Type.mandatorySystemGestures()
@@ -602,7 +528,6 @@ class PlayerController(private val host: PlayerHost) {
      */
     private fun setControlsShown(shown: Boolean) {
         uiState.showControls = shown
-        overlay.visibility = if (shown) View.VISIBLE else View.GONE
     }
 
     private fun showControls() {
@@ -712,11 +637,7 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     private fun updatePlayIcon() {
-        val playing = player?.isPlaying == true
-        btnPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-        btnPlay.contentDescription = if (playing) "暂停" else "播放"
-        btnPortraitPlay.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-        btnPortraitPlay.contentDescription = if (playing) "暂停" else "播放"
+        uiState.playing = player?.isPlaying == true
     }
 
     private fun updateProgress() {
@@ -772,13 +693,9 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     private fun setupPlaylistButtons() {
-        val hasList = playlist.size > 1
-        rootView.findViewById<View>(R.id.btn_prev).visibility = if (hasList) View.VISIBLE else View.GONE
-        rootView.findViewById<View>(R.id.btn_next).visibility = if (hasList) View.VISIBLE else View.GONE
-        // 选集按钮:横屏才显示(竖屏用下方内容区的选集列表),且需要多集
+        // 上一集/下一集只在多集时出现(横屏中央控制行)
+        uiState.showPrevNext = playlist.size > 1
         updateEpisodeButtonVisibility()
-        rootView.findViewById<View>(R.id.btn_prev).setOnClickListener { loadListIndex(playIdx - 1) }
-        rootView.findViewById<View>(R.id.btn_next).setOnClickListener { loadListIndex(playIdx + 1) }
     }
 
     /** 切到播放列表第 i 集:本地缓存/转码/原流 + 服务端字幕 + 每集独立续播。 */
@@ -887,42 +804,17 @@ class PlayerController(private val host: PlayerHost) {
             // 与右侧「更多/二级面板」互斥:先收起它再开选集,两块浮层不会叠
             if (uiState.landSheetOpen) closeLandSheet(animate = false)
             uiState.landEpisodesOpen = true
-            val panelW = minOf(host.dp(300), (context.resources.displayMetrics.widthPixels * 0.42f).toInt())
-                .coerceAtLeast(host.dp(160))
-            val lp = landEpisodePanel.layoutParams
-            lp.width = panelW
-            landEpisodePanel.layoutParams = lp
             // 列表交给 Compose:装载当前播放列表,并自动定位到正在播的一集
             uiState.landEpisodes.load(playlist, playIdx) { i ->
                 // 选完某一集自动收起面板
                 toggleLandEpisodes(false)
                 loadListIndex(i)
             }
-            landEpisodeScrim.visibility = View.VISIBLE
-            landEpisodePanel.visibility = View.VISIBLE
-            if (UiMotion.enabled(host.context)) {
-                landEpisodePanel.translationX = (panelW + host.dp(20)).toFloat()
-                landEpisodePanel.animate().translationX(0f).setDuration(180).start()
-            } else {
-                // AND-UX-02:关闭动画时直接贴右显示
-                landEpisodePanel.translationX = 0f
-            }
             // 面板开着时暂停自动隐藏,并保证控制层可见(关闭按钮在面板里)
             handler.removeCallbacks(hideControlsRunnable)
             setControlsShown(true)
         } else {
             uiState.landEpisodesOpen = false
-            landEpisodeScrim.visibility = View.GONE
-            uiState.landEpisodes.clear()
-            val w = if (landEpisodePanel.width > 0) landEpisodePanel.width else host.dp(300)
-            if (UiMotion.enabled(host.context)) {
-                landEpisodePanel.animate().translationX((w + host.dp(20)).toFloat()).setDuration(160)
-                    .withEndAction { landEpisodePanel.visibility = View.GONE }
-                    .start()
-            } else {
-                landEpisodePanel.visibility = View.GONE
-                landEpisodePanel.translationX = 0f
-            }
             if (player?.isPlaying == true) scheduleHide()
         }
     }
@@ -1190,50 +1082,16 @@ class PlayerController(private val host: PlayerHost) {
     private fun openLandSheet() {
         // 互斥:选集面板开着就先收起,两块浮层不会叠在一起
         if (uiState.landEpisodesOpen) toggleLandEpisodes(false)
-        val wasOpen = uiState.landSheetOpen
         uiState.landSheetOpen = true
-        val panelW = minOf(host.dp(340), (context.resources.displayMetrics.widthPixels * 0.44f).toInt())
-            .coerceAtLeast(host.dp(200))
-        val lp = playerMorePanel.layoutParams
-        lp.width = panelW
-        playerMorePanel.layoutParams = lp
-        playerMoreScrim.visibility = View.VISIBLE
-        playerMorePanel.visibility = View.VISIBLE
-        if (wasOpen) {
-            // 已经是打开状态:内容已换,保持贴右不动
-            playerMorePanel.translationX = 0f
-        } else {
-            playerMorePanel.translationX = (panelW + host.dp(20)).toFloat()
-            if (UiMotion.enabled(host.context)) {
-                playerMorePanel.animate().translationX(0f).setDuration(180).start()
-            } else {
-                playerMorePanel.translationX = 0f
-            }
-        }
         // 面板开着时暂停控制层自动隐藏,并保证控制层可见(关闭入口在面板里)
         handler.removeCallbacks(hideControlsRunnable)
         setControlsShown(true)
     }
 
-    /** 关闭横屏右侧面板:滑出后 GONE 并清空内容(下次打开重建,状态总是最新的)。 */
+    /** 关闭横屏右侧面板(滑出动画在 Compose 侧,内容下次打开时重建)。 */
     private fun closeLandSheet(animate: Boolean = true) {
         if (!uiState.landSheetOpen) return
         uiState.landSheetOpen = false
-        playerMoreScrim.visibility = View.GONE
-        playerMorePanel.animate().cancel()
-        if (!animate || !UiMotion.enabled(host.context)) {
-            playerMorePanel.visibility = View.GONE
-            uiState.landSheet.clear()
-            if (player?.isPlaying == true) scheduleHide()
-            return
-        }
-        val w = if (playerMorePanel.width > 0) playerMorePanel.width else host.dp(340)
-        playerMorePanel.animate().translationX((w + host.dp(20)).toFloat()).setDuration(160)
-            .withEndAction {
-                playerMorePanel.visibility = View.GONE
-                uiState.landSheet.clear()
-            }
-            .start()
         if (player?.isPlaying == true) scheduleHide()
     }
 
@@ -1406,28 +1264,6 @@ class PlayerController(private val host: PlayerHost) {
 
     // ---------- 按钮 ----------
 
-    private fun setupButtons(p: ExoPlayer) {
-        rootView.findViewById<View>(R.id.btn_back_portrait).setOnClickListener { activity.finish() }
-        // v1.8.0 横屏播放:竖屏点全屏 → 横屏沉浸;横屏点退出 → 回竖屏
-        rootView.findViewById<View>(R.id.btn_fullscreen).setOnClickListener { enterFullscreen() }
-        btnPlay.setOnClickListener { togglePlay() }
-        btnPortraitPlay.setOnClickListener { togglePlay() }
-        rootView.findViewById<MaterialButton>(R.id.btn_seek_back).setOnClickListener {
-            seekBy(p, -10_000)
-            showHint("快退 10 秒")
-        }
-        rootView.findViewById<MaterialButton>(R.id.btn_seek_fwd).setOnClickListener {
-            seekBy(p, 10_000)
-            showHint("快进 10 秒")
-        }
-
-        // 底栏(画面比例 / 字幕 / 倍速 / 选集)由 Compose PlayerBottomBar 渲染,见 bind()
-
-        // 顶栏(返回 / 更多 / 退出全屏)由 Compose PlayerTopBar 渲染,见 bind()
-
-        // 竖屏操作行(倍速 / 字幕 / 画中画 / 更多)由 Compose PlayerContentPane 渲染,见 bind()
-    }
-
     private fun supportsPip(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -1479,105 +1315,109 @@ class PlayerController(private val host: PlayerHost) {
     // ---------- 手势 ----------
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun setupGestures() {
-        var downX = 0f
-        var downY = 0f
-        var startVol = 0
-        var startBright = 0f
-        var mode = 0 // 0 未判定 1 音量 2 亮度 3 水平拖动
-
-        val gesture = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent): Boolean { downX = e.x; downY = e.y; mode = 0; return true }
-
-            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                if (isLandscape()) toggleControls() else togglePlay()
-                return true
-            }
-
-            override fun onDoubleTap(e: MotionEvent): Boolean {
-                togglePlay()
-                return true
-            }
-
-            /** v1.8.1:长按视频临时 2 倍速,松手恢复原倍速。 */
-            override fun onLongPress(e: MotionEvent) {
-                val p = player ?: return
-                if (longPressing) return
-                longPressing = true
-                longPressSpeed = p.playbackParameters.speed
-                p.setPlaybackSpeed(2f)
-                showHint("2.0x 倍速播放")
-            }
-        })
-
-        videoContainer.setOnTouchListener { _, ev ->
-            gesture.onTouchEvent(ev)
-            when (ev.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = ev.x; downY = ev.y
-                    startVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-                    startBright = currentBrightness()
-                    mode = 0
-                    true
+    /** 单击显隐控制层(横屏)/播放暂停(竖屏),双击播放暂停,长按临时 2 倍速。 */
+    private fun buildGestureDetector(): android.view.GestureDetector =
+        android.view.GestureDetector(
+            context,
+            object : android.view.GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean {
+                    touchDownX = e.x
+                    touchDownY = e.y
+                    touchMode = 0
+                    return true
                 }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = ev.x - downX
-                    val dy = ev.y - downY
-                    // v1.8.1:竖屏也支持左右滑动调进度(左右滑动优先于上下滑动)
-                    if (!isLandscape() && abs(dx) <= abs(dy) && abs(dy) > 24) {
-                        return@setOnTouchListener true
-                    }
-                    if (mode == 0) {
-                        val half = videoContainer.width / 2f
-                        if (abs(dx) > 12 && abs(dx) >= abs(dy)) {
-                            mode = 3
-                        } else if (abs(dy) > 24 && abs(dy) > abs(dx)) {
-                            mode = if (downX < half) 2 else 1 // 左半亮度,右半音量
-                        }
-                    }
-                    when (mode) {
-                        1 -> { // 音量
-                            val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                            val delta = (-dy / videoContainer.height * max).toInt()
-                            val nv = (startVol + delta).coerceIn(0, max)
-                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nv, 0)
-                            showHint("音量 $nv / $max")
-                        }
-                        2 -> { // 亮度
-                            val delta = (-dy / videoContainer.height * 1.0f)
-                            val nb = (startBright + delta).coerceIn(0.01f, 1f)
-                            setBrightness(nb)
-                            showHint("亮度 ${(nb * 100).toInt()}%")
-                        }
-                        3 -> { // 水平拖动进度(松手生效)
-                            val total = logicalDuration().coerceAtLeast(1)
-                            val deltaMs = (dx / videoContainer.width * total).toLong()
-                            val target = (logicalPosition() + deltaMs).coerceIn(0, total)
-                            val deltaSec = deltaMs / 1000
-                            // v1.8.1:提示同时给出目标时间与偏移量,滑动时一目了然
-                            showHint("→ ${fmtTime(target)}  (${if (deltaSec >= 0) "+" else ""}$deltaSec 秒)")
-                            lastSeekPreview = target
-                        }
-                    }
-                    true
+
+                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                    if (isLandscape()) toggleControls() else togglePlay()
+                    return true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (longPressing) {
-                        longPressing = false
-                        player?.setPlaybackSpeed(longPressSpeed)
+
+                override fun onDoubleTap(e: MotionEvent): Boolean {
+                    togglePlay()
+                    return true
+                }
+
+                /** v1.8.1:长按视频临时 2 倍速,松手恢复原倍速。 */
+                override fun onLongPress(e: MotionEvent) {
+                    val p = player ?: return
+                    if (longPressing) return
+                    longPressing = true
+                    longPressSpeed = p.playbackParameters.speed
+                    p.setPlaybackSpeed(2f)
+                    showHint("2.0x 倍速播放")
+                }
+            },
+        )
+
+    /**
+     * 视频区手势(阶段5b:从 `videoContainer.setOnTouchListener` 搬来,逻辑 1:1)。
+     * Compose 侧用 `pointerInteropFilter` 把 MotionEvent 原样交过来,坐标仍是视频区局部坐标。
+     */
+    private fun handleVideoTouch(ev: MotionEvent): Boolean {
+        gestureDetector?.onTouchEvent(ev)
+        when (ev.action) {
+            MotionEvent.ACTION_DOWN -> {
+                touchDownX = ev.x
+                touchDownY = ev.y
+                touchStartVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                touchStartBright = currentBrightness()
+                touchMode = 0
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = ev.x - touchDownX
+                val dy = ev.y - touchDownY
+                // v1.8.1:竖屏也支持左右滑动调进度(左右滑动优先于上下滑动)
+                if (!isLandscape() && abs(dx) <= abs(dy) && abs(dy) > 24) return true
+                if (touchMode == 0) {
+                    val half = videoW / 2f
+                    if (abs(dx) > 12 && abs(dx) >= abs(dy)) {
+                        touchMode = 3
+                    } else if (abs(dy) > 24 && abs(dy) > abs(dx)) {
+                        touchMode = if (touchDownX < half) 2 else 1 // 左半亮度,右半音量
                     }
-                    if (mode == 3 && lastSeekPreview != null) {
-                        seekToLogical(lastSeekPreview!!)
-                        updateProgress()
-                        lastSeekPreview = null
+                }
+                val areaH = videoH.coerceAtLeast(1)
+                val areaW = videoW.coerceAtLeast(1)
+                when (touchMode) {
+                    1 -> { // 音量
+                        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        val delta = (-dy / areaH * max).toInt()
+                        val nv = (touchStartVol + delta).coerceIn(0, max)
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nv, 0)
+                        showHint("音量 $nv / $max")
                     }
-                    mode = 0
-                    hintView.postDelayed({ hintView.visibility = View.GONE }, 700)
-                    true
+                    2 -> { // 亮度
+                        val delta = (-dy / areaH * 1.0f)
+                        val nb = (touchStartBright + delta).coerceIn(0.01f, 1f)
+                        setBrightness(nb)
+                        showHint("亮度 ${(nb * 100).toInt()}%")
+                    }
+                    3 -> { // 水平拖动进度(松手生效)
+                        val total = logicalDuration().coerceAtLeast(1)
+                        val deltaMs = (dx / areaW * total).toLong()
+                        val target = (logicalPosition() + deltaMs).coerceIn(0, total)
+                        val deltaSec = deltaMs / 1000
+                        // v1.8.1:提示同时给出目标时间与偏移量,滑动时一目了然
+                        showHint("→ ${fmtTime(target)}  (${if (deltaSec >= 0) "+" else ""}$deltaSec 秒)")
+                        lastSeekPreview = target
+                    }
                 }
             }
-            true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (longPressing) {
+                    longPressing = false
+                    player?.setPlaybackSpeed(longPressSpeed)
+                }
+                if (touchMode == 3 && lastSeekPreview != null) {
+                    seekToLogical(lastSeekPreview!!)
+                    updateProgress()
+                    lastSeekPreview = null
+                }
+                touchMode = 0
+                handler.postDelayed({ uiState.hint = null }, 700)
+            }
         }
+        return true
     }
 
     private fun currentBrightness(): Float {
@@ -1592,13 +1432,12 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     private fun showHint(text: String) {
-        hintView.text = text
-        hintView.visibility = View.VISIBLE
-        hintView.removeCallbacks(hideHint)
-        hintView.postDelayed(hideHint, 900)
+        uiState.hint = text
+        handler.removeCallbacks(hideHint)
+        handler.postDelayed(hideHint, 900)
     }
 
-    private val hideHint = Runnable { hintView.visibility = View.GONE }
+    private val hideHint = Runnable { uiState.hint = null }
 
     private fun fmtTime(ms: Long): String {
         val total = (ms / 1000).coerceAtLeast(0)
@@ -1705,6 +1544,7 @@ class PlayerController(private val host: PlayerHost) {
 
     /** 宿主在 onPictureInPictureModeChanged 时调用。 */
     fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        uiState.pip = isInPictureInPictureMode
         if (isInPictureInPictureMode) {
             hideControls()
             setControlsShown(false)
@@ -1797,8 +1637,7 @@ class PlayerController(private val host: PlayerHost) {
         moreSheet = null
         sheetPanel?.dismiss()
         sheetPanel = null
-        // onDestroy 可能在 onCreate 中途异常时被调用,lateinit 视图要先判初始化
-        if (::playerMorePanel.isInitialized) playerMorePanel.animate().cancel()
+        // 右侧面板的滑出动画在 Compose 侧,窗口销毁时随组合一起释放
         handler.removeCallbacks(saveProgressRunnable)
         handler.removeCallbacks(uiRunnable)
         handler.removeCallbacks(hideControlsRunnable)

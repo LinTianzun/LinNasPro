@@ -1,0 +1,429 @@
+package com.linnaspro.app.ui.player
+
+import android.content.res.Configuration
+import android.view.MotionEvent
+import android.view.View
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.linnaspro.app.R
+
+/**
+ * 播放页根布局(C1b 阶段5b)。
+ *
+ * 阶段0 起 Compose 就是宿主根,但内部一直挂着一棵 `activity_player.xml`;
+ * 阶段5b 把这棵 XML 的最后一层(视频区、竖屏浮层、横屏控制层、右侧面板)也搬进 Compose,
+ * 只把 `#player_view`(media3 PlayerView)以 [AndroidView] 挂回来 —— 播放器控件由控制器持有,
+ * 其余 UI 全部由状态驱动,`activity_player.xml` 因此删除。
+ *
+ * 竖屏 = 定高视频区 + 下方详情/选集([PlayerContentPane]);
+ * 横屏 = 全屏视频 + 可显隐的控制层 + 右侧滑出的选集/更多面板。
+ */
+@Composable
+fun PlayerRoot(
+    ui: PlayerUiState,
+    detail: PlayerDetailState,
+    videoView: View,
+    thumbUrlOf: (String) -> String,
+    onVideoTouch: (MotionEvent) -> Boolean,
+    onVideoSized: (Int, Int) -> Unit,
+    actions: PlayerActions,
+) {
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (landscape) {
+            LandscapeRoot(ui, videoView, onVideoTouch, onVideoSized, actions)
+        } else {
+            PortraitRoot(ui, detail, videoView, thumbUrlOf, onVideoTouch, onVideoSized, actions)
+        }
+    }
+}
+
+// ---------- 竖屏 ----------
+
+@Composable
+private fun PortraitRoot(
+    ui: PlayerUiState,
+    detail: PlayerDetailState,
+    videoView: View,
+    thumbUrlOf: (String) -> String,
+    onVideoTouch: (MotionEvent) -> Boolean,
+    onVideoSized: (Int, Int) -> Unit,
+    actions: PlayerActions,
+) {
+    Column(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // 与原 updateVideoSize() 一致:16:9 但封顶 235dp,窄屏给 160dp 下限
+            val videoHeight = minOf(235.dp, maxWidth * 9f / 16f).coerceAtLeast(160.dp)
+            Box(Modifier.fillMaxWidth().height(videoHeight)) {
+                VideoSurface(videoView, Modifier.fillMaxSize(), onVideoTouch, onVideoSized)
+                if (!ui.pip) PortraitChrome(ui, actions)
+                HintLayer(ui)
+            }
+        }
+        PlayerContentPane(
+            detail = detail,
+            episodes = ui.episodes,
+            episodeIndex = ui.episodeIndex,
+            thumbUrlOf = thumbUrlOf,
+            onToggleExpanded = actions.toggleExpanded,
+            onSeekStart = actions.seekStart,
+            onSeekCommit = actions.seekCommit,
+            onSpeed = actions.speed,
+            onSubtitle = actions.subtitle,
+            onPip = actions.pip,
+            onMore = actions.more,
+            onPrev = actions.prev,
+            onNext = actions.next,
+            onPick = actions.pickEpisode,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** 竖屏视频上的返回 / 中央播放 / 全屏(原 `portraitVideoOverlay`,画中画时隐藏)。 */
+@Composable
+private fun BoxScope.PortraitChrome(ui: PlayerUiState, actions: PlayerActions) {
+    CircleIconButton(
+        iconRes = R.drawable.ic_back,
+        contentDescription = "返回",
+        size = 40.dp,
+        padding = 9.dp,
+        onClick = actions.back,
+        modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+    )
+    CircleIconButton(
+        iconRes = if (ui.playing) R.drawable.ic_pause else R.drawable.ic_play,
+        contentDescription = if (ui.playing) "暂停" else "播放",
+        size = 60.dp,
+        padding = 16.dp,
+        onClick = actions.togglePlay,
+        modifier = Modifier.align(Alignment.Center),
+    )
+    CircleIconButton(
+        iconRes = R.drawable.ic_player_fullscreen,
+        contentDescription = "全屏横屏播放",
+        size = 40.dp,
+        padding = 9.dp,
+        onClick = actions.enterFullscreen,
+        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+    )
+}
+
+// ---------- 横屏 ----------
+
+@Composable
+private fun LandscapeRoot(
+    ui: PlayerUiState,
+    videoView: View,
+    onVideoTouch: (MotionEvent) -> Boolean,
+    onVideoSized: (Int, Int) -> Unit,
+    actions: PlayerActions,
+) {
+    Box(Modifier.fillMaxSize()) {
+        VideoSurface(videoView, Modifier.fillMaxSize(), onVideoTouch, onVideoSized)
+        AnimatedVisibility(
+            visible = ui.showControls,
+            enter = fadeIn(tween(160)),
+            exit = fadeOut(tween(160)),
+            modifier = Modifier.matchParentSize(),
+        ) {
+            LandControls(ui, actions)
+        }
+        HintLayer(ui)
+        // 右侧面板:选集(宽 42%,上限 300dp)与「更多」(宽 44%,上限 340dp),两者互斥
+        LandPanel(ui.landEpisodesOpen, 0.42f, 300.dp, 160.dp, actions.closeLandEpisodes) {
+            PlayerLandEpisodes(
+                state = ui.landEpisodes,
+                title = episodeHeaderText(ui.landEpisodes.items.size),
+                thumbUrlOf = actions.thumbUrlOf,
+                onClose = actions.closeLandEpisodes,
+            )
+        }
+        LandPanel(ui.landSheetOpen, 0.44f, 340.dp, 200.dp, actions.closeLandSheet) {
+            PlayerLandSheet(
+                state = ui.landSheet,
+                ui = ui,
+                onClose = actions.closeLandSheet,
+                onAction = actions.moreAction,
+                onSleepSeg = actions.sleepSeg,
+                onAutoNext = actions.autoNext,
+                onBackground = actions.background,
+                onLoop = actions.loop,
+                onMirror = actions.mirror,
+            )
+        }
+    }
+}
+
+/** 横屏控制层:顶栏 + 中央(上一集 / -10s / 播放 / +10s / 下一集)+ 底栏。 */
+@Composable
+private fun LandControls(ui: PlayerUiState, actions: PlayerActions) {
+    Box(Modifier.fillMaxSize()) {
+        PlayerTopBar(
+            title = ui.title,
+            onBack = actions.back,
+            onMore = actions.more,
+            onExitFullscreen = actions.exitFullscreen,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+        Row(
+            modifier = Modifier.align(Alignment.Center),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            if (ui.showPrevNext) {
+                CircleIconButton(
+                    iconRes = R.drawable.ic_skip_prev,
+                    contentDescription = "上一集",
+                    size = 48.dp,
+                    padding = 12.dp,
+                    onClick = actions.prev,
+                    circle = false,
+                )
+            }
+            SeekChip(
+                text = "-10s",
+                onClick = actions.seekBack,
+                modifier = Modifier.padding(start = if (ui.showPrevNext) 10.dp else 0.dp),
+            )
+            CircleIconButton(
+                iconRes = if (ui.playing) R.drawable.ic_pause else R.drawable.ic_play,
+                contentDescription = if (ui.playing) "暂停" else "播放",
+                size = 64.dp,
+                padding = 14.dp,
+                onClick = actions.togglePlay,
+                circle = false,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+            SeekChip(text = "+10s", onClick = actions.seekFwd)
+            if (ui.showPrevNext) {
+                CircleIconButton(
+                    iconRes = R.drawable.ic_skip_next,
+                    contentDescription = "下一集",
+                    size = 48.dp,
+                    padding = 12.dp,
+                    onClick = actions.next,
+                    circle = false,
+                    modifier = Modifier.padding(start = 10.dp),
+                )
+            }
+        }
+        PlayerBottomBar(
+            ui = ui,
+            onSeekStart = actions.seekStart,
+            onSeekCommit = actions.seekCommit,
+            onAspect = actions.aspect,
+            onSubtitle = actions.subtitle,
+            onSpeed = actions.speed,
+            onEpisodes = actions.episodes,
+            onBarTap = actions.tap,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+/** 横屏右侧玻璃面板:scrim 淡入 + 面板从右侧滑入(180ms 进 / 160ms 出),与原 View 动画一致。 */
+@Composable
+private fun BoxScope.LandPanel(
+    visible: Boolean,
+    widthFraction: Float,
+    maxWidthDp: Dp,
+    minWidthDp: Dp,
+    onScrim: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(160)),
+        modifier = Modifier.matchParentSize(),
+    ) {
+        val bar = remember { MutableInteractionSource() }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color(0x4D000000))
+                .clickable(interactionSource = bar, indication = null, onClick = onScrim),
+        )
+    }
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInHorizontally(tween(180)) { width -> width },
+        exit = slideOutHorizontally(tween(160)) { width -> width },
+        modifier = Modifier.align(Alignment.CenterEnd),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxHeight()) {
+            val panelWidth = minOf(maxWidthDp, maxWidth * widthFraction).coerceAtLeast(minWidthDp)
+            val bar = remember { MutableInteractionSource() }
+            Box(
+                Modifier
+                    .padding(10.dp)
+                    .width(panelWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xE615171B))
+                    .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(16.dp))
+                    // 面板自身吃掉点击,避免误触到背后的 scrim
+                    .clickable(interactionSource = bar, indication = null) {},
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+// ---------- 公共部件 ----------
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun VideoSurface(
+    videoView: View,
+    modifier: Modifier,
+    onVideoTouch: (MotionEvent) -> Boolean,
+    onVideoSized: (Int, Int) -> Unit,
+) {
+    AndroidView(
+        factory = { videoView },
+        modifier = modifier
+            .onSizeChanged { onVideoSized(it.width, it.height) }
+            // 复用原 videoContainer 上的 GestureDetector + 音量/亮度/进度拖动逻辑
+            .pointerInteropFilter { event -> onVideoTouch(event) },
+    )
+}
+
+/** 手势提示气泡(原 `gestureHint`):半透明胶囊 + 13sp 白字。 */
+@Composable
+private fun BoxScope.HintLayer(ui: PlayerUiState) {
+    val hint = ui.hint ?: return
+    Box(
+        modifier = Modifier
+            .align(Alignment.Center)
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color(0xB3000000))
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+    ) {
+        Text(text = hint, color = Color.White, fontSize = 13.sp)
+    }
+}
+
+/** 视频区圆形半透明底图标按钮(原 `bg_player_circle` + ImageButton)。 */
+@Composable
+private fun CircleIconButton(
+    iconRes: Int,
+    contentDescription: String,
+    size: Dp,
+    padding: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    circle: Boolean = true,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(if (circle) Color(0x66000000) else Color.Transparent)
+            .clickable(interactionSource = interaction, indication = ripple(bounded = false), onClickLabel = contentDescription, onClick = onClick)
+            .padding(padding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painter = painterResource(iconRes), contentDescription = contentDescription, tint = Color.White)
+    }
+}
+
+/** 横屏 -10s / +10s 胶囊按钮(原 Material `ChipButton`)。 */
+@Composable
+private fun SeekChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0x1FFFFFFF))
+            .clickable(interactionSource = interaction, indication = ripple(), onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = text, color = Color.White, fontSize = 13.sp)
+    }
+}
+
+/**
+ * 播放页回调集合。
+ *
+ * 播放器有二十多个入口,逐个做成 Composable 参数会让签名难以维护;
+ * 收成一个 [Stable] 容器后,Compose 侧只依赖这一份接口,控制器只负责实现。
+ */
+@Stable
+class PlayerActions(
+    val thumbUrlOf: (String) -> String,
+    val back: () -> Unit,
+    val more: () -> Unit,
+    val enterFullscreen: () -> Unit,
+    val exitFullscreen: () -> Unit,
+    val togglePlay: () -> Unit,
+    val seekBack: () -> Unit,
+    val seekFwd: () -> Unit,
+    val prev: () -> Unit,
+    val next: () -> Unit,
+    val tap: () -> Unit,
+    val seekStart: () -> Unit,
+    val seekCommit: (Float) -> Unit,
+    val speed: () -> Unit,
+    val subtitle: () -> Unit,
+    val aspect: () -> Unit,
+    val pip: () -> Unit,
+    val episodes: () -> Unit,
+    val moreAction: (PlayerMoreAction) -> Unit,
+    val sleepSeg: (Int) -> Unit,
+    val autoNext: (Boolean) -> Unit,
+    val background: (Boolean) -> Unit,
+    val loop: (String) -> Unit,
+    val mirror: (Boolean) -> Unit,
+    val pickEpisode: (Int) -> Unit,
+    val closeLandSheet: () -> Unit,
+    val closeLandEpisodes: () -> Unit,
+    val toggleExpanded: () -> Unit,
+)
