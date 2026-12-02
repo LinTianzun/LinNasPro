@@ -12,6 +12,7 @@ import { type MenuItem } from '@/components/ui/LnMenu.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
 import Breadcrumb from './Breadcrumb.vue'
 import FileEntry from './FileEntry.vue'
@@ -1275,9 +1276,13 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
           hint="换个类型看看,或者先把文件上传到存储库"
         />
       </div>
-      <LnEmptyState v-else-if="!store.exists" icon="info" title="目录不存在" :hint="store.errorMsg">
-        <LnBtn variant="tonal" size="sm" icon="chevron-left" @click="store.goUp()">返回上一级</LnBtn>
-      </LnEmptyState>
+      <LnErrorState
+        v-else-if="!store.exists"
+        :title="store.errorMsg ? '目录读取失败' : '目录不存在'"
+        :hint="store.errorMsg || '它可能已被删除或移动;返回上一级或重新加载看看'"
+        :busy="store.loading"
+        @retry="store.refresh()"
+      />
       <LnEmptyState
         v-else-if="!showList"
         icon="folder"

@@ -62,7 +62,13 @@ function onResize() {
   if (!nowMobile) drawerOpen.value = false
 }
 
+/** 断网时顶部提示条:恢复后自动消失 */
+function syncOnline() {
+  ui.setOnline(navigator.onLine)
+}
 onMounted(() => {
+  window.addEventListener('online', syncOnline)
+  window.addEventListener('offline', syncOnline)
   window.addEventListener('resize', onResize)
   window.addEventListener('keydown', onKeydown)
   void app.refreshHealth()
@@ -73,6 +79,8 @@ onMounted(() => {
   tasks.start()
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('online', syncOnline)
+  window.removeEventListener('offline', syncOnline)
   window.removeEventListener('resize', onResize)
   window.removeEventListener('keydown', onKeydown)
   app.stopPolling()
@@ -99,6 +107,9 @@ onBeforeUnmount(() => {
         <SideNav :mobile="true" :space-unread="app.spaceUnread" />
       </LnDrawer>
 
+      <div v-if="!ui.online" class="offline-bar" role="status" aria-live="polite">
+        网络已断开,部分内容可能不是最新;恢复连接后会自动刷新
+      </div>
       <main class="shell__main">
         <RouterView />
       </main>
@@ -218,5 +229,15 @@ onBeforeUnmount(() => {
 .hk__label { color: var(--l-text-dim); }
 @media (max-width: 899px) {
   .shell__main { padding: var(--sp-3); }
+}
+.offline-bar {
+  flex: none;
+  padding: 6px var(--sp-4);
+  font-size: var(--fs-caption);
+  text-align: center;
+  color: var(--l-text);
+  background: rgb(242 200 121 / 22%);
+  background: color-mix(in srgb, var(--l-amber) 22%, transparent);
+  border-bottom: var(--stroke) solid var(--l-outline);
 }
 </style>

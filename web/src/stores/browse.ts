@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import * as filesApi from '@/api/modules/files'
 import type { LsEntry } from '@/api/modules/files'
 import { fileKind, type FileKind } from '@/lib/format'
+import { invalidateOverview } from '@/api/modules/storage'
 
 export type SortKey = 'name' | 'size' | 'time'
 export type SortDir = 'asc' | 'desc'
@@ -123,6 +124,8 @@ export const useBrowseStore = defineStore('browse', {
      * silent=true 时不显示加载态,供可见状态下的定时同步使用(避免每几秒闪一次 spinner)。
      */
     async refresh(opts: { silent?: boolean } = {}) {
+      // 目录内容变化往往伴随用量/计数变化:让总览缓存失效(5s TTL)
+      invalidateOverview()
       if (!this.path) return
       if (refreshPromise) return refreshPromise
       const path = this.path

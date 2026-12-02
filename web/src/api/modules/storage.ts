@@ -1,5 +1,6 @@
 // 存储空间分析接口:总览 / 汇总 / 大文件 / 重复文件 / 趋势 / 磁盘健康 / 巡检 / 自动整理。
 import { api } from '../client'
+import { cached, invalidate } from '@/lib/ttl'
 
 export interface OverviewResp {
   version: string
@@ -191,7 +192,8 @@ export interface OrganizeJob {
 }
 
 export function overview(): Promise<OverviewResp> {
-  return api('/api/overview')
+  // 侧栏 / 总览 / 存储页都会拉它:5 秒内复用同一请求
+  return cached('overview', 5000, () => api<OverviewResp>('/api/overview'))
 }
 
 export interface BreakdownItem {
@@ -331,4 +333,9 @@ export function organizeJobs(): Promise<{ items: OrganizeJob[] }> {
 /** 触发一次索引刷新(admin):服务端立即返回,扫描在后台继续。 */
 export function indexRefresh(): Promise<{ ok: boolean }> {
   return api('/api/index/refresh', { method: 'POST' })
+}
+
+/** 写操作后调用:让下一次 overview() 重新取数 */
+export function invalidateOverview(): void {
+  invalidate('overview')
 }

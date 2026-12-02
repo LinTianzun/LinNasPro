@@ -91,7 +91,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
     })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
-    throw new ApiError(0, '网络请求失败,请检查服务连接')
+    throw new ApiError(0, navigator.onLine === false ? '网络已断开,请检查网络后重试' : '网络请求失败,请检查服务连接')
   }
 
   if (res.status === 401) {

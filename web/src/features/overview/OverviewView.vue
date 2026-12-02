@@ -13,6 +13,7 @@ import { playbackRecent, type PlaybackInfo } from '@/api/modules/media'
 import { toast } from '@/stores/toast'
 import { fmtSize, fmtTime, fmtInt } from '@/lib/format'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 
 const router = useRouter()
 
@@ -22,6 +23,8 @@ const resumed = ref<PlaybackInfo[]>([])
 const androidVersion = ref('')
 const refreshingIndex = ref(false)
 const loading = ref(false)
+/** 首屏拉取失败时展示重试块(不打断已渲染的部分) */
+const loadError = ref('')
 
 /** 构建期注入(见 vite.config.ts),避免页面里手写版本号。 */
 const WEB_VERSION = __WEB_VERSION__
@@ -33,10 +36,13 @@ const WEEK_MS = 7 * 24 * 3600 * 1000
 
 async function load() {
   loading.value = true
+  loadError.value = ''
   try {
     data.value = await overview()
   } catch (e) {
-    toast(e instanceof Error ? e.message : '读取总览失败', 'err')
+    const msg = e instanceof Error ? e.message : '读取总览失败'
+    loadError.value = msg
+    if (data.value) toast(msg, 'err')
   } finally {
     loading.value = false
   }
@@ -248,6 +254,7 @@ function actTone(index: number): string {
 
 <template>
   <div class="ov">
+    <LnErrorState v-if="loadError && !data" :hint="loadError" :busy="loading" @retry="refresh" />
     <header class="ov__head">
       <div class="ov__headmain">
         <h1 class="ov__h1">总览</h1>
