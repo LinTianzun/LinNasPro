@@ -39,6 +39,7 @@ export const SIZE_META: { id: UiSize; label: string }[] = [
 
 const LS_KEY = 'linnas_theme'
 const LS_SIZE = 'linnas_ui_size'
+const LS_NAV = 'linnas_nav_collapsed'
 const MEDIA_DARK = '(prefers-color-scheme: dark)'
 
 function readSize(): UiSize {
@@ -48,6 +49,10 @@ function readSize(): UiSize {
 
 function applySize(size: UiSize) {
   document.documentElement.dataset.uiSize = size
+}
+
+function readNavCollapsed(): boolean {
+  return localStorage.getItem(LS_NAV) === '1'
 }
 
 function readChoice(): ThemeChoice {
@@ -76,6 +81,8 @@ export const useUiStore = defineStore('ui', {
     resolved: 'blue' as ThemeId,
     /** 界面字号 / 控件尺寸档位 */
     size: readSize() as UiSize,
+    /** 桌面侧栏是否折叠为图标栏(记忆到 localStorage) */
+    navCollapsed: readNavCollapsed(),
   }),
   getters: {
     resolvedMeta: (s) => THEME_META.find((t) => t.id === s.resolved),
@@ -93,6 +100,13 @@ export const useUiStore = defineStore('ui', {
       this.size = size
       localStorage.setItem(LS_SIZE, size)
       applySize(size)
+    },
+    setNavCollapsed(v: boolean) {
+      this.navCollapsed = v
+      localStorage.setItem(LS_NAV, v ? '1' : '0')
+    },
+    toggleNav() {
+      this.setNavCollapsed(!this.navCollapsed)
     },
     setChoice(c: ThemeChoice) {
       this.choice = c

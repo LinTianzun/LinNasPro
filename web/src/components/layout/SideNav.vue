@@ -14,7 +14,7 @@ import { toast } from '@/stores/toast'
 import { addLib } from '@/api/modules/system'
 import { unreadBadge } from '@/lib/space'
 
-const props = defineProps<{ mobile?: boolean; spaceUnread?: number }>()
+const props = withDefaults(defineProps<{ mobile?: boolean; spaceUnread?: number; collapsed?: boolean }>(), { collapsed: false })
 const spaceBadge = computed(() => unreadBadge(props.spaceUnread ?? 0))
 
 const app = useAppStore()
@@ -140,12 +140,12 @@ function onAddLib() {
 </script>
 
 <template>
-  <nav class="sidenav" :class="{ 'sidenav--mobile': mobile }">
+  <nav class="sidenav" :class="{ 'sidenav--mobile': mobile, 'sidenav--collapsed': props.collapsed }">
     <template v-for="g in groups" :key="g.key">
       <div v-if="g.label" class="sidenav__group">{{ g.label }}</div>
       <ul class="sidenav__list">
         <li v-for="item in showGroup(g.items)" :key="item.to">
-          <RouterLink class="sidenav__item" :class="{ 'sidenav__item--active': isActive(item.to) }" :to="item.to">
+          <RouterLink class="sidenav__item" :class="{ 'sidenav__item--active': isActive(item.to) }" :to="item.to" :title="props.collapsed ? item.label : undefined">
             <LnIcon :name="item.icon" :size="17" />
             <span class="sidenav__nm">{{ item.label }}</span>
             <span v-if="item.to === '/space' && spaceBadge" class="sidenav__badge">{{ spaceBadge }}</span>
@@ -262,6 +262,14 @@ function onAddLib() {
   width: 100%;
 }
 .sidenav__add:hover { background: var(--l-surface-high); color: var(--l-text); }
+/* 折叠态:只留图标 */
+.sidenav--collapsed .sidenav__group,
+.sidenav--collapsed .sidenav__nm,
+.sidenav--collapsed .sidenav__badge,
+.sidenav--collapsed .sidenav__add span { display: none; }
+.sidenav--collapsed .sidenav__item,
+.sidenav--collapsed .sidenav__add { justify-content: center; padding: 0; }
+.sidenav--collapsed .sidenav__item--active::before { top: 9px; bottom: 9px; }
 .sidenav__foot {
   margin-top: auto;
   padding: var(--sp-3) var(--sp-2) var(--sp-1);
