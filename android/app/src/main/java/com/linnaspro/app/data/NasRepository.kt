@@ -72,6 +72,9 @@ class NasRepository @Inject constructor(
 
     suspend fun playbackRecent(limit: Int = 20) = io { client.playbackRecent(limit) }
 
+    /** 首页概览(/api/overview)。 */
+    suspend fun overview(): com.linnaspro.app.data.Overview = io { client.overview() }
+
     suspend fun searchContent(q: String, limit: Int = 50) = io { client.searchContent(q, limit) }
 
     suspend fun search(q: String, limit: Int = 100) = io { client.search(q, limit) }
