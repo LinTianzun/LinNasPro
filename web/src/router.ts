@@ -30,7 +30,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'vault', component: () => import('@/features/vault/VaultView.vue'), meta: { title: '隐私保险箱', icon: 'lock' } },
       { path: 'media', component: () => import('@/features/media/MediaView.vue'), meta: { title: '媒体库', icon: 'film' } },
       { path: 'collections', component: () => import('@/features/collection/CollectionView.vue'), meta: { title: '合集', icon: 'film' } },
-      { path: 'music', component: () => import('@/features/music/MusicView.vue'), meta: { title: '音乐', icon: 'music' } },
+      { path: 'music', redirect: { path: '/media', query: { type: 'audio' } } },
       { path: 'search', component: () => import('@/features/search/SearchView.vue'), meta: { title: '搜索', icon: 'search' } },
       { path: 'devices', component: () => import('@/features/devices/DevicesView.vue'), meta: { title: '设备', icon: 'monitor' } },
       { path: 'trash', component: () => import('@/features/trash/TrashView.vue'), meta: { title: '回收站', icon: 'trash' } },

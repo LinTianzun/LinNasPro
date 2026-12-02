@@ -244,7 +244,7 @@ function cursorEntry(): LsEntry | null {
 
 function previewCursor() {
   const e = cursorEntry()
-  if (e) openEntry(e)
+  if (e) activateEntry(e)
 }
 
 function renameCursor() {
@@ -574,12 +574,18 @@ async function onPickConfirm(dest: string) {
 }
 
 // ---------- 打开条目 ----------
-function openEntry(e: LsEntry, ev?: MouseEvent) {
+// 单击 = 选中该条目(单选),双击 = 打开(文件夹进入 / 媒体预览)。
+// Ctrl/Cmd+单击与勾选框等价(切换多选),Shift+单击范围选中。
+// 双击判断自己做:单击会触发列表重渲染,浏览器原生 dblclick 不可靠。
+let lastClick = { vp: '', t: 0 }
+const DBL_MS = 400
+
+function entryClick(e: LsEntry, ev?: MouseEvent) {
   const idx = store.viewEntries.findIndex((x) => x.name === e.name)
   if (idx >= 0) cursor.value = idx
-  // Ctrl/Cmd 单击:切换多选;Shift 单击:从锚点扩选;普通单击:打开
+  const vp = store.joinPath(e.name)
   if (ev && (ev.ctrlKey || ev.metaKey)) {
-    store.toggleSelect(store.joinPath(e.name))
+    store.toggleSelect(vp)
     anchor.value = idx
     return
   }
@@ -590,7 +596,23 @@ function openEntry(e: LsEntry, ev?: MouseEvent) {
     for (let k = a; k <= b; k++) store.selected.add(store.joinPath(store.viewEntries[k].name))
     return
   }
+  const now = Date.now()
+  if (lastClick.vp === vp && now - lastClick.t < DBL_MS) {
+    lastClick = { vp: '', t: 0 }
+    anchor.value = idx
+    activateEntry(e)
+    return
+  }
+  lastClick = { vp, t: now }
   anchor.value = idx
+  store.clearSelection()
+  store.selected.add(vp)
+}
+
+// 打开条目(文件夹进入下一层,媒体进播放器 / 看图,其它提示下载)。
+function activateEntry(e: LsEntry) {
+  const idx = store.viewEntries.findIndex((x) => x.name === e.name)
+  if (idx >= 0) cursor.value = idx
   if (e.isDir) {
     void store.enter(e.name)
     return
@@ -789,7 +811,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             :selected="store.selected.has(store.joinPath(e.name))"
             :clipboard-active="false"
             :hidden="isHidden(store.joinPath(e.name))"
-            @open="(ev) => openEntry(e, ev)"
+            @open="(ev) => entryClick(e, ev)"
             @toggle-select="store.toggleSelect(store.joinPath(e.name))"
             @menu="(ev) => onRowMenu(e, ev)"
             @drag-start="onDragStart(e, $event)"
@@ -808,7 +830,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             mode="grid"
             :selected="store.selected.has(store.joinPath(e.name))"
             :hidden="isHidden(store.joinPath(e.name))"
-            @open="(ev) => openEntry(e, ev)"
+            @open="(ev) => entryClick(e, ev)"
             @toggle-select="store.toggleSelect(store.joinPath(e.name))"
             @menu="(ev) => onRowMenu(e, ev)"
             @drag-start="onDragStart(e, $event)"
