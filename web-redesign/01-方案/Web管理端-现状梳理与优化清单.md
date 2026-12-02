@@ -367,3 +367,135 @@ grep -rhoE ':size="[0-9]+"' web/src --include=*.vue | grep -oE '[0-9]+' | sort -
 ```
 
 配套截图基线：`web-redesign/03-截图/audit-storage.jpg`、`audit-settings.jpg`、`myfiles-rail-icons.jpg`、`rt3-overview-kpi4.jpg`。
+
+---
+
+## 12. 第二轮补充：非视觉类优化点（工程 / 兼容 / 文案 / 健壮性）
+
+> 第一轮看的是「长什么样」（§11），这一轮看「怎么运转」。以下每条都带实测证据，可按 `grep` 复核。
+
+### 12.1 工程规范缺口
+
+| 项 | 实测 | 影响 | 建议 |
+|---|---|---|---|
+| ESLint | `web/devDependencies` **无 eslint**、无 `eslint.config.*`、无 lint 脚本；但源码里存在 `// eslint-disable-next-line vue/no-v-html`（`web/src/features/storage/StorageView.vue:1953`） | 该注释是**死指令**，规范全靠人工；`vue/no-v-html`、未使用变量之类问题不可能被拦住 | 加 `eslint + @vue/eslint-config-typescript` + flat config，至少 5 条规则：`vue/no-v-html`、`no-unused-vars`、`vue/multi-word-component-names`、`no-console`、`@typescript-eslint/no-explicit-any`；`npm run lint` 进 CI |
+| Prettier | 无配置 | 缩进/引号/换行各文件不一（本次改稿就遇到 CRLF/LF 混写导致 diff 爆量 2035 行） | 加 `.prettierrc` + `.gitattributes` 统一 `eol=lf` |
+| `data-testid` | **0 处** | E2E 只能靠中文文案/class 选择器，改文案即挂 | 关键交互元素（文件行、详情按钮、分页器、上传）加 `data-testid` |
+| E2E 覆盖 | `web/e2e/` 仅 4 条：`login / tasks / upload / vault`（`playwright.config.ts` 已在 CI 中执行） | 核心的**浏览、搜索、媒体、存储、设置**零覆盖；`我的文件` 是最大重构面却无回归保护 | 补 3 条：`browse.spec`（进入库→单击选中→双击打开→右栏）、`search.spec`、`storage.spec` |
+| 包体积分析 | 无 `rollup-plugin-visualizer` | `BrowseView` 已 76 KB，后续拆分无法量化收益 | 加 `npm run build:analyze` |
+| 可访问性检查 | 无 axe / pa11y | §11 的 a11y 问题只能靠人眼 | 加 `@axe-core/playwright` 在 E2E 里断言无 serious 级问题 |
+
+### 12.2 浏览器兼容性（真实风险）
+
+- **`color-mix()` 用了 217 处，`@supports` 回退 0 处。** `color-mix` 需要 Chrome 111+ / Safari 16.2+ / Firefox 113+。
+- 这意味着：**手机端旧版 Android WebView（<111）或旧 iPad Safari 打开时，所有用 `color-mix` 算出来的背景/边框/选中态会整条失效**（声明被丢弃 → 透明或继承），页面会「看着像坏了一半」。
+- 局域网 NAS 场景恰恰是「老手机、老平板、电视浏览器」高发区，这条概率不低。
+- 建议：
+  1. 关键底色（卡片、选中态、边框）改为**先给静态回退值，再写 `color-mix` 覆盖**（CSS 天然降级，顺序即回退）；
+  2. 或抽一个 `@supports (color: color-mix(in srgb, red, blue))` 包裹块，不支持时退回现有 token 值；
+  3. 在登录页加一次 UA/特性探测，不支持时给一次性提示条。
+
+### 12.3 交互一致性（第二轮实测）
+
+| 项 | 实测 | 建议 |
+|---|---|---|
+| 原生 `confirm()` | **18 处 / 6 个文件**：`StorageView`(5)、`DevicesView`(4)、`InboxView`(2)、`MusicView`(1)、`CollectionView`(1)、`LibraryPickModal`(1) | 统一换 `LnModal`：危险操作红色主按钮、说明影响面（如「将 12 个文件移入回收站，可在 30 天内恢复」） |
+| 分页器 | 仅 3 处使用（`StorageView`×2、`AuditView`×1） | 分享链接、回收站、收集箱、合集、设备列表都是全量渲染；数据一多就整页变长，建议统一 `LnPagination` 或无限滚动 |
+| `aria-live` | 全站 **1 处** | 加载完成、批量结果、错误提示应进 live region（读屏与键盘用户依赖） |
+| 表单校验时机 | 各页面不一（部分 `blur`、部分提交时） | 统一「失焦校验 + 提交时整表校验」，错误信息贴字段下方 |
+| 危险操作后果提示 | 只有「确定删除吗」 | 补「影响 N 项 / 可恢复性 / 占用空间」 |
+
+### 12.4 文案与术语（影响专业感）
+
+**术语需要一张对照表**（现状混用）：
+
+| 混用 | 出现处 | 建议统一为 |
+|---|---|---|
+| 存储库 / 存储空间 / 库 | 侧栏「存储空间」、我的文件「存储库」、概览「存储库」 | 「存储库」= 一个挂载点；「存储空间」= 那页统计页。文档里写清楚 |
+| 任务中心 / 传输与任务 | 侧栏「任务中心」、旧文案残留 | 「任务中心」 |
+| 合集 / 收藏集 | `/collections` 页标题「合集」、代码 `collection` | 「合集」 |
+| 隐私保险箱 / 保险箱 | 侧栏「隐私保险箱」、页面内「保险箱」 | 侧栏全称，页内简称（可接受，需在文档注明） |
+
+**其他文案问题**
+- 空态缺动作：`长期未访问`（存储页）、`我的收藏`、`合集` 的空态只有描述，没有「去这里做什么」的按钮。
+- 后端错误直出：`ApiError.message` 直接展示服务端字符串（如 `老密码不正确`（`server/security.go:1318`），「老密码」应为「原密码」）。
+- 标点不统一：半角逗号（§11 已举例）、量词缺失（「12 个文件」vs「12 文件」）。
+- 建议建 `web/src/lib/messages.ts`：错误码 → 用户可读中文映射，页面只读映射结果。
+
+### 12.5 数据展示规范
+
+| 项 | 现状 | 建议 |
+|---|---|---|
+| 千分位 | `toLocaleString()` 与裸数字混用（文件数有的 `1,234` 有的 `1234`） | 统一 `fmtInt()` |
+| 容量精度 | `94.4 GB` / `94 GB` / `3.50 TB` 混用 | 统一 1 位小数 + 单位自动进位，`< 1 GB` 显示 MB |
+| 时间 | 相对（「4 分钟前」）与绝对（「12-02 18:28」）混用，且无时区标注 | 列表用相对（<7 天）+ 绝对（≥7 天），`title` 给完整时间 |
+| 百分比 | `58%` / `58.3%` 混用 | 统一整数百分比 |
+| 排序稳定性 | 依名字排序时大小写/中文混排未定义 | `compareNatural` 已存在，需在全部排序点复用 |
+
+### 12.6 健壮性与并发
+
+- **401 已正确处理**（`web/src/api/client.ts:96` 清会话跳登录）✅
+- **多标签页/多设备不同步**：状态靠各页面自己轮询或 SSE（任务、对话空间有），文件列表在 4 秒静默同步（`BrowseView` 注释），但**我的文件新五区视图改完后需确认自动同步仍在**。
+- **长任务缺进度语义**：压缩/下载/移动只有一个转圈，建议 `任务中心` 里显示百分比 + 剩余时间（服务端已有进度字段则可直接用）。
+- **冲突处理**：重命名/移动时目标已存在的提示是「失败」；建议改为「同名冲突」弹窗，提供「覆盖/重命名/跳过」。
+- **网络中断**：无全局离线提示条；建议 `navigator.onLine` + 失败计数触发顶部黄条。
+
+### 12.7 效率型功能（用户会明显感知）
+
+| 功能 | 价值 | 成本 |
+|---|---|---|
+| 面包屑可下拉（点上级路径直接跳层） | 深目录里少点很多次 | 小 |
+| 「最近访问」区块（基于 `playbackRecent` 与浏览记录） | 回到上次位置 | 小 |
+| 列表视图点列头排序 | 桌面用户肌肉记忆 | 小 |
+| 详情面板显示「剩余空间 / 目标库可用」（移动/复制前预判） | 避免操作失败 | 小 |
+| 全局「跳转到路径」输入（`Ctrl+L`，支持粘贴 `/lib1/…`） | 高级用户直达 | 中 |
+| 收藏/回收站聚合视图支持右键「定位到所在库」 | 把聚合视图变成可用入口 | 小 |
+
+### 12.8 移动端与离线
+
+- 断点：≤1180px 我的文件变单列、≤1080px 侧栏收起，但**移动端仍是「桌面缩小版」**：侧栏抽屉、双列按钮、24px chip。
+- 建议：`< 720px` 走独立布局（底部 Tab 4 项 + 列表行 ≥56px + 长按菜单 + 全屏详情抽屉）。
+- 离线：可加 PWA manifest + 只读缓存（文件列表 + 缩略图），局域网断网时至少能看上次的目录结构；不建议做离线写入（会与索引冲突）。
+- 电视/大屏：>1920px 时内容区建议 `max-width: 1600px`，否则单行过长（当前是无限拉伸）。
+
+### 12.9 可维护性
+
+- `BrowseView.vue` 8 个 `<style>` 块、`StorageView.vue` 3,048 行（§5 已列），第二轮补充两条：
+  1. **截图基线**：`web-redesign/03-截图/` 已有 40+ 张，但无「哪些是基线、何时期望更新」的索引 → 建议加 `03-截图/README.md`（页面 → 截图 → 版本）。
+  2. **视觉回归**：Playwright 已有 `toHaveScreenshot()` 能力，可在 3 个核心页加快照对比，防止再出现「改 A 页崩 B 页」。
+
+### 12.10 新增优化项汇总（第二轮）
+
+**P0（半天）**
+1. 加 ESLint + Prettier + `.gitattributes(eol=lf)`，CI 加 `npm run lint`。
+2. 关键交互元素补 `data-testid`（先覆盖我的文件、上传、分页）。
+3. 给 `color-mix` 关键底色加静态回退（卡片、选中态、边框三类）。
+
+**P1（1 天）**
+4. 18 处原生 `confirm()` 换 `LnModal`（顺手加「影响面 + 可恢复性」文案）。
+5. 建 `lib/messages.ts` 错误码映射，页面不再直出后端英文/半成品中文。
+6. 统一 `fmtInt / fmtSize / fmtTime` 三个格式化函数并全站替换。
+7. 分享链接、回收站、收集箱、合集、设备列表接分页。
+
+**P2（1 天）**
+8. E2E 补 `browse / search / storage` 三条主流程 + axe 可访问性断言。
+9. 面包屑下拉、列头排序、最近访问、移动/复制前可用空间提示。
+10. 移动端 `≤720px` 独立布局 + PWA manifest（只读缓存）。
+
+---
+
+## 13. 附：两轮审计的复核方式
+
+```bash
+# §11 视觉刻度
+grep -rhoE 'font-size: ?[0-9.]+px' web/src --include=*.vue | wc -l        # 期望 0
+grep -rhoE ':size="[0-9]+"' web/src --include=*.vue | grep -oE '[0-9]+' | sort -u   # 期望 14 16 18 20 24
+
+# §12 工程规范
+grep -rc 'confirm(' web/src --include=*.vue | grep -v ':0'                # 期望 0（改 LnModal 后）
+grep -ro 'color-mix' web/src --include=*.vue | wc -l                      # 217，需配套 @supports 或回退
+grep -ro 'data-testid' web/src | wc -l                                    # 期望 ≥ 30
+npm run lint                                                              # 新增脚本，期望 0 error
+```
+
+两轮审计都只读代码与运行态，未改动任何业务逻辑；对照截图见 `web-redesign/03-截图/`（`audit-storage.jpg`、`audit-settings.jpg`、`myfiles-rail-icons.jpg`、`rt3-overview-kpi4.jpg`）。
