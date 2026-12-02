@@ -7,3 +7,6 @@ declare module '*.vue' {
   const component: DefineComponent<Record<string, unknown>, Record<string, unknown>, any>
   export default component
 }
+
+/** 构建期由 vite define 注入的 Web 管理端版本号(取自 package.json)。 */
+declare const __WEB_VERSION__: string

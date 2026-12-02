@@ -21,7 +21,10 @@ import (
 	"time"
 )
 
-//go:embed ui
+// 用 all: 前缀:go:embed 默认会跳过以 "_" 或 "." 开头的文件,而 Vite 会产出
+// `_plugin-vue_export-helper-*.js` 这类共享 chunk,不加前缀会被漏嵌导致页面报 404。
+//
+//go:embed all:ui
 var uiEmbedded embed.FS
 
 // uiFS is the web UI root: the embedded copy by default, or an on-disk
