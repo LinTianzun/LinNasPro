@@ -3,9 +3,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
-import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
-import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
@@ -216,8 +214,27 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
 
 <template>
   <div class="search">
-    <div class="search__bar">
-      <LnInput v-model="q" placeholder="搜索文件名、文件夹或正文内容…" @enter="run" />
+    <div class="src-head">
+      <div class="src-head__main">
+        <div class="src-head__crumb">全局搜索</div>
+        <h1 class="src-head__h1">{{ done && q ? `搜索「${q}」` : '全局搜索' }}</h1>
+        <p class="src-head__sub">文件名 + 正文索引（已索引文档的内容）；结果按类型分组，支持列表 / 网格视图</p>
+      </div>
+      <div v-if="done" class="src-head__stat">
+        <span>文件名 <b>{{ shownNameTotal }}</b></span>
+        <span>正文 <b>{{ shownContentTotal }}</b></span>
+      </div>
+    </div>
+
+    <div class="src-bar">
+      <LnIcon name="search" :size="17" class="src-bar__ic" />
+      <input
+        v-model="q"
+        class="src-bar__in"
+        placeholder="搜索文件名、文件夹或正文内容…"
+        @keyup.enter="run"
+      >
+      <button v-if="q" class="src-bar__clear" type="button" title="清空" @click="q = ''">✕</button>
       <LnBtn variant="primary" :loading="busy" @click="run">搜索</LnBtn>
     </div>
 
@@ -230,10 +247,17 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
     </div>
 
     <div class="search__filters">
-      <LnChip v-for="s in SCOPES" :key="s.key" :active="scope === s.key" clickable @click="scope = s.key">
+      <button
+        v-for="s in SCOPES"
+        :key="s.key"
+        class="src-chip"
+        :class="{ 'src-chip--on': scope === s.key }"
+        type="button"
+        @click="scope = s.key"
+      >
         {{ s.label }}
-      </LnChip>
-      <LnChip :active="pdfOnly" clickable @click="pdfOnly = !pdfOnly">仅 PDF</LnChip>
+      </button>
+      <button class="src-chip" :class="{ 'src-chip--on': pdfOnly }" type="button" @click="pdfOnly = !pdfOnly">仅 PDF</button>
       <div class="search__right">
         <div class="search__sort">
           <LnSelect v-model="sortBy" :options="SORTS" :disabled="scope === 'content'" title="排序方式" />
@@ -270,7 +294,7 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
       hint="文件名走索引即时返回;正文内容支持 txt/md/docx/xlsx/pptx 等格式"
     />
 
-    <template v-else>
+    <div v-else class="src-cols" :class="{ 'src-cols--single': !(filteredNameHits.length && filteredContentHits.length) }">
       <!-- 文件名 / 文件夹命中 -->
       <section v-if="filteredNameHits.length > 0" class="search__sec">
         <h2 class="search__sec-title">{{ nameScopeLabel }} · {{ shownNameTotal }} 个结果</h2>
@@ -333,7 +357,7 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
           </div>
         </div>
       </section>
-    </template>
+    </div>
   </div>
 </template>
 
@@ -343,12 +367,51 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
   flex-direction: column;
   gap: var(--sp-3);
 }
-.search__bar {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: stretch;
+
+/* 页头 */
+.src-head { display: flex; align-items: flex-end; gap: var(--sp-3); flex-wrap: wrap; }
+.src-head__main { min-width: 0; flex: 1; }
+.src-head__crumb { font-size: var(--fs-xs); color: var(--l-text-dim); }
+.src-head__h1 { margin: 2px 0 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
+.src-head__sub { margin: 4px 0 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.src-head__stat { display: flex; gap: var(--sp-4); font-size: var(--fs-caption); color: var(--l-text-dim); }
+.src-head__stat b { color: var(--l-text); font-size: var(--fs-md); margin-left: 4px; }
+
+/* 搜索卡（原型：图标 + 无边框输入 + 主按钮） */
+.src-bar {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: 8px 10px 8px 14px;
+  background: var(--l-surface); border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg); box-shadow: var(--card-shadow);
+  transition: border-color 0.16s, box-shadow 0.16s;
 }
-.search__bar > :first-child { flex: 1; }
+.src-bar:focus-within {
+  border-color: var(--l-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 12%, transparent);
+}
+.src-bar__ic { flex: none; color: var(--l-text-dim); }
+.src-bar__in {
+  flex: 1; min-width: 0; height: 36px; border: 0; background: none; outline: none;
+  font: inherit; font-size: var(--fs-md); color: var(--l-text);
+}
+.src-bar__in::placeholder { color: var(--l-text-dim); }
+.src-bar__clear {
+  flex: none; width: 26px; height: 26px; border-radius: var(--radius-pill);
+  color: var(--l-text-dim); font-size: 12px;
+}
+.src-bar__clear:hover { background: var(--l-surface-high); color: var(--l-text); }
+
+/* 结果两栏 */
+.src-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
+.src-cols--single { grid-template-columns: minmax(0, 1fr); }
+.src-cols > .search__sec {
+  background: var(--l-surface); border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg); box-shadow: var(--card-shadow);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3); min-width: 0;
+}
+@media (max-width: 1080px) {
+  .src-cols { grid-template-columns: minmax(0, 1fr); }
+}
 
 .search__recent {
   display: flex;
@@ -374,6 +437,15 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
 .search__recent-item:hover { color: var(--l-primary); border-color: var(--l-primary); }
 .search__recent-clear { padding: 2px 4px; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .search__recent-clear:hover { color: var(--l-danger); }
+
+.src-chip {
+  height: 28px; padding: 0 12px; border-radius: var(--radius-pill);
+  border: var(--stroke) solid var(--l-outline); background: var(--l-surface);
+  color: var(--l-text-dim); font-size: var(--fs-caption); font-weight: 500;
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.src-chip:hover { color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline)); }
+.src-chip--on { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); }
 
 .search__filters {
   display: flex;
