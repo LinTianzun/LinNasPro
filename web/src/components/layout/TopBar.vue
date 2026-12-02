@@ -173,18 +173,29 @@ function onSettings() {
 }
 
 .topbar__theme {
+  appearance: none;
+  -webkit-appearance: none;
   height: calc(var(--touch-target) - 6px);
-  min-width: 88px;
-  padding: 0 var(--sp-2);
+  min-width: 104px;
+  padding: 0 30px 0 var(--sp-3);
   border-radius: var(--radius-md);
   border: var(--stroke) solid var(--l-outline);
-  background: var(--l-surface-high);
+  background-color: var(--l-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
   color: var(--l-text);
   font-size: var(--fs-caption);
+  font-weight: 500;
   cursor: pointer;
   outline: none;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
 }
-.topbar__theme:hover { border-color: var(--l-primary); }
+.topbar__theme:hover {
+  border-color: color-mix(in srgb, var(--l-primary) 46%, var(--l-outline));
+  background-color: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
+}
 .topbar__theme:focus-visible { border-color: var(--l-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent); }
 
 .topbar__actions {

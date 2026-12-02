@@ -209,22 +209,10 @@ function hitMeta(h: IndexHit): string {
 const empty = computed(
   () => done.value && !busy.value && filteredNameHits.value.length === 0 && filteredContentHits.value.length === 0,
 )
-const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : scope.value === 'all' ? '文件与文件夹' : '文件名'))
 </script>
 
 <template>
   <div class="search">
-    <div class="src-head">
-      <div class="src-head__main">
-        <div class="src-head__crumb">全局搜索</div>
-        <h1 class="src-head__h1">{{ done && q ? `搜索「${q}」` : '全局搜索' }}</h1>
-        <p class="src-head__sub">文件名 + 正文索引（已索引文档的内容）；结果按类型分组，支持列表 / 网格视图</p>
-      </div>
-      <div v-if="done" class="src-head__stat">
-        <span>文件名 <b>{{ shownNameTotal }}</b></span>
-        <span>正文 <b>{{ shownContentTotal }}</b></span>
-      </div>
-    </div>
 
     <div class="src-bar">
       <LnIcon name="search" :size="17" class="src-bar__ic" />
@@ -235,7 +223,19 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
         @keyup.enter="run"
       >
       <button v-if="q" class="src-bar__clear" type="button" title="清空" @click="q = ''">✕</button>
-      <LnBtn variant="primary" :loading="busy" @click="run">搜索</LnBtn>
+      <div class="src-scopes">
+        <button
+          v-for="sc in SCOPES"
+          :key="sc.key"
+          class="src-scope"
+          :class="{ 'src-scope--on': scope === sc.key }"
+          type="button"
+          @click="scope = sc.key"
+        >
+          {{ sc.label }}
+        </button>
+      </div>
+      <LnBtn variant="primary" :loading="busy" class="src-bar__go" @click="run">搜索</LnBtn>
     </div>
 
     <div v-if="recent.length" class="search__recent">
@@ -247,17 +247,6 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
     </div>
 
     <div class="search__filters">
-      <button
-        v-for="s in SCOPES"
-        :key="s.key"
-        class="src-chip"
-        :class="{ 'src-chip--on': scope === s.key }"
-        type="button"
-        @click="scope = s.key"
-      >
-        {{ s.label }}
-      </button>
-      <button class="src-chip" :class="{ 'src-chip--on': pdfOnly }" type="button" @click="pdfOnly = !pdfOnly">仅 PDF</button>
       <div class="search__right">
         <div class="search__sort">
           <LnSelect v-model="sortBy" :options="SORTS" :disabled="scope === 'content'" title="排序方式" />
@@ -297,7 +286,7 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
     <div v-else class="src-cols" :class="{ 'src-cols--single': !(filteredNameHits.length && filteredContentHits.length) }">
       <!-- 文件名 / 文件夹命中 -->
       <section v-if="filteredNameHits.length > 0" class="search__sec">
-        <h2 class="search__sec-title">{{ nameScopeLabel }} · {{ shownNameTotal }} 个结果</h2>
+        <h2 class="search__sec-title">文件 <span class="search__sec-count">（{{ shownNameTotal }}）</span></h2>
         <!-- 列表 -->
         <div v-if="viewMode === 'list'" class="search__rows">
           <div v-for="h in filteredNameHits" :key="h.path" class="srow" @click="openHit(h)">
@@ -338,7 +327,7 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
 
       <!-- 正文命中 -->
       <section v-if="filteredContentHits.length > 0" class="search__sec">
-        <h2 class="search__sec-title">正文内容 · {{ shownContentTotal }} 个文件</h2>
+        <h2 class="search__sec-title">正文命中 <span class="search__sec-count">（{{ shownContentTotal }}）</span></h2>
         <div class="search__cards">
           <div v-for="h in filteredContentHits" :key="h.path" class="scard">
             <button class="scard__head" type="button" @click="openHit(h)">
@@ -362,6 +351,64 @@ const nameScopeLabel = computed(() => (scope.value === 'dir' ? '文件夹' : sco
 </template>
 
 <style scoped>
+/* 搜索栏里的类型胶囊 */
+.src-scopes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+}
+.src-scope {
+  height: 30px;
+  padding: 0 12px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-pill);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease);
+}
+.src-scope:hover {
+  color: var(--l-primary);
+  border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
+}
+.src-scope--on {
+  color: var(--l-on-primary);
+  background: var(--l-primary);
+  border-color: var(--l-primary);
+}
+.src-bar__go { margin-left: var(--sp-1); }
+
+/* 结果卡片 */
+.search__sec {
+  padding: var(--sp-4);
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow);
+}
+.search__sec-title {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--l-text);
+}
+.search__sec-count { color: var(--l-text-dim); font-weight: 500; font-size: var(--fs-sm); }
+.srow { border-radius: var(--radius-md); }
+.srow::after {
+  content: "›";
+  flex: none;
+  margin-left: var(--sp-2);
+  color: var(--l-text-dim);
+  font-size: 18px;
+  line-height: 1;
+}
+.srow:hover { background: var(--l-surface-high); }
+
 .search {
   display: flex;
   flex-direction: column;

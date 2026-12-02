@@ -637,3 +637,51 @@ H盘 1.50 / 3.15 TB · I盘 0.93 / 2.58 TB · …　·　共 6.13 TB，可用 3.
 
 > **未做（留给合并时）**：`web/package.json` 版本号未递增、`release/` 未重新打包——分支尚未合并，按仓库硬性约定「版本变化必须重新打包 exe」应在合入 `main` 后再一并 bump 到 `1.11.0` 并 `release.ps1 -ServerOnly`。
 > **待人工验收**：主题 × 界面密度（10 套主题 × 3 档尺寸）在新页面（设置、收藏、任务）上的观感回归；需要登录后逐页走查（自动化只能覆盖构建与单测）。
+
+---
+
+## §3.14 第二批细节：总览标题 / 存储单行 / 页签内容对应 / 侧栏选中 / 日志可读性 / 下拉与搜索
+
+> 对应反馈：总览要标题与右上刷新；存储「长期未访问」只占一行；设置「常规」「外观」内容与页签错位；侧栏选中态换样；操作日志字号偏小、列表与分页器相撞、分页需居中；下拉菜单样式统一（尤其顶栏主题选择）；全局搜索按参考图重排。
+
+### 3.14.1 总览页头（`features/overview/OverviewView.vue`）
+- 结构：`.ov__head`（左侧 `h1.ov__h1`「总览」+ `p.ov__sub` 副标题；右侧 `.ov__refresh` 图标按钮）位于 `.ov` 内、`.ovhero` 之前。
+- 尺寸：h1 用 `--fs-2xl`/700/`letter-spacing:-0.01em`；副标题 `--fs-sm` + `--l-text-dim`；刷新按钮 `calc(var(--touch-target) - 6px)` 方形、`--radius-md`、hover 主色描边 + 8% 主色底、`loading` 时 `disabled`。
+- 行为：点刷新调 `refresh()`（重取 overview / 趋势 / 磁盘 / 续播）。
+
+### 3.14.2 存储「长期未访问」单行（`features/storage/StorageView.vue`）
+- `v-for="it in staleItems.slice(0, 6)"`；容器 `grid-template-columns: repeat(6, minmax(0,1fr))`，≤1200px 三列、≤720px 两列。
+- 含义：无论命中多少条都只占一行，完整列表走右上「查看全部」。
+
+### 3.14.3 设置页签与内容必须一一对应（`components/settings/SettingsPanel.vue`）
+- `TABS = ['常规','外观','网络唤醒','对话空间','异地备份','维护','系统信息', …(admin?'用户')]`。
+- **顺序调整时，`v-if="tab === '…'"` 的条件必须与内容块一起换**：主题块属「外观」、通用/安全/存储与索引块属「常规」。只换 `TABS` 顺序而不换条件，会出现「点外观看到通用设置」这类错位。
+- 「外观」= 主题（10 张 `.set__theme` 卡：深 5 浅 5）+ 跟随系统 + 界面大小三档；「常规」= 通用（服务器名称）/ 安全（闲置锁定、告警阈值、危急阈值）/ 存储与索引（回收站保留、转码缓存、对账间隔）。
+
+### 3.14.4 侧栏选中态（`components/layout/SideNav.vue`）
+- 选中：`background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface))`、`color: var(--l-primary)`、`font-weight: 600`、圆角沿用 `--radius-md`。
+- **不再使用**左侧 3px 竖条（`.sidenav__item--active::before` 已删除，折叠态相关规则同步删除）。
+
+### 3.14.5 操作日志可读性（`features/audit/AuditView.vue`）
+- 行：`padding: 10px var(--sp-4)`、`font-size: var(--fs-sm)`、`line-height: 1.5`、行间 `border-bottom`、hover `--l-surface-high`；表头 `--fs-caption`/600。
+- 时间/目标列降到 `--fs-caption`；状态改为胶囊（`min-width:44px`、`padding:2px 8px`、11px/600）。
+- 分页器：外层 `.au__pager`（`justify-content:center`、`padding: var(--sp-3) var(--sp-4) var(--sp-4)`、`border-top`、`margin-top: var(--sp-2)`），与列表留出间距不再相撞。
+- 注意：scoped 样式里覆盖同选择器规则时，**必须放在 `<style scoped>` 的最末尾**，否则被后面的原规则按同权重后置覆盖。
+
+### 3.14.6 下拉菜单统一（`components/ui/LnSelect.vue`、`components/layout/TopBar.vue`）
+- `LnSelect` 按钮：`background: var(--l-surface)`、`min-height: calc(var(--touch-target) - 12px)`、`--radius-md`、`font-weight:500`；hover 主色 46% 描边 + 6% 主色底；focus 三像素主色光环（`box-shadow`，不用 outline）。
+- 顶栏主题选择是原生 `<select>`：`appearance: none` + 内联 SVG 箭头（`background-image: url("data:image/svg+xml,…")`、`background-position: right 10px center`）、`padding-right: 30px`、`min-width: 104px`。
+
+### 3.14.7 全局搜索重排（`features/search/SearchView.vue`）
+- 去掉大页头，首个元素即搜索卡 `.src-bar`（放大镜图标 + 无边框输入 + `✕` + 类型胶囊 `.src-scopes` + 主按钮）。
+- 类型胶囊：`.src-scope`（30px 高、`--radius-pill`、描边默认、选中 `--l-primary` 实底白字），文案沿用「文件名 / 文件夹 / 内容 / 全部」。
+- 结果区：每个分区是一张卡 `.search__sec`（`--l-surface` + `--l-outline` + `--radius-lg` + `--card-shadow` + `--sp-4` 内边距）；标题「文件（N）」「正文命中（N）」，计数用 `--fs-sm`/`--l-text-dim`。
+- 行：`.srow` 圆角 + hover 底色，行尾用 `::after { content:"›" }` 表示可点进。
+
+### 3.14.8 验收（52802 测试实例，`server/.ov-check`，标准密度 1440×900）
+- 总览：`.ov__h1`=「总览」、刷新按钮存在；hero 环形 44%、4 KPI、右列「继续观看 / 媒体与内容统计 / 最近活动」。
+- 存储：hero 3 个环形（`mask: radial-gradient` 挖空）；「长期未访问」6 张卡单行。
+- 设置：页签首两位「常规 / 外观」；常规 = 通用 + 安全 + 存储与索引；外观 = 主题（10 张）+ 界面大小。
+- 操作日志：36 行、行字号 13px、行高 `10px 16px`、分页器居中且与表格有间距。
+- 搜索：无页头、类型胶囊在框内右侧、结果「文件（85）」卡片化。
+- 截图：`03-截图/rt5-overview.jpg`、`rt5-storage.jpg`、`rt5-settings-general.jpg`、`rt5-settings-appearance.jpg`、`rt5-audit.jpg`。

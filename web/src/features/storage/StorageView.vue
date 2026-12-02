@@ -1669,7 +1669,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-else-if="staleItems.length" class="stv__stale">
           <button
-            v-for="it in staleItems"
+            v-for="it in staleItems.slice(0, 6)"
             :key="it.path"
             class="stv__stalecard"
             type="button"
@@ -2881,7 +2881,9 @@ onBeforeUnmount(() => {
 .stv__kind--child .stv__kind-bar { opacity: 0.75; }
 /* 长期未访问:缩略图网格 */
 .stv__hb-right { display: flex; align-items: center; gap: var(--sp-2); }
-.stv__stale { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--sp-3); }
+.stv__stale { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sp-3); }
+@media (max-width: 1200px) { .stv__stale { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .stv__stale { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .stv__stalecard {
   display: flex;
   flex-direction: column;

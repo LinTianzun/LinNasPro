@@ -319,18 +319,9 @@ function onAddLib() {
 /* 选中态:左侧竖条(Android 同款)+ 主题色文字 */
 .sidenav__item--active {
   position: relative;
-  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface));
   color: var(--l-primary);
-}
-.sidenav__item--active::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 7px;
-  bottom: 7px;
-  width: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--l-primary);
+  font-weight: 600;
 }
 .sidenav__nm {
   overflow: hidden;
@@ -373,7 +364,6 @@ function onAddLib() {
 .sidenav--collapsed .sidenav__add span { display: none; }
 .sidenav--collapsed .sidenav__item,
 .sidenav--collapsed .sidenav__add { justify-content: center; padding: 0; }
-.sidenav--collapsed .sidenav__item--active::before { top: 9px; bottom: 9px; }
 .sidenav__foot {
   flex: none;
   padding: var(--sp-3) var(--sp-2) var(--sp-3);
@@ -384,6 +374,7 @@ function onAddLib() {
   font-size: 11.5px;
   color: var(--l-text-dim);
   background: var(--l-surface);
+  padding-bottom: var(--sp-3);
 }
 .sidenav__foot-top {
   display: flex;

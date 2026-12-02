@@ -112,13 +112,16 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
           <span><span class="au__status" :class="`au__status--${statusClass(e.status)}`">{{ e.status }}</span></span>
         </div>
       </div>
-      <LnPagination v-model:page="page" v-model:page-size="pageSize" :total="shown.length" :sizes="[50, 100, 200]" />
+      <div class="au__pager">
+        <LnPagination v-model:page="page" v-model:page-size="pageSize" :total="shown.length" :sizes="[50, 100, 200]" />
+      </div>
     </template>
     </div>
   </div>
 </template>
 
 <style scoped>
+
 .au__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
 .au__stat {
   display: flex; align-items: center; gap: 10px;
@@ -170,4 +173,28 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
 .au__status { display: inline-block; padding: 0 6px; border-radius: var(--radius-pill); }
 .au__status--ok { color: var(--l-success); }
 .au__status--bad { color: var(--l-danger); }
+/* 列表可读性 + 分页区 */
+.au__tr {
+  padding: 10px var(--sp-4);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  border-bottom: var(--stroke) solid var(--l-outline);
+}
+.au__tr--head {
+  padding: 9px var(--sp-4);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.au__tr:not(.au__tr--head):hover { background: var(--l-surface-high); }
+.au__time { font-size: var(--fs-caption); }
+.au__target { font-size: var(--fs-caption); }
+.au__status { display: inline-block; min-width: 44px; text-align: center; padding: 2px 8px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 600; }
+.au__pager {
+  display: flex;
+  justify-content: center;
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+  border-top: var(--stroke) solid var(--l-outline);
+  margin-top: var(--sp-2);
+}
 </style>

@@ -396,7 +396,7 @@ onUnmounted(() => {
   </div>
 
   <!-- 外观 -->
-  <div v-if="tab === '常规'" class="set__form">
+  <div v-if="tab === '外观'" class="set__form">
     <p class="set__group">主题</p>
     <p class="set__dim">与 Android 客户端同源(design/tokens.json → tokens.css / colors.xml),切换即时生效并记住选择。</p>
     <div class="set__themes">
@@ -446,7 +446,7 @@ onUnmounted(() => {
   </div>
 
   <!-- 常规 -->
-  <div v-else-if="tab === '外观'" class="set__form">
+  <div v-else-if="tab === '常规'" class="set__form">
     <p class="set__group">通用</p>
     <LnField label="服务器名称" hint="显示在标题栏、品牌区与扫码说明">
       <LnInput v-model="serverName" placeholder="例如:林知雨的NAS" />

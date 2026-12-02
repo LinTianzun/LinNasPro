@@ -248,6 +248,16 @@ function actTone(index: number): string {
 
 <template>
   <div class="ov">
+    <header class="ov__head">
+      <div class="ov__headmain">
+        <h1 class="ov__h1">总览</h1>
+        <p class="ov__sub">家庭云盘的实时状态、存储用量与最近动作</p>
+      </div>
+      <button class="ov__refresh" type="button" :disabled="loading" title="刷新" @click="refresh()">
+        <LnIcon name="refresh" :size="16" />
+      </button>
+    </header>
+
     <!-- hero -->
     <section class="ovhero">
       <div class="ovhero__main">
@@ -469,6 +479,46 @@ function actTone(index: number): string {
 }
 
 /* ---- hero ---- */
+.ov__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-1);
+}
+.ov__h1 {
+  margin: 0;
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--l-text);
+}
+.ov__sub {
+  margin: 5px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+}
+.ov__refresh {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(var(--touch-target) - 6px);
+  height: calc(var(--touch-target) - 6px);
+  border: 1px solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease);
+}
+.ov__refresh:hover {
+  color: var(--l-primary);
+  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
+  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+}
+.ov__refresh:disabled { opacity: 0.55; cursor: default; }
+
 .ovhero {
   position: relative;
   display: flex;
