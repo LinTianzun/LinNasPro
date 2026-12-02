@@ -134,6 +134,8 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 
 ## 8. P7 · 收尾（1.0d，vc 107→108）
 
+> 执行口径（2026-12-03）：T-080 用 CI 三件套 + 守卫完成静态回归；T-081 校验中英词条 1329 对 1329 完全齐平；T-083 真机清单见 [ANDROID_UI_ACCEPTANCE.md](ANDROID_UI_ACCEPTANCE.md)（需在设备上执行并回填）；T-084 见 §11。
+
 | # | 任务 | 内容 | 估算 |
 |---|---|---|---|
 | T-080 | 全量回归：`testDebugUnitTest` + `assembleDebug` + `lintDebug` + 三条守卫；真机跑 5 Tab/首页/文件/我的/备份/传输/媒体 主路径 | 0.3d |
@@ -178,9 +180,21 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-055/T-056/T-057 | 版本 1.9.3/105 + APK 已出；上传暂停沿用 v1.8.x 409 语义（未新增代码）；传输页旧备份卡隐藏并保留隐藏视图兼容旧调用。 |
 | 2026-12-03 | 本条 | T-060/T-061 | 传输页四源同构：新增四源概览卡（`transfersStatusCard`/`transfersStatusText`）+ 第 4 段「服务端任务」（`serverTasksTitle`/`serverTasksList`/`serverTasksEmpty`，行复用 `item_transfer`）；数据走 `GET /api/tasks`（`data/ServerTask.kt` 解析 + `ClientTasks.kt` + `NasRepository.serverTasks()`），5s 拉取、行视图复用不闪烁；状态文案五态双语；`ServerTaskTest` 4 例。 |
 | 2026-12-03 | 本条 | T-062/T-063/T-064 | 暂停/取消语义：安卓只消费 409 `upload_paused`（`ClientUpload`/`UploadInterrupted`），不在端上发起暂停；Web 端 v2.0.0 任务中心已具备「已暂停」筛选与「暂停全部」（`web/src/features/tasks/TasksView.vue`），故 T-064 无需新增横幅代码，仅复核。 |
+| 2026-12-03 | 本条 | T-080 | 静态回归：`testDebugUnitTest`（325 例）/`assembleDebug`/`lintDebug`（0 error）+ `I18nGuardTest`/`DataAccessGuardTest`/`ComposeDrawableGuardTest` 三条守卫全绿；真机主路径按 [ANDROID_UI_ACCEPTANCE.md](ANDROID_UI_ACCEPTANCE.md) 待设备执行。 |
+| 2026-12-03 | 本条 | T-081 | i18n 齐平校验：`values/strings.xml` 与 `values-en/strings.xml` 各 1329 条、双向差集为空；新版页面（首页/我的/备份/传输/媒体头部）文案全部 stringResource，无新增硬编码；英文长句已按 `maxLines=1 + Ellipsis` 兜底。 |
+| 2026-12-03 | 本条 | T-082 | 发版 1.9.6 / versionCode 108：`release.ps1 -AndroidOnly` 产出 APK 与 `android-version.json`；CHANGELOG/PLAN/DEVELOPMENT_STATUS/AGENTS/README/RELEASING/ARCHITECTURE 版本行同步。 |
+| 2026-12-03 | 本条 | T-083 | 新增 `docs/ANDROID_UI_ACCEPTANCE.md`：9 组 30 项真机清单（导航/首页/文件/我的/备份/传输/媒体/主题语言/升级回滚），含问题记录表，供设备上逐项勾选。 |
+| 2026-12-03 | 本条 | T-084 | 任务清单新增 §11 回滚预案：单 PR `git revert`、整体 `git checkout 93707e0 -- android/`、直接装旧 APK；数据兼容（仅新增 `last_tab_key`/`me_groups` 两个 key）、服务端零改动；分支建议 merge 不合 squash。 |
 | 2026-12-03 | 本条 | T-070 | 媒体页头部改 Compose 试点：新增 `ui/media/MediaHeader.kt`（`MediaHeaderState` + `MediaHeaderBar` 胶囊分段 + 文件夹路径 + 「离线可用 N 项」入口），`activity_main.xml` 媒体页顶部加 `media_header_compose`（ComposeView），旧 `mediaToggle`/`mediaModeToggle` 保留视图但隐藏；`MediaTabController` 接线回调，切类型回根目录、切模式换适配器与原来 1:1。 |
 | 2026-12-03 | 本条 | T-071/T-072 | **延后**：月分组时间线（`MediaTimelineState`）与整页 Compose 网格迁移涉及 `MediaGridAdapter`/`MediaFolderAdapter` 重写与 3 万条滚动性能验证，风险与回归面大，列为 P7 之后的优化 backlog；P6 仅保留 `MediaTabController` 胶水层不变。 |
 | 2026-12-03 | 本条 | T-073 | 详情跳转沿用既有 `openEntry`：转码格式走 `PlayerActivity`、图片走 `ImageActivity`、已离线条目走 `localFile`；P6 未改动该路径（行为保持）。 |
 | 2026-12-03 | 本条 | T-074 | 新增 `test/.../ui/media/MediaHeaderTest.kt` 3 例（只计完成态音视频/图片、空列表、无扩展名）；`offlineMediaCount` 为纯函数；全量单测 **325 例**通过。 |
 | 2026-12-03 | 本条 | T-075 | 新增双语词条 `media_root`/`media_offline_count`；版本 1.9.5 / versionCode 107 + `release.ps1 -AndroidOnly` 产出 APK；P6（试点范围）完成。 |
 | 2026-12-03 | 本条 | T-065 | 新增 `transfer_server_tasks`/`transfer_no_server_tasks`/`transfer_status_idle`/`transfer_status_fmt`/`transfer_state_*` 双语共 9 条；全量单测 322 例通过。 |
+## 11. 回滚预案（T-084）
+
+- **单个 PR 回滚**：本分支的每个 PR 为独立提交，`git log --oneline` 找到该 PR 提交后 `git revert <sha>`；因改动集中在 android/ 与 docs/，revert 不会牵动服务端与 Web。
+- **整体回退到 v1.8.92 行为**：`git checkout 93707e0 -- android/` 可把 Android 源码恢复到改版前基线；更稳妥的是直接安装旧 APK（`release/linNasPro-1.8.92-debug.apk`），数据与服务端协议未变化，无需迁移。
+- **分支策略**：`android-ui-redesign` 为功能分支，合入主干建议 **merge（保留逐任务提交便于定位）** 而非 squash；合入前确保 CI 三件套（单测 / assembleDebug / lintDebug）绿。
+- **数据兼容**：本次改版只新增「上次 Tab 按页面名持久化」（`ThemeStore.last_tab_key`）与「我的页分组展开偏好」（`MeGroupsPrefs`），均为新增 key，旧版本读取时忽略、新版本回退到旧 APK 也不受影响。
+- **服务端**：未改动任何接口；`/api/system/backup/*` 与 `/api/tasks` 为既有接口，回滚客户端不影响服务端。
