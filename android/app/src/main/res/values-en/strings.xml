@@ -300,4 +300,10 @@
     <string name="vault_current_folder">Current folder</string>
     <string name="vault_pick_current_folder">Choose current folder: %1$s</string>
     <string name="action_lock">Lock</string>
+    <string name="settings_section_language">Language</string>
+    <string name="settings_language">App language</string>
+    <string name="settings_language_sub">Follows the system by default; the whole app switches immediately</string>
+    <string name="lang_system">System default</string>
+    <string name="lang_zh">简体中文</string>
+    <string name="lang_en">English</string>
 </resources>

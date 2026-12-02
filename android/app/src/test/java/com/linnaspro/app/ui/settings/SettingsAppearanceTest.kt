@@ -51,4 +51,22 @@ class SettingsAppearanceTest {
         assertEquals("1024", s.limitText)
         assertEquals(0, s.themeIndex)
     }
+
+    @Test
+    fun `language tag normalizes to supported candidates`() {
+        assertEquals("zh-CN", normalizeLanguageTag("zh-CN"))
+        assertEquals("zh-CN", normalizeLanguageTag("zh-Hans-CN"))
+        assertEquals("en", normalizeLanguageTag("en-US"))
+        assertEquals("", normalizeLanguageTag("fr-FR"))
+        assertEquals("", normalizeLanguageTag(""))
+    }
+
+    @Test
+    fun `language label maps every candidate`() {
+        assertEquals(R.string.lang_system, languageLabelRes(""))
+        assertEquals(R.string.lang_zh, languageLabelRes("zh-CN"))
+        assertEquals(R.string.lang_en, languageLabelRes("en"))
+        assertEquals(R.string.lang_system, languageLabelRes("fr"))
+        assertEquals(listOf("", "zh-CN", "en"), LANGUAGE_TAGS)
+    }
 }

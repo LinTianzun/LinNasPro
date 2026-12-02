@@ -297,6 +297,18 @@ i18n 第二期沿用 1.8.82 的闸门:新增 83 条中英词条,并把四类「�
   `PlayerDetailPaneTest` 断言资源 id;`FilesUiTest` 的 `@Config` 补 `zh-rCN`(默认 locale 会命中 `values-en`)。
 - **基线**:1686 处 / 65 文件 → **1658 处 / 61 文件**;287 例单测全绿,`lintDebug` 仍 0 error。
 
+## 5.8 设置页语言切换(2026-12-03,1.8.86)
+
+**动机**:i18n 做完了词条,但用户没有任何入口切语言 —— `locales_config.xml` 只在系统设置里可见,App 内不可达。
+
+**做法(Per-App Language,零新依赖)**:
+- `MainActivity` 等页面本就继承 `AppCompatActivity`,项目已带 `androidx.appcompat:appcompat:1.7.0`,直接用 `AppCompatDelegate.setApplicationLocales(LocaleListCompat)`。
+- `SettingsAppearanceScreen` 新增「语言」分区:`LANGUAGE_TAGS = ["", "zh-CN", "en"]`(空串 = 跟随系统)、`languageLabelRes(tag)`、`normalizeLanguageTag(tags)`(把 `getApplicationLocales().toLanguageTags()` 归一成候选);每一行带选中勾。
+- `SettingsTabController.applyLanguage(tag)`:`tag` 为空 → `getEmptyLocaleList()`,否则 `forLanguageTags(tag)`;AppCompat 触发界面重建,`syncAppearanceUi()` 回到状态里。
+- Manifest 加 `AppLocalesMetadataHolderService` + `autoStoreLocales=true`,选择持久化。
+
+**结果**:切换立即生效、重启保持;新增词条 6 条(总计 303);单测 289 → 291。
+
 ## 5.7 i18n 第四期 a:保险箱与图片查看(2026-12-03,1.8.85)
 
 - **范围**:`VaultActivity.kt`(162 处)、`ui/vault/VaultScreen.kt`(18 处)、`ImageActivity.kt`(17 处)。

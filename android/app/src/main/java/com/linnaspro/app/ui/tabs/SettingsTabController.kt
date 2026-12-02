@@ -40,6 +40,7 @@ import com.linnaspro.app.ThemeStore
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.ui.settings.SettingsAdminScreen
 import com.linnaspro.app.ui.settings.SettingsAppearanceScreen
+import com.linnaspro.app.ui.settings.normalizeLanguageTag
 import com.linnaspro.app.ui.settings.SettingsAppearanceState
 import com.linnaspro.app.ui.settings.SettingsAdminState
 import com.linnaspro.app.ui.settings.SettingsConnectionScreen
@@ -239,6 +240,17 @@ class SettingsTabController(
         syncAppearanceUi()
     }
 
+    /** 应用语言:空串 = 跟随系统。AppCompat 会持久化并重建界面。 */
+    private fun applyLanguage(tag: String) {
+        val localeList = if (tag.isBlank()) {
+            androidx.core.os.LocaleListCompat.getEmptyLocaleList()
+        } else {
+            androidx.core.os.LocaleListCompat.forLanguageTags(tag)
+        }
+        androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(localeList)
+        appearanceState.languageTag = tag
+    }
+
     /** 把上传限速与当前主题读进 Compose 状态。 */
     private fun syncAppearanceUi() {
         val c = host.context
@@ -246,6 +258,9 @@ class SettingsTabController(
         val savedKbps = Prefs.get(UploadService.PREF_LIMIT_KBPS, "1024").toLongOrNull() ?: 1024
         appearanceState.limitText = if (savedKbps > 0) savedKbps.toString() else "1024"
         appearanceState.themeIndex = ThemeStore.index(c)
+        appearanceState.languageTag = normalizeLanguageTag(
+            androidx.appcompat.app.AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        )
     }
 
     /** 上传限速开关:开启时若输入框为空/非法补默认 1024。 */
@@ -716,6 +731,7 @@ class SettingsTabController(
                         onLimitText = { appearanceState.limitText = it },
                         onSaveLimit = { saveUploadLimit() },
                         onPickTheme = { pickTheme(it) },
+                        onPickLanguage = { applyLanguage(it) },
                     )
                 }
             }

@@ -2,6 +2,14 @@
 
 LinNasPro 的 Android 客户端最初只有中文硬编码文案,从 **1.8.82** 起启动国际化专项:**所有界面文案走资源文件**,默认中文、内置英文,后续再加语言只需新增 `values-<lang>/strings.xml`。本文是这个专项的唯一进度与约定入口。
 
+## 应用语言切换
+
+入口在「设置 → 传输与外观 → 语言」,三选一:跟随系统 / 简体中文 / English。
+
+- 实现:`AppCompatDelegate.setApplicationLocales`(appcompat 1.7.0)+ Manifest 的 `AppLocalesMetadataHolderService`(`autoStoreLocales=true`)负责持久化;`locales_config.xml` 让系统设置里也能看到本 App 的语言项。
+- 状态归一:`normalizeLanguageTag(tags)` 把系统返回的语言列表折成候选之一(`zh*` → `zh-CN`,`en*` → `en`,其余 → 跟随系统)。
+- 新增文案时记得同时进 `values/` 与 `values-en/`,`I18nGuardTest.everyStringHasEnglishTranslation` 会挡住漏翻。
+
 ## 现状(1.8.82 起点)
 
 | 项 | 状态 |

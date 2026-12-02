@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,8 @@ class SettingsAppearanceState {
     var limitOn by mutableStateOf(false)
     var limitText by mutableStateOf("1024")
     var themeIndex by mutableIntStateOf(0)
+    /** 应用语言标签:空串表示跟随系统。 */
+    var languageTag by mutableStateOf("")
 }
 
 /** 限速提示词条(文案在 strings.xml,测试只断言词条)。 */
@@ -62,6 +65,27 @@ internal fun uploadLimitHintRes(on: Boolean): Int =
 internal fun parseUploadLimitKbps(text: String): Long? {
     val kbps = text.trim().toLongOrNull() ?: return null
     return if (kbps in 1..1_048_576L) kbps else null
+}
+
+/** 应用语言候选:空串 = 跟随系统。 */
+internal val LANGUAGE_TAGS = listOf("", "zh-CN", "en")
+
+/** 语言选项文案。 */
+@StringRes
+internal fun languageLabelRes(tag: String): Int = when (tag) {
+    "zh-CN" -> R.string.lang_zh
+    "en" -> R.string.lang_en
+    else -> R.string.lang_system
+}
+
+/** 把 AppCompat 返回的语言列表归一成候选标签(只认中/英,其余按跟随系统显示)。 */
+internal fun normalizeLanguageTag(tags: String): String {
+    val first = tags.split(',').firstOrNull()?.trim()?.lowercase().orEmpty()
+    return when {
+        first.startsWith("zh") -> "zh-CN"
+        first.startsWith("en") -> "en"
+        else -> ""
+    }
 }
 
 /** 主题色块每行 5 个(与原实现一致)。 */
@@ -80,10 +104,35 @@ fun SettingsAppearanceScreen(
     onLimitText: (String) -> Unit,
     onSaveLimit: () -> Unit,
     onPickTheme: (Int) -> Unit,
+    onPickLanguage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
     Column(modifier = modifier.fillMaxWidth()) {
+        SettingsSectionTitle(stringResource(R.string.settings_section_language), Modifier.padding(top = 20.dp, bottom = 10.dp))
+        SettingsGroupCard {
+            Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingsIconTile(R.drawable.ic_globe)
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text(stringResource(R.string.settings_language), fontSize = 15.sp, color = colors.text)
+                        Text(
+                            stringResource(R.string.settings_language_sub),
+                            fontSize = 12.sp,
+                            color = colors.textDim,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+                Column(Modifier.padding(top = 10.dp)) {
+                    LANGUAGE_TAGS.forEachIndexed { index, tag ->
+                        if (index > 0) SettingsRowDivider(inset = 8.dp)
+                        LanguageRow(tag = tag, selected = tag == state.languageTag) { onPickLanguage(tag) }
+                    }
+                }
+            }
+        }
+
         SettingsSectionTitle(stringResource(R.string.settings_section_transfer), Modifier.padding(top = 20.dp, bottom = 10.dp))
         SettingsGroupCard {
             Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 18.dp)) {
@@ -143,6 +192,32 @@ fun SettingsAppearanceScreen(
                     modifier = Modifier.padding(top = 14.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun LanguageRow(tag: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(languageLabelRes(tag)),
+            fontSize = 14.sp,
+            color = if (selected) colors.primary else colors.text,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                painter = painterResource(R.drawable.ic_sheet_check),
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

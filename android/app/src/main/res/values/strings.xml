@@ -300,4 +300,10 @@
     <string name="vault_current_folder">当前文件夹</string>
     <string name="vault_pick_current_folder">选择当前文件夹:%1$s</string>
     <string name="action_lock">锁定</string>
+    <string name="settings_section_language">语言</string>
+    <string name="settings_language">应用语言</string>
+    <string name="settings_language_sub">默认跟随系统;选择后整个 App 立刻切换</string>
+    <string name="lang_system">跟随系统</string>
+    <string name="lang_zh">简体中文</string>
+    <string name="lang_en">English</string>
 </resources>
