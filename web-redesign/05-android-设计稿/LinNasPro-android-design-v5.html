@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LinNasPro · Android 界面设计 v5.3（项目原生）</title>
+<title>LinNasPro · Android 界面设计 v5.4（项目原生）</title>
 <style>
   :root{
     --ink:#0B0D11; --surface:#14181F; --surface-high:#1C222C; --outline:#2A323E;
@@ -309,7 +309,7 @@
 
   /* 海报卡 + 我的 */
   .poster{border-radius:14px}
-  .poster .art{background:linear-gradient(140deg,color-mix(in oklab,var(--cat-video) 62%,var(--ink)),color-mix(in oklab,var(--cat-image) 26%,var(--surface-high)) 78%)}
+  .poster .art{background:linear-gradient(140deg,color-mix(in oklab,var(--cat-video) 55%,#0B0D11),color-mix(in oklab,var(--cat-image) 30%,#14181F) 82%)}
   .profile{border-radius:20px;background:linear-gradient(150deg,color-mix(in oklab,var(--primary) 24%,var(--surface)),var(--surface) 64%)}
   .avatar{background:linear-gradient(150deg,var(--primary),color-mix(in oklab,var(--primary) 42%,var(--cat-video)));
           box-shadow:0 0 0 3px color-mix(in oklab,var(--primary) 18%,transparent)}
@@ -428,6 +428,63 @@
   .hero .hbar{display:flex;gap:3px;background:color-mix(in oklab,var(--hero-fg) 17%,transparent)}
   .hero .hbar i{background:color-mix(in oklab,var(--hero-fg) 90%,transparent)}
   .hero .hbar i.g{background:color-mix(in oklab,var(--hero-fg) 40%,transparent);box-shadow:none}
+  /* ── v5.4 细节：行密度 / 提示条 / 照片占位 / 微动效 ── */
+  /* 我的：分组与行更紧（一屏多看一组） */
+  .group{margin-bottom:2px}
+  .group .gh{padding:10px 2px 6px}
+  .group .card{margin-bottom:5px}
+  .mrow{padding:8px 0;gap:11px}
+  .mrow .ic{width:28px;height:28px;border-radius:9px}
+  .mrow .nm{font-size:12.5px;letter-spacing:0}
+  .mrow .val{font-size:10.5px;margin-top:1px}
+  .profile{margin-bottom:9px}
+  .logout{margin:12px 0 2px;padding:11px}
+  /* 传输页 inline 提示条（替代整块 banner） */
+  .notice{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;margin:2px 0 6px;
+        background:linear-gradient(135deg,color-mix(in oklab,var(--warn) 12%,transparent),color-mix(in oklab,var(--warn) 5%,transparent));
+        border:1px solid color-mix(in oklab,var(--warn) 28%,transparent)}
+  .notice .ni{width:30px;height:30px;border-radius:9px;flex:none;display:grid;place-items:center;
+        background:color-mix(in oklab,var(--warn) 17%,transparent);color:var(--warn)}
+  .notice .ni .i{width:16px;height:16px;stroke-width:1.9}
+  .notice b{display:block;font-size:12px;font-weight:600}
+  .notice span{display:block;font-size:10.5px;color:var(--text-dim);margin-top:1px;line-height:1.45}
+  .notice .na{flex:none;font-size:11.5px;font-weight:600;color:color-mix(in oklab,var(--warn) 72%,var(--text))}
+  .li .chip{font-weight:520;opacity:.92}
+  /* 媒体：占位图做出「有光有影」的照片感（真机接 /api/thumb 缩略图） */
+  .grid3 .ph{position:relative;overflow:hidden}
+  .grid3 .ph::before{content:"";position:absolute;inset:0;opacity:.5;
+        background:radial-gradient(58% 52% at 26% 20%,#ffffffcc,transparent 62%),
+                   radial-gradient(48% 44% at 80% 84%,#00000066,transparent 66%)}
+  .grid3 .ph::after{content:"";position:absolute;inset:0;
+        background:linear-gradient(162deg,transparent 44%,color-mix(in oklab,var(--ink) 30%,transparent))}
+  .grid3 .ph:nth-child(7n+1){background-image:linear-gradient(158deg,#5B7DB1,#8FA9C9 42%,#D8C6A6)}
+  .grid3 .ph:nth-child(7n+2){background-image:linear-gradient(158deg,#3F5D4A,#5F7E62 48%,#A5B98F)}
+  .grid3 .ph:nth-child(7n+3){background-image:linear-gradient(158deg,#C97B5A,#E1A46F 46%,#F3D3A8)}
+  .grid3 .ph:nth-child(7n+4){background-image:linear-gradient(158deg,#2A3550,#3D4A6B 50%,#7488AE)}
+  .grid3 .ph:nth-child(7n+5){background-image:linear-gradient(158deg,#7FA9B8,#A8C6CC 46%,#E6D9BE)}
+  .grid3 .ph:nth-child(7n+6){background-image:linear-gradient(158deg,#8A5A3B,#B97A4A 48%,#D9A96B)}
+  .grid3 .ph:nth-child(7n+7){background-image:linear-gradient(158deg,#4A4E5E,#6B7285 46%,#B7BCC7)}
+  /* 微动效：只做「活的」三处，不漂浮 */
+  @keyframes hdot{0%,100%{box-shadow:0 0 0 3px color-mix(in oklab,var(--hero-fg) 18%,transparent)}
+                  50%{box-shadow:0 0 0 5px color-mix(in oklab,var(--hero-fg) 9%,transparent)}}
+  .hero .dot{animation:hdot 2.8s ease-in-out infinite}
+  @keyframes pflow{0%,100%{opacity:.62}50%{opacity:1}}
+  .pb i{animation:pflow 2.6s ease-in-out infinite}
+  .card{transition:box-shadow .28s ease}
+  .card:hover{box-shadow:inset 0 1px 0 color-mix(in oklab,var(--text) 7%,transparent),0 20px 44px -30px rgba(0,0,0,.95)}
+  @media (prefers-reduced-motion:reduce){.hero .dot,.pb i{animation:none}.card{transition:none}}
+  /* 「我的」行图标按位置轮换 6 个分类色（只染图标，不染底） */
+  .group .card .mrow:nth-child(6n+1) .ic{color:var(--cat-image);background:color-mix(in oklab,var(--cat-image) 12%,transparent)}
+  .group .card .mrow:nth-child(6n+2) .ic{color:var(--cat-video);background:color-mix(in oklab,var(--cat-video) 12%,transparent)}
+  .group .card .mrow:nth-child(6n+3) .ic{color:var(--cat-doc);background:color-mix(in oklab,var(--cat-doc) 12%,transparent)}
+  .group .card .mrow:nth-child(6n+4) .ic{color:var(--cat-audio);background:color-mix(in oklab,var(--cat-audio) 12%,transparent)}
+  .group .card .mrow:nth-child(6n+5) .ic{color:var(--cat-archive);background:color-mix(in oklab,var(--cat-archive) 12%,transparent)}
+  .group .card .mrow:nth-child(6n+6) .ic{color:var(--cat-other);background:color-mix(in oklab,var(--cat-other) 12%,transparent)}
+  .group .card .mrow.dis .ic{color:var(--text-dim);background:color-mix(in oklab,var(--text-dim) 10%,transparent)}
+  .profile .metrics{font-size:10px;gap:6px;flex-wrap:nowrap}
+  .profile .metrics span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mrow .ic .i{width:15px;height:15px}
+
 </style>
 </head>
 <body>
@@ -713,7 +770,7 @@
           <div class="label">继续观看</div>
           <div class="posters" style="margin-top:8px">
             <div class="poster" style="flex:1.6"><div class="art" style="height:74px"></div><div class="cap"><b>漫长的季节</b><i>S01E03 · 42% · 32 分钟</i></div></div>
-            <div class="poster" style="flex:1.6"><div class="art" style="height:74px;background:linear-gradient(135deg,color-mix(in oklab,var(--success) 22%,var(--surface-high)),var(--surface-high))"></div><div class="cap"><b>蓝色星球</b><i>EP2 · 15% · 41 分钟</i></div></div>
+            <div class="poster" style="flex:1.6"><div class="art" style="height:74px;background:linear-gradient(140deg,color-mix(in oklab,var(--success) 40%,#0B0D11),color-mix(in oklab,var(--success) 22%,#14181F))"></div><div class="cap"><b>蓝色星球</b><i>EP2 · 15% · 41 分钟</i></div></div>
           </div>
         </div>
 
@@ -750,75 +807,69 @@
       <div class="sbar"><span>12:31</span><span class="sicons"><i></i><i></i><i></i></span></div>
       <div class="body">
         <div class="hdr">
-          <div><h2>传输</h2><div class="sub">本机任务 · 相册备份</div></div>
+          <div><h2>传输</h2><div class="sub">上传 · 下载 · 相册备份 · 离线缓存</div></div>
           <div class="tools"><span class="icon-btn"><svg class="i"><use href="#i-pause"/></svg></span></div>
         </div>
 
-        <div class="banner">
-          <span class="ico"><svg class="i"><use href="#i-alert"/></svg></span>
+        <div class="notice">
+          <span class="ni"><svg class="i"><use href="#i-alert"/></svg></span>
           <div class="grow">
             <b>Web 端已暂停手机上传</b>
-            <span>服务端返回 upload_paused · 点此查看并继续</span>
+            <span>服务端 409 upload_paused · 恢复后自动续传</span>
           </div>
-          <span class="chev"><svg class="i" style="width:15px;height:15px"><use href="#i-chev"/></svg></span>
+          <span class="na">继续 ›</span>
         </div>
 
-        <div class="card tight">
-          <div class="row first last" style="padding:2px 0">
-            <svg class="i" style="color:var(--success)"><use href="#i-check"/></svg>
-            <div class="grow"><div class="t1">相册备份</div><div class="t2">自动 · 仅 Wi-Fi · 上次 12-01 02:00</div></div>
-            <span class="chev"><svg class="i" style="width:16px;height:16px"><use href="#i-chev"/></svg></span>
-          </div>
-        </div>
-
-        <div class="label" style="margin:14px 2px 8px">进行中 · 3</div>
-        <div class="card">
-          <div class="row first tr">
-            <div class="grow">
-              <div class="top" style="margin-bottom:7px">
-                <span class="ic" style="width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--primary)"><svg class="i" style="width:14px;height:14px"><use href="#i-backup"/></svg></span>
-                <div class="file"><b>IMG_20241202_214113.jpg</b><span>上传 · 3.1 MB/s · 剩余 12 秒</span></div>
-                <span class="act"><svg class="i" style="width:14px;height:14px"><use href="#i-pause"/></svg></span>
-              </div>
-              <div class="bar thin" style="margin:0"><i style="width:68%"></i></div>
+        <div class="sec"><b>进行中 · 4</b><span class="more">全部暂停 ›</span></div>
+        <div class="card tasks">
+          <div class="task">
+            <span class="ti up"><svg class="i"><use href="#i-upload"/></svg></span>
+            <div class="tb">
+              <div class="tt"><b>IMG_20241202_214113.jpg</b><span class="num">68%</span></div>
+              <div class="pb"><i class="up" style="width:68%"></i></div>
+              <div class="tm num">上传 · 2.4 MB/s · 剩余 12 秒</div>
             </div>
           </div>
-          <div class="row tr">
-            <div class="grow">
-              <div class="top" style="margin-bottom:7px">
-                <span class="ic" style="width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--cat-video)"><svg class="i" style="width:14px;height:14px"><use href="#i-video"/></svg></span>
-                <div class="file"><b>家庭聚会.mp4</b><span>上传 · 排队中 · 2.6 GB</span></div>
-                <span class="act"><svg class="i" style="width:14px;height:14px"><use href="#i-more"/></svg></span>
-              </div>
-              <div class="bar thin" style="margin:0"><i style="width:0%"></i></div>
+          <div class="task">
+            <span class="ti up"><svg class="i"><use href="#i-upload"/></svg></span>
+            <div class="tb">
+              <div class="tt"><b>家庭聚会.mp4</b><span class="num">排队</span></div>
+              <div class="pb"><i class="up" style="width:3%"></i></div>
+              <div class="tm num">上传 · 2.6 GB · 前面还有 1 个任务</div>
             </div>
           </div>
-          <div class="row last tr">
-            <div class="grow">
-              <div class="top" style="margin-bottom:7px">
-                <span class="ic" style="width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--primary)"><svg class="i" style="width:14px;height:14px"><use href="#i-swap"/></svg></span>
-                <div class="file"><b>漫长的季节.S01E03.mkv</b><span>下载 · 1.8 MB/s · 剩余 4 分 12 秒</span></div>
-                <span class="act"><svg class="i" style="width:14px;height:14px"><use href="#i-pause"/></svg></span>
-              </div>
-              <div class="bar thin" style="margin:0"><i style="width:41%"></i></div>
+          <div class="task">
+            <span class="ti dl"><svg class="i"><use href="#i-swap"/></svg></span>
+            <div class="tb">
+              <div class="tt"><b>漫长的季节.S01E03.mkv</b><span class="num">41%</span></div>
+              <div class="pb"><i class="dl" style="width:41%"></i></div>
+              <div class="tm num">下载 · 1.8 MB/s · 剩余 4 分 12 秒</div>
+            </div>
+          </div>
+          <div class="task">
+            <span class="ti bk"><svg class="i"><use href="#i-image"/></svg></span>
+            <div class="tb">
+              <div class="tt"><b>相册备份 · 24/27 张</b><span class="num">88%</span></div>
+              <div class="pb"><i class="bk" style="width:88%"></i></div>
+              <div class="tm num">备份 · 3.2 MB/s · 剩余 12 秒</div>
             </div>
           </div>
         </div>
 
-        <div class="label" style="margin:14px 2px 8px">已完成 · 2</div>
-        <div class="card">
-          <div class="row first">
-            <span class="ic" style="color:var(--success)"><svg class="i" style="width:14px;height:14px"><use href="#i-check"/></svg></span>
-            <div class="grow"><div class="t1">Screenshot_20241201_101500.png</div><div class="t2 num">上传完成 · 12-02 09:12 · 1.2 MB</div></div>
-            <span class="chev"><svg class="i" style="width:15px;height:15px"><use href="#i-chev"/></svg></span>
+        <div class="sec"><b>已完成 · 2</b><span class="more">清空 ›</span></div>
+        <div class="card recent">
+          <div class="li">
+            <span class="th" style="background:var(--cat-image)"><svg class="i"><use href="#i-image"/></svg></span>
+            <div class="lm"><b>Screenshot_20241201_101500.png</b><small class="num">上传完成 · 12-02 09:12 · 1.2 MB</small></div>
+            <span class="chip ok">完成</span>
           </div>
-          <div class="row last">
-            <span class="ic" style="color:var(--success)"><svg class="i" style="width:14px;height:14px"><use href="#i-check"/></svg></span>
-            <div class="grow"><div class="t1">蓝色星球.EP1.mp4</div><div class="t2 num">离线缓存完成 · 12-01 22:40 · 842 MB</div></div>
-            <span class="chev"><svg class="i" style="width:15px;height:15px"><use href="#i-chev"/></svg></span>
+          <div class="li">
+            <span class="th" style="background:var(--cat-video)"><svg class="i"><use href="#i-video"/></svg></span>
+            <div class="lm"><b>蓝色星球.EP1.mp4</b><small class="num">离线缓存完成 · 12-01 22:40 · 842 MB</small></div>
+            <span class="chip ok">完成</span>
           </div>
         </div>
-        <div class="t2" style="text-align:right;padding:2px 4px">清空已完成</div>
+        <div class="t2 num" style="text-align:right;padding:7px 4px 0">已完成记录 7 天后自动清理</div>
       </div>
       <nav class="tabbar">
         <div class="tab"><svg class="i"><use href="#i-home"/></svg><span>首页</span></div>
@@ -828,7 +879,7 @@
         <div class="tab"><svg class="i"><use href="#i-user"/></svg><span>我的</span></div>
       </nav>
     </div>
-    <figcaption>传输 · 三源合一 + 「Web 暂停上传」横幅（真实 409 语义）</figcaption>
+    <figcaption>传输 · 四源任务 + 「Web 暂停上传」inline 提示 + 与首页同构的行</figcaption>
   </figure>
 
   <!-- ══════════════ 5 我的 ══════════════ -->
@@ -848,7 +899,7 @@
             <span class="role">v1.18.7</span>
           </div>
           <div class="bar" style="margin-top:12px"><i style="width:70%"></i></div>
-          <div class="metrics"><span class="num">存储池 4.89 / 7.00 TB</span><span class="num">已索引 132,406</span><span class="num">在线设备 2</span></div>
+          <div class="metrics"><span class="num">4.89 / 7.00 TB</span><span class="num">132,406 文件</span><span class="num">2 台在线</span></div>
         </div>
 
         <div class="group">
