@@ -136,8 +136,8 @@ const groups = computed<{ key: string; label?: string; items: NavItem[] }[]>(() 
   },
   {
     key: 'tasks',
-    label: '传输与任务',
-    items: [{ to: '/tasks', label: '传输与任务', icon: 'refresh' }],
+    label: '任务',
+    items: [{ to: '/tasks', label: '任务中心', icon: 'refresh' }],
   },
   {
     key: 'secure',
@@ -221,14 +221,16 @@ function onAddLib() {
 
     <div v-if="!props.collapsed" class="sidenav__foot">
       <template v-if="storage">
-        <div class="sidenav__foot-grid">
-          <span class="sidenav__foot-lib" :title="storage.libs">{{ storage.libs }}</span>
+        <div class="sidenav__foot-top">
+          <span class="sidenav__foot-lib">存储库</span>
           <span class="sidenav__foot-pct tnum">{{ storage.usedPct }}%</span>
-          <span class="sidenav__foot-used tnum">{{ storage.usedText }} TB 已用</span>
-          <span class="sidenav__foot-free tnum">可用 {{ storage.freeText }} TB</span>
         </div>
         <div class="sidenav__bar">
           <i v-for="(s, i) in storage.segs" :key="i" :style="{ width: s.pct + '%', background: s.color }" />
+        </div>
+        <div class="sidenav__foot-grid">
+          <span class="sidenav__foot-used tnum">{{ storage.usedText }} TB 已用</span>
+          <span class="sidenav__foot-free tnum">可用 {{ storage.freeText }} TB</span>
         </div>
       </template>
       <template v-else>LinNasPro {{ app.version }}</template>
@@ -238,7 +240,7 @@ function onAddLib() {
     <DirPickModal :open="addOpen" @update:open="addOpen = $event" @confirm="onPickedPath" />
     <LnModal v-model="nameOpen" title="存储库名称" width="380px">
       <LnField label="显示名称" hint="留空则使用目录名">
-        <LnInput v-model="addName" placeholder="例如:H盘 / 电影库" @enter="confirmAddLib" />
+        <LnInput v-model="addName" placeholder="例如：H盘 / 电影库" @enter="confirmAddLib" />
       </LnField>
       <template #footer>
         <LnBtn variant="ghost" @click="nameOpen = false">取消</LnBtn>
@@ -383,11 +385,16 @@ function onAddLib() {
   color: var(--l-text-dim);
   background: var(--l-surface);
 }
+.sidenav__foot-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
 .sidenav__foot-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
-  row-gap: 2px;
   column-gap: var(--sp-2);
 }
 .sidenav__foot-lib {

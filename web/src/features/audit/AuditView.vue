@@ -7,6 +7,7 @@ import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnPagination from '@/components/ui/LnPagination.vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
 import { auditList, type AuditEntry } from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
 import LnPageHead from '@/components/ui/LnPageHead.vue'
@@ -34,6 +35,20 @@ async function load() {
 onMounted(() => void load())
 
 const actions = computed(() => Array.from(new Set(raw.value.map((e) => e.action).filter(Boolean))).slice(0, 12))
+
+/** 顶部概览:总条数 / 今日 / 失败 / 涉及用户,都从一次拉取的 raw 里算,不再请求接口。 */
+const stats = computed(() => {
+  const start = new Date()
+  start.setHours(0, 0, 0, 0)
+  const startSec = start.getTime() / 1000
+  const users = new Set(raw.value.map((e) => e.user).filter(Boolean))
+  return [
+    { key: 'total', label: '日志总条数', value: raw.value.length.toLocaleString(), icon: 'list', tone: 'pri' },
+    { key: 'today', label: '今日操作', value: raw.value.filter((e) => e.time >= startSec).length.toLocaleString(), icon: 'refresh', tone: 'ok' },
+    { key: 'fail', label: '失败 / 拒绝', value: raw.value.filter((e) => e.status >= 400).length.toLocaleString(), icon: 'alert', tone: 'bad' },
+    { key: 'users', label: '涉及用户', value: String(users.size), icon: 'user', tone: '' },
+  ]
+})
 
 const shown = computed(() => {
   let list = raw.value
@@ -66,6 +81,13 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
       </template>
     </LnPageHead>
 
+    <div class="au__stats">
+      <div v-for="s in stats" :key="s.key" class="au__stat">
+        <span class="au__stat-ic" :class="s.tone ? `au__stat-ic--${s.tone}` : ''"><LnIcon :name="s.icon" :size="15" /></span>
+        <span class="au__stat-tx"><b>{{ s.value }}</b><small>{{ s.label }}</small></span>
+      </div>
+    </div>
+
     <div class="pgcard">
     <div class="au__bar">
       <LnInput v-model="filter" placeholder="搜索用户 / 目标 / IP…" class="au__search" />
@@ -97,6 +119,25 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
 </template>
 
 <style scoped>
+.au__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
+.au__stat {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--l-outline); border-radius: var(--radius-lg);
+  background: var(--l-surface); box-shadow: var(--card-shadow);
+}
+.au__stat-ic {
+  display: grid; place-items: center; flex: none;
+  width: 30px; height: 30px; border-radius: 9px;
+  background: color-mix(in srgb, var(--l-text-dim) 12%, transparent); color: var(--l-text-dim);
+}
+.au__stat-ic--pri { background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
+.au__stat-ic--ok { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.au__stat-ic--bad { background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
+.au__stat-tx { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.au__stat-tx b { font-size: var(--fs-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.au__stat-tx small { font-size: 10.5px; color: var(--l-text-dim); }
+@media (max-width: 980px) { .au__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .au__bar { display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-3) var(--sp-4); border-bottom: var(--stroke) solid var(--l-outline); }
 .au__search { flex: 1; max-width: 360px; }

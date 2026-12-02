@@ -28,6 +28,13 @@ const app = useAppStore()
 const items = ref<InboxItem[]>([])
 const loading = ref(false)
 const selected = ref<Record<string, string[]>>({})
+/** 两栏布局下右侧详情对应的收集箱。 */
+const activeId = ref('')
+const activeBox = computed(() => items.value.find((it) => it.id === activeId.value) ?? items.value[0])
+/** 收集码:把内部 id 前 4 位转成易念的短码(例如 LN-3F2A)。 */
+function codeOf(it: InboxItem): string {
+  return 'LN-' + it.id.replace(/-/g, '').slice(0, 4).toUpperCase()
+}
 
 async function load() {
   loading.value = true
@@ -40,6 +47,7 @@ async function load() {
       if (kept.length) next[it.id] = kept
     }
     selected.value = next
+    if (!items.value.some((it) => it.id === activeId.value)) activeId.value = items.value[0]?.id ?? ''
   } catch (e) {
     toast(e instanceof Error ? e.message : '读取收集箱失败', 'err')
   } finally {
@@ -221,64 +229,112 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
       </template>
     </LnPageHead>
 
-    <div class="pgcard">
-    <div v-if="loading" class="pgcenter"><LnSpinner /></div>
-    <LnEmptyState
-      v-else-if="items.length === 0"
-      icon="upload"
-      title="还没有上传收集箱"
-      hint="创建一个只允许上传、不允许浏览的收集链接;对方上传后由你审核再归档到指定目录"
-    />
+    <div v-if="loading" class="inbox__loading"><LnSpinner /></div>
 
-    <div v-else class="inbox__list">
-      <section v-for="it in items" :key="it.id" class="ibox" :class="{ 'ibox--dead': isExpired(it) }">
-        <div class="ibox__head">
-          <span class="ibox__cover"><LnIcon name="upload" :size="20" /></span>
-          <div class="ibox__titles">
-            <strong>{{ it.name }}</strong>
-            <span :title="it.targetVpath">归档到 {{ targetLabel(it) }}</span>
+    <div v-else-if="items.length === 0" class="pgcard">
+      <LnEmptyState
+        icon="upload"
+        title="还没有上传收集箱"
+        hint="创建一个只允许上传、不允许浏览的收集链接;对方上传后由你审核再归档到指定目录"
+      />
+    </div>
+
+    <div v-else class="inbox__cols">
+      <!-- 左:收集箱列表 -->
+      <aside class="ibox-list">
+        <div class="ibox-list__hd">
+          <span>收集箱</span>
+          <span class="ibox-list__n">{{ items.length }}</span>
+        </div>
+        <button
+          v-for="it in items"
+          :key="it.id"
+          class="ibox-item"
+          :class="{ on: activeBox?.id === it.id, dead: isExpired(it) }"
+          type="button"
+          @click="activeId = it.id"
+        >
+          <span class="ibox-item__ic"><LnIcon name="upload" :size="16" /></span>
+          <span class="ibox-item__tx">
+            <b>{{ it.name }}</b>
+            <small>{{ codeOf(it) }} · 已收 {{ it.received }} 个</small>
+          </span>
+          <span class="ibox-item__state" :class="isExpired(it) ? 'bad' : 'ok'">
+            {{ isExpired(it) ? '已过期' : '进行中' }}
+          </span>
+        </button>
+      </aside>
+
+      <!-- 右:详情 + 提交记录 -->
+      <section v-if="activeBox" class="ibox-detail">
+        <header class="ibox-detail__hd">
+          <span class="ibox-detail__cover"><LnIcon name="upload" :size="20" /></span>
+          <div class="ibox-detail__titles">
+            <strong>{{ activeBox.name }}</strong>
+            <span :title="activeBox.targetVpath">归档到 {{ targetLabel(activeBox) }}</span>
           </div>
-          <LnChip :active="!isExpired(it)">{{ isExpired(it) ? '已过期' : '进行中' }}</LnChip>
-          <LnBtn variant="tonal" size="sm" icon="copy" @click="copyLink(it)">复制链接</LnBtn>
+          <LnChip :active="!isExpired(activeBox)">{{ isExpired(activeBox) ? '已过期' : '进行中' }}</LnChip>
+          <div class="ibox-detail__acts">
+            <LnBtn variant="tonal" size="sm" icon="copy" @click="copyLink(activeBox)">复制链接</LnBtn>
+            <LnBtn variant="ghost" size="sm" icon="trash" @click="removeInbox(activeBox)">删除</LnBtn>
+          </div>
+        </header>
+
+        <div class="ibox-detail__grid">
+          <div class="ibox-detail__qr">
+            <span class="ibox-detail__qrhint">二维码</span>
+            <b>{{ codeOf(activeBox) }}</b>
+            <small>在手机 App「上传收集箱」里扫码或输入收集码</small>
+          </div>
+          <dl class="ibox-detail__kv">
+            <div><dt>收集码</dt><dd>{{ codeOf(activeBox) }}</dd></div>
+            <div><dt>有效期</dt><dd>{{ activeBox.expiresAt > 0 ? fmtTime(activeBox.expiresAt) + ' 到期' : '永久' }}</dd></div>
+            <div><dt>已收集</dt><dd>{{ activeBox.received }} 个</dd></div>
+            <div><dt>数量上限</dt><dd>最多 {{ activeBox.maxFiles }} 个 · 单文件 ≤ {{ activeBox.maxFileMb }} MB</dd></div>
+            <div><dt>类型限制</dt><dd>{{ activeBox.allowedExts.length ? activeBox.allowedExts.join(', ') : '不限' }}</dd></div>
+            <div><dt>访问密码</dt><dd>{{ activeBox.hasPassword ? '需要' : '不需要' }}</dd></div>
+          </dl>
         </div>
 
-        <p class="ibox__meta">
-          最多 {{ it.maxFiles }} 个 · 单文件 ≤ {{ it.maxFileMb }} MB ·
-          {{ it.allowedExts.length ? `类型 ${it.allowedExts.join(', ')}` : '类型不限' }}
-          <template v-if="it.hasPassword"> · 需密码</template>
-          · 已收 {{ it.received }} 个
-          <template v-if="it.expiresAt > 0"> · {{ fmtTime(it.expiresAt) }} 到期</template>
-          <template v-else> · 永久</template>
-        </p>
-
-        <div v-if="it.pending.length" class="ibox__pending">
-          <div class="ibox__pending-head">
-            <button class="ibox__checkbtn" type="button" @click="toggleAll(it)">
-              <LnIcon :name="picked(it).length === it.pending.length ? 'check-square' : 'square'" :size="16" />
-              全选
-            </button>
-            <span class="inbox__dim">{{ it.pending.length }} 个 · {{ fmtSize(it.pendingBytes) }}</span>
-          </div>
-          <ul class="ibox__files">
-            <li v-for="f in it.pending" :key="f.name" class="ibox__file">
-              <button class="ibox__checkbtn" type="button" @click="toggleFile(it, f.name)">
-                <LnIcon :name="picked(it).includes(f.name) ? 'check-square' : 'square'" :size="16" />
+        <div class="ibox-detail__table">
+          <div class="ibox-detail__tr ibox-detail__tr--head">
+            <span class="ibox-detail__check">
+              <button class="ibox__checkbtn" type="button" title="全选" @click="toggleAll(activeBox)">
+                <LnIcon :name="picked(activeBox).length === activeBox.pending.length && activeBox.pending.length > 0 ? 'check-square' : 'square'" :size="16" />
               </button>
-              <span class="ibox__fname" :title="f.name">{{ f.name }}</span>
-              <span class="ibox__fsize">{{ fmtSize(f.size) }}</span>
-            </li>
-          </ul>
-          <div class="ibox__ops">
-            <LnBtn variant="primary" size="sm" icon="check" @click="doArchive(it, picked(it))">归档选中</LnBtn>
-            <LnBtn variant="tonal" size="sm" icon="archive" @click="doArchive(it, it.pending.map((p) => p.name))">全部归档</LnBtn>
-            <LnBtn variant="danger" size="sm" icon="trash" @click="doDiscard(it, picked(it))">丢弃选中</LnBtn>
+            </span>
+            <span>文件名</span>
+            <span>大小</span>
+            <span>操作</span>
           </div>
+          <div v-for="f in activeBox.pending" :key="f.name" class="ibox-detail__tr">
+            <span class="ibox-detail__check">
+              <button class="ibox__checkbtn" type="button" @click="toggleFile(activeBox, f.name)">
+                <LnIcon :name="picked(activeBox).includes(f.name) ? 'check-square' : 'square'" :size="16" />
+              </button>
+            </span>
+            <span class="ibox__fname" :title="f.name">{{ f.name }}</span>
+            <span class="ibox__fsize">{{ fmtSize(f.size) }}</span>
+            <span class="ibox-detail__ops">
+              <button type="button" class="ibox-detail__op" @click="doArchive(activeBox, [f.name])">归档</button>
+              <button type="button" class="ibox-detail__op ibox-detail__op--danger" @click="doDiscard(activeBox, [f.name])">丢弃</button>
+            </span>
+          </div>
+          <p v-if="!activeBox.pending.length" class="ibox-detail__empty">
+            暂无待审核文件,把收集链接发给对方即可开始接收
+          </p>
         </div>
-        <p v-else class="ibox__empty">暂无待审核文件,把收集链接发给对方即可开始接收</p>
 
-        <div class="ibox__foot">
-          <LnBtn variant="ghost" size="sm" icon="trash" @click="removeInbox(it)">删除收集箱</LnBtn>
-        </div>
+        <footer class="ibox-detail__ft">
+          <span class="inbox__dim">
+            已选 {{ picked(activeBox).length }} / {{ activeBox.pending.length }} 个 · 共 {{ fmtSize(activeBox.pendingBytes) }}
+          </span>
+          <div class="ibox-detail__bulk">
+            <LnBtn variant="primary" size="sm" icon="check" @click="doArchive(activeBox, picked(activeBox))">归档选中</LnBtn>
+            <LnBtn variant="tonal" size="sm" icon="archive" @click="doArchive(activeBox, activeBox.pending.map((p) => p.name))">全部归档</LnBtn>
+            <LnBtn variant="danger" size="sm" icon="trash" @click="doDiscard(activeBox, picked(activeBox))">丢弃选中</LnBtn>
+          </div>
+        </footer>
       </section>
     </div>
 
@@ -323,11 +379,117 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
         </template>
       </template>
     </LnModal>
-    </div>
   </div>
 </template>
 
 <style scoped>
+.inbox__loading { display: grid; place-items: center; min-height: 240px; }
+.inbox__cols {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+.ibox-list {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: var(--sp-2);
+  border: 1px solid var(--l-outline); border-radius: var(--radius-lg);
+  background: var(--l-surface); box-shadow: var(--card-shadow);
+}
+.ibox-list__hd {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 6px 8px;
+  font-size: var(--fs-caption); font-weight: 600; color: var(--l-text-dim);
+}
+.ibox-list__n {
+  padding: 0 7px; border-radius: var(--radius-pill);
+  background: var(--l-surface-high); color: var(--l-text); font-size: 11px;
+}
+.ibox-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 10px; border-radius: var(--radius-md);
+  text-align: left; cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+.ibox-item:hover { background: var(--l-surface-high); }
+.ibox-item.on { background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
+.ibox-item.dead { opacity: 0.66; }
+.ibox-item__ic {
+  display: grid; place-items: center; flex: none;
+  width: 30px; height: 30px; border-radius: 9px;
+  background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary);
+}
+.ibox-item__tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ibox-item__tx b { font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ibox-item__tx small { font-size: 11px; color: var(--l-text-dim); }
+.ibox-item__state { flex: none; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: var(--radius-pill); }
+.ibox-item__state.ok { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.ibox-item__state.bad { background: color-mix(in srgb, var(--l-danger) 13%, transparent); color: var(--l-danger); }
+.ibox-detail {
+  display: flex; flex-direction: column; gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--l-outline); border-radius: var(--radius-lg);
+  background: var(--l-surface); box-shadow: var(--card-shadow);
+}
+.ibox-detail__hd { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.ibox-detail__cover {
+  display: grid; place-items: center; flex: none;
+  width: 40px; height: 40px; border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary);
+}
+.ibox-detail__titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ibox-detail__titles strong { font-size: var(--fs-md); color: var(--l-text); }
+.ibox-detail__titles span { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ibox-detail__acts { display: flex; gap: var(--sp-2); }
+.ibox-detail__grid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--sp-3); }
+.ibox-detail__qr {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 148px; padding: var(--sp-3);
+  border: 1px dashed color-mix(in srgb, var(--l-text-dim) 34%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--l-surface-high) 60%, var(--l-surface));
+  text-align: center;
+}
+.ibox-detail__qrhint { font-size: 11px; color: var(--l-text-dim); letter-spacing: 0.12em; }
+.ibox-detail__qr b { font-size: var(--fs-lg); font-weight: 700; letter-spacing: 0.06em; }
+.ibox-detail__qr small { font-size: 10.5px; color: var(--l-text-dim); line-height: 1.5; }
+.ibox-detail__kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px var(--sp-3); margin: 0; align-content: start; }
+.ibox-detail__kv > div { display: flex; flex-direction: column; gap: 2px; }
+.ibox-detail__kv dt { font-size: 11px; color: var(--l-text-dim); }
+.ibox-detail__kv dd { margin: 0; font-size: var(--fs-caption); color: var(--l-text); }
+.ibox-detail__table {
+  display: flex; flex-direction: column;
+  border: 1px solid var(--l-outline); border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.ibox-detail__tr {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) 90px 120px;
+  align-items: center; gap: var(--sp-2);
+  padding: 7px 12px;
+  font-size: var(--fs-sm);
+  border-bottom: var(--stroke) solid var(--l-outline);
+}
+.ibox-detail__tr:last-child { border-bottom: none; }
+.ibox-detail__tr:hover { background: var(--l-surface-high); }
+.ibox-detail__tr--head { font-size: var(--fs-caption); color: var(--l-text-dim); background: var(--l-surface-high); }
+.ibox-detail__check { display: flex; align-items: center; }
+.ibox-detail__ops { display: flex; gap: 4px; justify-content: flex-end; }
+.ibox-detail__op {
+  padding: 2px 8px; border-radius: var(--radius-sm);
+  font-size: var(--fs-xs); color: var(--l-primary);
+  background: color-mix(in srgb, var(--l-primary) 10%, transparent);
+}
+.ibox-detail__op:hover { background: color-mix(in srgb, var(--l-primary) 18%, transparent); }
+.ibox-detail__op--danger { color: var(--l-danger); background: color-mix(in srgb, var(--l-danger) 10%, transparent); }
+.ibox-detail__op--danger:hover { background: color-mix(in srgb, var(--l-danger) 18%, transparent); }
+.ibox-detail__empty { margin: 0; padding: var(--sp-4); text-align: center; font-size: var(--fs-sm); color: var(--l-text-dim); }
+.ibox-detail__ft { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; padding-top: var(--sp-2); border-top: var(--stroke) solid var(--l-outline); }
+.ibox-detail__bulk { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+@media (max-width: 1080px) {
+  .inbox__cols { grid-template-columns: 1fr; }
+  .ibox-detail__grid { grid-template-columns: 1fr; }
+  .ibox-detail__kv { grid-template-columns: 1fr; }
+}
 .inbox__stat { display: flex; align-items: center; gap: var(--sp-3); margin-top: 8px; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .inbox__stat b { color: var(--l-text); font-size: var(--fs-sm); }
 .inbox__statpend { color: var(--l-amber); font-weight: 600; }

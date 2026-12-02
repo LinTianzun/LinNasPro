@@ -32,6 +32,8 @@ const backupDevices = ref<PhotoBackupDevice[]>([])
 const loading = ref(false)
 const kw = ref('')
 const filter = ref<Filter>('all')
+/** 列表 / 网格两种呈现(网格用于快速扫一眼设备卡片)。 */
+const view = ref<'list' | 'grid'>('list')
 let timer: ReturnType<typeof setInterval> | null = null
 
 const displayName = (d: DeviceItem) => d.alias || deviceName(d.name, d.ua)
@@ -244,6 +246,14 @@ async function clearAll() {
         <LnChip :active="filter === 'blocked'" clickable @click="filter = 'blocked'">已禁止</LnChip>
       </div>
       <div class="dv__acts">
+        <div class="dv__vt">
+          <button class="dv__vtbtn" :class="{ on: view === 'list' }" type="button" title="列表" @click="view = 'list'">
+            <LnIcon name="list" :size="15" />
+          </button>
+          <button class="dv__vtbtn" :class="{ on: view === 'grid' }" type="button" title="网格" @click="view = 'grid'">
+            <LnIcon name="grid" :size="15" />
+          </button>
+        </div>
         <LnBtn variant="tonal" size="sm" icon="refresh" :loading="loading" @click="load()">刷新</LnBtn>
         <LnBtn variant="danger" size="sm" icon="trash" :disabled="items.length === 0" @click="clearAll">清空记录</LnBtn>
       </div>
@@ -251,6 +261,37 @@ async function clearAll() {
 
     <LnSpinner v-if="loading && items.length === 0" class="dv__loading" />
     <LnEmptyState v-else-if="filtered.length === 0" icon="monitor" title="没有匹配的设备" hint="换个筛选条件,或让客户端连接后刷新" />
+
+    <div v-else-if="view === 'grid'" class="dv__grid">
+      <article v-for="d in filtered" :key="d.id" class="dvcard" :class="{ 'dvcard--off': d.blocked }" :title="d.ua">
+        <header class="dvcard__hd">
+          <span class="dvcard__ic" :class="{ 'dvcard__ic--on': d.online }">
+            <LnIcon :name="iconOf(d)" :size="18" />
+            <i v-if="d.online" class="dvcard__dot" />
+          </span>
+          <span class="dvcard__titles">
+            <span class="dvcard__nm">{{ displayName(d) }}</span>
+            <span class="dvcard__os">{{ osOf(d.ua) || '未知平台' }}<template v-if="isAppUa(d.ua)"> · App</template></span>
+          </span>
+          <span class="dvcard__state" :class="d.blocked ? 'dvcard__state--bad' : d.online ? 'dvcard__state--on' : ''">
+            {{ d.blocked ? '已禁止' : d.online ? '在线' : '离线' }}
+          </span>
+        </header>
+        <dl class="dvcard__rows">
+          <div><dt>内网地址</dt><dd>{{ d.ip }}</dd></div>
+          <div><dt>最近活动</dt><dd>{{ fmtTime(d.last) }}</dd></div>
+          <div><dt>首次出现</dt><dd>{{ fmtTime(d.first) }}</dd></div>
+          <div><dt>访问次数</dt><dd>{{ d.count }} 次</dd></div>
+        </dl>
+        <footer v-if="auth.isAdmin" class="dvcard__ft">
+          <button class="drow__btn" type="button" title="重命名" @click="openRename(d)"><LnIcon name="edit" :size="15" /></button>
+          <button class="drow__btn" type="button" :title="d.blocked ? '解除禁止' : '禁止访问'" @click="toggleBlock(d)">
+            <LnIcon :name="d.blocked ? 'eye' : 'eye-off'" :size="15" />
+          </button>
+          <button class="drow__btn drow__btn--danger" type="button" title="踢下线" @click="kick(d)"><LnIcon name="logout" :size="15" /></button>
+        </footer>
+      </article>
+    </div>
 
     <div v-else class="dv__list">
       <div v-for="d in filtered" :key="d.id" class="drow" :class="{ 'drow--off': d.blocked }" :title="d.ua">
@@ -298,6 +339,39 @@ async function clearAll() {
 .dv__statline-ok { color: var(--l-success); font-weight: 600; }
 .dv__statline-bad { color: var(--l-danger); font-weight: 600; }
 .dv__panel { padding: 0; }
+.dv__vt { display: inline-flex; gap: 2px; padding: 2px; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); background: var(--l-surface-high); }
+.dv__vtbtn { display: grid; place-items: center; width: 28px; height: 24px; border-radius: 6px; color: var(--l-text-dim); background: transparent; }
+.dv__vtbtn.on { background: var(--l-surface); color: var(--l-primary); box-shadow: 0 1px 2px rgb(15 23 42 / 8%); }
+.dv__vtbtn:hover { color: var(--l-text); }
+.dv__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-3); padding: var(--sp-3); }
+.dvcard {
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--l-outline); border-radius: var(--radius-lg);
+  background: var(--l-surface);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.dvcard:hover { border-color: color-mix(in srgb, var(--l-primary) 34%, var(--l-outline)); box-shadow: 0 8px 20px rgb(15 23 42 / 8%); }
+.dvcard--off { opacity: 0.7; }
+.dvcard__hd { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dvcard__ic {
+  position: relative; display: grid; place-items: center; flex: none;
+  width: 38px; height: 38px; border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--l-text-dim) 12%, transparent); color: var(--l-text-dim);
+}
+.dvcard__ic--on { background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
+.dvcard__dot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--l-success); border: 2px solid var(--l-surface); }
+.dvcard__titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.dvcard__nm { font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dvcard__os { font-size: 11px; color: var(--l-text-dim); }
+.dvcard__state { flex: none; padding: 2px 8px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 600; background: var(--l-surface-high); color: var(--l-text-dim); }
+.dvcard__state--on { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.dvcard__state--bad { background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
+.dvcard__rows { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.dvcard__rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.dvcard__rows dt { font-size: 11px; color: var(--l-text-dim); }
+.dvcard__rows dd { margin: 0; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; color: var(--l-text); }
+.dvcard__ft { display: flex; justify-content: flex-end; gap: 4px; padding-top: var(--sp-2); border-top: var(--stroke) solid var(--l-outline); }
 .dv__tools { padding: var(--sp-3) var(--sp-4); border-bottom: var(--stroke) solid var(--l-outline); }
 .dv__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
 .dv__stat { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-md); background: var(--l-surface); border: var(--stroke) solid var(--l-outline); }

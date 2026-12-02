@@ -30,7 +30,7 @@ const props = withDefaults(defineProps<{ open?: boolean }>(), { open: true })
 const auth = useAuthStore()
 const app = useAppStore()
 const ui = useUiStore()
-const TABS = ['外观', '常规', '网络唤醒', '对话空间', '异地备份', '维护', '系统信息', ...(auth.isAdmin ? (['用户'] as const) : [])]
+const TABS = ['常规', '外观', '网络唤醒', '对话空间', '异地备份', '维护', '系统信息', ...(auth.isAdmin ? (['用户'] as const) : [])]
 const tab = ref<(typeof TABS)[number]>('常规')
 
 const info = ref<SettingsInfo | null>(null)
@@ -396,7 +396,7 @@ onUnmounted(() => {
   </div>
 
   <!-- 外观 -->
-  <div v-if="tab === '外观'" class="set__form">
+  <div v-if="tab === '常规'" class="set__form">
     <p class="set__group">主题</p>
     <p class="set__dim">与 Android 客户端同源(design/tokens.json → tokens.css / colors.xml),切换即时生效并记住选择。</p>
     <div class="set__themes">
@@ -446,7 +446,7 @@ onUnmounted(() => {
   </div>
 
   <!-- 常规 -->
-  <div v-else-if="tab === '常规'" class="set__form">
+  <div v-else-if="tab === '外观'" class="set__form">
     <p class="set__group">通用</p>
     <LnField label="服务器名称" hint="显示在标题栏、品牌区与扫码说明">
       <LnInput v-model="serverName" placeholder="例如:林知雨的NAS" />

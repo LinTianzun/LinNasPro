@@ -1368,8 +1368,9 @@ function ringColor(kind: 'cpu' | 'mem' | 'net', pct: number): Record<string, str
   const clamped = Math.max(0, Math.min(100, pct))
   const colorMap: Record<string, string> = { cpu: '#3b82f6', mem: '#a78bfa', net: '#f97316' }
   const c = colorMap[kind] ?? '#22c55e'
+  // 用 CSS 变量交给 ::before 画环(带中心镂空),元素本身不再着色
   return {
-    background: `conic-gradient(${c} 0% ${clamped}%, rgb(255 255 255 / 14%) ${clamped}% 100%)`,
+    '--ring': `conic-gradient(${c} 0% ${clamped}%, rgb(255 255 255 / 14%) ${clamped}% 100%)`,
   }
 }
 
@@ -2500,6 +2501,16 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+/* 环形:用遮罩挖空中心,保留 8px 环宽 */
+.stv__hero-ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--ring, rgb(255 255 255 / 14%));
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 0 24px, #000 24.5px);
+  mask: radial-gradient(circle at 50% 50%, transparent 0 24px, #000 24.5px);
 }
 /* 旧的 ::before 挖黑洞已删除 —— 现在圆环内部是透明的,露出 hero 背景渐变 */
 .stv__hero-ring-inner {

@@ -148,6 +148,25 @@ const barSegments = computed(() => {
 })
 
 // ---- KPI:文件索引 / 媒体统计 ----
+const mediaTiles = computed(() => {
+  const k = data.value?.kinds
+  return [
+    { key: 'video', icon: 'film', label: '视频', value: (k?.video ?? 0).toLocaleString() },
+    { key: 'image', icon: 'image', label: '图片', value: (k?.image ?? 0).toLocaleString() },
+    { key: 'audio', icon: 'music', label: '音频', value: (k?.audio ?? 0).toLocaleString() },
+    { key: 'other', icon: 'file', label: '其他文件', value: (k?.other ?? 0).toLocaleString() },
+    { key: 'dir', icon: 'folder', label: '文件夹', value: (k?.dir ?? 0).toLocaleString() },
+  ]
+})
+const indexRows = computed(() => {
+  const d = data.value
+  const step = d?.index?.refreshSeconds ?? 0
+  return [
+    { k: '已索引文件', v: (d?.index?.fileCount ?? 0).toLocaleString() },
+    { k: '增量扫描', v: d?.index?.lastScan ? fmtTime(d.index.lastScan) : '—' },
+    { k: '全量对账', v: step > 0 ? '每 ' + step + ' 秒' : '—' },
+  ]
+})
 const kindRows = computed(() => [
   { key: 'video', icon: 'film', label: '视频', value: (data.value?.kinds.video ?? 0).toLocaleString() },
   { key: 'image', icon: 'image', label: '图片', value: (data.value?.kinds.image ?? 0).toLocaleString() },
@@ -237,7 +256,6 @@ function actTone(index: number): string {
         <p class="ovhero__sub">所有文件都保存在你自己的硬盘上，局域网内随时访问。</p>
         <p class="ovhero__verline">
           <span v-for="v in verItems" :key="v" class="ovhero__ver">{{ v }}</span>
-          <button class="ovhero__verlink" type="button" @click="go('/settings')">+ 添加</button>
         </p>
         <p class="ovhero__chips">
           <span v-for="c in heroChips" :key="c" class="ovhero__chip">{{ c }}</span>
@@ -263,7 +281,7 @@ function actTone(index: number): string {
               :stroke-dashoffset="ringOffset"
             />
           </svg>
-          <div class="ovring__c"><b>{{ usedPct }}%</b></div>
+          <div class="ovring__c"><b>{{ usedPct }}%</b><small class="ovring__hint">已使用</small></div>
         </div>
       </div>
     </section>
@@ -295,12 +313,7 @@ function actTone(index: number): string {
       </article>
 
       <article class="ovk">
-        <header class="ovk__hd">
-          <span class="ovk__lbl">文件索引</span>
-          <button class="ovk__act" type="button" :disabled="refreshingIndex" @click="refreshIndexNow()">
-            {{ refreshingIndex ? '刷新中…' : '立即刷新索引' }}
-          </button>
-        </header>
+        <header class="ovk__hd"><span class="ovk__lbl">文件索引</span></header>
         <div class="ovk__val">{{ (data?.index?.fileCount ?? 0).toLocaleString() }}</div>
         <div class="ovk__kinds">
           <span v-for="k in kindRows" :key="k.key" class="ovk__kind">
@@ -395,6 +408,33 @@ function actTone(index: number): string {
               暂无续播记录<br />
               <small>在 Web 或手机播放视频后会出现在这里</small>
             </div>
+          </div>
+        </article>
+
+        <article class="ovpanel">
+          <header class="ovpanel__hd">
+            <span class="ovpanel__ic"><LnIcon name="image" :size="15" /></span>
+            <h3>媒体与内容统计</h3>
+            <span class="ovpanel__meta">索引快照</span>
+          </header>
+          <div class="ovpanel__bd">
+            <div class="ovtiles">
+              <div v-for="t in mediaTiles" :key="t.key" class="ovtile">
+                <span class="ovtile__ic"><LnIcon :name="t.icon" :size="13" /></span>
+                <span class="ovtile__v">{{ t.value }}</span>
+                <span class="ovtile__l">{{ t.label }}</span>
+              </div>
+            </div>
+            <div class="ovkv">
+              <div v-for="r in indexRows" :key="r.k" class="ovkv__row">
+                <span class="ovkv__k">{{ r.k }}</span>
+                <span class="ovkv__v">{{ r.v }}</span>
+              </div>
+            </div>
+            <button class="ovpanel__act" type="button" :disabled="refreshingIndex" @click="refreshIndexNow()">
+              <LnIcon name="refresh" :size="13" />
+              {{ refreshingIndex ? '刷新中…' : '立即刷新索引' }}
+            </button>
           </div>
         </article>
 
@@ -541,8 +581,16 @@ function actTone(index: number): string {
 .ovring__c {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+.ovring__hint {
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: rgb(255 255 255 / 58%);
 }
 .ovring__c b {
   font-size: 23px;
@@ -869,6 +917,86 @@ function actTone(index: number): string {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 媒体与内容统计 */
+.ovtiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ovtile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 9px 6px;
+  border: 1px solid color-mix(in srgb, var(--l-outline) 80%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--l-surface-high) 62%, var(--l-surface));
+}
+.ovtile__ic {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--l-primary);
+  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+}
+.ovtile__v {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ovtile__l {
+  font-size: 10.5px;
+  color: var(--l-text-dim);
+}
+.ovkv {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
+}
+.ovkv__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-caption);
+}
+.ovkv__k {
+  color: var(--l-text-dim);
+}
+.ovkv__v {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ovpanel__act {
+  margin-top: var(--sp-3);
+  width: 100%;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+  color: var(--l-text);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ovpanel__act:hover {
+  border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
+  color: var(--l-primary);
+}
+.ovpanel__act:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 /* 继续观看 */

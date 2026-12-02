@@ -82,18 +82,18 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="shell" :class="{ 'shell--nav-collapsed': ui.navCollapsed }">
-    <TopBar
-      :show-nav-toggle="isMobile"
-      :collapsed="ui.navCollapsed"
-      @toggle-nav="drawerOpen = true"
-      @toggle-nav-collapse="ui.toggleNav()"
-      @help="helpOpen = true"
-    />
+    <aside v-if="!isMobile" class="shell__sidebar">
+      <SideNav :space-unread="app.spaceUnread" :collapsed="ui.navCollapsed" />
+    </aside>
 
     <div class="shell__body">
-      <aside v-if="!isMobile" class="shell__sidebar">
-        <SideNav :space-unread="app.spaceUnread" :collapsed="ui.navCollapsed" />
-      </aside>
+      <TopBar
+        :show-nav-toggle="isMobile"
+        :collapsed="ui.navCollapsed"
+        @toggle-nav="drawerOpen = true"
+        @toggle-nav-collapse="ui.toggleNav()"
+        @help="helpOpen = true"
+      />
 
       <LnDrawer v-model="drawerOpen" side="left" title="导航">
         <SideNav :mobile="true" :space-unread="app.spaceUnread" />
@@ -132,12 +132,15 @@ onBeforeUnmount(() => {
   height: 100dvh;
   overflow: hidden;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   background: var(--l-ink);
 }
+/* 侧栏优先:顶栏只占主区宽度,不再横跨整屏 */
 .shell__body {
   flex: 1;
+  min-width: 0;
   display: flex;
+  flex-direction: column;
   min-height: 0;
   overflow: hidden;
 }
