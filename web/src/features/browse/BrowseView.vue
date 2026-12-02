@@ -2,7 +2,7 @@
 // 文件浏览:列表/网格、面包屑、排序筛选、多选批量操作、内部拖拽移动、
 // 整窗拖入上传、分块上传管理器、新建/改名/删除/详情、目标目录选择。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnField from '@/components/ui/LnField.vue'
@@ -15,6 +15,10 @@ import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
 import Breadcrumb from './Breadcrumb.vue'
 import FileEntry from './FileEntry.vue'
+import ScopeRail from './ScopeRail.vue'
+import LibraryGrid from './LibraryGrid.vue'
+import { overview, type OverviewResp } from '@/api/modules/storage'
+import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
 import SelectionBar from './SelectionBar.vue'
 import FolderPickModal from './FolderPickModal.vue'
@@ -154,6 +158,70 @@ watch([allSelected, someSelected], () => {
 const cursor = ref(-1)
 // 右侧详情面板当前展示的条目(单击本体切换,双击进入下一层/打开)
 const detailEntry = ref<LsEntry | null>(null)
+
+// ---------- 五区布局：左范围栏 / 全部文件聚合 / 右详情 ----------
+type RailLib = OverviewResp['libs'][number]
+const router = useRouter()
+const auth = useAuthStore()
+const railLibs = ref<RailLib[]>([])
+const detailLib = ref<RailLib | null>(null)
+const showDetail = computed(() => !!detailEntry.value || !!detailLib.value)
+const scopeActive = computed(() => (store.libId ? `lib:${store.libId}` : 'all'))
+
+async function loadRailLibs() {
+  try {
+    railLibs.value = (await overview()).libs ?? []
+  } catch {
+    railLibs.value = []
+  }
+}
+
+function clearLib() {
+  store.$patch({ libId: '', libName: '', path: '', entries: [] })
+  detailEntry.value = null
+  detailLib.value = null
+}
+
+function onRailSelect(key: string) {
+  if (key === 'all') {
+    clearLib()
+    return
+  }
+  if (key.startsWith('lib:')) {
+    const lib = railLibs.value.find((x) => x.id === key.slice(4))
+    if (lib) {
+      detailLib.value = null
+      detailEntry.value = null
+      void store.open(lib.id, lib.name)
+    }
+    return
+  }
+  if (key === 'favorites') { void router.push('/favorites'); return }
+  if (key === 'collections') { void router.push('/collections'); return }
+  if (key === 'shares') { void router.push('/shares'); return }
+  if (key === 'trash') { void router.push('/trash'); return }
+  if (key.startsWith('type:')) {
+    toast('跨库类型视图正在接入，先按存储库浏览', 'info')
+  }
+}
+
+function pickLib(l: RailLib) {
+  detailEntry.value = null
+  detailLib.value = l
+}
+
+function enterLib(l: RailLib) {
+  clearLib()
+  void store.open(l.id, l.name)
+}
+
+watch(
+  () => auth.token,
+  (t) => {
+    if (t) void loadRailLibs()
+  },
+  { immediate: true },
+)
 watch(() => store.path, () => { detailEntry.value = null })
 const anchor = ref(-1)
 
@@ -732,6 +800,8 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     @dragover="onDragOver"
     @drop="onDrop"
   >
+    <ScopeRail class="browse__rail" :active="scopeActive" @select="onRailSelect" />
+
     <!-- 头部:面包屑 + 工具栏 -->
     <div class="browse__head">
       <Breadcrumb
@@ -797,15 +867,17 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     </div>
 
     <!-- 内容:左侧列表/网格 + 右侧详情(单击本体时出现) -->
-    <div class="browse__body" :class="{ 'browse__body--split': !!detailEntry }">
+    <div class="browse__body" :class="{ 'browse__body--split': showDetail }">
       <div class="browse__main">
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
-      <LnEmptyState
+      <LibraryGrid
         v-if="!store.libId"
-        icon="drive"
-        title="从左侧选择一个存储库"
-        hint="侧栏「存储库」分组下列出了服务端已添加的目录。"
+        class="browse__libs"
+        :libs="railLibs"
+        :active-id="detailLib?.id"
+        @select="pickLib"
+        @open="enterLib"
       />
       <LnEmptyState v-else-if="!store.exists" icon="info" title="目录不存在" :hint="store.errorMsg">
         <LnBtn variant="tonal" size="sm" icon="chevron-left" @click="store.goUp()">返回上一级</LnBtn>
@@ -914,6 +986,29 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
           </button>
           <button v-if="!store.readonly" class="bwdetail__op bwdetail__op--danger" type="button" @click="runDetailAction('delete')">
             <LnIcon name="trash" :size="15" />删除
+          </button>
+        </div>
+      </aside>
+
+      <aside v-if="!detailEntry && detailLib" class="bwdetail" aria-label="存储库详情">
+        <div class="bwdetail__head">
+          <LnIcon name="drive" :size="18" />
+          <span class="bwdetail__name" :title="detailLib.name">{{ detailLib.name }}</span>
+          <button class="bwdetail__x" type="button" title="关闭" @click="detailLib = null">
+            <LnIcon name="x" :size="15" />
+          </button>
+        </div>
+        <dl class="bwdetail__rows">
+          <div><dt>路径</dt><dd :title="detailLib.path">{{ detailLib.path }}</dd></div>
+          <div><dt>容量</dt><dd>{{ ((detailLib.totalMB || 0) / 1024).toFixed(2) }} GB</dd></div>
+          <div><dt>已用</dt><dd>{{ (((detailLib.totalMB || 0) - (detailLib.freeMB || 0)) / 1024).toFixed(2) }} GB</dd></div>
+          <div><dt>可用</dt><dd>{{ ((detailLib.freeMB || 0) / 1024).toFixed(2) }} GB</dd></div>
+          <div><dt>文件</dt><dd>{{ (detailLib.files || 0).toLocaleString() }} 个</dd></div>
+          <div><dt>属性</dt><dd>{{ detailLib.offline ? '离线' : detailLib.readOnly ? '只读' : '可读写' }}</dd></div>
+        </dl>
+        <div class="bwdetail__ops bwdetail__ops--one">
+          <button class="bwdetail__op" type="button" @click="enterLib(detailLib)">
+            <LnIcon name="next" :size="15" />进入此库
           </button>
         </div>
       </aside>
@@ -1092,11 +1187,26 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   border-radius: var(--radius-md);
 }
 .browse {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp-4);
   min-height: 60vh;
 }
+.browse__rail {
+  grid-column: 1;
+  grid-row: 1 / span 30;
+  min-width: 0;
+}
+.browse > :not(.browse__rail) {
+  grid-column: 2;
+  min-width: 0;
+}
+@media (max-width: 1080px) {
+  .browse { grid-template-columns: minmax(0, 1fr); }
+  .browse__rail { display: none; }
+}
+.bwdetail__ops--one { grid-template-columns: 1fr; }
 .browse__head {
   display: flex;
   flex-direction: column;

@@ -1,0 +1,209 @@
+<script setup lang="ts">
+// 我的文件 · 左范围栏（二级侧边栏）
+// 范围（全部文件 + 各存储库） / 按类型 / 我的收藏·我的合集·文件分享·回收站
+import { computed, onMounted, ref } from 'vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
+import { overview, type OverviewResp } from '@/api/modules/storage'
+
+type LibInfo = OverviewResp['libs'][number]
+
+const props = defineProps<{ active: string }>()
+const emit = defineEmits<{ (e: 'select', key: string): void }>()
+
+const libs = ref<LibInfo[]>([])
+
+const KINDS = [
+  { key: 'doc', label: '文档' },
+  { key: 'image', label: '图片' },
+  { key: 'video', label: '视频' },
+  { key: 'audio', label: '音乐' },
+  { key: 'archive', label: '压缩包' },
+]
+
+onMounted(async () => {
+  try {
+    const r = await overview()
+    libs.value = r.libs ?? []
+  } catch {
+    libs.value = []
+  }
+})
+
+const enabledLibs = computed(() => libs.value)
+const kindCounts = computed<Record<string, number>>(() => {
+  const m: Record<string, number> = {}
+  return m
+})
+
+function tb(mb: number): string {
+  if (!mb || mb <= 0) return '—'
+  const gb = mb / 1024
+  return gb >= 1024 ? `${(gb / 1024).toFixed(2)} TB` : `${gb.toFixed(0)} GB`
+}
+function isOn(key: string): boolean {
+  return props.active === key
+}
+function pick(key: string) {
+  emit('select', key)
+}
+</script>
+
+<template>
+  <aside class="rail">
+    <div class="rail__sec">
+      <p class="rail__title">范围</p>
+      <button class="rail__item" :class="{ 'rail__item--on': isOn('all') }" type="button" @click="pick('all')">
+        <LnIcon name="drive" :size="15" />
+        <span class="rail__nm">全部文件</span>
+      </button>
+      <button
+        v-for="l in enabledLibs"
+        :key="l.id"
+        class="rail__item rail__item--lib"
+        :class="{ 'rail__item--on': isOn(`lib:${l.id}`) }"
+        type="button"
+        :title="`${l.name} · ${l.path}`"
+        @click="pick(`lib:${l.id}`)"
+      >
+        <span class="rail__letter" :class="{ 'rail__letter--off': l.offline }">{{ (l.name || '?').slice(0, 1) }}</span>
+        <span class="rail__nm">
+          {{ l.name }}
+          <small v-if="l.offline">离线</small>
+          <small v-else-if="l.readOnly">只读</small>
+        </span>
+        <span class="rail__meta">{{ tb(l.totalMB - (l.freeMB || 0)) }}/{{ tb(l.totalMB) }}</span>
+      </button>
+      <p v-if="!enabledLibs.length" class="rail__hint">还没有启用存储库</p>
+    </div>
+
+    <div class="rail__sec">
+      <p class="rail__title">按类型</p>
+      <button
+        v-for="k in KINDS"
+        :key="k.key"
+        class="rail__item rail__item--sub"
+        :class="{ 'rail__item--on': isOn(`type:${k.key}`) }"
+        type="button"
+        :title="'跨库类型视图（P2 接入）'"
+        @click="pick(`type:${k.key}`)"
+      >
+        <span class="rail__nm">{{ k.label }}</span>
+        <span v-if="kindCounts[k.key]" class="rail__count">{{ kindCounts[k.key] }}</span>
+      </button>
+    </div>
+
+    <div class="rail__divider" />
+
+    <div class="rail__sec">
+      <button class="rail__item" :class="{ 'rail__item--on': isOn('favorites') }" type="button" @click="pick('favorites')">
+        <LnIcon name="star" :size="15" /><span class="rail__nm">我的收藏</span>
+      </button>
+      <button class="rail__item" :class="{ 'rail__item--on': isOn('collections') }" type="button" @click="pick('collections')">
+        <LnIcon name="film" :size="15" /><span class="rail__nm">我的合集</span>
+      </button>
+      <button class="rail__item" :class="{ 'rail__item--on': isOn('shares') }" type="button" @click="pick('shares')">
+        <LnIcon name="link" :size="15" /><span class="rail__nm">文件分享</span>
+      </button>
+      <button class="rail__item" :class="{ 'rail__item--on': isOn('trash') }" type="button" @click="pick('trash')">
+        <LnIcon name="trash" :size="15" /><span class="rail__nm">回收站</span>
+      </button>
+    </div>
+  </aside>
+</template>
+
+<style scoped>
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-2);
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow);
+  position: sticky;
+  top: 0;
+}
+.rail__sec { display: flex; flex-direction: column; gap: 2px; }
+.rail__title {
+  margin: 0 0 4px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--l-text-dim);
+}
+.rail__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: calc(var(--touch-target) - 8px);
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--l-text);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.rail__item:hover { background: var(--l-surface-high); }
+.rail__item--on {
+  background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface));
+  color: var(--l-primary);
+  font-weight: 600;
+}
+.rail__item--sub { padding-left: 26px; }
+.rail__nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail__nm small {
+  margin-left: 4px;
+  font-size: 10px;
+  color: var(--l-text-dim);
+}
+.rail__meta {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--l-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.rail__count {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--l-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.rail__letter {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  color: var(--l-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+.rail__letter--off {
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+}
+.rail__divider {
+  height: var(--stroke);
+  background: var(--l-outline);
+  margin: 2px 6px;
+}
+.rail__hint {
+  margin: 4px 8px;
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+}
+</style>
