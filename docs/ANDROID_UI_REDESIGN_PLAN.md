@@ -3,7 +3,7 @@
 > **原型（仅作参考）**：[../web-redesign/04-原型/LinNasPro原型v4_android.html](../web-redesign/04-原型/LinNasPro原型v4_android.html)（575 行，5 Tab + 二级页，HTML 演示稿；只定视觉与信息「感觉」，数据/能力一律以本项目为准）
 > **对象**：`android/`（Kotlin，当前 **1.8.92 / versionCode 101**，minSdk 24 / targetSdk 34，JDK 17）
 > **范围**：只动 `android/`（+ 一份 `design/tokens.json` 的分类色）。`server/` / `web/` 不改
-> **阶段**：方案 v3。v1 的 5 个待定项已由用户拍板（见下表）；v3 在此基础上补了一次 **1.8.54→1.8.92 复核**（§0.1：Compose 化/仓库层/i18n/守卫已落地，任务结构与工期修订为 7 PR ≈14.5 人日）；**仍不含代码**。
+> **阶段**：方案 v3。v1 的 5 个待定项已由用户拍板（见下表）；v3 在此基础上补了一次 **1.8.54→1.8.92 复核**（§0.1：Compose 化/仓库层/i18n/守卫已落地，任务结构与工期修订为 7 PR ≈14.5 人日；配套设计见 [ANDROID_UI_DESIGN.md](ANDROID_UI_DESIGN.md)，按设计再 +0.5d 后合计 **15.0 人日**）；**仍不含代码**。
 > **配套设计**：[ANDROID_UI_DESIGN.md](ANDROID_UI_DESIGN.md) —— 本项目原生界面设计（v5 设计稿 + `web-redesign/05-android-设计稿/` 预览 HTML）。HTML 原型只作参考，页面结构/文案/数据全部按本项目真实能力重做。
 
 ## 决策记录（2026-12-02 用户拍板）
@@ -23,7 +23,7 @@
 
 > 复核对象：`android/` 当前 **1.8.92 / versionCode 101**（工作区 70 个文件未提交，分支 `feat/web-ia-v2`）。
 > 原型已移到 `web-redesign/04-原型/LinNasPro原型v4_android.html`（与 v2 复核时内容一致：5 Tab、我的 7 组 23 项、媒体 4 段、文件页存储库卡）。
-> **结论：方向不变，任务结构变了。** 1.8.55~1.8.92 这 38 个版本把「渲染层」「数据层」「文案层」都换代了：v2 里最大的换皮工作量（设置/文件/回收站/保险箱/播放器/管理页）已经落地，同时新增 i18n 与三条架构守卫——**净工期 15.5d → 14.5d，但每个 PR 的形状要改**。
+> **结论：方向不变，任务结构变了。** 1.8.55~1.8.92 这 38 个版本把「渲染层」「数据层」「文案层」都换代了：v2 里最大的换皮工作量（设置/文件/回收站/保险箱/播放器/管理页）已经落地，同时新增 i18n 与三条架构守卫——**净工期 15.5d → 14.5d，但每个 PR 的形状要改**（配套设计另 +0.5d，见 §6 注）。
 
 ### 0.1.1 这 38 个版本做了什么（与本方案相关）
 
@@ -95,7 +95,7 @@
 | 5 | 视觉「神似不形似」：原型是 Web 语言（写死 `#4f6ef7`、`135deg` 渐变、投影、10~10.5sp 小字），Android 受 `DESIGN.md` + `design/tokens.json` 单一色源约束（10 主题、扁平无投影、字号 ≥11sp） | §4 |
 | 6 | 原型**演示数据与真实能力的差异只剩 3 处**（多对话空间已定 v2；「我的配额 1.2TB」改 `overview.totals`；保险箱「密钥仅保存在本机内存」按真实命文案；「应用状态备份」不做）；**「语言」已由 1.8.86 实现 → 不再是差异项** | §0.1.2、§3.6、§9 |
 
-**一句话**：7 个 PR、约 **14.5 人日**：外壳 + 文件页页头（P0）→ 首页 Compose（P1）→ 备份与恢复新页（P2）→ 我的（P3）→ 传输重排（P4）→ 媒体（P5）→ 视觉与 i18n 收口（P6）。每个 PR 都要过 i18n 与三条架构守卫，`versionCode` 101 → 108。
+**一句话**：7 个 PR、约 **15.0 人日**（其中 0.5 人日来自配套设计，见 §6 注）：外壳 + 文件页页头（P0）→ 首页 Compose（P1）→ 备份与恢复新页（P2）→ 我的（P3）→ 传输重排（P4）→ 媒体（P5）→ 视觉与 i18n 收口（P6）。每个 PR 都要过 i18n 与三条架构守卫，`versionCode` 101 → 108。
 
 ---
 
@@ -430,13 +430,15 @@ fun backupVerify(): JSONObject                              // POST /api/system/
 | PR | 内容（v3） | 主要文件 | 验收 | 预估 |
 |---|---|---|---|---|
 | **PR1** P0 外壳 + 文件页页头 | 5 Tab、`Tab` 扩 Home、`migrateLegacy`、顶栏下线、`FilesHeader` 承接「刷新 + ⋯ 8 项菜单」、文件页根视图加存储库卡/收藏分享回收站、`pageHome`/`pageMe` 两个 ComposeView 容器 | `nav_main.xml`、`ic_home/ic_person.xml`、`domain/TabState.kt`、`MainActivity.kt`、`MainViewModel.kt`、`activity_main.xml`、`ui/files/FilesHeader.kt` | 5 Tab 可达；旧 Tab 记忆迁移；8 项菜单零丢失；`TabStateTest` ≥14 | 2.5d |
-| **PR2** P1 首页 | ComposeView 宿主、`HomeViewModel`、`HomeAggregator`、6 区块、骨架屏/降级/断网、`overview()` 经 `NasRepository` | `ui/home/*`、`domain/HomeAggregator.kt`、`NasRepository.kt`、`net/LinNasClient.kt` | 4 种状态正确；`HomeAggregatorTest` ≥15；文案双语 | 3d |
+| **PR2** P1 首页 | ComposeView 宿主、`HomeViewModel`、`HomeAggregator`、6 区块、骨架屏/降级/断网、`overview()` 经 `NasRepository` | `ui/home/*`、`domain/HomeAggregator.kt`、`NasRepository.kt`、`net/LinNasClient.kt` | 4 种状态正确；`HomeAggregatorTest` ≥15；文案双语 | 3.5d |
 | **PR3** P2 备份与恢复 | `BackupActivity`（`ScreenScaffoldHost` 外壳 + Compose 内容）；迁 140 行逻辑与 `pageTransfers` 备份视图；抽 `DirPicker`；admin 异地备份区；3 个 client 方法 | `backup/BackupActivity.kt`、`ui/backup/BackupScreen.kt`、`DirPicker.kt`、`SettingsTabController.kt`（删）、`activity_main.xml`（删备份卡）、`NasRepository.kt` | 功能逐项等价；admin/非 admin；`backupReport` 上报不变；Web 设备页可见 | 1.5d |
 | **PR4** P3 我的 | `ui/me/MeScreen.kt`（Compose）+ 8 组折叠 + profile/存储卡 + 24 入口归位 + 修改密码对话框 + 未读角标 + 置灰项；语言复用 `SettingsAppearanceScreen`；删 4 个分类页与 `showSettingsPage(1..4)` | `ui/me/*`、`pageMe`、`ui/settings/SettingsHomeScreen.kt`（改复用件）、`SettingsTabController.kt`（瘦身） | 24 项逐条可达；三角色；折叠持久化；语言即时生效；`MeMenuStateTest` ≥10 | 2.5d |
 | **PR5** P4 传输 | 两段式、`TransferRowModel`、`TransferFormat.eta`、keyed 复用修闪烁、相册备份摘要行、下载目录迁出 | `ui/tabs/TransferTabController.kt`、`pageTransfers`、`transfer/TransferRowModel.kt`、`TransferFormat.kt` | 三源混排正确；1 分钟无闪烁；`TransferRowModelTest` ≥12 | 1.5d |
 | **PR6** P5 媒体 | 4 段、全部页、月分组、唱片卡、视图切换图标；顺带把 `MediaTabController` 列表迁 Compose（沿用 `FilesList` 模式） | `ui/media/*`（新）、`MediaTabController.kt`、`domain/MediaTimelineState.kt`、`pageMedia` | 4 段不丢滚动位置；月分组正确；`MediaTimelineStateTest` ≥8 | 2.5d |
 | **PR7** P6 视觉与 i18n 收口 | `HeroCard`/`QuickTile`/`TaskRow`/`CollapsibleGroup`/`DisabledHintRow` 组件、6 个分类色 token（`androidOnly`）、tabbar/topbar 视觉、`DESIGN.md` 修正（6→10 主题）、全量词条补齐 | `ui/home/components/`、`ui/me/*`、`design/tokens.json`、`res/values*/strings.xml`、`docs/DESIGN.md` | 10 主题 × 2 档字号无塌；无裸色值；`I18nGuardTest` 全绿 | 1d |
-| | | | | **≈14.5d** |
+| | | | | **≈15.0d** |
+
+> **注**：PR2 的 3.5d 含配套设计（[ANDROID_UI_DESIGN.md](ANDROID_UI_DESIGN.md) §9）新增的首页三块真实状态区（库细条 / 告警行 / 索引行）；PR1/PR3–PR7 不变。
 
 **每个 PR 的固定门槛（AGENTS.md）**
 
