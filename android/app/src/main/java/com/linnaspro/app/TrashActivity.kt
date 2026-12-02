@@ -1,12 +1,15 @@
 package com.linnaspro.app
 
 import android.os.Bundle
-import android.view.View
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.trash.TrashRow
+import com.linnaspro.app.ui.trash.TrashScreen
+import com.linnaspro.app.ui.trash.TrashUiState
+import com.linnaspro.app.ui.trash.trashHint
+import com.linnaspro.app.ui.trash.trashMetaLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -14,24 +17,29 @@ import kotlinx.coroutines.withContext
 /**
  * M7 回收站:列出 /api/trash 条目,支持恢复、彻底删除、清空。
  * 删除操作受角色控制(viewer 只读,服务端同样会拒绝写操作)。
+ *
+ * B③-6 起界面整体由 Compose 渲染(`ui/trash/TrashScreen.kt`),本类只保留数据与动作。
  */
 class TrashActivity : AppCompatActivity() {
 
     private val client = LinNasProClient()
-    private lateinit var list: LinearLayout
-    private lateinit var hint: TextView
+    private val ui = TrashUiState()
     private var libs: List<Library> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         Prefs.init(applicationContext)
-        setContentView(R.layout.activity_trash)
-        list = findViewById(R.id.trashList)
-        hint = findViewById(R.id.trashHint)
-
-        findViewById<View>(R.id.btnTrashBack).setOnClickListener { finish() }
-        findViewById<View>(R.id.btnTrashEmpty).setOnClickListener { confirmEmpty(null) }
+        setContent {
+            LinNasTheme {
+                TrashScreen(
+                    state = ui,
+                    onBack = { finish() },
+                    onEmpty = { confirmEmpty(null) },
+                    onRowMore = { item -> showRowSheet(item) },
+                )
+            }
+        }
         loadList()
     }
 
@@ -45,37 +53,26 @@ class TrashActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 toast("读取失败: ${e.message}"); return@launch
             }
-            list.removeAllViews()
-            if (items.isEmpty()) {
-                hint.text = "回收站是空的"
-                return@launch
-            }
-            hint.text = "共 ${items.size} 个已删除条目"
-            for (it in items) {
+            ui.hint = trashHint(items.size)
+            ui.empty = items.isEmpty()
+            ui.rows = items.map { it ->
                 val lib = libs.firstOrNull { l -> l.id == it.libId }
-                val row = layoutInflater.inflate(R.layout.item_file, list, false)
-                row.findViewById<ImageView>(R.id.ficon).setImageResource(
-                    if (it.isDir) R.drawable.ic_folder else R.drawable.ic_file
-                )
-                row.findViewById<ImageView>(R.id.ficon).imageTintList =
-                    ThemeColors.csl(this@TrashActivity, R.attr.lPrimary)
-                row.findViewById<TextView>(R.id.fname).text = it.name
-                row.findViewById<TextView>(R.id.fmeta).text = buildString {
-                    append(FileListAdapter.fmtSize(it.size))
-                    if (it.trashedAt > 0) append("  ·  " + FileListAdapter.fmtDate(it.trashedAt))
-                    if (lib != null) append("  ·  " + lib.name)
-                }
-                row.findViewById<View>(R.id.fmore).setOnClickListener { _ ->
-                    if (!canWrite()) { toast("只读用户无法操作回收站"); return@setOnClickListener }
-                    // 用底部 Sheet 替代系统弹出菜单,与其余二级页统一主题化观感
-                    val sheet = Sheet(this@TrashActivity, it.name)
-                    sheet.row(R.drawable.ic_refresh, "恢复") { restoreEntry(it) }
-                    sheet.row(R.drawable.ic_trash_bin, "彻底删除", destructive = true) { confirmDeleteEntry(it) }
-                    sheet.show()
-                }
-                list.addView(row)
+                TrashRow(item = it, meta = trashMetaLabel(it.size, it.trashedAt, lib?.name))
             }
         }
+    }
+
+    /** 行操作:恢复 / 彻底删除(只读用户直接提示)。 */
+    private fun showRowSheet(it: TrashItem) {
+        if (!canWrite()) {
+            toast("只读用户无法操作回收站")
+            return
+        }
+        // 用底部 Sheet 替代系统弹出菜单,与其余二级页统一主题化观感
+        val sheet = Sheet(this, it.name)
+        sheet.row(R.drawable.ic_refresh, "恢复") { restoreEntry(it) }
+        sheet.row(R.drawable.ic_trash_bin, "彻底删除", destructive = true) { confirmDeleteEntry(it) }
+        sheet.show()
     }
 
     private fun restoreEntry(it: TrashItem) {
@@ -114,8 +111,8 @@ class TrashActivity : AppCompatActivity() {
             allSheet.show()
             return@confirmEmpty
         }
-        val sheet = Sheet(this, "清空回收站", "将清空「${lib.name}」的回收站内容,此操作不可恢复。")
-        sheet.danger("清空") { sheet.dismiss(); doEmpty(lib.id) }
+        val sheet = Sheet(this, "清空回收站", "将清空「${scope.name}」的回收站内容,此操作不可恢复。")
+        sheet.danger("清空") { sheet.dismiss(); doEmpty(scope.id) }
         sheet.tonal("取消") { sheet.dismiss() }
         sheet.show()
     }

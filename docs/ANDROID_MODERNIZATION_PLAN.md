@@ -86,6 +86,14 @@
 - **C3 Hilt 注入** —— ✅ 完成：`com.google.dagger:hilt-android:2.52` + `hilt-android-compiler`（KSP），根 / app 构建脚本加 `com.google.dagger.hilt.android` 插件；`LinNasProApp` → `@HiltAndroidApp`；`MainViewModel` → `@HiltViewModel @Inject constructor()`；`NasRepository` → `@ActivityRetainedScoped @Inject constructor(client)`（客户端经 `di/AppModule.kt` 的 `@Provides @Singleton` 提供，请求期才读 `ServerConfig` 静态量，构造无需运行时配置）；`SessionsActivity` / `WolActivity` → `@AndroidEntryPoint` + `@Inject lateinit var repo`；`MainActivity` 仍持 `repo = NasRepository(client)` 作为连接根（客户端按会话配置的过渡出口，暂不注入）。行为 1:1，138 单测 0 失败 + `assembleDebug` 通过。
 - **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
 
+### B③-6 收尾:回收站 Compose 化与死资源清理(2026-12-02,1.8.75)
+
+- 新增 `android/app/src/main/java/com/linnaspro/app/FileRows.kt`:把 `ListRow`、扩展名分类 `FileKinds`(VIDEO/IMAGE/AUDIO + `extOf`/`isPlayable`/`hasThumb`)、格式化 `FileFormat`(`size`/`date`)、行身份 `listRowKey`/`listRowSameItem`/`listRowSameContent` 从适配器抽出；删除 `FileListAdapter.kt`。
+- 新增 `android/app/src/main/java/com/linnaspro/app/ui/trash/TrashScreen.kt`:`TrashUiState`(`hint`/`rows`/`empty`)、`TrashRow`、`TrashScreen`、纯函数 `trashMetaLabel(size, trashedAt, libName)` / `trashHint(count)`；`TrashActivity` 改为 `setContent`，保留恢复 / 彻底删除 / 清空与只读判定逻辑。
+- 删除 `android/app/src/main/res/layout/activity_trash.xml`、`item_file.xml`;`AdapterDiff.kt` 只保留 `dispatchDiff`(媒体网格 / 目录仍用)。
+- 清理 11 个无引用 drawable:`bg_player_circle`/`bg_player_panel`/`bg_player_row`/`bg_selected`/`bg_sheet_seg_off`/`bg_sheet_seg_on`/`bg_sheet_tile`/`bg_theme_check`/`bg_tile`/`ic_player_sleep`/`ic_power`。
+- 新增 `AdapterDiffTest`(8 例,含 FileKinds/FileFormat)与 `TrashScreenTest`(4 例)；`:app:testDebugUnitTest` 247 例 0 失败。
+
 ### B③-5b 文件列表 / 网格 Compose 化(2026-12-02,1.8.74)
 
 - 新增 `android/app/src/main/java/com/linnaspro/app/ui/files/FilesList.kt`：`FilesListState`(rows/gridMode/selecting/selected/hidden/resumeLabels/basePath)、`FilesList`(列表 `LazyColumn` / 网格 `LazyVerticalGrid(Fixed(2))`)、`FileListRowItem`(圆底图标或 Coil 缩略图 + 名称/副标题 + 更多)、`FileGridCard`；纯函数 `rowKey` / `rowVpath` / `rowMeta` / `rowIcon` / `rowThumb` / `rowKeys`。

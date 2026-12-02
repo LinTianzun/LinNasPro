@@ -92,7 +92,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
     }
 
-    private lateinit var fileAdapter: FileListAdapter
     // Phase A3b:媒体 Tab 的视图绑定 / 加载 / 交互已搬到 ui/tabs/MediaTabController
     private lateinit var mediaTab: MediaTabController
     // Phase A3b:传输 Tab 的三段列表渲染与管理已搬到 ui/tabs/TransferTabController
@@ -478,7 +477,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** 浏览已缓存的图片(本地 file://,无网也能看)。 */
     override fun openOfflineGallery(cur: OfflineStore.Item) {
         val items = OfflineStore.all(this).filter {
-            it.name.substringAfterLast('.', "").lowercase() in FileListAdapter.IMAGE
+            it.name.substringAfterLast('.', "").lowercase() in FileKinds.IMAGE
         }
         val vpaths = ArrayList<String>()
         val names = ArrayList<String>()
@@ -504,7 +503,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         val playable = rows.filter { it ->
             val x = it.name.substringAfterLast('.', "").lowercase()
-            !it.isDir && (x in FileListAdapter.VIDEO || x in FileListAdapter.AUDIO)
+            !it.isDir && (x in FileKinds.VIDEO || x in FileKinds.AUDIO)
         }
         val vps = playable.map { it.vpath ?: fileTab.pathState.childPath(it.name) }
         val idx = vps.indexOf(currentVp)

@@ -7,13 +7,13 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.linnaspro.app.Entry
-import com.linnaspro.app.FileListAdapter
 import com.linnaspro.app.ImageActivity
 import com.linnaspro.app.MediaFolderAdapter
 import com.linnaspro.app.MediaGridAdapter
 import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.R
 import com.linnaspro.app.domain.MediaFolderState
+import com.linnaspro.app.FileKinds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -207,10 +207,10 @@ class MediaTabController(
         val (pl, idx) = host.playlistFor(vp)
         when {
             ext in transcode -> host.startPlayer(host.client.streamUrl(vp), e.name, vp, null, pl, idx)
-            ext in FileListAdapter.IMAGE -> {
+            ext in FileKinds.IMAGE -> {
                 // 用应用内图片浏览器打开:从媒体页列表筛出所有图片,支持左右滑动
                 val imgs = allEntries.filter { en ->
-                    !en.isDir && en.name.substringAfterLast('.', "").lowercase() in FileListAdapter.IMAGE
+                    !en.isDir && en.name.substringAfterLast('.', "").lowercase() in FileKinds.IMAGE
                 }.let { if (it.isEmpty()) listOf(e) else it }
                 val vpaths = ArrayList<String>()
                 val names = ArrayList<String>()

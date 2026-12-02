@@ -3,16 +3,13 @@ package com.linnaspro.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * AND-P-01:文件页行的 Diff 语义。
+ * B③-6:文件行的身份 / 内容语义,以及扩展名分类与格式化。
  *
- * 这里只测纯函数(不构造 RecyclerView),确保:
- * - 行的「身份」稳定 —— 排序、勾选、隐藏徽标变化都不能改变身份,否则列表动画会错位;
- * - 隐藏徽标参与「内容」比较 —— 否则切换媒体库隐藏后徽标不会更新。
+ * 列表已由 Compose 渲染,这里的纯函数仍被文件页、保险箱、回收站、下载 MIME 判定共用。
  */
 class AdapterDiffTest {
 
@@ -24,10 +21,10 @@ class AdapterDiffTest {
     @Test
     fun libraryRowKeyUsesLibraryId() {
         assertEquals("lib:lib1", listRowKey(ListRow.Lib(library())))
-        val other = ListRow.Lib(library().copy(name = "改了名字"))
+        val renamed = ListRow.Lib(library().copy(name = "改了名字"))
         // 名字变了身份不变(库 id 才是身份),只是内容变了
-        assertEquals(listRowKey(ListRow.Lib(library())), listRowKey(other))
-        assertNotEquals(ListRow.Lib(library()), other)
+        assertEquals(listRowKey(ListRow.Lib(library())), listRowKey(renamed))
+        assertNotEquals(ListRow.Lib(library()), renamed)
     }
 
     @Test
@@ -39,8 +36,7 @@ class AdapterDiffTest {
     @Test
     fun fileRowKeyFallsBackToNameWhenVpathMissing() {
         // 目录列表里 vpath 为空,同一目录内名字唯一,用名字当身份
-        val row = ListRow.FileRow(entry("a.mp4"))
-        assertEquals("file:a.mp4", listRowKey(row))
+        assertEquals("file:a.mp4", listRowKey(ListRow.FileRow(entry("a.mp4"))))
     }
 
     @Test
@@ -49,36 +45,9 @@ class AdapterDiffTest {
         val hidden = ListRow.FileRow(entry("a.mp4", vpath = "/lib1/a.mp4"), hidden = true)
         // 身份相同:切换隐藏时应当是「同一行内容变化」,而不是删除 + 插入
         assertEquals(listRowKey(shown), listRowKey(hidden))
-        assertTrue(FileListAdapter.listRowSameItem(shown, hidden))
+        assertTrue(listRowSameItem(shown, hidden))
         // 内容不同:必须触发重绑,否则徽标不刷新
         assertFalse(listRowSameContent(shown, hidden))
-    }
-
-    @Test
-    fun decorateListRowsFoldsHiddenState() {
-        val rows = listOf(
-            ListRow.Lib(library()),
-            ListRow.FileRow(entry("a.mp4", vpath = "/lib1/a.mp4")),
-            ListRow.FileRow(entry("b.mp4", vpath = "/lib1/b.mp4")),
-        )
-        val decorated = decorateListRows(rows) { e -> e.name == "b.mp4" }
-        assertEquals(false, (decorated[1] as ListRow.FileRow).hidden)
-        assertEquals(true, (decorated[2] as ListRow.FileRow).hidden)
-        // 库行没有隐藏概念,原样保留
-        assertSame(rows[0], decorated[0])
-    }
-
-    @Test
-    fun decorateListRowsReturnsInputWhenNothingChanged() {
-        val rows = listOf(ListRow.FileRow(entry("a.mp4", vpath = "/lib1/a.mp4")))
-        // 状态一致时返回原列表,避免每次提交都多一次分配
-        assertSame(rows, decorateListRows(rows) { false })
-    }
-
-    @Test
-    fun decorateListRowsWithoutCheckerIsIdentity() {
-        val rows = listOf(ListRow.FileRow(entry("a.mp4", vpath = "/lib1/a.mp4")))
-        assertSame(rows, decorateListRows(rows, null))
     }
 
     @Test
@@ -88,5 +57,34 @@ class AdapterDiffTest {
         val bigger = ListRow.FileRow(entry("a.mp4", vpath = "/lib1/a.mp4").copy(size = 2048))
         assertTrue(listRowSameContent(a, same))
         assertFalse(listRowSameContent(a, bigger))
+    }
+
+    @Test
+    fun fileKindsClassifyByExtension() {
+        assertTrue(FileKinds.isPlayable("clip.MKV"))
+        assertTrue(FileKinds.isPlayable("song.flac"))
+        assertFalse(FileKinds.isPlayable("photo.jpg"))
+        assertTrue(FileKinds.hasThumb("photo.JPEG"))
+        assertTrue(FileKinds.hasThumb("clip.mp4"))
+        assertFalse(FileKinds.hasThumb("note.txt"))
+        assertFalse(FileKinds.isPlayable("Makefile"))
+        assertEquals("", FileKinds.extOf("Makefile"))
+        assertEquals("mp4", FileKinds.extOf("a.b.MP4"))
+    }
+
+    @Test
+    fun fileFormatSizes() {
+        assertEquals("0 B", FileFormat.size(0))
+        assertEquals("512 B", FileFormat.size(512))
+        assertEquals("1.0 KB", FileFormat.size(1024))
+        assertEquals("1.5 MB", FileFormat.size(1024L * 1024 * 3 / 2))
+        assertEquals("2.0 GB", FileFormat.size(2L * 1024 * 1024 * 1024))
+    }
+
+    @Test
+    fun fileFormatDateIsNeverEmpty() {
+        val now = System.currentTimeMillis() / 1000
+        assertTrue(FileFormat.date(now).isNotBlank())
+        assertTrue(FileFormat.date(now - 30L * 86400).isNotBlank())
     }
 }

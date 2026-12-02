@@ -13,17 +13,14 @@ import android.widget.TextView
 import androidx.core.widget.NestedScrollView
 import com.linnaspro.app.BiometricGate
 import com.linnaspro.app.CollectionPicker
-import com.linnaspro.app.CollectionsActivity
 import com.linnaspro.app.Entry
 import com.linnaspro.app.FavoritesStore
 import com.linnaspro.app.FileFilters
-import com.linnaspro.app.FileListAdapter
 import com.linnaspro.app.ImageActivity
 import com.linnaspro.app.Library
 import com.linnaspro.app.ListRow
 import com.linnaspro.app.OfflineDownloader
 import com.linnaspro.app.OfflineStore
-import com.linnaspro.app.PlayerActivity
 import com.linnaspro.app.PlaybackStore
 import com.linnaspro.app.R
 import com.linnaspro.app.ScreenUi
@@ -49,9 +46,10 @@ import com.linnaspro.app.ui.files.FilesHeaderBar
 import com.linnaspro.app.ui.files.FilesHeaderState
 import com.linnaspro.app.ui.files.FilesList
 import com.linnaspro.app.ui.files.FilesListState
-import com.linnaspro.app.ui.files.crumbPairs
 import com.linnaspro.app.ui.files.sortLabel
 import com.linnaspro.app.upload.UploadService
+import com.linnaspro.app.FileFormat
+import com.linnaspro.app.FileKinds
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -352,7 +350,7 @@ class FileTabController(
         val e = row.e
         val vp = e.vpath ?: pathState.childPath(e.name)
         val ext = e.name.substringAfterLast('.', "").lowercase()
-        val playable = !e.isDir && (ext in FileListAdapter.VIDEO || ext in FileListAdapter.AUDIO)
+        val playable = !e.isDir && (ext in FileKinds.VIDEO || ext in FileKinds.AUDIO)
         val offline = OfflineStore.get(ctx, vp)
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         if (host.canWrite()) {
@@ -556,11 +554,11 @@ class FileTabController(
             sheet.section("文件")
             sheet.keyValue("路径", info.path, mono = true)
             sheet.keyValue("类型", if (info.isDir) "文件夹" else info.kind.ifBlank { info.ext.ifBlank { "文件" } })
-            if (!info.isDir) sheet.keyValue("大小", FileListAdapter.fmtSize(info.size))
-            sheet.keyValue("修改时间", FileListAdapter.fmtDate(info.modTime))
+            if (!info.isDir) sheet.keyValue("大小", FileFormat.size(info.size))
+            sheet.keyValue("修改时间", FileFormat.date(info.modTime))
             if (info.isDir) {
                 sheet.keyValue("包含", "${info.files} 个文件 / ${info.dirs} 个文件夹")
-                sheet.keyValue("总大小", FileListAdapter.fmtSize(info.totalBytes))
+                sheet.keyValue("总大小", FileFormat.size(info.totalBytes))
             }
             // 仅当存在媒体技术信息时才显示「媒体」分组,避免给普通文件塞空行
             val hasMedia = (info.width > 0 && info.height > 0) || info.duration > 0 || info.fps > 0 ||
@@ -592,7 +590,7 @@ class FileTabController(
         val transcode = setOf("avi", "rmvb", "rm", "flv", "wmv", "mpg", "mpeg", "vob", "asf", "ogv")
         try {
             when {
-                ext in FileListAdapter.VIDEO || ext in FileListAdapter.AUDIO -> host.launch {
+                ext in FileKinds.VIDEO || ext in FileKinds.AUDIO -> host.launch {
                     // 已离线缓存则直接播本地文件;字幕走服务端 /api/subtitle。
                     val local = OfflineStore.localFile(ctx, vp)
                     val sub = withContext(Dispatchers.IO) { host.findSubtitle(vp) }
@@ -604,7 +602,7 @@ class FileTabController(
                     val (pl, idx) = host.playlistFor(vp)
                     host.startPlayer(host.client.streamUrl(vp), e.name, vp, null, pl, idx)
                 }
-                ext in FileListAdapter.IMAGE ->
+                ext in FileKinds.IMAGE ->
                     openImageGallery(vp, allRowsPrivate.mapNotNull { (it as? ListRow.FileRow)?.e })
                 else -> {
                     host.startDownload(host.client.rawUrl(vp, true), e.name, TransferStore.KIND_DOWNLOAD)
@@ -618,7 +616,7 @@ class FileTabController(
     /** 把一组图片交给应用内浏览器(左右滑动切换),currentVp 用于定位起始页。 */
     private fun openImageGallery(currentVp: String, rows: List<Entry>) {
         val imgs = rows.filter {
-            !it.isDir && it.name.substringAfterLast('.', "").lowercase() in FileListAdapter.IMAGE
+            !it.isDir && it.name.substringAfterLast('.', "").lowercase() in FileKinds.IMAGE
         }
         if (imgs.isEmpty()) { host.toast("没有可浏览的图片"); return }
         val vpaths = ArrayList<String>()
@@ -728,7 +726,7 @@ class FileTabController(
                     R.drawable.ic_file,
                     h.name,
                     subtitle = snippet?.take(80) ?: h.vpath,
-                    value = FileListAdapter.fmtSize(h.size),
+                    value = FileFormat.size(h.size),
                 ) {
                     res.dismiss()
                     openFile(Entry(h.name, false, h.size, 0L, h.vpath))

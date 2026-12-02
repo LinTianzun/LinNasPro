@@ -101,7 +101,7 @@ class MediaFolderAdapter(
                 h.name.text = e.name
                 val vp = e.vpath ?: return
                 val ext = e.name.substringAfterLast('.', "").lowercase()
-                val ph = if (ext in FileListAdapter.VIDEO) R.drawable.ic_video else R.drawable.ic_image
+                val ph = if (ext in FileKinds.VIDEO) R.drawable.ic_video else R.drawable.ic_image
                 h.thumb.load(thumbUrlFor(vp)) {
                     crossfade(true)
                     placeholder(ph)

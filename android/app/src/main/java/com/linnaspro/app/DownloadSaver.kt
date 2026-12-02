@@ -120,9 +120,9 @@ object DownloadSaver {
     fun mimeOf(name: String): String {
         val ext = name.substringAfterLast('.', "").lowercase()
         return when (ext) {
-            in FileListAdapter.VIDEO -> "video/*"
-            in FileListAdapter.AUDIO -> "audio/*"
-            in FileListAdapter.IMAGE -> "image/*"
+            in FileKinds.VIDEO -> "video/*"
+            in FileKinds.AUDIO -> "audio/*"
+            in FileKinds.IMAGE -> "image/*"
             "apk" -> "application/vnd.android.package-archive"
             "zip" -> "application/zip"
             "pdf" -> "application/pdf"
