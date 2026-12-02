@@ -297,6 +297,12 @@ i18n 第二期沿用 1.8.82 的闸门:新增 83 条中英词条,并把四类「�
   `PlayerDetailPaneTest` 断言资源 id;`FilesUiTest` 的 `@Config` 补 `zh-rCN`(默认 locale 会命中 `values-en`)。
 - **基线**:1686 处 / 65 文件 → **1658 处 / 61 文件**;287 例单测全绿,`lintDebug` 仍 0 error。
 
+## 5.10 i18n 第四期 b-2:设备管理与维护页(2026-12-03,1.8.88)
+
+- 范围:`DevicesActivity`(57)、`MaintenanceActivity`(57)。
+- 手法:同 4a/4b-1;`DevicesActivity.runUpdate(..., okText: String)` 的提示由调用方传 `getString(...)`;`devicePlatform()` 的平台名与 `devices_summary`/`devices_last_seen` 等带参文案走位置化格式串;`MaintenanceActivity` 的索引状态、正文索引统计、清理结果(`maint_cleanup_done`)全部参数化。
+- 结果:词条 408 → 493;基线 1290 → **1176 处 / 54 文件**;单测保持 291。
+
 ## 5.9 i18n 第四期 b-1:四个管理页(2026-12-03,1.8.87)
 
 - 范围:`AlertsActivity`(34)、`AuditActivity`(35)、`LibraryAdminActivity`(34)、`UserAdminActivity`(35),共 138 处中文字面量。

@@ -1,6 +1,6 @@
 # i18n 基线:每行 <中文字符串字面量数>\t<相对 app/src/main/java 的路径>
 # 迁移一个文件后把该行数字调小或删掉;新文件不许凭空出现。
-# 合计 1290 处 / 56 个文件
+# 合计 1176 处 / 54 个文件
 42	com/linnaspro/app/AddLibrarySheet.kt
 1	com/linnaspro/app/ApiTypes.kt
 1	com/linnaspro/app/AuditActivity.kt
@@ -11,12 +11,10 @@
 13	com/linnaspro/app/CollectionPicker.kt
 53	com/linnaspro/app/CollectionsActivity.kt
 2	com/linnaspro/app/CrashActivity.kt
-57	com/linnaspro/app/DevicesActivity.kt
 4	com/linnaspro/app/DownloadSaver.kt
 4	com/linnaspro/app/LinNasClient.kt
 35	com/linnaspro/app/LoginActivity.kt
 41	com/linnaspro/app/MainActivity.kt
-57	com/linnaspro/app/MaintenanceActivity.kt
 3	com/linnaspro/app/MediaFolderAdapter.kt
 4	com/linnaspro/app/Models.kt
 1	com/linnaspro/app/NetworkSafetyHint.kt

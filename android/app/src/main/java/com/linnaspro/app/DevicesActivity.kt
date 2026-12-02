@@ -17,12 +17,12 @@ class DevicesActivity : ScreenScaffold() {
     private val canManage: Boolean
         get() = SettingsState.canAdmin(ServerConfig.multiUser, ServerConfig.sessionRole)
 
-    override fun title() = "设备管理"
+    override fun title() = getString(R.string.devices_title)
 
     override fun onCreateScreen() {
-        addHeaderAction("告警") { startActivity(Intent(this, AlertsActivity::class.java)) }
-        addHeaderAction("刷新") { load() }
-        if (canManage) addHeaderAction("清空记录") { confirmClear() }
+        addHeaderAction(getString(R.string.devices_alerts)) { startActivity(Intent(this, AlertsActivity::class.java)) }
+        addHeaderAction(getString(R.string.action_refresh)) { load() }
+        if (canManage) addHeaderAction(getString(R.string.devices_clear)) { confirmClear() }
         load()
     }
 
@@ -34,7 +34,7 @@ class DevicesActivity : ScreenScaffold() {
                 withContext(Dispatchers.IO) { client.devices() }
             } catch (e: Exception) {
                 clearContent()
-                addEmptyState("读取失败", e.message ?: "无法获取设备列表")
+                addEmptyState(getString(R.string.read_failed_title), e.message ?: getString(R.string.devices_read_failed_body))
                 return@launch
             }
             val unread = try {
@@ -45,36 +45,36 @@ class DevicesActivity : ScreenScaffold() {
             val myIp = withContext(Dispatchers.IO) { localIpv4() }
             clearContent()
 
-            addSectionHeader("概览")
+            addSectionHeader(getString(R.string.label_overview))
             addIconRow(
                 R.drawable.ic_devices,
-                "设备列表",
-                "共 ${devices.size} 台 · 在线 ${devices.count { it.online }} 台 · 已禁止 ${devices.count { it.blocked }} 台",
+                getString(R.string.devices_list),
+                getString(R.string.devices_summary, devices.size, devices.count { it.online }, devices.count { it.blocked }),
             )
             addIconRow(
                 R.drawable.ic_history,
-                "告警中心",
-                if (unread > 0) "有 $unread 条未读告警" else "暂无未读告警",
+                getString(R.string.devices_alerts_center),
+                if (unread > 0) getString(R.string.devices_unread_count, unread) else getString(R.string.alerts_no_unread),
                 tintAttr = if (unread > 0) R.attr.lDanger else R.attr.lPrimary,
             ) { startActivity(Intent(this@DevicesActivity, AlertsActivity::class.java)) }
 
-            addSectionHeader("已连接设备")
+            addSectionHeader(getString(R.string.devices_section_connected))
             if (devices.isEmpty()) {
-                addEmptyState("暂无设备记录", "有客户端访问过服务器后,会在这里留下记录")
+                addEmptyState(getString(R.string.devices_empty), getString(R.string.devices_empty_hint))
                 return@launch
             }
             for (d in devices) {
                 val isMe = !myIp.isNullOrBlank() && d.ip == myIp
                 val (icon, platform) = devicePlatform(d.ua)
-                val title = deviceLabel(d) + if (isMe) "(本机)" else ""
+                val title = deviceLabel(d) + if (isMe) getString(R.string.devices_this_device) else ""
                 val subtitle = buildString {
                     append(platform)
                     if (d.ip.isNotBlank()) append(" · ").append(d.ip)
                 }
                 val value = buildString {
-                    if (d.blocked) append("已禁止")
-                    else if (d.online) append("● 在线")
-                    else append("最近 " + formatTs(d.last))
+                    if (d.blocked) append(getString(R.string.devices_blocked))
+                    else if (d.online) append(getString(R.string.devices_online))
+                    else append(getString(R.string.devices_last_seen, formatTs(d.last)))
                 }
                 addIconRow(
                     icon,
@@ -98,35 +98,35 @@ class DevicesActivity : ScreenScaffold() {
     private fun showDevice(d: Device) {
         val sheet = Sheet(this, deviceLabel(d))
         sheet.keyValue("IP", d.ip.ifBlank { "-" })
-        sheet.keyValue("客户端", d.ua.ifBlank { "未知" })
-        sheet.keyValue("首次访问", formatTs(d.first))
-        sheet.keyValue("最近活跃", formatTs(d.last))
-        sheet.keyValue("访问次数", d.count.toString())
-        if (d.blocked) sheet.keyValue("状态", "已禁止访问")
+        sheet.keyValue(getString(R.string.devices_client), d.ua.ifBlank { getString(R.string.devices_unknown_short) })
+        sheet.keyValue(getString(R.string.devices_first_visit), formatTs(d.first))
+        sheet.keyValue(getString(R.string.devices_last_active), formatTs(d.last))
+        sheet.keyValue(getString(R.string.devices_visit_count), d.count.toString())
+        if (d.blocked) sheet.keyValue(getString(R.string.label_status), getString(R.string.devices_status_blocked))
         if (canManage) {
-            sheet.input("设备别名(留空清除)", d.alias)
-            sheet.primary("保存别名") {
+            sheet.input(getString(R.string.devices_alias_hint), d.alias)
+            sheet.primary(getString(R.string.devices_save_alias)) {
                 val alias = sheet.value()
                 sheet.dismiss()
-                runUpdate(d.id, alias, d.blocked, "已保存别名")
+                runUpdate(d.id, alias, d.blocked, getString(R.string.devices_alias_saved))
             }
             if (d.blocked) {
-                sheet.tonal("解除禁止") {
+                sheet.tonal(getString(R.string.devices_unblock)) {
                     sheet.dismiss()
-                    runUpdate(d.id, d.alias, false, "已解除禁止")
+                    runUpdate(d.id, d.alias, false, getString(R.string.devices_unblocked))
                 }
             } else {
-                sheet.tonal("禁止访问") {
+                sheet.tonal(getString(R.string.devices_block)) {
                     sheet.dismiss()
                     confirmBlock(d)
                 }
             }
-            sheet.danger("踢下线") {
+            sheet.danger(getString(R.string.devices_kick)) {
                 sheet.dismiss()
                 confirmKick(d)
             }
         }
-        sheet.tonal("关闭") { sheet.dismiss() }
+        sheet.tonal(getString(R.string.action_close)) { sheet.dismiss() }
         sheet.show()
     }
 
@@ -137,54 +137,54 @@ class DevicesActivity : ScreenScaffold() {
                 toast(okText)
                 load()
             } catch (e: Exception) {
-                toast("操作失败: ${e.message}")
+                toast(getString(R.string.devices_action_failed, e.message ?: ""))
             }
         }
     }
 
     private fun confirmBlock(d: Device) {
-        val sheet = Sheet(this, "禁止该设备访问?", "被禁止的设备将无法再访问本服务器;可随时在此页解除。")
-        sheet.danger("禁止访问") {
+        val sheet = Sheet(this, getString(R.string.devices_block_title), getString(R.string.devices_block_body))
+        sheet.danger(getString(R.string.devices_block)) {
             sheet.dismiss()
-            runUpdate(d.id, d.alias, true, "已禁止")
+            runUpdate(d.id, d.alias, true, getString(R.string.devices_blocked_toast))
         }
-        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
         sheet.show()
     }
 
     private fun confirmKick(d: Device) {
-        val sheet = Sheet(this, "踢下线?", "将注销该设备 IP 上的全部登录会话(不会影响本机当前会话)。")
-        sheet.danger("踢下线") {
+        val sheet = Sheet(this, getString(R.string.devices_kick_title), getString(R.string.devices_kick_body))
+        sheet.danger(getString(R.string.devices_kick)) {
             sheet.dismiss()
             lifecycleScope.launch {
                 try {
                     val n = withContext(Dispatchers.IO) { client.kickDevice(d.id) }
-                    toast("已注销 $n 个会话")
+                    toast(getString(R.string.devices_kicked, n))
                     load()
                 } catch (e: Exception) {
-                    toast("踢下线失败: ${e.message}")
+                    toast(getString(R.string.devices_kick_failed, e.message ?: ""))
                 }
             }
         }
-        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
         sheet.show()
     }
 
     private fun confirmClear() {
-        val sheet = Sheet(this, "清空设备记录?", "仅清除访问记录,不影响别名与禁止名单。")
-        sheet.danger("清空") {
+        val sheet = Sheet(this, getString(R.string.devices_clear_title), getString(R.string.devices_clear_body))
+        sheet.danger(getString(R.string.devices_clear_action)) {
             sheet.dismiss()
             lifecycleScope.launch {
                 try {
                     withContext(Dispatchers.IO) { client.clearDevices() }
-                    toast("已清空")
+                    toast(getString(R.string.devices_cleared))
                     load()
                 } catch (e: Exception) {
-                    toast("清空失败: ${e.message}")
+                    toast(getString(R.string.devices_clear_failed, e.message ?: ""))
                 }
             }
         }
-        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
         sheet.show()
     }
 
@@ -204,15 +204,15 @@ class DevicesActivity : ScreenScaffold() {
      */
     private fun devicePlatform(ua: String): Pair<Int, String> {
         val s = ua.trim().lowercase()
-        if (s.isEmpty()) return Pair(R.drawable.ic_device_unknown, "未知设备")
+        if (s.isEmpty()) return Pair(R.drawable.ic_device_unknown, getString(R.string.devices_unknown))
         val androidKw = listOf("android", "mobile", "okhttp", "dalvik")
         val desktopKw = listOf("windows", "macintosh", "linux", "x11", "desktop")
         val scriptKw = listOf("python", "curl", "wget", "go-http", "libwww", "java/")
         return when {
-            androidKw.any { it in s } -> Pair(R.drawable.ic_device_phone, "Android 手机")
-            scriptKw.any { it in s } -> Pair(R.drawable.ic_device_desktop, "命令行/脚本")
-            desktopKw.any { it in s } -> Pair(R.drawable.ic_device_desktop, "桌面电脑")
-            else -> Pair(R.drawable.ic_device_unknown, "未知设备")
+            androidKw.any { it in s } -> Pair(R.drawable.ic_device_phone, getString(R.string.devices_platform_android))
+            scriptKw.any { it in s } -> Pair(R.drawable.ic_device_desktop, getString(R.string.devices_platform_script))
+            desktopKw.any { it in s } -> Pair(R.drawable.ic_device_desktop, getString(R.string.devices_platform_desktop))
+            else -> Pair(R.drawable.ic_device_unknown, getString(R.string.devices_unknown))
         }
     }
 }
