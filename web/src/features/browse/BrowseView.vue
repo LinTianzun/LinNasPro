@@ -291,6 +291,9 @@ const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
   shares: { ic: 'link', title: '文件分享', sub: '全部分享链接' },
   trash: { ic: 'trash', title: '回收站', sub: '全部存储库的已删除条目' },
 }
+
+/** 当前聚合视图的元信息（模板里避免对可空 scope 做索引收窄） */
+const aggInfo = computed(() => AGG_META[(aggScope.value ?? 'favorites') as AggScope])
 const aggRows = ref<AggRow[]>([])
 const aggLoading = ref(false)
 const aggRow = ref<AggRow | null>(null)
@@ -1067,6 +1070,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 
     <!-- 头部:面包屑 + 工具栏(聚合视图不显示) -->
     <div v-if="!aggScope" class="browse__head">
+      <div class="browse__head-l1">
       <Breadcrumb
         v-if="store.libId"
         :path="store.path"
@@ -1077,9 +1081,11 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 
       <div v-if="!store.libId" class="browse__scope">
         <LnIcon :name="typeKind ? 'filter' : 'folder'" :size="15" />
-        <span>{{ typeKind ? typeLabel(typeKind) + ' · 全部存储库' : '全部文件 · 存储库根目录汇总' }}</span>
+        <span>{{ typeKind ? typeLabel(typeKind) + ' · 全部存储库' : '全部文件' }}</span>
+      </div>
       </div>
 
+      <div class="browse__head-l2">
       <div v-if="store.libId" class="browse__tools">
         <div class="browse__filters">
           <LnChip
@@ -1127,6 +1133,14 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 
         </div>
       </div>
+      <div v-else class="browse__tools browse__tools--idle">
+        <span class="browse__tools-hint">选择存储库后可筛选与排序</span>
+        <div class="browse__viewtoggle browse__viewtoggle--idle">
+          <button class="browse__vt" :class="{ 'browse__vt--on': store.mode === 'list' }" type="button" title="列表" @click="store.setPrefs({ mode: 'list' })"><LnIcon name="list" :size="16" /></button>
+          <button class="browse__vt" :class="{ 'browse__vt--on': store.mode === 'grid' }" type="button" title="网格" @click="store.setPrefs({ mode: 'grid' })"><LnIcon name="grid" :size="16" /></button>
+        </div>
+      </div>
+      </div>
     </div>
 
     <!-- 内容:左侧列表/网格 + 右侧详情(单击本体时出现) -->
@@ -1136,10 +1150,10 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     <template v-else>
       <div v-if="aggScope" class="agg">
         <div class="agg__head">
-          <span class="agg__ic"><LnIcon :name="AGG_META[aggScope].ic" :size="15" /></span>
-          <b>{{ AGG_META[aggScope].title }}</b>
+          <span class="agg__ic"><LnIcon :name="aggInfo.ic" :size="15" /></span>
+          <b>{{ aggInfo.title }}</b>
           <span class="agg__dot">·</span>
-          <span class="agg__sub">{{ AGG_META[aggScope].sub }}</span>
+          <span class="agg__sub">{{ aggInfo.sub }}</span>
           <span class="agg__count">{{ aggRows.length }} 项</span>
         </div>
         <div v-if="aggRows.length" class="agg__grid">
@@ -1315,20 +1329,20 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
           <div><dt>修改</dt><dd>{{ fmtTime(detailEntry.modTime) }}</dd></div>
           <div><dt>位置</dt><dd class="bwdetail__path" :title="store.joinPath(detailEntry.name)">{{ store.path }}</dd></div>
         </dl>
-        <div class="bwdetail__ops">
+        <div class="bwdetail__chips">
+          <button v-if="!detailEntry.isDir" class="bwdetail__chip" type="button" @click="runDetailAction('download')"><LnIcon name="download" :size="13" />下载</button>
+          <button class="bwdetail__chip" type="button" @click="runDetailAction('share')"><LnIcon name="link" :size="13" />分享</button>
+          <button class="bwdetail__chip" type="button" @click="runDetailAction('fav')">
+            <LnIcon name="star" :size="13" />{{ favSet.has(store.joinPath(detailEntry.name)) ? '取消收藏' : '收藏' }}
+          </button>
+        </div>
+        <div class="bwdetail__grid">
           <button class="bwdetail__op bwdetail__op--primary" type="button" @click="activateEntry(detailEntry)">打开</button>
-          <div class="bwdetail__grid">
-            <button v-if="!detailEntry.isDir" class="bwdetail__op" type="button" @click="runDetailAction('download')">下载</button>
-            <button class="bwdetail__op" type="button" @click="runDetailAction('share')">分享</button>
-            <button class="bwdetail__op" type="button" @click="runDetailAction('fav')">
-              {{ favSet.has(store.joinPath(detailEntry.name)) ? '取消收藏' : '收藏' }}
-            </button>
-            <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('rename')">重命名</button>
-            <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('move')">移动到</button>
-            <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('copy')">复制到</button>
-            <button class="bwdetail__op" type="button" @click="runDetailAction('zip')">{{ detailEntry.isDir ? '打包下载' : 'Zip 下载' }}</button>
-            <button v-if="!store.readonly" class="bwdetail__op bwdetail__op--danger" type="button" @click="runDetailAction('delete')">删除</button>
-          </div>
+          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('rename')">重命名</button>
+          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('move')">移动到</button>
+          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('copy')">复制到</button>
+          <button class="bwdetail__op" type="button" @click="runDetailAction('zip')">{{ detailEntry.isDir ? '打包下载' : 'Zip 下载' }}</button>
+          <button v-if="!store.readonly" class="bwdetail__op bwdetail__op--danger" type="button" @click="runDetailAction('delete')">删除</button>
         </div>
       </aside>
 
@@ -1362,8 +1376,8 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         </div>
         <div class="bwdetail__idle">
           <div class="bwdetail__idle-ic"><LnIcon name="file" :size="24" /></div>
-          <b>点击文件查看详情</b>
-          <small>单击条目在此显示信息与操作<br>双击打开文件或进入文件夹</small>
+          <b>未选择</b>
+          <small>点击文件查看详情；选中后可下载、分享、<br>重命名、移动或删除</small>
           <div class="bwdetail__idle-num">{{ store.libId ? store.entries.length : railLibs.length }}</div>
           <small>{{ store.libId ? '当前目录条目' : '存储库' }}</small>
         </div>
@@ -2010,4 +2024,23 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .aggcard__name { font-size: var(--fs-caption); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aggcard__meta { font-size: 11px; color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agg__empty { padding: 40px 8px; text-align: center; color: var(--l-text-dim); font-size: var(--fs-sm); }
+</style>
+
+<style scoped>
+.browse__head { display: flex; flex-direction: column; padding: 0; gap: 0; }
+.browse__head-l1 { padding: 7px var(--sp-3); border-bottom: var(--stroke) solid var(--l-outline); min-width: 0; }
+.browse__head-l2 { padding: 6px var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.browse__tools { flex: 1 1 auto; }
+.browse__tools--idle { justify-content: space-between; }
+.browse__tools-hint { font-size: var(--fs-caption); color: var(--l-text-dim); }
+.bwdetail__chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--sp-2); }
+.bwdetail__chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
+  background: transparent; color: var(--l-text-dim); font-size: var(--fs-caption); cursor: pointer;
+}
+.bwdetail__chip:hover { color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline)); }
+.bwdetail__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bwdetail__op--primary { background: var(--l-primary); border-color: transparent; color: var(--l-on-primary); font-weight: 600; }
+.bwdetail__op--danger { color: var(--l-danger); border-color: color-mix(in srgb, var(--l-danger) 34%, var(--l-outline)); }
 </style>

@@ -27,11 +27,11 @@ const emit = defineEmits<{ (e: 'select', key: string): void }>()
 const libs = ref<LibInfo[]>([])
 
 const KINDS = [
-  { key: 'doc', label: '文档' },
-  { key: 'image', label: '图片' },
-  { key: 'video', label: '视频' },
-  { key: 'audio', label: '音乐' },
-  { key: 'archive', label: '压缩包' },
+  { key: 'doc', label: '文档', icon: 'file' },
+  { key: 'image', label: '图片', icon: 'image' },
+  { key: 'video', label: '视频', icon: 'video' },
+  { key: 'audio', label: '音乐', icon: 'music' },
+  { key: 'archive', label: '压缩包', icon: 'archive' },
 ]
 
 onMounted(async () => {
@@ -53,6 +53,13 @@ function tb(mb: number): string {
   if (!mb || mb <= 0) return '—'
   const gb = mb / 1024
   return gb >= 1024 ? `${(gb / 1024).toFixed(2)} TB` : `${gb.toFixed(0)} GB`
+}
+function driveOf(path: string | undefined): string {
+  const m = /^([A-Za-z]):/.exec(path || '')
+  return m ? `${m[1].toUpperCase()} 盘` : '本地'
+}
+function usedOf(l: LibInfo): string {
+  return tb((l.totalMB || 0) - (l.freeMB || 0))
 }
 function isOn(key: string): boolean {
   return props.active === key
@@ -80,13 +87,13 @@ function pick(key: string) {
         :title="`${l.name} · ${l.path} · ${tb(l.totalMB - (l.freeMB || 0))}/${tb(l.totalMB)}`"
         @click="pick(`lib:${l.id}`)"
       >
-        <span class="rail__letter" :class="{ 'rail__letter--off': l.offline }">{{ (l.name || '?').slice(0, 1) }}</span>
+        <LnIcon name="drive" :size="15" />
         <span class="rail__nm">
-          {{ l.name }}
+          {{ driveOf(l.path) }} · {{ l.name }}
           <small v-if="l.offline">离线</small>
           <small v-else-if="l.readOnly">只读</small>
         </span>
-        <span v-if="fmtCount(c.libs[l.id])" class="rail__count">{{ fmtCount(c.libs[l.id]) }}</span>
+        <span class="rail__count">{{ usedOf(l) }}</span>
       </button>
       <p v-if="!enabledLibs.length" class="rail__hint">还没有启用存储库</p>
     </div>
@@ -102,6 +109,7 @@ function pick(key: string) {
         :title="`跨全部存储库的${k.label}（排除媒体库不可见）`"
         @click="pick(`type:${k.key}`)"
       >
+        <LnIcon :name="k.icon" :size="15" />
         <span class="rail__nm">{{ k.label }}</span>
         <span v-if="fmtCount(c.types[k.key])" class="rail__count">{{ fmtCount(c.types[k.key]) }}</span>
       </button>
