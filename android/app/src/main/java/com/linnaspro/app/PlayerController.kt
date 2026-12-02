@@ -324,6 +324,8 @@ class PlayerController(private val host: PlayerHost) {
         playIdx = activity.intent.getIntExtra(EXTRA_PLAY_INDEX, -1)
         setupPlaylistButtons()
         refreshEpisodes()
+        // 首帧就要有标题:bind 阶段 playlist/playIdx 已就绪(此前只有切集才会更新顶栏标题)
+        updateTitleWithIndex(title)
 
         // 续播:优先用传入起点,否则用本地记录
         startPosition = activity.intent.getLongExtra(EXTRA_START, 0L)
@@ -725,7 +727,8 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     private fun updateTitleWithIndex(name: String) {
-        uiState.title = playerTitle(name, playIdx, playlist.size)
+        // playIdx < 0(单文件、未定位到列表项)时不显示 n/N 前缀,避免出现「0/72」
+        uiState.title = if (playIdx >= 0) playerTitle(name, playIdx, playlist.size) else name
         rootView.findViewById<TextView>(R.id.tv_detail_title).text = name
     }
 
@@ -1548,6 +1551,26 @@ class PlayerController(private val host: PlayerHost) {
                 detailBody.alpha = 1f
             }
         }
+        applyContentShare(collapsed)
+    }
+
+    /**
+     * 竖屏上下两块的高度分配:简介收起时上方内容本来就短,继续等分(50/50)会在选集上方留一大块空白,
+     * 所以收起时让上方按内容高度自适应、剩余全部给选集;展开时恢复等分,保证简介有独立滚动空间。
+     */
+    private fun applyContentShare(collapsed: Boolean) {
+        val scroll = rootView.findViewById<View>(R.id.contentScroll)
+        val episodes = rootView.findViewById<View>(R.id.episodeArea)
+        val scrollLp = scroll.layoutParams as? LinearLayout.LayoutParams ?: return
+        val episodesLp = episodes.layoutParams as? LinearLayout.LayoutParams ?: return
+        val targetHeight = if (collapsed) ViewGroup.LayoutParams.WRAP_CONTENT else 0
+        val targetWeight = if (collapsed) 0f else 1f
+        if (scrollLp.height == targetHeight && scrollLp.weight == targetWeight) return
+        scrollLp.height = targetHeight
+        scrollLp.weight = targetWeight
+        episodesLp.weight = 1f
+        scroll.layoutParams = scrollLp
+        episodes.layoutParams = episodesLp
     }
 
     // ---------- 按钮 ----------
@@ -1886,7 +1909,7 @@ class PlayerController(private val host: PlayerHost) {
         playIdx = intent.getIntExtra(EXTRA_PLAY_INDEX, -1)
         startPosition = intent.getLongExtra(EXTRA_START, 0L)
         if (startPosition <= 0) startPosition = PlaybackStore.position(context, vpath)
-        rootView.findViewById<TextView>(R.id.tv_detail_title).text = title
+        updateTitleWithIndex(title)
         prepareMedia(vpath, startPosition, subtitleUrl)
         refreshEpisodes()
         updateVideoSize()
