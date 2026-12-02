@@ -7,11 +7,11 @@ LinNasPro 的 Android 客户端最初只有中文硬编码文案,从 **1.8.82** 
 | 项 | 状态 |
 |---|---|
 | 资源目录 | `android/app/src/main/res/values/strings.xml`(中文,默认)、`values-en/strings.xml`(英文) |
-| 词条数 | **129 条**(通用动作、播放器外壳/弹层/设置项、设置五页、回收站、文件行徽标) |
-| 已迁移文件 | `ui/player/PlayerRoot.kt`、`PlayerDetailPane.kt`、`PlayerSheets.kt`、`ui/settings/SettingsHomeScreen.kt`、`SettingsConnectionScreen.kt`、`SettingsContentScreen.kt`、`SettingsAppearanceScreen.kt`、`ui/files/FilesHeader.kt`、`ui/files/FilesList.kt`、`ui/trash/TrashScreen.kt`(三期共 168 处文案) |
+| 词条数 | **297 条**(通用动作、播放器外壳/弹层/设置项、设置五页、回收站、文件行徽标) |
+| 已迁移文件 | `ui/player/PlayerRoot.kt`、`PlayerDetailPane.kt`、`PlayerSheets.kt`、`ui/settings/SettingsHomeScreen.kt`、`SettingsConnectionScreen.kt`、`SettingsContentScreen.kt`、`SettingsAppearanceScreen.kt`、`ui/files/FilesHeader.kt`、`ui/files/FilesList.kt`、`ui/trash/TrashScreen.kt`(四期共 365 处文案) |
 | 应用名 | `AndroidManifest.xml` 的 `android:label` 改为 `@string/app_name` |
 | 系统语言入口 | `android:localeConfig="@xml/locales_config"`(Android 13+ 可在「设置 → 应用 → LinNasPro → 语言」切换中/英) |
-| 硬编码基线 | **1658 处 / 61 个 Kotlin 文件**(`android/app/src/test/resources/i18n-baseline.txt`) |
+| 硬编码基线 | **1427 处 / 59 个 Kotlin 文件**(`android/app/src/test/resources/i18n-baseline.txt`) |
 | 自动校验 | `I18nGuardTest` 两道闸:①硬编码中文不得比基线多;②每个词条必须有英文翻译 |
 
 ## 约定
@@ -44,7 +44,9 @@ cd android && ./gradlew.bat --no-daemon :app:testDebugUnitTest --tests 'com.linn
 | i18n-1 ✅(1.8.82) | 资源基建 + 守卫 + 播放器外壳 / 回收站 / 文件行徽标 | 17 处 |
 | i18n-2 ✅(1.8.83) | 播放器弹层(`PlayerSheets.kt`,含「更多 / 倍速 / 字幕 / 选集 / 播放设置」)+ 设置四页(`ui/settings/*`) | 114 处;列表型文案改为资源 ID(`seekStepLabels()` / `gestureSensLabels()` / `subtitleScaleLabels()` / `sleepCustomLabel(custom, …)`),设置行清单改 `List<Int>`,7 个单测同步 |
 | i18n-3 ✅(1.8.84) | 文件页顶部区(`FilesHeader.kt`)+ 纯函数文案(`sortLabel`、`crumbPairs`、`rowMetaKind`、`trashHintText`、`detailToggleRes`、`episodeHeaderRes`、`DETAIL_META_RES`) | 37 处;纯函数改为返回 `@StringRes Int` 或接受 `Resources`,`rowMeta` 拆成语义类型 `RowMeta` + Compose 侧拼装,5 个单测同步 |
-| i18n-4 | 各 Activity 内联文案(`MainActivity` / `VaultActivity` / `ImageActivity` / 对话空间 / 保险箱等)+ XML 布局里的 `android:text` | 约 1650 处(Kotlin 剩余)+ 47 处(布局) |
+| i18n-4a ✅(1.8.85) | 保险箱(`VaultActivity` + `VaultScreen`)与图片查看(`ImageActivity`) | 197 处;Activity 用 `getString(...)`、带参文案改位置化格式串,新增 168 条词条 |
+| i18n-4b | 8 个管理页(`Alerts`/`Audit`/`Devices`/`LibraryAdmin`/`Maintenance`/`Storage`/`UserAdmin`/`VersionCheck`)+ 存储页 | 约 400 处 |
+| i18n-4c | `FileTabController` / `SettingsTabController` / `TransferTabController` / `MainActivity` / `SpaceActivity` / `CollectionsActivity` / `SharesActivity` 等 + XML 布局 `android:text` | 约 700 处 + 47 处(布局) |
 | i18n-5 | 日期/大小/时长按语言格式化(`String.format(Locale.US, ...)` 的本地化)、复数字符串(`plurals`)、App 内语言切换(可作为 `AppCompatDelegate.setApplicationLocales` 入口)、伪语言(pseudo-locale)回归 | — |
 
 > 说明:Kotlin 侧剩余文案主要集中在 `LinNasProClient` 之外的界面层;`Client*.kt` / `Prefs.kt` 里的中文多为异常消息与键名,**不进入翻译范围**(服务端返回的是中文技术信息),`ApiTypes.kt` 等异常文案按需处理。

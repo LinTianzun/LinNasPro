@@ -297,6 +297,17 @@ i18n 第二期沿用 1.8.82 的闸门:新增 83 条中英词条,并把四类「�
   `PlayerDetailPaneTest` 断言资源 id;`FilesUiTest` 的 `@Config` 补 `zh-rCN`(默认 locale 会命中 `values-en`)。
 - **基线**:1686 处 / 65 文件 → **1658 处 / 61 文件**;287 例单测全绿,`lintDebug` 仍 0 error。
 
+## 5.7 i18n 第四期 a:保险箱与图片查看(2026-12-03,1.8.85)
+
+- **范围**:`VaultActivity.kt`(162 处)、`ui/vault/VaultScreen.kt`(18 处)、`ImageActivity.kt`(17 处)。
+- **改法**:Activity 侧统一 `getString(R.string.*)`,带参文案改成位置化格式串(`vault_upload_progress` `上传 %1$d/%2$d · %3$s`、
+  `vault_delete_selected_hint`、`vault_downloaded_to`、`vault_task_done_partial` 等);Compose 侧 `stringResource(...)`;
+  「已保存到「X」」抽成共用词条 `saved_to_named`,与后续文件页/下载复用。
+- **词条**:新增 168 条(合计 297),`values` 与 `values-en` 一一对应。
+- **测试**:新增 `VaultScreenUiTest`(Robolectric + `zh-rCN`:锁定态标题/解锁按钮、解锁后空状态与三个底部按钮);
+  `VaultScreenTest` 保持纯状态断言;单测 289 全绿。
+- **基线**:1658 处 / 61 文件 → **1427 处 / 59 文件**。
+
 ## 6. 相关文档
 
 [ARCHITECTURE.md](ARCHITECTURE.md) · [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) · [DESIGN.md](../DESIGN.md) · [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) · [CHANGELOG.md](../CHANGELOG.md)

@@ -1,6 +1,6 @@
-# i18n 守卫基线:i18n-3 完成后重新统计(2026-12-03)。
+# i18n 守卫基线:i18n-4a 完成后重新统计(2026-12-03)。
 # 格式:<中文字面量个数>\t<相对 app/src/main/java 的路径>;只降不升。
-# 合计 1658 处 / 61 个 .kt 文件。
+# 合计 1427 处 / 59 个 .kt 文件。
 
 42	com/linnaspro/app/AddLibrarySheet.kt
 34	com/linnaspro/app/AlertsActivity.kt
@@ -15,7 +15,6 @@
 2	com/linnaspro/app/CrashActivity.kt
 57	com/linnaspro/app/DevicesActivity.kt
 4	com/linnaspro/app/DownloadSaver.kt
-19	com/linnaspro/app/ImageActivity.kt
 34	com/linnaspro/app/LibraryAdminActivity.kt
 4	com/linnaspro/app/LinNasClient.kt
 35	com/linnaspro/app/LoginActivity.kt
@@ -38,7 +37,7 @@
 10	com/linnaspro/app/ThemeStore.kt
 22	com/linnaspro/app/TrashActivity.kt
 35	com/linnaspro/app/UserAdminActivity.kt
-195	com/linnaspro/app/VaultActivity.kt
+1	com/linnaspro/app/VaultActivity.kt
 64	com/linnaspro/app/VersionCheckActivity.kt
 25	com/linnaspro/app/WolActivity.kt
 12	com/linnaspro/app/backup/PhotoBackup.kt
@@ -61,5 +60,4 @@
 1	com/linnaspro/app/ui/tabs/MediaTabController.kt
 108	com/linnaspro/app/ui/tabs/SettingsTabController.kt
 57	com/linnaspro/app/ui/tabs/TransferTabController.kt
-18	com/linnaspro/app/ui/vault/VaultScreen.kt
 16	com/linnaspro/app/upload/UploadService.kt
