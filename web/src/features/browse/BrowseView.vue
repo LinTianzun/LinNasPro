@@ -22,6 +22,8 @@ import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
 import { collectionsList } from '@/api/modules/collection'
 import { sharesList } from '@/api/modules/shares'
+import { trashList } from '@/api/modules/trash'
+import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
 import SelectionBar from './SelectionBar.vue'
 import FolderPickModal from './FolderPickModal.vue'
 import { useBrowseStore } from '@/stores/browse'
@@ -225,6 +227,7 @@ async function loadRailLibs() {
   } catch {
     railLibs.value = []
   }
+  if (aggScope.value) void loadAgg()
 }
 
 function clearLib() {
@@ -251,15 +254,106 @@ function onRailSelect(key: string) {
     }
     return
   }
-  if (key === 'favorites') { void router.push('/favorites'); return }
-  if (key === 'collections') { void router.push('/collections'); return }
-  if (key === 'shares') { void router.push('/shares'); return }
-  if (key === 'trash') { void router.push('/trash'); return }
+  if (key === 'favorites' || key === 'collections' || key === 'shares' || key === 'trash') {
+    typeKind.value = ''
+    typeRow.value = null
+    clearLib()
+    aggRow.value = null
+    void router.replace({ query: { scope: key } })
+    return
+  }
   if (key.startsWith('type:')) {
     openTypeScope(key.slice(5))
     void router.replace({ query: { scope: key } })
   }
 }
+
+/* ===== 二级范围(我的收藏/我的合集/文件分享/回收站):跨存储库聚合 ===== */
+type AggScope = 'favorites' | 'collections' | 'shares' | 'trash'
+interface AggRow {
+  key: string
+  name: string
+  isDir: boolean
+  size?: number
+  time?: number
+  lib?: string
+  libName?: string
+  path?: string
+  sub?: string
+}
+const aggScope = computed<AggScope | ''>(() => {
+  const v = String(route.query.scope || '')
+  return v === 'favorites' || v === 'collections' || v === 'shares' || v === 'trash' ? v : ''
+})
+const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
+  favorites: { ic: 'star', title: '我的收藏', sub: '跨存储库聚合' },
+  collections: { ic: 'film', title: '我的合集', sub: '跨存储库聚合' },
+  shares: { ic: 'link', title: '文件分享', sub: '全部分享链接' },
+  trash: { ic: 'trash', title: '回收站', sub: '全部存储库的已删除条目' },
+}
+const aggRows = ref<AggRow[]>([])
+const aggLoading = ref(false)
+const aggRow = ref<AggRow | null>(null)
+
+/** 时间戳归一:毫秒 -> 秒(fmtTime 按秒解释) */
+function toSec(t?: number) {
+  if (!t) return undefined
+  return t > 1e11 ? Math.floor(t / 1000) : t
+}
+
+function libNameOf(id?: string) {
+  return railLibs.value.find((l) => l.id === (id || ''))?.name || id || ''
+}
+
+async function loadAgg() {
+  const sc = aggScope.value
+  if (!sc) { aggRows.value = []; return }
+  aggLoading.value = true
+  try {
+    if (sc === 'favorites') {
+      const items = await favoritesList()
+      aggRows.value = items.map((f) => {
+        const sp = splitFavVPath(f.vpath)
+        return { key: f.vpath, name: f.name, isDir: f.isDir, time: toSec(f.addedAt), lib: sp.lib, libName: libNameOf(sp.lib), path: '/' + sp.path }
+      })
+    } else if (sc === 'trash') {
+      const items = await trashList('')
+      aggRows.value = items.map((t) => ({ key: t.id, name: t.name, isDir: t.isDir, size: t.size, time: toSec(t.trashedAt), lib: t.libId, libName: libNameOf(t.libId), path: t.origPath }))
+    } else if (sc === 'collections') {
+      const r = await collectionsList()
+      aggRows.value = (r.items || []).map((c) => ({ key: c.id, name: c.name, isDir: true, time: toSec(c.updatedAt), sub: `${(c.entries || []).length} 项内容` }))
+    } else {
+      const items = await sharesList()
+      aggRows.value = items.map((sh) => {
+        const sp = splitFavVPath(sh.vpath)
+        return { key: sh.id, name: sh.name, isDir: sh.isDir, time: toSec(sh.createdAt), lib: sp.lib, libName: libNameOf(sp.lib), sub: sh.expired ? '已失效' : `访问 ${sh.visits} · 下载 ${sh.downloads}` }
+      })
+    }
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '加载失败', 'err')
+    aggRows.value = []
+  } finally {
+    aggLoading.value = false
+  }
+}
+
+/** 双击聚合行:收藏项跳到所在目录;回收站/合集/分享提示或跳转 */
+function openAggRow(r: AggRow) {
+  if (aggScope.value === 'favorites' && r.lib) {
+    const lib = railLibs.value.find((l) => l.id === r.lib)
+    if (lib) void store.open(lib.id, lib.name, r.path || '/')
+    void router.replace({ query: { scope: `lib:${r.lib}`, lib: r.lib } })
+    return
+  }
+  if (aggScope.value === 'trash') { toast('请在「回收站」页面恢复或彻底删除', 'info'); return }
+  if (aggScope.value === 'collections') { void router.push('/collections'); return }
+  void router.push('/shares')
+}
+
+watch(() => route.query.scope, () => {
+  aggRow.value = null
+  if (aggScope.value) void loadAgg()
+}, { immediate: true })
 
 function pickLib(l: RailLib) {
   detailEntry.value = null
@@ -479,26 +573,23 @@ const mkdirOpen = ref(false)
 const mkdirName = ref('')
 const creating = ref(false)
 const uploading = computed(() => up.hasActivity)
-/** 页头标题:库名 > 类型视图名 > 我的文件 */
-const headTitle = computed(() => {
-  if (typeKind.value) return typeLabel(typeKind.value)
-  return store.libId ? store.libName || '我的文件' : '我的文件'
-})
-/** 页头概要:与原型一致的一句话(范围 · 项数 · 大小 · 库用量) */
+/** 页头标题:固定「我的文件」(范围在左侧栏与副标题体现) */
+const headTitle = computed(() => '我的文件')
+/** 页头概要:全部文件 · 存储库根目录汇总 · N 项 · 共 X */
 const headSub = computed(() => {
   if (typeKind.value) {
-    return `全部存储库 · ${typeTotal.value} 项 · 已隐藏「媒体库不可见」的内容`
+    return `${typeLabel(typeKind.value)} · 全部存储库 · ${typeTotal.value} 项 · 已隐藏「媒体库不可见」`
   }
+  const libs = railLibs.value
+  const sumFiles = libs.reduce((a, l) => a + (l.files || 0), 0)
+  const sumUsed = libs.reduce((a, l) => a + (l.totalMB - l.freeMB) * 1024 * 1024, 0)
   if (!store.libId) {
-    const used = railLibs.value.reduce((a, l) => a + (l.totalMB - l.freeMB) * 1024 * 1024, 0)
-    const total = railLibs.value.reduce((a, l) => a + l.totalMB * 1024 * 1024, 0)
-    return `${railLibs.value.length} 个存储库 · 已用 ${fmtSize(used)} / ${fmtSize(total)} · 各库根目录汇总`
+    return `全部文件 · 存储库根目录汇总 · ${sumFiles} 项 · 已用 ${fmtSize(sumUsed)}`
   }
-  const lib = railLibs.value.find((l) => l.id === store.libId)
+  const lib = libs.find((l) => l.id === store.libId)
   const used = lib ? (lib.totalMB - lib.freeMB) * 1024 * 1024 : 0
-  const total = lib ? lib.totalMB * 1024 * 1024 : 0
-  const p = store.path && store.path !== '/' ? store.path : '/'
-  return `${p === '/' ? '根目录' : p} · ${store.viewEntries.length} 项 · 已用 ${fmtSize(used)} / ${fmtSize(total)}`
+  const where = store.path && store.path !== '/' ? store.path : '/'
+  return `${store.libName || '存储库'} · ${where} · ${store.entries.length} 项 · 已用 ${fmtSize(used)}`
 })
 function openMkdir() {
   if (creating.value) return
@@ -971,20 +1062,11 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       </div>
     </header>
 
-    <!-- 存储库一览(与左栏联动) -->
-    <div class="browse__strip">
-      <span class="browse__strip-t">存储库</span>
-      <span v-for="l in railLibs" :key="l.id" class="browse__strip-i">
-        {{ l.name }} <b>{{ fmtSize(l.totalMB * 1024 * 1024 - l.freeMB * 1024 * 1024) }}</b> / {{ fmtSize(l.totalMB * 1024 * 1024) }}
-      </span>
-      <span class="browse__strip-note">我的文件 = 下列存储库路径的汇总</span>
-    </div>
-
     <div class="browse__wrap">
       <ScopeRail class="browse__rail" :active="scopeActive" :counts="counts" @select="onRailSelect" />
 
-    <!-- 头部:面包屑 + 工具栏 -->
-    <div class="browse__head">
+    <!-- 头部:面包屑 + 工具栏(聚合视图不显示) -->
+    <div v-if="!aggScope" class="browse__head">
       <Breadcrumb
         v-if="store.libId"
         :path="store.path"
@@ -1052,8 +1134,34 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       <div class="browse__main">
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
+      <div v-if="aggScope" class="agg">
+        <div class="agg__head">
+          <span class="agg__ic"><LnIcon :name="AGG_META[aggScope].ic" :size="15" /></span>
+          <b>{{ AGG_META[aggScope].title }}</b>
+          <span class="agg__dot">·</span>
+          <span class="agg__sub">{{ AGG_META[aggScope].sub }}</span>
+          <span class="agg__count">{{ aggRows.length }} 项</span>
+        </div>
+        <div v-if="aggRows.length" class="agg__grid">
+          <button
+            v-for="r in aggRows"
+            :key="r.key"
+            class="aggcard"
+            :class="{ 'is-cur': aggRow?.key === r.key }"
+            type="button"
+            :title="r.path || r.name"
+            @click="aggRow = r"
+            @dblclick="openAggRow(r)"
+          >
+            <div class="aggcard__thumb"><LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="26" /></div>
+            <div class="aggcard__name">{{ r.name }}</div>
+            <div class="aggcard__meta">{{ r.sub || (r.libName ? r.libName + ' · ' + (r.path || '/') : '') }}</div>
+          </button>
+        </div>
+        <div v-else class="agg__empty">{{ aggLoading ? '加载中…' : '这个范围还没有内容' }}</div>
+      </div>
       <LibraryGrid
-        v-if="!store.libId && !typeKind"
+        v-else-if="!store.libId && !typeKind"
         class="browse__libs"
         :libs="railLibs"
         :active-id="detailLib?.id"
@@ -1191,45 +1299,73 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       </aside>
 
       <aside v-if="detailEntry" class="bwdetail" aria-label="条目详情">
-        <div class="bwdetail__head">
-          <LnIcon :name="detailEntry.isDir ? 'folder' : fileIcon(detailEntry.name, false)" :size="18" />
-          <span class="bwdetail__name" :title="detailEntry.name">{{ detailEntry.name }}</span>
+        <div class="bwdetail__hd">
+          <span class="bwdetail__hd-t">详情</span>
           <button class="bwdetail__x" type="button" title="关闭" @click="detailEntry = null">
             <LnIcon name="x" :size="14" />
           </button>
         </div>
+        <div class="bwdetail__prev" :class="{ 'bwdetail__prev--dir': detailEntry.isDir }">
+          <LnIcon :name="detailEntry.isDir ? 'folder' : fileIcon(detailEntry.name, false)" :size="detailEntry.isDir ? 44 : 34" />
+        </div>
+        <div class="bwdetail__name2" :title="detailEntry.name">{{ detailEntry.name }}</div>
         <dl class="bwdetail__rows">
           <div><dt>类型</dt><dd>{{ detailEntry.isDir ? '文件夹' : entryTypeLabel(detailEntry.name) }}</dd></div>
-          <div><dt>大小</dt><dd>{{ detailEntry.isDir ? '—' : fmtSize(detailEntry.size) }}</dd></div>
+          <div><dt>{{ detailEntry.isDir ? '包含' : '大小' }}</dt><dd>{{ detailEntry.isDir ? '—' : fmtSize(detailEntry.size) }}</dd></div>
           <div><dt>修改</dt><dd>{{ fmtTime(detailEntry.modTime) }}</dd></div>
           <div><dt>位置</dt><dd class="bwdetail__path" :title="store.joinPath(detailEntry.name)">{{ store.path }}</dd></div>
-          <div><dt>收藏</dt><dd>{{ favSet.has(store.joinPath(detailEntry.name)) ? '已收藏' : '未收藏' }}</dd></div>
         </dl>
         <div class="bwdetail__ops">
-          <button class="bwdetail__op" type="button" @click="activateEntry(detailEntry)">
-            <LnIcon :name="detailEntry.isDir ? 'folder' : 'play'" :size="15" />打开
+          <button class="bwdetail__op bwdetail__op--primary" type="button" @click="activateEntry(detailEntry)">打开</button>
+          <div class="bwdetail__grid">
+            <button v-if="!detailEntry.isDir" class="bwdetail__op" type="button" @click="runDetailAction('download')">下载</button>
+            <button class="bwdetail__op" type="button" @click="runDetailAction('share')">分享</button>
+            <button class="bwdetail__op" type="button" @click="runDetailAction('fav')">
+              {{ favSet.has(store.joinPath(detailEntry.name)) ? '取消收藏' : '收藏' }}
+            </button>
+            <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('rename')">重命名</button>
+            <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('move')">移动到</button>
+            <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('copy')">复制到</button>
+            <button class="bwdetail__op" type="button" @click="runDetailAction('zip')">{{ detailEntry.isDir ? '打包下载' : 'Zip 下载' }}</button>
+            <button v-if="!store.readonly" class="bwdetail__op bwdetail__op--danger" type="button" @click="runDetailAction('delete')">删除</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 详情常驻:未选中时显示空态(参照 v9) -->
+      <aside v-if="aggRow" class="bwdetail" aria-label="条目详情">
+        <div class="bwdetail__hd">
+          <span class="bwdetail__hd-t">详情</span>
+          <button class="bwdetail__x" type="button" title="关闭" @click="aggRow = null">
+            <LnIcon name="x" :size="14" />
           </button>
-          <button v-if="!detailEntry.isDir" class="bwdetail__op" type="button" @click="runDetailAction('download')">
-            <LnIcon name="download" :size="15" />下载
-          </button>
-          <button class="bwdetail__op" type="button" @click="runDetailAction('share')">
-            <LnIcon name="link" :size="15" />分享
-          </button>
-          <button class="bwdetail__op" type="button" @click="runDetailAction('fav')">
-            <LnIcon name="star" :size="15" />{{ favSet.has(store.joinPath(detailEntry.name)) ? '取消收藏' : '加入收藏' }}
-          </button>
-          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('rename')">
-            <LnIcon name="edit" :size="15" />重命名
-          </button>
-          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('move')">
-            <LnIcon name="move" :size="15" />移动到
-          </button>
-          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('copy')">
-            <LnIcon name="copy" :size="15" />复制到
-          </button>
-          <button v-if="!store.readonly" class="bwdetail__op bwdetail__op--danger" type="button" @click="runDetailAction('delete')">
-            <LnIcon name="trash" :size="15" />删除
-          </button>
+        </div>
+        <div class="bwdetail__prev" :class="{ 'bwdetail__prev--dir': aggRow.isDir }">
+          <LnIcon :name="aggRow.isDir ? 'folder' : fileIcon(aggRow.name, false)" :size="aggRow.isDir ? 44 : 34" />
+        </div>
+        <div class="bwdetail__name2" :title="aggRow.name">{{ aggRow.name }}</div>
+        <dl class="bwdetail__rows">
+          <div><dt>类型</dt><dd>{{ aggRow.isDir ? '文件夹' : entryTypeLabel(aggRow.name) }}</dd></div>
+          <div v-if="aggRow.size"><dt>大小</dt><dd>{{ fmtSize(aggRow.size) }}</dd></div>
+          <div v-if="aggRow.libName"><dt>存储库</dt><dd>{{ aggRow.libName }}</dd></div>
+          <div v-if="aggRow.path"><dt>路径</dt><dd class="bwdetail__path" :title="aggRow.path">{{ aggRow.path }}</dd></div>
+          <div v-if="aggRow.time"><dt>时间</dt><dd>{{ fmtTime(aggRow.time) }}</dd></div>
+        </dl>
+        <div class="bwdetail__ops">
+          <button class="bwdetail__op bwdetail__op--primary" type="button" @click="openAggRow(aggRow)">打开</button>
+        </div>
+      </aside>
+
+      <aside v-if="!detailEntry && !detailLib && !typeRow && !aggRow" class="bwdetail" aria-label="详情">
+        <div class="bwdetail__hd">
+          <span class="bwdetail__hd-t">详情</span>
+        </div>
+        <div class="bwdetail__idle">
+          <div class="bwdetail__idle-ic"><LnIcon name="file" :size="24" /></div>
+          <b>点击文件查看详情</b>
+          <small>单击条目在此显示信息与操作<br>双击打开文件或进入文件夹</small>
+          <div class="bwdetail__idle-num">{{ store.libId ? store.entries.length : railLibs.length }}</div>
+          <small>{{ store.libId ? '当前目录条目' : '存储库' }}</small>
         </div>
       </aside>
 
@@ -1476,11 +1612,16 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   overflow-x: auto;
   scrollbar-width: thin;
 }
-.browse__filters { display: flex; gap: 6px; flex-wrap: nowrap; flex: 0 1 auto; min-width: 0; }
+.browse__filters { display: flex; gap: 6px; flex-wrap: nowrap; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.browse__tools { flex-wrap: nowrap; }
+.browse__ops { flex: 0 0 auto; flex-wrap: nowrap; gap: 6px; }
+.browse__filters > *, .browse__filters :deep(.ln-chip) { flex: 0 0 auto; white-space: nowrap; }
+.browse__filters :deep(.ln-chip__tx) { white-space: nowrap; }
 .browse__head { padding: 6px var(--sp-3); }
+.browse__head :deep(.crumbs) { flex: 1 1 auto; min-width: 120px; flex-wrap: nowrap; overflow: hidden; }
 .browse__head :deep(.ln-chip) { --chip-h: 26px; }
 .browse__ops { flex: none; gap: 6px; flex-wrap: nowrap; }
-.browse__sort { width: 84px; }
+.browse__sort { width: 78px; }
 .browse__selectall span { font-size: var(--fs-caption); }
 .browse__ops {
   display: flex;
@@ -1539,7 +1680,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: var(--sp-3);
 }
-.browse__stats {
+.browse__stats { margin-top: auto; padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--l-outline);
   font-size: var(--fs-caption);
   color: var(--l-text-dim);
 }
@@ -1788,4 +1929,85 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   .bwdetail { display: none; }
 }
 
+</style>
+
+<style scoped>
+/* 详情面板(m06656 参考图):预览框 / 名称 / 4 行 / 按钮组 */
+.bwdetail__hd { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--l-outline); }
+.bwdetail__hd-t { font-size: var(--fs-caption); font-weight: 600; letter-spacing: .04em; color: var(--l-text-dim); }
+.bwdetail__prev { margin: var(--sp-4); aspect-ratio: 16 / 11; border: 1px solid var(--l-outline); border-radius: var(--radius-md); display: grid; place-items: center; background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface-high)); color: var(--l-primary); }
+.bwdetail__prev--dir { color: var(--l-primary); }
+.bwdetail__name2 { padding: 0 var(--sp-4) var(--sp-2); font-size: var(--fs-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bwdetail__rows { padding: 0 var(--sp-4); }
+.bwdetail__ops { padding: var(--sp-3) var(--sp-4) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
+.bwdetail__grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.bwdetail__op--primary { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); font-weight: 600; }
+.bwdetail__op--danger { color: var(--l-danger); border-color: color-mix(in srgb, var(--l-danger) 40%, transparent); }
+</style>
+
+<style scoped>
+/* 工具条强制单行:筛选区可横向滚动,排序/视图/全选固定 */
+.browse__tools { flex-wrap: nowrap; }
+.browse__filters { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.browse__filters > *, .browse__filters :deep(.ln-chip) { flex: 0 0 auto; white-space: nowrap; }
+.browse__ops { flex: 0 0 auto; flex-wrap: nowrap; gap: 6px; }
+.browse__sort { width: 78px; }
+</style>
+
+<style scoped>
+/* 收窄筛选项,让 8 个类型 + 排序/视图/全选 在 1440 宽下不必横向滚动 */
+.browse__filters :deep(.ln-chip) { padding: 0 9px; font-size: var(--fs-caption); --chip-h: 24px; }
+.browse__filters :deep(.ln-chip__tx) { font-size: var(--fs-caption); }
+.browse__ops { gap: 4px; }
+.browse__sort { width: 72px; }
+.browse__head :deep(.crumbs) { font-size: var(--fs-sm); }
+</style>
+
+<style scoped>
+/* 详情面板:名称行高修正 + 面板可滚动(内容多时删除按钮不被裁) */
+.bwdetail { overflow-y: auto; }
+.bwdetail__name2 { display: block; min-height: 24px; line-height: 24px; font-size: var(--fs-md); }
+.bwdetail__prev { aspect-ratio: 16 / 9; margin: var(--sp-3) var(--sp-4); }
+</style>
+
+<style scoped>
+/* ===== 五区直线布局(参照 v9 files-layout:左 | 中上 | 中间 | 中下 | 右) ===== */
+.browse__wrap { grid-template-columns: 190px minmax(0, 1fr) 280px; grid-template-rows: auto minmax(0, 1fr); }
+.browse__body { display: contents; }
+.browse__main { grid-column: 2; grid-row: 2; overflow: auto; padding: var(--sp-3); }
+.bwdetail, .bwdetail[class] { grid-column: 3; grid-row: 1 / -1; position: static; width: auto; flex: none;
+  border-left: var(--stroke) solid var(--l-outline); border-radius: 0; background: var(--l-surface);
+  overflow-y: auto; padding: 0; }
+.browse__stats { position: sticky; bottom: calc(var(--sp-3) * -1); margin: 0 calc(var(--sp-3) * -1);
+  padding: var(--sp-2) var(--sp-3); background: var(--l-surface); border-top: var(--stroke) solid var(--l-outline); }
+/* 详情空态(常驻右栏) */
+.bwdetail__idle { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 32px 14px; color: var(--l-text-dim); }
+.bwdetail__idle-ic { width: 52px; height: 52px; border-radius: var(--radius-md); display: grid; place-items: center;
+  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface-high)); color: var(--l-primary); }
+.bwdetail__idle b { font-size: var(--fs-sm); color: var(--l-text); font-weight: 600; margin-top: 6px; }
+.bwdetail__idle small { font-size: var(--fs-xs); line-height: 1.7; }
+.bwdetail__idle-num { font-size: 26px; font-weight: 700; color: var(--l-primary); }
+@media (max-width: 1180px) { .browse__wrap { grid-template-columns: 170px minmax(0, 1fr); } .bwdetail { display: none; } }
+@media (max-width: 900px) { .browse__wrap { grid-template-columns: minmax(0, 1fr); } .browse__rail { display: none; } }
+</style>
+
+<style scoped>
+/* 二级范围聚合视图(我的收藏 / 合集 / 分享 / 回收站) */
+.agg { display: flex; flex-direction: column; gap: var(--sp-3); }
+.agg__head { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.agg__ic { width: 24px; height: 24px; border-radius: var(--radius-sm); display: grid; place-items: center;
+  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high)); color: var(--l-primary); }
+.agg__head b { font-weight: 600; }
+.agg__dot, .agg__sub { color: var(--l-text-dim); }
+.agg__count { margin-left: auto; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.agg__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
+.aggcard { display: flex; flex-direction: column; text-align: left; gap: 6px; padding: 10px;
+  border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; cursor: pointer; }
+.aggcard:hover { background: var(--l-surface-high); border-color: var(--l-outline); }
+.aggcard.is-cur { background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface)); border-color: color-mix(in srgb, var(--l-primary) 40%, transparent); }
+.aggcard__thumb { aspect-ratio: 1.24; border-radius: var(--radius-md); display: grid; place-items: center;
+  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high)); color: var(--l-primary); }
+.aggcard__name { font-size: var(--fs-caption); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aggcard__meta { font-size: 11px; color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agg__empty { padding: 40px 8px; text-align: center; color: var(--l-text-dim); font-size: var(--fs-sm); }
 </style>

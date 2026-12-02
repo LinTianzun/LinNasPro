@@ -109,6 +109,10 @@ interface NavItem {
   label: string
   icon: string
   show?: boolean
+  /** 二级项(缩进显示) */
+  child?: boolean
+  /** 与 /browse 的 scope 对应;'' 表示全部文件 */
+  scope?: string
 }
 
 const groups = computed<{ key: string; label?: string; items: NavItem[] }[]>(() => [
@@ -124,8 +128,12 @@ const groups = computed<{ key: string; label?: string; items: NavItem[] }[]>(() 
     key: 'content',
     label: '内容',
     items: [
-      // 我的文件:统一入口
-      { to: '/browse', label: '我的文件', icon: 'folder' },
+      // 我的文件:统一入口 + 四个二级视图
+      { to: '/browse', label: '我的文件', icon: 'folder', scope: '' },
+      { to: '/browse?scope=favorites', label: '我的收藏', icon: 'star', child: true, scope: 'favorites' },
+      { to: '/browse?scope=collections', label: '我的合集', icon: 'film', child: true, scope: 'collections' },
+      { to: '/browse?scope=shares', label: '文件分享', icon: 'link', child: true, scope: 'shares' },
+      { to: '/browse?scope=trash', label: '回收站', icon: 'trash', child: true, scope: 'trash' },
       { to: '/media', label: '媒体库', icon: 'film' },
       { to: '/search', label: '全局搜索', icon: 'search' },
     ],
@@ -163,6 +171,16 @@ const groups = computed<{ key: string; label?: string; items: NavItem[] }[]>(() 
 
 const showGroup = (items: NavItem[]) => items.filter((i) => i.show !== false)
 
+function isActiveItem(item: NavItem): boolean {
+  if (item.scope !== undefined) {
+    if (routePath() !== '/browse') return false
+    const sc = String(routeQuery().scope || 'all')
+    if (item.scope === '') return sc === 'all' || sc.startsWith('lib:') || sc.startsWith('type:')
+    return sc === item.scope
+  }
+  return isActive(item.to)
+}
+
 function isActive(to: string): boolean {
   const [path, query] = to.split('?')
   if (routePath() !== path) return false
@@ -199,8 +217,13 @@ function onAddLib() {
       <div v-if="g.label" class="sidenav__group">{{ g.label }}</div>
       <ul class="sidenav__list">
         <li v-for="item in showGroup(g.items)" :key="item.to">
-          <RouterLink class="sidenav__item" :class="{ 'sidenav__item--active': isActive(item.to) }" :to="item.to" :title="props.collapsed ? item.label : undefined">
-            <LnIcon :name="item.icon" :size="17" />
+          <RouterLink
+            class="sidenav__item"
+            :class="{ 'sidenav__item--active': isActiveItem(item), 'sidenav__item--child': item.child }"
+            :to="item.to"
+            :title="props.collapsed ? item.label : undefined"
+          >
+            <LnIcon :name="item.icon" :size="item.child ? 15 : 17" />
             <span class="sidenav__nm">{{ item.label }}</span>
             <span v-if="item.to === '/space' && spaceBadge" class="sidenav__badge">{{ spaceBadge }}</span>
           </RouterLink>
@@ -403,4 +426,10 @@ function onAddLib() {
   background: color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .sidenav__bar i { display: block; height: 100%; }
+</style>
+
+<style scoped>
+/* 二级项:缩进 + 图标略淡(参考图 m06648) */
+.sidenav__item--child { padding-left: calc(var(--sp-3) + 16px); font-size: var(--fs-sm); }
+.sidenav__item--child .ln-ic { opacity: .7; }
 </style>

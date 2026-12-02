@@ -295,3 +295,11 @@ function allowDrop(e: DragEvent) {
   color: var(--l-text-dim);
 }
 </style>
+
+<style scoped>
+/* 勾选框默认隐藏:hover 或已选中才浮现 */
+.feg__check, .fe__check { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.feg:hover .feg__check, .feg--selected .feg__check,
+.fe:hover .fe__check, .fe--selected .fe__check { opacity: 1; }
+@media (hover: none) { .feg__check, .fe__check { opacity: 1; } }
+</style>
