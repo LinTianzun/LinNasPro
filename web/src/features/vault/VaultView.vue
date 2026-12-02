@@ -12,6 +12,7 @@ import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import Breadcrumb from '@/features/browse/Breadcrumb.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import { useVaultStore } from '@/stores/vault'
+import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import { vaultLs, vaultSetup, vaultMkdir, vaultDelete, vaultUpload, vaultExport, vaultMigrate, vaultRawUrl, vaultThumbUrl, vaultChangePassword, vaultRename, vaultMove, vaultCopy, vaultInfo, vaultZipUrl, type VaultEntry, type VaultInfo, type VaultMigratePlan } from '@/api/modules/vault'
@@ -20,6 +21,7 @@ import { useHotkeys } from '@/lib/hotkeys'
 import { vaultCrumbPath, vaultRelFromCrumb } from '@/lib/vaultPath'
 
 const vault = useVaultStore()
+const auth = useAuthStore()
 const player = usePlayerStore()
 const viewer = useImageViewerStore()
 
@@ -49,6 +51,8 @@ function setView(v: ViewMode) {
   }
 }
 
+const entriesSizeText = computed(() => fmtSize(entries.value.reduce((sum, e) => sum + (e.size || 0), 0)))
+
 const thumbable = (e: VaultEntry) => !e.isDir && ['video', 'image'].includes(fileKind(e.name)) && !thumbFailed.value.has(e.path)
 
 // 初始化 / 解锁 / 改密表单
@@ -56,6 +60,7 @@ const pw = ref('')
 const pw2 = ref('')
 const busy = ref(false)
 const pwErr = ref('')
+const showPw = ref(false)
 const chpwOpen = ref(false)
 const oldPw = ref('')
 const newPw = ref('')
@@ -541,32 +546,93 @@ useHotkeys(
 <template>
   <div class="vault">
     <!-- 状态一:未初始化 -->
-    <LnEmptyState v-if="vault.probed && !vault.exists" icon="lock" title="还没有创建保险箱" hint="保险箱文件以 .lvault 容器加密存储(AES-256-GCM),目录本身也隐藏;创建时请牢记密码,忘记后无法找回">
-      <div class="vault__form">
-        <LnField label="设置保险箱密码">
-          <LnInput v-model="pw" type="password" placeholder="至少 4 位" />
-        </LnField>
-        <LnField label="确认密码">
-          <LnInput v-model="pw2" type="password" placeholder="再输一次" @enter="doSetup" />
-        </LnField>
-        <p v-if="pwErr" class="vault__err">{{ pwErr }}</p>
-        <LnBtn variant="primary" block :loading="busy" @click="doSetup">创建保险箱</LnBtn>
+    <div v-if="vault.probed && !vault.exists" class="vl">
+      <div class="vl__glow" />
+      <div class="vl__card">
+        <span class="vl__badge"><LnIcon name="lock" :size="26" /></span>
+        <h2 class="vl__title">创建隐私保险箱</h2>
+        <p class="vl__desc">保险箱以 .lvault 容器加密存储（AES-256-GCM），目录本身也隐藏；锁定时不参与索引、不出现在媒体库，也搜不到。</p>
+        <div class="vl__lbl">设置口令</div>
+        <div class="vl__field">
+          <input
+            v-model="pw"
+            class="vl__input"
+            :type="showPw ? 'text' : 'password'"
+            placeholder="至少 4 位"
+            autocomplete="new-password"
+            @keyup.enter="doSetup"
+          >
+          <button class="vl__eye" type="button" @click="showPw = !showPw">{{ showPw ? '隐藏' : '显示' }}</button>
+        </div>
+        <div class="vl__lbl vl__lbl--gap">确认口令</div>
+        <div class="vl__field">
+          <input
+            v-model="pw2"
+            class="vl__input"
+            :type="showPw ? 'text' : 'password'"
+            placeholder="再输一次"
+            autocomplete="new-password"
+            @keyup.enter="doSetup"
+          >
+        </div>
+        <p v-if="pwErr" class="vl__err">{{ pwErr }}</p>
+        <button class="vl__submit" type="button" :disabled="busy" @click="doSetup">
+          <LnIcon name="lock" :size="16" />{{ busy ? '创建中…' : '创建保险箱' }}
+        </button>
+        <div class="vl__tips">
+          <span><LnIcon name="shield" :size="13" />密钥只存本机，忘记口令无法找回</span>
+          <span><LnIcon name="users" :size="13" />仅当前账号可见</span>
+        </div>
       </div>
-    </LnEmptyState>
+    </div>
 
     <!-- 状态二:已锁 -->
-    <LnEmptyState v-else-if="vault.exists && !vault.unlocked" icon="lock" title="保险箱已上锁" hint="输入密码解锁;解锁后 5 分钟无操作自动上锁(服务端 TTL)">
-      <div class="vault__form">
-        <LnField label="保险箱密码">
-          <LnInput v-model="pw" type="password" placeholder="输入密码" @enter="doUnlock" />
-        </LnField>
-        <p v-if="pwErr" class="vault__err">{{ pwErr }}</p>
-        <LnBtn variant="primary" block :loading="busy" @click="doUnlock">解锁</LnBtn>
+    <div v-else-if="vault.exists && !vault.unlocked" class="vl">
+      <div class="vl__glow" />
+      <div class="vl__card">
+        <span class="vl__badge"><LnIcon name="lock" :size="26" /></span>
+        <h2 class="vl__title">隐私保险箱</h2>
+        <p class="vl__desc">内容以 AES-256 加密存放；锁定状态下不参与索引、不出现在媒体库，也搜不到。</p>
+        <div class="vl__lbl">访问口令</div>
+        <div class="vl__field">
+          <input
+            v-model="pw"
+            class="vl__input"
+            :type="showPw ? 'text' : 'password'"
+            placeholder="输入保险箱口令"
+            autocomplete="current-password"
+            @keyup.enter="doUnlock"
+          >
+          <button class="vl__eye" type="button" @click="showPw = !showPw">{{ showPw ? '隐藏' : '显示' }}</button>
+        </div>
+        <p v-if="pwErr" class="vl__err">{{ pwErr }}</p>
+        <button class="vl__submit" type="button" :disabled="busy" @click="doUnlock">
+          <LnIcon name="unlock" :size="16" />{{ busy ? '解锁中…' : '解锁保险箱' }}
+        </button>
+        <div class="vl__foot"><span>忘记口令？</span><span class="vl__muted">需本机管理员重置（会清空保险箱内容）</span></div>
+        <div class="vl__tips">
+          <span><LnIcon name="shield" :size="13" />连续 5 次失败锁定 10 分钟</span>
+          <span><LnIcon name="users" :size="13" />当前登录：{{ auth.username || '本机账号' }}</span>
+        </div>
       </div>
-    </LnEmptyState>
+    </div>
 
     <!-- 状态三:已解锁 -->
     <template v-else>
+      <div class="vhead">
+        <div class="vhead__main">
+          <div class="vhead__crumb">存储<LnIcon name="next" :size="12" />隐私保险箱</div>
+          <h1 class="vhead__h1">隐私保险箱</h1>
+          <p class="vhead__sub">已解锁 · {{ entries.length }} 项 · {{ entriesSizeText }} · 加密存储，锁定时自动退出</p>
+        </div>
+        <div class="vhead__acts">
+          <LnBtn variant="tonal" size="sm" icon="lock" title="把保险箱里的旧明文文件加密" @click="startMigrate">加密旧文件</LnBtn>
+          <LnBtn variant="tonal" size="sm" icon="key" @click="chpwOpen = true">改密</LnBtn>
+          <LnBtn variant="primary" size="sm" icon="lock" @click="vault.lock()">锁定</LnBtn>
+        </div>
+      </div>
+
+      <div class="vault__panel">
       <div class="vault__bar">
         <Breadcrumb :path="crumbPath" :lib-name="'保险箱'" @navigate="goSeg" />
         <div class="vault__ops">
@@ -575,70 +641,70 @@ useHotkeys(
             <button class="vault__seg-btn" :class="{ 'vault__seg-btn--on': view === 'grid' }" type="button" title="网格" @click="setView('grid')"><LnIcon name="grid" :size="15" /></button>
           </div>
           <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
-          <LnBtn variant="primary" size="sm" icon="upload" @click="pickFiles">上传</LnBtn>
+          <LnBtn variant="primary" size="sm" icon="upload" @click="pickFiles">上传加密</LnBtn>
           <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
-          <LnBtn variant="tonal" size="sm" icon="lock" title="把保险箱里的旧明文文件加密" @click="startMigrate">加密</LnBtn>
-          <LnBtn variant="tonal" size="sm" icon="unlock" @click="vault.lock()">上锁</LnBtn>
-          <LnBtn variant="ghost" size="sm" icon="key" @click="chpwOpen = true">改密</LnBtn>
         </div>
       </div>
 
-      <div v-if="error" class="vault__error">{{ error }}</div>
-      <LnSpinner v-if="loading" class="vault__loading" />
-      <LnEmptyState v-else-if="entries.length === 0" icon="lock" title="保险箱是空的" hint="上传文件,或以后从文件浏览导入" />
+        <div class="vault__body">
+        <div v-if="error" class="vault__error">{{ error }}</div>
+        <LnSpinner v-if="loading" class="vault__loading" />
+        <LnEmptyState v-else-if="entries.length === 0" icon="lock" title="保险箱是空的" hint="上传文件,或以后从文件浏览导入" />
 
-      <div v-else-if="view === 'list'" class="vault__list">
-        <div
-          v-for="e in entries"
-          :key="e.path"
-          class="vrow"
-          :class="{ 'vrow--drop': dropTarget === e.path, 'is-cursor': entries.indexOf(e) === cursor }"
-          draggable="true"
-          @dragstart="onDragStart(e, $event)"
-          @dragend="onDragEnd"
-          @dragover.prevent="e.isDir && (dropTarget = e.path)"
-          @dragleave="dropTarget = dropTarget === e.path ? '' : dropTarget"
-          @drop="e.isDir && onDropFolder(e, $event)"
-          @click="enter(e)"
-        >
-          <span v-if="thumbable(e)" class="vrow__thumb">
-            <img :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
-          </span>
-          <span v-else class="vrow__ic"><LnIcon :name="fileIcon(e.name, e.isDir)" :size="17" /></span>
-          <span class="vrow__name">{{ e.name }}</span>
-          <span class="vrow__meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }} · {{ fmtTime(e.modTime) }}</span>
-          <button class="vrow__more" type="button" title="更多" @click.stop="openMenu(e, $event)">
-            <LnIcon name="list" :size="15" />
-          </button>
-        </div>
-      </div>
-
-      <!-- 网格视图:正方形缩略图卡片 -->
-      <div v-else class="vault__grid">
-        <div
-          v-for="e in entries"
-          :key="e.path"
-          class="vcard"
-          :class="{ 'vcard--drop': dropTarget === e.path, 'is-cursor': entries.indexOf(e) === cursor }"
-          draggable="true"
-          @dragstart="onDragStart(e, $event)"
-          @dragend="onDragEnd"
-          @dragover.prevent="e.isDir && (dropTarget = e.path)"
-          @dragleave="dropTarget = dropTarget === e.path ? '' : dropTarget"
-          @drop="e.isDir && onDropFolder(e, $event)"
-          @click="enter(e)"
-        >
-          <div class="vcard__thumb">
-            <img v-if="thumbable(e)" :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
-            <LnIcon v-else :name="fileIcon(e.name, e.isDir)" :size="32" />
-            <button class="vcard__more" type="button" title="更多" @click.stop="openMenu(e, $event)">
+        <div v-else-if="view === 'list'" class="vault__list">
+          <div
+            v-for="e in entries"
+            :key="e.path"
+            class="vrow"
+            :class="{ 'vrow--drop': dropTarget === e.path, 'is-cursor': entries.indexOf(e) === cursor }"
+            draggable="true"
+            @dragstart="onDragStart(e, $event)"
+            @dragend="onDragEnd"
+            @dragover.prevent="e.isDir && (dropTarget = e.path)"
+            @dragleave="dropTarget = dropTarget === e.path ? '' : dropTarget"
+            @drop="e.isDir && onDropFolder(e, $event)"
+            @click="enter(e)"
+          >
+            <span v-if="thumbable(e)" class="vrow__thumb">
+              <img :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
+            </span>
+            <span v-else class="vrow__ic"><LnIcon :name="fileIcon(e.name, e.isDir)" :size="17" /></span>
+            <span class="vrow__name">{{ e.name }}</span>
+            <span class="vrow__meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }} · {{ fmtTime(e.modTime) }}</span>
+            <button class="vrow__more" type="button" title="更多" @click.stop="openMenu(e, $event)">
               <LnIcon name="list" :size="15" />
             </button>
           </div>
-          <div class="vcard__label">
-            <span class="vcard__name" :title="e.name">{{ e.name }}</span>
-            <span class="vcard__meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }}</span>
+        </div>
+
+        <!-- 网格视图:正方形缩略图卡片 -->
+        <div v-else class="vault__grid">
+          <div
+            v-for="e in entries"
+            :key="e.path"
+            class="vcard"
+            :class="{ 'vcard--drop': dropTarget === e.path, 'is-cursor': entries.indexOf(e) === cursor }"
+            draggable="true"
+            @dragstart="onDragStart(e, $event)"
+            @dragend="onDragEnd"
+            @dragover.prevent="e.isDir && (dropTarget = e.path)"
+            @dragleave="dropTarget = dropTarget === e.path ? '' : dropTarget"
+            @drop="e.isDir && onDropFolder(e, $event)"
+            @click="enter(e)"
+          >
+            <div class="vcard__thumb">
+              <img v-if="thumbable(e)" :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
+              <LnIcon v-else :name="fileIcon(e.name, e.isDir)" :size="32" />
+              <button class="vcard__more" type="button" title="更多" @click.stop="openMenu(e, $event)">
+                <LnIcon name="list" :size="15" />
+              </button>
+            </div>
+            <div class="vcard__label">
+              <span class="vcard__name" :title="e.name">{{ e.name }}</span>
+              <span class="vcard__meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }}</span>
+            </div>
           </div>
+        </div>
         </div>
       </div>
 
@@ -789,6 +855,96 @@ useHotkeys(
   outline-offset: -2px;
   border-radius: var(--radius-md);
 }
+/* 未初始化 / 已锁:玻璃卡片(对齐原型 v9 的 .vl) */
+.vl { position: relative; display: grid; place-items: center; padding: var(--sp-8) var(--sp-4) var(--sp-6); min-height: calc(100vh - var(--header-h) - 150px); }
+.vl__glow {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(52% 46% at 50% 0%, color-mix(in srgb, var(--l-primary) 16%, transparent) 0%, transparent 72%),
+    radial-gradient(38% 34% at 14% 88%, color-mix(in srgb, var(--l-mint) 14%, transparent) 0%, transparent 70%);
+}
+.vl__card {
+  position: relative; width: 100%; max-width: 412px;
+  background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: 20px;
+  padding: 30px 28px 22px; text-align: center;
+  box-shadow: 0 18px 48px rgb(15 23 42 / 10%), 0 2px 6px rgb(15 23 42 / 4%);
+}
+.vl__badge {
+  width: 62px; height: 62px; margin: 0 auto 16px; border-radius: 20px;
+  display: grid; place-items: center; color: var(--l-primary);
+  background: linear-gradient(140deg, color-mix(in srgb, var(--l-primary) 20%, transparent), color-mix(in srgb, var(--l-primary) 7%, transparent));
+  border: var(--stroke) solid color-mix(in srgb, var(--l-primary) 22%, transparent);
+}
+.vl__title { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; }
+.vl__desc { font-size: var(--fs-caption); line-height: 1.75; color: var(--l-text-dim); margin: 8px auto 20px; max-width: 320px; }
+.vl__lbl { display: block; text-align: left; font-size: var(--fs-xs); font-weight: 600; color: var(--l-text-dim); margin: 0 0 6px 2px; letter-spacing: 0.02em; }
+.vl__lbl--gap { margin-top: 12px; }
+.vl__field {
+  display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 10px 0 14px;
+  background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); transition: 0.16s;
+}
+.vl__field:focus-within {
+  background: var(--l-surface); border-color: var(--l-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 15%, transparent);
+}
+.vl__input {
+  flex: 1; min-width: 0; border: none; background: none; outline: none;
+  font-family: inherit; font-size: 14px; color: var(--l-text); letter-spacing: 0.22em;
+}
+.vl__eye {
+  flex: none; border: none; background: none; cursor: pointer; white-space: nowrap;
+  color: var(--l-text-dim); font: inherit; font-size: var(--fs-xs); font-weight: 600;
+  padding: 4px 8px; border-radius: var(--radius-sm);
+}
+.vl__eye:hover { color: var(--l-primary); background: color-mix(in srgb, var(--l-surface-high) 70%, var(--l-surface)); }
+.vl__err { margin: 10px 0 0; text-align: left; font-size: var(--fs-xs); color: var(--l-danger); }
+.vl__submit {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; height: 46px; margin-top: 14px; border: 0; border-radius: var(--radius-md); cursor: pointer;
+  font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--l-on-primary);
+  background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, #8b5cf6));
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--l-primary) 30%, transparent);
+}
+.vl__submit:hover { filter: brightness(1.06); }
+.vl__submit:disabled { opacity: 0.6; cursor: not-allowed; filter: none; }
+.vl__foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-top: 16px; padding-top: 14px; border-top: var(--stroke) solid var(--l-outline);
+  font-size: 11px; color: var(--l-text-dim);
+}
+.vl__muted { font-size: 11px; color: var(--l-text-dim); text-align: right; }
+.vl__tips {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px;
+  margin: 16px auto 0; padding-top: 14px;
+  border-top: 1px dashed color-mix(in srgb, var(--l-outline) 80%, transparent);
+}
+.vl__tips span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--l-text-dim); white-space: nowrap; }
+
+.vault__panel {
+  padding: 0;
+  background: var(--l-surface); border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg); box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+.vault__panel .vault__bar { padding: var(--sp-2) var(--sp-3); border-bottom: var(--stroke) solid var(--l-outline); }
+.vault__body { padding: var(--sp-2) var(--sp-3) var(--sp-3); min-height: 220px; }
+.vault__panel .vault__list { gap: 0; }
+.vault__panel .vrow { border-radius: var(--radius-md); padding-left: var(--sp-2); padding-right: var(--sp-2); }
+.vault__panel .vcard { background: var(--l-surface-high); }
+
+/* 已解锁:页头(对齐原型 v9 的 .head) */
+.vhead { display: flex; align-items: flex-end; gap: var(--sp-3); flex-wrap: wrap; }
+.vhead__main { min-width: 0; flex: 1; }
+.vhead__crumb { display: flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--l-text-dim); }
+.vhead__h1 { margin: 2px 0 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
+.vhead__sub { margin: 4px 0 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.vhead__acts { display: flex; align-items: center; gap: var(--sp-2); }
+@media (max-width: 760px) {
+  .vl { min-height: 0; padding: var(--sp-4) 0; }
+  .vl__card { padding: 24px 20px 18px; }
+  .vhead__acts { width: 100%; }
+}
+
 .vault { display: flex; flex-direction: column; gap: var(--sp-3); }
 .vault__form {
   width: min(320px, 100%);
