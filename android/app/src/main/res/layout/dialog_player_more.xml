@@ -164,6 +164,48 @@
                 android:minHeight="0dp" />
         </LinearLayout>
 
+        <!-- 后台播放:切后台/锁屏时继续放声音 -->
+        <LinearLayout
+            android:id="@+id/more_row_bgaudio"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="12dp"
+            android:background="@drawable/bg_player_row"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:contentDescription="后台播放"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_player_background"
+                android:tint="#B3FFFFFF" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:maxLines="1"
+                android:text="后台播放"
+                android:textColor="#E6FFFFFF"
+                android:textSize="14sp" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/sw_bgaudio"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:minHeight="0dp" />
+        </LinearLayout>
+
         <LinearLayout
             android:id="@+id/more_row_loop"
             android:layout_width="match_parent"

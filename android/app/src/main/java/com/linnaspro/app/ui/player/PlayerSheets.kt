@@ -133,6 +133,7 @@ fun PlayerMoreSheet(
     onAction: (PlayerMoreAction) -> Unit,
     onSleepSeg: (Int) -> Unit,
     onAutoNext: (Boolean) -> Unit,
+    onBackground: (Boolean) -> Unit,
     onLoop: (String) -> Unit,
     onMirror: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -181,6 +182,12 @@ fun PlayerMoreSheet(
             label = "自动连播",
             checked = ui.autoNext,
             onChecked = onAutoNext,
+        )
+        SwitchRow(
+            iconRes = R.drawable.ic_player_background,
+            label = "后台播放",
+            checked = ui.backgroundAudio,
+            onChecked = onBackground,
         )
         LoopRow(mode = ui.loopMode, onLoop = onLoop)
         SwitchRow(

@@ -11,6 +11,10 @@
     <!-- Android 14 前台服务(上传队列 dataSync) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- 后台播放(mediaPlayback 前台服务;Android 14 起必须单独声明该类型) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- 锁屏继续播放时的网络唤醒锁 -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- M2 上传相册视频用 -->
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -173,6 +177,11 @@
             android:name=".transfer.TransferService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- C1b 阶段3:后台播放(切后台/锁屏继续出声) -->
+        <service
+            android:name=".player.PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <!-- v1.8.0 下载完成后打开/分享应用私有文件 -->
         <provider
             android:name="androidx.core.content.FileProvider"

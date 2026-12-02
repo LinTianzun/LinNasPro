@@ -60,6 +60,8 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.player.BackgroundPlaybackControls
+import com.linnaspro.app.player.PlaybackService
 import com.linnaspro.app.ui.player.PlayerBottomBar
 import com.linnaspro.app.ui.player.PlayerMoreAction
 import com.linnaspro.app.ui.player.PlayerMoreSheet
@@ -189,6 +191,7 @@ class PlayerController(private val host: PlayerHost) {
     private var autoNext = true              // 自动连播(播完自动下一集)
     private var loopMode = "none"            // 循环播放:single | list | none
     private var mirror = false               // 镜像翻转
+    private var bgAudio = false              // 后台播放(切后台/锁屏继续出声)
     private var landEpisodesOpen = false     // 横屏选集面板是否打开(打开时暂停控制层自动隐藏)
 
     private val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
@@ -400,6 +403,8 @@ class PlayerController(private val host: PlayerHost) {
             true,
         )
         p.setHandleAudioBecomingNoisy(true)
+        // 锁屏继续播放:持网络唤醒锁(配合「后台播放」开关)
+        p.setWakeMode(C.WAKE_MODE_NETWORK)
         prepareMedia(vpath, startPosition, subtitleUrl)
 
         // 本地没有进度时再拉服务端跨设备进度;此时播放器已创建,seek 不会丢失。
@@ -422,6 +427,7 @@ class PlayerController(private val host: PlayerHost) {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 updatePlayIcon()
                 if (isPlaying) scheduleHide() else showControls()
+                PlaybackService.refresh(context)
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -599,6 +605,50 @@ class PlayerController(private val host: PlayerHost) {
     private fun toggleControls() {
         if (!isLandscape()) return
         if (overlay.visibility == View.VISIBLE) hideControls() else showControls()
+    }
+
+    // ---------- 后台播放(前台服务 + 通知) ----------
+
+    /**
+     * 「后台播放」开关:开启后切后台/锁屏时不停播,由 [PlaybackService] 把进程提升为前台
+     * 并显示一条可暂停/关闭的通知;关闭时立即收掉服务。
+     */
+    private fun applyBackgroundAudio(on: Boolean) {
+        bgAudio = on
+        uiPrefs.edit().putBoolean("player_bg_audio", on).apply()
+        uiState.backgroundAudio = on
+        if (on) syncMoreState()
+        if (::playerMoreBody.isInitialized) {
+            playerMoreBody.findViewById<MaterialSwitch>(R.id.sw_bgaudio)?.isChecked = on
+        }
+        if (!on) stopBackgroundPlayback()
+    }
+
+    /** Activity 进入 onPause:此刻应用仍可见,是启动 mediaPlayback 前台服务最稳妥的时机。 */
+    fun onPause() {
+        if (bgShouldKeepPlaying(bgAudio, host.isInPipMode(), player?.playWhenReady == true)) {
+            startBackgroundPlayback()
+        }
+    }
+
+    private fun startBackgroundPlayback() {
+        PlaybackService.controls = BackgroundPlaybackControls(
+            title = { uiState.title.ifBlank { "正在播放" } },
+            isPlaying = { player?.isPlaying == true },
+            onToggle = { togglePlay() },
+            onStop = { bgStopPlayback() },
+        )
+        runCatching { PlaybackService.start(context) }
+    }
+
+    private fun stopBackgroundPlayback() {
+        runCatching { PlaybackService.stop(context) }
+    }
+
+    private fun bgStopPlayback() {
+        player?.pause()
+        updatePlayIcon()
+        stopBackgroundPlayback()
     }
 
     private fun togglePlay() {
@@ -1115,6 +1165,7 @@ class PlayerController(private val host: PlayerHost) {
         uiState.autoNext = autoNext
         uiState.loopMode = loopMode
         uiState.mirror = mirror
+        uiState.backgroundAudio = bgAudio
     }
 
     /**
@@ -1176,6 +1227,7 @@ class PlayerController(private val host: PlayerHost) {
                             uiPrefs.edit().putBoolean("player_autonext", on).apply()
                             syncMoreState()
                         },
+                        onBackground = { on -> applyBackgroundAudio(on) },
                         onLoop = { mode ->
                             loopMode = mode
                             uiPrefs.edit().putString("player_loop", mode).apply()
@@ -1275,7 +1327,13 @@ class PlayerController(private val host: PlayerHost) {
         }
         content.findViewById<View>(R.id.more_row_autonext).setOnClickListener { swAuto.toggle() }
 
-        // ---- 第三段:循环播放 ----
+        // ---- 第四段:后台播放(切后台/锁屏继续放声音) ----
+        val swBgAudio = content.findViewById<MaterialSwitch>(R.id.sw_bgaudio)
+        swBgAudio.isChecked = bgAudio
+        swBgAudio.setOnCheckedChangeListener { _, checked -> applyBackgroundAudio(checked) }
+        content.findViewById<View>(R.id.more_row_bgaudio).setOnClickListener { swBgAudio.toggle() }
+
+        // ---- 第五段:循环播放 ----
         val loopIds = listOf(
             R.id.seg_loop_single to "single",
             R.id.seg_loop_list to "list",
@@ -1290,7 +1348,7 @@ class PlayerController(private val host: PlayerHost) {
         }
         updateLoopSegment(content)
 
-        // ---- 第三段:镜像翻转 ----
+        // ---- 第六段:镜像翻转 ----
         val swMirror = content.findViewById<MaterialSwitch>(R.id.sw_mirror)
         swMirror.isChecked = mirror
         swMirror.setOnCheckedChangeListener { _, checked -> applyMirror(checked) }
@@ -1666,6 +1724,7 @@ class PlayerController(private val host: PlayerHost) {
         autoNext = uiPrefs.getBoolean("player_autonext", true)
         loopMode = uiPrefs.getString("player_loop", "none") ?: "none"
         applyMirror(uiPrefs.getBoolean("player_mirror", false))
+        applyBackgroundAudio(uiPrefs.getBoolean("player_bg_audio", false))
         // 定时关闭:恢复上次选择并继续计时(状态真实生效)
         val savedSleep = uiPrefs.getInt("player_sleep", 0)
         when {
@@ -2063,6 +2122,8 @@ class PlayerController(private val host: PlayerHost) {
 
     /** 宿主在 onStart 时调用。 */
     fun onStart() {
+        // 回到前台:后台播放的保活服务与通知都可以收掉了
+        stopBackgroundPlayback()
         if (player != null) {
             handler.post(uiRunnable)
             handler.postDelayed(saveProgressRunnable, 5000)
@@ -2077,7 +2138,13 @@ class PlayerController(private val host: PlayerHost) {
         handler.removeCallbacks(sleepRunnable)
         if (!host.isInPipMode()) {
             handler.removeCallbacks(saveProgressRunnable)
-            player?.pause()
+            if (bgShouldKeepPlaying(bgAudio, false, player?.playWhenReady == true)) {
+                // 后台播放:不暂停,交给前台服务保活并继续写进度
+                startBackgroundPlayback()
+                handler.postDelayed(saveProgressRunnable, 5000)
+            } else {
+                player?.pause()
+            }
         } else {
             handler.removeCallbacks(saveProgressRunnable)
             handler.postDelayed(saveProgressRunnable, 5000)
@@ -2102,6 +2169,7 @@ class PlayerController(private val host: PlayerHost) {
         handler.removeCallbacks(sleepRunnable)
         handler.removeCallbacks(pipCloseCheck)
         player?.let { _ -> PlaybackStore.save(context, playbackKey, logicalPosition(), logicalDuration()); saveProgressToServer(logicalPosition(), logicalDuration(), true) }
+        stopBackgroundPlayback()
         player?.release()
         player = null
     }
@@ -2324,3 +2392,10 @@ class PlayerController(private val host: PlayerHost) {
 
     // deviceHeaders():同包顶层函数(LinNasClient.kt)读取共享设备身份头,直接调用,无需私有包装。
 }
+
+/**
+ * 切后台时是否保持播放:仅当「后台播放」开启、播放器仍要播、且不在画中画时。
+ * 画中画有自己的保活路径(onStop 里单独处理),抽成纯函数便于单测。
+ */
+internal fun bgShouldKeepPlaying(bgAudio: Boolean, inPip: Boolean, playWhenReady: Boolean): Boolean =
+    bgAudio && !inPip && playWhenReady

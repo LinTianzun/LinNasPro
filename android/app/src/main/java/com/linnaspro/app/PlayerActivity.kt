@@ -115,6 +115,11 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
         if (::controller.isInitialized) controller.onStart()
     }
 
+    override fun onPause() {
+        super.onPause()
+        if (::controller.isInitialized) controller.onPause()
+    }
+
     override fun onStop() {
         super.onStop()
         if (::controller.isInitialized) controller.onStop()
