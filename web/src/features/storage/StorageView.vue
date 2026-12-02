@@ -347,7 +347,7 @@ const overviewUsedPct = computed(() => {
   return Math.min(100, Math.round((overviewStats.value.used / t) * 100))
 })
 
-/** 页头副标题:各库「已用 / 总量」+ 合计 + 可用 + 索引文件数(全部来自 /api/storage 概览)。 */
+/** 页头副标题:各库「已用 / 总量」+ 合计 + 可用 + 索引文件数(全部来自概览接口)。 */
 
 
 // ---- 概览:磁盘健康摘要(最多两行) ----
