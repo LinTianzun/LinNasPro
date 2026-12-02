@@ -1,5 +1,6 @@
 package com.linnaspro.app.ui.trash
 
+import android.content.res.Resources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,12 +46,10 @@ data class TrashRow(val item: TrashItem, val meta: String)
 
 @Stable
 class TrashUiState {
-    var hint by mutableStateOf(DEFAULT_HINT)
+    var hint by mutableStateOf("")
     var rows by mutableStateOf<List<TrashRow>>(emptyList())
     var empty by mutableStateOf(false)
 }
-
-internal const val DEFAULT_HINT = "删除的文件先进入回收站,可恢复或彻底删除。"
 
 /** 副标题:大小 · 删除时间 · 所属库(库名可缺省)。 */
 internal fun trashMetaLabel(size: Long, trashedAt: Long, libName: String?): String = buildString {
@@ -59,9 +58,9 @@ internal fun trashMetaLabel(size: Long, trashedAt: Long, libName: String?): Stri
     if (!libName.isNullOrBlank()) append("  ·  " + libName)
 }
 
-/** 提示行文案:空回收站与有条目两种。 */
-internal fun trashHint(count: Int): String =
-    if (count <= 0) "回收站是空的" else "共 $count 个已删除条目"
+/** 提示行文案:空回收站与有条目两种(非 Compose 调用方用)。 */
+internal fun trashHintText(res: Resources, count: Int): String =
+    if (count <= 0) res.getString(R.string.trash_empty_hint) else res.getString(R.string.trash_count_hint, count)
 
 @Composable
 fun TrashScreen(
@@ -103,7 +102,7 @@ fun TrashScreen(
                 .background(colors.outline),
         )
         Text(
-            text = state.hint,
+            text = state.hint.ifEmpty { stringResource(R.string.trash_default_hint) },
             color = colors.textDim,
             fontSize = 12.sp,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),

@@ -2,7 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.83**（`versionCode` 92）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.84**（`versionCode` 93）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-03，**i18n 第三期:文件页与纯函数文案** / 1.8.84）**：`sortLabel` / `crumbPairs` / `rowMeta` / `trashHint` / `detailToggleLabel` / `episodeHeaderText` 这批「函数产出文案」全部改成资源驱动(`@StringRes` 词条 + `Resources` 参数,或语义类型 `RowMeta` + Compose 侧拼装),文件页顶部区 12 处硬编码改 `stringResource`;词条 104 → 129,硬编码基线 1686 → **1658 处 / 61 文件**;单测 285 → 287。
 
 > **已完成（2026-12-03，**选集正序/倒序 + i18n 第二期** / 1.8.83）**：三处选集列表(竖屏详情区、竖屏抽屉、横屏面板)的标题行新增「正序 / 倒序」切换(`EpisodeOrderChip`),顺序只影响展示、当前集自动定位,偏好键 `player_episode_order`;纯逻辑抽成 `orderedEpisodeIndexes` / `nextEpisodeOrder` 并补 6 例单测。i18n-2 把播放器弹层与设置五页共 114 处硬编码抽成词条(新增 83 条中英),列表型文案改为资源 ID、设置行清单改为 `List<Int>`,硬编码基线 1800 → **1686 处 / 65 文件**。单测 279 → 285。
 >

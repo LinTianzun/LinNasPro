@@ -22,7 +22,7 @@ import org.robolectric.annotation.GraphicsMode
  * 覆盖:行渲染、目录/文件语义、点击与长按回调、网格与列表两种布局。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33], qualifiers = "w411dp-h891dp-xhdpi")
+@Config(sdk = [33], qualifiers = "zh-rCN-w411dp-h891dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FilesUiTest {
 

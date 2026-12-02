@@ -34,7 +34,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.annotation.StringRes
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,7 +57,7 @@ class PlayerDetailState {
     /** 文件名(不带 n/N 前缀,与 1.8.60 的 tv_detail_title 一致)。 */
     var title by mutableStateOf("")
     /** 概要行:路径/大小/服务器。 */
-    var meta by mutableStateOf(DETAIL_META)
+    var meta by mutableStateOf("")
     /** 简介正文(buildIntroText 的结果)。 */
     var intro by mutableStateOf("")
     /** 简介是否展开;收起时详情区只留标题 + 折叠条 + 进度 + 操作行。 */
@@ -66,13 +68,24 @@ class PlayerDetailState {
     var showPip by mutableStateOf(false)
 }
 
-internal const val DETAIL_META = "离线优先 · 自动连播 · 画中画"
+/** 概要行默认文案的词条(离线优先 / 自动连播 / 画中画)。 */
+@StringRes
+internal val DETAIL_META_RES = R.string.player_meta_line
 
-/** 折叠条文案(展开 = 可点收起)。 */
-internal fun detailToggleLabel(expanded: Boolean): String = if (expanded) "简介 · 收起" else "简介 · 展开"
+/** 折叠条词条(展开 = 可点收起)。 */
+@StringRes
+internal fun detailToggleRes(expanded: Boolean): Int =
+    if (expanded) R.string.player_detail_collapse else R.string.player_detail_expand
 
-/** 选集标题文案:多集时带总数。 */
-internal fun episodeHeaderText(count: Int): String = if (count <= 0) "选集" else "选集($count)"
+/** 选集标题词条:多集时带总数。 */
+@StringRes
+internal fun episodeHeaderRes(count: Int): Int =
+    if (count <= 0) R.string.player_episodes else R.string.player_episodes_count
+
+/** 选集标题文案(Compose 侧按当前语言渲染)。 */
+@Composable
+internal fun episodeHeaderText(count: Int): String =
+    if (count <= 0) stringResource(R.string.player_episodes) else stringResource(R.string.player_episodes_count, count)
 
 /**
  * 竖屏下方内容区:详情 + 选集两块。
@@ -193,7 +206,7 @@ private fun DetailItems(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = detailToggleLabel(detail.expanded),
+            text = stringResource(detailToggleRes(detail.expanded)),
             color = colors.textDim,
             fontSize = 13.sp,
             modifier = Modifier.weight(1f),
@@ -209,7 +222,7 @@ private fun DetailItems(
     }
     if (detail.expanded) {
         Text(
-            text = detail.meta,
+            text = detail.meta.ifEmpty { stringResource(R.string.player_meta_line) },
             color = colors.textDim,
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 6.dp),

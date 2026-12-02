@@ -284,6 +284,19 @@ PermissionImpliesUnsupportedChromeOsHardware 1),另有 222 warning;因为 never 
 
 i18n 第二期沿用 1.8.82 的闸门:新增 83 条中英词条,并把四类「列表型文案」从 Kotlin 字面量改成资源 ID —— 快进步长(`player_seconds_format` + `seekStepLabels()`)、手势灵敏度(`gestureSensLabels()`)、字幕字号(`subtitleScaleLabels()`)、定时关闭的「自定义」(`sleepCustomLabel(custom, ...)` 由调用方传 `getString`);设置页的行顺序常量(内容 / 管理与维护 / 连接与账号)由 `List<String>` 改为 `List<Int>` 资源 id,单测改为断言 id,避免测试锁死中文。基线从 1800 处 / 70 文件降到 1686 处 / 65 文件。
 
+## 5.6 i18n 第三期:文件页与纯函数文案(2026-12-03,1.8.84)
+
+- **范围**:文件页顶部区(`ui/files/FilesHeader.kt` 12 处)+ 由函数产出的文案 —— `sortLabel`、`crumbPairs`、
+  `rowMeta` / `dirMetaLabel`(`ui/files/FilesList.kt`)、`trashHint` / `DEFAULT_HINT`(`ui/trash/TrashScreen.kt`)、
+  `detailToggleLabel` / `episodeHeaderText` / `DETAIL_META`(`ui/player/PlayerDetailPane.kt`)。
+- **改法**:能返回词条的直接返回 `@StringRes Int`(`sortKeyRes` / `detailToggleRes` / `episodeHeaderRes`);
+  需要拼装的接受 `Resources`(`sortLabel(res, …)` / `trashHintText(res, count)`);`rowMeta` 拆成语义类型
+  `RowMeta`(`Lib` / `Resume` / `Folder` / `Plain`)+ `rowMetaKind`,文案只在 Compose 侧用 `stringResource` 拼。
+- **词条**:新增 25 条(总数 104 → 129);`files_sort_filtered` 用引号包住前导空格(否则 aapt 会裁掉)。
+- **测试**:`FilesHeaderTest` / `TrashScreenTest` 改 Robolectric(`zh-rCN` 限定)断言真实文案;`FilesListTest` 断言语义类型;
+  `PlayerDetailPaneTest` 断言资源 id;`FilesUiTest` 的 `@Config` 补 `zh-rCN`(默认 locale 会命中 `values-en`)。
+- **基线**:1686 处 / 65 文件 → **1658 处 / 61 文件**;287 例单测全绿,`lintDebug` 仍 0 error。
+
 ## 6. 相关文档
 
 [ARCHITECTURE.md](ARCHITECTURE.md) · [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) · [DESIGN.md](../DESIGN.md) · [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) · [CHANGELOG.md](../CHANGELOG.md)

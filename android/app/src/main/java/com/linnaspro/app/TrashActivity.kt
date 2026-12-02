@@ -8,7 +8,7 @@ import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.ui.trash.TrashRow
 import com.linnaspro.app.ui.trash.TrashScreen
 import com.linnaspro.app.ui.trash.TrashUiState
-import com.linnaspro.app.ui.trash.trashHint
+import com.linnaspro.app.ui.trash.trashHintText
 import com.linnaspro.app.ui.trash.trashMetaLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,7 +53,7 @@ class TrashActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 toast("读取失败: ${e.message}"); return@launch
             }
-            ui.hint = trashHint(items.size)
+            ui.hint = trashHintText(resources, items.size)
             ui.empty = items.isEmpty()
             ui.rows = items.map { it ->
                 val lib = libs.firstOrNull { l -> l.id == it.libId }

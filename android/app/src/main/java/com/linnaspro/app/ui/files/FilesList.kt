@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,23 +80,43 @@ internal fun rowKey(row: ListRow, basePath: String): String = when (row) {
 internal fun rowVpath(e: Entry, basePath: String): String =
     e.vpath ?: if (basePath.isNotEmpty()) "$basePath/${e.name}" else e.name
 
-/** 行的副标题:目录固定「文件夹」,文件优先续播标签,否则「大小 · 日期」。 */
-internal fun rowMeta(row: ListRow, resumeLabels: Map<String, Int>, basePath: String): String = when (row) {
-    is ListRow.Lib -> row.lib.path + if (row.lib.readOnly) "  ·  只读" else ""
+/** 副标题的语义类型(文案由 UI 层按当前语言拼)。 */
+internal sealed interface RowMeta {
+    data class Lib(val path: String, val readOnly: Boolean) : RowMeta
+    data class Resume(val minutes: Int) : RowMeta
+    object Folder : RowMeta
+    data class Plain(val text: String) : RowMeta
+}
+
+/** 行的副标题类型:目录固定「文件夹」,文件优先续播,否则「大小 · 日期」。 */
+internal fun rowMetaKind(row: ListRow, resumeLabels: Map<String, Int>, basePath: String): RowMeta = when (row) {
+    is ListRow.Lib -> RowMeta.Lib(row.lib.path, row.lib.readOnly)
     is ListRow.FileRow -> {
         val e = row.e
         if (e.isDir) {
-            "文件夹"
+            RowMeta.Folder
         } else {
             val resume = resumeLabels[rowVpath(e, basePath)]?.takeIf { it > 0 }
             if (resume != null) {
-                "继续观看 · 还剩约 $resume 分钟"
+                RowMeta.Resume(resume)
             } else {
-                FileFormat.size(e.size) + if (e.modTime > 0) "  ·  " + FileFormat.date(e.modTime) else ""
+                RowMeta.Plain(
+                    FileFormat.size(e.size) + if (e.modTime > 0) "  ·  " + FileFormat.date(e.modTime) else "",
+                )
             }
         }
     }
 }
+
+/** 副标题文案(Compose 侧按当前语言渲染)。 */
+@Composable
+private fun rowMetaText(row: ListRow, resumeLabels: Map<String, Int>, basePath: String): String =
+    when (val meta = rowMetaKind(row, resumeLabels, basePath)) {
+        is RowMeta.Lib -> meta.path + if (meta.readOnly) "  ·  " + stringResource(R.string.files_read_only) else meta.path
+        is RowMeta.Resume -> stringResource(R.string.files_resume_meta, meta.minutes)
+        RowMeta.Folder -> stringResource(R.string.files_folder)
+        is RowMeta.Plain -> meta.text
+    }
 
 /** 图标与着色:视频/图片/音频用主色,其他用次级色;目录用文件夹图标。 */
 internal fun rowIcon(row: ListRow): Pair<Int, Boolean> = when (row) {
@@ -264,7 +285,7 @@ private fun FileListRowItem(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = rowMeta(row, state.resumeLabels, state.basePath),
+                text = rowMetaText(row, state.resumeLabels, state.basePath),
                 color = colors.textDim,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -420,5 +441,3 @@ private fun ThumbImage(url: String, modifier: Modifier = Modifier) {
 /** 供单测使用的排序后行键列表(与 Compose key 一致)。 */
 internal fun rowKeys(rows: List<ListRow>, basePath: String): List<String> = rows.map { rowKey(it, basePath) }
 
-/** 目录行的固定副标题,供单测断言。 */
-internal fun dirMetaLabel(): String = "文件夹"

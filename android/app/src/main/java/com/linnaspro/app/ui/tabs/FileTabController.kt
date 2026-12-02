@@ -290,7 +290,7 @@ class FileTabController(
         return FileFilters.matches(row.e, typeFilter, sizeFilter, timeFilter, System.currentTimeMillis())
     }
 
-    private fun sortLabelText(): String = sortLabel(sortKey, sortAsc, hasActiveFilter())
+    private fun sortLabelText(): String = sortLabel(ctx.resources, sortKey, sortAsc, hasActiveFilter())
 
     /** v1.8.0:媒体库按父文件夹分组(库根用库名,子目录用目录名)。 */
     private fun groupByFolder(entries: List<Entry>): List<Pair<String, List<Entry>>> {
