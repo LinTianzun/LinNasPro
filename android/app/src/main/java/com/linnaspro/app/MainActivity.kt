@@ -31,6 +31,10 @@ import com.linnaspro.app.domain.ConnEvent
 import com.linnaspro.app.domain.BrowsePathState
 import com.linnaspro.app.domain.ConnectionStateMachine
 import com.linnaspro.app.domain.Tab
+import com.linnaspro.app.ui.home.HomeQuick
+import com.linnaspro.app.ui.home.HomeScreen
+import com.linnaspro.app.ui.home.HomeTabController
+import com.linnaspro.app.ui.home.HomeUiState
 import com.linnaspro.app.ui.MainViewModel
 import com.linnaspro.app.ui.tabs.FileTabController
 import com.linnaspro.app.ui.tabs.MediaTabController
@@ -319,7 +323,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             when (tab) {
                 Tab.Media -> mediaTab.onTabSelected()
                 Tab.Transfers -> { transferTab.refresh(); settingsTab.updateBackupStatus() }
-                Tab.Home, Tab.Me -> Unit
+                Tab.Home -> homeTab.refresh()
+                Tab.Me -> Unit
                 Tab.Files -> Unit
             }
             true
@@ -367,11 +372,40 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     /** v4 P1:首页/我的先挂 Compose 占位,随后由 HomeScreen/MeScreen 接管整页。 */
+    /** v4 P1:首页状态(Compose 直接读)与装载器。 */
+    private val homeState = androidx.compose.runtime.mutableStateOf(HomeUiState())
+    private lateinit var homeTab: HomeTabController
+
+    /** 首页快捷入口:仅做导航,不改各页行为。 */
+    private fun onHomeQuick(q: HomeQuick) {
+        when (q) {
+            HomeQuick.Files -> selectTab(1)
+            HomeQuick.Media, HomeQuick.Photos -> selectTab(2)
+            HomeQuick.Transfers -> selectTab(3)
+            HomeQuick.Vault -> startActivity(Intent(this, VaultActivity::class.java))
+            HomeQuick.Space -> startActivity(Intent(this, SpaceActivity::class.java))
+            HomeQuick.Devices -> startActivity(Intent(this, DevicesActivity::class.java))
+            // 备份与恢复页在 P4 落地,先提示且不改变任何既有入口
+            HomeQuick.Backup -> toast(getString(R.string.home_soon))
+        }
+    }
+
     private fun setupV4Pages() {
+        homeTab = HomeTabController(
+            ctx = this,
+            scope = lifecycleScope,
+            repo = repo,
+            onState = { homeState.value = it },
+            onError = { toast(it) },
+        )
         binding.pageHome.findViewById<androidx.compose.ui.platform.ComposeView>(R.id.home_compose)
             .setContent {
                 com.linnaspro.app.compose.LinNasTheme {
-                    androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.home_placeholder))
+                    HomeScreen(
+                        state = homeState.value,
+                        onRefresh = { homeTab.refresh() },
+                        onQuick = ::onHomeQuick,
+                    )
                 }
             }
         binding.pageMe.findViewById<androidx.compose.ui.platform.ComposeView>(R.id.me_compose)

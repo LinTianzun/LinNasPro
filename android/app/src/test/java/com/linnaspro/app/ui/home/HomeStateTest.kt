@@ -82,7 +82,7 @@ class HomeStateTest {
     }
 
     @Test fun backupRows() {
-        val rows = backupRowsOf(listOf("Pixel 8" to "正常", "旧手机" to "失败"))
+        val rows = backupRowsOf(listOf("Pixel 8" to "ok", "旧手机" to "fail"))
         assertTrue(rows[0].ok)
         assertTrue(rows[1].hasFailure)
     }

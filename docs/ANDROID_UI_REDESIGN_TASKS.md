@@ -156,4 +156,6 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 |---|---|---|---|
 | 2026-12-03 | 本条 | T-011 | `Tab` 扩 5（Home/Files/Media/Transfers/Me）+ `TabViewState.showHome/showMe`；`lastTab` 改为按枚举名持久化（旧 R.id 值回落首页）；`TabStateTest` 扩到 5 Tab + 迁移用例。 |
 | 2026-12-03 | 本条 | T-012 | `nav_main.xml` 5 项（首页/文件/媒体/传输/我的）；新增 `ic_home.xml`，我的复用 `ic_user`；`tab_*` 标题资源化（zh/en）。 |
+| 2026-12-03 | 25bafaf | T-016/T-017 | 首页数据层：`/api/overview` 客户端投影（`data/Overview.kt`）+ `NasRepository.overview()` + `ui/home/HomeUiState.kt` 纯映射 + `HomeStateTest` 7 例。 |
+| 2026-12-03 | 本条 | T-018/T-019 | 首页 Compose 首屏（`ui/home/HomeScreen.kt`）：状态卡/8 宫格/传输中心/继续观看/照片备份；`HomeTabController` 装载 overview+继续观看；`MainActivity` 接线；中英文案 31 条。全量单测 299 例通过。 |
 | 2026-12-03 | 本条 | T-013/T-014（部分） | `activity_main.xml` 新增 `pageHome`/`pageMe` 两个 ComposeView 宿主（现为占位）；`MainActivity` 5 帧绑定、5 段 `selectTab`、返回键回「我的」；`selectTab(2)` 调用点全部改 3。**顶栏下线与我的页实装未做**，见下一提交。 |

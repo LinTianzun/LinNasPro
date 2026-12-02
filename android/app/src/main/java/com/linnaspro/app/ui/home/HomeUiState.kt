@@ -104,12 +104,13 @@ fun watchRowsOf(items: List<Triple<String, Double, Double>>): List<HomeWatchRow>
         HomeWatchRow(vpath = vpath, progressPercent = pct)
     }
 
-/** 备份行:设备状态(ok / 有失败)。 */
+/** 备份行:设备状态来自服务端英文状态码(ok/fail/error),不在客户端做中文匹配。 */
 fun backupRowsOf(devices: List<Pair<String, String>>): List<HomeBackupRow> =
     devices.map { (name, status) ->
+        val s = status.lowercase()
         HomeBackupRow(
             deviceName = name,
-            ok = status == "ok" || status == "成功" || status == "正常",
-            hasFailure = status.contains("失败") || status == "fail" || status == "error",
+            ok = s == "ok",
+            hasFailure = s == "fail" || s == "error",
         )
     }
