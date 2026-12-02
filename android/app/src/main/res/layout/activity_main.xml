@@ -72,7 +72,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="7dp"
-                    android:text="未连接"
+                    android:text="@string/main_status_disconnected"
                     android:textColor="?attr/lText"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -85,7 +85,7 @@
                 android:padding="8dp"
                 android:src="@drawable/ic_refresh"
                 app:tint="?attr/lTextDim"
-                android:contentDescription="刷新" />
+                android:contentDescription="@string/action_refresh" />
 
             <ImageButton
                 android:id="@+id/btnMenu"
@@ -95,7 +95,7 @@
                 android:padding="10dp"
                 android:src="@drawable/ic_more"
                 app:tint="?attr/lTextDim"
-                android:contentDescription="更多" />
+                android:contentDescription="@string/action_more" />
         </LinearLayout>
 
         <FrameLayout
@@ -164,7 +164,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="视频" />
+                        android:text="@string/media_video" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTypeImage"
@@ -172,7 +172,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="图片" />
+                        android:text="@string/media_image" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTypeAudio"
@@ -180,7 +180,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="音乐" />
+                        android:text="@string/media_music" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
                 <!-- v1.8.0:展示模式切换(全部平铺 / 文件夹浏览) + 文件夹模式路径条 -->
@@ -206,7 +206,7 @@
                             android:layout_height="wrap_content"
                             android:minWidth="0dp"
                             android:textSize="13sp"
-                            android:text="全部" />
+                            android:text="@string/media_all" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnModeFolder"
@@ -215,7 +215,7 @@
                             android:layout_height="wrap_content"
                             android:minWidth="0dp"
                             android:textSize="13sp"
-                            android:text="文件夹" />
+                            android:text="@string/files_folder" />
                     </com.google.android.material.button.MaterialButtonToggleGroup>
 
                     <TextView
@@ -272,11 +272,11 @@
 
                     <TextView
                         style="@style/EmptyTitle"
-                        android:text="还没有媒体文件" />
+                        android:text="@string/media_empty_title" />
 
                     <TextView
                         style="@style/EmptyHint"
-                        android:text="切换类型或上传视频、图片、音乐后即可浏览" />
+                        android:text="@string/media_empty_hint" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -297,7 +297,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="相册自动备份"
+                        android:text="@string/backup_title"
                         android:textColor="?attr/lText"
                         android:textSize="19sp"
                         android:textStyle="bold"
@@ -329,7 +329,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="自动备份照片 / 视频"
+                                    android:text="@string/backup_sub"
                                     android:textColor="?attr/lText"
                                     android:textSize="15sp" />
 
@@ -345,7 +345,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="12dp"
-                                android:hint="目标目录"
+                                android:hint="@string/backup_target_dir"
                                 app:boxBackgroundColor="?attr/lInk"
                                 app:boxCornerRadiusBottomEnd="12dp"
                                 app:boxCornerRadiusBottomStart="12dp"
@@ -373,7 +373,7 @@
                                     android:id="@+id/btnBackupDir"
                                     style="@style/ChipButton"
                                     android:minHeight="44dp"
-                                    android:text="在媒体库中选择文件夹"
+                                    android:text="@string/backup_pick_dir"
                                     android:textColor="?attr/lPrimary" />
                             </LinearLayout>
 
@@ -388,7 +388,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="仅在 WiFi 下备份"
+                                    android:text="@string/backup_wifi_only"
                                     android:textColor="?attr/lTextDim"
                                     android:textSize="14sp" />
 
@@ -417,7 +417,7 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="保存设置" />
+                                    android:text="@string/backup_save" />
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/btnBackupNow"
@@ -426,7 +426,7 @@
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
                                     android:layout_marginStart="8dp"
-                                    android:text="立即备份" />
+                                    android:text="@string/backup_now" />
                             </LinearLayout>
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -436,7 +436,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="26dp"
-                        android:text="上传队列" />
+                        android:text="@string/transfer_upload_queue" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -451,7 +451,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:minWidth="0dp"
-                            android:text="清除已完成"
+                            android:text="@string/transfer_clear_done"
                             android:textSize="12sp" />
                     </LinearLayout>
 
@@ -484,7 +484,7 @@
                             android:layout_marginTop="0dp"
                             android:paddingStart="8dp"
                             android:paddingEnd="0dp"
-                            android:text="暂无上传任务" />
+                            android:text="@string/transfer_no_uploads" />
                     </LinearLayout>
 
                     <TextView
@@ -492,7 +492,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="22dp"
-                        android:text="离线缓存" />
+                        android:text="@string/offline_title" />
 
                     <LinearLayout
                         android:id="@+id/offlineList"
@@ -523,7 +523,7 @@
                             android:layout_marginTop="0dp"
                             android:paddingStart="8dp"
                             android:paddingEnd="0dp"
-                            android:text="暂无离线缓存" />
+                            android:text="@string/offline_empty" />
                     </LinearLayout>
 
                     <TextView
@@ -531,7 +531,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="22dp"
-                        android:text="下载" />
+                        android:text="@string/transfer_downloads" />
 
                     <LinearLayout
                         android:id="@+id/btnDownloadDir"
@@ -548,7 +548,7 @@
                         <ImageView
                             android:layout_width="20dp"
                             android:layout_height="20dp"
-                            android:contentDescription="下载位置"
+                            android:contentDescription="@string/transfer_download_dir"
                             android:src="@drawable/ic_download"
                             app:tint="?attr/lTextDim" />
 
@@ -557,7 +557,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginStart="12dp"
                             android:layout_weight="1"
-                            android:text="下载保存位置"
+                            android:text="@string/transfer_download_dir_sub"
                             android:textColor="?attr/lText"
                             android:textSize="14sp" />
 
@@ -572,7 +572,7 @@
 
                         <ImageView
                             style="@style/RowChevron"
-                            android:contentDescription="设置"
+                            android:contentDescription="@string/settings_title"
                             android:src="@drawable/ic_chevron" />
                     </LinearLayout>
 
@@ -605,7 +605,7 @@
                             android:layout_marginTop="0dp"
                             android:paddingStart="8dp"
                             android:paddingEnd="0dp"
-                            android:text="暂无下载任务" />
+                            android:text="@string/transfer_no_downloads" />
                     </LinearLayout>
                 </LinearLayout>
             </ScrollView>
@@ -631,7 +631,7 @@
                         style="@style/TextSection"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="设置" />
+                        android:text="@string/settings_title" />
 
                     <!-- 二级页返回入口(首页隐藏) -->
                     <TextView
@@ -647,7 +647,7 @@
                         android:paddingTop="6dp"
                         android:paddingBottom="6dp"
                         android:paddingEnd="8dp"
-                        android:text="返回设置"
+                        android:text="@string/settings_back"
                         android:textColor="?attr/lPrimary"
                         android:textSize="13sp"
                         android:visibility="gone" />
@@ -737,7 +737,7 @@
             android:layout_gravity="bottom|end"
             android:layout_marginEnd="18dp"
             android:layout_marginBottom="@dimen/fab_bottom_offset"
-            android:contentDescription="上传"
+            android:contentDescription="@string/action_upload"
             app:backgroundTint="?attr/lPrimary"
             app:borderWidth="0dp"
             app:elevation="4dp"

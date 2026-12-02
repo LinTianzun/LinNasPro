@@ -297,6 +297,12 @@ i18n 第二期沿用 1.8.82 的闸门:新增 83 条中英词条,并把四类「�
   `PlayerDetailPaneTest` 断言资源 id;`FilesUiTest` 的 `@Config` 补 `zh-rCN`(默认 locale 会命中 `values-en`)。
 - **基线**:1686 处 / 65 文件 → **1658 处 / 61 文件**;287 例单测全绿,`lintDebug` 仍 0 error。
 
+## 5.12 i18n 第四期 c-1:XML 布局文案(2026-12-03,1.8.90)
+
+- 范围:`res/layout/` 下 10 个文件 67 处(`activity_login` 13、`activity_main` 30、`activity_image` 5、`activity_crash` 4、`activity_shares` 4、`item_media` 3、`item_transfer` 3、`item_server` 2、`dialog_password` 2、`item_media_folder` 1)。
+- 手法:`android:text/hint/title/contentDescription` → `@string/<key>`;同一个中文串在多个文件出现时复用同一词条(`action_back`/`action_close`/`files_folder`/`action_selected`/`files_hidden_badge` 等)。
+- 结果:词条 620 → 668;`res/layout/` 下中文字面量归零;单测保持 291。剩余 i18n-4c-2/3 为各 Tab 控制器代码内文案。
+
 ## 5.11 i18n 第四期 b-3:存储分析与版本检查页(2026-12-03,1.8.89)
 
 - 范围:`StorageActivity`(81)、`VersionCheckActivity`(64)。

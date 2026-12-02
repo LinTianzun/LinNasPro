@@ -66,7 +66,7 @@
             android:layout_height="wrap_content"
             android:minWidth="0dp"
             android:visibility="gone"
-            android:text="另存"
+            android:text="@string/transfer_save_as"
             android:textSize="@dimen/text_caption" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/tclear"
@@ -74,7 +74,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minWidth="0dp"
-            android:text="清除"
+            android:text="@string/action_clear"
             android:textSize="@dimen/text_caption" />
         <com.google.android.material.button.MaterialButton
             android:id="@+id/tact"
@@ -83,7 +83,7 @@
             android:layout_height="wrap_content"
             android:minWidth="0dp"
             android:layout_marginStart="@dimen/space_2"
-            android:text="暂停"
+            android:text="@string/action_pause"
             android:textSize="@dimen/text_caption" />
     </LinearLayout>
 </LinearLayout>

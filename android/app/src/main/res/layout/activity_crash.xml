@@ -10,7 +10,7 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="LinNasPro 出错了"
+        android:text="@string/crash_title"
         android:textColor="?attr/lDanger"
         android:textSize="@dimen/text_xl"
         android:textStyle="bold" />
@@ -19,7 +19,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_2"
-        android:text="请截图或复制下面的信息发给开发者"
+        android:text="@string/crash_hint"
         android:textColor="?attr/lTextDim"
         android:textSize="@dimen/text_caption" />
 
@@ -59,7 +59,7 @@
             style="@style/BtnPrimary"
             android:layout_width="0dp"
             android:layout_weight="1"
-            android:text="复制错误信息" />
+            android:text="@string/crash_copy" />
 
         <Button
             android:id="@+id/btnCrashClose"
@@ -67,6 +67,6 @@
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_marginStart="@dimen/space_3"
-            android:text="关闭" />
+            android:text="@string/action_close" />
     </LinearLayout>
 </LinearLayout>

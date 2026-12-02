@@ -32,7 +32,7 @@
             android:padding="10dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:scaleType="centerInside"
-            android:contentDescription="返回"
+            android:contentDescription="@string/action_back"
             android:src="@drawable/ic_iv_back" />
 
         <LinearLayout
@@ -68,7 +68,7 @@
             android:padding="10dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:scaleType="centerInside"
-            android:contentDescription="保存"
+            android:contentDescription="@string/action_save"
             android:src="@drawable/ic_iv_save" />
 
         <ImageButton
@@ -79,7 +79,7 @@
             android:padding="10dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:scaleType="centerInside"
-            android:contentDescription="分享"
+            android:contentDescription="@string/action_share"
             android:src="@drawable/ic_iv_share" />
 
         <ImageButton
@@ -90,7 +90,7 @@
             android:padding="10dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:scaleType="centerInside"
-            android:contentDescription="详情"
+            android:contentDescription="@string/action_detail"
             android:src="@drawable/ic_iv_info" />
     </LinearLayout>
 
@@ -108,7 +108,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="双指缩放 · 双击放大 · 点击屏幕切换界面"
+            android:text="@string/image_gesture_hint"
             android:textColor="#B3FFFFFF"
             android:textSize="12sp" />
     </LinearLayout>

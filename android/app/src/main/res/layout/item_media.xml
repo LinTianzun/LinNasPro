@@ -24,7 +24,7 @@
                 android:layout_height="128dp"
                 android:scaleType="centerCrop"
                 android:background="?attr/lSurfaceHigh"
-                android:contentDescription="封面" />
+                android:contentDescription="@string/media_cover_desc" />
             <ImageView
                 android:id="@+id/mhide"
                 android:layout_width="18dp"
@@ -36,7 +36,7 @@
                 android:src="@drawable/ic_eye_off"
                 app:tint="#FFFFFFFF"
                 android:visibility="gone"
-                android:contentDescription="已在媒体库隐藏" />
+                android:contentDescription="@string/files_hidden_badge" />
             <ImageView
                 android:id="@+id/mcheck"
                 android:layout_width="22dp"
@@ -48,7 +48,7 @@
                 android:src="@drawable/ic_sheet_check"
                 app:tint="#FFFFFFFF"
                 android:visibility="gone"
-                android:contentDescription="已选中" />
+                android:contentDescription="@string/action_selected" />
         </FrameLayout>
         <TextView
             android:id="@+id/mname"

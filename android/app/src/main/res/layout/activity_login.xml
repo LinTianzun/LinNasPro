@@ -25,7 +25,7 @@
             android:layout_width="72dp"
             android:layout_height="72dp"
             android:background="@drawable/bg_login_brand"
-            android:contentDescription="LinNasPro 图标"
+            android:contentDescription="@string/login_logo_desc"
             android:padding="18dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_login_logo"
@@ -45,7 +45,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="局域网私有云盘"
+            android:text="@string/login_subtitle"
             android:textColor="?attr/lTextDim"
             android:textSize="13sp" />
 
@@ -73,7 +73,7 @@
                     <ImageView
                         android:layout_width="18dp"
                         android:layout_height="18dp"
-                        android:contentDescription="服务器"
+                        android:contentDescription="@string/label_server"
                         android:src="@drawable/ic_server"
                         app:tint="?attr/lTextDim" />
 
@@ -85,7 +85,7 @@
                         android:layout_weight="1"
                         android:ellipsize="end"
                         android:maxLines="2"
-                        android:text="未设置服务器地址"
+                        android:text="@string/login_no_server"
                         android:textColor="?attr/lText"
                         android:textSize="13sp" />
 
@@ -95,7 +95,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="40dp"
                         android:minWidth="0dp"
-                        android:text="切换"
+                        android:text="@string/login_switch_server"
                         android:textColor="?attr/lPrimary"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -107,7 +107,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="52dp"
                     android:layout_marginTop="16dp"
-                    android:text="指纹登录"
+                    android:text="@string/login_fingerprint"
                     android:textColor="?attr/lPrimary"
                     android:textSize="15sp"
                     android:textStyle="bold"
@@ -128,7 +128,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:gravity="center"
-                    android:text="首次使用请先用账号密码登录一次"
+                    android:text="@string/login_fingerprint_hint"
                     android:textColor="?attr/lTextDim"
                     android:textSize="12sp"
                     android:visibility="gone" />
@@ -154,7 +154,7 @@
                         android:layout_height="wrap_content"
                         android:paddingStart="10dp"
                         android:paddingEnd="10dp"
-                        android:text="或使用账号密码登录"
+                        android:text="@string/login_or_password"
                         android:textColor="?attr/lTextDim"
                         android:textSize="12sp" />
 
@@ -173,7 +173,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:importantForAutofill="noExcludeDescendants"
-                    android:hint="用户名"
+                    android:hint="@string/login_username"
                     app:boxBackgroundMode="outline"
                     app:boxBackgroundColor="@android:color/transparent"
                     app:boxCornerRadiusBottomEnd="14dp"
@@ -205,7 +205,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:importantForAutofill="noExcludeDescendants"
-                    android:hint="密码"
+                    android:hint="@string/label_password"
                     app:boxBackgroundMode="outline"
                     app:boxBackgroundColor="@android:color/transparent"
                     app:boxCornerRadiusBottomEnd="14dp"
@@ -237,7 +237,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="下次自动登录（不再询问指纹）"
+                    android:text="@string/login_auto_login"
                     android:textColor="?attr/lText"
                     android:textSize="13sp" />
 
@@ -247,7 +247,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="48dp"
                     android:layout_marginTop="16dp"
-                    android:text="登录"
+                    android:text="@string/action_login"
                     android:textColor="?attr/lOnPrimary"
                     android:textSize="15sp"
                     android:textStyle="bold"
@@ -273,7 +273,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:minHeight="0dp"
-            android:text="跳过登录，只用访问口令进入"
+            android:text="@string/login_skip"
             android:textColor="?attr/lTextDim"
             android:textSize="13sp" />
     </LinearLayout>

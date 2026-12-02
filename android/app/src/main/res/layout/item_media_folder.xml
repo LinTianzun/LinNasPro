@@ -16,7 +16,7 @@
         android:layout_width="@dimen/tile_md"
         android:layout_height="@dimen/tile_md"
         android:background="@drawable/bg_icon_circle"
-        android:contentDescription="文件夹"
+        android:contentDescription="@string/files_folder"
         android:padding="9dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_folder"

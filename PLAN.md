@@ -2,7 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.89**（`versionCode` 98）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.90**（`versionCode` 99）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-03，**i18n 第四期 c-1** / 1.8.90）**：10 个布局文件 67 处文案资源化(登录/主壳/崩溃/图片/分享/密码框/媒体卡/服务器/传输项),新增中英词条各 48 条(总计 668),`res/layout/` 下中文字面量清零;下一步 i18n-4c-2(文件 Tab 控制器 197 处)。
 
 > **已完成（2026-12-03，**i18n 第四期 b-3** / 1.8.89）**：存储分析与版本检查两页词条化(145 处),新增中英词条各 127 条(总计 620),硬编码基线 1176 → **1031 处 / 52 文件**;i18n 第四期 b(8 个管理页)收口,下一步 i18n-4c(各 Tab 页 + XML 布局)。
 
