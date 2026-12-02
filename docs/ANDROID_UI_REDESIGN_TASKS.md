@@ -162,3 +162,4 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-020/T-021 | 「我的」页 Compose 实装（`ui/me/MeScreen.kt` + `MeScreenTest`）：8 组 23 入口、权限过滤、置灰项保留入口；`MeItem`→现有 Activity/设置页路由；存储卡数据接 `/api/overview`；退出登录复用 `SettingsTabController.logout()`。全量单测 303 例通过。 |
 | 2026-12-03 | 本条 | T-024 | 版本号 1.9.0 / versionCode 102，`release.ps1 -AndroidOnly` 产出 `release/linNasPro-1.9.0-debug.apk`（sha256 同名）与 `release/android-version.json`；P1 全部完成。 |
 | 2026-12-03 | 本条 | T-013/T-022 | 顶栏下线（`topBar` 隐藏，视图保留避免空指针）；`TabHost.showOverflowMenu()` + `FilesHeaderBar.onMore`，原 8 类 ⋯ 菜单整体移到文件页页头；首页状态卡右上角加刷新。全量单测 303 例通过。 |
+| 2026-12-03 | 本条 | T-031/T-034 | 文件页根视图库卡（`FilesList.kt` 新增 `LibCard`/`LibChip`/`ReadOnlyBanner`）：图标砖 + 容量细条 +「可用 X / Y」+ 只读/离线 chip；`FilesListState.libDisks` 由 `FileTabController.showRoot()` 拉 `/api/disks` 关联；进入只读库顶部显示提示条（`listState.readOnly`）。全量单测 303 例通过。 |

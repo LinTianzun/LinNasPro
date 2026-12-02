@@ -9,8 +9,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -42,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.load
+import android.text.format.Formatter
+import com.linnaspro.app.DiskInfo
 import com.linnaspro.app.Entry
 import com.linnaspro.app.FileFormat
 import com.linnaspro.app.FileKinds
@@ -68,6 +74,10 @@ class FilesListState {
     var hidden: Set<String> by mutableStateOf(emptySet())
     var resumeLabels: Map<String, Int> by mutableStateOf(emptyMap())
     var basePath: String = ""
+    /** 存储库容量(来自 /api/disks,按存储库 id 关联;缺失视为离线)。 */
+    var libDisks: Map<String, DiskInfo> by mutableStateOf(emptyMap())
+    /** 当前所在存储库是否只读(根视图为 false)。 */
+    var readOnly: Boolean by mutableStateOf(false)
 }
 
 /** 行的稳定 key(用于 Compose 列表复用)。 */
@@ -160,7 +170,14 @@ fun FilesList(
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp),
         ) {
+            if (state.readOnly && !state.selecting) {
+                item(key = "readonly-banner") { ReadOnlyBanner() }
+            }
             items(state.rows, key = { rowKey(it, state.basePath) }) { row ->
+                if (row is ListRow.Lib) {
+                    LibCard(row = row, state = state, onOpen = onOpen, onMore = onMore, onLongPress = onLongPress)
+                    return@items
+                }
                 FileGridCard(
                     row = row,
                     state = state,
@@ -176,7 +193,14 @@ fun FilesList(
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp),
         ) {
+            if (state.readOnly && !state.selecting) {
+                item(key = "readonly-banner") { ReadOnlyBanner() }
+            }
             items(state.rows, key = { rowKey(it, state.basePath) }) { row ->
+                if (row is ListRow.Lib) {
+                    LibCard(row = row, state = state, onOpen = onOpen, onMore = onMore, onLongPress = onLongPress)
+                    return@items
+                }
                 FileListRowItem(
                     row = row,
                     state = state,
@@ -307,6 +331,156 @@ private fun FileListRowItem(
             )
         }
     }
+}
+
+@Composable
+private fun ReadOnlyBanner() {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.primary.copy(alpha = 0.10f))
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_eye_off),
+            contentDescription = null,
+            tint = colors.primary,
+            modifier = Modifier.size(15.dp),
+        )
+        Text(
+            text = stringResource(R.string.files_read_only_banner),
+            color = colors.primary,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+
+/** 根视图的「库卡」:容量细条 + 可用空间 + 只读/离线 chip(v4 预览 §文件库卡)。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LibCard(
+    row: ListRow.Lib,
+    state: FilesListState,
+    onOpen: (ListRow) -> Unit,
+    onMore: (ListRow, View) -> Unit,
+    onLongPress: (ListRow) -> Unit,
+) {
+    val colors = LocalLinNasColors.current
+    val ctx = LocalContext.current
+    val view = LocalView.current
+    val lib = row.lib
+    val disk = state.libDisks[lib.id]
+    val offline = state.libDisks.isNotEmpty() && disk == null
+    val usedPercent = if (disk != null && disk.totalMB > 0) {
+        ((disk.totalMB - disk.freeMB).toFloat() / disk.totalMB.toFloat()).coerceIn(0f, 1f)
+    } else null
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .combinedClickable(
+                onClick = { onOpen(row) },
+                onLongClick = { Haptics.longPress(view); onLongPress(row) },
+            )
+            .padding(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(colors.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_cloud),
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = lib.name,
+                        color = colors.text,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (lib.readOnly) {
+                        Spacer(Modifier.width(6.dp))
+                        LibChip(stringResource(R.string.files_read_only), colors.primary)
+                    }
+                    if (offline) {
+                        Spacer(Modifier.width(6.dp))
+                        LibChip(stringResource(R.string.files_lib_offline), colors.textDim)
+                    }
+                }
+                Text(
+                    text = lib.path,
+                    color = colors.textDim,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                if (disk != null && usedPercent != null) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = 8.dp).height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(colors.surfaceHigh),
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth(usedPercent).height(4.dp)
+                                .background(colors.primary),
+                        )
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.files_lib_free,
+                            Formatter.formatShortFileSize(ctx, disk.freeMB * 1024L * 1024L),
+                            Formatter.formatShortFileSize(ctx, disk.totalMB * 1024L * 1024L),
+                        ),
+                        color = colors.textDim,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 5.dp),
+                    )
+                }
+            }
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron),
+                contentDescription = null,
+                tint = colors.textDim,
+                modifier = Modifier.padding(start = 4.dp).size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibChip(text: String, tint: Color) {
+    Text(
+        text = text,
+        color = tint,
+        fontSize = 10.sp,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(tint.copy(alpha = 0.14f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

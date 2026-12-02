@@ -239,16 +239,26 @@ class FileTabController(
         allRowsPrivate = host.libs.map { ListRow.Lib(it) }
         renderCrumbs()
         applyAndSubmit(allRowsPrivate)
+        if (listState.libDisks.isEmpty()) {
+            host.launch {
+                val disks = runCatching { host.repo.disks() }.getOrDefault(emptyList())
+                listState.libDisks = disks.associateBy { it.id }
+            }
+        }
     }
 
     fun enterLib(lib: Library) {
         exitSelection()
+        listState.readOnly = lib.readOnly
         pathState.enterLib(lib)
         loadDir()
     }
 
     fun navigateTo(vpath: String) {
         exitSelection()
+        pathState.path.trimStart('/').substringBefore('/').let { libId ->
+            listState.readOnly = host.libs.firstOrNull { it.id == libId }?.readOnly == true
+        }
         pathState.navigateTo(vpath)
         if (pathState.atRoot) showRoot() else loadDir()
     }

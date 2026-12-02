@@ -123,6 +123,9 @@
     <string name="files_sort_time">Date</string>
     <string name="files_sort_filtered">" ·filtered"</string>
     <string name="files_folder">Folder</string>
+    <string name="files_lib_free">Free %1$s / %2$s</string>
+    <string name="files_lib_offline">Offline</string>
+    <string name="files_read_only_banner">This library is read-only; upload, create and delete are unavailable</string>
     <string name="files_read_only">Read-only</string>
     <string name="files_resume_meta">Resume · about %1$d min left</string>
     <string name="trash_default_hint">Deleted files go to the recycle bin first. You can restore them or delete them permanently.</string>

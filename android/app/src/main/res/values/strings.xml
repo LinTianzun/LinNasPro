@@ -123,6 +123,9 @@
     <string name="files_sort_time">时间</string>
     <string name="files_sort_filtered">" ·筛"</string>
     <string name="files_folder">文件夹</string>
+    <string name="files_lib_free">可用 %1$s / %2$s</string>
+    <string name="files_lib_offline">离线</string>
+    <string name="files_read_only_banner">该存储库为只读,上传/新建/删除等写操作不可用</string>
     <string name="files_read_only">只读</string>
     <string name="files_resume_meta">继续观看 · 还剩约 %1$d 分钟</string>
     <string name="trash_default_hint">删除的文件先进入回收站，可恢复或彻底删除。</string>
