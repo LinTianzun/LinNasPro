@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.domain.Tab
+
 import android.content.Context
 
 /**
@@ -71,17 +73,15 @@ object UiPrefs {
     fun sortAsc(ctx: Context): Boolean = sp(ctx).getBoolean("sort_asc", true)
     fun setSortAsc(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("sort_asc", v).apply()
 
-    /** 上次停留的底部导航页(切换主题 recreate 后恢复,避免跳回文件页)。 */
-    fun lastTab(ctx: Context): Int {
-        val saved = sp(ctx).getInt("last_tab", R.id.tab_files)
-        return if (saved in tabIds) saved else R.id.tab_files
-    }
+    /**
+     * 上次停留的底部导航 tab(切换主题 recreate 后恢复)。
+     * v4 起按枚举名持久化:菜单重排后 R.id 整数会漂移,旧值不认则回落首页。
+     */
+    fun lastTab(ctx: Context): Tab =
+        Tab.fromKey(sp(ctx).getString("last_tab_key", null)) ?: Tab.Home
 
-    fun setLastTab(ctx: Context, id: Int) {
-        if (id in tabIds) sp(ctx).edit().putInt("last_tab", id).apply()
-    }
-
-    private val tabIds = setOf(R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_settings)
+    fun setLastTab(ctx: Context, tab: Tab) =
+        sp(ctx).edit().putString("last_tab_key", Tab.keyOf(tab)).apply()
 
     /** 下载保存位置:SAF 目录(用户用系统文件夹选择器选出,可见、可分享)。 */
     fun downloadTreeUri(ctx: Context): String =

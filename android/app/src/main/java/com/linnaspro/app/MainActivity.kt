@@ -62,10 +62,11 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** 兼容旧调用点:ViewModel 的 Tab 枚举 → R.id(旧 currentTab 语义)。 */
     private val currentTab: Int
         get() = when (mainVm.currentTab) {
+            Tab.Home -> R.id.tab_home
             Tab.Files -> R.id.tab_files
             Tab.Media -> R.id.tab_media
             Tab.Transfers -> R.id.tab_transfers
-            Tab.Settings -> R.id.tab_settings
+            Tab.Me -> R.id.tab_me
         }
 
     /** 扫电脑上的配对二维码,免手输地址。*/
@@ -143,7 +144,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 fileTab.enqueueUpload(u)
             }
             // 选完文件直接切到「传输」页,让上传记录/进度立即可见。
-            selectTab(2)
+            selectTab(3)
             transferTab.refresh()
         }
 
@@ -227,6 +228,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             if (fileTab.atRoot) toast("先进入一个存储库") else pickFile.launch(arrayOf("*/*"))
         }
 
+        setupV4Pages()
         setupBottomNav()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -302,19 +304,22 @@ class MainActivity : AppCompatActivity(), TabHost {
         nav.itemTextColor = csl
         nav.setOnItemSelectedListener { item ->
             // Phase A3a:可见性 / FAB 判定走 MainViewModel→TabState(纯逻辑可单测),行为 1:1。
-            val tab = Tab.fromId(item.itemId, R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_settings)
+            val tab = Tab.fromId(item.itemId, R.id.tab_home, R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_me)
             val v = mainVm.select(tab, canWrite())
-            UiPrefs.setLastTab(this, item.itemId)
+            UiPrefs.setLastTab(this, tab)
             // P3:页面切换 200ms ease-out 淡入 + 轻微上移(替代硬切,A10)。
+            animatePageIn(binding.pageHome, v.showHome)
             animatePageIn(binding.pageFiles, v.showFiles)
             animatePageIn(binding.pageMedia, v.showMedia)
             animatePageIn(binding.pageTransfers, v.showTransfers)
-            animatePageIn(binding.pageSettings, v.showSettings)
+            animatePageIn(binding.pageMe, v.showMe)
+            // 「我的」接管设置入口后,旧 settings 页只作二级路由宿主,默认隐藏
+            binding.pageSettings.visibility = View.GONE
             binding.fabUpload.visibility = if (v.showFab) View.VISIBLE else View.GONE
             when (tab) {
                 Tab.Media -> mediaTab.onTabSelected()
                 Tab.Transfers -> { transferTab.refresh(); settingsTab.updateBackupStatus() }
-                Tab.Settings -> settingsTab.onTabSelected()
+                Tab.Home, Tab.Me -> Unit
                 Tab.Files -> Unit
             }
             true
@@ -349,16 +354,38 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** 主题切换会 recreate 重建 Activity:恢复上次所在的 tab,而不是回到文件页。 */
     private fun restoreTab() {
-        val id = UiPrefs.lastTab(this)
-        if (id == R.id.tab_files) return
-        binding.bottomNav
-            .selectedItemId = id
+        binding.bottomNav.selectedItemId = tabToId(UiPrefs.lastTab(this))
     }
 
-    /** 切到底部导航 tab:0 文件 / 1 媒体 / 2 传输 / 3 设置。 */
+    /** Tab 枚举 → 底部导航 item id(v4:5 Tab)。 */
+    private fun tabToId(tab: Tab): Int = when (tab) {
+        Tab.Home -> R.id.tab_home
+        Tab.Files -> R.id.tab_files
+        Tab.Media -> R.id.tab_media
+        Tab.Transfers -> R.id.tab_transfers
+        Tab.Me -> R.id.tab_me
+    }
+
+    /** v4 P1:首页/我的先挂 Compose 占位,随后由 HomeScreen/MeScreen 接管整页。 */
+    private fun setupV4Pages() {
+        binding.pageHome.findViewById<androidx.compose.ui.platform.ComposeView>(R.id.home_compose)
+            .setContent {
+                com.linnaspro.app.compose.LinNasTheme {
+                    androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.home_placeholder))
+                }
+            }
+        binding.pageMe.findViewById<androidx.compose.ui.platform.ComposeView>(R.id.me_compose)
+            .setContent {
+                com.linnaspro.app.compose.LinNasTheme {
+                    androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(R.string.me_placeholder))
+                }
+            }
+    }
+
+    /** 切到底部导航 tab:0 首页 / 1 文件 / 2 媒体 / 3 传输 / 4 我的。 */
     override fun selectTab(index: Int) {
         fileTab.exitSelection()
-        val id = intArrayOf(R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_settings)[index]
+        val id = intArrayOf(R.id.tab_home, R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_me)[index]
         binding.bottomNav
             .selectedItemId = id
     }
@@ -366,11 +393,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun handleBack() {
         // 媒体页文件夹模式:先在目录树里返回上一级
         if (currentTab == R.id.tab_media && mediaTab.folderBack()) return
-        // 设置页二级页:手势/系统返回先回设置首页,而不是退到其它 Tab
-        if (currentTab == R.id.tab_settings) {
+        // 设置二级页(从「我的」进入):系统返回先回设置首页,再回「我的」
+        if (binding.pageSettings.visibility == View.VISIBLE) {
             val sp = UiPrefs.settingsPage(this).coerceIn(0, 4)
             if (sp > 0) { settingsTab.showSettingsPage(0); return }
-            // 已回到设置首页,继续走默认返回(切到文件页)
+            binding.pageSettings.visibility = View.GONE
+            binding.bottomNav.selectedItemId = R.id.tab_me
+            return
         }
         if (currentTab != R.id.tab_files) {
             (binding.bottomNav)

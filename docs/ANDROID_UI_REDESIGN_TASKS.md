@@ -150,3 +150,10 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 4. 之后按 P1→P2→…串行推进；P5/P6 可在 P4 后并行（文件不重叠）。
 
 > 待你确认的三处拍板（计划 §6 注）：① PR4 设置四屏「独立 Activity（默认）」还是「我的内嵌」；② PR6 媒体页是否接受整体迁 Compose（默认接受，2.5d）；③ 合并方式（默认保留 `android-ui-redesign` 分支，全部完成后 squash 合入主线）。
+## 10. 执行记录（每提交追加）
+
+| 日期 | 提交 | 任务 | 说明 |
+|---|---|---|---|
+| 2026-12-03 | 本条 | T-011 | `Tab` 扩 5（Home/Files/Media/Transfers/Me）+ `TabViewState.showHome/showMe`；`lastTab` 改为按枚举名持久化（旧 R.id 值回落首页）；`TabStateTest` 扩到 5 Tab + 迁移用例。 |
+| 2026-12-03 | 本条 | T-012 | `nav_main.xml` 5 项（首页/文件/媒体/传输/我的）；新增 `ic_home.xml`，我的复用 `ic_user`；`tab_*` 标题资源化（zh/en）。 |
+| 2026-12-03 | 本条 | T-013/T-014（部分） | `activity_main.xml` 新增 `pageHome`/`pageMe` 两个 ComposeView 宿主（现为占位）；`MainActivity` 5 帧绑定、5 段 `selectTab`、返回键回「我的」；`selectTab(2)` 调用点全部改 3。**顶栏下线与我的页实装未做**，见下一提交。 |

@@ -349,7 +349,7 @@ class TransferTabController(
         TransferService.enqueue(ctx, item)
         val dest = UiPrefs.downloadTreeName(ctx).ifBlank { ctx.getString(R.string.ui_app_private_folder) }
         host.toast("开始下载 $name → $dest")
-        host.selectTab(2)
+        host.selectTab(3)
         refresh()
     }
 
@@ -444,13 +444,13 @@ class TransferTabController(
             }
             OfflineStore.ST_DOWNLOADING, OfflineStore.ST_PAUSED -> {
                 host.toast(ctx.getString(R.string.ui_already_offline_downloading_manage_it))
-                host.selectTab(2)
+                host.selectTab(3)
             }
             else -> {
                 host.launch {
                     if (OfflineDownloader.start(ctx, vp, e.name, e.size)) {
                         host.toast("开始离线缓存:${e.name}")
-                        host.selectTab(2)
+                        host.selectTab(3)
                     } else {
                         host.toast(ctx.getString(R.string.ui_couldn_t_start_offline_caching))
                     }

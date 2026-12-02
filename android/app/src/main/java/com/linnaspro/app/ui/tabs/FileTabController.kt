@@ -905,7 +905,7 @@ class FileTabController(
             }
             host.toast(ctx.getString(R.string.ft_added_offline_n, started))
             exitSelection()
-            host.selectTab(2)
+            host.selectTab(3)
             host.refreshTransfers()
         }
     }

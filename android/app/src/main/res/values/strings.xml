@@ -1176,4 +1176,11 @@
     <string name="ui_celadon">青瓷</string>
     <string name="ui_enter_linnaspro_directly_after_verificat">验证后直接进入 LinNasPro</string>
     <string name="ui_verification_failed_please_retry">验证失败,请重试</string>
+    <string name="tab_home">首页</string>
+    <string name="tab_me">我的</string>
+    <string name="home_placeholder">首页建设中</string>
+    <string name="me_placeholder">我的建设中</string>
+    <string name="tab_files">文件</string>
+    <string name="tab_media">媒体</string>
+    <string name="tab_transfers">传输</string>
 </resources>

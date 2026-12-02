@@ -1176,4 +1176,11 @@
     <string name="ui_celadon">Celadon</string>
     <string name="ui_enter_linnaspro_directly_after_verificat">Enter LinNasPro directly after verification</string>
     <string name="ui_verification_failed_please_retry">Verification failed, please retry</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_me">Me</string>
+    <string name="home_placeholder">Home (WIP)</string>
+    <string name="me_placeholder">Me (WIP)</string>
+    <string name="tab_files">Files</string>
+    <string name="tab_media">Media</string>
+    <string name="tab_transfers">Transfers</string>
 </resources>

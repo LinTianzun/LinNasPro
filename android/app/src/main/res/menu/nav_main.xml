@@ -1,19 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
+        android:id="@+id/tab_home"
+        android:icon="@drawable/ic_home"
+        android:title="@string/tab_home" />
+    <item
         android:id="@+id/tab_files"
         android:icon="@drawable/ic_folder"
-        android:title="文件" />
+        android:title="@string/tab_files" />
     <item
         android:id="@+id/tab_media"
         android:icon="@drawable/ic_play"
-        android:title="媒体" />
+        android:title="@string/tab_media" />
     <item
         android:id="@+id/tab_transfers"
         android:icon="@drawable/ic_transfer"
-        android:title="传输" />
+        android:title="@string/tab_transfers" />
     <item
-        android:id="@+id/tab_settings"
-        android:icon="@drawable/ic_gear"
-        android:title="设置" />
+        android:id="@+id/tab_me"
+        android:icon="@drawable/ic_user"
+        android:title="@string/tab_me" />
 </menu>
