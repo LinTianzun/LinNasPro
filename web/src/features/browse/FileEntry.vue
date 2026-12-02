@@ -12,11 +12,13 @@ const props = withDefaults(
     vpath: string
     mode?: 'list' | 'grid'
     selected?: boolean
+    /** 当前正在右侧详情中展示,与批量选中状态分离。 */
+    active?: boolean
     clipboardActive?: boolean
     /** 是否被「不在媒体库展示」隐藏(显示闭眼徽标) */
     hidden?: boolean
   }>(),
-  { mode: 'list', selected: false, clipboardActive: false, hidden: false },
+  { mode: 'list', selected: false, active: false, clipboardActive: false, hidden: false },
 )
 
 const emit = defineEmits<{
@@ -61,7 +63,7 @@ function allowDrop(e: DragEvent) {
   <div
     v-if="mode === 'list'"
     class="fe"
-    :class="{ 'fe--selected': selected, 'fe--cut': clipboardActive }"
+    :class="{ 'fe--selected': selected, 'fe--active': active, 'fe--cut': clipboardActive }"
     draggable="true"
     @dragstart="onDragStart"
     @dragover="allowDrop"
@@ -82,7 +84,7 @@ function allowDrop(e: DragEvent) {
     <span class="fe__meta">{{ sizeText }}</span>
     <span class="fe__meta fe__time">{{ timeText }}</span>
     <button class="fe__more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
-      <LnIcon name="list" :size="16" />
+      <LnIcon name="more" :size="16" />
     </button>
   </div>
 
@@ -90,7 +92,7 @@ function allowDrop(e: DragEvent) {
   <div
     v-else
     class="feg"
-    :class="[cardKindClass, { 'feg--selected': selected, 'feg--cut': clipboardActive }]"
+    :class="[cardKindClass, { 'feg--selected': selected, 'feg--active': active, 'feg--cut': clipboardActive }]"
     draggable="true"
     @dragstart="onDragStart"
     @dragover="allowDrop"
@@ -104,7 +106,7 @@ function allowDrop(e: DragEvent) {
         <LnIcon :name="selected ? 'check-square' : 'square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
       </button>
       <button class="feg__more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
-        <LnIcon name="list" :size="15" />
+        <LnIcon name="more" :size="15" />
       </button>
       <span v-if="hidden" class="feg__hide" title="不在媒体库展示"><LnIcon name="eye-off" :size="12" /></span>
     </div>
@@ -143,6 +145,7 @@ function allowDrop(e: DragEvent) {
 .fe:hover::before { opacity: 0.7; }
 .fe--selected { background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
 .fe--selected::before { opacity: 1; }
+.fe--active { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--l-primary) 45%, transparent); }
 .fe--cut { opacity: 0.55; }
 
 .fe__check { color: var(--l-text-dim); display: inline-flex; }
@@ -225,6 +228,7 @@ function allowDrop(e: DragEvent) {
   box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--l-ink) 40%, transparent);
 }
 .feg--selected { border-color: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
+.feg--active { border-color: var(--l-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent); }
 .feg--cut { opacity: 0.55; }
 
 .feg__thumb {
@@ -245,24 +249,32 @@ function allowDrop(e: DragEvent) {
 }
 .feg__check {
   position: absolute;
-  top: 6px;
-  left: 6px;
-  color: var(--l-text);
-  display: inline-flex;
-  padding: 3px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--l-ink) 45%, transparent);
+  top: 7px;
+  left: 7px;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: var(--stroke) solid color-mix(in srgb, var(--l-outline) 72%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--l-surface) 88%, transparent);
+  color: var(--l-text-dim);
 }
 .feg__more {
   position: absolute;
   top: 6px;
   right: 6px;
-  color: var(--l-text);
-  display: inline-flex;
-  padding: 3px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--l-ink) 45%, transparent);
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--l-surface) 82%, transparent);
+  color: var(--l-text-dim);
 }
+.feg__more:hover { background: var(--l-surface); color: var(--l-text); }
 .feg__hide {
   position: absolute;
   bottom: 6px;
@@ -297,9 +309,12 @@ function allowDrop(e: DragEvent) {
 </style>
 
 <style scoped>
-/* 勾选框默认隐藏:hover 或已选中才浮现 */
-.feg__check, .fe__check { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+/* 勾选框保留弱可见性,更多按钮半显;hover/选中后增强。 */
+.feg__check, .fe__check { opacity: 0.5; transition: opacity var(--dur-fast) var(--ease); }
+.feg__more, .fe__more { opacity: 0.5; transition: opacity var(--dur-fast) var(--ease); }
 .feg:hover .feg__check, .feg--selected .feg__check,
-.fe:hover .fe__check, .fe--selected .fe__check { opacity: 1; }
-@media (hover: none) { .feg__check, .fe__check { opacity: 1; } }
+.fe:hover .fe__check, .fe--selected .fe__check,
+.feg:hover .feg__more, .feg--active .feg__more,
+.fe:hover .fe__more, .fe--active .fe__more { opacity: 1; }
+@media (hover: none) { .feg__check, .fe__check, .feg__more, .fe__more { opacity: 1; } }
 </style>

@@ -4,7 +4,7 @@
 
 方案与里程碑见 [PLAN.md](../PLAN.md)。
 
-> 当前服务端版本：**1.18.3**（`config.go` 中的 `Version`），内嵌 Web UI 为 Vue 3 **1.10.3**。服务端与 Android 客户端独立版本化。Windows 构建和发布步骤见根目录 [RELEASING.md](../RELEASING.md)。
+> 当前服务端版本：**1.18.8**（`config.go` 中的 `Version`），内嵌 Web UI 为 Vue 3 **2.0.0**。服务端与 Android 客户端独立版本化。Windows 构建和发布步骤见根目录 [RELEASING.md](../RELEASING.md)。
 
 ## 一键启动(推荐)
 

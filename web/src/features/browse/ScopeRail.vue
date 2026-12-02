@@ -143,15 +143,10 @@ function pick(key: string) {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-  padding: var(--sp-3) var(--sp-2);
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--card-shadow);
-  position: sticky;
-  top: 0;
+  padding: 0;
+  background: transparent;
 }
-.rail__sec { display: flex; flex-direction: column; gap: 2px; }
+.rail__sec { display: flex; flex-direction: column; gap: 1px; }
 .rail__title {
   margin: 0 0 4px;
   padding: 0 8px;
@@ -165,10 +160,10 @@ function pick(key: string) {
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: calc(var(--touch-target) - 8px);
+  min-height: calc(var(--touch-target) - 12px);
   padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--l-text);
   font-size: var(--fs-sm);
@@ -177,12 +172,15 @@ function pick(key: string) {
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .rail__item:hover { background: var(--l-surface-high); }
+.rail__item > :deep(.ln-ic) { color: var(--l-text-dim); }
 .rail__item--on {
   background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface));
   color: var(--l-primary);
   font-weight: 600;
 }
-.rail__item--sub { padding-left: 26px; }
+.rail__item--on > :deep(.ln-ic) { color: var(--l-primary); }
+.rail__item--lib { padding-left: 16px; }
+.rail__item--sub { padding-left: 8px; }
 .rail__nm {
   flex: 1;
   min-width: 0;
@@ -196,18 +194,15 @@ function pick(key: string) {
   color: var(--l-text-dim);
 }
 .rail__count {
+  flex: none;
   margin-left: auto;
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--l-text-dim) 14%, transparent);
   color: var(--l-text-dim);
   font-size: 10.5px;
-  line-height: 16px;
-  text-align: center;
+  line-height: 1;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.rail__item--on .rail__count { background: color-mix(in srgb, var(--l-primary) 18%, transparent); color: var(--l-primary); }
+.rail__item--on .rail__count { color: var(--l-primary); }
 .rail__meta {
   flex: none;
   font-size: 10.5px;
@@ -233,7 +228,7 @@ function pick(key: string) {
 .rail__divider {
   height: var(--stroke);
   background: var(--l-outline);
-  margin: 2px 6px;
+  margin: 0 6px;
 }
 .rail__hint {
   margin: 4px 8px;

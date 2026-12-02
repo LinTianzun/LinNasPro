@@ -32,22 +32,22 @@ function usedMB(l: LibInfo): number {
       class="libcard"
       :class="{ 'libcard--on': activeId === l.id, 'libcard--off': l.offline }"
       type="button"
+      :title="`${l.name} · ${l.path} · 双击进入`"
       @click="emit('select', l)"
       @dblclick="emit('open', l)"
     >
-      <div class="libcard__top">
-        <span class="libcard__ico"><LnIcon name="drive" :size="18" /></span>
-        <span class="libcard__name" :title="l.path">{{ l.name }}</span>
-        <span class="libcard__badge">{{ l.offline ? '离线' : l.readOnly ? '只读' : '可用' }}</span>
+      <div class="libcard__preview">
+        <LnIcon name="drive" :size="38" />
+        <span v-if="l.offline || l.readOnly" class="libcard__badge">{{ l.offline ? '离线' : '只读' }}</span>
       </div>
-      <div class="libcard__bar"><i :style="{ width: pct(l) + '%' }" /></div>
-      <div class="libcard__meta">
-        <span>{{ tb(usedMB(l)) }} / {{ tb(l.totalMB) }}</span>
-        <span>{{ pct(l) }}%</span>
-      </div>
-      <div class="libcard__foot">
-        <span>{{ (l.files || 0).toLocaleString() }} 个文件</span>
-        <span class="libcard__go">双击进入 <LnIcon name="next" :size="13" /></span>
+      <div class="libcard__body">
+        <span class="libcard__name" :title="l.name">{{ l.name }}</span>
+        <span class="libcard__meta">{{ tb(usedMB(l)) }} / {{ tb(l.totalMB) }}</span>
+        <div class="libcard__bar" aria-hidden="true"><i :style="{ width: pct(l) + '%' }" /></div>
+        <div class="libcard__foot">
+          <span>{{ (l.files || 0).toLocaleString() }} 个文件</span>
+          <span>{{ pct(l) }}%</span>
+        </div>
       </div>
     </button>
     <p v-if="!libs.length" class="libgrid__empty">还没有启用存储库，可在「系统设置 → 存储与索引」或「存储空间」里添加。</p>
@@ -57,93 +57,90 @@ function usedMB(l: LibInfo): number {
 <style scoped>
 .libgrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: var(--sp-3);
 }
 .libcard {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: var(--sp-4);
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
   border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--l-surface);
-  box-shadow: var(--card-shadow);
+  color: var(--l-text);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 .libcard:hover {
-  transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
-  box-shadow: 0 8px 24px rgb(15 23 42 / 8%);
+  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--l-ink) 28%, transparent);
 }
 .libcard--on {
   border-color: var(--l-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 24%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent);
 }
-.libcard--off { opacity: 0.72; }
-.libcard__top { display: flex; align-items: center; gap: 8px; }
-.libcard__ico {
-  display: inline-grid;
+.libcard--off { opacity: 0.68; }
+.libcard__preview {
+  position: relative;
+  display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
+  aspect-ratio: 16 / 10;
+  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
   color: var(--l-primary);
 }
-.libcard__name {
-  flex: 1;
+.libcard__badge {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  padding: 2px 6px;
+  border: var(--stroke) solid color-mix(in srgb, var(--l-outline) 70%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--l-surface) 88%, transparent);
+  color: var(--l-text-dim);
+  font-size: 10px;
+  line-height: 1.4;
+}
+.libcard__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   min-width: 0;
-  font-size: var(--fs-md);
-  font-weight: 600;
-  color: var(--l-text);
+  padding: 9px 11px 10px;
+}
+.libcard__name,
+.libcard__meta {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.libcard__badge {
-  flex: none;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--l-surface-high);
+.libcard__name { font-size: var(--fs-sm); font-weight: 500; }
+.libcard__meta,
+.libcard__foot {
   color: var(--l-text-dim);
-  font-size: 11px;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
 }
 .libcard__bar {
-  height: 6px;
-  border-radius: 99px;
-  background: var(--l-surface-high);
+  height: 3px;
+  margin-top: 5px;
   overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
 }
 .libcard__bar > i {
   display: block;
   height: 100%;
-  border-radius: 99px;
+  border-radius: inherit;
   background: var(--l-primary);
 }
-.libcard__meta {
-  display: flex;
-  justify-content: space-between;
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-  font-variant-numeric: tabular-nums;
-}
-.libcard__foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
-.libcard__go { display: inline-flex; align-items: center; gap: 2px; color: var(--l-primary); }
+.libcard__foot { display: flex; justify-content: space-between; gap: var(--sp-2); }
 .libgrid__empty {
+  grid-column: 1 / -1;
   margin: 0;
-  padding: var(--sp-5);
-  border: var(--stroke) dashed var(--l-outline);
-  border-radius: var(--radius-lg);
+  padding: var(--sp-8) var(--sp-5);
   color: var(--l-text-dim);
   font-size: var(--fs-sm);
   text-align: center;

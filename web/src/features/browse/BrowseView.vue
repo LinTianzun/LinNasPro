@@ -231,6 +231,7 @@ async function loadRailLibs() {
 }
 
 function clearLib() {
+  store.clearSelection()
   store.$patch({ libId: '', libName: '', path: '', entries: [] })
   detailEntry.value = null
   detailLib.value = null
@@ -241,16 +242,19 @@ function onRailSelect(key: string) {
     typeKind.value = ''
     typeRow.value = null
     clearLib()
+    void router.replace({ query: {} })
     return
   }
   if (key.startsWith('lib:')) {
     const lib = railLibs.value.find((x) => x.id === key.slice(4))
     if (lib) {
+      store.clearSelection()
       typeKind.value = ''
       typeRow.value = null
       detailLib.value = null
       detailEntry.value = null
       void store.open(lib.id, lib.name)
+      void router.replace({ query: { scope: `lib:${lib.id}`, lib: lib.id } })
     }
     return
   }
@@ -390,6 +394,7 @@ async function loadType(kind: string, append = false) {
 }
 
 function openTypeScope(kind: string) {
+  store.clearSelection()
   typeKind.value = kind
   typeRow.value = null
   detailLib.value = null
@@ -472,6 +477,12 @@ const hasMoreEntries = computed(() => store.viewEntries.length > renderLimit.val
 const totalBytes = computed(() =>
   store.viewEntries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0),
 )
+const contentStats = computed(() => {
+  if (aggScope.value) return `${aggRows.value.length} 项`
+  if (typeKind.value) return `${typeItems.value.length} / ${typeTotal.value} 项`
+  if (!store.libId) return `${railLibs.value.length} 个存储库`
+  return `${store.viewEntries.length} 项 · ${fmtSize(totalBytes.value)}`
+})
 
 function loadMoreEntries() {
   if (!hasMoreEntries.value) return
@@ -561,9 +572,7 @@ useHotkeys(
     'alt+ArrowLeft': () => void store.goUp(),
     space: () => previewCursor(),
     u: () => void store.goUp(),
-    n: () => {
-      if (!store.readonly) mkdirOpen.value = true
-    },
+    n: () => openMkdir(),
     r: () => renameCursor(),
     v: () => store.setPrefs({ mode: store.mode === 'list' ? 'grid' : 'list' }),
     'ctrl+a': () => store.toggleSelectAll(),
@@ -576,6 +585,12 @@ const mkdirOpen = ref(false)
 const mkdirName = ref('')
 const creating = ref(false)
 const uploading = computed(() => up.hasActivity)
+/** 页头写操作:库内使用当前目录,全部文件/类型视图先选择可写目标。 */
+const canPageWrite = computed(() => {
+  if (aggScope.value || auth.isViewer) return false
+  if (store.libId && !typeKind.value) return !store.readonly
+  return railLibs.value.some((l) => !l.readOnly && !l.offline)
+})
 /** 页头标题:固定「我的文件」(范围在左侧栏与副标题体现) */
 const headTitle = computed(() => '我的文件')
 /** 页头概要:全部文件 · 存储库根目录汇总 · N 项 · 共 X */
@@ -594,16 +609,28 @@ const headSub = computed(() => {
   const where = store.path && store.path !== '/' ? store.path : '/'
   return `${store.libName || '存储库'} · ${where} · ${store.entries.length} 项 · 已用 ${fmtSize(used)}`
 })
+function libCapacity(lib: RailLib): string {
+  const total = Math.max(0, lib.totalMB || 0)
+  const used = Math.max(0, total - (lib.freeMB || 0))
+  return `${fmtSize(used * 1024 * 1024)} / ${fmtSize(total * 1024 * 1024)}`
+}
 function openMkdir() {
-  if (creating.value) return
-  mkdirOpen.value = true
+  if (creating.value || !canPageWrite.value) return
+  pendingTarget.value = ''
+  if (store.libId && !typeKind.value) mkdirOpen.value = true
+  else pickMode.value = 'mkdir'
 }
 const renameOpen = ref(false)
 const renameValue = ref('')
 const renameVPath = ref('')
 const deleteOpen = ref(false)
 const deleteList = ref<string[]>([])
-const pickMode = ref<'move' | 'copy' | null>(null)
+const pickMode = ref<'move' | 'copy' | 'mkdir' | 'upload' | null>(null)
+/** 全部文件/类型视图新建或上传时暂存所选目标目录。 */
+const pendingTarget = ref('')
+watch(mkdirOpen, (open) => {
+  if (!open) pendingTarget.value = ''
+})
 const infoVPath = ref('')
 const infoOpen = ref(false)
 const infoData = ref<filesApi.InfoResult | null>(null)
@@ -833,13 +860,15 @@ async function openInfo(vp: string) {
 async function doMkdir() {
   const name = mkdirName.value.trim()
   if (!name || creating.value) return
+  const target = pendingTarget.value
   creating.value = true
   try {
-    await filesApi.mkdir(store.joinPath(name))
+    await filesApi.mkdir(target ? `${target.replace(/\/+$/, '')}/${name}` : store.joinPath(name))
     mkdirOpen.value = false
     mkdirName.value = ''
+    pendingTarget.value = ''
     toast('已创建文件夹', 'ok')
-    await store.refresh()
+    await Promise.all([store.refresh(), loadRailLibs()])
   } catch (e) {
     toast(e instanceof Error ? e.message : '创建失败', 'err')
   } finally {
@@ -880,9 +909,16 @@ async function doDelete() {
 
 async function onPickConfirm(dest: string) {
   const mode = pickMode.value
-  const vpaths = store.selectedVPaths
   pickMode.value = null
-  if (!mode || vpaths.length === 0) return
+  if (!mode || !dest) return
+  if (mode === 'mkdir' || mode === 'upload') {
+    pendingTarget.value = dest
+    if (mode === 'mkdir') mkdirOpen.value = true
+    else fileInput.value?.click()
+    return
+  }
+  const vpaths = store.selectedVPaths
+  if (vpaths.length === 0) return
   try {
     const r = mode === 'move' ? await filesApi.move(vpaths, dest) : await filesApi.copy(vpaths, dest)
     if (r.errors.length === 0) toast(`${mode === 'move' ? '移动' : '复制'}完成:${r.count} 项`, 'ok')
@@ -892,6 +928,12 @@ async function onPickConfirm(dest: string) {
   } catch (e) {
     toast(e instanceof Error ? e.message : '操作失败', 'err')
   }
+}
+
+function onPickOpen(open: boolean) {
+  if (open) return
+  if (pickMode.value === 'mkdir' || pickMode.value === 'upload') pendingTarget.value = ''
+  pickMode.value = null
 }
 
 // ---------- 打开条目 ----------
@@ -1026,11 +1068,16 @@ onBeforeUnmount(() => up.setDrop(false))
 // ---------- 上传按钮 ----------
 const fileInput = ref<HTMLInputElement | null>(null)
 function pickFiles() {
-  fileInput.value?.click()
+  if (!canPageWrite.value) return
+  pendingTarget.value = ''
+  if (store.libId && !typeKind.value) fileInput.value?.click()
+  else pickMode.value = 'upload'
 }
 function onFilesChosen(ev: Event) {
   const input = ev.target as HTMLInputElement
-  if (input.files && input.files.length > 0) up.addFiles(input.files, store.path)
+  const target = pendingTarget.value || store.path
+  if (input.files && input.files.length > 0 && target) up.addFiles(input.files, target)
+  pendingTarget.value = ''
   input.value = ''
 }
 
@@ -1056,14 +1103,26 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         <h1 class="browse__h1">{{ headTitle }}</h1>
         <p class="browse__sub">{{ headSub }}</p>
       </div>
-      <div class="browse__acts">
-        <template v-if="store.libId && !store.readonly">
-          <LnBtn variant="tonal" size="sm" icon="folder-plus" :disabled="creating" @click="openMkdir">新建文件夹</LnBtn>
-          <LnBtn variant="primary" size="sm" icon="upload" :disabled="uploading" @click="pickFiles">{{ uploading ? '上传中…' : '上传' }}</LnBtn>
-        </template>
-        <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
+      <div v-if="canPageWrite" class="browse__acts">
+        <LnBtn variant="tonal" size="sm" icon="folder-plus" :disabled="creating" @click="openMkdir">新建文件夹</LnBtn>
+        <LnBtn variant="primary" size="sm" icon="upload" :disabled="uploading" @click="pickFiles">{{ uploading ? '上传中…' : '上传' }}</LnBtn>
       </div>
+      <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
     </header>
+
+    <div v-if="!aggScope" class="browse__strip">
+      <span class="browse__strip-t">存储库</span>
+      <template v-if="railLibs.length">
+        <span v-for="lib in railLibs" :key="lib.id" class="browse__strip-i">
+          <b>{{ lib.name }}</b>
+          <span>{{ libCapacity(lib) }}</span>
+          <small v-if="lib.offline">离线</small>
+          <small v-else-if="lib.readOnly">只读</small>
+        </span>
+        <span class="browse__strip-note">我的文件 = 下列存储库路径的汇总</span>
+      </template>
+      <span v-else>尚未启用存储库</span>
+    </div>
 
     <div class="browse__wrap">
       <ScopeRail class="browse__rail" :active="scopeActive" :counts="counts" @select="onRailSelect" />
@@ -1072,21 +1131,18 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     <div v-if="!aggScope" class="browse__head">
       <div class="browse__head-l1">
       <Breadcrumb
-        v-if="store.libId"
+        v-if="store.libId && !typeKind"
         :path="store.path"
         :lib-name="store.libName"
         @navigate="(vp) => store.jump(vp)"
         @drop-on="(e, vp) => onDropTo(vp, e)"
       />
 
-      <div v-if="!store.libId" class="browse__scope">
+      <div v-if="!store.libId || typeKind" class="browse__scope">
         <LnIcon :name="typeKind ? 'filter' : 'folder'" :size="15" />
         <span>{{ typeKind ? typeLabel(typeKind) + ' · 全部存储库' : '全部文件' }}</span>
       </div>
-      </div>
-
-      <div class="browse__head-l2">
-      <div v-if="store.libId" class="browse__tools">
+      <div v-if="store.libId && !typeKind" class="browse__tools">
         <div class="browse__filters">
           <LnChip
             v-for="f in FILTERS"
@@ -1134,7 +1190,6 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         </div>
       </div>
       <div v-else class="browse__tools browse__tools--idle">
-        <span class="browse__tools-hint">选择存储库后可筛选与排序</span>
         <div class="browse__viewtoggle browse__viewtoggle--idle">
           <button class="browse__vt" :class="{ 'browse__vt--on': store.mode === 'list' }" type="button" title="列表" @click="store.setPrefs({ mode: 'list' })"><LnIcon name="list" :size="16" /></button>
           <button class="browse__vt" :class="{ 'browse__vt--on': store.mode === 'grid' }" type="button" title="网格" @click="store.setPrefs({ mode: 'grid' })"><LnIcon name="grid" :size="16" /></button>
@@ -1242,6 +1297,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             :vpath="store.joinPath(e.name)"
             mode="list"
             :selected="store.selected.has(store.joinPath(e.name))"
+            :active="detailEntry?.name === e.name"
             :clipboard-active="false"
             :hidden="isHidden(store.joinPath(e.name))"
             @open="(ev) => entryClick(e, ev)"
@@ -1249,7 +1305,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             @menu="(ev) => onRowMenu(e, ev)"
             @drag-start="onDragStart(e, $event)"
             @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
-            :class="{ 'is-cursor': i === cursor }"
+            :class="{ 'is-cursor': i === cursor && detailEntry?.name !== e.name }"
           />
         </div>
 
@@ -1262,13 +1318,14 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             :vpath="store.joinPath(e.name)"
             mode="grid"
             :selected="store.selected.has(store.joinPath(e.name))"
+            :active="detailEntry?.name === e.name"
             :hidden="isHidden(store.joinPath(e.name))"
             @open="(ev) => entryClick(e, ev)"
             @toggle-select="store.toggleSelect(store.joinPath(e.name))"
             @menu="(ev) => onRowMenu(e, ev)"
             @drag-start="onDragStart(e, $event)"
             @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
-            :class="{ 'is-cursor': i === cursor }"
+            :class="{ 'is-cursor': i === cursor && detailEntry?.name !== e.name }"
           />
         </div>
 
@@ -1279,36 +1336,29 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
           </LnBtn>
         </div>
 
-        <!-- 目录统计 -->
-        <p class="browse__stats">
-          {{ store.viewEntries.length }} 项 ·
-          {{ fmtSize(totalBytes) }}
-        </p>
       </template>
     </template>
+        <p class="browse__stats">{{ contentStats }}</p>
       </div>
 
       <aside v-if="!detailEntry && !detailLib && typeRow" class="bwdetail" aria-label="文件详情">
-        <div class="bwdetail__head">
-          <LnIcon :name="fileIcon(typeRow.name, false)" :size="18" />
-          <span class="bwdetail__name" :title="typeRow.name">{{ typeRow.name }}</span>
+        <div class="bwdetail__hd">
+          <span class="bwdetail__hd-t">详情</span>
           <button class="bwdetail__x" type="button" title="关闭" @click="typeRow = null">
             <LnIcon name="x" :size="14" />
           </button>
         </div>
+        <div class="bwdetail__prev"><LnIcon :name="fileIcon(typeRow.name, false)" :size="34" /></div>
+        <div class="bwdetail__name2" :title="typeRow.name">{{ typeRow.name }}</div>
         <dl class="bwdetail__rows">
           <div><dt>存储库</dt><dd>{{ typeRow.libName }}</dd></div>
           <div><dt>目录</dt><dd class="bwdetail__path" :title="typeRow.dir">{{ typeRow.dir }}</dd></div>
           <div><dt>大小</dt><dd>{{ fmtSize(typeRow.size) }}</dd></div>
           <div><dt>修改</dt><dd>{{ fmtTime(typeRow.modTime) }}</dd></div>
         </dl>
-        <div class="bwdetail__ops">
-          <button class="bwdetail__op" type="button" @click="activateTypeRow(typeRow)">
-            <LnIcon name="play" :size="15" />打开
-          </button>
-          <button class="bwdetail__op" type="button" title="跳到该文件所在的存储库目录" @click="revealTypeRow(typeRow)">
-            <LnIcon name="folder" :size="15" />定位
-          </button>
+        <div class="bwdetail__grid">
+          <button class="bwdetail__op bwdetail__op--primary" type="button" @click="activateTypeRow(typeRow)">打开</button>
+          <button class="bwdetail__op" type="button" title="跳到该文件所在的存储库目录" @click="revealTypeRow(typeRow)">定位</button>
         </div>
       </aside>
 
@@ -1365,8 +1415,8 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
           <div v-if="aggRow.path"><dt>路径</dt><dd class="bwdetail__path" :title="aggRow.path">{{ aggRow.path }}</dd></div>
           <div v-if="aggRow.time"><dt>时间</dt><dd>{{ fmtTime(aggRow.time) }}</dd></div>
         </dl>
-        <div class="bwdetail__ops">
-          <button class="bwdetail__op bwdetail__op--primary" type="button" @click="openAggRow(aggRow)">打开</button>
+        <div class="bwdetail__grid">
+          <button class="bwdetail__op bwdetail__op--primary bwdetail__op--wide" type="button" @click="openAggRow(aggRow)">打开</button>
         </div>
       </aside>
 
@@ -1384,25 +1434,24 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       </aside>
 
       <aside v-if="!detailEntry && detailLib" class="bwdetail" aria-label="存储库详情">
-        <div class="bwdetail__head">
-          <LnIcon name="drive" :size="18" />
-          <span class="bwdetail__name" :title="detailLib.name">{{ detailLib.name }}</span>
+        <div class="bwdetail__hd">
+          <span class="bwdetail__hd-t">详情</span>
           <button class="bwdetail__x" type="button" title="关闭" @click="detailLib = null">
-            <LnIcon name="x" :size="15" />
+            <LnIcon name="x" :size="14" />
           </button>
         </div>
+        <div class="bwdetail__prev bwdetail__prev--dir"><LnIcon name="drive" :size="40" /></div>
+        <div class="bwdetail__name2" :title="detailLib.name">{{ detailLib.name }}</div>
         <dl class="bwdetail__rows">
           <div><dt>路径</dt><dd :title="detailLib.path">{{ detailLib.path }}</dd></div>
-          <div><dt>容量</dt><dd>{{ ((detailLib.totalMB || 0) / 1024).toFixed(2) }} GB</dd></div>
-          <div><dt>已用</dt><dd>{{ (((detailLib.totalMB || 0) - (detailLib.freeMB || 0)) / 1024).toFixed(2) }} GB</dd></div>
-          <div><dt>可用</dt><dd>{{ ((detailLib.freeMB || 0) / 1024).toFixed(2) }} GB</dd></div>
+          <div><dt>容量</dt><dd>{{ fmtSize((detailLib.totalMB || 0) * 1024 * 1024) }}</dd></div>
+          <div><dt>已用</dt><dd>{{ fmtSize(Math.max(0, (detailLib.totalMB || 0) - (detailLib.freeMB || 0)) * 1024 * 1024) }}</dd></div>
+          <div><dt>可用</dt><dd>{{ fmtSize((detailLib.freeMB || 0) * 1024 * 1024) }}</dd></div>
           <div><dt>文件</dt><dd>{{ (detailLib.files || 0).toLocaleString() }} 个</dd></div>
           <div><dt>属性</dt><dd>{{ detailLib.offline ? '离线' : detailLib.readOnly ? '只读' : '可读写' }}</dd></div>
         </dl>
-        <div class="bwdetail__ops bwdetail__ops--one">
-          <button class="bwdetail__op" type="button" @click="enterLib(detailLib)">
-            <LnIcon name="next" :size="15" />进入此库
-          </button>
+        <div class="bwdetail__grid">
+          <button class="bwdetail__op bwdetail__op--primary bwdetail__op--wide" type="button" @click="enterLib(detailLib)">进入此库</button>
         </div>
       </aside>
     </div>
@@ -1430,7 +1479,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     </div>
 
     <SelectionBar
-      v-if="store.hasSelection"
+      v-if="store.hasSelection && store.libId && !typeKind && !aggScope"
       :count="store.selected.size"
       :total="store.viewEntries.length"
       :can-write="!store.readonly"
@@ -1486,7 +1535,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     </LnModal>
 
     <!-- 目标目录选择(移动/复制) -->
-    <FolderPickModal :open="pickMode !== null" @update:open="(v) => (pickMode = v ? pickMode : null)" @confirm="onPickConfirm" />
+    <FolderPickModal :open="pickMode !== null" @update:open="onPickOpen" @confirm="onPickConfirm" />
 
     <!-- 加入合集 -->
     <CollectionPickModal v-model:open="collectOpen" :vpaths="collectVPaths" />
@@ -1535,115 +1584,113 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 </template>
 
 <style scoped>
-/* 右侧详情面板:单击条目本体时出现,勾选框/双击语义不受影响 */
-.browse__body { display: flex; gap: var(--sp-4); align-items: flex-start; min-height: 0; }
-.browse__main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.browse__body--split .browse__main { flex: 1 1 auto; }
+/* 右侧详情:所有范围共用标题、预览、元信息与操作骨架。 */
 .bwdetail {
-  width: 260px;
-  flex: 0 0 260px;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
-  padding: var(--sp-3);
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
   background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-lg);
-  position: sticky;
-  top: calc(var(--header-h) + var(--sp-3));
 }
-.bwdetail__head { display: flex; align-items: center; gap: var(--sp-2); color: var(--l-primary); }
-.bwdetail__name {
-  flex: 1; min-width: 0; color: var(--l-text); font-size: var(--fs-sm); font-weight: 600;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.bwdetail__hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 42px;
+  padding: 0 var(--sp-3);
 }
-.bwdetail__x { border: 0; background: transparent; color: var(--l-text-dim); cursor: pointer; padding: 2px; border-radius: var(--radius-sm); }
+.bwdetail__hd-t { font-size: var(--fs-caption); font-weight: 600; letter-spacing: .04em; color: var(--l-text-dim); }
+.bwdetail__x { border: 0; background: transparent; color: var(--l-text-dim); cursor: pointer; padding: 3px; border-radius: var(--radius-sm); }
 .bwdetail__x:hover { background: var(--l-surface-high); color: var(--l-text); }
-.bwdetail__rows { margin: 0; display: flex; flex-direction: column; gap: 6px; }
-.bwdetail__rows > div { display: flex; gap: var(--sp-2); font-size: var(--fs-caption); }
-.bwdetail__rows dt { color: var(--l-text-dim); width: 40px; flex: 0 0 40px; }
-.bwdetail__rows dd { margin: 0; color: var(--l-text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bwdetail__ops { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.bwdetail__prev {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  margin: var(--sp-3) var(--sp-4);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--l-primary) 3%, var(--l-surface));
+  color: var(--l-text-dim);
+}
+.bwdetail__prev--dir { color: var(--l-primary); }
+.bwdetail__name2 {
+  display: block;
+  min-height: 24px;
+  padding: 0 var(--sp-4) var(--sp-2);
+  overflow: hidden;
+  color: var(--l-text);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bwdetail__rows { margin: 0; padding: 0 var(--sp-4); display: flex; flex-direction: column; }
+.bwdetail__rows > div { display: flex; justify-content: space-between; gap: var(--sp-2); padding: 7px 0; border-bottom: var(--stroke) dashed var(--l-outline); font-size: var(--fs-caption); }
+.bwdetail__rows > div:last-child { border-bottom: 0; }
+.bwdetail__rows dt { color: var(--l-text-dim); flex: none; }
+.bwdetail__rows dd { margin: 0; color: var(--l-text); flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.bwdetail__chips { display: flex; flex-wrap: wrap; gap: 6px; padding: var(--sp-2) var(--sp-4) 0; }
+.bwdetail__chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
+  background: transparent; color: var(--l-text-dim); font-size: var(--fs-caption); cursor: pointer;
+}
+.bwdetail__chip:hover { color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline)); }
+.bwdetail__grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
 .bwdetail__op {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  min-height: calc(var(--touch-target) - 10px); padding: 0 6px;
-  font-size: var(--fs-caption); color: var(--l-text);
-  background: var(--l-surface-high); border: var(--stroke) solid transparent;
-  border-radius: var(--radius-md); cursor: pointer;
+  min-height: 30px; padding: 0 6px;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm);
+  background: var(--l-surface); color: var(--l-text);
+  font-size: var(--fs-caption); white-space: nowrap; cursor: pointer;
 }
-.bwdetail__op:hover { border-color: var(--l-primary); color: var(--l-primary); }
-.bwdetail__op--danger { color: var(--l-danger); }
-@media (max-width: 900px) { .bwdetail { display: none; } .browse__body--split .browse__main { flex: 1; } }
+.bwdetail__op:hover { border-color: var(--l-primary); color: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface)); }
+.bwdetail__op--primary { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); font-weight: 600; }
+.bwdetail__op--primary:hover { background: var(--l-primary); color: var(--l-on-primary); filter: brightness(.96); }
+.bwdetail__op--danger { color: var(--l-danger); border-color: color-mix(in srgb, var(--l-danger) 34%, var(--l-outline)); }
+.bwdetail__op--wide { grid-column: 1 / -1; }
 
-/* 键盘光标:与多选高亮区分,用描边表示当前焦点行 */
+/* 键盘光标与详情选中分离,避免单击详情被误认为批量选中。 */
 .is-cursor {
   outline: 2px solid var(--l-primary);
   outline-offset: -2px;
   border-radius: var(--radius-md);
 }
-.browse {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  align-items: start;
-  gap: var(--sp-4);
-  min-height: 60vh;
-}
-.browse__rail {
-  grid-column: 1;
-  grid-row: 1 / span 30;
-  min-width: 0;
-}
-.browse > :not(.browse__rail) {
-  grid-column: 2;
-  min-width: 0;
-}
-@media (max-width: 1080px) {
-  .browse { grid-template-columns: minmax(0, 1fr); }
-  .browse__rail { display: none; }
-}
-.bwdetail__ops--one { grid-template-columns: 1fr; }
 .browse__head {
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: var(--sp-2);
+  flex-direction: column;
+  gap: 0;
   min-width: 0;
+  padding: 0;
   overflow: hidden;
+  border-bottom: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface);
 }
-.browse__head :deep(.crumbs) {
-  flex: 1 1 auto;
-  min-width: 0;
-  flex-wrap: nowrap;
-  overflow: hidden;
-  white-space: nowrap;
-}
+.browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 42px; padding: 6px var(--sp-3); }
+.browse__head :deep(.crumbs) { flex: 1 1 auto; min-width: 120px; flex-wrap: nowrap; overflow: hidden; font-size: var(--fs-sm); white-space: nowrap; }
 .browse__tools {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
+  min-width: 0;
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: thin;
 }
-.browse__filters { display: flex; gap: 6px; flex-wrap: nowrap; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
-.browse__tools { flex-wrap: nowrap; }
-.browse__ops { flex: 0 0 auto; flex-wrap: nowrap; gap: 6px; }
+.browse__tools--idle { justify-content: space-between; }
+.browse__filters { display: flex; flex: 1 1 auto; gap: 4px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 .browse__filters > *, .browse__filters :deep(.ln-chip) { flex: 0 0 auto; white-space: nowrap; }
-.browse__filters :deep(.ln-chip__tx) { white-space: nowrap; }
-.browse__head { padding: 6px var(--sp-3); }
-.browse__head :deep(.crumbs) { flex: 1 1 auto; min-width: 120px; flex-wrap: nowrap; overflow: hidden; }
-.browse__head :deep(.ln-chip) { --chip-h: 26px; }
-.browse__ops { flex: none; gap: 6px; flex-wrap: nowrap; }
-.browse__sort { width: 78px; }
+.browse__filters :deep(.ln-chip) { --chip-h: 24px; padding: 0 9px; font-size: var(--fs-caption); }
+.browse__filters :deep(.ln-chip__tx) { font-size: var(--fs-caption); white-space: nowrap; }
+.browse__ops { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; flex-wrap: nowrap; }
+.browse__sort { width: 72px; }
 .browse__selectall span { font-size: var(--fs-caption); }
-.browse__ops {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-}
-.browse__sort { width: 92px; }
 .browse__dir {
   width: 32px;
   height: 32px;
@@ -1669,20 +1716,21 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .browse__ops-right { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
 .browse__viewtoggle {
   display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
   background: var(--l-surface-high);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  overflow: hidden;
 }
 .browse__vt {
-  width: 36px;
-  height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 28px;
+  height: 26px;
+  border-radius: 6px;
   color: var(--l-text-dim);
 }
-.browse__vt--on { background: var(--l-primary); color: var(--l-on-primary); }
+.browse__vt--on { background: var(--l-surface); color: var(--l-primary); box-shadow: 0 1px 2px color-mix(in srgb, var(--l-ink) 10%, transparent); }
 
 .browse__list {
   display: flex;
@@ -1691,14 +1739,9 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 }
 .browse__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: var(--sp-3);
 }
-.browse__stats { margin-top: auto; padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--l-outline);
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
-
 .browse__more {
   display: flex;
   justify-content: center;
@@ -1741,17 +1784,6 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   align-self: center;
   margin: var(--sp-8) 0;
 }
-.browse__more {
-  width: 30px;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-  color: var(--l-text-dim);
-}
-.browse__more:hover { color: var(--l-text); background: var(--l-outline); }
-
 .browse__delhead {
   display: flex;
   align-items: center;
@@ -1889,120 +1921,92 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   font-size: var(--fs-caption); color: var(--l-text-dim);
 }
 .browse__strip-t { font-weight: 600; color: var(--l-text); }
+.browse__strip-i { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.browse__strip-i + .browse__strip-i::before { content: '·'; margin-right: var(--sp-2); color: var(--l-text-dim); }
 .browse__strip-i b { color: var(--l-text); font-weight: 600; }
-.browse__strip-note { margin-left: auto; }
+.browse__strip-i small { font-size: 10px; }
+.browse__strip-note { margin-left: auto; font-size: var(--fs-xs); opacity: .8; }
 .browse__wrap {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-columns: 190px minmax(0, 1fr) 280px;
   grid-template-rows: auto minmax(0, 1fr);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-lg);
-  background: var(--l-surface);
-  box-shadow: var(--card-shadow);
-  overflow: hidden;
   height: min(calc(100vh - 268px), 720px);
   min-height: 460px;
+  overflow: hidden;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: 14px;
+  background: var(--l-surface);
+  box-shadow: var(--card-shadow);
 }
 .browse__rail {
-  grid-column: 1; grid-row: 1 / -1;
-  min-width: 0; min-height: 0; overflow: auto;
+  grid-column: 1;
+  grid-row: 1 / -1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
   padding: var(--sp-2);
   border-right: var(--stroke) solid var(--l-outline);
   background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
 }
-.browse__rail :deep(.rail) { border: 0; box-shadow: none; background: transparent; padding: 0; border-radius: 0; }
-.browse__head {
-  grid-column: 2; grid-row: 1;
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: var(--stroke) solid var(--l-outline);
-  background: var(--l-surface);
-}
-.browse__body {
-  grid-column: 2; grid-row: 2;
-  display: grid; grid-template-columns: minmax(0, 1fr);
-  align-items: stretch;
-  gap: 0; min-height: 0; overflow: hidden;
-}
-.browse__body--split { grid-template-columns: minmax(0, 1fr) 280px; }
-.browse__main { min-width: 0; min-height: 0; overflow: auto; padding: var(--sp-3); display: flex; flex-direction: column; }
 .browse__foot {
-  margin-top: auto; padding-top: var(--sp-3);
+  margin-top: auto;
+  padding-top: var(--sp-3);
   border-top: var(--stroke) dashed var(--l-outline);
-  font-size: var(--fs-caption); color: var(--l-text-dim);
-}
-.bwdetail {
-  width: auto; flex: none; position: static; top: auto;
-  border: 0; border-left: var(--stroke) solid var(--l-outline); border-radius: 0;
-  overflow: auto; padding: var(--sp-3);
-}
-@media (max-width: 1180px) {
-  .browse__wrap { grid-template-columns: minmax(0, 1fr); }
-  .browse__rail { display: none; }
-  .browse__head, .browse__body { grid-column: 1; }
-  .browse__body--split { grid-template-columns: minmax(0, 1fr); }
-  .bwdetail { display: none; }
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
 }
 
-</style>
-
-<style scoped>
-/* 详情面板(m06656 参考图):预览框 / 名称 / 4 行 / 按钮组 */
-.bwdetail__hd { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--l-outline); }
-.bwdetail__hd-t { font-size: var(--fs-caption); font-weight: 600; letter-spacing: .04em; color: var(--l-text-dim); }
-.bwdetail__prev { margin: var(--sp-4); aspect-ratio: 16 / 11; border: 1px solid var(--l-outline); border-radius: var(--radius-md); display: grid; place-items: center; background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface-high)); color: var(--l-primary); }
-.bwdetail__prev--dir { color: var(--l-primary); }
-.bwdetail__name2 { padding: 0 var(--sp-4) var(--sp-2); font-size: var(--fs-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bwdetail__rows { padding: 0 var(--sp-4); }
-.bwdetail__ops { padding: var(--sp-3) var(--sp-4) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
-.bwdetail__grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
-.bwdetail__op--primary { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); font-weight: 600; }
-.bwdetail__op--danger { color: var(--l-danger); border-color: color-mix(in srgb, var(--l-danger) 40%, transparent); }
-</style>
-
-<style scoped>
-/* 工具条强制单行:筛选区可横向滚动,排序/视图/全选固定 */
-.browse__tools { flex-wrap: nowrap; }
-.browse__filters { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-.browse__filters > *, .browse__filters :deep(.ln-chip) { flex: 0 0 auto; white-space: nowrap; }
-.browse__ops { flex: 0 0 auto; flex-wrap: nowrap; gap: 6px; }
-.browse__sort { width: 78px; }
-</style>
-
-<style scoped>
-/* 收窄筛选项,让 8 个类型 + 排序/视图/全选 在 1440 宽下不必横向滚动 */
-.browse__filters :deep(.ln-chip) { padding: 0 9px; font-size: var(--fs-caption); --chip-h: 24px; }
-.browse__filters :deep(.ln-chip__tx) { font-size: var(--fs-caption); }
-.browse__ops { gap: 4px; }
-.browse__sort { width: 72px; }
-.browse__head :deep(.crumbs) { font-size: var(--fs-sm); }
-</style>
-
-<style scoped>
-/* 详情面板:名称行高修正 + 面板可滚动(内容多时删除按钮不被裁) */
-.bwdetail { overflow-y: auto; }
-.bwdetail__name2 { display: block; min-height: 24px; line-height: 24px; font-size: var(--fs-md); }
-.bwdetail__prev { aspect-ratio: 16 / 9; margin: var(--sp-3) var(--sp-4); }
 </style>
 
 <style scoped>
 /* ===== 五区直线布局(参照 v9 files-layout:左 | 中上 | 中间 | 中下 | 右) ===== */
-.browse__wrap { grid-template-columns: 190px minmax(0, 1fr) 280px; grid-template-rows: auto minmax(0, 1fr); }
 .browse__body { display: contents; }
-.browse__main { grid-column: 2; grid-row: 2; overflow: auto; padding: var(--sp-3); }
-.bwdetail, .bwdetail[class] { grid-column: 3; grid-row: 1 / -1; position: static; width: auto; flex: none;
-  border-left: var(--stroke) solid var(--l-outline); border-radius: 0; background: var(--l-surface);
-  overflow-y: auto; padding: 0; }
-.browse__stats { position: sticky; bottom: calc(var(--sp-3) * -1); margin: 0 calc(var(--sp-3) * -1);
-  padding: var(--sp-2) var(--sp-3); background: var(--l-surface); border-top: var(--stroke) solid var(--l-outline); }
+.browse__main {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-3);
+  overscroll-behavior: contain;
+}
+.bwdetail {
+  grid-column: 3;
+  grid-row: 1 / -1;
+  width: auto;
+  padding: 0;
+  border-left: var(--stroke) solid var(--l-outline);
+}
+.browse__stats {
+  position: sticky;
+  bottom: calc(var(--sp-3) * -1);
+  z-index: 2;
+  margin: auto calc(var(--sp-3) * -1) 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-top: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+}
 /* 详情空态(常驻右栏) */
-.bwdetail__idle { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 32px 14px; color: var(--l-text-dim); }
+.bwdetail__idle { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 40px 14px; color: var(--l-text-dim); }
 .bwdetail__idle-ic { width: 52px; height: 52px; border-radius: var(--radius-md); display: grid; place-items: center;
   background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface-high)); color: var(--l-primary); }
 .bwdetail__idle b { font-size: var(--fs-sm); color: var(--l-text); font-weight: 600; margin-top: 6px; }
 .bwdetail__idle small { font-size: var(--fs-xs); line-height: 1.7; }
 .bwdetail__idle-num { font-size: 26px; font-weight: 700; color: var(--l-primary); }
-@media (max-width: 1180px) { .browse__wrap { grid-template-columns: 170px minmax(0, 1fr); } .bwdetail { display: none; } }
-@media (max-width: 900px) { .browse__wrap { grid-template-columns: minmax(0, 1fr); } .browse__rail { display: none; } }
+@media (max-width: 1180px) {
+  .browse__wrap { grid-template-columns: 170px minmax(0, 1fr); }
+  .bwdetail { display: none; }
+}
+@media (max-width: 900px) {
+  .browse__wrap { grid-template-columns: minmax(0, 1fr); }
+  .browse__rail { display: none; }
+  .browse__head, .browse__main { grid-column: 1; }
+  .browse__strip-note { width: 100%; margin-left: 0; }
+}
 </style>
 
 <style scoped>
@@ -2014,33 +2018,14 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .agg__head b { font-weight: 600; }
 .agg__dot, .agg__sub { color: var(--l-text-dim); }
 .agg__count { margin-left: auto; font-size: var(--fs-caption); color: var(--l-text-dim); }
-.agg__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
-.aggcard { display: flex; flex-direction: column; text-align: left; gap: 6px; padding: 10px;
-  border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; cursor: pointer; }
-.aggcard:hover { background: var(--l-surface-high); border-color: var(--l-outline); }
-.aggcard.is-cur { background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface)); border-color: color-mix(in srgb, var(--l-primary) 40%, transparent); }
-.aggcard__thumb { aspect-ratio: 1.24; border-radius: var(--radius-md); display: grid; place-items: center;
-  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high)); color: var(--l-primary); }
-.aggcard__name { font-size: var(--fs-caption); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.aggcard__meta { font-size: 11px; color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agg__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-3); }
+.aggcard { display: flex; flex-direction: column; min-width: 0; padding: 0 0 10px; overflow: hidden; text-align: left;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); background: var(--l-surface); color: var(--l-text); cursor: pointer; }
+.aggcard:hover { border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
+.aggcard.is-cur { border-color: var(--l-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent); }
+.aggcard__thumb { aspect-ratio: 16 / 10; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high)); color: var(--l-primary); }
+.aggcard__name { margin: 9px 11px 0; font-size: var(--fs-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aggcard__meta { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agg__empty { padding: 40px 8px; text-align: center; color: var(--l-text-dim); font-size: var(--fs-sm); }
-</style>
-
-<style scoped>
-.browse__head { display: flex; flex-direction: column; padding: 0; gap: 0; }
-.browse__head-l1 { padding: 7px var(--sp-3); border-bottom: var(--stroke) solid var(--l-outline); min-width: 0; }
-.browse__head-l2 { padding: 6px var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-.browse__tools { flex: 1 1 auto; }
-.browse__tools--idle { justify-content: space-between; }
-.browse__tools-hint { font-size: var(--fs-caption); color: var(--l-text-dim); }
-.bwdetail__chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--sp-2); }
-.bwdetail__chip {
-  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
-  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
-  background: transparent; color: var(--l-text-dim); font-size: var(--fs-caption); cursor: pointer;
-}
-.bwdetail__chip:hover { color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline)); }
-.bwdetail__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.bwdetail__op--primary { background: var(--l-primary); border-color: transparent; color: var(--l-on-primary); font-weight: 600; }
-.bwdetail__op--danger { color: var(--l-danger); border-color: color-mix(in srgb, var(--l-danger) 34%, var(--l-outline)); }
 </style>
