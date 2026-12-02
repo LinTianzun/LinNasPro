@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.Typeface
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -51,8 +50,6 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -61,9 +58,9 @@ import com.linnaspro.app.R
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.player.BackgroundPlaybackControls
 import com.linnaspro.app.player.PlaybackService
-import com.linnaspro.app.ui.player.LandEpisodesState
-import com.linnaspro.app.ui.player.LandSheetState
 import com.linnaspro.app.ui.player.PlayerBottomBar
+import com.linnaspro.app.ui.player.PlayerEpisodeList
+import com.linnaspro.app.ui.player.PlayerEpisodesSheet
 import com.linnaspro.app.ui.player.PlayerLandEpisodes
 import com.linnaspro.app.ui.player.PlayerLandSheet
 import com.linnaspro.app.ui.player.PlayerMessageSheet
@@ -175,13 +172,9 @@ class PlayerController(private val host: PlayerHost) {
     private lateinit var audioManager: AudioManager
     private lateinit var landEpisodePanel: View
     private lateinit var landEpisodeScrim: View
-    /** 横屏选集面板状态(阶段3b:列表由 Compose PlayerLandEpisodes 渲染)。 */
-    private val landEpisodes = LandEpisodesState()
     // 横屏右侧「更多/二级面板」容器(与选集面板同款玻璃样式,两者互斥)
     private lateinit var playerMorePanel: View
     private lateinit var playerMoreScrim: View
-    /** 横屏右侧面板状态(阶段3b:内容由 Compose PlayerLandSheet 渲染)。 */
-    private val landSheet = LandSheetState()
     private lateinit var detailBody: View
     private lateinit var tvDetailToggle: TextView
     private lateinit var imgDetailChevron: ImageView
@@ -197,7 +190,6 @@ class PlayerController(private val host: PlayerHost) {
     private var loopMode = "none"            // 循环播放:single | list | none
     private var mirror = false               // 镜像翻转
     private var bgAudio = false              // 后台播放(切后台/锁屏继续出声)
-    private var landEpisodesOpen = false     // 横屏选集面板是否打开(打开时暂停控制层自动隐藏)
 
     private val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
     private var speedIdx = speeds.indexOf(1.0f).coerceAtLeast(0)
@@ -246,7 +238,6 @@ class PlayerController(private val host: PlayerHost) {
 
     // ---------- 更多 / 二级面板 ----------
     // 横屏右侧面板(与选集面板互斥):更多、倍速、字幕、播放错误都复用这块玻璃浮层
-    private var landSheetOpen = false                   // 横屏右侧面板是否打开(打开时暂停控制层自动隐藏)
     private var moreSheet: BottomSheetDialog? = null    // 竖屏「更多」弹窗(内容较复杂,单独持有以便关闭)
     private var sheetPanel: BottomSheetDialog? = null   // 竖屏二级面板(倍速/字幕/播放错误)
 
@@ -338,8 +329,8 @@ class PlayerController(private val host: PlayerHost) {
             setContent {
                 LinNasTheme {
                     PlayerLandEpisodes(
-                        state = landEpisodes,
-                        title = "选集(${landEpisodes.items.size})",
+                        state = uiState.landEpisodes,
+                        title = "选集(${uiState.landEpisodes.items.size})",
                         thumbUrlOf = { vp -> client.thumbUrl(vp, 240) },
                         onClose = { toggleLandEpisodes(false) },
                     )
@@ -356,7 +347,7 @@ class PlayerController(private val host: PlayerHost) {
             setContent {
                 LinNasTheme {
                     PlayerLandSheet(
-                        state = landSheet,
+                        state = uiState.landSheet,
                         ui = uiState,
                         onClose = { closeLandSheet() },
                         onAction = { action -> onMoreAction(action) },
@@ -381,6 +372,21 @@ class PlayerController(private val host: PlayerHost) {
                             syncMoreState()
                         },
                         onMirror = { on -> applyMirror(on) },
+                    )
+                }
+            }
+        }
+        // 竖屏详情页选集列表(阶段3c:与弹层/横屏面板共用同一行组件)
+        rootView.findViewById<ComposeView>(R.id.episodes_compose).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            installHostOwners()
+            setContent {
+                LinNasTheme {
+                    PlayerEpisodeList(
+                        items = uiState.episodes,
+                        selected = uiState.episodeIndex,
+                        thumbUrlOf = { vp -> client.thumbUrl(vp, 240) },
+                        onPick = { i -> loadListIndex(i) },
                     )
                 }
             }
@@ -543,13 +549,13 @@ class PlayerController(private val host: PlayerHost) {
         val params = videoContainer.layoutParams
         // 两个右侧浮层都是 videoContainer 的子视图:切回竖屏前必须先收起,
         // 否则它们会盖在只有 235dp 高的竖屏视频区上(控制层/面板残留)
-        if (landEpisodesOpen) toggleLandEpisodes(false)
-        if (landSheetOpen) closeLandSheet()
+        if (uiState.landEpisodesOpen) toggleLandEpisodes(false)
+        if (uiState.landSheetOpen) closeLandSheet()
         if (isLandscape()) {
             params.height = ViewGroup.LayoutParams.MATCH_PARENT
             contentScroll.visibility = View.GONE
             episodeArea.visibility = View.GONE
-            overlay.visibility = View.VISIBLE
+            setControlsShown(true)
             portraitVideoOverlay.visibility = View.GONE
             applyImmersion(false)
         } else {
@@ -559,7 +565,7 @@ class PlayerController(private val host: PlayerHost) {
             params.height = minOf(host.dp(235), (w * 9 / 16.0).toInt()).coerceAtLeast(host.dp(160))
             contentScroll.visibility = View.VISIBLE
             episodeArea.visibility = View.VISIBLE
-            overlay.visibility = View.GONE
+            setControlsShown(false)
             portraitVideoOverlay.visibility = View.VISIBLE
             applyImmersion(true)
         }
@@ -598,9 +604,18 @@ class PlayerController(private val host: PlayerHost) {
 
     // ---------- 控制层显隐 ----------
 
+    /**
+     * 控制层可见性的唯一写入口(阶段4):先写状态再落到 View。
+     * 之后整块控制层搬进 Compose 时只需读 [PlayerUiState.showControls]。
+     */
+    private fun setControlsShown(shown: Boolean) {
+        uiState.showControls = shown
+        overlay.visibility = if (shown) View.VISIBLE else View.GONE
+    }
+
     private fun showControls() {
         if (!isLandscape()) return
-        overlay.visibility = View.VISIBLE
+        setControlsShown(true)
         applyImmersion(false)
         scheduleHide()
     }
@@ -608,14 +623,14 @@ class PlayerController(private val host: PlayerHost) {
     private fun hideControls() {
         if (!isLandscape()) return
         // 选集面板还开着时不隐藏控制层(否则找不到关闭入口)
-        if (landEpisodesOpen || landSheetOpen) return
-        overlay.visibility = View.GONE
+        if (uiState.landEpisodesOpen || uiState.landSheetOpen) return
+        setControlsShown(false)
     }
 
     private fun scheduleHide() {
         if (!isLandscape()) return
         // 面板打开期间暂停自动隐藏,关闭后再恢复
-        if (landEpisodesOpen || landSheetOpen) return
+        if (uiState.landEpisodesOpen || uiState.landSheetOpen) return
         handler.removeCallbacks(hideControlsRunnable)
         handler.postDelayed(hideControlsRunnable, HIDE_DELAY)
     }
@@ -653,7 +668,7 @@ class PlayerController(private val host: PlayerHost) {
 
     private fun toggleControls() {
         if (!isLandscape()) return
-        if (overlay.visibility == View.VISIBLE) hideControls() else showControls()
+        if (uiState.showControls) hideControls() else showControls()
     }
 
     // ---------- 后台播放(前台服务 + 通知) ----------
@@ -850,17 +865,13 @@ class PlayerController(private val host: PlayerHost) {
     private fun refreshEpisodes() {
         val header = rootView.findViewById<TextView>(R.id.tv_episode_header)
         header.text = if (playlist.isEmpty()) "选集" else "选集(${playlist.size})"
-        val rv = rootView.findViewById<RecyclerView>(R.id.rv_episodes)
-        rv.visibility = if (playlist.isEmpty()) View.GONE else View.VISIBLE
-        rv.layoutManager = LinearLayoutManager(context)
-        rv.adapter = EpisodeAdapter(playlist, playIdx) { i -> loadListIndex(i) }
-        // 选集列表已在布局里放进独立的 episodeArea(自身滚动),
-        // 滚动它只动选集列表,不会带动上方简介/标题。
-        rv.isNestedScrollingEnabled = true
+        val list = rootView.findViewById<ComposeView>(R.id.episodes_compose)
+        list.visibility = if (playlist.isEmpty()) View.GONE else View.VISIBLE
+        // 列表由 Compose PlayerEpisodeList 渲染:只更新状态,滚动定位交给列表自己
+        uiState.episodes = playlist
+        uiState.episodeIndex = playIdx
         applyEpisodeAreaVisibility()
         contentScroll.post { fitContentHeight() }
-        // 打开就对齐到「正在播放」的那一集,长列表不用自己找
-        if (playIdx in playlist.indices) rv.post { rv.scrollToPosition(playIdx) }
     }
 
     /**
@@ -919,28 +930,43 @@ class PlayerController(private val host: PlayerHost) {
             toggleLandEpisodes(true)
             return
         }
-        val content = LayoutInflater.from(context).inflate(R.layout.dialog_player_sheet, null)
-        content.findViewById<TextView>(R.id.sheet_title).text = "选集(${playlist.size})"
-        val rv = content.findViewById<RecyclerView>(R.id.rv_sheet_episodes)
-        // 竖屏弹层高度按屏幕算:列表本身可滚,但整块不能超过屏幕的 62%,
-        // 否则底部抽屉的拖拽手势会抢走列表的滑动(表现为「只能看到前 5 集、滑不动」)。
-        val maxH = (context.resources.displayMetrics.heightPixels * 0.62f).toInt()
-        rv.layoutParams = rv.layoutParams.apply {
-            height = (maxH - host.dp(96)).coerceAtLeast(host.dp(180))
+        // 阶段3c:内容改 Compose 渲染(与横屏面板共用 PlayerEpisodeRow),
+        // 抽屉高度上限由列表自身 heightIn 控制,不再手调 RecyclerView 高度。
+        val navPx = mutableStateOf(0)
+        val episodes = playlist
+        val current = playIdx
+        val content = ComposeView(activity).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            installHostOwners()
+            setContent {
+                LinNasTheme {
+                    PlayerEpisodesSheet(
+                        title = "选集(${episodes.size})",
+                        items = episodes,
+                        selected = current,
+                        thumbUrlOf = { vp -> client.thumbUrl(vp, 240) },
+                        onPick = { i -> sheetPanel?.dismiss(); loadListIndex(i) },
+                        onClose = { sheetPanel?.dismiss() },
+                        bottomInsetPx = navPx.value,
+                    )
+                }
+            }
         }
-        rv.isNestedScrollingEnabled = true
-        rv.layoutManager = LinearLayoutManager(context)
-        rv.adapter = EpisodeAdapter(playlist, playIdx) { i -> loadListIndex(i) }
-
-        val sheet = BottomSheetDialog(activity)
-        sheet.setContentView(content)
-        sheet.setOnDismissListener { if (player?.isPlaying == true) scheduleHide() }
+        content.post { navPx.value = navBottomPx(content) }
+        sheetPanel = BottomSheetDialog(activity).apply {
+            setContentView(content)
+            // 与「更多」/「倍速」同款:去掉系统白背板,只留内容自带的圆角底
+            findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                ?.setBackgroundColor(Color.TRANSPARENT)
+            setOnDismissListener { sheetPanel = null; if (player?.isPlaying == true) scheduleHide() }
+        }
+        val sheet = sheetPanel!!
         sheet.show()
-        // 弹层直接展开到位,列表吃满可用高度;peekHeight 同步调高避免抽屉停在半屏。
+        // 弹层直接展开到位;peekHeight 按屏幕 62% 给足,避免抽屉停在半屏。
+        val maxH = (context.resources.displayMetrics.heightPixels * 0.62f).toInt()
         sheet.behavior.peekHeight = maxH
         sheet.behavior.skipCollapsed = true
         sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        if (playIdx in playlist.indices) rv.post { rv.scrollToPosition(playIdx) }
     }
 
     /**
@@ -951,15 +977,15 @@ class PlayerController(private val host: PlayerHost) {
     private fun toggleLandEpisodes(show: Boolean) {
         if (show) {
             // 与右侧「更多/二级面板」互斥:先收起它再开选集,两块浮层不会叠
-            if (landSheetOpen) closeLandSheet(animate = false)
-            landEpisodesOpen = true
+            if (uiState.landSheetOpen) closeLandSheet(animate = false)
+            uiState.landEpisodesOpen = true
             val panelW = minOf(host.dp(300), (context.resources.displayMetrics.widthPixels * 0.42f).toInt())
                 .coerceAtLeast(host.dp(160))
             val lp = landEpisodePanel.layoutParams
             lp.width = panelW
             landEpisodePanel.layoutParams = lp
             // 列表交给 Compose:装载当前播放列表,并自动定位到正在播的一集
-            landEpisodes.load(playlist, playIdx) { i ->
+            uiState.landEpisodes.load(playlist, playIdx) { i ->
                 // 选完某一集自动收起面板
                 toggleLandEpisodes(false)
                 loadListIndex(i)
@@ -975,11 +1001,11 @@ class PlayerController(private val host: PlayerHost) {
             }
             // 面板开着时暂停自动隐藏,并保证控制层可见(关闭按钮在面板里)
             handler.removeCallbacks(hideControlsRunnable)
-            overlay.visibility = View.VISIBLE
+            setControlsShown(true)
         } else {
-            landEpisodesOpen = false
+            uiState.landEpisodesOpen = false
             landEpisodeScrim.visibility = View.GONE
-            landEpisodes.clear()
+            uiState.landEpisodes.clear()
             val w = if (landEpisodePanel.width > 0) landEpisodePanel.width else host.dp(300)
             if (UiMotion.enabled(host.context)) {
                 landEpisodePanel.animate().translationX((w + host.dp(20)).toFloat()).setDuration(160)
@@ -996,57 +1022,6 @@ class PlayerController(private val host: PlayerHost) {
     /** 选集按钮仅横屏且有多集时显示(竖屏隐藏在下方内容区)。 */
     private fun updateEpisodeButtonVisibility() {
         uiState.showEpisodes = playlist.size > 1 && isLandscape()
-    }
-
-    private inner class EpisodeAdapter(
-        private val items: List<Pair<String, String>>,
-        private val selected: Int,
-        private val onDark: Boolean = false,   // 横屏半透明深色面板固定白字
-        private val onPick: (Int) -> Unit,
-    ) : RecyclerView.Adapter<EpisodeAdapter.VH>() {
-
-        inner class VH(val root: View) : RecyclerView.ViewHolder(root) {
-            val index: TextView = root.findViewById(R.id.ep_index)
-            val name: TextView = root.findViewById(R.id.ep_name)
-            val badge: TextView = root.findViewById(R.id.ep_badge)
-            val thumb: ImageView = root.findViewById(R.id.ep_thumb)
-        }
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH =
-            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_episode, parent, false))
-
-        override fun getItemCount(): Int = items.size
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val ctx = holder.itemView.context
-            val cur = position == selected
-            holder.index.text = (position + 1).toString()
-            holder.name.text = items[position].second
-            holder.badge.visibility = if (cur) View.VISIBLE else View.GONE
-            // 「播放中」这一行额外加粗,长列表里一眼能定位当前集
-            holder.name.setTypeface(null, if (cur) Typeface.BOLD else Typeface.NORMAL)
-            // 选集封面缩略图(服务端 ffmpeg 抽帧)
-            val vp = items[position].first
-            holder.thumb.load(client.thumbUrl(vp, 240)) {
-                crossfade(true)
-                placeholder(R.drawable.bg_player_action)
-                error(R.drawable.bg_player_action)
-            }
-            if (onDark) {
-                // 半透明深色面板固定白字,不随浅色主题变成黑字
-                holder.name.setTextColor(if (cur) Color.parseColor("#FFFFFF") else Color.parseColor("#E6FFFFFF"))
-                holder.index.setTextColor(if (cur) Color.parseColor("#FFFFFF") else Color.parseColor("#80FFFFFF"))
-                holder.badge.setTextColor(Color.parseColor("#F2F2F7"))
-            } else {
-                holder.name.setTextColor(
-                    if (cur) ThemeColors.color(ctx, R.attr.lPrimary) else ThemeColors.text(ctx)
-                )
-                holder.index.setTextColor(
-                    if (cur) ThemeColors.color(ctx, R.attr.lPrimary) else ThemeColors.textDim(ctx)
-                )
-            }
-            holder.root.setOnClickListener { onPick(position) }
-        }
     }
 
     // ---------- 简介 ----------
@@ -1220,7 +1195,7 @@ class PlayerController(private val host: PlayerHost) {
         handler.removeCallbacks(hideControlsRunnable)
         if (isLandscape()) {
             // 面板可能已经开着(「更多」→「倍速」),原地换内容,不重复滑入
-            landSheet.showMore()
+            uiState.landSheet.showMore()
             openLandSheet()
         } else {
             // 竖屏弹窗不叠层:先把已开的收起再开
@@ -1307,9 +1282,9 @@ class PlayerController(private val host: PlayerHost) {
      */
     private fun openLandSheet() {
         // 互斥:选集面板开着就先收起,两块浮层不会叠在一起
-        if (landEpisodesOpen) toggleLandEpisodes(false)
-        val wasOpen = landSheetOpen
-        landSheetOpen = true
+        if (uiState.landEpisodesOpen) toggleLandEpisodes(false)
+        val wasOpen = uiState.landSheetOpen
+        uiState.landSheetOpen = true
         val panelW = minOf(host.dp(340), (context.resources.displayMetrics.widthPixels * 0.44f).toInt())
             .coerceAtLeast(host.dp(200))
         val lp = playerMorePanel.layoutParams
@@ -1330,18 +1305,18 @@ class PlayerController(private val host: PlayerHost) {
         }
         // 面板开着时暂停控制层自动隐藏,并保证控制层可见(关闭入口在面板里)
         handler.removeCallbacks(hideControlsRunnable)
-        overlay.visibility = View.VISIBLE
+        setControlsShown(true)
     }
 
     /** 关闭横屏右侧面板:滑出后 GONE 并清空内容(下次打开重建,状态总是最新的)。 */
     private fun closeLandSheet(animate: Boolean = true) {
-        if (!landSheetOpen) return
-        landSheetOpen = false
+        if (!uiState.landSheetOpen) return
+        uiState.landSheetOpen = false
         playerMoreScrim.visibility = View.GONE
         playerMorePanel.animate().cancel()
         if (!animate || !UiMotion.enabled(host.context)) {
             playerMorePanel.visibility = View.GONE
-            landSheet.clear()
+            uiState.landSheet.clear()
             if (player?.isPlaying == true) scheduleHide()
             return
         }
@@ -1349,7 +1324,7 @@ class PlayerController(private val host: PlayerHost) {
         playerMorePanel.animate().translationX((w + host.dp(20)).toFloat()).setDuration(160)
             .withEndAction {
                 playerMorePanel.visibility = View.GONE
-                landSheet.clear()
+                uiState.landSheet.clear()
             }
             .start()
         if (player?.isPlaying == true) scheduleHide()
@@ -1403,7 +1378,7 @@ class PlayerController(private val host: PlayerHost) {
     private fun showOptionSheet(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
         handler.removeCallbacks(hideControlsRunnable)
         if (isLandscape()) {
-            landSheet.showOptions(title, options, selected) { i ->
+            uiState.landSheet.showOptions(title, options, selected) { i ->
                 onPick(i)
                 dismissPlayerSheets()
             }
@@ -1774,7 +1749,7 @@ class PlayerController(private val host: PlayerHost) {
         val message = "${error.errorCodeName}。可重试，或改用其他播放器打开。"
         val labels = listOf("重试", "用其他播放器打开")
         if (isLandscape()) {
-            landSheet.showMessage("播放失败", message, labels) { idx ->
+            uiState.landSheet.showMessage("播放失败", message, labels) { idx ->
                 dismissPlayerSheets()
                 if (idx == 0) retryPlayback() else openExternalPlayer()
             }
@@ -1853,7 +1828,7 @@ class PlayerController(private val host: PlayerHost) {
     fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         if (isInPictureInPictureMode) {
             hideControls()
-            overlay.visibility = View.GONE
+            setControlsShown(false)
         } else {
             updateVideoSize()
             showControls()
@@ -1961,8 +1936,8 @@ class PlayerController(private val host: PlayerHost) {
     /** 返回键统一处理:面板开着先关面板,再退全屏/页面,画中画收小窗。 */
     fun handleBack(): Boolean {
         return when {
-            landSheetOpen -> { closeLandSheet(); true }
-            landEpisodesOpen -> { toggleLandEpisodes(false); true }
+            uiState.landSheetOpen -> { closeLandSheet(); true }
+            uiState.landEpisodesOpen -> { toggleLandEpisodes(false); true }
             isLandscape() -> { exitFullscreen(); true }
             host.isInPipMode() -> { activity.finish(); true }
             // 竖屏返回:播放中优先收进画中画小窗(可拖动/缩放),而非直接退出
@@ -2148,8 +2123,8 @@ class PlayerController(private val host: PlayerHost) {
 
     // 选集面板打开期间不自动隐藏控制层(否则面板关不掉)
     private val hideControlsRunnable = Runnable {
-        if (landEpisodesOpen || landSheetOpen) return@Runnable
-        if (landSheetOpen) return@Runnable
+        if (uiState.landEpisodesOpen || uiState.landSheetOpen) return@Runnable
+        if (uiState.landSheetOpen) return@Runnable
         if (player?.isPlaying == true) hideControls()
     }
 

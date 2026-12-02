@@ -108,6 +108,25 @@ class PlayerUiState {
     /** 后台播放开关(切后台/锁屏继续放声音)。 */
     var backgroundAudio by mutableStateOf(false)
 
+    /** 控制层(顶栏/底栏/进度)是否显示 —— 阶段4 之后的唯一可见性来源。 */
+    var showControls by mutableStateOf(true)
+
+    /** 横屏右侧面板是否打开(打开时暂停自动隐藏)。 */
+    var landSheetOpen by mutableStateOf(false)
+
+    /** 横屏选集面板是否打开。 */
+    var landEpisodesOpen by mutableStateOf(false)
+
+    /** 横屏右侧面板内容状态机(更多 / 倍速字幕 / 播放失败提示)。 */
+    val landSheet = LandSheetState()
+
+    /** 横屏选集面板数据。 */
+    val landEpisodes = LandEpisodesState()
+
+    /** 竖屏详情页选集列表(阶段3c:原 RecyclerView 改为 Compose 渲染)。 */
+    var episodes by mutableStateOf<List<Pair<String, String>>>(emptyList())
+    var episodeIndex by mutableStateOf(-1)
+
     /** 「更多」面板:定时关闭「自定义」段的文案(未选中时就是「自定义」,选中后显示 h:mm)。 */
     var sleepCustomLabel by mutableStateOf("自定义")
 }
