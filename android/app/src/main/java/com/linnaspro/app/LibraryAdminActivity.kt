@@ -11,11 +11,11 @@ import kotlinx.coroutines.withContext
 /** v1.7.0 存储库管理(仅管理员):编辑名称/路径/只读/启用,或删除存储库。 */
 class LibraryAdminActivity : ScreenScaffold() {
 
-    override fun title() = "存储库管理"
+    override fun title() = getString(R.string.lib_title)
 
     override fun onCreateScreen() {
-        addHeaderAction("添加") { showAddLibrarySheet { load() } }
-        addHeaderAction("刷新") { load() }
+        addHeaderAction(getString(R.string.action_add)) { showAddLibrarySheet { load() } }
+        addHeaderAction(getString(R.string.action_refresh)) { load() }
         load()
     }
 
@@ -30,7 +30,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                 withContext(Dispatchers.IO) { client.libs() }
             } catch (e: Exception) {
                 clearContent()
-                addEmptyState("读取失败", e.message ?: "无法获取存储库列表")
+                addEmptyState(getString(R.string.read_failed_title), e.message ?: getString(R.string.lib_read_failed_body))
                 return@launch
             }
             val disks = try {
@@ -40,20 +40,20 @@ class LibraryAdminActivity : ScreenScaffold() {
             }
             clearContent()
             if (libs.isEmpty()) {
-                addEmptyState("还没有存储库", "点右上角「添加」,选一个电脑上的目录加入")
+                addEmptyState(getString(R.string.lib_empty), getString(R.string.lib_empty_hint))
                 return@launch
             }
 
             // 磁盘信息按存储库 id 建索引;取不到时对应行退化为「容量未知」,不影响其它信息
             val diskById = disks.associateBy { it.id }
-            addSectionHeader("存储库")
+            addSectionHeader(getString(R.string.lib_section))
             for (lib in libs) {
                 val disk = diskById[lib.id]
                 val flags = buildString {
-                    if (lib.readOnly) append("只读")
+                    if (lib.readOnly) append(getString(R.string.state_readonly))
                     if (!lib.enabled) {
                         if (isNotEmpty()) append(" · ")
-                        append("已停用")
+                        append(getString(R.string.state_disabled))
                     }
                 }
                 addIconRow(
@@ -61,24 +61,24 @@ class LibraryAdminActivity : ScreenScaffold() {
                     title = lib.name,
                     // 副标题两行:第一行路径,第二行容量(已用/总量/百分比),一眼看清这个库占了多少盘
                     subtitle = "${lib.path}\n${capacityLabel(disk)}",
-                    value = flags.ifBlank { "可读写" },
+                    value = flags.ifBlank { getString(R.string.lib_readwrite) },
                     tintAttr = if (lib.enabled) R.attr.lPrimary else R.attr.lTextDim,
                     onClick = { showEdit(lib) },
                     onLongClick = { confirmDelete(lib) },
                     progress = usedRatio(disk),
                 )
             }
-            addText("共 ${libs.size} 个 · 点按编辑,长按删除\n容量为存储库所在磁盘的整体用量")
+            addText(getString(R.string.lib_hint, libs.size))
         }
     }
 
     /** 容量文案:用已用/总量;拿不到磁盘信息或总量为 0 时退化为「容量未知」。 */
     private fun capacityLabel(disk: DiskInfo?): String {
-        val d = disk ?: return "容量未知"
-        if (d.totalMB <= 0) return "容量未知"
+        val d = disk ?: return getString(R.string.lib_capacity_unknown)
+        if (d.totalMB <= 0) return getString(R.string.lib_capacity_unknown)
         val used = (d.totalMB - d.freeMB).coerceAtLeast(0)
         val pct = (used * 100 / d.totalMB).coerceIn(0, 100)
-        return "已用 ${formatBytes(used)} · 共 ${formatBytes(d.totalMB)} · $pct%"
+        return getString(R.string.lib_capacity, formatBytes(used), formatBytes(d.totalMB), pct)
     }
 
     /** 进度条比例;拿不到容量时返回 null(不画进度条)。 */
@@ -100,20 +100,20 @@ class LibraryAdminActivity : ScreenScaffold() {
     }
 
     private fun showEdit(lib: Library) {
-        val sheet = Sheet(this, "编辑「${lib.name}」")
-        sheet.input("显示名称", lib.name)
-        sheet.input("服务端目录路径", lib.path)
+        val sheet = Sheet(this, getString(R.string.lib_edit_title, lib.name))
+        sheet.input(getString(R.string.lib_display_name), lib.name)
+        sheet.input(getString(R.string.lib_server_path), lib.path)
         // 两个布尔开关改用分段选择器:原地选中,不必再拼 CheckBox
         var readOnly = lib.readOnly
         var enabled = lib.enabled
-        sheet.segmented(listOf("可读写", "只读"), if (lib.readOnly) 1 else 0) { i -> readOnly = i == 1 }
-        sheet.segmented(listOf("已停用", "启用"), if (lib.enabled) 1 else 0) { i -> enabled = i == 1 }
-        sheet.primary("保存") {
+        sheet.segmented(listOf(getString(R.string.lib_readwrite), getString(R.string.state_readonly)), if (lib.readOnly) 1 else 0) { i -> readOnly = i == 1 }
+        sheet.segmented(listOf(getString(R.string.state_disabled), getString(R.string.lib_enabled)), if (lib.enabled) 1 else 0) { i -> enabled = i == 1 }
+        sheet.primary(getString(R.string.action_save)) {
             val name = sheet.value(0)
             val path = sheet.value(1)
             if (name.isBlank() || path.isBlank()) {
-                sheet.inputView(0)?.error = "名称和路径不能为空"
-                toast("名称和路径不能为空")
+                sheet.inputView(0)?.error = getString(R.string.lib_name_required)
+                toast(getString(R.string.lib_name_required))
                 return@primary
             }
             lifecycleScope.launch {
@@ -122,32 +122,32 @@ class LibraryAdminActivity : ScreenScaffold() {
                         client.libUpdate(lib.id, name, path, readOnly, enabled)
                     }
                     sheet.dismiss()
-                    toast("已保存")
+                    toast(getString(R.string.state_saved))
                     load()
-                } catch (e: Exception) { toast("保存失败: ${e.message}") }
+                } catch (e: Exception) { toast(getString(R.string.save_failed, e.message ?: "")) }
             }
         }
-        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
         sheet.show()
     }
 
     private fun confirmDelete(lib: Library) {
         val sheet = Sheet(
             this,
-            "删除存储库",
-            "删除存储库「${lib.name}」?\n注意:只是从 App 里移除该存储库,不会删除电脑上的文件。",
+            getString(R.string.lib_delete_title),
+            getString(R.string.lib_delete_body, lib.name),
         )
-        sheet.danger("删除") {
+        sheet.danger(getString(R.string.action_delete)) {
             sheet.dismiss()
             lifecycleScope.launch {
                 try {
                     withContext(Dispatchers.IO) { client.deleteLib(lib.id) }
-                    toast("已删除")
+                    toast(getString(R.string.state_deleted))
                     load()
-                } catch (e: Exception) { toast("删除失败: ${e.message}") }
+                } catch (e: Exception) { toast(getString(R.string.delete_failed, e.message ?: "")) }
             }
         }
-        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
         sheet.show()
     }
 }

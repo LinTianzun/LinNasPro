@@ -1,11 +1,9 @@
-# i18n 守卫基线:i18n-4a 完成后重新统计(2026-12-03)。
-# 格式:<中文字面量个数>\t<相对 app/src/main/java 的路径>;只降不升。
-# 合计 1427 处 / 59 个 .kt 文件。
-
+# i18n 基线:每行 <中文字符串字面量数>\t<相对 app/src/main/java 的路径>
+# 迁移一个文件后把该行数字调小或删掉;新文件不许凭空出现。
+# 合计 1290 处 / 56 个文件
 42	com/linnaspro/app/AddLibrarySheet.kt
-34	com/linnaspro/app/AlertsActivity.kt
 1	com/linnaspro/app/ApiTypes.kt
-35	com/linnaspro/app/AuditActivity.kt
+1	com/linnaspro/app/AuditActivity.kt
 13	com/linnaspro/app/BiometricGate.kt
 4	com/linnaspro/app/ClientSpace.kt
 1	com/linnaspro/app/ClientUpload.kt
@@ -15,7 +13,6 @@
 2	com/linnaspro/app/CrashActivity.kt
 57	com/linnaspro/app/DevicesActivity.kt
 4	com/linnaspro/app/DownloadSaver.kt
-34	com/linnaspro/app/LibraryAdminActivity.kt
 4	com/linnaspro/app/LinNasClient.kt
 35	com/linnaspro/app/LoginActivity.kt
 41	com/linnaspro/app/MainActivity.kt
@@ -36,7 +33,6 @@
 81	com/linnaspro/app/StorageActivity.kt
 10	com/linnaspro/app/ThemeStore.kt
 22	com/linnaspro/app/TrashActivity.kt
-35	com/linnaspro/app/UserAdminActivity.kt
 1	com/linnaspro/app/VaultActivity.kt
 64	com/linnaspro/app/VersionCheckActivity.kt
 25	com/linnaspro/app/WolActivity.kt

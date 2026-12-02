@@ -297,6 +297,14 @@ i18n 第二期沿用 1.8.82 的闸门:新增 83 条中英词条,并把四类「�
   `PlayerDetailPaneTest` 断言资源 id;`FilesUiTest` 的 `@Config` 补 `zh-rCN`(默认 locale 会命中 `values-en`)。
 - **基线**:1686 处 / 65 文件 → **1658 处 / 61 文件**;287 例单测全绿,`lintDebug` 仍 0 error。
 
+## 5.9 i18n 第四期 b-1:四个管理页(2026-12-03,1.8.87)
+
+- 范围:`AlertsActivity`(34)、`AuditActivity`(35)、`LibraryAdminActivity`(34)、`UserAdminActivity`(35),共 138 处中文字面量。
+- 手法与 4a 一致:字面量换 `getString(R.string.*)`;带参文案用位置化格式串(`alerts_summary`、`lib_capacity`、`lib_delete_body`、`user_delete_body`、`user_created`);共用词条抽出来(`action_refresh`/`action_save`/`action_add`/`action_new`/`action_cancel`/`state_saved`/`state_deleted`/`state_disabled`/`read_failed_title`/`save_failed`/`delete_failed`/`create_failed`)。
+- `UserAdminActivity.ROLE_LABELS` 是 Activity 属性初始化,早于 Context 挂载,改成 `by lazy { listOf(getString(...)) }`。
+- `AuditActivity.matches()` 里 `e.action.contains("登录")` 是**匹配服务端返回文本**,不翻译,基线保留 1 处并加注释说明。
+- 结果:词条 303 → 408;基线 1427 → **1290 处 / 56 文件**;单测保持 291。
+
 ## 5.8 设置页语言切换(2026-12-03,1.8.86)
 
 **动机**:i18n 做完了词条,但用户没有任何入口切语言 —— `locales_config.xml` 只在系统设置里可见,App 内不可达。

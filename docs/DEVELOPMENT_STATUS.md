@@ -9,7 +9,7 @@
 | 组件 | 版本 | 说明 |
 |---|---|---|
 | Windows 服务端 | 1.18.4 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.86（versionCode 95，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Android 客户端 | 1.8.87（versionCode 96，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 1.10.4（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
@@ -32,6 +32,7 @@
 
 ## 最近改动
 
+- 2026-12-03 **i18n 第四期 b-1:告警/日志/存储库/用户四个管理页（1.8.87 / versionCode 96）** —— `AlertsActivity`(34 处)、`AuditActivity`(35 处)、`LibraryAdminActivity`(34 处)、`UserAdminActivity`(35 处)中文字面量词条化,新增中英词条各 105 条(总计 408);硬编码基线 1427 处 / 59 文件 → **1290 处 / 56 文件**(`AuditActivity` 保留 1 处用于匹配服务端动作文本);单测保持 291。
 - 2026-12-03 **设置页应用语言切换（1.8.86 / versionCode 95）** —— 「传输与外观」页新增「语言」分区(跟随系统 / 简体中文 / English),`AppCompatDelegate.setApplicationLocales` + `autoStoreLocales` 持久化、切换后整个 App 立即重建生效;AppCompat 依赖本来就在(1.7.0),不需新增依赖;新增词条 6 条(总计 303);单测 289 → 291。
 - 2026-12-03 **i18n 第四期 a:保险箱与图片查看文案资源化（1.8.85 / versionCode 94）** —— 「保险箱」整屏(`VaultActivity.kt` 162 处 / `ui/vault/VaultScreen.kt` 18 处 / `ImageActivity.kt` 17 处)中文字面量全部改为词条,新增中英词条各 168 条(总计 297);硬编码基线 1658 处 / 61 文件 → **1427 处 / 59 文件**;新增 `VaultScreenUiTest`(锁定态/空状态中文渲染 2 例),单测 287 → 289。
 - 2026-12-03 Android **i18n 第三期:文件页顶部区与纯函数文案(1.8.84 / versionCode 93)**:把「由函数产出的文案」统一改成资源驱动 —— `sortLabel` 拆成 `sortKeyRes` / `sortArrow` / `sortLabel(res, …)`,`crumbPairs` 的根节点回落空串由界面补「存储库」,`rowMeta` 拆成语义类型 `RowMeta`(`Lib` / `Resume` / `Folder` / `Plain`)+ `rowMetaKind` + 只在 Compose 侧拼文案的 `rowMetaText`,`trashHint` → `trashHintText(res, count)`、`DEFAULT_HINT` 换成 `trash_default_hint` 词条,`detailToggleLabel` / `episodeHeaderText` / `DETAIL_META` 换成 `detailToggleRes` / `episodeHeaderRes` / `DETAIL_META_RES`;文件页顶部区(全库 / 排序 / 视图切换 / 搜索提示 / 空状态两行 / 已选 N 项 / 全选·操作·取消)共 12 处硬编码改 `stringResource`。新增 **25 条中英词条**(总数 104 → 129);硬编码基线 **1686 → 1658 处 / 65 → 61 文件**。`FilesHeaderTest` / `TrashScreenTest` 改为 Robolectric(带 `zh-rCN` 限定)断言真实文案,`FilesListTest` 改断言语义类型,`PlayerDetailPaneTest` 改断言资源 id;单测 **287 例 0 失败**。

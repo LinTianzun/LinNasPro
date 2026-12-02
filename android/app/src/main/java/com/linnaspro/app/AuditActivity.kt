@@ -14,15 +14,15 @@ import java.util.Locale
  */
 class AuditActivity : ScreenScaffold() {
 
-    override fun title() = "操作日志"
+    override fun title() = getString(R.string.audit_title)
 
     private var allEntries: List<AuditEntry> = emptyList()
     private var filter = FILTER_ALL
     private var loading = false
 
     override fun onCreateScreen() {
-        addHeaderAction("筛选") { showFilter() }
-        addHeaderAction("刷新") { load() }
+        addHeaderAction(getString(R.string.audit_filter)) { showFilter() }
+        addHeaderAction(getString(R.string.action_refresh)) { load() }
         load()
     }
 
@@ -37,7 +37,7 @@ class AuditActivity : ScreenScaffold() {
             } catch (e: Exception) {
                 loading = false
                 clearContent()
-                addEmptyState("读取失败", e.message ?: "无法获取操作日志")
+                addEmptyState(getString(R.string.read_failed_title), e.message ?: getString(R.string.audit_read_failed_body))
                 return@launch
             }
             loading = false
@@ -48,20 +48,20 @@ class AuditActivity : ScreenScaffold() {
     private fun render() {
         clearContent()
         if (allEntries.isEmpty()) {
-            addEmptyState("暂无日志记录", "服务器上的操作会显示在这里")
+            addEmptyState(getString(R.string.audit_empty), getString(R.string.audit_empty_hint))
             return
         }
         val list = allEntries.filter(::matches)
         addSummary(list)
         if (list.isEmpty()) {
-            addEmptyState("没有匹配的记录", "换个筛选条件试试")
+            addEmptyState(getString(R.string.audit_no_match), getString(R.string.audit_no_match_hint))
             return
         }
 
         val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
         var lastDay = ""
         for (e in list) {
-            val day = if (e.time > 0) dayFmt.format(Date(e.time * 1000)) else "未知日期"
+            val day = if (e.time > 0) dayFmt.format(Date(e.time * 1000)) else getString(R.string.audit_unknown_date)
             if (day != lastDay) {
                 addSectionHeader(dayLabel(day))
                 lastDay = day
@@ -76,18 +76,18 @@ class AuditActivity : ScreenScaffold() {
                 onClick = { showDetail(e) },
             )
         }
-        addText("仅显示最近 200 条 · 当前筛选:${filterLabel()} · 记录只读不可修改")
+        addText(getString(R.string.audit_hint, filterLabel()))
     }
 
     /** 汇总卡:筛选后的条数、失败数、涉及用户数。 */
     private fun addSummary(list: List<AuditEntry>) {
-        addSectionHeader("概览")
+        addSectionHeader(getString(R.string.audit_overview))
         addCard { card ->
-            addKeyValue(card, "记录", "${list.size} / ${allEntries.size} 条")
-            addKeyValue(card, "失败", "${list.count { it.status >= 400 }} 条")
-            addKeyValue(card, "涉及用户", list.mapNotNull { it.user.ifBlank { null } }.distinct().size.toString())
+            addKeyValue(card, getString(R.string.audit_label_records), getString(R.string.audit_count_ratio, list.size, allEntries.size))
+            addKeyValue(card, getString(R.string.audit_label_fail), getString(R.string.audit_count, list.count { it.status >= 400 }))
+            addKeyValue(card, getString(R.string.audit_label_users), list.mapNotNull { it.user.ifBlank { null } }.distinct().size.toString())
             val latest = list.firstOrNull { it.time > 0 }
-            addKeyValue(card, "最近一条", latest?.let { FileFormat.date(it.time) } ?: "—")
+            addKeyValue(card, getString(R.string.audit_label_latest), latest?.let { FileFormat.date(it.time) } ?: "—")
         }
     }
 
@@ -104,32 +104,33 @@ class AuditActivity : ScreenScaffold() {
 
     private fun showDetail(e: AuditEntry) {
         val sheet = Sheet(this, e.action.ifBlank { e.method })
-        sheet.keyValue("时间", if (e.time > 0) FileFormat.date(e.time) else "—")
-        sheet.keyValue("用户", e.user.ifBlank { "—" })
+        sheet.keyValue(getString(R.string.audit_time), if (e.time > 0) FileFormat.date(e.time) else "—")
+        sheet.keyValue(getString(R.string.audit_user), e.user.ifBlank { "—" })
         sheet.keyValue("IP", e.ip.ifBlank { "—" })
-        sheet.keyValue("动作", e.action.ifBlank { "—" })
-        sheet.keyValue("请求", "${e.method} ${e.path}")
-        if (e.target.isNotBlank()) sheet.keyValue("对象", e.target)
-        sheet.keyValue("状态", e.status.toString())
-        sheet.primary("关闭") { sheet.dismiss() }
+        sheet.keyValue(getString(R.string.audit_action), e.action.ifBlank { "—" })
+        sheet.keyValue(getString(R.string.audit_request), "${e.method} ${e.path}")
+        if (e.target.isNotBlank()) sheet.keyValue(getString(R.string.audit_target), e.target)
+        sheet.keyValue(getString(R.string.audit_status), e.status.toString())
+        sheet.primary(getString(R.string.action_close)) { sheet.dismiss() }
         sheet.show()
     }
 
     private fun showFilter() {
         val options = listOf(FILTER_ALL, FILTER_FAIL, FILTER_LOGIN, FILTER_FILE, FILTER_ADMIN)
         val labels = options.map(::filterName)
-        val sheet = Sheet(this, "筛选日志")
+        val sheet = Sheet(this, getString(R.string.audit_filter_title))
         sheet.segmented(labels, options.indexOf(filter)) { i ->
             filter = options.getOrElse(i) { FILTER_ALL }
             sheet.dismiss()
             render()
         }
-        sheet.tonal("取消") { sheet.dismiss() }
+        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
         sheet.show()
     }
 
     private fun matches(e: AuditEntry): Boolean = when (filter) {
         FILTER_FAIL -> e.status >= 400
+        // 这里的「登录」是服务端返回的动作文本,用于匹配,不能翻译(i18n 基线保留 1 处)。
         FILTER_LOGIN -> e.path.contains("/auth/") || e.action.contains("登录") || e.action.contains("login", true)
         FILTER_FILE -> FILE_PATHS.any { e.path.contains(it) }
         FILTER_ADMIN -> ADMIN_PATHS.any { e.path.contains(it) }
@@ -137,11 +138,11 @@ class AuditActivity : ScreenScaffold() {
     }
 
     private fun filterName(id: String): String = when (id) {
-        FILTER_FAIL -> "失败"
-        FILTER_LOGIN -> "登录"
-        FILTER_FILE -> "文件"
-        FILTER_ADMIN -> "管理"
-        else -> "全部"
+        FILTER_FAIL -> getString(R.string.audit_filter_fail)
+        FILTER_LOGIN -> getString(R.string.audit_filter_login)
+        FILTER_FILE -> getString(R.string.audit_filter_file)
+        FILTER_ADMIN -> getString(R.string.audit_filter_admin)
+        else -> getString(R.string.audit_filter_all)
     }
 
     private fun filterLabel() = filterName(filter)
@@ -152,8 +153,8 @@ class AuditActivity : ScreenScaffold() {
         val yesterday = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
             .format(Date(System.currentTimeMillis() - 24 * 3600 * 1000))
         return when (day) {
-            today -> "今天"
-            yesterday -> "昨天"
+            today -> getString(R.string.audit_today)
+            yesterday -> getString(R.string.audit_yesterday)
             else -> day
         }
     }

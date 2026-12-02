@@ -2,7 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.86**（`versionCode` 95）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.87**（`versionCode` 96）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-03，**i18n 第四期 b-1** / 1.8.87）**：告警中心、操作日志、存储库管理、用户管理四个管理页中文字面量全部词条化(共 138 处),新增中英词条各 105 条(总计 408),硬编码基线 1427 → **1290 处 / 56 文件**;剩余 4 个管理页(设备/维护/存储分析/版本检查,约 259 处)留作 i18n-4b-2。
 
 > **已完成（2026-12-03，**设置页语言切换** / 1.8.86）**：「设置 → 传输与外观」新增「语言」分区(跟随系统 / 简体中文 / English),基于 `AppCompatDelegate.setApplicationLocales` 与 `autoStoreLocales`,切换后全局立即重建生效并持久化;新增中英词条各 6 条(总计 303);单测 289 → 291。
 

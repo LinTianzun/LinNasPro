@@ -19,7 +19,7 @@ LinNasPro 的 Android 客户端最初只有中文硬编码文案,从 **1.8.82** 
 | 已迁移文件 | `ui/player/PlayerRoot.kt`、`PlayerDetailPane.kt`、`PlayerSheets.kt`、`ui/settings/SettingsHomeScreen.kt`、`SettingsConnectionScreen.kt`、`SettingsContentScreen.kt`、`SettingsAppearanceScreen.kt`、`ui/files/FilesHeader.kt`、`ui/files/FilesList.kt`、`ui/trash/TrashScreen.kt`(四期共 365 处文案) |
 | 应用名 | `AndroidManifest.xml` 的 `android:label` 改为 `@string/app_name` |
 | 系统语言入口 | `android:localeConfig="@xml/locales_config"`(Android 13+ 可在「设置 → 应用 → LinNasPro → 语言」切换中/英) |
-| 硬编码基线 | **1427 处 / 59 个 Kotlin 文件**(`android/app/src/test/resources/i18n-baseline.txt`) |
+| 硬编码基线 | **1290 处 / 59 个 Kotlin 文件**(`android/app/src/test/resources/i18n-baseline.txt`) |
 | 自动校验 | `I18nGuardTest` 两道闸:①硬编码中文不得比基线多;②每个词条必须有英文翻译 |
 
 ## 约定
