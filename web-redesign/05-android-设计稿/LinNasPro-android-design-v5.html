@@ -113,6 +113,32 @@
   .stat span{display:block;font-size:10px;color:var(--text-dim);margin-top:3px}
   .stat.alert b{color:var(--danger)}
 
+  /* home hero */
+  .hero{background:linear-gradient(135deg, var(--primary), color-mix(in oklab, var(--primary) 55%, var(--surface-high)));
+        border-radius:18px;padding:14px 15px 13px;margin-bottom:10px;color:var(--on-primary);
+        border:1px solid color-mix(in oklab, var(--on-primary) 10%, transparent)}
+  .hero-top{display:flex;align-items:center;gap:9px}
+  .hero .dot{background:color-mix(in oklab, var(--success) 88%, var(--on-primary));box-shadow:0 0 0 3px color-mix(in oklab,var(--on-primary) 20%, transparent)}
+  .hero .hname{font-size:13px;font-weight:600;letter-spacing:.1px}
+  .hero .hver{font-size:10px;font-weight:500;opacity:.72;margin-left:4px;font-variant-numeric:tabular-nums}
+  .hero .hmeta{font-size:10.5px;opacity:.74;margin-top:2px}
+  .hero .hrole{font-size:10px;padding:2px 8px;border-radius:99px;background:color-mix(in oklab,var(--on-primary) 14%, transparent);
+               border:1px solid color-mix(in oklab,var(--on-primary) 24%, transparent);white-space:nowrap}
+  .hero .greet{font-size:19px;font-weight:700;letter-spacing:.2px;margin:12px 0 10px}
+  .hero .hstore{font-size:12px;opacity:.92}
+  .hero .hstore b{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;margin-right:2px}
+  .hero .hstore span{opacity:.74}
+  .hero .hbar{height:6px;border-radius:99px;background:color-mix(in oklab,var(--on-primary) 22%, transparent);overflow:hidden;margin-top:8px}
+  .hero .hbar > i{display:block;height:100%;border-radius:99px;background:var(--on-primary)}
+  .hero .hstats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:13px;padding-top:11px;
+                border-top:1px solid color-mix(in oklab,var(--on-primary) 18%, transparent)}
+  .hero .hstats > div{text-align:center;min-width:0}
+  .hero .hstats > div + div{border-left:1px solid color-mix(in oklab,var(--on-primary) 15%, transparent)}
+  .hero .hstats b{display:block;font-size:15.5px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+  .hero .hstats span{display:block;font-size:10px;opacity:.74;margin-top:3px;white-space:nowrap}
+  .cardhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:2px}
+  .more{font-size:10.5px;color:var(--text-dim);white-space:nowrap}
+
   /* quick grid */
   .quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
   .qt{background:var(--surface);border:1px solid var(--outline);border-radius:14px;padding:11px 6px 9px;display:grid;justify-items:center;gap:6px}
@@ -283,80 +309,23 @@
     <div class="screen">
       <div class="sbar"><span>12:31</span><span class="sicons"><i></i><i></i><i></i></span></div>
       <div class="body">
-        <div class="identity">
-          <span class="dot"></span>
-          <div class="grow">
-            <div class="name">HomeNas</div>
-            <div class="meta">v1.18.7 · 局域网直连</div>
-          </div>
-          <span class="role">管理员</span>
-        </div>
-
-        <div class="card">
-          <div class="storage-head">
-            <div>
-              <div class="label">存储池</div>
-              <div class="big">4.89 <small>/ 7.00 TB · 已用 70%</small></div>
-            </div>
-          </div>
-          <div class="bar"><i style="width:70%"></i></div>
-          <div class="librows">
-            <div class="lib">
-              <span class="ic"><svg class="i" style="width:14px;height:14px"><use href="#i-image"/></svg></span>
-              <div class="grow">
-                <div class="nm">H盘 · 媒体库</div>
-                <div class="meta">2.10 / 3.30 TB · 244,982 文件</div>
-                <div class="bar thin"><i style="width:64%"></i></div>
-              </div>
-              <span class="pct">64%</span>
-            </div>
-            <div class="lib">
-              <span class="ic"><svg class="i" style="width:14px;height:14px"><use href="#i-archive"/></svg></span>
-              <div class="grow">
-                <div class="nm">I盘 · 归档与备份 <span class="pill" style="margin-left:4px"><svg class="i" style="width:9px;height:9px;vertical-align:-1px"><use href="#i-lock"/></svg> 只读</span></div>
-                <div class="meta">2.48 / 2.70 TB · 17,204 文件 · 已用 92%</div>
-                <div class="bar thin"><i class="warnf" style="width:92%"></i></div>
-              </div>
-              <span class="pct">92%</span>
-            </div>
-            <div class="lib">
-              <span class="ic"><svg class="i" style="width:14px;height:14px"><use href="#i-chat"/></svg></span>
-              <div class="grow">
-                <div class="nm">手机备份 <span class="pill" style="margin-left:4px">离线</span></div>
-                <div class="meta">0.31 / 1.00 TB · 12,118 文件</div>
-                <div class="bar thin"><i style="width:31%"></i></div>
-              </div>
-              <span class="pct">31%</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="card tight" style="border-color:color-mix(in oklab,var(--danger) 34%,transparent)">
-          <div class="row first last" style="padding:2px 0">
-            <svg class="i" style="color:var(--danger)"><use href="#i-alert"/></svg>
+        <div class="hero">
+          <div class="hero-top">
+            <span class="dot"></span>
             <div class="grow">
-              <div class="t1" style="color:var(--danger)">I盘 已用 92% · 空间告警</div>
-              <div class="t2">到 95% 将拒绝上传 · 去存储分析</div>
+              <div class="hname">HomeNas <span class="hver">v1.18.7</span></div>
+              <div class="hmeta">局域网直连 · 192.168.1.9</div>
             </div>
-            <span class="chev"><svg class="i" style="width:16px;height:16px"><use href="#i-chev"/></svg></span>
+            <span class="hrole">管理员</span>
           </div>
-        </div>
-
-        <div class="card tight">
-          <div class="scan">
-            <div class="ring"><i></i></div>
-            <div class="grow">
-              <div class="t1">正在索引 H盘</div>
-              <div class="t2 num">68% · 12,406 / 18,204 文件</div>
-            </div>
-            <span class="pill">上次 12-02 21:40</span>
+          <div class="greet">晚上好，林</div>
+          <div class="hstore"><b class="num">4.89</b> / 7.00 TB <span>· 可用 2.11 TB</span></div>
+          <div class="hbar"><i style="width:70%"></i></div>
+          <div class="hstats">
+            <div><b class="num">132,406</b><span>已索引文件</span></div>
+            <div><b class="num">2</b><span>进行中任务</span></div>
+            <div><b class="num">2/3</b><span>备份设备正常</span></div>
           </div>
-        </div>
-
-        <div class="stats">
-          <div class="stat"><b class="num">132,406</b><span>已索引文件</span></div>
-          <div class="stat alert"><b class="num">2</b><span>未读告警</span></div>
-          <div class="stat"><b class="num">4</b><span>进行中任务</span></div>
         </div>
 
         <div class="quick">
@@ -366,12 +335,12 @@
           <div class="qt"><span class="ic"><svg class="i"><use href="#i-shield"/></svg></span><span>保险箱</span></div>
           <div class="qt"><span class="ic"><svg class="i"><use href="#i-chat"/></svg></span><span>对话空间</span></div>
           <div class="qt"><span class="ic"><svg class="i"><use href="#i-backup"/></svg></span><span>备份</span></div>
-          <div class="qt"><span class="ic"><svg class="i"><use href="#i-chart"/></svg></span><span>存储分析</span></div>
-          <div class="qt off"><span class="ic"><svg class="i"><use href="#i-devices"/></svg></span><span>设备</span></div>
+          <div class="qt"><span class="ic"><svg class="i"><use href="#i-devices"/></svg></span><span>设备</span></div>
+          <div class="qt"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span><span>照片</span></div>
         </div>
 
         <div class="card">
-          <div class="label" style="margin-bottom:4px">传输中心</div>
+          <div class="cardhead"><span class="label">传输中心</span><span class="more">全部 ›</span></div>
           <div class="row first">
             <span class="ic" style="color:var(--primary)"><svg class="i" style="width:15px;height:15px"><use href="#i-backup"/></svg></span>
             <div class="grow"><div class="t1">IMG_20241202_214113.jpg</div><div class="t2 num">上传 · 2.4 MB/s · 剩余 12 秒</div></div>
@@ -383,45 +352,58 @@
             <span class="pill">41%</span>
           </div>
           <div class="row last">
-            <span class="ic" style="color:var(--text-dim)"><svg class="i" style="width:15px;height:15px"><use href="#i-offline"/></svg></span>
-            <div class="grow"><div class="t1">蓝色星球.EP2.mp4</div><div class="t2">离线缓存 · 等待 Wi-Fi</div></div>
-            <span class="pill">排队</span>
+            <span class="ic" style="color:var(--success)"><svg class="i" style="width:15px;height:15px"><use href="#i-image"/></svg></span>
+            <div class="grow"><div class="t1">相册备份</div><div class="t2 num">本次 24/27 张 · 自动 · 仅 Wi-Fi</div></div>
+            <span class="pill ok">88%</span>
           </div>
         </div>
 
         <div class="card">
-          <div class="label">继续观看</div>
-          <div class="posters">
-            <div class="poster"><div class="art"></div><div class="cap"><b>漫长的季节</b><i>S01E03 · 42%</i></div></div>
-            <div class="poster"><div class="art" style="background:linear-gradient(135deg,color-mix(in oklab,var(--success) 22%,var(--surface-high)),var(--surface-high))"></div><div class="cap"><b>蓝色星球</b><i>EP2 · 15%</i></div></div>
-            <div class="poster"><div class="art" style="background:linear-gradient(135deg,color-mix(in oklab,var(--warn) 22%,var(--surface-high)),var(--surface-high))"></div><div class="cap"><b>奥本海默</b><i>01:22:00</i></div></div>
+          <div class="cardhead"><span class="label">照片备份</span><span class="more">管理 ›</span></div>
+          <div class="row first">
+            <span class="ic" style="color:var(--primary)"><svg class="i" style="width:15px;height:15px"><use href="#i-devices"/></svg></span>
+            <div class="grow"><div class="t1">本机 · Pixel 8</div><div class="t2 num">2 分钟前 · 今日 24 张 · 累计 2,847 张</div></div>
+            <span class="pill ok">正常</span>
+          </div>
+          <div class="row">
+            <span class="ic" style="color:var(--primary)"><svg class="i" style="width:15px;height:15px"><use href="#i-devices"/></svg></span>
+            <div class="grow"><div class="t1">家庭平板</div><div class="t2 num">1 小时前 · 昨日 156 张 · 累计 1,204 张</div></div>
+            <span class="pill ok">正常</span>
+          </div>
+          <div class="row last">
+            <span class="ic" style="color:var(--text-dim)"><svg class="i" style="width:15px;height:15px"><use href="#i-devices"/></svg></span>
+            <div class="grow"><div class="t1">林の旧手机</div><div class="t2 num">12 天未运行 · 本次 12 张失败</div></div>
+            <span class="pill warn">有失败</span>
           </div>
         </div>
 
-        <div class="card tight">
-          <div class="row first last" style="padding:2px 0">
-            <svg class="i" style="color:var(--success)"><use href="#i-check"/></svg>
-            <div class="grow">
-              <div class="t1">照片备份</div>
-              <div class="t2">自动 · 仅 Wi-Fi · 4 台设备 · 上次 12-01 02:00 成功</div>
-            </div>
+        <div class="card">
+          <div class="cardhead"><span class="label">继续观看</span><span class="more">全部 ›</span></div>
+          <div class="row first">
+            <span class="ic" style="color:var(--primary)"><svg class="i" style="width:15px;height:15px"><use href="#i-play"/></svg></span>
+            <div class="grow"><div class="t1">漫长的季节 <span class="pill" style="margin-left:4px">4K HDR</span></div><div class="t2">从 42% 继续 · 第 3 集</div></div>
+            <span class="chev"><svg class="i" style="width:16px;height:16px"><use href="#i-chev"/></svg></span>
+          </div>
+          <div class="row last">
+            <span class="ic" style="color:var(--primary)"><svg class="i" style="width:15px;height:15px"><use href="#i-play"/></svg></span>
+            <div class="grow"><div class="t1">蓝色星球 <span class="pill" style="margin-left:4px">1080p</span></div><div class="t2">从 68% 继续 · EP2</div></div>
             <span class="chev"><svg class="i" style="width:16px;height:16px"><use href="#i-chev"/></svg></span>
           </div>
         </div>
 
         <div class="card">
-          <div class="label" style="margin-bottom:4px">最近文件</div>
+          <div class="cardhead"><span class="label">最近文件</span><span class="more">全部 ›</span></div>
           <div class="row first">
             <span class="ic" style="color:var(--primary)"><svg class="i" style="width:15px;height:15px"><use href="#i-image"/></svg></span>
-            <div class="grow"><div class="t1">IMG_20241202_214113.jpg</div><div class="t2 num">H盘 · 照片/2024/12 · 4.2 MB</div></div>
+            <div class="grow"><div class="t1">IMG_20241202_214113.jpg</div><div class="t2 num">H盘 · 照片/2024/12 · 2 分钟前 · 4.2 MB</div></div>
           </div>
           <div class="row">
             <span class="ic" style="color:var(--text-dim)"><svg class="i" style="width:15px;height:15px"><use href="#i-doc"/></svg></span>
-            <div class="grow"><div class="t1">项目方案-v5.docx</div><div class="t2 num">I盘 · 归档/文档 · 1.1 MB</div></div>
+            <div class="grow"><div class="t1">项目方案-v5.docx</div><div class="t2 num">I盘 · 归档/文档 · 昨天 · 1.1 MB</div></div>
           </div>
           <div class="row last">
-            <span class="ic" style="color:#C0B2FF"><svg class="i" style="width:15px;height:15px"><use href="#i-video"/></svg></span>
-            <div class="grow"><div class="t1">家庭聚会.mp4</div><div class="t2 num">H盘 · 视频/家庭 · 2.6 GB</div></div>
+            <span class="ic" style="color:var(--primary)"><svg class="i" style="width:15px;height:15px"><use href="#i-video"/></svg></span>
+            <div class="grow"><div class="t1">家庭聚会.mp4</div><div class="t2 num">H盘 · 视频/家庭 · 1 小时前 · 2.6 GB · 已看 42%</div></div>
           </div>
         </div>
       </div>
@@ -433,7 +415,7 @@
         <div class="tab"><svg class="i"><use href="#i-user"/></svg><span>我的</span></div>
       </nav>
     </div>
-    <figcaption>首页 · 今天要处理什么（存储池 / 告警 / 索引 / 任务）</figcaption>
+    <figcaption>首页 · 原型式首屏：状态卡 + 快捷宫格 + 传输中心 + 照片备份 + 继续观看 + 最近文件</figcaption>
   </figure>
 
   <!-- ══════════════ 2 文件 ══════════════ -->
