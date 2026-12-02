@@ -86,6 +86,14 @@
 - **C3 Hilt 注入** —— ✅ 完成：`com.google.dagger:hilt-android:2.52` + `hilt-android-compiler`（KSP），根 / app 构建脚本加 `com.google.dagger.hilt.android` 插件；`LinNasProApp` → `@HiltAndroidApp`；`MainViewModel` → `@HiltViewModel @Inject constructor()`；`NasRepository` → `@ActivityRetainedScoped @Inject constructor(client)`（客户端经 `di/AppModule.kt` 的 `@Provides @Singleton` 提供，请求期才读 `ServerConfig` 静态量，构造无需运行时配置）；`SessionsActivity` / `WolActivity` → `@AndroidEntryPoint` + `@Inject lateinit var repo`；`MainActivity` 仍持 `repo = NasRepository(client)` 作为连接根（客户端按会话配置的过渡出口，暂不注入）。行为 1:1，138 单测 0 失败 + `assembleDebug` 通过。
 - **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
 
+### B③-4 设置「传输与外观」页 Compose 化(2026-12-02,1.8.72)
+
+- 新增 `android/app/src/main/java/com/linnaspro/app/ui/settings/SettingsAppearanceScreen.kt`：`SettingsAppearanceState`(`limitOn`/`limitText`/`themeIndex`)、`SettingsAppearanceScreen`、`ThemeGrid`/`ThemeCell`,纯函数 `uploadLimitHint(on)`、`parseUploadLimitKbps(text)`、`themeGridRows(total)`、常量 `THEME_GRID_COLUMNS = 5`。
+- `activity_main.xml`：`settingsPageAppearance`(上传限速行 + 输入框 + 保存 + 配色网格)内层换成 `ComposeView#settings_appearance_compose`。
+- `ui/tabs/SettingsTabController.kt`：删 `setupTheme()` 里手搓 `themeGrid`/`HorizontalScrollView`/`themeCell()` 的 120 行视图代码与 `showSettingsPage()` 里 6 处限速控件绑定,改 `syncAppearanceUi()`/`applyUploadLimitToggle()`/`saveUploadLimit()`/`pickTheme()`;配色切换仍 `ThemeStore.setIndex` + `activity.recreate()`。
+- 新增 `SettingsAppearanceTest` 5 例（文案 / 范围校验 / 网格切分 / 状态默认值），`:app:testDebugUnitTest` 230 例 0 失败。
+- 下一步：B③-5 文件 Tab(`ui/tabs/FileTabController.kt`,57.5KB)迁移 —— 设置页全部完成。
+
 ### B③-3 设置「内容与服务」「管理与维护」页 Compose 化(2026-12-02,1.8.71)
 
 - 新增 `android/app/src/main/java/com/linnaspro/app/ui/settings/SettingsContentScreen.kt`：`SettingsContentState`(未读角标)、`SettingsAdminState`(`canAdmin`)、`SettingsContentScreen`、`SettingsAdminScreen`、`SettingsRowDivider`、`adminRowsFor(canAdmin)`(纯函数,单测锁定角色过滤)。
