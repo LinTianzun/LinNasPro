@@ -2,6 +2,7 @@ package com.linnaspro.app.ui.tabs
 
 import android.view.View
 import android.widget.TextView
+import androidx.compose.ui.platform.ComposeView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -9,6 +10,10 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.linnaspro.app.Entry
 import com.linnaspro.app.ImageActivity
 import com.linnaspro.app.MediaFolderAdapter
+import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.media.MediaHeaderBar
+import com.linnaspro.app.ui.media.MediaHeaderState
+import com.linnaspro.app.ui.media.offlineMediaCount
 import com.linnaspro.app.MediaGridAdapter
 import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.R
@@ -51,6 +56,9 @@ class MediaTabController(
     var allEntries: List<Entry> = emptyList()
         private set
 
+    /** P6:媒体头部 Compose 状态的桥接(类型/模式/路径/离线计数)。 */
+    private val header = MediaHeaderState()
+
     private val folder = MediaFolderState()
 
     /** 绑定视图与交互。替代原 onCreate 里的媒体段落(:276-325)。 */
@@ -74,41 +82,51 @@ class MediaTabController(
         grid.layoutManager = flatManager
         grid.adapter = adapter
 
-        root.findViewById<MaterialButtonToggleGroup>(R.id.mediaModeToggle)
-            .addOnButtonCheckedListener { _, id, checked ->
-                if (!checked) return@addOnButtonCheckedListener
-                mode = if (id == R.id.btnModeFolder) "folder" else "flat"
-                if (mode == "flat") {
-                    folder.resetPath()
-                    pathText.visibility = View.GONE
-                    grid.layoutManager = flatManager
-                    grid.adapter = adapter
-                    load(type)
-                } else {
-                    pathText.visibility = View.VISIBLE
-                    grid.layoutManager = LinearLayoutManager(host.context)
-                    grid.adapter = folderAdapter
-                    if (folder.entries.isEmpty()) load(type) else renderFolder()
-                }
-            }
+        // P6:旧 XML 分段按钮保留视图但隐藏,头部改由 Compose 渲染(MediaHeader.kt)。
+        root.findViewById<View>(R.id.mediaToggle)?.visibility = View.GONE
+        root.findViewById<View>(R.id.mediaModeToggle)?.visibility = View.GONE
 
-        root.findViewById<MaterialButtonToggleGroup>(R.id.mediaToggle)
-            .addOnButtonCheckedListener { _, id, checked ->
-                if (!checked) return@addOnButtonCheckedListener
-                type = when (id) {
-                    R.id.btnTypeImage -> "image"
-                    R.id.btnTypeAudio -> "audio"
-                    else -> "video"
-                }
-                // 切成图片/音乐/视频后目录树完全不同,留在旧目录会显示空白,
-                // 所以类型切换时回到文件夹模式的根目录(平铺模式本来就无路径)。
-                folder.resetPath()
-                load(type)
+        root.findViewById<ComposeView>(R.id.media_header_compose).setContent {
+            LinNasTheme {
+                MediaHeaderBar(
+                    state = header,
+                    onType = { next ->
+                        if (next == type) return@MediaHeaderBar
+                        type = next
+                        header.type = next
+                        // 切成图片/音乐/视频后目录树完全不同,留在旧目录会显示空白,
+                        // 所以类型切换时回到文件夹模式的根目录(平铺模式本来就无路径)。
+                        folder.resetPath()
+                        header.path = ""
+                        load(type)
+                    },
+                    onMode = { next ->
+                        if (next == mode) return@MediaHeaderBar
+                        mode = next
+                        header.mode = next
+                        if (mode == "flat") {
+                            folder.resetPath()
+                            header.path = ""
+                            grid.layoutManager = flatManager
+                            grid.adapter = adapter
+                            load(type)
+                        } else {
+                            grid.layoutManager = LinearLayoutManager(host.context)
+                            grid.adapter = folderAdapter
+                            if (folder.entries.isEmpty()) load(type) else renderFolder()
+                        }
+                    },
+                    onOpenOffline = { host.selectTab(3) },
+                )
             }
+        }
     }
 
     /** 进入媒体 Tab 时加载(替代原 setupBottomNav 的 `Tab.Media -> loadMedia(mediaType)`)。 */
-    fun onTabSelected() = load(type)
+    fun onTabSelected() {
+        load(type)
+        header.offlineCount = offlineMediaCount(OfflineStore.all(host.context))
+    }
 
     private var loadSeq = 0
     /** 各类型最近一次加载结果:在视频 / 图片 / 音频之间来回切换时先复用,避免每次全量重拉。 */
@@ -189,6 +207,7 @@ class MediaTabController(
      */
     private fun renderFolder() {
         pathText.text = if (folder.path.isEmpty()) "全部媒体(根)" else folder.path
+        header.path = folder.path
         // Phase A2b:目录推导逻辑在 MediaFolderState.listCurrent(纯函数,可单测)
         val page = folder.listCurrent()
         folderAdapter.submit(page.dirs + page.files)

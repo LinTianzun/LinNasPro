@@ -175,6 +175,12 @@
                 android:paddingEnd="16dp"
                 android:visibility="gone">
 
+                <!-- P6:媒体头部 Compose 试点(类型/模式/路径/离线计数) -->
+                <androidx.compose.ui.platform.ComposeView
+                    android:id="@+id/media_header_compose"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
                 <com.google.android.material.button.MaterialButtonToggleGroup
                     android:id="@+id/mediaToggle"
                     android:layout_width="match_parent"

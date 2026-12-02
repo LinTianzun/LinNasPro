@@ -1330,4 +1330,6 @@
     <string name="transfer_state_paused">Paused</string>
     <string name="transfer_state_done">Done</string>
     <string name="transfer_state_failed">Failed</string>
+    <string name="media_root">All media</string>
+    <string name="media_offline_count">%1$d items offline</string>
 </resources>

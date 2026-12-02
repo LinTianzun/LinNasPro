@@ -1,0 +1,171 @@
+package com.linnaspro.app.ui.media
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.linnaspro.app.FileKinds
+import com.linnaspro.app.OfflineStore
+import com.linnaspro.app.R
+import com.linnaspro.app.compose.LocalLinNasColors
+
+/**
+ * P6:媒体 Tab 头部(类型 / 浏览模式 / 路径 / 离线计数)的 Compose 试点。
+ *
+ * 只接管头部的三行控件;下方网格仍是 RecyclerView(经 AndroidView 留在布局里),
+ * 行为与旧 XML 一致:切类型回根目录、切模式只换列表适配器。
+ */
+
+/** 媒体头部的可观察状态。 */
+@Stable
+class MediaHeaderState {
+    /** video / image / audio */
+    var type by mutableStateOf("video")
+    /** flat=全部平铺 / folder=文件夹浏览 */
+    var mode by mutableStateOf("flat")
+    /** 文件夹模式的当前路径(空串 = 全部媒体根)。 */
+    var path by mutableStateOf("")
+    /** 已离线(下载完成)的媒体条数,供「离线可用」提示用。 */
+    var offlineCount by mutableIntStateOf(0)
+}
+
+/** 统计已下载完成、扩展名属于视频/图片/音频的离线条目数(纯函数,便于单测)。 */
+internal fun offlineMediaCount(items: List<OfflineStore.Item>): Int = items.count { item ->
+    item.status == OfflineStore.ST_DONE && FileKinds.extOf(item.name).let {
+        it in FileKinds.VIDEO || it in FileKinds.IMAGE || it in FileKinds.AUDIO
+    }
+}
+
+@Composable
+fun MediaHeaderBar(
+    state: MediaHeaderState,
+    onType: (String) -> Unit,
+    onMode: (String) -> Unit,
+    onOpenOffline: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLinNasColors.current
+    Column(modifier = modifier.fillMaxWidth()) {
+        SegmentRow(
+            labels = listOf(
+                "video" to stringResource(R.string.media_video),
+                "image" to stringResource(R.string.media_image),
+                "audio" to stringResource(R.string.media_music),
+            ),
+            selected = state.type,
+            onSelect = onType,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SegmentRow(
+                labels = listOf(
+                    "flat" to stringResource(R.string.media_all),
+                    "folder" to stringResource(R.string.files_folder),
+                ),
+                selected = state.mode,
+                onSelect = onMode,
+                compact = true,
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            if (state.offlineCount > 0) {
+                Text(
+                    text = stringResource(R.string.media_offline_count, state.offlineCount),
+                    color = colors.primary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.surfaceHigh)
+                        .clickable { onOpenOffline() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        }
+        if (state.mode == "folder") {
+            Text(
+                text = state.path.ifEmpty { stringResource(R.string.media_root) },
+                color = colors.textDim,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+/** 胶囊分段控件:选中态主色 12% 底 + 主色字,未选中透明 + 次色字。 */
+@Composable
+private fun SegmentRow(
+    labels: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    compact: Boolean = false,
+) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(colors.surfaceHigh)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        labels.forEach { (key, label) ->
+            val active = key == selected
+            Box(
+                modifier = if (compact) {
+                    Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (active) colors.primary.copy(alpha = 0.12f) else colors.surfaceHigh.copy(alpha = 0f))
+                        .clickable { onSelect(key) }
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                } else {
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (active) colors.primary.copy(alpha = 0.12f) else colors.surfaceHigh.copy(alpha = 0f))
+                        .clickable { onSelect(key) }
+                        .padding(vertical = 8.dp)
+                },
+            ) {
+                Text(
+                    text = label,
+                    color = if (active) colors.primary else colors.textDim,
+                    fontSize = if (compact) 11.sp else 13.sp,
+                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+        }
+    }
+}

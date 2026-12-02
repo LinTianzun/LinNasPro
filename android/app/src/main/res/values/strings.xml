@@ -1330,4 +1330,6 @@
     <string name="transfer_state_paused">已暂停</string>
     <string name="transfer_state_done">已完成</string>
     <string name="transfer_state_failed">失败</string>
+    <string name="media_root">全部媒体</string>
+    <string name="media_offline_count">离线可用 %1$d 项</string>
 </resources>

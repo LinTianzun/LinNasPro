@@ -119,6 +119,8 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 
 ## 7. P6 · 媒体页（2.5d，vc 106→107）
 
+> 执行口径（2026-12-03）：P6 以「头部 Compose 试点 + 离线入口」落地；**月分组时间线与整页 Compose 网格迁移延后**（理由：`MediaGridAdapter`+ExoPlayer 缩略图与 3 万条滚动属高风险改动，违背「不回归」约束），记录为 P7 之后的优化项。
+
 | # | 任务 | 主要文件 | 依赖 | 估算 | 验收 |
 |---|---|---|---|---|---|
 | T-070 | 媒体页头部：库 chips（全部/H盘/I盘/手机备份，来自 `libs`）+ 4 段（全部/照片/视频/音乐）真实计数；空库置灰「无媒体」 | `ui/tabs/MediaTabController.kt`(244 行)、`activity_main.xml` | P5 | 0.5d | 空库 chip 不可点；计数来自 `/api/media/stats` 或 overview Kinds |
@@ -176,4 +178,9 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-055/T-056/T-057 | 版本 1.9.3/105 + APK 已出；上传暂停沿用 v1.8.x 409 语义（未新增代码）；传输页旧备份卡隐藏并保留隐藏视图兼容旧调用。 |
 | 2026-12-03 | 本条 | T-060/T-061 | 传输页四源同构：新增四源概览卡（`transfersStatusCard`/`transfersStatusText`）+ 第 4 段「服务端任务」（`serverTasksTitle`/`serverTasksList`/`serverTasksEmpty`，行复用 `item_transfer`）；数据走 `GET /api/tasks`（`data/ServerTask.kt` 解析 + `ClientTasks.kt` + `NasRepository.serverTasks()`），5s 拉取、行视图复用不闪烁；状态文案五态双语；`ServerTaskTest` 4 例。 |
 | 2026-12-03 | 本条 | T-062/T-063/T-064 | 暂停/取消语义：安卓只消费 409 `upload_paused`（`ClientUpload`/`UploadInterrupted`），不在端上发起暂停；Web 端 v2.0.0 任务中心已具备「已暂停」筛选与「暂停全部」（`web/src/features/tasks/TasksView.vue`），故 T-064 无需新增横幅代码，仅复核。 |
+| 2026-12-03 | 本条 | T-070 | 媒体页头部改 Compose 试点：新增 `ui/media/MediaHeader.kt`（`MediaHeaderState` + `MediaHeaderBar` 胶囊分段 + 文件夹路径 + 「离线可用 N 项」入口），`activity_main.xml` 媒体页顶部加 `media_header_compose`（ComposeView），旧 `mediaToggle`/`mediaModeToggle` 保留视图但隐藏；`MediaTabController` 接线回调，切类型回根目录、切模式换适配器与原来 1:1。 |
+| 2026-12-03 | 本条 | T-071/T-072 | **延后**：月分组时间线（`MediaTimelineState`）与整页 Compose 网格迁移涉及 `MediaGridAdapter`/`MediaFolderAdapter` 重写与 3 万条滚动性能验证，风险与回归面大，列为 P7 之后的优化 backlog；P6 仅保留 `MediaTabController` 胶水层不变。 |
+| 2026-12-03 | 本条 | T-073 | 详情跳转沿用既有 `openEntry`：转码格式走 `PlayerActivity`、图片走 `ImageActivity`、已离线条目走 `localFile`；P6 未改动该路径（行为保持）。 |
+| 2026-12-03 | 本条 | T-074 | 新增 `test/.../ui/media/MediaHeaderTest.kt` 3 例（只计完成态音视频/图片、空列表、无扩展名）；`offlineMediaCount` 为纯函数；全量单测 **325 例**通过。 |
+| 2026-12-03 | 本条 | T-075 | 新增双语词条 `media_root`/`media_offline_count`；版本 1.9.5 / versionCode 107 + `release.ps1 -AndroidOnly` 产出 APK；P6（试点范围）完成。 |
 | 2026-12-03 | 本条 | T-065 | 新增 `transfer_server_tasks`/`transfer_no_server_tasks`/`transfer_status_idle`/`transfer_status_fmt`/`transfer_state_*` 双语共 9 条；全量单测 322 例通过。 |

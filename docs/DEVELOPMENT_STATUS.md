@@ -9,7 +9,7 @@
 | 组件 | 版本 | 说明 |
 |---|---|---|
 | Windows 服务端 | 1.18.4 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.9.4（versionCode 106，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Android 客户端 | 1.9.5（versionCode 107，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 1.10.4（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
