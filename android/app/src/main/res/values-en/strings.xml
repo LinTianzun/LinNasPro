@@ -1321,4 +1321,13 @@
     <string name="backup_cancel">Cancel</string>
     <string name="backup_close">Close</string>
     <string name="backup_default_dir">/lib1/PhoneBackup</string>
+    <string name="transfer_server_tasks">Server tasks</string>
+    <string name="transfer_no_server_tasks">No running server tasks (indexing, transcode and backups show up here)</string>
+    <string name="transfer_status_idle">Waiting for tasks…</string>
+    <string name="transfer_status_fmt">%1$d active · uploads %2$d · offline %3$d · downloads %4$d · server %5$d</string>
+    <string name="transfer_state_pending">Queued</string>
+    <string name="transfer_state_running">Running</string>
+    <string name="transfer_state_paused">Paused</string>
+    <string name="transfer_state_done">Done</string>
+    <string name="transfer_state_failed">Failed</string>
 </resources>

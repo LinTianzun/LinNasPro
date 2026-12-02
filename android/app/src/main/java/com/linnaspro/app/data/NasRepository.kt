@@ -149,6 +149,9 @@ class NasRepository @Inject constructor(
 
     suspend fun disks() = io { client.disks() }
 
+    /** 服务端任务中心(传输页「服务端任务」段,只读)。 */
+    suspend fun serverTasks() = io { client.serverTasks() }
+
     suspend fun version() = io { client.version() }
 
     suspend fun serverName() = io { client.serverName() }

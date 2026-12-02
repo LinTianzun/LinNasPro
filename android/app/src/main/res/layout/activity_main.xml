@@ -458,6 +458,28 @@
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 
+                    <!-- v4 P5:四源概览状态卡 -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/transfersStatusCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        app:cardBackgroundColor="?attr/lSurface"
+                        app:cardCornerRadius="16dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="?attr/lOutline"
+                        app:strokeWidth="1dp">
+
+                        <TextView
+                            android:id="@+id/transfersStatusText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:padding="14dp"
+                            android:text="@string/transfer_status_idle"
+                            android:textColor="?attr/lTextDim"
+                            android:textSize="12.5sp" />
+                    </com.google.android.material.card.MaterialCardView>
+
                     <TextView
                         style="@style/TextLabel"
                         android:layout_width="wrap_content"
@@ -633,6 +655,47 @@
                             android:paddingStart="8dp"
                             android:paddingEnd="0dp"
                             android:text="@string/transfer_no_downloads" />
+                    </LinearLayout>
+
+                    <!-- v4 P5:服务端任务中心(只读) -->
+                    <TextView
+                        android:id="@+id/serverTasksTitle"
+                        style="@style/TextSection"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:text="@string/transfer_server_tasks" />
+
+                    <LinearLayout
+                        android:id="@+id/serverTasksList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="vertical" />
+
+                    <LinearLayout
+                        android:id="@+id/serverTasksEmpty"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:paddingTop="10dp"
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:layout_width="@dimen/icon_sm"
+                            android:layout_height="@dimen/icon_sm"
+                            android:src="@drawable/ic_transfer"
+                            app:tint="?attr/lOutline"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no" />
+
+                        <TextView
+                            style="@style/EmptyHint"
+                            android:layout_marginTop="0dp"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="0dp"
+                            android:text="@string/transfer_no_server_tasks" />
                     </LinearLayout>
                 </LinearLayout>
             </ScrollView>

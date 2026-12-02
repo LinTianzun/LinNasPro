@@ -20,6 +20,9 @@ import com.linnaspro.app.TransferStore
 import com.linnaspro.app.UiPrefs
 import com.linnaspro.app.upload.UploadService
 import com.linnaspro.app.FileKinds
+import com.linnaspro.app.Downloads
+import com.linnaspro.app.data.ServerTask
+import com.linnaspro.app.data.activeServerTaskCount
 import java.io.File
 
 /**
@@ -44,6 +47,15 @@ class TransferTabController(
     private lateinit var downloadEmpty: View
     private lateinit var offlineList: LinearLayout
     private lateinit var offlineEmpty: View
+    private lateinit var serverTaskList: LinearLayout
+    private lateinit var serverTaskEmpty: View
+    private lateinit var statusText: android.widget.TextView
+
+    /** v4 P5:服务端任务列表(5s 拉一次;行视图复用,避免每秒重建)。 */
+    private val serverTaskViews = mutableMapOf<String, View>()
+    private var serverTasks: List<ServerTask> = emptyList()
+    private var serverTasksAt = 0L
+    private var serverTasksLoading = false
 
     // v1.8.1 传输页:复用行视图(此前每秒重建整页 → 进度条反复从 0 动画,看起来在闪烁)
     private val uploadViews = mutableMapOf<String, View>()
@@ -72,6 +84,9 @@ class TransferTabController(
         downloadEmpty = root.findViewById(R.id.downloadEmpty)
         offlineList = root.findViewById(R.id.offlineList)
         offlineEmpty = root.findViewById(R.id.offlineEmpty)
+        serverTaskList = root.findViewById(R.id.serverTasksList)
+        serverTaskEmpty = root.findViewById(R.id.serverTasksEmpty)
+        statusText = root.findViewById(R.id.transfersStatusText)
     }
 
     /** 开始每秒轮询(在 onResume 调用;幂等,先移除旧回调)。 */
@@ -90,6 +105,88 @@ class TransferTabController(
         renderUploads()
         renderOffline()
         renderDownloads()
+        refreshServerTasks()
+        renderServerTasks()
+        updateStatusCard()
+    }
+
+    private fun refreshServerTasks() {
+        val now = System.currentTimeMillis()
+        if (serverTasksLoading || now - serverTasksAt < 5000L) return
+        serverTasksLoading = true
+        serverTasksAt = now
+        host.launch {
+            try {
+                serverTasks = host.repo.serverTasks()
+            } catch (_: Exception) {
+                // 服务端不可达时保留上次结果,不打断本地上传/下载区渲染
+            } finally {
+                serverTasksLoading = false
+            }
+        }
+    }
+
+    /** 四源概览:活动任务数 + 每源条目数(总览卡)。 */
+    private fun updateStatusCard() {
+        val uploads = UploadService.progress.values.count {
+            it.state == UploadService.ST_RUNNING || it.state == UploadService.ST_QUEUED ||
+                it.state == UploadService.ST_PAUSED
+        }
+        val offline = OfflineStore.all(ctx).size
+        val downloads = Downloads.tasks(ctx).size
+        val server = activeServerTaskCount(serverTasks)
+        statusText.text = if (uploads + server == 0 && offline == 0 && downloads == 0) {
+            ctx.getString(R.string.transfer_status_idle)
+        } else {
+            ctx.getString(R.string.transfer_status_fmt, uploads + server, uploads, offline, downloads, server)
+        }
+        if (serverTasks.isNotEmpty()) {
+            serverTaskList.visibility = android.view.View.VISIBLE
+        }
+    }
+
+    private fun renderServerTasks() {
+        serverTaskEmpty.visibility = if (serverTasks.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        val alive = serverTasks.mapTo(HashSet()) { it.id }
+        for (k in serverTaskViews.keys.filter { it !in alive }) {
+            serverTaskViews.remove(k)?.let { serverTaskList.removeView(it) }
+        }
+        val inflater = android.view.LayoutInflater.from(ctx)
+        serverTasks.forEachIndexed { index, t ->
+            var v = serverTaskViews[t.id]
+            if (v == null) {
+                v = inflater.inflate(R.layout.item_transfer, serverTaskList, false)
+                serverTaskViews[t.id] = v
+                serverTaskList.addView(v, index)
+            }
+            v.findViewById<android.widget.TextView>(R.id.tname).text = t.title.ifBlank { t.kind }
+            val stateLabel = ctx.getString(
+                when (t.state) {
+                    "pending" -> R.string.transfer_state_pending
+                    "running" -> R.string.transfer_state_running
+                    "paused" -> R.string.transfer_state_paused
+                    "done" -> R.string.transfer_state_done
+                    "failed" -> R.string.transfer_state_failed
+                    else -> R.string.transfer_state_running
+                },
+            )
+            v.findViewById<android.widget.TextView>(R.id.tstate).text =
+                if (t.error.isBlank()) stateLabel else "$stateLabel · ${t.error}"
+            val speed = v.findViewById<android.widget.TextView>(R.id.tspeed)
+            if (t.speedBps > 0) {
+                speed.text = com.linnaspro.app.SpeedMeter.format(t.speedBps)
+                speed.visibility = android.view.View.VISIBLE
+            } else {
+                speed.visibility = android.view.View.GONE
+            }
+            val bar = v.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.tprog)
+            bar.max = 100
+            bar.setProgressCompat((t.progress * 100).toInt(), false)
+            bar.visibility = if (t.state == "running" || t.state == "paused") android.view.View.VISIBLE else android.view.View.GONE
+            v.findViewById<View>(R.id.tact).visibility = android.view.View.GONE
+            v.findViewById<View>(R.id.tclear).visibility = android.view.View.GONE
+            v.findViewById<View>(R.id.tmore).visibility = android.view.View.GONE
+        }
     }
 
     // ---------- 上传区 ----------

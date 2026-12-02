@@ -174,3 +174,6 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-054/T-056/T-057 | `BackupStateTest` 7 例（含 `canRunServerBackup` 边界）；全量单测 318 例通过；上传暂停语义沿用 v1.8.x 的 409 处理（`ClientUpload`/`UploadInterrupted`），备份走同一上传路径；`compileDebugKotlin` 零告警。 |
 | 2026-12-03 | 本条 | T-052 | 设置页改「全屏覆盖层」：`openSettings(page)`/`closeSettings()`（隐藏底栏与 FAB、返回键与 Tab 切换恢复），`MeItem.Theme/Language→openSettings(4)`、`BackupPrefs/DownloadDir→openSettings(2)`。**未另开 SettingsActivity**——理由：`TabHost` 有 30+ 成员，复制宿主的回归面大于收益，覆盖层行为等价；若后续确需独立 Activity 再单列任务。 |
 | 2026-12-03 | 本条 | T-055/T-056/T-057 | 版本 1.9.3/105 + APK 已出；上传暂停沿用 v1.8.x 409 语义（未新增代码）；传输页旧备份卡隐藏并保留隐藏视图兼容旧调用。 |
+| 2026-12-03 | 本条 | T-060/T-061 | 传输页四源同构：新增四源概览卡（`transfersStatusCard`/`transfersStatusText`）+ 第 4 段「服务端任务」（`serverTasksTitle`/`serverTasksList`/`serverTasksEmpty`，行复用 `item_transfer`）；数据走 `GET /api/tasks`（`data/ServerTask.kt` 解析 + `ClientTasks.kt` + `NasRepository.serverTasks()`），5s 拉取、行视图复用不闪烁；状态文案五态双语；`ServerTaskTest` 4 例。 |
+| 2026-12-03 | 本条 | T-062/T-063/T-064 | 暂停/取消语义：安卓只消费 409 `upload_paused`（`ClientUpload`/`UploadInterrupted`），不在端上发起暂停；Web 端 v2.0.0 任务中心已具备「已暂停」筛选与「暂停全部」（`web/src/features/tasks/TasksView.vue`），故 T-064 无需新增横幅代码，仅复核。 |
+| 2026-12-03 | 本条 | T-065 | 新增 `transfer_server_tasks`/`transfer_no_server_tasks`/`transfer_status_idle`/`transfer_status_fmt`/`transfer_state_*` 双语共 9 条；全量单测 322 例通过。 |
