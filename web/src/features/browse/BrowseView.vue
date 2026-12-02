@@ -33,7 +33,7 @@ import CollectionPickModal from '@/features/collection/CollectionPickModal.vue'
 import ShareCreateModal from '@/features/shares/ShareCreateModal.vue'
 import ZipPreviewModal from './ZipPreviewModal.vue'
 import type { LsEntry } from '@/api/modules/files'
-import { fmtSize, fileKind } from '@/lib/format'
+import { fmtSize, fmtTime, fileKind, fileIcon } from '@/lib/format'
 import { compareNatural } from '@/lib/naturalSort'
 import { isPathMediaHidden } from '@/lib/mediaHide'
 import { isArchiveName } from '@/lib/zipPreview'
@@ -152,6 +152,9 @@ watch([allSelected, someSelected], () => {
 
 // ---------- 键盘导航(↑↓/Home/End/PgUp/PgDn、Shift 扩选、空格预览、u/n/r/v、Alt+←) ----------
 const cursor = ref(-1)
+// 右侧详情面板当前展示的条目(单击本体切换,双击进入下一层/打开)
+const detailEntry = ref<LsEntry | null>(null)
+watch(() => store.path, () => { detailEntry.value = null })
 const anchor = ref(-1)
 
 function anyDialogOpen(): boolean {
@@ -600,13 +603,28 @@ function entryClick(e: LsEntry, ev?: MouseEvent) {
   if (lastClick.vp === vp && now - lastClick.t < DBL_MS) {
     lastClick = { vp: '', t: 0 }
     anchor.value = idx
+    detailEntry.value = e
     activateEntry(e)
     return
   }
   lastClick = { vp, t: now }
   anchor.value = idx
-  store.clearSelection()
-  store.selected.add(vp)
+  // 三分工:勾选框负责选中,单击本体只更新右侧详情,双击才进入/打开。
+  detailEntry.value = e
+}
+
+/** 详情面板的「类型」文案:文件夹 / 扩展名大写 / 未知。 */
+function entryTypeLabel(name: string): string {
+  const i = name.lastIndexOf('.')
+  return i > 0 ? name.slice(i + 1).toUpperCase() + ' 文件' : '文件'
+}
+
+/** 右侧详情面板里的按钮:复用行内菜单的处理分支,避免两套逻辑漂移。 */
+function runDetailAction(key: string) {
+  const e = detailEntry.value
+  if (!e) return
+  rowMenu.value = { entry: e, x: -9999, y: -9999 }
+  onMenuSelect(key)
 }
 
 // 打开条目(文件夹进入下一层,媒体进播放器 / 看图,其它提示下载)。
@@ -778,7 +796,9 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       </div>
     </div>
 
-    <!-- 内容 -->
+    <!-- 内容:左侧列表/网格 + 右侧详情(单击本体时出现) -->
+    <div class="browse__body" :class="{ 'browse__body--split': !!detailEntry }">
+      <div class="browse__main">
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
       <LnEmptyState
@@ -853,6 +873,51 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         </p>
       </template>
     </template>
+      </div>
+
+      <aside v-if="detailEntry" class="bwdetail" aria-label="条目详情">
+        <div class="bwdetail__head">
+          <LnIcon :name="detailEntry.isDir ? 'folder' : fileIcon(detailEntry.name, false)" :size="18" />
+          <span class="bwdetail__name" :title="detailEntry.name">{{ detailEntry.name }}</span>
+          <button class="bwdetail__x" type="button" title="关闭" @click="detailEntry = null">
+            <LnIcon name="x" :size="14" />
+          </button>
+        </div>
+        <dl class="bwdetail__rows">
+          <div><dt>类型</dt><dd>{{ detailEntry.isDir ? '文件夹' : entryTypeLabel(detailEntry.name) }}</dd></div>
+          <div><dt>大小</dt><dd>{{ detailEntry.isDir ? '—' : fmtSize(detailEntry.size) }}</dd></div>
+          <div><dt>修改</dt><dd>{{ fmtTime(detailEntry.modTime) }}</dd></div>
+          <div><dt>位置</dt><dd class="bwdetail__path" :title="store.joinPath(detailEntry.name)">{{ store.path }}</dd></div>
+          <div><dt>收藏</dt><dd>{{ favSet.has(store.joinPath(detailEntry.name)) ? '已收藏' : '未收藏' }}</dd></div>
+        </dl>
+        <div class="bwdetail__ops">
+          <button class="bwdetail__op" type="button" @click="activateEntry(detailEntry)">
+            <LnIcon :name="detailEntry.isDir ? 'folder' : 'play'" :size="15" />打开
+          </button>
+          <button v-if="!detailEntry.isDir" class="bwdetail__op" type="button" @click="runDetailAction('download')">
+            <LnIcon name="download" :size="15" />下载
+          </button>
+          <button class="bwdetail__op" type="button" @click="runDetailAction('share')">
+            <LnIcon name="link" :size="15" />分享
+          </button>
+          <button class="bwdetail__op" type="button" @click="runDetailAction('fav')">
+            <LnIcon name="star" :size="15" />{{ favSet.has(store.joinPath(detailEntry.name)) ? '取消收藏' : '加入收藏' }}
+          </button>
+          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('rename')">
+            <LnIcon name="edit" :size="15" />重命名
+          </button>
+          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('move')">
+            <LnIcon name="move" :size="15" />移动到
+          </button>
+          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('copy')">
+            <LnIcon name="copy" :size="15" />复制到
+          </button>
+          <button v-if="!store.readonly" class="bwdetail__op bwdetail__op--danger" type="button" @click="runDetailAction('delete')">
+            <LnIcon name="trash" :size="15" />删除
+          </button>
+        </div>
+      </aside>
+    </div>
 
     <!-- 行内浮动菜单(定位到点击处) -->
     <Teleport to="body">
@@ -980,6 +1045,46 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 </template>
 
 <style scoped>
+/* 右侧详情面板:单击条目本体时出现,勾选框/双击语义不受影响 */
+.browse__body { display: flex; gap: var(--sp-4); align-items: flex-start; min-height: 0; }
+.browse__main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.browse__body--split .browse__main { flex: 1 1 auto; }
+.bwdetail {
+  width: 260px;
+  flex: 0 0 260px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  position: sticky;
+  top: calc(var(--header-h) + var(--sp-3));
+}
+.bwdetail__head { display: flex; align-items: center; gap: var(--sp-2); color: var(--l-primary); }
+.bwdetail__name {
+  flex: 1; min-width: 0; color: var(--l-text); font-size: var(--fs-sm); font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bwdetail__x { border: 0; background: transparent; color: var(--l-text-dim); cursor: pointer; padding: 2px; border-radius: var(--radius-sm); }
+.bwdetail__x:hover { background: var(--l-surface-high); color: var(--l-text); }
+.bwdetail__rows { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.bwdetail__rows > div { display: flex; gap: var(--sp-2); font-size: var(--fs-caption); }
+.bwdetail__rows dt { color: var(--l-text-dim); width: 40px; flex: 0 0 40px; }
+.bwdetail__rows dd { margin: 0; color: var(--l-text); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bwdetail__ops { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.bwdetail__op {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-height: calc(var(--touch-target) - 10px); padding: 0 6px;
+  font-size: var(--fs-caption); color: var(--l-text);
+  background: var(--l-surface-high); border: var(--stroke) solid transparent;
+  border-radius: var(--radius-md); cursor: pointer;
+}
+.bwdetail__op:hover { border-color: var(--l-primary); color: var(--l-primary); }
+.bwdetail__op--danger { color: var(--l-danger); }
+@media (max-width: 900px) { .bwdetail { display: none; } .browse__body--split .browse__main { flex: 1; } }
+
 /* 键盘光标:与多选高亮区分,用描边表示当前焦点行 */
 .is-cursor {
   outline: 2px solid var(--l-primary);
