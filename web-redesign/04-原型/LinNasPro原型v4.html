@@ -1,0 +1,2055 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LinNasPro · 原型 v4</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f5f7fb;--card:#fff;--text:#0f172a;--muted:#64748b;--border:#e8ecf4;
+  --primary:#4f6ef7;--primary-soft:#eef1fe;
+  --c-img:#4f6ef7;--c-vid:#8b5cf6;--c-doc:#22c55e;--c-aud:#ec4899;--c-arc:#f59e0b;--c-oth:#64748b;
+  --radius:14px;--shadow:0 1px 2px rgba(16,24,40,.04),0 4px 16px rgba(16,24,40,.05);
+}
+html,body{height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#e9edf5;color:var(--text);overflow:hidden;-webkit-font-smoothing:antialiased}
+.top-switch{display:flex;gap:6px;justify-content:center;padding:10px;background:#0f172a;position:fixed;top:0;left:0;right:0;z-index:500}
+.switch-btn{padding:7px 18px;border-radius:8px;border:none;background:rgba(255,255,255,.08);color:#cbd5e1;font-size:13px;cursor:pointer;font-weight:500}
+.switch-btn.active{background:var(--primary);color:#fff}
+.btn{padding:7px 14px;border-radius:9px;border:1px solid var(--border);background:#fff;font-size:13px;cursor:pointer;font-weight:500;display:inline-flex;align-items:center;gap:6px;color:#334155;transition:.15s;font-family:inherit}
+.btn:hover{border-color:#cbd5e1;background:#f8fafc}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.primary:hover{background:#3f5de6}
+.btn.danger{color:#dc2626;border-color:#fecaca}
+.btn.danger:hover{background:#fef2f2}
+.btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+.grid{display:grid;gap:14px}
+.badge{font-size:11px;padding:3px 8px;border-radius:6px;font-weight:600;display:inline-flex;align-items:center;gap:4px}
+.badge.green{background:#ecfdf5;color:#059669}
+.badge.amber{background:#fffbeb;color:#d97706}
+.badge.red{background:#fef2f2;color:#dc2626}
+.badge.blue{background:var(--primary-soft);color:var(--primary)}
+.badge.gray{background:#f1f5f9;color:#64748b}
+.badge.dark{background:#1e293b;color:#e2e8f0}
+.badge.purple{background:#f5f3ff;color:#7c3aed}
+.badge.cyan{background:#ecfeff;color:#0891b2}
+.badge-dot{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block}
+.progress{height:6px;border-radius:3px;background:#eef2f7;overflow:hidden;display:flex}
+.progress span{display:block;height:100%}
+.mini-file{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #f1f5f9;font-size:13px}
+.mini-file:last-child{border-bottom:none}
+.mini-file .fi{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.mini-file .meta{flex:1;min-width:0}
+.mini-file .meta b{display:block;font-weight:500;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-file .meta small{color:var(--muted);font-size:11.5px}
+.thumb{border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;color:#fff;font-weight:600}
+.section-title{font-size:14px;font-weight:700;margin:20px 0 12px;display:flex;align-items:center;gap:8px}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:12px}
+.page-title{font-size:20px;font-weight:700;display:flex;align-items:center;gap:10px}
+.page-sub{font-size:13px;color:var(--muted);margin-top:4px}
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px 20px;text-align:center;color:var(--muted)}
+.empty-state .icon{font-size:44px;margin-bottom:12px;opacity:.4}
+.empty-state h4{font-size:15px;color:var(--text);margin-bottom:6px}
+.empty-state p{font-size:13px;line-height:1.6;margin-bottom:16px;max-width:300px}
+
+/* Web 布局 */
+.web-shell{display:flex;height:100vh;padding-top:54px}
+.sidebar{width:236px;background:#fff;border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;transition:width .25s}
+.sidebar.collapsed{width:72px}
+.sidebar.collapsed .nav-label,.sidebar.collapsed .brand-text,.sidebar.collapsed .nav-group-title,.sidebar.collapsed .storage-box{display:none}
+.brand{display:flex;align-items:center;gap:10px;padding:16px 18px 12px;font-weight:700;font-size:15px}
+.brand-logo{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#4f6ef7,#8b5cf6);display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;flex-shrink:0}
+.nav{flex:1;overflow-y:auto;padding:4px 10px 10px}
+.nav-group-title{font-size:11px;font-weight:600;color:#94a3b8;letter-spacing:.5px;padding:12px 10px 5px;text-transform:uppercase}
+.nav-group-title[data-theme="secure"]{color:#b45309}
+.nav-group-title[data-theme="system"]{color:#475569}
+.nav-group-title[data-theme="storage"]{color:#0891b2}
+.nav-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;font-size:13.5px;color:#475569;cursor:pointer;margin-bottom:1px;transition:.15s;white-space:nowrap}
+.nav-item:hover{background:#f1f5f9;color:var(--text)}
+.nav-item.active{background:var(--primary-soft);color:var(--primary);font-weight:600}
+.nav-item[data-theme="secure"].active{background:#fffbeb;color:#b45309}
+.nav-item[data-theme="system"].active{background:#f1f5f9;color:#334155}
+.nav-item[data-theme="storage"].active{background:#ecfeff;color:#0891b2}
+.nav-item svg{width:17px;height:17px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.8}
+.storage-box{padding:12px 16px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)}
+.storage-bar{height:6px;border-radius:3px;background:#eef2f7;margin-top:8px;overflow:hidden;display:flex}
+.storage-bar span{display:block;height:100%}
+.main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
+.topbar{height:56px;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;padding:0 18px;flex-shrink:0;position:relative;z-index:50}
+.collapse-btn{width:32px;height:32px;border-radius:8px;border:none;background:#f1f5f9;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#475569;flex-shrink:0}
+.global-search{flex:1;max-width:440px;position:relative;cursor:pointer}
+.global-search .fake-input{width:100%;height:34px;border-radius:9px;border:1px solid var(--border);background:#f8fafc;padding:0 12px 0 34px;font-size:13px;color:#94a3b8;display:flex;align-items:center}
+.global-search svg{position:absolute;left:11px;top:9px;width:16px;height:16px;stroke:#94a3b8;fill:none;stroke-width:2}
+.global-search .kbd{position:absolute;right:10px;top:8px;font-size:11px;color:#94a3b8;border:1px solid var(--border);border-radius:5px;padding:1px 6px;background:#fff}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:10px;position:relative}
+.role-switch{display:flex;background:#f1f5f9;border-radius:9px;padding:3px}
+.role-switch button{border:none;background:none;padding:4px 10px;border-radius:7px;font-size:12px;color:#64748b;cursor:pointer;font-weight:500;font-family:inherit}
+.role-switch button.active{background:#fff;color:var(--primary);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.icon-btn{width:32px;height:32px;border-radius:9px;border:none;background:#f1f5f9;cursor:pointer;display:flex;align-items:center;justify-content:center;position:relative;color:#475569}
+.icon-btn:hover{background:#e2e8f0}
+.icon-btn .dot{position:absolute;top:6px;right:6px;width:7px;height:7px;background:#ef4444;border-radius:50%;border:1.5px solid #fff}
+.avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#4f6ef7,#8b5cf6);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:600;cursor:pointer}
+.content{flex:1;overflow-y:auto;padding:20px 24px}
+.page{display:none;animation:fade .22s}
+.page.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+
+/* 首页 */
+.hero{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:16px;flex-wrap:wrap}
+.hero h1{font-size:23px;font-weight:700;margin-bottom:4px}
+.hero .greet{font-size:14px;color:var(--muted)}
+.hero .greet b{color:var(--text)}
+.ver-chips{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.ver-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:7px;background:#fff;border:1px solid var(--border);font-size:11.5px;color:#475569}
+.ver-chip b{color:var(--text);font-weight:600;font-family:ui-monospace,monospace}
+.ver-chip .dot{width:6px;height:6px;border-radius:50%;background:#22c55e}
+.alert-wrap{margin-bottom:14px;background:#fffbeb;border:1px solid #fde68a;border-radius:12px;overflow:hidden}
+.alert-main{display:flex;align-items:center;gap:12px;padding:11px 16px;font-size:12.5px;color:#92400e;cursor:pointer}
+.alert-main .ab-icon{width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.alert-main .ab-txt{flex:1;line-height:1.5}
+.alert-main .ab-txt b{font-weight:600}
+.alert-main .ab-toggle{font-size:11.5px;color:inherit;opacity:.8;display:flex;align-items:center;gap:4px;flex-shrink:0;font-weight:600}
+.alert-main .ab-toggle .arrow{transition:.2s}
+.alert-wrap.expanded .ab-toggle .arrow{transform:rotate(180deg)}
+.alert-list{display:none;border-top:1px solid rgba(245,158,11,.2)}
+.alert-wrap.expanded .alert-list{display:block}
+.alert-item{display:flex;align-items:center;gap:10px;padding:10px 16px;font-size:12px;color:#92400e;border-bottom:1px solid rgba(245,158,11,.12)}
+.alert-item:last-child{border-bottom:none}
+.alert-item .ai-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0}
+.alert-item .ai-txt{flex:1}
+.alert-item .ai-action{font-size:11px;font-weight:600;color:inherit;background:rgba(255,255,255,.7);border:none;padding:3px 8px;border-radius:5px;cursor:pointer;font-family:inherit}
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:14px}
+@media(max-width:1100px){.kpi-row{grid-template-columns:repeat(2,1fr)}}
+.kpi{background:#fff;border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:6px}
+.kpi-label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.kpi-value{font-size:21px;font-weight:700;display:flex;align-items:baseline;gap:6px}
+.kpi-value small{font-size:12px;font-weight:500;color:var(--muted)}
+.kpi-foot{font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+/* 首页等高主栅格 */
+.home-grid{display:grid;grid-template-columns:1.4fr 1fr;gap:14px;margin-bottom:14px}
+@media(max-width:1100px){.home-grid{grid-template-columns:1fr}}
+.home-col{display:flex;flex-direction:column;gap:14px;min-height:0}
+.panel{background:#fff;border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column}
+.panel-head{display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid #f1f5f9;flex-shrink:0}
+.panel-head h3{font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px}
+.panel-head .meta{margin-left:auto;font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.panel-body{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.storage-summary{flex:1;padding:14px 18px;display:flex;flex-direction:column;justify-content:center}
+.storage-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #f1f5f9}
+.storage-row:last-child{border-bottom:none}
+.storage-row .sr-icon{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:#fff;flex-shrink:0}
+.storage-row .sr-body{flex:1;min-width:0}
+.storage-row .sr-title{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:500;margin-bottom:6px}
+.storage-row .sr-title .amt{font-size:11.5px;color:var(--muted);font-weight:400}
+.storage-row .sr-bar{height:6px;border-radius:3px;background:#eef2f7;overflow:hidden;display:flex}
+.storage-row .sr-bar span{display:block;height:100%}
+.storage-row .sr-foot{font-size:10.5px;color:var(--muted);margin-top:4px;display:flex;justify-content:space-between}
+.quick-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;flex:1;padding:14px 18px}
+@media(max-width:1100px){.quick-grid{grid-template-columns:repeat(2,1fr)}}
+.quick-tile{background:#fafbfe;border:1px solid var(--border);border-radius:12px;padding:12px 8px;text-align:center;cursor:pointer;transition:.15s;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.quick-tile:hover{border-color:var(--primary);background:#fff;transform:translateY(-1px);box-shadow:0 6px 20px rgba(79,110,247,.12)}
+.quick-tile .qi{width:34px;height:34px;border-radius:10px;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-size:15px}
+.quick-tile .qt{font-size:12px;font-weight:600;color:#334155}
+.quick-tile .qs{font-size:10.5px;color:var(--muted);margin-top:2px}
+.watch-card{display:flex;gap:12px;padding:13px 18px;border-bottom:1px solid #f8fafc;cursor:pointer;transition:.15s;flex-shrink:0}
+.watch-card:hover{background:#f8fafc}
+.watch-card:last-child{border-bottom:none}
+.watch-cover{width:80px;height:52px;border-radius:8px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px}
+.watch-info{flex:1;min-width:0}
+.watch-info b{font-size:12.5px;display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.watch-info .sub{font-size:10.5px;color:var(--muted);margin-top:2px}
+.watch-progress{margin-top:6px;height:3px;border-radius:2px;background:#eef2f7;overflow:hidden}
+.watch-progress span{display:block;height:100%;background:var(--primary);border-radius:2px}
+.activity-item{display:flex;gap:10px;padding:10px 18px;font-size:12.5px;border-bottom:1px solid #f8fafc;flex-shrink:0}
+.activity-item:last-child{border-bottom:none}
+.activity-item .dot{width:7px;height:7px;border-radius:50%;margin-top:6px;flex-shrink:0}
+.activity-item .txt{flex:1}
+.activity-item .time{font-size:10.5px;color:#94a3b8;flex-shrink:0;margin-top:1px}
+
+/* 存储库 */
+.lib-manage-row{display:flex;align-items:center;gap:16px;padding:16px 20px;border-bottom:1px solid #f1f5f9}
+.lib-manage-row:last-child{border-bottom:none}
+.lm-icon{width:48px;height:48px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;color:#fff;font-weight:700}
+.lm-body{flex:1;min-width:0}
+.lm-title{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;margin-bottom:6px}
+.lm-title .path{font-size:11.5px;color:var(--muted);font-weight:400;font-family:ui-monospace,monospace}
+.lm-meta{display:flex;gap:16px;font-size:11.5px;color:var(--muted);margin-bottom:8px;flex-wrap:wrap}
+.lm-progress{height:6px;border-radius:3px;background:#eef2f7;overflow:hidden;display:flex;margin-bottom:5px}
+.lm-progress span{display:block;height:100%}
+.lm-foot{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.lm-ops{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+
+/* 文件 */
+.files-layout{display:flex;height:calc(100vh - 200px);min-height:460px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:#fff;box-shadow:var(--shadow);position:relative}
+.files-left{width:190px;border-right:1px solid var(--border);padding:12px 8px;overflow-y:auto;flex-shrink:0}
+.tree-item{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;font-size:13px;color:#475569;cursor:pointer;margin-bottom:1px}
+.tree-item:hover{background:#f8fafc}
+.tree-item.active{background:var(--primary-soft);color:var(--primary);font-weight:600}
+.tree-item .count{margin-left:auto;font-size:11px;color:#94a3b8}
+.tree-sep{height:1px;background:var(--border);margin:10px 6px}
+.files-center{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
+.files-toolbar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap;flex-shrink:0}
+.breadcrumb{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.breadcrumb b{color:var(--text);cursor:pointer}
+.view-toggle{display:flex;background:#f1f5f9;border-radius:8px;padding:2px;margin-left:auto}
+.view-toggle button{border:none;background:none;padding:5px 9px;border-radius:6px;cursor:pointer;color:#64748b;display:flex}
+.view-toggle button.active{background:#fff;color:var(--primary);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.bulk-bar{display:none;align-items:center;gap:10px;padding:8px 14px;background:var(--primary-soft);border-bottom:1px solid var(--border);font-size:13px;color:var(--primary);font-weight:500;flex-shrink:0}
+.bulk-bar.show{display:flex}
+.file-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px;padding:14px;overflow-y:auto;flex:1;align-content:start}
+.file-card{border-radius:10px;padding:10px 8px;cursor:pointer;text-align:center;transition:.12s;border:1.5px solid transparent;position:relative;user-select:none}
+.file-card:hover{background:#f8fafc}
+.file-card.selected{background:var(--primary-soft);border-color:var(--primary)}
+.file-card .thumb{aspect-ratio:1;margin-bottom:8px;font-size:24px}
+.file-card .fname{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-card .fsize{font-size:11px;color:var(--muted);margin-top:2px}
+.files-right{width:280px;border-left:1px solid var(--border);padding:16px;overflow-y:auto;flex-shrink:0;background:#fcfdff;transition:.3s}
+.detail-preview{aspect-ratio:1.3;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:40px;color:#fff;margin-bottom:14px}
+.detail-name{font-size:14px;font-weight:700;word-break:break-all;margin-bottom:4px}
+.detail-row{display:flex;justify-content:space-between;font-size:12.5px;padding:8px 0;border-bottom:1px solid #f1f5f9}
+.detail-row span:first-child{color:var(--muted)}
+.detail-row span:last-child{font-weight:500;text-align:right}
+.detail-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.drawer-close{display:none;width:28px;height:28px;border-radius:8px;border:1px solid var(--border);background:#fff;cursor:pointer;color:#64748b;font-size:14px;margin-bottom:12px}
+@media(max-width:1100px){
+  .files-right{position:absolute;top:0;right:0;bottom:0;width:320px;box-shadow:-6px 0 30px rgba(15,23,42,.15);z-index:10;transform:translateX(100%)}
+  .files-right.show{transform:translateX(0)}
+  .drawer-close{display:flex;align-items:center;justify-content:center}
+}
+
+/* 媒体 */
+.media-tabs{display:flex;gap:6px;background:#f1f5f9;border-radius:9px;padding:3px;margin-bottom:16px;width:fit-content}
+.media-tabs button{border:none;background:none;padding:6px 16px;border-radius:7px;font-size:13px;cursor:pointer;color:#64748b;font-weight:500;font-family:inherit}
+.media-tabs button.active{background:#fff;color:var(--primary);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.media-pane{display:none}
+.media-pane.active{display:block}
+.photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.photo-grid .thumb{aspect-ratio:1;font-size:18px;cursor:pointer}
+.timeline-head{font-size:14px;font-weight:700;margin:16px 0 10px;display:flex;gap:8px;align-items:center}
+.timeline-head small{font-weight:400;color:var(--muted);font-size:12px}
+.media-video-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.media-card{background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;cursor:pointer;transition:.15s}
+.media-card:hover{box-shadow:0 6px 20px rgba(15,23,42,.1);transform:translateY(-2px)}
+.media-card .cover{aspect-ratio:16/10;display:flex;align-items:center;justify-content:center;font-size:30px;color:#fff;position:relative}
+.media-card .cover .dur{position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;padding:2px 6px;border-radius:4px}
+.media-card .cover .play-icon{position:absolute;inset:0;background:rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;font-size:28px;opacity:0;transition:.2s}
+.media-card:hover .cover .play-icon{opacity:1}
+.media-card .info{padding:10px 12px}
+.media-card .info b{font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.media-card .info small{font-size:11px;color:var(--muted)}
+
+/* 音乐播放器 */
+.music-player{background:linear-gradient(135deg,#1e293b 0%,#4f6ef7 100%);border-radius:20px;padding:30px 24px;color:#fff;box-shadow:0 12px 40px rgba(79,110,247,.25);margin-bottom:16px}
+.music-layout{display:grid;grid-template-columns:1fr 1.3fr;gap:30px;align-items:center}
+@media(max-width:800px){.music-layout{grid-template-columns:1fr}}
+.music-left{text-align:center}
+.music-cover{position:relative;display:inline-block;margin-bottom:18px}
+.music-cover-img{width:180px;height:180px;border-radius:50%;object-fit:cover;border:4px solid rgba(222,215,255,.5);box-shadow:0 8px 30px rgba(0,0,0,.3);background:linear-gradient(135deg,#fbc2eb,#a6c1ee)}
+.music-cover.playing .music-cover-img{animation:spin 22s linear infinite}
+@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.music-cover .point{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:22px;height:22px;background:rgba(17,6,58,.85);border-radius:50%;border:3px solid rgba(255,255,255,.3)}
+.music-title{font-size:20px;font-weight:700;margin-bottom:6px}
+.music-artist{font-size:13px;opacity:.75;margin-bottom:4px}
+.music-album{font-size:11px;opacity:.55}
+.music-right{display:flex;flex-direction:column;gap:16px}
+.music-progress-wrap{display:flex;flex-direction:column;gap:8px}
+.music-progress-bar{width:100%;appearance:none;height:6px;background:rgba(255,255,255,.2);border-radius:4px;outline:none;cursor:pointer}
+.music-progress-bar::-webkit-slider-thumb{appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);cursor:pointer}
+.music-time{display:flex;justify-content:space-between;font-size:11.5px;opacity:.7;font-variant-numeric:tabular-nums}
+.music-controls{display:flex;align-items:center;justify-content:center;gap:24px}
+.music-ctrl-btn{width:44px;height:44px;border-radius:50%;border:none;background:rgba(255,255,255,.12);color:#fff;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:.15s}
+.music-ctrl-btn:hover{background:rgba(255,255,255,.22);transform:scale(1.05)}
+.music-ctrl-btn.play{width:56px;height:56px;background:#fff;color:#1e293b;font-size:20px}
+.music-ctrl-btn.play:hover{background:#f1f5f9}
+.music-playlist{margin-top:20px}
+.music-playlist-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:13px;font-weight:600;opacity:.9}
+.music-playlist-items{display:flex;flex-direction:column;gap:2px;max-height:240px;overflow-y:auto}
+.music-item{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;cursor:pointer;transition:.15s;font-size:13px}
+.music-item:hover{background:rgba(255,255,255,.08)}
+.music-item.active{background:rgba(255,255,255,.15)}
+.music-item .num{width:22px;text-align:center;font-size:11px;opacity:.6;font-variant-numeric:tabular-nums}
+.music-item.active .num{opacity:1}
+.music-item .mi-info{flex:1;min-width:0}
+.music-item .mi-info b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.music-item .mi-info small{font-size:11px;opacity:.6}
+.music-item .mi-dur{font-size:11px;opacity:.6;font-variant-numeric:tabular-nums}
+.music-item .mi-playing{font-size:10px;color:#22c55e;font-weight:600}
+
+/* 迷你播放器 */
+.mini-player{position:fixed;bottom:20px;right:20px;background:#1e293b;color:#fff;border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 10px 30px rgba(15,23,42,.4);z-index:100;min-width:280px;max-width:360px;transform:translateY(200%);transition:transform .3s;cursor:pointer}
+.mini-player.show{transform:translateY(0)}
+.mini-cover{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#fbc2eb,#a6c1ee);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:14px}
+.mini-cover.playing{animation:spin 22s linear infinite}
+.mini-info{flex:1;min-width:0}
+.mini-info b{font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-info small{font-size:10.5px;color:#94a3b8}
+.mini-ctrl{width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.12);border:none;color:#fff;cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.mini-ctrl:hover{background:rgba(255,255,255,.22)}
+.mini-progress{position:absolute;bottom:0;left:0;right:0;height:2px;background:rgba(255,255,255,.15);border-radius:0 0 14px 14px;overflow:hidden}
+.mini-progress span{display:block;height:100%;background:#4f6ef7;width:0}
+
+/* 对话/传输/其他通用 */
+.chat-layout{display:flex;height:calc(100vh - 200px);min-height:440px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:#fff}
+.chat-spaces{width:210px;border-right:1px solid var(--border);padding:10px 8px;flex-shrink:0;overflow-y:auto}
+.space-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;cursor:pointer;margin-bottom:2px}
+.space-item.active{background:var(--primary-soft)}
+.space-avatar{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:600;flex-shrink:0}
+.space-item .info b{font-size:13px;display:block}
+.space-item .info small{font-size:11px;color:var(--muted)}
+.chat-center{flex:1;display:flex;flex-direction:column;min-width:0}
+.chat-head{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.chat-body{flex:1;overflow-y:auto;padding:18px;background:#fafbfe;display:flex;flex-direction:column;gap:14px}
+.msg{display:flex;gap:9px;max-width:75%}
+.msg.me{align-self:flex-end;flex-direction:row-reverse}
+.msg .bubble{background:#fff;border:1px solid var(--border);padding:9px 13px;border-radius:12px;font-size:13px;line-height:1.5}
+.msg.me .bubble{background:var(--primary);color:#fff;border-color:var(--primary)}
+.msg .time{font-size:10.5px;color:#94a3b8;margin-top:4px}
+.chat-input{border-top:1px solid var(--border);padding:12px 16px;display:flex;gap:10px}
+.chat-input input{flex:1;height:36px;border-radius:9px;border:1px solid var(--border);padding:0 14px;font-size:13px;outline:none;background:#f8fafc;font-family:inherit}
+.transfer-tabs{display:flex;gap:6px;background:#f1f5f9;border-radius:9px;padding:3px;margin-bottom:14px;width:fit-content}
+.transfer-tabs button{border:none;background:none;padding:6px 14px;border-radius:7px;font-size:13px;cursor:pointer;color:#64748b;font-weight:500;font-family:inherit}
+.transfer-tabs button.active{background:#fff;color:var(--primary);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.task-row{display:flex;align-items:center;gap:14px;padding:14px 16px;border-bottom:1px solid #f1f5f9}
+.task-row:last-child{border-bottom:none}
+.task-icon{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0}
+.task-main{flex:1;min-width:0}
+.task-main .top{display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px;gap:10px}
+.task-main .top b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task-main .top span{color:var(--muted);font-size:12px;flex-shrink:0}
+.vault-hero{background:linear-gradient(135deg,#0f172a,#1e293b);border-radius:18px;padding:26px;color:#fff;display:flex;gap:22px;align-items:center;margin-bottom:18px}
+.vault-lock{width:58px;height:58px;border-radius:16px;background:rgba(255,255,255,.1);display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0}
+.vault-hero h2{font-size:19px;margin-bottom:6px}
+.vault-hero p{font-size:13px;color:#94a3b8;line-height:1.6}
+.backup-target{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--border);border-radius:12px;background:#fff}
+.backup-target .bt-icon{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.backup-target .bt-info{flex:1}
+.backup-target .bt-info b{font-size:13.5px;display:block}
+.backup-target .bt-info small{font-size:11.5px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;padding:10px 14px;color:var(--muted);font-weight:600;border-bottom:1px solid var(--border);font-size:11.5px}
+td{padding:11px 14px;border-bottom:1px solid #f1f5f9}
+tr:last-child td{border-bottom:none}
+.monitor-row{display:flex;align-items:center;gap:12px;padding:10px 0;font-size:13px}
+.monitor-row .lbl{width:70px;color:var(--muted);font-size:12px}
+.monitor-row .track{flex:1;height:7px;border-radius:4px;background:#eef2f7;overflow:hidden}
+.monitor-row .track span{display:block;height:100%;border-radius:4px}
+.monitor-row .val{width:50px;text-align:right;font-size:12px;font-weight:600}
+.setting-group{padding:16px 20px;border-bottom:1px solid #f1f5f9}
+.setting-group:last-child{border-bottom:none}
+.setting-group-title{font-size:13px;font-weight:700;margin-bottom:12px;color:#334155}
+.setting-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;font-size:13px;gap:16px}
+.setting-row .label{color:#334155}
+.setting-row .label small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+.switch{width:40px;height:22px;border-radius:11px;background:#cbd5e1;position:relative;cursor:pointer;transition:.2s;flex-shrink:0}
+.switch.on{background:var(--primary)}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.switch.on::after{left:20px}
+.select,.input{height:32px;border-radius:8px;border:1px solid var(--border);background:#fff;padding:0 10px;font-size:12.5px;outline:none;color:#334155;min-width:140px;font-family:inherit}
+.search-box{position:relative;margin-bottom:20px}
+.search-box input{width:100%;height:46px;border-radius:12px;border:1px solid var(--border);background:#fff;padding:0 16px 0 46px;font-size:14px;outline:none;box-shadow:var(--shadow);font-family:inherit}
+.search-box input:focus{border-color:var(--primary)}
+.search-box svg{position:absolute;left:16px;top:14px;width:19px;height:19px;stroke:#94a3b8;fill:none;stroke-width:2}
+
+/* 组件：右键菜单 */
+.ctx-menu{position:fixed;background:#fff;border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 40px rgba(15,23,42,.2);padding:6px;min-width:180px;z-index:200;display:none;font-size:13px}
+.ctx-menu.show{display:block}
+.ctx-item{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:7px;cursor:pointer;color:#334155}
+.ctx-item:hover{background:#f1f5f9}
+.ctx-item.danger{color:#dc2626}
+.ctx-item.danger:hover{background:#fef2f2}
+.ctx-sep{height:1px;background:var(--border);margin:4px 6px}
+
+/* 组件：模态 */
+.modal-overlay{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:300;display:none;align-items:center;justify-content:center;padding:20px}
+.modal-overlay.show{display:flex}
+.modal{background:#fff;border-radius:16px;width:min(440px,100%);box-shadow:0 24px 80px rgba(15,23,42,.4);overflow:hidden;animation:modalIn .25s}
+@keyframes modalIn{from{transform:scale(.95);opacity:0}to{transform:scale(1);opacity:1}}
+.modal-title{padding:18px 20px 12px;font-size:16px;font-weight:700}
+.modal-body{padding:0 20px 16px;font-size:13px;color:var(--muted);line-height:1.6}
+.modal-body .input{width:100%;min-width:0;height:38px;margin-top:10px}
+.modal-actions{padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;background:#fafbfe}
+
+/* 组件：通知面板 */
+.notify-panel{position:absolute;top:56px;right:16px;width:340px;background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 16px 50px rgba(15,23,42,.25);z-index:150;display:none;overflow:hidden}
+.notify-panel.show{display:block;animation:fade .2s}
+.np-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border)}
+.np-head b{font-size:14px}
+.np-head button{background:none;border:none;font-size:12px;color:var(--primary);cursor:pointer;font-weight:500;font-family:inherit}
+.np-list{max-height:380px;overflow-y:auto}
+.np-item{display:flex;gap:12px;padding:12px 16px;border-bottom:1px solid #f1f5f9;cursor:pointer;transition:.15s;position:relative}
+.np-item:hover{background:#f8fafc}
+.np-item:last-child{border-bottom:none}
+.np-icon{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.np-body{flex:1;min-width:0}
+.np-body b{display:block;font-size:13px;font-weight:600;margin-bottom:2px}
+.np-body small{font-size:11.5px;color:var(--muted);line-height:1.5}
+.np-dot{width:8px;height:8px;border-radius:50%;background:var(--primary);flex-shrink:0;margin-top:6px}
+.np-item.read .np-dot{background:transparent}
+
+/* 组件：用户菜单 */
+.user-menu{position:absolute;top:56px;right:16px;width:260px;background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 16px 50px rgba(15,23,42,.25);z-index:150;display:none;overflow:hidden}
+.user-menu.show{display:block;animation:fade .2s}
+.um-head{padding:16px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--border);background:#fafbfe}
+.um-avatar{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#4f6ef7,#8b5cf6);display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;font-weight:600;flex-shrink:0}
+.um-head b{display:block;font-size:14px;margin-bottom:2px}
+.um-head small{font-size:11.5px;color:var(--muted)}
+.um-menu{padding:6px}
+.um-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;font-size:13px;color:#334155;cursor:pointer}
+.um-item:hover{background:#f1f5f9}
+.um-item.danger{color:#dc2626}
+.um-item.danger:hover{background:#fef2f2}
+
+/* 组件：视频播放器 */
+.video-modal{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:400;display:none;align-items:center;justify-content:center;padding:20px}
+.video-modal.show{display:flex}
+.video-player{width:min(900px,100%);background:#0f172a;border-radius:16px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.video-stage{aspect-ratio:16/9;background:linear-gradient(135deg,#1e293b,#4f6ef7);position:relative;display:flex;align-items:center;justify-content:center;color:#fff;font-size:60px}
+.video-stage .vtitle{position:absolute;top:16px;left:20px;font-size:14px;font-weight:600;opacity:.9}
+.video-stage .vclose{position:absolute;top:16px;right:16px;width:32px;height:32px;border-radius:8px;background:rgba(0,0,0,.4);border:none;color:#fff;cursor:pointer;font-size:16px}
+.video-controls{padding:14px 20px;background:#0f172a;border-top:1px solid rgba(255,255,255,.05)}
+.video-progress{width:100%;height:4px;background:rgba(255,255,255,.2);border-radius:2px;margin-bottom:10px;cursor:pointer;position:relative}
+.video-progress span{display:block;height:100%;background:#4f6ef7;border-radius:2px;width:42%}
+.video-ctrl-row{display:flex;align-items:center;gap:14px;font-size:12.5px;color:#cbd5e1}
+.video-ctrl-row .vc-btn{background:none;border:none;color:#cbd5e1;cursor:pointer;font-size:16px;padding:4px;font-family:inherit}
+.video-ctrl-row .vc-btn:hover{color:#fff}
+.video-ctrl-row .vc-time{font-variant-numeric:tabular-nums}
+.video-ctrl-row .vc-spacer{flex:1}
+.video-ctrl-row select{background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:6px;padding:3px 8px;font-size:12px;outline:none;font-family:inherit}
+
+/* ===== Android ===== */
+.android-shell{display:flex;justify-content:center;padding:64px 20px 20px;height:100vh;overflow-y:auto;background:#e9edf5}
+.phone{width:390px;height:820px;background:#0f172a;border-radius:44px;padding:12px;box-shadow:0 30px 80px rgba(15,23,42,.35);position:relative;flex-shrink:0}
+.phone-screen{width:100%;height:100%;background:var(--bg);border-radius:34px;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.a-status{height:40px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:13px;font-weight:600;color:var(--text);flex-shrink:0}
+.a-content{flex:1;overflow-y:auto;padding:0 16px 16px}
+.a-page{display:none}
+.a-page.active{display:block}
+.a-tabbar{height:64px;background:#fff;border-top:1px solid var(--border);display:flex;flex-shrink:0}
+.a-tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10.5px;color:#94a3b8;cursor:pointer;border:none;background:none;font-family:inherit}
+.a-tab.active{color:var(--primary)}
+.a-tab svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.9}
+.a-card{background:#fff;border-radius:16px;padding:14px;border:1px solid var(--border);margin-bottom:12px}
+.a-section{display:flex;justify-content:space-between;align-items:center;margin:14px 0 10px}
+.a-section b{font-size:14px}
+.a-section span{font-size:12px;color:var(--primary);cursor:pointer}
+.a-head{display:flex;align-items:flex-start;justify-content:space-between;padding:8px 0 14px;gap:10px}
+.a-head h2{font-size:20px;font-weight:700;margin-bottom:3px}
+.a-head .sub{font-size:11.5px;color:var(--muted)}
+.a-subhead{display:flex;align-items:center;gap:10px;padding:8px 0 16px;position:sticky;top:0;background:var(--bg);z-index:10}
+.a-subhead h2{font-size:18px;font-weight:700;flex:1}
+.a-back{width:32px;height:32px;border-radius:10px;border:1px solid var(--border);background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#475569;flex-shrink:0;font-size:16px}
+.a-hero{background:linear-gradient(135deg,#4f6ef7,#8b5cf6);border-radius:18px;padding:16px;color:#fff;margin-bottom:12px;position:relative;overflow:hidden}
+.a-hero::after{content:'';position:absolute;top:-30px;right:-30px;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.08)}
+.a-hero-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.a-hero-top .conn{display:flex;align-items:center;gap:6px;font-size:11.5px;opacity:.9}
+.a-hero-top .conn .live{width:6px;height:6px;border-radius:50%;background:#22c55e;animation:pulse 1.5s infinite}
+.a-hero-top .ver{font-size:10px;opacity:.75;background:rgba(255,255,255,.15);padding:2px 7px;border-radius:5px}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.a-hero h3{font-size:16px;font-weight:700;margin-bottom:4px}
+.a-hero .storage-line{font-size:12px;opacity:.85;margin-bottom:10px}
+.a-hero .storage-bar-a{height:6px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden;display:flex;margin-bottom:12px}
+.a-hero .storage-bar-a span{display:block;height:100%}
+.a-hero .quick-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;position:relative;z-index:1}
+.a-hero .qs-item{text-align:center}
+.a-hero .qs-item .v{font-size:15px;font-weight:700}
+.a-hero .qs-item .l{font-size:10px;opacity:.8;margin-top:2px}
+.a-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.a-quick .q{background:#fff;border:1px solid var(--border);border-radius:14px;padding:11px 6px;text-align:center;font-size:10px;color:#475569;cursor:pointer;font-family:inherit}
+.a-quick .q .ico{width:32px;height:32px;border-radius:10px;margin:0 auto 5px;display:flex;align-items:center;justify-content:center;font-size:15px}
+.a-task{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f1f5f9}
+.a-task:last-child{border-bottom:none}
+.a-task .ti{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.a-task .tb{flex:1;min-width:0}
+.a-task .tb .top{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px;gap:8px}
+.a-task .tb .top b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a-task .tb .top span{color:var(--muted);font-size:10.5px;flex-shrink:0}
+.a-task .tb .pbar{height:4px;border-radius:2px;background:#eef2f7;overflow:hidden}
+.a-task .tb .pbar span{display:block;height:100%}
+.a-task .tb .meta{font-size:10px;color:var(--muted);margin-top:4px}
+.a-dev{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f1f5f9}
+.a-dev:last-child{border-bottom:none}
+.a-dev .da{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;position:relative}
+.a-dev .da .dt{position:absolute;bottom:-1px;right:-1px;width:9px;height:9px;border-radius:50%;border:2px solid #fff}
+.a-dev .db{flex:1;min-width:0}
+.a-dev .db b{font-size:12.5px;font-weight:500;display:block}
+.a-dev .db small{font-size:10.5px;color:var(--muted);display:block;margin-top:1px}
+.a-dev .ht{font-size:10px;padding:2px 6px;border-radius:4px;font-weight:600;flex-shrink:0}
+.a-watch{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid #f1f5f9;cursor:pointer}
+.a-watch:last-child{border-bottom:none}
+.a-watch .wc{width:76px;height:48px;border-radius:7px;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px}
+.a-watch .wi{flex:1;min-width:0}
+.a-watch .wi b{font-size:12.5px;display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a-watch .wi .s{font-size:10.5px;color:var(--muted);margin-top:2px}
+.a-watch .wi .pb{margin-top:6px;height:3px;border-radius:2px;background:#eef2f7;overflow:hidden}
+.a-watch .wi .pb span{display:block;height:100%;background:var(--primary);border-radius:2px}
+.a-list-item{display:flex;align-items:center;gap:11px;padding:10px 0;border-bottom:1px solid #f1f5f9}
+.a-list-item:last-child{border-bottom:none}
+.a-list-item .thumb{width:36px;height:36px;font-size:15px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:600;flex-shrink:0}
+.a-list-item .meta{flex:1;min-width:0}
+.a-list-item .meta b{font-size:12.5px;font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a-list-item .meta small{font-size:10.5px;color:var(--muted)}
+.a-media-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.a-media-grid .mi{aspect-ratio:1;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;position:relative;cursor:pointer}
+.a-media-list{display:flex;flex-direction:column;gap:10px}
+.a-media-card{background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;cursor:pointer}
+.a-media-card .cv{aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;color:#fff;font-size:30px;position:relative}
+.a-media-card .cv .du{position:absolute;bottom:6px;right:6px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;padding:2px 6px;border-radius:4px}
+.a-media-card .inf{padding:8px 10px}
+.a-media-card .inf b{font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a-media-card .inf small{font-size:10.5px;color:var(--muted)}
+.a-seg{display:flex;background:#f1f5f9;border-radius:9px;padding:3px;margin-bottom:14px}
+.a-seg button{flex:1;border:none;background:none;padding:6px 4px;border-radius:7px;font-size:11.5px;cursor:pointer;color:#64748b;font-weight:500;font-family:inherit}
+.a-seg button.active{background:#fff;color:var(--primary);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.a-profile-card{background:linear-gradient(135deg,#4f6ef7,#8b5cf6);border-radius:18px;padding:18px;color:#fff;margin-bottom:12px;position:relative;overflow:hidden}
+.a-profile-card::after{content:'';position:absolute;top:-40px;right:-40px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.1)}
+.a-profile-top{display:flex;align-items:center;gap:12px;position:relative;z-index:1;margin-bottom:14px}
+.a-profile-avatar{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:600;border:2px solid rgba(255,255,255,.5);flex-shrink:0}
+.a-profile-name{font-size:16px;font-weight:700;margin-bottom:3px}
+.a-profile-sub{font-size:11.5px;opacity:.85}
+.a-profile-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;position:relative;z-index:1;background:rgba(255,255,255,.15);border-radius:12px;padding:10px}
+.a-profile-stats .ps{text-align:center}
+.a-profile-stats .ps .v{font-size:14px;font-weight:700}
+.a-profile-stats .ps .l{font-size:10px;opacity:.8;margin-top:2px}
+.a-storage-mini{padding:14px}
+.a-storage-mini .sm-title{font-size:12px;color:var(--muted);margin-bottom:8px;display:flex;justify-content:space-between}
+.a-storage-mini .sm-bar{height:8px;border-radius:4px;background:#eef2f7;overflow:hidden;display:flex;margin-bottom:8px}
+.a-storage-mini .sm-bar span{display:block;height:100%}
+.a-storage-mini .sm-foot{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted)}
+.a-menu-group{margin-bottom:10px}
+.mg-title{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;font-size:12.5px;font-weight:600;color:#475569;background:#fff;border-radius:12px;cursor:pointer;border:1px solid var(--border);user-select:none;transition:.15s}
+.mg-title:hover{background:#f8fafc}
+.mg-title .mg-info{display:flex;align-items:center;gap:8px}
+.mg-title .mg-info .mg-count{font-size:11px;color:var(--muted);font-weight:500}
+.mg-title .mg-arrow{font-size:11px;color:#94a3b8;transition:transform .2s}
+.a-menu-group[data-collapsed="false"] .mg-title .mg-arrow{transform:rotate(90deg)}
+.mg-content{max-height:0;overflow:hidden;transition:max-height .3s ease;margin-top:6px}
+.a-menu-group[data-collapsed="false"] .mg-content{max-height:1400px}
+.a-menu-group[data-collapsed="false"] .mg-title{border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom:none}
+.a-menu-group[data-collapsed="false"] .mg-content .a-card{border-top-left-radius:0;border-top-right-radius:0;border-top:none;margin-bottom:0;padding:0;overflow:hidden}
+.mg-content .a-card{padding:0}
+.a-menu-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #f1f5f9;cursor:pointer;font-size:13px;color:#334155}
+.a-menu-item:last-child{border-bottom:none}
+.a-menu-item .mi-icon{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.a-menu-item .mi-body{flex:1;min-width:0}
+.a-menu-item .mi-body b{font-weight:500;font-size:12.5px;display:block}
+.a-menu-item .mi-body small{font-size:10.5px;color:var(--muted);margin-top:1px;display:block}
+.a-menu-item .mi-arrow{color:#cbd5e1;font-size:16px}
+.a-menu-item .switch{margin-left:auto}
+.a-logout{background:#fff;border:1px solid #fecaca;border-radius:12px;padding:14px;text-align:center;color:#dc2626;font-weight:600;font-size:13px;cursor:pointer;margin-top:10px}
+.a-form{padding:14px}
+.a-form label{font-size:12px;color:var(--muted);display:block;margin-bottom:6px;margin-top:12px}
+.a-form label:first-child{margin-top:0}
+.a-form input{width:100%;height:42px;border-radius:10px;border:1px solid var(--border);background:#f8fafc;padding:0 14px;font-size:14px;outline:none;font-family:inherit}
+.a-form input:focus{border-color:var(--primary);background:#fff}
+.a-form .a-btn-submit{margin-top:16px;width:100%;height:44px;border-radius:11px;background:var(--primary);color:#fff;border:none;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+.a-theme-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:14px}
+.a-theme-item{border-radius:12px;overflow:hidden;cursor:pointer;border:2px solid transparent;transition:.15s}
+.a-theme-item.active{border-color:var(--primary)}
+.a-theme-preview{height:60px;display:flex;align-items:flex-end;padding:6px}
+.a-theme-bar{width:24px;height:4px;border-radius:2px}
+.a-theme-name{font-size:10.5px;text-align:center;padding:6px;background:#f8fafc;font-weight:500;color:#334155}
+.hide{display:none!important}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:4px}
+::-webkit-scrollbar-track{background:transparent}
+</style>
+</head>
+<body>
+
+<div class="top-switch">
+  <button class="switch-btn active" onclick="switchView('web',this)">Web 管理端</button>
+  <button class="switch-btn" onclick="switchView('android',this)">Android 客户端</button>
+</div>
+
+<!-- Web -->
+<div class="web-shell" id="webApp">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><div class="brand-logo">L</div><span class="brand-text">LinNasPro</span></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="storage-box">
+      <div style="display:flex;justify-content:space-between"><span>H盘 + I盘</span><span>3.5 / 6.0 TB</span></div>
+      <div class="storage-bar"><span style="width:35%;background:#4f6ef7"></span><span style="width:23%;background:#8b5cf6"></span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="collapse-btn" onclick="document.getElementById('sidebar').classList.toggle('collapsed')">☰</button>
+      <div class="global-search" onclick="go('search','search');setTimeout(()=>document.getElementById('searchInput').focus(),100)">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+        <div class="fake-input">搜索文件、照片、消息…（支持正文索引）</div>
+        <span class="kbd">⌘K</span>
+      </div>
+      <div class="topbar-right">
+        <div class="role-switch" id="roleSwitch"></div>
+        <button class="icon-btn" id="btnNotify" onclick="togglePanel('notifyPanel',event)">🔔<span class="dot"></span></button>
+        <div class="avatar" id="btnUser" onclick="togglePanel('userMenu',event)">林</div>
+      </div>
+      <!-- 通知面板 -->
+      <div class="notify-panel" id="notifyPanel">
+        <div class="np-head"><b>通知</b><button onclick="markAllRead()">全部标为已读</button></div>
+        <div class="np-list" id="npList"></div>
+      </div>
+      <!-- 用户菜单 -->
+      <div class="user-menu" id="userMenu">
+        <div class="um-head">
+          <div class="um-avatar">林</div>
+          <div><b>林</b><small>管理员 · 192.168.1.8</small></div>
+        </div>
+        <div class="um-menu">
+          <div class="um-item" onclick="closeAllPanels();toast('已打开修改密码','success')">🔑 修改密码</div>
+          <div class="um-item" onclick="closeAllPanels();toast('已打开活跃会话','success')">👤 活跃会话</div>
+          <div class="um-item" onclick="closeAllPanels();toast('已锁屏','success')">🔒 锁屏</div>
+          <div class="um-item danger" onclick="closeAllPanels();toast('已退出登录','success')">↪ 退出登录</div>
+        </div>
+      </div>
+    </header>
+
+    <div class="content" id="content">
+
+      <!-- 首页 -->
+      <div class="page active" id="page-home">
+        <div class="hero">
+          <div>
+            <h1>晚上好，林</h1>
+            <div class="greet">家里 NAS 正常运转，<b>244,998 个文件已索引</b>，照片备份覆盖 3 台设备</div>
+            <div class="ver-chips">
+              <span class="ver-chip"><span class="dot"></span>服务端 <b>1.18.4</b></span>
+              <span class="ver-chip"><span class="dot"></span>Web <b>1.10.4</b></span>
+              <span class="ver-chip"><span class="dot"></span>Android <b>1.8.51</b></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="alert-wrap" id="alertWrap">
+          <div class="alert-main" onclick="document.getElementById('alertWrap').classList.toggle('expanded')">
+            <div class="ab-icon">⚠️</div>
+            <div class="ab-txt"><b>I 盘可用空间 8.2%</b> · 低于提醒阈值 10%，建议清理大文件或转移至 H 盘</div>
+            <div class="ab-toggle"><span>2 条未读</span> <span class="arrow">▾</span></div>
+          </div>
+          <div class="alert-list">
+            <div class="alert-item"><span class="ai-dot"></span><div class="ai-txt">旧小米 8 已 15 天未运行照片备份，本次 12 张失败</div><button class="ai-action" onclick="event.stopPropagation();go('photo-backup','pbackup')">去处理</button></div>
+            <div class="alert-item"><span class="ai-dot"></span><div class="ai-txt">SMB 备份目标延迟 1 天未完成，建议检查网络</div><button class="ai-action" onclick="event.stopPropagation();go('backup','backup')">去处理</button></div>
+          </div>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi"><div class="kpi-label"><span class="badge-dot" style="color:#22c55e"></span>NAS 服务端</div><div class="kpi-value">运行中 <small>· 12 天</small></div><div class="kpi-foot">192.168.1.8:52700 · 局域网</div><div class="kpi-foot" style="color:#059669">✓ 索引对账正常 · 4 分钟前</div></div>
+          <div class="kpi"><div class="kpi-label">存储空间</div><div class="kpi-value">3.5 <small>/ 6.0 TB</small></div><div class="progress"><span style="width:35%;background:#4f6ef7"></span><span style="width:23%;background:#8b5cf6"></span></div><div class="kpi-foot">可用 2.5 TB · 较上周 +38 GB</div></div>
+          <div class="kpi"><div class="kpi-label">文件索引</div><div class="kpi-value">244,998</div><div class="kpi-foot" style="gap:10px"><span>🎬 16,959</span><span>🖼️ 6,917</span><span>🎵 174</span></div><div class="kpi-foot">扫描 75 秒 · 增量对账 120 秒</div></div>
+          <div class="kpi"><div class="kpi-label">照片备份</div><div class="kpi-value">3 <small>/ 4 台正常</small></div><div class="progress"><span style="width:75%;background:#22c55e"></span><span style="width:25%;background:#f59e0b"></span></div><div class="kpi-foot">Pixel 8 · 妈妈的小米 · 旧小米 8</div><div class="kpi-foot" style="color:#d97706">⚠️ 旧小米 8 已 15 天未运行</div></div>
+        </div>
+
+        <!-- 等高主栅格 -->
+        <div class="home-grid">
+          <div class="home-col">
+            <div class="panel">
+              <div class="panel-head"><h3>💾 存储摘要</h3><span class="meta">管理存储库 →</span></div>
+              <div class="panel-body">
+                <div class="storage-summary">
+                  <div class="storage-row">
+                    <div class="sr-icon" style="background:linear-gradient(135deg,#4f6ef7,#8b5cf6)">H</div>
+                    <div class="sr-body">
+                      <div class="sr-title"><span>H 盘 · 媒体库</span><span class="amt">2.10 / 3.30 TB</span></div>
+                      <div class="sr-bar"><span style="width:64%;background:#4f6ef7"></span></div>
+                      <div class="sr-foot"><span>已用 64%</span><span>可用 1.20 TB</span></div>
+                    </div>
+                  </div>
+                  <div class="storage-row">
+                    <div class="sr-icon" style="background:linear-gradient(135deg,#ef4444,#dc2626)">I</div>
+                    <div class="sr-body">
+                      <div class="sr-title"><span>I 盘 · 归档与备份 <span class="badge amber" style="font-size:10px;padding:1px 6px">告警</span></span><span class="amt">2.48 / 2.70 TB</span></div>
+                      <div class="sr-bar"><span style="width:92%;background:#ef4444"></span></div>
+                      <div class="sr-foot" style="color:#dc2626"><span>已用 92% · 可用仅 8.2%</span><span>建议清理</span></div>
+                    </div>
+                  </div>
+                  <div style="text-align:right;padding-top:10px;font-size:12px;color:var(--primary);font-weight:600;cursor:pointer" onclick="go('libraries','libraries')">管理存储库 →</div>
+                </div>
+              </div>
+            </div>
+            <div class="panel" style="flex:1">
+              <div class="panel-head"><h3>⚡ 快捷入口</h3></div>
+              <div class="panel-body">
+                <div class="quick-grid">
+                  <div class="quick-tile" onclick="go('files','files')"><div class="qi" style="background:#eef1fe;color:#4f6ef7">📁</div><div class="qt">文件管理</div><div class="qs">244,998 个</div></div>
+                  <div class="quick-tile" onclick="go('media','media')"><div class="qi" style="background:#f5f3ff;color:#8b5cf6">🎬</div><div class="qt">媒体</div><div class="qs">照片/视频/音乐</div></div>
+                  <div class="quick-tile" onclick="go('chat','chat')"><div class="qi" style="background:#ecfdf5;color:#059669">💬</div><div class="qt">对话空间</div><div class="qs">2 条未读</div></div>
+                  <div class="quick-tile" onclick="go('vault','vault')"><div class="qi" style="background:#0f172a;color:#fff">🔒</div><div class="qt">保险箱</div><div class="qs">AES-256</div></div>
+                  <div class="quick-tile" onclick="go('libraries','libraries')"><div class="qi" style="background:#ecfeff;color:#0891b2">💾</div><div class="qt">存储库</div><div class="qs">2 个库</div></div>
+                  <div class="quick-tile" onclick="go('backup','backup')"><div class="qi" style="background:#ecfdf5;color:#059669">🛡️</div><div class="qt">备份</div><div class="qs">12-01 02:00</div></div>
+                  <div class="quick-tile" onclick="go('photo-backup','pbackup')"><div class="qi" style="background:#fef2f2;color:#dc2626">📷</div><div class="qt">相册备份</div><div class="qs">3/4 台正常</div></div>
+                  <div class="quick-tile" onclick="go('system','users')"><div class="qi" style="background:#f1f5f9;color:#64748b">⚙️</div><div class="qt">系统管理</div><div class="qs">用户/设备</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="home-col">
+            <div class="panel">
+              <div class="panel-head"><h3>▶️ 继续观看</h3><span class="meta">跨设备续播</span></div>
+              <div class="panel-body">
+                <div class="watch-card" onclick="openVideo('旅行记录 · 京都','4K HDR · 24:18',42)">
+                  <div class="watch-cover" style="background:linear-gradient(135deg,#1e293b,#4f6ef7)">🎬</div>
+                  <div class="watch-info"><b>旅行记录 · 京都</b><div class="sub">4K HDR · 24:18 · 上次在 Android 播放</div><div class="watch-progress"><span style="width:42%"></span></div></div>
+                </div>
+                <div class="watch-card" onclick="openVideo('海洋纪录片 · 第 3 集','1080p · 48:00',68)">
+                  <div class="watch-cover" style="background:linear-gradient(135deg,#ec4899,#db2777)">📺</div>
+                  <div class="watch-info"><b>海洋纪录片 · 第 3 集</b><div class="sub">1080p · 48:00 · 上次在 Web 播放</div><div class="watch-progress"><span style="width:68%"></span></div></div>
+                </div>
+              </div>
+            </div>
+            <div class="panel" style="flex:1">
+              <div class="panel-head"><h3>📋 最近活动</h3><span class="meta">审计日志</span></div>
+              <div class="panel-body">
+                <div class="activity-item"><span class="dot" style="background:#22c55e"></span><div class="txt">相册备份完成 · Pixel 8 · 新增 24 张</div><span class="time">2 分钟前</span></div>
+                <div class="activity-item"><span class="dot" style="background:#4f6ef7"></span><div class="txt">下载「电影_沙丘2.mkv」 · 开始断点续传</div><span class="time">15 分钟前</span></div>
+                <div class="activity-item"><span class="dot" style="background:#8b5cf6"></span><div class="txt">共享链接「家庭影集」被访问</div><span class="time">32 分钟前</span></div>
+                <div class="activity-item"><span class="dot" style="background:#f59e0b"></span><div class="txt">Quick 巡检通过 · 42 秒</div><span class="time">今天 03:00</span></div>
+                <div class="activity-item"><span class="dot" style="background:#22c55e"></span><div class="txt">每日备份成功 · 8.4 GB · SHA-256 通过</div><span class="time">今天 02:00</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 存储库 -->
+      <div class="page" id="page-libraries">
+        <div class="page-head">
+          <div><div class="page-title">存储库管理 <span class="badge cyan">存储</span></div><div class="page-sub">添加、编辑、移除存储库</div></div>
+          <button class="btn primary" onclick="openModal('add-lib')">+ 添加存储库</button>
+        </div>
+        <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:14px">
+          <div class="card" style="padding:14px"><div style="font-size:11.5px;color:var(--muted)">总容量</div><div style="font-size:18px;font-weight:700;margin-top:4px">6.0 TB</div></div>
+          <div class="card" style="padding:14px"><div style="font-size:11.5px;color:var(--muted)">已用</div><div style="font-size:18px;font-weight:700;margin-top:4px">3.52 TB</div></div>
+          <div class="card" style="padding:14px"><div style="font-size:11.5px;color:var(--muted)">可用</div><div style="font-size:18px;font-weight:700;color:#059669;margin-top:4px">2.48 TB</div></div>
+          <div class="card" style="padding:14px"><div style="font-size:11.5px;color:var(--muted)">存储库</div><div style="font-size:18px;font-weight:700;margin-top:4px">2 <small style="font-size:12px;font-weight:400;color:var(--muted)">个</small></div></div>
+        </div>
+        <div class="card">
+          <div class="lib-manage-row">
+            <div class="lm-icon" style="background:linear-gradient(135deg,#4f6ef7,#8b5cf6)">H</div>
+            <div class="lm-body">
+              <div class="lm-title">H 盘 · 媒体库 <span class="path">H:\NAS</span></div>
+              <div class="lm-meta"><span>💾 3.30 TB</span><span>📁 42,182 个文件</span><span>🔓 读写</span><span>📚 图片/视频/音乐</span></div>
+              <div class="lm-progress"><span style="width:64%;background:#4f6ef7"></span></div>
+              <div class="lm-foot"><span>已用 2.10 TB（64%）</span><span>可用 1.20 TB</span></div>
+            </div>
+            <div class="lm-ops"><button class="btn" onclick="toast('已打开编辑','success')">编辑</button><button class="btn" onclick="toast('已打开排除路径','success')">排除路径</button></div>
+          </div>
+          <div class="lib-manage-row">
+            <div class="lm-icon" style="background:linear-gradient(135deg,#ef4444,#dc2626)">I</div>
+            <div class="lm-body">
+              <div class="lm-title">I 盘 · 归档与备份 <span class="path">I:\NAS</span> <span class="badge amber">空间告警</span></div>
+              <div class="lm-meta"><span>💾 2.70 TB</span><span>📁 202,816 个文件</span><span>🔒 只读</span><span>📚 文档/备份</span></div>
+              <div class="lm-progress"><span style="width:92%;background:#ef4444"></span></div>
+              <div class="lm-foot" style="color:#dc2626"><span>已用 2.48 TB（92%）</span><span>⚠️ 可用仅 8.2%</span></div>
+            </div>
+            <div class="lm-ops"><button class="btn" onclick="toast('已打开编辑','success')">编辑</button><button class="btn" onclick="toast('已打开排除路径','success')">排除路径</button></div>
+          </div>
+          <div class="lib-manage-row" style="background:#fafbfe;justify-content:center">
+            <button class="btn primary" onclick="openModal('add-lib')">+ 添加新的存储库</button>
+          </div>
+        </div>
+        <div class="section-title">媒体库隐藏路径</div>
+        <div class="card" style="padding:16px">
+          <div style="font-size:12.5px;color:var(--muted);line-height:1.6;margin-bottom:12px">这些路径仍然被索引，仍可访问，但不出现在媒体库分类中。</div>
+          <div class="mini-file" style="padding:8px 0"><div class="fi" style="background:#f1f5f9;color:#64748b">📁</div><div class="meta"><b>H:\NAS\_测试片段</b><small>隐藏于媒体库 · 12 个文件</small></div><button class="btn" style="padding:5px 10px" onclick="confirmDelete('从隐藏列表移除？','_测试片段','移除','已从隐藏列表移除')">移除</button></div>
+          <div class="mini-file" style="padding:8px 0"><div class="fi" style="background:#f1f5f9;color:#64748b">📁</div><div class="meta"><b>I:\NAS\临时下载</b><small>隐藏于媒体库 · 46 个文件</small></div><button class="btn" style="padding:5px 10px" onclick="confirmDelete('从隐藏列表移除？','临时下载','移除','已从隐藏列表移除')">移除</button></div>
+        </div>
+      </div>
+
+      <!-- 文件（右键 + 多选 + 模态） -->
+      <div class="page" id="page-files">
+        <div class="page-head">
+          <div><div class="page-title">我的文件</div><div class="page-sub">4 个文件夹 · 128 个文件 · 共 46.2 GB</div></div>
+          <div style="display:flex;gap:8px">
+            <button class="btn" onclick="openModal('new-folder')">新建文件夹</button>
+            <button class="btn primary" onclick="openModal('upload')">上传</button>
+          </div>
+        </div>
+        <div class="files-layout">
+          <div class="files-left" id="filesLeft"></div>
+          <div class="files-center">
+            <div class="files-toolbar">
+              <div class="breadcrumb" id="breadcrumb"></div>
+              <div class="view-toggle">
+                <button id="btnGrid" class="active" onclick="setView('grid')">▦</button>
+                <button id="btnList" onclick="setView('list')">☰</button>
+              </div>
+            </div>
+            <div class="bulk-bar" id="bulkBar">
+              <span>已选 <b id="bulkCount">0</b> 项</span>
+              <button class="btn" style="padding:5px 10px" onclick="toast('已开始下载所选','success')">下载</button>
+              <button class="btn" style="padding:5px 10px" onclick="toast('已移动所选','success')">移动</button>
+              <button class="btn" style="padding:5px 10px" onclick="toast('已复制所选','success')">复制</button>
+              <button class="btn danger" style="padding:5px 10px" onclick="bulkDelete()">删除</button>
+              <button class="btn" style="padding:5px 10px;margin-left:auto" onclick="clearSelection()">取消</button>
+            </div>
+            <div id="fileContainer"></div>
+          </div>
+          <div class="files-right" id="filesRight">
+            <button class="drawer-close" onclick="document.getElementById('filesRight').classList.remove('show')">✕</button>
+            <div id="detailBody"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 媒体 -->
+      <div class="page" id="page-media">
+        <div class="page-head"><div><div class="page-title">媒体</div><div class="page-sub">照片 · 视频 · 音乐 · 统一入口</div></div></div>
+        <div class="media-tabs">
+          <button class="active" onclick="mediaTab('all',this)">全部</button>
+          <button onclick="mediaTab('photo',this)">照片 6,917</button>
+          <button onclick="mediaTab('video',this)">视频 16,959</button>
+          <button onclick="mediaTab('music',this)">音乐 174</button>
+        </div>
+
+        <div class="media-pane active" id="media-all">
+          <div class="section-title" style="margin-top:0">继续观看</div>
+          <div class="media-video-grid">
+            <div class="media-card" onclick="openVideo('旅行记录 · 京都','4K HDR · 24:18',42)"><div class="cover" style="background:linear-gradient(135deg,#1e293b,#4f6ef7)">🎬<span class="dur">24:18</span><div class="play-icon">▶</div></div><div class="info"><b>旅行记录 · 京都</b><small>4K HDR · 已看 42%</small></div></div>
+            <div class="media-card" onclick="openVideo('海洋纪录片 · 第 3 集','1080p · 48:00',68)"><div class="cover" style="background:linear-gradient(135deg,#ec4899,#db2777)">📺<span class="dur">48:00</span><div class="play-icon">▶</div></div><div class="info"><b>海洋纪录片 · 第 3 集</b><small>1080p · 已看 68%</small></div></div>
+            <div class="media-card"><div class="cover" style="background:linear-gradient(135deg,#f59e0b,#d97706)">🎬<span class="dur">12:40</span></div><div class="info"><b>家庭聚会 2024 秋</b><small>1080p · 未开始</small></div></div>
+          </div>
+          <div class="section-title">最近照片</div>
+          <div class="photo-grid">
+            <div class="thumb" style="background:linear-gradient(135deg,#fbc2eb,#a6c1ee)">🌸</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#84fab0,#8fd3f4)">🏞️</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#ffecd2,#fcb69f)">🌅</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#a1c4fd,#c2e9fb)">🌊</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#d4fc79,#96e6a1)">🌿</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#f6d365,#fda085)">🍂</div>
+          </div>
+        </div>
+
+        <div class="media-pane" id="media-photo">
+          <div class="timeline-head">2024 年 12 月 <small>· 68 张</small></div>
+          <div class="photo-grid">
+            <div class="thumb" style="background:linear-gradient(135deg,#fbc2eb,#a6c1ee)">🌸</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#84fab0,#8fd3f4)">🏞️</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#ffecd2,#fcb69f)">🌅</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#a1c4fd,#c2e9fb)">🌊</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#d4fc79,#96e6a1)">🌿</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#f6d365,#fda085)">🍂</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#e0c3fc,#8ec5fc)">🌌</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#f093fb,#f5576c)">🌺</div>
+          </div>
+        </div>
+
+        <div class="media-pane" id="media-video">
+          <div class="media-video-grid">
+            <div class="media-card" onclick="openVideo('旅行记录 · 京都','4K HDR · 24:18',42)"><div class="cover" style="background:linear-gradient(135deg,#1e293b,#4f6ef7)">🎬<span class="dur">24:18</span><div class="play-icon">▶</div></div><div class="info"><b>旅行记录 · 京都</b><small>4K HDR · 24:18</small></div></div>
+            <div class="media-card" onclick="openVideo('海洋纪录片 · 第 3 集','1080p · 48:00',68)"><div class="cover" style="background:linear-gradient(135deg,#ec4899,#db2777)">📺<span class="dur">48:00</span><div class="play-icon">▶</div></div><div class="info"><b>海洋纪录片 · 第 3 集</b><small>1080p · 48:00</small></div></div>
+            <div class="media-card" onclick="openVideo('京都的秋天','4K HDR · 24:18',0)"><div class="cover" style="background:linear-gradient(135deg,#667eea,#764ba2)">🎬<span class="dur">24:18</span><div class="play-icon">▶</div></div><div class="info"><b>京都的秋天</b><small>4K HDR · 1.2 GB</small></div></div>
+            <div class="media-card" onclick="openVideo('家庭聚会 2024 秋','1080p · 12:40',0)"><div class="cover" style="background:linear-gradient(135deg,#43e97b,#38f9d7)">🎬<span class="dur">12:40</span><div class="play-icon">▶</div></div><div class="info"><b>家庭聚会 2024 秋</b><small>1080p · 680 MB</small></div></div>
+          </div>
+        </div>
+
+        <div class="media-pane" id="media-music">
+          <!-- 完整音乐播放器 -->
+          <div class="music-player">
+            <div class="music-layout">
+              <div class="music-left">
+                <div class="music-cover" id="musicCover">
+                  <div class="music-cover-img" style="background:linear-gradient(135deg,#fbc2eb,#a6c1ee)"></div>
+                  <span class="point"></span>
+                </div>
+                <div class="music-title" id="musicTitle">被神明写的歌</div>
+                <div class="music-artist" id="musicArtist">K.D</div>
+                <div class="music-album">LinNasPro Music · 本地音乐</div>
+              </div>
+              <div class="music-right">
+                <div class="music-progress-wrap">
+                  <input type="range" class="music-progress-bar" id="musicProgress" min="0" max="100" value="0">
+                  <div class="music-time"><span id="musicCurrent">00:00</span><span id="musicTotal">04:02</span></div>
+                </div>
+                <div class="music-controls">
+                  <button class="music-ctrl-btn" onclick="musicPrev()" title="上一首">⏮</button>
+                  <button class="music-ctrl-btn play" id="musicPlayBtn" onclick="musicToggle()">▶</button>
+                  <button class="music-ctrl-btn" onclick="musicNext()" title="下一首">⏭</button>
+                </div>
+                <div class="music-playlist">
+                  <div class="music-playlist-head"><span>播放列表 · 3 首</span><span style="opacity:.6;font-weight:400">本地音乐</span></div>
+                  <div class="music-playlist-items" id="musicPlaylist"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 对话空间 -->
+      <div class="page" id="page-chat">
+        <div class="page-head"><div><div class="page-title">对话空间</div><div class="page-sub">与家人、团队共享文件与消息</div></div><button class="btn primary" onclick="toast('已创建新空间','success')">新建空间</button></div>
+        <div class="chat-layout">
+          <div class="chat-spaces">
+            <div class="space-item active"><div class="space-avatar" style="background:linear-gradient(135deg,#4f6ef7,#8b5cf6)">家</div><div class="info"><b>家庭空间</b><small>妈：好的，晚上见</small></div></div>
+            <div class="space-item"><div class="space-avatar" style="background:linear-gradient(135deg,#22c55e,#16a34a)">团</div><div class="info"><b>项目组</b><small>文件已更新</small></div></div>
+            <div class="space-item"><div class="space-avatar" style="background:linear-gradient(135deg,#f59e0b,#f97316)">旅</div><div class="info"><b>旅行计划</b><small>3 个附件</small></div></div>
+          </div>
+          <div class="chat-center">
+            <div class="chat-head"><div class="space-avatar" style="background:linear-gradient(135deg,#4f6ef7,#8b5cf6);width:32px;height:32px;font-size:12px">家</div><div><b>家庭空间</b><br><small style="color:var(--muted);font-size:12px">4 位成员 · 配额 12.4 / 50 GB</small></div></div>
+            <div class="chat-body">
+              <div class="msg"><div class="space-avatar" style="background:#8b5cf6;width:30px;height:30px;font-size:12px">妈</div><div><div class="bubble">这周末的照片我传到相册里了，记得看看</div><div class="time">10:24</div></div></div>
+              <div class="msg me"><div class="space-avatar" style="background:var(--primary);width:30px;height:30px;font-size:12px">林</div><div><div class="bubble">收到，我整理到「家庭影集 2024」了</div><div class="time">10:26 · 已读</div></div></div>
+              <div class="msg"><div class="space-avatar" style="background:#8b5cf6;width:30px;height:30px;font-size:12px">妈</div><div><div class="bubble">好的，晚上见 👋</div><div class="time">10:28</div></div></div>
+            </div>
+            <div class="chat-input"><input placeholder="输入消息…"><button class="btn primary" onclick="toast('消息已发送','success')">发送</button></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 传输中心 -->
+      <div class="page" id="page-transfer">
+        <div class="page-head"><div><div class="page-title">传输中心</div><div class="page-sub">统一任务中心 · SSE 实时推送</div></div><button class="btn" onclick="toast('已暂停全部任务','success')">全部暂停</button></div>
+        <div class="transfer-tabs">
+          <button class="active" onclick="filterTransfer('all',this)">全部</button>
+          <button onclick="filterTransfer('upload',this)">上传</button>
+          <button onclick="filterTransfer('download',this)">下载</button>
+          <button onclick="filterTransfer('done',this)">已完成</button>
+        </div>
+        <div class="card" id="transferList">
+          <div class="task-row" data-kind="upload"><div class="task-icon" style="background:#eef1fe;color:#4f6ef7">⬆️</div><div class="task-main"><div class="top"><b>旅行照片_2024.zip</b><span>64% · 12.4 MB/s</span></div><div class="progress"><span style="width:64%;background:#4f6ef7"></span></div></div><button class="btn" style="padding:6px 10px" onclick="toast('已暂停','success')">暂停</button></div>
+          <div class="task-row" data-kind="download"><div class="task-icon" style="background:#fffbeb;color:#d97706">⬇️</div><div class="task-main"><div class="top"><b>电影_沙丘2.mkv</b><span>28% · 8.1 MB/s</span></div><div class="progress"><span style="width:28%;background:#f59e0b"></span></div></div><button class="btn" style="padding:6px 10px" onclick="toast('已暂停','success')">暂停</button></div>
+          <div class="task-row" data-kind="upload"><div class="task-icon" style="background:#ecfdf5;color:#059669">📷</div><div class="task-main"><div class="top"><b>相册备份 · Pixel 8（24/27 张）</b><span>88% · 3.2 MB/s</span></div><div class="progress"><span style="width:88%;background:#22c55e"></span></div></div><button class="btn" style="padding:6px 10px" onclick="toast('已暂停','success')">暂停</button></div>
+          <div class="task-row" data-kind="done"><div class="task-icon" style="background:#ecfdf5;color:#059669">✅</div><div class="task-main"><div class="top"><b>项目资料.zip</b><span>完成 · 平均 11.2 MB/s</span></div></div><button class="btn" style="padding:6px 10px">打开</button></div>
+        </div>
+      </div>
+
+      <!-- 相册备份 -->
+      <div class="page" id="page-photo-backup">
+        <div class="page-head"><div><div class="page-title">相册备份 <span class="badge dark">安全区</span></div><div class="page-sub">按账号 + 设备归并</div></div><span class="badge green" style="padding:6px 12px">✓ 正在运行</span></div>
+        <div class="grid" style="grid-template-columns:1fr 1fr">
+          <div class="card" style="padding:18px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:14px">自动备份</b><div class="switch on" onclick="this.classList.toggle('on')"></div></div>
+            <div style="font-size:12.5px;color:var(--muted)">检测到新照片时自动上传到 NAS。</div>
+            <div class="detail-row" style="margin-top:14px"><span>最近备份</span><span>2 分钟前</span></div>
+            <div class="detail-row"><span>今日新增</span><span>24 张 · 186 MB</span></div>
+            <div class="detail-row"><span>累计</span><span>2,847 张</span></div>
+          </div>
+          <div class="card" style="padding:18px">
+            <b style="font-size:14px;display:block;margin-bottom:12px">备份源</b>
+            <div class="setting-row"><div class="label">相机相册</div><div class="switch on" onclick="this.classList.toggle('on')"></div></div>
+            <div class="setting-row"><div class="label">微信保存</div><div class="switch on" onclick="this.classList.toggle('on')"></div></div>
+            <div class="setting-row"><div class="label">下载目录</div><div class="switch" onclick="this.classList.toggle('on')"></div></div>
+            <div class="setting-row"><div class="label">仅 Wi-Fi</div><div class="switch on" onclick="this.classList.toggle('on')"></div></div>
+          </div>
+        </div>
+        <div class="section-title">多设备健康度</div>
+        <div class="card">
+          <div class="mini-file" style="padding:12px 16px"><div class="fi" style="background:linear-gradient(135deg,#4f6ef7,#8b5cf6);color:#fff">📱</div><div class="meta"><b>Pixel 8 · 当前设备</b><small>2 分钟前 · 今日 24 张 · 累计 2,847 张</small></div><span class="badge green">正常</span></div>
+          <div class="mini-file" style="padding:12px 16px"><div class="fi" style="background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff">📱</div><div class="meta"><b>妈妈的小米 · 远程</b><small>1 小时前 · 累计 1,204 张</small></div><span class="badge green">正常</span></div>
+          <div class="mini-file" style="padding:12px 16px"><div class="fi" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">📱</div><div class="meta"><b>旧小米 8 · 15 天未运行</b><small>本次 12 张失败</small></div><span class="badge amber">有失败</span></div>
+        </div>
+      </div>
+
+      <!-- 后台任务 -->
+      <div class="page" id="page-tasks">
+        <div class="page-head"><div><div class="page-title">后台任务</div><div class="page-sub">定时任务与自动整理</div></div><button class="btn primary" onclick="toast('已创建定时任务','success')">新建任务</button></div>
+        <div class="card">
+          <div class="task-row"><div class="task-icon" style="background:#eef1fe;color:#4f6ef7">🛡️</div><div class="task-main"><div class="top"><b>每日备份</b><span>每天 02:00</span></div><div style="font-size:12px;color:var(--muted)">上次：今天 02:00 · 8.4 GB</div></div><span class="badge green">已启用</span><button class="btn" style="padding:6px 10px" onclick="toast('已执行','success')">立即执行</button></div>
+          <div class="task-row"><div class="task-icon" style="background:#ecfdf5;color:#059669">📷</div><div class="task-main"><div class="top"><b>相册增量同步</b><span>每小时</span></div><div style="font-size:12px;color:var(--muted)">上次：10 分钟前 · 24 张新增</div></div><span class="badge green">已启用</span><button class="btn" style="padding:6px 10px" onclick="toast('已执行','success')">立即执行</button></div>
+          <div class="task-row"><div class="task-icon" style="background:#f5f3ff;color:#8b5cf6">🔍</div><div class="task-main"><div class="top"><b>存储巡检</b><span>每周日 03:00</span></div><div style="font-size:12px;color:var(--muted)">上次：3 天前 · 通过</div></div><span class="badge green">已启用</span><button class="btn" style="padding:6px 10px" onclick="toast('已执行','success')">立即执行</button></div>
+          <div class="task-row"><div class="task-icon" style="background:#fffbeb;color:#d97706">🧹</div><div class="task-main"><div class="top"><b>自动整理下载目录</b><span>每天 23:00</span></div><div style="font-size:12px;color:var(--muted)">上次：昨天 23:00 · 移动 12 个</div></div><span class="badge gray">已暂停</span><button class="btn" style="padding:6px 10px" onclick="toast('已启用','success')">启用</button></div>
+        </div>
+      </div>
+
+      <!-- 保险箱 -->
+      <div class="page" id="page-vault">
+        <div class="page-head"><div><div class="page-title">隐私保险箱 <span class="badge dark">安全区</span></div><div class="page-sub">AES-256-GCM 静态加密</div></div><button class="btn" onclick="toast('已锁定','success')">锁定</button></div>
+        <div class="vault-hero"><div class="vault-lock">🔒</div><div><h2>保险箱已解锁</h2><p>24 个文件 · 1.8 GB · AES-256-GCM 加密存储<br>密钥仅保存在本机内存</p><span class="badge green" style="margin-top:10px;display:inline-block">加密已启用</span></div></div>
+        <div class="section-title">加密文件</div>
+        <div class="card">
+          <div class="mini-file" style="padding:12px 16px"><div class="fi" style="background:#0f172a;color:#fff">🔐</div><div class="meta"><b>身份证扫描件.pdf</b><small>已加密 · 1.2 MB</small></div><span class="badge green">加密</span></div>
+          <div class="mini-file" style="padding:12px 16px"><div class="fi" style="background:#0f172a;color:#fff">🔐</div><div class="meta"><b>合同扫描.pdf</b><small>已加密 · 3.4 MB</small></div><span class="badge green">加密</span></div>
+        </div>
+        <div class="card" style="padding:16px;margin-top:14px;border-left:3px solid #f59e0b"><div style="font-size:13px;font-weight:600;margin-bottom:4px">请妥善保管恢复密钥</div><div style="font-size:12.5px;color:var(--muted);line-height:1.6">保险箱内容无法通过系统备份恢复。丢失恢复密钥，加密文件将永久无法解密。</div></div>
+      </div>
+
+      <!-- 备份 -->
+      <div class="page" id="page-backup">
+        <div class="page-head"><div><div class="page-title">备份与恢复 <span class="badge dark">安全区</span></div><div class="page-sub">备份状态、历史与恢复</div></div><div style="display:flex;gap:8px"><button class="btn" onclick="toast('恢复演练已排入队列','success')">恢复演练</button><button class="btn primary" onclick="toast('已触发手动备份','success')">立即备份</button></div></div>
+        <div class="grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px">
+          <div class="card" style="padding:16px"><div style="font-size:12px;color:var(--muted)">最近备份</div><div style="font-size:17px;font-weight:700;margin-top:4px">12-01 02:00</div><div style="font-size:11.5px;margin-top:4px"><span class="badge green">成功</span></div></div>
+          <div class="card" style="padding:16px"><div style="font-size:12px;color:var(--muted)">下次执行</div><div style="font-size:17px;font-weight:700;margin-top:4px">02:00 每天</div><div style="font-size:11.5px;margin-top:4px">外置/SMB</div></div>
+          <div class="card" style="padding:16px"><div style="font-size:12px;color:var(--muted)">备份状态</div><div style="font-size:17px;font-weight:700;color:#059669;margin-top:4px">正常</div><div style="font-size:11.5px;margin-top:4px">保留 7 份</div></div>
+        </div>
+        <div class="section-title" style="margin-top:0">备份目标</div>
+        <div class="grid" style="grid-template-columns:repeat(3,1fr)">
+          <div class="backup-target"><div class="bt-icon" style="background:#eef1fe;color:#4f6ef7">💾</div><div class="bt-info"><b>本地磁盘</b><small>12-01 02:00</small></div><span class="badge green">正常</span></div>
+          <div class="backup-target"><div class="bt-icon" style="background:#ecfdf5;color:#059669">🔌</div><div class="bt-info"><b>外置磁盘</b><small>12-01 02:05</small></div><span class="badge green">正常</span></div>
+          <div class="backup-target"><div class="bt-icon" style="background:#fffbeb;color:#d97706">🌐</div><div class="bt-info"><b>SMB</b><small>11-30 02:00</small></div><span class="badge amber">延迟</span></div>
+        </div>
+        <div class="section-title">备份历史</div>
+        <div class="card" style="overflow:hidden"><table>
+          <thead><tr><th>时间</th><th>目标</th><th>大小</th><th>校验</th><th>状态</th></tr></thead>
+          <tbody>
+            <tr><td>12-01 02:00</td><td>本地磁盘</td><td>8.4 GB</td><td>SHA-256 ✓</td><td><span class="badge green">成功</span></td></tr>
+            <tr><td>11-30 02:00</td><td>外置磁盘</td><td>8.3 GB</td><td>SHA-256 ✓</td><td><span class="badge green">成功</span></td></tr>
+            <tr><td>11-29 02:00</td><td>SMB</td><td>8.3 GB</td><td>SHA-256 ✓</td><td><span class="badge amber">延迟</span></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+
+      <!-- 存储分析 -->
+      <div class="page" id="page-storage">
+        <div class="page-head"><div><div class="page-title">存储分析 <span class="badge cyan">存储</span></div><div class="page-sub">大文件、重复文件与空间趋势</div></div><button class="btn primary" onclick="toast('已开始扫描','success')">开始扫描</button></div>
+        <div class="grid" style="grid-template-columns:1.5fr 1fr">
+          <div class="card" style="padding:18px"><div style="font-size:13px;font-weight:700;margin-bottom:10px">空间使用趋势（近 6 个月）</div>
+            <div style="display:flex;align-items:flex-end;gap:8px;height:130px;border-bottom:1px solid #f1f5f9;padding:0 2px">
+              <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%"><div style="width:100%;max-width:38px;height:42%;background:linear-gradient(180deg,#6b8bf8,#4f6ef7);border-radius:4px 4px 0 0"></div><div style="font-size:10.5px;color:var(--muted);margin-top:4px">7月</div></div>
+              <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%"><div style="width:100%;max-width:38px;height:55%;background:linear-gradient(180deg,#6b8bf8,#4f6ef7);border-radius:4px 4px 0 0"></div><div style="font-size:10.5px;color:var(--muted);margin-top:4px">8月</div></div>
+              <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%"><div style="width:100%;max-width:38px;height:61%;background:linear-gradient(180deg,#6b8bf8,#4f6ef7);border-radius:4px 4px 0 0"></div><div style="font-size:10.5px;color:var(--muted);margin-top:4px">9月</div></div>
+              <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%"><div style="width:100%;max-width:38px;height:74%;background:linear-gradient(180deg,#6b8bf8,#4f6ef7);border-radius:4px 4px 0 0"></div><div style="font-size:10.5px;color:var(--muted);margin-top:4px">10月</div></div>
+              <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%"><div style="width:100%;max-width:38px;height:86%;background:linear-gradient(180deg,#8b5cf6,#6b4fe6);border-radius:4px 4px 0 0"></div><div style="font-size:10.5px;color:var(--muted);margin-top:4px">11月</div></div>
+              <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%"><div style="width:100%;max-width:38px;height:100%;background:linear-gradient(180deg,#8b5cf6,#6b4fe6);border-radius:4px 4px 0 0"></div><div style="font-size:10.5px;color:var(--muted);margin-top:4px">12月</div></div>
+            </div>
+          </div>
+          <div class="card" style="padding:18px"><div style="font-size:13px;font-weight:700;margin-bottom:12px">存储概览（按类型）</div>
+            <div class="monitor-row"><span class="lbl">图片</span><div class="track"><span style="width:42%;background:#4f6ef7"></span></div><span class="val">42%</span></div>
+            <div class="monitor-row"><span class="lbl">视频</span><div class="track"><span style="width:28%;background:#8b5cf6"></span></div><span class="val">28%</span></div>
+            <div class="monitor-row"><span class="lbl">文档</span><div class="track"><span style="width:14%;background:#22c55e"></span></div><span class="val">14%</span></div>
+            <div class="monitor-row"><span class="lbl">音频</span><div class="track"><span style="width:5%;background:#ec4899"></span></div><span class="val">5%</span></div>
+            <div class="monitor-row"><span class="lbl">压缩包</span><div class="track"><span style="width:6%;background:#f59e0b"></span></div><span class="val">6%</span></div>
+            <div class="monitor-row"><span class="lbl">其他</span><div class="track"><span style="width:5%;background:#64748b"></span></div><span class="val">5%</span></div>
+          </div>
+        </div>
+        <div class="section-title">重复文件 <span class="badge amber">发现 3 组</span></div>
+        <div class="card">
+          <div class="mini-file" style="padding:12px 16px"><div class="fi" style="background:#eef1fe;color:#4f6ef7">🖼️</div><div class="meta"><b>2 个相同文件</b><small>各 4.2 MB</small></div><button class="btn" style="padding:6px 12px" onclick="toast('已进入处理','success')">处理</button></div>
+          <div class="mini-file" style="padding:12px 16px"><div class="fi" style="background:#ecfdf5;color:#059669">📄</div><div class="meta"><b>2 个相同文件</b><small>各 1.1 MB</small></div><button class="btn" style="padding:6px 12px" onclick="toast('已进入处理','success')">处理</button></div>
+        </div>
+      </div>
+
+      <!-- 巡检 -->
+      <div class="page" id="page-inspect">
+        <div class="page-head"><div><div class="page-title">存储巡检 <span class="badge cyan">存储</span></div><div class="page-sub">磁盘健康与异常记录</div></div><div style="display:flex;gap:8px"><button class="btn" onclick="toast('已开始 Quick 巡检','success')">Quick</button><button class="btn primary" onclick="toast('已开始 Deep 巡检','success')">Deep</button></div></div>
+        <div class="grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px">
+          <div class="card" style="padding:16px"><div style="font-size:13px;font-weight:700;color:#059669">💚 磁盘健康</div><div style="font-size:11.5px;color:var(--muted);margin-top:6px">SMART 通过 · 38°C · 运行 12,480 小时</div></div>
+          <div class="card" style="padding:16px"><div style="font-size:13px;font-weight:700">✅ Quick 巡检</div><div style="font-size:11.5px;color:var(--muted);margin-top:6px">3 天前 · 无异常 · 42 秒</div></div>
+          <div class="card" style="padding:16px"><div style="font-size:13px;font-weight:700;color:#d97706">⚠️ Deep 巡检</div><div style="font-size:11.5px;color:var(--muted);margin-top:6px">7 天前 · 2 个孤立引用（已修复）</div></div>
+        </div>
+        <div class="card" style="overflow:hidden"><table>
+          <thead><tr><th>时间</th><th>类型</th><th>耗时</th><th>结果</th></tr></thead>
+          <tbody>
+            <tr><td>12-01 03:00</td><td>Quick</td><td>38 秒</td><td><span class="badge green">通过</span></td></tr>
+            <tr><td>11-28 03:00</td><td>Quick</td><td>42 秒</td><td><span class="badge green">通过</span></td></tr>
+            <tr><td>11-24 03:00</td><td>Deep</td><td>11 分 26 秒</td><td><span class="badge amber">有修复</span></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+
+      <!-- 用户与设备 -->
+      <div class="page" id="page-system">
+        <div class="page-head"><div><div class="page-title">用户与设备 <span class="badge dark">管理区</span></div><div class="page-sub">账号、配额与已登录设备</div></div><button class="btn primary" onclick="toast('已打开添加用户','success')">添加用户</button></div>
+        <div class="card" style="overflow:hidden"><table>
+          <thead><tr><th>用户</th><th>角色</th><th>配额</th><th>最近</th><th>状态</th></tr></thead>
+          <tbody>
+            <tr><td>林（管理员）</td><td><span class="badge blue">管理员</span></td><td>2 TB</td><td>刚刚</td><td><span class="badge green">在线</span></td></tr>
+            <tr><td>妈妈</td><td><span class="badge gray">普通用户</span></td><td>500 GB</td><td>10 分钟前</td><td><span class="badge green">在线</span></td></tr>
+            <tr><td>访客</td><td><span class="badge gray">只读</span></td><td>—</td><td>2 小时前</td><td><span class="badge gray">离线</span></td></tr>
+          </tbody>
+        </table></div>
+        <div class="section-title">设备</div>
+        <div class="card">
+          <div class="mini-file" style="padding:12px 16px"><div class="fi" style="background:#eef1fe;color:#4f6ef7">💻</div><div class="meta"><b>MacBook Pro · Web</b><small>192.168.1.12 · 当前设备</small></div><span class="badge green">在线</span></div>
+          <div class="mini-file" style="padding:12px 16px"><div class="fi" style="background:#ecfdf5;color:#059669">📱</div><div class="meta"><b>Pixel 8 · Android</b><small>192.168.1.24</small></div><span class="badge green">在线</span></div>
+        </div>
+      </div>
+
+      <!-- 设置 -->
+      <div class="page" id="page-settings">
+        <div class="page-head"><div><div class="page-title">系统设置 <span class="badge dark">管理区</span></div><div class="page-sub">通用、网络、通知、安全</div></div><button class="btn primary" onclick="toast('设置已保存','success')">保存更改</button></div>
+        <div class="grid" style="grid-template-columns:1fr 1fr">
+          <div class="card">
+            <div class="setting-group"><div class="setting-group-title">通用</div>
+              <div class="setting-row"><div class="label">设备名称</div><input class="input" value="LinNasPro-Home"></div>
+              <div class="setting-row"><div class="label">时区</div><select class="select"><option>Asia/Shanghai</option></select></div>
+            </div>
+            <div class="setting-group"><div class="setting-group-title">网络</div>
+              <div class="setting-row"><div class="label">局域网 IP</div><input class="input" value="192.168.1.8"></div>
+              <div class="setting-row"><div class="label">启用 WebDAV</div><div class="switch on" onclick="this.classList.toggle('on')"></div></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="setting-group"><div class="setting-group-title">通知</div>
+              <div class="setting-row"><div class="label">备份完成通知</div><div class="switch on" onclick="this.classList.toggle('on')"></div></div>
+              <div class="setting-row"><div class="label">磁盘异常告警</div><div class="switch on" onclick="this.classList.toggle('on')"></div></div>
+            </div>
+            <div class="setting-group"><div class="setting-group-title">安全</div>
+              <div class="setting-row"><div class="label">会话超时</div><select class="select"><option>30 分钟</option><option>1 小时</option></select></div>
+              <div class="setting-row"><div class="label">登录失败锁定</div><div class="switch on" onclick="this.classList.toggle('on')"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 搜索 -->
+      <div class="page" id="page-search">
+        <div class="page-head"><div><div class="page-title">全局搜索</div><div class="page-sub">文件、照片、消息统一检索</div></div></div>
+        <div class="search-box">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>
+          <input id="searchInput" placeholder="输入关键词实时过滤" oninput="doSearch()">
+        </div>
+        <div id="searchResults">
+          <div class="section-title" style="margin-top:0">文件 <span class="badge gray">3</span></div>
+          <div class="card"><div class="mini-file" style="padding:12px 16px" data-name="京都行程计划"><div class="fi" style="background:#ecfdf5;color:#059669">📄</div><div class="meta"><b>京都行程计划.docx</b><small>/文档/旅行 · 1.2 MB</small></div></div>
+            <div class="mini-file" style="padding:12px 16px" data-name="京都住宿清单"><div class="fi" style="background:#ecfdf5;color:#059669">📕</div><div class="meta"><b>京都住宿清单.pdf</b><small>/文档/旅行 · 860 KB</small></div></div></div>
+          <div class="section-title">照片 <span class="badge gray">6</span></div>
+          <div class="card" style="padding:14px"><div class="photo-grid" style="grid-template-columns:repeat(6,1fr)">
+            <div class="thumb" style="background:linear-gradient(135deg,#fbc2eb,#a6c1ee)" data-name="京都樱花">🌸</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#84fab0,#8fd3f4)" data-name="京都山景">🏞️</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#ffecd2,#fcb69f)" data-name="京都夕阳">🌅</div>
+            <div class="thumb" style="background:linear-gradient(135deg,#a1c4fd,#c2e9fb)" data-name="京都河景">🌊</div>
+          </div></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Android -->
+<div class="android-shell hide" id="androidApp">
+  <div class="phone">
+    <div class="phone-screen">
+      <div class="a-status"><span>9:41</span><span>📶 🔋 82%</span></div>
+      <div class="a-content" id="aContent">
+
+        <!-- 首页 -->
+        <div class="a-page active" id="a-home">
+          <div class="a-hero">
+            <div class="a-hero-top"><div class="conn"><span class="live"></span>LinNasPro-Home</div><span class="ver">v1.18.4</span></div>
+            <h3>晚上好，林</h3>
+            <div class="storage-line">存储 3.5 / 6.0 TB · 可用 2.5 TB</div>
+            <div class="storage-bar-a"><span style="width:35%;background:#fff"></span><span style="width:23%;background:rgba(255,255,255,.5)"></span></div>
+            <div class="quick-stats">
+              <div class="qs-item"><div class="v">244,998</div><div class="l">已索引文件</div></div>
+              <div class="qs-item"><div class="v">3</div><div class="l">进行中任务</div></div>
+              <div class="qs-item"><div class="v">3/4</div><div class="l">备份设备正常</div></div>
+            </div>
+          </div>
+          <div class="a-quick">
+            <div class="q" onclick="aSub('a-files')"><div class="ico" style="background:#eef1fe;color:#4f6ef7">📁</div>文件</div>
+            <div class="q" onclick="aTabJump('a-media',0)"><div class="ico" style="background:#f5f3ff;color:#8b5cf6">🎬</div>媒体</div>
+            <div class="q" onclick="aSub('a-transfer')"><div class="ico" style="background:#fffbeb;color:#d97706">⬆️</div>传输</div>
+            <div class="q" onclick="aSub('a-vault')"><div class="ico" style="background:#0f172a;color:#fff">🔒</div>保险箱</div>
+            <div class="q" onclick="aSub('a-chat')"><div class="ico" style="background:#ecfdf5;color:#059669">💬</div>对话</div>
+            <div class="q" onclick="aSub('a-backup')"><div class="ico" style="background:#ecfdf5;color:#059669">🛡️</div>备份</div>
+            <div class="q" onclick="aSub('a-devices')"><div class="ico" style="background:#eef1fe;color:#4f6ef7">📱</div>设备</div>
+            <div class="q" onclick="aTabJump('a-media',1)"><div class="ico" style="background:#fef2f2;color:#dc2626">🖼️</div>照片</div>
+          </div>
+          <div class="a-section"><b>传输中心</b><span onclick="aSub('a-transfer')">全部 →</span></div>
+          <div class="a-card" style="padding:12px">
+            <div class="a-task"><div class="ti" style="background:#eef1fe;color:#4f6ef7">⬆️</div><div class="tb"><div class="top"><b>旅行照片_2024.zip</b><span>64%</span></div><div class="pbar"><span style="width:64%;background:#4f6ef7"></span></div><div class="meta">12.4 MB/s</div></div></div>
+            <div class="a-task"><div class="ti" style="background:#fffbeb;color:#d97706">⬇️</div><div class="tb"><div class="top"><b>电影_沙丘2.mkv</b><span>28%</span></div><div class="pbar"><span style="width:28%;background:#f59e0b"></span></div><div class="meta">8.1 MB/s</div></div></div>
+          </div>
+          <div class="a-section"><b>照片备份</b><span onclick="aSub('a-devices')">管理 →</span></div>
+          <div class="a-card" style="padding:12px">
+            <div class="a-dev"><div class="da" style="background:linear-gradient(135deg,#4f6ef7,#8b5cf6);color:#fff">📱<span class="dt" style="background:#22c55e"></span></div><div class="db"><b>Pixel 8 · 当前</b><small>2 分钟前 · 今日 24 张</small></div><span class="ht" style="background:#ecfdf5;color:#059669">正常</span></div>
+            <div class="a-dev"><div class="da" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">📱<span class="dt" style="background:#f59e0b"></span></div><div class="db"><b>旧小米 8 · 15 天未运行</b><small>12 张失败</small></div><span class="ht" style="background:#fffbeb;color:#d97706">有失败</span></div>
+          </div>
+          <div class="a-section"><b>继续观看</b><span onclick="aTabJump('a-media',0)">全部 →</span></div>
+          <div class="a-card" style="padding:8px 12px">
+            <div class="a-watch" onclick="toast('正在从 42% 播放','success')"><div class="wc" style="background:linear-gradient(135deg,#1e293b,#4f6ef7)">🎬</div><div class="wi"><b>旅行记录 · 京都</b><div class="s">4K HDR · 从 42% 继续</div><div class="pb"><span style="width:42%"></span></div></div></div>
+            <div class="a-watch" onclick="toast('正在从 68% 播放','success')"><div class="wc" style="background:linear-gradient(135deg,#ec4899,#db2777)">📺</div><div class="wi"><b>海洋纪录片 · 第 3 集</b><div class="s">1080p · 从 68% 继续</div><div class="pb"><span style="width:68%"></span></div></div></div>
+          </div>
+        </div>
+
+        <!-- 文件 -->
+        <div class="a-page" id="a-files">
+          <div class="a-head"><div><h2>文件</h2><div class="sub">244,998 个文件</div></div></div>
+          <div class="a-card" style="padding:10px;margin-bottom:12px;display:flex;align-items:center;gap:10px"><span style="font-size:16px">🔍</span><span style="font-size:13px;color:var(--muted)">搜索文件、正文…</span></div>
+          <div class="a-card">
+            <div class="a-list-item"><div class="thumb" style="background:#eef1fe;color:#4f6ef7">📁</div><div class="meta"><b>H盘 · 媒体库</b><small>2.10 TB</small></div><span style="color:#cbd5e1">›</span></div>
+            <div class="a-list-item"><div class="thumb" style="background:#f5f3ff;color:#8b5cf6">📁</div><div class="meta"><b>I盘 · 归档与备份</b><small>2.48 TB</small></div><span style="color:#cbd5e1">›</span></div>
+            <div class="a-list-item"><div class="thumb" style="background:#fef2f2;color:#dc2626">📁</div><div class="meta"><b>手机备份</b><small>4 台设备</small></div><span style="color:#cbd5e1">›</span></div>
+          </div>
+          <div class="a-card">
+            <div class="a-list-item"><div class="thumb" style="background:#f5f3ff;color:#8b5cf6">⭐</div><div class="meta"><b>我的收藏</b><small>12 个文件</small></div><span style="color:#cbd5e1">›</span></div>
+            <div class="a-list-item"><div class="thumb" style="background:#eef1fe;color:#4f6ef7">🔗</div><div class="meta"><b>文件分享</b><small>3 个链接</small></div><span style="color:#cbd5e1">›</span></div>
+            <div class="a-list-item"><div class="thumb" style="background:#f1f5f9;color:#64748b">🗑️</div><div class="meta"><b>回收站</b><small>6 个文件</small></div><span style="color:#cbd5e1">›</span></div>
+          </div>
+        </div>
+
+        <!-- 媒体 -->
+        <div class="a-page" id="a-media">
+          <div class="a-head"><div><h2>媒体</h2><div class="sub">照片 · 视频 · 音乐</div></div></div>
+          <div class="a-seg" id="mediaSeg">
+            <button class="active" onclick="aMediaTab('all',this)">全部</button>
+            <button onclick="aMediaTab('photo',this)">照片</button>
+            <button onclick="aMediaTab('video',this)">视频</button>
+            <button onclick="aMediaTab('music',this)">音乐</button>
+          </div>
+          <div id="media-all">
+            <div class="a-section" style="margin-top:0"><b>继续观看</b></div>
+            <div class="a-card" style="padding:8px 12px">
+              <div class="a-watch" onclick="toast('正在从 42% 播放','success')"><div class="wc" style="background:linear-gradient(135deg,#1e293b,#4f6ef7)">🎬</div><div class="wi"><b>旅行记录 · 京都</b><div class="s">4K HDR · 从 42% 继续</div><div class="pb"><span style="width:42%"></span></div></div></div>
+            </div>
+            <div class="a-section"><b>最近照片</b><span onclick="aSub('a-media-photos')">全部 →</span></div>
+            <div class="a-card" style="padding:6px">
+              <div class="a-media-grid">
+                <div class="mi" style="background:linear-gradient(135deg,#fbc2eb,#a6c1ee)" onclick="aSub('a-media-photos')"></div>
+                <div class="mi" style="background:linear-gradient(135deg,#84fab0,#8fd3f4)" onclick="aSub('a-media-photos')"></div>
+                <div class="mi" style="background:linear-gradient(135deg,#ffecd2,#fcb69f)" onclick="aSub('a-media-photos')"></div>
+                <div class="mi" style="background:linear-gradient(135deg,#a1c4fd,#c2e9fb)" onclick="aSub('a-media-photos')"></div>
+                <div class="mi" style="background:linear-gradient(135deg,#d4fc79,#96e6a1)" onclick="aSub('a-media-photos')"></div>
+                <div class="mi" style="background:linear-gradient(135deg,#f6d365,#fda085)" onclick="aSub('a-media-photos')"></div>
+              </div>
+            </div>
+          </div>
+          <div id="media-photo" class="hide">
+            <div class="a-section" style="margin-top:0"><b>2024 年 12 月</b><span>68 张</span></div>
+            <div class="a-card" style="padding:6px">
+              <div class="a-media-grid">
+                <div class="mi" style="background:linear-gradient(135deg,#fbc2eb,#a6c1ee)"></div>
+                <div class="mi" style="background:linear-gradient(135deg,#84fab0,#8fd3f4)"></div>
+                <div class="mi" style="background:linear-gradient(135deg,#ffecd2,#fcb69f)"></div>
+                <div class="mi" style="background:linear-gradient(135deg,#a1c4fd,#c2e9fb)"></div>
+                <div class="mi" style="background:linear-gradient(135deg,#d4fc79,#96e6a1)"></div>
+                <div class="mi" style="background:linear-gradient(135deg,#f6d365,#fda085)"></div>
+              </div>
+            </div>
+          </div>
+          <div id="media-video" class="hide">
+            <div class="a-media-list">
+              <div class="a-media-card" onclick="toast('播放：京都的秋天','success')"><div class="cv" style="background:linear-gradient(135deg,#667eea,#764ba2)">🎬<span class="du">24:18</span></div><div class="inf"><b>京都的秋天</b><small>4K HDR · 1.2 GB</small></div></div>
+              <div class="a-media-card" onclick="toast('播放：家庭聚会','success')"><div class="cv" style="background:linear-gradient(135deg,#43e97b,#38f9d7)">🎬<span class="du">12:40</span></div><div class="inf"><b>家庭聚会 2024 秋</b><small>1080p · 680 MB</small></div></div>
+            </div>
+          </div>
+          <div id="media-music" class="hide">
+            <!-- Android 音乐播放器 -->
+            <div class="a-card" style="background:linear-gradient(135deg,#1e293b,#4f6ef7);color:#fff;border:none;padding:20px;text-align:center">
+              <div id="aMusicCover" style="width:140px;height:140px;border-radius:50%;margin:0 auto 16px;background:linear-gradient(135deg,#fbc2eb,#a6c1ee);border:3px solid rgba(255,255,255,.3);position:relative;display:flex;align-items:center;justify-content:center;font-size:36px">🎵</div>
+              <div id="aMusicTitle" style="font-size:16px;font-weight:700;margin-bottom:4px">被神明写的歌</div>
+              <div id="aMusicArtist" style="font-size:12px;opacity:.75;margin-bottom:16px">K.D</div>
+              <input type="range" class="music-progress-bar" id="aMusicProgress" min="0" max="100" value="0" style="width:100%;margin-bottom:8px">
+              <div style="display:flex;justify-content:space-between;font-size:10.5px;opacity:.7;margin-bottom:16px"><span id="aMusicCurrent">00:00</span><span id="aMusicTotal">04:02</span></div>
+              <div style="display:flex;align-items:center;justify-content:center;gap:24px">
+                <button class="music-ctrl-btn" onclick="aMusicPrev()" style="width:40px;height:40px">⏮</button>
+                <button class="music-ctrl-btn play" id="aMusicPlayBtn" onclick="aMusicToggle()" style="width:52px;height:52px">▶</button>
+                <button class="music-ctrl-btn" onclick="aMusicNext()" style="width:40px;height:40px">⏭</button>
+              </div>
+            </div>
+            <div class="a-section"><b>播放列表 · 3 首</b></div>
+            <div class="a-card" style="padding:6px" id="aMusicPlaylist"></div>
+          </div>
+        </div>
+
+        <!-- 传输 -->
+        <div class="a-page" id="a-transfer">
+          <div class="a-head"><div><h2>传输中心</h2><div class="sub">SSE 实时</div></div></div>
+          <div class="a-card" style="padding:12px">
+            <div class="a-task"><div class="ti" style="background:#eef1fe;color:#4f6ef7">⬆️</div><div class="tb"><div class="top"><b>旅行照片_2024.zip</b><span>64%</span></div><div class="pbar"><span style="width:64%;background:#4f6ef7"></span></div><div class="meta">12.4 MB/s</div></div></div>
+            <div class="a-task"><div class="ti" style="background:#fffbeb;color:#d97706">⬇️</div><div class="tb"><div class="top"><b>电影_沙丘2.mkv</b><span>28%</span></div><div class="pbar"><span style="width:28%;background:#f59e0b"></span></div><div class="meta">8.1 MB/s</div></div></div>
+            <div class="a-task"><div class="ti" style="background:#ecfdf5;color:#059669">📷</div><div class="tb"><div class="top"><b>相册备份</b><span>88%</span></div><div class="pbar"><span style="width:88%;background:#22c55e"></span></div><div class="meta">3.2 MB/s</div></div></div>
+          </div>
+        </div>
+
+        <!-- 我的 -->
+        <div class="a-page" id="a-me">
+          <div class="a-head" style="padding:6px 0 12px"><h2>我的</h2></div>
+          <div class="a-profile-card">
+            <div class="a-profile-top">
+              <div class="a-profile-avatar">林</div>
+              <div><div class="a-profile-name">林</div><div class="a-profile-sub">管理员 · LinNasPro-Home</div></div>
+            </div>
+            <div class="a-profile-stats">
+              <div class="ps"><div class="v">1.2 TB</div><div class="l">配额</div></div>
+              <div class="ps"><div class="v">244,998</div><div class="l">已索引</div></div>
+              <div class="ps"><div class="v">3 台</div><div class="l">在线设备</div></div>
+            </div>
+          </div>
+          <div class="a-card a-storage-mini">
+            <div class="sm-title"><span>存储空间</span><span style="color:var(--text);font-weight:600">3.5 / 6.0 TB</span></div>
+            <div class="sm-bar"><span style="width:35%;background:#4f6ef7"></span><span style="width:23%;background:#8b5cf6"></span><span style="width:2%;background:#f59e0b"></span></div>
+            <div class="sm-foot"><span>H盘 2.10/3.30</span><span>I盘 2.48/2.70</span></div>
+          </div>
+          <div id="meGroups"></div>
+          <div class="a-logout" onclick="toast('已退出登录','success')">退出登录</div>
+        </div>
+
+      </div>
+      <nav class="a-tabbar" id="aTabbar">
+        <button class="a-tab active" onclick="aTab('a-home',this)"><svg viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10a2 2 0 01-2 2H5a2 2 0 01-2-2V10z"/></svg>首页</button>
+        <button class="a-tab" onclick="aTab('a-files',this)"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>文件</button>
+        <button class="a-tab" onclick="aTab('a-media',this)"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 9l5 3-5 3V9z"/></svg>媒体</button>
+        <button class="a-tab" onclick="aTab('a-transfer',this)"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>传输</button>
+        <button class="a-tab" onclick="aTab('a-me',this)"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>我的</button>
+      </nav>
+    </div>
+  </div>
+</div>
+
+<!-- 迷你音乐播放器（全站可见） -->
+<div class="mini-player" id="miniPlayer" onclick="go('media','media');setTimeout(()=>{const btns=document.querySelectorAll('.media-tabs button');if(btns[3])mediaTab('music',btns[3])},50)">
+  <div class="mini-cover" id="miniCover">🎵</div>
+  <div class="mini-info"><b id="miniTitle">未播放</b><small id="miniArtist">点击播放</small></div>
+  <button class="mini-ctrl" id="miniCtrl" onclick="event.stopPropagation();musicToggle()">▶</button>
+  <div class="mini-progress"><span id="miniProgress"></span></div>
+</div>
+
+<!-- 视频播放器弹窗 -->
+<div class="video-modal" id="videoModal" onclick="if(event.target===this)closeVideo()">
+  <div class="video-player">
+    <div class="video-stage">
+      <span class="vtitle" id="vTitle">视频</span>
+      <button class="vclose" onclick="closeVideo()">✕</button>
+      🎬
+    </div>
+    <div class="video-controls">
+      <div class="video-progress" onclick="seekVideo(event)"><span id="vProgress"></span></div>
+      <div class="video-ctrl-row">
+        <button class="vc-btn" id="vPlayBtn" onclick="toggleVideoPlay()">▶</button>
+        <span class="vc-time"><span id="vCurrent">00:00</span> / <span id="vTotal">24:18</span></span>
+        <div class="vc-spacer"></div>
+        <select><option>1x</option><option>1.5x</option><option>2x</option></select>
+        <select><option>无字幕</option><option>中文字幕</option></select>
+        <button class="vc-btn">⛶</button>
+        <button class="vc-btn">📺</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 右键菜单 -->
+<div class="ctx-menu" id="ctxMenu"></div>
+
+<!-- 模态 -->
+<div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-title" id="modalTitle">标题</div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-actions" id="modalActions"></div>
+  </div>
+</div>
+
+<div id="toastWrap" style="position:fixed;right:24px;bottom:24px;z-index:600;display:flex;flex-direction:column;gap:8px"></div>
+
+<script>
+/* ===== 图标 ===== */
+const ICONS = {
+  home:'<path d="M3 10l9-7 9 7v10a2 2 0 01-2 2H5a2 2 0 01-2-2V10z"/>',
+  folder:'<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>',
+  image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
+  play:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 9l5 3-5 3V9z"/>',
+  chat:'<path d="M21 11.5a8.4 8.4 0 01-9 8.4 9 9 0 01-4-.9L3 21l1.9-5a8.4 8.4 0 01-.9-4 8.4 8.4 0 018.4-8.4 8.4 8.4 0 018.6 8.3z"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/>',
+  star:'<path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7l3-7z"/>',
+  share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>',
+  trash:'<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  upload:'<path d="M12 19V7M7 12l5-5 5 5M5 21h14"/>',
+  cloud:'<path d="M18 16.5a4 4 0 00-.9-7.9 6 6 0 00-11.6 1.6A3.5 3.5 0 006 17h12z"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  lock:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>',
+  shield:'<path d="M12 2l8 4v6c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6l8-4z"/>',
+  chart:'<path d="M3 3v18h18M7 15l4-4 3 3 5-6"/>',
+  scan:'<path d="M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M3 12h18"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2 21c0-3.6 3.1-6.5 7-6.5s7 2.9 7 6.5"/><path d="M17 4.5a3.5 3.5 0 010 7M22 21c0-3-1.8-5.4-4.5-6.2"/>',
+  settings:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/>',
+  database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>'
+};
+
+/* ===== Web 导航 ===== */
+const NAV_DEF = [
+  {group:'个人空间', items:[
+    {id:'home',label:'首页',icon:'home',key:'home'},
+    {id:'files',label:'我的文件',icon:'folder',key:'files'},
+    {id:'media',label:'媒体',icon:'play',key:'media'},
+    {id:'chat',label:'对话空间',icon:'chat',key:'chat'}
+  ]},
+  {group:'内容管理', items:[
+    {id:'search',label:'全局搜索',icon:'search',key:'search'},
+    {id:'files',label:'我的收藏',icon:'star',key:'fav'},
+    {id:'files',label:'文件分享',icon:'share',key:'share'},
+    {id:'files',label:'回收站',icon:'trash',key:'trash'}
+  ]},
+  {group:'传输与任务', items:[
+    {id:'transfer',label:'传输中心',icon:'upload',key:'transfer'},
+    {id:'tasks',label:'后台任务',icon:'list',key:'tasks'}
+  ]},
+  {group:'数据安全', theme:'secure', items:[
+    {id:'vault',label:'隐私保险箱',icon:'lock',key:'vault'},
+    {id:'backup',label:'备份与恢复',icon:'shield',key:'backup'},
+    {id:'photo-backup',label:'相册备份',icon:'cloud',key:'pbackup'}
+  ]},
+  {group:'存储管理', theme:'storage', items:[
+    {id:'libraries',label:'存储库管理',icon:'database',key:'libraries'},
+    {id:'storage',label:'存储分析',icon:'chart',key:'storage'},
+    {id:'inspect',label:'存储巡检',icon:'scan',key:'inspect'}
+  ]},
+  {group:'系统管理', theme:'system', items:[
+    {id:'system',label:'用户与设备',icon:'users',key:'users'},
+    {id:'settings',label:'系统设置',icon:'settings',key:'settings'}
+  ]}
+];
+const ROLE_ALLOW = {
+  admin:['home','files','media','chat','search','transfer','tasks','vault','backup','photo-backup','libraries','storage','inspect','system','settings'],
+  member:['home','files','media','chat','search','transfer','tasks','vault','backup','photo-backup'],
+  viewer:['home','files','media','search']
+};
+const ROLE_LABEL={admin:'管理员',member:'普通用户',viewer:'只读用户'};
+let currentRole='admin', activeNavKey='home';
+
+function renderNav(){
+  const allowed=ROLE_ALLOW[currentRole], nav=document.getElementById('nav');
+  nav.innerHTML='';
+  NAV_DEF.forEach(g=>{
+    const items=g.items.filter(it=>allowed.includes(it.id));
+    if(!items.length) return;
+    const t=document.createElement('div'); t.className='nav-group-title';
+    if(g.theme) t.dataset.theme=g.theme;
+    t.textContent=g.group; nav.appendChild(t);
+    items.forEach(it=>{
+      const d=document.createElement('div');
+      d.className='nav-item'+(it.key===activeNavKey?' active':'');
+      d.dataset.key=it.key;
+      if(g.theme) d.dataset.theme=g.theme;
+      d.innerHTML=`<svg viewBox="0 0 24 24">${ICONS[it.icon]}</svg><span class="nav-label">${it.label}</span>`;
+      d.onclick=()=>go(it.id,it.key);
+      nav.appendChild(d);
+    });
+  });
+}
+function renderRoleSwitch(){
+  const el=document.getElementById('roleSwitch'); el.innerHTML='';
+  Object.keys(ROLE_LABEL).forEach(r=>{
+    const b=document.createElement('button');
+    b.textContent=ROLE_LABEL[r];
+    if(r===currentRole) b.classList.add('active');
+    b.onclick=()=>setRole(r);
+    el.appendChild(b);
+  });
+}
+function setRole(r){
+  currentRole=r; renderRoleSwitch(); renderNav();
+  const allowed=ROLE_ALLOW[r], ap=document.querySelector('.page.active');
+  if(ap){ const pid=ap.id.replace('page-',''); if(!allowed.includes(pid)) go('home','home'); }
+  toast(`已切换为${ROLE_LABEL[r]}`,'success');
+}
+function go(id, navKey){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  const p=document.getElementById('page-'+id); if(p) p.classList.add('active');
+  activeNavKey=navKey||id;
+  document.querySelectorAll('#nav .nav-item').forEach(n=>n.classList.toggle('active', n.dataset.key===activeNavKey));
+  document.querySelector('.content').scrollTop=0;
+}
+
+/* ===== 通知面板 ===== */
+const NOTIFS=[
+  {icon:'🛡️',bg:'#ecfdf5',title:'备份成功',desc:'12-01 02:00 · 8.4 GB · SHA-256 校验通过',read:false},
+  {icon:'📱',bg:'#eef1fe',title:'相册备份完成',desc:'Pixel 8 · 新增 24 张照片 · 186 MB',read:false},
+  {icon:'⚠️',bg:'#fffbeb',title:'I 盘空间告警',desc:'可用仅 8.2%，建议清理',read:true},
+  {icon:'🔗',bg:'#f5f3ff',title:'共享链接被访问',desc:'家庭影集 · 来自 192.168.1.24',read:true}
+];
+function renderNotifs(){
+  const list=document.getElementById('npList');
+  list.innerHTML=NOTIFS.map((n,i)=>`
+    <div class="np-item ${n.read?'read':''}" onclick="toast('已打开通知','success')">
+      <div class="np-icon" style="background:${n.bg}">${n.icon}</div>
+      <div class="np-body"><b>${n.title}</b><small>${n.desc}</small></div>
+      <span class="np-dot"></span>
+    </div>
+  `).join('');
+}
+function markAllRead(){ NOTIFS.forEach(n=>n.read=true); renderNotifs(); toast('全部标为已读','success'); }
+function togglePanel(id,e){
+  e.stopPropagation();
+  document.querySelectorAll('.notify-panel,.user-menu').forEach(p=>{ if(p.id!==id) p.classList.remove('show'); });
+  document.getElementById(id).classList.toggle('show');
+}
+function closeAllPanels(){ document.querySelectorAll('.notify-panel,.user-menu').forEach(p=>p.classList.remove('show')); }
+document.addEventListener('click', e=>{
+  if(!e.target.closest('.notify-panel') && !e.target.closest('.user-menu') && !e.target.closest('#btnNotify') && !e.target.closest('#btnUser')) closeAllPanels();
+});
+
+/* ===== 文件系统 ===== */
+const DIRS=[
+  {id:'d-doc',name:'文档',parent:'root',count:42},
+  {id:'d-img',name:'图片',parent:'root',count:56},
+  {id:'d-vid',name:'视频',parent:'root',count:18},
+  {id:'d-mus',name:'音乐',parent:'root',count:12},
+  {id:'d-empty',name:'空文件夹',parent:'root',count:0},
+  {id:'d-proj',name:'项目',parent:'d-doc',count:12}
+];
+const FILES=[
+  {id:'f1',name:'项目计划书 v3.docx',parent:'d-proj',size:'2.4 MB',icon:'📄',bg:'linear-gradient(135deg,#22c55e,#16a34a)',type:'Word 文档',modified:'2024-12-01 09:15',shared:true,fav:true},
+  {id:'f2',name:'Q4 财务汇总.xlsx',parent:'d-proj',size:'4.8 MB',icon:'📊',bg:'linear-gradient(135deg,#22c55e,#16a34a)',type:'Excel 表格',modified:'2024-11-30 18:20',shared:false,fav:false},
+  {id:'f3',name:'产品需求文档.pdf',parent:'d-proj',size:'1.2 MB',icon:'📕',bg:'linear-gradient(135deg,#22c55e,#16a34a)',type:'PDF 文档',modified:'2024-11-28 14:22',shared:true,fav:false},
+  {id:'f4',name:'会议纪要.docx',parent:'d-doc',size:'860 KB',icon:'📝',bg:'linear-gradient(135deg,#22c55e,#16a34a)',type:'Word 文档',modified:'2024-11-27 10:05',shared:false,fav:false},
+  {id:'f7',name:'旅行照片_2024.zip',parent:'d-img',size:'64 MB',icon:'📦',bg:'linear-gradient(135deg,#f59e0b,#d97706)',type:'压缩包',modified:'2024-11-25 20:10',shared:true,fav:false},
+  {id:'f9',name:'电影_沙丘2.mkv',parent:'d-vid',size:'12.4 GB',icon:'🎬',bg:'linear-gradient(135deg,#8b5cf6,#7c3aed)',type:'Matroska 视频',modified:'2024-11-20 22:00',shared:false,fav:true},
+  {id:'f10',name:'通勤歌单.mp3',parent:'d-mus',size:'8.2 MB',icon:'🎵',bg:'linear-gradient(135deg,#ec4899,#db2777)',type:'MP3 音频',modified:'2024-11-18 08:15',shared:false,fav:false}
+];
+let currentDir='root', viewMode='grid', selected=new Set();
+
+function renderTree(){
+  const el=document.getElementById('filesLeft');
+  let h='';
+  h+=treeItem('root','全部文件','folder','root',128);
+  DIRS.filter(d=>d.parent==='root').forEach(d=>{h+=treeItem(d.id,d.name,'folder','root',d.count)});
+  h+='<div class="tree-sep"></div>';
+  h+=treeItem('__fav','我的收藏','star','fav',2);
+  h+=treeItem('__shared','文件分享','share','share',3);
+  h+=treeItem('__trash','回收站','trash','trash',2);
+  el.innerHTML=h;
+  el.querySelectorAll('.tree-item').forEach(item=>{
+    item.onclick=()=>{
+      const id=item.dataset.id, filter=item.dataset.filter;
+      if(filter==='fav'){ currentDir='__fav'; }
+      else if(filter==='share'){ currentDir='__shared'; }
+      else if(filter==='trash'){ currentDir='__trash'; }
+      else { currentDir=id; }
+      selected.clear(); updateBulkBar(); renderTree(); renderFiles();
+    };
+  });
+}
+function treeItem(id,name,icon,parent,count){
+  const active=currentDir===id;
+  return `<div class="tree-item ${active?'active':''}" data-id="${id}" data-filter="${id.startsWith('__')?id.slice(2):''}">
+    <svg viewBox="0 0 24 24" style="width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8">${ICONS[icon]}</svg>${name}<span class="count">${count||''}</span></div>`;
+}
+function renderBreadcrumb(){
+  const el=document.getElementById('breadcrumb');
+  if(currentDir==='__fav'){ el.innerHTML='<b>我的收藏</b>'; return; }
+  if(currentDir==='__shared'){ el.innerHTML='<b>文件分享</b>'; return; }
+  if(currentDir==='__trash'){ el.innerHTML='<b>回收站</b>'; return; }
+  el.innerHTML='<b onclick="currentDir=\'root\';renderTree();renderFiles()">我的文件</b>';
+}
+function getVisible(){
+  if(currentDir==='__fav') return {dirs:[],files:FILES.filter(f=>f.fav)};
+  if(currentDir==='__shared') return {dirs:[],files:FILES.filter(f=>f.shared)};
+  if(currentDir==='__trash') return {dirs:[],files:[]};
+  return { dirs: DIRS.filter(d=>d.parent===currentDir), files: FILES.filter(f=>f.parent===currentDir) };
+}
+function renderFiles(){
+  renderBreadcrumb();
+  const {dirs,files}=getVisible();
+  const c=document.getElementById('fileContainer');
+  if(!dirs.length && !files.length){
+    c.innerHTML='<div class="empty-state"><div class="icon">📂</div><h4>此分类下暂无文件</h4><p>拖拽文件到这里即可上传</p><button class="btn primary" onclick="openModal(\'upload\')">上传文件</button></div>';
+    renderDetail(); return;
+  }
+  if(viewMode==='grid'){
+    let h='<div class="file-grid">';
+    dirs.forEach(d=>{h+=`<div class="file-card" data-dir="${d.id}"><div class="thumb" style="background:linear-gradient(135deg,#eef1fe,#dbe4fe);color:#4f6ef7">📁</div><div class="fname">${d.name}</div><div class="fsize">${d.count} 个文件</div></div>`});
+    files.forEach(f=>{
+      const sel=selected.has(f.id)?'selected':'';
+      h+=`<div class="file-card ${sel}" data-file="${f.id}"><div class="thumb" style="background:${f.bg}">${f.icon}</div><div class="fname">${f.name}</div><div class="fsize">${f.size}</div></div>`;
+    });
+    h+='</div>';
+    c.innerHTML=h;
+  } else {
+    let h='<div style="padding:8px 14px">';
+    files.forEach(f=>{
+      h+=`<div class="mini-file" data-file="${f.id}" style="cursor:pointer;padding:10px 8px;border-radius:8px;${selected.has(f.id)?'background:#eef1fe':''}"><div class="fi" style="background:${f.bg}">${f.icon}</div><div class="meta"><b>${f.name}</b><small>${f.type} · ${f.size} · ${f.modified}</small></div></div>`;
+    });
+    h+='</div>';
+    c.innerHTML=h;
+  }
+  c.querySelectorAll('[data-dir]').forEach(el=>{
+    el.onclick=()=>{currentDir=el.dataset.dir;selected.clear();updateBulkBar();renderTree();renderFiles();};
+  });
+  c.querySelectorAll('[data-file]').forEach(el=>{
+    el.onclick=(e)=>{
+      if(!e.ctrlKey&&!e.metaKey) selected.clear();
+      if(selected.has(el.dataset.file)) selected.delete(el.dataset.file);
+      else selected.add(el.dataset.file);
+      renderFiles();
+      if(window.innerWidth < 1100 && selected.size) document.getElementById('filesRight').classList.add('show');
+    };
+    el.oncontextmenu=(e)=>{ e.preventDefault(); showCtx(e, 'file', el.dataset.file); };
+  });
+  c.querySelectorAll('[data-dir]').forEach(el=>{
+    el.oncontextmenu=(e)=>{ e.preventDefault(); showCtx(e, 'dir', el.dataset.dir); };
+  });
+  updateBulkBar();
+  renderDetail();
+}
+function renderDetail(){
+  const el=document.getElementById('detailBody');
+  if(!selected.size){
+    el.innerHTML='<div style="padding:32px 10px;text-align:center;color:var(--muted);font-size:13px"><div style="font-size:36px;margin-bottom:12px;opacity:.4">👁️</div>点击左侧文件查看详情</div>';
+    return;
+  }
+  if(selected.size>1){
+    el.innerHTML=`<div style="padding:32px 10px;text-align:center;color:var(--muted);font-size:13px"><div style="font-size:36px;margin-bottom:12px;opacity:.4">🗂️</div>已选 ${selected.size} 项<br><br>使用顶部批量操作条</div>`;
+    return;
+  }
+  const f=FILES.find(x=>x.id===[...selected][0]);
+  if(!f) return;
+  el.innerHTML=`
+    <div class="detail-preview" style="background:${f.bg}">${f.icon}</div>
+    <div class="detail-name">${f.name}</div>
+    <div class="detail-row"><span>类型</span><span>${f.type}</span></div>
+    <div class="detail-row"><span>大小</span><span>${f.size}</span></div>
+    <div class="detail-row"><span>修改</span><span>${f.modified}</span></div>
+    <div class="detail-row"><span>分享</span><span class="badge ${f.shared?'green':'gray'}">${f.shared?'已分享':'未分享'}</span></div>
+    <div class="detail-actions">
+      <button class="btn primary" style="grid-column:span 2" onclick="toast('已开始下载 ${f.name}','success')">下载</button>
+      <button class="btn" onclick="toast('已生成分享链接','success')">分享</button>
+      <button class="btn" onclick="renameFile('${f.id}')">重命名</button>
+      <button class="btn" onclick="toast('已移动到…','success')">移动</button>
+      <button class="btn danger" onclick="deleteFile('${f.id}')">删除</button>
+    </div>`;
+}
+function updateBulkBar(){
+  const bar=document.getElementById('bulkBar');
+  if(selected.size>0){ bar.classList.add('show'); document.getElementById('bulkCount').textContent=selected.size; }
+  else bar.classList.remove('show');
+}
+function clearSelection(){ selected.clear(); updateBulkBar(); renderFiles(); }
+function bulkDelete(){
+  confirmDelete('删除所选文件',`将删除 ${selected.size} 个文件，可在回收站恢复`,'删除',()=>{ selected.clear(); updateBulkBar(); renderFiles(); toast('已移动到回收站','success'); });
+}
+function deleteFile(id){
+  const f=FILES.find(x=>x.id===id);
+  confirmDelete('删除文件',`将删除「${f.name}」，可在回收站恢复`,'删除',()=>{ f.parent='trash'; selected.clear(); updateBulkBar(); renderFiles(); toast('已移动到回收站','success'); });
+}
+function renameFile(id){
+  const f=FILES.find(x=>x.id===id);
+  openModal('rename',{id,name:f.name});
+}
+
+/* ===== 右键菜单 ===== */
+function showCtx(e,type,id){
+  const menu=document.getElementById('ctxMenu');
+  if(type==='file'){
+    const f=FILES.find(x=>x.id===id);
+    menu.innerHTML=`
+      <div class="ctx-item" onclick="toast('已开始下载','success');hideCtx()">⬇️ 下载</div>
+      <div class="ctx-item" onclick="toast('已生成分享链接','success');hideCtx()">🔗 分享</div>
+      <div class="ctx-item" onclick="toast('已复制文件名','success');hideCtx()">📋 复制文件名</div>
+      <div class="ctx-item" onclick="renameFile('${id}');hideCtx()">✏️ 重命名</div>
+      <div class="ctx-item" onclick="toast('已移动到…','success');hideCtx()">📁 移动</div>
+      <div class="ctx-item" onclick="toast('已复制到…','success');hideCtx()">📋 复制</div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item" onclick="selected.clear();selected.add('${id}');renderFiles();hideCtx()">ℹ️ 查看详情</div>
+      <div class="ctx-item danger" onclick="deleteFile('${id}');hideCtx()">🗑️ 删除</div>`;
+  } else {
+    menu.innerHTML=`
+      <div class="ctx-item" onclick="currentDir='${id}';selected.clear();renderTree();renderFiles();hideCtx()">📂 打开</div>
+      <div class="ctx-item" onclick="toast('已重命名','success');hideCtx()">✏️ 重命名</div>
+      <div class="ctx-item" onclick="toast('已移动到…','success');hideCtx()">📁 移动</div>
+      <div class="ctx-sep"></div>
+      <div class="ctx-item danger" onclick="toast('文件夹已删除','success');hideCtx()">🗑️ 删除</div>`;
+  }
+  menu.style.left=Math.min(e.clientX,window.innerWidth-200)+'px';
+  menu.style.top=Math.min(e.clientY,window.innerHeight-320)+'px';
+  menu.classList.add('show');
+}
+function hideCtx(){ document.getElementById('ctxMenu').classList.remove('show'); }
+document.addEventListener('click', e=>{ if(!e.target.closest('#ctxMenu')) hideCtx(); });
+
+function setView(m){
+  viewMode=m;
+  document.getElementById('btnGrid').classList.toggle('active',m==='grid');
+  document.getElementById('btnList').classList.toggle('active',m==='list');
+  renderFiles();
+}
+
+/* ===== 模态系统 ===== */
+function openModal(type,data){
+  const t=document.getElementById('modalTitle');
+  const b=document.getElementById('modalBody');
+  const a=document.getElementById('modalActions');
+  if(type==='new-folder'){
+    t.textContent='新建文件夹';
+    b.innerHTML=`<div>在「我的文件」下创建</div><input class="input" id="modalInput" placeholder="文件夹名称" autofocus>`;
+    a.innerHTML=`<button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="doCreateFolder()">创建</button>`;
+  } else if(type==='rename'){
+    t.textContent='重命名';
+    b.innerHTML=`<div>当前名称：${data.name}</div><input class="input" id="modalInput" value="${data.name}" autofocus>`;
+    a.innerHTML=`<button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="doRename('${data.id}')">保存</button>`;
+  } else if(type==='upload'){
+    t.textContent='上传文件';
+    b.innerHTML=`<div>选择文件后上传到当前目录。支持多选、拖拽上传。</div><div style="margin-top:12px;border:2px dashed var(--border);border-radius:10px;padding:32px;text-align:center;color:var(--muted);cursor:pointer" onclick="toast('已打开文件选择器','success');closeModal()">📤 点击选择文件</div>`;
+    a.innerHTML=`<button class="btn" onclick="closeModal()">关闭</button>`;
+  } else if(type==='add-lib'){
+    t.textContent='添加存储库';
+    b.innerHTML=`<div>选择服务器目录作为新的存储库</div><input class="input" id="modalInput" placeholder="如 D:\\NAS 或直接浏览盘符" style="margin-top:10px"><div style="margin-top:8px;font-size:12px;color:var(--primary);cursor:pointer" onclick="toast('已打开目录选择器','success')">📁 浏览服务器目录</div>`;
+    a.innerHTML=`<button class="btn" onclick="closeModal()">取消</button><button class="btn primary" onclick="toast('已添加存储库','success');closeModal()">添加</button>`;
+  } else if(type==='confirm-delete'){
+    t.textContent=data.title;
+    b.innerHTML=`<div>${data.desc}</div><div style="margin-top:12px;padding:10px;background:#fef2f2;border-radius:8px;color:#991b1b;font-size:12px;line-height:1.5">⚠️ 此操作不可撤销，删除后可在 30 天内从回收站恢复</div>`;
+    a.innerHTML=`<button class="btn" onclick="closeModal()">取消</button><button class="btn danger" onclick="doConfirmDelete()">${data.btn||'删除'}</button>`;
+    window._deleteCb=data.cb;
+  }
+  document.getElementById('modalOverlay').classList.add('show');
+  setTimeout(()=>{ const inp=document.getElementById('modalInput'); if(inp) inp.focus(); },50);
+}
+function closeModal(){ document.getElementById('modalOverlay').classList.remove('show'); }
+function doCreateFolder(){
+  const v=document.getElementById('modalInput').value.trim();
+  if(!v){ toast('请输入文件夹名称','error'); return; }
+  DIRS.push({id:'d-new-'+Date.now(),name:v,parent:currentDir==='root'?'root':currentDir,count:0});
+  closeModal(); renderTree(); renderFiles(); toast('已创建文件夹','success');
+}
+function doRename(id){
+  const v=document.getElementById('modalInput').value.trim();
+  if(!v){ toast('请输入新名称','error'); return; }
+  const f=FILES.find(x=>x.id===id);
+  if(f){ f.name=v; closeModal(); renderFiles(); toast('已重命名','success'); }
+}
+function confirmDelete(title,desc,btn,cb){
+  openModal('confirm-delete',{title,desc,btn,cb});
+}
+function doConfirmDelete(){
+  const cb=window._deleteCb;
+  closeModal();
+  if(cb) cb();
+}
+
+/* ===== 视频播放器 ===== */
+let videoState={playing:false,current:0,total:1458,progress:42,timer:null,title:''};
+function openVideo(title,meta,progress){
+  videoState.title=title;
+  videoState.progress=progress||0;
+  videoState.current=Math.floor(videoState.total*videoState.progress/100);
+  document.getElementById('vTitle').textContent=title;
+  document.getElementById('vProgress').style.width=videoState.progress+'%';
+  document.getElementById('vCurrent').textContent=fmtTime(videoState.current);
+  document.getElementById('vTotal').textContent=fmtTime(videoState.total);
+  document.getElementById('videoModal').classList.add('show');
+  if(progress>0){ /* 自动显示进度，不自动播放 */ }
+}
+function closeVideo(){
+  document.getElementById('videoModal').classList.remove('show');
+  clearInterval(videoState.timer);
+  videoState.playing=false;
+  document.getElementById('vPlayBtn').textContent='▶';
+}
+function toggleVideoPlay(){
+  videoState.playing=!videoState.playing;
+  document.getElementById('vPlayBtn').textContent=videoState.playing?'⏸':'▶';
+  clearInterval(videoState.timer);
+  if(videoState.playing){
+    videoState.timer=setInterval(()=>{
+      videoState.current++;
+      if(videoState.current>=videoState.total){ closeVideo(); return; }
+      const p=videoState.current/videoState.total*100;
+      document.getElementById('vProgress').style.width=p+'%';
+      document.getElementById('vCurrent').textContent=fmtTime(videoState.current);
+    },1000);
+  }
+}
+function seekVideo(e){
+  const rect=e.currentTarget.getBoundingClientRect();
+  const p=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
+  videoState.progress=p*100;
+  videoState.current=Math.floor(videoState.total*p);
+  document.getElementById('vProgress').style.width=(p*100)+'%';
+  document.getElementById('vCurrent').textContent=fmtTime(videoState.current);
+}
+
+/* ===== 音乐播放器 ===== */
+const MUSIC_DATA=[
+  {title:'被神明写的歌',artist:'K.D',duration:242,bg:'linear-gradient(135deg,#fbc2eb,#a6c1ee)'},
+  {title:'江南烟雨色',artist:'杨树人',duration:218,bg:'linear-gradient(135deg,#84fab0,#8fd3f4)'},
+  {title:'泡沫（男声版）',artist:'杨树人',duration:265,bg:'linear-gradient(135deg,#a1c4fd,#c2e9fb)'}
+];
+let musicState={index:0,playing:false,current:0,timer:null};
+
+function musicRender(){
+  const m=MUSIC_DATA[musicState.index];
+  document.getElementById('musicTitle').textContent=m.title;
+  document.getElementById('musicArtist').textContent=m.artist;
+  document.getElementById('musicTotal').textContent=fmtTime(m.duration);
+  document.getElementById('musicCurrent').textContent=fmtTime(musicState.current);
+  document.getElementById('musicProgress').max=m.duration;
+  document.getElementById('musicProgress').value=musicState.current;
+  document.querySelector('.music-cover-img').style.background=m.bg;
+  // 列表
+  const pl=document.getElementById('musicPlaylist');
+  pl.innerHTML=MUSIC_DATA.map((s,i)=>`
+    <div class="music-item ${i===musicState.index?'active':''}" onclick="musicSelect(${i})">
+      <div class="num">${i+1}</div>
+      <div class="mi-info"><b>${s.title}${i===musicState.index?'<span class="mi-playing"> · 播放中</span>':''}</b><small>${s.artist}</small></div>
+      <div class="mi-dur">${fmtTime(s.duration)}</div>
+    </div>
+  `).join('');
+  // 迷你
+  document.getElementById('miniTitle').textContent=m.title;
+  document.getElementById('miniArtist').textContent=m.artist;
+  document.querySelector('.mini-cover').style.background=m.bg;
+  document.getElementById('miniCtrl').textContent=musicState.playing?'⏸':'▶';
+  const p=musicState.current/m.duration*100;
+  document.getElementById('miniProgress').style.width=p+'%';
+  // 唱片旋转
+  document.getElementById('musicCover').classList.toggle('playing',musicState.playing);
+  document.querySelector('.mini-cover').classList.toggle('playing',musicState.playing);
+  document.getElementById('musicPlayBtn').textContent=musicState.playing?'⏸':'▶';
+  // Android
+  if(document.getElementById('aMusicTitle')){
+    document.getElementById('aMusicTitle').textContent=m.title;
+    document.getElementById('aMusicArtist').textContent=m.artist;
+    document.getElementById('aMusicTotal').textContent=fmtTime(m.duration);
+    document.getElementById('aMusicCurrent').textContent=fmtTime(musicState.current);
+    document.getElementById('aMusicProgress').max=m.duration;
+    document.getElementById('aMusicProgress').value=musicState.current;
+    document.getElementById('aMusicCover').style.background=m.bg;
+    document.getElementById('aMusicCover').textContent='🎵';
+    document.getElementById('aMusicPlayBtn').textContent=musicState.playing?'⏸':'▶';
+    const apl=document.getElementById('aMusicPlaylist');
+    if(apl) apl.innerHTML=MUSIC_DATA.map((s,i)=>`
+      <div class="a-list-item" onclick="musicSelect(${i})" style="${i===musicState.index?'background:#eef1fe':''};cursor:pointer;padding:10px 14px">
+        <div class="thumb" style="background:${s.bg}">🎵</div>
+        <div class="meta"><b>${s.title}</b><small>${s.artist} · ${fmtTime(s.duration)}</small></div>
+      </div>
+    `).join('');
+  }
+}
+function musicToggle(){
+  musicState.playing=!musicState.playing;
+  clearInterval(musicState.timer);
+  if(musicState.playing){
+    musicState.timer=setInterval(()=>{
+      musicState.current++;
+      const m=MUSIC_DATA[musicState.index];
+      if(musicState.current>=m.duration){ musicNext(); return; }
+      musicRender();
+    },1000);
+  }
+  musicRender();
+}
+function musicSelect(i){
+  musicState.index=i;
+  musicState.current=0;
+  musicState.playing=true;
+  clearInterval(musicState.timer);
+  musicState.timer=setInterval(()=>{
+    musicState.current++;
+    const m=MUSIC_DATA[musicState.index];
+    if(musicState.current>=m.duration){ musicNext(); return; }
+    musicRender();
+  },1000);
+  musicRender();
+}
+function musicNext(){ musicState.index=(musicState.index+1)%MUSIC_DATA.length; musicState.current=0; musicRender(); }
+function musicPrev(){ musicState.index=(musicState.index-1+MUSIC_DATA.length)%MUSIC_DATA.length; musicState.current=0; musicRender(); }
+document.getElementById('musicProgress').addEventListener('input',function(){
+  musicState.current=parseInt(this.value);
+  musicRender();
+});
+document.getElementById('musicProgress').addEventListener('change',function(){
+  const p=parseInt(this.value)/MUSIC_DATA[musicState.index].duration;
+  document.getElementById('miniProgress').style.width=(p*100)+'%';
+});
+
+/* Android 音乐播放器 */
+function aMusicToggle(){ musicToggle(); }
+function aMusicNext(){ musicNext(); }
+function aMusicPrev(){ musicPrev(); }
+document.getElementById('aMusicProgress').addEventListener('input',function(){ musicState.current=parseInt(this.value); musicRender(); });
+
+function fmtTime(s){
+  const m=Math.floor(s/60), sec=s%60;
+  return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0');
+}
+
+/* ===== 媒体 Tabs ===== */
+function mediaTab(kind,btn){
+  document.querySelectorAll('.media-tabs button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.media-pane').forEach(p=>p.classList.remove('active'));
+  const el=document.getElementById('media-'+kind);
+  if(el) el.classList.add('active');
+  if(kind==='music') musicRender();
+}
+
+/* 传输过滤 */
+function filterTransfer(kind,btn){
+  document.querySelectorAll('.transfer-tabs button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('#transferList .task-row').forEach(r=>{
+    r.style.display=(kind==='all'||r.dataset.kind===kind)?'':'none';
+  });
+}
+
+/* 搜索 */
+function doSearch(){
+  const q=document.getElementById('searchInput').value.trim().toLowerCase();
+  document.querySelectorAll('[data-name]').forEach(it=>{
+    const name=(it.dataset.name||'').toLowerCase();
+    it.style.display = (!q || name.includes(q)) ? '' : 'none';
+  });
+}
+
+/* 视图切换 */
+function switchView(v,btn){
+  document.querySelectorAll('.switch-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('webApp').style.display=v==='web'?'flex':'none';
+  document.getElementById('androidApp').classList.toggle('hide',v!=='android');
+}
+
+/* ===== Android 导航 ===== */
+let currentTab='a-home';
+function aTab(id,btn){
+  currentTab=id;
+  document.querySelectorAll('.a-page').forEach(p=>p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  document.querySelectorAll('.a-tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('aTabbar').style.display='flex';
+  document.getElementById('aContent').scrollTop=0;
+  if(id==='a-me') renderMeGroups();
+}
+function aTabJump(id,segIdx){
+  const tabMap={'a-home':1,'a-files':2,'a-media':3,'a-transfer':4,'a-me':5};
+  const tab=document.querySelector(`.a-tab:nth-child(${tabMap[id]})`);
+  if(tab) aTab(id,tab);
+  if(id==='a-media' && segIdx!==undefined){
+    const btns=document.querySelectorAll('#mediaSeg button');
+    if(btns[segIdx]) aMediaTab(['all','photo','video','music'][segIdx], btns[segIdx]);
+  }
+}
+function aSub(id){
+  document.querySelectorAll('.a-page').forEach(p=>p.classList.remove('active'));
+  const el=document.getElementById(id); if(el) el.classList.add('active');
+  document.getElementById('aTabbar').style.display='none';
+  document.getElementById('aContent').scrollTop=0;
+}
+function aBack(){
+  document.querySelectorAll('.a-page').forEach(p=>p.classList.remove('active'));
+  document.getElementById(currentTab).classList.add('active');
+  document.getElementById('aTabbar').style.display='flex';
+  document.getElementById('aContent').scrollTop=0;
+}
+function aMediaTab(kind,btn){
+  document.querySelectorAll('#mediaSeg button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  ['all','photo','video','music'].forEach(k=>{
+    const el=document.getElementById('media-'+k);
+    if(el) el.classList.toggle('hide', k!==kind);
+  });
+  if(kind==='music') musicRender();
+}
+
+/* Android 我的分组 */
+const ME_GROUPS=[
+  {title:'个人',items:[
+    {icon:'💬',bg:'#ecfdf5',color:'#059669',title:'对话空间',desc:'3 个空间 · 2 条未读',sub:'a-chat'},
+    {icon:'🔒',bg:'#0f172a',color:'#fff',title:'隐私保险箱',desc:'24 个文件 · 1.8 GB',sub:'a-vault'}
+  ]},
+  {title:'数据安全',items:[
+    {icon:'🛡️',bg:'#ecfdf5',color:'#059669',title:'备份与恢复',desc:'最近 12-01 02:00 · 成功',sub:'a-backup'},
+    {icon:'📱',bg:'#eef1fe',color:'#4f6ef7',title:'照片备份设备',desc:'3/4 台正常 · 1 台告警',sub:'a-devices'},
+    {icon:'🔗',bg:'#f5f3ff',color:'#8b5cf6',title:'分享链接',desc:'3 个活跃 · 访问 47 次',sub:'a-shares'}
+  ]},
+  {title:'存储管理',items:[
+    {icon:'💾',bg:'#ecfeff',color:'#0891b2',title:'存储库管理',desc:'2 个库 · H盘 / I盘',sub:'a-libs'},
+    {icon:'📊',bg:'#fffbeb',color:'#d97706',title:'存储分析',desc:'3 组重复文件待处理',sub:'a-storage'},
+    {icon:'🔍',bg:'#f5f3ff',color:'#8b5cf6',title:'存储巡检',desc:'上次 Quick 通过',sub:'a-inspect'},
+    {icon:'📋',bg:'#eef1fe',color:'#4f6ef7',title:'后台任务',desc:'4 个任务',sub:'a-tasks'}
+  ]},
+  {title:'账号与安全',items:[
+    {icon:'🔑',bg:'#eef1fe',color:'#4f6ef7',title:'修改密码',desc:'上次修改 30 天前',sub:'a-pwd'},
+    {icon:'👤',bg:'#ecfdf5',color:'#059669',title:'活跃会话',desc:'2 个会话在线',sub:'a-sessions'},
+    {icon:'💻',bg:'#f1f5f9',color:'#64748b',title:'已登录设备',desc:'3 台设备',sub:'a-logins'},
+    {icon:'🔐',bg:'#ecfdf5',color:'#059669',title:'生物识别登录',desc:'指纹 / 面容 ID',toggle:true},
+    {icon:'🔔',bg:'#fffbeb',color:'#d97706',title:'新设备提醒',desc:'异地登录时通知',toggle:true}
+  ]},
+  {title:'外观与体验',items:[
+    {icon:'🎨',bg:'#f5f3ff',color:'#8b5cf6',title:'主题',desc:'墨蓝（深色）',sub:'a-theme'},
+    {icon:'🌐',bg:'#eef1fe',color:'#4f6ef7',title:'语言',desc:'简体中文',sub:'a-lang'},
+    {icon:'🌙',bg:'#0f172a',color:'#fff',title:'深色模式',desc:'跟随系统',toggle:true}
+  ]},
+  {title:'传输与备份',items:[
+    {icon:'📷',bg:'#ecfdf5',color:'#059669',title:'相册备份设置',desc:'自动备份 · 仅 Wi-Fi',sub:'a-pbset'},
+    {icon:'⬇️',bg:'#fffbeb',color:'#d97706',title:'下载保存位置',desc:'内部存储 / Download',sub:'a-dl'},
+    {icon:'📦',bg:'#f1f5f9',color:'#64748b',title:'离线缓存',desc:'12 个 · 2.4 GB',sub:'a-cache'}
+  ]},
+  {title:'关于',items:[
+    {icon:'🔄',bg:'#eef1fe',color:'#4f6ef7',title:'检查更新',desc:'当前 v1.8.51 · 最新',sub:'a-update'},
+    {icon:'ℹ️',bg:'#f1f5f9',color:'#64748b',title:'关于 LinNasPro',desc:'1.8.51 · versionCode 60',sub:'a-about'},
+    {icon:'❓',bg:'#f5f3ff',color:'#8b5cf6',title:'帮助与反馈',desc:'查看文档 · 提交问题',sub:'a-help'}
+  ]}
+];
+function renderMeGroups(){
+  const el=document.getElementById('meGroups');
+  el.innerHTML=ME_GROUPS.map((g,gi)=>`
+    <div class="a-menu-group" data-collapsed="${gi===0?'false':'true'}">
+      <div class="mg-title" onclick="toggleGroup(this)">
+        <div class="mg-info"><span>${g.title}</span><span class="mg-count">${g.items.length} 项</span></div>
+        <span class="mg-arrow">▸</span>
+      </div>
+      <div class="mg-content">
+        <div class="a-card">
+          ${g.items.map(item=>`
+            <div class="a-menu-item" ${item.sub?`onclick="aSub('${item.sub}')"`:''}>
+              <div class="mi-icon" style="background:${item.bg};color:${item.color}">${item.icon}</div>
+              <div class="mi-body"><b>${item.title}</b><small>${item.desc}</small></div>
+              ${item.toggle?'<div class="switch on" onclick="event.stopPropagation();this.classList.toggle(\'on\')"></div>':'<div class="mi-arrow">›</div>'}
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+function toggleGroup(el){
+  const g=el.closest('.a-menu-group');
+  const c=g.getAttribute('data-collapsed')==='true';
+  g.setAttribute('data-collapsed', c?'false':'true');
+}
+
+/* Android 二级页面 */
+function addAndroidSecondaryPages(){
+  const content=document.getElementById('aContent');
+  const pages={
+    'a-chat':{title:'对话空间',body:'<div class="a-card"><div class="a-list-item"><div class="thumb" style="background:#4f6ef7">家</div><div class="meta"><b>家庭空间</b><small>妈：好的，晚上见</small></div><span class="badge blue">2</span></div><div class="a-list-item"><div class="thumb" style="background:#22c55e">团</div><div class="meta"><b>项目组</b><small>文件已更新</small></div><span style="color:#cbd5e1">›</span></div></div>'},
+    'a-vault':{title:'隐私保险箱',body:'<div class="a-card" style="background:linear-gradient(135deg,#0f172a,#1e293b);color:#fff;border:none"><div style="font-size:14px;font-weight:700;margin-bottom:6px">已解锁</div><div style="font-size:11.5px;color:#94a3b8">24 个文件 · 1.8 GB · AES-256-GCM</div></div><div class="a-card"><div class="a-list-item"><div class="thumb" style="background:#0f172a">🔐</div><div class="meta"><b>身份证扫描件.pdf</b><small>已加密 · 1.2 MB</small></div></div><div class="a-list-item"><div class="thumb" style="background:#0f172a">🔐</div><div class="meta"><b>合同扫描.pdf</b><small>已加密 · 3.4 MB</small></div></div></div>'},
+    'a-backup':{title:'备份与恢复',body:'<div class="a-card"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div style="background:#ecfdf5;border-radius:10px;padding:12px"><div style="font-size:11px;color:#059669">最近备份</div><div style="font-size:13px;font-weight:700;margin-top:4px">12-01 02:00</div><div style="font-size:10px;color:#059669">✓ 校验通过</div></div><div style="background:#eef1fe;border-radius:10px;padding:12px"><div style="font-size:11px;color:#4f6ef7">下次</div><div style="font-size:13px;font-weight:700;margin-top:4px">02:00 每天</div></div></div></div><div class="a-card"><div class="a-list-item"><div class="thumb" style="background:#ecfdf5;color:#059669">✅</div><div class="meta"><b>12-01 · 本地</b><small>8.4 GB</small></div><span class="badge green">成功</span></div><div class="a-list-item"><div class="thumb" style="background:#ecfdf5;color:#059669">✅</div><div class="meta"><b>11-30 · 外置</b><small>8.3 GB</small></div><span class="badge green">成功</span></div></div>'},
+    'a-devices':{title:'照片备份设备',body:'<div class="a-card" style="padding:12px"><div class="a-dev"><div class="da" style="background:linear-gradient(135deg,#4f6ef7,#8b5cf6);color:#fff">📱<span class="dt" style="background:#22c55e"></span></div><div class="db"><b>Pixel 8 · 当前</b><small>2 分钟前 · 今日 24 张</small></div><span class="ht" style="background:#ecfdf5;color:#059669">正常</span></div><div class="a-dev"><div class="da" style="background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff">📱<span class="dt" style="background:#22c55e"></span></div><div class="db"><b>妈妈的小米</b><small>1 小时前</small></div><span class="ht" style="background:#ecfdf5;color:#059669">正常</span></div><div class="a-dev"><div class="da" style="background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff">📱<span class="dt" style="background:#f59e0b"></span></div><div class="db"><b>旧小米 8</b><small>15 天未运行</small></div><span class="ht" style="background:#fffbeb;color:#d97706">有失败</span></div></div>'},
+    'a-shares':{title:'分享链接',body:'<div class="a-card"><div class="a-list-item"><div class="thumb" style="background:#f5f3ff;color:#8b5cf6">🔗</div><div class="meta"><b>家庭影集 2024</b><small>访问 24 次 · 可下载 5/5 次</small></div><span class="badge green">活跃</span></div><div class="a-list-item"><div class="thumb" style="background:#f5f3ff;color:#8b5cf6">🔗</div><div class="meta"><b>项目资料</b><small>访问 23 次 · 已失效</small></div><span class="badge gray">失效</span></div></div>'},
+    'a-libs':{title:'存储库管理',body:'<div class="a-card" style="padding:14px"><div style="display:flex;align-items:center;gap:12px;padding:8px 0"><div style="width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#4f6ef7,#8b5cf6);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">H</div><div style="flex:1"><div style="font-size:13px;font-weight:600">H盘 · 媒体库</div><div style="font-size:11px;color:var(--muted)">2.10 / 3.30 TB</div></div><span class="badge green">读写</span></div><div style="height:6px;border-radius:3px;background:#eef2f7;overflow:hidden"><div style="height:100%;width:64%;background:#4f6ef7"></div></div></div><div class="a-card" style="padding:14px"><div style="display:flex;align-items:center;gap:12px;padding:8px 0"><div style="width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">I</div><div style="flex:1"><div style="font-size:13px;font-weight:600">I盘 · 归档与备份</div><div style="font-size:11px;color:var(--muted)">2.48 / 2.70 TB</div></div><span class="badge amber">告警</span></div><div style="height:6px;border-radius:3px;background:#eef2f7;overflow:hidden"><div style="height:100%;width:92%;background:#ef4444"></div></div></div>'},
+    'a-storage':{title:'存储分析',body:'<div class="a-card" style="padding:14px"><div style="font-size:13px;font-weight:700;margin-bottom:10px">存储概览</div><div style="display:flex;align-items:center;gap:8px;font-size:11.5px;padding:4px 0"><span style="width:50px;color:var(--muted)">图片</span><div style="flex:1;height:6px;border-radius:3px;background:#eef2f7;overflow:hidden"><div style="height:100%;width:42%;background:#4f6ef7"></div></div><span style="font-weight:600">42%</span></div><div style="display:flex;align-items:center;gap:8px;font-size:11.5px;padding:4px 0"><span style="width:50px;color:var(--muted)">视频</span><div style="flex:1;height:6px;border-radius:3px;background:#eef2f7;overflow:hidden"><div style="height:100%;width:28%;background:#8b5cf6"></div></div><span style="font-weight:600">28%</span></div></div><div class="a-section"><b>重复文件 · 3 组</b></div><div class="a-card"><div class="a-list-item"><div class="thumb" style="background:#eef1fe;color:#4f6ef7">🖼️</div><div class="meta"><b>2 个相同图片</b><small>各 4.2 MB</small></div><button class="btn" style="padding:5px 10px" onclick="toast(\'已处理\',\'success\')">处理</button></div></div>'},
+    'a-inspect':{title:'存储巡检',body:'<div class="a-card"><div class="a-list-item"><div class="thumb" style="background:#ecfdf5;color:#059669">✅</div><div class="meta"><b>Quick 巡检 · 通过</b><small>12-01 03:00 · 38 秒</small></div></div><div class="a-list-item"><div class="thumb" style="background:#ecfdf5;color:#059669">✅</div><div class="meta"><b>Quick 巡检 · 通过</b><small>11-28 03:00 · 42 秒</small></div></div><div class="a-list-item"><div class="thumb" style="background:#fffbeb;color:#d97706">⚠️</div><div class="meta"><b>Deep 巡检 · 有修复</b><small>11-24 03:00 · 2 个孤立引用</small></div></div></div>'},
+    'a-tasks':{title:'后台任务',body:'<div class="a-card"><div class="a-list-item"><div class="thumb" style="background:#eef1fe;color:#4f6ef7">🛡️</div><div class="meta"><b>每日备份</b><small>每天 02:00 · 已启用</small></div></div><div class="a-list-item"><div class="thumb" style="background:#ecfdf5;color:#059669">📷</div><div class="meta"><b>相册增量同步</b><small>每小时 · 已启用</small></div></div><div class="a-list-item"><div class="thumb" style="background:#f5f3ff;color:#8b5cf6">🔍</div><div class="meta"><b>存储巡检</b><small>每周日 03:00 · 已启用</small></div></div><div class="a-list-item"><div class="thumb" style="background:#fffbeb;color:#d97706">🧹</div><div class="meta"><b>自动整理下载</b><small>每天 23:00 · 已暂停</small></div></div></div>'},
+    'a-pwd':{title:'修改密码',body:'<div class="a-card a-form"><label>当前密码</label><input type="password" placeholder="请输入当前密码"><label>新密码</label><input type="password" placeholder="至少 8 位"><label>确认新密码</label><input type="password" placeholder="再次输入"><button class="a-btn-submit" onclick="toast(\'密码已修改\',\'success\')">确认修改</button></div>'},
+    'a-sessions':{title:'活跃会话',body:'<div class="a-card"><div class="a-list-item"><div class="thumb" style="background:#eef1fe;color:#4f6ef7">💻</div><div class="meta"><b>MacBook Pro · Web</b><small>当前会话 · 192.168.1.12</small></div><span class="badge blue">当前</span></div><div class="a-list-item"><div class="thumb" style="background:#ecfdf5;color:#059669">📱</div><div class="meta"><b>Pixel 8 · Android</b><small>2 分钟前 · 192.168.1.24</small></div><button class="btn" style="padding:5px 10px" onclick="toast(\'已注销\',\'success\')">注销</button></div></div>'},
+    'a-logins':{title:'已登录设备',body:'<div class="a-card"><div class="a-list-item"><div class="thumb" style="background:#eef1fe;color:#4f6ef7">💻</div><div class="meta"><b>MacBook Pro · Web</b><small>当前 · 192.168.1.12</small></div><span class="badge green">在线</span></div><div class="a-list-item"><div class="thumb" style="background:#ecfdf5;color:#059669">📱</div><div class="meta"><b>Pixel 8</b><small>2 分钟前</small></div><span class="badge green">在线</span></div><div class="a-list-item"><div class="thumb" style="background:#f1f5f9;color:#64748b">💻</div><div class="meta"><b>旧笔记本</b><small>2 小时前</small></div><button class="btn" style="padding:5px 10px" onclick="toast(\'已注销\',\'success\')">注销</button></div></div>'},
+    'a-theme':{title:'主题',body:'<div class="a-card"><div class="a-theme-grid"><div class="a-theme-item active"><div class="a-theme-preview" style="background:#0B0D11"><div class="a-theme-bar" style="background:#6EA8FE"></div></div><div class="a-theme-name">墨蓝</div></div><div class="a-theme-item"><div class="a-theme-preview" style="background:#0F1A14"><div class="a-theme-bar" style="background:#6EE7B7"></div></div><div class="a-theme-name">墨绿</div></div><div class="a-theme-item"><div class="a-theme-preview" style="background:#1A140A"><div class="a-theme-bar" style="background:#FBBF24"></div></div><div class="a-theme-name">琥珀</div></div><div class="a-theme-item"><div class="a-theme-preview" style="background:#F1F3F7"><div class="a-theme-bar" style="background:#3D6BA6"></div></div><div class="a-theme-name">月白</div></div><div class="a-theme-item"><div class="a-theme-preview" style="background:#FBF7F0"><div class="a-theme-bar" style="background:#D97706"></div></div><div class="a-theme-name">暖沙</div></div><div class="a-theme-item"><div class="a-theme-preview" style="background:#E8F1ED"><div class="a-theme-bar" style="background:#2E7D6B"></div></div><div class="a-theme-name">青瓷</div></div></div></div>'},
+    'a-lang':{title:'语言',body:'<div class="a-card"><div class="a-list-item" onclick="toast(\'已切换为简体中文\',\'success\')"><div class="meta"><b>简体中文</b><small>当前</small></div><span class="badge green">✓</span></div><div class="a-list-item" onclick="toast(\'已切换为 English\',\'success\')"><div class="meta"><b>English</b></div></div><div class="a-list-item" onclick="toast(\'已切换为 日本語\',\'success\')"><div class="meta"><b>日本語</b></div></div></div>'},
+    'a-pbset':{title:'相册备份设置',body:'<div class="a-card"><div class="a-list-item"><div class="meta"><b>自动备份</b><small>检测到新照片时上传</small></div><div class="switch on" onclick="event.stopPropagation();this.classList.toggle(\'on\')"></div></div><div class="a-list-item"><div class="meta"><b>仅 Wi-Fi</b><small>避免消耗流量</small></div><div class="switch on" onclick="event.stopPropagation();this.classList.toggle(\'on\')"></div></div><div class="a-list-item"><div class="meta"><b>相机相册</b><small>DCIM</small></div><div class="switch on" onclick="event.stopPropagation();this.classList.toggle(\'on\')"></div></div><div class="a-list-item"><div class="meta"><b>微信保存</b></div><div class="switch on" onclick="event.stopPropagation();this.classList.toggle(\'on\')"></div></div></div>'},
+    'a-dl':{title:'下载保存位置',body:'<div class="a-card"><div class="a-list-item" onclick="toast(\'已选择内部存储/Download\',\'success\')"><div class="thumb" style="background:#fffbeb;color:#d97706">📁</div><div class="meta"><b>内部存储 / Download</b><small>当前</small></div><span class="badge green">✓</span></div><div class="a-list-item" onclick="toast(\'已选择 SD 卡\',\'success\')"><div class="thumb" style="background:#f1f5f9;color:#64748b">💾</div><div class="meta"><b>SD 卡 / LinNasPro</b><small>可用 32 GB</small></div></div></div>'},
+    'a-cache':{title:'离线缓存',body:'<div class="a-card"><div style="display:flex;justify-content:space-between;padding:10px 0;font-size:13px"><span>已缓存文件</span><b>12 个 · 2.4 GB</b></div><div style="display:flex;justify-content:space-between;padding:10px 0;font-size:13px"><span>缓存上限</span><b>5 GB</b></div><div class="a-list-item"><div class="thumb" style="background:#8b5cf6">🎬</div><div class="meta"><b>旅行记录 · 京都</b><small>4K · 1.2 GB</small></div><span class="badge green">已缓存</span></div><div class="a-list-item"><div class="thumb" style="background:#667eea">🎬</div><div class="meta"><b>京都的秋天</b><small>4K · 1.2 GB</small></div><span class="badge green">已缓存</span></div></div>'},
+    'a-update':{title:'检查更新',body:'<div class="a-card" style="padding:20px;text-align:center"><div style="font-size:44px;margin-bottom:12px">✅</div><div style="font-size:15px;font-weight:700;margin-bottom:6px">已是最新版本</div><div style="font-size:12px;color:var(--muted)">当前 v1.8.51 · versionCode 60</div></div><div class="a-card" style="padding:14px"><div style="font-size:12px;color:var(--muted);line-height:1.6"><b style="color:var(--text);display:block;margin-bottom:4px">1.8.51 更新内容</b>· 照片备份状态多设备归并<br>· 媒体库视频音频文件夹收起<br>· 清理反馈和备份回传修复</div></div>'},
+    'a-about':{title:'关于 LinNasPro',body:'<div class="a-card" style="padding:20px;text-align:center"><div style="width:64px;height:64px;border-radius:16px;background:linear-gradient(135deg,#4f6ef7,#8b5cf6);display:flex;align-items:center;justify-content:center;color:#fff;font-size:26px;font-weight:700;margin:0 auto 12px">L</div><div style="font-size:16px;font-weight:700;margin-bottom:4px">LinNasPro</div><div style="font-size:12px;color:var(--muted)">你的个人数据中心</div><div style="font-size:11.5px;color:var(--muted);margin-top:12px">v1.8.51 · versionCode 60</div></div><div class="a-card" style="padding:14px"><div class="a-list-item" style="padding:8px 0"><div class="meta"><b>服务端</b></div><span style="font-size:12px;font-weight:600">v1.18.4</span></div><div class="a-list-item" style="padding:8px 0"><div class="meta"><b>Web</b></div><span style="font-size:12px;font-weight:600">v1.10.4</span></div><div class="a-list-item" style="padding:8px 0"><div class="meta"><b>开源协议</b></div><span style="font-size:12px;color:var(--primary)">MIT</span></div></div>'},
+    'a-help':{title:'帮助与反馈',body:'<div class="a-card"><div class="a-list-item"><div class="thumb" style="background:#eef1fe;color:#4f6ef7">📖</div><div class="meta"><b>使用文档</b><small>查看完整使用指南</small></div><span style="color:#cbd5e1">›</span></div><div class="a-list-item"><div class="thumb" style="background:#ecfdf5;color:#059669">❓</div><div class="meta"><b>常见问题</b><small>连接、播放、备份</small></div><span style="color:#cbd5e1">›</span></div><div class="a-list-item"><div class="thumb" style="background:#f5f3ff;color:#8b5cf6">💬</div><div class="meta"><b>提交反馈</b><small>问题或建议</small></div><span style="color:#cbd5e1">›</span></div><div class="a-list-item"><div class="thumb" style="background:#f1f5f9;color:#64748b">📋</div><div class="meta"><b>查看日志</b><small>最近 7 天</small></div><span style="color:#cbd5e1">›</span></div></div>'}
+  };
+  Object.entries(pages).forEach(([id,p])=>{
+    const d=document.createElement('div');
+    d.className='a-page'; d.id=id;
+    d.innerHTML=`<div class="a-subhead"><button class="a-back" onclick="aBack()">←</button><h2>${p.title}</h2></div>${p.body}`;
+    content.appendChild(d);
+  });
+}
+
+/* Toast */
+function toast(msg,type='info'){
+  const wrap=document.getElementById('toastWrap');
+  const el=document.createElement('div');
+  el.style.cssText='display:flex;align-items:center;gap:10px;background:#0f172a;color:#fff;padding:12px 16px;border-radius:11px;font-size:13px;box-shadow:0 10px 30px rgba(15,23,42,.3);min-width:220px';
+  const icon=type==='success'?'✓':type==='error'?'✕':'ℹ';
+  const color=type==='success'?'#22c55e':type==='error'?'#ef4444':'#94a3b8';
+  el.innerHTML=`<span style="color:${color};font-weight:700">${icon}</span><span>${msg}</span>`;
+  wrap.appendChild(el);
+  setTimeout(()=>{el.style.opacity='0';el.style.transition='opacity .3s';setTimeout(()=>el.remove(),300)},2600);
+}
+
+/* 初始化 */
+renderRoleSwitch();
+renderNav();
+renderTree();
+renderFiles();
+renderNotifs();
+addAndroidSecondaryPages();
+renderMeGroups();
+musicRender();
+</script>
+</body>
+</html>
