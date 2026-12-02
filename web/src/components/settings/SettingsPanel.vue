@@ -7,7 +7,7 @@ import LnField from '@/components/ui/LnField.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import UsersPanel from './UsersPanel.vue'
 import {
-  settingsInfo, settingsUpdate, wolList, wolAdd, wolDelete, wolSend, maintenanceCleanup,
+  settingsInfo, settingsUpdate, wolList, wolAdd, wolDelete, wolSend, maintenanceCleanup, devicesClear,
   type SettingsInfo, type WolHost,
 } from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
@@ -20,6 +20,7 @@ import {
   type BackupStatus, type BackupVerifyResult,
 } from '@/api/modules/backup'
 import { fmtSize } from '@/lib/format'
+import { dupScan, indexRefresh, patrolStart } from '@/api/modules/storage'
 import { SIZE_META, useUiStore, type UiSize } from '@/stores/ui'
 
 // 面板既可嵌在弹窗(SettingsModal)里,也可作为 /settings 页面主体。
@@ -210,15 +211,78 @@ async function wake(h: WolHost) {
   }
 }
 
-async function cleanup() {
-  if (!confirm('立即执行维护清理?(回收站按保留天数清理 + 转码缓存淘汰)')) return
+const maintBusy = ref<Record<string, boolean>>({})
+
+/** 维护动作:每项独立执行,失败只影响自己。 */
+const MAINT: { key: string; title: string; desc: string; action: string; icon: string; danger?: boolean; run: () => void }[] = [
+  {
+    key: 'cleanup',
+    title: '立即清理',
+    desc: '按保留天数清理回收站、淘汰超限的转码缓存、清理过期保险箱会话',
+    action: '执行',
+    icon: 'trash',
+    danger: true,
+    run: () => void runMaint('cleanup', () => maintenanceCleanup().then(() => undefined), '维护清理已完成'),
+  },
+  {
+    key: 'index',
+    title: '刷新索引',
+    desc: '登记一次全量索引刷新任务,完成后搜索与统计同步更新',
+    action: '刷新',
+    icon: 'refresh',
+    run: () => void runMaint('index', () => indexRefresh().then(() => undefined), '已提交索引刷新任务'),
+  },
+  {
+    key: 'patrol-quick',
+    title: '快速巡检',
+    desc: '检查存储库目录结构、索引对账与权限异常,约 1 分钟',
+    action: '巡检',
+    icon: 'shield',
+    run: () => void runMaint('patrol-quick', () => patrolStart('quick').then(() => undefined), '已启动快速巡检'),
+  },
+  {
+    key: 'patrol-deep',
+    title: '深度巡检',
+    desc: '逐个存储库校验文件可见性与索引一致性,耗时较长,建议空闲时执行',
+    action: '巡检',
+    icon: 'shield',
+    run: () => void runMaint('patrol-deep', () => patrolStart('deep').then(() => undefined), '已启动深度巡检'),
+  },
+  {
+    key: 'dup',
+    title: '重复文件扫描',
+    desc: '按内容哈希找出重复文件并给出可释放空间,结果在「存储空间 · 重复文件」查看',
+    action: '扫描',
+    icon: 'copy',
+    run: () => void runMaint('dup', () => dupScan().then(() => undefined), '已启动重复文件扫描'),
+  },
+  {
+    key: 'devices',
+    title: '清理设备记录',
+    desc: '清空已记住的手机配对与设备列表,不影响账号',
+    action: '清理',
+    icon: 'smartphone',
+    danger: true,
+    run: () => {
+      if (!confirm('确定清空记住的设备记录?已配对的手机需要重新扫码。')) return
+      void runMaint('devices', () => devicesClear().then(() => undefined), '设备记录已清空')
+    },
+  },
+]
+
+async function runMaint(key: string, fn: () => Promise<unknown>, okMsg: string) {
+  if (maintBusy.value[key]) return
+  maintBusy.value = { ...maintBusy.value, [key]: true }
   try {
-    await maintenanceCleanup()
-    toast('维护清理已完成', 'ok')
+    await fn()
+    toast(okMsg, 'ok')
   } catch (e) {
     toast(e instanceof Error ? e.message : '执行失败', 'err')
+  } finally {
+    maintBusy.value = { ...maintBusy.value, [key]: false }
   }
 }
+
 
 async function cleanupConversation() {
   if (spaceCleaning.value) return
@@ -332,6 +396,7 @@ onUnmounted(() => {
 
   <!-- 常规 -->
   <div v-if="tab === '常规'" class="set__form">
+    <p class="set__group">通用</p>
     <div class="set__appearance">
       <div class="set__appearance-label">
         <span>界面大小</span>
@@ -353,16 +418,20 @@ onUnmounted(() => {
     <LnField label="服务器名称" hint="显示在标题栏、品牌区与扫码说明">
       <LnInput v-model="serverName" placeholder="例如:林知雨的NAS" />
     </LnField>
+    <p class="set__group">安全</p>
     <LnField v-if="!info?.multiUser" label="访问口令" hint="留空保持不变;修改后旧口令立即失效">
       <LnInput v-model="token" type="password" placeholder="不修改则留空" />
     </LnField>
     <div class="set__grid">
       <LnField label="闲置锁定(分钟)"><LnInput v-model.number="idleLock" /></LnField>
+      <LnField label="空间告警阈值(%)"><LnInput v-model.number="warnPct" /></LnField>
+      <LnField label="空间危急阈值(%)"><LnInput v-model.number="critPct" /></LnField>
+    </div>
+    <p class="set__group">存储与索引</p>
+    <div class="set__grid">
       <LnField label="回收站保留(天)"><LnInput v-model.number="trashDays" /></LnField>
       <LnField label="转码缓存上限(MB)"><LnInput v-model.number="cacheMB" /></LnField>
       <LnField label="索引对账间隔(秒)"><LnInput v-model.number="refreshSec" /></LnField>
-      <LnField label="空间告警阈值(%)"><LnInput v-model.number="warnPct" /></LnField>
-      <LnField label="空间危急阈值(%)"><LnInput v-model.number="critPct" /></LnField>
     </div>
     <div class="set__foot">
       <span class="set__dim">{{ dirty ? '有未保存的修改' : '与服务器一致' }}</span>
@@ -522,8 +591,24 @@ onUnmounted(() => {
 
   <!-- 维护 -->
   <div v-else-if="tab === '维护'" class="set__form">
-    <p class="set__dim">立即执行一次维护:按保留天数清理回收站、淘汰超出上限的转码缓存、清理过期保险箱会话。</p>
-    <LnBtn variant="danger" size="sm" icon="trash" @click="cleanup">立即清理</LnBtn>
+    <p class="set__dim">维护动作只清理由系统产生或已过保留期的数据;需要人工确认的动作会先弹确认框。</p>
+    <div class="set__maint">
+      <div v-for="m in MAINT" :key="m.key" class="set__maint-row">
+        <div class="set__maint-main">
+          <span class="set__maint-t">{{ m.title }}</span>
+          <span class="set__maint-d">{{ m.desc }}</span>
+        </div>
+        <LnBtn
+          :variant="m.danger ? 'danger' : 'tonal'"
+          size="sm"
+          :icon="m.icon"
+          :loading="!!maintBusy[m.key]"
+          @click="m.run"
+        >
+          {{ m.action }}
+        </LnBtn>
+      </div>
+    </div>
   </div>
 
   <!-- 系统信息 -->
@@ -549,6 +634,26 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.set__group {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--l-text-dim);
+}
+.set__maint { display: flex; flex-direction: column; gap: var(--sp-2); }
+.set__maint-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+}
+.set__maint-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.set__maint-t { font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); }
+.set__maint-d { font-size: var(--fs-xs); color: var(--l-text-dim); line-height: 1.55; }
 .set__tabs { display: flex; gap: var(--sp-1); margin-bottom: var(--sp-3); flex-wrap: wrap; }
 .set__tab {
   padding: var(--sp-1) var(--sp-3);

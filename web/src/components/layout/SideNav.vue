@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 侧栏导航:分组与旧版一致(总览 / 存储库 / 媒体 / 存储 / 设备与网络 / 分享与管理)。
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnModal from '@/components/ui/LnModal.vue'
@@ -12,12 +12,53 @@ import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { toast } from '@/stores/toast'
 import { addLib } from '@/api/modules/system'
+import { overview } from '@/api/modules/storage'
 import { unreadBadge } from '@/lib/space'
 
 const props = withDefaults(defineProps<{ mobile?: boolean; spaceUnread?: number; collapsed?: boolean }>(), { collapsed: false })
 const spaceBadge = computed(() => unreadBadge(props.spaceUnread ?? 0))
 
 const app = useAppStore()
+
+// 侧栏底部：存储用量（v4 原型：双色条 + 已用/总量）
+interface StorageFoot {
+  libs: string
+  usedText: string
+  totalText: string
+  usedPct: number
+  freeText: string
+  segs: { pct: number; color: string }[]
+}
+const storage = ref<StorageFoot | null>(null)
+const SEG_COLORS = ['#4f6ef7', '#8b5cf6']
+const tb = (bytes: number) => (bytes / 1024 ** 4).toFixed(2)
+
+onMounted(async () => {
+  try {
+    const o = await overview()
+    const totalMB = o.totals?.totalMB ?? 0
+    const freeMB = o.totals?.freeMB ?? 0
+    if (!totalMB) return
+    const total = totalMB * 1024 * 1024
+    const used = Math.max(0, total - freeMB * 1024 * 1024)
+    const libs = (o.libs ?? []).filter((l) => !l.offline)
+    storage.value = {
+      libs: libs.slice(0, 2).map((l) => l.name).join(' + ') || '存储库',
+      usedText: tb(used),
+      totalText: tb(total),
+      usedPct: Math.round((used / total) * 100),
+      freeText: tb(freeMB * 1024 * 1024),
+      // 每段 = 该库所在磁盘的已用容量占全部容量的比例（与原型 v4 的双色条同义）；
+      // 不能用 l.bytes（那是索引到的字节数，远小于磁盘容量）。
+      segs: libs.slice(0, 2).map((l, i) => ({
+        pct: Math.max(0, Math.min(100, Math.round((((l.totalMB ?? 0) - (l.freeMB ?? 0)) / totalMB) * 100))),
+        color: SEG_COLORS[i],
+      })),
+    }
+  } catch {
+    storage.value = null
+  }
+})
 const auth = useAuthStore()
 const router = useRouter()
 
@@ -144,6 +185,10 @@ function onAddLib() {
 
 <template>
   <nav class="sidenav" :class="{ 'sidenav--mobile': mobile, 'sidenav--collapsed': props.collapsed }">
+    <RouterLink class="sidenav__brand" to="/overview" :title="props.collapsed ? 'LinNasPro' : undefined">
+      <span class="sidenav__logo">L</span>
+      <span v-if="!props.collapsed" class="sidenav__bn">LinNasPro</span>
+    </RouterLink>
     <template v-for="g in groups" :key="g.key">
       <div v-if="g.label" class="sidenav__group">{{ g.label }}</div>
       <ul class="sidenav__list">
@@ -162,9 +207,21 @@ function onAddLib() {
         </li>
       </ul>
     </template>
-    <div class="sidenav__foot">
-      <span v-if="app.version">LinNasPro {{ app.version }}</span>
-      <span v-else>LinNasPro</span>
+    <div v-if="!props.collapsed" class="sidenav__foot">
+      <template v-if="storage">
+        <div class="sidenav__foot-row">
+          <span>{{ storage.libs }}</span>
+          <span class="tnum">{{ storage.usedText }} / {{ storage.totalText }} TB</span>
+        </div>
+        <div class="sidenav__bar">
+          <i v-for="(s, i) in storage.segs" :key="i" :style="{ width: s.pct + '%', background: s.color }" />
+        </div>
+        <div class="sidenav__foot-row">
+          <span>已用 {{ storage.usedPct }}%</span>
+          <span class="tnum">可用 {{ storage.freeText }} TB</span>
+        </div>
+      </template>
+      <template v-else>LinNasPro {{ app.version }}</template>
     </div>
 
     <!-- 添加存储库 -->
@@ -182,7 +239,30 @@ function onAddLib() {
 </template>
 
 <style scoped>
+.sidenav__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-2) var(--sp-3);
+  color: var(--l-text);
+}
+.sidenav__logo {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #4f6ef7, #8b5cf6);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+.sidenav__bn { font-size: 15px; font-weight: 700; letter-spacing: 0.01em; }
+.sidenav--collapsed .sidenav__brand { justify-content: center; padding-left: 0; padding-right: 0; }
 .sidenav {
+
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -275,8 +355,21 @@ function onAddLib() {
 .sidenav--collapsed .sidenav__item--active::before { top: 9px; bottom: 9px; }
 .sidenav__foot {
   margin-top: auto;
-  padding: var(--sp-3) var(--sp-2) var(--sp-1);
-  font-size: var(--fs-xs);
+  padding: var(--sp-3) var(--sp-2) var(--sp-2);
+  border-top: var(--stroke) solid var(--l-outline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11.5px;
   color: var(--l-text-dim);
 }
+.sidenav__foot-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.sidenav__bar {
+  display: flex;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--l-text-dim) 18%, transparent);
+}
+.sidenav__bar i { display: block; height: 100%; }
 </style>

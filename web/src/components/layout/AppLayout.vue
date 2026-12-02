@@ -82,14 +82,17 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="shell" :class="{ 'shell--nav-collapsed': ui.navCollapsed }">
-    <TopBar :show-nav-toggle="isMobile" @toggle-nav="drawerOpen = true" @help="helpOpen = true" />
+    <TopBar
+      :show-nav-toggle="isMobile"
+      :collapsed="ui.navCollapsed"
+      @toggle-nav="drawerOpen = true"
+      @toggle-nav-collapse="ui.toggleNav()"
+      @help="helpOpen = true"
+    />
 
     <div class="shell__body">
       <aside v-if="!isMobile" class="shell__sidebar">
         <SideNav :space-unread="app.spaceUnread" :collapsed="ui.navCollapsed" />
-        <button class="shell__collapse" type="button" :title="ui.navCollapsed ? '展开侧栏' : '收起侧栏'" @click="ui.toggleNav()">
-          <LnIcon :name="ui.navCollapsed ? 'next' : 'prev'" :size="16" />
-        </button>
       </aside>
 
       <LnDrawer v-model="drawerOpen" side="left" title="导航">

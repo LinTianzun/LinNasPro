@@ -348,18 +348,7 @@ const overviewUsedPct = computed(() => {
 })
 
 /** 页头副标题:各库「已用 / 总量」+ 合计 + 可用 + 索引文件数(全部来自 /api/storage 概览)。 */
-const headSub = computed(() => {
-  const libs = libOverview.value?.libs ?? []
-  const st0 = overviewStats.value
-  const tb = (mb: number) => (mb / 1024 / 1024).toFixed(2)
-  // overviewStats 里是字节,单独换算成 TB
-  const tbBytes = (b: number) => (b / 1024 ** 4).toFixed(2)
-  const libTxt = libs
-    .map((l) => `${l.name} ${tb(Math.max(0, l.totalMB - l.freeMB))} / ${tb(l.totalMB)} TB`)
-    .join(' · ')
-  const tail = `共 ${tbBytes(st0.total)} TB，可用 ${tbBytes(st0.free)} TB · 索引 ${(libOverview.value?.index?.fileCount ?? 0).toLocaleString()} 个文件`
-  return libTxt ? `${libTxt}　·　${tail}` : tail
-})
+
 
 // ---- 概览:磁盘健康摘要(最多两行) ----
 const healthSummary = ref<st.DiskHealthResp | null>(null)
@@ -1483,7 +1472,6 @@ onBeforeUnmount(() => {
           <b>存储空间</b>
         </div>
         <h1 class="stv__h1">存储空间</h1>
-        <p class="stv__sub">{{ headSub }}</p>
       </div>
       <div class="stv__hd-acts">
         <LnBtn variant="ghost" size="sm" icon="refresh" :loading="refreshing" @click="refreshCurrent">重新统计</LnBtn>

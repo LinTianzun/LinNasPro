@@ -129,7 +129,6 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
     <LnPageHead
       :crumb="[{ label: '设备与系统' }, { label: '手机连接' }]"
       title="手机连接"
-      sub="同一 WiFi 下用 Android App 扫码配对,也可以手动输入地址;配对后手机可在 App 内直接上传与播放"
     />
     <LnSpinner v-if="loading && !info" class="pair__loading" />
     <div v-else-if="info" class="pair__grid" :class="{ 'pair__grid--sub': auth.isAdmin }">

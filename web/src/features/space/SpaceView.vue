@@ -56,10 +56,6 @@ const activeThread = ref<string>('all')
 /** 搜索框默认收起(v9 原型里搜索是头部图标),点图标展开。 */
 const searchOpen = ref(false)
 
-function closeSearch() {
-  searchOpen.value = false
-  searchQ.value = ''
-}
 
 const threads = computed(() => {
   const map = new Map<string, { count: number; last: number }>()
@@ -181,11 +177,6 @@ async function reportRead(seq: number) {
   }
 }
 
-const syncText = computed(() => {
-  if (syncState.value === 'offline') return '连接中断，正在重试'
-  if (syncState.value === 'syncing') return '同步中…'
-  return '已同步'
-})
 
 function onScroll() {
   const el = listEl.value
@@ -679,10 +670,7 @@ onBeforeUnmount(() => {
             <small>{{ chatMeta }}</small>
           </div>
           <div class="sp2__acts">
-            <span class="sp2__state" :class="`sp2__state--${syncState}`" :title="syncText"><i /></span>
-            <button class="sp2__icon" type="button" title="成员与配额" @click="toast('同一账号的 Web 与手机共用这条会话，暂不支持多人房间', 'ok')">
-              <LnIcon name="users" :size="16" />
-            </button>
+            <LnInput v-if="searchOpen" v-model="searchQ" class="sp2__search" placeholder="搜索本空间消息…" />
             <button
               class="sp2__icon"
               type="button"
@@ -692,14 +680,10 @@ onBeforeUnmount(() => {
             >
               <LnIcon name="search" :size="16" />
             </button>
-            <button class="sp2__icon" type="button" title="立即同步" @click="loadLatest">
-              <LnIcon name="refresh" :size="16" />
+            <button class="sp2__icon" type="button" title="成员与配额" @click="toast('同一账号的 Web 与手机共用这条会话，暂不支持多人房间', 'ok')">
+              <LnIcon name="users" :size="16" />
             </button>
           </div>
-        </div>
-        <div v-if="searchOpen" class="sp2__searchbar">
-          <LnInput v-model="searchQ" placeholder="搜索消息…" />
-          <button class="sp2__searchbar-x" type="button" @click="closeSearch">取消</button>
         </div>
         <div class="space__panel">
       <div ref="listEl" class="space__list" @scroll="onScroll">
@@ -1395,6 +1379,11 @@ onBeforeUnmount(() => {
 }
 .sp2__chat-hd .sp2__tx b { font-size: var(--fs-md); }
 .sp2__acts { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.sp2__search {
+  width: 180px;
+  height: 32px;
+  margin-right: 4px;
+}
 .sp2__state { display: inline-flex; align-items: center; }
 .sp2__state i {
   width: 7px;

@@ -6,7 +6,14 @@ import LnField from '@/components/ui/LnField.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
-import { usersList, usersCreate, usersDelete, usersUpdate, type UserItem } from '@/api/modules/admin'
+import {
+  sessionsList,
+  usersList,
+  usersCreate,
+  usersDelete,
+  usersUpdate,
+  type UserItem,
+} from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
 import { fmtTime } from '@/lib/format'
 
@@ -29,12 +36,35 @@ const createRoleOptions = [
   { value: 'viewer', label: 'viewer(只读)' },
 ]
 
+// 最近登录来自活跃会话(lastSeen);用户本身不存登录时间,这样不会多一次后端改动。
+const lastSeen = ref<Record<string, number>>({})
+
 async function load() {
   try {
     items.value = await usersList()
   } catch (e) {
     toast(e instanceof Error ? e.message : '读取用户失败', 'err')
   }
+  try {
+    const r = await sessionsList()
+    const map: Record<string, number> = {}
+    for (const it of r.sessions ?? []) {
+      const prev = map[it.userId] ?? 0
+      if (it.lastSeen > prev) map[it.userId] = it.lastSeen
+    }
+    lastSeen.value = map
+  } catch {
+    lastSeen.value = {}
+  }
+}
+
+function lastSeenText(u: UserItem): string {
+  const ts = lastSeen.value[u.id]
+  return ts ? fmtTime(ts) : '—'
+}
+
+function initial(u: UserItem): string {
+  return (u.username || '?').slice(0, 1).toUpperCase()
 }
 onMounted(() => void load())
 
@@ -116,13 +146,27 @@ async function doReset() {
       <LnBtn variant="primary" size="sm" icon="plus" @click="createOpen = true">新建用户</LnBtn>
     </div>
 
-    <div class="up__list">
+    <div class="up__table">
+      <div class="up__thead">
+        <span>用户</span>
+        <span>角色</span>
+        <span>最近登录</span>
+        <span>状态</span>
+        <span>操作</span>
+      </div>
       <div v-for="u in items" :key="u.id" class="urow">
         <span class="urow__main">
-          <span class="urow__name">{{ u.username }}<span v-if="u.disabled" class="urow__badge">已停用</span></span>
-          <span class="urow__meta">{{ u.role }} · 创建于 {{ fmtTime(u.createdAt) }}</span>
+          <span class="urow__av">{{ initial(u) }}</span>
+          <span class="urow__who">
+            <span class="urow__name">{{ u.username }}</span>
+            <span class="urow__meta">创建于 {{ fmtTime(u.createdAt) }}</span>
+          </span>
         </span>
         <LnSelect class="up__role" :model-value="u.role" :options="roleOptions" :disabled="u.disabled" @change="setRole(u, String($event))" />
+        <span class="urow__seen">{{ lastSeenText(u) }}</span>
+        <span class="urow__state" :class="u.disabled ? 'urow__state--off' : 'urow__state--ok'">
+          {{ u.disabled ? '已停用' : '正常' }}
+        </span>
         <div class="up__ops">
           <LnBtn variant="ghost" size="sm" icon="key" @click="openReset(u)">改密</LnBtn>
           <LnBtn variant="ghost" size="sm" @click="toggleDisabled(u)">{{ u.disabled ? '启用' : '停用' }}</LnBtn>
@@ -162,17 +206,58 @@ async function doReset() {
 .up { display: flex; flex-direction: column; gap: var(--sp-3); }
 .up__head { display: flex; align-items: center; justify-content: space-between; }
 .up__dim { font-size: var(--fs-sm); color: var(--l-text-dim); }
-.up__list { display: flex; flex-direction: column; gap: 2px; }
+.up__table { display: flex; flex-direction: column; }
+.up__thead,
 .urow {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 108px 132px 84px 214px;
   align-items: center;
   gap: var(--sp-3);
-  min-height: 50px;
   padding: var(--sp-1) var(--sp-3);
+}
+.up__thead {
+  min-height: 34px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--l-text-dim);
+  border-bottom: var(--stroke) solid var(--l-outline);
+}
+.urow {
+  min-height: 54px;
   border-radius: var(--radius-md);
 }
 .urow:hover { background: var(--l-surface-high); }
-.urow__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.urow__main { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.urow__av {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--l-primary);
+  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+}
+.urow__who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.urow__seen { font-size: var(--fs-sm); color: var(--l-text-dim); }
+.urow__state {
+  justify-self: start;
+  font-size: var(--fs-xs);
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  border: var(--stroke) solid transparent;
+}
+.urow__state--ok {
+  color: var(--l-success);
+  background: color-mix(in srgb, var(--l-success) 14%, transparent);
+}
+.urow__state--off {
+  color: var(--l-danger);
+  background: color-mix(in srgb, var(--l-danger) 12%, transparent);
+}
 .urow__name { font-size: var(--fs-md); display: flex; align-items: center; gap: var(--sp-2); }
 .urow__badge {
   font-size: var(--fs-xs);

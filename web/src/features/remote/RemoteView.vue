@@ -119,7 +119,6 @@ const stateText = (s: string) =>
     <LnPageHead
       :crumb="[{ label: '设备与系统' }, { label: '远程访问' }]"
       title="远程访问"
-      sub="局域网直连,或通过 Tailscale 在任何网络下安全访问;启用后同一账号可在外网打开这一份 Web 管理端"
     >
       <template #actions>
         <span v-if="info" class="rm__state" :class="{ 'rm__state--ok': info.tailscale.ready }">
@@ -244,7 +243,7 @@ const stateText = (s: string) =>
 .rm { display: flex; flex-direction: column; gap: var(--sp-4); }
 .rm__sub { margin-top: 4px; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .rm__loading { align-self: center; margin: var(--sp-8) 0; }
-.rm__grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.rm__grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--sp-4); align-items: stretch; }
 .rm__col { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .rm__card { display: flex; flex-direction: column; gap: var(--sp-3); }
 .rm__row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }

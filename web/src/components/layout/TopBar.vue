@@ -6,13 +6,11 @@ import LnIcon from '@/components/ui/LnIcon.vue'
 import SessionsModal from '@/components/settings/SessionsModal.vue'
 import PasswordModal from '@/components/settings/PasswordModal.vue'
 import NotificationBell from './NotificationBell.vue'
-import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
-import { useUiStore, THEME_META } from '@/stores/ui'
+import { useUiStore, THEME_META, SIZE_META } from '@/stores/ui'
 
 const router = useRouter()
 const route = useRoute()
-const app = useAppStore()
 const auth = useAuthStore()
 const ui = useUiStore()
 
@@ -30,17 +28,13 @@ watch(
   { immediate: true },
 )
 
-withDefaults(defineProps<{ showNavToggle?: boolean }>(), { showNavToggle: false })
-const emit = defineEmits<{ 'toggle-nav': []; help: [] }>()
+withDefaults(defineProps<{ showNavToggle?: boolean; collapsed?: boolean }>(), { showNavToggle: false, collapsed: false })
+const emit = defineEmits<{ 'toggle-nav': []; 'toggle-nav-collapse': []; help: [] }>()
 
 const themeOpen = ref(false)
 const userOpen = ref(false)
 const themeWrap = ref<HTMLElement | null>(null)
 const userWrap = ref<HTMLElement | null>(null)
-
-const connText = computed(() =>
-  app.conn === 'ok' ? '已连接' : app.conn === 'down' ? '连接失败' : '连接中…',
-)
 
 function closeMenus(e: MouseEvent) {
   if (themeWrap.value && !themeWrap.value.contains(e.target as Node)) themeOpen.value = false
@@ -90,23 +84,29 @@ function onSettings() {
       <button v-if="showNavToggle" class="topbar__btn" type="button" title="菜单" @click="emit('toggle-nav')">
         <LnIcon name="list" :size="20" />
       </button>
-      <button class="topbar__brand" type="button" title="回到总览" @click="router.push('/overview')">
-        <span class="topbar__led" :class="`topbar__led--${app.conn}`" />
-        <span class="topbar__name">{{ app.serverName }}</span>
+      <button v-else class="topbar__collapse" type="button" :title="collapsed ? '展开侧栏' : '收起侧栏'" @click="emit('toggle-nav-collapse')">
+        <LnIcon name="list" :size="17" />
+      </button>
+      <button class="topbar__search" type="button" title="搜索 (Ctrl+K)" @click="goSearch">
+        <LnIcon name="search" :size="16" />
+        <span class="topbar__search-ph">搜索文件、照片、消息…（支持正文索引）</span>
+        <kbd class="topbar__kbd">Ctrl K</kbd>
       </button>
     </div>
 
     <div class="topbar__actions">
-      <span class="topbar__conn" :title="`服务连接状态:${connText}`">
-        <span class="topbar__conn-led" :class="`topbar__conn-led--${app.conn}`" />
-        <span class="topbar__conn-text">{{ connText }}</span>
-      </span>
+      <div class="topbar__seg" role="group" aria-label="界面尺寸">
+        <button
+          v-for="s in SIZE_META"
+          :key="s.id"
+          type="button"
+          :class="{ on: ui.size === s.id }"
+          :title="`界面尺寸：${s.label}`"
+          @click="ui.setSize(s.id)"
+        >{{ s.label }}</button>
+      </div>
 
       <NotificationBell />
-
-      <button class="topbar__btn" type="button" title="搜索 (Ctrl+K)" @click="goSearch">
-        <LnIcon name="search" :size="18" />
-      </button>
 
       <div ref="themeWrap" class="topbar__menu-wrap">
         <button class="topbar__btn" type="button" title="主题" @click="themeOpen = !themeOpen">
@@ -149,8 +149,8 @@ function onSettings() {
       </div>
 
       <div ref="userWrap" class="topbar__menu-wrap">
-        <button class="topbar__btn" type="button" title="账号" @click="userOpen = !userOpen">
-          <LnIcon name="user" :size="18" />
+        <button class="topbar__avatar" type="button" title="账号" @click="userOpen = !userOpen">
+          {{ (auth.username || 'U').slice(0, 1).toUpperCase() }}
         </button>
         <Transition name="pop">
           <div v-if="userOpen" class="topbar__pop topbar__pop--right">
@@ -346,4 +346,83 @@ function onSettings() {
 
 .pop-enter-active, .pop-leave-active { transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(-4px); }
+
+.topbar__collapse {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.topbar__collapse:hover { background: color-mix(in srgb, var(--l-text-dim) 18%, var(--l-surface)); color: var(--l-text); }
+
+.topbar__search {
+  flex: 1;
+  max-width: 440px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 34px;
+  margin-left: var(--sp-2);
+  padding: 0 var(--sp-3);
+  border-radius: 9px;
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+  text-align: left;
+  transition: background var(--dur-fast) var(--ease);
+}
+.topbar__search:hover { background: color-mix(in srgb, var(--l-text-dim) 14%, var(--l-surface)); }
+.topbar__search-ph {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--fs-caption);
+}
+.topbar__kbd {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface);
+  font-size: 10.5px;
+  color: var(--l-text-dim);
+}
+
+.topbar__seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+}
+.topbar__seg button {
+  min-height: calc(var(--touch-target) - 26px);
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.topbar__seg button:hover { color: var(--l-text); }
+.topbar__seg button.on { background: var(--l-surface); color: var(--l-primary); box-shadow: 0 1px 2px rgb(15 23 42 / 8%); }
+
+.topbar__avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--l-primary);
+  color: var(--l-on-primary);
+  font-size: var(--fs-caption);
+  font-weight: 700;
+}
 </style>

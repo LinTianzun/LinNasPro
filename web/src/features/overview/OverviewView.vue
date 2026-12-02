@@ -1312,8 +1312,11 @@ function openResume(item: PlaybackInfo) {
   gap: var(--sp-3);
   align-items: start;
 }
+.ovcols { align-items: stretch; }
 .ovcols__main,
-.ovcols__side { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.ovcols__side { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; height: 100%; }
+.ovcols__main > :last-child,
+.ovcols__side > :last-child { flex: 1; }
 
 /* ---------- 存储摘要 ---------- */
 .ovsum { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); }

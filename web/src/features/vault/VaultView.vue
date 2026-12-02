@@ -551,7 +551,6 @@ useHotkeys(
       <div class="vl__card">
         <span class="vl__badge"><LnIcon name="lock" :size="26" /></span>
         <h2 class="vl__title">创建隐私保险箱</h2>
-        <p class="vl__desc">保险箱以 .lvault 容器加密存储（AES-256-GCM），目录本身也隐藏；锁定时不参与索引、不出现在媒体库，也搜不到。</p>
         <div class="vl__lbl">设置口令</div>
         <div class="vl__field">
           <input
@@ -592,7 +591,6 @@ useHotkeys(
       <div class="vl__card">
         <span class="vl__badge"><LnIcon name="lock" :size="26" /></span>
         <h2 class="vl__title">隐私保险箱</h2>
-        <p class="vl__desc">内容以 AES-256 加密存放；锁定状态下不参与索引、不出现在媒体库，也搜不到。</p>
         <div class="vl__lbl">访问口令</div>
         <div class="vl__field">
           <input

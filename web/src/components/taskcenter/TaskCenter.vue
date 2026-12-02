@@ -3,7 +3,7 @@
 // 支持暂停 / 恢复 / 重试 / 取消 / 移除。状态真源在服务端,这里只渲染 tasks store
 // 并转发控制操作;上传的执行协程在本地引擎里,由 tasks store 通过
 // setLocalTaskDriver 桥接驱动(见 stores/upload.ts)。
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import { fmtSize } from '@/lib/format'
 import { fmtSpeed } from '@/lib/speedmeter'
@@ -19,6 +19,103 @@ const store = useTaskStore()
 // 本地任务登记簿(§7 展示层汇总):ZIP 打包 / 自动整理 / 存储备份 / 保险箱等
 // 仍在自己页面里执行,这里只负责汇总展示,不接管它们的控制流。
 const local = useLocalTaskStore()
+
+// ---- 悬浮球可拖动（位置记在 localStorage，与预览 v9 行为一致）----
+const LS_FAB = 'linnas_taskfab_pos'
+const fabRef = ref<HTMLElement | null>(null)
+const fabPos = ref<{ x: number; y: number } | null>(readFabPos())
+let drag: { id: number; sx: number; sy: number; x0: number; y0: number; moved: boolean } | null = null
+let suppressClick = false
+
+function readFabPos(): { x: number; y: number } | null {
+  try {
+    const raw = localStorage.getItem(LS_FAB)
+    if (!raw) return null
+    const v = JSON.parse(raw) as { x?: number; y?: number }
+    if (typeof v.x !== 'number' || typeof v.y !== 'number') return null
+    return { x: v.x, y: v.y }
+  } catch {
+    return null
+  }
+}
+
+const fabStyle = computed(() =>
+  fabPos.value ? { left: `${fabPos.value.x}px`, top: `${fabPos.value.y}px`, right: 'auto', bottom: 'auto' } : undefined,
+)
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(Math.max(v, min), Math.max(min, max))
+}
+
+function onFabPointerDown(e: PointerEvent) {
+  if (e.button !== 0) return
+  const el = fabRef.value
+  if (!el) return
+  const r = el.getBoundingClientRect()
+  drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x0: r.left, y0: r.top, moved: false }
+  el.setPointerCapture(e.pointerId)
+  el.addEventListener('pointermove', onFabPointerMove)
+  el.addEventListener('pointerup', onFabPointerUp)
+  el.addEventListener('pointercancel', onFabPointerUp)
+}
+
+function onFabPointerMove(e: PointerEvent) {
+  if (!drag || e.pointerId !== drag.id) return
+  const dx = e.clientX - drag.sx
+  const dy = e.clientY - drag.sy
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return
+  drag.moved = true
+  const el = fabRef.value
+  if (!el) return
+  el.classList.add('tcfab--drag')
+  fabPos.value = {
+    x: clamp(drag.x0 + dx, 6, window.innerWidth - el.offsetWidth - 6),
+    y: clamp(drag.y0 + dy, 6, window.innerHeight - el.offsetHeight - 6),
+  }
+}
+
+function onFabPointerUp(e: PointerEvent) {
+  const el = fabRef.value
+  if (el) {
+    el.removeEventListener('pointermove', onFabPointerMove)
+    el.removeEventListener('pointerup', onFabPointerUp)
+    el.removeEventListener('pointercancel', onFabPointerUp)
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId)
+    el.classList.remove('tcfab--drag')
+  }
+  if (drag?.moved) {
+    suppressClick = true
+    try {
+      if (fabPos.value) localStorage.setItem(LS_FAB, JSON.stringify(fabPos.value))
+    } catch {
+      /* 忽略隐私模式下的写入失败 */
+    }
+  }
+  drag = null
+}
+
+function onFabClick() {
+  if (suppressClick) {
+    suppressClick = false
+    return
+  }
+  store.togglePanel()
+}
+
+function clampFabOnResize() {
+  if (!fabPos.value) return
+  const el = fabRef.value
+  const w = el?.offsetWidth ?? 52
+  const h = el?.offsetHeight ?? 52
+  fabPos.value = {
+    x: clamp(fabPos.value.x, 6, window.innerWidth - w - 6),
+    y: clamp(fabPos.value.y, 6, window.innerHeight - h - 6),
+  }
+}
+
+onMounted(() => window.addEventListener('resize', clampFabOnResize))
+onBeforeUnmount(() => window.removeEventListener('resize', clampFabOnResize))
+
 
 const TABS: { key: TaskFilter; label: string; icon: string }[] = [
   { key: 'all', label: '全部', icon: 'list' },
@@ -117,7 +214,16 @@ function clearAllFinished(): void {
 <template>
   <Teleport to="body" :disabled="props.inline">
     <!-- 悬浮球:统一任务中心唯一入口(上传 / 下载 / 备份) -->
-    <button v-if="!props.inline && !props.hideFab && !store.panelOpen" class="tcfab" type="button" title="任务中心" @click="store.togglePanel()">
+    <button
+      v-if="!props.inline && !props.hideFab && !store.panelOpen"
+      ref="fabRef"
+      class="tcfab"
+      type="button"
+      title="任务中心（可拖动）"
+      :style="fabStyle"
+      @pointerdown="onFabPointerDown"
+      @click="onFabClick"
+    >
       <LnIcon name="list" :size="20" />
       <span v-if="store.errorCount > 0" class="tcfab__badge tcfab__badge--err">{{ store.errorCount }}</span>
       <span v-else-if="activeAll > 0" class="tcfab__badge">{{ activeAll }}</span>
@@ -226,7 +332,12 @@ function clearAllFinished(): void {
   justify-content: center;
   background: var(--l-primary);
   color: var(--l-on-primary);
+  cursor: grab;
+  touch-action: none;
+  transition: box-shadow var(--dur-fast) var(--ease);
 }
+.tcfab:hover { box-shadow: 0 8px 22px rgb(15 23 42 / 18%); }
+.tcfab--drag { cursor: grabbing; box-shadow: 0 14px 30px rgb(15 23 42 / 26%); transition: none; }
 .tcfab__badge {
   position: absolute;
   top: -4px;

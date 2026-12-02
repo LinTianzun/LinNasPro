@@ -209,7 +209,6 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
     <LnPageHead
       :crumb="[{ label: '安全' }, { label: '上传收集箱' }]"
       title="上传收集箱"
-      sub="只能上传、不能浏览的收集链接;对方上传后由你审核,再归档到指定目录"
     >
       <template #meta>
         <div class="inbox__stat">
