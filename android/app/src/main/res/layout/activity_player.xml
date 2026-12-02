@@ -584,13 +584,12 @@
                 android:textColor="?attr/lPrimary" />
         </LinearLayout>
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rv_episodes"
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/episodes_compose"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
             android:layout_marginTop="8dp"
-            android:nestedScrollingEnabled="true"
             android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

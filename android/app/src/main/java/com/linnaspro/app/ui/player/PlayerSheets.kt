@@ -711,7 +711,7 @@ fun PlayerLandEpisodes(
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
             itemsIndexed(state.items) { index, item ->
-                LandEpisodeRow(
+                PlayerEpisodeRow(
                     index = index,
                     item = item,
                     selected = index == state.selected,
@@ -760,13 +760,26 @@ private fun LandHeader(title: String, onClose: () -> Unit) {
 
 /** 选集行:序号 28dp + 封面 72×42dp + 名称两行 + 「播放中」标记,行高至少 56dp。 */
 @Composable
-private fun LandEpisodeRow(
+private fun PlayerEpisodeRow(
     index: Int,
     item: Pair<String, String>,
     selected: Boolean,
     thumbUrlOf: (String) -> String,
     onClick: () -> Unit,
+    onDark: Boolean = true,
 ) {
+    // 横屏浮层恒为深色底,固定白字;竖屏底部抽屉跟随主题色
+    val colors = LocalLinNasColors.current
+    val nameColor = if (onDark) {
+        if (selected) TextStrong else TextBody
+    } else {
+        if (selected) colors.primary else colors.text
+    }
+    val indexColor = if (onDark) {
+        if (selected) TextStrong else Color(0x80FFFFFF)
+    } else {
+        if (selected) colors.primary else colors.textDim
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -777,7 +790,7 @@ private fun LandEpisodeRow(
     ) {
         Text(
             text = (index + 1).toString(),
-            color = if (selected) TextStrong else Color(0x80FFFFFF),
+            color = indexColor,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.width(28.dp),
@@ -800,7 +813,7 @@ private fun LandEpisodeRow(
         )
         Text(
             text = item.second,
-            color = if (selected) TextStrong else TextBody,
+            color = nameColor,
             fontSize = 14.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             maxLines = 2,
@@ -812,10 +825,131 @@ private fun LandEpisodeRow(
         if (selected) {
             Text(
                 text = "播放中",
-                color = Color(0xFFF2F2F7),
+                color = if (onDark) Color(0xFFF2F2F7) else colors.primary,
                 fontSize = 11.sp,
                 maxLines = 1,
                 modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+    }
+}
+/**
+ * 竖屏选集底部抽屉(阶段3c):与横屏面板共用 [PlayerEpisodeRow],但底色跟随主题、
+ * 顶部 20dp 圆角,对应原 `dialog_player_sheet.xml` + EpisodeAdapter 的视觉。
+ *
+ * 列表整体高度受屏幕 62% 约束并自行滚动,避免长列表把抽屉顶出屏幕。
+ */
+@Composable
+fun PlayerEpisodesSheet(
+    title: String,
+    items: List<Pair<String, String>>,
+    selected: Int,
+    thumbUrlOf: (String) -> String,
+    onPick: (Int) -> Unit,
+    onClose: () -> Unit,
+    bottomInsetPx: Int = 0,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLinNasColors.current
+    val inset = with(LocalDensity.current) { bottomInsetPx.toDp() }
+    val screenH = LocalConfiguration.current.screenHeightDp.dp
+    val listState = rememberLazyListState()
+    LaunchedEffect(items, selected) {
+        if (selected >= 0 && selected < items.size) listState.scrollToItem(selected)
+    }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+            .background(colors.surface)
+            .padding(bottom = 12.dp + inset),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .padding(top = 10.dp)
+                .width(40.dp)
+                .height(4.dp)
+                .clip(RoundedCornerShape(percent = 50))
+                .background(colors.outline),
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, top = 14.dp, end = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                color = colors.text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onClose)
+                    .padding(6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = "关闭",
+                    tint = colors.text,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.heightIn(max = screenH * 0.56f),
+            contentPadding = PaddingValues(bottom = 8.dp),
+        ) {
+            itemsIndexed(items) { index, item ->
+                PlayerEpisodeRow(
+                    index = index,
+                    item = item,
+                    selected = index == selected,
+                    thumbUrlOf = thumbUrlOf,
+                    onClick = { onPick(index) },
+                    onDark = false,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 竖屏详情页的选集列表(阶段3c):吃满父容器(原 `rv_episodes`,0dp + weight=1),
+ * 自身滚动、打开时定位到正在播放的一集。
+ */
+@Composable
+fun PlayerEpisodeList(
+    items: List<Pair<String, String>>,
+    selected: Int,
+    thumbUrlOf: (String) -> String,
+    onPick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(items, selected) {
+        if (selected >= 0 && selected < items.size) listState.scrollToItem(selected)
+    }
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 8.dp),
+    ) {
+        itemsIndexed(items) { index, item ->
+            PlayerEpisodeRow(
+                index = index,
+                item = item,
+                selected = index == selected,
+                thumbUrlOf = thumbUrlOf,
+                onClick = { onPick(index) },
+                onDark = false,
             )
         }
     }
