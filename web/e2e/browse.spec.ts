@@ -68,3 +68,20 @@ test.describe('我的文件', () => {
     await expectNoSeriousA11y(page)
   })
 })
+
+test.describe('窄屏', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('范围栏默认收起,点「范围」以抽屉展开,选中后自动收起', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await setupDataMock(page)
+    await login(page)
+    await page.goto('/#/browse?lib=lib1')
+    const rail = page.locator('.browse__rail')
+    await expect(rail).toBeHidden()
+    await page.getByTestId('scope-toggle').click()
+    await expect(rail).toBeVisible()
+    await page.getByTestId('scope-all').click()
+    await expect(rail).toBeHidden()
+  })
+})

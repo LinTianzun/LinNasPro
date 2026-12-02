@@ -164,6 +164,8 @@ watch([allSelected, someSelected], () => {
 const cursor = ref(-1)
 // 右侧详情面板当前展示的条目(单击本体切换,双击进入下一层/打开)
 const detailEntry = ref<LsEntry | null>(null)
+/** ≤900px:范围栏以抽屉形式出现 */
+const railOpen = ref(false)
 
 // ---------- 五区布局：左范围栏 / 全部文件聚合 / 右详情 ----------
 type RailLib = OverviewResp['libs'][number]
@@ -239,6 +241,7 @@ function clearLib() {
 }
 
 function onRailSelect(key: string) {
+  railOpen.value = false
   if (key === 'all') {
     typeKind.value = ''
     typeRow.value = null
@@ -1126,11 +1129,27 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     </div>
 
     <div class="browse__wrap">
-      <ScopeRail class="browse__rail" :active="scopeActive" :counts="counts" @select="onRailSelect" />
+      <div v-if="railOpen" class="browse__railov" @click.self="railOpen = false" />
+      <ScopeRail
+        class="browse__rail"
+        :class="{ 'browse__rail--open': railOpen }"
+        :active="scopeActive"
+        :counts="counts"
+        @select="onRailSelect($event)"
+      />
 
     <!-- 头部:面包屑 + 工具栏(聚合视图不显示) -->
     <div v-if="!aggScope" class="browse__head">
       <div class="browse__head-l1">
+      <button
+        class="browse__railbtn"
+        type="button"
+        data-testid="scope-toggle"
+        aria-label="打开范围与类型"
+        @click="railOpen = true"
+      >
+        <LnIcon name="list" :size="15" /><span>范围</span>
+      </button>
       <Breadcrumb
         v-if="store.libId && !typeKind"
         :path="store.path"
@@ -1923,6 +1942,21 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .browse__h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .browse__sub { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .browse__acts { display: flex; align-items: center; gap: var(--sp-2); }
+/* 范围栏抽屉的开关按钮:仅窄屏出现 */
+.browse__railbtn {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  height: calc(var(--touch-target) - 8px);
+  padding: 0 var(--sp-2);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  cursor: pointer;
+}
+.browse__railbtn:hover { color: var(--l-primary); border-color: var(--l-primary); }
 .browse__strip {
   display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
   padding: 8px var(--sp-3);
@@ -2011,13 +2045,50 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .bwdetail__idle-num { font-size: 26px; font-weight: 700; color: var(--l-primary); }
 @media (max-width: 1180px) {
   .browse__wrap { grid-template-columns: 170px minmax(0, 1fr); }
-  .bwdetail { display: none; }
+  /* 窄屏把详情变成底部抽屉:选中条目即可看,点 × 关闭 */
+  .bwdetail {
+    position: fixed;
+    left: var(--sp-2);
+    right: var(--sp-2);
+    bottom: var(--sp-2);
+    z-index: 620;
+    max-height: 62vh;
+    overflow: auto;
+    box-shadow: 0 18px 44px rgb(15 23 42 / 22%);
+    box-shadow: 0 18px 44px rgb(15 23 42 / 22%);
+  }
 }
 @media (max-width: 900px) {
   .browse__wrap { grid-template-columns: minmax(0, 1fr); }
   .browse__rail { display: none; }
+  .browse__rail--open {
+    display: flex;
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(280px, 82vw);
+    z-index: 640;
+    border-radius: 0;
+    box-shadow: 0 18px 44px rgb(15 23 42 / 28%);
+  }
+  .browse__railov {
+    position: fixed;
+    inset: 0;
+    z-index: 639;
+    background: rgb(15 23 42 / 32%);
+    background: color-mix(in srgb, var(--l-ink) 48%, transparent);
+  }
   .browse__head, .browse__main { grid-column: 1; }
+  .browse__railbtn { display: inline-flex; }
   .browse__strip-note { width: 100%; margin-left: 0; }
+  /* 触控目标不小于 44px */
+  .browse__op, .bwdetail__op, .bwdetail__chip { min-height: 44px; }
+}
+@media (max-width: 720px) {
+  .browse__h1 { font-size: var(--fs-xl); }
+  .browse__tools { gap: var(--sp-1); }
+  .bwdetail { max-height: 70vh; }
 }
 </style>
 
