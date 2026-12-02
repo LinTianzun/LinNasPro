@@ -111,7 +111,7 @@
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp">
 
-                                <androidx.compose.ui.platform.ComposeView
+                <androidx.compose.ui.platform.ComposeView
                     android:id="@+id/files_header_compose"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
@@ -122,30 +122,18 @@
                     android:layout_weight="1"
                     android:layout_marginTop="6dp">
 
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/fileList"
+                    <androidx.compose.ui.platform.ComposeView
+                        android:id="@+id/files_list_compose"
                         android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:clipToPadding="false"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="@dimen/list_bottom_pad" />
+                        android:layout_height="match_parent" />
 
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/fileGrid"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:clipToPadding="false"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="@dimen/list_bottom_pad"
-                        android:visibility="gone" />
-
-                                        <androidx.compose.ui.platform.ComposeView
+                    <androidx.compose.ui.platform.ComposeView
                         android:id="@+id/files_empty_compose"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent" />
 
                     <!-- 长按文件进入多选后的底部操作条 -->
-                                        <androidx.compose.ui.platform.ComposeView
+                    <androidx.compose.ui.platform.ComposeView
                         android:id="@+id/batch_bar_compose"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

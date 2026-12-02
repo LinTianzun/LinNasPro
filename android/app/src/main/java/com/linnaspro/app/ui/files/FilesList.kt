@@ -1,0 +1,423 @@
+package com.linnaspro.app.ui.files
+
+import android.view.View
+import android.widget.ImageView
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import coil.load
+import com.linnaspro.app.Entry
+import com.linnaspro.app.FileListAdapter
+import com.linnaspro.app.Haptics
+import com.linnaspro.app.ListRow
+import com.linnaspro.app.R
+import com.linnaspro.app.compose.LocalLinNasColors
+
+/**
+ * Phase B③-5b:文件页的列表 / 网格由 Compose 渲染(替换 FileListAdapter / FileGridAdapter)。
+ *
+ * 行内容、缩略图规则、隐藏徽标、多选勾选、续播标签与旧适配器 1:1;缩略图仍走 Coil
+ * (用 AndroidView 包 ImageView,避免引入 coil-compose 依赖)。
+ */
+
+/** 文件列表的可观察状态。 */
+@Stable
+class FilesListState {
+    var rows: List<ListRow> by mutableStateOf(emptyList())
+    var gridMode by mutableStateOf(false)
+    var selecting by mutableStateOf(false)
+    var selected: Set<String> by mutableStateOf(emptySet())
+    var hidden: Set<String> by mutableStateOf(emptySet())
+    var resumeLabels: Map<String, Int> by mutableStateOf(emptyMap())
+    var basePath: String = ""
+}
+
+/** 行的稳定 key(用于 Compose 列表复用)。 */
+internal fun rowKey(row: ListRow, basePath: String): String = when (row) {
+    is ListRow.Lib -> "lib:${row.lib.id}"
+    is ListRow.FileRow -> row.e.vpath ?: if (basePath.isNotEmpty()) "$basePath/${row.e.name}" else row.e.name
+}
+
+/** 行的虚拟路径(目录列表里 Entry.vpath 为空,需要用 basePath 拼)。 */
+internal fun rowVpath(e: Entry, basePath: String): String =
+    e.vpath ?: if (basePath.isNotEmpty()) "$basePath/${e.name}" else e.name
+
+/** 行的副标题:目录固定「文件夹」,文件优先续播标签,否则「大小 · 日期」。 */
+internal fun rowMeta(row: ListRow, resumeLabels: Map<String, Int>, basePath: String): String = when (row) {
+    is ListRow.Lib -> row.lib.path + if (row.lib.readOnly) "  ·  只读" else ""
+    is ListRow.FileRow -> {
+        val e = row.e
+        if (e.isDir) {
+            "文件夹"
+        } else {
+            val resume = resumeLabels[rowVpath(e, basePath)]?.takeIf { it > 0 }
+            if (resume != null) {
+                "继续观看 · 还剩约 $resume 分钟"
+            } else {
+                FileListAdapter.fmtSize(e.size) + if (e.modTime > 0) "  ·  " + FileListAdapter.fmtDate(e.modTime) else ""
+            }
+        }
+    }
+}
+
+/** 图标与着色:视频/图片/音频用主色,其他用次级色;目录用文件夹图标。 */
+internal fun rowIcon(row: ListRow): Pair<Int, Boolean> = when (row) {
+    is ListRow.Lib -> R.drawable.ic_cloud to true
+    is ListRow.FileRow -> {
+        val e = row.e
+        val ext = e.name.substringAfterLast('.', "").lowercase()
+        when {
+            e.isDir -> R.drawable.ic_folder to true
+            ext in FileListAdapter.VIDEO -> R.drawable.ic_video to true
+            ext in FileListAdapter.IMAGE -> R.drawable.ic_image to true
+            ext in FileListAdapter.AUDIO -> R.drawable.ic_music to true
+            else -> R.drawable.ic_file to false
+        }
+    }
+}
+
+/** 是否已有可用的封面(视频 / 图片且有 vpath)。 */
+internal fun rowThumb(x: ListRow, basePath: String): String? {
+    if (x !is ListRow.FileRow) return null
+    val e = x.e
+    if (e.isDir) return null
+    val ext = e.name.substringAfterLast('.', "").lowercase()
+    if (ext !in FileListAdapter.VIDEO && ext !in FileListAdapter.IMAGE) return null
+    val vp = e.vpath ?: if (basePath.isNotEmpty()) "$basePath/${e.name}" else ""
+    return vp.ifEmpty { null }
+}
+
+@Composable
+fun FilesList(
+    state: FilesListState,
+    thumbUrlOf: (String) -> String,
+    onOpen: (ListRow) -> Unit,
+    onMore: (ListRow, View) -> Unit,
+    onLongPress: (ListRow) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (state.gridMode) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 104.dp),
+        ) {
+            items(state.rows, key = { rowKey(it, state.basePath) }) { row ->
+                FileGridCard(
+                    row = row,
+                    state = state,
+                    thumbUrlOf = thumbUrlOf,
+                    onOpen = onOpen,
+                    onMore = onMore,
+                    onLongPress = onLongPress,
+                )
+            }
+        }
+    } else {
+        LazyColumn(
+            modifier = modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 104.dp),
+        ) {
+            items(state.rows, key = { rowKey(it, state.basePath) }) { row ->
+                FileListRowItem(
+                    row = row,
+                    state = state,
+                    thumbUrlOf = thumbUrlOf,
+                    onOpen = onOpen,
+                    onMore = onMore,
+                    onLongPress = onLongPress,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileListRowItem(
+    row: ListRow,
+    state: FilesListState,
+    thumbUrlOf: (String) -> String,
+    onOpen: (ListRow) -> Unit,
+    onMore: (ListRow, View) -> Unit,
+    onLongPress: (ListRow) -> Unit,
+) {
+    val colors = LocalLinNasColors.current
+    val view = LocalView.current
+    val key = rowKey(row, state.basePath)
+    val checked = state.selecting && row is ListRow.FileRow && key in state.selected
+    val showCheck = state.selecting && row is ListRow.FileRow
+    val hidden = row is ListRow.FileRow && key in state.hidden
+    val thumb = rowThumb(row, state.basePath)
+    val (iconRes, primaryTint) = rowIcon(row)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 0.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (checked) colors.primary.copy(alpha = 0.14f) else colors.surface)
+            .combinedClickable(
+                onClick = {
+                    if (state.selecting) Haptics.selection(view)
+                    onOpen(row)
+                },
+                onLongClick = {
+                    Haptics.longPress(view)
+                    onLongPress(row)
+                },
+            )
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(colors.surfaceHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (thumb != null) {
+                ThumbImage(url = thumbUrlOf(thumb), modifier = Modifier.fillMaxSize())
+            } else {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = if (primaryTint) colors.primary else colors.textDim,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            if (hidden) {
+                BadgeIcon(R.drawable.ic_eye_off, Modifier.align(Alignment.TopEnd).padding(2.dp))
+            }
+            if (showCheck) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(2.dp)
+                        .size(18.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.primary.copy(alpha = if (checked) 1f else 0.35f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sheet_check),
+                        contentDescription = "已选中",
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp),
+        ) {
+            val name = when (row) {
+                is ListRow.Lib -> row.lib.name
+                is ListRow.FileRow -> row.e.name
+            }
+            Text(
+                text = name,
+                color = colors.text,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = rowMeta(row, state.resumeLabels, state.basePath),
+                color = colors.textDim,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+
+        if (!state.selecting && row is ListRow.FileRow) {
+            Icon(
+                painter = painterResource(R.drawable.ic_more),
+                contentDescription = "更多操作",
+                tint = colors.textDim,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable { onMore(row, view) }
+                    .padding(12.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileGridCard(
+    row: ListRow,
+    state: FilesListState,
+    thumbUrlOf: (String) -> String,
+    onOpen: (ListRow) -> Unit,
+    onMore: (ListRow, View) -> Unit,
+    onLongPress: (ListRow) -> Unit,
+) {
+    val colors = LocalLinNasColors.current
+    val view = LocalView.current
+    val key = rowKey(row, state.basePath)
+    val checked = state.selecting && row is ListRow.FileRow && key in state.selected
+    val showCheck = state.selecting && row is ListRow.FileRow
+    val hidden = row is ListRow.FileRow && key in state.hidden
+    val thumb = rowThumb(row, state.basePath)
+
+    Column(
+        modifier = Modifier
+            .padding(8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (checked) colors.primary.copy(alpha = 0.14f) else colors.surface)
+            .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+            .combinedClickable(
+                onClick = {
+                    if (state.selecting) Haptics.selection(view)
+                    onOpen(row)
+                },
+                onLongClick = {
+                    Haptics.longPress(view)
+                    onLongPress(row)
+                },
+            ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(128.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (thumb != null) {
+                ThumbImage(url = thumbUrlOf(thumb), modifier = Modifier.fillMaxSize())
+            } else {
+                val (iconRes, primaryTint) = rowIcon(row)
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = if (primaryTint) colors.primary else colors.textDim,
+                    modifier = Modifier.size(34.dp),
+                )
+            }
+            if (hidden) {
+                BadgeIcon(R.drawable.ic_eye_off, Modifier.align(Alignment.TopEnd).padding(6.dp))
+            }
+            if (showCheck) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.primary.copy(alpha = if (checked) 1f else 0.35f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sheet_check),
+                        contentDescription = "已选中",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+        val name = when (row) {
+            is ListRow.Lib -> row.lib.name
+            is ListRow.FileRow -> row.e.name
+        }
+        Text(
+            text = name,
+            color = colors.text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Normal,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun BadgeIcon(iconRes: Int, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(16.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color(0xCC000000)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = "已在媒体库隐藏",
+            tint = Color.White,
+            modifier = Modifier.size(12.dp),
+        )
+    }
+}
+
+/** Coil 缩略图(AndroidView 包 ImageView,避免新增 coil-compose 依赖)。 */
+@Composable
+private fun ThumbImage(url: String, modifier: Modifier = Modifier) {
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            ImageView(ctx).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }
+        },
+        update = { view ->
+            view.load(url) {
+                crossfade(true)
+                placeholder(R.drawable.ic_image)
+                error(R.drawable.ic_image)
+            }
+        },
+    )
+}
+
+/** 供单测使用的排序后行键列表(与 Compose key 一致)。 */
+internal fun rowKeys(rows: List<ListRow>, basePath: String): List<String> = rows.map { rowKey(it, basePath) }
+
+/** 目录行的固定副标题,供单测断言。 */
+internal fun dirMetaLabel(): String = "文件夹"

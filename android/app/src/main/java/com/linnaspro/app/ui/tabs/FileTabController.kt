@@ -11,16 +11,12 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.core.widget.NestedScrollView
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.linnaspro.app.BiometricGate
 import com.linnaspro.app.CollectionPicker
 import com.linnaspro.app.CollectionsActivity
 import com.linnaspro.app.Entry
 import com.linnaspro.app.FavoritesStore
 import com.linnaspro.app.FileFilters
-import com.linnaspro.app.FileGridAdapter
 import com.linnaspro.app.FileListAdapter
 import com.linnaspro.app.ImageActivity
 import com.linnaspro.app.Library
@@ -51,6 +47,8 @@ import com.linnaspro.app.ui.files.FilesBatchBar
 import com.linnaspro.app.ui.files.FilesEmptyState
 import com.linnaspro.app.ui.files.FilesHeaderBar
 import com.linnaspro.app.ui.files.FilesHeaderState
+import com.linnaspro.app.ui.files.FilesList
+import com.linnaspro.app.ui.files.FilesListState
 import com.linnaspro.app.ui.files.crumbPairs
 import com.linnaspro.app.ui.files.sortLabel
 import com.linnaspro.app.upload.UploadService
@@ -91,12 +89,12 @@ class FileTabController(
     private val spaceSharing = mutableSetOf<String>()
 
     // 视图
-    private lateinit var fileList: RecyclerView
-    private lateinit var fileGrid: RecyclerView
     private lateinit var diskInfo: TextView
-    private lateinit var fileAdapter: FileListAdapter
-    private lateinit var gridAdapter: FileGridAdapter
     private lateinit var headerCompose: ComposeView
+    private lateinit var listCompose: ComposeView
+
+    /** 文件列表 / 网格的状态(Compose 渲染,见 ui/files/FilesList.kt)。 */
+    private val listState = FilesListState()
 
     /** 文件 Tab 顶部区(面包屑/全库/排序/视图/搜索)、空状态与多选条的状态。 */
     private val headerState = FilesHeaderState()
@@ -127,39 +125,30 @@ class FileTabController(
 
     /** 绑定视图与交互。替代原 onCreate 里的文件段落。 */
     fun bind(root: View) {
-        fileList = root.findViewById(R.id.fileList)
-        fileGrid = root.findViewById(R.id.fileGrid)
         diskInfo = root.findViewById(R.id.diskInfo)
         headerCompose = root.findViewById(R.id.files_header_compose)
+        listCompose = root.findViewById(R.id.files_list_compose)
         installHeaderChrome(root)
-
-        fileAdapter = FileListAdapter(
-            { vp -> host.client.thumbUrl(vp) },
-            ::onRowOpen,
-            ::onRowMore,
-            resumeLabelFor = { vpath ->
-                // AND-P-04:只读预取好的内存 map,不再每次绑定都 runBlocking 查库。
-                resumeLabels[vpath]?.takeIf { it > 0 }?.let { "继续观看 · 还剩约 $it 分钟" }
-            },
-            hiddenFor = { e -> isMediaHidden(vpathOf(e)) },
-            selectingFor = { selecting },
-            selectedFor = { row -> row is ListRow.FileRow && vpathOf(row.e) in selectedVps },
-            onLongPress = { row, _ -> startSelection(row) },
-        )
-        fileList.layoutManager = LinearLayoutManager(ctx)
-        fileList.adapter = fileAdapter
-
-        gridAdapter = FileGridAdapter(
-            { vp -> host.client.thumbUrl(vp) }, ::onRowOpen, ::onRowMore,
-            hiddenFor = { e -> isMediaHidden(vpathOf(e)) },
-            selectingFor = { selecting },
-            selectedFor = { row -> row is ListRow.FileRow && vpathOf(row.e) in selectedVps },
-            onLongPress = { row, _ -> startSelection(row) },
-        )
-        fileGrid.layoutManager = GridLayoutManager(ctx, 2)
-        fileGrid.adapter = gridAdapter
-
+        installFilesList()
         setupSortView()
+    }
+
+    /** 文件列表 / 网格:Compose 渲染,状态驱动(Phase B③-5b)。 */
+    private fun installFilesList() {
+        listCompose.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme {
+                    FilesList(
+                        state = listState,
+                        thumbUrlOf = { vp -> host.client.thumbUrl(vp) },
+                        onOpen = ::onRowOpen,
+                        onMore = ::onRowMore,
+                        onLongPress = { row -> startSelection(row) },
+                    )
+                }
+            }
+        }
     }
 
     /** 顶部工具条(面包屑/排序/视图/搜索)与空状态、多选条:一次装配,状态驱动。 */
@@ -348,9 +337,9 @@ class FileTabController(
     private fun renderSelection() {
         headerState.selectionCount = if (selecting) selectedVps.size else 0
         fabUpload?.visibility = if (selecting) View.GONE else View.VISIBLE
-        // AND-P-01:只重刷可见行的勾选/徽标,不再整表重绑(会把缩略图全部重新请求)
-        if (::fileAdapter.isInitialized) fileAdapter.refreshVisuals()
-        if (::gridAdapter.isInitialized) gridAdapter.refreshVisuals()
+        // Compose 版本只改状态,勾选/徽标由重组刷新,不会重发缩略图请求。
+        listState.selecting = selecting
+        listState.selected = selectedVps.toSet()
     }
 
     /** 当前目录中真正被选中的条目(目录切换后自动忽略不存在的)。 */
@@ -1219,10 +1208,13 @@ class FileTabController(
     /** 排序后同时喂给列表与网格适配器,并按 viewMode 切换显示。 */
     private fun applyAndSubmit(rows: List<ListRow>) {
         val sorted = sortRows(rows)
-        fileAdapter.submit(sorted, pathState.path)
-        gridAdapter.submit(sorted, pathState.path)
-        fileList.visibility = if (viewMode == "grid") View.GONE else View.VISIBLE
-        fileGrid.visibility = if (viewMode == "grid") View.VISIBLE else View.GONE
+        listState.rows = sorted
+        listState.basePath = pathState.path
+        listState.gridMode = viewMode == "grid"
+        listState.hidden = sorted.filterIsInstance<ListRow.FileRow>()
+            .filter { isMediaHidden(vpathOf(it.e)) }
+            .map { vpathOf(it.e) }
+            .toSet()
         headerState.gridMode = viewMode == "grid"
         headerState.empty = sorted.isEmpty()
         headerState.crumbs = pathState.crumbs.toList()
@@ -1241,8 +1233,7 @@ class FileTabController(
         val gen = ++resumeGen
         if (vps.isEmpty()) {
             resumeLabels = emptyMap()
-            fileAdapter.refreshVisuals()
-            gridAdapter.refreshVisuals()
+            listState.resumeLabels = emptyMap()
             return
         }
         host.launch {
@@ -1251,8 +1242,7 @@ class FileTabController(
             }
             if (gen != resumeGen) return@launch
             resumeLabels = labels
-            fileAdapter.refreshVisuals()
-            gridAdapter.refreshVisuals()
+            listState.resumeLabels = labels
         }
     }
 
