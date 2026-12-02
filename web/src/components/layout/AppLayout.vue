@@ -128,7 +128,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .shell {
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--l-ink);
@@ -137,11 +139,15 @@ onBeforeUnmount(() => {
   flex: 1;
   display: flex;
   min-height: 0;
+  overflow: hidden;
 }
 .shell__sidebar {
   position: relative;
   width: var(--sidebar-w);
   flex: none;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   background: var(--l-surface);
   border-right: var(--stroke) solid var(--l-outline);
   transition: width var(--dur) var(--ease);
@@ -169,9 +175,9 @@ onBeforeUnmount(() => {
 .shell__main {
   flex: 1;
   min-width: 0;
-  padding: var(--sp-4) var(--sp-4) var(--sp-8);
-  max-width: var(--page-max);
-  margin: 0 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sp-4) clamp(var(--sp-4), 2.2vw, var(--sp-8)) var(--sp-8);
   width: 100%;
 }
 

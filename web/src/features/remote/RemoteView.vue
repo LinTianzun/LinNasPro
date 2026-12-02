@@ -245,7 +245,8 @@ const stateText = (s: string) =>
 .rm__loading { align-self: center; margin: var(--sp-8) 0; }
 .rm__grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--sp-4); align-items: stretch; }
 .rm__col { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
-.rm__card { display: flex; flex-direction: column; gap: var(--sp-3); }
+.rm__col { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
+.rm__card { display: flex; flex-direction: column; gap: var(--sp-3); flex: 1; }
 .rm__row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .rm__title { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); }
 .rm__ic { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--radius-sm); flex: none; }

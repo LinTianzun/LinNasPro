@@ -39,6 +39,22 @@ function readFabPos(): { x: number; y: number } | null {
   }
 }
 
+// 面板在悬浮球附近展开:拖动过悬浮球后,面板贴着球(空间不够时翻到上方),否则固定右下角。
+const panelStyle = computed(() => {
+  const p = fabPos.value
+  if (!p || typeof window === 'undefined') return undefined
+  const w = Math.min(380, window.innerWidth * 0.94)
+  const h = Math.min(460, window.innerHeight * 0.64)
+  const fab = 52
+  const gap = 10
+  const left = clamp(p.x + fab - w, 8, Math.max(8, window.innerWidth - w - 8))
+  const below = p.y + fab + gap
+  const fitsBelow = below + h <= window.innerHeight - 8
+  return fitsBelow
+    ? { left: `${left}px`, top: `${below}px`, right: 'auto', bottom: 'auto' }
+    : { left: `${left}px`, bottom: `${window.innerHeight - p.y + gap}px`, top: 'auto', right: 'auto' }
+})
+
 const fabStyle = computed(() =>
   fabPos.value ? { left: `${fabPos.value.x}px`, top: `${fabPos.value.y}px`, right: 'auto', bottom: 'auto' } : undefined,
 )
@@ -231,7 +247,7 @@ function clearAllFinished(): void {
     </button>
 
     <Transition name="tc">
-      <section v-if="showPanel" class="tcpanel" :class="{ 'tcpanel--inline': props.inline }" aria-label="任务中心">
+      <section v-if="showPanel" class="tcpanel" :class="{ 'tcpanel--inline': props.inline }" :style="props.inline ? undefined : panelStyle" aria-label="任务中心">
         <header class="tcpanel__head">
           <h3 class="tcpanel__title">
             <LnIcon name="list" :size="16" />

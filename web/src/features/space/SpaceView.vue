@@ -4,7 +4,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
-import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
@@ -53,8 +52,7 @@ const myDeviceId = localDeviceId()
  * 默认展示「全部消息」;点某台设备只看它发的消息。
  */
 const activeThread = ref<string>('all')
-/** 搜索框默认收起(v9 原型里搜索是头部图标),点图标展开。 */
-const searchOpen = ref(false)
+/** 搜索框常驻在头部,输入即过滤。 */
 
 
 const threads = computed(() => {
@@ -670,16 +668,13 @@ onBeforeUnmount(() => {
             <small>{{ chatMeta }}</small>
           </div>
           <div class="sp2__acts">
-            <LnInput v-if="searchOpen" v-model="searchQ" class="sp2__search" placeholder="搜索本空间消息…" />
-            <button
-              class="sp2__icon"
-              type="button"
-              title="搜索本空间消息"
-              :class="{ on: searchOpen }"
-              @click="searchOpen = !searchOpen"
-            >
-              <LnIcon name="search" :size="16" />
-            </button>
+            <label class="sp2__search">
+              <LnIcon name="search" :size="15" class="sp2__search-ic" />
+              <input v-model="searchQ" class="sp2__search-in" type="search" placeholder="搜索本空间消息" />
+              <button v-if="searchQ" class="sp2__search-x" type="button" title="清空" @click.prevent="searchQ = ''">
+                <LnIcon name="x" :size="13" />
+              </button>
+            </label>
             <button class="sp2__icon" type="button" title="成员与配额" @click="toast('同一账号的 Web 与手机共用这条会话，暂不支持多人房间', 'ok')">
               <LnIcon name="users" :size="16" />
             </button>
@@ -1378,12 +1373,43 @@ onBeforeUnmount(() => {
   border-bottom: var(--stroke) solid var(--l-outline);
 }
 .sp2__chat-hd .sp2__tx b { font-size: var(--fs-md); }
-.sp2__acts { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.sp2__acts { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); }
 .sp2__search {
-  width: 180px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 200px;
   height: 32px;
-  margin-right: 4px;
+  border-radius: var(--radius-md);
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high);
 }
+.sp2__search:focus-within { border-color: var(--l-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent); }
+.sp2__search-ic { position: absolute; left: 9px; color: var(--l-text-dim); pointer-events: none; }
+.sp2__search-in {
+  width: 100%;
+  height: 100%;
+  padding: 0 28px 0 30px;
+  border: 0;
+  background: none;
+  font-size: var(--fs-caption);
+  color: var(--l-text);
+  outline: none;
+  -webkit-appearance: none;
+}
+.sp2__search-in::-webkit-search-cancel-button { display: none; }
+.sp2__search-x {
+  position: absolute;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+}
+.sp2__search-x:hover { background: var(--l-surface); color: var(--l-text); }
 .sp2__state { display: inline-flex; align-items: center; }
 .sp2__state i {
   width: 7px;

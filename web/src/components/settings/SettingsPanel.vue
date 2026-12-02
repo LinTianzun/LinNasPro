@@ -3,6 +3,7 @@
 // 用户管理(admin)在此内嵌为独立页签。
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import UsersPanel from './UsersPanel.vue'
@@ -21,7 +22,7 @@ import {
 } from '@/api/modules/backup'
 import { fmtSize } from '@/lib/format'
 import { dupScan, indexRefresh, patrolStart } from '@/api/modules/storage'
-import { SIZE_META, useUiStore, type UiSize } from '@/stores/ui'
+import { SIZE_META, THEME_META, useUiStore, type UiSize } from '@/stores/ui'
 
 // 面板既可嵌在弹窗(SettingsModal)里,也可作为 /settings 页面主体。
 const props = withDefaults(defineProps<{ open?: boolean }>(), { open: true })
@@ -29,7 +30,7 @@ const props = withDefaults(defineProps<{ open?: boolean }>(), { open: true })
 const auth = useAuthStore()
 const app = useAppStore()
 const ui = useUiStore()
-const TABS = ['常规', '网络唤醒', '对话空间', '异地备份', '维护', '系统信息', ...(auth.isAdmin ? (['用户'] as const) : [])]
+const TABS = ['外观', '常规', '网络唤醒', '对话空间', '异地备份', '维护', '系统信息', ...(auth.isAdmin ? (['用户'] as const) : [])]
 const tab = ref<(typeof TABS)[number]>('常规')
 
 const info = ref<SettingsInfo | null>(null)
@@ -394,13 +395,40 @@ onUnmounted(() => {
     </button>
   </div>
 
-  <!-- 常规 -->
-  <div v-if="tab === '常规'" class="set__form">
-    <p class="set__group">通用</p>
+  <!-- 外观 -->
+  <div v-if="tab === '外观'" class="set__form">
+    <p class="set__group">主题</p>
+    <p class="set__dim">与 Android 客户端同源(design/tokens.json → tokens.css / colors.xml),切换即时生效并记住选择。</p>
+    <div class="set__themes">
+      <button
+        v-for="t in THEME_META"
+        :key="t.id"
+        type="button"
+        class="set__theme"
+        :class="{ 'set__theme--on': ui.choice === t.id }"
+        @click="ui.setChoice(t.id)"
+      >
+        <span class="set__theme-sw" :style="{ background: `linear-gradient(120deg, ${t.swatch}, ${t.accent})` }" />
+        <span class="set__theme-nm">{{ t.label }}</span>
+        <span class="set__theme-tag">{{ t.dark ? '深色' : '浅色' }}</span>
+        <LnIcon v-if="ui.choice === t.id" name="check" :size="14" class="set__theme-ck" />
+      </button>
+    </div>
+    <div class="set__theme-sys">
+      <span>跟随系统(深色自动切墨蓝 / 浅色自动切云白)</span>
+      <button
+        type="button"
+        class="set__seg-btn"
+        :class="{ 'set__seg-btn--on': ui.choice === 'system' }"
+        @click="ui.setChoice('system')"
+      >{{ ui.choice === 'system' ? '已启用' : '启用' }}</button>
+    </div>
+
+    <p class="set__group">界面</p>
     <div class="set__appearance">
       <div class="set__appearance-label">
         <span>界面大小</span>
-        <span class="set__dim">只影响本机浏览器,立即生效</span>
+        <span class="set__dim">同时作用于字号、按钮与间距;只影响本机浏览器</span>
       </div>
       <div class="set__seg">
         <button
@@ -415,6 +443,11 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
+  </div>
+
+  <!-- 常规 -->
+  <div v-else-if="tab === '常规'" class="set__form">
+    <p class="set__group">通用</p>
     <LnField label="服务器名称" hint="显示在标题栏、品牌区与扫码说明">
       <LnInput v-model="serverName" placeholder="例如:林知雨的NAS" />
     </LnField>
@@ -634,6 +667,53 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.set__themes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+.set__theme {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.set__theme:hover { border-color: var(--l-primary); }
+.set__theme--on {
+  border-color: var(--l-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 16%, transparent);
+}
+.set__theme-sw {
+  display: block;
+  height: 34px;
+  border-radius: var(--radius-sm);
+}
+.set__theme-nm { font-size: var(--fs-caption); font-weight: 600; color: var(--l-text); }
+.set__theme-tag { font-size: var(--fs-xs); color: var(--l-text-dim); }
+.set__theme-ck { position: absolute; top: 8px; right: 8px; color: var(--l-primary); }
+.set__theme-sys {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-md);
+  border: var(--stroke) dashed var(--l-outline);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+}
+.set__theme-sys .set__seg-btn { padding: 4px 10px; border-radius: var(--radius-sm); border: var(--stroke) solid var(--l-outline); background: var(--l-surface); font-size: var(--fs-caption); cursor: pointer; }
+.set__theme-sys .set__seg-btn--on { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); }
+@media (max-width: 900px) {
+  .set__themes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .set__group {
   margin: var(--sp-1) 0 0;
   font-size: var(--fs-caption);

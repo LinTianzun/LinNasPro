@@ -7,7 +7,7 @@ import SessionsModal from '@/components/settings/SessionsModal.vue'
 import PasswordModal from '@/components/settings/PasswordModal.vue'
 import NotificationBell from './NotificationBell.vue'
 import { useAuthStore } from '@/stores/auth'
-import { useUiStore, THEME_META, SIZE_META } from '@/stores/ui'
+import { useUiStore, THEME_META } from '@/stores/ui'
 
 const router = useRouter()
 const route = useRoute()
@@ -31,21 +31,17 @@ watch(
 withDefaults(defineProps<{ showNavToggle?: boolean; collapsed?: boolean }>(), { showNavToggle: false, collapsed: false })
 const emit = defineEmits<{ 'toggle-nav': []; 'toggle-nav-collapse': []; help: [] }>()
 
-const themeOpen = ref(false)
 const userOpen = ref(false)
-const themeWrap = ref<HTMLElement | null>(null)
 const userWrap = ref<HTMLElement | null>(null)
 
 function closeMenus(e: MouseEvent) {
-  if (themeWrap.value && !themeWrap.value.contains(e.target as Node)) themeOpen.value = false
   if (userWrap.value && !userWrap.value.contains(e.target as Node)) userOpen.value = false
 }
 onMounted(() => document.addEventListener('click', closeMenus))
 onBeforeUnmount(() => document.removeEventListener('click', closeMenus))
 
-function setTheme(id: (typeof THEME_META)[number]['id']) {
-  ui.setChoice(id)
-  themeOpen.value = false
+function onThemePick(e: Event) {
+  ui.setChoice((e.target as HTMLSelectElement).value as (typeof THEME_META)[number]['id'] | 'system')
 }
 
 function goSearch() {
@@ -95,58 +91,20 @@ function onSettings() {
     </div>
 
     <div class="topbar__actions">
-      <div class="topbar__seg" role="group" aria-label="界面尺寸">
-        <button
-          v-for="s in SIZE_META"
-          :key="s.id"
-          type="button"
-          :class="{ on: ui.size === s.id }"
-          :title="`界面尺寸：${s.label}`"
-          @click="ui.setSize(s.id)"
-        >{{ s.label }}</button>
-      </div>
+      <select class="topbar__theme" :value="ui.choice" aria-label="主题" title="主题" @change="onThemePick">
+        <option v-for="t in THEME_META" :key="t.id" :value="t.id">{{ t.label }}</option>
+        <option value="system">跟随系统</option>
+      </select>
 
       <NotificationBell />
 
-      <div ref="themeWrap" class="topbar__menu-wrap">
-        <button class="topbar__btn" type="button" title="主题" @click="themeOpen = !themeOpen">
-          <LnIcon :name="ui.resolvedMeta?.dark ? 'moon' : 'sun'" :size="18" />
-        </button>
-        <Transition name="pop">
-          <div v-if="themeOpen" class="topbar__pop">
-            <button
-              v-for="t in THEME_META"
-              :key="t.id"
-              class="topbar__pop-item"
-              :class="{ 'topbar__pop-item--active': ui.choice === t.id }"
-              type="button"
-              @click="setTheme(t.id)"
-            >
-              <span class="topbar__theme-preview" :style="{ background: t.surface }" :class="{ 'topbar__theme-preview--light': !t.dark }">
-                <span class="topbar__theme-preview-accent" :style="{ background: t.accent }" />
-                <span class="topbar__theme-preview-line" />
-                <span class="topbar__theme-preview-line topbar__theme-preview-line--short" />
-              </span>
-              <span>{{ t.label }}</span>
-              <LnIcon v-if="ui.choice === t.id" name="check" :size="14" />
-            </button>
-            <button
-              class="topbar__pop-item"
-              :class="{ 'topbar__pop-item--active': ui.choice === 'system' }"
-              type="button"
-              @click="setTheme('system')"
-            >
-              <span class="topbar__theme-preview topbar__theme-preview--split">
-                <span class="topbar__theme-preview-accent" />
-                <span class="topbar__theme-preview-line" />
-                <span class="topbar__theme-preview-line topbar__theme-preview-line--short" />
-              </span>
-              <span>跟随系统</span>
-              <LnIcon v-if="ui.choice === 'system'" name="check" :size="14" />
-            </button>
-          </div>
-        </Transition>
-      </div>
+      <button class="topbar__btn" type="button" title="键盘快捷键 (?)" @click="emit('help')">
+        <LnIcon name="info" :size="18" />
+      </button>
+
+      <button class="topbar__btn" type="button" title="系统设置" @click="onSettings">
+        <LnIcon name="settings" :size="18" />
+      </button>
 
       <div ref="userWrap" class="topbar__menu-wrap">
         <button class="topbar__avatar" type="button" title="账号" @click="userOpen = !userOpen">
@@ -167,14 +125,6 @@ function onSettings() {
           </div>
         </Transition>
       </div>
-
-      <button class="topbar__btn" type="button" title="键盘快捷键 (?)" @click="emit('help')">
-        <LnIcon name="info" :size="18" />
-      </button>
-
-      <button class="topbar__btn" type="button" title="系统设置" @click="onSettings">
-        <LnIcon name="settings" :size="18" />
-      </button>
     </div>
 
     <SessionsModal :open="sessionsOpen" @update:open="sessionsOpen = $event" />
@@ -221,6 +171,21 @@ function onSettings() {
   font-weight: 700;
   letter-spacing: 0.01em;
 }
+
+.topbar__theme {
+  height: calc(var(--touch-target) - 6px);
+  min-width: 88px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-md);
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high);
+  color: var(--l-text);
+  font-size: var(--fs-caption);
+  cursor: pointer;
+  outline: none;
+}
+.topbar__theme:hover { border-color: var(--l-primary); }
+.topbar__theme:focus-visible { border-color: var(--l-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent); }
 
 .topbar__actions {
   display: flex;

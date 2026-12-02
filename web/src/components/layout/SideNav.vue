@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 侧栏导航:分组与旧版一致(总览 / 存储库 / 媒体 / 存储 / 设备与网络 / 分享与管理)。
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnModal from '@/components/ui/LnModal.vue'
@@ -33,7 +33,7 @@ const storage = ref<StorageFoot | null>(null)
 const SEG_COLORS = ['#4f6ef7', '#8b5cf6']
 const tb = (bytes: number) => (bytes / 1024 ** 4).toFixed(2)
 
-onMounted(async () => {
+async function loadStorage() {
   try {
     const o = await overview()
     const totalMB = o.totals?.totalMB ?? 0
@@ -58,9 +58,18 @@ onMounted(async () => {
   } catch {
     storage.value = null
   }
-})
+}
+
 const auth = useAuthStore()
 const router = useRouter()
+// 登录完成后 token 才有值:侧栏用量块必须跟随 token 重新取数,否则刷新页面时会退化成版本号文案。
+watch(
+  () => auth.token,
+  (t) => {
+    if (t) void loadStorage()
+  },
+  { immediate: true },
+)
 
 // 添加存储库(admin):先选服务器目录,再命名
 const addOpen = ref(false)
@@ -189,7 +198,8 @@ function onAddLib() {
       <span class="sidenav__logo">L</span>
       <span v-if="!props.collapsed" class="sidenav__bn">LinNasPro</span>
     </RouterLink>
-    <template v-for="g in groups" :key="g.key">
+    <div class="sidenav__scroll">
+      <template v-for="g in groups" :key="g.key">
       <div v-if="g.label" class="sidenav__group">{{ g.label }}</div>
       <ul class="sidenav__list">
         <li v-for="item in showGroup(g.items)" :key="item.to">
@@ -206,19 +216,19 @@ function onAddLib() {
           </button>
         </li>
       </ul>
-    </template>
+      </template>
+    </div>
+
     <div v-if="!props.collapsed" class="sidenav__foot">
       <template v-if="storage">
-        <div class="sidenav__foot-row">
-          <span>{{ storage.libs }}</span>
-          <span class="tnum">{{ storage.usedText }} / {{ storage.totalText }} TB</span>
+        <div class="sidenav__foot-grid">
+          <span class="sidenav__foot-lib" :title="storage.libs">{{ storage.libs }}</span>
+          <span class="sidenav__foot-pct tnum">{{ storage.usedPct }}%</span>
+          <span class="sidenav__foot-used tnum">{{ storage.usedText }} TB 已用</span>
+          <span class="sidenav__foot-free tnum">可用 {{ storage.freeText }} TB</span>
         </div>
         <div class="sidenav__bar">
           <i v-for="(s, i) in storage.segs" :key="i" :style="{ width: s.pct + '%', background: s.color }" />
-        </div>
-        <div class="sidenav__foot-row">
-          <span>已用 {{ storage.usedPct }}%</span>
-          <span class="tnum">可用 {{ storage.freeText }} TB</span>
         </div>
       </template>
       <template v-else>LinNasPro {{ app.version }}</template>
@@ -262,12 +272,21 @@ function onAddLib() {
 .sidenav__bn { font-size: 15px; font-weight: 700; letter-spacing: 0.01em; }
 .sidenav--collapsed .sidenav__brand { justify-content: center; padding-left: 0; padding-right: 0; }
 .sidenav {
-
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--sp-3) var(--sp-2) 0;
+}
+.sidenav__scroll {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: var(--sp-3) var(--sp-2) var(--sp-2);
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--sp-2);
 }
 .sidenav__group {
   padding: var(--sp-3) var(--sp-2) var(--sp-1);
@@ -354,15 +373,33 @@ function onAddLib() {
 .sidenav--collapsed .sidenav__add { justify-content: center; padding: 0; }
 .sidenav--collapsed .sidenav__item--active::before { top: 9px; bottom: 9px; }
 .sidenav__foot {
-  margin-top: auto;
-  padding: var(--sp-3) var(--sp-2) var(--sp-2);
+  flex: none;
+  padding: var(--sp-3) var(--sp-2) var(--sp-3);
   border-top: var(--stroke) solid var(--l-outline);
   display: flex;
   flex-direction: column;
   gap: 6px;
   font-size: 11.5px;
   color: var(--l-text-dim);
+  background: var(--l-surface);
 }
+.sidenav__foot-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  row-gap: 2px;
+  column-gap: var(--sp-2);
+}
+.sidenav__foot-lib {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--l-text);
+  font-weight: 600;
+}
+.sidenav__foot-pct { color: var(--l-primary); font-weight: 700; }
+.sidenav__foot-used,
+.sidenav__foot-free { font-size: 10.5px; }
 .sidenav__foot-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .sidenav__bar {
   display: flex;
