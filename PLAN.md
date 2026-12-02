@@ -2,8 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.73**（`versionCode` 82）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-02）：Windows 服务端 **1.18.4**；Android 客户端 **1.8.74**（`versionCode` 83）；Web 管理端 **1.10.4**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
+> **已完成（2026-12-02，B③-5b 文件列表 / 网格 Compose 化 / 1.8.74）**：新增 `ui/files/FilesList.kt`，`activity_main.xml` 的 `RecyclerView#fileList` / `#fileGrid` 换成单个 `ComposeView#files_list_compose`；`FileTabController` 删两套适配器与两个 RecyclerView 字段，改为 `FilesListState` 状态驱动；长按多选 / 续播标签 / 隐藏徽标 1:1，`FileGridAdapter.kt` 已删；243 例单测全绿。
 > **已完成（2026-12-02，B③-5a 文件 Tab 顶部区 Compose 化 / 1.8.73）**：新增 `ui/files/FilesHeader.kt`,`activity_main.xml` 文件页的面包屑/工具行/搜索框/空状态/多选条(约 200 行)换成三个 ComposeView;列表与网格仍是 RecyclerView;`FileTabController` 去掉三个 View 字段与手搓 chip,改状态驱动 + 两个新动作方法;235 例单测全绿。
 >
 > **已完成（2026-12-02，B③-4「传输与外观」页 Compose 化 / 1.8.72）**：新增 `ui/settings/SettingsAppearanceScreen.kt`,`activity_main.xml` 的 `settingsPageAppearance`(约 170 行)换成 `ComposeView#settings_appearance_compose`;配色网格改 Compose 每行 5 格并自动滚到当前主题;`SettingsTabController` 删掉 `themeCell` 与 6 处限速绑定,改状态 + 4 个动作方法;230 例单测全绿。

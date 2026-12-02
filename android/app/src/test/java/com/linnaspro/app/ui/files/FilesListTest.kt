@@ -1,0 +1,75 @@
+package com.linnaspro.app.ui.files
+
+import com.linnaspro.app.Entry
+import com.linnaspro.app.Library
+import com.linnaspro.app.ListRow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** B③-5b:文件列表 / 网格的纯逻辑(行键、副标题、缩略图判定)。 */
+class FilesListTest {
+
+    private val lib = Library(id = "l1", name = "影音", path = "/media", readOnly = true)
+    private val video = Entry(name = "a.mp4", isDir = false, size = 1024L, modTime = 0L)
+    private val dir = Entry(name = "sub", isDir = true, size = 0L, modTime = 0L)
+    private val txt = Entry(name = "note.txt", isDir = false, size = 10L, modTime = 0L)
+
+    @Test
+    fun `row key of lib is stable and prefixed`() {
+        assertEquals("lib:l1", rowKey(ListRow.Lib(lib), ""))
+        assertEquals("lib:l1", rowKey(ListRow.Lib(lib), "/media"))
+    }
+
+    @Test
+    fun `row key falls back to base path when vpath missing`() {
+        assertEquals("/media/a.mp4", rowKey(ListRow.FileRow(video), "/media"))
+        assertEquals("a.mp4", rowKey(ListRow.FileRow(video), ""))
+        val withVp = video.copy(vpath = "/media/sub/a.mp4")
+        assertEquals("/media/sub/a.mp4", rowKey(ListRow.FileRow(withVp), "/media"))
+    }
+
+    @Test
+    fun `lib meta appends readonly marker`() {
+        assertEquals("/media  ·  只读", rowMeta(ListRow.Lib(lib), emptyMap(), "/media"))
+        assertEquals("/media", rowMeta(ListRow.Lib(lib.copy(readOnly = false)), emptyMap(), "/media"))
+    }
+
+    @Test
+    fun `dir meta is fixed folder label`() {
+        assertEquals("文件夹", rowMeta(ListRow.FileRow(dir), emptyMap(), "/media"))
+        assertEquals("文件夹", dirMetaLabel())
+    }
+
+    @Test
+    fun `resume label wins over size and date`() {
+        val row = ListRow.FileRow(video, hidden = false)
+        val meta = rowMeta(row, mapOf("/media/a.mp4" to 12), "/media")
+        assertEquals("继续观看 · 还剩约 12 分钟", meta)
+        assertEquals("文件夹", rowMeta(ListRow.FileRow(dir), mapOf("/media/sub" to 3), "/media"))
+    }
+
+    @Test
+    fun `thumb only for video or image with vpath`() {
+        assertEquals("/media/a.mp4", rowThumb(ListRow.FileRow(video), "/media"))
+        assertNull(rowThumb(ListRow.FileRow(txt), "/media"))
+        assertNull(rowThumb(ListRow.FileRow(dir), "/media"))
+        assertNull(rowThumb(ListRow.Lib(lib), "/media"))
+        val img = Entry(name = "b.JPG", isDir = false, size = 1L, modTime = 0L)
+        assertEquals("/media/b.JPG", rowThumb(ListRow.FileRow(img), "/media"))
+    }
+
+    @Test
+    fun `row keys list preserves order`() {
+        val rows = listOf(ListRow.Lib(lib), ListRow.FileRow(video), ListRow.FileRow(dir))
+        assertEquals(listOf("lib:l1", "/media/a.mp4", "/media/sub"), rowKeys(rows, "/media"))
+    }
+
+    @Test
+    fun `icons distinguish folder and file types`() {
+        assertEquals(com.linnaspro.app.R.drawable.ic_folder, rowIcon(ListRow.FileRow(dir)).first)
+        assertEquals(com.linnaspro.app.R.drawable.ic_video, rowIcon(ListRow.FileRow(video)).first)
+        assertEquals(com.linnaspro.app.R.drawable.ic_file, rowIcon(ListRow.FileRow(txt)).first)
+        assertEquals(false, rowIcon(ListRow.FileRow(txt)).second)
+    }
+}

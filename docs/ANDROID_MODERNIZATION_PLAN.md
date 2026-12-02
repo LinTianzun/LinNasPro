@@ -86,6 +86,14 @@
 - **C3 Hilt 注入** —— ✅ 完成：`com.google.dagger:hilt-android:2.52` + `hilt-android-compiler`（KSP），根 / app 构建脚本加 `com.google.dagger.hilt.android` 插件；`LinNasProApp` → `@HiltAndroidApp`；`MainViewModel` → `@HiltViewModel @Inject constructor()`；`NasRepository` → `@ActivityRetainedScoped @Inject constructor(client)`（客户端经 `di/AppModule.kt` 的 `@Provides @Singleton` 提供，请求期才读 `ServerConfig` 静态量，构造无需运行时配置）；`SessionsActivity` / `WolActivity` → `@AndroidEntryPoint` + `@Inject lateinit var repo`；`MainActivity` 仍持 `repo = NasRepository(client)` 作为连接根（客户端按会话配置的过渡出口，暂不注入）。行为 1:1，138 单测 0 失败 + `assembleDebug` 通过。
 - **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
 
+### B③-5b 文件列表 / 网格 Compose 化(2026-12-02,1.8.74)
+
+- 新增 `android/app/src/main/java/com/linnaspro/app/ui/files/FilesList.kt`：`FilesListState`(rows/gridMode/selecting/selected/hidden/resumeLabels/basePath)、`FilesList`(列表 `LazyColumn` / 网格 `LazyVerticalGrid(Fixed(2))`)、`FileListRowItem`(圆底图标或 Coil 缩略图 + 名称/副标题 + 更多)、`FileGridCard`；纯函数 `rowKey` / `rowVpath` / `rowMeta` / `rowIcon` / `rowThumb` / `rowKeys`。
+- `activity_main.xml`：`RecyclerView#fileList` 与 `#fileGrid` 两节点换成单个 `ComposeView#files_list_compose`。
+- `ui/tabs/FileTabController.kt`：删 `fileList` / `fileGrid` / `fileAdapter` / `gridAdapter` 四个字段与适配器构造，新增 `listState` + `installFilesList()`；`applyAndSubmit()` 写 `rows` / `basePath` / `gridMode` / `hidden`，`renderSelection()` 写 `selecting` / `selected`，`prefetchResumeLabels()` 写 `resumeLabels` (反向同步:Compose 只读状态，不再 `refreshVisuals`)。
+- 删除 `android/app/src/main/java/com/linnaspro/app/FileGridAdapter.kt`（`FileListAdapter.kt` 仅作常量/格式化工具被其他页引用，保留）。
+- 新增 `FilesListTest` 8 例，`:app:testDebugUnitTest` 243 例 0 失败。
+
 ### B③-5a 文件 Tab 顶部区 Compose 化(2026-12-02,1.8.73)
 
 - 新增 `android/app/src/main/java/com/linnaspro/app/ui/files/FilesHeader.kt`：`FilesHeaderState`(crumbs/query/sortLabel/gridMode/globalSearch/empty/selectionCount)、`FilesHeaderBar`、`FilesEmptyState`、`FilesBatchBar`,纯函数 `sortLabel(key, asc, filtered)` 与 `crumbPairs(crumbs)`。
