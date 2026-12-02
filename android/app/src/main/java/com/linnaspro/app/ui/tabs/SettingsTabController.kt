@@ -37,8 +37,12 @@ import com.linnaspro.app.SpaceActivity
 import com.linnaspro.app.ThemeColors
 import com.linnaspro.app.ThemeStore
 import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.settings.SettingsAdminScreen
+import com.linnaspro.app.ui.settings.SettingsAdminState
 import com.linnaspro.app.ui.settings.SettingsConnectionScreen
 import com.linnaspro.app.ui.settings.SettingsConnectionState
+import com.linnaspro.app.ui.settings.SettingsContentScreen
+import com.linnaspro.app.ui.settings.SettingsContentState
 import com.linnaspro.app.ui.settings.SettingsHomeScreen
 import com.linnaspro.app.ui.settings.SettingsHomeState
 import com.linnaspro.app.UiPrefs
@@ -70,13 +74,18 @@ class SettingsTabController(
 
     private val activity get() = host.context as android.app.Activity
 
-    private lateinit var spaceBadge: TextView
 
     /** 设置首页(分类卡片 + 关于)由 Compose 渲染,文案随登录/版本状态刷新。 */
     private val homeState = SettingsHomeState()
 
     /** 设置 →「连接与账号」二级页由 Compose 渲染。 */
     private val connectionState = SettingsConnectionState()
+
+    /** 设置 →「内容与服务」二级页由 Compose 渲染(含对话空间未读角标)。 */
+    private val contentState = SettingsContentState()
+
+    /** 设置 →「管理与维护」二级页由 Compose 渲染(管理员项按角色显隐)。 */
+    private val adminState = SettingsAdminState()
 
     /** 绑定设置页视图与交互。替代原 onCreate 里的 setupSettings + setupBackup + setupTheme。 */
     fun bind(root: View) {
@@ -93,61 +102,45 @@ class SettingsTabController(
 
     /** 设置页「对话空间」入口角标:刷新未读数(宿主每 10 秒轮询)。 */
     fun setSpaceUnread(unread: Long) {
-        if (!::spaceBadge.isInitialized) return
-        val badge = com.linnaspro.app.spaceUnreadBadge(unread)
-        spaceBadge.text = badge
-        spaceBadge.visibility = if (badge.isEmpty()) View.GONE else View.VISIBLE
+        contentState.spaceBadge = com.linnaspro.app.spaceUnreadBadge(unread)
     }
 
     private fun setupSettings() {
         val c = host.context
-        activity.findViewById<View>(R.id.btnDevices).setOnClickListener {
-            activity.startActivity(Intent(c, DevicesActivity::class.java))
-        }
-        activity.findViewById<View>(R.id.btnVault).setOnClickListener {
-            activity.startActivity(Intent(c, VaultActivity::class.java))
-        }
-        activity.findViewById<View>(R.id.btnCollections).setOnClickListener {
-            CollectionsActivity.start(c)
-        }
-        activity.findViewById<View>(R.id.btnSpace).setOnClickListener {
-            SpaceActivity.start(c)
-        }
-        spaceBadge = activity.findViewById(R.id.spaceBadge)
-        spaceBadge.background = GradientDrawable().apply {
-            cornerRadius = host.dp(12).toFloat()
-            setColor(ThemeColors.color(c, R.attr.lDanger))
-        }
+        // Phase B③-3:「内容与服务」「管理与维护」二级页改由 Compose 渲染。
         setSpaceUnread(0)
-        activity.findViewById<View>(R.id.btnTrash).setOnClickListener {
-            activity.startActivity(Intent(c, com.linnaspro.app.TrashActivity::class.java))
+        activity.findViewById<ComposeView>(R.id.settings_content_compose).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme {
+                    SettingsContentScreen(
+                        state = contentState,
+                        onDevices = { activity.startActivity(Intent(c, DevicesActivity::class.java)) },
+                        onVault = { activity.startActivity(Intent(c, VaultActivity::class.java)) },
+                        onCollections = { CollectionsActivity.start(c) },
+                        onSpace = { SpaceActivity.start(c) },
+                        onTrash = { activity.startActivity(Intent(c, com.linnaspro.app.TrashActivity::class.java)) },
+                        onShares = { activity.startActivity(Intent(c, com.linnaspro.app.SharesActivity::class.java)) },
+                    )
+                }
+            }
         }
-        activity.findViewById<View>(R.id.btnShares).setOnClickListener {
-            activity.startActivity(Intent(c, com.linnaspro.app.SharesActivity::class.java))
-        }
-        // P2:操作日志页(仅管理员可见)
-        activity.findViewById<View>(R.id.btnAudit).setOnClickListener {
-            activity.startActivity(Intent(c, com.linnaspro.app.AuditActivity::class.java))
-        }
-        // v1.7.0:活跃会话 / 用户管理 / 网络唤醒 / 维护与索引 / 存储库管理
-        activity.findViewById<View>(R.id.btnSessions).setOnClickListener {
-            activity.startActivity(Intent(c, com.linnaspro.app.SessionsActivity::class.java))
-        }
-        activity.findViewById<View>(R.id.btnUsers).setOnClickListener {
-            activity.startActivity(Intent(c, com.linnaspro.app.UserAdminActivity::class.java))
-        }
-        activity.findViewById<View>(R.id.btnWol).setOnClickListener {
-            activity.startActivity(Intent(c, WolActivity::class.java))
-        }
-        activity.findViewById<View>(R.id.btnMaintenance).setOnClickListener {
-            activity.startActivity(Intent(c, MaintenanceActivity::class.java))
-        }
-        activity.findViewById<View>(R.id.btnLibAdmin).setOnClickListener {
-            activity.startActivity(Intent(c, LibraryAdminActivity::class.java))
-        }
-        // v1.8.0 版本检查 / 更新
-        activity.findViewById<View>(R.id.btnVersionCheck).setOnClickListener {
-            activity.startActivity(Intent(c, com.linnaspro.app.VersionCheckActivity::class.java))
+        activity.findViewById<ComposeView>(R.id.settings_admin_compose).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme {
+                    SettingsAdminScreen(
+                        state = adminState,
+                        onAudit = { activity.startActivity(Intent(c, com.linnaspro.app.AuditActivity::class.java)) },
+                        onSessions = { activity.startActivity(Intent(c, com.linnaspro.app.SessionsActivity::class.java)) },
+                        onUsers = { activity.startActivity(Intent(c, com.linnaspro.app.UserAdminActivity::class.java)) },
+                        onWol = { activity.startActivity(Intent(c, WolActivity::class.java)) },
+                        onMaintenance = { activity.startActivity(Intent(c, MaintenanceActivity::class.java)) },
+                        onLibAdmin = { activity.startActivity(Intent(c, LibraryAdminActivity::class.java)) },
+                        onVersionCheck = { activity.startActivity(Intent(c, com.linnaspro.app.VersionCheckActivity::class.java)) },
+                    )
+                }
+            }
         }
         // Phase B③-2:「连接与账号」二级页(连接 / 账号 / 服务器与安全)改由 Compose 渲染。
         // v1.8.5 生物识别总开关:只切开关,不校验硬件——没指纹的设备由 authenticate 的降级路径兜底。
@@ -436,11 +429,7 @@ class SettingsTabController(
         homeState.serverVersionLabel = v.serverVersionLabel
         homeState.appVersionLabel = v.appVersionLabel
         // P2:操作日志仅管理员可见;v1.7.0:用户管理 / 维护与索引 / 存储库管理 同样仅管理员可见
-        val adminVisible = if (v.canAdmin) View.VISIBLE else View.GONE
-        c.findView<View>(R.id.btnAudit).visibility = adminVisible
-        c.findView<View>(R.id.btnUsers).visibility = adminVisible
-        c.findView<View>(R.id.btnMaintenance).visibility = adminVisible
-        c.findView<View>(R.id.btnLibAdmin).visibility = adminVisible
+        adminState.canAdmin = v.canAdmin
     }
 
     // ---------- 发现 / 手动连接 ----------

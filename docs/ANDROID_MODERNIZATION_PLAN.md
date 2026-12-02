@@ -86,6 +86,14 @@
 - **C3 Hilt 注入** —— ✅ 完成：`com.google.dagger:hilt-android:2.52` + `hilt-android-compiler`（KSP），根 / app 构建脚本加 `com.google.dagger.hilt.android` 插件；`LinNasProApp` → `@HiltAndroidApp`；`MainViewModel` → `@HiltViewModel @Inject constructor()`；`NasRepository` → `@ActivityRetainedScoped @Inject constructor(client)`（客户端经 `di/AppModule.kt` 的 `@Provides @Singleton` 提供，请求期才读 `ServerConfig` 静态量，构造无需运行时配置）；`SessionsActivity` / `WolActivity` → `@AndroidEntryPoint` + `@Inject lateinit var repo`；`MainActivity` 仍持 `repo = NasRepository(client)` 作为连接根（客户端按会话配置的过渡出口，暂不注入）。行为 1:1，138 单测 0 失败 + `assembleDebug` 通过。
 - **验收**：仅在确有长期维护 / 多机型扩展需求时启动；每小步可独立回退。
 
+### B③-3 设置「内容与服务」「管理与维护」页 Compose 化(2026-12-02,1.8.71)
+
+- 新增 `android/app/src/main/java/com/linnaspro/app/ui/settings/SettingsContentScreen.kt`：`SettingsContentState`(未读角标)、`SettingsAdminState`(`canAdmin`)、`SettingsContentScreen`、`SettingsAdminScreen`、`SettingsRowDivider`、`adminRowsFor(canAdmin)`(纯函数,单测锁定角色过滤)。
+- `activity_main.xml`：`settingsPageContent`(6 行)与 `settingsPageAdmin`(7 行 + 管理员卡片)内层各换成 `ComposeView`,外层 `LinearLayout` 保留做显隐。
+- `ui/tabs/SettingsTabController.kt`：删 `spaceBadge` 与 13 处 `findViewById`/监听;`setSpaceUnread()` 写状态;`bindSettings()` 的 4 行管理员可见性改 `adminState.canAdmin`。
+- 新增 `SettingsContentTest` 4 例（角标规则 / 角色过滤 / 行顺序 / 状态默认值），`:app:testDebugUnitTest` 225 例 0 失败。
+- 下一步：B③-4「传输与外观」页(上传限速 / 配色 / 密度 / 实验开关等) → B③-5 文件 Tab。
+
 ### B③-2 设置「连接与账号」页 Compose 化(2026-12-02,1.8.70)
 
 - 新增 `android/app/src/main/java/com/linnaspro/app/ui/settings/SettingsConnectionScreen.kt`：`SettingsConnectionState`(`serverTitle`/`serverSubtitle`/`tokenLabel`/`loginUserLabel`/`loggedIn`/`bioEnabled`)+ `SettingsConnectionScreen`,以及可复用的 `SettingsSectionTitle`/`SettingsGroupCard`/`SettingsIconTile`。
