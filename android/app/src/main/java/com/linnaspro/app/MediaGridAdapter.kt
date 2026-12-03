@@ -22,7 +22,7 @@ class MediaGridAdapter(
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private sealed class Item {
-        data class Header(val title: String) : Item()
+        data class Header(val title: String, val count: Int = 0) : Item()
         data class Media(val entry: Entry) : Item()
     }
 
@@ -37,7 +37,7 @@ class MediaGridAdapter(
         val next = ArrayList<Item>()
         groups.forEach { (title, list) ->
             if (list.isEmpty()) return@forEach
-            next.add(Item.Header(title))
+            next.add(Item.Header(title, list.size))
             list.forEach { next.add(Item.Media(it)) }
         }
         submitItems(next)
@@ -53,6 +53,7 @@ class MediaGridAdapter(
 
     class HeaderVH(root: View) : RecyclerView.ViewHolder(root) {
         val title: TextView = root.findViewById(R.id.mgroup)
+        val count: TextView = root.findViewById(R.id.mgcount)
     }
 
     class VH(root: View) : RecyclerView.ViewHolder(root) {
@@ -83,7 +84,13 @@ class MediaGridAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val it = items[position]) {
-            is Item.Header -> (holder as HeaderVH).title.text = it.title
+            is Item.Header -> {
+                val h = holder as HeaderVH
+                h.title.text = it.title
+                h.count.text = if (it.count > 0) {
+                    h.count.context.getString(R.string.media_group_count, it.count)
+                } else ""
+            }
             is Item.Media -> {
                 val h = holder as VH
                 val e = it.entry
