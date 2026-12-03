@@ -186,6 +186,7 @@
     <string name="player_episodes_count">选集(%1$d)</string>
     <string name="image_no_images">没有可显示的图片</string>
     <string name="image_default_name">图片</string>
+    <string name="a11y_image_n">第 %1$d 张图片</string>
     <string name="image_save_network_only">仅网络图片可保存</string>
     <string name="image_nothing_to_share">没有可分享的图片</string>
     <string name="image_share_title">分享图片</string>
@@ -1691,4 +1692,8 @@
     <string name="sessions_count_hint">共 %1$d 个会话 · 点按可吊销</string>
     <string name="sessions_revoke_confirm">吊销「%1$s」在 %2$s 上的会话?</string>
     <string name="sessions_revoke_note">注意:这是当前设备的会话,吊销后需要重新登录。</string>
+    <!-- D1:大屏文件页双栏详情 / 媒体库按月时间线分组 -->
+    <string name="detail_empty_hint">选择文件查看详情</string>
+    <string name="media_month">%1$d 年 %2$d 月</string>
+    <string name="media_month_unknown">未知时间</string>
 </resources>

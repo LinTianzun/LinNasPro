@@ -84,7 +84,7 @@ fun BackupScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    stringResource(R.string.backup_local_sub), color = lin.textDim, fontSize = 10.5.sp,
+                    stringResource(R.string.backup_local_sub), color = lin.textDim, fontSize = 11.5.sp,
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 ToggleRow(
@@ -126,13 +126,13 @@ fun BackupScreen(
                         Text(
                             if (state.dir.isBlank()) stringResource(R.string.backup_dir_hint)
                             else stringResource(R.string.backup_will_backup_to, state.dir),
-                            color = lin.textDim, fontSize = 10.5.sp, maxLines = 1,
+                            color = lin.textDim, fontSize = 11.5.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
                         )
                         if (state.physicalLoaded) {
                             Text(
                                 stringResource(R.string.backup_physical_path, state.physicalDir.ifBlank { "—" }),
-                                color = lin.textDim.copy(alpha = 0.8f), fontSize = 10.sp, maxLines = 1,
+                                color = lin.textDim.copy(alpha = 0.8f), fontSize = 11.5.sp, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp),
                             )
                         }
@@ -142,7 +142,7 @@ fun BackupScreen(
                 }
                 Text(
                     stringResource(R.string.backup_last, state.lastResult, state.uploadedCount),
-                    color = lin.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp),
+                    color = lin.textDim, fontSize = 11.5.sp, modifier = Modifier.padding(top = 10.dp),
                 )
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionButton(stringResource(R.string.backup_run_now), onRunNow, Modifier.weight(1f))
@@ -163,7 +163,7 @@ fun BackupScreen(
                         HealthChip(health)
                     }
                     Text(
-                        stringResource(R.string.backup_server_sub), color = lin.textDim, fontSize = 10.5.sp,
+                        stringResource(R.string.backup_server_sub), color = lin.textDim, fontSize = 11.5.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     if (status == null) {
@@ -194,7 +194,7 @@ fun BackupScreen(
         if (!state.isAdmin) {
             Text(
                 stringResource(R.string.backup_admin_hint),
-                color = LocalLinNasColors.current.textDim, fontSize = 10.5.sp, lineHeight = 16.sp,
+                color = LocalLinNasColors.current.textDim, fontSize = 11.5.sp, lineHeight = 16.sp,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(LocalLinNasColors.current.surface)
@@ -235,9 +235,9 @@ private fun ToggleRow(title: String, checked: Boolean, onChecked: (Boolean) -> U
 private fun KeyValue(label: String, value: String) {
     val lin = LocalLinNasColors.current
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = lin.textDim, fontSize = 11.sp, modifier = Modifier.weight(1f))
+        Text(label, color = lin.textDim, fontSize = 11.5.sp, modifier = Modifier.weight(1f))
         Text(
-            value.ifBlank { "—" }, color = lin.text, fontSize = 11.sp, maxLines = 1,
+            value.ifBlank { "—" }, color = lin.text, fontSize = 11.5.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }

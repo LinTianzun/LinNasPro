@@ -115,7 +115,7 @@ fun ImageActionsCard(
         Text(
             text = stringResource(R.string.image_actions_note),
             color = c.textDim,
-            fontSize = 10.sp,
+            fontSize = 11.5.sp,
             lineHeight = 14.sp,
             modifier = Modifier.padding(top = 10.dp),
         )
@@ -135,7 +135,7 @@ private fun KvRow(labelRes: Int, value: String, labelRes2: Int, value2: String) 
 private fun KvCell(label: String, value: String, modifier: Modifier = Modifier) {
     val c = LocalLinNasColors.current
     Column(modifier) {
-        Text(label, color = c.textDim, fontSize = 10.sp)
+        Text(label, color = c.textDim, fontSize = 11.5.sp)
         Text(
             text = value,
             color = c.text,

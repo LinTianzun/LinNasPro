@@ -53,6 +53,8 @@ import com.linnaspro.app.ui.files.FilesHeaderBar
 import com.linnaspro.app.ui.files.FilesHeaderState
 import com.linnaspro.app.ui.files.FilesList
 import com.linnaspro.app.ui.files.FilesListState
+import com.linnaspro.app.ui.files.FileDetailPane
+import com.linnaspro.app.ui.files.FileDetailPaneState
 import com.linnaspro.app.ui.files.sortLabel
 import com.linnaspro.app.ui.picker.DirPickerDialog
 import com.linnaspro.app.ui.picker.DirPickerState
@@ -124,6 +126,14 @@ class FileTabController(
     private lateinit var diskInfo: TextView
     private lateinit var headerCompose: ComposeView
     private lateinit var listCompose: ComposeView
+    /** D1:大屏双栏的右栏详情容器(小屏该栏 GONE,状态仍可安全写入)。 */
+    private lateinit var detailCompose: ComposeView
+
+    /** D1:右栏详情状态(选中文件 / 空态)。 */
+    val detailState = FileDetailPaneState()
+
+    /** D1:当前是否处于「左列表 + 右详情」双栏,由宿主按屏幕尺寸设置。 */
+    private var dualPane = false
 
     /** 文件列表 / 网格的状态(Compose 渲染,见 ui/files/FilesList.kt)。 */
     private val listState = FilesListState()
@@ -166,8 +176,10 @@ class FileTabController(
         diskInfo = root.findViewById(R.id.diskInfo)
         headerCompose = root.findViewById(R.id.files_header_compose)
         listCompose = root.findViewById(R.id.files_list_compose)
+        detailCompose = root.findViewById(R.id.files_detail_compose)
         installHeaderChrome(root)
         installFilesList()
+        installDetailPane()
         setupSortView()
         installDirPickerHost()
     }
@@ -202,6 +214,51 @@ class FileTabController(
                 }
             }
         }
+    }
+
+    /**
+     * D1:右栏「文件详情」只装配一次(Compose 直接读 [detailState])。
+     * 小屏该栏 GONE,但装配本身无可见开销,也避免切换尺寸时重复 setContent。
+     */
+    private fun installDetailPane() {
+        detailCompose.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme {
+                    FileDetailPane(
+                        state = detailState,
+                        thumbUrlOf = { vp -> host.repo.thumbUrl(vp) },
+                        onOpen = { e, vp -> openFileAt(e, vp) },
+                        onDownload = { e, vp ->
+                            host.startDownload(host.repo.rawUrl(vp, true), e.name, TransferStore.KIND_DOWNLOAD)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * D1:宿主按屏幕尺寸切换文件页形态(平板/大屏双栏)。
+     *
+     * 双栏:单击文件只在右栏展示详情,由详情栏的「预览 / 下载」决定动作;目录仍单击进入。
+     * 单栏:保持原有行为(单击文件直接打开)。退出双栏时清掉选中态,避免残留高亮。
+     */
+    fun setDualPane(enabled: Boolean) {
+        if (dualPane == enabled) return
+        dualPane = enabled
+        if (!enabled) clearDetail()
+    }
+
+    /** 右栏展示某个文件,并让左栏对应行高亮。 */
+    private fun selectForDetail(e: Entry, vp: String) {
+        detailState.show(e, vp)
+        listState.detailVpath = vp
+    }
+
+    private fun clearDetail() {
+        detailState.clear()
+        listState.detailVpath = null
     }
 
     /** 文件页根视图的三个跨库入口(设计稿放在库卡下方)。 */
@@ -393,6 +450,10 @@ class FileTabController(
                     val vp = e.vpath ?: pathState.childPath(e.name)
                     pathState.enterChild(e.name, vp)
                     loadDir()
+                } else if (dualPane) {
+                    // D1 双栏:单击文件先选中进右栏详情,再由详情栏的「预览 / 下载」决定动作
+                    // 根目录下 childPath 返回空串,此时退回文件名(与 FilesList 行 key 的兜底一致)
+                    selectForDetail(e, vpNow.ifEmpty { e.name })
                 } else {
                     openFile(e)
                 }
@@ -680,8 +741,11 @@ class FileTabController(
         return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
     }
 
-    private fun openFile(e: Entry) {
-        val vp = e.vpath ?: pathState.childPath(e.name)   // P2:跨库搜索结果带绝对 vpath
+    private fun openFile(e: Entry) = openFileAt(e, e.vpath ?: pathState.childPath(e.name))
+
+    /** 按已解析好的完整 vpath 打开(双栏详情栏的「预览」走这里,避免路径二次推导出错)。 */
+    private fun openFileAt(e: Entry, vpath: String) {
+        val vp = vpath   // P2:跨库搜索结果带绝对 vpath
         val ext = e.name.substringAfterLast('.', "").lowercase()
         val transcode = setOf("avi", "rmvb", "rm", "flv", "wmv", "mpg", "mpeg", "vob", "asf", "ogv")
         try {
@@ -1349,6 +1413,11 @@ class FileTabController(
     private fun applyAndSubmit(rows: List<ListRow>) {
         val sorted = sortRows(rows)
         listState.rows = sorted
+        // D1:换目录 / 筛选后,右栏若还展示着列表里已不存在的文件就清空选中
+        val detailVp = listState.detailVpath
+        if (detailVp != null && sorted.none { row -> row is ListRow.FileRow && vpathOf(row.e).ifEmpty { row.e.name } == detailVp }) {
+            clearDetail()
+        }
         listState.basePath = pathState.path
         listState.gridMode = viewMode == "grid"
         listState.hidden = sorted.filterIsInstance<ListRow.FileRow>()

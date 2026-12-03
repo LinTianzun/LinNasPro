@@ -7,6 +7,7 @@ package com.linnaspro.app
 
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -246,6 +247,8 @@ class MainActivity : AppCompatActivity(), TabHost {
 
         setupV4Pages()
         setupBottomNav()
+        // D1:文件页形态(小屏单栏 / 平板大屏双栏)
+        applyFilesPaneLayout()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { handleBack() }
@@ -294,6 +297,41 @@ class MainActivity : AppCompatActivity(), TabHost {
         super.onPause()
         transferTab.stopPolling()
         badgeHandler.removeCallbacks(badgePoller)
+    }
+
+    /** manifest 声明了 configChanges,旋转 / 分屏不会重建 Activity,双栏形态需手动重算。 */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::fileTab.isInitialized && ::binding.isInitialized) applyFilesPaneLayout()
+    }
+
+    /**
+     * D1:文件页形态判定 —— 平板 / 大屏走「左列表 + 右详情」双栏。
+     *
+     * 判据只看屏幕配置(smallestScreenWidthDp 不随旋转变化;screenWidthDp 覆盖横屏平板),
+     * 不绑定设备型号;两者都不满足时与旧版完全一致(左栏占满、右栏 GONE)。
+     */
+    private fun isFilesDualPane(): Boolean {
+        val cfg = resources.configuration
+        return cfg.smallestScreenWidthDp >= 600 || cfg.screenWidthDp >= 720
+    }
+
+    /** D1:按屏幕尺寸切换左右栏宽度与右栏可见性(纯运行时布局参数,不新建 Activity)。 */
+    private fun applyFilesPaneLayout() {
+        val dual = isFilesDualPane()
+        val left = binding.filesPaneList
+        val lp = (left.layoutParams as? LinearLayout.LayoutParams) ?: return
+        if (dual) {
+            // 左栏上限 380dp;屏幕偏窄时按 45% 收缩,保证右栏至少占一半左右
+            val screenW = resources.configuration.screenWidthDp
+            lp.width = dp(minOf(380, (screenW * 0.45f).toInt()).coerceAtLeast(240))
+        } else {
+            lp.width = LinearLayout.LayoutParams.MATCH_PARENT
+        }
+        lp.weight = 0f
+        left.layoutParams = lp
+        binding.filesPaneDetail.visibility = if (dual) View.VISIBLE else View.GONE
+        fileTab.setDualPane(dual)
     }
 
     /**

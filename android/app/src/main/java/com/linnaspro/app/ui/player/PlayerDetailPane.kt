@@ -319,7 +319,7 @@ private fun ActionCell(iconRes: Int, label: String, modifier: Modifier, onClick:
         Text(
             text = label,
             color = colors.textDim,
-            fontSize = 11.sp,
+            fontSize = 11.5.sp,
             modifier = Modifier.padding(top = 6.dp),
         )
     }

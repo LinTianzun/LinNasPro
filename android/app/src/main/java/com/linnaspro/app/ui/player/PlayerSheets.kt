@@ -431,7 +431,8 @@ private fun SheetHeader(title: String, onClose: () -> Unit) {
         )
         Box(
             Modifier
-                .size(36.dp)
+                // 关闭按钮点击区补到 40dp(原 36dp)
+                .size(40.dp)
                 .clip(RoundedCornerShape(percent = 50))
                 .clickable(onClick = onClose),
             contentAlignment = Alignment.Center,
@@ -525,8 +526,9 @@ private fun EpisodeSearchField(
         }
         if (query.isNotEmpty()) {
             Box(
+                // 清空按钮点击区补到 40dp(原 20dp,仅图标大小)
                 Modifier
-                    .size(20.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(percent = 50))
                     .clickable { onQuery("") },
                 contentAlignment = Alignment.Center,
@@ -1068,7 +1070,8 @@ private fun LandHeader(
         trailing?.invoke()
         Box(
             Modifier
-                .size(36.dp)
+                // 关闭按钮点击区补到 40dp(原 36dp)
+                .size(40.dp)
                 .clip(RoundedCornerShape(percent = 50))
                 .clickable(onClick = onClose),
             contentAlignment = Alignment.Center,
@@ -1223,10 +1226,11 @@ fun PlayerEpisodesSheet(
             EpisodeOrderChip(order, onToggleOrder, modifier = Modifier.padding(end = 4.dp))
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    // 关闭按钮点击区补到 40dp(原 36dp)
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(20.dp))
                     .clickable(onClick = onClose)
-                    .padding(6.dp),
+                    .padding(8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

@@ -33,8 +33,8 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="11dp"
             android:layout_weight="1"
-            android:ellipsize="middle"
-            android:maxLines="1"
+            android:ellipsize="end"
+            android:maxLines="2"
             android:textColor="?attr/lText"
             android:textSize="13.5sp"
             android:textStyle="bold" />
@@ -65,7 +65,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="?attr/lTextDim"
-            android:textSize="10.5sp" />
+            android:textSize="11.5sp" />
 
         <TextView
             android:id="@+id/tspeed"
@@ -73,7 +73,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:textColor="?attr/lTextDim"
-            android:textSize="10.5sp"
+            android:textSize="11.5sp"
             android:visibility="gone" />
 
         <com.google.android.material.button.MaterialButton
@@ -105,15 +105,16 @@
             android:text="@string/action_pause"
             android:textSize="11.5sp" />
 
-        <!-- 服务端任务行内动作(暂停 / 继续 / 取消),图标与 contentDescription 由控制器按状态设置 -->
+        <!-- 服务端任务行内动作(暂停 / 继续 / 取消),图标与 contentDescription 由控制器按状态设置;
+             点击区 40dp 满足无障碍最小触控尺寸(原 32dp 过小) -->
         <ImageButton
             android:id="@+id/btnTaskAction"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:layout_marginStart="2dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@null"
-            android:padding="6dp"
+            android:padding="9dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_pause"
             android:visibility="gone"

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -139,6 +140,8 @@ private fun SubRowBody(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                // 1.3× 字号下双行标题 + 副标题仍要保证行高不重叠。
+                .heightIn(min = 44.dp)
                 .combinedClickable(
                     enabled = onClick != null || onLongClick != null,
                     onClick = { onClick?.invoke() },
@@ -164,9 +167,16 @@ private fun SubRowBody(
             }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = c.text, maxLines = 1)
+                Text(
+                    title,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = c.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (subtitle.isNotEmpty()) {
-                    Text(subtitle, fontSize = 11.sp, color = c.textDim, maxLines = 2)
+                    Text(subtitle, fontSize = 11.5.sp, color = c.textDim, maxLines = 2)
                 }
                 if (progress != null) {
                     Spacer(Modifier.height(6.dp))
@@ -212,7 +222,7 @@ fun SubEmpty(title: String, hint: String = "") {
         ) {
             Text(title, fontSize = 13.sp, color = c.textDim)
             if (hint.isNotEmpty()) {
-                Text(hint, fontSize = 11.sp, color = c.textDim.copy(alpha = 0.75f), modifier = Modifier.padding(top = 4.dp))
+                Text(hint, fontSize = 11.5.sp, color = c.textDim.copy(alpha = 0.75f), modifier = Modifier.padding(top = 4.dp))
             }
         }
     }
@@ -254,7 +264,7 @@ fun SubStats(items: List<Pair<String, String>>) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(value, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = c.text)
-                    Text(label, fontSize = 10.sp, color = c.textDim)
+                    Text(label, fontSize = 11.5.sp, color = c.textDim)
                 }
             }
         }
@@ -268,6 +278,7 @@ fun SubKV(label: String, value: String, onClick: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 44.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -343,7 +354,7 @@ fun SubSwitch(
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 13.sp, color = c.text, maxLines = 1)
             if (subtitle.isNotEmpty()) {
-                Text(subtitle, fontSize = 11.sp, color = c.textDim, maxLines = 2)
+                Text(subtitle, fontSize = 11.5.sp, color = c.textDim, maxLines = 2)
             }
         }
         Spacer(Modifier.width(10.dp))
@@ -394,7 +405,7 @@ fun SubMeter(
             )
         }
         if (hint.isNotEmpty()) {
-            Text(hint, fontSize = 11.sp, color = c.textDim, modifier = Modifier.padding(top = 4.dp))
+            Text(hint, fontSize = 11.5.sp, color = c.textDim, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

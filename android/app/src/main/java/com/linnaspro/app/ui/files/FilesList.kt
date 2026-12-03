@@ -82,6 +82,8 @@ class FilesListState {
     var libDisks: Map<String, DiskInfo> by mutableStateOf(emptyMap())
     /** 当前所在存储库是否只读(根视图为 false)。 */
     var readOnly: Boolean by mutableStateOf(false)
+    /** D1:大屏双栏时右栏详情选中的文件 vpath,左栏据此高亮;小屏恒为 null。 */
+    var detailVpath: String? by mutableStateOf(null)
 }
 
 /** 行的稳定 key(用于 Compose 列表复用)。 */
@@ -206,7 +208,7 @@ private fun ExtraRow(
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(title, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 Text(
-                    meta, color = colors.textDim, fontSize = 10.5.sp,
+                    meta, color = colors.textDim, fontSize = 11.5.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp),
                 )
             }
@@ -327,6 +329,8 @@ private fun FileListRowItem(
     val checked = state.selecting && row is ListRow.FileRow && key in state.selected
     val showCheck = state.selecting && row is ListRow.FileRow
     val hidden = row is ListRow.FileRow && key in state.hidden
+    // D1 双栏:右栏正在展示的文件在左栏高亮(多选态下让位给勾选底色)
+    val detailSelected = !state.selecting && state.detailVpath != null && state.detailVpath == key
     val thumb = rowThumb(row, state.basePath)
     val (iconRes, primaryTint) = rowIcon(row)
 
@@ -335,7 +339,20 @@ private fun FileListRowItem(
             .fillMaxWidth()
             .padding(horizontal = 0.dp, vertical = 3.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (checked) colors.primary.copy(alpha = 0.14f) else colors.surface)
+            .background(
+                when {
+                    checked -> colors.primary.copy(alpha = 0.14f)
+                    detailSelected -> colors.primary.copy(alpha = 0.08f)
+                    else -> colors.surface
+                },
+            )
+            .then(
+                if (detailSelected) {
+                    Modifier.border(1.dp, colors.primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                },
+            )
             .combinedClickable(
                 onClick = {
                     if (state.selecting) Haptics.selection(view)
@@ -357,7 +374,11 @@ private fun FileListRowItem(
             contentAlignment = Alignment.Center,
         ) {
             if (thumb != null) {
-                ThumbImage(url = thumbUrlOf(thumb), modifier = Modifier.fillMaxSize())
+                ThumbImage(
+                    url = thumbUrlOf(thumb),
+                    contentDescription = rowDisplayName(row),
+                    modifier = Modifier.fillMaxSize(),
+                )
             } else {
                 Icon(
                     painter = painterResource(iconRes),
@@ -586,7 +607,7 @@ private fun LibCard(
                     lib.path
                 },
                 color = colors.textDim,
-                fontSize = 10.5.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 1.dp),
@@ -656,6 +677,7 @@ private fun FileGridCard(
     val checked = state.selecting && row is ListRow.FileRow && key in state.selected
     val showCheck = state.selecting && row is ListRow.FileRow
     val hidden = row is ListRow.FileRow && key in state.hidden
+    val detailSelected = !state.selecting && state.detailVpath != null && state.detailVpath == key
     val thumb = rowThumb(row, state.basePath)
 
     Column(
@@ -664,8 +686,18 @@ private fun FileGridCard(
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(RoundedCornerShape(14.dp))
-            .background(if (checked) colors.primary.copy(alpha = 0.14f) else colors.surface)
-            .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+            .background(
+                when {
+                    checked -> colors.primary.copy(alpha = 0.14f)
+                    detailSelected -> colors.primary.copy(alpha = 0.10f)
+                    else -> colors.surface
+                },
+            )
+            .border(
+                1.dp,
+                if (detailSelected) colors.primary.copy(alpha = 0.5f) else colors.outline,
+                RoundedCornerShape(12.dp),
+            )
             .combinedClickable(
                 onClick = {
                     if (state.selecting) Haptics.selection(view)
@@ -684,7 +716,11 @@ private fun FileGridCard(
             contentAlignment = Alignment.Center,
         ) {
             if (thumb != null) {
-                ThumbImage(url = thumbUrlOf(thumb), modifier = Modifier.fillMaxSize())
+                ThumbImage(
+                    url = thumbUrlOf(thumb),
+                    contentDescription = rowDisplayName(row),
+                    modifier = Modifier.fillMaxSize(),
+                )
             } else {
                 val (iconRes, primaryTint) = rowIcon(row)
                 Icon(
@@ -750,9 +786,15 @@ private fun BadgeIcon(iconRes: Int, modifier: Modifier = Modifier) {
     }
 }
 
+/** 行标题(文件名 / 库名),文字与无障碍描述共用同一口径。 */
+private fun rowDisplayName(row: ListRow): String = when (row) {
+    is ListRow.Lib -> row.lib.name
+    is ListRow.FileRow -> row.e.name
+}
+
 /** Coil 缩略图(AndroidView 包 ImageView,避免新增 coil-compose 依赖)。 */
 @Composable
-private fun ThumbImage(url: String, modifier: Modifier = Modifier) {
+private fun ThumbImage(url: String, contentDescription: String? = null, modifier: Modifier = Modifier) {
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
@@ -761,6 +803,8 @@ private fun ThumbImage(url: String, modifier: Modifier = Modifier) {
             }
         },
         update = { view ->
+            // 缩略图本身没有可见文字:给屏幕阅读器一个名字(文件/库名)。
+            view.contentDescription = contentDescription
             view.load(url) {
                 crossfade(true)
                 placeholder(R.drawable.ic_image)

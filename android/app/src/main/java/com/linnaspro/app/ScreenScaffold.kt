@@ -103,7 +103,7 @@ object ScreenUi {
                 setImageResource(iconRes)
                 tintGlyph(this, ctx, tintAttr)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = ""
+                contentDescription = null
             },
             FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER),
         )
@@ -265,7 +265,7 @@ object ScreenUi {
                 imageTintList = ThemeColors.csl(ctx, R.attr.lTextDim)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setPadding(dim(ctx, R.dimen.space_2), dim(ctx, R.dimen.space_2), dim(ctx, R.dimen.space_2), dim(ctx, R.dimen.space_2))
-                contentDescription = "更多操作"
+                contentDescription = ctx.getString(R.string.action_more)
                 setOnClickListener { more(this) }
             }
             card.addView(
@@ -281,7 +281,7 @@ object ScreenUi {
                     setImageResource(R.drawable.ic_sheet_check)
                     imageTintList = ThemeColors.csl(ctx, R.attr.lPrimary)
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                    contentDescription = "已选择"
+                    contentDescription = context.getString(R.string.action_selected)
                 },
                 LinearLayout.LayoutParams(dim(ctx, R.dimen.icon_md), dim(ctx, R.dimen.icon_md)).apply {
                     marginStart = dim(ctx, R.dimen.space_2)
@@ -293,7 +293,7 @@ object ScreenUi {
                     setImageResource(R.drawable.ic_chevron)
                     imageTintList = ThemeColors.csl(ctx, R.attr.lTextDim)
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                    contentDescription = ""
+                    contentDescription = null
                 },
                 LinearLayout.LayoutParams(dim(ctx, R.dimen.icon_md), dim(ctx, R.dimen.icon_md)).apply {
                     marginStart = dim(ctx, R.dimen.space_2)
@@ -446,7 +446,7 @@ object ScreenUi {
         box.addView(
             ImageView(ctx).apply {
                 setImageResource(R.drawable.bg_empty)
-                contentDescription = "暂无数据"
+                contentDescription = null
             },
             LinearLayout.LayoutParams(
                 dim(ctx, R.dimen.screen_empty_illustration),
@@ -894,7 +894,7 @@ class Sheet(private val ctx: Context, title: String, subtitle: String? = null) {
                     setImageResource(R.drawable.ic_sheet_check)
                     imageTintList = ThemeColors.csl(ctx, R.attr.lPrimary)
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                    contentDescription = "已选择"
+                    contentDescription = context.getString(R.string.action_selected)
                 },
                 LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(8) },
             )
@@ -904,7 +904,7 @@ class Sheet(private val ctx: Context, title: String, subtitle: String? = null) {
                     setImageResource(R.drawable.ic_chevron)
                     imageTintList = ThemeColors.csl(ctx, R.attr.lTextDim)
                     scaleType = ImageView.ScaleType.FIT_CENTER
-                    contentDescription = ""
+                    contentDescription = null
                 },
                 LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(4) },
             )
@@ -1111,7 +1111,7 @@ class Sheet(private val ctx: Context, title: String, subtitle: String? = null) {
                 setImageResource(iconRes)
                 ScreenUi.tintGlyph(this, ctx, tintAttr)
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = ""
+                contentDescription = null
             },
             FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER),
         )

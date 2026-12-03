@@ -81,8 +81,9 @@ fun FileDetailScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
+                // 返回按钮点击区补到 40dp
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onBack() },
                 contentAlignment = Alignment.Center,
@@ -146,7 +147,7 @@ fun FileDetailScreen(
                         Text(
                             text = line,
                             color = colors.textDim,
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
                             lineHeight = 16.sp,
                         )
                     }
@@ -203,7 +204,7 @@ fun FileDetailScreen(
                                 Text(
                                     text = stringResource(label),
                                     color = if (danger) colors.danger else colors.textDim,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 11.5.sp,
                                     maxLines = 1,
                                 )
                             }
@@ -218,7 +219,7 @@ fun FileDetailScreen(
         Text(
             text = stringResource(R.string.detail_info),
             color = colors.textDim,
-            fontSize = 11.sp,
+            fontSize = 11.5.sp,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
         )
         Column(
@@ -237,7 +238,7 @@ fun FileDetailScreen(
             Text(
                 text = stringResource(R.string.detail_readonly_note),
                 color = colors.textDim,
-                fontSize = 11.sp,
+                fontSize = 11.5.sp,
                 lineHeight = 17.sp,
                 modifier = Modifier
                     .fillMaxWidth()

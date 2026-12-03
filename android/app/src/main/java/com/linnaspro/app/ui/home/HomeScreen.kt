@@ -122,7 +122,8 @@ private fun StatCell(value: String, label: String, modifier: Modifier = Modifier
         )
         Text(
             label, color = lin.onPrimary.copy(alpha = .74f), fontSize = 10.sp,
-            modifier = Modifier.padding(top = 3.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 3.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -200,10 +201,11 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
                         Text("v" + state.serverVersion, color = lin.onPrimary.copy(alpha = .7f), fontSize = 10.sp)
                     }
                 }
-                IconButton(onClick = onSearch, modifier = Modifier.size(26.dp)) {
+                IconButton(onClick = onSearch, modifier = Modifier.size(40.dp)) {
                     Icon(
-                        painterResource(R.drawable.ic_search), null,
-                        tint = lin.onPrimary.copy(alpha = .85f), modifier = Modifier.size(15.dp),
+                        painterResource(R.drawable.ic_search),
+                        contentDescription = stringResource(R.string.action_search),
+                        tint = lin.onPrimary.copy(alpha = .85f), modifier = Modifier.size(17.dp),
                     )
                 }
                 if (state.roleAdmin) {
@@ -215,10 +217,11 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 } else {
-                    IconButton(onClick = onRefresh, modifier = Modifier.size(26.dp)) {
+                    IconButton(onClick = onRefresh, modifier = Modifier.size(40.dp)) {
                         Icon(
-                            painterResource(R.drawable.ic_refresh), null,
-                            tint = lin.onPrimary.copy(alpha = .85f), modifier = Modifier.size(15.dp),
+                            painterResource(R.drawable.ic_refresh),
+                            contentDescription = stringResource(R.string.action_refresh),
+                            tint = lin.onPrimary.copy(alpha = .85f), modifier = Modifier.size(17.dp),
                         )
                     }
                 }
@@ -349,7 +352,8 @@ private fun QuickGrid(onQuick: (HomeQuick) -> Unit) {
                 }
                 Text(
                     stringResource(item.third), color = lin.text.copy(alpha = .88f), fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 6.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center, lineHeight = 13.sp,
                 )
             }
         }
@@ -429,14 +433,14 @@ private fun TaskRow(t: HomeTaskRow) {
                 )
                 Text(
                     stringResource(R.string.home_task_percent, t.percent),
-                    color = lin.textDim, fontSize = 11.sp,
+                    color = lin.textDim, fontSize = 11.5.sp,
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
             Box(Modifier.padding(top = 4.dp)) { ThinBar(t.percent / 100f, lin.primary) }
             if (t.meta.isNotBlank()) {
                 Text(
-                    t.meta, color = lin.textDim, fontSize = 10.5.sp,
+                    t.meta, color = lin.textDim, fontSize = 11.5.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 3.dp),
                 )
@@ -480,7 +484,7 @@ private fun BackupRows(state: HomeUiState) {
                 )
                 if (b.count > 0) {
                     Text(
-                        stringResource(R.string.home_backup_sub, b.count), color = lin.textDim, fontSize = 10.5.sp,
+                        stringResource(R.string.home_backup_sub, b.count), color = lin.textDim, fontSize = 11.5.sp,
                         modifier = Modifier.padding(top = 1.dp),
                     )
                 }
@@ -499,7 +503,7 @@ private fun BackupRows(state: HomeUiState) {
     if (state.backupOthers > 0) {
         Text(
             stringResource(R.string.home_backup_others, state.backupOthers),
-            color = lin.textDim, fontSize = 11.sp,
+            color = lin.textDim, fontSize = 11.5.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
         )
     }
@@ -559,7 +563,7 @@ private fun RecentRows(state: HomeUiState) {
                 )
                 if (r.sub.isNotBlank()) {
                     Text(
-                        r.sub, color = lin.textDim, fontSize = 10.5.sp,
+                        r.sub, color = lin.textDim, fontSize = 11.5.sp,
                         modifier = Modifier.padding(top = 1.dp),
                     )
                 }
@@ -602,7 +606,7 @@ private fun WatchRows(state: HomeUiState, onWatch: (HomeWatchRow) -> Unit) {
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    stringResource(R.string.home_watch_resume, w.progressPercent), color = lin.textDim, fontSize = 10.5.sp,
+                    stringResource(R.string.home_watch_resume, w.progressPercent), color = lin.textDim, fontSize = 11.5.sp,
                     modifier = Modifier.padding(top = 1.dp),
                 )
                 Box(Modifier.padding(top = 5.dp)) { ThinBar(w.progressPercent / 100f, lin.primary, height = 3) }

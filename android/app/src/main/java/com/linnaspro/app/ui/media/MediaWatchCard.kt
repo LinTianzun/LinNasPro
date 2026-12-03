@@ -100,7 +100,7 @@ fun MediaWatchCard(
                         modifier = Modifier.padding(top = 6.dp),
                     )
                     Text(
-                        row.meta, color = lin.textDim, fontSize = 10.sp, maxLines = 1,
+                        row.meta, color = lin.textDim, fontSize = 11.5.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

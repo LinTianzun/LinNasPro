@@ -130,7 +130,7 @@ fun FilesHeaderBar(
                     Text(
                         text = stringResource(R.string.files_root_sub, state.libCount, state.writableCount),
                         color = colors.textDim,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -194,14 +194,20 @@ fun FilesHeaderBar(
                 painter = painterResource(if (state.gridMode) R.drawable.ic_list else R.drawable.ic_grid),
                 contentDescription = stringResource(R.string.files_toggle_view),
                 tint = colors.textDim,
+                // 点击区 40dp(原 32dp 过小),内边距同步放大保持图标视觉尺寸
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .clickable { onViewToggle() }
-                    .padding(9.dp),
+                    .padding(12.dp),
             )
-            IconButton(onClick = onMore, modifier = Modifier.size(32.dp)) {
-                Icon(painterResource(R.drawable.ic_more), null, tint = colors.textDim, modifier = Modifier.size(18.dp))
+            IconButton(onClick = onMore, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    painterResource(R.drawable.ic_more),
+                    contentDescription = stringResource(R.string.action_more),
+                    tint = colors.textDim,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
 

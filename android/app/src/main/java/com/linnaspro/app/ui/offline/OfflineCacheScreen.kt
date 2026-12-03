@@ -292,7 +292,7 @@ fun OfflineCacheScreen(
                     )
                     Text(
                         text = stringResource(R.string.offline_limit_dialog_hint),
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         color = c.textDim,
                         modifier = Modifier.padding(top = 8.dp),
                     )

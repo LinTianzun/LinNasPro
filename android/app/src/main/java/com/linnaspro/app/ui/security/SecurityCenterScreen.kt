@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -129,11 +130,16 @@ private fun HeaderRow(onBack: () -> Unit, subtitle: String) {
             Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_back), null, tint = lin.textDim, modifier = Modifier.size(20.dp))
+            Icon(
+                painterResource(R.drawable.ic_back),
+                contentDescription = stringResource(R.string.action_back),
+                tint = lin.textDim,
+                modifier = Modifier.size(20.dp),
+            )
         }
         Column(Modifier.weight(1f)) {
             Text(stringResTitle(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = lin.text)
-            Text(subtitle, fontSize = 10.5.sp, color = lin.textDim)
+            Text(subtitle, fontSize = 11.5.sp, color = lin.textDim)
         }
     }
 }
@@ -144,7 +150,7 @@ private fun StatCell(value: String, hintRes: Int, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = lin.text)
         Spacer(Modifier.height(2.dp))
-        Text(stringResOf(hintRes), fontSize = 10.sp, color = lin.textDim)
+        Text(stringResOf(hintRes), fontSize = 11.5.sp, color = lin.textDim)
     }
 }
 

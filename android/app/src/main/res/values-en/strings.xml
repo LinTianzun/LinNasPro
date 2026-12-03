@@ -142,7 +142,7 @@
     <string name="files_folder">Folder</string>
     <string name="files_lib_free">Free %1$s / %2$s</string>
     <string name="files_lib_offline">Offline</string>
-    <string name="files_read_only_banner">This library is read-only; upload, create and delete are unavailable</string>
+    <string name="files_read_only_banner">This library is read-only; uploading, creating and deleting are unavailable</string>
     <string name="files_read_only">Read-only</string>
     <string name="files_lib_meta">%1$s / %2$s · %3$s free</string>
     <string name="files_lib_writable">Read-write</string>
@@ -163,7 +163,7 @@
     <string name="trash_expiring">Expiring soon</string>
     <string name="trash_restore_all">Restore all</string>
     <string name="trash_note">Trashed items still take up space; restoring puts them back where they came from.</string>
-    <string name="trash_unknown_date">unknown</string>
+    <string name="trash_unknown_date">Unknown</string>
     <string name="trash_unknown_origin">Unknown location</string>
     <string name="trash_restored_to">Restored: %1$s</string>
     <string name="trash_restore_failed">Restore failed: %1$s</string>
@@ -186,6 +186,7 @@
     <string name="player_episodes_count">Episodes (%1$d)</string>
     <string name="image_no_images">No image to display</string>
     <string name="image_default_name">Image</string>
+    <string name="a11y_image_n">Image %1$d</string>
     <string name="image_save_network_only">Only network images can be saved</string>
     <string name="image_nothing_to_share">No image to share</string>
     <string name="image_share_title">Share image</string>
@@ -254,16 +255,16 @@
     <string name="vault_root">Vault root</string>
     <string name="vault_root_hint">Vault root · encrypted on the server</string>
     <string name="vault_location">Location: %1$s</string>
-    <string name="vault_up_one">.. Back to parent</string>
-    <string name="vault_up_level">.. Parent folder</string>
-    <string name="vault_batch_hint">Long-press to select files, then tap Batch actions, or use Export to... in the file menu</string>
-    <string name="vault_export_to_library">Export to library...</string>
+    <string name="vault_up_one">↑ Back to parent</string>
+    <string name="vault_up_level">↑ Parent folder</string>
+    <string name="vault_batch_hint">Long-press to select files, then tap Batch actions, or use Export to… in the file menu</string>
+    <string name="vault_export_to_library">Export to library…</string>
     <string name="vault_export_to_library_hint">Decrypt and move out to the media library</string>
     <string name="vault_zip_download">Download as zip</string>
     <string name="vault_zip_download_hint">Pack into a zip and save it to this phone</string>
-    <string name="vault_move_to">Move to...</string>
+    <string name="vault_move_to">Move to…</string>
     <string name="vault_move_to_hint">Move to another folder inside the vault</string>
-    <string name="vault_copy_to">Copy to...</string>
+    <string name="vault_copy_to">Copy to…</string>
     <string name="vault_download_local">Download to this device</string>
     <string name="vault_download_local_hint">Save each file into the app\'s Download folder</string>
     <string name="vault_delete_batch_hint">Delete the selected items from the vault</string>
@@ -320,7 +321,7 @@
     <string name="vault_zip_no_dir">Pack failed: cannot write to the download folder</string>
     <string name="vault_zip_failed">Pack failed: %1$s</string>
     <string name="vault_zip_filename">vault-%1$d.zip</string>
-    <string name="vault_exporting_count">Exporting %1$d items...</string>
+    <string name="vault_exporting_count">Exporting %1$d items…</string>
     <string name="vault_export_failed">Export failed: %1$s</string>
     <string name="vault_download_progress">Downloading %1$d/%2$d · %3$s</string>
     <string name="vault_download_failed">Download failed</string>
@@ -632,7 +633,7 @@
     <string name="vc_version_line">v%1$s (build %2$d)</string>
     <string name="vc_checking">Checking for updates…</string>
     <string name="vc_new_version">New version available</string>
-    <string name="vc_release_notes">What is new: %1$s</string>
+    <string name="vc_release_notes">What\'s new: %1$s</string>
     <string name="vc_download_install">Download and install</string>
     <string name="vc_no_download_url">No download link is available for this version</string>
     <string name="vc_parse_failed">Could not parse the server version</string>
@@ -688,7 +689,7 @@
     <string name="login_switch_server">Switch</string>
     <string name="login_fingerprint">Sign in with fingerprint</string>
     <string name="login_fingerprint_hint">Sign in with your password once before using the fingerprint</string>
-    <string name="login_or_password">or sign in with your password</string>
+    <string name="login_or_password">Or sign in with your password</string>
     <string name="login_username">Username</string>
     <string name="login_auto_login">Sign in automatically next time (skip fingerprint)</string>
     <string name="login_skip">Skip sign-in and use the access passphrase only</string>
@@ -859,7 +860,7 @@
     <string name="ui_remaining"> · Remaining </string>
     <string name="ui_couldn_t_create_qr_code">(Couldn\'t create QR code; use \"Copy link\" instead)</string>
     <string name="ui_no_stack_trace">(no stack trace)</string>
-    <string name="ui_go_up_one_level">.. Go up one level</string>
+    <string name="ui_go_up_one_level">↑ Go up one level</string>
     <string name="ui_2_0x_playback_speed">2.0x playback speed</string>
     <string name="ui_linnaspro_share">LinNasPro Share</string>
     <string name="ui_mac_address">MAC address</string>
@@ -924,7 +925,7 @@
     <string name="ui_add_to_background_upload_queue">Add to background upload queue (last used folder)</string>
     <string name="ui_couldn_t_add">Couldn\'t add</string>
     <string name="ui_original_message">Original message</string>
-    <string name="ui_send_to_the_space_of">Send to the space of the same account</string>
+    <string name="ui_send_to_the_space_of">Send to a conversation space of the same account</string>
     <string name="ui_discover_servers">Discover servers</string>
     <string name="ui_send">Send</string>
     <string name="ui_send_to_space">Send to space</string>
@@ -951,7 +952,7 @@
     <string name="ui_revoke">Revoke</string>
     <string name="ui_revoke_session">Revoke session</string>
     <string name="ui_name_e_g_living_room">Name (e.g. Living room PC)</string>
-    <string name="ui_the_name_can_t_contain">The name can\'t contain \\ / or be . ..</string>
+    <string name="ui_the_name_can_t_contain">The name can\'t contain \\ or /, and can\'t be . or ..</string>
     <string name="ui_background_new_message_notification">Background new-message notification</string>
     <string name="ui_no">No</string>
     <string name="ui_empty_response">Empty response</string>
@@ -960,7 +961,7 @@
     <string name="ui_recycle_bin_retention">Recycle bin retention</string>
     <string name="ui_type_below_or_tap_the">Type below, or tap the button on the left to pick files; open the space on a computer signed in to the same account to see them.</string>
     <string name="ui_create_a_new_folder_here">Create a new folder here</string>
-    <string name="ui_in_files_pick_videos_images">In Files, pick videos/images/music, long-press or tap More → Add to collection, then watch them in a row here.</string>
+    <string name="ui_in_files_pick_videos_images">In Files, pick videos/images/music, long-press or tap More → Add to collection, then play them back to back here.</string>
     <string name="ui_the_address_can_t_be">The address can\'t be empty</string>
     <string name="ui_the_address_must_start_with">The address must start with http:// or https://</string>
     <string name="ui_pine_green">Pine green</string>
@@ -1336,7 +1337,7 @@
     <string name="me_item_backup_prefs">Photo backup settings</string>
     <string name="me_item_download_dir">Download folder</string>
     <string name="me_item_offline">Offline cache</string>
-    <string name="me_item_version_check">Check updates</string>
+    <string name="me_item_version_check">Check for updates</string>
     <string name="me_item_about">About LinNasPro</string>
     <string name="me_item_help">Help &amp; feedback</string>
     <string name="me_item_alerts">Alerts</string>
@@ -1359,7 +1360,7 @@
     <string name="me_group_expand">Expand</string>
     <string name="me_group_collapse">Collapse</string>
     <string name="me_disabled_title">Not available</string>
-    <string name="me_disabled_body">This capability is not connected in this version yet; it will come in a later release.</string>
+    <string name="me_disabled_body">This feature is not available in this version yet; it is coming in a later release.</string>
     <string name="me_pw_title">Change password</string>
     <string name="me_pw_old">Current password</string>
     <string name="me_pw_new">New password (at least 4 characters)</string>
@@ -1417,8 +1418,8 @@
     <string name="backup_admin_hint">Server backup is visible to admins only (other accounts never call backup APIs)</string>
     <string name="backup_enabled_to">Auto backup enabled → %1$s</string>
     <string name="backup_disabled">Auto backup disabled</string>
-    <string name="backup_dev_on">enabled</string>
-    <string name="backup_dev_off">disabled</string>
+    <string name="backup_dev_on">Enabled</string>
+    <string name="backup_dev_off">Disabled</string>
     <string name="backup_no_records">No backup records yet</string>
     <string name="backup_server_started">Server backup started</string>
     <string name="backup_server_fail">Start failed: %1$s</string>
@@ -1451,7 +1452,7 @@
     <string name="files_quick_collections_meta">Group photos, videos and music by theme</string>
     <string name="me_item_trash">Trash</string>
     <string name="me_item_appearance">Appearance</string>
-    <string name="transfer_cmd_paused">Backup upload paused from web · Tap to review</string>
+    <string name="transfer_cmd_paused">Backup upload paused from web · tap to review</string>
     <string name="detail_title">File details</string>
     <string name="detail_play">Play</string>
     <string name="detail_open">Preview</string>
@@ -1467,7 +1468,7 @@
     <string name="detail_location">Location</string>
     <string name="detail_vpath">Virtual path</string>
     <string name="detail_modified">modified</string>
-    <string name="detail_file">file</string>
+    <string name="detail_file">File</string>
     <string name="detail_folder">Folder</string>
     <string name="detail_unknown_kind">Unknown type</string>
     <string name="detail_no_preview">Preview is not available for this type</string>
@@ -1496,7 +1497,7 @@
     <string name="search_clear_history">Clear</string>
     <string name="search_history_empty">No searches yet — type a keyword to start</string>
     <string name="search_tips_title">What is searched</string>
-    <string name="search_tip_1">· Matches file and folder names, partial keywords work</string>
+    <string name="search_tip_1">· Matches file and folder names; partial keywords work</string>
     <string name="search_tip_2">· Tap a file to open details and play / download / share</string>
     <string name="search_tip_3">· Only indexed files are searched; results grow while indexing</string>
     <string name="search_empty">Nothing matches “%1$s”</string>
@@ -1553,8 +1554,8 @@
     <string name="offline_empty_hint">Long-press a file on the Files page and pick "Offline cache"</string>
     <string name="offline_clear_all">Clear all cache</string>
     <string name="offline_delete_title">Delete cache</string>
-    <string name="offline_delete_hint">" %1$s" will need to be downloaded again</string>
-    <string name="offline_note">The offline cache stays on this device. The download location is where copies are saved to public folders.</string>
+    <string name="offline_delete_hint">"%1$s" will need to be downloaded again</string>
+    <string name="offline_note">The offline cache stays on this device. The download location decides where copies go when saving into public folders.</string>
     <string name="offline_status_done">Done</string>
     <string name="offline_status_downloading">Downloading</string>
     <string name="offline_status_paused">Paused</string>
@@ -1595,7 +1596,7 @@
     <string name="lib_settings_title">%1$s · Library settings</string>
     <string name="lib_path_row">Physical path</string>
     <string name="lib_prefix_row">Virtual prefix</string>
-    <string name="lib_readonly_hint">Block upload, rename and delete when on</string>
+    <string name="lib_readonly_hint">When on, uploading, renaming and deleting are blocked</string>
     <string name="lib_mediahide_row">Hidden from media</string>
     <string name="lib_mediahide_count">%1$d rules</string>
     <string name="lib_health_section">Health &amp; checks</string>
@@ -1681,7 +1682,7 @@
     <string name="storage_cleanup_scanning">Scanning…</string>
     <string name="storage_cleanup_large">Largest files</string>
     <string name="storage_cleanup_large_sub">%1$s · %2$s</string>
-    <string name="storage_cleanup_large_none">No files larger than 100MB</string>
+    <string name="storage_cleanup_large_none">No files larger than 100 MB</string>
     <string name="storage_cleanup_trash">Trash</string>
     <string name="storage_cleanup_trash_sub">Deleted files can be restored from Trash</string>
     <string name="prefs_section_security">Security &amp; sign-in</string>
@@ -1691,4 +1692,8 @@
     <string name="sessions_count_hint">%1$d sessions · tap to revoke</string>
     <string name="sessions_revoke_confirm">Revoke the session of %1$s on %2$s?</string>
     <string name="sessions_revoke_note">Note: this is the current device\'s session; you will need to sign in again.</string>
+    <!-- D1: tablet dual-pane file detail pane / media timeline grouped by month -->
+    <string name="detail_empty_hint">Select a file to see details</string>
+    <string name="media_month">%1$d/%2$d</string>
+    <string name="media_month_unknown">Unknown time</string>
 </resources>

@@ -4,7 +4,6 @@ import android.widget.ImageView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,9 +30,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.load
+import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
 
 /** 缩略图尺寸 / 圆角 / 间距,查看器规格集中放这里,便于和 DESIGN 对齐。 */
@@ -113,6 +115,7 @@ fun ImageFilmstrip(
                 itemsIndexed(data) { index, item ->
                     FilmstripThumb(
                         item = item,
+                        index = index,
                         isSelected = index == selected,
                         primary = c.primary,
                         surface = c.surfaceHigh,
@@ -144,11 +147,14 @@ private fun StripInnerShadow(top: Boolean) {
 @Composable
 private fun FilmstripThumb(
     item: Any,
+    index: Int,
     isSelected: Boolean,
     primary: Color,
     surface: Color,
     onPick: () -> Unit,
 ) {
+    // 缩略图没有可见文字,补「第 N 张图片」无障碍描述 + 选中态语义。
+    val desc = stringResource(R.string.a11y_image_n, index + 1)
     val scale by animateFloatAsState(
         targetValue = if (isSelected) 1.06f else 1f,
         label = "filmstripScale",
@@ -174,15 +180,19 @@ private fun FilmstripThumb(
                     Modifier.border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(ThumbRadius))
                 },
             )
-            .clickable { onPick() },
+            .selectable(selected = isSelected, onClick = onPick),
     ) {
         AndroidView(
             modifier = Modifier.fillMaxWidth().height(52.dp).align(Alignment.Center),
             factory = { ctx ->
-                ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+                ImageView(ctx).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    contentDescription = desc
+                }
             },
             update = { view ->
                 view.clipToOutline = true
+                view.contentDescription = desc
                 view.load(item) { crossfade(true) }
             },
         )

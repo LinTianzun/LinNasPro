@@ -101,7 +101,7 @@ fun SharesScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         ctx.getString(R.string.ui_tap_new_at_the_top),
-                        fontSize = 10.5.sp, color = lin.textDim.copy(alpha = 0.7f),
+                        fontSize = 11.5.sp, color = lin.textDim.copy(alpha = 0.7f),
                     )
                 }
             }

@@ -203,7 +203,7 @@ class StorageActivity : ScreenScaffold() {
                             String.format(java.util.Locale.US, "%.0f%%", usedPct),
                             fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.text,
                         )
-                        Text(stringResource(R.string.storage_analysis_used), fontSize = 9.5.sp, color = colors.textDim)
+                        Text(stringResource(R.string.storage_analysis_used), fontSize = 11.5.sp, color = colors.textDim)
                     }
                 }
                 Spacer(Modifier.width(14.dp))
@@ -216,7 +216,7 @@ class StorageActivity : ScreenScaffold() {
             Spacer(Modifier.height(10.dp))
             Text(
                 stringResource(R.string.storage_analysis_total, formatGB(totalGB.toDouble())),
-                fontSize = 10.5.sp, color = colors.textDim,
+                fontSize = 11.5.sp, color = colors.textDim,
             )
         }
     }
@@ -236,7 +236,7 @@ class StorageActivity : ScreenScaffold() {
                     )
                     Text(
                         stringResource(R.string.storage_trend_sub),
-                        fontSize = 10.5.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp),
+                        fontSize = 11.5.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp),
                     )
                 }
                 Text(
@@ -280,7 +280,7 @@ class StorageActivity : ScreenScaffold() {
             }
             Text(
                 stringResource(R.string.storage_trend_axis),
-                fontSize = 10.sp, color = colors.textDim, modifier = Modifier.padding(top = 8.dp),
+                fontSize = 11.5.sp, color = colors.textDim, modifier = Modifier.padding(top = 8.dp),
             )
         }
     }
@@ -328,7 +328,7 @@ class StorageActivity : ScreenScaffold() {
                             Text(name, fontSize = 12.5.sp, color = colors.text, modifier = Modifier.weight(1f))
                             Text(
                                 stringResource(R.string.storage_kind_value, FileFormat.size(bytes), pct),
-                                fontSize = 11.sp, color = colors.textDim,
+                                fontSize = 11.5.sp, color = colors.textDim,
                             )
                         }
                         Spacer(Modifier.height(5.dp))
@@ -420,10 +420,10 @@ class StorageActivity : ScreenScaffold() {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 12.5.sp, color = colors.text)
-                Text(sub, fontSize = 10.5.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp))
+                Text(sub, fontSize = 11.5.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp))
             }
             if (badge != null) {
-                Text(badge, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                Text(badge, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
             } else {
                 Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = colors.textDim, modifier = Modifier.size(14.dp))
             }
@@ -436,8 +436,8 @@ class StorageActivity : ScreenScaffold() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(7.dp).clip(RoundedCornerShape(999.dp)).background(tint))
             Spacer(Modifier.width(7.dp))
-            Text(label, fontSize = 11.sp, color = colors.textDim, modifier = Modifier.weight(1f))
-            Text(value, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = colors.text)
+            Text(label, fontSize = 11.5.sp, color = colors.textDim, modifier = Modifier.weight(1f))
+            Text(value, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = colors.text)
         }
     }
 
@@ -452,7 +452,7 @@ class StorageActivity : ScreenScaffold() {
         Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
             if (sub.isNotBlank()) {
-                Text(sub, fontSize = 11.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp))
+                Text(sub, fontSize = 11.5.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp))
             }
         }
     }

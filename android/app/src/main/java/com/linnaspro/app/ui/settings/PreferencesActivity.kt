@@ -194,7 +194,7 @@ private fun PrefsCard(content: @Composable () -> Unit) {
 private fun PrefsTitle(text: String) {
     val lin = LocalLinNasColors.current
     Text(
-        text, color = lin.textDim, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+        text, color = lin.textDim, fontSize = 11.5.sp, fontWeight = FontWeight.Medium,
         modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
     )
 }
@@ -248,7 +248,7 @@ private fun PreferencesScreen(
                                     if (bioAvailable) R.string.settings_biometric_sub
                                     else R.string.prefs_biometric_unavailable,
                                 ),
-                                color = lin.textDim, fontSize = 10.5.sp,
+                                color = lin.textDim, fontSize = 11.5.sp,
                                 modifier = Modifier.padding(top = 1.dp),
                             )
                         }
@@ -270,7 +270,7 @@ private fun PreferencesScreen(
                             )
                             Text(
                                 stringResource(R.string.prefs_sessions_sub), color = lin.textDim,
-                                fontSize = 10.5.sp, modifier = Modifier.padding(top = 1.dp),
+                                fontSize = 11.5.sp, modifier = Modifier.padding(top = 1.dp),
                             )
                         }
                         Icon(
@@ -293,7 +293,7 @@ private fun PreferencesScreen(
                             )
                             Text(
                                 downloadName.ifBlank { stringResource(R.string.download_dir_default) },
-                                color = lin.textDim, fontSize = 10.5.sp,
+                                color = lin.textDim, fontSize = 11.5.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = 1.dp),
                             )
@@ -315,7 +315,7 @@ private fun PreferencesScreen(
                             )
                             Text(
                                 stringResource(R.string.me_item_backup_prefs), color = lin.textDim,
-                                fontSize = 10.5.sp, modifier = Modifier.padding(top = 1.dp),
+                                fontSize = 11.5.sp, modifier = Modifier.padding(top = 1.dp),
                             )
                         }
                         Icon(
@@ -361,7 +361,7 @@ private fun PreferencesScreen(
                                 }
                                 Text(
                                     theme.label, color = if (selected) lin.text else lin.textDim,
-                                    fontSize = 10.5.sp, maxLines = 1,
+                                    fontSize = 11.5.sp, maxLines = 1,
                                     modifier = Modifier.padding(top = 4.dp),
                                 )
                             }

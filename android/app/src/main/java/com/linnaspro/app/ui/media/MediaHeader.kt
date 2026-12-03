@@ -102,7 +102,7 @@ fun MediaHeaderBar(
         Text(
             text = stringResource(R.string.media_page_sub),
             color = colors.textDim,
-            fontSize = 11.sp,
+            fontSize = 11.5.sp,
             modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
         )
         if (state.libs.size > 1) {
@@ -157,7 +157,8 @@ fun MediaHeaderBar(
             run {
                 IconButton(
                     onClick = { onViewMode(if (state.viewMode == "grid") "list" else "grid") },
-                    modifier = Modifier.size(30.dp),
+                    // 30dp 的点击区偏小,补到 40dp 无障碍下限
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         painter = painterResource(if (state.viewMode == "grid") R.drawable.ic_list else R.drawable.ic_grid),
@@ -187,7 +188,7 @@ fun MediaHeaderBar(
             Text(
                 text = state.path.ifEmpty { stringResource(R.string.media_root) },
                 color = colors.textDim,
-                fontSize = 11.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 8.dp),

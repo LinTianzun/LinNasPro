@@ -136,7 +136,7 @@ fun DirPickerDialog(
                     Text(
                         text = note,
                         color = lin.textDim,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
@@ -149,7 +149,7 @@ fun DirPickerDialog(
                             Text(
                                 text = libsLabel ?: stringResource(R.string.files_root),
                                 color = lin.textDim,
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 modifier = Modifier.padding(start = 2.dp, top = 12.dp, bottom = 6.dp),
                             )
                         }
@@ -202,7 +202,7 @@ fun DirPickerDialog(
                     Text(
                         text = physicalPath,
                         color = lin.textDim,
-                        fontSize = 10.5.sp,
+                        fontSize = 11.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(bottom = 6.dp),
@@ -256,14 +256,15 @@ private fun PickerHeader(title: String, subtitle: String, onDismiss: () -> Unit)
             Text(
                 text = subtitle,
                 color = lin.textDim,
-                fontSize = 10.5.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
         Box(
-            Modifier.size(32.dp).clip(RoundedCornerShape(999.dp)).clickable(onClick = onDismiss),
+            // 关闭按钮点击区补到 40dp(原 32dp)
+            Modifier.size(40.dp).clip(RoundedCornerShape(999.dp)).clickable(onClick = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -304,7 +305,7 @@ private fun LibraryRow(lib: Library, onClick: () -> Unit) {
             Text(
                 text = lib.path,
                 color = lin.textDim,
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
@@ -314,7 +315,7 @@ private fun LibraryRow(lib: Library, onClick: () -> Unit) {
             Text(
                 text = stringResource(R.string.backup_pick_read_only),
                 color = lin.textDim,
-                fontSize = 10.sp,
+                fontSize = 11.5.sp,
                 modifier = Modifier.padding(start = 8.dp),
             )
         } else {
@@ -399,7 +400,7 @@ private fun PickerNotes(primary: String, secondary: String?) {
             Text(
                 text = secondary,
                 color = lin.textDim.copy(alpha = 0.85f),
-                fontSize = 10.5.sp,
+                fontSize = 11.5.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }

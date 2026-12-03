@@ -140,7 +140,7 @@ fun ServerConnectScreen(
                     )
                     Text(
                         stringResource(R.string.connect_scan_sub),
-                        fontSize = 10.5.sp, color = c.textDim, modifier = Modifier.padding(top = 2.dp),
+                        fontSize = 11.5.sp, color = c.textDim, modifier = Modifier.padding(top = 2.dp),
                     )
                 }
                 if (state.scanning) {
@@ -158,7 +158,7 @@ fun ServerConnectScreen(
             if (state.servers.isEmpty() && !state.scanning) {
                 Text(
                     stringResource(R.string.connect_scan_hint),
-                    fontSize = 10.5.sp, color = c.textDim, modifier = Modifier.padding(top = 10.dp),
+                    fontSize = 11.5.sp, color = c.textDim, modifier = Modifier.padding(top = 10.dp),
                 )
             }
             state.servers.forEach { server ->
@@ -216,7 +216,7 @@ fun ServerConnectScreen(
             if (state.message.isNotBlank()) {
                 Text(
                     state.message,
-                    fontSize = 10.5.sp,
+                    fontSize = 11.5.sp,
                     color = if (state.error) c.danger else c.textDim,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -234,7 +234,7 @@ fun ServerConnectScreen(
         }
         Text(
             stringResource(R.string.connect_note),
-            fontSize = 10.sp, color = c.textDim, lineHeight = 15.sp,
+            fontSize = 11.5.sp, color = c.textDim, lineHeight = 15.sp,
             modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
         )
     }
@@ -262,7 +262,7 @@ private fun ServerRow(server: ConnectServer, onClick: () -> Unit) {
             Text(server.name.ifBlank { "LinNasPro" }, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = c.text)
             Text(
                 if (server.version.isBlank()) server.address else server.address + " · v" + server.version,
-                fontSize = 10.5.sp, color = c.textDim,
+                fontSize = 11.5.sp, color = c.textDim,
                 modifier = Modifier.padding(top = 1.dp),
             )
         }

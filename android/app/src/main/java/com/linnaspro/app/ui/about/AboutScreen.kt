@@ -66,7 +66,7 @@ fun AboutScreen(
             Spacer(Modifier.height(3.dp))
             Text(
                 stringResource(R.string.about_tagline),
-                fontSize = 11.sp, color = c.textDim,
+                fontSize = 11.5.sp, color = c.textDim,
             )
         }
         SubSection(stringResource(R.string.about_section_version))
@@ -89,7 +89,7 @@ fun AboutScreen(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.about_github), fontSize = 12.5.sp, color = c.text)
-                    Text("github.com/LinTianzun/LinNasPro", fontSize = 10.5.sp, color = c.textDim)
+                    Text("github.com/LinTianzun/LinNasPro", fontSize = 11.5.sp, color = c.textDim)
                 }
                 Text(
                     stringResource(R.string.about_open),
@@ -117,7 +117,7 @@ private fun SubRowLike(iconRes: Int, title: String, subtitle: String) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 12.5.sp, color = c.text)
-            Text(subtitle, fontSize = 10.5.sp, color = c.textDim)
+            Text(subtitle, fontSize = 11.5.sp, color = c.textDim)
         }
     }
 }

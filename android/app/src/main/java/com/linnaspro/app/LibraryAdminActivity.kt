@@ -144,7 +144,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                                     Text(getString(R.string.state_readonly), fontSize = 13.sp, color = LocalLinNasColors.current.text)
                                     Text(
                                         getString(R.string.lib_readonly_hint),
-                                        fontSize = 10.5.sp, color = LocalLinNasColors.current.textDim,
+                                        fontSize = 11.5.sp, color = LocalLinNasColors.current.textDim,
                                     )
                                 }
                                 Switch(
@@ -222,13 +222,13 @@ class LibraryAdminActivity : ScreenScaffold() {
                             )
                             if (!lib.enabled) {
                                 Spacer(Modifier.width(6.dp))
-                                Text(getString(R.string.state_disabled), fontSize = 10.sp, color = c.textDim)
+                                Text(getString(R.string.state_disabled), fontSize = 11.5.sp, color = c.textDim)
                             }
                         }
                         Spacer(Modifier.height(2.dp))
                         Text(
                             lib.path,
-                            fontSize = 10.5.sp, color = c.textDim, maxLines = 1,
+                            fontSize = 11.5.sp, color = c.textDim, maxLines = 1,
                         )
                     }
                     Text(
@@ -254,7 +254,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                     }
                     Spacer(Modifier.height(5.dp))
                 }
-                Text(capacityLabel(disk), fontSize = 10.sp, color = c.textDim)
+                Text(capacityLabel(disk), fontSize = 11.5.sp, color = c.textDim)
             }
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp),

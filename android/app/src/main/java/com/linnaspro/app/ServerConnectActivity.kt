@@ -79,7 +79,8 @@ class ServerConnectActivity : AppCompatActivity() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).clickable { onBack() },
+                // 返回按钮点击区补到 40dp
+                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).clickable { onBack() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -95,7 +96,7 @@ class ServerConnectActivity : AppCompatActivity() {
                 )
                 Text(
                     stringResource(R.string.connect_title_sub),
-                    fontSize = 10.5.sp, color = c.textDim, modifier = Modifier.padding(top = 1.dp),
+                    fontSize = 11.5.sp, color = c.textDim, modifier = Modifier.padding(top = 1.dp),
                 )
             }
         }

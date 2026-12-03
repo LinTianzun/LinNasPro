@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
@@ -38,7 +39,7 @@ import com.linnaspro.app.domain.Tab
  * 与旧 BottomNavigationView 的差别:
  * - 悬浮:左右 12dp、上下留白,圆角 22dp、1dp 描边 + 轻微阴影(Compose 侧不画阴影,靠描边分层);
  * - 选中态:胶囊底 + 主色,未选中为 textDim;
- * - 高度 62dp,图标 21dp / 文字 10sp,与设计稿 figma 值一致。
+ * - 高度下限 62dp(大字号可撑高),图标 21dp / 文字 10sp,与设计稿 figma 值一致。
  */
 @Composable
 fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
@@ -54,7 +55,8 @@ fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(
             Modifier.fillMaxWidth()
-                .height(62.dp)
+                // 最小高度而非固定高度:大字号下双行标签不再被裁掉。
+                .heightIn(min = 62.dp)
                 .clip(shape)
                 .background(lin.surface.copy(alpha = .94f))
                 .border(1.dp, lin.outline.copy(alpha = .7f), shape)
@@ -89,8 +91,10 @@ fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
                         stringResource(item.third),
                         color = tint,
                         fontSize = 10.sp,
+                        lineHeight = 11.sp,
                         fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
-                        maxLines = 1,
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 3.dp),
                     )
                 }

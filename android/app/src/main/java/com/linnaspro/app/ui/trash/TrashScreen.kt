@@ -366,8 +366,9 @@ private fun TrashRowItem(
                 RestorePill(onClick = { onRestore(row.item) })
             }
             Box(
+                // 「更多」点击区补到 40dp(原 32dp)
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .clickable { onMore(row.item) },
                 contentAlignment = Alignment.Center,

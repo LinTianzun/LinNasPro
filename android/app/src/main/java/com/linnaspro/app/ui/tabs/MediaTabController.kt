@@ -19,6 +19,8 @@ import com.linnaspro.app.MediaGridAdapter
 import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.R
 import com.linnaspro.app.domain.MediaFolderState
+import com.linnaspro.app.domain.MediaMonthGrouping
+import com.linnaspro.app.domain.MediaMonthKey
 import com.linnaspro.app.FileKinds
 import com.linnaspro.app.PlaybackRecent
 import com.linnaspro.app.media
@@ -277,12 +279,36 @@ class MediaTabController(
         allEntries = list
         folder.setEntries(list)
         if (mode == "flat") {
-            adapter.submitWithWatch(if (type == "video") watchRows() else emptyList(), list)
+            submitFlat(list)
         } else {
             renderFolder()
         }
         empty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
     }
+
+    /**
+     * D1:平铺模式提交 —— 「照片 / 视频」按月分组(组标题占满一行),音频保持平铺。
+     * 分组只影响显示,不改 [allEntries](播放列表 / 继续观看仍按原始顺序推导)。
+     */
+    private fun submitFlat(list: List<Entry> = allEntries) {
+        val watch = if (type == "video") watchRows() else emptyList()
+        if (type == "video" || type == "image") {
+            adapter.submitWithWatchGroups(watch, monthGroups(list))
+        } else {
+            adapter.submitWithWatch(watch, list)
+        }
+    }
+
+    /** 分组标题走资源(zh:「YYYY 年 M 月」;en:「YYYY/M」)。 */
+    private fun monthGroups(list: List<Entry>): List<Pair<String, List<Entry>>> =
+        MediaMonthGrouping.group(list).map { (key, items) -> monthTitle(key) to items }
+
+    private fun monthTitle(key: MediaMonthKey): String =
+        if (key.isKnown) {
+            host.context.getString(R.string.media_month, key.year, key.month)
+        } else {
+            host.context.getString(R.string.media_month_unknown)
+        }
 
     /**
      * 媒体页「继续观看」的条目:/api/playback/recent 里只保留视频,
@@ -316,7 +342,7 @@ class MediaTabController(
             watchLoading = false
             if (type == this@MediaTabController.type) {
                 if (mode == "flat") {
-                    adapter.submitWithWatch(if (type == "video") watchRows() else emptyList(), allEntries)
+                    submitFlat()
                 } else if (folder.path.isEmpty()) {
                     renderFolder()
                 }

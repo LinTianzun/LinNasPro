@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -211,7 +212,7 @@ fun MeScreen(
                 profile.serverName
             }
             Text(
-                serverLabel, color = lin.textDim, fontSize = 11.sp,
+                serverLabel, color = lin.textDim, fontSize = 11.5.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 10.dp),
             )
@@ -226,7 +227,7 @@ fun MeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    stringResource(R.string.me_storage_title), color = lin.textDim, fontSize = 11.sp,
+                    stringResource(R.string.me_storage_title), color = lin.textDim, fontSize = 11.5.sp,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
@@ -253,8 +254,8 @@ fun MeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(usedText, color = lin.text, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(" $usedLabel", color = lin.textDim, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                Text("$freeLabel ", color = lin.textDim, fontSize = 10.sp)
+                Text(" $usedLabel", color = lin.textDim, fontSize = 11.5.sp, modifier = Modifier.weight(1f))
+                Text("$freeLabel ", color = lin.textDim, fontSize = 11.5.sp)
                 Text(freeText, color = lin.text, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
@@ -270,12 +271,12 @@ fun MeScreen(
                     fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
                 )
                 Text(
-                    stringResource(R.string.me_storage_libs, disks.size), color = lin.textDim, fontSize = 10.sp,
+                    stringResource(R.string.me_storage_libs, disks.size), color = lin.textDim, fontSize = 11.5.sp,
                 )
             }
             if (disks.isEmpty()) {
                 Text(
-                    stringResource(R.string.me_storage_empty), color = lin.textDim, fontSize = 11.sp,
+                    stringResource(R.string.me_storage_empty), color = lin.textDim, fontSize = 11.5.sp,
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
             } else {
@@ -297,7 +298,7 @@ fun MeScreen(
                                     Formatter.formatShortFileSize(LocalContext.current, (d.totalMB - d.freeMB) * 1024L * 1024L),
                                     Formatter.formatShortFileSize(LocalContext.current, d.totalMB * 1024L * 1024L),
                                 ),
-                                color = lin.textDim, fontSize = 10.sp,
+                                color = lin.textDim, fontSize = 11.5.sp,
                             )
                         }
                         Box(
@@ -335,13 +336,13 @@ fun MeScreen(
                         .background(lin.primary.copy(alpha = .75f)),
                 )
                 Text(
-                    stringResource(g.titleRes), color = lin.textDim, fontSize = 11.sp,
+                    stringResource(g.titleRes), color = lin.textDim, fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
                     modifier = Modifier.weight(1f).padding(start = 8.dp),
                 )
                 Text(
                     stringResource(R.string.me_group_count, g.rows.size),
-                    color = lin.textDim, fontSize = 10.sp,
+                    color = lin.textDim, fontSize = 11.5.sp,
                     modifier = Modifier.padding(end = 6.dp),
                 )
                 val chevronAngle by animateFloatAsState(if (isExpanded) 90f else 0f, label = "meChevron")
@@ -368,6 +369,8 @@ fun MeScreen(
                         }
                         Row(
                             Modifier.fillMaxWidth()
+                                // 行高下限 44dp:大字号 + 双行标题时不与分隔线/其他行重叠。
+                                .heightIn(min = 44.dp)
                                 .clickable { if (row.enabled) onOpen(row.item) else onDisabled(row.item) }
                                 .padding(vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -378,11 +381,11 @@ fun MeScreen(
                                 Text(
                                     stringResource(row.labelRes),
                                     color = if (row.enabled) lin.text else lin.textDim, fontSize = 13.sp,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 )
                                 if (!row.enabled) {
                                     Text(
-                                        stringResource(R.string.me_soon), color = lin.textDim, fontSize = 10.sp,
+                                        stringResource(R.string.me_soon), color = lin.textDim, fontSize = 11.5.sp,
                                         modifier = Modifier.padding(top = 1.dp),
                                     )
                                 }

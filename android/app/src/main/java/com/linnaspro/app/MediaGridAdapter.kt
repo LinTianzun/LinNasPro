@@ -64,6 +64,18 @@ class MediaGridAdapter(
         submitItems(next)
     }
 
+    /** 平铺模式:顶部「继续观看」卡 + 按月份分组(每组一个标题,占满整行)的媒体网格。 */
+    fun submitWithWatchGroups(watch: List<MediaWatchRow>, groups: List<Pair<String, List<Entry>>>) {
+        val next = ArrayList<Item>()
+        if (watch.isNotEmpty()) next.add(Item.Watch(watch))
+        groups.forEach { (title, list) ->
+            if (list.isEmpty()) return@forEach
+            next.add(Item.Header(title, list.size))
+            list.forEach { next.add(Item.Media(it)) }
+        }
+        submitItems(next)
+    }
+
     private fun submitItems(next: List<Item>) {
         val old = items
         if (old == next) return

@@ -128,42 +128,74 @@
                     android:layout_height="match_parent" />
             </FrameLayout>
 
+            <!-- D1:文件页容器。小屏:左栏占满(右栏 GONE,与旧版完全一致);
+                 平板/大屏(shortestWidth ≥600dp 或宽度 ≥720dp):左栏固定 ≤380dp + 右栏详情,
+                 宽度/可见性由 MainActivity.applyFilesPaneLayout() 运行时切换,不新建 Activity。 -->
             <LinearLayout
                 android:id="@+id/pageFiles"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:orientation="vertical"
+                android:orientation="horizontal"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp">
 
-                <androidx.compose.ui.platform.ComposeView
-                    android:id="@+id/files_header_compose"
+                <LinearLayout
+                    android:id="@+id/filesPaneList"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
 
-                <FrameLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
+                    <androidx.compose.ui.platform.ComposeView
+                        android:id="@+id/files_header_compose"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginTop="6dp">
+
+                        <androidx.compose.ui.platform.ComposeView
+                            android:id="@+id/files_list_compose"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent" />
+
+                        <androidx.compose.ui.platform.ComposeView
+                            android:id="@+id/files_empty_compose"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent" />
+
+                        <!-- 长按文件进入多选后的底部操作条 -->
+                        <androidx.compose.ui.platform.ComposeView
+                            android:id="@+id/batch_bar_compose"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="bottom" />
+                    </FrameLayout>
+                </LinearLayout>
+
+                <!-- 大屏右栏:选中文件后的详情(未选中显示空态),默认隐藏 -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/filesPaneDetail"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:layout_marginTop="6dp">
+                    android:layout_marginStart="12dp"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="4dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="?attr/lSurface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="?attr/lOutline"
+                    app:strokeWidth="1dp">
 
                     <androidx.compose.ui.platform.ComposeView
-                        android:id="@+id/files_list_compose"
+                        android:id="@+id/files_detail_compose"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent" />
-
-                    <androidx.compose.ui.platform.ComposeView
-                        android:id="@+id/files_empty_compose"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent" />
-
-                    <!-- 长按文件进入多选后的底部操作条 -->
-                    <androidx.compose.ui.platform.ComposeView
-                        android:id="@+id/batch_bar_compose"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="bottom" />
-                </FrameLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
             <LinearLayout
