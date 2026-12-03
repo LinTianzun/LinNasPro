@@ -94,10 +94,10 @@ test.describe('统一任务中心', () => {
     await page.locator('.tcfab').click()
     await expect(page.locator('.tctask')).toHaveCount(1, { timeout: 10_000 })
 
-    await page.locator('.tctask__op[title="暂停"]').click()
+    await page.locator('.tctask__op').filter({ hasText: '暂停' }).click()
     await expect(page.locator('.tctask--paused')).toBeVisible({ timeout: 10_000 })
 
-    await page.locator('.tctask__op[title="继续"]').click()
+    await page.locator('.tctask__op').filter({ hasText: '继续' }).click()
     // resume 后服务端置 pending,前端重新拉列表
     await expect(page.locator('.tctask--pending')).toBeVisible({ timeout: 10_000 })
   })
@@ -108,7 +108,7 @@ test.describe('统一任务中心', () => {
     await page.locator('.tcfab').click()
     await expect(page.locator('.tctask')).toHaveCount(1, { timeout: 10_000 })
 
-    await page.locator('.tctask__op[title="移除"]').click()
+    await page.locator('.tctask__op').filter({ hasText: '移除' }).click()
     await expect(page.locator('.tctask')).toHaveCount(0, { timeout: 10_000 })
     await expect(page.locator('.tcpanel__empty')).toBeVisible()
   })

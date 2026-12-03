@@ -421,21 +421,19 @@ function actTone(index: number): string {
           </div>
         </article>
 
-        <article class="ovpanel" data-testid="ov-card-activity">
+        <article class="ovpanel" data-testid="ov-card-quick">
           <header class="ovpanel__hd">
-            <span class="ovpanel__ic"><LnIcon name="list" :size="15" /></span>
-            <h3>最近活动</h3>
-            <button class="ovpanel__link" type="button" @click="go('/audit')">审计日志 →</button>
+            <span class="ovpanel__ic"><LnIcon name="grid" :size="15" /></span>
+            <h3>快捷入口</h3>
           </header>
           <div class="ovpanel__bd">
-            <div v-for="(a, i) in activities" :key="a.time + a.action" class="ovact">
-              <span class="ovact__dot" :style="{ background: actTone(i) }" />
-              <span class="ovact__txt">
-                <b>{{ a.user }}</b> {{ a.action }}<template v-if="a.target"> · {{ a.target }}</template>
-              </span>
-              <span class="ovact__time">{{ fmtTime(a.time) }}</span>
+            <div class="ovquick">
+              <button v-for="q in quickTiles" :key="q.to" class="ovquick__t" type="button" @click="go(q.to)">
+                <span class="ovquick__ic"><LnIcon :name="q.icon" :size="15" /></span>
+                <span class="ovquick__l">{{ q.label }}</span>
+                <span class="ovquick__s">{{ q.sub }}</span>
+              </button>
             </div>
-            <div v-if="!activities.length" class="ovempty">暂无活动记录</div>
           </div>
         </article>
       </div>
@@ -498,19 +496,21 @@ function actTone(index: number): string {
           </div>
         </article>
 
-        <article class="ovpanel" data-testid="ov-card-quick">
+        <article class="ovpanel" data-testid="ov-card-activity">
           <header class="ovpanel__hd">
-            <span class="ovpanel__ic"><LnIcon name="grid" :size="15" /></span>
-            <h3>快捷入口</h3>
+            <span class="ovpanel__ic"><LnIcon name="list" :size="15" /></span>
+            <h3>最近活动</h3>
+            <button class="ovpanel__link" type="button" @click="go('/audit')">审计日志 →</button>
           </header>
           <div class="ovpanel__bd">
-            <div class="ovquick">
-              <button v-for="q in quickTiles" :key="q.to" class="ovquick__t" type="button" @click="go(q.to)">
-                <span class="ovquick__ic"><LnIcon :name="q.icon" :size="15" /></span>
-                <span class="ovquick__l">{{ q.label }}</span>
-                <span class="ovquick__s">{{ q.sub }}</span>
-              </button>
+            <div v-for="(a, i) in activities" :key="a.time + a.action" class="ovact">
+              <span class="ovact__dot" :style="{ background: actTone(i) }" />
+              <span class="ovact__txt">
+                <b>{{ a.user }}</b> {{ a.action }}<template v-if="a.target"> · {{ a.target }}</template>
+              </span>
+              <span class="ovact__time">{{ fmtTime(a.time) }}</span>
             </div>
+            <div v-if="!activities.length" class="ovempty">暂无活动记录</div>
           </div>
         </article>
       </div>

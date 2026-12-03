@@ -299,41 +299,8 @@ function clearAllFinished(): void {
               <span class="tctask__ic" :data-kind="t.kind">
                 <LnIcon :name="KIND_ICON[t.kind] || 'list'" :size="17" />
               </span>
-              <span class="tctask__txt">
-                <span class="tctask__name" :title="t.title">{{ t.title }}</span>
-                <span class="tctask__meta" :data-state="t.state" :title="t.error">
-                  <!-- 进行中 / 已暂停:进度 · 大小 · 速度 · 剩余时间 -->
-                  <template v-if="t.state === 'running' || t.state === 'paused'">
-                    <span v-if="hasPct(t)" class="tctask__pct">{{ pct(t) }}%</span>
-                    <span class="tctask__dot">·</span>
-                    <span>{{ progressText(t) || fmtSize(t.doneBytes) }}</span>
-                    <template v-if="t.state === 'running'">
-                      <span class="tctask__dot">·</span>
-                      <span v-if="t.speedBps" class="tctask__speed">{{ fmtSpeed(t.speedBps) }}</span>
-                      <span v-else>速度统计中</span>
-                      <template v-if="etaText(t)">
-                        <span class="tctask__dot">·</span>
-                        <span>{{ etaText(t) }}</span>
-                      </template>
-                    </template>
-                  </template>
-                  <!-- 失败:优先显示原因 -->
-                  <span v-else-if="t.state === 'failed'" class="tctask__meta--failed">
-                    {{ t.error || '任务失败' }}
-                  </span>
-                  <!-- 等待 / 完成 / 取消:显示大小 -->
-                  <span v-else :class="`tctask__meta--${t.state}`">
-                    {{ progressText(t) || fmtSize(t.doneBytes) }}
-                  </span>
-                </span>
-              </span>
+              <span class="tctask__name" :title="t.title">{{ t.title }}</span>
               <span class="tctask__badge" :data-state="t.state">{{ stateLabel(t.state) }}</span>
-              <span class="tctask__ops">
-                <button v-if="canPause(t)" class="tctask__op" type="button" title="暂停" @click="store.pause(t.id)"><LnIcon name="pause" :size="14" /></button>
-                <button v-if="canResume(t)" class="tctask__op" type="button" :title="t.state === 'failed' ? '重试' : '继续'" @click="store.resume(t.id)"><LnIcon name="refresh" :size="14" /></button>
-                <button v-if="canCancel(t)" class="tctask__op" type="button" title="取消" @click="store.cancel(t.id)"><LnIcon name="x" :size="14" /></button>
-                <button v-if="canRemove(t)" class="tctask__op" type="button" title="移除" @click="store.remove(t.id)"><LnIcon name="trash" :size="14" /></button>
-              </span>
             </div>
             <div class="tctask__bar">
               <div
@@ -344,6 +311,39 @@ function clearAllFinished(): void {
                 }"
                 :style="{ width: `${pct(t)}%` }"
               />
+            </div>
+            <!-- 信息行:进度/大小 · 速度 · 剩余时间;右侧是单条操作(参考图:文字按钮) -->
+            <div class="tctask__foot">
+              <span class="tctask__meta" :data-state="t.state" :title="t.error">
+                <template v-if="t.state === 'running' || t.state === 'paused'">
+                  <span v-if="hasPct(t)" class="tctask__pct">{{ pct(t) }}%</span>
+                  <span class="tctask__dot">·</span>
+                  <span>{{ progressText(t) || fmtSize(t.doneBytes) }}</span>
+                  <template v-if="t.state === 'running'">
+                    <span class="tctask__dot">·</span>
+                    <span v-if="t.speedBps" class="tctask__speed">{{ fmtSpeed(t.speedBps) }}</span>
+                    <span v-else>速度统计中</span>
+                    <template v-if="etaText(t)">
+                      <span class="tctask__dot">·</span>
+                      <span>{{ etaText(t) }}</span>
+                    </template>
+                  </template>
+                </template>
+                <span v-else-if="t.state === 'failed'" class="tctask__meta--failed">
+                  {{ t.error || '任务失败' }}
+                </span>
+                <span v-else :class="`tctask__meta--${t.state}`">
+                  {{ progressText(t) || fmtSize(t.doneBytes) }}
+                </span>
+              </span>
+              <span class="tctask__ops">
+                <button v-if="canPause(t)" class="tctask__op" type="button" @click="store.pause(t.id)">暂停</button>
+                <button v-if="canResume(t)" class="tctask__op" type="button" @click="store.resume(t.id)">
+                  {{ t.state === 'failed' ? '重试' : '继续' }}
+                </button>
+                <button v-if="canCancel(t)" class="tctask__op" type="button" @click="store.cancel(t.id)">取消</button>
+                <button v-if="canRemove(t)" class="tctask__op" type="button" @click="store.remove(t.id)">移除</button>
+              </span>
             </div>
           </div>
 
@@ -507,8 +507,8 @@ function clearAllFinished(): void {
 .tctask {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: var(--sp-3) 2px;
+  gap: 6px;
+  padding: 13px 2px;
   border-top: var(--stroke) solid var(--l-outline);
 }
 .tcpanel__list > .tctask:first-child {
@@ -594,25 +594,30 @@ function clearAllFinished(): void {
 .tctask__fill--done { background: var(--l-success); }
 /* 没有确定进度的本地任务(如「正在扫描」):细条低透明度,避免看起来卡在 0%。 */
 .tctask__fill--indet { width: 35%; opacity: 0.55; }
-/* 操作常显(手机上无法 hover);默认低对比,悬浮变实底 */
+/* 信息行 + 单条操作:参考图里操作是文字按钮,常显(手机上无法 hover) */
+.tctask__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  justify-content: space-between;
+  min-width: 0;
+}
 .tctask__ops {
   flex: none;
   display: flex;
-  gap: 2px;
+  gap: var(--sp-2);
 }
 .tctask__op {
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
+  min-height: 22px;
+  padding: 0 2px;
+  border-radius: 6px;
   background: transparent;
   color: var(--l-text-dim);
+  font-size: var(--fs-xs);
 }
 .tctask__op:hover {
-  background: var(--l-surface-high);
-  color: var(--l-text);
+  color: var(--l-primary);
+  background: transparent;
 }
 @media (max-width: 520px) {
   .tctask__badge { display: none; }

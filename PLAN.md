@@ -2,7 +2,11 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-03）：Windows 服务端 **1.18.10**；Android 客户端 **1.8.92**（`versionCode` 101）；Web 管理端 **2.1.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-03）：Windows 服务端 **1.18.13**；Android 客户端 **1.8.92**（`versionCode` 101）；Web 管理端 **2.2.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-03，第九轮反馈收尾 / Web 2.2.1 / 服务端 1.18.13）**：上一轮交付时 52780 实例仍在运行旧内嵌产物（`index-BFBih80W.js`，早于全局搜索改版、任务中心速度、审计目标列与设置页重做），本轮先换新构建，再补两处真实缺口——总览「继续观看」不再误用并不存在的 `found` 字段（改「已播进度 > 0」并按最近播放倒序取 3 条，行内显示剩余时间与已看百分比，点击跳目录续播），总览第二屏左右换位（左「存储摘要 → 快捷入口」，右「继续观看 → 媒体统计 → 最近活动」）；任务中心按参考图重排为「名称行 → 通栏进度条 → 信息行（进度·大小·速度·剩余）+ 常显文字按钮」三段式，完成绿条、失败红条；版本升到 Web 2.2.1 / 服务端 1.18.13 并重新 `build:embed` → `go build` → `release.ps1 -ServerOnly` 出包重启。验证：Web vitest 269 例、Playwright 全量通过，`/api/health` 报 1.18.13、`/ui/` 引新哈希。
+
+> **已完成（2026-12-03，服务端性能优化：仪表盘 / 备份去重 / 空间分析 / 服务端 1.18.12）**：只读性能审查后落地三处热路径优化，行为口径不变、仅降无效 I/O 与 CPU——回收站计数改用 `trashUsage()`（只读目录项，不再每条目读 `.meta`，`server/counts.go`）；相册备份去重 `FindBackupMatches` 由逐项 DB 往返改 `VALUES` 批量判存（N 次→1 次，`server/index.go`）；空间分析 `breakdownByDir` 聚合下推 SQL `GROUP BY (lib_id, 顶层目录)`，不再整表拉到 Go 逐行前缀解析（`server/breakdown.go`）。踩坑记录：modernc SQLite 不支持 `(VALUES …) AS v(a,b)` 子查询列别名（改用默认列名 `column1/column2`）；SQLite `substr` 按**字符**计数而 Go `len` 是**字节**，中文下钻层级必须用 `utf8.RuneCountInString` 算偏移。验证：Go `go vet` + 全量 `go test ./...` 通过，新增 2 例单测（批量判存重复项、中文下钻分组）。
 
 > **已完成（2026-12-03，**我的文件参考图视觉还原** / Web 2.0.0 / 服务端 1.18.8）**：`BrowseView` 对齐页头、真实容量摘要、三栏布局与底部统计；`LibraryGrid` / `ScopeRail` / `FileEntry` 统一卡片、导航和详情选中态，完成 1180 / 900 px 响应式与深色适配。新建/上传复用目录选择器并支持全部文件与类型视图指定目标；修复聚合/类型视图残留多选和旧 `scope`。52802 独立实例完成桌面、窄屏、深浅主题、读写与只读验收；Web 28 个测试文件 200 项全绿，类型检查与构建通过。
 

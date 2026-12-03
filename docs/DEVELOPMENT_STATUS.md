@@ -10,7 +10,7 @@
 |---|---|---|
 | Windows 服务端 | 1.18.12 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.92（versionCode 101，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.2.0（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Web 管理端 | 2.2.1（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -32,6 +32,7 @@
 
 ## 最近改动
 
+- 2026-12-03 **第九轮反馈收尾（Web 2.2.1 / 服务端 1.18.13）** —— 先查清「上一轮改动看不到」的根因：52780 实例仍在跑旧内嵌产物 `index-BFBih80W.js`（早于全局搜索改版、任务中心速度、审计目标列与设置页重做），换成新构建后这些改动全部可见。随后补两处真实缺口：总览「继续观看」此前恒空——过滤条件误用播放记录里不存在的 `found` 字段，改为「已播进度 > 0」并按最近播放倒序取 3 条、行内显示剩余时间与已看百分比、点击跳目录续播（`?play=` 观察器负责定位并播放）；总览第二屏左右换位（左「存储摘要 → 快捷入口」，右「继续观看 → 媒体统计 → 最近活动」）。任务中心按参考图重排为「名称行（图标 + 名称 + 状态徽标）→ 通栏进度条 → 信息行（进度 · 已传/总量 · 实时速度 · 剩余时间）+ 常显文字按钮（暂停 / 继续 / 重试 / 取消 / 移除）」，完成绿条、失败红条，本地任务同样适配。排查中用「真数据 + 已知口令」的替身实例（复制 `release/linnas-data` 的 users/playback，端口 52840）验证 `/api/playback/recent`、聚合范围列表/网格切换与 `X-Audit-Target` 回填，避免在用户实例上试错。验证：Web Vitest 269 例、Playwright 全量、`vue-tsc` / ESLint 通过；发布 `release/linNasPro-server-1.18.13-windows-amd64.exe` 并重启实例。
 - 2026-12-03 **「隐藏」改为完全隐藏（服务端 1.18.12）** —— 被媒体库隐藏的文件与目录仍可在「我的文件」浏览，但全局搜索（文件名 + 正文）、媒体库与媒体统计、继续观看/最近播放、任务中心、操作日志、存储空间分析（摘要 / 大文件 / 类型占比 / 各库占比 / 重复文件 / 巡检 / 自动整理候选）与总览「近期活动」全部不再出现；判定集中在 `server/hidden.go`（`hiddenPrefixes` / `vpathHidden` / `appendHiddenClause` / `filterOutHiddenTasks` / `filterOutHiddenAudit`），沿用媒体库的虚拟路径前缀口径；合集按既有约定仍绕过隐藏。新增 `server/hidden_test.go` 6 例，Go 全量通过。
 - 2026-12-03 **全站审查 A / B / C 三批（Web 2.2.0 / 服务端 1.18.11）** —— A 批：页头两行化（窄屏类型筛选收进浮层）、详情空态改范围摘要、footer 口径「文件夹 X · 文件 Y · 大小」、多选栏按统计行高度动态上移、类型筛选空态与「查看全部」、图片 `decoding="async"` + 缩略图懒加载、存储页进程指标改名与采样骨架（提交 `9a3a236`）。B 批：服务端新增 `GET /api/counts`（`server/counts.go`，一条条件聚合 SQL + MediaHide 规则 + 分享按角色），左栏开页计数请求 9 → 1，写操作后 300ms 去抖 + 序号丢弃过期响应；SSE 在线时停用未读轮询、通知轮询 60s、页面隐藏暂停 health；总览 hero 读 `app.serverName` 并标注 Android 版本来源（提交 `6ef0741`）。C 批：面包屑同级下拉、移动/复制前只读拦截与剩余空间预判、`/api/ls` 服务端分页（`total/offset/limit`，>2000 项按页加载）、保险箱「我的系列」服务端化（`server/vault_series.go` + 6 接口 + localStorage 自动迁移）、`StorageView` 拆分 7 个页签组件（3107 → 442 行）、删除 4 个旧独立页面与路由。验证：Web Vitest **259 例 / 37 文件**、Playwright E2E **70 例**、Go 全量、`vue-tsc`、ESLint 通过；实测开页计数 1 个请求、空闲 60s API 请求由约 11 降至 5。
 - 2026-12-03 **实机反馈修复：我的文件布局 / 窄屏详情抽屉 / 隐私保险箱（Web 2.1.1 / 服务端 1.18.10）** —— `AppLayout` 的 `.shell__main` 改 flex 列、`.browse__wrap` 去掉固定 `height`，主区撑满可用高度；窄屏（≤1180px）的 `.browse__detail` 由「无条件 fixed 底部固定块」改为按需抽屉（`sheetOpen` + 遮罩 + 避开左栏 + 收窄 `.dpanel__prev`），修掉左栏被遮挡与「双击进目录没内容」；隐私保险箱默认 `scope='dir'`、左栏重排（目录浏览 / 全部文件 / 我的系列 / 按类型）并补 `vault-scope-*` / `vault-view-*` 测试锚点、网格对齐我的文件、面板撑满高度；新增 `features/vault/VaultDetail.vue`（右侧详情面板 + 窄屏抽屉，动作复用行菜单）；「我的系列」改为用户自建合集（`web/src/lib/vaultSeries.ts` 纯逻辑 + `localStorage`，新建 / 重命名 / 删除 / 加入 / 移出）。验证：Web Vitest **257 例 / 37 文件**、Playwright E2E **57 例**、`vue-tsc` 与 ESLint 通过；窄屏 1161×641 实测双击进目录 / 视图切换 / 左栏快捷均正常。提交 de5582f · dded8d4 · f2b81d2 · 1491dde。
