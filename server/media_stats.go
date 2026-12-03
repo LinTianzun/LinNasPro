@@ -74,29 +74,10 @@ func (ix *Index) MediaStats(kind, libID, prefix string, hidden []string) (MediaS
 		return st, err
 	}
 
-	rows, err := ix.db.Query(`SELECT strftime('%Y', taken_time, 'unixepoch', 'localtime') AS y, COUNT(*)
-		FROM files WHERE `+where+` GROUP BY y ORDER BY y DESC`, args...)
-	if err != nil {
-		return st, err
-	}
-	for rows.Next() {
-		var y *string
-		var n int64
-		if err := rows.Scan(&y, &n); err != nil {
-			_ = rows.Close()
-			return st, err
-		}
-		if y != nil && *y != "" {
-			st.Years = append(st.Years, MediaYearCount{Year: *y, Count: n})
-		}
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return st, err
-	}
-	_ = rows.Close()
-
-	rows, err = ix.db.Query(`SELECT
+	// 年份与月份合并成一次扫描:年份计数由月份结果按年累加得出。
+	// 原来年 / 月各跑一条 GROUP BY,等于把同一批行扫两遍、strftime 也算两遍;
+	// 而每个月份行必然带年份,年计数完全可以从月结果推出来。
+	rows, err := ix.db.Query(`SELECT
 			strftime('%Y', taken_time, 'unixepoch', 'localtime') AS y,
 			strftime('%m', taken_time, 'unixepoch', 'localtime') AS m,
 			COUNT(*)
@@ -104,6 +85,7 @@ func (ix *Index) MediaStats(kind, libID, prefix string, hidden []string) (MediaS
 	if err != nil {
 		return st, err
 	}
+	var yearIdx = map[string]int{}
 	for rows.Next() {
 		var y, m *string
 		var n int64
@@ -116,6 +98,13 @@ func (ix *Index) MediaStats(kind, libID, prefix string, hidden []string) (MediaS
 		}
 		mi, _ := strconv.Atoi(*m)
 		st.Months = append(st.Months, MediaMonthCount{Year: *y, Month: mi, Count: n})
+		// 月份按年降序排列,同一年连续出现,累加到同一个年份项即可。
+		if i, ok := yearIdx[*y]; ok {
+			st.Years[i].Count += n
+		} else {
+			yearIdx[*y] = len(st.Years)
+			st.Years = append(st.Years, MediaYearCount{Year: *y, Count: n})
+		}
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()

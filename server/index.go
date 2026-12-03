@@ -75,6 +75,7 @@ var indexMigrations = []schemaMigration{
 	{version: 2, name: "media_taken_time", apply: indexSchemaV2},
 	{version: 3, name: "media_sort_nocase", apply: indexSchemaV3},
 	{version: 4, name: "overview_aggregate_cov", apply: indexSchemaV4},
+	{version: 5, name: "media_stats_cov", apply: indexSchemaV5},
 }
 
 // OpenIndex opens/creates index.db in dataDir.
@@ -116,6 +117,10 @@ func OpenIndex(dataDir string) (*Index, error) {
 	if err := ix.refreshCount(); err != nil {
 		_ = db.Close()
 		return nil, err
+	}
+	// 旧库升级到 v5 后新索引还没有统计信息,先补一次;后续启动时基本是无操作。
+	if _, err := db.Exec(`PRAGMA optimize`); err != nil {
+		log.Printf("初始化查询计划统计失败(仅影响索引选择): %v", err)
 	}
 	// 恢复上次扫描时间(用于判断启动时是否需要重扫)
 	var last string
@@ -257,6 +262,26 @@ func indexSchemaV4(ex schemaExecer) error {
 		}
 	}
 	return nil
+}
+
+// indexSchemaV5 为媒体库时间轴统计(/api/media/stats)补一条部分覆盖索引。
+//
+// MediaStats 会跑三条聚合:总数、按年月分组、按父目录分组。三者共用同一个
+// WHERE(kind = ? AND is_dir = 0 AND taken_time > 0 [AND lib_id = ?]),原本
+// 每次都要回表取 is_dir / lib_id / taken_time,等于把命中行读三遍。
+// 把这几列放进一条 is_dir = 0 的部分索引后,总数与年月分组退化为 index-only scan,
+// 只有带 path 前缀/隐藏过滤时才需要回表(那时 path 不在索引里)。
+//
+// 列序把 taken_time 放在 lib_id 之前:查询的强约束是「kind = ? AND taken_time > ?」,
+// 这样两条等值/范围条件都能直接落在索引前缀上,lib_id 作为残余条件在索引条目上过滤。
+//
+// 不放 path:path 很长,进索引会让索引体积翻倍、全量扫描时的建索引开销也翻倍,
+// 而相册查询本来就只需要「每个父目录的最新一行」,回表成本远低于常驻的索引膨胀。
+func indexSchemaV5(ex schemaExecer) error {
+	_, err := ex.Exec(
+		`CREATE INDEX IF NOT EXISTS idx_files_media_stats
+			ON files(kind, taken_time, lib_id, parent) WHERE is_dir = 0`)
+	return err
 }
 
 // NeedsScan reports whether the index is older than maxAge (or never built).
@@ -401,6 +426,13 @@ func (ix *Index) ScanAll(cfg *Config) {
 		}
 		if err := ix.refreshCount(); err != nil {
 			scanErrors = append(scanErrors, "统计索引失败: "+err.Error())
+		}
+		// 全量扫描后刷新查询计划统计。
+		// 没有 sqlite_stat1 时 SQLite 只能靠默认启发式挑索引,会挑中「范围更紧但要回表」
+		// 的旧索引,把覆盖索引晾在一边(实测 /api/media/stats 仍走 idx_files_kind_taken)。
+		// PRAGMA optimize 只对「统计缺失或已显著偏移」的表做 ANALYZE,开销远小于全量 ANALYZE。
+		if _, err := ix.db.Exec(`PRAGMA optimize`); err != nil {
+			log.Printf("刷新查询计划统计失败(仅影响索引选择): %v", err)
 		}
 		scanFinished := time.Now()
 		if len(scanErrors) == 0 {
