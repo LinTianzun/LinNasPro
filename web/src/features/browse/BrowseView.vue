@@ -2313,17 +2313,17 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     <!-- 行内浮动菜单(定位到点击处) -->
     <Teleport to="body">
       <div v-if="rowMenu" class="rowmenu-mask" @click="closeRowMenu" @contextmenu.prevent="closeRowMenu">
-        <div class="rowmenu" :style="{ left: `${rowMenu.x}px`, top: `${rowMenu.y}px` }">
+        <div class="rowmenu ln-pop" :style="{ left: `${rowMenu.x}px`, top: `${rowMenu.y}px` }">
           <button
             v-for="it in rowMenu.items"
             :key="it.key"
-            class="rowmenu__item"
-            :class="{ 'rowmenu__item--danger': it.danger, 'rowmenu__item--disabled': it.disabled }"
+            class="rowmenu__item ln-pop__item"
+            :class="{ 'ln-pop__item--danger': it.danger, 'ln-pop__item--disabled': it.disabled }"
             type="button"
             @click.stop="onMenuSelect(it.key)"
           >
-            <LnIcon v-if="it.icon" :name="it.icon" :size="15" />
-            <span>{{ it.label }}</span>
+            <LnIcon v-if="it.icon" :name="it.icon" :size="15" class="ln-pop__icon" />
+            <span class="ln-pop__label">{{ it.label }}</span>
           </button>
         </div>
       </div>
@@ -2333,7 +2333,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     <Teleport to="body">
       <div v-if="recentOpen" class="recentmask" @click="recentOpen = false">
         <div
-          class="recentpop"
+          class="recentpop ln-pop"
           data-testid="recent-pop"
           :style="{ left: `${recentPos.x}px`, top: `${recentPos.y}px` }"
         >
@@ -2352,15 +2352,15 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
           <button
             v-for="r in recent"
             :key="r.vpath"
-            class="recentpop__item"
+            class="recentpop__item ln-pop__item"
             type="button"
             data-testid="recent-item"
             :title="r.vpath"
             @click.stop="openRecent(r)"
           >
-            <LnIcon name="folder" :size="15" />
-            <span class="recentpop__name">{{ recentText(r) }}</span>
-            <span class="recentpop__ago">{{ formatAgo(r.at, Date.now()) }}</span>
+            <LnIcon name="folder" :size="15" class="ln-pop__icon" />
+            <span class="recentpop__name ln-pop__label">{{ recentText(r) }}</span>
+            <span class="recentpop__ago ln-pop__hint">{{ formatAgo(r.at, Date.now()) }}</span>
           </button>
           <div v-if="!recent.length" class="recentpop__empty">还没有访问记录</div>
         </div>
@@ -2688,16 +2688,10 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 }
 .recentpop {
   position: fixed;
-  min-width: 260px;
-  max-width: 360px;
-  padding: var(--sp-1);
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 28px rgb(15 23 42 / 0.40);
-  box-shadow: 0 8px 28px color-mix(in srgb, var(--l-ink) 40%, transparent);
-}
-.recentpop__head {
+  min-width: 264px;
+  max-width: 380px;
+  z-index: 1101;
+}.recentpop__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2712,24 +2706,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   font-size: inherit;
   cursor: pointer;
 }
-.recentpop__item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  min-height: 34px;
-  padding: 0 var(--sp-2);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--l-text);
-  font-size: var(--fs-sm);
-  text-align: left;
-  cursor: pointer;
-}
-.recentpop__item:hover {
-  background: var(--l-surface-high);
-}
+.recentpop__item { width: 100%; }
 .recentpop__name {
   flex: 1;
   min-width: 0;
@@ -2853,29 +2830,11 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 }
 .rowmenu {
   position: fixed;
-  min-width: 150px;
-  padding: var(--sp-1);
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 28px rgb(15 23 42 / 0.40);
-  box-shadow: 0 8px 28px color-mix(in srgb, var(--l-ink) 40%, transparent);
+  min-width: 168px;
+  z-index: 1101;
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
 }
-.rowmenu__item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  min-height: 36px;
-  padding: 0 var(--sp-3);
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-sm);
-  color: var(--l-text);
-  text-align: left;
-}
-.rowmenu__item:hover { background: var(--l-surface-high); }
-.rowmenu__item--danger { color: var(--l-danger); }
-.rowmenu__item--danger:hover { background: rgb(220 38 38 / 0.12); background: color-mix(in srgb, var(--l-danger) 12%, transparent); }
 .rowmenu__item--disabled { opacity: 0.45; }
 
 .browse__loading {

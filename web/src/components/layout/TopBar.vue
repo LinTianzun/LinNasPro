@@ -111,16 +111,16 @@ function onSettings() {
           {{ (auth.username || 'U').slice(0, 1).toUpperCase() }}
         </button>
         <Transition name="pop">
-          <div v-if="userOpen" class="topbar__pop topbar__pop--right">
+          <div v-if="userOpen" class="topbar__pop topbar__pop--right ln-pop">
             <div class="topbar__um-head">
               <span class="topbar__um-name">{{ auth.username || '单用户模式' }}</span>
               <span class="topbar__um-role">{{ auth.role || 'admin' }}</span>
             </div>
-            <button class="topbar__pop-item" type="button" @click="onPw"><LnIcon name="key" :size="15" />修改密码</button>
-            <button class="topbar__pop-item" type="button" @click="onSessions"><LnIcon name="monitor" :size="15" />活跃会话</button>
-            <button class="topbar__pop-item" type="button" @click="onLock"><LnIcon name="lock" :size="15" />锁定屏幕</button>
-            <button class="topbar__pop-item topbar__pop-item--danger" type="button" @click="onLogout">
-              <LnIcon name="logout" :size="15" />退出登录
+            <button class="topbar__pop-item ln-pop__item" type="button" @click="onPw"><LnIcon name="key" :size="15" class="ln-pop__icon" /><span class="ln-pop__label">修改密码</span></button>
+            <button class="topbar__pop-item ln-pop__item" type="button" @click="onSessions"><LnIcon name="monitor" :size="15" class="ln-pop__icon" /><span class="ln-pop__label">活跃会话</span></button>
+            <button class="topbar__pop-item ln-pop__item" type="button" @click="onLock"><LnIcon name="lock" :size="15" class="ln-pop__icon" /><span class="ln-pop__label">锁定屏幕</span></button>
+            <button class="topbar__pop-item ln-pop__item ln-pop__item--danger" type="button" @click="onLogout">
+              <LnIcon name="logout" :size="15" class="ln-pop__icon" /><span class="ln-pop__label">退出登录</span>
             </button>
           </div>
         </Transition>
@@ -239,31 +239,13 @@ function onSettings() {
 .topbar__menu-wrap { position: relative; }
 .topbar__pop {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 8px);
   right: 0;
-  min-width: 186px;
-  padding: var(--sp-1);
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  z-index: 200;
+  min-width: 200px;
+  z-index: 300;
 }
 .topbar__pop--right { right: 0; }
-.topbar__pop-item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  min-height: calc(var(--touch-target) - 8px);
-  padding: 0 var(--sp-3);
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-sm);
-  color: var(--l-text);
-  text-align: left;
-}
-.topbar__pop-item:hover { background: var(--l-surface-high); }
-.topbar__pop-item--active { color: var(--l-primary); }
-.topbar__pop-item--danger { color: var(--l-danger); }
+.topbar__pop-item { width: 100%; }
 .topbar__pop-item--danger:hover { background: rgb(220 38 38 / 0.12); background: color-mix(in srgb, var(--l-danger) 12%, transparent); }
 
 .topbar__um-head {

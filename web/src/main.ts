@@ -6,6 +6,7 @@ import { useAuthStore } from './stores/auth'
 import { useUiStore } from './stores/ui'
 import './styles/tokens.css'
 import './styles/base.css'
+import './styles/popover.css'
 
 const app = createApp(App)
 const pinia = createPinia()

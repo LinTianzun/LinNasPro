@@ -123,20 +123,26 @@ watch(open, (v) => {
     </button>
     <Teleport to="body">
     <Transition name="pop">
-      <div v-if="open" ref="pop" class="ln-select__pop ln-select__pop--fixed" :style="popStyle" role="listbox">
+      <div v-if="open" ref="pop" class="ln-select__pop ln-select__pop--fixed ln-pop" :style="popStyle" role="listbox">
         <button
           v-for="(o, i) in options"
           :key="String(o.value)"
           type="button"
           role="option"
           :aria-selected="String(o.value) === String(modelValue)"
-          class="ln-select__opt"
-          :class="{ 'ln-select__opt--active': i === active, 'ln-select__opt--sel': String(o.value) === String(modelValue), 'ln-select__opt--disabled': o.disabled }"
+          class="ln-select__opt ln-pop__item"
+          :class="{
+            'is-active': i === active,
+            'is-sel': String(o.value) === String(modelValue),
+            'ln-pop__item--disabled': o.disabled,
+          }"
           @mouseenter="active = i"
           @click.stop="pick(o)"
         >
-          <span class="ln-select__opt-label">{{ o.label }}</span>
-          <LnIcon v-if="String(o.value) === String(modelValue)" name="check" :size="15" />
+          <span class="ln-select__opt-label ln-pop__label">{{ o.label }}</span>
+          <span v-if="String(o.value) === String(modelValue)" class="ln-pop__check" aria-hidden="true">
+            <LnIcon name="check" :size="12" />
+          </span>
         </button>
       </div>
     </Transition>
@@ -157,7 +163,7 @@ watch(open, (v) => {
   padding: 0 10px 0 var(--sp-3);
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
+  border-radius: 10px;
   color: var(--l-text);
   font-size: var(--fs-sm);
   font-weight: 500;
@@ -168,9 +174,9 @@ watch(open, (v) => {
 }
 .ln-select--full .ln-select__btn { min-height: calc(var(--touch-target) - 2px); padding: 0 var(--sp-3); }
 .ln-select__btn:hover:not(:disabled) {
-  border-color: --l-outline; /* fallback: color-mix 不支持时 */
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 46%, var(--l-outline));
-  background: var(--l-primary); /* fallback: color-mix 不支持时 */
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
 }
 .ln-select__btn:focus-visible {
@@ -183,18 +189,14 @@ watch(open, (v) => {
 .ln-select__caret { flex: none; color: var(--l-text-dim); transition: transform var(--dur-fast) var(--ease); }
 .ln-select__caret--open { transform: rotate(180deg); }
 .ln-select--disabled .ln-select__btn { opacity: 0.5; cursor: not-allowed; }
+/* 浮层:定位由本组件负责,视觉来自 styles/popover.css 的 .ln-pop */
 .ln-select__pop {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 6px);
   left: 0;
   min-width: 100%;
-  max-height: 280px;
+  max-height: 300px;
   overflow-y: auto;
-  padding: var(--sp-1);
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
   z-index: 300;
 }
 .ln-select__pop--fixed {
@@ -204,23 +206,6 @@ watch(open, (v) => {
   min-width: 0;
   z-index: 900;
 }
-.ln-select__opt {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  width: 100%;
-  min-height: 34px;
-  padding: 0 var(--sp-2) 0 var(--sp-3);
-  border-radius: var(--radius-sm);
-  color: var(--l-text);
-  font-size: var(--fs-sm);
-  text-align: left;
-  white-space: nowrap;
-}
-.ln-select__opt--active { background: var(--l-surface-high); }
-.ln-select__opt--sel { color: var(--l-primary); }
-.ln-select__opt--disabled { opacity: 0.45; cursor: not-allowed; }
-.pop-enter-active, .pop-leave-active { transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
-.pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(-4px); }
+.ln-select__opt { justify-content: space-between; }
+.ln-select__opt-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

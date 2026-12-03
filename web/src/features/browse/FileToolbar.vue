@@ -119,7 +119,7 @@ function toggleDir() {
         <span>{{ activeFilterLabel }}</span>
       </button>
       <Teleport to="body">
-        <div v-if="filterOpen" ref="filterPop" class="ftb__filterpop" data-testid="filter-pop" :style="popStyle">
+        <div v-if="filterOpen" ref="filterPop" class="ftb__filterpop ln-pop" data-testid="filter-pop" :style="popStyle">
           <LnChip
             v-for="f in FILTERS"
             :key="f.key"
@@ -237,11 +237,6 @@ function toggleDir() {
   flex-wrap: wrap;
   gap: 6px;
   max-width: min(92vw, 320px);
-  padding: var(--sp-2);
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
 }
 .ftb__filters { display: flex; flex: 1 1 auto; gap: 4px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 .ftb__filters > *, .ftb__filters :deep(.ln-chip) { flex: 0 0 auto; white-space: nowrap; }

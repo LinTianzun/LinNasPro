@@ -175,22 +175,22 @@ onMounted(async () => {
   </nav>
 
   <Teleport to="body">
-    <div v-if="openAt >= 0" class="crumbs__pop" :style="{ left: pos.x + 'px', top: pos.y + 'px' }" data-testid="crumb-menu">
-      <p class="crumbs__pop-h">同级目录</p>
+    <div v-if="openAt >= 0" class="crumbs__pop ln-pop" :style="{ left: pos.x + 'px', top: pos.y + 'px' }" data-testid="crumb-menu">
+      <p class="crumbs__pop-h ln-pop__head">同级目录</p>
       <p v-if="loading" class="crumbs__pop-empty">加载中…</p>
       <template v-else>
         <button
           v-for="s in siblings"
           :key="s.vpath"
-          class="crumbs__pop-item"
-          :class="{ 'is-on': s.current }"
+          class="crumbs__pop-item ln-pop__item"
+          :class="{ 'is-on': s.current, 'is-sel': s.current }"
           type="button"
           :data-testid="`crumb-jump-${s.label}`"
           @click="pick(s)"
         >
-          <LnIcon :name="s.current ? 'folder' : 'folder'" :size="14" />
-          <span class="crumbs__pop-label">{{ s.label }}</span>
-          <LnIcon v-if="s.current" name="check" :size="13" />
+          <LnIcon :name="s.current ? 'folder' : 'folder'" :size="14" class="ln-pop__icon" />
+          <span class="crumbs__pop-label ln-pop__label">{{ s.label }}</span>
+          <span v-if="s.current" class="ln-pop__check" aria-hidden="true"><LnIcon name="check" :size="12" /></span>
         </button>
         <p v-if="siblings.length <= 1" class="crumbs__pop-empty">这一级只有它自己</p>
       </template>
@@ -248,35 +248,17 @@ onMounted(async () => {
 .crumbs__pop {
   position: fixed;
   z-index: 950;
-  min-width: 180px;
-  max-width: 280px;
-  max-height: 320px;
+  min-width: 190px;
+  max-width: 300px;
+  max-height: 340px;
   overflow: auto;
-  padding: var(--sp-2);
-  border: 1px solid var(--l-outline);
-  border-radius: var(--radius-md);
-  background: var(--l-surface);
-  box-shadow: 0 10px 28px -12px rgb(15 23 42 / 40%);
 }
 .crumbs__pop-h {
-  margin: 0 0 var(--sp-1);
-  padding: 0 var(--sp-2);
-  font-size: var(--fs-xs);
+  margin: 0;
+  font-size: var(--fs-caption);
   color: var(--l-text-dim);
 }
-.crumbs__pop-item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  padding: 6px var(--sp-2);
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-sm);
-  color: var(--l-text);
-  text-align: left;
-}
-.crumbs__pop-item:hover { background: var(--l-surface-high); }
-.crumbs__pop-item.is-on { color: var(--l-primary); font-weight: 600; }
+.crumbs__pop-item { width: 100%; }
 .crumbs__pop-label {
   flex: 1;
   min-width: 0;
