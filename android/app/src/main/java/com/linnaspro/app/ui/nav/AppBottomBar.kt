@@ -1,0 +1,91 @@
+package com.linnaspro.app.ui.nav
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.linnaspro.app.R
+import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.domain.Tab
+
+/**
+ * 底部导航 —— 设计稿 v6 的「悬浮胶囊」:5 项、选中项为 12% 主色胶囊 + 主色图标/文字。
+ *
+ * 与旧 BottomNavigationView 的差别:
+ * - 悬浮:左右 12dp、上下留白,圆角 22dp、1dp 描边 + 轻微阴影(Compose 侧不画阴影,靠描边分层);
+ * - 选中态:胶囊底 + 主色,未选中为 textDim;
+ * - 高度 62dp,图标 21dp / 文字 10sp,与设计稿 figma 值一致。
+ */
+@Composable
+fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
+    val lin = LocalLinNasColors.current
+    val items = listOf(
+        Triple(Tab.Home, R.drawable.ic_home, R.string.tab_home),
+        Triple(Tab.Files, R.drawable.ic_folder, R.string.tab_files),
+        Triple(Tab.Media, R.drawable.ic_play, R.string.tab_media),
+        Triple(Tab.Transfers, R.drawable.ic_transfer, R.string.tab_transfers),
+        Triple(Tab.Me, R.drawable.ic_user, R.string.tab_me),
+    )
+    val shape = RoundedCornerShape(22.dp)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .height(62.dp)
+                .clip(shape)
+                .background(lin.surface.copy(alpha = .94f))
+                .border(1.dp, lin.outline.copy(alpha = .7f), shape)
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            items.forEach { item ->
+                val tab = item.first
+                val on = tab == current
+                Column(
+                    Modifier.weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (on) lin.primary.copy(alpha = .12f) else Color.Transparent)
+                        .clickable { onSelect(tab) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        painterResource(item.second), null,
+                        tint = if (on) lin.primary else lin.textDim,
+                        modifier = Modifier.size(21.dp),
+                    )
+                    Text(
+                        stringResource(item.third),
+                        color = if (on) lin.primary else lin.textDim,
+                        fontSize = 10.sp,
+                        fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+            }
+        }
+    }
+}

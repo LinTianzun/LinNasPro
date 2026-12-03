@@ -19,6 +19,9 @@ import android.widget.*
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -112,6 +115,9 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var fileTab: FileTabController
     // Phase A3c:ViewBinding 绑定宿主视图,替换散落的 findViewById
     private lateinit var binding: ActivityMainBinding
+
+    /** v6:底部导航当前 Tab(Compose 底栏的数据源,与 mainVm.currentTab 同步)。 */
+    private var bottomTab by mutableStateOf(Tab.Home)
 
     private var mLibs: List<Library> = emptyList()
     private var mServerVersion = ""
@@ -304,36 +310,41 @@ class MainActivity : AppCompatActivity(), TabHost {
     // ---------- 导航 ----------
 
     private fun setupBottomNav() {
-        val nav = binding.bottomNav
-        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        val csl = ColorStateList(states, intArrayOf(ThemeColors.primary(this), ThemeColors.textDim(this)))
-        nav.itemIconTintList = csl
-        nav.itemTextColor = csl
-        nav.setOnItemSelectedListener { item ->
-            // Phase A3a:可见性 / FAB 判定走 MainViewModel→TabState(纯逻辑可单测),行为 1:1。
-            val tab = Tab.fromId(item.itemId, R.id.tab_home, R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_me)
-            val v = mainVm.select(tab, canWrite())
-            UiPrefs.setLastTab(this, tab)
-            // P3:页面切换 200ms ease-out 淡入 + 轻微上移(替代硬切,A10)。
-            animatePageIn(binding.pageHome, v.showHome)
-            animatePageIn(binding.pageFiles, v.showFiles)
-            animatePageIn(binding.pageMedia, v.showMedia)
-            animatePageIn(binding.pageTransfers, v.showTransfers)
-            animatePageIn(binding.pageMe, v.showMe)
-            // 「我的」接管设置入口后,旧 settings 页只作二级路由宿主,默认隐藏
-            binding.pageSettings.visibility = View.GONE
-            binding.bottomNav.visibility = View.VISIBLE
-            binding.fabUpload.visibility = if (v.showFab) View.VISIBLE else View.GONE
-            when (tab) {
-                Tab.Media -> mediaTab.onTabSelected()
-                Tab.Transfers -> { transferTab.refresh(); settingsTab.updateBackupStatus() }
-                Tab.Home -> homeTab.refresh()
-                Tab.Me -> Unit
-                Tab.Files -> Unit
+        binding.bottomNavCompose.setContent {
+            com.linnaspro.app.compose.LinNasTheme {
+                com.linnaspro.app.ui.nav.AppBottomBar(
+                    current = bottomTab,
+                    onSelect = { tab -> selectTabFor(tab) },
+                )
             }
-            true
         }
         restoreTab()
+    }
+
+    /** 统一的 Tab 切换入口:更新底栏状态 + 应用 TabViewState 的视图副作用。 */
+    private fun selectTabFor(tab: Tab) {
+        bottomTab = tab
+        // Phase A3a:可见性 / FAB 判定走 MainViewModel→TabState(纯逻辑可单测),行为 1:1。
+        val v = mainVm.select(tab, canWrite())
+        UiPrefs.setLastTab(this, tab)
+        animatePageIn(binding.pageHome, v.showHome)
+        animatePageIn(binding.pageFiles, v.showFiles)
+        animatePageIn(binding.pageMedia, v.showMedia)
+        animatePageIn(binding.pageTransfers, v.showTransfers)
+        animatePageIn(binding.pageMe, v.showMe)
+        // 「我的」接管设置入口后,旧 settings 页只作二级路由宿主,默认隐藏
+        binding.pageSettings.visibility = View.GONE
+        binding.bottomNavCompose.visibility = View.VISIBLE
+        binding.fabUpload.visibility = if (v.showFab) View.VISIBLE else View.GONE
+        when (tab) {
+            Tab.Media -> mediaTab.onTabSelected()
+            Tab.Transfers -> {
+                transferTab.refresh()
+                settingsTab.updateBackupStatus()
+            }
+            Tab.Home -> homeTab.refresh()
+            Tab.Me, Tab.Files -> Unit
+        }
     }
 
     /** P3:页面切换动效。可见时 200ms ease-out 淡入 + 12dp 上移;不可见直接 GONE。 */
@@ -363,16 +374,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** 主题切换会 recreate 重建 Activity:恢复上次所在的 tab,而不是回到文件页。 */
     private fun restoreTab() {
-        binding.bottomNav.selectedItemId = tabToId(UiPrefs.lastTab(this))
-    }
-
-    /** Tab 枚举 → 底部导航 item id(v4:5 Tab)。 */
-    private fun tabToId(tab: Tab): Int = when (tab) {
-        Tab.Home -> R.id.tab_home
-        Tab.Files -> R.id.tab_files
-        Tab.Media -> R.id.tab_media
-        Tab.Transfers -> R.id.tab_transfers
-        Tab.Me -> R.id.tab_me
+        selectTabFor(UiPrefs.lastTab(this))
     }
 
     /** v4 P1:首页/我的先挂 Compose 占位,随后由 HomeScreen/MeScreen 接管整页。 */
@@ -446,7 +448,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** 打开设置(全屏覆盖层):隐藏底部导航与 FAB,避免出现两层导航的割裂感。 */
     private fun openSettings(page: Int) {
         binding.pageSettings.visibility = android.view.View.VISIBLE
-        binding.bottomNav.visibility = android.view.View.GONE
+        binding.bottomNavCompose.visibility = android.view.View.GONE
         binding.fabUpload.visibility = android.view.View.GONE
         settingsTab.showSettingsPage(page)
     }
@@ -454,7 +456,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** 关闭设置覆盖层,回到当前 Tab。 */
     private fun closeSettings() {
         binding.pageSettings.visibility = android.view.View.GONE
-        binding.bottomNav.visibility = android.view.View.VISIBLE
+        binding.bottomNavCompose.visibility = android.view.View.VISIBLE
         val tab = mainVm.currentTab
         binding.fabUpload.visibility =
             if (com.linnaspro.app.domain.TabViewState.of(tab, canWrite()).showFab) android.view.View.VISIBLE else android.view.View.GONE
@@ -523,9 +525,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** 切到底部导航 tab:0 首页 / 1 文件 / 2 媒体 / 3 传输 / 4 我的。 */
     override fun selectTab(index: Int) {
         fileTab.exitSelection()
-        val id = intArrayOf(R.id.tab_home, R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_me)[index]
-        binding.bottomNav
-            .selectedItemId = id
+        selectTabFor(Tab.inOrder.getOrElse(index) { Tab.Home })
     }
 
     private fun handleBack() {
@@ -536,12 +536,11 @@ class MainActivity : AppCompatActivity(), TabHost {
             val sp = UiPrefs.settingsPage(this).coerceIn(0, 4)
             if (sp > 0) { settingsTab.showSettingsPage(0); return }
             closeSettings()
-            binding.bottomNav.selectedItemId = R.id.tab_me
+            selectTabFor(Tab.Me)
             return
         }
         if (currentTab != R.id.tab_files) {
-            (binding.bottomNav)
-                .selectedItemId = R.id.tab_files
+            selectTabFor(Tab.Files)
             return
         }
         when (val b = fileTab.pathState.back()) {
