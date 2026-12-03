@@ -178,6 +178,7 @@ class FileTabController(
     private fun openExtra(extra: FilesExtra) {
         when (extra) {
             FilesExtra.Favorites -> CollectionsActivity.start(host.context)
+            FilesExtra.Collections -> CollectionsActivity.start(host.context)
             FilesExtra.Shares ->
                 host.context.startActivity(android.content.Intent(host.context, SharesActivity::class.java))
             FilesExtra.Trash ->

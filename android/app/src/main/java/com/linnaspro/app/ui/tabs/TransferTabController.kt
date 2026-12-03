@@ -124,8 +124,8 @@ class TransferTabController(
         renderUploads()
         renderOffline()
         renderDownloads()
-        refreshServerTasks()
-        renderServerTasks()
+        // v1.9.30:传输页只服务「本机上传 / 本机下载 / 离线库」,不再展示服务端任务
+        hideServerTasks()
         updateStatusCard()
     }
 
@@ -153,15 +153,19 @@ class TransferTabController(
         }
         val offline = OfflineStore.all(ctx).size
         val downloads = Downloads.tasks(ctx).size
-        val server = activeServerTaskCount(serverTasks)
-        statUpload.text = (uploads + server).toString()
+        statUpload.text = uploads.toString()
         statDownload.text = downloads.toString()
         statOffline.text = offline.toString()
-        if (serverTasks.isNotEmpty()) {
-            serverTaskList.visibility = android.view.View.VISIBLE
-        }
     }
 
+    /** 服务端任务不归 App 传输页展示(轮询也停止);保留渲染代码以便将来恢复。 */
+    private fun hideServerTasks() {
+        serverHeading.visibility = android.view.View.GONE
+        serverTaskList.visibility = android.view.View.GONE
+        serverTaskEmpty.visibility = android.view.View.GONE
+    }
+
+    @Suppress("unused")
     private fun renderServerTasks() {
         serverTaskEmpty.visibility = if (serverTasks.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
         setHeading(serverHeading, R.string.transfer_server_tasks, serverTasks.size)

@@ -25,14 +25,14 @@ class MeScreenTest {
         // 其余入口不受影响,不能因为权限过滤而丢功能
         assertTrue(items.contains(MeItem.Vault))
         assertTrue(items.contains(MeItem.Backup))
-        assertTrue(items.contains(MeItem.Theme))
+        assertTrue(items.contains(MeItem.Appearance))
     }
 
     @Test
     fun placeholdersAreGreyedOutNotRemoved() {
         val rows = buildGroups(isAdmin = true).flatMap { it.rows }
         val disabled = rows.filter { !it.enabled }.map { it.item }.toSet()
-        assertEquals(setOf(MeItem.Tasks, MeItem.Biometric, MeItem.NewDeviceAlert, MeItem.DarkMode, MeItem.Help), disabled)
+        assertEquals(setOf(MeItem.Tasks, MeItem.NewDeviceAlert, MeItem.Help), disabled)
         // 置灰项仍在列表里(只显示「即将到来」),功能入口不消失
         assertTrue(rows.any { it.item == MeItem.Tasks })
     }

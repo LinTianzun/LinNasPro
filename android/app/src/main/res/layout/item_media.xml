@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 媒体网格卡:圆角卡片 + 封面占位 + 标题。所有 id 与 Kotlin 引用保持一致。 -->
+<!-- 媒体网格:纯照片墙(v1.9.30)。无文件名、无描边,圆角 10dp、2dp 间距;mname 保留 id 供适配器赋值但隐藏。 -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -8,8 +8,7 @@
     app:cardBackgroundColor="?attr/lSurface"
     app:cardCornerRadius="10dp"
     app:cardElevation="0dp"
-    app:strokeColor="?attr/lOutline"
-    app:strokeWidth="@dimen/stroke_hairline">
+        app:strokeWidth="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -53,14 +52,7 @@
         <TextView
             android:id="@+id/mname"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingStart="@dimen/space_3"
-            android:paddingEnd="@dimen/space_3"
-            android:paddingTop="@dimen/space_2"
-            android:paddingBottom="@dimen/space_3"
-            android:textColor="?attr/lText"
-            android:textSize="@dimen/text_sm"
-            android:maxLines="2"
-            android:ellipsize="end" />
+            android:layout_height="0dp"
+            android:visibility="gone" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

@@ -50,8 +50,8 @@ enum class MeItem(val adminOnly: Boolean = false) {
     Space, Vault,
     Backup, BackupDevices, Shares,
     LibraryAdmin(true), Storage, Maintenance, Tasks,
-    Password, Sessions, Devices, Biometric, NewDeviceAlert,
-    Theme, DarkMode, Language,
+    Password, Sessions, Devices, Biometric, NewDeviceAlert, Trash,
+    Appearance, Theme, DarkMode, Language,
     BackupPrefs, DownloadDir, OfflineCache,
     VersionCheck, About, Help,
     Alerts, Audit, Users(true),
@@ -78,6 +78,7 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
         MeRow(MeItem.Backup, R.string.me_item_backup),
         MeRow(MeItem.BackupDevices, R.string.me_item_backup_devices),
         MeRow(MeItem.Shares, R.string.me_item_shares),
+        MeRow(MeItem.Trash, R.string.me_item_trash),
     )),
     MeGroup(R.string.me_group_storage, listOf(
         MeRow(MeItem.LibraryAdmin, R.string.me_item_library_admin),
@@ -89,13 +90,11 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
         MeRow(MeItem.Password, R.string.me_item_password),
         MeRow(MeItem.Sessions, R.string.me_item_sessions),
         MeRow(MeItem.Devices, R.string.me_item_devices),
-        MeRow(MeItem.Biometric, R.string.me_item_biometric, enabled = false),
+        MeRow(MeItem.Biometric, R.string.me_item_biometric),
         MeRow(MeItem.NewDeviceAlert, R.string.me_item_new_device, enabled = false),
     )),
     MeGroup(R.string.me_group_appearance, listOf(
-        MeRow(MeItem.Theme, R.string.me_item_theme),
-        MeRow(MeItem.DarkMode, R.string.me_item_dark, enabled = false),
-        MeRow(MeItem.Language, R.string.me_item_language),
+        MeRow(MeItem.Appearance, R.string.me_item_appearance),
     )),
     MeGroup(R.string.me_group_transfer, listOf(
         MeRow(MeItem.BackupPrefs, R.string.me_item_backup_prefs),
@@ -127,6 +126,8 @@ private fun iconOf(item: MeItem): Int = when (item) {
     MeItem.Sessions -> R.drawable.ic_session
     MeItem.Devices -> R.drawable.ic_devices
     MeItem.Biometric -> R.drawable.ic_login_fingerprint
+    MeItem.Trash -> R.drawable.ic_trash_bin
+    MeItem.Appearance -> R.drawable.ic_theme
     MeItem.NewDeviceAlert -> R.drawable.ic_wifi
     MeItem.Theme -> R.drawable.ic_theme
     MeItem.DarkMode -> R.drawable.ic_eye_off
@@ -386,13 +387,17 @@ fun MeScreen(
             }
         }
 
-        Text(
-            stringResource(R.string.me_logout), color = lin.danger, fontSize = 13.sp,
-            modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 6.dp)
-                .clip(RoundedCornerShape(10.dp))
+        Box(
+            Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(lin.surface)
+                .border(1.dp, lin.danger.copy(alpha = .34f), RoundedCornerShape(13.dp))
                 .clickable { onLogout() }
-                .padding(vertical = 10.dp),
-        )
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(stringResource(R.string.me_logout), color = lin.danger, fontSize = 12.5.sp)
+        }
         Spacer(Modifier.height(24.dp))
     }
 }

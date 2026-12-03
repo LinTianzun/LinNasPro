@@ -1368,4 +1368,8 @@
     <string name="transfer_state_failed">失败</string>
     <string name="media_root">全部媒体</string>
     <string name="media_offline_count">离线可用 %1$d 项</string>
+    <string name="files_quick_collections">合集</string>
+    <string name="files_quick_collections_meta">按主题把照片 / 视频 / 音乐聚在一起</string>
+    <string name="me_item_trash">回收站</string>
+    <string name="me_item_appearance">外观与体验</string>
 </resources>

@@ -112,11 +112,15 @@ private fun ThinBar(fraction: Float, color: Color, height: Int = 4) {
 @Composable
 private fun StatCell(value: String, label: String, modifier: Modifier = Modifier) {
     val lin = LocalLinNasColors.current
-    Column(modifier, horizontalAlignment = Alignment.Start) {
-        Text(value, color = lin.onPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    // v5 原型:统计三列居中,数字 15.5sp、标签 10sp(74% 透明)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            label, color = lin.onPrimary.copy(alpha = .72f), fontSize = 10.sp,
-            modifier = Modifier.padding(top = 1.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            value, color = lin.onPrimary, fontSize = 15.5.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            label, color = lin.onPrimary.copy(alpha = .74f), fontSize = 10.sp,
+            modifier = Modifier.padding(top = 3.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -126,9 +130,9 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit) {
     val lin = LocalLinNasColors.current
     val ctx = LocalContext.current
     // 设计稿 v6:亮主色 → 紫 的双色渐变(深色主题提亮 top、加紫底),内层叠柔光与底部压暗
-    val violet = Color(0xFF7C5CFF)
-    val gradTop = if (lin.isDark) lerp(lin.primary, Color.White, .16f) else lin.primary
-    val gradBottom = lerp(lin.primary, violet, if (lin.isDark) .46f else .55f)
+    // v5 原型:主色 → 与卡片底色 55% 混合的同色系渐变(不再加紫色)
+    val gradTop = lin.primary
+    val gradBottom = lerp(lin.primary, lin.surfaceHigh, .55f)
     Box(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
@@ -189,22 +193,26 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit) {
                 stringResource(state.greetingRes) + if (state.userName.isNotBlank()) {
                     stringResource(R.string.home_greeting_sep, state.userName)
                 } else "",
-                color = lin.onPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 11.dp),
+                color = lin.onPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
             )
             Row(
-                Modifier.fillMaxWidth().padding(top = 3.dp),
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    stringResource(
-                        R.string.home_storage_line,
+                // v5 原型:已用容量 22sp 粗体,「 / 总量」12sp 92% 透明
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                    Text(
                         Formatter.formatShortFileSize(ctx, mbToBytes(state.totalMB - state.freeMB)),
-                        Formatter.formatShortFileSize(ctx, mbToBytes(state.totalMB)),
-                    ),
-                    color = lin.onPrimary.copy(alpha = .84f), fontSize = 11.5.sp,
-                    modifier = Modifier.weight(1f),
-                )
+                        color = lin.onPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                    )
+                    Text(
+                        " / " + Formatter.formatShortFileSize(ctx, mbToBytes(state.totalMB)),
+                        color = lin.onPrimary.copy(alpha = .92f), fontSize = 12.sp,
+                        maxLines = 1, modifier = Modifier.padding(bottom = 3.dp),
+                    )
+                }
                 // 设计稿 v6:右侧「可用 X」胶囊(16% 底 + 内描边)
                 Text(
                     stringResource(
@@ -219,18 +227,19 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit) {
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
-            Box(Modifier.padding(top = 10.dp)) {
+            Box(Modifier.padding(top = 8.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+                    Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
                         .background(lin.onPrimary.copy(alpha = .20f)),
                 ) {
                     Box(
-                        Modifier.fillMaxWidth(state.usedPercent / 100f).height(4.dp)
-                            .background(if (state.critical) lin.danger else lin.onPrimary),
+                        Modifier.fillMaxWidth(state.usedPercent / 100f).height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(if (state.critical) lin.danger else lin.onPrimary.copy(alpha = .88f)),
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                 StatCell("${state.indexedFiles}", stringResource(R.string.home_stat_indexed), Modifier.weight(1f))
                 Box(Modifier.width(1.dp).height(26.dp).background(lin.onPrimary.copy(alpha = .16f)))
                 StatCell(

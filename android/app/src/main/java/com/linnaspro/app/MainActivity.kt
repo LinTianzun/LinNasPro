@@ -419,6 +419,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         when (item) {
             com.linnaspro.app.ui.me.MeItem.Space -> startActivity(Intent(this, SpaceActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Vault -> startActivity(Intent(this, VaultActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Trash -> startActivity(Intent(this, TrashActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Shares -> startActivity(Intent(this, SharesActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.LibraryAdmin -> startActivity(Intent(this, LibraryAdminActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Storage -> startActivity(Intent(this, StorageActivity::class.java))
@@ -429,7 +430,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             com.linnaspro.app.ui.me.MeItem.Alerts -> startActivity(Intent(this, AlertsActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Audit -> startActivity(Intent(this, AuditActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Users -> startActivity(Intent(this, UserAdminActivity::class.java))
-            com.linnaspro.app.ui.me.MeItem.Theme, com.linnaspro.app.ui.me.MeItem.Language ->
+            com.linnaspro.app.ui.me.MeItem.Biometric -> settingsTab.showSettingsPage(1)
+            com.linnaspro.app.ui.me.MeItem.Appearance, com.linnaspro.app.ui.me.MeItem.Theme, com.linnaspro.app.ui.me.MeItem.Language ->
                 com.linnaspro.app.ui.settings.PreferencesActivity.start(
                     this, com.linnaspro.app.ui.settings.PreferencesActivity.SECTION_APPEARANCE,
                 )

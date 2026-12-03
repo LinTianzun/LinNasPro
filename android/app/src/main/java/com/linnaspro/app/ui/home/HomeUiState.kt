@@ -218,3 +218,18 @@ fun sizeTextMB(mb: Double): String = when {
     mb >= 1024.0 -> String.format(java.util.Locale.US, "%.1f GB", mb / 1024.0)
     else -> String.format(java.util.Locale.US, "%.0f MB", mb)
 }
+
+/** 「不在媒体库展示」判定:libs 中任一条目的 mediaHide 前缀命中 vpath 即视为隐藏(大小写不敏感)。 */
+fun isMediaHidden(libs: List<com.linnaspro.app.Library>, vpath: String): Boolean {
+    val vp = vpath.replace('\\', '/').trimEnd('/').lowercase()
+    if (vp.isEmpty()) return false
+    for (lib in libs) {
+        for (rel in lib.mediaHide) {
+            val r = rel.replace('\\', '/').trimEnd('/').lowercase()
+            if (r.isEmpty()) continue
+            val prefix = ("/" + lib.id + "/" + r).lowercase()
+            if (vp == prefix || vp.startsWith(prefix + "/")) return true
+        }
+    }
+    return false
+}

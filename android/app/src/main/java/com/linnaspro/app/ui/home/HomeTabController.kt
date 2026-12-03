@@ -25,9 +25,13 @@ class HomeTabController(
             try {
                 val overview = repo.overview()
                 onOverview(overview)
+                // 「不在媒体库展示」(MediaHide)的文件/目录不得出现在「继续观看」「最近文件」
+                val libs = runCatching { repo.libs() }.getOrDefault(emptyList())
                 val recent = runCatching { repo.playbackRecent(limit = 20) }.getOrDefault(emptyList())
+                    .filterNot { isMediaHidden(libs, it.vpath) }
                 val recentFiles = runCatching { com.linnaspro.app.FavoritesStore.recents(ctx) }
                     .getOrDefault(emptyList())
+                    .filterNot { isMediaHidden(libs, it.vpath) }
                 val watch = watchRowsOf(recent.map { Triple(it.vpath, it.position, it.duration) })
                 // 备份设备 / 服务端任务失败不影响首页其余部分(非管理员时接口可能 403)。
                 val backups = runCatching { backupRowsFromDevices(repo.backupDevices()) }.getOrDefault(emptyList())

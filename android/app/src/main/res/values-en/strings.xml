@@ -1368,4 +1368,8 @@
     <string name="transfer_state_failed">Failed</string>
     <string name="media_root">All media</string>
     <string name="media_offline_count">%1$d items offline</string>
+    <string name="files_quick_collections">Collections</string>
+    <string name="files_quick_collections_meta">Group photos, videos and music by theme</string>
+    <string name="me_item_trash">Trash</string>
+    <string name="me_item_appearance">Appearance</string>
 </resources>
