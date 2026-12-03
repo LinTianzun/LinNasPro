@@ -26,6 +26,8 @@ class HomeTabController(
                 val overview = repo.overview()
                 onOverview(overview)
                 val recent = runCatching { repo.playbackRecent(limit = 20) }.getOrDefault(emptyList())
+                val recentFiles = runCatching { com.linnaspro.app.FavoritesStore.recents(ctx) }
+                    .getOrDefault(emptyList())
                 val watch = watchRowsOf(recent.map { Triple(it.vpath, it.position, it.duration) })
                 // 备份设备 / 服务端任务失败不影响首页其余部分(非管理员时接口可能 403)。
                 val backups = runCatching { backupRowsFromDevices(repo.backupDevices()) }.getOrDefault(emptyList())
@@ -62,6 +64,7 @@ class HomeTabController(
                     base.copy(
                         watch = watch,
                         tasks = taskRows,
+                        recent = homeRecentRowsFrom(recentFiles),
                         backups = backups,
                         greeting = greeting,
                         greetingRes = greetingResOf(greeting),

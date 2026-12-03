@@ -81,6 +81,22 @@ class HomeStateTest {
         assertEquals(0, rows[1].progressPercent)
     }
 
+    @Test fun recentRowsTakeThreeAndClassify() {
+        val refs = listOf(
+            com.linnaspro.app.FavoritesStore.Ref("/lib0/a.mkv", "a.mkv"),
+            com.linnaspro.app.FavoritesStore.Ref("/lib0/p.jpg", "p.jpg"),
+            com.linnaspro.app.FavoritesStore.Ref("/lib0/音乐", "音乐", isDir = true),
+            com.linnaspro.app.FavoritesStore.Ref("/lib0/d.pdf", "d.pdf"),
+        )
+        val rows = homeRecentRowsFrom(refs)
+        assertEquals(3, rows.size)
+        assertEquals("video", rows[0].kind)
+        assertEquals("MKV", rows[0].sub)
+        assertEquals("image", rows[1].kind)
+        assertEquals("folder", rows[2].kind)
+        assertEquals("", rows[2].sub)
+    }
+
     @Test fun backupRows() {
         val rows = backupRowsOf(listOf("Pixel 8" to "ok", "旧手机" to "fail"))
         assertTrue(rows[0].ok)

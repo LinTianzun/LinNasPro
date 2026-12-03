@@ -65,6 +65,30 @@ data class HomeBackupRow(
  * 首页状态:纯数据 + 纯 mapper,全部逻辑可单测。
  * UI 只负责资源化文案与布局,不在这里拼接中文字符串。
  */
+/**
+ * 首页「最近文件」一行:来自本机最近打开记录([com.linnaspro.app.FavoritesStore])。
+ * [kind] 只用于选图标/底色:folder / video / image / audio / other。
+ */
+data class HomeRecentRow(
+    val name: String,
+    val sub: String,
+    val kind: String,
+)
+
+/** 取最近 3 条;目录单独归类,文件按扩展名分组。 */
+fun homeRecentRowsFrom(refs: List<com.linnaspro.app.FavoritesStore.Ref>): List<HomeRecentRow> =
+    refs.take(3).map { r ->
+        val ext = com.linnaspro.app.FileKinds.extOf(r.name)
+        val kind = when {
+            r.isDir -> "folder"
+            ext in com.linnaspro.app.FileKinds.VIDEO -> "video"
+            ext in com.linnaspro.app.FileKinds.IMAGE -> "image"
+            ext in com.linnaspro.app.FileKinds.AUDIO -> "audio"
+            else -> "other"
+        }
+        HomeRecentRow(name = r.name, sub = if (r.isDir) "" else ext.uppercase(), kind = kind)
+    }
+
 data class HomeUiState(
     val greeting: Greeting = Greeting.Evening,
     /** 问候文案资源(由 greeting 推导,UI 直接 stringResource)。 */
@@ -89,6 +113,8 @@ data class HomeUiState(
     val scanLine: String = "",
     /** 传输中心任务行(真实服务端任务,空表示无活动任务)。 */
     val tasks: List<HomeTaskRow> = emptyList(),
+    /** 最近打开的文件/文件夹(首页「最近文件」),最多 3 条。 */
+    val recent: List<HomeRecentRow> = emptyList(),
     val watch: List<HomeWatchRow> = emptyList(),
     val backups: List<HomeBackupRow> = emptyList(),
     val unreadAlerts: Int = 0,

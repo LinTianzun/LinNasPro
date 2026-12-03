@@ -427,6 +427,69 @@ private fun BackupRows(state: HomeUiState) {
     }
 }
 
+/** 最近文件:36dp 分类色块 + 文件名 + 扩展名 meta;空态一行灰字。 */
+@Composable
+private fun RecentRows(state: HomeUiState) {
+    val lin = LocalLinNasColors.current
+    if (state.recent.isEmpty()) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_folder), null,
+                tint = lin.textDim.copy(alpha = .75f), modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(R.string.home_empty_recent), color = lin.textDim, fontSize = 12.5.sp,
+            )
+        }
+        return
+    }
+    state.recent.forEach { r ->
+        val tint = when (r.kind) {
+            "video" -> lin.primary
+            "image" -> lin.success
+            "audio" -> lerp(lin.primary, lin.danger, .45f)
+            "folder" -> lin.textDim
+            else -> lin.textDim
+        }
+        val icon = when (r.kind) {
+            "video" -> R.drawable.ic_play
+            "image" -> R.drawable.ic_image
+            "audio" -> R.drawable.ic_music
+            "folder" -> R.drawable.ic_folder
+            else -> R.drawable.ic_file
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
+                    .background(tint.copy(alpha = .14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    r.name, color = lin.text, fontSize = 13.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (r.sub.isNotBlank()) {
+                    Text(
+                        r.sub, color = lin.textDim, fontSize = 10.5.sp,
+                        modifier = Modifier.padding(top = 1.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** 继续观看:76×48 渐变缩略图 + 标题/meta + 3dp 进度。 */
 @Composable
 private fun WatchRows(state: HomeUiState) {
@@ -499,12 +562,7 @@ fun HomeScreen(state: HomeUiState, onRefresh: () -> Unit, onQuick: (HomeQuick) -
             stringResource(R.string.home_section_recent),
             stringResource(R.string.home_view_all),
         ) { onQuick(HomeQuick.Files) }
-        HomeCard {
-            Text(
-                stringResource(R.string.home_empty_recent), color = lin.textDim, fontSize = 12.5.sp,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-            )
-        }
+        HomeCard { RecentRows(state) }
         Spacer(Modifier.height(28.dp))
     }
 }
