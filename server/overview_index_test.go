@@ -32,27 +32,37 @@ func overviewPlan(tb testing.TB, ix *Index, query string) string {
 
 func TestOverviewAggregatesUseCoveringIndex(t *testing.T) {
 	ix := openNameFTSIndex(t)
+	// mustUse 允许列出多条等价索引:只要选中其中之一且是 index-only scan 即可。
+	// 空库上各索引代价都接近 0,规划器在等价候选之间如何取舍并无保证;
+	// 真正要守住的底线是「不走全表扫描、且索引覆盖所需列」。
 	cases := []struct {
 		name    string
 		query   string
-		mustUse string
+		mustUse []string
 	}{
 		{
 			name:    "各库文件数与字节",
 			query:   `SELECT lib_id, COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE is_dir = 0 GROUP BY lib_id`,
-			mustUse: "idx_files_lib_nodir",
+			mustUse: []string{"idx_files_lib_nodir"},
 		},
 		{
 			name:    "各类型条目数",
 			query:   `SELECT kind, COUNT(*) FROM files GROUP BY kind`,
-			mustUse: "idx_files_kind_only",
+			mustUse: []string{"idx_files_kind_only", "idx_files_kind_modtime"},
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			plan := overviewPlan(t, ix, c.query)
-			if !strings.Contains(plan, c.mustUse) {
-				t.Fatalf("执行计划未使用 %s:\n%s", c.mustUse, plan)
+			used := false
+			for _, name := range c.mustUse {
+				if strings.Contains(plan, name) {
+					used = true
+					break
+				}
+			}
+			if !used {
+				t.Fatalf("执行计划未使用 %v 之一:\n%s", c.mustUse, plan)
 			}
 			// 命中的索引必须覆盖所需列,否则仍要回表 —— 计划里出现 "USING INDEX"
 			// 而缺少 "COVERING" 时,SQLite 只是按索引定位再读表,省不下多少。

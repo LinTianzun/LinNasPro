@@ -76,6 +76,7 @@ var indexMigrations = []schemaMigration{
 	{version: 3, name: "media_sort_nocase", apply: indexSchemaV3},
 	{version: 4, name: "overview_aggregate_cov", apply: indexSchemaV4},
 	{version: 5, name: "media_stats_cov", apply: indexSchemaV5},
+	{version: 6, name: "files_by_kind_sort", apply: indexSchemaV6},
 }
 
 // OpenIndex opens/creates index.db in dataDir.
@@ -281,6 +282,18 @@ func indexSchemaV5(ex schemaExecer) error {
 	_, err := ex.Exec(
 		`CREATE INDEX IF NOT EXISTS idx_files_media_stats
 			ON files(kind, taken_time, lib_id, parent) WHERE is_dir = 0`)
+	return err
+}
+
+// indexSchemaV6 为「按类型列文件」(/api/files/by-kind)补排序索引。
+//
+// 该接口固定 `WHERE is_dir = 0 AND kind = ? ... ORDER BY mod_time DESC LIMIT ? OFFSET ?`。
+// 原索引都以 name / taken_time / size 排序,mod_time 只能靠「把命中行全取出来再建
+// 临时 B 树排序」,文档类一次翻页就要把几万行读进来。补 (kind, mod_time) 后
+// kind 等值 + 下一列有序,排序直接由索引顺序满足,翻页只需读 LIMIT 那么多行。
+func indexSchemaV6(ex schemaExecer) error {
+	_, err := ex.Exec(
+		`CREATE INDEX IF NOT EXISTS idx_files_kind_modtime ON files(kind, mod_time)`)
 	return err
 }
 
