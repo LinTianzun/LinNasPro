@@ -1430,4 +1430,17 @@
     <string name="search_retry">Retry</string>
     <string name="search_failed">Search failed</string>
     <string name="search_dir_hint">Folder path copied — browse it in Files</string>
+    <string name="security_title">Security center</string>
+    <string name="security_sub">Sessions · devices · alerts · audit</string>
+    <string name="security_stat_sessions">Active sessions</string>
+    <string name="security_stat_devices">Devices online</string>
+    <string name="security_stat_alerts">Unread alerts</string>
+    <string name="security_row_sessions">Sessions</string>
+    <string name="security_row_devices">Devices</string>
+    <string name="security_row_alerts">Login alerts</string>
+    <string name="security_row_audit">Audit log</string>
+    <string name="security_row_users">User management</string>
+    <string name="security_row_soon">Coming soon</string>
+    <string name="security_load_failed">Failed to load security data</string>
+    <string name="me_item_security">Security center</string>
 </resources>

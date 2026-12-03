@@ -50,7 +50,7 @@ enum class MeItem(val adminOnly: Boolean = false) {
     Space, Vault,
     Backup, BackupDevices, Shares,
     LibraryAdmin(true), Storage, Maintenance, Tasks,
-    Password, Sessions, Devices, Biometric, NewDeviceAlert, Trash,
+    Password, Security, Sessions, Devices, Biometric, NewDeviceAlert, Trash,
     Appearance, Theme, DarkMode, Language,
     BackupPrefs, DownloadDir, OfflineCache,
     VersionCheck, About, Help,
@@ -75,6 +75,7 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
         MeRow(MeItem.Vault, R.string.me_item_vault),
     )),
     MeGroup(R.string.me_group_security, listOf(
+        MeRow(MeItem.Security, R.string.me_item_security),
         MeRow(MeItem.Backup, R.string.me_item_backup),
         MeRow(MeItem.BackupDevices, R.string.me_item_backup_devices),
         MeRow(MeItem.Shares, R.string.me_item_shares),
@@ -123,6 +124,7 @@ private fun iconOf(item: MeItem): Int = when (item) {
     MeItem.Maintenance -> R.drawable.ic_wrench
     MeItem.Tasks -> R.drawable.ic_scan
     MeItem.Password -> R.drawable.ic_key
+    MeItem.Security -> R.drawable.ic_shield
     MeItem.Sessions -> R.drawable.ic_session
     MeItem.Devices -> R.drawable.ic_devices
     MeItem.Biometric -> R.drawable.ic_login_fingerprint

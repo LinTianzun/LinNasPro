@@ -110,6 +110,9 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- v4 界面改版 P4:备份与恢复 -->
         <activity
+            android:name=".SecurityCenterActivity"
+            android:exported="false" />
+        <activity
             android:name=".SearchActivity"
             android:exported="false" />
         <activity

@@ -427,6 +427,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             com.linnaspro.app.ui.me.MeItem.Sessions -> startActivity(Intent(this, SessionsActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Devices -> startActivity(Intent(this, DevicesActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.VersionCheck -> startActivity(Intent(this, VersionCheckActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Security -> SecurityCenterActivity.start(this)
             com.linnaspro.app.ui.me.MeItem.Alerts -> startActivity(Intent(this, AlertsActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Audit -> startActivity(Intent(this, AuditActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Users -> startActivity(Intent(this, UserAdminActivity::class.java))

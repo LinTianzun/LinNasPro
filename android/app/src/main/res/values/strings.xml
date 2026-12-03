@@ -1430,4 +1430,17 @@
     <string name="search_retry">重试</string>
     <string name="search_failed">搜索失败</string>
     <string name="search_dir_hint">文件夹路径已复制,可到文件页浏览</string>
+    <string name="security_title">安全中心</string>
+    <string name="security_sub">会话 · 设备 · 告警 · 审计</string>
+    <string name="security_stat_sessions">活跃会话</string>
+    <string name="security_stat_devices">在线设备</string>
+    <string name="security_stat_alerts">未读告警</string>
+    <string name="security_row_sessions">会话管理</string>
+    <string name="security_row_devices">设备管理</string>
+    <string name="security_row_alerts">登录告警</string>
+    <string name="security_row_audit">审计日志</string>
+    <string name="security_row_users">用户管理</string>
+    <string name="security_row_soon">该功能即将到来</string>
+    <string name="security_load_failed">安全数据加载失败</string>
+    <string name="me_item_security">安全中心</string>
 </resources>
