@@ -30,7 +30,11 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.core.content.FileProvider
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import com.linnaspro.app.ui.image.ImageFilmstrip
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowCompat
@@ -111,10 +115,11 @@ class ImageActivity : AppCompatActivity() {
 
     private lateinit var topScrim: View
 
-    private lateinit var filmstrip: RecyclerView
-
-    private var stripAdapter: FilmstripAdapter? = null
     private var pager0: ViewPager2? = null
+
+    /** 胶片条当前页(Compose state,和 pager 双向同步)。 */
+    private val stripIndex = androidx.compose.runtime.mutableStateOf(0)
+    private var stripData: List<Any> = emptyList()
 
     private lateinit var topBar: View
     private lateinit var bottomBar: View
@@ -160,13 +165,8 @@ class ImageActivity : AppCompatActivity() {
         topBar = findViewById(R.id.topBar)
         bottomBar = findViewById(R.id.bottomBar)
         topScrim = findViewById(R.id.topScrim)
-        filmstrip = findViewById(R.id.filmstrip)
-        val primary = MaterialColors.getColor(findViewById<View>(R.id.ivRoot), R.attr.lPrimary)
-        stripAdapter = FilmstripAdapter(urls, primary).also { adapter ->
-            filmstrip.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
-            filmstrip.adapter = adapter
-            adapter.onPick = { pos -> pager0?.setCurrentItem(pos, true) }
-        }
+        stripData = urls.map { imageData(it) }
+        stripIndex.value = currentIndex
         tvName = findViewById(R.id.tvName)
         tvIndex = findViewById(R.id.tvIndex)
         btnSave = findViewById(R.id.btnSave)
@@ -185,13 +185,21 @@ class ImageActivity : AppCompatActivity() {
             v.setPadding(bars.left, 0, bars.right, 0)
             insets
         }
+        val pagerView = findViewById<ViewPager2>(R.id.imagePager)
         findViewById<ComposeView>(R.id.imageActionsCompose).setContent {
             LinNasTheme {
-                ImageActionsCard(
-                    state = imageState,
-                    onFav = { toggleFavorite() },
-                    onShare = { shareCurrent() },
-                )
+                Column(Modifier.fillMaxWidth()) {
+                    ImageFilmstrip(
+                        data = stripData,
+                        selected = stripIndex.value,
+                        onPick = { pos -> pagerView.setCurrentItem(pos, true) },
+                    )
+                    ImageActionsCard(
+                        state = imageState,
+                        onFav = { toggleFavorite() },
+                        onShare = { shareCurrent() },
+                    )
+                }
             }
         }
 
@@ -203,9 +211,8 @@ class ImageActivity : AppCompatActivity() {
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 currentIndex = position
+                stripIndex.value = position
                 updateChrome()
-                stripAdapter?.select(position)
-                filmstrip.smoothScrollToPosition(position)
             }
         })
         updateChrome()
@@ -249,7 +256,6 @@ class ImageActivity : AppCompatActivity() {
         val canSave = isHttp(urls.getOrElse(currentIndex) { "" })
         btnSave.isEnabled = canSave
         btnSave.alpha = if (canSave) 1f else 0.4f
-        stripAdapter?.select(currentIndex)
         loadImageMeta()
     }
 
@@ -701,67 +707,6 @@ class ImageActivity : AppCompatActivity() {
     }
 
     // ---------- 翻页适配器 ----------
-
-    /** v6 底部胶片条:横向缩略图,选中项描主色边,点击切页。 */
-    private inner class FilmstripAdapter(
-        private val urls: List<String>,
-        private val primary: Int,
-    ) : RecyclerView.Adapter<FilmstripAdapter.Holder>() {
-
-        var onPick: ((Int) -> Unit)? = null
-        private var selected = 0
-
-        inner class Holder(val img: AppCompatImageView, val bg: GradientDrawable) : RecyclerView.ViewHolder(img.parent as View) {
-            init {
-                itemView.setOnClickListener { onPick?.invoke(adapterPosition) }
-            }
-        }
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-            val ctx = parent.context
-            val size = dp(56)
-            val box = FrameLayout(ctx).apply {
-                layoutParams = RecyclerView.LayoutParams(size, size).apply { rightMargin = dp(6) }
-                setPadding(dp(3), dp(3), dp(3), dp(3))
-            }
-            val bg = GradientDrawable().apply {
-                cornerRadius = dp(9).toFloat()
-                setColor(Color.parseColor("#1AFFFFFF"))
-                setStroke(dp(2), Color.TRANSPARENT)
-            }
-            box.background = bg
-            val img = AppCompatImageView(ctx).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                clipToOutline = true
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(7).toFloat()
-                    setColor(android.graphics.Color.parseColor("#22FFFFFF"))
-                }
-            }
-            box.addView(img)
-            return Holder(img, bg)
-        }
-
-        override fun getItemCount(): Int = urls.size
-
-        override fun onBindViewHolder(holder: Holder, position: Int) {
-            holder.img.load(imageData(urls[position])) {
-                crossfade(true)
-                placeholder(android.graphics.Color.parseColor("#1AFFFFFF"))
-            }
-            holder.bg.setStroke(dp(2), if (position == selected) primary else Color.TRANSPARENT)
-        }
-
-        fun select(index: Int) {
-            if (index == selected) return
-            selected = index
-            notifyDataSetChanged()
-        }
-    }
 
     private inner class ImagePagerAdapter(
         private val urls: List<String>,

@@ -89,7 +89,6 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
     )),
     MeGroup(R.string.me_group_account, listOf(
         MeRow(MeItem.Password, R.string.me_item_password),
-        MeRow(MeItem.Devices, R.string.me_item_devices),
         MeRow(MeItem.Biometric, R.string.me_item_biometric),
         MeRow(MeItem.NewDeviceAlert, R.string.me_item_new_device, enabled = false),
     )),

@@ -277,7 +277,7 @@ class MediaTabController(
         allEntries = list
         folder.setEntries(list)
         if (mode == "flat") {
-            adapter.submitWithWatch(watchRows(), list)
+            adapter.submitWithWatch(if (type == "video") watchRows() else emptyList(), list)
         } else {
             renderFolder()
         }
@@ -316,7 +316,7 @@ class MediaTabController(
             watchLoading = false
             if (type == this@MediaTabController.type) {
                 if (mode == "flat") {
-                    adapter.submitWithWatch(watchRows(), allEntries)
+                    adapter.submitWithWatch(if (type == "video") watchRows() else emptyList(), allEntries)
                 } else if (folder.path.isEmpty()) {
                     renderFolder()
                 }
@@ -355,7 +355,7 @@ class MediaTabController(
         val page = folder.listCurrent()
         folderAdapter.submit(
             page.dirs + page.files,
-            if (folder.path.isEmpty() && mode == "folder") watchRows() else emptyList(),
+            emptyList(),
         )
         empty.visibility = if (page.isEmpty) View.VISIBLE else View.GONE
     }

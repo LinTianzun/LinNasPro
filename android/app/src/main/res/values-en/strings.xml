@@ -1529,6 +1529,15 @@
     <string name="connect_none_found">No server found, enter the address manually</string>
     <string name="connect_empty">Please enter the server address</string>
     <string name="connect_saved">Server address saved</string>
+    <string name="connect_title">Connect to server</string>
+    <string name="connect_title_sub">Pick a LinNasPro on this network</string>
+    <string name="connect_failed">Connection failed: %1$s — make sure the server is running</string>
+    <string name="connect_connected">Connected</string>
+    <string name="connect_scan_sub">Finds running LinNasPro servers on the same Wi-Fi</string>
+    <string name="connect_scan_hint">Tap Scan on the right to look for servers</string>
+    <string name="connect_testing">Connecting…</string>
+    <string name="connect_recent">Recent</string>
+    <string name="connect_note">Switching server signs you out. Prefer scan results on the same Wi-Fi; type IP:port if the address changed.</string>
     <string name="about_app_name">LinNasPro</string>
     <string name="about_tagline">Your private cloud on the LAN</string>
     <string name="about_section_version">Version</string>
@@ -1552,4 +1561,20 @@
     <string name="vc_log_149">1.9.47 · square media covers, image viewer filmstrip, account and entry cleanup</string>
     <string name="vc_log_148">1.9.46 · image viewer and shares redrawn for v6, library admin and storage analysis revamp</string>
     <string name="vc_log_147">1.9.45 · square file grid, media grid/list crash fix</string>
+    <string name="storage_trend_title">Growth in 30 days</string>
+    <string name="storage_trend_sub">Hourly samples · indexed files only</string>
+    <string name="storage_trend_empty">Not enough samples yet (generated after an index scan)</string>
+    <string name="storage_trend_axis">30 days ago — today</string>
+    <string name="storage_kind_section">By type</string>
+    <string name="storage_kind_value">%1$s · %2$d%%</string>
+    <string name="storage_cleanup_section">Cleanup</string>
+    <string name="storage_cleanup_dup">Duplicate files</string>
+    <string name="storage_cleanup_dup_sub">%1$d groups · %2$s reclaimable</string>
+    <string name="storage_cleanup_dup_none">Not scanned yet, tap to start</string>
+    <string name="storage_cleanup_scanning">Scanning…</string>
+    <string name="storage_cleanup_large">Largest files</string>
+    <string name="storage_cleanup_large_sub">%1$s · %2$s</string>
+    <string name="storage_cleanup_large_none">No files larger than 100MB</string>
+    <string name="storage_cleanup_trash">Trash</string>
+    <string name="storage_cleanup_trash_sub">Deleted files can be restored from Trash</string>
 </resources>

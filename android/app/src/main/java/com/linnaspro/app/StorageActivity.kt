@@ -1,6 +1,7 @@
 package com.linnaspro.app
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,8 +12,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +28,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,6 +74,8 @@ class StorageActivity : ScreenScaffold() {
         val history: JSONObject?,
         val rules: JSONObject?,
         val jobs: JSONObject?,
+        val trend: JSONObject?,
+        val kinds: JSONObject?,
     )
 
     override fun title() = getString(R.string.storage_title)
@@ -91,7 +97,9 @@ class StorageActivity : ScreenScaffold() {
             val history = fetch { client.patrolLast(10) }
             val rules = if (canOrganize) fetch { client.organizeRules() } else null
             val jobs = if (canOrganize) fetch { client.organizeJobs() } else null
-            page.value = StoragePage(summary, disks, large, dup, patrol, history, rules, jobs)
+            val trend = fetch { client.storageTrend(30) }
+            val kinds = fetch { client.storageBreakdown("kind", 8) }
+            page.value = StoragePage(summary, disks, large, dup, patrol, history, rules, jobs, trend, kinds)
         }
     }
 
@@ -115,6 +123,9 @@ class StorageActivity : ScreenScaffold() {
                 SubLoading()
             } else {
                 DonutCard(data.disks, data.summary)
+                TrendCard(data.trend)
+                KindCard(data.kinds)
+                CleanupCard(data.dup, data.large)
                 OverviewCard(data.summary)
                 DisksCard(data.disks)
                 LargeCard(data.large)
@@ -207,6 +218,215 @@ class StorageActivity : ScreenScaffold() {
                 stringResource(R.string.storage_analysis_total, formatGB(totalGB.toDouble())),
                 fontSize = 10.5.sp, color = colors.textDim,
             )
+        }
+    }
+
+    /** 近 30 天体积趋势(v6「近 30 天增长」):取最近 14 个采样画柱状图。 */
+    @Composable
+    private fun TrendCard(trend: JSONObject?) {
+        val colors = LocalLinNasColors.current
+        SubCard {
+            val totalObj = trend?.optJSONObject("total")
+            val delta = totalObj?.optLong("weekDeltaBytes") ?: 0L
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.storage_trend_title),
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.text,
+                    )
+                    Text(
+                        stringResource(R.string.storage_trend_sub),
+                        fontSize = 10.5.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                Text(
+                    text = (if (delta >= 0) "+" else "-") + FileFormat.size(kotlin.math.abs(delta)),
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.primary,
+                )
+            }
+            val points = totalObj?.optJSONArray("points")
+            if (points == null || points.length() < 2) {
+                SubNote(stringResource(R.string.storage_trend_empty))
+                return@SubCard
+            }
+            val values = ArrayList<Long>(points.length())
+            for (i in 0 until points.length()) {
+                values.add(points.optJSONObject(i)?.optLong("bytes") ?: 0L)
+            }
+            val tail = values.takeLast(14).map { it.coerceAtLeast(0L) }
+            val max = (tail.maxOrNull() ?: 0L).coerceAtLeast(1L)
+            val min = tail.minOrNull() ?: 0L
+            val span = (max - min).coerceAtLeast(1L)
+            Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier.fillMaxWidth().height(76.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                tail.forEach { v ->
+                    val frac = (((v - min).toFloat() / span) * 0.78f + 0.22f).coerceIn(0.15f, 1f)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight(frac)
+                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(colors.primary, colors.primary.copy(alpha = 0.32f)),
+                                ),
+                            ),
+                    )
+                }
+            }
+            Text(
+                stringResource(R.string.storage_trend_axis),
+                fontSize = 10.sp, color = colors.textDim, modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+
+    /** 按类型占比(v6「按类型」):视频 / 图片 / 音频 / 其他,体积来自 /api/storage/breakdown。 */
+    @Composable
+    private fun KindCard(kinds: JSONObject?) {
+        val colors = LocalLinNasColors.current
+        val items = kinds?.optJSONArray("items") ?: JSONArray()
+        if (items.length() == 0) return
+        SubSection(stringResource(R.string.storage_kind_section))
+        SubCard {
+            val totalBytes = kinds?.optLong("totalBytes") ?: 0L
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val key = item.optString("key")
+                val name = item.optString("name").ifBlank { key }
+                val bytes = item.optLong("bytes")
+                val pct = if (totalBytes > 0) (bytes * 100.0 / totalBytes).toInt().coerceIn(0, 100) else 0
+                val tint = when (key) {
+                    "video" -> colors.primary
+                    "image" -> Color(0xFF59D3A6)
+                    "audio" -> Color(0xFFC08BD9)
+                    else -> Color(0xFFF2C879)
+                }
+                val icon = when (key) {
+                    "video" -> R.drawable.ic_video
+                    "image" -> R.drawable.ic_image
+                    "audio" -> R.drawable.ic_music
+                    else -> R.drawable.ic_file
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+                    }
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, fontSize = 12.5.sp, color = colors.text, modifier = Modifier.weight(1f))
+                            Text(
+                                stringResource(R.string.storage_kind_value, FileFormat.size(bytes), pct),
+                                fontSize = 11.sp, color = colors.textDim,
+                            )
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Box(
+                            Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(999.dp))
+                                .background(colors.text.copy(alpha = 0.08f)),
+                        ) {
+                            Box(
+                                Modifier.fillMaxWidth(pct / 100f).fillMaxHeight()
+                                    .clip(RoundedCornerShape(999.dp)).background(tint),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** 可清理(v6):重复文件 / 大文件 Top / 回收站 三个快捷入口。 */
+    @Composable
+    private fun CleanupCard(dup: JSONObject?, large: JSONObject?) {
+        SubSection(stringResource(R.string.storage_cleanup_section))
+        SubCard {
+            val wasted = dup?.optLong("wastedBytes") ?: 0L
+            val groups = dup?.optJSONArray("groups")?.length() ?: 0
+            val dupSub = when {
+                dup?.optBoolean("scanning") == true -> stringResource(R.string.storage_cleanup_scanning)
+                groups > 0 -> stringResource(R.string.storage_cleanup_dup_sub, groups, FileFormat.size(wasted))
+                else -> stringResource(R.string.storage_cleanup_dup_none)
+            }
+            CleanupRow(
+                icon = R.drawable.ic_sweep,
+                title = stringResource(R.string.storage_cleanup_dup),
+                sub = dupSub,
+                badge = if (groups > 0) groups.toString() else null,
+                onClick = { startDupScan() },
+            )
+            val items = large?.optJSONArray("items") ?: JSONArray()
+            val first = items.optJSONObject(0)
+            val largeSub = if (first != null) {
+                stringResource(
+                    R.string.storage_cleanup_large_sub,
+                    first.optString("name").ifBlank { first.optString("path") },
+                    FileFormat.size(first.optLong("size")),
+                )
+            } else {
+                stringResource(R.string.storage_cleanup_large_none)
+            }
+            CleanupRow(
+                icon = R.drawable.ic_file,
+                title = stringResource(R.string.storage_cleanup_large),
+                sub = largeSub,
+                badge = null,
+                onClick = {},
+            )
+            CleanupRow(
+                icon = R.drawable.ic_trash_bin,
+                title = stringResource(R.string.storage_cleanup_trash),
+                sub = stringResource(R.string.storage_cleanup_trash_sub),
+                badge = null,
+                onClick = { startActivity(android.content.Intent(this@StorageActivity, TrashActivity::class.java)) },
+            )
+        }
+    }
+
+    @Composable
+    private fun CleanupRow(
+        icon: Int,
+        title: String,
+        sub: String,
+        badge: String?,
+        onClick: () -> Unit,
+    ) {
+        val colors = LocalLinNasColors.current
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable { onClick() }
+                .padding(vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(colors.surfaceHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(icon), contentDescription = null, tint = colors.textDim, modifier = Modifier.size(16.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 12.5.sp, color = colors.text)
+                Text(sub, fontSize = 10.5.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp))
+            }
+            if (badge != null) {
+                Text(badge, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+            } else {
+                Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = colors.textDim, modifier = Modifier.size(14.dp))
+            }
         }
     }
 

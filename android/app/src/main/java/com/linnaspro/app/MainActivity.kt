@@ -435,7 +435,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             com.linnaspro.app.ui.me.MeItem.Alerts -> startActivity(Intent(this, AlertsActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Audit -> startActivity(Intent(this, AuditActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Users -> startActivity(Intent(this, UserAdminActivity::class.java))
-            com.linnaspro.app.ui.me.MeItem.Biometric -> settingsTab.showSettingsPage(1)
+            com.linnaspro.app.ui.me.MeItem.Biometric -> openSettings(1)
             com.linnaspro.app.ui.me.MeItem.Appearance, com.linnaspro.app.ui.me.MeItem.Theme, com.linnaspro.app.ui.me.MeItem.Language ->
                 com.linnaspro.app.ui.settings.PreferencesActivity.start(
                     this, com.linnaspro.app.ui.settings.PreferencesActivity.SECTION_APPEARANCE,

@@ -80,17 +80,6 @@
         android:paddingTop="10dp"
         android:paddingBottom="12dp">
 
-        <!-- 可滑动缩略图条,选中项描边主色。 -->
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/filmstrip"
-            android:layout_width="match_parent"
-            android:layout_height="68dp"
-            android:layout_marginTop="2dp"
-            android:clipToPadding="false"
-            android:overScrollMode="never"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp" />
-
         <!-- 计数与分享/保存/详情行:保留 id,动作已移入下方信息卡,默认隐藏。 -->
         <LinearLayout
             android:layout_width="match_parent"

@@ -296,6 +296,14 @@ internal fun LinNasProClient.ackAlerts(ids: List<String>, all: Boolean = false):
 
 internal fun LinNasProClient.storageSummary(): JSONObject = JSONObject(get("/api/storage/summary"))
 
+/** 存储空间趋势(GET /api/storage/trend):total.points 是按小时采样,weekDeltaBytes 为近 7 天增量。 */
+internal fun LinNasProClient.storageTrend(days: Int = 30): JSONObject =
+    JSONObject(get("/api/storage/trend", mapOf("days" to days.toString())))
+
+/** 空间构成(GET /api/storage/breakdown):group=kind 时按 视频/图片/音频/其他 聚合。 */
+internal fun LinNasProClient.storageBreakdown(group: String = "kind", limit: Int = 8): JSONObject =
+    JSONObject(get("/api/storage/breakdown", mapOf("group" to group, "limit" to limit.toString())))
+
 /** 大文件列表(按大小倒序)。 */
 /** 大文件列表(按大小倒序)。 */
 

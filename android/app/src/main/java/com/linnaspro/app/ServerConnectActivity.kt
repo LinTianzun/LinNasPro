@@ -3,71 +3,199 @@ package com.linnaspro.app
 import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.connect.ConnectServer
 import com.linnaspro.app.ui.connect.ServerConnectScreen
 import com.linnaspro.app.ui.connect.ServerConnectState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
-/** 「连接服务器」独立页:查看当前地址、手动输入或 mDNS 发现新服务器。 */
+/** 「连接服务器」独立页:查看当前地址、手动输入、mDNS 发现、最近连接。 */
 class ServerConnectActivity : AppCompatActivity() {
 
     private val state = ServerConnectState()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Prefs.init(applicationContext)
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
-        Prefs.init(applicationContext)
-        state.current = ServerConfig.displayLabel().ifBlank { ServerConfig.baseUrl }
+        state.currentName = ServerConfig.displayLabel().ifBlank { "" }
+        state.currentAddress = ServerConfig.baseUrl
         state.input = ServerConfig.baseUrl
+        state.history = loadHistory()
         val view = ComposeView(this)
         view.setContent {
             LinNasTheme {
-                ServerConnectScreen(
-                    state = state,
-                    onScan = { scan() },
-                    onConnect = { connect() },
-                )
+                Column(Modifier.fillMaxSize()) {
+                    ConnectTopBar(onBack = { finish() })
+                    ServerConnectScreen(
+                        state = state,
+                        onScan = { scan() },
+                        onConnect = { connect() },
+                        onPick = { server -> state.input = server.address; connect() },
+                    )
+                }
             }
         }
         setContentView(view)
+    }
+
+    @Composable
+    private fun ConnectTopBar(onBack: () -> Unit) {
+        val c = LocalLinNasColors.current
+        Row(
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).clickable { onBack() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_back), contentDescription = stringResource(R.string.action_back),
+                    tint = c.text, modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.connect_title),
+                    fontSize = 19.sp, fontWeight = FontWeight.Bold, color = c.text,
+                )
+                Text(
+                    stringResource(R.string.connect_title_sub),
+                    fontSize = 10.5.sp, color = c.textDim, modifier = Modifier.padding(top = 1.dp),
+                )
+            }
+        }
     }
 
     private fun scan() {
         if (state.scanning) return
         state.scanning = true
         state.message = ""
+        state.error = false
         lifecycleScope.launch {
-            val found = MdnsDiscovery.discover(timeoutMs = 2500).map { ConnectServer(it.name.ifBlank { "LinNasPro" }, it.ip + ":" + it.port) }
+            val found = withContext(Dispatchers.IO) {
+                runCatching { MdnsDiscovery.discover(timeoutMs = 2500) }.getOrDefault(emptyList())
+            }.map { ConnectServer(it.name.ifBlank { "LinNasPro" }, it.ip + ":" + it.port, it.version) }
             state.servers = found
             state.scanning = false
-            if (found.isEmpty()) state.message = getString(R.string.connect_none_found)
+            if (found.isEmpty()) {
+                state.message = getString(R.string.connect_none_found)
+                state.error = false
+            }
         }
     }
 
     private fun connect() {
+        if (state.connecting) return
         var addr = state.input.trim()
         if (addr.isEmpty()) {
             state.message = getString(R.string.connect_empty)
+            state.error = true
             return
         }
         if (!addr.startsWith("http://") && !addr.startsWith("https://")) addr = "http://$addr"
-        ServerConfig.baseUrl = addr
-        toast(getString(R.string.connect_saved))
-        startActivity(
-            Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-            },
-        )
-        finish()
+        val oldBase = ServerConfig.baseUrl
+        val oldToken = ServerConfig.token
+        state.connecting = true
+        state.message = ""
+        state.error = false
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    ServerConfig.baseUrl = addr
+                    val client = LinNasProClient()
+                    val name = client.serverName()
+                    val version = client.version()
+                    Triple(client.health(), name, version)
+                }.getOrDefault(Triple(false, "", ""))
+            }
+            state.connecting = false
+            if (!ok.first) {
+                // 连不上就恢复原来的地址,避免把 App 留在坏地址上。
+                ServerConfig.baseUrl = oldBase
+                ServerConfig.token = oldToken
+                state.message = getString(R.string.connect_failed, addr)
+                state.error = true
+                return@launch
+            }
+            ServerConfig.baseUrl = addr
+            ServerConfig.token = ""
+            ServerConfig.sessionToken = ""
+            saveHistory(ConnectServer(ok.second.ifBlank { "LinNasPro" }, addr, ok.third))
+            toast(getString(R.string.connect_saved))
+            startActivity(
+                Intent(this@ServerConnectActivity, LoginActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                },
+            )
+            finish()
+        }
+    }
+
+    private fun loadHistory(): List<ConnectServer> {
+        val raw = Prefs.get(HISTORY_KEY, "")
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { i ->
+                arr.optJSONObject(i)?.let {
+                    ConnectServer(it.optString("name"), it.optString("address"), it.optString("version"))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveHistory(server: ConnectServer) {
+        val next = (listOf(server) + loadHistory().filter { it.address != server.address }).take(5)
+        val arr = JSONArray()
+        next.forEach {
+            arr.put(
+                JSONObject().put("name", it.name).put("address", it.address).put("version", it.version),
+            )
+        }
+        Prefs.set(HISTORY_KEY, arr.toString())
+        state.history = next
     }
 
     private fun toast(msg: String) = android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
 
     companion object {
+        private const val HISTORY_KEY = "connect_history"
+
         fun start(ctx: android.content.Context) {
             ctx.startActivity(Intent(ctx, ServerConnectActivity::class.java))
         }
