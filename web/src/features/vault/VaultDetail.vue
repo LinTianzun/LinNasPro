@@ -12,6 +12,8 @@ const props = defineProps<{
   dirPath: string
   /** 缩略图地址(不可缩略时为空串) */
   thumb: string
+  /** 额外的范围动作(如「加入系列」「从系列移除」) */
+  extra?: { key: string; label: string; icon?: string }[]
 }>()
 
 const emit = defineEmits<{
@@ -59,6 +61,14 @@ const whereText = computed(() => {
       <button class="vdpanel__op" type="button" data-testid="vault-act-rename" @click="emit('action', 'rename')">重命名</button>
       <button class="vdpanel__op" type="button" data-testid="vault-act-move" @click="emit('action', 'move')">移动到</button>
       <button class="vdpanel__op" type="button" data-testid="vault-act-copy" @click="emit('action', 'copy')">复制到</button>
+      <button
+        v-for="a in extra || []"
+        :key="a.key"
+        class="vdpanel__op"
+        type="button"
+        :data-testid="`vault-act-${a.key}`"
+        @click="emit('action', a.key)"
+      >{{ a.label }}</button>
       <button v-if="!entry.isDir" class="vdpanel__op" type="button" data-testid="vault-act-export" @click="emit('action', 'export')">导出</button>
       <button class="vdpanel__op vdpanel__op--danger vdpanel__op--wide" type="button" data-testid="vault-act-delete" @click="emit('action', 'delete')">
         删除

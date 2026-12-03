@@ -200,3 +200,64 @@ test.describe('保险箱:窄屏详情抽屉', () => {
     expect(box!.y + box!.height).toBeLessThanOrEqual(vh - 4)
   })
 })
+
+test.describe('保险箱:我的系列(自建合集)', () => {
+  test('新建系列、打开、移出条目、重命名、删除', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await richVault(page)
+
+    await page.goto('/')
+    await page.getByPlaceholder('输入用户名').fill('admin')
+    await page.getByPlaceholder('输入密码').fill('admin')
+    await page.getByRole('button', { name: /登\s*录/ }).click()
+    await page.getByRole('link', { name: '隐私保险箱' }).click()
+    await page.getByLabel('保险箱密码').fill('test-password-123')
+    await page.getByRole('button', { name: '解锁' }).click()
+    await expect(page.locator('.vrow').first()).toBeVisible()
+
+    // 默认是目录浏览;切到「全部文件」才有文件与文件夹平铺
+    await page.getByTestId('vault-scope-all').click()
+    const fileRow = page.locator('.vrow', { hasText: '加密文档.txt' }).first()
+    await fileRow.click()
+
+    // 详情面板 →「加入系列」→ 新系列并加入
+    await page.getByTestId('vault-act-series').click()
+    await expect(page.getByTestId('series-modal')).toBeVisible()
+    await page.getByLabel('系列名称').fill('春节精选')
+    await page.locator('.ln-modal__foot').getByRole('button', { name: '创建并加入' }).click()
+    await expect(page.locator('.ln-toast').last()).toContainText('已创建系列「春节精选」')
+
+    // 我的系列:列表里能看到
+    await page.getByTestId('vault-scope-series').click()
+    await expect(page.getByTestId('series-list')).toBeVisible()
+    await expect(page.getByTestId('series-item')).toHaveCount(1)
+    await expect(page.getByTestId('series-item')).toContainText('春节精选')
+    await expect(page.getByTestId('series-item')).toContainText('1 项')
+
+    // 打开系列:只列系列里的条目
+    await page.getByTestId('series-open').click()
+    await expect(page.getByTestId('series-head')).toContainText('春节精选')
+    await expect(page.locator('.vrow')).toHaveCount(1)
+    await expect(page.locator('.vrow')).toContainText('加密文档.txt')
+
+    // 从系列移除 → 空态
+    await page.locator('.vrow').first().click()
+    await page.getByTestId('vault-act-unseries').click()
+    await expect(page.locator('.ln-toast').last()).toContainText('已从系列移除')
+    await expect(page.locator('.vrow')).toHaveCount(0)
+    await expect(page.locator('.vault__body')).toContainText('这个系列还是空的')
+
+    // 返回列表 → 重命名
+    await page.getByTestId('series-back').click()
+    await page.getByTestId('series-rename').click()
+    await page.getByLabel('系列名称').fill('春节留档')
+    await page.locator('.ln-modal__foot').getByRole('button', { name: '保存' }).click()
+    await expect(page.getByTestId('series-item')).toContainText('春节留档')
+
+    // 删除系列(需确认),只删系列不动文件
+    await page.getByTestId('series-delete').click()
+    await page.getByTestId('confirm-ok').click()
+    await expect(page.getByTestId('series-empty')).toBeVisible()
+    await expect(page.getByTestId('series-item')).toHaveCount(0)
+  })
+})
