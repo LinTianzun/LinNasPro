@@ -209,6 +209,18 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hits = s.filterHits(hits, mode)
+	// 完全隐藏(库 MediaHide)的文件不出现在任何搜索结果里。
+	// 注意:放在 handleSearch 而不是 filterHits,因为合集媒体解析也复用 filterHits
+	// 且要求绕过 MediaHide(collections_test.go 有断言)。
+	if hidden := s.hiddenPrefixes(); len(hidden) > 0 && len(hits) > 0 {
+		kept := hits[:0]
+		for _, h := range hits {
+			if !vpathMediaHidden(hidden, h.Path) {
+				kept = append(kept, h)
+			}
+		}
+		hits = kept
+	}
 	// 未指定排序时保留索引默认顺序(目录优先 / 媒体类型分组)。
 	if sortBy := r.URL.Query().Get("sort"); sortBy != "" {
 		sortSearchHits(hits, sortBy, r.URL.Query().Get("order"))

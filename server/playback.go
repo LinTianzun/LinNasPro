@@ -238,5 +238,15 @@ func (s *Server) handlePlaybackRecent(w http.ResponseWriter, r *http.Request) {
 		limit = v
 	}
 	items := s.playback.recent(playbackUserKey(r), limit)
+	// 完全隐藏的视频/音频不出现在「继续观看」与最近播放里。
+	if hidden := s.hiddenPrefixes(); len(hidden) > 0 && len(items) > 0 {
+		kept := items[:0]
+		for _, it := range items {
+			if !vpathMediaHidden(hidden, it.VPath) {
+				kept = append(kept, it)
+			}
+		}
+		items = kept
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }

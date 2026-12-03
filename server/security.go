@@ -1394,7 +1394,8 @@ func (s *Server) handleAuditList(w http.ResponseWriter, r *http.Request) {
 			limit = n
 		}
 	}
-	writeJSON(w, 200, s.audit.Recent(limit))
+	entries := s.audit.Recent(limit)
+	writeJSON(w, 200, s.filterOutHiddenAudit(entries))
 }
 
 func (s *Server) handleSharesCreate(w http.ResponseWriter, r *http.Request) {

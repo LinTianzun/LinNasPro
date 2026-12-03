@@ -119,8 +119,8 @@ func (s *Server) handleStorageBreakdown(w http.ResponseWriter, r *http.Request) 
 
 // breakdownByKind 按 kind 聚合(视频 / 图片 / 音频 / 其他),未知 kind 并入「其他文件」。
 func (s *Server) breakdownByKind(resp *breakdownResp, libID string) error {
-	sql := `SELECT kind, COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE is_dir = 0`
-	args := []any{}
+	where, args := s.appendHiddenClause("is_dir = 0", nil)
+	sql := `SELECT kind, COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE ` + where
 	if libID != "" {
 		sql += ` AND lib_id = ?`
 		args = append(args, libID)
@@ -177,8 +177,8 @@ func (s *Server) breakdownByDir(resp *breakdownResp, libID, basePath string) err
 		prefix = basePath + "/"
 	}
 
-	sql := `SELECT lib_id, path, size FROM files WHERE is_dir = 0`
-	args := []any{}
+	where, args := s.appendHiddenClause("is_dir = 0", nil)
+	sql := `SELECT lib_id, path, size FROM files WHERE ` + where
 	if libID != "" {
 		sql += ` AND lib_id = ?`
 		args = append(args, libID)

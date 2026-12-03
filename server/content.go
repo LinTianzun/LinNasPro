@@ -858,6 +858,17 @@ func (s *Server) handleSearchContent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "搜索失败: "+err.Error())
 		return
 	}
+	// 完全隐藏的文件连正文命中也不返回(路径也许是别处可见的文件,但归属隐藏范围)。
+	if hidden := s.hiddenPrefixes(); len(hidden) > 0 && len(resp.Hits) > 0 {
+		kept := resp.Hits[:0]
+		for _, h := range resp.Hits {
+			if !vpathMediaHidden(hidden, h.Path) {
+				kept = append(kept, h)
+			}
+		}
+		resp.Hits = kept
+		resp.Total = len(kept)
+	}
 	writeJSON(w, 200, resp)
 }
 

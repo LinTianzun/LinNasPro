@@ -144,8 +144,9 @@ func (s *Server) handleStorageSummary(w http.ResponseWriter, r *http.Request) {
 	// 先按库聚合索引行(is_dir=0)。
 	type agg struct{ files, bytes int64 }
 	byLib := map[string]agg{}
+	sumWhere, sumArgs := s.appendHiddenClause("is_dir = 0", nil)
 	rows, err := s.index.db.Query(
-		`SELECT lib_id, COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE is_dir = 0 GROUP BY lib_id`)
+		`SELECT lib_id, COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE `+sumWhere+` GROUP BY lib_id`, sumArgs...)
 	if err != nil {
 		writeErr(w, 500, "统计失败: "+err.Error())
 		return
@@ -231,6 +232,9 @@ func (s *Server) handleStorageLarge(w http.ResponseWriter, r *http.Request) {
 		where += " AND mod_time > 0 AND mod_time < ?"
 		args = append(args, cutoff)
 	}
+
+	// 完全隐藏的文件不计入存储分析。
+	where, args = s.appendHiddenClause(where, args)
 
 	order := "size DESC"
 	switch q.Get("sort") {
@@ -399,6 +403,12 @@ func (s *Server) runDupScan(libID string, minSize int64, exclude []string, kind 
 		args = append(args, likeEscape(ex)+"/%")
 		inner += " AND path NOT LIKE ? ESCAPE '\\'"
 		iargs = append(iargs, likeEscape(ex)+"/%")
+	}
+	if hc, hargs := s.hiddenFilesClause(); hc != "" {
+		base += " AND " + hc
+		args = append(args, hargs...)
+		inner += " AND " + hc
+		iargs = append(iargs, hargs...)
 	}
 	query := `SELECT lib_id,path,name,size,mod_time,kind FROM files WHERE ` + base +
 		` AND size IN (` + inner + ` GROUP BY size HAVING COUNT(*) >= 2) ORDER BY size DESC`
