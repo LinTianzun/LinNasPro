@@ -777,12 +777,18 @@ type auditLog struct {
 	mu      sync.Mutex
 	entries []AuditEntry
 	path    string
+	file    *appendFile
+	w       *asyncWriter
 }
 
 const auditMax = 5000
 
 func newAuditLog(dataDir string) *auditLog {
 	l := &auditLog{path: filepath.Join(dataDir, "audit.log")}
+	// 追加写入走「常开句柄 + 异步批量落盘」:原来每条日志都要 open/write/close,
+	// 且全程持锁,批量操作时会把审计串行化到磁盘 IO 上。
+	l.file = newAppendFile(l.path)
+	l.w = newAsyncWriter(l.file)
 	if f, err := os.Open(l.path); err == nil {
 		sc := bufio.NewScanner(f)
 		sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
@@ -802,18 +808,29 @@ func newAuditLog(dataDir string) *auditLog {
 
 func (l *auditLog) Add(e AuditEntry) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	l.entries = append(l.entries, e)
 	if len(l.entries) > auditMax {
 		l.entries = l.entries[len(l.entries)-auditMax:]
 	}
-	if raw, err := json.Marshal(e); err == nil {
-		if f, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
-			_, _ = f.Write(raw)
-			_, _ = f.Write([]byte("\n"))
-			_ = f.Close()
+	l.mu.Unlock()
+	if raw, err := json.Marshal(e); err == nil && l.w != nil {
+		// 只写内存缓冲,不再持锁做文件 IO(见 asynclog.go)。
+		_, _ = l.w.Write(append(raw, '\n'))
+	}
+}
+
+// Close 把缓冲里的日志落盘并关闭文件句柄(进程退出前调用)。
+func (l *auditLog) Close() error {
+	var err error
+	if l.w != nil {
+		err = l.w.Close()
+	}
+	if l.file != nil {
+		if cerr := l.file.Close(); err == nil {
+			err = cerr
 		}
 	}
+	return err
 }
 
 func (l *auditLog) Recent(limit int) []AuditEntry {

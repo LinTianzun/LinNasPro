@@ -173,7 +173,11 @@ func main() {
 	// 文件按 10MB 轮转,最多保留 3 个备份,避免长期运行把磁盘写满。
 	if quietLaunch {
 		rw := newRotatingWriter(filepath.Join(dataDir, "linnas.log"), 10<<20, 3)
-		log.SetOutput(io.MultiWriter(rw))
+		// 异步批量落盘:每个请求一行访问日志,同步写会让所有请求在同一个
+		// rotatingWriter 互斥锁上排队等磁盘(见 asynclog.go)。
+		logAsync = newAsyncWriter(rw)
+		log.SetOutput(io.MultiWriter(logAsync))
+		defer func() { _ = logAsync.Close() }()
 		log.Printf("===== %s 启动 (pid %d) =====", Version, os.Getpid())
 	}
 
@@ -229,6 +233,12 @@ func main() {
 	}
 
 	srv := NewServer(cfg)
+	// 操作日志同样走异步落盘,退出前必须 flush,否则最后几条审计会丢。
+	defer func() {
+		if srv.audit != nil {
+			_ = srv.audit.Close()
+		}
+	}()
 	// 播放进度按 2 秒合并落盘,退出前强制 flush,避免正常关闭时丢掉最后几秒进度。
 	defer func() {
 		if srv.playback != nil {
