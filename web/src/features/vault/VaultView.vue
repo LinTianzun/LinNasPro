@@ -83,17 +83,28 @@ const KIND_TABS: { k: string; label: string; icon: string }[] = [
   { k: 'other', label: '其他', icon: 'file' },
 ]
 
-async function walkVault(from: string, depth = 0, out: VaultEntry[] = []): Promise<VaultEntry[]> {
-  if (depth > 5 || out.length > 2000) return out
-  let list: VaultEntry[] = []
-  try {
-    list = await vaultLs(vault.vt, from)
-  } catch {
-    return out
-  }
-  for (const e of list) {
-    out.push(e)
-    if (e.isDir) await walkVault(e.path, depth + 1, out)
+/** 深度 ≤5、最多 2000 项;每批并发 4 个目录,避免逐个 await 把解锁后的统计拖成十几秒。 */
+async function walkVault(from = ''): Promise<VaultEntry[]> {
+  const out: VaultEntry[] = []
+  const queue: { path: string; depth: number }[] = [{ path: from, depth: 0 }]
+  while (queue.length && out.length < 2000) {
+    const batch = queue.splice(0, 4)
+    const got = await Promise.all(
+      batch.map(async (job) => {
+        try {
+          return { job, list: await vaultLs(vault.vt, job.path) }
+        } catch {
+          return { job, list: [] as VaultEntry[] }
+        }
+      }),
+    )
+    for (const { job, list } of got) {
+      for (const e of list) {
+        out.push(e)
+        if (e.isDir && job.depth + 1 <= 5) queue.push({ path: e.path, depth: job.depth + 1 })
+        if (out.length >= 2000) break
+      }
+    }
   }
   return out
 }
@@ -167,6 +178,27 @@ const selEntry = computed(() => displayEntries.value.find((e) => e.path === sel.
 const selThumb = computed(() => {
   const e = selEntry.value
   return e && thumbable(e) ? vaultThumbUrl(vault.vt, e.path) : ''
+})
+
+/** 常驻面板:未选中时展示当前范围的摘要 */
+const detailSummary = computed(() => {
+  const rows = displayEntries.value
+  const dirs = rows.filter((e) => e.isDir).length
+  const files = rows.length - dirs
+  const bytes = rows.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0)
+  const where =
+    scope.value === 'dir'
+      ? path.value
+        ? `/${path.value}`
+        : '/'
+      : scope.value === 'all'
+        ? '全部文件'
+        : scope.value === 'series'
+          ? '我的系列'
+          : String(scope.value).startsWith('s:')
+            ? findSeries(series.value, String(scope.value).slice(2))?.name ?? '系列'
+            : `${KIND_TABS.find((t) => t.k === String(scope.value).slice(2))?.label ?? '按类型'}`
+  return { label: where, where, dirs, files, bytes }
 })
 
 /** 面板额外动作:普通视图「加入系列」,系列视图「从系列移除」 */
@@ -320,7 +352,8 @@ watch(
   (on) => {
     if (on) {
       void load()
-      void loadFlat()
+      // 全量清单改为按需(切到「全部文件 / 系列 / 按类型」时才扫),解锁瞬间不再等整棵树。
+      if (scope.value !== 'dir') void loadFlat()
     } else {
       entries.value = []
       flat.value = []
@@ -984,7 +1017,7 @@ useHotkeys(
 
         <div class="vault__body">
         <div v-if="error" class="vault__error">{{ error }}</div>
-        <LnSpinner v-if="loading || flatLoading" class="vault__loading" />
+        <LnSpinner v-if="loading" class="vault__loading" />
         <div v-else-if="scope === 'series'" class="vslist" data-testid="series-list">
           <div v-for="it in series" :key="it.id" class="vsitem" data-testid="series-item">
             <span class="vsitem__ic"><LnIcon name="film" :size="16" /></span>
@@ -1020,7 +1053,7 @@ useHotkeys(
             @click="pickRow(e)" @dblclick="enter(e)"
           >
             <span v-if="thumbable(e)" class="vrow__thumb">
-              <img :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
+              <img :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" decoding="async" alt="" @error="thumbFailed.add(e.path)">
             </span>
             <span v-else class="vrow__ic"><LnIcon :name="fileIcon(e.name, e.isDir)" :size="17" /></span>
             <span class="vrow__name">{{ e.name }}</span>
@@ -1048,7 +1081,7 @@ useHotkeys(
             @click="pickRow(e)" @dblclick="enter(e)"
           >
             <div class="vcard__thumb">
-              <img v-if="thumbable(e)" :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
+              <img v-if="thumbable(e)" :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" decoding="async" alt="" @error="thumbFailed.add(e.path)">
               <LnIcon v-else :name="fileIcon(e.name, e.isDir)" :size="32" />
               <button class="vcard__more" type="button" title="更多" @click.stop="openMenu(e, $event)">
                 <LnIcon name="list" :size="15" />
@@ -1062,12 +1095,12 @@ useHotkeys(
         </div>
         </div>
         <VaultDetail
-          v-if="selEntry"
           class="vault__detail"
           :entry="selEntry"
           :dir-path="scope === 'dir' ? path : ''"
           :thumb="selThumb"
           :extra="detailExtra"
+          :summary="detailSummary"
           @close="sel = ''"
           @action="onDetailAction"
         />
@@ -1483,22 +1516,11 @@ useHotkeys(
 .vhead__sub { margin: 4px 0 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .vhead__acts { display: flex; align-items: center; gap: var(--sp-2); }
 @media (max-width: 1180px) {
-  /* 窄屏:详情改为底部抽屉,主体让出第三列 */
-  .vault__panel { grid-template-columns: 200px minmax(0, 1fr); }
-  .vault__detail {
-    position: fixed;
-    left: calc(200px + var(--sp-3));
-    right: var(--sp-2);
-    bottom: var(--sp-2);
-    z-index: 620;
-    max-height: 62vh;
-    border: var(--stroke) solid var(--l-outline);
-    border-radius: var(--radius-lg);
-    box-shadow: 0 18px 44px rgb(15 23 42 / 22%);
-  }
+  /* 窄屏:详情面板常驻但收窄,不遮挡左栏与内容 */
+  .vault__panel { grid-template-columns: 168px minmax(0, 1fr) 232px; }
 }
 @media (max-width: 900px) {
-  .vault__detail { left: var(--sp-2); }
+  .vault__panel { grid-template-columns: 140px minmax(0, 1fr) 208px; }
 }
 @media (max-width: 760px) {
   .vl { min-height: 0; padding: var(--sp-4) 0; }

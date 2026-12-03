@@ -3,7 +3,16 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 
-defineProps<{ count: number; total: number; canWrite: boolean }>()
+const props = withDefaults(
+  defineProps<{
+    count: number
+    total: number
+    canWrite: boolean
+    /** 距视口底部的最小距离:默认让开列表底部的统计行,避免压住「文件夹 X · 文件 Y」。 */
+    offsetBottom?: number
+  }>(),
+  { offsetBottom: 16 },
+)
 const emit = defineEmits<{
   move: []
   copy: []
@@ -72,7 +81,11 @@ function onResize() {
     class="selbar"
     data-testid="selbar"
     :class="{ 'selbar--pinned': pos }"
-    :style="pos ? { left: `${pos.x}px`, top: `${pos.y}px`, bottom: 'auto', transform: 'none' } : undefined"
+    :style="
+      pos
+        ? { left: `${pos.x}px`, top: `${pos.y}px`, bottom: 'auto', transform: 'none' }
+        : { bottom: `${props.offsetBottom}px`, '--selbar-gap': `${props.offsetBottom}px` }
+    "
   >
     <span
       class="selbar__grip"
@@ -99,7 +112,7 @@ function onResize() {
 .selbar {
   position: fixed;
   left: 50%;
-  bottom: var(--sp-4);
+  bottom: var(--selbar-gap, var(--sp-4));
   transform: translateX(-50%);
   z-index: 500;
   display: flex;

@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends string | number">
 // 自定义下拉框:按钮 + 浮层选项,替代原生 select 统一视觉。
 // 复用 LnMenu 的浮层/外点关闭/ESC 模式,补充 ↑↓ Enter 键盘导航与选中打勾。
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnIcon from './LnIcon.vue'
 
 export interface LnSelectOption {
@@ -25,13 +25,32 @@ const emit = defineEmits<{ 'update:modelValue': [v: T]; change: [v: T] }>()
 
 const open = ref(false)
 const wrap = ref<HTMLElement | null>(null)
+const pop = ref<HTMLElement | null>(null)
+const btn = ref<HTMLElement | null>(null)
 const active = ref(0)
+/** 浮层用 fixed + Teleport:工具条等滚动容器里的 overflow:hidden 不会把它裁掉。 */
+const popStyle = ref<Record<string, string>>({ left: '0px', top: '0px', minWidth: '0px' })
+
+function place() {
+  const b = btn.value
+  if (!b) return
+  const r = b.getBoundingClientRect()
+  const vh = window.innerHeight
+  const vw = window.innerWidth
+  const h = pop.value?.offsetHeight ?? Math.min(280, props.options.length * 36 + 12)
+  const w = Math.max(pop.value?.offsetWidth ?? 0, r.width)
+  const below = r.bottom + 4
+  const top = below + h > vh - 8 && r.top - 4 - h > 8 ? r.top - 4 - h : below
+  const left = Math.min(r.left, Math.max(8, vw - w - 8))
+  popStyle.value = { left: `${left}px`, top: `${top}px`, minWidth: `${r.width}px` }
+}
 
 const current = computed(() => props.options.find((o) => String(o.value) === String(props.modelValue)))
 const currentLabel = computed(() => current.value?.label ?? props.placeholder)
 
 function onDocClick(e: MouseEvent) {
-  if (open.value && wrap.value && !wrap.value.contains(e.target as Node)) open.value = false
+  const t = e.target as Node
+  if (open.value && wrap.value && !wrap.value.contains(t) && !(pop.value && pop.value.contains(t))) open.value = false
 }
 function onKey(e: KeyboardEvent) {
   if (props.disabled) return
@@ -54,10 +73,14 @@ function onKey(e: KeyboardEvent) {
 onMounted(() => {
   document.addEventListener('click', onDocClick)
   document.addEventListener('keydown', onKey)
+  window.addEventListener('resize', place)
+  window.addEventListener('scroll', place, true)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
   document.removeEventListener('keydown', onKey)
+  window.removeEventListener('resize', place)
+  window.removeEventListener('scroll', place, true)
 })
 
 function toggle() {
@@ -67,6 +90,7 @@ function toggle() {
     active.value = idx >= 0 ? idx : 0
   }
   open.value = !open.value
+  if (open.value) void nextTick(place)
 }
 function pick(o: LnSelectOption) {
   if (o.disabled) return
@@ -79,12 +103,14 @@ watch(open, (v) => {
   if (!v) return
   const idx = props.options.findIndex((o) => String(o.value) === String(props.modelValue))
   active.value = idx >= 0 ? idx : 0
+  void nextTick(place)
 })
 </script>
 
 <template>
   <div ref="wrap" class="ln-select" :class="{ 'ln-select--full': full, 'ln-select--disabled': disabled }" :title="title">
     <button
+      ref="btn"
       type="button"
       class="ln-select__btn"
       :disabled="disabled"
@@ -95,8 +121,9 @@ watch(open, (v) => {
       <span class="ln-select__label">{{ currentLabel }}</span>
       <LnIcon name="chevron-down" :size="15" class="ln-select__caret" :class="{ 'ln-select__caret--open': open }" />
     </button>
+    <Teleport to="body">
     <Transition name="pop">
-      <div v-if="open" class="ln-select__pop" role="listbox">
+      <div v-if="open" ref="pop" class="ln-select__pop ln-select__pop--fixed" :style="popStyle" role="listbox">
         <button
           v-for="(o, i) in options"
           :key="String(o.value)"
@@ -113,6 +140,7 @@ watch(open, (v) => {
         </button>
       </div>
     </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -168,6 +196,13 @@ watch(open, (v) => {
   border-radius: var(--radius-md);
   box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
   z-index: 300;
+}
+.ln-select__pop--fixed {
+  position: fixed;
+  top: auto;
+  left: auto;
+  min-width: 0;
+  z-index: 900;
 }
 .ln-select__opt {
   display: flex;

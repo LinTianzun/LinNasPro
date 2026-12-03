@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 中上工具条:类型筛选 · 排序 · 视图切换 · 全选。
 // 纯受控组件:所有值来自 props,变更通过事件交回父级(偏好持久化在 browse store)。
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
@@ -19,11 +19,19 @@ const props = withDefaults(
     someSelected: boolean
     /** 当前视图条目数,0 时全选不可用 */
     entryCount: number
-    /** 库内目录才显示筛选/排序/全选;库入口页与聚合视图只留视图切换。 */
+    /** 库内目录才显示筛选/排序/全选;库入口页只留视图切换。 */
     full?: boolean
+    /** 单独覆盖三块可见性:聚合视图保留排序与视图切换、隐藏筛选与全选。 */
+    showFilters?: boolean
+    showSort?: boolean
+    showSelectAll?: boolean
   }>(),
   { full: true },
 )
+
+const showF = computed(() => props.showFilters ?? props.full)
+const showS = computed(() => props.showSort ?? props.full)
+const showA = computed(() => props.showSelectAll ?? props.full)
 
 const emit = defineEmits<{
   'update:typeFilter': [v: TypeFilter]
@@ -67,7 +75,7 @@ function toggleDir() {
 
 <template>
   <div class="ftb">
-    <div v-if="full" class="ftb__filters">
+    <div v-if="showF" class="ftb__filters">
       <LnChip
         v-for="f in FILTERS"
         :key="f.key"
@@ -80,7 +88,7 @@ function toggleDir() {
     </div>
 
     <div class="ftb__ops">
-      <template v-if="full">
+      <template v-if="showS">
         <LnSelect
           :model-value="sortKey"
           class="ftb__sort"
@@ -122,7 +130,7 @@ function toggleDir() {
         </button>
       </div>
 
-      <label v-if="full" class="ftb__selectall" data-testid="select-all" :title="allSelected ? '取消全选' : '全选(Ctrl+A)'">
+      <label v-if="showA" class="ftb__selectall" data-testid="select-all" :title="allSelected ? '取消全选' : '全选(Ctrl+A)'">
         <input
           ref="selectAllRef"
           type="checkbox"
@@ -153,7 +161,7 @@ function toggleDir() {
 .ftb__filters :deep(.ln-chip) { --chip-h: 24px; padding: 0 9px; font-size: var(--fs-caption); }
 .ftb__filters :deep(.ln-chip__tx) { font-size: var(--fs-caption); white-space: nowrap; }
 .ftb__ops { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; flex-wrap: nowrap; }
-.ftb__sort { width: 72px; }
+.ftb__sort { width: auto; min-width: 92px; }
 .ftb__dir {
   width: 32px;
   height: 32px;

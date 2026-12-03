@@ -17,6 +17,27 @@ test.describe('聚合范围', () => {
     await login(page)
   })
 
+  test('聚合范围保留工具栏:范围标题 + 排序可用(浮层不被裁)', async ({ page }) => {
+    await page.goto('/#/browse?scope=favorites')
+    await expect(page.getByTestId('agg-scope-title')).toContainText('我的收藏')
+    const tb = page.locator('.ftb')
+    await expect(tb).toBeVisible()
+    // 聚合视图保留排序与视图切换,但隐藏类型筛选与全选
+    await expect(page.locator('.ftb__sort')).toBeVisible()
+    await expect(page.getByTestId('view-grid')).toBeVisible()
+    await expect(page.getByTestId('select-all')).toHaveCount(0)
+
+    // 排序下拉:浮层要真正可见(此前被工具条的 overflow 裁掉),选项可点
+    await page.locator('.ftb__sort .ln-select__btn').click()
+    const opt = page.locator('.ln-select__opt', { hasText: '时间' })
+    await expect(opt).toBeVisible()
+    const box = await opt.boundingBox()
+    expect(box).not.toBeNull()
+    expect(box!.width).toBeGreaterThan(10)
+    await opt.click()
+    await expect(page.getByTestId('agg-more')).toHaveCount(1)
+  })
+
   test('收藏「定位到所在库」:打开原目录并高亮条目', async ({ page }) => {
     await page.goto('/#/browse?scope=favorites')
     await expect(page.getByTestId('agg-more')).toHaveCount(1)

@@ -171,6 +171,7 @@ const NARROW_MAX = 1180
 const narrow = ref(typeof window !== 'undefined' && window.innerWidth <= NARROW_MAX)
 const sheetOpen = ref(false)
 function syncNarrow() {
+  void nextTick(syncStatsOffset)
   narrow.value = window.innerWidth <= NARROW_MAX
   if (!narrow.value) sheetOpen.value = false
 }
@@ -220,6 +221,9 @@ const scopeActive = computed(() => {
   if (typeKind.value) return `type:${typeKind.value}`
   return store.libId ? `lib:${store.libId}` : 'all'
 })
+const FILTER_LABELS: Record<string, string> = {
+  all: '全部', folder: '文件夹', video: '视频', image: '图片', audio: '音乐', doc: '文档', archive: '压缩包', other: '其他',
+}
 const TYPE_LABELS: Record<string, string> = {
   doc: '文档', image: '图片', video: '视频', audio: '音乐', archive: '压缩包', other: '其他文件',
 }
@@ -298,6 +302,20 @@ const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
 const aggInfo = computed(() => AGG_META[(aggScope.value ?? 'favorites') as AggScope])
 const aggRows = ref<AggRow[]>([])
 const aggLoading = ref(false)
+
+/** 聚合行也吃同一套排序偏好:文件夹在前,再按名称/大小/时间。 */
+const aggSorted = computed(() => {
+  const rows = aggRows.value.slice()
+  const dir = store.sortDir === 'desc' ? -1 : 1
+  const key = store.sortKey
+  rows.sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
+    if (key === 'size') return ((a.size ?? 0) - (b.size ?? 0)) * dir
+    if (key === 'time') return ((a.time ?? 0) - (b.time ?? 0)) * dir
+    return a.name.toLowerCase().localeCompare(b.name.toLowerCase(), 'zh-Hans-CN') * dir
+  })
+  return rows
+})
 
 /** 时间戳归一:毫秒 -> 秒(fmtTime 按秒解释) */
 function toSec(t?: number) {
@@ -718,11 +736,25 @@ const padBottom = computed(() => (virtualOn.value ? (rowCount.value - endRow.val
 const totalBytes = computed(() =>
   store.viewEntries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0),
 )
+const statsRef = ref<HTMLElement | null>(null)
+/** 多选栏的底部偏移:贴着统计行上沿,统计行是 sticky 在滚动区底部,所以要按实测位置算。 */
+const selbarOffset = ref(58)
+function syncStatsOffset() {
+  const el = statsRef.value
+  if (!el) return
+  const r = el.getBoundingClientRect()
+  if (r.height <= 0) return
+  selbarOffset.value = Math.max(28, Math.round(window.innerHeight - r.top) + 6)
+}
+
+const dirCount = computed(() => store.viewEntries.filter((e) => e.isDir).length)
+const fileCount = computed(() => store.viewEntries.length - dirCount.value)
 const contentStats = computed(() => {
-  if (aggScope.value) return `${aggRows.value.length} 项`
+  if (aggScope.value) return `${aggSorted.value.length} 项`
   if (typeKind.value) return `${typeItems.value.length} / ${typeTotal.value} 项`
   if (!store.libId) return `${railLibs.value.length} 个存储库`
-  return `${store.viewEntries.length} 项 · ${fmtSize(totalBytes.value)}`
+  if (!dirCount.value) return `${fileCount.value} 个文件 · ${fmtSize(totalBytes.value)}`
+  return `文件夹 ${dirCount.value} · 文件 ${fileCount.value} · ${fmtSize(totalBytes.value)}`
 })
 
 /** 量行高与列数:行高取自真实渲染的条目,列数取自网格的 grid-template-columns。 */
@@ -748,6 +780,7 @@ function measureRows() {
 }
 
 function onMainScroll() {
+  void nextTick(syncStatsOffset)
   const el = mainRef.value
   if (el) scrollTop.value = el.scrollTop
 }
@@ -776,7 +809,10 @@ watch(
 
 let mainRO: ResizeObserver | null = null
 onMounted(() => {
-  void nextTick(measureRows)
+  void nextTick(() => {
+    measureRows()
+    syncStatsOffset()
+  })
   if (typeof ResizeObserver !== 'undefined' && mainRef.value) {
     mainRO = new ResizeObserver(() => measureRows())
     mainRO.observe(mainRef.value)
@@ -1470,7 +1506,7 @@ function onPickOpen(open: boolean) {
 // Ctrl/Cmd+单击与勾选框等价(切换多选),Shift+单击范围选中。
 // 双击判断自己做:单击会触发列表重渲染,浏览器原生 dblclick 不可靠。
 let lastClick = { vp: '', t: 0 }
-const DBL_MS = 400
+const DBL_MS = 500
 
 function entryClick(e: LsEntry, ev?: MouseEvent) {
   const idx = store.viewEntries.findIndex((x) => x.name === e.name)
@@ -1832,8 +1868,8 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         @drop="onRailDrop"
       />
 
-    <!-- 头部:面包屑 + 工具栏(聚合视图不显示) -->
-    <div v-if="!aggScope" class="browse__head">
+    <!-- 头部:范围标题/面包屑 + 工具栏(聚合视图保留工具栏) -->
+    <div class="browse__head">
       <div class="browse__head-l1">
       <button
         class="browse__railbtn"
@@ -1844,19 +1880,25 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       >
         <LnIcon name="list" :size="15" /><span>范围</span>
       </button>
+      <div v-if="aggScope" class="browse__scope" data-testid="agg-scope-title">
+        <LnIcon :name="aggInfo.ic" :size="15" />
+        <span>{{ aggInfo.title }}</span>
+        <small>· {{ aggInfo.sub }}</small>
+      </div>
       <Breadcrumb
-        v-if="store.libId && !typeKind"
+        v-else-if="store.libId && !typeKind"
         :path="store.path"
         :lib-name="store.libName"
         @navigate="(vp) => store.jump(vp)"
         @drop-on="(e, vp) => onDropTo(vp, e)"
       />
 
-      <div v-if="!store.libId || typeKind" class="browse__scope">
+      <div v-else class="browse__scope">
         <LnIcon :name="typeKind ? 'filter' : 'folder'" :size="15" />
         <span>{{ typeKind ? typeLabel(typeKind) + ' · 全部存储库' : '全部文件' }}</span>
       </div>
       <button
+        v-if="!aggScope"
         class="browse__recent"
         type="button"
         data-testid="recent-btn"
@@ -1872,14 +1914,26 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         :mode="store.mode"
         :all-selected="allSelected"
         :some-selected="someSelected"
-        :entry-count="store.viewEntries.length"
-        :full="!!store.libId && !typeKind"
+        :entry-count="aggScope ? aggSorted.length : store.viewEntries.length"
+        :full="!!store.libId && !typeKind && !aggScope"
+        :show-filters="!aggScope && !!store.libId && !typeKind"
+        :show-sort="!!aggScope || (!!store.libId && !typeKind)"
+        :show-select-all="!aggScope && !!store.libId && !typeKind"
         @update:type-filter="(v) => store.setPrefs({ typeFilter: v })"
         @update:sort-key="(v) => store.setPrefs({ sortKey: v })"
         @update:sort-dir="(v) => store.setPrefs({ sortDir: v })"
         @update:mode="(v) => store.setPrefs({ mode: v })"
         @toggle-all="store.toggleSelectAll()"
       />
+      <button
+        v-if="aggScope === 'trash' && aggRows.length"
+        class="agg__act"
+        type="button"
+        data-testid="trash-empty"
+        @click="emptyTrash"
+      >
+        清空回收站
+      </button>
       </div>
       <form
         v-if="pathOpen"
@@ -1908,25 +1962,9 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
       <div v-if="aggScope" class="agg">
-        <div class="agg__head">
-          <span class="agg__ic"><LnIcon :name="aggInfo.ic" :size="15" /></span>
-          <b>{{ aggInfo.title }}</b>
-          <span class="agg__dot">·</span>
-          <span class="agg__sub">{{ aggInfo.sub }}</span>
-          <span class="agg__count">{{ aggRows.length }} 项</span>
-          <button
-            v-if="aggScope === 'trash' && aggRows.length"
-            class="agg__act"
-            type="button"
-            data-testid="trash-empty"
-            @click="emptyTrash"
-          >
-            清空回收站
-          </button>
-        </div>
-        <div v-if="aggRows.length" class="agg__grid">
+        <div v-if="aggSorted.length" class="agg__grid">
           <div
-            v-for="r in aggRows"
+            v-for="r in aggSorted"
             :key="r.key"
             class="aggcard"
             :class="{ 'is-cur': aggRow?.key === r.key }"
@@ -2004,10 +2042,25 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         @retry="store.refresh()"
       />
       <LnEmptyState
+        v-else-if="!showList && store.typeFilter !== 'all' && store.entries.length > 0"
+        icon="filter"
+        data-testid="filter-empty"
+        title="当前筛选下没有文件"
+        :hint="`已按「${FILTER_LABELS[store.typeFilter] ?? store.typeFilter}」筛选,隐藏了 ${store.entries.length} 项。`"
+      >
+        <LnBtn
+          variant="tonal"
+          size="sm"
+          icon="x"
+          data-testid="clear-type-filter"
+          @click="store.setPrefs({ typeFilter: 'all' })"
+        >查看全部</LnBtn>
+      </LnEmptyState>
+      <LnEmptyState
         v-else-if="!showList"
         icon="folder"
-        :title="store.typeFilter === 'all' ? '这里是空的' : '该类型下没有文件'"
-        :hint="store.typeFilter === 'all' ? '把文件拖进页面即可上传' : '换个筛选类型试试'"
+        :title="'这里是空的'"
+        hint="把文件拖进页面即可上传"
       >
         <LnBtn v-if="!store.readonly" variant="primary" size="sm" icon="upload" data-testid="upload-empty" @click="pickFiles">上传文件</LnBtn>
       </LnEmptyState>
@@ -2064,7 +2117,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 
       </template>
     </template>
-        <p class="browse__stats">{{ contentStats }}</p>
+        <p ref="statsRef" class="browse__stats">{{ contentStats }}</p>
       </div>
 
       <div v-if="narrow && sheetOpen" class="browse__sheetmask" @click.self="sheetOpen = false" />
@@ -2154,6 +2207,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     </div>
 
     <SelectionBar
+      :offset-bottom="selbarOffset"
       v-if="store.hasSelection && store.libId && !typeKind && !aggScope"
       :count="store.selected.size"
       :total="store.viewEntries.length"

@@ -87,6 +87,32 @@ test.describe('我的文件', () => {
     await expectNoSeriousA11y(page)
   })
 
+  test('多选栏浮在底部统计行之上,不遮挡统计', async ({ page }) => {
+    await page.getByTestId('lib-card-lib1').dblclick()
+    await page.getByTestId('file-entry').filter({ hasText: '2024年春节.mp4' }).getByTestId('entry-check').click()
+    const bar = page.getByTestId('selbar')
+    await expect(bar).toBeVisible()
+    const stats = page.locator('.browse__stats').first()
+    await expect(stats).toBeVisible()
+    const b = await bar.boundingBox()
+    const st = await stats.boundingBox()
+    expect(b).not.toBeNull()
+    expect(st).not.toBeNull()
+    expect(b!.y + b!.height).toBeLessThanOrEqual(st!.y + 2)
+  })
+
+  test('类型筛选下没有条目时说明隐藏了几项,并可一键查看全部', async ({ page }) => {
+    await page.getByTestId('lib-card-lib1').dblclick()
+    await expect(page.getByTestId('file-entry')).toHaveCount(3)
+    // mock 目录里没有音频:切到「音频」后列表为空
+    await page.locator('.ftb__filters .ln-chip', { hasText: '音频' }).click()
+    const empty = page.getByTestId('filter-empty')
+    await expect(empty).toBeVisible()
+    await expect(empty).toContainText('隐藏了 3 项')
+    await page.getByTestId('clear-type-filter').click()
+    await expect(page.getByTestId('file-entry')).toHaveCount(3)
+  })
+
   test('主区撑满可用高度,底部不再留大片空白', async ({ page }) => {
     await page.getByTestId('lib-card-lib1').dblclick()
     const wrap = page.locator('.browse__wrap')

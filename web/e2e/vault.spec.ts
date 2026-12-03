@@ -134,7 +134,7 @@ test.describe('保险箱:目录浏览与网格', () => {
 })
 
 test.describe('保险箱:右侧详情面板', () => {
-  test('点条目出现详情面板,动作齐全,可关闭', async ({ page, setupMock }) => {
+  test('面板常驻:未选中显示范围摘要,选中条目显示详情,动作齐全', async ({ page, setupMock }) => {
     await setupMock(page, { scenario: 'normal-user' })
     await richVault(page)
 
@@ -147,13 +147,15 @@ test.describe('保险箱:右侧详情面板', () => {
     await page.getByRole('button', { name: '解锁' }).click()
     await expect(page.locator('.vrow')).toHaveCount(5)
 
-    // 未选中时没有面板
-    await expect(page.getByTestId('vault-detail')).toHaveCount(0)
-
-    // 点文件 → 面板出现,带名称/类型/大小/位置
-    await page.locator('.vrow', { hasText: '加密文档.txt' }).first().click()
+    // 常驻:未选中也有面板,显示当前目录摘要
     const panel = page.getByTestId('vault-detail')
     await expect(panel).toBeVisible()
+    await expect(page.getByTestId('vault-detail-summary')).toBeVisible()
+    await expect(panel).toContainText('文件夹')
+
+    // 点文件 → 面板切到条目详情,带名称/类型/大小/位置
+    await page.locator('.vrow', { hasText: '加密文档.txt' }).first().click()
+    await expect(page.getByTestId('vault-detail-summary')).toHaveCount(0)
     await expect(panel).toContainText('加密文档.txt')
     await expect(panel).toContainText('类型')
     await expect(panel).toContainText('4.0 KB')
@@ -167,16 +169,17 @@ test.describe('保险箱:右侧详情面板', () => {
     await expect(page.getByTestId('vault-act-download')).toHaveCount(0)
     await expect(page.getByTestId('vault-act-export')).toHaveCount(0)
 
-    // 关闭面板
+    // 关闭 = 取消选择,面板回到摘要(常驻不消失)
     await page.getByTestId('vault-detail-close').click()
-    await expect(page.getByTestId('vault-detail')).toHaveCount(0)
+    await expect(page.getByTestId('vault-detail')).toBeVisible()
+    await expect(page.getByTestId('vault-detail-summary')).toBeVisible()
   })
 })
 
-test.describe('保险箱:窄屏详情抽屉', () => {
+test.describe('保险箱:窄屏详情常驻', () => {
   test.use({ viewport: { width: 1100, height: 720 } })
 
-  test('窄屏下面板变成底部抽屉,不长期占列', async ({ page, setupMock }) => {
+  test('窄屏下详情仍在右侧列内,不遮挡内容', async ({ page, setupMock }) => {
     await setupMock(page, { scenario: 'normal-user' })
     await richVault(page)
 
@@ -188,16 +191,19 @@ test.describe('保险箱:窄屏详情抽屉', () => {
     await page.getByLabel('保险箱密码').fill('test-password-123')
     await page.getByRole('button', { name: '解锁' }).click()
     await expect(page.locator('.vrow')).toHaveCount(5)
-    await expect(page.getByTestId('vault-detail')).toHaveCount(0)
-
-    await page.locator('.vrow', { hasText: '加密文档.txt' }).first().click()
     const panel = page.getByTestId('vault-detail')
     await expect(panel).toBeVisible()
+    await expect(page.getByTestId('vault-detail-summary')).toBeVisible()
+
+    await page.locator('.vrow', { hasText: '加密文档.txt' }).first().click()
     const box = await panel.boundingBox()
-    const vh = page.viewportSize()!.height
+    const vw = page.viewportSize()!.width
     expect(box).not.toBeNull()
-    // 抽屉贴底且留出边距
-    expect(box!.y + box!.height).toBeLessThanOrEqual(vh - 4)
+    // 常驻列:贴右边缘、宽度约 200~260,而不是贴底的浮动抽屉
+    expect(box!.x + box!.width).toBeLessThanOrEqual(vw - 4)
+    expect(box!.width).toBeGreaterThan(150)
+    const pos = await panel.evaluate((el) => getComputedStyle(el).position)
+    expect(pos).not.toBe('fixed')
   })
 })
 

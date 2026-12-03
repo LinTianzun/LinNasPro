@@ -7,13 +7,16 @@ import type { VaultEntry } from '@/api/modules/vault'
 import { fileIcon, fileTypeLabel, fmtSize, fmtTime } from '@/lib/format'
 
 const props = defineProps<{
-  entry: VaultEntry
+  /** 当前选中条目;为空时面板显示范围摘要(常驻模式) */
+  entry: VaultEntry | null
   /** 条目所在相对目录("" = 保险箱根) */
   dirPath: string
   /** 缩略图地址(不可缩略时为空串) */
   thumb: string
   /** 额外的范围动作(如「加入系列」「从系列移除」) */
   extra?: { key: string; label: string; icon?: string }[]
+  /** 无选中条目时的摘要 */
+  summary?: { label: string; where: string; dirs: number; files: number; bytes: number }
 }>()
 
 const emit = defineEmits<{
@@ -21,58 +24,82 @@ const emit = defineEmits<{
   action: [key: string]
 }>()
 
-const kindLabel = computed(() => (props.entry.isDir ? '文件夹' : fileTypeLabel(props.entry.name)))
-const sizeText = computed(() => (props.entry.isDir ? '—' : fmtSize(props.entry.size)))
-const whereText = computed(() => {
-  const dir = props.dirPath ? `/${props.dirPath}` : '/'
-  return dir
-})
+const kindLabel = computed(() => (props.entry?.isDir ? '文件夹' : fileTypeLabel(props.entry?.name ?? '')))
+const sizeText = computed(() => (!props.entry || props.entry.isDir ? '—' : fmtSize(props.entry.size)))
+const whereText = computed(() => (props.dirPath ? `/${props.dirPath}` : '/'))
+const sumDirs = computed(() => props.summary?.dirs ?? 0)
+const sumFiles = computed(() => props.summary?.files ?? 0)
+const sumBytes = computed(() => props.summary?.bytes ?? 0)
 </script>
 
 <template>
-  <aside class="vdpanel" data-testid="vault-detail" aria-label="详情">
+  <aside class="vdpanel" data-testid="vault-detail" title="详情">
     <div class="vdpanel__hd">
       <span class="vdpanel__hd-t">详情</span>
-      <button class="vdpanel__x" type="button" title="关闭" data-testid="vault-detail-close" @click="emit('close')">
+      <button
+        v-if="entry"
+        class="vdpanel__x"
+        type="button"
+        title="取消选择"
+        data-testid="vault-detail-close"
+        @click="emit('close')"
+      >
         <LnIcon name="x" :size="14" />
       </button>
     </div>
 
-    <div class="vdpanel__prev" :class="{ 'vdpanel__prev--dir': entry.isDir }">
-      <img v-if="thumb" :src="thumb" alt="" />
-      <LnIcon v-else :name="fileIcon(entry.name, entry.isDir)" :size="34" />
-    </div>
+    <template v-if="entry">
+      <div v-if="!entry.isDir" class="vdpanel__prev" :class="{ 'vdpanel__prev--empty': !thumb }">
+        <img v-if="thumb" :src="thumb" alt="" decoding="async" />
+        <LnIcon v-else :name="fileIcon(entry.name, false)" :size="34" />
+      </div>
+      <div v-else class="vdpanel__dirline">
+        <LnIcon name="folder" :size="16" />
+        <span>文件夹</span>
+      </div>
 
-    <div class="vdpanel__name" :title="entry.name">{{ entry.name }}</div>
+      <div class="vdpanel__name" :title="entry.name">{{ entry.name }}</div>
 
-    <dl class="vdpanel__rows">
-      <div><dt>类型</dt><dd>{{ kindLabel }}</dd></div>
-      <div><dt>大小</dt><dd>{{ sizeText }}</dd></div>
-      <div><dt>修改</dt><dd>{{ fmtTime(entry.modTime) }}</dd></div>
-      <div><dt>位置</dt><dd class="vdpanel__path" :title="whereText">{{ whereText }}</dd></div>
-    </dl>
+      <dl class="vdpanel__rows">
+        <div><dt>类型</dt><dd>{{ kindLabel }}</dd></div>
+        <div><dt>大小</dt><dd>{{ sizeText }}</dd></div>
+        <div><dt>修改</dt><dd>{{ fmtTime(entry.modTime) }}</dd></div>
+        <div><dt>位置</dt><dd class="vdpanel__path" :title="whereText">{{ whereText }}</dd></div>
+      </dl>
 
-    <div class="vdpanel__grid">
-      <button class="vdpanel__op vdpanel__op--primary vdpanel__op--wide" type="button" data-testid="vault-act-open" @click="emit('action', 'open')">
-        打开
-      </button>
-      <button v-if="!entry.isDir" class="vdpanel__op" type="button" data-testid="vault-act-download" @click="emit('action', 'download')">下载</button>
-      <button class="vdpanel__op" type="button" data-testid="vault-act-zip" @click="emit('action', 'zip')">压缩</button>
-      <button class="vdpanel__op" type="button" data-testid="vault-act-rename" @click="emit('action', 'rename')">重命名</button>
-      <button class="vdpanel__op" type="button" data-testid="vault-act-move" @click="emit('action', 'move')">移动到</button>
-      <button class="vdpanel__op" type="button" data-testid="vault-act-copy" @click="emit('action', 'copy')">复制到</button>
-      <button
-        v-for="a in extra || []"
-        :key="a.key"
-        class="vdpanel__op"
-        type="button"
-        :data-testid="`vault-act-${a.key}`"
-        @click="emit('action', a.key)"
-      >{{ a.label }}</button>
-      <button v-if="!entry.isDir" class="vdpanel__op" type="button" data-testid="vault-act-export" @click="emit('action', 'export')">导出</button>
-      <button class="vdpanel__op vdpanel__op--danger vdpanel__op--wide" type="button" data-testid="vault-act-delete" @click="emit('action', 'delete')">
-        删除
-      </button>
+      <div class="vdpanel__grid">
+        <button class="vdpanel__op vdpanel__op--primary vdpanel__op--wide" type="button" data-testid="vault-act-open" @click="emit('action', 'open')">
+          打开
+        </button>
+        <button v-if="!entry.isDir" class="vdpanel__op" type="button" data-testid="vault-act-download" @click="emit('action', 'download')">下载</button>
+        <button class="vdpanel__op" type="button" data-testid="vault-act-zip" @click="emit('action', 'zip')">压缩</button>
+        <button class="vdpanel__op" type="button" data-testid="vault-act-rename" @click="emit('action', 'rename')">重命名</button>
+        <button class="vdpanel__op" type="button" data-testid="vault-act-move" @click="emit('action', 'move')">移动到</button>
+        <button class="vdpanel__op" type="button" data-testid="vault-act-copy" @click="emit('action', 'copy')">复制到</button>
+        <button
+          v-for="a in extra || []"
+          :key="a.key"
+          class="vdpanel__op"
+          type="button"
+          :data-testid="`vault-act-${a.key}`"
+          @click="emit('action', a.key)"
+        >{{ a.label }}</button>
+        <button v-if="!entry.isDir" class="vdpanel__op" type="button" data-testid="vault-act-export" @click="emit('action', 'export')">导出</button>
+        <button class="vdpanel__op vdpanel__op--danger vdpanel__op--wide" type="button" data-testid="vault-act-delete" @click="emit('action', 'delete')">
+          删除
+        </button>
+      </div>
+    </template>
+
+    <div v-else class="vdpanel__sum" data-testid="vault-detail-summary">
+      <div class="vdpanel__sum-h" :title="summary?.label">{{ summary?.label || '保险箱' }}</div>
+      <dl class="vdpanel__rows">
+        <div><dt>文件夹</dt><dd>{{ sumDirs }}</dd></div>
+        <div><dt>文件</dt><dd>{{ sumFiles }}</dd></div>
+        <div><dt>合计</dt><dd>{{ fmtSize(sumBytes) }}</dd></div>
+        <div><dt>位置</dt><dd class="vdpanel__path" :title="summary?.where">{{ summary?.where || '/' }}</dd></div>
+      </dl>
+      <p class="vdpanel__sum-tip">选中左栏条目后,可在这里查看详情与操作</p>
     </div>
   </aside>
 </template>
@@ -110,7 +137,34 @@ const whereText = computed(() => {
   color: var(--l-text-dim);
 }
 .vdpanel__prev img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.vdpanel__prev--dir { color: var(--l-primary); }
+.vdpanel__prev--empty { color: var(--l-text-dim); }
+.vdpanel__dirline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-3) var(--sp-4) 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  color: var(--l-primary);
+  font-size: var(--fs-caption);
+}
+.vdpanel__sum { padding-top: var(--sp-2); }
+.vdpanel__sum-h {
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--l-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vdpanel__sum-tip {
+  margin: var(--sp-3) var(--sp-4);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  line-height: 1.6;
+}
 .vdpanel__name {
   display: block;
   min-height: 24px;
