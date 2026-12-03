@@ -132,3 +132,71 @@ test.describe('保险箱:目录浏览与网格', () => {
     await expect(page.getByText('春节.jpg')).toBeVisible()
   })
 })
+
+test.describe('保险箱:右侧详情面板', () => {
+  test('点条目出现详情面板,动作齐全,可关闭', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await richVault(page)
+
+    await page.goto('/')
+    await page.getByPlaceholder('输入用户名').fill('admin')
+    await page.getByPlaceholder('输入密码').fill('admin')
+    await page.getByRole('button', { name: /登\s*录/ }).click()
+    await page.getByRole('link', { name: '隐私保险箱' }).click()
+    await page.getByLabel('保险箱密码').fill('test-password-123')
+    await page.getByRole('button', { name: '解锁' }).click()
+    await expect(page.locator('.vrow')).toHaveCount(5)
+
+    // 未选中时没有面板
+    await expect(page.getByTestId('vault-detail')).toHaveCount(0)
+
+    // 点文件 → 面板出现,带名称/类型/大小/位置
+    await page.locator('.vrow', { hasText: '加密文档.txt' }).first().click()
+    const panel = page.getByTestId('vault-detail')
+    await expect(panel).toBeVisible()
+    await expect(panel).toContainText('加密文档.txt')
+    await expect(panel).toContainText('类型')
+    await expect(panel).toContainText('4.0 KB')
+    await expect(page.getByTestId('vault-act-rename')).toBeVisible()
+    await expect(page.getByTestId('vault-act-move')).toBeVisible()
+    await expect(page.getByTestId('vault-act-delete')).toBeVisible()
+
+    // 点文件夹 → 类型显示「文件夹」,且没有下载/导出
+    await page.locator('.vrow', { hasText: '工作' }).first().click()
+    await expect(panel).toContainText('文件夹')
+    await expect(page.getByTestId('vault-act-download')).toHaveCount(0)
+    await expect(page.getByTestId('vault-act-export')).toHaveCount(0)
+
+    // 关闭面板
+    await page.getByTestId('vault-detail-close').click()
+    await expect(page.getByTestId('vault-detail')).toHaveCount(0)
+  })
+})
+
+test.describe('保险箱:窄屏详情抽屉', () => {
+  test.use({ viewport: { width: 1100, height: 720 } })
+
+  test('窄屏下面板变成底部抽屉,不长期占列', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await richVault(page)
+
+    await page.goto('/')
+    await page.getByPlaceholder('输入用户名').fill('admin')
+    await page.getByPlaceholder('输入密码').fill('admin')
+    await page.getByRole('button', { name: /登\s*录/ }).click()
+    await page.getByRole('link', { name: '隐私保险箱' }).click()
+    await page.getByLabel('保险箱密码').fill('test-password-123')
+    await page.getByRole('button', { name: '解锁' }).click()
+    await expect(page.locator('.vrow')).toHaveCount(5)
+    await expect(page.getByTestId('vault-detail')).toHaveCount(0)
+
+    await page.locator('.vrow', { hasText: '加密文档.txt' }).first().click()
+    const panel = page.getByTestId('vault-detail')
+    await expect(panel).toBeVisible()
+    const box = await panel.boundingBox()
+    const vh = page.viewportSize()!.height
+    expect(box).not.toBeNull()
+    // 抽屉贴底且留出边距
+    expect(box!.y + box!.height).toBeLessThanOrEqual(vh - 4)
+  })
+})

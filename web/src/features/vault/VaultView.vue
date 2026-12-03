@@ -11,6 +11,7 @@ import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import Breadcrumb from '@/features/browse/Breadcrumb.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
+import VaultDetail from './VaultDetail.vue'
 import { useVaultStore } from '@/stores/vault'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
@@ -139,6 +140,21 @@ function setScope(v: VScope) {
 
 function pickRow(e: VaultEntry) {
   sel.value = e.path
+}
+
+/** 详情面板当前条目:随范围/目录变化自动失效为 null */
+const selEntry = computed(() => displayEntries.value.find((e) => e.path === sel.value) ?? null)
+const selThumb = computed(() => {
+  const e = selEntry.value
+  return e && thumbable(e) ? vaultThumbUrl(vault.vt, e.path) : ''
+})
+
+/** 面板动作直接复用行菜单:设好 menuFor 再走一次 menuSelect。 */
+function onDetailAction(key: string) {
+  const e = selEntry.value
+  if (!e) return
+  menuFor.value = e
+  menuSelect(key)
 }
 
 // 解锁状态只在这里响应一次:解锁后同时载入目录与扁平清单,锁定/失效时清空全部状态。
@@ -851,6 +867,15 @@ useHotkeys(
           </div>
         </div>
         </div>
+        <VaultDetail
+          v-if="selEntry"
+          class="vault__detail"
+          :entry="selEntry"
+          :dir-path="scope === 'dir' ? path : ''"
+          :thumb="selThumb"
+          @close="sel = ''"
+          @action="onDetailAction"
+        />
       </div>
 
       <!-- 行菜单 -->
@@ -1073,7 +1098,7 @@ useHotkeys(
 
 .vault__panel {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: 200px minmax(0, 1fr) 280px;
   grid-template-rows: auto minmax(0, 1fr);
   align-items: stretch;
   padding: 0;
@@ -1087,6 +1112,14 @@ useHotkeys(
 .vault__body {
   grid-column: 2;
   grid-row: 2; padding: var(--sp-2) var(--sp-3) var(--sp-3); min-height: 0; overflow: auto; }
+.vault__detail {
+  grid-column: 3;
+  grid-row: 1 / -1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border-left: var(--stroke) solid var(--l-outline);
+}
 .vault__panel .vault__list { gap: 0; }
 .vault__panel .vrow { border-radius: var(--radius-md); padding-left: var(--sp-2); padding-right: var(--sp-2); }
 
@@ -1098,6 +1131,24 @@ useHotkeys(
 .vhead__h1 { margin: 2px 0 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .vhead__sub { margin: 4px 0 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .vhead__acts { display: flex; align-items: center; gap: var(--sp-2); }
+@media (max-width: 1180px) {
+  /* 窄屏:详情改为底部抽屉,主体让出第三列 */
+  .vault__panel { grid-template-columns: 200px minmax(0, 1fr); }
+  .vault__detail {
+    position: fixed;
+    left: calc(200px + var(--sp-3));
+    right: var(--sp-2);
+    bottom: var(--sp-2);
+    z-index: 620;
+    max-height: 62vh;
+    border: var(--stroke) solid var(--l-outline);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 18px 44px rgb(15 23 42 / 22%);
+  }
+}
+@media (max-width: 900px) {
+  .vault__detail { left: var(--sp-2); }
+}
 @media (max-width: 760px) {
   .vl { min-height: 0; padding: var(--sp-4) 0; }
   .vl__card { padding: 24px 20px 18px; }
