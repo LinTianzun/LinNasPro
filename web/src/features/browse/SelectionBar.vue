@@ -73,12 +73,16 @@ function onResize() {
     data-testid="selbar"
     :class="{ 'selbar--pinned': pos }"
     :style="pos ? { left: `${pos.x}px`, top: `${pos.y}px`, bottom: 'auto', transform: 'none' } : undefined"
-    @pointerdown="onDown"
-    @pointermove="onMove"
-    @pointerup="onUp"
-    @pointercancel="onUp"
   >
-    <span class="selbar__grip" title="拖动可移动位置">⋮⋮</span>
+    <span
+      class="selbar__grip"
+      title="拖动可移动位置"
+      data-testid="selbar-grip"
+      @pointerdown="onDown"
+      @pointermove="onMove"
+      @pointerup="onUp"
+      @pointercancel="onUp"
+    >⋮⋮</span>
     <span class="selbar__count">已选 {{ count }}/{{ total }}</span>
     <div class="selbar__actions">
       <LnBtn variant="tonal" size="sm" icon="move" :disabled="!canWrite" @click="emit('move')">移动</LnBtn>

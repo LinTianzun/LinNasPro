@@ -37,7 +37,7 @@ import { useTaskStore } from '@/stores/tasks'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { useVaultStore } from '@/stores/vault'
 import { useAppStore } from '@/stores/app'
-import { toast } from '@/stores/toast'
+import { toast, toastAction } from '@/stores/toast'
 import * as filesApi from '@/api/modules/files'
 import { shareSpaceFile } from '@/api/modules/space'
 import { newClientId } from '@/lib/space'
@@ -1099,22 +1099,93 @@ async function doRename() {
   }
 }
 
+/** 批量操作进度:条目级循环(删除/移动逐个走)时逐项推进,单个请求时显示不定量进度条。 */
+const batch = ref<{ label: string; total: number; done: number; failed: number; indeterminate?: boolean } | null>(null)
+
+/** 单请求的批量操作(移动/复制):只显示「进行中」,结束后收起。 */
+async function withBatchRunning<T>(label: string, fn: () => Promise<T>): Promise<T> {
+  batch.value = { label, total: 0, done: 0, failed: 0, indeterminate: true }
+  try {
+    return await fn()
+  } finally {
+    batch.value = null
+  }
+}
+
+/** 条目级批量删除/移动:带上真实进度与失败计数。 */
+async function runPerItem(
+  label: string,
+  targets: string[],
+  run: (vp: string) => Promise<unknown>,
+  onError: (vp: string, err: unknown) => void,
+): Promise<void> {
+  const state = { label, total: targets.length, done: 0, failed: 0 }
+  batch.value = state
+  for (const vp of targets) {
+    try {
+      await run(vp)
+    } catch (e) {
+      state.failed++
+      onError(vp, e)
+    }
+    state.done++
+  }
+  batch.value = null
+}
+
+/** 删除后的「撤销」:按原路径去回收站里找回,恢复到原位置。 */
+async function undoDelete(vpaths: string[]) {
+  const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/\/$/, '')
+  try {
+    const items = await trashList('')
+    const byPath = new Map(items.map((t) => [norm(t.origPath), t]))
+    const byName = new Map<string, (typeof items)[number]>()
+    for (const t of items) if (!byName.has(t.name)) byName.set(t.name, t)
+    let matched = 0
+    let ok = 0
+    for (const vp of vpaths) {
+      const hit = byPath.get(norm(vp)) ?? byName.get(vp.split('/').pop() || '')
+      if (!hit) continue
+      matched++
+      try {
+        await trashRestore(hit.id, hit.libId)
+        ok++
+      } catch {
+        /* 单项失败不影响其余撤销 */
+      }
+    }
+    if (matched === 0) {
+      toast('撤销失败:回收站里已经找不到这些条目', 'err')
+      return
+    }
+    if (ok === 0) {
+      toast('撤销失败:恢复被服务端拒绝,原目录可能已不存在', 'err')
+      return
+    }
+    toast(ok === vpaths.length ? `已撤销删除:恢复 ${ok} 项` : `已恢复 ${ok}/${vpaths.length} 项`, 'ok')
+    await store.refresh()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '撤销失败', 'err')
+  }
+}
+
 async function doDelete() {
   const list = [...deleteList.value]
   deleteOpen.value = false
+  if (list.length === 0) return
   const errs: string[] = []
-  for (const vp of list) {
-    try {
-      await filesApi.remove(vp)
-    } catch (e) {
-      errs.push(`${vp.split('/').pop()}: ${e instanceof Error ? e.message : '失败'}`)
-    }
-  }
-  if (errs.length === 0) toast(`已删除 ${list.length} 项(进回收站)`, 'ok')
-  else toast(errs.slice(0, 3).join(';'), 'err')
+  await runPerItem('删除', list, (vp) => filesApi.remove(vp), (vp, e) => {
+    errs.push(`${vp.split('/').pop()}: ${e instanceof Error ? e.message : '失败'}`)
+  })
   store.clearSelection()
   deleteList.value = []
   await store.refresh()
+  if (errs.length === 0) {
+    // 已进回收站,给一次撤销机会(撤销 = 从回收站恢复到原位置)。
+    toastAction(`已删除 ${list.length} 项(进回收站)`, '撤销', () => undoDelete(list))
+  } else {
+    toast(errs.slice(0, 3).join(';'), 'err')
+  }
 }
 
 async function onPickConfirm(dest: string) {
@@ -1129,10 +1200,13 @@ async function onPickConfirm(dest: string) {
   }
   const vpaths = store.selectedVPaths
   if (vpaths.length === 0) return
+  const label = mode === 'move' ? '移动' : '复制'
   try {
-    const r = mode === 'move' ? await filesApi.move(vpaths, dest) : await filesApi.copy(vpaths, dest)
-    if (r.errors.length === 0) toast(`${mode === 'move' ? '移动' : '复制'}完成:${r.count} 项`, 'ok')
-    else toast(`${mode === 'move' ? '移动' : '复制'}:${r.count} 项成功,${r.errors.length} 项失败`, r.count > 0 ? 'info' : 'err')
+    const r = await withBatchRunning(`${label} ${vpaths.length} 项`, () =>
+      mode === 'move' ? filesApi.move(vpaths, dest) : filesApi.copy(vpaths, dest),
+    )
+    if (r.errors.length === 0) toast(`${label}完成:${r.count} 项`, 'ok')
+    else toast(`${label}:${r.count} 项成功,${r.errors.length} 项失败`, r.count > 0 ? 'info' : 'err')
     store.clearSelection()
     await store.refresh()
   } catch (e) {
@@ -1508,6 +1582,20 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       </LnEmptyState>
 
       <template v-else>
+        <!-- 批量操作进度:删除逐项推进,移动/复制单请求为不定量 -->
+        <div v-if="batch" class="browse__batch" data-testid="batch-progress" role="status">
+          <span class="browse__batch-label">
+            {{ batch.label }}<template v-if="!batch.indeterminate"> {{ batch.done }}/{{ batch.total }}</template>
+            <template v-if="batch.failed"> · {{ batch.failed }} 项失败</template>
+          </span>
+          <div class="browse__batch-track" :class="{ 'is-indeterminate': batch.indeterminate }">
+            <div
+              v-if="!batch.indeterminate"
+              class="browse__batch-fill"
+              :style="{ width: `${Math.round(((batch.done || 0) / Math.max(1, batch.total)) * 100)}%` }"
+            />
+          </div>
+        </div>
         <FileList
           v-if="store.mode === 'list'"
           :entries="visibleEntries"
@@ -1670,7 +1758,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       </ul>
       <template #footer>
         <LnBtn variant="ghost" @click="deleteOpen = false">取消</LnBtn>
-        <LnBtn variant="danger" @click="doDelete">删除</LnBtn>
+        <LnBtn variant="danger" data-testid="delete-confirm" @click="doDelete">删除</LnBtn>
       </template>
     </LnModal>
 
@@ -1725,6 +1813,47 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 
 <style scoped>
 /* 键盘光标与详情选中分离,避免单击详情被误认为批量选中。 */
+.browse__batch {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 6px var(--sp-3);
+  margin-bottom: var(--sp-2);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface-high);
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+}
+.browse__batch-label {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.browse__batch-track {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--l-outline);
+  overflow: hidden;
+}
+.browse__batch-fill {
+  height: 100%;
+  background: var(--l-primary);
+  transition: width 120ms linear;
+}
+.browse__batch-track.is-indeterminate::after {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--l-primary);
+  animation: browse-batch-slide 1.1s var(--ease, ease-in-out) infinite;
+}
+@keyframes browse-batch-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
 /* 键盘光标落在 FileList / FileGrid 渲染的行上,需穿透组件 scoped 样式。 */
 .browse__main :deep(.is-cursor) {
   outline: 2px solid var(--l-primary);
