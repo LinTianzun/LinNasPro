@@ -525,8 +525,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 com.linnaspro.app.compose.LinNasTheme {
                     com.linnaspro.app.ui.me.MeScreen(
                         profile = com.linnaspro.app.ui.me.MeProfile(
-                            userName = com.linnaspro.app.Prefs.get("user", ""),
-                            roleAdmin = Prefs.get("role", "user") == "admin",
+                            userName = ServerConfig.sessionUser,
+                            roleAdmin = ServerConfig.sessionRole == "admin",
                             serverName = Prefs.get("server_name", ""),
                             serverVersion = meVersion.value,
                             connected = meConnected.value,

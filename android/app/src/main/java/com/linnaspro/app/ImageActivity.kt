@@ -207,6 +207,14 @@ class ImageActivity : AppCompatActivity() {
         })
     }
 
+    /** 把 http/file/content URI 原样交给 Coil,裸本地路径转 File(避免被当成非法 Uri)。 */
+    private fun imageData(url: String): Any = when {
+        url.startsWith("http://") || url.startsWith("https://") ||
+            url.startsWith("file://") || url.startsWith("content://") -> url
+        url.isBlank() -> ""
+        else -> java.io.File(url)
+    }
+
     /** 三个列表对齐到同一长度(不足补空串),让下标访问始终安全。 */
     private fun normalize() {
         val n = maxOf(vpaths.size, names.size, urls.size)
@@ -719,7 +727,10 @@ class ImageActivity : AppCompatActivity() {
                 )
                 scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                 clipToOutline = true
-                background = GradientDrawable().apply { cornerRadius = dp(7).toFloat() }
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(7).toFloat()
+                    setColor(android.graphics.Color.parseColor("#22FFFFFF"))
+                }
             }
             box.addView(img)
             return Holder(img, bg)
@@ -728,7 +739,7 @@ class ImageActivity : AppCompatActivity() {
         override fun getItemCount(): Int = urls.size
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
-            holder.img.load(urls[position]) {
+            holder.img.load(imageData(urls[position])) {
                 crossfade(true)
                 placeholder(android.graphics.Color.parseColor("#1AFFFFFF"))
             }
@@ -826,6 +837,7 @@ class ImageActivity : AppCompatActivity() {
                         if (d != null) {
                             holder.errorBox.visibility = View.GONE
                             holder.zoom.setImageDrawable(d)
+                            holder.zoom.post { holder.zoom.resetToFit() }
                         } else {
                             holder.errorBox.visibility = View.VISIBLE
                         }
@@ -839,6 +851,9 @@ class ImageActivity : AppCompatActivity() {
                     override fun onSuccess(request: ImageRequest, result: SuccessResult) {
                         holder.progress.visibility = View.GONE
                         holder.errorBox.visibility = View.GONE
+                        // 图片解码完成后再按视口重算缩放:onBind 时 drawable 还是旧图/空图,
+                        // 提前 resetToFit 会把 4000px 原图按 1:1 画出来(看起来像铺满背景)。
+                        holder.zoom.post { holder.zoom.resetToFit() }
                     }
 
                     override fun onError(request: ImageRequest, result: ErrorResult) {
@@ -850,13 +865,6 @@ class ImageActivity : AppCompatActivity() {
         }
 
         /** http/file/content 直接交给 Coil;裸本地路径转 File,避免解析成非法 Uri。 */
-        private fun toData(url: String): Any {
-            return when {
-                url.startsWith("http://") || url.startsWith("https://") ||
-                    url.startsWith("file://") || url.startsWith("content://") -> url
-                url.isBlank() -> ""
-                else -> File(url)
-            }
-        }
+        private fun toData(url: String): Any = imageData(url)
     }
 }

@@ -1508,4 +1508,9 @@
     <string name="shares_stat_valid">有效</string>
     <string name="shares_stat_expired">已过期</string>
     <string name="shares_stat_total">总计</string>
+    <string name="files_quick_favcol">我的收藏与合集</string>
+    <string name="files_quick_favcol_meta">收藏的媒体 / 合集列表</string>
+    <string name="files_favcol_favorites">我的收藏</string>
+    <string name="files_favcol_collections">合集</string>
+    <string name="me_item_connection">连接服务器</string>
 </resources>

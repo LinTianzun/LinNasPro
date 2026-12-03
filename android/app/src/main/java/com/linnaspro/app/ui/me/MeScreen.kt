@@ -47,7 +47,7 @@ import com.linnaspro.app.compose.LocalLinNasColors
 
 /** 「我的」里的可点入口;值即 MainActivity 的路由 key。 */
 enum class MeItem(val adminOnly: Boolean = false) {
-    Space, Vault,
+    Space, Vault, Connection,
     Backup, BackupDevices, Shares,
     LibraryAdmin(true), Storage, Maintenance, Tasks,
     Password, Security, Sessions, Devices, Biometric, NewDeviceAlert, Trash,
@@ -73,6 +73,7 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
     MeGroup(R.string.me_group_personal, listOf(
         MeRow(MeItem.Space, R.string.me_item_space),
         MeRow(MeItem.Vault, R.string.me_item_vault),
+        MeRow(MeItem.Connection, R.string.me_item_connection),
     )),
     MeGroup(R.string.me_group_security, listOf(
         MeRow(MeItem.Security, R.string.me_item_security),
@@ -88,7 +89,6 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
     )),
     MeGroup(R.string.me_group_account, listOf(
         MeRow(MeItem.Password, R.string.me_item_password),
-        MeRow(MeItem.Sessions, R.string.me_item_sessions),
         MeRow(MeItem.Devices, R.string.me_item_devices),
         MeRow(MeItem.Biometric, R.string.me_item_biometric),
         MeRow(MeItem.NewDeviceAlert, R.string.me_item_new_device, enabled = false),
@@ -112,6 +112,7 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
 private fun iconOf(item: MeItem): Int = when (item) {
     MeItem.Space -> R.drawable.ic_chat
     MeItem.Vault -> R.drawable.ic_lock
+    MeItem.Connection -> R.drawable.ic_server
     MeItem.Backup, MeItem.BackupPrefs, MeItem.BackupDevices -> R.drawable.ic_cloud
     MeItem.Shares -> R.drawable.ic_link
     MeItem.LibraryAdmin -> R.drawable.ic_library

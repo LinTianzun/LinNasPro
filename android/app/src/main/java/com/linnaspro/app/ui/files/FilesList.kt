@@ -160,7 +160,7 @@ internal fun rowThumb(x: ListRow, basePath: String): String? {
 }
 
 /** 文件页根视图的两个入口之外的三个跨库入口(设计稿:库卡下方的「我的收藏 / 文件分享 / 回收站」)。 */
-enum class FilesExtra { Favorites, Collections, Shares, Trash }
+enum class FilesExtra { FavoriteCollections, Favorites, Collections, Shares, Trash }
 
 /** 库卡下方的三行卡:我的收藏 / 文件分享 / 回收站。 */
 @Composable
@@ -173,10 +173,8 @@ private fun RootExtrasCard(onExtra: (FilesExtra) -> Unit) {
             .background(colors.surface)
             .border(1.dp, colors.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
     ) {
-        ExtraRow(R.drawable.ic_star, colors.primary, stringResource(R.string.files_quick_favorites),
-            stringResource(R.string.files_quick_favorites_meta), last = false) { onExtra(FilesExtra.Favorites) }
-        ExtraRow(R.drawable.ic_grid, colors.primary, stringResource(R.string.files_quick_collections),
-            stringResource(R.string.files_quick_collections_meta), last = false) { onExtra(FilesExtra.Collections) }
+        ExtraRow(R.drawable.ic_star, colors.primary, stringResource(R.string.files_quick_favcol),
+            stringResource(R.string.files_quick_favcol_meta), last = false) { onExtra(FilesExtra.FavoriteCollections) }
         ExtraRow(R.drawable.ic_link, colors.text, stringResource(R.string.files_quick_shares),
             stringResource(R.string.files_quick_shares_meta), last = false) { onExtra(FilesExtra.Shares) }
         ExtraRow(R.drawable.ic_trash_bin, colors.danger, stringResource(R.string.files_quick_trash),

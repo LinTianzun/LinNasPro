@@ -1508,4 +1508,9 @@
     <string name="shares_stat_valid">Active</string>
     <string name="shares_stat_expired">Expired</string>
     <string name="shares_stat_total">Total</string>
+    <string name="files_quick_favcol">Favorites &amp; collections</string>
+    <string name="files_quick_favcol_meta">Saved media / collections</string>
+    <string name="files_favcol_favorites">Favorites</string>
+    <string name="files_favcol_collections">Collections</string>
+    <string name="me_item_connection">Connect server</string>
 </resources>
