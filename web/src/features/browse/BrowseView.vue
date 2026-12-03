@@ -26,7 +26,7 @@ import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
 import { collectionCreate, collectionDelete, collectionsList } from '@/api/modules/collection'
-import { sharesDelete, sharesList } from '@/api/modules/shares'
+import { sharesDelete, sharesList, sharesUpdate } from '@/api/modules/shares'
 import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/trash'
 import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
 import SelectionBar from './SelectionBar.vue'
@@ -605,6 +605,7 @@ async function unfavoriteAggRow(r: AggRow) {
     await favoritesRemove(r.vpath || '')
     toast(`已取消收藏:${r.name}`, 'ok')
     favSet.value.delete(r.vpath || '')
+    scheduleCounts()
     await refreshAggAfterChange(r.lib)
   } catch (e) {
     toast(e instanceof Error ? e.message : '取消收藏失败', 'err')
@@ -629,12 +630,40 @@ function openAggStats(r: AggRow) {
   }
 }
 
+/** 改分享码弹窗:把 /s/<code> 的 code 换成自定义值(留空恢复默认 id)。 */
+const shareCodeOpen = ref(false)
+const shareCodeId = ref('')
+const shareCodeValue = ref('')
+const shareCodeBusy = ref(false)
+/** 分享链接前半段(展示用;真实地址由服务端 /s/<code> 提供)。 */
+const shareUrlPrefix = computed(() => (typeof location === 'undefined' ? '/s/' : `${location.origin}/s/`))
+function openShareCodeEditor(r: AggRow) {
+  shareCodeId.value = r.key
+  shareCodeValue.value = (r.url || '').replace(/^\/s\//, '')
+  shareCodeOpen.value = true
+}
+async function submitShareCode() {
+  if (shareCodeBusy.value) return
+  shareCodeBusy.value = true
+  try {
+    const r = await sharesUpdate(shareCodeId.value, shareCodeValue.value.trim())
+    shareCodeOpen.value = false
+    toast(r.code ? `分享码已改为 ${r.code}` : '已恢复为默认分享码', 'ok')
+    await loadAgg()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '改分享码失败', 'err')
+  } finally {
+    shareCodeBusy.value = false
+  }
+}
+
 async function runAggAction(r: AggRow, key: string) {
   switch (key) {
     case 'locate': await locateAggRow(r); break
     case 'unfav': await unfavoriteAggRow(r); break
     case 'restore': await restoreAggRow(r); break
     case 'copy': await copyAggText(r); break
+    case 'editlink': openShareCodeEditor(r); break
     case 'stats': openAggStats(r); break
     case 'purge':
       if (!(await askConfirm({ title: '彻底删除', text: `将永久删除「${r.name}」,无法恢复。`, confirmText: '彻底删除' }))) return
@@ -1152,10 +1181,14 @@ const canPageWrite = computed(() => {
   if (store.libId && !typeKind.value) return !store.readonly
   return railLibs.value.some((l) => !l.readOnly && !l.offline)
 })
-/** 页头标题:固定「我的文件」(范围在左侧栏与副标题体现) */
-const headTitle = computed(() => '我的文件')
+/** 页头标题:聚合范围显示范围名(文件分享 / 回收站…),其余固定「我的文件」。 */
+const headTitle = computed(() => (aggScope.value ? aggInfo.value.title : '我的文件'))
 /** 页头概要:全部文件 · 存储库根目录汇总 · N 项 · 共 X */
 const headSub = computed(() => {
+  if (aggScope.value) {
+    const n = aggRows.value.length
+    return n ? `${aggInfo.value.sub} · ${n} 项` : aggInfo.value.sub
+  }
   if (typeKind.value) {
     return `${typeLabel(typeKind.value)} · 全部存储库 · ${typeTotal.value} 项 · 已隐藏「媒体库不可见」`
   }
@@ -1186,7 +1219,7 @@ const renameValue = ref('')
 const renameVPath = ref('')
 const deleteOpen = ref(false)
 const deleteList = ref<string[]>([])
-const pickMode = ref<'move' | 'copy' | 'mkdir' | 'upload' | null>(null)
+const pickMode = ref<'move' | 'copy' | 'mkdir' | 'upload' | 'share' | null>(null)
 /** 全部文件/类型视图新建或上传时暂存所选目标目录。 */
 const pendingTarget = ref('')
 watch(mkdirOpen, (open) => {
@@ -1399,6 +1432,7 @@ async function toggleFavorite(vp: string) {
   try {
     const items = had ? await favoritesRemove(vp) : await favoritesAdd(vp)
     favSet.value = new Set(items.map((i) => i.vpath))
+    scheduleCounts()
     toast(had ? '已取消收藏' : '已加入收藏', 'ok')
   } catch (e) {
     toast(e instanceof Error ? e.message : '操作失败', 'err')
@@ -1595,6 +1629,15 @@ async function onPickConfirm(dest: string) {
     pendingTarget.value = dest
     if (mode === 'mkdir') mkdirOpen.value = true
     else fileInput.value?.click()
+    return
+  }
+  if (mode === 'share') {
+    // 分享目录:直接拿所选目录生成链接(文件分享走行菜单「分享」)。
+    const segs = dest.split('/').filter(Boolean)
+    const libId = segs[0] || ''
+    const libName = railLibs.value.find((l) => l.id === libId)?.name || libId
+    shareTarget.value = { vpath: dest, name: segs.length > 1 ? segs[segs.length - 1] : libName }
+    shareOpen.value = true
     return
   }
   const vpaths = store.selectedVPaths
@@ -1965,6 +2008,10 @@ function downloadZipSelection() {
 }
 
 const showList = computed(() => store.exists && store.viewEntries.length > 0)
+/** 分页提示只在「目录列表」里出现:聚合视图、按类型视图、库入口页都不该出现。 */
+const showLoadMore = computed(
+  () => !aggScope.value && !typeKind.value && !!store.libId && store.entries.length < store.total,
+)
 </script>
 
 <template>
@@ -1984,6 +2031,9 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       <div v-if="canPageWrite" class="browse__acts">
         <LnBtn variant="tonal" size="sm" icon="folder-plus" data-testid="new-folder" :disabled="creating" @click="openMkdir">新建文件夹</LnBtn>
         <LnBtn variant="primary" size="sm" icon="upload" data-testid="upload" :disabled="uploading" @click="pickFiles">{{ uploading ? '上传中…' : '上传' }}</LnBtn>
+      </div>
+      <div v-else-if="aggScope === 'shares'" class="browse__acts">
+        <LnBtn variant="primary" size="sm" icon="link" data-testid="share-create" @click="pickMode = 'share'">新建分享</LnBtn>
       </div>
       <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
     </header>
@@ -2276,7 +2326,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 
       </template>
     </template>
-        <div v-if="store.entries.length < store.total" class="browse__more" data-testid="load-more">
+        <div v-if="showLoadMore" class="browse__more" data-testid="load-more">
           <span class="browse__more-text">
             大目录已分页:已加载 {{ store.entries.length }} / {{ store.total }} 项,排序与筛选仅对已加载部分生效。
           </span>
@@ -2550,6 +2600,23 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 
     <!-- 加入合集 -->
     <CollectionPickModal v-model:open="collectOpen" :vpaths="collectVPaths" />
+
+    <!-- 改分享码(分享链接 /s/<code> 可自定义) -->
+    <LnModal v-model="shareCodeOpen" title="修改分享链接" width="440px">
+      <div class="sharecode">
+        <p class="sharecode__hint">
+          分享链接由自己定,便于记忆与分发。只能用 4~32 位字母、数字、<code>-</code> 或 <code>_</code>;留空恢复为系统生成的分享码。
+        </p>
+        <label class="sharecode__row">
+          <span class="sharecode__pre">{{ shareUrlPrefix }}</span>
+          <input v-model="shareCodeValue" class="sharecode__in" data-testid="share-code-input" spellcheck="false" placeholder="例如 spring-2024">
+        </label>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" @click="shareCodeOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :loading="shareCodeBusy" data-testid="share-code-ok" @click="submitShareCode">保存</LnBtn>
+      </template>
+    </LnModal>
 
     <!-- 分享当前条目 -->
     <ShareCreateModal v-model:open="shareOpen" :vpath="shareTarget.vpath" :name="shareTarget.name" />
@@ -3237,5 +3304,22 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   white-space: nowrap;
   color: var(--l-text-dim);
   font-size: var(--fs-xs);
+}
+
+/* 改分享码弹窗 */
+.sharecode { display: flex; flex-direction: column; gap: var(--sp-3); }
+.sharecode__hint { margin: 0; color: var(--l-text-dim); font-size: var(--fs-caption); line-height: 1.6; }
+.sharecode__hint code { padding: 0 4px; border-radius: 4px; background: var(--l-surface-high); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.sharecode__row {
+  display: flex; align-items: center; gap: 0; height: 40px; padding: 0 var(--sp-3);
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
+  background: var(--l-surface); overflow: hidden;
+}
+.sharecode__row:focus-within { border-color: var(--l-primary); box-shadow: 0 0 0 3px rgb(40 91 200 / 0.12); }
+.sharecode__pre { flex: none; color: var(--l-text-dim); font-size: var(--fs-caption); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.sharecode__in {
+  flex: 1 1 auto; min-width: 0; height: 100%; border: 0; outline: none;
+  background: transparent; color: var(--l-text); font-size: var(--fs-body);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 </style>

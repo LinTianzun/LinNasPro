@@ -56,6 +56,6 @@ describe('aggActionList', () => {
   it('分享:有 url 时复制链接,否则复制名称', () => {
     expect(aggActionList('shares', row({ url: '/s/abc' }))[0].label).toBe('复制链接')
     expect(aggActionList('shares', row())[0].label).toBe('复制名称')
-    expect(aggActionList('shares', row()).map((a) => a.key)).toEqual(['copy', 'stats', 'revoke'])
+    expect(aggActionList('shares', row()).map((a) => a.key)).toEqual(['copy', 'editlink', 'stats', 'revoke'])
   })
 })

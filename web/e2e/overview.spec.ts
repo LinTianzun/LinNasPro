@@ -32,16 +32,17 @@ test.describe('总览:卡片位置', () => {
     await login(page)
   })
 
-  test('左栏是 存储摘要 + 快捷入口,右栏是 继续观看 + 最近活动', async ({ page }) => {
+  test('左栏是 存储摘要 + 最近活动,右栏是 继续观看 + 快捷入口', async ({ page }) => {
     const cols = page.locator('.ovcol')
     await expect(cols).toHaveCount(2)
-    await expect(cols.nth(0).getByTestId('ov-card-quick')).toBeVisible()
-    await expect(cols.nth(0).getByTestId('ov-card-activity')).toHaveCount(0)
-    await expect(cols.nth(1).getByTestId('ov-card-activity')).toBeVisible()
+    // 左栏:存储摘要 + 最近活动
+    await expect(cols.nth(0).getByTestId('ov-card-activity')).toBeVisible()
+    await expect(cols.nth(0).getByTestId('ov-card-quick')).toHaveCount(0)
+    // 右栏:继续观看在前,快捷入口在最后
     await expect(cols.nth(1).getByTestId('ov-card-resume')).toBeVisible()
-    // 右栏顺序:继续观看 → (统计) → 最近活动 → 快捷入口(仅左栏)
+    await expect(cols.nth(1).getByTestId('ov-card-quick')).toBeVisible()
     const r0 = await cols.nth(1).getByTestId('ov-card-resume').boundingBox()
-    const r1 = await cols.nth(1).getByTestId('ov-card-activity').boundingBox()
+    const r1 = await cols.nth(1).getByTestId('ov-card-quick').boundingBox()
     expect(r0 && r1 && r0.y < r1.y).toBeTruthy()
   })
 })

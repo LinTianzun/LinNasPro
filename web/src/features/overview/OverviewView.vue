@@ -273,9 +273,32 @@ const resumeRows = computed(() =>
 
 // ---- 最近活动 ----
 const activities = computed(() => (data.value?.recent ?? []).slice(0, 6))
-const ACT_TONES = ['#22c55e', 'var(--l-primary)', '#8b5cf6', '#f59e0b', '#ef4444']
-function actTone(index: number): string {
-  return ACT_TONES[index % ACT_TONES.length] ?? 'var(--l-primary)'
+const ACT_TONE_CLS = ['tone-blue', 'tone-green', 'tone-amber', 'tone-rose', 'tone-teal']
+function actToneCls(index: number): string {
+  return ACT_TONE_CLS[index % ACT_TONE_CLS.length] ?? 'tone-blue'
+}
+/** 按动作挑一个图标,让列表一眼能扫出「谁做了什么」。 */
+function actIcon(action: string): string {
+  const a = action || ''
+  if (a.includes('上传') || a.includes('导入')) return 'upload'
+  if (a.includes('下传') || a.includes('下载')) return 'download'
+  if (a.includes('删除') || a.includes('清空')) return 'trash'
+  if (a.includes('重命名') || a.includes('修改') || a.includes('编辑')) return 'edit'
+  if (a.includes('移动') || a.includes('复制')) return 'move'
+  if (a.includes('新建') || a.includes('创建')) return 'folder'
+  if (a.includes('分享')) return 'link'
+  if (a.includes('登录') || a.includes('退出')) return 'user'
+  if (a.includes('设置') || a.includes('配置')) return 'settings'
+  return 'list'
+}
+/** 最近活动用「刚刚 / N 分钟前」更好读;超过 1 天退回日期时间。 */
+function actAgo(sec: number): string {
+  const now = Math.floor(Date.now() / 1000)
+  const d = Math.max(0, now - sec)
+  if (d < 60) return '刚刚'
+  if (d < 3600) return `${Math.floor(d / 60)} 分钟前`
+  if (d < 86400) return `${Math.floor(d / 3600)} 小时前`
+  return fmtTime(sec)
 }
 </script>
 
@@ -421,21 +444,28 @@ function actTone(index: number): string {
           </div>
         </article>
 
-        <article class="ovpanel" data-testid="ov-card-quick">
+        <article class="ovpanel" data-testid="ov-card-activity">
           <header class="ovpanel__hd">
-            <span class="ovpanel__ic"><LnIcon name="grid" :size="15" /></span>
-            <h3>快捷入口</h3>
+            <span class="ovpanel__ic"><LnIcon name="list" :size="15" /></span>
+            <h3>最近活动</h3>
+            <button class="ovpanel__link" type="button" @click="go('/audit')">审计日志 →</button>
           </header>
           <div class="ovpanel__bd">
-            <div class="ovquick">
-              <button v-for="q in quickTiles" :key="q.to" class="ovquick__t" type="button" @click="go(q.to)">
-                <span class="ovquick__ic"><LnIcon :name="q.icon" :size="15" /></span>
-                <span class="ovquick__l">{{ q.label }}</span>
-                <span class="ovquick__s">{{ q.sub }}</span>
-              </button>
+            <div v-for="(a, i) in activities" :key="a.time + a.action" class="ovact">
+              <span class="ovact__ic" :class="actToneCls(i)">
+                <LnIcon :name="actIcon(a.action)" :size="14" />
+              </span>
+              <span class="ovact__body">
+                <span class="ovact__txt">
+                  <b>{{ a.user }}</b> {{ a.action }}<template v-if="a.target"> · <code class="ovact__tg">{{ a.target }}</code></template>
+                </span>
+              </span>
+              <span class="ovact__time" :title="fmtTime(a.time)">{{ actAgo(a.time) }}</span>
             </div>
+            <div v-if="!activities.length" class="ovempty">暂无活动记录</div>
           </div>
         </article>
+
       </div>
 
       <div class="ovcol">
@@ -496,21 +526,19 @@ function actTone(index: number): string {
           </div>
         </article>
 
-        <article class="ovpanel" data-testid="ov-card-activity">
+        <article class="ovpanel" data-testid="ov-card-quick">
           <header class="ovpanel__hd">
-            <span class="ovpanel__ic"><LnIcon name="list" :size="15" /></span>
-            <h3>最近活动</h3>
-            <button class="ovpanel__link" type="button" @click="go('/audit')">审计日志 →</button>
+            <span class="ovpanel__ic"><LnIcon name="grid" :size="15" /></span>
+            <h3>快捷入口</h3>
           </header>
           <div class="ovpanel__bd">
-            <div v-for="(a, i) in activities" :key="a.time + a.action" class="ovact">
-              <span class="ovact__dot" :style="{ background: actTone(i) }" />
-              <span class="ovact__txt">
-                <b>{{ a.user }}</b> {{ a.action }}<template v-if="a.target"> · {{ a.target }}</template>
-              </span>
-              <span class="ovact__time">{{ fmtTime(a.time) }}</span>
+            <div class="ovquick">
+              <button v-for="q in quickTiles" :key="q.to" class="ovquick__t" type="button" @click="go(q.to)">
+                <span class="ovquick__ic"><LnIcon :name="q.icon" :size="15" /></span>
+                <span class="ovquick__l">{{ q.label }}</span>
+                <span class="ovquick__s">{{ q.sub }}</span>
+              </button>
             </div>
-            <div v-if="!activities.length" class="ovempty">暂无活动记录</div>
           </div>
         </article>
       </div>
@@ -1008,11 +1036,10 @@ function actTone(index: number): string {
   background: color-mix(in srgb, var(--l-surface) 94%, var(--l-ink));
   text-align: left;
   cursor: pointer;
-  transition: transform 0.15s var(--ease), border-color 0.15s var(--ease);
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease), background-color 0.15s var(--ease);
 }
 .ovquick__t:hover {
-  transform: translateY(-1px);
-  border-color: --l-outline; /* fallback: color-mix 不支持时 */
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
 }
 .ovquick__ic {
@@ -1183,28 +1210,45 @@ function actTone(index: number): string {
 /* 最近活动 */
 .ovact {
   display: grid;
-  grid-template-columns: 10px minmax(0, 1fr) auto;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
-  padding: 9px 0;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  transition: background-color 0.15s ease;
 }
-.ovact + .ovact {
-  border-top: --l-text-dim; /* fallback: color-mix 不支持时 */
-  border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
+.ovact:hover { background: var(--l-surface-high); }
+.ovact + .ovact { border-top: 1px solid var(--l-outline); }
+.ovact__ic {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid transparent;
 }
-.ovact__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
+.ovact__ic.tone-blue { color: #2f6bd8; background: rgb(47 107 216 / 10%); border-color: rgb(47 107 216 / 18%); }
+.ovact__ic.tone-green { color: #1f8a5f; background: rgb(31 138 95 / 10%); border-color: rgb(31 138 95 / 18%); }
+.ovact__ic.tone-amber { color: #a86713; background: rgb(168 103 19 / 11%); border-color: rgb(168 103 19 / 20%); }
+.ovact__ic.tone-rose { color: #b8447c; background: rgb(184 68 124 / 10%); border-color: rgb(184 68 124 / 18%); }
+.ovact__ic.tone-teal { color: #137a86; background: rgb(19 122 134 / 10%); border-color: rgb(19 122 134 / 18%); }
+.ovact__body { min-width: 0; }
 .ovact__txt {
+  display: block;
   font-size: var(--fs-caption);
+  color: var(--l-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ovact__txt b {
-  font-weight: 600;
+.ovact__txt b { font-weight: 600; }
+.ovact__tg {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--fs-xs);
 }
 .ovact__time {
   font-size: var(--fs-xs);

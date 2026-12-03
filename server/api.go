@@ -348,7 +348,7 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/trash": true, "/api/trash/thumb": true, "/api/zip": true,
 	"/api/zip/list": true, "/api/zip/extract/status": true,
 	"/api/app/version": true, "/api/app/apk": true, "/api/wol": true,
-	"/api/hotspot": true, "/api/qr": true, "/api/shares": true,
+	"/api/hotspot": true, "/api/qr": true, "/api/shares": true, "/api/shares/update": true,
 	"/api/inbox": true, "/api/tasks": true, "/api/favorites": true,
 }
 
@@ -361,7 +361,7 @@ var nonAdminWritePaths = map[string]bool{
 	"/api/favorites": true,
 	"/api/mkdir": true, "/api/rename": true, "/api/delete": true,
 	"/api/move": true, "/api/copy": true, "/api/hotspot": true,
-	"/api/shares": true, "/api/users/password": true, "/api/alerts/ack": true,
+	"/api/shares": true, "/api/shares/update": true, "/api/users/password": true, "/api/alerts/ack": true,
 	"/api/inbox": true, "/api/inbox/archive": true, "/api/inbox/discard": true,
 	"/api/zip/extract": true, "/api/zip/extract/cancel": true,
 }

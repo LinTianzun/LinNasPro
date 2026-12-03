@@ -225,17 +225,20 @@ function allowDrop(e: DragEvent) {
   border-radius: var(--radius-md);
   overflow: hidden;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 .feg:hover {
   border-color: var(--l-primary);
-  transform: translateY(-2px);
   box-shadow: 0 6px 18px -6px rgb(15 23 42 / 0.40);
   box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--l-ink) 40%, transparent);
 }
 .feg--selected { border-color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
 .feg--active { border-color: var(--l-primary); box-shadow: 0 0 0 2px rgb(40 91 200 / 0.22); box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent); }
 .feg--cut { opacity: 0.55; }
+.feg:focus-visible, .fe:focus-visible {
+  outline: 2px solid var(--l-primary);
+  outline-offset: 2px;
+}
 
 .feg__thumb {
   position: relative;
@@ -245,7 +248,19 @@ function allowDrop(e: DragEvent) {
   justify-content: center;
   background: var(--l-surface-high);
   color: var(--l-text-dim);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
+/* 非目录卡:图标/缩略图区带一层主色光晕,避免整片同色块 */
+.feg:not(.feg--dir) .feg__thumb {
+  background:
+    radial-gradient(circle at 50% 38%, var(--l-primary) 0%, transparent 62%),
+    var(--l-surface-high);
+  background-color: var(--l-surface-high);
+  background-blend-mode: soft-light;
+  color: var(--l-primary);
+}
+.feg:not(.feg--dir):hover .feg__thumb { color: var(--l-primary); }
+.feg--dir .feg__thumb { color: var(--l-text-dim); }
 .feg__thumb img {
   position: absolute;
   inset: 0;
@@ -262,7 +277,7 @@ function allowDrop(e: DragEvent) {
   align-items: center;
   justify-content: center;
   padding: 2px;
-  border: --l-outline; /* fallback: color-mix 不支持时 */
+  border: var(--stroke) solid var(--l-outline); /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-outline) 72%, transparent);
   border-radius: 6px;
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
@@ -320,7 +335,7 @@ function allowDrop(e: DragEvent) {
 
 <style scoped>
 /* 勾选框保留弱可见性,更多按钮半显;hover/选中后增强。 */
-.feg__check, .fe__check { opacity: 0.5; transition: opacity var(--dur-fast) var(--ease); }
+.feg__check, .fe__check { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .feg__more, .fe__more { opacity: 0.5; transition: opacity var(--dur-fast) var(--ease); }
 .feg:hover .feg__check, .feg--selected .feg__check,
 .fe:hover .fe__check, .fe--selected .fe__check,

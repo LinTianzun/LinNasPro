@@ -85,6 +85,7 @@ export function aggActionList(scope: AggScope, row: AggRow): AggAction[] {
       return [
         // 链接是最常用的复制对象,没有 url 时(后端未返回)退化为复制名称。
         { key: 'copy', label: row.url ? '复制链接' : '复制名称', icon: 'copy' },
+        { key: 'editlink', label: '改分享码', icon: 'edit' },
         { key: 'stats', label: '访问统计', icon: 'chart' },
         { key: 'revoke', label: '撤销分享', icon: 'x', danger: true },
       ]

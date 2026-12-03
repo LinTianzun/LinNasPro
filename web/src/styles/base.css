@@ -108,3 +108,12 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   white-space: nowrap;
   border: 0;
 }
+
+/* 键盘焦点环:鼠标点击不显示,Tab 遍历时一圈主色,避免"焦点消失" */
+:focus-visible {
+  outline: 2px solid var(--l-primary);
+  outline-offset: 2px;
+}
+/* 弹层/浮层里的项自带背景,焦点环贴着元素即可 */
+.ln-pop__item:focus-visible,
+.ln-select__opt:focus-visible { outline-offset: -2px; }

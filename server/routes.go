@@ -212,6 +212,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/shares", accessUser, (*Server).handleSharesCreate},
 	{http.MethodGet, "/api/shares", accessUser, (*Server).handleSharesList},
 	{http.MethodDelete, "/api/shares", accessUser, (*Server).handleSharesDelete},
+	{http.MethodPost, "/api/shares/update", accessUser, (*Server).handleSharesUpdate},
 	// 上传收集箱(只上传不浏览;创建者审核后归档)
 	{http.MethodGet, "/api/inbox", accessUser, (*Server).handleInboxList},
 	{http.MethodPost, "/api/inbox", accessUser, (*Server).handleInboxCreate},

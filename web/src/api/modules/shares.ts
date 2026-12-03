@@ -20,6 +20,8 @@ export interface ShareItem {
   lastVisitAt: number
   lastVisitIp: string
   expired: boolean
+  /** 自定义分享码(/s/<code>);为空表示用 id。 */
+  code?: string
   url: string
 }
 
@@ -53,4 +55,9 @@ export function sharesDelete(id: string): Promise<unknown> {
 
 export function sharesDeleteBatch(ids: string[]): Promise<unknown> {
   return api(`/api/shares?ids=${ids.map(encodeURIComponent).join(',')}`, { method: 'DELETE' })
+}
+
+/** 修改分享链接的分享码(`/s/<code>`);传空字符串恢复默认(用 id)。 */
+export function sharesUpdate(id: string, code: string): Promise<{ id: string; code: string; url: string }> {
+  return api('/api/shares/update', { method: 'POST', body: { id, code } })
 }

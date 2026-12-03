@@ -119,6 +119,67 @@ test.describe('聚合范围', () => {
     await expect.poll(() => revoked).toBe(1)
   })
 
+  test('分享页:标题切为「文件分享」,页头可直接新建分享', async ({ page }) => {
+    let created: Record<string, unknown> | null = null
+    await page.route('**/api/shares', (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      created = route.request().postDataJSON() as Record<string, unknown>
+      return route.fulfill({
+        json: { id: 's9', url: '/s/ref-2024', name: '根目录', isDir: true, expiresAt: 0, hasPassword: false },
+      })
+    })
+    await page.goto('/#/browse?scope=shares')
+    await expect(page.locator('.browse__h1')).toHaveText('文件分享')
+
+    await page.getByTestId('share-create').click()
+    await page.getByTestId('fp-lib-lib1').click()
+    await page.getByTestId('fp-confirm').click()
+
+    // 选完目录直接进「新建分享链接」,目标是库根(显示库名)
+    await expect(page.locator('.scm__target')).toContainText('家庭影音')
+    await page.locator('.ln-modal__foot').getByRole('button', { name: '创建' }).click()
+    await expect(page.locator('.scm__url')).toContainText('/s/ref-2024')
+    expect(created).toMatchObject({ vpath: '/lib1' })
+  })
+
+  test('分享链接可改分享码(自定义 /s/<code>)', async ({ page }) => {
+    let body: Record<string, unknown> | null = null
+    await page.route('**/api/shares/update', (route) => {
+      body = route.request().postDataJSON() as Record<string, unknown>
+      return route.fulfill({ json: { id: 's1', code: 'spring-2024', url: '/s/spring-2024' } })
+    })
+    await page.goto('/#/browse?scope=shares')
+    await aggAction(page, '改分享码')
+    await page.getByTestId('share-code-input').fill('spring-2024')
+    await page.getByTestId('share-code-ok').click()
+    await expect(page.locator('.ln-toast').filter({ hasText: 'spring-2024' })).toBeVisible()
+    expect(body).toMatchObject({ id: 's1', code: 'spring-2024' })
+  })
+
+  test('聚合范围不显示「继续加载」分页条', async ({ page }) => {
+    for (const scope of ['favorites', 'collections', 'shares', 'trash']) {
+      await page.goto(`/#/browse?scope=${scope}`)
+      await expect(page.locator('.browse__h1')).toBeVisible()
+      await expect(page.getByTestId('load-more')).toHaveCount(0)
+    }
+  })
+
+  test('收藏变更后左栏计数即时刷新(重新请求 /api/counts)', async ({ page }) => {
+    let counts = 0
+    page.on('request', (req) => {
+      if (req.url().includes('/api/counts')) counts += 1
+    })
+    await page.route('**/api/favorites*', (route) => {
+      if (route.request().method() !== 'DELETE') return route.fallback()
+      return route.fulfill({ json: [] })
+    })
+    await page.goto('/#/browse?scope=favorites')
+    await expect(page.getByTestId('agg-more')).toHaveCount(1)
+    const before = counts
+    await aggAction(page, '取消收藏')
+    await expect.poll(() => counts, { timeout: 5000 }).toBeGreaterThan(before)
+  })
+
   test('合集:统计显示条目数,撤销合集走确认框', async ({ page }) => {
     let deleted = 0
     page.on('request', (req) => {

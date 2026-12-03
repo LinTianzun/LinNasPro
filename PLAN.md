@@ -2,7 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-03）：Windows 服务端 **1.18.13**；Android 客户端 **1.8.92**（`versionCode` 101）；Web 管理端 **2.2.1**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-03）：Windows 服务端 **1.18.14**；Android 客户端 **1.8.92**（`versionCode` 101）；Web 管理端 **2.2.2**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-04，界面细节与交互打磨 / Web 2.2.2 / 服务端 1.18.14）**：顶栏主题下拉由原生控件改为两列网格预览面板（选中打勾 + 跟随系统，Esc / 外点关闭）；总览「快捷入口」与「最近活动」换位，活动行改为图标底板 + 等宽目标胶囊 + 相对时间；文件分享范围标题与「新建分享」按钮补齐，分享码可编辑（服务端 `Share.Code` + `POST /api/shares/update`，`/s/<码>` 与老 `/s/<id>` 同时有效）；修掉聚合视图与按类型视图误显示「继续加载」；收藏增删后左栏计数即时刷新；按清单完成 8 项交互打磨（勾选框延迟浮现、卡片 hover 只变描边阴影、统一主色焦点环、存储页小标题层级、宽表格行主色条、网格非目录卡光晕、保险箱点阵底、transition 只走颜色/边框/阴影）。验证：Web Vitest 39 文件 269 例、Playwright 全量通过，`vue-tsc` / ESLint 干净，Go 全量测试通过；发布 `release/linNasPro-server-1.18.14-windows-amd64.exe` 并重启实例。
 
 > **已完成（2026-12-03，第九轮反馈收尾 / Web 2.2.1 / 服务端 1.18.13）**：上一轮交付时 52780 实例仍在运行旧内嵌产物（`index-BFBih80W.js`，早于全局搜索改版、任务中心速度、审计目标列与设置页重做），本轮先换新构建，再补两处真实缺口——总览「继续观看」不再误用并不存在的 `found` 字段（改「已播进度 > 0」并按最近播放倒序取 3 条，行内显示剩余时间与已看百分比，点击跳目录续播），总览第二屏左右换位（左「存储摘要 → 快捷入口」，右「继续观看 → 媒体统计 → 最近活动」）；任务中心按参考图重排为「名称行 → 通栏进度条 → 信息行（进度·大小·速度·剩余）+ 常显文字按钮」三段式，完成绿条、失败红条；版本升到 Web 2.2.1 / 服务端 1.18.13 并重新 `build:embed` → `go build` → `release.ps1 -ServerOnly` 出包重启。验证：Web vitest 269 例、Playwright 全量通过，`/api/health` 报 1.18.13、`/ui/` 引新哈希。
 

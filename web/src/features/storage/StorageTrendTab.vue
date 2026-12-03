@@ -211,9 +211,23 @@ onMounted(() => emit('api-ready', { load }))
   padding: var(--sp-3);
 }
 .stv__card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: var(--fs-sm);
-  color: var(--l-text-dim);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--l-text);
   margin-bottom: var(--sp-2);
+}
+/* 小标题前加一段主色短杠,和正文拉开层级 */
+.stv__card-title::before {
+  content: '';
+  flex: none;
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--l-primary);
 }
 .stv__legend {
   display: inline-flex;
@@ -361,6 +375,12 @@ onMounted(() => emit('api-ready', { load }))
   font-size: var(--fs-sm);
   border-bottom: var(--stroke) solid var(--l-outline);
 }
+.stv__tr:not(.stv__tr--head):hover {
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
+  box-shadow: inset 2px 0 0 var(--l-primary);
+}
+
 .stv__tr--trend {
   grid-template-columns: minmax(0, 1fr) 110px 90px 120px 70px;
 }

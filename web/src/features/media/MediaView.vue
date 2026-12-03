@@ -880,9 +880,8 @@ const sizeOptions = [
 
 /* ---------- 海报卡(对齐 .poster) ---------- */
 .media__grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3); }
-.mcard { border-radius: 12px; transition: transform 0.16s var(--ease), box-shadow 0.16s var(--ease), border-color var(--dur-fast) var(--ease); }
+.mcard { border-radius: 12px; transition: box-shadow 0.16s var(--ease), border-color var(--dur-fast) var(--ease); }
 .mcard:hover {
-  transform: translateY(-2px);
   border-color: var(--l-outline);
   box-shadow: 0 8px 24px rgb(15 23 42 / 0.16);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--l-ink) 16%, transparent);

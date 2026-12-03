@@ -1,18 +1,19 @@
 # 当前任务（CURRENT TASK）
 
-> 这是一个「活」文件：记录此刻正在做 / 紧接着要做的事。稳定后的结论应迁移到 [TASK_HISTORY.md](TASK_HISTORY.md)，整体状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。更新时间：2026-12-03。
+> 这是一个「活」文件：记录此刻正在做 / 紧接着要做的事。稳定后的结论应迁移到 [TASK_HISTORY.md](TASK_HISTORY.md)，整体状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。更新时间：2026-12-04。
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 
 ## 进行中
 
-- （无）Web 管理端第二批反馈（8 条）+ 全站审查 A / B / C 三批已全部落地（分支 `feat/web-ia-v2`，提交 4a0cd97 / 9a3a236 / 6ef0741 / 本提交），Vitest 259 例、E2E 70 例、Go 全量全绿；版本 2.2.0 / 1.18.11 的文档与重新打包已同步。
+- （无）本轮 Web 管理端 8 条需求已全部落地（分支 `feat/web-ia-v2`，提交 836285b）：主题预览面板、总览换卡与活动卡美化、文件分享新建与分享码编辑、聚合视图分页提示修复、收藏计数实时刷新、8 项交互打磨；版本 2.2.2 / 1.18.14 已打包并重启实例。
+- Web 管理端第二批反馈（8 条）+ 全站审查 A / B / C 三批已全部落地（分支 `feat/web-ia-v2`，提交 4a0cd97 / 9a3a236 / 6ef0741 / 本提交），Vitest 259 例、E2E 70 例、Go 全量全绿；版本 2.2.0 / 1.18.11 的文档与重新打包已同步。
 - Android 现代化 · 波次 1（拆 MainActivity）：A3a 已完成（`TabState` + `MainViewModel`）；A3b 停在媒体 / 传输两个 Tab 已拆（`ui/tabs/MediaTabController`、`TransferTabController`、`TabHost`），剩余文件 Tab、设置 Tab，规划见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。
 
 ## 下一步（待办）
 
 1. **Web 复核 A / B / C 的实测效果**：重点看窄屏工具条、聚合范围工具条、保险箱系列跨浏览器、>2000 项目录的分页提示；`docs/WEB_REVIEW_2026-12-03.md` 的 P2 剩余项（设备/分享等长列表分页、审计日志页签）按需排期。
-2. **Web 出包**：确认要发布时执行 `cd web && npm run build:embed` → `cd server && go build …` → `scripts/release.ps1 -ServerOnly`（当前 Web 2.2.0 / 服务端 1.18.11）；`server/ui/dist` 已随本批提交同步。
+2. **Web 出包**：确认要发布时执行 `cd web && npm run build:embed` → `cd server && go build …` → `scripts/release.ps1 -ServerOnly`（当前 Web 2.2.2 / 服务端 1.18.14）；`server/ui/dist` 已随本批提交同步。
 3. **对话空间 P1 剩余**：文件浏览「分享到对话空间」、Android 锁屏 / 后台通知、多人会话与安全审计。详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 4. **Android A3b 收尾 → A3c**：继续拆 `FileTabController` 与 `SettingsTabController`，再把每秒轮询与 ViewBinding 收口，目标 `MainActivity` < 800 行。
 5. **服务端 Wave 1（待确认）**：统一 JSON 状态持久化层 → 声明式路由/权限 → 服务端按域拆文件，详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。

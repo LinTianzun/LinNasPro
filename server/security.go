@@ -24,6 +24,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -985,6 +986,8 @@ type Share struct {
 	// Disabled 链接已失效(单次链接已用 / 达到下载上限 / 手动撤销)。
 	Disabled       bool   `json:"disabled,omitempty"`
 	DisabledReason string `json:"disabledReason,omitempty"`
+	// Code 自定义分享码(/s/<code> 与 /s/<id> 都可用);为空时只用 ID。
+	Code string `json:"code,omitempty"`
 	// 访问统计。
 	Downloads      int64  `json:"downloads"`
 	LastDownloadAt int64  `json:"lastDownloadAt,omitempty"`
@@ -1064,6 +1067,47 @@ func (st *shareStore) GetState(id string) (*Share, string) {
 		return &sh, "ok"
 	}
 	return nil, "missing"
+}
+
+// Resolve 按分享 ID 或自定义分享码查找(两者都支持,老链接不受影响)。
+func (st *shareStore) Resolve(key string) (*Share, string) {
+	if sh, state := st.GetState(key); sh != nil || state != "missing" {
+		return sh, state
+	}
+	st.mu.Lock()
+	id := ""
+	for i := range st.items {
+		if st.items[i].Code != "" && st.items[i].Code == key {
+			id = st.items[i].ID
+			break
+		}
+	}
+	st.mu.Unlock()
+	if id == "" {
+		return nil, "missing"
+	}
+	return st.GetState(id)
+}
+
+// SetCode 修改分享的自定义分享码(空字符串表示恢复使用 ID)。
+func (st *shareStore) SetCode(id, code string) error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for i := range st.items {
+		it := &st.items[i]
+		if it.ID != id {
+			if code != "" && (it.Code == code || it.ID == code) {
+				return errBadReq("这个分享码已被占用")
+			}
+			continue
+		}
+		if code == it.ID {
+			code = ""
+		}
+		it.Code = code
+		return st.saveLocked()
+	}
+	return errNotFound("分享不存在")
 }
 
 // RecordVisit 记录一次分享页/内容访问(仅统计有效分享)。
@@ -1169,7 +1213,7 @@ func (st *shareStore) List() []map[string]any {
 			"maxDownloads": sh.MaxDownloads, "oneTime": sh.OneTime, "disabled": sh.Disabled,
 			"downloads": sh.Downloads, "remaining": remaining,
 			"visits": sh.Visits, "lastVisitAt": sh.LastVisitAt, "lastVisitIp": sh.LastVisitIP,
-			"expired": expired, "url": "/s/" + sh.ID,
+			"expired": expired, "code": sh.Code, "url": "/s/" + firstNonEmpty(sh.Code, sh.ID),
 		})
 	}
 	return out
@@ -1524,9 +1568,68 @@ func (s *Server) shareAbs(sh *Share, rel string) (string, error) {
 	return full, nil
 }
 
+func (s *Server) handleSharesUpdate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID   string `json:"id"`
+		Code string `json:"code"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, 400, "请求格式错误")
+		return
+	}
+	if req.ID == "" {
+		writeErr(w, 400, "缺少分享 ID")
+		return
+	}
+	sh, state := s.shares.Resolve(req.ID)
+	if sh == nil || state == "missing" {
+		writeErr(w, 404, "分享不存在")
+		return
+	}
+	if !s.canManageShare(r, sh) {
+		writeErr(w, 403, "无权修改这个分享")
+		return
+	}
+	code := strings.TrimSpace(req.Code)
+	if code != "" && !validShareCode(code) {
+		writeErr(w, 400, "分享码只能是 4~32 位字母、数字、- 或 _")
+		return
+	}
+	if err := s.shares.SetCode(sh.ID, code); err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	if code == sh.ID {
+		code = ""
+	}
+	writeJSON(w, 200, map[string]any{"id": sh.ID, "code": code, "url": "/s/" + firstNonEmpty(code, sh.ID)})
+}
+
+var shareCodeRe = regexp.MustCompile(`^[A-Za-z0-9_-]{4,32}$`)
+
+func validShareCode(code string) bool { return shareCodeRe.MatchString(code) }
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// canManageShare:创建者本人或管理员可以改/删,与 handleSharesDelete 的口径一致。
+func (s *Server) canManageShare(r *http.Request, sh *Share) bool {
+	u := userFrom(r)
+	if u != nil && u.Role == "admin" {
+		return true
+	}
+	return u != nil && sh.CreatedBy == u.Username
+}
+
 func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	sh, state := s.shares.GetState(id)
+	sh, state := s.shares.Resolve(id)
 	if sh == nil || state == "expired" {
 		writeErr(w, 404, "分享不存在或已过期")
 		return
@@ -1545,7 +1648,7 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 访问统计:密码校验通过后记一次(含 IP)。
-	s.shares.RecordVisit(id, clientIP(r))
+	s.shares.RecordVisit(sh.ID, clientIP(r))
 	resp := map[string]any{
 		"name": sh.Name, "isDir": sh.IsDir, "allowDownload": sh.AllowDownload,
 		"expiresAt": sh.ExpiresAt, "password": sh.PasswordHash != "",
@@ -1600,7 +1703,7 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	sh, state := s.shares.GetState(id)
+	sh, state := s.shares.Resolve(id)
 	if sh == nil {
 		writeErr(w, 404, "分享不存在或已过期")
 		return
@@ -1638,7 +1741,7 @@ func (s *Server) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	if sh.AllowDownload && r.URL.Query().Get("dl") != "" {
-		ok, remaining := s.shares.ConsumeDownload(id)
+		ok, remaining := s.shares.ConsumeDownload(sh.ID)
 		if !ok {
 			writeErr(w, 403, "下载次数已用完，链接已失效")
 			return

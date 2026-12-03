@@ -391,6 +391,12 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
   font-size: var(--fs-sm);
   border-bottom: var(--stroke) solid var(--l-outline);
 }
+.stv__tr:not(.stv__tr--head):hover {
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
+  box-shadow: inset 2px 0 0 var(--l-primary);
+}
+
 .stv__tr--large {
   grid-template-columns: 28px minmax(0, 1fr) 100px 140px 64px;
 }

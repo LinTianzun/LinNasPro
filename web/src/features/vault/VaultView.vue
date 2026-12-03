@@ -1617,7 +1617,17 @@ useHotkeys(
   .vhead__acts { width: 100%; }
 }
 
-.vault { display: flex; flex-direction: column; gap: var(--sp-3); flex: 1 1 auto; min-height: 0; }
+.vault {
+  display: flex; flex-direction: column; gap: var(--sp-3); flex: 1 1 auto; min-height: 0;
+  /* 点阵底纹:让单张卡片落在一个"页面"上,而不是漂在空白里 */
+  border-radius: var(--radius-lg);
+  background-image:
+    radial-gradient(circle, var(--l-outline) 1px, transparent 1px);
+  background-size: 18px 18px;
+  background-position: -1px -1px;
+  padding: var(--sp-4);
+  margin: calc(-1 * var(--sp-2));
+}
 .vault__form {
   width: min(320px, 100%);
   display: flex;
@@ -1686,11 +1696,10 @@ useHotkeys(
   border-radius: var(--radius-md);
   overflow: hidden;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 .vcard:hover {
   border-color: var(--l-primary);
-  transform: translateY(-2px);
   box-shadow: 0 6px 18px -6px rgb(15 23 42 / 0.40);
   box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--l-ink) 40%, transparent);
 }

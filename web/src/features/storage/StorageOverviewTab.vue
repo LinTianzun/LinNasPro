@@ -1260,9 +1260,23 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   padding: var(--sp-3);
 }
 .stv__card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: var(--fs-sm);
-  color: var(--l-text-dim);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--l-text);
   margin-bottom: var(--sp-2);
+}
+/* 小标题前加一段主色短杠,和正文拉开层级 */
+.stv__card-title::before {
+  content: '';
+  flex: none;
+  width: 3px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--l-primary);
 }
 .stv__hero {
   position: relative;
@@ -1521,14 +1535,13 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg);
-  transition:
-    border-color var(--dur-fast) var(--ease),
-    transform var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 .stv__libcard:hover {
   border-color: var(--l-outline);
   border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
-  transform: translateY(-2px);
+  box-shadow: 0 10px 26px -14px rgb(15 23 42 / 0.35);
+  box-shadow: 0 10px 26px -14px color-mix(in srgb, var(--l-ink) 35%, transparent);
 }
 .stv__libcard-top {
   display: flex;

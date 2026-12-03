@@ -40,9 +40,53 @@ function closeMenus(e: MouseEvent) {
 onMounted(() => document.addEventListener('click', closeMenus))
 onBeforeUnmount(() => document.removeEventListener('click', closeMenus))
 
-function onThemePick(e: Event) {
-  ui.setChoice((e.target as HTMLSelectElement).value as (typeof THEME_META)[number]['id'] | 'system')
+/* 主题选择:自绘弹层(原生 select 的下拉样式不可控,视觉上很朴素)。 */
+const themeOpen = ref(false)
+const themeBtn = ref<HTMLElement | null>(null)
+const themePos = ref({ left: 0, top: 0 })
+const themeCurrent = computed(() => THEME_META.find((t) => t.id === ui.resolved) ?? THEME_META[0])
+const themeChoiceLabel = computed(() => (ui.choice === 'system' ? '跟随系统' : themeCurrent.value.label))
+
+function placeTheme() {
+  const el = themeBtn.value
+  if (!el) return
+  const r = el.getBoundingClientRect()
+  const w = 316
+  themePos.value = {
+    left: Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)),
+    top: r.bottom + 8,
+  }
 }
+function toggleTheme() {
+  themeOpen.value = !themeOpen.value
+  if (themeOpen.value) placeTheme()
+}
+function pickTheme(id: (typeof THEME_META)[number]['id'] | 'system') {
+  ui.setChoice(id)
+  themeOpen.value = false
+}
+function closeTheme(e: Event) {
+  if (!themeOpen.value) return
+  const t = e.target as Node
+  if (themeBtn.value?.contains(t)) return
+  if ((t as HTMLElement).closest?.('.theme-pop')) return
+  themeOpen.value = false
+}
+function escTheme(e: KeyboardEvent) {
+  if (e.key === 'Escape' && themeOpen.value) themeOpen.value = false
+}
+onMounted(() => {
+  document.addEventListener('pointerdown', closeTheme, true)
+  document.addEventListener('keydown', escTheme)
+  window.addEventListener('resize', placeTheme)
+  window.addEventListener('scroll', placeTheme, true)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', closeTheme, true)
+  document.removeEventListener('keydown', escTheme)
+  window.removeEventListener('resize', placeTheme)
+  window.removeEventListener('scroll', placeTheme, true)
+})
 
 function goSearch() {
   router.push('/search')
@@ -91,10 +135,65 @@ function onSettings() {
     </div>
 
     <div class="topbar__actions">
-      <select class="topbar__theme" :value="ui.choice" aria-label="主题" title="主题" @change="onThemePick">
-        <option v-for="t in THEME_META" :key="t.id" :value="t.id">{{ t.label }}</option>
-        <option value="system">跟随系统</option>
-      </select>
+      <button
+        ref="themeBtn"
+        class="theme-btn"
+        :class="{ 'theme-btn--on': themeOpen }"
+        type="button"
+        title="主题"
+        aria-haspopup="menu"
+        :aria-expanded="themeOpen"
+        data-testid="theme-btn"
+        @click="toggleTheme"
+      >
+        <span class="theme-btn__dot" :class="`theme-btn__dot--${themeCurrent.id}`" aria-hidden="true" />
+        <span class="theme-btn__label">{{ themeChoiceLabel }}</span>
+        <LnIcon name="chevron-down" :size="14" class="theme-btn__caret" />
+      </button>
+      <Teleport to="body">
+        <div
+          v-if="themeOpen"
+          class="theme-pop ln-pop"
+          role="menu"
+          data-testid="theme-menu"
+          :style="{ left: `${themePos.left}px`, top: `${themePos.top}px` }"
+        >
+          <p class="theme-pop__head">界面主题</p>
+          <div class="theme-pop__grid">
+            <button
+              v-for="t in THEME_META"
+              :key="t.id"
+              class="theme-opt"
+              :class="{ 'is-on': ui.choice === t.id }"
+              type="button"
+              role="menuitemradio"
+              :aria-checked="ui.choice === t.id"
+              :data-testid="`theme-opt-${t.id}`"
+              @click="pickTheme(t.id)"
+            >
+              <span class="theme-opt__preview" :class="`theme-opt__preview--${t.id}`" aria-hidden="true">
+                <i class="theme-opt__bar" />
+                <i class="theme-opt__bar theme-opt__bar--short" />
+              </span>
+              <span class="theme-opt__label">{{ t.label }}</span>
+              <span v-if="ui.choice === t.id" class="theme-opt__check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+          <button
+            class="ln-pop__item theme-pop__sys"
+            :class="{ 'is-on': ui.choice === 'system' }"
+            type="button"
+            role="menuitemradio"
+            :aria-checked="ui.choice === 'system'"
+            data-testid="theme-opt-system"
+            @click="pickTheme('system')"
+          >
+            <LnIcon name="monitor" :size="16" />
+            <span class="ln-pop__label">跟随系统</span>
+            <span class="ln-pop__hint">按系统深色/浅色自动切换</span>
+          </button>
+        </div>
+      </Teleport>
 
       <NotificationBell />
 
@@ -172,137 +271,90 @@ function onSettings() {
   letter-spacing: 0.01em;
 }
 
-.topbar__theme {
-  appearance: none;
-  -webkit-appearance: none;
-  height: calc(var(--touch-target) - 6px);
-  min-width: 104px;
-  padding: 0 30px 0 var(--sp-3);
-  border-radius: var(--radius-md);
-  border: var(--stroke) solid var(--l-outline);
-  background-color: var(--l-surface);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  color: var(--l-text);
-  font-size: var(--fs-caption);
-  font-weight: 500;
-  cursor: pointer;
-  outline: none;
-  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease);
-}
-.topbar__theme:hover {
-  border-color: --l-outline; /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-primary) 46%, var(--l-outline));
-  background-color: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background-color: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
-}
-.topbar__theme:focus-visible { border-color: var(--l-primary); box-shadow: 0 0 0 3px rgb(40 91 200 / 0.14); box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent); }
-
 .topbar__actions {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
 }
-.topbar__conn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: 4px var(--sp-2);
-  border-radius: var(--radius-pill);
+
+.theme-btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px 0 9px;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
+  background: var(--l-surface); color: var(--l-text); font-size: var(--fs-caption);
+  cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.theme-btn:hover { border-color: var(--l-primary); background: var(--l-surface-high); }
+.theme-btn--on, .theme-btn:focus-visible {
+  border-color: var(--l-primary);
+  box-shadow: 0 0 0 3px rgb(40 91 200 / 14%);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent);
+  outline: none;
+}
+.theme-btn__dot { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%); }
+.theme-btn__dot--blue { background: linear-gradient(135deg, #0B0D11 50%, #6EA8FE 50%); }
+.theme-btn__dot--green { background: linear-gradient(135deg, #06100C 50%, #59D3A6 50%); }
+.theme-btn__dot--amber { background: linear-gradient(135deg, #100D08 50%, #E7B368 50%); }
+.theme-btn__dot--rose { background: linear-gradient(135deg, #120B14 50%, #C08BD9 50%); }
+.theme-btn__dot--teal { background: linear-gradient(135deg, #07131A 50%, #4FB8C9 50%); }
+.theme-btn__dot--celadon { background: linear-gradient(135deg, #E8F1ED 50%, #2E7D6B 50%); }
+.theme-btn__dot--cloud { background: linear-gradient(135deg, #F4F6FA 50%, #285BC8 50%); }
+.theme-btn__dot--sand { background: linear-gradient(135deg, #FAF6F1 50%, #A0521B 50%); }
+.theme-btn__dot--lilac { background: linear-gradient(135deg, #F5F4FA 50%, #6C5CE7 50%); }
+.theme-btn__dot--blush { background: linear-gradient(135deg, #FAF1F3 50%, #C25E75 50%); }
+.theme-btn__label { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-btn__caret { color: var(--l-text-dim); flex: none; }
+
+.theme-pop {
+  position: fixed; z-index: 1200; width: 316px; padding: 10px;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--pop-radius);
+  background: var(--l-surface); box-shadow: var(--pop-shadow);
+}
+.theme-pop__head { margin: 2px 6px 8px; color: var(--l-text-dim); font-size: var(--fs-caption); letter-spacing: 0.04em; }
+.theme-pop__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.theme-opt {
+  display: flex; align-items: center; gap: 8px; height: var(--pop-item-h); padding: 0 8px;
+  border: 0; border-radius: var(--pop-item-radius); background: transparent;
+  color: var(--l-text); font-size: var(--fs-caption); cursor: pointer; text-align: left;
+  transition: background-color 0.14s ease;
+}
+.theme-opt:hover { background: var(--l-surface-high); }
+.theme-opt.is-on {
   background: var(--l-surface-high);
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
+  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
+  color: var(--l-primary);
+  font-weight: 600;
 }
-.topbar__conn-led {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--l-text-dim);
+.theme-opt__preview {
+  position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px;
+  width: 34px; height: 22px; padding: 4px; border-radius: 6px; flex: none; overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgb(128 128 128 / 28%);
 }
-.topbar__conn-led--ok { background: var(--l-success); }
-.topbar__conn-led--down { background: var(--l-danger); }
-
-.topbar__btn {
-  width: 38px;
-  height: calc(var(--touch-target) - 6px);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  color: var(--l-text-dim);
-  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-}
-.topbar__btn:hover { background: var(--l-surface-high); color: var(--l-text); }
-
-.topbar__menu-wrap { position: relative; }
-.topbar__pop {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  min-width: 200px;
-  z-index: 300;
-}
-.topbar__pop--right { right: 0; }
-.topbar__pop-item { width: 100%; }
-.topbar__pop-item--danger:hover { background: rgb(220 38 38 / 0.12); background: color-mix(in srgb, var(--l-danger) 12%, transparent); }
-
-.topbar__um-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: var(--stroke) solid var(--l-outline);
-  margin-bottom: var(--sp-1);
-}
-.topbar__um-name { font-size: var(--fs-sm); font-weight: 600; }
-.topbar__um-role {
-  font-size: var(--fs-xs);
-  color: var(--l-on-primary);
-  background: var(--l-primary);
-  border-radius: var(--radius-pill);
-  padding: 1px 8px;
-}
-
-/* 主题 mini 预览:背景色 + 强调色条 + 两行占位线,切换前即可感知配色效果 */
-.topbar__theme-preview {
-  position: relative;
-  width: 30px;
-  height: 22px;
-  border-radius: var(--radius-sm);
-  border: var(--stroke) solid var(--l-outline);
-  flex: none;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 2px;
-  padding: 3px;
-}
-.topbar__theme-preview--light { border-color: var(--l-text-dim); }
-.topbar__theme-preview--split {
-  background: linear-gradient(135deg, #14181F 50%, #F4F6FA 50%);
-}
-.topbar__theme-preview-accent {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-}
-.topbar__theme-preview--split .topbar__theme-preview-accent {
-  background: linear-gradient(90deg, #6EA8FE 50%, #285BC8 50%);
-}
-.topbar__theme-preview-line {
-  display: block;
-  height: 2px;
-  width: 100%;
-  border-radius: 1px;
-  background: currentColor;
-  opacity: 0.35;
-}
-.topbar__theme-preview-line--short { width: 60%; }
+.theme-opt__preview--blue { background: #0B0D11; }
+.theme-opt__preview--green { background: #06100C; }
+.theme-opt__preview--amber { background: #100D08; }
+.theme-opt__preview--rose { background: #120B14; }
+.theme-opt__preview--teal { background: #07131A; }
+.theme-opt__preview--celadon { background: #E8F1ED; }
+.theme-opt__preview--cloud { background: #F4F6FA; }
+.theme-opt__preview--sand { background: #FAF6F1; }
+.theme-opt__preview--lilac { background: #F5F4FA; }
+.theme-opt__preview--blush { background: #FAF1F3; }
+.theme-opt__bar { display: block; height: 3px; border-radius: 2px; background: currentColor; opacity: 0.55; }
+.theme-opt__bar--short { width: 60%; }
+.theme-opt__preview--blue { color: #6EA8FE; }
+.theme-opt__preview--green { color: #59D3A6; }
+.theme-opt__preview--amber { color: #E7B368; }
+.theme-opt__preview--rose { color: #C08BD9; }
+.theme-opt__preview--teal { color: #4FB8C9; }
+.theme-opt__preview--celadon { color: #2E7D6B; }
+.theme-opt__preview--cloud { color: #285BC8; }
+.theme-opt__preview--sand { color: #A0521B; }
+.theme-opt__preview--lilac { color: #6C5CE7; }
+.theme-opt__preview--blush { color: #C25E75; }
+.theme-opt__label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-opt__check { flex: none; color: var(--l-primary); font-size: 12px; }
+.theme-pop__sys { width: 100%; margin-top: 6px; border-top: 1px solid var(--l-outline); border-radius: 0 0 var(--pop-item-radius) var(--pop-item-radius); }
+.theme-pop__sys .ln-pop__hint { margin-left: auto; }
 
 .pop-enter-active, .pop-leave-active { transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(-4px); }

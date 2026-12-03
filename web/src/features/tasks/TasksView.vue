@@ -183,12 +183,10 @@ async function run(key: string) {
   background: var(--l-surface);
   box-shadow: var(--card-shadow);
   cursor: pointer;
-  transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 .tk__act:hover:not(:disabled) {
-  transform: translateY(-1px);
-  border-color: --l-outline; /* fallback: color-mix 不支持时 */
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
   box-shadow: 0 8px 20px rgb(15 23 42 / 10%);
 }
