@@ -1,0 +1,101 @@
+# Android 客户端 CI —— 单元测试 / Lint / Debug 打包
+#
+# 目的：每次改动 android/ 时验证「能编译、单测通过、lint 有报告」，并把测试报告与
+# lint 结果留成产物，方便在 PR 页面上直接看失败用例。
+#
+# 约定（与 RELEASING.md / docs/ANDROID_RELEASE_RUNBOOK.md 一致）：
+#   - 本工作流不使用任何 secrets：正式签名密钥只在本地签名机（android/keystore.properties），
+#     release 包由 scripts/release.ps1 -AndroidOnly -Release 在本地产出，不进 CI。
+#   - CI 只打 debug 包，不用它发版（debug/release 签名不同，不能互相覆盖安装）。
+#   - 仓库只跟踪 Windows 的 gradlew.bat，不跟踪 Linux 的 gradlew 脚本，因此在 Linux runner
+#     上先补一个 2 行启动脚本（见「准备 Gradle 启动脚本」步骤）。
+name: android-ci
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-ci.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-ci.yml'
+  workflow_dispatch:
+
+# 只读仓库内容，够用；不需要写回任何东西。
+permissions:
+  contents: read
+
+# 同一分支上新的推送会取消仍在跑的旧任务，避免排队浪费额度。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: 单测 / Lint / Debug 打包
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # 缓存 ~/.gradle（依赖、wrapper 发行版、构建缓存）。setup-gradle 会自动
+      # 读写 Gradle 构建缓存，并在任务结束时生成 job summary 里的依赖/耗时信息。
+      - name: 配置 Gradle（缓存 + 构建扫描摘要）
+        uses: gradle/actions/setup-gradle@v3
+
+      # ubuntu runner 需要可执行的 ./gradlew。仓库只提交了 gradlew.bat（Windows），
+      # 这里用 wrapper jar 直接启动，与官方 gradlew 脚本等价；
+      # 一旦把 gradlew 提交进仓库，本步骤自动变成空操作。
+      - name: 准备 Gradle 启动脚本
+        run: |
+          if [ ! -f gradlew ]; then
+            printf '%s\n' '#!/usr/bin/env sh' \
+              'exec java -classpath gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain "$@"' \
+              > gradlew
+            chmod +x gradlew
+            echo "已生成 gradlew（gradle-wrapper.jar 直启）"
+          else
+            echo "仓库已自带 gradlew，跳过"
+          fi
+
+      # 三个任务一次跑完：单测（含 I18nGuardTest / DataAccessGuardTest / RootAccessGuardTest
+      # 等守卫用例）、lint（首次跑会报出历史告警）、打包 debug APK。
+      # Android SDK 在 ubuntu-latest 镜像中已预装（build-tools 34.0.0 / platform 34）。
+      - name: 单元测试 + Lint + Debug 打包
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      - name: 上传单元测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-report
+          path: |
+            android/app/build/reports/tests/testDebugUnitTest/
+            android/app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: 上传 Lint 报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-results
+          path: |
+            android/app/build/reports/lint-results-debug.html
+            android/app/build/reports/lint-results-debug.xml
+            android/app/build/reports/lint-results-debug.txt
+          if-no-files-found: warn
+          retention-days: 7

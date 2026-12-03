@@ -170,3 +170,11 @@ v_episodes 在 ScrollView 里被 wrap_content 测量成可见几行且自身不�
 3. **Web 波次 1（护栏）**：ESLint + Prettier + CI 门禁、组件测试、`useAsync` 与错误边界（见 [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md)）。
 4. **服务端 Wave 1（待确认）**：统一状态持久化、声明式路由与权限、按域拆文件（见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)）。
 5. （可选）在 Android 7 / 14 双版本补测关键路径；后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) 与 [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md)。
+
+## 相关文档
+
+- 发版流程（Android）：[ANDROID_RELEASE_RUNBOOK.md](ANDROID_RELEASE_RUNBOOK.md) —— 版本号 7 处同步、CHANGELOG、`release.ps1 -AndroidOnly -Release`、产物校验与同步、`main` 快进、失败回滚、keystore 保管。
+- 真机签收：[ANDROID_ACCEPTANCE_SIGNOFF.md](ANDROID_ACCEPTANCE_SIGNOFF.md) —— 12 条主路径 + 附录 10 项横切关注项的签收表模板（填完随本仓库提交）。
+- 质量待办：[ANDROID_QUALITY_BACKLOG.md](ANDROID_QUALITY_BACKLOG.md) —— 截图回归（Roborazzi）、Compose UI 测试、lint 基线冻结、启动耗时、传输页重组热点、Coil 缓存、Baseline Profile、双 adapter 合并。
+- Android CI：[../.github/workflows/android-ci.yml](../.github/workflows/android-ci.yml) —— JDK 17 + `gradle/actions/setup-gradle`，跑 `:app:testDebugUnitTest` / `:app:lintDebug` / `:app:assembleDebug` 并上传测试与 lint 报告；**不使用任何 secrets、不签名、不发版**。
+- 其他：[../RELEASING.md](../RELEASING.md)（两组件通用发版与签名）、[../ANDROID_TESTING.md](../ANDROID_TESTING.md)（自动化测试与真机验收清单）、[ANDROID_UI_ACCEPTANCE.md](ANDROID_UI_ACCEPTANCE.md)（v4 逐屏设计核对）。
