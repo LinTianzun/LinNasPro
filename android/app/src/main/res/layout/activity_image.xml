@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 应用内图片浏览器:全屏黑底 + ViewPager2 翻页,顶部信息/操作栏与底部提示栏浮在图片上方。 -->
+<!-- 图片查看器 v6:顶部名称栏 + 沉浸图片 + 计数/操作浮层 + 胶片条 + EXIF 信息卡(Compose)。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/ivRoot"
     android:layout_width="match_parent"
@@ -11,7 +11,6 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- v6:顶部渐变 scrim,与顶栏一起显隐。 -->
     <View
         android:id="@+id/topScrim"
         android:layout_width="match_parent"
@@ -19,7 +18,6 @@
         android:layout_gravity="top"
         android:background="@drawable/bg_iv_scrim_top" />
 
-    <!-- 顶部信息与操作栏 -->
     <LinearLayout
         android:id="@+id/topBar"
         android:layout_width="match_parent"
@@ -43,33 +41,28 @@
             android:contentDescription="@string/action_back"
             android:src="@drawable/ic_iv_back" />
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/tvName"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="6dp"
-            android:orientation="vertical">
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textColor="#FFFFFFFF"
+            android:textSize="16sp" />
 
-            <TextView
-                android:id="@+id/tvName"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:textColor="#FFFFFFFF"
-                android:textSize="16sp" />
-
-            <TextView
-                android:id="@+id/tvIndex"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="1dp"
-                android:textColor="#B3FFFFFF"
-                android:textSize="12sp" />
-        </LinearLayout>
+        <ImageButton
+            android:id="@+id/btnFav"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:padding="10dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:scaleType="centerInside"
+            android:contentDescription="@string/image_fav_add"
+            android:src="@drawable/ic_star" />
     </LinearLayout>
 
-    <!-- v6:底部渐变 scrim + 胶片条 + 动作行 -->
     <LinearLayout
         android:id="@+id/bottomBar"
         android:layout_width="match_parent"
@@ -77,121 +70,71 @@
         android:layout_gravity="bottom"
         android:orientation="vertical"
         android:background="@drawable/bg_iv_scrim_bottom"
-        android:paddingTop="18dp"
-        android:paddingBottom="18dp">
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingStart="18dp"
+            android:paddingEnd="8dp">
+
+            <TextView
+                android:id="@+id/tvIndex"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="#E6FFFFFF"
+                android:textSize="12.5sp" />
+
+            <ImageButton
+                android:id="@+id/btnShare"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="9dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/action_share"
+                android:src="@drawable/ic_iv_share" />
+
+            <ImageButton
+                android:id="@+id/btnSave"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="9dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/action_save"
+                android:src="@drawable/ic_iv_save" />
+
+            <ImageButton
+                android:id="@+id/btnInfo"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="9dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/action_detail"
+                android:src="@drawable/ic_iv_info" />
+        </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/filmstrip"
             android:layout_width="match_parent"
-            android:layout_height="72dp"
+            android:layout_height="66dp"
+            android:layout_marginTop="6dp"
             android:clipToPadding="false"
             android:overScrollMode="never"
             android:paddingStart="12dp"
             android:paddingEnd="12dp" />
 
-        <LinearLayout
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/imageActionsCompose"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal"
-            android:gravity="center">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:gravity="center"
-                android:clickable="true"
-                android:focusable="true"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:id="@+id/actInfo">
-
-                <ImageButton
-                    android:id="@+id/btnInfo"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:padding="9dp"
-                    android:background="@android:color/transparent"
-                    android:scaleType="centerInside"
-                    android:contentDescription="@string/action_detail"
-                    android:src="@drawable/ic_iv_info" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/action_detail"
-                    android:textColor="#CCFFFFFF"
-                    android:textSize="10sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:gravity="center"
-                android:clickable="true"
-                android:focusable="true"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:id="@+id/actSave">
-
-                <ImageButton
-                    android:id="@+id/btnSave"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:padding="9dp"
-                    android:background="@android:color/transparent"
-                    android:scaleType="centerInside"
-                    android:contentDescription="@string/action_save"
-                    android:src="@drawable/ic_iv_save" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/action_save"
-                    android:textColor="#CCFFFFFF"
-                    android:textSize="10sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:gravity="center"
-                android:clickable="true"
-                android:focusable="true"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:id="@+id/actShare">
-
-                <ImageButton
-                    android:id="@+id/btnShare"
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:padding="9dp"
-                    android:background="@android:color/transparent"
-                    android:scaleType="centerInside"
-                    android:contentDescription="@string/action_share"
-                    android:src="@drawable/ic_iv_share" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/action_share"
-                    android:textColor="#CCFFFFFF"
-                    android:textSize="10sp" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:gravity="center"
-            android:text="@string/image_gesture_hint"
-            android:textColor="#80FFFFFF"
-            android:textSize="10sp" />
+            android:layout_marginTop="8dp" />
     </LinearLayout>
 
 </FrameLayout>

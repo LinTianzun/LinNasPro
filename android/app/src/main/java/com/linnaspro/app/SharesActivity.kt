@@ -6,6 +6,11 @@ import android.view.View
 import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
+import androidx.compose.ui.platform.ComposeView
+import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.share.ShareRowView
+import com.linnaspro.app.ui.share.SharesScreen
+import com.linnaspro.app.ui.share.SharesScreenState
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -27,18 +32,27 @@ class SharesActivity : AppCompatActivity() {
     }
 
     private val client = LinNasProClient()
-    private lateinit var list: LinearLayout
     private lateinit var hint: TextView
+    private val sharesState = SharesScreenState()
+    private var loaded: List<Share> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         Prefs.init(applicationContext)
         setContentView(R.layout.activity_shares)
-        list = findViewById(R.id.sharesList)
         hint = findViewById(R.id.sharesHint)
 
         findViewById<View>(R.id.btnSharesBack).setOnClickListener { finish() }
+        findViewById<ComposeView>(R.id.sharesCompose).setContent {
+            LinNasTheme {
+                SharesScreen(
+                    state = sharesState,
+                    onOpen = { id -> loaded.firstOrNull { it.id == id }?.let { showShareDialog(it, shareUrl(it.id)) } },
+                    onMore = { id -> loaded.firstOrNull { it.id == id }?.let { showMoreMenu(it, shareUrl(it.id)) } },
+                )
+            }
+        }
         findViewById<View>(R.id.btnSharesNew).setOnClickListener {
             if (!canWrite()) { toast(getString(R.string.ui_read_only_users_can_t)); return@setOnClickListener }
             promptCreate(initialVpath())
@@ -58,24 +72,15 @@ class SharesActivity : AppCompatActivity() {
             val items = try {
                 withContext(Dispatchers.IO) { client.shares() }
             } catch (e: Exception) {
-                toast("读取失败: ${e.message}")
-                list.removeAllViews()
-                list.addView(
-                    ScreenUi.emptyState(this@SharesActivity, "读取失败", e.message ?: getString(R.string.ui_couldn_t_load_the_share)),
-                )
+                toast(getString(R.string.ui_couldn_t_load_the_share))
+                loaded = emptyList()
+                sharesState.loading = false
+                sharesState.error = e.message ?: getString(R.string.ui_couldn_t_load_the_share)
                 return@launch
             }
-            list.removeAllViews()
-            if (items.isEmpty()) {
-                hint.text = getString(R.string.ui_no_share_links_yet_tap)
-                list.addView(
-                    ScreenUi.emptyState(this@SharesActivity, getString(R.string.ui_no_share_links_yet), getString(R.string.ui_tap_new_at_the_top)),
-                )
-                return@launch
-            }
-            hint.text = "共 ${items.size} 个分享链接"
-            for (s in items) {
-                val url = shareUrl(s.id)
+            loaded = items
+            sharesState.rows = items.map { s ->
+                val expired = s.expiresAt > 0 && s.expiresAt * 1000L < System.currentTimeMillis()
                 val meta = buildString {
                     append(s.vpath)
                     append("  ·  ")
@@ -83,18 +88,17 @@ class SharesActivity : AppCompatActivity() {
                     if (s.hasPassword) append(getString(R.string.ui_password_protected))
                     if (s.allowDownload) append(getString(R.string.ui_downloadable))
                 }
-                list.addView(
-                    ScreenUi.row(
-                        this@SharesActivity,
-                        R.drawable.ic_link,
-                        s.name.ifBlank { s.vpath },
-                        meta,
-                        value = if (s.expiresAt > 0) formatDate(s.expiresAt) else getString(R.string.ui_forever),
-                        onClick = { showShareDialog(s, url) },
-                        more = { _ -> showMoreMenu(s, url) },
-                    ),
+                ShareRowView(
+                    id = s.id,
+                    title = s.name.ifBlank { s.vpath.substringAfterLast('/') },
+                    subtitle = meta,
+                    trailing = if (expired) "已过期" else if (s.expiresAt > 0) formatDate(s.expiresAt) else getString(R.string.ui_forever),
+                    expired = expired,
                 )
             }
+            sharesState.loading = false
+            sharesState.error = null
+            hint.text = "共 ${items.size} 个分享链接"
         }
     }
 

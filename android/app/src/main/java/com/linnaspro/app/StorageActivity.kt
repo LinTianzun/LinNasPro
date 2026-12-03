@@ -1,14 +1,30 @@
 package com.linnaspro.app
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -98,6 +114,7 @@ class StorageActivity : ScreenScaffold() {
             if (data == null) {
                 SubLoading()
             } else {
+                DonutCard(data.disks, data.summary)
                 OverviewCard(data.summary)
                 DisksCard(data.disks)
                 LargeCard(data.large)
@@ -109,6 +126,104 @@ class StorageActivity : ScreenScaffold() {
                 }
             }
         }
+    }
+
+    /** 设计稿式存储分析:环形用量图 + 图例(媒体 / 其它 / 可用)。 */
+    @Composable
+    private fun DonutCard(disksResp: JSONObject?, summary: JSONObject?) {
+        SubSection(stringResource(R.string.storage_analysis_section))
+        SubCard {
+            CardHead(stringResource(R.string.storage_analysis_title), stringResource(R.string.storage_analysis_sub))
+            val colors = LocalLinNasColors.current
+            var totalGB = 0L
+            var freeGB = 0L
+            val arr = disksResp?.optJSONArray("disks")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val d = arr.optJSONObject(i) ?: continue
+                    totalGB += d.optLong("totalGB")
+                    freeGB += d.optLong("freeGB")
+                }
+            }
+            if (totalGB <= 0) {
+                SubNote(stringResource(R.string.storage_unknown_model))
+                return@SubCard
+            }
+            val usedGB = (totalGB - freeGB).coerceAtLeast(0)
+            val mediaBytes = summary?.optLong("totalBytes") ?: 0L
+            val mediaGB = mediaBytes / 1024.0 / 1024.0 / 1024.0
+            val otherGB = (usedGB - mediaGB).coerceAtLeast(0.0)
+            val usedPct = (usedGB * 100.0 / totalGB).coerceIn(0.0, 100.0)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.size(104.dp)) {
+                        val stroke = size.minDimension * 0.13f
+                        val inset = stroke / 2
+                        val arcSize = Size(size.width - stroke, size.height - stroke)
+                        drawArc(
+                            color = colors.text.copy(alpha = 0.09f),
+                            startAngle = 0f, sweepAngle = 360f, useCenter = false,
+                            topLeft = Offset(inset, inset), size = arcSize,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round),
+                        )
+                        var start = -90f
+                        val mediaSweep = (mediaGB / totalGB * 360.0).toFloat().coerceIn(0f, 360f)
+                        val otherSweep = (otherGB / totalGB * 360.0).toFloat().coerceIn(0f, 360f - mediaSweep)
+                        if (mediaSweep > 0f) {
+                            drawArc(
+                                brush = Brush.sweepGradient(listOf(colors.primary, colors.primary.copy(alpha = 0.65f), colors.primary)),
+                                startAngle = start, sweepAngle = mediaSweep, useCenter = false,
+                                topLeft = Offset(inset, inset), size = arcSize,
+                                style = Stroke(width = stroke, cap = StrokeCap.Round),
+                            )
+                        }
+                        start += mediaSweep
+                        if (otherSweep > 0f) {
+                            drawArc(
+                                color = Color(0xFFF2C879),
+                                startAngle = start, sweepAngle = otherSweep, useCenter = false,
+                                topLeft = Offset(inset, inset), size = arcSize,
+                                style = Stroke(width = stroke, cap = StrokeCap.Round),
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            String.format(java.util.Locale.US, "%.0f%%", usedPct),
+                            fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.text,
+                        )
+                        Text(stringResource(R.string.storage_analysis_used), fontSize = 9.5.sp, color = colors.textDim)
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    LegendRow(colors.primary, stringResource(R.string.storage_analysis_media), FileFormat.size(mediaBytes))
+                    LegendRow(Color(0xFFF2C879), stringResource(R.string.storage_analysis_other), formatGB(otherGB))
+                    LegendRow(colors.text.copy(alpha = 0.22f), stringResource(R.string.storage_analysis_free), formatGB(freeGB.toDouble()))
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                stringResource(R.string.storage_analysis_total, formatGB(totalGB.toDouble())),
+                fontSize = 10.5.sp, color = colors.textDim,
+            )
+        }
+    }
+
+    @Composable
+    private fun LegendRow(tint: androidx.compose.ui.graphics.Color, label: String, value: String) {
+        val colors = LocalLinNasColors.current
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).clip(RoundedCornerShape(999.dp)).background(tint))
+            Spacer(Modifier.width(7.dp))
+            Text(label, fontSize = 11.sp, color = colors.textDim, modifier = Modifier.weight(1f))
+            Text(value, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = colors.text)
+        }
+    }
+
+    private fun formatGB(gb: Double): String = when {
+        gb >= 1024 -> String.format(java.util.Locale.US, "%.2f TB", gb / 1024)
+        else -> String.format(java.util.Locale.US, "%.0f GB", gb)
     }
 
     @Composable

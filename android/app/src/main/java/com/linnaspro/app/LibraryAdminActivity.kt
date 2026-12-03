@@ -1,13 +1,38 @@
 package com.linnaspro.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.common.SubColumn
 import com.linnaspro.app.ui.common.SubEmpty
 import com.linnaspro.app.ui.common.SubLoading
+import com.linnaspro.app.ui.common.SubCard
 import com.linnaspro.app.ui.common.SubRow
+import com.linnaspro.app.ui.common.SubStats
 import com.linnaspro.app.ui.common.SubSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -20,6 +45,7 @@ class LibraryAdminActivity : ScreenScaffold() {
     private val disksState = mutableStateOf<Map<String, DiskInfo>>(emptyMap())
     private val loadingState = mutableStateOf(true)
     private val errorState = mutableStateOf<String?>(null)
+    private val selectedState = mutableStateOf<String?>(null)
 
     override fun title() = getString(R.string.lib_title)
 
@@ -61,36 +87,196 @@ class LibraryAdminActivity : ScreenScaffold() {
         val diskById = disksState.value
         val loading = loadingState.value
         val error = errorState.value
+        val selectedId = selectedState.value ?: libs.firstOrNull()?.id
         SubColumn {
             when {
                 loading && libs.isEmpty() -> SubLoading()
                 error != null -> SubEmpty(getString(R.string.read_failed_title), error)
                 libs.isEmpty() -> SubEmpty(getString(R.string.lib_empty), getString(R.string.lib_empty_hint))
                 else -> {
+                    val totalMB = disksState.value.values.sumOf { it.totalMB }
+                    val usedMB = disksState.value.values.sumOf { (it.totalMB - it.freeMB).coerceAtLeast(0) }
+                    SubStats(
+                        listOf(
+                            getString(R.string.lib_section) to libs.size.toString(),
+                            getString(R.string.lib_stat_total) to formatBytes(totalMB),
+                            getString(R.string.lib_stat_used) to formatBytes(usedMB),
+                        ),
+                    )
                     SubSection(getString(R.string.lib_section))
                     for (lib in libs) {
-                        val disk = diskById[lib.id]
-                        val flags = buildString {
-                            if (lib.readOnly) append(getString(R.string.state_readonly))
-                            if (!lib.enabled) {
-                                if (isNotEmpty()) append(" · ")
-                                append(getString(R.string.state_disabled))
-                            }
-                        }
-                        SubRow(
-                            iconRes = R.drawable.ic_server,
-                            title = lib.name,
-                            // 副标题两行:第一行路径,第二行容量(已用/总量/百分比)
-                            subtitle = "${lib.path}\n${capacityLabel(disk)}",
-                            trailing = flags.ifBlank { getString(R.string.lib_readwrite) },
-                            tint = if (lib.enabled) LocalLinNasColors.current.primary else LocalLinNasColors.current.textDim,
-                            progress = usedRatio(disk),
-                            onClick = { showEdit(lib) },
-                            onLongClick = { confirmDelete(lib) },
+                        LibManageCard(
+                            lib = lib,
+                            disk = diskById[lib.id],
+                            selected = lib.id == selectedId,
+                            onSelect = { selectedState.value = lib.id },
+                            onEdit = { showEdit(lib) },
+                            onLongPress = { confirmDelete(lib) },
                         )
+                    }
+                    val sel = libs.firstOrNull { it.id == selectedId }
+                    if (sel != null) {
+                        SubSection(getString(R.string.lib_settings_title, sel.name))
+                        SubCard {
+                            KeyValueRow(getString(R.string.lib_path_row), sel.path)
+                            KeyValueRow(getString(R.string.lib_prefix_row), "/" + sel.id)
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(LocalLinNasColors.current.outline.copy(alpha = 0.6f)))
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(getString(R.string.state_readonly), fontSize = 13.sp, color = LocalLinNasColors.current.text)
+                                    Text(
+                                        getString(R.string.lib_readonly_hint),
+                                        fontSize = 10.5.sp, color = LocalLinNasColors.current.textDim,
+                                    )
+                                }
+                                Switch(
+                                    checked = sel.readOnly,
+                                    onCheckedChange = { next -> updateReadOnly(sel, next) },
+                                )
+                            }
+                            KeyValueRow(
+                                getString(R.string.lib_mediahide_row),
+                                getString(R.string.lib_mediahide_count, sel.mediaHide.size),
+                            )
+                        }
+                        SubSection(getString(R.string.lib_health_section))
+                        SubCard {
+                            SubRow(
+                                iconRes = R.drawable.ic_refresh,
+                                title = getString(R.string.lib_reindex),
+                                subtitle = getString(R.string.lib_reindex_sub),
+                                onClick = { reindex() },
+                            )
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(LocalLinNasColors.current.outline.copy(alpha = 0.6f)))
+                            SubRow(
+                                iconRes = R.drawable.ic_edit,
+                                title = getString(R.string.lib_edit_action),
+                                subtitle = getString(R.string.lib_edit_sub),
+                                onClick = { showEdit(sel) },
+                            )
+                        }
                     }
                     SubSection(getString(R.string.lib_hint, libs.size))
                 }
+            }
+        }
+    }
+
+    /** 设计稿式库卡:图标 + 名称 + 读写 chip + 路径 + 容量 + 进度条。 */
+    @Composable
+    private fun LibManageCard(
+        lib: Library,
+        disk: DiskInfo?,
+        selected: Boolean,
+        onSelect: () -> Unit,
+        onEdit: () -> Unit,
+        onLongPress: () -> Unit,
+    ) {
+        val c = LocalLinNasColors.current
+        val accent = if (lib.readOnly) c.danger else c.primary
+        SubCard {
+            Column(Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(vertical = 2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
+                            .background(accent.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_server), null, tint = accent, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                lib.name, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
+                                color = c.text, maxLines = 1,
+                            )
+                            if (!lib.enabled) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(getString(R.string.state_disabled), fontSize = 10.sp, color = c.textDim)
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            lib.path,
+                            fontSize = 10.5.sp, color = c.textDim, maxLines = 1,
+                        )
+                    }
+                    Text(
+                        if (lib.readOnly) getString(R.string.state_readonly) else getString(R.string.lib_readwrite),
+                        fontSize = 10.sp, fontWeight = FontWeight.Medium, color = accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(accent.copy(alpha = 0.12f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                val ratio = usedRatio(disk)
+                if (ratio != null) {
+                    Box(
+                        Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp))
+                            .background(c.text.copy(alpha = 0.09f)),
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth(ratio).height(5.dp).clip(RoundedCornerShape(999.dp))
+                                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(accent, accent.copy(alpha = 0.75f)))),
+                        )
+                    }
+                    Spacer(Modifier.height(5.dp))
+                }
+                Text(capacityLabel(disk), fontSize = 10.sp, color = c.textDim)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    getString(R.string.lib_edit_action), fontSize = 11.sp, color = c.primary,
+                    modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable(onClick = onEdit)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun KeyValueRow(label: String, value: String) {
+        val c = LocalLinNasColors.current
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, fontSize = 12.sp, color = c.textDim, modifier = Modifier.weight(1f))
+            Text(value, fontSize = 12.sp, color = c.text, maxLines = 1)
+        }
+    }
+
+    private fun updateReadOnly(lib: Library, readOnly: Boolean) {
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    client.libUpdate(lib.id, lib.name, lib.path, readOnly, lib.enabled)
+                }
+                toast(getString(R.string.state_saved))
+                load()
+                load()
+            } catch (e: Exception) {
+                toast(getString(R.string.save_failed, e.message ?: ""))
+            }
+        }
+    }
+
+    private fun reindex() {
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { client.reindex() }
+                toast(getString(R.string.lib_reindex_started))
+            } catch (e: Exception) {
+                toast(getString(R.string.save_failed, e.message ?: ""))
             }
         }
     }

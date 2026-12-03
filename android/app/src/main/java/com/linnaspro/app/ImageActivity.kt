@@ -30,6 +30,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.core.content.FileProvider
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
@@ -37,7 +38,10 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.color.MaterialColors
 import androidx.viewpager2.widget.ViewPager2
+import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.share.ShareIntake
+import com.linnaspro.app.ui.image.ImageActionsCard
+import com.linnaspro.app.ui.image.ImageActionsState
 import coil.load
 import coil.request.ErrorResult
 import coil.request.ImageRequest
@@ -115,6 +119,8 @@ class ImageActivity : AppCompatActivity() {
     private lateinit var tvName: TextView
     private lateinit var tvIndex: TextView
     private lateinit var btnSave: ImageButton
+    private lateinit var btnFav: ImageButton
+    private val imageState = ImageActionsState()
 
     private var currentIndex = 0
     private var chromeVisible = true
@@ -162,14 +168,22 @@ class ImageActivity : AppCompatActivity() {
         tvName = findViewById(R.id.tvName)
         tvIndex = findViewById(R.id.tvIndex)
         btnSave = findViewById(R.id.btnSave)
+        btnFav = findViewById(R.id.btnFav)
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<ImageButton>(R.id.btnShare).setOnClickListener { shareCurrent() }
         findViewById<ImageButton>(R.id.btnInfo).setOnClickListener { showInfo() }
         btnSave.setOnClickListener { saveCurrent() }
-        findViewById<View>(R.id.actInfo).setOnClickListener { showInfo() }
-        findViewById<View>(R.id.actSave).setOnClickListener { saveCurrent() }
-        findViewById<View>(R.id.actShare).setOnClickListener { shareCurrent() }
+        btnFav.setOnClickListener { toggleFavorite() }
+        findViewById<ComposeView>(R.id.imageActionsCompose).setContent {
+            LinNasTheme {
+                ImageActionsCard(
+                    state = imageState,
+                    onFav = { toggleFavorite() },
+                    onShare = { shareCurrent() },
+                )
+            }
+        }
 
         val pager = findViewById<ViewPager2>(R.id.imagePager)
         pager0 = pager
@@ -218,6 +232,7 @@ class ImageActivity : AppCompatActivity() {
         btnSave.isEnabled = canSave
         btnSave.alpha = if (canSave) 1f else 0.4f
         stripAdapter?.select(currentIndex)
+        loadImageMeta()
     }
 
     /** 点击画面切换顶栏 / 底栏显隐(200ms alpha 动画)。 */
@@ -346,6 +361,57 @@ class ImageActivity : AppCompatActivity() {
         } catch (_: Exception) {
             null
         }
+    }
+
+    // ---------- v6 信息卡 ----------
+
+    /** 拉取 EXIF / 位置信息填充底部信息卡;失败时保留占位符。 */
+    private fun loadImageMeta() {
+        val vp = vpaths.getOrElse(currentIndex) { "" }
+        val name = names.getOrElse(currentIndex) { "" }.ifBlank { vp.substringAfterLast('/') }
+        imageState.shotText = "—"
+        imageState.dimText = "—"
+        imageState.sizeText = "—"
+        imageState.positionText = vp.substringBeforeLast('/', "").ifBlank { "—" }
+        imageState.cameraText = "—"
+        imageState.libraryText = "—"
+        imageState.favorite = runCatching { FavoritesStore.isFavorite(this, vp) }.getOrDefault(false)
+        btnFav.alpha = if (imageState.favorite) 1f else 0.75f
+        lifecycleScope.launch {
+            val info = if (vp.startsWith("/")) {
+                withContext(Dispatchers.IO) { runCatching { client.info(vp) }.getOrNull() }
+            } else null
+            val libs = withContext(Dispatchers.IO) { runCatching { client.libs() }.getOrDefault(emptyList()) }
+            if (info != null) {
+                if (info.width > 0 && info.height > 0) imageState.dimText = "${info.width}×${info.height}"
+                if (info.size > 0) imageState.sizeText = ShareIntake.humanSize(info.size)
+                if (info.shotTime > 0) imageState.shotText = stamp(info.shotTime * 1000L)
+                if (info.camera.isNotEmpty()) imageState.cameraText = info.camera
+            }
+            val lib = libs.firstOrNull { vp == "/" + it.id || vp.startsWith("/" + it.id + "/") }
+            if (lib != null) {
+                imageState.libraryText = lib.name + "/" + lib.id + (if (lib.readOnly) " · " + getString(R.string.files_read_only) else "")
+            }
+            if (name.isNotBlank()) {
+                // 名称无法从 info 取到时保持顶栏一致
+            }
+        }
+    }
+
+    private fun toggleFavorite() {
+        val vp = vpaths.getOrElse(currentIndex) { "" }
+        if (!vp.startsWith("/")) {
+            toast(getString(R.string.image_fav_need_file))
+            return
+        }
+        val ref = FavoritesStore.Ref(
+            vpath = vp,
+            name = names.getOrElse(currentIndex) { "" }.ifBlank { vp.substringAfterLast('/') },
+        )
+        val now = runCatching { FavoritesStore.toggleFavorite(this, ref) }.getOrDefault(false)
+        imageState.favorite = now
+        btnFav.alpha = if (now) 1f else 0.75f
+        toast(getString(if (now) R.string.image_fav_added else R.string.image_fav_removed))
     }
 
     // ---------- 详情 ----------
