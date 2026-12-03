@@ -665,12 +665,40 @@ const navEnabled = computed(
     !player.open && !viewer.open,
 )
 
-// ---------- 长列表分批渲染 ----------
-// 目录动辄上千项时一次性创建所有行会卡顿;先渲染一页,滚动到底或按「加载更多」继续追加。
-const RENDER_PAGE = 200
-const renderLimit = ref(RENDER_PAGE)
-const visibleEntries = computed(() => store.viewEntries.slice(0, renderLimit.value))
-const hasMoreEntries = computed(() => store.viewEntries.length > renderLimit.value)
+// ---------- 大目录虚拟滚动 ----------
+// 目录动辄上千项:只渲染可视窗口内的条目,上下用等高占位撑起滚动高度。
+// 小目录(≤ VIRTUAL_MIN)仍全量渲染,行为与之前一致(也便于 E2E 直接按 DOM 断言)。
+const VIRTUAL_MIN = 120
+const VIRTUAL_OVERSCAN = 6
+const mainRef = ref<HTMLElement | null>(null)
+const scrollTop = ref(0)
+const viewH = ref(560)
+const itemH = ref(54) // 列表:行高;网格:一行(卡片 + 行间距)的高度
+const cols = ref(1)
+
+const virtualOn = computed(() => store.viewEntries.length > VIRTUAL_MIN && !aggScope.value)
+const rowCount = computed(() =>
+  store.mode === 'grid' ? Math.ceil(store.viewEntries.length / cols.value) : store.viewEntries.length,
+)
+const startRow = computed(() =>
+  virtualOn.value ? Math.max(0, Math.floor(scrollTop.value / itemH.value) - VIRTUAL_OVERSCAN) : 0,
+)
+const endRow = computed(() => {
+  if (!virtualOn.value) return rowCount.value
+  if (itemH.value <= 0) return rowCount.value
+  const rows = Math.ceil((scrollTop.value + viewH.value) / itemH.value) + VIRTUAL_OVERSCAN
+  return Math.min(rowCount.value, rows)
+})
+const startIndex = computed(() => (store.mode === 'grid' ? startRow.value * cols.value : startRow.value))
+const endIndex = computed(() => {
+  const n = store.viewEntries.length
+  if (!virtualOn.value) return n
+  return store.mode === 'grid' ? Math.min(n, endRow.value * cols.value) : Math.min(n, endRow.value)
+})
+const windowedEntries = computed(() => store.viewEntries.slice(startIndex.value, endIndex.value))
+const padTop = computed(() => (virtualOn.value ? startRow.value * itemH.value : 0))
+const padBottom = computed(() => (virtualOn.value ? (rowCount.value - endRow.value) * itemH.value : 0))
+
 // 目录总大小提到 computed:早先写在模板里,每次重渲染(选中、移动光标)都要整目录再算一遍。
 const totalBytes = computed(() =>
   store.viewEntries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0),
@@ -682,33 +710,67 @@ const contentStats = computed(() => {
   return `${store.viewEntries.length} 项 · ${fmtSize(totalBytes.value)}`
 })
 
-function loadMoreEntries() {
-  if (!hasMoreEntries.value) return
-  renderLimit.value = Math.min(store.viewEntries.length, renderLimit.value + RENDER_PAGE)
-}
-
-// 切目录 / 重新加载后回到第一页(保留当前 cursor 在已渲染范围内)。
-watch(
-  () => store.viewEntries,
-  () => {
-    renderLimit.value = Math.max(RENDER_PAGE, cursor.value + 1)
-  },
-)
-
-function ensureRendered(i: number) {
-  if (i >= renderLimit.value) {
-    renderLimit.value = Math.min(store.viewEntries.length, i + RENDER_PAGE)
+/** 量行高与列数:行高取自真实渲染的条目,列数取自网格的 grid-template-columns。 */
+function measureRows() {
+  const el = mainRef.value
+  if (!el) return
+  if (el.clientHeight > 0) viewH.value = el.clientHeight
+  const rowEl = el.querySelector<HTMLElement>(store.mode === 'grid' ? '.feg' : '.fe')
+  if (!rowEl) return
+  const h = rowEl.offsetHeight
+  if (h <= 0) return
+  if (store.mode === 'grid') {
+    const grid = rowEl.parentElement
+    const gap = grid ? parseFloat(getComputedStyle(grid).rowGap || '0') || 0 : 0
+    const tracks = grid
+      ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length
+      : 1
+    cols.value = Math.max(1, tracks)
+    itemH.value = h + gap
+  } else {
+    itemH.value = h + 2 /* .flist 的行间距 */
   }
 }
 
-// 滚到接近底部时自动追加下一页。
-function onWindowScroll() {
-  if (!hasMoreEntries.value) return
-  const doc = document.documentElement
-  if (doc.scrollHeight - (window.scrollY + window.innerHeight) < 600) loadMoreEntries()
+function onMainScroll() {
+  const el = mainRef.value
+  if (el) scrollTop.value = el.scrollTop
 }
-onMounted(() => window.addEventListener('scroll', onWindowScroll, { passive: true }))
-onBeforeUnmount(() => window.removeEventListener('scroll', onWindowScroll))
+
+/** 让第 i 项进入可视区(键盘移动 / 「定位到所在库」使用)。 */
+function ensureRendered(i: number) {
+  const el = mainRef.value
+  if (!el || !virtualOn.value || i < 0) return
+  const row = store.mode === 'grid' ? Math.floor(i / cols.value) : i
+  const top = row * itemH.value
+  const view = el.clientHeight || viewH.value
+  if (top < el.scrollTop) el.scrollTop = Math.max(0, top - itemH.value)
+  else if (top + itemH.value > el.scrollTop + view) el.scrollTop = top + itemH.value - view + itemH.value
+  scrollTop.value = el.scrollTop
+}
+
+// 切目录 / 换视图 / 条数变化后:回到顶部并重新量行高。
+watch(
+  () => [store.mode, store.viewEntries.length] as const,
+  () => {
+    scrollTop.value = 0
+    if (mainRef.value) mainRef.value.scrollTop = 0
+    void nextTick(measureRows)
+  },
+)
+
+let mainRO: ResizeObserver | null = null
+onMounted(() => {
+  void nextTick(measureRows)
+  if (typeof ResizeObserver !== 'undefined' && mainRef.value) {
+    mainRO = new ResizeObserver(() => measureRows())
+    mainRO.observe(mainRef.value)
+  }
+})
+onBeforeUnmount(() => {
+  mainRO?.disconnect()
+  mainRO = null
+})
 
 function moveCursor(delta: number, extend = false) {
   const list = store.viewEntries
@@ -1821,7 +1883,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 
     <!-- 内容:左侧列表/网格 + 右侧详情(单击本体时出现) -->
     <div class="browse__body" :class="{ 'browse__body--split': showDetail }">
-      <div class="browse__main">
+      <div ref="mainRef" class="browse__main" @scroll.passive="onMainScroll">
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
       <div v-if="aggScope" class="agg">
@@ -1944,9 +2006,10 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             />
           </div>
         </div>
+        <div v-if="padTop" class="browse__pad" :style="{ height: `${padTop}px` }" aria-hidden="true" />
         <FileList
           v-if="store.mode === 'list'"
-          :entries="visibleEntries"
+          :entries="windowedEntries"
           :dir-path="store.path"
           :selected="store.selected"
           :active-name="detailEntry?.name"
@@ -1963,7 +2026,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         />
         <FileGrid
           v-else
-          :entries="visibleEntries"
+          :entries="windowedEntries"
           :dir-path="store.path"
           :selected="store.selected"
           :active-name="detailEntry?.name"
@@ -1976,12 +2039,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
           @drop-on="onDropTo"
         />
 
-        <!-- 长列表分批渲染:剩余条目在滚动到底部或点击时追加 -->
-        <div v-if="hasMoreEntries" class="browse__more">
-          <LnBtn variant="tonal" size="sm" @click="loadMoreEntries">
-            加载更多 · 剩余 {{ store.viewEntries.length - renderLimit }} 项
-          </LnBtn>
-        </div>
+        <div v-if="padBottom" class="browse__pad" :style="{ height: `${padBottom}px` }" aria-hidden="true" />
 
       </template>
     </template>
@@ -2472,10 +2530,9 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 42px; padding: 6px var(--sp-3); }
 .browse__head :deep(.crumbs) { flex: 1 1 auto; min-width: 120px; flex-wrap: nowrap; overflow: hidden; font-size: var(--fs-sm); white-space: nowrap; }
 
-.browse__more {
-  display: flex;
-  justify-content: center;
-  padding: var(--sp-3) 0;
+/* 虚拟滚动的上下占位 */
+.browse__pad {
+  flex: none;
 }
 
 /* 行内浮动菜单 */
