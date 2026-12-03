@@ -166,7 +166,9 @@ async function runCleanup() {
 
 // ---------- 概览页实时采样 ----------
 // 历史窗口 / 采样间隔由概览组件自己维护,这里只负责按页签与可见性驱动它轮询。
-const SAMPLE_MS = 5000
+// 15s 采样:overview() 的缓存 TTL 是 5s,5s 轮询会每次都撞缓存边界,
+// 停留 1 分钟约发 12 次全量 /api/overview;拉到 15s 后约 4 次,趋势图仍够用。
+const SAMPLE_MS = 15000
 let stvHistTimer: number | null = null
 
 onMounted(() => {

@@ -157,6 +157,18 @@ func setVaultSession(tok string, exp int64, vmk []byte) {
 	vault.keys[tok] = append([]byte(nil), vmk...)
 }
 
+// vaultSessionExpiry 返回 token 当前的过期 unix 秒(只读,不续期)。
+// 供 /api/vault/status 把有效期同步给前端,让它在本地判断会话是否过期。
+func vaultSessionExpiry(tok string) (int64, bool) {
+	if tok == "" {
+		return 0, false
+	}
+	vault.mu.Lock()
+	defer vault.mu.Unlock()
+	exp, ok := vault.sessions[tok]
+	return exp, ok
+}
+
 // vaultKeyForToken 返回 token 对应的 VMK 副本;会话不存在/过期/无密钥时返回 false。
 func vaultKeyForToken(tok string) ([]byte, bool) {
 	if tok == "" {

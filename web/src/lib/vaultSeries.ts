@@ -98,6 +98,63 @@ export function removePath(list: VaultSeries[], id: string, path: string, at = D
   return upsertSeries(list, { ...cur, paths: cur.paths.filter((p) => p !== path), at })
 }
 
+/**
+ * 旧版本地系列 → 服务端系列的迁移计划。
+ *
+ * 按名称配对(名称已被 parseSeries / 服务端 trim),服务端已有的系列只补缺失路径,
+ * 不重建、不覆盖;服务端没有的才新建。每一步彼此独立,便于调用方逐条执行并统计失败。
+ *
+ * 服务端 series 项只取迁移需要的字段,避免本模块依赖 API 层类型。
+ */
+export interface SeriesMigrationStep {
+  kind: 'create' | 'add' | 'skip'
+  name: string
+  /** add 时的服务端系列 id */
+  id?: string
+  /** create 时的初始路径 / add 时要补的路径 */
+  paths: string[]
+}
+
+export interface SeriesMigrationTarget {
+  id: string
+  name: string
+  paths: string[]
+}
+
+export function planSeriesMigration(
+  local: VaultSeries[],
+  remote: SeriesMigrationTarget[],
+): SeriesMigrationStep[] {
+  const byName = new Map<string, SeriesMigrationTarget>()
+  for (const it of remote) {
+    const name = it.name.trim()
+    if (name && !byName.has(name)) byName.set(name, it)
+  }
+  const steps: SeriesMigrationStep[] = []
+  for (const item of local) {
+    const name = item.name.trim()
+    if (!name) continue
+    const existing = byName.get(name)
+    if (!existing) {
+      steps.push({ kind: 'create', name, paths: item.paths.slice(0, SERIES_ITEMS_MAX) })
+      continue
+    }
+    const room = Math.max(0, SERIES_ITEMS_MAX - existing.paths.length)
+    const have = new Set(existing.paths)
+    const missing: string[] = []
+    if (room > 0) {
+      for (const p of item.paths) {
+        if (!p || have.has(p)) continue
+        have.add(p)
+        missing.push(p)
+        if (missing.length >= room) break
+      }
+    }
+    steps.push(missing.length ? { kind: 'add', name, id: existing.id, paths: missing } : { kind: 'skip', name, paths: [] })
+  }
+  return steps
+}
+
 /** 系列名是否可用:非空、不超长、与其它系列不重名(改名时排除自身) */
 export function seriesNameOk(list: VaultSeries[], name: string, selfId = ''): boolean {
   const n = name.trim()

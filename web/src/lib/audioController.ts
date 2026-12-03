@@ -13,6 +13,9 @@ export function useAudioController() {
 
   let saveTimer: number | null = null
   let sleepTimer: number | null = null
+  /** 上次落盘的曲目与位置:定时器每 10s 触发,但暂停/没拖动时不必重复写 localStorage 和打接口。 */
+  let lastSavedPath = ''
+  let lastSavedPos = -1
 
   function fmtClock(s: number): string {
     if (!Number.isFinite(s) || s < 0) return '0:00'
@@ -28,11 +31,18 @@ export function useAudioController() {
     const pos = engine.currentTime.value
     const dur = engine.duration.value || 0
     if (shouldClear(pos, dur)) {
+      if (lastSavedPath === item.path && lastSavedPos === 0) return
+      lastSavedPath = item.path
+      lastSavedPos = 0
       saveLocalPos(item.path, 0, 0)
       void playbackSet(item.path, 0, dur).catch(() => {})
       return
     }
     if (!force && !shouldSave(pos, dur)) return
+    // 暂停或卡顿期间每 10s 会重复触发:位置没动 ≥1s 就跳过,省掉同步写与请求。
+    if (!force && lastSavedPath === item.path && Math.abs(pos - lastSavedPos) < 1) return
+    lastSavedPath = item.path
+    lastSavedPos = pos
     saveLocalPos(item.path, pos, dur)
     void playbackSet(item.path, pos, dur).catch(() => {})
   }

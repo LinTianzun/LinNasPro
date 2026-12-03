@@ -517,3 +517,41 @@ func startTestUploadAs(s *Server, name string, size int64, user *Session) (*uplo
 	}
 	return sess, rec.Code, nil
 }
+
+func TestUploadInitRejectsHiddenDirectories(t *testing.T) {
+	s := newUploadTestServer(t)
+	lib := &s.cfg.Libraries[0]
+	excluded := filepath.Join(lib.Path, "hidden")
+	if err := os.MkdirAll(excluded, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	trash := filepath.Join(lib.Path, ".linNasTrash")
+	if err := os.MkdirAll(trash, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lib.Exclude = []string{"hidden"}
+
+	cases := []struct {
+		name   string
+		vpath  string
+		status int
+	}{
+		{"excluded", "/lib1/hidden", http.StatusForbidden},
+		{"trash", "/lib1/.linNasTrash", http.StatusForbidden},
+		{"normal", "/lib1", http.StatusOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body, err := json.Marshal(map[string]any{"vpath": tc.vpath, "name": "x.txt", "size": 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodPost, "/api/upload/init", bytes.NewReader(body))
+			rec := httptest.NewRecorder()
+			s.handleUploadInit(rec, req)
+			if rec.Code != tc.status {
+				t.Fatalf("status=%d want=%d body=%s", rec.Code, tc.status, rec.Body.String())
+			}
+		})
+	}
+}

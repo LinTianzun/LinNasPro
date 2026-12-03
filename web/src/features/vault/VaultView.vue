@@ -13,7 +13,7 @@ import Breadcrumb from '@/features/browse/Breadcrumb.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import VaultDetail from './VaultDetail.vue'
 // 系列的权威数据在服务端;这里只保留「旧版本地数据迁移」用到的解析函数
-import { parseSeries, SERIES_KEY } from '@/lib/vaultSeries'
+import { parseSeries, planSeriesMigration, SERIES_KEY } from '@/lib/vaultSeries'
 import { useVaultStore } from '@/stores/vault'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
@@ -258,32 +258,49 @@ async function loadSeries() {
 }
 
 /**
- * 老版本把系列存在 localStorage。这里做一次性迁移:服务端还没有系列时把本地数据推上去,
- * 然后删掉本地副本;新版本不再写 localStorage。
+ * 老版本把系列存在 localStorage。这里做一次性迁移:
+ * 按名称与服务端已有系列合并(同名只补缺失路径),全部步骤成功后才清本地副本。
+ * 任何一步失败都保留 localStorage,下次解锁再重试 —— 避免旧数据静默丢失。
  */
 async function migrateLocalSeries() {
-  let local: { name: string; paths: string[] }[] = []
+  if (!vault.vt) return
+  let local: ReturnType<typeof parseSeries> = []
   try {
     local = parseSeries(localStorage.getItem(SERIES_KEY))
   } catch {
-    local = []
+    return
   }
   if (!local.length) return
-  if (!series.value.length && vault.vt) {
-    for (const it of local) {
-      try {
-        const created = await vaultSeriesCreate(vault.vt, it.name)
-        if (it.paths.length) await vaultSeriesAdd(vault.vt, created.id, it.paths.slice(0, 500))
-      } catch {
-        /* 单条迁移失败不影响其它系列 */
-      }
-    }
+
+  let remote: VaultSeriesItem[] = []
+  try {
+    remote = (await vaultSeriesList(vault.vt)).items ?? []
+  } catch {
+    return // 拉取失败时也不动本地数据
+  }
+
+  const steps = planSeriesMigration(local, remote)
+  let failed = 0
+  for (const step of steps) {
+    if (step.kind === 'skip') continue
     try {
-      const r = await vaultSeriesList(vault.vt)
-      series.value = r.items ?? []
+      if (step.kind === 'create') {
+        const created = await vaultSeriesCreate(vault.vt, step.name)
+        if (step.paths.length) await vaultSeriesAdd(vault.vt, created.id, step.paths)
+      } else if (step.id) {
+        await vaultSeriesAdd(vault.vt, step.id, step.paths)
+      }
     } catch {
-      /* 保持现有列表 */
+      failed++
     }
+  }
+
+  // 只有全部迁移成功才刷新列表并清本地副本。
+  if (failed) return
+  try {
+    series.value = ((await vaultSeriesList(vault.vt)).items) ?? []
+  } catch {
+    return
   }
   try {
     localStorage.removeItem(SERIES_KEY)
@@ -1388,7 +1405,7 @@ useHotkeys(
   display: grid; place-items: center; color: var(--l-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(140deg, color-mix(in srgb, var(--l-primary) 20%, transparent), color-mix(in srgb, var(--l-primary) 7%, transparent));
-  border: --l-primary; /* fallback: color-mix 不支持时 */
+  border: 1px solid var(--l-primary); /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-primary) 22%, transparent);
 }
 .vl__title { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; }
@@ -1435,7 +1452,7 @@ useHotkeys(
 .vl__tips {
   display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px;
   margin: 16px auto 0; padding-top: 14px;
-  border-top: --l-outline; /* fallback: color-mix 不支持时 */
+  border-top: 1px solid var(--l-outline); /* fallback: color-mix 不支持时 */
   border-top: 1px dashed color-mix(in srgb, var(--l-outline) 80%, transparent);
 }
 .vl__tips span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--l-text-dim); white-space: nowrap; }

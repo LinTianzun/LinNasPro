@@ -1,0 +1,201 @@
+# 行动清单：后续可做 + 性能优化（2026-12-04）
+
+> 来源：合并 [PROJECT_REVIEW_2026-12-04.md](PROJECT_REVIEW_2026-12-04.md)（正确性缺陷与工程欠账）与 [PROJECT_PERFORMANCE_2026-12-04.md](PROJECT_PERFORMANCE_2026-12-04.md)（三端性能热点），按风险、收益、改动范围统一排序。
+> 用法：**按批次推进**，每批结束跑一次对应回归（见文末）。规模 S/M/L 只表示相对工作量，不承诺日期。
+> 状态：**A1 / A2 / A3、B1–B9 已完成（2026-12-04）**，其余待办。动手前仍须确认 `feat/web-ia-v2` 分支并行改动的归属。
+
+## 0. 排序原则
+
+1. **会丢数据或能被越权的先修**——正确性优先于性能，性能优先于新功能。
+2. **先摘低垂果实**——前端请求放大改动小、不碰服务端契约、可直接数请求数验证，排在服务端大改之前。
+3. **有基准才动热路径**——服务端/Android 性能项一律用既有基准前后对比，不凭感觉改。
+4. **结构性重构最后**——Wave 1 收益大但风险高，放在确定性缺陷清零之后。
+5. **不重复第四轮已修项**——见性能文档 §5，勿重复排期。
+
+## 1. 总览
+
+| 批次 | 主题 | 规模 | 为什么排在这里 |
+|---|---|---|---|
+| **A** | 安全与数据正确性 | S | 越权 + 数据丢失，改动局部、后果严重，必须最先做 |
+| **B** | 前端请求放大 | S | 纯前端、零契约风险，直接给服务端减负 |
+| **C** | 吞错上浮与保险箱令牌 | S–M | 凭据/备份不可信、令牌进 URL，同属正确性 |
+| **D** | 服务端同步 IO 热点 | M | 收益最大但需基准护航，放在前端减负之后 |
+| **E** | Android 主线程 | M | 低端机掉帧主因，需真机验证 |
+| **F** | 服务端 Wave 1 结构底座 | L | 收益最高、风险最高，前置条件：A–C 已清零 |
+| **G** | 工程护栏与功能演进 | S–L | 按需并行，不阻塞主线路 |
+
+## 2. 批次 A — 安全与数据正确性（推荐起点）
+
+| ID | 任务 | 代码证据 | 完成标准 |
+|---|---|---|---|
+| ✅ A1 | 上传初始化补 `Excluded` / `inTrash` 校验 | `server/upload.go:290` | 已加 `TestUploadInitRejectsHiddenDirectories`（excluded / trash / normal 三子用例） |
+| ✅ A2 | 目录分享 `?p=` 补敏感目录过滤 + 列表隐藏 | `server/security.go:1554`、`:1727` | 已加 `TestShareRawRejectsHiddenSubpath`、`TestShareInfoHidesExcludedEntries` |
+| ✅ A3 | 保险箱系列迁移改为「先合并去重、后清本地」 | `web/src/features/vault/VaultView.vue:264`、`lib/vaultSeries.ts` | 已抽纯函数 `planSeriesMigration` + 6 例单测（服务端非空/本地非空/上限/重复）；E2E 场景顺延（mock 缺 series 接口） |
+| A4 | 抽取统一安全校验链（A1/A2 共用的长期形态） | `api.go` / `security.go` 多处重复判断 | 所有写入口（上传、收集箱、解压、移动/复制、分享）共用一条链 |
+
+> A1/A2 已按局部补丁止血完成，A4 作为收敛项并入批次 F。
+
+## 3. 批次 B — 前端请求放大
+
+| ID | 任务 | 代码证据 | 完成标准 |
+|---|---|---|---|
+| ✅ B1 | MediaView watch 连锁塌缩为一次刷新 | `MediaView.vue:206-228` | 用 `resetting` 标志把批量重置的多次 watch 收敛为 1 次 load + 1 次 loadStats |
+| ✅ B2 | 存储页轮询与缓存 TTL 对齐 | `StorageView.vue:168` | 采样间隔 5s → 15s，1 分钟 `/api/overview` 约 12 → 4 次 |
+| ✅ B3 | 缩略图按实际显示尺寸请求 | `FileEntry.vue:42-43` | 列表 160→80、网格 420→320（按 2× DPR 留余量，未用清单原写的 48/240 以免糊） |
+| ✅ B4 | 搜索排序改本地，不重跑整条查询 | `SearchView.vue:71-86,155` | `sortedNameHits` 本地重排；命中满 200 条（可能截断）时回退服务端，保证全局排序正确 |
+| ✅ B5 | 播放进度仅在变化时写 | `audioController.ts:18-21,35-49` | 位置变化 <1s 跳过，暂停/卡顿不再每 10s 重复写 |
+| ✅ B6 | ZIP 预览轮询指数退避 + 在途锁 | `ZipPreviewModal.vue:38-39,242-260` | 600ms ×1.5 退到 5s，1 分钟请求 ~100 → ≤20 |
+| ✅ B7 | `viewEntries` 记忆化 + `idleSummary` 单次遍历 | `stores/browse.ts:16-27,88-113`、`BrowseView.vue:342-380` | WeakMap 按 entries 数组引用隔离 store 实例；新增 `browse.test.ts` 5 例 |
+| ✅ B8 | 弹窗改异步组件 | `BrowseView.vue:33,49-51` | 实测 BrowseView chunk 116.33KB → **102.35KB**（gzip 37.49→33.21KB） |
+| ✅ B9 | 滚动布局读取 rAF 节流、通知面板复用缓存 | `BrowseView.vue:878-890`、`NotificationBell.vue:34` | `getBoundingClientRect` 合并到下一帧；点开面板不再 force 刷新 |
+
+## 4. 批次 C — 吞错上浮与保险箱令牌
+
+| ID | 任务 | 代码证据 | 完成标准 |
+|---|---|---|---|
+| C1 | 5 处静默吞错改为错误上浮 + 结构化日志 | `upload.go:651`、`backup.go:128`、`playback.go:175`、`devices.go:126`、`content.go:350` | 错误注入单测覆盖；接口不再「失败回 ok」 |
+| C2 | 保险箱令牌从 URL 移到 `X-Vault-Token` 头 | `web/src/api/modules/vault.ts:107` | 请求 URL 不含 `vt=`；媒体流用短时签名 |
+| C3 | 保存并校验 `expires`，加载/可见时判失效 | `web/src/stores/vault.ts:27` | 过期后自动锁定，不再凭 `vt` 非空判解锁 |
+| C4 | 删除秒/毫秒启发式，统一按 Unix 秒 | `BrowseView.vue:391` | 与服务端 `expiresAt` 口径一致 |
+| C5 | 音乐收藏/歌单服务端化（可选，依赖服务端接口） | `web/src/stores/music.ts:47` | 换设备不丢；与 `/api/favorites` 统一模型 |
+
+## 5. 批次 D — 服务端同步 IO 热点
+
+| ID | 任务 | 代码证据 | 完成标准 |
+|---|---|---|---|
+| D1 | 审计 + 访问日志改异步批写，消除全局锁串行 | `security.go:810`、`api.go:242`、`logrotate.go:46` | 并发写压测无线性排队；`/api/audit` 仍可读 |
+| D2 | `/api/size`、`/api/info` 改查索引汇总 | `size.go:48`、`info.go:183` | 2 万文件目录不再 2 万次 stat |
+| D3 | `MediaStats` 四次全扫改单趟/表达式索引 | `media_stats.go:73,77,99,128` | 2 万媒体请求不再 8 万行 + 6 万 strftime |
+| D4 | `files_kind` 合并双全扫 + 补 `(kind, mod_time)` 索引 | `files_kind.go:125-133` | 单次扫描完成计数 + 筛选排序 |
+| D5 | 重复文件候选 SQL 下推 LIMIT | `analysis.go:413,544` | 候选读取量有上限，不再最多 240MB |
+| D6 | 回收站列表改单索引，不再逐项读 meta | `trash.go:174` | N 项 N 次 IO 降为 1 次 |
+| D7 | 启动保险箱探测降上限 + 并发 | `vault_discover.go:60,132` | 就绪时间不再随库数 × 2 万 stat 增长 |
+| D8 | 热点状态缓存 | `hotspot.go:118,240` | `/api/hotspot` 不再每次起 PowerShell |
+
+> D 批统一用 `server/api_e2e_bench_test.go` 前后对比；宽查询 `/api/search` 目标 P95 < 25ms（基线 37.1ms）。
+
+## 6. 批次 E — Android 主线程
+
+| ID | 任务 | 代码证据 | 完成标准 |
+|---|---|---|---|
+| E1 | 传输页离线/下载区行复用 + IO 查库 | `TransferTabController.kt:162,232,164,234`、`OfflineStore.kt:119` | 50 任务时 1 分钟内 inflate 归零，主线程 DB 查询从 120 次/分降到按需 |
+| E2 | 1s 角标轮询改 10s 自调度 | `MainActivity.kt:126-130` | 9/10 空转 tick 消除 |
+| E3 | 播放进度 5s 写库切 IO + 节流 | `PlayerController.kt:1962` | 主线程不再每 5s `runBlocking` 写盘 |
+| E4 | GIF 改 Coil 缓存 + holder 绑定校验 | `ImageActivity.kt:648` | 滑 N 页不再 N 线程 + N 份 ByteArray |
+| E5 | 其余主线程查询/全量重建改增量 | `MainActivity.kt:484`、`StorageActivity.kt:236`、`SpaceActivity.kt:463`、`CollectionsActivity.kt:202` | 列表刷新不再全量 `associateBy` + `render` |
+| E6 | 上传限速 `Thread.sleep` → `delay()` | `ClientUpload.kt:117` | 4 路并行不再占 4 线程空等 |
+
+## 7. 批次 F — 服务端 Wave 1 结构底座
+
+| ID | 任务 | 完成标准 |
+|---|---|---|
+| F1 | 统一 JSON 状态持久化层（原子写 + 0600 + schemaVersion + 单一 manifest） | 所有状态文件在备份清单内；断电模拟不产生半 JSON |
+| F2 | 声明式路由/权限表，未知路由默认拒绝 | 新增 `/api/*` 不显式声明角色则 CI 失败 |
+| F3 | 按域拆文件（`auth/`、`share/`、`audit/`、`vault/`、`playback/`） | 每域 `{types,store,service,handlers}.go`，行为 1:1 |
+| F4 | 收敛 A4 的统一安全校验链 | 所有入口调用同一函数，无重复 `inVault/inTrash/excluded` 判断 |
+| F5 | `Config` 运行期加锁 / 不可变快照 | `-race` 无告警 |
+
+> 前置：A–C 清零。详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) S1/S2。
+
+## 8. 批次 G — 工程护栏与功能演进（按需，可与主线路并行）
+
+| ID | 任务 | 规模 | 备注 |
+|---|---|---|---|
+| G1 | `scripts/check-coexistence.ps1` + 防火墙规则名自动化 | S | COEXISTENCE.md §9 待做项 |
+| G2 | CI 质量门：`govulncheck`、`npm audit --omit=dev`、路径 fuzz、版本一致性 | S | T1 |
+| G3 | WebDAV 2 例 Windows 符号链接失败 | M | 环境相关，与 S4 一起处理 |
+| G4 | `pair.go:260,286` 发现协程注入 context | S | 关服泄漏 |
+| G5 | `vault_transfer.go` / `backup_restore.go` 负向测试 | S | 恶意 tar、截断归档、密钥错误、中断续传 |
+| G6 | `/api/overview` 增量聚合计数 + 深翻页游标分页 | M | 彻底摊平 O(n) |
+| G7 | 对话空间 OCR（图片附件正文索引） | M | FEATURE_ROADMAP 功能项 |
+| G8 | Android i18n 收尾（服务类 9 个 + 工具页 4 个）与 Compose UI 测试扩容 | M | 词条 1059 / 硬编码 625 → 收敛 |
+| G9 | 真机 7/14 双版本 + 只读账号场景补测 | S | 发布门槛 |
+
+## 9. 依赖关系与并行机会
+
+```text
+A（正确性）────┬──→ B（前端减负）──→ D（服务端 IO）──→ F（Wave 1）
+               └──→ C（吞错/令牌）──┘
+E（Android） 与 A–D 可并行，只共享契约测试
+G 全程可并行，不阻塞主线
+```
+
+- **A → F**：A4 的统一校验链是 F4 的输入；若 A 阶段只做局部补丁，F4 必须补上。
+- **B → D**：先把前端请求数降下来，D 的基准对比才不会被前端噪声干扰。
+- **C → F**：C1 的错误上浮约定应成为 F1 持久化层的统一错误处理规范。
+- **E 独立**：Android 改动只需三端契约测试同步，不阻塞服务端批次。
+
+## 10. 执行记录（2026-12-04）
+
+第一批 A1/A2/A3 已完成，改动文件：
+
+- `server/upload.go` — 上传初始化补 `excluded` / `inTrash` 校验
+- `server/upload_test.go` — 新增 3 子用例越权测试
+- `server/security.go` — `shareAbs()` 对 `?p=` 子路径补过滤；`handleShareInfo()` 目录列举隐藏被排除项
+- `server/share_enhance_test.go` — 新增 2 例分享越权测试
+- `web/src/lib/vaultSeries.ts` + `.test.ts` — 纯函数 `planSeriesMigration`（按名称合并、只补缺失路径、去重、上限）+ 6 例
+- `web/src/features/vault/VaultView.vue` — 重写迁移：失败保留 localStorage，全部成功才清除
+
+**回归结果**：`go vet ./...`、`go test ./...` 全绿；Web `vue-tsc -b --force` 与 `npm run build` 通过；Vitest 274/275 通过（1 例失败详见下）。
+
+**已知失败（非本批引入）**：`src/lib/css-compat.test.ts` 报 13 处 color-mix 缺静态回退，全部在 `features/overview/OverviewView.vue`——该文件是并行会话的未提交改动，与 A1/A2/A3 无关。归属确认后由该批次自行修复。
+
+### 批次 B 执行记录（2026-12-04）
+
+B1–B9 全部完成，均在 `web/` 下：
+
+- `MediaView.vue` — watch 连锁塌缩；`StorageView.vue` — 采样 5s→15s
+- `FileEntry.vue` — 缩略图 80/320（按 2× DPR，未用原清单 48/240 以免糊）
+- `SearchView.vue` — `sortedNameHits` 本地排序 + 满 200 条截断时回退服务端
+- `audioController.ts` — 位置变化 <1s 跳过写入；`ZipPreviewModal.vue` — 600ms×1.5 退到 5s + 在途锁
+- `stores/browse.ts` — WeakMap 按 entries 引用缓存 `viewEntries`；新增 `browse.test.ts` 5 例
+- `BrowseView.vue` — `idleSummary` 单次遍历、4 弹窗异步组件、滚动 rAF 节流；`NotificationBell.vue` — 点开不再 force 刷新
+
+**回归**：`vue-tsc -b --force` 与 `npm run build` 通过；Vitest **279/280 通过**（唯一失败仍是并行改动的 `OverviewView.vue` CSS 回退，非本批引入）。**构建产物**：BrowseView chunk 116.33KB → 102.35KB（gzip −4.28KB）。
+
+**下一步**：批次 C（吞错上浮与保险箱令牌）。
+
+### 批次 C 执行记录（2026-12-04）
+
+C1–C4 全部完成：
+
+- **C1 静默吞错**：`server/upload.go` 新增 `newUploadID() (string, error)`（3 处调用改判错）；`backup.go` / `playback.go` / `devices.go` / `content.go` 4 处后台落盘失败改为 `log.Printf`。这里选择「保留签名 + 记日志」而非错误上浮——这些是后台持久化，调用点太多且无合理返回通道，上浮会污染整条调用链。
+- **C2 保险箱令牌改走请求头**：`web/src/api/client.ts` 的 `ApiOptions` 增加 `headers`；`api/modules/vault.ts` 用 `vtOpts(vt, opts)` 取代 `withVt(url, vt)`（17 个调用点），令牌不再拼进 URL 查询串（避免落进访问日志 / Referer）。`vaultRawUrl` / `vaultThumbUrl` / `vaultZipUrl` 三个直链构造器**故意保留 `?vt=`**：`<img>` / `<video>` / 下载链接无法设置请求头。
+- **C3 令牌过期校验**：服务端 `vaultSessionExpiry(tok)`（只读、不续期）+ `handleVaultStatus` 返回 `expires`；前端 `stores/vault.ts` 记录 `LS_EXPIRES`，`unlocked` getter 校验过期，新增 `checkExpiry()`，`lock()` / `invalidate()` 清理。
+- **C4 时间单位统一**：根因在服务端——`collections.go` 与 `favorites.go` 曾用 `time.Now().UnixMilli()`，而 `trash` / `shares` / `inbox` / `playback` 都是 Unix 秒，前端只好用 `t > 1e11` 猜单位。
+  - 服务端改为 `Unix()`，并在 `newCollectionStore` / `newFavoriteStore` 载入时把历史毫秒值归一为秒后回写（`msThreshold = 1e11`，幂等）。
+  - 秒级粒度导致同秒内新建项 `UpdatedAt` 并列：`collectionStore.list` 与 `favoriteStore.snapshotLocked` 改为「倒序构建 + 稳定排序」，保证并列时后建的在前，顺序仍可预期。
+  - 前端 `BrowseView.vue` 的 `toSec()` 去掉 `1e11` 猜测，退化为「0/缺省 → undefined」。
+  - 新增 `server/timestamp_unit_test.go`（4 例）：毫秒迁移 + 回写、收藏迁移、新写入必须是秒、同秒排序。
+
+**回归**：`go vet ./...`、`go test ./...` 全绿（15.4s）；`go build` 通过；Web `vue-tsc -b --force` 通过；Vitest **279/280**（唯一失败仍是并行改动的 `OverviewView.vue` CSS 回退）。
+
+**阻塞说明（非本批引入）**：`npm run build` 当前失败于 `src/features/settings/SettingsView.vue(31)` —— 并行会话把 `SettingsNavItem` 的 `tab` / `anchor` 改成了 `key`，但 `SettingsView.vue` 仍在用 `item.tab` / `item.anchor`。该文件不在本批改动范围内，等归属方补齐后再跑整包构建。
+
+**下一步**：批次 D（服务端同步 IO）。
+
+## 11. 每批回归命令
+
+```powershell
+# 服务端
+cd server
+go test ./...
+go vet ./...
+go test -run '^$' -bench 'BenchmarkAPI' -benchtime=50x .
+
+# Web
+cd web
+npm run test
+npm run build
+
+# Android
+cd android
+.\gradlew.bat --no-daemon :app:testDebugUnitTest
+
+# 备份恢复
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\test-backup-restore.ps1
+```
+
+## 12. 相关文档
+
+[PROJECT_REVIEW_2026-12-04.md](PROJECT_REVIEW_2026-12-04.md) · [PROJECT_PERFORMANCE_2026-12-04.md](PROJECT_PERFORMANCE_2026-12-04.md) · [CURRENT_TASK.md](CURRENT_TASK.md) · [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md) · [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) · [第四轮性能与产品体验审查报告](reviews/LinNasPro%20第四轮性能与产品体验审查报告.md)

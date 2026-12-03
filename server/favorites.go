@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -52,9 +53,29 @@ func newFavoriteStore(dataDir string) *favoriteStore {
 		var doc favoriteDoc
 		if json.Unmarshal(raw, &doc) == nil && doc.Users != nil {
 			st.users = doc.Users
+			if st.normalizeTimestampsLocked() {
+				if err := st.saveLocked(); err != nil {
+					log.Printf("收藏时间戳迁移后落盘失败: %v", err)
+				}
+			}
 		}
 	}
 	return st
+}
+
+// normalizeTimestampsLocked 把历史遗留的毫秒时间戳统一为 Unix 秒,返回是否发生改动。
+// 项目内时间字段一律为秒(见 msThreshold),早期收藏版本曾误用 UnixMilli。
+func (fs *favoriteStore) normalizeTimestampsLocked() bool {
+	changed := false
+	for user := range fs.users {
+		items := fs.users[user]
+		for i := range items {
+			if items[i].AddedAt > msThreshold {
+				items[i].AddedAt, changed = items[i].AddedAt/1000, true
+			}
+		}
+	}
+	return changed
 }
 
 // saveLocked 先写临时文件再原子替换(调用方需持有 mu)。
@@ -75,11 +96,7 @@ func (fs *favoriteStore) saveLocked() error {
 func (fs *favoriteStore) list(user string) []favoriteItem {
 	fs.mu.Lock()
 	defer fs.mu.Unlock()
-	src := fs.users[user]
-	out := make([]favoriteItem, len(src))
-	copy(out, src)
-	sort.SliceStable(out, func(i, j int) bool { return out[i].AddedAt > out[j].AddedAt })
-	return out
+	return fs.snapshotLocked(user)
 }
 
 // add 加入一条收藏;同一 vpath 重复加入时视为成功(幂等),不重复记录。
@@ -94,7 +111,7 @@ func (fs *favoriteStore) add(user string, item favoriteItem) ([]favoriteItem, er
 	if len(fs.users[user]) >= favoriteMaxPerUser {
 		return nil, errBadReq("收藏数量已达上限")
 	}
-	item.AddedAt = time.Now().UnixMilli()
+	item.AddedAt = time.Now().Unix()
 	fs.users[user] = append(fs.users[user], item)
 	if err := fs.saveLocked(); err != nil {
 		return nil, err
@@ -128,8 +145,12 @@ func (fs *favoriteStore) remove(user, vpath string) ([]favoriteItem, error) {
 
 func (fs *favoriteStore) snapshotLocked(user string) []favoriteItem {
 	src := fs.users[user]
-	out := make([]favoriteItem, len(src))
-	copy(out, src)
+	out := make([]favoriteItem, 0, len(src))
+	// 倒序构建 + 稳定排序:时间戳为秒级,同一秒内加入的多条 AddedAt 相同时,
+	// 保证「后加入的在前」,顺序可预期。
+	for i := len(src) - 1; i >= 0; i-- {
+		out = append(out, src[i])
+	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].AddedAt > out[j].AddedAt })
 	return out
 }

@@ -38,9 +38,10 @@ const cardKindClass = computed(() => {
   const k = fileKind(props.entry.name)
   return k === 'image' ? 'feg--img' : k === 'video' ? 'feg--vid' : k === 'audio' ? 'feg--aud' : k === 'archive' ? 'feg--zip' : 'feg--doc'
 })
-/** 原版行为:列表模式 160 宽缩略图,网格 420 宽。 */
-const listThumb = computed(() => (props.mode === 'list' && isMedia.value && !listThumbFailed.value ? thumbUrl(props.vpath, 160) : ''))
-const thumb = computed(() => (props.mode === 'grid' && isMedia.value && !gridThumbFailed.value ? thumbUrl(props.vpath, 420) : ''))
+/** 按实际显示尺寸请求缩略图:列表 40px、网格约 160px,均按 2× DPR 留余量。
+ *  原版固定请求 160/420,列表浪费约 4× 带宽、网格约 2×。 */
+const listThumb = computed(() => (props.mode === 'list' && isMedia.value && !listThumbFailed.value ? thumbUrl(props.vpath, 80) : ''))
+const thumb = computed(() => (props.mode === 'grid' && isMedia.value && !gridThumbFailed.value ? thumbUrl(props.vpath, 320) : ''))
 const timeText = computed(() => fmtTime(props.entry.modTime))
 const sizeText = computed(() => (props.entry.isDir ? '文件夹' : fmtSize(props.entry.size)))
 

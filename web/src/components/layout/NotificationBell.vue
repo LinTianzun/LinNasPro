@@ -31,7 +31,9 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOnOutside))
 
 function toggle() {
   open.value = !open.value
-  if (open.value) void app.refreshNotifications(true)
+  // 复用 store 的 in-flight 去重:连续点开不再各打一次请求。
+  // 后台可见性变化时会自行补刷,这里不必 force。
+  if (open.value) void app.refreshNotifications()
 }
 
 function go(it: NotificationItem) {

@@ -18,6 +18,18 @@ export const LS_PAGE = 2000
 /** 同一时刻只保留一个 /api/ls 请求;静默轮询与用户操作共用。 */
 let refreshPromise: Promise<void> | null = null
 
+/** viewEntries 的排序缓存:按 entries 数组引用 + 排序/筛选参数命中。
+ *  getter 会被 dirCount / fileCount / 模板 / selectAll 重复访问,不缓存时
+ *  2000 项目录每次变更都要做 2.2 万次比较。entries 被整体替换时旧缓存自然失效。 */
+type ViewCache = {
+  sortKey: SortKey
+  sortDir: SortDir
+  typeFilter: TypeFilter
+  value: LsEntry[]
+}
+/** 以 entries 数组本身为 key:不同 store 实例的数组不同,天然隔离,无需手动清理。 */
+const viewCache = new WeakMap<LsEntry[], ViewCache>()
+
 interface Prefs {
   mode: ViewMode
   sortKey: SortKey
@@ -75,6 +87,15 @@ export const useBrowseStore = defineStore('browse', {
     isRoot: (s) => !s.path || s.path === `/${s.libId}`,
     /** 排序 + 类型筛选后的条目(目录优先) */
     viewEntries: (s) => {
+      const cachedView = viewCache.get(s.entries)
+      if (
+        cachedView &&
+        cachedView.sortKey === s.sortKey &&
+        cachedView.sortDir === s.sortDir &&
+        cachedView.typeFilter === s.typeFilter
+      ) {
+        return cachedView.value
+      }
       const dir = s.sortDir === 'desc' ? -1 : 1
       const key = s.sortKey
       const filtered =
@@ -83,7 +104,7 @@ export const useBrowseStore = defineStore('browse', {
           : s.typeFilter === 'folder'
             ? s.entries.filter((e) => e.isDir)
             : s.entries.filter((e) => !e.isDir && fileKind(e.name) === s.typeFilter)
-      return [...filtered].sort((a, b) => {
+      const value = [...filtered].sort((a, b) => {
         if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
         let c = 0
         if (key === 'name') c = a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true })
@@ -91,6 +112,8 @@ export const useBrowseStore = defineStore('browse', {
         else c = a.modTime - b.modTime
         return c * dir
       })
+      viewCache.set(s.entries, { sortKey: key, sortDir: s.sortDir, typeFilter: s.typeFilter, value })
+      return value
     },
     selectedVPaths: (s): string[] => Array.from(s.selected),
     hasSelection: (s) => s.selected.size > 0,

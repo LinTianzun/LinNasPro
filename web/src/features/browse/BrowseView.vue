@@ -30,7 +30,8 @@ import { sharesDelete, sharesList, sharesUpdate } from '@/api/modules/shares'
 import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/trash'
 import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
 import SelectionBar from './SelectionBar.vue'
-import FolderPickModal from './FolderPickModal.vue'
+import { defineAsyncComponent } from 'vue'
+const FolderPickModal = defineAsyncComponent(() => import('./FolderPickModal.vue'))
 import { useBrowseStore, type SortKey } from '@/stores/browse'
 import { useUploadStore } from '@/stores/upload'
 import { useTaskStore } from '@/stores/tasks'
@@ -46,9 +47,9 @@ import { shareSpaceFile } from '@/api/modules/space'
 import { newClientId } from '@/lib/space'
 import { askConfirm } from '@/lib/confirm'
 import { vaultImport } from '@/api/modules/vault'
-import CollectionPickModal from '@/features/collection/CollectionPickModal.vue'
-import ShareCreateModal from '@/features/shares/ShareCreateModal.vue'
-import ZipPreviewModal from './ZipPreviewModal.vue'
+const CollectionPickModal = defineAsyncComponent(() => import('@/features/collection/CollectionPickModal.vue'))
+const ShareCreateModal = defineAsyncComponent(() => import('@/features/shares/ShareCreateModal.vue'))
+const ZipPreviewModal = defineAsyncComponent(() => import('./ZipPreviewModal.vue'))
 import type { KindHit, LsEntry } from '@/api/modules/files'
 import { fileIcon, fileKind, fmtDateTime, fmtSize, fmtTime } from '@/lib/format'
 import { compareNatural } from '@/lib/naturalSort'
@@ -339,13 +340,18 @@ const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
 /** 详情面板空态:当前范围/目录的摘要 */
 const idleSummary = computed(() => {
   if (aggScope.value) {
-    return {
-      label: aggInfo.value.title,
-      where: aggInfo.value.sub,
-      dirs: aggRows.value.filter((r) => r.isDir).length,
-      files: aggRows.value.filter((r) => !r.isDir).length,
-      bytes: aggRows.value.reduce((a, r) => a + (r.isDir ? 0 : r.size ?? 0), 0),
+    // 单次遍历取三个数:原来 filter/filter/reduce 各扫一遍,2000 项就是 6000 次迭代。
+    let dirs = 0
+    let files = 0
+    let bytes = 0
+    for (const r of aggRows.value) {
+      if (r.isDir) dirs++
+      else {
+        files++
+        bytes += r.size ?? 0
+      }
     }
+    return { label: aggInfo.value.title, where: aggInfo.value.sub, dirs, files, bytes }
   }
   if (typeKind.value) {
     return {
@@ -359,13 +365,17 @@ const idleSummary = computed(() => {
   if (!store.libId) {
     return { label: '全部文件', where: '全部存储库', dirs: railLibs.value.length, files: 0, bytes: 0 }
   }
-  return {
-    label: store.libName,
-    where: store.path || '/',
-    dirs: store.entries.filter((e) => e.isDir).length,
-    files: store.entries.filter((e) => !e.isDir).length,
-    bytes: store.entries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0),
+  let dirs = 0
+  let files = 0
+  let bytes = 0
+  for (const e of store.entries) {
+    if (e.isDir) dirs++
+    else {
+      files++
+      bytes += e.size
+    }
   }
+  return { label: store.libName, where: store.path || '/', dirs, files, bytes }
 })
 
 /** 当前聚合视图的元信息（模板里避免对可空 scope 做索引收窄） */
@@ -387,10 +397,9 @@ const aggSorted = computed(() => {
   return rows
 })
 
-/** 时间戳归一:毫秒 -> 秒(fmtTime 按秒解释) */
+/** 服务端时间字段统一为 Unix 秒(见 server/collections.go msThreshold),此处仅把 0/缺省归一为 undefined */
 function toSec(t?: number) {
-  if (!t) return undefined
-  return t > 1e11 ? Math.floor(t / 1000) : t
+  return t || undefined
 }
 
 function libNameOf(id?: string) {
@@ -911,10 +920,17 @@ function measureRows() {
   }
 }
 
+let statsRaf = 0
 function onMainScroll() {
-  void nextTick(syncStatsOffset)
   const el = mainRef.value
   if (el) scrollTop.value = el.scrollTop
+  // 滚动事件里读 getBoundingClientRect 会强制同步布局;合并到下一帧。
+  if (!statsRaf) {
+    statsRaf = requestAnimationFrame(() => {
+      statsRaf = 0
+      void nextTick(syncStatsOffset)
+    })
+  }
 }
 
 /** 让第 i 项进入可视区(键盘移动 / 「定位到所在库」使用)。 */
@@ -953,6 +969,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   mainRO?.disconnect()
   mainRO = null
+  if (statsRaf) cancelAnimationFrame(statsRaf)
 })
 
 function moveCursor(delta: number, extend = false) {
@@ -2925,7 +2942,7 @@ const showLoadMore = computed(
   color: var(--l-danger);
   background: var(--l-danger); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-danger) 14%, transparent);
-  border: --l-danger; /* fallback: color-mix 不支持时 */
+  border: 1px solid var(--l-danger); /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 32%, transparent);
 }
 .browse__delhead-title {

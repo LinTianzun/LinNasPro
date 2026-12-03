@@ -24,6 +24,8 @@ export interface ApiOptions {
   rawBody?: BodyInit
   contentType?: string
   signal?: AbortSignal
+  /** 附加请求头(如保险箱解锁令牌 X-Vault-Token);不允许覆盖鉴权头。 */
+  headers?: Record<string, string>
 }
 
 // ---- 鉴权桥:由 auth store 注册,避免 client ↔ store 循环依赖 ----
@@ -94,7 +96,7 @@ export function auditTargetFromBody(body: unknown): string {
 }
 
 export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders() }
+  const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders(), ...(opts.headers ?? {}) }
   let reqBody: BodyInit | undefined
   if (opts.rawBody !== undefined) {
     reqBody = opts.rawBody

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -172,7 +173,9 @@ func (p *playbackStore) set(user, vpath string, position, duration float64) (pla
 		list = list[:playbackMaxPerUser]
 	}
 	p.users[user] = list
-	_ = p.saveLocked(false)
+	if err := p.saveLocked(false); err != nil {
+		log.Printf("播放进度落盘失败: %v", err)
+	}
 	return e, true
 }
 

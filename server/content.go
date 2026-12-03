@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"sort"
@@ -347,7 +348,9 @@ func (s *Server) deleteContentRow(libID, vpath string) {
 	if s.index == nil {
 		return
 	}
-	_ = s.index.execFTSWrite(`DELETE FROM content WHERE lib_id = ? AND path = ?`, libID, vpath)
+	if err := s.index.execFTSWrite(`DELETE FROM content WHERE lib_id = ? AND path = ?`, libID, vpath); err != nil {
+		log.Printf("删除正文索引失败(%s %s): %v", libID, vpath, err)
+	}
 }
 
 // purgeMissingContent 删除索引(files 表)中已不存在的文件对应的 content 行。

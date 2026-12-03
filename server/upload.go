@@ -137,8 +137,12 @@ func (us *uploadSessionStore) reserve(ownerKey, libID, dir, name string, size in
 			return nil, err
 		}
 
+		id, err := newUploadID()
+		if err != nil {
+			return nil, err
+		}
 		sess := &uploadSession{
-			ID:        newUploadID(),
+			ID:        id,
 			LibID:     libID,
 			DestAbs:   dest,
 			Size:      size,
@@ -157,7 +161,10 @@ func (us *uploadSessionStore) reserveSpace(owner, filesDir, name string, size in
 	if err := os.MkdirAll(filesDir, 0o755); err != nil {
 		return nil, err
 	}
-	attID := newUploadID()
+	attID, err := newUploadID()
+	if err != nil {
+		return nil, err
+	}
 	dest := filepath.Join(filesDir, attID+".bin")
 	var received int64
 	if st, err := os.Stat(dest + ".part"); err == nil {
@@ -168,8 +175,12 @@ func (us *uploadSessionStore) reserveSpace(owner, filesDir, name string, size in
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	id, err := newUploadID()
+	if err != nil {
+		return nil, err
+	}
 	sess := &uploadSession{
-		ID:           newUploadID(),
+		ID:           id,
 		DestAbs:      dest,
 		Size:         size,
 		Received:     received,
@@ -294,6 +305,16 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.inVault(dirAbs) {
 		writeErr(w, 403, "请通过「隐私保险箱」上传")
+		return
+	}
+	// 与收集箱 / 解压预览保持一致:被排除和回收站目录不接纳写入,
+	// 否则「完全隐藏」的路径仍可被上传落盘,且不会进索引。
+	if s.excluded(lib, dirAbs) {
+		writeErr(w, 403, "该目录已被排除")
+		return
+	}
+	if s.inTrash(dirAbs) {
+		writeErr(w, 403, "回收站内容无法上传")
 		return
 	}
 	if lib.ReadOnly {
@@ -646,10 +667,14 @@ func (s *Server) uploadTaskAction(t *Task, action string) bool {
 	return true
 }
 
-func newUploadID() string {
+// newUploadID 生成上传会话 ID。它是继续上传的 bearer 凭据,
+// 熵源失败时必须报错,不能返回全零 ID 造成会话互相覆盖。
+func newUploadID() (string, error) {
 	b := make([]byte, 16)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("生成上传 ID 失败: %w", err)
+	}
+	return hex.EncodeToString(b), nil
 }
 
 // uniqueName finds "name (1).ext", "name (2).ext" ... inside dir.

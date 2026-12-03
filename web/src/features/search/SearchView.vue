@@ -68,6 +68,18 @@ const recent = ref<string[]>(parseRecentSearches(localStorage.getItem(RECENT_SEA
 const expanded = ref(new Set<string>())
 
 const filteredNameHits = computed(() => (pdfOnly.value ? nameHits.value.filter((h) => isPdfName(h.name)) : nameHits.value))
+/** 服务端已按 sortBy/order 返回(上限 200 条),切排序时本地重排即可,不必重跑整条搜索。
+ *  但命中满 200 条时结果可能被截断,本地排序只覆盖这 200 条、与服务端全局排序不一致,
+ *  此时由 watch 回退到重跑。 */
+const SEARCH_LIMIT = 200
+const nameHitsComplete = computed(() => nameHits.value.length < SEARCH_LIMIT)
+const sortedNameHits = computed(() => {
+  const list = filteredNameHits.value
+  const dir = order.value === 'asc' ? 1 : -1
+  if (sortBy.value === 'name') return [...list].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true }) * dir)
+  if (sortBy.value === 'size') return [...list].sort((a, b) => (a.size - b.size) * dir)
+  return [...list].sort((a, b) => (a.modTime - b.modTime) * dir)
+})
 const filteredContentHits = computed(() =>
   pdfOnly.value ? contentHits.value.filter((h) => isPdfName(h.name)) : contentHits.value,
 )
@@ -91,7 +103,7 @@ async function run() {
   if (scope.value !== 'content') {
     const type = scope.value === 'dir' ? 'dir' : scope.value === 'all' ? 'all' : 'file'
     tasks.push(
-      search(query, lib.value, type, 200, { sort: sortBy.value, order: order.value }).then((r) => {
+      search(query, lib.value, type, SEARCH_LIMIT, { sort: sortBy.value, order: order.value }).then((r) => {
         nameHits.value = r
         nameTotal.value = r.length
       }),
@@ -113,6 +125,11 @@ async function run() {
   done.value = true
   if (!error.value) rememberSearch(query)
 }
+
+watch([sortBy, order], () => {
+  // 结果未截断时 computed 已本地重排;截断时回退服务端,保证全局排序正确。
+  if (nameHitsComplete.value && done.value && q.value.trim() && scope.value !== 'content' && !busy.value) void run()
+})
 
 function rememberSearch(query: string) {
   recent.value = pushRecentSearch(recent.value, query)
@@ -140,10 +157,6 @@ function runRecent(query: string) {
 function flipOrder() {
   order.value = order.value === 'asc' ? 'desc' : 'asc'
 }
-
-watch([sortBy, order], () => {
-  if (done.value && q.value.trim() && scope.value !== 'content' && !busy.value) void run()
-})
 
 /** 文件命中点开:目录跳转文件浏览,媒体直接播放/看图,其他类型提示下载。 */
 function openHit(h: { path: string; name: string; kind?: string; libId?: string }) {
@@ -308,13 +321,13 @@ onMounted(() => {
       hint="文件名走索引即时返回;正文内容支持 txt/md/docx/xlsx/pptx 等格式"
     />
 
-    <div v-else class="src-cols" :class="{ 'src-cols--single': !(filteredNameHits.length && filteredContentHits.length) }">
+    <div v-else class="src-cols" :class="{ 'src-cols--single': !(sortedNameHits.length && filteredContentHits.length) }">
       <!-- 文件名 / 文件夹命中 -->
-      <section v-if="filteredNameHits.length > 0" class="search__sec" data-testid="search-section-files">
+      <section v-if="sortedNameHits.length > 0" class="search__sec" data-testid="search-section-files">
         <h2 class="search__sec-title">文件 <span class="search__sec-count">（{{ shownNameTotal }}）</span></h2>
         <!-- 列表 -->
         <div v-if="viewMode === 'list'" class="search__rows">
-          <div v-for="h in filteredNameHits" :key="h.path" class="srow" data-testid="search-row" @click="openHit(h)">
+          <div v-for="h in sortedNameHits" :key="h.path" class="srow" data-testid="search-row" @click="openHit(h)">
             <span v-if="listThumb(h)" class="srow__thumb"><img decoding="async" :src="listThumb(h)" loading="lazy" alt="" @error="failThumb('l:' + h.path)"></span>
             <span v-else class="srow__ic" :data-kind="isDirHit(h) ? 'dir' : fileKind(h.name)"><LnIcon :name="fileIcon(h.name, isDirHit(h))" :size="18" /></span>
             <span class="srow__txt">
@@ -333,7 +346,7 @@ onMounted(() => {
         </div>
         <!-- 网格 -->
         <div v-else class="search__grid">
-          <div v-for="h in filteredNameHits" :key="h.path" class="mcard" @click="openHit(h)">
+          <div v-for="h in sortedNameHits" :key="h.path" class="mcard" @click="openHit(h)">
             <div class="mcard__thumb">
               <img decoding="async" v-if="gridThumb(h)" :src="gridThumb(h)" loading="lazy" alt="" @error="failThumb('g:' + h.path)">
               <LnIcon v-else :name="gridIcon(h)" :size="28" />
@@ -401,7 +414,7 @@ onMounted(() => {
 }
 .src-scope:hover {
   color: var(--l-primary);
-  border-color: --l-outline; /* fallback: color-mix 不支持时 */
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
 }
 .src-scope--on {

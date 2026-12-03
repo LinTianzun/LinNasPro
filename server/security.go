@@ -1552,17 +1552,26 @@ func splitIDs(s string) []string {
 // ---------------- 分享的公开访问(免登录) ----------------
 
 func (s *Server) shareAbs(sh *Share, rel string) (string, error) {
-	_, abs, err := s.cfg.Resolve(sh.VPath)
+	lib, abs, err := s.cfg.Resolve(sh.VPath)
 	if err != nil {
 		return "", err
 	}
+	// 分享根目录本身在创建时已校验,但 ?p= 可指向库内任意子路径。
+	// 必须按同一套语义过滤 Exclude / 回收站,否则「完全隐藏」的目录
+	// 可以靠一个合法目录分享被读出来。
 	if !sh.IsDir {
+		if s.excluded(lib, abs) || s.inTrash(abs) {
+			return "", fmt.Errorf("越权路径")
+		}
 		return abs, nil
 	}
 	rel = strings.ReplaceAll(rel, "\\", "/")
 	clean := path.Clean("/" + rel)
 	full := filepath.Join(abs, filepath.FromSlash(clean))
 	if !withinRoot(abs, full) {
+		return "", fmt.Errorf("越权路径")
+	}
+	if s.excluded(lib, full) || s.inTrash(full) {
 		return "", fmt.Errorf("越权路径")
 	}
 	return full, nil
@@ -1667,6 +1676,11 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 500, err.Error())
 			return
 		}
+		lib, _, err := s.cfg.Resolve(sh.VPath)
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
 		des, err := os.ReadDir(full)
 		if err != nil {
 			writeErr(w, 500, "读取目录失败")
@@ -1682,6 +1696,11 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 		ents := make([]ent, 0, len(des))
 		for _, de := range des {
 			if strings.HasPrefix(de.Name(), ".") {
+				continue
+			}
+			// 隐藏项不能只挡读取,连名字也不出现在分享列表里。
+			child := filepath.Join(full, de.Name())
+			if s.excluded(lib, child) || s.inTrash(child) {
 				continue
 			}
 			fi, err := de.Info()

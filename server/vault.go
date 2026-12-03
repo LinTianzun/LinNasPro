@@ -220,10 +220,18 @@ func (s *Server) handleVaultStatus(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "读取保险箱配置失败")
 		return
 	}
-	writeJSON(w, 200, map[string]any{
+	resp := map[string]any{
 		"exists":   vc != nil,
 		"unlocked": vaultAuthed(r),
-	})
+	}
+	// 把当前令牌的剩余有效期告诉前端,让它能在本地判断过期,
+	// 不必等下一次 401 才发现会话已失效。
+	if tok := vaultToken(r); tok != "" {
+		if exp, ok := vaultSessionExpiry(tok); ok {
+			resp["expires"] = exp
+		}
+	}
+	writeJSON(w, 200, resp)
 }
 
 // handleVaultSetup POST /api/vault/setup {password}

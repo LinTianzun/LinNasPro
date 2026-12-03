@@ -201,17 +201,28 @@ async function loadStats() {
   }
 }
 
+// 切 type/lib 会同时重置 albumPrefix / year / month。若这些依赖各自挂 watch,
+// 一次切换会连发多次 load + 多次 loadStats。用一个标志把「批量重置」塌缩成一次刷新。
+let resetting = false
 watch([type, lib], () => {
   if (type.value !== 'image' && (view.value === 'timeline' || view.value === 'albums')) view.value = 'grid'
+  resetting = true
   albumPrefix.value = ''
   albumName.value = ''
   year.value = ''
   month.value = ''
-  void loadStats()
-  void load(true)
+  nextTick(() => {
+    resetting = false
+    void load(true)
+    void loadStats()
+  })
 })
-watch(albumPrefix, () => void loadStats())
-watch([sort, year, month, minSizeMB, albumPrefix], () => void load(true))
+watch(albumPrefix, () => {
+  if (!resetting) void loadStats()
+})
+watch([sort, year, month, minSizeMB, albumPrefix], () => {
+  if (!resetting) void load(true)
+})
 watch(year, () => {
   if (month.value && !monthOptions.value.some((o) => o.value === month.value)) month.value = ''
 })
