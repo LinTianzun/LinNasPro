@@ -157,25 +157,35 @@ function progressText(t: Task): string {
   return t.totalBytes > 0 ? `${fmtSize(t.doneBytes)}/${fmtSize(t.totalBytes)}` : ''
 }
 
-function statusText(t: Task): string {
-  switch (t.state) {
-    case 'pending':
-      return '等待中'
-    case 'running': {
-      const p = progressText(t)
-      return p ? `${p} · ${fmtSpeed(t.speedBps || 0)}` : '进行中'
-    }
-    case 'paused': {
-      const p = progressText(t)
-      return p ? `已暂停 · ${p}` : '已暂停'
-    }
-    case 'done':
-      return '已完成'
-    case 'failed':
-      return '失败'
-    case 'canceled':
-      return '已取消'
-  }
+/** 状态徽标文案(列表右侧,与进度文字分开显示)。 */
+const STATE_LABEL: Record<string, string> = {
+  pending: '等待中',
+  running: '进行中',
+  paused: '已暂停',
+  done: '已完成',
+  failed: '失败',
+  canceled: '已取消',
+}
+function stateLabel(state: string): string {
+  return STATE_LABEL[state] ?? state
+}
+
+/** 剩余时间:剩余字节 ÷ 平滑速度。速度为 0 或非 running 时不显示。 */
+function etaText(t: Task): string {
+  if (t.state !== 'running') return ''
+  const speed = t.speedBps || 0
+  const left = t.totalBytes - t.doneBytes
+  if (speed <= 0 || left <= 0) return ''
+  const sec = Math.round(left / speed)
+  if (sec < 60) return `剩余 ${sec} 秒`
+  const m = Math.round(sec / 60)
+  if (m < 60) return `剩余 ${m} 分 ${sec % 60} 秒`
+  return `剩余 ${Math.floor(m / 60)} 小时 ${m % 60} 分`
+}
+
+/** 总量未知(0)时只显示已传大小,不显示百分比。 */
+function hasPct(t: Task): boolean {
+  return t.totalBytes > 0
 }
 
 function canPause(t: Task): boolean {
@@ -284,37 +294,70 @@ function clearAllFinished(): void {
 
         <div class="tcpanel__list">
           <p v-if="visibleCount === 0" class="tcpanel__empty">暂无任务,把文件拖到页面里即可上传</p>
-          <div v-for="t in serverRows" :key="t.id" class="tctask">
-            <div class="tctask__row">
-              <LnIcon :name="KIND_ICON[t.kind] || 'list'" :size="14" class="tctask__kind" />
-              <span class="tctask__name" :title="t.title">{{ t.title }}</span>
-              <span class="tctask__stat" :class="`tctask__stat--${t.state}`" :title="t.error">
-                {{ statusText(t) }}
+          <div v-for="t in serverRows" :key="t.id" class="tctask" :class="`tctask--${t.state}`" :data-testid="`task-${t.id}`">
+            <div class="tctask__top">
+              <span class="tctask__ic" :data-kind="t.kind">
+                <LnIcon :name="KIND_ICON[t.kind] || 'list'" :size="17" />
+              </span>
+              <span class="tctask__txt">
+                <span class="tctask__name" :title="t.title">{{ t.title }}</span>
+                <span class="tctask__meta" :data-state="t.state" :title="t.error">
+                  <!-- 进行中 / 已暂停:进度 · 大小 · 速度 · 剩余时间 -->
+                  <template v-if="t.state === 'running' || t.state === 'paused'">
+                    <span v-if="hasPct(t)" class="tctask__pct">{{ pct(t) }}%</span>
+                    <span class="tctask__dot">·</span>
+                    <span>{{ progressText(t) || fmtSize(t.doneBytes) }}</span>
+                    <template v-if="t.state === 'running'">
+                      <span class="tctask__dot">·</span>
+                      <span v-if="t.speedBps" class="tctask__speed">{{ fmtSpeed(t.speedBps) }}</span>
+                      <span v-else>速度统计中</span>
+                      <template v-if="etaText(t)">
+                        <span class="tctask__dot">·</span>
+                        <span>{{ etaText(t) }}</span>
+                      </template>
+                    </template>
+                  </template>
+                  <!-- 失败:优先显示原因 -->
+                  <span v-else-if="t.state === 'failed'" class="tctask__meta--failed">
+                    {{ t.error || '任务失败' }}
+                  </span>
+                  <!-- 等待 / 完成 / 取消:显示大小 -->
+                  <span v-else :class="`tctask__meta--${t.state}`">
+                    {{ progressText(t) || fmtSize(t.doneBytes) }}
+                  </span>
+                </span>
+              </span>
+              <span class="tctask__badge" :data-state="t.state">{{ stateLabel(t.state) }}</span>
+              <span class="tctask__ops">
+                <button v-if="canPause(t)" class="tctask__op" type="button" title="暂停" @click="store.pause(t.id)"><LnIcon name="pause" :size="14" /></button>
+                <button v-if="canResume(t)" class="tctask__op" type="button" :title="t.state === 'failed' ? '重试' : '继续'" @click="store.resume(t.id)"><LnIcon name="refresh" :size="14" /></button>
+                <button v-if="canCancel(t)" class="tctask__op" type="button" title="取消" @click="store.cancel(t.id)"><LnIcon name="x" :size="14" /></button>
+                <button v-if="canRemove(t)" class="tctask__op" type="button" title="移除" @click="store.remove(t.id)"><LnIcon name="trash" :size="14" /></button>
               </span>
             </div>
             <div class="tctask__bar">
               <div
                 class="tctask__fill"
-                :class="{ 'tctask__fill--err': t.state === 'failed' }"
+                :class="{
+                  'tctask__fill--err': t.state === 'failed',
+                  'tctask__fill--done': t.state === 'done',
+                }"
                 :style="{ width: `${pct(t)}%` }"
               />
-            </div>
-            <div class="tctask__ops">
-              <button v-if="canPause(t)" class="tctask__op" type="button" title="暂停" @click="store.pause(t.id)"><LnIcon name="pause" :size="14" /></button>
-              <button v-if="canResume(t)" class="tctask__op" type="button" :title="t.state === 'failed' ? '重试' : '继续'" @click="store.resume(t.id)"><LnIcon name="refresh" :size="14" /></button>
-              <button v-if="canCancel(t)" class="tctask__op" type="button" title="取消" @click="store.cancel(t.id)"><LnIcon name="x" :size="14" /></button>
-              <button v-if="canRemove(t)" class="tctask__op" type="button" title="移除" @click="store.remove(t.id)"><LnIcon name="trash" :size="14" /></button>
             </div>
           </div>
 
           <!-- 本地长任务:由各页面登记(ZIP 打包 / 自动整理 / 存储备份 / 保险箱),
                这里只汇总展示,不提供启停——控制仍在原页面,避免两处都能操作导致状态打架。 -->
-          <div v-for="t in localRows" :key="`local:${t.id}`" class="tctask tctask--local">
-            <div class="tctask__row">
-              <LnIcon name="archive" :size="14" class="tctask__kind" />
-              <span class="tctask__name" :title="localTitle(t)">{{ t.title }}</span>
-              <span class="tctask__stat" :class="`tctask__stat--${t.state === 'running' ? 'running' : t.state}`">
-                {{ localStatus(t) }}
+          <div v-for="t in localRows" :key="`local:${t.id}`" class="tctask tctask--local" :data-testid="`local-task-${t.id}`">
+            <div class="tctask__top">
+              <span class="tctask__ic" data-kind="local"><LnIcon name="archive" :size="17" /></span>
+              <span class="tctask__txt">
+                <span class="tctask__name" :title="localTitle(t)">{{ t.title }}</span>
+                <span class="tctask__meta"><span>{{ localStatus(t) }}</span></span>
+              </span>
+              <span class="tctask__badge" :data-state="t.state === 'running' ? 'running' : t.state">
+                {{ t.state === 'running' ? '进行中' : stateLabel(t.state) }}
               </span>
             </div>
             <div class="tctask__bar">
@@ -387,8 +430,8 @@ function clearAllFinished(): void {
   right: var(--sp-4);
   bottom: var(--sp-4);
   z-index: 610;
-  width: min(380px, 94vw);
-  max-height: min(460px, 64vh);
+  width: min(408px, 96vw);
+  max-height: min(500px, 66vh);
   display: flex;
   flex-direction: column;
   background: var(--l-surface);
@@ -464,36 +507,79 @@ function clearAllFinished(): void {
 .tctask {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  position: relative;
+  gap: 8px;
+  padding: var(--sp-3) 2px;
+  border-top: var(--stroke) solid var(--l-outline);
 }
-.tctask__row {
+.tcpanel__list > .tctask:first-child {
+  border-top: 0;
+  padding-top: var(--sp-1);
+}
+.tctask__top {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+  min-width: 0;
 }
-.tctask__kind { color: var(--l-text-dim); flex: none; }
+/* 类型图标底板:按任务类型淡色区分,替代原来裸图标 */
+.tctask__ic {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+}
+.tctask__ic[data-kind='upload'] { color: var(--l-primary); }
+.tctask__ic[data-kind='download'] { color: var(--l-success); }
+.tctask__ic[data-kind='photo_backup'] { color: var(--l-amber); }
+.tctask__txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .tctask__name {
   font-size: var(--fs-sm);
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
-  flex: 1;
 }
-.tctask__stat {
+.tctask__meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font-size: var(--fs-xs);
   color: var(--l-text-dim);
-  flex: none;
-  max-width: 55%;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.tctask__stat--failed { color: var(--l-danger); }
-.tctask__stat--done { color: var(--l-success); }
+.tctask__pct { color: var(--l-primary); }
+.tctask__speed { color: var(--l-text); }
+.tctask__dot { opacity: 0.5; }
+.tctask__meta--failed { color: var(--l-danger); }
+.tctask__meta--done { color: var(--l-success); }
+.tctask__badge {
+  flex: none;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+}
+.tctask__badge[data-state='running'] { color: var(--l-primary); }
+.tctask__badge[data-state='done'] { color: var(--l-success); }
+.tctask__badge[data-state='failed'] { color: var(--l-danger); }
 .tctask__bar {
-  height: 4px;
+  height: 6px;
   border-radius: var(--radius-pill);
   background: var(--l-surface-high);
   overflow: hidden;
@@ -505,29 +591,32 @@ function clearAllFinished(): void {
   transition: width var(--dur) var(--ease);
 }
 .tctask__fill--err { background: var(--l-danger); }
+.tctask__fill--done { background: var(--l-success); }
 /* 没有确定进度的本地任务(如「正在扫描」):细条低透明度,避免看起来卡在 0%。 */
 .tctask__fill--indet { width: 35%; opacity: 0.55; }
+/* 操作常显(手机上无法 hover);默认低对比,悬浮变实底 */
 .tctask__ops {
-  position: absolute;
-  right: 0;
-  bottom: 6px;
+  flex: none;
   display: flex;
-  gap: var(--sp-1);
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
+  gap: 2px;
 }
-.tctask:hover .tctask__ops { opacity: 1; }
 .tctask__op {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sm);
-  background: var(--l-surface-high);
+  border-radius: 8px;
+  background: transparent;
   color: var(--l-text-dim);
 }
-.tctask__op:hover { color: var(--l-text); }
+.tctask__op:hover {
+  background: var(--l-surface-high);
+  color: var(--l-text);
+}
+@media (max-width: 520px) {
+  .tctask__badge { display: none; }
+}
 
 .tc-enter-active, .tc-leave-active { transition: all var(--dur) var(--ease); }
 .tc-enter-from, .tc-leave-to { opacity: 0; transform: translateY(12px); }

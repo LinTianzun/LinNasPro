@@ -50,7 +50,42 @@ test.describe('统一任务中心', () => {
     // 过滤到「备份」:按张数展示
     await page.locator('.tcpanel__tab', { hasText: '备份' }).click()
     await expect(page.locator('.tctask')).toHaveCount(1)
-    await expect(page.locator('.tctask__stat')).toContainText('5/20 张')
+    await expect(page.locator('.tctask__meta')).toContainText('5/20 张')
+  })
+
+  test('任务行信息完整:类型图标 / 进度 / 速度 / 剩余时间 / 常显操作', async ({ page }) => {
+    // 2.5 MB/s、总量 10 MB、已传 2.5 MB → 剩 7.5 MB ≈ 3 秒
+    taskRegistry?.add({
+      id: 'tk-meta',
+      kind: 'upload',
+      state: 'running',
+      title: '旅行照片_2024.zip',
+      totalBytes: 10 * 1024 * 1024,
+      doneBytes: 2.5 * 1024 * 1024,
+      speedBps: 2.5 * 1024 * 1024,
+    })
+    taskRegistry?.add({ id: 'tk-done', kind: 'download', state: 'done', title: '打包.zip', totalBytes: 1024, doneBytes: 1024 })
+
+    await login(page)
+    await page.locator('.tcfab').click()
+    await expect(page.locator('.tctask')).toHaveCount(2, { timeout: 10_000 })
+
+    const row = page.getByTestId('task-tk-meta')
+    // 类型图标底板 + 名称
+    await expect(row.locator('.tctask__ic')).toHaveAttribute('data-kind', 'upload')
+    await expect(row.locator('.tctask__name')).toHaveText('旅行照片_2024.zip')
+    // 进度 / 速度 / 剩余时间同一行
+    await expect(row.locator('.tctask__pct')).toHaveText('25%')
+    await expect(row.locator('.tctask__speed')).toContainText('MB/s')
+    await expect(row.locator('.tctask__meta')).toContainText('剩余 3 秒')
+    // 状态徽标
+    await expect(row.locator('.tctask__badge')).toHaveText('进行中')
+    // 操作按钮不需要 hover 就可见(手机上没有 hover)
+    await expect(row.locator('.tctask__op').first()).toBeVisible()
+    // 已完成行:绿色进度 + 大小文案
+    const doneRow = page.getByTestId('task-tk-done')
+    await expect(doneRow.locator('.tctask__badge')).toHaveText('已完成')
+    await expect(doneRow.locator('.tctask__fill')).toHaveClass(/tctask__fill--done/)
   })
 
   test('暂停运行中任务 → 行状态变已暂停;恢复 → 回到等待/进行中', async ({ page }) => {
@@ -60,11 +95,11 @@ test.describe('统一任务中心', () => {
     await expect(page.locator('.tctask')).toHaveCount(1, { timeout: 10_000 })
 
     await page.locator('.tctask__op[title="暂停"]').click()
-    await expect(page.locator('.tctask__stat--paused')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.tctask--paused')).toBeVisible({ timeout: 10_000 })
 
     await page.locator('.tctask__op[title="继续"]').click()
     // resume 后服务端置 pending,前端重新拉列表
-    await expect(page.locator('.tctask__stat--pending')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.tctask--pending')).toBeVisible({ timeout: 10_000 })
   })
 
   test('移除已结束任务 → 列表清空', async ({ page }) => {
@@ -95,7 +130,7 @@ test.describe('统一任务中心', () => {
     expect(d.suggestedFilename()).toBeTruthy()
     // 任务中心应登记一条 download 任务(已完成)
     await page.locator('.tcfab').click()
-    await expect(page.locator('.tctask__stat--done').first()).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.tctask--done').first()).toBeVisible({ timeout: 10_000 })
   })
 })
 
