@@ -1292,6 +1292,7 @@
     <string name="me_group_system_admin">仅管理员可见</string>
     <string name="me_connected">已连接</string>
     <string name="me_offline">未连接</string>
+    <string name="me_free_pill">可用 %1$s</string>
     <string name="me_storage_used">已用</string>
     <string name="me_storage_free">可用</string>
     <string name="me_storage_total">总量</string>

@@ -1292,6 +1292,7 @@
     <string name="me_group_system_admin">Admin only</string>
     <string name="me_connected">Connected</string>
     <string name="me_offline">Offline</string>
+    <string name="me_free_pill">%1$s free</string>
     <string name="me_storage_used">Used</string>
     <string name="me_storage_free">Free</string>
     <string name="me_storage_total">Total</string>

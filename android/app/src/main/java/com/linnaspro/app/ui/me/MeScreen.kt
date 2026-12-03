@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -214,16 +215,33 @@ fun MeScreen(
             } else {
                 profile.serverName
             }
-            Text(
-                serverLabel, color = lin.textDim, fontSize = 11.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    serverLabel, color = lin.textDim, fontSize = 11.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                // 与首页 hero 一致:右侧「可用 X」胶囊
+                Text(
+                    stringResource(R.string.me_free_pill, profile.freeText),
+                    color = lin.textDim, fontSize = 10.sp, maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(lin.surfaceHigh)
+                        .border(1.dp, lin.outline.copy(alpha = .5f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
             Box(
                 Modifier.fillMaxWidth().padding(top = 7.dp).height(5.dp)
-                    .clip(RoundedCornerShape(3.dp)).background(lin.surfaceHigh),
+                    .clip(RoundedCornerShape(3.dp)).background(lin.text.copy(alpha = .09f)),
             ) {
                 Box(
                     Modifier.fillMaxWidth(profile.usedPercent / 100f).height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
                         .background(if (profile.usedPercent >= 90) lin.danger else lin.primary),
                 )
             }
