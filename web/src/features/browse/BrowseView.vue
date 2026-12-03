@@ -2121,7 +2121,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
       <div v-if="aggScope" class="agg">
-        <div v-if="aggSorted.length" class="agg__grid">
+        <div v-if="aggSorted.length" class="agg__grid" :class="{ 'agg__grid--list': store.mode === 'list' }">
           <div
             v-for="r in aggSorted"
             :key="r.key"
@@ -2160,7 +2160,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
           <span class="tv__title">{{ typeLabel(typeKind) }} · 全部存储库</span>
           <span class="tv__sub">共 {{ typeTotal }} 项 · 已隐藏「媒体库不可见」的内容</span>
         </div>
-        <div class="tv__list">
+        <div class="tv__list" :class="{ 'tv__list--grid': store.mode === 'grid' }">
           <button
             v-for="h in typeItems"
             :key="h.vpath"
@@ -2999,6 +2999,19 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .tvrow__dir, .tvrow__time { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tvrow__size { font-size: var(--fs-caption); color: var(--l-text-dim); text-align: right; font-variant-numeric: tabular-nums; }
 .tv__more { display: flex; justify-content: center; padding: var(--sp-2) 0; }
+/* 网格模式:按类型聚合也支持卡片(与我的文件网格视觉一致) */
+.tv__list--grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-3);
+  background: transparent; border: 0; border-radius: 0; overflow: visible; }
+.tv__list--grid .tvrow { display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  padding: var(--sp-3); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
+  background: var(--l-surface); min-height: 0; }
+.tv__list--grid .tvrow:last-child { border-bottom: var(--stroke) solid var(--l-outline); }
+.tv__list--grid .tvrow:hover { border-color: var(--l-primary); }
+.tv__list--grid .tvrow__ic { flex: none; }
+.tv__list--grid .tvrow__main { width: 100%; }
+.tv__list--grid .tvrow__size,
+.tv__list--grid .tvrow__time { display: none; }
+
 @media (max-width: 980px) {
   .tvrow { grid-template-columns: 18px minmax(0, 1fr) 84px; }
   .tvrow__time { display: none; }
@@ -3210,6 +3223,20 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .aggcard__name { margin: 9px 11px 0; font-size: var(--fs-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aggcard__meta { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agg__empty { padding: 40px 8px; text-align: center; color: var(--l-text-dim); font-size: var(--fs-sm); }
+/* 列表模式:聚合卡片变成行(收藏/合集/分享/回收站/按类型都能切列表) */
+.agg__grid--list { display: flex; flex-direction: column; gap: 0; padding: 0 var(--sp-3); background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); overflow: hidden; }
+.agg__grid--list .aggcard { flex-direction: row; align-items: center; padding: 0; border: 0;
+  border-bottom: var(--stroke) solid var(--l-outline); border-radius: 0; background: transparent; min-height: 52px; }
+.agg__grid--list .aggcard:last-child { border-bottom: 0; }
+.agg__grid--list .aggcard:hover { background: var(--l-surface-high); }
+.agg__grid--list .aggcard.is-cur { box-shadow: inset 0 0 0 2px var(--l-primary); }
+.agg__grid--list .aggcard__main { flex: 1 1 auto; flex-direction: row; align-items: center; gap: var(--sp-3); padding: 8px 0; }
+.agg__grid--list .aggcard__thumb { aspect-ratio: auto; width: 34px; height: 34px; flex: none; border-radius: var(--radius-sm); }
+.agg__grid--list .aggcard__name { margin: 0; flex: 0 1 auto; }
+.agg__grid--list .aggcard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
+.agg__grid--list .aggcard__more { position: static; margin-left: var(--sp-2); flex: none; opacity: 1; }
+
 /* 合集内容弹窗 */
 .collview {
   display: flex;

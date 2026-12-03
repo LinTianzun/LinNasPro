@@ -143,3 +143,67 @@ test.describe('聚合范围', () => {
     await expect(page.getByTestId('breadcrumb')).toContainText('家庭影音')
   })
 })
+
+// 用户反馈:按类型 / 收藏 / 合集 / 分享 / 回收站 里切列表/网格没反应
+test.describe('聚合范围的列表与网格切换', () => {
+  test.beforeEach(async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await setupDataMock(page)
+    // 按类型范围的数据源
+    await page.route('**/api/files/by-kind**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            { vpath: '/lib1/2024年春节.mp4', name: '2024年春节.mp4', size: 1_258_291_200, modTime: 1_760_000_000, libId: 'lib1', libName: '家庭影音', dir: '/lib1' },
+            { vpath: '/lib1/家庭照片/拜年.mp4', name: '拜年.mp4', size: 2_000_000, modTime: 1_760_000_000, libId: 'lib1', libName: '家庭影音', dir: '/lib1/家庭照片' },
+          ],
+          total: 2,
+        }),
+      }),
+    )
+    await login(page)
+  })
+
+  test('收藏范围:切换按钮改变聚合列表的布局', async ({ page }) => {
+    await page.goto('/#/browse?scope=favorites')
+    const grid = page.locator('.agg__grid')
+    await expect(grid).toBeVisible()
+    // 默认列表模式:卡片按行排列
+    await expect(grid).toHaveClass(/agg__grid--list/)
+    await expect(page.locator('.aggcard').first()).toBeVisible()
+
+    await page.getByTestId('view-grid').click()
+    await expect(grid).not.toHaveClass(/agg__grid--list/)
+    expect(await grid.evaluate((el) => getComputedStyle(el).display)).toBe('grid')
+
+    await page.getByTestId('view-list').click()
+    await expect(grid).toHaveClass(/agg__grid--list/)
+    expect(await grid.evaluate((el) => getComputedStyle(el).display)).toBe('flex')
+  })
+
+  test('回收站范围:列表与网格切换同样生效', async ({ page }) => {
+    await page.goto('/#/browse?scope=trash')
+    const grid = page.locator('.agg__grid')
+    await expect(grid).toHaveClass(/agg__grid--list/)
+    await page.getByTestId('view-grid').click()
+    await expect(grid).not.toHaveClass(/agg__grid--list/)
+    expect(await page.locator('.aggcard').first().evaluate((el) => getComputedStyle(el).flexDirection)).toBe('column')
+  })
+
+  test('按类型范围:网格模式渲染成卡片', async ({ page }) => {
+    await page.goto('/#/browse?scope=type:video')
+    const list = page.locator('.tv__list')
+    await expect(list).toBeVisible()
+    await expect(list).not.toHaveClass(/tv__list--grid/)
+
+    await page.getByTestId('view-grid').click()
+    await expect(list).toHaveClass(/tv__list--grid/)
+    expect(await list.evaluate((el) => getComputedStyle(el).display)).toBe('grid')
+
+    await page.getByTestId('view-list').click()
+    await expect(list).not.toHaveClass(/tv__list--grid/)
+    expect(await list.evaluate((el) => getComputedStyle(el).display)).toBe('flex')
+  })
+})
