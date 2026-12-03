@@ -2,6 +2,7 @@ package com.linnaspro.app.ui.home
 
 import android.text.format.Formatter
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -191,16 +192,33 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit) {
                 color = lin.onPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 11.dp),
             )
-            Text(
-                stringResource(
-                    R.string.home_storage_line,
-                    Formatter.formatShortFileSize(ctx, mbToBytes(state.totalMB - state.freeMB)),
-                    Formatter.formatShortFileSize(ctx, mbToBytes(state.totalMB)),
-                    Formatter.formatShortFileSize(ctx, mbToBytes(state.freeMB)),
-                ),
-                color = lin.onPrimary.copy(alpha = .84f), fontSize = 11.5.sp,
-                modifier = Modifier.padding(top = 3.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(
+                        R.string.home_storage_line,
+                        Formatter.formatShortFileSize(ctx, mbToBytes(state.totalMB - state.freeMB)),
+                        Formatter.formatShortFileSize(ctx, mbToBytes(state.totalMB)),
+                    ),
+                    color = lin.onPrimary.copy(alpha = .84f), fontSize = 11.5.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                // 设计稿 v6:右侧「可用 X」胶囊(16% 底 + 内描边)
+                Text(
+                    stringResource(
+                        R.string.home_free_pill,
+                        Formatter.formatShortFileSize(ctx, mbToBytes(state.freeMB)),
+                    ),
+                    color = lin.onPrimary, fontSize = 10.sp, maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(lin.onPrimary.copy(alpha = .16f))
+                        .border(1.dp, lin.onPrimary.copy(alpha = .14f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
             Box(Modifier.padding(top = 10.dp)) {
                 Box(
                     Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))

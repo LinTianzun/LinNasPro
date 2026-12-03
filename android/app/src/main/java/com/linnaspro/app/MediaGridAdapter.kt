@@ -58,6 +58,16 @@ class MediaGridAdapter(
     class VH(root: View) : RecyclerView.ViewHolder(root) {
         val thumb: ImageView = root.findViewById(R.id.mthumb)
         val name: TextView = root.findViewById(R.id.mname)
+
+        init {
+            // 方形缩略区:卡片宽度固定后把封面高度设为同宽(设计稿 1:1),避免长图/视频封面留白。
+            root.addOnLayoutChangeListener { v, _, _, right, _, _, _, _, _ ->
+                val w = right - v.paddingLeft - v.paddingRight
+                if (w > 0 && thumb.layoutParams.height != w) {
+                    thumb.layoutParams = thumb.layoutParams.apply { height = w }
+                }
+            }
+        }
     }
 
     override fun getItemViewType(position: Int): Int = if (isHeader(position)) 0 else 1

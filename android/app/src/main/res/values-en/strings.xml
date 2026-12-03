@@ -1236,7 +1236,8 @@
     <string name="home_view_all">All</string>
     <string name="home_server_fallback">LinNasPro server</string>
     <string name="home_greeting_sep">, %1$s</string>
-    <string name="home_storage_line">%1$s / %2$s · %3$s free</string>
+    <string name="home_storage_line">%1$s / %2$s</string>
+    <string name="home_free_pill">%1$s free</string>
     <string name="home_manage">Manage</string>
     <string name="home_tasks_active">%1$d tasks in progress</string>
     <string name="home_backup_sub">%1$d photos backed up</string>

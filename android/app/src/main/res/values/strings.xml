@@ -1236,7 +1236,8 @@
     <string name="home_view_all">全部</string>
     <string name="home_server_fallback">LinNasPro 服务器</string>
     <string name="home_greeting_sep">，%1$s</string>
-    <string name="home_storage_line">%1$s / %2$s · 可用 %3$s</string>
+    <string name="home_storage_line">%1$s / %2$s</string>
+    <string name="home_free_pill">可用 %1$s</string>
     <string name="home_manage">管理</string>
     <string name="home_tasks_active">%1$d 个任务进行中</string>
     <string name="home_backup_sub">已备份 %1$d 张</string>
