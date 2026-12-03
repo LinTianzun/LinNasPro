@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -125,8 +124,9 @@ func (s *Server) handleVaultThumb(w http.ResponseWriter, r *http.Request) {
 	}
 	width := thumbWidth(r)
 	key := fmt.Sprintf("%s|%d|%d", abs, info.ModTime().UnixNano(), width)
+	etag := thumbETag(abs, info.Size(), info.ModTime().UnixNano(), width)
 	if data := vaultThumbs.get(key); data != nil {
-		writeVaultThumb(w, data)
+		writeVaultThumb(w, r, data, etag, info.ModTime())
 		return
 	}
 	// 与普通缩略图共用 ffmpeg 并发额度,避免保险箱滚动时另起一窝进程。
@@ -136,14 +136,19 @@ func (s *Server) handleVaultThumb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vaultThumbs.put(key, data)
-	writeVaultThumb(w, data)
+	writeVaultThumb(w, r, data, etag, info.ModTime())
 }
 
-func writeVaultThumb(w http.ResponseWriter, data []byte) {
-	w.Header().Set("Content-Type", "image/jpeg")
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-	w.Header().Set("Cache-Control", "private, max-age=300")
-	_, _ = w.Write(data)
+// writeVaultThumb 输出保险箱缩略图。缓存时长刻意保持 300 秒(与普通缩略图的
+// 7 天不同:锁定 / 换密钥后应尽快失效),但同样补齐 ETag / Last-Modified:
+// 同一解锁会话内滚动列表时不重复下载,条件请求命中即 304 且无正文。
+func writeVaultThumb(w http.ResponseWriter, r *http.Request, data []byte, etag string, modTime time.Time) {
+	h := w.Header()
+	h.Set("Content-Type", "image/jpeg")
+	h.Set("Cache-Control", "private, max-age=300")
+	h.Set("ETag", etag)
+	h.Set("Vary", "X-Token")
+	http.ServeContent(w, r, "thumb.jpg", modTime, bytes.NewReader(data))
 }
 
 // renderVaultThumbLimited 在 ffmpeg 并发上限内生成保险箱缩略图。

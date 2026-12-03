@@ -135,12 +135,6 @@ func (s *Server) serveThumbAbs(w http.ResponseWriter, r *http.Request, abs strin
 		writeErr(w, 415, "不支持的类型")
 		return
 	}
-	ff := findFFmpeg()
-	if ff == "" {
-		writeErr(w, 503, "未安装 ffmpeg,无法生成缩略图")
-		return
-	}
-
 	thumbDir := s.thumbCacheDir(abs)
 	if err := os.MkdirAll(thumbDir, 0o755); err != nil {
 		writeErr(w, 500, "创建缓存目录失败")
@@ -149,6 +143,12 @@ func (s *Server) serveThumbAbs(w http.ResponseWriter, r *http.Request, abs strin
 	out := filepath.Join(thumbDir, fmt.Sprintf("%d_%d.jpg", width, info.ModTime().UnixNano()))
 
 	if _, err := os.Stat(out); err != nil {
+		// 只有缓存缺失时才需要 ffmpeg:已生成的缩略图不该因为 ffmpeg 被卸载而 503。
+		ff := findFFmpeg()
+		if ff == "" {
+			writeErr(w, 503, "未安装 ffmpeg,无法生成缩略图")
+			return
+		}
 		// 缓存缺失时才进入调度器:同一输出文件并发只生成一次、全局并发受限,
 		// 失败结果缓存 5 分钟,避免反复拉起 ffmpeg。
 		genErr := generateThumbOnce(out, func() error {
@@ -168,10 +168,36 @@ func (s *Server) serveThumbAbs(w http.ResponseWriter, r *http.Request, abs strin
 		return
 	}
 	defer f.Close()
-	w.Header().Set("Content-Type", "image/jpeg")
-	w.Header().Set("Cache-Control", "public, max-age=86400")
-	st, _ := f.Stat()
-	http.ServeContent(w, r, filepath.Base(out), st.ModTime(), f)
+	// 缓存头由 serveThumbFile 统一补齐:ETag 与 Last-Modified 都取自**源文件**的
+	// size+mtime(缩略图文件名本身就带这两者),源文件被替换后条件请求必然拿到新图。
+	serveThumbFile(w, r, filepath.Base(out), thumbETag(abs, info.Size(), info.ModTime().UnixNano(), width), info.ModTime(), f)
+}
+
+// thumbCacheControl 是缩略图响应的缓存策略:内容只由「源文件 + 宽度」决定,
+// 可以放心长时间缓存;private 避免共享代理把它发给别的客户端。源文件变化时
+// ETag 随之变化,浏览器下一次条件请求就会拿到 200 新图,无需降级为短缓存。
+const thumbCacheControl = "private, max-age=604800" // 7 天
+
+// thumbETag 由源文件身份(size+mtime)与缩略图宽度派生稳定 ETag:
+// 同一文件重复请求取值不变(否则永远命中不了 304),文件被改写/替换后必然变化。
+// 把路径也算进摘要里,避免不同目录下的同名同大小文件在浏览器缓存里互相顶替。
+func thumbETag(abs string, size, modNano int64, width int) string {
+	sum := sha1.Sum([]byte(fmt.Sprintf("%s|%d|%d|%d", strings.ToLower(filepath.Clean(abs)), size, modNano, width)))
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
+}
+
+// serveThumbFile 统一输出缩略图:补齐缓存语义后再交给 http.ServeContent,
+// 由标准库处理 Last-Modified / If-Modified-Since / If-None-Match(304,无正文)
+// 以及 Range / HEAD,避免自己手写条件请求判断。
+func serveThumbFile(w http.ResponseWriter, r *http.Request, name, etag string, modTime time.Time, f io.ReadSeeker) {
+	h := w.Header()
+	h.Set("Content-Type", "image/jpeg")
+	h.Set("Cache-Control", thumbCacheControl)
+	h.Set("ETag", etag)
+	// 鉴权既接受 X-Token 头也接受 ?token= 查询串(见 withToken);
+	// 声明 Vary 让缓存按令牌区分,同一 URL 的响应不会被别的令牌复用。
+	h.Set("Vary", "X-Token")
+	http.ServeContent(w, r, name, modTime, f)
 }
 
 // generateThumbFile 调用 ffmpeg 生成一张缩略图并原子替换到 out。
