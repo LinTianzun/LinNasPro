@@ -155,12 +155,12 @@
 | 阶段 | 状态 | 完成日期 | 摘要 |
 |---|---|---|---|
 | V0 | ✅ | 2026-12-03 | 方案文档 + v6 HTML 入库；`DESIGN.md` 6→10 主题；v6 设计稿口径自检（1.18.8/密码掩码/图标清理）留待 V1 顺带 |
-| V1 | ⬜ | | |
-| V2 | ⬜ | | |
-| V3 | ⬜ | | |
-| V4 | ⬜ | | |
-| V5 | ⬜ | | |
-| V6 | ⬜ | | |
+| V1 | ✅ | 2026-12-03 | 媒体库 chips（空库置灰）+ 传输页 Web 暂停提示条；1.9.33/135 |
+| V2 | ✅ | 2026-12-03 | 文件详情页（8 操作宫格 / 只读置灰 / 删除走回收站）；1.9.34/136 |
+| V3 | ✅ | 2026-12-03 | 全库搜索页（筛选 / 排序 / 历史 / 高亮）；1.9.35/137 |
+| V4 | ✅ | 2026-12-03 | 安全中心聚合页（会话 / 设备 / 告警 / 审计 / 用户）；1.9.36/138 |
+| V5 | ✅ | 2026-12-03 | 图片 EXIF（查看器 + 文件详情）+ 播放器横屏玻璃面板；1.9.37/139 |
+| V6 | ✅ | 2026-12-03 | 23 屏代码级验收对照（见 §9）+ 收尾发版 1.9.38/140 |
 
 图例：⬜ 未开始 · 🔄 进行中 · ✅ 完成 · 🚫 阻塞
 
@@ -171,3 +171,37 @@
 - 新增：`FileDetailActivity.kt` + `activity_file_detail.xml`、`SearchActivity.kt`（Compose）、`SafetyCenterActivity.kt`
 - 改动：`ui/media/MediaHeader.kt`、`ui/tabs/MediaTabController.kt`、`activity_main.xml`（传输提示条）、`ui/tabs/TransferTabController.kt`、`ui/tabs/FileTabController.kt`、`ui/me/MeScreen.kt`、`MainActivity.kt`、`ImageActivity.kt`、`ui/player/PlayerRoot.kt`、`DESIGN.md`
 - 参考：`web-redesign/05-android-设计稿/LinNasPro-android-design-v6.html`、`docs/ANDROID_UI_DESIGN.md`（v6 视觉口径）、`docs/ANDROID_UI_ACCEPTANCE.md`（验收清单模板）
+
+---
+
+## 9. V6 验收对照（23 屏 → 实现位置）
+
+对照 `web-redesign/05-android-设计稿/LinNasPro-android-design-v6.html` 的 23 个画板逐屏核对代码实现（真机视觉验收按 `docs/ANDROID_UI_ACCEPTANCE.md` 执行；模拟器不可用，需用户真机）：
+
+| # | v6 画板 | 实现位置 | 状态 |
+|---|---|---|---|
+| 1 | 首页 · 状态卡 + 宫格 + 四张列表卡 | `ui/home/HomeScreen.kt`（hero 渐变 + 8 宫格 + 传输/照片备份/继续观看/最近文件） | ✅ |
+| 2 | 文件 · 库是第一对象 | `ui/files/FilesList.kt`（`LibCard` 三行）+ `ui/files/FilesHeader.kt` | ✅ |
+| 3 | 媒体 · 库切换 + 类型分段 | `ui/media/MediaHeader.kt`（chips + 分段）+ `MediaTabController` + `MediaGridAdapter`（满行 header / 观看卡） | ✅ |
+| 4 | 传输 · 四源任务 + Web 暂停提示 | `activity_main.xml`（`transfersCmdBanner`）+ `TransferTabController` | ✅ |
+| 5 | 我的 · 8 组折叠 | `ui/me/MeScreen.kt`（23 项 / 置灰保留 / 存储卡 / 退出登录描边按钮） | ✅ |
+| 6 | 备份与恢复 · 本机 + 服务器六态 | `ui/backup/BackupScreen.kt` + `BackupState.kt` | ✅ |
+| 7 | 登录 · 自动发现 + 指纹校验 | `LoginActivity` + `BiometricGate` | ✅ |
+| 8 | 库内浏览 · 面包屑 + 选择条 + 批量 | `ui/files/FileTabController`（`showBatchActions`）+ `FilesHeaderBar` 面包屑 | ✅ |
+| 9 | 文件详情 · 8 操作宫格 | `FileDetailActivity` + `ui/detail/FileDetailScreen.kt` | ✅ |
+| 10 | 搜索 · 跨库 + 筛选 + 历史 | `SearchActivity` + `ui/search/SearchScreen.kt` + `SearchHistory` | ✅ |
+| 11 | 播放器 · 竖屏 | `ui/player/PlayerRoot.kt` 竖屏分支（续播 / 上下集 / 倍速 / 字幕 / 剧集） | ✅ |
+| 12 | 播放器 · 横屏 + 滑出选集 | `ui/player/` 横屏分支 + `PlayerSheets.kt` + 玻璃面板（1.9.37） | ✅ |
+| 13 | 图片查看器 · 全幅 + 胶片条 + EXIF | `ImageActivity`（详情 sheet 含 EXIF） | ✅ |
+| 14 | 回收站 · 恢复 / 清空 | `TrashActivity` | ✅ |
+| 15 | 存储分析 · 环形 + 分类占比 | `StorageActivity` | ✅ |
+| 16 | 存储库管理 · 库列表 + 只读/媒体库开关 | `LibraryAdminActivity` | ✅ |
+| 17 | 设备 · 服务器 / WOL / 已登录客户端 | `DevicesActivity` + `WolActivity` | ✅ |
+| 18 | 文件分享 · 活跃链接 + 新建 / 吊销 | `SharesActivity` | ✅ |
+| 19 | 对话空间 · 跨端收件箱 | `SpaceActivity` | ✅ |
+| 20 | 隐私保险箱 · 解锁文件管理 | `VaultActivity`（`VaultScreen` + `BiometricGate`） | ✅ |
+| 21 | 合集与收藏 · 分组 + 星标 | `CollectionsActivity` + `FavoritesStore` | ✅ |
+| 22 | 安全中心 · 日志 / 会话 / 用户 | `ui/security/SecurityCenterScreen.kt` + `AuditActivity`/`SessionsActivity`/`UserAdminActivity` | ✅ |
+| 23 | 更新与告警 · 版本 + 告警中心 | `VersionCheckActivity` + `AlertsActivity`（通知渠道 + 我的页徽标） | ✅ |
+
+未覆盖 / 已知差异（记录在案，不在本阶段做）：首页「继续观看」在无播放记录时为空卡（设计稿为演示数据）；文件页网格模式仅图标视图（设计稿为同一网格）。
