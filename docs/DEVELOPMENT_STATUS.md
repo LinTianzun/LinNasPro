@@ -9,7 +9,7 @@
 | 组件 | 版本 | 说明 |
 |---|---|---|
 | Windows 服务端 | 1.18.4 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.9.18（versionCode 120，包名 com.linnaspro.app） |
+| Android 客户端 | 1.9.19（versionCode 121，包名 com.linnaspro.app） |
 
 > v4 界面改版（P1–P7）已在分支 `android-ui-redesign` 完成：5 Tab 外壳、首页、文件库卡、我的页、备份与恢复、设置全屏、传输页四源与服务端任务、媒体页头部 Compose 试点；中英词条 1329 对 1329 齐平；真机验收清单见 [ANDROID_UI_ACCEPTANCE.md](ANDROID_UI_ACCEPTANCE.md)。P6 的月分组时间线与整页 Compose 网格迁移列为后续优化项（避免高回归风险）。 `android/app/build.gradle.kts` |
 | Web 管理端 | 1.10.4（Vue 3 版，已切换） | `web/package.json` 的 `version` |

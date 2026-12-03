@@ -3,6 +3,7 @@ package com.linnaspro.app.ui.me
 import android.text.format.Formatter
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
@@ -314,13 +315,14 @@ fun MeScreen(
                     color = lin.textDim, fontSize = 10.sp,
                     modifier = Modifier.padding(end = 6.dp),
                 )
+                val chevronAngle by animateFloatAsState(if (isExpanded) 90f else 0f, label = "meChevron")
                 Icon(
-                    painterResource(if (isExpanded) R.drawable.ic_chevron else R.drawable.ic_chevron),
+                    painterResource(R.drawable.ic_chevron),
                     contentDescription = stringResource(
                         if (isExpanded) R.string.me_group_collapse else R.string.me_group_expand,
                     ),
                     tint = lin.textDim,
-                    modifier = Modifier.size(16.dp).rotate(if (isExpanded) 90f else 0f),
+                    modifier = Modifier.size(16.dp).rotate(chevronAngle),
                 )
             }
             androidx.compose.animation.AnimatedVisibility(visible = isExpanded) {

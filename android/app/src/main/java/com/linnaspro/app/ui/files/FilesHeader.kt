@@ -182,7 +182,7 @@ fun FilesHeaderBar(
                 contentDescription = stringResource(R.string.files_toggle_view),
                 tint = colors.textDim,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(32.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .clickable { onViewToggle() }
                     .padding(9.dp),
@@ -292,17 +292,17 @@ fun FilesEmptyState(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(132.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(108.dp)) {
             // 同心圆直接用 Compose 画:bg_empty 是 layer-list,Compose 的 painterResource 只支持矢量/位图,
             // 直接引用会在「空目录」时抛 IllegalArgumentException 把页面打崩(v1.8.80 真机复现)。
             Box(
                 Modifier
-                    .size(104.dp)
+                    .size(84.dp)
                     .background(colors.surfaceHigh.copy(alpha = 0.45f), CircleShape),
             )
             Box(
                 Modifier
-                    .size(72.dp)
+                    .size(58.dp)
                     .background(colors.surfaceHigh.copy(alpha = 0.7f), CircleShape),
             )
             Box(
@@ -314,7 +314,7 @@ fun FilesEmptyState(modifier: Modifier = Modifier) {
                 painter = painterResource(R.drawable.ic_folder),
                 contentDescription = null,
                 tint = colors.primary,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(28.dp),
             )
         }
         Text(
