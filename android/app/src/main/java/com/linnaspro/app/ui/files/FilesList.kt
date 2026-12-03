@@ -10,6 +10,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -242,11 +243,18 @@ fun FilesList(
             if (state.readOnly && !state.selecting) {
                 item(key = "readonly-banner") { ReadOnlyBanner() }
             }
-            items(state.rows, key = { rowKey(it, state.basePath) }) { row ->
-                if (row is ListRow.Lib) {
-                    LibCard(row = row, state = state, onOpen = onOpen, onMore = onMore, onLongPress = onLongPress)
-                    return@items
+            // 存储库在网格模式下仍按整行展示(它有自己的三行信息结构,不能塞进两列格子)
+            val libRows = state.rows.filterIsInstance<ListRow.Lib>()
+            if (libRows.isNotEmpty()) {
+                item(key = "libs", span = { GridItemSpan(maxLineSpan) }) {
+                    Column {
+                        libRows.forEach { row ->
+                            LibCard(row = row, state = state, onOpen = onOpen, onMore = onMore, onLongPress = onLongPress)
+                        }
+                    }
                 }
+            }
+            items(state.rows.filterNot { it is ListRow.Lib }, key = { rowKey(it, state.basePath) }) { row ->
                 FileGridCard(
                     row = row,
                     state = state,
@@ -609,7 +617,7 @@ private fun FileGridCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(128.dp),
+                .aspectRatio(1f),
             contentAlignment = Alignment.Center,
         ) {
             if (thumb != null) {

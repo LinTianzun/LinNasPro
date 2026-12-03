@@ -112,6 +112,7 @@ class ImageActivity : AppCompatActivity() {
     private val httpClient: OkHttpClient get() = SharedHttp.client
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         // 内容延伸到系统栏下方,图片全屏铺满。
         WindowCompat.setDecorFitsSystemWindows(window, false)

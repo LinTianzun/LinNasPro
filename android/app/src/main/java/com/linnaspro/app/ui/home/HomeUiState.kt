@@ -51,7 +51,13 @@ fun homeTaskRowsFrom(
 }
 
 /** 首页「继续观看」行。 */
-data class HomeWatchRow(val vpath: String, val progressPercent: Int)
+data class HomeWatchRow(
+    val vpath: String,
+    val progressPercent: Int,
+    /** 已看秒数/总秒数(0 表示未知),用于首页点击后直接续播。 */
+    val positionSec: Int = 0,
+    val durationSec: Int = 0,
+)
 
 /** 首页「照片备份」行(count = 该设备已备份张数,0 表示未知)。 */
 data class HomeBackupRow(
@@ -175,7 +181,12 @@ fun homeStateOf(
 fun watchRowsOf(items: List<Triple<String, Double, Double>>): List<HomeWatchRow> =
     items.filter { it.first.isNotBlank() }.map { (vpath, pos, dur) ->
         val pct = if (dur <= 0.0) 0 else ((pos / dur) * 100).toInt().coerceIn(0, 100)
-        HomeWatchRow(vpath = vpath, progressPercent = pct)
+        HomeWatchRow(
+            vpath = vpath,
+            progressPercent = pct,
+            positionSec = pos.toInt().coerceAtLeast(0),
+            durationSec = dur.toInt().coerceAtLeast(0),
+        )
     }
 
 /** 备份行:设备状态来自服务端英文状态码(ok/fail/error),不在客户端做中文匹配。 */

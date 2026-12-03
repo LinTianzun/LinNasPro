@@ -94,6 +94,7 @@ fun FilesHeaderBar(
     onSortClick: () -> Unit,
     onViewToggle: () -> Unit,
     onQueryChange: (String) -> Unit,
+    onOpenSearch: () -> Unit,
     onMore: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -192,10 +193,11 @@ fun FilesHeaderBar(
             }
         }
 
-        SearchField(
-            query = state.query,
+        // v6.1:搜索改成「入口」——点一下进入专门的搜索页(设计稿的独立 Search 屏),
+        // 文件页不再就地过滤,避免两套搜索行为不一致。
+        SearchEntry(
             hint = if (state.globalSearch) stringResource(R.string.files_search_global) else stringResource(R.string.files_search_current),
-            onQueryChange = onQueryChange,
+            onClick = onOpenSearch,
         )
     }
 }
@@ -234,10 +236,9 @@ private fun HeaderTextButton(
 }
 
 @Composable
-private fun SearchField(
-    query: String,
+private fun SearchEntry(
     hint: String,
-    onQueryChange: (String) -> Unit,
+    onClick: () -> Unit,
 ) {
     val colors = LocalLinNasColors.current
     Row(
@@ -246,7 +247,8 @@ private fun SearchField(
             .clip(RoundedCornerShape(12.dp))
             .background(colors.surface)
             .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -256,30 +258,7 @@ private fun SearchField(
             modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
-        Box(modifier = Modifier.weight(1f)) {
-            if (query.isEmpty()) {
-                Text(text = hint, color = colors.textDim, fontSize = 14.sp, maxLines = 1)
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = TextStyle(color = colors.text, fontSize = 14.sp),
-                cursorBrush = SolidColor(colors.primary),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (query.isNotEmpty()) {
-            Text(
-                text = "×",
-                color = colors.textDim,
-                fontSize = 15.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable { onQueryChange("") }
-                    .padding(horizontal = 6.dp),
-            )
-        }
+        Text(text = hint, color = colors.textDim, fontSize = 14.sp, maxLines = 1)
     }
 }
 

@@ -562,7 +562,7 @@ private fun RecentRows(state: HomeUiState) {
 
 /** 继续观看:76×48 渐变缩略图 + 标题/meta + 3dp 进度。 */
 @Composable
-private fun WatchRows(state: HomeUiState) {
+private fun WatchRows(state: HomeUiState, onWatch: (HomeWatchRow) -> Unit) {
     val lin = LocalLinNasColors.current
     if (state.watchTop.isEmpty()) {
         Text(
@@ -574,7 +574,11 @@ private fun WatchRows(state: HomeUiState) {
     val tints = listOf(lin.primary, lerp(lin.primary, lin.danger, .45f))
     state.watchTop.forEachIndexed { i, w ->
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 7.dp),
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { onWatch(w) }
+                .padding(vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -605,6 +609,7 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onQuick: (HomeQuick) -> Unit,
     onSearch: () -> Unit,
+    onWatch: (HomeWatchRow) -> Unit,
 ) {
     val lin = LocalLinNasColors.current
     Column(
@@ -631,7 +636,7 @@ fun HomeScreen(
             stringResource(R.string.home_section_watch),
             stringResource(R.string.home_view_all),
         ) { onQuick(HomeQuick.Media) }
-        HomeCard { WatchRows(state) }
+        HomeCard { WatchRows(state, onWatch) }
 
         HomeSection(
             stringResource(R.string.home_section_recent),

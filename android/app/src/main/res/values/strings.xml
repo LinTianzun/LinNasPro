@@ -1453,4 +1453,9 @@
     <string name="exif_iso">ISO</string>
     <string name="exif_size">尺寸</string>
     <string name="exif_bytes">大小</string>
+<string name="media_view_grid">网格</string>
+<string name="media_view_list">列表</string>
+    <string name="me_offline_hint">离线内容在「传输」页的离线分区查看</string>
+    <string name="about_title">关于 LinNasPro</string>
+    <string name="about_body">客户端 %1$s（%2$s）\n服务端 %3$s\n\n局域网私有云盘：数据保存在自己的硬盘，不经过第三方云。</string>
 </resources>

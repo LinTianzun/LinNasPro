@@ -154,57 +154,61 @@ fun FileDetailScreen(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                maxItemsInEachRow = 4,
-            ) {
-                val tiles = buildList {
-                    if (state.playable || state.image) add(DetailAction.Open to (if (state.playable) R.string.detail_play else R.string.detail_open))
-                    add(DetailAction.Download to R.string.detail_download)
-                    add(DetailAction.Share to R.string.detail_share)
-                    add(DetailAction.Favorite to if (state.favorite) R.string.detail_unfavorite else R.string.detail_favorite)
-                    if (!state.readOnly) add(DetailAction.Rename to R.string.detail_rename)
-                    if (!state.readOnly) add(DetailAction.Move to R.string.detail_move)
-                    add(DetailAction.CopyPath to R.string.detail_copy_path)
-                    if (!state.readOnly) add(DetailAction.Delete to R.string.detail_delete)
-                }
-                tiles.forEach { (action, label) ->
-                    val danger = action == DetailAction.Delete
-                    val icon = when (action) {
-                        DetailAction.Open -> if (state.playable) R.drawable.ic_play else R.drawable.ic_image
-                        DetailAction.Download -> R.drawable.ic_download
-                        DetailAction.Share -> R.drawable.ic_iv_share
-                        DetailAction.Favorite -> R.drawable.ic_star
-                        DetailAction.Rename -> R.drawable.ic_edit
-                        DetailAction.Move -> R.drawable.ic_folder
-                        DetailAction.CopyPath -> R.drawable.ic_link
-                        DetailAction.Delete -> R.drawable.ic_trash_bin
-                    }
-                    val tint = if (danger) colors.danger else colors.text
-                    Column(
-                        modifier = Modifier
-                            .width(76.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(colors.surfaceHigh.copy(alpha = 0.55f))
-                            .clickable { onAction(action) }
-                            .padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+            // 设计稿:8 个操作固定 4 列 × 2 行(等宽 weight,避免窄屏被挤成 3 行)
+            val tiles = buildList {
+                if (state.playable || state.image) add(DetailAction.Open to (if (state.playable) R.string.detail_play else R.string.detail_open))
+                add(DetailAction.Download to R.string.detail_download)
+                add(DetailAction.Share to R.string.detail_share)
+                add(DetailAction.Favorite to if (state.favorite) R.string.detail_unfavorite else R.string.detail_favorite)
+                if (!state.readOnly) add(DetailAction.Rename to R.string.detail_rename)
+                if (!state.readOnly) add(DetailAction.Move to R.string.detail_move)
+                add(DetailAction.CopyPath to R.string.detail_copy_path)
+                if (!state.readOnly) add(DetailAction.Delete to R.string.detail_delete)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tiles.chunked(4).forEach { chunk ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(
-                            painter = painterResource(icon),
-                            contentDescription = null,
-                            tint = tint,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(label),
-                            color = if (danger) colors.danger else colors.textDim,
-                            fontSize = 10.5.sp,
-                            maxLines = 1,
-                        )
+                        chunk.forEach { (action, label) ->
+                            val danger = action == DetailAction.Delete
+                            val icon = when (action) {
+                                DetailAction.Open -> if (state.playable) R.drawable.ic_play else R.drawable.ic_image
+                                DetailAction.Download -> R.drawable.ic_download
+                                DetailAction.Share -> R.drawable.ic_iv_share
+                                DetailAction.Favorite -> R.drawable.ic_star
+                                DetailAction.Rename -> R.drawable.ic_edit
+                                DetailAction.Move -> R.drawable.ic_folder
+                                DetailAction.CopyPath -> R.drawable.ic_link
+                                DetailAction.Delete -> R.drawable.ic_trash_bin
+                            }
+                            val tint = if (danger) colors.danger else colors.text
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.surfaceHigh.copy(alpha = 0.55f))
+                                    .clickable { onAction(action) }
+                                    .padding(vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Icon(
+                                    painter = painterResource(icon),
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(label),
+                                    color = if (danger) colors.danger else colors.textDim,
+                                    fontSize = 10.5.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        repeat(4 - chunk.size) { Spacer(modifier = Modifier.weight(1f)) }
                     }
                 }
             }

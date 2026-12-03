@@ -30,6 +30,7 @@ class SearchActivity : ComponentActivity() {
     private var job: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         state.history = SearchHistory.list(this)
         setContent {

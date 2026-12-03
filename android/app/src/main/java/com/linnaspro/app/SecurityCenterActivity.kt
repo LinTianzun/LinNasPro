@@ -24,6 +24,7 @@ class SecurityCenterActivity : ComponentActivity() {
     private val state = SecurityCenterState()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         val admin = Prefs.get("role", "user") == "admin"
         val rows = securityRows(admin)

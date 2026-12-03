@@ -120,6 +120,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var bottomTab by mutableStateOf(Tab.Home)
 
     private var mLibs: List<Library> = emptyList()
+    /** 当前 Activity 实际应用的主题索引;从设置页返回时若已变化则重建,避免「要退出重进才生效」。 */
+    private var appliedThemeIndex: Int = -1
     private var mServerVersion = ""
     private var disksList: List<DiskInfo> = emptyList()
 
@@ -200,6 +202,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun canWrite(): Boolean = ServerConfig.sessionRole != "viewer"
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        appliedThemeIndex = ThemeStore.index(this)
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         Prefs.init(applicationContext)
@@ -343,7 +346,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 settingsTab.updateBackupStatus()
             }
             Tab.Home -> homeTab.refresh()
-            Tab.Me, Tab.Files -> Unit
+            Tab.Me -> refreshMeDisks()
+            Tab.Files -> Unit
         }
     }
 
@@ -443,6 +447,14 @@ class MainActivity : AppCompatActivity(), TabHost {
                 com.linnaspro.app.ui.settings.PreferencesActivity.start(
                     this, com.linnaspro.app.ui.settings.PreferencesActivity.SECTION_TRANSFER,
                 )
+            com.linnaspro.app.ui.me.MeItem.BackupDevices -> startActivity(
+                Intent(this, com.linnaspro.app.ui.backup.BackupActivity::class.java),
+            )
+            com.linnaspro.app.ui.me.MeItem.OfflineCache -> {
+                toast(getString(R.string.me_offline_hint))
+                selectTab(3)
+            }
+            com.linnaspro.app.ui.me.MeItem.About -> showAboutDialog()
             com.linnaspro.app.ui.me.MeItem.Password -> settingsTab.changePasswordFlow()
             else -> toast(getString(R.string.me_soon))
         }
@@ -465,12 +477,17 @@ class MainActivity : AppCompatActivity(), TabHost {
             if (com.linnaspro.app.domain.TabViewState.of(tab, canWrite()).showFab) android.view.View.VISIBLE else android.view.View.GONE
     }
 
-    private fun setupV4Pages() {
-        meExpanded.value = com.linnaspro.app.ui.me.MeGroupsPrefs.expanded(this)
+    /** 我的页存储卡数据:库来自 mLibs(可能晚于启动才加载),磁盘容量来自 /api/disks。 */
+    private fun refreshMeDisks() {
         lifecycleScope.launch {
             val disks = runCatching { repo.disks() }.getOrDefault(emptyList())
             meDisks.value = com.linnaspro.app.ui.me.meDiskRows(mLibs, disks)
         }
+    }
+
+    private fun setupV4Pages() {
+        meExpanded.value = com.linnaspro.app.ui.me.MeGroupsPrefs.expanded(this)
+        refreshMeDisks()
         homeTab = HomeTabController(
             ctx = this,
             scope = lifecycleScope,
@@ -493,6 +510,16 @@ class MainActivity : AppCompatActivity(), TabHost {
                         onRefresh = { homeTab.refresh() },
                         onQuick = ::onHomeQuick,
                         onSearch = { SearchActivity.start(this@MainActivity) },
+                        onWatch = { row ->
+                            startActivity(Intent(this@MainActivity, PlayerActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                putExtra(PlayerActivity.EXTRA_URL, repo.streamUrl(row.vpath))
+                                putExtra(PlayerActivity.EXTRA_TITLE, row.vpath.substringAfterLast('/'))
+                                putExtra(PlayerActivity.EXTRA_VPATH, row.vpath)
+                                // 秒 → 毫秒;播放器自身也会从 PlaybackStore 续播,这里显式传更稳。
+                                putExtra(PlayerActivity.EXTRA_START, row.positionSec * 1000L)
+                            })
+                        },
                     )
                 }
             }
@@ -524,6 +551,22 @@ class MainActivity : AppCompatActivity(), TabHost {
                     )
                 }
             }
+    }
+
+    /** 「关于」:应用/服务端版本与仓库说明(纯弹窗,不新增页面)。 */
+    private fun showAboutDialog() {
+        val pkg = packageManager.getPackageInfo(packageName, 0)
+        val text = getString(
+            R.string.about_body,
+            pkg.versionName ?: "",
+            pkg.longVersionCode.toString(),
+            meVersion.value.ifBlank { "—" },
+        )
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.about_title)
+            .setMessage(text)
+            .setPositiveButton(R.string.action_close, null)
+            .show()
     }
 
     /** 切到底部导航 tab:0 首页 / 1 文件 / 2 媒体 / 3 传输 / 4 我的。 */
@@ -624,6 +667,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             if (remoteName.isNotBlank()) Prefs.setServerName(ServerConfig.baseUrl, remoteName)
             withContext(Dispatchers.Main) {
                 mLibs = loadedLibs
+                refreshMeDisks()
                 disksList = loadedDisks
                 connMachine.on(ConnEvent.LibsResult(true, ServerConfig.multiUser)).executeConnEffects()
                 settingsTab.bindSettings()

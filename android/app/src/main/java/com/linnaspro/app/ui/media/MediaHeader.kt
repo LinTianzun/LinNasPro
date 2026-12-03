@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -62,6 +66,8 @@ class MediaHeaderState {
     var lib by mutableStateOf("")
     /** 当前类型下没有任何媒体的库 id(置灰,近似「无媒体」)。 */
     var libEmpty by mutableStateOf(emptySet<String>())
+    /** v6.1:平铺模式的展示形态 grid(网格)/ list(列表)。 */
+    var viewMode by mutableStateOf("grid")
 }
 
 /** 媒体库 chips 的一行数据(id 对应服务端 Library.id)。 */
@@ -80,6 +86,7 @@ fun MediaHeaderBar(
     onType: (String) -> Unit,
     onMode: (String) -> Unit,
     onLib: (String) -> Unit,
+    onViewMode: (String) -> Unit,
     onOpenOffline: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -98,7 +105,7 @@ fun MediaHeaderBar(
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
         )
-        if (state.mode == "flat" && state.libs.size > 1) {
+        if (state.libs.size > 1) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -147,6 +154,21 @@ fun MediaHeaderBar(
                 compact = true,
             )
             Spacer(modifier = Modifier.weight(1f))
+            if (state.mode == "flat") {
+                IconButton(
+                    onClick = { onViewMode(if (state.viewMode == "grid") "list" else "grid") },
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(if (state.viewMode == "grid") R.drawable.ic_list else R.drawable.ic_grid),
+                        contentDescription = stringResource(
+                            if (state.viewMode == "grid") R.string.media_view_list else R.string.media_view_grid,
+                        ),
+                        tint = colors.textDim,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
             if (state.offlineCount > 0) {
                 Text(
                     text = stringResource(R.string.media_offline_count, state.offlineCount),

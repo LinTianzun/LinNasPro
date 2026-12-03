@@ -9,6 +9,8 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
+import com.linnaspro.app.share.ShareIntake
+import java.util.Locale
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.ui.media.MediaWatchCard
 import com.linnaspro.app.ui.media.MediaWatchRow
@@ -35,6 +37,9 @@ class MediaGridAdapter(
     }
 
     private var items: List<Item> = emptyList()
+
+    /** v6.1:平铺模式的列表形态(一行一条,方形缩略 + 名称)。切换后需重新 submit。 */
+    var listMode: Boolean = false
 
     fun submit(rows: List<Entry>) {
         submitItems(rows.map { Item.Media(it) })
@@ -80,6 +85,12 @@ class MediaGridAdapter(
         val count: TextView = root.findViewById(R.id.mgcount)
     }
 
+    class ListVH(root: View) : RecyclerView.ViewHolder(root) {
+        val thumb: ImageView = root.findViewById(R.id.mthumb)
+        val name: TextView = root.findViewById(R.id.mname)
+        val size: TextView = root.findViewById(R.id.msize)
+    }
+
     class VH(root: View) : RecyclerView.ViewHolder(root) {
         val thumb: ImageView = root.findViewById(R.id.mthumb)
         val name: TextView = root.findViewById(R.id.mname)
@@ -98,13 +109,14 @@ class MediaGridAdapter(
     override fun getItemViewType(position: Int): Int = when (items.getOrNull(position)) {
         is Item.Header -> 0
         is Item.Watch -> 2
-        else -> 1
+        else -> if (listMode) 3 else 1
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder = when (viewType) {
         0 -> HeaderVH(LayoutInflater.from(parent.context).inflate(R.layout.item_media_header, parent, false))
         2 -> WatchVH(LayoutInflater.from(parent.context).inflate(R.layout.item_media_watch, parent, false))
             .apply { compose.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow) }
+        3 -> ListVH(LayoutInflater.from(parent.context).inflate(R.layout.item_media_list, parent, false))
         else -> VH(LayoutInflater.from(parent.context).inflate(R.layout.item_media, parent, false))
     }
 
@@ -127,7 +139,23 @@ class MediaGridAdapter(
                     }
                 }
             }
-            is Item.Media -> {
+            is Item.Media -> if (holder is ListVH) {
+                val e = it.entry
+                holder.name.text = e.name
+                val ext = e.name.substringAfterLast('.', "").lowercase()
+                holder.size.text = listOfNotNull(
+                    ext.uppercase(Locale.US).takeIf { ext.isNotBlank() },
+                    it.entry.size.takeIf { sz -> sz > 0 }?.let { sz -> ShareIntake.humanSize(sz) },
+                ).joinToString(" · ")
+                val vp = e.vpath ?: return
+                val ph = if (ext in FileKinds.VIDEO) R.drawable.ic_video else R.drawable.ic_image
+                holder.thumb.load(thumbUrlFor(vp)) {
+                    crossfade(true)
+                    placeholder(ph)
+                    error(ph)
+                }
+                holder.itemView.setOnClickListener { onOpen(e) }
+            } else {
                 val h = holder as VH
                 val e = it.entry
                 h.name.text = e.name

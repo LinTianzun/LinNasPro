@@ -120,6 +120,8 @@ class MediaTabController(
                             header.path = ""
                             grid.layoutManager = flatManager
                             grid.adapter = adapter
+                            flatManager.spanCount = if (header.viewMode == "list") 1 else 3
+                            adapter.listMode = header.viewMode == "list"
                             load(type)
                         } else {
                             header.lib = ""
@@ -135,6 +137,13 @@ class MediaTabController(
                         header.path = ""
                         // 换库等于换数据集:必须绕过 60s 缓存。
                         load(type, force = true)
+                    },
+                    onViewMode = { next ->
+                        if (next == header.viewMode) return@MediaHeaderBar
+                        header.viewMode = next
+                        adapter.listMode = next == "list"
+                        flatManager.spanCount = if (next == "list") 1 else 3
+                        adapter.notifyDataSetChanged()
                     },
                     onOpenOffline = { host.selectTab(3) },
                 )

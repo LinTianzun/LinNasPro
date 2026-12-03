@@ -1453,4 +1453,9 @@
     <string name="exif_iso">ISO</string>
     <string name="exif_size">Dimensions</string>
     <string name="exif_bytes">Size</string>
+<string name="media_view_grid">Grid</string>
+<string name="media_view_list">List</string>
+    <string name="me_offline_hint">Offline files live in the Transfers tab</string>
+    <string name="about_title">About LinNasPro</string>
+    <string name="about_body">Client %1$s (%2$s)\nServer %3$s\n\nPrivate LAN cloud: your data stays on your own disks.</string>
 </resources>

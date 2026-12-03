@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.tabs
 
+import com.linnaspro.app.SearchActivity
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
@@ -200,6 +202,7 @@ class FileTabController(
                         onSortClick = { showSortPopup() },
                         onViewToggle = { toggleViewMode() },
                         onQueryChange = { q -> headerState.query = q; onSearchChanged() },
+                        onOpenSearch = { SearchActivity.start(host.context) },
                         onMore = { host.showOverflowMenu() },
                     )
                 }
