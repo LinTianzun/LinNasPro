@@ -113,6 +113,12 @@
             android:name=".ui.backup.BackupActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <!-- v5 设计稿对齐:外观/传输偏好页(替换旧设置页入口) -->
+        <activity
+            android:name=".ui.settings.PreferencesActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- v1.7.0 活跃会话管理 -->
         <activity
             android:name=".SessionsActivity"

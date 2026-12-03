@@ -188,7 +188,7 @@
   .libcard .ic.s{color:var(--success)}
   .libcard .nm{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:6px}
   .libcard .meta{font-size:10.5px;color:var(--text-dim);margin-top:4px;font-variant-numeric:tabular-nums}
-  .libcard .right{text-align:right;flex:none;display:grid;gap:5px;justify-items:end}
+  .libcard .right{text-align:right;flex:none;display:flex;align-items:center;gap:7px}
 
   /* media grid */
   .mhead{display:flex;align-items:baseline;justify-content:space-between;margin:12px 0 8px}
@@ -485,6 +485,92 @@
   .profile .metrics span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mrow .ic .i{width:15px;height:15px}
 
+  /* ═════════ v6：艺术指导(更克制、更有层级) ═════════ */
+  .body.v6{padding:8px 16px 28px}
+  /* 首屏环境光:整块内容顶部一层极淡的径向光,避免"平铺" */
+  .body.v6::before{content:"";position:absolute;left:-20%;right:-20%;top:-140px;height:300px;pointer-events:none;
+    background:radial-gradient(60% 70% at 50% 60%, color-mix(in oklab,var(--primary) 10%,transparent), transparent 70%)}
+  .body.v6{position:relative}
+
+  /* hero:多层渐变 + 内高光 + 柔和外投影,数字放大 */
+  .hero.wrap{position:relative;overflow:hidden;border-radius:22px;padding:15px 16px 13px;
+    background:
+      radial-gradient(120% 100% at 12% -10%, color-mix(in oklab,var(--hero-fg) 18%,transparent), transparent 58%),
+      radial-gradient(95% 130% at 96% 6%, color-mix(in oklab,#7C5CFF 50%,transparent), transparent 64%),
+      linear-gradient(148deg,var(--hero-a),var(--hero-b));
+    box-shadow:0 20px 44px -30px color-mix(in oklab,var(--primary) 85%,transparent),
+      inset 0 1px 0 color-mix(in oklab,var(--hero-fg) 24%,transparent),
+      inset 0 0 0 1px color-mix(in oklab,var(--hero-fg) 8%,transparent)}
+  .hero.wrap::after{content:"";position:absolute;right:-70px;bottom:-104px;width:236px;height:236px;border-radius:50%;
+    background:radial-gradient(closest-side, color-mix(in oklab,var(--hero-fg) 11%,transparent), transparent 70%);
+    pointer-events:none}
+  .hero.wrap::before{content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(180deg, transparent 46%, rgba(8,10,20,.16))}
+  .hero .hrname{display:flex;align-items:baseline;gap:6px;min-width:0}
+  .hero .hname{font-size:13.5px}
+  .hero .greet{font-size:22px;margin:13px 0 9px;letter-spacing:.1px}
+  .hero .hero-num{display:flex;align-items:baseline;gap:5px}
+  .hero .hero-num b{font-size:29px;font-weight:750;letter-spacing:-.8px;line-height:1}
+  .hero .hero-num span{font-size:12px;opacity:.8}
+  .hero .hero-num em{margin-left:auto;align-self:center;font-style:normal;font-size:10px;letter-spacing:.2px;
+    font-weight:600;padding:3.5px 9px;border-radius:99px;
+    background:color-mix(in oklab,var(--hero-fg) 16%,transparent);
+    box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--hero-fg) 12%,transparent)}
+  .hero .hbar{height:5px;margin-top:11px}
+  .hero .hbar > i:first-child{border-radius:99px 0 0 99px}
+  .hero .hstats{margin-top:12px;padding-top:10px}
+
+  /* 宫格:彩色底接近 10% 更透气,标签压到 10.5 */
+  .quick{gap:6px;margin:12px 0 2px}
+  .qt{background:transparent;border:none;box-shadow:none;padding:6px 4px 4px;gap:6px}
+  .qt .ic{width:44px;height:44px;border-radius:15px;box-shadow:inset 0 1px 0 color-mix(in oklab,var(--text) 12%,transparent),
+    0 6px 14px -10px color-mix(in oklab,currentColor 90%,transparent)}
+  .qt .ic .i{width:19px;height:19px}
+  .qt span{font-size:10.5px;color:color-mix(in oklab,var(--text) 84%,var(--text-dim))}
+  .quick .qt.q1 .ic{color:var(--q1)}
+  .quick .qt.q2 .ic{color:var(--q2)}
+  .quick .qt.q3 .ic{color:var(--q3)}
+  .quick .qt.q4 .ic{color:var(--q4)}
+  .quick .qt.q5 .ic{color:var(--q5)}
+  .quick .qt.q6 .ic{color:var(--q6)}
+  .quick .qt.q7 .ic{color:var(--q7)}
+  .quick .qt.q8 .ic{color:var(--q8)}
+
+  /* 分节:更紧凑,首节贴宫格 */
+  .sec{margin:16px 3px 7px}
+  .sec.first{margin-top:13px}
+  .sec b{font-size:13px;font-weight:650;letter-spacing:.2px}
+  .sec .more{font-size:10.5px;opacity:.85}
+
+  /* 卡片:更薄更亮的描边 + 顶部微光,圆角 18 */
+  .card{border:1px solid color-mix(in oklab,var(--outline) 62%,transparent);border-radius:18px;
+    box-shadow:inset 0 1px 0 color-mix(in oklab,var(--text) 8%,transparent),
+      0 10px 24px -22px rgba(0,0,0,.8)}
+  .card.tasks,.card.devs{padding:5px 15px 6px}
+  .card.watchlist,.card.recent{padding:5px 15px 6px}
+  .task{padding:10px 0}
+  .task + .task{border-top:1px solid color-mix(in oklab,var(--text) 7%,transparent)}
+  .task .ti{border-radius:11px}
+  .task .tt b{font-size:12.5px}
+  .task .tt .num{font-size:11px;color:var(--text-dim)}
+  .pb{height:4px}
+  .dev{padding:9px 0}
+  .dev + .dev{border-top:1px solid color-mix(in oklab,var(--text) 7%,transparent)}
+  .watch{padding:9px 0}
+  .li{padding:9px 0}
+  .li b{font-size:12.5px}
+  .li .s{font-size:10.5px}
+
+  /* 底栏:悬浮胶囊(所有画板统一),与内容留出呼吸 */
+  .tabbar{margin:0 12px 10px;border-top:none;border-radius:22px;padding:7px 8px 9px;
+    background:color-mix(in oklab,var(--surface) 88%,transparent);
+    border:1px solid color-mix(in oklab,var(--outline) 70%,transparent);
+    box-shadow:0 12px 28px -18px rgba(0,0,0,.55), inset 0 1px 0 color-mix(in oklab,var(--text) 8%,transparent);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+  .tab.on{background:color-mix(in oklab,var(--primary) 12%,transparent);border-radius:16px}
+  .tab .i{width:21px;height:21px}
+  .body{padding-bottom:20px}
+
 </style>
 </head>
 <body>
@@ -544,18 +630,15 @@
   <figure class="phone">
     <div class="screen">
       <div class="sbar"><span>12:31</span><span class="sicons"><i></i><i></i><i></i></span></div>
-      <div class="body">
-        <div class="hero">
+      <div class="body v6">
+        <div class="hero wrap">
           <div class="hero-top">
             <span class="dot"></span>
-            <div class="grow">
-              <div class="hname">HomeNas <span class="hver">v1.18.7</span></div>
-              <div class="hmeta">局域网直连 · 192.168.1.9</div>
-            </div>
+            <div class="hrname"><span class="hname">HomeNas</span><span class="hver">v1.18.7</span></div>
             <span class="hrole">管理员</span>
           </div>
           <div class="greet">晚上好，林</div>
-          <div class="hstore"><b class="num">4.89</b> / 7.00 TB <span>· 可用 2.11 TB</span></div>
+          <div class="hero-num"><b class="num">4.89</b><span>/ 7.00 TB</span><em>可用 2.11 TB</em></div>
           <div class="hbar"><i style="width:58%"></i><i class="g" style="width:12%"></i></div>
           <div class="hstats">
             <div><b class="num">132,406</b><span>已索引文件</span></div>
@@ -565,17 +648,17 @@
         </div>
 
         <div class="quick">
-          <div class="qt"><span class="ic"><svg class="i"><use href="#i-folder"/></svg></span><span>文件</span></div>
-          <div class="qt"><span class="ic"><svg class="i"><use href="#i-play"/></svg></span><span>媒体</span></div>
-          <div class="qt"><span class="ic"><svg class="i"><use href="#i-swap"/></svg></span><span>传输</span></div>
-          <div class="qt"><span class="ic"><svg class="i"><use href="#i-shield"/></svg></span><span>保险箱</span></div>
-          <div class="qt"><span class="ic"><svg class="i"><use href="#i-chat"/></svg></span><span>对话空间</span></div>
-          <div class="qt"><span class="ic"><svg class="i"><use href="#i-backup"/></svg></span><span>备份</span></div>
-          <div class="qt"><span class="ic"><svg class="i"><use href="#i-devices"/></svg></span><span>设备</span></div>
-          <div class="qt"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span><span>照片</span></div>
+          <div class="qt q1"><span class="ic"><svg class="i"><use href="#i-folder"/></svg></span><span>文件</span></div>
+          <div class="qt q2"><span class="ic"><svg class="i"><use href="#i-play"/></svg></span><span>媒体</span></div>
+          <div class="qt q3"><span class="ic"><svg class="i"><use href="#i-swap"/></svg></span><span>传输</span></div>
+          <div class="qt q4"><span class="ic"><svg class="i"><use href="#i-shield"/></svg></span><span>保险箱</span></div>
+          <div class="qt q5"><span class="ic"><svg class="i"><use href="#i-chat"/></svg></span><span>对话空间</span></div>
+          <div class="qt q6"><span class="ic"><svg class="i"><use href="#i-backup"/></svg></span><span>备份</span></div>
+          <div class="qt q7"><span class="ic"><svg class="i"><use href="#i-devices"/></svg></span><span>设备</span></div>
+          <div class="qt q8"><span class="ic"><svg class="i"><use href="#i-image"/></svg></span><span>照片</span></div>
         </div>
 
-        <div class="sec"><b>传输中心</b><span class="more">全部 ›</span></div>
+        <div class="sec first"><b>传输中心</b><span class="more">全部 ›</span></div>
         <div class="card tasks">
           <div class="task">
             <span class="ti up"><svg class="i"><use href="#i-upload"/></svg></span>
@@ -645,18 +728,22 @@
         <div class="sec"><b>最近文件</b><span class="more">全部 ›</span></div>
         <div class="card recent">
           <div class="li">
-            <span class="th" style="background:var(--cat-image)"><svg class="i"><use href="#i-image"/></svg></span>
-            <div class="lm"><b>IMG_20241202_214113.jpg</b><small class="num">H盘 · 照片/2024/12 · 2 分钟前 · 4.2 MB</small></div>
+            <span class="th" style="background:linear-gradient(145deg,#4F6EF7,#7C5CFF)"><svg class="i"><use href="#i-image"/></svg></span>
+            <div class="grow"><b>IMG_20241202_214113.jpg</b><div class="s">今天 09:12 · 4.2 MB · H盘</div></div>
+            <span class="chev"><svg class="i" style="width:15px;height:15px"><use href="#i-chev"/></svg></span>
           </div>
           <div class="li">
-            <span class="th" style="background:var(--cat-doc)"><svg class="i"><use href="#i-doc"/></svg></span>
-            <div class="lm"><b>项目方案-v5.docx</b><small class="num">I盘 · 归档/文档 · 昨天 · 1.1 MB</small></div>
+            <span class="th" style="background:linear-gradient(145deg,#22C55E,#0E9F6E)"><svg class="i"><use href="#i-video"/></svg></span>
+            <div class="grow"><b>漫长的季节.S01E03.mkv</b><div class="s">昨天 22:40 · 1.8 GB · H盘</div></div>
+            <span class="chev"><svg class="i" style="width:15px;height:15px"><use href="#i-chev"/></svg></span>
           </div>
           <div class="li">
-            <span class="th" style="background:var(--cat-video)"><svg class="i"><use href="#i-video"/></svg></span>
-            <div class="lm"><b>家庭聚会.mp4</b><small class="num">H盘 · 视频/家庭 · 1 小时前 · 2.6 GB · 已看 42%</small></div>
+            <span class="th" style="background:linear-gradient(145deg,#F59E0B,#F97316)"><svg class="i"><use href="#i-doc"/></svg></span>
+            <div class="grow"><b>家庭相册说明.pdf</b><div class="s">12 月 1 日 · 2.1 MB · I盘</div></div>
+            <span class="chev"><svg class="i" style="width:15px;height:15px"><use href="#i-chev"/></svg></span>
           </div>
         </div>
+      </div>
       <nav class="tabbar">
         <div class="tab on"><svg class="i"><use href="#i-home"/></svg><span>首页</span></div>
         <div class="tab"><svg class="i"><use href="#i-folder"/></svg><span>文件</span></div>
@@ -1092,8 +1179,8 @@
     Object.entries(theme.c).forEach(([k,v]) => root.style.setProperty(kebab(k), v));
     // hero：深色主题「深底浅字」/ 浅色主题「主色底 + onPrimary」，均由 token 派生
     const hc = theme.c;
-    root.style.setProperty('--hero-a', theme.dark ? M(hc.primary, 92, '#FFFFFF') : hc.primary);
-    root.style.setProperty('--hero-b', theme.dark ? M(hc.primary, 46, '#8B5CF6') : M(hc.primary, 58, '#8B5CF6'));
+    root.style.setProperty('--hero-a', theme.dark ? M(hc.primary, 86, '#FFFFFF') : hc.primary);
+    root.style.setProperty('--hero-b', theme.dark ? M(hc.primary, 40, '#7C5CFF') : M(hc.primary, 54, '#7C5CFF'));
     root.style.setProperty('--hero-fg', hc.onPrimary);
     root.style.setProperty('--hero-glow', theme.dark ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.13)');
     root.style.setProperty('--warn', WARN[theme.key] || '#F2C879');
@@ -1104,6 +1191,11 @@
     root.style.setProperty('--cat-audio', M(c.primary, 42, '#EE86B5'));
     root.style.setProperty('--cat-archive', WARN[theme.key] || '#F2C879');
     root.style.setProperty('--cat-other', c.textDim);
+    // 宫格 8 色：以主题主色为锚点的彩虹谱（8 个入口一眼可分，又不离题）
+    const Q = theme.dark
+      ? ['#7FB2FF','#A78BFA','#22D3EE','#34D399','#F472B6','#FBBF24','#818CF8','#2DD4BF']
+      : ['#2A64E8','#7C3AED','#0891B2','#059669','#DB2777','#D97706','#4F46E5','#0D9488'];
+    Q.forEach((v,i) => root.style.setProperty('--q' + (i+1), v));
     root.dataset.theme = theme.key;
     document.querySelectorAll('.dot-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.key === theme.key)));
   }

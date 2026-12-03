@@ -25,7 +25,9 @@ import com.linnaspro.app.PlaybackStore
 import com.linnaspro.app.R
 import com.linnaspro.app.ScreenUi
 import com.linnaspro.app.ServerConfig
+import com.linnaspro.app.CollectionsActivity
 import com.linnaspro.app.SharesActivity
+import com.linnaspro.app.ui.files.FilesExtra
 import com.linnaspro.app.Sheet
 import com.linnaspro.app.ThemeColors
 import com.linnaspro.app.TransferStore
@@ -165,9 +167,21 @@ class FileTabController(
                         onOpen = ::onRowOpen,
                         onMore = ::onRowMore,
                         onLongPress = { row -> startSelection(row) },
+                        onExtra = ::openExtra,
                     )
                 }
             }
+        }
+    }
+
+    /** 文件页根视图的三个跨库入口(设计稿放在库卡下方)。 */
+    private fun openExtra(extra: FilesExtra) {
+        when (extra) {
+            FilesExtra.Favorites -> CollectionsActivity.start(host.context)
+            FilesExtra.Shares ->
+                host.context.startActivity(android.content.Intent(host.context, SharesActivity::class.java))
+            FilesExtra.Trash ->
+                host.context.startActivity(android.content.Intent(host.context, com.linnaspro.app.TrashActivity::class.java))
         }
     }
 

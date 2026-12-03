@@ -3,6 +3,7 @@ package com.linnaspro.app.ui.home
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -26,17 +27,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
 
-/** 首页快捷入口。 */
+/**
+ * 首页(v5 设计稿复刻):状态卡 + 8 宫格 + 传输中心 + 照片备份 + 继续观看 + 最近文件。
+ *
+ * 布局对齐 `web-redesign/05-android-设计稿/LinNasPro-android-design-v5.html` 的首页画板:
+ * 卡内不留大块空白、分节标题在卡片之外、行结构统一为「图标砖 + 标题/进度/meta」。
+ * 没有真实数据的区块给空态文案,不填演示数据。
+ */
 enum class HomeQuick { Files, Media, Transfers, Vault, Space, Backup, Devices, Photos }
 
 private fun mbToBytes(mb: Double): Long = (mb * 1024.0 * 1024.0).toLong()
@@ -45,14 +55,14 @@ private fun mbToBytes(mb: Double): Long = (mb * 1024.0 * 1024.0).toLong()
 private fun HomeSection(title: String, action: String? = null, onAction: (() -> Unit)? = null) {
     val lin = LocalLinNasColors.current
     Row(
-        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = lin.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(title, color = lin.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         if (action != null) {
             Text(
                 action, color = lin.primary, fontSize = 11.sp,
-                modifier = Modifier.clickable(enabled = onAction != null) { onAction?.invoke() },
+                modifier = Modifier.clickable(enabled = onAction != null) { onAction?.invoke() }.padding(4.dp),
             )
         }
     }
@@ -63,47 +73,392 @@ private fun HomeCard(content: @Composable () -> Unit) {
     val lin = LocalLinNasColors.current
     Column(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(lin.surface)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(listOf(lin.surfaceHigh.copy(alpha = .55f), lin.surface)))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         content = { content() },
     )
+}
+
+/** 32dp 圆角图标砖:浅色底 + 同色图标(设计稿的行首元素)。 */
+@Composable
+private fun IconTile(icon: Int, tint: Color, size: Int = 32, iconSize: Int = 17) {
+    Box(
+        Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.32f).dp))
+            .background(tint.copy(alpha = .15f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(iconSize.dp))
+    }
+}
+
+/** 4dp 进度条(track + 彩色填充),设计稿里的统一规格。 */
+@Composable
+private fun ThinBar(fraction: Float, color: Color, height: Int = 4) {
+    val lin = LocalLinNasColors.current
+    Box(
+        Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(height.dp / 2))
+            .background(lin.text.copy(alpha = .09f)),
+    ) {
+        Box(
+            Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(height.dp)
+                .clip(RoundedCornerShape(height.dp / 2))
+                .background(color),
+        )
+    }
 }
 
 @Composable
 private fun StatCell(value: String, label: String, modifier: Modifier = Modifier) {
     val lin = LocalLinNasColors.current
-    Column(modifier) {
-        Text(value, color = lin.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = lin.onPrimary.copy(alpha = .72f), fontSize = 10.sp)
+    Column(modifier, horizontalAlignment = Alignment.Start) {
+        Text(value, color = lin.onPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(
+            label, color = lin.onPrimary.copy(alpha = .72f), fontSize = 10.sp,
+            modifier = Modifier.padding(top = 1.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
+@Composable
+private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit) {
+    val lin = LocalLinNasColors.current
+    val ctx = LocalContext.current
+    // 设计稿 v6:亮主色 → 紫 的双色渐变(深色主题提亮 top、加紫底),内层叠柔光与底部压暗
+    val violet = Color(0xFF7C5CFF)
+    val gradTop = if (lin.isDark) lerp(lin.primary, Color.White, .16f) else lin.primary
+    val gradBottom = lerp(lin.primary, violet, if (lin.isDark) .46f else .55f)
+    Box(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(gradTop, gradBottom))),
+    ) {
+        // 顶部柔光
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = .11f), Color.Transparent),
+                    startY = 0f, endY = 220f,
+                ),
+            ),
+        )
+        // 底部压暗,让下半部分统计行沉下去
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    listOf(Color.Transparent, Color.Black.copy(alpha = .12f)),
+                    startY = 150f,
+                ),
+            ),
+        )
+        Column(Modifier.padding(horizontal = 15.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).clip(RoundedCornerShape(4.dp)).background(lin.success))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (state.serverName.isBlank()) stringResource(R.string.home_server_fallback) else state.serverName,
+                    color = lin.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (state.serverVersion.isNotBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    Text("v" + state.serverVersion, color = lin.onPrimary.copy(alpha = .7f), fontSize = 10.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                if (state.roleAdmin) {
+                    Text(
+                        stringResource(R.string.me_profile_role_admin),
+                        color = lin.onPrimary, fontSize = 10.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(7.dp))
+                            .background(lin.onPrimary.copy(alpha = .16f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                } else {
+                    IconButton(onClick = onRefresh, modifier = Modifier.size(26.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_refresh), null,
+                            tint = lin.onPrimary.copy(alpha = .85f), modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                stringResource(state.greetingRes) + if (state.userName.isNotBlank()) {
+                    stringResource(R.string.home_greeting_sep, state.userName)
+                } else "",
+                color = lin.onPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 11.dp),
+            )
+            Text(
+                stringResource(
+                    R.string.home_storage_line,
+                    Formatter.formatShortFileSize(ctx, mbToBytes(state.totalMB - state.freeMB)),
+                    Formatter.formatShortFileSize(ctx, mbToBytes(state.totalMB)),
+                    Formatter.formatShortFileSize(ctx, mbToBytes(state.freeMB)),
+                ),
+                color = lin.onPrimary.copy(alpha = .84f), fontSize = 11.5.sp,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+            Box(Modifier.padding(top = 10.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+                        .background(lin.onPrimary.copy(alpha = .20f)),
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth(state.usedPercent / 100f).height(4.dp)
+                            .background(if (state.critical) lin.danger else lin.onPrimary),
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                StatCell("${state.indexedFiles}", stringResource(R.string.home_stat_indexed), Modifier.weight(1f))
+                Box(Modifier.width(1.dp).height(26.dp).background(lin.onPrimary.copy(alpha = .16f)))
+                StatCell(
+                    "${state.activeTasks}", stringResource(R.string.home_stat_tasks),
+                    Modifier.weight(1f).padding(start = 12.dp),
+                )
+                Box(Modifier.width(1.dp).height(26.dp).background(lin.onPrimary.copy(alpha = .16f)))
+                StatCell(
+                    "${state.backupsOk}/${state.backupsTotal}", stringResource(R.string.home_stat_backups),
+                    Modifier.weight(1f).padding(start = 12.dp),
+                )
+            }
+        }
+    }
+}
+
+
+/** 8 宫格:4 列裸宫格(设计稿无外卡、无「全部」标题)。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickGrid(onQuick: (HomeQuick) -> Unit) {
     val lin = LocalLinNasColors.current
     val items = listOf(
-        Triple(HomeQuick.Files, R.string.home_quick_files, R.drawable.ic_folder),
-        Triple(HomeQuick.Media, R.string.home_quick_media, R.drawable.ic_play),
-        Triple(HomeQuick.Transfers, R.string.home_quick_transfers, R.drawable.ic_transfer),
-        Triple(HomeQuick.Vault, R.string.home_quick_vault, R.drawable.ic_lock),
-        Triple(HomeQuick.Space, R.string.home_quick_space, R.drawable.ic_chat),
-        Triple(HomeQuick.Backup, R.string.home_quick_backup, R.drawable.ic_cloud),
-        Triple(HomeQuick.Devices, R.string.home_quick_devices, R.drawable.ic_devices),
-        Triple(HomeQuick.Photos, R.string.home_quick_photos, R.drawable.ic_image),
+        Triple(HomeQuick.Files, R.drawable.ic_folder, R.string.home_quick_files),
+        Triple(HomeQuick.Media, R.drawable.ic_play, R.string.home_quick_media),
+        Triple(HomeQuick.Transfers, R.drawable.ic_upload, R.string.home_quick_transfers),
+        Triple(HomeQuick.Vault, R.drawable.ic_lock, R.string.home_quick_vault),
+        Triple(HomeQuick.Space, R.drawable.ic_chat, R.string.home_quick_space),
+        Triple(HomeQuick.Backup, R.drawable.ic_cloud, R.string.home_quick_backup),
+        Triple(HomeQuick.Devices, R.drawable.ic_devices, R.string.home_quick_devices),
+        Triple(HomeQuick.Photos, R.drawable.ic_image, R.string.home_quick_photos),
     )
-    FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 4) {
-        items.forEach { (q, label, icon) ->
+    // 设计稿 v6:8 个入口各有一个可区分的色相(深/浅两套),不再统一主色
+    val palette = if (lin.isDark) {
+        listOf(0xFF7FB2FF, 0xFFA78BFA, 0xFF22D3EE, 0xFF34D399, 0xFFF472B6, 0xFFFBBF24, 0xFF818CF8, 0xFF2DD4BF)
+    } else {
+        listOf(0xFF2A64E8, 0xFF7C3AED, 0xFF0891B2, 0xFF059669, 0xFFDB2777, 0xFFD97706, 0xFF4F46E5, 0xFF0D9488)
+    }
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        maxItemsInEachRow = 4,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items.forEachIndexed { idx, item ->
+            val tint = Color(palette[idx % palette.size])
             Column(
-                Modifier.width(76.dp).padding(vertical = 6.dp).clickable { onQuick(q) },
+                Modifier.width(76.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onQuick(item.first) }
+                    .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
-                    Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(lin.primary.copy(alpha = .12f)),
+                    Modifier.size(46.dp).clip(RoundedCornerShape(15.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(tint.copy(alpha = .20f), tint.copy(alpha = .07f)),
+                            ),
+                        ),
                     contentAlignment = Alignment.Center,
-                ) { Icon(painterResource(icon), null, tint = lin.primary, modifier = Modifier.size(19.dp)) }
-                Text(stringResource(label), color = lin.text, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
+                ) {
+                    Icon(painterResource(item.second), null, tint = tint, modifier = Modifier.size(21.dp))
+                }
+                Text(
+                    stringResource(item.third), color = lin.text.copy(alpha = .88f), fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+
+/** 传输中心:优先真实活动任务行(设计稿的三行结构),其次扫描行,再次计数,否则空态。 */
+@Composable
+private fun TasksBody(state: HomeUiState) {
+    val lin = LocalLinNasColors.current
+    val scan = state.scanLine.removePrefix("scan:").toIntOrNull()
+    when {
+        state.tasks.isNotEmpty() -> Column(Modifier.fillMaxWidth()) {
+            state.tasks.forEachIndexed { i, t ->
+                if (i > 0) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(start = 43.dp).height(1.dp)
+                            .background(lin.outline.copy(alpha = .3f)),
+                    )
+                }
+                TaskRow(t)
+            }
+        }
+        state.scanLine.startsWith("scan:") -> {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                IconTile(R.drawable.ic_scan, lin.primary)
+                Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.home_section_transfers), color = lin.text, fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+                        )
+                        Text("${scan ?: 0}%", color = lin.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Box(Modifier.padding(top = 6.dp)) { ThinBar((scan ?: 0) / 100f, lin.primary) }
+                }
+            }
+        }
+        state.activeTasks > 0 -> {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                IconTile(R.drawable.ic_transfer, lin.primary)
+                Text(
+                    stringResource(R.string.home_tasks_active, state.activeTasks), color = lin.text, fontSize = 13.sp,
+                    modifier = Modifier.weight(1f).padding(start = 11.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(stringResource(R.string.home_view_all), color = lin.primary, fontSize = 11.5.sp)
+            }
+        }
+        else -> Text(
+            stringResource(R.string.home_no_tasks), color = lin.textDim, fontSize = 12.5.sp,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        )
+    }
+}
+
+/** 单条任务行:32dp 图标砖 + 标题/百分比 + 4dp 进度 + meta(与设计稿一致)。 */
+@Composable
+private fun TaskRow(t: HomeTaskRow) {
+    val lin = LocalLinNasColors.current
+    val icon = when (t.kind.lowercase()) {
+        "upload" -> R.drawable.ic_upload
+        "download" -> R.drawable.ic_transfer
+        "backup" -> R.drawable.ic_image
+        else -> R.drawable.ic_transfer
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
+    ) {
+        IconTile(icon, lin.primary)
+        Column(Modifier.weight(1f).padding(start = 11.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    t.title, color = lin.text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                Text(
+                    stringResource(R.string.home_task_percent, t.percent),
+                    color = lin.textDim, fontSize = 11.sp,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+            Box(Modifier.padding(top = 4.dp)) { ThinBar(t.percent / 100f, lin.primary) }
+            if (t.meta.isNotBlank()) {
+                Text(
+                    t.meta, color = lin.textDim, fontSize = 10.5.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 照片备份:渐变设备块 + 名称/meta + 状态 chip。 */
+@Composable
+private fun BackupRows(state: HomeUiState) {
+    val lin = LocalLinNasColors.current
+    val gradients = listOf(
+        listOf(Color(0xFF4F6EF7), Color(0xFF8B5CF6)),
+        listOf(Color(0xFFF59E0B), Color(0xFFF97316)),
+        listOf(Color(0xFFEF4444), Color(0xFFDC2626)),
+    )
+    if (state.backups.isEmpty()) {
+        Text(
+            stringResource(R.string.home_empty_backups), color = lin.textDim, fontSize = 12.5.sp,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        )
+        return
+    }
+    state.backups.take(3).forEachIndexed { i, b ->
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
+                    .background(Brush.linearGradient(gradients[i % gradients.size])),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_device_phone), null, tint = Color.White, modifier = Modifier.size(17.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                Text(
+                    b.deviceName, color = lin.text, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (b.count > 0) {
+                    Text(
+                        stringResource(R.string.home_backup_sub, b.count), color = lin.textDim, fontSize = 10.5.sp,
+                        modifier = Modifier.padding(top = 1.dp),
+                    )
+                }
+            }
+            val ok = b.ok && !b.hasFailure
+            Text(
+                stringResource(if (ok) R.string.home_backup_ok else R.string.home_backup_fail),
+                color = if (ok) lin.success else lin.danger, fontSize = 10.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                    .background((if (ok) lin.success else lin.danger).copy(alpha = .13f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            )
+        }
+    }
+}
+
+/** 继续观看:76×48 渐变缩略图 + 标题/meta + 3dp 进度。 */
+@Composable
+private fun WatchRows(state: HomeUiState) {
+    val lin = LocalLinNasColors.current
+    if (state.watchTop.isEmpty()) {
+        Text(
+            stringResource(R.string.home_empty_watch), color = lin.textDim, fontSize = 12.5.sp,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        )
+        return
+    }
+    val tints = listOf(lin.primary, lerp(lin.primary, lin.danger, .45f))
+    state.watchTop.forEachIndexed { i, w ->
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.width(76.dp).height(48.dp).clip(RoundedCornerShape(10.dp))
+                    .background(Brush.linearGradient(listOf(lin.surfaceHigh, tints[i % tints.size].copy(alpha = .55f)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_play), null, tint = Color.White.copy(alpha = .9f), modifier = Modifier.size(18.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                Text(
+                    w.vpath.substringAfterLast('/'), color = lin.text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    stringResource(R.string.home_watch_resume, w.progressPercent), color = lin.textDim, fontSize = 10.5.sp,
+                    modifier = Modifier.padding(top = 1.dp),
+                )
+                Box(Modifier.padding(top = 5.dp)) { ThinBar(w.progressPercent / 100f, lin.primary, height = 3) }
             }
         }
     }
@@ -112,136 +467,39 @@ private fun QuickGrid(onQuick: (HomeQuick) -> Unit) {
 @Composable
 fun HomeScreen(state: HomeUiState, onRefresh: () -> Unit, onQuick: (HomeQuick) -> Unit) {
     val lin = LocalLinNasColors.current
-    val ctx = LocalContext.current
-    val greetRes = when (state.greeting) {
-        Greeting.Morning -> R.string.home_greeting_morning
-        Greeting.Afternoon -> R.string.home_greeting_afternoon
-        Greeting.Evening -> R.string.home_greeting_evening
-        Greeting.Night -> R.string.home_greeting_night
-    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
-        // 状态卡
-        Column(
-            Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(Brush.linearGradient(listOf(lin.primary, lin.surfaceHigh)))
-                .padding(16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(7.dp).clip(RoundedCornerShape(4.dp)).background(lin.success))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    if (state.serverName.isBlank()) stringResource(R.string.home_server_fallback) else state.serverName,
-                    color = lin.onPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                )
-                if (state.serverVersion.isNotBlank()) {
-                    Text("v" + state.serverVersion, color = lin.onPrimary.copy(alpha = .7f), fontSize = 10.sp)
-                }
-                IconButton(onClick = onRefresh, modifier = Modifier.size(30.dp)) {
-                    Icon(
-                        painterResource(R.drawable.ic_refresh), null,
-                        tint = lin.onPrimary.copy(alpha = .85f), modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-            Text(
-                stringResource(greetRes), color = lin.onPrimary, fontSize = 18.sp,
-                fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp),
-            )
-            Text(
-                stringResource(
-                    R.string.home_storage_summary,
-                    Formatter.formatShortFileSize(ctx, mbToBytes(state.totalMB)),
-                    Formatter.formatShortFileSize(ctx, mbToBytes(state.freeMB)),
-                ),
-                color = lin.onPrimary.copy(alpha = .78f), fontSize = 11.sp,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-            Box(
-                Modifier.fillMaxWidth().padding(top = 8.dp).height(4.dp)
-                    .clip(RoundedCornerShape(2.dp)).background(lin.onPrimary.copy(alpha = .22f)),
-            ) {
-                Box(
-                    Modifier.fillMaxWidth(state.usedPercent / 100f).height(4.dp)
-                        .background(if (state.critical) lin.danger else lin.onPrimary),
-                )
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                StatCell("${state.indexedFiles}", stringResource(R.string.home_stat_indexed), Modifier.weight(1f))
-                StatCell("${state.activeTasks}", stringResource(R.string.home_stat_tasks), Modifier.weight(1f))
-                StatCell("${state.backupsOk}/${state.backupsTotal}", stringResource(R.string.home_stat_backups), Modifier.weight(1f))
-            }
-        }
+        HeroCard(state, onRefresh)
+        Spacer(Modifier.height(14.dp))
+        QuickGrid(onQuick)
 
-        HomeSection(stringResource(R.string.home_view_all))
-        HomeCard { QuickGrid(onQuick) }
+        HomeSection(
+            stringResource(R.string.home_section_transfers),
+            stringResource(R.string.home_view_all),
+        ) { onQuick(HomeQuick.Transfers) }
+        HomeCard { TasksBody(state) }
 
-        HomeSection(stringResource(R.string.home_section_transfers))
+        HomeSection(
+            stringResource(R.string.home_section_backups),
+            stringResource(R.string.home_manage),
+        ) { onQuick(HomeQuick.Backup) }
+        HomeCard { BackupRows(state) }
+
+        HomeSection(
+            stringResource(R.string.home_section_watch),
+            stringResource(R.string.home_view_all),
+        ) { onQuick(HomeQuick.Media) }
+        HomeCard { WatchRows(state) }
+
+        HomeSection(stringResource(R.string.home_section_recent))
         HomeCard {
-            when {
-                state.scanLine.startsWith("scan:") -> {
-                    val pct = state.scanLine.removePrefix("scan:").toIntOrNull() ?: 0
-                    Text(stringResource(R.string.home_scanning, pct), color = lin.text, fontSize = 12.sp)
-                    Box(
-                        Modifier.fillMaxWidth().padding(top = 6.dp).height(4.dp)
-                            .clip(RoundedCornerShape(2.dp)).background(lin.surfaceHigh),
-                    ) { Box(Modifier.fillMaxWidth(pct / 100f).height(4.dp).background(lin.primary)) }
-                }
-                state.activeTasks <= 0 -> Text(stringResource(R.string.home_no_tasks), color = lin.textDim, fontSize = 12.sp)
-                else -> Text("${state.activeTasks}", color = lin.text, fontSize = 12.sp)
-            }
+            Text(
+                stringResource(R.string.home_empty_recent), color = lin.textDim, fontSize = 12.5.sp,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            )
         }
-
-        if (state.watchTop.isNotEmpty()) {
-            HomeSection(stringResource(R.string.home_section_watch))
-            HomeCard {
-                state.watchTop.forEach { w ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                        Text(
-                            w.vpath.substringAfterLast('/'), color = lin.text, fontSize = 12.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        Box(
-                            Modifier.fillMaxWidth().padding(top = 4.dp).height(3.dp)
-                                .clip(RoundedCornerShape(2.dp)).background(lin.surfaceHigh),
-                        ) { Box(Modifier.fillMaxWidth(w.progressPercent / 100f).height(3.dp).background(lin.primary)) }
-                    }
-                }
-            }
-        }
-
-        if (state.backups.isNotEmpty()) {
-            HomeSection(stringResource(R.string.home_section_backups))
-            HomeCard {
-                state.backups.forEach { b ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_cloud), null, tint = lin.textDim, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            b.deviceName, color = lin.text, fontSize = 12.sp,
-                            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            stringResource(if (b.ok) R.string.home_backup_ok else R.string.home_backup_fail),
-                            color = if (b.ok) lin.success else lin.danger, fontSize = 10.sp,
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(R.string.home_retry), color = lin.primary, fontSize = 11.sp,
-            modifier = Modifier.clickable { onRefresh() },
-        )
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(28.dp))
     }
 }

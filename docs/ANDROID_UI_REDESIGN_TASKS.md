@@ -184,6 +184,10 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-081 | i18n 齐平校验：`values/strings.xml` 与 `values-en/strings.xml` 各 1329 条、双向差集为空；新版页面（首页/我的/备份/传输/媒体头部）文案全部 stringResource，无新增硬编码；英文长句已按 `maxLines=1 + Ellipsis` 兜底。 |
 | 2026-12-03 | 本条 | T-082 | 发版 1.9.6 / versionCode 108：`release.ps1 -AndroidOnly` 产出 APK 与 `android-version.json`；CHANGELOG/PLAN/DEVELOPMENT_STATUS/AGENTS/README/RELEASING/ARCHITECTURE 版本行同步。 |
 | 2026-12-03 | 本条 | T-083 | 新增 `docs/ANDROID_UI_ACCEPTANCE.md`：9 组 30 项真机清单（导航/首页/文件/我的/备份/传输/媒体/主题语言/升级回滚），含问题记录表，供设备上逐项勾选。 |
+| 2026-12-03 | 本条 | T-090 | 首页按 v5 设计稿重做（v5.6）：hero 收紧、8 宫格去外卡并上 8 色相、四个分节标题移出卡片、任务/设备/观看/最近文件全部改为设计稿行结构；`HomeUiState` 新增 `tasks`/`recent` 与纯函数 `homeTaskRowsFrom`/`homeRecentRowsFrom`（`HomeUiStateTest` 覆盖）。 |
+| 2026-12-03 | 本条 | T-091 | 首页接真实数据：传输中心消费 `/api/tasks` 活动任务，最近文件消费本地数据库 `recent()`；无数据时保持空态，不再出现演示数字。 |
+| 2026-12-03 | 本条 | T-092 | 文件页库卡压缩为三行 + 状态 pill 同行；根视图新增「我的收藏 / 文件分享 / 回收站」三行入口（`CollectionsActivity`/`SharesActivity`/`TrashActivity`），仅根目录且非选择态显示。 |
+| 2026-12-03 | 本条 | T-093 | 新增 `ui/settings/PreferencesActivity`（外观与体验：主题网格/语言；传输与备份：下载目录/备份入口），`AndroidManifest` 注册；`MainActivity.onMeItem` 的 Theme/Language 与 BackupPrefs/DownloadDir 改走新页面，修复「点设置项进旧界面」。 |
 | 2026-12-03 | 本条 | T-084 | 任务清单新增 §11 回滚预案：单 PR `git revert`、整体 `git checkout 93707e0 -- android/`、直接装旧 APK；数据兼容（仅新增 `last_tab_key`/`me_groups` 两个 key）、服务端零改动；分支建议 merge 不合 squash。 |
 | 2026-12-03 | 本条 | T-070 | 媒体页头部改 Compose 试点：新增 `ui/media/MediaHeader.kt`（`MediaHeaderState` + `MediaHeaderBar` 胶囊分段 + 文件夹路径 + 「离线可用 N 项」入口），`activity_main.xml` 媒体页顶部加 `media_header_compose`（ComposeView），旧 `mediaToggle`/`mediaModeToggle` 保留视图但隐藏；`MediaTabController` 接线回调，切类型回根目录、切模式换适配器与原来 1:1。 |
 | 2026-12-03 | 本条 | T-071/T-072 | **延后**：月分组时间线（`MediaTimelineState`）与整页 Compose 网格迁移涉及 `MediaGridAdapter`/`MediaFolderAdapter` 重写与 3 万条滚动性能验证，风险与回归面大，列为 P7 之后的优化 backlog；P6 仅保留 `MediaTabController` 胶水层不变。 |

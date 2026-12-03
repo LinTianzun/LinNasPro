@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -155,6 +156,68 @@ internal fun rowThumb(x: ListRow, basePath: String): String? {
     return vp.ifEmpty { null }
 }
 
+/** 文件页根视图的两个入口之外的三个跨库入口(设计稿:库卡下方的「我的收藏 / 文件分享 / 回收站」)。 */
+enum class FilesExtra { Favorites, Shares, Trash }
+
+/** 库卡下方的三行卡:我的收藏 / 文件分享 / 回收站。 */
+@Composable
+private fun RootExtrasCard(onExtra: (FilesExtra) -> Unit) {
+    val colors = LocalLinNasColors.current
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+    ) {
+        ExtraRow(R.drawable.ic_star, colors.primary, stringResource(R.string.files_quick_favorites),
+            stringResource(R.string.files_quick_favorites_meta), last = false) { onExtra(FilesExtra.Favorites) }
+        ExtraRow(R.drawable.ic_link, colors.text, stringResource(R.string.files_quick_shares),
+            stringResource(R.string.files_quick_shares_meta), last = false) { onExtra(FilesExtra.Shares) }
+        ExtraRow(R.drawable.ic_trash_bin, colors.danger, stringResource(R.string.files_quick_trash),
+            stringResource(R.string.files_quick_trash_meta), last = true) { onExtra(FilesExtra.Trash) }
+    }
+}
+
+@Composable
+private fun ExtraRow(
+    icon: Int,
+    tint: Color,
+    title: String,
+    meta: String,
+    last: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalLinNasColors.current
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(tint.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(16.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(title, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(
+                    meta, color = colors.textDim, fontSize = 10.5.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp),
+                )
+            }
+            Icon(
+                painterResource(R.drawable.ic_chevron), null, tint = colors.textDim,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+        if (!last) {
+            Box(Modifier.fillMaxWidth().padding(start = 52.dp).height(1.dp).background(colors.outline.copy(alpha = 0.35f)))
+        }
+    }
+}
+
 @Composable
 fun FilesList(
     state: FilesListState,
@@ -163,7 +226,9 @@ fun FilesList(
     onMore: (ListRow, View) -> Unit,
     onLongPress: (ListRow) -> Unit,
     modifier: Modifier = Modifier,
+    onExtra: ((FilesExtra) -> Unit)? = null,
 ) {
+    val showExtras = onExtra != null && state.basePath.isEmpty() && !state.selecting
     if (state.gridMode) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
@@ -187,6 +252,11 @@ fun FilesList(
                     onLongPress = onLongPress,
                 )
             }
+            if (showExtras) {
+                item(key = "root-extras", span = { GridItemSpan(maxLineSpan) }) {
+                    RootExtrasCard(onExtra = onExtra!!)
+                }
+            }
         }
     } else {
         LazyColumn(
@@ -209,6 +279,9 @@ fun FilesList(
                     onMore = onMore,
                     onLongPress = onLongPress,
                 )
+            }
+            if (showExtras) {
+                item(key = "root-extras") { RootExtrasCard(onExtra = onExtra!!) }
             }
         }
     }
@@ -369,7 +442,10 @@ internal fun libUsedFraction(disk: DiskInfo?): Float? {
     return ((disk.totalMB - disk.freeMB).toFloat() / disk.totalMB.toFloat()).coerceIn(0f, 1f)
 }
 
-/** 根视图的「库卡」:容量细条 + 可用空间 + 只读/离线 chip(v4 预览 §文件库卡)。 */
+/**
+ * 根视图的「库卡」:紧凑三行(名称 / 容量·可用 / 细条)——对齐 v5 设计稿的文件页。
+ * 右侧是读写 / 只读 / 离线状态 pill,不再用大图标 + 大留白。
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LibCard(
@@ -387,92 +463,86 @@ private fun LibCard(
     val offline = state.libDisks.isNotEmpty() && disk == null
     val usedPercent = libUsedFraction(disk)
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .padding(horizontal = 4.dp, vertical = 3.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(colors.surface)
-            .border(1.dp, colors.outline.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+            .border(1.dp, colors.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
             .combinedClickable(
                 onClick = { onOpen(row) },
                 onLongClick = { Haptics.longPress(view); onLongPress(row) },
             )
-            .padding(12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(colors.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_cloud),
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = lib.name,
-                        color = colors.text,
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (lib.readOnly) {
-                        Spacer(Modifier.width(6.dp))
-                        LibChip(stringResource(R.string.files_read_only), colors.primary)
-                    }
-                    if (offline) {
-                        Spacer(Modifier.width(6.dp))
-                        LibChip(stringResource(R.string.files_lib_offline), colors.textDim)
-                    }
-                }
-                Text(
-                    text = lib.path,
-                    color = colors.textDim,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-                if (disk != null && usedPercent != null) {
-                    Box(
-                        Modifier.fillMaxWidth().padding(top = 8.dp).height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(colors.surfaceHigh),
-                    ) {
-                        Box(
-                            Modifier.fillMaxWidth(usedPercent).height(4.dp)
-                                .background(colors.primary),
-                        )
-                    }
-                    Text(
-                        text = stringResource(
-                            R.string.files_lib_free,
-                            Formatter.formatShortFileSize(ctx, disk.freeMB * 1024L * 1024L),
-                            Formatter.formatShortFileSize(ctx, disk.totalMB * 1024L * 1024L),
-                        ),
-                        color = colors.textDim,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(top = 5.dp),
-                    )
-                }
-            }
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(colors.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(
-                painter = painterResource(R.drawable.ic_chevron),
+                painter = painterResource(R.drawable.ic_library),
                 contentDescription = null,
-                tint = colors.textDim,
-                modifier = Modifier.padding(start = 4.dp).size(18.dp),
+                tint = colors.primary,
+                modifier = Modifier.size(18.dp),
             )
         }
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(
+                text = lib.name,
+                color = colors.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (disk != null && disk.totalMB > 0) {
+                    stringResource(
+                        R.string.files_lib_meta,
+                        Formatter.formatShortFileSize(ctx, (disk.totalMB - disk.freeMB) * 1024L * 1024L),
+                        Formatter.formatShortFileSize(ctx, disk.totalMB * 1024L * 1024L),
+                        Formatter.formatShortFileSize(ctx, disk.freeMB * 1024L * 1024L),
+                    )
+                } else {
+                    lib.path
+                },
+                color = colors.textDim,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 1.dp),
+            )
+            if (disk != null && usedPercent != null) {
+                Box(
+                    Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(colors.text.copy(alpha = 0.09f)),
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth(usedPercent).height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (usedPercent > 0.9f) colors.danger else colors.primary),
+                    )
+                }
+            }
+        }
+        val (label, tint) = when {
+            offline -> stringResource(R.string.files_lib_offline) to colors.textDim
+            lib.readOnly -> stringResource(R.string.files_read_only) to colors.danger
+            else -> stringResource(R.string.files_lib_writable) to colors.success
+        }
+        LibChip(label, tint)
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron),
+            contentDescription = null,
+            tint = colors.textDim,
+            modifier = Modifier.padding(start = 5.dp).size(15.dp),
+        )
     }
 }
 

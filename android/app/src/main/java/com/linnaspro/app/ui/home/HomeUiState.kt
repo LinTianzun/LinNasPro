@@ -2,6 +2,7 @@ package com.linnaspro.app.ui.home
 
 import com.linnaspro.app.data.Overview
 import com.linnaspro.app.data.OverviewLib
+import com.linnaspro.app.data.ServerTask
 
 /** 首页问候时段(按本地小时)。 */
 enum class Greeting { Morning, Afternoon, Evening, Night }
@@ -15,11 +16,50 @@ data class HomeLibRow(
     val offline: Boolean,
 )
 
+/** 首页「传输中心」任务行(服务端任务中心 /api/tasks 的活动任务)。 */
+data class HomeTaskRow(
+    val id: String,
+    val title: String,
+    val percent: Int,
+    val kind: String,
+    val meta: String,
+)
+
+/**
+ * 把服务端任务映射成首页任务行:只取活动任务、最多 3 条。
+ * 标签由调用方传入(资源化),保持本文件纯 Kotlin 可单测。
+ */
+fun homeTaskRowsFrom(
+    tasks: List<ServerTask>,
+    kindLabel: (String) -> String,
+    stateLabel: (String) -> String,
+    speed: (Long) -> String,
+): List<HomeTaskRow> = tasks.filter { it.isActive }.take(3).map { t ->
+    val pct = (t.progress * 100f).toInt().coerceIn(0, 100)
+    val parts = buildList {
+        kindLabel(t.kind).takeIf { it.isNotBlank() }?.let { add(it) }
+        if (t.speedBps > 0L) add(speed(t.speedBps))
+        (t.error.ifBlank { stateLabel(t.state) }).takeIf { it.isNotBlank() }?.let { add(it) }
+    }
+    HomeTaskRow(
+        id = t.id,
+        title = t.title.ifBlank { t.kind },
+        percent = pct,
+        kind = t.kind,
+        meta = parts.joinToString(" · "),
+    )
+}
+
 /** 首页「继续观看」行。 */
 data class HomeWatchRow(val vpath: String, val progressPercent: Int)
 
-/** 首页「照片备份」行。 */
-data class HomeBackupRow(val deviceName: String, val ok: Boolean, val hasFailure: Boolean)
+/** 首页「照片备份」行(count = 该设备已备份张数,0 表示未知)。 */
+data class HomeBackupRow(
+    val deviceName: String,
+    val ok: Boolean,
+    val hasFailure: Boolean,
+    val count: Int = 0,
+)
 
 /**
  * 首页状态:纯数据 + 纯 mapper,全部逻辑可单测。
@@ -27,6 +67,12 @@ data class HomeBackupRow(val deviceName: String, val ok: Boolean, val hasFailure
  */
 data class HomeUiState(
     val greeting: Greeting = Greeting.Evening,
+    /** 问候文案资源(由 greeting 推导,UI 直接 stringResource)。 */
+    val greetingRes: Int = com.linnaspro.app.R.string.home_greeting_evening,
+    /** 当前登录用户名(用于「下午好,林」);空串表示未登录/未知。 */
+    val userName: String = "",
+    /** 是否管理员(状态卡右上角角色 chip)。 */
+    val roleAdmin: Boolean = false,
     val serverName: String = "",
     val serverVersion: String = "",
     val usedMB: Double = 0.0,
@@ -41,6 +87,8 @@ data class HomeUiState(
     val backupsTotal: Int = 0,
     val libs: List<HomeLibRow> = emptyList(),
     val scanLine: String = "",
+    /** 传输中心任务行(真实服务端任务,空表示无活动任务)。 */
+    val tasks: List<HomeTaskRow> = emptyList(),
     val watch: List<HomeWatchRow> = emptyList(),
     val backups: List<HomeBackupRow> = emptyList(),
     val unreadAlerts: Int = 0,
@@ -112,6 +160,29 @@ fun backupRowsOf(devices: List<Pair<String, String>>): List<HomeBackupRow> =
             deviceName = name,
             ok = s == "ok",
             hasFailure = s == "fail" || s == "error",
+        )
+    }
+
+/** 问候枚举 → 文案资源。 */
+fun greetingResOf(g: Greeting): Int = when (g) {
+    Greeting.Morning -> com.linnaspro.app.R.string.home_greeting_morning
+    Greeting.Afternoon -> com.linnaspro.app.R.string.home_greeting_afternoon
+    Greeting.Evening -> com.linnaspro.app.R.string.home_greeting_evening
+    Greeting.Night -> com.linnaspro.app.R.string.home_greeting_night
+}
+
+/**
+ * 首页备份行(真实设备):失败张数 > 0 或结果为 fail/error 时为异常。
+ * 与 [backupRowsOf] 并存——后者供 overview 的简单设备对使用。
+ */
+fun backupRowsFromDevices(devices: List<com.linnaspro.app.BackupDevice>): List<HomeBackupRow> =
+    devices.map { d ->
+        val failed = d.failed > 0 || d.result.lowercase() in setOf("fail", "error")
+        HomeBackupRow(
+            deviceName = d.name,
+            ok = !failed,
+            hasFailure = failed,
+            count = d.uploaded,
         )
     }
 

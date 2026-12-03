@@ -427,11 +427,17 @@ class MainActivity : AppCompatActivity(), TabHost {
             com.linnaspro.app.ui.me.MeItem.Alerts -> startActivity(Intent(this, AlertsActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Audit -> startActivity(Intent(this, AuditActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Users -> startActivity(Intent(this, UserAdminActivity::class.java))
-            com.linnaspro.app.ui.me.MeItem.Theme, com.linnaspro.app.ui.me.MeItem.Language -> openSettings(4)
+            com.linnaspro.app.ui.me.MeItem.Theme, com.linnaspro.app.ui.me.MeItem.Language ->
+                com.linnaspro.app.ui.settings.PreferencesActivity.start(
+                    this, com.linnaspro.app.ui.settings.PreferencesActivity.SECTION_APPEARANCE,
+                )
             com.linnaspro.app.ui.me.MeItem.Backup -> startActivity(
                 Intent(this, com.linnaspro.app.ui.backup.BackupActivity::class.java),
             )
-            com.linnaspro.app.ui.me.MeItem.BackupPrefs, com.linnaspro.app.ui.me.MeItem.DownloadDir -> openSettings(2)
+            com.linnaspro.app.ui.me.MeItem.BackupPrefs, com.linnaspro.app.ui.me.MeItem.DownloadDir ->
+                com.linnaspro.app.ui.settings.PreferencesActivity.start(
+                    this, com.linnaspro.app.ui.settings.PreferencesActivity.SECTION_TRANSFER,
+                )
             com.linnaspro.app.ui.me.MeItem.Password -> settingsTab.changePasswordFlow()
             else -> toast(getString(R.string.me_soon))
         }
