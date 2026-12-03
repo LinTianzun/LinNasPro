@@ -12,6 +12,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.linnaspro.app.OfflineDownloader
 import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.R
+import com.linnaspro.app.ThemeColors
 import com.linnaspro.app.Sheet
 import com.linnaspro.app.SpeedMeter
 import com.linnaspro.app.transfer.TransferService
@@ -285,7 +286,8 @@ class TransferTabController(
             offlineViews[o.vpath] = v
             val pct = o.percent
             v.findViewById<TextView>(R.id.tname).text = o.name
-            v.findViewById<TextView>(R.id.tstate).text = when (o.status) {
+            val stateView = v.findViewById<TextView>(R.id.tstate)
+            stateView.text = when (o.status) {
                 OfflineStore.ST_DOWNLOADING -> "缓存中 $pct%"
                 OfflineStore.ST_PAUSED -> "已暂停 $pct%"
                 OfflineStore.ST_DONE -> if (o.savedUri.isNotBlank())
@@ -293,6 +295,14 @@ class TransferTabController(
                 else ctx.getString(R.string.ui_cached_playable_only_in_this)
                 else -> "失败: ${o.msg}"
             }
+            // 状态文字按语义着色:缓存中/暂停=主色,完成=成功,失败=危险
+            stateView.setTextColor(
+                when (o.status) {
+                    OfflineStore.ST_DONE -> ThemeColors.color(ctx, R.attr.lSuccess)
+                    OfflineStore.ST_FAILED -> ThemeColors.color(ctx, R.attr.lDanger)
+                    else -> ThemeColors.primary(ctx)
+                },
+            )
             val ospeed = v.findViewById<TextView>(R.id.tspeed)
             val offSpeed = offlineSpeedText(o)
             ospeed.text = offSpeed
