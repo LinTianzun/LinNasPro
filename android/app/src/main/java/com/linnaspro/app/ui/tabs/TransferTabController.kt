@@ -53,7 +53,9 @@ class TransferTabController(
     private lateinit var downloadsHeading: android.widget.TextView
     private lateinit var serverHeading: android.widget.TextView
     private lateinit var serverTaskEmpty: View
-    private lateinit var statusText: android.widget.TextView
+    private lateinit var statUpload: android.widget.TextView
+    private lateinit var statDownload: android.widget.TextView
+    private lateinit var statOffline: android.widget.TextView
 
     /** v4 P5:服务端任务列表(5s 拉一次;行视图复用,避免每秒重建)。 */
     private val serverTaskViews = mutableMapOf<String, View>()
@@ -94,7 +96,9 @@ class TransferTabController(
         downloadsHeading = root.findViewById(R.id.downloadsHeading)
         serverHeading = root.findViewById(R.id.serverTasksTitle)
         serverTaskEmpty = root.findViewById(R.id.serverTasksEmpty)
-        statusText = root.findViewById(R.id.transfersStatusText)
+        statUpload = root.findViewById(R.id.transfersStatUpload)
+        statDownload = root.findViewById(R.id.transfersStatDownload)
+        statOffline = root.findViewById(R.id.transfersStatOffline)
     }
 
     /** 开始每秒轮询(在 onResume 调用;幂等,先移除旧回调)。 */
@@ -149,11 +153,9 @@ class TransferTabController(
         val offline = OfflineStore.all(ctx).size
         val downloads = Downloads.tasks(ctx).size
         val server = activeServerTaskCount(serverTasks)
-        statusText.text = if (uploads + server == 0 && offline == 0 && downloads == 0) {
-            ctx.getString(R.string.transfer_status_idle)
-        } else {
-            ctx.getString(R.string.transfer_status_fmt, uploads + server, uploads, offline, downloads, server)
-        }
+        statUpload.text = (uploads + server).toString()
+        statDownload.text = downloads.toString()
+        statOffline.text = offline.toString()
         if (serverTasks.isNotEmpty()) {
             serverTaskList.visibility = android.view.View.VISIBLE
         }
