@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.util.LruCache
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
@@ -46,6 +47,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -579,7 +583,28 @@ class ImageActivity : AppCompatActivity() {
             val zoom: ZoomableImageView,
             val progress: CircularProgressIndicator,
             val errorBox: LinearLayout,
-        ) : RecyclerView.ViewHolder(itemView)
+        ) : RecyclerView.ViewHolder(itemView) {
+            /** 当前绑定的页号;异步回调回来时用它判断 holder 是否已被复用。 */
+            var boundPosition: Int = -1
+        }
+
+        /**
+         * GIF 字节缓存(按 LRU 上限 8MB)。
+         *
+         * 原来每次绑定都重新下载并解一份 ByteArray,滑动时 N 页 = N 个线程 + N 份字节;
+         * 字节本身与页无关、可安全复用,缓存后滑动只在首次真正取一次。
+         */
+        private val gifBytes = object : LruCache<String, ByteArray>(8 * 1024 * 1024) {
+            override fun sizeOf(key: String, value: ByteArray): Int = value.size
+        }
+
+        /**
+         * GIF 取字节用的线程池:核心 0 + 60s 回收,空闲时线程自动退出,不会常驻。
+         * 上限 2 路,避免快速滑动时开出一堆线程同时抢网络/磁盘。
+         */
+        private val gifPool = ThreadPoolExecutor(
+            0, 2, 60L, TimeUnit.SECONDS, LinkedBlockingQueue(),
+        )
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
             val ctx = parent.context
@@ -643,21 +668,22 @@ class ImageActivity : AppCompatActivity() {
             holder.errorBox.visibility = View.GONE
             holder.errorBox.setOnClickListener { bindLoad(holder, position) }
             val url = urls.getOrElse(position) { "" }
+            holder.boundPosition = position
             // GIF 动图:Coil 默认只解首帧,这里单独取字节解码成动画 Drawable 播放。
             if (isGifUrl(url, names.getOrElse(position) { "" })) {
-                Thread {
+                val cached = gifBytes.get(url)
+                if (cached != null) {
+                    applyGif(holder, position, decodeAnimated(cached))
+                    return
+                }
+                gifPool.execute {
                     val bytes = fetchBytes(url)
+                    if (bytes != null) gifBytes.put(url, bytes)
                     val d = bytes?.let { decodeAnimated(it) }
-                    holder.zoom.post {
-                        holder.progress.visibility = View.GONE
-                        if (d != null) {
-                            holder.errorBox.visibility = View.GONE
-                            holder.zoom.setImageDrawable(d)
-                        } else {
-                            holder.errorBox.visibility = View.VISIBLE
-                        }
-                    }
-                }.start()
+                    // 回主线程前先确认这一页仍绑定在同一个 holder 上:
+                    // 快速滑动时 holder 早已被复用,不加判断会把上一页的动图贴到当前页。
+                    holder.zoom.post { applyGif(holder, position, d) }
+                }
                 return
             }
             holder.zoom.load(toData(url)) {
@@ -673,6 +699,18 @@ class ImageActivity : AppCompatActivity() {
                         holder.errorBox.visibility = View.VISIBLE
                     }
                 })
+            }
+        }
+
+        /** 把解码好的动图贴到 holder;holder 已被复用则直接丢弃。 */
+        private fun applyGif(holder: Holder, position: Int, d: android.graphics.drawable.Drawable?) {
+            if (holder.boundPosition != position) return
+            holder.progress.visibility = View.GONE
+            if (d != null) {
+                holder.errorBox.visibility = View.GONE
+                holder.zoom.setImageDrawable(d)
+            } else {
+                holder.errorBox.visibility = View.VISIBLE
             }
         }
 
