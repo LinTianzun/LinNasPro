@@ -55,7 +55,7 @@ const entriesSizeText = computed(() => fmtSize(entries.value.reduce((sum, e) => 
 
 // ---------------- 系列视图（范围 / 按类型） ----------------
 type VScope = 'dir' | 'all' | 'series' | `k:${string}`
-const scope = ref<VScope>('all')
+const scope = ref<VScope>('dir') // 默认目录浏览:进来就是当前目录,与「我的文件」一致
 const flat = ref<VaultEntry[]>([])
 const flatLoading = ref(false)
 const sel = ref('')
@@ -141,13 +141,18 @@ function pickRow(e: VaultEntry) {
   sel.value = e.path
 }
 
+// 解锁状态只在这里响应一次:解锁后同时载入目录与扁平清单,锁定/失效时清空全部状态。
 watch(
   () => vault.unlocked,
   (on) => {
-    if (on) void loadFlat()
-    else {
+    if (on) {
+      void load()
+      void loadFlat()
+    } else {
+      entries.value = []
       flat.value = []
       sel.value = ''
+      path.value = ''
     }
   },
   { immediate: true },
@@ -180,14 +185,6 @@ onMounted(async () => {
   await vault.refreshStatus()
   if (vault.unlocked) await load()
 })
-
-watch(
-  () => vault.unlocked,
-  (u) => {
-    if (u) void load()
-    else entries.value = []
-  },
-)
 
 // 注意:一级文件夹的相对路径是 "a"(无前导斜杠),必须拼成 /v/a;
 // 之前写成 `/v${path}`,会得到 /va,面包屑因此识别不到保险箱里的文件夹。
@@ -232,7 +229,9 @@ function vItem(e: VaultEntry) {
 
 function enter(e: VaultEntry) {
   if (e.isDir) {
+    scope.value = 'dir'
     path.value = e.path
+    sel.value = ''
     void load()
     return
   }
@@ -734,14 +733,37 @@ useHotkeys(
       <div class="vault__panel">
       <aside class="vsr">
         <p class="vsr__title">范围</p>
-        <button class="vsr__item" :class="{ 'vsr__item--on': scope === 'all' }" type="button" @click="setScope('all')">
+        <button
+          class="vsr__item"
+          data-testid="vault-scope-dir"
+          :class="{ 'vsr__item--on': scope === 'dir' }"
+          type="button"
+          @click="setScope('dir')"
+        >
+          <LnIcon name="folder" :size="15" /><span class="vsr__nm">目录浏览</span>
+          <span class="vsr__count">{{ dirCount }}</span>
+        </button>
+        <button
+          class="vsr__item"
+          data-testid="vault-scope-all"
+          :class="{ 'vsr__item--on': scope === 'all' }"
+          type="button"
+          @click="setScope('all')"
+        >
           <LnIcon name="lock" :size="15" /><span class="vsr__nm">全部文件</span>
           <span class="vsr__count" :title="`共 ${entriesSizeText}`">{{ flat.length }}</span>
         </button>
-        <button class="vsr__item" :class="{ 'vsr__item--on': scope === 'series' }" type="button" @click="setScope('series')">
+        <button
+          class="vsr__item"
+          data-testid="vault-scope-series"
+          :class="{ 'vsr__item--on': scope === 'series' }"
+          type="button"
+          @click="setScope('series')"
+        >
           <LnIcon name="film" :size="15" /><span class="vsr__nm">我的系列</span>
           <span class="vsr__count">{{ seriesCount }}</span>
         </button>
+        <div class="vsr__divider" />
         <p class="vsr__title">按类型</p>
         <button
           v-for="t in KIND_TABS"
@@ -754,18 +776,13 @@ useHotkeys(
           <LnIcon :name="t.icon" :size="15" /><span class="vsr__nm">{{ t.label }}</span>
           <span class="vsr__count">{{ kindCounts[t.k] || 0 }}</span>
         </button>
-        <div class="vsr__divider" />
-        <button class="vsr__item" type="button" @click="setScope('dir')">
-          <LnIcon name="folder" :size="15" /><span class="vsr__nm">目录浏览</span>
-          <span class="vsr__count">{{ dirCount }}</span>
-        </button>
       </aside>
       <div class="vault__bar">
         <Breadcrumb :path="crumbPath" :lib-name="'保险箱'" @navigate="goSeg" />
         <div class="vault__ops">
           <div class="vault__seg">
-            <button class="vault__seg-btn" :class="{ 'vault__seg-btn--on': view === 'list' }" type="button" title="列表" @click="setView('list')"><LnIcon name="list" :size="15" /></button>
-            <button class="vault__seg-btn" :class="{ 'vault__seg-btn--on': view === 'grid' }" type="button" title="网格" @click="setView('grid')"><LnIcon name="grid" :size="15" /></button>
+            <button class="vault__seg-btn" data-testid="vault-view-list" :class="{ 'vault__seg-btn--on': view === 'list' }" type="button" title="列表" @click="setView('list')"><LnIcon name="list" :size="15" /></button>
+            <button class="vault__seg-btn" data-testid="vault-view-grid" :class="{ 'vault__seg-btn--on': view === 'grid' }" type="button" title="网格" @click="setView('grid')"><LnIcon name="grid" :size="15" /></button>
           </div>
           <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
           <LnBtn variant="primary" size="sm" icon="upload" @click="pickFiles">上传加密</LnBtn>
@@ -1063,14 +1080,16 @@ useHotkeys(
   background: var(--l-surface); border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg); box-shadow: var(--card-shadow);
   overflow: hidden;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 .vault__panel .vault__bar { padding: var(--sp-2) var(--sp-3); border-bottom: var(--stroke) solid var(--l-outline); }
 .vault__body {
   grid-column: 2;
-  grid-row: 2; padding: var(--sp-2) var(--sp-3) var(--sp-3); min-height: 220px; }
+  grid-row: 2; padding: var(--sp-2) var(--sp-3) var(--sp-3); min-height: 0; overflow: auto; }
 .vault__panel .vault__list { gap: 0; }
 .vault__panel .vrow { border-radius: var(--radius-md); padding-left: var(--sp-2); padding-right: var(--sp-2); }
-.vault__panel .vcard { background: var(--l-surface-high); }
+
 
 /* 已解锁:页头(对齐原型 v9 的 .head) */
 .vhead { display: flex; align-items: flex-end; gap: var(--sp-3); flex-wrap: wrap; }
@@ -1085,7 +1104,7 @@ useHotkeys(
   .vhead__acts { width: 100%; }
 }
 
-.vault { display: flex; flex-direction: column; gap: var(--sp-3); }
+.vault { display: flex; flex-direction: column; gap: var(--sp-3); flex: 1 1 auto; min-height: 0; }
 .vault__form {
   width: min(320px, 100%);
   display: flex;
@@ -1144,8 +1163,8 @@ useHotkeys(
 }
 .vrow__more:hover { color: var(--l-text); background: var(--l-outline); }
 
-/* 网格:方块卡片 */
-.vault__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
+/* 网格:与「我的文件」FileGrid/FileEntry 同一套规格(列宽/比例/hover/标签) */
+.vault__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-3); }
 .vcard {
   display: flex;
   flex-direction: column;
@@ -1154,23 +1173,32 @@ useHotkeys(
   border-radius: var(--radius-md);
   overflow: hidden;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
-.vcard:hover { border-color: var(--l-primary); transform: translateY(-2px); }
-.vcard__thumb { position: relative; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
+.vcard:hover {
+  border-color: var(--l-primary);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px -6px rgb(15 23 42 / 0.40);
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--l-ink) 40%, transparent);
+}
+.vcard__thumb { position: relative; aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
 .vcard__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .vcard__more {
   position: absolute;
   top: 6px;
   right: 6px;
   display: inline-flex;
-  padding: 4px;
-  border-radius: var(--radius-sm);
-  background: var(--l-ink); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-ink) 45%, transparent);
-  color: var(--l-text);
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-surface) 82%, transparent);
+  color: var(--l-text-dim);
 }
-.vcard__label { padding: var(--sp-2); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vcard__label { padding: var(--sp-2) var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .vcard__name { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vcard__meta { font-size: var(--fs-xs); color: var(--l-text-dim); }
 
