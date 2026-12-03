@@ -4,6 +4,8 @@
 import { computed, ref } from 'vue'
 
 type Tag = 'entry' | 'type' | 'agg' | 'lib'
+/** 详情面板四种状态(供子组件 props 使用) */
+export type DetailTag = Tag
 
 interface Active {
   tag: Tag

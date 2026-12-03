@@ -59,6 +59,12 @@ export function fileIcon(name: string, isDir: boolean): string {
   }
 }
 
+/** 详情面板的「类型」文案:按扩展名取大写类型名,无扩展名回落到「文件」。 */
+export function fileTypeLabel(name: string): string {
+  const i = name.lastIndexOf('.')
+  return i > 0 ? `${name.slice(i + 1).toUpperCase()} 文件` : '文件'
+}
+
 /** 整数千分位（全站数字统一用它，不依赖系统 locale）。 */
 export function fmtInt(n: number): string {
   if (!Number.isFinite(n)) return '—'

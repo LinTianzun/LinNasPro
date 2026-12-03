@@ -13,11 +13,13 @@ import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
 import Breadcrumb from './Breadcrumb.vue'
+import DetailPanel from './DetailPanel.vue'
 import FileGrid from './FileGrid.vue'
 import FileList from './FileList.vue'
 import FileToolbar from './FileToolbar.vue'
 import ScopeRail from './ScopeRail.vue'
 import { useDetailPanel } from './useDetailPanel'
+import type { AggRow, AggScope } from './agg'
 import LibraryGrid from './LibraryGrid.vue'
 import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
@@ -43,7 +45,7 @@ import CollectionPickModal from '@/features/collection/CollectionPickModal.vue'
 import ShareCreateModal from '@/features/shares/ShareCreateModal.vue'
 import ZipPreviewModal from './ZipPreviewModal.vue'
 import type { KindHit, LsEntry } from '@/api/modules/files'
-import { fileIcon, fileKind, fmtDateTime, fmtInt, fmtSize, fmtTime } from '@/lib/format'
+import { fileIcon, fileKind, fmtDateTime, fmtSize, fmtTime } from '@/lib/format'
 import { compareNatural } from '@/lib/naturalSort'
 import { isPathMediaHidden } from '@/lib/mediaHide'
 import { isArchiveName } from '@/lib/zipPreview'
@@ -188,7 +190,7 @@ async function loadCounts() {
   ])
   counts.value = { all, libs, types: Object.fromEntries(types), favorites: favs, collections: cols, shares: shr, trash: ov }
 }
-const showDetail = computed(() => !!detailEntry.value || !!detailLib.value || !!typeRow.value)
+const showDetail = computed(() => !!detailTag.value)
 const scopeActive = computed(() => {
   if (typeKind.value) return `type:${typeKind.value}`
   return store.libId ? `lib:${store.libId}` : 'all'
@@ -256,18 +258,6 @@ function onRailSelect(key: string) {
 }
 
 /* ===== 二级范围(我的收藏/我的合集/文件分享/回收站):跨存储库聚合 ===== */
-type AggScope = 'favorites' | 'collections' | 'shares' | 'trash'
-interface AggRow {
-  key: string
-  name: string
-  isDir: boolean
-  size?: number
-  time?: number
-  lib?: string
-  libName?: string
-  path?: string
-  sub?: string
-}
 const aggScope = computed<AggScope | ''>(() => {
   const v = String(route.query.scope || '')
   return v === 'favorites' || v === 'collections' || v === 'shares' || v === 'trash' ? v : ''
@@ -956,9 +946,20 @@ function entryClick(e: LsEntry, ev?: MouseEvent) {
 }
 
 /** 详情面板的「类型」文案:文件夹 / 扩展名大写 / 未知。 */
-function entryTypeLabel(name: string): string {
-  const i = name.lastIndexOf('.')
-  return i > 0 ? name.slice(i + 1).toUpperCase() + ' 文件' : '文件'
+// 详情面板:打开当前条目 / 类型行,以及收藏态(面板只管展示,动作都回抛到这里)。
+const detailFavorite = computed(() => (detailEntry.value ? favSet.value.has(store.joinPath(detailEntry.value.name)) : false))
+function detailOpen() {
+  if (typeRow.value) activateTypeRow(typeRow.value)
+  else if (detailEntry.value) void activateEntry(detailEntry.value)
+}
+function detailRevealType() {
+  if (typeRow.value) revealTypeRow(typeRow.value)
+}
+function detailOpenAgg() {
+  if (aggRow.value) openAggRow(aggRow.value)
+}
+function detailEnterLib() {
+  if (detailLib.value) enterLib(detailLib.value)
 }
 
 /** 右侧详情面板里的按钮:复用行内菜单的处理分支,避免两套逻辑漂移。 */
@@ -1293,119 +1294,25 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         <p class="browse__stats">{{ contentStats }}</p>
       </div>
 
-      <aside v-if="!detailEntry && !detailLib && typeRow" class="bwdetail" data-testid="detail-type" aria-label="文件详情">
-        <div class="bwdetail__hd">
-          <span class="bwdetail__hd-t">详情</span>
-          <button class="bwdetail__x" type="button" title="关闭" @click="clearDetail('type')">
-            <LnIcon name="x" :size="14" />
-          </button>
-        </div>
-        <div class="bwdetail__prev"><LnIcon :name="fileIcon(typeRow.name, false)" :size="34" /></div>
-        <div class="bwdetail__name2" :title="typeRow.name">{{ typeRow.name }}</div>
-        <dl class="bwdetail__rows">
-          <div><dt>存储库</dt><dd>{{ typeRow.libName }}</dd></div>
-          <div><dt>目录</dt><dd class="bwdetail__path" :title="typeRow.dir">{{ typeRow.dir }}</dd></div>
-          <div><dt>大小</dt><dd>{{ fmtSize(typeRow.size) }}</dd></div>
-          <div><dt>修改</dt><dd>{{ fmtTime(typeRow.modTime) }}</dd></div>
-        </dl>
-        <div class="bwdetail__grid">
-          <button class="bwdetail__op bwdetail__op--primary" type="button" @click="activateTypeRow(typeRow)">打开</button>
-          <button class="bwdetail__op" type="button" title="跳到该文件所在的存储库目录" @click="revealTypeRow(typeRow)">定位</button>
-        </div>
-      </aside>
-
-      <aside v-if="detailEntry" class="bwdetail" data-testid="detail" aria-label="条目详情">
-        <div class="bwdetail__hd">
-          <span class="bwdetail__hd-t">详情</span>
-          <button class="bwdetail__x" type="button" title="关闭" @click="clearDetail('entry')">
-            <LnIcon name="x" :size="14" />
-          </button>
-        </div>
-        <div class="bwdetail__prev" :class="{ 'bwdetail__prev--dir': detailEntry.isDir }">
-          <LnIcon :name="detailEntry.isDir ? 'folder' : fileIcon(detailEntry.name, false)" :size="detailEntry.isDir ? 44 : 34" />
-        </div>
-        <div class="bwdetail__name2" :title="detailEntry.name">{{ detailEntry.name }}</div>
-        <dl class="bwdetail__rows">
-          <div><dt>类型</dt><dd>{{ detailEntry.isDir ? '文件夹' : entryTypeLabel(detailEntry.name) }}</dd></div>
-          <div><dt>{{ detailEntry.isDir ? '包含' : '大小' }}</dt><dd>{{ detailEntry.isDir ? '—' : fmtSize(detailEntry.size) }}</dd></div>
-          <div><dt>修改</dt><dd>{{ fmtTime(detailEntry.modTime) }}</dd></div>
-          <div><dt>位置</dt><dd class="bwdetail__path" :title="store.joinPath(detailEntry.name)">{{ store.path }}</dd></div>
-        </dl>
-        <div class="bwdetail__chips">
-          <button v-if="!detailEntry.isDir" class="bwdetail__chip" type="button" @click="runDetailAction('download')"><LnIcon name="download" :size="13" />下载</button>
-          <button class="bwdetail__chip" type="button" @click="runDetailAction('share')"><LnIcon name="link" :size="13" />分享</button>
-          <button class="bwdetail__chip" type="button" @click="runDetailAction('fav')">
-            <LnIcon name="star" :size="13" />{{ favSet.has(store.joinPath(detailEntry.name)) ? '取消收藏' : '收藏' }}
-          </button>
-        </div>
-        <div class="bwdetail__grid">
-          <button class="bwdetail__op bwdetail__op--primary" type="button" @click="activateEntry(detailEntry)">打开</button>
-          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('rename')">重命名</button>
-          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('move')">移动到</button>
-          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('copy')">复制到</button>
-          <button class="bwdetail__op" type="button" @click="runDetailAction('zip')">{{ detailEntry.isDir ? '打包下载' : 'Zip 下载' }}</button>
-          <button v-if="!store.readonly" class="bwdetail__op bwdetail__op--danger" type="button" @click="runDetailAction('delete')">删除</button>
-        </div>
-      </aside>
-
-      <!-- 详情常驻:未选中时显示空态(参照 v9) -->
-      <aside v-if="aggRow" class="bwdetail" aria-label="条目详情">
-        <div class="bwdetail__hd">
-          <span class="bwdetail__hd-t">详情</span>
-          <button class="bwdetail__x" type="button" title="关闭" @click="clearDetail('agg')">
-            <LnIcon name="x" :size="14" />
-          </button>
-        </div>
-        <div class="bwdetail__prev" :class="{ 'bwdetail__prev--dir': aggRow.isDir }">
-          <LnIcon :name="aggRow.isDir ? 'folder' : fileIcon(aggRow.name, false)" :size="aggRow.isDir ? 44 : 34" />
-        </div>
-        <div class="bwdetail__name2" :title="aggRow.name">{{ aggRow.name }}</div>
-        <dl class="bwdetail__rows">
-          <div><dt>类型</dt><dd>{{ aggRow.isDir ? '文件夹' : entryTypeLabel(aggRow.name) }}</dd></div>
-          <div v-if="aggRow.size"><dt>大小</dt><dd>{{ fmtSize(aggRow.size) }}</dd></div>
-          <div v-if="aggRow.libName"><dt>存储库</dt><dd>{{ aggRow.libName }}</dd></div>
-          <div v-if="aggRow.path"><dt>路径</dt><dd class="bwdetail__path" :title="aggRow.path">{{ aggRow.path }}</dd></div>
-          <div v-if="aggRow.time"><dt>时间</dt><dd>{{ fmtTime(aggRow.time) }}</dd></div>
-        </dl>
-        <div class="bwdetail__grid">
-          <button class="bwdetail__op bwdetail__op--primary bwdetail__op--wide" type="button" @click="openAggRow(aggRow)">打开</button>
-        </div>
-      </aside>
-
-      <aside v-if="!detailEntry && !detailLib && !typeRow && !aggRow" class="bwdetail" data-testid="detail-empty" aria-label="详情">
-        <div class="bwdetail__hd">
-          <span class="bwdetail__hd-t">详情</span>
-        </div>
-        <div class="bwdetail__idle">
-          <div class="bwdetail__idle-ic"><LnIcon name="file" :size="24" /></div>
-          <b>未选择</b>
-          <small>点击文件查看详情；选中后可下载、分享、<br>重命名、移动或删除</small>
-          <div class="bwdetail__idle-num">{{ store.libId ? store.entries.length : railLibs.length }}</div>
-          <small>{{ store.libId ? '当前目录条目' : '存储库' }}</small>
-        </div>
-      </aside>
-
-      <aside v-if="!detailEntry && detailLib" class="bwdetail" data-testid="detail-lib" aria-label="存储库详情">
-        <div class="bwdetail__hd">
-          <span class="bwdetail__hd-t">详情</span>
-          <button class="bwdetail__x" type="button" title="关闭" @click="clearDetail('lib')">
-            <LnIcon name="x" :size="14" />
-          </button>
-        </div>
-        <div class="bwdetail__prev bwdetail__prev--dir"><LnIcon name="drive" :size="40" /></div>
-        <div class="bwdetail__name2" :title="detailLib.name">{{ detailLib.name }}</div>
-        <dl class="bwdetail__rows">
-          <div><dt>路径</dt><dd :title="detailLib.path">{{ detailLib.path }}</dd></div>
-          <div><dt>容量</dt><dd>{{ fmtSize((detailLib.totalMB || 0) * 1024 * 1024) }}</dd></div>
-          <div><dt>已用</dt><dd>{{ fmtSize(Math.max(0, (detailLib.totalMB || 0) - (detailLib.freeMB || 0)) * 1024 * 1024) }}</dd></div>
-          <div><dt>可用</dt><dd>{{ fmtSize((detailLib.freeMB || 0) * 1024 * 1024) }}</dd></div>
-          <div><dt>文件</dt><dd>{{ fmtInt(detailLib.files || 0) }} 个</dd></div>
-          <div><dt>属性</dt><dd>{{ detailLib.offline ? '离线' : detailLib.readOnly ? '只读' : '可读写' }}</dd></div>
-        </dl>
-        <div class="bwdetail__grid">
-          <button class="bwdetail__op bwdetail__op--primary bwdetail__op--wide" type="button" @click="enterLib(detailLib)">进入此库</button>
-        </div>
-      </aside>
+      <DetailPanel
+        class="browse__detail"
+        :tag="detailTag"
+        :entry="detailEntry"
+        :type-row="typeRow"
+        :agg-row="aggRow"
+        :lib="detailLib"
+        :dir-path="store.path"
+        :idle-count="store.libId ? store.entries.length : railLibs.length"
+        :idle-label="store.libId ? '当前目录条目' : '存储库'"
+        :favorite="detailFavorite"
+        :readonly="store.readonly"
+        @close="clearDetail()"
+        @action="runDetailAction"
+        @open="detailOpen"
+        @reveal-type="detailRevealType"
+        @open-agg="detailOpenAgg"
+        @enter-lib="detailEnterLib"
+      />
     </div>
 
     <!-- 行内浮动菜单(定位到点击处) -->
@@ -1536,75 +1443,6 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 </template>
 
 <style scoped>
-/* 右侧详情:所有范围共用标题、预览、元信息与操作骨架。 */
-.bwdetail {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  background: var(--l-surface);
-}
-.bwdetail__hd {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 42px;
-  padding: 0 var(--sp-3);
-}
-.bwdetail__hd-t { font-size: var(--fs-caption); font-weight: 600; letter-spacing: .04em; color: var(--l-text-dim); }
-.bwdetail__x { border: 0; background: transparent; color: var(--l-text-dim); cursor: pointer; padding: 3px; border-radius: var(--radius-sm); }
-.bwdetail__x:hover { background: var(--l-surface-high); color: var(--l-text); }
-.bwdetail__prev {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 9;
-  margin: var(--sp-3) var(--sp-4);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 3%, var(--l-surface));
-  color: var(--l-text-dim);
-}
-.bwdetail__prev--dir { color: var(--l-primary); }
-.bwdetail__name2 {
-  display: block;
-  min-height: 24px;
-  padding: 0 var(--sp-4) var(--sp-2);
-  overflow: hidden;
-  color: var(--l-text);
-  font-size: var(--fs-md);
-  font-weight: 600;
-  line-height: 24px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.bwdetail__rows { margin: 0; padding: 0 var(--sp-4); display: flex; flex-direction: column; }
-.bwdetail__rows > div { display: flex; justify-content: space-between; gap: var(--sp-2); padding: 7px 0; border-bottom: var(--stroke) dashed var(--l-outline); font-size: var(--fs-caption); }
-.bwdetail__rows > div:last-child { border-bottom: 0; }
-.bwdetail__rows dt { color: var(--l-text-dim); flex: none; }
-.bwdetail__rows dd { margin: 0; color: var(--l-text); flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
-.bwdetail__chips { display: flex; flex-wrap: wrap; gap: 6px; padding: var(--sp-2) var(--sp-4) 0; }
-.bwdetail__chip {
-  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
-  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
-  background: transparent; color: var(--l-text-dim); font-size: var(--fs-caption); cursor: pointer;
-}
-.bwdetail__chip:hover { color: var(--l-primary); border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline)); }
-.bwdetail__grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
-.bwdetail__op {
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  min-height: 30px; padding: 0 6px;
-  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm);
-  background: var(--l-surface); color: var(--l-text);
-  font-size: var(--fs-caption); white-space: nowrap; cursor: pointer;
-}
-.bwdetail__op:hover { border-color: var(--l-primary); color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface)); }
-.bwdetail__op--primary { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); font-weight: 600; }
-.bwdetail__op--primary:hover { background: var(--l-primary); color: var(--l-on-primary); filter: brightness(.96); }
-.bwdetail__op--danger { color: var(--l-danger); border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-danger) 34%, var(--l-outline)); }
-.bwdetail__op--wide { grid-column: 1 / -1; }
-
 /* 键盘光标与详情选中分离,避免单击详情被误认为批量选中。 */
 /* 键盘光标落在 FileList / FileGrid 渲染的行上,需穿透组件 scoped 样式。 */
 .browse__main :deep(.is-cursor) {
@@ -1778,7 +1616,6 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .tvrow__dir, .tvrow__time { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tvrow__size { font-size: var(--fs-caption); color: var(--l-text-dim); text-align: right; font-variant-numeric: tabular-nums; }
 .tv__more { display: flex; justify-content: center; padding: var(--sp-2) 0; }
-.bwdetail__op { white-space: nowrap; }
 @media (max-width: 980px) {
   .tvrow { grid-template-columns: 18px minmax(0, 1fr) 84px; }
   .tvrow__time { display: none; }
@@ -1877,11 +1714,10 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   padding: var(--sp-3);
   overscroll-behavior: contain;
 }
-.bwdetail {
+.browse__detail {
   grid-column: 3;
   grid-row: 1 / -1;
   width: auto;
-  padding: 0;
   border-left: var(--stroke) solid var(--l-outline);
 }
 .browse__stats {
@@ -1895,18 +1731,10 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   color: var(--l-text-dim);
   font-size: var(--fs-caption);
 }
-/* 详情空态(常驻右栏) */
-.bwdetail__idle { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 40px 14px; color: var(--l-text-dim); }
-.bwdetail__idle-ic { width: 52px; height: 52px; border-radius: var(--radius-md); display: grid; place-items: center;
-  background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface-high)); color: var(--l-primary); }
-.bwdetail__idle b { font-size: var(--fs-sm); color: var(--l-text); font-weight: 600; margin-top: 6px; }
-.bwdetail__idle small { font-size: var(--fs-xs); line-height: 1.7; }
-.bwdetail__idle-num { font-size: 26px; font-weight: 700; color: var(--l-primary); }
 @media (max-width: 1180px) {
   .browse__wrap { grid-template-columns: 170px minmax(0, 1fr); }
   /* 窄屏把详情变成底部抽屉:选中条目即可看,点 × 关闭 */
-  .bwdetail {
+  .browse__detail {
     position: fixed;
     left: var(--sp-2);
     right: var(--sp-2);
@@ -1943,11 +1771,11 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   .browse__railbtn { display: inline-flex; }
   .browse__strip-note { width: 100%; margin-left: 0; }
   /* 触控目标不小于 44px */
-  .browse__op, .bwdetail__op, .bwdetail__chip { min-height: 44px; }
+  .browse__op { min-height: 44px; }
 }
 @media (max-width: 720px) {
   .browse__h1 { font-size: var(--fs-xl); }
-  .bwdetail { max-height: 70vh; }
+  .browse__detail { max-height: 70vh; }
 }
 </style>
 

@@ -63,6 +63,25 @@ test.describe('我的文件', () => {
     await chooser
   })
 
+  test('视图切换:列表 ⇄ 网格', async ({ page }) => {
+    await page.getByTestId('lib-card-lib1').dblclick()
+    await expect(page.getByTestId('file-list')).toBeVisible()
+    await page.getByTestId('view-grid').click()
+    await expect(page.getByTestId('file-grid')).toBeVisible()
+    await expect(page.getByTestId('file-card')).toHaveCount(3)
+    await page.getByTestId('view-list').click()
+    await expect(page.getByTestId('file-entry')).toHaveCount(3)
+  })
+
+  test('详情面板:未选中是空态,选中后出现详情,关闭后回到空态', async ({ page }) => {
+    await page.getByTestId('lib-card-lib1').dblclick()
+    await expect(page.getByTestId('detail-empty')).toBeVisible()
+    await page.getByTestId('file-entry').filter({ hasText: '2024年春节.mp4' }).click()
+    await expect(page.getByTestId('detail')).toContainText('MP4 文件')
+    await page.getByTestId('detail-close').click()
+    await expect(page.getByTestId('detail-empty')).toBeVisible()
+  })
+
   test('页面无 serious 级可访问性问题', async ({ page }) => {
     await page.getByTestId('lib-card-lib1').dblclick()
     await expectNoSeriousA11y(page)
