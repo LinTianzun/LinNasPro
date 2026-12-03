@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v6 传输卡片底:表面色竖向渐变 + 1dp 描边,比平面色更有层次 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:endColor="?attr/lSurface"
+        android:startColor="?attr/lSurfaceHigh" />
+    <corners android:radius="@dimen/radius_lg" />
+    <stroke
+        android:width="@dimen/stroke_hairline"
+        android:color="?attr/lOutline" />
+</shape>

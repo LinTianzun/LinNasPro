@@ -127,6 +127,16 @@ class TransferTabController(
         }
     }
 
+    /** 按行类型给图标砖换图标与着色,失败时静默(不影响主流程)。 */
+    private fun bindIcon(v: android.view.View, iconRes: Int, colorAttr: Int) {
+        val img = v.findViewById<android.widget.ImageView>(R.id.ticon) ?: return
+        img.setImageResource(iconRes)
+        val ta = v.context.obtainStyledAttributes(intArrayOf(colorAttr))
+        val color = ta.getColor(0, 0)
+        ta.recycle()
+        img.imageTintList = android.content.res.ColorStateList.valueOf(color)
+    }
+
     private fun bindBackupCard(root: View) {
         val card = root.findViewById<View>(R.id.transfersBackupCard) ?: return
         val sub = root.findViewById<TextView>(R.id.transfersBackupSub)
@@ -224,6 +234,7 @@ class TransferTabController(
                 serverTaskViews[t.id] = v
                 serverTaskList.addView(v, index)
             }
+            bindIcon(v, R.drawable.ic_transfer, R.attr.lPrimary)
             v.findViewById<android.widget.TextView>(R.id.tname).text = t.title.ifBlank { t.kind }
             val stateLabel = ctx.getString(
                 when (t.state) {
@@ -282,6 +293,7 @@ class TransferTabController(
                 uploadViews[t.id] = v
                 transferList.addView(v)
             }
+            bindIcon(v, R.drawable.ic_download, R.attr.lPrimary)
             v.findViewById<TextView>(R.id.tname).text = row.name
             v.findViewById<TextView>(R.id.tstate).text = row.stateText
             val speed = v.findViewById<TextView>(R.id.tspeed)
@@ -332,6 +344,7 @@ class TransferTabController(
             val v = inflater.inflate(R.layout.item_transfer, offlineList, false)
             offlineViews[o.vpath] = v
             val pct = o.percent
+            bindIcon(v, R.drawable.ic_download, R.attr.lTextDim)
             v.findViewById<TextView>(R.id.tname).text = o.name
             val stateView = v.findViewById<TextView>(R.id.tstate)
             stateView.text = when (o.status) {
@@ -411,6 +424,7 @@ class TransferTabController(
         for (d in downloads) {
             val v = inflater.inflate(R.layout.item_transfer, downloadList, false)
             downloadViews[d.id] = v
+            bindIcon(v, if (d.kind == "upload") R.drawable.ic_upload else R.drawable.ic_download, R.attr.lPrimary)
             v.findViewById<TextView>(R.id.tname).text = d.title
             val stateText = when (d.state) {
                 TransferStore.ST_DONE -> ctx.getString(R.string.ui_saved) + (

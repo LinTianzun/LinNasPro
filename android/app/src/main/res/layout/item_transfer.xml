@@ -1,73 +1,91 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 传输任务卡片:圆角卡片 + 进度条 + 文字操作按钮。所有 id 与 Kotlin 引用保持一致。 -->
+<!-- 传输任务卡片(v6):渐变底 + 32dp 图标砖 + 标题/状态 + 4dp 进度 + 底部操作。
+     所有 id 与 TransferTabController 引用保持一致。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:layout_marginBottom="10dp"
+    android:background="@drawable/bg_card_gradient"
     android:orientation="vertical"
-    android:background="@drawable/bg_card"
-    android:padding="@dimen/card_padding"
-    android:layout_marginBottom="@dimen/space_3">
+    android:paddingHorizontal="14dp"
+    android:paddingVertical="13dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/ticon"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@drawable/bg_icon_tile"
+            android:contentDescription="@null"
+            android:padding="8dp"
+            android:src="@drawable/ic_transfer"
+            app:tint="?attr/lPrimary" />
+
         <TextView
             android:id="@+id/tname"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="11dp"
             android:layout_weight="1"
-            android:textColor="?attr/lText"
-            android:textSize="@dimen/text_md"
-            android:textStyle="bold"
+            android:ellipsize="middle"
             android:maxLines="1"
-            android:ellipsize="middle" />
-        <TextView
-            android:id="@+id/tstate"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/space_2"
-            android:textColor="?attr/lTextDim"
-            android:textSize="@dimen/text_caption" />
+            android:textColor="?attr/lText"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <com.google.android.material.progressindicator.LinearProgressIndicator
         android:id="@+id/tprog"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_3"
+        android:layout_marginTop="10dp"
+        app:indicatorColor="?attr/lPrimary"
         app:trackColor="?attr/lOutline"
         app:trackCornerRadius="@dimen/radius_pill"
-        app:trackThickness="6dp"
-        app:indicatorColor="?attr/lPrimary" />
+        app:trackThickness="4dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginTop="@dimen/space_2"
-        android:gravity="center_vertical|end">
-        <!-- 速度独立放在卡片左下角,不再拼在「上传中 42%」后面 -->
+        android:layout_marginTop="7dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
         <TextView
-            android:id="@+id/tspeed"
+            android:id="@+id/tstate"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:gravity="start|center_vertical"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:textColor="?attr/lTextDim"
-            android:textSize="@dimen/text_caption"
+            android:textSize="10.5sp" />
+
+        <TextView
+            android:id="@+id/tspeed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:textColor="?attr/lTextDim"
+            android:textSize="10.5sp"
             android:visibility="gone" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/tmore"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minWidth="0dp"
-            android:visibility="gone"
             android:text="@string/transfer_save_as"
-            android:textSize="@dimen/text_caption" />
+            android:textSize="11.5sp"
+            android:visibility="gone" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/tclear"
             style="@style/Widget.Material3.Button.TextButton"
@@ -75,15 +93,16 @@
             android:layout_height="wrap_content"
             android:minWidth="0dp"
             android:text="@string/action_clear"
-            android:textSize="@dimen/text_caption" />
+            android:textSize="11.5sp" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/tact"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="2dp"
             android:minWidth="0dp"
-            android:layout_marginStart="@dimen/space_2"
             android:text="@string/action_pause"
-            android:textSize="@dimen/text_caption" />
+            android:textSize="11.5sp" />
     </LinearLayout>
 </LinearLayout>

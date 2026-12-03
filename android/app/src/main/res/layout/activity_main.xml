@@ -491,7 +491,7 @@
                         android:clickable="true"
                         android:focusable="true"
                         android:foreground="?attr/selectableItemBackground"
-                        app:cardBackgroundColor="?attr/lSurface"
+                        app:cardBackgroundColor="?attr/lSurfaceHigh"
                         app:cardCornerRadius="@dimen/radius_lg"
                         app:cardElevation="0dp"
                         app:strokeColor="?attr/lOutline"
@@ -543,7 +543,7 @@
                         android:clickable="true"
                         android:focusable="true"
                         android:foreground="?attr/selectableItemBackground"
-                        app:cardBackgroundColor="?attr/lSurface"
+                        app:cardBackgroundColor="?attr/lSurfaceHigh"
                         app:cardCornerRadius="@dimen/radius_lg"
                         app:cardElevation="0dp"
                         app:strokeColor="?attr/lOutline"
@@ -600,24 +600,21 @@
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 
-                    <!-- v4 P5:四源概览状态卡 -->
-                    <com.google.android.material.card.MaterialCardView
+                    <!-- v6 四源总览:主色渐变 hero 卡(上传 / 下载 / 离线) -->
+                    <FrameLayout
                         android:id="@+id/transfersStatusCard"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        app:cardBackgroundColor="?attr/lSurface"
-                        app:cardCornerRadius="@dimen/radius_lg"
-                        app:cardElevation="0dp"
-                        app:strokeColor="?attr/lOutline"
-                        app:strokeWidth="1dp">
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_transfers_hero"
+                        android:clipToOutline="true">
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="horizontal"
-                            android:paddingHorizontal="14dp"
-                            android:paddingVertical="12dp">
+                            android:paddingHorizontal="18dp"
+                            android:paddingVertical="16dp">
 
                             <LinearLayout
                                 android:layout_width="0dp"
@@ -630,19 +627,21 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="0"
-                                    android:textColor="?attr/lText"
-                                    android:textSize="17sp"
+                                    android:textColor="?attr/lOnPrimary"
+                                    android:textSize="21sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/transfersStatUploadLabel"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="1dp"
+                                    android:layout_marginTop="2dp"
+                                    android:alpha="0.72"
                                     android:text="@string/transfer_stat_upload"
-                                    android:textColor="?attr/lTextDim"
-                                    android:textSize="10sp" />
+                                    android:textColor="?attr/lOnPrimary"
+                                    android:textSize="10.5sp" />
                             </LinearLayout>
+
                             <LinearLayout
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
@@ -654,19 +653,21 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="0"
-                                    android:textColor="?attr/lText"
-                                    android:textSize="17sp"
+                                    android:textColor="?attr/lOnPrimary"
+                                    android:textSize="21sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/transfersStatDownloadLabel"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="1dp"
+                                    android:layout_marginTop="2dp"
+                                    android:alpha="0.72"
                                     android:text="@string/transfer_stat_download"
-                                    android:textColor="?attr/lTextDim"
-                                    android:textSize="10sp" />
+                                    android:textColor="?attr/lOnPrimary"
+                                    android:textSize="10.5sp" />
                             </LinearLayout>
+
                             <LinearLayout
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
@@ -678,21 +679,22 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="0"
-                                    android:textColor="?attr/lText"
-                                    android:textSize="17sp"
+                                    android:textColor="?attr/lOnPrimary"
+                                    android:textSize="21sp"
                                     android:textStyle="bold" />
 
                                 <TextView
                                     android:id="@+id/transfersStatOfflineLabel"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginTop="1dp"
+                                    android:layout_marginTop="2dp"
+                                    android:alpha="0.72"
                                     android:text="@string/transfer_stat_offline"
-                                    android:textColor="?attr/lTextDim"
-                                    android:textSize="10sp" />
+                                    android:textColor="?attr/lOnPrimary"
+                                    android:textSize="10.5sp" />
                             </LinearLayout>
                         </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
+                    </FrameLayout>
 
                     <TextView
                         style="@style/TextLabel"
