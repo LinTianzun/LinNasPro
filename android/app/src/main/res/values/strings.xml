@@ -654,12 +654,17 @@
     <string name="login_skip">跳过登录，只用访问口令进入</string>
     <string name="main_status_disconnected">未连接</string>
     <string name="media_video">视频</string>
-    <string name="media_image">图片</string>
+    <string name="media_image">照片</string>
     <string name="media_music">音乐</string>
+    <string name="media_continue_watch">继续观看</string>
+    <string name="media_watch_meta">%1$d%% · 剩余 %2$d 分钟</string>
     <string name="media_all">全部</string>
     <string name="media_empty_title">还没有媒体文件</string>
     <string name="media_empty_hint">切换类型或上传视频、图片、音乐后即可浏览</string>
     <string name="backup_title">相册自动备份</string>
+    <string name="backup_entry_title">备份与恢复</string>
+    <string name="backup_entry_sub">照片备份 · 尚未备份</string>
+    <string name="backup_entry_sub_state">照片备份 · %1$s · 已备份 %2$d 张</string>
     <string name="backup_sub">自动备份照片 / 视频</string>
     <string name="backup_target_dir">目标目录</string>
     <string name="backup_pick_dir">在媒体库中选择文件夹</string>
@@ -1196,7 +1201,7 @@
     <string name="tab_media">媒体</string>
     <string name="transfer_section_count">%1$s · %2$d</string>
     <string name="transfer_page_sub">上传 · 下载 · 相册备份 · 离线缓存</string>
-    <string name="media_page_sub">照片 · 视频 · 音乐</string>
+    <string name="media_page_sub">按库筛选 · 4 类</string>
     <string name="media_group_count">%1$d 项</string>
     <string name="media_page_sub_count">%1$s · %2$d 项</string>
     <string name="tab_transfers">传输</string>
@@ -1247,7 +1252,7 @@
     <string name="me_profile_role_admin">管理员</string>
     <string name="me_profile_role_user">成员</string>
     <string name="me_profile_role_viewer">只读</string>
-    <string name="me_storage_title">存储空间</string>
+    <string name="me_storage_title">存储库</string>
     <string name="me_storage_summary">已用 %1$s / 共 %2$s</string>
     <string name="me_group_count">%1$d 项</string>
     <string name="me_group_personal">个人</string>

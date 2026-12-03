@@ -19,7 +19,10 @@ import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.R
 import com.linnaspro.app.domain.MediaFolderState
 import com.linnaspro.app.FileKinds
+import com.linnaspro.app.PlaybackRecent
 import com.linnaspro.app.media
+import com.linnaspro.app.playbackRecent
+import com.linnaspro.app.ui.media.MediaWatchRow
 import com.linnaspro.app.rawUrl
 import com.linnaspro.app.streamUrl
 import com.linnaspro.app.thumbUrl
@@ -67,7 +70,13 @@ class MediaTabController(
         empty = root.findViewById(R.id.mediaEmpty)
         pathText = root.findViewById(R.id.mediaPath)
 
-        adapter = MediaGridAdapter({ vp -> host.repo.thumbUrl(vp) }, ::openEntry)
+        adapter = MediaGridAdapter(
+            { vp -> host.repo.thumbUrl(vp) },
+            ::openEntry,
+            onOpenWatch = { vp ->
+                openEntry(Entry(vp.substringAfterLast('/'), false, 0L, 0L, vpath = vp))
+            },
+        )
         folderAdapter = MediaFolderAdapter(
             { vp -> host.repo.thumbUrl(vp) },
             ::openFolder,
@@ -76,7 +85,7 @@ class MediaTabController(
         flatManager = GridLayoutManager(host.context, 3).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int) =
-                    if (adapter.isHeader(position)) 2 else 1
+                    if (adapter.isFullSpan(position)) 3 else 1
             }
         }
         grid.layoutManager = flatManager
@@ -142,6 +151,7 @@ class MediaTabController(
 
     fun load(type: String = this.type, force: Boolean = false) {
         this.type = type
+        refreshWatch()
         val seq = ++loadSeq
         val cachedList = cached[type]
         val fresh = System.currentTimeMillis() - (cachedAt[type] ?: 0L) < CACHE_MS
@@ -183,11 +193,47 @@ class MediaTabController(
         allEntries = list
         folder.setEntries(list)
         if (mode == "flat") {
-            adapter.submit(list)
+            adapter.submitWithWatch(watchRows(), list)
         } else {
             renderFolder()
         }
         empty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    /**
+     * 媒体页「继续观看」的条目:/api/playback/recent 里只保留视频,
+     * 60 秒内复用上一次结果(切类型时不重复请求)。
+     */
+    private var watchCache: List<PlaybackRecent> = emptyList()
+    private var watchCachedAt = 0L
+    private var watchLoading = false
+
+    private fun watchRows(): List<MediaWatchRow> = watchCache
+        .filter { it.duration > 0 && it.position > 0 }
+        .filter { FileKinds.extOf(it.vpath) in FileKinds.VIDEO }
+        .take(2)
+        .map { p ->
+            val pct = (p.position / p.duration * 100).toInt().coerceIn(1, 99)
+            val minutes = ((p.duration - p.position) / 60).toInt().coerceAtLeast(1)
+            MediaWatchRow(
+                title = p.vpath.substringAfterLast('/').substringBeforeLast('.'),
+                meta = host.context.getString(R.string.media_watch_meta, pct, minutes),
+                vpath = p.vpath,
+            )
+        }
+
+    private fun refreshWatch() {
+        if (watchLoading) return
+        if (System.currentTimeMillis() - watchCachedAt < 60_000L) return
+        watchLoading = true
+        host.launch {
+            watchCache = runCatching { host.repo.playbackRecent(20) }.getOrDefault(emptyList())
+            watchCachedAt = System.currentTimeMillis()
+            watchLoading = false
+            if (mode == "flat" && type == this@MediaTabController.type) {
+                adapter.submitWithWatch(watchRows(), allEntries)
+            }
+        }
     }
 
     /** 当前目录下的直属文件(与 renderFolder 的列表口径一致,供播放列表推导用)。 */

@@ -46,8 +46,9 @@ class HomeStateTest {
         assertTrue(warn.warn)
         assertFalse(warn.critical)
 
-        val crit = homeStateOf(overview(totalMB = 1000.0, freeMB = 40.0), 20, 0, 0, 0)
-        assertEquals(96, crit.usedPercent)
+        // 阈值是「可用空间」百分比(服务端口径):剩 2% 才进危险区
+        val crit = homeStateOf(overview(totalMB = 1000.0, freeMB = 20.0), 20, 0, 0, 0)
+        assertEquals(98, crit.usedPercent)
         assertTrue(crit.critical)
     }
 

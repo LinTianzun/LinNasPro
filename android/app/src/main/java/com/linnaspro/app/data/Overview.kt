@@ -24,14 +24,17 @@ data class Overview(
     val devices: Int = 0,
     val unreadAlerts: Int = 0,
     val uploads: Int = 0,
-    val spaceWarnPercent: Int = 85,
-    val spaceCriticalPercent: Int = 95,
+    val spaceWarnPercent: Int = 10,
+    val spaceCriticalPercent: Int = 3,
 ) {
     val usedPercent: Int
         get() = if (totalMB <= 0.0) 0 else ((totalMB - freeMB) / totalMB * 100).toInt().coerceIn(0, 100)
 
-    val inWarn: Boolean get() = usedPercent >= spaceWarnPercent
-    val inCritical: Boolean get() = usedPercent >= spaceCriticalPercent
+    /** 剩余空间百分比（服务端阈值口径是「可用空间」而非「已用」）。 */
+    val freePercent: Int get() = (100 - usedPercent).coerceIn(0, 100)
+
+    val inWarn: Boolean get() = freePercent <= spaceWarnPercent
+    val inCritical: Boolean get() = freePercent <= spaceCriticalPercent
 }
 
 data class OverviewLib(

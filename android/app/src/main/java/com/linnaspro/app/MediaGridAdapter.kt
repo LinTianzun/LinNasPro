@@ -5,8 +5,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
+import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.media.MediaWatchCard
+import com.linnaspro.app.ui.media.MediaWatchRow
 
 /**
  * 媒体库网格卡片。
@@ -19,17 +24,28 @@ import coil.load
 class MediaGridAdapter(
     private val thumbUrlFor: (String) -> String,
     private val onOpen: (Entry) -> Unit,
+    private val onOpenWatch: (String) -> Unit = {},
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private sealed class Item {
         data class Header(val title: String, val count: Int = 0) : Item()
         data class Media(val entry: Entry) : Item()
+        /** 媒体页顶部的「继续观看」卡(占满一行,左侧无分组标题)。 */
+        data class Watch(val rows: List<MediaWatchRow>) : Item()
     }
 
     private var items: List<Item> = emptyList()
 
     fun submit(rows: List<Entry>) {
         submitItems(rows.map { Item.Media(it) })
+    }
+
+    /** 平铺模式:顶部「继续观看」卡 + 媒体网格(没有续播条目时等同于 [submit])。 */
+    fun submitWithWatch(watch: List<MediaWatchRow>, rows: List<Entry>) {
+        val next = ArrayList<Item>(rows.size + 1)
+        if (watch.isNotEmpty()) next.add(Item.Watch(watch))
+        rows.mapTo(next) { Item.Media(it) }
+        submitItems(next)
     }
 
     /** groups: (文件夹标题, 该文件夹下的媒体列表)。 */
@@ -51,6 +67,14 @@ class MediaGridAdapter(
 
     fun isHeader(position: Int): Boolean = items.getOrNull(position) is Item.Header
 
+    /** 需要占满整行的条目(分组标题 / 继续观看卡)。 */
+    fun isFullSpan(position: Int): Boolean =
+        items.getOrNull(position).let { it is Item.Header || it is Item.Watch }
+
+    class WatchVH(root: View) : RecyclerView.ViewHolder(root) {
+        val compose: ComposeView = root.findViewById(R.id.media_watch_compose)
+    }
+
     class HeaderVH(root: View) : RecyclerView.ViewHolder(root) {
         val title: TextView = root.findViewById(R.id.mgroup)
         val count: TextView = root.findViewById(R.id.mgcount)
@@ -71,14 +95,18 @@ class MediaGridAdapter(
         }
     }
 
-    override fun getItemViewType(position: Int): Int = if (isHeader(position)) 0 else 1
+    override fun getItemViewType(position: Int): Int = when (items.getOrNull(position)) {
+        is Item.Header -> 0
+        is Item.Watch -> 2
+        else -> 1
+    }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
-        if (viewType == 0) {
-            HeaderVH(LayoutInflater.from(parent.context).inflate(R.layout.item_media_header, parent, false))
-        } else {
-            VH(LayoutInflater.from(parent.context).inflate(R.layout.item_media, parent, false))
-        }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder = when (viewType) {
+        0 -> HeaderVH(LayoutInflater.from(parent.context).inflate(R.layout.item_media_header, parent, false))
+        2 -> WatchVH(LayoutInflater.from(parent.context).inflate(R.layout.item_media_watch, parent, false))
+            .apply { compose.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow) }
+        else -> VH(LayoutInflater.from(parent.context).inflate(R.layout.item_media, parent, false))
+    }
 
     override fun getItemCount() = items.size
 
@@ -90,6 +118,14 @@ class MediaGridAdapter(
                 h.count.text = if (it.count > 0) {
                     h.count.context.getString(R.string.media_group_count, it.count)
                 } else ""
+            }
+            is Item.Watch -> {
+                val h = holder as WatchVH
+                h.compose.setContent {
+                    LinNasTheme {
+                        MediaWatchCard(rows = it.rows, onOpen = { row -> onOpenWatch(row.vpath) })
+                    }
+                }
             }
             is Item.Media -> {
                 val h = holder as VH
@@ -111,6 +147,7 @@ class MediaGridAdapter(
     private companion object {
         fun sameItem(a: Item, b: Item): Boolean = when {
             a is Item.Header && b is Item.Header -> a.title == b.title
+            a is Item.Watch && b is Item.Watch -> a.rows.firstOrNull()?.vpath == b.rows.firstOrNull()?.vpath
             a is Item.Media && b is Item.Media -> a.entry.vpath == b.entry.vpath
             else -> false
         }

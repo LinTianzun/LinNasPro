@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -115,8 +116,9 @@ private fun StatCell(value: String, label: String, modifier: Modifier = Modifier
     // v5 原型:统计三列居中,数字 15.5sp、标签 10sp(74% 透明)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            value, color = lin.onPrimary, fontSize = 15.5.sp, fontWeight = FontWeight.Bold,
+            value, color = lin.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
+            letterSpacing = (-.2).sp,
         )
         Text(
             label, color = lin.onPrimary.copy(alpha = .74f), fontSize = 10.sp,
@@ -131,19 +133,35 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit) {
     val ctx = LocalContext.current
     // 设计稿 v6:亮主色 → 紫 的双色渐变(深色主题提亮 top、加紫底),内层叠柔光与底部压暗
     // v5 原型:主色 → 与卡片底色 55% 混合的同色系渐变(不再加紫色)
-    val gradTop = lin.primary
-    val gradBottom = lerp(lin.primary, lin.surfaceHigh, .55f)
+    val gradTop = lerp(lin.primary, Color.White, .12f)
+    val gradBottom = lerp(lin.primary, lin.surfaceHigh, .62f)
+    val shape = RoundedCornerShape(20.dp)
     Box(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .shadow(
+                elevation = 16.dp, shape = shape,
+                ambientColor = lin.primary.copy(alpha = .38f),
+                spotColor = lin.primary.copy(alpha = .48f),
+            )
+            .clip(shape)
             .background(Brush.linearGradient(listOf(gradTop, gradBottom))),
     ) {
         // 顶部柔光
         Box(
             Modifier.matchParentSize().background(
                 Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = .11f), Color.Transparent),
-                    startY = 0f, endY = 220f,
+                    listOf(Color.White.copy(alpha = .14f), Color.Transparent),
+                    startY = 0f, endY = 240f,
+                ),
+            ),
+        )
+        // 右上角径向高光,把渐变「压」出层次(不引入第三色)
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.radialGradient(
+                    colors = listOf(Color.White.copy(alpha = .16f), Color.Transparent),
+                    center = androidx.compose.ui.geometry.Offset(520f, -60f),
+                    radius = 520f,
                 ),
             ),
         )
@@ -151,9 +169,19 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit) {
         Box(
             Modifier.matchParentSize().background(
                 Brush.verticalGradient(
-                    listOf(Color.Transparent, Color.Black.copy(alpha = .12f)),
-                    startY = 150f,
+                    listOf(Color.Transparent, Color.Black.copy(alpha = .16f)),
+                    startY = 140f,
                 ),
+            ),
+        )
+        // 1dp 内描边(亮边上、暗边下),替代 v5 的硬边框
+        Box(
+            Modifier.matchParentSize().border(
+                1.dp,
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = .22f), Color.White.copy(alpha = .04f)),
+                ),
+                shape,
             ),
         )
         Column(Modifier.padding(horizontal = 15.dp, vertical = 14.dp)) {
@@ -227,29 +255,38 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit) {
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
-            Box(Modifier.padding(top = 8.dp)) {
+            Box(Modifier.padding(top = 9.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
-                        .background(lin.onPrimary.copy(alpha = .20f)),
+                    Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp))
+                        .background(lin.onPrimary.copy(alpha = .18f))
+                        .border(1.dp, lin.onPrimary.copy(alpha = .10f), RoundedCornerShape(4.dp)),
                 ) {
                     Box(
-                        Modifier.fillMaxWidth(state.usedPercent / 100f).height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(if (state.critical) lin.danger else lin.onPrimary.copy(alpha = .88f)),
+                        Modifier.fillMaxWidth(state.usedPercent / 100f).height(7.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(
+                                if (state.critical) {
+                                    Brush.horizontalGradient(listOf(lin.danger.copy(alpha = .95f), lin.danger))
+                                } else {
+                                    Brush.horizontalGradient(
+                                        listOf(lin.onPrimary.copy(alpha = .78f), lin.onPrimary.copy(alpha = .96f)),
+                                    )
+                                },
+                            ),
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 StatCell("${state.indexedFiles}", stringResource(R.string.home_stat_indexed), Modifier.weight(1f))
-                Box(Modifier.width(1.dp).height(26.dp).background(lin.onPrimary.copy(alpha = .16f)))
+                Box(Modifier.width(1.dp).height(22.dp).background(lin.onPrimary.copy(alpha = .13f)))
                 StatCell(
                     "${state.activeTasks}", stringResource(R.string.home_stat_tasks),
-                    Modifier.weight(1f).padding(start = 12.dp),
+                    Modifier.weight(1f).padding(start = 10.dp),
                 )
-                Box(Modifier.width(1.dp).height(26.dp).background(lin.onPrimary.copy(alpha = .16f)))
+                Box(Modifier.width(1.dp).height(22.dp).background(lin.onPrimary.copy(alpha = .13f)))
                 StatCell(
                     "${state.backupsOk}/${state.backupsTotal}", stringResource(R.string.home_stat_backups),
-                    Modifier.weight(1f).padding(start = 12.dp),
+                    Modifier.weight(1f).padding(start = 10.dp),
                 )
             }
         }

@@ -78,19 +78,8 @@ fun MediaHeaderBar(
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
         )
-        val typeLabel = stringResource(
-            when (state.type) {
-                "image" -> R.string.media_image
-                "audio" -> R.string.media_music
-                else -> R.string.media_video
-            },
-        )
         Text(
-            text = if (state.count > 0) {
-                stringResource(R.string.media_page_sub_count, typeLabel, state.count)
-            } else {
-                stringResource(R.string.media_page_sub)
-            },
+            text = stringResource(R.string.media_page_sub),
             color = colors.textDim,
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),

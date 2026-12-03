@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.linnaspro.app.OfflineDownloader
+import com.linnaspro.app.backup.BackupConfig
 import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.R
 import com.linnaspro.app.ThemeColors
@@ -100,6 +101,26 @@ class TransferTabController(
         statUpload = root.findViewById(R.id.transfersStatUpload)
         statDownload = root.findViewById(R.id.transfersStatDownload)
         statOffline = root.findViewById(R.id.transfersStatOffline)
+        bindBackupCard(root)
+    }
+
+    /** v1.9.32 传输页最上方「备份与恢复」入口卡:一行状态 + 点击进详情。 */
+    private fun bindBackupCard(root: View) {
+        val card = root.findViewById<View>(R.id.transfersBackupCard) ?: return
+        val sub = root.findViewById<TextView>(R.id.transfersBackupSub)
+        card.setOnClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+            it.context.startActivity(
+                Intent(it.context, com.linnaspro.app.ui.backup.BackupActivity::class.java),
+            )
+        }
+        val result = BackupConfig.lastResult(ctx)
+        val count = BackupConfig.uploadedCount(ctx)
+        sub.text = if (!BackupConfig.enabled(ctx) && count == 0) {
+            ctx.getString(R.string.backup_entry_sub)
+        } else {
+            ctx.getString(R.string.backup_entry_sub_state, result, count)
+        }
     }
 
     /** 开始每秒轮询(在 onResume 调用;幂等,先移除旧回调)。 */

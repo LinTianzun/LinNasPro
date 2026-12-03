@@ -160,6 +160,7 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 |---|---|---|---|
 | 2026-12-03 | e87e2ad | T-014/T-015 | 视觉对齐收尾：清除首页/传输页演示假数据（无「进行中任务」时不再显示 `video_opt.mp4 · 68%`）；文件页根视图副标题 `files_root_sub`（N 个存储库 · M 个可写）由 `FileTabController.applyAndSubmit` 回填；首页/文件/媒体/传输四处页头统一 `22.sp` + 副标题 `11.sp` 语义；验收文档补附录 A 十条真机关注项；版本 1.9.28→1.9.29（versionCode 131），APK 已同步主检出 `release/`。 |
 | 2026-12-03 | 本轮 | T-040~T-049 | 十项真机反馈：媒体隐藏过滤（`isMediaHidden`）、合集入口移到快捷卡且仅根层显示、首页 hero 按 v5 原型（同色系渐变/22sp 容量/6dp 条/统计居中）、媒体页纯照片墙、传输页隐藏服务端任务、我的页退出登录描边按钮 + 生物识别可直接进 + 外观合并单行 + 数据安全加回收站；版本 1.9.29→1.9.30（versionCode 132），单测 326 例通过，APK 同步主检出 `release/`。 |
+| 2026-12-03 | 本条 | T-050~T-054 | 第二轮真机反馈：空间阈值改按「可用百分比」（`Overview.inWarn/inCritical` + 默认 10/3，新增 `OverviewSpaceTest` 5 例）；`FilesListState.basePath` 改 `mutableStateOf` 修「进库后入口卡不消失」；首页 hero 加彩色柔光/内描边/径向高光/渐变进度；媒体页补「继续观看」卡（`MediaWatchCard` + `item_media_watch.xml` + `MediaTabController.refreshWatch`，header 满行修正错位）；我的页存储卡按参考图重做；传输页顶部加「备份与恢复」状态卡（`transfersBackupCard` + `bindBackupCard`）；版本 1.9.31→1.9.32（versionCode 134），单测 331 例通过，APK 同步主检出 `release/`。 |
 | 2026-12-03 | 本条 | T-011 | `Tab` 扩 5（Home/Files/Media/Transfers/Me）+ `TabViewState.showHome/showMe`；`lastTab` 改为按枚举名持久化（旧 R.id 值回落首页）；`TabStateTest` 扩到 5 Tab + 迁移用例。 |
 | 2026-12-03 | 本条 | T-012 | `nav_main.xml` 5 项（首页/文件/媒体/传输/我的）；新增 `ic_home.xml`，我的复用 `ic_user`；`tab_*` 标题资源化（zh/en）。 |
 | 2026-12-03 | 25bafaf | T-016/T-017 | 首页数据层：`/api/overview` 客户端投影（`data/Overview.kt`）+ `NasRepository.overview()` + `ui/home/HomeUiState.kt` 纯映射 + `HomeStateTest` 7 例。 |

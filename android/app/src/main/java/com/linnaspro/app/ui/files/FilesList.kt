@@ -74,7 +74,9 @@ class FilesListState {
     var selected: Set<String> by mutableStateOf(emptySet())
     var hidden: Set<String> by mutableStateOf(emptySet())
     var resumeLabels: Map<String, Int> by mutableStateOf(emptyMap())
-    var basePath: String = ""
+    var basePath: String by mutableStateOf("")
+    /** 根视图（未进入任何存储库）才展示跨库入口卡。 */
+    val atRoot: Boolean get() = basePath.isEmpty()
     /** 存储库容量(来自 /api/disks,按存储库 id 关联;缺失视为离线)。 */
     var libDisks: Map<String, DiskInfo> by mutableStateOf(emptyMap())
     /** 当前所在存储库是否只读(根视图为 false)。 */

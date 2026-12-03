@@ -216,40 +216,52 @@ fun MeScreen(
             } else {
                 profile.serverName
             }
+            Text(
+                serverLabel, color = lin.textDim, fontSize = 11.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+
+            // ---- 存储空间（参照设计稿：标题 + 百分比 + 渐变条 + 已用 / 可用）----
+            val usedText = profile.usedText.ifBlank { "—" }
+            val freeText = profile.freeText.ifBlank { "—" }
+            val usedLabel = stringResource(R.string.me_storage_used)
+            val freeLabel = stringResource(R.string.me_storage_free)
             Row(
-                Modifier.fillMaxWidth().padding(top = 10.dp),
+                Modifier.fillMaxWidth().padding(top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    serverLabel, color = lin.textDim, fontSize = 11.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    stringResource(R.string.me_storage_title), color = lin.textDim, fontSize = 11.sp,
                     modifier = Modifier.weight(1f),
                 )
-                // 与首页 hero 一致:右侧「可用 X」胶囊
                 Text(
-                    stringResource(R.string.me_free_pill, profile.freeText),
-                    color = lin.textDim, fontSize = 10.sp, maxLines = 1,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(lin.surfaceHigh)
-                        .border(1.dp, lin.outline.copy(alpha = .5f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    profile.usedPercent.toString() + "%",
+                    color = lin.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 )
             }
             Box(
-                Modifier.fillMaxWidth().padding(top = 7.dp).height(5.dp)
-                    .clip(RoundedCornerShape(3.dp)).background(lin.text.copy(alpha = .09f)),
+                Modifier.fillMaxWidth().padding(top = 7.dp).height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)).background(lin.text.copy(alpha = .08f)),
             ) {
                 Box(
-                    Modifier.fillMaxWidth(profile.usedPercent / 100f).height(5.dp)
+                    Modifier.fillMaxWidth((profile.usedPercent / 100f).coerceIn(0f, 1f)).height(6.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(if (profile.usedPercent >= 90) lin.danger else lin.primary),
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(lin.primary, lerp(lin.primary, Color(0xFF8B5CF6), .72f)),
+                            ),
+                        ),
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(top = 9.dp)) {
-                MeStat(stringResource(R.string.me_storage_used), profile.usedText, Modifier.weight(1f))
-                MeStat(stringResource(R.string.me_storage_free), profile.freeText, Modifier.weight(1f))
-                MeStat(stringResource(R.string.me_storage_total), profile.totalText, Modifier.weight(1f))
+            Row(
+                Modifier.fillMaxWidth().padding(top = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(usedText, color = lin.text, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(" $usedLabel", color = lin.textDim, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                Text("$freeLabel ", color = lin.textDim, fontSize = 10.sp)
+                Text(freeText, color = lin.text, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
 
@@ -414,15 +426,5 @@ private fun MeChip(text: String, tint: Color, dot: Boolean = false) {
             Spacer(Modifier.width(4.dp))
         }
         Text(text, color = tint, fontSize = 10.sp, maxLines = 1)
-    }
-}
-
-@Composable
-private fun MeStat(label: String, value: String, modifier: Modifier = Modifier) {
-    val lin = LocalLinNasColors.current
-    Column(modifier) {
-        Text(value, color = lin.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            overflow = TextOverflow.Ellipsis)
-        Text(label, color = lin.textDim, fontSize = 9.5.sp, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
     }
 }

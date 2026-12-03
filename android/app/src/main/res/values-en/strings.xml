@@ -656,10 +656,15 @@
     <string name="media_video">Videos</string>
     <string name="media_image">Photos</string>
     <string name="media_music">Music</string>
+    <string name="media_continue_watch">Continue watching</string>
+    <string name="media_watch_meta">%1$d%% · %2$d min left</string>
     <string name="media_all">All</string>
     <string name="media_empty_title">No media yet</string>
     <string name="media_empty_hint">Switch the type, or upload videos, photos or music to browse them</string>
     <string name="backup_title">Automatic photo backup</string>
+    <string name="backup_entry_title">Backup &amp; restore</string>
+    <string name="backup_entry_sub">Photo backup · not started</string>
+    <string name="backup_entry_sub_state">Photo backup · %1$s · %2$d uploaded</string>
     <string name="backup_sub">Back up photos / videos automatically</string>
     <string name="backup_target_dir">Target folder</string>
     <string name="backup_pick_dir">Choose a folder in the library</string>
@@ -1196,7 +1201,7 @@
     <string name="tab_media">Media</string>
     <string name="transfer_section_count">%1$s · %2$d</string>
     <string name="transfer_page_sub">Upload · Download · Photo backup · Offline</string>
-    <string name="media_page_sub">Photos · Videos · Music</string>
+    <string name="media_page_sub">Filter by library · 4 types</string>
     <string name="media_group_count">%1$d items</string>
     <string name="media_page_sub_count">%1$s · %2$d items</string>
     <string name="tab_transfers">Transfers</string>
@@ -1247,7 +1252,7 @@
     <string name="me_profile_role_admin">Admin</string>
     <string name="me_profile_role_user">Member</string>
     <string name="me_profile_role_viewer">Viewer</string>
-    <string name="me_storage_title">Storage</string>
+    <string name="me_storage_title">Libraries</string>
     <string name="me_storage_summary">%1$s used of %2$s</string>
     <string name="me_group_count">%1$d</string>
     <string name="me_group_personal">Personal</string>
