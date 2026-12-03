@@ -3,6 +3,11 @@ package com.linnaspro.app
 import android.content.Context
 import com.linnaspro.app.data.AppDatabase
 import com.linnaspro.app.data.PlaybackEntity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -14,6 +19,34 @@ import kotlinx.coroutines.runBlocking
  */
 object PlaybackStore {
     private fun dao(ctx: Context) = AppDatabase.get(ctx).playbackDao()
+
+    /**
+     * 异步写入用的作用域。
+     *
+     * `limitedParallelism(1)` 把并发度压到 1,写入按提交顺序 FIFO 执行——
+     * 否则同一视频「先提交旧位置、后提交新位置」的两个协程可能乱序落库,
+     * 把进度盖回旧的。用 IO 调度器保证不占用主线程。
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val writeScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
+    /**
+     * 异步保存进度:调用方(主线程的 5 秒节拍器)只投递任务,不等磁盘。
+     *
+     * 播放器里每 5 秒一次的进度保存原来走 [save] → `runBlocking` 写 Room,
+     * 等于主线程周期性地阻塞在 SQLite 上,正好压在进度条动画与手势响应上。
+     */
+    fun saveAsync(ctx: Context, key: String, positionMs: Long, durationMs: Long) {
+        val app = ctx.applicationContext
+        writeScope.launch { save(app, key, positionMs, durationMs) }
+    }
+
+    /** 异步清除进度(与 [saveAsync] 同一串行队列,顺序不会乱)。 */
+    fun clearAsync(ctx: Context, key: String) {
+        val app = ctx.applicationContext
+        writeScope.launch { clear(app, key) }
+    }
 
     /** 保存进度(毫秒)。 */
     fun save(ctx: Context, key: String, positionMs: Long, durationMs: Long) {

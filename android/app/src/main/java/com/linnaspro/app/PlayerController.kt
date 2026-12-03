@@ -1959,7 +1959,9 @@ class PlayerController(private val host: PlayerHost) {
         override fun run() {
             val p = player ?: return
             if (p.isPlaying) {
-                PlaybackStore.save(context, playbackKey, logicalPosition(), logicalDuration())
+                // 走异步写入:原来这里是 runBlocking 写 Room,等于每 5 秒在主线程
+                // 阻塞一次 SQLite,正好压在进度条动画与手势响应上。
+                PlaybackStore.saveAsync(context, playbackKey, logicalPosition(), logicalDuration())
                 saveProgressToServer(logicalPosition(), logicalDuration())
             }
             handler.postDelayed(this, 5000)
