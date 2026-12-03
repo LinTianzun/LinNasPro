@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
@@ -250,7 +251,11 @@ func (p PairInfo) IPs0() string {
 //
 // 端口与魔数都刻意与上游 LinNAS(52701 / LINNAS_DISCOVER)错开,
 // 详见 docs/COEXISTENCE.md。旧魔数仍被应答,但不再广播。
-func (s *Server) startDiscovery() {
+// 返回的 stop 用于关服时停掉应答与广播:
+// 原来两个 goroutine 都没有退出条件,进程里会一直周期广播,直到进程结束。
+func (s *Server) startDiscovery() (stop func()) {
+	var stopOnce sync.Once
+	done := make(chan struct{})
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: discoveryPort})
 	if err != nil {
 		log.Printf("局域网发现: 无法监听 UDP %d: %v(将仅发送广播)", discoveryPort, err)
@@ -262,6 +267,7 @@ func (s *Server) startDiscovery() {
 			for {
 				n, addr, err := conn.ReadFromUDP(buf)
 				if err != nil {
+					// 关服时 stop() 会 Close 连接,这里据此退出。
 					return
 				}
 				msg := strings.TrimSpace(string(buf[:n]))
@@ -303,10 +309,24 @@ func (s *Server) startDiscovery() {
 		send()
 		t := time.NewTicker(3 * time.Second)
 		defer t.Stop()
-		for range t.C {
-			send()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				send()
+			}
 		}
 	}()
+
+	return func() {
+		stopOnce.Do(func() {
+			close(done)
+			if conn != nil {
+				_ = conn.Close()
+			}
+		})
+	}
 }
 
 // sameSubnet returns our IPv4 address that shares a subnet with remote, or "".
