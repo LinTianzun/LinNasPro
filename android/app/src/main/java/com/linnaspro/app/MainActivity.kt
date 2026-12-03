@@ -451,7 +451,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 Intent(this, com.linnaspro.app.ui.backup.BackupActivity::class.java),
             )
             com.linnaspro.app.ui.me.MeItem.OfflineCache -> OfflineCacheActivity.start(this)
-            com.linnaspro.app.ui.me.MeItem.About -> showAboutDialog()
+            com.linnaspro.app.ui.me.MeItem.About -> AboutActivity.start(this)
+            com.linnaspro.app.ui.me.MeItem.Connection -> ServerConnectActivity.start(this)
             com.linnaspro.app.ui.me.MeItem.Password -> settingsTab.changePasswordFlow()
             else -> toast(getString(R.string.me_soon))
         }

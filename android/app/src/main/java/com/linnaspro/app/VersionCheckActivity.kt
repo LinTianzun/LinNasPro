@@ -35,6 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
 
@@ -189,24 +192,34 @@ class VersionCheckActivity : ScreenScaffold() {
                     stringResource(R.string.vc_server_version),
                     serverLine.value.ifBlank { stringResource(R.string.vc_read_failed) },
                 )
-                when (ph) {
-                    Phase.IDLE -> SubAction(
+                SubKV(stringResource(R.string.vc_update_channel), stringResource(R.string.vc_channel_lan))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(Modifier.weight(1f)) {
+                    SubAction(
                         text = stringResource(R.string.vc_check_update),
                         primary = true,
                     ) { checkUpdate() }
+                }
+                Box(Modifier.weight(1f)) {
+                    SubAction(stringResource(R.string.vc_share_apk_short)) { shareApk() }
+                }
+            }
+            when (ph) {
+                Phase.CHECKING -> SubNote(stringResource(R.string.vc_checking))
 
-                    Phase.CHECKING -> SubNote(stringResource(R.string.vc_checking))
-
-                    Phase.AVAILABLE -> {
-                        val v = remote.value
-                        if (v != null) {
+                Phase.AVAILABLE -> {
+                    val v = remote.value
+                    if (v != null) {
+                        SubSection(stringResource(R.string.vc_new_version))
+                        SubCard {
                             SubKV(
                                 stringResource(R.string.vc_new_version),
                                 stringResource(R.string.vc_version_line, v.name, v.code),
                             )
-                            if (v.notes.isNotBlank()) {
-                                SubNote(stringResource(R.string.vc_release_notes, v.notes))
-                            }
                             if (v.url.isNotBlank()) {
                                 SubAction(
                                     text = stringResource(R.string.vc_download_install),
@@ -221,32 +234,41 @@ class VersionCheckActivity : ScreenScaffold() {
                                 SubNote(stringResource(R.string.vc_direct_link, direct))
                                 SubAction(stringResource(R.string.vc_copy_link)) { copyDirectLink() }
                             }
-                            SubNote(stringResource(R.string.vc_web_hint))
                         }
-                    }
-
-                    Phase.DOWNLOADING -> {
-                        val p = progressValue.value
-                        val colors = LocalLinNasColors.current
-                        if (p != null) {
-                            LinearProgressIndicator(
-                                progress = { p },
-                                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                                color = colors.primary,
-                                trackColor = colors.surfaceHigh,
-                            )
-                        }
-                        SubNote(statusLine.value)
-                    }
-
-                    Phase.UP_TO_DATE -> SubNote(statusLine.value)
-
-                    Phase.ERROR -> {
-                        SubNote(errorLine.value)
-                        SubAction(stringResource(R.string.vc_recheck), primary = true) { checkUpdate() }
                     }
                 }
-                SubAction(stringResource(R.string.vc_share_apk)) { shareApk() }
+
+                Phase.DOWNLOADING -> {
+                    val p = progressValue.value
+                    val colors = LocalLinNasColors.current
+                    if (p != null) {
+                        LinearProgressIndicator(
+                            progress = { p },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                            color = colors.primary,
+                            trackColor = colors.surfaceHigh,
+                        )
+                    }
+                    SubNote(statusLine.value)
+                }
+
+                Phase.UP_TO_DATE -> SubNote(statusLine.value)
+
+                Phase.ERROR -> {
+                    SubNote(errorLine.value)
+                }
+                Phase.IDLE -> Unit
+            }
+            SubSection(stringResource(R.string.vc_changelog))
+            SubCard {
+                val notes = remote.value?.notes?.takeIf { it.isNotBlank() }
+                if (notes != null) {
+                    SubNote(notes)
+                } else {
+                    SubNote(stringResource(R.string.vc_log_149))
+                    SubNote(stringResource(R.string.vc_log_148))
+                    SubNote(stringResource(R.string.vc_log_147))
+                }
             }
         }
     }

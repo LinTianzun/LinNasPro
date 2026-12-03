@@ -73,11 +73,23 @@
         android:paddingTop="14dp"
         android:paddingBottom="14dp">
 
+        <!-- v6.1:缩略图条在上,索引/分享行保留 id 但隐藏(动作已移入下方信息卡)。 -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/filmstrip"
+            android:layout_width="match_parent"
+            android:layout_height="66dp"
+            android:layout_marginTop="2dp"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
+            android:visibility="gone"
             android:paddingStart="18dp"
             android:paddingEnd="8dp">
 
@@ -119,16 +131,6 @@
                 android:contentDescription="@string/action_detail"
                 android:src="@drawable/ic_iv_info" />
         </LinearLayout>
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/filmstrip"
-            android:layout_width="match_parent"
-            android:layout_height="66dp"
-            android:layout_marginTop="6dp"
-            android:clipToPadding="false"
-            android:overScrollMode="never"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp" />
 
         <androidx.compose.ui.platform.ComposeView
             android:id="@+id/imageActionsCompose"

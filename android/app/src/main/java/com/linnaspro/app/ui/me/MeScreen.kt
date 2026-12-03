@@ -104,9 +104,6 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
         MeRow(MeItem.About, R.string.me_item_about),
         MeRow(MeItem.Help, R.string.me_item_help, enabled = false),
     )),
-    MeGroup(R.string.me_group_system, listOf(
-        MeRow(MeItem.Users, R.string.me_item_users),
-    )),
 ).map { g -> if (isAdmin) g else g.copy(rows = g.rows.filter { !it.item.adminOnly }) }
 
 private fun iconOf(item: MeItem): Int = when (item) {

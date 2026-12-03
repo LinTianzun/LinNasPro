@@ -41,11 +41,22 @@ import kotlinx.coroutines.withContext
 /** v1.7.0 存储库管理(仅管理员):编辑名称/路径/只读/启用,或删除存储库。v6 重绘为 Compose 正文。 */
 class LibraryAdminActivity : ScreenScaffold() {
 
+    private companion object {
+        val LIB_TINTS = listOf(
+            androidx.compose.ui.graphics.Color(0xFF6EA8FE),
+            androidx.compose.ui.graphics.Color(0xFF59D3A6),
+            androidx.compose.ui.graphics.Color(0xFFF2C879),
+            androidx.compose.ui.graphics.Color(0xFFC08BD9),
+            androidx.compose.ui.graphics.Color(0xFF4FB8C9),
+        )
+    }
+
     private val libsState = mutableStateOf<List<Library>>(emptyList())
     private val disksState = mutableStateOf<Map<String, DiskInfo>>(emptyMap())
     private val loadingState = mutableStateOf(true)
     private val errorState = mutableStateOf<String?>(null)
     private val selectedState = mutableStateOf<String?>(null)
+    private val healthState = mutableStateOf("")
 
     override fun title() = getString(R.string.lib_title)
 
@@ -104,12 +115,16 @@ class LibraryAdminActivity : ScreenScaffold() {
                         ),
                     )
                     SubSection(getString(R.string.lib_section))
-                    for (lib in libs) {
+                    libs.forEachIndexed { index, lib ->
                         LibManageCard(
                             lib = lib,
                             disk = diskById[lib.id],
+                            accent = LIB_TINTS[index % LIB_TINTS.size],
                             selected = lib.id == selectedId,
-                            onSelect = { selectedState.value = lib.id },
+                            onSelect = {
+                                selectedState.value = lib.id
+                                loadHealth(lib.id)
+                            },
                             onEdit = { showEdit(lib) },
                             onLongPress = { confirmDelete(lib) },
                         )
@@ -145,6 +160,13 @@ class LibraryAdminActivity : ScreenScaffold() {
                         SubSection(getString(R.string.lib_health_section))
                         SubCard {
                             SubRow(
+                                iconRes = R.drawable.ic_shield,
+                                title = getString(R.string.lib_patrol_row),
+                                subtitle = healthState.value.ifBlank { getString(R.string.lib_patrol_loading) },
+                                onClick = { startActivity(android.content.Intent(this@LibraryAdminActivity, StorageActivity::class.java)) },
+                            )
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(LocalLinNasColors.current.outline.copy(alpha = 0.6f)))
+                            SubRow(
                                 iconRes = R.drawable.ic_refresh,
                                 title = getString(R.string.lib_reindex),
                                 subtitle = getString(R.string.lib_reindex_sub),
@@ -170,22 +192,23 @@ class LibraryAdminActivity : ScreenScaffold() {
     private fun LibManageCard(
         lib: Library,
         disk: DiskInfo?,
+        accent: androidx.compose.ui.graphics.Color,
         selected: Boolean,
         onSelect: () -> Unit,
         onEdit: () -> Unit,
         onLongPress: () -> Unit,
     ) {
         val c = LocalLinNasColors.current
-        val accent = if (lib.readOnly) c.danger else c.primary
+        val acc = if (lib.readOnly) c.danger else accent
         SubCard {
             Column(Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(vertical = 2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
-                            .background(accent.copy(alpha = 0.14f)),
+                            .background(acc.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(painterResource(R.drawable.ic_server), null, tint = accent, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_server), null, tint = acc, modifier = Modifier.size(18.dp))
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
@@ -207,10 +230,10 @@ class LibraryAdminActivity : ScreenScaffold() {
                     }
                     Text(
                         if (lib.readOnly) getString(R.string.state_readonly) else getString(R.string.lib_readwrite),
-                        fontSize = 10.sp, fontWeight = FontWeight.Medium, color = accent,
+                        fontSize = 10.sp, fontWeight = FontWeight.Medium, color = acc,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(accent.copy(alpha = 0.12f))
+                            .background(acc.copy(alpha = 0.12f))
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
@@ -223,7 +246,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                     ) {
                         Box(
                             Modifier.fillMaxWidth(ratio).height(5.dp).clip(RoundedCornerShape(999.dp))
-                                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(accent, accent.copy(alpha = 0.75f)))),
+                                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(acc, acc.copy(alpha = 0.75f)))),
                         )
                     }
                     Spacer(Modifier.height(5.dp))
@@ -266,6 +289,20 @@ class LibraryAdminActivity : ScreenScaffold() {
                 load()
             } catch (e: Exception) {
                 toast(getString(R.string.save_failed, e.message ?: ""))
+            }
+        }
+    }
+
+    private fun loadHealth(libId: String) {
+        healthState.value = ""
+        lifecycleScope.launch {
+            val resp = runCatching { withContext(Dispatchers.IO) { client.disksHealth(libId) } }.getOrNull()
+            val disk = resp?.optJSONArray("disks")?.optJSONObject(0)
+            val status = disk?.optString("healthStatus").orEmpty()
+            val temp = disk?.optInt("temperatureC", -1) ?: -1
+            healthState.value = buildString {
+                append(status.ifBlank { getString(R.string.lib_patrol_unknown) })
+                if (temp > 0) append(" · " + temp + "°C")
             }
         }
     }

@@ -154,7 +154,7 @@ fun MediaHeaderBar(
                 compact = true,
             )
             Spacer(modifier = Modifier.weight(1f))
-            if (state.mode == "flat") {
+            run {
                 IconButton(
                     onClick = { onViewMode(if (state.viewMode == "grid") "list" else "grid") },
                     modifier = Modifier.size(30.dp),

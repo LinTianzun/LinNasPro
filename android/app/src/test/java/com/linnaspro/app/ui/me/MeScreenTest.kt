@@ -9,19 +9,20 @@ import org.junit.Test
 class MeScreenTest {
 
     @Test
-    fun adminSeesAllEightGroups() {
+    fun adminSeesAccountAndSecurityGroups() {
+        // 1.9.48 起移除「系统」分组(用户管理已在安全中心),管理员得 7 组。
         val groups = buildGroups(isAdmin = true)
-        assertEquals(8, groups.size)
+        assertEquals(7, groups.size)
         val items = groups.flatMap { it.rows }.map { it.item }
-        assertTrue(items.contains(MeItem.Users))
+        assertTrue(items.contains(MeItem.Security))
         assertTrue(items.contains(MeItem.LibraryAdmin))
     }
 
     @Test
     fun removedForNonAdmin() {
         val items = buildGroups(isAdmin = false).flatMap { it.rows }.map { it.item }
-        assertFalse(items.contains(MeItem.Users))
         assertFalse(items.contains(MeItem.LibraryAdmin))
+        assertTrue(items.contains(MeItem.Security))
         // 其余入口不受影响,不能因为权限过滤而丢功能
         assertTrue(items.contains(MeItem.Vault))
         assertTrue(items.contains(MeItem.Backup))

@@ -47,6 +47,7 @@ class MediaTabController(
     private lateinit var flatManager: GridLayoutManager
     private lateinit var adapter: MediaGridAdapter
     private lateinit var folderAdapter: MediaFolderAdapter
+    private lateinit var folderManager: GridLayoutManager
 
     /** flat=全部平铺 / folder=文件夹浏览 */
     var mode: String = "flat"
@@ -82,12 +83,23 @@ class MediaTabController(
             { vp -> host.repo.thumbUrl(vp) },
             ::openFolder,
             ::openEntry,
+            onOpenWatch = { vp ->
+                openEntry(Entry(vp.substringAfterLast('/'), false, 0L, 0L, vpath = vp))
+            },
         )
         flatManager = GridLayoutManager(host.context, 3).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int {
                     val span = flatManager.spanCount
                     return if (span <= 1) 1 else if (adapter.isFullSpan(position)) span else 1
+                }
+            }
+        }
+        folderManager = GridLayoutManager(host.context, 3).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int {
+                    val span = folderManager.spanCount
+                    return if (span <= 1) 1 else if (folderAdapter.isFullSpan(position)) span else 1
                 }
             }
         }
@@ -127,8 +139,11 @@ class MediaTabController(
                             load(type)
                         } else {
                             header.lib = ""
-                            grid.layoutManager = LinearLayoutManager(host.context)
+                            grid.layoutManager = folderManager
                             grid.adapter = folderAdapter
+                            folderManager.spanCount = if (header.viewMode == "list") 1 else 3
+                            folderAdapter.listMode = header.viewMode == "list"
+                            folderAdapter.notifyDataSetChanged()
                             if (folder.entries.isEmpty()) load(type) else renderFolder()
                         }
                     },
@@ -143,9 +158,13 @@ class MediaTabController(
                     onViewMode = { next ->
                         if (next == header.viewMode) return@MediaHeaderBar
                         header.viewMode = next
-                        adapter.listMode = next == "list"
-                        flatManager.spanCount = if (next == "list") 1 else 3
+                        val isList = next == "list"
+                        adapter.listMode = isList
+                        folderAdapter.listMode = isList
+                        flatManager.spanCount = if (isList) 1 else 3
+                        folderManager.spanCount = flatManager.spanCount
                         adapter.notifyDataSetChanged()
+                        folderAdapter.notifyDataSetChanged()
                     },
                     onOpenOffline = { host.selectTab(3) },
                 )
@@ -288,8 +307,12 @@ class MediaTabController(
             watchCache = runCatching { host.repo.playbackRecent(20) }.getOrDefault(emptyList())
             watchCachedAt = System.currentTimeMillis()
             watchLoading = false
-            if (mode == "flat" && type == this@MediaTabController.type) {
-                adapter.submitWithWatch(watchRows(), allEntries)
+            if (type == this@MediaTabController.type) {
+                if (mode == "flat") {
+                    adapter.submitWithWatch(watchRows(), allEntries)
+                } else if (folder.path.isEmpty()) {
+                    renderFolder()
+                }
             }
         }
     }
@@ -315,7 +338,10 @@ class MediaTabController(
         header.path = folder.path
         // Phase A2b:目录推导逻辑在 MediaFolderState.listCurrent(纯函数,可单测)
         val page = folder.listCurrent()
-        folderAdapter.submit(page.dirs + page.files)
+        folderAdapter.submit(
+            page.dirs + page.files,
+            if (folder.path.isEmpty() && mode == "folder") watchRows() else emptyList(),
+        )
         empty.visibility = if (page.isEmpty) View.VISIBLE else View.GONE
     }
 
