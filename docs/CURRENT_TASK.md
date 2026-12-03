@@ -1,22 +1,23 @@
 # 当前任务（CURRENT TASK）
 
-> 这是一个「活」文件：记录此刻正在做 / 紧接着要做的事。稳定后的结论应迁移到 [TASK_HISTORY.md](TASK_HISTORY.md)，整体状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。更新时间：2026-11-30。
+> 这是一个「活」文件：记录此刻正在做 / 紧接着要做的事。稳定后的结论应迁移到 [TASK_HISTORY.md](TASK_HISTORY.md)，整体状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。更新时间：2026-12-03。
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 
 ## 进行中
 
-- **Android 现代化 · 波次 1（拆 MainActivity）**：A3a 已完成（`TabState` + `MainViewModel`）；A3b 进行中——媒体与传输两个 Tab 已拆成 `ui/tabs/MediaTabController` 与 `ui/tabs/TransferTabController`，共用契约 `ui/tabs/TabHost`，`MainActivity` 2537 → 2222 行（1.8.23 曾降到 1998，1.8.24–1.8.30 新增设备 / 告警 / 合集 / 对话空间等入口后回涨）。剩余：文件 Tab、设置 Tab。规划见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。
-- Wave 0「重构止血」已完成并验证；服务端 Wave 1 等待确认。
+- （无）Web 管理端 IA v2 的 #4 组件拆分 / #5 聚合闭环 / #10 效率增强 / #9 大目录性能已全部收尾并提交（分支 `feat/web-ia-v2`，最新 c91b502），工作区干净、E2E 51 例全绿。下一步等确认后再开新阶段。
+- Android 现代化 · 波次 1（拆 MainActivity）：A3a 已完成（`TabState` + `MainViewModel`）；A3b 停在媒体 / 传输两个 Tab 已拆（`ui/tabs/MediaTabController`、`TransferTabController`、`TabHost`），剩余文件 Tab、设置 Tab，规划见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。
 
 ## 下一步（待办）
 
-1. **对话空间 P1（已完成，M40）**：消息搜索、引用回复、发送失败重试与 SSE 推送已交付；剩余文件浏览「分享到对话空间」、Android 锁屏 / 后台通知、多人会话与安全审计。详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) §对话空间「现状与后续演进」。
-2. **Android A3b 收尾 → A3c**：继续拆 `FileTabController`（浏览/筛选/排序/搜索/批量操作）与 `SettingsTabController`（备份/用户与设备/主题/系统信息），再把每秒轮询与 ViewBinding 收口，目标 `MainActivity` < 800 行。
-3. **Web 波次 1（护栏，可并行）**：ESLint + Prettier + CI 门禁 → `@vue/test-utils` 组件测试 → `useAsync` + 错误边界 → 死代码与样式收敛，详见 [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md)。
-4. **服务端 Wave 1（待确认）**：统一 JSON 状态持久化层 → 声明式路由/权限 → 服务端按域拆文件，详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
-5. （可选）在 Android 7 / 14 双版本补测关键路径，含 WolActivity Compose 试点页。
-6. 发布产物按 [RELEASING.md](../RELEASING.md) 执行；递增版本号时同步 `server/config.go` / `android/app/build.gradle.kts` / `web/package.json` 与 README、PLAN、CHANGELOG、AGENTS 版本表。
+1. **Web IA v2 剩余候选**（优化清单 §12.10 P2 未做项）：面包屑下拉直达兄弟目录、移动 / 复制前空间提示、分享 / 回收站 / 合集 / 设备等长列表统一分页、图片 `decoding="async"` 铺开；`StorageView` 七页签拆分（§12.10 P1#5 遗留）。
+2. **Web 出包**：确认要发布时执行 `cd web && npm run build:embed` → `cd server && go build …` → `scripts/release.ps1 -ServerOnly`（当前 Web 2.0.0 / 服务端 1.18.8）；`server/ui/dist` 已随本批提交同步。
+3. **对话空间 P1 剩余**：文件浏览「分享到对话空间」、Android 锁屏 / 后台通知、多人会话与安全审计。详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
+4. **Android A3b 收尾 → A3c**：继续拆 `FileTabController` 与 `SettingsTabController`，再把每秒轮询与 ViewBinding 收口，目标 `MainActivity` < 800 行。
+5. **服务端 Wave 1（待确认）**：统一 JSON 状态持久化层 → 声明式路由/权限 → 服务端按域拆文件，详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
+6. （可选）在 Android 7 / 14 双版本补测关键路径，含 WolActivity Compose 试点页。
+7. 发布产物按 [RELEASING.md](../RELEASING.md) 执行；递增版本号时同步 `server/config.go` / `android/app/build.gradle.kts` / `web/package.json` 与 README、PLAN、CHANGELOG、AGENTS 版本表。
 
 ## 阻塞 / 风险
 
@@ -24,6 +25,7 @@
 
 ## 最近完成
 
+- 2026-12-03 **Web IA v2 收尾（#4 / #5 / #10 / #9，Web 2.0.0 / 服务端 1.18.8）**：`BrowseView.vue` 拆出 `FileToolbar` / `FileList` / `FileGrid` / `DetailPanel` 与 `useBrowseSelection`；收藏与回收站「定位到所在库」，合集 / 分享 / 回收站补齐复制链接、访问统计、撤销、恢复、彻底删除与清空；删除撤销、批量进度、上传同名冲突三选一、拖到左栏、最近访问、列头排序、`Ctrl+L`；大目录虚拟滚动（>120 项窗口化）与缩略图强缓存头 + 条件请求。验证：Web Vitest 248 例 / 36 文件、E2E 51 例、Go 全量测试通过。提交 3ffb0ae…c91b502（详见 [PLAN.md](../PLAN.md) 与 TASK_HISTORY）。
 - 2026-12-01 **M64 传输页崩溃修复与对话空间多选复制**：Room 迁移后主线程查询导致传输页崩溃，数据库允许主线程查询；对话空间双端支持消息复制与多选复制（Web 单条复制 / 多选按钮 + 底部已选条；Android 长按「多选复制」+ 顶部已选条），引用回复保留。服务端 1.18.3、Web 1.10.3、Android 1.8.50（vc59）。
 - 2026-12-01 **M63 文件夹收起覆盖视频 / 音频**：媒体库文件夹视图改为超过一行即可收起，视频 / 音频中正好两行的文件夹也有按钮并可正常收起；一行及以内仍不显示。服务端 1.18.2、Web 1.10.2。
 - 2026-12-01 **M62 清理反馈与媒体体验修复**：重复文件批量清理后立即从结果中剔除并在弹窗显示进度 / 剩余组数；相册备份把回收站纳入存在性判断，清理过的照片不再重新上传；媒体库文件夹视图按实际列数判断行数（>2 行才可收起，预览一行），入口改名「文件夹」；Android 媒体库首屏 300 条渐进渲染 + 60 秒类型缓存。服务端 1.18.1、Web 1.10.1、Android 1.8.49（vc58）。

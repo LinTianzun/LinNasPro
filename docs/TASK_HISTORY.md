@@ -42,7 +42,8 @@
 | M20 | 2026-11-27 | 发布工程（BL-002 / BL-003） | release 签名与构建加固：`signingConfigs.release` 走环境变量 / `android/keystore.properties`，R8 `isMinifyEnabled` + `proguard-rules.pro`，release APK 4.85 MB；CI 发布：`.github/workflows/release.yml` 在 `v*` 标签时构建双端产物、生成 `.sha256` 并创建 GitHub Release |
 | M19 | 2026-11-27 | Windows 服务端 1.8.4 | 开机自启修正：启动脚本写死绝对路径指向改名前的 `linNasPro.exe`（1.7.0），每次登录拉起旧版并占住 52700，新版静默绑定失败；`server/autostart.go` 拆出 `autostartScript` / `autostartExeFromScript` / `autostartTargetAt` / `autostartSetAt` / `samePath` / `autostartStaleTarget` / `autostartHeal`，`main.go` 启动自愈 + 日志，`GET /api/autostart` 增加 `target` / `stale`，端口占用时托盘弹窗；新增 `server/autostart_test.go` |
 | M13.15 | 2026-11-27 | Android 1.8.15 (vc24) | 无选集时收起 episodeArea：新增 pplyEpisodeAreaVisibility()，单集视频详情区独占整屏，多集才上下分栏 |
-| M13.14 | 2026-11-27 | Android 1.8.14 (vc23) | 选集改为独立滚动区：v_episodes 移出详情 ScrollView 到同级 episodeArea，滑动选集不再带动标题/简介被视频遮住 |
+| M13.14 | 2026-11-27 | Android 1.8.14 (vc23) | 选集改为独立滚动区：
+v_episodes 移出详情 ScrollView 到同级 episodeArea，滑动选集不再带动标题/简介被视频遮住 |
 | M13.13 | 2026-11-27 | Android 1.8.13 (vc22) | 竖屏详情页选集列表可滚动：超过 5 集时固定高度 + 自身滚动，打开对齐播放中一集（v1.8.12 只修了底部弹层） |
 | M13.12 | 2026-11-27 | Android 1.8.12 (vc21) | 保险箱/指纹与播放器选集修复：保险箱解锁后密码弹层自动关闭；指纹凭据与保险箱密码按服务器分开保存；视频镜像翻转生效（PlayerView 	exture_view）；媒体文件夹模式选集只取当前文件夹、切类型回根目录；竖屏选集可滚动并高亮播放中 |
 | M13.11 | 2026-11-27 | 服务端 1.8.3 + Android 1.8.11 (vc20) | 添加存储库路径自动创建与新建文件夹：服务端 `POST /api/libs` 对不存在的绝对路径 `os.MkdirAll` 自动创建、新增 `POST /api/fs/mkdir`（`fsops.go`，绝对路径建目录、补建父目录、拒绝盘符根，仅管理员）与 `fsops_mkdir_test.go`；Android「手动输入路径」先创建再进入（主按钮「创建并进入」）、新增「新建文件夹」入口（`LinNasProClient.fsMkdir`）；`go test/vet` 全绿、Android 单测 15/15 |
@@ -80,6 +81,17 @@
 
 ## 近期提交（git log）
 
+- `c91b502` perf(web): 大目录虚拟滚动——只渲染可视窗口,替换「加载更多」分批
+- `2608d49` perf(server): 缩略图强缓存头 + 条件请求(ETag/If-None-Match)
+- `3bbc169` feat(web): 第10项(五) 左栏拖拽——拖到库/收藏/回收站
+- `d62b9c0` feat(web): 第10项(四) 最近访问——记录打开过的目录,一键跳回
+- `590cc43` feat(web): 第10项(三) 上传同名冲突三选一(自动改名/覆盖/跳过)
+- `b6fccb9` feat(web): 第10项(二) 列表列头排序 + Ctrl+L 路径跳转
+- `436e9df` feat(web): 第10项(一) 删除撤销 + 批量进度
+- `98fa803` feat(web): 第5项(一) 聚合范围闭环——定位到所在库 / 行菜单 / 详情面板动作
+- `7f0b3fd` refactor(web): 第4项(四) 详情面板拆出 DetailPanel.vue,#4 完成
+- `74c03c3` refactor(web): 第4项(三) 列表/网格拆出 FileList.vue、FileGrid.vue
+- `3ffb0ae` refactor(web): 第4项(二) 工具条拆出 FileToolbar.vue
 - `5b39f95` fix(autostart): 服务端 1.8.4 —— 开机自启指向旧版本自愈 + 端口占用弹窗提示
 - `0374bcc` feat: v1.8.11 存储库路径自动创建与新建文件夹（服务端 1.8.3：POST /api/fs/mkdir + addLib 自动建目录）
 - `7f0f5ad` fix(ui): 睡眠倒计时徽标移到播放器右上角；手机连接页热点输入框美化

@@ -1,6 +1,6 @@
 # 开发状态（DEVELOPMENT STATUS）
 
-> 快照时间：2026-12-01（Asia/Shanghai）。
+> 快照时间：2026-12-03（Asia/Shanghai）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 > 本文件是**当前状态**快照；任务流水见 [TASK_HISTORY.md](TASK_HISTORY.md)，正在做的事见 [CURRENT_TASK.md](CURRENT_TASK.md)。
 
@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.4 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.18.8 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.92（versionCode 101，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 1.10.4（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Web 管理端 | 2.0.0（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -25,13 +25,14 @@
 
 - 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理、viewer 权限、引用 / 消息搜索 / SSE broker 与 PDF 正文抽取均有新增用例；本轮新增 EXIF 解析、索引 `taken_time` 迁移、媒体日期 / 相册 / 大小筛选、自动相册统计与重复照片 `kind` 过滤用例，以及多设备照片备份状态的上报 / 非法输入 / 删除 / 上限淘汰、重复结果按路径剔除、回收站同名同大小命中的用例。
 - Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑、收藏 / 最近访问分库键、归档扩展名识别）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1` 已产出 1.8.50（versionCode 59）APK、SHA-256 与更新清单。
-- Web 管理端：`npm run test`（Vitest）通过（当前 **185 个单测 / 26 个测试文件**，含统一任务中心 SSE 解析与 store 编排、对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作（含长期未访问）、归档扩展名与默认解压目录纯逻辑、媒体时间轴分组与日期范围、照片备份健康度与数量摘要）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
+- Web 管理端：`npm run test`（Vitest）通过（当前 **248 个单测 / 36 个测试文件**，含统一任务中心 SSE 解析与 store 编排、对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作（含长期未访问）、归档扩展名与默认解压目录纯逻辑、媒体时间轴分组与日期范围、照片备份健康度与数量摘要）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
 - 统一任务中心（M65，2026-12-01）：服务端新增 `tasks.json` 落盘的 `TaskManager` + `taskBroker`（SSE），`/api/tasks`（列表 / get / pause / resume / cancel / remove / stream）与 `/api/downloads`（zip 打包 + Range 下发 / 单文件登记）、`/api/backup/command`（远程控制指令）；上传 init/chunk/complete/abort 与照片备份 report 投影为任务，zip 生成后台协程可取消。Web 右下角合并为**唯一**「任务中心」入口（原上传面板 `UploadPanel.vue` 已移除，上传执行协程由 `setLocalTaskDriver` 桥驱动）。三端契约护栏 `api_contract_test.go` 通过。
 - 任务中心验证补充：Playwright e2e 新增 `web/e2e/tasks.spec.ts`（4 例：唯一入口 + 过滤 Tab / 暂停恢复 / 移除 / 打包下载触发浏览器下载），全量 e2e 14 例通过；进程级烟测 `scripts/e2e/tasks-smoke.sh`（11 项断言全过）——真实 exe 造任务 → `kill -9` 模拟崩溃 → 重启后任务数一致、无残留 running（`running→pending` 崩溃恢复）、done 保持，且同账号两个设备标识看到相同任务、未登录 401。
 - CI：`.github/workflows/ci.yml` 四个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
 
+- 2026-12-03 **Web IA v2 收尾：#4 组件拆分 / #5 聚合闭环 / #10 效率增强 / #9 大目录性能（Web 2.0.0 / 服务端 1.18.8）** —— `BrowseView.vue` 拆出 `FileToolbar` / `FileList` / `FileGrid` / `DetailPanel` 与 `useBrowseSelection`，详情四态收敛为单一状态源；收藏、回收站「定位到所在库」（切库 + 选中 + 高亮，跨库同步路由与面包屑），合集 / 分享 / 回收站补复制链接、访问统计、撤销、恢复、彻底删除与清空；效率项删除撤销（5 秒）、批量进度、上传同名冲突三选一（自动改名 / 覆盖 / 跳过，可记住）、文件拖到左栏库 / 收藏 / 回收站、最近访问下拉、列表列头排序、`Ctrl+L` 路径跳转；大目录在 `/api/ls` 全量返回前提下改为虚拟滚动（>120 项窗口化、网格按列对齐、键盘定位自动滚动），移除挂在 window 滚动上永不触发的「加载更多」；服务端缩略图改 `private, max-age=604800` + 强 `ETag` / `Last-Modified` 条件请求（304 零字节）并修复 ffmpeg 缺失时已生成缩略图仍 503。验证：Web Vitest 248 例 / 36 文件、Playwright E2E 51 例、`vue-tsc` 与 ESLint 通过；Go `vet` + 全量测试通过。提交 98fa803 · 436e9df · b6fccb9 · 590cc43 · d62b9c0 · 3bbc169 · 2608d49 · c91b502（拆分见 3ffb0ae / 74c03c3 / 7f0b3fd）。
 - 2026-12-03 **i18n 第四期 c-1:XML 布局文案资源化（1.8.90 / versionCode 99）** —— 10 个布局文件 67 处 `android:text/hint/title/contentDescription` 全部换成 `@string/*`(登录页、主壳、崩溃页、图片页、分享管理、密码对话框、媒体卡、媒体库文件夹、服务器项、传输项);新增中英词条各 48 条(总计 668);`layout/` 下已无中文字面量;单测保持 291。
 - 2026-12-03 **i18n 第四期 b-3:存储分析与版本检查页（1.8.89 / versionCode 98）** —— `StorageActivity`(81 处)、`VersionCheckActivity`(64 处)字面量词条化,新增中英词条各 127 条(总计 620);新增 `state_enabled` / `label_path` / `label_size` / `label_modified` / `label_kind` / `list_separator` 等通用词条;硬编码基线 1176 处 / 54 文件 → **1031 处 / 52 文件**;单测保持 291。i18n-4b(8 个管理页)全部完成。
 - 2026-12-03 **i18n 第四期 b-2:设备管理与维护页（1.8.88 / versionCode 97）** —— `DevicesActivity`(57 处)、`MaintenanceActivity`(57 处)字面量词条化,新增中英词条各 85 条(总计 493);硬编码基线 1290 处 / 56 文件 → **1176 处 / 54 文件**;单测保持 291。
