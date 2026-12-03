@@ -174,6 +174,32 @@ C1–C4 全部完成：
 
 **下一步**：批次 D（服务端同步 IO）。
 
+### 批次 D 执行记录（2026-12-04）
+
+D1–D8 全部处理完毕（逐项独立提交，便于回溯）：
+
+| ID | 结论 | 关键改动 |
+|---|---|---|
+| D1 | ✅ | 新增 `server/asynclog.go`（`asyncWriter` + `appendFile`）；访问日志与审计日志改异步批量落盘，审计 `Add` 不再持锁做文件 IO；`main.go` 退出前 defer Close |
+| D2 | ⚠️ 部分 | `/api/size` 与 `/api/info` 合并成一份 `dirStats`（新增 `server/dirstats.go`），支持 ctx 取消；**未改用索引库**，见下 |
+| D3 | ✅ | 年/月统计合并为一次扫描；新增迁移 v5 `idx_files_media_stats`（`is_dir = 0` 部分覆盖索引）；补 `PRAGMA optimize` |
+| D4 | ✅ | 新增迁移 v6 `idx_files_kind_modtime`；未满页时不再跑 `COUNT(*)` |
+| D5 | ✅ | 抽出 `dupCandidateQuery`，候选查询下推 `LIMIT` |
+| D6 | ⚠️ 部分 | 回收站列表改「并发读 meta + 按下标组装」；**未改成单索引文件**，见下 |
+| D7 | ✅ | 保险箱候选目录并发探测（并发度 4，按下标回填保证顺序） |
+| D8 | ✅ | 热点状态查询加 5s TTL 缓存，启停后 invalidate |
+
+**两项按原方案复核后未采纳**（已在代码注释里写明理由）：
+
+- **D2「改查索引汇总」**：索引表是上次扫描的快照，用它回答「这个目录现在多大」会返回过期数字；而 Windows 上 `filepath.WalkDir` 走 `FindFirstFile/FindNextFile`，每个**目录**一次系统调用，目录项已带文件大小，`d.Info()` 不再额外 stat——按目录遍历本身并不慢。换索引拿不到性能收益却要付正确性代价。本项实际做的是「去重 + 可取消」。
+- **D6「降为 1 次 IO」**：meta 是「一条一个 JSON」的布局，要真正做到 1 次 IO 得把所有 meta 汇总成单个索引文件，牵动写入路径、迁移与崩溃一致性；回收站通常几十到几百条，小文件顺序读的成本不抵这份风险。改用并发把串行等待摊平。
+
+**新增测试**（全部随改动一起提交）：`asynclog_test.go`（6 例）、`dirstats_test.go`（3 例）、`media_stats_index_test.go`（2 例，`EXPLAIN QUERY PLAN` 断言走覆盖索引）、`files_kind_index_test.go`（2 例，断言走排序索引且无 TEMP B-TREE、total 四种情形正确）、`analysis_dup_limit_test.go`（2 例）、`vault_discover_test.go`（3 例）、`trash_list_test.go`（3 例，逐条校验 meta 与条目不错位）。
+
+**回归**：每个子项提交前均跑 `go vet ./...` + `go test ./...`，全绿（约 14.5–15.0s）。
+
+**下一步**：批次 E（Android 主线程）。
+
 ## 11. 每批回归命令
 
 ```powershell
