@@ -204,3 +204,35 @@ test('上传同名文件:记住选择后不再弹窗', async ({ page, setupMock 
   await expect(page.getByTestId('upload-conflict')).toHaveCount(0)
   await expect(page.locator('.tctask')).toHaveCount(2)
 })
+
+test('最近访问:记录打开过的目录,可一键跳回与清空', async ({ page, setupMock }) => {
+  await setupMock(page, { scenario: 'normal-user' })
+  await setupDataMock(page)
+  await login(page)
+  await page.goto('/#/browse?lib=lib1')
+  await expect(page.getByTestId('file-entry').first()).toBeVisible()
+
+  // 先去一个子目录,让历史里有两级
+  await page.keyboard.press('Control+l')
+  await page.getByTestId('path-jump-input').fill('/lib1/家庭照片')
+  await page.getByTestId('path-jump-input').press('Enter')
+  await expect(page.getByTestId('breadcrumb')).toContainText('家庭照片')
+
+  await page.getByTestId('recent-btn').click()
+  await expect(page.getByTestId('recent-pop')).toBeVisible()
+  const items = page.getByTestId('recent-item')
+  await expect(items).toHaveCount(2)
+  await expect(items.nth(0)).toContainText('家庭影音 / 家庭照片')
+  await expect(items.nth(1)).toContainText('家庭影音')
+
+  // 点库根那条跳回去
+  await items.nth(1).click()
+  await expect(page.getByTestId('recent-pop')).toHaveCount(0)
+  await expect(page.getByTestId('breadcrumb')).not.toContainText('家庭照片')
+
+  // 清空
+  await page.getByTestId('recent-btn').click()
+  await page.getByTestId('recent-clear').click()
+  await page.getByTestId('recent-btn').click()
+  await expect(page.getByTestId('recent-pop')).toContainText('还没有访问记录')
+})

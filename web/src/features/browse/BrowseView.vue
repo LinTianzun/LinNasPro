@@ -40,6 +40,7 @@ import { useAppStore } from '@/stores/app'
 import { toast, toastAction } from '@/stores/toast'
 import { jumpVPath, parseJumpPath } from '@/lib/vpathJump'
 import { conflictNames, resolveUploadConflicts, type ConflictMode } from '@/lib/uploadConflict'
+import { formatAgo, parseRecent, pushRecent, recentLabel, type RecentDir } from '@/lib/recentDirs'
 import * as filesApi from '@/api/modules/files'
 import { shareSpaceFile } from '@/api/modules/space'
 import { newClientId } from '@/lib/space'
@@ -124,6 +125,11 @@ onMounted(() => {
   }, SYNC_MS)
   document.addEventListener('visibilitychange', onVisibilityChange)
   void loadFavorites()
+  try {
+    recent.value = parseRecent(localStorage.getItem(RECENT_KEY))
+  } catch {
+    recent.value = []
+  }
 })
 
 onBeforeUnmount(() => {
@@ -646,7 +652,8 @@ const anchor = ref(-1)
 function anyDialogOpen(): boolean {
   return (
     mkdirOpen.value || renameOpen.value || deleteOpen.value || infoOpen.value ||
-    conflictOpen.value || collectOpen.value || vaultImportOpen.value || pickMode.value !== null ||
+    conflictOpen.value || recentOpen.value || collectOpen.value || vaultImportOpen.value ||
+    pickMode.value !== null ||
     rowMenu.value !== null ||
     shareOpen.value || zipOpen.value
   )
@@ -792,6 +799,97 @@ function toggleSort(key: SortKey) {
   store.setPrefs({ sortKey: key, sortDir: key === 'name' ? 'asc' : 'desc' })
 }
 
+// ---------- 最近访问(本机记录,存 localStorage) ----------
+const RECENT_KEY = 'linnas_recent_dirs'
+const recent = ref<RecentDir[]>([])
+const recentOpen = ref(false)
+const recentPos = ref({ x: 0, y: 0 })
+
+function saveRecent() {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recent.value))
+  } catch {
+    // 隐私模式写不进去:只影响下次打开,不影响本次使用
+  }
+}
+
+/** 把当前目录记进最近访问(同一路径只更新时间,并排到最前)。 */
+function recordRecent() {
+  if (!store.libId || !store.path) return
+  const segs = store.path.split('/').filter(Boolean)
+  if (!segs.length || segs[0] !== store.libId) return
+  const name = segs.length > 1 ? segs[segs.length - 1] : ''
+  recent.value = pushRecent(
+    recent.value,
+    { vpath: store.path, libId: store.libId, libName: store.libName || store.libId, name },
+    Date.now(),
+  )
+  saveRecent()
+}
+
+/**
+ * 展示用标签:首次记录时库名可能还没加载(只剩 libId),这里用当前左栏数据补全。
+ */
+function recentText(r: RecentDir): string {
+  const libName =
+    r.libName && r.libName !== r.libId
+      ? r.libName
+      : railLibs.value.find((l) => l.id === r.libId)?.name || r.libId
+  return recentLabel({ ...r, libName })
+}
+
+function toggleRecent(ev: MouseEvent) {
+  if (recentOpen.value) {
+    recentOpen.value = false
+    return
+  }
+  const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect()
+  recentPos.value = { x: Math.max(8, rect.left), y: rect.bottom + 6 }
+  recentOpen.value = true
+}
+
+async function openRecent(r: RecentDir) {
+  recentOpen.value = false
+  try {
+    await goToVPath(r.libId, r.vpath, r.libName)
+    cursor.value = -1
+    anchor.value = -1
+    detailEntry.value = null
+    recordRecent()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '打开失败', 'err')
+  }
+}
+
+function clearRecent() {
+  recent.value = []
+  recentOpen.value = false
+  try {
+    localStorage.removeItem(RECENT_KEY)
+  } catch {
+    // 同上
+  }
+}
+
+/** 跳到某个库内路径:同库直接换目录,跨库 open 并同步查询串(失败由调用方提示)。 */
+async function goToVPath(libId: string, vpath: string, libName?: string) {
+  const lib = railLibs.value.find((l) => l.id === libId)
+  if (libId === store.libId) {
+    await store.jump(vpath)
+    return
+  }
+  await store.open(libId, libName || lib?.name || '', vpath)
+  await router.replace({ query: { scope: `lib:${libId}`, lib: libId } })
+}
+
+watch(
+  () => [store.libId, store.path] as const,
+  ([libId, p]) => {
+    if (libId && p) recordRecent()
+  },
+  { immediate: true },
+)
+
 // ---------- 路径跳转(Ctrl+L) ----------
 const pathOpen = ref(false)
 const jumpValue = ref('')
@@ -816,14 +914,8 @@ async function submitJump() {
   }
   const vpath = jumpVPath(target)
   pathOpen.value = false
-  const lib = railLibs.value.find((l) => l.id === target.libId)
   try {
-    if (target.libId === store.libId) {
-      await store.jump(vpath)
-    } else {
-      await store.open(target.libId, lib?.name ?? '', vpath)
-      await router.replace({ query: { scope: `lib:${target.libId}`, lib: target.libId } })
-    }
+    await goToVPath(target.libId, vpath)
   } catch (e) {
     toast(e instanceof Error ? e.message : '跳转失败', 'err')
     return
@@ -1604,6 +1696,15 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         <LnIcon :name="typeKind ? 'filter' : 'folder'" :size="15" />
         <span>{{ typeKind ? typeLabel(typeKind) + ' · 全部存储库' : '全部文件' }}</span>
       </div>
+      <button
+        class="browse__recent"
+        type="button"
+        data-testid="recent-btn"
+        aria-label="最近访问"
+        @click="toggleRecent"
+      >
+        <LnIcon name="refresh" :size="15" /><span>最近</span>
+      </button>
       <FileToolbar
         :type-filter="store.typeFilter"
         :sort-key="store.sortKey"
@@ -1853,6 +1954,44 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       </div>
     </Teleport>
 
+    <!-- 最近访问(锚定按钮下方) -->
+    <Teleport to="body">
+      <div v-if="recentOpen" class="recentmask" @click="recentOpen = false">
+        <div
+          class="recentpop"
+          data-testid="recent-pop"
+          :style="{ left: `${recentPos.x}px`, top: `${recentPos.y}px` }"
+        >
+          <div class="recentpop__head">
+            <span>最近访问</span>
+            <button
+              v-if="recent.length"
+              class="recentpop__clear"
+              type="button"
+              data-testid="recent-clear"
+              @click.stop="clearRecent"
+            >
+              清空
+            </button>
+          </div>
+          <button
+            v-for="r in recent"
+            :key="r.vpath"
+            class="recentpop__item"
+            type="button"
+            data-testid="recent-item"
+            :title="r.vpath"
+            @click.stop="openRecent(r)"
+          >
+            <LnIcon name="folder" :size="15" />
+            <span class="recentpop__name">{{ recentText(r) }}</span>
+            <span class="recentpop__ago">{{ formatAgo(r.at, Date.now()) }}</span>
+          </button>
+          <div v-if="!recent.length" class="recentpop__empty">还没有访问记录</div>
+        </div>
+      </div>
+    </Teleport>
+
     <!-- 多选操作栏 -->
     </div>
 
@@ -2090,6 +2229,94 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .browse__jump-hint {
   flex: none;
   font-size: var(--fs-caption);
+}
+
+/* 最近访问按钮(宽屏也显示,区别于只在窄屏出现的 .browse__railbtn) */
+.browse__recent {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: calc(var(--touch-target) - 8px);
+  padding: 0 var(--sp-2);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  cursor: pointer;
+}
+.browse__recent:hover {
+  color: var(--l-primary);
+  border-color: var(--l-primary);
+}
+
+/* 最近访问下拉 */
+.recentmask {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+}
+.recentpop {
+  position: fixed;
+  min-width: 260px;
+  max-width: 360px;
+  padding: var(--sp-1);
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 28px rgb(15 23 42 / 0.40);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--l-ink) 40%, transparent);
+}
+.recentpop__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px var(--sp-2) 6px;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.recentpop__clear {
+  border: 0;
+  background: none;
+  color: var(--l-primary);
+  font-size: inherit;
+  cursor: pointer;
+}
+.recentpop__item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: 34px;
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--l-text);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.recentpop__item:hover {
+  background: var(--l-surface-high);
+}
+.recentpop__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recentpop__ago {
+  flex: none;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.recentpop__empty {
+  padding: var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
 }
 
 /* 上传同名冲突弹窗 */
