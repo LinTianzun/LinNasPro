@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // 「系统设置」页 —— 方案 A 的骨架:左侧分组导航 + 顶部搜索 + 右侧分节表单 + 底部 sticky 保存条。
 //
-// 与弹窗版(SettingsModal)共用 SettingsPanel,差别只在:页面版隐藏横向页签,由左侧导航驱动
-// 切页与页内滚到小节(panel.selectTab(tab, anchor))。
+// 左侧导航驱动 SettingsPanel 切页与页内滚到小节(panel.selectTab(tab, anchor))。
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
@@ -75,7 +74,6 @@ watch(
       <LnCard class="settings-page__main">
         <SettingsPanel
           ref="panel"
-          :show-tabs="false"
           @dirty="dirty = $event"
           @saving="saving = $event"
         />
@@ -123,7 +121,6 @@ watch(
 }
 .settings-page__main { min-width: 0; }
 .settings-page :deep(.set__panel) { display: block; }
-.settings-page :deep(.set__tabs) { margin-bottom: var(--sp-4); }
 
 .settings-page__savebar {
   position: sticky;

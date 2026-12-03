@@ -37,6 +37,7 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         label: '外观与可访问性',
         desc: '主题、深色模式与界面密度',
         tab: '外观',
+        anchor: 'appearance',
         keywords: ['主题', '深色', '浅色', '跟随系统', '字号', '密度', '外观', '可访问性', '界面'],
       },
     ],
@@ -86,6 +87,7 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         label: '设备与分享',
         desc: '已登记设备与清理',
         tab: '维护',
+        anchor: 'maintenance',
         keywords: ['设备', '分享', '链接', '清理', '配对', '登录'],
       },
       {
@@ -93,6 +95,7 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         label: '网络与唤醒',
         desc: 'Wake-on-LAN 主机记录',
         tab: '网络唤醒',
+        anchor: 'wol',
         keywords: ['网络', '唤醒', 'wol', 'mac', '网卡', '开机', '远程'],
       },
     ],
@@ -100,6 +103,14 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
   {
     title: '系统',
     items: [
+      {
+        key: 'space',
+        label: '对话空间',
+        desc: '配额、保留期与清空对话',
+        tab: '对话空间',
+        anchor: 'space',
+        keywords: ['对话', '消息', '聊天', '未读', '附件', '配额', '保留'],
+      },
       {
         key: 'notify',
         label: '通知',
@@ -113,6 +124,7 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         label: '备份与维护',
         desc: '异地备份与维护动作',
         tab: '异地备份',
+        anchor: 'backup',
         keywords: ['备份', '归档', '维护', '校验', '恢复', 'backup'],
       },
       {
@@ -120,6 +132,7 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         label: '系统信息',
         desc: '版本、数据目录与运行平台',
         tab: '系统信息',
+        anchor: 'system',
         keywords: ['版本', '系统信息', '数据目录', '端口', '平台', 'ffmpeg', '关于'],
       },
       {

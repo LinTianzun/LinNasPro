@@ -90,7 +90,17 @@ async function mockSettings(page: Page): Promise<{ patches: Record<string, unkno
     route.fulfill({ json: { messageCount: 0, unread: 0, bytes: 0, quotaMB: 0 } }),
   )
   await page.route('**/api/system/backup/status', (route) =>
-    route.fulfill({ json: { enabled: false, target: '', lastRun: null } }),
+    route.fulfill({
+      json: {
+        enabled: false,
+        target: '',
+        hasPassword: true,
+        lastRun: null,
+        health: 'ok',
+        archiveCount: 2,
+        archiveBytes: 1024 * 1024,
+      },
+    }),
   )
   await page.route('**/api/users', (route) => route.fulfill({ json: [] }))
   return { patches, state }
@@ -151,6 +161,63 @@ test.describe('系统设置(方案 A 骨架)', () => {
     await expect.poll(() => patches.length).toBeGreaterThan(0)
     expect(patches[0].serverName).toBe('测试NAS-改')
     await expect(page.getByTestId('settings-savebar')).toHaveCount(0)
+  })
+})
+
+test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 移动端)', () => {
+  test.beforeEach(async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await mockSettings(page)
+    await login(page)
+  })
+
+  test('分节卡片可折叠,危险分组单独描边', async ({ page }) => {
+    await page.goto('/#/settings')
+    const sec = page.getByTestId('sec-set-general')
+    await expect(sec).toBeVisible()
+    // 桌面默认展开:里面的服务器名称可见
+    await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeVisible()
+    // 点标题折叠
+    await sec.getByRole('button', { name: /基础信息/ }).click()
+    await expect(sec.getByRole('button', { name: /基础信息/ })).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeHidden()
+    await sec.getByRole('button', { name: /基础信息/ }).click()
+    await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeVisible()
+
+    // 对话空间:危险卡存在且描边是危险色
+    await page.getByTestId('settings-nav-space').click()
+    const danger = page.getByTestId('sec-set-space-danger')
+    await expect(danger).toBeVisible()
+    const border = await danger.evaluate((el) => getComputedStyle(el).borderTopColor)
+    const tokens = await page.evaluate(() => {
+      const v = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+      return { danger: v('--l-danger') }
+    })
+    expect(tokens.danger).not.toBe('')
+    expect(border).not.toBe('rgb(226, 232, 240)')
+    await expect(page.getByTestId('space-cleanup')).toBeVisible()
+  })
+
+  test('窄屏为手风琴:分节默认收起,备份开关是 switch 语义', async ({ page }) => {
+    await page.setViewportSize({ width: 430, height: 860 })
+    await page.goto('/#/settings')
+    const sec = page.getByTestId('sec-set-general')
+    await expect(sec).toBeVisible()
+    await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeHidden()
+    await sec.getByRole('button', { name: /基础信息/ }).click()
+    await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeVisible()
+
+    await page.getByTestId('settings-nav-toggle').click()
+    await page.getByTestId('settings-nav-backup').click()
+    // 窄屏下每个分节也默认收起:先展开「异地备份」再操作开关
+    const backupSec = page.getByTestId('sec-set-backup')
+    await backupSec.getByRole('button', { name: /定时备份/ }).click()
+    const sw = page.getByTestId('backup-enabled')
+    await expect(sw).toHaveAttribute('role', 'switch')
+    await expect(sw).toHaveAttribute('aria-checked', 'false')
+    await sw.click()
+    await expect(sw).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('settings-savebar')).toBeVisible()
   })
 })
 

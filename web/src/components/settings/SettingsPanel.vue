@@ -6,6 +6,7 @@ import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnInput from '@/components/ui/LnInput.vue'
+import SettingsSection from './SettingsSection.vue'
 import UsersPanel from './UsersPanel.vue'
 import {
   settingsInfo, settingsUpdate, wolList, wolAdd, wolDelete, wolSend, maintenanceCleanup, devicesClear,
@@ -26,8 +27,8 @@ import { SIZE_META, THEME_META, useUiStore, type UiSize } from '@/stores/ui'
 import { askConfirm } from '@/lib/confirm'
 
 // 面板既可嵌在弹窗(SettingsModal)里,也可作为 /settings 页面主体。
-// showTabs=false 时由页面版的左侧分组导航驱动切页(SettingsView)。
-withDefaults(defineProps<{ open?: boolean; showTabs?: boolean }>(), { open: true, showTabs: true })
+// 页面版由左侧分组导航驱动切页(SettingsView),面板自身不再渲染页签。
+withDefaults(defineProps<{ open?: boolean }>(), { open: true })
 const emit = defineEmits<{ (e: 'dirty', v: boolean): void; (e: 'saving', v: boolean): void }>()
 
 const auth = useAuthStore()
@@ -401,54 +402,40 @@ onUnmounted(() => {
 
 <template>
   <div class="set__panel">
-  <div v-if="showTabs" class="set__tabs">
-    <button
-      v-for="t in TABS"
-      :key="t"
-      class="set__tab"
-      :class="{ 'set__tab--on': tab === t }"
-      type="button"
-      @click="tab = t"
-    >
-      {{ t }}
-    </button>
-  </div>
-
   <!-- 外观 -->
   <div v-if="tab === '外观'" class="set__form">
-    <p class="set__group">主题</p>
-    <p class="set__dim">与 Android 客户端同源(design/tokens.json → tokens.css / colors.xml),切换即时生效并记住选择。</p>
-    <div class="set__themes">
-      <button
-        v-for="t in THEME_META"
-        :key="t.id"
-        type="button"
-        class="set__theme"
-        :class="{ 'set__theme--on': ui.choice === t.id }"
-        @click="ui.setChoice(t.id)"
-      >
-        <span class="set__theme-sw" :style="{ background: `linear-gradient(120deg, ${t.swatch}, ${t.accent})` }" />
-        <span class="set__theme-nm">{{ t.label }}</span>
-        <span class="set__theme-tag">{{ t.dark ? '深色' : '浅色' }}</span>
-        <LnIcon v-if="ui.choice === t.id" name="check" :size="14" class="set__theme-ck" />
-      </button>
-    </div>
-    <div class="set__theme-sys">
-      <span>跟随系统(深色自动切墨蓝 / 浅色自动切云白)</span>
-      <button
-        type="button"
-        class="set__seg-btn"
-        :class="{ 'set__seg-btn--on': ui.choice === 'system' }"
-        @click="ui.setChoice('system')"
-      >{{ ui.choice === 'system' ? '已启用' : '启用' }}</button>
-    </div>
-
-    <p class="set__group">界面</p>
-    <div class="set__appearance">
-      <div class="set__appearance-label">
-        <span>界面大小</span>
-        <span class="set__dim">同时作用于字号、按钮与间距;只影响本机浏览器</span>
+    <SettingsSection
+      id="set-appearance"
+      title="主题"
+      desc="与 Android 客户端同源(design/tokens.json → tokens.css / colors.xml);切换即时生效,只影响本机浏览器。"
+    >
+      <div class="set__themes">
+        <button
+          v-for="t in THEME_META"
+          :key="t.id"
+          type="button"
+          class="set__theme"
+          :class="{ 'set__theme--on': ui.choice === t.id }"
+          @click="ui.setChoice(t.id)"
+        >
+          <span class="set__theme-sw" :style="{ background: `linear-gradient(120deg, ${t.swatch}, ${t.accent})` }" />
+          <span class="set__theme-nm">{{ t.label }}</span>
+          <span class="set__theme-tag">{{ t.dark ? '深色' : '浅色' }}</span>
+          <LnIcon v-if="ui.choice === t.id" name="check" :size="14" class="set__theme-ck" />
+        </button>
       </div>
+      <div class="set__theme-sys">
+        <span>跟随系统(深色自动切墨蓝 / 浅色自动切云白)</span>
+        <button
+          type="button"
+          class="set__seg-btn"
+          :class="{ 'set__seg-btn--on': ui.choice === 'system' }"
+          @click="ui.setChoice('system')"
+        >{{ ui.choice === 'system' ? '已启用' : '启用' }}</button>
+      </div>
+    </SettingsSection>
+
+    <SettingsSection id="set-appearance-size" title="界面大小" desc="同时作用于字号、按钮与间距;只影响本机浏览器,不影响其他设备。">
       <div class="set__seg">
         <button
           v-for="s in SIZE_META"
@@ -461,56 +448,50 @@ onUnmounted(() => {
           {{ s.label }}
         </button>
       </div>
-    </div>
+    </SettingsSection>
   </div>
 
   <!-- 常规 -->
   <div v-else-if="tab === '常规'" class="set__form">
-    <section id="set-general" class="set__sec">
-      <p class="set__group">通用</p>
-      <LnField label="服务器名称" hint="显示在标题栏、品牌区与扫码说明">
+    <SettingsSection id="set-general" title="基础信息" desc="显示在标题栏、品牌区与扫码说明里;改名后各端刷新即可看到。">
+      <LnField label="服务器名称" hint="例如「客厅的 NAS」">
         <LnInput v-model="serverName" placeholder="例如:林知雨的NAS" />
       </LnField>
-    </section>
+    </SettingsSection>
 
-    <section id="set-security" class="set__sec">
-      <p class="set__group">账号与安全</p>
+    <SettingsSection id="set-security" title="账号与安全" desc="口令留空表示不修改;闲置锁定到达后需要重新登录。">
       <LnField v-if="!info?.multiUser" label="访问口令" hint="留空保持不变;修改后旧口令立即失效">
         <LnInput v-model="token" type="password" placeholder="不修改则留空" />
       </LnField>
       <div class="set__grid">
         <LnField label="闲置锁定(分钟)"><LnInput v-model.number="idleLock" /></LnField>
       </div>
-    </section>
+    </SettingsSection>
 
-    <section id="set-notify" class="set__sec">
-      <p class="set__group">通知</p>
+    <SettingsSection id="set-notify" title="通知" desc="剩余空间低于阈值时,总览与存储空间页会用颜色提示。">
       <div class="set__grid">
         <LnField label="空间告警阈值(%)"><LnInput v-model.number="warnPct" /></LnField>
         <LnField label="空间危急阈值(%)"><LnInput v-model.number="critPct" /></LnField>
       </div>
-    </section>
+    </SettingsSection>
 
-    <section id="set-index" class="set__sec">
-      <p class="set__group">存储库与索引</p>
+    <SettingsSection id="set-index" title="存储库与索引" desc="服务端每隔该间隔核对一次索引与实际文件;调大更省 CPU,调小发现漏索引更快。">
       <div class="set__grid">
         <LnField label="索引对账间隔(秒)"><LnInput v-model.number="refreshSec" /></LnField>
       </div>
-    </section>
+    </SettingsSection>
 
-    <section id="set-trash" class="set__sec">
-      <p class="set__group">回收站与清理</p>
+    <SettingsSection id="set-trash" title="回收站与清理" desc="超过保留天数的回收站内容会被后台清理;删除的文件在此之前都能恢复。">
       <div class="set__grid">
         <LnField label="回收站保留(天)"><LnInput v-model.number="trashDays" /></LnField>
       </div>
-    </section>
+    </SettingsSection>
 
-    <section id="set-transcode" class="set__sec">
-      <p class="set__group">缩略图与转码</p>
+    <SettingsSection id="set-transcode" title="缩略图与转码" desc="转码缓存超出上限时按最久未用淘汰;删掉不影响原文件。">
       <div class="set__grid">
         <LnField label="转码缓存上限(MB)"><LnInput v-model.number="cacheMB" /></LnField>
       </div>
-    </section>
+    </SettingsSection>
 
     <div class="set__foot">
       <span class="set__dim">{{ dirty ? '有未保存的修改' : '与服务器一致' }}</span>
@@ -520,189 +501,254 @@ onUnmounted(() => {
 
   <!-- WoL -->
   <div v-else-if="tab === '网络唤醒'" class="set__form">
-    <div class="set__wol">
-      <div v-for="h in hosts" :key="h.id" class="set__wol-row">
-        <span class="set__wol-name">{{ h.name }}</span>
-        <span class="set__wol-mac">{{ h.mac }}</span>
-        <LnBtn variant="primary" size="sm" @click="wake(h)">唤醒</LnBtn>
-        <LnBtn variant="danger" size="sm" icon="trash" @click="delWol(h)">删除</LnBtn>
+    <SettingsSection
+      id="set-wol"
+      title="Wake-on-LAN 主机"
+      desc="记录 MAC 地址后可在局域网内远程开机;需要目标机主板与网卡已开启 WoL,且与本机处于同一广播域。"
+    >
+      <div class="set__wol">
+        <div v-for="h in hosts" :key="h.id" class="set__wol-row">
+          <span class="set__wol-name">{{ h.name }}</span>
+          <span class="set__wol-mac">{{ h.mac }}</span>
+          <LnBtn variant="primary" size="sm" @click="wake(h)">唤醒</LnBtn>
+          <LnBtn variant="danger" size="sm" icon="trash" @click="delWol(h)">删除</LnBtn>
+        </div>
+        <p v-if="hosts.length === 0" class="set__dim">还没有主机记录,在下面添加一台即可。</p>
       </div>
-      <p v-if="hosts.length === 0" class="set__dim">还没有主机记录</p>
-    </div>
-    <div class="set__grid set__grid--add">
-      <LnField label="名称"><LnInput v-model="wolName" placeholder="例如:台式机" /></LnField>
-      <LnField label="MAC 地址"><LnInput v-model="wolMac" placeholder="aa:bb:cc:dd:ee:ff" @enter="addWol" /></LnField>
-      <LnBtn variant="tonal" size="sm" icon="plus" @click="addWol">添加</LnBtn>
-    </div>
+      <div class="set__grid set__grid--add">
+        <LnField label="名称"><LnInput v-model="wolName" placeholder="例如:台式机" /></LnField>
+        <LnField label="MAC 地址"><LnInput v-model="wolMac" placeholder="aa:bb:cc:dd:ee:ff" @enter="addWol" /></LnField>
+        <LnBtn variant="tonal" size="sm" icon="plus" @click="addWol">添加</LnBtn>
+      </div>
+    </SettingsSection>
   </div>
 
   <!-- 对话空间 -->
   <div v-else-if="tab === '对话空间'" class="set__form">
-    <template v-if="spaceState">
-      <div class="set__kv"><span>当前账号消息</span><span>{{ fmtInt(spaceState.messageCount) }} 条</span></div>
-      <div class="set__kv">
-        <span>附件占用 / 配额</span>
-        <span>{{ fmtSize(spaceState.attachmentBytes) }} / {{ fmtSize(spaceState.quotaBytes) }}</span>
+    <SettingsSection id="set-space" title="当前账号占用" desc="只统计当前登录账号的对话数据;附件包含已发送与待发送。">
+      <template v-if="spaceState">
+        <div class="set__kv"><span>当前账号消息</span><span>{{ fmtInt(spaceState.messageCount) }} 条</span></div>
+        <div class="set__kv">
+          <span>附件占用 / 配额</span>
+          <span>{{ fmtSize(spaceState.attachmentBytes) }} / {{ fmtSize(spaceState.quotaBytes) }}</span>
+        </div>
+        <div class="set__kv"><span>本机未读</span><span>{{ spaceState.unread }}</span></div>
+      </template>
+      <p v-else class="set__dim">正在读取当前账号的对话占用…</p>
+    </SettingsSection>
+
+    <SettingsSection id="set-space-policy" title="配额与保留期" desc="保留期由服务端后台执行;到期消息与附件一并清理,不会影响其他账号。">
+      <div class="set__grid">
+        <LnField label="每账号附件配额(MB)" hint="包含已发送和待发送附件">
+          <LnInput v-model.number="spaceQuotaMB" :disabled="!auth.isAdmin" />
+        </LnField>
+        <LnField label="单附件上限(MB)" hint="上传初始化与分块都会校验">
+          <LnInput v-model.number="spaceMaxFileMB" :disabled="!auth.isAdmin" />
+        </LnField>
+        <LnField label="消息保留(天)" hint="0 表示不自动删除">
+          <LnInput v-model.number="spaceRetentionDays" :disabled="!auth.isAdmin" />
+        </LnField>
       </div>
-      <div class="set__kv"><span>本机未读</span><span>{{ spaceState.unread }}</span></div>
-    </template>
-    <p v-else class="set__dim">正在读取当前账号的对话占用…</p>
-    <div class="set__grid">
-      <LnField label="每账号附件配额(MB)" hint="包含已发送和待发送附件">
-        <LnInput v-model.number="spaceQuotaMB" :disabled="!auth.isAdmin" />
-      </LnField>
-      <LnField label="单附件上限(MB)" hint="上传初始化与分块都会校验">
-        <LnInput v-model.number="spaceMaxFileMB" :disabled="!auth.isAdmin" />
-      </LnField>
-      <LnField label="消息保留(天)" hint="0 表示不自动删除;到期消息与附件一并清理">
-        <LnInput v-model.number="spaceRetentionDays" :disabled="!auth.isAdmin" />
-      </LnField>
-    </div>
-    <p class="set__dim">保留期由服务端后台执行。手动清空只影响当前登录账号,不影响其他用户。</p>
-    <div class="set__foot">
-      <LnBtn v-if="!auth.isViewer" variant="danger" size="sm" icon="trash" :loading="spaceCleaning" @click="cleanupConversation">
-        清空当前账号对话
-      </LnBtn>
-      <span v-else class="set__dim">只读账号不能清理对话</span>
-      <LnBtn v-if="auth.isAdmin" variant="primary" size="sm" :loading="saving" :disabled="!dirty" @click="save">保存策略</LnBtn>
-    </div>
+      <div class="set__foot">
+        <span class="set__dim">只读账号不能修改配额</span>
+        <LnBtn v-if="auth.isAdmin" variant="primary" size="sm" :loading="saving" :disabled="!dirty" @click="save">保存策略</LnBtn>
+      </div>
+    </SettingsSection>
+
+    <SettingsSection
+      id="set-space-danger"
+      title="清空当前账号对话"
+      desc="会删除当前账号的全部消息与附件,不可恢复;其他账号不受影响。"
+      danger
+    >
+      <div class="set__foot">
+        <span class="set__dim">删除前会再确认一次</span>
+        <LnBtn
+          v-if="!auth.isViewer"
+          variant="danger"
+          size="sm"
+          icon="trash"
+          :loading="spaceCleaning"
+          data-testid="space-cleanup"
+          @click="cleanupConversation"
+        >
+          清空当前账号对话
+        </LnBtn>
+        <span v-else class="set__dim">只读账号不能清理对话</span>
+      </div>
+    </SettingsSection>
   </div>
 
   <!-- 异地备份 -->
   <div v-else-if="tab === '异地备份'" class="set__form">
-    <label class="set__check">
-      <input v-model="backupEnabled" type="checkbox" :disabled="!auth.isAdmin" />
-      <span>启用定时自动备份</span>
-      <span class="set__dim">仅应用状态;媒体与保险箱实际文件需另行备份</span>
-    </label>
-    <LnField label="备份目标目录" hint="本机绝对路径或 UNC 共享,例如 D:\LinNasPro-backups、\\NAS\backup">
-      <LnInput v-model="backupTarget" :disabled="!auth.isAdmin" placeholder="D:\LinNasPro-backups" />
-    </LnField>
-    <div class="set__grid">
-      <LnField label="间隔(小时)" hint="1–168">
-        <LnInput v-model.number="backupIntervalHours" :disabled="!auth.isAdmin" />
-      </LnField>
-      <LnField label="保留份数" hint="1–60,超出后删除最旧归档">
-        <LnInput v-model.number="backupKeep" :disabled="!auth.isAdmin" />
-      </LnField>
-    </div>
-    <LnField
-      :label="backupState?.hasPassword ? '更换加密口令' : '加密口令(可留空)'"
-      hint="AES-256-GCM;留空表示不加密。修改口令不会改变已有归档的加密方式"
+    <SettingsSection
+      id="set-backup"
+      title="定时备份"
+      desc="只备份应用状态(配置、索引、用户、分享、日志);媒体与保险箱实际文件需另行备份。"
     >
-      <LnInput v-model="backupPassword" type="password" :disabled="!auth.isAdmin" placeholder="留空保持不变" />
-    </LnField>
-    <div v-if="backupState?.hasPassword && auth.isAdmin" class="set__foot">
-      <span class="set__dim">当前归档使用口令加密</span>
-      <LnBtn variant="danger" size="sm" @click="clearPassword">清除口令(后续归档不加密)</LnBtn>
-    </div>
-
-    <template v-if="backupState">
-      <div class="set__kv">
-        <span>最近备份</span>
-        <span>
-          {{ backupState.lastRun ? `${fmtTime(backupState.lastRun.finishedAt)} · ${backupState.lastRun.ok ? '成功' : '失败'}` : '尚未运行' }}
-        </span>
+      <label class="set__check">
+        <input
+          v-model="backupEnabled"
+          type="checkbox"
+          role="switch"
+          :aria-checked="backupEnabled"
+          :disabled="!auth.isAdmin"
+          data-testid="backup-enabled"
+        />
+        <span>启用定时自动备份</span>
+      </label>
+      <LnField label="备份目标目录" hint="本机绝对路径或 UNC 共享,建议放在与数据盘不同的物理磁盘">
+        <LnInput v-model="backupTarget" :disabled="!auth.isAdmin" placeholder="D:\LinNasPro-backups" />
+      </LnField>
+      <div class="set__grid">
+        <LnField label="间隔(小时)" hint="1–168">
+          <LnInput v-model.number="backupIntervalHours" :disabled="!auth.isAdmin" />
+        </LnField>
+        <LnField label="保留份数" hint="1–60,超出后删除最旧归档">
+          <LnInput v-model.number="backupKeep" :disabled="!auth.isAdmin" />
+        </LnField>
       </div>
-      <div v-if="backupState.lastRun && !backupState.lastRun.ok" class="set__kv">
-        <span>失败原因</span><span>{{ backupState.lastRun.error }}</span>
-      </div>
-      <div class="set__kv">
-        <span>健康状态</span>
-        <span :class="{ 'set__bad': backupState.health === 'failed' || backupState.health === 'stale' || backupState.health === 'unconfigured' }">
-          {{ backupHealthLabel }}
-        </span>
-      </div>
-      <div class="set__kv">
-        <span>最近成功</span>
-        <span>{{ backupState.lastSuccessAt ? fmtTime(backupState.lastSuccessAt) : '尚无成功记录' }}</span>
-      </div>
-      <div class="set__kv">
-        <span>归档 / 占用</span>
-        <span>{{ backupState.archiveCount }} 份 / {{ fmtSize(backupState.archiveBytes) }}</span>
-      </div>
-      <div class="set__kv">
-        <span>下次计划</span>
-        <span>{{ backupState.nextRunAt ? fmtTime(backupState.nextRunAt) : (backupState.enabled ? '等待首次调度' : '未启用') }}</span>
-      </div>
-    </template>
-
-    <div v-if="verifyReport" class="set__report">
-      <div class="set__kv"><span>恢复演练</span><span>{{ verifyReport.ok ? '通过' : '发现问题' }}</span></div>
-      <div class="set__kv"><span>归档</span><span>{{ verifyReport.file }}</span></div>
-      <div class="set__kv">
-        <span>文件 / 大小</span>
-        <span>{{ verifyReport.files }} 个 / {{ fmtSize(verifyReport.bytes) }}</span>
-      </div>
-      <ul v-if="verifyReport.mismatches.length" class="set__mismatch">
-        <li v-for="m in verifyReport.mismatches" :key="m">{{ m }}</li>
-      </ul>
-    </div>
-
-    <div class="set__foot">
-      <span class="set__dim">{{ backupRunning ? '备份进行中…' : '恢复演练只解密校验,不覆盖当前数据' }}</span>
-      <LnBtn
-        v-if="auth.isAdmin"
-        variant="tonal"
-        size="sm"
-        :loading="backupVerifying"
-        :disabled="!backupState || backupState.archiveCount === 0"
-        @click="verifyLatest"
+      <LnField
+        :label="backupState?.hasPassword ? '更换加密口令' : '加密口令(可留空)'"
+        hint="AES-256-GCM;留空表示不加密。修改口令不会改变已有归档的加密方式"
       >
-        恢复演练
-      </LnBtn>
-      <LnBtn
-        v-if="auth.isAdmin"
-        variant="primary"
-        size="sm"
-        :loading="backupRunning"
-        :disabled="backupRunning || !backupTarget.trim()"
-        @click="backupNow"
-      >
-        立即备份
-      </LnBtn>
-    </div>
-    <div class="set__foot">
-      <span class="set__dim">建议放在与数据盘不同的物理磁盘;保存后生效</span>
-      <LnBtn v-if="auth.isAdmin" variant="primary" size="sm" :loading="saving" :disabled="!dirty" @click="save">保存策略</LnBtn>
-    </div>
+        <LnInput v-model="backupPassword" type="password" :disabled="!auth.isAdmin" placeholder="留空保持不变" />
+      </LnField>
+      <div class="set__foot">
+        <span class="set__dim">{{ dirty ? '有未保存的修改' : '与服务器一致;保存后生效' }}</span>
+        <LnBtn v-if="auth.isAdmin" variant="primary" size="sm" :loading="saving" :disabled="!dirty" @click="save">保存策略</LnBtn>
+      </div>
+    </SettingsSection>
+
+    <SettingsSection
+      v-if="backupState?.hasPassword && auth.isAdmin"
+      id="set-backup-danger"
+      title="清除备份口令"
+      desc="清除后新归档不再加密(已有归档仍是加密的);忘记口令将无法恢复旧归档。"
+      danger
+    >
+      <div class="set__foot">
+        <span class="set__dim">当前归档使用口令加密</span>
+        <LnBtn variant="danger" size="sm" data-testid="backup-clear-password" @click="clearPassword">
+          清除口令(后续归档不加密)
+        </LnBtn>
+      </div>
+    </SettingsSection>
+
+    <SettingsSection id="set-backup-status" title="最近备份与恢复演练">
+      <template v-if="backupState">
+        <div class="set__kv">
+          <span>最近备份</span>
+          <span>
+            {{ backupState.lastRun ? `${fmtTime(backupState.lastRun.finishedAt)} · ${backupState.lastRun.ok ? '成功' : '失败'}` : '尚未运行' }}
+          </span>
+        </div>
+        <div v-if="backupState.lastRun && !backupState.lastRun.ok" class="set__kv">
+          <span>失败原因</span><span>{{ backupState.lastRun.error }}</span>
+        </div>
+        <div class="set__kv">
+          <span>健康状态</span>
+          <span :class="{ 'set__bad': backupState.health === 'failed' || backupState.health === 'stale' || backupState.health === 'unconfigured' }">
+            {{ backupHealthLabel }}
+          </span>
+        </div>
+        <div class="set__kv">
+          <span>最近成功</span>
+          <span>{{ backupState.lastSuccessAt ? fmtTime(backupState.lastSuccessAt) : '尚无成功记录' }}</span>
+        </div>
+        <div class="set__kv">
+          <span>归档 / 占用</span>
+          <span>{{ backupState.archiveCount }} 份 / {{ fmtSize(backupState.archiveBytes) }}</span>
+        </div>
+        <div class="set__kv">
+          <span>下次计划</span>
+          <span>{{ backupState.nextRunAt ? fmtTime(backupState.nextRunAt) : (backupState.enabled ? '等待首次调度' : '未启用') }}</span>
+        </div>
+      </template>
+      <p v-else class="set__dim">正在读取备份状态…</p>
+
+      <div v-if="verifyReport" class="set__report">
+        <div class="set__kv"><span>恢复演练</span><span>{{ verifyReport.ok ? '通过' : '发现问题' }}</span></div>
+        <div class="set__kv"><span>归档</span><span>{{ verifyReport.file }}</span></div>
+        <div class="set__kv">
+          <span>文件 / 大小</span>
+          <span>{{ verifyReport.files }} 个 / {{ fmtSize(verifyReport.bytes) }}</span>
+        </div>
+        <ul v-if="verifyReport.mismatches.length" class="set__mismatch">
+          <li v-for="m in verifyReport.mismatches" :key="m">{{ m }}</li>
+        </ul>
+      </div>
+
+      <div class="set__foot">
+        <span class="set__dim">{{ backupRunning ? '备份进行中…' : '恢复演练只解密校验,不覆盖当前数据' }}</span>
+        <LnBtn
+          v-if="auth.isAdmin"
+          variant="tonal"
+          size="sm"
+          :loading="backupVerifying"
+          :disabled="!backupState || backupState.archiveCount === 0"
+          @click="verifyLatest"
+        >
+          恢复演练
+        </LnBtn>
+        <LnBtn
+          v-if="auth.isAdmin"
+          variant="primary"
+          size="sm"
+          :loading="backupRunning"
+          :disabled="backupRunning || !backupTarget.trim()"
+          @click="backupNow"
+        >
+          立即备份
+        </LnBtn>
+      </div>
+    </SettingsSection>
   </div>
 
   <!-- 维护 -->
   <div v-else-if="tab === '维护'" class="set__form">
-    <p class="set__dim">维护动作只清理由系统产生或已过保留期的数据;需要人工确认的动作会先弹确认框。</p>
-    <div class="set__maint">
-      <div v-for="m in MAINT" :key="m.key" class="set__maint-row">
-        <div class="set__maint-main">
-          <span class="set__maint-t">{{ m.title }}</span>
-          <span class="set__maint-d">{{ m.desc }}</span>
+    <SettingsSection
+      id="set-maintenance"
+      title="维护动作"
+      desc="只清理由系统产生或已过保留期的数据;标红动作执行前会先弹确认框。"
+    >
+      <div class="set__maint">
+        <div v-for="m in MAINT" :key="m.key" class="set__maint-row">
+          <div class="set__maint-main">
+            <span class="set__maint-t">{{ m.title }}</span>
+            <span class="set__maint-d">{{ m.desc }}</span>
+          </div>
+          <LnBtn
+            :variant="m.danger ? 'danger' : 'tonal'"
+            size="sm"
+            :icon="m.icon"
+            :loading="!!maintBusy[m.key]"
+            :data-testid="`maint-${m.key}`"
+            @click="m.run"
+          >
+            {{ m.action }}
+          </LnBtn>
         </div>
-        <LnBtn
-          :variant="m.danger ? 'danger' : 'tonal'"
-          size="sm"
-          :icon="m.icon"
-          :loading="!!maintBusy[m.key]"
-          @click="m.run"
-        >
-          {{ m.action }}
-        </LnBtn>
       </div>
-    </div>
+    </SettingsSection>
   </div>
 
   <!-- 系统信息 -->
   <div v-else-if="tab === '系统信息'" class="set__form">
-    <template v-if="info">
-      <div class="set__kv"><span>版本</span><span>{{ info.version }}</span></div>
-      <div class="set__kv"><span>运行平台</span><span>{{ info.goos }}/{{ info.goarch }}</span></div>
-      <div class="set__kv"><span>数据目录</span><span>{{ info.dataDir }}</span></div>
-      <div class="set__kv"><span>保险箱目录</span><span>{{ info.vaultDir }}</span></div>
-      <div class="set__kv"><span>服务端口</span><span>{{ info.port }}</span></div>
-      <div class="set__kv"><span>ffmpeg</span><span>{{ info.ffmpeg ? '可用(转码已启用)' : '未安装(老格式无法转码)' }}</span></div>
-      <div class="set__kv"><span>索引文件数</span><span>{{ info.index?.fileCount == null ? '—' : fmtInt(info.index.fileCount) }}</span></div>
-      <div class="set__kv"><span>多用户模式</span><span>{{ info.multiUser ? `是(${info.userCount} 个用户)` : '否' }}</span></div>
-      <div class="set__kv"><span>访问口令</span><span>{{ info.tokenSet ? '已设置' : '未设置(局域网开放)' }}</span></div>
-    </template>
+    <SettingsSection id="set-system" title="运行信息" desc="只读信息;排查问题或反馈缺陷时请附上版本与数据目录。">
+      <template v-if="info">
+        <div class="set__kv"><span>版本</span><span>{{ info.version }}</span></div>
+        <div class="set__kv"><span>运行平台</span><span>{{ info.goos }}/{{ info.goarch }}</span></div>
+        <div class="set__kv"><span>数据目录</span><span>{{ info.dataDir }}</span></div>
+        <div class="set__kv"><span>保险箱目录</span><span>{{ info.vaultDir }}</span></div>
+        <div class="set__kv"><span>服务端口</span><span>{{ info.port }}</span></div>
+        <div class="set__kv"><span>ffmpeg</span><span>{{ info.ffmpeg ? '可用(转码已启用)' : '未安装(老格式无法转码)' }}</span></div>
+        <div class="set__kv"><span>索引文件数</span><span>{{ info.index?.fileCount == null ? '—' : fmtInt(info.index.fileCount) }}</span></div>
+        <div class="set__kv"><span>多用户模式</span><span>{{ info.multiUser ? `是(${info.userCount} 个用户)` : '否' }}</span></div>
+        <div class="set__kv"><span>访问口令</span><span>{{ info.tokenSet ? '已设置' : '未设置(局域网开放)' }}</span></div>
+      </template>
+      <p v-else class="set__dim">正在读取系统信息…</p>
+    </SettingsSection>
   </div>
 
   <!-- 用户管理 -->
@@ -781,7 +827,6 @@ onUnmounted(() => {
 .set__maint-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .set__maint-t { font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); }
 .set__maint-d { font-size: var(--fs-xs); color: var(--l-text-dim); line-height: 1.55; }
-.set__tabs { display: flex; gap: var(--sp-1); margin-bottom: var(--sp-3); flex-wrap: wrap; }
 .set__tab {
   padding: var(--sp-1) var(--sp-3);
   border-radius: var(--radius-pill);
@@ -820,18 +865,6 @@ onUnmounted(() => {
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 .set__seg-btn--on { background: var(--l-primary); color: var(--l-on-primary); }
-.set__sec {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-3);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  background: var(--l-surface);
-  scroll-margin-top: 24px;
-}
-.set__sec + .set__sec { margin-top: var(--sp-3); }
-.set__sec > .set__group { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); font-weight: 650; color: var(--l-text); }
 .set__grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
