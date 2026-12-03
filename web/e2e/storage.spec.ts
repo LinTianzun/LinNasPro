@@ -30,6 +30,21 @@ test.describe('存储空间', () => {
     }
   })
 
+  test('采样不足时趋势图显示占位,而不是空白框', async ({ page }) => {
+    await expect(page.getByTestId('storage-hero')).toBeVisible()
+    const waits = page.locator('[data-testid^="chart-"]')
+    await expect(waits).toHaveCount(3)
+    await expect(waits.first()).toContainText('采样中')
+  })
+
+  test('概览汇总卡只放不重复的指标(容量明细留在 hero 面板)', async ({ page }) => {
+    const stats = page.locator('.stv__stats .stv__stat')
+    await expect(stats).toHaveCount(4)
+    await expect(stats).toContainText(['存储库', '最近扫描', '分享链接', '已登记设备'])
+    // 旧版把 总容量/已用/可用/文件数 又列了一遍,造成四份重复
+    await expect(stats).not.toContainText(['总容量', '已用', '文件数'])
+  })
+
   test('页面无 serious 级可访问性问题', async ({ page }) => {
     await expectNoSeriousA11y(page)
   })

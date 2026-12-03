@@ -12,6 +12,7 @@ import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { toast } from '@/stores/toast'
 import { addLib } from '@/api/modules/system'
+import { fmtSize } from '@/lib/format'
 import { overview } from '@/api/modules/storage'
 import { unreadBadge } from '@/lib/space'
 
@@ -31,7 +32,6 @@ interface StorageFoot {
 }
 const storage = ref<StorageFoot | null>(null)
 const SEG_COLORS = ['#4f6ef7', '#8b5cf6']
-const tb = (bytes: number) => (bytes / 1024 ** 4).toFixed(2)
 
 async function loadStorage() {
   try {
@@ -44,10 +44,10 @@ async function loadStorage() {
     const libs = (o.libs ?? []).filter((l) => !l.offline)
     storage.value = {
       libs: libs.slice(0, 2).map((l) => l.name).join(' + ') || '存储库',
-      usedText: tb(used),
-      totalText: tb(total),
+      usedText: fmtSize(used),
+      totalText: fmtSize(total),
       usedPct: Math.round((used / total) * 100),
-      freeText: tb(freeMB * 1024 * 1024),
+      freeText: fmtSize(freeMB * 1024 * 1024),
       // 每段 = 该库所在磁盘的已用容量占全部容量的比例（与原型 v4 的双色条同义）；
       // 不能用 l.bytes（那是索引到的字节数，远小于磁盘容量）。
       segs: libs.slice(0, 2).map((l, i) => ({
@@ -248,8 +248,8 @@ function onAddLib() {
           <i v-for="(s, i) in storage.segs" :key="i" :style="{ width: s.pct + '%', background: s.color }" />
         </div>
         <div class="sidenav__foot-grid">
-          <span class="sidenav__foot-used tnum">{{ storage.usedText }} TB 已用</span>
-          <span class="sidenav__foot-free tnum">可用 {{ storage.freeText }} TB</span>
+          <span class="sidenav__foot-used tnum">{{ storage.usedText }} 已用</span>
+          <span class="sidenav__foot-free tnum">可用 {{ storage.freeText }}</span>
         </div>
       </template>
       <template v-else>LinNasPro {{ app.version }}</template>

@@ -50,7 +50,7 @@ const sumBytes = computed(() => props.summary?.bytes ?? 0)
 
     <template v-if="entry">
       <div v-if="!entry.isDir" class="vdpanel__prev" :class="{ 'vdpanel__prev--empty': !thumb }">
-        <img v-if="thumb" :src="thumb" alt="" decoding="async" />
+        <img loading="lazy" v-if="thumb" :src="thumb" alt="" decoding="async" />
         <LnIcon v-else :name="fileIcon(entry.name, false)" :size="34" />
       </div>
       <div v-else class="vdpanel__dirline">

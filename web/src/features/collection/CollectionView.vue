@@ -192,6 +192,7 @@ function coverThumb(entries: CollectionEntry[] | null | undefined): string {
               v-if="coverThumb(c.entries) && !listCoverFailed.has(c.id)"
               :src="coverThumb(c.entries)"
               loading="lazy"
+              decoding="async"
               alt=""
               @error="listCoverFailedOnce(c.id)"
             >
@@ -244,7 +245,7 @@ function coverThumb(entries: CollectionEntry[] | null | undefined): string {
       <div v-else-if="!showManage" class="coll__grid">
         <div v-for="(h, i) in hits" :key="h.path" class="mcard" @click="playAt(i)">
           <div class="mcard__thumb">
-            <img v-if="isThumbable(h)" :src="thumbUrl(h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
+            <img decoding="async" v-if="isThumbable(h)" :src="thumbUrl(h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
             <LnIcon v-else :name="mediaType === 'audio' ? 'music' : fileKind(h.name) === 'video' ? 'video' : 'image'" :size="30" />
             <span v-if="mediaType !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
           </div>

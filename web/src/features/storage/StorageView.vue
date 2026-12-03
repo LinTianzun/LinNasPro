@@ -494,6 +494,13 @@ const overviewAlerts = computed(() => {
 })
 const overviewIndex = computed(() => libOverview.value?.index ?? null)
 const indexScanAgo = computed(() => formatAgo(overviewIndex.value?.lastScan ?? 0))
+/** 最近扫描的可读标签:未启用 / 扫描中 / 尚未扫描都给明确文案,避免只显示破折号 */
+const indexScanLabel = computed(() => {
+  const idx = overviewIndex.value
+  if (!idx) return '未启用'
+  if (idx.scanning) return '扫描中…'
+  return idx.lastScan ? indexScanAgo.value : '尚未扫描'
+})
 const unreadAlertsLabel = computed(() => {
   const n = libOverview.value?.unreadAlerts ?? 0
   return n > 0 ? `${n} 条未读` : '全部已读'
@@ -1378,6 +1385,7 @@ function ringColor(kind: 'cpu' | 'mem' | 'net', pct: number): Record<string, str
 // ---------- 实时时序采样(给 SVG 折线图) ----------
 const HIST_WINDOW = 36 // 保留最近 36 次采样
 const SAMPLE_MS = 5000 // 每 5 秒采样一次
+const STV_MIN_SAMPLES = 3 // 少于 3 个采样点时折线看不出趋势,先显示「采样中」占位
 const stvCpuHist = ref<number[]>([])
 const stvMemHist = ref<number[]>([])
 const stvUpHist = ref<number[]>([])
@@ -1398,6 +1406,14 @@ function stvSample() {
   stvPush(stvUpHist.value, o.system?.upBps ?? 0)
   stvPush(stvDnHist.value, o.system?.downBps ?? 0)
 }
+
+/** 三张趋势图是否已攒够采样点:不足时改用占位块,避免出现纯空框。 */
+const stvChartsReady = computed(
+  () =>
+    stvCpuHist.value.length >= STV_MIN_SAMPLES &&
+    stvMemHist.value.length >= STV_MIN_SAMPLES &&
+    stvUpHist.value.length >= STV_MIN_SAMPLES,
+)
 
 /** 概览页轮询:只刷新 overview 轻量数据并采样,不触发磁盘 / 索引等重查询。 */
 async function stvPollOverview() {
@@ -1528,7 +1544,7 @@ onBeforeUnmount(() => {
             <div class="stv__hero-detail">
               <div class="stv__hero-detail-top">
                 <LnIcon name="monitor" :size="15" />
-                <span class="stv__hero-label">CPU 活跃度</span>
+                <span class="stv__hero-label" title="Go 服务进程自身的 CPU 占用:按协程密度相对 CPU 核心数估算,不是操作系统级 CPU">进程 CPU</span>
               </div>
               <ul class="stv__hero-rows">
                 <li><span>进程 (goroutine)</span><b>{{ libOverview?.system?.goroutine ?? 0 }}</b></li>
@@ -1546,13 +1562,13 @@ onBeforeUnmount(() => {
             <div class="stv__hero-detail">
               <div class="stv__hero-detail-top">
                 <LnIcon name="archive" :size="15" />
-                <span class="stv__hero-label">内存</span>
+                <span class="stv__hero-label" title="Go 服务进程的运行时内存,不是整机内存">进程内存</span>
               </div>
               <ul class="stv__hero-rows">
-                <li><span>已用</span><b>{{ fmtSize(libOverview?.system?.memAlloc ?? 0) }}</b></li>
-                <li><span>堆申请</span><b>{{ fmtSize(libOverview?.system?.memHeapSys ?? 0) }}</b></li>
-                <li><span>Sys</span><b>{{ fmtSize(libOverview?.system?.memSys ?? 0) }}</b></li>
-                <li><span>NextGC</span><b>{{ fmtSize(libOverview?.system?.nextGc ?? 0) }}</b></li>
+                <li><span>已分配</span><b>{{ fmtSize(libOverview?.system?.memAlloc ?? 0) }}</b></li>
+                <li><span>进程堆</span><b>{{ fmtSize(libOverview?.system?.memHeapSys ?? 0) }}</b></li>
+                <li><span>进程合计</span><b>{{ fmtSize(libOverview?.system?.memSys ?? 0) }}</b></li>
+                <li><span>下次 GC</span><b>{{ fmtSize(libOverview?.system?.nextGc ?? 0) }}</b></li>
               </ul>
             </div>
           </div>
@@ -1576,14 +1592,19 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- 3 张趋势卡:当前值 + 实时折线 -->
+        <!-- 3 张趋势卡:当前值 + 实时折线;采样不足 3 点时改显示「采样中」占位,避免纯空框 -->
         <div class="stv__hero-charts">
           <div class="stv__hero-spark">
             <div class="stv__hero-spark-title">
-              <span>CPU 使用率 · 最近 {{ stvCpuHist.length }} 次采样</span>
-              <span class="stv__chart-val" style="color:#3b82f6">{{ (libOverview?.system?.cpuPct ?? 0).toFixed(1) }}%</span>
+              <span>进程 CPU · 最近 {{ stvCpuHist.length }} 次采样</span>
+              <span class="stv__chart-val"><i class="stv__chart-dot" style="background:#3b82f6" />{{ (libOverview?.system?.cpuPct ?? 0).toFixed(1) }}%</span>
             </div>
-            <svg :viewBox="sparkViewBox" preserveAspectRatio="none" class="stv__hero-spark-svg">
+            <div v-if="!stvChartsReady" class="stv__chart-wait" data-testid="chart-placeholder">
+              <span class="stv__skeleton stv__chart-wait-bar" />
+              <span class="stv__skeleton stv__chart-wait-bar stv__chart-wait-bar--short" />
+              <span class="stv__chart-wait-tip">采样中，约 10 秒后出图</span>
+            </div>
+            <svg v-else :viewBox="sparkViewBox" preserveAspectRatio="none" class="stv__hero-spark-svg">
               <defs><linearGradient id="sparkCpu" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#3b82f6" stop-opacity="0.35"/><stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/></linearGradient></defs>
               <path :d="sparkArea(stvCpuHist)" fill="url(#sparkCpu)" />
               <path :d="sparkLine(stvCpuHist)" fill="none" stroke="#3b82f6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
@@ -1591,10 +1612,15 @@ onBeforeUnmount(() => {
           </div>
           <div class="stv__hero-spark">
             <div class="stv__hero-spark-title">
-              <span>内存使用率 · 最近 {{ stvMemHist.length }} 次采样</span>
-              <span class="stv__chart-val" style="color:#a78bfa">{{ (libOverview?.system?.memPct ?? 0).toFixed(1) }}%</span>
+              <span>进程堆占用 · 最近 {{ stvMemHist.length }} 次采样</span>
+              <span class="stv__chart-val"><i class="stv__chart-dot" style="background:#a78bfa" />{{ (libOverview?.system?.memPct ?? 0).toFixed(1) }}%</span>
             </div>
-            <svg :viewBox="sparkViewBox" preserveAspectRatio="none" class="stv__hero-spark-svg">
+            <div v-if="!stvChartsReady" class="stv__chart-wait" data-testid="chart-placeholder">
+              <span class="stv__skeleton stv__chart-wait-bar" />
+              <span class="stv__skeleton stv__chart-wait-bar stv__chart-wait-bar--short" />
+              <span class="stv__chart-wait-tip">采样中，约 10 秒后出图</span>
+            </div>
+            <svg v-else :viewBox="sparkViewBox" preserveAspectRatio="none" class="stv__hero-spark-svg">
               <defs><linearGradient id="sparkMem" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#a78bfa" stop-opacity="0.35"/><stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/></linearGradient></defs>
               <path :d="sparkArea(stvMemHist)" fill="url(#sparkMem)" />
               <path :d="sparkLine(stvMemHist)" fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
@@ -1608,7 +1634,12 @@ onBeforeUnmount(() => {
                 <span><i style="background:#f97316" />下 {{ fmtSpeed(stvDownBps) }}</span>
               </span>
             </div>
-            <svg :viewBox="sparkViewBox" preserveAspectRatio="none" class="stv__hero-spark-svg">
+            <div v-if="!stvChartsReady" class="stv__chart-wait" data-testid="chart-placeholder">
+              <span class="stv__skeleton stv__chart-wait-bar" />
+              <span class="stv__skeleton stv__chart-wait-bar stv__chart-wait-bar--short" />
+              <span class="stv__chart-wait-tip">采样中，约 10 秒后出图</span>
+            </div>
+            <svg v-else :viewBox="sparkViewBox" preserveAspectRatio="none" class="stv__hero-spark-svg">
               <path :d="sparkArea(stvUpHist, stvNetMax)" fill="#22c55e" fill-opacity="0.18" />
               <path :d="sparkLine(stvUpHist, stvNetMax)" fill="none" stroke="#22c55e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
               <path :d="sparkArea(stvDnHist, stvNetMax)" fill="#f97316" fill-opacity="0.18" />
@@ -1618,12 +1649,12 @@ onBeforeUnmount(() => {
         </div>
       </section>
 
-      <!-- hero 下方一行数据概览 -->
+      <!-- hero 下方的管理面汇总:容量明细(已用/总容量/可用/文件数)已在上方面板内,这里只放不重复的指标 -->
       <div v-if="libOverview" class="stv__stats">
-        <div class="stv__stat" data-testid="storage-stat"><span>总容量</span><strong>{{ fmtSize(overviewStats.total) }}</strong></div>
-        <div class="stv__stat"><span>已用</span><strong>{{ fmtSize(overviewStats.used) }}</strong></div>
-        <div class="stv__stat"><span>文件数</span><strong>{{ fmtInt(overviewStats.files) }}</strong></div>
-        <div class="stv__stat"><span>可用</span><strong>{{ fmtSize(overviewStats.free) }}</strong></div>
+        <div class="stv__stat" data-testid="storage-stat"><span>存储库</span><strong>{{ libCards.length }} 个</strong></div>
+        <div class="stv__stat"><span>最近扫描</span><strong>{{ indexScanLabel }}</strong></div>
+        <div class="stv__stat"><span>分享链接</span><strong>{{ libOverview?.shares?.count ?? 0 }} 条</strong></div>
+        <div class="stv__stat"><span>已登记设备</span><strong>{{ libOverview?.devices?.count ?? 0 }} 台</strong></div>
       </div>
 
       <LnCard v-if="libOverview" class="stv__card">
@@ -1679,7 +1710,7 @@ onBeforeUnmount(() => {
             @click="openStale(it)"
           >
             <span class="stv__stalethumb">
-              <img v-if="staleHasThumb(it)" :src="staleThumb(it)" :alt="it.name" loading="lazy" />
+              <img decoding="async" v-if="staleHasThumb(it)" :src="staleThumb(it)" :alt="it.name" loading="lazy" />
               <LnIcon v-else :name="it.kind === 'audio' ? 'music' : 'file'" :size="24" />
             </span>
             <span class="stv__stalename">{{ it.name }}</span>
@@ -2480,7 +2511,17 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 .stv__hero-rows b { font-weight: 600; color: #fff; }
-.stv__chart-val { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* 趋势图当前值:文本改用 --l-text(每个主题都 ≥4.5:1),彩色圆点仅用于标识系列身份 */
+.stv__chart-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-text);
+}
+.stv__chart-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; background: var(--l-text-dim); }
 .stv__hero-card {
   display: flex;
   align-items: center;
@@ -2563,6 +2604,17 @@ onBeforeUnmount(() => {
 .stv__legend { display: inline-flex; align-items: center; gap: 10px; font-size: 10px; }
 .stv__legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 2px; vertical-align: middle; }
 .stv__hero-spark-svg { width: 100%; height: 44px; display: block; }
+/* 采样不足 3 点时的趋势图占位:骨架条 + 说明,高度与折线图一致避免布局跳动 */
+.stv__chart-wait {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  height: 44px;
+}
+.stv__chart-wait-bar { height: 6px; }
+.stv__chart-wait-bar--short { width: 62%; }
+.stv__chart-wait-tip { font-size: 10px; line-height: 1.2; color: var(--l-text-dim); }
 
 /* 概览统计 */
 .stv__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }

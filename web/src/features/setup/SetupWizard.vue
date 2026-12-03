@@ -229,7 +229,7 @@ function skip() {
 
         <div class="setup__phone">
           <div class="setup__qr">
-            <img v-if="qrUrl" :src="qrUrl" alt="配对二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
+            <img decoding="async" v-if="qrUrl" :src="qrUrl" alt="配对二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
           </div>
           <div class="setup__phone-side">
             <ol class="setup__tips">

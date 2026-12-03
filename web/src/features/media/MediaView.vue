@@ -514,7 +514,7 @@ const sizeOptions = [
       <div v-else class="albums">
         <button v-for="a in albums" :key="a.path" type="button" class="album" @click="openAlbum(a)">
           <div class="album__cover">
-            <img v-if="a.cover" :src="thumbUrl(a.cover, 400)" loading="lazy" alt="" @error="thumbFailedOnce(a.cover || '')">
+            <img v-if="a.cover" :src="thumbUrl(a.cover, 400)" loading="lazy" decoding="async" fetchpriority="high" alt="" @error="thumbFailedOnce(a.cover || '')">
             <LnIcon v-else name="image" :size="34" />
           </div>
           <div class="album__label">
@@ -541,7 +541,7 @@ const sizeOptions = [
             <div class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
               <div v-for="h in d.items" :key="h.path" class="mcard" @click="openItem(h)">
                 <div class="mcard__thumb">
-                  <img v-if="isThumbable(h)" :src="thumbUrl(h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
+                  <img decoding="async" v-if="isThumbable(h)" :src="thumbUrl(h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
                   <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(h.name) === 'video' ? 'video' : 'image'" :size="30" />
                   <button class="mcard__info" type="button" title="媒体信息" @click.stop="showInfo(h)">
                     <LnIcon name="info" :size="15" />
@@ -567,7 +567,7 @@ const sizeOptions = [
       <div v-else-if="view === 'grid'" class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
         <div v-for="h in visibleHits" :key="h.path" class="mcard" @click="openItem(h)">
           <div class="mcard__thumb">
-            <img v-if="isThumbable(h)" :src="thumbUrl(h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
+            <img decoding="async" v-if="isThumbable(h)" :src="thumbUrl(h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
             <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(h.name) === 'video' ? 'video' : 'image'" :size="30" />
             <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
             <button class="mcard__info" type="button" title="媒体信息" @click.stop="showInfo(h)">
@@ -612,7 +612,7 @@ const sizeOptions = [
           <div v-if="groupCollapsible(g) && collapsed.has(g.key)" class="media__row">
             <div v-for="it in g.items.slice(0, gridCols)" :key="it.h.path" class="mcard" @click="openGroup(g, it.h.path)">
               <div class="mcard__thumb">
-                <img v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(it.h.path)">
+                <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(it.h.path)">
                 <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(it.h.name) === 'video' ? 'video' : 'image'" :size="30" />
                 <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
               </div>
@@ -624,7 +624,7 @@ const sizeOptions = [
           <div v-else class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
             <div v-for="it in g.items" :key="it.h.path" class="mcard" @click="openGroup(g, it.h.path)">
               <div class="mcard__thumb">
-                <img v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(it.h.path)">
+                <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(it.h.path)">
                 <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(it.h.name) === 'video' ? 'video' : 'image'" :size="30" />
                 <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
                 <button class="mcard__info" type="button" title="媒体信息" @click.stop="showInfo(it.h)">
@@ -689,7 +689,7 @@ const sizeOptions = [
         <div v-for="(g, gi) in dupGroups" :key="gi" class="dup__group">
           <div class="dup__meta">{{ g.files.length }} 张 · 单张 {{ fmtSize(g.size) }} · 可释放 {{ fmtSize(g.size * (g.files.length - 1)) }}</div>
           <div v-for="f in g.files" :key="f.path" class="dup__file">
-            <img :src="thumbUrl(f.path, 96)" loading="lazy" alt="" class="dup__thumb">
+            <img decoding="async" :src="thumbUrl(f.path, 96)" loading="lazy" alt="" class="dup__thumb">
             <div class="dup__path">
               <span class="dup__name">{{ f.name }}</span>
               <span class="dup__vpath">{{ f.path }}</span>

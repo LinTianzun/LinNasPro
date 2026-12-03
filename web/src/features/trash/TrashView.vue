@@ -120,7 +120,7 @@ const libOptions = computed(() => [
     <!-- 列表视图 -->
     <div v-else-if="view === 'list'" class="trash__list">
       <div v-for="it in items" :key="`${it.libId}/${it.id}`" class="trow">
-        <span v-if="thumbable(it)" class="trow__thumb"><img :src="trashThumbUrl(it.id, it.libId)" loading="lazy" alt="" @error="thumbFailed.add(it.id)"></span>
+        <span v-if="thumbable(it)" class="trow__thumb"><img decoding="async" :src="trashThumbUrl(it.id, it.libId)" loading="lazy" alt="" @error="thumbFailed.add(it.id)"></span>
         <span v-else class="trow__ic"><LnIcon :name="it.isDir ? 'folder' : 'file'" :size="20" /></span>
         <span class="trow__main">
           <span class="trow__name">{{ it.name }}</span>
@@ -139,7 +139,7 @@ const libOptions = computed(() => [
     <div v-else class="trash__grid">
       <div v-for="it in items" :key="`${it.libId}/${it.id}`" class="tcard">
         <div class="tcard__thumb">
-          <img v-if="thumbable(it)" :src="trashThumbUrl(it.id, it.libId)" loading="lazy" alt="" @error="thumbFailed.add(it.id)">
+          <img decoding="async" v-if="thumbable(it)" :src="trashThumbUrl(it.id, it.libId)" loading="lazy" alt="" @error="thumbFailed.add(it.id)">
           <LnIcon v-else :name="it.isDir ? 'folder' : 'file'" :size="30" />
           <div class="tcard__ops">
             <button class="tcard__op" type="button" title="恢复" @click="restore(it)"><LnIcon name="refresh" :size="15" /></button>

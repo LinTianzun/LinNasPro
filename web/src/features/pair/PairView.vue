@@ -136,7 +136,7 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
         <LnCard class="pair__card pair__card--qr">
           <h3 class="pair__title"><LnIcon name="smartphone" :size="16" />扫码配对</h3>
           <div class="pair__qr">
-            <img :src="qrUrl()" alt="配对二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
+            <img decoding="async" :src="qrUrl()" alt="配对二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
           </div>
           <ol class="pair__steps">
             <li>在手机打开 LinNasPro App</li>
@@ -179,7 +179,7 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
           <template v-else-if="hs && hs.running">
             <div class="pair__hs-running">
               <div class="pair__hs-qr">
-                <img v-if="wifiQrImg" :src="wifiQrImg" alt="Wi-Fi 二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
+                <img decoding="async" v-if="wifiQrImg" :src="wifiQrImg" alt="Wi-Fi 二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
               </div>
               <div class="pair__hs-detail">
                 <div class="pair__hs-row"><span>网络名称</span><b>{{ hs.ssid || '—' }}</b></div>

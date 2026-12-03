@@ -304,7 +304,7 @@ onMounted(() => {
         <!-- 列表 -->
         <div v-if="viewMode === 'list'" class="search__rows">
           <div v-for="h in filteredNameHits" :key="h.path" class="srow" data-testid="search-row" @click="openHit(h)">
-            <span v-if="listThumb(h)" class="srow__thumb"><img :src="listThumb(h)" loading="lazy" alt="" @error="failThumb('l:' + h.path)"></span>
+            <span v-if="listThumb(h)" class="srow__thumb"><img decoding="async" :src="listThumb(h)" loading="lazy" alt="" @error="failThumb('l:' + h.path)"></span>
             <span v-else class="srow__ic"><LnIcon :name="fileIcon(h.name, isDirHit(h))" :size="17" /></span>
             <span class="srow__name" :title="h.path">
               <template v-for="(p, i) in highlightParts(h.name, q)" :key="i">
@@ -322,7 +322,7 @@ onMounted(() => {
         <div v-else class="search__grid">
           <div v-for="h in filteredNameHits" :key="h.path" class="mcard" @click="openHit(h)">
             <div class="mcard__thumb">
-              <img v-if="gridThumb(h)" :src="gridThumb(h)" loading="lazy" alt="" @error="failThumb('g:' + h.path)">
+              <img decoding="async" v-if="gridThumb(h)" :src="gridThumb(h)" loading="lazy" alt="" @error="failThumb('g:' + h.path)">
               <LnIcon v-else :name="gridIcon(h)" :size="28" />
               <span v-if="isPlayableHit(h)" class="mcard__play"><LnIcon name="play" :size="20" /></span>
             </div>

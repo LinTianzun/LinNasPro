@@ -754,7 +754,7 @@ onBeforeUnmount(() => {
                 <div v-if="m.attachments?.length" class="msg__atts">
                   <template v-for="a in m.attachments" :key="a.id">
                     <button v-if="isImageAttachment(a)" class="att-img" type="button" @click="openImage(a)">
-                      <img :src="streamUrl('/api/space/attachment', { id: a.id })" :alt="a.name" loading="lazy" />
+                      <img decoding="async" :src="streamUrl('/api/space/attachment', { id: a.id })" :alt="a.name" loading="lazy" />
                     </button>
                     <div v-else-if="isAudioAttachment(a)" class="att-media" :title="a.name">
                       <audio controls preload="metadata" :src="mediaSrc(a)" />

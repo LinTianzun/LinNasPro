@@ -21,9 +21,8 @@ const props = defineProps<{
   lib?: LibInfo | null
   /** 条目所在目录(虚拟路径) */
   dirPath: string
-  /** 空态统计的数字与其说明 */
-  idleCount: number
-  idleLabel: string
+  /** 空态:当前范围的摘要(文件夹数 / 文件数 / 合计大小 / 位置) */
+  idleSummary: { label: string; where: string; dirs: number; files: number; bytes: number }
   /** 条目是否已在收藏中 */
   favorite: boolean
   /** 当前目录是否只读(隐藏写操作) */
@@ -141,14 +140,17 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
       </div>
     </template>
 
-    <!-- 未选中:常驻空态(参照 v9 原型) -->
+    <!-- 未选中:显示当前目录/范围的摘要,而不是一个大数字 -->
     <template v-else-if="!tag">
       <div class="dpanel__idle">
-        <div class="dpanel__idle-ic"><LnIcon name="file" :size="24" /></div>
-        <b>未选择</b>
-        <small>点击文件查看详情；选中后可下载、分享、<br>重命名、移动或删除</small>
-        <div class="dpanel__idle-num">{{ idleCount }}</div>
-        <small>{{ idleLabel }}</small>
+        <div class="dpanel__idle-h" :title="idleSummary.label">{{ idleSummary.label }}</div>
+        <dl class="dpanel__rows dpanel__rows--idle">
+          <div><dt>文件夹</dt><dd>{{ idleSummary.dirs }}</dd></div>
+          <div><dt>文件</dt><dd>{{ idleSummary.files }}</dd></div>
+          <div><dt>合计</dt><dd>{{ fmtSize(idleSummary.bytes) }}</dd></div>
+          <div><dt>位置</dt><dd class="dpanel__path" :title="idleSummary.where">{{ idleSummary.where }}</dd></div>
+        </dl>
+        <small class="dpanel__idle-tip">点击左侧条目查看详情;选中后可下载、分享、重命名、移动或删除</small>
       </div>
     </template>
 
@@ -202,7 +204,12 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
   background: color-mix(in srgb, var(--l-primary) 3%, var(--l-surface));
   color: var(--l-text-dim);
 }
-.dpanel__prev--dir { color: var(--l-primary); }
+.dpanel__prev--dir {
+  color: var(--l-primary);
+  /* 文件夹(以及库根)没有可预览内容,不要占 16:9 的大空框 */
+  aspect-ratio: auto;
+  height: 84px;
+}
 .dpanel__name2 {
   display: block;
   min-height: 24px;
@@ -242,13 +249,21 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
 .dpanel__op--danger { color: var(--l-danger); border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-danger) 34%, var(--l-outline)); }
 .dpanel__op--wide { grid-column: 1 / -1; }
 /* 详情空态(常驻右栏) */
-.dpanel__idle { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 40px 14px; color: var(--l-text-dim); }
+.dpanel__idle { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-3) 0; color: var(--l-text-dim); }
 .dpanel__idle-ic { width: 52px; height: 52px; border-radius: var(--radius-md); display: grid; place-items: center;
   background: var(--l-surface-high);
   background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface-high)); color: var(--l-primary); }
-.dpanel__idle b { font-size: var(--fs-sm); color: var(--l-text); font-weight: 600; margin-top: 6px; }
-.dpanel__idle small { font-size: var(--fs-xs); line-height: 1.7; }
-.dpanel__idle-num { font-size: 26px; font-weight: 700; color: var(--l-primary); }
+.dpanel__idle-h {
+  padding: 0 2px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--l-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dpanel__rows--idle { padding: 0; }
+.dpanel__idle-tip { padding: 0 2px; font-size: var(--fs-xs); line-height: 1.7; color: var(--l-text-dim); }
 @media (max-width: 900px) {
   /* 触控目标不小于 44px */
   .dpanel__op, .dpanel__chip { min-height: 44px; }

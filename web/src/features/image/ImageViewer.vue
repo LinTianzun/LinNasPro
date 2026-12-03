@@ -125,6 +125,8 @@ function download() {
             v-if="src && !failed"
             :src="src"
             alt=""
+            decoding="async"
+            fetchpriority="high"
             draggable="false"
             :style="{ transform: `translate(${tx}px, ${ty}px) scale(${scale})` }"
             @error="failed = true"

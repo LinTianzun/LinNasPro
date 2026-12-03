@@ -113,6 +113,31 @@ test.describe('我的文件', () => {
     await expect(page.getByTestId('file-entry')).toHaveCount(3)
   })
 
+  test('工具条:排序下拉完整可见,窄屏类型筛选收进「筛选」按钮', async ({ page }) => {
+    await page.getByTestId('lib-card-lib1').dblclick()
+    const label = page.locator('.ftb__sort .ln-select__label')
+    await expect(label).toHaveText('名称')
+    const m = await label.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }))
+    expect(m.sw).toBeLessThanOrEqual(m.cw + 1)
+    // 宽屏:类型筛选是内联 chips
+    await expect(page.locator('.ftb__filters .ln-chip')).toHaveCount(8)
+
+    // 窄屏:chips 收进按钮,浮层里仍能筛选
+    await page.setViewportSize({ width: 860, height: 720 })
+    await expect(page.getByTestId('filter-btn')).toBeVisible()
+    await expect(page.locator('.ftb__filters .ln-chip')).toHaveCount(0)
+    await page.getByTestId('filter-btn').click()
+    await expect(page.getByTestId('filter-pop')).toBeVisible()
+    await page.getByTestId('filter-pop').locator('.ln-chip', { hasText: '视频' }).click()
+    await expect(page.getByTestId('file-entry')).toHaveCount(1)
+    await expect(page.getByTestId('filter-btn')).toContainText('视频')
+  })
+
+  test('列表底部统计:文件夹与文件分开计数', async ({ page }) => {
+    await page.getByTestId('lib-card-lib1').dblclick()
+    await expect(page.locator('.browse__stats')).toContainText('文件夹 1 · 文件 2')
+  })
+
   test('主区撑满可用高度,底部不再留大片空白', async ({ page }) => {
     await page.getByTestId('lib-card-lib1').dblclick()
     const wrap = page.locator('.browse__wrap')

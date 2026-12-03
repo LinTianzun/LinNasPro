@@ -3,6 +3,7 @@
 // 范围（全部文件 + 各存储库） / 按类型 / 我的收藏·我的合集·文件分享·回收站
 import { computed, onMounted, ref } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import { fmtSize } from '@/lib/format'
 import { overview, type OverviewResp } from '@/api/modules/storage'
 
 type LibInfo = OverviewResp['libs'][number]
@@ -52,10 +53,10 @@ function fmtCount(n: number | undefined): string {
   return n > 9999 ? `${Math.round(n / 1000)}k` : String(n)
 }
 
+/** 统一容量口径:全站都用 fmtSize(字节,1024 进位),避免同一数字在左栏显示 0.10 TB、页头显示 97.5 GB。 */
 function tb(mb: number): string {
   if (!mb || mb <= 0) return '—'
-  const gb = mb / 1024
-  return gb >= 1024 ? `${(gb / 1024).toFixed(2)} TB` : `${gb.toFixed(0)} GB`
+  return fmtSize(mb * 1024 * 1024)
 }
 function driveOf(path: string | undefined): string {
   const m = /^([A-Za-z]):/.exec(path || '')

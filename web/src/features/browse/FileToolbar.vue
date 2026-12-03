@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 中上工具条:类型筛选 · 排序 · 视图切换 · 全选。
 // 纯受控组件:所有值来自 props,变更通过事件交回父级(偏好持久化在 browse store)。
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
@@ -25,9 +25,40 @@ const props = withDefaults(
     showFilters?: boolean
     showSort?: boolean
     showSelectAll?: boolean
+    /** 窄屏:类型筛选收进「筛选」按钮 + 浮层,给排序与视图让出宽度 */
+    compact?: boolean
   }>(),
-  { full: true },
+  { full: true, compact: false },
 )
+
+const filterOpen = ref(false)
+const filterBtn = ref<HTMLElement | null>(null)
+const filterPop = ref<HTMLElement | null>(null)
+const popStyle = ref<Record<string, string>>({ left: '0px', top: '0px' })
+const activeFilterLabel = computed(() => FILTERS.find((f) => f.key === props.typeFilter)?.label ?? '筛选')
+
+function placePop() {
+  const b = filterBtn.value
+  if (!b) return
+  const r = b.getBoundingClientRect()
+  popStyle.value = { left: `${Math.max(8, r.left)}px`, top: `${r.bottom + 4}px` }
+}
+function toggleFilters() {
+  filterOpen.value = !filterOpen.value
+  if (filterOpen.value) void nextTick(placePop)
+}
+function pickFilter(k: TypeFilter) {
+  emit('update:typeFilter', k)
+  filterOpen.value = false
+}
+function onDocDown(e: MouseEvent) {
+  if (!filterOpen.value) return
+  const t = e.target as Node
+  if (filterBtn.value?.contains(t) || filterPop.value?.contains(t)) return
+  filterOpen.value = false
+}
+onMounted(() => document.addEventListener('pointerdown', onDocDown))
+onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocDown))
 
 const showF = computed(() => props.showFilters ?? props.full)
 const showS = computed(() => props.showSort ?? props.full)
@@ -75,7 +106,33 @@ function toggleDir() {
 
 <template>
   <div class="ftb">
-    <div v-if="showF" class="ftb__filters">
+    <div v-if="showF && compact" class="ftb__filterbar">
+      <button
+        ref="filterBtn"
+        class="ftb__filterbtn"
+        :class="{ 'is-on': typeFilter !== 'all' }"
+        type="button"
+        data-testid="filter-btn"
+        @click.stop="toggleFilters"
+      >
+        <LnIcon name="filter" :size="15" />
+        <span>{{ activeFilterLabel }}</span>
+      </button>
+      <Teleport to="body">
+        <div v-if="filterOpen" ref="filterPop" class="ftb__filterpop" data-testid="filter-pop" :style="popStyle">
+          <LnChip
+            v-for="f in FILTERS"
+            :key="f.key"
+            :active="typeFilter === f.key"
+            clickable
+            @click.stop="pickFilter(f.key)"
+          >
+            {{ f.label }}
+          </LnChip>
+        </div>
+      </Teleport>
+    </div>
+    <div v-else-if="showF" class="ftb__filters">
       <LnChip
         v-for="f in FILTERS"
         :key="f.key"
@@ -155,6 +212,36 @@ function toggleDir() {
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: thin;
+}
+.ftb__filterbar { display: flex; flex: 1 1 auto; align-items: center; min-width: 0; }
+.ftb__filterbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 10px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ftb__filterbtn:hover { color: var(--l-primary); border-color: var(--l-primary); }
+.ftb__filterbtn.is-on { color: var(--l-primary); border-color: var(--l-primary); background: var(--l-surface); /* fallback */ background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
+.ftb__filterpop {
+  position: fixed;
+  z-index: 900;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: min(92vw, 320px);
+  padding: var(--sp-2);
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
 }
 .ftb__filters { display: flex; flex: 1 1 auto; gap: 4px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 .ftb__filters > *, .ftb__filters :deep(.ln-chip) { flex: 0 0 auto; white-space: nowrap; }

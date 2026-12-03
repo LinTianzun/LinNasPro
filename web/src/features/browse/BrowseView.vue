@@ -170,7 +170,10 @@ const railOpen = ref(false)
 const NARROW_MAX = 1180
 const narrow = ref(typeof window !== 'undefined' && window.innerWidth <= NARROW_MAX)
 const sheetOpen = ref(false)
+/** ≤900px:类型筛选收进「筛选」按钮,工具条只留排序与视图 */
+const narrowSm = ref(typeof window !== 'undefined' && window.innerWidth <= 900)
 function syncNarrow() {
+  narrowSm.value = window.innerWidth <= 900
   void nextTick(syncStatsOffset)
   narrow.value = window.innerWidth <= NARROW_MAX
   if (!narrow.value) sheetOpen.value = false
@@ -297,6 +300,38 @@ const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
   shares: { ic: 'link', title: '文件分享', sub: '全部分享链接' },
   trash: { ic: 'trash', title: '回收站', sub: '全部存储库的已删除条目' },
 }
+
+/** 详情面板空态:当前范围/目录的摘要 */
+const idleSummary = computed(() => {
+  if (aggScope.value) {
+    return {
+      label: aggInfo.value.title,
+      where: aggInfo.value.sub,
+      dirs: aggRows.value.filter((r) => r.isDir).length,
+      files: aggRows.value.filter((r) => !r.isDir).length,
+      bytes: aggRows.value.reduce((a, r) => a + (r.isDir ? 0 : r.size ?? 0), 0),
+    }
+  }
+  if (typeKind.value) {
+    return {
+      label: `${typeLabel(typeKind.value)} · 全部存储库`,
+      where: '按类型聚合',
+      dirs: 0,
+      files: typeItems.value.length,
+      bytes: 0,
+    }
+  }
+  if (!store.libId) {
+    return { label: '全部文件', where: '全部存储库', dirs: railLibs.value.length, files: 0, bytes: 0 }
+  }
+  return {
+    label: store.libName,
+    where: store.path || '/',
+    dirs: store.entries.filter((e) => e.isDir).length,
+    files: store.entries.filter((e) => !e.isDir).length,
+    bytes: store.entries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0),
+  }
+})
 
 /** 当前聚合视图的元信息（模板里避免对可空 scope 做索引收窄） */
 const aggInfo = computed(() => AGG_META[(aggScope.value ?? 'favorites') as AggScope])
@@ -1907,6 +1942,8 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       >
         <LnIcon name="refresh" :size="15" /><span>最近</span>
       </button>
+      </div>
+      <div class="browse__head-l2">
       <FileToolbar
         :type-filter="store.typeFilter"
         :sort-key="store.sortKey"
@@ -1919,6 +1956,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         :show-filters="!aggScope && !!store.libId && !typeKind"
         :show-sort="!!aggScope || (!!store.libId && !typeKind)"
         :show-select-all="!aggScope && !!store.libId && !typeKind"
+        :compact="narrowSm"
         @update:type-filter="(v) => store.setPrefs({ typeFilter: v })"
         @update:sort-key="(v) => store.setPrefs({ sortKey: v })"
         @update:sort-dir="(v) => store.setPrefs({ sortDir: v })"
@@ -2130,8 +2168,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         :agg-row="aggRow"
         :lib="detailLib"
         :dir-path="store.path"
-        :idle-count="store.libId ? store.entries.length : railLibs.length"
-        :idle-label="store.libId ? '当前目录条目' : '存储库'"
+        :idle-summary="idleSummary"
         :favorite="detailFavorite"
         :readonly="store.readonly"
         :agg-actions="aggRowActions"
@@ -2604,7 +2641,9 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   border-bottom: var(--stroke) solid var(--l-outline);
   background: var(--l-surface);
 }
-.browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 42px; padding: 6px var(--sp-3); }
+.browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 42px; padding: 6px var(--sp-3) 0; }
+/* 第二行:类型筛选 + 排序 + 视图 + 全选;单列一行后 1440 下不再互相挤压 */
+.browse__head-l2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 4px var(--sp-3) 8px; flex-wrap: nowrap; }
 .browse__head :deep(.crumbs) { flex: 1 1 auto; min-width: 120px; flex-wrap: nowrap; overflow: hidden; font-size: var(--fs-sm); white-space: nowrap; }
 
 /* 虚拟滚动的上下占位 */
@@ -2792,8 +2831,10 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 /* 范围栏抽屉的开关按钮:仅窄屏出现 */
 .browse__railbtn {
   display: none;
+  flex: none;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
   height: calc(var(--touch-target) - 8px);
   padding: 0 var(--sp-2);
   border: var(--stroke) solid var(--l-outline);

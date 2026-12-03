@@ -76,7 +76,7 @@ function allowDrop(e: DragEvent) {
       <LnIcon :name="selected ? 'check-square' : 'square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
     </button>
     <span v-if="listThumb" class="fe__thumb">
-      <img :src="listThumb" loading="lazy" alt="" @error="listThumbFailed = true">
+      <img decoding="async" :src="listThumb" loading="lazy" alt="" @error="listThumbFailed = true">
     </span>
     <span v-else class="fe__ic" :class="entry.isDir ? 'fe__ic--dir' : ''">
       <LnIcon :name="fileIcon(entry.name, entry.isDir)" :size="18" />
@@ -104,7 +104,7 @@ function allowDrop(e: DragEvent) {
     @click="emit('open', $event)"
   >
     <div class="feg__thumb">
-      <img v-if="thumb" :src="thumb" loading="lazy" alt="" @error="gridThumbFailed = true">
+      <img decoding="async" v-if="thumb" :src="thumb" loading="lazy" alt="" @error="gridThumbFailed = true">
       <LnIcon v-else :name="fileIcon(entry.name, entry.isDir)" :size="34" />
       <button class="feg__check" data-testid="entry-check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
         <LnIcon :name="selected ? 'check-square' : 'square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
