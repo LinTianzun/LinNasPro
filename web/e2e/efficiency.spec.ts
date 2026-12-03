@@ -85,3 +85,60 @@ test.describe('效率增强', () => {
     await expect(page.locator('.ln-toast').filter({ hasText: '已删除 3 项' })).toBeVisible()
   })
 })
+
+test('列表列头排序:点同一列切方向,换列给默认方向', async ({ page, setupMock }) => {
+  await setupMock(page, { scenario: 'normal-user' })
+  await setupDataMock(page)
+  await login(page)
+  await page.goto('/#/browse?lib=lib1')
+
+  const rows = page.getByTestId('file-entry')
+  await expect(rows).toHaveCount(3)
+
+  // 默认按名称升序
+  await expect(page.getByTestId('sort-name')).toHaveAttribute('data-sort', 'asc')
+
+  // 换到大小:默认降序(大的在前),目录仍然排首位
+  await page.getByTestId('sort-size').click()
+  await expect(page.getByTestId('sort-size')).toHaveAttribute('data-sort', 'desc')
+  await expect(page.getByTestId('sort-name')).not.toHaveAttribute('data-sort', /asc|desc/)
+  await expect(rows.nth(1)).toContainText('2024年春节.mp4')
+  await expect(rows.nth(2)).toContainText('个人文档.txt')
+
+  // 再点同一列:切回升序
+  await page.getByTestId('sort-size').click()
+  await expect(page.getByTestId('sort-size')).toHaveAttribute('data-sort', 'asc')
+  await expect(rows.nth(1)).toContainText('个人文档.txt')
+  await expect(rows.nth(2)).toContainText('2024年春节.mp4')
+})
+
+test('Ctrl+L 路径跳转:同库换目录、跨库带出库名、Esc 取消', async ({ page, setupMock }) => {
+  await setupMock(page, { scenario: 'normal-user' })
+  await setupDataMock(page)
+  await login(page)
+  await page.goto('/#/browse?lib=lib1')
+  await expect(page.getByTestId('file-entry').first()).toBeVisible()
+
+  // 同库跳子目录
+  await page.keyboard.press('Control+l')
+  await expect(page.getByTestId('path-jump')).toBeVisible()
+  await page.getByTestId('path-jump-input').fill('/lib1/家庭照片')
+  await page.getByTestId('path-jump-input').press('Enter')
+  await expect(page.getByTestId('breadcrumb')).toContainText('家庭照片')
+  await expect(page.getByTestId('path-jump')).toHaveCount(0)
+
+  // 跨库:换成 lib2,面包屑出现库名
+  await page.getByTestId('breadcrumb').click()
+  await page.keyboard.press('Control+l')
+  await page.getByTestId('path-jump-input').fill('/lib2')
+  await page.getByTestId('path-jump-input').press('Enter')
+  await expect(page.getByTestId('breadcrumb')).toContainText('照片归档')
+  await expect(page).toHaveURL(/scope=lib%3Alib2|lib=lib2/)
+
+  // Esc 取消不跳转
+  await page.keyboard.press('Control+l')
+  await page.getByTestId('path-jump-input').fill('/lib1/家庭影音')
+  await page.getByTestId('path-jump-input').press('Escape')
+  await expect(page.getByTestId('path-jump')).toHaveCount(0)
+  await expect(page.getByTestId('breadcrumb')).toContainText('照片归档')
+})

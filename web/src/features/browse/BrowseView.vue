@@ -31,13 +31,14 @@ import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/
 import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
 import SelectionBar from './SelectionBar.vue'
 import FolderPickModal from './FolderPickModal.vue'
-import { useBrowseStore } from '@/stores/browse'
+import { useBrowseStore, type SortKey } from '@/stores/browse'
 import { useUploadStore } from '@/stores/upload'
 import { useTaskStore } from '@/stores/tasks'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { useVaultStore } from '@/stores/vault'
 import { useAppStore } from '@/stores/app'
 import { toast, toastAction } from '@/stores/toast'
+import { jumpVPath, parseJumpPath } from '@/lib/vpathJump'
 import * as filesApi from '@/api/modules/files'
 import { shareSpaceFile } from '@/api/modules/space'
 import { newClientId } from '@/lib/space'
@@ -768,6 +769,68 @@ useHotkeys(
   { enabled: () => navEnabled.value },
 )
 
+// Ctrl+L 在空目录 / 聚合范围里也要可用,所以不跟着 navEnabled 走。
+useHotkeys(
+  () => ({
+    'ctrl+l': () => openJump(),
+  }),
+  { enabled: () => !anyDialogOpen() && !player.open && !viewer.open },
+)
+
+// ---------- 排序(列头与工具栏共用同一份状态) ----------
+/**
+ * 点击列头:同一列切方向,换列时给默认方向
+ *(名称按 A→Z,大小/时间按「大/新在前」,符合文件管理器习惯)。
+ */
+function toggleSort(key: SortKey) {
+  if (store.sortKey === key) {
+    store.setPrefs({ sortDir: store.sortDir === 'asc' ? 'desc' : 'asc' })
+    return
+  }
+  store.setPrefs({ sortKey: key, sortDir: key === 'name' ? 'asc' : 'desc' })
+}
+
+// ---------- 路径跳转(Ctrl+L) ----------
+const pathOpen = ref(false)
+const jumpValue = ref('')
+const jumpInput = ref<HTMLInputElement | null>(null)
+
+function openJump() {
+  jumpValue.value = store.path || ''
+  pathOpen.value = true
+  void nextTick(() => jumpInput.value?.select())
+}
+
+function closeJump() {
+  pathOpen.value = false
+}
+
+/** 跳到输入的库内路径:同库直接换目录,跨库走 open() 并同步查询串。 */
+async function submitJump() {
+  const target = parseJumpPath(jumpValue.value, store.libId ?? undefined)
+  if (!target) {
+    toast('路径不对,例:/lib1/家庭影音', 'err')
+    return
+  }
+  const vpath = jumpVPath(target)
+  pathOpen.value = false
+  const lib = railLibs.value.find((l) => l.id === target.libId)
+  try {
+    if (target.libId === store.libId) {
+      await store.jump(vpath)
+    } else {
+      await store.open(target.libId, lib?.name ?? '', vpath)
+      await router.replace({ query: { scope: `lib:${target.libId}`, lib: target.libId } })
+    }
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '跳转失败', 'err')
+    return
+  }
+  cursor.value = -1
+  anchor.value = -1
+  detailEntry.value = null
+}
+
 // ---------- 弹窗状态 ----------
 const mkdirOpen = ref(false)
 const mkdirName = ref('')
@@ -1469,6 +1532,25 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         @toggle-all="store.toggleSelectAll()"
       />
       </div>
+      <form
+        v-if="pathOpen"
+        class="browse__jump"
+        data-testid="path-jump"
+        @submit.prevent="submitJump"
+      >
+        <LnIcon name="move" :size="15" />
+        <input
+          ref="jumpInput"
+          v-model="jumpValue"
+          class="browse__jump-in"
+          data-testid="path-jump-input"
+          placeholder="/lib1/家庭影音 —— 输入后回车跳转,支持 /libN 或当前库内路径"
+          spellcheck="false"
+          autocomplete="off"
+          @keydown.esc.stop="closeJump"
+        >
+        <span class="browse__jump-hint">Enter 跳转 · Esc 取消</span>
+      </form>
     </div>
 
     <!-- 内容:左侧列表/网格 + 右侧详情(单击本体时出现) -->
@@ -1604,11 +1686,14 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
           :active-name="detailEntry?.name"
           :cursor="cursor"
           :is-hidden="isHidden"
+          :sort-key="store.sortKey"
+          :sort-dir="store.sortDir"
           @open="entryClick"
           @toggle="(vp) => store.toggleSelect(vp)"
           @menu="onRowMenu"
           @drag-start="onDragStart"
           @drop-on="onDropTo"
+          @sort="toggleSort"
         />
         <FileGrid
           v-else
@@ -1852,6 +1937,29 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 @keyframes browse-batch-slide {
   from { transform: translateX(-100%); }
   to { transform: translateX(250%); }
+}
+
+/* Ctrl+L 路径跳转条:贴在工具栏下方一行 */
+.browse__jump {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-3) var(--sp-2);
+  color: var(--l-text-dim);
+}
+.browse__jump-in {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--l-primary);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  color: var(--l-text);
+  font-size: var(--fs-sm);
+}
+.browse__jump-hint {
+  flex: none;
+  font-size: var(--fs-caption);
 }
 
 /* 键盘光标落在 FileList / FileGrid 渲染的行上,需穿透组件 scoped 样式。 */

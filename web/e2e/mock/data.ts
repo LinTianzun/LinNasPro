@@ -166,11 +166,27 @@ const TRASH_ITEMS = [
 /** 注册浏览 / 搜索 / 存储页面需要的数据端点。 */
 export async function setupDataMock(page: Page): Promise<void> {
   await mockJson(page, '/api/overview', OVERVIEW)
-  await mockJson(page, '/api/ls*', {
-    lib: { id: 'lib1', name: '家庭影音', path: 'D:\\Media\\Movies', readOnly: false },
-    path: '/lib1',
-    exists: true,
-    entries: LS_ENTRIES.map(({ vpath: _v, ...rest }) => rest),
+  // /api/ls 的库信息必须跟着请求的 vpath 走:否则跨库跳转后 store.refresh 会用 lib1 的库名
+  // 覆盖 store.libName(真实后端是按请求路径所在库返回的)。
+  await page.route('**/api/ls*', async (route) => {
+    const u = new URL(route.request().url())
+    if (!u.pathname.startsWith('/api/')) {
+      await route.continue()
+      return
+    }
+    const vpath = u.searchParams.get('vpath') || '/lib1'
+    const libId = vpath.split('/')[1] || 'lib1'
+    const lib = OVERVIEW.libs.find((l) => l.id === libId) ?? OVERVIEW.libs[0]
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        lib: { id: lib.id, name: lib.name, path: lib.path, readOnly: lib.readOnly },
+        path: vpath,
+        exists: true,
+        entries: LS_ENTRIES.map(({ vpath: _v, ...rest }) => rest),
+      }),
+    })
   })
   await mockJson(page, '/api/index/status', { index: { scanning: false, lastScan: now, fileCount: 3, stats: { video: 1, image: 1, other: 1 } } })
   await mockJson(page, '/api/files/by-kind*', { items: [], total: 0 })
