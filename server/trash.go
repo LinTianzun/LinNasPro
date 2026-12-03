@@ -2,11 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -145,6 +147,10 @@ func itoa(n int) string {
 }
 
 // listTrash returns trashed items of one library (or all libraries).
+//
+// 每个条目对应 .meta/<id>.json 里的一小段 JSON,原来在 ReadDir 的循环里同步
+// ReadFile,条目多时就是 N 次串行小 IO。这里改成「先收集目录项,再并发读 meta,
+// 最后按下标组装」:条目顺序与统计口径完全不变,但墙钟时间从 N×t 降到约 N/8×t。
 func (s *Server) listTrash(libID string) []trashItem {
 	out := []trashItem{}
 	for _, lib := range s.cfg.Libraries {
@@ -159,31 +165,63 @@ func (s *Server) listTrash(libID string) []trashItem {
 		if err != nil {
 			continue
 		}
+
+		type trashEnt struct {
+			id    string
+			name  string // 目录项里的原始文件名(去掉 "<id>__" 前缀)
+			entry fs.DirEntry
+		}
+		items := make([]trashEnt, 0, len(ents))
 		for _, e := range ents {
-			if e.Name() == ".meta" || !strings.Contains(e.Name(), "__") {
+			name := e.Name()
+			sep := strings.Index(name, "__")
+			if name == ".meta" || sep < 0 {
 				continue
 			}
-			id := e.Name()[:strings.Index(e.Name(), "__")]
-			it := trashItem{ID: id, LibID: lib.ID}
-			if info, ierr := e.Info(); ierr == nil {
+			items = append(items, trashEnt{id: name[:sep], name: name[sep+len("__"):], entry: e})
+		}
+
+		// 并发读 meta:互不依赖,失败一律当作「meta 缺失」走回退分支。
+		metas := make([]*trashItem, len(items))
+		sem := make(chan struct{}, trashMetaWorkers)
+		var wg sync.WaitGroup
+		for i := range items {
+			wg.Add(1)
+			sem <- struct{}{}
+			go func(i int) {
+				defer wg.Done()
+				defer func() { <-sem }()
+				raw, rerr := os.ReadFile(trashMetaPath(td, items[i].id))
+				if rerr != nil {
+					return
+				}
+				var m trashItem
+				if json.Unmarshal(raw, &m) == nil {
+					metas[i] = &m
+				}
+			}(i)
+		}
+		wg.Wait()
+
+		for i, e := range items {
+			it := trashItem{ID: e.id, LibID: lib.ID, Name: e.name}
+			// 用 DirEntry.Info():Windows 上 ReadDir 已带回文件大小,这里不再多一次 stat。
+			if info, ierr := e.entry.Info(); ierr == nil {
 				it.TrashedAt = info.ModTime().Unix()
 				it.Size = info.Size()
 				it.ModTime = info.ModTime().Unix()
 				it.IsDir = info.IsDir()
 			}
-			if raw, err := os.ReadFile(trashMetaPath(td, id)); err == nil {
-				var m trashItem
-				if json.Unmarshal(raw, &m) == nil {
-					m.ID = id
-					m.LibID = lib.ID
-					it = m
-				}
+			if m := metas[i]; m != nil {
+				m.ID = e.id
+				m.LibID = lib.ID
+				it = *m
 			}
 			if it.Name == "" {
 				// meta 缺失/损坏时用目录项里的原始文件名(去掉 "<id>__" 前缀)。
 				// 不能用 e.Name() 全名:清空/按龄清理会按 id+"__"+Name 拼路径,
 				// 带上 id 前缀会拼出不存在的路径,导致静默删不掉(残留文件)。
-				it.Name = e.Name()[len(id)+len("__"):]
+				it.Name = e.name
 			}
 			out = append(out, it)
 		}
@@ -191,6 +229,10 @@ func (s *Server) listTrash(libID string) []trashItem {
 	sort.Slice(out, func(i, j int) bool { return out[i].TrashedAt > out[j].TrashedAt })
 	return out
 }
+
+// trashMetaWorkers 是并发读取回收站 meta 的并发度。
+// meta 都是同一目录下的小文件,并发主要是把等待时间叠起来,不必开太大。
+const trashMetaWorkers = 8
 
 // findTrashItem 按 id 定位回收站中的单个条目,不遍历整个回收站。
 //
