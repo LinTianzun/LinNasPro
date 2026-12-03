@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,7 +50,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.os.LocaleListCompat
+import com.linnaspro.app.BiometricGate
 import com.linnaspro.app.R
+import com.linnaspro.app.SessionsActivity
 import com.linnaspro.app.ThemeStore
 import com.linnaspro.app.UiPrefs
 import com.linnaspro.app.compose.LocalLinNasColors
@@ -72,6 +75,9 @@ class PreferencesActivity : ComponentActivity() {
         const val SECTION_APPEARANCE = "appearance"
         const val SECTION_TRANSFER = "transfer"
 
+        /** 「安全与登录」:生物识别开关 + 会话管理入口(旧设置页那一页的 Compose 版)。 */
+        const val SECTION_SECURITY = "security"
+
         fun start(ctx: Context, section: String) {
             ctx.startActivity(
                 Intent(ctx, PreferencesActivity::class.java).putExtra(EXTRA_SECTION, section),
@@ -82,6 +88,10 @@ class PreferencesActivity : ComponentActivity() {
     private var themeIndex by mutableIntStateOf(0)
     private var langTag by mutableStateOf("")
     private var downloadName by mutableStateOf("")
+    /** 生物识别总开关(BiometricGate 是唯一状态源,旧设置页与新页共读同一个 key)。 */
+    private var bioEnabled by mutableStateOf(false)
+    /** 设备是否录入过指纹/生物识别;不可用时开关禁用并给出说明。 */
+    private var bioAvailable by mutableStateOf(false)
 
     /** 与旧设置页同一套 SAF 流程:持久权限 + 写 download_tree / download_tree_name。 */
     private val downloadTreeLauncher =
@@ -119,6 +129,8 @@ class PreferencesActivity : ComponentActivity() {
         themeIndex = ThemeStore.index(this)
         langTag = normaliseTag(AppCompatDelegate.getApplicationLocales().toLanguageTags())
         downloadName = UiPrefs.downloadTreeName(this)
+        bioEnabled = BiometricGate.isEnabled(this)
+        bioAvailable = BiometricGate.canUse(this)
         val section = intent.getStringExtra(EXTRA_SECTION) ?: SECTION_APPEARANCE
         setContent {
             LinNasTheme {
@@ -127,8 +139,12 @@ class PreferencesActivity : ComponentActivity() {
                     themeIndex = themeIndex,
                     langTag = langTag,
                     downloadName = downloadName,
+                    bioEnabled = bioEnabled,
+                    bioAvailable = bioAvailable,
                     onBack = { finish() },
                     onTheme = { i ->
+                        // 先落盘再重建:宿主 MainActivity.onResume 会比对 ThemeStore.index 与本页
+                        // 已应用的主题,发现不一致就自行 recreate,返回任意 Tab 都是新主题。
                         ThemeStore.setIndex(this, i)
                         themeIndex = i
                         recreate()
@@ -142,8 +158,13 @@ class PreferencesActivity : ComponentActivity() {
                         AppCompatDelegate.setApplicationLocales(list)
                         langTag = tag
                     },
+                    onBio = { on ->
+                        bioEnabled = on
+                        BiometricGate.setEnabled(this, on)
+                    },
                     onPickDownloadDir = { downloadTreeLauncher.launch(null) },
                     onOpenBackup = { startActivity(Intent(this, BackupActivity::class.java)) },
+                    onOpenSessions = { startActivity(Intent(this, SessionsActivity::class.java)) },
                 )
             }
         }
@@ -185,23 +206,80 @@ private fun PreferencesScreen(
     themeIndex: Int,
     langTag: String,
     downloadName: String,
+    bioEnabled: Boolean,
+    bioAvailable: Boolean,
     onBack: () -> Unit,
     onTheme: (Int) -> Unit,
     onLanguage: (String) -> Unit,
+    onBio: (Boolean) -> Unit,
     onPickDownloadDir: () -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenSessions: () -> Unit,
 ) {
     val lin = LocalLinNasColors.current
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
             title = stringResource(
-                if (section == PreferencesActivity.SECTION_TRANSFER) R.string.me_group_transfer
-                else R.string.me_group_appearance,
+                when (section) {
+                    PreferencesActivity.SECTION_SECURITY -> R.string.prefs_section_security
+                    PreferencesActivity.SECTION_TRANSFER -> R.string.me_group_transfer
+                    else -> R.string.me_group_appearance
+                },
             ),
             onBack = onBack,
         )
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            if (section == PreferencesActivity.SECTION_TRANSFER) {
+            if (section == PreferencesActivity.SECTION_SECURITY) {
+                PrefsTitle(stringResource(R.string.prefs_section_security))
+                PrefsCard {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable(enabled = bioAvailable) { onBio(!bioEnabled) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.settings_biometric), color = lin.text,
+                                fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                stringResource(
+                                    if (bioAvailable) R.string.settings_biometric_sub
+                                    else R.string.prefs_biometric_unavailable,
+                                ),
+                                color = lin.textDim, fontSize = 10.5.sp,
+                                modifier = Modifier.padding(top = 1.dp),
+                            )
+                        }
+                        Switch(
+                            checked = bioEnabled && bioAvailable,
+                            onCheckedChange = onBio,
+                            enabled = bioAvailable,
+                        )
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(lin.outline.copy(alpha = .3f)))
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpenSessions() }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.settings_sessions), color = lin.text,
+                                fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                stringResource(R.string.prefs_sessions_sub), color = lin.textDim,
+                                fontSize = 10.5.sp, modifier = Modifier.padding(top = 1.dp),
+                            )
+                        }
+                        Icon(
+                            painterResource(R.drawable.ic_chevron), null, tint = lin.textDim,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
+            } else if (section == PreferencesActivity.SECTION_TRANSFER) {
                 PrefsTitle(stringResource(R.string.me_group_transfer))
                 PrefsCard {
                     Row(

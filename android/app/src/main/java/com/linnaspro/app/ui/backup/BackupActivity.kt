@@ -19,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.linnaspro.app.Library
+import com.linnaspro.app.LinNasProClient
 import com.linnaspro.app.Prefs
 import com.linnaspro.app.R
 import com.linnaspro.app.ThemeStore
@@ -27,9 +29,13 @@ import com.linnaspro.app.backup.BackupConfig
 import com.linnaspro.app.backup.PhotoBackupScheduler
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.data.NasRepository
+import com.linnaspro.app.libs
+import com.linnaspro.app.ls
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 备份与恢复页(v4 界面改版 P4):A 区本机相册备份 + B 区服务器异地备份(仅管理员)。
@@ -48,6 +54,10 @@ class BackupActivity : ComponentActivity() {
     private var editingDir by mutableStateOf(false)
     private var dirDraft by mutableStateOf("")
     private var records by mutableStateOf<List<String>?>(null)
+    /** 非空表示「在存储库里选路径」选择器打开;null 表示关闭。 */
+    private var picker by mutableStateOf<BackupDirPickerState?>(null)
+    /** 缓存库列表:用于把虚拟路径换算成物理路径展示。 */
+    private var pickerLibs: List<Library> = emptyList()
 
     private val mediaPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -65,10 +75,7 @@ class BackupActivity : ComponentActivity() {
                         state = state.copy(wifiOnly = on)
                         reportBackup()
                     },
-                    onEditDir = {
-                        dirDraft = state.dir
-                        editingDir = true
-                    },
+                    onEditDir = { openPicker() },
                     onRunNow = {
                         saveBackup(true)
                         ensureMediaPermission()
@@ -96,6 +103,22 @@ class BackupActivity : ComponentActivity() {
             records?.let { names ->
                 RecordsDialog(names = names, onDismiss = { records = null })
             }
+            picker?.let { ps ->
+                BackupDirPickerDialog(
+                    state = ps,
+                    onOpenLib = { lib -> enterPickerDir(libraryVirtualPath(lib)) },
+                    onEnter = { vpath -> enterPickerDir(vpath) },
+                    onUp = { pickerUp() },
+                    onConfirm = { vpath -> applyPickedDir(vpath) },
+                    onManual = {
+                        // 保留旧流程的逃生口:需要填尚不存在的路径时可手动输入。
+                        picker = null
+                        dirDraft = state.dir
+                        editingDir = true
+                    },
+                    onDismiss = { picker = null },
+                )
+            }
         }
         load()
     }
@@ -112,6 +135,14 @@ class BackupActivity : ComponentActivity() {
             isAdmin = Prefs.get("role", "user") == "admin",
             loading = true,
         )
+        // 库列表用于把虚拟路径换算成物理路径展示;失败只影响展示,不阻塞页面。
+        lifecycleScope.launch {
+            val libs = withContext(Dispatchers.IO) {
+                runCatching { LinNasProClient().libs() }.getOrDefault(emptyList())
+            }
+            pickerLibs = libs
+            state = state.copy(physicalDir = physicalDirForVirtual(libs, state.dir))
+        }
         if (!state.isAdmin) {
             state = state.copy(loading = false)
             return
@@ -122,6 +153,64 @@ class BackupActivity : ComponentActivity() {
         }
     }
 
+    // ---------- 备份目录:在存储库里选路径 ----------
+
+    /** 打开选择器:先列存储库,选中库后逐级浏览子目录。 */
+    private fun openPicker() {
+        picker = BackupDirPickerState(path = "", libs = pickerLibs, loading = true)
+        lifecycleScope.launch {
+            val libs = withContext(Dispatchers.IO) {
+                runCatching { LinNasProClient().libs() }.getOrDefault(emptyList())
+            }
+            pickerLibs = libs
+            picker = picker?.copy(
+                libs = libs,
+                loading = false,
+                error = if (libs.isEmpty()) getString(R.string.backup_pick_failed) else null,
+            )
+        }
+    }
+
+    /** 进入某个虚拟目录并列出子目录。 */
+    private fun enterPickerDir(vpath: String) {
+        if (picker == null) return
+        picker = picker?.copy(path = vpath, entries = emptyList(), loading = true, error = null)
+        lifecycleScope.launch {
+            val resp = withContext(Dispatchers.IO) {
+                runCatching { LinNasProClient().ls(vpath) }.getOrNull()
+            }
+            val current = picker ?: return@launch
+            if (current.path != vpath) return@launch
+            picker = current.copy(
+                entries = resp?.entries ?: emptyList(),
+                loading = false,
+                error = if (resp == null || !resp.exists) getString(R.string.backup_pick_failed) else null,
+            )
+        }
+    }
+
+    /** 上一级;库根再往上回到存储库列表。 */
+    private fun pickerUp() {
+        val current = picker ?: return
+        val parent = parentVirtualPath(current.path)
+        if (parent.isBlank()) {
+            picker = current.copy(path = "", entries = emptyList(), loading = false, error = null)
+        } else {
+            enterPickerDir(parent)
+        }
+    }
+
+    /** 选中目录:落本地偏好(虚拟路径,与旧值格式一致)+ 上报服务端。 */
+    private fun applyPickedDir(vpath: String) {
+        val normalized = BackupConfig.normalizeDir(vpath.trim())
+        if (normalized.isBlank()) return
+        BackupConfig.setTargetDir(this, normalized)
+        state = state.copy(dir = normalized, physicalDir = physicalDirForVirtual(pickerLibs, normalized))
+        picker = null
+        reportBackup()
+        toast(getString(R.string.backup_dir_saved, normalized))
+    }
+
     /** 与旧设置页一致的保存语义:落本地配置 + 上报服务端 + 启停调度。 */
     private fun saveBackup(enable: Boolean) {
         val dir = BackupConfig.normalizeDir(
@@ -130,7 +219,7 @@ class BackupActivity : ComponentActivity() {
         BackupConfig.setTargetDir(this, dir)
         BackupConfig.setWifiOnly(this, state.wifiOnly)
         BackupConfig.setEnabled(this, enable)
-        state = state.copy(enabled = enable, dir = dir)
+        state = state.copy(enabled = enable, dir = dir, physicalDir = physicalDirForVirtual(pickerLibs, dir))
         reportBackup()
         if (enable) {
             ensureMediaPermission()

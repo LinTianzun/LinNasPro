@@ -495,11 +495,15 @@ internal fun LinNasProClient.audit(limit: Int = 100): List<AuditEntry> = try {
 
 /** 上传中断(暂停/取消)信号。 */
 
-/** GET /api/auth/sessions → 活跃会话(非管理员仅本人)。 */
-/** GET /api/auth/sessions → 活跃会话(非管理员仅本人)。 */
-internal fun LinNasProClient.sessions(): List<SessionInfo> = try {
+/**
+ * GET /api/auth/sessions → 活跃会话(非管理员仅本人)。
+ *
+ * 注意:这里**不再吞异常**——失败交给调用方显示错误态。此前返回 emptyList 会把
+ * 「没登录/网络失败」伪装成「没有会话」,页面看起来一片空白。
+ */
+internal fun LinNasProClient.sessions(): List<SessionInfo> {
     val arr = JSONObject(get("/api/auth/sessions")).optJSONArray("sessions") ?: JSONArray()
-    (0 until arr.length()).mapNotNull { i ->
+    return (0 until arr.length()).mapNotNull { i ->
         val s = arr.optJSONObject(i) ?: return@mapNotNull null
         SessionInfo(
             id = s.optString("id"),
@@ -512,8 +516,6 @@ internal fun LinNasProClient.sessions(): List<SessionInfo> = try {
             current = s.optBoolean("current"),
         )
     }
-} catch (_: Exception) {
-    emptyList()
 }
 
 /** POST /api/auth/revoke {id} → 吊销的会话数。 */

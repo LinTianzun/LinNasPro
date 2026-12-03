@@ -141,10 +141,9 @@ class ImageActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_image)
 
-        findViewById<View>(R.id.ivRoot).setBackgroundColor(Color.BLACK)
-        // 黑色背景上把状态栏 / 导航栏图标切成浅色,避免看不清。
+        // 背景渐变由 layout 的 bg_iv_gradient 提供(#101114 → #050506),这里只处理系统栏。
         window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = Color.BLACK
+        window.navigationBarColor = Color.parseColor("#050506")
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
@@ -728,7 +727,8 @@ class ImageActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
-                setBackgroundColor(Color.BLACK)
+                // 透明底:让根布局的深灰渐变透过来,图片左右留白处不再是死黑。
+                setBackgroundColor(Color.TRANSPARENT)
             }
             val zoom = ZoomableImageView(ctx).apply {
                 layoutParams = FrameLayout.LayoutParams(

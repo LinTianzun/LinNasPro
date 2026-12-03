@@ -123,6 +123,8 @@ data class HomeUiState(
     val recent: List<HomeRecentRow> = emptyList(),
     val watch: List<HomeWatchRow> = emptyList(),
     val backups: List<HomeBackupRow> = emptyList(),
+    /** 除本机外还有几台设备在做照片备份(0 表示无需提示)。 */
+    val backupOthers: Int = 0,
     val unreadAlerts: Int = 0,
     val hasTrash: Boolean = false,
     val shares: Int = 0,
@@ -209,19 +211,69 @@ fun greetingResOf(g: Greeting): Int = when (g) {
 }
 
 /**
+ * 单台设备的备份行:失败张数 > 0 或结果为 fail/error 时为异常。
+ */
+fun backupRowOf(d: com.linnaspro.app.BackupDevice): HomeBackupRow {
+    val failed = d.failed > 0 || d.result.lowercase() in setOf("fail", "error")
+    return HomeBackupRow(
+        deviceName = d.name,
+        ok = !failed,
+        hasFailure = failed,
+        count = d.uploaded,
+    )
+}
+
+/**
  * 首页备份行(真实设备):失败张数 > 0 或结果为 fail/error 时为异常。
  * 与 [backupRowsOf] 并存——后者供 overview 的简单设备对使用。
  */
 fun backupRowsFromDevices(devices: List<com.linnaspro.app.BackupDevice>): List<HomeBackupRow> =
-    devices.map { d ->
-        val failed = d.failed > 0 || d.result.lowercase() in setOf("fail", "error")
-        HomeBackupRow(
-            deviceName = d.name,
-            ok = !failed,
-            hasFailure = failed,
-            count = d.uploaded,
-        )
-    }
+    devices.map(::backupRowOf)
+
+/**
+ * 首页「照片备份」汇总:只给本机一行 + 其余设备台数。
+ * [okCount]/[total] 按「同名合并」后的设备统计,不会被卸载重装产生的重复记录撑大。
+ */
+data class HomeBackupSummary(
+    val self: HomeBackupRow? = null,
+    val others: Int = 0,
+    val okCount: Int = 0,
+    val total: Int = 0,
+)
+
+/**
+ * 设备列表 → 首页备份汇总。
+ *
+ * 首页只需要「本机这一台」:服务端按 X-Device-Id 归并备份记录,而卸载重装后 ANDROID_ID
+ * 会变、同一台手机在列表里出现新旧两条(设备名相同)。因此这里先定位本机记录
+ * (优先设备 ID,其次同名,最后退到最近一次备份),再把同名记录并进本机,其余设备只计数。
+ */
+fun backupSummaryOf(
+    devices: List<com.linnaspro.app.BackupDevice>,
+    selfId: String,
+    selfName: String,
+): HomeBackupSummary {
+    if (devices.isEmpty()) return HomeBackupSummary()
+    val self = devices.firstOrNull { selfId.isNotBlank() && it.id == selfId }
+        ?: devices
+            .filter { selfName.isNotBlank() && it.name.trim().equals(selfName.trim(), ignoreCase = true) }
+            .maxByOrNull { it.ranAt }
+        ?: devices.maxByOrNull { it.ranAt }
+    val selfKey = self?.name?.trim()?.lowercase().orEmpty()
+    val others = devices
+        .filterNot { selfKey.isNotEmpty() && it.name.trim().lowercase() == selfKey }
+        .groupBy { it.name.trim().lowercase().ifEmpty { it.id } }
+        .values
+        .map { group -> group.maxByOrNull { it.ranAt }!! }
+    val merged = listOfNotNull(self) + others
+    val rows = merged.map(::backupRowOf)
+    return HomeBackupSummary(
+        self = self?.let(::backupRowOf),
+        others = others.size,
+        okCount = rows.count { it.ok && !it.hasFailure },
+        total = rows.size,
+    )
+}
 
 /** MB → 展示文本(「1.23 TB」/「456 GB」/「78 MB」);仅供 UI,单位不翻译。 */
 fun sizeTextMB(mb: Double): String = when {

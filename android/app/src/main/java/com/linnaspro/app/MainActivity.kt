@@ -265,6 +265,9 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun onResume() {
         super.onResume()
+        // 主题即时生效:设置页(新版 PreferencesActivity / 旧设置页)落盘新主题后,回到本页时
+        // 比对一次持久化索引,与当前实例实际应用的不一致就重建,不需要退出 App。
+        if (applyThemeIfChanged()) return
         transferTab.startPolling()
         badgeHandler.post(badgePoller)
         // 默认密码未修改:先弹强制改密,其它接口会被服务端 403 拦截。
@@ -291,6 +294,20 @@ class MainActivity : AppCompatActivity(), TabHost {
         super.onPause()
         transferTab.stopPolling()
         badgeHandler.removeCallbacks(badgePoller)
+    }
+
+    /**
+     * 主题变化 → 重建本 Activity(返回 true 表示已安排重建)。
+     *
+     * 基准值 [appliedThemeIndex] 在 onCreate 里落定;设置页只负责把新索引写进 [ThemeStore],
+     * 回到这里比对不一致就 recreate。先更新基准值再重建,避免同一索引反复重建。
+     */
+    private fun applyThemeIfChanged(): Boolean {
+        val current = ThemeStore.index(this)
+        if (current == appliedThemeIndex) return false
+        appliedThemeIndex = current
+        recreate()
+        return true
     }
 
     /** 前台每 10 秒刷新设置页对话入口角标;旧服务端或离线时静默保留现状。 */
@@ -435,7 +452,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             com.linnaspro.app.ui.me.MeItem.Alerts -> startActivity(Intent(this, AlertsActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Audit -> startActivity(Intent(this, AuditActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Users -> startActivity(Intent(this, UserAdminActivity::class.java))
-            com.linnaspro.app.ui.me.MeItem.Biometric -> openSettings(1)
+            com.linnaspro.app.ui.me.MeItem.Biometric ->
+                com.linnaspro.app.ui.settings.PreferencesActivity.start(
+                    this, com.linnaspro.app.ui.settings.PreferencesActivity.SECTION_SECURITY,
+                )
             com.linnaspro.app.ui.me.MeItem.Appearance, com.linnaspro.app.ui.me.MeItem.Theme, com.linnaspro.app.ui.me.MeItem.Language ->
                 com.linnaspro.app.ui.settings.PreferencesActivity.start(
                     this, com.linnaspro.app.ui.settings.PreferencesActivity.SECTION_APPEARANCE,

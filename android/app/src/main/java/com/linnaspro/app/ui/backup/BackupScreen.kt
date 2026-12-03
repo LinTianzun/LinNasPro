@@ -38,6 +38,8 @@ data class BackupUiState(
     val enabled: Boolean = false,
     val wifiOnly: Boolean = false,
     val dir: String = "",
+    /** 由库列表换算出的服务端物理路径(仅展示,可能为空)。 */
+    val physicalDir: String = "",
     val lastResult: String = "",
     val uploadedCount: Int = 0,
     val server: ServerBackupStatus? = null,
@@ -91,17 +93,29 @@ fun BackupScreen(
                     onChecked = onToggleWifi,
                 )
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp).clickable { onEditDir() },
+                    Modifier.fillMaxWidth().padding(top = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onEditDir() }
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.backup_dir), color = lin.text, fontSize = 13.sp)
                         Text(
-                            state.dir.ifBlank { stringResource(R.string.backup_dir_hint) },
+                            if (state.dir.isBlank()) stringResource(R.string.backup_dir_hint)
+                            else stringResource(R.string.backup_will_backup_to, state.dir),
                             color = lin.textDim, fontSize = 10.5.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
                         )
+                        if (state.physicalDir.isNotBlank()) {
+                            Text(
+                                stringResource(R.string.backup_physical_path, state.physicalDir),
+                                color = lin.textDim.copy(alpha = 0.8f), fontSize = 10.sp, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp),
+                            )
+                        }
                     }
+                    Text(stringResource(R.string.backup_pick_change), color = lin.primary, fontSize = 11.5.sp)
                     Text("›", color = lin.textDim, fontSize = 16.sp)
                 }
                 Text(

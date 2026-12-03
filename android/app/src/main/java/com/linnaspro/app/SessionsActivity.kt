@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,7 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
@@ -49,7 +51,9 @@ import com.linnaspro.app.ui.compose.SectionHeader
 import com.linnaspro.app.data.NasRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * v1.7.0 活跃会话管理 —— Phase B Compose 试点(B2):
@@ -89,31 +93,32 @@ class SessionsActivity : ComponentActivity() {
                 onSave = { old, new ->
                     lifecycleScope.launch {
                         try {
-                            repo.raw.changeMyPassword(old, new)
+                            // 网络请求必须离开主线程(否则 NetworkOnMainThreadException)。
+                            withContext(Dispatchers.IO) { repo.raw.changeMyPassword(old, new) }
                             showChangePassword = false
-                            toast("密码已修改")
+                            toast(getString(R.string.ui_password_changed))
                         } catch (e: Exception) {
-                            toast("修改失败: ${e.message}")
+                            toast(getString(R.string.vault_modify_failed, e.message ?: ""))
                         }
                     }
                 },
             )
             revokeTarget?.let { s ->
                 ConfirmDialog(
-                    title = "吊销会话",
+                    title = stringResource(R.string.ui_revoke_session),
                     text = buildString {
-                        append("吊销「${s.username}」在 ${s.ip.ifBlank { "—" }} 上的会话?")
-                        if (s.current) append("\n\n注意:这是当前设备的会话,吊销后需要重新登录。")
+                        append(getString(R.string.sessions_revoke_confirm, s.username, s.ip.ifBlank { "—" }))
+                        if (s.current) append("\n\n").append(getString(R.string.sessions_revoke_note))
                     },
-                    confirmText = "吊销",
+                    confirmText = stringResource(R.string.ui_revoke),
                     destructive = true,
                     onDismiss = { revokeTarget = null },
                     onConfirm = {
                         lifecycleScope.launch {
                             try {
-                                repo.raw.revokeSession(s.id)
+                                withContext(Dispatchers.IO) { repo.raw.revokeSession(s.id) }
                                 revokeTarget = null
-                                toast("已吊销")
+                                toast(getString(R.string.ui_revoked))
                                 load()
                             } catch (e: Exception) {
                                 toast("失败: ${e.message}")
@@ -133,10 +138,12 @@ class SessionsActivity : ComponentActivity() {
         error = null
         lifecycleScope.launch {
             try {
-                sessions = repo.raw.sessions()
+                // 关键修复:会话列表此前在 Main 线程上同步请求,会抛 NetworkOnMainThreadException,
+                // 又被客户端旧实现的 catch 吞成 emptyList,页面才表现为「进来看不到任何内容」。
+                sessions = withContext(Dispatchers.IO) { repo.raw.sessions() }
             } catch (e: Exception) {
                 sessions = emptyList()
-                error = e.message ?: "无法获取会话列表"
+                error = e.message ?: getString(R.string.ui_couldn_t_load_the_session)
             } finally {
                 loading = false
             }
@@ -159,41 +166,69 @@ private fun SessionsScreen(
         Column(Modifier.fillMaxSize()) {
             // 顶栏(对应旧 PageHeader)
             ScreenTopBar(
-                "会话管理", onBack,
-                actions = listOf("改密码" to onChangePassword, "刷新" to onRefresh),
+                stringResource(R.string.settings_sessions), onBack,
+                actions = listOf(
+                    stringResource(R.string.ui_change_password) to onChangePassword,
+                    stringResource(R.string.action_refresh) to onRefresh,
+                ),
             )
 
             when {
                 loading && sessions.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     CircularProgressIndicator(color = lin.primary)
                 }
-                error != null && sessions.isEmpty() -> EmptyState("读取失败", error!!)
-                sessions.isEmpty() -> EmptyState("没有活跃会话", "当前没有设备登录到服务器")
+                error != null && sessions.isEmpty() -> ErrorState(error!!, onRetry = onRefresh)
+                sessions.isEmpty() -> EmptyState(
+                    stringResource(R.string.ui_no_active_sessions),
+                    stringResource(R.string.ui_no_device_is_signed_in),
+                )
                 else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                     val current = sessions.filter { it.current }
                     val others = sessions.filter { !it.current }
                     if (current.isNotEmpty()) {
-                        item { SectionHeader("当前会话") }
-                        items(current, key = { it.id }) { s ->
+                        item { SectionHeader(stringResource(R.string.ui_current_session)) }
+                        itemsIndexed(current) { _, s ->
                             SessionRow(s, lin, onClick = { onClick(s) })
                             HorizontalDivider(color = lin.outline)
                         }
                     }
                     if (others.isNotEmpty()) {
-                        item { SectionHeader("其他会话") }
-                        items(others, key = { it.id }) { s ->
+                        item { SectionHeader(stringResource(R.string.ui_other_sessions)) }
+                        itemsIndexed(others) { _, s ->
                             SessionRow(s, lin, onClick = { onClick(s) })
                             HorizontalDivider(color = lin.outline)
                         }
                     }
                     item {
                         Text(
-                            "共 ${sessions.size} 个会话 · 点按可吊销",
+                            stringResource(R.string.sessions_count_hint, sessions.size),
                             color = lin.textDim, fontSize = 12.sp,
                             modifier = Modifier.padding(vertical = 12.dp),
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 加载失败态:区分「请求失败」与「确实没有会话」。
+ * 旧实现把网络异常吞成空列表,页面只剩一片空白,用户无从判断是没登录、网络不通还是服务器拒绝。
+ */
+@Composable
+private fun ErrorState(message: String, onRetry: () -> Unit) {
+    val lin = LocalLinNasColors.current
+    Box(Modifier.fillMaxSize(), Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.read_failed_title), color = lin.text, fontSize = 15.sp)
+            Text(
+                message,
+                color = lin.textDim, fontSize = 13.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp, start = 32.dp, end = 32.dp),
+            )
+            TextButton(onClick = onRetry, modifier = Modifier.padding(top = 4.dp)) {
+                Text(stringResource(R.string.action_refresh), color = lin.primary, fontSize = 13.sp)
             }
         }
     }
@@ -230,7 +265,7 @@ private fun SessionRow(s: SessionInfo, lin: LinNasColors, onClick: () -> Unit) {
                 color = lin.textDim, fontSize = 12.sp,
             )
         }
-        if (s.current) Text("本机", color = lin.primary, fontSize = 12.sp)
+        if (s.current) Text(stringResource(R.string.ui_this_device), color = lin.primary, fontSize = 12.sp)
     }
 }
 
@@ -238,31 +273,34 @@ private fun SessionRow(s: SessionInfo, lin: LinNasColors, onClick: () -> Unit) {
 private fun ChangePasswordDialog(onToast: (String) -> Unit, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
     var old by remember { mutableStateOf("") }
     var new by remember { mutableStateOf("") }
+    val ruleHint = stringResource(R.string.vault_password_rule)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("修改我的密码") },
+        title = { Text(stringResource(R.string.ui_change_my_password)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = old, onValueChange = { old = it },
-                    label = { Text("当前密码") }, singleLine = true,
+                    label = { Text(stringResource(R.string.vault_current_password)) }, singleLine = true,
                 )
                 OutlinedTextField(
                     value = new, onValueChange = { new = it },
-                    label = { Text("新密码") }, singleLine = true,
+                    label = { Text(stringResource(R.string.ui_new_password_2)) }, singleLine = true,
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 if (old.isBlank() || new.length < 4) {
-                    onToast("请填写当前密码,新密码至少 4 位")
+                    onToast(ruleHint)
                     return@TextButton
                 }
                 onSave(old, new)
-            }) { Text("保存") }
+            }) { Text(stringResource(R.string.action_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        },
     )
 }
 

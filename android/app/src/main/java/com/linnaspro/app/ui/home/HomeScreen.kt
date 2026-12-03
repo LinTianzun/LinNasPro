@@ -495,6 +495,14 @@ private fun BackupRows(state: HomeUiState) {
             )
         }
     }
+    // 其它设备不逐行展开,只提示还有几台。
+    if (state.backupOthers > 0) {
+        Text(
+            stringResource(R.string.home_backup_others, state.backupOthers),
+            color = lin.textDim, fontSize = 11.sp,
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        )
+    }
 }
 
 /** 最近文件:36dp 分类色块 + 文件名 + 扩展名 meta;空态一行灰字。 */

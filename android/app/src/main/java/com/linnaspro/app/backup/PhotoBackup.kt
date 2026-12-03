@@ -32,6 +32,18 @@ object BackupConfig {
     fun enabled(ctx: Context) = sp(ctx).getBoolean("enabled", false)
     fun setEnabled(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("enabled", v).apply()
 
+    /**
+     * 本机在备份设置里的命名(首页「照片备份」只显示这一台,用它当设备名)。
+     * 默认机型名,与服务端记录的默认 X-Device-Name 一致;用户改过则用本地命名。
+     */
+    fun deviceName(ctx: Context): String =
+        sp(ctx).getString("device_name", defaultDeviceName())?.trim().orEmpty().ifBlank { defaultDeviceName() }
+
+    fun setDeviceName(ctx: Context, v: String) = sp(ctx).edit().putString("device_name", v.trim()).apply()
+
+    /** 上报给服务端的默认设备名(与请求头 X-Device-Name 同源)。 */
+    fun defaultDeviceName(): String = android.os.Build.MODEL?.trim().orEmpty().ifBlank { "Android" }
+
     fun targetDir(ctx: Context) = sp(ctx).getString("dir", "/lib1/手机备份") ?: "/lib1/手机备份"
     fun setTargetDir(ctx: Context, v: String) = sp(ctx).edit().putString("dir", v).apply()
 

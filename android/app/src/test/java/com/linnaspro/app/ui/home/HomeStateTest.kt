@@ -103,4 +103,65 @@ class HomeStateTest {
         assertTrue(rows[0].ok)
         assertTrue(rows[1].hasFailure)
     }
+
+    /** 首页只展示本机一行:另一台设备只计数,不逐行列出。 */
+    private fun device(
+        id: String,
+        name: String,
+        ranAt: Long,
+        uploaded: Int = 0,
+        failed: Int = 0,
+        result: String = "",
+    ) = com.linnaspro.app.BackupDevice(
+        id = id,
+        name = name,
+        dir = "/lib1/手机相册",
+        enabled = true,
+        wifiOnly = false,
+        result = result,
+        uploaded = uploaded,
+        skipped = 0,
+        failed = failed,
+        keys = 0,
+        lastTs = ranAt,
+        ranAt = ranAt,
+    )
+
+    @Test fun backupSummaryShowsOnlySelfAndCountsOtherDevices() {
+        val devices = listOf(
+            device("self-id", "Pixel 8", ranAt = 200, uploaded = 42),
+            device("old-id", "旧手机", ranAt = 100, failed = 1),
+        )
+        val summary = backupSummaryOf(devices, selfId = "self-id", selfName = "Pixel 8")
+        assertEquals("Pixel 8", summary.self?.deviceName)
+        assertEquals(42, summary.self?.count)
+        assertEquals(1, summary.others)
+        assertEquals(2, summary.total)
+        assertEquals(1, summary.okCount)
+    }
+
+    @Test fun backupSummaryMergesReinstalledDuplicates() {
+        // 卸载重装后服务端会留下同名两条(X-Device-Id 变了):只取最新一条,也不再算「另有设备」。
+        val devices = listOf(
+            device("new-id", "Pixel 8", ranAt = 300, uploaded = 7),
+            device("old-id", "Pixel 8", ranAt = 100, uploaded = 5),
+        )
+        val summary = backupSummaryOf(devices, selfId = "new-id", selfName = "Pixel 8")
+        assertEquals(1, summary.total)
+        assertEquals(0, summary.others)
+        assertEquals(7, summary.self?.count)
+    }
+
+    @Test fun backupSummaryFallsBackToDeviceNameAndEmptyList() {
+        // 拿不到本机 ID(如首启)时按备份设置里的本机命名匹配。
+        val devices = listOf(device("some-id", "Pixel 8", ranAt = 300, uploaded = 3))
+        val byName = backupSummaryOf(devices, selfId = "unknown-id", selfName = "Pixel 8")
+        assertEquals(3, byName.self?.count)
+        assertEquals(0, byName.others)
+
+        val empty = backupSummaryOf(emptyList(), selfId = "x", selfName = "Pixel 8")
+        assertEquals(null, empty.self)
+        assertEquals(0, empty.total)
+        assertEquals(0, empty.okCount)
+    }
 }

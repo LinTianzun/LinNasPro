@@ -34,7 +34,20 @@ class HomeTabController(
                     .filterNot { isMediaHidden(libs, it.vpath) }
                 val watch = watchRowsOf(recent.map { Triple(it.vpath, it.position, it.duration) })
                 // 备份设备 / 服务端任务失败不影响首页其余部分(非管理员时接口可能 403)。
-                val backups = runCatching { backupRowsFromDevices(repo.backupDevices()) }.getOrDefault(emptyList())
+                // 首页「照片备份」只显示本机一行:按设备 ID 定位本机、同名记录合并,
+                // 卸载重装产生的第二条记录不再重复列出,其余设备只计台数。
+                val backupSummary = runCatching {
+                    backupSummaryOf(
+                        repo.backupDevices(),
+                        selfId = Prefs.deviceId(),
+                        selfName = com.linnaspro.app.backup.BackupConfig.defaultDeviceName(),
+                    )
+                }.getOrDefault(HomeBackupSummary())
+                val backups = listOfNotNull(
+                    backupSummary.self?.copy(
+                        deviceName = com.linnaspro.app.backup.BackupConfig.deviceName(ctx),
+                    ),
+                )
                 val tasks = runCatching { repo.serverTasks() }.getOrDefault(emptyList())
                 val taskRows = homeTaskRowsFrom(
                     tasks,
@@ -60,8 +73,8 @@ class HomeTabController(
                     overview = overview,
                     hour = hour,
                     activeTasks = activeServerTaskCount(tasks),
-                    backupsOk = backups.count { it.ok },
-                    backupsTotal = backups.size,
+                    backupsOk = backupSummary.okCount,
+                    backupsTotal = backupSummary.total,
                     serverName = Prefs.get("server_name", ""),
                 )
                 onState(
@@ -70,6 +83,7 @@ class HomeTabController(
                         tasks = taskRows,
                         recent = homeRecentRowsFrom(recentFiles),
                         backups = backups,
+                        backupOthers = backupSummary.others,
                         greeting = greeting,
                         greetingRes = greetingResOf(greeting),
                         userName = Prefs.get("user", ""),
