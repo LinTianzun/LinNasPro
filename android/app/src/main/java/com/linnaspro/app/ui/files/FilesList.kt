@@ -600,7 +600,8 @@ private fun FileGridCard(
         modifier = Modifier
             .padding(8.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(14.dp))
             .background(if (checked) colors.primary.copy(alpha = 0.14f) else colors.surface)
             .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
             .combinedClickable(
@@ -617,7 +618,7 @@ private fun FileGridCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f),
+                .weight(1f),
             contentAlignment = Alignment.Center,
         ) {
             if (thumb != null) {
@@ -662,9 +663,9 @@ private fun FileGridCard(
             color = colors.text,
             fontSize = 13.sp,
             fontWeight = FontWeight.Normal,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
         )
     }
 }

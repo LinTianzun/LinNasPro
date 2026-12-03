@@ -263,7 +263,7 @@ private fun PreferencesScreen(
                             ) {
                                 Box(
                                     Modifier.size(40.dp).clip(CircleShape)
-                                        .background(colorResource(theme.swatch))
+                                        .background(colorResource(theme.primary))
                                         .border(
                                             if (selected) 2.5.dp else 1.dp,
                                             if (selected) lin.primary else lin.outline.copy(alpha = .5f),
@@ -276,7 +276,7 @@ private fun PreferencesScreen(
                                         Icon(
                                             painter = painterResource(R.drawable.ic_sheet_check),
                                             contentDescription = null,
-                                            tint = if (theme.dark) Color.White else Color(0xFF10131A),
+                                            tint = Color.White,
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }

@@ -85,8 +85,10 @@ class MediaTabController(
         )
         flatManager = GridLayoutManager(host.context, 3).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                override fun getSpanSize(position: Int) =
-                    if (adapter.isFullSpan(position)) 3 else 1
+                override fun getSpanSize(position: Int): Int {
+                    val span = flatManager.spanCount
+                    return if (span <= 1) 1 else if (adapter.isFullSpan(position)) span else 1
+                }
             }
         }
         grid.layoutManager = flatManager

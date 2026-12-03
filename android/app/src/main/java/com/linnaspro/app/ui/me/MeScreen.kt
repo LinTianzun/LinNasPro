@@ -77,7 +77,6 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
     MeGroup(R.string.me_group_security, listOf(
         MeRow(MeItem.Security, R.string.me_item_security),
         MeRow(MeItem.Backup, R.string.me_item_backup),
-        MeRow(MeItem.BackupDevices, R.string.me_item_backup_devices),
         MeRow(MeItem.Shares, R.string.me_item_shares),
         MeRow(MeItem.Trash, R.string.me_item_trash),
     )),
@@ -98,9 +97,7 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
         MeRow(MeItem.Appearance, R.string.me_item_appearance),
     )),
     MeGroup(R.string.me_group_transfer, listOf(
-        MeRow(MeItem.BackupPrefs, R.string.me_item_backup_prefs),
-        MeRow(MeItem.DownloadDir, R.string.me_item_download_dir),
-        MeRow(MeItem.OfflineCache, R.string.me_item_offline),
+        MeRow(MeItem.OfflineCache, R.string.me_item_offline_cache_dl),
     )),
     MeGroup(R.string.me_group_about, listOf(
         MeRow(MeItem.VersionCheck, R.string.me_item_version_check),
@@ -108,8 +105,6 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
         MeRow(MeItem.Help, R.string.me_item_help, enabled = false),
     )),
     MeGroup(R.string.me_group_system, listOf(
-        MeRow(MeItem.Alerts, R.string.me_item_alerts),
-        MeRow(MeItem.Audit, R.string.me_item_audit),
         MeRow(MeItem.Users, R.string.me_item_users),
     )),
 ).map { g -> if (isAdmin) g else g.copy(rows = g.rows.filter { !it.item.adminOnly }) }
@@ -319,10 +314,14 @@ fun MeScreen(
                         }
                     }
                 }
-                Text(
-                    stringResource(R.string.me_storage_more), color = lin.primary, fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 10.dp).clickable { onOpen(MeItem.Storage) },
-                )
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
+                    Text(
+                        stringResource(R.string.me_storage_more), color = lin.primary, fontSize = 11.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .clickable { onOpen(MeItem.LibraryAdmin) }
+                            .padding(horizontal = 4.dp, vertical = 3.dp),
+                    )
+                }
             }
         }
 

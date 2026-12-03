@@ -1303,7 +1303,7 @@
     <string name="me_storage_total">Total</string>
     <string name="me_storage_libs">%1$d libraries</string>
     <string name="me_storage_empty">No library data yet</string>
-    <string name="me_storage_more">View all storage ›</string>
+    <string name="me_storage_more">Manage libraries ›</string>
     <string name="me_disk_usage">%1$s / %2$s</string>
     <string name="me_group_expand">Expand</string>
     <string name="me_group_collapse">Collapse</string>
@@ -1458,4 +1458,20 @@
     <string name="me_offline_hint">Offline files live in the Transfers tab</string>
     <string name="about_title">About LinNasPro</string>
     <string name="about_body">Client %1$s (%2$s)\nServer %3$s\n\nPrivate LAN cloud: your data stays on your own disks.</string>
+    <string name="offline_page_title">Cache &amp; download location</string>
+    <string name="me_item_offline_cache_dl">Cache &amp; download location</string>
+    <string name="offline_summary_files">Cached files</string>
+    <string name="offline_summary_size">Size used</string>
+    <string name="offline_summary_active">In progress</string>
+    <string name="offline_section_files">Cached files</string>
+    <string name="offline_empty_hint">Long-press a file on the Files page and pick "Offline cache"</string>
+    <string name="offline_clear_all">Clear all cache</string>
+    <string name="offline_delete_title">Delete cache</string>
+    <string name="offline_delete_hint">" %1$s" will need to be downloaded again</string>
+    <string name="offline_note">The offline cache stays on this device. The download location is where copies are saved to public folders.</string>
+    <string name="offline_status_done">Done</string>
+    <string name="offline_status_downloading">Downloading</string>
+    <string name="offline_status_paused">Paused</string>
+    <string name="offline_status_failed">Failed</string>
+    <string name="offline_download_dir">Download location</string>
 </resources>

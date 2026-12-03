@@ -1303,7 +1303,7 @@
     <string name="me_storage_total">总量</string>
     <string name="me_storage_libs">%1$d 个存储库</string>
     <string name="me_storage_empty">暂无存储库信息</string>
-    <string name="me_storage_more">查看全部存储 ›</string>
+    <string name="me_storage_more">存储库管理 ›</string>
     <string name="me_disk_usage">%1$s / %2$s</string>
     <string name="me_group_expand">展开</string>
     <string name="me_group_collapse">收起</string>
@@ -1458,4 +1458,20 @@
     <string name="me_offline_hint">离线内容在「传输」页的离线分区查看</string>
     <string name="about_title">关于 LinNasPro</string>
     <string name="about_body">客户端 %1$s（%2$s）\n服务端 %3$s\n\n局域网私有云盘：数据保存在自己的硬盘，不经过第三方云。</string>
+    <string name="offline_page_title">缓存与下载位置</string>
+    <string name="me_item_offline_cache_dl">缓存与下载位置</string>
+    <string name="offline_summary_files">缓存文件</string>
+    <string name="offline_summary_size">占用空间</string>
+    <string name="offline_summary_active">进行中</string>
+    <string name="offline_section_files">已缓存文件</string>
+    <string name="offline_empty_hint">在文件页长按文件选择「离线缓存」即可加入</string>
+    <string name="offline_clear_all">清空全部缓存</string>
+    <string name="offline_delete_title">删除缓存</string>
+    <string name="offline_delete_hint">删除「%1$s」后需要重新下载</string>
+    <string name="offline_note">离线缓存只保存在本机。下载保存位置决定离线文件另存到公共目录时的落点。</string>
+    <string name="offline_status_done">已完成</string>
+    <string name="offline_status_downloading">下载中</string>
+    <string name="offline_status_paused">已暂停</string>
+    <string name="offline_status_failed">失败</string>
+    <string name="offline_download_dir">下载保存位置</string>
 </resources>

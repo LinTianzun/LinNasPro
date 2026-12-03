@@ -450,10 +450,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             com.linnaspro.app.ui.me.MeItem.BackupDevices -> startActivity(
                 Intent(this, com.linnaspro.app.ui.backup.BackupActivity::class.java),
             )
-            com.linnaspro.app.ui.me.MeItem.OfflineCache -> {
-                toast(getString(R.string.me_offline_hint))
-                selectTab(3)
-            }
+            com.linnaspro.app.ui.me.MeItem.OfflineCache -> OfflineCacheActivity.start(this)
             com.linnaspro.app.ui.me.MeItem.About -> showAboutDialog()
             com.linnaspro.app.ui.me.MeItem.Password -> settingsTab.changePasswordFlow()
             else -> toast(getString(R.string.me_soon))
