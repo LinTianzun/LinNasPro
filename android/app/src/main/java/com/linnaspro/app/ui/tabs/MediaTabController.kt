@@ -399,7 +399,7 @@ class MediaTabController(
                 )
             }
             else -> host.launch {
-                val local = OfflineStore.localFile(host.context, vp)
+                val local = OfflineStore.localFile(host.context, vp, touch = true)
                 val sub = host.findSubtitle(vp)
                 val url = local?.let { "file://" + it.absolutePath } ?: host.repo.rawUrl(vp)
                 host.startPlayer(url, e.name, vp, sub, pl, idx)

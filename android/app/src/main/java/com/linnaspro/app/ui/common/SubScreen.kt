@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -322,5 +324,77 @@ fun SubAction(text: String, primary: Boolean = false, enabled: Boolean = true, o
             fontWeight = FontWeight.SemiBold,
             color = if (enabled) fg else fg.copy(alpha = 0.45f),
         )
+    }
+}
+
+/** 开关行:左标题 + 说明,右侧开关。 */
+@Composable
+fun SubSwitch(
+    title: String,
+    subtitle: String = "",
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val c = LocalLinNasColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 13.sp, color = c.text, maxLines = 1)
+            if (subtitle.isNotEmpty()) {
+                Text(subtitle, fontSize = 11.sp, color = c.textDim, maxLines = 2)
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = c.primary),
+        )
+    }
+}
+
+/** 容量条:标签 + 数值 + 线性占比,可点。 */
+@Composable
+fun SubMeter(
+    label: String,
+    value: String,
+    progress: Float,
+    danger: Boolean = false,
+    hint: String = "",
+    onClick: (() -> Unit)? = null,
+) {
+    val c = LocalLinNasColors.current
+    val accent = if (danger) c.danger else c.primary
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 8.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 13.sp, color = c.text, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(value, fontSize = 12.sp, color = if (danger) c.danger else c.textDim, maxLines = 1)
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(accent.copy(alpha = 0.16f)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(progress.coerceIn(0f, 1f))
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.85f), accent))),
+            )
+        }
+        if (hint.isNotEmpty()) {
+            Text(hint, fontSize = 11.sp, color = c.textDim, modifier = Modifier.padding(top = 4.dp))
+        }
     }
 }

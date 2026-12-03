@@ -3,6 +3,11 @@ package com.linnaspro.app.ui.tabs
 import android.content.Intent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import com.linnaspro.app.backupCommand
 import android.net.Uri
 import android.os.Handler
@@ -27,7 +32,13 @@ import com.linnaspro.app.upload.UploadService
 import com.linnaspro.app.FileKinds
 import com.linnaspro.app.Downloads
 import com.linnaspro.app.data.ServerTask
-import com.linnaspro.app.data.activeServerTaskCount
+import com.linnaspro.app.cancelTask
+import com.linnaspro.app.parseTaskStreamFrame
+import com.linnaspro.app.pauseTask
+import com.linnaspro.app.removeTask
+import com.linnaspro.app.resumeTask
+import com.linnaspro.app.taskStream
+import okhttp3.Call
 import java.io.File
 
 /**
@@ -62,11 +73,18 @@ class TransferTabController(
     private lateinit var statDownload: android.widget.TextView
     private lateinit var statOffline: android.widget.TextView
 
-    /** v4 P5:服务端任务列表(5s 拉一次;行视图复用,避免每秒重建)。 */
+    /** 服务端任务列表行缓存(按任务 id 复用,避免每帧重建 → 进度条不重播)。 */
     private val serverTaskViews = mutableMapOf<String, View>()
     private var serverTasks: List<ServerTask> = emptyList()
-    private var serverTasksAt = 0L
-    private var serverTasksLoading = false
+    /** 列表内容快照(id+进度+状态+标题);只有真正变化才重建行视图。 */
+    private var serverTaskSnapshot: String? = null
+    /** SSE 订阅:Call 用于从别的线程关闭阻塞读,Job 跟随 host.scope(页面销毁即取消)。 */
+    @Volatile
+    private var streamCall: Call? = null
+    private var streamJob: Job? = null
+    /** 列表下拉去重:同一时刻只允许一个请求在飞,期间的帧只记一笔「稍后再拉」。 */
+    private var taskFetching = false
+    private var taskFetchPending = false
 
     // v1.8.1 传输页:复用行视图(此前每秒重建整页 → 进度条反复从 0 动画,看起来在闪烁)
     private val uploadViews = mutableMapOf<String, View>()
@@ -81,7 +99,7 @@ class TransferTabController(
     private val handler = Handler(Looper.getMainLooper())
     private val poller = object : Runnable {
         override fun run() {
-            if (shouldRefresh()) refresh()
+            if (shouldRefresh()) refresh() else stopTaskStream()
             handler.postDelayed(this, 1000)
         }
     }
@@ -164,6 +182,7 @@ class TransferTabController(
     /** 停止每秒轮询(在 onPause 调用)。 */
     fun stopPolling() {
         handler.removeCallbacks(poller)
+        stopTaskStream()
     }
 
     /** 每秒轮询入口(原 poller 只在本 Tab 可见时调用)。 */
@@ -177,25 +196,209 @@ class TransferTabController(
         renderUploads()
         renderOffline()
         renderDownloads()
-        // v1.9.30:传输页只服务「本机上传 / 本机下载 / 离线库」,不再展示服务端任务
-        hideServerTasks()
+        // v1.9.57:服务端任务段回来了,但数据源从 5s 轮询换成 SSE(/api/tasks/stream)
+        ensureTaskStream()
         updateStatusCard()
     }
 
-    private fun refreshServerTasks() {
-        val now = System.currentTimeMillis()
-        if (serverTasksLoading || now - serverTasksAt < 5000L) return
-        serverTasksLoading = true
-        serverTasksAt = now
+    /**
+     * 拉一次完整任务列表(GET /api/tasks)。SSE 每帧都会触发,这里做「单飞 + 合并」:
+     * 请求在飞时只记 pending,回来后立刻再拉一次,既跟上进度又不至于打爆服务端。
+     * [force] 用于首帧 / 重连 / 控制接口返回后,跳过「Tab 可见」判定。
+     */
+    private fun fetchServerTasks(force: Boolean = false) {
+        if (!force && !shouldRefresh()) return
+        if (taskFetching) {
+            taskFetchPending = true
+            return
+        }
+        taskFetching = true
         host.launch {
             try {
                 serverTasks = host.repo.serverTasks()
+                renderServerTasksIfChanged()
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
-                // 服务端不可达时保留上次结果,不打断本地上传/下载区渲染
+                // 服务端不可达时保留上次结果;断流重连(3s)时会再拉一次
             } finally {
-                serverTasksLoading = false
+                taskFetching = false
+                if (taskFetchPending) {
+                    taskFetchPending = false
+                    fetchServerTasks(force = true)
+                }
             }
         }
+    }
+
+    /**
+     * 保证有且只有一条 SSE 订阅(GET /api/tasks/stream),由 [refresh] 每秒幂等调用。
+     *
+     * 生命周期:只在传输 Tab 可见([shouldRefresh])时连着;切走 / onPause / 页面销毁时
+     * 由 [stopTaskStream] 取消 [Call],阻塞中的读流立刻返回,循环退出并随 host.scope 结束。
+     *
+     * 重试:服务端重启、网络切换、老服务端没有该接口都会断流,统一 3s 后重连
+     * (服务端自己也下发 `retry: 3000`)。每次重连前先拉一次列表,所以就算 SSE 永远连不上,
+     * 也会退化成「3s 轮询」而不是一片空白。
+     */
+    private fun ensureTaskStream() {
+        if (!shouldRefresh()) return
+        if (streamJob?.isActive == true) return
+        val job = host.scope.launch {
+            while (isActive && shouldRefresh()) {
+                fetchServerTasks(force = true)
+                try {
+                    withContext(Dispatchers.IO) {
+                        host.repo.raw.taskStream(onCall = { streamCall = it }) { frame ->
+                            onTaskFrame(frame)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // 断流 / 服务端不支持:走下面统一 3s 重试
+                } finally {
+                    streamCall = null
+                }
+                if (!isActive || !shouldRefresh()) break
+                delay(3000)
+            }
+        }
+        // 页面销毁(scope 取消)时协程会被取消,但阻塞中的 socket 读不会自己醒来:
+        // 完成回调里补一次 cancel,免得 IO 线程卡到读超时(60s)。
+        job.invokeOnCompletion {
+            if (streamJob === job) {
+                streamCall?.cancel()
+                streamCall = null
+                streamJob = null
+            }
+        }
+        streamJob = job
+    }
+
+    /** 关闭 SSE 订阅(切走 / onPause / 销毁前):先取消 Call 让阻塞读立刻返回,再取消协程。 */
+    private fun stopTaskStream() {
+        streamCall?.cancel()
+        streamCall = null
+        streamJob?.cancel()
+        streamJob = null
+    }
+
+    /**
+     * SSE 帧只带 `{"type":"update"|"remove","id":"tk..."}` + 任务 id(没有完整列表):
+     * remove 本地删一行,update 拉一次列表。
+     */
+    private fun onTaskFrame(frame: String) {
+        val event = parseTaskStreamFrame(frame) ?: return
+        host.scope.launch {
+            if (event.type == "remove") {
+                if (serverTasks.any { it.id == event.id }) {
+                    serverTasks = serverTasks.filterNot { it.id == event.id }
+                    renderServerTasksIfChanged()
+                }
+            } else {
+                fetchServerTasks(force = true)
+            }
+        }
+    }
+
+    /** 内容快照变了才重建行视图(id+进度+状态+标题),否则每秒几十帧也只是空转比较。 */
+    private fun renderServerTasksIfChanged() {
+        val snap = serverTasks.joinToString("\n") {
+            "${it.id}|${it.doneBytes}|${it.totalBytes}|${it.state}|${it.title}|${it.error}"
+        }
+        if (snap == serverTaskSnapshot) return
+        serverTaskSnapshot = snap
+        renderServerTasks()
+    }
+
+    /**
+     * 行内动作:先按服务端状态机本地乐观更新一行(点击立刻生效),再调接口。
+     * 失败时 Toast 服务端提示(409「当前状态不可暂停」等)并强制重拉列表回滚。
+     */
+    private fun runTaskCommand(id: String, action: TaskAction) {
+        val index = serverTasks.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            val old = serverTasks[index]
+            val next = when (action) {
+                TaskAction.Pause -> old.copy(state = "paused")
+                TaskAction.Resume -> old.copy(state = "pending")
+                TaskAction.Cancel -> old.copy(state = "canceled")
+                TaskAction.Remove -> null
+            }
+            serverTasks = if (next == null) {
+                serverTasks.filterNot { it.id == id }
+            } else {
+                serverTasks.toMutableList().also { it[index] = next }
+            }
+            renderServerTasksIfChanged()
+        }
+        host.launch {
+            val error = try {
+                withContext(Dispatchers.IO) {
+                    when (action) {
+                        TaskAction.Pause -> host.repo.raw.pauseTask(id)
+                        TaskAction.Resume -> host.repo.raw.resumeTask(id)
+                        TaskAction.Cancel -> host.repo.raw.cancelTask(id)
+                        TaskAction.Remove -> host.repo.raw.removeTask(id)
+                    }
+                }
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e
+            }
+            if (error == null) {
+                val toast = when (action) {
+                    TaskAction.Pause -> R.string.transfer_paused_toast
+                    TaskAction.Resume -> R.string.transfer_resumed_toast
+                    TaskAction.Cancel -> R.string.transfer_cancelled
+                    TaskAction.Remove -> 0
+                }
+                if (toast != 0) host.toast(ctx.getString(toast))
+            } else {
+                host.toast(error.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.detail_failed))
+            }
+            serverTaskSnapshot = null
+            fetchServerTasks(force = true)
+        }
+    }
+
+    /** 按状态挂行内动作:进行中→暂停、暂停→继续、排队/失败→取消;终态沿用「清除」(移除任务)。 */
+    private fun bindTaskRowActions(v: View, t: ServerTask) {
+        val action = v.findViewById<android.widget.ImageButton>(R.id.btnTaskAction)
+        val clear = v.findViewById<com.google.android.material.button.MaterialButton>(R.id.tclear)
+        action.visibility = View.GONE
+        clear.visibility = View.GONE
+        when (t.state) {
+            "running" -> bindTaskAction(action, R.drawable.ic_pause, R.string.transfer_pause) {
+                runTaskCommand(t.id, TaskAction.Pause)
+            }
+            "paused" -> bindTaskAction(action, R.drawable.ic_play, R.string.transfer_resume) {
+                runTaskCommand(t.id, TaskAction.Resume)
+            }
+            "pending", "failed" -> bindTaskAction(action, R.drawable.ic_close, R.string.transfer_cancel) {
+                runTaskCommand(t.id, TaskAction.Cancel)
+            }
+            else -> {
+                clear.text = ctx.getString(R.string.action_clear)
+                clear.visibility = View.VISIBLE
+                clear.setOnClickListener { runTaskCommand(t.id, TaskAction.Remove) }
+            }
+        }
+    }
+
+    private fun bindTaskAction(
+        btn: android.widget.ImageButton,
+        iconRes: Int,
+        descRes: Int,
+        onClick: () -> Unit,
+    ) {
+        btn.setImageResource(iconRes)
+        btn.contentDescription = ctx.getString(descRes)
+        btn.visibility = View.VISIBLE
+        btn.setOnClickListener { onClick() }
     }
 
     /** 四源概览:活动任务数 + 每源条目数(总览卡)。 */
@@ -211,16 +414,13 @@ class TransferTabController(
         statOffline.text = offline.toString()
     }
 
-    /** 服务端任务不归 App 传输页展示(轮询也停止);保留渲染代码以便将来恢复。 */
-    private fun hideServerTasks() {
-        serverHeading.visibility = android.view.View.GONE
-        serverTaskList.visibility = android.view.View.GONE
-        serverTaskEmpty.visibility = android.view.View.GONE
-    }
+    /** 行内动作:与服务端 POST /api/tasks/pause|resume|cancel 及 DELETE /api/tasks/remove 一一对应。 */
+    private enum class TaskAction { Pause, Resume, Cancel, Remove }
 
-    @Suppress("unused")
     private fun renderServerTasks() {
-        serverTaskEmpty.visibility = if (serverTasks.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        serverHeading.visibility = View.VISIBLE
+        serverTaskList.visibility = View.VISIBLE
+        serverTaskEmpty.visibility = if (serverTasks.isEmpty()) View.VISIBLE else View.GONE
         setHeading(serverHeading, R.string.transfer_server_tasks, serverTasks.size)
         val alive = serverTasks.mapTo(HashSet()) { it.id }
         for (k in serverTaskViews.keys.filter { it !in alive }) {
@@ -243,6 +443,7 @@ class TransferTabController(
                     "paused" -> R.string.transfer_state_paused
                     "done" -> R.string.transfer_state_done
                     "failed" -> R.string.transfer_state_failed
+                    "canceled" -> R.string.transfer_cancelled
                     else -> R.string.transfer_state_running
                 },
             )
@@ -250,18 +451,18 @@ class TransferTabController(
                 if (t.error.isBlank()) stateLabel else "$stateLabel · ${t.error}"
             val speed = v.findViewById<android.widget.TextView>(R.id.tspeed)
             if (t.speedBps > 0) {
-                speed.text = com.linnaspro.app.SpeedMeter.format(t.speedBps)
-                speed.visibility = android.view.View.VISIBLE
+                speed.text = SpeedMeter.format(t.speedBps)
+                speed.visibility = View.VISIBLE
             } else {
-                speed.visibility = android.view.View.GONE
+                speed.visibility = View.GONE
             }
-            val bar = v.findViewById<com.google.android.material.progressindicator.LinearProgressIndicator>(R.id.tprog)
+            val bar = v.findViewById<LinearProgressIndicator>(R.id.tprog)
             bar.max = 100
             bar.setProgressCompat((t.progress * 100).toInt(), false)
-            bar.visibility = if (t.state == "running" || t.state == "paused") android.view.View.VISIBLE else android.view.View.GONE
-            v.findViewById<View>(R.id.tact).visibility = android.view.View.GONE
-            v.findViewById<View>(R.id.tclear).visibility = android.view.View.GONE
-            v.findViewById<View>(R.id.tmore).visibility = android.view.View.GONE
+            bar.visibility = if (t.state == "running" || t.state == "paused") View.VISIBLE else View.GONE
+            v.findViewById<View>(R.id.tact).visibility = View.GONE
+            v.findViewById<View>(R.id.tmore).visibility = View.GONE
+            bindTaskRowActions(v, t)
         }
     }
 
@@ -348,6 +549,7 @@ class TransferTabController(
             v.findViewById<TextView>(R.id.tname).text = o.name
             val stateView = v.findViewById<TextView>(R.id.tstate)
             stateView.text = when (o.status) {
+                OfflineStore.ST_QUEUED -> ctx.getString(R.string.offline_status_queued)
                 OfflineStore.ST_DOWNLOADING -> "缓存中 $pct%"
                 OfflineStore.ST_PAUSED -> "已暂停 $pct%"
                 OfflineStore.ST_DONE -> if (o.savedUri.isNotBlank())
@@ -559,7 +761,7 @@ class TransferTabController(
 
     /** 离线缓存完成:直接播放本机文件(图片走系统查看器)。 */
     private fun playOffline(o: OfflineStore.Item) {
-        val f = OfflineStore.localFile(ctx, o.vpath)
+        val f = OfflineStore.localFile(ctx, o.vpath, touch = true)
         if (f == null) { host.toast(ctx.getString(R.string.ui_the_cached_file_no_longer_2)); return }
         val ext = o.name.substringAfterLast('.', "").lowercase()
         if (ext in FileKinds.IMAGE) { host.openOfflineGallery(o); return }

@@ -657,7 +657,7 @@ class FileTabController(
             when {
                 ext in FileKinds.VIDEO || ext in FileKinds.AUDIO -> host.launch {
                     // 已离线缓存则直接播本地文件;字幕走服务端 /api/subtitle。
-                    val local = OfflineStore.localFile(ctx, vp)
+                    val local = OfflineStore.localFile(ctx, vp, touch = true)
                     val sub = host.findSubtitle(vp)
                     val url = local?.let { "file://" + it.absolutePath } ?: host.repo.rawUrl(vp)
                     val (pl, idx) = host.playlistFor(vp)

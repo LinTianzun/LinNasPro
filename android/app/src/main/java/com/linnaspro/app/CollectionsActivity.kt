@@ -456,7 +456,7 @@ class CollectionsActivity : AppCompatActivity() {
                 ImageActivity.start(this, vpaths, names, urls, start)
             }
             else -> lifecycleScope.launch {
-                val local = OfflineStore.localFile(this@CollectionsActivity, vp)
+                val local = OfflineStore.localFile(this@CollectionsActivity, vp, touch = true)
                 val sub = withContext(Dispatchers.IO) { findSubtitle(vp) }
                 val url = local?.let { "file://" + it.absolutePath } ?: client.rawUrl(vp)
                 startPlayer(url, e.name, vp, sub, pl, idx)

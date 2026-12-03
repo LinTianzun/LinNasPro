@@ -104,5 +104,19 @@
             android:minWidth="0dp"
             android:text="@string/action_pause"
             android:textSize="11.5sp" />
+
+        <!-- 服务端任务行内动作(暂停 / 继续 / 取消),图标与 contentDescription 由控制器按状态设置 -->
+        <ImageButton
+            android:id="@+id/btnTaskAction"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="2dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@null"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_pause"
+            android:visibility="gone"
+            app:tint="?attr/lTextDim" />
     </LinearLayout>
 </LinearLayout>

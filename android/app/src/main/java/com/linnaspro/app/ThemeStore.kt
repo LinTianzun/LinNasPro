@@ -104,4 +104,21 @@ object UiPrefs {
     /** 下载保存位置(旧字段:下载目录下的子文件夹名,仅用于显示回退)。 */
     fun downloadDir(ctx: Context): String = sp(ctx).getString("download_dir", "linNasPro") ?: ""
     fun setDownloadDir(ctx: Context, v: String) = sp(ctx).edit().putString("download_dir", v).apply()
+
+    // ---- 离线缓存(C2) ----
+
+    /** 仅 Wi-Fi 下载(默认开):非 Wi-Fi 时队列自动暂停,回 Wi-Fi 继续。 */
+    fun offlineWifiOnly(ctx: Context): Boolean = sp(ctx).getBoolean("offline_wifi_only", true)
+    fun setOfflineWifiOnly(ctx: Context, v: Boolean) =
+        sp(ctx).edit().putBoolean("offline_wifi_only", v).apply()
+
+    /** 离线缓存容量上限(MB);0 = 不限。默认 2048。 */
+    fun offlineLimitMb(ctx: Context): Int = sp(ctx).getInt("offline_limit_mb", 2048)
+    fun setOfflineLimitMb(ctx: Context, v: Int) =
+        sp(ctx).edit().putInt("offline_limit_mb", v.coerceAtLeast(0)).apply()
+
+    /** 超出上限时自动按「最久未访问」清理(默认开)。 */
+    fun offlineAutoClean(ctx: Context): Boolean = sp(ctx).getBoolean("offline_auto_clean", true)
+    fun setOfflineAutoClean(ctx: Context, v: Boolean) =
+        sp(ctx).edit().putBoolean("offline_auto_clean", v).apply()
 }

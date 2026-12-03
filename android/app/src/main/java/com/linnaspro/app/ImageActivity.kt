@@ -153,6 +153,7 @@ class ImageActivity : AppCompatActivity() {
         names = intent.getStringArrayListExtra(EXTRA_NAMES) ?: arrayListOf()
         urls = intent.getStringArrayListExtra(EXTRA_URLS) ?: arrayListOf()
         normalize()
+        applyOfflineSources()
 
         if (urls.isEmpty()) {
             toast(getString(R.string.image_no_images))
@@ -248,6 +249,30 @@ class ImageActivity : AppCompatActivity() {
         urls = us
     }
 
+    /**
+     * 离线优先:命中本机缓存(vpath → 已下载文件)时把 http(s) 地址换成 file://,
+     * 相册在断网 / 飞行模式下也能翻页;未命中的保留服务端地址。
+     */
+    private fun applyOfflineSources() {
+        if (urls.isEmpty() || vpaths.isEmpty()) return
+        val hits = runCatching { OfflineStore.localFiles(this, vpaths) }.getOrDefault(emptyMap())
+        if (hits.isEmpty()) return
+        for (i in urls.indices) {
+            val file = hits[vpaths.getOrElse(i) { "" }] ?: continue
+            urls[i] = "file://" + file.absolutePath
+        }
+    }
+
+    /** 当前页来自本地缓存时刷新 lastAccess,让「自动清理」按最近播放时间排序。 */
+    private fun touchCurrentOffline() {
+        val vpath = vpaths.getOrElse(currentIndex) { "" }
+        val url = urls.getOrElse(currentIndex) { "" }
+        if (vpath.isBlank() || !url.startsWith("file://")) return
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { runCatching { OfflineStore.touch(this@ImageActivity, vpath) } }
+        }
+    }
+
     private fun updateChrome() {
         tvName.text = names.getOrElse(currentIndex) { "" }.ifBlank { getString(R.string.image_default_name) }
         tvIndex.text = "${currentIndex + 1} / ${urls.size}"
@@ -256,6 +281,7 @@ class ImageActivity : AppCompatActivity() {
         btnSave.isEnabled = canSave
         btnSave.alpha = if (canSave) 1f else 0.4f
         loadImageMeta()
+        touchCurrentOffline()
     }
 
     /** 点击画面切换顶栏 / 底栏显隐(200ms alpha 动画)。 */

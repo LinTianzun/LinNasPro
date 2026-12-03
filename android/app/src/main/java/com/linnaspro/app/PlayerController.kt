@@ -1852,7 +1852,7 @@ class PlayerController(private val host: PlayerHost) {
             vaultUrlFor(vp)
         } else {
             val ext = vp.substringAfterLast('.', "").lowercase()
-            val local = if (ignoreLocal) null else OfflineStore.localFile(context, vp)
+            val local = if (ignoreLocal) null else OfflineStore.localFile(context, vp, touch = true)
             when {
                 local != null -> "file://" + local.absolutePath
                 ext in TRANS_CODE || wantTranscode -> {
