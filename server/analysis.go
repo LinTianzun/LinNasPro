@@ -365,6 +365,14 @@ func (s *Server) handleStorageDupStatus(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, 200, resp)
 }
 
+// dupCandidateQuery 构造「同大小至少 2 个」的候选查询。
+// 末尾的 LIMIT 占位符由调用方绑定(见 maxDupCandidateFiles),用来给候选读取量
+// 设一个硬上限——没有 LIMIT 时 SQLite 会把全部候选行物化后再排序。
+func dupCandidateQuery(base, inner string) string {
+	return `SELECT lib_id,path,name,size,mod_time,kind FROM files WHERE ` + base +
+		` AND size IN (` + inner + ` GROUP BY size HAVING COUNT(*) >= 2) ORDER BY size DESC LIMIT ?`
+}
+
 // runDupScan 执行一次后台重复扫描:按大小分组 → 抽样哈希 → 合并最终组。
 // exclude 是虚拟路径前缀列表,命中这些目录(含子目录)的文件不参与扫描。
 // kind 非空时只扫描该类型(例如 image 用于「重复照片」)。
@@ -410,9 +418,12 @@ func (s *Server) runDupScan(libID string, minSize int64, exclude []string, kind 
 		inner += " AND " + hc
 		iargs = append(iargs, hargs...)
 	}
-	query := `SELECT lib_id,path,name,size,mod_time,kind FROM files WHERE ` + base +
-		` AND size IN (` + inner + ` GROUP BY size HAVING COUNT(*) >= 2) ORDER BY size DESC`
+	// LIMIT 与候选上限对齐:原来没有 LIMIT,SQLite 会把所有「同大小 ≥2」的行
+	// 全物化出来再排序,几万个重复文件时是一大笔白读的 IO + 内存;
+	// 而下游本来就只收集 maxDupCandidateFiles 条,多读的行最终都被丢弃。
+	query := dupCandidateQuery(base, inner)
 	args = append(args, iargs...)
+	args = append(args, maxDupCandidateFiles)
 
 	rows, err := s.index.db.Query(query, args...)
 	if err != nil {
@@ -426,7 +437,7 @@ func (s *Server) runDupScan(libID string, minSize int64, exclude []string, kind 
 			continue
 		}
 		if len(candidates) >= maxDupCandidateFiles {
-			continue // 超出上限:仍继续读行但不再收集(保持结果稳定)
+			continue // 兜底:SQL 已 LIMIT,这里只是防御性上限
 		}
 		_, abs, rerr := s.cfg.Resolve(f.VPath)
 		if rerr != nil {
