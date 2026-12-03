@@ -1351,6 +1351,9 @@
     <string name="backup_dir_hint">Virtual path, e.g. /lib1/PhoneBackup</string>
     <string name="backup_will_backup_to">Back up to %1$s</string>
     <string name="backup_physical_path">Server path: %1$s</string>
+    <string name="backup_device_name">Device name</string>
+    <string name="backup_device_name_hint">Name shown in backup records; defaults to the phone model</string>
+    <string name="backup_device_name_default">Default: %1$s</string>
     <string name="backup_pick_change">Choose folder</string>
     <string name="backup_pick_title">Choose backup folder</string>
     <string name="backup_pick_libs">Choose a library</string>

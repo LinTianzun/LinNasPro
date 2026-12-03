@@ -1351,6 +1351,9 @@
     <string name="backup_dir_hint">虚拟路径,如 /lib1/手机备份</string>
     <string name="backup_will_backup_to">将备份到 %1$s</string>
     <string name="backup_physical_path">服务端物理路径：%1$s</string>
+    <string name="backup_device_name">本机设备名称</string>
+    <string name="backup_device_name_hint">显示在备份记录里的设备名，默认使用机型名称</string>
+    <string name="backup_device_name_default">默认：%1$s</string>
     <string name="backup_pick_change">选择目录</string>
     <string name="backup_pick_title">选择备份目录</string>
     <string name="backup_pick_libs">选择存储库</string>

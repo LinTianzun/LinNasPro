@@ -9,7 +9,8 @@ import java.util.concurrent.TimeUnit
 
 /** 主客户端以外的网络组件(下载/播放/缩略图/系统下载器)共用同一套设备身份头。 */
 fun deviceHeaders(): Map<String, String> {
-    val model = Build.MODEL.ifBlank { "Android" }
+    val model = com.linnaspro.app.Prefs.appContext()?.let { com.linnaspro.app.backup.BackupConfig.deviceName(it) }
+        ?: Build.MODEL.ifBlank { "Android" }
     return mapOf(
         "User-Agent" to DeviceUserAgent.build(Prefs.versionName(), Build.MODEL, Build.VERSION.RELEASE),
         "X-Device-Id" to Prefs.deviceId(),

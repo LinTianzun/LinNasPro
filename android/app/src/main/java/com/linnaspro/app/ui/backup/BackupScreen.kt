@@ -40,6 +40,10 @@ data class BackupUiState(
     val dir: String = "",
     /** 由库列表换算出的服务端物理路径(仅展示,可能为空)。 */
     val physicalDir: String = "",
+    /** 物理路径是否已按需查过(区分「还没查」与「查了但没匹配到」)。 */
+    val physicalLoaded: Boolean = false,
+    /** 本机在备份记录里的设备名(已按 BackupConfig 回落机型名)。 */
+    val deviceName: String = "",
     val lastResult: String = "",
     val uploadedCount: Int = 0,
     val server: ServerBackupStatus? = null,
@@ -55,6 +59,7 @@ fun BackupScreen(
     onToggleEnabled: (Boolean) -> Unit,
     onToggleWifi: (Boolean) -> Unit,
     onEditDir: () -> Unit,
+    onEditDeviceName: () -> Unit,
     onRunNow: () -> Unit,
     onRecords: () -> Unit,
     onServerRun: () -> Unit,
@@ -95,6 +100,23 @@ fun BackupScreen(
                 Row(
                     Modifier.fillMaxWidth().padding(top = 8.dp)
                         .clip(RoundedCornerShape(12.dp))
+                        .clickable { onEditDeviceName() }
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.backup_device_name), color = lin.text, fontSize = 13.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        state.deviceName, color = lin.textDim, fontSize = 11.5.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp),
+                    )
+                    Text("›", color = lin.textDim, fontSize = 16.sp)
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable { onEditDir() }
                         .padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -107,9 +129,9 @@ fun BackupScreen(
                             color = lin.textDim, fontSize = 10.5.sp, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
                         )
-                        if (state.physicalDir.isNotBlank()) {
+                        if (state.physicalLoaded) {
                             Text(
-                                stringResource(R.string.backup_physical_path, state.physicalDir),
+                                stringResource(R.string.backup_physical_path, state.physicalDir.ifBlank { "—" }),
                                 color = lin.textDim.copy(alpha = 0.8f), fontSize = 10.sp, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp),
                             )

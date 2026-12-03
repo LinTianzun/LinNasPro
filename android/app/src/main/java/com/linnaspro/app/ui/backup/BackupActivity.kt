@@ -53,6 +53,9 @@ class BackupActivity : ComponentActivity() {
     private var state by mutableStateOf(BackupUiState())
     private var editingDir by mutableStateOf(false)
     private var dirDraft by mutableStateOf("")
+    /** true 表示「本机设备命名」对话框打开。 */
+    private var editingDeviceName by mutableStateOf(false)
+    private var deviceNameDraft by mutableStateOf("")
     private var records by mutableStateOf<List<String>?>(null)
     /** 非空表示「在存储库里选路径」选择器打开;null 表示关闭。 */
     private var picker by mutableStateOf<BackupDirPickerState?>(null)
@@ -76,6 +79,10 @@ class BackupActivity : ComponentActivity() {
                         reportBackup()
                     },
                     onEditDir = { openPicker() },
+                    onEditDeviceName = {
+                        deviceNameDraft = BackupConfig.deviceName(this)
+                        editingDeviceName = true
+                    },
                     onRunNow = {
                         saveBackup(true)
                         ensureMediaPermission()
@@ -97,6 +104,18 @@ class BackupActivity : ComponentActivity() {
                         BackupConfig.setTargetDir(this, dir)
                         state = state.copy(dir = dir)
                         reportBackup()
+                    },
+                )
+            }
+            if (editingDeviceName) {
+                DeviceNameDialog(
+                    initial = deviceNameDraft,
+                    defaultName = BackupConfig.defaultDeviceName(),
+                    onDismiss = { editingDeviceName = false },
+                    onSave = { name ->
+                        editingDeviceName = false
+                        BackupConfig.setDeviceName(this, name)
+                        state = state.copy(deviceName = BackupConfig.deviceName(this))
                     },
                 )
             }
@@ -130,19 +149,13 @@ class BackupActivity : ComponentActivity() {
             enabled = BackupConfig.enabled(this),
             wifiOnly = BackupConfig.wifiOnly(this),
             dir = BackupConfig.targetDir(this),
+            deviceName = BackupConfig.deviceName(this),
             lastResult = BackupConfig.lastResult(this),
             uploadedCount = BackupConfig.uploadedCount(this),
             isAdmin = Prefs.get("role", "user") == "admin",
             loading = true,
         )
-        // 库列表用于把虚拟路径换算成物理路径展示;失败只影响展示,不阻塞页面。
-        lifecycleScope.launch {
-            val libs = withContext(Dispatchers.IO) {
-                runCatching { LinNasProClient().libs() }.getOrDefault(emptyList())
-            }
-            pickerLibs = libs
-            state = state.copy(physicalDir = physicalDirForVirtual(libs, state.dir))
-        }
+        // 物理路径改成懒加载(点目录行时拉一次库列表),这里不再急切请求,免得进页面就多一次 IO。
         if (!state.isAdmin) {
             state = state.copy(loading = false)
             return
@@ -151,6 +164,17 @@ class BackupActivity : ComponentActivity() {
             val status = runCatching { repo.serverBackupStatus() }.getOrNull()
             state = state.copy(server = status, loading = false)
         }
+    }
+
+    /**
+     * 目录变化后重算展示用物理路径。
+     *
+     * 库列表没缓存过(物理路径还没懒加载)时不动,保持「未查」状态;这样页面不会因为
+     * 一次没必要的换算又把「—」提前显示出来。
+     */
+    private fun refreshPhysicalDir(dir: String) {
+        if (pickerLibs.isEmpty() && !state.physicalLoaded) return
+        state = state.copy(physicalDir = physicalDirForVirtual(pickerLibs, dir), physicalLoaded = true)
     }
 
     // ---------- 备份目录:在存储库里选路径 ----------
@@ -163,6 +187,11 @@ class BackupActivity : ComponentActivity() {
                 runCatching { LinNasProClient().libs() }.getOrDefault(emptyList())
             }
             pickerLibs = libs
+            // 顺手把物理路径算出来(失败就是空串,页面显示「—」,不额外弹错)。
+            state = state.copy(
+                physicalDir = physicalDirForVirtual(libs, state.dir),
+                physicalLoaded = true,
+            )
             picker = picker?.copy(
                 libs = libs,
                 loading = false,
@@ -205,7 +234,8 @@ class BackupActivity : ComponentActivity() {
         val normalized = BackupConfig.normalizeDir(vpath.trim())
         if (normalized.isBlank()) return
         BackupConfig.setTargetDir(this, normalized)
-        state = state.copy(dir = normalized, physicalDir = physicalDirForVirtual(pickerLibs, normalized))
+        state = state.copy(dir = normalized)
+        refreshPhysicalDir(normalized)
         picker = null
         reportBackup()
         toast(getString(R.string.backup_dir_saved, normalized))
@@ -219,7 +249,8 @@ class BackupActivity : ComponentActivity() {
         BackupConfig.setTargetDir(this, dir)
         BackupConfig.setWifiOnly(this, state.wifiOnly)
         BackupConfig.setEnabled(this, enable)
-        state = state.copy(enabled = enable, dir = dir, physicalDir = physicalDirForVirtual(pickerLibs, dir))
+        state = state.copy(enabled = enable, dir = dir)
+        refreshPhysicalDir(dir)
         reportBackup()
         if (enable) {
             ensureMediaPermission()
@@ -343,6 +374,51 @@ private fun RecordsDialog(names: List<String>, onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(androidx.compose.ui.res.stringResource(R.string.backup_close))
+            }
+        },
+    )
+}
+
+/**
+ * 本机设备命名:只改本地偏好(BackupConfig.device_name);空串保存后回落到机型名。
+ *
+ * 命名影响首页备份汇总/记录里显示的本机名字;是否随上报传给服务端由调用方决定。
+ */
+@androidx.compose.runtime.Composable
+private fun DeviceNameDialog(
+    initial: String,
+    defaultName: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(androidx.compose.ui.res.stringResource(R.string.backup_device_name)) },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    label = { Text(androidx.compose.ui.res.stringResource(R.string.backup_device_name_hint)) },
+                )
+                Text(
+                    androidx.compose.ui.res.stringResource(R.string.backup_device_name_default, defaultName),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = androidx.compose.ui.Modifier.padding(top = 6.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(text.trim()) }) {
+                Text(androidx.compose.ui.res.stringResource(R.string.backup_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(androidx.compose.ui.res.stringResource(R.string.backup_cancel))
             }
         },
     )

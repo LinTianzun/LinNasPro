@@ -164,4 +164,46 @@ class HomeStateTest {
         assertEquals(0, empty.total)
         assertEquals(0, empty.okCount)
     }
+
+    @Test fun backupSummaryMergesSameIdRecordsKeepingLatest() {
+        // 同 deviceId 出现多条(改名后旧记录残留等):只保留最近一次上报,不再多算一台。
+        val devices = listOf(
+            device("self-id", "Pixel 8", ranAt = 100, uploaded = 5),
+            device("self-id", "Pixel 8 客厅版", ranAt = 300, uploaded = 9),
+        )
+        val summary = backupSummaryOf(devices, selfId = "self-id", selfName = "Pixel 8")
+        assertEquals(1, summary.total)
+        assertEquals(0, summary.others)
+        assertEquals("Pixel 8 客厅版", summary.self?.deviceName)
+        assertEquals(9, summary.self?.count)
+    }
+
+    @Test fun backupSummaryMergesSameNameDifferentIdsIntoOne() {
+        // 同名不同 ID(卸载重装)合并成 1 台;本机是第三台时也不能被算进「另有设备」。
+        val devices = listOf(
+            device("self-id", "我的手机", ranAt = 50, uploaded = 1),
+            device("old-id", "Pixel 8", ranAt = 100, uploaded = 5),
+            device("new-id", "Pixel 8", ranAt = 300, uploaded = 8),
+        )
+        val summary = backupSummaryOf(devices, selfId = "self-id", selfName = "我的手机")
+        assertEquals(2, summary.total)
+        assertEquals(1, summary.others)
+        assertEquals(1, summary.self?.count)
+        assertEquals(2, summary.okCount)
+    }
+
+    @Test fun backupSummaryCountsTotalsAfterIdAndNameDedupe() {
+        // 同 ID 去重(留最新)与同名合并不是同一件事:总数 / 正常数都要按合并后的设备算。
+        val devices = listOf(
+            device("self-id", "Pixel 8", ranAt = 100, uploaded = 3),
+            device("dup-id", "旧手机", ranAt = 200, uploaded = 4),
+            device("dup-id", "旧手机改名", ranAt = 400, failed = 2),
+            device("other-id", "平板", ranAt = 300, uploaded = 2),
+            device("other-id2", "平板", ranAt = 350, uploaded = 1),
+        )
+        val summary = backupSummaryOf(devices, selfId = "self-id", selfName = "Pixel 8")
+        assertEquals(3, summary.total) // 本机 + 旧手机(最新一条) + 平板
+        assertEquals(2, summary.others)
+        assertEquals(2, summary.okCount) // 本机与平板正常;旧手机取到的最新一条是失败
+    }
 }

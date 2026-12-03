@@ -242,25 +242,48 @@ data class HomeBackupSummary(
 )
 
 /**
+ * 设备列表按设备 ID 去重:同一个 ID 只保留最近一次上报(时间取 [com.linnaspro.app.BackupDevice.ranAt])。
+ *
+ * 服务端按「账号 + 设备 ID」归档备份记录,正常不会重复;但改名、卸载重装、跨账号合并等边界
+ * 情况下客户端仍可能拿到同 ID 多条(时间戳不同)。首页只做展示统计,先做一层兜底去重,
+ * 避免「另有 N 台」把同一台设备算两次。[com.linnaspro.app.BackupDevice.id] 为空的记录不参与去重,保持原顺序。
+ */
+fun dedupeDevicesById(
+    devices: List<com.linnaspro.app.BackupDevice>,
+): List<com.linnaspro.app.BackupDevice> {
+    if (devices.size < 2) return devices
+    val byId = LinkedHashMap<String, com.linnaspro.app.BackupDevice>()
+    devices.forEachIndexed { index, d ->
+        val key = d.id.trim().ifEmpty { "#$index" }
+        val prev = byId[key]
+        if (prev == null || d.ranAt > prev.ranAt) byId[key] = d
+    }
+    return byId.values.toList()
+}
+
+/**
  * 设备列表 → 首页备份汇总。
  *
  * 首页只需要「本机这一台」:服务端按 X-Device-Id 归并备份记录,而卸载重装后 ANDROID_ID
- * 会变、同一台手机在列表里出现新旧两条(设备名相同)。因此这里先定位本机记录
- * (优先设备 ID,其次同名,最后退到最近一次备份),再把同名记录并进本机,其余设备只计数。
+ * 会变、同一台手机在列表里出现新旧两条(设备名相同);另外同一设备也可能因为改名/重装
+ * 留下同 ID 多条。因此先按设备 ID 去重(只留最近一次),再定位本机记录(优先设备 ID,
+ * 其次同名,最后退到最近一次备份),然后把同名记录并进本机,其余设备只计数。
  */
 fun backupSummaryOf(
     devices: List<com.linnaspro.app.BackupDevice>,
     selfId: String,
     selfName: String,
 ): HomeBackupSummary {
-    if (devices.isEmpty()) return HomeBackupSummary()
-    val self = devices.firstOrNull { selfId.isNotBlank() && it.id == selfId }
-        ?: devices
+    val unique = dedupeDevicesById(devices)
+    if (unique.isEmpty()) return HomeBackupSummary()
+    val self = unique.firstOrNull { selfId.isNotBlank() && it.id == selfId }
+        ?: unique
             .filter { selfName.isNotBlank() && it.name.trim().equals(selfName.trim(), ignoreCase = true) }
             .maxByOrNull { it.ranAt }
-        ?: devices.maxByOrNull { it.ranAt }
+        ?: unique.maxByOrNull { it.ranAt }
     val selfKey = self?.name?.trim()?.lowercase().orEmpty()
-    val others = devices
+    val others = unique
+        .filterNot { it === self }
         .filterNot { selfKey.isNotEmpty() && it.name.trim().lowercase() == selfKey }
         .groupBy { it.name.trim().lowercase().ifEmpty { it.id } }
         .values
