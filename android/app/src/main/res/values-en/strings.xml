@@ -1314,6 +1314,7 @@
     <string name="me_pw_fail">Change failed: %1$s</string>
     <string name="me_pw_save">Save</string>
     <string name="me_pw_cancel">Cancel</string>
+    <string name="backup_local_sub">Auto-upload photos to a local folder</string>
     <string name="backup_local">Phone photo backup</string>
     <string name="backup_auto">Auto backup photos</string>
     <string name="backup_wifi">Only over Wi-Fi</string>

@@ -1314,6 +1314,7 @@
     <string name="me_pw_fail">修改失败:%1$s</string>
     <string name="me_pw_save">保存</string>
     <string name="me_pw_cancel">取消</string>
+    <string name="backup_local_sub">照片自动上传到本机指定目录</string>
     <string name="backup_local">本机相册备份</string>
     <string name="backup_auto">自动备份相册</string>
     <string name="backup_wifi">仅在 Wi-Fi 下备份</string>

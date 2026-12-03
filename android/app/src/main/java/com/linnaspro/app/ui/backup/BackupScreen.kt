@@ -76,6 +76,10 @@ fun BackupScreen(
                     stringResource(R.string.backup_local), color = lin.text, fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 )
+                Text(
+                    stringResource(R.string.backup_local_sub), color = lin.textDim, fontSize = 10.5.sp,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
                 ToggleRow(
                     title = stringResource(R.string.backup_auto),
                     checked = state.enabled,

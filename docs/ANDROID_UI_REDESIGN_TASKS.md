@@ -184,6 +184,7 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-081 | i18n 齐平校验：`values/strings.xml` 与 `values-en/strings.xml` 各 1329 条、双向差集为空；新版页面（首页/我的/备份/传输/媒体头部）文案全部 stringResource，无新增硬编码；英文长句已按 `maxLines=1 + Ellipsis` 兜底。 |
 | 2026-12-03 | 本条 | T-082 | 发版 1.9.6 / versionCode 108：`release.ps1 -AndroidOnly` 产出 APK 与 `android-version.json`；CHANGELOG/PLAN/DEVELOPMENT_STATUS/AGENTS/README/RELEASING/ARCHITECTURE 版本行同步。 |
 | 2026-12-03 | 本条 | T-083 | 新增 `docs/ANDROID_UI_ACCEPTANCE.md`：9 组 30 项真机清单（导航/首页/文件/我的/备份/传输/媒体/主题语言/升级回滚），含问题记录表，供设备上逐项勾选。 |
+| 2026-12-03 | 本条 | T-117 | 备份页 A 区补 `backup_local_sub` 副标题；`docs/ANDROID_UI_DESIGN.md` 新增 §12「真机视觉对齐记录（v5.6→v6）」11 条口径。 |
 | 2026-12-03 | 本条 | T-116 | `MeScreen` 存储行右侧加 `me_free_pill` 胶囊，存储条圆角 + 轨道 `text 9%`，与首页 hero 视觉统一。 |
 | 2026-12-03 | 本条 | T-115 | `PreferencesActivity` 主题网格选中色块内叠 `ic_sheet_check`（深色主题白勾 / 浅色深色勾），色块 `contentAlignment = Center`。 |
 | 2026-12-03 | 本条 | T-114 | `item_media_header.xml` 改 LinearLayout（标题 + `mgcount`）；`MediaGridAdapter.Item.Header(title, count)`，`submitGrouped` 传 `list.size`，绑定用 `media_group_count`（%1$d 项/items）。 |
