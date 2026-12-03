@@ -23,6 +23,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.graphics.drawable.GradientDrawable
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -32,7 +33,9 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.color.MaterialColors
 import androidx.viewpager2.widget.ViewPager2
 import com.linnaspro.app.share.ShareIntake
 import coil.load
@@ -100,6 +103,13 @@ class ImageActivity : AppCompatActivity() {
     private lateinit var names: ArrayList<String>
     private lateinit var urls: ArrayList<String>
 
+    private lateinit var topScrim: View
+
+    private lateinit var filmstrip: RecyclerView
+
+    private var stripAdapter: FilmstripAdapter? = null
+    private var pager0: ViewPager2? = null
+
     private lateinit var topBar: View
     private lateinit var bottomBar: View
     private lateinit var tvName: TextView
@@ -141,6 +151,14 @@ class ImageActivity : AppCompatActivity() {
 
         topBar = findViewById(R.id.topBar)
         bottomBar = findViewById(R.id.bottomBar)
+        topScrim = findViewById(R.id.topScrim)
+        filmstrip = findViewById(R.id.filmstrip)
+        val primary = MaterialColors.getColor(findViewById<View>(R.id.ivRoot), R.attr.lPrimary)
+        stripAdapter = FilmstripAdapter(urls, primary).also { adapter ->
+            filmstrip.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
+            filmstrip.adapter = adapter
+            adapter.onPick = { pos -> pager0?.setCurrentItem(pos, true) }
+        }
         tvName = findViewById(R.id.tvName)
         tvIndex = findViewById(R.id.tvIndex)
         btnSave = findViewById(R.id.btnSave)
@@ -149,8 +167,12 @@ class ImageActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btnShare).setOnClickListener { shareCurrent() }
         findViewById<ImageButton>(R.id.btnInfo).setOnClickListener { showInfo() }
         btnSave.setOnClickListener { saveCurrent() }
+        findViewById<View>(R.id.actInfo).setOnClickListener { showInfo() }
+        findViewById<View>(R.id.actSave).setOnClickListener { saveCurrent() }
+        findViewById<View>(R.id.actShare).setOnClickListener { shareCurrent() }
 
         val pager = findViewById<ViewPager2>(R.id.imagePager)
+        pager0 = pager
         pager.adapter = ImagePagerAdapter(urls, names)
         pager.offscreenPageLimit = 1
         pager.setCurrentItem(currentIndex, false)
@@ -158,6 +180,8 @@ class ImageActivity : AppCompatActivity() {
             override fun onPageSelected(position: Int) {
                 currentIndex = position
                 updateChrome()
+                stripAdapter?.select(position)
+                filmstrip.smoothScrollToPosition(position)
             }
         })
         updateChrome()
@@ -193,12 +217,14 @@ class ImageActivity : AppCompatActivity() {
         val canSave = isHttp(urls.getOrElse(currentIndex) { "" })
         btnSave.isEnabled = canSave
         btnSave.alpha = if (canSave) 1f else 0.4f
+        stripAdapter?.select(currentIndex)
     }
 
     /** 点击画面切换顶栏 / 底栏显隐(200ms alpha 动画)。 */
     private fun toggleChrome() {
         chromeVisible = !chromeVisible
         animateBar(topBar, chromeVisible)
+        animateBar(topScrim, chromeVisible)
         animateBar(bottomBar, chromeVisible)
     }
 
@@ -591,6 +617,64 @@ class ImageActivity : AppCompatActivity() {
     }
 
     // ---------- 翻页适配器 ----------
+
+    /** v6 底部胶片条:横向缩略图,选中项描主色边,点击切页。 */
+    private inner class FilmstripAdapter(
+        private val urls: List<String>,
+        private val primary: Int,
+    ) : RecyclerView.Adapter<FilmstripAdapter.Holder>() {
+
+        var onPick: ((Int) -> Unit)? = null
+        private var selected = 0
+
+        inner class Holder(val img: AppCompatImageView, val bg: GradientDrawable) : RecyclerView.ViewHolder(img.parent as View) {
+            init {
+                itemView.setOnClickListener { onPick?.invoke(adapterPosition) }
+            }
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+            val ctx = parent.context
+            val size = dp(56)
+            val box = FrameLayout(ctx).apply {
+                layoutParams = RecyclerView.LayoutParams(size, size).apply { rightMargin = dp(6) }
+                setPadding(dp(3), dp(3), dp(3), dp(3))
+            }
+            val bg = GradientDrawable().apply {
+                cornerRadius = dp(9).toFloat()
+                setColor(Color.parseColor("#1AFFFFFF"))
+                setStroke(dp(2), Color.TRANSPARENT)
+            }
+            box.background = bg
+            val img = AppCompatImageView(ctx).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background = GradientDrawable().apply { cornerRadius = dp(7).toFloat() }
+            }
+            box.addView(img)
+            return Holder(img, bg)
+        }
+
+        override fun getItemCount(): Int = urls.size
+
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            holder.img.load(urls[position]) {
+                crossfade(true)
+                placeholder(android.graphics.Color.parseColor("#1AFFFFFF"))
+            }
+            holder.bg.setStroke(dp(2), if (position == selected) primary else Color.TRANSPARENT)
+        }
+
+        fun select(index: Int) {
+            if (index == selected) return
+            selected = index
+            notifyDataSetChanged()
+        }
+    }
 
     private inner class ImagePagerAdapter(
         private val urls: List<String>,
