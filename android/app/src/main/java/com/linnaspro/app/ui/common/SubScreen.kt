@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.clickable
 
 /**
  * v6 二级页正文字段(Compose)。
@@ -231,5 +234,71 @@ fun SubStats(items: List<Pair<String, String>>) {
                 }
             }
         }
+    }
+}
+
+/** 只读键值行:左标题 + 右值,可点。 */
+@Composable
+fun SubKV(label: String, value: String, onClick: (() -> Unit)? = null) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            color = colors.text,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            fontSize = 12.5.sp,
+            color = colors.textDim,
+            textAlign = TextAlign.End,
+            modifier = Modifier.padding(start = 10.dp),
+        )
+    }
+}
+
+/** 卡片内说明文字。 */
+@Composable
+fun SubNote(text: String) {
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        lineHeight = 17.sp,
+        color = LocalLinNasColors.current.textDim,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    )
+}
+
+/** 卡片内整宽操作按钮。 */
+@Composable
+fun SubAction(text: String, primary: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    val bg = if (primary) colors.primary.copy(alpha = 0.18f) else colors.surfaceHigh
+    val fg = if (primary) colors.primary else colors.text
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .height(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (enabled) fg else fg.copy(alpha = 0.45f),
+        )
     }
 }
