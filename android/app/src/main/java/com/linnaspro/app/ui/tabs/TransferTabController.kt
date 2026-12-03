@@ -21,6 +21,8 @@ import com.linnaspro.app.UiPrefs
 import com.linnaspro.app.upload.UploadService
 import com.linnaspro.app.FileKinds
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Phase A3b:传输 Tab 的视图绑定、三段列表渲染(上传 / 离线缓存 / 下载)与全部管理动作。
@@ -85,11 +87,27 @@ class TransferTabController(
         handler.removeCallbacks(poller)
     }
 
+    /** 上一轮 Room 取数是否还在路上;避免慢盘上请求叠加。 */
+    private var dbRefreshing = false
+
     /** 每秒轮询入口(原 poller 只在本 Tab 可见时调用)。 */
     fun refresh() {
+        // 上传任务在 UploadService.progress(内存 Map),直接渲染,不碰磁盘。
         renderUploads()
-        renderOffline()
-        renderDownloads()
+        // 离线 / 下载两段要查 Room。原来在轮询回调里 runBlocking 查库(2 次/秒),
+        // 等于每秒在主线程上阻塞一次 SQLite;改为 IO 线程取数、主线程渲染。
+        if (dbRefreshing) return
+        dbRefreshing = true
+        host.launch {
+            try {
+                val offs = withContext(Dispatchers.IO) { OfflineStore.all(ctx) }
+                val downloads = withContext(Dispatchers.IO) { TransferStore.all(ctx) }
+                renderOffline(offs)
+                renderDownloads(downloads)
+            } finally {
+                dbRefreshing = false
+            }
+        }
     }
 
     // ---------- 上传区 ----------
@@ -158,15 +176,22 @@ class TransferTabController(
 
     // ---------- 离线缓存区 ----------
 
-    private fun renderOffline() {
-        offlineList.removeAllViews()
-        offlineViews.clear()
-        val offs = OfflineStore.all(ctx)
+    private fun renderOffline(offs: List<OfflineStore.Item>) {
         offlineEmpty.visibility = if (offs.isEmpty()) View.VISIBLE else View.GONE
         val inflater = android.view.LayoutInflater.from(ctx)
+        // 与上传区同一套复用策略:每秒轮询只更新字段,不重建行视图。
+        // 原来这里每秒 removeAllViews + 全量 inflate,进度条会从 0 重播(看起来在闪烁),
+        // 50 个任务时每分钟就是 3000 次 inflate。
+        val alive = offs.mapTo(HashSet()) { it.vpath }
+        for (k in offlineViews.keys.filter { it !in alive }) {
+            offlineViews.remove(k)?.let { offlineList.removeView(it) }
+            offlineSpeeds.remove(k)
+        }
         for (o in offs) {
-            val v = inflater.inflate(R.layout.item_transfer, offlineList, false)
-            offlineViews[o.vpath] = v
+            val v = offlineViews[o.vpath] ?: inflater.inflate(R.layout.item_transfer, offlineList, false).also {
+                offlineViews[o.vpath] = it
+                offlineList.addView(it)
+            }
             val pct = o.percent
             v.findViewById<TextView>(R.id.tname).text = o.name
             v.findViewById<TextView>(R.id.tstate).text = when (o.status) {
@@ -221,22 +246,26 @@ class TransferTabController(
             clear.setOnClickListener { confirmRemoveOffline(o) }
             // 长按卡片删除离线缓存(与「移除」一致)
             v.setOnLongClickListener { vv -> Haptics.longPress(vv); confirmRemoveOffline(o); true }
-            offlineList.addView(v)
         }
-        offlineSpeeds.keys.retainAll(offs.mapTo(HashSet()) { it.vpath })
+        offlineSpeeds.keys.retainAll(alive)
     }
 
     // ---------- 下载区 ----------
 
-    private fun renderDownloads() {
-        downloadList.removeAllViews()
-        downloadViews.clear()
-        val downloads = TransferStore.all(ctx)
+    private fun renderDownloads(downloads: List<TransferStore.Item>) {
         downloadEmpty.visibility = if (downloads.isEmpty()) View.VISIBLE else View.GONE
         val inflater = android.view.LayoutInflater.from(ctx)
+        // 同上:复用行视图,轮询只更新字段。
+        val alive = downloads.mapTo(HashSet()) { it.id }
+        for (k in downloadViews.keys.filter { it !in alive }) {
+            downloadViews.remove(k)?.let { downloadList.removeView(it) }
+            downloadSpeeds.remove(k)
+        }
         for (d in downloads) {
-            val v = inflater.inflate(R.layout.item_transfer, downloadList, false)
-            downloadViews[d.id] = v
+            val v = downloadViews[d.id] ?: inflater.inflate(R.layout.item_transfer, downloadList, false).also {
+                downloadViews[d.id] = it
+                downloadList.addView(it)
+            }
             v.findViewById<TextView>(R.id.tname).text = d.title
             val stateText = when (d.state) {
                 TransferStore.ST_DONE -> ctx.getString(R.string.ui_saved) + (
@@ -295,9 +324,8 @@ class TransferTabController(
             // 长按整张卡片也能删除(与「删除」按钮一致)
             v.setOnLongClickListener { vv -> Haptics.longPress(vv); confirmDeleteDownload(d); true }
             v.findViewById<View>(R.id.tmore).visibility = View.GONE
-            downloadList.addView(v)
         }
-        downloadSpeeds.keys.retainAll(downloads.mapTo(HashSet()) { it.id })
+        downloadSpeeds.keys.retainAll(alive)
     }
 
     /**
