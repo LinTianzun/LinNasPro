@@ -507,7 +507,7 @@
                         style="@style/TextLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="18dp"
+                        android:layout_marginTop="16dp"
                         android:id="@+id/uploadHeading"
                         android:text="@string/transfer_upload_queue" />
 

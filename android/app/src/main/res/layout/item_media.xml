@@ -6,7 +6,7 @@
     android:layout_height="wrap_content"
     android:layout_margin="2dp"
     app:cardBackgroundColor="?attr/lSurface"
-    app:cardCornerRadius="@dimen/radius_sm"
+    app:cardCornerRadius="10dp"
     app:cardElevation="0dp"
     app:strokeColor="?attr/lOutline"
     app:strokeWidth="@dimen/stroke_hairline">

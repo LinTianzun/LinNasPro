@@ -173,8 +173,8 @@ fun BackupScreen(
 private fun BackupCard(content: @Composable ColumnScope.() -> Unit) {
     val lin = LocalLinNasColors.current
     Column(
-        Modifier.fillMaxWidth().padding(top = 10.dp)
-            .clip(RoundedCornerShape(16.dp)).background(lin.surface).padding(14.dp),
+        Modifier.fillMaxWidth().padding(top = 12.dp)
+            .clip(RoundedCornerShape(18.dp)).background(lin.surface).padding(15.dp),
     ) { content() }
 }
 
