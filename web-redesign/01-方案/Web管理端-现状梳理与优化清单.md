@@ -1,6 +1,6 @@
 # LinNasPro Web 管理端 · 现状梳理与优化清单
 
-> 梳理对象：分支 `feat/web-ia-v2`（相对 `main` 39 个提交）
+> 梳理对象：分支 `feat/web-ia-v2`（当前校准：相对 `main` 51 个提交，Web 2.0.0）
 > 梳理方式：只读代码 + 只读运行态，未重启任何实例、未改任何业务代码
 > 梳理时间：2026-12-03
 > 相关文档：[IA 改造方案](./LinNasPro-Web-IA改造方案.md)、[我的文件重构计划](./我的文件-重构计划.md)
@@ -9,22 +9,25 @@
 
 ## 1. 分支现状
 
+> 当前校准：2026-12-03，Web 管理端 2.0.0。提交数、差异量与测试数按本次复核时的分支头更新；后续提交后需重新统计。
+
 | 维度 | 现状 |
 |---|---|
-| 分支 | `feat/web-ia-v2`（HEAD 含「我的文件五区布局」系列提交） |
-| 提交/改动量 | 相对 `main`：39 个提交，292 个文件，+52,588 / −7,631 |
-| 前端规模 | `web/src`：63 个 `.vue` + 87 个 `.ts`；15 个 `ui/` 基础组件；15 个 store |
+| 分支 | `feat/web-ia-v2`（含 Web 2.0.0「我的文件」视觉与交互改造） |
+| 提交/改动量 | 相对 `main`：51 个提交，430 个文件，+68,521 / −12,745 |
+| 前端规模 | `web/src`：60+ 个 `.vue`、80+ 个 `.ts`；15 个 `ui/` 基础组件；15 个 store |
 | 路由 | 25 条（21 条懒加载 `component: () => import`），含 5 条旧地址重定向 + 404 兜底 |
 | 构建 | Vite + `vue-tsc -b`，产物 `server/ui/dist` → `//go:embed all:ui` 打进单 exe |
-| 单测 | Vitest 28 文件 / 200 用例（含 `app/tasks/localTasks` 与 `lib/*` 纯逻辑） |
-| 最大 chunk | `BrowseView` 76 KB、`AppLayout` 44 KB、其余视图 8–40 KB |
+| 工程规范 | ESLint flat config、Prettier、`.gitattributes(eol=lf)` 与 CI `npm run lint` 已落地 |
+| 单测 | Vitest 29 文件 / 205 用例；单测、ESLint、类型检查与 `build:embed` 已通过 |
+| 包体积 | 已按路由懒加载；尚未接入构建体积可视化，旧 chunk 数字不再作为当前基线 |
 
 **规模最大的 5 个文件（也是重构重点）**
 
-| 文件 | 行数 | 备注 |
+| 文件 | 当前规模 | 备注 |
 |---|---|---|
-| `web/src/features/storage/StorageView.vue` | 3,048 | 7 个 tab 全在一个 SFC |
-| `web/src/features/browse/BrowseView.vue` | 2,046 | **8 个 `<style>` 块**，多轮补丁叠加 |
+| `web/src/features/storage/StorageView.vue` | 约 3,050 行 | 7 个 tab 全在一个 SFC |
+| `web/src/features/browse/BrowseView.vue` | 约 2,280 行 | **3 个 `<style>` 块**；已从 8 个收敛，但仍需组件化 |
 | `web/src/features/space/SpaceView.vue` | 1,475 | SSE + 附件 + 搜索 + 会话列表 |
 | `web/src/features/vault/VaultView.vue` | 1,287 | 三态（未初始化/已锁/已解锁）+ 系列视图 |
 | `web/src/features/overview/OverviewView.vue` | 1,168 | hero + 4 KPI + 两栏 |
@@ -62,13 +65,13 @@
 | 页面 | 布局 | 视觉 | 交互 | 主要缺口 |
 |---|---|---|---|---|
 | 总览 | ✅ | ✅ | 🟡 | 「继续观看」无真实续播数据时占位；照片备份卡片缺设备级操作 |
-| 我的文件 | ✅ | ✅ | 🟡 | 全部文件范围无筛选/排序；详情面板 5 个状态并存；批量操作无撤销 |
+| 我的文件 | ✅ | ✅ | 🟡 | 全部文件已有筛选/排序/全选；单击详情、双击打开、Ctrl/Shift 多选已落地。组件仍过大，详情多状态与批量撤销待收敛 |
 | 对话空间 | ✅ | ✅ | 🟡 | 多房间未做（服务端单会话流）；附件预览跳转 |
 | 媒体库 | ✅ | ✅ | ✅ | 「隐藏项」提示只在设置里 |
 | 存储空间 | ✅ | ✅ | 🟡 | 7 个 tab 全在一个组件；趋势图无时间缩放 |
 | 隐私保险箱 | ✅ | ✅ | 🟡 | 行首类型色块与播放进度未做；右栏详情未做 |
 | 全局搜索 | ✅ | ✅ | ✅ | 正文命中依赖后端索引质量 |
-| 我的收藏/合集/分享/回收站 | ✅ | ✅ | 🟡 | 聚合视图里除「打开」外的操作需先定位到库 |
+| 我的收藏/合集/分享/回收站 | ✅ | 🟡 | 🟡 | 已有页内聚合视图；参考图专用卡片、定位到库及恢复/撤销等操作闭环待补 |
 | 任务中心 | ✅ | ✅ | ✅ | — |
 | 设置（8 页签） | ✅ | ✅ | 🟡 | 「维护」动作无并发保护；改动未落 dirty 提示 |
 | 设备/远程/连接/收集箱/日志 | ✅ | ✅ | ✅ | 见第 6 节细节 |
@@ -99,16 +102,16 @@
 
 ### P0 · 该做，收益最大
 
-1. **拆 `BrowseView.vue`（2,046 行 + 8 个 `<style>` 块）**
-   建议拆成：`FileToolbar.vue`（筛选/排序/视图/全选）、`FileList.vue` / `FileGrid.vue`（列表与网格两种渲染）、`DetailPanel.vue`（右栏三态：条目/库/空）、`TargetPicker.vue`（新建/上传选库）、`useBrowseSelection.ts`（选择与光标状态）。
-   现在的问题是**同一条 CSS 规则在 3–4 个块里重复出现**（`.browse__head`、`.browse__filters` 各出现 3 次），改一处要翻全文件。
-2. **拆 `StorageView.vue`（3,048 行）**：7 个 tab 拆成 `storage/tabs/*.vue`，共享 `useStorageData.ts`。
+1. **拆 `BrowseView.vue`（约 2,280 行 + 3 个 `<style>` 块）**
+   建议拆成：`FileToolbar.vue`（筛选/排序/视图/全选）、`FileList.vue` / `FileGrid.vue`（列表与网格两种渲染）、`DetailPanel.vue`（条目/库/类型/聚合/空态）、`TargetPicker.vue`（新建/上传选库）、`useBrowseSelection.ts`（选择与光标状态）。
+   多轮补丁导致的重复样式已有清理，但路由、选择、写入目标和详情仍集中在同一 SFC；拆分前应先补核心 E2E。
+2. **拆 `StorageView.vue`（约 3,050 行）**：7 个 tab 拆成 `storage/tabs/*.vue`，共享 `useStorageData.ts`。
 3. **断点统一**：先在 `base.css` 定义 4 档断点变量（CSS 自定义媒体查询做不到，就统一写死 1280/1080/900/720 并加注释）。
 4. **硬编码色值清理**：把图表/渐变用的 hex 提到 `tokens.css` 的 `--c-*`（或 `--l-*` 派生），至少让深色主题不自发亮。
 
 ### P1 · 该做，手感相关
 
-5. **我的文件「全部文件」缺工具条能力**：当前第二行只显示「选择存储库后可筛选与排序」。应支持：全部文件范围下的**按类型筛选**（复用 `/api/files/by-kind`）、按时间/大小排序（前端排序根目录条目即可）。
+5. **我的文件「全部文件」工具条已完成**：按类型筛选、名称/大小/时间排序、升降序、列表/网格和全选均已落地；后续只需补回归测试，不再重复开发。
 6. **详情面板状态收敛**：现在 `detailEntry / detailLib / typeRow / aggRow / （空态）` 5 个布尔并排，容易同时命中。建议改成单一 `detail: { kind: 'entry'|'lib'|'type'|'agg'|'none', payload }`。
 7. **错误态缺失**：接口失败只有 toast，页面没有「重试」块。建议 `LnEmptyState` 增加 `tone="error" + retry` 变体。
 8. **重复请求**：`overview()` 在 `SideNav`、`OverviewView`、`BrowseView`、`StorageView`、`MediaView` 各自拉一次；`/api/ls` 与 `/api/index/status` 也有重复。建议 `stores/app.ts` 加 60s TTL 缓存 + 失效钩子。
@@ -126,7 +129,7 @@
 
 ### 6.1 键盘
 
-现有：`ctrl+a` 全选、`Ctrl+K` 聚焦搜索、`↑/↓/Home/End` 移动光标、`Shift+↑/↓` 扩选、`Enter` 打开、`Esc` 关闭浮层。
+现有：`Ctrl+A` 全选、`Ctrl+K` 聚焦搜索、方向键/Home/End 移动光标、`Shift+方向键` 扩选、`Space` 预览、`U` 返回上级、`N` 新建、`R` 重命名、`V` 切换视图、`Esc` 关闭浮层。
 
 缺口与建议：
 
@@ -141,17 +144,17 @@
 
 ### 6.2 鼠标
 
-- **单击/双击语义**已按要求落地（单击 = 选中并显示详情，双击 = 打开），但**单击不应清空多选**——当前单击另一个条目会 `clearSelection()`，建议保留多选、只移动「当前项」。
-- **Shift 连选**只在键盘方向键里生效，鼠标 `Shift+Click` 尚未接入。
-- **右键菜单**已有（`rowMenu`），但只在列表行；网格卡片建议同样支持。
-- **框选（drag-select）**：网格视图空白处拖动多选，建议下阶段做。
-- **表头/工具条排序**：`名称 ▾` 已能切换排序，但缺少「点击列头排序」（列表视图加列头行）。
+- **单击/双击语义已落地**：单击本体只更新右侧详情，不清空多选；双击进入或打开。勾选框与 Ctrl/Cmd+单击负责切换多选。
+- **鼠标 `Shift+Click` 范围选择已落地**，与键盘 Shift 扩选共用锚点。
+- **网格右键菜单**仍待补；当前列表与网格主要通过「更多」按钮打开操作菜单。
+- **框选（drag-select）**：网格视图空白处拖动多选，建议后续做。
+- **表头/工具条排序**：工具条已支持排序字段与方向，列表视图的列头排序仍待补。
 
 ### 6.3 拖拽
 
 - 库内拖文件到文件夹：已实现。
 - **拖到左栏**（拖到「回收站」「我的收藏」「别的存储库」）目前无投放目标高亮与处理，建议做成：拖入左栏条目时高亮 + 悬停 800ms 自动展开/切换。
-- 从系统拖入上传：已实现（整窗 `dragenter/drop`），但缺少「拖入全屏遮罩」提示层。
+- 从系统拖入上传：已实现整窗 `dragenter/drop` 与全屏投放提示遮罩；拖到左栏范围仍是后续项。
 
 ### 6.4 反馈与状态
 
@@ -172,7 +175,7 @@
 
 ### 6.6 触控与移动端
 
-- 侧栏在 ≤1080px 收起、我的文件在 ≤1180px 变单列——可用，但**触控目标不达标**：chip 24px、icon 按钮 30px，低于 44px 建议值。
+- 当前我的文件在 ≤1180px 隐藏右详情、≤900px 隐藏左范围，应用外壳在 ≤899px 收起侧栏。窄屏可用性仍不完整：隐藏的能力需要抽屉入口，触控目标应统一复核到 ≥44px。
 - 移动端建议：底部 Tab（总览/文件/传输/我的）替代侧栏抽屉；文件行高 ≥ 56px；长按呼出菜单。
 
 ### 6.7 可访问性（当前基线偏低）
@@ -209,21 +212,17 @@
 
 ---
 
-## 9. 建议推进顺序（三档工作量）
+## 9. 建议推进顺序（当前）
 
-**小（0.5 天 / 体验瑕疵）**
-- 详情面板状态收敛为单对象；单击不清空多选；撤销删除 toast；`LnModal` 替换原生 `confirm`；断点注释统一；`aria-label` 补齐 icon 按钮。
+1. **先补回归保护**：关键元素 `data-testid`，新增 browse / search / storage E2E，固定 scope 路由、选择、详情与上传目标行为。
+2. **完成已建工具的实际接入**：`messages.ts` 接入 API/toast 出口，`fmtInt/fmtPct` 与既有容量、时间格式化函数全站复用。
+3. **完成兼容回退**：审核关键 `color-mix` 的静态回退与无效声明，验证旧 Android WebView。
+4. **再拆 `BrowseView`**：工具条、列表/网格、详情、目标选择与 selection composable 分离，同时收敛详情状态。
+5. **补聚合视图闭环**：定位到所在库、合集/分享专用操作、回收站恢复与彻底删除。
+6. **完善窄屏与可访问性**：详情/范围抽屉、四档断点、触控目标、焦点环、aria 与 reduced-motion。
+7. **最后处理大型页面和性能**：拆 `StorageView`，再做虚拟滚动、服务端分页和缩略图缓存验证。
 
-**中（1–2 天 / 结构治理）**
-- 拆 `BrowseView`（工具条 / 列表 / 网格 / 详情四个子组件 + selection composable）。
-- 「全部文件」补筛选与排序（复用 `/api/files/by-kind` 与前端排序）。
-- 左栏拖拽投放（回收站/收藏/其他库）与投放高亮。
-- `overview()` 等热接口加缓存，去掉重复请求。
-
-**大（3 天+ / 性能与移动端）**
-- 列表虚拟化 + `/api/ls` 分页（需服务端配合，注意 `authorize` 与 `Resolve` 不绕开）。
-- 移动端布局（底部 Tab、触控目标 ≥44px、长按菜单）。
-- 拆 `StorageView` 七个 tab + 统一图表组件（趋势/磁盘健康/空间构成共用一套 SVG 基元）。
+不再安排已完成项：全部文件筛选排序、单击详情、双击打开、Ctrl/Shift 多选、系统拖入上传遮罩、ESLint/Prettier/CI lint。
 
 ---
 
@@ -239,6 +238,8 @@
 ---
 
 ## 11. UI 审计（视觉与一致性）
+
+> 状态说明：本节保留首次 UI 审计的实测快照，用于追踪问题来源；其中的数量与截图不是 Web 2.0.0 当前精确基线。下一轮页面改动前应先复测，不要直接把历史数量当作验收结果。
 
 > 方法：在 1440×900 下逐页扫描 17 条路由的 computed style（字号种类、圆角种类、内边距种类、按钮高度集合、无标签图标按钮、文本截断），并抽查「存储空间」「系统设置」「我的文件」「概览」「媒体库」的实际渲染。
 > 结论先说：**布局层已经成型，视觉层缺的是「刻度」。** 页面骨架、留白节奏、深浅主题都能看，但字号、按钮高度、图标尺寸、阴影这四类数值没有统一刻度，导致同类元素在不同页面长得不一样。
@@ -378,28 +379,29 @@ grep -rhoE ':size="[0-9]+"' web/src --include=*.vue | grep -oE '[0-9]+' | sort -
 
 | 项 | 实测 | 影响 | 建议 |
 |---|---|---|---|
-| ESLint | `web/devDependencies` **无 eslint**、无 `eslint.config.*`、无 lint 脚本；但源码里存在 `// eslint-disable-next-line vue/no-v-html`（`web/src/features/storage/StorageView.vue:1953`） | 该注释是**死指令**，规范全靠人工；`vue/no-v-html`、未使用变量之类问题不可能被拦住 | 加 `eslint + @vue/eslint-config-typescript` + flat config，至少 5 条规则：`vue/no-v-html`、`no-unused-vars`、`vue/multi-word-component-names`、`no-console`、`@typescript-eslint/no-explicit-any`；`npm run lint` 进 CI |
-| Prettier | 无配置 | 缩进/引号/换行各文件不一（本次改稿就遇到 CRLF/LF 混写导致 diff 爆量 2035 行） | 加 `.prettierrc` + `.gitattributes` 统一 `eol=lf` |
-| `data-testid` | **0 处** | E2E 只能靠中文文案/class 选择器，改文案即挂 | 关键交互元素（文件行、详情按钮、分页器、上传）加 `data-testid` |
-| E2E 覆盖 | `web/e2e/` 仅 4 条：`login / tasks / upload / vault`（`playwright.config.ts` 已在 CI 中执行） | 核心的**浏览、搜索、媒体、存储、设置**零覆盖；`我的文件` 是最大重构面却无回归保护 | 补 3 条：`browse.spec`（进入库→单击选中→双击打开→右栏）、`search.spec`、`storage.spec` |
-| 包体积分析 | 无 `rollup-plugin-visualizer` | `BrowseView` 已 76 KB，后续拆分无法量化收益 | 加 `npm run build:analyze` |
-| 可访问性检查 | 无 axe / pa11y | §11 的 a11y 问题只能靠人眼 | 加 `@axe-core/playwright` 在 E2E 里断言无 serious 级问题 |
+| ESLint | **已完成**：flat config、`npm run lint` 与 CI lint 已落地，当前检查通过 | 已从人工约束变为自动门禁 | 后续改动保持 0 error，不回退规则 |
+| Prettier | **已完成**：`.prettierrc` 与 `.gitattributes(eol=lf)` 已落地 | 缩进、引号、换行与行尾有统一来源 | 新文件持续经过格式化，不做全仓无意义重排 |
+| `data-testid` | **仍为 0 处** | E2E 仍依赖中文文案/class 选择器，改文案即可能失效 | 关键交互元素（文件行、详情按钮、分页器、上传）加稳定选择器 |
+| E2E 覆盖 | `web/e2e/` 仍只有 4 条主流程：`login / tasks / upload / vault` | 浏览、搜索、存储等核心面缺少自动回归 | 补 `browse.spec`、`search.spec`、`storage.spec` |
+| 包体积分析 | 无 `rollup-plugin-visualizer` | 后续组件拆分无法量化 chunk 收益 | 加 `npm run build:analyze`，重新建立当前体积基线 |
+| 可访问性检查 | 无 axe / pa11y | §11 的 a11y 问题主要靠人工检查 | 加 `@axe-core/playwright`，至少阻止 serious 级问题 |
 
 ### 12.2 浏览器兼容性（真实风险）
 
-- **`color-mix()` 用了 217 处，`@supports` 回退 0 处。** `color-mix` 需要 Chrome 111+ / Safari 16.2+ / Firefox 113+。
-- 这意味着：**手机端旧版 Android WebView（<111）或旧 iPad Safari 打开时，所有用 `color-mix` 算出来的背景/边框/选中态会整条失效**（声明被丢弃 → 透明或继承），页面会「看着像坏了一半」。
-- 局域网 NAS 场景恰恰是「老手机、老平板、电视浏览器」高发区，这条概率不低。
-- 建议：
-  1. 关键底色（卡片、选中态、边框）改为**先给静态回退值，再写 `color-mix` 覆盖**（CSS 天然降级，顺序即回退）；
-  2. 或抽一个 `@supports (color: color-mix(in srgb, red, blue))` 包裹块，不支持时退回现有 token 值；
-  3. 在登录页加一次 UA/特性探测，不支持时给一次性提示条。
+- `color-mix()` 仍大量使用，且需要 Chrome 111+ / Safari 16.2+ / Firefox 113+。当前**尚无统一 `@supports` 回退块**，但部分关键样式已经增加“静态声明在前、`color-mix` 覆盖在后”的回退，状态为**部分完成**。
+- 已出现的静态回退需要再做 CSS 有效性检查，避免 `border: --l-primary` 这类缺少 `var()` 的无效声明；不能仅以“写了两行”为验收标准。
+- 旧 Android WebView / Safari 上，缺失或无效回退仍会造成背景、边框、选中态退化为透明或继承。
+- 下一步：
+  1. 优先审核卡片、选中态、边框与主要按钮，确保静态回退有效；
+  2. 按组件逐步覆盖，不做无差别全局替换；
+  3. 在旧 WebView 或禁用 `color-mix` 的测试环境验证关键页面；
+  4. 是否增加不支持提示条，在兼容验证后决定。
 
 ### 12.3 交互一致性（第二轮实测）
 
 | 项 | 实测 | 建议 |
 |---|---|---|
-| 原生 `confirm()` | **18 处 / 6 个文件**：`StorageView`(5)、`DevicesView`(4)、`InboxView`(2)、`MusicView`(1)、`CollectionView`(1)、`LibraryPickModal`(1) | 统一换 `LnModal`：危险操作红色主按钮、说明影响面（如「将 12 个文件移入回收站，可在 30 天内恢复」） |
+| 原生 `confirm()` | 当前复核为 **17 处 / 8 个文件**，分布在存储、设备、收集箱、音乐、合集、库选择及设置相关组件 | 统一换 `LnModal`：危险操作使用危险按钮，说明影响数量、可恢复性与占用空间 |
 | 分页器 | 仅 3 处使用（`StorageView`×2、`AuditView`×1） | 分享链接、回收站、收集箱、合集、设备列表都是全量渲染；数据一多就整页变长，建议统一 `LnPagination` 或无限滚动 |
 | `aria-live` | 全站 **1 处** | 加载完成、批量结果、错误提示应进 live region（读屏与键盘用户依赖） |
 | 表单校验时机 | 各页面不一（部分 `blur`、部分提交时） | 统一「失焦校验 + 提交时整表校验」，错误信息贴字段下方 |
@@ -420,16 +422,16 @@ grep -rhoE ':size="[0-9]+"' web/src --include=*.vue | grep -oE '[0-9]+' | sort -
 - 空态缺动作：`长期未访问`（存储页）、`我的收藏`、`合集` 的空态只有描述，没有「去这里做什么」的按钮。
 - 后端错误直出：`ApiError.message` 直接展示服务端字符串（如 `老密码不正确`（`server/security.go:1318`），「老密码」应为「原密码」）。
 - 标点不统一：半角逗号（§11 已举例）、量词缺失（「12 个文件」vs「12 文件」）。
-- 建议建 `web/src/lib/messages.ts`：错误码 → 用户可读中文映射，页面只读映射结果。
+- `web/src/lib/messages.ts` **已建立并有 5 项单测**，但当前生产页面尚未导入使用；下一步是接入统一 API/toast 出口，而不是重复创建文案模块。
 
 ### 12.5 数据展示规范
 
 | 项 | 现状 | 建议 |
 |---|---|---|
-| 千分位 | `toLocaleString()` 与裸数字混用（文件数有的 `1,234` 有的 `1234`） | 统一 `fmtInt()` |
-| 容量精度 | `94.4 GB` / `94 GB` / `3.50 TB` 混用 | 统一 1 位小数 + 单位自动进位，`< 1 GB` 显示 MB |
-| 时间 | 相对（「4 分钟前」）与绝对（「12-02 18:28」）混用，且无时区标注 | 列表用相对（<7 天）+ 绝对（≥7 天），`title` 给完整时间 |
-| 百分比 | `58%` / `58.3%` 混用 | 统一整数百分比 |
+| 千分位 | `fmtInt()` 已定义，但生产页面尚未接入；仍存在 `toLocaleString()` 与裸数字混用 | 全站统一调用 `fmtInt()` |
+| 容量精度 | 已有 `fmtSize()` 基础，不同页面精度与单位口径仍需复核 | 统一精度、自动进位与极小容量显示规则 |
+| 时间 | 已有 `fmtTime()` 基础；相对/绝对时间与完整时间提示仍需统一 | 明确列表与详情各自的时间规则，`title` 给完整时间 |
+| 百分比 | `fmtPct()` 已定义，但生产页面尚未接入 | 全站统一调用，默认整数百分比 |
 | 排序稳定性 | 依名字排序时大小写/中文混排未定义 | `compareNatural` 已存在，需在全部排序点复用 |
 
 ### 12.6 健壮性与并发
@@ -453,34 +455,41 @@ grep -rhoE ':size="[0-9]+"' web/src --include=*.vue | grep -oE '[0-9]+' | sort -
 
 ### 12.8 移动端与离线
 
-- 断点：≤1180px 我的文件变单列、≤1080px 侧栏收起，但**移动端仍是「桌面缩小版」**：侧栏抽屉、双列按钮、24px chip。
+- 断点：我的文件 ≤1180px 隐藏右详情、≤900px 隐藏左范围，应用外壳 ≤899px 收起侧栏；移动端仍缺少独立信息架构与完整抽屉入口。
 - 建议：`< 720px` 走独立布局（底部 Tab 4 项 + 列表行 ≥56px + 长按菜单 + 全屏详情抽屉）。
 - 离线：可加 PWA manifest + 只读缓存（文件列表 + 缩略图），局域网断网时至少能看上次的目录结构；不建议做离线写入（会与索引冲突）。
 - 电视/大屏：>1920px 时内容区建议 `max-width: 1600px`，否则单行过长（当前是无限拉伸）。
 
 ### 12.9 可维护性
 
-- `BrowseView.vue` 8 个 `<style>` 块、`StorageView.vue` 3,048 行（§5 已列），第二轮补充两条：
+- `BrowseView.vue` 约 2,280 行、3 个 `<style>` 块，`StorageView.vue` 约 3,050 行（§5 已列），第二轮补充两条：
   1. **截图基线**：`web-redesign/03-截图/` 已有 40+ 张，但无「哪些是基线、何时期望更新」的索引 → 建议加 `03-截图/README.md`（页面 → 截图 → 版本）。
   2. **视觉回归**：Playwright 已有 `toHaveScreenshot()` 能力，可在 3 个核心页加快照对比，防止再出现「改 A 页崩 B 页」。
 
-### 12.10 新增优化项汇总（第二轮）
+### 12.10 当前优化项汇总
 
-**P0（半天）**
-1. 加 ESLint + Prettier + `.gitattributes(eol=lf)`，CI 加 `npm run lint`。
-2. 关键交互元素补 `data-testid`（先覆盖我的文件、上传、分页）。
-3. 给 `color-mix` 关键底色加静态回退（卡片、选中态、边框三类）。
+**P0：稳定与兼容**
+1. 关键交互元素补 `data-testid`，新增 browse / search / storage E2E 与 axe 断言。
+2. 将现有 `messages.ts` 接入统一错误出口，不再让页面直接展示后端技术错误。
+3. 全站接入现有 `fmtInt / fmtPct`，复核 `fmtSize / fmtTime` 的页面口径。
+4. 审核 `color-mix` 静态回退的有效性与旧 WebView 表现。
 
-**P1（1 天）**
-4. 18 处原生 `confirm()` 换 `LnModal`（顺手加「影响面 + 可恢复性」文案）。
-5. 建 `lib/messages.ts` 错误码映射，页面不再直出后端英文/半成品中文。
-6. 统一 `fmtInt / fmtSize / fmtTime` 三个格式化函数并全站替换。
-7. 分享链接、回收站、收集箱、合集、设备列表接分页。
+**P1：结构与核心体验**
+5. 补测试后拆 `BrowseView`，同时收敛详情状态；随后拆 `StorageView` 七个页签。
+6. 收藏/回收站增加“定位到所在库”；补齐合集、分享、回收站的页内专用操作。
+7. 增加页面错误块与重试、网络离线提示，以及 `overview` 等热接口的短 TTL 缓存。
+8. 剩余 17 处原生 `confirm()` 换 `LnModal`，补影响数量与可恢复性说明。
+9. 统一页头、控件高度、字号、图标、阴影、断点和焦点/aria/reduced-motion。
+10. 窄屏使用详情与范围抽屉；`<720px` 提供独立移动布局和 ≥44px 触控目标。
 
-**P2（1 天）**
-8. E2E 补 `browse / search / storage` 三条主流程 + axe 可访问性断言。
-9. 面包屑下拉、列头排序、最近访问、移动/复制前可用空间提示。
-10. 移动端 `≤720px` 独立布局 + PWA manifest（只读缓存）。
+**P2：性能与效率**
+11. 大目录虚拟滚动或服务端分页，核对缩略图缓存头。
+12. 分享、回收站、收集箱、合集、设备等长列表统一分页。
+13. 删除撤销、批量进度、同名冲突处理、左栏拖拽投放。
+14. 面包屑下拉、列头排序、最近访问、`Ctrl+L` 路径跳转、移动/复制前空间提示。
+15. PWA 只读缓存作为可选增强，不做离线写入。
+
+**已完成，不再重复排期**：ESLint + Prettier + `.gitattributes(eol=lf)` + CI lint；全部文件筛选/排序/全选；单击详情/双击打开；Ctrl/Shift 多选；系统拖入上传遮罩。
 
 ---
 
@@ -493,9 +502,10 @@ grep -rhoE ':size="[0-9]+"' web/src --include=*.vue | grep -oE '[0-9]+' | sort -
 
 # §12 工程规范
 grep -rc 'confirm(' web/src --include=*.vue | grep -v ':0'                # 期望 0（改 LnModal 后）
-grep -ro 'color-mix' web/src --include=*.vue | wc -l                      # 217，需配套 @supports 或回退
+grep -ro 'color-mix' web/src --include=*.vue | wc -l                      # 复测使用量；关键是有效静态回退，不要求归零
 grep -ro 'data-testid' web/src | wc -l                                    # 期望 ≥ 30
-npm run lint                                                              # 新增脚本，期望 0 error
+npm run lint                                                              # 已接入 CI，期望 0 error
+npm run test                                                              # 当前基线：29 文件 / 205 用例
 ```
 
 两轮审计都只读代码与运行态，未改动任何业务逻辑；对照截图见 `web-redesign/03-截图/`（`audit-storage.jpg`、`audit-settings.jpg`、`myfiles-rail-icons.jpg`、`rt3-overview-kpi4.jpg`）。
