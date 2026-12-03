@@ -184,6 +184,7 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-081 | i18n 齐平校验：`values/strings.xml` 与 `values-en/strings.xml` 各 1329 条、双向差集为空；新版页面（首页/我的/备份/传输/媒体头部）文案全部 stringResource，无新增硬编码；英文长句已按 `maxLines=1 + Ellipsis` 兜底。 |
 | 2026-12-03 | 本条 | T-082 | 发版 1.9.6 / versionCode 108：`release.ps1 -AndroidOnly` 产出 APK 与 `android-version.json`；CHANGELOG/PLAN/DEVELOPMENT_STATUS/AGENTS/README/RELEASING/ARCHITECTURE 版本行同步。 |
 | 2026-12-03 | 本条 | T-083 | 新增 `docs/ANDROID_UI_ACCEPTANCE.md`：9 组 30 项真机清单（导航/首页/文件/我的/备份/传输/媒体/主题语言/升级回滚），含问题记录表，供设备上逐项勾选。 |
+| 2026-12-03 | 本条 | T-112 | `FilesList.LibCard` 右侧 `LibChip`+`ic_chevron` 包进 `Row`（CenterVertically）同基线与名称省略互不挤压。 |
 | 2026-12-03 | 本条 | T-111 | `MediaGridAdapter.VH` 加 layout 监听把封面高度设为卡片同宽（1:1）；hero 存储行右侧新增「可用 X」胶囊（`home_free_pill`），`home_storage_line` 去掉「· 可用 %3$s」。 |
 | 2026-12-03 | 本条 | T-110 | 空目录插画 132→108dp（同心圆/图标同比例缩小）；`MeScreen` 分组 chevron 旋转改 `animateFloatAsState`。 |
 | 2026-12-03 | 本条 | T-109 | 首页「最近文件」接 `FavoritesStore.recents`：`HomeRecentRow`/`homeRecentRowsFrom`（取 3 条、按扩展名分类）+ `RecentRows` 渲染 + 空态带图标；`HomeStateTest.recentRowsTakeThreeAndClassify`。 |

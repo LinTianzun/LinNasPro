@@ -536,13 +536,19 @@ private fun LibCard(
             lib.readOnly -> stringResource(R.string.files_read_only) to colors.danger
             else -> stringResource(R.string.files_lib_writable) to colors.success
         }
-        LibChip(label, tint)
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron),
-            contentDescription = null,
-            tint = colors.textDim,
-            modifier = Modifier.padding(start = 5.dp).size(15.dp),
-        )
+        // 右侧状态组与箭头同基线并排,长库名时 Column(weight=1) 先省略,状态组不换行。
+        Row(
+            modifier = Modifier.padding(start = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LibChip(label, tint)
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron),
+                contentDescription = null,
+                tint = colors.textDim,
+                modifier = Modifier.padding(start = 5.dp).size(15.dp),
+            )
+        }
     }
 }
 
