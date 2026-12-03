@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 系统设置弹窗:服务器名称 / 访问口令 / 安全与清理 / 告警阈值 / 网络唤醒 / 维护 / 系统信息。
 // 用户管理(admin)在此内嵌为独立页签。
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnField from '@/components/ui/LnField.vue'
@@ -26,7 +26,9 @@ import { SIZE_META, THEME_META, useUiStore, type UiSize } from '@/stores/ui'
 import { askConfirm } from '@/lib/confirm'
 
 // 面板既可嵌在弹窗(SettingsModal)里,也可作为 /settings 页面主体。
-withDefaults(defineProps<{ open?: boolean }>(), { open: true })
+// showTabs=false 时由页面版的左侧分组导航驱动切页(SettingsView)。
+withDefaults(defineProps<{ open?: boolean; showTabs?: boolean }>(), { open: true, showTabs: true })
+const emit = defineEmits<{ (e: 'dirty', v: boolean): void; (e: 'saving', v: boolean): void }>()
 
 const auth = useAuthStore()
 const app = useAppStore()
@@ -179,6 +181,22 @@ async function save() {
     saving.value = false
   }
 }
+
+/** 页面版(SettingsView)用左侧导航驱动:切页 + 滚到某个小节。 */
+async function selectTab(name: string, anchor?: string) {
+  if ((TABS as readonly string[]).includes(name)) tab.value = name as (typeof TABS)[number]
+  await nextTick()
+  if (!anchor) {
+    document.querySelector('.settings-page__main')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    return
+  }
+  document.getElementById(`set-${anchor}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+}
+
+watch(dirty, (v) => emit('dirty', v), { immediate: true })
+watch(saving, (v) => emit('saving', v), { immediate: true })
+
+defineExpose({ selectTab, save, dirty, saving })
 
 async function addWol() {
   const name = wolName.value.trim()
@@ -383,7 +401,7 @@ onUnmounted(() => {
 
 <template>
   <div class="set__panel">
-  <div class="set__tabs">
+  <div v-if="showTabs" class="set__tabs">
     <button
       v-for="t in TABS"
       :key="t"
@@ -448,25 +466,52 @@ onUnmounted(() => {
 
   <!-- 常规 -->
   <div v-else-if="tab === '常规'" class="set__form">
-    <p class="set__group">通用</p>
-    <LnField label="服务器名称" hint="显示在标题栏、品牌区与扫码说明">
-      <LnInput v-model="serverName" placeholder="例如:林知雨的NAS" />
-    </LnField>
-    <p class="set__group">安全</p>
-    <LnField v-if="!info?.multiUser" label="访问口令" hint="留空保持不变;修改后旧口令立即失效">
-      <LnInput v-model="token" type="password" placeholder="不修改则留空" />
-    </LnField>
-    <div class="set__grid">
-      <LnField label="闲置锁定(分钟)"><LnInput v-model.number="idleLock" /></LnField>
-      <LnField label="空间告警阈值(%)"><LnInput v-model.number="warnPct" /></LnField>
-      <LnField label="空间危急阈值(%)"><LnInput v-model.number="critPct" /></LnField>
-    </div>
-    <p class="set__group">存储与索引</p>
-    <div class="set__grid">
-      <LnField label="回收站保留(天)"><LnInput v-model.number="trashDays" /></LnField>
-      <LnField label="转码缓存上限(MB)"><LnInput v-model.number="cacheMB" /></LnField>
-      <LnField label="索引对账间隔(秒)"><LnInput v-model.number="refreshSec" /></LnField>
-    </div>
+    <section id="set-general" class="set__sec">
+      <p class="set__group">通用</p>
+      <LnField label="服务器名称" hint="显示在标题栏、品牌区与扫码说明">
+        <LnInput v-model="serverName" placeholder="例如:林知雨的NAS" />
+      </LnField>
+    </section>
+
+    <section id="set-security" class="set__sec">
+      <p class="set__group">账号与安全</p>
+      <LnField v-if="!info?.multiUser" label="访问口令" hint="留空保持不变;修改后旧口令立即失效">
+        <LnInput v-model="token" type="password" placeholder="不修改则留空" />
+      </LnField>
+      <div class="set__grid">
+        <LnField label="闲置锁定(分钟)"><LnInput v-model.number="idleLock" /></LnField>
+      </div>
+    </section>
+
+    <section id="set-notify" class="set__sec">
+      <p class="set__group">通知</p>
+      <div class="set__grid">
+        <LnField label="空间告警阈值(%)"><LnInput v-model.number="warnPct" /></LnField>
+        <LnField label="空间危急阈值(%)"><LnInput v-model.number="critPct" /></LnField>
+      </div>
+    </section>
+
+    <section id="set-index" class="set__sec">
+      <p class="set__group">存储库与索引</p>
+      <div class="set__grid">
+        <LnField label="索引对账间隔(秒)"><LnInput v-model.number="refreshSec" /></LnField>
+      </div>
+    </section>
+
+    <section id="set-trash" class="set__sec">
+      <p class="set__group">回收站与清理</p>
+      <div class="set__grid">
+        <LnField label="回收站保留(天)"><LnInput v-model.number="trashDays" /></LnField>
+      </div>
+    </section>
+
+    <section id="set-transcode" class="set__sec">
+      <p class="set__group">缩略图与转码</p>
+      <div class="set__grid">
+        <LnField label="转码缓存上限(MB)"><LnInput v-model.number="cacheMB" /></LnField>
+      </div>
+    </section>
+
     <div class="set__foot">
       <span class="set__dim">{{ dirty ? '有未保存的修改' : '与服务器一致' }}</span>
       <LnBtn variant="primary" size="sm" :loading="saving" :disabled="!dirty" @click="save">保存</LnBtn>
@@ -775,6 +820,18 @@ onUnmounted(() => {
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 .set__seg-btn--on { background: var(--l-primary); color: var(--l-on-primary); }
+.set__sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  scroll-margin-top: 24px;
+}
+.set__sec + .set__sec { margin-top: var(--sp-3); }
+.set__sec > .set__group { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); font-weight: 650; color: var(--l-text); }
 .set__grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

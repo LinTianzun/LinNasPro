@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest'
+import {
+  SETTINGS_NAV,
+  findSettingsNavItem,
+  searchSettingsNav,
+  visibleSettingsNav,
+} from './settingsNav'
+
+const KEYS = SETTINGS_NAV.flatMap((g) => g.items.map((it) => it.key))
+
+describe('settingsNav', () => {
+  it('分组与条目不重复,且覆盖 12 个分组', () => {
+    expect(KEYS).toHaveLength(12)
+    expect(new Set(KEYS).size).toBe(12)
+    expect(SETTINGS_NAV.map((g) => g.title)).toEqual(['通用', '存储', '访问', '系统'])
+  })
+
+  it('管理员看到全部 12 项,普通用户看不到「用户与权限」', () => {
+    expect(visibleSettingsNav(true).flatMap((g) => g.items)).toHaveLength(12)
+    const viewer = visibleSettingsNav(false).flatMap((g) => g.items)
+    expect(viewer).toHaveLength(11)
+    expect(viewer.some((it) => it.key === 'users')).toBe(false)
+  })
+
+  it('搜索按口语关键词命中(转码 / 开机 / 密码)', () => {
+    expect(searchSettingsNav('转码', true).map((it) => it.key)).toEqual(['transcode'])
+    expect(searchSettingsNav('开机', true).map((it) => it.key)).toEqual(['wol'])
+    const pwd = searchSettingsNav('密码', true).map((it) => it.key)
+    expect(pwd).toContain('security')
+  })
+
+  it('搜索大小写不敏感、可匹配标签与所属页签,空 query 返回全部', () => {
+    expect(searchSettingsNav('WOL', true).map((it) => it.key)).toEqual(['wol'])
+    expect(searchSettingsNav('外观', true).map((it) => it.key)).toEqual(['appearance'])
+    expect(searchSettingsNav('   ', true)).toHaveLength(12)
+    expect(searchSettingsNav('不存在的词', true)).toHaveLength(0)
+  })
+
+  it('非管理员搜索也搜不到「用户」分组', () => {
+    expect(searchSettingsNav('用户', false)).toHaveLength(0)
+    expect(searchSettingsNav('用户', true).map((it) => it.key)).toEqual(['users'])
+  })
+
+  it('findSettingsNavItem 能按 key 取到条目,非管理员取管理项为 null', () => {
+    expect(findSettingsNavItem('trash', true)?.anchor).toBe('trash')
+    expect(findSettingsNavItem('users', true)?.tab).toBe('用户')
+    expect(findSettingsNavItem('users', false)).toBeNull()
+  })
+})

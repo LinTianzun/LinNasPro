@@ -1,0 +1,160 @@
+// E2E:系统设置(方案 A 骨架)—— 左侧分组导航 / 搜索 / 切页与锚点滚动 / 未保存保存条。
+// mock 里 /api/settings 用有状态对象,POST 后 GET 返回新值,才能断言「保存后保存条消失」。
+import { test, expect, type Page } from './fixtures'
+import { login } from './helpers'
+
+interface MockSettings {
+  version: string
+  serverName: string
+  port: number
+  host: string
+  dataDir: string
+  tokenSet: boolean
+  libCount: number
+  goos: string
+  goarch: string
+  ffmpeg: boolean
+  vaultDir: string
+  serverNow: number
+  idleLockMinutes: number
+  multiUser: boolean
+  userCount: number
+  trashRetentionDays: number
+  transcodeCacheMB: number
+  indexRefreshSeconds: number
+  spaceWarnPercent: number
+  spaceCriticalPercent: number
+  spaceQuotaMB: number
+  spaceMaxFileMB: number
+  spaceRetentionDays: number
+  backupEnabled: boolean
+  backupTarget: string
+  backupIntervalHours: number
+  backupKeep: number
+  backupPasswordSet: boolean
+  index: { fileCount: number }
+  vaultExists: boolean
+}
+
+function initialSettings(): MockSettings {
+  return {
+    version: '2.2.0',
+    serverName: '测试机',
+    port: 52780,
+    host: '0.0.0.0',
+    dataDir: 'D:\\linnas-data',
+    tokenSet: true,
+    libCount: 1,
+    goos: 'windows',
+    goarch: 'amd64',
+    ffmpeg: true,
+    vaultDir: 'D:\\linnas-data\\vault',
+    serverNow: 1700000000,
+    idleLockMinutes: 10080,
+    multiUser: true,
+    userCount: 1,
+    trashRetentionDays: 30,
+    transcodeCacheMB: 2048,
+    indexRefreshSeconds: 600,
+    spaceWarnPercent: 10,
+    spaceCriticalPercent: 5,
+    spaceQuotaMB: 0,
+    spaceMaxFileMB: 0,
+    spaceRetentionDays: 0,
+    backupEnabled: false,
+    backupTarget: '',
+    backupIntervalHours: 24,
+    backupKeep: 7,
+    backupPasswordSet: false,
+    index: { fileCount: 538 },
+    vaultExists: false,
+  }
+}
+
+/** 设置页依赖的若干个端点:有状态 settings + 几个空列表。 */
+async function mockSettings(page: Page): Promise<{ patches: Record<string, unknown>[]; state: MockSettings }> {
+  const state = initialSettings()
+  const patches: Record<string, unknown>[] = []
+  await page.route('**/api/settings', async (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as Record<string, unknown>
+      patches.push(body)
+      Object.assign(state, body)
+      await route.fulfill({ json: { ok: true } })
+      return
+    }
+    await route.fulfill({ json: state })
+  })
+  await page.route('**/api/wol', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/space/status', (route) =>
+    route.fulfill({ json: { messageCount: 0, unread: 0, bytes: 0, quotaMB: 0 } }),
+  )
+  await page.route('**/api/system/backup/status', (route) =>
+    route.fulfill({ json: { enabled: false, target: '', lastRun: null } }),
+  )
+  await page.route('**/api/users', (route) => route.fulfill({ json: [] }))
+  return { patches, state }
+}
+
+test.describe('系统设置(方案 A 骨架)', () => {
+  test.beforeEach(async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await mockSettings(page)
+    await login(page)
+  })
+
+  test('左侧分组导航存在,点击切换面板页', async ({ page }) => {
+    await page.goto('/#/settings')
+    await expect(page.getByTestId('settings-nav')).toBeVisible()
+    // 四个分组标题都在
+    for (const title of ['通用', '存储', '访问', '系统']) {
+      await expect(page.getByTestId('settings-nav').getByText(title, { exact: true }).first()).toBeVisible()
+    }
+    // 默认落在「通用」:服务器名称可见,系统信息不可见
+    await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeVisible()
+
+    await page.getByTestId('settings-nav-system').click()
+    // 面板切到「系统信息」页:运行平台与数据目录都来自 mock 的 settings
+    await expect(page.getByText('运行平台', { exact: true })).toBeVisible()
+    await expect(page.getByText('windows/amd64', { exact: true })).toBeVisible()
+    await expect(page.getByText('D:\\linnas-data', { exact: true })).toBeVisible()
+  })
+
+  test('搜索按设置项命中,并能跳到对应小节', async ({ page }) => {
+    await page.goto('/#/settings')
+    await page.getByTestId('settings-search').fill('转码')
+    await expect(page.getByTestId('settings-search-count')).toContainText('1')
+    await expect(page.getByTestId('settings-nav-transcode')).toBeVisible()
+    await expect(page.getByTestId('settings-nav-general')).toHaveCount(0)
+
+    await page.getByTestId('settings-nav-transcode').click()
+    await expect(page.getByText('转码缓存上限(MB)')).toBeVisible()
+    // 锚点所在小节被滚进视口(平滑滚动,轮询等它落位)
+    await expect
+      .poll(async () => (await page.locator('#set-transcode').boundingBox())?.y ?? 9999, { timeout: 3000 })
+      .toBeLessThan(620)
+
+    // 搜不到时给出空态
+    await page.getByTestId('settings-search').fill('不存在的设置')
+    await expect(page.getByTestId('settings-search-empty')).toBeVisible()
+  })
+
+  test('改动后出现保存条,保存后消失且提交了改动', async ({ page }) => {
+    const { patches } = await mockSettingsAgain(page)
+    await page.goto('/#/settings')
+    await expect(page.getByTestId('settings-savebar')).toHaveCount(0)
+
+    await page.getByPlaceholder('例如:林知雨的NAS').fill('测试NAS-改')
+    await expect(page.getByTestId('settings-savebar')).toBeVisible()
+    await page.getByTestId('settings-save').click()
+
+    await expect.poll(() => patches.length).toBeGreaterThan(0)
+    expect(patches[0].serverName).toBe('测试NAS-改')
+    await expect(page.getByTestId('settings-savebar')).toHaveCount(0)
+  })
+})
+
+/** 单独再注册一次,拿到本次测试的 patches 数组(路由后注册覆盖先注册)。 */
+async function mockSettingsAgain(page: Page) {
+  return mockSettings(page)
+}

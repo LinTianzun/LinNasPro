@@ -106,3 +106,8 @@ src/features/settings/
 - 修改阈值 → 底部出现保存条 → 保存后 toast 成功且刷新页面值保持。
 - 危险操作必须二次确认，确认前不发请求。
 - axe 无 serious/critical；键盘可达（Tab 顺序为导航 → 内容 → 保存条）。
+
+### 3.7 落地进度（2026-12-03）
+
+- **已落地（第一步的骨架部分）**：`SettingsView` 改为「左侧 `SettingsNav` + 右侧 `SettingsPanel`」双栏；`SettingsPanel` 新增 `showTabs=false` 页面模式与 `selectTab(tab, anchor)`、`dirty/saving` 事件，常规页拆成 `#set-general / #set-security / #set-notify / #set-index / #set-trash / #set-transcode` 六个小节卡片；`settingsNav.ts` 提供 12 项的可见性与搜索（纯函数，含 6 例单测）；搜索框、sticky 保存条、≤900px 折叠导航与 `?section=` 深链均已可用。
+- **待做**：剩余分组（外观 / 网络唤醒 / 对话空间 / 异地备份 / 维护 / 系统信息 / 用户）仍复用旧面板渲染，尚未按「每行一行灰字副作用 + 危险描边卡」逐条重排；开关类未统一 `role="switch"`；移动端单列还需按组折叠（现在整页单列 + 导航折叠）。
