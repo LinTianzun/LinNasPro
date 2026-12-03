@@ -128,7 +128,7 @@ private fun StatCell(value: String, label: String, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit) {
+private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> Unit) {
     val lin = LocalLinNasColors.current
     val ctx = LocalContext.current
     // 设计稿 v6:亮主色 → 紫 的双色渐变(深色主题提亮 top、加紫底),内层叠柔光与底部压暗
@@ -199,6 +199,12 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit) {
                         Spacer(Modifier.width(6.dp))
                         Text("v" + state.serverVersion, color = lin.onPrimary.copy(alpha = .7f), fontSize = 10.sp)
                     }
+                }
+                IconButton(onClick = onSearch, modifier = Modifier.size(26.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_search), null,
+                        tint = lin.onPrimary.copy(alpha = .85f), modifier = Modifier.size(15.dp),
+                    )
                 }
                 if (state.roleAdmin) {
                     Text(
@@ -594,13 +600,18 @@ private fun WatchRows(state: HomeUiState) {
 }
 
 @Composable
-fun HomeScreen(state: HomeUiState, onRefresh: () -> Unit, onQuick: (HomeQuick) -> Unit) {
+fun HomeScreen(
+    state: HomeUiState,
+    onRefresh: () -> Unit,
+    onQuick: (HomeQuick) -> Unit,
+    onSearch: () -> Unit,
+) {
     val lin = LocalLinNasColors.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        HeroCard(state, onRefresh)
+        HeroCard(state, onRefresh, onSearch)
         Spacer(Modifier.height(14.dp))
         QuickGrid(onQuick)
 

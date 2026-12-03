@@ -23,6 +23,7 @@ import com.linnaspro.app.OfflineDownloader
 import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.PlaybackStore
 import com.linnaspro.app.R
+import com.linnaspro.app.FileDetailActivity
 import com.linnaspro.app.ScreenUi
 import com.linnaspro.app.ServerConfig
 import com.linnaspro.app.CollectionsActivity
@@ -417,7 +418,7 @@ class FileTabController(
         if (!e.isDir) {
             actions += ctx.getString(R.string.ft_share_to_space) to { shareToSpace(vp) }
         }
-        actions += ctx.getString(R.string.action_detail) to { showInfoDialog(vp, e) }
+        actions += ctx.getString(R.string.action_detail) to { FileDetailActivity.start(ctx, vp, e.name, e.size) }
         actions += ctx.getString(R.string.ft_download_zip) to { downloadZip(vp, e) }
         // 归档解压(ZIP / TAR / TAR.GZ / TGZ / GZ):需要写权限与可写目标目录。
         if (!e.isDir && host.canWrite() && FileFilters.isExtractableArchive(e.name)) {
@@ -885,6 +886,14 @@ class FileTabController(
             sheet.row(R.drawable.ic_folder, ctx.getString(R.string.ft_restore_media)) { batchMediaHide(vps, hidden = false) }
         }
         sheet.row(R.drawable.ic_download, ctx.getString(R.string.ft_add_offline)) { batchOffline(picked) }
+        // V6:单选时长按菜单也能进「文件详情」页(与行内 ⋯ → 详情一致)。
+        if (picked.size == 1) {
+            val single = picked[0]
+            sheet.row(R.drawable.ic_info, ctx.getString(R.string.action_detail)) {
+                exitSelection()
+                FileDetailActivity.start(ctx, vps[0], single.name, single.size)
+            }
+        }
         sheet.tonal(ctx.getString(R.string.action_cancel)) { sheet.dismiss() }
         sheet.show()
     }

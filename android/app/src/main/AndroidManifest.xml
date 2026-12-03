@@ -110,6 +110,12 @@
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- v4 界面改版 P4:备份与恢复 -->
         <activity
+            android:name=".SearchActivity"
+            android:exported="false" />
+        <activity
+            android:name=".FileDetailActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.backup.BackupActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />

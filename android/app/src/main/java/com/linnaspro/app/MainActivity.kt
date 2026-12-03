@@ -491,6 +491,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                         state = homeState.value,
                         onRefresh = { homeTab.refresh() },
                         onQuick = ::onHomeQuick,
+                        onSearch = { SearchActivity.start(this@MainActivity) },
                     )
                 }
             }
