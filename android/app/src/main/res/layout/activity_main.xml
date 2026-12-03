@@ -508,6 +508,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="18dp"
+                        android:id="@+id/uploadHeading"
                         android:text="@string/transfer_upload_queue" />
 
                     <LinearLayout
@@ -564,6 +565,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="22dp"
+                        android:id="@+id/offlineHeading"
                         android:text="@string/offline_title" />
 
                     <LinearLayout
@@ -603,6 +605,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="22dp"
+                        android:id="@+id/downloadsHeading"
                         android:text="@string/transfer_downloads" />
 
                     <LinearLayout

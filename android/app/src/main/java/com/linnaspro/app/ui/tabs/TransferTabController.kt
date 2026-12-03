@@ -48,6 +48,10 @@ class TransferTabController(
     private lateinit var offlineList: LinearLayout
     private lateinit var offlineEmpty: View
     private lateinit var serverTaskList: LinearLayout
+    private lateinit var uploadHeading: android.widget.TextView
+    private lateinit var offlineHeading: android.widget.TextView
+    private lateinit var downloadsHeading: android.widget.TextView
+    private lateinit var serverHeading: android.widget.TextView
     private lateinit var serverTaskEmpty: View
     private lateinit var statusText: android.widget.TextView
 
@@ -85,6 +89,10 @@ class TransferTabController(
         offlineList = root.findViewById(R.id.offlineList)
         offlineEmpty = root.findViewById(R.id.offlineEmpty)
         serverTaskList = root.findViewById(R.id.serverTasksList)
+        uploadHeading = root.findViewById(R.id.uploadHeading)
+        offlineHeading = root.findViewById(R.id.offlineHeading)
+        downloadsHeading = root.findViewById(R.id.downloadsHeading)
+        serverHeading = root.findViewById(R.id.serverTasksTitle)
         serverTaskEmpty = root.findViewById(R.id.serverTasksEmpty)
         statusText = root.findViewById(R.id.transfersStatusText)
     }
@@ -101,6 +109,12 @@ class TransferTabController(
     }
 
     /** 每秒轮询入口(原 poller 只在本 Tab 可见时调用)。 */
+    /** 分节标题带上数量(设计稿「进行中 · 4」),空时只显示标题。 */
+    private fun setHeading(v: android.widget.TextView, base: Int, count: Int) {
+        val title = ctx.getString(base)
+        v.text = if (count > 0) ctx.getString(R.string.transfer_section_count, title, count) else title
+    }
+
     fun refresh() {
         renderUploads()
         renderOffline()
@@ -147,6 +161,7 @@ class TransferTabController(
 
     private fun renderServerTasks() {
         serverTaskEmpty.visibility = if (serverTasks.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        setHeading(serverHeading, R.string.transfer_server_tasks, serverTasks.size)
         val alive = serverTasks.mapTo(HashSet()) { it.id }
         for (k in serverTaskViews.keys.filter { it !in alive }) {
             serverTaskViews.remove(k)?.let { serverTaskList.removeView(it) }
@@ -193,6 +208,7 @@ class TransferTabController(
 
     private fun renderUploads() {
         val tasks = UploadService.progress.values.toList()
+        setHeading(uploadHeading, R.string.transfer_upload_queue, tasks.size)
         transferEmpty.visibility = if (tasks.isEmpty()) View.VISIBLE else View.GONE
         val inflater = android.view.LayoutInflater.from(ctx)
         // 复用已有行视图:不要每次轮询都 removeAllViews,否则进度条每秒从 0 重播,看起来像没进度。
@@ -259,6 +275,7 @@ class TransferTabController(
         offlineList.removeAllViews()
         offlineViews.clear()
         val offs = OfflineStore.all(ctx)
+        setHeading(offlineHeading, R.string.offline_title, offs.size)
         offlineEmpty.visibility = if (offs.isEmpty()) View.VISIBLE else View.GONE
         val inflater = android.view.LayoutInflater.from(ctx)
         for (o in offs) {
@@ -329,6 +346,7 @@ class TransferTabController(
         downloadList.removeAllViews()
         downloadViews.clear()
         val downloads = TransferStore.all(ctx)
+        setHeading(downloadsHeading, R.string.transfer_downloads, downloads.size)
         downloadEmpty.visibility = if (downloads.isEmpty()) View.VISIBLE else View.GONE
         val inflater = android.view.LayoutInflater.from(ctx)
         for (d in downloads) {

@@ -184,6 +184,7 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-081 | i18n 齐平校验：`values/strings.xml` 与 `values-en/strings.xml` 各 1329 条、双向差集为空；新版页面（首页/我的/备份/传输/媒体头部）文案全部 stringResource，无新增硬编码；英文长句已按 `maxLines=1 + Ellipsis` 兜底。 |
 | 2026-12-03 | 本条 | T-082 | 发版 1.9.6 / versionCode 108：`release.ps1 -AndroidOnly` 产出 APK 与 `android-version.json`；CHANGELOG/PLAN/DEVELOPMENT_STATUS/AGENTS/README/RELEASING/ARCHITECTURE 版本行同步。 |
 | 2026-12-03 | 本条 | T-083 | 新增 `docs/ANDROID_UI_ACCEPTANCE.md`：9 组 30 项真机清单（导航/首页/文件/我的/备份/传输/媒体/主题语言/升级回滚），含问题记录表，供设备上逐项勾选。 |
+| 2026-12-03 | 本条 | T-098 | 传输页分节标题带数量：新增 `transfer_section_count` 词条与 `setHeading()`（`TransferTabController`），四段标题改为「标题 · N」，空时只显标题；`activity_main.xml` 对应标题加 id（服务端任务复用已有 `serverTasksTitle`）。 |
 | 2026-12-03 | 本条 | T-096 | 传输页页头：`activity_main.xml` 顶部新增「传输」22sp 标题 + `transfer_page_sub` 副标题；卡片圆角改 `@dimen/radius_lg`；分节标题 marginTop 26→18dp。 |
 | 2026-12-03 | 本条 | T-097 | 媒体页页头：`MediaHeaderBar` 顶部新增「媒体」标题 + `media_page_sub` 副标题（前置于类型/模式分段）。 |
 | 2026-12-03 | 本条 | T-094 | 底栏改悬浮胶囊：新增 `ui/nav/AppBottomBar.kt`（Compose，5 项/选中 12% 主色胶囊/圆角 22/描边），`activity_main.xml` 用 `bottomNavCompose` 替换 `BottomNavigationView`；`MainActivity` 统一 `selectTabFor(Tab)`（含 restore/返回键/openSettings 隐藏），删除 `tabToId`。 |

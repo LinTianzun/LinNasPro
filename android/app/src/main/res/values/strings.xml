@@ -1193,6 +1193,7 @@
     <string name="me_placeholder">我的建设中</string>
     <string name="tab_files">文件</string>
     <string name="tab_media">媒体</string>
+    <string name="transfer_section_count">%1$s · %2$d</string>
     <string name="transfer_page_sub">上传 · 下载 · 相册备份 · 离线缓存</string>
     <string name="media_page_sub">照片 · 视频 · 音乐</string>
     <string name="tab_transfers">传输</string>
