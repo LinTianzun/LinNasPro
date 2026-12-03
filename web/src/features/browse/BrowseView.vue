@@ -17,6 +17,7 @@ import LnSelect from '@/components/ui/LnSelect.vue'
 import Breadcrumb from './Breadcrumb.vue'
 import FileEntry from './FileEntry.vue'
 import ScopeRail from './ScopeRail.vue'
+import { useDetailPanel } from './useDetailPanel'
 import LibraryGrid from './LibraryGrid.vue'
 import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
@@ -162,8 +163,13 @@ watch([allSelected, someSelected], () => {
 
 // ---------- 键盘导航(↑↓/Home/End/PgUp/PgDn、Shift 扩选、空格预览、u/n/r/v、Alt+←) ----------
 const cursor = ref(-1)
-// 右侧详情面板当前展示的条目(单击本体切换,双击进入下一层/打开)
-const detailEntry = ref<LsEntry | null>(null)
+// 右侧详情面板:四类详情互斥,统一由 useDetailPanel 收敛成单一状态
+const { detailEntry, typeRow, aggRow, detailLib, detailTag, clearDetail } = useDetailPanel<
+  LsEntry,
+  KindHit,
+  AggRow,
+  OverviewResp['libs'][number]
+>()
 /** ≤900px:范围栏以抽屉形式出现 */
 const railOpen = ref(false)
 
@@ -172,13 +178,11 @@ type RailLib = OverviewResp['libs'][number]
 const router = useRouter()
 const auth = useAuthStore()
 const railLibs = ref<RailLib[]>([])
-const detailLib = ref<RailLib | null>(null)
 // 跨库「按类型」视图:数据来自服务端索引(已排除媒体库不可见内容)
 const typeKind = ref('')
 const typeItems = ref<KindHit[]>([])
 const typeTotal = ref(0)
 const typeLoading = ref(false)
-const typeRow = ref<KindHit | null>(null)
 // 左栏徽标计数(懒加载,失败不打扰)
 const counts = ref({
   all: 0,
@@ -304,7 +308,6 @@ const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
 const aggInfo = computed(() => AGG_META[(aggScope.value ?? 'favorites') as AggScope])
 const aggRows = ref<AggRow[]>([])
 const aggLoading = ref(false)
-const aggRow = ref<AggRow | null>(null)
 
 /** 时间戳归一:毫秒 -> 秒(fmtTime 按秒解释) */
 function toSec(t?: number) {
@@ -1128,7 +1131,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       <span v-else>尚未启用存储库</span>
     </div>
 
-    <div class="browse__wrap">
+    <div class="browse__wrap" :data-detail="detailTag ?? ''">
       <div v-if="railOpen" class="browse__railov" @click.self="railOpen = false" />
       <ScopeRail
         class="browse__rail"
@@ -1368,7 +1371,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       <aside v-if="!detailEntry && !detailLib && typeRow" class="bwdetail" data-testid="detail-type" aria-label="文件详情">
         <div class="bwdetail__hd">
           <span class="bwdetail__hd-t">详情</span>
-          <button class="bwdetail__x" type="button" title="关闭" @click="typeRow = null">
+          <button class="bwdetail__x" type="button" title="关闭" @click="clearDetail('type')">
             <LnIcon name="x" :size="14" />
           </button>
         </div>
@@ -1389,7 +1392,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       <aside v-if="detailEntry" class="bwdetail" data-testid="detail" aria-label="条目详情">
         <div class="bwdetail__hd">
           <span class="bwdetail__hd-t">详情</span>
-          <button class="bwdetail__x" type="button" title="关闭" @click="detailEntry = null">
+          <button class="bwdetail__x" type="button" title="关闭" @click="clearDetail('entry')">
             <LnIcon name="x" :size="14" />
           </button>
         </div>
@@ -1424,7 +1427,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       <aside v-if="aggRow" class="bwdetail" aria-label="条目详情">
         <div class="bwdetail__hd">
           <span class="bwdetail__hd-t">详情</span>
-          <button class="bwdetail__x" type="button" title="关闭" @click="aggRow = null">
+          <button class="bwdetail__x" type="button" title="关闭" @click="clearDetail('agg')">
             <LnIcon name="x" :size="14" />
           </button>
         </div>
@@ -1460,7 +1463,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       <aside v-if="!detailEntry && detailLib" class="bwdetail" data-testid="detail-lib" aria-label="存储库详情">
         <div class="bwdetail__hd">
           <span class="bwdetail__hd-t">详情</span>
-          <button class="bwdetail__x" type="button" title="关闭" @click="detailLib = null">
+          <button class="bwdetail__x" type="button" title="关闭" @click="clearDetail('lib')">
             <LnIcon name="x" :size="14" />
           </button>
         </div>
