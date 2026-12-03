@@ -35,3 +35,30 @@ test.describe('全局搜索', () => {
     await expect(page.getByTestId('search-section-files')).toHaveCount(0)
   })
 })
+
+// 2026-12 视觉重做:页头 + 搜索卡分段控件 + 双栏结果卡(参考图)
+test.describe('全局搜索:视觉与双栏', () => {
+  test.beforeEach(async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await setupDataMock(page)
+    await login(page)
+  })
+
+  test('地址栏带关键词进入时显示「搜索「关键词」」页头,并默认双栏展示', async ({ page }) => {
+    await page.goto('/#/search?q=mp4')
+    await expect(page.getByTestId('search-title')).toHaveText('搜索「mp4」')
+    // 默认范围「全部」:文件名与正文两类结果同时出现
+    await expect(page.getByTestId('search-scope-all')).toHaveClass(/src-scope--on/)
+    await expect(page.getByTestId('search-section-files')).toBeVisible()
+    await expect(page.locator('.src-cols .search__sec')).toHaveCount(2)
+  })
+
+  test('命中关键词在结果里高亮,图标底板按类型着色', async ({ page }) => {
+    await page.goto('/#/search?q=mp4')
+    const mark = page.locator('mark.search__hit').first()
+    await expect(mark).toBeVisible()
+    await expect(mark).toHaveText('mp4')
+    // 视频行的图标底板带 data-kind=video,用于区分类型配色
+    await expect(page.locator('.srow__ic[data-kind="video"]').first()).toBeVisible()
+  })
+})

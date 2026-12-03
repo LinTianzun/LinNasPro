@@ -47,7 +47,8 @@ const SORTS: { value: SearchSort; label: string }[] = [
 ]
 
 const q = ref('')
-const scope = ref<Scope>('name')
+/** 默认「全部」:文件名与正文同时返回,与参考图的双栏结果一致 */
+const scope = ref<Scope>('all')
 const lib = ref('')
 const nameHits = ref<IndexHit[]>([])
 const contentHits = ref<ContentHit[]>([])
@@ -225,7 +226,17 @@ onMounted(() => {
 <template>
   <div class="search">
 
-    <h1 class="sr-only">全局搜索</h1>
+    <header class="src-head">
+      <div class="src-head__main">
+        <p class="src-head__crumb">全局搜索</p>
+        <h1 class="src-head__h1" data-testid="search-title">{{ q.trim() ? `搜索「${q.trim()}」` : '全局搜索' }}</h1>
+        <p class="src-head__sub">文件名 + 正文索引(已索引文档的内容);结果按类型分组,支持列表 / 网格视图</p>
+      </div>
+      <div v-if="done" class="src-head__stat">
+        <span>文件<b>{{ shownNameTotal }}</b></span>
+        <span>正文<b>{{ shownContentTotal }}</b></span>
+      </div>
+    </header>
     <div class="src-bar">
       <LnIcon name="search" :size="17" class="src-bar__ic" />
       <input
@@ -236,7 +247,7 @@ onMounted(() => {
         @keyup.enter="run"
       >
       <button v-if="q" class="src-bar__clear" type="button" title="清空" @click="q = ''">✕</button>
-      <div class="src-scopes">
+      <div class="src-scopes src-seg">
         <button
           v-for="sc in SCOPES"
           :key="sc.key"
@@ -305,14 +316,16 @@ onMounted(() => {
         <div v-if="viewMode === 'list'" class="search__rows">
           <div v-for="h in filteredNameHits" :key="h.path" class="srow" data-testid="search-row" @click="openHit(h)">
             <span v-if="listThumb(h)" class="srow__thumb"><img decoding="async" :src="listThumb(h)" loading="lazy" alt="" @error="failThumb('l:' + h.path)"></span>
-            <span v-else class="srow__ic"><LnIcon :name="fileIcon(h.name, isDirHit(h))" :size="17" /></span>
-            <span class="srow__name" :title="h.path">
-              <template v-for="(p, i) in highlightParts(h.name, q)" :key="i">
-                <mark v-if="p.hit" class="search__hit">{{ p.text }}</mark>
-                <template v-else>{{ p.text }}</template>
-              </template>
+            <span v-else class="srow__ic" :data-kind="isDirHit(h) ? 'dir' : fileKind(h.name)"><LnIcon :name="fileIcon(h.name, isDirHit(h))" :size="18" /></span>
+            <span class="srow__txt">
+              <span class="srow__nm" :title="h.path">
+                <template v-for="(p, i) in highlightParts(h.name, q)" :key="i">
+                  <mark v-if="p.hit" class="search__hit">{{ p.text }}</mark>
+                  <template v-else>{{ p.text }}</template>
+                </template>
+              </span>
+              <span class="srow__meta">{{ hitMeta(h) }}</span>
             </span>
-            <span class="srow__meta">{{ hitMeta(h) }}</span>
             <button v-if="!isDirHit(h)" class="srow__dl" type="button" title="下载" @click.stop="downloadHit(h)">
               <LnIcon name="download" :size="15" />
             </button>
@@ -697,4 +710,102 @@ onMounted(() => {
   font-size: var(--fs-caption);
   color: var(--l-primary);
 }
+
+/* ===== 2026-12 视觉重做:对齐参考图(页头 + 搜索卡 + 双栏结果卡) ===== */
+.src-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); }
+.src-head__crumb { margin: 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.src-head__h1 { margin: 2px 0 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.015em; }
+.src-head__sub { margin: 6px 0 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.src-head__stat { display: flex; gap: var(--sp-4); flex: none; padding-top: 6px; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.src-head__stat b { margin-left: 6px; color: var(--l-text); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+
+/* 搜索卡:圆角 16、柔和描边,聚焦时主色描边 */
+.search .src-bar {
+  padding: 8px 10px 8px 16px;
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
+}
+.src-bar__in { height: 40px; font-size: var(--fs-md); }
+
+/* 搜索栏内的分段控件(选中段为主色实心胶囊,与参考图一致) */
+.src-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+}
+.src-seg .src-scope {
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  font-weight: 500;
+}
+.src-seg .src-scope:hover { color: var(--l-text); background: transparent; }
+.src-seg .src-scope--on { background: var(--l-primary); color: var(--l-on-primary); font-weight: 600; }
+
+/* 结果卡片 */
+.search__sec {
+  padding: 18px 20px 12px;
+  border-radius: 18px;
+  box-shadow: var(--card-shadow);
+}
+.search__sec-title { margin: 0 0 6px; font-size: var(--fs-md); }
+.search__sec-count { font-size: var(--fs-sm); }
+
+/* 文件行:图标底板 + 名称/元信息两行 + 右侧箭头 */
+.srow {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 8px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.srow::after { content: "›"; margin-left: 2px; color: var(--l-text-dim); font-size: 18px; line-height: 1; }
+.srow:hover { background: var(--l-surface-high); }
+.srow__ic, .srow__thumb {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 11px;
+  overflow: hidden;
+  background: var(--l-surface-high);
+  color: var(--l-primary);
+}
+.srow__thumb img { width: 100%; height: 100%; object-fit: cover; }
+/* 按类型给图标底板配色(避免全站一个蓝色) */
+.srow__ic[data-kind='video'] { background: rgb(124 58 237 / 14%); color: #7c3aed; }
+.srow__ic[data-kind='image'] { background: rgb(16 185 129 / 14%); color: #0f9d76; }
+.srow__ic[data-kind='audio'] { background: rgb(245 158 11 / 16%); color: #b45309; }
+.srow__ic[data-kind='archive'] { background: rgb(100 116 139 / 16%); color: #475569; }
+.srow__ic[data-kind='doc'] { background: rgb(59 130 246 / 14%); color: #1d4ed8; }
+.srow__ic[data-kind='dir'] { background: rgb(99 102 241 / 14%); color: #4f46e5; }
+.srow__txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.srow__nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 500; color: var(--l-text); }
+.srow__meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.srow__dl { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: var(--l-text-dim); }
+.srow__dl:hover { background: var(--l-surface); color: var(--l-primary); }
+mark.search__hit { padding: 0 1px; border-radius: 3px; background: rgb(250 204 21 / 30%); color: inherit; }
+
+/* 正文命中:浅底片段卡 + 关键词高亮 */
+.scard { border: var(--stroke) solid var(--l-outline); border-radius: 12px; background: var(--l-surface); overflow: hidden; }
+.scard__head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; }
+.scard__head:hover { background: var(--l-surface-high); }
+.scard__snips { padding: 0 12px 10px; }
+.scard__snip { margin: 0 0 6px; padding: 8px 10px; border-radius: 8px; background: var(--l-surface-high);
+  font-size: var(--fs-caption); line-height: 1.6; color: var(--l-text-dim); }
+.scard__snip:last-child { margin-bottom: 0; }
+mark.scard__hit { padding: 0 1px; border-radius: 3px; background: rgb(250 204 21 / 30%); color: var(--l-text); font-weight: 600; }
+.scard__dots { color: var(--l-text-dim); }
+.scard__more { margin: 0 12px 10px; color: var(--l-primary); font-size: var(--fs-caption); }
 </style>
