@@ -39,6 +39,7 @@ import { useVaultStore } from '@/stores/vault'
 import { useAppStore } from '@/stores/app'
 import { toast, toastAction } from '@/stores/toast'
 import { jumpVPath, parseJumpPath } from '@/lib/vpathJump'
+import { conflictNames, resolveUploadConflicts, type ConflictMode } from '@/lib/uploadConflict'
 import * as filesApi from '@/api/modules/files'
 import { shareSpaceFile } from '@/api/modules/space'
 import { newClientId } from '@/lib/space'
@@ -645,7 +646,8 @@ const anchor = ref(-1)
 function anyDialogOpen(): boolean {
   return (
     mkdirOpen.value || renameOpen.value || deleteOpen.value || infoOpen.value ||
-    collectOpen.value || vaultImportOpen.value || pickMode.value !== null || rowMenu.value !== null ||
+    conflictOpen.value || collectOpen.value || vaultImportOpen.value || pickMode.value !== null ||
+    rowMenu.value !== null ||
     shareOpen.value || zipOpen.value
   )
 }
@@ -1418,10 +1420,96 @@ function onDrop(e: DragEvent) {
   up.setDrop(false)
   const fs = e.dataTransfer?.files
   if (fs && fs.length > 0 && store.path && !store.readonly) {
-    up.addFiles(fs, store.path)
+    requestUpload(Array.from(fs), store.path)
   }
 }
 onBeforeUnmount(() => up.setDrop(false))
+
+// ---------- 上传同名冲突 ----------
+// 服务端上传完成是 .part 直接 rename 到目标名,同名会被静默覆盖;
+// 所以进队列之前先比对当前目录,重名时让用户选 覆盖 / 跳过 / 自动改名。
+const CONFLICT_KEY = 'linnas_upload_conflict'
+const CONFLICT_MODES: { value: ConflictMode; label: string; desc: string }[] = [
+  { value: 'rename', label: '自动改名', desc: '两个都保留,新文件存为「名称 (1).ext」' },
+  { value: 'overwrite', label: '覆盖', desc: '替换同名文件,原文件内容会丢失' },
+  { value: 'skip', label: '跳过', desc: '同名文件不上传,其余照常' },
+]
+const conflictOpen = ref(false)
+const conflictFiles = ref<File[]>([])
+const conflictTarget = ref('')
+const conflictList = ref<string[]>([])
+const conflictMode = ref<ConflictMode>('rename')
+const conflictRemember = ref(false)
+
+function readRememberedConflictMode(): ConflictMode | null {
+  try {
+    const v = localStorage.getItem(CONFLICT_KEY)
+    return v === 'rename' || v === 'skip' || v === 'overwrite' ? v : null
+  } catch {
+    return null
+  }
+}
+
+/** 加入上传队列的唯一入口:有同名文件时先弹窗,没有就直接开始。 */
+function requestUpload(files: File[], dir: string) {
+  if (!files.length) return
+  const clashes = conflictNames(
+    files.map((f) => f.name),
+    store.entries.map((e) => e.name),
+  )
+  if (!clashes.length) {
+    up.addFiles(files, dir)
+    return
+  }
+  const remembered = readRememberedConflictMode()
+  if (remembered) {
+    applyUploadPlan(files, dir, remembered)
+    return
+  }
+  conflictFiles.value = files
+  conflictTarget.value = dir
+  conflictList.value = clashes
+  conflictMode.value = 'rename'
+  conflictRemember.value = false
+  conflictOpen.value = true
+}
+
+function applyUploadPlan(files: File[], dir: string, mode: ConflictMode) {
+  const plan = resolveUploadConflicts(
+    files.map((f) => ({ file: f, name: f.name })),
+    store.entries.map((e) => e.name),
+    mode,
+  )
+  if (plan.kept.length) up.addFiles(plan.kept.map((k) => k.file), dir, plan.kept.map((k) => k.name))
+  if (plan.skipped.length) {
+    toast(`已跳过 ${plan.skipped.length} 个同名文件`, 'info')
+  } else if (plan.renamed.length) {
+    const first = plan.renamed[0]
+    const more = plan.renamed.length > 1 ? ` 等 ${plan.renamed.length} 个` : ''
+    toast(`同名文件已改名上传:${first.from} → ${first.to}${more}`, 'ok')
+  }
+}
+
+function confirmUploadConflict() {
+  const files = conflictFiles.value
+  const dir = conflictTarget.value
+  const mode = conflictMode.value
+  if (conflictRemember.value) {
+    try {
+      localStorage.setItem(CONFLICT_KEY, mode)
+    } catch {
+      // 隐私模式下写不了,忽略即可
+    }
+  }
+  conflictOpen.value = false
+  conflictFiles.value = []
+  applyUploadPlan(files, dir, mode)
+}
+
+function cancelUploadConflict() {
+  conflictOpen.value = false
+  conflictFiles.value = []
+}
 
 // ---------- 上传按钮 ----------
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -1434,7 +1522,7 @@ function pickFiles() {
 function onFilesChosen(ev: Event) {
   const input = ev.target as HTMLInputElement
   const target = pendingTarget.value || store.path
-  if (input.files && input.files.length > 0 && target) up.addFiles(input.files, target)
+  if (input.files && input.files.length > 0 && target) requestUpload(Array.from(input.files), target)
   pendingTarget.value = ''
   input.value = ''
 }
@@ -1781,6 +1869,48 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       @clear="store.clearSelection()"
     />
 
+    <!-- 上传同名冲突 -->
+    <LnModal v-model="conflictOpen" title="目标文件夹已有同名文件" width="460px">
+      <div class="conflict" data-testid="upload-conflict">
+        <p class="conflict__lead">
+          {{ conflictList.length }} 个待上传文件与当前目录重名:
+        </p>
+        <ul class="conflict__list">
+          <li v-for="n in conflictList.slice(0, 5)" :key="n">{{ n }}</li>
+          <li v-if="conflictList.length > 5" class="conflict__more">
+            …等 {{ conflictList.length }} 个
+          </li>
+        </ul>
+        <div class="conflict__modes" role="radiogroup" aria-label="同名文件处理方式">
+          <label
+            v-for="m in CONFLICT_MODES"
+            :key="m.value"
+            class="conflict__mode"
+            :class="{ 'is-on': conflictMode === m.value }"
+          >
+            <input
+              v-model="conflictMode"
+              type="radio"
+              :value="m.value"
+              :data-testid="`conflict-mode-${m.value}`"
+            />
+            <span class="conflict__mode-main">{{ m.label }}</span>
+            <span class="conflict__mode-desc">{{ m.desc }}</span>
+          </label>
+        </div>
+        <label class="conflict__remember">
+          <input v-model="conflictRemember" type="checkbox" data-testid="conflict-remember" />
+          记住这次选择,以后按同样方式处理
+        </label>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" data-testid="conflict-cancel" @click="cancelUploadConflict">取消</LnBtn>
+        <LnBtn variant="primary" data-testid="conflict-go" @click="confirmUploadConflict">
+          开始上传
+        </LnBtn>
+      </template>
+    </LnModal>
+
     <!-- 新建文件夹 -->
     <LnModal v-model="mkdirOpen" title="新建文件夹" width="380px">
       <LnField label="名称">
@@ -1960,6 +2090,61 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .browse__jump-hint {
   flex: none;
   font-size: var(--fs-caption);
+}
+
+/* 上传同名冲突弹窗 */
+.conflict__lead {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+}
+.conflict__list {
+  margin: 0 0 var(--sp-3);
+  padding-left: 18px;
+  font-size: var(--fs-sm);
+  max-height: 120px;
+  overflow: auto;
+}
+.conflict__more {
+  color: var(--l-text-dim);
+}
+.conflict__modes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.conflict__mode {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--sp-2);
+  align-items: baseline;
+  padding: 8px 10px;
+  border: 1px solid var(--l-outline);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.conflict__mode.is-on {
+  border-color: var(--l-primary);
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 8%, transparent);
+}
+.conflict__mode-main {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.conflict__mode-desc {
+  grid-column: 2;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.conflict__remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--sp-3);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  cursor: pointer;
 }
 
 /* 键盘光标落在 FileList / FileGrid 渲染的行上,需穿透组件 scoped 样式。 */

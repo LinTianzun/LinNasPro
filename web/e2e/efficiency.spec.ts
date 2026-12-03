@@ -142,3 +142,65 @@ test('Ctrl+L 路径跳转:同库换目录、跨库带出库名、Esc 取消', as
   await expect(page.getByTestId('path-jump')).toHaveCount(0)
   await expect(page.getByTestId('breadcrumb')).toContainText('照片归档')
 })
+
+/** 选一个与 lib1 现有文件重名的文件塞进隐藏 input。 */
+async function pickDuplicate(page: import('@playwright/test').Page) {
+  await page.locator('input[type="file"]').setInputFiles({
+    name: '个人文档.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('duplicate'),
+  })
+}
+
+test('上传同名文件:默认自动改名,提示新名字并正常上传', async ({ page, setupMock }) => {
+  await setupMock(page, { scenario: 'normal-user' })
+  await setupDataMock(page)
+  await login(page)
+  await page.goto('/#/browse?lib=lib1')
+  await expect(page.getByTestId('file-entry').first()).toBeVisible()
+
+  await pickDuplicate(page)
+  await expect(page.getByTestId('upload-conflict')).toBeVisible()
+  await expect(page.getByTestId('upload-conflict')).toContainText('个人文档.txt')
+
+  await page.getByTestId('conflict-mode-rename').check()
+  await page.getByTestId('conflict-go').click()
+
+  await expect(page.locator('.ln-toast').filter({ hasText: '个人文档 (1).txt' })).toBeVisible()
+  await expect(page.locator('.tctask')).toHaveCount(1)
+})
+
+test('上传同名文件:可选跳过,不上传也不覆盖', async ({ page, setupMock }) => {
+  await setupMock(page, { scenario: 'normal-user' })
+  await setupDataMock(page)
+  await login(page)
+  await page.goto('/#/browse?lib=lib1')
+  await expect(page.getByTestId('file-entry').first()).toBeVisible()
+
+  await pickDuplicate(page)
+  await page.getByTestId('upload-conflict').waitFor()
+  await page.getByTestId('conflict-mode-skip').check()
+  await page.getByTestId('conflict-go').click()
+
+  await expect(page.locator('.ln-toast').filter({ hasText: '已跳过 1 个同名文件' })).toBeVisible()
+  await expect(page.locator('.tctask')).toHaveCount(0)
+})
+
+test('上传同名文件:记住选择后不再弹窗', async ({ page, setupMock }) => {
+  await setupMock(page, { scenario: 'normal-user' })
+  await setupDataMock(page)
+  await login(page)
+  await page.goto('/#/browse?lib=lib1')
+  await expect(page.getByTestId('file-entry').first()).toBeVisible()
+
+  await pickDuplicate(page)
+  await page.getByTestId('upload-conflict').waitFor()
+  await page.getByTestId('conflict-mode-rename').check()
+  await page.getByTestId('conflict-remember').check()
+  await page.getByTestId('conflict-go').click()
+  await expect(page.locator('.tctask')).toHaveCount(1)
+
+  await pickDuplicate(page)
+  await expect(page.getByTestId('upload-conflict')).toHaveCount(0)
+  await expect(page.locator('.tctask')).toHaveCount(2)
+})

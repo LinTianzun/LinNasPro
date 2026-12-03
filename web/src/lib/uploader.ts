@@ -70,15 +70,18 @@ export class UploadEngine {
   }
 
   /** 添加一批文件;返回任务 id 列表。立即尝试调度。 */
-  add(files: File[] | FileList, dir: string): string[] {
+  /** 加入队列;names 与 files 按下标对齐,用于同名冲突时的自动改名。 */
+  add(files: File[] | FileList, dir: string, names?: string[]): string[] {
     const ids: string[] = []
-    for (const f of Array.from(files)) {
+    const list = Array.from(files)
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i]
       const id = `t${++this.seq}`
       this.tasks.set(id, {
         id,
         file: f,
         dir,
-        name: f.name,
+        name: names?.[i] || f.name,
         size: f.size,
         uploadId: '',
         received: 0,
