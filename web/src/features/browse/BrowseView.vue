@@ -79,6 +79,25 @@ watch(
   { immediate: true },
 )
 
+// 从总览「继续观看」/ 通知等带 ?play=<vpath> 进来:目录加载后直接打开播放器,
+// 进度由 PlayerModal 从 /api/playback 取(跨设备续播)。
+let playHandled = ''
+watch(
+  () => [route.query.play as string, store.entries.length] as const,
+  ([vp]) => {
+    if (!vp || playHandled === vp) return
+    const name = vp.split('/').filter(Boolean).pop() ?? ''
+    if (!name) return
+    const e = store.viewEntries.find((x) => !x.isDir && x.name === name)
+    if (!e) return
+    playHandled = vp
+    const { play: _drop, ...rest } = route.query
+    void router.replace({ query: rest })
+    detailEntry.value = e
+    activateEntry(e)
+  },
+)
+
 
 // ---------- 自动同步 ----------
 // 其它设备 / 客户端改动文件时,本页在可见状态下每 4 秒静默同步一次;

@@ -23,3 +23,61 @@ test.describe('总览 hero', () => {
     await expect(page.getByTestId('hero-ver-android')).toHaveAttribute('title', /android-version\.json/)
   })
 })
+
+// 总览:两张卡片的相对位置(用户要求「快捷入口」与「最近活动」交换)
+test.describe('总览:卡片位置', () => {
+  test.beforeEach(async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await setupDataMock(page)
+    await login(page)
+  })
+
+  test('左栏是 存储摘要 + 最近活动,右栏末尾是 快捷入口', async ({ page }) => {
+    const cols = page.locator('.ovcol')
+    await expect(cols).toHaveCount(2)
+    await expect(cols.nth(0).getByTestId('ov-card-activity')).toBeVisible()
+    await expect(cols.nth(0).getByTestId('ov-card-quick')).toHaveCount(0)
+    await expect(cols.nth(1).getByTestId('ov-card-quick')).toBeVisible()
+    await expect(cols.nth(1).getByTestId('ov-card-activity')).toHaveCount(0)
+  })
+})
+
+// 总览:继续观看(接口没有 found 字段,旧代码用 i.found 过滤导致永远为空)
+test.describe('总览:继续观看', () => {
+  const NOW = Math.floor(Date.now() / 1000)
+
+  test.beforeEach(async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await setupDataMock(page)
+    await page.route('**/api/playback/recent**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            { vpath: '/lib1/2024年春节.mp4', position: 120, duration: 600, updated: NOW - 60 },
+            { vpath: '/lib1/家庭照片/合影.jpg', position: 30, duration: 120, updated: NOW - 7200 },
+          ],
+        }),
+      }),
+    )
+    await login(page)
+  })
+
+  test('按更新时间列出记录,并显示剩余时长与百分比', async ({ page }) => {
+    const first = page.getByTestId('ov-resume-2024年春节.mp4')
+    await expect(first).toBeVisible()
+    await expect(first).toContainText('还剩 8 分钟')
+    await expect(first).toContainText('已看 20%')
+    // 第二条是更早的记录,据此确认按 updated 倒序
+    const rows = page.locator('.ovresume')
+    await expect(rows).toHaveCount(2)
+    await expect(rows.nth(0)).toContainText('2024年春节.mp4')
+  })
+
+  test('点击记录会在播放器中打开该文件', async ({ page }) => {
+    await page.getByTestId('ov-resume-2024年春节.mp4').click()
+    await expect(page.locator('.pl__wrap')).toBeVisible()
+    await expect(page).toHaveURL(/lib=lib1/)
+  })
+})

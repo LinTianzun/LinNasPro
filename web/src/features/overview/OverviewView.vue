@@ -2,7 +2,7 @@
 // 总览(视觉对齐原型 v4 首页):
 //   「家庭云盘 · 运行中」hero(三端版本 + 存储库/设备/索引状态 + 已用环形)
 //   → 告警条 → 4 张 KPI(NAS 服务端 / 存储空间 / 文件索引 / 照片备份)
-//   → 两栏:左「存储摘要」+「快捷入口」,右「继续观看」+「最近活动」
+//   → 两栏:左「存储摘要」+「最近活动」,右「继续观看」+「媒体与内容统计」+「快捷入口」
 // 数据全部来自真实接口:GET /api/overview、/api/backup/devices、/api/playback/recent、/api/app/version。
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -12,7 +12,7 @@ import { getPhotoBackupDevices, type PhotoBackupDevice } from '@/api/modules/bac
 import { playbackRecent, type PlaybackInfo } from '@/api/modules/media'
 import { toast } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
-import { fmtSize, fmtTime, fmtInt } from '@/lib/format'
+import { fmtSize, fmtTime, fmtInt, fileKind } from '@/lib/format'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
 
@@ -56,7 +56,7 @@ async function loadExtras() {
       .then((v) => (devices.value = v.devices ?? []))
       .catch(() => (devices.value = [])),
     playbackRecent(4)
-      .then((v) => (resumed.value = (v.items ?? []).filter((i) => i.found && i.duration > 0)))
+      .then((v) => (resumed.value = (v.items ?? []).filter((i) => i.duration > 0 && i.position > 0)))
       .catch(() => (resumed.value = [])),
     appVersion()
       .then((v) => (androidVersion.value = v.versionName))
@@ -88,7 +88,10 @@ function go(to: string) {
 }
 
 function openResume(item: PlaybackInfo) {
-  void router.push({ path: '/browse', query: { path: item.vpath } })
+  const parts = item.vpath.split('/').filter(Boolean)
+  const dir = '/' + parts.slice(0, Math.max(1, parts.length - 1)).join('/')
+  const lib = parts[0] ?? ''
+  void router.push({ path: '/browse', query: { lib, path: dir, play: item.vpath } })
 }
 
 onMounted(() => {
@@ -236,18 +239,36 @@ const quickTiles = computed(() => {
 })
 
 // ---- 继续观看 ----
+/** 剩余时长文案:不足 1 分钟按秒,否则「N 分钟」。 */
+function fmtRemain(sec: number): string {
+  const s = Math.max(0, Math.round(sec))
+  if (s < 60) return s + ' 秒'
+  const m = Math.round(s / 60)
+  if (m < 60) return m + ' 分钟'
+  return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分'
+}
+const RESUME_ICON: Record<string, string> = { video: 'play', audio: 'music', image: 'image' }
+
 const resumeRows = computed(() =>
-  resumed.value.slice(0, 2).map((i) => {
-    const name = i.vpath.split('/').filter(Boolean).pop() ?? i.vpath
-    const pct = i.duration > 0 ? Math.round((i.position / i.duration) * 100) : 0
-    return {
-      vpath: i.vpath,
-      name,
-      pct,
-      sub: fmtTime(i.updated) + ' · 已看 ' + pct + '%',
-      item: i,
-    }
-  }),
+  resumed.value
+    .slice()
+    .sort((a, b) => b.updated - a.updated)
+    .slice(0, 3)
+    .map((i) => {
+      const name = i.vpath.split('/').filter(Boolean).pop() ?? i.vpath
+      const kind = fileKind(name)
+      const pct = i.duration > 0 ? Math.min(100, Math.round((i.position / i.duration) * 100)) : 0
+      return {
+        vpath: i.vpath,
+        name,
+        kind,
+        icon: RESUME_ICON[kind] ?? 'file',
+        pct,
+        left: fmtRemain(i.duration - i.position),
+        sub: '已看 ' + pct + '% · 还剩 ' + fmtRemain(i.duration - i.position) + ' · ' + fmtTime(i.updated),
+        item: i,
+      }
+    }),
 )
 
 // ---- 最近活动 ----
@@ -400,40 +421,50 @@ function actTone(index: number): string {
           </div>
         </article>
 
-        <article class="ovpanel">
+        <article class="ovpanel" data-testid="ov-card-activity">
           <header class="ovpanel__hd">
-            <span class="ovpanel__ic"><LnIcon name="grid" :size="15" /></span>
-            <h3>快捷入口</h3>
+            <span class="ovpanel__ic"><LnIcon name="list" :size="15" /></span>
+            <h3>最近活动</h3>
+            <button class="ovpanel__link" type="button" @click="go('/audit')">审计日志 →</button>
           </header>
           <div class="ovpanel__bd">
-            <div class="ovquick">
-              <button v-for="q in quickTiles" :key="q.to" class="ovquick__t" type="button" @click="go(q.to)">
-                <span class="ovquick__ic"><LnIcon :name="q.icon" :size="15" /></span>
-                <span class="ovquick__l">{{ q.label }}</span>
-                <span class="ovquick__s">{{ q.sub }}</span>
-              </button>
+            <div v-for="(a, i) in activities" :key="a.time + a.action" class="ovact">
+              <span class="ovact__dot" :style="{ background: actTone(i) }" />
+              <span class="ovact__txt">
+                <b>{{ a.user }}</b> {{ a.action }}<template v-if="a.target"> · {{ a.target }}</template>
+              </span>
+              <span class="ovact__time">{{ fmtTime(a.time) }}</span>
             </div>
+            <div v-if="!activities.length" class="ovempty">暂无活动记录</div>
           </div>
         </article>
       </div>
 
       <div class="ovcol">
-        <article class="ovpanel">
+        <article class="ovpanel" data-testid="ov-card-resume">
           <header class="ovpanel__hd">
             <span class="ovpanel__ic"><LnIcon name="play" :size="15" /></span>
             <h3>继续观看</h3>
             <span class="ovpanel__meta">跨设备续播</span>
           </header>
           <div class="ovpanel__bd">
-            <button v-for="r in resumeRows" :key="r.vpath" class="ovresume" type="button" @click="openResume(r.item)">
-              <span class="ovresume__cv"><LnIcon name="play" :size="16" /></span>
+            <button
+              v-for="r in resumeRows"
+              :key="r.vpath"
+              class="ovresume"
+              type="button"
+              :data-testid="'ov-resume-' + r.name"
+              :title="r.vpath"
+              @click="openResume(r.item)"
+            >
+              <span class="ovresume__cv" :data-kind="r.kind"><LnIcon :name="r.icon" :size="16" /></span>
               <span class="ovresume__tx">
                 <span class="ovresume__nm">{{ r.name }}</span>
-                <span class="ovresume__sub">{{ r.sub }}</span>
+                <span class="ovresume__sub">还剩 {{ r.left }} · 已看 {{ r.pct }}%</span>
                 <span class="ovresume__bar"><i :style="{ width: r.pct + '%' }" /></span>
               </span>
             </button>
-            <div v-if="!resumeRows.length" class="ovempty">
+            <div v-if="!resumeRows.length" class="ovempty" data-testid="ov-resume-empty">
               暂无续播记录<br />
               <small>在 Web 或手机播放视频后会出现在这里</small>
             </div>
@@ -467,21 +498,19 @@ function actTone(index: number): string {
           </div>
         </article>
 
-        <article class="ovpanel">
+        <article class="ovpanel" data-testid="ov-card-quick">
           <header class="ovpanel__hd">
-            <span class="ovpanel__ic"><LnIcon name="list" :size="15" /></span>
-            <h3>最近活动</h3>
-            <button class="ovpanel__link" type="button" @click="go('/audit')">审计日志 →</button>
+            <span class="ovpanel__ic"><LnIcon name="grid" :size="15" /></span>
+            <h3>快捷入口</h3>
           </header>
           <div class="ovpanel__bd">
-            <div v-for="(a, i) in activities" :key="a.time + a.action" class="ovact">
-              <span class="ovact__dot" :style="{ background: actTone(i) }" />
-              <span class="ovact__txt">
-                <b>{{ a.user }}</b> {{ a.action }}<template v-if="a.target"> · {{ a.target }}</template>
-              </span>
-              <span class="ovact__time">{{ fmtTime(a.time) }}</span>
+            <div class="ovquick">
+              <button v-for="q in quickTiles" :key="q.to" class="ovquick__t" type="button" @click="go(q.to)">
+                <span class="ovquick__ic"><LnIcon :name="q.icon" :size="15" /></span>
+                <span class="ovquick__l">{{ q.label }}</span>
+                <span class="ovquick__s">{{ q.sub }}</span>
+              </button>
             </div>
-            <div v-if="!activities.length" class="ovempty">暂无活动记录</div>
           </div>
         </article>
       </div>
