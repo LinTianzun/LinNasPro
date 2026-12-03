@@ -127,33 +127,71 @@ class OfflineCacheActivity : ComponentActivity() {
                 )
             }
         }
-        // 下载进度每秒刷新一次;页面不可见时自动停,避免后台空转。
+        // E1：轮询间隔 1s → 2s，且采集放 IO 线程、内容未变化时一帧不写状态。
+        // 下载进度（0-100%）本来就不是逐帧动画，2s 完全够用；页面不可见时自动停，避免后台空转。
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (isActive) {
-                    refresh()
-                    delay(1000L)
+                    refreshOffMain()
+                    delay(2000L)
                 }
             }
         }
     }
 
-    /** 把队列 + 容量 + 偏好汇总到 UI 状态里。 */
-    private fun refresh() {
+    /** 把队列 + 容量 + 偏好汇总到 UI 状态里（用户操作后走这个，主线程同步采集）。 */
+    private fun refresh() = applyFrame(collectFrame())
+
+    /**
+     * E1：轮询专用刷新——采集（两次 Room 查询 + 偏好读取 + 行文案格式化）挪到 IO 线程，
+     * 回主线程只做一次判等赋值，不再在主线程每秒跑 runBlocking Room 查询。
+     */
+    private suspend fun refreshOffMain() =
+        applyFrame(withContext(Dispatchers.IO) { collectFrame() })
+
+    /** 采集当前帧的全部展示数据；不读写 Compose 状态，可以放在线程池上跑。 */
+    private fun collectFrame(): Frame {
         val tasks = OfflineDownloader.tasks(this)
-        state.dirName = UiPrefs.downloadTreeName(this).ifBlank { getString(R.string.download_dir_default) }
-        state.filesCount = tasks.size.toString()
-        state.activeCount = tasks.count {
-            it.state == OfflineDownloader.State.RUNNING || it.state == OfflineDownloader.State.QUEUED
-        }.toString()
         val doneBytes = tasks.filter { it.state == OfflineDownloader.State.DONE }.sumOf { it.size }
-        state.sizeText = Formatter.formatShortFileSize(this, doneBytes)
-        state.usedBytes = OfflineStore.usedBytes(this)
-        state.limitMb = UiPrefs.offlineLimitMb(this)
-        state.wifiOnly = UiPrefs.offlineWifiOnly(this)
-        state.autoClean = UiPrefs.offlineAutoClean(this)
-        state.files = tasks.map { task -> task.toRow() }
+        return Frame(
+            dirName = UiPrefs.downloadTreeName(this).ifBlank { getString(R.string.download_dir_default) },
+            filesCount = tasks.size.toString(),
+            activeCount = tasks.count {
+                it.state == OfflineDownloader.State.RUNNING || it.state == OfflineDownloader.State.QUEUED
+            }.toString(),
+            sizeText = Formatter.formatShortFileSize(this, doneBytes),
+            usedBytes = OfflineStore.usedBytes(this),
+            limitMb = UiPrefs.offlineLimitMb(this),
+            wifiOnly = UiPrefs.offlineWifiOnly(this),
+            autoClean = UiPrefs.offlineAutoClean(this),
+            files = tasks.map { task -> task.toRow() },
+        )
     }
+
+    /** 把一帧写进 UI 状态；逐字段判等，内容真变了才写（不写就不会触发整页重组）。 */
+    private fun applyFrame(frame: Frame) {
+        if (frame.files != state.files) state.files = frame.files
+        if (frame.dirName != state.dirName) state.dirName = frame.dirName
+        if (frame.filesCount != state.filesCount) state.filesCount = frame.filesCount
+        if (frame.activeCount != state.activeCount) state.activeCount = frame.activeCount
+        if (frame.sizeText != state.sizeText) state.sizeText = frame.sizeText
+        if (frame.usedBytes != state.usedBytes) state.usedBytes = frame.usedBytes
+        if (frame.limitMb != state.limitMb) state.limitMb = frame.limitMb
+        if (frame.wifiOnly != state.wifiOnly) state.wifiOnly = frame.wifiOnly
+        if (frame.autoClean != state.autoClean) state.autoClean = frame.autoClean
+    }
+
+    private data class Frame(
+        val dirName: String,
+        val filesCount: String,
+        val activeCount: String,
+        val sizeText: String,
+        val usedBytes: Long,
+        val limitMb: Int,
+        val wifiOnly: Boolean,
+        val autoClean: Boolean,
+        val files: List<OfflineCacheRow>,
+    )
 
     private fun OfflineDownloader.OfflineTask.toRow(): OfflineCacheRow {
         val task = this

@@ -6,6 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
+    // E2:截图回归(Roborazzi 插件,提供 recordRoborazziDebug / verifyRoborazziDebug 任务)
+    id("io.github.takahirom.roborazzi")
 }
 
 // Robolectric 运行时要下载 android-all(约 160 MB)。默认走国内镜像,Maven Central 在本机只有 ~70 KB/s。
@@ -42,8 +44,8 @@ android {
         applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 162
-        versionName = "1.9.60"
+        versionCode = 163
+        versionName = "1.9.61"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 只打包手机需要的 ABI,去掉 x86/x86_64 的 native 库,减小安装包体积。
         ndk {
@@ -111,6 +113,20 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+    // E1（质量-工程侧）：lint 基线冻结，见 docs/ANDROID_QUALITY_BACKLOG.md 第 3 条。
+    // 首次全量跑出 10 error / 461 warning。Error 级一律「就地修或单行抑制」（NewApi 用
+    // PackageInfoCompat、media3 opt-in 用文件头 @file:Suppress、通知权限用调用点注解），
+    // 因此 lint-baseline.xml 里只装 Warning 级（大头是 res/ 的 UnusedResources 326 条、
+    // PluralsCandidate 64 条），基线只减不增。
+    // abortOnError 保持 true：新引入的 Error 仍会让 lintDebug / CI 变红；存量 458 条告警
+    // 已冻结在 lint-baseline.xml 里（只减不增）。
+    // 没有开 warningsAsErrors（「新增 Warning 也变红」）：lint 基线按「文件 + 行号」匹配，
+    // 多条线并发改动会让条目漂移，升级后极易出现假红。等代码稳定后再加这一行收紧。
+    // 确有需要写入基线时跑 `:app:updateLintBaseline`（会重写整个 XML），并在 diff 里逐条 review。
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+    }
 }
 
 tasks.withType<Test>().configureEach {
@@ -159,6 +175,10 @@ dependencies {
     testImplementation(platform("androidx.compose:compose-bom:2024.09.03"))
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("androidx.test:core:1.6.1")
+    // E2:截图回归骨架。Roborazzi 在 Robolectric(NATIVE 图形)下把 Compose 语义树渲染成 PNG,
+    // 录图 `:app:recordRoborazziDebug`,产物在 `app/build/snapshots/`,无需真机/模拟器。
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.43.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.43.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

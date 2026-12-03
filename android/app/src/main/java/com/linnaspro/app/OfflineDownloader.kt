@@ -1,5 +1,6 @@
 package com.linnaspro.app
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -531,7 +532,13 @@ object OfflineDownloader {
         }
     }
 
-    /** 一次性提示:仅 Wi-Fi 时下载已暂停(通知栏一条,可忽略)。 */
+    /**
+     * 一次性提示:仅 Wi-Fi 时下载已暂停(通知栏一条,可忽略)。
+     *
+     * SuppressLint MissingPermission:用户可能已经撤销通知权限,这里走「有权限就提示、
+     * 没有就静默」的 best-effort 路径(整段 try/catch 兜住),所以精确抑制而非删提示。
+     */
+    @SuppressLint("MissingPermission")
     private fun notifyWifiPaused(app: Context) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

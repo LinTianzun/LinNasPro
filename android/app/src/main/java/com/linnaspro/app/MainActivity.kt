@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.lifecycleScope
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -615,7 +616,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val text = getString(
             R.string.about_body,
             pkg.versionName ?: "",
-            pkg.longVersionCode.toString(),
+            PackageInfoCompat.getLongVersionCode(pkg).toString(),
             meVersion.value.ifBlank { "—" },
         )
         androidx.appcompat.app.AlertDialog.Builder(this)

@@ -1,0 +1,270 @@
+package com.linnaspro.app.snapshot
+
+import android.content.Context
+import android.view.ContextThemeWrapper
+import android.graphics.Color
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.linnaspro.app.Entry
+import com.linnaspro.app.ListRow
+import com.linnaspro.app.R
+import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.files.FilesHeaderBar
+import com.linnaspro.app.ui.files.FilesHeaderState
+import com.linnaspro.app.ui.files.FilesList
+import com.linnaspro.app.ui.files.FilesListState
+import com.linnaspro.app.ui.home.Greeting
+import com.linnaspro.app.ui.home.HomeBackupRow
+import com.linnaspro.app.ui.home.HomeLibRow
+import com.linnaspro.app.ui.home.HomeRecentRow
+import com.linnaspro.app.ui.home.HomeScreen
+import com.linnaspro.app.ui.home.HomeTaskRow
+import com.linnaspro.app.ui.home.HomeUiState
+import com.linnaspro.app.ui.home.HomeWatchRow
+import com.linnaspro.app.ui.media.MediaHeaderBar
+import com.linnaspro.app.ui.media.MediaHeaderState
+import com.linnaspro.app.ui.media.MediaLibRow
+import com.linnaspro.app.ui.me.MeDiskRow
+import com.linnaspro.app.ui.me.MeProfile
+import com.linnaspro.app.ui.me.MeScreen
+import com.linnaspro.app.ui.trash.TrashScreen
+import com.linnaspro.app.ui.trash.TrashUiState
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * E2:6 个核心屏的截图回归骨架(Roborazzi + Robolectric,无真机/模拟器)。
+ *
+ * - 录图:`./gradlew :app:recordRoborazziDebug`(产物写到 `app/build/snapshots/` 下的 png);
+ * - 校验:`./gradlew :app:verifyRoborazziDebug`(需要先把基准图提交进仓库,后续再接 CI);
+ * - 普通单测 `:app:testDebugUnitTest` 下 Roborazzi 不处于 record/verify 模式,
+ *   捕获调用会空转,因此骨架本身不会让现有测试变红。
+ *
+ * 覆盖范围说明:
+ * - 首页 / 文件 / 我的 / 回收站 已是 Compose 页面,直接整屏快照;
+ * - 媒体页当前只有页头是 Compose(网格仍是 RecyclerView),这里只快照页头;
+ * - 传输页整体仍是 View 实现,用 `AndroidView` 把真实的 `item_transfer` 任务卡放进快照,
+ *   等页面 Compose 化后改为整屏 `capture()`。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], qualifiers = RobolectricDeviceQualifiers.Pixel5)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SnapshotTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    /** 统一外壳:铺满屏幕并垫上当前主题底色,避免快照背景随宿主窗口变化。 */
+    private fun capture(name: String, content: @Composable () -> Unit) {
+        compose.setContent {
+            Box(Modifier.fillMaxSize().background(LocalLinNasColors.current.ink)) {
+                content()
+            }
+        }
+        compose.onRoot().captureRoboImage("build/snapshots/$name.png")
+    }
+
+    // ---------------------------------------------------------------- 首页
+    @Test
+    fun homeScreen() {
+        capture("home") {
+            HomeScreen(
+                state = HomeUiState(
+                    greeting = Greeting.Evening,
+                    userName = "Sunday",
+                    roleAdmin = true,
+                    serverName = "LinNasPro",
+                    serverVersion = "1.18.8",
+                    usedMB = 512_345.0,
+                    totalMB = 2_000_000.0,
+                    freeMB = 1_487_655.0,
+                    usedPercent = 26,
+                    indexedFiles = 12_345L,
+                    activeTasks = 1,
+                    backupsOk = 3,
+                    backupsTotal = 3,
+                    libs = listOf(
+                        HomeLibRow(id = 1L, name = "media", usedPercent = 62, readOnly = false, offline = false),
+                        HomeLibRow(id = 2L, name = "backup", usedPercent = 18, readOnly = true, offline = true),
+                    ),
+                    scanLine = "12,345 files indexed",
+                    tasks = listOf(
+                        HomeTaskRow(id = "t1", title = "movie-4k.mkv", percent = 42, kind = "upload", meta = "12.4 MB/s"),
+                    ),
+                    recent = listOf(HomeRecentRow(name = "clip-01.mp4", sub = "video", kind = "video")),
+                    watch = listOf(
+                        HomeWatchRow(vpath = "/lib1/videos/episode-01.mp4", progressPercent = 35, positionSec = 120, durationSec = 900),
+                    ),
+                    backups = listOf(HomeBackupRow(deviceName = "Pixel 8", ok = true, hasFailure = false, count = 120)),
+                    shares = 2,
+                    devices = 3,
+                ),
+                onRefresh = {},
+                onQuick = {},
+                onSearch = {},
+                onWatch = {},
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------- 文件
+    @Test
+    fun filesScreen() {
+        val header = FilesHeaderState().apply {
+            crumbs = listOf("storage" to "/lib1", "movies" to "/lib1/movies")
+            sortLabel = "name"
+            libCount = 2
+            writableCount = 1
+        }
+        val list = FilesListState().apply {
+            basePath = "/lib1/movies"
+            rows = listOf(
+                ListRow.FileRow(Entry("movie-4k.mkv", false, 2_400_000_000L, 1_700_000_000_000L, "/lib1/movies/movie-4k.mkv")),
+                ListRow.FileRow(Entry("cover.jpg", false, 512_000L, 1_700_000_000_000L, "/lib1/movies/cover.jpg")),
+                ListRow.FileRow(Entry("subs", true, 0L, 1_700_000_000_000L, "/lib1/movies/subs")),
+            )
+        }
+
+        capture("files") {
+            Column(Modifier.fillMaxSize()) {
+                FilesHeaderBar(
+                    state = header,
+                    onCrumb = {},
+                    onGlobalToggle = {},
+                    onSortClick = {},
+                    onViewToggle = {},
+                    onQueryChange = {},
+                    onOpenSearch = {},
+                )
+                FilesList(
+                    state = list,
+                    thumbUrlOf = { "" },
+                    onOpen = {},
+                    onMore = { _, _ -> },
+                    onLongPress = {},
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 媒体(仅 Compose 页头)
+    @Test
+    fun mediaHeader() {
+        val state = MediaHeaderState().apply {
+            type = "video"
+            mode = "flat"
+            count = 126
+            offlineCount = 12
+            libs = listOf(MediaLibRow("", "all"), MediaLibRow("1", "media"))
+            lib = ""
+            viewMode = "grid"
+        }
+
+        capture("media") {
+            MediaHeaderBar(
+                state = state,
+                onType = {},
+                onMode = {},
+                onLib = {},
+                onViewMode = {},
+                onOpenOffline = {},
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------- 传输(View 实现的真实任务卡)
+    @Test
+    fun transferCards() {
+        capture("transfer") {
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().height(220.dp),
+                factory = { ctx -> transferCardsView(ctx) },
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------- 我的
+    @Test
+    fun meScreen() {
+        capture("me") {
+            MeScreen(
+                profile = MeProfile(
+                    userName = "Sunday",
+                    roleAdmin = true,
+                    serverName = "LinNasPro",
+                    serverVersion = "1.18.8",
+                    connected = true,
+                    usedText = "512 GB",
+                    freeText = "1.4 TB",
+                    totalText = "2 TB",
+                    usedPercent = 26,
+                ),
+                disks = listOf(
+                    MeDiskRow("1", "media", "/lib1", 1_487_655L, 2_000_000L, false),
+                    MeDiskRow("2", "backup", "/lib2", 102_400L, 1_000_000L, true),
+                ),
+                expanded = emptySet(),
+                onToggleGroup = {},
+                onOpen = {},
+                onDisabled = {},
+                onLogout = {},
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------- 回收站
+    @Test
+    fun trashScreen() {
+        capture("trash") {
+            TrashScreen(
+                state = TrashUiState(),
+                onBack = {},
+                onEmpty = {},
+                onRowMore = {},
+            )
+        }
+    }
+
+    /** 用真实 `item_transfer.xml` 拼三张任务卡(传输页当前是 View 实现,无法用 Compose 直出)。 */
+    private fun transferCardsView(context: Context): View {
+        val themed = ContextThemeWrapper(context, R.style.Theme_LinNasPro)
+        val column = LinearLayout(themed).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#0B0D11"))
+            setPadding(28, 28, 28, 28)
+        }
+        listOf(
+            "movie-4k.mkv" to 42,
+            "photo-backup.zip" to 88,
+            "episode-01.mp4" to 5,
+        ).forEach { (name, percent) ->
+            val row = LayoutInflater.from(themed).inflate(R.layout.item_transfer, column, false)
+            row.findViewById<TextView>(R.id.tname).text = name
+            row.findViewById<LinearProgressIndicator>(R.id.tprog).setProgressCompat(percent, false)
+            column.addView(row)
+        }
+        return column
+    }
+}

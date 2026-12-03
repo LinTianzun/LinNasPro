@@ -38,8 +38,9 @@ class MediaGridAdapter(
 
     private var items: List<Item> = emptyList()
 
-    /** v6.1:平铺模式的列表形态(一行一条,方形缩略 + 名称)。切换后需重新 submit。 */
+    /** v6.1:平铺模式的列表形态(一行一条,方形缩略 + 名称)。切换请走 [setListMode]。 */
     var listMode: Boolean = false
+        private set
 
     fun submit(rows: List<Entry>) {
         submitItems(rows.map { Item.Media(it) })
@@ -80,6 +81,22 @@ class MediaGridAdapter(
         val old = items
         if (old == next) return
         dispatchDiff(old, next, ::sameItem, ::sameContent) { items = it }
+    }
+
+    /**
+     * E1:切「网格 / 列表」形态。
+     *
+     * 形态决定 [getItemViewType](行布局 item_media ↔ item_media_list),所以调用方原先只能用
+     * notifyDataSetChanged() 整表刷。这里统一走 [dispatchDiff]:areItemsTheSame 一律返回
+     * false → DiffUtil 产出「整段移除 + 整段插入」,ViewHolder 会按新 viewType 重建
+     * (onCreateViewHolder 重跑,布局才对),同时保留 DiffUtil 的动画与滚动锚点语义。
+     */
+    fun setListMode(isList: Boolean) {
+        if (listMode == isList) return
+        listMode = isList
+        val current = items
+        if (current.isEmpty()) return
+        dispatchDiff(current, current, { _, _ -> false }, { _, _ -> false }) { }
     }
 
     fun isHeader(position: Int): Boolean = items.getOrNull(position) is Item.Header

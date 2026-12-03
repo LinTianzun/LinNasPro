@@ -141,7 +141,7 @@ class MediaTabController(
                             grid.layoutManager = flatManager
                             grid.adapter = adapter
                             setSpan(flatManager, if (header.viewMode == "list") 1 else 3)
-                            adapter.listMode = header.viewMode == "list"
+                            adapter.setListMode(header.viewMode == "list")
                             load(type)
                             grid.scrollToPosition(0)
                         } else {
@@ -149,8 +149,7 @@ class MediaTabController(
                             grid.layoutManager = folderManager
                             grid.adapter = folderAdapter
                             setSpan(folderManager, if (header.viewMode == "list") 1 else 3)
-                            folderAdapter.listMode = header.viewMode == "list"
-                            folderAdapter.notifyDataSetChanged()
+                            folderAdapter.setListMode(header.viewMode == "list")
                             if (folder.entries.isEmpty()) load(type) else renderFolder()
                             grid.scrollToPosition(0)
                         }
@@ -168,12 +167,12 @@ class MediaTabController(
                         if (next == header.viewMode) return@MediaHeaderBar
                         header.viewMode = next
                         val isList = next == "list"
-                        adapter.listMode = isList
-                        folderAdapter.listMode = isList
                         setSpan(flatManager, if (isList) 1 else 3)
                         setSpan(folderManager, if (isList) 1 else 3)
-                        adapter.notifyDataSetChanged()
-                        folderAdapter.notifyDataSetChanged()
+                        // E1:形态切换交给 adapter 自己走 dispatchDiff（按新 viewType 重建行），
+                        // 不再整表 notifyDataSetChanged()。
+                        adapter.setListMode(isList)
+                        folderAdapter.setListMode(isList)
                     },
                     onOpenOffline = { host.selectTab(3) },
                 )

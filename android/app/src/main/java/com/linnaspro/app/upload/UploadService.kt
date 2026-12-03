@@ -1,5 +1,6 @@
 package com.linnaspro.app.upload
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -467,7 +468,11 @@ class UploadService : Service() {
     /**
      * 上传通知:队列里还有排队 / 上传中的任务时给聚合进度(多文件并发时提示并发数),
      * 全部结束后显示最后一个任务的结果并 setOngoing(false)。
+     *
+     * SuppressLint MissingPermission:开头就用 [canNotify] 拦了未授权场景,但 lint 看不穿
+     * 自定义守卫,故对 notify() 所在方法精确抑制。
      */
+    @SuppressLint("MissingPermission")
     private fun updateNotification(task: Task) {
         if (!canNotify()) return
         val live = progress.values.filter { it.state == ST_RUNNING || it.state == ST_QUEUED }

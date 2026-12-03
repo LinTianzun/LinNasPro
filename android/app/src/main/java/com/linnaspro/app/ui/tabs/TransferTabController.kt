@@ -95,6 +95,23 @@ class TransferTabController(
     private val downloadSpeeds = mutableMapOf<String, Long>()
     private val offlineSpeeds = mutableMapOf<String, Long>()
 
+    // E1：离线 / 下载区上次渲染用的快照；1s 轮询命中原快照就直接跳过整表重建。
+    // 用整条任务数据参与比较（两边都是 data class），避免手写的字段白名单漏字段。
+    private var offlineSnap: OfflineSnap? = null
+    private var downloadSnap: DownloadSnap? = null
+
+    private data class OfflineSnap(
+        val items: List<OfflineStore.Item>,
+        val speeds: List<String>,
+        val treeName: String,
+    )
+
+    private data class DownloadSnap(
+        val items: List<TransferStore.Item>,
+        val speeds: List<String>,
+        val treeName: String,
+    )
+
     // Phase A3c:每秒轮询收进本控制器(原 MainActivity.poller),随 onResume/onPause 启停。
     private val handler = Handler(Looper.getMainLooper())
     private val poller = object : Runnable {
@@ -536,13 +553,23 @@ class TransferTabController(
     // ---------- 离线缓存区 ----------
 
     private fun renderOffline() {
+        val offs = OfflineStore.all(ctx)
+        // E1：行内容只由「任务快照 + 速度文案 + 另存目录名」决定，所以每秒轮询命中同一份
+        // 快照时直接提前返回——空闲 / 暂停 / 已完成时不再每秒 removeAllViews() 后重新 inflate
+        // 整个列表、不再重建点击回调闭包（快照相同 ⇒ 闭包捕获的 o 字段也相同，语义等价）。
+        // 速度文案必须逐条先算出来并入快照：offlineSpeedText 会把最近一次速度记进
+        // offlineSpeeds，漏掉它暂停中的速度文案会冻住。
+        val speeds = offs.map { offlineSpeedText(it) }
+        offlineSpeeds.keys.retainAll(offs.mapTo(HashSet()) { it.vpath })
+        val snap = OfflineSnap(offs, speeds, UiPrefs.downloadTreeName(ctx))
+        if (snap == offlineSnap) return
+        offlineSnap = snap
         offlineList.removeAllViews()
         offlineViews.clear()
-        val offs = OfflineStore.all(ctx)
         setHeading(offlineHeading, R.string.offline_title, offs.size)
         offlineEmpty.visibility = if (offs.isEmpty()) View.VISIBLE else View.GONE
         val inflater = android.view.LayoutInflater.from(ctx)
-        for (o in offs) {
+        for ((o, offSpeed) in offs.zip(speeds)) {
             val v = inflater.inflate(R.layout.item_transfer, offlineList, false)
             offlineViews[o.vpath] = v
             val pct = o.percent
@@ -567,7 +594,6 @@ class TransferTabController(
                 },
             )
             val ospeed = v.findViewById<TextView>(R.id.tspeed)
-            val offSpeed = offlineSpeedText(o)
             ospeed.text = offSpeed
             ospeed.visibility = if (offSpeed.isBlank()) View.GONE else View.VISIBLE
             val bar = v.findViewById<LinearProgressIndicator>(R.id.tprog)
@@ -612,19 +638,25 @@ class TransferTabController(
             v.setOnLongClickListener { vv -> Haptics.longPress(vv); confirmRemoveOffline(o); true }
             offlineList.addView(v)
         }
-        offlineSpeeds.keys.retainAll(offs.mapTo(HashSet()) { it.vpath })
     }
 
     // ---------- 下载区 ----------
 
     private fun renderDownloads() {
+        val downloads = TransferStore.all(ctx)
+        // E1：同 renderOffline——快照不变就跳过整表重建。
+        // 速度文案（含完成项按耗时算出的平均速度）与另存目录名都进快照。
+        val speeds = downloads.map { downloadSpeedText(it) }
+        downloadSpeeds.keys.retainAll(downloads.mapTo(HashSet()) { it.id })
+        val snap = DownloadSnap(downloads, speeds, UiPrefs.downloadTreeName(ctx))
+        if (snap == downloadSnap) return
+        downloadSnap = snap
         downloadList.removeAllViews()
         downloadViews.clear()
-        val downloads = TransferStore.all(ctx)
         setHeading(downloadsHeading, R.string.transfer_downloads, downloads.size)
         downloadEmpty.visibility = if (downloads.isEmpty()) View.VISIBLE else View.GONE
         val inflater = android.view.LayoutInflater.from(ctx)
-        for (d in downloads) {
+        for ((d, dlSpeed) in downloads.zip(speeds)) {
             val v = inflater.inflate(R.layout.item_transfer, downloadList, false)
             downloadViews[d.id] = v
             bindIcon(v, if (d.kind == "upload") R.drawable.ic_upload else R.drawable.ic_download, R.attr.lPrimary)
@@ -643,7 +675,6 @@ class TransferTabController(
             }
             v.findViewById<TextView>(R.id.tstate).text = stateText
             val dspeed = v.findViewById<TextView>(R.id.tspeed)
-            val dlSpeed = downloadSpeedText(d)
             dspeed.text = dlSpeed
             dspeed.visibility = if (dlSpeed.isBlank()) View.GONE else View.VISIBLE
             val bar = v.findViewById<LinearProgressIndicator>(R.id.tprog)
@@ -688,7 +719,6 @@ class TransferTabController(
             v.findViewById<View>(R.id.tmore).visibility = View.GONE
             downloadList.addView(v)
         }
-        downloadSpeeds.keys.retainAll(downloads.mapTo(HashSet()) { it.id })
     }
 
     /**

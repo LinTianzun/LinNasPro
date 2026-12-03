@@ -1,3 +1,10 @@
+## 未发布（Android 1.9.61，2026-12-04）
+
+- 质量工程：lint 基线落地（`app/lint-baseline.xml`，10 条 Error 已修/精准抑制，其中 `NewApi` 是 API 24–27 真实崩溃风险）；`assembleRelease`/CI 保持 `abortOnError`。
+- 性能：传输页离线/下载区改为快照去重（1Hz 轮询不再每秒重建行）、离线缓存页轮询降到 2s 且 IO 线程取数、`notifyDataSetChanged` 全仓归零（改 `setListMode` + `dispatchDiff`）。
+- 测试：新增 9 个单测（搜索页/离线页/回收站只读）+ Roborazzi 截图回归骨架（6 屏，`./gradlew :app:recordRoborazziDebug`）。
+- 修复：回收站只读账号下页脚「恢复全部/清空回收站」不再出现。
+
 ## 未发布（Android 1.9.60，2026-12-04）
 
 - 平板/大屏双栏：文件页左侧列表 + 右侧详情预览（≥600dp 或宽 ≥720dp 自动启用，旋转/分屏实时切换），小屏行为不变。

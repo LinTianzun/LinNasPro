@@ -156,12 +156,14 @@ fun TrashScreen(
                     )
                 }
             }
-            item(key = "actions") {
-                FooterActions(
-                    enabled = !state.empty,
-                    onRestoreAll = onRestoreAll,
-                    onEmpty = onEmpty,
-                )
+            if (!state.readOnly) {
+                item(key = "actions") {
+                    FooterActions(
+                        enabled = !state.empty,
+                        onRestoreAll = onRestoreAll,
+                        onEmpty = onEmpty,
+                    )
+                }
             }
             item(key = "note") {
                 Text(

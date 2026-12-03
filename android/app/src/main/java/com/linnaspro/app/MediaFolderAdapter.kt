@@ -39,8 +39,9 @@ class MediaFolderAdapter(
 
     private var items: List<Item> = emptyList()
 
-    /** 列表态:文件行改整行卡片(目录/标题/继续观看始终满行)。 */
+    /** 列表态:文件行改整行卡片(目录/标题/继续观看始终满行)。切换请走 [setListMode]。 */
     var listMode: Boolean = false
+        private set
 
     /** 提交当前目录内容:继续观看(可选) + 目录在前、文件在后。 */
     fun submit(entries: List<Entry>, watch: List<MediaWatchRow> = emptyList()) {
@@ -59,6 +60,19 @@ class MediaFolderAdapter(
         val old = items
         if (old == next) return
         dispatchDiff(old, next, ::sameItem, ::sameContent) { items = it }
+    }
+
+    /**
+     * E1:切「网格 / 列表」形态。形态决定 [getItemViewType](item_media ↔ item_media_list),
+     * 故调用方原先只能用 notifyDataSetChanged();这里统一走 [dispatchDiff] 且
+     * areItemsTheSame 一律 false(整段移除+插入),ViewHolder 才会按新 viewType 重建。
+     */
+    fun setListMode(isList: Boolean) {
+        if (listMode == isList) return
+        listMode = isList
+        val current = items
+        if (current.isEmpty()) return
+        dispatchDiff(current, current, { _, _ -> false }, { _, _ -> false }) { }
     }
 
     /** 网格 SpanSizeLookup 用:标题/目录/继续观看占满一行,媒体项仅在列表态满行。 */

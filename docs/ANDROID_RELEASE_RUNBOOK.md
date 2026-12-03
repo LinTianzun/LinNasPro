@@ -142,6 +142,19 @@ cd android && ./gradlew.bat --no-daemon :app:lintDebug
 # 报告：android/app/build/reports/lint-results-debug.html
 ```
 
+截图回归（Roborazzi 1.43.1，JVM 内跑，无需真机/模拟器）：
+
+```bash
+cd android
+./gradlew.bat --no-daemon :app:recordRoborazziDebug   # 重录基准图（改过 UI 之后跑）
+./gradlew.bat --no-daemon :app:verifyRoborazziDebug   # 与基准图比对（基准图入库后接入）
+```
+
+- 用例：`android/app/src/test/java/com/linnaspro/app/snapshot/SnapshotTest.kt`，覆盖 6 屏——首页 / 文件 / 媒体页头 / 传输任务卡 / 我的 / 回收站（媒体网格与传输页仍是 View 实现，暂只快照 Compose 页头/任务卡）。
+- 产物目录：`android/app/build/snapshots/` → `home.png`、`files.png`、`media.png`、`transfer.png`、`me.png`、`trash.png`。`build/` 已在忽略列表，**不要提交**。
+- 流程：改 UI → `recordRoborazziDebug` 重录 → 人工确认新图无误 → 再把基准图放入入库目录并开启 `verifyRoborazziDebug`。
+- 注意：首次运行会下载 Roborazzi 依赖与 Robolectric `android-all`（后者走 `-ProbolectricRepo`，默认阿里云镜像）；若插件与 AGP 8.5.2 不兼容，把 `android/build.gradle.kts` 与 `app/build.gradle.kts` 的 `1.43.1` 一起回退到 `1.26.0`。
+
 ---
 
 ## 3. 构建正式包
