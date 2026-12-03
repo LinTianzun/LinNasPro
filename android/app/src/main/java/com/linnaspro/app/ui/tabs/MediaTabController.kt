@@ -73,7 +73,7 @@ class MediaTabController(
             ::openFolder,
             ::openEntry,
         )
-        flatManager = GridLayoutManager(host.context, 2).apply {
+        flatManager = GridLayoutManager(host.context, 3).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int) =
                     if (adapter.isHeader(position)) 2 else 1

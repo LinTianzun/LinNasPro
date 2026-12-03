@@ -1,6 +1,7 @@
 package com.linnaspro.app.ui.backup
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -149,6 +150,21 @@ fun BackupScreen(
                 }
             }
             Spacer(Modifier.height(24.dp))
+        }
+        if (!state.isAdmin) {
+            Text(
+                stringResource(R.string.backup_admin_hint),
+                color = LocalLinNasColors.current.textDim, fontSize = 10.5.sp, lineHeight = 16.sp,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(LocalLinNasColors.current.surface)
+                    .border(
+                        1.dp,
+                        LocalLinNasColors.current.outline.copy(alpha = .6f),
+                        RoundedCornerShape(12.dp),
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            )
         }
     }
 }

@@ -1335,6 +1335,7 @@
     <string name="backup_health_stale">Stale</string>
     <string name="backup_unset">Not set</string>
     <string name="backup_queued">Backup queued and will run in background</string>
+    <string name="backup_admin_hint">Server backup is visible to admins only (other accounts never call backup APIs)</string>
     <string name="backup_enabled_to">Auto backup enabled → %1$s</string>
     <string name="backup_disabled">Auto backup disabled</string>
     <string name="backup_dev_on">enabled</string>
