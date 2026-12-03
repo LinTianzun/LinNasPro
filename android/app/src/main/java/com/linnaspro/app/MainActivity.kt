@@ -11,7 +11,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.view.View
 import android.view.animation.DecelerateInterpolator
@@ -44,6 +43,9 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** 设置页「对话空间」未读角标的刷新周期:角标只需要秒级以上的新鲜度。 */
+private const val SPACE_UNREAD_POLL_MS = 10_000L
 
 /** Phase C3:Hilt 注入 —— MainActivity 作为入口页,注入 MainViewModel(经 @HiltViewModel)。 */
 @AndroidEntryPoint
@@ -115,16 +117,19 @@ class MainActivity : AppCompatActivity(), TabHost {
     // 上传 FAB(文件 Tab 控制器通过 fabUpload 引用控制可见性,点击回调留在宿主)
     private val fabUpload: View get() = binding.fabUpload
 
-    private var lastSpaceStatusAt = -10000L
     private var spaceStatusRunning = false
 
     // Phase A3c:每秒传输轮询已收进 TransferTabController(startPolling/stopPolling)。
     // 这里保留 10 秒一次的设置页「对话空间」未读角标轮询(独立于传输页)。
+    //
+    // 原来用「1 秒 tick + elapsedRealtime 判断」凑出 10 秒节奏,等于每 10 次里有 9 次
+    // 在主线程空转唤醒(还要读一次时钟)。角标只需要 10 秒级新鲜度,直接自调度 10 秒,
+    // 空转 tick 归零。重入由 refreshSpaceUnread() 内的 spaceStatusRunning 兜住。
     private val badgeHandler = Handler(Looper.getMainLooper())
     private val badgePoller = object : Runnable {
         override fun run() {
-            if (SystemClock.elapsedRealtime() - lastSpaceStatusAt >= 10000) refreshSpaceUnread()
-            badgeHandler.postDelayed(this, 1000)
+            refreshSpaceUnread()
+            badgeHandler.postDelayed(this, SPACE_UNREAD_POLL_MS)
         }
     }
 
@@ -248,6 +253,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun onResume() {
         super.onResume()
         transferTab.startPolling()
+        // 先移除再投递:同一 Runnable 重复 post 会排队多份,轮询频率翻倍。
+        badgeHandler.removeCallbacks(badgePoller)
         badgeHandler.post(badgePoller)
         // 默认密码未修改:先弹强制改密,其它接口会被服务端 403 拦截。
         if (ServerConfig.mustChangePassword) settingsTab.ensureDefaultPasswordChanged()
@@ -278,7 +285,6 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** 前台每 10 秒刷新设置页对话入口角标;旧服务端或离线时静默保留现状。 */
     private fun refreshSpaceUnread() {
         if (ServerConfig.baseUrl.isBlank() || spaceStatusRunning) return
-        lastSpaceStatusAt = SystemClock.elapsedRealtime()
         spaceStatusRunning = true
         lifecycleScope.launch {
             try {
