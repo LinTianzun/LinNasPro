@@ -50,6 +50,8 @@ class MediaHeaderState {
     var path by mutableStateOf("")
     /** 已离线(下载完成)的媒体条数,供「离线可用」提示用。 */
     var offlineCount by mutableIntStateOf(0)
+    /** 当前类型已加载的条目数,用于副标题「照片 · 126 项」。 */
+    var count by mutableIntStateOf(0)
 }
 
 /** 统计已下载完成、扩展名属于视频/图片/音频的离线条目数(纯函数,便于单测)。 */
@@ -76,8 +78,19 @@ fun MediaHeaderBar(
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
         )
+        val typeLabel = stringResource(
+            when (state.type) {
+                "image" -> R.string.media_image
+                "audio" -> R.string.media_music
+                else -> R.string.media_video
+            },
+        )
         Text(
-            text = stringResource(R.string.media_page_sub),
+            text = if (state.count > 0) {
+                stringResource(R.string.media_page_sub_count, typeLabel, state.count)
+            } else {
+                stringResource(R.string.media_page_sub)
+            },
             color = colors.textDim,
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),

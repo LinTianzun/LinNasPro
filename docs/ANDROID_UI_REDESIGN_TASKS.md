@@ -184,6 +184,7 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-081 | i18n 齐平校验：`values/strings.xml` 与 `values-en/strings.xml` 各 1329 条、双向差集为空；新版页面（首页/我的/备份/传输/媒体头部）文案全部 stringResource，无新增硬编码；英文长句已按 `maxLines=1 + Ellipsis` 兜底。 |
 | 2026-12-03 | 本条 | T-082 | 发版 1.9.6 / versionCode 108：`release.ps1 -AndroidOnly` 产出 APK 与 `android-version.json`；CHANGELOG/PLAN/DEVELOPMENT_STATUS/AGENTS/README/RELEASING/ARCHITECTURE 版本行同步。 |
 | 2026-12-03 | 本条 | T-083 | 新增 `docs/ANDROID_UI_ACCEPTANCE.md`：9 组 30 项真机清单（导航/首页/文件/我的/备份/传输/媒体/主题语言/升级回滚），含问题记录表，供设备上逐项勾选。 |
+| 2026-12-03 | 本条 | T-108 | `MediaHeaderState` 增 `count`，`MediaTabController.applyEntries` 回填；副标题按类型显示「照片 · N 项」（新词条 `media_page_sub_count` 中英）。 |
 | 2026-12-03 | 本条 | T-107 | 传输页四段标题 marginTop 18→16dp；`BackupScreen.BackupCard` 圆角 16→18、padding 14→15、top 10→12；`item_media` 圆角 8→10dp。 |
 | 2026-12-03 | 本条 | T-106 | 底栏选中态 `animateColorAsState` 180ms 过渡；首页「最近文件」分节补「全部 ›」→ 文件页。 |
 | 2026-12-03 | 本条 | T-105 | 文件页根视图页头：`FilesHeaderState` 增 `libCount/writableCount`，`FilesHeaderBar` 在 `crumbs.size<=1` 时渲染「文件」22sp + `files_root_sub`；`FileTabController.applyAndSubmit` 回填计数。首页 hero 顶行服务端名改 `weight(1f, fill=false)`。 |

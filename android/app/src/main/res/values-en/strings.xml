@@ -1197,6 +1197,7 @@
     <string name="transfer_section_count">%1$s · %2$d</string>
     <string name="transfer_page_sub">Upload · Download · Photo backup · Offline</string>
     <string name="media_page_sub">Photos · Videos · Music</string>
+    <string name="media_page_sub_count">%1$s · %2$d items</string>
     <string name="tab_transfers">Transfers</string>
     <string name="home_greeting_morning">Good morning</string>
     <string name="home_greeting_afternoon">Good afternoon</string>

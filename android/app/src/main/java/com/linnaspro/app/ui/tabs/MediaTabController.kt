@@ -178,6 +178,7 @@ class MediaTabController(
 
     /** 把一批媒体条目应用到当前视图;序号变化(用户已切换类型 / 条件)时丢弃旧响应。 */
     private fun applyEntries(list: List<Entry>, seq: Int) {
+        header.count = list.size
         if (seq != loadSeq) return
         allEntries = list
         folder.setEntries(list)
