@@ -317,14 +317,8 @@ object ScreenUi {
             }
         }
         row.addView(
-            View(ctx).apply { setBackgroundResource(R.drawable.bg_dot) },
-            LinearLayout.LayoutParams(dim(ctx, R.dimen.space_2), dim(ctx, R.dimen.space_2)).apply {
-                marginEnd = dim(ctx, R.dimen.space_2)
-            },
-        )
-        row.addView(
-            text(ctx, label, R.dimen.text_sm, R.attr.lPrimary, bold = true).apply {
-                letterSpacing = 0.02f
+            text(ctx, label, R.dimen.text_sm, R.attr.lTextDim, bold = true).apply {
+                letterSpacing = 0.04f
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
@@ -334,7 +328,26 @@ object ScreenUi {
     /** 卡片容器(扁平:0dp 投影 + 1dp 描边)。 */
     fun card(ctx: Context): LinearLayout = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundResource(R.drawable.bg_card)
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                ThemeColors.color(ctx, R.attr.lSurfaceHigh),
+                ThemeColors.color(ctx, R.attr.lSurface),
+            ),
+        ).apply {
+            cornerRadius = dim(ctx, R.dimen.radius_lg).toFloat()
+            setStroke(
+                dp(ctx, 1),
+                ThemeColors.color(ctx, R.attr.lOutline).let { c ->
+                    android.graphics.Color.argb(
+                        (android.graphics.Color.alpha(c) * 0.72f).toInt(),
+                        android.graphics.Color.red(c),
+                        android.graphics.Color.green(c),
+                        android.graphics.Color.blue(c),
+                    )
+                },
+            )
+        }
         setPadding(
             dim(ctx, R.dimen.card_padding),
             dim(ctx, R.dimen.space_3),
