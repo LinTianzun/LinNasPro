@@ -1377,4 +1377,5 @@
     <string name="files_quick_collections_meta">Group photos, videos and music by theme</string>
     <string name="me_item_trash">Trash</string>
     <string name="me_item_appearance">Appearance</string>
+    <string name="transfer_cmd_paused">Backup upload paused from web · Tap to review</string>
 </resources>

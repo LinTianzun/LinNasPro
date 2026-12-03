@@ -12,6 +12,7 @@ import com.linnaspro.app.ImageActivity
 import com.linnaspro.app.MediaFolderAdapter
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.ui.media.MediaHeaderBar
+import com.linnaspro.app.ui.media.MediaLibRow
 import com.linnaspro.app.ui.media.MediaHeaderState
 import com.linnaspro.app.ui.media.offlineMediaCount
 import com.linnaspro.app.MediaGridAdapter
@@ -108,6 +109,7 @@ class MediaTabController(
                         folder.resetPath()
                         header.path = ""
                         load(type)
+                        probeLibs()
                     },
                     onMode = { next ->
                         if (next == mode) return@MediaHeaderBar
@@ -120,10 +122,19 @@ class MediaTabController(
                             grid.adapter = adapter
                             load(type)
                         } else {
+                            header.lib = ""
                             grid.layoutManager = LinearLayoutManager(host.context)
                             grid.adapter = folderAdapter
                             if (folder.entries.isEmpty()) load(type) else renderFolder()
                         }
+                    },
+                    onLib = { id ->
+                        if (id == header.lib) return@MediaHeaderBar
+                        header.lib = id
+                        folder.resetPath()
+                        header.path = ""
+                        // 换库等于换数据集:必须绕过 60s 缓存。
+                        load(type, force = true)
                     },
                     onOpenOffline = { host.selectTab(3) },
                 )
@@ -133,6 +144,7 @@ class MediaTabController(
 
     /** 进入媒体 Tab 时加载(替代原 setupBottomNav 的 `Tab.Media -> loadMedia(mediaType)`)。 */
     fun onTabSelected() {
+        loadLibs()
         load(type)
         header.offlineCount = offlineMediaCount(OfflineStore.all(host.context))
     }
@@ -141,6 +153,8 @@ class MediaTabController(
     /** 各类型最近一次加载结果:在视频 / 图片 / 音频之间来回切换时先复用,避免每次全量重拉。 */
     private val cached = HashMap<String, List<Entry>>()
     private val cachedAt = HashMap<String, Long>()
+    /** v6 #3:库 chips 是否已拉取过(每个媒体 Tab 实例只拉一次)。 */
+    private var libsLoaded = false
 
     private companion object {
         const val CACHE_MS = 60_000L
@@ -149,12 +163,45 @@ class MediaTabController(
         const val MAX_ENTRIES = 1200
     }
 
+    /** 缓存键:类型 + 当前媒体库(chips 换库后不能复用其他库的结果)。 */
+    private fun cacheKey(t: String): String = if (header.lib.isEmpty()) t else "$t|${header.lib}"
+
+    /** 拉取媒体库列表喂给 chips;失败静默(只剩「全部」)。 */
+    private fun loadLibs() {
+        if (libsLoaded) return
+        libsLoaded = true
+        host.launch {
+            val libs = runCatching { host.repo.libs() }.getOrDefault(emptyList())
+            header.libs = libs.map { MediaLibRow(it.id, it.name) }
+            probeLibs()
+        }
+    }
+
+    /**
+     * 逐库探空(每库只取 1 条):当前类型下没有任何条目的库在 chips 里置灰。
+     * 服务端只有全局 kind 计数、没有「每库每类型」统计,故用探空近似,请求数 = 库数。
+     */
+    private fun probeLibs() {
+        val ids = header.libs.map { it.id }
+        if (ids.isEmpty()) return
+        val t = type
+        host.launch {
+            val empty = mutableSetOf<String>()
+            for (id in ids) {
+                val got = runCatching { host.repo.media(t, 0, 1, id) }.getOrDefault(emptyList())
+                if (got.isEmpty()) empty += id
+            }
+            if (t == type) header.libEmpty = empty
+        }
+    }
+
     fun load(type: String = this.type, force: Boolean = false) {
         this.type = type
         refreshWatch()
         val seq = ++loadSeq
-        val cachedList = cached[type]
-        val fresh = System.currentTimeMillis() - (cachedAt[type] ?: 0L) < CACHE_MS
+        val key = cacheKey(type)
+        val cachedList = cached[key]
+        val fresh = System.currentTimeMillis() - (cachedAt[key] ?: 0L) < CACHE_MS
         if (!force && cachedList != null && fresh) {
             applyEntries(cachedList, seq)
             return
@@ -165,7 +212,7 @@ class MediaTabController(
             var off = 0
             try {
                 while (all.size < MAX_ENTRIES) {
-                    val page = host.repo.media(type, off, PAGE_SIZE)
+                    val page = host.repo.media(type, off, PAGE_SIZE, header.lib.ifEmpty { null })
                     if (seq != loadSeq) return@launch
                     if (page.isEmpty()) break
                     all += page
@@ -175,8 +222,8 @@ class MediaTabController(
                     if (page.size < PAGE_SIZE) break
                 }
                 if (seq == loadSeq) {
-                    cached[type] = all.toList()
-                    cachedAt[type] = System.currentTimeMillis()
+                    cached[key] = all.toList()
+                    cachedAt[key] = System.currentTimeMillis()
                 }
             } catch (_: Exception) {
             }

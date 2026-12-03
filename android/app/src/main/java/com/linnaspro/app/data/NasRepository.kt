@@ -79,8 +79,8 @@ class NasRepository @Inject constructor(
 
     suspend fun search(q: String, limit: Int = 100) = io { client.search(q, limit) }
 
-    suspend fun media(type: String, offset: Int = 0, limit: Int = 200) =
-        io { client.media(type, offset, limit) }
+    suspend fun media(type: String, offset: Int = 0, limit: Int = 200, lib: String? = null) =
+        io { client.media(type, offset, limit, lib) }
 
     suspend fun delete(vpath: String) = io { client.delete(vpath) }
 

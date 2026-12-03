@@ -1377,4 +1377,5 @@
     <string name="files_quick_collections_meta">按主题把照片 / 视频 / 音乐聚在一起</string>
     <string name="me_item_trash">回收站</string>
     <string name="me_item_appearance">外观与体验</string>
+    <string name="transfer_cmd_paused">Web 端已暂停本机备份上传 · 点按查看</string>
 </resources>

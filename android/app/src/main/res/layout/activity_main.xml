@@ -481,6 +481,59 @@
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 
+                    <!-- v6 #2:Web 端暂停本机备份上传时的提示条(默认隐藏,仅 control=paused 时显示) -->
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/transfersCmdBanner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:visibility="gone"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        app:cardBackgroundColor="?attr/lSurface"
+                        app:cardCornerRadius="@dimen/radius_lg"
+                        app:cardElevation="0dp"
+                        app:strokeColor="?attr/lOutline"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp"
+                            android:paddingVertical="11dp">
+
+                            <ImageView
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:background="@drawable/bg_icon_tile"
+                                android:contentDescription="@string/transfer_cmd_paused"
+                                android:padding="8dp"
+                                android:src="@drawable/ic_pause"
+                                app:tint="?attr/lPrimary" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:layout_marginStart="12dp"
+                                android:ellipsize="end"
+                                android:maxLines="2"
+                                android:text="@string/transfer_cmd_paused"
+                                android:textColor="?attr/lText"
+                                android:textSize="12.5sp" />
+
+                            <ImageView
+                                android:layout_width="18dp"
+                                android:layout_height="18dp"
+                                android:contentDescription="@string/transfer_cmd_paused"
+                                android:src="@drawable/ic_chevron"
+                                app:tint="?attr/lTextDim" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
                     <!-- v1.9.32 传输页顶部:备份与恢复入口卡(设计稿:最上方一张状态卡) -->
                     <com.google.android.material.card.MaterialCardView
                         android:id="@+id/transfersBackupCard"

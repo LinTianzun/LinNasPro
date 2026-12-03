@@ -54,9 +54,17 @@ internal fun LinNasProClient.playbackRecent(limit: Int = 20): List<PlaybackRecen
 
 /** 媒体库列表(media3 索引):type = video/image/audio。 */
 /** 媒体库列表(media3 索引):type = video/image/audio。 */
-internal fun LinNasProClient.media(type: String, offset: Int = 0, limit: Int = 200): List<Entry> {
-    val text = get("/api/media", mapOf(
-        "type" to type, "offset" to offset.toString(), "limit" to limit.toString()))
+internal fun LinNasProClient.media(
+    type: String,
+    offset: Int = 0,
+    limit: Int = 200,
+    lib: String? = null,
+): List<Entry> {
+    val params = mutableMapOf(
+        "type" to type, "offset" to offset.toString(), "limit" to limit.toString())
+    // v6 #3:按库筛选(/api/media 的 lib 参数);空串/ null 表示全部库。
+    if (!lib.isNullOrEmpty()) params["lib"] = lib
+    val text = get("/api/media", params)
     val arr = JSONArray(text)
     return (0 until arr.length()).mapNotNull { i ->
         val o = arr.optJSONObject(i) ?: return@mapNotNull null

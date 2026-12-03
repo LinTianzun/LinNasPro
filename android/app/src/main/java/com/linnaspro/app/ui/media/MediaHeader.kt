@@ -1,7 +1,9 @@
 package com.linnaspro.app.ui.media
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +23,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,7 +57,15 @@ class MediaHeaderState {
     var offlineCount by mutableIntStateOf(0)
     /** 当前类型已加载的条目数,用于副标题「照片 · 126 项」。 */
     var count by mutableIntStateOf(0)
+    /** v6 #3:媒体库 chips;`lib` 为空串表示「全部」。 */
+    var libs by mutableStateOf(listOf<MediaLibRow>())
+    var lib by mutableStateOf("")
+    /** 当前类型下没有任何媒体的库 id(置灰,近似「无媒体」)。 */
+    var libEmpty by mutableStateOf(emptySet<String>())
 }
+
+/** 媒体库 chips 的一行数据(id 对应服务端 Library.id)。 */
+data class MediaLibRow(val id: String, val name: String)
 
 /** 统计已下载完成、扩展名属于视频/图片/音频的离线条目数(纯函数,便于单测)。 */
 internal fun offlineMediaCount(items: List<OfflineStore.Item>): Int = items.count { item ->
@@ -66,6 +79,7 @@ fun MediaHeaderBar(
     state: MediaHeaderState,
     onType: (String) -> Unit,
     onMode: (String) -> Unit,
+    onLib: (String) -> Unit,
     onOpenOffline: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -82,8 +96,32 @@ fun MediaHeaderBar(
             text = stringResource(R.string.media_page_sub),
             color = colors.textDim,
             fontSize = 11.sp,
-            modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
         )
+        if (state.mode == "flat" && state.libs.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                LibChip(
+                    label = stringResource(R.string.media_all),
+                    selected = state.lib.isEmpty(),
+                    enabled = true,
+                    onClick = { onLib("") },
+                )
+                state.libs.forEach { lib ->
+                    LibChip(
+                        label = lib.name,
+                        selected = state.lib == lib.id,
+                        enabled = lib.id !in state.libEmpty,
+                        onClick = { onLib(lib.id) },
+                    )
+                }
+            }
+        }
         SegmentRow(
             labels = listOf(
                 "video" to stringResource(R.string.media_video),
@@ -133,6 +171,34 @@ fun MediaHeaderBar(
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
+    }
+}
+
+/** 媒体库 chip:选中=主色 14% 底 + 主色 35% 描边;该库在当前类型下无媒体时置灰不可点。 */
+@Composable
+private fun LibChip(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) colors.primary.copy(alpha = 0.14f) else colors.surfaceHigh)
+            .border(
+                width = 1.dp,
+                color = if (selected) colors.primary.copy(alpha = 0.35f) else Color.Transparent,
+                shape = RoundedCornerShape(999.dp),
+            )
+            .alpha(if (enabled) 1f else 0.4f)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) colors.primary else colors.textDim,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

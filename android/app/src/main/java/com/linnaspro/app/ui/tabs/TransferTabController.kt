@@ -1,6 +1,9 @@
 package com.linnaspro.app.ui.tabs
 
 import android.content.Intent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.linnaspro.app.backupCommand
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -102,9 +105,28 @@ class TransferTabController(
         statDownload = root.findViewById(R.id.transfersStatDownload)
         statOffline = root.findViewById(R.id.transfersStatOffline)
         bindBackupCard(root)
+        bindCmdBanner(root)
     }
 
     /** v1.9.32 传输页最上方「备份与恢复」入口卡:一行状态 + 点击进详情。 */
+    /**
+     * v6 #2:Web 端在任务中心暂停了本机备份后,传输页顶部显示提示条。
+     * 数据取 GET /api/backup/command 的 control 字段(paused / resume / retry / none),
+     * 请求失败时静默隐藏,不影响原有传输列表。
+     */
+    private fun bindCmdBanner(root: View) {
+        val banner = root.findViewById<View>(R.id.transfersCmdBanner) ?: return
+        banner.setOnClickListener {
+            ctx.startActivity(Intent(ctx, com.linnaspro.app.ui.backup.BackupActivity::class.java))
+        }
+        host.launch {
+            val control = runCatching {
+                withContext(Dispatchers.IO) { host.repo.raw.backupCommand().control }
+            }.getOrDefault("")
+            banner.visibility = if (control == "paused") View.VISIBLE else View.GONE
+        }
+    }
+
     private fun bindBackupCard(root: View) {
         val card = root.findViewById<View>(R.id.transfersBackupCard) ?: return
         val sub = root.findViewById<TextView>(R.id.transfersBackupSub)

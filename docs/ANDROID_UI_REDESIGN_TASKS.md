@@ -229,3 +229,4 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 - **分支策略**：`android-ui-redesign` 为功能分支，合入主干建议 **merge（保留逐任务提交便于定位）** 而非 squash；合入前确保 CI 三件套（单测 / assembleDebug / lintDebug）绿。
 - **数据兼容**：本次改版只新增「上次 Tab 按页面名持久化」（`ThemeStore.last_tab_key`）与「我的页分组展开偏好」（`MeGroupsPrefs`），均为新增 key，旧版本读取时忽略、新版本回退到旧 APK 也不受影响。
 - **服务端**：未改动任何接口；`/api/system/backup/*` 与 `/api/tasks` 为既有接口，回滚客户端不影响服务端。
+| V6-11~13 | V1 媒体库 chips + 传输暂停提示 | V1 | 1.9.33/135 | 完成 |
