@@ -200,6 +200,26 @@ D1–D8 全部处理完毕（逐项独立提交，便于回溯）：
 
 **下一步**：批次 E（Android 主线程）。
 
+### 批次 E 执行记录（2026-12-04）
+
+| ID | 结论 | 关键改动 |
+|---|---|---|
+| E1 | ✅ | `TransferTabController`：离线区 / 下载区改为复用行视图（原来每秒 `removeAllViews` + 全量 inflate，50 任务时 3000 次/分钟）；`OfflineStore.all` / `TransferStore.all` 从轮询回调里的 `runBlocking` 查库改为 IO 取数 + 主线程渲染，`dbRefreshing` 防叠加 |
+| E2 | ✅ | 对话空间角标轮询从「1 秒 tick + elapsedRealtime 判断」改为 10 秒自调度，空转 tick 归零；`onResume` 先 `removeCallbacks` 再 `post`，避免重复入队导致频率翻倍 |
+| E3 | ✅ | `PlaybackStore` 新增 `saveAsync` / `clearAsync`（`Dispatchers.IO.limitedParallelism(1)` 保证 FIFO，避免进度被旧值覆盖）；播放器每 5 秒的进度保存不再 `runBlocking` 写 Room |
+| E4 | ✅ | GIF 改 `ThreadPoolExecutor(0, 2, 60s)` + 字节 `LruCache`（8MB）+ Holder `boundPosition` 复用校验（原来每绑定一页开一个线程，且会把上一页的动图贴到当前页） |
+| E5 | ⚠️ 复核后不做 | 见下 |
+| E6 | ⚠️ 复核后不做 | 见下 |
+
+**两项复核后未采纳**：
+
+- **E5「其余主线程查询 / 全量重建」**：清单里给的 4 个行号在当前代码里已漂移，逐处复核后分别是——`openOfflineGallery` 是一次性用户动作（点「浏览已缓存图片」），不是轮询；`CollectionsActivity` 的 `onBindViewHolder` 是标准 ViewHolder 绑定；`StorageActivity` 的重扫轮询里已有 `withContext(Dispatchers.IO)`；`SpaceActivity.merge` 的 `associateBy + sortedBy` 只在收到新消息时跑，聊天列表量级下 O(n log n) 不构成热点。结论：没有可量化的主线程阻塞点，不做「为改而改」的重构。
+- **E6「`Thread.sleep` → `delay()`」**：`ClientUpload` 整条上传链路是阻塞式 OkHttp（`execute()` + 同步读文件流），线程本来就一直阻塞在 IO 上，限速的 `sleep` 并没有额外占用线程；要换成 `delay()` 得把整个上传改成 suspend 并重写调用方，收益为零。不改。
+
+**验证**：每个子项提交前均跑 `:app:compileDebugKotlin`，批次收尾跑 `:app:testDebugUnitTest`（EXIT=0，仅有既存的 deprecation 提示）。
+
+**下一步**：批次 F / G（服务端 Wave 1 结构底座与工程护栏）。
+
 ## 11. 每批回归命令
 
 ```powershell

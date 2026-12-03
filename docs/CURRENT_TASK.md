@@ -17,7 +17,7 @@
 3. **对话空间 P1 剩余**：文件浏览「分享到对话空间」、Android 锁屏 / 后台通知、多人会话与安全审计。详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 4. **Android C1 Compose 化阶段 2–5**：`PlayerActivity` 顶栏已 Compose，继续逐块替换播放页其余区域，每阶段出 APK 真机回归；A3 拆分已收官（`MainActivity` 641 行），不再列为待办。
 5. **服务端 Wave 1（待确认）**：统一 JSON 状态持久化层 → 声明式路由/权限 → 服务端按域拆文件，详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
-6. **统一行动清单 → 批次 E**：[ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md) 的 A1–A3、B1–B9、C1–C4、D1–D8 全部处理完毕（安全止血、前端请求放大、吞错上浮、保险箱令牌改走请求头、时间单位统一、服务端同步 IO 热点，均带测试；D2/D6 两项按原方案复核后未采纳，理由见清单 §10）。下一步做批次 E（Android 主线程：传输页 inflate 风暴、1s 角标轮询、播放进度写库、GIF 线程、`Thread.sleep` → `delay`）。注意并行会话正在改 `features/settings/`，`SettingsView.vue` 因 `SettingsNavItem` 去掉 `tab`/`anchor` 而类型报错、`OverviewView.vue` 有 13 处 color-mix 缺回退，两者均待其归属方修复，期间 `npm run build` 无法跑通整包。
+6. **统一行动清单 → 批次 F / G**：[ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md) 的 A1–A3、B1–B9、C1–C4、D1–D8、E1–E4 全部落地（安全止血、前端请求放大、吞错上浮、保险箱令牌改走请求头、时间单位统一、服务端同步 IO、Android 主线程）；D2 / D6 / E5 / E6 四项按原方案复核后未采纳，理由逐条写在清单 §10。下一步做批次 F（服务端 Wave 1 结构底座）与批次 G（工程护栏）。注意并行会话正在改 `features/settings/`，`SettingsView.vue` 因 `SettingsNavItem` 去掉 `tab`/`anchor` 而类型报错、`OverviewView.vue` 有 13 处 color-mix 缺回退，两者均待其归属方修复，期间 `npm run build` 无法跑通整包。
 7. （可选）在 Android 7 / 14 双版本补测关键路径，含 WolActivity Compose 试点页。
 8. 发布产物按 [RELEASING.md](../RELEASING.md) 执行；递增版本号时同步 `server/config.go` / `android/app/build.gradle.kts` / `web/package.json` 与 README、PLAN、CHANGELOG、AGENTS 版本表。
 
@@ -27,6 +27,7 @@
 
 ## 最近完成
 
+- 2026-12-04 **行动清单批次 E（Android 主线程，E1–E4）**：传输页离线/下载区改复用行视图并把 Room 取数移出主线程；对话空间角标轮询改 10 秒自调度；播放进度周期保存改 `PlaybackStore.saveAsync`（串行 IO 队列）；GIF 改有界线程池 + 字节 LRU + Holder 复用校验。E5（其余主线程查询）与 E6（`Thread.sleep` → `delay`）逐处复核后确认无可量化收益，不做。每项独立提交，`:app:compileDebugKotlin` / `:app:testDebugUnitTest` 通过。见 [ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md)。
 - 2026-12-04 **行动清单批次 D（服务端同步 IO 热点，D1–D8）**：访问/审计日志改异步批量落盘（`asynclog.go`，审计不再持锁做文件 IO）；`/api/size` 与 `/api/info` 合并为可取消的 `dirStats`；媒体时间轴统计年月合并 + 迁移 v5 覆盖索引 + `PRAGMA optimize`；按类型列文件补迁移 v6 `(kind, mod_time)` 排序索引、未满页不再精确计数；重复扫描候选查询下推 LIMIT；回收站列表并发读 meta；保险箱候选目录并发探测；热点状态加 5s TTL 缓存。D2「改查索引汇总」与 D6「单索引文件」复核后未采纳（前者会返回过期数字、Windows 遍历本就不慢；后者牵动写入路径与崩溃一致性，收益不抵风险）。每项独立提交，`go vet` / `go test ./...` 全绿。见 [ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md)。
 - 2026-12-04 **行动清单批次 C（吞错上浮 / 保险箱令牌 / 时间单位）**：5 处静默吞错改为显式判错或 `log.Printf`（`upload.go` 新增 `newUploadID`，`backup/playback/devices/content.go` 记日志）；保险箱令牌从 URL 查询串改走 `X-Vault-Token` 请求头（`client.ts` 支持 `headers`，`vault.ts` 17 个调用点改 `vtOpts`，三个直链构造器保留 `?vt=`）；服务端 `handleVaultStatus` 返回 `expires`，前端按过期时间判定 `unlocked`；`collections.go` / `favorites.go` 时间戳由 `UnixMilli` 统一为 Unix 秒，载入时迁移历史毫秒值并回写，`BrowseView.vue` 去掉 `1e11` 单位猜测，新增 `timestamp_unit_test.go` 4 例。`go vet` / `go test ./...` / `go build` / `vue-tsc` 通过，Vitest 279/280（唯一失败仍为并行改动的 OverviewView CSS）。见 [ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md)。
 - 2026-12-04 **行动清单批次 B（前端请求放大，B1–B9）**：MediaView watch 连锁塌缩、存储页采样 5s→15s、缩略图按显示尺寸（80/320）、搜索本地排序（满 200 条回退服务端）、音频进度变化才写、ZIP 轮询指数退避 + 在途锁、`viewEntries` WeakMap 缓存（新增 5 例单测）、4 个弹窗异步组件、滚动 rAF 节流、通知面板复用缓存。`vue-tsc`/`npm run build` 通过，Vitest 279/280（唯一失败为并行改动的 OverviewView CSS）；BrowseView chunk 116→102KB。见 [ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md)。
