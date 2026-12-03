@@ -184,6 +184,7 @@ P1 完成标准（对照设计文档 §10）：5 Tab 可切换、顶栏不再出
 | 2026-12-03 | 本条 | T-081 | i18n 齐平校验：`values/strings.xml` 与 `values-en/strings.xml` 各 1329 条、双向差集为空；新版页面（首页/我的/备份/传输/媒体头部）文案全部 stringResource，无新增硬编码；英文长句已按 `maxLines=1 + Ellipsis` 兜底。 |
 | 2026-12-03 | 本条 | T-082 | 发版 1.9.6 / versionCode 108：`release.ps1 -AndroidOnly` 产出 APK 与 `android-version.json`；CHANGELOG/PLAN/DEVELOPMENT_STATUS/AGENTS/README/RELEASING/ARCHITECTURE 版本行同步。 |
 | 2026-12-03 | 本条 | T-083 | 新增 `docs/ANDROID_UI_ACCEPTANCE.md`：9 组 30 项真机清单（导航/首页/文件/我的/备份/传输/媒体/主题语言/升级回滚），含问题记录表，供设备上逐项勾选。 |
+| 2026-12-03 | 本条 | T-105 | 文件页根视图页头：`FilesHeaderState` 增 `libCount/writableCount`，`FilesHeaderBar` 在 `crumbs.size<=1` 时渲染「文件」22sp + `files_root_sub`；`FileTabController.applyAndSubmit` 回填计数。首页 hero 顶行服务端名改 `weight(1f, fill=false)`。 |
 | 2026-12-03 | 本条 | T-102 | 首页间距收口：`HomeSection` padding 16/7、`HomeCard` 水平 15dp、首页 Column 上下 8dp、`QuickGrid` 行间距 8dp（对齐设计稿 `.sec`/`.quick` 栅格）。 |
 | 2026-12-03 | 本条 | T-100 | 媒体页网格对齐设计稿:`GridLayoutManager` 2→3 列，`item_media.xml` 外边距 8→2dp、圆角 `radius_md`→`radius_sm`(8dp)。 |
 | 2026-12-03 | 本条 | T-101 | 备份与恢复页补非管理员提示卡（新词条 `backup_admin_hint`，描边 + surface 底），说明普通账号不请求备份接口。 |

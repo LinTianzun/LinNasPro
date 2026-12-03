@@ -155,16 +155,18 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(RoundedCornerShape(4.dp)).background(lin.success))
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    if (state.serverName.isBlank()) stringResource(R.string.home_server_fallback) else state.serverName,
-                    color = lin.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (state.serverVersion.isNotBlank()) {
-                    Spacer(Modifier.width(6.dp))
-                    Text("v" + state.serverVersion, color = lin.onPrimary.copy(alpha = .7f), fontSize = 10.sp)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (state.serverName.isBlank()) stringResource(R.string.home_server_fallback) else state.serverName,
+                        color = lin.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (state.serverVersion.isNotBlank()) {
+                        Spacer(Modifier.width(6.dp))
+                        Text("v" + state.serverVersion, color = lin.onPrimary.copy(alpha = .7f), fontSize = 10.sp)
+                    }
                 }
-                Spacer(Modifier.weight(1f))
                 if (state.roleAdmin) {
                     Text(
                         stringResource(R.string.me_profile_role_admin),

@@ -118,6 +118,7 @@
     <string name="action_batch_operations">操作</string>
     <string name="action_cancel">取消</string>
     <string name="files_root">存储库</string>
+    <string name="files_root_sub">%1$d 个存储库 · %2$d 个可写</string>
     <string name="files_sort_name">名称</string>
     <string name="files_sort_size">大小</string>
     <string name="files_sort_time">时间</string>

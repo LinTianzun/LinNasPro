@@ -118,6 +118,7 @@
     <string name="action_batch_operations">Actions</string>
     <string name="action_cancel">Cancel</string>
     <string name="files_root">Library</string>
+    <string name="files_root_sub">%1$d libraries · %2$d writable</string>
     <string name="files_sort_name">Name</string>
     <string name="files_sort_size">Size</string>
     <string name="files_sort_time">Date</string>

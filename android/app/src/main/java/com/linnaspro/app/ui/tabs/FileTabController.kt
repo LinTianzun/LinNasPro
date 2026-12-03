@@ -1257,6 +1257,11 @@ class FileTabController(
         headerState.gridMode = viewMode == "grid"
         headerState.empty = sorted.isEmpty()
         headerState.crumbs = pathState.crumbs.toList()
+        val libsNow = sorted.filterIsInstance<ListRow.Lib>().map { it.lib }
+        if (libsNow.isNotEmpty()) {
+            headerState.libCount = libsNow.size
+            headerState.writableCount = libsNow.count { !it.readOnly }
+        }
         updateDiskInfo()
         prefetchResumeLabels(sorted)
     }

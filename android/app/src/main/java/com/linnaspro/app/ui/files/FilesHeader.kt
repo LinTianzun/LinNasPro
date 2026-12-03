@@ -59,6 +59,9 @@ class FilesHeaderState {
     var gridMode by mutableStateOf(false)
     var globalSearch by mutableStateOf(false)
     var empty by mutableStateOf(false)
+    /** 根视图:存储库总数与可写数量(用于页头副标题)。 */
+    var libCount by mutableStateOf(0)
+    var writableCount by mutableStateOf(0)
     var selectionCount by mutableStateOf(0)
 }
 
@@ -97,36 +100,62 @@ fun FilesHeaderBar(
     val colors = LocalLinNasColors.current
     val trail = crumbPairs(state.crumbs)
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            trail.forEachIndexed { index, (label, vpath) ->
-                if (index > 0) {
+        // 设计稿 v6:根视图顶部「文件」标题 + 库数副标题(进入子目录后面包屑接管)
+        if (state.crumbs.size <= 1) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, bottom = 10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.tab_files),
+                    color = colors.text,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (state.libCount > 0) {
                     Text(
-                        text = "/",
-                        color = colors.outline,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 2.dp),
+                        text = stringResource(R.string.files_root_sub, state.libCount, state.writableCount),
+                        color = colors.textDim,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
-                val active = index == trail.lastIndex
-                Text(
-                    text = label.ifEmpty { stringResource(R.string.files_root) },
-                    color = if (active) colors.primary else colors.textDim,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .widthIn(max = 150.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(colors.surfaceHigh)
-                        .clickable { onCrumb(vpath) }
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
-                )
+            }
+        }
+        // 根视图只显示标题,进入子目录后才出现面包屑
+        if (state.crumbs.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                trail.forEachIndexed { index, (label, vpath) ->
+                    if (index > 0) {
+                        Text(
+                            text = "/",
+                            color = colors.outline,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                        )
+                    }
+                    val active = index == trail.lastIndex
+                    Text(
+                        text = label.ifEmpty { stringResource(R.string.files_root) },
+                        color = if (active) colors.primary else colors.textDim,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .widthIn(max = 150.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(colors.surfaceHigh)
+                            .clickable { onCrumb(vpath) }
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
 
