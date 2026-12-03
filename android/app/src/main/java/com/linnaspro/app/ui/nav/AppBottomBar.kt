@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.nav
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,23 +65,29 @@ fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
             items.forEach { item ->
                 val tab = item.first
                 val on = tab == current
+                // 选中胶囊与图标色做 180ms 过渡,切换更顺
+                val bg by animateColorAsState(
+                    if (on) lin.primary.copy(alpha = .12f) else Color.Transparent,
+                    label = "navBg",
+                )
+                val tint by animateColorAsState(if (on) lin.primary else lin.textDim, label = "navTint")
                 Column(
                     Modifier.weight(1f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (on) lin.primary.copy(alpha = .12f) else Color.Transparent)
+                        .background(bg)
                         .clickable { onSelect(tab) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(
                         painterResource(item.second), null,
-                        tint = if (on) lin.primary else lin.textDim,
+                        tint = tint,
                         modifier = Modifier.size(21.dp),
                     )
                     Text(
                         stringResource(item.third),
-                        color = if (on) lin.primary else lin.textDim,
+                        color = tint,
                         fontSize = 10.sp,
                         fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
                         maxLines = 1,

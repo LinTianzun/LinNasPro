@@ -495,7 +495,10 @@ fun HomeScreen(state: HomeUiState, onRefresh: () -> Unit, onQuick: (HomeQuick) -
         ) { onQuick(HomeQuick.Media) }
         HomeCard { WatchRows(state) }
 
-        HomeSection(stringResource(R.string.home_section_recent))
+        HomeSection(
+            stringResource(R.string.home_section_recent),
+            stringResource(R.string.home_view_all),
+        ) { onQuick(HomeQuick.Files) }
         HomeCard {
             Text(
                 stringResource(R.string.home_empty_recent), color = lin.textDim, fontSize = 12.5.sp,
