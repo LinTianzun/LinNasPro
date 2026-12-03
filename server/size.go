@@ -1,10 +1,8 @@
 package main
 
 import (
-	"io/fs"
 	"net/http"
 	"os"
-	"path/filepath"
 )
 
 // sizeResp is the recursive size summary of a virtual path.
@@ -44,32 +42,6 @@ func (s *Server) handleSize(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, resp)
 		return
 	}
-	vaultDir := s.vaultDir()
-	walkErr := filepath.WalkDir(abs, func(p string, d fs.DirEntry, werr error) error {
-		if werr != nil {
-			return nil // skip unreadable entries
-		}
-		if d.IsDir() {
-			if p != abs {
-				if vaultDir != "" && withinRoot(vaultDir, p) {
-					return filepath.SkipDir
-				}
-				if s.inTrash(p) || s.cfg.ExcludedAbs(lib, p) {
-					return filepath.SkipDir
-				}
-				resp.Dirs++
-			}
-			return nil
-		}
-		resp.Files++
-		if fi, e := d.Info(); e == nil {
-			resp.Bytes += fi.Size()
-		}
-		return nil
-	})
-	if walkErr != nil {
-		writeErr(w, 500, "统计失败: "+walkErr.Error())
-		return
-	}
+	resp.Files, resp.Dirs, resp.Bytes = s.dirStats(r.Context(), lib, abs)
 	writeJSON(w, 200, resp)
 }

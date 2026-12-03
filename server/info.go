@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -179,29 +178,7 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	if info.IsDir() {
 		resp.Kind = "dir"
-		vaultDir := s.vaultDir()
-		_ = filepath.WalkDir(abs, func(p string, d fs.DirEntry, werr error) error {
-			if werr != nil {
-				return nil
-			}
-			if d.IsDir() {
-				if p != abs {
-					if vaultDir != "" && withinRoot(vaultDir, p) {
-						return filepath.SkipDir
-					}
-					if s.inTrash(p) || s.cfg.ExcludedAbs(lib, p) {
-						return filepath.SkipDir
-					}
-					resp.Dirs++
-				}
-				return nil
-			}
-			resp.Files++
-			if fi, e := d.Info(); e == nil {
-				resp.TotalBytes += fi.Size()
-			}
-			return nil
-		})
+		resp.Files, resp.Dirs, resp.TotalBytes = s.dirStats(r.Context(), lib, abs)
 		writeJSON(w, 200, resp)
 		return
 	}
