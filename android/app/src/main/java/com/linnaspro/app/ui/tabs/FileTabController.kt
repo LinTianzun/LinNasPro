@@ -177,7 +177,7 @@ class FileTabController(
     /** 文件页根视图的三个跨库入口(设计稿放在库卡下方)。 */
     private fun openExtra(extra: FilesExtra) {
         when (extra) {
-            FilesExtra.Favorites -> CollectionsActivity.start(host.context)
+            FilesExtra.Favorites -> showFavoritesAndRecents()
             FilesExtra.Collections -> CollectionsActivity.start(host.context)
             FilesExtra.Shares ->
                 host.context.startActivity(android.content.Intent(host.context, SharesActivity::class.java))
@@ -683,13 +683,19 @@ class FileTabController(
         // 只展示普通存储库(/libN/...)的数据:保险箱的收藏/最近由保险箱页面单独维护,
         // 这里再做一次路径过滤,避免历史版本残留数据混入普通界面。
         val favs = FavoritesStore.favorites(ctx).filter { it.vpath.startsWith("/lib") }
-        val recents = FavoritesStore.recents(ctx).filter { it.vpath.startsWith("/lib") }
-        if (favs.isEmpty() && recents.isEmpty()) { host.toast(ctx.getString(R.string.ft_no_favorites_recents)); return }
+        val recentsRaw = FavoritesStore.recents(ctx).filter { it.vpath.startsWith("/lib") }
+        if (favs.isEmpty() && recentsRaw.isEmpty()) { host.toast(ctx.getString(R.string.ft_no_favorites_recents)); return }
         host.launch {
+            // 与首页一致:「不在媒体库展示」的文件不进「最近」「继续观看」
+            val libs = withContext(Dispatchers.IO) {
+                runCatching { host.repo.libs() }.getOrDefault(emptyList())
+            }
+            val recents = recentsRaw.filterNot { com.linnaspro.app.ui.home.isMediaHidden(libs, it.vpath) }
             // 服务端「最近播放」按账号保存,换设备也能接着看;失败则只展示本地记录。
             val played = withContext(Dispatchers.IO) {
                 runCatching { host.repo.playbackRecent(20) }.getOrDefault(emptyList())
             }.filter { it.vpath.startsWith("/lib") }
+                .filterNot { com.linnaspro.app.ui.home.isMediaHidden(libs, it.vpath) }
             val sheet = Sheet(ctx, ctx.getString(R.string.vault_favorites_recent))
             fun open(r: FavoritesStore.Ref) {
                 if (r.vpath.isNotBlank()) {

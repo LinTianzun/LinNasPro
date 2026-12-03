@@ -728,7 +728,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (browseMenu && canWrite()) actions += "新建文件夹" to { fileTab.mkdirDialog() }
         actions += getString(R.string.ui_scan_for_servers_again) to { connectAndLoad(silent = true) }
         actions += getString(R.string.ui_connect_to_another_server) to { settingsTab.showDiscoveryDialog() }
-        actions += getString(R.string.ui_collections) to { CollectionsActivity.start(this) }
         actions += getString(R.string.ui_favorites_and_recent) to { fileTab.showFavoritesAndRecents() }
         actions += getString(R.string.ui_search_file_contents) to { fileTab.showContentSearch() }
         actions += getString(R.string.ui_search_history) to { fileTab.showSearchHistory() }
