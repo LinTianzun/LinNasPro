@@ -151,6 +151,35 @@ func TestStorageBreakdownChildLevel(t *testing.T) {
 	}
 }
 
+// TestStorageBreakdownChildLevelMultiByte 专门覆盖下钻路径含中文时的分组:prefix 的
+// 字符数与字节数不等(如「照片」「2024春节」),若用字节偏移做 substr 会把顶层目录
+// 切错、导致分组塌缩。同时含「子目录分组」和「本目录直属文件」两类,确保两类都不丢。
+func TestStorageBreakdownChildLevelMultiByte(t *testing.T) {
+	s, ix := newOverviewTestServer(t)
+	seedBreakdownRows(t, ix, "lib1", []breakdownSeedRow{
+		{"/lib1/照片/2024春节/全家福.jpg", 1000, "image"},
+		{"/lib1/照片/2024春节/旅行/beach.jpg", 2000, "image"},
+		{"/lib1/照片/封面.png", 500, "image"},
+	})
+
+	resp := queryBreakdown(t, s, "group=dir&path="+url.QueryEscape("/lib1/照片"))
+	if resp.TotalBytes != 3500 || resp.TotalFiles != 3 {
+		t.Fatalf("合计 = %d / %d, 期望 3500 / 3", resp.TotalBytes, resp.TotalFiles)
+	}
+	if resp.Count != 2 || len(resp.Items) != 2 {
+		t.Fatalf("分组数 = %d / 返回 %d, 期望 2(一个子目录组 + 本目录文件)", resp.Count, len(resp.Items))
+	}
+	if resp.Items[0].Key != "/lib1/照片/2024春节" || resp.Items[0].Bytes != 3000 {
+		t.Errorf("中文子目录分组不符: %#v", resp.Items[0])
+	}
+	if resp.Items[0].Name != "2024春节" || !resp.Items[0].Dir {
+		t.Errorf("中文子目录名称/类型不符: %#v", resp.Items[0])
+	}
+	if resp.Items[1].Key != "/lib1/照片" || resp.Items[1].Name != "本目录文件" || resp.Items[1].Bytes != 500 {
+		t.Errorf("本目录文件分组不符: %#v", resp.Items[1])
+	}
+}
+
 func TestStorageBreakdownChildLevelRejectsUnknownLib(t *testing.T) {
 	s, ix := newOverviewTestServer(t)
 	seedBreakdownRows(t, ix, "lib1", []breakdownSeedRow{{"/lib1/a.mp4", 1, "video"}})

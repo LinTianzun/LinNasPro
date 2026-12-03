@@ -102,8 +102,11 @@ func (s *Server) handleCounts(w http.ResponseWriter, r *http.Request) {
 		resp.Collections = len(s.collections.list(collectionUserKey(r)))
 	}
 	resp.Shares = s.countVisibleShares(r)
-	resp.Trash = len(s.listTrash(""))
-	// 回收站计数按 lib 列表遍历,lib 配置为空时也安全(返回空切片)。
+	// trashUsage 只读目录项、不逐条解析 .meta,与 listTrash 同一口径(跳过 .meta、
+	// 要求文件名含 "__"、目录与文件都计数),但省掉每个条目一次 ReadFile+Unmarshal。
+	// /api/counts 是仪表盘轮询路径,回收站条目多时这里原本是纯浪费。
+	resp.Trash, _ = s.trashUsage()
+	// 回收站计数按 lib 列表遍历,lib 配置为空时也安全(返回 0)。
 
 	writeJSON(w, 200, resp)
 }

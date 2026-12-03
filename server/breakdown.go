@@ -1,11 +1,14 @@
 package main
 
 import (
+	"database/sql"
+	"fmt"
 	"log"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // ============================================================
@@ -177,18 +180,32 @@ func (s *Server) breakdownByDir(resp *breakdownResp, libID, basePath string) err
 		prefix = basePath + "/"
 	}
 
+	// 聚合下推到 SQL:按 (lib_id, 顶层目录) 分组,一次返回每个分组的 COUNT/SUM,
+	// 避免把整张表的 path+size 拉到 Go 再逐行做字符串前缀解析(大库几百万行)。
+	// rest = 去掉「/<libID>/」(库根层)或去掉 basePath+"/"(下钻层)后的剩余路径;
+	// rest 含 "/" 则顶层目录为第一段,否则该文件直属当前层级(topdir 为 NULL)。
+	restExpr := `substr(path, length(lib_id) + 3)` // 去掉 "/<libID>/"
+	if prefix != "" {
+		// SQLite 的 substr 按「字符」计数,而 Go len(prefix) 是字节数;中文目录名
+		// (如「照片」)两者不等,必须用字符数(RuneCount)算偏移,否则下钻层级分组错位。
+		restExpr = fmt.Sprintf(`substr(path, %d)`, utf8.RuneCountInString(prefix)+1) // 去掉 basePath+"/"
+	}
+	topExpr := `CASE WHEN instr(` + restExpr + `, '/') > 0 THEN substr(` + restExpr +
+		`, 1, instr(` + restExpr + `, '/') - 1) ELSE NULL END`
+
 	where, args := s.appendHiddenClause("is_dir = 0", nil)
-	sql := `SELECT lib_id, path, size FROM files WHERE ` + where
+	q := `SELECT lib_id, ` + topExpr + `, COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE ` + where
 	if libID != "" {
-		sql += ` AND lib_id = ?`
+		q += ` AND lib_id = ?`
 		args = append(args, libID)
 	}
 	if prefix != "" {
 		// instr(path, prefix) = 1 相当于「以 prefix 开头」,避免 LIKE 通配符转义问题。
-		sql += ` AND instr(path, ?) = 1`
+		q += ` AND instr(path, ?) = 1`
 		args = append(args, prefix)
 	}
-	rows, err := s.index.db.Query(sql, args...)
+	q += ` GROUP BY lib_id, ` + topExpr
+	rows, err := s.index.db.Query(q, args...)
 	if err != nil {
 		return err
 	}
@@ -200,34 +217,25 @@ func (s *Server) breakdownByDir(resp *breakdownResp, libID, basePath string) err
 	}
 	agg := map[string]*breakdownItem{}
 	for rows.Next() {
-		var id, path string
-		var size int64
-		if err := rows.Scan(&id, &path, &size); err != nil {
+		var id string
+		var topdir sql.NullString // NULL = 直属当前层级的文件
+		var n int64
+		var bytes int64
+		if err := rows.Scan(&id, &topdir, &n, &bytes); err != nil {
 			return err
 		}
-		resp.TotalFiles++
-		resp.TotalBytes += size
-		rest := ""
-		if prefix != "" {
-			rest = strings.TrimPrefix(path, prefix)
-			if rest == path {
-				continue
-			}
-		} else {
-			rest = strings.TrimPrefix(path, "/"+id+"/")
-			if rest == "" || rest == path {
-				continue
-			}
-		}
+		resp.TotalFiles += n
+		resp.TotalBytes += bytes
 		var key, name string
 		isDirGroup := false
-		if i := strings.IndexByte(rest, '/'); i > 0 {
+		if topdir.Valid {
 			isDirGroup = true
-			key = "/" + id + "/" + rest[:i]
+			name = topdir.String
 			if prefix != "" {
-				key = prefix + rest[:i]
+				key = prefix + topdir.String
+			} else {
+				key = "/" + id + "/" + topdir.String
 			}
-			name = rest[:i]
 		} else {
 			// 直接位于当前层级的文件
 			if prefix != "" {
@@ -253,8 +261,8 @@ func (s *Server) breakdownByDir(resp *breakdownResp, libID, basePath string) err
 			it = &breakdownItem{Key: key, Name: name, LibID: id, Dir: isDirGroup}
 			agg[key] = it
 		}
-		it.Files++
-		it.Bytes += size
+		it.Files += n
+		it.Bytes += bytes
 	}
 	if err := rows.Err(); err != nil {
 		return err

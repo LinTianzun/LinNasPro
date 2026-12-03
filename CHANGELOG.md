@@ -6,6 +6,13 @@
 
 格式参考 Keep a Changelog；日期为本地时间（Asia/Shanghai）。
 
+## 未发布（服务端性能优化，2026-12-04）
+
+**仪表盘 / 相册备份去重 / 空间分析：热路径查询下推 SQL**
+
+- 三处热路径把查询下推到 SQL，减少大库下的无效 I/O 与 CPU，行为与口径不变、仅更快：**左栏计数**的回收站数量改用只读目录项的轻量统计，不再为每个回收站条目额外读一个 `.meta` JSON（`server/counts.go`）；**相册备份去重**判存由「逐项一次 DB 往返」改为一条 `VALUES` 批量查询，导入大批照片时往返次数从 N 降到 1（`server/index.go` 的 `FindBackupMatches`）；**存储空间分析（按目录）** 的聚合下推到 SQL `GROUP BY`，不再把整张索引表的「路径 + 大小」拉到 Go 逐行做字符串前缀解析（`server/breakdown.go`）。
+- **测试**：新增 `TestFindBackupMatchesBatchedDuplicates`（批量判存下的同名同大小 / 大小写不敏感 / 非法项）、`TestStorageBreakdownChildLevelMultiByte`（中文下钻层级分组不塌缩）；Go `go vet` + 全量 `go test ./...` 通过。
+
 ## 未发布（Web 2.2.1 / 服务端 1.18.13，2026-12-03）
 
 **总览：继续观看接回真实进度，快捷入口与最近活动换位**
@@ -31,11 +38,6 @@
 - 口径与媒体库一致：按虚拟路径前缀判定（`/libID/相对路径`，大小写不敏感、含子路径），所有判定集中在一个文件里，避免各接口各自实现。
 - 合集是用户主动挑选的内容，仍按既有约定绕过隐藏（`collections_test.go` 有断言），不受本次收紧影响。
 - **测试**：新增 `server/hidden_test.go` 6 例（搜索、最近播放、任务中心、操作日志、存储摘要与大文件列表）；Go 全量 `go vet` + `go test ./...` 通过。
-
-**服务端性能优化（仪表盘 / 相册备份去重 / 空间分析）**
-
-- 三处热路径把查询下推到 SQL，减少大库下的无效 I/O 与 CPU：**左栏计数**的回收站数量改用只读目录项的轻量统计，不再为每个回收站条目额外读一个 `.meta` JSON（`server/counts.go`）；**相册备份去重**判存由「逐项一次 DB 往返」改为一条 `VALUES` 批量查询，导入大批照片时往返次数从 N 降到 1（`server/index.go` 的 `FindBackupMatches`）；**存储空间分析（按目录）** 的聚合下推到 SQL `GROUP BY`，不再把整张索引表的「路径 + 大小」拉到 Go 逐行做字符串前缀解析（`server/breakdown.go`）。行为与口径不变，仅更快。
-- **测试**：新增 `TestFindBackupMatchesBatchedDuplicates`（批量判存下的同名同大小 / 大小写不敏感 / 非法项）、`TestStorageBreakdownChildLevelMultiByte`（中文下钻层级分组不塌缩）；Go `go vet` + 全量 `go test ./...` 通过。
 
 **系统设置（方案 A：左侧分组导航 + 分节卡片 + 移动端折叠）**
 

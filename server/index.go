@@ -1213,22 +1213,74 @@ type BackupNameSize struct {
 
 // FindBackupMatches 判断备份目录(含子目录)中是否已有同名同大小的文件。
 // 仅供相册备份去重使用:同名同大小视为同一份,避免整理到子目录后再次上传。
+//
+// 去重候选先在 Go 侧合并成 distinct (name,size),再用一条 VALUES 查询批量判存,
+// 避免逐项一次 DB 往返(N+1)。dir 前缀对所有候选项相同,只有 name/size 逐项变化。
+// 多项同 (name,size) 时,命中会把这些下标一起标 true,与逐项查询结果一致。
 func (ix *Index) FindBackupMatches(libID, dir string, items []BackupNameSize) []bool {
 	out := make([]bool, len(items))
 	if ix == nil || len(items) == 0 {
 		return out
 	}
 	prefix := likeEscape(strings.TrimSuffix(dir, "/")+"/") + "%"
+
+	type cand struct {
+		name string
+		size int64
+	}
+	cands := make([]cand, 0, len(items))
+	pos := make([][]int, 0, len(items)) // pos[j] = 命中第 j 个候选时应标 true 的下标
+	seen := make(map[string]int, len(items))
 	for i, it := range items {
 		if it.Name == "" || it.Size < 0 {
 			continue
 		}
-		var one int
-		err := ix.db.QueryRow(`SELECT 1 FROM files
-			WHERE lib_id = ? AND is_dir = 0 AND name = ? COLLATE NOCASE AND size = ?
-				AND path LIKE ? ESCAPE '\' LIMIT 1`,
-			libID, it.Name, it.Size, prefix).Scan(&one)
-		out[i] = err == nil
+		key := strings.ToLower(it.Name) + "|" + strconv.FormatInt(it.Size, 10)
+		if j, ok := seen[key]; ok {
+			pos[j] = append(pos[j], i)
+			continue
+		}
+		seen[key] = len(cands)
+		cands = append(cands, cand{name: it.Name, size: it.Size})
+		pos = append(pos, []int{i})
+	}
+	if len(cands) == 0 {
+		return out
+	}
+
+	// 说明:modernc.org/sqlite 的 SQLite 构建不支持子查询列别名 `(VALUES ...) AS v(a,b)`,
+	// 因此用默认列名 column1/column2 引用 VALUES 的两列。
+	var sb strings.Builder
+	sb.WriteString(`SELECT column1, column2 FROM (VALUES `)
+	args := make([]any, 0, len(cands)*2+2)
+	for i, c := range cands {
+		if i > 0 {
+			sb.WriteByte(',')
+		}
+		sb.WriteString(`(?,?)`)
+		args = append(args, c.name, c.size)
+	}
+	sb.WriteString(`) WHERE EXISTS (SELECT 1 FROM files f
+		WHERE f.lib_id = ? AND f.is_dir = 0 AND f.name = column1 COLLATE NOCASE AND f.size = column2
+			AND f.path LIKE ? ESCAPE '\')`)
+	args = append(args, libID, prefix)
+
+	rows, err := ix.db.Query(sb.String(), args...)
+	if err != nil {
+		return out // 查询失败按「都不存在」处理,与原逐项查询出错时的行为一致
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		var size int64
+		if err := rows.Scan(&name, &size); err != nil {
+			continue
+		}
+		if j, ok := seen[strings.ToLower(name)+"|"+strconv.FormatInt(size, 10)]; ok {
+			for _, i := range pos[j] {
+				out[i] = true
+			}
+		}
 	}
 	return out
 }
