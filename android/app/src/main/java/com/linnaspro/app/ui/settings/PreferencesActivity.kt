@@ -269,7 +269,18 @@ private fun PreferencesScreen(
                                             if (selected) lin.primary else lin.outline.copy(alpha = .5f),
                                             CircleShape,
                                         ),
-                                )
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    // 选中色块压一个对勾,深色主题块用白色、浅色块用深色。
+                                    if (selected) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_sheet_check),
+                                            contentDescription = null,
+                                            tint = if (theme.dark) Color.White else Color(0xFF10131A),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
                                 Text(
                                     theme.label, color = if (selected) lin.text else lin.textDim,
                                     fontSize = 10.5.sp, maxLines = 1,
