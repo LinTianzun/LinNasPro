@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 文件浏览:列表/网格、面包屑、排序筛选、多选批量操作、内部拖拽移动、
 // 整窗拖入上传、分块上传管理器、新建/改名/删除/详情、目标目录选择。
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnField from '@/components/ui/LnField.vue'
@@ -19,14 +19,15 @@ import FileList from './FileList.vue'
 import FileToolbar from './FileToolbar.vue'
 import ScopeRail from './ScopeRail.vue'
 import { useDetailPanel } from './useDetailPanel'
-import type { AggRow, AggScope } from './agg'
+import type { AggAction, AggRow, AggScope } from './agg'
+import { aggActionList, dirOfRow, pathInLib } from './agg'
 import LibraryGrid from './LibraryGrid.vue'
 import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
-import { collectionsList } from '@/api/modules/collection'
-import { sharesList } from '@/api/modules/shares'
-import { trashList } from '@/api/modules/trash'
+import { collectionDelete, collectionsList } from '@/api/modules/collection'
+import { sharesDelete, sharesList } from '@/api/modules/shares'
+import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/trash'
 import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
 import SelectionBar from './SelectionBar.vue'
 import FolderPickModal from './FolderPickModal.vue'
@@ -40,6 +41,7 @@ import { toast } from '@/stores/toast'
 import * as filesApi from '@/api/modules/files'
 import { shareSpaceFile } from '@/api/modules/space'
 import { newClientId } from '@/lib/space'
+import { askConfirm } from '@/lib/confirm'
 import { vaultImport } from '@/api/modules/vault'
 import CollectionPickModal from '@/features/collection/CollectionPickModal.vue'
 import ShareCreateModal from '@/features/shares/ShareCreateModal.vue'
@@ -293,19 +295,76 @@ async function loadAgg() {
       const items = await favoritesList()
       aggRows.value = items.map((f) => {
         const sp = splitFavVPath(f.vpath)
-        return { key: f.vpath, name: f.name, isDir: f.isDir, time: toSec(f.addedAt), lib: sp.lib, libName: libNameOf(sp.lib), path: '/' + sp.path }
+        return {
+          key: f.vpath,
+          name: f.name,
+          isDir: f.isDir,
+          time: toSec(f.addedAt),
+          lib: sp.lib,
+          libName: libNameOf(sp.lib),
+          path: `/${sp.path}`,
+          vpath: f.vpath,
+        }
       })
     } else if (sc === 'trash') {
       const items = await trashList('')
-      aggRows.value = items.map((t) => ({ key: t.id, name: t.name, isDir: t.isDir, size: t.size, time: toSec(t.trashedAt), lib: t.libId, libName: libNameOf(t.libId), path: t.origPath }))
+      aggRows.value = items.map((t) => ({
+        key: t.id,
+        name: t.name,
+        isDir: t.isDir,
+        size: t.size,
+        time: toSec(t.trashedAt),
+        lib: t.libId,
+        libName: libNameOf(t.libId),
+        path: t.origPath,
+        vpath: t.origPath,
+      }))
     } else if (sc === 'collections') {
       const r = await collectionsList()
-      aggRows.value = (r.items || []).map((c) => ({ key: c.id, name: c.name, isDir: true, time: toSec(c.updatedAt), sub: `${(c.entries || []).length} 项内容` }))
+      aggRows.value = (r.items || []).map((c) => {
+        const entries = c.entries || []
+        return {
+          key: c.id,
+          name: c.name,
+          isDir: true,
+          time: toSec(c.updatedAt),
+          sub: `${entries.length} 项内容`,
+          lines: entries.map((en) => en.vpath),
+          stats: [
+            { label: '条目数', value: `${entries.length} 项` },
+            { label: '创建时间', value: fmtTime(toSec(c.createdAt) ?? 0) },
+            { label: '更新时间', value: fmtTime(toSec(c.updatedAt) ?? 0) },
+          ],
+        }
+      })
     } else {
       const items = await sharesList()
       aggRows.value = items.map((sh) => {
         const sp = splitFavVPath(sh.vpath)
-        return { key: sh.id, name: sh.name, isDir: sh.isDir, time: toSec(sh.createdAt), lib: sp.lib, libName: libNameOf(sp.lib), sub: sh.expired ? '已失效' : `访问 ${sh.visits} · 下载 ${sh.downloads}` }
+        const remain = sh.remaining < 0 ? '不限' : `${sh.remaining} 次`
+        const guard = [sh.hasPassword ? '密码' : '', sh.oneTime ? '一次性' : '', sh.allowDownload ? '' : '禁下载']
+          .filter(Boolean)
+          .join(' / ')
+        return {
+          key: sh.id,
+          name: sh.name,
+          isDir: sh.isDir,
+          time: toSec(sh.createdAt),
+          lib: sp.lib,
+          libName: libNameOf(sp.lib),
+          url: sh.url,
+          sub: sh.expired ? '已失效' : `访问 ${sh.visits} · 下载 ${sh.downloads}`,
+          stats: [
+            { label: '状态', value: sh.expired ? '已失效' : sh.disabled ? '已停用' : '有效' },
+            { label: '访问次数', value: `${sh.visits} 次` },
+            { label: '下载次数', value: `${sh.downloads} 次` },
+            { label: '剩余下载', value: remain },
+            { label: '有效期', value: sh.expiresAt ? fmtTime(toSec(sh.expiresAt) ?? 0) : '永久' },
+            { label: '最近访问', value: sh.lastVisitAt ? `${fmtTime(toSec(sh.lastVisitAt) ?? 0)} · ${sh.lastVisitIp || '-'}` : '暂无' },
+            { label: '保护', value: guard || '无' },
+            { label: '来源', value: sh.vpath },
+          ],
+        }
       })
     }
   } catch (e) {
@@ -318,15 +377,170 @@ async function loadAgg() {
 
 /** 双击聚合行:收藏项跳到所在目录;回收站/合集/分享提示或跳转 */
 function openAggRow(r: AggRow) {
-  if (aggScope.value === 'favorites' && r.lib) {
-    const lib = railLibs.value.find((l) => l.id === r.lib)
-    if (lib) void store.open(lib.id, lib.name, r.path || '/')
-    void router.replace({ query: { scope: `lib:${r.lib}`, lib: r.lib } })
+  if (aggScope.value === 'favorites') {
+    void locateAggRow(r)
     return
   }
-  if (aggScope.value === 'trash') { toast('请在「回收站」页面恢复或彻底删除', 'info'); return }
+  if (aggScope.value === 'trash') { toast('用行内「⋯」恢复或彻底删除', 'info'); return }
   if (aggScope.value === 'collections') { void router.push('/collections'); return }
   void router.push('/shares')
+}
+
+// ---------- 聚合行动作:收藏定位 / 回收站恢复与彻底删除 / 合集与分享的复制·统计·撤销 ----------
+
+/** 详情面板里当前聚合行可执行的动作(与行菜单共用同一份描述)。 */
+const aggRowActions = computed<AggAction[]>(() =>
+  aggScope.value && aggRow.value ? aggActionList(aggScope.value, aggRow.value) : [],
+)
+/** 聚合行主按钮文案;回收站没有「打开」语义,直接为空。 */
+const aggOpenLabel = computed(() => {
+  switch (aggScope.value) {
+    case 'favorites': return '打开'
+    case 'collections': return '合集管理'
+    case 'shares': return '分享管理'
+    default: return ''
+  }
+})
+
+function aggMenuItems(r: AggRow): MenuItem[] {
+  if (!aggScope.value) return []
+  return aggActionList(aggScope.value, r).map((a) => ({ key: a.key, label: a.label, icon: a.icon, danger: a.danger }))
+}
+
+/** 定位到所在库:打开目标目录并把命中的条目设为当前光标与详情。 */
+async function locateAggRow(r: AggRow) {
+  if (!r.lib) { toast('缺少存储库信息,无法定位', 'err'); return }
+  const lib = railLibs.value.find((l) => l.id === r.lib)
+  if (!lib) { toast('目标存储库不在当前列表中', 'err'); return }
+  const inLib = r.vpath ? pathInLib(r.vpath, r.lib) : (r.path || '/')
+  const dir = dirOfRow({ ...r, path: inLib })
+  pendingReveal.value = r.name
+  try {
+    await store.open(lib.id, lib.name, dir)
+  } catch (e) {
+    pendingReveal.value = ''
+    toast(e instanceof Error ? e.message : '定位失败', 'err')
+    return
+  }
+  // 必须等路由真正落定:scope 的 watch 会在切换时清空聚合行(连带详情),晚一步设置才不会被覆盖。
+  await router.replace({ query: { scope: `lib:${lib.id}`, lib: lib.id } })
+  await nextTick()
+  const idx = store.viewEntries.findIndex((e) => e.name === r.name)
+  const hit = idx >= 0 ? store.viewEntries[idx] : undefined
+  if (hit) {
+    ensureRendered(idx)
+    cursor.value = idx
+    anchor.value = idx
+    detailEntry.value = hit
+  } else {
+    toast(`已打开「${lib.name}${dir}」,但没有找到「${r.name}」`, 'info')
+  }
+  await nextTick()
+  pendingReveal.value = ''
+}
+
+/** 聚合范围里的一份数据变了:回收站/收藏/分享计数与当前列表都要跟着刷新。 */
+async function refreshAggAfterChange(libId?: string) {
+  aggRow.value = null
+  await loadRailLibs()
+  if (libId && libId === store.libId) void store.refresh({ silent: true })
+}
+
+async function restoreAggRow(r: AggRow) {
+  try {
+    const res = await trashRestore(r.key, r.lib || '')
+    toast(`已恢复:${r.name}${res?.restored ? ` → ${res.restored}` : ''}`, 'ok')
+    await refreshAggAfterChange(r.lib)
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '恢复失败', 'err')
+  }
+}
+
+async function unfavoriteAggRow(r: AggRow) {
+  try {
+    await favoritesRemove(r.vpath || '')
+    toast(`已取消收藏:${r.name}`, 'ok')
+    favSet.value.delete(r.vpath || '')
+    await refreshAggAfterChange(r.lib)
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '取消收藏失败', 'err')
+  }
+}
+
+async function copyAggText(r: AggRow) {
+  const isShare = aggScope.value === 'shares'
+  const text = isShare && r.url ? `${location.origin}${r.url}` : [r.name, ...(r.lines || [])].join('\n')
+  try {
+    await navigator.clipboard.writeText(text)
+    toast(isShare && r.url ? '链接已复制' : '清单已复制', 'ok')
+  } catch {
+    toast(`复制失败,请手动复制:${text}`, 'err')
+  }
+}
+
+function openAggStats(r: AggRow) {
+  aggStats.value = {
+    title: `${r.name} · ${aggScope.value === 'shares' ? '访问统计' : '统计'}`,
+    rows: r.stats || [],
+  }
+}
+
+async function runAggAction(r: AggRow, key: string) {
+  switch (key) {
+    case 'locate': await locateAggRow(r); break
+    case 'unfav': await unfavoriteAggRow(r); break
+    case 'restore': await restoreAggRow(r); break
+    case 'copy': await copyAggText(r); break
+    case 'stats': openAggStats(r); break
+    case 'purge':
+      if (!(await askConfirm({ title: '彻底删除', text: `将永久删除「${r.name}」,无法恢复。`, confirmText: '彻底删除' }))) return
+      try {
+        await trashDelete(r.key, r.lib || '')
+        toast(`已彻底删除:${r.name}`, 'ok')
+        await refreshAggAfterChange(r.lib)
+      } catch (e) {
+        toast(e instanceof Error ? e.message : '彻底删除失败', 'err')
+      }
+      break
+    case 'revoke': {
+      const isShare = aggScope.value === 'shares'
+      const ok = await askConfirm({
+        title: isShare ? '撤销分享' : '撤销合集',
+        text: isShare
+          ? `撤销后「${r.name}」的链接立即失效。`
+          : `将删除合集「${r.name}」;其中的文件不会从存储中删除,只解除归类。`,
+        confirmText: isShare ? '撤销' : '删除合集',
+      })
+      if (!ok) return
+      try {
+        if (isShare) await sharesDelete(r.key)
+        else await collectionDelete(r.key)
+        toast(isShare ? `已撤销:${r.name}` : `已删除合集:${r.name}`, 'ok')
+        await refreshAggAfterChange()
+      } catch (e) {
+        toast(e instanceof Error ? e.message : isShare ? '撤销失败' : '删除合集失败', 'err')
+      }
+      break
+    }
+  }
+}
+
+/** 详情面板里的聚合行动作(当前选中的那一行)。 */
+function runAggRowAction(key: string) {
+  if (aggRow.value) void runAggAction(aggRow.value, key)
+}
+
+/** 清空回收站(全部存储库),走统一确认框。 */
+async function emptyTrash() {
+  const total = aggRows.value.length
+  if (!(await askConfirm({ title: '清空回收站', text: `将永久删除回收站里的 ${total} 项,无法恢复。`, confirmText: '清空' }))) return
+  try {
+    const res = await trashEmpty('')
+    toast(`已清空回收站(${res?.count ?? total} 项)`, 'ok')
+    await refreshAggAfterChange()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '清空回收站失败', 'err')
+  }
 }
 
 watch(() => route.query.scope, () => {
@@ -422,7 +636,9 @@ watch(
   },
   { immediate: true },
 )
-watch(() => store.path, () => { detailEntry.value = null })
+// 「定位到所在库」期间不要因为目录切换清空详情(定位完成后由 locateAggRow 负责恢复)。
+const pendingReveal = ref('')
+watch(() => store.path, () => { if (!pendingReveal.value) detailEntry.value = null })
 const anchor = ref(-1)
 
 function anyDialogOpen(): boolean {
@@ -607,7 +823,11 @@ const infoVPath = ref('')
 const infoOpen = ref(false)
 const infoData = ref<filesApi.InfoResult | null>(null)
 /** 行内浮动菜单(定位到点击处) */
-const rowMenu = ref<{ entry: LsEntry; x: number; y: number } | null>(null)
+// 统一的行内/聚合行浮动菜单:entry 与 agg 二选一,items 在打开时算好(菜单键位与宽度依赖它)。
+const rowMenu = ref<{ items: MenuItem[]; x: number; y: number; entry?: LsEntry; agg?: AggRow } | null>(null)
+
+/** 聚合行的统计弹窗(分享访问量 / 合集条目数)。 */
+const aggStats = ref<{ title: string; rows: { label: string; value: string }[] } | null>(null)
 
 /** 加入合集选择器 */
 const collectOpen = ref(false)
@@ -622,9 +842,22 @@ const zipOpen = ref(false)
 const zipTarget = ref({ vpath: '', name: '' })
 
 function onRowMenu(e: LsEntry, ev: MouseEvent) {
+  const items = rowMenuItems(e)
   const x = Math.min(ev.clientX, window.innerWidth - 170)
-  const y = Math.min(ev.clientY, window.innerHeight - 40 * rowMenuItems(e).length - 16)
-  rowMenu.value = { entry: e, x, y }
+  const y = Math.min(ev.clientY, window.innerHeight - 40 * items.length - 16)
+  rowMenu.value = { items, entry: e, x, y }
+}
+
+/** 聚合卡片右上角「⋯」:菜单项按当前范围生成,并顺手把该行选进右侧详情。 */
+function onAggMenu(r: AggRow, ev: MouseEvent) {
+  ev.stopPropagation()
+  if (!aggScope.value) return
+  const items = aggMenuItems(r)
+  if (items.length === 0) return
+  aggRow.value = r
+  const x = Math.min(ev.clientX, window.innerWidth - 170)
+  const y = Math.min(ev.clientY, window.innerHeight - 40 * items.length - 16)
+  rowMenu.value = { items, agg: r, x, y }
 }
 
 function closeRowMenu() {
@@ -632,8 +865,13 @@ function closeRowMenu() {
 }
 
 function onMenuSelect(key: string) {
-  const e = rowMenu.value?.entry
+  const menu = rowMenu.value
   closeRowMenu()
+  if (menu?.agg) {
+    void runAggAction(menu.agg, key)
+    return
+  }
+  const e = menu?.entry
   if (!e) return
   const vp = store.joinPath(e.name)
   switch (key) {
@@ -966,7 +1204,7 @@ function detailEnterLib() {
 function runDetailAction(key: string) {
   const e = detailEntry.value
   if (!e) return
-  rowMenu.value = { entry: e, x: -9999, y: -9999 }
+  rowMenu.value = { items: [], entry: e, x: -9999, y: -9999 }
   onMenuSelect(key)
 }
 
@@ -1171,22 +1409,39 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
           <span class="agg__dot">·</span>
           <span class="agg__sub">{{ aggInfo.sub }}</span>
           <span class="agg__count">{{ aggRows.length }} 项</span>
+          <button
+            v-if="aggScope === 'trash' && aggRows.length"
+            class="agg__act"
+            type="button"
+            data-testid="trash-empty"
+            @click="emptyTrash"
+          >
+            清空回收站
+          </button>
         </div>
         <div v-if="aggRows.length" class="agg__grid">
-          <button
+          <div
             v-for="r in aggRows"
             :key="r.key"
             class="aggcard"
             :class="{ 'is-cur': aggRow?.key === r.key }"
-            type="button"
             :title="r.path || r.name"
-            @click="aggRow = r"
-            @dblclick="openAggRow(r)"
           >
-            <div class="aggcard__thumb"><LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="26" /></div>
-            <div class="aggcard__name">{{ r.name }}</div>
-            <div class="aggcard__meta">{{ r.sub || (r.libName ? r.libName + ' · ' + (r.path || '/') : '') }}</div>
-          </button>
+            <button class="aggcard__main" type="button" @click="aggRow = r" @dblclick="openAggRow(r)">
+              <div class="aggcard__thumb"><LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="26" /></div>
+              <div class="aggcard__name">{{ r.name }}</div>
+              <div class="aggcard__meta">{{ r.sub || (r.libName ? r.libName + ' · ' + (r.path || '/') : '') }}</div>
+            </button>
+            <button
+              class="aggcard__more"
+              type="button"
+              title="更多操作"
+              data-testid="agg-more"
+              @click="onAggMenu(r, $event)"
+            >
+              <LnIcon name="more" :size="14" />
+            </button>
+          </div>
         </div>
         <div v-else class="agg__empty">{{ aggLoading ? '加载中…' : '这个范围还没有内容' }}</div>
       </div>
@@ -1306,11 +1561,14 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         :idle-label="store.libId ? '当前目录条目' : '存储库'"
         :favorite="detailFavorite"
         :readonly="store.readonly"
+        :agg-actions="aggRowActions"
+        :agg-open-label="aggOpenLabel"
         @close="clearDetail()"
         @action="runDetailAction"
         @open="detailOpen"
         @reveal-type="detailRevealType"
         @open-agg="detailOpenAgg"
+        @agg-action="runAggRowAction"
         @enter-lib="detailEnterLib"
       />
     </div>
@@ -1320,7 +1578,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       <div v-if="rowMenu" class="rowmenu-mask" @click="closeRowMenu" @contextmenu.prevent="closeRowMenu">
         <div class="rowmenu" :style="{ left: `${rowMenu.x}px`, top: `${rowMenu.y}px` }">
           <button
-            v-for="it in rowMenuItems(rowMenu.entry)"
+            v-for="it in rowMenu.items"
             :key="it.key"
             class="rowmenu__item"
             :class="{ 'rowmenu__item--danger': it.danger, 'rowmenu__item--disabled': it.disabled }"
@@ -1369,6 +1627,29 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       <template #footer>
         <LnBtn variant="ghost" @click="renameOpen = false">取消</LnBtn>
         <LnBtn variant="primary" :disabled="!renameValue.trim()" @click="doRename">确定</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 聚合行统计(分享访问量 / 合集条目数) -->
+    <LnModal
+      :model-value="!!aggStats"
+      width="420px"
+      @update:model-value="(v: boolean) => { if (!v) aggStats = null }"
+    >
+      <template #header>
+        <div class="browse__delhead">
+          <span class="browse__delhead-icon"><LnIcon name="chart" :size="20" /></span>
+          <h2 class="browse__delhead-title">{{ aggStats?.title }}</h2>
+        </div>
+      </template>
+      <dl class="browse__statrows" data-testid="agg-stats">
+        <div v-for="row in aggStats?.rows || []" :key="row.label">
+          <dt>{{ row.label }}</dt>
+          <dd>{{ row.value }}</dd>
+        </div>
+      </dl>
+      <template #footer>
+        <LnBtn variant="ghost" @click="aggStats = null">关闭</LnBtn>
       </template>
     </LnModal>
 
@@ -1533,6 +1814,15 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   font-weight: 600;
   color: var(--l-danger);
 }
+/* 聚合行统计弹窗 */
+.browse__statrows { margin: 0; padding: 0 2px; }
+.browse__statrows > div { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 7px 0;
+  border-bottom: var(--stroke) dashed var(--l-outline); font-size: var(--fs-caption); }
+.browse__statrows > div:last-child { border-bottom: 0; }
+.browse__statrows dt { flex: none; color: var(--l-text-dim); }
+.browse__statrows dd { margin: 0; min-width: 0; overflow: hidden; text-align: right; color: var(--l-text);
+  text-overflow: ellipsis; white-space: nowrap; }
+
 .browse__deltext {
   font-size: var(--fs-sm);
   color: var(--l-text-dim);
@@ -1790,8 +2080,22 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .agg__dot, .agg__sub { color: var(--l-text-dim); }
 .agg__count { margin-left: auto; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .agg__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-3); }
-.aggcard { display: flex; flex-direction: column; min-width: 0; padding: 0 0 10px; overflow: hidden; text-align: left;
+.aggcard { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 0 10px; overflow: hidden; text-align: left;
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); background: var(--l-surface); color: var(--l-text); cursor: pointer; }
+.aggcard__main { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; }
+.aggcard__more {
+  position: absolute; top: 6px; right: 6px; display: grid; place-items: center;
+  width: 26px; height: 26px; padding: 0; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm);
+  background: var(--l-surface); background: color-mix(in srgb, var(--l-surface) 88%, transparent);
+  color: var(--l-text-dim); cursor: pointer; opacity: 0; transition: opacity 0.12s;
+}
+.aggcard:hover .aggcard__more,
+.aggcard__more:focus-visible { opacity: 1; }
+.aggcard__more:hover { color: var(--l-primary); border-color: var(--l-primary); }
+.agg__act { margin-left: var(--sp-2); padding: 2px 9px; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
+  background: transparent; color: var(--l-danger); font-size: var(--fs-xs); cursor: pointer; }
+.agg__act:hover { border-color: var(--l-danger); }
 .aggcard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
 .aggcard.is-cur { border-color: var(--l-primary); box-shadow: 0 0 0 2px rgb(40 91 200 / 0.22); box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent); }
 .aggcard__thumb { aspect-ratio: 16 / 10; display: grid; place-items: center;

@@ -8,7 +8,7 @@ import type { KindHit, LsEntry } from '@/api/modules/files'
 import type { OverviewResp } from '@/api/modules/storage'
 import { fileIcon, fileTypeLabel, fmtInt, fmtSize, fmtTime } from '@/lib/format'
 import type { DetailTag } from './useDetailPanel'
-import type { AggRow } from './agg'
+import type { AggAction, AggRow } from './agg'
 
 type LibInfo = OverviewResp['libs'][number]
 
@@ -28,6 +28,10 @@ const props = defineProps<{
   favorite: boolean
   /** 当前目录是否只读(隐藏写操作) */
   readonly: boolean
+  /** 聚合行可执行的动作(定位 / 恢复 / 彻底删除 / 复制 / 统计 / 撤销) */
+  aggActions?: AggAction[]
+  /** 聚合行主按钮文案;为空表示该范围没有「打开」语义(如回收站) */
+  aggOpenLabel?: string
 }>()
 
 const emit = defineEmits<{
@@ -37,6 +41,7 @@ const emit = defineEmits<{
   open: []
   revealType: []
   openAgg: []
+  aggAction: [key: string]
   enterLib: []
 }>()
 
@@ -117,7 +122,22 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
         <div v-if="aggRow.time"><dt>时间</dt><dd>{{ fmtTime(aggRow.time) }}</dd></div>
       </dl>
       <div class="dpanel__grid">
-        <button class="dpanel__op dpanel__op--primary dpanel__op--wide" type="button" @click="emit('openAgg')">打开</button>
+        <button
+          v-if="aggOpenLabel"
+          class="dpanel__op dpanel__op--primary"
+          :class="{ 'dpanel__op--wide': !(aggActions || []).length }"
+          type="button"
+          @click="emit('openAgg')"
+        >{{ aggOpenLabel }}</button>
+        <button
+          v-for="a in aggActions || []"
+          :key="a.key"
+          class="dpanel__op"
+          :class="{ 'dpanel__op--danger': a.danger }"
+          type="button"
+          :data-testid="`agg-act-${a.key}`"
+          @click="emit('aggAction', a.key)"
+        >{{ a.label }}</button>
       </div>
     </template>
 

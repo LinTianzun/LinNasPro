@@ -1,4 +1,4 @@
-// 二级聚合范围(我的收藏 / 合集 / 分享 / 回收站)共用的数据形状。
+// 二级聚合范围(我的收藏 / 合集 / 分享 / 回收站)共用的数据形状与动作描述。
 // 这四类范围后端接口不同,但前端统一折算成 AggRow 后走同一套卡片/详情渲染。
 
 export type AggScope = 'favorites' | 'collections' | 'shares' | 'trash'
@@ -14,8 +14,79 @@ export interface AggRow {
   /** 所在存储库 id(用于「定位到所在库」) */
   lib?: string
   libName?: string
-  /** 库内相对路径(用于「定位到所在库」) */
+  /** 库内相对路径(以 / 开头,用于「定位到所在库」) */
   path?: string
   /** 次要说明文案(合集项数 / 分享访问量 / 回收站来源目录等) */
   sub?: string
+  /** 原始虚拟路径(收藏 / 回收站;定位后用来高亮命中的条目) */
+  vpath?: string
+  /** 分享链接(仅 shares 范围,「复制链接」用) */
+  url?: string
+  /** 「统计」弹窗里的键值行(合集 / 分享范围) */
+  stats?: { label: string; value: string }[]
+  /** 「复制清单」的内容行(合集范围:条目虚拟路径) */
+  lines?: string[]
+}
+
+/** 聚合行可执行的动作。视图层只负责渲染与转发,执行逻辑留在视图。 */
+export interface AggAction {
+  key: string
+  label: string
+  icon?: string
+  /** 破坏性操作(红色) */
+  danger?: boolean
+}
+
+/** 取父目录;根目录仍返回 "/"。 */
+export function parentPath(p: string): string {
+  const clean = `/${p.replace(/\\/g, '/')}`.replace(/\/{2,}/g, '/').replace(/\/$/, '')
+  const i = clean.lastIndexOf('/')
+  return i <= 0 ? '/' : clean.slice(0, i)
+}
+
+/** 行「所在目录」:目录行取自身,文件行取父目录。 */
+export function dirOfRow(row: AggRow): string {
+  const p = row.path || '/'
+  return row.isDir ? p : parentPath(p)
+}
+
+/** 把 /libN/a/b 这样的原始路径规范成库内路径 /a/b(便于和浏览视图的 path 对齐)。 */
+export function pathInLib(origPath: string, libId: string): string {
+  const p = `/${origPath.replace(/\\/g, '/')}`.replace(/\/{2,}/g, '/')
+  const prefix = `/${libId}`
+  if (p === prefix || p === `${prefix}/`) return '/'
+  if (p.startsWith(`${prefix}/`)) return p.slice(prefix.length)
+  return p
+}
+
+/** 不同聚合范围里一行能做什么:菜单与详情面板共用这一份描述,避免两处漂移。 */
+export function aggActionList(scope: AggScope, row: AggRow): AggAction[] {
+  switch (scope) {
+    case 'favorites':
+      return [
+        // 收藏本身已带 lib/path,可直接定位;后端异常缺 lib 时不显示该动作。
+        ...(row.lib ? [{ key: 'locate', label: '定位到所在库', icon: 'folder' }] : []),
+        { key: 'unfav', label: '取消收藏', icon: 'star', danger: true },
+      ]
+    case 'trash':
+      return [
+        { key: 'restore', label: '恢复', icon: 'refresh' },
+        // 原目录可能已被删掉,定位只做尽力而为,失败时提示。
+        ...(row.lib ? [{ key: 'locate', label: '定位到原目录', icon: 'folder' }] : []),
+        { key: 'purge', label: '彻底删除', icon: 'trash', danger: true },
+      ]
+    case 'collections':
+      return [
+        { key: 'stats', label: '统计', icon: 'chart' },
+        { key: 'copy', label: '复制清单', icon: 'copy' },
+        { key: 'revoke', label: '撤销合集', icon: 'trash', danger: true },
+      ]
+    case 'shares':
+      return [
+        // 链接是最常用的复制对象,没有 url 时(后端未返回)退化为复制名称。
+        { key: 'copy', label: row.url ? '复制链接' : '复制名称', icon: 'copy' },
+        { key: 'stats', label: '访问统计', icon: 'chart' },
+        { key: 'revoke', label: '撤销分享', icon: 'x', danger: true },
+      ]
+  }
 }

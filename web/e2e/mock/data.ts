@@ -107,6 +107,62 @@ async function mockJson(page: Page, path: string, body: unknown) {
   })
 }
 
+const FAVORITES = {
+  items: [{ vpath: '/lib1/个人文档.txt', name: '个人文档.txt', isDir: false, addedAt: now }],
+}
+
+/** 聚合范围(收藏 / 合集 / 分享 / 回收站)夹具:字段与后端接口契约一致。 */
+const COLLECTIONS = [
+  {
+    id: 'c1',
+    name: '春节合集',
+    createdAt: now,
+    updatedAt: now,
+    count: 2,
+    entries: [
+      { vpath: '/lib1/2024年春节.mp4', name: '2024年春节.mp4', isDir: false, addedAt: now },
+      { vpath: '/lib1/家庭照片', name: '家庭照片', isDir: true, addedAt: now },
+    ],
+  },
+]
+
+const SHARES = [
+  {
+    id: 's1',
+    name: '家庭照片分享',
+    vpath: '/lib1/家庭照片',
+    isDir: true,
+    createdBy: 'admin',
+    createdAt: now,
+    expiresAt: 0,
+    hasPassword: false,
+    allowDownload: true,
+    maxDownloads: 0,
+    oneTime: false,
+    disabled: false,
+    downloads: 5,
+    remaining: -1,
+    visits: 3,
+    lastVisitAt: now,
+    lastVisitIp: '192.168.1.20',
+    expired: false,
+    url: '/s/abc123',
+  },
+]
+
+const TRASH_ITEMS = [
+  {
+    id: 't1',
+    name: '个人文档.txt',
+    origPath: '/lib1/个人文档.txt',
+    libId: 'lib1',
+    size: 2048,
+    modTime: now,
+    isDir: false,
+    trashedAt: now,
+  },
+]
+
 /** 注册浏览 / 搜索 / 存储页面需要的数据端点。 */
 export async function setupDataMock(page: Page): Promise<void> {
   await mockJson(page, '/api/overview', OVERVIEW)
@@ -118,10 +174,10 @@ export async function setupDataMock(page: Page): Promise<void> {
   })
   await mockJson(page, '/api/index/status', { index: { scanning: false, lastScan: now, fileCount: 3, stats: { video: 1, image: 1, other: 1 } } })
   await mockJson(page, '/api/files/by-kind*', { items: [], total: 0 })
-  await mockJson(page, '/api/favorites', [{ vpath: '/lib1/个人文档.txt', name: '个人文档.txt', isDir: false, addedAt: now }])
-  await mockJson(page, '/api/collections', { items: [{ id: 'c1', name: '春节合集', count: 2 }] })
-  await mockJson(page, '/api/shares', [{ name: '家庭照片分享', path: '/lib1/家庭照片', visits: 3, expired: false }])
-  await mockJson(page, '/api/trash*', { items: [], total: 0 })
+  await mockJson(page, '/api/favorites', FAVORITES)
+  await mockJson(page, '/api/collections', { items: COLLECTIONS })
+  await mockJson(page, '/api/shares', SHARES)
+  await mockJson(page, '/api/trash*', TRASH_ITEMS)
   await mockJson(page, '/api/search?*', SEARCH_HITS)
   await mockJson(page, '/api/search/content*', CONTENT_HITS)
   await mockJson(page, '/api/storage/summary', { libs: OVERVIEW.libs, totals: OVERVIEW.totals })

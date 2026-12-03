@@ -10,7 +10,11 @@ import { confirmState, settleConfirm } from '@/lib/confirm'
     <p v-if="confirmState.text" class="cfm__text">{{ confirmState.text }}</p>
     <template #footer>
       <LnBtn variant="ghost" @click="settleConfirm(false)">{{ confirmState.cancelText }}</LnBtn>
-      <LnBtn :variant="confirmState.danger ? 'danger' : 'primary'" @click="settleConfirm(true)">
+      <LnBtn
+        :variant="confirmState.danger ? 'danger' : 'primary'"
+        data-testid="confirm-ok"
+        @click="settleConfirm(true)"
+      >
         {{ confirmState.confirmText }}
       </LnBtn>
     </template>

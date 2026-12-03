@@ -1,0 +1,124 @@
+// E2E:二级聚合范围(我的收藏 / 合集 / 分享 / 回收站)的闭环动作。
+// 覆盖:定位到所在库、回收站恢复与彻底删除、清空回收站、分享复制·统计·撤销、合集统计·撤销。
+import { test, expect, type Page } from './fixtures'
+import { setupDataMock } from './mock/data'
+import { login } from './helpers'
+
+/** 打开某一行(第 n 行)的「⋯」菜单并点某个动作。 */
+async function aggAction(page: Page, label: string, index = 0) {
+  await page.getByTestId('agg-more').nth(index).click()
+  await page.locator('.rowmenu__item', { hasText: label }).click()
+}
+
+test.describe('聚合范围', () => {
+  test.beforeEach(async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await setupDataMock(page)
+    await login(page)
+  })
+
+  test('收藏「定位到所在库」:打开原目录并高亮条目', async ({ page }) => {
+    await page.goto('/#/browse?scope=favorites')
+    await expect(page.getByTestId('agg-more')).toHaveCount(1)
+    await aggAction(page, '定位到所在库')
+    await expect(page.getByTestId('breadcrumb')).toContainText('家庭影音')
+    await expect(page.getByTestId('detail')).toContainText('个人文档.txt')
+  })
+
+  test('收藏详情面板提供定位与取消收藏', async ({ page }) => {
+    await page.goto('/#/browse?scope=favorites')
+    await page.getByText('个人文档.txt').first().click()
+    await expect(page.getByTestId('detail-agg')).toBeVisible()
+    await expect(page.getByTestId('agg-act-locate')).toBeVisible()
+    await expect(page.getByTestId('agg-act-unfav')).toBeVisible()
+  })
+
+  test('回收站:恢复会调用 /api/trash/restore 并提示', async ({ page }) => {
+    const posted: string[] = []
+    page.on('request', (req) => {
+      if (req.url().includes('/api/trash/restore')) posted.push(req.postData() || '')
+    })
+    await page.route('**/api/trash/restore', (r) => r.fulfill({ json: { restored: '/个人文档' } }))
+    await page.goto('/#/browse?scope=trash')
+    await aggAction(page, '恢复')
+    await expect(page.locator('.ln-toast').filter({ hasText: '已恢复' }).first()).toBeVisible()
+    expect(posted.length).toBe(1)
+    expect(posted[0]).toContain('t1')
+  })
+
+  test('回收站:彻底删除需二次确认后才发请求', async ({ page }) => {
+    let deleted = 0
+    page.on('request', (req) => {
+      if (req.url().includes('/api/trash/delete')) deleted += 1
+    })
+    await page.route('**/api/trash/delete', (r) => r.fulfill({ json: { ok: true } }))
+    await page.goto('/#/browse?scope=trash')
+    await aggAction(page, '彻底删除')
+    await expect(page.getByTestId('confirm-ok')).toBeVisible()
+    expect(deleted).toBe(0)
+    await page.getByTestId('confirm-ok').click()
+    await expect.poll(() => deleted).toBe(1)
+  })
+
+  test('回收站:清空回收站走确认框并调用 /api/trash/empty', async ({ page }) => {
+    let emptied = 0
+    page.on('request', (req) => {
+      if (req.url().includes('/api/trash/empty')) emptied += 1
+    })
+    await page.route('**/api/trash/empty', (r) => r.fulfill({ json: { count: 1 } }))
+    await page.goto('/#/browse?scope=trash')
+    await page.getByTestId('trash-empty').click()
+    await page.getByTestId('confirm-ok').click()
+    await expect.poll(() => emptied).toBe(1)
+  })
+
+  test('分享:复制链接、查看访问统计、撤销分享', async ({ page }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    let revoked = 0
+    page.on('request', (req) => {
+      if (req.url().includes('/api/shares') && req.method() === 'DELETE') revoked += 1
+    })
+    await page.route('**/api/shares?id=*', (r) => r.fulfill({ json: { ok: true } }))
+    await page.goto('/#/browse?scope=shares')
+    await expect(page.getByTestId('agg-more')).toHaveCount(1)
+
+    await aggAction(page, '复制链接')
+    const clip = await page.evaluate(() => navigator.clipboard.readText())
+    expect(clip).toContain('/s/abc123')
+
+    await aggAction(page, '访问统计')
+    const stats = page.getByTestId('agg-stats')
+    await expect(stats).toContainText('访问次数')
+    await expect(stats).toContainText('3 次')
+    await expect(stats).toContainText('192.168.1.20')
+    await page.locator('.ln-modal__foot').getByRole('button', { name: '关闭' }).click()
+
+    await aggAction(page, '撤销分享')
+    await page.getByTestId('confirm-ok').click()
+    await expect.poll(() => revoked).toBe(1)
+  })
+
+  test('合集:统计显示条目数,撤销合集走确认框', async ({ page }) => {
+    let deleted = 0
+    page.on('request', (req) => {
+      if (req.url().includes('/api/collections/delete')) deleted += 1
+    })
+    await page.route('**/api/collections/delete', (r) => r.fulfill({ json: { ok: true } }))
+    await page.goto('/#/browse?scope=collections')
+
+    await aggAction(page, '统计')
+    await expect(page.getByTestId('agg-stats')).toContainText('2 项')
+    await page.locator('.ln-modal__foot').getByRole('button', { name: '关闭' }).click()
+
+    await aggAction(page, '撤销合集')
+    await page.getByTestId('confirm-ok').click()
+    await expect.poll(() => deleted).toBe(1)
+  })
+
+  test('窄屏也能打开聚合卡片菜单', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/#/browse?scope=favorites')
+    await aggAction(page, '定位到所在库')
+    await expect(page.getByTestId('breadcrumb')).toContainText('家庭影音')
+  })
+})
