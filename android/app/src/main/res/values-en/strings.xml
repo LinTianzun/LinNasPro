@@ -698,6 +698,17 @@
     <string name="transfer_upload_queue">Upload queue</string>
     <string name="transfer_clear_done">Clear finished</string>
     <string name="transfer_no_uploads">No uploads yet</string>
+    <!-- C3 upload experience (1.9.57): foreground service notification + aggregated failed-upload retry -->
+    <string name="upload_notif_channel">Upload progress</string>
+    <string name="upload_notif_title">Uploading</string>
+    <string name="upload_notif_progress">%1$s · %2$d%%</string>
+    <string name="upload_notif_done">Upload complete · %1$s</string>
+    <string name="upload_notif_failed">Upload failed · %1$s</string>
+    <string name="upload_notif_paused">Upload paused · %1$s</string>
+    <string name="upload_notif_cancelled">Cancelled · %1$s</string>
+    <string name="upload_concurrency_hint">Uploading %1$d files at once</string>
+    <string name="upload_failed_batch">Failed uploads: %1$d</string>
+    <string name="upload_retry_failed">Retry</string>
     <string name="offline_title">Offline cache</string>
     <string name="offline_empty">Nothing cached offline yet</string>
     <string name="transfer_downloads">Downloads</string>
@@ -1477,6 +1488,18 @@
     <string name="search_retry">Retry</string>
     <string name="search_failed">Search failed</string>
     <string name="search_dir_hint">Folder path copied — browse it in Files</string>
+    <!-- C4 search enhancements (1.9.57): type / library filters, grouped results, per-item history delete, empty and loading hints -->
+    <string name="search_filter_type">Type</string>
+    <string name="search_filter_lib">Library</string>
+    <string name="search_lib_all">All libraries</string>
+    <string name="search_group_files">Files</string>
+    <string name="search_group_dirs">Folders</string>
+    <string name="search_group_media">Media</string>
+    <string name="search_group_count">%1$s · %2$d</string>
+    <string name="search_hint_empty">Try another keyword</string>
+    <string name="search_hint_empty_sub">Only file and folder names are matched; use the Type / Library filters above to narrow down</string>
+    <string name="search_delete_history">Delete this search</string>
+    <string name="search_loading">Searching…</string>
     <string name="security_title">Security center</string>
     <string name="security_sub">Sessions · devices · alerts · audit</string>
     <string name="security_stat_sessions">Active sessions</string>

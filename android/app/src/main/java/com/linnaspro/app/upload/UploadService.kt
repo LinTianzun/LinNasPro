@@ -6,20 +6,24 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.linnaspro.app.LinNasProClient
 import com.linnaspro.app.Prefs
+import com.linnaspro.app.R
 import kotlinx.coroutines.*
 import com.linnaspro.app.abortUpload
 import com.linnaspro.app.upload
 
 /**
  * 前台服务:上传队列,支持单任务暂停 / 继续 / 取消 / 重试。
- * 文件之间最多 MAX_PARALLEL 个并行(单文件内分片仍按顺序,便于服务端续传),
- * 避免一串小文件把整体时间拖长。
+ * 文件之间最多 UPLOAD_CONCURRENCY 个并行(单文件内分片仍按顺序,便于服务端续传),
+ * 避免一串小文件把整体时间拖长;某个文件失败只影响它自己,可在文件页一键批量重试。
  * 通过 startUpload(context, uri, displayName, size, vpathDir) 入队。
  */
 class UploadService : Service() {
@@ -34,8 +38,17 @@ class UploadService : Service() {
         const val ST_PAUSED = "已暂停"
         const val ST_CANCELLED = "已取消"
 
-        /** 文件之间并行上传数;单文件分片仍串行,保证服务端 offset 续传。 */
-        private const val MAX_PARALLEL = 4
+        /**
+         * 失败态前缀(后面拼原因,如「失败: timeout」):持久化后重启时,
+         * 「继续」与「批量重试」仍能认出这些任务。
+         */
+        const val ST_FAILED = "失败"
+
+        /**
+         * 文件之间并行上传数;单文件分片仍串行,保证服务端 offset 续传。
+         * 2 路:小文件不再被大文件堵死,同时避免弱网下多路抢带宽导致单路超时。
+         */
+        const val UPLOAD_CONCURRENCY = 2
 
         /** 设置页「上传限速」的两个偏好键。 */
         const val PREF_LIMIT_ON = "upload_limit_enabled"
@@ -147,16 +160,17 @@ class UploadService : Service() {
             persist(force = true)
         }
 
-        /** 继续 / 重试:重新入队;upload() 按服务端已收字节续传。 */
-        fun resume(ctx: Context, id: String) {
-            val t = progress[id] ?: return
-            if (t.state != ST_PAUSED && !t.state.startsWith("失败")) return
+        /** 继续 / 重试:重新入队;upload() 按服务端已收字节续传。返回是否真的重新入队。 */
+        fun resume(ctx: Context, id: String): Boolean {
+            val t = progress[id] ?: return false
+            if (t.state != ST_PAUSED && !isFailed(t.state)) return false
             t.ctrl?.paused = false
             t.ctrl = null
             t.state = ST_QUEUED
             queue.add(t)
             persist(force = true)
             kick(ctx)
+            return true
         }
 
         /** 取消:中断当前分块并删除服务端未完成分片。 */
@@ -174,6 +188,21 @@ class UploadService : Service() {
             progress.entries.removeAll { it.value.state == ST_DONE || it.value.state == ST_CANCELLED }
             queue.removeAll { it.state == ST_DONE || it.state == ST_CANCELLED }
             persist(force = true)
+        }
+
+        /** 失败任务数:文件页「N 个文件上传失败 · 重试」聚合条据此显示。 */
+        fun failedCount(): Int = UploadQueuePolicy.failedCount(progress.values.map { it.state }, ST_FAILED)
+
+        /** 是否有任务处于失败态。 */
+        fun isFailed(state: String): Boolean = UploadQueuePolicy.isFailed(state, ST_FAILED)
+
+        /** 批量重试所有失败任务(各自独立入队,互不阻塞);返回重新入队的条数。 */
+        fun retryFailed(ctx: Context): Int {
+            var n = 0
+            progress.values.forEach { t ->
+                if (isFailed(t.state) && resume(ctx, t.id)) n++
+            }
+            return n
         }
 
         private fun kick(ctx: Context) {
@@ -201,6 +230,12 @@ class UploadService : Service() {
     /** 正在上传的文件数;调度循环据此判断「队列空但仍有任务在跑」。 */
     private val active = java.util.concurrent.atomic.AtomicInteger(0)
 
+    /**
+     * 队列跑空退出时是否把通知留在通知栏:让用户看到「已上传 / 失败」结果,
+     * 而不是服务一停通知就消失。
+     */
+    @Volatile private var keepNotificationOnStop = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -209,9 +244,26 @@ class UploadService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "上传", NotificationManager.IMPORTANCE_LOW))
-            startForeground(NOTIF_ID, buildNotification("上传服务运行中", 0, 0))
+                NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.upload_notif_channel),
+                    NotificationManager.IMPORTANCE_LOW,
+                )
+            )
         }
+        // 必须先 startForeground:Android 8+ 的 startForegroundService 要求 5 秒内
+        // 展示通知,否则进程会被判 ANR 级违规。Android 13+ 未授权通知时系统静默不展示,
+        // 服务本身照常运行(见 canNotify),不会抛异常。
+        startForeground(
+            NOTIF_ID,
+            buildNotification(
+                getString(R.string.upload_notif_title),
+                null,
+                0,
+                indeterminate = true,
+                ongoing = true,
+            ),
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -227,14 +279,16 @@ class UploadService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
-        // minSdk 24:STOP_FOREGROUND_REMOVE 自 API 24 起可用,无需再分支。
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        // minSdk 24:两个 flag 自 API 24 起可用,无需再分支。
+        stopForeground(
+            if (keepNotificationOnStop) STOP_FOREGROUND_DETACH else STOP_FOREGROUND_REMOVE
+        )
         super.onDestroy()
     }
 
     private suspend fun runQueue() = supervisorScope {
         val client = LinNasProClient()
-        val slots = kotlinx.coroutines.sync.Semaphore(MAX_PARALLEL)
+        val slots = kotlinx.coroutines.sync.Semaphore(UPLOAD_CONCURRENCY)
         while (true) {
             val task = queue.poll()
             if (task == null) {
@@ -250,6 +304,8 @@ class UploadService : Service() {
                         } else -1
                     }
                     if (stopId >= 0) {
+                        // 退出前保留一条最终状态通知(DETACH),用户可下拉看到结果并划掉。
+                        keepNotificationOnStop = true
                         // 退出后若又收到新的启动命令,startId 不匹配则服务不会被停掉。
                         stopSelf(stopId)
                         break
@@ -308,7 +364,7 @@ class UploadService : Service() {
                 persist() // 1 秒节流,避免频繁写盘
                 updateNotification(task)
             }, ctrl, rateLimit = {
-                // 多个文件并行时共享同一个总速率,避免「4 路 × 设定值」实际超速。
+                // 多个文件并行时共享同一个总速率,避免「多路 × 设定值」实际超速。
                 val total = limitBytesPerSec()
                 if (total <= 0) 0L else maxOf(1L, total / maxOf(1, activeUploads()))
             })
@@ -325,7 +381,8 @@ class UploadService : Service() {
             if (task.state == ST_CANCELLED) {
                 ctrl.uploadId?.let { id -> runCatching { client.abortUpload(id) } }
             } else {
-                task.state = "失败: ${e.message ?: e.javaClass.simpleName}"
+                // 只标记这一个任务失败:其余文件继续跑,文件页可批量重试。
+                task.state = "$ST_FAILED: ${e.message ?: e.javaClass.simpleName}"
             }
         }
         task.ctrl = null
@@ -354,24 +411,101 @@ class UploadService : Service() {
         }.getOrDefault(-1L)
     }
 
-    private fun buildNotification(title: String, progressPct: Int, size: Long): Notification =
-        NotificationCompat.Builder(this, CHANNEL_ID)
+    /**
+     * 通知是否真的能展示:Android 13+ 未授予 POST_NOTIFICATIONS、或用户关掉本应用通知时
+     * 只做前台服务,不发进度通知(静默降级,不弹错也不崩)。
+     */
+    private fun canNotify(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        return runCatching {
+            NotificationManagerCompat.from(this).areNotificationsEnabled()
+        }.getOrDefault(false)
+    }
+
+    /** 进度条用的总进度:按已解析到的大小加权;大小全未知时返回不确定进度。 */
+    private fun aggregateProgress(): Pair<Int, Boolean> {
+        val known = progress.values.filter {
+            (it.state == ST_RUNNING || it.state == ST_QUEUED) && it.size > 0
+        }
+        if (known.isEmpty()) return 0 to true
+        val total = known.sumOf { it.size }
+        if (total <= 0) return 0 to true
+        val sent = known.sumOf { it.sent }
+        return (((sent * 100) / total).toInt().coerceIn(0, 100)) to false
+    }
+
+    /**
+     * @param showProgress 是否显示进度条:只有「上传进行中」才显示;
+     *   完成 / 失败 / 暂停 / 取消的终态通知不显示进度条(否则会留一条 0% 的条,误导成未完成)。
+     */
+    private fun buildNotification(
+        title: String,
+        text: String?,
+        pct: Int,
+        indeterminate: Boolean,
+        ongoing: Boolean,
+        showProgress: Boolean = true,
+    ): Notification {
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentTitle(title)
-            .setProgress(100, progressPct, size == 0L)
-            .setOngoing(true)
-            .build()
+            .setOngoing(ongoing)
+            .setAutoCancel(!ongoing)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+        if (text != null) builder.setContentText(text)
+        if (showProgress) builder.setProgress(100, pct, indeterminate)
+        return builder.build()
+    }
 
+    /**
+     * 上传通知:队列里还有排队 / 上传中的任务时给聚合进度(多文件并发时提示并发数),
+     * 全部结束后显示最后一个任务的结果并 setOngoing(false)。
+     */
     private fun updateNotification(task: Task) {
-        val nm = getSystemService(NotificationManager::class.java)
-        val pct = if (task.size > 0) ((task.sent * 100) / task.size).toInt() else 0
-        nm.notify(NOTIF_ID, buildNotification(
-            when {
-                task.state == ST_DONE -> "已上传 ${task.name}"
-                task.state.startsWith("失败") -> task.state
-                task.state == ST_PAUSED -> "已暂停 ${task.name}"
-                task.state == ST_CANCELLED -> "已取消 ${task.name}"
-                else -> "上传中 ${task.name}"
-            }, pct, task.size))
+        if (!canNotify()) return
+        val live = progress.values.filter { it.state == ST_RUNNING || it.state == ST_QUEUED }
+        val title: String
+        val text: String?
+        var pct = 0
+        var indeterminate = false
+        var ongoing = live.isNotEmpty()
+        if (ongoing) {
+            val (p, unknown) = aggregateProgress()
+            pct = p
+            indeterminate = unknown
+            title = getString(R.string.upload_notif_title)
+            text = if (live.size > 1) {
+                getString(R.string.upload_concurrency_hint, live.size)
+            } else {
+                getString(R.string.upload_notif_progress, live.first().name, pct)
+            }
+        } else {
+            val failed = isFailed(task.state)
+            ongoing = false
+            title = when {
+                task.state == ST_DONE -> getString(R.string.upload_notif_done, task.name)
+                failed -> getString(R.string.upload_notif_failed, task.name)
+                task.state == ST_PAUSED -> getString(R.string.upload_notif_paused, task.name)
+                task.state == ST_CANCELLED -> getString(R.string.upload_notif_cancelled, task.name)
+                else -> getString(R.string.upload_notif_title)
+            }
+            // 失败原因来自异常信息,属于运行时数据而非界面文案,直接作为副标题展示。
+            text = if (failed) {
+                task.state.removePrefix(ST_FAILED).trim().removePrefix(":").trim().ifBlank { null }
+            } else null
+        }
+        runCatching {
+            NotificationManagerCompat.from(this).notify(
+                NOTIF_ID,
+                buildNotification(title, text, pct, indeterminate, ongoing, showProgress = ongoing),
+            )
+        }
     }
 }

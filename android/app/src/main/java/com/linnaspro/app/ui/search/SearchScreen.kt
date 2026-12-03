@@ -1,8 +1,10 @@
 package com.linnaspro.app.ui.search
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -51,9 +54,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linnaspro.app.Library
 import com.linnaspro.app.R
-import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.SearchHit
+import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.share.ShareIntake
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -62,15 +66,62 @@ import java.util.Locale
 /** 搜索结果排序方式。 */
 enum class SearchSort { Name, Time, Size }
 
+/** 服务端 GET /api/search 支持的 type 取值(见 server/index.go 的 SearchMode*)。 */
+internal const val SEARCH_TYPE_ALL = "all"
+internal const val SEARCH_TYPE_FILE = "file"
+internal const val SEARCH_TYPE_DIR = "dir"
+
 @Stable
 class SearchScreenState {
     var query by mutableStateOf("")
-    var type by mutableStateOf("all") // all | file | dir
+    var type by mutableStateOf(SEARCH_TYPE_ALL) // all | file | dir
+    var lib by mutableStateOf("") // 库 ID;空串 = 全部库
+    var libs by mutableStateOf<List<Library>>(emptyList())
     var sort by mutableStateOf(SearchSort.Name)
     var results by mutableStateOf<List<SearchHit>>(emptyList())
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var history by mutableStateOf<List<String>>(emptyList())
+}
+
+/** 结果分组:文件(文档 / 其它)/ 文件夹 / 媒体(video|image|audio)。 */
+internal enum class SearchGroup { Files, Dirs, Media }
+
+/** 把服务端返回的 kind 归到展示分组(dir=文件夹,video/image/audio=媒体,其余=文件)。 */
+internal fun searchGroupOf(kind: String): SearchGroup = when (kind) {
+    "dir" -> SearchGroup.Dirs
+    "video", "image", "audio" -> SearchGroup.Media
+    else -> SearchGroup.Files
+}
+
+/** LazyColumn 的一行:分组标题(带计数)或一条命中。 */
+internal sealed interface SearchListRow {
+    data class Header(val group: SearchGroup, val count: Int) : SearchListRow
+    data class Hit(val hit: SearchHit) : SearchListRow
+}
+
+/** 分组排序:文件 → 文件夹 → 媒体;组内保持服务端返回顺序,空组不产生标题。 */
+internal fun searchListRows(hits: List<SearchHit>): List<SearchListRow> =
+    SearchGroup.values().flatMap { group ->
+        val inGroup = hits.filter { searchGroupOf(it.kind) == group }
+        if (inGroup.isEmpty()) {
+            emptyList()
+        } else {
+            listOf<SearchListRow>(SearchListRow.Header(group, inGroup.size)) + inGroup.map { SearchListRow.Hit(it) }
+        }
+    }
+
+/** LazyColumn 的稳定 key(标题按组名,命中按虚拟路径)。 */
+private fun SearchListRow.key(): String = when (this) {
+    is SearchListRow.Header -> "group:" + group.name
+    is SearchListRow.Hit -> hit.vpath
+}
+
+@StringRes
+private fun SearchGroup.labelRes(): Int = when (this) {
+    SearchGroup.Files -> R.string.search_group_files
+    SearchGroup.Dirs -> R.string.search_group_dirs
+    SearchGroup.Media -> R.string.search_group_media
 }
 
 private fun kindTint(kind: String): Color = when (kind) {
@@ -92,16 +143,24 @@ private fun kindLabel(kind: String): String = when (kind) {
 private fun fmtTime(millis: Long): String =
     SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(millis * 1000L))
 
-/** 搜索页(V6 第 10 屏):搜索框 + 类型/排序筛选 + 历史 + 结果列表。 */
+/**
+ * 搜索页(V6 第 10 屏):搜索框 + 类型 / 库 / 排序筛选 + 历史 + 分组结果。
+ *
+ * 筛选与结果都走后端:`type` 只使用服务端支持的 all|file|dir,
+ * `lib` 传库 ID(空串 = 全部库);回车或点键盘搜索键立即检索。
+ */
 @Composable
 fun SearchScreen(
     state: SearchScreenState,
     onBack: () -> Unit,
     onQuery: (String) -> Unit,
+    onSubmit: (String) -> Unit,
     onSort: (SearchSort) -> Unit,
     onType: (String) -> Unit,
+    onLib: (String) -> Unit,
     onOpen: (SearchHit) -> Unit,
     onClearHistory: () -> Unit,
+    onDeleteHistory: (String) -> Unit,
 ) {
     val lin = LocalLinNasColors.current
     val ctx = LocalContext.current
@@ -141,7 +200,10 @@ fun SearchScreen(
                         textStyle = TextStyle(fontSize = 13.5.sp, color = lin.text),
                         cursorBrush = SolidColor(lin.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { kb?.hide() }),
+                        keyboardActions = KeyboardActions(onSearch = {
+                            kb?.hide()
+                            onSubmit(state.query)
+                        }),
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     )
                 }
@@ -154,16 +216,27 @@ fun SearchScreen(
             }
         }
 
+        // 第一行:类型(服务端支持的 all/file/dir)+ 排序;内容超宽时可横向滚动。
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilterPill(ctx.getString(R.string.search_type_all), state.type == "all") { onType("all") }
+            FilterLabel(ctx.getString(R.string.search_filter_type))
+            FilterPill(ctx.getString(R.string.search_type_all), state.type == SEARCH_TYPE_ALL) {
+                onType(SEARCH_TYPE_ALL)
+            }
             Spacer(Modifier.width(6.dp))
-            FilterPill(ctx.getString(R.string.search_type_file), state.type == "file") { onType("file") }
+            FilterPill(ctx.getString(R.string.search_type_file), state.type == SEARCH_TYPE_FILE) {
+                onType(SEARCH_TYPE_FILE)
+            }
             Spacer(Modifier.width(6.dp))
-            FilterPill(ctx.getString(R.string.search_type_dir), state.type == "dir") { onType("dir") }
-            Spacer(Modifier.weight(1f))
+            FilterPill(ctx.getString(R.string.search_type_dir), state.type == SEARCH_TYPE_DIR) {
+                onType(SEARCH_TYPE_DIR)
+            }
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.width(1.dp).height(13.dp).background(lin.outline))
+            Spacer(Modifier.width(10.dp))
             SearchSort.values().forEach { s ->
                 val label = when (s) {
                     SearchSort.Name -> ctx.getString(R.string.search_sort_name)
@@ -175,31 +248,53 @@ fun SearchScreen(
             }
         }
 
-        when {
-            state.query.isBlank() -> HistoryPane(state.history, onPick = onQuery, onClear = onClearHistory)
-            state.error != null -> ErrorPane(state.error!!) { onQuery(state.query) }
-            state.loading && state.results.isEmpty() -> LoadingPane()
-            state.results.isEmpty() -> EmptyPane(ctx.getString(R.string.search_empty, state.query))
-            else -> LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(state.results, key = { it.vpath }) { hit ->
-                    SearchRow(hit, state.query) { onOpen(hit) }
-                }
-                item {
-                    Text(
-                        ctx.getString(R.string.search_result_count, state.results.size),
-                        fontSize = 10.5.sp,
-                        color = lin.textDim.copy(alpha = 0.8f),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        textAlign = TextAlign.Center,
-                    )
-                }
+        // 第二行:库筛选(全部 + 已启用存储库);库多时可横向滚动。
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterLabel(ctx.getString(R.string.search_filter_lib))
+            FilterPill(ctx.getString(R.string.search_lib_all), state.lib.isEmpty()) { onLib("") }
+            state.libs.forEach { lib ->
+                Spacer(Modifier.width(6.dp))
+                FilterPill(lib.name, state.lib == lib.id) { onLib(lib.id) }
             }
         }
+
+        when {
+            state.query.isBlank() -> HistoryPane(
+                history = state.history,
+                onPick = onQuery,
+                onClear = onClearHistory,
+                onDelete = onDeleteHistory,
+            )
+            state.error != null -> ErrorPane(state.error!!) { onSubmit(state.query) }
+            state.loading && state.results.isEmpty() -> LoadingPane()
+            state.results.isEmpty() -> EmptyPane(
+                title = ctx.getString(R.string.search_empty, state.query),
+                hint = ctx.getString(R.string.search_hint_empty),
+                sub = ctx.getString(R.string.search_hint_empty_sub),
+            )
+            else -> SearchResultList(
+                rows = remember(state.results) { searchListRows(state.results) },
+                query = state.query,
+                onOpen = onOpen,
+            )
+        }
     }
+}
+
+/** 筛选行的左侧小标签(类型 / 库)。 */
+@Composable
+private fun FilterLabel(text: String) {
+    val lin = LocalLinNasColors.current
+    Text(
+        text,
+        fontSize = 10.5.sp,
+        color = lin.textDim.copy(alpha = 0.7f),
+        modifier = Modifier.padding(end = 6.dp),
+    )
 }
 
 @Composable
@@ -211,14 +306,64 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
             .background(if (selected) lin.primary.copy(alpha = 0.16f) else lin.surfaceHigh.copy(alpha = 0.45f))
             .border(1.dp, if (selected) lin.primary.copy(alpha = 0.34f) else lin.outline, RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 9.dp, vertical = 5.dp),
     ) {
         Text(
             label,
             fontSize = 11.sp,
+            maxLines = 1,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) lin.primary else lin.textDim,
         )
+    }
+}
+
+/** 结果列表:按「文件 / 文件夹 / 媒体」分组,组标题带计数,行内保留 kind 徽标。 */
+@Composable
+private fun SearchResultList(rows: List<SearchListRow>, query: String, onOpen: (SearchHit) -> Unit) {
+    val lin = LocalLinNasColors.current
+    val ctx = LocalContext.current
+    val total = remember(rows) { rows.count { it is SearchListRow.Hit } }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        items(rows, key = { it.key() }) { row ->
+            when (row) {
+                is SearchListRow.Header -> GroupHeader(ctx.getString(row.group.labelRes()), row.count)
+                is SearchListRow.Hit -> SearchRow(row.hit, query) { onOpen(row.hit) }
+            }
+        }
+        item {
+            Text(
+                ctx.getString(R.string.search_result_count, total),
+                fontSize = 10.5.sp,
+                color = lin.textDim.copy(alpha = 0.8f),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GroupHeader(title: String, count: Int) {
+    val lin = LocalLinNasColors.current
+    val ctx = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            ctx.getString(R.string.search_group_count, title, count),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = lin.textDim,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f).height(1.dp).background(lin.outline.copy(alpha = 0.7f)))
     }
 }
 
@@ -269,7 +414,12 @@ private fun SearchRow(hit: SearchHit, query: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HistoryPane(history: List<String>, onPick: (String) -> Unit, onClear: () -> Unit) {
+private fun HistoryPane(
+    history: List<String>,
+    onPick: (String) -> Unit,
+    onClear: () -> Unit,
+    onDelete: (String) -> Unit,
+) {
     val lin = LocalLinNasColors.current
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -292,12 +442,26 @@ private fun HistoryPane(history: List<String>, onPick: (String) -> Unit, onClear
             history.forEach { q ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(q) }
-                        .padding(vertical = 9.dp, horizontal = 4.dp),
+                        .padding(vertical = 5.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(painterResource(R.drawable.ic_history), null, tint = lin.textDim, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(q, fontSize = 12.5.sp, color = lin.text)
+                    Text(
+                        q, fontSize = 12.5.sp, color = lin.text,
+                        modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Box(
+                        Modifier.size(30.dp).clip(RoundedCornerShape(999.dp)).clickable { onDelete(q) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_close),
+                            contentDescription = ctx.getString(R.string.search_delete_history),
+                            tint = lin.textDim.copy(alpha = 0.7f),
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
             }
         }
@@ -316,7 +480,13 @@ private fun HistoryPane(history: List<String>, onPick: (String) -> Unit, onClear
 @Composable
 private fun LoadingPane() {
     val lin = LocalLinNasColors.current
+    val ctx = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Text(
+            ctx.getString(R.string.search_loading),
+            fontSize = 11.sp, color = lin.textDim.copy(alpha = 0.8f),
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
         repeat(6) {
             Box(
                 Modifier.fillMaxWidth().height(52.dp).padding(vertical = 3.dp)
@@ -327,13 +497,17 @@ private fun LoadingPane() {
 }
 
 @Composable
-private fun EmptyPane(text: String) {
+private fun EmptyPane(title: String, hint: String, sub: String) {
     val lin = LocalLinNasColors.current
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(48.dp))
         Icon(painterResource(R.drawable.ic_search), null, tint = lin.textDim.copy(alpha = 0.4f), modifier = Modifier.size(40.dp))
         Spacer(Modifier.height(10.dp))
-        Text(text, fontSize = 12.sp, color = lin.textDim.copy(alpha = 0.85f), textAlign = TextAlign.Center)
+        Text(title, fontSize = 12.sp, color = lin.textDim.copy(alpha = 0.9f), textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Text(hint, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = lin.text.copy(alpha = 0.85f), textAlign = TextAlign.Center)
+        Spacer(Modifier.height(4.dp))
+        Text(sub, fontSize = 10.5.sp, color = lin.textDim.copy(alpha = 0.7f), textAlign = TextAlign.Center)
     }
 }
 

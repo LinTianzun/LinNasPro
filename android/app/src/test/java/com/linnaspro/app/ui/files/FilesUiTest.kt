@@ -104,6 +104,41 @@ class FilesUiTest {
     }
 
     @Test
+    fun failedUploadsCollapseIntoOneRetryBanner() {
+        var retried = 0
+        compose.setContent {
+            FilesList(
+                state = state(),
+                thumbUrlOf = { "" },
+                onOpen = {},
+                onMore = { _, _ -> },
+                onLongPress = {},
+                failedUploads = 2,
+                onRetryFailedUploads = { retried++ },
+            )
+        }
+        // 多个失败文件只合成一条「N 个文件上传失败 · 重试」,点击即批量重试
+        compose.onNodeWithText("2 个文件上传失败", substring = true)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, retried)
+    }
+
+    @Test
+    fun noFailedUploadsHidesRetryBanner() {
+        compose.setContent {
+            FilesList(
+                state = state(),
+                thumbUrlOf = { "" },
+                onOpen = {},
+                onMore = { _, _ -> },
+                onLongPress = {},
+            )
+        }
+        compose.onNodeWithText("个文件上传失败", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun emptyStateRendersWithoutCrash() {
         // 回归:v1.8.80 空目录进入即崩(painterResource 不支持 layer-list),见 FilesHeader.kt FilesEmptyState
         compose.setContent { FilesEmptyState() }

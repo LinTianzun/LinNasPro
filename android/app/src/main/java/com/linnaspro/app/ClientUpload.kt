@@ -12,6 +12,15 @@ import java.io.InputStream
 // ---------- 上传:C② 从 LinNasClient.kt 拆出 ----------
 
 /**
+ * 分块大小兜底:正常以服务端 /api/upload/init 返回的 chunkSize 为准(当前 16 MiB),
+ * 只有老服务端不返回 / 返回非正数时才用这个值。
+ *
+ * 文件上传与「空间」附件上传共用这一份常量,避免两处各写一个数导致
+ * 请求分片与续传 offset 约定不一致(续传 offset 由服务端已收字节决定,分片必须按同一档切)。
+ */
+internal const val UPLOAD_CHUNK_FALLBACK = 16L * 1024 * 1024
+
+/**
  * 分块上传失败分流:服务端任务中心请求暂停时返回 409 + code=upload_paused,
  * 这里转成 LinNasProClient.UploadInterrupted(cancelled=false) 让 worker 优雅停止(保留 .part 进度、
  * 不计失败、不重试),等 resume 后从 offset 续传。非暂停错误返回 null,由调用方按原逻辑抛 ApiException。
@@ -67,7 +76,7 @@ internal fun LinNasProClient.upload(
     val uploadId = init.getString("uploadId")
     control?.uploadId = uploadId
     var sent = init.getLong("received")
-    val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: (16L * 1024 * 1024)
+    val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: UPLOAD_CHUNK_FALLBACK
     // 整个上传复用一块缓冲,避免每个分片都分配 ByteArray(大文件会频繁触发 GC)。
     val buffer = ByteArray(minOf(chunkSize, size).toInt().coerceAtLeast(1))
 

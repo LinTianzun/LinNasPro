@@ -230,14 +230,23 @@ fun FilesList(
     onLongPress: (ListRow) -> Unit,
     modifier: Modifier = Modifier,
     onExtra: ((FilesExtra) -> Unit)? = null,
+    /** 上传失败的文件数:> 0 时列表顶部显示「N 个文件上传失败 · 重试」聚合条。 */
+    failedUploads: Int = 0,
+    onRetryFailedUploads: (() -> Unit)? = null,
 ) {
     val showExtras = onExtra != null && state.basePath.isEmpty() && !state.selecting
+    val retryFailed = onRetryFailedUploads
     if (state.gridMode) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp),
         ) {
+            if (retryFailed != null && failedUploads > 0) {
+                item(key = "upload-failed-banner", span = { GridItemSpan(maxLineSpan) }) {
+                    UploadFailedBanner(count = failedUploads, onRetry = retryFailed)
+                }
+            }
             if (state.readOnly && !state.selecting) {
                 item(key = "readonly-banner") { ReadOnlyBanner() }
             }
@@ -273,6 +282,11 @@ fun FilesList(
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp),
         ) {
+            if (retryFailed != null && failedUploads > 0) {
+                item(key = "upload-failed-banner") {
+                    UploadFailedBanner(count = failedUploads, onRetry = retryFailed)
+                }
+            }
             if (state.readOnly && !state.selecting) {
                 item(key = "readonly-banner") { ReadOnlyBanner() }
             }
@@ -439,6 +453,46 @@ private fun ReadOnlyBanner() {
             color = colors.primary,
             fontSize = 11.sp,
             modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+
+/**
+ * 上传失败聚合条:列表顶部单独一条,把多个失败文件合并成「N 个文件上传失败 · 重试」,
+ * 点击重试全部(单条失败的重试仍在传输页);与只读条同一视觉规格,配色改用错误色。
+ */
+@Composable
+private fun UploadFailedBanner(count: Int, onRetry: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.danger.copy(alpha = 0.10f))
+            .clickable(onClick = onRetry)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_refresh),
+            contentDescription = null,
+            tint = colors.danger,
+            modifier = Modifier.size(15.dp),
+        )
+        Text(
+            text = stringResource(R.string.upload_failed_batch, count),
+            color = colors.danger,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+        )
+        Text(
+            text = "· " + stringResource(R.string.upload_retry_failed),
+            color = colors.danger,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
         )
     }
 }

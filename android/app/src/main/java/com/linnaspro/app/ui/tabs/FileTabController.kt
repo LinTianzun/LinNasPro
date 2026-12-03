@@ -39,6 +39,7 @@ import com.linnaspro.app.VaultSession
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -57,6 +58,7 @@ import com.linnaspro.app.FileFormat
 import com.linnaspro.app.FileKinds
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.linnaspro.app.vaultImportAsync
 import com.linnaspro.app.vaultList
@@ -164,6 +166,14 @@ class FileTabController(
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 LinNasTheme {
+                    // 上传失败的聚合条:轮询服务里的失败数(视图销毁即自动取消),
+                    // 点击时批量重试全部失败项,不阻塞其它正在上传的文件。
+                    val failedUploads by produceState(initialValue = UploadService.failedCount()) {
+                        while (true) {
+                            value = UploadService.failedCount()
+                            delay(1_000)
+                        }
+                    }
                     FilesList(
                         state = listState,
                         thumbUrlOf = { vp -> host.repo.thumbUrl(vp) },
@@ -171,6 +181,11 @@ class FileTabController(
                         onMore = ::onRowMore,
                         onLongPress = { row -> startSelection(row) },
                         onExtra = ::openExtra,
+                        failedUploads = failedUploads,
+                        onRetryFailedUploads = {
+                            UploadService.retryFailed(host.context)
+                            host.refreshTransfers()
+                        },
                     )
                 }
             }

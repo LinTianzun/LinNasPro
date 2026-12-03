@@ -41,7 +41,8 @@ object UploadRows {
         val pct = if (size > 0) ((sent * 100) / size).toInt() else 0
         val bps = meter.update(nowMs, sent)
         val done = state == UploadService.ST_DONE
-        val failed = state.startsWith("失败")
+        // 失败态前缀统一取 UploadService.ST_FAILED,避免「状态写入方」与「展示方」各写一份中文前缀而漂移。
+        val failed = state.startsWith(UploadService.ST_FAILED)
         val stateText = when {
             done -> "已完成"
             failed -> state

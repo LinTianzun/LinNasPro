@@ -515,7 +515,8 @@ class TransferTabController(
                 when {
                     t.state == UploadService.ST_RUNNING || t.state == UploadService.ST_QUEUED ->
                         UploadService.pause(ctx, t.id)
-                    t.state == UploadService.ST_PAUSED || t.state.startsWith("失败") ->
+                    t.state == UploadService.ST_PAUSED ||
+                        t.state.startsWith(UploadService.ST_FAILED) ->
                         UploadService.resume(ctx, t.id)
                     else -> UploadService.cancel(ctx, t.id)
                 }
