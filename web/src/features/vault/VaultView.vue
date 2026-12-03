@@ -12,25 +12,40 @@ import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import Breadcrumb from '@/features/browse/Breadcrumb.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import VaultDetail from './VaultDetail.vue'
-import {
-  addPaths,
-  dropSeries,
-  findSeries,
-  newSeriesId,
-  parseSeries,
-  removePath,
-  serializeSeries,
-  seriesNameOk,
-  SERIES_KEY,
-  upsertSeries,
-  type VaultSeries,
-} from '@/lib/vaultSeries'
+// 系列的权威数据在服务端;这里只保留「旧版本地数据迁移」用到的解析函数
+import { parseSeries, SERIES_KEY } from '@/lib/vaultSeries'
 import { useVaultStore } from '@/stores/vault'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import { askConfirm } from '@/lib/confirm'
-import { vaultLs, vaultSetup, vaultMkdir, vaultDelete, vaultUpload, vaultExport, vaultMigrate, vaultRawUrl, vaultThumbUrl, vaultChangePassword, vaultRename, vaultMove, vaultCopy, vaultInfo, vaultZipUrl, type VaultEntry, type VaultInfo, type VaultMigratePlan } from '@/api/modules/vault'
+import {
+  vaultLs,
+  vaultSetup,
+  vaultMkdir,
+  vaultDelete,
+  vaultUpload,
+  vaultExport,
+  vaultMigrate,
+  vaultRawUrl,
+  vaultThumbUrl,
+  vaultChangePassword,
+  vaultRename,
+  vaultMove,
+  vaultCopy,
+  vaultInfo,
+  vaultZipUrl,
+  vaultSeriesList,
+  vaultSeriesCreate,
+  vaultSeriesRename,
+  vaultSeriesDelete,
+  vaultSeriesAdd,
+  vaultSeriesRemove,
+  type VaultEntry,
+  type VaultInfo,
+  type VaultMigratePlan,
+  type VaultSeriesItem,
+} from '@/api/modules/vault'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { useHotkeys } from '@/lib/hotkeys'
 import { vaultCrumbPath, vaultRelFromCrumb } from '@/lib/vaultPath'
@@ -144,7 +159,7 @@ const displayEntries = computed<VaultEntry[]>(() => {
   if (scope.value === 'all') out = list.slice()
   else if (scope.value === 'series') out = []
   else if (String(scope.value).startsWith('s:')) {
-    const cur = findSeries(series.value, String(scope.value).slice(2))
+    const cur = series.value.find((it) => it.id === String(scope.value).slice(2))
     if (!cur) return []
     const map = new Map(list.map((e) => [e.path, e]))
     // 保持加入顺序;已不存在的条目静默跳过
@@ -196,7 +211,7 @@ const detailSummary = computed(() => {
         : scope.value === 'series'
           ? '我的系列'
           : String(scope.value).startsWith('s:')
-            ? findSeries(series.value, String(scope.value).slice(2))?.name ?? '系列'
+            ? series.value.find((it) => it.id === String(scope.value).slice(2))?.name ?? '系列'
             : `${KIND_TABS.find((t) => t.k === String(scope.value).slice(2))?.label ?? '按类型'}`
   return { label: where, where, dirs, files, bytes }
 })
@@ -207,31 +222,71 @@ const detailExtra = computed(() => {
   return [{ key: 'series', label: '加入系列', icon: 'film' }]
 })
 
-// ---------------- 我的系列(用户自建集合,存本机 localStorage) ----------------
-const series = ref<VaultSeries[]>([])
+// ---------------- 我的系列(服务端保存,按账号同步;旧的本地数据自动迁移一次) ----------------
+const series = ref<VaultSeriesItem[]>([])
 const seriesOpen = ref(false)
 const seriesMode = ref<'create' | 'add' | 'rename'>('create')
 const seriesName = ref('')
 const seriesEditId = ref('')
 const seriesTarget = ref<VaultEntry | null>(null)
 const seriesId = ref('')
-const currentSeries = computed(() => findSeries(series.value, seriesId.value))
+const seriesBusy = ref(false)
+const currentSeries = computed(() => series.value.find((s) => s.id === seriesId.value))
 const seriesTitle = computed(() =>
   seriesMode.value === 'rename' ? '重命名系列' : seriesMode.value === 'add' ? '加入系列' : '新建系列',
 )
 
-function loadSeries() {
+/** 名称规则与服务端一致:非空、不超长(40 字)、同账号内不重名(改自己可排除)。 */
+function seriesNameOk(name: string, excludeId = ''): boolean {
+  const n = name.trim()
+  if (!n || Array.from(n).length > 40) return false
+  return !series.value.some((it) => it.id !== excludeId && it.name === n)
+}
+
+async function loadSeries() {
+  if (!vault.vt) {
+    series.value = []
+    return
+  }
   try {
-    series.value = parseSeries(localStorage.getItem(SERIES_KEY))
+    const r = await vaultSeriesList(vault.vt)
+    series.value = r.items ?? []
+    await migrateLocalSeries()
   } catch {
     series.value = []
   }
 }
 
-function saveSeries(next: VaultSeries[]) {
-  series.value = next
+/**
+ * 老版本把系列存在 localStorage。这里做一次性迁移:服务端还没有系列时把本地数据推上去,
+ * 然后删掉本地副本;新版本不再写 localStorage。
+ */
+async function migrateLocalSeries() {
+  let local: { name: string; paths: string[] }[] = []
   try {
-    localStorage.setItem(SERIES_KEY, serializeSeries(next))
+    local = parseSeries(localStorage.getItem(SERIES_KEY))
+  } catch {
+    local = []
+  }
+  if (!local.length) return
+  if (!series.value.length && vault.vt) {
+    for (const it of local) {
+      try {
+        const created = await vaultSeriesCreate(vault.vt, it.name)
+        if (it.paths.length) await vaultSeriesAdd(vault.vt, created.id, it.paths.slice(0, 500))
+      } catch {
+        /* 单条迁移失败不影响其它系列 */
+      }
+    }
+    try {
+      const r = await vaultSeriesList(vault.vt)
+      series.value = r.items ?? []
+    } catch {
+      /* 保持现有列表 */
+    }
+  }
+  try {
+    localStorage.removeItem(SERIES_KEY)
   } catch {
     /* 忽略存储失败 */
   }
@@ -253,7 +308,7 @@ function openAddSeries(e: VaultEntry) {
   seriesOpen.value = true
 }
 
-function openRenameSeries(it: VaultSeries) {
+function openRenameSeries(it: VaultSeriesItem) {
   seriesMode.value = 'rename'
   seriesTarget.value = null
   seriesEditId.value = it.id
@@ -261,45 +316,73 @@ function openRenameSeries(it: VaultSeries) {
   seriesOpen.value = true
 }
 
-function submitSeries() {
+/** 用一个服务端返回的系列替换列表里的同 id 项(没有就插入到最前面)。 */
+function replaceSeries(next: VaultSeriesItem) {
+  const idx = series.value.findIndex((it) => it.id === next.id)
+  if (idx >= 0) series.value.splice(idx, 1, next)
+  else series.value.unshift(next)
+}
+
+async function submitSeries() {
+  if (!vault.vt) return
   const name = seriesName.value.trim()
-  if (seriesMode.value === 'rename') {
-    if (!seriesNameOk(series.value, name, seriesEditId.value)) {
-      toast('系列名不能为空、超长或与其它系列重名', 'err')
-      return
-    }
-    const cur = findSeries(series.value, seriesEditId.value)
-    if (cur) saveSeries(upsertSeries(series.value, { ...cur, name, at: Date.now() }))
-    seriesOpen.value = false
-    toast(`已重命名为「${name}」`, 'ok')
-    return
-  }
-  if (!seriesNameOk(series.value, name)) {
+  const exclude = seriesMode.value === 'rename' ? seriesEditId.value : ''
+  if (!seriesNameOk(name, exclude)) {
     toast('系列名不能为空、超长或与其它系列重名', 'err')
     return
   }
-  const id = newSeriesId()
-  const paths = seriesTarget.value ? [seriesTarget.value.path] : []
-  saveSeries(upsertSeries(series.value, { id, name, paths, at: Date.now() }))
-  seriesOpen.value = false
-  toast(paths.length ? `已创建系列「${name}」并加入 1 项` : `已创建系列「${name}」`, 'ok')
+  seriesBusy.value = true
+  try {
+    if (seriesMode.value === 'rename') {
+      const next = await vaultSeriesRename(vault.vt, seriesEditId.value, name)
+      replaceSeries(next)
+      seriesOpen.value = false
+      toast(`已重命名为「${name}」`, 'ok')
+      return
+    }
+    let created = await vaultSeriesCreate(vault.vt, name)
+    const target = seriesTarget.value
+    if (seriesMode.value === 'add' && target) {
+      created = await vaultSeriesAdd(vault.vt, created.id, [target.path])
+    }
+    replaceSeries(created)
+    seriesOpen.value = false
+    if (seriesMode.value === 'add' && target) {
+      toast(`已创建系列「${name}」并加入 1 项`, 'ok')
+      await openSeries(created.id)
+    } else {
+      toast(`已创建系列「${name}」`, 'ok')
+    }
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '操作失败', 'err')
+  } finally {
+    seriesBusy.value = false
+  }
 }
 
-function addToSeries(id: string) {
+async function addToSeries(id: string) {
   const e = seriesTarget.value
-  if (!e) return
-  const next = addPaths(series.value, id, [e.path])
-  saveSeries(next)
-  seriesOpen.value = false
-  const nm = findSeries(next, id)?.name ?? ''
-  toast(`已加入「${nm}」`, 'ok')
+  if (!e || !vault.vt) return
+  try {
+    const next = await vaultSeriesAdd(vault.vt, id, [e.path])
+    replaceSeries(next)
+    seriesOpen.value = false
+    toast(`已加入「${next.name}」`, 'ok')
+  } catch (err) {
+    toast(err instanceof Error ? err.message : '加入失败', 'err')
+  }
 }
 
-function removeFromSeries(e: VaultEntry) {
-  if (!seriesId.value) return
-  saveSeries(removePath(series.value, seriesId.value, e.path))
-  sel.value = ''
-  toast('已从系列移除', 'ok')
+async function removeFromSeries(e: VaultEntry) {
+  if (!seriesId.value || !vault.vt) return
+  try {
+    const next = await vaultSeriesRemove(vault.vt, seriesId.value, [e.path])
+    replaceSeries(next)
+    sel.value = ''
+    toast('已从系列移除', 'ok')
+  } catch (err) {
+    toast(err instanceof Error ? err.message : '移除失败', 'err')
+  }
 }
 
 function openSeries(id: string) {
@@ -317,7 +400,8 @@ function backToSeries() {
   cursor.value = -1
 }
 
-async function removeSeries(it: VaultSeries) {
+async function removeSeries(it: VaultSeriesItem) {
+  if (!vault.vt) return
   const ok = await askConfirm({
     title: `删除系列「${it.name}」?`,
     text: '只删除这个系列,保险箱里的文件不会受影响。',
@@ -325,9 +409,14 @@ async function removeSeries(it: VaultSeries) {
     danger: true,
   })
   if (!ok) return
-  saveSeries(dropSeries(series.value, it.id))
-  if (seriesId.value === it.id) backToSeries()
-  toast('已删除系列', 'ok')
+  try {
+    await vaultSeriesDelete(vault.vt, it.id)
+    series.value = series.value.filter((x) => x.id !== it.id)
+    if (seriesId.value === it.id) backToSeries()
+    toast('已删除系列', 'ok')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '删除失败', 'err')
+  }
 }
 
 /** 面板动作直接复用行菜单:设好 menuFor 再走一次 menuSelect。 */

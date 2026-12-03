@@ -207,6 +207,54 @@ test.describe('保险箱:窄屏详情常驻', () => {
   })
 })
 
+/** 有状态的系列接口 mock:列表 / 新建 / 改名 / 删除 / 加条目 / 移除条目。 */
+async function mockSeries(page: any) {
+  type Item = { id: string; name: string; createdAt: number; updatedAt: number; paths: string[] }
+  const items: Item[] = []
+  let seq = 0
+  const send = (route: any, body: unknown) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+  await page.route('**/api/vault/series**', async (route: any) => {
+    const p = new URL(route.request().url()).pathname
+    const body = route.request().method() === 'GET' ? null : route.request().postDataJSON()
+    const now = Math.floor(Date.now() / 1000)
+    if (p.endsWith('/entries/remove')) {
+      const s = items.find((x) => x.id === body.id)
+      if (s) s.paths = s.paths.filter((v) => !body.paths.includes(v))
+      await send(route, s ?? {})
+      return
+    }
+    if (p.endsWith('/entries')) {
+      const s = items.find((x) => x.id === body.id)
+      if (s) for (const v of body.paths) if (!s.paths.includes(v)) s.paths.push(v)
+      await send(route, s ?? {})
+      return
+    }
+    if (p.endsWith('/update')) {
+      const s = items.find((x) => x.id === body.id)
+      if (s) {
+        s.name = body.name
+        s.updatedAt = now
+      }
+      await send(route, s ?? {})
+      return
+    }
+    if (p.endsWith('/delete')) {
+      const i = items.findIndex((x) => x.id === body.id)
+      if (i >= 0) items.splice(i, 1)
+      await send(route, { ok: true })
+      return
+    }
+    if (route.request().method() === 'POST') {
+      const item: Item = { id: `vs_test_${++seq}`, name: body.name, createdAt: now, updatedAt: now, paths: [] }
+      items.unshift(item)
+      await send(route, item)
+      return
+    }
+    await send(route, { items })
+  })
+}
+
 test.describe('保险箱:我的系列(自建合集)', () => {
   test('新建系列、打开、移出条目、重命名、删除', async ({ page, setupMock }) => {
     await setupMock(page, { scenario: 'normal-user' })
@@ -220,6 +268,8 @@ test.describe('保险箱:我的系列(自建合集)', () => {
     await page.getByLabel('保险箱密码').fill('test-password-123')
     await page.getByRole('button', { name: '解锁' }).click()
     await expect(page.locator('.vrow').first()).toBeVisible()
+
+    await mockSeries(page)
 
     // 默认是目录浏览;切到「全部文件」才有文件与文件夹平铺
     await page.getByTestId('vault-scope-all').click()

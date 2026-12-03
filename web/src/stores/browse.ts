@@ -12,6 +12,9 @@ export type TypeFilter = 'all' | FileKind | 'folder'
 
 const LS_KEY = 'linnas_browse_prefs'
 
+/** 单页条数:超过它的目录改成「先取一页、滚动到底再继续取」。 */
+export const LS_PAGE = 2000
+
 /** 同一时刻只保留一个 /api/ls 请求;静默轮询与用户操作共用。 */
 let refreshPromise: Promise<void> | null = null
 
@@ -52,6 +55,8 @@ export const useBrowseStore = defineStore('browse', {
       libName: '',
       path: '', // 虚拟路径,如 /lib1/子目录
       entries: [] as LsEntry[],
+      /** 服务端报告的目录条目总数(可能大于已加载的 entries.length) */
+      total: 0,
       loading: false,
       exists: true,
       errorMsg: '',
@@ -107,6 +112,17 @@ export const useBrowseStore = defineStore('browse', {
       this.path = `${this.path.replace(/\/$/, '')}/${name}`
       await this.refresh()
     },
+    /** 超大目录:继续取下一页并追加(排序/筛选只作用于已加载的部分)。 */
+    async loadMore() {
+      if (!this.path || this.entries.length >= this.total) return
+      const path = this.path
+      const r = await filesApi.ls(path, { offset: this.entries.length, limit: LS_PAGE })
+      if (this.path !== path) return
+      const seen = new Set(this.entries.map((e) => e.name))
+      this.entries = [...this.entries, ...r.entries.filter((e) => !seen.has(e.name))]
+      this.total = typeof r.total === 'number' ? r.total : this.entries.length
+    },
+
     async goUp() {
       if (this.isRoot) return
       const i = this.path.lastIndexOf('/')
@@ -133,12 +149,13 @@ export const useBrowseStore = defineStore('browse', {
       this.errorMsg = ''
       refreshPromise = (async () => {
         try {
-          const r = await filesApi.ls(path)
+          const r = await filesApi.ls(path, { limit: LS_PAGE })
           if (this.path !== path) return // 期间已切换目录,丢弃过期结果
           this.exists = r.exists
           this.readonly = !!r.lib?.readOnly
           this.libName = r.lib?.name || this.libName
           this.entries = r.entries
+          this.total = typeof r.total === 'number' ? r.total : r.entries.length
           // 清掉已不存在的选中项
           const names = new Set(r.entries.map((e) => e.name))
           for (const v of Array.from(this.selected)) {

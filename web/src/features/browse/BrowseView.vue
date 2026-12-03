@@ -25,7 +25,7 @@ import LibraryGrid from './LibraryGrid.vue'
 import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
-import { collectionDelete, collectionsList } from '@/api/modules/collection'
+import { collectionCreate, collectionDelete, collectionsList } from '@/api/modules/collection'
 import { sharesDelete, sharesList } from '@/api/modules/shares'
 import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/trash'
 import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
@@ -474,8 +474,41 @@ function openAggRow(r: AggRow) {
     return
   }
   if (aggScope.value === 'trash') { toast('用行内「⋯」恢复或彻底删除', 'info'); return }
-  if (aggScope.value === 'collections') { void router.push('/collections'); return }
-  void router.push('/shares')
+  if (aggScope.value === 'collections') {
+    if (!(r.lines?.length ?? 0)) { toast('这个合集还没有内容', 'info'); return }
+    collRow.value = r
+    return
+  }
+  openAggStats(r)
+}
+
+/** 合集内容弹窗里点某条:关掉弹窗并定位到所在目录。 */
+function openCollectionCreate() {
+  newCollName.value = ''
+  newCollOpen.value = true
+}
+
+async function submitCollectionCreate() {
+  const name = newCollName.value.trim()
+  if (!name) return
+  newCollBusy.value = true
+  try {
+    await collectionCreate(name)
+    newCollOpen.value = false
+    toast(`已创建合集「${name}」`, 'ok')
+    await loadAgg()
+    scheduleCounts()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '创建失败', 'err')
+  } finally {
+    newCollBusy.value = false
+  }
+}
+
+function openCollEntry(vpath: string) {
+  const name = vpath.split('/').filter(Boolean).pop() ?? vpath
+  collRow.value = null
+  void locateAggRow({ key: vpath, name, isDir: false, lib: vpath.split('/')[1] ?? '', vpath })
 }
 
 // ---------- 聚合行动作:收藏定位 / 回收站恢复与彻底删除 / 合集与分享的复制·统计·撤销 ----------
@@ -1149,6 +1182,12 @@ const rowMenu = ref<{ items: MenuItem[]; x: number; y: number; entry?: LsEntry; 
 
 /** 聚合行的统计弹窗(分享访问量 / 合集条目数)。 */
 const aggStats = ref<{ title: string; rows: { label: string; value: string }[] } | null>(null)
+/** 合集内容弹窗(双击合集行打开) */
+const collRow = ref<AggRow | null>(null)
+/** 新建合集弹窗 */
+const newCollOpen = ref(false)
+const newCollName = ref('')
+const newCollBusy = ref(false)
 
 /** 加入合集选择器 */
 const collectOpen = ref(false)
@@ -1520,6 +1559,15 @@ async function doDelete() {
   await trashPaths(list)
 }
 
+/**
+ * 面包屑同级下拉用:列出某个目录下的子目录。
+ * 只返回目录,文件对跳转没有意义;失败时向下抛,由面包屑自己兜底。
+ */
+async function listCrumbDirs(vpath: string): Promise<{ name: string; isDir: boolean }[]> {
+  const r = await filesApi.ls(vpath || '/')
+  return r.entries.filter((e) => e.isDir).map((e) => ({ name: e.name, isDir: true }))
+}
+
 async function onPickConfirm(dest: string) {
   const mode = pickMode.value
   pickMode.value = null
@@ -1533,6 +1581,33 @@ async function onPickConfirm(dest: string) {
   const vpaths = store.selectedVPaths
   if (vpaths.length === 0) return
   const label = mode === 'move' ? '移动' : '复制'
+  const destLibId = dest.split('/')[1] ?? ''
+  const destLib = railLibs.value.find((l) => l.id === destLibId)
+  if (destLib && destLib.readOnly) {
+    toast(`「${destLib.name}」是只读存储库,不能写入`, 'err')
+    return
+  }
+  // 同库内移动不改变占用,其余情况先估算目标库空间
+  const needSpace = mode === 'copy' || destLibId !== store.libId
+  if (needSpace && destLib) {
+    let bytes = 0
+    let hasDir = false
+    for (const e of store.entries) {
+      if (!store.selected.has(store.joinPath(e.name))) continue
+      if (e.isDir) hasDir = true
+      else bytes += e.size
+    }
+    const free = Math.max(0, (destLib.freeMB ?? 0) * 1024 * 1024)
+    if (bytes > 0 && bytes > free) {
+      const ok = await askConfirm({
+        title: '目标空间可能不足',
+        text: `「${destLib.name}」剩余 ${fmtSize(free)},本次至少需要 ${fmtSize(bytes)}${hasDir ? '(未含文件夹)' : ''}。继续可能中途失败。`,
+        confirmText: '仍然继续',
+        danger: true,
+      })
+      if (!ok) return
+    }
+  }
   try {
     const r = await withBatchRunning(`${label} ${vpaths.length} 项`, () =>
       mode === 'move' ? filesApi.move(vpaths, dest) : filesApi.copy(vpaths, dest),
@@ -1941,7 +2016,8 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         v-else-if="store.libId && !typeKind"
         :path="store.path"
         :lib-name="store.libName"
-        @navigate="(vp) => store.jump(vp)"
+        :list-dirs="listCrumbDirs"
+        @navigate="(vp) => goToVPath(store.libId, vp, store.libName)"
         @drop-on="(e, vp) => onDropTo(vp, e)"
       />
 
@@ -1988,6 +2064,15 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         @click="emptyTrash"
       >
         清空回收站
+      </button>
+      <button
+        v-if="aggScope === 'collections'"
+        class="agg__act"
+        type="button"
+        data-testid="collection-create"
+        @click="openCollectionCreate"
+      >
+        新建合集
       </button>
       </div>
       <form
@@ -2172,6 +2257,12 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 
       </template>
     </template>
+        <div v-if="store.entries.length < store.total" class="browse__more" data-testid="load-more">
+          <span class="browse__more-text">
+            大目录已分页:已加载 {{ store.entries.length }} / {{ store.total }} 项,排序与筛选仅对已加载部分生效。
+          </span>
+          <LnBtn variant="tonal" size="sm" :loading="store.loading" @click="store.loadMore()">继续加载</LnBtn>
+        </div>
         <p ref="statsRef" class="browse__stats">{{ contentStats }}</p>
       </div>
 
@@ -2358,6 +2449,59 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       </dl>
       <template #footer>
         <LnBtn variant="ghost" @click="aggStats = null">关闭</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 新建合集 -->
+    <LnModal
+      v-model="newCollOpen"
+      title="新建合集"
+      width="420px"
+    >
+      <p class="collview__hint">合集把不同目录里的文件聚在一起,不会移动或复制原文件。</p>
+      <LnField label="合集名称">
+        <LnInput v-model="newCollName" placeholder="例如:春节留影" @enter="submitCollectionCreate" />
+      </LnField>
+      <template #footer>
+        <LnBtn variant="ghost" @click="newCollOpen = false">取消</LnBtn>
+        <LnBtn
+          variant="primary"
+          :loading="newCollBusy"
+          :disabled="!newCollName.trim()"
+          data-testid="collection-create-ok"
+          @click="submitCollectionCreate"
+        >
+          创建
+        </LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 合集内容(双击合集行):点条目直接定位到所在目录 -->
+    <LnModal
+      :model-value="!!collRow"
+      :title="collRow?.name ?? '合集内容'"
+      width="520px"
+      @update:model-value="(v: boolean) => { if (!v) collRow = null }"
+    >
+      <p class="collview__hint">共 {{ collRow?.lines?.length ?? 0 }} 项内容,点一条就跳到它所在的目录。</p>
+      <div class="collview">
+        <button
+          v-for="line in collRow?.lines ?? []"
+          :key="line"
+          class="collview__item"
+          type="button"
+          data-testid="collview-item"
+          :title="line"
+          @click="openCollEntry(line)"
+        >
+          <LnIcon name="file" :size="15" />
+          <span class="collview__name">{{ line.split('/').pop() }}</span>
+          <span class="collview__path">{{ line }}</span>
+        </button>
+        <p v-if="!(collRow?.lines?.length ?? 0)" class="collview__hint">这个合集还没有内容。</p>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" @click="collRow = null">关闭</LnBtn>
       </template>
     </LnModal>
 
@@ -2666,6 +2810,20 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 /* 虚拟滚动的上下占位 */
 .browse__pad {
   flex: none;
+}
+
+.browse__more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-top: 1px dashed var(--l-outline);
+  flex-wrap: wrap;
+}
+.browse__more-text {
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
 }
 
 /* 行内浮动菜单 */
@@ -3033,4 +3191,46 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .aggcard__name { margin: 9px 11px 0; font-size: var(--fs-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aggcard__meta { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agg__empty { padding: 40px 8px; text-align: center; color: var(--l-text-dim); font-size: var(--fs-sm); }
+/* 合集内容弹窗 */
+.collview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow: auto;
+  margin-top: var(--sp-2);
+}
+.collview__hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+}
+.collview__item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 36px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  color: var(--l-text);
+  text-align: left;
+}
+.collview__item:hover { background: var(--l-surface-high); }
+.collview__name {
+  flex: none;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.collview__path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--l-text-dim);
+  font-size: var(--fs-xs);
+}
 </style>

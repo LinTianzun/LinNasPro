@@ -46,6 +46,8 @@ type Server struct {
 	// collections 按账号保存的媒体合集(DataDir/collections.json)。
 	collections *collectionStore
 	favorites   *favoriteStore
+	// vaultSeries 是保险箱「我的系列」(DataDir/vault_series.json)。
+	vaultSeries *vaultSeriesStore
 	// backupPrefs 按账号保存相册备份目录与已备份指纹(DataDir/backup_prefs.json)。
 	backupPrefs *backupPrefsStore
 	// vaultRoot 是启动时解析出的保险箱实际目录(含旧版自动接管),空则按配置计算。
@@ -100,6 +102,7 @@ func NewServer(cfg *Config) *Server {
 		organize:       newOrganizeManager(cfg.DataDir),
 		playback:       newPlaybackStore(cfg.DataDir),
 		collections:    newCollectionStore(cfg.DataDir),
+		vaultSeries:    newVaultSeriesStore(cfg.DataDir),
 		favorites:      newFavoriteStore(cfg.DataDir),
 		backupPrefs:    newBackupPrefsStore(cfg.DataDir),
 		backup:         newBackupManager(cfg.DataDir),
@@ -730,6 +733,23 @@ type lsResp struct {
 	Path    string        `json:"path"`
 	Entries []ListEntries `json:"entries"`
 	Exists  bool          `json:"exists"`
+	// Total 是该目录过滤后的条目总数(与分页无关);Offset/Limit 回显本次分页参数。
+	// 小于 total 的 entries 意味着还有下一页,前端据此显示「继续加载」。
+	Total  int  `json:"total"`
+	Offset int  `json:"offset,omitempty"`
+	Limit  int  `json:"limit,omitempty"`
+}
+
+// atoiDefault 解析查询参数里的整数,空串或非法值回落到默认值。
+func atoiDefault(raw string, def int) int {
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return def
+	}
+	return n
 }
 
 func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
@@ -758,6 +778,27 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	ents, err := s.dirEntriesFiltered(lib, abs)
 	if err != nil {
 		writeErr(w, 500, "读取目录失败: "+err.Error())
+		return
+	}
+	resp.Total = len(ents)
+	// 可选分页:超大目录前端一次取 2000 条、滚动到底再取下一页。
+	// 不传 limit 时行为与过去完全一致(全量返回),老客户端不受影响。
+	if limit := atoiDefault(r.URL.Query().Get("limit"), 0); limit > 0 {
+		off := atoiDefault(r.URL.Query().Get("offset"), 0)
+		if off < 0 {
+			off = 0
+		}
+		if off > len(ents) {
+			off = len(ents)
+		}
+		end := off + limit
+		if end > len(ents) {
+			end = len(ents)
+		}
+		resp.Offset = off
+		resp.Limit = limit
+		resp.Entries = ents[off:end]
+		writeJSONGzip(w, r, 200, resp)
 		return
 	}
 	resp.Entries = ents

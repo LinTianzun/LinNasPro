@@ -451,7 +451,7 @@ const sizeOptions = [
       </div>
       <div class="med__acts">
         <LnBtn variant="ghost" size="sm" icon="shield" @click="visibilityRules">可见性规则</LnBtn>
-        <LnBtn variant="primary" size="sm" icon="plus" @click="router.push('/collections')">新建合集</LnBtn>
+        <LnBtn variant="primary" size="sm" icon="plus" @click="router.push('/browse?scope=collections')">新建合集</LnBtn>
       </div>
     </div>
 

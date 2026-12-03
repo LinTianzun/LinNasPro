@@ -6,13 +6,13 @@
 
 ## 进行中
 
-- （无）Web 管理端「实机反馈 9 条」修复已全部落地（分支 `feat/web-ia-v2`，提交 de5582f / dded8d4 / f2b81d2 / 1491dde），Vitest 257 例、E2E 57 例全绿，正在做版本号 2.1.1 / 1.18.10 的文档同步与重新打包。
+- （无）Web 管理端第二批反馈（8 条）+ 全站审查 A / B / C 三批已全部落地（分支 `feat/web-ia-v2`，提交 4a0cd97 / 9a3a236 / 6ef0741 / 本提交），Vitest 259 例、E2E 70 例、Go 全量全绿；版本 2.2.0 / 1.18.11 的文档与重新打包已同步。
 - Android 现代化 · 波次 1（拆 MainActivity）：A3a 已完成（`TabState` + `MainViewModel`）；A3b 停在媒体 / 传输两个 Tab 已拆（`ui/tabs/MediaTabController`、`TransferTabController`、`TabHost`），剩余文件 Tab、设置 Tab，规划见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。
 
 ## 下一步（待办）
 
-1. **Web IA v2 剩余候选**（优化清单 §12.10 P2 未做项）：面包屑下拉直达兄弟目录、移动 / 复制前空间提示、分享 / 回收站 / 合集 / 设备等长列表统一分页、图片 `decoding="async"` 铺开；`StorageView` 七页签拆分（§12.10 P1#5 遗留）。
-2. **Web 出包**：确认要发布时执行 `cd web && npm run build:embed` → `cd server && go build …` → `scripts/release.ps1 -ServerOnly`（当前 Web 2.1.1 / 服务端 1.18.10）；`server/ui/dist` 已随本批提交同步。
+1. **Web 复核 A / B / C 的实测效果**：重点看窄屏工具条、聚合范围工具条、保险箱系列跨浏览器、>2000 项目录的分页提示；`docs/WEB_REVIEW_2026-12-03.md` 的 P2 剩余项（设备/分享等长列表分页、审计日志页签）按需排期。
+2. **Web 出包**：确认要发布时执行 `cd web && npm run build:embed` → `cd server && go build …` → `scripts/release.ps1 -ServerOnly`（当前 Web 2.2.0 / 服务端 1.18.11）；`server/ui/dist` 已随本批提交同步。
 3. **对话空间 P1 剩余**：文件浏览「分享到对话空间」、Android 锁屏 / 后台通知、多人会话与安全审计。详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 4. **Android A3b 收尾 → A3c**：继续拆 `FileTabController` 与 `SettingsTabController`，再把每秒轮询与 ViewBinding 收口，目标 `MainActivity` < 800 行。
 5. **服务端 Wave 1（待确认）**：统一 JSON 状态持久化层 → 声明式路由/权限 → 服务端按域拆文件，详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
@@ -25,6 +25,7 @@
 
 ## 最近完成
 
+- 2026-12-03 **全站审查 A / B / C 三批（Web 2.2.0 / 服务端 1.18.11）**：A 批工具条两行化 + 窄屏筛选浮层、详情空态摘要、统计口径、多选栏动态上移、筛选空态、图片加载策略、存储页润色；B 批新增 `GET /api/counts` 聚合端点（左栏计数 9 → 1 个请求）、SSE 让位、hero 读实例名；C 批面包屑同级下拉、移动/复制空间预判、`/api/ls` 服务端分页（>2000 项）、保险箱系列服务端化、`StorageView` 拆 7 页签、删除 4 个旧独立页面。验证：Vitest 259 例 / 37 文件、E2E 70 例、Go 全量。提交 4a0cd97 · 9a3a236 · 6ef0741 · 本提交。
 - 2026-12-03 **实机反馈修复（9 条，Web 2.1.1 / 服务端 1.18.10）**：主区撑满可用高度；窄屏详情面板改按需抽屉（修掉左栏被遮挡与「双击进目录没内容」）；隐私保险箱默认目录浏览、网格与我的文件同规格、新增右侧详情面板；「我的系列」改为用户自建合集（新建 / 重命名 / 删除 / 加入 / 移出，存 localStorage）。验证：Web Vitest 257 例 / 37 文件、E2E 57 例。提交 de5582f · dded8d4 · f2b81d2 · 1491dde。
 - 2026-12-03 **Web IA v2 收尾（#4 / #5 / #10 / #9，Web 2.0.0 / 服务端 1.18.8）**：`BrowseView.vue` 拆出 `FileToolbar` / `FileList` / `FileGrid` / `DetailPanel` 与 `useBrowseSelection`；收藏与回收站「定位到所在库」，合集 / 分享 / 回收站补齐复制链接、访问统计、撤销、恢复、彻底删除与清空；删除撤销、批量进度、上传同名冲突三选一、拖到左栏、最近访问、列头排序、`Ctrl+L`；大目录虚拟滚动（>120 项窗口化）与缩略图强缓存头 + 条件请求。验证：Web Vitest 248 例 / 36 文件、E2E 51 例、Go 全量测试通过。提交 3ffb0ae…c91b502（详见 [PLAN.md](../PLAN.md) 与 TASK_HISTORY）。
 - 2026-12-01 **M64 传输页崩溃修复与对话空间多选复制**：Room 迁移后主线程查询导致传输页崩溃，数据库允许主线程查询；对话空间双端支持消息复制与多选复制（Web 单条复制 / 多选按钮 + 底部已选条；Android 长按「多选复制」+ 顶部已选条），引用回复保留。服务端 1.18.3、Web 1.10.3、Android 1.8.50（vc59）。

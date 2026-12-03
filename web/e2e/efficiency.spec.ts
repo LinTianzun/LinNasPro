@@ -1,7 +1,7 @@
 // E2E:效率增强(#10 第一批)——删除撤销、批量进度。
 // 全部 API 走 mock:鉴权/任务由 mock/server.ts,页面数据由 mock/data.ts。
 import { test, expect } from './fixtures'
-import { setupDataMock } from './mock/data'
+import { OVERVIEW as overview, setupDataMock } from './mock/data'
 import { login } from './helpers'
 
 /** 统一按仓库既有 mock 风格返回 JSON(fulfill 的 json 选项在当前 Playwright 版本下会抛错)。 */
@@ -294,4 +294,75 @@ test('左栏拖拽:拖到库做移动,拖到回收站先确认再删除', async 
     .dragTo(page.getByTestId('scope-favorites'))
   await expect(page.locator('.ln-toast').last()).toContainText('已收藏 1 项')
   expect(favs[0]).toEqual({ vpath: '/lib1/家庭照片/个人文档.txt' })
+})
+
+test.describe('批次C 面包屑与空间校验', () => {
+  test.beforeEach(async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await setupDataMock(page)
+    await login(page)
+  })
+
+  test('面包屑箭头可以展开同级目录并直接跳过去', async ({ page }) => {
+    const dir = { isDir: true, size: 0, modTime: 1_735_689_600 }
+    const file = { isDir: false, size: 1_258_291_200, modTime: 1_735_689_600 }
+    // 自定义 /api/ls:根目录放两个兄弟目录,子目录放一个文件
+    await page.route('**/api/ls*', async (r) => {
+      const vpath = new URL(r.request().url()).searchParams.get('vpath') ?? ''
+      const body = {
+        lib: { id: 'lib1', name: '家庭影音', path: 'D:\\Media', readOnly: false, offline: false },
+        path: vpath,
+        exists: true,
+        entries:
+          vpath === '/lib1'
+            ? [
+                { name: '家庭照片', ...dir },
+                { name: '旅行记录', ...dir },
+                { name: '2024年春节.mp4', ...file },
+              ]
+            : [{ name: '2024年春节.mp4', ...file }],
+      }
+      await json(r, body)
+    })
+    await page.goto('/ui/#/browse?lib=lib1')
+    await expect(page.getByTestId('breadcrumb')).toContainText('家庭影音')
+    await page.getByTestId('file-entry').filter({ hasText: '家庭照片' }).first().dblclick()
+    await expect(page.getByTestId('breadcrumb')).toContainText('家庭照片')
+
+    await page.getByTestId('crumb-caret-1').click()
+    await expect(page.getByTestId('crumb-menu')).toBeVisible()
+    await page.getByTestId('crumb-jump-旅行记录').click()
+    await expect(page.getByTestId('crumb-menu')).toHaveCount(0)
+    await expect(page.getByTestId('breadcrumb')).toContainText('旅行记录')
+  })
+
+  test('复制到空间不足的目标库时先确认,确认后才真正发出请求', async ({ page }) => {
+    // 目标库几乎没空间:10MB 剩余 vs 1.17GB 文件
+    await page.route('**/api/overview', async (r) => {
+      const body = JSON.parse(JSON.stringify(overview))
+      body.libs[1].freeMB = 10
+      await json(r, body)
+    })
+    const copies: unknown[] = []
+    await page.route('**/api/copy', async (r) => {
+      copies.push(r.request().postDataJSON())
+      await json(r, { ok: true, count: 1, errors: [] })
+    })
+    await page.goto('/ui/#/browse?lib=lib1')
+    await page
+      .getByTestId('file-entry')
+      .filter({ hasText: '2024年春节.mp4' })
+      .first()
+      .getByTestId('entry-check')
+      .click()
+    await page.getByTestId('selbar').getByRole('button', { name: '复制' }).click()
+    await page.getByTestId('fp-lib-lib2').click()
+    await page.getByTestId('fp-confirm').click()
+
+    await expect(page.getByTestId('confirm-ok')).toBeVisible()
+    await expect(page.locator('.ln-modal__panel').last()).toContainText('目标空间可能不足')
+    expect(copies).toHaveLength(0)
+    await page.getByTestId('confirm-ok').click()
+    await expect.poll(() => copies.length).toBe(1)
+  })
 })

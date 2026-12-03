@@ -43,6 +43,15 @@ export interface VaultInfo {
   fileCount?: number
 }
 
+/** 保险箱「我的系列」:按账号保存在服务端,只存元数据(名称 + 保险箱内路径)。 */
+export interface VaultSeriesItem {
+  id: string
+  name: string
+  createdAt: number
+  updatedAt: number
+  paths: string[]
+}
+
 export interface VaultOpResult {
   ok: boolean
   count: number
@@ -67,6 +76,32 @@ export function vaultUnlock(password: string): Promise<{ token: string; expires:
 
 export function vaultLock(): Promise<{ ok: boolean }> {
   return api('/api/vault/lock', { method: 'POST' })
+}
+
+// ---- 我的系列(需要解锁令牌 vt) ----
+
+export function vaultSeriesList(vt: string): Promise<{ items: VaultSeriesItem[] }> {
+  return api(withVt('/api/vault/series', vt))
+}
+
+export function vaultSeriesCreate(vt: string, name: string): Promise<VaultSeriesItem> {
+  return api(withVt('/api/vault/series', vt), { method: 'POST', body: { name } })
+}
+
+export function vaultSeriesRename(vt: string, id: string, name: string): Promise<VaultSeriesItem> {
+  return api(withVt('/api/vault/series/update', vt), { method: 'POST', body: { id, name } })
+}
+
+export function vaultSeriesDelete(vt: string, id: string): Promise<{ ok: boolean }> {
+  return api(withVt('/api/vault/series/delete', vt), { method: 'POST', body: { id } })
+}
+
+export function vaultSeriesAdd(vt: string, id: string, paths: string[]): Promise<VaultSeriesItem> {
+  return api(withVt('/api/vault/series/entries', vt), { method: 'POST', body: { id, paths } })
+}
+
+export function vaultSeriesRemove(vt: string, id: string, paths: string[]): Promise<VaultSeriesItem> {
+  return api(withVt('/api/vault/series/entries/remove', vt), { method: 'POST', body: { id, paths } })
 }
 
 function withVt(url: string, vt: string): string {

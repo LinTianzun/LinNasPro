@@ -229,8 +229,8 @@ const quickTiles = computed(() => {
     { to: '/space', label: '对话空间', sub: (d?.shares.count ?? 0) > 0 ? '房内即时沟通' : '房内即时沟通', icon: 'chat' },
     { to: '/vault', label: '保险箱', sub: 'AES-256', icon: 'lock' },
     { to: '/storage', label: '存储空间', sub: (d?.libs.length ?? 0) + ' 个库', icon: 'drive' },
-    { to: '/shares', label: '分享链接', sub: (d?.shares.count ?? 0) + ' 条有效', icon: 'link' },
-    { to: '/trash', label: '回收站', sub: (d?.trash.count ?? 0) + ' 项', icon: 'trash' },
+    { to: '/browse?scope=shares', label: '分享链接', sub: (d?.shares.count ?? 0) + ' 条有效', icon: 'link' },
+    { to: '/browse?scope=trash', label: '回收站', sub: (d?.trash.count ?? 0) + ' 项', icon: 'trash' },
     { to: '/settings', label: '系统设置', sub: '用户/设备', icon: 'settings' },
   ]
 })

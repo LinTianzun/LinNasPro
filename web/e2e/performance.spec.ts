@@ -78,3 +78,41 @@ test('大目录:网格模式同样窗口化', async ({ page, setupMock }) => {
   })
   await expect(page.getByTestId('file-card').filter({ hasText: '测试文件-399.txt' })).toBeVisible()
 })
+
+test('超大目录:先取一页,「继续加载」把剩余条目取回后提示消失', async ({ page, setupMock }) => {
+  await setupMock(page, { scenario: 'normal-user' })
+  await setupDataMock(page)
+  const TOTAL = 2600
+  const all = Array.from({ length: TOTAL }, (_, i) => ({
+    name: `大目录-${String(i).padStart(4, '0')}.txt`,
+    size: 64,
+    isDir: false,
+    modTime: 1_760_000_000,
+  }))
+  const requests: string[] = []
+  await page.route('**/api/ls*', async (route: any) => {
+    const url = new URL(route.request().url())
+    const offset = Number(url.searchParams.get('offset') ?? '0')
+    const limit = Number(url.searchParams.get('limit') ?? '0')
+    requests.push(`${offset}/${limit}`)
+    const slice = limit > 0 ? all.slice(offset, offset + limit) : all
+    await json(route, {
+      lib: { id: 'lib1', name: '家庭影音', path: 'D:\\Media', readOnly: false },
+      path: '/lib1',
+      exists: true,
+      entries: slice,
+      total: TOTAL,
+      offset,
+      limit,
+    })
+  })
+  await login(page)
+  await page.goto('/#/browse?lib=lib1')
+  await expect(page.getByTestId('load-more')).toBeVisible()
+  await expect(page.getByTestId('load-more')).toContainText('已加载 2000 / 2600 项')
+  expect(requests[0]).toBe('0/2000')
+
+  await page.getByTestId('load-more').getByRole('button', { name: '继续加载' }).click()
+  await expect(page.getByTestId('load-more')).toHaveCount(0)
+  expect(requests[1]).toBe('2000/2000')
+})

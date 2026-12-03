@@ -144,7 +144,7 @@
 
 ---
 
-## 五、实施批次建议
+## 五、实施批次建议（已于 2026-12-03 按 A / B / C 全部执行，结果见 §六）
 
 **批次 A（纯前端，1~2 天，风险低）**
 - 工具条两行化 + 窄屏「范围」按钮宽度修复（UI#1 / 布局#1）
@@ -168,3 +168,28 @@
 - 验收：2000 项目录的 payload 与首屏时间基线；存储页拆分后无行为回归（截图比对）。
 
 **通用验收口径**：每批都跑 `npx vue-tsc -b --force` + `npx vitest run` + `npx playwright test`；性能类改动附「改前/改后」的数字（请求数、payload、LCP、滚动帧耗时），写进 `docs/DEVELOPMENT_STATUS.md`；UI 类改动附三档视口截图。
+
+## 六、执行记录（2026-12-03，已完成）
+
+三个批次均已落地，版本定为 Web **2.2.0** / 服务端 **1.18.11**。逐项对照：
+
+| 批次 | 条目 | 落地情况 | 证据 |
+|---|---|---|---|
+| A | 请求瀑布（性能#1） | 左栏计数改单端点（见 B） | 开页计数请求 9 → 1 |
+| A | 首屏改名 / 版本来源（UI#5 的一半） | 放到 B 批一并做 | `hero-title` / `hero-ver-*` |
+| A | 样式一致性、GB/TB 混用（UI#3/#4） | 存储条与页头统一 `fmtSize`；提示语只留一处 | 左栏「97.7 GB 已用 / 可用 113 GB」 |
+| A | 聚合范围工具条 / 多选栏遮挡（布局#1/#2） | 页头拆两行，聚合态保留工具条；多选栏按统计行高度动态上移 | `browse.spec.ts`、`aggregate.spec.ts` |
+| A | 空态与筛选（UI#2 空列表） | 详情空态改范围摘要；类型筛选空态 + 「查看全部」；footer 口径 `文件夹 X · 文件 Y · 大小` | `browse.spec.ts` |
+| A | 图片属性（性能#7） | 全部 `<img>` 加 `decoding="async"`，缩略图懒加载，首屏主图 `fetchpriority="high"` | 代码检索 + 审计页零报错 |
+| A | 存储页误读 / 空图表（UI#6/布局#3） | 进程 CPU / 进程内存并加说明；采样不足显示骨架与「采样中，约 10 秒后出图」；KPI 去重；表格对比度改正文色 | `storage.spec.ts` 2 例 |
+| B | 计数端点（性能#1） | `GET /api/counts` 一条条件聚合 SQL（含 MediaHide、分享按角色），左栏开页由 9 个请求降为 1 | `server/counts_test.go` 4 例；E2E 断言 by-kind 0 次 |
+| B | SSE 优先、轮询降频（性能#2） | 对话空间 SSE 在线时停未读轮询；通知 30s→60s；页面隐藏暂停 health | `stores/app.test.ts`；实测空闲 60s API 11 → 5 |
+| B | hero 读实例名、版本来源（UI#5） | `app.serverName` 进标题；Android 版本标注「取自已发布 APK」 | `overview.spec.ts` 2 例 |
+| C | 面包屑下拉（功能#1） | 每级箭头列兄弟目录，点层级文字仍是跳转 | `efficiency.spec.ts` 例 1 |
+| C | 移动/复制前空间提示（功能#2） | 只读库拦截；复制/跨库移动按剩余空间预判确认（文件夹不计入并注明） | `efficiency.spec.ts` 例 2 |
+| C | 服务端分页（性能#4） | `/api/ls` 支持 `total/offset/limit`；>2000 项按页加载并提示「排序与筛选仅对已加载部分生效」 | `server/ls_paging_test.go` 3 例；`performance.spec.ts` 例 3 |
+| C | `StorageView` 拆 tab（性能#6） | 拆成 7 个页签组件，页面文件 3107 → 442 行；样式按 class 机械分发，计算样式指纹零差异 | `storage.spec.ts` 5 例；Vitest 259 例 |
+| C | 系列服务端化（功能#3） | `server/vault_series.go` 按账号落盘 `vault_series.json` + 6 个接口；本机 localStorage 系列首次打开自动迁移 | `server/vault_series_test.go` 5 例；`vault.spec.ts` 有状态 mock |
+| C | 删除旧独立页面（功能#4） | 移除 `/favorites`、`/collections`、`/trash`、`/shares` 四个页面与路由，入口统一跳「我的文件」范围视图 | 路由表 + 全站 E2E |
+
+最终验证：`vue-tsc` 无输出、ESLint 干净、Vitest **259 例 / 37 文件**、Playwright **70 例**、`go vet` + `go test ./...` 全绿。
