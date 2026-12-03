@@ -1326,23 +1326,28 @@ async function undoDelete(vpaths: string[]) {
   }
 }
 
+/** 把一组路径移进回收站(可撤销);批量进度条由 runPerItem 提供。 */
+async function trashPaths(vpaths: string[]) {
+  const errs: string[] = []
+  await runPerItem('删除', vpaths, (vp) => filesApi.remove(vp), (vp, e) => {
+    errs.push(`${vp.split('/').pop()}: ${e instanceof Error ? e.message : '失败'}`)
+  })
+  await store.refresh()
+  if (errs.length === 0) {
+    // 已进回收站,给一次撤销机会(撤销 = 从回收站恢复到原位置)。
+    toastAction(`已删除 ${vpaths.length} 项(进回收站)`, '撤销', () => undoDelete(vpaths))
+  } else {
+    toast(errs.slice(0, 3).join(';'), 'err')
+  }
+}
+
 async function doDelete() {
   const list = [...deleteList.value]
   deleteOpen.value = false
   if (list.length === 0) return
-  const errs: string[] = []
-  await runPerItem('删除', list, (vp) => filesApi.remove(vp), (vp, e) => {
-    errs.push(`${vp.split('/').pop()}: ${e instanceof Error ? e.message : '失败'}`)
-  })
   store.clearSelection()
   deleteList.value = []
-  await store.refresh()
-  if (errs.length === 0) {
-    // 已进回收站,给一次撤销机会(撤销 = 从回收站恢复到原位置)。
-    toastAction(`已删除 ${list.length} 项(进回收站)`, '撤销', () => undoDelete(list))
-  } else {
-    toast(errs.slice(0, 3).join(';'), 'err')
-  }
+  await trashPaths(list)
 }
 
 async function onPickConfirm(dest: string) {
@@ -1481,6 +1486,77 @@ function onDropTo(vpath: string, e: DragEvent) {
       .catch((err) => toast(err instanceof Error ? err.message : '移动失败', 'err'))
   } catch {
     /* 忽略非法数据 */
+  }
+}
+
+/** 左栏拖拽落点:库 → 移到该库根,收藏 → 加入收藏,回收站 → 确认后进回收站。 */
+async function onRailDrop({ key, event }: { key: string; event: DragEvent }) {
+  const raw = event.dataTransfer?.getData('application/x-linnaspro-vpaths')
+  if (!raw) return
+  let vpaths: string[] = []
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (Array.isArray(parsed)) vpaths = parsed.filter((v): v is string => typeof v === 'string' && !!v)
+  } catch {
+    return
+  }
+  if (!vpaths.length) return
+
+  if (key.startsWith('lib:')) {
+    const libId = key.slice(4)
+    const lib = railLibs.value.find((l) => l.id === libId)
+    const libName = lib?.name || libId
+    if (lib?.offline) {
+      toast(`「${libName}」当前离线,不能移入`, 'err')
+      return
+    }
+    const dest = `/${libId}`
+    if (store.libId === libId && store.path === dest) {
+      toast(`已经在「${libName}」根目录`, 'info')
+      return
+    }
+    if (vpaths.some((v) => dest === v || dest.startsWith(v + '/'))) {
+      toast('不能移动到自身的子目录', 'err')
+      return
+    }
+    try {
+      const r = await filesApi.move(vpaths, dest)
+      if (r.errors.length === 0) toast(`已移动 ${r.count} 项到「${libName}」`, 'ok')
+      else toast(`移动:${r.count} 项成功,${r.errors.length} 项失败`, r.count > 0 ? 'info' : 'err')
+      await store.refresh()
+      void loadCounts()
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '移动失败', 'err')
+    }
+    return
+  }
+
+  if (key === 'favorites') {
+    let ok = 0
+    for (const vp of vpaths) {
+      try {
+        await favoritesAdd(vp)
+        ok++
+      } catch {
+        /* 单条失败不影响其它 */
+      }
+    }
+    toast(ok ? `已收藏 ${ok} 项` : '收藏失败', ok ? 'ok' : 'err')
+    if (aggScope.value === 'favorites') void loadAgg()
+    void loadCounts()
+    return
+  }
+
+  if (key === 'trash') {
+    const yes = await askConfirm({
+      title: `把 ${vpaths.length} 项移到回收站?`,
+      text: '可以在回收站里恢复,也可以彻底删除。',
+      confirmText: '移入回收站',
+      danger: true,
+    })
+    if (!yes) return
+    await trashPaths(vpaths)
+    void loadCounts()
   }
 }
 
@@ -1670,6 +1746,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         :active="scopeActive"
         :counts="counts"
         @select="onRailSelect($event)"
+        @drop="onRailDrop"
       />
 
     <!-- 头部:面包屑 + 工具栏(聚合视图不显示) -->

@@ -22,7 +22,10 @@ const props = withDefaults(
   { counts: () => ({ all: 0, libs: {}, types: {}, favorites: 0, collections: 0, shares: 0, trash: 0 }) },
 )
 const c = computed(() => props.counts)
-const emit = defineEmits<{ (e: 'select', key: string): void }>()
+const emit = defineEmits<{
+  (e: 'select', key: string): void
+  (e: 'drop', payload: { key: string; event: DragEvent }): void
+}>()
 
 const libs = ref<LibInfo[]>([])
 
@@ -67,6 +70,29 @@ function isOn(key: string): boolean {
 function pick(key: string) {
   emit('select', key)
 }
+
+// ---------- 内部拖拽落点(库 / 收藏 / 回收站) ----------
+const INTERNAL_MIME = 'application/x-linnaspro-vpaths'
+const overKey = ref('')
+
+function hasInternalDrag(e: DragEvent): boolean {
+  return Array.from(e.dataTransfer?.types ?? []).includes(INTERNAL_MIME)
+}
+function onDragOver(key: string, e: DragEvent) {
+  if (!hasInternalDrag(e)) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  overKey.value = key
+}
+function onDragLeave(key: string) {
+  if (overKey.value === key) overKey.value = ''
+}
+function onDrop(key: string, e: DragEvent) {
+  overKey.value = ''
+  if (!hasInternalDrag(e)) return
+  e.preventDefault()
+  emit('drop', { key, event: e })
+}
 </script>
 
 <template>
@@ -83,10 +109,13 @@ function pick(key: string) {
         :key="l.id"
         class="rail__item rail__item--lib"
         :data-testid="`scope-lib-${l.id}`"
-        :class="{ 'rail__item--on': isOn(`lib:${l.id}`) }"
+        :class="{ 'rail__item--on': isOn(`lib:${l.id}`), 'rail__item--over': overKey === `lib:${l.id}` }"
         type="button"
         :title="`${l.name} · ${l.path} · ${tb(l.totalMB - (l.freeMB || 0))}/${tb(l.totalMB)}`"
         @click="pick(`lib:${l.id}`)"
+        @dragover="onDragOver(`lib:${l.id}`, $event)"
+        @dragleave="onDragLeave(`lib:${l.id}`)"
+        @drop="onDrop(`lib:${l.id}`, $event)"
       >
         <LnIcon name="drive" :size="15" />
         <span class="rail__nm">
@@ -120,7 +149,17 @@ function pick(key: string) {
     <div class="rail__divider" />
 
     <div class="rail__sec">
-      <button class="rail__item" data-testid="scope-favorites" :class="{ 'rail__item--on': isOn('favorites') }" type="button" @click="pick('favorites')">
+      <button
+        class="rail__item"
+        data-testid="scope-favorites"
+        :class="{ 'rail__item--on': isOn('favorites'), 'rail__item--over': overKey === 'favorites' }"
+        type="button"
+        title="把拖入的文件加入收藏"
+        @click="pick('favorites')"
+        @dragover="onDragOver('favorites', $event)"
+        @dragleave="onDragLeave('favorites')"
+        @drop="onDrop('favorites', $event)"
+      >
         <LnIcon name="star" :size="15" /><span class="rail__nm">我的收藏</span>
         <span v-if="fmtCount(c.favorites)" class="rail__count">{{ fmtCount(c.favorites) }}</span>
       </button>
@@ -132,7 +171,17 @@ function pick(key: string) {
         <LnIcon name="link" :size="15" /><span class="rail__nm">文件分享</span>
         <span v-if="fmtCount(c.shares)" class="rail__count">{{ fmtCount(c.shares) }}</span>
       </button>
-      <button class="rail__item" data-testid="scope-trash" :class="{ 'rail__item--on': isOn('trash') }" type="button" @click="pick('trash')">
+      <button
+        class="rail__item"
+        data-testid="scope-trash"
+        :class="{ 'rail__item--on': isOn('trash'), 'rail__item--over': overKey === 'trash' }"
+        type="button"
+        title="把拖入的文件移到回收站"
+        @click="pick('trash')"
+        @dragover="onDragOver('trash', $event)"
+        @dragleave="onDragLeave('trash')"
+        @drop="onDrop('trash', $event)"
+      >
         <LnIcon name="trash" :size="15" /><span class="rail__nm">回收站</span>
         <span v-if="fmtCount(c.trash)" class="rail__count">{{ fmtCount(c.trash) }}</span>
       </button>
@@ -238,5 +287,10 @@ function pick(key: string) {
   margin: 4px 8px;
   font-size: var(--fs-xs);
   color: var(--l-text-dim);
+}
+.rail__item--over {
+  outline: 2px dashed var(--l-primary);
+  outline-offset: -2px;
+  background: var(--l-surface-high);
 }
 </style>

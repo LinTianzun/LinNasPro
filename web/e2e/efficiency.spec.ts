@@ -236,3 +236,62 @@ test('最近访问:记录打开过的目录,可一键跳回与清空', async ({ 
   await page.getByTestId('recent-btn').click()
   await expect(page.getByTestId('recent-pop')).toContainText('还没有访问记录')
 })
+
+test('左栏拖拽:拖到库做移动,拖到回收站先确认再删除', async ({ page, setupMock }) => {
+  await setupMock(page, { scenario: 'normal-user' })
+  await setupDataMock(page)
+  await login(page)
+  const moves: unknown[] = []
+  await page.route('**/api/move', async (r) => {
+    moves.push(r.request().postDataJSON())
+    await json(r, { ok: true, count: 1, errors: [] })
+  })
+  const deletes: unknown[] = []
+  await page.route('**/api/delete', async (r) => {
+    deletes.push(r.request().postDataJSON())
+    await json(r, { ok: true })
+  })
+
+  await page.goto('/#/browse?lib=lib1')
+  await expect(page.getByTestId('file-entry')).toHaveCount(3)
+  // 先进子目录:库根不能「拖回库根」
+  await page.keyboard.press('Control+l')
+  await page.getByTestId('path-jump-input').fill('/lib1/家庭照片')
+  await page.getByTestId('path-jump-input').press('Enter')
+  await expect(page.getByTestId('breadcrumb')).toContainText('家庭照片')
+
+  // 拖到左栏的库 → 移动到该库根
+  await page
+    .getByTestId('file-entry')
+    .filter({ hasText: '个人文档.txt' })
+    .first()
+    .dragTo(page.getByTestId('scope-lib-lib1'))
+  await expect(page.locator('.ln-toast').last()).toContainText('已移动 1 项到「家庭影音」')
+  expect(moves).toEqual([{ vpaths: ['/lib1/家庭照片/个人文档.txt'], dest: '/lib1' }])
+
+  // 拖到回收站 → 确认后才发删除请求
+  await page
+    .getByTestId('file-entry')
+    .filter({ hasText: '2024年春节.mp4' })
+    .first()
+    .dragTo(page.getByTestId('scope-trash'))
+  await expect(page.getByTestId('confirm-ok')).toBeVisible()
+  expect(deletes).toHaveLength(0)
+  await page.getByTestId('confirm-ok').click()
+  await expect(page.locator('.ln-toast').last()).toContainText('已删除 1 项(进回收站)')
+  expect(deletes[0]).toMatchObject({ vpath: '/lib1/家庭照片/2024年春节.mp4' })
+
+  // 拖到左栏「我的收藏」→ 直接加入收藏
+  const favs: unknown[] = []
+  await page.route('**/api/favorites', async (r) => {
+    if (r.request().method() === 'POST') favs.push(r.request().postDataJSON())
+    await json(r, { items: [] })
+  })
+  await page
+    .getByTestId('file-entry')
+    .filter({ hasText: '个人文档.txt' })
+    .first()
+    .dragTo(page.getByTestId('scope-favorites'))
+  await expect(page.locator('.ln-toast').last()).toContainText('已收藏 1 项')
+  expect(favs[0]).toEqual({ vpath: '/lib1/家庭照片/个人文档.txt' })
+})
