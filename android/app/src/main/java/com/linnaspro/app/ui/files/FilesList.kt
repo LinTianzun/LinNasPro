@@ -456,6 +456,14 @@ internal fun libUsedFraction(disk: DiskInfo?): Float? {
  * 根视图的「库卡」:紧凑三行(名称 / 容量·可用 / 细条)——对齐 v5 设计稿的文件页。
  * 右侧是读写 / 只读 / 离线状态 pill,不再用大图标 + 大留白。
  */
+private val LIB_ACCENTS = listOf(
+    androidx.compose.ui.graphics.Color(0xFF6EA8FE),
+    androidx.compose.ui.graphics.Color(0xFF59D3A6),
+    androidx.compose.ui.graphics.Color(0xFFF2C879),
+    androidx.compose.ui.graphics.Color(0xFFC08BD9),
+    androidx.compose.ui.graphics.Color(0xFF4FB8C9),
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LibCard(
@@ -472,6 +480,8 @@ private fun LibCard(
     val disk = libDiskOf(lib.id, state.libDisks)
     val offline = state.libDisks.isNotEmpty() && disk == null
     val usedPercent = libUsedFraction(disk)
+    val accentIdx = state.rows.filterIsInstance<ListRow.Lib>().indexOfFirst { it.lib.id == lib.id }
+    val accent = LIB_ACCENTS[if (accentIdx < 0) 0 else accentIdx % LIB_ACCENTS.size]
 
     Row(
         modifier = Modifier
@@ -491,13 +501,13 @@ private fun LibCard(
             modifier = Modifier
                 .size(34.dp)
                 .clip(RoundedCornerShape(11.dp))
-                .background(colors.primary.copy(alpha = 0.12f)),
+                .background(accent.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_library),
                 contentDescription = null,
-                tint = colors.primary,
+                tint = accent,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -536,7 +546,7 @@ private fun LibCard(
                     Box(
                         Modifier.fillMaxWidth(usedPercent).height(3.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(if (usedPercent > 0.9f) colors.danger else colors.primary),
+                            .background(if (usedPercent > 0.9f) colors.danger else accent),
                     )
                 }
             }
