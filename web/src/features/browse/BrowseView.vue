@@ -4,7 +4,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
-import LnChip from '@/components/ui/LnChip.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
@@ -13,9 +12,9 @@ import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
-import LnSelect from '@/components/ui/LnSelect.vue'
 import Breadcrumb from './Breadcrumb.vue'
 import FileEntry from './FileEntry.vue'
+import FileToolbar from './FileToolbar.vue'
 import ScopeRail from './ScopeRail.vue'
 import { useDetailPanel } from './useDetailPanel'
 import LibraryGrid from './LibraryGrid.vue'
@@ -126,29 +125,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
-// ---------- 工具栏 ----------
-const sortOptions = [
-  { value: 'name', label: '名称' },
-  { value: 'size', label: '大小' },
-  { value: 'time', label: '时间' },
-]
-function toggleSortDir() {
-  store.setPrefs({ sortDir: store.sortDir === 'asc' ? 'desc' : 'asc' })
-}
-
-const FILTERS: { key: 'all' | 'folder' | 'video' | 'image' | 'audio' | 'doc' | 'archive' | 'other'; label: string }[] = [
-  { key: 'all', label: '全部' },
-  { key: 'folder', label: '文件夹' },
-  { key: 'video', label: '视频' },
-  { key: 'image', label: '图片' },
-  { key: 'audio', label: '音频' },
-  { key: 'doc', label: '文档' },
-  { key: 'archive', label: '压缩包' },
-  { key: 'other', label: '其他' },
-]
-
-// ---------- 全选 / 半选 ----------
-const selectAllRef = ref<HTMLInputElement | null>(null)
+// ---------- 全选 / 半选(半选态由 FileToolbar 内部设置) ----------
 const allSelected = computed(() => {
   const vps = store.viewEntries
   return vps.length > 0 && vps.every((e) => store.selected.has(store.joinPath(e.name)))
@@ -157,9 +134,6 @@ const someSelected = computed(() => {
   const vps = store.viewEntries
   return vps.some((e) => store.selected.has(store.joinPath(e.name))) && !allSelected.value
 })
-watch([allSelected, someSelected], () => {
-  if (selectAllRef.value) selectAllRef.value.indeterminate = someSelected.value
-}, { immediate: true })
 
 // ---------- 键盘导航(↑↓/Home/End/PgUp/PgDn、Shift 扩选、空格预览、u/n/r/v、Alt+←) ----------
 const cursor = ref(-1)
@@ -1165,59 +1139,21 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         <LnIcon :name="typeKind ? 'filter' : 'folder'" :size="15" />
         <span>{{ typeKind ? typeLabel(typeKind) + ' · 全部存储库' : '全部文件' }}</span>
       </div>
-      <div v-if="store.libId && !typeKind" class="browse__tools">
-        <div class="browse__filters">
-          <LnChip
-            v-for="f in FILTERS"
-            :key="f.key"
-            :active="store.typeFilter === f.key"
-            clickable
-            @click="store.setPrefs({ typeFilter: f.key })"
-          >
-            {{ f.label }}
-          </LnChip>
-        </div>
-
-        <div class="browse__ops">
-          <LnSelect v-model="store.sortKey" class="browse__sort" :options="sortOptions" title="排序字段" />
-          <button class="browse__dir" type="button" :title="store.sortDir === 'asc' ? '升序(点击切换)' : '降序(点击切换)'" @click="toggleSortDir">
-            <LnIcon :name="store.sortDir === 'asc' ? 'arrow-up' : 'arrow-down'" :size="15" />
-          </button>
-
-          <div class="browse__viewtoggle">
-            <button
-              class="browse__vt"
-              :class="{ 'browse__vt--on': store.mode === 'list' }"
-              type="button"
-              title="列表"
-              @click="store.setPrefs({ mode: 'list' })"
-            >
-              <LnIcon name="list" :size="16" />
-            </button>
-            <button
-              class="browse__vt"
-              :class="{ 'browse__vt--on': store.mode === 'grid' }"
-              type="button"
-              title="网格"
-              @click="store.setPrefs({ mode: 'grid' })"
-            >
-              <LnIcon name="grid" :size="16" />
-            </button>
-          </div>
-
-          <label class="browse__selectall" data-testid="select-all" :title="allSelected ? '取消全选' : '全选(Ctrl+A)'">
-            <input ref="selectAllRef" type="checkbox" :checked="allSelected" :disabled="store.viewEntries.length === 0" @change="store.toggleSelectAll()">
-            <span>全选</span>
-          </label>
-
-        </div>
-      </div>
-      <div v-else class="browse__tools browse__tools--idle">
-        <div class="browse__viewtoggle browse__viewtoggle--idle">
-          <button class="browse__vt" :class="{ 'browse__vt--on': store.mode === 'list' }" type="button" title="列表" @click="store.setPrefs({ mode: 'list' })"><LnIcon name="list" :size="16" /></button>
-          <button class="browse__vt" :class="{ 'browse__vt--on': store.mode === 'grid' }" type="button" title="网格" @click="store.setPrefs({ mode: 'grid' })"><LnIcon name="grid" :size="16" /></button>
-        </div>
-      </div>
+      <FileToolbar
+        :type-filter="store.typeFilter"
+        :sort-key="store.sortKey"
+        :sort-dir="store.sortDir"
+        :mode="store.mode"
+        :all-selected="allSelected"
+        :some-selected="someSelected"
+        :entry-count="store.viewEntries.length"
+        :full="!!store.libId && !typeKind"
+        @update:type-filter="(v) => store.setPrefs({ typeFilter: v })"
+        @update:sort-key="(v) => store.setPrefs({ sortKey: v })"
+        @update:sort-dir="(v) => store.setPrefs({ sortDir: v })"
+        @update:mode="(v) => store.setPrefs({ mode: v })"
+        @toggle-all="store.toggleSelectAll()"
+      />
       </div>
     </div>
 
@@ -1700,65 +1636,6 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 }
 .browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 42px; padding: 6px var(--sp-3); }
 .browse__head :deep(.crumbs) { flex: 1 1 auto; min-width: 120px; flex-wrap: nowrap; overflow: hidden; font-size: var(--fs-sm); white-space: nowrap; }
-.browse__tools {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  min-width: 0;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-.browse__tools--idle { justify-content: space-between; }
-.browse__filters { display: flex; flex: 1 1 auto; gap: 4px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-.browse__filters > *, .browse__filters :deep(.ln-chip) { flex: 0 0 auto; white-space: nowrap; }
-.browse__filters :deep(.ln-chip) { --chip-h: 24px; padding: 0 9px; font-size: var(--fs-caption); }
-.browse__filters :deep(.ln-chip__tx) { font-size: var(--fs-caption); white-space: nowrap; }
-.browse__ops { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; flex-wrap: nowrap; }
-.browse__sort { width: 72px; }
-.browse__selectall span { font-size: var(--fs-caption); }
-.browse__dir {
-  width: 32px;
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  color: var(--l-text-dim);
-}
-.browse__dir:hover { color: var(--l-primary); background: var(--l-surface-high); }
-.browse__selectall {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 var(--sp-2);
-  font-size: var(--fs-sm);
-  color: var(--l-text-dim);
-  cursor: pointer;
-  user-select: none;
-}
-.browse__selectall input { width: 16px; height: 16px; accent-color: var(--l-primary); cursor: pointer; }
-.browse__selectall input:indeterminate { accent-color: var(--l-primary); }
-.browse__ops-right { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
-.browse__viewtoggle {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--l-surface-high);
-}
-.browse__vt {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 26px;
-  border-radius: 6px;
-  color: var(--l-text-dim);
-}
-.browse__vt--on { background: var(--l-surface); color: var(--l-primary); box-shadow: 0 1px 2px rgb(15 23 42 / 0.10); box-shadow: 0 1px 2px color-mix(in srgb, var(--l-ink) 10%, transparent); }
 
 .browse__list {
   display: flex;
@@ -2090,7 +1967,6 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 }
 @media (max-width: 720px) {
   .browse__h1 { font-size: var(--fs-xl); }
-  .browse__tools { gap: var(--sp-1); }
   .bwdetail { max-height: 70vh; }
 }
 </style>
