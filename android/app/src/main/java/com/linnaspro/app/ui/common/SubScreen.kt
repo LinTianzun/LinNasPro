@@ -92,7 +92,10 @@ fun SubCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
             )
             .border(1.dp, c.outline.copy(alpha = 0.72f), shape),
     ) {
-        content()
+        // 统一卡片内边距:此前 SubCard 无内边距,图标/文字/进度条会贴着卡片两侧。
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp)) {
+            content()
+        }
     }
 }
 
@@ -106,12 +109,31 @@ fun SubRow(
     trailing: String = "",
     tint: Color? = null,
     progress: Float? = null,
+    card: Boolean = true,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
     val c = LocalLinNasColors.current
     val accent = tint ?: c.primary
-    SubCard {
+    if (card) SubCard { SubRowBody(iconRes, title, subtitle, trailing, accent, progress, onClick, onLongClick) }
+    else SubRowBody(iconRes, title, subtitle, trailing, accent, progress, onClick, onLongClick)
+}
+
+/** 行主体:单独抽出来,便于在既有卡片内复用(避免卡中卡)。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SubRowBody(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    trailing: String,
+    accent: Color,
+    progress: Float?,
+    onClick: (() -> Unit)?,
+    onLongClick: (() -> Unit)?,
+) {
+    val c = LocalLinNasColors.current
+    run {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -120,7 +142,7 @@ fun SubRow(
                     onClick = { onClick?.invoke() },
                     onLongClick = onLongClick,
                 )
-                .padding(horizontal = 13.dp, vertical = 11.dp),
+                .padding(horizontal = 0.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
@@ -183,7 +205,7 @@ fun SubEmpty(title: String, hint: String = "") {
     val c = LocalLinNasColors.current
     SubCard {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 26.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(title, fontSize = 13.sp, color = c.textDim)

@@ -61,7 +61,7 @@ class MediaFolderAdapter(
         dispatchDiff(old, next, ::sameItem, ::sameContent) { items = it }
     }
 
-    /** 网格 SpanSizeLookup 用:标题/目录/继续观看占满一行。 */
+    /** 网格 SpanSizeLookup 用:标题/目录/继续观看占满一行,媒体项仅在列表态满行。 */
     fun isFullSpan(position: Int): Boolean = when (val it = items.getOrNull(position)) {
         is Item.Watch, is Item.Header, is Item.Dir -> true
         is Item.Media -> listMode
@@ -108,9 +108,7 @@ class MediaFolderAdapter(
             0 -> HeaderVH(
                 LayoutInflater.from(parent.context).inflate(R.layout.item_media_header, parent, false)
             )
-            1 -> if (listMode) ListVH(
-                LayoutInflater.from(parent.context).inflate(R.layout.item_media_list, parent, false)
-            ) else DirVH(
+            1 -> DirVH(
                 LayoutInflater.from(parent.context).inflate(R.layout.item_media_folder, parent, false)
             )
             3 -> ListVH(

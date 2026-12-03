@@ -90,8 +90,10 @@ class MediaTabController(
         flatManager = GridLayoutManager(host.context, 3).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int {
+                    // 必须在返回前按「当前」spanCount 收敛:改 spanCount 后若不收敛/不清缓存,
+                    // GridLayoutManager 会按旧缓存要 3 个 span 而抛 IllegalArgumentException。
                     val span = flatManager.spanCount
-                    return if (span <= 1) 1 else if (adapter.isFullSpan(position)) span else 1
+                    return if (adapter.isFullSpan(position)) span else 1
                 }
             }
         }
@@ -99,7 +101,7 @@ class MediaTabController(
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int {
                     val span = folderManager.spanCount
-                    return if (span <= 1) 1 else if (folderAdapter.isFullSpan(position)) span else 1
+                    return if (folderAdapter.isFullSpan(position)) span else 1
                 }
             }
         }
@@ -124,6 +126,8 @@ class MediaTabController(
                         header.path = ""
                         load(type)
                         probeLibs()
+                        // 换类型后回到顶部:否则继承旧滚动位置,顶部「继续观看」卡看起来像消失。
+                        grid.scrollToPosition(0)
                     },
                     onMode = { next ->
                         if (next == mode) return@MediaHeaderBar
@@ -134,17 +138,19 @@ class MediaTabController(
                             header.path = ""
                             grid.layoutManager = flatManager
                             grid.adapter = adapter
-                            flatManager.spanCount = if (header.viewMode == "list") 1 else 3
+                            setSpan(flatManager, if (header.viewMode == "list") 1 else 3)
                             adapter.listMode = header.viewMode == "list"
                             load(type)
+                            grid.scrollToPosition(0)
                         } else {
                             header.lib = ""
                             grid.layoutManager = folderManager
                             grid.adapter = folderAdapter
-                            folderManager.spanCount = if (header.viewMode == "list") 1 else 3
+                            setSpan(folderManager, if (header.viewMode == "list") 1 else 3)
                             folderAdapter.listMode = header.viewMode == "list"
                             folderAdapter.notifyDataSetChanged()
                             if (folder.entries.isEmpty()) load(type) else renderFolder()
+                            grid.scrollToPosition(0)
                         }
                     },
                     onLib = { id ->
@@ -154,6 +160,7 @@ class MediaTabController(
                         header.path = ""
                         // 换库等于换数据集:必须绕过 60s 缓存。
                         load(type, force = true)
+                        grid.scrollToPosition(0)
                     },
                     onViewMode = { next ->
                         if (next == header.viewMode) return@MediaHeaderBar
@@ -161,8 +168,8 @@ class MediaTabController(
                         val isList = next == "list"
                         adapter.listMode = isList
                         folderAdapter.listMode = isList
-                        flatManager.spanCount = if (isList) 1 else 3
-                        folderManager.spanCount = flatManager.spanCount
+                        setSpan(flatManager, if (isList) 1 else 3)
+                        setSpan(folderManager, if (isList) 1 else 3)
                         adapter.notifyDataSetChanged()
                         folderAdapter.notifyDataSetChanged()
                     },
@@ -315,6 +322,14 @@ class MediaTabController(
                 }
             }
         }
+    }
+
+    /** 改列数并清 span 缓存:否则切换到列表态(1 列)时 GridLayoutManager 仍按 3 列要求 span 而崩溃。 */
+    private fun setSpan(lm: GridLayoutManager, count: Int) {
+        if (lm.spanCount == count) return
+        lm.spanCount = count
+        lm.spanSizeLookup.invalidateSpanIndexCache()
+        lm.spanSizeLookup.invalidateSpanGroupIndexCache()
     }
 
     /** 当前目录下的直属文件(与 renderFolder 的列表口径一致,供播放列表推导用)。 */

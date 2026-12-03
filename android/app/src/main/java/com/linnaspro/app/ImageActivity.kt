@@ -31,6 +31,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.core.content.FileProvider
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
@@ -175,6 +177,14 @@ class ImageActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btnInfo).setOnClickListener { showInfo() }
         btnSave.setOnClickListener { saveCurrent() }
         btnFav.setOnClickListener { toggleFavorite() }
+        // 沉浸式布局下给顶栏/底栏补系统栏内边距,避免返回键压到状态栏、胶片条被手势条盖住。
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.ivRoot)) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            topBar.setPadding(topBar.paddingLeft, topBar.paddingTop + bars.top, topBar.paddingRight, topBar.paddingBottom)
+            bottomBar.setPadding(bottomBar.paddingLeft, bottomBar.paddingTop, bottomBar.paddingRight, bottomBar.paddingBottom + bars.bottom)
+            v.setPadding(bars.left, 0, bars.right, 0)
+            insets
+        }
         findViewById<ComposeView>(R.id.imageActionsCompose).setContent {
             LinNasTheme {
                 ImageActionsCard(

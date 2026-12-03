@@ -160,6 +160,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                         SubSection(getString(R.string.lib_health_section))
                         SubCard {
                             SubRow(
+                card = false,
                                 iconRes = R.drawable.ic_shield,
                                 title = getString(R.string.lib_patrol_row),
                                 subtitle = healthState.value.ifBlank { getString(R.string.lib_patrol_loading) },
@@ -167,6 +168,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                             )
                             Box(Modifier.fillMaxWidth().height(1.dp).background(LocalLinNasColors.current.outline.copy(alpha = 0.6f)))
                             SubRow(
+                card = false,
                                 iconRes = R.drawable.ic_refresh,
                                 title = getString(R.string.lib_reindex),
                                 subtitle = getString(R.string.lib_reindex_sub),
@@ -174,6 +176,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                             )
                             Box(Modifier.fillMaxWidth().height(1.dp).background(LocalLinNasColors.current.outline.copy(alpha = 0.6f)))
                             SubRow(
+                card = false,
                                 iconRes = R.drawable.ic_edit,
                                 title = getString(R.string.lib_edit_action),
                                 subtitle = getString(R.string.lib_edit_sub),

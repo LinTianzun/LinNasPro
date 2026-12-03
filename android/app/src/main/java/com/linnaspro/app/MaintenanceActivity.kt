@@ -86,6 +86,7 @@ class MaintenanceActivity : ScreenScaffold() {
             SubSection(stringResource(R.string.maint_section_index_status))
             SubCard {
                 SubRow(
+                card = false,
                     iconRes = R.drawable.ic_index,
                     title = stringResource(R.string.maint_media_index),
                     subtitle = stringResource(if (idx == null) R.string.maint_disabled else R.string.maint_enabled_hint),
@@ -130,6 +131,7 @@ class MaintenanceActivity : ScreenScaffold() {
             SubSection(stringResource(R.string.maint_section_cleanup))
             SubCard {
                 SubRow(
+                card = false,
                     iconRes = R.drawable.ic_sweep,
                     title = stringResource(R.string.maint_trash_cache),
                     subtitle = info?.let { getString(R.string.maint_trash_cache_summary, it.optInt("trashRetentionDays"), it.optInt("transcodeCacheMB")) }.orEmpty(),
@@ -139,6 +141,7 @@ class MaintenanceActivity : ScreenScaffold() {
             SubSection(stringResource(R.string.maint_section_settings))
             SubCard {
                 SubRow(
+                card = false,
                     iconRes = R.drawable.ic_gear,
                     title = stringResource(R.string.maint_retention_cache),
                     subtitle = stringResource(R.string.maint_take_effect),
@@ -148,6 +151,7 @@ class MaintenanceActivity : ScreenScaffold() {
             SubSection(stringResource(R.string.maint_section_index))
             SubCard {
                 SubRow(
+                card = false,
                     iconRes = R.drawable.ic_index,
                     title = stringResource(R.string.maint_media_index),
                     subtitle = stringResource(R.string.maint_rebuild_desc),

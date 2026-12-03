@@ -118,6 +118,16 @@
         <activity
             android:name=".SearchActivity"
             android:exported="false" />
+        <!-- v6.1 连接服务器独立页(手动地址 / mDNS 发现) -->
+        <activity
+            android:name=".ServerConnectActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- v6.1 关于 LinNasPro -->
+        <activity
+            android:name=".AboutActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity
             android:name=".FileDetailActivity"
             android:exported="false" />

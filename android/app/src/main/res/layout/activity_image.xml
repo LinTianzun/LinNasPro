@@ -1,89 +1,97 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 图片查看器 v6:顶部名称栏 + 沉浸图片 + 计数/操作浮层 + 胶片条 + EXIF 信息卡(Compose)。 -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 图片查看器 v6:上方图片区 + 下方(缩略图条 + 信息/动作卡),图片不再铺满整屏。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/ivRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:orientation="vertical"
     android:background="#FF000000">
 
-    <androidx.viewpager2.widget.ViewPager2
-        android:id="@+id/imagePager"
+    <!-- 上方图片区:占据剩余高度,顶栏与遮罩浮在其上。 -->
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
-    <View
-        android:id="@+id/topScrim"
-        android:layout_width="match_parent"
-        android:layout_height="132dp"
-        android:layout_gravity="top"
-        android:background="@drawable/bg_iv_scrim_top" />
+        <androidx.viewpager2.widget.ViewPager2
+            android:id="@+id/imagePager"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
 
-    <LinearLayout
-        android:id="@+id/topBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@android:color/transparent"
-        android:paddingStart="4dp"
-        android:paddingEnd="7dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp">
+        <View
+            android:id="@+id/topScrim"
+            android:layout_width="match_parent"
+            android:layout_height="132dp"
+            android:layout_gravity="top"
+            android:background="@drawable/bg_iv_scrim_top" />
 
-        <ImageButton
-            android:id="@+id/btnBack"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:padding="10dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:scaleType="centerInside"
-            android:contentDescription="@string/action_back"
-            android:src="@drawable/ic_iv_back" />
-
-        <TextView
-            android:id="@+id/tvName"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:id="@+id/topBar"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="6dp"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:textColor="#FFFFFFFF"
-            android:textSize="16sp" />
+            android:layout_gravity="top"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@android:color/transparent"
+            android:paddingStart="4dp"
+            android:paddingEnd="7dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp">
 
-        <ImageButton
-            android:id="@+id/btnFav"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:padding="10dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:scaleType="centerInside"
-            android:contentDescription="@string/image_fav_add"
-            android:src="@drawable/ic_star" />
-    </LinearLayout>
+            <ImageButton
+                android:id="@+id/btnBack"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:padding="10dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/action_back"
+                android:src="@drawable/ic_iv_back" />
+
+            <TextView
+                android:id="@+id/tvName"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textColor="#FFFFFFFF"
+                android:textSize="16sp" />
+
+            <ImageButton
+                android:id="@+id/btnFav"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:padding="10dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:scaleType="centerInside"
+                android:contentDescription="@string/image_fav_add"
+                android:src="@drawable/ic_star" />
+        </LinearLayout>
+    </FrameLayout>
 
     <LinearLayout
         android:id="@+id/bottomBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
         android:orientation="vertical"
         android:background="@drawable/bg_iv_scrim_bottom"
-        android:paddingTop="14dp"
-        android:paddingBottom="14dp">
+        android:paddingTop="10dp"
+        android:paddingBottom="12dp">
 
-        <!-- v6.1:缩略图条在上,索引/分享行保留 id 但隐藏(动作已移入下方信息卡)。 -->
+        <!-- 可滑动缩略图条,选中项描边主色。 -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/filmstrip"
             android:layout_width="match_parent"
-            android:layout_height="66dp"
+            android:layout_height="68dp"
             android:layout_marginTop="2dp"
             android:clipToPadding="false"
             android:overScrollMode="never"
             android:paddingStart="12dp"
             android:paddingEnd="12dp" />
 
+        <!-- 计数与分享/保存/详情行:保留 id,动作已移入下方信息卡,默认隐藏。 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -139,4 +147,4 @@
             android:layout_marginTop="8dp" />
     </LinearLayout>
 
-</FrameLayout>
+</LinearLayout>
