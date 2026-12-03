@@ -317,6 +317,14 @@ data class FileInfo(
     val videoCodec: String,
     val audioCodec: String,
     val fps: Double,
+    // ---- 图片 EXIF(服务端 /api/info 在图片上填充;缺失为空/0) ----
+    val shotTime: Long = 0L,
+    val camera: String = "",
+    val lens: String = "",
+    val iso: Int = 0,
+    val fNumber: String = "",
+    val exposure: String = "",
+    val focalLength: String = "",
 )
 
 /** 一条可用字幕轨(/api/subtitle)。 */

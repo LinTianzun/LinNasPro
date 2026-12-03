@@ -34,6 +34,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
+import com.linnaspro.app.share.ShareIntake
 import coil.load
 import coil.request.ErrorResult
 import coil.request.ImageRequest
@@ -54,6 +55,8 @@ import kotlin.math.min
  * 目的是不依赖系统相册或外部看图应用,解决「点图片只弹提示 / 被迫跳外部 App」的问题。
  */
 class ImageActivity : AppCompatActivity() {
+
+    private val client = LinNasProClient()
 
     companion object {
         private const val EXTRA_VPATHS = "vpaths"
@@ -324,13 +327,32 @@ class ImageActivity : AppCompatActivity() {
         val name = names.getOrElse(currentIndex) { "" }
         val vp = vpaths.getOrElse(currentIndex) { "" }
         val url = urls.getOrElse(currentIndex) { "" }
-        Sheet(this, getString(R.string.image_details_title), name.ifBlank { getString(R.string.image_default_name) })
-            .keyValue(getString(R.string.label_file_name), name.ifBlank { "—" })
-            .keyValue(getString(R.string.label_virtual_path), vp.ifBlank { "—" }, true)
-            .keyValue(getString(R.string.label_url), url.ifBlank { "—" }, true)
-            .primary(getString(R.string.action_close)) {}
-            .show()
+        lifecycleScope.launch {
+            // 局域网内 /api/info 很快;失败时静默降级为仅文件信息
+            val info = if (vp.isNotBlank() && vp.startsWith("/")) {
+                withContext(Dispatchers.IO) { runCatching { client.info(vp) }.getOrNull() }
+            } else null
+            val sheet = Sheet(this@ImageActivity, getString(R.string.image_details_title), name.ifBlank { getString(R.string.image_default_name) })
+                .keyValue(getString(R.string.label_file_name), name.ifBlank { "—" })
+                .keyValue(getString(R.string.label_virtual_path), vp.ifBlank { "—" }, true)
+                .keyValue(getString(R.string.label_url), url.ifBlank { "—" }, true)
+            if (info != null) {
+                if (info.width > 0 && info.height > 0) sheet.keyValue(getString(R.string.exif_size), "${info.width}×${info.height}")
+                if (info.size > 0) sheet.keyValue(getString(R.string.exif_bytes), ShareIntake.humanSize(info.size))
+                if (info.shotTime > 0) sheet.keyValue(getString(R.string.exif_shot), stamp(info.shotTime * 1000L))
+                if (info.camera.isNotEmpty()) sheet.keyValue(getString(R.string.exif_camera), info.camera)
+                if (info.lens.isNotEmpty()) sheet.keyValue(getString(R.string.exif_lens), info.lens)
+                if (info.focalLength.isNotEmpty()) sheet.keyValue(getString(R.string.exif_focal), info.focalLength)
+                if (info.fNumber.isNotEmpty()) sheet.keyValue(getString(R.string.exif_aperture), info.fNumber)
+                if (info.exposure.isNotEmpty()) sheet.keyValue(getString(R.string.exif_shutter), info.exposure)
+                if (info.iso > 0) sheet.keyValue(getString(R.string.exif_iso), info.iso.toString())
+            }
+            sheet.primary(getString(R.string.action_close)) {}.show()
+        }
     }
+
+    private fun stamp(ms: Long): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
 
     // ---------- 工具 ----------
 

@@ -1443,4 +1443,14 @@
     <string name="security_row_soon">该功能即将到来</string>
     <string name="security_load_failed">安全数据加载失败</string>
     <string name="me_item_security">安全中心</string>
+    <!-- 图片 EXIF(1.9.37) -->
+    <string name="exif_shot">拍摄时间</string>
+    <string name="exif_camera">相机</string>
+    <string name="exif_lens">镜头</string>
+    <string name="exif_focal">焦距</string>
+    <string name="exif_aperture">光圈</string>
+    <string name="exif_shutter">快门</string>
+    <string name="exif_iso">ISO</string>
+    <string name="exif_size">尺寸</string>
+    <string name="exif_bytes">大小</string>
 </resources>

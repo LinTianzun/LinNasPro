@@ -76,6 +76,17 @@ class FileDetailActivity : ComponentActivity() {
                 info.modTime.takeIf { it > 0 }?.let { ms ->
                     lines += "${stamp(ms)} ${getString(com.linnaspro.app.R.string.detail_modified)}"
                 }
+                // 图片 EXIF(服务端仅在图片上填充,缺失则整行跳过)
+                if (info.shotTime > 0) lines += getString(com.linnaspro.app.R.string.exif_shot) + " · " + stamp(info.shotTime * 1000L)
+                val exifBits = buildList {
+                    if (info.camera.isNotEmpty()) add(getString(com.linnaspro.app.R.string.exif_camera) + " " + info.camera)
+                    if (info.lens.isNotEmpty()) add(getString(com.linnaspro.app.R.string.exif_lens) + " " + info.lens)
+                    if (info.focalLength.isNotEmpty()) add(getString(com.linnaspro.app.R.string.exif_focal) + " " + info.focalLength)
+                    if (info.fNumber.isNotEmpty()) add(getString(com.linnaspro.app.R.string.exif_aperture) + " " + info.fNumber)
+                    if (info.exposure.isNotEmpty()) add(getString(com.linnaspro.app.R.string.exif_shutter) + " " + info.exposure)
+                    if (info.iso > 0) add("ISO " + info.iso)
+                }
+                if (exifBits.isNotEmpty()) lines += exifBits.joinToString(" · ")
                 state.metaLines = lines
             } else {
                 state.kindLine = getString(com.linnaspro.app.R.string.detail_unknown_kind)
