@@ -1,0 +1,235 @@
+package com.linnaspro.app.ui.common
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.linnaspro.app.R
+import com.linnaspro.app.compose.LocalLinNasColors
+
+/**
+ * v6 二级页正文字段(Compose)。
+ *
+ * 与 `ui.home` / `ui.me` 保持同一视觉口径:16dp 页边距、8dp 卡间距、
+ * 18dp 圆角、顶部内高光的轻量材质卡、12% 主色图标砖。
+ */
+
+/** 页边距 + 竖向滚动 + 卡间距的正文容器。 */
+@Composable
+fun SubColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
+}
+
+/** 分组小标题(卡外)。 */
+@Composable
+fun SubSection(text: String) {
+    val c = LocalLinNasColors.current
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = c.textDim,
+        modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 2.dp),
+    )
+}
+
+/** 圆角材质卡容器。 */
+@Composable
+fun SubCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val c = LocalLinNasColors.current
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        lerp(c.surfaceHigh, c.surface, 0.42f),
+                        lerp(c.surface, c.ink, 0.10f),
+                    ),
+                ),
+            )
+            .border(1.dp, c.outline.copy(alpha = 0.72f), shape),
+    ) {
+        content()
+    }
+}
+
+/** 图标行:12% 渐变图标砖 + 标题 + 副标题 + 右侧值。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SubRow(
+    iconRes: Int,
+    title: String,
+    subtitle: String = "",
+    trailing: String = "",
+    tint: Color? = null,
+    progress: Float? = null,
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val c = LocalLinNasColors.current
+    val accent = tint ?: c.primary
+    SubCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    enabled = onClick != null || onLongClick != null,
+                    onClick = { onClick?.invoke() },
+                    onLongClick = onLongClick,
+                )
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.20f), accent.copy(alpha = 0.10f)))),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = c.text, maxLines = 1)
+                if (subtitle.isNotEmpty()) {
+                    Text(subtitle, fontSize = 11.sp, color = c.textDim, maxLines = 2)
+                }
+                if (progress != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(accent.copy(alpha = 0.16f)),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.85f), accent))),
+                        )
+                    }
+                }
+            }
+            if (trailing.isNotEmpty()) {
+                Spacer(Modifier.width(10.dp))
+                Text(trailing, fontSize = 11.5.sp, color = c.textDim, maxLines = 1)
+            }
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron),
+                contentDescription = null,
+                tint = c.textDim.copy(alpha = 0.55f),
+                modifier = Modifier.padding(start = 6.dp).size(14.dp),
+            )
+        }
+    }
+}
+
+/** 空态卡。 */
+@Composable
+fun SubEmpty(title: String, hint: String = "") {
+    val c = LocalLinNasColors.current
+    SubCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 26.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(title, fontSize = 13.sp, color = c.textDim)
+            if (hint.isNotEmpty()) {
+                Text(hint, fontSize = 11.sp, color = c.textDim.copy(alpha = 0.75f), modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+}
+
+/** 加载态卡。 */
+@Composable
+fun SubLoading() {
+    val c = LocalLinNasColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = c.primary)
+        Spacer(Modifier.width(10.dp))
+        Text(stringResource(R.string.vc_loading), fontSize = 12.sp, color = c.textDim)
+    }
+}
+
+/** 两列统计卡(值 + 标签)。 */
+@Composable
+fun SubStats(items: List<Pair<String, String>>) {
+    val c = LocalLinNasColors.current
+    if (items.isEmpty()) return
+    SubCard {
+        Row(Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
+            items.forEachIndexed { index, (value, label) ->
+                if (index > 0) {
+                    Spacer(
+                        Modifier
+                            .width(1.dp)
+                            .height(30.dp)
+                            .background(c.outline.copy(alpha = 0.6f)),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(value, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = c.text)
+                    Text(label, fontSize = 10.sp, color = c.textDim)
+                }
+            }
+        }
+    }
+}

@@ -1,27 +1,38 @@
 package com.linnaspro.app
 
-import android.widget.CheckBox
-import android.widget.EditText
-import android.widget.LinearLayout
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
+import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.common.SubColumn
+import com.linnaspro.app.ui.common.SubEmpty
+import com.linnaspro.app.ui.common.SubLoading
+import com.linnaspro.app.ui.common.SubRow
+import com.linnaspro.app.ui.common.SubSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** v1.7.0 存储库管理(仅管理员):编辑名称/路径/只读/启用,或删除存储库。 */
+/** v1.7.0 存储库管理(仅管理员):编辑名称/路径/只读/启用,或删除存储库。v6 重绘为 Compose 正文。 */
 class LibraryAdminActivity : ScreenScaffold() {
+
+    private val libsState = mutableStateOf<List<Library>>(emptyList())
+    private val disksState = mutableStateOf<Map<String, DiskInfo>>(emptyMap())
+    private val loadingState = mutableStateOf(true)
+    private val errorState = mutableStateOf<String?>(null)
 
     override fun title() = getString(R.string.lib_title)
 
     override fun onCreateScreen() {
         addHeaderAction(getString(R.string.action_add)) { showAddLibrarySheet { load() } }
         addHeaderAction(getString(R.string.action_refresh)) { load() }
+        composeScreen { LibsBody() }
         load()
     }
 
     private fun load() {
-        clearContent()
-        addLoading()
+        loadingState.value = true
+        errorState.value = null
         lifecycleScope.launch {
             // /api/libs 只有名称/路径/开关,没有容量;容量来自 /api/disks(按存储库 id 对应)。
             // 两次请求分开兜底:磁盘信息失败(比如旧版服务端没有该接口)只退化为「容量未知」,
@@ -29,8 +40,8 @@ class LibraryAdminActivity : ScreenScaffold() {
             val libs = try {
                 withContext(Dispatchers.IO) { client.libs() }
             } catch (e: Exception) {
-                clearContent()
-                addEmptyState(getString(R.string.read_failed_title), e.message ?: getString(R.string.lib_read_failed_body))
+                errorState.value = e.message ?: getString(R.string.lib_read_failed_body)
+                loadingState.value = false
                 return@launch
             }
             val disks = try {
@@ -38,37 +49,49 @@ class LibraryAdminActivity : ScreenScaffold() {
             } catch (_: Exception) {
                 emptyList<DiskInfo>()
             }
-            clearContent()
-            if (libs.isEmpty()) {
-                addEmptyState(getString(R.string.lib_empty), getString(R.string.lib_empty_hint))
-                return@launch
-            }
+            libsState.value = libs
+            disksState.value = disks.associateBy { it.id }
+            loadingState.value = false
+        }
+    }
 
-            // 磁盘信息按存储库 id 建索引;取不到时对应行退化为「容量未知」,不影响其它信息
-            val diskById = disks.associateBy { it.id }
-            addSectionHeader(getString(R.string.lib_section))
-            for (lib in libs) {
-                val disk = diskById[lib.id]
-                val flags = buildString {
-                    if (lib.readOnly) append(getString(R.string.state_readonly))
-                    if (!lib.enabled) {
-                        if (isNotEmpty()) append(" · ")
-                        append(getString(R.string.state_disabled))
+    @Composable
+    private fun LibsBody() {
+        val libs = libsState.value
+        val diskById = disksState.value
+        val loading = loadingState.value
+        val error = errorState.value
+        SubColumn {
+            when {
+                loading && libs.isEmpty() -> SubLoading()
+                error != null -> SubEmpty(getString(R.string.read_failed_title), error)
+                libs.isEmpty() -> SubEmpty(getString(R.string.lib_empty), getString(R.string.lib_empty_hint))
+                else -> {
+                    SubSection(getString(R.string.lib_section))
+                    for (lib in libs) {
+                        val disk = diskById[lib.id]
+                        val flags = buildString {
+                            if (lib.readOnly) append(getString(R.string.state_readonly))
+                            if (!lib.enabled) {
+                                if (isNotEmpty()) append(" · ")
+                                append(getString(R.string.state_disabled))
+                            }
+                        }
+                        SubRow(
+                            iconRes = R.drawable.ic_server,
+                            title = lib.name,
+                            // 副标题两行:第一行路径,第二行容量(已用/总量/百分比)
+                            subtitle = "${lib.path}\n${capacityLabel(disk)}",
+                            trailing = flags.ifBlank { getString(R.string.lib_readwrite) },
+                            tint = if (lib.enabled) LocalLinNasColors.current.primary else LocalLinNasColors.current.textDim,
+                            progress = usedRatio(disk),
+                            onClick = { showEdit(lib) },
+                            onLongClick = { confirmDelete(lib) },
+                        )
                     }
+                    SubSection(getString(R.string.lib_hint, libs.size))
                 }
-                addIconRow(
-                    iconRes = R.drawable.ic_server,
-                    title = lib.name,
-                    // 副标题两行:第一行路径,第二行容量(已用/总量/百分比),一眼看清这个库占了多少盘
-                    subtitle = "${lib.path}\n${capacityLabel(disk)}",
-                    value = flags.ifBlank { getString(R.string.lib_readwrite) },
-                    tintAttr = if (lib.enabled) R.attr.lPrimary else R.attr.lTextDim,
-                    onClick = { showEdit(lib) },
-                    onLongClick = { confirmDelete(lib) },
-                    progress = usedRatio(disk),
-                )
             }
-            addText(getString(R.string.lib_hint, libs.size))
         }
     }
 

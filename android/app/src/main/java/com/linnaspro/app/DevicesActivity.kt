@@ -1,7 +1,16 @@
 package com.linnaspro.app
 
 import android.content.Intent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
+import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.common.SubColumn
+import com.linnaspro.app.ui.common.SubEmpty
+import com.linnaspro.app.ui.common.SubLoading
+import com.linnaspro.app.ui.common.SubRow
+import com.linnaspro.app.ui.common.SubSection
+import com.linnaspro.app.ui.common.SubStats
 import com.linnaspro.app.domain.SettingsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -14,6 +23,12 @@ import kotlinx.coroutines.withContext
  */
 class DevicesActivity : ScreenScaffold() {
 
+    private val devicesState = mutableStateOf<List<Device>>(emptyList())
+    private val unreadState = mutableStateOf(0)
+    private val myIpState = mutableStateOf<String?>(null)
+    private val loadingState = mutableStateOf(true)
+    private val errorState = mutableStateOf<String?>(null)
+
     private val canManage: Boolean
         get() = SettingsState.canAdmin(ServerConfig.multiUser, ServerConfig.sessionRole)
 
@@ -23,18 +38,19 @@ class DevicesActivity : ScreenScaffold() {
         addHeaderAction(getString(R.string.devices_alerts)) { startActivity(Intent(this, AlertsActivity::class.java)) }
         addHeaderAction(getString(R.string.action_refresh)) { load() }
         if (canManage) addHeaderAction(getString(R.string.devices_clear)) { confirmClear() }
+        composeScreen { DevicesBody() }
         load()
     }
 
     private fun load() {
-        clearContent()
-        addLoading()
+        loadingState.value = true
+        errorState.value = null
         lifecycleScope.launch {
             val devices = try {
                 withContext(Dispatchers.IO) { client.devices() }
             } catch (e: Exception) {
-                clearContent()
-                addEmptyState(getString(R.string.read_failed_title), e.message ?: getString(R.string.devices_read_failed_body))
+                errorState.value = e.message ?: getString(R.string.devices_read_failed_body)
+                loadingState.value = false
                 return@launch
             }
             val unread = try {
@@ -43,50 +59,66 @@ class DevicesActivity : ScreenScaffold() {
                 0
             }
             val myIp = withContext(Dispatchers.IO) { localIpv4() }
-            clearContent()
+            devicesState.value = devices
+            unreadState.value = unread
+            myIpState.value = myIp
+            loadingState.value = false
+        }
+    }
 
-            addSectionHeader(getString(R.string.label_overview))
-            addIconRow(
-                R.drawable.ic_devices,
-                getString(R.string.devices_list),
-                getString(R.string.devices_summary, devices.size, devices.count { it.online }, devices.count { it.blocked }),
-            )
-            addIconRow(
-                R.drawable.ic_history,
-                getString(R.string.devices_alerts_center),
-                if (unread > 0) getString(R.string.devices_unread_count, unread) else getString(R.string.alerts_no_unread),
-                tintAttr = if (unread > 0) R.attr.lDanger else R.attr.lPrimary,
-            ) { startActivity(Intent(this@DevicesActivity, AlertsActivity::class.java)) }
-
-            addSectionHeader(getString(R.string.devices_section_connected))
-            if (devices.isEmpty()) {
-                addEmptyState(getString(R.string.devices_empty), getString(R.string.devices_empty_hint))
-                return@launch
-            }
-            for (d in devices) {
-                val isMe = !myIp.isNullOrBlank() && d.ip == myIp
-                val (icon, platform) = devicePlatform(d.ua)
-                val title = deviceLabel(d) + if (isMe) getString(R.string.devices_this_device) else ""
-                val subtitle = buildString {
-                    append(platform)
-                    if (d.ip.isNotBlank()) append(" · ").append(d.ip)
+    @Composable
+    private fun DevicesBody() {
+        val devices = devicesState.value
+        val unread = unreadState.value
+        val myIp = myIpState.value
+        val loading = loadingState.value
+        val error = errorState.value
+        SubColumn {
+            when {
+                loading && devices.isEmpty() -> SubLoading()
+                error != null -> SubEmpty(getString(R.string.read_failed_title), error)
+                else -> {
+                    SubSection(getString(R.string.label_overview))
+                    SubStats(
+                        listOf(
+                            devices.size.toString() to getString(R.string.devices_list),
+                            devices.count { it.online }.toString() to getString(R.string.devices_online),
+                            unread.toString() to getString(R.string.devices_alerts_center),
+                        ),
+                    )
+                    SubSection(getString(R.string.devices_section_connected))
+                    if (devices.isEmpty()) {
+                        SubEmpty(getString(R.string.devices_empty), getString(R.string.devices_empty_hint))
+                    } else {
+                        for (d in devices) {
+                            val isMe = !myIp.isNullOrBlank() && d.ip == myIp
+                            val (icon, platform) = devicePlatform(d.ua)
+                            val title = deviceLabel(d) + if (isMe) getString(R.string.devices_this_device) else ""
+                            val subtitle = buildString {
+                                append(platform)
+                                if (d.ip.isNotBlank()) append(" · ").append(d.ip)
+                            }
+                            val value = buildString {
+                                if (d.blocked) append(getString(R.string.devices_blocked))
+                                else if (d.online) append(getString(R.string.devices_online))
+                                else append(getString(R.string.devices_last_seen, formatTs(d.last)))
+                            }
+                            val tint = when {
+                                d.blocked -> LocalLinNasColors.current.danger
+                                d.online -> LocalLinNasColors.current.primary
+                                else -> LocalLinNasColors.current.textDim
+                            }
+                            SubRow(
+                                iconRes = icon,
+                                title = title,
+                                subtitle = subtitle,
+                                trailing = value,
+                                tint = tint,
+                                onClick = { showDevice(d) },
+                            )
+                        }
+                    }
                 }
-                val value = buildString {
-                    if (d.blocked) append(getString(R.string.devices_blocked))
-                    else if (d.online) append(getString(R.string.devices_online))
-                    else append(getString(R.string.devices_last_seen, formatTs(d.last)))
-                }
-                addIconRow(
-                    icon,
-                    title,
-                    subtitle = subtitle,
-                    value = value,
-                    tintAttr = when {
-                        d.blocked -> R.attr.lDanger
-                        d.online -> R.attr.lPrimary
-                        else -> R.attr.lTextDim
-                    },
-                ) { showDevice(d) }
             }
         }
     }

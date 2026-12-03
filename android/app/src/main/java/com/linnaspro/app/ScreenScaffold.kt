@@ -547,6 +547,13 @@ abstract class ScreenScaffold : AppCompatActivity() {
     /** 构建页面内容(由子类实现,通常直接调用 load())。 */
     protected abstract fun onCreateScreen()
 
+    /** 正文改用 Compose 渲染(新页面用,替代 addXxx 视图 API)。 */
+    private val composeBody = androidx.compose.runtime.mutableStateOf<(@androidx.compose.runtime.Composable () -> Unit)?>(null)
+
+    protected fun composeScreen(body: @androidx.compose.runtime.Composable () -> Unit) {
+        composeBody.value = body
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
@@ -567,10 +574,15 @@ abstract class ScreenScaffold : AppCompatActivity() {
                     actions = headerActions,
                     onBack = { finish() },
                     content = {
-                        AndroidView(
-                            factory = { scroll },
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        val body = composeBody.value
+                        if (body != null) {
+                            body()
+                        } else {
+                            AndroidView(
+                                factory = { scroll },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     },
                 )
             }

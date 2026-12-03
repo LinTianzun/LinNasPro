@@ -1,16 +1,27 @@
 package com.linnaspro.app
 
-import android.widget.EditText
-import android.widget.LinearLayout
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
+import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.common.SubColumn
+import com.linnaspro.app.ui.common.SubEmpty
+import com.linnaspro.app.ui.common.SubLoading
+import com.linnaspro.app.ui.common.SubRow
+import com.linnaspro.app.ui.common.SubSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** v1.7.0 用户管理(仅管理员):新建 / 改角色与密码 / 删除。 */
+/** v1.7.0 用户管理(仅管理员):新建 / 改角色与密码 / 删除。v6 重绘为 Compose 正文。 */
 class UserAdminActivity : ScreenScaffold() {
 
     private val ROLE_CODES = listOf("user", "admin", "viewer")
+
+    private val usersState = mutableStateOf<List<ServerUser>>(emptyList())
+    private val loadingState = mutableStateOf(true)
+    private val errorState = mutableStateOf<String?>(null)
+
     // Activity 属性初始化早于 Context 挂载,故用 lazy 在首次使用时再取词条。
     private val ROLE_LABELS by lazy {
         listOf(
@@ -25,53 +36,70 @@ class UserAdminActivity : ScreenScaffold() {
     override fun onCreateScreen() {
         addHeaderAction(getString(R.string.action_new)) { showCreate() }
         addHeaderAction(getString(R.string.action_refresh)) { load() }
+        composeScreen { UsersBody() }
         load()
     }
 
+    /** 服务端角色码 → 本地化角色名。 */
+    private fun roleText(role: String): String = when (role) {
+        "admin" -> getString(R.string.user_role_admin)
+        "viewer" -> getString(R.string.user_role_viewer)
+        else -> getString(R.string.user_role_user)
+    }
+
     private fun load() {
-        clearContent()
-        addLoading()
+        loadingState.value = true
+        errorState.value = null
         lifecycleScope.launch {
             val list = try {
                 withContext(Dispatchers.IO) { client.users() }
             } catch (e: Exception) {
-                clearContent()
-                addEmptyState(getString(R.string.read_failed_title), e.message ?: getString(R.string.user_read_failed_body))
+                errorState.value = e.message ?: getString(R.string.user_read_failed_body)
+                loadingState.value = false
                 return@launch
             }
-            clearContent()
-            if (list.isEmpty()) {
-                addEmptyState(getString(R.string.user_empty), getString(R.string.user_empty_hint))
-                return@launch
-            }
-
-            val admins = list.filter { it.role == "admin" }
-            val normal = list.filter { it.role != "admin" }
-
-            if (admins.isNotEmpty()) {
-                addSectionHeader(getString(R.string.user_section_admin))
-                for (u in admins) addUserRow(u)
-            }
-            if (normal.isNotEmpty()) {
-                addSectionHeader(getString(R.string.user_section_normal))
-                for (u in normal) addUserRow(u)
-            }
-            addText(getString(R.string.user_hint, list.size))
+            usersState.value = list
+            loadingState.value = false
         }
     }
 
-    /** 一条用户卡片行。 */
-    private fun addUserRow(u: ServerUser) {
-        val status = when {
-            u.disabled -> getString(R.string.state_disabled)
-            else -> roleLabel(u.role)
+    @Composable
+    private fun UsersBody() {
+        val users = usersState.value
+        val loading = loadingState.value
+        val error = errorState.value
+        SubColumn {
+            when {
+                loading && users.isEmpty() -> SubLoading()
+                error != null -> SubEmpty(getString(R.string.read_failed_title), error)
+                users.isEmpty() -> SubEmpty(getString(R.string.user_empty), getString(R.string.user_empty_hint))
+                else -> {
+                    val admins = users.filter { it.role == "admin" }
+                    val normal = users.filter { it.role != "admin" }
+                    if (admins.isNotEmpty()) {
+                        SubSection(getString(R.string.user_section_admin))
+                        admins.forEach { UserRow(it) }
+                    }
+                    if (normal.isNotEmpty()) {
+                        SubSection(getString(R.string.user_section_normal))
+                        normal.forEach { UserRow(it) }
+                    }
+                    SubSection(getString(R.string.user_hint, users.size))
+                }
+            }
         }
-        addIconRow(
+    }
+
+    @Composable
+    private fun UserRow(u: ServerUser) {
+        val c = LocalLinNasColors.current
+        val status = if (u.disabled) getString(R.string.state_disabled) else roleText(u.role)
+        SubRow(
             iconRes = if (u.role == "admin") R.drawable.ic_lock else R.drawable.ic_user,
             title = u.username,
-            subtitle = "ID ${u.id}  ·  ${roleLabel(u.role)}",
-            value = status,
-            tintAttr = if (u.disabled) R.attr.lTextDim else R.attr.lPrimary,
+            subtitle = "ID ${u.id}  ·  ${roleText(u.role)}",
+            trailing = status,
+            tint = if (u.disabled) c.textDim else c.primary,
             onClick = { showEdit(u) },
             onLongClick = { confirmDelete(u) },
         )
