@@ -18,9 +18,13 @@ export interface RailCounts {
   trash: number
 }
 
+// libs 由父组件(BrowseView)传入时不再自己请求 /api/overview,避免开页重复请求
 const props = withDefaults(
-  defineProps<{ active: string; counts?: RailCounts }>(),
-  { counts: () => ({ all: 0, libs: {}, types: {}, favorites: 0, collections: 0, shares: 0, trash: 0 }) },
+  defineProps<{ active: string; counts?: RailCounts; libs?: LibInfo[] }>(),
+  {
+    counts: () => ({ all: 0, libs: {}, types: {}, favorites: 0, collections: 0, shares: 0, trash: 0 }),
+    libs: () => [],
+  },
 )
 const c = computed(() => props.counts)
 const emit = defineEmits<{
@@ -28,7 +32,8 @@ const emit = defineEmits<{
   (e: 'drop', payload: { key: string; event: DragEvent }): void
 }>()
 
-const libs = ref<LibInfo[]>([])
+const localLibs = ref<LibInfo[]>([])
+const libs = computed(() => (props.libs.length ? props.libs : localLibs.value))
 
 const KINDS = [
   { key: 'doc', label: '文档', icon: 'file' },
@@ -39,11 +44,12 @@ const KINDS = [
 ]
 
 onMounted(async () => {
+  if (props.libs.length) return
   try {
     const r = await overview()
-    libs.value = r.libs ?? []
+    localLibs.value = r.libs ?? []
   } catch {
-    libs.value = []
+    localLibs.value = []
   }
 })
 

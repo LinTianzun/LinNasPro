@@ -11,11 +11,13 @@ import { appVersion } from '@/api/modules/system'
 import { getPhotoBackupDevices, type PhotoBackupDevice } from '@/api/modules/backup'
 import { playbackRecent, type PlaybackInfo } from '@/api/modules/media'
 import { toast } from '@/stores/toast'
+import { useAppStore } from '@/stores/app'
 import { fmtSize, fmtTime, fmtInt } from '@/lib/format'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
 
 const router = useRouter()
+const app = useAppStore()
 
 const data = ref<OverviewResp | null>(null)
 const devices = ref<PhotoBackupDevice[]>([])
@@ -108,9 +110,13 @@ const usedText = computed(() => {
 const totalText = computed(() => fmtSize((data.value?.totals.totalMB ?? 0) * 1024 * 1024))
 const freeText = computed(() => fmtSize((data.value?.totals.freeMB ?? 0) * 1024 * 1024))
 const verItems = computed(() => [
-  '服务端 ' + (data.value?.version ?? '—'),
-  'Web 端 ' + WEB_VERSION,
-  'Android 端 ' + (androidVersion.value || '—'),
+  { key: 'server', text: '服务端 ' + (data.value?.version ?? '—'), hint: '取自服务端 /api/health' },
+  { key: 'web', text: 'Web 端 ' + WEB_VERSION, hint: '构建期注入的 web/package.json 版本' },
+  {
+    key: 'android',
+    text: 'Android 端 ' + (androidVersion.value || '—'),
+    hint: '取自已发布 APK(release/android-version.json),可能与 android/ 源码版本不同',
+  },
 ])
 const heroChips = computed(() => [
   (data.value?.libs.filter((l) => !l.offline).length ?? 0) + ' 个存储库',
@@ -269,10 +275,16 @@ function actTone(index: number): string {
     <section class="ovhero">
       <div class="ovhero__main">
         <div class="ovhero__led"><i class="ovhero__dot" />家庭云盘 · 运行中</div>
-        <h2 class="ovhero__title">LinNasPro</h2>
+        <h2 class="ovhero__title" data-testid="hero-title">{{ app.serverName }}</h2>
         <p class="ovhero__sub">所有文件都保存在你自己的硬盘上，局域网内随时访问。</p>
         <p class="ovhero__verline">
-          <span v-for="v in verItems" :key="v" class="ovhero__ver">{{ v }}</span>
+          <span
+            v-for="v in verItems"
+            :key="v.key"
+            class="ovhero__ver"
+            :title="v.hint"
+            :data-testid="'hero-ver-' + v.key"
+          >{{ v.text }}</span>
         </p>
         <p class="ovhero__chips">
           <span v-for="c in heroChips" :key="c" class="ovhero__chip">{{ c }}</span>

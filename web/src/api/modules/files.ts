@@ -230,6 +230,20 @@ export interface KindResult {
   kind: string
 }
 
+/** 左栏徽标计数聚合:一次请求拿到 6 类文件数 + 收藏/合集/分享/回收站数量。 */
+export interface CountsResult {
+  kinds: Record<string, number>
+  favorites: number
+  collections: number
+  shares: number
+  trash: number
+  files: number
+}
+
+export function counts(): Promise<CountsResult> {
+  return api('/api/counts')
+}
+
 export function filesByKind(
   kind: string,
   opts: { lib?: string; limit?: number; offset?: number } = {},

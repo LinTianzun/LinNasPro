@@ -190,6 +190,15 @@ export async function setupDataMock(page: Page): Promise<void> {
   })
   await mockJson(page, '/api/index/status', { index: { scanning: false, lastScan: now, fileCount: 3, stats: { video: 1, image: 1, other: 1 } } })
   await mockJson(page, '/api/files/by-kind*', { items: [], total: 0 })
+  // 左栏徽标计数聚合:一次请求替代 5 次 by-kind + 4 个列表(见 server/counts.go)
+  await mockJson(page, '/api/counts', {
+    kinds: { video: 1, image: 1, audio: 0, doc: 1, archive: 0, other: 0 },
+    favorites: FAVORITES.items.length,
+    collections: COLLECTIONS.length,
+    shares: SHARES.length,
+    trash: TRASH_ITEMS.length,
+    files: 3,
+  })
   await mockJson(page, '/api/favorites', FAVORITES)
   await mockJson(page, '/api/collections', { items: COLLECTIONS })
   await mockJson(page, '/api/shares', SHARES)

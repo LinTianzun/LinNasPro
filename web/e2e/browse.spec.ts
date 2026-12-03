@@ -196,3 +196,23 @@ test.describe('窄屏', () => {
     await expect(rail).toBeHidden()
   })
 })
+
+test.describe('左栏计数', () => {
+  test('只发一次聚合请求,不再逐个 by-kind', async ({ page, setupMock }) => {
+    const calls: string[] = []
+    page.on('request', (r) => {
+      const u = new URL(r.url())
+      if (u.pathname === '/api/counts' || u.pathname === '/api/files/by-kind') calls.push(u.pathname)
+    })
+    await setupMock(page, { scenario: 'normal-user' })
+    await setupDataMock(page)
+    await login(page)
+    calls.length = 0
+    await page.goto('/#/browse')
+    await expect(page.getByTestId('scope-all')).toBeVisible()
+    await expect(page.getByTestId('scope-trash')).toContainText('1')
+    // 开页只应有 1 次 /api/counts,且完全没有 by-kind 的 5 连请求
+    await expect.poll(() => calls.filter((c) => c === '/api/counts').length).toBe(1)
+    expect(calls.filter((c) => c === '/api/files/by-kind')).toHaveLength(0)
+  })
+})

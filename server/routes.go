@@ -109,6 +109,8 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/search", accessUser, (*Server).handleSearch},
 	// 跨库按类型列文件(我的文件 → 按类型)
 	{http.MethodGet, "/api/files/by-kind", accessUser, (*Server).handleFilesByKind},
+	// 左栏徽标计数聚合(一条请求替代 5 次 by-kind + 4 个列表)
+	{http.MethodGet, "/api/counts", accessUser, (*Server).handleCounts},
 	{http.MethodGet, "/api/search/content", accessUser, (*Server).handleSearchContent},
 	{http.MethodGet, "/api/content/status", accessUser, (*Server).handleContentStatus},
 	{http.MethodGet, "/api/media", accessUser, (*Server).handleMedia},

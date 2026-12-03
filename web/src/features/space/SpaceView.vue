@@ -299,10 +299,13 @@ function connectEvents() {
     (ev) => {
       if (ev.type === 'delete') removeLocal(ev.seq)
       else void pull()
+      void app.refreshSpaceUnread()
     },
     ctrl.signal,
     () => {
       stopPolling()
+      // SSE 已连上:关掉全局 30s 未读轮询(角标改由下面的实时事件驱动)
+      app.setSpaceLive(true)
       void pull()
     },
   )
@@ -311,6 +314,7 @@ function connectEvents() {
     })
     .finally(() => {
       if (sseCtrl === ctrl) sseCtrl = null
+      app.setSpaceLive(false)
       if (ctrl.signal.aborted) return
       startPolling()
       sseRetryTimer = window.setTimeout(() => {

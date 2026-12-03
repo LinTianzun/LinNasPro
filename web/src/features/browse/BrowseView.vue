@@ -199,6 +199,8 @@ const counts = ref({
   shares: 0,
   trash: 0,
 })
+// 左栏徽标:服务端 /api/counts 一次算完(以前这里是 5 次 by-kind + 4 个列表请求)
+let countsSeq = 0
 async function loadCounts() {
   const libs: Record<string, number> = {}
   let all = 0
@@ -206,18 +208,33 @@ async function loadCounts() {
     libs[l.id] = l.files ?? 0
     all += l.files ?? 0
   }
-  const [types, favs, cols, shr, ov] = await Promise.all([
-    Promise.all(
-      ['doc', 'image', 'video', 'audio', 'archive'].map((k) =>
-        filesApi.filesByKind(k, { limit: 1 }).then((r) => [k, r.total] as [string, number]).catch(() => [k, 0] as [string, number]),
-      ),
-    ),
-    favoritesList().then((r) => r.length).catch(() => 0),
-    collectionsList().then((r) => (r.items ?? []).length).catch(() => 0),
-    sharesList().then((r) => r.length).catch(() => 0),
-    overview().then((r) => r.trash?.count ?? 0).catch(() => 0),
-  ])
-  counts.value = { all, libs, types: Object.fromEntries(types), favorites: favs, collections: cols, shares: shr, trash: ov }
+  const seq = ++countsSeq
+  try {
+    const r = await filesApi.counts()
+    // 并发去重:只有最后一次请求的结果落地,避免慢响应把新数字覆盖回旧值
+    if (seq !== countsSeq) return
+    counts.value = {
+      all,
+      libs,
+      types: { ...r.kinds },
+      favorites: r.favorites,
+      collections: r.collections,
+      shares: r.shares,
+      trash: r.trash,
+    }
+  } catch {
+    if (seq !== countsSeq) return
+    counts.value = { ...counts.value, all, libs }
+  }
+}
+// 写操作后集中刷新:300ms 去抖,连续删除/上传不会各打一次
+let countsTimer: ReturnType<typeof setTimeout> | undefined
+function scheduleCounts(delay = 300) {
+  if (countsTimer) clearTimeout(countsTimer)
+  countsTimer = setTimeout(() => {
+    countsTimer = undefined
+    void loadCounts()
+  }, delay)
 }
 const showDetail = computed(() => !!detailTag.value)
 const scopeActive = computed(() => {
@@ -238,8 +255,7 @@ async function loadRailLibs() {
   try {
     const o = await overview()
     railLibs.value = o.libs ?? []
-    counts.value = { ...counts.value, trash: o.trash?.count ?? 0 }
-    void loadCounts()
+    scheduleCounts(0)
   } catch {
     railLibs.value = []
   }
@@ -1678,7 +1694,7 @@ async function onRailDrop({ key, event }: { key: string; event: DragEvent }) {
       if (r.errors.length === 0) toast(`已移动 ${r.count} 项到「${libName}」`, 'ok')
       else toast(`移动:${r.count} 项成功,${r.errors.length} 项失败`, r.count > 0 ? 'info' : 'err')
       await store.refresh()
-      void loadCounts()
+      scheduleCounts()
     } catch (e) {
       toast(e instanceof Error ? e.message : '移动失败', 'err')
     }
@@ -1697,7 +1713,7 @@ async function onRailDrop({ key, event }: { key: string; event: DragEvent }) {
     }
     toast(ok ? `已收藏 ${ok} 项` : '收藏失败', ok ? 'ok' : 'err')
     if (aggScope.value === 'favorites') void loadAgg()
-    void loadCounts()
+    scheduleCounts()
     return
   }
 
@@ -1710,7 +1726,7 @@ async function onRailDrop({ key, event }: { key: string; event: DragEvent }) {
     })
     if (!yes) return
     await trashPaths(vpaths)
-    void loadCounts()
+    scheduleCounts()
   }
 }
 
@@ -1899,6 +1915,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         :class="{ 'browse__rail--open': railOpen }"
         :active="scopeActive"
         :counts="counts"
+        :libs="railLibs"
         @select="onRailSelect($event)"
         @drop="onRailDrop"
       />
