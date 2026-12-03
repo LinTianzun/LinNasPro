@@ -1245,6 +1245,7 @@
     <string name="me_profile_role_viewer">只读</string>
     <string name="me_storage_title">存储空间</string>
     <string name="me_storage_summary">已用 %1$s / 共 %2$s</string>
+    <string name="me_group_count">%1$d 项</string>
     <string name="me_group_personal">个人</string>
     <string name="me_group_security">数据安全</string>
     <string name="me_group_storage">存储管理</string>

@@ -5,7 +5,9 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -141,10 +143,10 @@ private fun iconOf(item: MeItem): Int = when (item) {
 private fun MeIcon(icon: Int, enabled: Boolean) {
     val lin = LocalLinNasColors.current
     Box(
-        Modifier.size(28.dp).clip(RoundedCornerShape(9.dp))
+        Modifier.size(26.dp).clip(RoundedCornerShape(8.dp))
             .background((if (enabled) lin.primary else lin.textDim).copy(alpha = .12f)),
         contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(icon), null, tint = if (enabled) lin.primary else lin.textDim, modifier = Modifier.size(16.dp)) }
+    ) { Icon(painterResource(icon), null, tint = if (enabled) lin.primary else lin.textDim, modifier = Modifier.size(15.dp)) }
 }
 
 /** 「我的」页:profile 卡(含存储三数值) + 存储卡 + 8 组可折叠入口 + 退出登录。 */
@@ -163,7 +165,16 @@ fun MeScreen(
 
         // ---- profile 卡 ----
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(lin.surface).padding(14.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            lerp(lin.surface, lin.primary, .22f),
+                            lin.surface,
+                        ),
+                    ),
+                )
+                .padding(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -289,9 +300,19 @@ fun MeScreen(
                     .clickable { onToggleGroup(index) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Box(
+                    Modifier.width(3.dp).height(10.dp).clip(RoundedCornerShape(2.dp))
+                        .background(lin.primary.copy(alpha = .75f)),
+                )
                 Text(
                     stringResource(g.titleRes), color = lin.textDim, fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                )
+                Text(
+                    stringResource(R.string.me_group_count, g.rows.size),
+                    color = lin.textDim, fontSize = 10.sp,
+                    modifier = Modifier.padding(end = 6.dp),
                 )
                 Icon(
                     painterResource(if (isExpanded) R.drawable.ic_chevron else R.drawable.ic_chevron),
@@ -335,7 +356,10 @@ fun MeScreen(
                                     )
                                 }
                             }
-                            Text("›", color = lin.textDim, fontSize = 14.sp)
+                            Icon(
+                                painterResource(R.drawable.ic_chevron), null,
+                                tint = lin.textDim.copy(alpha = .8f), modifier = Modifier.size(15.dp),
+                            )
                         }
                     }
                 }

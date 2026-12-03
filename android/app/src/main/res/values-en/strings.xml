@@ -1245,6 +1245,7 @@
     <string name="me_profile_role_viewer">Viewer</string>
     <string name="me_storage_title">Storage</string>
     <string name="me_storage_summary">%1$s used of %2$s</string>
+    <string name="me_group_count">%1$d</string>
     <string name="me_group_personal">Personal</string>
     <string name="me_group_security">Data safety</string>
     <string name="me_group_storage">Storage management</string>
