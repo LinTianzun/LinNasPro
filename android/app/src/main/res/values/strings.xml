@@ -18,6 +18,7 @@
     <string name="player_more">更多</string>
     <string name="player_pip">画中画</string>
     <string name="player_speed">倍速</string>
+    <string name="player_speed_toast">当前倍速 %1$s</string>
     <string name="player_subtitle">字幕</string>
     <string name="trash_empty_action">清空</string>
     <string name="trash_empty_hint">回收站是空的</string>
@@ -29,7 +30,7 @@
     <string name="action_login">登录</string>
     <string name="action_logout">退出</string>
     <string name="player_aspect">画面比例</string>
-    <string name="player_autonext">自动连播</string>
+    <string name="player_autoplay_next">自动连播</string>
     <string name="player_background">后台播放</string>
     <string name="player_close">关闭</string>
     <string name="player_close_panel">关闭面板</string>
@@ -55,9 +56,12 @@
     <string name="player_settings_subsize_hint">对内嵌字幕与外部字幕轨都生效</string>
     <string name="player_settings_subtitle_size">字幕字号</string>
     <string name="player_settings_title">播放设置</string>
+    <string name="player_sleep_15">15:00</string>
+    <string name="player_sleep_30">30:00</string>
+    <string name="player_sleep_60">60:00</string>
     <string name="player_sleep_custom">自定义</string>
     <string name="player_sleep_off">不开启</string>
-    <string name="player_sleep_title">定时关闭</string>
+    <string name="player_sleep_timer">睡眠定时</string>
     <string name="player_subsize_large">大</string>
     <string name="player_subsize_mid">中</string>
     <string name="player_subsize_small">小</string>
@@ -117,6 +121,18 @@
     <string name="action_select_all">全选</string>
     <string name="action_batch_operations">操作</string>
     <string name="action_cancel">取消</string>
+    <!-- C6:多选批量操作 / 通用目录选择器 -->
+    <string name="batch_selected">已选 %1$d 项</string>
+    <string name="batch_select_all">全选</string>
+    <string name="batch_move">移动到…</string>
+    <string name="batch_copy">复制到…</string>
+    <string name="batch_zip">压缩打包</string>
+    <string name="batch_offline">加入离线缓存</string>
+    <string name="batch_done_count">已%1$s %2$d 项</string>
+    <string name="batch_failed_count">%1$d 项失败</string>
+    <string name="batch_pick_target">选择目标目录</string>
+    <string name="dir_picker_empty">这个目录没有子文件夹</string>
+    <string name="dir_picker_loading">加载中…</string>
     <string name="files_root">存储库</string>
     <string name="files_root_sub">%1$d 个存储库 · %2$d 个可写</string>
     <string name="files_sort_name">名称</string>

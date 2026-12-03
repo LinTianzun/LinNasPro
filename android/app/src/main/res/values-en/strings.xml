@@ -18,6 +18,7 @@
     <string name="player_more">More</string>
     <string name="player_pip">Picture in picture</string>
     <string name="player_speed">Speed</string>
+    <string name="player_speed_toast">Speed %1$s</string>
     <string name="player_subtitle">Subtitles</string>
     <string name="trash_empty_action">Empty</string>
     <string name="trash_empty_hint">Recycle bin is empty</string>
@@ -29,7 +30,7 @@
     <string name="action_login">Sign in</string>
     <string name="action_logout">Sign out</string>
     <string name="player_aspect">Aspect ratio</string>
-    <string name="player_autonext">Autoplay next</string>
+    <string name="player_autoplay_next">Autoplay next</string>
     <string name="player_background">Background playback</string>
     <string name="player_close">Close</string>
     <string name="player_close_panel">Close panel</string>
@@ -55,9 +56,12 @@
     <string name="player_settings_subsize_hint">Applies to embedded and external subtitle tracks</string>
     <string name="player_settings_subtitle_size">Subtitle size</string>
     <string name="player_settings_title">Playback settings</string>
+    <string name="player_sleep_15">15:00</string>
+    <string name="player_sleep_30">30:00</string>
+    <string name="player_sleep_60">60:00</string>
     <string name="player_sleep_custom">Custom</string>
     <string name="player_sleep_off">Off</string>
-    <string name="player_sleep_title">Sleep timer</string>
+    <string name="player_sleep_timer">Sleep timer</string>
     <string name="player_subsize_large">Large</string>
     <string name="player_subsize_mid">Medium</string>
     <string name="player_subsize_small">Small</string>
@@ -117,6 +121,18 @@
     <string name="action_select_all">Select all</string>
     <string name="action_batch_operations">Actions</string>
     <string name="action_cancel">Cancel</string>
+    <!-- C6:multi-select batch actions / shared directory picker -->
+    <string name="batch_selected">%1$d selected</string>
+    <string name="batch_select_all">Select all</string>
+    <string name="batch_move">Move to…</string>
+    <string name="batch_copy">Copy to…</string>
+    <string name="batch_zip">Compress (ZIP)</string>
+    <string name="batch_offline">Add to offline cache</string>
+    <string name="batch_done_count">%1$s completed: %2$d item(s)</string>
+    <string name="batch_failed_count">%1$d failed</string>
+    <string name="batch_pick_target">Choose target folder</string>
+    <string name="dir_picker_empty">No subfolders in this folder</string>
+    <string name="dir_picker_loading">Loading…</string>
     <string name="files_root">Library</string>
     <string name="files_root_sub">%1$d libraries · %2$d writable</string>
     <string name="files_sort_name">Name</string>

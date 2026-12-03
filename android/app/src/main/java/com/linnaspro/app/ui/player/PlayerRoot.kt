@@ -147,14 +147,25 @@ private fun BoxScope.PortraitChrome(ui: PlayerUiState, actions: PlayerActions) {
         onClick = actions.togglePlay,
         modifier = Modifier.align(Alignment.Center),
     )
-    CircleIconButton(
-        iconRes = R.drawable.ic_player_fullscreen,
-        contentDescription = stringResource(R.string.player_fullscreen_landscape),
-        size = 40.dp,
-        padding = 9.dp,
-        onClick = actions.enterFullscreen,
+    // 当前倍速 chip + 全屏:竖屏视频区右上角,与横屏顶栏同款循环倍速入口
+    Row(
         modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlayerChip(
+            text = stringResource(R.string.player_speed) + " " + ui.speed,
+            onClick = actions.cycleSpeed,
+            modifier = Modifier.padding(end = 4.dp),
+            fill = Color(0x66000000),
+        )
+        CircleIconButton(
+            iconRes = R.drawable.ic_player_fullscreen,
+            contentDescription = stringResource(R.string.player_fullscreen_landscape),
+            size = 40.dp,
+            padding = 9.dp,
+            onClick = actions.enterFullscreen,
+        )
+    }
 }
 
 // ---------- 横屏 ----------
@@ -212,6 +223,8 @@ private fun LandControls(ui: PlayerUiState, actions: PlayerActions) {
     Box(Modifier.fillMaxSize()) {
         PlayerTopBar(
             title = ui.title,
+            speed = ui.speed,
+            onSpeed = actions.cycleSpeed,
             onBack = actions.exitFullscreen,
             onMore = actions.more,
             onExitFullscreen = actions.exitFullscreen,
@@ -434,6 +447,8 @@ class PlayerActions(
     val seekStart: () -> Unit,
     val seekCommit: (Float) -> Unit,
     val speed: () -> Unit,
+    /** 顶栏倍速 chip:在 1.0 / 1.25 / 1.5 / 2.0 间循环。 */
+    val cycleSpeed: () -> Unit,
     val subtitle: () -> Unit,
     val aspect: () -> Unit,
     val pip: () -> Unit,

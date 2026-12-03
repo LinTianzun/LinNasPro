@@ -1048,4 +1048,10 @@
             app:elevation="4dp"
             app:srcCompat="@drawable/ic_upload"
             app:tint="?attr/lOnPrimary" />
+
+    <!-- C6:通用 Compose 浮层宿主(目录选择等跨 Tab 对话框渲染在此,保证切 Tab 后仍能弹窗) -->
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/app_overlay_compose"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
 </FrameLayout>

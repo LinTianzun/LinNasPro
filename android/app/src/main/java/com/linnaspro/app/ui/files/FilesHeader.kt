@@ -96,11 +96,23 @@ fun FilesHeaderBar(
     onQueryChange: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onMore: () -> Unit = {},
+    onSelectAll: () -> Unit = {},
+    onCancelSelection: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
     val trail = crumbPairs(state.crumbs)
     Column(modifier = modifier.fillMaxWidth()) {
+        // C6:选择态顶栏——替代面包屑/全库/排序/搜索一整套浏览控件(已选 N / 全选 / 取消)。
+        if (state.selectionCount > 0) {
+            SelectionToolbar(
+                count = state.selectionCount,
+                onSelectAll = onSelectAll,
+                onCancel = onCancelSelection,
+            )
+            return@Column
+        }
+
         // 设计稿 v6:根视图顶部「文件」标题 + 库数副标题(进入子目录后面包屑接管)
         if (state.crumbs.size <= 1) {
             Column(
@@ -312,13 +324,35 @@ fun FilesEmptyState(modifier: Modifier = Modifier) {
     }
 }
 
-/** 长按多选后的底部操作条(浮在列表上)。 */
+/** C6:选择态顶栏(已选 N / 全选 / 取消),与原浏览头部互斥显示。 */
+@Composable
+private fun SelectionToolbar(count: Int, onSelectAll: () -> Unit, onCancel: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.batch_selected, count),
+            color = colors.text,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        HeaderTextButton(text = stringResource(R.string.batch_select_all), active = false, onClick = onSelectAll)
+        HeaderTextButton(text = stringResource(R.string.action_cancel), active = false, onClick = onCancel)
+    }
+}
+
+/** 长按多选后的底部操作条(浮在列表上):已选数量 + 「操作」入口(全选/取消在顶栏)。 */
 @Composable
 fun FilesBatchBar(
     count: Int,
-    onSelectAll: () -> Unit,
     onMore: () -> Unit,
-    onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
@@ -338,9 +372,7 @@ fun FilesBatchBar(
             fontSize = 13.sp,
             modifier = Modifier.weight(1f),
         )
-        BatchAction(stringResource(R.string.action_select_all), colors.primary, onSelectAll)
         BatchAction(stringResource(R.string.action_batch_operations), colors.primary, onMore)
-        BatchAction(stringResource(R.string.action_cancel), colors.textDim, onCancel)
     }
 }
 

@@ -1,15 +1,17 @@
-package com.linnaspro.app.ui.backup
+package com.linnaspro.app.ui.picker
 
 import com.linnaspro.app.Library
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * 备份目录选择器的纯逻辑单测:虚拟路径拼装 / 上级回溯 / 物理路径展示换算。
- * 这些函数决定「保存什么」与「展示什么」,服务端 `/api/backup/prefs` 接受虚拟路径,
- * 因此换算只用于 UI 提示,不能影响保存值。
+ * 通用目录选择器(DirPicker)的纯逻辑单测:虚拟路径拼装 / 上级回溯 / 物理路径展示换算。
+ *
+ * C6 起这些函数从 ui/backup 抽到 ui/picker,备份页的目标目录与文件页的「移动 / 复制 / 解压到」
+ * 共用同一套实现;服务端 `/api/backup/prefs` 与 `/api/move|copy` 接受虚拟路径,
+ * 物理路径只用于 UI 提示,不能影响保存(提交)的值。
  */
-class BackupDirPickerTest {
+class DirPickerPathTest {
 
     private val posixLib = Library(id = "lib1", name = "媒体库", path = "/srv/media")
     private val winLib = Library(id = "lib2", name = "硬盘", path = "D:\\Media")
@@ -30,6 +32,13 @@ class BackupDirPickerTest {
         assertEquals("/lib1/a", parentVirtualPath("/lib1/a/b"))
         // 库根再往上是空串,选择器据此回到存储库列表。
         assertEquals("", parentVirtualPath("/lib1"))
+    }
+
+    /** 下钻再返回必须回到原位置——批量移动/复制的目标目录靠这条往返。 */
+    @Test
+    fun childAndParentRoundTrip() {
+        assertEquals("/lib1", parentVirtualPath(childVirtualPath("/lib1", "a")))
+        assertEquals("/lib1/a", parentVirtualPath(childVirtualPath("/lib1/a", "b")))
     }
 
     @Test

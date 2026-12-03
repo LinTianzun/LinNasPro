@@ -40,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -178,10 +179,12 @@ internal fun middleEllipsis(text: String, kept: Int): String {
     return if (tail <= 0) text.take(head) + "…" else text.take(head) + "…" + text.takeLast(tail)
 }
 
-/** 播放器顶栏:返回 / 标题 / 更多 / 退出全屏。 */
+/** 播放器顶栏:返回 / 标题 / 当前倍速 chip / 更多 / 退出全屏。 */
 @Composable
 fun PlayerTopBar(
     title: String,
+    speed: String,
+    onSpeed: () -> Unit,
     onBack: () -> Unit,
     onMore: () -> Unit,
     onExitFullscreen: () -> Unit,
@@ -203,6 +206,12 @@ fun PlayerTopBar(
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 4.dp),
+        )
+        // 当前倍速 chip:点一下在 1.0 / 1.25 / 1.5 / 2.0 间循环(控制器持久化到 player_speed)
+        PlayerChip(
+            text = stringResource(R.string.player_speed) + " " + speed,
+            onClick = onSpeed,
+            modifier = Modifier.padding(end = 6.dp),
         )
         PlayerIconButton(R.drawable.ic_more, "更多", onMore)
         PlayerIconButton(R.drawable.ic_player_portrait, "退出全屏", onExitFullscreen)
@@ -471,7 +480,13 @@ internal fun PlayerScrubber(
 
 /** 底栏胶囊按钮(对应原 `TextView` + `bg_player_chip` selector:按下 #66FFFFFF、圆角 8dp)。 */
 @Composable
-private fun PlayerChip(text: String, onClick: () -> Unit) {
+internal fun PlayerChip(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** 常态底色:底栏/顶栏透明,竖屏压画面上时给一层半透明黑保证可读。 */
+    fill: Color = Color.Transparent,
+) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     Text(
@@ -479,9 +494,9 @@ private fun PlayerChip(text: String, onClick: () -> Unit) {
         color = Color(0xE6FFFFFF),
         fontSize = 12.sp,
         maxLines = 1,
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (pressed) Color(0x66FFFFFF) else Color.Transparent)
+            .background(if (pressed) Color(0x66FFFFFF) else fill)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
     )
