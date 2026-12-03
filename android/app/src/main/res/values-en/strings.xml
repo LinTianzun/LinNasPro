@@ -1193,6 +1193,8 @@
     <string name="me_placeholder">Me (WIP)</string>
     <string name="tab_files">Files</string>
     <string name="tab_media">Media</string>
+    <string name="transfer_page_sub">Upload · Download · Photo backup · Offline</string>
+    <string name="media_page_sub">Photos · Videos · Music</string>
     <string name="tab_transfers">Transfers</string>
     <string name="home_greeting_morning">Good morning</string>
     <string name="home_greeting_afternoon">Good afternoon</string>

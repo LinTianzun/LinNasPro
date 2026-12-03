@@ -69,6 +69,19 @@ fun MediaHeaderBar(
 ) {
     val colors = LocalLinNasColors.current
     Column(modifier = modifier.fillMaxWidth()) {
+        // 页头:标题 + 副标题(设计稿 v6 的 .hdr)
+        Text(
+            text = stringResource(R.string.tab_media),
+            color = colors.text,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = stringResource(R.string.media_page_sub),
+            color = colors.textDim,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+        )
         SegmentRow(
             labels = listOf(
                 "video" to stringResource(R.string.media_video),

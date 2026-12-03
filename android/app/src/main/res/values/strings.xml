@@ -1193,6 +1193,8 @@
     <string name="me_placeholder">我的建设中</string>
     <string name="tab_files">文件</string>
     <string name="tab_media">媒体</string>
+    <string name="transfer_page_sub">上传 · 下载 · 相册备份 · 离线缓存</string>
+    <string name="media_page_sub">照片 · 视频 · 音乐</string>
     <string name="tab_transfers">传输</string>
     <string name="home_greeting_morning">早上好</string>
     <string name="home_greeting_afternoon">下午好</string>
