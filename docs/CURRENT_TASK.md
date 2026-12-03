@@ -12,7 +12,7 @@
 ## 下一步（待办）
 
 1. **Web IA v2 剩余候选**（优化清单 §12.10 P2 未做项）：面包屑下拉直达兄弟目录、移动 / 复制前空间提示、分享 / 回收站 / 合集 / 设备等长列表统一分页、图片 `decoding="async"` 铺开；`StorageView` 七页签拆分（§12.10 P1#5 遗留）。
-2. **Web 出包**：确认要发布时执行 `cd web && npm run build:embed` → `cd server && go build …` → `scripts/release.ps1 -ServerOnly`（当前 Web 2.0.0 / 服务端 1.18.8）；`server/ui/dist` 已随本批提交同步。
+2. **Web 出包**：确认要发布时执行 `cd web && npm run build:embed` → `cd server && go build …` → `scripts/release.ps1 -ServerOnly`（当前 Web 2.1.0 / 服务端 1.18.9）；`server/ui/dist` 已随本批提交同步。
 3. **对话空间 P1 剩余**：文件浏览「分享到对话空间」、Android 锁屏 / 后台通知、多人会话与安全审计。详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 4. **Android A3b 收尾 → A3c**：继续拆 `FileTabController` 与 `SettingsTabController`，再把每秒轮询与 ViewBinding 收口，目标 `MainActivity` < 800 行。
 5. **服务端 Wave 1（待确认）**：统一 JSON 状态持久化层 → 声明式路由/权限 → 服务端按域拆文件，详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
