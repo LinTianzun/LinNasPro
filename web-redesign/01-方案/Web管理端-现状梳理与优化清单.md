@@ -531,4 +531,28 @@ npx playwright test                                                       # 当�
 - **虚拟滚动阈值 120 项**：所有既有 E2E 的目录都远小于它，行为零变化；新增用例专门用 400 项断言渲染窗口与全选计数。
 - **不要给文件列表/表头加 ARIA table 语义**：`role="columnheader"` 需要 table/grid/rowgroup 父级，axe 报 `aria-required-parent`（critical）；列头排序用普通按钮 + `aria-label` 说明状态即可。
 - **`css-compat.test.ts` 会拦截无静态回退的 `color-mix()`**：新写颜色混搭必须在上一行补 `var(--l-…)` 回退。
+## 15. 实机反馈修复记录（2026-12-03，分支 feat/web-ia-v2）
+
+用户在本机 52780 实机上反馈 9 条，逐条结论与落地：
+
+| # | 反馈 | 结论 | 落地 |
+|---|---|---|---|
+| 1 | 列表 / 网格切换没效果 | 修复前窄屏下被详情固定块遮挡点击，功能本身正常 | de5582f（+ 复测） |
+| 2 | 左栏收藏 / 合集 / 分享 / 回收站不可点 | 同上，窄屏详情面板盖住左栏下半部分 | de5582f |
+| 3 | 我的文件「下面很空」 | `.browse__wrap` 固定 `height: min(100vh-268px, 720px)`，大屏空 419px | de5582f |
+| 4 | 双击进目录没有内容 | 窄屏下单击即弹固定详情块，第二次点击落在块上 | de5582f |
+| 5 | 保险箱默认应目录浏览 | 默认 `scope='all'` | dded8d4 |
+| 6 | 「我的系列」应是自建合集 | 原实现是「所有文件平铺」 | 1491dde |
+| 7 | 保险箱网格应与我的文件一致 | 卡片 1:1 预览、`surface-high` 底色等不一致 | dded8d4 |
+| 8 | 保险箱需要右侧详情 | 无详情面板 | f2b81d2 |
+| 9 | 保险箱布局高度参考我的文件 | 面板未撑满 | dded8d4 |
+
+### 新增约束（后续改这里务必遵守）
+
+- **`.shell__main` 现在 `display: flex; flex-direction: column`**：页面根节点若想撑满，用 `flex: 1 1 auto` + `min-height: 0`；不要写 `height: calc(100vh - Npx)` 这类魔数（原先就是这么坏掉的）。
+- **窄屏详情只有一个入口**：`narrow && sheetOpen` 才渲染 DetailPanel，并配 `.browse__sheetmask`；窄屏下任何「需要看详情」的新代码路径都要走 `sheetOpen = true`，不要直接 `detailEntry.value = e`。
+- **保险箱详情动作复用 `menuSelect`**：新增动作时同时改行菜单与 `VaultDetail` 的 `extra`，不要写第二套实现。
+- **系列数据在本机 localStorage**（`linnas_vault_series`）：上限 40 字名 / 500 条；换浏览器或清缓存会丢，这是有意为之（不入服务端明文）。
+- **测试锚点**：`vault-scope-dir|all|series`、`vault-view-list|grid`、`vault-detail`、`vault-act-*`、`series-list|item|open|rename|delete|create|pick|empty|head|back`；browse 侧 `browse__sheetmask`、`rowmenu__item`。
+
 - **E2E mock 契约**：`/api/favorites` 返回 `{items}`、`/api/trash` 返回数组（此前 mock 形状相反，聚合页一直空）；`/api/trash*` 通配会吞掉 `restore` / `delete` / `empty` 子路径，测试里后注册更具体 route 即可覆盖；`/api/ls` 的库信息由 `vpath` 参数推导，否则跨库后库名会被 mock 写死成「家庭影音」。

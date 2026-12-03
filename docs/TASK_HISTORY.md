@@ -81,6 +81,11 @@ v_episodes 移出详情 ScrollView 到同级 episodeArea，滑动选集不再带
 
 ## 近期提交（git log）
 
+- `de5582f` fix(web): 我的文件撑满可用高度 + 窄屏详情改按需抽屉
+- `dded8d4` feat(web): 隐私保险箱默认目录浏览、网格与我的文件同规格、面板撑满高度
+- `f2b81d2` feat(web): 隐私保险箱新增右侧详情面板
+- `1491dde` feat(web): 保险箱「我的系列」改为用户自建合集
+
 - `c91b502` perf(web): 大目录虚拟滚动——只渲染可视窗口,替换「加载更多」分批
 - `2608d49` perf(server): 缩略图强缓存头 + 条件请求(ETag/If-None-Match)
 - `3bbc169` feat(web): 第10项(五) 左栏拖拽——拖到库/收藏/回收站
