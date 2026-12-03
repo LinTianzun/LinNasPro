@@ -13,7 +13,8 @@ import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
 import Breadcrumb from './Breadcrumb.vue'
-import FileEntry from './FileEntry.vue'
+import FileGrid from './FileGrid.vue'
+import FileList from './FileList.vue'
 import FileToolbar from './FileToolbar.vue'
 import ScopeRail from './ScopeRail.vue'
 import { useDetailPanel } from './useDetailPanel'
@@ -1251,46 +1252,34 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       </LnEmptyState>
 
       <template v-else>
-        <!-- 列表 -->
-        <div v-if="store.mode === 'list'" class="browse__list">
-          <FileEntry
-            v-for="(e, i) in visibleEntries"
-            :key="e.name"
-            :entry="e"
-            :vpath="store.joinPath(e.name)"
-            mode="list"
-            :selected="store.selected.has(store.joinPath(e.name))"
-            :active="detailEntry?.name === e.name"
-            :clipboard-active="false"
-            :hidden="isHidden(store.joinPath(e.name))"
-            @open="(ev) => entryClick(e, ev)"
-            @toggle-select="store.toggleSelect(store.joinPath(e.name))"
-            @menu="(ev) => onRowMenu(e, ev)"
-            @drag-start="onDragStart(e, $event)"
-            @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
-            :class="{ 'is-cursor': i === cursor && detailEntry?.name !== e.name }"
-          />
-        </div>
-
-        <!-- 网格 -->
-        <div v-else class="browse__grid">
-          <FileEntry
-            v-for="(e, i) in visibleEntries"
-            :key="e.name"
-            :entry="e"
-            :vpath="store.joinPath(e.name)"
-            mode="grid"
-            :selected="store.selected.has(store.joinPath(e.name))"
-            :active="detailEntry?.name === e.name"
-            :hidden="isHidden(store.joinPath(e.name))"
-            @open="(ev) => entryClick(e, ev)"
-            @toggle-select="store.toggleSelect(store.joinPath(e.name))"
-            @menu="(ev) => onRowMenu(e, ev)"
-            @drag-start="onDragStart(e, $event)"
-            @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
-            :class="{ 'is-cursor': i === cursor && detailEntry?.name !== e.name }"
-          />
-        </div>
+        <FileList
+          v-if="store.mode === 'list'"
+          :entries="visibleEntries"
+          :dir-path="store.path"
+          :selected="store.selected"
+          :active-name="detailEntry?.name"
+          :cursor="cursor"
+          :is-hidden="isHidden"
+          @open="entryClick"
+          @toggle="(vp) => store.toggleSelect(vp)"
+          @menu="onRowMenu"
+          @drag-start="onDragStart"
+          @drop-on="onDropTo"
+        />
+        <FileGrid
+          v-else
+          :entries="visibleEntries"
+          :dir-path="store.path"
+          :selected="store.selected"
+          :active-name="detailEntry?.name"
+          :cursor="cursor"
+          :is-hidden="isHidden"
+          @open="entryClick"
+          @toggle="(vp) => store.toggleSelect(vp)"
+          @menu="onRowMenu"
+          @drag-start="onDragStart"
+          @drop-on="onDropTo"
+        />
 
         <!-- 长列表分批渲染:剩余条目在滚动到底部或点击时追加 -->
         <div v-if="hasMoreEntries" class="browse__more">
@@ -1617,7 +1606,8 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .bwdetail__op--wide { grid-column: 1 / -1; }
 
 /* 键盘光标与详情选中分离,避免单击详情被误认为批量选中。 */
-.is-cursor {
+/* 键盘光标落在 FileList / FileGrid 渲染的行上,需穿透组件 scoped 样式。 */
+.browse__main :deep(.is-cursor) {
   outline: 2px solid var(--l-primary);
   outline-offset: -2px;
   border-radius: var(--radius-md);
@@ -1637,16 +1627,6 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 42px; padding: 6px var(--sp-3); }
 .browse__head :deep(.crumbs) { flex: 1 1 auto; min-width: 120px; flex-wrap: nowrap; overflow: hidden; font-size: var(--fs-sm); white-space: nowrap; }
 
-.browse__list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.browse__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: var(--sp-3);
-}
 .browse__more {
   display: flex;
   justify-content: center;
