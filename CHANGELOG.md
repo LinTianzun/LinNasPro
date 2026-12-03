@@ -1,3 +1,9 @@
+## 未发布（Android 1.9.54，2026-12-04）
+
+- 工程：把 `main` 合并进 `android-ui-redesign`（分支不再领先/落后），冲突处保留 v6 改版实现；合并后单测 + debug/release 双构建通过。
+- 发版：启用正式 release 签名（本地 `android/keystore.properties` + keystore，密钥与证书不入库），`assembleRelease` 产出已签名 APK。
+- 瘦身：release 开启 R8 + 资源压缩 + 仅保留 arm64-v8a/armeabi-v7a ABI + 打包排除多余元数据，APK 由 **20.3 MB（debug）降到 6.6 MB（release）**。
+
 ## 未发布（Android 1.9.53，2026-12-04）
 
 - 传输页整体提升质感：顶部改成主色渐变「总览卡」（上传 / 下载 / 离线三项大数字），备份与恢复入口卡、Web 暂停提示条改为高一层表面色，任务行改为渐变卡 + 32dp 图标砖 + 4dp 细进度条，上传/下载/离线行分别使用对应图标与着色。

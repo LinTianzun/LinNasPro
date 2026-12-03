@@ -54,6 +54,7 @@ ui-preview/
 
 # ===== Android 签名密钥（绝不入库）=====
 android/keystore.properties
+android/keystore/
 android/*.jks
 android/*.keystore
 *.jks

@@ -42,9 +42,13 @@ android {
         applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 155
-        versionName = "1.9.53"
+        versionCode = 156
+        versionName = "1.9.54"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 只打包手机需要的 ABI,去掉 x86/x86_64 的 native 库,减小安装包体积。
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     signingConfigs {
@@ -74,6 +78,22 @@ android {
             }
         }
     }
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/*.kotlin_module",
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/AL2.0",
+                "META-INF/LGPL2.1",
+                "DebugProbesKt.bin",
+                "META-INF/*.md",
+                "kotlin/**",
+            )
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -86,9 +106,6 @@ android {
         viewBinding = true
         compose = true
         buildConfig = true
-    }
-    packaging {
-        resources.excludes += "META-INF/*.md"
     }
     // Compose UI 测试跑在 JVM 上（Robolectric），需要真正的资源与 debug 清单。
     testOptions {
