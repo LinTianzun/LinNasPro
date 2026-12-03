@@ -107,7 +107,7 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
           <span class="au__time">{{ fmtTime(e.time) }}</span>
           <span>{{ e.user || '—' }}</span>
           <span>{{ e.action }}</span>
-          <span class="au__target" :title="e.target">{{ e.target }}</span>
+          <span class="au__target" :title="e.target || `${e.method} ${e.path}`">{{ e.target || '—' }}</span>
           <span>{{ e.ip }}</span>
           <span><span class="au__status" :class="`au__status--${statusClass(e.status)}`">{{ e.status }}</span></span>
         </div>

@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"html"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -919,19 +920,49 @@ func (s *Server) auditLog(next http.Handler) http.Handler {
 		}
 		rec := &statusRecorder{ResponseWriter: w, status: 200}
 		next.ServeHTTP(rec, r)
-		target := r.URL.Query().Get("vpath")
-		if target == "" {
-			target = r.URL.Query().Get("id")
-		}
-		if target == "" && r.URL.RawQuery != "" {
-			target = safeAuditQuery(r)
-		}
+		target := auditTarget(r)
 		s.audit.Add(AuditEntry{
 			Time: time.Now().Unix(), User: currentUserName(r), IP: clientIP(r),
 			Action: auditAction(r.URL.Path), Method: r.Method, Path: r.URL.Path,
 			Target: target, Status: rec.status,
 		})
 	})
+}
+
+// auditTargetMax 限制审计目标列长度,防止超长路径把日志撑爆。
+const auditTargetMax = 512
+
+// auditHeaderTarget 读取客户端带来的操作目标(百分号编码,规避 HTTP 头只能放
+// ISO-8859-1 的限制)。Web 端写操作的参数都在 JSON body 里,服务端中间件读不到,
+// 所以由客户端在请求头里带一份关键标识(文件路径 / 收藏 id / 重命名前名等)。
+func auditHeaderTarget(r *http.Request) string {
+	raw := r.Header.Get("X-Audit-Target")
+	if raw == "" {
+		return ""
+	}
+	if dec, err := url.QueryUnescape(raw); err == nil {
+		raw = dec
+	}
+	if len(raw) > auditTargetMax {
+		raw = raw[:auditTargetMax]
+	}
+	return raw
+}
+
+// auditTarget 推导操作日志的「目标」列:优先 query(vpath → id),其次客户端头,
+// 最后退回整条 query(已过滤 token 等凭据)。
+func auditTarget(r *http.Request) string {
+	target := r.URL.Query().Get("vpath")
+	if target == "" {
+		target = r.URL.Query().Get("id")
+	}
+	if target == "" {
+		target = auditHeaderTarget(r)
+	}
+	if target == "" && r.URL.RawQuery != "" {
+		target = safeAuditQuery(r)
+	}
+	return target
 }
 
 // ---------------- 分享链接 ----------------
@@ -1220,7 +1251,7 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{
 		"username": u.Username, "role": u.Role, "multiUser": s.auth.MultiUser(),
-		"idleLockMinutes": s.auth.IdleMinutes(),
+		"idleLockMinutes":    s.auth.IdleMinutes(),
 		"mustChangePassword": s.auth.MustChangePasswordFor(u.UserID),
 	})
 }
