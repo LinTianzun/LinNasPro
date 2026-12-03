@@ -55,7 +55,7 @@ private fun mbToBytes(mb: Double): Long = (mb * 1024.0 * 1024.0).toLong()
 private fun HomeSection(title: String, action: String? = null, onAction: (() -> Unit)? = null) {
     val lin = LocalLinNasColors.current
     Row(
-        Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, color = lin.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -75,7 +75,7 @@ private fun HomeCard(content: @Composable () -> Unit) {
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.linearGradient(listOf(lin.surfaceHigh.copy(alpha = .55f), lin.surface)))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 15.dp, vertical = 10.dp),
         content = { content() },
     )
 }
@@ -253,7 +253,7 @@ private fun QuickGrid(onQuick: (HomeQuick) -> Unit) {
         Modifier.fillMaxWidth(),
         maxItemsInEachRow = 4,
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items.forEachIndexed { idx, item ->
             val tint = Color(palette[idx % palette.size])
@@ -469,7 +469,7 @@ fun HomeScreen(state: HomeUiState, onRefresh: () -> Unit, onQuick: (HomeQuick) -
     val lin = LocalLinNasColors.current
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         HeroCard(state, onRefresh)
         Spacer(Modifier.height(14.dp))
