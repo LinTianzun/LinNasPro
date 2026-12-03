@@ -42,8 +42,8 @@ android {
         applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 129
-        versionName = "1.9.27"
+        versionCode = 130
+        versionName = "1.9.28"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
