@@ -86,6 +86,47 @@ test.describe('我的文件', () => {
     await page.getByTestId('lib-card-lib1').dblclick()
     await expectNoSeriousA11y(page)
   })
+
+  test('主区撑满可用高度,底部不再留大片空白', async ({ page }) => {
+    await page.getByTestId('lib-card-lib1').dblclick()
+    const wrap = page.locator('.browse__wrap')
+    await expect(wrap).toBeVisible()
+    const box = await wrap.boundingBox()
+    const vh = page.viewportSize()?.height ?? 0
+    expect(box).not.toBeNull()
+    expect(box!.y + box!.height).toBeGreaterThan(vh - 60)
+  })
+})
+
+test.describe('窄屏详情抽屉(≤1180px)', () => {
+  test.use({ viewport: { width: 1100, height: 720 } })
+
+  test('单击不自动弹抽屉,双击仍能进目录;行菜单「详情」才拉起抽屉', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await setupDataMock(page)
+    await login(page)
+    await page.goto('/#/browse')
+    await page.getByTestId('lib-card-lib1').dblclick()
+    await expect(page.getByTestId('breadcrumb')).toContainText('家庭影音')
+    // 常驻右栏在窄屏下不存在,避免空面板盖住左栏
+    await expect(page.locator('.browse__detail')).toHaveCount(0)
+
+    // 单击只选中,不弹抽屉(否则会挡住双击的第二次点击)
+    await page.getByTestId('file-entry').filter({ hasText: '2024年春节.mp4' }).click()
+    await expect(page.locator('.browse__detail')).toHaveCount(0)
+
+    // 双击文件夹依旧能进下一层
+    await page.getByTestId('file-entry').filter({ hasText: '家庭照片' }).dblclick()
+    await expect(page.getByTestId('breadcrumb')).toContainText('家庭照片')
+
+    // 行菜单「详情」显式拉起抽屉,关闭后回到无抽屉
+    await page.getByTestId('entry-more').first().click()
+    await page.locator('.rowmenu__item').filter({ hasText: '详情' }).click()
+    await expect(page.getByTestId('detail')).toBeVisible()
+    await expect(page.locator('.browse__sheetmask')).toBeVisible()
+    await page.getByTestId('detail-close').click()
+    await expect(page.locator('.browse__detail')).toHaveCount(0)
+  })
 })
 
 test.describe('窄屏', () => {

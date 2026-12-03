@@ -120,6 +120,8 @@ function onVisibilityChange() {
 }
 
 onMounted(() => {
+  syncNarrow()
+  window.addEventListener('resize', syncNarrow)
   syncTimer = window.setInterval(() => {
     if (document.visibilityState === 'visible') silentRefresh()
   }, SYNC_MS)
@@ -133,6 +135,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', syncNarrow)
   if (syncTimer !== undefined) window.clearInterval(syncTimer)
   if (uploadSyncTimer !== undefined) window.clearTimeout(uploadSyncTimer)
   document.removeEventListener('visibilitychange', onVisibilityChange)
@@ -159,6 +162,18 @@ const { detailEntry, typeRow, aggRow, detailLib, detailTag, clearDetail } = useD
 >()
 /** ≤900px:范围栏以抽屉形式出现 */
 const railOpen = ref(false)
+/**
+ * ≤1180px:详情面板是底部抽屉。此时单击只选中,不自动弹抽屉——
+ * 否则抽屉会在双击的两次点击之间盖住目标,双击进目录/进库都点不到。
+ * 抽屉由行菜单「详情」或双击后的显式操作打开。
+ */
+const NARROW_MAX = 1180
+const narrow = ref(typeof window !== 'undefined' && window.innerWidth <= NARROW_MAX)
+const sheetOpen = ref(false)
+function syncNarrow() {
+  narrow.value = window.innerWidth <= NARROW_MAX
+  if (!narrow.value) sheetOpen.value = false
+}
 
 // ---------- 五区布局：左范围栏 / 全部文件聚合 / 右详情 ----------
 type RailLib = OverviewResp['libs'][number]
@@ -1123,7 +1138,13 @@ function onMenuSelect(key: string) {
       deleteOpen.value = true
       break
     case 'info':
-      openInfo(vp)
+      // 窄屏没有常驻右栏,「详情」直接拉起底部抽屉(不自动弹,避免盖住双击目标)
+      if (narrow.value) {
+        detailEntry.value = e
+        sheetOpen.value = true
+      } else {
+        openInfo(vp)
+      }
       break
     case 'share':
       shareTarget.value = { vpath: vp, name: e.name }
@@ -2046,7 +2067,9 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         <p class="browse__stats">{{ contentStats }}</p>
       </div>
 
+      <div v-if="narrow && sheetOpen" class="browse__sheetmask" @click.self="sheetOpen = false" />
       <DetailPanel
+        v-if="!narrow || sheetOpen"
         class="browse__detail"
         :tag="detailTag"
         :entry="detailEntry"
@@ -2060,7 +2083,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         :readonly="store.readonly"
         :agg-actions="aggRowActions"
         :agg-open-label="aggOpenLabel"
-        @close="clearDetail()"
+        @close="clearDetail(); sheetOpen = false"
         @action="runDetailAction"
         @open="detailOpen"
         @reveal-type="detailRevealType"
@@ -2706,7 +2729,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .browse__main :deep(.feg) { border-radius: var(--radius-md); }
 
 /* ===== 统一三栏容器(对齐原型:一张卡内的 左范围栏 / 中内容 / 右详情) ===== */
-.browse { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; align-items: stretch; }
+.browse { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; align-items: stretch; flex: 1 1 auto; }
 .browse > :not(.browse__rail) { grid-column: auto; min-width: 0; }
 .browse__pagehead { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; }
 .browse__h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
@@ -2744,7 +2767,9 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   display: grid;
   grid-template-columns: 190px minmax(0, 1fr) 280px;
   grid-template-rows: auto minmax(0, 1fr);
-  height: min(calc(100vh - 268px), 720px);
+  /* 撑满主区剩余高度(主区是纵向 flex),不再写死 720px 上限 */
+  flex: 1 1 auto;
+  height: auto;
   min-height: 460px;
   overflow: hidden;
   border: var(--stroke) solid var(--l-outline);
@@ -2793,6 +2818,8 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   width: auto;
   border-left: var(--stroke) solid var(--l-outline);
 }
+/* 窄屏底部抽屉的蒙层:只在抽屉打开时渲染 */
+.browse__sheetmask { position: fixed; inset: 0; z-index: 619; background: rgb(15 23 42 / 24%); }
 .browse__stats {
   position: sticky;
   bottom: calc(var(--sp-3) * -1);
@@ -2806,10 +2833,13 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 }
 @media (max-width: 1180px) {
   .browse__wrap { grid-template-columns: 170px minmax(0, 1fr); }
-  /* 窄屏把详情变成底部抽屉:选中条目即可看,点 × 关闭 */
+  /* 窄屏把详情变成底部抽屉:选中条目即可看,点 × 关闭。
+     未选中任何条目时不渲染抽屉,避免一块空面板长期盖住左栏下半部分。 */
+  .browse__wrap[data-detail=''] .browse__detail { display: none; }
   .browse__detail {
     position: fixed;
-    left: var(--sp-2);
+    /* 让开左侧范围栏,抽屉不挡左栏点击 */
+    left: calc(170px + var(--sp-3));
     right: var(--sp-2);
     bottom: var(--sp-2);
     z-index: 620;
@@ -2818,6 +2848,8 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     box-shadow: 0 18px 44px rgb(15 23 42 / 22%);
     box-shadow: 0 18px 44px rgb(15 23 42 / 22%);
   }
+  /* 抽屉里预览图别按 16:9 撑满整屏,否则下面的元信息与操作全被挤出可视区 */
+  .browse__detail :deep(.dpanel__prev) { aspect-ratio: auto; height: 84px; margin: var(--sp-2) var(--sp-3); }
 }
 @media (max-width: 900px) {
   .browse__wrap { grid-template-columns: minmax(0, 1fr); }
@@ -2842,6 +2874,8 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   }
   .browse__head, .browse__main { grid-column: 1; }
   .browse__railbtn { display: inline-flex; }
+  /* 左栏已隐藏,抽屉回到整宽 */
+  .browse__detail { left: var(--sp-2); }
   .browse__strip-note { width: 100%; margin-left: 0; }
   /* 触控目标不小于 44px */
   .browse__op { min-height: 44px; }

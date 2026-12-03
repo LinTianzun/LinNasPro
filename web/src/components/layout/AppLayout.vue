@@ -191,6 +191,9 @@ onBeforeUnmount(() => {
 .shell__main {
   flex: 1;
   min-width: 0;
+  /* 纵向 flex:页面可用 flex:1 撑满可视高度(文件浏览/保险箱),其余页面按内容高度滚动 */
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--sp-4) clamp(var(--sp-4), 2.2vw, var(--sp-8)) var(--sp-8);
