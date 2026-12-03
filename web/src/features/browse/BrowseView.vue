@@ -258,11 +258,21 @@ function scheduleCounts(delay = 300) {
 }
 const showDetail = computed(() => !!detailTag.value)
 const scopeActive = computed(() => {
+  // 聚合范围(收藏/合集/分享/回收站)也要点亮左栏对应项,否则看起来仍停在「全部文件」
+  if (aggScope.value) return aggScope.value
   if (typeKind.value) return `type:${typeKind.value}`
   return store.libId ? `lib:${store.libId}` : 'all'
 })
 const FILTER_LABELS: Record<string, string> = {
   all: '全部', folder: '文件夹', video: '视频', image: '图片', audio: '音乐', doc: '文档', archive: '压缩包', other: '其他',
+}
+/** 按类型视图:图片/视频直接出缩略图(失败后回退图标)。 */
+const typeThumbable = computed(() => typeKind.value === 'image' || typeKind.value === 'video')
+const tvThumbFailed = ref<Set<string>>(new Set())
+function markTvThumbFailed(vpath: string) {
+  const next = new Set(tvThumbFailed.value)
+  next.add(vpath)
+  tvThumbFailed.value = next
 }
 const TYPE_LABELS: Record<string, string> = {
   doc: '文档', image: '图片', video: '视频', audio: '音乐', archive: '压缩包', other: '其他文件',
@@ -474,6 +484,25 @@ async function loadAgg() {
           libName: libNameOf(sp.lib),
           url: sh.url,
           sub: sh.expired ? '已失效' : `访问 ${sh.visits} · 下载 ${sh.downloads}`,
+          chips: [
+            sh.expired ? '已失效' : sh.disabled ? '已停用' : sh.hasPassword ? '口令' : '公开',
+            ...(sh.oneTime ? ['一次性'] : []),
+            ...(sh.allowDownload ? [] : ['禁下载']),
+          ],
+          fields: [
+            { label: '链接', value: sh.url || '—' },
+            { label: '有效期', value: sh.expiresAt ? fmtTime(toSec(sh.expiresAt) ?? 0) : '长期有效' },
+            {
+              label: '下载',
+              value: `${sh.downloads} / ${sh.remaining < 0 ? '∞' : sh.remaining}`,
+            },
+            {
+              label: '访问',
+              value: sh.lastVisitAt
+                ? `${sh.visits} 次 · ${fmtTime(toSec(sh.lastVisitAt) ?? 0)}`
+                : `${sh.visits} 次`,
+            },
+          ],
           stats: [
             { label: '状态', value: sh.expired ? '已失效' : sh.disabled ? '已停用' : '有效' },
             { label: '访问次数', value: `${sh.visits} 次` },
@@ -493,6 +522,17 @@ async function loadAgg() {
   } finally {
     aggLoading.value = false
   }
+}
+
+/** 单击聚合卡片:合集本身就是容器,单击直接打开内容;其余范围只选中(看详情)。 */
+function onAggCardClick(r: AggRow) {
+  if (aggScope.value === 'collections') {
+    aggRow.value = r
+    if (r.lines?.length) collRow.value = r
+    else toast('这个合集还没有内容', 'info')
+    return
+  }
+  aggRow.value = r
 }
 
 /** 双击聚合行:收藏项跳到所在目录;回收站/合集/分享提示或跳转 */
@@ -725,8 +765,59 @@ async function emptyTrash() {
   }
 }
 
+// ---- 回收站多选(表格范式:全选 / 逐项勾选 / 批量恢复) ----
+const trashSel = ref<Set<string>>(new Set())
+const trashAllSelected = computed(
+  () => aggSorted.value.length > 0 && trashSel.value.size === aggSorted.value.length,
+)
+const trashSomeSelected = computed(() => trashSel.value.size > 0 && !trashAllSelected.value)
+/** 回收站保留天数(服务端默认 30 天,到期自动清理)。 */
+const TRASH_KEEP_DAYS = 30
+
+function remainText(ts?: number) {
+  if (!ts) return '—'
+  const days = Math.ceil(TRASH_KEEP_DAYS - (Date.now() / 1000 - ts) / 86400)
+  return days > 0 ? `${days} 天` : '即将清理'
+}
+function toggleTrashSel(key: string) {
+  const next = new Set(trashSel.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  trashSel.value = next
+}
+function toggleTrashAll() {
+  trashSel.value = trashAllSelected.value ? new Set() : new Set(aggSorted.value.map((r) => r.key))
+}
+async function restoreSelectedTrash() {
+  const rows = aggSorted.value.filter((r) => trashSel.value.has(r.key))
+  if (!rows.length) return
+  if (
+    !(await askConfirm({
+      title: '恢复选中项',
+      text: `把选中的 ${rows.length} 项恢复到删除前的目录?同名文件会被自动改名。`,
+      confirmText: '恢复',
+    }))
+  ) {
+    return
+  }
+  let ok = 0
+  let fail = 0
+  for (const r of rows) {
+    try {
+      await trashRestore(r.key, r.lib || '')
+      ok++
+    } catch {
+      fail++
+    }
+  }
+  trashSel.value = new Set()
+  toast(fail ? `已恢复 ${ok} 项,${fail} 项失败` : `已恢复 ${ok} 项`, fail ? 'err' : 'ok')
+  await refreshAggAfterChange()
+}
+
 watch(() => route.query.scope, () => {
   aggRow.value = null
+  trashSel.value = new Set()
   if (aggScope.value) void loadAgg()
 }, { immediate: true })
 
@@ -2107,9 +2198,9 @@ const showLoadMore = computed(
         @drop-on="(e, vp) => onDropTo(vp, e)"
       />
 
-      <div v-else class="browse__scope">
-        <LnIcon :name="typeKind ? 'filter' : 'folder'" :size="15" />
-        <span>{{ typeKind ? typeLabel(typeKind) + ' · 全部存储库' : '全部文件' }}</span>
+      <div v-else-if="!typeKind" class="browse__scope">
+        <LnIcon name="folder" :size="15" />
+        <span>全部文件</span>
       </div>
       <button
         v-if="!aggScope"
@@ -2144,7 +2235,17 @@ const showLoadMore = computed(
       />
       <button
         v-if="aggScope === 'trash' && aggRows.length"
-        class="agg__act"
+        class="agg__act agg__act--primary"
+        type="button"
+        data-testid="trash-restore-selected"
+        :disabled="!trashSel.size"
+        @click="restoreSelectedTrash"
+      >
+        恢复选中项{{ trashSel.size ? `(${trashSel.size})` : '' }}
+      </button>
+      <button
+        v-if="aggScope === 'trash' && aggRows.length"
+        class="agg__act agg__act--danger"
         type="button"
         data-testid="trash-empty"
         @click="emptyTrash"
@@ -2188,20 +2289,104 @@ const showLoadMore = computed(
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
       <div v-if="aggScope" class="agg">
-        <div v-if="aggSorted.length" class="agg__grid" :class="{ 'agg__grid--list': store.mode === 'list' }">
+        <!-- 回收站:表格 + 多选(参考设计稿:名称 / 大小 / 原位置 / 删除时间 / 剩余 + 恢复·彻底删除) -->
+        <div v-if="aggScope === 'trash' && aggSorted.length" class="trash" data-testid="trash-table">
+          <div class="trash__head">
+            <label class="trash__check">
+              <input
+                type="checkbox"
+                data-testid="trash-select-all"
+                :checked="trashAllSelected"
+                :indeterminate.prop="trashSomeSelected"
+                @change="toggleTrashAll"
+              >
+            </label>
+            <span>名称</span>
+            <span>大小</span>
+            <span>原位置</span>
+            <span>删除时间</span>
+            <span>剩余</span>
+            <span />
+          </div>
+          <div
+            v-for="r in aggSorted"
+            :key="r.key"
+            class="trash__row"
+            :class="{ 'is-sel': trashSel.has(r.key), 'is-cur': aggRow?.key === r.key }"
+          >
+            <label class="trash__check">
+              <input
+                type="checkbox"
+                data-testid="trash-check"
+                :checked="trashSel.has(r.key)"
+                @change="toggleTrashSel(r.key)"
+              >
+            </label>
+            <span class="trash__name">
+              <span class="trash__ic" :data-kind="r.isDir ? 'dir' : fileKind(r.name)">
+                <LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="16" />
+              </span>
+              <span class="trash__nm" :title="r.name" @click="aggRow = r">{{ r.name }}</span>
+            </span>
+            <span class="trash__size">{{ r.size ? fmtSize(r.size) : '—' }}</span>
+            <span class="trash__path" :title="r.path">{{ r.path || '—' }}</span>
+            <span class="trash__time">{{ fmtTime(r.time ?? 0) }}</span>
+            <span class="trash__remain">{{ remainText(r.time) }}</span>
+            <span class="trash__ops">
+              <LnBtn size="sm" variant="ghost" data-testid="trash-restore" @click="restoreAggRow(r)">恢复</LnBtn>
+              <LnBtn size="sm" variant="danger" data-testid="trash-purge" @click="runAggAction(r, 'purge')">彻底删除</LnBtn>
+            </span>
+          </div>
+        </div>
+        <div
+          v-else-if="aggSorted.length"
+          class="agg__grid"
+          :class="{ 'agg__grid--list': store.mode === 'list' && aggScope !== 'shares', 'agg__grid--shares': aggScope === 'shares' }"
+        >
           <div
             v-for="r in aggSorted"
             :key="r.key"
             class="aggcard"
-            :class="{ 'is-cur': aggRow?.key === r.key }"
+            :class="{ 'is-cur': aggRow?.key === r.key, 'aggcard--share': aggScope === 'shares' }"
             :title="r.path || r.name"
           >
-            <button class="aggcard__main" type="button" @click="aggRow = r" @dblclick="openAggRow(r)">
+            <!-- 分享:卡内直接给链接/有效期/下载/访问 + 复制·统计·撤销(对齐设计稿) -->
+            <div v-if="aggScope === 'shares'" class="sharecard" @click="onAggCardClick(r)" @dblclick="openAggRow(r)">
+              <div class="sharecard__head">
+                <span class="sharecard__ic"><LnIcon name="link" :size="18" /></span>
+                <span class="sharecard__name" :title="r.name">{{ r.name }}</span>
+                <span
+                  v-for="c in r.chips || []"
+                  :key="c"
+                  class="sharecard__chip"
+                  :class="{
+                    'sharecard__chip--warn': c === '已失效' || c === '禁下载',
+                    'sharecard__chip--ok': c === '公开',
+                    'sharecard__chip--info': c === '口令' || c === '一次性',
+                  }"
+                >{{ c }}</span>
+              </div>
+              <p class="sharecard__path" :title="r.path">{{ r.libName }} · {{ r.path || '/' }}</p>
+              <dl class="sharecard__rows">
+                <div v-for="f in r.fields || []" :key="f.label" class="sharecard__row">
+                  <dt>{{ f.label }}</dt>
+                  <dd :class="{ 'is-link': f.label === '链接' }" :title="f.value">{{ f.value }}</dd>
+                </div>
+              </dl>
+              <div class="sharecard__ops">
+                <button type="button" class="sharecard__op" data-testid="share-card-copy" @click.stop="runAggAction(r, 'copy')">复制</button>
+                <button type="button" class="sharecard__op" data-testid="share-card-edit" @click.stop="runAggAction(r, 'editlink')">改码</button>
+                <button type="button" class="sharecard__op" data-testid="share-card-stats" @click.stop="runAggAction(r, 'stats')">统计</button>
+                <button type="button" class="sharecard__op sharecard__op--danger" data-testid="share-card-revoke" @click.stop="runAggAction(r, 'revoke')">撤销</button>
+              </div>
+            </div>
+            <button v-else class="aggcard__main" type="button" @click="onAggCardClick(r)" @dblclick="openAggRow(r)">
               <div class="aggcard__thumb"><LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="26" /></div>
               <div class="aggcard__name">{{ r.name }}</div>
               <div class="aggcard__meta">{{ r.sub || (r.libName ? r.libName + ' · ' + (r.path || '/') : '') }}</div>
             </button>
             <button
+              v-if="aggScope !== 'shares'"
               class="aggcard__more"
               type="button"
               title="更多操作"
@@ -2238,9 +2423,21 @@ const showLoadMore = computed(
             @click="typeRow = h"
             @dblclick="activateTypeRow(h)"
           >
-            <LnIcon :name="fileIcon(h.name, false)" :size="16" class="tvrow__ic" />
+            <span class="tvrow__thumb" :data-kind="typeKind">
+              <img
+                v-if="typeThumbable && !tvThumbFailed.has(h.vpath)"
+                :src="filesApi.thumbUrl(h.vpath, 320)"
+                alt=""
+                loading="lazy"
+                decoding="async"
+                @error="markTvThumbFailed(h.vpath)"
+              >
+              <LnIcon v-else :name="fileIcon(h.name, false)" :size="30" />
+              <span v-if="typeKind === 'video'" class="tvrow__play"><LnIcon name="play" :size="20" /></span>
+              <span class="tvrow__kbd">{{ typeLabel(typeKind) }}</span>
+            </span>
             <span class="tvrow__main">
-              <span class="tvrow__name">{{ h.name }}</span>
+              <span class="tvrow__name" :title="h.name">{{ h.name }}</span>
               <span class="tvrow__dir">{{ h.libName }} · {{ h.dir }}</span>
             </span>
             <span class="tvrow__size">{{ fmtSize(h.size) }}</span>
@@ -3026,9 +3223,9 @@ const showLoadMore = computed(
 }
 .tvrow {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) 84px 104px;
+  grid-template-columns: 34px minmax(0, 1fr) 84px 104px;
   align-items: center; gap: var(--sp-3);
-  padding: 10px var(--sp-4);
+  padding: 9px var(--sp-4);
   border: 0; border-bottom: var(--stroke) solid var(--l-outline);
   background: transparent; text-align: left;
   font-size: var(--fs-sm); color: var(--l-text); cursor: pointer;
@@ -3036,22 +3233,77 @@ const showLoadMore = computed(
 .tvrow:last-child { border-bottom: 0; }
 .tvrow:hover { background: rgb(40 91 200 / 0.05); background: color-mix(in srgb, var(--l-primary) 5%, transparent); }
 .tvrow.is-cur { background: rgb(40 91 200 / 0.10); background: color-mix(in srgb, var(--l-primary) 10%, transparent); }
-.tvrow__ic { color: var(--l-primary); }
+/* 缩略图/图标底板:列表态是小方块,网格态是 16:10 封面 */
+.tvrow__thumb {
+  position: relative; overflow: hidden; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 9px;
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
+  color: var(--l-primary);
+}
+.tvrow__thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tvrow__thumb[data-kind='video'] { background: var(--l-surface-high); background: color-mix(in srgb, #8b5cf6 12%, var(--l-surface-high)); color: #7c3aed; }
+.tvrow__thumb[data-kind='audio'] { background: var(--l-surface-high); background: color-mix(in srgb, #ec4899 12%, var(--l-surface-high)); color: #db2777; }
+.tvrow__thumb[data-kind='doc'] { background: var(--l-surface-high); background: color-mix(in srgb, #22c55e 12%, var(--l-surface-high)); color: #16a34a; }
+.tvrow__thumb[data-kind='archive'] { background: var(--l-surface-high); background: color-mix(in srgb, #f59e0b 14%, var(--l-surface-high)); color: #b45309; }
+.tvrow__play, .tvrow__kbd { display: none; }
 .tvrow__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; line-height: 1.35; }
 .tvrow__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .tvrow__dir, .tvrow__time { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tvrow__size { font-size: var(--fs-caption); color: var(--l-text-dim); text-align: right; font-variant-numeric: tabular-nums; }
 .tv__more { display: flex; justify-content: center; padding: var(--sp-2) 0; }
-/* 网格模式:按类型聚合也支持卡片(与我的文件网格视觉一致) */
-.tv__list--grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-3);
-  background: transparent; border: 0; border-radius: 0; overflow: visible; }
-.tv__list--grid .tvrow { display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
-  padding: var(--sp-3); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
-  background: var(--l-surface); min-height: 0; }
+
+/* 网格模式:按类型聚合的卡片(参考「媒体库」质感:封面 + 悬浮态 + 类型角标) */
+.tv__list--grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: var(--sp-3);
+  background: transparent; border: 0; border-radius: 0; overflow: visible;
+}
+.tv__list--grid .tvrow {
+  display: flex; flex-direction: column; align-items: stretch; gap: 0;
+  padding: 0; overflow: hidden;
+  border: var(--stroke) solid var(--l-outline); border-radius: 14px;
+  background: var(--l-surface); min-height: 0;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
 .tv__list--grid .tvrow:last-child { border-bottom: var(--stroke) solid var(--l-outline); }
-.tv__list--grid .tvrow:hover { border-color: var(--l-primary); }
-.tv__list--grid .tvrow__ic { flex: none; }
-.tv__list--grid .tvrow__main { width: 100%; }
+.tv__list--grid .tvrow:hover {
+  border-color: var(--l-outline);
+  border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
+  box-shadow: 0 12px 26px -16px rgb(15 23 42 / 42%);
+  transform: translateY(-1px);
+}
+.tv__list--grid .tvrow.is-cur {
+  border-color: var(--l-outline);
+  border-color: color-mix(in srgb, var(--l-primary) 58%, var(--l-outline));
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface));
+}
+.tv__list--grid .tvrow__thumb {
+  width: 100%; height: auto; aspect-ratio: 16 / 10; border-radius: 0;
+  background: var(--l-surface-high);
+}
+.tv__list--grid .tvrow__thumb[data-kind='image'] { background: var(--l-surface-high); background: color-mix(in srgb, #4f6ef7 14%, var(--l-surface-high)); color: #3b5bdb; }
+.tv__list--grid .tvrow__thumb[data-kind='video'] { background: var(--l-surface-high); background: color-mix(in srgb, #8b5cf6 16%, var(--l-surface-high)); color: #7c3aed; }
+.tv__list--grid .tvrow__thumb[data-kind='audio'] { background: var(--l-surface-high); background: color-mix(in srgb, #ec4899 14%, var(--l-surface-high)); color: #db2777; }
+.tv__list--grid .tvrow__thumb[data-kind='doc'] { background: var(--l-surface-high); background: color-mix(in srgb, #22c55e 14%, var(--l-surface-high)); color: #16a34a; }
+.tv__list--grid .tvrow__thumb[data-kind='archive'] { background: var(--l-surface-high); background: color-mix(in srgb, #f59e0b 16%, var(--l-surface-high)); color: #b45309; }
+.tv__list--grid .tvrow__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.tv__list--grid .tvrow__play {
+  display: flex; position: absolute; inset: 0; align-items: center; justify-content: center;
+  color: #fff; background: rgb(15 23 42 / 18%); background: radial-gradient(circle at center, rgb(15 23 42 / 42%), rgb(15 23 42 / 8%) 70%);
+  opacity: 0; transition: opacity 0.18s ease;
+}
+.tv__list--grid .tvrow:hover .tvrow__play, .tv__list--grid .tvrow.is-cur .tvrow__play { opacity: 1; }
+.tv__list--grid .tvrow__kbd {
+  display: inline-flex; position: absolute; left: 8px; bottom: 8px; padding: 1px 8px;
+  border-radius: 999px; font-size: 11px; line-height: 18px; color: #fff;
+  background: rgb(15 23 42 / 55%);
+}
+.tv__list--grid .tvrow__main { width: auto; padding: 10px 12px 0; gap: 3px; }
+.tv__list--grid .tvrow__name { font-size: var(--fs-sm); font-weight: 600; }
+.tv__list--grid .tvrow__dir { font-size: 11px; }
 .tv__list--grid .tvrow__size,
 .tv__list--grid .tvrow__time { display: none; }
 
@@ -3255,9 +3507,15 @@ const showLoadMore = computed(
 .aggcard:hover .aggcard__more,
 .aggcard__more:focus-visible { opacity: 1; }
 .aggcard__more:hover { color: var(--l-primary); border-color: var(--l-primary); }
-.agg__act { margin-left: var(--sp-2); padding: 2px 9px; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
-  background: transparent; color: var(--l-danger); font-size: var(--fs-xs); cursor: pointer; }
+.agg__act { margin-left: var(--sp-2); padding: 4px 11px; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
+  background: transparent; color: var(--l-danger); font-size: var(--fs-xs); cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease; }
 .agg__act:hover { border-color: var(--l-danger); }
+.agg__act--primary { color: var(--l-primary); }
+.agg__act--primary:hover { border-color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 8%, transparent); }
+.agg__act--danger { color: var(--l-danger); }
+.agg__act:disabled { opacity: 0.45; cursor: not-allowed; }
+.agg__act:disabled:hover { border-color: var(--l-outline); }
 .aggcard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
 .aggcard.is-cur { border-color: var(--l-primary); box-shadow: 0 0 0 2px rgb(40 91 200 / 0.22); box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent); }
 .aggcard__thumb { aspect-ratio: 16 / 10; display: grid; place-items: center;
@@ -3279,6 +3537,83 @@ const showLoadMore = computed(
 .agg__grid--list .aggcard__name { margin: 0; flex: 0 1 auto; }
 .agg__grid--list .aggcard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
 .agg__grid--list .aggcard__more { position: static; margin-left: var(--sp-2); flex: none; opacity: 1; }
+
+/* 分享卡:卡内直接展示 链接/有效期/下载/访问 + 复制·统计·撤销(对齐设计稿) */
+.agg__grid--shares { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.aggcard--share { padding: 0; }
+.sharecard { display: flex; flex-direction: column; min-width: 0; padding: 13px 14px 12px; cursor: pointer; }
+.sharecard__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sharecard__ic { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none;
+  border-radius: 9px; color: var(--l-primary);
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface-high)); }
+.sharecard__name { min-width: 0; flex: 1 1 auto; font-size: var(--fs-sm); font-weight: 600; color: var(--l-text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sharecard__chip { flex: none; padding: 1px 8px; border-radius: 999px; font-size: 11px; line-height: 17px;
+  color: var(--l-text-dim); background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); }
+.sharecard__chip--ok { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
+.sharecard__chip--warn { color: var(--l-danger); border-color: var(--l-danger); border-color: color-mix(in srgb, var(--l-danger) 30%, transparent); }
+.sharecard__chip--info { color: var(--l-primary); border-color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 28%, transparent); }
+.sharecard__path { margin: 7px 0 0 38px; font-size: 11px; color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sharecard__rows { margin: 9px 0 0; padding: 8px 0 0; border-top: var(--stroke) dashed var(--l-outline); display: flex; flex-direction: column; gap: 6px; }
+.sharecard__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); min-width: 0; }
+.sharecard__row dt { flex: none; font-size: var(--fs-xs); color: var(--l-text-dim); }
+.sharecard__row dd { margin: 0; min-width: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--l-text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sharecard__row dd.is-link { color: var(--l-primary); font-family: var(--font-mono, ui-monospace, monospace); }
+.sharecard__ops { display: flex; gap: 8px; margin-top: 11px; }
+.sharecard__op { flex: 1 1 0; padding: 5px 0; border-radius: 8px; border: var(--stroke) solid var(--l-outline);
+  background: transparent; color: var(--l-text-dim); font-size: var(--fs-xs); cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease; }
+.sharecard__op:hover { border-color: var(--l-primary); color: var(--l-primary);
+  background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 6%, transparent); }
+.sharecard__op--danger { color: var(--l-danger); }
+.sharecard__op--danger:hover { border-color: var(--l-danger); color: var(--l-danger);
+  background: var(--l-surface); background: color-mix(in srgb, var(--l-danger) 7%, transparent); }
+@media (max-width: 1180px) {
+  .agg__grid--shares { grid-template-columns: 1fr; }
+}
+
+/* 回收站:表格范式(名称 / 大小 / 原位置 / 删除时间 / 剩余 + 恢复·彻底删除) */
+.trash { background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); overflow: hidden; }
+.trash__head, .trash__row {
+  display: grid; grid-template-columns: 34px minmax(0, 1.6fr) 86px minmax(0, 1.1fr) 132px 76px 168px;
+  align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3);
+}
+.trash__head { height: 38px; border-bottom: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high); font-size: var(--fs-xs); color: var(--l-text-dim); }
+.trash__row { min-height: 54px; border-bottom: var(--stroke) solid var(--l-outline);
+  transition: background-color 0.15s ease, box-shadow 0.15s ease; }
+.trash__row:last-child { border-bottom: 0; }
+.trash__row:hover { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 4%, transparent);
+  box-shadow: inset 2px 0 0 var(--l-primary); }
+.trash__row.is-sel { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 8%, transparent); }
+.trash__row.is-cur { box-shadow: inset 0 0 0 2px var(--l-primary); }
+.trash__check { display: inline-flex; align-items: center; justify-content: center; }
+.trash__check input { width: 15px; height: 15px; accent-color: var(--l-primary); cursor: pointer; }
+.trash__name { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.trash__ic { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none;
+  border-radius: 8px; background: var(--l-surface-high); color: var(--l-primary); }
+.trash__ic[data-kind='video'] { color: #7c3aed; }
+.trash__ic[data-kind='image'] { color: #3b5bdb; }
+.trash__ic[data-kind='doc'] { color: #16a34a; }
+.trash__ic[data-kind='archive'] { color: #b45309; }
+.trash__nm { min-width: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--l-text); cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash__nm:hover { color: var(--l-primary); }
+.trash__size, .trash__time, .trash__remain { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.trash__path { font-size: var(--fs-caption); color: var(--l-text-dim); font-family: var(--font-mono, ui-monospace, monospace);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash__ops { display: flex; gap: 6px; justify-content: flex-end; }
+@media (max-width: 1180px) {
+  .trash__head, .trash__row { grid-template-columns: 30px minmax(0, 1.6fr) 74px 120px 70px 150px; }
+  .trash__head > span:nth-child(4), .trash__row > .trash__path { display: none; }
+}
+@media (max-width: 760px) {
+  .trash__head, .trash__row { grid-template-columns: 28px minmax(0, 1fr) 60px 140px; }
+  .trash__head > span:nth-child(3), .trash__head > span:nth-child(4), .trash__head > span:nth-child(5),
+  .trash__row > .trash__size, .trash__row > .trash__path, .trash__row > .trash__time { display: none; }
+}
 
 /* 合集内容弹窗 */
 .collview {

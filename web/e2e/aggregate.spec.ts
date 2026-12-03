@@ -61,7 +61,7 @@ test.describe('聚合范围', () => {
     })
     await page.route('**/api/trash/restore', (r) => r.fulfill({ json: { restored: '/个人文档' } }))
     await page.goto('/#/browse?scope=trash')
-    await aggAction(page, '恢复')
+    await page.getByTestId('trash-restore').first().click()
     await expect(page.locator('.ln-toast').filter({ hasText: '已恢复' }).first()).toBeVisible()
     expect(posted.length).toBe(1)
     expect(posted[0]).toContain('t1')
@@ -74,7 +74,7 @@ test.describe('聚合范围', () => {
     })
     await page.route('**/api/trash/delete', (r) => r.fulfill({ json: { ok: true } }))
     await page.goto('/#/browse?scope=trash')
-    await aggAction(page, '彻底删除')
+    await page.getByTestId('trash-purge').first().click()
     await expect(page.getByTestId('confirm-ok')).toBeVisible()
     expect(deleted).toBe(0)
     await page.getByTestId('confirm-ok').click()
@@ -101,20 +101,21 @@ test.describe('聚合范围', () => {
     })
     await page.route('**/api/shares?id=*', (r) => r.fulfill({ json: { ok: true } }))
     await page.goto('/#/browse?scope=shares')
-    await expect(page.getByTestId('agg-more')).toHaveCount(1)
+    await expect(page.getByTestId('share-card-copy')).toHaveCount(1)
+    await expect(page.getByTestId('share-card-edit').first()).toBeVisible()
 
-    await aggAction(page, '复制链接')
+    await page.getByTestId('share-card-copy').first().click()
     const clip = await page.evaluate(() => navigator.clipboard.readText())
     expect(clip).toContain('/s/abc123')
 
-    await aggAction(page, '访问统计')
+    await page.getByTestId('share-card-stats').first().click()
     const stats = page.getByTestId('agg-stats')
     await expect(stats).toContainText('访问次数')
     await expect(stats).toContainText('3 次')
     await expect(stats).toContainText('192.168.1.20')
     await page.locator('.ln-modal__foot').getByRole('button', { name: '关闭' }).click()
 
-    await aggAction(page, '撤销分享')
+    await page.getByTestId('share-card-revoke').first().click()
     await page.getByTestId('confirm-ok').click()
     await expect.poll(() => revoked).toBe(1)
   })
@@ -149,7 +150,7 @@ test.describe('聚合范围', () => {
       return route.fulfill({ json: { id: 's1', code: 'spring-2024', url: '/s/spring-2024' } })
     })
     await page.goto('/#/browse?scope=shares')
-    await aggAction(page, '改分享码')
+    await page.getByTestId('share-card-edit').first().click()
     await page.getByTestId('share-code-input').fill('spring-2024')
     await page.getByTestId('share-code-ok').click()
     await expect(page.locator('.ln-toast').filter({ hasText: 'spring-2024' })).toBeVisible()
@@ -244,13 +245,19 @@ test.describe('聚合范围的列表与网格切换', () => {
     expect(await grid.evaluate((el) => getComputedStyle(el).display)).toBe('flex')
   })
 
-  test('回收站范围:列表与网格切换同样生效', async ({ page }) => {
+  test('回收站范围:以表格渲染,可多选与全选', async ({ page }) => {
     await page.goto('/#/browse?scope=trash')
-    const grid = page.locator('.agg__grid')
-    await expect(grid).toHaveClass(/agg__grid--list/)
-    await page.getByTestId('view-grid').click()
-    await expect(grid).not.toHaveClass(/agg__grid--list/)
-    expect(await page.locator('.aggcard').first().evaluate((el) => getComputedStyle(el).flexDirection)).toBe('column')
+    const table = page.locator('.trash')
+    await expect(table).toBeVisible()
+    // 表头 + 一行数据
+    await expect(page.getByTestId('trash-select-all')).toBeVisible()
+    await expect(page.getByTestId('trash-restore')).toHaveCount(1)
+    await expect(page.getByTestId('trash-purge')).toHaveCount(1)
+    // 全选后「恢复选中项」可用
+    const restoreSel = page.getByTestId('trash-restore-selected')
+    await expect(restoreSel).toBeDisabled()
+    await page.getByTestId('trash-select-all').click()
+    await expect(restoreSel).toBeEnabled()
   })
 
   test('按类型范围:网格模式渲染成卡片', async ({ page }) => {

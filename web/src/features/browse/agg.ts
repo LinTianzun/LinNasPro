@@ -26,6 +26,10 @@ export interface AggRow {
   stats?: { label: string; value: string }[]
   /** 「复制清单」的内容行(合集范围:条目虚拟路径) */
   lines?: string[]
+  /** 卡片右上角的小徽标(分享:公开 / 口令 / 一次性 / 已失效) */
+  chips?: string[]
+  /** 卡片内联的键值行(分享:链接 / 有效期 / 下载 / 访问) */
+  fields?: { label: string; value: string }[]
 }
 
 /** 聚合行可执行的动作。视图层只负责渲染与转发,执行逻辑留在视图。 */
