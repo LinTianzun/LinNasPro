@@ -49,6 +49,20 @@ object BackupConfig {
      * 设备名取值的唯一口径:**设备管理里的本机别名 > 本页历史本地命名 > 机型名**。
      * 请求头 `X-Device-Name` 与备份设置展示都走它,避免两处不一致导致服务端把本机当成新设备。
      */
+    /**
+     * 服务端设备记录里「本机」的 id。
+     *
+     * 服务端 `devices.go` 的 deviceIdentity 对带 X-Device-Id 的请求算 key = `did:<本机 deviceId>`,
+     * 再用 `sha256(key)` 前 6 字节转 hex 当展示 id;这里用同一算法复算,才能精确命中本机那条记录。
+     * (此前直接拿 `Prefs.deviceId()` 去比 `Device.id` 永远不相等,所以别名一直读不到。)
+     */
+    internal fun expectedServerDeviceId(localDeviceId: String): String {
+        val src = "did:" + localDeviceId.trim()
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(src.toByteArray(Charsets.UTF_8))
+        return digest.take(6).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+    }
+
     internal fun resolveDeviceName(alias: String?, local: String?, fallback: String): String =
         alias?.trim()?.takeIf { it.isNotEmpty() }
             ?: local?.trim()?.takeIf { it.isNotEmpty() }
@@ -235,7 +249,10 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
 
         // 设备名以「设备管理」里的本机命名为准(请求头 X-Device-Name 同源),避免本机被当成新设备。
         runCatching {
-            client.devices().firstOrNull { it.id == Prefs.deviceId() }?.alias.orEmpty()
+            val all = client.devices()
+            val selfId = BackupConfig.expectedServerDeviceId(Prefs.deviceId())
+            (all.firstOrNull { it.id == selfId }
+                ?: all.firstOrNull { it.name == BackupConfig.defaultDeviceName() })?.alias.orEmpty()
         }.onSuccess { if (it.isNotBlank()) BackupConfig.setDeviceAlias(ctx, it) }
 
         // 先拉远程控制指令:被其他设备暂停时本次不跑(任务中心已投影为 paused),

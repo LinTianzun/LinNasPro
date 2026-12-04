@@ -1773,4 +1773,24 @@
     <string name="settings_upload_saved">Saved: %1$s KB/s (active uploads apply immediately)</string>
     <string name="settings_upload_invalid">Enter a value between 1 and 1048576 KB/s</string>
     <string name="settings_qr_open_failed">Cannot open the camera:%1$s</string>
+    <!-- Share receiver screen (ShareReceiverActivity): title / overview / target / progress / result / notes -->
+    <string name="share_receiver_title">Incoming share</string>
+    <string name="share_overview_files">%1$d files</string>
+    <string name="share_size_unknown">Size unknown</string>
+    <string name="share_size_partial">(some sizes unknown)</string>
+    <string name="share_target_title">Send to</string>
+    <string name="share_target_dir">Target folder</string>
+    <string name="share_target_dir_auto">Auto: most recently used writable folder</string>
+    <string name="share_upload_progress">Uploading %1$d/%2$d · %3$s</string>
+    <string name="share_bytes_progress">%1$s of %2$s uploaded</string>
+    <string name="share_cancel_upload">Cancel upload</string>
+    <string name="share_working_note">Uploading; keep the app in the foreground. Cancelling discards the uploaded chunks.</string>
+    <string name="share_send_failed">Send failed: %1$s</string>
+    <string name="share_queue_failed">Couldn\'t add to the upload queue: %1$s</string>
+    <string name="share_note">Files are uploaded to the most recently used folder. When sent to the space, they are merged into one message.</string>
+    <string name="share_error_note">You can retry, or check the server connection and sign-in first.</string>
+    <string name="share_empty_hint">Share files or text from another app to start.</string>
+    <string name="share_cancel_confirm_title">Cancel upload?</string>
+    <string name="share_cancel_confirm_body">Uploaded chunks will be discarded; you can share again afterwards.</string>
+    <string name="share_keep_uploading">Keep uploading</string>
 </resources>

@@ -15,5 +15,16 @@ class BackupDeviceNameTest {
     fun bothBlankFallsBackToModel() = assertEquals("Pixel", BackupConfig.resolveDeviceName(null, null, "Pixel"))
 
     @Test
+    fun serverDeviceIdMatchesGoAlgorithm() =
+        assertEquals("363bd301d8dd", BackupConfig.expectedServerDeviceId("0123456789abcdef"))
+
+    @Test
+    fun serverDeviceIdIgnoresSurroundingSpaces() =
+        assertEquals(
+            BackupConfig.expectedServerDeviceId("0123456789abcdef"),
+            BackupConfig.expectedServerDeviceId("  0123456789abcdef  "),
+        )
+
+    @Test
     fun allBlankIsAndroid() = assertEquals("Android", BackupConfig.resolveDeviceName("", "  ", "  "))
 }

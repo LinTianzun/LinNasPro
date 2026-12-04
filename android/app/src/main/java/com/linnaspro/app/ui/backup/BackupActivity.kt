@@ -148,7 +148,10 @@ class BackupActivity : ComponentActivity() {
         lifecycleScope.launch {
             val alias = withContext(Dispatchers.IO) {
                 runCatching {
-                    repo.raw.devices().firstOrNull { it.id == Prefs.deviceId() }?.alias.orEmpty()
+                    val all = repo.raw.devices()
+                    val selfId = BackupConfig.expectedServerDeviceId(Prefs.deviceId())
+                    (all.firstOrNull { it.id == selfId }
+                        ?: all.firstOrNull { it.name == BackupConfig.defaultDeviceName() })?.alias.orEmpty()
                 }.getOrDefault("")
             }
             BackupConfig.setDeviceAlias(this@BackupActivity, alias)

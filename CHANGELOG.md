@@ -1,3 +1,8 @@
+## 未发布（Android 1.9.68，2026-12-04）
+
+- 修复相册备份「本机设备名称」始终读不到设备管理别名：服务端设备 `id` 是 `sha256("did:"+X-Device-Id)` 前 6 字节 hex，与客户端 `deviceId` 不同源；客户端按同一算法复算本机 id 精确命中记录（`name` 兜底），备份页与后台 worker 都改用该口径。
+- 分享接收流程整页 Compose 化：`ShareReceiverScreen.kt`（接收概览 / 目标位置 / 文件列表可移除 / 保存到服务器进度 / 失败重试三态），`ShareReceiverActivity` 从透明浮层 + BottomSheet + AlertDialog 改为独立 Compose 页；新增上传中取消（可确认）、失败可重试；修复重试被 `dispatched` 守卫挡死的缺陷；新增 12 例映射单测与 3 张快照。
+
 ## 未发布（Android 1.9.67，2026-12-04）
 
 - 设置页整页 Compose 化：`PreferencesActivity` 成为唯一设置入口（连接/内容/管理/外观/传输/安全/关于 8 分区 + 分区胶囊），删除 `activity_main.xml` 的 `pageSettings` 页、5 个嵌入 ComposeView、851 行 `SettingsTabController` 与隐藏的 `view_backup_legacy.xml`。

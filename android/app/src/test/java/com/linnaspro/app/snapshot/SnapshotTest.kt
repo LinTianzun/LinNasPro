@@ -41,6 +41,12 @@ import com.linnaspro.app.ui.home.HomeUiState
 import com.linnaspro.app.ui.settings.SettingsScreen
 import com.linnaspro.app.ui.settings.SettingsSection
 import com.linnaspro.app.ui.settings.SettingsUiState
+import com.linnaspro.app.share.ShareFile
+import com.linnaspro.app.ui.share.ShareReceiverActions
+import com.linnaspro.app.ui.share.ShareReceiverData
+import com.linnaspro.app.ui.share.ShareReceiverScreen
+import com.linnaspro.app.ui.share.ShareReceiverState
+import com.linnaspro.app.ui.share.ShareTarget
 import com.linnaspro.app.ui.home.HomeWatchRow
 import com.linnaspro.app.ui.media.MediaScreen
 import com.linnaspro.app.ui.media.MediaScreenState
@@ -386,6 +392,110 @@ class SnapshotTest {
                     home.serverVersionLabel = "Server 1.18.8"
                 },
             )
+        }
+    }
+
+    // ---------------------------------------------------------------- 分享接收
+    @Test
+    fun shareReceiverScreen() {
+        val state = ShareReceiverState(
+            initialFiles = ShareReceiverData.fileRows(
+                listOf(
+                    ShareFile(
+                        uri = "content://media/1",
+                        name = "IMG_20261204_2312.jpg",
+                        size = 3_412_000L,
+                        mime = "image/jpeg",
+                    ),
+                    ShareFile(
+                        uri = "content://media/2",
+                        name = "Screenrecording-2026-12-04.mp4",
+                        size = 48_120_000L,
+                        mime = "video/mp4",
+                    ),
+                    ShareFile(
+                        uri = "content://media/3",
+                        name = "notes.txt",
+                        size = -1L,
+                        mime = "text/plain",
+                    ),
+                ),
+            ),
+            text = "Weekend trip photos, park them here first.",
+        )
+        state.selectTarget(ShareTarget.STORAGE)
+        state.applyDir("/lib1/share/2026-12")
+        capture("share_receiver") {
+            ShareReceiverScreen(state = state, actions = ShareReceiverActions())
+        }
+    }
+
+    @Test
+    fun shareReceiverWorkingScreen() {
+        val state = ShareReceiverState(
+            initialFiles = ShareReceiverData.fileRows(
+                listOf(
+                    ShareFile(
+                        uri = "content://media/1",
+                        name = "IMG_20261204_2312.jpg",
+                        size = 3_412_000L,
+                        mime = "image/jpeg",
+                    ),
+                    ShareFile(
+                        uri = "content://media/2",
+                        name = "clip.mp4",
+                        size = 48_120_000L,
+                        mime = "video/mp4",
+                    ),
+                    ShareFile(
+                        uri = "content://media/3",
+                        name = "clip-2.mp4",
+                        size = 10_000_000L,
+                        mime = "video/mp4",
+                    ),
+                ),
+            ),
+            text = "",
+        )
+        val total = 61_532_000L
+        state.beginWorking(ShareReceiverData.progressLabel(2, 3, "clip.mp4"))
+        state.progress(
+            ShareReceiverData.progressLabel(2, 3, "clip.mp4"),
+            ShareReceiverData.fraction(3_412_000L, 1_200_000L, total),
+            ShareReceiverData.bytesText(3_412_000L, 1_200_000L, total),
+        )
+        capture("share_receiver_working") {
+            ShareReceiverScreen(state = state, actions = ShareReceiverActions())
+        }
+    }
+
+    @Test
+    fun shareReceiverErrorScreen() {
+        val state = ShareReceiverState(
+            initialFiles = ShareReceiverData.fileRows(
+                listOf(
+                    ShareFile(
+                        uri = "content://media/1",
+                        name = "IMG_20261204_2312.jpg",
+                        size = 3_412_000L,
+                        mime = "image/jpeg",
+                    ),
+                    ShareFile(
+                        uri = "content://media/2",
+                        name = "clip.mp4",
+                        size = 48_120_000L,
+                        mime = "video/mp4",
+                    ),
+                ),
+            ),
+            text = "",
+        )
+        state.selectTarget(ShareTarget.STORAGE)
+        state.applyDir("/lib1/share/2026-12")
+        state.beginWorking(ShareReceiverData.progressLabel(2, 2, "clip.mp4"))
+        state.fail("Read timed out")
+        capture("share_receiver_error") {
+            ShareReceiverScreen(state = state, actions = ShareReceiverActions())
         }
     }
 

@@ -1773,4 +1773,24 @@
     <string name="settings_upload_saved">已保存: %1$s KB/s(正在上传的任务立即生效)</string>
     <string name="settings_upload_invalid">请输入 1–1048576 之间的 KB/s</string>
     <string name="settings_qr_open_failed">无法打开相机:%1$s</string>
+    <!-- 分享接收页(ShareReceiverActivity):标题/概览/目标/进度/结果/说明 -->
+    <string name="share_receiver_title">接收分享</string>
+    <string name="share_overview_files">%1$d 个文件</string>
+    <string name="share_size_unknown">大小未知</string>
+    <string name="share_size_partial">(部分大小未知)</string>
+    <string name="share_target_title">发送到</string>
+    <string name="share_target_dir">目标目录</string>
+    <string name="share_target_dir_auto">自动选择最近使用的可写目录</string>
+    <string name="share_upload_progress">正在上传 %1$d/%2$d · %3$s</string>
+    <string name="share_bytes_progress">已传 %1$s / %2$s</string>
+    <string name="share_cancel_upload">取消上传</string>
+    <string name="share_working_note">上传进行中,请保持 App 在前台;取消后已完成的分块会丢弃。</string>
+    <string name="share_send_failed">发送失败:%1$s</string>
+    <string name="share_queue_failed">加入上传队列失败:%1$s</string>
+    <string name="share_note">文件会上传到最近使用过的目录;发送到对话空间时,文件上传后会合并成一条消息。</string>
+    <string name="share_error_note">可以重试,或先检查服务器连接与账号登录状态。</string>
+    <string name="share_empty_hint">从其他应用分享文件或文字进来即可。</string>
+    <string name="share_cancel_confirm_title">取消上传?</string>
+    <string name="share_cancel_confirm_body">已上传的分块会丢弃,之后可以重新分享。</string>
+    <string name="share_keep_uploading">继续上传</string>
 </resources>
