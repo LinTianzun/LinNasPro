@@ -26,6 +26,7 @@ import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
 import { collectionCreate, collectionDelete, collectionsList } from '@/api/modules/collection'
+import { favFoldersCreate, favFoldersList, type FavFolder } from '@/api/modules/favorites'
 import { sharesDelete, sharesList, sharesUpdate } from '@/api/modules/shares'
 import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/trash'
 import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
@@ -48,6 +49,7 @@ import { newClientId } from '@/lib/space'
 import { askConfirm } from '@/lib/confirm'
 import { vaultImport } from '@/api/modules/vault'
 const CollectionPickModal = defineAsyncComponent(() => import('@/features/collection/CollectionPickModal.vue'))
+const FavFolderPickModal = defineAsyncComponent(() => import('@/features/favorites/FavFolderPickModal.vue'))
 const ShareCreateModal = defineAsyncComponent(() => import('@/features/shares/ShareCreateModal.vue'))
 const ZipPreviewModal = defineAsyncComponent(() => import('./ZipPreviewModal.vue'))
 import type { KindHit, LsEntry } from '@/api/modules/files'
@@ -422,6 +424,7 @@ async function loadAgg() {
   aggLoading.value = true
   try {
     if (sc === 'favorites') {
+      void reloadFavFolders()
       const items = await favoritesList()
       aggRows.value = items.map((f) => {
         const sp = splitFavVPath(f.vpath)
@@ -528,8 +531,7 @@ async function loadAgg() {
 function onAggCardClick(r: AggRow) {
   if (aggScope.value === 'collections') {
     aggRow.value = r
-    if (r.lines?.length) collRow.value = r
-    else toast('这个合集还没有内容', 'info')
+    openCollectionCombo(r)
     return
   }
   aggRow.value = r
@@ -1352,6 +1354,53 @@ const newCollBusy = ref(false)
 /** 加入合集选择器 */
 const collectOpen = ref(false)
 const collectVPaths = ref<string[]>([])
+
+/** 收藏夹(收藏分组):我的收藏范围内的分组条 + 「加入收藏夹」选择器 */
+const favFolders = ref<FavFolder[]>([])
+const favPickOpen = ref(false)
+const favPickVPaths = ref<string[]>([])
+const favNewOpen = ref(false)
+const favNewName = ref('')
+const favNewBusy = ref(false)
+
+function openFavPickForSelection() {
+  if (store.selectedVPaths.length === 0) return
+  favPickVPaths.value = store.selectedVPaths
+  favPickOpen.value = true
+}
+
+function openFavFolder(f: { id: string; name: string }) {
+  void router.push({ path: '/combo', query: { kind: 'favfolder', id: f.id, name: f.name } })
+}
+
+function openCollectionCombo(r: AggRow) {
+  void router.push({ path: '/combo', query: { kind: 'collection', id: r.key, name: r.name } })
+}
+
+async function submitFavCreate() {
+  const name = favNewName.value.trim()
+  if (!name || favNewBusy.value) return
+  favNewBusy.value = true
+  try {
+    const f = await favFoldersCreate(name)
+    favNewName.value = ''
+    favNewOpen.value = false
+    toast(`已创建收藏夹「${f.name}」`, 'ok')
+    await reloadFavFolders()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '创建失败', 'err')
+  } finally {
+    favNewBusy.value = false
+  }
+}
+
+async function reloadFavFolders() {
+  try {
+    favFolders.value = await favFoldersList()
+  } catch {
+    favFolders.value = []
+  }
+}
 
 /** 行菜单「分享」:直接为当前文件 / 文件夹创建分享链接。 */
 const shareOpen = ref(false)
@@ -2289,8 +2338,30 @@ const showLoadMore = computed(
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
       <div v-if="aggScope" class="agg">
+        <!-- 我的收藏:收藏夹分组条(分组是用户自建的,单击直接打开) -->
+        <div v-if="aggScope === 'favorites'" class="favbar" data-testid="favfolders-bar">
+          <div class="favbar__head">
+            <span class="favbar__label"><LnIcon name="star" :size="14" /> 收藏夹</span>
+            <button class="favbar__new" type="button" data-testid="favfolder-create" @click="favNewName = ''; favNewOpen = true">＋ 新建收藏夹</button>
+          </div>
+          <div v-if="favFolders.length" class="favbar__list">
+            <button
+              v-for="f in favFolders"
+              :key="f.id"
+              class="favbar__card"
+              type="button"
+              :data-testid="`favfolder-${f.id}`"
+              @click="openFavFolder(f)"
+            >
+              <LnIcon name="star" :size="15" />
+              <span class="favbar__nm">{{ f.name }}</span>
+              <span class="favbar__ct">{{ f.entries.length }} 项</span>
+            </button>
+          </div>
+          <p v-else class="favbar__empty">还没有收藏夹,可以先把不同目录里的文件归到一组</p>
+        </div>
         <!-- 回收站:表格 + 多选(参考设计稿:名称 / 大小 / 原位置 / 删除时间 / 剩余 + 恢复·彻底删除) -->
-        <div v-if="aggScope === 'trash' && aggSorted.length" class="trash" data-testid="trash-table">
+        <div v-if="aggScope === 'trash' && aggSorted.length && store.mode === 'list'" class="trash" data-testid="trash-table">
           <div class="trash__head">
             <label class="trash__check">
               <input
@@ -2341,7 +2412,7 @@ const showLoadMore = computed(
         <div
           v-else-if="aggSorted.length"
           class="agg__grid"
-          :class="{ 'agg__grid--list': store.mode === 'list' && aggScope !== 'shares', 'agg__grid--shares': aggScope === 'shares' }"
+          :class="{ 'agg__grid--list': store.mode === 'list', 'agg__grid--shares': aggScope === 'shares' && store.mode === 'grid' }"
         >
           <div
             v-for="r in aggSorted"
@@ -2643,10 +2714,22 @@ const showLoadMore = computed(
       @move="pickMode = 'move'"
       @copy="pickMode = 'copy'"
       @collect="openCollectForSelection"
+      @fav="openFavPickForSelection"
       @zip="downloadZipSelection"
       @remove="deleteList = store.selectedVPaths; deleteOpen = true"
       @clear="store.clearSelection()"
     />
+
+    <!-- 新建收藏夹 -->
+    <LnModal v-model="favNewOpen" title="新建收藏夹" width="380px">
+      <LnField label="收藏夹名称">
+        <LnInput v-model="favNewName" data-testid="favfolder-new-input" :maxlength="100" @keyup.enter="submitFavCreate" />
+      </LnField>
+      <template #footer>
+        <LnBtn variant="ghost" @click="favNewOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :disabled="!favNewName.trim() || favNewBusy" data-testid="favfolder-new-submit" @click="submitFavCreate">创建</LnBtn>
+      </template>
+    </LnModal>
 
     <!-- 上传同名冲突 -->
     <LnModal v-model="conflictOpen" title="目标文件夹已有同名文件" width="460px">
@@ -2814,6 +2897,7 @@ const showLoadMore = computed(
 
     <!-- 加入合集 -->
     <CollectionPickModal v-model:open="collectOpen" :vpaths="collectVPaths" />
+    <FavFolderPickModal v-model:open="favPickOpen" :vpaths="favPickVPaths" />
 
     <!-- 改分享码(分享链接 /s/<code> 可自定义) -->
     <LnModal v-model="shareCodeOpen" title="修改分享链接" width="440px">

@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.15 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.18.16 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.92（versionCode 101，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.2.3（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Web 管理端 | 2.3.0（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -32,6 +32,7 @@
 
 ## 最近改动
 
+- 2026-12-04 **音乐独立播放页、合集与收藏夹打开页、分享/回收站视图切换（Web 2.3.0 / 服务端 1.18.16）** —— 媒体库类型段新增「播放」进独立音乐页（`/#/music`，黑胶卡 + 播放列表 + `?path=` 自动播放），移除原底部浮条；分享范围可在网格 / 列表间切换、回收站表格只在列表模式渲染；合集单击进入 `/#/combo` 合集页（计数、失效标记、筛选、列表/网格、重命名、删除、全选/移出，条目按类型分流）；新增收藏分组「收藏夹」：多选栏「加入收藏夹」+「我的收藏」顶部分组条 + `GET/POST /api/favfolders*` 与 `pathEntryMeta`（`server/favfolders.go`、`server/entrymeta.go`）。测试：新增 `server/favfolders_test.go`、`web/e2e/combo.spec.ts`；Vitest 40 文件/282 例、Playwright 全绿、Go 全绿。
 - 2026-12-04 **侧边栏联动、分享卡片、回收站表格、按类型网格、音乐内嵌播放器（Web 2.2.3 / 服务端 1.18.15）** —— 「我的文件」左栏选中态跟随聚合范围（收藏/合集/分享/回收站）；合集单击即开内容弹窗（`collview`），空合集给出提示；文件分享按设计稿重做为卡片（`AggRow.chips` 状态徽标 + `fields` 链接/有效期/下载/访问键值行 + 复制/改码/统计/撤销）并新增「访问统计」动作；回收站改为表格（名称·大小·原位置·删除时间·剩余保留天数）+ 逐条/全选 + 「恢复选中项」，`agg` 行附带 `name/size/modified/origPath/trashPath`；按类型视频/图片/音乐改为缩略图封面网格（16:10）与紧凑列表，视频带抽帧 + 播放蒙层 + 角标；`MediaView` 新增内嵌播放条（`media-bar-*`，循环/上一首/暂停/下一首/关闭，底部占位），`music` 分组与「播放全部 · N 首」入口；图片首批 60 张、网格缩略图宽 240、非首屏 `loading=lazy`+`fetchpriority=low`，服务端 `thumbMaxConcurrent` 2→4；操作日志目标链路核对无误（`client.ts` 的 `X-Audit-Target` → `security.go` `auditTarget`）。测试：Playwright 92 例、Vitest 40 文件 282 例、`vue-tsc`/ESLint/Go 全绿；发布 1.18.15 并重启 52780。
 - 2026-12-04 **界面细节与交互打磨（Web 2.2.2 / 服务端 1.18.14）** —— 主题下拉重做为预览面板（10 套主题两列网格 + 跟随系统，Esc/外点关闭、`aria-checked`）；总览「快捷入口」与「最近活动」换位并重排活动行（类型图标底板 + 等宽目标路径胶囊 + 相对时间 + hover 整行反馈）；文件分享补齐范围标题与「新建分享」（选目录即建，库根用库名），分享码可编辑——服务端 `Share` 增 `code`、新 `POST /api/shares/update`（4–32 位字母数字 `-_`，占用返回 400），`Resolve` 先按 id 再按 code，老 `/s/<id>` 不影响，列表返回实际 URL；修掉聚合与按类型视图误显示「继续加载」（仅库内、未筛选且有下一页时出现）；收藏增删后 `scheduleCounts()` 刷新左栏计数；按清单完成 8 项交互打磨（勾选框 hover/选中才浮现、卡片 hover 只变描边阴影不再位移、统一主色焦点环、存储页小标题主色短杠、宽表格行左侧 2px 主色条、网格非目录卡主色光晕、保险箱点阵底、transition 仅颜色/边框/阴影）。测试：新增主题菜单 2 例与分享相关 4 例，Vitest 39 文件 269 例、Playwright 全量、`vue-tsc`/ESLint、Go 全量均通过；发布 1.18.14 并重启 52780。
 - 2026-12-03 **第九轮反馈收尾（Web 2.2.1 / 服务端 1.18.13）** —— 先查清「上一轮改动看不到」的根因：52780 实例仍在跑旧内嵌产物 `index-BFBih80W.js`（早于全局搜索改版、任务中心速度、审计目标列与设置页重做），换成新构建后这些改动全部可见。随后补两处真实缺口：总览「继续观看」此前恒空——过滤条件误用播放记录里不存在的 `found` 字段，改为「已播进度 > 0」并按最近播放倒序取 3 条、行内显示剩余时间与已看百分比、点击跳目录续播（`?play=` 观察器负责定位并播放）；总览第二屏左右换位（左「存储摘要 → 快捷入口」，右「继续观看 → 媒体统计 → 最近活动」）。任务中心按参考图重排为「名称行（图标 + 名称 + 状态徽标）→ 通栏进度条 → 信息行（进度 · 已传/总量 · 实时速度 · 剩余时间）+ 常显文字按钮（暂停 / 继续 / 重试 / 取消 / 移除）」，完成绿条、失败红条，本地任务同样适配。排查中用「真数据 + 已知口令」的替身实例（复制 `release/linnas-data` 的 users/playback，端口 52840）验证 `/api/playback/recent`、聚合范围列表/网格切换与 `X-Audit-Target` 回填，避免在用户实例上试错。验证：Web Vitest 269 例、Playwright 全量、`vue-tsc` / ESLint 通过；发布 `release/linNasPro-server-1.18.13-windows-amd64.exe` 并重启实例。

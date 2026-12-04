@@ -22,8 +22,6 @@ import { dupScan, dupStatus, overview, type DupStatus } from '@/api/modules/stor
 import { useAppStore } from '@/stores/app'
 import { useTaskStore } from '@/stores/tasks'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
-import { useMusicStore } from '@/stores/music'
-import * as engine from '@/lib/audioEngine'
 import { toast } from '@/stores/toast'
 import { fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { buildTimeline, fmtDuration, monthRange } from '@/lib/mediaTimeline'
@@ -33,7 +31,6 @@ const route = useRoute()
 const app = useAppStore()
 const tasks = useTaskStore()
 const player = usePlayerStore()
-const music = useMusicStore()
 const viewer = useImageViewerStore()
 
 const TYPES: { key: MediaType; label: string; icon: string }[] = [
@@ -338,9 +335,20 @@ function openIn(list: { path: string; name: string }[], i: number) {
   if (i < 0) return
   if (type.value === 'image') {
     viewer.show(list, i)
+  } else if (type.value === 'audio') {
+    // 音乐统一进独立播放界面(不再弹底部播放条)。
+    goMusicPage(list[i]?.path)
   } else {
-    player.play(list, i, type.value === 'audio' ? 'audio' : 'video')
+    player.play(list, i, 'video')
   }
+}
+
+/** 进入音乐播放页;path 指定时要自动从这首开始播。 */
+function goMusicPage(path?: string) {
+  const query: Record<string, string> = {}
+  if (lib.value) query.lib = lib.value
+  if (path) query.path = path
+  router.push({ path: '/music', query })
 }
 function openItem(h: IndexHit) {
   const all = hits.value
@@ -353,13 +361,13 @@ function openItem(h: IndexHit) {
 /** 音频:把分组拼成播放列表交给全局播放器。 */
 function playGroup(g: MediaGroup) {
   const list = g.items.map((it) => ({ path: it.h.path, name: it.h.name }))
-  if (list.length) player.play(list, 0, 'audio')
+  if (list.length) goMusicPage(list[0]?.path)
 }
 
 /** 音频:当前筛选结果全量播放。 */
 function playAllAudio() {
   const list = visibleHits.value.map((h) => ({ path: h.path, name: h.name }))
-  if (list.length) player.play(list, 0, 'audio')
+  if (list.length) goMusicPage(list[0]?.path)
 }
 
 function openGroup(g: MediaGroup, path: string) {
@@ -373,51 +381,6 @@ function openFolder(h: { libId: string; path: string }) {
   router.push({ path: '/browse', query: { lib: h.libId, path: parent } })
 }
 
-const LOOP_UI = [
-  { key: 'list', label: '列表播放' },
-  { key: 'one', label: '单曲循环' },
-  { key: 'random', label: '随机播放' },
-] as const
-/** 音乐视图的底部播放条:与「媒体库」合并后,把原来的播放器卡内嵌进来。 */
-const audioNow = computed(() =>
-  type.value === 'audio' && player.mode === 'audio' && player.open ? player.current : null,
-)
-const loopLabel = computed(() => LOOP_UI.find((m) => m.key === music.loop)?.label ?? '列表播放')
-
-function prevTrack() {
-  if (!player.prev()) engine.seek(0)
-}
-function nextTrack() {
-  const r = player.advance()
-  if (r === 'replay') {
-    engine.seek(0)
-    void engine.play()
-  } else if (r === 'stop') {
-    engine.pause()
-    player.close()
-  }
-}
-function cycleLoop() {
-  const order = ['list', 'one', 'random'] as const
-  const next = order[(order.indexOf(music.loop) + 1) % order.length]
-  music.setLoop(next)
-  player.loop = next
-  toast(`已切换:${LOOP_UI.find((m) => m.key === next)?.label ?? next}`, 'info')
-}
-function closeAudio() {
-  engine.pause()
-  player.close()
-}
-function seekAudio(e: Event) {
-  engine.seek(Number((e.target as HTMLInputElement).value))
-}
-function fmtClock(sec: number): string {
-  if (!Number.isFinite(sec) || sec < 0) return '0:00'
-  const h = Math.floor(sec / 3600)
-  const m = Math.floor((sec % 3600) / 60)
-  const s2 = Math.floor(sec % 60)
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s2).padStart(2, '0')}` : `${m}:${String(s2).padStart(2, '0')}`
-}
 
 const libName = (id: string) => app.libs.find((l) => l.id === id)?.name ?? id
 
@@ -549,6 +512,10 @@ const sizeOptions = [
           @click="view = v.key"
         >
           {{ v.key === 'grid' ? '全部' : v.label }}
+        </button>
+        <button class="med__seg-go" type="button" data-testid="media-play-page" title="进入音乐播放界面" @click="goMusicPage()">
+          <LnIcon name="play" :size="12" />
+          播放
         </button>
       </div>
       <div class="med__tools">
@@ -741,36 +708,6 @@ const sizeOptions = [
       <div v-if="hits.length > 0" ref="sentinel" class="media__more">
         <LnBtn v-if="!exhausted" variant="tonal" size="sm" :loading="loading" @click="loadMore">加载更多</LnBtn>
         <span v-else class="media__end">已全部加载</span>
-      </div>
-      <div v-if="audioNow" class="nowbar" data-testid="media-nowbar">
-        <div class="nowbar__disc" :class="{ 'nowbar__disc--spin': engine.playing.value }">
-          <LnIcon name="music" :size="18" />
-        </div>
-        <div class="nowbar__txt">
-          <span class="nowbar__name" :title="audioNow.name">{{ audioNow.name }}</span>
-          <span class="nowbar__meta">{{ player.index + 1 }} / {{ player.list.length }} · {{ loopLabel }}</span>
-        </div>
-        <span class="nowbar__time">{{ fmtClock(engine.currentTime.value) }}</span>
-        <input
-          class="nowbar__seek"
-          type="range"
-          min="0"
-          :max="engine.duration.value || 0"
-          step="0.5"
-          :value="engine.currentTime.value"
-          aria-label="播放进度"
-          @input="seekAudio"
-        >
-        <span class="nowbar__time">{{ fmtClock(engine.duration.value) }}</span>
-        <div class="nowbar__ops">
-          <button class="nowbar__btn" type="button" :title="loopLabel" @click="cycleLoop"><LnIcon name="refresh" :size="16" /></button>
-          <button class="nowbar__btn" type="button" title="上一首" @click="prevTrack"><LnIcon name="prev" :size="18" /></button>
-          <button class="nowbar__btn nowbar__btn--main" type="button" :title="engine.playing.value ? '暂停' : '播放'" @click="engine.toggle()">
-            <LnIcon :name="engine.playing.value ? 'pause' : 'play'" :size="20" />
-          </button>
-          <button class="nowbar__btn" type="button" title="下一首" @click="nextTrack"><LnIcon name="next" :size="18" /></button>
-          <button class="nowbar__btn" type="button" title="关闭播放" @click="closeAudio"><LnIcon name="x" :size="16" /></button>
-        </div>
       </div>
     </template>
 

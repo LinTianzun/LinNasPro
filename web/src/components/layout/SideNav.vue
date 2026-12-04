@@ -135,6 +135,7 @@ const groups = computed<{ key: string; label?: string; items: NavItem[] }[]>(() 
       { to: '/browse?scope=shares', label: '文件分享', icon: 'link', child: true, scope: 'shares' },
       { to: '/browse?scope=trash', label: '回收站', icon: 'trash', child: true, scope: 'trash' },
       { to: '/media', label: '媒体库', icon: 'film' },
+      { to: '/music', label: '音乐', icon: 'music' },
       { to: '/search', label: '全局搜索', icon: 'search' },
     ],
   },

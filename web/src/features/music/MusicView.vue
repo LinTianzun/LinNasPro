@@ -2,6 +2,7 @@
 // 音乐页(对齐原版):左播放器卡 + 右播放列表卡双栏(≤720px 单列)。
 // 音频引擎为 audioEngine 单例,控制与状态同源;三态循环 / 睡眠定时 / 续播沿用。
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -23,6 +24,7 @@ import { askConfirm } from '@/lib/confirm'
 const app = useAppStore()
 const player = usePlayerStore()
 const music = useMusicStore()
+const route = useRoute()
 
 const lib = ref('')
 const filter = ref('')
@@ -64,7 +66,15 @@ async function load() {
     loading.value = false
   }
 }
-onMounted(() => void load())
+onMounted(async () => {
+  const qLib = typeof route.query.lib === 'string' ? route.query.lib : ''
+  if (qLib) lib.value = qLib
+  await load()
+  const want = typeof route.query.path === 'string' ? route.query.path : ''
+  if (!want) return
+  const idx = shown.value.findIndex((h) => h.path === want)
+  if (idx >= 0) playAt(idx)
+})
 
 const shown = computed(() => {
   let list = hits.value
@@ -273,6 +283,16 @@ const currentSize = computed(() => {
 
 <template>
   <div class="music">
+    <header class="music-head">
+      <div class="music-head__txt">
+        <h1 class="music-head__title">音乐</h1>
+        <p class="music-head__sub">{{ hits.length }} 首曲目 · {{ activePlaylist ? activePlaylist.name : music.favOnly ? '收藏' : '全部存储库' }}</p>
+      </div>
+      <div class="music-head__ops">
+        <LnBtn variant="ghost" size="sm" icon="refresh" data-testid="music-refresh" @click="load()">刷新</LnBtn>
+        <LnBtn variant="primary" size="sm" icon="play" :disabled="!shown.length" @click="playAll">播放全部</LnBtn>
+      </div>
+    </header>
     <div class="music-hero">
       <!-- 左:播放器卡 -->
       <LnCard class="player-card">
@@ -364,7 +384,6 @@ const currentSize = computed(() => {
           </LnChip>
           <button class="pl-new" type="button" @click="plNewOpen = !plNewOpen">+ 新建歌单</button>
           <LnBtn v-if="activePlaylist" variant="ghost" size="sm" icon="trash" @click="deleteActivePl">删除歌单</LnBtn>
-          <LnBtn variant="primary" size="sm" icon="play" @click="playAll">播放全部</LnBtn>
         </div>
         <div v-if="plNewOpen" class="pl-new-form">
           <input v-model="plNewName" placeholder="歌单名称" maxlength="30" @keyup.enter="createPl">
@@ -385,7 +404,10 @@ const currentSize = computed(() => {
             :data-track="i"
             @click="playAt(i)"
           >
-            <span class="trow__idx"><template v-if="h.path === currentPath">♪</template><template v-else>{{ i + 1 }}</template></span>
+            <span class="trow__idx">
+              <span v-if="h.path === currentPath" class="trow__bars" aria-label="正在播放"><i /><i /><i /></span>
+              <template v-else>{{ i + 1 }}</template>
+            </span>
             <span class="trow__name" :title="h.path">{{ titleOf(h.name) }}</span>
             <span class="trow__meta">{{ fmtSize(h.size) }} · {{ fmtTime(h.modTime) }}</span>
             <span class="trow__ext">{{ extOf(h.name) }}</span>
@@ -436,11 +458,23 @@ const currentSize = computed(() => {
 </template>
 
 <style scoped>
+.music-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.music-head__title { font-size: var(--fs-2xl); font-weight: 760; letter-spacing: -0.02em; line-height: 1.1; }
+.music-head__sub { margin-top: 4px; font-size: var(--fs-sm); color: var(--l-text-dim); }
+.music-head__ops { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
+.music-head__ops :deep(.ln-btn) { white-space: nowrap; }
+.trow__bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.trow__bars i { width: 2px; height: 5px; border-radius: 1px; background: var(--l-primary); animation: trow-bar .9s ease-in-out infinite alternate; }
+.trow__bars i:nth-child(2) { animation-delay: .15s; }
+.trow__bars i:nth-child(3) { animation-delay: .3s; }
+@keyframes trow-bar { from { height: 3px; } to { height: 12px; } }
+
 .music {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  gap: var(--sp-4);
   min-height: calc(100vh - var(--header-h) - var(--sp-6));
+  padding-bottom: var(--sp-4);
 }
 .music-hero { width: 100%; display: grid; grid-template-columns: minmax(340px, 5fr) minmax(380px, 7fr); gap: var(--sp-3); align-items: stretch; }
 @media (max-width: 720px) { .music { min-height: 0; } .music-hero { grid-template-columns: 1fr; } }

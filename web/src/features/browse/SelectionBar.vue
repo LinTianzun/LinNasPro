@@ -17,6 +17,7 @@ const emit = defineEmits<{
   move: []
   copy: []
   collect: []
+  fav: []
   zip: []
   remove: []
   clear: []
@@ -101,6 +102,7 @@ function onResize() {
       <LnBtn variant="tonal" size="sm" icon="move" :disabled="!canWrite" @click="emit('move')">移动</LnBtn>
       <LnBtn variant="tonal" size="sm" icon="copy" :disabled="!canWrite" @click="emit('copy')">复制</LnBtn>
       <LnBtn variant="tonal" size="sm" icon="film" @click="emit('collect')">加入合集</LnBtn>
+      <LnBtn variant="tonal" size="sm" icon="star" data-testid="selbar-fav" @click="emit('fav')">加入收藏夹</LnBtn>
       <LnBtn variant="tonal" size="sm" icon="download" @click="emit('zip')">打包下载</LnBtn>
       <LnBtn variant="danger" size="sm" icon="trash" :disabled="!canWrite" @click="emit('remove')">删除</LnBtn>
       <LnBtn variant="ghost" size="sm" icon="x" @click="emit('clear')">取消</LnBtn>
