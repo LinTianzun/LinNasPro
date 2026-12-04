@@ -1,3 +1,7 @@
+## 未发布（Android 1.9.62，2026-12-04）
+
+- 紧急修复：1.9.60 的无障碍改动把底部五 Tab 胶囊栏撑满整个屏幕（`fillMaxHeight` + 无上限的 `heightIn(min)`），已移除子项 `fillMaxHeight` 并给栏高加上限 84dp；其余布局不受影响。
+
 ## 未发布（Android 1.9.61，2026-12-04）
 
 - 质量工程：lint 基线落地（`app/lint-baseline.xml`，10 条 Error 已修/精准抑制，其中 `NewApi` 是 API 24–27 真实崩溃风险）；`assembleRelease`/CI 保持 `abortOnError`。

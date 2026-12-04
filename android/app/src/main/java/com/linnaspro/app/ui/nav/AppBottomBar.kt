@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -55,8 +54,9 @@ fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(
             Modifier.fillMaxWidth()
-                // 最小高度而非固定高度:大字号下双行标签不再被裁掉。
-                .heightIn(min = 62.dp)
+                // 最小高度而非固定高度:大字号下双行标签不再被裁掉;
+                // 上限 84dp 防止子项 fillMaxHeight 把整条栏撑到屏幕高度(1.9.62 热点修复)。
+                .heightIn(min = 62.dp, max = 84.dp)
                 .clip(shape)
                 .background(lin.surface.copy(alpha = .94f))
                 .border(1.dp, lin.outline.copy(alpha = .7f), shape)
@@ -75,7 +75,6 @@ fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
                 val tint by animateColorAsState(if (on) lin.primary else lin.textDim, label = "navTint")
                 Column(
                     Modifier.weight(1f)
-                        .fillMaxHeight()
                         .clip(RoundedCornerShape(16.dp))
                         .background(bg)
                         .clickable { onSelect(tab) },

@@ -2,7 +2,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-04）：Windows 服务端 **1.18.8**；Android 客户端 **1.9.61**（`versionCode` 163）；Web 管理端 **2.0.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-04）：Windows 服务端 **1.18.8**；Android 客户端 **1.9.62**（`versionCode` 164）；Web 管理端 **2.0.0**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > **已完成（2026-12-03，**我的文件参考图视觉还原** / Web 2.0.0 / 服务端 1.18.8）**：`BrowseView` 对齐页头、真实容量摘要、三栏布局与底部统计；`LibraryGrid` / `ScopeRail` / `FileEntry` 统一卡片、导航和详情选中态，完成 1180 / 900 px 响应式与深色适配。新建/上传复用目录选择器并支持全部文件与类型视图指定目标；修复聚合/类型视图残留多选和旧 `scope`。52802 独立实例完成桌面、窄屏、深浅主题、读写与只读验收；Web 28 个测试文件 200 项全绿，类型检查与构建通过。
 
