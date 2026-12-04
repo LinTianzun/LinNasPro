@@ -75,7 +75,7 @@ jobs:
       # 等守卫用例）、lint（首次跑会报出历史告警）、打包 debug APK。
       # Android SDK 在 ubuntu-latest 镜像中已预装（build-tools 34.0.0 / platform 34）。
       - name: 单元测试 + Lint + Debug 打包
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:verifyRoborazziDebug :app:lintDebug :app:assembleDebug
 
       - name: 上传单元测试报告
         if: always()
@@ -85,6 +85,8 @@ jobs:
           path: |
             android/app/build/reports/tests/testDebugUnitTest/
             android/app/build/test-results/testDebugUnitTest/
+            android/app/build/outputs/roborazzi/
+            android/app/build/reports/roborazzi/
           if-no-files-found: ignore
           retention-days: 7
 

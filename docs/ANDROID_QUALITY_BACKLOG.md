@@ -181,3 +181,11 @@
   - 轮询间隔 1000ms → **2000ms**；轮询改调 `refreshOffMain()`（`collectFrame()` 在 `Dispatchers.IO` 上取数）；
   - `applyFrame(Frame)` 逐字段判等，一帧内容没变就**零状态写入**（Compose 侧也就不重组）；
   - 用户操作后的 `refresh()` 仍走同步路径立即刷新，15 处调用点未动（没有把 `refresh()` 改成 `suspend`）。
+
+
+## 已处理（1.9.63 / 护栏四件套）
+
+- **截图回归**：Roborazzi 基线入库 `android/app/src/test/snapshots/`（6 屏，1.2 MB），CI 命令加 `:app:verifyRoborazziDebug`，差异报告上传 `app/build/outputs/roborazzi/` 与 `app/build/reports/roborazzi/`。
+- **底栏回归测试**：`ui/nav/AppBottomBarTest.kt`（整屏宿主 + 高度 56–88dp 断言），对应 1.9.60→1.9.62 的事故。
+- **签名密钥备份**：`scripts/backup-keystore.ps1` + `docs/ANDROID_KEYSTORE_BACKUP.md`（两份离线、口令分离、SHA256 校验）。
+- **lint 基线维护约定**：依赖升级后跑 `./gradlew :app:updateLintBaseline`，diff 逐条 review、只减不增；`abortOnError` 保持开启。

@@ -82,7 +82,7 @@ class SnapshotTest {
                 content()
             }
         }
-        compose.onRoot().captureRoboImage("build/snapshots/$name.png")
+        compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
     // ---------------------------------------------------------------- 首页

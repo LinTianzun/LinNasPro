@@ -44,8 +44,8 @@ android {
         applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 164
-        versionName = "1.9.62"
+        versionCode = 165
+        versionName = "1.9.63"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 只打包手机需要的 ABI,去掉 x86/x86_64 的 native 库,减小安装包体积。
         ndk {
@@ -184,4 +184,9 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+}
+
+// 截图回归基线:录图/比对都落到 src/test/snapshots,便于入库与 CI 比对。
+roborazzi {
+    outputDir.set(file("src/test/snapshots"))
 }

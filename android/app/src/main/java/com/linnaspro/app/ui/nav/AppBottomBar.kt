@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -40,6 +41,9 @@ import com.linnaspro.app.domain.Tab
  * - 选中态:胶囊底 + 主色,未选中为 textDim;
  * - 高度下限 62dp(大字号可撑高),图标 21dp / 文字 10sp,与设计稿 figma 值一致。
  */
+/** 测试用标签:断言底栏高度有上限(防止再次被撑满屏幕)。 */
+const val bottomBarTag = "app_bottom_bar"
+
 @Composable
 fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
     val lin = LocalLinNasColors.current
@@ -54,6 +58,7 @@ fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(
             Modifier.fillMaxWidth()
+                .testTag(bottomBarTag)
                 // 最小高度而非固定高度:大字号下双行标签不再被裁掉;
                 // 上限 84dp 防止子项 fillMaxHeight 把整条栏撑到屏幕高度(1.9.62 热点修复)。
                 .heightIn(min = 62.dp, max = 84.dp)

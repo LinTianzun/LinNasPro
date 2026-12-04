@@ -215,3 +215,11 @@
 | 附录覆盖 | 覆盖 __ / 10 项，无阻塞：是 / 否 |
 | 最终结论 | 通过可发版 / 修复后重测 / 不通过 |
 | 备注 |  |
+
+## 附:1.9.62 起的自动化护栏
+
+- **底栏尺寸回归**：`android/app/src/test/java/com/linnaspro/app/ui/nav/AppBottomBarTest.kt` 断言底栏高度 56–88dp（1.9.60 撑满屏幕的回归已被覆盖）。
+- **截图回归基线**：`android/app/src/test/snapshots/*.png`（6 屏）已入库。改动 UI 后先跑
+  `./gradlew --no-daemon :app:recordRoborazziDebug` 更新基线（diff 里逐张 review），再跑
+  `./gradlew --no-daemon :app:verifyRoborazziDebug` 确认一致；CI 已接入 `verifyRoborazziDebug`。
+- **签名密钥**：见 `docs/ANDROID_KEYSTORE_BACKUP.md`，每季度校验一次备份可用。
