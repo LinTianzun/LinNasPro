@@ -14,6 +14,7 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.linnaspro.app.LinNasProClient
 import com.linnaspro.app.Prefs
+import com.linnaspro.app.devices
 import com.linnaspro.app.ServerConfig
 import java.util.concurrent.TimeUnit
 import com.linnaspro.app.upload
@@ -37,7 +38,21 @@ object BackupConfig {
      * 默认机型名,与服务端记录的默认 X-Device-Name 一致;用户改过则用本地命名。
      */
     fun deviceName(ctx: Context): String =
-        sp(ctx).getString("device_name", defaultDeviceName())?.trim().orEmpty().ifBlank { defaultDeviceName() }
+        resolveDeviceName(deviceAlias(ctx), sp(ctx).getString("device_name", null), defaultDeviceName())
+
+    /** 设备管理里的本机别名(`/api/devices` 中本机 id 对应项的 alias);空串表示未在设备管理里命名。 */
+    fun deviceAlias(ctx: Context): String = sp(ctx).getString("device_alias", "").orEmpty().trim()
+
+    fun setDeviceAlias(ctx: Context, v: String) = sp(ctx).edit().putString("device_alias", v.trim()).apply()
+
+    /**
+     * 设备名取值的唯一口径:**设备管理里的本机别名 > 本页历史本地命名 > 机型名**。
+     * 请求头 `X-Device-Name` 与备份设置展示都走它,避免两处不一致导致服务端把本机当成新设备。
+     */
+    internal fun resolveDeviceName(alias: String?, local: String?, fallback: String): String =
+        alias?.trim()?.takeIf { it.isNotEmpty() }
+            ?: local?.trim()?.takeIf { it.isNotEmpty() }
+            ?: fallback.trim().ifEmpty { "Android" }
 
     fun setDeviceName(ctx: Context, v: String) = sp(ctx).edit().putString("device_name", v.trim()).apply()
 
@@ -217,6 +232,11 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
         }
 
         val client = LinNasProClient()
+
+        // 设备名以「设备管理」里的本机命名为准(请求头 X-Device-Name 同源),避免本机被当成新设备。
+        runCatching {
+            client.devices().firstOrNull { it.id == Prefs.deviceId() }?.alias.orEmpty()
+        }.onSuccess { if (it.isNotBlank()) BackupConfig.setDeviceAlias(ctx, it) }
 
         // 先拉远程控制指令:被其他设备暂停时本次不跑(任务中心已投影为 paused),
         // 避免「Web 点暂停 → Android 仍整轮扫描上传」。

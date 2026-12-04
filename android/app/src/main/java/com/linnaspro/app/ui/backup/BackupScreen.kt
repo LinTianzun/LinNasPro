@@ -114,6 +114,11 @@ fun BackupScreen(
                     )
                     Text("›", color = lin.textDim, fontSize = 16.sp)
                 }
+                Text(
+                    stringResource(R.string.backup_device_name_hint),
+                    color = lin.textDim, fontSize = 11.5.sp,
+                    modifier = Modifier.padding(start = 10.dp, top = 2.dp),
+                )
                 Row(
                     Modifier.fillMaxWidth().padding(top = 8.dp)
                         .clip(RoundedCornerShape(12.dp))

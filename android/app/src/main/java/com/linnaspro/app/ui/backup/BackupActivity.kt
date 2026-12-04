@@ -1,6 +1,7 @@
 package com.linnaspro.app.ui.backup
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +23,7 @@ import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.Library
 import com.linnaspro.app.LinNasProClient
 import com.linnaspro.app.Prefs
+import com.linnaspro.app.devices
 import com.linnaspro.app.R
 import com.linnaspro.app.ThemeStore
 import com.linnaspro.app.backup.BackupCommandScheduler
@@ -56,9 +58,6 @@ class BackupActivity : ComponentActivity() {
     private var state by mutableStateOf(BackupUiState())
     private var editingDir by mutableStateOf(false)
     private var dirDraft by mutableStateOf("")
-    /** true 表示「本机设备命名」对话框打开。 */
-    private var editingDeviceName by mutableStateOf(false)
-    private var deviceNameDraft by mutableStateOf("")
     private var records by mutableStateOf<List<String>?>(null)
     /** 非空表示「在存储库里选路径」选择器打开;null 表示关闭。 */
     private var picker by mutableStateOf<BackupDirPickerState?>(null)
@@ -83,8 +82,7 @@ class BackupActivity : ComponentActivity() {
                     },
                     onEditDir = { openPicker() },
                     onEditDeviceName = {
-                        deviceNameDraft = BackupConfig.deviceName(this)
-                        editingDeviceName = true
+                        startActivity(Intent(this, com.linnaspro.app.DevicesActivity::class.java))
                     },
                     onRunNow = {
                         saveBackup(true)
@@ -107,18 +105,6 @@ class BackupActivity : ComponentActivity() {
                         BackupConfig.setTargetDir(this, dir)
                         state = state.copy(dir = dir)
                         reportBackup()
-                    },
-                )
-            }
-            if (editingDeviceName) {
-                DeviceNameDialog(
-                    initial = deviceNameDraft,
-                    defaultName = BackupConfig.defaultDeviceName(),
-                    onDismiss = { editingDeviceName = false },
-                    onSave = { name ->
-                        editingDeviceName = false
-                        BackupConfig.setDeviceName(this, name)
-                        state = state.copy(deviceName = BackupConfig.deviceName(this))
                     },
                 )
             }
@@ -158,6 +144,16 @@ class BackupActivity : ComponentActivity() {
             isAdmin = Prefs.get("role", "user") == "admin",
             loading = true,
         )
+        // 设备名以「设备管理」里的本机命名为准:进页面同步一次别名(失败静默,保留旧值)。
+        lifecycleScope.launch {
+            val alias = withContext(Dispatchers.IO) {
+                runCatching {
+                    repo.raw.devices().firstOrNull { it.id == Prefs.deviceId() }?.alias.orEmpty()
+                }.getOrDefault("")
+            }
+            BackupConfig.setDeviceAlias(this@BackupActivity, alias)
+            state = state.copy(deviceName = BackupConfig.deviceName(this@BackupActivity))
+        }
         // 物理路径改成懒加载(点目录行时拉一次库列表),这里不再急切请求,免得进页面就多一次 IO。
         if (!state.isAdmin) {
             state = state.copy(loading = false)
