@@ -296,6 +296,14 @@ internal fun LinNasProClient.ackAlerts(ids: List<String>, all: Boolean = false):
 
 internal fun LinNasProClient.storageSummary(): JSONObject = JSONObject(get("/api/storage/summary"))
 
+/** 存储空间趋势(GET /api/storage/trend):total.points 是按小时采样,weekDeltaBytes 为近 7 天增量。 */
+internal fun LinNasProClient.storageTrend(days: Int = 30): JSONObject =
+    JSONObject(get("/api/storage/trend", mapOf("days" to days.toString())))
+
+/** 空间构成(GET /api/storage/breakdown):group=kind 时按 视频/图片/音频/其他 聚合。 */
+internal fun LinNasProClient.storageBreakdown(group: String = "kind", limit: Int = 8): JSONObject =
+    JSONObject(get("/api/storage/breakdown", mapOf("group" to group, "limit" to limit.toString())))
+
 /** 大文件列表(按大小倒序)。 */
 /** 大文件列表(按大小倒序)。 */
 
@@ -487,11 +495,15 @@ internal fun LinNasProClient.audit(limit: Int = 100): List<AuditEntry> = try {
 
 /** 上传中断(暂停/取消)信号。 */
 
-/** GET /api/auth/sessions → 活跃会话(非管理员仅本人)。 */
-/** GET /api/auth/sessions → 活跃会话(非管理员仅本人)。 */
-internal fun LinNasProClient.sessions(): List<SessionInfo> = try {
+/**
+ * GET /api/auth/sessions → 活跃会话(非管理员仅本人)。
+ *
+ * 注意:这里**不再吞异常**——失败交给调用方显示错误态。此前返回 emptyList 会把
+ * 「没登录/网络失败」伪装成「没有会话」,页面看起来一片空白。
+ */
+internal fun LinNasProClient.sessions(): List<SessionInfo> {
     val arr = JSONObject(get("/api/auth/sessions")).optJSONArray("sessions") ?: JSONArray()
-    (0 until arr.length()).mapNotNull { i ->
+    return (0 until arr.length()).mapNotNull { i ->
         val s = arr.optJSONObject(i) ?: return@mapNotNull null
         SessionInfo(
             id = s.optString("id"),
@@ -504,8 +516,6 @@ internal fun LinNasProClient.sessions(): List<SessionInfo> = try {
             current = s.optBoolean("current"),
         )
     }
-} catch (_: Exception) {
-    emptyList()
 }
 
 /** POST /api/auth/revoke {id} → 吊销的会话数。 */

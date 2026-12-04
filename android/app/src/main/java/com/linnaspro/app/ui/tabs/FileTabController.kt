@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.tabs
 
+import com.linnaspro.app.SearchActivity
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
@@ -23,9 +25,12 @@ import com.linnaspro.app.OfflineDownloader
 import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.PlaybackStore
 import com.linnaspro.app.R
+import com.linnaspro.app.FileDetailActivity
 import com.linnaspro.app.ScreenUi
 import com.linnaspro.app.ServerConfig
+import com.linnaspro.app.CollectionsActivity
 import com.linnaspro.app.SharesActivity
+import com.linnaspro.app.ui.files.FilesExtra
 import com.linnaspro.app.Sheet
 import com.linnaspro.app.ThemeColors
 import com.linnaspro.app.TransferStore
@@ -34,10 +39,12 @@ import com.linnaspro.app.VaultSession
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.domain.BrowsePathState
 import com.linnaspro.app.ui.files.FilesBatchBar
@@ -46,12 +53,19 @@ import com.linnaspro.app.ui.files.FilesHeaderBar
 import com.linnaspro.app.ui.files.FilesHeaderState
 import com.linnaspro.app.ui.files.FilesList
 import com.linnaspro.app.ui.files.FilesListState
+import com.linnaspro.app.ui.files.FileDetailPane
+import com.linnaspro.app.ui.files.FileDetailPaneState
 import com.linnaspro.app.ui.files.sortLabel
+import com.linnaspro.app.ui.picker.DirPickerDialog
+import com.linnaspro.app.ui.picker.DirPickerState
+import com.linnaspro.app.ui.picker.libraryVirtualPath
+import com.linnaspro.app.ui.picker.parentVirtualPath
 import com.linnaspro.app.upload.UploadService
 import com.linnaspro.app.FileFormat
 import com.linnaspro.app.FileKinds
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.linnaspro.app.vaultImportAsync
 import com.linnaspro.app.vaultList
@@ -112,6 +126,14 @@ class FileTabController(
     private lateinit var diskInfo: TextView
     private lateinit var headerCompose: ComposeView
     private lateinit var listCompose: ComposeView
+    /** D1:大屏双栏的右栏详情容器(小屏该栏 GONE,状态仍可安全写入)。 */
+    private lateinit var detailCompose: ComposeView
+
+    /** D1:右栏详情状态(选中文件 / 空态)。 */
+    val detailState = FileDetailPaneState()
+
+    /** D1:当前是否处于「左列表 + 右详情」双栏,由宿主按屏幕尺寸设置。 */
+    private var dualPane = false
 
     /** 文件列表 / 网格的状态(Compose 渲染,见 ui/files/FilesList.kt)。 */
     private val listState = FilesListState()
@@ -134,6 +156,12 @@ class FileTabController(
 
     private val handler = Handler(Looper.getMainLooper())
 
+    // C6:通用目录选择对话框(批量移动/复制、行内移动/复制/解压、设置页备份目录共用)。
+    // 状态留在控制器里,渲染由 activity 根部的浮层 ComposeView 负责——切 Tab 也能弹。
+    private var dirPicker by mutableStateOf<DirPickerState?>(null)
+    private var dirPickerOnPick: ((String) -> Unit)? = null
+    private var pickerHost: ComposeView? = null
+
     /** AND-P-04:当前目录的「剩余分钟」预取结果(vpath → 分钟);适配器只读这里。 */
     private var resumeLabels: Map<String, Int> = emptyMap()
 
@@ -148,9 +176,12 @@ class FileTabController(
         diskInfo = root.findViewById(R.id.diskInfo)
         headerCompose = root.findViewById(R.id.files_header_compose)
         listCompose = root.findViewById(R.id.files_list_compose)
+        detailCompose = root.findViewById(R.id.files_detail_compose)
         installHeaderChrome(root)
         installFilesList()
+        installDetailPane()
         setupSortView()
+        installDirPickerHost()
     }
 
     /** 文件列表 / 网格:Compose 渲染,状态驱动(Phase B③-5b)。 */
@@ -159,15 +190,101 @@ class FileTabController(
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 LinNasTheme {
+                    // 上传失败的聚合条:轮询服务里的失败数(视图销毁即自动取消),
+                    // 点击时批量重试全部失败项,不阻塞其它正在上传的文件。
+                    val failedUploads by produceState(initialValue = UploadService.failedCount()) {
+                        while (true) {
+                            value = UploadService.failedCount()
+                            delay(1_000)
+                        }
+                    }
                     FilesList(
                         state = listState,
                         thumbUrlOf = { vp -> host.repo.thumbUrl(vp) },
                         onOpen = ::onRowOpen,
                         onMore = ::onRowMore,
                         onLongPress = { row -> startSelection(row) },
+                        onExtra = ::openExtra,
+                        failedUploads = failedUploads,
+                        onRetryFailedUploads = {
+                            UploadService.retryFailed(host.context)
+                            host.refreshTransfers()
+                        },
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * D1:右栏「文件详情」只装配一次(Compose 直接读 [detailState])。
+     * 小屏该栏 GONE,但装配本身无可见开销,也避免切换尺寸时重复 setContent。
+     */
+    private fun installDetailPane() {
+        detailCompose.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme {
+                    FileDetailPane(
+                        state = detailState,
+                        thumbUrlOf = { vp -> host.repo.thumbUrl(vp) },
+                        onOpen = { e, vp -> openFileAt(e, vp) },
+                        onDownload = { e, vp ->
+                            host.startDownload(host.repo.rawUrl(vp, true), e.name, TransferStore.KIND_DOWNLOAD)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * D1:宿主按屏幕尺寸切换文件页形态(平板/大屏双栏)。
+     *
+     * 双栏:单击文件只在右栏展示详情,由详情栏的「预览 / 下载」决定动作;目录仍单击进入。
+     * 单栏:保持原有行为(单击文件直接打开)。退出双栏时清掉选中态,避免残留高亮。
+     */
+    fun setDualPane(enabled: Boolean) {
+        if (dualPane == enabled) return
+        dualPane = enabled
+        if (!enabled) clearDetail()
+    }
+
+    /** 右栏展示某个文件,并让左栏对应行高亮。 */
+    private fun selectForDetail(e: Entry, vp: String) {
+        detailState.show(e, vp)
+        listState.detailVpath = vp
+    }
+
+    private fun clearDetail() {
+        detailState.clear()
+        listState.detailVpath = null
+    }
+
+    /** 文件页根视图的三个跨库入口(设计稿放在库卡下方)。 */
+    /** 「我的收藏与合集」合并入口:一个 Sheet 里二选一,避免文件页首屏堆两行。 */
+    private fun showFavoritesAndCollections() {
+        val sheet = Sheet(host.context, host.context.getString(R.string.files_quick_favcol))
+        sheet.row(R.drawable.ic_star, host.context.getString(R.string.files_favcol_favorites)) {
+            sheet.dismiss()
+            showFavoritesAndRecents()
+        }
+        sheet.row(R.drawable.ic_grid, host.context.getString(R.string.files_favcol_collections)) {
+            sheet.dismiss()
+            CollectionsActivity.start(host.context)
+        }
+        sheet.show()
+    }
+
+    private fun openExtra(extra: FilesExtra) {
+        when (extra) {
+            FilesExtra.FavoriteCollections -> showFavoritesAndCollections()
+            FilesExtra.Favorites -> showFavoritesAndRecents()
+            FilesExtra.Collections -> CollectionsActivity.start(host.context)
+            FilesExtra.Shares ->
+                host.context.startActivity(android.content.Intent(host.context, SharesActivity::class.java))
+            FilesExtra.Trash ->
+                host.context.startActivity(android.content.Intent(host.context, com.linnaspro.app.TrashActivity::class.java))
         }
     }
 
@@ -184,6 +301,10 @@ class FileTabController(
                         onSortClick = { showSortPopup() },
                         onViewToggle = { toggleViewMode() },
                         onQueryChange = { q -> headerState.query = q; onSearchChanged() },
+                        onOpenSearch = { SearchActivity.start(host.context) },
+                        onMore = { host.showOverflowMenu() },
+                        onSelectAll = { selectAllFiles() },
+                        onCancelSelection = { exitSelection() },
                     )
                 }
             }
@@ -201,16 +322,10 @@ class FileTabController(
                     if (headerState.selectionCount > 0) {
                         FilesBatchBar(
                             count = headerState.selectionCount,
-                            onSelectAll = {
-                                selectedVps.clear()
-                                selectedVps.addAll(allRowsPrivate.filterIsInstance<ListRow.FileRow>().map { vpathOf(it.e) })
-                                renderSelection()
-                            },
                             onMore = {
                                 val picked = selectedEntries()
                                 if (picked.isEmpty()) host.toast(ctx.getString(R.string.ft_pick_first)) else showBatchActions(picked)
                             },
-                            onCancel = { exitSelection() },
                         )
                     }
                 }
@@ -238,16 +353,26 @@ class FileTabController(
         allRowsPrivate = host.libs.map { ListRow.Lib(it) }
         renderCrumbs()
         applyAndSubmit(allRowsPrivate)
+        if (listState.libDisks.isEmpty()) {
+            host.launch {
+                val disks = runCatching { host.repo.disks() }.getOrDefault(emptyList())
+                listState.libDisks = disks.associateBy { it.id }
+            }
+        }
     }
 
     fun enterLib(lib: Library) {
         exitSelection()
+        listState.readOnly = lib.readOnly
         pathState.enterLib(lib)
         loadDir()
     }
 
     fun navigateTo(vpath: String) {
         exitSelection()
+        pathState.path.trimStart('/').substringBefore('/').let { libId ->
+            listState.readOnly = host.libs.firstOrNull { it.id == libId }?.readOnly == true
+        }
         pathState.navigateTo(vpath)
         if (pathState.atRoot) showRoot() else loadDir()
     }
@@ -325,6 +450,10 @@ class FileTabController(
                     val vp = e.vpath ?: pathState.childPath(e.name)
                     pathState.enterChild(e.name, vp)
                     loadDir()
+                } else if (dualPane) {
+                    // D1 双栏:单击文件先选中进右栏详情,再由详情栏的「预览 / 下载」决定动作
+                    // 根目录下 childPath 返回空串,此时退回文件名(与 FilesList 行 key 的兜底一致)
+                    selectForDetail(e, vpNow.ifEmpty { e.name })
                 } else {
                     openFile(e)
                 }
@@ -340,6 +469,14 @@ class FileTabController(
         selectedVps.clear()
         selectedVps.add(vpathOf(e))
         renderSelection()
+    }
+
+    /** C6:顶栏「全选」——选中当前目录全部文件 / 文件夹行(存储库根没有可选行)。 */
+    private fun selectAllFiles() {
+        selectedVps.clear()
+        selectedVps.addAll(allRowsPrivate.filterIsInstance<ListRow.FileRow>().map { vpathOf(it.e) })
+        // 当前目录没有可选行(例如存储库根)时退出选择态,避免顶栏与底部操作条同时消失。
+        if (selectedVps.isEmpty()) exitSelection() else renderSelection()
     }
 
     private fun toggleSelection(vp: String) {
@@ -391,7 +528,7 @@ class FileTabController(
         if (!e.isDir) {
             actions += ctx.getString(R.string.ft_share_to_space) to { shareToSpace(vp) }
         }
-        actions += ctx.getString(R.string.action_detail) to { showInfoDialog(vp, e) }
+        actions += ctx.getString(R.string.action_detail) to { FileDetailActivity.start(ctx, vp, e.name, e.size) }
         actions += ctx.getString(R.string.ft_download_zip) to { downloadZip(vp, e) }
         // 归档解压(ZIP / TAR / TAR.GZ / TGZ / GZ):需要写权限与可写目标目录。
         if (!e.isDir && host.canWrite() && FileFilters.isExtractableArchive(e.name)) {
@@ -604,15 +741,18 @@ class FileTabController(
         return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
     }
 
-    private fun openFile(e: Entry) {
-        val vp = e.vpath ?: pathState.childPath(e.name)   // P2:跨库搜索结果带绝对 vpath
+    private fun openFile(e: Entry) = openFileAt(e, e.vpath ?: pathState.childPath(e.name))
+
+    /** 按已解析好的完整 vpath 打开(双栏详情栏的「预览」走这里,避免路径二次推导出错)。 */
+    private fun openFileAt(e: Entry, vpath: String) {
+        val vp = vpath   // P2:跨库搜索结果带绝对 vpath
         val ext = e.name.substringAfterLast('.', "").lowercase()
         val transcode = setOf("avi", "rmvb", "rm", "flv", "wmv", "mpg", "mpeg", "vob", "asf", "ogv")
         try {
             when {
                 ext in FileKinds.VIDEO || ext in FileKinds.AUDIO -> host.launch {
                     // 已离线缓存则直接播本地文件;字幕走服务端 /api/subtitle。
-                    val local = OfflineStore.localFile(ctx, vp)
+                    val local = OfflineStore.localFile(ctx, vp, touch = true)
                     val sub = host.findSubtitle(vp)
                     val url = local?.let { "file://" + it.absolutePath } ?: host.repo.rawUrl(vp)
                     val (pl, idx) = host.playlistFor(vp)
@@ -657,13 +797,19 @@ class FileTabController(
         // 只展示普通存储库(/libN/...)的数据:保险箱的收藏/最近由保险箱页面单独维护,
         // 这里再做一次路径过滤,避免历史版本残留数据混入普通界面。
         val favs = FavoritesStore.favorites(ctx).filter { it.vpath.startsWith("/lib") }
-        val recents = FavoritesStore.recents(ctx).filter { it.vpath.startsWith("/lib") }
-        if (favs.isEmpty() && recents.isEmpty()) { host.toast(ctx.getString(R.string.ft_no_favorites_recents)); return }
+        val recentsRaw = FavoritesStore.recents(ctx).filter { it.vpath.startsWith("/lib") }
+        if (favs.isEmpty() && recentsRaw.isEmpty()) { host.toast(ctx.getString(R.string.ft_no_favorites_recents)); return }
         host.launch {
+            // 与首页一致:「不在媒体库展示」的文件不进「最近」「继续观看」
+            val libs = withContext(Dispatchers.IO) {
+                runCatching { host.repo.libs() }.getOrDefault(emptyList())
+            }
+            val recents = recentsRaw.filterNot { com.linnaspro.app.ui.home.isMediaHidden(libs, it.vpath) }
             // 服务端「最近播放」按账号保存,换设备也能接着看;失败则只展示本地记录。
             val played = withContext(Dispatchers.IO) {
                 runCatching { host.repo.playbackRecent(20) }.getOrDefault(emptyList())
             }.filter { it.vpath.startsWith("/lib") }
+                .filterNot { com.linnaspro.app.ui.home.isMediaHidden(libs, it.vpath) }
             val sheet = Sheet(ctx, ctx.getString(R.string.vault_favorites_recent))
             fun open(r: FavoritesStore.Ref) {
                 if (r.vpath.isNotBlank()) {
@@ -833,14 +979,11 @@ class FileTabController(
     private fun showBatchActions(picked: List<Entry>) {
         val vps = picked.map { vpathOf(it) }
         val sheet = Sheet(ctx, ctx.getString(R.string.files_selected_count, picked.size))
-        sheet.row(R.drawable.ic_download, ctx.getString(R.string.ft_download_zip)) {
-            val zipName = pathState.zipName(picked.size, picked[0].name)
-            host.startDownload(host.repo.zipUrl(vps, zipName), zipName, TransferStore.KIND_ZIP)
-        }
+        sheet.row(R.drawable.ic_download, ctx.getString(R.string.batch_zip)) { batchZip(picked) }
         if (host.canWrite()) {
             sheet.row(R.drawable.ic_trash_bin, ctx.getString(R.string.action_delete), destructive = true) { confirmBatchDelete(picked) }
-            sheet.row(R.drawable.ic_folder, ctx.getString(R.string.vault_move_to)) { showDirPicker { dest -> batchTransfer(vps, dest, move = true) } }
-            sheet.row(R.drawable.ic_folder, ctx.getString(R.string.vault_copy_to)) { showDirPicker { dest -> batchTransfer(vps, dest, move = false) } }
+            sheet.row(R.drawable.ic_folder, ctx.getString(R.string.batch_move)) { showDirPicker { dest -> batchTransfer(vps, dest, move = true) } }
+            sheet.row(R.drawable.ic_folder, ctx.getString(R.string.batch_copy)) { showDirPicker { dest -> batchTransfer(vps, dest, move = false) } }
             if (!host.currentLibReadOnly() && picked.any { !it.isDir }) {
                 sheet.row(R.drawable.ic_lock, ctx.getString(R.string.action_move_to_vault)) { confirmBatchVault(picked.filter { !it.isDir }) }
             }
@@ -852,9 +995,26 @@ class FileTabController(
             sheet.row(R.drawable.ic_folder, ctx.getString(R.string.ft_hide_media)) { batchMediaHide(vps, hidden = true) }
             sheet.row(R.drawable.ic_folder, ctx.getString(R.string.ft_restore_media)) { batchMediaHide(vps, hidden = false) }
         }
-        sheet.row(R.drawable.ic_download, ctx.getString(R.string.ft_add_offline)) { batchOffline(picked) }
+        sheet.row(R.drawable.ic_download, ctx.getString(R.string.batch_offline)) { batchOffline(picked) }
+        // V6:单选时长按菜单也能进「文件详情」页(与行内 ⋯ → 详情一致)。
+        if (picked.size == 1) {
+            val single = picked[0]
+            sheet.row(R.drawable.ic_info, ctx.getString(R.string.action_detail)) {
+                exitSelection()
+                FileDetailActivity.start(ctx, vps[0], single.name, single.size)
+            }
+        }
         sheet.tonal(ctx.getString(R.string.action_cancel)) { sheet.dismiss() }
         sheet.show()
+    }
+
+    /** C6:批量打包下载——服务端流式打 ZIP,客户端走下载通道(服务端没有「打包到目录」接口)。 */
+    private fun batchZip(picked: List<Entry>) {
+        if (picked.isEmpty()) return
+        val vps = picked.map { vpathOf(it) }
+        val zipName = pathState.zipName(picked.size, picked[0].name)
+        host.startDownload(host.repo.zipUrl(vps, zipName), zipName, TransferStore.KIND_ZIP)
+        exitSelection()
     }
 
     private fun confirmBatchDelete(picked: List<Entry>) {
@@ -873,7 +1033,8 @@ class FileTabController(
                         fail++
                     }
                 }
-                host.toast("已删除 $ok 项${if (fail > 0) ",失败 $fail 项" else ""}")
+                host.toast(ctx.getString(R.string.batch_done_count, ctx.getString(R.string.action_delete), ok))
+                if (fail > 0) host.toast(ctx.getString(R.string.batch_failed_count, fail))
                 exitSelection()
                 loadDir()
             }
@@ -886,7 +1047,8 @@ class FileTabController(
         host.launch {
             try {
                 if (move) host.repo.move(vps, dest) else host.repo.copy(vps, dest)
-                host.toast(ctx.getString(R.string.vault_verb_done, if (move) ctx.getString(R.string.ft_moved) else ctx.getString(R.string.ft_copied), vps.size))
+                val verb = ctx.getString(if (move) R.string.vault_move_verb else R.string.vault_copy_verb)
+                host.toast(ctx.getString(R.string.batch_done_count, verb, vps.size))
                 exitSelection()
                 loadDir()
             } catch (e: Exception) {
@@ -905,7 +1067,7 @@ class FileTabController(
             }
             host.toast(ctx.getString(R.string.ft_added_offline_n, started))
             exitSelection()
-            host.selectTab(2)
+            host.selectTab(3)
             host.refreshTransfers()
         }
     }
@@ -1177,44 +1339,72 @@ class FileTabController(
         }
     }
 
-    /** 移动 / 复制目标目录选择器(跨 Tab:设置页也用它)。 */
+    /**
+     * C6:通用目录选择对话框(跨 Tab:设置页备份目录、行内移动/复制/解压、批量移动/复制共用)。
+     *
+     * 数据(库列表 / 子目录)在这里异步加载,渲染交给 [DirPickerDialog]——与备份页的目录
+     * 选择器是同一份实现。确认后回调虚拟路径(`/libId/...`),空串不会回调(确认键禁用)。
+     */
     fun showDirPicker(onPick: (String) -> Unit) {
-        var current = if (pathState.atRoot) "" else pathState.path.trimEnd('/')
-        val sheet = Sheet(ctx, ctx.getString(R.string.ft_pick_dest), ctx.getString(R.string.ft_pick_dest_sub))
-        val list = sheet.customArea()
-        fun render() {
-            list.removeAllViews()
-            list.addView(TextView(ctx).apply {
-                text = ctx.getString(R.string.ft_current_prefix) + current.ifEmpty { ctx.getString(R.string.files_root) }
-                setTextColor(ThemeColors.textDim(ctx)); textSize = 12f
-                setPadding(host.dp(4), 0, host.dp(4), host.dp(8))
-            })
-            val path = current
-            fun addRow(label: String, target: String, icon: Int) {
-                list.addView(ScreenUi.row(ctx, icon, label, onClick = {
-                    current = target
-                    render()
-                }))
-            }
-            if (path.isEmpty()) {
-                host.libs.forEach { lib -> addRow(lib.name, "/" + lib.id, R.drawable.ic_library) }
-                return
-            }
-            addRow(ctx.getString(R.string.vault_up_level), if (path.count { it == '/' } <= 1) "" else path.substringBeforeLast('/'), R.drawable.ic_folder)
-            host.launch {
-                val entries = try { host.repo.ls(path).entries } catch (_: Exception) { emptyList() }
-                if (!sheet.isShowing() || current != path) return@launch
-                entries.filter { it.isDir }.forEach { e ->
-                    addRow(e.name + " /", path.trimEnd('/') + "/" + e.name, R.drawable.ic_folder)
+        dirPickerOnPick = onPick
+        val start = if (pathState.atRoot) "" else pathState.path.trimEnd('/')
+        dirPicker = DirPickerState(path = start, libs = host.libs, loading = start.isNotEmpty())
+        installDirPickerHost()
+        if (start.isNotEmpty()) loadPickerDir(start)
+    }
+
+    /** 浮层宿主:activity 根部的 ComposeView,与当前 Tab 无关,保证任意页面都能弹目录选择。 */
+    private fun installDirPickerHost() {
+        pickerHost?.let { return }
+        val view = activity.findViewById<ComposeView>(R.id.app_overlay_compose) ?: return
+        view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        view.setContent {
+            LinNasTheme {
+                dirPicker?.let { state ->
+                    DirPickerDialog(
+                        state = state,
+                        title = stringResource(R.string.batch_pick_target),
+                        confirmLabel = stringResource(R.string.ft_pick_this_dir),
+                        onOpenLib = { lib -> openPickerPath(libraryVirtualPath(lib)) },
+                        onEnter = { path -> openPickerPath(path) },
+                        onUp = { openPickerPath(parentVirtualPath(state.path)) },
+                        onConfirm = { path ->
+                            dirPicker = null
+                            dirPickerOnPick?.invoke(path)
+                        },
+                        onDismiss = { dirPicker = null },
+                    )
                 }
             }
         }
-        sheet.primary(ctx.getString(R.string.ft_pick_this_dir)) {
-            if (current.isEmpty()) host.toast(ctx.getString(R.string.ft_enter_library)) else { sheet.dismiss(); onPick(current) }
+        pickerHost = view
+    }
+
+    /** 目录选择器:切到某个虚拟路径(空串 = 存储库列表)并加载其子目录。 */
+    private fun openPickerPath(path: String) {
+        val target = path.trimEnd('/')
+        val before = dirPicker ?: return
+        dirPicker = before.copy(
+            path = target,
+            entries = emptyList(),
+            loading = target.isNotEmpty(),
+            error = null,
+        )
+        if (target.isNotEmpty()) loadPickerDir(target)
+    }
+
+    /** 拉取目录子项;结果过期(用户已切走)时丢弃。 */
+    private fun loadPickerDir(path: String) {
+        host.launch {
+            val entries = try {
+                host.repo.ls(path).entries
+            } catch (e: Exception) {
+                if (dirPicker?.path == path) dirPicker = dirPicker?.copy(loading = false, error = e.message)
+                return@launch
+            }
+            if (dirPicker?.path != path) return@launch
+            dirPicker = dirPicker?.copy(entries = entries, loading = false, error = null)
         }
-        sheet.tonal(ctx.getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
-        render()
     }
 
     // ---------- 排序 / 视图 / 磁盘 ----------
@@ -1223,6 +1413,11 @@ class FileTabController(
     private fun applyAndSubmit(rows: List<ListRow>) {
         val sorted = sortRows(rows)
         listState.rows = sorted
+        // D1:换目录 / 筛选后,右栏若还展示着列表里已不存在的文件就清空选中
+        val detailVp = listState.detailVpath
+        if (detailVp != null && sorted.none { row -> row is ListRow.FileRow && vpathOf(row.e).ifEmpty { row.e.name } == detailVp }) {
+            clearDetail()
+        }
         listState.basePath = pathState.path
         listState.gridMode = viewMode == "grid"
         listState.hidden = sorted.filterIsInstance<ListRow.FileRow>()
@@ -1232,6 +1427,11 @@ class FileTabController(
         headerState.gridMode = viewMode == "grid"
         headerState.empty = sorted.isEmpty()
         headerState.crumbs = pathState.crumbs.toList()
+        val libsNow = sorted.filterIsInstance<ListRow.Lib>().map { it.lib }
+        if (libsNow.isNotEmpty()) {
+            headerState.libCount = libsNow.size
+            headerState.writableCount = libsNow.count { !it.readOnly }
+        }
         updateDiskInfo()
         prefetchResumeLabels(sorted)
     }

@@ -1,10 +1,12 @@
 package com.linnaspro.app.ui.files
 
+import com.linnaspro.app.DiskInfo
 import com.linnaspro.app.Entry
 import com.linnaspro.app.Library
 import com.linnaspro.app.ListRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 /** B③-5b:文件列表 / 网格的纯逻辑(行键、副标题、缩略图判定)。 */
@@ -74,5 +76,25 @@ class FilesListTest {
         assertEquals(com.linnaspro.app.R.drawable.ic_video, rowIcon(ListRow.FileRow(video)).first)
         assertEquals(com.linnaspro.app.R.drawable.ic_file, rowIcon(ListRow.FileRow(txt)).first)
         assertEquals(false, rowIcon(ListRow.FileRow(txt)).second)
+    }
+
+    @Test
+    fun `lib disk lookup returns disk only for known id`() {
+        val disk = DiskInfo(id = "l1", name = "H盘", path = "H:/", freeMB = 2_000L, totalMB = 8_000L)
+        val map = mapOf("l1" to disk)
+        assertSame(disk, libDiskOf("l1", map))
+        assertNull(libDiskOf("l2", map))
+        assertNull(libDiskOf("l1", emptyMap()))
+    }
+
+    @Test
+    fun `lib used fraction guards missing or zero total`() {
+        assertNull(libUsedFraction(null))
+        assertNull(libUsedFraction(DiskInfo(id = "l1", name = "x", path = "x", freeMB = 0L, totalMB = 0L)))
+        assertEquals(0.25f, libUsedFraction(DiskInfo(id = "l1", name = "x", path = "x", freeMB = 6_000L, totalMB = 8_000L))!!, 0.0001f)
+        // free 大于 total(异常数据)时钳到 0
+        assertEquals(0f, libUsedFraction(DiskInfo(id = "l1", name = "x", path = "x", freeMB = 9_000L, totalMB = 8_000L))!!, 0.0001f)
+        // 满盘钳到 1
+        assertEquals(1f, libUsedFraction(DiskInfo(id = "l1", name = "x", path = "x", freeMB = 0L, totalMB = 8_000L))!!, 0.0001f)
     }
 }

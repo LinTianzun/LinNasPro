@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.domain.Tab
+
 import android.content.Context
 
 /**
@@ -71,17 +73,15 @@ object UiPrefs {
     fun sortAsc(ctx: Context): Boolean = sp(ctx).getBoolean("sort_asc", true)
     fun setSortAsc(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("sort_asc", v).apply()
 
-    /** 上次停留的底部导航页(切换主题 recreate 后恢复,避免跳回文件页)。 */
-    fun lastTab(ctx: Context): Int {
-        val saved = sp(ctx).getInt("last_tab", R.id.tab_files)
-        return if (saved in tabIds) saved else R.id.tab_files
-    }
+    /**
+     * 上次停留的底部导航 tab(切换主题 recreate 后恢复)。
+     * v4 起按枚举名持久化:菜单重排后 R.id 整数会漂移,旧值不认则回落首页。
+     */
+    fun lastTab(ctx: Context): Tab =
+        Tab.fromKey(sp(ctx).getString("last_tab_key", null)) ?: Tab.Home
 
-    fun setLastTab(ctx: Context, id: Int) {
-        if (id in tabIds) sp(ctx).edit().putInt("last_tab", id).apply()
-    }
-
-    private val tabIds = setOf(R.id.tab_files, R.id.tab_media, R.id.tab_transfers, R.id.tab_settings)
+    fun setLastTab(ctx: Context, tab: Tab) =
+        sp(ctx).edit().putString("last_tab_key", Tab.keyOf(tab)).apply()
 
     /** 下载保存位置:SAF 目录(用户用系统文件夹选择器选出,可见、可分享)。 */
     fun downloadTreeUri(ctx: Context): String =
@@ -96,12 +96,24 @@ object UiPrefs {
     fun setDownloadTreeName(ctx: Context, name: String) =
         sp(ctx).edit().putString("download_tree_name", name).apply()
 
-    /** 设置页当前二级页(切换主题 recreate 后恢复,避免跳回设置首页)。0=首页。 */
-    fun settingsPage(ctx: Context): Int = sp(ctx).getInt("settings_page", 0)
-    fun setSettingsPage(ctx: Context, page: Int) =
-        sp(ctx).edit().putInt("settings_page", page).apply()
-
     /** 下载保存位置(旧字段:下载目录下的子文件夹名,仅用于显示回退)。 */
     fun downloadDir(ctx: Context): String = sp(ctx).getString("download_dir", "linNasPro") ?: ""
     fun setDownloadDir(ctx: Context, v: String) = sp(ctx).edit().putString("download_dir", v).apply()
+
+    // ---- 离线缓存(C2) ----
+
+    /** 仅 Wi-Fi 下载(默认开):非 Wi-Fi 时队列自动暂停,回 Wi-Fi 继续。 */
+    fun offlineWifiOnly(ctx: Context): Boolean = sp(ctx).getBoolean("offline_wifi_only", true)
+    fun setOfflineWifiOnly(ctx: Context, v: Boolean) =
+        sp(ctx).edit().putBoolean("offline_wifi_only", v).apply()
+
+    /** 离线缓存容量上限(MB);0 = 不限。默认 2048。 */
+    fun offlineLimitMb(ctx: Context): Int = sp(ctx).getInt("offline_limit_mb", 2048)
+    fun setOfflineLimitMb(ctx: Context, v: Int) =
+        sp(ctx).edit().putInt("offline_limit_mb", v.coerceAtLeast(0)).apply()
+
+    /** 超出上限时自动按「最久未访问」清理(默认开)。 */
+    fun offlineAutoClean(ctx: Context): Boolean = sp(ctx).getBoolean("offline_auto_clean", true)
+    fun setOfflineAutoClean(ctx: Context, v: Boolean) =
+        sp(ctx).edit().putBoolean("offline_auto_clean", v).apply()
 }

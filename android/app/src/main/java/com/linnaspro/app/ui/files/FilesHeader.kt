@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -58,6 +59,9 @@ class FilesHeaderState {
     var gridMode by mutableStateOf(false)
     var globalSearch by mutableStateOf(false)
     var empty by mutableStateOf(false)
+    /** 根视图:存储库总数与可写数量(用于页头副标题)。 */
+    var libCount by mutableStateOf(0)
+    var writableCount by mutableStateOf(0)
     var selectionCount by mutableStateOf(0)
 }
 
@@ -90,41 +94,81 @@ fun FilesHeaderBar(
     onSortClick: () -> Unit,
     onViewToggle: () -> Unit,
     onQueryChange: (String) -> Unit,
+    onOpenSearch: () -> Unit,
+    onMore: () -> Unit = {},
+    onSelectAll: () -> Unit = {},
+    onCancelSelection: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
     val trail = crumbPairs(state.crumbs)
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            trail.forEachIndexed { index, (label, vpath) ->
-                if (index > 0) {
+        // C6:选择态顶栏——替代面包屑/全库/排序/搜索一整套浏览控件(已选 N / 全选 / 取消)。
+        if (state.selectionCount > 0) {
+            SelectionToolbar(
+                count = state.selectionCount,
+                onSelectAll = onSelectAll,
+                onCancel = onCancelSelection,
+            )
+            return@Column
+        }
+
+        // 设计稿 v6:根视图顶部「文件」标题 + 库数副标题(进入子目录后面包屑接管)
+        if (state.crumbs.size <= 1) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp, bottom = 10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.tab_files),
+                    color = colors.text,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                if (state.libCount > 0) {
                     Text(
-                        text = "/",
-                        color = colors.outline,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(horizontal = 2.dp),
+                        text = stringResource(R.string.files_root_sub, state.libCount, state.writableCount),
+                        color = colors.textDim,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
-                val active = index == trail.lastIndex
-                Text(
-                    text = label.ifEmpty { stringResource(R.string.files_root) },
-                    color = if (active) colors.primary else colors.textDim,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .widthIn(max = 150.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(colors.surfaceHigh)
-                        .clickable { onCrumb(vpath) }
-                        .padding(horizontal = 11.dp, vertical = 6.dp),
-                )
+            }
+        }
+        // 根视图只显示标题,进入子目录后才出现面包屑
+        if (state.crumbs.size > 1) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                trail.forEachIndexed { index, (label, vpath) ->
+                    if (index > 0) {
+                        Text(
+                            text = "/",
+                            color = colors.outline,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 2.dp),
+                        )
+                    }
+                    val active = index == trail.lastIndex
+                    Text(
+                        text = label.ifEmpty { stringResource(R.string.files_root) },
+                        color = if (active) colors.primary else colors.textDim,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .widthIn(max = 150.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(colors.surfaceHigh)
+                            .clickable { onCrumb(vpath) }
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
 
@@ -150,18 +194,28 @@ fun FilesHeaderBar(
                 painter = painterResource(if (state.gridMode) R.drawable.ic_list else R.drawable.ic_grid),
                 contentDescription = stringResource(R.string.files_toggle_view),
                 tint = colors.textDim,
+                // 点击区 40dp(原 32dp 过小),内边距同步放大保持图标视觉尺寸
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .clickable { onViewToggle() }
-                    .padding(9.dp),
+                    .padding(12.dp),
             )
+            IconButton(onClick = onMore, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    painterResource(R.drawable.ic_more),
+                    contentDescription = stringResource(R.string.action_more),
+                    tint = colors.textDim,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
 
-        SearchField(
-            query = state.query,
+        // v6.1:搜索改成「入口」——点一下进入专门的搜索页(设计稿的独立 Search 屏),
+        // 文件页不再就地过滤,避免两套搜索行为不一致。
+        SearchEntry(
             hint = if (state.globalSearch) stringResource(R.string.files_search_global) else stringResource(R.string.files_search_current),
-            onQueryChange = onQueryChange,
+            onClick = onOpenSearch,
         )
     }
 }
@@ -200,10 +254,9 @@ private fun HeaderTextButton(
 }
 
 @Composable
-private fun SearchField(
-    query: String,
+private fun SearchEntry(
     hint: String,
-    onQueryChange: (String) -> Unit,
+    onClick: () -> Unit,
 ) {
     val colors = LocalLinNasColors.current
     Row(
@@ -212,7 +265,8 @@ private fun SearchField(
             .clip(RoundedCornerShape(12.dp))
             .background(colors.surface)
             .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -222,30 +276,7 @@ private fun SearchField(
             modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
-        Box(modifier = Modifier.weight(1f)) {
-            if (query.isEmpty()) {
-                Text(text = hint, color = colors.textDim, fontSize = 14.sp, maxLines = 1)
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = TextStyle(color = colors.text, fontSize = 14.sp),
-                cursorBrush = SolidColor(colors.primary),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (query.isNotEmpty()) {
-            Text(
-                text = "×",
-                color = colors.textDim,
-                fontSize = 15.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable { onQueryChange("") }
-                    .padding(horizontal = 6.dp),
-            )
-        }
+        Text(text = hint, color = colors.textDim, fontSize = 14.sp, maxLines = 1)
     }
 }
 
@@ -258,17 +289,17 @@ fun FilesEmptyState(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(132.dp)) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(108.dp)) {
             // 同心圆直接用 Compose 画:bg_empty 是 layer-list,Compose 的 painterResource 只支持矢量/位图,
             // 直接引用会在「空目录」时抛 IllegalArgumentException 把页面打崩(v1.8.80 真机复现)。
             Box(
                 Modifier
-                    .size(104.dp)
+                    .size(84.dp)
                     .background(colors.surfaceHigh.copy(alpha = 0.45f), CircleShape),
             )
             Box(
                 Modifier
-                    .size(72.dp)
+                    .size(58.dp)
                     .background(colors.surfaceHigh.copy(alpha = 0.7f), CircleShape),
             )
             Box(
@@ -280,7 +311,7 @@ fun FilesEmptyState(modifier: Modifier = Modifier) {
                 painter = painterResource(R.drawable.ic_folder),
                 contentDescription = null,
                 tint = colors.primary,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(28.dp),
             )
         }
         Text(
@@ -299,13 +330,35 @@ fun FilesEmptyState(modifier: Modifier = Modifier) {
     }
 }
 
-/** 长按多选后的底部操作条(浮在列表上)。 */
+/** C6:选择态顶栏(已选 N / 全选 / 取消),与原浏览头部互斥显示。 */
+@Composable
+private fun SelectionToolbar(count: Int, onSelectAll: () -> Unit, onCancel: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.batch_selected, count),
+            color = colors.text,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        HeaderTextButton(text = stringResource(R.string.batch_select_all), active = false, onClick = onSelectAll)
+        HeaderTextButton(text = stringResource(R.string.action_cancel), active = false, onClick = onCancel)
+    }
+}
+
+/** 长按多选后的底部操作条(浮在列表上):已选数量 + 「操作」入口(全选/取消在顶栏)。 */
 @Composable
 fun FilesBatchBar(
     count: Int,
-    onSelectAll: () -> Unit,
     onMore: () -> Unit,
-    onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
@@ -325,9 +378,7 @@ fun FilesBatchBar(
             fontSize = 13.sp,
             modifier = Modifier.weight(1f),
         )
-        BatchAction(stringResource(R.string.action_select_all), colors.primary, onSelectAll)
         BatchAction(stringResource(R.string.action_batch_operations), colors.primary, onMore)
-        BatchAction(stringResource(R.string.action_cancel), colors.textDim, onCancel)
     }
 }
 

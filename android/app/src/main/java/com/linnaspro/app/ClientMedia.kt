@@ -54,9 +54,17 @@ internal fun LinNasProClient.playbackRecent(limit: Int = 20): List<PlaybackRecen
 
 /** 媒体库列表(media3 索引):type = video/image/audio。 */
 /** 媒体库列表(media3 索引):type = video/image/audio。 */
-internal fun LinNasProClient.media(type: String, offset: Int = 0, limit: Int = 200): List<Entry> {
-    val text = get("/api/media", mapOf(
-        "type" to type, "offset" to offset.toString(), "limit" to limit.toString()))
+internal fun LinNasProClient.media(
+    type: String,
+    offset: Int = 0,
+    limit: Int = 200,
+    lib: String? = null,
+): List<Entry> {
+    val params = mutableMapOf(
+        "type" to type, "offset" to offset.toString(), "limit" to limit.toString())
+    // v6 #3:按库筛选(/api/media 的 lib 参数);空串/ null 表示全部库。
+    if (!lib.isNullOrEmpty()) params["lib"] = lib
+    val text = get("/api/media", params)
     val arr = JSONArray(text)
     return (0 until arr.length()).mapNotNull { i ->
         val o = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -71,10 +79,46 @@ internal fun LinNasProClient.media(type: String, offset: Int = 0, limit: Int = 2
 }
 
 /** 全库文件名搜索。 */
-/** 全库文件名搜索。 */
+/**
+ * V6 搜索页用的完整命中结果:比 [search] 多带 kind / 是否目录,
+ * 并支持服务端 type(all|file|dir)、lib、sort(name|mtime|size) 参数。
+ */
+data class SearchHit(
+    val name: String,
+    val vpath: String,
+    val size: Long,
+    val modTime: Long,
+    /** video|image|audio|other|dir */
+    val kind: String,
+) {
+    val isDir: Boolean get() = kind == "dir"
+}
 
-/** 全库文件名搜索。 */
-/** 全库文件名搜索。 */
+/** 全库文件名搜索(type: all/file/dir;sort: name/mtime/size)。 */
+fun LinNasProClient.searchHits(
+    q: String,
+    limit: Int = 100,
+    type: String = "all",
+    lib: String = "",
+    sort: String = "",
+): List<SearchHit> {
+    val params = mutableMapOf("q" to q, "limit" to limit.toString(), "type" to type)
+    if (lib.isNotEmpty()) params["lib"] = lib
+    if (sort.isNotEmpty()) params["sort"] = sort
+    val text = get("/api/search", params)
+    val arr = JSONArray(text)
+    return (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        SearchHit(
+            name = o.optString("name"),
+            vpath = o.optString("path"),
+            size = o.optLong("size"),
+            modTime = o.optLong("modTime"),
+            kind = o.optString("kind"),
+        )
+    }
+}
+
 internal fun LinNasProClient.search(q: String, limit: Int = 100): List<Entry> {
     val text = get("/api/search", mapOf("q" to q, "limit" to limit.toString()))
     val arr = JSONArray(text)

@@ -12,10 +12,58 @@ import java.io.InputStream
 // ---------- 上传:C② 从 LinNasClient.kt 拆出 ----------
 
 /**
+ * 分块大小兜底:正常以服务端 /api/upload/init 返回的 chunkSize 为准(当前 16 MiB),
+ * 只有老服务端不返回 / 返回非正数时才用这个值。
+ *
+ * 文件上传与「空间」附件上传共用这一份常量,避免两处各写一个数导致
+ * 请求分片与续传 offset 约定不一致(续传 offset 由服务端已收字节决定,分片必须按同一档切)。
+ */
+internal const val UPLOAD_CHUNK_FALLBACK = 16L * 1024 * 1024
+
+/**
  * 分块上传失败分流:服务端任务中心请求暂停时返回 409 + code=upload_paused,
  * 这里转成 LinNasProClient.UploadInterrupted(cancelled=false) 让 worker 优雅停止(保留 .part 进度、
  * 不计失败、不重试),等 resume 后从 offset 续传。非暂停错误返回 null,由调用方按原逻辑抛 ApiException。
  */
+/**
+ * 分片内的细粒度进度上报:把一次 16 MiB 的分片切成 [SLICE_BYTES] 小段写进 OkHttp 的 sink,
+ * 每写一段回调一次累计字节(含本片之前已确认的 [baseSent])。
+ *
+ * 为什么要有它:服务端确认粒度是整片,不切段时进度条只会每 16 MiB 跳一次,
+ * 大文件看起来「卡住不动」。这里只在传输层切片,HTTP 请求数、offset 续传协议完全不变。
+ */
+private const val SLICE_BYTES = 256 * 1024
+
+internal class SliceRequestBody(
+    private val buffer: ByteArray,
+    offset: Int,
+    private val length: Int,
+    private val baseSent: Long,
+    private val onProgress: (Long) -> Unit,
+) : RequestBody() {
+    private val sliceOffset = offset
+
+    override fun contentType() = "application/octet-stream".toMediaType()
+
+    override fun contentLength(): Long = length.toLong()
+
+    override fun writeTo(sink: okio.BufferedSink) {
+        var off = 0
+        var lastReported = 0L
+        while (off < length) {
+            val n = minOf(SLICE_BYTES, length - off)
+            sink.write(buffer, sliceOffset + off, n)
+            off += n
+            val done = baseSent + off
+            // 每段都报会让主线程每秒收上千次;按 1/4 段节流,肉眼已连续。
+            if (done - lastReported >= (SLICE_BYTES / 4).toLong() || off == length) {
+                lastReported = done
+                onProgress(done)
+            }
+        }
+    }
+}
+
 internal fun uploadPauseSignal(body: String, code: Int): LinNasProClient.UploadInterrupted? {
     if (code != 409) return null
     val tag = try { JSONObject(body).optString("code") } catch (_: Exception) { "" }
@@ -67,7 +115,7 @@ internal fun LinNasProClient.upload(
     val uploadId = init.getString("uploadId")
     control?.uploadId = uploadId
     var sent = init.getLong("received")
-    val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: (16L * 1024 * 1024)
+    val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: UPLOAD_CHUNK_FALLBACK
     // 整个上传复用一块缓冲,避免每个分片都分配 ByteArray(大文件会频繁触发 GC)。
     val buffer = ByteArray(minOf(chunkSize, size).toInt().coerceAtLeast(1))
 
@@ -98,7 +146,14 @@ internal fun LinNasProClient.upload(
                 if (n <= 0) throw IOException("读取文件提前结束")
                 off += n
             }
-            val body: RequestBody = buffer.toRequestBody("application/octet-stream".toMediaType(), 0, chunkLen)
+            // 逐片上报:每 256 KiB 回调一次,进度条不再按 16 MiB 跳。
+            val body: RequestBody = SliceRequestBody(
+                buffer = buffer,
+                offset = 0,
+                length = chunkLen,
+                baseSent = sent,
+                onProgress = onProgress,
+            )
             val req = Request.Builder()
                 .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString()), withToken = true))
                 .post(body).build()

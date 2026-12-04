@@ -233,7 +233,7 @@ internal fun LinNasProClient.spaceUpload(
     val uploadId = init.getString("uploadId")
     control?.uploadId = uploadId
     var sent = init.getLong("received")
-    val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: (16L * 1024 * 1024)
+    val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: UPLOAD_CHUNK_FALLBACK
     val buffer = ByteArray(minOf(chunkSize, size).toInt().coerceAtLeast(1))
 
     streamFactory().use { input ->

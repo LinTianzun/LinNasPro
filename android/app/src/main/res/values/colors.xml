@@ -28,7 +28,7 @@
     <color name="t_blue_outline">#2A323E</color>
     <color name="t_blue_text">#E9EDF5</color>
     <color name="t_blue_text_dim">#98A2B3</color>
-    <color name="t_blue_primary">#6EA8FE</color>
+    <color name="t_blue_primary">#5B9BFF</color>
     <color name="t_blue_on_primary">#071021</color>
     <color name="t_blue_danger">#FF7A7A</color>
     <color name="t_blue_success">#79E2B6</color>
@@ -40,7 +40,7 @@
     <color name="t_green_outline">#23352B</color>
     <color name="t_green_text">#E6F2EB</color>
     <color name="t_green_text_dim">#8FA79A</color>
-    <color name="t_green_primary">#59D3A6</color>
+    <color name="t_green_primary">#22D49B</color>
     <color name="t_green_on_primary">#04140D</color>
     <color name="t_green_danger">#FF7A7A</color>
     <color name="t_green_success">#79E2B6</color>
@@ -52,7 +52,7 @@
     <color name="t_amber_outline">#3A2F22</color>
     <color name="t_amber_text">#F4EDE1</color>
     <color name="t_amber_text_dim">#B3A491</color>
-    <color name="t_amber_primary">#E7B368</color>
+    <color name="t_amber_primary">#F5A623</color>
     <color name="t_amber_on_primary">#1A1206</color>
     <color name="t_amber_danger">#FF7A7A</color>
     <color name="t_amber_success">#79E2B6</color>
@@ -64,7 +64,7 @@
     <color name="t_mono_outline">#C6D9D1</color>
     <color name="t_mono_text">#0E1A16</color>
     <color name="t_mono_text_dim">#4C615A</color>
-    <color name="t_mono_primary">#2E7D6B</color>
+    <color name="t_mono_primary">#0FA98A</color>
     <color name="t_mono_on_primary">#FFFFFF</color>
     <color name="t_mono_danger">#C62828</color>
     <color name="t_mono_success">#1B7D5A</color>
@@ -76,7 +76,7 @@
     <color name="t_light_outline">#DCE1EA</color>
     <color name="t_light_text">#12161C</color>
     <color name="t_light_text_dim">#5A6472</color>
-    <color name="t_light_primary">#285BC8</color>
+    <color name="t_light_primary">#2563EB</color>
     <color name="t_light_on_primary">#FFFFFF</color>
     <color name="t_light_danger">#C62828</color>
     <color name="t_light_success">#1B7D5A</color>
@@ -88,7 +88,7 @@
     <color name="t_warm_outline">#E3D8C8</color>
     <color name="t_warm_text">#1B1712</color>
     <color name="t_warm_text_dim">#6B6157</color>
-    <color name="t_warm_primary">#A0521B</color>
+    <color name="t_warm_primary">#D65A1F</color>
     <color name="t_warm_on_primary">#FFFFFF</color>
     <color name="t_warm_danger">#C62828</color>
     <color name="t_warm_success">#1B7D5A</color>
@@ -100,7 +100,7 @@
     <color name="t_rose_outline">#38283F</color>
     <color name="t_rose_text">#F1E8F5</color>
     <color name="t_rose_text_dim">#A791B0</color>
-    <color name="t_rose_primary">#C08BD9</color>
+    <color name="t_rose_primary">#D06BE8</color>
     <color name="t_rose_on_primary">#160A1E</color>
     <color name="t_rose_danger">#FF7A7A</color>
     <color name="t_rose_success">#79E2B6</color>
@@ -112,7 +112,7 @@
     <color name="t_teal_outline">#24404C</color>
     <color name="t_teal_text">#E3F2F5</color>
     <color name="t_teal_text_dim">#8AA9B2</color>
-    <color name="t_teal_primary">#4FB8C9</color>
+    <color name="t_teal_primary">#0FB5CC</color>
     <color name="t_teal_on_primary">#051219</color>
     <color name="t_teal_danger">#FF7A7A</color>
     <color name="t_teal_success">#79E2B6</color>
@@ -124,7 +124,7 @@
     <color name="t_lilac_outline">#D8D5EC</color>
     <color name="t_lilac_text">#1A1626</color>
     <color name="t_lilac_text_dim">#605C74</color>
-    <color name="t_lilac_primary">#6C5CE7</color>
+    <color name="t_lilac_primary">#7C4DFF</color>
     <color name="t_lilac_on_primary">#FFFFFF</color>
     <color name="t_lilac_danger">#C62828</color>
     <color name="t_lilac_success">#1B7D5A</color>
@@ -136,7 +136,7 @@
     <color name="t_blush_outline">#E4C6CD</color>
     <color name="t_blush_text">#241519</color>
     <color name="t_blush_text_dim">#6E5A5F</color>
-    <color name="t_blush_primary">#C25E75</color>
+    <color name="t_blush_primary">#E0506F</color>
     <color name="t_blush_on_primary">#FFFFFF</color>
     <color name="t_blush_danger">#C62828</color>
     <color name="t_blush_success">#1B7D5A</color>

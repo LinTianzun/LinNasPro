@@ -199,6 +199,13 @@ internal fun sleepCustomLabel(custom: String, segIndex: Int, sleepMinutes: Int):
 internal fun speedLabel(speed: Float): String =
     String.format(Locale.US, "%.2fx", speed).replace(".00", ".0")
 
+/** 顶栏倍速 chip 的循环序列:1.0 → 1.25 → 1.5 → 2.0 → 1.0(0.5 / 0.75 仍可由面板选,不进循环)。 */
+internal val SPEED_CYCLE: List<Float> = listOf(1.0f, 1.25f, 1.5f, 2.0f)
+
+/** 循环倍速的下一档:非循环值(如 0.5 / 0.75)回到 1.0。 */
+internal fun nextCycleSpeed(current: Float): Float =
+    SPEED_CYCLE.firstOrNull { it > current + 0.001f } ?: SPEED_CYCLE.first()
+
 private val CardTop = Color(0x9E171A20)
 private val CardBottom = Color(0xC7171A20)
 private val CardBorder = Color(0x2EFFFFFF)
@@ -310,9 +317,15 @@ internal fun ColumnScope.PlayerMoreSections(
         }
     }
 
-    SectionTitle(stringResource(R.string.player_sleep_title))
+    SectionTitle(stringResource(R.string.player_sleep_timer))
     // 索引与控制器里 SLEEP_PRESETS 一一对应:0/15/30/60 分钟与「自定义」
-    val sleepLabels = listOf(stringResource(R.string.player_sleep_off), "15:00", "30:00", "60:00", ui.sleepCustomLabel)
+    val sleepLabels = listOf(
+        stringResource(R.string.player_sleep_off),
+        stringResource(R.string.player_sleep_15),
+        stringResource(R.string.player_sleep_30),
+        stringResource(R.string.player_sleep_60),
+        ui.sleepCustomLabel,
+    )
     SegmentRow(
         options = sleepLabels,
         selected = ui.sleepSeg,
@@ -321,7 +334,7 @@ internal fun ColumnScope.PlayerMoreSections(
 
     SwitchRow(
         iconRes = R.drawable.ic_skip_next,
-        label = stringResource(R.string.player_autonext),
+        label = stringResource(R.string.player_autoplay_next),
         checked = ui.autoNext,
         onChecked = onAutoNext,
     )
@@ -418,7 +431,8 @@ private fun SheetHeader(title: String, onClose: () -> Unit) {
         )
         Box(
             Modifier
-                .size(36.dp)
+                // 关闭按钮点击区补到 40dp(原 36dp)
+                .size(40.dp)
                 .clip(RoundedCornerShape(percent = 50))
                 .clickable(onClick = onClose),
             contentAlignment = Alignment.Center,
@@ -512,8 +526,9 @@ private fun EpisodeSearchField(
         }
         if (query.isNotEmpty()) {
             Box(
+                // 清空按钮点击区补到 40dp(原 20dp,仅图标大小)
                 Modifier
-                    .size(20.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(percent = 50))
                     .clickable { onQuery("") },
                 contentAlignment = Alignment.Center,
@@ -1055,7 +1070,8 @@ private fun LandHeader(
         trailing?.invoke()
         Box(
             Modifier
-                .size(36.dp)
+                // 关闭按钮点击区补到 40dp(原 36dp)
+                .size(40.dp)
                 .clip(RoundedCornerShape(percent = 50))
                 .clickable(onClick = onClose),
             contentAlignment = Alignment.Center,
@@ -1210,10 +1226,11 @@ fun PlayerEpisodesSheet(
             EpisodeOrderChip(order, onToggleOrder, modifier = Modifier.padding(end = 4.dp))
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    // 关闭按钮点击区补到 40dp(原 36dp)
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(20.dp))
                     .clickable(onClick = onClose)
-                    .padding(6.dp),
+                    .padding(8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

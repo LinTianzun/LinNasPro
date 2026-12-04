@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
@@ -145,14 +147,25 @@ private fun BoxScope.PortraitChrome(ui: PlayerUiState, actions: PlayerActions) {
         onClick = actions.togglePlay,
         modifier = Modifier.align(Alignment.Center),
     )
-    CircleIconButton(
-        iconRes = R.drawable.ic_player_fullscreen,
-        contentDescription = stringResource(R.string.player_fullscreen_landscape),
-        size = 40.dp,
-        padding = 9.dp,
-        onClick = actions.enterFullscreen,
+    // 当前倍速 chip + 全屏:竖屏视频区右上角,与横屏顶栏同款循环倍速入口
+    Row(
         modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlayerChip(
+            text = stringResource(R.string.player_speed) + " " + ui.speed,
+            onClick = actions.cycleSpeed,
+            modifier = Modifier.padding(end = 4.dp),
+            fill = Color(0x66000000),
+        )
+        CircleIconButton(
+            iconRes = R.drawable.ic_player_fullscreen,
+            contentDescription = stringResource(R.string.player_fullscreen_landscape),
+            size = 40.dp,
+            padding = 9.dp,
+            onClick = actions.enterFullscreen,
+        )
+    }
 }
 
 // ---------- 横屏 ----------
@@ -210,6 +223,8 @@ private fun LandControls(ui: PlayerUiState, actions: PlayerActions) {
     Box(Modifier.fillMaxSize()) {
         PlayerTopBar(
             title = ui.title,
+            speed = ui.speed,
+            onSpeed = actions.cycleSpeed,
             onBack = actions.exitFullscreen,
             onMore = actions.more,
             onExitFullscreen = actions.exitFullscreen,
@@ -310,8 +325,22 @@ private fun BoxScope.LandPanel(
                     .width(panelWidth)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xE615171B))
-                    .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(16.dp))
+                    // 玻璃面板:半透明深色竖向渐变 + 左上柔光,替代原纯色底
+                    .background(
+                        Brush.verticalGradient(listOf(Color(0xE61C2028), Color(0xE012141A), Color(0xD90E1015))),
+                    )
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(Color(0x26FFFFFF), Color(0x0AFFFFFF), Color.Transparent),
+                            center = Offset(0f, 0f),
+                            radius = 900f,
+                        ),
+                    )
+                    .border(
+                        1.dp,
+                        Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x14FFFFFF), Color(0x0DFFFFFF))),
+                        RoundedCornerShape(16.dp),
+                    )
                     // 面板自身吃掉点击,避免误触到背后的 scrim
                     .clickable(interactionSource = bar, indication = null) {},
             ) {
@@ -418,6 +447,8 @@ class PlayerActions(
     val seekStart: () -> Unit,
     val seekCommit: (Float) -> Unit,
     val speed: () -> Unit,
+    /** 顶栏倍速 chip:在 1.0 / 1.25 / 1.5 / 2.0 间循环。 */
+    val cycleSpeed: () -> Unit,
     val subtitle: () -> Unit,
     val aspect: () -> Unit,
     val pip: () -> Unit,

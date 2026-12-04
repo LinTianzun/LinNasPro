@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.21 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.8.92（versionCode 101，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.3.5（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.18.22 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.9.69（versionCode 171，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.3.6（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -31,6 +31,12 @@
 - CI：`.github/workflows/ci.yml` 四个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
+
+### 2026-12-05 与 main 合并（Web 2.3.6 / 服务端 1.18.22）
+
+- `feat/web-ia-v2` 合入 `main`(104 提交):Android 带回 Compose 化 + i18n 第四期 + SSE 任务流(版本 1.9.69 / vc171),Web 保持本分支 2.3.6;冲突仅文档/版本表与 3 个 Android 文件(取 main 版),`web/` 与 `server/*.go` 零冲突。
+- 验证:Go `vet`+`test` 全绿、`vue-tsc` 干净、Vitest 42 文件 300 例、Playwright 115 例;合并后 exe 冒烟 health 正常,`/api/counts`、`/api/tasks/stream`、`/api/favfolders`、`/api/vault/series`、`/api/shares/update` 共存且需鉴权。
+- 遗留:Android Compose 重构后需重放「Room 查询移出主线程」「播放进度异步落盘」两项优化;Android 1.9.x 逐条变更以 main 历史条目为准。
 
 ### 2026-12-04 流式内容宽度 / 媒体库播放语义 / 合集与收藏夹 / 三态收口（Web 2.3.5 / 服务端 1.18.21）
 

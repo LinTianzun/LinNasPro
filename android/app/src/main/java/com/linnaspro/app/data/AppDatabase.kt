@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * Phase C2:Room 本地数据库。
@@ -21,7 +23,7 @@ import androidx.room.RoomDatabase
         RecentEntity::class,
         SearchEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -34,6 +36,14 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun searchDao(): SearchDao
 
     companion object {
+        /** v1 → v2:离线缓存表增加「入队时间 / 最近访问时间」,供下载队列排序与超限清理使用。 */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE offline ADD COLUMN addedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE offline ADD COLUMN lastAccess INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -44,6 +54,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "linnas_room.db",
                 )
+                    .addMigrations(MIGRATION_1_2)
                     // 这些表都是小型键值数据,且迁移后大量调用点仍是同步 API
                     // (如传输页每秒刷新离线任务);允许主线程查询以避免崩溃,单次开销很小。
                     .allowMainThreadQueries()

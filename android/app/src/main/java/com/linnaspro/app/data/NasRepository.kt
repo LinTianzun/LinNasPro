@@ -72,12 +72,15 @@ class NasRepository @Inject constructor(
 
     suspend fun playbackRecent(limit: Int = 20) = io { client.playbackRecent(limit) }
 
+    /** 首页概览(/api/overview)。 */
+    suspend fun overview(): com.linnaspro.app.data.Overview = io { client.overview() }
+
     suspend fun searchContent(q: String, limit: Int = 50) = io { client.searchContent(q, limit) }
 
     suspend fun search(q: String, limit: Int = 100) = io { client.search(q, limit) }
 
-    suspend fun media(type: String, offset: Int = 0, limit: Int = 200) =
-        io { client.media(type, offset, limit) }
+    suspend fun media(type: String, offset: Int = 0, limit: Int = 200, lib: String? = null) =
+        io { client.media(type, offset, limit, lib) }
 
     suspend fun delete(vpath: String) = io { client.delete(vpath) }
 
@@ -136,12 +139,18 @@ class NasRepository @Inject constructor(
     }
 
     suspend fun backupDevices() = io { client.backupDevices() }
+    suspend fun serverBackupStatus(): ServerBackupStatus = io { client.serverBackupStatus() }
+    suspend fun serverBackupRun(): Boolean = io { client.serverBackupRun() }
+    suspend fun serverBackupVerify(file: String = ""): String = io { client.serverBackupVerify(file) }
 
     // ---------- 概览 / 版本 ----------
 
     suspend fun spaceStatus() = io { client.spaceStatus() }
 
     suspend fun disks() = io { client.disks() }
+
+    /** 服务端任务中心(传输页「服务端任务」段,只读)。 */
+    suspend fun serverTasks() = io { client.serverTasks() }
 
     suspend fun version() = io { client.version() }
 

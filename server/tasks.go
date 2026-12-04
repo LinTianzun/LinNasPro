@@ -73,9 +73,12 @@ type taskRecord struct {
 
 // ---- SSE 推送 ----
 
+// taskEvent 是一条 SSE 推送。update 事件附带任务快照(client 直接更新该行,
+// 不必再 GET /api/tasks 拉全量);remove 时 Task 为 nil。
 type taskEvent struct {
 	Type string `json:"type"` // update | remove
 	ID   string `json:"id"`
+	Task *Task  `json:"task,omitempty"`
 }
 
 type taskSubscriber struct {
@@ -107,11 +110,14 @@ func (b *taskBroker) unsubscribe(sub *taskSubscriber) {
 }
 
 // publish 非阻塞广播:单个连接积压时丢弃事件,客户端重连后 refetch 补齐。
-func (b *taskBroker) publish(owner, typ, id string) {
+func (b *taskBroker) publish(owner, typ, id string, t *Task) {
 	if b == nil {
 		return
 	}
 	ev := taskEvent{Type: typ, ID: id}
+	if typ == "update" {
+		ev.Task = t
+	}
 	b.mu.Lock()
 	targets := make([]*taskSubscriber, 0, len(b.subs))
 	for sub := range b.subs {
@@ -251,7 +257,12 @@ func (m *taskManager) pruneLocked(keep int) {
 }
 
 func (m *taskManager) publish(owner, typ, id string) {
-	m.broker.publish(owner, typ, id)
+	// update 事件带快照:客户端可以就地更新进度条,省掉一次整个任务列表的拉取。
+	var snapshot *Task
+	if typ == "update" {
+		snapshot = m.get(owner, id)
+	}
+	m.broker.publish(owner, typ, id, snapshot)
 }
 
 // add 创建一条任务并落盘广播。若 t.ID 为空则自动生成。返回落盘后的副本。

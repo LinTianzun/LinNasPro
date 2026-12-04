@@ -3,34 +3,49 @@ package com.linnaspro.app
 import android.content.Intent
 import android.widget.EditText
 import android.widget.LinearLayout
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.linnaspro.app.ui.common.SubAction
+import com.linnaspro.app.ui.common.SubCard
+import com.linnaspro.app.ui.common.SubColumn
+import com.linnaspro.app.ui.common.SubKV
+import com.linnaspro.app.ui.common.SubNote
+import com.linnaspro.app.ui.common.SubRow
+import com.linnaspro.app.ui.common.SubSection
 
 /** v1.7.0 维护与索引:回收站保留期 / 转码缓存上限设置、立即清理、重建媒体索引。 */
 class MaintenanceActivity : ScreenScaffold() {
 
     private var settings: JSONObject? = null
+    private val loadingState = mutableStateOf(false)
+    private val errorState = mutableStateOf<String?>(null)
+    private val indexState = mutableStateOf<JSONObject?>(null)
+    private val contentState = mutableStateOf<JSONObject?>(null)
 
     override fun title() = getString(R.string.maint_title)
 
     override fun onCreateScreen() {
+        composeScreen { MaintBody() }
         addHeaderAction(getString(R.string.maint_storage_analysis)) { startActivity(Intent(this, StorageActivity::class.java)) }
         addHeaderAction(getString(R.string.action_refresh)) { load() }
         load()
     }
 
     private fun load() {
-        clearContent()
-        addLoading()
+        loadingState.value = true
+        errorState.value = null
         lifecycleScope.launch {
             val info = try {
                 withContext(Dispatchers.IO) { client.settingsInfo() }
             } catch (e: Exception) {
-                clearContent()
-                addEmptyState(getString(R.string.read_failed_title), e.message ?: getString(R.string.maint_read_failed_body))
+                loadingState.value = false
+                errorState.value = e.message ?: getString(R.string.maint_read_failed_body)
                 return@launch
             }
             settings = info
@@ -39,143 +54,109 @@ class MaintenanceActivity : ScreenScaffold() {
             } catch (_: Exception) {
                 null
             }
-            val contentStatus = try {
+            val content = try {
                 withContext(Dispatchers.IO) { client.contentStatus() }
             } catch (_: Exception) {
                 null
             }
-            clearContent()
+            indexState.value = idx
+            contentState.value = content
+            loadingState.value = false
+        }
+    }
 
-            // ---- 索引状态 ----
-            addSectionHeader(getString(R.string.maint_section_index_status))
-            addCard { card ->
-                card.addView(
-                    ScreenUi.cardHeader(
-                        this@MaintenanceActivity,
-                        R.drawable.ic_index,
-                        getString(R.string.maint_media_index),
-                        if (idx == null) getString(R.string.maint_disabled) else getString(R.string.maint_enabled_hint),
-                    ),
+    @Composable
+    private fun MaintBody() {
+        SubColumn {
+            val err = errorState.value
+            if (err != null) {
+                SubCard {
+                    SubNote(stringResource(R.string.read_failed_title))
+                    SubNote(err)
+                    SubAction(stringResource(R.string.action_refresh), primary = true) { load() }
+                }
+                return@SubColumn
+            }
+            if (loadingState.value) {
+                SubCard { SubNote(stringResource(R.string.vc_loading)) }
+                return@SubColumn
+            }
+            val info = settings
+            val idx = indexState.value
+            SubSection(stringResource(R.string.maint_section_index_status))
+            SubCard {
+                SubRow(
+                card = false,
+                    iconRes = R.drawable.ic_index,
+                    title = stringResource(R.string.maint_media_index),
+                    subtitle = stringResource(if (idx == null) R.string.maint_disabled else R.string.maint_enabled_hint),
                 )
                 if (idx == null) {
-                    card.addView(
-                        ScreenUi.text(this@MaintenanceActivity, getString(R.string.maint_index_disabled), R.dimen.text_sm, R.attr.lTextDim).apply {
-                            layoutParams = LinearLayout.LayoutParams(
-                                LinearLayout.LayoutParams.MATCH_PARENT,
-                                LinearLayout.LayoutParams.WRAP_CONTENT,
-                            )
-                        },
-                    )
+                    SubNote(stringResource(R.string.maint_index_disabled))
                 } else {
                     val stats = idx.optJSONObject("stats") ?: idx
-                    val scanning = idx.optBoolean("scanning")
-                    addKeyValue(card, getString(R.string.label_status), if (scanning) getString(R.string.maint_state_scanning) else getString(R.string.maint_state_idle))
-                    addKeyValue(card, getString(R.string.maint_indexed_files), idx.optInt("fileCount").toString())
-                    val last = idx.optLong("lastScan")
-                    addKeyValue(card, getString(R.string.maint_last_scan), if (last > 0) formatTs(last) else getString(R.string.maint_none))
-                    addKeyValue(
-                        card,
-                        getString(R.string.maint_media_kinds),
+                    SubKV(stringResource(R.string.label_status), stringResource(if (idx.optBoolean("scanning")) R.string.maint_state_scanning else R.string.maint_state_idle))
+                    SubKV(stringResource(R.string.maint_indexed_files), idx.optInt("fileCount").toString())
+                    SubKV(stringResource(R.string.maint_last_scan), idx.optLong("lastScan").takeIf { it > 0 }?.let { formatTs(it) } ?: stringResource(R.string.maint_none))
+                    SubKV(
+                        stringResource(R.string.maint_media_kinds),
                         getString(R.string.maint_media_counts, stats.optInt("video"), stats.optInt("image"), stats.optInt("audio")),
                     )
-                    val note = idx.optString("note")
-                    if (note.isNotBlank()) {
-                        card.addView(
-                            ScreenUi.text(this@MaintenanceActivity, note, R.dimen.text_caption, R.attr.lTextDim).apply {
-                                setPadding(0, dp(8), 0, 0)
-                                layoutParams = LinearLayout.LayoutParams(
-                                    LinearLayout.LayoutParams.MATCH_PARENT,
-                                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                                )
-                            },
-                        )
-                    }
-                    // 正文索引:供「内容搜索」使用,展示完成/排队/跳过/失败统计。
-                    if (contentStatus != null) {
-                        addKeyValue(
-                            card,
-                            getString(R.string.maint_content_index),
-                            if (!contentStatus.optBoolean("enabled")) getString(R.string.maint_not_enabled)
-                            else getString(
+                    idx.optString("note").takeIf { it.isNotBlank() }?.let { SubNote(it) }
+                }
+            }
+            val content = contentState.value
+            if (idx != null && content != null) {
+                SubSection(stringResource(R.string.maint_content_index))
+                SubCard {
+                    if (!content.optBoolean("enabled")) {
+                        SubNote(stringResource(R.string.maint_not_enabled))
+                    } else {
+                        SubKV(
+                            stringResource(R.string.maint_content_index),
+                            getString(
                                 R.string.maint_content_stats,
-                                contentStatus.optLong("done"),
-                                contentStatus.optInt("queued"),
-                                contentStatus.optLong("skipped"),
-                                contentStatus.optLong("failed"),
+                                content.optLong("done"),
+                                content.optInt("queued"),
+                                content.optLong("skipped"),
+                                content.optLong("failed"),
                             ),
                         )
-                        val contentErr = contentStatus.optString("lastError")
-                        if (contentErr.isNotBlank()) {
-                            card.addView(
-                                ScreenUi.text(this@MaintenanceActivity, getString(R.string.maint_last_error, contentErr), R.dimen.text_caption, R.attr.lDanger).apply {
-                                    setPadding(0, dp(6), 0, 0)
-                                },
-                            )
+                        content.optString("lastError").takeIf { it.isNotBlank() }?.let {
+                            SubNote(getString(R.string.maint_last_error, it))
                         }
                     }
                 }
             }
-
-            // ---- 清理 ----
-            addSectionHeader(getString(R.string.maint_section_cleanup))
-            addCard { card ->
-                card.addView(
-                    ScreenUi.cardHeader(
-                        this@MaintenanceActivity,
-                        R.drawable.ic_sweep,
-                        getString(R.string.maint_trash_cache),
-                        getString(R.string.maint_trash_cache_summary, info.optInt("trashRetentionDays"), info.optInt("transcodeCacheMB")),
-                    ),
+            SubSection(stringResource(R.string.maint_section_cleanup))
+            SubCard {
+                SubRow(
+                card = false,
+                    iconRes = R.drawable.ic_sweep,
+                    title = stringResource(R.string.maint_trash_cache),
+                    subtitle = info?.let { getString(R.string.maint_trash_cache_summary, it.optInt("trashRetentionDays"), it.optInt("transcodeCacheMB")) }.orEmpty(),
                 )
-                card.addView(
-                    ScreenUi.tonalButton(this@MaintenanceActivity, getString(R.string.maint_clean_now)) { doCleanup() }.apply {
-                        layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT,
-                            dp(44),
-                        ).apply { topMargin = dp(12) }
-                    },
-                )
+                SubAction(stringResource(R.string.maint_clean_now), primary = true) { doCleanup() }
             }
-
-            // ---- 设置 ----
-            addSectionHeader(getString(R.string.maint_section_settings))
-            addCard { card ->
-                card.addView(
-                    ScreenUi.cardHeader(
-                        this@MaintenanceActivity,
-                        R.drawable.ic_gear,
-                        getString(R.string.maint_retention_cache),
-                        getString(R.string.maint_take_effect),
-                    ),
+            SubSection(stringResource(R.string.maint_section_settings))
+            SubCard {
+                SubRow(
+                card = false,
+                    iconRes = R.drawable.ic_gear,
+                    title = stringResource(R.string.maint_retention_cache),
+                    subtitle = stringResource(R.string.maint_take_effect),
                 )
-                card.addView(
-                    ScreenUi.tonalButton(this@MaintenanceActivity, getString(R.string.maint_edit_limits)) { showSettingsDialog() }.apply {
-                        layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT,
-                            dp(44),
-                        ).apply { topMargin = dp(12) }
-                    },
-                )
+                SubAction(stringResource(R.string.maint_edit_limits)) { showSettingsDialog() }
             }
-
-            addSectionHeader(getString(R.string.maint_section_index))
-            addCard { card ->
-                card.addView(
-                    ScreenUi.cardHeader(
-                        this@MaintenanceActivity,
-                        R.drawable.ic_index,
-                        getString(R.string.maint_media_index),
-                        getString(R.string.maint_rebuild_desc),
-                    ),
+            SubSection(stringResource(R.string.maint_section_index))
+            SubCard {
+                SubRow(
+                card = false,
+                    iconRes = R.drawable.ic_index,
+                    title = stringResource(R.string.maint_media_index),
+                    subtitle = stringResource(R.string.maint_rebuild_desc),
                 )
-                card.addView(
-                    ScreenUi.primaryButton(this@MaintenanceActivity, getString(R.string.maint_rebuild)) { doReindex() }.apply {
-                        layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT,
-                            dp(44),
-                        ).apply { topMargin = dp(12) }
-                    },
-                )
+                SubAction(stringResource(R.string.maint_rebuild), primary = true) { doReindex() }
             }
         }
     }

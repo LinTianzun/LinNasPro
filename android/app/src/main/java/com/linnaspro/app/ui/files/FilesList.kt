@@ -9,8 +9,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -33,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -42,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.load
+import android.text.format.Formatter
+import com.linnaspro.app.DiskInfo
 import com.linnaspro.app.Entry
 import com.linnaspro.app.FileFormat
 import com.linnaspro.app.FileKinds
@@ -67,7 +75,15 @@ class FilesListState {
     var selected: Set<String> by mutableStateOf(emptySet())
     var hidden: Set<String> by mutableStateOf(emptySet())
     var resumeLabels: Map<String, Int> by mutableStateOf(emptyMap())
-    var basePath: String = ""
+    var basePath: String by mutableStateOf("")
+    /** 根视图（未进入任何存储库）才展示跨库入口卡。 */
+    val atRoot: Boolean get() = basePath.isEmpty()
+    /** 存储库容量(来自 /api/disks,按存储库 id 关联;缺失视为离线)。 */
+    var libDisks: Map<String, DiskInfo> by mutableStateOf(emptyMap())
+    /** 当前所在存储库是否只读(根视图为 false)。 */
+    var readOnly: Boolean by mutableStateOf(false)
+    /** D1:大屏双栏时右栏详情选中的文件 vpath,左栏据此高亮;小屏恒为 null。 */
+    var detailVpath: String? by mutableStateOf(null)
 }
 
 /** 行的稳定 key(用于 Compose 列表复用)。 */
@@ -145,6 +161,68 @@ internal fun rowThumb(x: ListRow, basePath: String): String? {
     return vp.ifEmpty { null }
 }
 
+/** 文件页根视图的两个入口之外的三个跨库入口(设计稿:库卡下方的「我的收藏 / 文件分享 / 回收站」)。 */
+enum class FilesExtra { FavoriteCollections, Favorites, Collections, Shares, Trash }
+
+/** 库卡下方的三行卡:我的收藏 / 文件分享 / 回收站。 */
+@Composable
+private fun RootExtrasCard(onExtra: (FilesExtra) -> Unit) {
+    val colors = LocalLinNasColors.current
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+    ) {
+        ExtraRow(R.drawable.ic_star, colors.primary, stringResource(R.string.files_quick_favcol),
+            stringResource(R.string.files_quick_favcol_meta), last = false) { onExtra(FilesExtra.FavoriteCollections) }
+        ExtraRow(R.drawable.ic_link, colors.text, stringResource(R.string.files_quick_shares),
+            stringResource(R.string.files_quick_shares_meta), last = false) { onExtra(FilesExtra.Shares) }
+        ExtraRow(R.drawable.ic_trash_bin, colors.danger, stringResource(R.string.files_quick_trash),
+            stringResource(R.string.files_quick_trash_meta), last = true) { onExtra(FilesExtra.Trash) }
+    }
+}
+
+@Composable
+private fun ExtraRow(
+    icon: Int,
+    tint: Color,
+    title: String,
+    meta: String,
+    last: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalLinNasColors.current
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(tint.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(16.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(title, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(
+                    meta, color = colors.textDim, fontSize = 11.5.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp),
+                )
+            }
+            Icon(
+                painterResource(R.drawable.ic_chevron), null, tint = colors.textDim,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+        if (!last) {
+            Box(Modifier.fillMaxWidth().padding(start = 52.dp).height(1.dp).background(colors.outline.copy(alpha = 0.35f)))
+        }
+    }
+}
+
 @Composable
 fun FilesList(
     state: FilesListState,
@@ -153,14 +231,39 @@ fun FilesList(
     onMore: (ListRow, View) -> Unit,
     onLongPress: (ListRow) -> Unit,
     modifier: Modifier = Modifier,
+    onExtra: ((FilesExtra) -> Unit)? = null,
+    /** 上传失败的文件数:> 0 时列表顶部显示「N 个文件上传失败 · 重试」聚合条。 */
+    failedUploads: Int = 0,
+    onRetryFailedUploads: (() -> Unit)? = null,
 ) {
+    val showExtras = onExtra != null && state.basePath.isEmpty() && !state.selecting
+    val retryFailed = onRetryFailedUploads
     if (state.gridMode) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp),
         ) {
-            items(state.rows, key = { rowKey(it, state.basePath) }) { row ->
+            if (retryFailed != null && failedUploads > 0) {
+                item(key = "upload-failed-banner", span = { GridItemSpan(maxLineSpan) }) {
+                    UploadFailedBanner(count = failedUploads, onRetry = retryFailed)
+                }
+            }
+            if (state.readOnly && !state.selecting) {
+                item(key = "readonly-banner") { ReadOnlyBanner() }
+            }
+            // 存储库在网格模式下仍按整行展示(它有自己的三行信息结构,不能塞进两列格子)
+            val libRows = state.rows.filterIsInstance<ListRow.Lib>()
+            if (libRows.isNotEmpty()) {
+                item(key = "libs", span = { GridItemSpan(maxLineSpan) }) {
+                    Column {
+                        libRows.forEach { row ->
+                            LibCard(row = row, state = state, onOpen = onOpen, onMore = onMore, onLongPress = onLongPress)
+                        }
+                    }
+                }
+            }
+            items(state.rows.filterNot { it is ListRow.Lib }, key = { rowKey(it, state.basePath) }) { row ->
                 FileGridCard(
                     row = row,
                     state = state,
@@ -170,13 +273,30 @@ fun FilesList(
                     onLongPress = onLongPress,
                 )
             }
+            if (showExtras) {
+                item(key = "root-extras", span = { GridItemSpan(maxLineSpan) }) {
+                    RootExtrasCard(onExtra = onExtra!!)
+                }
+            }
         }
     } else {
         LazyColumn(
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp),
         ) {
+            if (retryFailed != null && failedUploads > 0) {
+                item(key = "upload-failed-banner") {
+                    UploadFailedBanner(count = failedUploads, onRetry = retryFailed)
+                }
+            }
+            if (state.readOnly && !state.selecting) {
+                item(key = "readonly-banner") { ReadOnlyBanner() }
+            }
             items(state.rows, key = { rowKey(it, state.basePath) }) { row ->
+                if (row is ListRow.Lib) {
+                    LibCard(row = row, state = state, onOpen = onOpen, onMore = onMore, onLongPress = onLongPress)
+                    return@items
+                }
                 FileListRowItem(
                     row = row,
                     state = state,
@@ -185,6 +305,9 @@ fun FilesList(
                     onMore = onMore,
                     onLongPress = onLongPress,
                 )
+            }
+            if (showExtras) {
+                item(key = "root-extras") { RootExtrasCard(onExtra = onExtra!!) }
             }
         }
     }
@@ -206,6 +329,8 @@ private fun FileListRowItem(
     val checked = state.selecting && row is ListRow.FileRow && key in state.selected
     val showCheck = state.selecting && row is ListRow.FileRow
     val hidden = row is ListRow.FileRow && key in state.hidden
+    // D1 双栏:右栏正在展示的文件在左栏高亮(多选态下让位给勾选底色)
+    val detailSelected = !state.selecting && state.detailVpath != null && state.detailVpath == key
     val thumb = rowThumb(row, state.basePath)
     val (iconRes, primaryTint) = rowIcon(row)
 
@@ -214,7 +339,20 @@ private fun FileListRowItem(
             .fillMaxWidth()
             .padding(horizontal = 0.dp, vertical = 3.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (checked) colors.primary.copy(alpha = 0.14f) else colors.surface)
+            .background(
+                when {
+                    checked -> colors.primary.copy(alpha = 0.14f)
+                    detailSelected -> colors.primary.copy(alpha = 0.08f)
+                    else -> colors.surface
+                },
+            )
+            .then(
+                if (detailSelected) {
+                    Modifier.border(1.dp, colors.primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                } else {
+                    Modifier
+                },
+            )
             .combinedClickable(
                 onClick = {
                     if (state.selecting) Haptics.selection(view)
@@ -236,7 +374,11 @@ private fun FileListRowItem(
             contentAlignment = Alignment.Center,
         ) {
             if (thumb != null) {
-                ThumbImage(url = thumbUrlOf(thumb), modifier = Modifier.fillMaxSize())
+                ThumbImage(
+                    url = thumbUrlOf(thumb),
+                    contentDescription = rowDisplayName(row),
+                    modifier = Modifier.fillMaxSize(),
+                )
             } else {
                 Icon(
                     painter = painterResource(iconRes),
@@ -309,6 +451,216 @@ private fun FileListRowItem(
     }
 }
 
+@Composable
+private fun ReadOnlyBanner() {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.primary.copy(alpha = 0.10f))
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_eye_off),
+            contentDescription = null,
+            tint = colors.primary,
+            modifier = Modifier.size(15.dp),
+        )
+        Text(
+            text = stringResource(R.string.files_read_only_banner),
+            color = colors.primary,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+
+/**
+ * 上传失败聚合条:列表顶部单独一条,把多个失败文件合并成「N 个文件上传失败 · 重试」,
+ * 点击重试全部(单条失败的重试仍在传输页);与只读条同一视觉规格,配色改用错误色。
+ */
+@Composable
+private fun UploadFailedBanner(count: Int, onRetry: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.danger.copy(alpha = 0.10f))
+            .clickable(onClick = onRetry)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_refresh),
+            contentDescription = null,
+            tint = colors.danger,
+            modifier = Modifier.size(15.dp),
+        )
+        Text(
+            text = stringResource(R.string.upload_failed_batch, count),
+            color = colors.danger,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+        )
+        Text(
+            text = "· " + stringResource(R.string.upload_retry_failed),
+            color = colors.danger,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+/** 存储库 id 对应的磁盘信息(缺省 = 离线/未知)。 */
+internal fun libDiskOf(libId: String, disks: Map<String, DiskInfo>): DiskInfo? = disks[libId]
+
+/** 已用空间占比(0..1);无磁盘信息或总量为 0 时为 null。 */
+internal fun libUsedFraction(disk: DiskInfo?): Float? {
+    if (disk == null || disk.totalMB <= 0) return null
+    return ((disk.totalMB - disk.freeMB).toFloat() / disk.totalMB.toFloat()).coerceIn(0f, 1f)
+}
+
+/**
+ * 根视图的「库卡」:紧凑三行(名称 / 容量·可用 / 细条)——对齐 v5 设计稿的文件页。
+ * 右侧是读写 / 只读 / 离线状态 pill,不再用大图标 + 大留白。
+ */
+private val LIB_ACCENTS = listOf(
+    androidx.compose.ui.graphics.Color(0xFF6EA8FE),
+    androidx.compose.ui.graphics.Color(0xFF59D3A6),
+    androidx.compose.ui.graphics.Color(0xFFF2C879),
+    androidx.compose.ui.graphics.Color(0xFFC08BD9),
+    androidx.compose.ui.graphics.Color(0xFF4FB8C9),
+)
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LibCard(
+    row: ListRow.Lib,
+    state: FilesListState,
+    onOpen: (ListRow) -> Unit,
+    onMore: (ListRow, View) -> Unit,
+    onLongPress: (ListRow) -> Unit,
+) {
+    val colors = LocalLinNasColors.current
+    val ctx = LocalContext.current
+    val view = LocalView.current
+    val lib = row.lib
+    val disk = libDiskOf(lib.id, state.libDisks)
+    val offline = state.libDisks.isNotEmpty() && disk == null
+    val usedPercent = libUsedFraction(disk)
+    val accentIdx = state.rows.filterIsInstance<ListRow.Lib>().indexOfFirst { it.lib.id == lib.id }
+    val accent = LIB_ACCENTS[if (accentIdx < 0) 0 else accentIdx % LIB_ACCENTS.size]
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .combinedClickable(
+                onClick = { onOpen(row) },
+                onLongClick = { Haptics.longPress(view); onLongPress(row) },
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(accent.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_library),
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(
+                text = lib.name,
+                color = colors.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (disk != null && disk.totalMB > 0) {
+                    stringResource(
+                        R.string.files_lib_meta,
+                        Formatter.formatShortFileSize(ctx, (disk.totalMB - disk.freeMB) * 1024L * 1024L),
+                        Formatter.formatShortFileSize(ctx, disk.totalMB * 1024L * 1024L),
+                        Formatter.formatShortFileSize(ctx, disk.freeMB * 1024L * 1024L),
+                    )
+                } else {
+                    lib.path
+                },
+                color = colors.textDim,
+                fontSize = 11.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 1.dp),
+            )
+            if (disk != null && usedPercent != null) {
+                Box(
+                    Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(colors.text.copy(alpha = 0.09f)),
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth(usedPercent).height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (usedPercent > 0.9f) colors.danger else accent),
+                    )
+                }
+            }
+        }
+        val (label, tint) = when {
+            offline -> stringResource(R.string.files_lib_offline) to colors.textDim
+            lib.readOnly -> stringResource(R.string.files_read_only) to colors.danger
+            else -> stringResource(R.string.files_lib_writable) to colors.success
+        }
+        // 右侧状态组与箭头同基线并排,长库名时 Column(weight=1) 先省略,状态组不换行。
+        Row(
+            modifier = Modifier.padding(start = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LibChip(label, tint)
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron),
+                contentDescription = null,
+                tint = colors.textDim,
+                modifier = Modifier.padding(start = 5.dp).size(15.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibChip(text: String, tint: Color) {
+    Text(
+        text = text,
+        color = tint,
+        fontSize = 10.sp,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(tint.copy(alpha = 0.14f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FileGridCard(
@@ -325,15 +677,27 @@ private fun FileGridCard(
     val checked = state.selecting && row is ListRow.FileRow && key in state.selected
     val showCheck = state.selecting && row is ListRow.FileRow
     val hidden = row is ListRow.FileRow && key in state.hidden
+    val detailSelected = !state.selecting && state.detailVpath != null && state.detailVpath == key
     val thumb = rowThumb(row, state.basePath)
 
     Column(
         modifier = Modifier
             .padding(8.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (checked) colors.primary.copy(alpha = 0.14f) else colors.surface)
-            .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                when {
+                    checked -> colors.primary.copy(alpha = 0.14f)
+                    detailSelected -> colors.primary.copy(alpha = 0.10f)
+                    else -> colors.surface
+                },
+            )
+            .border(
+                1.dp,
+                if (detailSelected) colors.primary.copy(alpha = 0.5f) else colors.outline,
+                RoundedCornerShape(12.dp),
+            )
             .combinedClickable(
                 onClick = {
                     if (state.selecting) Haptics.selection(view)
@@ -348,11 +712,15 @@ private fun FileGridCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(128.dp),
+                .weight(1f),
             contentAlignment = Alignment.Center,
         ) {
             if (thumb != null) {
-                ThumbImage(url = thumbUrlOf(thumb), modifier = Modifier.fillMaxSize())
+                ThumbImage(
+                    url = thumbUrlOf(thumb),
+                    contentDescription = rowDisplayName(row),
+                    modifier = Modifier.fillMaxSize(),
+                )
             } else {
                 val (iconRes, primaryTint) = rowIcon(row)
                 Icon(
@@ -393,9 +761,9 @@ private fun FileGridCard(
             color = colors.text,
             fontSize = 13.sp,
             fontWeight = FontWeight.Normal,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
         )
     }
 }
@@ -418,9 +786,15 @@ private fun BadgeIcon(iconRes: Int, modifier: Modifier = Modifier) {
     }
 }
 
+/** 行标题(文件名 / 库名),文字与无障碍描述共用同一口径。 */
+private fun rowDisplayName(row: ListRow): String = when (row) {
+    is ListRow.Lib -> row.lib.name
+    is ListRow.FileRow -> row.e.name
+}
+
 /** Coil 缩略图(AndroidView 包 ImageView,避免新增 coil-compose 依赖)。 */
 @Composable
-private fun ThumbImage(url: String, modifier: Modifier = Modifier) {
+private fun ThumbImage(url: String, contentDescription: String? = null, modifier: Modifier = Modifier) {
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
@@ -429,6 +803,8 @@ private fun ThumbImage(url: String, modifier: Modifier = Modifier) {
             }
         },
         update = { view ->
+            // 缩略图本身没有可见文字:给屏幕阅读器一个名字(文件/库名)。
+            view.contentDescription = contentDescription
             view.load(url) {
                 crossfade(true)
                 placeholder(R.drawable.ic_image)

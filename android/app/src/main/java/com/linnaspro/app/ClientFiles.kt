@@ -280,6 +280,13 @@ internal fun LinNasProClient.info(vpath: String): FileInfo {
         videoCodec = o.optString("videoCodec"),
         audioCodec = o.optString("audioCodec"),
         fps = o.optString("fps").toDoubleOrNull() ?: o.optDouble("fps", 0.0),
+        shotTime = o.optLong("shotTime"),
+        camera = o.optString("camera"),
+        lens = o.optString("lens"),
+        iso = o.optInt("iso"),
+        fNumber = o.optString("fNumber"),
+        exposure = o.optString("exposure"),
+        focalLength = o.optString("focalLength"),
     )
 }
 

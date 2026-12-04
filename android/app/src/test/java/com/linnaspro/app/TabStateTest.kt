@@ -5,35 +5,48 @@ import com.linnaspro.app.domain.TabState
 import com.linnaspro.app.domain.TabViewState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Phase A3a:底部 4 Tab 纯状态单测,口径与旧 setupBottomNav / poller 一致。 */
+/** v4（1.9.0）：底部 5 Tab 纯状态单测，口径与 MainActivity.setupBottomNav / poller 一致。 */
 class TabStateTest {
 
     @Test
-    fun `tab 顺序与 selectTab 的 index 数组一致`() {
-        assertEquals(listOf(Tab.Files, Tab.Media, Tab.Transfers, Tab.Settings), Tab.inOrder)
+    fun `tab 顺序与底部导航菜单一致`() {
+        assertEquals(
+            listOf(Tab.Home, Tab.Files, Tab.Media, Tab.Transfers, Tab.Me),
+            Tab.inOrder,
+        )
     }
 
     @Test
     fun `fromId 按资源 id 反查`() {
-        assertEquals(Tab.Files, Tab.fromId(1, 1, 2, 3, 4))
-        assertEquals(Tab.Media, Tab.fromId(2, 1, 2, 3, 4))
-        assertEquals(Tab.Transfers, Tab.fromId(3, 1, 2, 3, 4))
-        assertEquals(Tab.Settings, Tab.fromId(4, 1, 2, 3, 4))
-        assertEquals(Tab.Files, Tab.fromId(99, 1, 2, 3, 4))
+        assertEquals(Tab.Home, Tab.fromId(1, 1, 2, 3, 4, 5))
+        assertEquals(Tab.Files, Tab.fromId(2, 1, 2, 3, 4, 5))
+        assertEquals(Tab.Media, Tab.fromId(3, 1, 2, 3, 4, 5))
+        assertEquals(Tab.Transfers, Tab.fromId(4, 1, 2, 3, 4, 5))
+        assertEquals(Tab.Me, Tab.fromId(5, 1, 2, 3, 4, 5))
+        // 未知 id（例如旧版本存的 tab_settings）回退首页，而不是崩。
+        assertEquals(Tab.Home, Tab.fromId(99, 1, 2, 3, 4, 5))
     }
 
     @Test
-    fun `文件页只有文件可见且可写时显示 FAB`() {
-        val v = TabViewState.of(Tab.Files, canWrite = true)
-        assertTrue(v.showFiles)
-        assertFalse(v.showMedia)
-        assertFalse(v.showTransfers)
-        assertFalse(v.showSettings)
-        assertTrue(v.showFab)
-        assertFalse(v.pollTransfers)
+    fun `持久化键往返`() {
+        Tab.inOrder.forEach { tab ->
+            assertEquals(tab, Tab.fromKey(Tab.keyOf(tab)))
+        }
+        assertEquals(Tab.Me, Tab.fromKey("ME"))
+        assertNull(Tab.fromKey(null))
+        assertNull(Tab.fromKey("Settings"))
+    }
+
+    @Test
+    fun `首页与我的页没有 FAB`() {
+        listOf(Tab.Home, Tab.Files).forEach { tab ->
+            val v = TabViewState.of(tab, canWrite = true)
+            assertEquals("tab=$tab", tab == Tab.Files, v.showFab)
+        }
     }
 
     @Test
@@ -43,7 +56,7 @@ class TabStateTest {
 
     @Test
     fun `非文件页一律不显示 FAB`() {
-        listOf(Tab.Media, Tab.Transfers, Tab.Settings).forEach { tab ->
+        listOf(Tab.Home, Tab.Media, Tab.Transfers, Tab.Me).forEach { tab ->
             assertFalse("tab=$tab", TabViewState.of(tab, canWrite = true).showFab)
         }
     }
@@ -51,7 +64,7 @@ class TabStateTest {
     @Test
     fun `只有传输页轮询`() {
         assertTrue(TabViewState.of(Tab.Transfers, canWrite = true).pollTransfers)
-        listOf(Tab.Files, Tab.Media, Tab.Settings).forEach { tab ->
+        listOf(Tab.Home, Tab.Files, Tab.Media, Tab.Me).forEach { tab ->
             assertFalse("tab=$tab", TabViewState.of(tab, canWrite = true).pollTransfers)
         }
     }
@@ -60,18 +73,22 @@ class TabStateTest {
     fun `每个 tab 只有对应 page 可见`() {
         Tab.inOrder.forEach { tab ->
             val v = TabViewState.of(tab, canWrite = true)
-            assertEquals("tab=$tab", 1, listOf(v.showFiles, v.showMedia, v.showTransfers, v.showSettings).count { it })
+            assertEquals(
+                "tab=$tab",
+                1,
+                listOf(v.showHome, v.showFiles, v.showMedia, v.showTransfers, v.showMe).count { it },
+            )
         }
     }
 
     @Test
     fun `select 切换 current 并返回对应视图状态`() {
         val s = TabState()
-        assertEquals(Tab.Files, s.current)
-        val v = s.select(Tab.Settings, canWrite = true)
-        assertEquals(Tab.Settings, s.current)
-        assertEquals(Tab.Settings, v.tab)
-        assertTrue(v.showSettings)
+        assertEquals(Tab.Home, s.current)
+        val v = s.select(Tab.Me, canWrite = true)
+        assertEquals(Tab.Me, s.current)
+        assertEquals(Tab.Me, v.tab)
+        assertTrue(v.showMe)
     }
 
     @Test
@@ -85,6 +102,6 @@ class TabStateTest {
 
     @Test
     fun `初始 tab 可指定`() {
-        assertEquals(Tab.Media, TabState(Tab.Media).current)
+        assertEquals(Tab.Files, TabState(Tab.Files).current)
     }
 }

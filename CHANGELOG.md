@@ -2,9 +2,19 @@
 
 本文件记录**面向用户**的版本变更。服务端、Android 客户端与 Web 管理端**独立版本号、分别演进**；详细技术记录见 [PLAN.md](PLAN.md) 里程碑与各组件 README。破坏性 / 兼容性说明写在对应版本条目内。
 
+> **合并说明（2026-12-05）**：本分支与 `main` 合并。`main` 侧的 Android 1.9.x（Compose 化、i18n 第四期、SSE 任务帧等 104 个提交）已合入代码，`main` 侧 Android 1.9.x 的逐条用户可见变更见 `main` 上原有 CHANGELOG 条目，本次合并只在顶部记录整合本身。
 > LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**：保留原版局域网本地云盘核心，持续完善服务端、重写 Vue 3 Web 管理端、对 Android 做渐进式现代化。
 
 格式参考 Keep a Changelog；日期为本地时间（Asia/Shanghai）。
+
+## 未发布（Web 2.3.6 / 服务端 1.18.22，2026-12-05）
+
+**与 `main` 合并：Android 1.9.x 与 Web 2.x 汇入同一基线**
+
+- **分支合并**：`feat/web-ia-v2` 合入 `main`（104 个提交）。Android 侧带回 `main` 的 Compose 化界面、i18n 第四期与 SSE 任务流（任务中心实时进度、上传细粒度进度、分享接收可选保存位置），版本回到 **Android 1.9.69 / versionCode 171**；Web 管理端保持本分支的 **2.3.6**（main 上的 Web 仍是 2.0.0）。
+- **冲突处理**：仅文档与版本表（`CHANGELOG`/`PLAN`/`README`/`AGENTS`/`RELEASING`/`ARCHITECTURE`/`DEVELOPMENT_STATUS`/`server/config.go`）以及 3 个 Android 文件需要人工合并——Android 取 `main` 版（Compose + SSE），服务端与 Web 全部取本分支版；`web/` 与 `server/*.go` 逻辑零冲突。
+- **合并后全量验证**：`go vet` + `go test ./...` 全绿；`vue-tsc` 干净；Vitest 42 文件 300 例；Playwright 115 例；合并后 exe 冒烟——`/api/health` 正常，`/api/counts`、`/api/tasks/stream`、`/api/favfolders`、`/api/vault/series`、`/api/shares/update` 同时存在且需鉴权（Web 2.x 接口与 main 的 SSE 任务流在同一二进制共存）。
+- **遗留**：`main` 的 Android Compose 重构后，本分支早期两项优化（Room 查询移出主线程、播放进度异步落盘）需在新结构上重放；`main` 侧 Android 1.9.x 的逐条用户可见变更仍以 `main` 原有条目为准。
 
 ## 未发布（Web 2.3.5 / 服务端 1.18.21，2026-12-04）
 

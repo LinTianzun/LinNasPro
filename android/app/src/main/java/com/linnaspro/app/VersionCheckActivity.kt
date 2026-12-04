@@ -22,6 +22,24 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import com.linnaspro.app.ui.common.SubSection
+import com.linnaspro.app.ui.common.SubNote
+import com.linnaspro.app.ui.common.SubKV
+import com.linnaspro.app.ui.common.SubColumn
+import com.linnaspro.app.ui.common.SubCard
+import com.linnaspro.app.ui.common.SubAction
+import com.linnaspro.app.compose.LocalLinNasColors
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.Composable
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 
 /**
  * 版本检查页:显示本机 App 版本与服务端版本,支持**应用内直接下载并安装更新包**。
@@ -89,49 +107,167 @@ class VersionCheckActivity : ScreenScaffold() {
 
     override fun title() = getString(R.string.vc_title)
 
+    private enum class Phase { IDLE, CHECKING, AVAILABLE, DOWNLOADING, UP_TO_DATE, ERROR }
+
+    private val phase = mutableStateOf(Phase.IDLE)
+    private val localLine = mutableStateOf("")
+    private val localCode = mutableStateOf(0L)
+    private val serverLine = mutableStateOf("")
+    private val statusLine = mutableStateOf("")
+    private val progressValue = mutableStateOf<Float?>(null)
+    private val remote = mutableStateOf<ServerVer?>(null)
+    private val errorLine = mutableStateOf("")
+
     override fun onCreateScreen() {
+        composeScreen { VersionBody() }
         load()
     }
 
     private fun load() {
-        clearContent()
-        addText(getString(R.string.vc_loading))
         lifecycleScope.launch {
             val local = readLocalVersion()
+            localLine.value = local.first
+            localCode.value = local.second
             val serverVersion = try {
                 withContext(Dispatchers.IO) { client.version() }
             } catch (_: Exception) {
                 ""
             }
-            clearContent()
-            addRow(getString(R.string.vc_local_version), local.first)
-            addRow(getString(R.string.vc_server_version), serverVersion.ifBlank { getString(R.string.vc_read_failed) })
-            addButton(getString(R.string.vc_check_update)) { checkUpdate(local.second) }
-            addShareApkButton()
+            serverLine.value = serverVersion
         }
     }
 
     /** 分享当前安装的 LinNasPro APK 给微信 / QQ / 邮件等 App。 */
-    private fun addShareApkButton() {
-        addTonalButton(getString(R.string.vc_share_apk)) {
-            lifecycleScope.launch {
-                val file = withContext(Dispatchers.IO) { copyInstalledApk() }
-                if (file == null) {
-                    toast(getString(R.string.vc_cannot_read_apk))
-                    return@launch
+    private fun shareApk() {
+        lifecycleScope.launch {
+            val file = withContext(Dispatchers.IO) { copyInstalledApk() }
+            if (file == null) {
+                toast(getString(R.string.vc_cannot_read_apk))
+                return@launch
+            }
+            try {
+                val uri = FileProvider.getUriForFile(this@VersionCheckActivity, "$packageName.fileprovider", file)
+                val local = readLocalVersion()
+                startActivity(Intent(Intent.ACTION_SEND).apply {
+                    type = "application/vnd.android.package-archive"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, "LinNasPro v${local.first}")
+                    putExtra(Intent.EXTRA_TEXT, getString(R.string.vc_share_text))
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                })
+            } catch (e: Exception) {
+                toast(getString(R.string.vc_share_failed, e.message ?: getString(R.string.vc_unknown)))
+            }
+        }
+    }
+
+    /** 浏览器打开更新页兜底(部分机型不允许应用内安装)。 */
+    private fun openWebUpdate() {
+        var base = ServerConfig.baseUrl.trimEnd('/')
+        if (base.isNotBlank() && !base.startsWith("http")) base = "http://$base"
+        if (base.isBlank()) {
+            toast(getString(R.string.vc_need_server))
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(base)))
+        } catch (e: Exception) {
+            toast(getString(R.string.vc_cannot_open_browser, e.message ?: getString(R.string.vc_unknown)))
+        }
+    }
+
+    private fun copyDirectLink() {
+        val direct = apkDirectUrl()
+        if (direct.isNotBlank()) copyToClipboard(direct)
+    }
+
+    @Composable
+    private fun VersionBody() {
+        SubColumn {
+            val ph = phase.value
+            SubSection(stringResource(R.string.vc_title))
+            SubCard {
+                SubKV(stringResource(R.string.vc_local_version), localLine.value)
+                SubKV(
+                    stringResource(R.string.vc_server_version),
+                    serverLine.value.ifBlank { stringResource(R.string.vc_read_failed) },
+                )
+                SubKV(stringResource(R.string.vc_update_channel), stringResource(R.string.vc_channel_lan))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(Modifier.weight(1f)) {
+                    SubAction(
+                        text = stringResource(R.string.vc_check_update),
+                        primary = true,
+                    ) { checkUpdate() }
                 }
-                try {
-                    val uri = FileProvider.getUriForFile(this@VersionCheckActivity, "$packageName.fileprovider", file)
-                    val local = readLocalVersion()
-                    startActivity(Intent(Intent.ACTION_SEND).apply {
-                        type = "application/vnd.android.package-archive"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_SUBJECT, "LinNasPro v${local.first}")
-                        putExtra(Intent.EXTRA_TEXT, getString(R.string.vc_share_text))
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    })
-                } catch (e: Exception) {
-                    toast(getString(R.string.vc_share_failed, e.message ?: getString(R.string.vc_unknown)))
+                Box(Modifier.weight(1f)) {
+                    SubAction(stringResource(R.string.vc_share_apk_short)) { shareApk() }
+                }
+            }
+            when (ph) {
+                Phase.CHECKING -> SubNote(stringResource(R.string.vc_checking))
+
+                Phase.AVAILABLE -> {
+                    val v = remote.value
+                    if (v != null) {
+                        SubSection(stringResource(R.string.vc_new_version))
+                        SubCard {
+                            SubKV(
+                                stringResource(R.string.vc_new_version),
+                                stringResource(R.string.vc_version_line, v.name, v.code),
+                            )
+                            if (v.url.isNotBlank()) {
+                                SubAction(
+                                    text = stringResource(R.string.vc_download_install),
+                                    primary = true,
+                                ) { downloadUpdate(v) }
+                            } else {
+                                SubNote(stringResource(R.string.vc_no_download_url))
+                            }
+                            SubAction(stringResource(R.string.vc_open_web_update)) { openWebUpdate() }
+                            val direct = apkDirectUrl()
+                            if (direct.isNotBlank()) {
+                                SubNote(stringResource(R.string.vc_direct_link, direct))
+                                SubAction(stringResource(R.string.vc_copy_link)) { copyDirectLink() }
+                            }
+                        }
+                    }
+                }
+
+                Phase.DOWNLOADING -> {
+                    val p = progressValue.value
+                    val colors = LocalLinNasColors.current
+                    if (p != null) {
+                        LinearProgressIndicator(
+                            progress = { p },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                            color = colors.primary,
+                            trackColor = colors.surfaceHigh,
+                        )
+                    }
+                    SubNote(statusLine.value)
+                }
+
+                Phase.UP_TO_DATE -> SubNote(statusLine.value)
+
+                Phase.ERROR -> {
+                    SubNote(errorLine.value)
+                }
+                Phase.IDLE -> Unit
+            }
+            SubSection(stringResource(R.string.vc_changelog))
+            SubCard {
+                val notes = remote.value?.notes?.takeIf { it.isNotBlank() }
+                if (notes != null) {
+                    SubNote(notes)
+                } else {
+                    SubNote(stringResource(R.string.vc_log_149))
+                    SubNote(stringResource(R.string.vc_log_148))
+                    SubNote(stringResource(R.string.vc_log_147))
                 }
             }
         }
@@ -172,35 +308,26 @@ class VersionCheckActivity : ScreenScaffold() {
         getString(R.string.vc_unknown) to 0L
     }
 
-    private fun checkUpdate(localCode: Long) {
-        clearContent()
-        addText(getString(R.string.vc_checking))
+    private fun checkUpdate() {
+        phase.value = Phase.CHECKING
         lifecycleScope.launch {
             try {
-                val ver = withContext(Dispatchers.IO) { fetchVersion() }
-                clearContent()
-                if (ver.code > localCode) {
-                    addRow(getString(R.string.vc_new_version), getString(R.string.vc_version_line, ver.name, ver.code))
-                    if (ver.notes.isNotBlank()) addText(getString(R.string.vc_release_notes, ver.notes))
-                    if (ver.url.isNotBlank()) {
-                        addButton(getString(R.string.vc_download_install)) { downloadUpdate(ver) }
-                    } else {
-                        addText(getString(R.string.vc_no_download_url))
+                val v = withContext(Dispatchers.IO) { fetchVersion() }
+                remote.value = v
+                when {
+                    v.code < 0 -> {
+                        errorLine.value = getString(R.string.vc_parse_failed)
+                        phase.value = Phase.ERROR
                     }
-                    // 兜底入口:应用内安装若被系统拦截(如未开未知来源、厂商限制),可改用浏览器下载安装。
-                    addWebUpdateSection()
-                } else if (ver.code < 0) {
-                    addText(getString(R.string.vc_parse_failed))
-                } else {
-                    addText(getString(R.string.vc_up_to_date, ver.name, ver.code))
+                    v.code > localCode.value -> phase.value = Phase.AVAILABLE
+                    else -> {
+                        statusLine.value = getString(R.string.vc_up_to_date, v.name, v.code)
+                        phase.value = Phase.UP_TO_DATE
+                    }
                 }
-                addButton(getString(R.string.vc_check_again)) { checkUpdate(localCode) }
-                addShareApkButton()
             } catch (e: Exception) {
-                clearContent()
-                addText(e.message ?: getString(R.string.vc_check_failed))
-                addButton(getString(R.string.vc_recheck)) { checkUpdate(localCode) }
-                addShareApkButton()
+                errorLine.value = e.message ?: getString(R.string.vc_check_failed)
+                phase.value = Phase.ERROR
             }
         }
     }
@@ -210,42 +337,30 @@ class VersionCheckActivity : ScreenScaffold() {
      * 进度与速度实时显示,下载完直接调起系统安装器。
      */
     private fun downloadUpdate(ver: ServerVer) {
-        clearContent()
-        addRow(getString(R.string.vc_downloading), getString(R.string.vc_version_line, ver.name, ver.code))
-        val status = addLiveText(getString(R.string.vc_prepare_download))
+        phase.value = Phase.DOWNLOADING
+        progressValue.value = null
+        statusLine.value = getString(R.string.vc_prepare_download)
         lifecycleScope.launch {
             val speed = SpeedMeter()
             try {
-                val file = withContext(Dispatchers.IO) { downloadApk(ver, speed) { p, total ->
-                    status.text = if (total > 0)
-                        getString(R.string.vc_downloaded_pct, p, SpeedMeter.format(speed.latest()))
-                    else getString(R.string.vc_downloaded, SpeedMeter.format(speed.latest()))
-                } }
-                status.text = getString(R.string.vc_download_done, file.name, file.length() / 1024 / 1024)
-                installApk(file, ver, status)
+                val file = withContext(Dispatchers.IO) {
+                    downloadApk(ver, speed) { p, _ ->
+                        progressValue.value = if (p > 0) p / 100f else null
+                        statusLine.value = if (p > 0) {
+                            getString(R.string.vc_downloaded_pct, p, SpeedMeter.format(speed.latest()))
+                        } else {
+                            getString(R.string.vc_downloaded, SpeedMeter.format(speed.latest()))
+                        }
+                    }
+                }
+                statusLine.value = getString(R.string.vc_download_done, file.name, file.length() / 1024 / 1024)
+                installApk(file, ver, null)
             } catch (e: Exception) {
-                status.text = getString(R.string.vc_download_failed, e.message ?: getString(R.string.vc_unknown))
-                addButton(getString(R.string.vc_retry)) { downloadUpdate(ver) }
+                statusLine.value = getString(R.string.vc_download_failed, e.message ?: getString(R.string.vc_unknown))
+                errorLine.value = statusLine.value
+                phase.value = Phase.ERROR
             }
         }
-    }
-
-    /** 加一行可实时更新的文本。 */
-    private fun addLiveText(initial: String): TextView {
-        val tv = TextView(this).apply {
-            text = initial
-            textSize = 13f
-            setTextColor(ThemeColors.textDim(this@VersionCheckActivity))
-            setPadding(0, dp(6), 0, dp(6))
-        }
-        content.addView(
-            tv,
-            android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        return tv
     }
 
     /**
@@ -362,7 +477,7 @@ class VersionCheckActivity : ScreenScaffold() {
                 getString(R.string.vc_apk_version_mismatch_sub, info.versionName, info.versionCode, expected.name, expected.code),
             )
                 .text(getString(R.string.vc_apk_deleted_wrong))
-                .primary(getString(R.string.vc_check_again)) { checkUpdate(readLocalVersion().second) }
+                .primary(getString(R.string.vc_check_again)) { checkUpdate() }
                 .tonal(getString(R.string.vc_cancel)) {}
                 .show()
             return
@@ -431,33 +546,6 @@ class VersionCheckActivity : ScreenScaffold() {
         if (base.isBlank()) return ""
         if (!base.startsWith("http")) base = "http://$base"
         return "$base/api/app/apk"
-    }
-
-    /**
-     * 「网页更新」入口:跳系统浏览器打开更新页,并展示/复制 APK 直链。
-     * 为什么要有它:部分机型(尤其 Android 14+/16)对应用内安装限制很严,浏览器下载再从「下载」点开
-     * 是最稳妥的兜底路径,因此这里把它作为一等入口而不是隐藏文案。
-     */
-    private fun addWebUpdateSection() {
-        var base = ServerConfig.baseUrl.trimEnd('/')
-        if (base.isNotBlank() && !base.startsWith("http")) base = "http://$base"
-        addTonalButton(getString(R.string.vc_open_web_update)) {
-            if (base.isBlank()) {
-                toast(getString(R.string.vc_need_server))
-            } else {
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(base)))
-                } catch (e: Exception) {
-                    toast(getString(R.string.vc_cannot_open_browser, e.message ?: getString(R.string.vc_unknown)))
-                }
-            }
-        }
-        val direct = apkDirectUrl()
-        if (direct.isNotBlank()) {
-            addText(getString(R.string.vc_direct_link, direct))
-            addTonalButton(getString(R.string.vc_copy_link)) { copyToClipboard(direct) }
-        }
-        addText(getString(R.string.vc_web_hint))
     }
 
     private fun copyToClipboard(text: String) {

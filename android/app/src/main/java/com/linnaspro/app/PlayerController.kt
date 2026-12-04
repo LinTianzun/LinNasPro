@@ -91,6 +91,7 @@ import com.linnaspro.app.ui.player.PlayerUiState
 import com.linnaspro.app.ui.player.playerTitle
 import com.linnaspro.app.ui.player.sleepCustomLabel
 import com.linnaspro.app.ui.player.sleepSegmentIndex
+import com.linnaspro.app.ui.player.nextCycleSpeed
 import com.linnaspro.app.ui.player.speedLabel
 import com.linnaspro.app.ui.player.brightnessTarget
 import com.linnaspro.app.ui.player.formatClock
@@ -170,6 +171,15 @@ class PlayerController(private val host: PlayerHost) {
 
         /** 「定时关闭」分段预设(分钟);最后一项 -2 代表「自定义」。 */
         private val SLEEP_PRESETS = listOf(0, 15, 30, 60, -2)
+
+        /** linnas_ui 开关键(1.9.59 统一命名,规格见 C5):倍速 / 自动连播 / 后台播放。 */
+        private const val PREF_SPEED = "player_speed"
+        private const val PREF_AUTOPLAY_NEXT = "player_autoplay_next"
+        private const val PREF_BACKGROUND = "player_background"
+
+        /** 旧键:只在读取时兜底迁移(老版本写入的是这两个名字)。 */
+        private const val PREF_AUTOPLAY_NEXT_LEGACY = "player_autonext"
+        private const val PREF_BACKGROUND_LEGACY = "player_bg_audio"
     }
 
     // ---------- 播放器与视图 ----------
@@ -485,6 +495,7 @@ class PlayerController(private val host: PlayerHost) {
             scheduleHide()
         },
         speed = { showSpeedPanel() },
+        cycleSpeed = { cycleSpeed() },
         subtitle = { showSubtitlePanel() },
         aspect = { cycleResize() },
         pip = { enterPictureInPictureIfPossible() },
@@ -496,7 +507,7 @@ class PlayerController(private val host: PlayerHost) {
         },
         autoNext = { on ->
             autoNext = on
-            uiPrefs.edit().putBoolean("player_autonext", on).apply()
+            uiPrefs.edit().putBoolean(PREF_AUTOPLAY_NEXT, on).apply()
             syncMoreState()
         },
         background = { on -> applyBackgroundAudio(on) },
@@ -649,7 +660,7 @@ class PlayerController(private val host: PlayerHost) {
      */
     private fun applyBackgroundAudio(on: Boolean) {
         bgAudio = on
-        uiPrefs.edit().putBoolean("player_bg_audio", on).apply()
+        uiPrefs.edit().putBoolean(PREF_BACKGROUND, on).apply()
         uiState.backgroundAudio = on
         if (on) syncMoreState()
         if (!on) stopBackgroundPlayback()
@@ -956,6 +967,32 @@ class PlayerController(private val host: PlayerHost) {
         uiState.speed = speedLabel(speeds[speedIdx])
     }
 
+    /** 倍速持久化:面板选中与顶栏循环都写入 player_speed,下次进播放页恢复。 */
+    private fun persistSpeed(speed: Float) {
+        uiPrefs.edit().putFloat(PREF_SPEED, speed).apply()
+    }
+
+    /** 恢复倍速(默认 1.0x;面板可选 0.5~2.0,非法值回退 1.0x)并立即应用到播放器。 */
+    private fun restoreSpeed() {
+        val saved = uiPrefs.getFloat(PREF_SPEED, 1f)
+        val idx = speeds.indexOfFirst { kotlin.math.abs(it - saved) < 0.001f }
+        speedIdx = if (idx >= 0) idx else speeds.indexOf(1f).coerceAtLeast(0)
+        player?.setPlaybackSpeed(speeds[speedIdx])
+        updateSpeedButton()
+    }
+
+    /** 顶栏「当前倍速」chip:1.0 → 1.25 → 1.5 → 2.0 → 1.0(循环外的倍速回到 1.0)。 */
+    private fun cycleSpeed() {
+        val p = player ?: return
+        val next = nextCycleSpeed(p.playbackParameters.speed)
+        val idx = speeds.indexOfFirst { kotlin.math.abs(it - next) < 0.001f }
+        if (idx >= 0) speedIdx = idx
+        p.setPlaybackSpeed(next)
+        persistSpeed(next)
+        updateSpeedButton()
+        toast(activity.getString(R.string.player_speed_toast, speedLabel(next)))
+    }
+
     /** 倍速面板:0.5 / 0.75 / 1.0 / 1.25 / 1.5 / 2.0,玻璃面板选中态列表(替代 AlertDialog 单选)。 */
     private fun showSpeedPanel() {
         handler.removeCallbacks(hideControlsRunnable)
@@ -963,6 +1000,7 @@ class PlayerController(private val host: PlayerHost) {
         showOptionSheet("倍速播放", labels, speedIdx) { i ->
             speedIdx = i
             player?.setPlaybackSpeed(speeds[i])
+            persistSpeed(speeds[i])
             updateSpeedButton()
             dismissPlayerSheets()
         }
@@ -1072,7 +1110,7 @@ class PlayerController(private val host: PlayerHost) {
                         },
                         onAutoNext = { on ->
                             autoNext = on
-                            uiPrefs.edit().putBoolean("player_autonext", on).apply()
+                            uiPrefs.edit().putBoolean(PREF_AUTOPLAY_NEXT, on).apply()
                             syncMoreState()
                         },
                         onBackground = { on -> applyBackgroundAudio(on) },
@@ -1345,19 +1383,33 @@ class PlayerController(private val host: PlayerHost) {
 
     /** 恢复更多面板的开关/分段与竖屏「简介」折叠状态(linnas_ui)。 */
     private fun restoreUiPrefs() {
-        autoNext = uiPrefs.getBoolean("player_autonext", true)
+        // 自动连播:新键 player_autoplay_next;旧键 player_autonext 只在首次升级时兼容读取
+        autoNext = if (uiPrefs.contains(PREF_AUTOPLAY_NEXT)) {
+            uiPrefs.getBoolean(PREF_AUTOPLAY_NEXT, true)
+        } else {
+            uiPrefs.getBoolean(PREF_AUTOPLAY_NEXT_LEGACY, true)
+        }
         // 选集顺序:正序 / 倒序(默认正序),只影响展示
         uiState.episodeOrder = uiPrefs.getString("player_episode_order", EPISODE_ORDER_ASC)
             ?: EPISODE_ORDER_ASC
         loopMode = uiPrefs.getString("player_loop", "none") ?: "none"
         applyMirror(uiPrefs.getBoolean("player_mirror", false))
-        applyBackgroundAudio(uiPrefs.getBoolean("player_bg_audio", false))
+        // 后台播放:新键 player_background;旧键 player_bg_audio 兼容读取后由 applyBackgroundAudio 迁到新键
+        applyBackgroundAudio(
+            if (uiPrefs.contains(PREF_BACKGROUND)) {
+                uiPrefs.getBoolean(PREF_BACKGROUND, false)
+            } else {
+                uiPrefs.getBoolean(PREF_BACKGROUND_LEGACY, false)
+            },
+        )
         // 播放设置:步长 / 灵敏度 / 字幕字号(默认 10 秒 / 中 / 中)
         settings.load()
         uiState.seekStepSec = settings.seekStepSec
         uiState.gestureSens = settings.gestureSens
         uiState.subtitleScale = settings.subtitleScale
         applySubtitleStyle()
+        // 倍速:恢复上次选择(顶栏 chip 与面板共用 player_speed)
+        restoreSpeed()
         // 定时关闭:恢复上次选择并继续计时(状态真实生效)
         sleep.restore(uiPrefs.getInt("player_sleep", 0))
         // 竖屏简介默认收起(B 站默认折叠),用户展开后记住
@@ -1852,7 +1904,7 @@ class PlayerController(private val host: PlayerHost) {
             vaultUrlFor(vp)
         } else {
             val ext = vp.substringAfterLast('.', "").lowercase()
-            val local = if (ignoreLocal) null else OfflineStore.localFile(context, vp)
+            val local = if (ignoreLocal) null else OfflineStore.localFile(context, vp, touch = true)
             when {
                 local != null -> "file://" + local.absolutePath
                 ext in TRANS_CODE || wantTranscode -> {

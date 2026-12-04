@@ -16,7 +16,7 @@
     <!-- ============ 圆角 Radius ============ -->
     <dimen name="radius_sm">8dp</dimen>
     <dimen name="radius_md">12dp</dimen>
-    <dimen name="radius_lg">16dp</dimen>
+    <dimen name="radius_lg">18dp</dimen>
     <dimen name="radius_xl">20dp</dimen>
     <dimen name="radius_pill">999dp</dimen>
 

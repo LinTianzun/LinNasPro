@@ -14,7 +14,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
-import android.util.LruCache
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
@@ -24,17 +23,31 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.graphics.drawable.GradientDrawable
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.core.content.FileProvider
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import com.linnaspro.app.ui.image.ImageFilmstrip
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.color.MaterialColors
 import androidx.viewpager2.widget.ViewPager2
+import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.share.ShareIntake
+import com.linnaspro.app.ui.image.ImageActionsCard
+import com.linnaspro.app.ui.image.ImageActionsState
 import coil.load
 import coil.request.ErrorResult
 import coil.request.ImageRequest
@@ -47,9 +60,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.nio.ByteBuffer
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -58,6 +68,8 @@ import kotlin.math.min
  * 目的是不依赖系统相册或外部看图应用,解决「点图片只弹提示 / 被迫跳外部 App」的问题。
  */
 class ImageActivity : AppCompatActivity() {
+
+    private val client = LinNasProClient()
 
     companion object {
         private const val EXTRA_VPATHS = "vpaths"
@@ -101,11 +113,21 @@ class ImageActivity : AppCompatActivity() {
     private lateinit var names: ArrayList<String>
     private lateinit var urls: ArrayList<String>
 
+    private lateinit var topScrim: View
+
+    private var pager0: ViewPager2? = null
+
+    /** 胶片条当前页(Compose state,和 pager 双向同步)。 */
+    private val stripIndex = androidx.compose.runtime.mutableStateOf(0)
+    private var stripData: List<Any> = emptyList()
+
     private lateinit var topBar: View
     private lateinit var bottomBar: View
     private lateinit var tvName: TextView
     private lateinit var tvIndex: TextView
     private lateinit var btnSave: ImageButton
+    private lateinit var btnFav: ImageButton
+    private val imageState = ImageActionsState()
 
     private var currentIndex = 0
     private var chromeVisible = true
@@ -113,15 +135,15 @@ class ImageActivity : AppCompatActivity() {
     private val httpClient: OkHttpClient get() = SharedHttp.client
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         // 内容延伸到系统栏下方,图片全屏铺满。
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_image)
 
-        findViewById<View>(R.id.ivRoot).setBackgroundColor(Color.BLACK)
-        // 黑色背景上把状态栏 / 导航栏图标切成浅色,避免看不清。
+        // 背景渐变由 layout 的 bg_iv_gradient 提供(#101114 → #050506),这里只处理系统栏。
         window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = Color.BLACK
+        window.navigationBarColor = Color.parseColor("#050506")
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
@@ -131,6 +153,7 @@ class ImageActivity : AppCompatActivity() {
         names = intent.getStringArrayListExtra(EXTRA_NAMES) ?: arrayListOf()
         urls = intent.getStringArrayListExtra(EXTRA_URLS) ?: arrayListOf()
         normalize()
+        applyOfflineSources()
 
         if (urls.isEmpty()) {
             toast(getString(R.string.image_no_images))
@@ -141,22 +164,54 @@ class ImageActivity : AppCompatActivity() {
 
         topBar = findViewById(R.id.topBar)
         bottomBar = findViewById(R.id.bottomBar)
+        topScrim = findViewById(R.id.topScrim)
+        stripData = urls.map { imageData(it) }
+        stripIndex.value = currentIndex
         tvName = findViewById(R.id.tvName)
         tvIndex = findViewById(R.id.tvIndex)
         btnSave = findViewById(R.id.btnSave)
+        btnFav = findViewById(R.id.btnFav)
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<ImageButton>(R.id.btnShare).setOnClickListener { shareCurrent() }
         findViewById<ImageButton>(R.id.btnInfo).setOnClickListener { showInfo() }
         btnSave.setOnClickListener { saveCurrent() }
+        btnFav.setOnClickListener { toggleFavorite() }
+        // 沉浸式布局下给顶栏/底栏补系统栏内边距,避免返回键压到状态栏、胶片条被手势条盖住。
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.ivRoot)) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            topBar.setPadding(topBar.paddingLeft, topBar.paddingTop + bars.top, topBar.paddingRight, topBar.paddingBottom)
+            bottomBar.setPadding(bottomBar.paddingLeft, bottomBar.paddingTop, bottomBar.paddingRight, bottomBar.paddingBottom + bars.bottom)
+            v.setPadding(bars.left, 0, bars.right, 0)
+            insets
+        }
+        val pagerView = findViewById<ViewPager2>(R.id.imagePager)
+        findViewById<ComposeView>(R.id.imageActionsCompose).setContent {
+            LinNasTheme {
+                Column(Modifier.fillMaxWidth()) {
+                    ImageFilmstrip(
+                        data = stripData,
+                        selected = stripIndex.value,
+                        onPick = { pos -> pagerView.setCurrentItem(pos, true) },
+                    )
+                    ImageActionsCard(
+                        state = imageState,
+                        onFav = { toggleFavorite() },
+                        onShare = { shareCurrent() },
+                    )
+                }
+            }
+        }
 
         val pager = findViewById<ViewPager2>(R.id.imagePager)
+        pager0 = pager
         pager.adapter = ImagePagerAdapter(urls, names)
         pager.offscreenPageLimit = 1
         pager.setCurrentItem(currentIndex, false)
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 currentIndex = position
+                stripIndex.value = position
                 updateChrome()
             }
         })
@@ -167,6 +222,14 @@ class ImageActivity : AppCompatActivity() {
                 finish()
             }
         })
+    }
+
+    /** 把 http/file/content URI 原样交给 Coil,裸本地路径转 File(避免被当成非法 Uri)。 */
+    private fun imageData(url: String): Any = when {
+        url.startsWith("http://") || url.startsWith("https://") ||
+            url.startsWith("file://") || url.startsWith("content://") -> url
+        url.isBlank() -> ""
+        else -> java.io.File(url)
     }
 
     /** 三个列表对齐到同一长度(不足补空串),让下标访问始终安全。 */
@@ -186,6 +249,30 @@ class ImageActivity : AppCompatActivity() {
         urls = us
     }
 
+    /**
+     * 离线优先:命中本机缓存(vpath → 已下载文件)时把 http(s) 地址换成 file://,
+     * 相册在断网 / 飞行模式下也能翻页;未命中的保留服务端地址。
+     */
+    private fun applyOfflineSources() {
+        if (urls.isEmpty() || vpaths.isEmpty()) return
+        val hits = runCatching { OfflineStore.localFiles(this, vpaths) }.getOrDefault(emptyMap())
+        if (hits.isEmpty()) return
+        for (i in urls.indices) {
+            val file = hits[vpaths.getOrElse(i) { "" }] ?: continue
+            urls[i] = "file://" + file.absolutePath
+        }
+    }
+
+    /** 当前页来自本地缓存时刷新 lastAccess,让「自动清理」按最近播放时间排序。 */
+    private fun touchCurrentOffline() {
+        val vpath = vpaths.getOrElse(currentIndex) { "" }
+        val url = urls.getOrElse(currentIndex) { "" }
+        if (vpath.isBlank() || !url.startsWith("file://")) return
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { runCatching { OfflineStore.touch(this@ImageActivity, vpath) } }
+        }
+    }
+
     private fun updateChrome() {
         tvName.text = names.getOrElse(currentIndex) { "" }.ifBlank { getString(R.string.image_default_name) }
         tvIndex.text = "${currentIndex + 1} / ${urls.size}"
@@ -193,12 +280,15 @@ class ImageActivity : AppCompatActivity() {
         val canSave = isHttp(urls.getOrElse(currentIndex) { "" })
         btnSave.isEnabled = canSave
         btnSave.alpha = if (canSave) 1f else 0.4f
+        loadImageMeta()
+        touchCurrentOffline()
     }
 
     /** 点击画面切换顶栏 / 底栏显隐(200ms alpha 动画)。 */
     private fun toggleChrome() {
         chromeVisible = !chromeVisible
         animateBar(topBar, chromeVisible)
+        animateBar(topScrim, chromeVisible)
         animateBar(bottomBar, chromeVisible)
     }
 
@@ -322,19 +412,89 @@ class ImageActivity : AppCompatActivity() {
         }
     }
 
+    // ---------- v6 信息卡 ----------
+
+    /** 拉取 EXIF / 位置信息填充底部信息卡;失败时保留占位符。 */
+    private fun loadImageMeta() {
+        val vp = vpaths.getOrElse(currentIndex) { "" }
+        val name = names.getOrElse(currentIndex) { "" }.ifBlank { vp.substringAfterLast('/') }
+        imageState.shotText = "—"
+        imageState.dimText = "—"
+        imageState.sizeText = "—"
+        imageState.positionText = vp.substringBeforeLast('/', "").ifBlank { "—" }
+        imageState.cameraText = "—"
+        imageState.libraryText = "—"
+        imageState.favorite = runCatching { FavoritesStore.isFavorite(this, vp) }.getOrDefault(false)
+        btnFav.alpha = if (imageState.favorite) 1f else 0.75f
+        lifecycleScope.launch {
+            val info = if (vp.startsWith("/")) {
+                withContext(Dispatchers.IO) { runCatching { client.info(vp) }.getOrNull() }
+            } else null
+            val libs = withContext(Dispatchers.IO) { runCatching { client.libs() }.getOrDefault(emptyList()) }
+            if (info != null) {
+                if (info.width > 0 && info.height > 0) imageState.dimText = "${info.width}×${info.height}"
+                if (info.size > 0) imageState.sizeText = ShareIntake.humanSize(info.size)
+                if (info.shotTime > 0) imageState.shotText = stamp(info.shotTime * 1000L)
+                if (info.camera.isNotEmpty()) imageState.cameraText = info.camera
+            }
+            val lib = libs.firstOrNull { vp == "/" + it.id || vp.startsWith("/" + it.id + "/") }
+            if (lib != null) {
+                imageState.libraryText = lib.name + "/" + lib.id + (if (lib.readOnly) " · " + getString(R.string.files_read_only) else "")
+            }
+            if (name.isNotBlank()) {
+                // 名称无法从 info 取到时保持顶栏一致
+            }
+        }
+    }
+
+    private fun toggleFavorite() {
+        val vp = vpaths.getOrElse(currentIndex) { "" }
+        if (!vp.startsWith("/")) {
+            toast(getString(R.string.image_fav_need_file))
+            return
+        }
+        val ref = FavoritesStore.Ref(
+            vpath = vp,
+            name = names.getOrElse(currentIndex) { "" }.ifBlank { vp.substringAfterLast('/') },
+        )
+        val now = runCatching { FavoritesStore.toggleFavorite(this, ref) }.getOrDefault(false)
+        imageState.favorite = now
+        btnFav.alpha = if (now) 1f else 0.75f
+        toast(getString(if (now) R.string.image_fav_added else R.string.image_fav_removed))
+    }
+
     // ---------- 详情 ----------
 
     private fun showInfo() {
         val name = names.getOrElse(currentIndex) { "" }
         val vp = vpaths.getOrElse(currentIndex) { "" }
         val url = urls.getOrElse(currentIndex) { "" }
-        Sheet(this, getString(R.string.image_details_title), name.ifBlank { getString(R.string.image_default_name) })
-            .keyValue(getString(R.string.label_file_name), name.ifBlank { "—" })
-            .keyValue(getString(R.string.label_virtual_path), vp.ifBlank { "—" }, true)
-            .keyValue(getString(R.string.label_url), url.ifBlank { "—" }, true)
-            .primary(getString(R.string.action_close)) {}
-            .show()
+        lifecycleScope.launch {
+            // 局域网内 /api/info 很快;失败时静默降级为仅文件信息
+            val info = if (vp.isNotBlank() && vp.startsWith("/")) {
+                withContext(Dispatchers.IO) { runCatching { client.info(vp) }.getOrNull() }
+            } else null
+            val sheet = Sheet(this@ImageActivity, getString(R.string.image_details_title), name.ifBlank { getString(R.string.image_default_name) })
+                .keyValue(getString(R.string.label_file_name), name.ifBlank { "—" })
+                .keyValue(getString(R.string.label_virtual_path), vp.ifBlank { "—" }, true)
+                .keyValue(getString(R.string.label_url), url.ifBlank { "—" }, true)
+            if (info != null) {
+                if (info.width > 0 && info.height > 0) sheet.keyValue(getString(R.string.exif_size), "${info.width}×${info.height}")
+                if (info.size > 0) sheet.keyValue(getString(R.string.exif_bytes), ShareIntake.humanSize(info.size))
+                if (info.shotTime > 0) sheet.keyValue(getString(R.string.exif_shot), stamp(info.shotTime * 1000L))
+                if (info.camera.isNotEmpty()) sheet.keyValue(getString(R.string.exif_camera), info.camera)
+                if (info.lens.isNotEmpty()) sheet.keyValue(getString(R.string.exif_lens), info.lens)
+                if (info.focalLength.isNotEmpty()) sheet.keyValue(getString(R.string.exif_focal), info.focalLength)
+                if (info.fNumber.isNotEmpty()) sheet.keyValue(getString(R.string.exif_aperture), info.fNumber)
+                if (info.exposure.isNotEmpty()) sheet.keyValue(getString(R.string.exif_shutter), info.exposure)
+                if (info.iso > 0) sheet.keyValue(getString(R.string.exif_iso), info.iso.toString())
+            }
+            sheet.primary(getString(R.string.action_close)) {}.show()
+        }
     }
+
+    private fun stamp(ms: Long): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(ms))
 
     // ---------- 工具 ----------
 
@@ -583,28 +743,7 @@ class ImageActivity : AppCompatActivity() {
             val zoom: ZoomableImageView,
             val progress: CircularProgressIndicator,
             val errorBox: LinearLayout,
-        ) : RecyclerView.ViewHolder(itemView) {
-            /** 当前绑定的页号;异步回调回来时用它判断 holder 是否已被复用。 */
-            var boundPosition: Int = -1
-        }
-
-        /**
-         * GIF 字节缓存(按 LRU 上限 8MB)。
-         *
-         * 原来每次绑定都重新下载并解一份 ByteArray,滑动时 N 页 = N 个线程 + N 份字节;
-         * 字节本身与页无关、可安全复用,缓存后滑动只在首次真正取一次。
-         */
-        private val gifBytes = object : LruCache<String, ByteArray>(8 * 1024 * 1024) {
-            override fun sizeOf(key: String, value: ByteArray): Int = value.size
-        }
-
-        /**
-         * GIF 取字节用的线程池:核心 0 + 60s 回收,空闲时线程自动退出,不会常驻。
-         * 上限 2 路,避免快速滑动时开出一堆线程同时抢网络/磁盘。
-         */
-        private val gifPool = ThreadPoolExecutor(
-            0, 2, 60L, TimeUnit.SECONDS, LinkedBlockingQueue(),
-        )
+        ) : RecyclerView.ViewHolder(itemView)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
             val ctx = parent.context
@@ -614,7 +753,8 @@ class ImageActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
-                setBackgroundColor(Color.BLACK)
+                // 透明底:让根布局的深灰渐变透过来,图片左右留白处不再是死黑。
+                setBackgroundColor(Color.TRANSPARENT)
             }
             val zoom = ZoomableImageView(ctx).apply {
                 layoutParams = FrameLayout.LayoutParams(
@@ -668,22 +808,22 @@ class ImageActivity : AppCompatActivity() {
             holder.errorBox.visibility = View.GONE
             holder.errorBox.setOnClickListener { bindLoad(holder, position) }
             val url = urls.getOrElse(position) { "" }
-            holder.boundPosition = position
             // GIF 动图:Coil 默认只解首帧,这里单独取字节解码成动画 Drawable 播放。
             if (isGifUrl(url, names.getOrElse(position) { "" })) {
-                val cached = gifBytes.get(url)
-                if (cached != null) {
-                    applyGif(holder, position, decodeAnimated(cached))
-                    return
-                }
-                gifPool.execute {
+                Thread {
                     val bytes = fetchBytes(url)
-                    if (bytes != null) gifBytes.put(url, bytes)
                     val d = bytes?.let { decodeAnimated(it) }
-                    // 回主线程前先确认这一页仍绑定在同一个 holder 上:
-                    // 快速滑动时 holder 早已被复用,不加判断会把上一页的动图贴到当前页。
-                    holder.zoom.post { applyGif(holder, position, d) }
-                }
+                    holder.zoom.post {
+                        holder.progress.visibility = View.GONE
+                        if (d != null) {
+                            holder.errorBox.visibility = View.GONE
+                            holder.zoom.setImageDrawable(d)
+                            holder.zoom.post { holder.zoom.resetToFit() }
+                        } else {
+                            holder.errorBox.visibility = View.VISIBLE
+                        }
+                    }
+                }.start()
                 return
             }
             holder.zoom.load(toData(url)) {
@@ -692,6 +832,9 @@ class ImageActivity : AppCompatActivity() {
                     override fun onSuccess(request: ImageRequest, result: SuccessResult) {
                         holder.progress.visibility = View.GONE
                         holder.errorBox.visibility = View.GONE
+                        // 图片解码完成后再按视口重算缩放:onBind 时 drawable 还是旧图/空图,
+                        // 提前 resetToFit 会把 4000px 原图按 1:1 画出来(看起来像铺满背景)。
+                        holder.zoom.post { holder.zoom.resetToFit() }
                     }
 
                     override fun onError(request: ImageRequest, result: ErrorResult) {
@@ -702,26 +845,7 @@ class ImageActivity : AppCompatActivity() {
             }
         }
 
-        /** 把解码好的动图贴到 holder;holder 已被复用则直接丢弃。 */
-        private fun applyGif(holder: Holder, position: Int, d: android.graphics.drawable.Drawable?) {
-            if (holder.boundPosition != position) return
-            holder.progress.visibility = View.GONE
-            if (d != null) {
-                holder.errorBox.visibility = View.GONE
-                holder.zoom.setImageDrawable(d)
-            } else {
-                holder.errorBox.visibility = View.VISIBLE
-            }
-        }
-
         /** http/file/content 直接交给 Coil;裸本地路径转 File,避免解析成非法 Uri。 */
-        private fun toData(url: String): Any {
-            return when {
-                url.startsWith("http://") || url.startsWith("https://") ||
-                    url.startsWith("file://") || url.startsWith("content://") -> url
-                url.isBlank() -> ""
-                else -> File(url)
-            }
-        }
+        private fun toData(url: String): Any = imageData(url)
     }
 }

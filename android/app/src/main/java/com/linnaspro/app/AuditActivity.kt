@@ -3,7 +3,16 @@ package com.linnaspro.app
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
+import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.common.SubColumn
+import com.linnaspro.app.ui.common.SubEmpty
+import com.linnaspro.app.ui.common.SubLoading
+import com.linnaspro.app.ui.common.SubRow
+import com.linnaspro.app.ui.common.SubSection
+import com.linnaspro.app.ui.common.SubStats
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -16,78 +25,93 @@ class AuditActivity : ScreenScaffold() {
 
     override fun title() = getString(R.string.audit_title)
 
-    private var allEntries: List<AuditEntry> = emptyList()
-    private var filter = FILTER_ALL
-    private var loading = false
+    private val entriesState = mutableStateOf<List<AuditEntry>>(emptyList())
+    private val filterState = mutableStateOf(FILTER_ALL)
+    private val loadingState = mutableStateOf(true)
+    private val errorState = mutableStateOf<String?>(null)
 
     override fun onCreateScreen() {
         addHeaderAction(getString(R.string.audit_filter)) { showFilter() }
         addHeaderAction(getString(R.string.action_refresh)) { load() }
+        composeScreen { AuditBody() }
         load()
     }
 
     private fun load() {
-        if (loading) return
-        loading = true
-        clearContent()
-        addLoading()
+        loadingState.value = true
+        errorState.value = null
         lifecycleScope.launch {
-            allEntries = try {
+            val list = try {
                 withContext(Dispatchers.IO) { client.audit(200) }
             } catch (e: Exception) {
-                loading = false
-                clearContent()
-                addEmptyState(getString(R.string.read_failed_title), e.message ?: getString(R.string.audit_read_failed_body))
+                errorState.value = e.message ?: getString(R.string.audit_read_failed_body)
+                loadingState.value = false
                 return@launch
             }
-            loading = false
-            render()
+            entriesState.value = list
+            loadingState.value = false
         }
     }
 
-    private fun render() {
-        clearContent()
-        if (allEntries.isEmpty()) {
-            addEmptyState(getString(R.string.audit_empty), getString(R.string.audit_empty_hint))
-            return
-        }
-        val list = allEntries.filter(::matches)
-        addSummary(list)
-        if (list.isEmpty()) {
-            addEmptyState(getString(R.string.audit_no_match), getString(R.string.audit_no_match_hint))
-            return
-        }
-
-        val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-        var lastDay = ""
-        for (e in list) {
-            val day = if (e.time > 0) dayFmt.format(Date(e.time * 1000)) else getString(R.string.audit_unknown_date)
-            if (day != lastDay) {
-                addSectionHeader(dayLabel(day))
-                lastDay = day
+    @Composable
+    private fun AuditBody() {
+        val all = entriesState.value
+        val filter = filterState.value
+        val loading = loadingState.value
+        val error = errorState.value
+        SubColumn {
+            when {
+                loading && all.isEmpty() -> SubLoading()
+                error != null -> SubEmpty(getString(R.string.read_failed_title), error)
+                all.isEmpty() -> SubEmpty(getString(R.string.audit_empty), getString(R.string.audit_empty_hint))
+                else -> {
+                    val list = all.filter(::matchesNow)
+                    SubSection(getString(R.string.audit_overview))
+                    SubStats(
+                        listOf(
+                            getString(R.string.audit_count_ratio, list.size, all.size) to getString(R.string.audit_label_records),
+                            getString(R.string.audit_count, list.count { it.status >= 400 }) to getString(R.string.audit_label_fail),
+                            list.mapNotNull { it.user.ifBlank { null } }.distinct().size.toString() to getString(R.string.audit_label_users),
+                        ),
+                    )
+                    if (list.isEmpty()) {
+                        SubEmpty(getString(R.string.audit_no_match), getString(R.string.audit_no_match_hint))
+                    } else {
+                        val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+                        var lastDay = ""
+                        for (e in list) {
+                            val day = if (e.time > 0) dayFmt.format(Date(e.time * 1000)) else getString(R.string.audit_unknown_date)
+                            if (day != lastDay) {
+                                SubSection(dayLabel(day))
+                                lastDay = day
+                            }
+                            val ok = e.status < 400
+                            SubRow(
+                                iconRes = R.drawable.ic_history,
+                                title = e.action.ifBlank { e.method },
+                                subtitle = buildMeta(e),
+                                trailing = e.status.toString(),
+                                tint = if (ok) LocalLinNasColors.current.success else LocalLinNasColors.current.danger,
+                                onClick = { showDetail(e) },
+                            )
+                        }
+                        SubSection(getString(R.string.audit_hint, filterName(filter)))
+                    }
+                }
             }
-            val ok = e.status < 400
-            addIconRow(
-                iconRes = R.drawable.ic_history,
-                title = e.action.ifBlank { e.method },
-                subtitle = buildMeta(e),
-                value = e.status.toString(),
-                tintAttr = if (ok) R.attr.lSuccess else R.attr.lDanger,
-                onClick = { showDetail(e) },
-            )
         }
-        addText(getString(R.string.audit_hint, filterLabel()))
     }
 
-    /** 汇总卡:筛选后的条数、失败数、涉及用户数。 */
-    private fun addSummary(list: List<AuditEntry>) {
-        addSectionHeader(getString(R.string.audit_overview))
-        addCard { card ->
-            addKeyValue(card, getString(R.string.audit_label_records), getString(R.string.audit_count_ratio, list.size, allEntries.size))
-            addKeyValue(card, getString(R.string.audit_label_fail), getString(R.string.audit_count, list.count { it.status >= 400 }))
-            addKeyValue(card, getString(R.string.audit_label_users), list.mapNotNull { it.user.ifBlank { null } }.distinct().size.toString())
-            val latest = list.firstOrNull { it.time > 0 }
-            addKeyValue(card, getString(R.string.audit_label_latest), latest?.let { FileFormat.date(it.time) } ?: "—")
+    /** Compose 状态下复用同一筛选口径。 */
+    private fun matchesNow(e: AuditEntry): Boolean {
+        val f = filterState.value
+        return when (f) {
+            FILTER_FAIL -> e.status >= 400
+            // 这里的「登录」是服务端返回的动作文本,用于匹配,不能翻译(i18n 基线保留 1 处)。
+            FILTER_LOGIN -> e.path.contains("/auth/") || e.action.contains("登录") || e.action.contains("login", true)
+            FILTER_FILE -> FILE_PATHS.any { e.path.contains(it) }
+            FILTER_ADMIN -> ADMIN_PATHS.any { e.path.contains(it) }
+            else -> true
         }
     }
 
@@ -119,22 +143,12 @@ class AuditActivity : ScreenScaffold() {
         val options = listOf(FILTER_ALL, FILTER_FAIL, FILTER_LOGIN, FILTER_FILE, FILTER_ADMIN)
         val labels = options.map(::filterName)
         val sheet = Sheet(this, getString(R.string.audit_filter_title))
-        sheet.segmented(labels, options.indexOf(filter)) { i ->
-            filter = options.getOrElse(i) { FILTER_ALL }
+        sheet.segmented(labels, options.indexOf(filterState.value)) { i ->
+            filterState.value = options.getOrElse(i) { FILTER_ALL }
             sheet.dismiss()
-            render()
         }
         sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
         sheet.show()
-    }
-
-    private fun matches(e: AuditEntry): Boolean = when (filter) {
-        FILTER_FAIL -> e.status >= 400
-        // 这里的「登录」是服务端返回的动作文本,用于匹配,不能翻译(i18n 基线保留 1 处)。
-        FILTER_LOGIN -> e.path.contains("/auth/") || e.action.contains("登录") || e.action.contains("login", true)
-        FILTER_FILE -> FILE_PATHS.any { e.path.contains(it) }
-        FILTER_ADMIN -> ADMIN_PATHS.any { e.path.contains(it) }
-        else -> true
     }
 
     private fun filterName(id: String): String = when (id) {
@@ -145,7 +159,7 @@ class AuditActivity : ScreenScaffold() {
         else -> getString(R.string.audit_filter_all)
     }
 
-    private fun filterLabel() = filterName(filter)
+    private fun filterLabel() = filterName(filterState.value)
 
     /** 今天 / 昨天 / MM-dd。 */
     private fun dayLabel(day: String): String {

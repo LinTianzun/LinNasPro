@@ -56,6 +56,9 @@ object Prefs {
     private var activeSessionToken: String? = null
     private var initialized = false
 
+    /** 应用级 Context(Prefs.init 之后可用);给无法拿 Context 的拦截器用。 */
+    fun appContext(): Context? = appCtx
+
     fun init(ctx: Context) {
         sp = ctx.getSharedPreferences("linnas", Context.MODE_PRIVATE)
         if (appCtx == null) appCtx = ctx.applicationContext

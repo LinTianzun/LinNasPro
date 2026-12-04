@@ -11,6 +11,7 @@
         android:orientation="vertical">
 
         <LinearLayout
+            android:id="@+id/topBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
@@ -103,42 +104,98 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
+            <FrameLayout
+                android:id="@+id/pageHome"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone">
+
+                <androidx.compose.ui.platform.ComposeView
+                    android:id="@+id/home_compose"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/pageMe"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone">
+
+                <androidx.compose.ui.platform.ComposeView
+                    android:id="@+id/me_compose"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+            </FrameLayout>
+
+            <!-- D1:文件页容器。小屏:左栏占满(右栏 GONE,与旧版完全一致);
+                 平板/大屏(shortestWidth ≥600dp 或宽度 ≥720dp):左栏固定 ≤380dp + 右栏详情,
+                 宽度/可见性由 MainActivity.applyFilesPaneLayout() 运行时切换,不新建 Activity。 -->
             <LinearLayout
                 android:id="@+id/pageFiles"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:orientation="vertical"
+                android:orientation="horizontal"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp">
 
-                <androidx.compose.ui.platform.ComposeView
-                    android:id="@+id/files_header_compose"
+                <LinearLayout
+                    android:id="@+id/filesPaneList"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
+                    android:layout_height="match_parent"
+                    android:orientation="vertical">
 
-                <FrameLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
+                    <androidx.compose.ui.platform.ComposeView
+                        android:id="@+id/files_header_compose"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:layout_marginTop="6dp">
+
+                        <androidx.compose.ui.platform.ComposeView
+                            android:id="@+id/files_list_compose"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent" />
+
+                        <androidx.compose.ui.platform.ComposeView
+                            android:id="@+id/files_empty_compose"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent" />
+
+                        <!-- 长按文件进入多选后的底部操作条 -->
+                        <androidx.compose.ui.platform.ComposeView
+                            android:id="@+id/batch_bar_compose"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="bottom" />
+                    </FrameLayout>
+                </LinearLayout>
+
+                <!-- 大屏右栏:选中文件后的详情(未选中显示空态),默认隐藏 -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/filesPaneDetail"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:layout_marginTop="6dp">
+                    android:layout_marginStart="12dp"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="4dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="?attr/lSurface"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="?attr/lOutline"
+                    app:strokeWidth="1dp">
 
                     <androidx.compose.ui.platform.ComposeView
-                        android:id="@+id/files_list_compose"
+                        android:id="@+id/files_detail_compose"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent" />
-
-                    <androidx.compose.ui.platform.ComposeView
-                        android:id="@+id/files_empty_compose"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent" />
-
-                    <!-- 长按文件进入多选后的底部操作条 -->
-                    <androidx.compose.ui.platform.ComposeView
-                        android:id="@+id/batch_bar_compose"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="bottom" />
-                </FrameLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
             <LinearLayout
@@ -150,584 +207,35 @@
                 android:paddingEnd="16dp"
                 android:visibility="gone">
 
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/mediaToggle"
+                <!-- 媒体页整页 Compose:头部 + 网格 / 列表 + 文件夹 / 空态 / 分页 -->
+                <androidx.compose.ui.platform.ComposeView
+                    android:id="@+id/media_compose"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:checkedButton="@id/btnTypeVideo"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnTypeVideo"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/media_video" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnTypeImage"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/media_image" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnTypeAudio"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/media_music" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                <!-- v1.8.0:展示模式切换(全部平铺 / 文件夹浏览) + 文件夹模式路径条 -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButtonToggleGroup
-                        android:id="@+id/mediaModeToggle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        app:checkedButton="@id/btnModeFlat"
-                        app:selectionRequired="true"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnModeFlat"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minWidth="0dp"
-                            android:textSize="13sp"
-                            android:text="@string/media_all" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnModeFolder"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minWidth="0dp"
-                            android:textSize="13sp"
-                            android:text="@string/files_folder" />
-                    </com.google.android.material.button.MaterialButtonToggleGroup>
-
-                    <TextView
-                        android:id="@+id/mediaPath"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
-                        android:maxLines="1"
-                        android:ellipsize="middle"
-                        android:textColor="?attr/lTextDim"
-                        android:textSize="@dimen/text_caption"
-                        android:visibility="gone" />
-                </LinearLayout>
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/mediaGrid"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    android:layout_marginTop="8dp"
-                    android:clipToPadding="false"
-                    android:paddingBottom="@dimen/list_bottom_pad" />
-
-                <LinearLayout
-                    android:id="@+id/mediaEmpty"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:gravity="center_horizontal"
-                    android:paddingTop="16dp"
-                    android:visibility="gone">
-
-                    <FrameLayout
-                        android:layout_width="@dimen/screen_empty_illustration"
-                        android:layout_height="@dimen/screen_empty_illustration">
-
-                        <ImageView
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:src="@drawable/bg_empty"
-                            android:contentDescription="@null"
-                            android:importantForAccessibility="no" />
-
-                        <ImageView
-                            android:layout_width="@dimen/icon_lg"
-                            android:layout_height="@dimen/icon_lg"
-                            android:layout_gravity="center"
-                            android:src="@drawable/ic_image"
-                            app:tint="?attr/lPrimary"
-                            android:contentDescription="@null"
-                            android:importantForAccessibility="no" />
-                    </FrameLayout>
-
-                    <TextView
-                        style="@style/EmptyTitle"
-                        android:text="@string/media_empty_title" />
-
-                    <TextView
-                        style="@style/EmptyHint"
-                        android:text="@string/media_empty_hint" />
-                </LinearLayout>
+                    android:layout_height="match_parent" />
             </LinearLayout>
 
-            <ScrollView
+            <!-- v1.9.66:传输页整页改为 Jetpack Compose(ui/transfers/TransferScreen.kt),
+                 这里只留一个 ComposeView 容器;旧的备份设置块已由 BackupActivity 承载。 -->
+            <LinearLayout
                 android:id="@+id/pageTransfers"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:visibility="gone"
-                android:fillViewport="true"
-                android:scrollbars="none">
+                android:orientation="vertical">
 
-                <LinearLayout
+                <androidx.compose.ui.platform.ComposeView
+                    android:id="@+id/transfers_compose"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+                    android:layout_height="match_parent" />
+            </LinearLayout>
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/backup_title"
-                        android:textColor="?attr/lText"
-                        android:textSize="19sp"
-                        android:textStyle="bold"
-                        android:letterSpacing="-0.01" />
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        app:cardBackgroundColor="?attr/lSurface"
-                        app:cardCornerRadius="16dp"
-                        app:cardElevation="0dp"
-                        app:strokeColor="?attr/lOutline"
-                        app:strokeWidth="1dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:padding="16dp">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical">
-
-                                <TextView
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="@string/backup_sub"
-                                    android:textColor="?attr/lText"
-                                    android:textSize="15sp" />
-
-                                <com.google.android.material.materialswitch.MaterialSwitch
-                                    android:id="@+id/swBackup"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content" />
-                            </LinearLayout>
-
-                            <com.google.android.material.textfield.TextInputLayout
-                                android:id="@+id/dirWrap"
-                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="12dp"
-                                android:hint="@string/backup_target_dir"
-                                app:boxBackgroundColor="?attr/lInk"
-                                app:boxCornerRadiusBottomEnd="12dp"
-                                app:boxCornerRadiusBottomStart="12dp"
-                                app:boxCornerRadiusTopEnd="12dp"
-                                app:boxCornerRadiusTopStart="12dp"
-                                app:boxStrokeColor="?attr/lOutline">
-
-                                <com.google.android.material.textfield.TextInputEditText
-                                    android:id="@+id/etBackupDir"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:textColor="?attr/lText"
-                                    android:textSize="14sp"
-                                    android:inputType="text" />
-                            </com.google.android.material.textfield.TextInputLayout>
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:gravity="end"
-                                android:orientation="horizontal">
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnBackupDir"
-                                    style="@style/ChipButton"
-                                    android:minHeight="44dp"
-                                    android:text="@string/backup_pick_dir"
-                                    android:textColor="?attr/lPrimary" />
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical"
-                                android:layout_marginTop="8dp">
-
-                                <TextView
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="@string/backup_wifi_only"
-                                    android:textColor="?attr/lTextDim"
-                                    android:textSize="14sp" />
-
-                                <com.google.android.material.materialswitch.MaterialSwitch
-                                    android:id="@+id/swWifi"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content" />
-                            </LinearLayout>
-
-                            <TextView
-                                android:id="@+id/backupStatus"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="6dp"
-                                android:textColor="?attr/lTextDim"
-                                android:textSize="12sp" />
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="12dp">
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnSaveBackup"
-                                    style="@style/Widget.Material3.Button.TonalButton"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="@string/backup_save" />
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnBackupNow"
-                                    style="@style/Widget.Material3.Button"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:layout_marginStart="8dp"
-                                    android:text="@string/backup_now" />
-                            </LinearLayout>
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-
-                    <TextView
-                        style="@style/TextLabel"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="26dp"
-                        android:text="@string/transfer_upload_queue" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:orientation="horizontal"
-                        android:gravity="end">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnClearFinished"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minWidth="0dp"
-                            android:text="@string/transfer_clear_done"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/transferList"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical" />
-
-                    <LinearLayout
-                        android:id="@+id/transferEmpty"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:paddingTop="16dp"
-                        android:visibility="gone">
-
-                        <ImageView
-                            android:layout_width="@dimen/icon_sm"
-                            android:layout_height="@dimen/icon_sm"
-                            android:src="@drawable/ic_upload"
-                            app:tint="?attr/lOutline"
-                            android:contentDescription="@null"
-                            android:importantForAccessibility="no" />
-
-                        <TextView
-                            style="@style/EmptyHint"
-                            android:layout_marginTop="0dp"
-                            android:paddingStart="8dp"
-                            android:paddingEnd="0dp"
-                            android:text="@string/transfer_no_uploads" />
-                    </LinearLayout>
-
-                    <TextView
-                        style="@style/TextLabel"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="22dp"
-                        android:text="@string/offline_title" />
-
-                    <LinearLayout
-                        android:id="@+id/offlineList"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical" />
-
-                    <LinearLayout
-                        android:id="@+id/offlineEmpty"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:paddingTop="10dp"
-                        android:visibility="gone">
-
-                        <ImageView
-                            android:layout_width="@dimen/icon_sm"
-                            android:layout_height="@dimen/icon_sm"
-                            android:src="@drawable/ic_download"
-                            app:tint="?attr/lOutline"
-                            android:contentDescription="@null"
-                            android:importantForAccessibility="no" />
-
-                        <TextView
-                            style="@style/EmptyHint"
-                            android:layout_marginTop="0dp"
-                            android:paddingStart="8dp"
-                            android:paddingEnd="0dp"
-                            android:text="@string/offline_empty" />
-                    </LinearLayout>
-
-                    <TextView
-                        style="@style/TextLabel"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="22dp"
-                        android:text="@string/transfer_downloads" />
-
-                    <LinearLayout
-                        android:id="@+id/btnDownloadDir"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:background="?attr/selectableItemBackground"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:minHeight="48dp"
-                        android:orientation="horizontal">
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:contentDescription="@string/transfer_download_dir"
-                            android:src="@drawable/ic_download"
-                            app:tint="?attr/lTextDim" />
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
-                            android:layout_weight="1"
-                            android:text="@string/transfer_download_dir_sub"
-                            android:textColor="?attr/lText"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            android:id="@+id/setDownloadDir"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:ellipsize="end"
-                            android:textColor="?attr/lTextDim"
-                            android:textSize="13sp" />
-
-                        <ImageView
-                            style="@style/RowChevron"
-                            android:contentDescription="@string/settings_title"
-                            android:src="@drawable/ic_chevron" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/downloadList"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:orientation="vertical" />
-
-                    <LinearLayout
-                        android:id="@+id/downloadEmpty"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:paddingTop="10dp"
-                        android:visibility="gone">
-
-                        <ImageView
-                            android:layout_width="@dimen/icon_sm"
-                            android:layout_height="@dimen/icon_sm"
-                            android:src="@drawable/ic_download"
-                            app:tint="?attr/lOutline"
-                            android:contentDescription="@null"
-                            android:importantForAccessibility="no" />
-
-                        <TextView
-                            style="@style/EmptyHint"
-                            android:layout_marginTop="0dp"
-                            android:paddingStart="8dp"
-                            android:paddingEnd="0dp"
-                            android:text="@string/transfer_no_downloads" />
-                    </LinearLayout>
-                </LinearLayout>
-            </ScrollView>
-
-            <ScrollView
-                android:id="@+id/pageSettings"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone"
-                android:fillViewport="true"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingStart="16dp"
-                    android:paddingTop="8dp"
-                    android:paddingEnd="16dp"
-                    android:paddingBottom="40dp">
-
-                    <TextView
-                        style="@style/TextSection"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/settings_title" />
-
-                    <!-- 二级页返回入口(首页隐藏) -->
-                    <TextView
-                        android:id="@+id/btnSettingsBack"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        app:drawableStartCompat="@drawable/ic_back"
-                        app:drawableTint="?attr/lPrimary"
-                        android:drawablePadding="4dp"
-                        android:gravity="center_vertical"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp"
-                        android:paddingEnd="8dp"
-                        android:text="@string/settings_back"
-                        android:textColor="?attr/lPrimary"
-                        android:textSize="13sp"
-                        android:visibility="gone" />
-
-                    <!-- 首页与关于:Compose 渲染(Phase B③-1) -->
-                    <androidx.compose.ui.platform.ComposeView
-                        android:id="@+id/settings_home_compose"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content" />
-
-                    <!-- ========== 连接与账号(二级页) ========== -->
-                    <LinearLayout
-                        android:id="@+id/settingsPageConnection"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <androidx.compose.ui.platform.ComposeView
-                            android:id="@+id/settings_connection_compose"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content" />
-                    </LinearLayout>
-
-                    <!-- ========== 内容与服务(二级页) ========== -->
-                    <LinearLayout
-                        android:id="@+id/settingsPageContent"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <androidx.compose.ui.platform.ComposeView
-                            android:id="@+id/settings_content_compose"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content" />
-                    </LinearLayout>
-
-                    <!-- ========== 管理与维护(二级页) ========== -->
-                    <LinearLayout
-                        android:id="@+id/settingsPageAdmin"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <androidx.compose.ui.platform.ComposeView
-                            android:id="@+id/settings_admin_compose"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content" />
-                    </LinearLayout>
-
-                    <!-- ========== 传输与外观(二级页,§2.4 合并"传输"与"外观") ========== -->
-                    <LinearLayout
-                        android:id="@+id/settingsPageAppearance"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <androidx.compose.ui.platform.ComposeView
-                            android:id="@+id/settings_appearance_compose"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content" />
-                    </LinearLayout>
-
-                    <!-- ========== 关于(首页) ========== -->
-                </LinearLayout>
-            </ScrollView>
         </FrameLayout>
 
-        <com.google.android.material.bottomnavigation.BottomNavigationView
-            android:id="@+id/bottomNav"
+        <!-- v6:悬浮胶囊底栏(Compose 绘制,替换 Material BottomNavigationView) -->
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/bottomNavCompose"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="?attr/lSurface"
-            app:itemIconTint="@color/nav_item"
-            app:itemTextColor="@color/nav_item"
-            app:labelVisibilityMode="labeled"
-            app:menu="@menu/nav_main" />
+            android:layout_height="wrap_content" />
     </LinearLayout>
 
         <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -743,4 +251,10 @@
             app:elevation="4dp"
             app:srcCompat="@drawable/ic_upload"
             app:tint="?attr/lOnPrimary" />
+
+    <!-- C6:通用 Compose 浮层宿主(目录选择等跨 Tab 对话框渲染在此,保证切 Tab 后仍能弹窗) -->
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/app_overlay_compose"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
 </FrameLayout>
