@@ -22,6 +22,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.linnaspro.app.ui.common.SquareImageView
 import coil.load
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,6 +51,59 @@ class CollectionsActivity : AppCompatActivity() {
     private lateinit var titleView: TextView
     private lateinit var actionView: TextView
     private lateinit var contentFrame: FrameLayout
+
+    /**
+     * 合集详情媒体网格:媒体页整体迁 Compose 后不再共用旧媒体网格适配器,
+     * 这里保留一个仅本页使用的轻量 2 列网格(方图 + 名称), 与旧视觉一致。
+     */
+    private inner class CollectionMediaAdapter(
+        private val items: List<Entry>,
+        private val onClick: (Entry) -> Unit,
+    ) : RecyclerView.Adapter<CollectionMediaAdapter.Holder>() {
+
+        inner class Holder(
+            cell: LinearLayout,
+            val thumb: SquareImageView,
+            val name: TextView,
+        ) : RecyclerView.ViewHolder(cell)
+
+        override fun getItemCount(): Int = items.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+            val ctx = parent.context
+            val cell = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(2), 0, dp(2), dp(10))
+            }
+            val thumb = SquareImageView(ctx).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundColor(ThemeColors.color(ctx, R.attr.lSurfaceHigh))
+            }
+            val name = TextView(ctx).apply {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                setTextColor(ThemeColors.color(ctx, R.attr.lTextDim))
+                setPadding(dp(3), dp(4), dp(3), 0)
+            }
+            cell.addView(thumb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            cell.addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            return Holder(cell, thumb, name)
+        }
+
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            val entry = items[position]
+            holder.name.text = entry.name
+            val ext = FileKinds.extOf(entry.name)
+            val ph = if (ext in FileKinds.VIDEO) R.drawable.ic_video else R.drawable.ic_image
+            holder.thumb.load(client.thumbUrl(entry.vpath ?: "")) {
+                crossfade(true)
+                placeholder(ph)
+                error(ph)
+            }
+            holder.itemView.setOnClickListener { onClick(entry) }
+        }
+    }
 
     companion object {
         const val EXTRA_ID = "collection_id"
@@ -348,9 +402,7 @@ class CollectionsActivity : AppCompatActivity() {
                 clipToPadding = false
                 setPadding(dp(8), dp(4), dp(8), dp(24))
             }
-            val adapter = MediaGridAdapter({ vp -> client.thumbUrl(vp) }, ::openEntry)
-            rv.adapter = adapter
-            adapter.submit(media)
+            rv.adapter = CollectionMediaAdapter(media) { entry -> openEntry(entry) }
             wrap.addView(rv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         return wrap

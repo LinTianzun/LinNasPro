@@ -1696,4 +1696,9 @@
     <string name="detail_empty_hint">选择文件查看详情</string>
     <string name="media_month">%1$d 年 %2$d 月</string>
     <string name="media_month_unknown">未知时间</string>
+    <!-- Media page Compose rewrite: error state / folder section headers / back-to-parent -->
+    <string name="media_c_load_failed">加载失败</string>
+    <string name="media_c_folders_count">文件夹(%1$d)</string>
+    <string name="media_c_media_count">媒体(%1$d)</string>
+    <string name="media_c_up">上一级</string>
 </resources>

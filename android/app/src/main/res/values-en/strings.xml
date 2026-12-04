@@ -1696,4 +1696,9 @@
     <string name="detail_empty_hint">Select a file to see details</string>
     <string name="media_month">%1$d/%2$d</string>
     <string name="media_month_unknown">Unknown time</string>
+    <!-- Media page Compose rewrite: error state / folder section headers / back-to-parent -->
+    <string name="media_c_load_failed">Load failed</string>
+    <string name="media_c_folders_count">Folders (%1$d)</string>
+    <string name="media_c_media_count">Media (%1$d)</string>
+    <string name="media_c_up">Up</string>
 </resources>

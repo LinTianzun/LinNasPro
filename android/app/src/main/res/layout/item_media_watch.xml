@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- v1.9.32 媒体页「继续观看」卡（占满一行，Compose 渲染）。 -->
-<androidx.compose.ui.platform.ComposeView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/media_watch_compose"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:paddingStart="@dimen/space_2"
-    android:paddingEnd="@dimen/space_2" />

@@ -1,3 +1,10 @@
+## 未发布（Android 1.9.64，2026-12-04）
+
+- 媒体页整页 Compose 化：网格/列表/文件夹三种形态共用一套 `MediaScreen`，删除 `MediaGridAdapter`/`MediaFolderAdapter` 与 5 个 `item_media*.xml`（1.9.51 崩溃的「双 adapter + 双 LayoutManager」结构由此根除）。
+- 媒体页真分页：首屏 300 条，触底追加（上限 1200），首屏就绪后后台静默预取剩余页，播放列表与图片左右滑仍覆盖全量。
+- 网格保留月份分组，列表形态不再插月份标题；续播卡仍只在「视频 + 全部」出现。
+- 附带：`CollectionsActivity` 内部改为轻量程序化 2 列网格（行为与旧视觉一致）。
+
 ## 未发布（Android 1.9.63，2026-12-04）
 
 - 质量护栏：Roborazzi 截图基线入库（6 屏）并接入 CI `verifyRoborazziDebug`；新增底栏高度回归测试（覆盖 1.9.60 撑满屏幕事故）；签名密钥备份脚本与文档；lint 基线维护约定。

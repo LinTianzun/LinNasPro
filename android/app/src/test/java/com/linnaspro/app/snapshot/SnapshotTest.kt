@@ -26,6 +26,7 @@ import com.linnaspro.app.Entry
 import com.linnaspro.app.ListRow
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.domain.MediaFolderState
 import com.linnaspro.app.ui.files.FilesHeaderBar
 import com.linnaspro.app.ui.files.FilesHeaderState
 import com.linnaspro.app.ui.files.FilesList
@@ -38,7 +39,9 @@ import com.linnaspro.app.ui.home.HomeScreen
 import com.linnaspro.app.ui.home.HomeTaskRow
 import com.linnaspro.app.ui.home.HomeUiState
 import com.linnaspro.app.ui.home.HomeWatchRow
-import com.linnaspro.app.ui.media.MediaHeaderBar
+import com.linnaspro.app.ui.media.MediaScreen
+import com.linnaspro.app.ui.media.MediaScreenState
+import com.linnaspro.app.ui.media.MediaWatchRow
 import com.linnaspro.app.ui.media.MediaHeaderState
 import com.linnaspro.app.ui.media.MediaLibRow
 import com.linnaspro.app.ui.me.MeDiskRow
@@ -169,10 +172,10 @@ class SnapshotTest {
         }
     }
 
-    // ---------------------------------------------------------------- 媒体(仅 Compose 页头)
+    // ---------------------------------------------------------------- 媒体(整页 Compose:头部 + 网格 + 续播卡)
     @Test
-    fun mediaHeader() {
-        val state = MediaHeaderState().apply {
+    fun mediaScreen() {
+        val header = MediaHeaderState().apply {
             type = "video"
             mode = "flat"
             count = 126
@@ -181,15 +184,36 @@ class SnapshotTest {
             lib = ""
             viewMode = "grid"
         }
+        // 时间戳固定(秒级、落在月中),月份标题不随运行日期漂移,截图可回归。
+        val entries = listOf(
+            Entry("IMG_0142.mp4", false, 2_400_000L, 1_700_000_000L, vpath = "/lib1/videos/IMG_0142.mp4"),
+            Entry("IMG_0131.mp4", false, 18_300_000L, 1_699_900_000L, vpath = "/lib1/videos/IMG_0131.mp4"),
+            Entry("IMG_0128.mp4", false, 5_100_000L, 1_699_800_000L, vpath = "/lib1/videos/IMG_0128.mp4"),
+            Entry("IMG_0102.mp4", false, 7_600_000L, 1_690_000_000L, vpath = "/lib1/videos/IMG_0102.mp4"),
+        )
+        val state = MediaScreenState().apply {
+            this.entries = entries
+            watch = listOf(
+                MediaWatchRow(
+                    title = "IMG_0142",
+                    meta = "38% · 剩余 12 分钟",
+                    vpath = "/lib1/videos/IMG_0142.mp4",
+                ),
+            )
+            canLoadMore = true
+        }
 
         capture("media") {
-            MediaHeaderBar(
+            MediaScreen(
+                header = header,
                 state = state,
-                onType = {},
-                onMode = {},
-                onLib = {},
-                onViewMode = {},
-                onOpenOffline = {},
+                folderState = MediaFolderState(),
+                thumbUrlOf = { "" },
+                onHeader = {},
+                onOpen = {},
+                onOpenFolder = {},
+                onLoadMore = {},
+                onBackPath = {},
             )
         }
     }

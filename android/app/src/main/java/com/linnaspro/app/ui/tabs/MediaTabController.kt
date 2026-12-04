@@ -1,55 +1,42 @@
 package com.linnaspro.app.ui.tabs
 
 import android.view.View
-import android.widget.TextView
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.button.MaterialButtonToggleGroup
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.linnaspro.app.Entry
-import com.linnaspro.app.ImageActivity
-import com.linnaspro.app.MediaFolderAdapter
-import com.linnaspro.app.compose.LinNasTheme
-import com.linnaspro.app.ui.media.MediaHeaderBar
-import com.linnaspro.app.ui.media.MediaLibRow
-import com.linnaspro.app.ui.media.MediaHeaderState
-import com.linnaspro.app.ui.media.offlineMediaCount
-import com.linnaspro.app.MediaGridAdapter
-import com.linnaspro.app.OfflineStore
-import com.linnaspro.app.R
-import com.linnaspro.app.domain.MediaFolderState
-import com.linnaspro.app.domain.MediaMonthGrouping
-import com.linnaspro.app.domain.MediaMonthKey
 import com.linnaspro.app.FileKinds
+import com.linnaspro.app.ImageActivity
+import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.PlaybackRecent
-import com.linnaspro.app.media
-import com.linnaspro.app.playbackRecent
+import com.linnaspro.app.R
+import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.domain.MediaFolderState
+import com.linnaspro.app.ui.media.MediaFolderEntry
+import com.linnaspro.app.ui.media.MediaHeaderAction
+import com.linnaspro.app.ui.media.MediaHeaderState
+import com.linnaspro.app.ui.media.MediaLibRow
+import com.linnaspro.app.ui.media.MediaScreen
+import com.linnaspro.app.ui.media.MediaScreenState
 import com.linnaspro.app.ui.media.MediaWatchRow
-import com.linnaspro.app.rawUrl
-import com.linnaspro.app.streamUrl
-import com.linnaspro.app.thumbUrl
+import com.linnaspro.app.ui.media.offlineMediaCount
 
 /**
- * Phase A3b:媒体 Tab 的视图绑定、数据加载与交互。
+ * Phase A3b:媒体 Tab 的数据与交互控制器。
  *
- * 从 MainActivity 原样搬出(行为 1:1),只把跨 Tab 能力改为走 [TabHost]:
- * HTTP 客户端、协程作用域、播放器入口、播放列表推导、字幕查找。
+ * 媒体页整个内容区已迁到 Compose([MediaScreen]):这里只剩「数据 + 事件」——
+ * 分页加载、60 秒缓存、库 chips 探空、续播拉取、目录推导([MediaFolderState])、
+ * 打开播放器 / 图片浏览器。RecyclerView、两个适配器与两个 LayoutManager 已删除。
  *
- * 目录推导与路径栈仍在纯状态类 [MediaFolderState](Phase A2b,有 JVM 单测),
- * 本类只负责"状态 → 视图"这一段。
+ * 分页口径(与迁移前的差异,有意为之):迁移前进入页面会一次性把最多
+ * [MAX_ENTRIES] 条全部拉完;现在首屏只取 [PAGE_SIZE] 条,滚动到接近底部再取下一页。
+ * 因此 [allEntries] 只包含**已加载**的条目 —— 播放列表与图片浏览器左右滑动的
+ * 范围也随之是已加载部分(继续往下滚即可补全)。
  */
 class MediaTabController(
     private val host: TabHost,
 ) {
-
-    private lateinit var grid: RecyclerView
-    private lateinit var empty: View
-    private lateinit var pathText: TextView
-    private lateinit var flatManager: GridLayoutManager
-    private lateinit var adapter: MediaGridAdapter
-    private lateinit var folderAdapter: MediaFolderAdapter
-    private lateinit var folderManager: GridLayoutManager
 
     /** flat=全部平铺 / folder=文件夹浏览 */
     var mode: String = "flat"
@@ -59,122 +46,59 @@ class MediaTabController(
     var type: String = "video"
         private set
 
-    /** 当前媒体列表(P2:播放列表来源) */
+    /** 当前媒体列表(P2:播放列表来源;分页加载,见类注释)。 */
     var allEntries: List<Entry> = emptyList()
         private set
 
-    /** P6:媒体头部 Compose 状态的桥接(类型/模式/路径/离线计数)。 */
+    /** 头部状态(类型 / 模式 / 路径 / 离线计数 / 库 / 形态),与 [MediaScreen] 共用同一份。 */
     private val header = MediaHeaderState()
 
+    /** 文件夹模式的路径栈与目录推导(纯状态类,有 JVM 单测)。 */
     private val folder = MediaFolderState()
 
-    /** 绑定视图与交互。替代原 onCreate 里的媒体段落(:276-325)。 */
+    /** 内容状态(条目 / 目录 / 续播 / 分页 / 错误)。 */
+    private val screen = MediaScreenState()
+
+    private var loadSeq = 0
+    private var nextOffset = 0
+    private var pageLoading = false
+    private var prefetching = false
+
+    /** 各类型(按库区分)最近一次加载结果:视频 / 图片 / 音频之间切换时先复用。 */
+    private val cached = HashMap<String, List<Entry>>()
+    private val cachedAt = HashMap<String, Long>()
+
+    /** v6 #3:库 chips 是否已拉取过(每个媒体 Tab 实例只拉一次)。 */
+    private var libsLoaded = false
+
+    private companion object {
+        const val CACHE_MS = 60_000L
+
+        /** 单次拉取条数:300 比 100 减少请求次数,首屏仍然很快。 */
+        const val PAGE_SIZE = 300
+        const val MAX_ENTRIES = 1200
+
+        /** 续播数据(/api/playback/recent)的复用窗口。 */
+        const val WATCH_MS = 60_000L
+    }
+
+    /** 绑定视图与交互:接管 pageMedia 里唯一的 ComposeView(头部 + 内容)。 */
     fun bind(root: View) {
-        grid = root.findViewById(R.id.mediaGrid)
-        empty = root.findViewById(R.id.mediaEmpty)
-        pathText = root.findViewById(R.id.mediaPath)
-
-        adapter = MediaGridAdapter(
-            { vp -> host.repo.thumbUrl(vp) },
-            ::openEntry,
-            onOpenWatch = { vp ->
-                openEntry(Entry(vp.substringAfterLast('/'), false, 0L, 0L, vpath = vp))
-            },
-        )
-        folderAdapter = MediaFolderAdapter(
-            { vp -> host.repo.thumbUrl(vp) },
-            ::openFolder,
-            ::openEntry,
-            onOpenWatch = { vp ->
-                openEntry(Entry(vp.substringAfterLast('/'), false, 0L, 0L, vpath = vp))
-            },
-        )
-        flatManager = GridLayoutManager(host.context, 3).apply {
-            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                override fun getSpanSize(position: Int): Int {
-                    // 必须在返回前按「当前」spanCount 收敛:改 spanCount 后若不收敛/不清缓存,
-                    // GridLayoutManager 会按旧缓存要 3 个 span 而抛 IllegalArgumentException。
-                    val span = flatManager.spanCount
-                    return if (adapter.isFullSpan(position)) span else 1
-                }
-            }
-        }
-        folderManager = GridLayoutManager(host.context, 3).apply {
-            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                override fun getSpanSize(position: Int): Int {
-                    val span = folderManager.spanCount
-                    return if (folderAdapter.isFullSpan(position)) span else 1
-                }
-            }
-        }
-        grid.layoutManager = flatManager
-        grid.adapter = adapter
-
-        // P6:旧 XML 分段按钮保留视图但隐藏,头部改由 Compose 渲染(MediaHeader.kt)。
-        root.findViewById<View>(R.id.mediaToggle)?.visibility = View.GONE
-        root.findViewById<View>(R.id.mediaModeToggle)?.visibility = View.GONE
-
-        root.findViewById<ComposeView>(R.id.media_header_compose).setContent {
+        val compose = root.findViewById<ComposeView>(R.id.media_compose) ?: return
+        compose.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+        compose.setContent {
             LinNasTheme {
-                MediaHeaderBar(
-                    state = header,
-                    onType = { next ->
-                        if (next == type) return@MediaHeaderBar
-                        type = next
-                        header.type = next
-                        // 切成图片/音乐/视频后目录树完全不同,留在旧目录会显示空白,
-                        // 所以类型切换时回到文件夹模式的根目录(平铺模式本来就无路径)。
-                        folder.resetPath()
-                        header.path = ""
-                        load(type)
-                        probeLibs()
-                        // 换类型后回到顶部:否则继承旧滚动位置,顶部「继续观看」卡看起来像消失。
-                        grid.scrollToPosition(0)
-                    },
-                    onMode = { next ->
-                        if (next == mode) return@MediaHeaderBar
-                        mode = next
-                        header.mode = next
-                        if (mode == "flat") {
-                            folder.resetPath()
-                            header.path = ""
-                            grid.layoutManager = flatManager
-                            grid.adapter = adapter
-                            setSpan(flatManager, if (header.viewMode == "list") 1 else 3)
-                            adapter.setListMode(header.viewMode == "list")
-                            load(type)
-                            grid.scrollToPosition(0)
-                        } else {
-                            header.lib = ""
-                            grid.layoutManager = folderManager
-                            grid.adapter = folderAdapter
-                            setSpan(folderManager, if (header.viewMode == "list") 1 else 3)
-                            folderAdapter.setListMode(header.viewMode == "list")
-                            if (folder.entries.isEmpty()) load(type) else renderFolder()
-                            grid.scrollToPosition(0)
-                        }
-                    },
-                    onLib = { id ->
-                        if (id == header.lib) return@MediaHeaderBar
-                        header.lib = id
-                        folder.resetPath()
-                        header.path = ""
-                        // 换库等于换数据集:必须绕过 60s 缓存。
-                        load(type, force = true)
-                        grid.scrollToPosition(0)
-                    },
-                    onViewMode = { next ->
-                        if (next == header.viewMode) return@MediaHeaderBar
-                        header.viewMode = next
-                        val isList = next == "list"
-                        setSpan(flatManager, if (isList) 1 else 3)
-                        setSpan(folderManager, if (isList) 1 else 3)
-                        // E1:形态切换交给 adapter 自己走 dispatchDiff（按新 viewType 重建行），
-                        // 不再整表 notifyDataSetChanged()。
-                        adapter.setListMode(isList)
-                        folderAdapter.setListMode(isList)
-                    },
-                    onOpenOffline = { host.selectTab(3) },
+                MediaScreen(
+                    header = header,
+                    state = screen,
+                    folderState = folder,
+                    thumbUrlOf = { vp -> host.repo.thumbUrl(vp) },
+                    onHeader = ::onHeader,
+                    onOpen = ::openEntry,
+                    onOpenFolder = { entry -> openFolder(entry.vpath) },
+                    onLoadMore = ::onLoadMore,
+                    onBackPath = { folderBack() },
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
@@ -187,19 +111,52 @@ class MediaTabController(
         header.offlineCount = offlineMediaCount(OfflineStore.all(host.context))
     }
 
-    private var loadSeq = 0
-    /** 各类型最近一次加载结果:在视频 / 图片 / 音频之间来回切换时先复用,避免每次全量重拉。 */
-    private val cached = HashMap<String, List<Entry>>()
-    private val cachedAt = HashMap<String, Long>()
-    /** v6 #3:库 chips 是否已拉取过(每个媒体 Tab 实例只拉一次)。 */
-    private var libsLoaded = false
+    // ---------------- 头部交互 ----------------
 
-    private companion object {
-        const val CACHE_MS = 60_000L
-        /** 单次拉取条数:300 比 100 减少请求次数,首屏仍然很快。 */
-        const val PAGE_SIZE = 300
-        const val MAX_ENTRIES = 1200
+    private fun onHeader(action: MediaHeaderAction) {
+        when (action) {
+            is MediaHeaderAction.Type -> {
+                if (action.type == type) return
+                type = action.type
+                header.type = action.type
+                // 切成图片 / 音乐 / 视频后目录树完全不同,留在旧目录会显示空白,
+                // 所以类型切换时回到文件夹模式的根目录(平铺模式本来就无路径)。
+                folder.resetPath()
+                header.path = ""
+                load(type)
+                probeLibs()
+            }
+            is MediaHeaderAction.Mode -> {
+                if (action.mode == mode) return
+                mode = action.mode
+                header.mode = action.mode
+                if (mode == "flat") {
+                    folder.resetPath()
+                    header.path = ""
+                    load(type)
+                } else {
+                    header.lib = ""
+                    // 已载入的条目可直接推导目录,省一次首屏请求。
+                    if (folder.entries.isEmpty()) load(type) else renderFolder()
+                }
+            }
+            is MediaHeaderAction.Lib -> {
+                if (action.lib == header.lib) return
+                header.lib = action.lib
+                folder.resetPath()
+                header.path = ""
+                // 换库等于换数据集:必须绕过 60s 缓存。
+                load(type, force = true)
+            }
+            is MediaHeaderAction.ViewMode -> {
+                if (action.viewMode == header.viewMode) return
+                header.viewMode = action.viewMode
+            }
+            MediaHeaderAction.OpenOffline -> host.selectTab(3)
+        }
     }
+
+    // ---------------- 数据加载 ----------------
 
     /** 缓存键:类型 + 当前媒体库(chips 换库后不能复用其他库的结果)。 */
     private fun cacheKey(t: String): String = if (header.lib.isEmpty()) t else "$t|${header.lib}"
@@ -233,40 +190,125 @@ class MediaTabController(
         }
     }
 
+    /**
+     * 加载第一页(或复用 60 秒内的缓存)。
+     *
+     * 分页状态:首屏一页 → [onLoadMore] 追加;切换类型 / 换库 / 切平铺都会重开分页。
+     */
     fun load(type: String = this.type, force: Boolean = false) {
         this.type = type
+        header.type = type
+        header.path = folder.path
         refreshWatch()
         val seq = ++loadSeq
         val key = cacheKey(type)
         val cachedList = cached[key]
         val fresh = System.currentTimeMillis() - (cachedAt[key] ?: 0L) < CACHE_MS
         if (!force && cachedList != null && fresh) {
+            resetPager(cachedList.size)
             applyEntries(cachedList, seq)
             return
         }
-        empty.visibility = View.GONE
+        // 重新从第一页开始:清空旧内容,首屏由骨架屏过渡。
+        allEntries = emptyList()
+        resetPager(0)
+        screen.entries = emptyList()
+        screen.folders = emptyList()
+        screen.watch = emptyList()
+        screen.error = false
+        screen.loading = true
+        pageLoading = false
+        fetchPage(seq)
+    }
+
+    /** 触底加载下一页;错误 / 空态时同一个入口充当「重试」。 */
+    private fun onLoadMore() {
+        if (pageLoading || prefetching || screen.loadingMore) return
+        if (screen.error) {
+            load(type, force = true)
+            return
+        }
+        if (!screen.canLoadMore) {
+            if (screen.entries.isEmpty() && screen.folders.isEmpty()) load(type, force = true)
+            return
+        }
+        fetchPage(loadSeq)
+    }
+
+    /** 分页游标复位:[loaded] 为本次已就绪的条目数(缓存命中时可能 > 0)。 */
+    private fun resetPager(loaded: Int) {
+        nextOffset = loaded
+        pageLoading = false
+        screen.loading = false
+        screen.loadingMore = false
+        screen.canLoadMore = loaded in 1 until MAX_ENTRIES
+    }
+
+    /** 取下一页:首屏静默渲染骨架屏,翻页时显示底部转圈。 */
+    private fun fetchPage(seq: Int) {
+        if (pageLoading) return
+        pageLoading = true
+        if (nextOffset > 0) screen.loadingMore = true
         host.launch {
-            val all = mutableListOf<Entry>()
-            var off = 0
-            try {
-                while (all.size < MAX_ENTRIES) {
-                    val page = host.repo.media(type, off, PAGE_SIZE, header.lib.ifEmpty { null })
-                    if (seq != loadSeq) return@launch
-                    if (page.isEmpty()) break
-                    all += page
-                    off += page.size
-                    // 第一页立即渲染,剩余分页继续补齐:切到图片时不再长时间白屏。
-                    applyEntries(all.toList(), seq)
-                    if (page.size < PAGE_SIZE) break
-                }
-                if (seq == loadSeq) {
-                    cached[key] = all.toList()
-                    cachedAt[key] = System.currentTimeMillis()
-                }
+            val page = try {
+                host.repo.media(type, nextOffset, PAGE_SIZE, header.lib.ifEmpty { null })
             } catch (_: Exception) {
+                if (seq == loadSeq) {
+                    pageLoading = false
+                    screen.loading = false
+                    screen.loadingMore = false
+                    screen.canLoadMore = false
+                    // 第一页失败才进错误态;翻页失败就静默停住,列表仍可用。
+                    if (nextOffset == 0) screen.error = true
+                }
+                return@launch
             }
-            if (seq == loadSeq) {
-                empty.visibility = if (all.isEmpty()) View.VISIBLE else View.GONE
+            if (seq != loadSeq) return@launch
+            pageLoading = false
+            screen.loading = false
+            screen.loadingMore = false
+            screen.error = false
+            nextOffset += page.size
+            val merged = allEntries + page
+            screen.canLoadMore = page.size >= PAGE_SIZE && merged.size < MAX_ENTRIES
+            val key = cacheKey(type)
+            cached[key] = merged
+            cachedAt[key] = System.currentTimeMillis()
+            applyEntries(merged, seq)
+            // 首屏就绪后静默预取剩余分页,让播放列表 / 图片左右滑仍能覆盖全量(上限 MAX_ENTRIES)。
+            if (nextOffset == PAGE_SIZE) maybePrefetch(seq)
+        }
+    }
+
+    /**
+     * 后台静默拉完剩余分页:不显示转圈、不阻塞交互,仅把 [allEntries] 补全到 MAX_ENTRIES。
+     * 用户切换类型 / 库后 [loadSeq] 变化,循环立即退出。
+     */
+    private fun maybePrefetch(seq: Int) {
+        if (prefetching || !screen.canLoadMore) return
+        prefetching = true
+        host.launch {
+            var more = true
+            try {
+                while (more && seq == loadSeq && nextOffset < MAX_ENTRIES) {
+                    val page = try {
+                        host.repo.media(type, nextOffset, PAGE_SIZE, header.lib.ifEmpty { null })
+                    } catch (_: Exception) {
+                        break
+                    }
+                    if (seq != loadSeq || page.isEmpty()) break
+                    nextOffset += page.size
+                    more = page.size >= PAGE_SIZE
+                    val seen = allEntries.mapTo(HashSet()) { it.vpath }
+                    val merged = allEntries + page.filter { seen.add(it.vpath) }
+                    val key = cacheKey(type)
+                    cached[key] = merged
+                    cachedAt[key] = System.currentTimeMillis()
+                    applyEntries(merged, seq)
+                }
+            } finally {
+                prefetching = false
+                if (seq == loadSeq) screen.canLoadMore = more && nextOffset in 1 until MAX_ENTRIES
             }
         }
     }
@@ -278,45 +320,59 @@ class MediaTabController(
         allEntries = list
         folder.setEntries(list)
         if (mode == "flat") {
-            submitFlat(list)
+            screen.folders = emptyList()
+            screen.entries = list
+            // 「继续观看」只属于视频平铺;数据来自 /api/playback/recent。
+            screen.watch = if (type == "video") watchRows() else emptyList()
         } else {
             renderFolder()
         }
-        empty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    // ---------------- 文件夹模式 ----------------
+
+    /** 当前目录下的直属文件(与 renderFolder 的列表口径一致,供播放列表推导用)。 */
+    fun filesInFolder(): List<Entry> = folder.currentFiles()
+
+    /** 文件夹模式返回上一级;非文件夹模式不消费返回键。 */
+    fun folderBack(): Boolean {
+        if (mode != "folder") return false
+        folder.back() // 旧语义:文件夹模式下返回键一律被吞(根目录停留原地)
+        renderFolder()
+        return true
     }
 
     /**
-     * D1:平铺模式提交 —— 「照片 / 视频」按月分组(组标题占满一行),音频保持平铺。
-     * 分组只影响显示,不改 [allEntries](播放列表 / 继续观看仍按原始顺序推导)。
+     * 文件夹模式:**头部路径文本由 MediaScreen 渲染**;这里只把路径与目录内容写进状态。
+     * 目录推导在 [MediaFolderState.listCurrent](纯函数,可单测)。
      */
-    private fun submitFlat(list: List<Entry> = allEntries) {
-        val watch = if (type == "video") watchRows() else emptyList()
-        if (type == "video" || type == "image") {
-            adapter.submitWithWatchGroups(watch, monthGroups(list))
-        } else {
-            adapter.submitWithWatch(watch, list)
+    private fun renderFolder() {
+        header.path = folder.path
+        val page = folder.listCurrent()
+        screen.entries = page.files
+        screen.folders = page.dirs.mapNotNull { dir ->
+            dir.vpath?.let { vp -> MediaFolderEntry(dir.name, vp) }
         }
+        screen.watch = emptyList()
     }
 
-    /** 分组标题走资源(zh:「YYYY 年 M 月」;en:「YYYY/M」)。 */
-    private fun monthGroups(list: List<Entry>): List<Pair<String, List<Entry>>> =
-        MediaMonthGrouping.group(list).map { (key, items) -> monthTitle(key) to items }
+    /** 文件夹模式点目录:进入该目录。 */
+    private fun openFolder(vpath: String) {
+        if (vpath.isEmpty()) return
+        folder.enter(vpath)
+        renderFolder()
+    }
 
-    private fun monthTitle(key: MediaMonthKey): String =
-        if (key.isKnown) {
-            host.context.getString(R.string.media_month, key.year, key.month)
-        } else {
-            host.context.getString(R.string.media_month_unknown)
-        }
+    // ---------------- 续播 ----------------
+
+    private var watchCache: List<PlaybackRecent> = emptyList()
+    private var watchCachedAt = 0L
+    private var watchLoading = false
 
     /**
      * 媒体页「继续观看」的条目:/api/playback/recent 里只保留视频,
      * 60 秒内复用上一次结果(切类型时不重复请求)。
      */
-    private var watchCache: List<PlaybackRecent> = emptyList()
-    private var watchCachedAt = 0L
-    private var watchLoading = false
-
     private fun watchRows(): List<MediaWatchRow> = watchCache
         .filter { it.duration > 0 && it.position > 0 }
         .filter { FileKinds.extOf(it.vpath) in FileKinds.VIDEO }
@@ -333,64 +389,19 @@ class MediaTabController(
 
     private fun refreshWatch() {
         if (watchLoading) return
-        if (System.currentTimeMillis() - watchCachedAt < 60_000L) return
+        if (System.currentTimeMillis() - watchCachedAt < WATCH_MS) return
         watchLoading = true
+        val t = type
         host.launch {
             watchCache = runCatching { host.repo.playbackRecent(20) }.getOrDefault(emptyList())
             watchCachedAt = System.currentTimeMillis()
             watchLoading = false
-            if (type == this@MediaTabController.type) {
-                if (mode == "flat") {
-                    submitFlat()
-                } else if (folder.path.isEmpty()) {
-                    renderFolder()
-                }
-            }
+            if (t != type) return@launch
+            if (mode == "flat" && type == "video") screen.watch = watchRows()
         }
     }
 
-    /** 改列数并清 span 缓存:否则切换到列表态(1 列)时 GridLayoutManager 仍按 3 列要求 span 而崩溃。 */
-    private fun setSpan(lm: GridLayoutManager, count: Int) {
-        if (lm.spanCount == count) return
-        lm.spanCount = count
-        lm.spanSizeLookup.invalidateSpanIndexCache()
-        lm.spanSizeLookup.invalidateSpanGroupIndexCache()
-    }
-
-    /** 当前目录下的直属文件(与 renderFolder 的列表口径一致,供播放列表推导用)。 */
-    fun filesInFolder(): List<Entry> = folder.currentFiles()
-
-    /** 文件夹模式返回上一级;非文件夹模式不消费返回键。 */
-    fun folderBack(): Boolean {
-        if (mode != "folder") return false
-        folder.back()   // 旧语义:文件夹模式下返回键一律被吞(根目录停留原地)
-        renderFolder()
-        return true
-    }
-
-    /**
-     * v1.8.0 文件夹模式:像文件页一样按目录浏览媒体。
-     * 服务端 /api/media 只返回文件,目录树由 vpath 推导:
-     * 当前目录的下一层目录 = 父路径命中当前前缀且再无更深层级的那些目录。
-     */
-    private fun renderFolder() {
-        pathText.text = if (folder.path.isEmpty()) "全部媒体(根)" else folder.path
-        header.path = folder.path
-        // Phase A2b:目录推导逻辑在 MediaFolderState.listCurrent(纯函数,可单测)
-        val page = folder.listCurrent()
-        folderAdapter.submit(
-            page.dirs + page.files,
-            emptyList(),
-        )
-        empty.visibility = if (page.isEmpty) View.VISIBLE else View.GONE
-    }
-
-    /** 文件夹模式点目录:进入该目录。 */
-    private fun openFolder(e: Entry) {
-        val vp = e.vpath ?: return
-        folder.enter(vp)
-        renderFolder()
-    }
+    // ---------------- 打开条目 ----------------
 
     private fun openEntry(e: Entry) {
         val vp = e.vpath ?: return
