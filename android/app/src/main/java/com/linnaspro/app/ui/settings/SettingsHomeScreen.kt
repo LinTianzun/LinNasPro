@@ -114,13 +114,13 @@ fun SettingsHomeScreen(
 @Composable
 private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     val colors = LocalLinNasColors.current
-    Text(text = text, fontSize = 14.sp, color = colors.text, modifier = modifier)
+    Text(text = text, fontSize = 15.sp, color = colors.text, modifier = modifier)
 }
 
 @Composable
 private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     val colors = LocalLinNasColors.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()

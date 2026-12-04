@@ -54,11 +54,11 @@ fun ImageActionsCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(c.surface.copy(alpha = 0.94f))
             .border(1.dp, c.outline.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         KvRow(
             labelRes = R.string.exif_shot, value = state.shotText,
@@ -80,7 +80,7 @@ fun ImageActionsCard(
                 Modifier
                     .weight(1f)
                     .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(c.primary)
                     .clickable { onFav() },
                 contentAlignment = Alignment.Center,
@@ -98,9 +98,9 @@ fun ImageActionsCard(
                 Modifier
                     .weight(1f)
                     .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(c.surfaceHigh)
-                    .border(1.dp, c.outline.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                    .border(1.dp, c.outline.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
                     .clickable { onShare() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -115,7 +115,7 @@ fun ImageActionsCard(
         Text(
             text = stringResource(R.string.image_actions_note),
             color = c.textDim,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             lineHeight = 14.sp,
             modifier = Modifier.padding(top = 10.dp),
         )
@@ -135,11 +135,11 @@ private fun KvRow(labelRes: Int, value: String, labelRes2: Int, value2: String) 
 private fun KvCell(label: String, value: String, modifier: Modifier = Modifier) {
     val c = LocalLinNasColors.current
     Column(modifier) {
-        Text(label, color = c.textDim, fontSize = 11.5.sp)
+        Text(label, color = c.textDim, fontSize = 12.sp)
         Text(
             text = value,
             color = c.text,
-            fontSize = 12.5.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -62,11 +62,11 @@ fun AboutScreen(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Text(stringResource(R.string.about_app_name), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.text)
+            Text(stringResource(R.string.about_app_name), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text)
             Spacer(Modifier.height(3.dp))
             Text(
                 stringResource(R.string.about_tagline),
-                fontSize = 11.5.sp, color = c.textDim,
+                fontSize = 12.sp, color = c.textDim,
             )
         }
         SubSection(stringResource(R.string.about_section_version))
@@ -88,13 +88,13 @@ fun AboutScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.about_github), fontSize = 12.5.sp, color = c.text)
-                    Text("github.com/LinTianzun/LinNasPro", fontSize = 11.5.sp, color = c.textDim)
+                    Text(stringResource(R.string.about_github), fontSize = 13.sp, color = c.text)
+                    Text("github.com/LinTianzun/LinNasPro", fontSize = 12.sp, color = c.textDim)
                 }
                 Text(
                     stringResource(R.string.about_open),
-                    fontSize = 10.5.sp, color = c.primary,
-                    modifier = Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(8.dp))
+                    fontSize = 11.sp, color = c.primary,
+                    modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp))
                         .padding(6.dp)
                         .then(Modifier),
                 )
@@ -109,15 +109,15 @@ private fun SubRowLike(iconRes: Int, title: String, subtitle: String) {
     val c = LocalLinNasColors.current
     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(c.primary.copy(alpha = 0.12f)),
+            Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(c.primary.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(painterResource(iconRes), null, tint = c.primary, modifier = Modifier.size(15.dp))
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 12.5.sp, color = c.text)
-            Text(subtitle, fontSize = 11.5.sp, color = c.textDim)
+            Text(title, fontSize = 13.sp, color = c.text)
+            Text(subtitle, fontSize = 12.sp, color = c.textDim)
         }
     }
 }

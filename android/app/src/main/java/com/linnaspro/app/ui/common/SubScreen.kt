@@ -35,6 +35,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.linnaspro.app.compose.linCardShadow
+import com.linnaspro.app.compose.linCardTopHighlight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
@@ -84,6 +86,7 @@ fun SubCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .linCardShadow(shape)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
@@ -95,8 +98,9 @@ fun SubCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
             )
             .border(1.dp, c.outline.copy(alpha = 0.72f), shape),
     ) {
+        Box(linCardTopHighlight())
         // 统一卡片内边距:此前 SubCard 无内边距,图标/文字/进度条会贴着卡片两侧。
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
             content()
         }
     }
@@ -169,14 +173,14 @@ private fun SubRowBody(
             Column(Modifier.weight(1f)) {
                 Text(
                     title,
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = c.text,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (subtitle.isNotEmpty()) {
-                    Text(subtitle, fontSize = 11.5.sp, color = c.textDim, maxLines = 2)
+                    Text(subtitle, fontSize = 12.sp, color = c.textDim, maxLines = 2)
                 }
                 if (progress != null) {
                     Spacer(Modifier.height(6.dp))
@@ -184,14 +188,14 @@ private fun SubRowBody(
                         Modifier
                             .fillMaxWidth()
                             .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .background(accent.copy(alpha = 0.16f)),
                     ) {
                         Box(
                             Modifier
                                 .fillMaxWidth(progress.coerceIn(0f, 1f))
                                 .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
+                                .clip(RoundedCornerShape(4.dp))
                                 .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.85f), accent))),
                         )
                     }
@@ -199,7 +203,7 @@ private fun SubRowBody(
             }
             if (trailing.isNotEmpty()) {
                 Spacer(Modifier.width(10.dp))
-                Text(trailing, fontSize = 11.5.sp, color = c.textDim, maxLines = 1)
+                Text(trailing, fontSize = 12.sp, color = c.textDim, maxLines = 1)
             }
             Icon(
                 painter = painterResource(R.drawable.ic_chevron),
@@ -222,7 +226,7 @@ fun SubEmpty(title: String, hint: String = "") {
         ) {
             Text(title, fontSize = 13.sp, color = c.textDim)
             if (hint.isNotEmpty()) {
-                Text(hint, fontSize = 11.5.sp, color = c.textDim.copy(alpha = 0.75f), modifier = Modifier.padding(top = 4.dp))
+                Text(hint, fontSize = 12.sp, color = c.textDim.copy(alpha = 0.75f), modifier = Modifier.padding(top = 4.dp))
             }
         }
     }
@@ -263,8 +267,8 @@ fun SubStats(items: List<Pair<String, String>>) {
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(value, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = c.text)
-                    Text(label, fontSize = 11.5.sp, color = c.textDim)
+                    Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text)
+                    Text(label, fontSize = 12.sp, color = c.textDim)
                 }
             }
         }
@@ -293,7 +297,7 @@ fun SubKV(label: String, value: String, onClick: (() -> Unit)? = null) {
         )
         Text(
             text = value,
-            fontSize = 12.5.sp,
+            fontSize = 13.sp,
             color = colors.textDim,
             textAlign = TextAlign.End,
             modifier = Modifier.padding(start = 10.dp),
@@ -324,7 +328,7 @@ fun SubAction(text: String, primary: Boolean = false, enabled: Boolean = true, o
             .fillMaxWidth()
             .padding(top = 10.dp)
             .height(42.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(bg)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -354,7 +358,7 @@ fun SubSwitch(
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 13.sp, color = c.text, maxLines = 1)
             if (subtitle.isNotEmpty()) {
-                Text(subtitle, fontSize = 11.5.sp, color = c.textDim, maxLines = 2)
+                Text(subtitle, fontSize = 12.sp, color = c.textDim, maxLines = 2)
             }
         }
         Spacer(Modifier.width(10.dp))
@@ -393,19 +397,19 @@ fun SubMeter(
             Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .clip(RoundedCornerShape(4.dp))
                 .background(accent.copy(alpha = 0.16f)),
         ) {
             Box(
                 Modifier
                     .fillMaxWidth(progress.coerceIn(0f, 1f))
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.85f), accent))),
             )
         }
         if (hint.isNotEmpty()) {
-            Text(hint, fontSize = 11.5.sp, color = c.textDim, modifier = Modifier.padding(top = 4.dp))
+            Text(hint, fontSize = 12.sp, color = c.textDim, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

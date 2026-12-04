@@ -203,7 +203,7 @@ class StorageActivity : ScreenScaffold() {
                             String.format(java.util.Locale.US, "%.0f%%", usedPct),
                             fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.text,
                         )
-                        Text(stringResource(R.string.storage_analysis_used), fontSize = 11.5.sp, color = colors.textDim)
+                        Text(stringResource(R.string.storage_analysis_used), fontSize = 12.sp, color = colors.textDim)
                     }
                 }
                 Spacer(Modifier.width(14.dp))
@@ -216,7 +216,7 @@ class StorageActivity : ScreenScaffold() {
             Spacer(Modifier.height(10.dp))
             Text(
                 stringResource(R.string.storage_analysis_total, formatGB(totalGB.toDouble())),
-                fontSize = 11.5.sp, color = colors.textDim,
+                fontSize = 12.sp, color = colors.textDim,
             )
         }
     }
@@ -232,11 +232,11 @@ class StorageActivity : ScreenScaffold() {
                 Column(Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.storage_trend_title),
-                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.text,
+                        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.text,
                     )
                     Text(
                         stringResource(R.string.storage_trend_sub),
-                        fontSize = 11.5.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp),
+                        fontSize = 12.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp),
                     )
                 }
                 Text(
@@ -280,7 +280,7 @@ class StorageActivity : ScreenScaffold() {
             }
             Text(
                 stringResource(R.string.storage_trend_axis),
-                fontSize = 11.5.sp, color = colors.textDim, modifier = Modifier.padding(top = 8.dp),
+                fontSize = 12.sp, color = colors.textDim, modifier = Modifier.padding(top = 8.dp),
             )
         }
     }
@@ -317,7 +317,7 @@ class StorageActivity : ScreenScaffold() {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
-                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha = 0.16f)),
+                        Modifier.size(28.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.16f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
@@ -325,10 +325,10 @@ class StorageActivity : ScreenScaffold() {
                     Spacer(Modifier.width(9.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(name, fontSize = 12.5.sp, color = colors.text, modifier = Modifier.weight(1f))
+                            Text(name, fontSize = 13.sp, color = colors.text, modifier = Modifier.weight(1f))
                             Text(
                                 stringResource(R.string.storage_kind_value, FileFormat.size(bytes), pct),
-                                fontSize = 11.5.sp, color = colors.textDim,
+                                fontSize = 12.sp, color = colors.textDim,
                             )
                         }
                         Spacer(Modifier.height(5.dp))
@@ -412,18 +412,18 @@ class StorageActivity : ScreenScaffold() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(colors.surfaceHigh),
+                Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(colors.surfaceHigh),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(icon), contentDescription = null, tint = colors.textDim, modifier = Modifier.size(16.dp))
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 12.5.sp, color = colors.text)
-                Text(sub, fontSize = 11.5.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp))
+                Text(title, fontSize = 13.sp, color = colors.text)
+                Text(sub, fontSize = 12.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp))
             }
             if (badge != null) {
-                Text(badge, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                Text(badge, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.primary)
             } else {
                 Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = colors.textDim, modifier = Modifier.size(14.dp))
             }
@@ -436,8 +436,8 @@ class StorageActivity : ScreenScaffold() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(7.dp).clip(RoundedCornerShape(999.dp)).background(tint))
             Spacer(Modifier.width(7.dp))
-            Text(label, fontSize = 11.5.sp, color = colors.textDim, modifier = Modifier.weight(1f))
-            Text(value, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = colors.text)
+            Text(label, fontSize = 12.sp, color = colors.textDim, modifier = Modifier.weight(1f))
+            Text(value, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.text)
         }
     }
 
@@ -452,7 +452,7 @@ class StorageActivity : ScreenScaffold() {
         Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.text)
             if (sub.isNotBlank()) {
-                Text(sub, fontSize = 11.5.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp))
+                Text(sub, fontSize = 12.sp, color = colors.textDim, modifier = Modifier.padding(top = 2.dp))
             }
         }
     }

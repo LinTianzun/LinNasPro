@@ -395,16 +395,16 @@ internal fun ColumnScope.PlayerMessageSections(
                 Modifier
                     .weight(1f)
                     .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(RowFill)
-                    .border(1.dp, RowBorder, RoundedCornerShape(12.dp))
+                    .border(1.dp, RowBorder, RoundedCornerShape(14.dp))
                     .clickable(onClick = action),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
                     color = TextStrong,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
@@ -425,7 +425,7 @@ private fun SheetHeader(title: String, onClose: () -> Unit) {
         Text(
             text = title,
             color = TextStrong,
-            fontSize = 16.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
         )
@@ -550,9 +550,9 @@ private fun RowScope.MoreCell(iconRes: Int, label: String, onClick: () -> Unit) 
     Column(
         Modifier
             .weight(1f)
-            .padding(horizontal = 6.dp)
+            .padding(horizontal = 8.dp)
             .height(64.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -579,7 +579,7 @@ private fun SectionTitle(text: String) {
     Text(
         text = text,
         color = TextSection,
-        fontSize = 14.sp,
+        fontSize = 15.sp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 16.dp, top = 20.dp, end = 16.dp),
@@ -605,7 +605,7 @@ private fun SegmentRow(
                 Modifier
                     .weight(1f)
                     .height(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(if (on) SegmentFill else Color.Transparent)
                     .then(
                         if (on) {
@@ -649,9 +649,9 @@ private fun SwitchRow(
             .fillMaxWidth()
             .padding(start = 12.dp, top = 8.dp, end = 12.dp)
             .height(56.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(RowFill)
-            .border(1.dp, RowBorder, RoundedCornerShape(12.dp))
+            .border(1.dp, RowBorder, RoundedCornerShape(14.dp))
             .clickable { onChecked(!checked) }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -665,7 +665,7 @@ private fun SwitchRow(
         Text(
             text = label,
             color = TextBody,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 10.dp),
@@ -693,9 +693,9 @@ private fun LoopRow(mode: String, onLoop: (String) -> Unit) {
             .fillMaxWidth()
             .padding(start = 12.dp, top = 8.dp, end = 12.dp)
             .height(56.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(RowFill)
-            .border(1.dp, RowBorder, RoundedCornerShape(12.dp))
+            .border(1.dp, RowBorder, RoundedCornerShape(14.dp))
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -708,7 +708,7 @@ private fun LoopRow(mode: String, onLoop: (String) -> Unit) {
         Text(
             text = stringResource(R.string.player_loop),
             color = TextBody,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 10.dp),
@@ -725,7 +725,7 @@ private fun LoopRow(mode: String, onLoop: (String) -> Unit) {
                 fontSize = 13.sp,
                 fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable { onLoop(value) }
                     .padding(6.dp),
             )
@@ -736,7 +736,7 @@ private fun LoopRow(mode: String, onLoop: (String) -> Unit) {
 /** 单选行:48dp、选中 20% 白底 + 细边 + 白字加粗,未选 60% 白 + 点按涟漪。 */
 @Composable
 private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(
         Modifier
             .fillMaxWidth()
@@ -1142,7 +1142,7 @@ private fun PlayerEpisodeRow(
         Text(
             text = item.second,
             color = nameColor,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -1219,7 +1219,7 @@ fun PlayerEpisodesSheet(
             Text(
                 text = title,
                 color = colors.text,
-                fontSize = 16.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
@@ -1228,7 +1228,7 @@ fun PlayerEpisodesSheet(
                 modifier = Modifier
                     // 关闭按钮点击区补到 40dp(原 36dp)
                     .size(40.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .clickable(onClick = onClose)
                     .padding(8.dp),
                 contentAlignment = Alignment.Center,

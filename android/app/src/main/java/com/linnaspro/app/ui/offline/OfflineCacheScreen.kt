@@ -205,7 +205,7 @@ fun OfflineCacheScreen(
         }
         AlertDialog(
             onDismissRequest = { state.actionRow = null },
-            title = { Text(action.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.text) },
+            title = { Text(action.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text) },
             text = {
                 Column {
                     options.forEach { option ->
@@ -241,7 +241,7 @@ fun OfflineCacheScreen(
             title = {
                 Text(
                     stringResource(R.string.offline_delete_title),
-                    fontSize = 16.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = c.text,
                 )
@@ -276,7 +276,7 @@ fun OfflineCacheScreen(
             title = {
                 Text(
                     stringResource(R.string.offline_limit_dialog_title),
-                    fontSize = 16.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = c.text,
                 )
@@ -292,7 +292,7 @@ fun OfflineCacheScreen(
                     )
                     Text(
                         text = stringResource(R.string.offline_limit_dialog_hint),
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         color = c.textDim,
                         modifier = Modifier.padding(top = 8.dp),
                     )
@@ -331,11 +331,11 @@ private fun QueueActions(onPauseAll: () -> Unit, onResumeAll: () -> Unit) {
             modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onPauseAll)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Text(
                 stringResource(R.string.offline_pause_all),
-                fontSize = 12.5.sp,
+                fontSize = 13.sp,
                 color = c.primary,
                 fontWeight = FontWeight.Medium,
             )
@@ -344,11 +344,11 @@ private fun QueueActions(onPauseAll: () -> Unit, onResumeAll: () -> Unit) {
             modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onResumeAll)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Text(
                 stringResource(R.string.offline_resume_all),
-                fontSize = 12.5.sp,
+                fontSize = 13.sp,
                 color = c.primary,
                 fontWeight = FontWeight.Medium,
             )

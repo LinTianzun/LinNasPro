@@ -68,11 +68,11 @@ fun MediaWatchCard(
         ) {
             rows.take(2).forEach { row ->
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { onOpen(row) },
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onOpen(row) },
                 ) {
                     Box(
                         Modifier.fillMaxWidth().height(74.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(
                                 Brush.linearGradient(
                                     listOf(
@@ -95,12 +95,12 @@ fun MediaWatchCard(
                         }
                     }
                     Text(
-                        row.title, color = lin.text, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                        row.title, color = lin.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                     Text(
-                        row.meta, color = lin.textDim, fontSize = 11.5.sp, maxLines = 1,
+                        row.meta, color = lin.textDim, fontSize = 12.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

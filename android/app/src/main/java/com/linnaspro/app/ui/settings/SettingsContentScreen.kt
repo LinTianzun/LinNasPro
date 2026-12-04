@@ -126,9 +126,9 @@ private fun SettingsSpaceBadge(text: String) {
             .padding(end = 8.dp)
             .height(24.dp)
             .widthIn(min = 24.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(colors.danger)
-            .padding(horizontal = 7.dp),
+            .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text = text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White)

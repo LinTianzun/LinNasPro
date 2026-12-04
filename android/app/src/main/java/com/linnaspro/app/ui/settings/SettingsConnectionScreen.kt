@@ -80,7 +80,7 @@ fun SettingsConnectionScreen(
                     Text(stringResource(R.string.settings_current_server), fontSize = 12.sp, color = colors.textDim)
                     Text(
                         state.serverTitle.ifBlank { stringResource(R.string.settings_status_disconnected) },
-                        fontSize = 16.sp,
+                        fontSize = 17.sp,
                         color = colors.text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -172,13 +172,13 @@ fun SettingsConnectionScreen(
 @Composable
 internal fun SettingsSectionTitle(text: String, modifier: Modifier = Modifier) {
     val colors = LocalLinNasColors.current
-    Text(text = text, fontSize = 14.sp, color = colors.text, modifier = modifier)
+    Text(text = text, fontSize = 15.sp, color = colors.text, modifier = modifier)
 }
 
 @Composable
 internal fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
     val colors = LocalLinNasColors.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()

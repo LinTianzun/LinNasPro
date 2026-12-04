@@ -422,7 +422,7 @@ private fun MediaCell(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Ent
         Text(
             text = entry.name,
             color = colors.textDim,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 4.dp),
@@ -438,7 +438,7 @@ private fun MediaRow(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Entr
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(colors.surface)
             .clickable { onOpen(entry) }
             .padding(8.dp),
@@ -489,10 +489,10 @@ private fun FolderRow(entry: MediaFolderEntry, onOpenFolder: (MediaFolderEntry) 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(colors.surface)
             .clickable { onOpenFolder(entry) }
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -545,7 +545,7 @@ private fun FolderUpBar(onClick: () -> Unit) {
             .clip(RoundedCornerShape(10.dp))
             .background(colors.surfaceHigh.copy(alpha = 0.6f))
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -607,7 +607,7 @@ private fun EmptyState(onRetry: () -> Unit) {
         Text(
             text = stringResource(R.string.media_empty_title),
             color = colors.text,
-            fontSize = 16.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 14.dp),
         )

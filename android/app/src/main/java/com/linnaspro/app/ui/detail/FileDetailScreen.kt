@@ -84,7 +84,7 @@ fun FileDetailScreen(
                 // 返回按钮点击区补到 40dp
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable { onBack() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -99,7 +99,7 @@ fun FileDetailScreen(
             Text(
                 text = stringResource(R.string.detail_title),
                 color = colors.text,
-                fontSize = 18.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -116,7 +116,7 @@ fun FileDetailScreen(
                 Box(
                     modifier = Modifier
                         .size(88.dp)
-                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(gradA, gradB)), RoundedCornerShape(16.dp)),
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(gradA, gradB)), RoundedCornerShape(18.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -137,7 +137,7 @@ fun FileDetailScreen(
                     Text(
                         text = state.name.ifEmpty { "—" },
                         color = colors.text,
-                        fontSize = 16.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
@@ -147,7 +147,7 @@ fun FileDetailScreen(
                         Text(
                             text = line,
                             color = colors.textDim,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             lineHeight = 16.sp,
                         )
                     }
@@ -204,7 +204,7 @@ fun FileDetailScreen(
                                 Text(
                                     text = stringResource(label),
                                     color = if (danger) colors.danger else colors.textDim,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 12.sp,
                                     maxLines = 1,
                                 )
                             }
@@ -219,7 +219,7 @@ fun FileDetailScreen(
         Text(
             text = stringResource(R.string.detail_info),
             color = colors.textDim,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
         )
         Column(
@@ -227,7 +227,7 @@ fun FileDetailScreen(
                 .fillMaxWidth()
                 .background(colors.surface, RoundedCornerShape(18.dp))
                 .border(1.dp, colors.surfaceHigh, RoundedCornerShape(18.dp))
-                .padding(horizontal = 15.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
             InfoRow(stringResource(R.string.detail_location), state.libName.ifEmpty { "—" }, colors.textDim, colors.text)
             InfoRow(stringResource(R.string.detail_vpath), state.vpath, colors.textDim, colors.text)
@@ -238,7 +238,7 @@ fun FileDetailScreen(
             Text(
                 text = stringResource(R.string.detail_readonly_note),
                 color = colors.textDim,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 lineHeight = 17.sp,
                 modifier = Modifier
                     .fillMaxWidth()

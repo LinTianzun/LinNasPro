@@ -80,7 +80,7 @@ fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
                 val tint by animateColorAsState(if (on) lin.primary else lin.textDim, label = "navTint")
                 Column(
                     Modifier.weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .background(bg)
                         .clickable { onSelect(tab) },
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -94,7 +94,7 @@ fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
                     Text(
                         stringResource(item.third),
                         color = tint,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         lineHeight = 11.sp,
                         fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
                         maxLines = 2,

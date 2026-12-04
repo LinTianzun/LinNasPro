@@ -242,11 +242,11 @@ private fun SectionChipRow(
                     .background(if (on) colors.primary else colors.surfaceHigh)
                     .border(1.dp, if (on) colors.primary else colors.outline, shape)
                     .clickable { onSelect(section) }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
             ) {
                 Text(
                     text = stringResource(section.titleRes),
-                    fontSize = 12.5.sp,
+                    fontSize = 13.sp,
                     color = if (on) colors.onPrimary else colors.textDim,
                     fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
                 )

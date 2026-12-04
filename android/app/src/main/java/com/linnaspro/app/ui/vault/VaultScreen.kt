@@ -184,7 +184,7 @@ private fun VaultTopBar(
         Text(
             text = stringResource(R.string.vault_title),
             color = colors.text,
-            fontSize = 18.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -220,7 +220,7 @@ private fun LockedPanel(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 36.dp),
+            .padding(horizontal = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -253,7 +253,7 @@ private fun LockedPanel(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
                 .heightIn(min = 44.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
         ) {
-            Text(stringResource(R.string.vault_unlock), fontSize = 14.sp)
+            Text(stringResource(R.string.vault_unlock), fontSize = 15.sp)
         }
     }
 }
@@ -369,7 +369,7 @@ private fun EmptyPanel(modifier: Modifier = Modifier) {
         Text(
             text = stringResource(R.string.vault_empty),
             color = colors.text,
-            fontSize = 18.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 14.dp),
         )
@@ -398,7 +398,7 @@ private fun ProgressPanel(label: String?, pct: Float?) {
             Modifier
                 .fillMaxWidth()
                 .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(RoundedCornerShape(4.dp))
                 .background(colors.outline),
         ) {
             val fraction = (pct ?: 0f).coerceIn(0f, 1f)

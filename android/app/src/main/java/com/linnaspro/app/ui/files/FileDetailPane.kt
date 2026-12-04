@@ -104,7 +104,7 @@ fun FileDetailPane(
                 Text(
                     text = entry.name,
                     color = colors.text,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -278,13 +278,13 @@ private fun DetailActionButton(
     Box(
         modifier = modifier
             .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(if (filled) colors.primary else colors.surfaceHigh)
             .then(
                 if (filled) {
                     Modifier
                 } else {
-                    Modifier.border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+                    Modifier.border(1.dp, colors.outline, RoundedCornerShape(14.dp))
                 },
             )
             .clickable(onClick = onClick),
@@ -293,7 +293,7 @@ private fun DetailActionButton(
         Text(
             text = text,
             color = if (filled) colors.onPrimary else colors.text,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
         )
     }

@@ -139,7 +139,7 @@ private fun HeaderRow(onBack: () -> Unit, subtitle: String) {
         }
         Column(Modifier.weight(1f)) {
             Text(stringResTitle(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = lin.text)
-            Text(subtitle, fontSize = 11.5.sp, color = lin.textDim)
+            Text(subtitle, fontSize = 12.sp, color = lin.textDim)
         }
     }
 }
@@ -150,7 +150,7 @@ private fun StatCell(value: String, hintRes: Int, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = lin.text)
         Spacer(Modifier.height(2.dp))
-        Text(stringResOf(hintRes), fontSize = 11.5.sp, color = lin.textDim)
+        Text(stringResOf(hintRes), fontSize = 12.sp, color = lin.textDim)
     }
 }
 
@@ -158,11 +158,11 @@ private fun StatCell(value: String, hintRes: Int, modifier: Modifier) {
 private fun SecurityRow(icon: Int, title: String, badge: Int, onClick: () -> Unit) {
     val lin = LocalLinNasColors.current
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(lin.primary.copy(alpha = .12f)),
+            Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(lin.primary.copy(alpha = .12f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(painterResource(icon), null, tint = lin.primary, modifier = Modifier.size(17.dp))
@@ -172,9 +172,9 @@ private fun SecurityRow(icon: Int, title: String, badge: Int, onClick: () -> Uni
         if (badge > 0) {
             Box(
                 Modifier.clip(RoundedCornerShape(999.dp)).background(lin.danger)
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                    .padding(horizontal = 8.dp, vertical = 1.dp),
             ) {
-                Text(badge.toString(), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = lin.onPrimary)
+                Text(badge.toString(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = lin.onPrimary)
             }
             Spacer(Modifier.width(6.dp))
         }

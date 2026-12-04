@@ -144,7 +144,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                                     Text(getString(R.string.state_readonly), fontSize = 13.sp, color = LocalLinNasColors.current.text)
                                     Text(
                                         getString(R.string.lib_readonly_hint),
-                                        fontSize = 11.5.sp, color = LocalLinNasColors.current.textDim,
+                                        fontSize = 12.sp, color = LocalLinNasColors.current.textDim,
                                     )
                                 }
                                 Switch(
@@ -207,7 +207,7 @@ class LibraryAdminActivity : ScreenScaffold() {
             Column(Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(vertical = 2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
+                        Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
                             .background(acc.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -217,23 +217,23 @@ class LibraryAdminActivity : ScreenScaffold() {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                lib.name, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
+                                lib.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                                 color = c.text, maxLines = 1,
                             )
                             if (!lib.enabled) {
                                 Spacer(Modifier.width(6.dp))
-                                Text(getString(R.string.state_disabled), fontSize = 11.5.sp, color = c.textDim)
+                                Text(getString(R.string.state_disabled), fontSize = 12.sp, color = c.textDim)
                             }
                         }
                         Spacer(Modifier.height(2.dp))
                         Text(
                             lib.path,
-                            fontSize = 11.5.sp, color = c.textDim, maxLines = 1,
+                            fontSize = 12.sp, color = c.textDim, maxLines = 1,
                         )
                     }
                     Text(
                         if (lib.readOnly) getString(R.string.state_readonly) else getString(R.string.lib_readwrite),
-                        fontSize = 10.sp, fontWeight = FontWeight.Medium, color = acc,
+                        fontSize = 11.sp, fontWeight = FontWeight.Medium, color = acc,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(acc.copy(alpha = 0.12f))
@@ -254,7 +254,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                     }
                     Spacer(Modifier.height(5.dp))
                 }
-                Text(capacityLabel(disk), fontSize = 11.5.sp, color = c.textDim)
+                Text(capacityLabel(disk), fontSize = 12.sp, color = c.textDim)
             }
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -263,7 +263,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                 Text(
                     getString(R.string.lib_edit_action), fontSize = 11.sp, color = c.primary,
                     modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable(onClick = onEdit)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
                 )
             }
         }

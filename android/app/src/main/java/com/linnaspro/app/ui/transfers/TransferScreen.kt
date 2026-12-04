@@ -194,13 +194,13 @@ private fun PageHeader() {
         Text(
             text = stringResource(R.string.tab_transfers),
             color = colors.text,
-            fontSize = 19.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
         )
         Text(
             text = stringResource(R.string.transfer_page_sub),
             color = colors.textDim,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             modifier = Modifier.padding(top = 3.dp),
         )
     }
@@ -224,7 +224,7 @@ private fun CmdBanner(onClick: () -> Unit) {
         Text(
             text = stringResource(R.string.transfer_cmd_paused),
             color = colors.text,
-            fontSize = 12.5.sp,
+            fontSize = 13.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 12.dp),
@@ -320,14 +320,14 @@ private fun StatCell(value: Int, labelRes: Int, modifier: Modifier = Modifier) {
         Text(
             text = value.toString(),
             color = colors.onPrimary,
-            fontSize = 21.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
         Text(
             text = stringResource(labelRes),
             color = colors.onPrimary.copy(alpha = 0.72f),
-            fontSize = 10.5.sp,
+            fontSize = 11.sp,
             maxLines = 1,
             modifier = Modifier.padding(top = 2.dp),
         )
@@ -351,7 +351,7 @@ private fun SectionHeading(
         Text(
             text = if (count > 0) stringResource(R.string.transfer_section_count, title, count) else title,
             color = colors.text,
-            fontSize = 12.5.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
         )
@@ -361,9 +361,9 @@ private fun SectionHeading(
                 color = colors.primary,
                 fontSize = 11.sp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onAction)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
     }
@@ -387,7 +387,7 @@ private fun EmptyHint(iconRes: Int, text: String) {
         Text(
             text = text,
             color = colors.textDim,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             maxLines = 1,
             modifier = Modifier.padding(start = 6.dp),
         )
@@ -417,7 +417,7 @@ private fun DownloadDirRow(name: String, onClick: () -> Unit) {
             Text(
                 text = stringResource(R.string.transfer_download_dir_sub),
                 color = colors.text,
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -425,7 +425,7 @@ private fun DownloadDirRow(name: String, onClick: () -> Unit) {
                 Text(
                     text = name,
                     color = colors.textDim,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
@@ -480,7 +480,7 @@ private fun TaskCard(row: TransferRowUi, section: TransferSection, actions: Tran
             Text(
                 text = row.title,
                 color = colors.text,
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -494,7 +494,7 @@ private fun TaskCard(row: TransferRowUi, section: TransferSection, actions: Tran
                     .fillMaxWidth()
                     .padding(top = 10.dp)
                     .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp)),
+                    .clip(RoundedCornerShape(4.dp)),
                 color = colors.primary,
                 trackColor = colors.outline,
             )
@@ -506,7 +506,7 @@ private fun TaskCard(row: TransferRowUi, section: TransferSection, actions: Tran
             Text(
                 text = rowText(row.state),
                 color = stateTone,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -515,7 +515,7 @@ private fun TaskCard(row: TransferRowUi, section: TransferSection, actions: Tran
                 Text(
                     text = row.speedText,
                     color = colors.textDim,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     modifier = Modifier.padding(start = 8.dp),
                 )
@@ -551,12 +551,12 @@ private fun MiniButton(text: String, color: Color, onClick: () -> Unit) {
     Text(
         text = text,
         color = color,
-        fontSize = 11.5.sp,
+        fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         modifier = Modifier
             .padding(start = 6.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )

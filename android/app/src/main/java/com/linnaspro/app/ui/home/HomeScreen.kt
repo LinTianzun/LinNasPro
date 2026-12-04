@@ -37,6 +37,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.linnaspro.app.compose.linCardShadow
+import com.linnaspro.app.compose.linCardTopHighlight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
@@ -60,7 +62,7 @@ private fun HomeSection(title: String, action: String? = null, onAction: (() -> 
         Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, color = lin.text, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(title, color = lin.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         if (action != null) {
             Text(
                 action, color = lin.primary, fontSize = 11.sp,
@@ -73,12 +75,17 @@ private fun HomeSection(title: String, action: String? = null, onAction: (() -> 
 @Composable
 private fun HomeCard(content: @Composable () -> Unit) {
     val lin = LocalLinNasColors.current
+    val shape = RoundedCornerShape(18.dp)
     Column(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(lin.surfaceHigh.copy(alpha = .55f), lin.surface)))
-            .padding(horizontal = 15.dp, vertical = 10.dp),
-        content = { content() },
+            .linCardShadow(shape)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(lin.surfaceHigh.copy(alpha = .60f), lin.surface)))
+            .border(1.dp, lin.outline.copy(alpha = .55f), shape),
+        content = {
+            Box(linCardTopHighlight())
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { content() }
+        },
     )
 }
 
@@ -116,12 +123,12 @@ private fun StatCell(value: String, label: String, modifier: Modifier = Modifier
     // v5 原型:统计三列居中,数字 15.5sp、标签 10sp(74% 透明)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            value, color = lin.onPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
+            value, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             letterSpacing = (-.2).sp,
         )
         Text(
-            label, color = lin.onPrimary.copy(alpha = .74f), fontSize = 10.sp,
+            label, color = Color.White.copy(alpha = .72f), fontSize = 11.sp,
             modifier = Modifier.padding(top = 3.dp), maxLines = 2, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
@@ -134,9 +141,11 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
     val ctx = LocalContext.current
     // 设计稿 v6:亮主色 → 紫 的双色渐变(深色主题提亮 top、加紫底),内层叠柔光与底部压暗
     // v5 原型:主色 → 与卡片底色 55% 混合的同色系渐变(不再加紫色)
-    val gradTop = lerp(lin.primary, Color.White, .12f)
-    val gradBottom = lerp(lin.primary, lin.surfaceHigh, .62f)
-    val shape = RoundedCornerShape(20.dp)
+    // hero 在深浅主题下统一「深色高饱和 + 白字」:浅底 + 深字会像禁用态,也压不住首页第一屏。
+    val heroFg = Color.White
+    val gradTop = lerp(lin.primary, lin.ink, .26f)
+    val gradBottom = lerp(lin.primary, Color(0xFF04060A), .68f)
+    val shape = RoundedCornerShape(18.dp)
     Box(
         Modifier.fillMaxWidth()
             .shadow(
@@ -185,35 +194,35 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
                 shape,
             ),
         )
-        Column(Modifier.padding(horizontal = 15.dp, vertical = 14.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(RoundedCornerShape(4.dp)).background(lin.success))
                 Spacer(Modifier.width(6.dp))
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         if (state.serverName.isBlank()) stringResource(R.string.home_server_fallback) else state.serverName,
-                        color = lin.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        color = heroFg, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (state.serverVersion.isNotBlank()) {
                         Spacer(Modifier.width(6.dp))
-                        Text("v" + state.serverVersion, color = lin.onPrimary.copy(alpha = .7f), fontSize = 10.sp)
+                        Text("v" + state.serverVersion, color = heroFg.copy(alpha = .7f), fontSize = 11.sp)
                     }
                 }
                 IconButton(onClick = onSearch, modifier = Modifier.size(40.dp)) {
                     Icon(
                         painterResource(R.drawable.ic_search),
                         contentDescription = stringResource(R.string.action_search),
-                        tint = lin.onPrimary.copy(alpha = .85f), modifier = Modifier.size(17.dp),
+                        tint = heroFg.copy(alpha = .85f), modifier = Modifier.size(17.dp),
                     )
                 }
                 if (state.roleAdmin) {
                     Text(
                         stringResource(R.string.me_profile_role_admin),
-                        color = lin.onPrimary, fontSize = 10.sp,
+                        color = heroFg, fontSize = 11.sp,
                         modifier = Modifier.clip(RoundedCornerShape(7.dp))
-                            .background(lin.onPrimary.copy(alpha = .16f))
+                            .background(heroFg.copy(alpha = .16f))
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 } else {
@@ -221,7 +230,7 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
                         Icon(
                             painterResource(R.drawable.ic_refresh),
                             contentDescription = stringResource(R.string.action_refresh),
-                            tint = lin.onPrimary.copy(alpha = .85f), modifier = Modifier.size(17.dp),
+                            tint = heroFg.copy(alpha = .85f), modifier = Modifier.size(17.dp),
                         )
                     }
                 }
@@ -230,7 +239,7 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
                 stringResource(state.greetingRes) + if (state.userName.isNotBlank()) {
                     stringResource(R.string.home_greeting_sep, state.userName)
                 } else "",
-                color = lin.onPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                color = heroFg, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
             )
             Row(
@@ -241,12 +250,12 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
                     Text(
                         Formatter.formatShortFileSize(ctx, mbToBytes(state.totalMB - state.freeMB)),
-                        color = lin.onPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                        color = heroFg, fontSize = 24.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1,
                     )
                     Text(
                         " / " + Formatter.formatShortFileSize(ctx, mbToBytes(state.totalMB)),
-                        color = lin.onPrimary.copy(alpha = .92f), fontSize = 12.sp,
+                        color = heroFg.copy(alpha = .92f), fontSize = 12.sp,
                         maxLines = 1, modifier = Modifier.padding(bottom = 3.dp),
                     )
                 }
@@ -256,19 +265,19 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
                         R.string.home_free_pill,
                         Formatter.formatShortFileSize(ctx, mbToBytes(state.freeMB)),
                     ),
-                    color = lin.onPrimary, fontSize = 10.sp, maxLines = 1,
+                    color = heroFg, fontSize = 11.sp, maxLines = 1,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(lin.onPrimary.copy(alpha = .16f))
-                        .border(1.dp, lin.onPrimary.copy(alpha = .14f), RoundedCornerShape(999.dp))
+                        .background(heroFg.copy(alpha = .16f))
+                        .border(1.dp, heroFg.copy(alpha = .14f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
             Box(Modifier.padding(top = 9.dp)) {
                 Box(
                     Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp))
-                        .background(lin.onPrimary.copy(alpha = .18f))
-                        .border(1.dp, lin.onPrimary.copy(alpha = .10f), RoundedCornerShape(4.dp)),
+                        .background(heroFg.copy(alpha = .18f))
+                        .border(1.dp, heroFg.copy(alpha = .10f), RoundedCornerShape(4.dp)),
                 ) {
                     Box(
                         Modifier.fillMaxWidth(state.usedPercent / 100f).height(7.dp)
@@ -278,7 +287,7 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
                                     Brush.horizontalGradient(listOf(lin.danger.copy(alpha = .95f), lin.danger))
                                 } else {
                                     Brush.horizontalGradient(
-                                        listOf(lin.onPrimary.copy(alpha = .78f), lin.onPrimary.copy(alpha = .96f)),
+                                        listOf(heroFg.copy(alpha = .78f), heroFg.copy(alpha = .96f)),
                                     )
                                 },
                             ),
@@ -287,12 +296,12 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
             }
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 StatCell("${state.indexedFiles}", stringResource(R.string.home_stat_indexed), Modifier.weight(1f))
-                Box(Modifier.width(1.dp).height(22.dp).background(lin.onPrimary.copy(alpha = .13f)))
+                Box(Modifier.width(1.dp).height(22.dp).background(heroFg.copy(alpha = .13f)))
                 StatCell(
                     "${state.activeTasks}", stringResource(R.string.home_stat_tasks),
                     Modifier.weight(1f).padding(start = 10.dp),
                 )
-                Box(Modifier.width(1.dp).height(22.dp).background(lin.onPrimary.copy(alpha = .13f)))
+                Box(Modifier.width(1.dp).height(22.dp).background(heroFg.copy(alpha = .13f)))
                 StatCell(
                     "${state.backupsOk}/${state.backupsTotal}", stringResource(R.string.home_stat_backups),
                     Modifier.weight(1f).padding(start = 10.dp),
@@ -400,11 +409,11 @@ private fun TasksBody(state: HomeUiState) {
                     stringResource(R.string.home_tasks_active, state.activeTasks), color = lin.text, fontSize = 13.sp,
                     modifier = Modifier.weight(1f).padding(start = 11.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                Text(stringResource(R.string.home_view_all), color = lin.primary, fontSize = 11.5.sp)
+                Text(stringResource(R.string.home_view_all), color = lin.primary, fontSize = 12.sp)
             }
         }
         else -> Text(
-            stringResource(R.string.home_no_tasks), color = lin.textDim, fontSize = 12.5.sp,
+            stringResource(R.string.home_no_tasks), color = lin.textDim, fontSize = 13.sp,
             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
         )
     }
@@ -428,19 +437,19 @@ private fun TaskRow(t: HomeTaskRow) {
         Column(Modifier.weight(1f).padding(start = 11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    t.title, color = lin.text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+                    t.title, color = lin.text, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
                 Text(
                     stringResource(R.string.home_task_percent, t.percent),
-                    color = lin.textDim, fontSize = 11.5.sp,
+                    color = lin.textDim, fontSize = 12.sp,
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
             Box(Modifier.padding(top = 4.dp)) { ThinBar(t.percent / 100f, lin.primary) }
             if (t.meta.isNotBlank()) {
                 Text(
-                    t.meta, color = lin.textDim, fontSize = 11.5.sp,
+                    t.meta, color = lin.textDim, fontSize = 12.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 3.dp),
                 )
@@ -460,7 +469,7 @@ private fun BackupRows(state: HomeUiState) {
     )
     if (state.backups.isEmpty()) {
         Text(
-            stringResource(R.string.home_empty_backups), color = lin.textDim, fontSize = 12.5.sp,
+            stringResource(R.string.home_empty_backups), color = lin.textDim, fontSize = 13.sp,
             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
         )
         return
@@ -471,7 +480,7 @@ private fun BackupRows(state: HomeUiState) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
+                Modifier.size(34.dp).clip(RoundedCornerShape(10.dp))
                     .background(Brush.linearGradient(gradients[i % gradients.size])),
                 contentAlignment = Alignment.Center,
             ) {
@@ -484,7 +493,7 @@ private fun BackupRows(state: HomeUiState) {
                 )
                 if (b.count > 0) {
                     Text(
-                        stringResource(R.string.home_backup_sub, b.count), color = lin.textDim, fontSize = 11.5.sp,
+                        stringResource(R.string.home_backup_sub, b.count), color = lin.textDim, fontSize = 12.sp,
                         modifier = Modifier.padding(top = 1.dp),
                     )
                 }
@@ -492,10 +501,10 @@ private fun BackupRows(state: HomeUiState) {
             val ok = b.ok && !b.hasFailure
             Text(
                 stringResource(if (ok) R.string.home_backup_ok else R.string.home_backup_fail),
-                color = if (ok) lin.success else lin.danger, fontSize = 10.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                color = if (ok) lin.success else lin.danger, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(4.dp))
                     .background((if (ok) lin.success else lin.danger).copy(alpha = .13f))
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
     }
@@ -503,7 +512,7 @@ private fun BackupRows(state: HomeUiState) {
     if (state.backupOthers > 0) {
         Text(
             stringResource(R.string.home_backup_others, state.backupOthers),
-            color = lin.textDim, fontSize = 11.5.sp,
+            color = lin.textDim, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
         )
     }
@@ -524,7 +533,7 @@ private fun RecentRows(state: HomeUiState) {
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                stringResource(R.string.home_empty_recent), color = lin.textDim, fontSize = 12.5.sp,
+                stringResource(R.string.home_empty_recent), color = lin.textDim, fontSize = 13.sp,
             )
         }
         return
@@ -549,7 +558,7 @@ private fun RecentRows(state: HomeUiState) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
+                Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
                     .background(tint.copy(alpha = .14f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -563,7 +572,7 @@ private fun RecentRows(state: HomeUiState) {
                 )
                 if (r.sub.isNotBlank()) {
                     Text(
-                        r.sub, color = lin.textDim, fontSize = 11.5.sp,
+                        r.sub, color = lin.textDim, fontSize = 12.sp,
                         modifier = Modifier.padding(top = 1.dp),
                     )
                 }
@@ -578,7 +587,7 @@ private fun WatchRows(state: HomeUiState, onWatch: (HomeWatchRow) -> Unit) {
     val lin = LocalLinNasColors.current
     if (state.watchTop.isEmpty()) {
         Text(
-            stringResource(R.string.home_empty_watch), color = lin.textDim, fontSize = 12.5.sp,
+            stringResource(R.string.home_empty_watch), color = lin.textDim, fontSize = 13.sp,
             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
         )
         return
@@ -588,7 +597,7 @@ private fun WatchRows(state: HomeUiState, onWatch: (HomeWatchRow) -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .clickable { onWatch(w) }
                 .padding(vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -602,11 +611,11 @@ private fun WatchRows(state: HomeUiState, onWatch: (HomeWatchRow) -> Unit) {
             }
             Column(Modifier.weight(1f).padding(start = 11.dp)) {
                 Text(
-                    w.vpath.substringAfterLast('/'), color = lin.text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium,
+                    w.vpath.substringAfterLast('/'), color = lin.text, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    stringResource(R.string.home_watch_resume, w.progressPercent), color = lin.textDim, fontSize = 11.5.sp,
+                    stringResource(R.string.home_watch_resume, w.progressPercent), color = lin.textDim, fontSize = 12.sp,
                     modifier = Modifier.padding(top = 1.dp),
                 )
                 Box(Modifier.padding(top = 5.dp)) { ThinBar(w.progressPercent / 100f, lin.primary, height = 3) }

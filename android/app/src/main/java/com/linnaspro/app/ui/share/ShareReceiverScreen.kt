@@ -517,7 +517,7 @@ private fun ReadyBody(state: ShareReceiverState, actions: ShareReceiverActions, 
                         Column(Modifier.weight(1f)) {
                             Text(
                                 stringResource(R.string.ui_share_to_linnaspro),
-                                fontSize = 14.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = c.text,
                                 maxLines = 1,
@@ -525,7 +525,7 @@ private fun ReadyBody(state: ShareReceiverState, actions: ShareReceiverActions, 
                             )
                             Text(
                                 shareText(state.overview),
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 color = c.textDim,
                                 modifier = Modifier.padding(top = 2.dp),
                                 maxLines = 2,
@@ -587,7 +587,7 @@ private fun ReadyBody(state: ShareReceiverState, actions: ShareReceiverActions, 
                                 if (dirError != null) {
                                     Text(
                                         shareText(dirError),
-                                        fontSize = 11.5.sp,
+                                        fontSize = 12.sp,
                                         lineHeight = 16.sp,
                                         color = c.danger,
                                         modifier = Modifier.padding(bottom = 8.dp),
@@ -664,7 +664,7 @@ private fun TargetRow(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = if (selected) c.text else c.text.copy(alpha = 0.86f),
                 maxLines = 1,
@@ -672,7 +672,7 @@ private fun TargetRow(
             )
             Text(
                 subtitle,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 color = c.textDim,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -706,7 +706,7 @@ private fun FileRow(file: ShareFileUi, onRemove: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(
                 file.name,
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = c.text,
                 maxLines = 2,
@@ -714,7 +714,7 @@ private fun FileRow(file: ShareFileUi, onRemove: () -> Unit) {
             )
             Text(
                 shareText(file.sizeText),
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 color = c.textDim,
                 maxLines = 1,
             )
@@ -749,7 +749,7 @@ private fun WorkingBody(state: ShareReceiverState, actions: ShareReceiverActions
                     Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
                         Text(
                             shareText(state.label),
-                            fontSize = 14.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Medium,
                             color = c.text,
                             maxLines = 2,
@@ -759,7 +759,7 @@ private fun WorkingBody(state: ShareReceiverState, actions: ShareReceiverActions
                         if (bytes != null) {
                             Text(
                                 shareText(bytes),
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 color = c.textDim,
                                 modifier = Modifier.padding(top = 4.dp),
                                 maxLines = 1,
@@ -792,7 +792,7 @@ private fun ProgressTrack(fraction: Float?) {
         Modifier
             .fillMaxWidth()
             .height(6.dp)
-            .clip(RoundedCornerShape(3.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(c.primary.copy(alpha = 0.16f)),
     ) {
         if (fraction == null) {
@@ -800,7 +800,7 @@ private fun ProgressTrack(fraction: Float?) {
                 Modifier
                     .fillMaxWidth(0.28f)
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .background(c.primary.copy(alpha = 0.7f)),
             )
         } else {
@@ -808,7 +808,7 @@ private fun ProgressTrack(fraction: Float?) {
                 Modifier
                     .fillMaxWidth(fraction.coerceIn(0f, 1f))
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(RoundedCornerShape(4.dp))
                     .background(
                         Brush.horizontalGradient(
                             listOf(c.primary.copy(alpha = 0.85f), c.primary),
@@ -831,7 +831,7 @@ private fun ErrorBody(state: ShareReceiverState, actions: ShareReceiverActions, 
                     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                         Text(
                             stringResource(R.string.ui_sharing_failed),
-                            fontSize = 14.5.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = c.danger,
                         )
@@ -879,7 +879,7 @@ private fun CancelUploadDialog(state: ShareReceiverState, actions: ShareReceiver
         title = {
             Text(
                 stringResource(R.string.share_cancel_confirm_title),
-                fontSize = 16.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = c.text,
             )

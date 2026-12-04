@@ -359,7 +359,7 @@ fun PlayerBottomBar(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = 12.dp),
             )
             Text(
                 text = formatClock(duration),
@@ -495,9 +495,9 @@ internal fun PlayerChip(
         fontSize = 12.sp,
         maxLines = 1,
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(if (pressed) Color(0x66FFFFFF) else fill)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp, vertical = 5.dp),
     )
 }

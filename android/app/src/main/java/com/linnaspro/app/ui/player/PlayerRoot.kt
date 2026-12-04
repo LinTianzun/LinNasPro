@@ -324,7 +324,7 @@ private fun BoxScope.LandPanel(
                     .padding(10.dp)
                     .width(panelWidth)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     // 玻璃面板:半透明深色竖向渐变 + 左上柔光,替代原纯色底
                     .background(
                         Brush.verticalGradient(listOf(Color(0xE61C2028), Color(0xE012141A), Color(0xD90E1015))),
@@ -339,7 +339,7 @@ private fun BoxScope.LandPanel(
                     .border(
                         1.dp,
                         Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x14FFFFFF), Color(0x0DFFFFFF))),
-                        RoundedCornerShape(16.dp),
+                        RoundedCornerShape(18.dp),
                     )
                     // 面板自身吃掉点击,避免误触到背后的 scrim
                     .clickable(interactionSource = bar, indication = null) {},
@@ -415,10 +415,10 @@ private fun SeekChip(text: String, onClick: () -> Unit, modifier: Modifier = Mod
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(Color(0x1FFFFFFF))
             .clickable(interactionSource = interaction, indication = ripple(), onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(text = text, color = Color.White, fontSize = 13.sp)

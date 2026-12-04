@@ -44,6 +44,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.linnaspro.app.compose.linCardShadow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -171,9 +172,9 @@ private fun RootExtrasCard(onExtra: (FilesExtra) -> Unit) {
     Column(
         Modifier.fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .linCardShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
             .background(colors.surface)
-            .border(1.dp, colors.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+            .border(1.dp, colors.outline.copy(alpha = 0.45f), RoundedCornerShape(18.dp)),
     ) {
         ExtraRow(R.drawable.ic_star, colors.primary, stringResource(R.string.files_quick_favcol),
             stringResource(R.string.files_quick_favcol_meta), last = false) { onExtra(FilesExtra.FavoriteCollections) }
@@ -200,7 +201,7 @@ private fun ExtraRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(tint.copy(alpha = 0.13f)),
+                Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.13f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(16.dp))
@@ -208,7 +209,7 @@ private fun ExtraRow(
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(title, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 Text(
-                    meta, color = colors.textDim, fontSize = 11.5.sp,
+                    meta, color = colors.textDim, fontSize = 12.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp),
                 )
             }
@@ -338,7 +339,7 @@ private fun FileListRowItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 0.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(
                 when {
                     checked -> colors.primary.copy(alpha = 0.14f)
@@ -348,7 +349,7 @@ private fun FileListRowItem(
             )
             .then(
                 if (detailSelected) {
-                    Modifier.border(1.dp, colors.primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    Modifier.border(1.dp, colors.primary.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                 } else {
                     Modifier
                 },
@@ -562,9 +563,9 @@ private fun LibCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .linCardShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
             .background(colors.surface)
-            .border(1.dp, colors.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .border(1.dp, colors.outline.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
             .combinedClickable(
                 onClick = { onOpen(row) },
                 onLongClick = { Haptics.longPress(view); onLongPress(row) },
@@ -575,7 +576,7 @@ private fun LibCard(
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .background(accent.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -590,7 +591,7 @@ private fun LibCard(
             Text(
                 text = lib.name,
                 color = colors.text,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -607,7 +608,7 @@ private fun LibCard(
                     lib.path
                 },
                 color = colors.textDim,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 1.dp),
@@ -615,12 +616,12 @@ private fun LibCard(
             if (disk != null && usedPercent != null) {
                 Box(
                     Modifier.fillMaxWidth().padding(top = 6.dp).height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .background(colors.text.copy(alpha = 0.09f)),
                 ) {
                     Box(
                         Modifier.fillMaxWidth(usedPercent).height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .background(if (usedPercent > 0.9f) colors.danger else accent),
                     )
                 }
@@ -652,12 +653,12 @@ private fun LibChip(text: String, tint: Color) {
     Text(
         text = text,
         color = tint,
-        fontSize = 10.sp,
+        fontSize = 11.sp,
         maxLines = 1,
         modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(tint.copy(alpha = 0.14f))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }
 
@@ -696,7 +697,7 @@ private fun FileGridCard(
             .border(
                 1.dp,
                 if (detailSelected) colors.primary.copy(alpha = 0.5f) else colors.outline,
-                RoundedCornerShape(12.dp),
+                RoundedCornerShape(14.dp),
             )
             .combinedClickable(
                 onClick = {

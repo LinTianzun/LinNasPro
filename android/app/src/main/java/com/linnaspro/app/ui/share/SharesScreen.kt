@@ -80,7 +80,7 @@ fun SharesScreen(
                         Modifier
                             .fillMaxWidth()
                             .height(72.dp)
-                            .background(lin.surfaceHigh.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+                            .background(lin.surfaceHigh.copy(alpha = 0.45f), RoundedCornerShape(18.dp)),
                     )
                 }
             }
@@ -96,12 +96,12 @@ fun SharesScreen(
                     Spacer(Modifier.height(10.dp))
                     Text(
                         ctx.getString(R.string.ui_no_share_links_yet),
-                        fontSize = 12.5.sp, color = lin.textDim,
+                        fontSize = 13.sp, color = lin.textDim,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         ctx.getString(R.string.ui_tap_new_at_the_top),
-                        fontSize = 11.5.sp, color = lin.textDim.copy(alpha = 0.7f),
+                        fontSize = 12.sp, color = lin.textDim.copy(alpha = 0.7f),
                     )
                 }
             }

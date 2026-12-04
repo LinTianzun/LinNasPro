@@ -146,7 +146,7 @@ private fun LanguageRow(tag: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             stringResource(languageLabelRes(tag)),
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             color = if (selected) colors.primary else colors.text,
             modifier = Modifier.weight(1f),
         )
@@ -250,7 +250,7 @@ private fun ThemeCell(theme: ThemeStore.T, selected: Boolean, onClick: () -> Uni
         }
         Text(
             text = theme.label,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             color = if (selected) colors.primary else colors.textDim,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             textAlign = TextAlign.Center,

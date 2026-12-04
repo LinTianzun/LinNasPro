@@ -96,13 +96,13 @@ fun MediaHeaderBar(
         Text(
             text = stringResource(R.string.tab_media),
             color = colors.text,
-            fontSize = 22.sp,
+            fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
         )
         Text(
             text = stringResource(R.string.media_page_sub),
             color = colors.textDim,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
         )
         if (state.libs.size > 1) {
@@ -180,7 +180,7 @@ fun MediaHeaderBar(
                         .clip(RoundedCornerShape(999.dp))
                         .background(colors.surfaceHigh)
                         .clickable { onOpenOffline() }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
         }
@@ -188,7 +188,7 @@ fun MediaHeaderBar(
             Text(
                 text = state.path.ifEmpty { stringResource(R.string.media_root) },
                 color = colors.textDim,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 8.dp),
@@ -212,7 +212,7 @@ private fun LibChip(label: String, selected: Boolean, enabled: Boolean, onClick:
             )
             .alpha(if (enabled) 1f else 0.4f)
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 11.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
     ) {
         Text(
             text = label,

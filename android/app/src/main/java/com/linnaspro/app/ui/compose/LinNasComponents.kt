@@ -43,7 +43,7 @@ fun SectionHeader(text: String) {
     ) {
         Box(Modifier.size(8.dp).background(lin.primary, CircleShape))
         Spacer(Modifier.width(6.dp))
-        Text(text, color = lin.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = lin.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
 }
 

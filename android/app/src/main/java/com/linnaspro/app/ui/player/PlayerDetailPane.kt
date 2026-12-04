@@ -189,7 +189,7 @@ private fun DetailItems(
     Text(
         text = detail.title,
         color = colors.text,
-        fontSize = 18.sp,
+        fontSize = 17.sp,
         fontWeight = FontWeight.Bold,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
@@ -199,7 +199,7 @@ private fun DetailItems(
         modifier = Modifier
             .padding(top = 10.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(Color(0x0AFFFFFF))
             .clickable(onClick = onToggleExpanded)
             .padding(vertical = 6.dp),
@@ -237,7 +237,7 @@ private fun DetailItems(
         Text(
             text = stringResource(R.string.player_intro),
             color = colors.text,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 12.dp),
         )
@@ -273,7 +273,7 @@ private fun DetailItems(
             thumbColor = colors.primary,
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 10.dp)
+                .padding(horizontal = 12.dp)
                 .height(20.dp),
         )
         Text(
@@ -319,7 +319,7 @@ private fun ActionCell(iconRes: Int, label: String, modifier: Modifier, onClick:
         Text(
             text = label,
             color = colors.textDim,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             modifier = Modifier.padding(top = 6.dp),
         )
     }
@@ -344,7 +344,7 @@ private fun EpisodeHeaderRow(
         Text(
             text = episodeHeaderText(count),
             color = colors.text,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
         )

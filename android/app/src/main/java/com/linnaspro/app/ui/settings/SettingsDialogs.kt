@@ -43,7 +43,7 @@ fun TokenDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surface,
-        title = { Text(stringResource(R.string.settings_token_change), fontSize = 16.sp, color = colors.text) },
+        title = { Text(stringResource(R.string.settings_token_change), fontSize = 17.sp, color = colors.text) },
         text = {
             Column {
                 Text(stringResource(R.string.settings_token_sub), fontSize = 12.sp, color = colors.textDim)
@@ -106,10 +106,10 @@ fun SysInfoDialog(groups: List<SettingsLogic.SysInfoGroup>, onDismiss: () -> Uni
         containerColor = colors.surface,
         title = {
             Column {
-                Text(stringResource(R.string.settings_sysinfo), fontSize = 16.sp, color = colors.text)
+                Text(stringResource(R.string.settings_sysinfo), fontSize = 17.sp, color = colors.text)
                 Text(
                     stringResource(R.string.settings_sysinfo_sub),
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     color = colors.textDim,
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -129,13 +129,13 @@ fun SysInfoDialog(groups: List<SettingsLogic.SysInfoGroup>, onDismiss: () -> Uni
                         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                             Text(
                                 stringResource(row.labelRes),
-                                fontSize = 12.5.sp,
+                                fontSize = 13.sp,
                                 color = colors.textDim,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
                                 row.raw ?: row.valueRes?.let { stringResource(it, *row.args.toTypedArray()) }.orEmpty(),
-                                fontSize = 12.5.sp,
+                                fontSize = 13.sp,
                                 color = colors.text,
                             )
                         }

@@ -80,7 +80,7 @@ class ServerConnectActivity : AppCompatActivity() {
         ) {
             Box(
                 // 返回按钮点击区补到 40dp
-                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).clickable { onBack() },
+                Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).clickable { onBack() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -92,11 +92,11 @@ class ServerConnectActivity : AppCompatActivity() {
             Column(Modifier.weight(1f)) {
                 Text(
                     stringResource(R.string.connect_title),
-                    fontSize = 19.sp, fontWeight = FontWeight.Bold, color = c.text,
+                    fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.text,
                 )
                 Text(
                     stringResource(R.string.connect_title_sub),
-                    fontSize = 11.5.sp, color = c.textDim, modifier = Modifier.padding(top = 1.dp),
+                    fontSize = 12.sp, color = c.textDim, modifier = Modifier.padding(top = 1.dp),
                 )
             }
         }

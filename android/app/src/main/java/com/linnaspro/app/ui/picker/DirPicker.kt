@@ -112,7 +112,7 @@ fun DirPickerDialog(
     loadingNote: String? = null,
 ) {
     val lin = LocalLinNasColors.current
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(18.dp)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -136,7 +136,7 @@ fun DirPickerDialog(
                     Text(
                         text = note,
                         color = lin.textDim,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
@@ -149,7 +149,7 @@ fun DirPickerDialog(
                             Text(
                                 text = libsLabel ?: stringResource(R.string.files_root),
                                 color = lin.textDim,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 modifier = Modifier.padding(start = 2.dp, top = 12.dp, bottom = 6.dp),
                             )
                         }
@@ -202,7 +202,7 @@ fun DirPickerDialog(
                     Text(
                         text = physicalPath,
                         color = lin.textDim,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(bottom = 6.dp),
@@ -234,7 +234,7 @@ fun DirPickerDialog(
                             .clip(confirmShape)
                             .background(if (enabled) lin.primary else lin.surfaceHigh)
                             .clickable(enabled = enabled) { onConfirm(state.path) }
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
                     )
                 }
             }
@@ -256,7 +256,7 @@ private fun PickerHeader(title: String, subtitle: String, onDismiss: () -> Unit)
             Text(
                 text = subtitle,
                 color = lin.textDim,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
@@ -282,7 +282,7 @@ private fun LibraryRow(lib: Library, onClick: () -> Unit) {
     val lin = LocalLinNasColors.current
     Row(
         Modifier.fillMaxWidth().padding(top = 6.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(lin.surface)
             .clickable(enabled = !lib.readOnly, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 11.dp),
@@ -305,7 +305,7 @@ private fun LibraryRow(lib: Library, onClick: () -> Unit) {
             Text(
                 text = lib.path,
                 color = lin.textDim,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
@@ -315,7 +315,7 @@ private fun LibraryRow(lib: Library, onClick: () -> Unit) {
             Text(
                 text = stringResource(R.string.backup_pick_read_only),
                 color = lin.textDim,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 modifier = Modifier.padding(start = 8.dp),
             )
         } else {
@@ -336,7 +336,7 @@ private fun UpRow(onClick: () -> Unit) {
         Modifier.fillMaxWidth().padding(top = 8.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -359,7 +359,7 @@ private fun DirRow(name: String, onClick: () -> Unit) {
     val lin = LocalLinNasColors.current
     Row(
         Modifier.fillMaxWidth().padding(top = 5.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(lin.surface)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -400,7 +400,7 @@ private fun PickerNotes(primary: String, secondary: String?) {
             Text(
                 text = secondary,
                 color = lin.textDim.copy(alpha = 0.85f),
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }

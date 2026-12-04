@@ -54,6 +54,6 @@ fun LinNasTheme(content: @Composable () -> Unit) {
         outline = lin.outline, error = lin.danger,
     )
     CompositionLocalProvider(LocalLinNasColors provides lin) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme, typography = LinNasType.material, shapes = LinNasShapes, content = content)
     }
 }

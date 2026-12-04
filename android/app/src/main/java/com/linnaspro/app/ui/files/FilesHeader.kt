@@ -123,14 +123,14 @@ fun FilesHeaderBar(
                 Text(
                     text = stringResource(R.string.tab_files),
                     color = colors.text,
-                    fontSize = 22.sp,
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 if (state.libCount > 0) {
                     Text(
                         text = stringResource(R.string.files_root_sub, state.libCount, state.writableCount),
                         color = colors.textDim,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -151,7 +151,7 @@ fun FilesHeaderBar(
                             text = "/",
                             color = colors.outline,
                             fontSize = 12.sp,
-                            modifier = Modifier.padding(horizontal = 2.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
                     val active = index == trail.lastIndex
@@ -166,7 +166,7 @@ fun FilesHeaderBar(
                             .clip(RoundedCornerShape(999.dp))
                             .background(colors.surfaceHigh)
                             .clickable { onCrumb(vpath) }
-                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
             }
@@ -262,11 +262,11 @@ private fun SearchEntry(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(colors.surface)
-            .border(1.dp, colors.outline, RoundedCornerShape(12.dp))
+            .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -276,7 +276,7 @@ private fun SearchEntry(
             modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = hint, color = colors.textDim, fontSize = 14.sp, maxLines = 1)
+        Text(text = hint, color = colors.textDim, fontSize = 15.sp, maxLines = 1)
     }
 }
 
@@ -366,9 +366,9 @@ fun FilesBatchBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(8.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(colors.surface)
-            .border(1.dp, colors.outline, RoundedCornerShape(16.dp))
+            .border(1.dp, colors.outline, RoundedCornerShape(18.dp))
             .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -392,6 +392,6 @@ private fun BatchAction(text: String, color: androidx.compose.ui.graphics.Color,
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     )
 }

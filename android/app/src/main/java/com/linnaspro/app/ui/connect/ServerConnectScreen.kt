@@ -84,7 +84,7 @@ fun ServerConnectScreen(
         Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(18.dp))
                 .background(
                     Brush.linearGradient(
                         listOf(c.primary, Color(0xFF8B5CF6).copy(alpha = 0.85f)),
@@ -109,7 +109,7 @@ fun ServerConnectScreen(
                 Column(Modifier.weight(1f)) {
                     Text(
                         state.currentName.ifBlank { stringResource(R.string.connect_not_set) },
-                        fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.onPrimary,
+                        fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.onPrimary,
                     )
                     Text(
                         state.currentAddress.ifBlank { stringResource(R.string.connect_current_sub) },
@@ -123,7 +123,7 @@ fun ServerConnectScreen(
                 ) {
                     Text(
                         stringResource(if (state.currentAddress.isBlank()) R.string.connect_not_set else R.string.connect_connected),
-                        fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimary,
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimary,
                     )
                 }
             }
@@ -136,11 +136,11 @@ fun ServerConnectScreen(
                 Column(Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.connect_scan),
-                        fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = c.text,
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.text,
                     )
                     Text(
                         stringResource(R.string.connect_scan_sub),
-                        fontSize = 11.5.sp, color = c.textDim, modifier = Modifier.padding(top = 2.dp),
+                        fontSize = 12.sp, color = c.textDim, modifier = Modifier.padding(top = 2.dp),
                     )
                 }
                 if (state.scanning) {
@@ -151,14 +151,14 @@ fun ServerConnectScreen(
                             .clickable { onScan() }
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                     ) {
-                        Text(stringResource(R.string.connect_scan), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = c.primary)
+                        Text(stringResource(R.string.connect_scan), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.primary)
                     }
                 }
             }
             if (state.servers.isEmpty() && !state.scanning) {
                 Text(
                     stringResource(R.string.connect_scan_hint),
-                    fontSize = 11.5.sp, color = c.textDim, modifier = Modifier.padding(top = 10.dp),
+                    fontSize = 12.sp, color = c.textDim, modifier = Modifier.padding(top = 10.dp),
                 )
             }
             state.servers.forEach { server ->
@@ -172,9 +172,9 @@ fun ServerConnectScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(c.surfaceHigh.copy(alpha = 0.7f))
-                    .border(1.dp, c.outline.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    .border(1.dp, c.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                     .padding(horizontal = 12.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -200,7 +200,7 @@ fun ServerConnectScreen(
             }
             Spacer(Modifier.height(10.dp))
             Row(
-                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
+                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(14.dp))
                     .background(c.primary).clickable(enabled = !state.connecting) { onConnect() },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
@@ -216,7 +216,7 @@ fun ServerConnectScreen(
             if (state.message.isNotBlank()) {
                 Text(
                     state.message,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     color = if (state.error) c.danger else c.textDim,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -234,8 +234,8 @@ fun ServerConnectScreen(
         }
         Text(
             stringResource(R.string.connect_note),
-            fontSize = 11.5.sp, color = c.textDim, lineHeight = 15.sp,
-            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+            fontSize = 12.sp, color = c.textDim, lineHeight = 15.sp,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
         )
     }
 }
@@ -246,7 +246,7 @@ private fun ServerRow(server: ConnectServer, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() }
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -259,16 +259,16 @@ private fun ServerRow(server: ConnectServer, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(server.name.ifBlank { "LinNasPro" }, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = c.text)
+            Text(server.name.ifBlank { "LinNasPro" }, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.text)
             Text(
                 if (server.version.isBlank()) server.address else server.address + " · v" + server.version,
-                fontSize = 11.5.sp, color = c.textDim,
+                fontSize = 12.sp, color = c.textDim,
                 modifier = Modifier.padding(top = 1.dp),
             )
         }
         Text(
             stringResource(R.string.connect_pick),
-            fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = c.primary,
+            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.primary,
         )
     }
 }

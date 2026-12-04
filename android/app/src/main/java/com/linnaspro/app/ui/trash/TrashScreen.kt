@@ -169,7 +169,7 @@ fun TrashScreen(
                 Text(
                     text = stringResource(R.string.trash_note),
                     color = colors.textDim,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 12.dp, start = 2.dp, end = 2.dp),
                 )
@@ -204,7 +204,7 @@ private fun TopBar(onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.trash_title),
             color = colors.text,
-            fontSize = 18.sp,
+            fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -222,10 +222,10 @@ private fun RetentionHintCard(days: Int) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 4.dp, bottom = 18.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(warn.copy(alpha = if (colors.isDark) 0.10f else 0.12f))
-            .border(1.dp, warn.copy(alpha = if (colors.isDark) 0.22f else 0.28f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .border(1.dp, warn.copy(alpha = if (colors.isDark) 0.22f else 0.28f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(
@@ -238,14 +238,14 @@ private fun RetentionHintCard(days: Int) {
             Text(
                 text = stringResource(R.string.trash_hint_title, days),
                 color = colors.text,
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 lineHeight = 19.sp,
             )
             Text(
                 text = stringResource(R.string.trash_hint_subtitle),
                 color = colors.textDim,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 lineHeight = 16.sp,
                 modifier = Modifier.padding(top = 3.dp),
             )
@@ -271,7 +271,7 @@ private fun SectionHeader(count: Int) {
         Text(
             text = stringResource(R.string.trash_sort_deleted_at),
             color = colors.textDim,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
         )
         Icon(
             painter = painterResource(R.drawable.ic_chevron),
@@ -346,7 +346,7 @@ private fun TrashRowItem(
                     Text(
                         text = row.item.name,
                         color = colors.text,
-                        fontSize = 14.5.sp,
+                        fontSize = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -358,7 +358,7 @@ private fun TrashRowItem(
                 Text(
                     text = row.meta,
                     color = colors.textDim,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
@@ -394,14 +394,14 @@ private fun ExpiringBadge() {
     Text(
         text = stringResource(R.string.trash_expiring),
         color = warn,
-        fontSize = 10.sp,
+        fontSize = 11.sp,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         modifier = Modifier
             .padding(start = 6.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(warn.copy(alpha = if (colors.isDark) 0.14f else 0.12f))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }
 
@@ -421,7 +421,7 @@ private fun RestorePill(onClick: () -> Unit) {
         Text(
             text = stringResource(R.string.ui_restore),
             color = colors.primary,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
         )
@@ -437,7 +437,7 @@ private fun FooterActions(enabled: Boolean, onRestoreAll: () -> Unit, onEmpty: (
         modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val outlineShape = RoundedCornerShape(12.dp)
+        val outlineShape = RoundedCornerShape(14.dp)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -454,7 +454,7 @@ private fun FooterActions(enabled: Boolean, onRestoreAll: () -> Unit, onEmpty: (
                 fontWeight = FontWeight.Medium,
             )
         }
-        val dangerShape = RoundedCornerShape(12.dp)
+        val dangerShape = RoundedCornerShape(14.dp)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -496,7 +496,7 @@ private fun EmptyState() {
         Text(
             text = stringResource(R.string.trash_default_hint),
             color = colors.textDim.copy(alpha = 0.85f),
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             modifier = Modifier.padding(top = 4.dp),
         )
     }

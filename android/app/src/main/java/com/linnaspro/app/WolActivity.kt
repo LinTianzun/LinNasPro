@@ -213,7 +213,7 @@ private fun HostRow(h: WolHost, lin: LinNasColors, onClick: () -> Unit, onLongCl
             modifier = Modifier.size(42.dp).background(lin.surfaceHigh, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text("MAC", color = lin.primary, fontSize = 10.sp)
+            Text("MAC", color = lin.primary, fontSize = 11.sp)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
