@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.17 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.18.18 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.92（versionCode 101，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.3.1（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Web 管理端 | 2.3.2（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -32,6 +32,7 @@
 
 ## 最近改动
 
+- 2026-12-04 **系统设置:存储库的排除 / 媒体隐藏可视化编辑(Web 2.3.2 / 服务端 1.18.18)** —— 设置 → 存储与索引 新增「存储库与隐藏规则」,每个存储库一张卡,把两类规则做成标签式编辑:完全隐藏(既不显示也不索引)与仅媒体库隐藏(仍可搜索,只是不进媒体库)。支持输入相对路径回车/点「添加」、标签 × 移除、「从目录选择」自动换算相对库根,校验盘符/UNC 绝对路径、`..` 越界、超长与重复项;按库「保存规则 / 放弃修改」并显示「有未保存的改动 / 与服务端一致」,保存时整体回传名称、路径、只读与启用状态(避免只读被重置),非管理员只读。服务端 `POST /api/libs/update` 增加 `mediaHide` 字段并复用 `setMediaHide`(归一/去重/祖先覆盖后代),排除规则清洗同时收紧。测试:新增 `server/lib_rules_test.go` 3 例、`web/src/components/settings/libRules.test.ts` 12 例、`web/e2e/settings.spec.ts` 3 例;Vitest 41 文件 / 294 例、Playwright 全量、`vue-tsc`/ESLint 干净、Go `go vet` + 全量 `go test ./...` 通过。
 - 2026-12-04 **音乐页内播放、收藏夹/合集原地打开、顶栏与设置页重做、无黑窗启动、保险箱免重登（Web 2.3.1 / 服务端 1.18.17）** —— 媒体库「播放」改为在当前页展开（左黑胶卡 + 右播放列表 + 返回），侧栏移除独立「音乐」；「我的收藏」右上角新增「新建收藏夹」，收藏夹与合集都在当前页内联展开（`ComboView` 新增 `embedded` 模式）；分享列表模式改为单行紧凑排布（图标/名称/徽标/链接/有效期/下载/访问 + 复制·改码·统计·撤销）；顶栏右侧分三组加竖线分隔、图标统一 34×34 命中区并补回缺失的浮层定位；设置页分节卡/字段行/开关/导航/保存条整体视觉重做；服务端以 `-H windowsgui` 构建（release.ps1 早已带该标志）彻底消除 CMD 黑窗、所有启动路径写 `linnas.log` 并支持 `-console`/`LINNAS_CONSOLE=1` 回接终端；保险箱解锁会话持久化到 `DataDir/vault-sessions.json`（DPAPI 包裹文件密钥，24h 滑动续期，锁定/改密即失效），重启后无需重新解锁。测试：新增 `server/vault_session_persist_test.go` 9 例、`web/e2e/combo.spec.ts` 页内断言与 3 例新用例；Vitest 40 文件 / 282 例、Playwright 全量、`vue-tsc`/ESLint、Go 全绿。
 - 2026-12-04 **音乐独立播放页、合集与收藏夹打开页、分享/回收站视图切换（Web 2.3.0 / 服务端 1.18.16）** —— 媒体库类型段新增「播放」进独立音乐页（`/#/music`，黑胶卡 + 播放列表 + `?path=` 自动播放），移除原底部浮条；分享范围可在网格 / 列表间切换、回收站表格只在列表模式渲染；合集单击进入 `/#/combo` 合集页（计数、失效标记、筛选、列表/网格、重命名、删除、全选/移出，条目按类型分流）；新增收藏分组「收藏夹」：多选栏「加入收藏夹」+「我的收藏」顶部分组条 + `GET/POST /api/favfolders*` 与 `pathEntryMeta`（`server/favfolders.go`、`server/entrymeta.go`）。测试：新增 `server/favfolders_test.go`、`web/e2e/combo.spec.ts`；Vitest 40 文件/282 例、Playwright 全绿、Go 全绿。
 - 2026-12-04 **侧边栏联动、分享卡片、回收站表格、按类型网格、音乐内嵌播放器（Web 2.2.3 / 服务端 1.18.15）** —— 「我的文件」左栏选中态跟随聚合范围（收藏/合集/分享/回收站）；合集单击即开内容弹窗（`collview`），空合集给出提示；文件分享按设计稿重做为卡片（`AggRow.chips` 状态徽标 + `fields` 链接/有效期/下载/访问键值行 + 复制/改码/统计/撤销）并新增「访问统计」动作；回收站改为表格（名称·大小·原位置·删除时间·剩余保留天数）+ 逐条/全选 + 「恢复选中项」，`agg` 行附带 `name/size/modified/origPath/trashPath`；按类型视频/图片/音乐改为缩略图封面网格（16:10）与紧凑列表，视频带抽帧 + 播放蒙层 + 角标；`MediaView` 新增内嵌播放条（`media-bar-*`，循环/上一首/暂停/下一首/关闭，底部占位），`music` 分组与「播放全部 · N 首」入口；图片首批 60 张、网格缩略图宽 240、非首屏 `loading=lazy`+`fetchpriority=low`，服务端 `thumbMaxConcurrent` 2→4；操作日志目标链路核对无误（`client.ts` 的 `X-Audit-Target` → `security.go` `auditTarget`）。测试：Playwright 92 例、Vitest 40 文件 282 例、`vue-tsc`/ESLint/Go 全绿；发布 1.18.15 并重启 52780。

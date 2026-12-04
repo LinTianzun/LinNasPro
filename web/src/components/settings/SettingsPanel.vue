@@ -13,6 +13,7 @@ import LnIcon from '@/components/ui/LnIcon.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import SettingsSection from './SettingsSection.vue'
+import LibRules from './LibRules.vue'
 import UsersPanel from './UsersPanel.vue'
 import {
   settingsInfo, settingsUpdate, wolList, wolAdd, wolDelete, wolSend, maintenanceCleanup, devicesClear,
@@ -560,6 +561,10 @@ onUnmounted(() => {
 
     <!-- 存储库与索引 -->
     <div v-if="view === 'index'" class="set__form">
+      <SettingsSection id="set-libs" title="存储库与隐藏规则" desc="每个存储库一张卡:完全隐藏的路径既不显示也不索引;仅媒体库隐藏的路径仍可搜索、只是不进媒体库。改动保存后立即生效。">
+        <LibRules />
+      </SettingsSection>
+
       <SettingsSection id="set-index" title="索引对账" desc="服务端每隔该间隔核对一次索引与实际文件;调大更省 CPU,调小发现漏索引更快。">
         <div class="set__grid set__grid--num">
           <LnField label="索引对账间隔(秒)"><LnInput v-model.number="refreshSec" /></LnField>

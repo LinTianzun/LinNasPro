@@ -46,9 +46,9 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
       {
         key: 'index',
         label: '存储库与索引',
-        desc: '索引对账间隔与扫描状态',
+        desc: '索引对账、排除规则与扫描状态',
         icon: 'folder',
-        keywords: ['索引', '对账', '扫描', '刷新', '间隔', 'index', '存储库', '巡检', '重复文件'],
+        keywords: ['索引', '对账', '扫描', '刷新', '间隔', 'index', '存储库', '巡检', '重复文件', '排除', '隐藏', '媒体库', '规则', 'exclude', 'mediaHide'],
       },
       {
         key: 'trash',

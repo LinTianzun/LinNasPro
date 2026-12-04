@@ -120,8 +120,9 @@ func (s *Server) handleLibUpdate(w http.ResponseWriter, r *http.Request) {
 		Name     string   `json:"name"`
 		Path     string   `json:"path"`
 		ReadOnly bool     `json:"readOnly"`
-		Enabled  *bool    `json:"enabled"`
-		Exclude  []string `json:"exclude"`
+		Enabled   *bool    `json:"enabled"`
+		Exclude   []string `json:"exclude"`
+		MediaHide []string `json:"mediaHide"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
@@ -161,12 +162,25 @@ func (s *Server) handleLibUpdate(w http.ResponseWriter, r *http.Request) {
 	if req.Exclude != nil {
 		clean := make([]string, 0, len(req.Exclude))
 		for _, ex := range req.Exclude {
-			ex = strings.Trim(strings.ReplaceAll(ex, "\\", "/"), "/")
-			if ex != "" {
-				clean = append(clean, ex)
+			ex = normalizeRel(ex)
+			// 拒绝越界/无意义条目:绝对路径、含 .. 的路径一律丢掉。
+			if ex == "" || ex == ".." || strings.HasPrefix(ex, "../") || strings.Contains(ex, "/../") {
+				continue
 			}
+			clean = append(clean, ex)
 		}
 		lib.Exclude = clean
+	}
+	if req.MediaHide != nil {
+		lib.MediaHide = nil
+		for _, rel := range req.MediaHide {
+			rel = normalizeRel(rel)
+			if rel == "" || rel == ".." || strings.HasPrefix(rel, "../") || strings.Contains(rel, "/../") {
+				continue
+			}
+			// setMediaHide 负责归一、去重,并丢弃被祖先目录覆盖的后代项。
+			lib.setMediaHide(rel, true)
+		}
 	}
 	if err := s.cfg.SaveConfig(); err != nil {
 		writeErr(w, 500, "保存配置失败: "+err.Error())

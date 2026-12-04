@@ -225,3 +225,118 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
 async function mockSettingsAgain(page: Page) {
   return mockSettings(page)
 }
+
+// 存储库「排除 / 媒体隐藏」可视化编辑(设置 → 存储库与索引 → 存储库与隐藏规则)
+interface MockLib {
+  id: string
+  name: string
+  path: string
+  enabled: boolean
+  readOnly?: boolean
+  exclude?: string[]
+  mediaHide?: string[]
+}
+
+async function mockLibRules(page: Page): Promise<{ updates: Record<string, unknown>[] }> {
+  const libs: MockLib[] = [
+    {
+      id: 'lib1',
+      name: '主存储库',
+      path: 'D:\\NAS',
+      enabled: true,
+      readOnly: true,
+      exclude: ['U盘备份'],
+      mediaHide: ['照片/私密'],
+    },
+    { id: 'lib2', name: '备份存储库', path: 'E:\\NAS-Backup', enabled: false, readOnly: false, exclude: [], mediaHide: [] },
+  ]
+  const updates: Record<string, unknown>[] = []
+  await page.route('**/api/libs', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: libs })
+      return
+    }
+    await route.fulfill({ json: { ok: true } })
+  })
+  await page.route('**/api/libs/update', async (route) => {
+    const body = route.request().postDataJSON() as MockLib & { id?: string }
+    updates.push(body as Record<string, unknown>)
+    const i = libs.findIndex((l) => l.id === (body as { id?: string }).id)
+    if (i >= 0) libs[i] = { ...libs[i], ...body, id: libs[i].id }
+    await route.fulfill({ json: libs[i] ?? body })
+  })
+  return { updates }
+}
+
+test.describe('系统设置(存储库与隐藏规则)', () => {
+  test.beforeEach(async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await mockSettings(page)
+    await login(page)
+    await page.goto('/#/settings')
+    await page.getByTestId('settings-nav-index').click()
+  })
+
+  test('每个存储库一张卡,已有规则以标签展示', async ({ page }) => {
+    const { updates } = await mockLibRules(page)
+    await page.reload()
+    await page.getByTestId('settings-nav-index').click()
+
+    await expect(page.getByTestId('lib-rules')).toBeVisible()
+    const card = page.getByTestId('librule-lib1')
+    await expect(card).toContainText('主存储库')
+    await expect(card).toContainText('D:\\NAS')
+    await expect(card).toContainText('只读')
+    await expect(page.getByTestId('librule-exclude-chip-0')).toContainText('U盘备份')
+    await expect(page.getByTestId('librule-media-chip-0')).toContainText('照片/私密')
+
+    // 第二个库没有任何规则 → 两组都显示空态文案
+    const card2 = page.getByTestId('librule-lib2')
+    await expect(card2).toContainText('还没有排除规则')
+    await expect(card2).toContainText('没有媒体隐藏规则')
+    expect(updates).toHaveLength(0)
+  })
+
+  test('添加与删除规则,保存时整体回传且不丢只读标记', async ({ page }) => {
+    const { updates } = await mockLibRules(page)
+    await page.reload()
+    await page.getByTestId('settings-nav-index').click()
+    const card = page.getByTestId('librule-lib1')
+
+    // 添加一条完全隐藏规则
+    await page.getByTestId('librule-exclude-input-lib1').locator('input').fill('临时/下载')
+    await page.getByTestId('librule-exclude-add-lib1').click()
+    await expect(page.getByTestId('librule-exclude-chip-1')).toContainText('临时/下载')
+    await expect(page.getByTestId('librule-dirty-lib1')).toBeVisible()
+
+    // 删掉原有的媒体隐藏规则
+    await page.getByTestId('librule-media-del-0').click()
+    await expect(page.getByTestId('librule-media-chip-0')).toHaveCount(0)
+
+    await page.getByTestId('librule-save-lib1').click()
+    await expect.poll(() => updates.length).toBe(1)
+    const body = updates[0] as { id: string; exclude: string[]; mediaHide: string[]; readOnly: boolean; enabled: boolean }
+    expect(body.id).toBe('lib1')
+    expect(body.exclude).toEqual(['U盘备份', '临时/下载'])
+    expect(body.mediaHide).toEqual([])
+    // 只读标记必须原样带回,否则服务端会把它重置成可写
+    expect(body.readOnly).toBe(true)
+    await expect(page.getByTestId('librule-dirty-lib1')).toHaveCount(0)
+  })
+
+  test('非法路径给出提示且不会加入列表', async ({ page }) => {
+    await mockLibRules(page)
+    await page.reload()
+    await page.getByTestId('settings-nav-index').click()
+
+    await page.getByTestId('librule-exclude-input-lib1').locator('input').fill('D:\\绝对路径')
+    await page.getByTestId('librule-exclude-add-lib1').click()
+    await expect(page.getByTestId('librule-exclude-err-lib1')).toContainText('盘符')
+    await expect(page.getByTestId('librule-exclude-chip-1')).toHaveCount(0)
+
+    // 重复添加已有规则也会被拦下
+    await page.getByTestId('librule-exclude-input-lib1').locator('input').fill('U盘备份')
+    await page.getByTestId('librule-exclude-add-lib1').click()
+    await expect(page.getByTestId('librule-exclude-err-lib1')).toContainText('排除列表')
+  })
+})
