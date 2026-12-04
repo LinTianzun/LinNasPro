@@ -1278,19 +1278,41 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   border-radius: 2px;
   background: var(--l-primary);
 }
+/* 数据驾驶舱:始终深色的二级语言,与浅色页面形成有意对比;主色跟随主题派生 */
 .stv__hero {
   position: relative;
   padding: var(--sp-6);
   border-radius: var(--radius-lg);
   overflow: hidden;
   border: var(--stroke) solid var(--l-outline);
+  background: linear-gradient(135deg, #0d1a26 0%, #122a3d 48%, #0b141d 100%);
   background:
     radial-gradient(
       120% 140% at 88% 8%,
       color-mix(in srgb, var(--l-primary) 34%, transparent) 0%,
       transparent 55%
     ),
-    linear-gradient(135deg, #0d1a26 0%, #122a3d 48%, #0b141d 100%);
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--l-primary) 18%, #0b141d) 0%,
+      color-mix(in srgb, var(--l-primary) 30%, #0b141d) 48%,
+      #0b141d 100%
+    );
+  box-shadow: var(--sh-2);
+}
+/* 纯 CSS 细网格纹理:两层线性渐变交叉,不依赖图片 */
+.stv__hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 5%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 5%) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 85%);
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 85%);
+  pointer-events: none;
 }
 .stv__hero-cards {
   position: relative;

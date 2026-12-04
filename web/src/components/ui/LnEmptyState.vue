@@ -34,12 +34,15 @@ withDefaults(
 }
 .ln-empty__art {
   position: relative;
-  width: 88px;
-  height: 88px;
+  width: 96px;
+  height: 96px;
   display: flex;
   align-items: center;
   justify-content: center;
   margin-bottom: var(--sp-2);
+  border-radius: 50%;
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface-high));
 }
 .ln-empty__ring {
   position: absolute;
@@ -48,24 +51,26 @@ withDefaults(
   border-radius: 50%;
 }
 .ln-empty__ring--inner {
-  inset: 18px;
+  inset: 20px;
   border-style: solid;
-  border-color: var(--l-surface-high);
+  border-color: var(--l-outline);
 }
 .ln-empty__ic {
   position: relative;
-  color: var(--l-text-dim);
+  color: var(--l-primary);
 }
 .ln-empty__title {
-  font-size: var(--fs-md);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
   color: var(--l-text);
 }
 .ln-empty__hint {
   font-size: var(--fs-sm);
   color: var(--l-text-dim);
   max-width: 420px;
+  line-height: 1.6;
 }
-.ln-empty__actions { margin-top: var(--sp-2); }
+.ln-empty__actions { margin-top: var(--sp-3); display: flex; gap: var(--sp-2); }
 /* 紧凑版:卡片/侧栏里用,插画 56px、上下留白减半 */
 .ln-empty--compact { gap: 6px; padding: var(--sp-4) var(--sp-3); }
 .ln-empty--compact .ln-empty__art { width: 56px; height: 56px; }

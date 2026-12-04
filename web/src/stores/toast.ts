@@ -14,6 +14,8 @@ export interface ToastItem {
   text: string
   kind: ToastKind
   action?: ToastAction
+  /** 存在时长(ms),用于提示条底部进度条 */
+  ttl?: number
 }
 
 let nextId = 1
@@ -25,7 +27,7 @@ export const useToastStore = defineStore('toast', {
   actions: {
     push(text: string, kind: ToastKind = 'info', ttlMs = 3200, action?: ToastAction) {
       const id = nextId++
-      this.items.push({ id, text, kind, action })
+      this.items.push({ id, text, kind, action, ttl: ttlMs })
       // 用 globalThis.setTimeout:浏览器与单测(node)环境都能跑
       globalThis.setTimeout(() => this.remove(id), ttlMs)
       return id

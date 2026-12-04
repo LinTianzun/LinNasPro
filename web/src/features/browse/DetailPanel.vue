@@ -233,6 +233,16 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
   background: transparent; color: var(--l-text-dim); font-size: var(--fs-caption); cursor: pointer;
 }
 .dpanel__chip:hover { color: var(--l-primary); border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline)); }
+.dpanel__chip:active { transform: scale(0.95); }
+.dpanel__chip:active .ln-ic { animation: chip-pop var(--dur) var(--ease-out-expo); }
+@keyframes chip-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.35) rotate(-12deg); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dpanel__chip:active, .dpanel__chip:active .ln-ic { animation: none; transform: none; }
+}
 .dpanel__grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
 .dpanel__op {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;

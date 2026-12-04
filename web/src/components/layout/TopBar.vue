@@ -29,7 +29,7 @@ watch(
 )
 
 withDefaults(defineProps<{ showNavToggle?: boolean; collapsed?: boolean }>(), { showNavToggle: false, collapsed: false })
-const emit = defineEmits<{ 'toggle-nav': []; 'toggle-nav-collapse': []; help: [] }>()
+const emit = defineEmits<{ 'toggle-nav': []; 'toggle-nav-collapse': []; help: []; command: [] }>()
 
 const userOpen = ref(false)
 const userWrap = ref<HTMLElement | null>(null)
@@ -89,7 +89,7 @@ onBeforeUnmount(() => {
 })
 
 function goSearch() {
-  router.push('/search')
+  emit('command')
 }
 
 async function onLogout() {
@@ -297,16 +297,18 @@ function onSettings() {
 /* ② 纯图标组:统一 34×34 命中区、18px 图标、10px 圆角 */
 .topbar__group--icons { gap: 2px; }
 .topbar__btn {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   flex: none;
   padding: 0;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   color: var(--l-text-dim);
-  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
+.topbar__btn:not(:disabled):active { transform: scale(0.94); }
 .topbar__btn:hover { background: var(--l-surface-high); color: var(--l-text); }
 /* 组间竖分隔:比单纯加大间距更有节奏感,又不抢视觉 */
 .topbar__divider {
@@ -335,7 +337,7 @@ function onSettings() {
 .theme-btn:hover { border-color: var(--l-primary); background: var(--l-surface-high); }
 .theme-btn--on, .theme-btn:focus-visible {
   border-color: var(--l-primary);
-  box-shadow: 0 0 0 3px rgb(40 91 200 / 14%);
+  box-shadow: 0 0 0 3px var(--l-outline);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent);
   outline: none;
 }
@@ -492,7 +494,7 @@ function onSettings() {
 }
 .topbar__avatar:hover {
   filter: brightness(1.06);
-  box-shadow: 0 0 0 3px rgb(40 91 200 / 18%);
+  box-shadow: 0 0 0 3px var(--l-outline);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 22%, transparent);
 }
 /* 用户浮层:底色/描边/阴影沿用 ln-pop,这里只补定位与用户块头部 */
