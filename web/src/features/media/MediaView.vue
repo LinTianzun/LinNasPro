@@ -25,9 +25,14 @@ import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import { fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { buildTimeline, fmtDuration, monthRange } from '@/lib/mediaTimeline'
+import MusicView from '@/features/music/MusicView.vue'
 
 const router = useRouter()
 const route = useRoute()
+/** 音乐播放界面内联在媒体库里展示(不跳转),选中「播放」或点音频时打开。 */
+const playInline = ref(false)
+const playStart = ref('')
+const currentPath = computed(() => (player.mode === 'audio' ? player.current?.path || '' : ''))
 const app = useAppStore()
 const tasks = useTaskStore()
 const player = usePlayerStore()
@@ -336,19 +341,17 @@ function openIn(list: { path: string; name: string }[], i: number) {
   if (type.value === 'image') {
     viewer.show(list, i)
   } else if (type.value === 'audio') {
-    // 音乐统一进独立播放界面(不再弹底部播放条)。
-    goMusicPage(list[i]?.path)
+    // 音乐在当前页展开播放界面(不跳转)。
+    openMusicInline(list[i]?.path)
   } else {
     player.play(list, i, 'video')
   }
 }
 
-/** 进入音乐播放页;path 指定时要自动从这首开始播。 */
-function goMusicPage(path?: string) {
-  const query: Record<string, string> = {}
-  if (lib.value) query.lib = lib.value
-  if (path) query.path = path
-  router.push({ path: '/music', query })
+/** 在当前页展开音乐播放界面;path 指定时从这首开始播。 */
+function openMusicInline(path?: string) {
+  playStart.value = path || ''
+  playInline.value = true
 }
 function openItem(h: IndexHit) {
   const all = hits.value
@@ -361,13 +364,13 @@ function openItem(h: IndexHit) {
 /** 音频:把分组拼成播放列表交给全局播放器。 */
 function playGroup(g: MediaGroup) {
   const list = g.items.map((it) => ({ path: it.h.path, name: it.h.name }))
-  if (list.length) goMusicPage(list[0]?.path)
+  if (list.length) openMusicInline(list[0]?.path)
 }
 
 /** 音频:当前筛选结果全量播放。 */
 function playAllAudio() {
   const list = visibleHits.value.map((h) => ({ path: h.path, name: h.name }))
-  if (list.length) goMusicPage(list[0]?.path)
+  if (list.length) openMusicInline(list[0]?.path)
 }
 
 function openGroup(g: MediaGroup, path: string) {
@@ -513,7 +516,14 @@ const sizeOptions = [
         >
           {{ v.key === 'grid' ? '全部' : v.label }}
         </button>
-        <button class="med__seg-go" type="button" data-testid="media-play-page" title="进入音乐播放界面" @click="goMusicPage()">
+        <button
+          class="med__seg-go"
+          type="button"
+          :class="{ on: playInline }"
+          data-testid="media-play-page"
+          title="在当前页打开音乐播放界面"
+          @click="openMusicInline(currentPath || undefined)"
+        >
           <LnIcon name="play" :size="12" />
           播放
         </button>
@@ -531,7 +541,7 @@ const sizeOptions = [
         <LnSelect v-if="view !== 'albums'" v-model="minSizeMB" class="media__select" :options="sizeOptions" title="按大小筛选" />
         <LnSelect v-if="view !== 'albums'" v-model="sort" class="media__select" :options="sortOptions" title="排序" />
         <LnBtn
-          v-if="type === 'audio'"
+          v-if="type === 'audio' && !playInline"
           variant="primary"
           size="sm"
           icon="play"
@@ -544,6 +554,16 @@ const sizeOptions = [
       </div>
     </div>
 
+    <div v-if="playInline" class="med__player" data-testid="media-player-inline">
+      <div class="med__player-bar">
+        <button class="media__back" type="button" @click="playInline = false">
+          <LnIcon name="chevron-left" :size="15" /> 返回媒体库
+        </button>
+        <span class="med__player-hint">音乐播放界面 · {{ lib ? lib : '全部存储库' }}</span>
+      </div>
+      <MusicView embedded :init-lib="lib" :init-path="playStart" />
+    </div>
+
     <div v-if="albumPrefix" class="media__crumb">
       <button type="button" class="media__back" @click="exitAlbum">
         <LnIcon name="chevron-left" :size="15" /> 返回相册
@@ -554,7 +574,7 @@ const sizeOptions = [
     <div v-if="error" class="media__error">{{ error }}</div>
 
     <!-- 相册分类 -->
-    <div v-if="view === 'albums'">
+    <div v-if="!playInline && view === 'albums'">
       <LnEmptyState
         v-if="albums.length === 0"
         icon="image"
@@ -575,12 +595,12 @@ const sizeOptions = [
       </div>
     </div>
 
-    <template v-else>
+    <template v-else-if="!playInline">
       <LnEmptyState v-if="!loading && hits.length === 0 && !error" icon="film" title="还没有媒体" hint="索引完成后这里会出现视频 / 图片 / 音频" />
       <LnSpinner v-else-if="loading && hits.length === 0" class="media__loading" />
 
       <!-- 时间轴 -->
-      <div v-else-if="view === 'timeline'" class="timeline">
+      <div v-else-if="!playInline && view === 'timeline'" class="timeline">
         <section v-for="m in timeline" :key="m.key" class="tmonth">
           <div class="tmonth__head">
             <span class="tmonth__title">{{ m.label }}</span>
@@ -614,7 +634,7 @@ const sizeOptions = [
       </div>
 
       <!-- 普通网格 -->
-      <div v-else-if="view === 'grid'" class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
+      <div v-else-if="!playInline && view === 'grid'" class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
         <div v-for="h in visibleHits" :key="h.path" class="mcard" @click="openItem(h)">
           <div class="mcard__thumb">
             <img decoding="async" v-if="isThumbable(h)" :src="thumbUrl(h.path, 240)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
@@ -972,4 +992,9 @@ const sizeOptions = [
 .mcard__name { font-size: var(--fs-caption); font-weight: 600; }
 .mcard__meta { font-size: 10.5px; }
 .media__row { gap: var(--sp-3); }
+
+/* 媒体库内嵌音乐播放界面 */
+.med__player { display: flex; flex-direction: column; gap: var(--sp-3); padding-bottom: var(--sp-4); }
+.med__player-bar { display: flex; align-items: center; gap: var(--sp-3); }
+.med__player-hint { font-size: var(--fs-xs); color: var(--l-text-dim); }
 </style>

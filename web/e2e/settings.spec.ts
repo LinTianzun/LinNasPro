@@ -178,10 +178,10 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
     // 桌面默认展开:里面的服务器名称可见
     await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeVisible()
     // 点标题折叠
-    await sec.getByRole('button', { name: /基础信息/ }).click()
-    await expect(sec.getByRole('button', { name: /基础信息/ })).toHaveAttribute('aria-expanded', 'false')
+    await sec.getByRole('button', { name: /服务器名称/ }).click()
+    await expect(sec.getByRole('button', { name: /服务器名称/ })).toHaveAttribute('aria-expanded', 'false')
     await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeHidden()
-    await sec.getByRole('button', { name: /基础信息/ }).click()
+    await sec.getByRole('button', { name: /服务器名称/ }).click()
     await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeVisible()
 
     // 对话空间:危险卡存在且描边是危险色
@@ -204,7 +204,7 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
     const sec = page.getByTestId('sec-set-general')
     await expect(sec).toBeVisible()
     await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeHidden()
-    await sec.getByRole('button', { name: /基础信息/ }).click()
+    await sec.getByRole('button', { name: /服务器名称/ }).click()
     await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeVisible()
 
     await page.getByTestId('settings-nav-toggle').click()

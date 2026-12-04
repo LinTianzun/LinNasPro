@@ -4,6 +4,7 @@ package main
 
 import (
 	"log"
+	"os"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -12,6 +13,11 @@ import (
 	"github.com/getlantern/systray"
 	"golang.org/x/sys/windows"
 )
+
+// guiSubsystem 报告当前平台的服务端是否用「图形子系统」构建(release 版加
+// -ldflags "-H windowsgui")。这类进程没有控制台,启动逻辑必须把日志写进
+// 数据目录的 linnas.log,否则 stdout/stderr 无处可看。
+const guiSubsystem = true
 
 // hiddenProcAttr 让子进程(ffmpeg / ffprobe / powershell / tailscale 等)不弹出控制台窗口。
 // HideWindow 对 windowsgui 主进程启动的控制台子进程不一定生效,再加 CREATE_NO_WINDOW。
@@ -29,7 +35,40 @@ var (
 	kernel32             = windows.NewLazySystemDLL("kernel32.dll")
 	procGetConsoleWindow = kernel32.NewProc("GetConsoleWindow")
 	procGetConsoleProcs  = kernel32.NewProc("GetConsoleProcessList")
+	procAttachConsole    = kernel32.NewProc("AttachConsole")
 )
+
+// attachConsole 尝试接管启动本进程的父控制台(-console / LINNAS_CONSOLE=1)。
+// windowsgui 子系统进程默认没有控制台;AttachConsole 成功后原来的 std 句柄
+// 仍然无效,必须重新打开 CONOUT$ 再设回 stdout/stderr,否则 log 依然看不见。
+// 双击 / 计划任务启动时没有父控制台,AttachConsole 失败,返回 false 由调用方
+// 安静回退(日志照常写 linnas.log),不弹 AllocConsole 新窗口。
+func attachConsole() bool {
+	const attachParentProcess = ^uintptr(0) // (DWORD)-1
+	if r, _, _ := procAttachConsole.Call(attachParentProcess); r == 0 {
+		return false
+	}
+	name, err := windows.UTF16PtrFromString("CONOUT$")
+	if err != nil {
+		return false
+	}
+	h, err := windows.CreateFile(name,
+		windows.GENERIC_READ|windows.GENERIC_WRITE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE,
+		nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		return false
+	}
+	if err := windows.SetStdHandle(windows.STD_OUTPUT_HANDLE, h); err != nil {
+		return false
+	}
+	if err := windows.SetStdHandle(windows.STD_ERROR_HANDLE, h); err != nil {
+		return false
+	}
+	os.Stdout = os.NewFile(uintptr(h), "CONOUT$")
+	os.Stderr = os.NewFile(uintptr(h), "CONOUT$")
+	return true
+}
 
 // launchedFromTerminal 报告本进程是否挂在「已存在的终端窗口」上(例如用户先开了
 // cmd/PowerShell 再运行 exe)。此时不应隐藏窗口,否则会把用户的终端一起藏掉。

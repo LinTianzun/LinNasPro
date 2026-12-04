@@ -69,6 +69,44 @@ test.describe('合集与收藏夹', () => {
     await expect(page.locator('[data-testid="combo-entry"]').first()).toContainText('2024年春节.mp4')
   })
 
+  test('我的收藏:点收藏夹在原地展开内容,不跳转', async ({ page }) => {
+    await page.route('**/api/favfolders', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: FOLDERS }) }),
+    )
+    await page.goto('/#/browse?scope=favorites')
+    await expect(page.getByTestId('favfolder-ff1')).toContainText('旅行照片')
+    await page.getByTestId('favfolder-ff1').click()
+    await expect(page.getByTestId('agg-combo')).toBeVisible()
+    await expect(page.getByTestId('combo-title')).toContainText('旅行照片')
+    await expect(page).toHaveURL(/#\/browse\?scope=favorites/)
+    await page.getByTitle(/返回我的收藏/).click()
+    await expect(page.getByTestId('agg-combo')).toHaveCount(0)
+  })
+
+  test('我的合集:单击合集卡原地展开,不跳转', async ({ page }) => {
+    await page.route('**/api/collections*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [{ id: 'c1', name: '春节合集', entries: ['/lib1/2024年春节.mp4'] }] }),
+      }),
+    )
+    await page.goto('/#/browse?scope=collections')
+    const card = page.locator('.aggcard').first()
+    await expect(card).toBeVisible()
+    await card.click()
+    await expect(page.getByTestId('agg-combo')).toBeVisible()
+    await expect(page.getByTestId('combo-title')).toContainText('春节合集')
+    await expect(page).toHaveURL(/#\/browse\?scope=collections/)
+  })
+
+  test('文件分享:切到列表模式行内排布(不再是高卡片)', async ({ page }) => {
+    await page.goto('/#/browse?scope=shares')
+    await page.getByTestId('view-list').click()
+    await expect(page.locator('.agg__grid--list')).toHaveCount(1)
+    await expect(page.getByTestId('share-card-copy')).toBeVisible()
+  })
+
   test('我的收藏:收藏夹分组条可见,新建后出现在列表', async ({ page }) => {
     await page.route('**/api/favfolders', (route) => {
       if (route.request().method() === 'POST') {
@@ -104,15 +142,19 @@ test.describe('音乐播放页', () => {
     await login(page)
   })
 
-  test('媒体库「播放」进入独立音乐页,列表可点播放', async ({ page }) => {
+  test('媒体库「播放」在当前页展开播放界面(不跳转),列表可点播放', async ({ page }) => {
     await page.goto('/#/media?type=audio')
     await page.getByTestId('media-play-page').click()
-    await expect(page).toHaveURL(/#\/music/)
-    await expect(page.locator('.music-head')).toBeVisible()
-    // 播放列表至少一行且点击后出现播放态(暂停按钮)
+    // 不再跳转到 /music,而是在当前页展开
+    await expect(page).toHaveURL(/#\/media\?type=audio/)
+    await expect(page.getByTestId('media-player-inline')).toBeVisible()
+    await expect(page.locator('#app .music-head')).toHaveCount(0)
     const rows = page.locator('.trow')
     await expect(rows.first()).toBeVisible()
     await rows.first().click()
     await expect(page.locator('.player-card__playing, .trow__bars').first()).toBeVisible()
+    // 返回媒体库恢复列表
+    await page.getByRole('button', { name: /返回媒体库/ }).click()
+    await expect(page.getByTestId('media-player-inline')).toHaveCount(0)
   })
 })

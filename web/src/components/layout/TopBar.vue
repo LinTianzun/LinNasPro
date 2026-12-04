@@ -135,75 +135,83 @@ function onSettings() {
     </div>
 
     <div class="topbar__actions">
-      <button
-        ref="themeBtn"
-        class="theme-btn"
-        :class="{ 'theme-btn--on': themeOpen }"
-        type="button"
-        title="主题"
-        aria-haspopup="menu"
-        :aria-expanded="themeOpen"
-        data-testid="theme-btn"
-        @click="toggleTheme"
-      >
-        <span class="theme-btn__dot" :class="`theme-btn__dot--${themeCurrent.id}`" aria-hidden="true" />
-        <span class="theme-btn__label">{{ themeChoiceLabel }}</span>
-        <LnIcon name="chevron-down" :size="14" class="theme-btn__caret" />
-      </button>
-      <Teleport to="body">
-        <div
-          v-if="themeOpen"
-          class="theme-pop ln-pop"
-          role="menu"
-          data-testid="theme-menu"
-          :style="{ left: `${themePos.left}px`, top: `${themePos.top}px` }"
+      <div class="topbar__group topbar__group--theme">
+        <button
+          ref="themeBtn"
+          class="theme-btn"
+          :class="{ 'theme-btn--on': themeOpen }"
+          type="button"
+          title="主题"
+          aria-haspopup="menu"
+          :aria-expanded="themeOpen"
+          data-testid="theme-btn"
+          @click="toggleTheme"
         >
-          <p class="theme-pop__head">界面主题</p>
-          <div class="theme-pop__grid">
+          <span class="theme-btn__dot" :class="`theme-btn__dot--${themeCurrent.id}`" aria-hidden="true" />
+          <span class="theme-btn__label">{{ themeChoiceLabel }}</span>
+          <LnIcon name="chevron-down" :size="14" class="theme-btn__caret" />
+        </button>
+        <Teleport to="body">
+          <div
+            v-if="themeOpen"
+            class="theme-pop ln-pop"
+            role="menu"
+            data-testid="theme-menu"
+            :style="{ left: `${themePos.left}px`, top: `${themePos.top}px` }"
+          >
+            <p class="theme-pop__head">界面主题</p>
+            <div class="theme-pop__grid">
+              <button
+                v-for="t in THEME_META"
+                :key="t.id"
+                class="theme-opt"
+                :class="{ 'is-on': ui.choice === t.id }"
+                type="button"
+                role="menuitemradio"
+                :aria-checked="ui.choice === t.id"
+                :data-testid="`theme-opt-${t.id}`"
+                @click="pickTheme(t.id)"
+              >
+                <span class="theme-opt__preview" :class="`theme-opt__preview--${t.id}`" aria-hidden="true">
+                  <i class="theme-opt__bar" />
+                  <i class="theme-opt__bar theme-opt__bar--short" />
+                </span>
+                <span class="theme-opt__label">{{ t.label }}</span>
+                <span v-if="ui.choice === t.id" class="theme-opt__check" aria-hidden="true">✓</span>
+              </button>
+            </div>
             <button
-              v-for="t in THEME_META"
-              :key="t.id"
-              class="theme-opt"
-              :class="{ 'is-on': ui.choice === t.id }"
+              class="ln-pop__item theme-pop__sys"
+              :class="{ 'is-on': ui.choice === 'system' }"
               type="button"
               role="menuitemradio"
-              :aria-checked="ui.choice === t.id"
-              :data-testid="`theme-opt-${t.id}`"
-              @click="pickTheme(t.id)"
+              :aria-checked="ui.choice === 'system'"
+              data-testid="theme-opt-system"
+              @click="pickTheme('system')"
             >
-              <span class="theme-opt__preview" :class="`theme-opt__preview--${t.id}`" aria-hidden="true">
-                <i class="theme-opt__bar" />
-                <i class="theme-opt__bar theme-opt__bar--short" />
-              </span>
-              <span class="theme-opt__label">{{ t.label }}</span>
-              <span v-if="ui.choice === t.id" class="theme-opt__check" aria-hidden="true">✓</span>
+              <LnIcon name="monitor" :size="16" />
+              <span class="ln-pop__label">跟随系统</span>
+              <span class="ln-pop__hint">按系统深色/浅色自动切换</span>
             </button>
           </div>
-          <button
-            class="ln-pop__item theme-pop__sys"
-            :class="{ 'is-on': ui.choice === 'system' }"
-            type="button"
-            role="menuitemradio"
-            :aria-checked="ui.choice === 'system'"
-            data-testid="theme-opt-system"
-            @click="pickTheme('system')"
-          >
-            <LnIcon name="monitor" :size="16" />
-            <span class="ln-pop__label">跟随系统</span>
-            <span class="ln-pop__hint">按系统深色/浅色自动切换</span>
-          </button>
-        </div>
-      </Teleport>
+        </Teleport>
+      </div>
 
-      <NotificationBell />
+      <span class="topbar__divider" aria-hidden="true" />
 
-      <button class="topbar__btn" type="button" title="键盘快捷键 (?)" @click="emit('help')">
-        <LnIcon name="info" :size="18" />
-      </button>
+      <div class="topbar__group topbar__group--icons">
+        <button class="topbar__btn" type="button" title="键盘快捷键 (?)" @click="emit('help')">
+          <LnIcon name="info" :size="18" />
+        </button>
 
-      <button class="topbar__btn" type="button" title="系统设置" @click="onSettings">
-        <LnIcon name="settings" :size="18" />
-      </button>
+        <NotificationBell />
+
+        <button class="topbar__btn" type="button" title="系统设置" @click="onSettings">
+          <LnIcon name="settings" :size="18" />
+        </button>
+      </div>
+
+      <span class="topbar__divider" aria-hidden="true" />
 
       <div ref="userWrap" class="topbar__menu-wrap">
         <button class="topbar__avatar" type="button" title="账号" @click="userOpen = !userOpen">
@@ -248,6 +256,8 @@ function onSettings() {
   display: flex;
   align-items: center;
   gap: var(--sp-1);
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .topbar__brand {
   display: inline-flex;
@@ -272,16 +282,55 @@ function onSettings() {
 }
 
 .topbar__actions {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: 6px;
+  min-width: 0;
+}
+/* ① 主题:带文字的芯片,独立内边距 + 轻边框 */
+.topbar__group {
+  display: flex;
+  align-items: center;
+}
+.topbar__group--theme { flex: none; }
+/* ② 纯图标组:统一 34×34 命中区、18px 图标、10px 圆角 */
+.topbar__group--icons { gap: 2px; }
+.topbar__btn {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--l-text-dim);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.topbar__btn:hover { background: var(--l-surface-high); color: var(--l-text); }
+/* 组间竖分隔:比单纯加大间距更有节奏感,又不抢视觉 */
+.topbar__divider {
+  flex: none;
+  width: var(--stroke);
+  height: 18px;
+  margin: 0 1px;
+  border-radius: var(--radius-pill);
+  background: var(--l-outline);
+}
+/* ③ 用户菜单容器(浮层定位锚点) */
+.topbar__menu-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
 }
 
 .theme-btn {
   display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px 0 9px;
-  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
-  background: var(--l-surface); color: var(--l-text); font-size: var(--fs-caption);
+  border: var(--stroke) solid var(--l-outline); border-radius: 10px;
+  background: var(--l-surface-high); color: var(--l-text); font-size: var(--fs-caption); font-weight: 500;
   cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  white-space: nowrap;
 }
 .theme-btn:hover { border-color: var(--l-primary); background: var(--l-surface-high); }
 .theme-btn--on, .theme-btn:focus-visible {
@@ -374,7 +423,8 @@ function onSettings() {
 .topbar__collapse:hover { background: var(--l-surface); background: color-mix(in srgb, var(--l-text-dim) 18%, var(--l-surface)); color: var(--l-text); }
 
 .topbar__search {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   max-width: 440px;
   display: inline-flex;
   align-items: center;
@@ -426,15 +476,75 @@ function onSettings() {
 .topbar__seg button.on { background: var(--l-surface); color: var(--l-primary); box-shadow: 0 1px 2px rgb(15 23 42 / 8%); }
 
 .topbar__avatar {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
+  flex: none;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: var(--l-primary);
   color: var(--l-on-primary);
-  font-size: var(--fs-caption);
+  font-size: var(--fs-sm);
   font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: box-shadow var(--dur-fast) var(--ease), filter var(--dur-fast) var(--ease);
+}
+.topbar__avatar:hover {
+  filter: brightness(1.06);
+  box-shadow: 0 0 0 3px rgb(40 91 200 / 18%);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 22%, transparent);
+}
+/* 用户浮层:底色/描边/阴影沿用 ln-pop,这里只补定位与用户块头部 */
+.topbar__pop {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  width: 232px;
+  z-index: 200;
+}
+.topbar__pop--right { right: 0; }
+.topbar__um-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 2px 10px 10px;
+  margin-bottom: var(--sp-1);
+  border-bottom: var(--stroke) solid var(--l-outline);
+}
+.topbar__um-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.topbar__um-role {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--l-primary);
+  color: var(--l-on-primary);
+  font-size: var(--fs-xs);
+}
+
+/* 窄屏:顶栏只保留必要元素,主题按钮收成一个色点 */
+@media (max-width: 900px) {
+  .topbar { padding: 0 var(--sp-2); }
+  .topbar__actions { gap: 4px; }
+  .topbar__divider { display: none; }
+  .topbar__search { margin-left: 0; }
+  .topbar__kbd { display: none; }
+  .theme-btn {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+    background: transparent;
+    border-color: var(--l-outline);
+  }
+  .theme-btn__label,
+  .theme-btn__caret { display: none; }
 }
 </style>

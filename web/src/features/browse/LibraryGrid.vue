@@ -77,7 +77,7 @@ function usedMB(l: LibInfo): number {
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 .libcard:hover {
-  border-color: --l-outline; /* fallback: color-mix 不支持时 */
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
   box-shadow: 0 6px 18px -8px rgb(15 23 42 / 0.28);
   box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--l-ink) 28%, transparent);
@@ -102,7 +102,7 @@ function usedMB(l: LibInfo): number {
   top: 7px;
   right: 7px;
   padding: 2px 6px;
-  border: --l-outline; /* fallback: color-mix 不支持时 */
+  border: 1px solid var(--l-outline); /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-outline) 70%, transparent);
   border-radius: 6px;
   background: var(--l-surface); /* fallback: color-mix 不支持时 */

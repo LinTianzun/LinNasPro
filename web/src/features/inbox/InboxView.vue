@@ -448,7 +448,7 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 .ibox-detail__qr {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   min-height: 148px; padding: var(--sp-3);
-  border: --l-text-dim; /* fallback: color-mix 不支持时 */
+  border: 1px solid var(--l-text-dim); /* fallback: color-mix 不支持时 */
   border: 1px dashed color-mix(in srgb, var(--l-text-dim) 34%, transparent);
   border-radius: var(--radius-md);
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */

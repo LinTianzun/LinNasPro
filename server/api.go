@@ -121,6 +121,12 @@ func NewServer(cfg *Config) *Server {
 		startedAt:      time.Now(),
 	}
 	s.vaultRoot = resolveVaultDir(cfg)
+	// 保险箱解锁会话落盘(DataDir/vault-sessions.json):绑定数据目录并恢复上次
+	// 仍有效的会话。VMK 以 DPAPI(Windows 当前用户)或 AES-GCM 包裹,不存明文;
+	// 重启后 24 小时内无需再次输入保险箱密码,详见 vault_session_persist.go。
+	// 必须在开始处理 HTTP 请求之前完成;DataDir 为空时保持原来的纯内存行为。
+	vaultSessionBindDir(cfg.DataDir)
+	vaultSessionRestore()
 	// 统一任务中心:注册各 kind 的 pause/resume/cancel 副作用钩子。
 	registerUploadTaskHooks(s)
 	registerDownloadTaskHooks(s)

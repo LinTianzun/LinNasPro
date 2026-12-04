@@ -1,16 +1,16 @@
 // 「系统设置」左侧分组导航的数据与搜索(纯逻辑,便于单测)。
 //
-// 设计取向:12 个分组对应「用户想找的东西」而不是代码里的页签;
-// tab 决定面板切到哪一页,anchor 决定页内滚到哪个小节(id="set-<anchor>")。
-// 关键字里刻意放了口语词(开机、密码、天气式提问),搜索才像搜索。
+// 设计取向:13 个分组 = 13 个独立视图,key 就是视图 id,导航与正文严格一一对应。
+// 这样点「回收站」只会看到回收站,不会出现「点了 A 却落在一条长页面中间」的错位。
+// 关键字里刻意放了口语词(开机、密码、转码),搜索才像搜索。
 
 export interface SettingsNavItem {
+  /** 唯一标识,同时作为面板视图 id */
   key: string
   label: string
   desc: string
-  tab: string
-  /** 面板内小节锚点:元素 id 为 `set-<anchor>`;省略表示滚到面板顶部 */
-  anchor?: string
+  /** 导航项与面板标题共用的小图标(见 lib/icons.ts) */
+  icon: string
   keywords: string[]
   adminOnly?: boolean
 }
@@ -28,17 +28,15 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         key: 'general',
         label: '基础信息',
         desc: '服务器名称与品牌文案',
-        tab: '常规',
-        anchor: 'general',
+        icon: 'server',
         keywords: ['服务器名称', '名称', '品牌', 'serverName', '通用', '标题栏'],
       },
       {
         key: 'appearance',
         label: '外观与可访问性',
         desc: '主题、深色模式与界面密度',
-        tab: '外观',
-        anchor: 'appearance',
-        keywords: ['主题', '深色', '浅色', '跟随系统', '字号', '密度', '外观', '可访问性', '界面'],
+        icon: 'sun',
+        keywords: ['主题', '深色', '浅色', '跟随系统', '字号', '密度', '外观', '可访问性', '界面', '大小'],
       },
     ],
   },
@@ -49,24 +47,21 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         key: 'index',
         label: '存储库与索引',
         desc: '索引对账间隔与扫描状态',
-        tab: '常规',
-        anchor: 'index',
-        keywords: ['索引', '对账', '扫描', '刷新', '间隔', 'index', '存储库'],
+        icon: 'folder',
+        keywords: ['索引', '对账', '扫描', '刷新', '间隔', 'index', '存储库', '巡检', '重复文件'],
       },
       {
         key: 'trash',
         label: '回收站与清理',
         desc: '回收站保留天数',
-        tab: '常规',
-        anchor: 'trash',
-        keywords: ['回收站', '保留', '天数', '清理'],
+        icon: 'trash',
+        keywords: ['回收站', '保留', '天数', '清理', '删除'],
       },
       {
         key: 'transcode',
         label: '缩略图与转码',
         desc: '转码缓存上限',
-        tab: '常规',
-        anchor: 'transcode',
+        icon: 'film',
         keywords: ['缩略图', '转码', '缓存', 'ffmpeg', 'transcode'],
       },
     ],
@@ -78,24 +73,21 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         key: 'security',
         label: '账号与安全',
         desc: '访问口令与闲置锁定',
-        tab: '常规',
-        anchor: 'security',
+        icon: 'shield',
         keywords: ['口令', '密码', '闲置', '锁定', 'token', '安全', '登录'],
       },
       {
         key: 'devices',
         label: '设备与分享',
         desc: '已登记设备与清理',
-        tab: '维护',
-        anchor: 'maintenance',
+        icon: 'smartphone',
         keywords: ['设备', '分享', '链接', '清理', '配对', '登录'],
       },
       {
         key: 'wol',
         label: '网络与唤醒',
         desc: 'Wake-on-LAN 主机记录',
-        tab: '网络唤醒',
-        anchor: 'wol',
+        icon: 'wifi',
         keywords: ['网络', '唤醒', 'wol', 'mac', '网卡', '开机', '远程'],
       },
     ],
@@ -107,39 +99,35 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         key: 'space',
         label: '对话空间',
         desc: '配额、保留期与清空对话',
-        tab: '对话空间',
-        anchor: 'space',
+        icon: 'chat',
         keywords: ['对话', '消息', '聊天', '未读', '附件', '配额', '保留'],
       },
       {
         key: 'notify',
         label: '通知',
         desc: '空间告警与危急阈值',
-        tab: '常规',
-        anchor: 'notify',
+        icon: 'bell',
         keywords: ['通知', '告警', '阈值', '百分比', '空间', '提醒'],
       },
       {
         key: 'backup',
         label: '备份与维护',
-        desc: '异地备份与维护动作',
-        tab: '异地备份',
-        anchor: 'backup',
-        keywords: ['备份', '归档', '维护', '校验', '恢复', 'backup'],
+        desc: '异地备份与恢复演练',
+        icon: 'archive',
+        keywords: ['备份', '归档', '维护', '校验', '恢复', 'backup', '演练'],
       },
       {
         key: 'system',
         label: '系统信息',
         desc: '版本、数据目录与运行平台',
-        tab: '系统信息',
-        anchor: 'system',
-        keywords: ['版本', '系统信息', '数据目录', '端口', '平台', 'ffmpeg', '关于'],
+        icon: 'info',
+        keywords: ['版本', '系统信息', '数据目录', '端口', '平台', 'ffmpeg', '关于', '诊断'],
       },
       {
         key: 'users',
         label: '用户与权限',
         desc: '账号、角色与禁用',
-        tab: '用户',
+        icon: 'users',
         keywords: ['用户', '权限', '角色', '账号', 'admin', 'viewer', '多用户'],
         adminOnly: true,
       },
@@ -161,11 +149,16 @@ export function searchSettingsNav(query: string, isAdmin: boolean): SettingsNavI
   const q = query.trim().toLowerCase()
   if (!q) return all
   return all.filter((it) =>
-    [it.label, it.desc, it.tab, ...it.keywords].some((field) => field.toLowerCase().includes(q)),
+    [it.label, it.desc, ...it.keywords].some((field) => field.toLowerCase().includes(q)),
   )
 }
 
 /** 按 key 找条目(用于从地址栏 / 快捷入口直达某个分组)。 */
 export function findSettingsNavItem(key: string, isAdmin: boolean): SettingsNavItem | null {
   return visibleSettingsNav(isAdmin).flatMap((g) => g.items).find((it) => it.key === key) ?? null
+}
+
+/** 条目所属分组标题(面板顶部面包屑用)。 */
+export function settingsNavGroupOf(key: string, isAdmin: boolean): string {
+  return visibleSettingsNav(isAdmin).find((g) => g.items.some((it) => it.key === key))?.title ?? ''
 }

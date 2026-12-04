@@ -21,6 +21,16 @@ import { createTicker } from '@/lib/ticker'
 import * as engine from '@/lib/audioEngine'
 import { askConfirm } from '@/lib/confirm'
 
+const props = withDefaults(
+  defineProps<{
+    /** 嵌入到媒体库里时隐藏页头,并改用 props 而不是路由参数。 */
+    embedded?: boolean
+    initLib?: string
+    initPath?: string
+  }>(),
+  { embedded: false, initLib: '', initPath: '' },
+)
+
 const app = useAppStore()
 const player = usePlayerStore()
 const music = useMusicStore()
@@ -66,15 +76,33 @@ async function load() {
     loading.value = false
   }
 }
+let startHandled = false
+async function startFrom(want: string) {
+  if (!want || startHandled) return
+  const idx = shown.value.findIndex((h) => h.path === want)
+  if (idx >= 0) {
+    startHandled = true
+    playAt(idx)
+  }
+}
 onMounted(async () => {
+  if (props.embedded) {
+    if (props.initLib) lib.value = props.initLib
+    await load()
+    await startFrom(props.initPath)
+    return
+  }
   const qLib = typeof route.query.lib === 'string' ? route.query.lib : ''
   if (qLib) lib.value = qLib
   await load()
-  const want = typeof route.query.path === 'string' ? route.query.path : ''
-  if (!want) return
-  const idx = shown.value.findIndex((h) => h.path === want)
-  if (idx >= 0) playAt(idx)
+  await startFrom(typeof route.query.path === 'string' ? route.query.path : '')
 })
+watch(
+  () => props.initPath,
+  (p) => {
+    if (props.embedded) void startFrom(p)
+  },
+)
 
 const shown = computed(() => {
   let list = hits.value
@@ -282,8 +310,8 @@ const currentSize = computed(() => {
 </script>
 
 <template>
-  <div class="music">
-    <header class="music-head">
+  <div class="music" :class="{ 'music--embedded': embedded }">
+    <header v-if="!embedded" class="music-head">
       <div class="music-head__txt">
         <h1 class="music-head__title">音乐</h1>
         <p class="music-head__sub">{{ hits.length }} 首曲目 · {{ activePlaylist ? activePlaylist.name : music.favOnly ? '收藏' : '全部存储库' }}</p>
@@ -637,4 +665,8 @@ const currentSize = computed(() => {
 .pl-pick__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .pl-pick__count { flex: none; font-size: var(--fs-xs); color: var(--l-text-dim); }
 .pl-pick__empty { padding: var(--sp-3) 0; font-size: var(--fs-sm); color: var(--l-text-dim); }
+
+/* 嵌进媒体库时:撑满内容区、不再拉满视口高度(外层已有滚动) */
+.music--embedded { min-height: 0; height: 100%; padding-bottom: 0; }
+.music--embedded .music-hero { min-height: 0; }
 </style>

@@ -81,9 +81,11 @@ func main() {
 	}
 	// -no-browser disables auto-opening the admin page on start.
 	// -tray runs the server with a system tray icon (no console window).
+	// -console keeps a console attached for debugging (see below).
 	openBrowser := true
 	trayMode := false
 	trayExplicit := false
+	consoleMode := false
 	// -ui-dir <dir> serves the web UI straight from an on-disk directory
 	// (development mode: edit CSS/JS, no rebuild). LINNAS_UI_DIR is the
 	// environment equivalent; the command-line flag wins when both are set.
@@ -97,6 +99,8 @@ func main() {
 			trayMode = true
 			trayExplicit = true
 			openBrowser = false
+		case "-console":
+			consoleMode = true
 		case "-ui-dir":
 			if i+1 >= len(args) {
 				log.Printf("参数 -ui-dir 缺少目录值,忽略")
@@ -111,6 +115,25 @@ func main() {
 		}
 	}
 
+	// LINNAS_CONSOLE=1 等价于 -console(方便快捷方式 / 计划任务里调试)。
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("LINNAS_CONSOLE"))) {
+	case "1", "true", "yes", "on":
+		consoleMode = true
+	}
+	// release 版是 windowsgui 子系统程序(双击/托盘启动不弹 CMD 黑窗),默认没有
+	// 控制台,stdout/stderr 不可见。开发调试可传 -console(或 LINNAS_CONSOLE=1):
+	// 尝试接管启动本进程的父终端,把 stdout/stderr 指回去;没有父控制台(双击、
+	// 计划任务)时安静回退,日志仍写入数据目录的 linnas.log。
+	consoleAttached := false
+	if consoleMode {
+		if attachConsole() {
+			consoleAttached = true
+		} else {
+			consoleMode = false
+			log.Printf("未能接管父控制台(-console 无效),日志改为写入数据目录")
+		}
+	}
+
 	// 双击 exe(无命令行参数)启动:隐藏控制台黑窗、自动打开浏览器;托架可用时
 	// 同时驻留托盘,方便随时「打开管理界面 / 退出」。从已有终端里启动则保留窗口。
 	// LINNAS_QUIET=1 可强制安静启动(给快捷方式 / 计划任务用)。
@@ -120,7 +143,7 @@ func main() {
 		forceQuiet = true
 	}
 	quietLaunch := false
-	if (len(args) == 0 && !launchedFromTerminal()) || forceQuiet {
+	if !consoleMode && ((len(args) == 0 && !launchedFromTerminal()) || forceQuiet) {
 		hideConsoleWindow()
 		quietLaunch = true
 		if traySupported() {
@@ -128,6 +151,35 @@ func main() {
 			if len(args) == 0 {
 				openBrowser = true // 托盘模式默认不开浏览器,但双击启动仍要跳转网页
 			}
+		}
+	}
+
+	// 数据目录:默认放在 exe 旁的 linnaspro-data/,可用 LINNASPRO_DATA 覆盖。
+	// 刻意与上游 LinNAS 的 linnas-data/ 分开,避免两个 exe 落在同一父目录时
+	// 互相覆盖 config.json / users.json / index.db。详见 docs/COEXISTENCE.md。
+	dataDir := resolveDataDir()
+	if filepath.Base(dataDir) == legacyDataDirName {
+		log.Printf("数据目录沿用旧版 %s/:%s(迁移步骤见 docs/COEXISTENCE.md §5.2)", legacyDataDirName, dataDir)
+	}
+
+	// windowsgui 子系统进程没有控制台,日志只能落盘;控制台子系统构建(
+	// go build 不带 -H windowsgui,开发用)仍保留终端输出。文件按 10MB 轮转,
+	// 最多保留 3 个备份,避免长期运行把磁盘写满。
+	if quietLaunch || guiSubsystem {
+		rw := newRotatingWriter(filepath.Join(dataDir, "linnas.log"), 10<<20, 3)
+		// 异步批量落盘:每个请求一行访问日志,同步写会让所有请求在同一个
+		// rotatingWriter 互斥锁上排队等磁盘(见 asynclog.go)。
+		logAsync = newAsyncWriter(rw)
+		// 能拿到控制台(-console 接管成功 / 终端启动)时同时输出到终端。
+		if consoleAttached || launchedFromTerminal() {
+			log.SetOutput(io.MultiWriter(os.Stderr, logAsync))
+		} else {
+			log.SetOutput(io.MultiWriter(logAsync))
+		}
+		defer func() { _ = logAsync.Close() }()
+		log.Printf("===== %s 启动 (pid %d) =====", Version, os.Getpid())
+		if guiSubsystem && !consoleAttached {
+			log.Printf("GUI 子系统程序(无控制台):日志写入 %s", filepath.Join(dataDir, "linnas.log"))
 		}
 	}
 
@@ -151,13 +203,6 @@ func main() {
 		trayMode = false
 	}
 
-	// 数据目录:默认放在 exe 旁的 linnaspro-data/,可用 LINNASPRO_DATA 覆盖。
-	// 刻意与上游 LinNAS 的 linnas-data/ 分开,避免两个 exe 落在同一父目录时
-	// 互相覆盖 config.json / users.json / index.db。详见 docs/COEXISTENCE.md。
-	dataDir := resolveDataDir()
-	if filepath.Base(dataDir) == legacyDataDirName {
-		log.Printf("数据目录沿用旧版 %s/:%s(迁移步骤见 docs/COEXISTENCE.md §5.2)", legacyDataDirName, dataDir)
-	}
 	cfg, err := LoadConfig(dataDir)
 	if err != nil {
 		log.Fatalf("读取配置失败: %v", err)
@@ -167,18 +212,6 @@ func main() {
 	if trayMode && !trayExplicit && !cfg.Tray {
 		trayMode = false
 		log.Printf("配置已关闭托盘运行,本次不创建托盘图标")
-	}
-
-	// 双击启动时控制台已隐藏,把日志同时写进 dataDir/linnas.log,便于排查。
-	// 文件按 10MB 轮转,最多保留 3 个备份,避免长期运行把磁盘写满。
-	if quietLaunch {
-		rw := newRotatingWriter(filepath.Join(dataDir, "linnas.log"), 10<<20, 3)
-		// 异步批量落盘:每个请求一行访问日志,同步写会让所有请求在同一个
-		// rotatingWriter 互斥锁上排队等磁盘(见 asynclog.go)。
-		logAsync = newAsyncWriter(rw)
-		log.SetOutput(io.MultiWriter(logAsync))
-		defer func() { _ = logAsync.Close() }()
-		log.Printf("===== %s 启动 (pid %d) =====", Version, os.Getpid())
 	}
 
 	// LINNAS_NO_AUTOSTART=1 跳过自启迁移与自愈:供并行体验/副实例使用,

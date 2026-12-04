@@ -1093,7 +1093,7 @@ onBeforeUnmount(() => {
 .msg--failed .msg__bubble {
   background: var(--l-danger); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-danger) 14%, var(--l-surface));
-  border: --l-outline; /* fallback: color-mix 不支持时 */
+  border: 1px solid var(--l-outline); /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 45%, var(--l-outline));
   color: var(--l-text);
 }

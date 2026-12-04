@@ -6,6 +6,19 @@
 
 格式参考 Keep a Changelog；日期为本地时间（Asia/Shanghai）。
 
+## 未发布（Web 2.3.1 / 服务端 1.18.17，2026-12-04）
+
+**音乐改为页内播放 / 收藏夹与合集原地打开 / 顶栏与设置页重做 / 无黑窗启动 / 保险箱免重登**
+
+- **音乐播放在当前页展开**：媒体库类型段的「播放」不再跳转新页面，点开就在文件区换成播放界面（左黑胶唱片卡、右播放列表，带「返回媒体库」），切换分组会带上下一个类型；侧栏不再单列「音乐」入口，音乐入口收进媒体库。（`web/src/features/media/MediaView.vue`、`web/src/features/music/MusicView.vue`、`web/src/components/layout/SideNav.vue`）
+- **收藏夹与合集改成原地打开**：「我的收藏」右上角新增「新建收藏夹」，点收藏夹 / 合集卡都在当前页展开内容列表（不再跳 `/#/combo`），返回即回到列表；分享 / 回收站 / 收藏 / 合集的视图切换因此都在同一页内完成。（`web/src/features/combo/ComboView.vue` 增加 `embedded` 模式，`BrowseView` 内联挂载）
+- **文件分享列表模式修复**：分享卡在列表模式下是卡片结构，切列表后拥挤错位；现在改为「图标 + 名称 + 公开徽标 + 链接 + 有效期/下载/访问 + 复制·改码·统计·撤销」一行，窄屏自动隐藏次要字段。
+- **右上角区域重排**：主题芯片 / 帮助 / 通知 / 设置 / 头像分成三组，用 18px 细竖线分隔，图标统一 34×34 命中区与 10px 圆角；顺带补回此前缺失的图标命中区与用户浮层定位样式（浮层曾散落在文档流里）。（`web/src/components/layout/TopBar.vue`、`NotificationBell.vue`）
+- **系统设置页视觉重做**：分节卡统一 20px 内边距 / 16px 圆角 / 15px 标题，字段行改为「标签 → 说明 → 控件」三行节奏并加细分隔线，输入框统一 34px 高 + 主色焦点环；开关改为自绘胶囊开关；左侧导航加分组大写字距标题、当前项 3px 主色条与主色文字、搜索框修正为不存在的 `--l-bg` 变量；保存条改为毛玻璃 + 左侧主色条 + 呼吸圆点，移动端给右下任务悬浮球让位；危险操作分节卡加「危险」徽标。（`web/src/components/settings/*`、`web/src/features/settings/*`）
+- **双击启动不再弹 CMD 黑窗**：release 版以 `-H windowsgui`（GUI 子系统）构建，托盘 / 双击启动没有控制台窗口；同时所有启动路径都把日志写进数据目录的 `linnas.log`（10MB 轮转、保留 3 份），调试可用 `-console`（或 `LINNAS_CONSOLE=1`）把日志回接到启动它的终端。（`server/main.go`、`server/tray_windows.go`、`AGENTS.md`、`RELEASING.md`）
+- **服务重启后保险箱不用重新解锁**：保险箱解锁会话（token 散列 → 到期时间 + 文件密钥）持久化到 `DataDir/vault-sessions.json`，24 小时内重启仍是解锁状态并按访问滑动续期；文件密钥用 Windows DPAPI（绑定当前用户与本机）包裹，非 Windows 或 DPAPI 不可用时退化为同目录随机密钥的 AES-256-GCM（只防误拷，不防本机读盘，日志会提示）；「锁定保险箱」或改密码会删除该文件并清零内存密钥。（`server/vault_session_persist*.go`、`server/vault.go`、`server/vault_keystore.go`）
+- **测试**：新增 `server/vault_session_persist_test.go`（9 例：写盘不含明文密钥、重启恢复、滑动续期、过期不恢复、锁定即失效、密文被篡改不恢复、无目录纯内存、`NewServer` 装配、DPAPI 往返）；`web/e2e/combo.spec.ts` 改为页内断言并新增「收藏夹原地展开」「合集原地展开」「分享列表模式」3 例；Web Vitest 40 文件 / 282 例、Playwright 全量、`vue-tsc` / ESLint 干净，Go `go vet` + 全量 `go test ./...` 通过。
+
 ## 未发布（Web 2.3.0 / 服务端 1.18.16，2026-12-04）
 
 **音乐独立播放页 / 合集与收藏夹可直接打开 / 分享与回收站视图切换**

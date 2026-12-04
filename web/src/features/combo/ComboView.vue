@@ -24,6 +24,18 @@ import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 
 type ComboKind = 'collection' | 'favfolder'
 
+const props = withDefaults(
+  defineProps<{
+    /** 嵌入到「我的收藏 / 我的合集」里时,不用路由参数,并隐藏页面级留白。 */
+    embedded?: boolean
+    kindProp?: ComboKind
+    idProp?: string
+    nameProp?: string
+  }>(),
+  { embedded: false, kindProp: 'collection', idProp: '', nameProp: '' },
+)
+const emit = defineEmits<{ (e: 'back'): void; (e: 'changed'): void }>()
+
 const route = useRoute()
 const router = useRouter()
 const favStore = useFavFolderStore()
@@ -32,9 +44,9 @@ const player = usePlayerStore()
 const viewer = useImageViewerStore()
 const app = useAppStore()
 
-const kind = computed<ComboKind>(() => (route.query.kind === 'favfolder' ? 'favfolder' : 'collection'))
-const id = computed(() => String(route.query.id ?? ''))
-const name = ref(String(route.query.name ?? ''))
+const kind = computed<ComboKind>(() => (props.embedded ? props.kindProp : route.query.kind === 'favfolder' ? 'favfolder' : 'collection'))
+const id = computed(() => (props.embedded ? props.idProp : String(route.query.id ?? '')))
+const name = ref(props.embedded ? props.nameProp : String(route.query.name ?? ''))
 
 const entries = ref<FolderEntryMeta[]>([])
 const loading = ref(false)
@@ -131,6 +143,10 @@ function goDir(e: { vpath: string }) {
 }
 
 function goBack() {
+  if (props.embedded) {
+    emit('back')
+    return
+  }
   router.push({ path: '/browse', query: { scope: scopeKey.value } })
 }
 
@@ -163,6 +179,7 @@ async function removeSelected() {
     if (kind.value === 'favfolder') await favStore.removeEntries(id.value, list)
     else await collectionRemoveEntries(id.value, list)
     toast(`已移除 ${list.length} 项`, 'ok')
+    emit('changed')
     await load()
   } catch (e) {
     toast(e instanceof Error ? e.message : '移除失败', 'err')
@@ -175,6 +192,7 @@ async function removeOne(e: FolderEntryMeta) {
     else await collectionRemoveEntries(id.value, [e.vpath])
     entries.value = entries.value.filter((x) => x.vpath !== e.vpath)
     toast('已移除', 'ok')
+    emit('changed')
   } catch (err) {
     toast(err instanceof Error ? err.message : '移除失败', 'err')
   }
@@ -186,6 +204,7 @@ async function deleteCombo() {
     if (kind.value === 'favfolder') await favStore.remove(id.value)
     else await collectionDelete(id.value)
     toast(`已删除${kindLabel.value}「${name.value}」`, 'ok')
+  emit('changed')
     goBack()
   } catch (e) {
     toast(e instanceof Error ? e.message : '删除失败', 'err')

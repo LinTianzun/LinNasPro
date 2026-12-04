@@ -27,6 +27,7 @@ import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
 import { collectionCreate, collectionDelete, collectionsList } from '@/api/modules/collection'
 import { favFoldersCreate, favFoldersList, type FavFolder } from '@/api/modules/favorites'
+import ComboView from '@/features/combo/ComboView.vue'
 import { sharesDelete, sharesList, sharesUpdate } from '@/api/modules/shares'
 import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/trash'
 import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
@@ -1357,6 +1358,7 @@ const collectVPaths = ref<string[]>([])
 
 /** 收藏夹(收藏分组):我的收藏范围内的分组条 + 「加入收藏夹」选择器 */
 const favFolders = ref<FavFolder[]>([])
+const comboOpen = ref<{ kind: 'collection' | 'favfolder'; id: string; name: string } | null>(null)
 const favPickOpen = ref(false)
 const favPickVPaths = ref<string[]>([])
 const favNewOpen = ref(false)
@@ -1370,11 +1372,27 @@ function openFavPickForSelection() {
 }
 
 function openFavFolder(f: { id: string; name: string }) {
-  void router.push({ path: '/combo', query: { kind: 'favfolder', id: f.id, name: f.name } })
+  comboOpen.value = { kind: 'favfolder', id: f.id, name: f.name }
+}
+function closeCombo() {
+  comboOpen.value = null
+}
+function onComboChanged() {
+  void reloadFavFolders()
+  void loadAgg()
+  scheduleCounts()
+}
+/** 切换左侧范围/存储库时,收起内联的合集/收藏夹详情,避免串到别的范围。 */
+watch([aggScope, () => store.libId, () => store.path], () => {
+  if (comboOpen.value) comboOpen.value = null
+})
+function openFavCreate() {
+  favNewName.value = ''
+  favNewOpen.value = true
 }
 
 function openCollectionCombo(r: AggRow) {
-  void router.push({ path: '/combo', query: { kind: 'collection', id: r.key, name: r.name } })
+  comboOpen.value = { kind: 'collection', id: r.key, name: r.name }
 }
 
 async function submitFavCreate() {
@@ -2192,6 +2210,9 @@ const showLoadMore = computed(
       <div v-else-if="aggScope === 'shares'" class="browse__acts">
         <LnBtn variant="primary" size="sm" icon="link" data-testid="share-create" @click="pickMode = 'share'">新建分享</LnBtn>
       </div>
+      <div v-else-if="aggScope === 'favorites'" class="browse__acts">
+        <LnBtn variant="primary" size="sm" icon="plus" data-testid="favfolder-create" @click="openFavCreate">新建收藏夹</LnBtn>
+      </div>
       <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
     </header>
 
@@ -2337,12 +2358,22 @@ const showLoadMore = computed(
       <div ref="mainRef" class="browse__main" @scroll.passive="onMainScroll">
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
-      <div v-if="aggScope" class="agg">
+      <div v-if="comboOpen" class="agg__combo" data-testid="agg-combo">
+        <ComboView
+          embedded
+          :kind-prop="comboOpen.kind"
+          :id-prop="comboOpen.id"
+          :name-prop="comboOpen.name"
+          @back="closeCombo"
+          @changed="onComboChanged"
+        />
+      </div>
+      <div v-else-if="aggScope" class="agg">
         <!-- 我的收藏:收藏夹分组条(分组是用户自建的,单击直接打开) -->
         <div v-if="aggScope === 'favorites'" class="favbar" data-testid="favfolders-bar">
           <div class="favbar__head">
             <span class="favbar__label"><LnIcon name="star" :size="14" /> 收藏夹</span>
-            <button class="favbar__new" type="button" data-testid="favfolder-create" @click="favNewName = ''; favNewOpen = true">＋ 新建收藏夹</button>
+            <span class="favbar__count">{{ favFolders.length }} 个</span>
           </div>
           <div v-if="favFolders.length" class="favbar__list">
             <button
@@ -2358,7 +2389,6 @@ const showLoadMore = computed(
               <span class="favbar__ct">{{ f.entries.length }} 项</span>
             </button>
           </div>
-          <p v-else class="favbar__empty">还没有收藏夹,可以先把不同目录里的文件归到一组</p>
         </div>
         <!-- 回收站:表格 + 多选(参考设计稿:名称 / 大小 / 原位置 / 删除时间 / 剩余 + 恢复·彻底删除) -->
         <div v-if="aggScope === 'trash' && aggSorted.length && store.mode === 'list'" class="trash" data-testid="trash-table">
@@ -3621,6 +3651,27 @@ const showLoadMore = computed(
 .agg__grid--list .aggcard__name { margin: 0; flex: 0 1 auto; }
 .agg__grid--list .aggcard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
 .agg__grid--list .aggcard__more { position: static; margin-left: var(--sp-2); flex: none; opacity: 1; }
+
+/* 内联在「我的收藏 / 我的合集」里的合集详情(不跳转) */
+.agg__combo { padding: 0 0 var(--sp-5); }
+.agg__combo :deep(.combo__head) { margin-top: 0; }
+
+/* 分享卡在列表模式下压成一行(头部 + 字段 + 操作) */
+.agg__grid--list .aggcard--share { min-height: 56px; }
+.agg__grid--list .sharecard { flex-direction: row; align-items: center; gap: var(--sp-3); padding: 9px var(--sp-3); }
+.agg__grid--list .sharecard__head { flex: 0 1 30%; min-width: 0; }
+.agg__grid--list .sharecard__path { display: none; }
+.agg__grid--list .sharecard__rows { flex: 1 1 auto; min-width: 0; flex-direction: row; flex-wrap: nowrap; gap: var(--sp-3);
+  margin: 0; padding: 0; border-top: 0; overflow: hidden; }
+.agg__grid--list .sharecard__row { flex: 0 1 auto; min-width: 0; justify-content: flex-start; gap: 6px; }
+.agg__grid--list .sharecard__row:first-child { flex: 1 1 auto; min-width: 0; }
+.agg__grid--list .sharecard__row dd { flex: 0 1 auto; min-width: 0; }
+.agg__grid--list .sharecard__row dt { flex: none; font-size: 11px; }
+.agg__grid--list .sharecard__ops { flex: none; margin: 0; gap: 6px; }
+.agg__grid--list .sharecard__op { flex: none; padding: 4px 10px; }
+@media (max-width: 1180px) {
+  .agg__grid--list .sharecard__rows { display: none; }
+}
 
 /* 分享卡:卡内直接展示 链接/有效期/下载/访问 + 复制·统计·撤销(对齐设计稿) */
 .agg__grid--shares { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }

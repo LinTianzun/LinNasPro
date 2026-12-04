@@ -191,9 +191,35 @@ export interface OrganizeJob {
   skipped: number
 }
 
+/**
+ * 服务端与 Web 是独立发版的(老服务端 + 新前端很常见),缺字段时下游 computed 会直接抛错,
+ * 一次渲染异常会把整棵更新队列带崩(表现为别的页面突然空白)。所以在入口把结构补齐。
+ */
+export function normalizeOverview(raw: Partial<OverviewResp> | null | undefined): OverviewResp {
+  const r = raw ?? {}
+  const arr = <T,>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : [])
+  return {
+    version: r.version ?? '',
+    libs: arr(r.libs),
+    totals: r.totals ?? { freeMB: 0, totalMB: 0, files: 0, bytes: 0, usedPct: 0 },
+    kinds: r.kinds ?? { video: 0, image: 0, audio: 0, other: 0, dir: 0 },
+    index: r.index ?? null,
+    trash: r.trash ?? { count: 0, bytes: 0 },
+    shares: r.shares ?? { count: 0 },
+    devices: r.devices ?? { count: 0 },
+    recent: arr(r.recent),
+    alerts: arr(r.alerts),
+    unreadAlerts: r.unreadAlerts ?? 0,
+    system: r.system,
+    uploads: r.uploads ?? { active: 0 },
+    spaceWarnPercent: r.spaceWarnPercent,
+    spaceCriticalPercent: r.spaceCriticalPercent,
+  }
+}
+
 export function overview(): Promise<OverviewResp> {
   // 侧栏 / 总览 / 存储页都会拉它:5 秒内复用同一请求
-  return cached('overview', 5000, () => api<OverviewResp>('/api/overview'))
+  return cached('overview', 5000, () => api<OverviewResp>('/api/overview').then(normalizeOverview))
 }
 
 export interface BreakdownItem {
