@@ -96,11 +96,6 @@ object UiPrefs {
     fun setDownloadTreeName(ctx: Context, name: String) =
         sp(ctx).edit().putString("download_tree_name", name).apply()
 
-    /** 设置页当前二级页(切换主题 recreate 后恢复,避免跳回设置首页)。0=首页。 */
-    fun settingsPage(ctx: Context): Int = sp(ctx).getInt("settings_page", 0)
-    fun setSettingsPage(ctx: Context, page: Int) =
-        sp(ctx).edit().putInt("settings_page", page).apply()
-
     /** 下载保存位置(旧字段:下载目录下的子文件夹名,仅用于显示回退)。 */
     fun downloadDir(ctx: Context): String = sp(ctx).getString("download_dir", "linNasPro") ?: ""
     fun setDownloadDir(ctx: Context, v: String) = sp(ctx).edit().putString("download_dir", v).apply()

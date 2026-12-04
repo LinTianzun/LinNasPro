@@ -63,6 +63,8 @@ fun SettingsConnectionScreen(
     onChangeToken: () -> Unit,
     onBio: (Boolean) -> Unit,
     onSysInfo: () -> Unit,
+    /** 旧「发现服务器」弹层里的「扫码配对」;为 null 时不显示该行(保持旧测试/帧不变)。 */
+    onQrPair: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
@@ -108,6 +110,10 @@ fun SettingsConnectionScreen(
             SettingsChevronRow(R.drawable.ic_scan, stringResource(R.string.settings_scan_lan), onScan)
             HorizontalDivider(color = colors.outline, thickness = 1.dp, modifier = Modifier.padding(start = 72.dp))
             SettingsChevronRow(R.drawable.ic_manual, stringResource(R.string.settings_manual_address), onManual)
+            if (onQrPair != null) {
+                HorizontalDivider(color = colors.outline, thickness = 1.dp, modifier = Modifier.padding(start = 72.dp))
+                SettingsChevronRow(R.drawable.ic_grid, stringResource(R.string.settings_qr_pair), onQrPair)
+            }
         }
 
         SettingsSectionTitle(stringResource(R.string.settings_section_account), Modifier.padding(top = 24.dp, bottom = 10.dp))

@@ -10,9 +10,6 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.view.View
 import android.view.animation.DecelerateInterpolator
@@ -43,7 +40,6 @@ import com.linnaspro.app.ui.home.HomeUiState
 import com.linnaspro.app.ui.MainViewModel
 import com.linnaspro.app.ui.tabs.FileTabController
 import com.linnaspro.app.ui.tabs.MediaTabController
-import com.linnaspro.app.ui.tabs.SettingsTabController
 import com.linnaspro.app.ui.tabs.TransferTabController
 import com.linnaspro.app.ui.tabs.TabHost
 import com.linnaspro.app.upload.UploadService
@@ -111,8 +107,6 @@ class MainActivity : AppCompatActivity(), TabHost {
     private lateinit var mediaTab: MediaTabController
     // Phase A3b:传输 Tab 的三段列表渲染与管理已搬到 ui/tabs/TransferTabController
     private lateinit var transferTab: TransferTabController
-    // Phase A3b:设置 Tab 的视图绑定 / 渲染 / 交互已搬到 ui/tabs/SettingsTabController
-    private lateinit var settingsTab: SettingsTabController
     // Phase A3b:文件 Tab 的视图绑定 / 加载 / 交互已搬到 ui/tabs/FileTabController
     private lateinit var fileTab: FileTabController
     // Phase A3c:ViewBinding 绑定宿主视图,替换散落的 findViewById
@@ -124,24 +118,15 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var mLibs: List<Library> = emptyList()
     /** 当前 Activity 实际应用的主题索引;从设置页返回时若已变化则重建,避免「要退出重进才生效」。 */
     private var appliedThemeIndex: Int = -1
+    /** 上次已知的服务器地址;设置页扫码/换服务器后回到本页自动重连。 */
+    private var lastKnownBaseUrl: String = ""
+    /** 强制改密页是否已在前台(避免 onResume 反复弹)。 */
+    private var passwordGateLaunched: Boolean = false
     private var mServerVersion = ""
     private var disksList: List<DiskInfo> = emptyList()
 
     // 上传 FAB(文件 Tab 控制器通过 fabUpload 引用控制可见性,点击回调留在宿主)
     private val fabUpload: View get() = binding.fabUpload
-
-    private var lastSpaceStatusAt = -10000L
-    private var spaceStatusRunning = false
-
-    // Phase A3c:每秒传输轮询已收进 TransferTabController(startPolling/stopPolling)。
-    // 这里保留 10 秒一次的设置页「对话空间」未读角标轮询(独立于传输页)。
-    private val badgeHandler = Handler(Looper.getMainLooper())
-    private val badgePoller = object : Runnable {
-        override fun run() {
-            if (SystemClock.elapsedRealtime() - lastSpaceStatusAt >= 10000) refreshSpaceUnread()
-            badgeHandler.postDelayed(this, 1000)
-        }
-    }
 
     // 用 ACTION_OPEN_DOCUMENT 多选:部分文件管理器对 GET_CONTENT 只允许单选,
     // 这里统一走系统文档选择器,长按/勾选即可一次选多个文件。
@@ -191,6 +176,12 @@ class MainActivity : AppCompatActivity(), TabHost {
         uri.lastPathSegment ?: getString(R.string.ui_folder_selected)
     }
 
+    /** 默认密码强制修改:改完回到本页继续原来的连接流程(旧 settingsTab.ensureDefaultPasswordChanged 的等价)。 */
+    private val passwordGateLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        passwordGateLaunched = false
+        if (r.resultCode == android.app.Activity.RESULT_OK) connectAndLoad(silent = true)
+    }
+
     private val loginLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == RESULT_OK) {
             // 登录成功,继续加载主流程
@@ -208,6 +199,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         Prefs.init(applicationContext)
+        lastKnownBaseUrl = ServerConfig.baseUrl
         lifecycleScope.launch {
             try {
                 OfflineDownloader.recoverInterrupted(this@MainActivity)
@@ -224,13 +216,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         val tabRoot = binding.root
         mediaTab = MediaTabController(this).also { it.bind(tabRoot) }
         transferTab = TransferTabController(this) { currentTab == R.id.tab_transfers }.also { it.bind(tabRoot) }
-        settingsTab = SettingsTabController(this).also {
-            it.onReconnect = { connectAndLoad() }
-            it.onConnect = { connectAndLoad() }
-            it.scanLauncher = scanLauncher
-            it.permLauncher = permLauncher
-            it.bind(tabRoot)
-        }
         fileTab = FileTabController(this).also {
             it.restorePrefs()
             it.bind(tabRoot)
@@ -256,7 +241,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         })
 
         if (ServerConfig.baseUrl.isBlank()) {
-            settingsTab.showDiscoveryDialog()
+            // 设置页整页 Compose 化后,首次连接的服务器输入统一走独立连接页
+            // (旧「发现服务器」弹层:自动搜索 + 手动输入 + 扫码配对都在这一页/设置页)。
+            ServerConnectActivity.start(this)
         } else {
             connectAndLoad(silent = true)
         }
@@ -268,23 +255,25 @@ class MainActivity : AppCompatActivity(), TabHost {
         // 比对一次持久化索引,与当前实例实际应用的不一致就重建,不需要退出 App。
         if (applyThemeIfChanged()) return
         transferTab.startPolling()
-        badgeHandler.post(badgePoller)
-        // 默认密码未修改:先弹强制改密,其它接口会被服务端 403 拦截。
-        if (ServerConfig.mustChangePassword) settingsTab.ensureDefaultPasswordChanged()
+        // 设置页(独立 Activity)里扫码 / 换了服务器:回到本页自动重连。
+        if (ServerConfig.baseUrl != lastKnownBaseUrl) {
+            lastKnownBaseUrl = ServerConfig.baseUrl
+            if (ServerConfig.baseUrl.isNotBlank()) connectAndLoad(silent = true)
+        }
+        // 默认密码未修改:先弹强制改密页,其它接口会被服务端 403 拦截。
+        if (ServerConfig.mustChangePassword) launchPasswordGate()
         // M7:多用户会话闲置超时失效后,回到页面时校验并重新登录(Phase A:改走仓库层)
         if (ServerConfig.multiUser && ServerConfig.sessionToken.isNotBlank()) {
             lifecycleScope.launch {
                 val me = repo.authMe()
                 if (me == null || me.username.isBlank()) {
                     ServerConfig.clearSession()
-                    settingsTab.bindSettings()
                     launchLogin()
                 } else if (me.mustChangePassword) {
-                    settingsTab.ensureDefaultPasswordChanged()
+                    launchPasswordGate()
                 } else if (me.username != ServerConfig.sessionUser || me.role != ServerConfig.sessionRole) {
                     ServerConfig.sessionUser = me.username
                     ServerConfig.sessionRole = me.role
-                    settingsTab.bindSettings()
                 }
             }
         }
@@ -292,7 +281,6 @@ class MainActivity : AppCompatActivity(), TabHost {
     override fun onPause() {
         super.onPause()
         transferTab.stopPolling()
-        badgeHandler.removeCallbacks(badgePoller)
     }
 
     /** manifest 声明了 configChanges,旋转 / 分屏不会重建 Activity,双栏形态需手动重算。 */
@@ -344,23 +332,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         return true
     }
 
-    /** 前台每 10 秒刷新设置页对话入口角标;旧服务端或离线时静默保留现状。 */
-    private fun refreshSpaceUnread() {
-        if (ServerConfig.baseUrl.isBlank() || spaceStatusRunning) return
-        lastSpaceStatusAt = SystemClock.elapsedRealtime()
-        spaceStatusRunning = true
-        lifecycleScope.launch {
-            try {
-                val status = repo.spaceStatus()
-                settingsTab.setSpaceUnread(status.unread)
-            } catch (_: Exception) {
-                // 未读只是辅助提示,不能影响文件与设置主页。
-            } finally {
-                spaceStatusRunning = false
-            }
-        }
-    }
-
     // ---------- 导航 ----------
 
     private fun setupBottomNav() {
@@ -375,6 +346,22 @@ class MainActivity : AppCompatActivity(), TabHost {
         restoreTab()
     }
 
+    /** 弹强制改密页(改完由 [passwordGateLauncher] 继续连接流程)。 */
+    private fun launchPasswordGate() {
+        if (passwordGateLaunched) return
+        if (!ServerConfig.mustChangePassword) return
+        passwordGateLaunched = true
+        com.linnaspro.app.ui.settings.ChangePasswordActivity.start(this, forced = true)
+    }
+
+    /** 退出登录:清服务端会话 + 本地会话 / 保险箱 / 生物识别密钥(逻辑见 SettingsLogic.logout)。 */
+    private fun doLogout() {
+        lifecycleScope.launch {
+            com.linnaspro.app.ui.settings.SettingsLogic.logout(this@MainActivity, repo)
+            toast(getString(R.string.settings_logged_out))
+        }
+    }
+
     /** 统一的 Tab 切换入口:更新底栏状态 + 应用 TabViewState 的视图副作用。 */
     private fun selectTabFor(tab: Tab) {
         bottomTab = tab
@@ -386,16 +373,11 @@ class MainActivity : AppCompatActivity(), TabHost {
         animatePageIn(binding.pageMedia, v.showMedia)
         animatePageIn(binding.pageTransfers, v.showTransfers)
         animatePageIn(binding.pageMe, v.showMe)
-        // 「我的」接管设置入口后,旧 settings 页只作二级路由宿主,默认隐藏
-        binding.pageSettings.visibility = View.GONE
         binding.bottomNavCompose.visibility = View.VISIBLE
         binding.fabUpload.visibility = if (v.showFab) View.VISIBLE else View.GONE
         when (tab) {
             Tab.Media -> mediaTab.onTabSelected()
-            Tab.Transfers -> {
-                transferTab.refresh()
-                settingsTab.updateBackupStatus()
-            }
+            Tab.Transfers -> transferTab.refresh()
             Tab.Home -> homeTab.refresh()
             Tab.Me -> refreshMeDisks()
             Tab.Files -> Unit
@@ -507,26 +489,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             com.linnaspro.app.ui.me.MeItem.OfflineCache -> OfflineCacheActivity.start(this)
             com.linnaspro.app.ui.me.MeItem.About -> AboutActivity.start(this)
             com.linnaspro.app.ui.me.MeItem.Connection -> ServerConnectActivity.start(this)
-            com.linnaspro.app.ui.me.MeItem.Password -> settingsTab.changePasswordFlow()
+            com.linnaspro.app.ui.me.MeItem.Password ->
+                com.linnaspro.app.ui.settings.ChangePasswordActivity.start(this)
             else -> toast(getString(R.string.me_soon))
         }
-    }
-
-    /** 打开设置(全屏覆盖层):隐藏底部导航与 FAB,避免出现两层导航的割裂感。 */
-    private fun openSettings(page: Int) {
-        binding.pageSettings.visibility = android.view.View.VISIBLE
-        binding.bottomNavCompose.visibility = android.view.View.GONE
-        binding.fabUpload.visibility = android.view.View.GONE
-        settingsTab.showSettingsPage(page)
-    }
-
-    /** 关闭设置覆盖层,回到当前 Tab。 */
-    private fun closeSettings() {
-        binding.pageSettings.visibility = android.view.View.GONE
-        binding.bottomNavCompose.visibility = android.view.View.VISIBLE
-        val tab = mainVm.currentTab
-        binding.fabUpload.visibility =
-            if (com.linnaspro.app.domain.TabViewState.of(tab, canWrite()).showFab) android.view.View.VISIBLE else android.view.View.GONE
     }
 
     /** 我的页存储卡数据:库来自 mLibs(可能晚于启动才加载),磁盘容量来自 /api/disks。 */
@@ -599,7 +565,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                         },
                         onOpen = ::onMeItem,
                         onDisabled = ::showMeDisabledHint,
-                        onLogout = { settingsTab.logout() },
+                        onLogout = { doLogout() },
                     )
                 }
             }
@@ -630,14 +596,6 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun handleBack() {
         // 媒体页文件夹模式:先在目录树里返回上一级
         if (currentTab == R.id.tab_media && mediaTab.folderBack()) return
-        // 设置二级页(从「我的」进入):系统返回先回设置首页,再回「我的」
-        if (binding.pageSettings.visibility == View.VISIBLE) {
-            val sp = UiPrefs.settingsPage(this).coerceIn(0, 4)
-            if (sp > 0) { settingsTab.showSettingsPage(0); return }
-            closeSettings()
-            selectTabFor(Tab.Me)
-            return
-        }
         if (currentTab != R.id.tab_files) {
             selectTabFor(Tab.Files)
             return
@@ -673,15 +631,18 @@ class MainActivity : AppCompatActivity(), TabHost {
                     ConnectionStateMachine.ConnStatus.Offline -> "offline"
                 }
             )
-            is ConnEffect.ShowDiscovery -> settingsTab.showDiscoveryDialog()
+            is ConnEffect.ShowDiscovery -> ServerConnectActivity.start(this@MainActivity)
             is ConnEffect.ShowLogin -> launchLogin()
-            is ConnEffect.ClearSession -> { ServerConfig.clearSession(); settingsTab.bindSettings() }
+            is ConnEffect.ClearSession -> ServerConfig.clearSession()
             is ConnEffect.Toast -> toast(fx.msg)
         }
     }
 
     private fun connectAndLoad(silent: Boolean = false) {
-        if (ServerConfig.baseUrl.isBlank()) { settingsTab.showDiscoveryDialog(); return }
+        if (ServerConfig.baseUrl.isBlank()) {
+            ServerConnectActivity.start(this)
+            return
+        }
         connMachine.on(ConnEvent.ProbeStarted).executeConnEffects()
         lifecycleScope.launch {
             val ok = repo.health()
@@ -702,11 +663,14 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     private fun loadAfterAuth(silent: Boolean = true) {
-        if (!settingsTab.ensureDefaultPasswordChanged()) return
+        if (ServerConfig.mustChangePassword) {
+            launchPasswordGate()
+            return
+        }
         lifecycleScope.launch {
             val loadedLibs = try { repo.libs() }
             catch (e: PasswordChangeRequiredException) {
-                withContext(Dispatchers.Main) { settingsTab.ensureDefaultPasswordChanged() }
+                withContext(Dispatchers.Main) { launchPasswordGate() }
                 return@launch
             } catch (e: Exception) {
                 connMachine.on(ConnEvent.LibsResult(false, ServerConfig.multiUser, e.message)).executeConnEffects()
@@ -722,7 +686,6 @@ class MainActivity : AppCompatActivity(), TabHost {
                 refreshMeDisks()
                 disksList = loadedDisks
                 connMachine.on(ConnEvent.LibsResult(true, ServerConfig.multiUser)).executeConnEffects()
-                settingsTab.bindSettings()
                 if (fileTab.atRoot) fileTab.showRoot() else fileTab.loadDir()
                 fileTab.updateDiskInfo()
             }
@@ -825,7 +788,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         val browseMenu = currentTab == R.id.tab_files || currentTab == R.id.tab_media
         if (browseMenu && canWrite()) actions += "新建文件夹" to { fileTab.mkdirDialog() }
         actions += getString(R.string.ui_scan_for_servers_again) to { connectAndLoad(silent = true) }
-        actions += getString(R.string.ui_connect_to_another_server) to { settingsTab.showDiscoveryDialog() }
+        actions += getString(R.string.ui_connect_to_another_server) to { ServerConnectActivity.start(this) }
         actions += getString(R.string.ui_favorites_and_recent) to { fileTab.showFavoritesAndRecents() }
         actions += getString(R.string.ui_search_file_contents) to { fileTab.showContentSearch() }
         actions += getString(R.string.ui_search_history) to { fileTab.showSearchHistory() }

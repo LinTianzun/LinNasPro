@@ -10,64 +10,68 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.lifecycleScope
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import com.linnaspro.app.AboutActivity
+import com.linnaspro.app.AuditActivity
 import com.linnaspro.app.BiometricGate
+import com.linnaspro.app.CollectionsActivity
+import com.linnaspro.app.DevicesActivity
+import com.linnaspro.app.Discovery
+import com.linnaspro.app.LibraryAdminActivity
+import com.linnaspro.app.LoginActivity
+import com.linnaspro.app.MaintenanceActivity
+import com.linnaspro.app.Prefs
 import com.linnaspro.app.R
+import com.linnaspro.app.ServerConfig
+import com.linnaspro.app.ServerConnectActivity
 import com.linnaspro.app.SessionsActivity
+import com.linnaspro.app.SharesActivity
+import com.linnaspro.app.SpaceActivity
+import com.linnaspro.app.StorageActivity
 import com.linnaspro.app.ThemeStore
+import com.linnaspro.app.TrashActivity
 import com.linnaspro.app.UiPrefs
-import com.linnaspro.app.compose.LocalLinNasColors
-import com.linnaspro.app.ui.compose.ScreenTopBar
+import com.linnaspro.app.UserAdminActivity
+import com.linnaspro.app.VaultActivity
+import com.linnaspro.app.VersionCheckActivity
+import com.linnaspro.app.WolActivity
 import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.data.NasRepository
+import com.linnaspro.app.domain.SettingsState
+import com.linnaspro.app.spaceUnreadBadge
 import com.linnaspro.app.ui.backup.BackupActivity
+import com.linnaspro.app.ui.settings.SettingsLogic.SysInfoGroup
+import com.linnaspro.app.upload.UploadService
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * 轻量偏好页(v5 设计稿风格):替代「我的 → 外观与体验 / 传输与备份」跳进旧 XML 设置页的路径。
+ * App 唯一设置入口(整页 Compose)。
  *
- * 只承载三类原有设置(主题 / 语言 / 下载保存位置)与备份入口,行为与原设置页一致:
- * - 主题:ThemeStore.setIndex + recreate;
- * - 语言:AppCompatDelegate.setApplicationLocales(AppCompat 自行重建界面);
- * - 下载位置:SAF OpenDocumentTree + takePersistableUriPermission(与旧实现同一套偏好 key)。
+ * 历史:设置原本是 `activity_main.xml` 里的 XML 页 `pageSettings`(5 个 ComposeView),
+ * 由 `ui/tabs/SettingsTabController`(851 行)`findViewById` 驱动;整页迁到这里后,
+ * 分区见 [SettingsSection],状态见 [SettingsUiState],纯逻辑见 [SettingsLogic]。
+ *
+ * 行为与原设置页/本页旧实现一致:
+ * - 主题:`ThemeStore.setIndex` + `recreate`;
+ * - 语言:`AppCompatDelegate.setApplicationLocales`(AppCompat 自行重建界面);
+ * - 下载位置:SAF `OpenDocumentTree` + `takePersistableUriPermission`(同一套偏好 key);
+ * - 生物识别:`BiometricGate` 是唯一状态源;
+ * - 默认密码强制修改:交给 [ChangePasswordActivity] 的 `forced` 模式(调用方在 MainActivity)。
  */
+@AndroidEntryPoint
 class PreferencesActivity : ComponentActivity() {
 
     companion object {
@@ -75,8 +79,11 @@ class PreferencesActivity : ComponentActivity() {
         const val SECTION_APPEARANCE = "appearance"
         const val SECTION_TRANSFER = "transfer"
 
-        /** 「安全与登录」:生物识别开关 + 会话管理入口(旧设置页那一页的 Compose 版)。 */
+        /** 「安全与登录」:生物识别开关 + 会话管理入口。 */
         const val SECTION_SECURITY = "security"
+
+        /** 与旧 badgePoller 相同的 10 秒刷新节流。 */
+        private const val SPACE_POLL_INTERVAL_MS = 10_000L
 
         fun start(ctx: Context, section: String) {
             ctx.startActivity(
@@ -85,13 +92,13 @@ class PreferencesActivity : ComponentActivity() {
         }
     }
 
-    private var themeIndex by mutableIntStateOf(0)
-    private var langTag by mutableStateOf("")
-    private var downloadName by mutableStateOf("")
-    /** 生物识别总开关(BiometricGate 是唯一状态源,旧设置页与新页共读同一个 key)。 */
-    private var bioEnabled by mutableStateOf(false)
-    /** 设备是否录入过指纹/生物识别;不可用时开关禁用并给出说明。 */
-    private var bioAvailable by mutableStateOf(false)
+    @Inject
+    lateinit var repo: NasRepository
+
+    private val state = SettingsUiState()
+    private var tokenDialogVisible by mutableStateOf(false)
+    private var sysInfoGroups by mutableStateOf<List<SysInfoGroup>?>(null)
+    private var spaceJob: Job? = null
 
     /** 与旧设置页同一套 SAF 流程:持久权限 + 写 download_tree / download_tree_name。 */
     private val downloadTreeLauncher =
@@ -103,16 +110,27 @@ class PreferencesActivity : ComponentActivity() {
                 UiPrefs.setDownloadTree(this, uri.toString())
                 val name = queryTreeName(uri)
                 UiPrefs.setDownloadTreeName(this, name)
-                downloadName = name
-                Toast.makeText(this, getString(R.string.prefs_saved_to, name), Toast.LENGTH_SHORT).show()
+                state.downloadName = name
+                toast(getString(R.string.prefs_saved_to, name))
             } catch (e: Exception) {
-                Toast.makeText(
-                    this,
-                    getString(R.string.prefs_dir_failed, e.message ?: ""),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                toast(getString(R.string.prefs_dir_failed, e.message ?: ""))
             }
         }
+
+    /** 扫电脑上的配对二维码(旧「发现服务器」弹层的「扫码配对」)。 */
+    private val scanLauncher = registerForActivityResult(ScanContract()) { result ->
+        val contents = result.contents
+        if (contents.isNullOrBlank()) return@registerForActivityResult
+        val server = Discovery.parsePair(contents)
+        if (server == null) {
+            toast(getString(R.string.ui_couldn_t_recognize_the_qr))
+            return@registerForActivityResult
+        }
+        ServerConfig.baseUrl = server.baseUrl
+        toast(getString(R.string.settings_qr_connected, server.ip, server.port))
+        setResult(RESULT_OK)
+        finish()
+    }
 
     private fun queryTreeName(uri: Uri): String = try {
         contentResolver.query(uri, null, null, null, null)?.use { c ->
@@ -123,278 +141,245 @@ class PreferencesActivity : ComponentActivity() {
         uri.lastPathSegment ?: getString(R.string.download_dir_default)
     }
 
+    /** 全部交互回调:纯事件 → Activity 行为。 */
+    private val actions = SettingsActions(
+        onBack = { finish() },
+        onSection = { state.section = it },
+        onHomeCategory = { state.section = SettingsSection.fromCategoryPage(it) },
+        onScan = { ServerConnectActivity.start(this) },
+        onManual = { ServerConnectActivity.start(this) },
+        onQrPair = { startQrScan() },
+        onLogin = { startActivity(Intent(this, LoginActivity::class.java)) },
+        onLogout = { doLogout() },
+        onChangeToken = { tokenDialogVisible = true },
+        onSysInfo = { loadSysInfo() },
+        onDevices = { startActivity(Intent(this, DevicesActivity::class.java)) },
+        onVault = { startActivity(Intent(this, VaultActivity::class.java)) },
+        onCollections = { startActivity(Intent(this, CollectionsActivity::class.java)) },
+        onSpace = { startActivity(Intent(this, SpaceActivity::class.java)) },
+        onTrash = { startActivity(Intent(this, TrashActivity::class.java)) },
+        onShares = { startActivity(Intent(this, SharesActivity::class.java)) },
+        onAudit = { startActivity(Intent(this, AuditActivity::class.java)) },
+        onSessions = { startActivity(Intent(this, SessionsActivity::class.java)) },
+        onUsers = { startActivity(Intent(this, UserAdminActivity::class.java)) },
+        onWol = { startActivity(Intent(this, WolActivity::class.java)) },
+        onMaintenance = { startActivity(Intent(this, MaintenanceActivity::class.java)) },
+        onLibAdmin = { startActivity(Intent(this, LibraryAdminActivity::class.java)) },
+        onVersionCheck = { startActivity(Intent(this, VersionCheckActivity::class.java)) },
+        onTheme = { pickTheme(it) },
+        onLanguage = { applyLanguage(it) },
+        onLimitToggle = { applyUploadLimitToggle(it) },
+        onLimitText = { state.uploadLimitText = it },
+        onSaveLimit = { saveUploadLimit() },
+        onPickDownloadDir = { downloadTreeLauncher.launch(null) },
+        onOpenBackup = { startActivity(Intent(this, BackupActivity::class.java)) },
+        onOpenBackupDevices = { startActivity(Intent(this, BackupActivity::class.java)) },
+        onBio = { onBio(it) },
+        onChangePassword = { ChangePasswordActivity.start(this) },
+        onOpenAbout = { startActivity(Intent(this, AboutActivity::class.java)) },
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
-        themeIndex = ThemeStore.index(this)
-        langTag = normaliseTag(AppCompatDelegate.getApplicationLocales().toLanguageTags())
-        downloadName = UiPrefs.downloadTreeName(this)
-        bioEnabled = BiometricGate.isEnabled(this)
-        bioAvailable = BiometricGate.canUse(this)
-        val section = intent.getStringExtra(EXTRA_SECTION) ?: SECTION_APPEARANCE
+        // 兼容旧 API:appearance / transfer / security;未知值按「外观」处理(旧默认行为)。
+        state.section = SettingsSection.fromKey(intent.getStringExtra(EXTRA_SECTION))
+        applyLocalState()
         setContent {
             LinNasTheme {
-                PreferencesScreen(
-                    section = section,
-                    themeIndex = themeIndex,
-                    langTag = langTag,
-                    downloadName = downloadName,
-                    bioEnabled = bioEnabled,
-                    bioAvailable = bioAvailable,
-                    onBack = { finish() },
-                    onTheme = { i ->
-                        // 先落盘再重建:宿主 MainActivity.onResume 会比对 ThemeStore.index 与本页
-                        // 已应用的主题,发现不一致就自行 recreate,返回任意 Tab 都是新主题。
-                        ThemeStore.setIndex(this, i)
-                        themeIndex = i
-                        recreate()
-                    },
-                    onLanguage = { tag ->
-                        val list = if (tag.isBlank()) {
-                            LocaleListCompat.getEmptyLocaleList()
-                        } else {
-                            LocaleListCompat.forLanguageTags(tag)
-                        }
-                        AppCompatDelegate.setApplicationLocales(list)
-                        langTag = tag
-                    },
-                    onBio = { on ->
-                        bioEnabled = on
-                        BiometricGate.setEnabled(this, on)
-                    },
-                    onPickDownloadDir = { downloadTreeLauncher.launch(null) },
-                    onOpenBackup = { startActivity(Intent(this, BackupActivity::class.java)) },
-                    onOpenSessions = { startActivity(Intent(this, SessionsActivity::class.java)) },
-                )
-            }
-        }
-    }
-}
-
-/** 「zh-Hans-CN」→ 「zh」;空串表示跟随系统。 */
-internal fun normaliseTag(tag: String): String = when {
-    tag.isBlank() -> ""
-    tag.startsWith("zh") -> "zh"
-    tag.startsWith("en") -> "en"
-    else -> tag.substringBefore('-')
-}
-
-@Composable
-private fun PrefsCard(content: @Composable () -> Unit) {
-    val lin = LocalLinNasColors.current
-    Column(
-        Modifier.fillMaxWidth().padding(top = 12.dp)
-            .clip(RoundedCornerShape(18.dp)).background(lin.surface)
-            .border(1.dp, lin.outline.copy(alpha = .45f), RoundedCornerShape(18.dp))
-            .padding(14.dp),
-    ) { content() }
-}
-
-@Composable
-private fun PrefsTitle(text: String) {
-    val lin = LocalLinNasColors.current
-    Text(
-        text, color = lin.textDim, fontSize = 11.5.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier.padding(start = 2.dp, bottom = 4.dp),
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PreferencesScreen(
-    section: String,
-    themeIndex: Int,
-    langTag: String,
-    downloadName: String,
-    bioEnabled: Boolean,
-    bioAvailable: Boolean,
-    onBack: () -> Unit,
-    onTheme: (Int) -> Unit,
-    onLanguage: (String) -> Unit,
-    onBio: (Boolean) -> Unit,
-    onPickDownloadDir: () -> Unit,
-    onOpenBackup: () -> Unit,
-    onOpenSessions: () -> Unit,
-) {
-    val lin = LocalLinNasColors.current
-    Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(
-            title = stringResource(
-                when (section) {
-                    PreferencesActivity.SECTION_SECURITY -> R.string.prefs_section_security
-                    PreferencesActivity.SECTION_TRANSFER -> R.string.me_group_transfer
-                    else -> R.string.me_group_appearance
-                },
-            ),
-            onBack = onBack,
-        )
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            if (section == PreferencesActivity.SECTION_SECURITY) {
-                PrefsTitle(stringResource(R.string.prefs_section_security))
-                PrefsCard {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clickable(enabled = bioAvailable) { onBio(!bioEnabled) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.settings_biometric), color = lin.text,
-                                fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                stringResource(
-                                    if (bioAvailable) R.string.settings_biometric_sub
-                                    else R.string.prefs_biometric_unavailable,
-                                ),
-                                color = lin.textDim, fontSize = 11.5.sp,
-                                modifier = Modifier.padding(top = 1.dp),
-                            )
-                        }
-                        Switch(
-                            checked = bioEnabled && bioAvailable,
-                            onCheckedChange = onBio,
-                            enabled = bioAvailable,
-                        )
-                    }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(lin.outline.copy(alpha = .3f)))
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onOpenSessions() }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.settings_sessions), color = lin.text,
-                                fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                stringResource(R.string.prefs_sessions_sub), color = lin.textDim,
-                                fontSize = 11.5.sp, modifier = Modifier.padding(top = 1.dp),
-                            )
-                        }
-                        Icon(
-                            painterResource(R.drawable.ic_chevron), null, tint = lin.textDim,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    }
-                }
-            } else if (section == PreferencesActivity.SECTION_TRANSFER) {
-                PrefsTitle(stringResource(R.string.me_group_transfer))
-                PrefsCard {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onPickDownloadDir() }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.me_item_download_dir), color = lin.text,
-                                fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                downloadName.ifBlank { stringResource(R.string.download_dir_default) },
-                                color = lin.textDim, fontSize = 11.5.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 1.dp),
-                            )
-                        }
-                        Icon(
-                            painterResource(R.drawable.ic_chevron), null, tint = lin.textDim,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(lin.outline.copy(alpha = .3f)))
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onOpenBackup() }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.me_item_backup), color = lin.text,
-                                fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                stringResource(R.string.me_item_backup_prefs), color = lin.textDim,
-                                fontSize = 11.5.sp, modifier = Modifier.padding(top = 1.dp),
-                            )
-                        }
-                        Icon(
-                            painterResource(R.drawable.ic_chevron), null, tint = lin.textDim,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    }
-                }
-            } else {
-                PrefsTitle(stringResource(R.string.me_item_theme))
-                PrefsCard {
-                    FlowRow(
-                        Modifier.fillMaxWidth(),
-                        maxItemsInEachRow = 5,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        ThemeStore.all.forEachIndexed { i, theme ->
-                            val selected = i == themeIndex
-                            Column(
-                                Modifier.width(56.dp).clickable { onTheme(i) },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Box(
-                                    Modifier.size(40.dp).clip(CircleShape)
-                                        .background(colorResource(theme.primary))
-                                        .border(
-                                            if (selected) 2.5.dp else 1.dp,
-                                            if (selected) lin.primary else lin.outline.copy(alpha = .5f),
-                                            CircleShape,
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    // 选中色块压一个对勾,深色主题块用白色、浅色块用深色。
-                                    if (selected) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_sheet_check),
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                                Text(
-                                    theme.label, color = if (selected) lin.text else lin.textDim,
-                                    fontSize = 11.5.sp, maxLines = 1,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-                PrefsTitle(stringResource(R.string.me_item_language))
-                PrefsCard {
-                    val options = listOf(
-                        "" to stringResource(R.string.lang_system),
-                        "zh" to stringResource(R.string.lang_zh),
-                        "en" to stringResource(R.string.lang_en),
+                SettingsScreen(state = state, actions = actions)
+                if (tokenDialogVisible) {
+                    TokenDialog(
+                        onDismiss = { tokenDialogVisible = false },
+                        onSave = { saveToken(it) },
                     )
-                    options.forEachIndexed { idx, (tag, label) ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { onLanguage(tag) }.padding(vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(label, color = lin.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                            if (normaliseTag(langTag) == tag) {
-                                Icon(
-                                    painterResource(R.drawable.ic_sheet_check), null,
-                                    tint = lin.primary, modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
-                        if (idx != options.lastIndex) {
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(lin.outline.copy(alpha = .3f)))
-                        }
-                    }
+                }
+                sysInfoGroups?.let { groups ->
+                    SysInfoDialog(groups = groups, onDismiss = { sysInfoGroups = null })
                 }
             }
-            Spacer(Modifier.height(28.dp))
+        }
+        loadServerInfo()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        startSpacePolling()
+    }
+
+    override fun onStop() {
+        spaceJob?.cancel()
+        spaceJob = null
+        super.onStop()
+    }
+
+    /** 本地偏好与主题/语言/生物识别状态(不依赖网络,首帧即正确)。 */
+    private fun applyLocalState() {
+        state.appearance.themeIndex = ThemeStore.index(this)
+        state.appearance.languageTag =
+            normalizeLanguageTag(AppCompatDelegate.getApplicationLocales().toLanguageTags())
+        state.downloadName = UiPrefs.downloadTreeName(this)
+        state.uploadLimitOn = Prefs.getBool(UploadService.PREF_LIMIT_ON, false)
+        state.uploadLimitText = Prefs.get(UploadService.PREF_LIMIT_KBPS, "1024").toLongOrNull()?.toString()
+            ?: SettingsLogic.UPLOAD_LIMIT_DEFAULT_KBPS.toString()
+        state.bioEnabled = BiometricGate.isEnabled(this)
+        state.bioAvailable = BiometricGate.canUse(this)
+        state.connection.bioEnabled = state.bioEnabled
+    }
+
+    /** 服务器名 / 版本 / 账号 / 管理员权限(网络读取,失败时保持本地默认)。 */
+    private fun loadServerInfo() {
+        lifecycleScope.launch {
+            val appVersion = try {
+                packageManager.getPackageInfo(packageName, 0).versionName
+            } catch (_: Exception) {
+                null
+            }
+            val serverVersion = runCatching { withContext(Dispatchers.IO) { repo.version() } }.getOrNull().orEmpty()
+            val serverName = runCatching { withContext(Dispatchers.IO) { repo.serverName() } }.getOrNull().orEmpty()
+            if (serverName.isNotBlank() && ServerConfig.baseUrl.isNotBlank()) {
+                Prefs.setServerName(ServerConfig.baseUrl, serverName)
+            }
+            val name = Prefs.serverNameFor(ServerConfig.baseUrl)
+            val view = SettingsState.view(
+                serverName = name,
+                host = ServerConfig.host(),
+                token = ServerConfig.token,
+                serverVersion = serverVersion,
+                appVersion = appVersion,
+                sessionUser = ServerConfig.sessionUser,
+                role = ServerConfig.sessionRole,
+                multiUser = ServerConfig.multiUser,
+            )
+            state.home.appVersionLabel = view.appVersionLabel
+            state.home.serverVersionLabel = view.serverVersionLabel
+            state.connection.serverTitle = view.serverTitle
+            state.connection.serverSubtitle = view.serverSubtitle
+            state.connection.tokenLabel = view.tokenLabel
+            state.connection.loginUserLabel = view.loginUserLabel
+            state.connection.loggedIn = view.loggedIn
+            state.admin.canAdmin = view.canAdmin
+            state.canAdmin = view.canAdmin
+            state.serverHost = view.serverTitle
+            state.accountLabel = view.loginUserLabel
+            state.tokenSet = ServerConfig.token.isNotBlank()
         }
     }
+
+    /** 未读数角标:旧 `MainActivity` 的 10 秒 badgePoller,现在只在本页打开时轮询。 */
+    private fun startSpacePolling() {
+        spaceJob?.cancel()
+        spaceJob = lifecycleScope.launch {
+            while (isActive) {
+                runCatching { withContext(Dispatchers.IO) { repo.spaceStatus() } }
+                    .getOrNull()
+                    ?.let { state.content.spaceBadge = spaceUnreadBadge(it.unread) }
+                delay(SPACE_POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun pickTheme(index: Int) {
+        if (index == ThemeStore.index(this)) return
+        ThemeStore.setIndex(this, index)
+        state.appearance.themeIndex = index
+        recreate()
+    }
+
+    private fun applyLanguage(tag: String) {
+        val list = if (tag.isBlank()) {
+            LocaleListCompat.getEmptyLocaleList()
+        } else {
+            LocaleListCompat.forLanguageTags(tag)
+        }
+        AppCompatDelegate.setApplicationLocales(list)
+        state.appearance.languageTag = tag
+    }
+
+    private fun applyUploadLimitToggle(on: Boolean) {
+        Prefs.setBool(UploadService.PREF_LIMIT_ON, on)
+        state.uploadLimitOn = on
+        state.uploadLimitText = SettingsLogic.limitTextOnToggle(on, state.uploadLimitText)
+    }
+
+    private fun saveUploadLimit() {
+        val kbps = SettingsLogic.parseLimitKbps(state.uploadLimitText)
+        if (kbps == null) {
+            toast(getString(R.string.settings_upload_invalid))
+            return
+        }
+        Prefs.set(UploadService.PREF_LIMIT_KBPS, kbps.toString())
+        Prefs.setBool(UploadService.PREF_LIMIT_ON, true)
+        state.uploadLimitOn = true
+        state.uploadLimitText = kbps.toString()
+        toast(getString(R.string.settings_upload_saved, kbps.toString()))
+    }
+
+    private fun onBio(on: Boolean) {
+        BiometricGate.setEnabled(this, on)
+        state.bioEnabled = on
+        state.connection.bioEnabled = on
+    }
+
+    private fun startQrScan() {
+        val opts = ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt(getString(R.string.ui_aim_at_the_qr_code))
+            setBeepEnabled(false)
+            setOrientationLocked(true)
+        }
+        try {
+            scanLauncher.launch(opts)
+        } catch (e: Exception) {
+            toast(getString(R.string.settings_qr_open_failed, e.message ?: ""))
+        }
+    }
+
+    /** 保存访问口令(空串 = 取消口令),写 `ServerConfig.token` 并刷新展示。 */
+    private fun saveToken(value: String) {
+        tokenDialogVisible = false
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { repo.updateToken(value) }
+                ServerConfig.token = value
+                state.tokenSet = value.isNotBlank()
+                state.connection.tokenLabel = SettingsState.tokenLabel(value)
+                toast(
+                    getString(
+                        if (value.isBlank()) R.string.settings_token_cleared else R.string.settings_token_updated,
+                    ),
+                )
+            } catch (e: Exception) {
+                toast(getString(R.string.settings_token_failed, e.message ?: ""))
+            }
+        }
+    }
+
+    /** 系统信息弹层:旧 `SettingsTabController.showSysInfo()` 的等价数据来源。 */
+    private fun loadSysInfo() {
+        lifecycleScope.launch {
+            try {
+                val json = withContext(Dispatchers.IO) { repo.settingsInfo() }
+                sysInfoGroups = SettingsLogic.sysInfoGroups(SettingsLogic.sysInfoValues(json))
+            } catch (e: Exception) {
+                toast(getString(R.string.settings_token_failed, e.message ?: ""))
+            }
+        }
+    }
+
+    private fun doLogout() {
+        lifecycleScope.launch {
+            SettingsLogic.logout(this@PreferencesActivity, repo)
+            toast(getString(R.string.settings_logged_out))
+            finish()
+        }
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
 }
+
+/** 「zh-Hans-CN」→「zh-CN」;空串表示跟随系统(保留旧函数名,行为与 [SettingsLogic.languageKeyFor] 一致)。 */
+internal fun normaliseTag(tag: String): String = SettingsLogic.languageKeyFor(tag)

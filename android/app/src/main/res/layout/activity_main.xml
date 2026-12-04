@@ -215,7 +215,7 @@
             </LinearLayout>
 
             <!-- v1.9.66:传输页整页改为 Jetpack Compose(ui/transfers/TransferScreen.kt),
-                 这里只留一个 ComposeView 容器;旧的备份设置块已搬到 view_backup_legacy.xml。 -->
+                 这里只留一个 ComposeView 容器;旧的备份设置块已由 BackupActivity 承载。 -->
             <LinearLayout
                 android:id="@+id/pageTransfers"
                 android:layout_width="match_parent"
@@ -229,116 +229,6 @@
                     android:layout_height="match_parent" />
             </LinearLayout>
 
-            <!-- 隐藏的旧备份设置块(由 SettingsTabController.setupBackup() 绑定,不属于传输页) -->
-            <include layout="@layout/view_backup_legacy" />
-
-            <ScrollView
-                android:id="@+id/pageSettings"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="gone"
-                android:fillViewport="true"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingStart="16dp"
-                    android:paddingTop="8dp"
-                    android:paddingEnd="16dp"
-                    android:paddingBottom="40dp">
-
-                    <TextView
-                        style="@style/TextSection"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/settings_title" />
-
-                    <!-- 二级页返回入口(首页隐藏) -->
-                    <TextView
-                        android:id="@+id/btnSettingsBack"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        app:drawableStartCompat="@drawable/ic_back"
-                        app:drawableTint="?attr/lPrimary"
-                        android:drawablePadding="4dp"
-                        android:gravity="center_vertical"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp"
-                        android:paddingEnd="8dp"
-                        android:text="@string/settings_back"
-                        android:textColor="?attr/lPrimary"
-                        android:textSize="13sp"
-                        android:visibility="gone" />
-
-                    <!-- 首页与关于:Compose 渲染(Phase B③-1) -->
-                    <androidx.compose.ui.platform.ComposeView
-                        android:id="@+id/settings_home_compose"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content" />
-
-                    <!-- ========== 连接与账号(二级页) ========== -->
-                    <LinearLayout
-                        android:id="@+id/settingsPageConnection"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <androidx.compose.ui.platform.ComposeView
-                            android:id="@+id/settings_connection_compose"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content" />
-                    </LinearLayout>
-
-                    <!-- ========== 内容与服务(二级页) ========== -->
-                    <LinearLayout
-                        android:id="@+id/settingsPageContent"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <androidx.compose.ui.platform.ComposeView
-                            android:id="@+id/settings_content_compose"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content" />
-                    </LinearLayout>
-
-                    <!-- ========== 管理与维护(二级页) ========== -->
-                    <LinearLayout
-                        android:id="@+id/settingsPageAdmin"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <androidx.compose.ui.platform.ComposeView
-                            android:id="@+id/settings_admin_compose"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content" />
-                    </LinearLayout>
-
-                    <!-- ========== 传输与外观(二级页,§2.4 合并"传输"与"外观") ========== -->
-                    <LinearLayout
-                        android:id="@+id/settingsPageAppearance"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <androidx.compose.ui.platform.ComposeView
-                            android:id="@+id/settings_appearance_compose"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content" />
-                    </LinearLayout>
-
-                    <!-- ========== 关于(首页) ========== -->
-                </LinearLayout>
-            </ScrollView>
         </FrameLayout>
 
         <!-- v6:悬浮胶囊底栏(Compose 绘制,替换 Material BottomNavigationView) -->

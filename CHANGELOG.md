@@ -1,3 +1,9 @@
+## 未发布（Android 1.9.67，2026-12-04）
+
+- 设置页整页 Compose 化：`PreferencesActivity` 成为唯一设置入口（连接/内容/管理/外观/传输/安全/关于 8 分区 + 分区胶囊），删除 `activity_main.xml` 的 `pageSettings` 页、5 个嵌入 ComposeView、851 行 `SettingsTabController` 与隐藏的 `view_backup_legacy.xml`。
+- 设置逻辑抽到无 View 依赖的 `SettingsLogic`（口令规则/限速解析/语言映射/系统信息/登出），改密与强制改密独立为 `ChangePasswordActivity`；访问口令、系统信息改为 Compose 对话框；服务器发现统一走 `ServerConnectActivity`。
+- 新增 `SettingsSectionTest`、`SettingsLogicTest` 12 例与设置页截图基线；全量单测 427 例通过。
+
 ## 未发布（Android 1.9.66，2026-12-04）
 
 - 传输页整页 Jetpack Compose 化：`ui/transfers/TransferScreen.kt`（单 LazyColumn：提示条 → 备份卡 → 主色渐变总览 → 上传队列 → 离线缓存 → 下载与下载位置 → 服务端任务）+ `TransferUiData.kt` 纯映射层；1Hz 刷新改为「映射 → 值变了才写 state」的快照去重，任务行带稳定 key，避免整页重组。

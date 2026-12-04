@@ -38,6 +38,9 @@ import com.linnaspro.app.ui.home.HomeRecentRow
 import com.linnaspro.app.ui.home.HomeScreen
 import com.linnaspro.app.ui.home.HomeTaskRow
 import com.linnaspro.app.ui.home.HomeUiState
+import com.linnaspro.app.ui.settings.SettingsScreen
+import com.linnaspro.app.ui.settings.SettingsSection
+import com.linnaspro.app.ui.settings.SettingsUiState
 import com.linnaspro.app.ui.home.HomeWatchRow
 import com.linnaspro.app.ui.media.MediaScreen
 import com.linnaspro.app.ui.media.MediaScreenState
@@ -357,6 +360,31 @@ class SnapshotTest {
                 onBack = {},
                 onEmpty = {},
                 onRowMore = {},
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------- 设置
+    @Test
+    fun settingsScreen() {
+        capture("settings") {
+            SettingsScreen(
+                state = SettingsUiState().apply {
+                    section = SettingsSection.APPEARANCE
+                    canAdmin = true
+                    serverHost = "192.168.1.20:52780"
+                    accountLabel = "admin"
+                    tokenSet = true
+                    downloadName = "LinNasPro"
+                    uploadLimitOn = true
+                    uploadLimitText = "2048"
+                    bioEnabled = true
+                    bioAvailable = true
+                    appearance.themeIndex = 2
+                    appearance.languageTag = "zh-CN"
+                    home.appVersionLabel = "LinNasPro App v1.9.66"
+                    home.serverVersionLabel = "Server 1.18.8"
+                },
             )
         }
     }

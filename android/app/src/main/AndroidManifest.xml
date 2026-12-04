@@ -141,6 +141,11 @@
             android:name=".ui.settings.PreferencesActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- 修改密码 / 默认密码强制修改(原 SettingsTabController 的 Sheet 流程) -->
+        <activity
+            android:name=".ui.settings.ChangePasswordActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- v1.7.0 活跃会话管理 -->
         <activity
             android:name=".SessionsActivity"

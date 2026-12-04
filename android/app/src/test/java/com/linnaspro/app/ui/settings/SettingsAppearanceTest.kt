@@ -1,37 +1,12 @@
 package com.linnaspro.app.ui.settings
 
 import com.linnaspro.app.R
-
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Phase B③-4:「传输与外观」页的限速文案/校验与配色网格切分。 */
+/** Phase B③-4:「外观」页的配色网格切分与语言候选(限速规则见 [SettingsLogicTest])。 */
 class SettingsAppearanceTest {
-
-    @Test
-    fun `hint follows switch state`() {
-        assertEquals(R.string.settings_upload_limit_hint_off, uploadLimitHintRes(false))
-        assertEquals(R.string.settings_upload_limit_hint_on, uploadLimitHintRes(true))
-    }
-
-    @Test
-    fun `limit parse accepts 1 to 1048576`() {
-        assertEquals(1L, parseUploadLimitKbps("1"))
-        assertEquals(1024L, parseUploadLimitKbps("1024"))
-        assertEquals(512L, parseUploadLimitKbps(" 512 "))
-        assertEquals(1_048_576L, parseUploadLimitKbps("1048576"))
-    }
-
-    @Test
-    fun `limit parse rejects out of range and garbage`() {
-        assertNull(parseUploadLimitKbps("0"))
-        assertNull(parseUploadLimitKbps("-5"))
-        assertNull(parseUploadLimitKbps("1048577"))
-        assertNull(parseUploadLimitKbps("abc"))
-        assertNull(parseUploadLimitKbps(""))
-    }
 
     @Test
     fun `theme grid splits into rows of five`() {
@@ -47,9 +22,8 @@ class SettingsAppearanceTest {
     @Test
     fun `appearance state defaults match saved defaults`() {
         val s = SettingsAppearanceState()
-        assertEquals(false, s.limitOn)
-        assertEquals("1024", s.limitText)
         assertEquals(0, s.themeIndex)
+        assertEquals("", s.languageTag)
     }
 
     @Test
