@@ -23,6 +23,7 @@ import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.linnaspro.app.Entry
+import com.linnaspro.app.Library
 import com.linnaspro.app.ListRow
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
@@ -426,6 +427,44 @@ class SnapshotTest {
         state.selectTarget(ShareTarget.STORAGE)
         state.applyDir("/lib1/share/2026-12")
         capture("share_receiver") {
+            ShareReceiverScreen(state = state, actions = ShareReceiverActions())
+        }
+    }
+
+    @Test
+    fun shareReceiverPickerScreen() {
+        val state = ShareReceiverState(
+            initialFiles = ShareReceiverData.fileRows(
+                listOf(
+                    ShareFile(
+                        uri = "content://media/1",
+                        name = "IMG_20261204_2312.jpg",
+                        size = 3_412_000L,
+                        mime = "image/jpeg",
+                    ),
+                ),
+            ),
+            text = "",
+        )
+        state.selectTarget(ShareTarget.STORAGE)
+        state.applyDir("/lib1/Camera")
+        state.applyLibs(
+            listOf(
+                Library(id = "lib1", name = "Photos", path = "D:/nas/photos"),
+                Library(id = "lib2", name = "Movies", path = "D:/nas/movies"),
+            ),
+        )
+        state.openPicker()
+        state.beginPickerLoad("/lib1/Camera")
+        state.applyPickerFolders(
+            listOf(
+                Entry(name = "2025", isDir = true, size = 0, modTime = 0),
+                Entry(name = "2026", isDir = true, size = 0, modTime = 0),
+                Entry(name = "Screenshots", isDir = true, size = 0, modTime = 0),
+                Entry(name = "cover.jpg", isDir = false, size = 2_048_000, modTime = 0),
+            ),
+        )
+        capture("share_receiver_picker") {
             ShareReceiverScreen(state = state, actions = ShareReceiverActions())
         }
     }

@@ -1,3 +1,10 @@
+## 未发布（Android 1.9.69 / 服务端 1.18.9，2026-12-05）
+
+- **SSE 任务推送带完整任务快照**：`/api/tasks/stream` 的 `update` 帧在 `{type,id}` 之外新增 `task`（doneBytes/totalBytes/speedBps/state…），客户端可就地更新该行而不再每帧拉一次 `/api/tasks`；老客户端忽略新字段，行为不变。
+- **安卓传输进度细化**：任务事件带快照时就地 upsert（首次见到的任务插到最前），只在老服务端/`remove` 时回落 refetch；上传分片按 256 KiB 切片上报，进度条不再每 16 MiB 跳一次（HTTP 分片与续传 offset 协议不变）。
+- **分享接收可选保存位置**：目标卡可点「更换」，选择器先列可写库、再逐级进入文件夹（可回上一级/面包屑），支持「使用此文件夹」；选择持久化到 `share_target_dir`，目录失效自动回落到「最近上传目录 → 第一个可写库」，上传直接使用所选目录。
+- 新增 `SliceRequestBody`/`ShareTargetLogic` 等单测与选择器快照；服务端 `tasks_test` 断言 update 帧携带任务快照。
+
 ## 未发布（Android 1.9.68，2026-12-04）
 
 - 修复相册备份「本机设备名称」始终读不到设备管理别名：服务端设备 `id` 是 `sha256("did:"+X-Device-Id)` 前 6 字节 hex，与客户端 `deviceId` 不同源；客户端按同一算法复算本机 id 精确命中记录（`name` 兜底），备份页与后台 worker 都改用该口径。

@@ -28,6 +28,23 @@ class ClientTasksTest {
     }
 
     @Test
+    fun `update 帧带任务快照时解析出完整任务`() {
+        val frame = """{"type":"update","id":"tk9","task":{"id":"tk9","kind":"upload","state":"running","title":"a.mp4","totalBytes":100,"doneBytes":40,"speedBps":2048}}"""
+        val event = parseTaskStreamFrame(frame)!!
+        assertEquals("tk9", event.id)
+        val task = event.task!!
+        assertEquals("a.mp4", task.title)
+        assertEquals(40L, task.doneBytes)
+        assertEquals(0.4f, task.progress, 0.001f)
+    }
+
+    @Test
+    fun `remove 帧不带任务快照`() {
+        val event = parseTaskStreamFrame("""{"type":"remove","id":"tk9"}""")!!
+        assertNull(event.task)
+    }
+
+    @Test
     fun `缺 type 时按 update 处理`() {
         assertEquals(TaskStreamEvent("update", "tk3"), parseTaskStreamFrame("""{"id":"tk3"}"""))
     }

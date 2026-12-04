@@ -1,6 +1,7 @@
 package com.linnaspro.app
 
 import com.linnaspro.app.data.ServerTask
+import com.linnaspro.app.data.serverTaskFrom
 import com.linnaspro.app.data.serverTasksFrom
 import okhttp3.Call
 import okhttp3.Request
@@ -39,7 +40,15 @@ internal fun LinNasProClient.removeTask(id: String) {
  * 一条 SSE 帧里的事件:服务端只推 `{"type":"update"|"remove","id":"tk..."}`,
  * 不推完整任务列表(见 server/tasks.go handleTaskStream 的注释:客户端收到后 refetch)。
  */
-internal data class TaskStreamEvent(val type: String, val id: String)
+internal data class TaskStreamEvent(
+    val type: String,
+    val id: String,
+    /**
+     * update 帧随带的完整任务快照(服务端 1.18.9 起):
+     * 有快照时就地更新行,不必整表 refetch;老服务端没有该字段时为 null,走 refetch 兜底。
+     */
+    val task: ServerTask? = null,
+)
 
 /** 解析一帧 `data:` 载荷;不是合法 JSON、或没有 id 时返回 null(心跳 / 空帧不会走到这里)。 */
 internal fun parseTaskStreamFrame(data: String): TaskStreamEvent? {
@@ -51,7 +60,8 @@ internal fun parseTaskStreamFrame(data: String): TaskStreamEvent? {
     }
     val id = obj.optString("id")
     if (id.isBlank()) return null
-    return TaskStreamEvent(obj.optString("type").ifBlank { "update" }, id)
+    val task = obj.optJSONObject("task")?.let { serverTaskFrom(it) }
+    return TaskStreamEvent(obj.optString("type").ifBlank { "update" }, id, task)
 }
 
 /**

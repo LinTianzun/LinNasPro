@@ -173,7 +173,7 @@ func TestTaskBrokerScopedAndNonBlocking(t *testing.T) {
 	// 填满 alice 的缓冲(32),再发一条应被丢弃而不阻塞发布者
 	for i := 0; i < 40; i++ {
 		done := make(chan struct{})
-		go func() { b.publish("id:alice", "update", "x"); close(done) }()
+		go func() { b.publish("id:alice", "update", "x", &Task{ID: "x"}); close(done) }()
 		select {
 		case <-done:
 		case <-time.After(time.Second):
@@ -181,7 +181,7 @@ func TestTaskBrokerScopedAndNonBlocking(t *testing.T) {
 		}
 	}
 	// bob 的事件不应发给 alice
-	b.publish("id:bob", "update", "bob-only")
+	b.publish("id:bob", "update", "bob-only", &Task{ID: "bob-only"})
 	// 排空 alice 通道,确认没有 bob-only
 	got := 0
 	for {
@@ -293,7 +293,8 @@ func TestTaskHandlerStreamDeliversUpdate(t *testing.T) {
 	waitSSE(t, w, "retry: 3000")
 
 	s.tasks.add("id:alice", &Task{Kind: TaskKindUpload, Title: "live"})
-	waitSSE(t, w, "event: task")
+	// update 帧必须带任务快照(客户端据此就地更新进度行,不再整表 refetch)。
+	waitSSE(t, w, `"task":{"id":"tk`)
 
 	cancel()
 	select {

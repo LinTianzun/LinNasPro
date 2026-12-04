@@ -1787,10 +1787,19 @@
     <string name="share_working_note">上传进行中,请保持 App 在前台;取消后已完成的分块会丢弃。</string>
     <string name="share_send_failed">发送失败:%1$s</string>
     <string name="share_queue_failed">加入上传队列失败:%1$s</string>
-    <string name="share_note">文件会上传到最近使用过的目录;发送到对话空间时,文件上传后会合并成一条消息。</string>
+    <string name="share_note">文件会保存到目标目录(未选择时自动挑选);发送到对话空间时,文件上传后会合并成一条消息。</string>
     <string name="share_error_note">可以重试,或先检查服务器连接与账号登录状态。</string>
     <string name="share_empty_hint">从其他应用分享文件或文字进来即可。</string>
     <string name="share_cancel_confirm_title">取消上传?</string>
     <string name="share_cancel_confirm_body">已上传的分块会丢弃,之后可以重新分享。</string>
     <string name="share_keep_uploading">继续上传</string>
+    <string name="share_target_change">更换</string>
+    <string name="share_target_dir_failed">目标目录解析失败,发送时会回落到自动选择</string>
+    <string name="share_target_pick_title">选择保存位置</string>
+    <string name="share_target_pick_libs">可写存储库</string>
+    <string name="share_target_pick_save_to">保存到</string>
+    <string name="share_target_pick_use">使用此文件夹</string>
+    <string name="share_target_pick_failed">目录读取失败,请重试</string>
+    <string name="share_target_pick_libs_failed">存储库列表读取失败,请重试</string>
+    <string name="share_target_pick_no_writable">没有可写的存储库,请检查服务器连接与账号权限</string>
 </resources>

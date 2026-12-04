@@ -275,19 +275,33 @@ class TransferTabController(
     }
 
     /**
-     * SSE 帧只带 `{"type":"update"|"remove","id":"tk..."}` + 任务 id(没有完整列表):
-     * remove 本地删一行,update 拉一次列表。
+     * SSE 帧:`remove` 本地删一行;`update` 若带任务快照(服务端 1.18.9+)就地替换该行,
+     * 进度条每次推送都即时更新,不再每帧拉一次 `/api/tasks`。
+     *
+     * 老服务端(没有 `task` 字段)保持原来的 refetch 兜底,行为不变。
      */
     private fun onTaskFrame(frame: String) {
         val event = parseTaskStreamFrame(frame) ?: return
         host.scope.launch {
-            if (event.type == "remove") {
-                if (serverTasks.any { it.id == event.id }) {
-                    serverTasks = serverTasks.filterNot { it.id == event.id }
+            val snapshot = event.task
+            when {
+                event.type == "remove" -> {
+                    if (serverTasks.any { it.id == event.id }) {
+                        serverTasks = serverTasks.filterNot { it.id == event.id }
+                        renderServerTasksIfChanged()
+                    }
+                }
+                snapshot != null -> {
+                    val idx = serverTasks.indexOfFirst { it.id == snapshot.id }
+                    serverTasks = if (idx >= 0) {
+                        serverTasks.toMutableList().also { it[idx] = snapshot }
+                    } else {
+                        // 首次见到的任务(例如在别的客户端创建):插到最前,与 /api/tasks 的倒序一致。
+                        listOf(snapshot) + serverTasks
+                    }
                     renderServerTasksIfChanged()
                 }
-            } else {
-                fetchServerTasks(force = true)
+                else -> fetchServerTasks(force = true)
             }
         }
     }

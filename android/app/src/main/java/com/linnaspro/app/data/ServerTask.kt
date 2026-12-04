@@ -32,25 +32,32 @@ data class ServerTask(
     val isActive: Boolean get() = state == "pending" || state == "running" || state == "paused"
 }
 
+/**
+ * 解析单个任务对象(列表条目与 SSE `task` 快照同一结构)。
+ * 没有 id 的坏条目返回 null,不抛异常。
+ */
+fun serverTaskFrom(o: JSONObject): ServerTask? {
+    val id = o.optString("id")
+    if (id.isBlank()) return null
+    return ServerTask(
+        id = id,
+        kind = o.optString("kind"),
+        state = o.optString("state"),
+        title = o.optString("title"),
+        totalBytes = o.optLong("totalBytes"),
+        doneBytes = o.optLong("doneBytes"),
+        speedBps = o.optLong("speedBps"),
+        error = o.optString("error"),
+        createdAt = o.optLong("createdAt"),
+        updatedAt = o.optLong("updatedAt"),
+    )
+}
+
 /** 解析 `/api/tasks` 响应;坏条目跳过,不抛异常。 */
 fun serverTasksFrom(json: JSONObject): List<ServerTask> {
     val arr: JSONArray = json.optJSONArray("tasks") ?: return emptyList()
     return (0 until arr.length()).mapNotNull { i ->
-        val o = arr.optJSONObject(i) ?: return@mapNotNull null
-        val id = o.optString("id")
-        if (id.isBlank()) return@mapNotNull null
-        ServerTask(
-            id = id,
-            kind = o.optString("kind"),
-            state = o.optString("state"),
-            title = o.optString("title"),
-            totalBytes = o.optLong("totalBytes"),
-            doneBytes = o.optLong("doneBytes"),
-            speedBps = o.optLong("speedBps"),
-            error = o.optString("error"),
-            createdAt = o.optLong("createdAt"),
-            updatedAt = o.optLong("updatedAt"),
-        )
+        arr.optJSONObject(i)?.let { serverTaskFrom(it) }
     }
 }
 

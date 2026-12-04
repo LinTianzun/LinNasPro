@@ -38,6 +38,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linnaspro.app.Entry
+import com.linnaspro.app.Library
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.share.ShareFile
@@ -46,8 +48,8 @@ import com.linnaspro.app.ui.common.SubAction
 import com.linnaspro.app.ui.common.SubCard
 import com.linnaspro.app.ui.common.SubColumn
 import com.linnaspro.app.ui.common.SubEmpty
-import com.linnaspro.app.ui.common.SubKV
 import com.linnaspro.app.ui.common.SubNote
+import com.linnaspro.app.ui.common.SubRow
 import com.linnaspro.app.ui.common.SubSection
 import com.linnaspro.app.ui.compose.ScreenTopBar
 import com.linnaspro.app.ui.transfers.RowText
@@ -263,6 +265,30 @@ class ShareReceiverState(
     /** 是否正在解析目标目录。 */
     var dirLoading by mutableStateOf(false)
 
+    /** 当次解析出的库列表:把 `/libId/...` 翻成「库名/子路径」时要用。 */
+    var libs by mutableStateOf<List<Library>>(emptyList())
+
+    /** 目标目录解析失败原因(展示在目标卡里,不静默吞掉)。 */
+    var dirError by mutableStateOf<RowText?>(null)
+
+    /** 是否展示「选择保存位置」子页。 */
+    var pickerVisible by mutableStateOf(false)
+
+    /** 选择器里的可写库。 */
+    var pickerLibs by mutableStateOf<List<Library>>(emptyList())
+
+    /** 选择器当前路径;空串表示停在库列表层。 */
+    var pickerPath by mutableStateOf("")
+
+    /** 选择器当前目录下的文件夹(只含目录)。 */
+    var pickerFolders by mutableStateOf<List<Entry>>(emptyList())
+
+    /** 选择器是否正在加载(库列表 / 目录)。 */
+    var pickerLoading by mutableStateOf(false)
+
+    /** 选择器失败原因;null = 没有错误。 */
+    var pickerError by mutableStateOf<RowText?>(null)
+
     /** 失败原因(直接展示给用户)。 */
     var error by mutableStateOf("")
 
@@ -279,6 +305,13 @@ class ShareReceiverState(
     /** 是否还有可发送内容。 */
     val canStart: Boolean
         get() = ShareReceiverData.canStart(files.size, text)
+
+    /** 选择器是否停在库列表层。 */
+    val pickerAtLibs: Boolean
+        get() = pickerPath.isBlank()
+
+    /** 目标卡展示文案:空串表示还没解析出目录(此时显示「自动选择」)。 */
+    fun dirLabel(): String = ShareTargetLogic.dirDisplay(dir, libs)
 
     /** 选中目标(上传中不受理)。 */
     fun selectTarget(value: ShareTarget) {
@@ -315,6 +348,58 @@ class ShareReceiverState(
     fun applyDir(value: String) {
         dir = value
         dirLoading = false
+    }
+
+    /** 本次解析出的库列表(展示「库名/子路径」用)。 */
+    fun applyLibs(value: List<Library>) {
+        libs = value
+    }
+
+    /** 记录目标目录解析失败原因;成功时传 null 清掉。 */
+    fun applyDirError(value: RowText?) {
+        dirError = value
+    }
+
+    /** 打开「选择保存位置」子页。 */
+    fun openPicker() {
+        pickerVisible = true
+    }
+
+    /** 关闭选择器,丢弃这一轮的加载 / 失败态。 */
+    fun closePicker() {
+        pickerVisible = false
+        pickerLoading = false
+        pickerError = null
+    }
+
+    /** 选择器开始加载:path 为空表示拉「可写库列表」。 */
+    fun beginPickerLoad(path: String) {
+        pickerPath = ShareTargetLogic.normalizeVpath(path)
+        pickerFolders = emptyList()
+        pickerError = null
+        pickerLoading = true
+    }
+
+    /** 库列表加载成功:停在库列表层。 */
+    fun applyPickerLibs(value: List<Library>) {
+        pickerLibs = value
+        pickerPath = ""
+        pickerFolders = emptyList()
+        pickerError = null
+        pickerLoading = false
+    }
+
+    /** 目录加载成功:只保留文件夹并按名称排序(数据源再脏也不会漏出文件行)。 */
+    fun applyPickerFolders(value: List<Entry>) {
+        pickerFolders = ShareTargetLogic.sortedFolders(value)
+        pickerError = null
+        pickerLoading = false
+    }
+
+    /** 加载失败:保留当前层级,展示原因并可重试。 */
+    fun pickerFailed(message: RowText) {
+        pickerError = message
+        pickerLoading = false
     }
 
     /** 开始一次上传 / 发送。 */
@@ -364,6 +449,18 @@ class ShareReceiverActions(
     val openLogin: () -> Unit = {},
     /** 选择目标。 */
     val selectTarget: (ShareTarget) -> Unit = {},
+    /** 打开「选择保存位置」子页。 */
+    val openTargetPicker: () -> Unit = {},
+    /** 关闭选择器回到接收页(不改变当前目录)。 */
+    val closeTargetPicker: () -> Unit = {},
+    /** 选择器:进入某个库 / 文件夹(完整虚拟路径)。 */
+    val pickerEnter: (String) -> Unit = {},
+    /** 选择器:回上一级;库根再上一级回到库列表。 */
+    val pickerUp: () -> Unit = {},
+    /** 选择器:当前层加载失败后重试。 */
+    val pickerRetry: () -> Unit = {},
+    /** 选择器:使用当前目录并返回接收页。 */
+    val pickerConfirm: () -> Unit = {},
     /** 移除一份文件。 */
     val removeFile: (String) -> Unit = {},
     /** 底部主按钮:开始发送 / 加入上传队列。 */
@@ -383,18 +480,22 @@ fun ShareReceiverScreen(
 ) {
     val c = LocalLinNasColors.current
     Column(modifier.fillMaxSize().background(c.ink)) {
-        ScreenTopBar(
-            title = stringResource(R.string.share_receiver_title),
-            onBack = actions.close,
-        )
-        when (state.phase) {
-            SharePhase.READY -> ReadyBody(state, actions, Modifier.weight(1f))
-            SharePhase.WORKING -> WorkingBody(state, actions, Modifier.weight(1f))
-            SharePhase.ERROR -> ErrorBody(state, actions, Modifier.weight(1f))
+        if (state.pickerVisible) {
+            ShareTargetPickerScreen(state = state, actions = actions, modifier = Modifier.weight(1f))
+        } else {
+            ScreenTopBar(
+                title = stringResource(R.string.share_receiver_title),
+                onBack = actions.close,
+            )
+            when (state.phase) {
+                SharePhase.READY -> ReadyBody(state, actions, Modifier.weight(1f))
+                SharePhase.WORKING -> WorkingBody(state, actions, Modifier.weight(1f))
+                SharePhase.ERROR -> ErrorBody(state, actions, Modifier.weight(1f))
+            }
         }
     }
-    if (state.loginRequired) LoginRequiredDialog(actions)
-    if (state.confirmCancel) CancelUploadDialog(state, actions)
+    if (!state.pickerVisible && state.loginRequired) LoginRequiredDialog(actions)
+    if (!state.pickerVisible && state.confirmCancel) CancelUploadDialog(state, actions)
 }
 
 // ------------------------------------------------------------------ 待发送
@@ -469,14 +570,29 @@ private fun ReadyBody(state: ShareReceiverState, actions: ShareReceiverActions, 
                             )
                             if (state.target == ShareTarget.STORAGE) {
                                 HorizontalDivider(color = c.outline.copy(alpha = 0.5f))
-                                SubKV(
-                                    label = stringResource(R.string.share_target_dir),
-                                    value = when {
+                                // 目标位置可点:进「选择保存位置」子页,右上角提示「更换」。
+                                SubRow(
+                                    iconRes = R.drawable.ic_folder,
+                                    title = stringResource(R.string.share_target_dir),
+                                    subtitle = when {
                                         state.dirLoading -> stringResource(R.string.ui_preparing)
-                                        state.dir.isNotBlank() -> state.dir
+                                        state.dir.isNotBlank() -> state.dirLabel()
                                         else -> stringResource(R.string.share_target_dir_auto)
                                     },
+                                    trailing = stringResource(R.string.share_target_change),
+                                    card = false,
+                                    onClick = actions.openTargetPicker,
                                 )
+                                val dirError = state.dirError
+                                if (dirError != null) {
+                                    Text(
+                                        shareText(dirError),
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 16.sp,
+                                        color = c.danger,
+                                        modifier = Modifier.padding(bottom = 8.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -856,7 +972,7 @@ private fun drawableOf(kind: ShareFileKind): Int = when (kind) {
 
 /** 文案解析:资源词条走 stringResource,嵌套参数递归解析(与传输页同一套做法)。 */
 @Composable
-private fun shareText(text: RowText): String = when (text) {
+internal fun shareText(text: RowText): String = when (text) {
     is RowText.Lit -> text.text
     is RowText.Join -> {
         val sb = StringBuilder()

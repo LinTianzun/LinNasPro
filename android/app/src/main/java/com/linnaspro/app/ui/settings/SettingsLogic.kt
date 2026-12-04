@@ -173,7 +173,7 @@ object SettingsLogic {
         return groups
     }
 
-    /** `/api/settings/info` 的 JSON → [SysInfoValues];字段名与旧 `showSysInfo` 一致。 */
+    /** `/api/settings` 的 JSON → [SysInfoValues];字段名与旧 `showSysInfo` 一致。 */
     fun sysInfoValues(json: JSONObject): SysInfoValues {
         val index = json.optJSONObject("index")
         val stats = index?.optJSONObject("stats")

@@ -1787,10 +1787,19 @@
     <string name="share_working_note">Uploading; keep the app in the foreground. Cancelling discards the uploaded chunks.</string>
     <string name="share_send_failed">Send failed: %1$s</string>
     <string name="share_queue_failed">Couldn\'t add to the upload queue: %1$s</string>
-    <string name="share_note">Files are uploaded to the most recently used folder. When sent to the space, they are merged into one message.</string>
+    <string name="share_note">Files are saved to the target folder (picked automatically when unset). When sent to the space, they are merged into one message.</string>
     <string name="share_error_note">You can retry, or check the server connection and sign-in first.</string>
     <string name="share_empty_hint">Share files or text from another app to start.</string>
     <string name="share_cancel_confirm_title">Cancel upload?</string>
     <string name="share_cancel_confirm_body">Uploaded chunks will be discarded; you can share again afterwards.</string>
     <string name="share_keep_uploading">Keep uploading</string>
+    <string name="share_target_change">Change</string>
+    <string name="share_target_dir_failed">Couldn\'t resolve the target folder; sending will fall back to auto select</string>
+    <string name="share_target_pick_title">Choose save location</string>
+    <string name="share_target_pick_libs">Writable libraries</string>
+    <string name="share_target_pick_save_to">Save to</string>
+    <string name="share_target_pick_use">Use this folder</string>
+    <string name="share_target_pick_failed">Couldn\'t read the folder. Please retry.</string>
+    <string name="share_target_pick_libs_failed">Couldn\'t load the libraries. Please retry.</string>
+    <string name="share_target_pick_no_writable">No writable library. Check the server connection and account permissions.</string>
 </resources>

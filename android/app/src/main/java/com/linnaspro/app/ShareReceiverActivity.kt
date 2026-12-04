@@ -19,6 +19,8 @@ import com.linnaspro.app.ui.share.ShareReceiverData
 import com.linnaspro.app.ui.share.ShareReceiverScreen
 import com.linnaspro.app.ui.share.ShareReceiverState
 import com.linnaspro.app.ui.share.ShareTarget
+import com.linnaspro.app.ui.share.ShareTargetLogic
+import com.linnaspro.app.ui.transfers.RowText
 import com.linnaspro.app.upload.UploadService
 import java.io.File
 import java.io.IOException
@@ -56,6 +58,12 @@ class ShareReceiverActivity : ComponentActivity() {
     private var workJob: Job? = null
     private var inFlight: LinNasProClient.UploadControl? = null
 
+    /** 当次拉到的库列表(选择器回库列表层时不必重新请求)。 */
+    private var cachedLibs: List<Library> = emptyList()
+
+    /** 库列表是否已成功拉过一次;false 时回库列表层要重新请求。 */
+    private var libsLoaded = false
+
     /** 用户点了取消:后台任务收尾时不再弹错误、也不再覆盖已经回到的待发送态。 */
     @Volatile
     private var cancelRequested = false
@@ -70,6 +78,15 @@ class ShareReceiverActivity : ComponentActivity() {
             state.selectTarget(target)
             if (target == ShareTarget.STORAGE) resolveDirIfNeeded()
         },
+        openTargetPicker = {
+            state.openPicker()
+            loadPickerLibs()
+        },
+        closeTargetPicker = { state.closePicker() },
+        pickerEnter = { vpath -> loadPickerDir(vpath) },
+        pickerUp = { upPickerDir() },
+        pickerRetry = { retryPicker() },
+        pickerConfirm = { confirmPickerDir() },
         removeFile = { uri -> state.removeFile(uri) },
         start = { beginDispatch() },
         cancelWork = { requestCancel() },
@@ -101,9 +118,11 @@ class ShareReceiverActivity : ComponentActivity() {
                 ShareReceiverScreen(state = state, actions = actions)
             }
         }
-        // 系统返回键与顶栏返回一致:上传中先确认,避免误触丢掉整次分享。
+        // 系统返回键与顶栏返回一致:上传中先确认;选择器里先退回接收页。
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = exitPage()
+            override fun handleOnBackPressed() {
+                if (state.pickerVisible) state.closePicker() else exitPage()
+            }
         })
         // 目标目录只影响「上传到存储库」,提前解析好供目标卡展示。
         if (connected()) resolveDirIfNeeded()
@@ -136,27 +155,157 @@ class ShareReceiverActivity : ComponentActivity() {
     // ---- 目标目录 ----
 
     /**
-     * 最近访问过的目录优先,否则第一个可写存储库根目录;没有可写库返回 ""。
+     * 解析本次的保存目录,优先级:
+     * 1. 用户上次手选的目录(`Prefs`,键 `share_target_dir`),且仍在可写库内、`ls` 成功;
+     * 2. 自动回落 [ShareTargetLogic.fallbackDir]:最近上传目录 → 第一个可写库根;
+     * 3. 无可用目录 → 空串(UI 显示「自动选择」并提示原因)。
      *
-     * 说明:旧实现没有「选择目录」交互(自动选最近目录),这里保持同一规则,
-     * 目标卡只展示解析结果,避免新增未经确认的行为。
+     * 注意:[LinNasProClient.libs] 内部吞异常返回空列表,拉库失败与「没有库」在这里
+     * 无法区分;两者都走回落,目标卡的解析失败提示由 [resolveDirIfNeeded] 覆盖。
      */
-    private fun resolveUploadDir(): String {
-        val libs = client.libs().filter { it.enabled && !it.readOnly }
+    private fun resolveTarget(): ShareTargetLogic.ResolvedTarget {
+        val libs = client.libs()
+        cachedLibs = libs
+        libsLoaded = true
         val recents = FavoritesStore.recents(this).filter { it.isDir }.map { it.vpath }
-        return ShareIntake.defaultUploadDir(recents, libs.map { it.id })
+        val fallback = ShareTargetLogic.fallbackDir(recents, libs)
+        val remembered = Prefs.get(ShareTargetLogic.PREF_KEY_SHARE_TARGET_DIR, "")
+        val usable = ShareTargetLogic.isWritableTarget(remembered, libs) && dirExists(remembered)
+        return ShareTargetLogic.ResolvedTarget(
+            dir = ShareTargetLogic.chooseInitialDir(remembered, usable, fallback),
+            libs = libs,
+        )
     }
 
-    /** 解析目标目录(失败时留空,UI 显示「自动选择」)。 */
+    /** 目录有效性:列表接口成功即视为可用(不存在 / 无权限会抛异常)。 */
+    private fun dirExists(vpath: String): Boolean {
+        val path = ShareTargetLogic.normalizeVpath(vpath)
+        if (path.isEmpty()) return false
+        return runCatching { client.ls(path) }.isSuccess
+    }
+
+    /** 解析目标目录(失败时留空并记录原因,不静默吞异常)。 */
     private fun resolveDirIfNeeded() {
         if (state.dir.isNotBlank() || state.dirLoading) return
+        if (!connected()) {
+            state.applyDir("")
+            state.applyDirError(RowText.Res(R.string.share_target_dir_failed))
+            return
+        }
         state.markDirLoading()
         lifecycleScope.launch {
-            val dir = withContext(Dispatchers.IO) {
-                runCatching { resolveUploadDir() }.getOrDefault("")
-            }
-            state.applyDir(dir)
+            val result = withContext(Dispatchers.IO) { runCatching { resolveTarget() } }
+            result.fold(
+                onSuccess = { resolved ->
+                    state.applyLibs(resolved.libs)
+                    state.applyDir(resolved.dir)
+                    state.applyDirError(
+                        if (resolved.dir.isBlank()) {
+                            RowText.Res(R.string.ui_no_writable_library_check_the)
+                        } else {
+                            null
+                        },
+                    )
+                },
+                onFailure = {
+                    state.applyDir("")
+                    state.applyDirError(RowText.Res(R.string.share_target_dir_failed))
+                },
+            )
         }
+    }
+
+    // ---- 选择保存位置 ----
+
+    /**
+     * 打开选择器后先拉可写库。
+     *
+     * [LinNasProClient.libs] 内部把网络异常吞成空列表,所以未配置服务器 / 未登录
+     * 这类必然失败在这里提前拦成错误态,避免与「真的没有可写库」混在一起。
+     */
+    private fun loadPickerLibs() {
+        state.beginPickerLoad("")
+        if (!connected()) {
+            state.pickerFailed(RowText.Res(R.string.share_target_pick_libs_failed))
+            return
+        }
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { client.libs() } }
+            result.fold(
+                onSuccess = { libs ->
+                    cachedLibs = libs
+                    libsLoaded = true
+                    state.applyLibs(libs)
+                    state.applyPickerLibs(ShareTargetLogic.writableLibs(libs))
+                },
+                onFailure = {
+                    state.pickerFailed(RowText.Res(R.string.share_target_pick_libs_failed))
+                },
+            )
+        }
+    }
+
+    /** 逐级浏览:传入完整虚拟路径(库根或更深),只列文件夹。 */
+    private fun loadPickerDir(vpath: String) {
+        val path = ShareTargetLogic.normalizeVpath(vpath)
+        if (path.isEmpty()) {
+            showPickerLibs()
+            return
+        }
+        state.beginPickerLoad(path)
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { client.ls(path) } }
+            result.fold(
+                onSuccess = { resp ->
+                    // 过滤文件与排序在 state 里统一做,这里只交原始条目。
+                    state.applyPickerFolders(resp.entries)
+                },
+                onFailure = {
+                    state.pickerFailed(RowText.Res(R.string.share_target_pick_failed))
+                },
+            )
+        }
+    }
+
+    /** 回上一级:库根再上一级回到库列表(用缓存,不重复请求)。 */
+    private fun upPickerDir() {
+        val parent = ShareTargetLogic.parentVpath(state.pickerPath)
+        if (parent.isEmpty()) {
+            showPickerLibs()
+        } else {
+            loadPickerDir(parent)
+        }
+    }
+
+    /**
+     * 展示已缓存的库列表层:只有本次还没成功拉过库才重新请求,
+     * 已经拉到「零个可写库」时直接展示空态,避免在上一级里反复打转。
+     */
+    private fun showPickerLibs() {
+        if (libsLoaded) {
+            state.applyPickerLibs(ShareTargetLogic.writableLibs(cachedLibs))
+        } else {
+            loadPickerLibs()
+        }
+    }
+
+    /** 重试当前层:库列表层重拉库,目录层重列目录。 */
+    private fun retryPicker() {
+        if (state.pickerAtLibs) loadPickerLibs() else loadPickerDir(state.pickerPath)
+    }
+
+    /**
+     * 确认当前目录:写本地偏好 + 更新目标卡;目录在上传时直接使用,不再自动覆盖。
+     *
+     * 校验在进入页面 / 浏览时已经做过(库可写 + `ls` 成功);这里只拒绝空路径。
+     */
+    private fun confirmPickerDir() {
+        val dir = ShareTargetLogic.normalizeVpath(state.pickerPath)
+        if (!ShareTargetLogic.canUseDir(dir)) return
+        Prefs.set(ShareTargetLogic.PREF_KEY_SHARE_TARGET_DIR, dir)
+        state.applyDir(dir)
+        state.applyDirError(null)
+        state.closePicker()
     }
 
     // ---- 派发 ----
@@ -298,7 +447,10 @@ class ShareReceiverActivity : ComponentActivity() {
         state.beginWorking()
         workJob = lifecycleScope.launch {
             try {
-                val dir = state.dir.ifBlank { withContext(Dispatchers.IO) { resolveUploadDir() } }
+                // 用户选过目录就直接用,只有还没解析出来才回落到自动选择。
+                val dir = state.dir.ifBlank {
+                    withContext(Dispatchers.IO) { runCatching { resolveTarget().dir }.getOrDefault("") }
+                }
                 if (dir.isBlank()) {
                     if (cancelRequested) return@launch
                     workJob = null
