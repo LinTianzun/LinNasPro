@@ -487,7 +487,7 @@ const currentSize = computed(() => {
 
 <style scoped>
 .music-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-4); }
-.music-head__title { font-size: var(--fs-2xl); font-weight: 760; letter-spacing: -0.02em; line-height: 1.1; }
+.music-head__title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
 .music-head__sub { margin-top: 4px; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .music-head__ops { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
 .music-head__ops :deep(.ln-btn) { white-space: nowrap; }
@@ -669,4 +669,9 @@ const currentSize = computed(() => {
 /* 嵌进媒体库时:撑满内容区、不再拉满视口高度(外层已有滚动) */
 .music--embedded { min-height: 0; height: 100%; padding-bottom: 0; }
 .music--embedded .music-hero { min-height: 0; }
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .music-head__title { font-size: var(--fs-xl); }
+}
 </style>

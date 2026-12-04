@@ -257,7 +257,7 @@ function skip() {
 <style scoped>
 .setup { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 760px; margin: 0 auto; }
 .setup__head { display: flex; flex-direction: column; gap: 4px; }
-.setup__h1 { font-size: var(--fs-xl); font-weight: 750; letter-spacing: -0.01em; }
+.setup__h1 { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .setup__sub { font-size: var(--fs-sm); color: var(--l-text-dim); }
 .setup__warn {
   font-size: var(--fs-sm);

@@ -14,6 +14,7 @@ import { toast } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
 import { fmtSize, fmtTime, fmtInt, fileKind } from '@/lib/format'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
 
 const router = useRouter()
@@ -441,7 +442,13 @@ function actAgo(sec: number): string {
                 </div>
               </div>
             </div>
-            <div v-if="!libRows.length" class="ovempty">还没有存储库，去「存储空间」添加一个目录。</div>
+            <LnEmptyState
+              v-if="!libRows.length"
+              compact
+              icon="drive"
+              title="还没有存储库"
+              hint="去「存储空间」添加一个目录,文件与媒体都从这里来。"
+            />
           </div>
         </article>
 
@@ -458,12 +465,12 @@ function actAgo(sec: number): string {
               </span>
               <span class="ovact__body">
                 <span class="ovact__txt">
-                  <b>{{ a.user }}</b> {{ a.action }}<template v-if="a.target"> · <code class="ovact__tg">{{ a.target }}</code></template>
+                  <b>{{ a.user }}</b> {{ a.action }}<template v-if="a.target && !a.target.startsWith('/api/')"> · <code class="ovact__tg">{{ a.target }}</code></template>
                 </span>
               </span>
               <span class="ovact__time" :title="fmtTime(a.time)">{{ actAgo(a.time) }}</span>
             </div>
-            <div v-if="!activities.length" class="ovempty">暂无活动记录</div>
+            <LnEmptyState v-if="!activities.length" compact icon="list" title="暂无活动记录" hint="上传、移动、删除等操作会记录在这里。" />
           </div>
         </article>
 
@@ -493,10 +500,14 @@ function actAgo(sec: number): string {
                 <span class="ovresume__bar"><i :style="{ width: r.pct + '%' }" /></span>
               </span>
             </button>
-            <div v-if="!resumeRows.length" class="ovempty" data-testid="ov-resume-empty">
-              暂无续播记录<br />
-              <small>在 Web 或手机播放视频后会出现在这里</small>
-            </div>
+            <LnEmptyState
+              v-if="!resumeRows.length"
+              compact
+              icon="play"
+              title="暂无续播记录"
+              hint="在 Web 或手机播放视频后,进度会同步到这里。"
+              data-testid="ov-resume-empty"
+            />
           </div>
         </article>
 
@@ -1281,13 +1292,6 @@ function actAgo(sec: number): string {
   white-space: nowrap;
 }
 
-.ovempty {
-  padding: 16px 8px;
-  text-align: center;
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-  line-height: 1.7;
-}
 
 @media (max-width: 1180px) {
   .ovk4 {
@@ -1309,5 +1313,10 @@ function actAgo(sec: number): string {
   .ovquick {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .ov__h1 { font-size: var(--fs-xl); }
 }
 </style>

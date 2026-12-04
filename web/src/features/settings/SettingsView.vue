@@ -143,10 +143,10 @@ watch(
   align-items: center;
   gap: var(--sp-2);
   margin: 0;
-  font-size: var(--fs-xl);
-  font-weight: 650;
-  letter-spacing: -0.012em;
-  line-height: 1.25;
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
 }
 /* 标题前的图标做成主色浅底小方块,比裸图标更有层次 */
 .settings-page__titleic {
@@ -243,5 +243,10 @@ watch(
     /* 给右下角的全局任务悬浮球让位,否则保存按钮会被压住 */
     padding-right: 68px;
   }
+}
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .settings-page__title { font-size: var(--fs-xl); }
 }
 </style>

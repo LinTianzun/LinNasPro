@@ -11,6 +11,7 @@ import { type MenuItem } from '@/components/ui/LnMenu.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnSkeleton from '@/components/ui/LnSkeleton.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
 import Breadcrumb from './Breadcrumb.vue'
 import DetailPanel from './DetailPanel.vue'
@@ -349,6 +350,16 @@ const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
   shares: { ic: 'link', title: '文件分享', sub: '全部分享链接' },
   trash: { ic: 'trash', title: '回收站', sub: '全部存储库的已删除条目' },
 }
+
+/** 聚合范围的空态文案:空态与加载态要能一眼分清 */
+const AGG_EMPTY: Record<string, { title: string; hint: string }> = {
+  favorites: { title: '还没有收藏', hint: '在文件列表里点条目右侧的星标,或选中后点「收藏」。' },
+  collections: { title: '还没有合集', hint: '选中文件或文件夹后点「加入合集」,也可以点右上角「新建合集」。' },
+  shares: { title: '还没有分享链接', hint: '在文件列表里选一个目录后点「分享」,分享链接会出现在这里。' },
+  trash: { title: '回收站是空的', hint: '删除的文件会先进入回收站,在保留期内都可以恢复。' },
+}
+const aggEmptyTitle = computed(() => (aggScope.value && AGG_EMPTY[aggScope.value]?.title) || '这个范围还没有内容')
+const aggEmptyHint = computed(() => (aggScope.value && AGG_EMPTY[aggScope.value]?.hint) || '换个范围看看,或先把文件上传到存储库。')
 
 /** 详情面板空态:当前范围/目录的摘要 */
 const idleSummary = computed(() => {
@@ -1334,11 +1345,6 @@ const headSub = computed(() => {
   const where = store.path && store.path !== '/' ? store.path : '/'
   return `${store.libName || '存储库'} · ${where} · ${store.entries.length} 项 · 已用 ${fmtSize(used)}`
 })
-function libCapacity(lib: RailLib): string {
-  const total = Math.max(0, lib.totalMB || 0)
-  const used = Math.max(0, total - (lib.freeMB || 0))
-  return `${fmtSize(used * 1024 * 1024)} / ${fmtSize(total * 1024 * 1024)}`
-}
 function openMkdir() {
   if (creating.value || !canPageWrite.value) return
   pendingTarget.value = ''
@@ -2236,20 +2242,6 @@ const showLoadMore = computed(
       <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
     </header>
 
-    <div v-if="!aggScope" class="browse__strip">
-      <span class="browse__strip-t">存储库</span>
-      <template v-if="railLibs.length">
-        <span v-for="lib in railLibs" :key="lib.id" class="browse__strip-i">
-          <b>{{ lib.name }}</b>
-          <span>{{ libCapacity(lib) }}</span>
-          <small v-if="lib.offline">离线</small>
-          <small v-else-if="lib.readOnly">只读</small>
-        </span>
-        <span class="browse__strip-note">我的文件 = 下列存储库路径的汇总</span>
-      </template>
-      <span v-else>尚未启用存储库</span>
-    </div>
-
     <div class="browse__wrap" :data-detail="detailTag ?? ''">
       <div v-if="railOpen" class="browse__railov" @click.self="railOpen = false" />
       <ScopeRail
@@ -2292,6 +2284,16 @@ const showLoadMore = computed(
         <LnIcon name="folder" :size="15" />
         <span>全部文件</span>
       </div>
+      <button
+        v-if="narrow"
+        class="browse__recent browse__detailbtn"
+        type="button"
+        data-testid="detail-open"
+        aria-label="查看详情"
+        @click="sheetOpen = true"
+      >
+        <LnIcon name="info" :size="15" /><span>详情</span>
+      </button>
       <button
         v-if="!aggScope"
         class="browse__recent"
@@ -2518,7 +2520,16 @@ const showLoadMore = computed(
             </button>
           </div>
         </div>
-        <div v-else class="agg__empty">{{ aggLoading ? '加载中…' : '这个范围还没有内容' }}</div>
+        <LnSkeleton v-if="aggLoading" :rows="5" variant="rows" class="agg__skel" />
+        <LnEmptyState
+          v-else
+          compact
+          :icon="aggInfo.ic"
+          :title="aggEmptyTitle"
+          :hint="aggEmptyHint"
+          class="agg__empty"
+          data-testid="agg-empty"
+        />
       </div>
       <LibraryGrid
         v-else-if="!store.libId && !typeKind"
@@ -2674,6 +2685,7 @@ const showLoadMore = computed(
       <DetailPanel
         v-if="!narrow || sheetOpen"
         class="browse__detail"
+        :class="{ 'is-open': sheetOpen }"
         :tag="detailTag"
         :entry="detailEntry"
         :type-row="typeRow"
@@ -3213,9 +3225,9 @@ const showLoadMore = computed(
   border-bottom: var(--stroke) solid var(--l-outline);
   background: var(--l-surface);
 }
-.browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 42px; padding: 6px var(--sp-3) 0; }
+.browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 38px; padding: 4px var(--sp-3) 0; }
 /* 第二行:类型筛选 + 排序 + 视图 + 全选;单列一行后 1440 下不再互相挤压 */
-.browse__head-l2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 4px var(--sp-3) 8px; flex-wrap: nowrap; }
+.browse__head-l2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 2px var(--sp-3) 6px; flex-wrap: nowrap; }
 .browse__head :deep(.crumbs) { flex: 1 1 auto; min-width: 120px; flex-wrap: nowrap; overflow: hidden; font-size: var(--fs-sm); white-space: nowrap; }
 
 /* 虚拟滚动的上下占位 */
@@ -3396,7 +3408,7 @@ const showLoadMore = computed(
 .tv__list--grid .tvrow {
   display: flex; flex-direction: column; align-items: stretch; gap: 0;
   padding: 0; overflow: hidden;
-  border: var(--stroke) solid var(--l-outline); border-radius: 14px;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg);
   background: var(--l-surface); min-height: 0;
   box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
   transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
@@ -3481,19 +3493,6 @@ const showLoadMore = computed(
   cursor: pointer;
 }
 .browse__railbtn:hover { color: var(--l-primary); border-color: var(--l-primary); }
-.browse__strip {
-  display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
-  padding: 8px var(--sp-3);
-  background: var(--l-surface); border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  font-size: var(--fs-caption); color: var(--l-text-dim);
-}
-.browse__strip-t { font-weight: 600; color: var(--l-text); }
-.browse__strip-i { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.browse__strip-i + .browse__strip-i::before { content: '·'; margin-right: var(--sp-2); color: var(--l-text-dim); }
-.browse__strip-i b { color: var(--l-text); font-weight: 600; }
-.browse__strip-i small { font-size: 10px; }
-.browse__strip-note { margin-left: auto; font-size: var(--fs-xs); color: var(--l-text-dim); }
 .browse__wrap {
   display: grid;
   grid-template-columns: 190px minmax(0, 1fr) 280px;
@@ -3504,7 +3503,7 @@ const showLoadMore = computed(
   min-height: 460px;
   overflow: hidden;
   border: var(--stroke) solid var(--l-outline);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: var(--l-surface);
   box-shadow: var(--card-shadow);
 }
@@ -3566,7 +3565,7 @@ const showLoadMore = computed(
   .browse__wrap { grid-template-columns: 170px minmax(0, 1fr); }
   /* 窄屏把详情变成底部抽屉:选中条目即可看,点 × 关闭。
      未选中任何条目时不渲染抽屉,避免一块空面板长期盖住左栏下半部分。 */
-  .browse__wrap[data-detail=''] .browse__detail { display: none; }
+  .browse__wrap[data-detail=''] .browse__detail:not(.is-open) { display: none; }
   .browse__detail {
     position: fixed;
     /* 让开左侧范围栏,抽屉不挡左栏点击 */
@@ -3576,7 +3575,6 @@ const showLoadMore = computed(
     z-index: 620;
     max-height: 62vh;
     overflow: auto;
-    box-shadow: 0 18px 44px rgb(15 23 42 / 22%);
     box-shadow: 0 18px 44px rgb(15 23 42 / 22%);
   }
   /* 抽屉里预览图别按 16:9 撑满整屏,否则下面的元信息与操作全被挤出可视区 */
@@ -3657,7 +3655,7 @@ const showLoadMore = computed(
   background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high)); color: var(--l-primary); }
 .aggcard__name { margin: 9px 11px 0; font-size: var(--fs-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aggcard__meta { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agg__empty { padding: 40px 8px; text-align: center; color: var(--l-text-dim); font-size: var(--fs-sm); }
+.agg__empty { padding: var(--sp-4) 0; }
 /* 列表模式:聚合卡片变成行(收藏/合集/分享/回收站/按类型都能切列表) */
 .agg__grid--list { display: flex; flex-direction: column; gap: 0; padding: 0 var(--sp-3); background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); overflow: hidden; }

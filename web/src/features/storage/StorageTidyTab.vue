@@ -2,6 +2,7 @@
 // 存储页 · 自动整理:按规则把命中文件移动到目标目录(只移动不删除,可整体撤销)。
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnField from '@/components/ui/LnField.vue'
@@ -402,7 +403,7 @@ onMounted(() => emit('api-ready', { load }))
     <template v-if="orgLoading && rules.length === 0">
       <span v-for="n in 3" :key="n" class="stv__skeleton stv__skeleton--row" />
     </template>
-    <p v-else-if="rules.length === 0" class="stv__empty-hint">还没有规则</p>
+    <LnEmptyState v-else-if="rules.length === 0" compact icon="settings" title="还没有规则" hint="新建一条整理规则,让重复/大文件自动归位。" />
   </div>
 
   <h3 class="stv__jobs-title">最近作业</h3>
@@ -432,7 +433,7 @@ onMounted(() => emit('api-ready', { load }))
     <template v-if="orgLoading && jobs.length === 0">
       <span v-for="n in 3" :key="n" class="stv__skeleton stv__skeleton--row" />
     </template>
-    <p v-else-if="jobs.length === 0" class="stv__empty-hint">还没有作业</p>
+    <LnEmptyState v-else-if="jobs.length === 0" compact icon="list" title="还没有作业" hint="规则执行后会在这里留下记录。" />
   </div>
   <LnPagination
     v-if="jobs.length > 0"

@@ -7,7 +7,7 @@ export async function login(page: Page): Promise<void> {
   await page.goto('/')
   await page.getByPlaceholder('输入用户名').fill('admin')
   await page.getByPlaceholder('输入密码').fill('admin')
-  await page.getByRole('button', { name: '登 录' }).click()
+  await page.getByRole('button', { name: '登录' }).click()
   await expect(page).toHaveURL(/#\/overview/)
 }
 

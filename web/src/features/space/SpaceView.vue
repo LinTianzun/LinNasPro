@@ -883,7 +883,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: var(--sp-4);
 }
-.space__title { font-size: var(--fs-xl); }
+.space__title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .space__sub {
   margin-top: var(--sp-1);
   font-size: var(--fs-sm);
@@ -1171,8 +1171,14 @@ onBeforeUnmount(() => {
 
 .composer {
   border-top: var(--stroke) solid var(--l-outline);
-  padding: 10px 76px 10px 12px;
+  /* 之前右侧留 76px 给任务悬浮球让位,现在 /space 上不再显示悬浮球 */
+  padding: 10px 12px;
   background: var(--l-surface);
+}
+@media (max-width: 720px) {
+  .composer { padding: 8px 10px; }
+  .composer__input { height: 38px; padding: 0 10px; }
+  .composer__send { padding: 0 14px; }
 }
 .composer__row { display: flex; align-items: center; gap: var(--sp-2); }
 .composer__send { height: 40px; }
@@ -1487,5 +1493,10 @@ onBeforeUnmount(() => {
 @media (max-width: 980px) {
   .sp2 { grid-template-columns: minmax(0, 1fr); height: auto; }
   .sp2__list { display: none; }
+}
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .space__title { font-size: var(--fs-xl); }
 }
 </style>

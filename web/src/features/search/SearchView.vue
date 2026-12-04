@@ -727,7 +727,7 @@ onMounted(() => {
 /* ===== 2026-12 视觉重做:对齐参考图(页头 + 搜索卡 + 双栏结果卡) ===== */
 .src-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); }
 .src-head__crumb { margin: 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
-.src-head__h1 { margin: 2px 0 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.015em; }
+.src-head__h1 { margin: 2px 0 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .src-head__sub { margin: 6px 0 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .src-head__stat { display: flex; gap: var(--sp-4); flex: none; padding-top: 6px; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .src-head__stat b { margin-left: 6px; color: var(--l-text); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
@@ -821,4 +821,9 @@ mark.search__hit { padding: 0 1px; border-radius: 3px; background: rgb(250 204 2
 mark.scard__hit { padding: 0 1px; border-radius: 3px; background: rgb(250 204 21 / 30%); color: var(--l-text); font-weight: 600; }
 .scard__dots { color: var(--l-text-dim); }
 .scard__more { margin: 0 12px 10px; color: var(--l-primary); font-size: var(--fs-caption); }
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .src-head__h1 { font-size: var(--fs-xl); }
+}
 </style>

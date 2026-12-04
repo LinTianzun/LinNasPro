@@ -184,3 +184,41 @@
 `web/src/router.ts`、`web/src/styles/tokens.css`、`web/src/styles/base.css`、`web/src/styles/popover.css`、`web/src/components/layout/AppLayout.vue`、`SideNav.vue`、`TopBar.vue`、`web/src/components/ui/` 下 `LnBtn/LnCard/LnChip/LnDrawer/LnEmptyState/LnErrorState/LnPageHead/LnSpinner`、`web/src/components/settings/SettingsSection.vue`、`web/src/features/settings/SettingsView.vue`、`SettingsNav.vue`、`settingsNav.ts`、`web/src/features/browse/BrowseView.vue`、`web/src/features/overview/OverviewView.vue`、`web/src/features/media/MediaView.vue`、`web/src/features/space/SpaceView.vue`、`web/src/features/music/MusicView.vue`、`web/src/features/combo/ComboView.vue`、`web/src/features/vault/VaultView.vue`、`web/src/components/browse/Breadcrumb.vue`、`web/src/components/taskcenter/TaskCenter.vue`、`web/src/features/storage/StorageOverviewTab.vue`、`StorageTidyTab.vue`、`web/src/features/inbox/InboxView.vue`、`web/src/features/search/SearchView.vue`；以及 `server/ui/dist/assets` 产物体积、服务端静态资源响应头。
 
 > 说明：本次只做读取与评估，未改动 `web/src`、`server/` 任何文件，未提交 git。
+---
+
+## 修复进度（2026-12-04，Web 2.3.4 / 服务端 1.18.20）
+
+按本报告的清单做了一轮集中修复，**不只改文档**：代码已改、测试与真机探针均已验证。
+
+**已修复**
+
+- #1 内容宽度：`AppLayout.vue` 的 `.shell__main > *` 加 `width:100%; max-width: var(--page-max); margin-inline:auto` —— `--page-max` 从「零引用」变为唯一尺度来源（1920 下内容宽 1280、居中）。
+- #2 内头高度：`.browse__head-l1` 42→38px、`.browse__head-l2` padding 4/8→2/6（85→76px）。
+- #3 聚合范围三态：新增 `LnSkeleton`（骨架屏）与 `LnEmptyState`（按范围给出标题与提示），替换 `BrowseView` 的一行灰字。
+- #4 圆角与重复阴影：14px → `var(--radius-lg)`；删掉重复的 `box-shadow`。
+- #5 容量条重复：删除 `.browse__strip` 及 `libCapacity()`，容量只保留在页头副标题。
+- #6 右栏未选中态：`DetailPanel` 改为「未选择文件 + 一句说明 + 位置」，不再展示 0 值统计（与页头数字矛盾）。
+- #7 详情抽屉左边界：≤1180 改 `left: var(--sp-3)`，不再按侧栏宽度硬算。
+- #9 概览空态：三处裸 `.ovempty` 换 `LnEmptyState compact`；活动标题过滤 `/api/...`。
+- #10 媒体库双轴：类型/视图两组各加轴标签，≤720 横向滚动不换行。
+- #11 / #12 设置页标题与图标底板：20/650 → 24/700/-0.01em；底板圆角 9 → 8。
+- #13 设置分节折叠：窄屏只折叠首张之后，首张保持展开。
+- #14 抽屉可访问名：`LnDrawer` 面板改 `role="dialog"` + `aria-label`（不再是无名 aside）。
+- #15 侧栏分组导航补 `aria-label`。
+- #20 悬浮球：`hideTaskFab` 覆盖 `/space`，对话空间输入条右侧 76px 让位改回 12px。
+- #21 对话空间标题 20 → 24/700，≤720 紧凑内边距。
+- #22 断点：`MOBILE_MAX` 899 → 900，与 CSS 一致。
+- #23 输入框焦点：补主色光晕（静态回退 + `color-mix`）。
+- #24 焦点环：`base.css` 两处 `:focus-visible` 合并为一处。
+- 页级：登录按钮「登 录」→「登录」+ 字距样式（e2e 11 处选择器同步）；存储概览/整理/收集箱空态统一；我的文件窄屏新增「详情」入口；10 个页面补 ≤720 标题降级。
+
+**部分修复**
+
+- #26 页头组件：**未抽** `LnPageHead` 组件，改为逐页统一字号与字距（抽组件会牵动 11 个页面的模板，留作后续）。
+- #18 「添加存储库」入口：核实后**不是不可达**（`StorageOverviewTab` 有入口），只把 `SideNav.vue` 里的死分支标记为待删。
+
+**未做（结构性，见附录 B 的 3 批顺序）**
+
+- `BrowseView.vue` 进一步拆分（详情/选择栏/快捷操作各归其位）、`StorageView` 各 tab 的卡片语义化、`tokens.css` 与 `base.css` 的冗余清理、`LnCard`/`LnPageHead` 抽公共组件。
+
+**验证方式**：`web/e2e/layout.spec.ts`（5 例：内容宽度、标题字号、轴标签与窄屏滚动、详情抽屉、悬浮球）+ 设置页移动端 1 例；Vitest 41 文件 294 例、Playwright 111 例全绿；探针实例实拍 1920/1100/430 三档。

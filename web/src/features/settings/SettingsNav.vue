@@ -39,7 +39,7 @@ const groups = computed(() =>
 </script>
 
 <template>
-  <aside class="settings-nav" data-testid="settings-nav">
+  <aside class="settings-nav" data-testid="settings-nav" aria-label="设置分组">
     <div class="settings-nav__search">
       <LnIcon name="search" :size="14" class="settings-nav__search-ic" />
       <input

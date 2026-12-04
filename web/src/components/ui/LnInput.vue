@@ -78,6 +78,8 @@ defineExpose({ focus })
 .ln-input__el:focus {
   outline: none;
   border-color: var(--l-primary);
+  box-shadow: 0 0 0 3px var(--l-outline);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 22%, transparent);
 }
 .ln-input__el:disabled { opacity: 0.55; }
 .ln-input__el[type='password'], .ln-input__el:not([type='password']) { padding-right: 36px; }

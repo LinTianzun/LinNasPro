@@ -11,7 +11,7 @@ test.describe('保险箱', () => {
     await page.goto('/')
     await page.getByPlaceholder('输入用户名').fill('admin')
     await page.getByPlaceholder('输入密码').fill('admin')
-    await page.getByRole('button', { name: '登 录' }).click()
+    await page.getByRole('button', { name: '登录' }).click()
 
     // 导航到保险箱
     await page.getByRole('link', { name: '隐私保险箱' }).click()
@@ -52,7 +52,7 @@ test.describe('保险箱', () => {
     await page.goto('/')
     await page.getByPlaceholder('输入用户名').fill('admin')
     await page.getByPlaceholder('输入密码').fill('admin')
-    await page.getByRole('button', { name: '登 录' }).click()
+    await page.getByRole('button', { name: '登录' }).click()
     await page.getByRole('link', { name: '隐私保险箱' }).click()
 
     // 错误密码

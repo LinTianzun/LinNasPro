@@ -1,15 +1,16 @@
 <script setup lang="ts">
 // 空状态:同心圆占位(对应 Android bg_empty)+ 标题 + 说明。
+// compact 用于卡片内/侧栏这种小空间:缩小插画与内边距,避免把容器撑高。
 import LnIcon from './LnIcon.vue'
 
 withDefaults(
-  defineProps<{ icon?: string; title: string; hint?: string }>(),
-  { icon: '', hint: '' },
+  defineProps<{ icon?: string; title: string; hint?: string; compact?: boolean }>(),
+  { icon: '', hint: '', compact: false },
 )
 </script>
 
 <template>
-  <div class="ln-empty">
+  <div class="ln-empty" :class="{ 'ln-empty--compact': compact }">
     <div class="ln-empty__art">
       <span class="ln-empty__ring" />
       <span class="ln-empty__ring ln-empty__ring--inner" />
@@ -65,4 +66,10 @@ withDefaults(
   max-width: 420px;
 }
 .ln-empty__actions { margin-top: var(--sp-2); }
+/* 紧凑版:卡片/侧栏里用,插画 56px、上下留白减半 */
+.ln-empty--compact { gap: 6px; padding: var(--sp-4) var(--sp-3); }
+.ln-empty--compact .ln-empty__art { width: 56px; height: 56px; }
+.ln-empty--compact .ln-empty__ring--inner { inset: 11px; }
+.ln-empty--compact .ln-empty__ic { --ic-size: 18px; }
+.ln-empty--compact .ln-empty__title { font-size: var(--fs-sm); }
 </style>

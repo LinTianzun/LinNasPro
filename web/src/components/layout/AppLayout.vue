@@ -20,7 +20,7 @@ import { useUiStore } from '@/stores/ui'
 import { useAudioController } from '@/lib/audioController'
 import { useHotkeys } from '@/lib/hotkeys'
 
-const MOBILE_MAX = 899
+const MOBILE_MAX = 900
 
 const app = useAppStore()
 const auth = useAuthStore()
@@ -28,8 +28,8 @@ const ui = useUiStore()
 const tasks = useTaskStore()
 const router = useRouter()
 const route = useRoute()
-// /tasks 是整页任务中心,fab 由页面内面板替代
-const hideTaskFab = computed(() => route.path === '/tasks')
+// /tasks 是整页任务中心、/space 底部是输入框,fab 在这两处会盖住操作
+const hideTaskFab = computed(() => route.path === '/tasks' || route.path === '/space')
 // 全局音频控制器:桥接 player store 与 audioEngine(音乐页内嵌卡 + 迷你播放器共用)。
 useAudioController()
 
@@ -91,7 +91,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="shell" :class="{ 'shell--nav-collapsed': ui.navCollapsed }">
-    <aside v-if="!isMobile" class="shell__sidebar">
+    <aside v-if="!isMobile" class="shell__sidebar" aria-label="主导航">
       <SideNav :space-unread="app.spaceUnread" :collapsed="ui.navCollapsed" />
     </aside>
 
@@ -198,6 +198,12 @@ onBeforeUnmount(() => {
   overscroll-behavior: contain;
   padding: var(--sp-4) clamp(var(--sp-4), 2.2vw, var(--sp-8)) var(--sp-8);
   width: 100%;
+}
+/* 内容最大宽度:之前 --page-max 定义了却没人用,1920 下正文被拉到 1620px,行长失控 */
+.shell__main > :deep(*) {
+  width: 100%;
+  max-width: var(--page-max);
+  margin-inline: auto;
 }
 
 .hk + .hk { margin-top: var(--sp-4); }

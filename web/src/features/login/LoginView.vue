@@ -96,7 +96,7 @@ async function submit() {
         </p>
 
         <LnBtn variant="primary" block :loading="busy" @click="submit">
-          {{ multiUser ? '登 录' : '进 入' }}
+          <span class="login__go">{{ multiUser ? '登录' : '进入' }}</span>
         </LnBtn>
       </form>
 
@@ -176,4 +176,6 @@ async function submit() {
   color: var(--l-text-dim);
   text-align: center;
 }
+/* 中文两字按钮用字距做视觉平衡,而不是往文本里塞空格(读屏与 getByRole 都读不到空格) */
+.login__go { letter-spacing: 0.32em; padding-left: 0.32em; }
 </style>

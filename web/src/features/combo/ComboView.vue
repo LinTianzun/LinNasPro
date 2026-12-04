@@ -324,7 +324,7 @@ async function deleteCombo() {
   transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 .combo__back:hover { color: var(--l-text); background: var(--l-surface-high); }
-.combo__title { font-size: var(--fs-2xl); font-weight: 760; letter-spacing: -0.02em; line-height: 1.15; }
+.combo__title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
 .combo__sub { margin-top: 3px; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .combo__ops { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .combo__filter { width: 176px; }
@@ -443,5 +443,10 @@ async function deleteCombo() {
 @media (max-width: 720px) {
   .combo__filter { width: 100%; }
   .combo__ops { width: 100%; }
+}
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .combo__title { font-size: var(--fs-xl); }
 }
 </style>

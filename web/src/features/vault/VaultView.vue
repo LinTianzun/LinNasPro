@@ -1865,4 +1865,9 @@ useHotkeys(
   color: var(--l-text-dim);
   font-size: 10.5px;
 }
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .vhead__h1 { font-size: var(--fs-xl); }
+}
 </style>

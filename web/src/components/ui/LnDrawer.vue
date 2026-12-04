@@ -34,7 +34,13 @@ watch(
   <Teleport to="body">
     <Transition :name="`ln-drawer-${side}`">
       <div v-if="modelValue" class="ln-drawer__mask" @click.self="close">
-        <aside class="ln-drawer__panel" :class="`ln-drawer__panel--${side}`" role="dialog" aria-modal="true">
+        <div
+          class="ln-drawer__panel"
+          :class="`ln-drawer__panel--${side}`"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="title || '面板'"
+        >
           <header v-if="title" class="ln-drawer__head">
             <h2 class="ln-drawer__title">{{ title }}</h2>
             <button class="ln-drawer__close" type="button" title="收起" @click="close">✕</button>
@@ -42,7 +48,7 @@ watch(
           <div class="ln-drawer__body">
             <slot />
           </div>
-        </aside>
+        </div>
       </div>
     </Transition>
   </Teleport>

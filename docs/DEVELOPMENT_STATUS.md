@@ -10,7 +10,7 @@
 |---|---|---|
 | Windows 服务端 | 1.18.19 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.8.92（versionCode 101，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.3.3（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Web 管理端 | 2.3.4（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -31,6 +31,8 @@
 - CI：`.github/workflows/ci.yml` 四个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
+
+- 2026-12-04 **按《Web 设计评估》修复页面尺度 / 三态 / 移动端(Web 2.3.4 / 服务端 1.18.20)** —— 新增 `LnSkeleton`(骨架屏)与 `web/e2e/layout.spec.ts`;`AppLayout` 的 `.shell__main` 首次真正用上 `--page-max`(内容 1280px 居中),`MOBILE_MAX` 899→900,`hideTaskFab` 覆盖 `/space`;页头标题统一 24px/700/-0.01em 并给 10 个页面补 ≤720 降级;`BrowseView` 删除与页头重复的容量条(连带 `libCapacity`)、内头 85→76px、聚合空态改 `LnSkeleton`+`LnEmptyState`(按范围文案)、窄屏新增「详情」抽屉入口;`DetailPanel` 未选中改成「未选择文件」不再显示 0 值统计;概览三处裸文字空态统一、活动标题过滤 `/api/...`;媒体库类型/视图加轴标签与窄屏横向滚动;`SpaceView` 去掉给悬浮球的 76px 让位、≤720 紧凑内边距;`SettingsSection` 窄屏只折叠首张之后;`LoginView` 按钮文案改「登录」+ 字距;`LnDrawer`/侧栏补可访问名称、`LnInput` 焦点光环、`base.css` 焦点环去重;存储概览/整理/收集箱空态统一。测试:Vitest 41 文件 294 例、Playwright **111 例**(新增 layout 5 + 设置移动端 1)、`vue-tsc`/ESLint/Go 全绿;探针实测 1920 内容 1280 居中、标题 24px、1100 详情入口、430 设置首节展开、`/space` 无 `.tcfab`。
 
 - 2026-12-04 **媒体库隐藏参与查重 / 收藏与合集就地观看 / 媒体库「播放」互斥 + Web 设计评估(Web 2.3.3 / 服务端 1.18.19)** —— 重复文件扫描不再排除「仅媒体库隐藏」的路径(`server/analysis.go` 去掉两处 MediaHide 过滤),新增 `server/dup_media_hide_test.go` 断言隐藏目录的同内容文件被扫成同一组;收藏与合集里的视频/音乐/图片改为当前页就地播放或看图(`BrowseView.openAggMedia`、`ComboView.open` 走 `usePlayerStore`),不再跳转 `/music` 或回所在库;媒体库「播放」移到类型段末尾成为互斥选项(选中后左侧类型与视图段都不再高亮、视图按钮禁用)。新增 `docs/WEB_DESIGN_EVALUATION.md`:20 个页面逐页评分、1440/430/1920 三档实测无横向溢出、页头标题 5 种字号与 `--page-max` 零引用、空态/加载/错误三态写法分裂、移动端 FAB 压住发送按钮等硬伤,附 30 条带文件行号改进清单与 3 批落地顺序。测试:新增 `dup_media_hide_test.go`、`aggregate.spec.ts` 2 例、`combo.spec.ts` 互斥例;Vitest 41 文件 / 294 例、Playwright 105 例、`vue-tsc`/ESLint 干净、Go `go vet` + 全量 `go test ./...` 通过。
 - 2026-12-04 **系统设置:存储库的排除 / 媒体隐藏可视化编辑(Web 2.3.2 / 服务端 1.18.18)** —— 设置 → 存储与索引 新增「存储库与隐藏规则」,每个存储库一张卡,把两类规则做成标签式编辑:完全隐藏(既不显示也不索引)与仅媒体库隐藏(仍可搜索,只是不进媒体库)。支持输入相对路径回车/点「添加」、标签 × 移除、「从目录选择」自动换算相对库根,校验盘符/UNC 绝对路径、`..` 越界、超长与重复项;按库「保存规则 / 放弃修改」并显示「有未保存的改动 / 与服务端一致」,保存时整体回传名称、路径、只读与启用状态(避免只读被重置),非管理员只读。服务端 `POST /api/libs/update` 增加 `mediaHide` 字段并复用 `setMediaHide`(归一/去重/祖先覆盖后代),排除规则清洗同时收紧。测试:新增 `server/lib_rules_test.go` 3 例、`web/src/components/settings/libRules.test.ts` 12 例、`web/e2e/settings.spec.ts` 3 例;Vitest 41 文件 / 294 例、Playwright 全量、`vue-tsc`/ESLint 干净、Go `go vet` + 全量 `go test ./...` 通过。

@@ -143,14 +143,12 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
     <!-- 未选中:显示当前目录/范围的摘要,而不是一个大数字 -->
     <template v-else-if="!tag">
       <div class="dpanel__idle">
-        <div class="dpanel__idle-h" :title="idleSummary.label">{{ idleSummary.label }}</div>
+        <div class="dpanel__idle-ic"><LnIcon name="info" :size="20" /></div>
+        <div class="dpanel__idle-h">未选择文件</div>
+        <p class="dpanel__idle-tip">在左侧选中条目后,这里会显示预览、元信息与操作。</p>
         <dl class="dpanel__rows dpanel__rows--idle">
-          <div><dt>文件夹</dt><dd>{{ idleSummary.dirs }}</dd></div>
-          <div><dt>文件</dt><dd>{{ idleSummary.files }}</dd></div>
-          <div><dt>合计</dt><dd>{{ fmtSize(idleSummary.bytes) }}</dd></div>
           <div><dt>位置</dt><dd class="dpanel__path" :title="idleSummary.where">{{ idleSummary.where }}</dd></div>
         </dl>
-        <small class="dpanel__idle-tip">点击左侧条目查看详情;选中后可下载、分享、重命名、移动或删除</small>
       </div>
     </template>
 
@@ -262,7 +260,7 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dpanel__rows--idle { padding: 0; }
+.dpanel__rows--idle { padding: 0; margin-top: var(--sp-1); }
 .dpanel__idle-tip { padding: 0 2px; font-size: var(--fs-xs); line-height: 1.7; color: var(--l-text-dim); }
 @media (max-width: 900px) {
   /* 触控目标不小于 44px */

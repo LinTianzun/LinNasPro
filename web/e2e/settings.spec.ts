@@ -113,6 +113,21 @@ test.describe('系统设置(方案 A 骨架)', () => {
     await login(page)
   })
 
+  test('移动端首张分节保持展开,其余收起', async ({ page }) => {
+    // 之前 ≤900px 全部默认折叠,进去是一片只有标题的空白页。
+    await page.setViewportSize({ width: 430, height: 860 })
+    await page.goto('/#/settings')
+    const secs = page.locator('.set__sec')
+    await expect(secs.first()).toBeVisible()
+    await expect(secs.first()).toHaveClass(/set__sec--open/)
+    // 首张展开后,它的内容直接可见(以前进去是一片只有标题的空白)
+    await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeVisible()
+    // 有多张时,第二张之后默认收起,避免整页过长
+    if ((await secs.count()) > 1) {
+      await expect(secs.nth(1)).not.toHaveClass(/set__sec--open/)
+    }
+  })
+
   test('左侧分组导航存在,点击切换面板页', async ({ page }) => {
     await page.goto('/#/settings')
     await expect(page.getByTestId('settings-nav')).toBeVisible()
@@ -198,20 +213,25 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
     await expect(page.getByTestId('space-cleanup')).toBeVisible()
   })
 
-  test('窄屏为手风琴:分节默认收起,备份开关是 switch 语义', async ({ page }) => {
+  test('窄屏为手风琴:首张展开、备份开关是 switch 语义', async ({ page }) => {
     await page.setViewportSize({ width: 430, height: 860 })
     await page.goto('/#/settings')
     const sec = page.getByTestId('sec-set-general')
     await expect(sec).toBeVisible()
+    // 首张分节默认展开(2026-12-04 修复:之前 ≤900 全部收起,页面等于空白)
+    await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeVisible()
+    // 点标题可收起,再点展开
+    await sec.getByRole('button', { name: /服务器名称/ }).click()
     await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeHidden()
     await sec.getByRole('button', { name: /服务器名称/ }).click()
     await expect(page.getByPlaceholder('例如:林知雨的NAS')).toBeVisible()
 
     await page.getByTestId('settings-nav-toggle').click()
     await page.getByTestId('settings-nav-backup').click()
-    // 窄屏下每个分节也默认收起:先展开「异地备份」再操作开关
+    // 该页首张分节默认展开,其余收起:按 aria-expanded 判断,只有收起时才点开
     const backupSec = page.getByTestId('sec-set-backup')
-    await backupSec.getByRole('button', { name: /定时备份/ }).click()
+    const backupHead = backupSec.getByRole('button', { name: /定时备份/ })
+    if ((await backupHead.getAttribute('aria-expanded')) !== 'true') await backupHead.click()
     const sw = page.getByTestId('backup-enabled')
     await expect(sw).toHaveAttribute('role', 'switch')
     await expect(sw).toHaveAttribute('aria-checked', 'false')

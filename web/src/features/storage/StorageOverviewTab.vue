@@ -953,7 +953,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
         <span class="stv__stalemeta">{{ fmtSize(it.size) }} · {{ formatAgo(it.modTime) }}</span>
       </button>
     </div>
-    <p v-else class="stv__empty-hint">近一年内都有修改,没有需要归档的旧文件</p>
+    <LnEmptyState v-else compact icon="folder" title="没有需要归档的旧文件" hint="近一年内都有修改。" />
   </LnCard>
 
   <div v-if="libsLoading && !libOverview" class="stv__libgrid">
@@ -1122,13 +1122,13 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
           <span class="stv__kind-pct">{{ k.pct }}%</span>
         </div>
       </div>
-      <p v-else class="stv__empty-hint">
-        {{
-          breakGroup === 'dir'
-            ? '还没有索引数据,完成一次索引后这里会展示目录占用'
-            : '还没有索引数据,完成一次索引后这里会展示文件类型构成'
-        }}
-      </p>
+      <LnEmptyState
+        v-else
+        compact
+        icon="pie"
+        title="还没有索引数据"
+        :hint="breakGroup === 'dir' ? '完成一次索引后这里会展示目录占用。' : '完成一次索引后这里会展示文件类型构成。'"
+      />
       <p v-if="breakRest" class="stv__dim">
         其余 {{ breakRest.count }} 项 · {{ fmtSize(breakRest.bytes) }}
       </p>
@@ -1166,7 +1166,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
           <span class="stv__feed-dot" :class="{ 'stv__feed-dot--bad': r.status >= 400 }" />
         </li>
       </ul>
-      <p v-else class="stv__empty-hint">暂无活动记录</p>
+      <LnEmptyState v-else compact icon="list" title="暂无活动记录" hint="索引、巡检等后台动作会记录在这里。" />
 
       <template v-if="overviewAlerts.length">
         <h3 id="stv-alerts" class="stv__card-title stv__card-title--gap">

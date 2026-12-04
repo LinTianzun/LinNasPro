@@ -505,6 +505,7 @@ const sizeOptions = [
     </div>
 
     <div class="med__bar">
+      <span class="med__axis">类型</span>
       <div class="med__seg">
         <button
           v-for="t in TYPES"
@@ -528,6 +529,7 @@ const sizeOptions = [
           播放
         </button>
       </div>
+      <span class="med__axis">视图</span>
       <div class="med__seg">
         <button
           v-for="v in visibleViews"
@@ -933,6 +935,15 @@ const sizeOptions = [
 .med__sub { margin-top: 4px; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .med__acts { display: flex; gap: var(--sp-2); flex: none; }
 .med__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+/* 两条正交轴(类型 / 视图)之前长得一模一样,加个小标签,一眼能分出哪条管什么 */
+.med__axis { font-size: var(--fs-xs); color: var(--l-text-dim); letter-spacing: 0.02em; margin-left: var(--sp-2); }
+.med__axis:first-child { margin-left: 0; }
+@media (max-width: 720px) {
+  .med__bar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .med__bar::-webkit-scrollbar { display: none; }
+  .med__axis { flex: none; }
+  .med__seg { flex: none; }
+}
 .med__seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--l-surface-high); }
 .med__seg button {
   height: calc(var(--touch-target) - 12px);
@@ -1011,4 +1022,9 @@ const sizeOptions = [
 .med__player { display: flex; flex-direction: column; gap: var(--sp-3); padding-bottom: var(--sp-4); }
 .med__player-bar { display: flex; align-items: center; gap: var(--sp-3); }
 .med__player-hint { font-size: var(--fs-xs); color: var(--l-text-dim); }
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .med__h1 { font-size: var(--fs-xl); }
+}
 </style>

@@ -240,4 +240,9 @@ async function run(key: string) {
 @media (max-width: 720px) {
   .tk__acts { grid-template-columns: 1fr; }
 }
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .tk__h1 { font-size: var(--fs-xl); }
+}
 </style>

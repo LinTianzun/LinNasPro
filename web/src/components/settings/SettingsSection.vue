@@ -22,7 +22,11 @@ const badgeText = computed(() => props.badge || (props.danger ? '危险' : ''))
 const open = ref(props.defaultOpen)
 
 onMounted(() => {
-  if (props.defaultOpen && window.innerWidth <= 900) open.value = false
+  if (!props.defaultOpen || window.innerWidth > 900) return
+  // 移动端只把「第二张之后」收起:首张保持展开,否则整页进去全是收起状态、看不到任何内容。
+  const el = document.getElementById(props.id)
+  const siblings = el?.parentElement?.querySelectorAll(':scope > .set__sec') ?? []
+  if (siblings.length > 1 && siblings[0] !== el) open.value = false
 })
 </script>
 

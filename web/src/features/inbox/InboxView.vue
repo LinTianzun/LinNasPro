@@ -321,9 +321,13 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
               <button type="button" class="ibox-detail__op ibox-detail__op--danger" @click="doDiscard(activeBox, [f.name])">丢弃</button>
             </span>
           </div>
-          <p v-if="!activeBox.pending.length" class="ibox-detail__empty">
-            暂无待审核文件,把收集链接发给对方即可开始接收
-          </p>
+          <LnEmptyState
+            v-if="!activeBox.pending.length"
+            compact
+            icon="inbox"
+            title="暂无待审核文件"
+            hint="把收集链接发给对方,上传的文件会先出现在这里等你审核。"
+          />
         </div>
 
         <footer class="ibox-detail__ft">

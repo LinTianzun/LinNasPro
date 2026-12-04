@@ -13,7 +13,7 @@ test.describe('文件上传', () => {
     await page.goto('/')
     await page.getByPlaceholder('输入用户名').fill('admin')
     await page.getByPlaceholder('输入密码').fill('admin')
-    await page.getByRole('button', { name: '登 录' }).click()
+    await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/#\/overview/)
 
     // 导航到浏览页
@@ -29,7 +29,7 @@ test.describe('文件上传', () => {
     await page.goto('/')
     await page.getByPlaceholder('输入用户名').fill('admin')
     await page.getByPlaceholder('输入密码').fill('admin')
-    await page.getByRole('button', { name: '登 录' }).click()
+    await page.getByRole('button', { name: '登录' }).click()
     await goBrowseLib1(page)
 
     // 构造一个真实的 File 对象(用 Buffer)塞进 hidden <input type="file">
@@ -56,7 +56,7 @@ test.describe('文件上传', () => {
     await page.goto('/')
     await page.getByPlaceholder('输入用户名').fill('admin')
     await page.getByPlaceholder('输入密码').fill('admin')
-    await page.getByRole('button', { name: '登 录' }).click()
+    await page.getByRole('button', { name: '登录' }).click()
     await goBrowseLib1(page)
 
     // 覆盖 init:返回 received=0 让 UploadEngine 进入 chunk 循环
