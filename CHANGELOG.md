@@ -1,3 +1,9 @@
+## 未发布（Android 1.9.66，2026-12-04）
+
+- 传输页整页 Jetpack Compose 化：`ui/transfers/TransferScreen.kt`（单 LazyColumn：提示条 → 备份卡 → 主色渐变总览 → 上传队列 → 离线缓存 → 下载与下载位置 → 服务端任务）+ `TransferUiData.kt` 纯映射层；1Hz 刷新改为「映射 → 值变了才写 state」的快照去重，任务行带稳定 key，避免整页重组。
+- 删除 `item_transfer.xml` 与旧 renderer 的 findViewById 绑定；`activity_main.xml` 的传输页收敛为单个 `ComposeView`（961 → 370 行）；行内暂停/继续、重试、取消、删除本地缓存、打开、清除已完成等操作行为不变。
+- 新增 `TransferUiDataTest` 16 例；传输页截图基线整页重录。
+
 ## 未发布（Android 1.9.65，2026-12-04）
 
 - 备份与恢复：本机设备名称改为**直接读取「设备管理」里的本机命名**（别名优先，其次历史本地命名，最后机型名），请求头 `X-Device-Name`、备份设置展示、后台备份 worker 三处统一口径，避免命名不一致导致本机被服务端当成新设备、连接异常。

@@ -175,7 +175,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 UiPrefs.setDownloadTree(this, uri.toString())
                 val name = queryTreeName(uri)
                 UiPrefs.setDownloadTreeName(this, name)
-                binding.setDownloadDir.text = name
+                transferTab.refreshDownloadDir()
                 toast("下载将保存到「$name」")
             } catch (e: Exception) {
                 toast("无法使用该文件夹:${e.message ?: "权限被拒绝"}")
@@ -254,11 +254,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { handleBack() }
         })
-
-        binding.btnClearFinished.setOnClickListener {
-            UploadService.clearFinished()
-            transferTab.refresh()
-        }
 
         if (ServerConfig.baseUrl.isBlank()) {
             settingsTab.showDiscoveryDialog()
@@ -861,7 +856,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         sheet.tonal("清除") {
             UiPrefs.setDownloadTree(this, "")
             UiPrefs.setDownloadTreeName(this, "")
-            binding.setDownloadDir.text = "下载目录"
+            transferTab.refreshDownloadDir()
             sheet.dismiss()
             toast(getString(R.string.ui_switched_back_to_the_app))
         }

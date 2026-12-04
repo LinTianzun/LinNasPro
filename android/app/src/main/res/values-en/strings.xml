@@ -1701,4 +1701,13 @@
     <string name="media_c_folders_count">Folders (%1$d)</string>
     <string name="media_c_media_count">Media (%1$d)</string>
     <string name="media_c_up">Up</string>
+    <!-- Transfer page Compose rewrite: row state text moved out of the controller. -->
+    <string name="transfer_c_caching">Caching %1$d%%</string>
+    <string name="transfer_c_paused_pct">Paused %1$d%%</string>
+    <string name="transfer_c_cached_saved">Cached · Saved to “%1$s”</string>
+    <string name="transfer_c_failed">Failed: %1$s</string>
+    <string name="transfer_c_failed_tight">Failed:%1$s</string>
+    <string name="transfer_c_state_error">%1$s · %2$s</string>
+    <string name="transfer_c_remove">Remove</string>
+    <string name="transfer_c_delete">Delete</string>
 </resources>

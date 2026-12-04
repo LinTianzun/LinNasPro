@@ -49,6 +49,15 @@ import com.linnaspro.app.ui.me.MeProfile
 import com.linnaspro.app.ui.me.MeScreen
 import com.linnaspro.app.ui.trash.TrashScreen
 import com.linnaspro.app.ui.trash.TrashUiState
+import com.linnaspro.app.ui.transfers.RowAction
+import com.linnaspro.app.ui.transfers.RowIcon
+import com.linnaspro.app.ui.transfers.RowText
+import com.linnaspro.app.ui.transfers.RowTone
+import com.linnaspro.app.ui.transfers.TransferActions
+import com.linnaspro.app.ui.transfers.TransferRowUi
+import com.linnaspro.app.ui.transfers.TransferScreen
+import com.linnaspro.app.ui.transfers.TransferScreenState
+import com.linnaspro.app.ui.transfers.TransferStats
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,10 +74,9 @@ import org.robolectric.annotation.GraphicsMode
  *   捕获调用会空转,因此骨架本身不会让现有测试变红。
  *
  * 覆盖范围说明:
- * - 首页 / 文件 / 我的 / 回收站 已是 Compose 页面,直接整屏快照;
+ * - 首页 / 文件 / 我的 / 回收站 / 传输 已是 Compose 页面,直接整屏快照;
  * - 媒体页当前只有页头是 Compose(网格仍是 RecyclerView),这里只快照页头;
- * - 传输页整体仍是 View 实现,用 `AndroidView` 把真实的 `item_transfer` 任务卡放进快照,
- *   等页面 Compose 化后改为整屏 `capture()`。
+ * - 传输页 v1.9.66 起整页 Compose(`ui/transfers/TransferScreen.kt`),快照按真实行模型铺页。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = RobolectricDeviceQualifiers.Pixel5)
@@ -218,16 +226,98 @@ class SnapshotTest {
         }
     }
 
-    // ---------------------------------------------------------------- 传输(View 实现的真实任务卡)
+    // ---------------------------------------------------------------- 传输(整页 Compose)
     @Test
-    fun transferCards() {
+    fun transferScreen() {
         capture("transfer") {
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().height(220.dp),
-                factory = { ctx -> transferCardsView(ctx) },
+            TransferScreen(
+                state = TransferScreenState().apply {
+                    stats = TransferStats(uploads = 2, downloads = 2, offline = 1)
+                    cmdPaused = true
+                    backupSub = "照片备份 · 今晚 01:24 · 已备份 1204 张"
+                    downloadDir = "Download"
+                    uploads = listOf(
+                        transferRow(
+                            "u1", "movie-4k.mkv", RowIcon.DOWNLOAD, RowTone.PRIMARY, RowTone.DIM,
+                            RowText.Lit("上传中 42% · 5.0 MB / 12.0 MB"), "12.4 MB/s", 42, true,
+                            RowAction.PAUSE, "暂停", RowAction.CLEAR, "清除",
+                        ),
+                        transferRow(
+                            "u2", "photo-backup.zip", RowIcon.DOWNLOAD, RowTone.PRIMARY, RowTone.DIM,
+                            RowText.Lit("已暂停 88% · 880.0 MB / 1.0 GB"), "", 88, true,
+                            RowAction.RESUME, "继续", RowAction.CLEAR, "清除",
+                        ),
+                    )
+                    offline = listOf(
+                        transferRow(
+                            "o1", "episode-01.mp4", RowIcon.DOWNLOAD, RowTone.DIM, RowTone.PRIMARY,
+                            RowText.Lit("缓存中 5%"), "0 KB/s", 5, true,
+                            RowAction.PAUSE, "暂停", RowAction.REMOVE, "取消",
+                            longPress = RowAction.REMOVE,
+                        ),
+                    )
+                    downloads = listOf(
+                        transferRow(
+                            "d1", "ubuntu-24.04.iso", RowIcon.DOWNLOAD, RowTone.PRIMARY, RowTone.DIM,
+                            RowText.Lit("已保存 · Download · ubuntu-24.04.iso"), "", 100, false,
+                            RowAction.OPEN, "打开", RowAction.DELETE, "删除",
+                            longPress = RowAction.DELETE,
+                        ),
+                        transferRow(
+                            "d2", "nightly-build.apk", RowIcon.DOWNLOAD, RowTone.PRIMARY, RowTone.DIM,
+                            RowText.Lit("35% · 350.0 MB / 1.0 GB"), "3.6 MB/s", 35, true,
+                            RowAction.PAUSE, "暂停", RowAction.CANCEL, "取消",
+                        ),
+                    )
+                    serverTasks = emptyList()
+                },
+                actions = TransferActions(
+                    onRowAction = { _, _, _ -> },
+                    onOpenBackup = {},
+                    onOpenBackupFromBanner = {},
+                    onOpenDownloadDir = {},
+                    onClearFinished = {},
+                ),
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }
+
+    /** 造一条任务行:快照只关心渲染,按钮文案用字面串避免依赖资源环境。 */
+    @Suppress("LongParameterList")
+    private fun transferRow(
+        key: String,
+        title: String,
+        icon: RowIcon,
+        iconTone: RowTone,
+        stateTone: RowTone,
+        state: RowText,
+        speedText: String,
+        progress: Int,
+        showProgress: Boolean,
+        action: RowAction?,
+        actionText: String?,
+        clear: RowAction?,
+        clearText: String?,
+        longPress: RowAction? = null,
+    ) = TransferRowUi(
+        key = key,
+        title = title,
+        icon = icon,
+        iconTone = iconTone,
+        stateTone = stateTone,
+        state = state,
+        speedText = speedText,
+        progress = progress,
+        showProgress = showProgress,
+        action = action,
+        actionText = actionText?.let { RowText.Lit(it) },
+        secondary = null,
+        secondaryText = null,
+        clear = clear,
+        clearText = clearText?.let { RowText.Lit(it) },
+        longPress = longPress,
+    )
 
     // ---------------------------------------------------------------- 我的
     @Test
@@ -271,24 +361,4 @@ class SnapshotTest {
         }
     }
 
-    /** 用真实 `item_transfer.xml` 拼三张任务卡(传输页当前是 View 实现,无法用 Compose 直出)。 */
-    private fun transferCardsView(context: Context): View {
-        val themed = ContextThemeWrapper(context, R.style.Theme_LinNasPro)
-        val column = LinearLayout(themed).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B0D11"))
-            setPadding(28, 28, 28, 28)
-        }
-        listOf(
-            "movie-4k.mkv" to 42,
-            "photo-backup.zip" to 88,
-            "episode-01.mp4" to 5,
-        ).forEach { (name, percent) ->
-            val row = LayoutInflater.from(themed).inflate(R.layout.item_transfer, column, false)
-            row.findViewById<TextView>(R.id.tname).text = name
-            row.findViewById<LinearProgressIndicator>(R.id.tprog).setProgressCompat(percent, false)
-            column.addView(row)
-        }
-        return column
-    }
 }

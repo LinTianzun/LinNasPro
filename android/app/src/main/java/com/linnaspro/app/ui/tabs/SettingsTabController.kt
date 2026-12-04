@@ -633,9 +633,6 @@ class SettingsTabController(
         c.findView<View>(R.id.btnBackupDir).setOnClickListener {
             host.showDirPicker { dir -> etBackupDir.setText(dir) }
         }
-        val setDownloadDir = c.findView<TextView>(R.id.setDownloadDir)
-        setDownloadDir.text = UiPrefs.downloadTreeName(c).ifBlank { "下载目录" }
-        c.findView<View>(R.id.btnDownloadDir).setOnClickListener { host.showDownloadDirDialog() }
         c.findView<View>(R.id.btnSaveBackup).setOnClickListener { saveBackup(swBackup.isChecked) }
         c.findView<View>(R.id.btnBackupNow).setOnClickListener {
             swBackup.isChecked = true

@@ -1701,4 +1701,13 @@
     <string name="media_c_folders_count">文件夹(%1$d)</string>
     <string name="media_c_media_count">媒体(%1$d)</string>
     <string name="media_c_up">上一级</string>
+    <!-- v1.9.66:传输页整页 Compose 化,行状态文案由 ui/transfers/TransferUiData.kt 纯映射产出。 -->
+    <string name="transfer_c_caching">缓存中 %1$d%%</string>
+    <string name="transfer_c_paused_pct">已暂停 %1$d%%</string>
+    <string name="transfer_c_cached_saved">已缓存 · 已保存到「%1$s」</string>
+    <string name="transfer_c_failed">失败: %1$s</string>
+    <string name="transfer_c_failed_tight">失败:%1$s</string>
+    <string name="transfer_c_state_error">%1$s · %2$s</string>
+    <string name="transfer_c_remove">移除</string>
+    <string name="transfer_c_delete">删除</string>
 </resources>
