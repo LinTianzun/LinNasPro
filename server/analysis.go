@@ -306,10 +306,8 @@ func (s *Server) handleStorageDupScan(w http.ResponseWriter, r *http.Request) {
 	if req.Kind != "image" && req.Kind != "video" && req.Kind != "audio" {
 		req.Kind = ""
 	}
-	if req.Kind != "" {
-		// 与媒体库口径一致:被「不在媒体库展示」的目录不参与重复照片 / 视频识别。
-		req.Exclude = append(req.Exclude, mediaHiddenPrefixes(s.cfg)...)
-	}
+	// 注意:「仅媒体库隐藏」(MediaHide)的目录仍然参与重复文件识别——
+	// 那些文件只是不在媒体库里展示,重复文件是磁盘层面的问题,不能被规则漏掉。
 	if req.MinSizeMB < 0 {
 		req.MinSizeMB = 0
 	}
@@ -411,12 +409,6 @@ func (s *Server) runDupScan(libID string, minSize int64, exclude []string, kind 
 		args = append(args, likeEscape(ex)+"/%")
 		inner += " AND path NOT LIKE ? ESCAPE '\\'"
 		iargs = append(iargs, likeEscape(ex)+"/%")
-	}
-	if hc, hargs := s.hiddenFilesClause(); hc != "" {
-		base += " AND " + hc
-		args = append(args, hargs...)
-		inner += " AND " + hc
-		iargs = append(iargs, hargs...)
 	}
 	// LIMIT 与候选上限对齐:原来没有 LIMIT,SQLite 会把所有「同大小 ≥2」的行
 	// 全物化出来再排序,几万个重复文件时是一大笔白读的 IO + 内存;

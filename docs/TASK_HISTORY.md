@@ -6,6 +6,7 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| M68 | 2026-12-04 | 服务端 1.18.19 / Web 2.3.3 | 媒体库隐藏参与查重 + 收藏/合集就地观看 + 媒体库「播放」互斥 + Web 设计评估:重复文件扫描不再排除「仅媒体库隐藏」路径(`server/analysis.go` 去掉 `req.Exclude` 合并与 `hiddenFilesClause`,新增 `dup_media_hide_test.go` 断言隐藏目录 3 份同内容文件成 1 组),「完全隐藏」仍完全不参与;收藏与合集里的视频/音乐/图片在当前页就地播放/看图(`BrowseView.openAggMedia`、`ComboView.open` 走播放器 store),文件夹仍定位、其它类型仍下载;媒体库「播放」从视图段移到类型段末尾成为互斥选项(选中后类型/视图不再高亮、视图按钮禁用,点任一类型或视图退出)。新增 `docs/WEB_DESIGN_EVALUATION.md`(20 页评分、三档尺寸实测、三态分裂与移动端硬伤、30 条带行号改进清单、3 批顺序)。测试:新增 `dup_media_hide_test.go`、`aggregate.spec.ts` 2 例、`combo.spec.ts` 互斥例;Vitest 41 文件 294 例、Playwright 105 例、Go 全绿 |
 | M67 | 2026-12-04 | 服务端 1.18.18 / Web 2.3.2 | 系统设置「存储库与索引」下沉一层:新增「存储库与隐藏规则」,每个存储库一张卡,把「完全隐藏(既不显示也不索引)」与「仅媒体库隐藏(仍可搜索)」做成标签式编辑——输入相对路径回车/添加、标签 × 移除、「从目录选择」自动换算相对库根,校验盘符/UNC 绝对路径、`..` 越界、超长与重复;按库保存并显示未保存状态,保存时整体回传只读/启用避免重置。服务端 `POST /api/libs/update` 增加 `mediaHide` 并复用 `setMediaHide`(归一/去重/祖先覆盖后代),排除规则清洗收紧。新增 `server/lib_rules_test.go` 3 例、`web/src/components/settings/libRules.test.ts` 12 例、`web/e2e/settings.spec.ts` 3 例;Vitest 41 文件 / 294 例、Playwright 全量、Go 全绿 |
 | M66 | 2026-12-04 | 服务端 1.18.17 / Web 2.3.1 | 音乐播放改为媒体库页内展开（侧栏去掉独立「音乐」）；收藏夹与合集改为原地打开（`ComboView` 支持 `embedded`），「我的收藏」右上角新增「新建收藏夹」，分享列表模式单行紧凑化；顶栏右侧分三组加竖线分隔、图标 34×34 命中区并补回缺失浮层定位；系统设置页视觉重做（分节卡 / 字段行节奏 / 自绘开关 / 分组导航 / 毛玻璃保存条 / 危险徽标）；服务端 release 以 `-H windowsgui` 构建消除 CMD 黑窗、日志统一落 `linnas.log` 并支持 `-console`；保险箱解锁会话持久化（DPAPI 包裹密钥、24h 滑动续期、锁定即失效）后重启无需重登。Vitest 282 例 / Playwright 全量 / Go 全绿 |
 | M65 | 2026-12-01 | 服务端 1.18.4 / Web 1.10.4 / Android 1.8.53 (vc62) | 统一任务中心：服务端新增 `tasks.json` 落盘 `TaskManager` + `taskBroker`（SSE）与 `/api/tasks`（列表 / get / pause / resume / cancel / remove / stream，按账号隔离）；上传 init/chunk/complete/abort 投影为任务并支持跨端暂停（409 `upload_paused` 优雅停止、保留进度）；下载改为服务端后台打包临时 zip（可取消、`/api/downloads/file` Range 断点续传、24h TTL）+ 单文件登记；照片备份 report 支持 `state=running` 增量进度投影任务、`/api/backup/command` 下发暂停 / 重试（Android 15min 命令检查兜底）；Web 右下角任务中心面板（过滤 Tab / 进度 / 操作）+ 下载触发点全部接入。Go / Web 185 例 / Android 单测与构建、三端契约护栏通过，服务端 exe 与 Android 更新产物已生成 |
@@ -83,6 +84,7 @@ v_episodes 移出详情 ScrollView 到同级 episodeArea，滑动选集不再带
 
 ## 近期提交（git log）
 
+- 本次 feat(web,server): 媒体库隐藏参与查重 + 收藏/合集就地观看 + 媒体库「播放」互斥 + Web 设计评估（Web 2.3.3 / 服务端 1.18.19）
 - 本次 feat(web,server): 设置页「存储库与隐藏规则」——每库卡片的排除 / 媒体隐藏可视化编辑（Web 2.3.2 / 服务端 1.18.18）
 - 本次 feat(web,server): 音乐页内播放 / 收藏夹与合集原地打开 / 顶栏与设置页重做 / 无黑窗启动 / 保险箱免重登（Web 2.3.1 / 服务端 1.18.17）
 - 本次 feat(web,server): 音乐独立播放页 / 合集与收藏夹打开页 / 分享·回收站视图切换（Web 2.3.0 / 服务端 1.18.16）

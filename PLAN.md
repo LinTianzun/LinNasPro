@@ -2,7 +2,9 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-04）：Windows 服务端 **1.18.18**；Android 客户端 **1.8.92**（`versionCode` 101）；Web 管理端 **2.3.2**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-04）：Windows 服务端 **1.18.19**；Android 客户端 **1.8.92**（`versionCode` 101）；Web 管理端 **2.3.3**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-04，媒体库隐藏参与查重 / 收藏与合集就地观看 / 媒体库「播放」互斥 + Web 设计评估，Web 2.3.3 / 服务端 1.18.19）**：重复文件扫描不再把「仅媒体库隐藏」的路径排除在外（`server/analysis.go` 去掉 `req.Exclude` 合并与 `hiddenFilesClause`，新增 `dup_media_hide_test.go` 断言隐藏目录 3 份同内容文件被扫成 1 组），「完全隐藏」仍完全不参与；收藏与合集里的视频/音乐/图片改为**当前页就地播放/查看**（`BrowseView.openAggMedia`、`ComboView.open` 走播放器 store，不再跳 `/music` 或回所在库），文件夹仍定位、其它类型仍下载；媒体库的「播放」从视图段移到类型段末尾并成为**互斥选项**（选中后类型与视图都不再高亮、视图按钮禁用，点任一类型/视图即退出播放界面）；新增 `docs/WEB_DESIGN_EVALUATION.md`（20 页逐页评分 + 三档实测尺寸 + 三态分裂/移动端硬伤 + 30 条带行号改进清单 + 3 批落地顺序）。验证：`server/dup_media_hide_test.go`、`web/e2e/aggregate.spec.ts` 2 例、`web/e2e/combo.spec.ts` 媒体库互斥例；真机验证（替身实例）收藏双击就地播放 URL 不变、合集原地展开、媒体库播放互斥与退出、隔离实例上隐藏目录的查重命中；Vitest 41 文件 294 例、Playwright 105 例、`vue-tsc`/ESLint、Go `go vet` + 全量 `go test ./...` 全绿。
 
 > **已完成（2026-12-04，设置页「存储库与隐藏规则」可视化编辑，Web 2.3.2 / 服务端 1.18.18）**：系统设置 →「存储库与索引」下沉一层，每个存储库一张规则卡，把「完全隐藏（既不显示也不索引）」与「仅媒体库隐藏（仍索引、仍可搜索，只是不进媒体库）」做成标签式编辑——输入相对路径回车/点「添加」、标签 × 移除、「从目录选择」在目录树里挑（自动换算相对库根），校验盘符 / UNC 绝对路径、`..` 越界、超长与重复并给中文提示；按库「保存规则 / 放弃修改」并显示未保存状态，保存时整体回传名称、路径、只读与启用状态（避免只读被重置），保存后索引随排除规则自动重建，非管理员只读。服务端 `POST /api/libs/update` 新增 `mediaHide` 字段并复用 `setMediaHide`（归一 / 去重 / 祖先覆盖后代），排除规则清洗同时收紧。验证：新增 `server/lib_rules_test.go` 3 例、`web/src/components/settings/libRules.test.ts` 12 例、`web/e2e/settings.spec.ts` 3 例；Vitest 41 文件 294 例、Playwright 102 例、`vue-tsc`/ESLint、Go 全绿。
 

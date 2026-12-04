@@ -538,9 +538,29 @@ function onAggCardClick(r: AggRow) {
   aggRow.value = r
 }
 
-/** 双击聚合行:收藏项跳到所在目录;回收站/合集/分享提示或跳转 */
+/** 在收藏 / 合集里直接看:图片→查看器、视频/音频→播放器,都不离开当前页。 */
+function openAggMedia(r: AggRow): boolean {
+  if (r.isDir) return false
+  const kind = fileKind(r.name)
+  if (!['video', 'image', 'audio'].includes(kind)) return false
+  const list = aggSorted.value
+    .filter((x) => !x.isDir && fileKind(x.name) === kind)
+    .map((x) => ({ path: x.vpath || x.key, name: x.name }))
+  const idx = Math.max(0, list.findIndex((x) => (x.path === (r.vpath || r.key))))
+  if (!list.length) return false
+  if (kind === 'image') viewer.show(list, idx)
+  else player.play(list, idx, kind === 'audio' ? 'audio' : 'video')
+  return true
+}
+
+/** 双击聚合行:收藏里的媒体直接看,文件夹跳到所在目录;回收站/合集/分享提示或跳转 */
 function openAggRow(r: AggRow) {
   if (aggScope.value === 'favorites') {
+    if (openAggMedia(r)) return
+    if (!r.isDir) {
+      window.open(filesApi.rawDownloadUrl(r.vpath || r.key), '_blank', 'noopener')
+      return
+    }
     void locateAggRow(r)
     return
   }

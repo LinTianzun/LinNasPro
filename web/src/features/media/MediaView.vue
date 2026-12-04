@@ -348,7 +348,17 @@ function openIn(list: { path: string; name: string }[], i: number) {
   }
 }
 
-/** 在当前页展开音乐播放界面;path 指定时从这首开始播。 */
+/** 选择类型 / 视图时退出播放界面:播放是与它们互斥的选项,不能同时高亮。 */
+function pickType(t: MediaType) {
+  playInline.value = false
+  type.value = t
+}
+function pickView(v: ViewMode) {
+  playInline.value = false
+  view.value = v
+}
+
+/** 在当前页展开播放界面;path 指定时从这首开始播。 */
 function openMusicInline(path?: string) {
   playStart.value = path || ''
   playInline.value = true
@@ -500,10 +510,22 @@ const sizeOptions = [
           v-for="t in TYPES"
           :key="t.key"
           type="button"
-          :class="{ on: type === t.key }"
-          @click="type = t.key"
+          :class="{ on: !playInline && type === t.key }"
+          @click="pickType(t.key)"
         >
           {{ t.key === 'audio' ? '音乐' : t.label }}
+        </button>
+        <span class="med__seg-split" aria-hidden="true" />
+        <button
+          class="med__seg-go"
+          type="button"
+          :class="{ on: playInline }"
+          data-testid="media-play-page"
+          title="在当前页打开播放界面"
+          @click="openMusicInline(currentPath || undefined)"
+        >
+          <LnIcon name="play" :size="12" />
+          播放
         </button>
       </div>
       <div class="med__seg">
@@ -511,21 +533,11 @@ const sizeOptions = [
           v-for="v in visibleViews"
           :key="v.key"
           type="button"
-          :class="{ on: view === v.key }"
-          @click="view = v.key"
+          :class="{ on: !playInline && view === v.key }"
+          :disabled="playInline"
+          @click="pickView(v.key)"
         >
           {{ v.key === 'grid' ? '全部' : v.label }}
-        </button>
-        <button
-          class="med__seg-go"
-          type="button"
-          :class="{ on: playInline }"
-          data-testid="media-play-page"
-          title="在当前页打开音乐播放界面"
-          @click="openMusicInline(currentPath || undefined)"
-        >
-          <LnIcon name="play" :size="12" />
-          播放
         </button>
       </div>
       <div class="med__tools">
@@ -931,6 +943,8 @@ const sizeOptions = [
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .med__seg button:hover { color: var(--l-text); }
+.med__seg-split { width: 1px; height: 16px; margin: 0 3px; background: var(--l-outline); }
+.med__seg button:disabled { opacity: 0.45; cursor: default; }
 .med__seg button.on {
   background: var(--l-surface);
   color: var(--l-text);

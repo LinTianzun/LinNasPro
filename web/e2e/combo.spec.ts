@@ -157,4 +157,19 @@ test.describe('音乐播放页', () => {
     await page.getByRole('button', { name: /返回媒体库/ }).click()
     await expect(page.getByTestId('media-player-inline')).toHaveCount(0)
   })
+
+  // 用户反馈:「播放」是一个选项,选了它以后左边其它选项就不该再是选中态。
+  test('媒体库「播放」是互斥选项:选中后类型与视图都不高亮', async ({ page }) => {
+    await page.goto('/#/media?type=audio')
+    const play = page.getByTestId('media-play-page')
+    await expect(play).not.toHaveClass(/\bon\b/)
+    await play.click()
+    await expect(play).toHaveClass(/\bon\b/)
+    // 类型段与视图段的按钮都不再是选中态
+    const typeOn = page.locator('.med__seg').first().locator('button.on:not(.med__seg-go)')
+    await expect(typeOn).toHaveCount(0)
+    const viewOn = page.locator('.med__seg').nth(1).locator('button.on')
+    await expect(viewOn).toHaveCount(0)
+    await expect(page.locator('.med__seg').nth(1).locator('button').first()).toBeDisabled()
+  })
 })

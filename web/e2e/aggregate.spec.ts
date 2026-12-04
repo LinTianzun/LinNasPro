@@ -198,6 +198,45 @@ test.describe('聚合范围', () => {
     await expect.poll(() => deleted).toBe(1)
   })
 
+  // 用户反馈:收藏里的内容应当在当前页直接观看,不跳回所在库。
+  test('收藏里的视频双击就地播放,不跳转', async ({ page }) => {
+    await page.route('**/api/favorites', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            { vpath: '/lib1/2024年春节.mp4', name: '2024年春节.mp4', isDir: false, addedAt: 1 },
+            { vpath: '/lib1/家庭照片/a.jpg', name: 'a.jpg', isDir: false, addedAt: 2 },
+          ],
+        }),
+      }),
+    )
+    await page.goto('/#/browse?scope=favorites')
+    await expect(page.locator('.aggcard').first()).toBeVisible()
+    await page.locator('.aggcard__main', { hasText: '2024年春节.mp4' }).dblclick()
+    await expect(page.locator('.pl__wrap')).toBeVisible()
+    // 仍然停在收藏范围,没有跳到 /lib1 目录
+    await expect(page).toHaveURL(/#\/browse\?scope=favorites/)
+    await expect(page.getByTestId('agg-scope-title')).toContainText('我的收藏')
+  })
+
+  test('收藏里的图片双击就地打开查看器,不跳转', async ({ page }) => {
+    await page.route('**/api/favorites', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [{ vpath: '/lib1/家庭照片/a.jpg', name: 'a.jpg', isDir: false, addedAt: 2 }],
+        }),
+      }),
+    )
+    await page.goto('/#/browse?scope=favorites')
+    await page.locator('.aggcard__main', { hasText: 'a.jpg' }).dblclick()
+    await expect(page.locator('.iv').first()).toBeVisible()
+    await expect(page).toHaveURL(/#\/browse\?scope=favorites/)
+  })
+
   test('窄屏也能打开聚合卡片菜单', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/#/browse?scope=favorites')

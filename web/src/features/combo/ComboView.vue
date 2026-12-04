@@ -131,7 +131,8 @@ function open(e: FolderEntryMeta) {
   const idx = Math.max(0, list.findIndex((x) => x.path === e.vpath))
   if (k === 'image') viewer.show(list, idx)
   else if (k === 'video') player.play(list, idx, 'video')
-  else if (k === 'audio') router.push({ path: '/music', query: { path: e.vpath } })
+  // 音乐也在当前页播放(播放器弹窗),不再跳到 /music 页面。
+  else if (k === 'audio') player.play(list, idx, 'audio')
   else {
     window.open(rawDownloadUrl(e.vpath), '_blank', 'noopener')
   }
