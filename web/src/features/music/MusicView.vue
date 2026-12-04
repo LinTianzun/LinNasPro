@@ -563,7 +563,7 @@ const currentSize = computed(() => {
 .player-card__disc--spin { animation: disc-spin 12s linear infinite; }
 @keyframes disc-spin { to { transform: rotate(360deg); } }
 .player-card__track { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
-.player-card__name { font-size: var(--fs-xl); font-weight: 750; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.player-card__name { font-size: var(--fs-title); font-weight: var(--fw-bold); letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .player-card__artist { font-size: var(--fs-sm); color: var(--l-text-dim); letter-spacing: 0.02em; }
 .player-card__tags { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); flex-wrap: wrap; justify-content: center; }
 .player-card__tag { font-size: var(--fs-xs); color: var(--l-text-dim); padding: 1px 8px; border-radius: var(--radius-pill); background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); }

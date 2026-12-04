@@ -93,7 +93,7 @@ const AV_TONES = [
   'linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 55%, #7c3aed))',
   'linear-gradient(135deg, var(--l-success), color-mix(in srgb, var(--l-success) 55%, #0ea5e9))',
   'linear-gradient(135deg, var(--l-amber), color-mix(in srgb, var(--l-amber) 55%, #f97316))',
-  'linear-gradient(135deg, #8b5cf6, #6366f1)',
+  'linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 70%, var(--l-ink)), var(--l-primary))',
 ]
 
 /** 头像底色按名字哈希取,保证同一设备颜色稳定。 */

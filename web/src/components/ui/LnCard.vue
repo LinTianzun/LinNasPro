@@ -1,10 +1,18 @@
 <script setup lang="ts">
-// 卡片容器:bg_card 对应物 —— surface 底 + radius-lg + 1px outline 描边,无阴影(扁平)。
-withDefaults(defineProps<{ pad?: boolean }>(), { pad: true })
+// 卡片容器:surface 底 + radius-lg + 1px outline 描边 + 一级纵深。
+// interactive 变体用于整卡可点击的场景:hover 抬升 2px 并加深阴影。
+withDefaults(defineProps<{ pad?: boolean; interactive?: boolean; elevation?: 1 | 2 | 3 }>(), {
+  pad: true,
+  interactive: false,
+  elevation: 1,
+})
 </script>
 
 <template>
-  <section class="ln-card" :class="{ 'ln-card--pad': pad }">
+  <section
+    class="ln-card"
+    :class="[`ln-card--e${elevation}`, { 'ln-card--pad': pad, 'ln-card--interactive': interactive }]"
+  >
     <slot />
   </section>
 </template>
@@ -15,6 +23,22 @@ withDefaults(defineProps<{ pad?: boolean }>(), { pad: true })
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg);
   box-shadow: var(--card-shadow);
+  transition: box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease-out-expo),
+    border-color var(--dur) var(--ease);
 }
-.ln-card--pad { padding: var(--sp-4); }
+.ln-card--e1 { box-shadow: var(--sh-1); }
+.ln-card--e2 { box-shadow: var(--sh-2); }
+.ln-card--e3 { box-shadow: var(--sh-3); }
+.ln-card--pad { padding: var(--sp-5); }
+.ln-card--interactive { cursor: pointer; }
+.ln-card--interactive:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--sh-2);
+  border-color: var(--l-primary);
+  border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
+}
+.ln-card--interactive:active { transform: translateY(0); box-shadow: var(--sh-1); }
+@media (prefers-reduced-motion: reduce) {
+  .ln-card--interactive:hover, .ln-card--interactive:active { transform: none; }
+}
 </style>

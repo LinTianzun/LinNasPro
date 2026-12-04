@@ -16,6 +16,7 @@ import { fmtSize, fmtTime, fmtInt, fileKind } from '@/lib/format'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
+import LnCountUp from '@/components/ui/LnCountUp.vue'
 
 const router = useRouter()
 const app = useAppStore()
@@ -159,8 +160,8 @@ const barSegments = computed(() => {
   const libPct = ((data.value?.libs ?? []).reduce((s, l) => s + l.bytes, 0) / (t.totalMB * 1024 * 1024)) * 100
   const usedPctAll = t.usedPct
   return [
-    { w: Math.max(0, Math.min(100, libPct)), color: 'var(--l-primary)' },
-    { w: Math.max(0, Math.min(100, usedPctAll - libPct)), color: 'color-mix(in srgb, var(--l-primary) 45%, #8b5cf6)' },
+    { w: Math.max(0, Math.min(100, libPct)) },
+    { w: Math.max(0, Math.min(100, usedPctAll - libPct)) },
   ]
 })
 
@@ -382,14 +383,14 @@ function actAgo(sec: number): string {
         <header class="ovk__hd"><span class="ovk__lbl">存储空间</span></header>
         <div class="ovk__val">{{ usedText }} <small>/ {{ totalText }}</small></div>
         <div class="ovk__bar">
-          <i v-for="(s, i) in barSegments" :key="i" :style="{ width: s.w + '%', background: s.color }" />
+          <i v-for="(s, i) in barSegments" :key="i" class="ovk__bar-seg" :class="`ovk__bar-seg--${i}`" :style="{ width: s.w + '%' }" />
         </div>
         <div class="ovk__foot">可用 {{ freeText }} · 已用 {{ usedPct }}%</div>
       </article>
 
       <article class="ovk">
         <header class="ovk__hd"><span class="ovk__lbl">文件索引</span></header>
-        <div class="ovk__val">{{ fmtInt(data?.index?.fileCount ?? 0) }}</div>
+        <div class="ovk__val"><LnCountUp :value="data?.index?.fileCount ?? 0" /></div>
         <div class="ovk__kinds">
           <span v-for="k in kindRows" :key="k.key" class="ovk__kind">
             <LnIcon :name="k.icon" :size="12" /> {{ k.value }}
@@ -613,26 +614,40 @@ function actAgo(sec: number): string {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-5);
-  padding: var(--sp-5);
+  gap: var(--sp-6);
+  padding: var(--sp-6) var(--sp-7);
+  border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg);
   overflow: hidden;
   color: var(--l-text);
   background: linear-gradient(135deg, #0d1a26, #122a3d 48%, #0b141d);
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--l-primary) 30%, var(--l-ink)),
-    color-mix(in srgb, var(--l-primary) 48%, var(--l-ink)) 48%,
-    color-mix(in srgb, var(--l-primary) 22%, var(--l-ink))
+    color-mix(in srgb, var(--l-primary) 26%, var(--l-ink)),
+    color-mix(in srgb, var(--l-primary) 40%, var(--l-ink)) 48%,
+    color-mix(in srgb, var(--l-primary) 18%, var(--l-ink))
   );
-  box-shadow: var(--card-shadow);
+  box-shadow: var(--sh-2);
+}
+/* 细网格纹理:纯 CSS 两层线性渐变交叉,无图片依赖;遮罩让纹理只在左侧显现 */
+.ovhero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 6%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 6%) 1px, transparent 1px);
+  background-size: 32px 32px;
+  -webkit-mask-image: linear-gradient(to right, #000 0%, transparent 72%);
+  mask-image: linear-gradient(to right, #000 0%, transparent 72%);
+  pointer-events: none;
 }
 .ovhero::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 78% 30%, rgb(110 168 254 / 0.42), transparent 58%);
-  background: radial-gradient(circle at 78% 30%, color-mix(in srgb, var(--l-primary) 42%, transparent), transparent 58%);
+  background: radial-gradient(circle at 80% 28%, rgb(110 168 254 / 0.42), transparent 56%);
+  background: radial-gradient(circle at 80% 28%, color-mix(in srgb, var(--l-primary) 42%, transparent), transparent 56%);
   pointer-events: none;
 }
 .ovhero__main {
@@ -659,10 +674,11 @@ function actAgo(sec: number): string {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-mint) 28%, transparent);
 }
 .ovhero__title {
-  margin: 6px 0 2px;
-  font-size: var(--fs-xl);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  margin: 8px 0 4px;
+  font-size: var(--fs-display);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 .ovhero__sub {
   margin: 0;
@@ -681,7 +697,7 @@ function actAgo(sec: number): string {
 .ovhero__ver {
   padding: 3px 9px;
   border-radius: var(--radius-pill);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--l-text);
   color: color-mix(in srgb, var(--l-text) 78%, transparent);
   background: var(--l-surface-high);
@@ -693,14 +709,14 @@ function actAgo(sec: number): string {
   padding: 3px 4px;
   border: 0;
   background: none;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--l-mint);
   cursor: pointer;
 }
 .ovhero__chip {
   padding: 3px 9px;
   border-radius: var(--radius-pill);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--l-text);
   color: color-mix(in srgb, var(--l-text) 86%, transparent);
   background: var(--l-surface-high);
@@ -828,7 +844,12 @@ function actAgo(sec: number): string {
 .ovk__bar > i {
   display: block;
   height: 100%;
+  background: var(--l-primary);
   transition: width 0.4s var(--ease);
+}
+.ovk__bar-seg--1 {
+  background: var(--l-primary);
+  background: color-mix(in srgb, var(--l-primary) 45%, var(--l-ink));
 }
 .ovk__kinds {
   display: flex;
@@ -1309,7 +1330,10 @@ function actAgo(sec: number): string {
   .ovhero {
     flex-direction: column;
     align-items: flex-start;
+    padding: var(--sp-5);
   }
+  .ovhero__title { font-size: var(--fs-2xl); }
+  .ovring { width: 88px; height: 88px; }
   .ovquick {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

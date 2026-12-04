@@ -181,11 +181,29 @@ class TransferTabController(
         stopTaskStream()
     }
 
+    /** 上一轮 Room 取数是否还在路上;避免慢盘上请求叠加。 */
+    private var dbRefreshing = false
+
     /** 每秒轮询入口(原 poller 只在本 Tab 可见时调用)。 */
     fun refresh() {
+        // 上传任务在 UploadService.progress(内存 Map),直接渲染,不碰磁盘。
         renderUploads()
-        renderOffline()
-        renderDownloads()
+        // 离线 / 下载两段要查 Room。原来每秒在刷新回调里直接查库(OfflineStore.all /
+        // TransferStore.all 内部都是 runBlocking),等于每秒在主线程上阻塞两次 SQLite;
+        // 改为 IO 线程取数、回主线程装配行模型,并用 dbRefreshing 防重入(慢盘不叠加)。
+        if (!dbRefreshing) {
+            dbRefreshing = true
+            host.launch {
+                try {
+                    val offs = withContext(Dispatchers.IO) { OfflineStore.all(ctx) }
+                    val downloads = withContext(Dispatchers.IO) { TransferStore.all(ctx) }
+                    renderOffline(offs)
+                    renderDownloads(downloads)
+                } finally {
+                    dbRefreshing = false
+                }
+            }
+        }
         // v1.9.57:服务端任务段回来了,但数据源从 5s 轮询换成 SSE(/api/tasks/stream)
         ensureTaskStream()
         updateStatusCard()
@@ -454,13 +472,16 @@ class TransferTabController(
         }
     }
 
+    /** 上次 IO 取到的离线缓存条目数(避免在刷新回调里再查一次 Room)。 */
+    private var lastOfflineCount = 0
+
     /** 四源概览:活动任务数 + 每源条目数(总览卡)。 */
     private fun updateStatusCard() {
         val uploads = UploadService.progress.values.count {
             it.state == UploadService.ST_RUNNING || it.state == UploadService.ST_QUEUED ||
                 it.state == UploadService.ST_PAUSED
         }
-        val offline = OfflineStore.all(ctx).size
+        val offline = lastOfflineCount
         val downloads = Downloads.tasks(ctx).size
         val stats = TransferStats(uploads = uploads, downloads = downloads, offline = offline)
         if (screenState.stats != stats) screenState.stats = stats
@@ -492,8 +513,7 @@ class TransferTabController(
 
     // ---------- 离线缓存区 ----------
 
-    private fun renderOffline() {
-        val offs = OfflineStore.all(ctx)
+    private fun renderOffline(offs: List<OfflineStore.Item>) {
         // 速度文案必须逐条先算出来:offlineSpeedText 会把最近一次速度记进 offlineSpeeds,
         // 漏掉它暂停中的速度文案会冻住。
         val speeds = offs.map { offlineSpeedText(it) }
@@ -502,14 +522,14 @@ class TransferTabController(
         // 行模型相等(snapshot 语义)就不写 state,1Hz 轮询不会引发重组。
         offlineByKey.clear()
         offs.forEach { offlineByKey[it.vpath] = it }
+        lastOfflineCount = offs.size
         val rows = TransferUiData.offlineRows(offs, speeds, UiPrefs.downloadTreeName(ctx))
         if (screenState.offline != rows) screenState.offline = rows
     }
 
     // ---------- 下载区 ----------
 
-    private fun renderDownloads() {
-        val downloads = TransferStore.all(ctx)
+    private fun renderDownloads(downloads: List<TransferStore.Item>) {
         // 速度文案(含完成项按耗时算出的平均速度)与目标目录名一起参与行模型比较。
         val speeds = downloads.map { downloadSpeedText(it) }
         downloadSpeeds.keys.retainAll(downloads.mapTo(HashSet()) { it.id })

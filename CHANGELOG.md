@@ -7,16 +7,32 @@
 
 格式参考 Keep a Changelog；日期为本地时间（Asia/Shanghai）。
 
-## 未发布（Web 2.3.6 / 服务端 1.18.22，2026-12-05）
+## Web 2.3.7 / 服务端 1.18.23（2026-12-05）
+
+**全站高级感改造 + 与 `main` 合流**
+
+## Web 2.3.7 / 服务端 1.18.23（2026-12-05）
+
+**全站高级感改造：命令面板、三级纵深、字阶与网格纹理**
+
+- **Ctrl+K 命令面板**：顶栏搜索框不再是"跳到搜索页"的假输入，改为一个入口搜**文件 + 设置项 + 动作**的完整面板——输入即防抖搜索文件，设置项直达对应分组，动作含常用跳转、刷新索引、锁屏、切换主题；方向键选择、Enter 执行、Esc 关闭。
+- **设计系统升级（L0）**：新增 34px 展示字号与 24px 页面标题、四级字重 token、三级纵深 token（`--sh-1/2/3`，深色用内高光、浅色用外阴影）、28/40px 间距；侧栏 logo、存储条、头像焦点环等硬编码紫蓝改为主题派生，10 套主题不再串色；补齐 `--page-max-fluid`（此前缺失导致宽屏回落到 1280）。
+- **组件手感（L2）**：按钮 hover 抬升 + 阴影、primary 加内高光，按压回落；卡片 hover 可抬升；空态插画主题化并加大标题；骨架屏微光与 toast 进度条均尊重系统"减少动效"。
+- **页面视觉（L3）**：总览 hero 改为纯 CSS 细网格纹理 + 34px 展示字号 + 二级纵深；存储页"数据驾驶舱"深色面板加网格纹理并跟随主题主色；媒体库/文件库缩略图统一 4:3、网格间距加大、hover 抬升。
+- **动效（L4）**：页面切换淡入上移、KPI 数字滚动、收藏星标弹跳、toast 滑入，全部在减少动效下关闭。
+- **测试**：新增 `LnCountUp`、`CommandPalette`；Vitest 42 文件 300 例、Playwright 115 例全绿。
+
+
+>>>>>>> wip/other-session-20261205
 
 **与 `main` 合并：Android 1.9.x 与 Web 2.x 汇入同一基线**
 
-- **分支合并**：`feat/web-ia-v2` 合入 `main`（104 个提交）。Android 侧带回 `main` 的 Compose 化界面、i18n 第四期与 SSE 任务流（任务中心实时进度、上传细粒度进度、分享接收可选保存位置），版本回到 **Android 1.9.69 / versionCode 171**；Web 管理端保持本分支的 **2.3.6**（main 上的 Web 仍是 2.0.0）。
-- **冲突处理**：仅文档与版本表（`CHANGELOG`/`PLAN`/`README`/`AGENTS`/`RELEASING`/`ARCHITECTURE`/`DEVELOPMENT_STATUS`/`server/config.go`）以及 3 个 Android 文件需要人工合并——Android 取 `main` 版（Compose + SSE），服务端与 Web 全部取本分支版；`web/` 与 `server/*.go` 逻辑零冲突。
-- **合并后全量验证**：`go vet` + `go test ./...` 全绿；`vue-tsc` 干净；Vitest 42 文件 300 例；Playwright 115 例；合并后 exe 冒烟——`/api/health` 正常，`/api/counts`、`/api/tasks/stream`、`/api/favfolders`、`/api/vault/series`、`/api/shares/update` 同时存在且需鉴权（Web 2.x 接口与 main 的 SSE 任务流在同一二进制共存）。
+- **分支合并**：`feat/web-ia-v2` 合入 `main`（104 个提交）。Android 侧带回 Compose 化界面、i18n 第四期与 SSE 任务流（任务中心实时进度、上传细粒度进度、分享接收可选保存位置），版本为 **Android 1.9.70 / versionCode 172**；Web 管理端保持本分支的 **2.3.7**（`main` 上的 Web 仍是 2.0.0）。
+- **冲突处理**：仅文档与版本表以及 3 个 Android 文件需要人工合并——Android 取 `main` 版（Compose + SSE），服务端与 Web 全部取本分支版；`web/` 与 `server/*.go` 逻辑零冲突。
+- **合并后全量验证**：`go vet` + `go test ./...` 全绿；`vue-tsc` 干净；Vitest 42 文件 300 例；Playwright 115 例；合并后 exe 冒烟——`/api/health` 正常，`/api/counts`、`/api/tasks/stream`、`/api/favfolders`、`/api/vault/series`、`/api/shares/update` 同时存在且需鉴权。
 - **遗留**：`main` 的 Android Compose 重构后，本分支早期两项优化（Room 查询移出主线程、播放进度异步落盘）需在新结构上重放；`main` 侧 Android 1.9.x 的逐条用户可见变更仍以 `main` 原有条目为准。
 
-## 未发布（Web 2.3.5 / 服务端 1.18.21，2026-12-04）
+## Web 2.3.5 / 服务端 1.18.21（2026-12-04）
 
 **宽屏不再两侧空一片、媒体库播放按类型打开、合集与收藏夹可原地整理**
 

@@ -1028,17 +1028,21 @@ const sizeOptions = [
 .mgroup__open:hover { background: var(--l-surface-high); color: var(--l-text); }
 
 /* ---------- 海报卡(对齐 .poster) ---------- */
-.media__grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3); }
-.mcard { border-radius: 12px; transition: box-shadow 0.16s var(--ease), border-color var(--dur-fast) var(--ease); }
-.mcard:hover {
-  border-color: var(--l-outline);
-  box-shadow: 0 8px 24px rgb(15 23 42 / 0.16);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--l-ink) 16%, transparent);
+.media__grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-4); }
+.mcard {
+  border-radius: var(--radius-md);
+  transition: box-shadow var(--dur) var(--ease), border-color var(--dur-fast) var(--ease), transform var(--dur) var(--ease-out-expo);
 }
-.mcard__thumb { aspect-ratio: 16 / 10; }
-.mcard__label { padding: 9px 11px 11px; gap: 1px; }
-.mcard__name { font-size: var(--fs-caption); font-weight: 600; }
-.mcard__meta { font-size: 10.5px; }
+.mcard:hover {
+  transform: translateY(-2px);
+  border-color: var(--l-primary);
+  border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
+  box-shadow: var(--sh-2);
+}
+.mcard__thumb { aspect-ratio: 4 / 3; }
+.mcard__label { padding: var(--sp-2) var(--sp-3) var(--sp-3); gap: 1px; }
+.mcard__name { font-size: var(--fs-caption); font-weight: var(--fw-semibold); }
+.mcard__meta { font-size: var(--fs-xs); }
 .media__row { gap: var(--sp-3); }
 
 /* 媒体库内嵌音乐播放界面 */
