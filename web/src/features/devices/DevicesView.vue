@@ -203,9 +203,14 @@ async function clearAll() {
         <span class="pb__title"><LnIcon name="smartphone" :size="16" /> 照片备份</span>
         <span class="pb__sub">{{ backupDevices.length }} 台设备上报</span>
       </div>
-      <div v-if="backupDevices.length === 0" class="pb__empty">
-        暂无设备上报。在手机 App「设置 → 相册备份」开启后,这里会显示每台设备的最近备份时间与结果。
-      </div>
+      <LnEmptyState
+        v-if="backupDevices.length === 0"
+        compact
+        icon="smartphone"
+        class="pb__empty"
+        title="暂无设备上报"
+        hint="在手机 App「设置 → 相册备份」开启后,这里会显示每台设备的最近备份时间与结果。"
+      />
       <div v-else class="pb__list">
         <div v-for="b in backupDevices" :key="b.id" class="pbrow">
           <span class="pbrow__ic"><LnIcon name="smartphone" :size="16" /></span>

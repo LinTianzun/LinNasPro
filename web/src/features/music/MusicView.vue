@@ -479,7 +479,7 @@ const currentSize = computed(() => {
           <span class="pl-pick__name">{{ p.name }}</span>
           <span class="pl-pick__count">{{ p.paths.length }} 首</span>
         </button>
-        <div v-if="music.playlists.length === 0" class="pl-pick__empty">还没有歌单,在上方输入名称新建</div>
+        <LnEmptyState v-if="music.playlists.length === 0" compact icon="music" class="pl-pick__empty" title="还没有歌单" hint="在上方输入名称新建" />
       </div>
     </LnModal>
   </div>

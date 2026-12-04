@@ -199,10 +199,11 @@ onBeforeUnmount(() => {
   padding: var(--sp-4) clamp(var(--sp-4), 2.2vw, var(--sp-8)) var(--sp-8);
   width: 100%;
 }
-/* 内容最大宽度:之前 --page-max 定义了却没人用,1920 下正文被拉到 1620px,行长失控 */
+/* 内容宽度:窄屏(<=1600)保持 1280,超宽屏按视口放宽(--page-max-fluid),
+   既不让 1920 下的行长失控,也不在 2K/4K 上留出大片空白 */
 .shell__main > :deep(*) {
   width: 100%;
-  max-width: var(--page-max);
+  max-width: var(--page-max-fluid, var(--page-max));
   margin-inline: auto;
 }
 

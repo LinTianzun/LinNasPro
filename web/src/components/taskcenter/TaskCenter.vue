@@ -4,6 +4,7 @@
 // 并转发控制操作;上传的执行协程在本地引擎里,由 tasks store 通过
 // setLocalTaskDriver 桥接驱动(见 stores/upload.ts)。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import { fmtSize } from '@/lib/format'
 import { fmtSpeed } from '@/lib/speedmeter'
@@ -293,7 +294,7 @@ function clearAllFinished(): void {
         </nav>
 
         <div class="tcpanel__list">
-          <p v-if="visibleCount === 0" class="tcpanel__empty">暂无任务,把文件拖到页面里即可上传</p>
+          <LnEmptyState v-if="visibleCount === 0" compact icon="upload" class="tcpanel__empty" title="暂无任务" hint="把文件拖到页面里即可上传" />
           <div v-for="t in serverRows" :key="t.id" class="tctask" :class="`tctask--${t.state}`" :data-testid="`task-${t.id}`">
             <div class="tctask__top">
               <span class="tctask__ic" :data-kind="t.kind">

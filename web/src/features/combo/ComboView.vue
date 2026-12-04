@@ -11,7 +11,8 @@ import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnField from '@/components/ui/LnField.vue'
-import { collectionDelete, collectionEntries, collectionRename, collectionRemoveEntries } from '@/api/modules/collection'
+import { collectionAddEntries, collectionDelete, collectionEntries, collectionRename, collectionRemoveEntries } from '@/api/modules/collection'
+import ComboAddModal from './ComboAddModal.vue'
 import { rawDownloadUrl } from '@/api/modules/files'
 import type { FolderEntryMeta } from '@/api/modules/favorites'
 import { useFavFolderStore } from '@/stores/favfolder'
@@ -56,8 +57,10 @@ const selected = ref(new Set<string>())
 const renameOpen = ref(false)
 const renameValue = ref('')
 const renameBusy = ref(false)
+const addOpen = ref(false)
 
 const isGrid = computed(() => browse.mode === 'grid')
+const existingPaths = computed(() => entries.value.map((e) => e.vpath))
 const scopeKey = computed(() => (kind.value === 'favfolder' ? 'favorites' : 'collections'))
 const kindLabel = computed(() => (kind.value === 'favfolder' ? '收藏夹' : '合集'))
 
@@ -187,6 +190,19 @@ async function removeSelected() {
   }
 }
 
+async function addEntries(vpaths: string[]) {
+  if (!vpaths.length) return
+  try {
+    if (kind.value === 'favfolder') await favStore.addEntries(id.value, vpaths)
+    else await collectionAddEntries(id.value, vpaths)
+    toast(`已加入 ${vpaths.length} 项`, 'ok')
+    emit('changed')
+    await load()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '加入失败', 'err')
+  }
+}
+
 async function removeOne(e: FolderEntryMeta) {
   try {
     if (kind.value === 'favfolder') await favStore.removeEntries(id.value, [e.vpath])
@@ -229,10 +245,11 @@ async function deleteCombo() {
       </div>
       <div class="combo__ops">
         <LnInput v-model="filter" class="combo__filter" placeholder="筛选名称或路径…" />
-        <div class="combo__seg">
+        <div v-if="!embedded" class="combo__seg">
           <button type="button" :class="{ on: !isGrid }" data-testid="combo-list" @click="browse.setPrefs({ mode: 'list' })">列表</button>
           <button type="button" :class="{ on: isGrid }" data-testid="combo-grid" @click="browse.setPrefs({ mode: 'grid' })">网格</button>
         </div>
+        <LnBtn variant="primary" size="sm" icon="plus" data-testid="combo-add" @click="addOpen = true">添加内容</LnBtn>
         <LnBtn variant="ghost" size="sm" icon="edit" @click="renameOpenDialog">重命名</LnBtn>
         <LnBtn variant="danger" size="sm" icon="trash" @click="deleteCombo">删除{{ kindLabel }}</LnBtn>
       </div>
@@ -296,6 +313,12 @@ async function deleteCombo() {
         <LnBtn variant="primary" :disabled="!renameValue.trim() || renameBusy" data-testid="combo-rename-ok" @click="submitRename">保存</LnBtn>
       </template>
     </LnModal>
+
+    <ComboAddModal
+      v-model="addOpen"
+      :existing="existingPaths"
+      @add="addEntries"
+    />
   </div>
 </template>
 

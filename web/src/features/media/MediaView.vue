@@ -32,7 +32,6 @@ const route = useRoute()
 /** 音乐播放界面内联在媒体库里展示(不跳转),选中「播放」或点音频时打开。 */
 const playInline = ref(false)
 const playStart = ref('')
-const currentPath = computed(() => (player.mode === 'audio' ? player.current?.path || '' : ''))
 const app = useAppStore()
 const tasks = useTaskStore()
 const player = usePlayerStore()
@@ -323,6 +322,16 @@ onMounted(() => {
   void loadStats()
   void load(true)
 })
+// 深链切换类型(如 /media?type=video)时退出「播放」界面,避免上一类型的播放页残留。
+watch(
+  () => route.query.type,
+  () => {
+    if (!playInline.value) return
+    playInline.value = false
+    playStart.value = ''
+  },
+)
+
 onUnmounted(() => {
   cancelRender()
   observer?.disconnect()
@@ -348,7 +357,7 @@ function openIn(list: { path: string; name: string }[], i: number) {
   }
 }
 
-/** 选择类型 / 视图时退出播放界面:播放是与它们互斥的选项,不能同时高亮。 */
+/** 选择类型 / 视图:切换浏览范围(若正在音乐播放页,则先退出播放界面)。 */
 function pickType(t: MediaType) {
   playInline.value = false
   type.value = t
@@ -356,6 +365,21 @@ function pickType(t: MediaType) {
 function pickView(v: ViewMode) {
   playInline.value = false
   view.value = v
+}
+
+/**
+ * 「播放」不是与类型互斥的第四个选项,而是**当前类型的播放动作**:
+ * 视频 → 播放器页面;图片 → 图片查看器;音乐 → 当前页的音乐播放界面。
+ */
+function playCurrent() {
+  const list = visibleHits.value.map((h) => ({ path: h.path, name: h.name }))
+  if (!list.length) {
+    toast('这里还没有可以播放的内容', 'err')
+    return
+  }
+  if (type.value === 'audio') openMusicInline(list[0]?.path)
+  else if (type.value === 'image') viewer.show(list, 0)
+  else player.play(list, 0, 'video')
 }
 
 /** 在当前页展开播放界面;path 指定时从这首开始播。 */
@@ -511,7 +535,7 @@ const sizeOptions = [
           v-for="t in TYPES"
           :key="t.key"
           type="button"
-          :class="{ on: !playInline && type === t.key }"
+          :class="{ on: type === t.key }"
           @click="pickType(t.key)"
         >
           {{ t.key === 'audio' ? '音乐' : t.label }}
@@ -520,10 +544,10 @@ const sizeOptions = [
         <button
           class="med__seg-go"
           type="button"
-          :class="{ on: playInline }"
+          :class="{ on: type === 'audio' && playInline }"
           data-testid="media-play-page"
-          title="在当前页打开播放界面"
-          @click="openMusicInline(currentPath || undefined)"
+          :title="type === 'audio' ? '在当前页打开音乐播放界面' : type === 'image' ? '打开图片查看器' : '打开播放器'"
+          @click="playCurrent"
         >
           <LnIcon name="play" :size="12" />
           播放
@@ -535,8 +559,7 @@ const sizeOptions = [
           v-for="v in visibleViews"
           :key="v.key"
           type="button"
-          :class="{ on: !playInline && view === v.key }"
-          :disabled="playInline"
+          :class="{ on: view === v.key }"
           @click="pickView(v.key)"
         >
           {{ v.key === 'grid' ? '全部' : v.label }}

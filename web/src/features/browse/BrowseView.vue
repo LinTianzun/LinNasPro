@@ -27,8 +27,9 @@ import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
 import { collectionCreate, collectionDelete, collectionsList } from '@/api/modules/collection'
-import { favFoldersCreate, favFoldersList, type FavFolder } from '@/api/modules/favorites'
+import { favFoldersAdd, favFoldersCreate, favFoldersList, type FavFolder } from '@/api/modules/favorites'
 import ComboView from '@/features/combo/ComboView.vue'
+import FavFolderBar from '@/features/favorites/FavFolderBar.vue'
 import { sharesDelete, sharesList, sharesUpdate } from '@/api/modules/shares'
 import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/trash'
 import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
@@ -44,7 +45,9 @@ import { useAppStore } from '@/stores/app'
 import { toast, toastAction } from '@/stores/toast'
 import { jumpVPath, parseJumpPath } from '@/lib/vpathJump'
 import { conflictNames, resolveUploadConflicts, type ConflictMode } from '@/lib/uploadConflict'
-import { formatAgo, parseRecent, pushRecent, recentLabel, type RecentDir } from '@/lib/recentDirs'
+import { formatAgo } from '@/lib/recentDirs'
+import { aggEmptyCopy, sortAggRows } from './aggRows'
+import { useRecentDirs } from './useRecentDirs'
 import * as filesApi from '@/api/modules/files'
 import { shareSpaceFile } from '@/api/modules/space'
 import { newClientId } from '@/lib/space'
@@ -151,11 +154,6 @@ onMounted(() => {
   }, SYNC_MS)
   document.addEventListener('visibilitychange', onVisibilityChange)
   void loadFavorites()
-  try {
-    recent.value = parseRecent(localStorage.getItem(RECENT_KEY))
-  } catch {
-    recent.value = []
-  }
 })
 
 onBeforeUnmount(() => {
@@ -351,15 +349,10 @@ const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
   trash: { ic: 'trash', title: '回收站', sub: '全部存储库的已删除条目' },
 }
 
-/** 聚合范围的空态文案:空态与加载态要能一眼分清 */
-const AGG_EMPTY: Record<string, { title: string; hint: string }> = {
-  favorites: { title: '还没有收藏', hint: '在文件列表里点条目右侧的星标,或选中后点「收藏」。' },
-  collections: { title: '还没有合集', hint: '选中文件或文件夹后点「加入合集」,也可以点右上角「新建合集」。' },
-  shares: { title: '还没有分享链接', hint: '在文件列表里选一个目录后点「分享」,分享链接会出现在这里。' },
-  trash: { title: '回收站是空的', hint: '删除的文件会先进入回收站,在保留期内都可以恢复。' },
-}
-const aggEmptyTitle = computed(() => (aggScope.value && AGG_EMPTY[aggScope.value]?.title) || '这个范围还没有内容')
-const aggEmptyHint = computed(() => (aggScope.value && AGG_EMPTY[aggScope.value]?.hint) || '换个范围看看,或先把文件上传到存储库。')
+/** 聚合范围空态文案(规则见 aggRows.aggEmptyCopy)。 */
+const aggEmpty = computed(() => aggEmptyCopy(aggScope.value))
+const aggEmptyTitle = computed(() => aggEmpty.value.title)
+const aggEmptyHint = computed(() => aggEmpty.value.hint)
 
 /** 详情面板空态:当前范围/目录的摘要 */
 const idleSummary = computed(() => {
@@ -407,19 +400,8 @@ const aggInfo = computed(() => AGG_META[(aggScope.value ?? 'favorites') as AggSc
 const aggRows = ref<AggRow[]>([])
 const aggLoading = ref(false)
 
-/** 聚合行也吃同一套排序偏好:文件夹在前,再按名称/大小/时间。 */
-const aggSorted = computed(() => {
-  const rows = aggRows.value.slice()
-  const dir = store.sortDir === 'desc' ? -1 : 1
-  const key = store.sortKey
-  rows.sort((a, b) => {
-    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
-    if (key === 'size') return ((a.size ?? 0) - (b.size ?? 0)) * dir
-    if (key === 'time') return ((a.time ?? 0) - (b.time ?? 0)) * dir
-    return a.name.toLowerCase().localeCompare(b.name.toLowerCase(), 'zh-Hans-CN') * dir
-  })
-  return rows
-})
+/** 聚合行也吃同一套排序偏好(规则见 aggRows.sortAggRows)。 */
+const aggSorted = computed(() => sortAggRows(aggRows.value, store.sortKey, store.sortDir))
 
 /** 服务端时间字段统一为 Unix 秒(见 server/collections.go msThreshold),此处仅把 0/缺省归一为 undefined */
 function toSec(t?: number) {
@@ -1186,78 +1168,6 @@ function toggleSort(key: SortKey) {
   store.setPrefs({ sortKey: key, sortDir: key === 'name' ? 'asc' : 'desc' })
 }
 
-// ---------- 最近访问(本机记录,存 localStorage) ----------
-const RECENT_KEY = 'linnas_recent_dirs'
-const recent = ref<RecentDir[]>([])
-const recentOpen = ref(false)
-const recentPos = ref({ x: 0, y: 0 })
-
-function saveRecent() {
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(recent.value))
-  } catch {
-    // 隐私模式写不进去:只影响下次打开,不影响本次使用
-  }
-}
-
-/** 把当前目录记进最近访问(同一路径只更新时间,并排到最前)。 */
-function recordRecent() {
-  if (!store.libId || !store.path) return
-  const segs = store.path.split('/').filter(Boolean)
-  if (!segs.length || segs[0] !== store.libId) return
-  const name = segs.length > 1 ? segs[segs.length - 1] : ''
-  recent.value = pushRecent(
-    recent.value,
-    { vpath: store.path, libId: store.libId, libName: store.libName || store.libId, name },
-    Date.now(),
-  )
-  saveRecent()
-}
-
-/**
- * 展示用标签:首次记录时库名可能还没加载(只剩 libId),这里用当前左栏数据补全。
- */
-function recentText(r: RecentDir): string {
-  const libName =
-    r.libName && r.libName !== r.libId
-      ? r.libName
-      : railLibs.value.find((l) => l.id === r.libId)?.name || r.libId
-  return recentLabel({ ...r, libName })
-}
-
-function toggleRecent(ev: MouseEvent) {
-  if (recentOpen.value) {
-    recentOpen.value = false
-    return
-  }
-  const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect()
-  recentPos.value = { x: Math.max(8, rect.left), y: rect.bottom + 6 }
-  recentOpen.value = true
-}
-
-async function openRecent(r: RecentDir) {
-  recentOpen.value = false
-  try {
-    await goToVPath(r.libId, r.vpath, r.libName)
-    cursor.value = -1
-    anchor.value = -1
-    detailEntry.value = null
-    recordRecent()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '打开失败', 'err')
-  }
-}
-
-function clearRecent() {
-  recent.value = []
-  recentOpen.value = false
-  try {
-    localStorage.removeItem(RECENT_KEY)
-  } catch {
-    // 同上
-  }
-}
-
 /** 跳到某个库内路径:同库直接换目录,跨库 open 并同步查询串(失败由调用方提示)。 */
 async function goToVPath(libId: string, vpath: string, libName?: string) {
   const lib = railLibs.value.find((l) => l.id === libId)
@@ -1269,13 +1179,23 @@ async function goToVPath(libId: string, vpath: string, libName?: string) {
   await router.replace({ query: { scope: `lib:${libId}`, lib: libId } })
 }
 
-watch(
-  () => [store.libId, store.path] as const,
-  ([libId, p]) => {
-    if (libId && p) recordRecent()
-  },
-  { immediate: true },
-)
+// ---------- 最近访问(逻辑在 useRecentDirs,存放本机 localStorage) ----------
+const {
+  recent,
+  recentOpen,
+  recentPos,
+  recentText,
+  toggleRecent,
+  openRecent,
+  clearRecent,
+} = useRecentDirs({
+  libId: () => store.libId || '',
+  libName: () => store.libName || '',
+  path: () => store.path || '',
+  libs: railLibs,
+  goTo: goToVPath,
+  onError: (msg) => toast(msg, 'err'),
+})
 
 // ---------- 路径跳转(Ctrl+L) ----------
 const pathOpen = ref(false)
@@ -1400,6 +1320,27 @@ function openFavPickForSelection() {
 function openFavFolder(f: { id: string; name: string }) {
   comboOpen.value = { kind: 'favfolder', id: f.id, name: f.name }
 }
+// 把「我的收藏」里的条目拖到收藏夹卡片上:归入该夹(不移动磁盘文件)。
+function onFavDragStart(r: AggRow, ev: DragEvent) {
+  const vp = r.vpath || ''
+  if (!vp || !ev.dataTransfer) return
+  ev.dataTransfer.effectAllowed = 'copyMove'
+  ev.dataTransfer.setData('text/linnas-vpaths', vp)
+  ev.dataTransfer.setData('text/plain', vp)
+}
+
+async function onFavDrop(f: { id: string; name: string }, vpaths: string[]) {
+  if (!vpaths.length) return
+  try {
+    await favFoldersAdd(f.id, vpaths)
+    toast(`已加入收藏夹「${f.name}」${vpaths.length} 项`, 'ok')
+    await reloadFavFolders()
+    scheduleCounts()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '加入收藏夹失败', 'err')
+  }
+}
+
 function closeCombo() {
   comboOpen.value = null
 }
@@ -2344,15 +2285,16 @@ const showLoadMore = computed(
       >
         清空回收站
       </button>
-      <button
+      <LnBtn
         v-if="aggScope === 'collections'"
-        class="agg__act"
-        type="button"
+        variant="primary"
+        size="sm"
+        icon="plus"
         data-testid="collection-create"
         @click="openCollectionCreate"
       >
         新建合集
-      </button>
+      </LnBtn>
       </div>
       <form
         v-if="pathOpen"
@@ -2391,27 +2333,13 @@ const showLoadMore = computed(
         />
       </div>
       <div v-else-if="aggScope" class="agg">
-        <!-- 我的收藏:收藏夹分组条(分组是用户自建的,单击直接打开) -->
-        <div v-if="aggScope === 'favorites'" class="favbar" data-testid="favfolders-bar">
-          <div class="favbar__head">
-            <span class="favbar__label"><LnIcon name="star" :size="14" /> 收藏夹</span>
-            <span class="favbar__count">{{ favFolders.length }} 个</span>
-          </div>
-          <div v-if="favFolders.length" class="favbar__list">
-            <button
-              v-for="f in favFolders"
-              :key="f.id"
-              class="favbar__card"
-              type="button"
-              :data-testid="`favfolder-${f.id}`"
-              @click="openFavFolder(f)"
-            >
-              <LnIcon name="star" :size="15" />
-              <span class="favbar__nm">{{ f.name }}</span>
-              <span class="favbar__ct">{{ f.entries.length }} 项</span>
-            </button>
-          </div>
-        </div>
+        <!-- 我的收藏:收藏夹分组条(文件夹样式卡片;把收藏的文件拖上去即归入) -->
+        <FavFolderBar
+          v-if="aggScope === 'favorites'"
+          :folders="favFolders"
+          @open="openFavFolder"
+          @drop="onFavDrop"
+        />
         <!-- 回收站:表格 + 多选(参考设计稿:名称 / 大小 / 原位置 / 删除时间 / 剩余 + 恢复·彻底删除) -->
         <div v-if="aggScope === 'trash' && aggSorted.length && store.mode === 'list'" class="trash" data-testid="trash-table">
           <div class="trash__head">
@@ -2470,7 +2398,9 @@ const showLoadMore = computed(
             v-for="r in aggSorted"
             :key="r.key"
             class="aggcard"
-            :class="{ 'is-cur': aggRow?.key === r.key, 'aggcard--share': aggScope === 'shares' }"
+            :class="{ 'is-cur': aggRow?.key === r.key, 'aggcard--share': aggScope === 'shares', 'aggcard--drag': aggScope === 'favorites' }"
+            :draggable="aggScope === 'favorites' && !!r.vpath"
+            @dragstart="onFavDragStart(r, $event)"
             :title="r.path || r.name"
           >
             <!-- 分享:卡内直接给链接/有效期/下载/访问 + 复制·统计·撤销(对齐设计稿) -->

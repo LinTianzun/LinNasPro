@@ -10,16 +10,20 @@ test.beforeEach(async ({ page, setupMock }) => {
   await login(page)
 })
 
-test('1920 下正文宽度受 --page-max 约束', async ({ page }) => {
+test('1920 下正文宽度随视口放宽且左右居中', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1000 })
   await page.goto('/#/overview')
   await expect(page.getByTestId('hero-title')).toBeVisible()
-  const box = await page.locator('.shell__main > *').first().boundingBox()
+  const box = (await page.locator('.shell__main > *').first().boundingBox())!
   expect(box).not.toBeNull()
-  // --page-max 是 1280px,允许 1px 取整误差
-  expect(box!.width).toBeLessThanOrEqual(1281)
-  // 且没有贴着左边:居中后左右都应留白
-  expect(box!.x).toBeGreaterThan(200)
+  // 内容宽度 = clamp(1120px, 84vw, 2160px):1920 视口下约 1612px,不再两侧大片空白
+  expect(box.width).toBeGreaterThan(1280)
+  expect(box.width).toBeLessThanOrEqual(2161)
+  // 在内容区(侧栏右侧)里居中:左右留白基本相等(允许 3px 误差)
+  const host = (await page.locator('.shell__main').boundingBox())!
+  const leftGap = box.x - host.x
+  const rightGap = host.x + host.width - (box.x + box.width)
+  expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(3)
 })
 
 test('页头主标题统一为 24px / 700', async ({ page }) => {

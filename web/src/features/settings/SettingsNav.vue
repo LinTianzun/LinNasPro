@@ -180,25 +180,18 @@ const groups = computed(() =>
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 当前项:主色 8% 底 + 左侧 3px 主色条 + 主色文字 */
+/* 当前项:主色实心胶囊 + 白色文字/图标 + 轻投影(比淡底 + 左条更醒目、也更干净) */
 .settings-nav__item--on {
-  background: rgb(40 91 200 / 8%);
-  background: color-mix(in srgb, var(--l-primary) 8%, transparent);
-  color: var(--l-primary);
-  font-weight: 600;
-}
-.settings-nav__item--on::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 3px;
-  height: 18px;
-  border-radius: 0 2px 2px 0;
   background: var(--l-primary);
-  transform: translateY(-50%);
+  color: #fff;
+  font-weight: 600;
+  /* 旧 WebView 回退:不支持 color-mix 时用固定深色投影 */
+  box-shadow: 0 6px 16px -10px rgb(0 0 0 / 32%);
+  box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--l-primary) 70%, transparent);
 }
-.settings-nav__item--on .settings-nav__ic { color: var(--l-primary); }
+.settings-nav__item--on:hover { background: var(--l-primary); color: #fff; }
+.settings-nav__item--on .settings-nav__ic { color: #fff; }
+.settings-nav__item--on .settings-nav__label { color: #fff; }
 .settings-nav__toggle { display: none; }
 .settings-nav__chev {
   flex: none;

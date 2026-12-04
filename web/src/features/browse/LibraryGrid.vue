@@ -2,6 +2,7 @@
 // 「全部文件」= 各存储库的根；跨库不能批量操作，故卡片不带勾选/⋯
 // 单击 = 选中并在右侧显示库信息；双击 = 进入该库
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import type { OverviewResp } from '@/api/modules/storage'
 import { fmtInt } from '@/lib/format'
 
@@ -52,7 +53,7 @@ function usedMB(l: LibInfo): number {
         </div>
       </div>
     </button>
-    <p v-if="!libs.length" class="libgrid__empty">还没有启用存储库，可在「系统设置 → 存储与索引」或「存储空间」里添加。</p>
+    <LnEmptyState v-if="!libs.length" compact icon="folder" class="libgrid__empty" title="还没有启用存储库" hint="可在「系统设置 → 存储与索引」或「存储空间」里添加。" />
   </div>
 </template>
 

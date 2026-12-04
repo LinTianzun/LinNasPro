@@ -100,6 +100,69 @@ test.describe('合集与收藏夹', () => {
     await expect(page).toHaveURL(/#\/browse\?scope=collections/)
   })
 
+  test('合集内可直接「添加内容」:浏览存储库勾选后加入', async ({ page }) => {
+    let posted: unknown = null
+    await page.route('**/api/collections/entries', async (route) => {
+      if (route.request().method() === 'POST') {
+        posted = JSON.parse(route.request().postData() || '{}')
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
+        return
+      }
+      await route.fallback()
+    })
+    await page.route('**/api/collections*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [{ id: 'c1', name: '春节合集', entries: ['/lib1/2024年春节.mp4'] }] }),
+      }),
+    )
+    await page.goto('/#/browse?scope=collections')
+    await page.locator('.aggcard').first().click()
+    await expect(page.getByTestId('agg-combo')).toBeVisible()
+    // 内嵌页只有一套列表/网格切换
+    await expect(page.locator('[data-testid="agg-combo"] .combo__seg')).toHaveCount(0)
+    await page.getByTestId('combo-add').click()
+    await expect(page.locator('.cadd')).toBeVisible()
+    const box = page.locator('.cadd__row input[type=checkbox]:not([disabled])').first()
+    await expect(box).toBeVisible()
+    await box.check()
+    await page.getByTestId('combo-add-ok').click()
+    await expect.poll(() => posted).not.toBeNull()
+    expect((posted as { entries: Array<{ vpath: string }> }).entries.length).toBe(1)
+  })
+
+  test('收藏夹像文件夹:能把收藏的文件拖进去', async ({ page }) => {
+    let posted: unknown = null
+    await page.route('**/api/favorites*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            { vpath: '/lib1/2024年春节.mp4', name: '2024年春节.mp4', isDir: false, addedAt: 1707000000 },
+            { vpath: '/lib1/家庭照片', name: '家庭照片', isDir: true, addedAt: 1707001000 },
+          ],
+        }),
+      }),
+    )
+    await page.route('**/api/favfolders/entries', async (route) => {
+      posted = JSON.parse(route.request().postData() || '{}')
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
+    })
+    await page.route('**/api/favfolders', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: FOLDERS }) }),
+    )
+    await page.goto('/#/browse?scope=favorites')
+    const tile = page.getByTestId('favfolder-ff1')
+    await expect(tile).toBeVisible()
+    await expect(tile.locator('.favtile__ic')).toBeVisible()
+    const card = page.locator('.aggcard').first()
+    await card.dragTo(tile)
+    await expect.poll(() => posted).not.toBeNull()
+    expect((posted as { vpaths: string[] }).vpaths.length).toBeGreaterThan(0)
+  })
+
   test('文件分享:切到列表模式行内排布(不再是高卡片)', async ({ page }) => {
     await page.goto('/#/browse?scope=shares')
     await page.getByTestId('view-list').click()
@@ -158,18 +221,30 @@ test.describe('音乐播放页', () => {
     await expect(page.getByTestId('media-player-inline')).toHaveCount(0)
   })
 
-  // 用户反馈:「播放」是一个选项,选了它以后左边其它选项就不该再是选中态。
-  test('媒体库「播放」是互斥选项:选中后类型与视图都不高亮', async ({ page }) => {
+  // 用户反馈(第 18 轮修正):「播放」是类型段里的一个选项,但**不与类型互斥**——
+  // 视频/图片/音乐任一类型点「播放」,都按当前类型进入对应播放界面,左侧选项保持选中。
+  test('媒体库「播放」按当前类型进入对应界面,类型与视图仍保持选中', async ({ page }) => {
     await page.goto('/#/media?type=audio')
     const play = page.getByTestId('media-play-page')
     await expect(play).not.toHaveClass(/\bon\b/)
     await play.click()
     await expect(play).toHaveClass(/\bon\b/)
-    // 类型段与视图段的按钮都不再是选中态
-    const typeOn = page.locator('.med__seg').first().locator('button.on:not(.med__seg-go)')
-    await expect(typeOn).toHaveCount(0)
-    const viewOn = page.locator('.med__seg').nth(1).locator('button.on')
-    await expect(viewOn).toHaveCount(0)
-    await expect(page.locator('.med__seg').nth(1).locator('button').first()).toBeDisabled()
+    await expect(page.getByTestId('media-player-inline')).toBeVisible()
+    // 类型段里「音乐」仍是选中态(不再被播放按钮顶掉)
+    await expect(page.locator('.med__seg').first().locator('button.on:not(.med__seg-go)')).toHaveCount(1)
+    // 视图段没有因为播放被禁用
+    await expect(page.locator('.med__seg').nth(1).locator('button').first()).toBeEnabled()
+  })
+
+  test('视频类型点「播放」打开播放器弹窗', async ({ page }) => {
+    await page.goto('/#/media?type=video')
+    await page.getByTestId('media-play-page').click()
+    await expect(page.locator('.pl__wrap')).toBeVisible()
+  })
+
+  test('图片类型点「播放」打开图片查看器', async ({ page }) => {
+    await page.goto('/#/media?type=image')
+    await page.getByTestId('media-play-page').click()
+    await expect(page.locator('.iv')).toBeVisible()
   })
 })

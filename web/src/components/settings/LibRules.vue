@@ -10,6 +10,7 @@
 // 保存走 /api/libs/update:必须把 name/path/readOnly/enabled 一起回传,
 // 否则服务端会把 readOnly 当成 false 覆盖掉。
 import { computed, onMounted, ref } from 'vue'
+import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
@@ -186,7 +187,7 @@ defineExpose({ reload: load })
   <div class="librules" data-testid="lib-rules">
     <div v-if="loading" class="librules__loading"><LnSpinner /></div>
     <p v-else-if="loadError" class="librules__error">{{ loadError }}</p>
-    <p v-else-if="libs.length === 0" class="librules__empty">还没有存储库,先去「存储空间」添加一个。</p>
+    <LnEmptyState v-else-if="libs.length === 0" compact icon="folder" class="librules__empty" title="还没有存储库" hint="先去「存储空间」或「系统设置 → 存储与索引」添加一个。" />
 
     <article v-for="lib in libs" :key="lib.id" class="librule" :data-testid="`librule-${lib.id}`">
       <header class="librule__head">

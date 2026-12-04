@@ -1135,9 +1135,15 @@ useHotkeys(
               <button class="vsitem__btn vsitem__btn--danger" type="button" data-testid="series-delete" @click="removeSeries(it)">删除</button>
             </span>
           </div>
-          <div v-if="!series.length" class="vsempty" data-testid="series-empty">
-            <p>还没有系列。选中条目后在详情面板点「加入系列」,或直接新建一个空系列再陆续加入。</p>
-          </div>
+          <LnEmptyState
+            v-if="!series.length"
+            compact
+            icon="film"
+            class="vsempty"
+            data-testid="series-empty"
+            title="还没有系列"
+            hint="选中条目后在详情面板点「加入系列」,或先新建一个空系列再陆续加入。"
+          />
           <div class="vslist__foot">
             <LnBtn variant="tonal" size="sm" icon="plus" data-testid="series-create" @click="openCreateSeries">新建系列</LnBtn>
           </div>
@@ -1387,7 +1393,13 @@ useHotkeys(
   border-radius: var(--radius-md);
 }
 /* 未初始化 / 已锁:玻璃卡片(对齐原型 v9 的 .vl) */
-.vl { position: relative; display: grid; place-items: center; padding: var(--sp-8) var(--sp-4) var(--sp-6); min-height: calc(100vh - var(--header-h) - 150px); }
+.vl {
+  position: relative; display: grid; place-items: center;
+  padding: var(--sp-6) var(--sp-4) var(--sp-8);
+  /* 撑满内容区剩余高度并垂直居中:之前减去固定 150px,在宽屏 / 高窗口下卡片会偏上 */
+  flex: 1 1 auto;
+  min-height: min(720px, calc(100vh - var(--header-h) - 96px));
+}
 .vl__glow {
   position: absolute; inset: 0; pointer-events: none;
   background:

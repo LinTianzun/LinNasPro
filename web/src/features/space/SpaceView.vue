@@ -692,7 +692,7 @@ onBeforeUnmount(() => {
             <span>搜索结果 · {{ searchHits.length }} 条</span>
             <LnSpinner v-if="searching" />
           </div>
-          <p v-if="!searching && searchHits.length === 0" class="space__search-empty">没有匹配的消息</p>
+          <LnEmptyState v-if="!searching && searchHits.length === 0" compact icon="search" class="space__search-empty" title="没有匹配的消息" />
           <button
             v-for="m in searchHits"
             :key="m.seq"
