@@ -210,6 +210,7 @@ class FileTabController(
                             UploadService.retryFailed(host.context)
                             host.refreshTransfers()
                         },
+                        onTopVisibility = { headerCollapsed.value = it },
                     )
                 }
             }
@@ -280,6 +281,9 @@ class FileTabController(
     }
 
     /** 顶部工具条(面包屑/排序/视图/搜索)与空状态、多选条:一次装配,状态驱动。 */
+    /** P5:内容第一项滚出视口后为 true,头部收窄 + 毛玻璃底。 */
+    private val headerCollapsed = androidx.compose.runtime.mutableStateOf(false)
+
     private fun installHeaderChrome(root: View) {
         headerCompose.apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -296,6 +300,7 @@ class FileTabController(
                         onMore = { host.showOverflowMenu() },
                         onSelectAll = { selectAllFiles() },
                         onCancelSelection = { exitSelection() },
+                        collapsed = headerCollapsed.value,
                     )
                 }
             }

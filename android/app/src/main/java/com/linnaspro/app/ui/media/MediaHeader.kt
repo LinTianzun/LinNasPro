@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -89,22 +90,44 @@ fun MediaHeaderBar(
     onViewMode: (String) -> Unit,
     onOpenOffline: () -> Unit,
     modifier: Modifier = Modifier,
+    collapsed: Boolean = false,
 ) {
     val colors = LocalLinNasColors.current
-    Column(modifier = modifier.fillMaxWidth()) {
-        // 页头:标题 + 副标题(设计稿 v6 的 .hdr)
-        Text(
-            text = stringResource(R.string.tab_media),
-            color = colors.text,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = stringResource(R.string.media_page_sub),
-            color = colors.textDim,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
-        )
+    // P5:滚动时头部收窄并铺半透明底(毛玻璃观感,API 31+ 才有真 blur,这里用 88% surface 模拟)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
+            .background(
+                if (collapsed) {
+                    colors.surface.copy(alpha = 0.88f)
+                } else {
+                    Color.Transparent
+                },
+            ),
+    ) {
+        // 页头:标题 + 副标题(设计稿 v6 的 .hdr);收窄时只留单行小标题
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = if (collapsed) Alignment.CenterVertically else Alignment.Top,
+        ) {
+            Text(
+                text = stringResource(R.string.tab_media),
+                color = colors.text,
+                fontSize = if (collapsed) 17.sp else 24.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            if (!collapsed) {
+                Text(
+                    text = stringResource(R.string.media_page_sub),
+                    color = colors.textDim,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 10.dp, bottom = 1.dp)
+                        .align(Alignment.Bottom),
+                )
+            }
+        }
+        Spacer(Modifier.height(if (collapsed) 8.dp else 12.dp))
         if (state.libs.size > 1) {
             Row(
                 modifier = Modifier

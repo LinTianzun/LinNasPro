@@ -109,17 +109,27 @@ fun TransferScreen(
     actions: TransferActions,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 4.dp,
-            bottom = BOTTOM_PADDING,
-        ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item(key = "header") { PageHeader() }
+    // P5:第一项(页头)滚出视口后触发头部收窄,页头换成吸顶毛玻璃胶囊条
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val topGone = androidx.compose.runtime.remember {
+        androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex > 0 }
+    }
+    Column(modifier = modifier.fillMaxSize()) {
+        if (topGone.value) {
+            CompactGlassBar(titleRes = R.string.tab_transfers)
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 4.dp,
+                bottom = BOTTOM_PADDING,
+            ),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+        item(key = "header") { if (!topGone.value) PageHeader() }
         if (state.cmdPaused) {
             item(key = "cmdBanner") { CmdBanner(onClick = actions.onOpenBackupFromBanner) }
         }
@@ -195,6 +205,8 @@ fun TransferScreen(
             }
         }
     }
+    }
+
 }
 
 /** 页头:标题 + 一句副标题(迁移前 XML 里的两行 TextView)。 */
@@ -213,6 +225,29 @@ private fun PageHeader() {
             color = colors.textDim,
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 3.dp),
+        )
+    }
+}
+
+/** P5:滚动后吸顶的收窄毛玻璃页头条(88% surface 模拟,API 31+ 才有真 blur)。 */
+@Composable
+private fun CompactGlassBar(titleRes: Int) {
+    val colors = LocalLinNasColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surface.copy(alpha = 0.88f))
+            .border(1.dp, colors.outline.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(titleRes),
+            color = colors.text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
         )
     }
 }

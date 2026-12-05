@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.painterResource
@@ -99,6 +100,7 @@ fun FilesHeaderBar(
     onSelectAll: () -> Unit = {},
     onCancelSelection: () -> Unit = {},
     modifier: Modifier = Modifier,
+    collapsed: Boolean = false,
 ) {
     val colors = LocalLinNasColors.current
     val trail = crumbPairs(state.crumbs)
@@ -118,21 +120,31 @@ fun FilesHeaderBar(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
+                    .background(
+                        if (collapsed) {
+                            colors.surface.copy(alpha = 0.88f)
+                        } else {
+                            Color.Transparent
+                        },
+                    )
                     .padding(top = 2.dp, bottom = 10.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.tab_files),
-                    color = colors.text,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                if (state.libCount > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = stringResource(R.string.files_root_sub, state.libCount, state.writableCount),
-                        color = colors.textDim,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 2.dp),
+                        text = stringResource(R.string.tab_files),
+                        color = colors.text,
+                        fontSize = if (collapsed) 17.sp else 24.sp,
+                        fontWeight = FontWeight.Bold,
                     )
+                    if (!collapsed && state.libCount > 0) {
+                        Text(
+                            text = stringResource(R.string.files_root_sub, state.libCount, state.writableCount),
+                            color = colors.textDim,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(start = 10.dp, bottom = 1.dp),
+                        )
+                    }
                 }
             }
         }

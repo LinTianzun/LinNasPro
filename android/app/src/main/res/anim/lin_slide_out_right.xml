@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 二级页退出:向右 8% 滑出 + 淡出 -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/accelerate_quad"
+    android:duration="200">
+    <translate android:fromXDelta="0%p" android:toXDelta="8%p" />
+    <alpha android:fromAlpha="1.0" android:toAlpha="0.6" />
+</set>

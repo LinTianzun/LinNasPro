@@ -24,7 +24,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -236,14 +241,22 @@ fun FilesList(
     /** 上传失败的文件数:> 0 时列表顶部显示「N 个文件上传失败 · 重试」聚合条。 */
     failedUploads: Int = 0,
     onRetryFailedUploads: (() -> Unit)? = null,
+    onTopVisibility: ((Boolean) -> Unit)? = null,
 ) {
     val showExtras = onExtra != null && state.basePath.isEmpty() && !state.selecting
     val retryFailed = onRetryFailedUploads
     if (state.gridMode) {
         // P3:间距交给网格(8dp),卡片只留 4dp 外沿 —— 原来"卡 8dp + 页面 16dp"造成边缘 24dp 的大空白,
         // 两列格子被压窄,首屏能看到的文件更少。
+        val gridState = remember { LazyGridState() }
+        if (onTopVisibility != null) {
+            LaunchedEffect(gridState) {
+                snapshotFlow { gridState.firstVisibleItemIndex > 0 }.collect { onTopVisibility(it) }
+            }
+        }
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
+            state = gridState,
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -285,7 +298,14 @@ fun FilesList(
             }
         }
     } else {
+        val listState = remember { LazyListState() }
+        if (onTopVisibility != null) {
+            LaunchedEffect(listState) {
+                snapshotFlow { listState.firstVisibleItemIndex > 0 }.collect { onTopVisibility(it) }
+            }
+        }
         LazyColumn(
+            state = listState,
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp),
         ) {

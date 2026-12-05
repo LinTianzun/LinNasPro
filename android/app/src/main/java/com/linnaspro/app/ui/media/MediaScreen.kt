@@ -156,6 +156,8 @@ fun MediaScreen(
         )
     }
     Column(modifier = modifier.fillMaxSize()) {
+        // P5:内容第一项滚出视口后,头部收窄 + 毛玻璃底(网格/列表任一滚动即生效)
+        var listTopGone by remember { mutableStateOf(false) }
         MediaHeaderBar(
             state = header,
             onType = { onHeader(MediaHeaderAction.Type(it)) },
@@ -163,6 +165,7 @@ fun MediaScreen(
             onLib = { onHeader(MediaHeaderAction.Lib(it)) },
             onViewMode = { onHeader(MediaHeaderAction.ViewMode(it)) },
             onOpenOffline = { onHeader(MediaHeaderAction.OpenOffline) },
+            collapsed = listTopGone,
         )
         if (header.mode == "folder" && folderState.path.isNotEmpty()) {
             FolderUpBar(onClick = onBackPath)
@@ -186,6 +189,7 @@ fun MediaScreen(
                     onOpen = onOpen,
                     onOpenFolder = onOpenFolder,
                     onLoadMore = onLoadMore,
+                    onTopVisibility = { listTopGone = it },
                 )
                 else -> GridContent(
                     items = items,
@@ -196,6 +200,7 @@ fun MediaScreen(
                     onOpen = onOpen,
                     onOpenFolder = onOpenFolder,
                     onLoadMore = onLoadMore,
+                    onTopVisibility = { listTopGone = it },
                 )
             }
         }
@@ -218,11 +223,15 @@ private fun GridContent(
     onOpen: (Entry) -> Unit,
     onOpenFolder: (MediaFolderEntry) -> Unit,
     onLoadMore: () -> Unit,
+    onTopVisibility: (Boolean) -> Unit,
 ) {
     // 切类型 / 切模式 / 换库 / 进出目录都换一个新的滚动状态 —— 等价于迁移前的
     // scrollToPosition(0),但不用命令式地拿到 RecyclerView。
     val gridState = remember(header.type, header.mode, header.lib, folderPath) { LazyGridState() }
     LazyGridLoadMore(gridState, items.size, state.canLoadMore, onLoadMore)
+    LaunchedEffect(gridState) {
+        snapshotFlow { gridState.firstVisibleItemIndex > 0 }.collect { onTopVisibility(it) }
+    }
     // P3:4 列 —— 390dp 宽下每格约 84dp,首屏可见约 12 张(原 3 列 9 张),
     // 缩略图间距收到 4dp、行距 8dp,照片墙的密度更接近相册而不是"卡片列表"。
     LazyVerticalGrid(
@@ -280,8 +289,12 @@ private fun ListContent(
     onOpen: (Entry) -> Unit,
     onOpenFolder: (MediaFolderEntry) -> Unit,
     onLoadMore: () -> Unit,
+    onTopVisibility: (Boolean) -> Unit,
 ) {
     val listState = remember(header.type, header.mode, header.lib, folderPath) { LazyListState() }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex > 0 }.collect { onTopVisibility(it) }
+    }
     LazyListLoadMore(listState, items.size, state.canLoadMore, onLoadMore)
     LazyColumn(
         state = listState,

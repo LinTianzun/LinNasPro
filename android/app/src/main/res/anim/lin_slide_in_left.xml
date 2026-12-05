@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 二级页返回时下层页:从左 5% 回来 + 淡入 -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/decelerate_quad"
+    android:duration="200">
+    <translate android:fromXDelta="-5%p" android:toXDelta="0%p" />
+    <alpha android:fromAlpha="0.7" android:toAlpha="1.0" />
+</set>
