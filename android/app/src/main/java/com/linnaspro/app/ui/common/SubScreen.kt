@@ -116,13 +116,15 @@ fun SubRow(
     tint: Color? = null,
     progress: Float? = null,
     card: Boolean = true,
+    /** 标题旁的状态圆点(如设备在线/封禁);null = 不显示。 */
+    dotColor: Color? = null,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
     val c = LocalLinNasColors.current
     val accent = tint ?: c.primary
-    if (card) SubCard { SubRowBody(iconRes, title, subtitle, trailing, accent, progress, onClick, onLongClick) }
-    else SubRowBody(iconRes, title, subtitle, trailing, accent, progress, onClick, onLongClick)
+    if (card) SubCard { SubRowBody(iconRes, title, subtitle, trailing, accent, progress, dotColor, onClick, onLongClick) }
+    else SubRowBody(iconRes, title, subtitle, trailing, accent, progress, dotColor, onClick, onLongClick)
 }
 
 /** 行主体:单独抽出来,便于在既有卡片内复用(避免卡中卡)。 */
@@ -135,6 +137,7 @@ private fun SubRowBody(
     trailing: String,
     accent: Color,
     progress: Float?,
+    dotColor: Color? = null,
     onClick: (() -> Unit)?,
     onLongClick: (() -> Unit)?,
 ) {
@@ -147,6 +150,8 @@ private fun SubRowBody(
                 .fillMaxWidth()
                 // 1.3× 字号下双行标题 + 副标题仍要保证行高不重叠。
                 .heightIn(min = 44.dp)
+                // 按压缩放前先按行内圆角裁剪,避免行四角的透明区一起缩放造成"椭圆"观感
+                .clip(RoundedCornerShape(11.dp))
                 // P2:可点击行给按压反馈(缩放+压暗),不可点击行不加,避免"点了没反应"的错觉
                 .then(
                     if (onClick != null || onLongClick != null) {
@@ -188,14 +193,25 @@ private fun SubRowBody(
             }
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = c.text,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (dotColor != null) {
+                        Box(
+                            Modifier
+                                .padding(end = 5.dp)
+                                .size(7.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(dotColor),
+                        )
+                    }
+                    Text(
+                        title,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = c.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (subtitle.isNotEmpty()) {
                     Text(subtitle, fontSize = 12.sp, color = c.textDim, maxLines = 2)
                 }

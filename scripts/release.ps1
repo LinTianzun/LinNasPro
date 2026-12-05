@@ -187,11 +187,43 @@ try {
 
     # 生成 Android 在线更新清单:服务端 /api/app/version 读取它判断 versionCode。
     if (-not $ServerOnly) {
+        # 从仓库根 CHANGELOG.md 提取「## 未发布（Android x.y.z …」段落的要点行作为更新日志;
+        # history 取最近 8 个版本的段落,便于 App 内滚动查看历史。
+        $changelogPath = Join-Path $PSScriptRoot "..\CHANGELOG.md"
+        $androidNotes = "LinNasPro Android $androidVersion"
+        $androidHistory = @()
+        if (Test-Path $changelogPath) {
+            $lines = Get-Content $changelogPath -Encoding UTF8
+            $sections = @()
+            $current = $null
+            foreach ($line in $lines) {
+                if ($line -match '^##\s+未发布（Android\s+([\d.]+)') {
+                    if ($null -ne $current) { $sections += $current }
+                    $current = @{ ver = $Matches[1]; body = @() }
+                } elseif ($null -ne $current) {
+                    if ($line -match '^##\s') { $sections += $current; $current = $null }
+                    else { $current.body += $line }
+                }
+            }
+            if ($null -ne $current) { $sections += $current }
+            foreach ($sec in $sections) {
+                $points = @($sec.body | Where-Object { $_ -match '^-\s' } | ForEach-Object { ($_ -replace '^-\s+','').Trim() } | Where-Object { $_ })
+                if ($sec.ver -eq $androidVersion) {
+                    $androidNotes = ($points | Select-Object -First 4) -join "`n"
+                    if (-not $androidNotes) { $androidNotes = "LinNasPro Android $androidVersion" }
+                }
+                if ($points.Count -gt 0) {
+                    $androidHistory += [ordered]@{ version = $sec.ver; notes = @($points | Select-Object -First 6) }
+                }
+            }
+            $androidHistory = @($androidHistory | Select-Object -First 8)
+        }
         $manifest = [ordered]@{
             versionName = $androidVersion
             versionCode = $androidVersionCode
             file        = (Split-Path -Leaf $androidArtifact)
-            notes       = "LinNasPro Android $androidVersion"
+            notes       = $androidNotes
+            history     = $androidHistory
         } | ConvertTo-Json
         $manifestPath = Join-Path $releaseDir "android-version.json"
         [System.IO.File]::WriteAllText(

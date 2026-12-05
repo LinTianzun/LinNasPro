@@ -104,10 +104,18 @@ class DevicesActivity : ScreenScaffold() {
                                 else if (d.online) append(getString(R.string.devices_online))
                                 else append(getString(R.string.devices_last_seen, formatTs(d.last)))
                             }
+                            val lin = LocalLinNasColors.current
                             val tint = when {
-                                d.blocked -> LocalLinNasColors.current.danger
-                                d.online -> LocalLinNasColors.current.primary
-                                else -> LocalLinNasColors.current.textDim
+                                d.blocked -> lin.danger
+                                d.online -> lin.success
+                                else -> lin.textDim
+                            }
+                            // 在线设备:标题旁加实心绿点(1.9.71 反馈「在线点是灰色的不明显」),
+                            // blocked 用红点,离线不加点。
+                            val dotColor = when {
+                                d.blocked -> lin.danger
+                                d.online -> lin.success
+                                else -> null
                             }
                             SubRow(
                                 iconRes = icon,
@@ -115,6 +123,7 @@ class DevicesActivity : ScreenScaffold() {
                                 subtitle = subtitle,
                                 trailing = value,
                                 tint = tint,
+                                dotColor = dotColor,
                                 onClick = { showDevice(d) },
                             )
                         }

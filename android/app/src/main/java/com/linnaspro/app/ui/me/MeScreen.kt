@@ -392,6 +392,9 @@ fun MeScreen(
                             Modifier.fillMaxWidth()
                                 // 行高下限 44dp:大字号 + 双行标题时不与分隔线/其他行重叠。
                                 .heightIn(min = 44.dp)
+                                // 按压缩放前先按行内圆角裁剪,否则整行(四角超出卡片的透明区)一起缩,
+                                // 视觉上近似"椭圆被按下"。裁剪半径 11dp < 卡片 14dp,不产生台阶感。
+                                .clip(RoundedCornerShape(11.dp))
                                 // P2:可点行按下轻缩;置灰行不加反馈,避免"点了没反应"的错觉
                                 .then(
                                     if (row.enabled) {
