@@ -1030,10 +1030,19 @@ type sharesDoc struct {
 	Shares []Share `json:"shares"`
 }
 
+// shareSaveInterval 是分享「访问 / 下载计数」的落盘合并窗口。
+// 这类计数写入很高频(浏览分享目录会反复触发访问统计,下载接口每次请求
+// 也会计一次),而 shares.json 是整份 MarshalIndent 重写,逐次落盘会把
+// 全局锁一直卡在磁盘 IO 上。真正的配额判定在内存里即时生效,落盘只是
+// 持久化,因此按窗口合并;管理员的增删改与进程退出仍立即写盘。
+const shareSaveInterval = 2 * time.Second
+
 type shareStore struct {
-	mu    sync.Mutex
-	items []Share
-	path  string
+	mu       sync.Mutex
+	items    []Share
+	path     string
+	dirty    bool      // 有尚未落盘的变更
+	lastSave time.Time // 上次真正写盘的时刻
 }
 
 func newShareStore(dataDir string) *shareStore {
@@ -1055,11 +1064,37 @@ func (st *shareStore) saveLocked() error {
 	return os.WriteFile(st.path, raw, 0o600)
 }
 
+// flushLocked 按 shareSaveInterval 合并落盘;force=true 时立即写。
+// 只有确实存在未落盘变更(dirty)才会触发写盘;写失败时保留 dirty,
+// 让下一次 flush 继续重试,避免静默丢数据。
+func (st *shareStore) flushLocked(force bool) error {
+	if !st.dirty {
+		return nil
+	}
+	if !force && time.Since(st.lastSave) < shareSaveInterval {
+		return nil
+	}
+	if err := st.saveLocked(); err != nil {
+		return err
+	}
+	st.dirty = false
+	st.lastSave = time.Now()
+	return nil
+}
+
+// Close 退出前强制落盘剩余变更(配合 main 里的 defer 调用)。
+func (st *shareStore) Close() error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.flushLocked(true)
+}
+
 func (st *shareStore) Add(sh Share) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.items = append(st.items, sh)
-	return st.saveLocked()
+	st.dirty = true
+	return st.flushLocked(true)
 }
 
 // Get 返回未过期且未失效的分享副本;过期或已禁用返回 nil。
@@ -1127,7 +1162,8 @@ func (st *shareStore) SetCode(id, code string) error {
 			code = ""
 		}
 		it.Code = code
-		return st.saveLocked()
+		st.dirty = true
+		return st.flushLocked(true)
 	}
 	return errNotFound("分享不存在")
 }
@@ -1143,7 +1179,8 @@ func (st *shareStore) RecordVisit(id, ip string) {
 		st.items[i].Visits++
 		st.items[i].LastVisitAt = time.Now().Unix()
 		st.items[i].LastVisitIP = ip
-		_ = st.saveLocked()
+		st.dirty = true
+		_ = st.flushLocked(false)
 		return
 	}
 }
@@ -1173,16 +1210,20 @@ func (st *shareStore) ConsumeDownload(id string) (bool, int64) {
 		if sh.MaxDownloads > 0 {
 			remaining = sh.MaxDownloads - sh.Downloads
 		}
+		// 链接失效(单次用尽 / 次数用尽)是安全相关的状态跃迁,必须立即持久化;
+		// 单纯的计数累加按窗口合并即可。
+		force := false
 		if sh.OneTime || (sh.MaxDownloads > 0 && sh.Downloads >= sh.MaxDownloads) {
 			sh.Disabled = true
 			if sh.OneTime {
-				sh.Disabled = true
 				sh.DisabledReason = "单次链接已使用"
 			} else {
 				sh.DisabledReason = "下载次数已达上限"
 			}
+			force = true
 		}
-		_ = st.saveLocked()
+		st.dirty = true
+		_ = st.flushLocked(force)
 		return true, remaining
 	}
 	return false, 0
@@ -1212,7 +1253,8 @@ func (st *shareStore) Delete(id string) bool {
 	}
 	st.items = out
 	if found {
-		_ = st.saveLocked()
+		st.dirty = true
+		_ = st.flushLocked(true)
 	}
 	return found
 }

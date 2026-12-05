@@ -278,6 +278,12 @@ func main() {
 			_ = srv.playback.flush()
 		}
 	}()
+	// 分享访问 / 下载计数同样按 2 秒合并落盘,退出前强制 flush。
+	defer func() {
+		if srv.shares != nil {
+			_ = srv.shares.Close()
+		}
+	}()
 	// 首次启动:没有任何用户且未设置全局访问口令时,创建默认 admin/admin,
 	// 并提醒用户尽快修改密码(Web 登录后会自动弹出改密提示)。
 	if cfg.Token == "" {

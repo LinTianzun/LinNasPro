@@ -10,6 +10,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
 // ============================================================
@@ -32,6 +34,30 @@ func zipStoreExt(ext string) bool {
 
 // zipSlash 把本地路径分隔符统一成 zip 要求的 "/"。
 func zipSlash(p string) string { return strings.ReplaceAll(p, "\\", "/") }
+
+// 预读窗口与单文件上限。zip.Writer 必须按顺序逐条写入,所以只能
+// 「并行读、串行写」:预读把下一批文件的磁盘读与当前条目的写出
+// (Deflate 压缩 / 网络发送)重叠起来,小文件多的目录打包明显更快。
+// 只预读体积适中的普通文件,大文件仍由消费方边读边写,避免整块进内存;
+// 预读内存上限 ≈ 窗口 × 单文件上限。
+const (
+	zipPrefetchWindow  = 4
+	zipPrefetchMaxFile = 8 << 20 // 8MiB
+)
+
+// zipEntry 是一个待写入 zip 的条目(文件或目录)。
+type zipEntry struct {
+	abs     string // 本地绝对路径
+	zipName string // zip 内路径(不含目录项自带的结尾 "/")
+	isDir   bool
+	info    os.FileInfo
+
+	// 预读结果:必须等 done 关闭后才可读。prefetched=false 表示没有
+	// 预读(目录 / 超过上限 / 读取失败),由消费方直接流式读取。
+	done       chan struct{}
+	data       []byte
+	prefetched bool
+}
 
 // handleZip GET /api/zip?vpaths=/lib1/dir,/lib1/file.txt&name=xxx.zip
 // 边打包边流式下载,不落临时文件。
@@ -108,28 +134,31 @@ func (s *Server) handleZip(w http.ResponseWriter, r *http.Request) {
 
 	zw := zip.NewWriter(w)
 	vaultDir := s.vaultDir()
+	// 先按顺序收集全部条目(目录 walk 只做元数据,不读正文),再统一写入,
+	// 这样写入阶段才能并行预读下一批文件。
+	var entries []*zipEntry
 	for _, it := range items {
 		info, err := os.Stat(it.abs)
 		if err != nil {
 			continue
 		}
 		if info.IsDir() {
-			if err := s.zipDir(zw, it.lib, vaultDir, it.abs, it.base); err != nil {
+			if err := s.collectZipEntries(it.lib, vaultDir, it.abs, it.base, &entries); err != nil {
 				log.Printf("打包目录 %s 出错: %v", it.abs, err)
 			}
 			continue
 		}
-		if err := addZipFile(zw, it.abs, it.base, info); err != nil {
-			log.Printf("打包文件 %s 出错: %v", it.abs, err)
-		}
+		entries = append(entries, &zipEntry{abs: it.abs, zipName: it.base, isDir: false, info: info})
 	}
+	writeZipEntries(zw, entries)
 	if err := zw.Close(); err != nil {
 		log.Printf("关闭 zip 流出错: %v", err)
 	}
 }
 
-// zipDir 递归把一个目录下的内容加入 zip,目录本身作为 zipName 前缀。
-func (s *Server) zipDir(zw *zip.Writer, lib *Library, vaultDir, abs, zipName string) error {
+// collectZipEntries 递归收集一个目录下的条目(保持 WalkDir 顺序),只做
+// 元数据收集、不写入;写入统一交给 writeZipEntries 以便并行预读。
+func (s *Server) collectZipEntries(lib *Library, vaultDir, abs, zipName string, out *[]*zipEntry) error {
 	root := abs
 	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -149,50 +178,128 @@ func (s *Server) zipDir(zw *zip.Writer, lib *Library, vaultDir, abs, zipName str
 		if relErr != nil {
 			return nil
 		}
-		name := path.Join(zipName, zipSlash(rel))
 		info, ierr := d.Info()
 		if ierr != nil {
 			return nil
 		}
-		if d.IsDir() {
-			// 写入目录项(保留空目录结构)
-			hdr, herr := zip.FileInfoHeader(info)
-			if herr != nil {
-				return nil
-			}
-			hdr.Name = name + "/"
-			hdr.Method = zip.Store
-			_, _ = zw.CreateHeader(hdr)
-			return nil
-		}
-		if err := addZipFile(zw, p, name, info); err != nil {
-			log.Printf("打包文件 %s 出错: %v", p, err)
-		}
+		*out = append(*out, &zipEntry{
+			abs:     p,
+			zipName: path.Join(zipName, zipSlash(rel)),
+			isDir:   d.IsDir(),
+			info:    info,
+		})
 		return nil
 	})
 }
 
-// addZipFile 把单个文件写入 zip。已压缩格式用 Store,其余 Deflate。
-func addZipFile(zw *zip.Writer, abs, zipName string, info os.FileInfo) error {
-	f, err := os.Open(abs)
-	if err != nil {
-		return err
+// writeZipEntries 按收集顺序把条目写进 zip。条目多于一个时并行预读文件
+// 正文,让磁盘读与上一条的写出重叠;写入本身始终串行(zip.Writer 的约束)。
+//
+// 预读用「窗口令牌」限流:worker 先领一个令牌再取下标,消费方写完一条才把
+// 令牌还回去,于是「已派发但尚未写出」的条目数始终不超过窗口,内存有界
+// (窗口 × 单文件上限)。令牌必须在消费方手里归还、而不是 worker 写完就还,
+// 否则 worker 会抢跑到很远、把还没写出的正文全捏在内存里。
+func writeZipEntries(zw *zip.Writer, entries []*zipEntry) {
+	n := len(entries)
+	if n == 0 {
+		return
 	}
-	defer f.Close()
-	hdr, err := zip.FileInfoHeader(info)
-	if err != nil {
-		return err
+	if n == 1 {
+		// 单条目没有可重叠的对象,直接写,省掉预读缓冲。
+		writeOneZipEntry(zw, entries[0])
+		return
 	}
-	hdr.Name = zipName
-	if zipStoreExt(strings.ToLower(filepath.Ext(abs))) {
+	for _, e := range entries {
+		e.done = make(chan struct{})
+	}
+	tokens := make(chan struct{}, zipPrefetchWindow)
+	for i := 0; i < zipPrefetchWindow; i++ {
+		tokens <- struct{}{}
+	}
+	var next atomic.Int64
+	for w := 0; w < zipPrefetchWindow; w++ {
+		go func() {
+			for {
+				<-tokens // 先领窗口名额,再取下标
+				idx := int(next.Add(1) - 1)
+				if idx < 0 || idx >= n {
+					tokens <- struct{}{} // 没领到条目,把名额还回去
+					return
+				}
+				e := entries[idx]
+				if !e.isDir && e.info != nil {
+					if size := e.info.Size(); size > 0 && size <= zipPrefetchMaxFile {
+						if data, err := os.ReadFile(e.abs); err == nil {
+							e.data = data
+							e.prefetched = true
+						}
+					}
+				}
+				close(e.done)
+				// 名额不在此归还,由消费方写完该条目后归还。
+			}
+		}()
+	}
+	for _, e := range entries {
+		<-e.done
+		writeOneZipEntry(zw, e)
+		e.data = nil         // 及时释放,避免整包正文驻留内存
+		tokens <- struct{}{} // 归还该条目占用的窗口名额
+	}
+}
+
+// writeOneZipEntry 写入单个条目:已预读的直接写缓冲,否则流式读取。
+func writeOneZipEntry(zw *zip.Writer, e *zipEntry) {
+	if e.isDir {
+		// 写入目录项(保留空目录结构)
+		hdr, err := zip.FileInfoHeader(e.info)
+		if err != nil {
+			return
+		}
+		hdr.Name = e.zipName + "/"
+		hdr.Method = zip.Store
+		_, _ = zw.CreateHeader(hdr)
+		return
+	}
+	hdr, err := zip.FileInfoHeader(e.info)
+	if err != nil {
+		log.Printf("打包文件 %s 出错: %v", e.abs, err)
+		return
+	}
+	hdr.Name = e.zipName
+	if zipStoreExt(strings.ToLower(filepath.Ext(e.abs))) {
 		hdr.Method = zip.Store
 	} else {
 		hdr.Method = zip.Deflate
 	}
 	dst, err := zw.CreateHeader(hdr)
 	if err != nil {
+		log.Printf("打包文件 %s 出错: %v", e.abs, err)
+		return
+	}
+	if e.prefetched {
+		if _, err := dst.Write(e.data); err != nil {
+			log.Printf("打包文件 %s 出错: %v", e.abs, err)
+		}
+		return
+	}
+	if err := copyZipFile(dst, e.abs); err != nil {
+		log.Printf("打包文件 %s 出错: %v", e.abs, err)
+	}
+}
+
+// zipCopyBufPool 复用流式拷贝缓冲,减少大文件打包时的分配与 GC。
+var zipCopyBufPool = sync.Pool{New: func() any { b := make([]byte, 256<<10); return &b }}
+
+// copyZipFile 流式把文件正文拷进 zip(用于未预读的条目)。
+func copyZipFile(dst io.Writer, abs string) error {
+	f, err := os.Open(abs)
+	if err != nil {
 		return err
 	}
-	_, err = io.Copy(dst, f)
+	defer f.Close()
+	bp := zipCopyBufPool.Get().(*[]byte)
+	defer zipCopyBufPool.Put(bp)
+	_, err = io.CopyBuffer(dst, f, *bp)
 	return err
 }
