@@ -46,7 +46,6 @@
 - L4：KPI 数字滚动 `LnCountUp`、星标弹跳、页面入场。
 - 验证：`vue-tsc`/ESLint 干净，Vitest 42 文件 300 例、Playwright 115 例全绿；浅色/墨蓝/移动端/命令面板/存储驾驶舱截图核对。Android 端本分支未动。
 - 产物：`release/linNasPro-server-1.18.23-windows-amd64.exe`（`-H windowsgui`，内嵌新 UI）。
->>>>>>> wip/other-session-20261205
 
 ### 2026-12-04 流式内容宽度 / 媒体库播放语义 / 合集与收藏夹 / 三态收口（Web 2.3.5 / 服务端 1.18.21）
 

@@ -207,7 +207,6 @@
 - **测试**：新增 `LnCountUp`、`CommandPalette`；Vitest 42 文件 300 例、Playwright 115 例全绿。
 
 
->>>>>>> wip/other-session-20261205
 
 **与 `main` 合并：Android 1.9.x 与 Web 2.x 汇入同一基线**
 
