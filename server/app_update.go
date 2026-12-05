@@ -66,6 +66,14 @@ type appVersionInfo struct {
 	VersionCode int64  `json:"versionCode"`
 	File        string `json:"file"`
 	Notes       string `json:"notes"`
+	// 历史版本更新日志(可选):[{version,notes:[...]}],由 release.ps1 从 CHANGELOG.md 生成。
+	History     []AppVersionHistory `json:"history,omitempty"`
+}
+
+// AppVersionHistory 是一个历史版本的更新要点。
+type AppVersionHistory struct {
+	Version string   `json:"version"`
+	Notes   []string `json:"notes"`
 }
 
 // readAppVersion 读取 release/android-version.json,失败时回退为扫描 APK 文件名。
@@ -174,12 +182,16 @@ func (s *Server) handleAppVersion(w http.ResponseWriter, r *http.Request) {
 	if tk := r.URL.Query().Get("token"); tk != "" {
 		link += "&token=" + url.QueryEscape(tk)
 	}
-	writeJSON(w, 200, map[string]any{
+	resp := map[string]any{
 		"versionName": info.VersionName,
 		"versionCode": info.VersionCode,
 		"url":         link,
 		"notes":       info.Notes,
-	})
+	}
+	if len(info.History) > 0 {
+		resp["history"] = info.History
+	}
+	writeJSON(w, 200, resp)
 }
 
 // handleAppApk 下载 release 目录中的 APK,禁止路径穿越。
