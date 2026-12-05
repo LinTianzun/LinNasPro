@@ -367,7 +367,7 @@ private fun FileListRowItem(
                 interactionSource = interaction,
                 indication = null,
                 onClick = {
-                    if (state.selecting) Haptics.selection(view)
+                    if (state.selecting) Haptics.selection(view) else Haptics.tap(view)
                     onOpen(row)
                 },
                 onLongClick = {
@@ -583,7 +583,10 @@ private fun LibCard(
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
-                onClick = { onOpen(row) },
+                onClick = {
+                    Haptics.tap(view)
+                    onOpen(row)
+                },
                 onLongClick = { Haptics.longPress(view); onLongPress(row) },
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -724,7 +727,7 @@ private fun FileGridCard(
                 interactionSource = interaction,
                 indication = null,
                 onClick = {
-                    if (state.selecting) Haptics.selection(view)
+                    if (state.selecting) Haptics.selection(view) else Haptics.tap(view)
                     onOpen(row)
                 },
                 onLongClick = {

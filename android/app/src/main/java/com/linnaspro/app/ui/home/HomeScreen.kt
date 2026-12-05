@@ -482,10 +482,12 @@ private fun TaskRow(t: HomeTaskRow) {
 @Composable
 private fun BackupRows(state: HomeUiState) {
     val lin = LocalLinNasColors.current
+    // P5-3:设备块渐变改由主题派生(主色/警示/危险),不再写死品牌色,
+    // 10 套主题下与整体色板保持一致。
     val gradients = listOf(
-        listOf(Color(0xFF4F6EF7), Color(0xFF8B5CF6)),
-        listOf(Color(0xFFF59E0B), Color(0xFFF97316)),
-        listOf(Color(0xFFEF4444), Color(0xFFDC2626)),
+        listOf(lin.primary, lerp(lin.primary, lin.ink, .45f)),
+        listOf(lin.success, lerp(lin.success, lin.primary, .45f)),
+        listOf(lin.danger, lerp(lin.danger, Color.Black, .25f)),
     )
     if (state.backups.isEmpty()) {
         Text(
@@ -653,10 +655,25 @@ fun HomeScreen(
     onWatch: (HomeWatchRow) -> Unit,
 ) {
     val lin = LocalLinNasColors.current
+    val scrollState = rememberScrollState()
+    // P5:滚动后页面顶端出现一条淡淡的渐变(内容从页头下滑出来的层次感)
+    val scrolled = scrollState.value > 8
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
+        androidx.compose.animation.AnimatedVisibility(visible = scrolled, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(26.dp)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(lin.surfaceHigh.copy(alpha = 0.85f), Color.Transparent),
+                        ),
+                    ),
+            )
+        }
         HeroCard(state, onRefresh, onSearch)
         Spacer(Modifier.height(14.dp))
         QuickGrid(onQuick)

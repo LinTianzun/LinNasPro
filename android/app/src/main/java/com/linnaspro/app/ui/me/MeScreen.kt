@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.linnaspro.app.compose.linCardShadow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linnaspro.app.Haptics
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.compose.linPressScale
@@ -162,7 +164,23 @@ fun MeScreen(
     onLogout: () -> Unit,
 ) {
     val lin = LocalLinNasColors.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    val view = LocalView.current
+    val scrollState = rememberScrollState()
+    // P5:滚动后顶端出现淡渐变,提示内容在页头下滑动
+    val scrolled = scrollState.value > 8
+    Column(Modifier.fillMaxSize().verticalScroll(scrollState).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        androidx.compose.animation.AnimatedVisibility(visible = scrolled, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(24.dp)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(lin.surfaceHigh.copy(alpha = 0.85f), Color.Transparent),
+                        ),
+                    ),
+            )
+        }
 
         // ---- profile 卡 ----
         Column(
@@ -247,7 +265,7 @@ fun MeScreen(
                         .clip(RoundedCornerShape(4.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(lin.primary, lerp(lin.primary, Color(0xFF8B5CF6), .72f)),
+                                listOf(lin.primary, lerp(lin.primary, lin.ink, .55f)),
                             ),
                         ),
                 )
@@ -382,7 +400,12 @@ fun MeScreen(
                                         Modifier
                                     },
                                 )
-                                .clickable { if (row.enabled) onOpen(row.item) else onDisabled(row.item) }
+                                .clickable {
+                                    if (row.enabled) {
+                                        Haptics.tap(view)
+                                        onOpen(row.item)
+                                    } else onDisabled(row.item)
+                                }
                                 .padding(vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
