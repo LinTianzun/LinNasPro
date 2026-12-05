@@ -3,7 +3,7 @@
 > **合并说明（2026-12-05）**：本分支与 `main` 合并。`main` 侧的 Android 1.9.x（Compose 化、i18n 第四期、SSE 任务帧等 104 个提交）已合入代码，`main` 侧 Android 1.9.x 的逐条用户可见变更见 `main` 上原有 CHANGELOG 条目，本次合并只在顶部记录整合本身。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-05）：Windows 服务端 **1.18.23**；Android 客户端 **1.9.72**（`versionCode` 174）；Web 管理端 **2.3.7**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-05）：Windows 服务端 **1.18.23**；Android 客户端 **1.9.73**（`versionCode` 175）；Web 管理端 **2.3.7**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > **已完成（2026-12-05，审查修复第一批：Android 错误分流 / ANR / 服务端 P2 / Web P2）**：按《项目审查 2026-12-05》（`docs/PROJECT_REVIEW_2026-12-05.md`）落地无争议项。Android：`del()` 与上传分片失败分支补齐 401/429 分流（此前静默失败 / 连打限流），收藏 / 最近 / 搜索历史 15+ 处主线程 `runBlocking` Room 访问全部改 `suspend`（文件页、保险箱、看图、详情、分享接收、首页），消除 ANR 风险；`ERR_SESSION_EXPIRED` 单一来源满足 i18n 守卫。服务端：共享收件箱每 IP 滑动窗口限流（60 次 / 10 分钟）；上传 complete 前重校验目标目录（并发删除返回 409）；自动整理目录名补 `TrimSpace`（纯空白此前绕过校验落到根）；SSE 任务帧在任务已终态清理后不再广播幽灵 `update`；保险箱会话续期落盘 30 秒节流（不再每请求重写 DPAPI 文件）。Web：分享码输入补 `maxlength="32"`；总览延迟刷新定时器卸载时取消；命令面板过滤 / 键盘循环位移与数字滚动缓动抽出纯函数并补单测。新增 `organize_rule_test.go`、`space_pure_test.go`、`commandPalette.test.ts`、`countUp.test.ts` 与收件箱限流 / 上传目录 / 任务广播 / 会话节流用例。验证：Android `testDebugUnitTest` 全绿（含 i18n 守卫）、Web Vitest 44 文件 317 例 + `vue-tsc` 全绿、Go `go vet` + 全量 `go test ./...` 全绿；Android 1.9.72（vc174）已出包。
 
