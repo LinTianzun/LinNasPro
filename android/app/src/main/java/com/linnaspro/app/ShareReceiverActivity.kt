@@ -163,7 +163,7 @@ class ShareReceiverActivity : ComponentActivity() {
      * 注意:[LinNasProClient.libs] 内部吞异常返回空列表,拉库失败与「没有库」在这里
      * 无法区分;两者都走回落,目标卡的解析失败提示由 [resolveDirIfNeeded] 覆盖。
      */
-    private fun resolveTarget(): ShareTargetLogic.ResolvedTarget {
+    private suspend fun resolveTarget(): ShareTargetLogic.ResolvedTarget {
         val libs = client.libs()
         cachedLibs = libs
         libsLoaded = true

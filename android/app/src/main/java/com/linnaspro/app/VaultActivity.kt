@@ -104,11 +104,13 @@ class VaultActivity : AppCompatActivity() {
                                 when {
                                     vaultSelected.isNotEmpty() -> toggleVaultSelection(item.rel)
                                     e.isDir -> {
-                                        FavoritesStore.touchRecent(
-                                            this@VaultActivity,
-                                            FavoritesStore.Ref(item.rel, e.name, true),
-                                            vault = true,
-                                        )
+                                        lifecycleScope.launch {
+                                            FavoritesStore.touchRecent(
+                                                this@VaultActivity,
+                                                FavoritesStore.Ref(item.rel, e.name, true),
+                                                vault = true,
+                                            )
+                                        }
                                         vaultPath = item.rel
                                         loadList()
                                     }
@@ -565,11 +567,14 @@ class VaultActivity : AppCompatActivity() {
         val token = vt ?: return
         val ext = e.name.substringAfterLast('.', "").lowercase()
         val url = client.vaultRawUrl(token, rel)
-        FavoritesStore.touchRecent(
-            this,
-            FavoritesStore.Ref(rel, e.name, false),
-            vault = true,
-        )
+        // 最近访问落库是 Room 写入,放协程里做,不阻塞点击后的跳转。
+        lifecycleScope.launch {
+            FavoritesStore.touchRecent(
+                this@VaultActivity,
+                FavoritesStore.Ref(rel, e.name, false),
+                vault = true,
+            )
+        }
         when {
             ext in FileKinds.IMAGE -> ImageActivity.start(
                 this,
@@ -624,71 +629,83 @@ class VaultActivity : AppCompatActivity() {
     /** 保险箱自己的「收藏与最近」:只读取保险箱作用域的数据,与普通界面完全隔离。 */
     private fun showVaultFavorites() {
         if (vt == null) { toast(getString(R.string.vault_please_unlock)); return }
-        val favs = FavoritesStore.favorites(this, vault = true)
-        val recents = FavoritesStore.recents(this, vault = true)
-        if (favs.isEmpty() && recents.isEmpty()) {
-            toast(getString(R.string.vault_no_favorites))
-            return
-        }
-        val sheet = Sheet(this, getString(R.string.vault_favorites_title), getString(R.string.vault_favorites_hint))
-        fun openRef(r: FavoritesStore.Ref) {
-            if (r.vpath.isBlank()) return
-            sheet.dismiss()
-            FavoritesStore.touchRecent(this, r, vault = true)
-            if (r.isDir) {
-                vaultPath = r.vpath
-                loadList()
-            } else {
-                openEntry(VaultEntry(r.name, 0L, 0L, false, r.vpath), r.vpath)
+        // 收藏 / 最近是 Room 查询,统一进协程(此前主线程 runBlocking)。
+        lifecycleScope.launch {
+            val favs = FavoritesStore.favorites(this@VaultActivity, vault = true)
+            val recents = FavoritesStore.recents(this@VaultActivity, vault = true)
+            if (favs.isEmpty() && recents.isEmpty()) {
+                toast(getString(R.string.vault_no_favorites))
+                return@launch
             }
-        }
-        if (favs.isNotEmpty()) {
-            sheet.section(getString(R.string.action_favorite))
-            favs.forEach { r ->
-                sheet.row(R.drawable.ic_star, r.name, onClick = { openRef(r) })
+            val sheet = Sheet(this@VaultActivity, getString(R.string.vault_favorites_title), getString(R.string.vault_favorites_hint))
+            fun openRef(r: FavoritesStore.Ref) {
+                if (r.vpath.isBlank()) return
+                sheet.dismiss()
+                lifecycleScope.launch {
+                    FavoritesStore.touchRecent(this@VaultActivity, r, vault = true)
+                }
+                if (r.isDir) {
+                    vaultPath = r.vpath
+                    loadList()
+                } else {
+                    openEntry(VaultEntry(r.name, 0L, 0L, false, r.vpath), r.vpath)
+                }
             }
-        }
-        if (recents.isNotEmpty()) {
-            sheet.section(getString(R.string.vault_recent))
-            recents.forEach { r ->
-                sheet.row(R.drawable.ic_history, r.name, onClick = { openRef(r) })
+            if (favs.isNotEmpty()) {
+                sheet.section(getString(R.string.action_favorite))
+                favs.forEach { r ->
+                    sheet.row(R.drawable.ic_star, r.name, onClick = { openRef(r) })
+                }
             }
-        }
-        if (recents.isNotEmpty()) {
-            sheet.danger(getString(R.string.vault_clear_recent)) {
-                FavoritesStore.clearRecents(this, vault = true)
-                toast(getString(R.string.vault_recent_cleared))
+            if (recents.isNotEmpty()) {
+                sheet.section(getString(R.string.vault_recent))
+                recents.forEach { r ->
+                    sheet.row(R.drawable.ic_history, r.name, onClick = { openRef(r) })
+                }
             }
+            if (recents.isNotEmpty()) {
+                sheet.danger(getString(R.string.vault_clear_recent)) {
+                    lifecycleScope.launch {
+                        FavoritesStore.clearRecents(this@VaultActivity, vault = true)
+                        toast(getString(R.string.vault_recent_cleared))
+                    }
+                }
+            }
+            sheet.tonal(getString(R.string.action_close)) { sheet.dismiss() }
+            sheet.show()
         }
-        sheet.tonal(getString(R.string.action_close)) { sheet.dismiss() }
-        sheet.show()
     }
 
     /** 保险箱条目的「⋯」菜单(视觉与其它 Sheet 一致)。 */
     private fun showEntryMenu(e: VaultEntry, rel: String) {
         val token = vt ?: return
-        val sheet = Sheet(this, e.name)
-        if (!e.isDir) {
-            sheet.row(R.drawable.ic_file, getString(R.string.action_view)) { openEntry(e, rel) }
-            sheet.row(R.drawable.ic_download, getString(R.string.action_download)) { downloadToLocal(token, e, rel) }
+        // 收藏状态是 Room 查询,先取再构建菜单(此前主线程 runBlocking)。
+        lifecycleScope.launch {
+            val fav = FavoritesStore.isFavorite(this@VaultActivity, rel, vault = true)
+            val sheet = Sheet(this@VaultActivity, e.name)
+            if (!e.isDir) {
+                sheet.row(R.drawable.ic_file, getString(R.string.action_view)) { openEntry(e, rel) }
+                sheet.row(R.drawable.ic_download, getString(R.string.action_download)) { downloadToLocal(token, e, rel) }
+            }
+            sheet.row(R.drawable.ic_star, getString(if (fav) R.string.action_unfavorite else R.string.action_favorite)) {
+                lifecycleScope.launch {
+                    val now = FavoritesStore.toggleFavorite(
+                        this@VaultActivity,
+                        FavoritesStore.Ref(rel, e.name, e.isDir),
+                        vault = true,
+                    )
+                    toast(getString(if (now) R.string.vault_favorite_added else R.string.vault_favorite_removed))
+                }
+            }
+            sheet.row(R.drawable.ic_download, getString(R.string.vault_zip_download)) { zipEntry(token, e, rel) }
+            sheet.row(R.drawable.ic_file, getString(R.string.action_rename)) { renameEntry(token, e, rel) }
+            sheet.row(R.drawable.ic_folder, getString(R.string.vault_move_to)) { showVaultDirPicker(token, listOf(rel), move = true) }
+            sheet.row(R.drawable.ic_folder, getString(R.string.vault_copy_to)) { showVaultDirPicker(token, listOf(rel), move = false) }
+            sheet.row(R.drawable.ic_info, getString(R.string.vault_more_info)) { showVaultInfo(token, e, rel) }
+            if (!e.isDir) sheet.row(R.drawable.ic_upload, getString(R.string.vault_export_to_library)) { exportEntry(e, rel) }
+            sheet.row(R.drawable.ic_trash_bin, getString(R.string.action_delete), destructive = true) { confirmDelete(e, rel) }
+            sheet.show()
         }
-        val fav = FavoritesStore.isFavorite(this, rel, vault = true)
-        sheet.row(R.drawable.ic_star, getString(if (fav) R.string.action_unfavorite else R.string.action_favorite)) {
-            val now = FavoritesStore.toggleFavorite(
-                this,
-                FavoritesStore.Ref(rel, e.name, e.isDir),
-                vault = true,
-            )
-            toast(getString(if (now) R.string.vault_favorite_added else R.string.vault_favorite_removed))
-        }
-        sheet.row(R.drawable.ic_download, getString(R.string.vault_zip_download)) { zipEntry(token, e, rel) }
-        sheet.row(R.drawable.ic_file, getString(R.string.action_rename)) { renameEntry(token, e, rel) }
-        sheet.row(R.drawable.ic_folder, getString(R.string.vault_move_to)) { showVaultDirPicker(token, listOf(rel), move = true) }
-        sheet.row(R.drawable.ic_folder, getString(R.string.vault_copy_to)) { showVaultDirPicker(token, listOf(rel), move = false) }
-        sheet.row(R.drawable.ic_info, getString(R.string.vault_more_info)) { showVaultInfo(token, e, rel) }
-        if (!e.isDir) sheet.row(R.drawable.ic_upload, getString(R.string.vault_export_to_library)) { exportEntry(e, rel) }
-        sheet.row(R.drawable.ic_trash_bin, getString(R.string.action_delete), destructive = true) { confirmDelete(e, rel) }
-        sheet.show()
     }
 
     /** 保险箱内单个文件/文件夹打包下载(服务端解密后打包,存到用户选定的下载目录)。 */

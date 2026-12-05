@@ -11,6 +11,9 @@ import com.linnaspro.app.delete
 /**
  * 收藏/最近访问条目表。普通界面与保险箱用 [scope] 隔离("normal" / "vault")。
  * [order] 为列表内顺序(0 = 最新);收藏与最近各成一组。
+ *
+ * 全部 suspend:Room 会把这些调用派发到后台线程执行,调用方(FavoritesStore 等)
+ * 无需再自行 runBlocking / 切线程。
  */
 @Entity(tableName = "favorite")
 data class FavoriteEntity(
@@ -28,22 +31,22 @@ data class FavoriteEntity(
 @Dao
 interface FavoriteDao {
     @Query("SELECT * FROM favorite WHERE scope = :scope ORDER BY ord ASC")
-    fun list(scope: String): List<FavoriteEntity>
+    suspend fun list(scope: String): List<FavoriteEntity>
 
     @Query("SELECT * FROM favorite WHERE vpath = :vpath AND scope = :scope LIMIT 1")
-    fun find(vpath: String, scope: String): FavoriteEntity?
+    suspend fun find(vpath: String, scope: String): FavoriteEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun upsert(e: FavoriteEntity)
+    suspend fun upsert(e: FavoriteEntity)
 
     @Query("DELETE FROM favorite WHERE vpath = :vpath AND scope = :scope")
-    fun delete(vpath: String, scope: String)
+    suspend fun delete(vpath: String, scope: String)
 
     @Query("DELETE FROM favorite WHERE scope = :scope")
-    fun clearScope(scope: String)
+    suspend fun clearScope(scope: String)
 
     @Query("DELETE FROM favorite")
-    fun clearAll()
+    suspend fun clearAll()
 }
 
 /** 最近访问条目表(同上,独立成表以便分页/统计)。 */
@@ -62,16 +65,16 @@ data class RecentEntity(
 @Dao
 interface RecentDao {
     @Query("SELECT * FROM recent WHERE scope = :scope ORDER BY ord ASC")
-    fun list(scope: String): List<RecentEntity>
+    suspend fun list(scope: String): List<RecentEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun upsert(e: RecentEntity)
+    suspend fun upsert(e: RecentEntity)
 
     @Query("DELETE FROM recent WHERE vpath = :vpath AND scope = :scope")
-    fun delete(vpath: String, scope: String)
+    suspend fun delete(vpath: String, scope: String)
 
     @Query("DELETE FROM recent WHERE scope = :scope")
-    fun clearScope(scope: String)
+    suspend fun clearScope(scope: String)
 }
 
 /** 搜索历史条目表(普通界面与保险箱共用)。 */
@@ -86,11 +89,11 @@ data class SearchEntity(
 @Dao
 interface SearchDao {
     @Query("SELECT * FROM search ORDER BY ord ASC")
-    fun list(): List<SearchEntity>
+    suspend fun list(): List<SearchEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun upsert(e: SearchEntity)
+    suspend fun upsert(e: SearchEntity)
 
     @Query("DELETE FROM search")
-    fun clearAll()
+    suspend fun clearAll()
 }
