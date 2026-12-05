@@ -40,6 +40,34 @@ object BackupConfig {
     fun deviceName(ctx: Context): String =
         resolveDeviceName(deviceAlias(ctx), sp(ctx).getString("device_name", null), defaultDeviceName())
 
+    /**
+     * 协议头 `X-Device-Name` 用的名字:**本地命名 > 机型名**,不含设备管理别名。
+     *
+     * 别名是给人看的展示名(中文 / emoji / 超长都合法),而 HTTP 头值必须是 ASCII,
+     * OkHttp 遇到非 ASCII 头值会直接抛异常 —— 之前用 [deviceName] 拼头,用户在设备管理里
+     * 给本机起中文名后整个 App 就「连不上服务器」。这里再做一次 ASCII 过滤兜底:
+     * 非 ASCII 字符替换成 `-`,连续空白折叠,超长截断到 60 字符,结果为空回落机型名。
+     */
+    fun headerDeviceName(ctx: Context): String {
+        val raw = sp(ctx).getString("device_name", null)?.trim().orEmpty()
+        val cleaned = sanitizeHeaderName(raw)
+        return cleaned.ifEmpty { sanitizeHeaderName(defaultDeviceName()).ifEmpty { "Android" } }
+    }
+
+    /** 把头值洗成 ASCII 安全串:非 ASCII → 空格,折叠空白,去首尾,限长 60。 */
+    internal fun sanitizeHeaderName(raw: String): String {
+        // 非 ASCII → 空格(而不是 '-'):「Xiaomi 14 客厅」→「Xiaomi 14」,不会粘成一个怪词。
+        val sb = StringBuilder(raw.length)
+        for (ch in raw) {
+            sb.append(if (ch.code in 0x20..0x7e) ch else ' ')
+        }
+        return sb.toString()
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(60)
+            .trim()
+    }
+
     /** 设备管理里的本机别名(`/api/devices` 中本机 id 对应项的 alias);空串表示未在设备管理里命名。 */
     fun deviceAlias(ctx: Context): String = sp(ctx).getString("device_alias", "").orEmpty().trim()
 

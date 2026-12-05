@@ -2,6 +2,7 @@ package com.linnaspro.app.ui.files
 
 import android.view.View
 import android.widget.ImageView
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,6 +55,7 @@ import com.linnaspro.app.DiskInfo
 import com.linnaspro.app.Entry
 import com.linnaspro.app.FileFormat
 import com.linnaspro.app.FileKinds
+import com.linnaspro.app.FileVisual
 import com.linnaspro.app.Haptics
 import com.linnaspro.app.ListRow
 import com.linnaspro.app.R
@@ -140,14 +142,8 @@ internal fun rowIcon(row: ListRow): Pair<Int, Boolean> = when (row) {
     is ListRow.Lib -> R.drawable.ic_cloud to true
     is ListRow.FileRow -> {
         val e = row.e
-        val ext = e.name.substringAfterLast('.', "").lowercase()
-        when {
-            e.isDir -> R.drawable.ic_folder to true
-            ext in FileKinds.VIDEO -> R.drawable.ic_video to true
-            ext in FileKinds.IMAGE -> R.drawable.ic_image to true
-            ext in FileKinds.AUDIO -> R.drawable.ic_music to true
-            else -> R.drawable.ic_file to false
-        }
+        // 统一口径:FileKinds.iconOf 覆盖视频/图片/音频/文档/压缩包/安装包,不再一律空白文件。
+        FileKinds.iconOf(e.name, e.isDir) to FileKinds.emphasized(e.name, e.isDir)
     }
 }
 
@@ -379,6 +375,7 @@ private fun FileListRowItem(
                     url = thumbUrlOf(thumb),
                     contentDescription = rowDisplayName(row),
                     modifier = Modifier.fillMaxSize(),
+                    placeholder = thumbPlaceholder(row),
                 )
             } else {
                 Icon(
@@ -721,6 +718,7 @@ private fun FileGridCard(
                     url = thumbUrlOf(thumb),
                     contentDescription = rowDisplayName(row),
                     modifier = Modifier.fillMaxSize(),
+                    placeholder = thumbPlaceholder(row),
                 )
             } else {
                 val (iconRes, primaryTint) = rowIcon(row)
@@ -793,9 +791,25 @@ private fun rowDisplayName(row: ListRow): String = when (row) {
     is ListRow.FileRow -> row.e.name
 }
 
+/** 缩略图加载中的占位:视频用播放图标、图片用图片图标,避免一律显示"图片"图标。 */
+@DrawableRes
+internal fun thumbPlaceholder(row: ListRow): Int {
+    val e = (row as? ListRow.FileRow)?.e ?: return R.drawable.ic_file
+    return when (FileKinds.visualOf(e.name, e.isDir)) {
+        FileVisual.Video -> R.drawable.ic_video
+        FileVisual.Image -> R.drawable.ic_image
+        else -> R.drawable.ic_file
+    }
+}
+
 /** Coil 缩略图(AndroidView 包 ImageView,避免新增 coil-compose 依赖)。 */
 @Composable
-private fun ThumbImage(url: String, contentDescription: String? = null, modifier: Modifier = Modifier) {
+private fun ThumbImage(
+    url: String,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier,
+    @DrawableRes placeholder: Int = R.drawable.ic_image,
+) {
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
@@ -808,8 +822,8 @@ private fun ThumbImage(url: String, contentDescription: String? = null, modifier
             view.contentDescription = contentDescription
             view.load(url) {
                 crossfade(true)
-                placeholder(R.drawable.ic_image)
-                error(R.drawable.ic_image)
+                placeholder(placeholder)
+                error(placeholder)
             }
         },
     )

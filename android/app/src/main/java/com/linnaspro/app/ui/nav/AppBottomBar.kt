@@ -1,10 +1,11 @@
 package com.linnaspro.app.ui.nav
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,22 +14,28 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linnaspro.app.Haptics
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.domain.Tab
@@ -40,13 +47,23 @@ import com.linnaspro.app.domain.Tab
  * - 悬浮:左右 12dp、上下留白,圆角 22dp、1dp 描边 + 轻微阴影(Compose 侧不画阴影,靠描边分层);
  * - 选中态:胶囊底 + 主色,未选中为 textDim;
  * - 高度下限 62dp(大字号可撑高),图标 21dp / 文字 10sp,与设计稿 figma 值一致。
+ *
+ * 1.9.71 动效:
+ * - 选中胶囊用 spring(阻尼比 0.7)过渡,不再线性 180ms;
+ * - 选中图标 scale 1 → 1.12 回弹,给点按一个「按下去有反馈」的手感;
+ * - 点击触发 [Haptics.tabSwitch](系统轻触反馈),并可注入 [onTabClick] 做额外处理。
  */
 /** 测试用标签:断言底栏高度有上限(防止再次被撑满屏幕)。 */
 const val bottomBarTag = "app_bottom_bar"
 
 @Composable
-fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
+fun AppBottomBar(
+    current: Tab,
+    onSelect: (Tab) -> Unit,
+    onTabClick: ((Tab) -> Unit)? = null,
+) {
     val lin = LocalLinNasColors.current
+    val root = LocalView.current
     val items = listOf(
         Triple(Tab.Home, R.drawable.ic_home, R.string.tab_home),
         Triple(Tab.Files, R.drawable.ic_folder, R.string.tab_files),
@@ -72,24 +89,48 @@ fun AppBottomBar(current: Tab, onSelect: (Tab) -> Unit) {
             items.forEach { item ->
                 val tab = item.first
                 val on = tab == current
-                // 选中胶囊与图标色做 180ms 过渡,切换更顺
+                // 胶囊底 spring 过渡:阻尼 0.7 略带回弹,比线性更「有生命感」。
                 val bg by animateColorAsState(
                     if (on) lin.primary.copy(alpha = .12f) else Color.Transparent,
+                    animationSpec = spring(dampingRatio = 0.7f, stiffness = 900f),
                     label = "navBg",
                 )
-                val tint by animateColorAsState(if (on) lin.primary else lin.textDim, label = "navTint")
+                val tint by animateColorAsState(
+                    if (on) lin.primary else lin.textDim,
+                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 900f),
+                    label = "navTint",
+                )
+                // 选中图标轻微放大 + 回弹;未选中回到 1f。
+                val iconScale by animateFloatAsState(
+                    targetValue = if (on) 1.12f else 1f,
+                    animationSpec = spring(dampingRatio = 0.45f, stiffness = 700f),
+                    label = "navIconScale",
+                )
+                val interaction = remember { MutableInteractionSource() }
                 Column(
                     Modifier.weight(1f)
                         .clip(RoundedCornerShape(18.dp))
                         .background(bg)
-                        .clickable { onSelect(tab) },
+                        .selectable(
+                            selected = on,
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Tab,
+                            onClick = {
+                                if (!on) {
+                                    Haptics.tabSwitch(root)
+                                    onTabClick?.invoke(tab)
+                                }
+                                onSelect(tab)
+                            },
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(
                         painterResource(item.second), null,
                         tint = tint,
-                        modifier = Modifier.size(21.dp),
+                        modifier = Modifier.size(21.dp).scale(iconScale),
                     )
                     Text(
                         stringResource(item.third),

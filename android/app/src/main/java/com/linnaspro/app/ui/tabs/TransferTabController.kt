@@ -84,9 +84,15 @@ class TransferTabController(
             UploadService.clearFinished()
             refresh()
         },
+        onToggleFinishedTasks = {
+            showFinishedTasks = !showFinishedTasks
+            renderServerTasksIfChanged()
+        },
     )
 
     private var serverTasks: List<ServerTask> = emptyList()
+    /** 是否把「已完成 / 失败 / 取消」的服务端任务也列出来(默认折叠,避免堆满整屏)。 */
+    private var showFinishedTasks = false
     /** 列表内容快照(id+进度+状态+标题);只有真正变化才重算行模型。 */
     private var serverTaskSnapshot: String? = null
     /** SSE 订阅:Call 用于从别的线程关闭阻塞读,Job 跟随 host.scope(页面销毁即取消)。 */
@@ -328,10 +334,10 @@ class TransferTabController(
     private fun renderServerTasksIfChanged() {
         val snap = serverTasks.joinToString("\n") {
             "${it.id}|${it.doneBytes}|${it.totalBytes}|${it.state}|${it.title}|${it.error}"
-        }
+        } + "|all=" + showFinishedTasks
         if (snap == serverTaskSnapshot) return
         serverTaskSnapshot = snap
-        val rows = TransferUiData.serverRows(serverTasks)
+        val rows = TransferUiData.serverRows(serverTasks, includeFinished = showFinishedTasks)
         if (screenState.serverTasks != rows) screenState.serverTasks = rows
     }
 

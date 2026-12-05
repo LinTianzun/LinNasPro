@@ -18,11 +18,32 @@ sealed class ListRow {
     data class FileRow(val e: Entry, val hidden: Boolean = false) : ListRow()
 }
 
+/**
+ * 文件的「视觉语义」:类型 → 图标 + 是否用主色强调。
+ *
+ * 1.9.71 之前图标散落在文件页 / 媒体页 / 首页最近文件 / 传输行各写一份 `when`,
+ * 同一个 mkv 在一处是视频图标、另一处是图片图标;缩略图占位更是一律用图片图标。
+ * 现在唯一口径在这里,新增类型只改这一处。
+ */
+enum class FileVisual { Folder, Video, Image, Audio, Document, Archive, Apk, Other }
+
 /** 按扩展名分类:视频 / 图片 / 音频(播放、缩略图、MIME 判定共用)。 */
 object FileKinds {
     val VIDEO = setOf("mp4", "mkv", "mov", "avi", "webm", "m4v", "3gp", "ts", "m2ts", "rmvb", "flv", "wmv", "mpg", "mpeg", "vob", "ogv", "asf")
-    val IMAGE = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic")
-    val AUDIO = setOf("mp3", "flac", "wav", "aac", "ogg", "m4a", "wma")
+    val IMAGE = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "avif", "svg")
+    val AUDIO = setOf("mp3", "flac", "wav", "aac", "ogg", "m4a", "wma", "opus", "ape")
+
+    /** 文档类:用「带横线的纸张」图标,而不是笼统的空白文件。 */
+    val DOCUMENT = setOf(
+        "pdf", "doc", "docx", "txt", "md", "rtf", "xls", "xlsx", "csv",
+        "ppt", "pptx", "key", "pages", "numbers", "epub", "log", "json", "xml",
+    )
+
+    /** 压缩包 / 镜像。 */
+    val ARCHIVE = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso", "cab")
+
+    /** 安装包。 */
+    val APK = setOf("apk", "aab", "xapk", "ipa")
 
     /** 文件名的小写扩展名(无扩展名时为空串)。 */
     fun extOf(name: String): String = name.substringAfterLast('.', "").lowercase()
@@ -32,6 +53,52 @@ object FileKinds {
 
     /** 是否可出缩略图(视频或图片)。 */
     fun hasThumb(name: String): Boolean = extOf(name).let { it in VIDEO || it in IMAGE }
+
+    /** 视觉分类(目录优先)。 */
+    fun visualOf(name: String, isDir: Boolean): FileVisual {
+        if (isDir) return FileVisual.Folder
+        return when (extOf(name)) {
+            in VIDEO -> FileVisual.Video
+            in IMAGE -> FileVisual.Image
+            in AUDIO -> FileVisual.Audio
+            in DOCUMENT -> FileVisual.Document
+            in ARCHIVE -> FileVisual.Archive
+            in APK -> FileVisual.Apk
+            else -> FileVisual.Other
+        }
+    }
+
+    /** 图标资源:与 [visualOf] 一一对应。 */
+    fun iconOf(name: String, isDir: Boolean): Int = when (visualOf(name, isDir)) {
+        FileVisual.Folder -> R.drawable.ic_folder
+        FileVisual.Video -> R.drawable.ic_video
+        FileVisual.Image -> R.drawable.ic_image
+        FileVisual.Audio -> R.drawable.ic_music
+        FileVisual.Document -> R.drawable.ic_doc
+        FileVisual.Archive, FileVisual.Apk -> R.drawable.ic_archive
+        FileVisual.Other -> R.drawable.ic_file
+    }
+
+    /** 媒体类(视频/图片/音频)用主色强调,其余走次级灰,让列表有主次层次。 */
+    fun emphasized(name: String, isDir: Boolean): Boolean = when (visualOf(name, isDir)) {
+        FileVisual.Video, FileVisual.Image, FileVisual.Audio, FileVisual.Folder -> true
+        else -> false
+    }
+
+    /** 类型标签(最近文件 / 详情页副标题用):「视频 / 图片 / 文档…」。 */
+    fun labelRes(name: String, isDir: Boolean): Int = when (visualOf(name, isDir)) {
+        FileVisual.Folder -> R.string.kind_folder
+        FileVisual.Video -> R.string.kind_video
+        FileVisual.Image -> R.string.kind_image
+        FileVisual.Audio -> R.string.kind_audio
+        FileVisual.Document -> R.string.kind_document
+        FileVisual.Archive -> R.string.kind_archive
+        FileVisual.Apk -> R.string.kind_apk
+        FileVisual.Other -> R.string.kind_other
+    }
+
+    /** 扩展名大写展示(无扩展名返回空串)。 */
+    fun extLabel(name: String): String = extOf(name).uppercase(Locale.US)
 }
 
 /** 展示用格式化:文件大小与时间。 */

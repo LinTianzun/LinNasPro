@@ -1802,4 +1802,13 @@
     <string name="share_target_pick_failed">目录读取失败,请重试</string>
     <string name="share_target_pick_libs_failed">存储库列表读取失败,请重试</string>
     <string name="share_target_pick_no_writable">没有可写的存储库,请检查服务器连接与账号权限</string>
+    <string name="kind_folder">文件夹</string>
+    <string name="kind_video">视频</string>
+    <string name="kind_image">图片</string>
+    <string name="kind_audio">音频</string>
+    <string name="kind_document">文档</string>
+    <string name="kind_archive">压缩包</string>
+    <string name="kind_apk">安装包</string>
+    <string name="kind_other">其他文件</string>
+    <string name="transfer_show_finished">显示已完成</string>
 </resources>

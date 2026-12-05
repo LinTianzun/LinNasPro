@@ -25,6 +25,8 @@ import com.linnaspro.app.LinNasProClient
 import com.linnaspro.app.Prefs
 import com.linnaspro.app.devices
 import com.linnaspro.app.R
+import com.linnaspro.app.ServerConfig
+import com.linnaspro.app.domain.SettingsState
 import com.linnaspro.app.ThemeStore
 import com.linnaspro.app.backup.BackupCommandScheduler
 import com.linnaspro.app.backup.BackupConfig
@@ -141,7 +143,8 @@ class BackupActivity : ComponentActivity() {
             deviceName = BackupConfig.deviceName(this),
             lastResult = BackupConfig.lastResult(this),
             uploadedCount = BackupConfig.uploadedCount(this),
-            isAdmin = Prefs.get("role", "user") == "admin",
+            // 角色以登录会话为准;Prefs 里的 "role" 从不写入,恒为 "user",曾导致管理员看不到服务端备份区。
+            isAdmin = SettingsState.canAdmin(ServerConfig.multiUser, ServerConfig.sessionRole),
             loading = true,
         )
         // 设备名以「设备管理」里的本机命名为准:进页面同步一次别名(失败静默,保留旧值)。
