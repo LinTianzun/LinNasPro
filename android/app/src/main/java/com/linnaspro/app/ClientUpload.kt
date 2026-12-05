@@ -76,16 +76,12 @@ internal fun LinNasProClient.abortUpload(uploadId: String) {
 }
 
 /** 从本地文件上传。 */
-
-/** 从本地文件上传。 */
 internal fun LinNasProClient.upload(
     source: java.io.File,
     vpathDir: String,
     onProgress: (Long) -> Unit = {},
     control: LinNasProClient.UploadControl? = null,
 ): String = upload(source.length(), vpathDir, source.name, { java.io.FileInputStream(source) }, onProgress, control)
-
-/** 从任意输入流上传(ContentResolver 等)。 */
 
 /** 从任意输入流上传(ContentResolver 等)。 */
 internal fun LinNasProClient.upload(
@@ -160,6 +156,16 @@ internal fun LinNasProClient.upload(
             http.newCall(req).execute().use { resp ->
                 val text = resp.body?.string() ?: ""
                 if (!resp.isSuccessful) {
+                    // 429 限流:与 get/post 一致转 LockoutException,让上层按 Retry-After 退避。
+                    if (resp.code == 429) {
+                        throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
+                    }
+                    // 401 会话失效:多用户模式给出可读提示,而非泛化 HTTP 401。
+                    if (resp.code == 401) {
+                        throw ApiException(
+                            if (ServerConfig.multiUser) ERR_SESSION_EXPIRED else parseErr(text, 401)
+                        )
+                    }
                     // 任务中心远程暂停:优雅停止(非失败),等 resume 续传。
                     throw uploadPauseSignal(text, resp.code) ?: ApiException(parseErr(text, resp.code))
                 }

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -223,7 +224,9 @@ func (m *taskManager) saveLocked(force bool) {
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return
 	}
-	_ = os.Rename(tmp, m.path)
+	if err := os.Rename(tmp, m.path); err != nil {
+		log.Printf("任务状态落盘失败 %s: %v", m.path, err)
+	}
 }
 
 // pruneLocked 只保留最近 keep 条终端态任务,避免任务文件无限增长。
@@ -258,11 +261,14 @@ func (m *taskManager) pruneLocked(keep int) {
 
 func (m *taskManager) publish(owner, typ, id string) {
 	// update 事件带快照:客户端可以就地更新进度条,省掉一次整个任务列表的拉取。
-	var snapshot *Task
+	// 任务已不存在(并发终态清理)时不发无意义的空 update 帧。
 	if typ == "update" {
-		snapshot = m.get(owner, id)
+		if snapshot := m.get(owner, id); snapshot != nil {
+			m.broker.publish(owner, typ, id, snapshot)
+		}
+		return
 	}
-	m.broker.publish(owner, typ, id, snapshot)
+	m.broker.publish(owner, typ, id, nil)
 }
 
 // add 创建一条任务并落盘广播。若 t.ID 为空则自动生成。返回落盘后的副本。

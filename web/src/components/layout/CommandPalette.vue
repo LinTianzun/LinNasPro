@@ -12,6 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { toast } from '@/stores/toast'
 import { fmtSize } from '@/lib/format'
+import { filterPaletteCmds, moveActive } from '@/lib/commandPalette'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ 'update:open': [v: boolean] }>()
@@ -81,19 +82,14 @@ function fileCmd(hit: IndexHit): Cmd {
 
 const fileCmds = computed(() => fileHits.value.slice(0, 8).map(fileCmd))
 
-const results = computed<Cmd[]>(() => {
-  const q = query.value.trim().toLowerCase()
-  if (!q) {
-    return [
-      ...ACTIONS.filter((c) => ['act-overview', 'act-browse', 'act-search', 'act-refresh-index'].includes(c.id)),
-      ...SETTING_CMDS.slice(0, 4),
-    ]
-  }
-  const local = [...SETTING_CMDS, ...ACTIONS].filter((c) =>
-    [c.label, c.hint].some((f) => f.toLowerCase().includes(q)),
-  )
-  return [...local, ...fileCmds.value]
-})
+const DEFAULTS = computed<Cmd[]>(() => [
+  ...ACTIONS.filter((c) => ['act-overview', 'act-browse', 'act-search', 'act-refresh-index'].includes(c.id)),
+  ...SETTING_CMDS.slice(0, 4),
+])
+
+const results = computed<Cmd[]>(() =>
+  filterPaletteCmds([...SETTING_CMDS, ...ACTIONS], query.value, DEFAULTS.value).concat(fileCmds.value),
+)
 
 watch(results, () => { if (active.value >= results.value.length) active.value = 0 })
 
@@ -134,10 +130,10 @@ function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') { e.preventDefault(); close(); return }
   if (e.key === 'ArrowDown') {
     e.preventDefault()
-    active.value = results.value.length ? (active.value + 1) % results.value.length : 0
+    active.value = moveActive(active.value, results.value.length, 1)
   } else if (e.key === 'ArrowUp') {
     e.preventDefault()
-    active.value = results.value.length ? (active.value - 1 + results.value.length) % results.value.length : 0
+    active.value = moveActive(active.value, results.value.length, -1)
   } else if (e.key === 'Enter') {
     e.preventDefault()
     const cmd = results.value[active.value]

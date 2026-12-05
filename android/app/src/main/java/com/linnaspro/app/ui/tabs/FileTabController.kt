@@ -398,7 +398,7 @@ class FileTabController(
     fun filterFiles() {
         val raw = headerState.query.trim()
         val q = raw.lowercase()
-        if (q.length >= 2) FavoritesStore.addSearch(ctx, raw)
+        if (q.length >= 2) host.launch { FavoritesStore.addSearch(ctx, raw) }
         val byQuery = if (q.isEmpty()) allRowsPrivate else allRowsPrivate.filter {
             when (it) {
                 is ListRow.Lib -> it.lib.name.lowercase().contains(q)
@@ -445,7 +445,7 @@ class FileTabController(
             is ListRow.FileRow -> {
                 val e = row.e
                 val vpNow = e.vpath ?: pathState.childPath(e.name)
-                FavoritesStore.touchRecent(ctx, FavoritesStore.Ref(vpNow, e.name, e.isDir))
+                host.launch { FavoritesStore.touchRecent(ctx, FavoritesStore.Ref(vpNow, e.name, e.isDir)) }
                 if (e.isDir) {
                     val vp = e.vpath ?: pathState.childPath(e.name)
                     pathState.enterChild(e.name, vp)
@@ -506,57 +506,62 @@ class FileTabController(
 
     private fun onRowMore(row: ListRow, anchor: View) {
         if (row !is ListRow.FileRow) return
-        val e = row.e
-        val vp = e.vpath ?: pathState.childPath(e.name)
-        val ext = e.name.substringAfterLast('.', "").lowercase()
-        val playable = !e.isDir && (ext in FileKinds.VIDEO || ext in FileKinds.AUDIO)
-        val offline = OfflineStore.get(ctx, vp)
-        val actions = mutableListOf<Pair<String, () -> Unit>>()
-        if (host.canWrite()) {
-            actions += ctx.getString(R.string.action_rename) to { renameDialog(vp, e.name) }
-            actions += ctx.getString(R.string.action_delete) to { deleteConfirm(vp, e) }
-            actions += ctx.getString(R.string.vault_move_to) to { showDirPicker { dest -> transferEntry(vp, dest, move = true) } }
-            actions += ctx.getString(R.string.vault_copy_to) to { showDirPicker { dest -> transferEntry(vp, dest, move = false) } }
-            if (!e.isDir && !host.currentLibReadOnly()) actions += ctx.getString(R.string.action_move_to_vault) to { moveToVault(vp) }
-            actions += ctx.getString(R.string.ft_share_link) to {
-                activity.startActivity(Intent(ctx, SharesActivity::class.java).apply {
-                    putExtra(SharesActivity.EXTRA_INITIAL_VPATH, vp)
-                })
+        // 收藏状态是 Room 查询,放协程里取,避免主线程同步 IO(ANR 风险);其余动作表构建都是纯内存。
+        host.launch {
+            val e = row.e
+            val vp = e.vpath ?: pathState.childPath(e.name)
+            val ext = e.name.substringAfterLast('.', "").lowercase()
+            val playable = !e.isDir && (ext in FileKinds.VIDEO || ext in FileKinds.AUDIO)
+            val offline = OfflineStore.get(ctx, vp)
+            val actions = mutableListOf<Pair<String, () -> Unit>>()
+            if (host.canWrite()) {
+                actions += ctx.getString(R.string.action_rename) to { renameDialog(vp, e.name) }
+                actions += ctx.getString(R.string.action_delete) to { deleteConfirm(vp, e) }
+                actions += ctx.getString(R.string.vault_move_to) to { showDirPicker { dest -> transferEntry(vp, dest, move = true) } }
+                actions += ctx.getString(R.string.vault_copy_to) to { showDirPicker { dest -> transferEntry(vp, dest, move = false) } }
+                if (!e.isDir && !host.currentLibReadOnly()) actions += ctx.getString(R.string.action_move_to_vault) to { moveToVault(vp) }
+                actions += ctx.getString(R.string.ft_share_link) to {
+                    activity.startActivity(Intent(ctx, SharesActivity::class.java).apply {
+                        putExtra(SharesActivity.EXTRA_INITIAL_VPATH, vp)
+                    })
+                }
             }
-        }
-        // 仅文件:把存储库里的文件作为链接分享到对话空间(文件夹不显示)。
-        if (!e.isDir) {
-            actions += ctx.getString(R.string.ft_share_to_space) to { shareToSpace(vp) }
-        }
-        actions += ctx.getString(R.string.action_detail) to { FileDetailActivity.start(ctx, vp, e.name, e.size) }
-        actions += ctx.getString(R.string.ft_download_zip) to { downloadZip(vp, e) }
-        // 归档解压(ZIP / TAR / TAR.GZ / TGZ / GZ):需要写权限与可写目标目录。
-        if (!e.isDir && host.canWrite() && FileFilters.isExtractableArchive(e.name)) {
-            actions += ctx.getString(R.string.ft_extract_to) to { showDirPicker { dest -> extractArchive(vp, e, dest) } }
-        }
-        if (playable) {
-            when (offline?.status) {
-                OfflineStore.ST_DONE -> actions += ctx.getString(R.string.ft_remove_offline) to { host.toggleOffline(vp, e) }
-                OfflineStore.ST_DOWNLOADING, OfflineStore.ST_PAUSED ->
-                    actions += ctx.getString(R.string.ft_offline_downloading) to { host.toggleOffline(vp, e) }
-                else -> actions += ctx.getString(R.string.ft_cache_to_phone) to { host.toggleOffline(vp, e) }
+            // 仅文件:把存储库里的文件作为链接分享到对话空间(文件夹不显示)。
+            if (!e.isDir) {
+                actions += ctx.getString(R.string.ft_share_to_space) to { shareToSpace(vp) }
             }
-        }
-        // M27:加入合集(任意登录角色,含 viewer;合集是自己的数据)
-        actions += ctx.getString(R.string.ft_add_to_collection) to { CollectionPicker.show(host.scope, ctx, host.client, listOf(vp)) }
-        // M27:媒体库排除(仅管理员;属于系统级写,与服务端 /api/libs/media-hide 守卫一致)
-        if (ServerConfig.sessionRole == "admin") {
-            val hidden = isMediaHidden(vp)
-            actions += (if (hidden) ctx.getString(R.string.ft_restore_media) else ctx.getString(R.string.ft_hide_media)) to {
-                toggleMediaHide(vp, hidden = !hidden)
+            actions += ctx.getString(R.string.action_detail) to { FileDetailActivity.start(ctx, vp, e.name, e.size) }
+            actions += ctx.getString(R.string.ft_download_zip) to { downloadZip(vp, e) }
+            // 归档解压(ZIP / TAR / TAR.GZ / TGZ / GZ):需要写权限与可写目标目录。
+            if (!e.isDir && host.canWrite() && FileFilters.isExtractableArchive(e.name)) {
+                actions += ctx.getString(R.string.ft_extract_to) to { showDirPicker { dest -> extractArchive(vp, e, dest) } }
             }
+            if (playable) {
+                when (offline?.status) {
+                    OfflineStore.ST_DONE -> actions += ctx.getString(R.string.ft_remove_offline) to { host.toggleOffline(vp, e) }
+                    OfflineStore.ST_DOWNLOADING, OfflineStore.ST_PAUSED ->
+                        actions += ctx.getString(R.string.ft_offline_downloading) to { host.toggleOffline(vp, e) }
+                    else -> actions += ctx.getString(R.string.ft_cache_to_phone) to { host.toggleOffline(vp, e) }
+                }
+            }
+            // M27:加入合集(任意登录角色,含 viewer;合集是自己的数据)
+            actions += ctx.getString(R.string.ft_add_to_collection) to { CollectionPicker.show(host.scope, ctx, host.client, listOf(vp)) }
+            // M27:媒体库排除(仅管理员;属于系统级写,与服务端 /api/libs/media-hide 守卫一致)
+            if (ServerConfig.sessionRole == "admin") {
+                val hidden = isMediaHidden(vp)
+                actions += (if (hidden) ctx.getString(R.string.ft_restore_media) else ctx.getString(R.string.ft_hide_media)) to {
+                    toggleMediaHide(vp, hidden = !hidden)
+                }
+            }
+            val fav = FavoritesStore.isFavorite(ctx, vp)
+            actions += (if (fav) ctx.getString(R.string.action_unfavorite) else ctx.getString(R.string.action_favorite)) to {
+                host.launch {
+                    val nowFav = FavoritesStore.toggleFavorite(ctx, FavoritesStore.Ref(vp, e.name, e.isDir))
+                    host.toast(if (nowFav) ctx.getString(R.string.ft_favorited) else ctx.getString(R.string.vault_favorite_removed))
+                }
+            }
+            showActionSheet(e.name, actions)
         }
-        val fav = FavoritesStore.isFavorite(ctx, vp)
-        actions += (if (fav) ctx.getString(R.string.action_unfavorite) else ctx.getString(R.string.action_favorite)) to {
-            val nowFav = FavoritesStore.toggleFavorite(ctx, FavoritesStore.Ref(vp, e.name, e.isDir))
-            host.toast(if (nowFav) ctx.getString(R.string.ft_favorited) else ctx.getString(R.string.vault_favorite_removed))
-        }
-        showActionSheet(e.name, actions)
     }
 
     /** 把文件作为链接分享到对话空间;失败时展示服务端返回的可读消息。 */
@@ -796,10 +801,10 @@ class FileTabController(
     fun showFavoritesAndRecents() {
         // 只展示普通存储库(/libN/...)的数据:保险箱的收藏/最近由保险箱页面单独维护,
         // 这里再做一次路径过滤,避免历史版本残留数据混入普通界面。
-        val favs = FavoritesStore.favorites(ctx).filter { it.vpath.startsWith("/lib") }
-        val recentsRaw = FavoritesStore.recents(ctx).filter { it.vpath.startsWith("/lib") }
-        if (favs.isEmpty() && recentsRaw.isEmpty()) { host.toast(ctx.getString(R.string.ft_no_favorites_recents)); return }
         host.launch {
+            val favs = FavoritesStore.favorites(ctx).filter { it.vpath.startsWith("/lib") }
+            val recentsRaw = FavoritesStore.recents(ctx).filter { it.vpath.startsWith("/lib") }
+            if (favs.isEmpty() && recentsRaw.isEmpty()) { host.toast(ctx.getString(R.string.ft_no_favorites_recents)); return@launch }
             // 与首页一致:「不在媒体库展示」的文件不进「最近」「继续观看」
             val libs = withContext(Dispatchers.IO) {
                 runCatching { host.repo.libs() }.getOrDefault(emptyList())
@@ -840,7 +845,9 @@ class FileTabController(
             }
             if (recents.isNotEmpty()) {
                 sheet.danger(ctx.getString(R.string.vault_clear_recent)) {
-                    FavoritesStore.clearRecents(ctx); host.toast(ctx.getString(R.string.ft_recents_cleared))
+                    host.launch {
+                        FavoritesStore.clearRecents(ctx); host.toast(ctx.getString(R.string.ft_recents_cleared))
+                    }
                 }
             }
             sheet.tonal(ctx.getString(R.string.action_close)) { sheet.dismiss() }
@@ -904,20 +911,24 @@ class FileTabController(
     }
 
     fun showSearchHistory() {
-        val hist = FavoritesStore.searchHistory(ctx)
-        if (hist.isEmpty()) { host.toast(ctx.getString(R.string.ft_no_search_history)); return }
-        val sheet = Sheet(ctx, ctx.getString(R.string.ft_search_history))
-        hist.forEach { q ->
-            sheet.row(R.drawable.ic_history, q, onClick = {
-                headerState.query = q
-                onSearchChanged()
-            })
+        host.launch {
+            val hist = FavoritesStore.searchHistory(ctx)
+            if (hist.isEmpty()) { host.toast(ctx.getString(R.string.ft_no_search_history)); return@launch }
+            val sheet = Sheet(ctx, ctx.getString(R.string.ft_search_history))
+            hist.forEach { q ->
+                sheet.row(R.drawable.ic_history, q, onClick = {
+                    headerState.query = q
+                    onSearchChanged()
+                })
+            }
+            sheet.danger(ctx.getString(R.string.action_clear)) {
+                host.launch {
+                    FavoritesStore.clearSearch(ctx); host.toast(ctx.getString(R.string.ft_history_cleared))
+                }
+            }
+            sheet.tonal(ctx.getString(R.string.action_close)) { sheet.dismiss() }
+            sheet.show()
         }
-        sheet.danger(ctx.getString(R.string.action_clear)) {
-            FavoritesStore.clearSearch(ctx); host.toast(ctx.getString(R.string.ft_history_cleared))
-        }
-        sheet.tonal(ctx.getString(R.string.action_close)) { sheet.dismiss() }
-        sheet.show()
     }
 
     fun chooseTypeFilter() {

@@ -19,6 +19,20 @@ func TestSafeAuditQueryStripsCredentials(t *testing.T) {
 	}
 }
 
+func TestSafeAuditQueryStripsVaultToken(t *testing.T) {
+	// 保险箱流式直链只能走 ?vt=(<img>/<video>/下载无法自定义头),
+	// vt 与 token 同属凭据,审计日志不得落盘。
+	r := httptest.NewRequest(http.MethodGet,
+		"/api/vault/raw?path=%2Flib1%2Fclip.mp4&vt=abc123def456", nil)
+	got := safeAuditQuery(r)
+	if strings.Contains(got, "abc123def456") || strings.Contains(got, "vt=") {
+		t.Fatalf("audit query still contains vault token: %q", got)
+	}
+	if !strings.Contains(got, "path=") {
+		t.Fatalf("audit query lost non-sensitive fields: %q", got)
+	}
+}
+
 func TestClientIPTrustsForwardedOnlyFromLoopback(t *testing.T) {
 	cases := []struct {
 		name       string

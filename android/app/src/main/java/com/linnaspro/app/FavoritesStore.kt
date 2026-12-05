@@ -5,7 +5,6 @@ import com.linnaspro.app.data.AppDatabase
 import com.linnaspro.app.data.FavoriteEntity
 import com.linnaspro.app.data.RecentEntity
 import com.linnaspro.app.data.SearchEntity
-import kotlinx.coroutines.runBlocking
 
 /**
  * v1.8.0 本机偏好数据:收藏、最近访问、搜索历史。
@@ -16,6 +15,10 @@ import kotlinx.coroutines.runBlocking
  *
  * Phase C2:存储从 SharedPreferences("linnas_user_prefs")迁到 Room
  * (favorite / recent / search 表);公开 API 与 scope 隔离语义不变。
+ *
+ * 全部为 suspend fun:Room 查询虽是本地 SQLite,但磁盘 IO 不应阻塞调用方
+ * (此前在主线程 runBlocking,文件列表长按菜单 / 详情页加载时存在 ANR 风险)。
+ * 调用方一律在协程作用域内调用(host.launch / lifecycleScope.launch 等)。
  */
 object FavoritesStore {
     private const val MAX_RECENT = 30
@@ -30,74 +33,70 @@ object FavoritesStore {
     private fun searchDao(ctx: Context) = AppDatabase.get(ctx).searchDao()
 
     // ---- 收藏 ----
-    fun favorites(ctx: Context, vault: Boolean = false): List<Ref> =
-        runBlocking { favDao(ctx).list(scopeOf(vault)) }
+    suspend fun favorites(ctx: Context, vault: Boolean = false): List<Ref> =
+        favDao(ctx).list(scopeOf(vault))
             .sortedBy { it.ord }.map { Ref(it.vpath, it.name, it.isDir) }
 
-    fun isFavorite(ctx: Context, vpath: String, vault: Boolean = false): Boolean =
-        runBlocking { favDao(ctx).find(vpath, scopeOf(vault)) } != null
+    suspend fun isFavorite(ctx: Context, vpath: String, vault: Boolean = false): Boolean =
+        favDao(ctx).find(vpath, scopeOf(vault)) != null
 
     /** 返回 true = 现在是收藏状态。 */
-    fun toggleFavorite(ctx: Context, ref: Ref, vault: Boolean = false): Boolean {
+    suspend fun toggleFavorite(ctx: Context, ref: Ref, vault: Boolean = false): Boolean {
         val scope = scopeOf(vault)
-        val existing = runBlocking { favDao(ctx).find(ref.vpath, scope) }
+        val existing = favDao(ctx).find(ref.vpath, scope)
         return if (existing != null) {
-            runBlocking { favDao(ctx).delete(ref.vpath, scope) }
+            favDao(ctx).delete(ref.vpath, scope)
             false
         } else {
-            val list = runBlocking { favDao(ctx).list(scope) }.sortedBy { it.ord }
+            val list = favDao(ctx).list(scope).sortedBy { it.ord }
             val order = list.minOfOrNull { it.ord } ?: 0
-            runBlocking {
-                favDao(ctx).upsert(
-                    FavoriteEntity(
-                        key = "$scope:${ref.vpath}", vpath = ref.vpath, name = ref.name,
-                        isDir = ref.isDir, scope = scope, ord = order - 1,
-                        updatedAt = System.currentTimeMillis(),
-                    )
-                )
-            }
-            true
-        }
-    }
-
-    // ---- 最近访问 ----
-    fun recents(ctx: Context, vault: Boolean = false): List<Ref> =
-        runBlocking { recentDao(ctx).list(scopeOf(vault)) }
-            .sortedBy { it.ord }.map { Ref(it.vpath, it.name, it.isDir) }
-
-    fun touchRecent(ctx: Context, ref: Ref, vault: Boolean = false) {
-        val scope = scopeOf(vault)
-        runBlocking { recentDao(ctx).delete(ref.vpath, scope) }
-        val existing = runBlocking { recentDao(ctx).list(scope) }.sortedBy { it.ord }
-        val order = existing.minOfOrNull { it.ord } ?: 0
-        runBlocking {
-            recentDao(ctx).upsert(
-                RecentEntity(
+            favDao(ctx).upsert(
+                FavoriteEntity(
                     key = "$scope:${ref.vpath}", vpath = ref.vpath, name = ref.name,
                     isDir = ref.isDir, scope = scope, ord = order - 1,
                     updatedAt = System.currentTimeMillis(),
                 )
             )
+            true
         }
-        // 裁剪到上限
-        val all = runBlocking { recentDao(ctx).list(scope) }.sortedBy { it.ord }
-        val overflow = all.drop(MAX_RECENT)
-        overflow.forEach { runBlocking { recentDao(ctx).delete(it.vpath, scope) } }
     }
 
-    fun clearRecents(ctx: Context, vault: Boolean = false) =
-        runBlocking { recentDao(ctx).clearScope(scopeOf(vault)) }
+    // ---- 最近访问 ----
+    suspend fun recents(ctx: Context, vault: Boolean = false): List<Ref> =
+        recentDao(ctx).list(scopeOf(vault))
+            .sortedBy { it.ord }.map { Ref(it.vpath, it.name, it.isDir) }
+
+    suspend fun touchRecent(ctx: Context, ref: Ref, vault: Boolean = false) {
+        val scope = scopeOf(vault)
+        recentDao(ctx).delete(ref.vpath, scope)
+        val existing = recentDao(ctx).list(scope).sortedBy { it.ord }
+        val order = existing.minOfOrNull { it.ord } ?: 0
+        recentDao(ctx).upsert(
+            RecentEntity(
+                key = "$scope:${ref.vpath}", vpath = ref.vpath, name = ref.name,
+                isDir = ref.isDir, scope = scope, ord = order - 1,
+                updatedAt = System.currentTimeMillis(),
+            )
+        )
+        // 裁剪到上限
+        val all = recentDao(ctx).list(scope).sortedBy { it.ord }
+        val overflow = all.drop(MAX_RECENT)
+        overflow.forEach { recentDao(ctx).delete(it.vpath, scope) }
+    }
+
+    suspend fun clearRecents(ctx: Context, vault: Boolean = false) =
+        recentDao(ctx).clearScope(scopeOf(vault))
 
     // ---- 搜索历史(普通界面与保险箱共用,搜索只发生在普通界面) ----
-    fun searchHistory(ctx: Context): List<String> =
-        runBlocking { searchDao(ctx).list() }.sortedBy { it.ord }.map { it.query }
+    suspend fun searchHistory(ctx: Context): List<String> =
+        searchDao(ctx).list().sortedBy { it.ord }.map { it.query }
 
-    fun addSearch(ctx: Context, q: String) {
+    suspend fun addSearch(ctx: Context, q: String) {
         val query = q.trim()
         if (query.length < 2) return
         val dao = searchDao(ctx)
-        val existing = runBlocking { dao.list() }.sortedBy { it.ord }
-        runBlocking { dao.clearAll() }
+        val existing = dao.list().sortedBy { it.ord }
+        dao.clearAll()
         val order = existing.minOfOrNull { it.ord } ?: 0
         val newList = buildList {
             add(SearchEntity(query = query, ord = order - 1, updatedAt = System.currentTimeMillis()))
@@ -105,8 +104,8 @@ object FavoritesStore {
             existing.filterNot { it.query.equals(query, ignoreCase = true) }
                 .forEach { add(it) }
         }.take(MAX_SEARCH)
-        newList.forEach { runBlocking { dao.upsert(it) } }
+        newList.forEach { dao.upsert(it) }
     }
 
-    fun clearSearch(ctx: Context) = runBlocking { searchDao(ctx).clearAll() }
+    suspend fun clearSearch(ctx: Context) = searchDao(ctx).clearAll()
 }

@@ -105,7 +105,9 @@ func (m *vaultTaskManager) saveLocked(force bool) {
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return
 	}
-	_ = os.Rename(tmp, m.path)
+	if err := os.Rename(tmp, m.path); err != nil {
+		log.Printf("保险箱任务落盘失败 %s: %v", m.path, err)
+	}
 }
 
 func (m *vaultTaskManager) add(t *vaultTask) {

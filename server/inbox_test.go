@@ -175,3 +175,30 @@ func TestInboxNormalizeExtsAndNames(t *testing.T) {
 		}
 	}
 }
+
+// TestInboxIPLimiter 同 IP 在滑动窗口内超限后拒绝,窗口过后自动放行;
+// 不同 IP 互不影响;拿不到 IP 时不拦。
+func TestInboxIPLimiter(t *testing.T) {
+	l := &inboxIPLimiter{hits: map[string][]time.Time{}, limit: 3, window: time.Minute}
+	now := time.Now()
+	for i := 0; i < 3; i++ {
+		if !l.allow("192.0.2.9", now) {
+			t.Fatalf("第 %d 次上传应放行", i+1)
+		}
+	}
+	if l.allow("192.0.2.9", now) {
+		t.Fatal("超过窗口上限后应拒绝")
+	}
+	// 别的 IP 不受影响。
+	if !l.allow("198.51.100.7", now) {
+		t.Fatal("不同 IP 应互不影响")
+	}
+	// 窗口滑过后旧记录失效,重新放行。
+	if !l.allow("192.0.2.9", now.Add(2*time.Minute)) {
+		t.Fatal("窗口滑过后应重新放行")
+	}
+	// 空 IP 不拦。
+	if !l.allow("", now) {
+		t.Fatal("拿不到来源 IP 时不应拦截")
+	}
+}

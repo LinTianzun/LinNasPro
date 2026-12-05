@@ -31,10 +31,17 @@ import (
 // 因此只要 App 一直在用(或进程还活着并定期访问),就不会因为「放了一晚」被锁。
 const vaultSessionTTL = 24 * time.Hour
 
+// vaultSessionSaveInterval 滑动续期落盘的最小间隔。每次带 token 的请求都会续期,
+// 但每个请求都全量重写 vault-sessions.json(DPAPI 包裹每个 VMK)是纯浪费:
+// 节流到 30 秒一次,进程崩溃最多丢最近 30 秒的续期,重启后按旧 exp 判断——
+// 会话仍在其有效期内,只是可能提前要求重新解锁,不会误判为已解锁。
+const vaultSessionSaveInterval = 30 * time.Second
+
 type vaultState struct {
-	mu       sync.Mutex
-	sessions map[string]int64  // token 的 sha256 -> 过期 unix 秒
-	keys     map[string][]byte // token 的 sha256 -> 32 字节 VMK(仅内存)
+	mu           sync.Mutex
+	sessions     map[string]int64  // token 的 sha256 -> 过期 unix 秒
+	keys         map[string][]byte // token 的 sha256 -> 32 字节 VMK(仅内存)
+	sessionSaveAt time.Time        // 上次因续期而落盘的时间(节流锚点)
 }
 
 var vault = &vaultState{sessions: map[string]int64{}, keys: map[string][]byte{}}
@@ -195,10 +202,16 @@ func vaultAuthed(r *http.Request) bool {
 		return false
 	}
 	// 滑动续期:只要仍在有效期内访问,就把过期时间往后推一整个 TTL。
-	vault.sessions[key] = time.Now().Add(vaultSessionTTL).Unix()
+	now := time.Now()
+	vault.sessions[key] = now.Add(vaultSessionTTL).Unix()
+	// 续期落盘做 30 秒节流(见 vaultSessionSaveInterval),重启后按旧 exp
+	// 判断即可,不必每个请求都重写整个会话文件。
+	throttled := now.Sub(vault.sessionSaveAt) < vaultSessionSaveInterval
+	vault.sessionSaveAt = now
 	vault.mu.Unlock()
-	// 续期结果同步落盘:否则重启后仍按旧 exp 判断,可能提前要求重新解锁。
-	vaultPersistSave()
+	if !throttled {
+		vaultPersistSave()
+	}
 	return true
 }
 

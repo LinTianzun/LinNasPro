@@ -193,6 +193,11 @@ func vaultSessionRestore() {
 		restored++
 	}
 	if restored > 0 {
+		// 恢复出来的会话按「刚续期过」处理:把节流锚点清零,让恢复后的
+		// 第一次带 token 请求(必然续期)立刻落盘,而不是被 30 秒节流挡住。
+		vault.mu.Lock()
+		vault.sessionSaveAt = time.Time{}
+		vault.mu.Unlock()
 		log.Printf("已恢复 %d 个保险箱解锁会话:重启后 24 小时内无需重新输入保险箱密码", restored)
 	}
 	if dropped > 0 {

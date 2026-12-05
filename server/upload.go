@@ -553,6 +553,15 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "存储库已移除")
 		return
 	}
+	// 完成前重校验目标目录:创建会话到 complete 之间目录可能被删掉或
+	// 存储库路径被改过,此时明确报错而不是让 rename 抛一个晦涩的失败。
+	if sess.DestAbs != "" {
+		if info, err := os.Stat(filepath.Dir(sess.DestAbs)); err != nil || !info.IsDir() {
+			sess.closePart()
+			writeErr(w, 409, "目标目录已不存在,请重新上传")
+			return
+		}
+	}
 	// Windows 下重命名前必须先关闭常驻句柄。
 	sess.closePart()
 	if err := os.Rename(sess.DestAbs+".part", sess.DestAbs); err != nil {

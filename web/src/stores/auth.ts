@@ -148,9 +148,13 @@ export const useAuthStore = defineStore('auth', {
       this.clearSession()
     },
 
-    /** 手动锁定(屏幕罩层,输入密码/口令解锁) */
+    /** 手动锁定(屏幕罩层,输入密码/口令解锁)。锁定即作废会话:
+     *  单用户模式下口令本身就是 token,常驻存储等于锁了个寂寞;
+     *  多用户模式同样清掉 token,unlock() 会重新登录换取新会话。 */
     lock() {
       this.locked = true
+      this.token = ''
+      localStorage.removeItem(LS_TOKEN)
     },
     async unlock(password: string): Promise<void> {
       if (this.multiUser) {
@@ -166,6 +170,9 @@ export const useAuthStore = defineStore('auth', {
 
     handleUnauthorized() {
       this.clearSession()
+      // 锁定期间 token 已被 lock() 清掉,后台残留请求的 401 不再把人踢到登录页
+      // (罩层还在,unlock() 走重新认证);未锁定才跳登录。
+      if (this.locked) return
       const cur = window.location.hash
       if (!cur.startsWith('#/login')) {
         window.location.hash = '#/login?reason=expired'

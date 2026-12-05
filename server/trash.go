@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -107,7 +108,9 @@ func (s *Server) moveToTrash(lib *Library, abs string) (string, error) {
 		item.IsDir = info.IsDir()
 	}
 	if raw, err := json.Marshal(item); err == nil {
-		_ = os.WriteFile(trashMetaPath(td, id), raw, 0o644)
+		if err := os.WriteFile(trashMetaPath(td, id), raw, 0o644); err != nil {
+			log.Printf("回收站元数据落盘失败 id=%s: %v", id, err)
+		}
 	}
 	return dst, nil
 }

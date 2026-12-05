@@ -424,9 +424,10 @@ class ImageActivity : AppCompatActivity() {
         imageState.positionText = vp.substringBeforeLast('/', "").ifBlank { "—" }
         imageState.cameraText = "—"
         imageState.libraryText = "—"
-        imageState.favorite = runCatching { FavoritesStore.isFavorite(this, vp) }.getOrDefault(false)
-        btnFav.alpha = if (imageState.favorite) 1f else 0.75f
         lifecycleScope.launch {
+            // 收藏状态是 Room 查询,统一进协程(此前主线程 runBlocking,ANR 风险)。
+            imageState.favorite = FavoritesStore.isFavorite(this@ImageActivity, vp)
+            btnFav.alpha = if (imageState.favorite) 1f else 0.75f
             val info = if (vp.startsWith("/")) {
                 withContext(Dispatchers.IO) { runCatching { client.info(vp) }.getOrNull() }
             } else null
@@ -457,10 +458,12 @@ class ImageActivity : AppCompatActivity() {
             vpath = vp,
             name = names.getOrElse(currentIndex) { "" }.ifBlank { vp.substringAfterLast('/') },
         )
-        val now = runCatching { FavoritesStore.toggleFavorite(this, ref) }.getOrDefault(false)
-        imageState.favorite = now
-        btnFav.alpha = if (now) 1f else 0.75f
-        toast(getString(if (now) R.string.image_fav_added else R.string.image_fav_removed))
+        lifecycleScope.launch {
+            val now = FavoritesStore.toggleFavorite(this@ImageActivity, ref)
+            imageState.favorite = now
+            btnFav.alpha = if (now) 1f else 0.75f
+            toast(getString(if (now) R.string.image_fav_added else R.string.image_fav_removed))
+        }
     }
 
     // ---------- 详情 ----------

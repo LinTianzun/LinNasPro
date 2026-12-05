@@ -4,7 +4,7 @@
 //   → 告警条 → 4 张 KPI(NAS 服务端 / 存储空间 / 文件索引 / 照片备份)
 //   → 两栏:左「存储摘要」+「最近活动」,右「继续观看」+「媒体与内容统计」+「快捷入口」
 // 数据全部来自真实接口:GET /api/overview、/api/backup/devices、/api/playback/recent、/api/app/version。
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { indexRefresh, overview, type OverviewResp } from '@/api/modules/storage'
 import { appVersion } from '@/api/modules/system'
@@ -71,19 +71,24 @@ async function refresh() {
   toast('已刷新', 'ok')
 }
 
+let indexRefreshTimer = 0
+
 async function refreshIndexNow() {
   if (refreshingIndex.value) return
   refreshingIndex.value = true
   try {
     await indexRefresh()
     toast('已提交索引刷新', 'ok')
-    window.setTimeout(() => void refresh(), 1200)
+    window.clearTimeout(indexRefreshTimer)
+    indexRefreshTimer = window.setTimeout(() => void refresh(), 1200)
   } catch (e) {
     toast(e instanceof Error ? e.message : '刷新索引失败', 'err')
   } finally {
     refreshingIndex.value = false
   }
 }
+
+onBeforeUnmount(() => window.clearTimeout(indexRefreshTimer))
 
 function go(to: string) {
   void router.push(to)

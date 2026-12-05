@@ -63,7 +63,7 @@ class FileDetailActivity : ComponentActivity() {
             }
             state.libName = libDisplayName()
             state.readOnly = libs.firstOrNull { it.id == libIdOf(vpath) }?.readOnly == true
-            state.favorite = runCatching { FavoritesStore.isFavorite(this@FileDetailActivity, vpath) }.getOrDefault(false)
+            state.favorite = FavoritesStore.isFavorite(this@FileDetailActivity, vpath)
             val info = runCatching { withContext(Dispatchers.IO) { client.info(vpath) } }.getOrNull()
             if (info != null) {
                 state.name = info.name.ifEmpty { state.name }
@@ -168,16 +168,16 @@ class FileDetailActivity : ComponentActivity() {
     }
 
     private fun toggleFavorite() {
-        val added = runCatching {
-            FavoritesStore.toggleFavorite(this, FavoritesStore.Ref(vpath, state.name))
-        }.getOrDefault(false)
-        state.favorite = added
-        toast(
-            getString(
-                if (added) com.linnaspro.app.R.string.detail_favorited
-                else com.linnaspro.app.R.string.detail_unfavorited
+        lifecycleScope.launch {
+            val added = FavoritesStore.toggleFavorite(this@FileDetailActivity, FavoritesStore.Ref(vpath, state.name))
+            state.favorite = added
+            toast(
+                getString(
+                    if (added) com.linnaspro.app.R.string.detail_favorited
+                    else com.linnaspro.app.R.string.detail_unfavorited
+                )
             )
-        )
+        }
     }
 
     private fun renameSheet() {
