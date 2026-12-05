@@ -1,8 +1,11 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.linnaspro.app.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -25,11 +28,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.compose.linCardShadow
+import com.linnaspro.app.compose.linPressScale
+import com.linnaspro.app.compose.rememberPressSource
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 
@@ -80,7 +88,7 @@ fun SettingsHomeScreen(
                         modifier = Modifier.padding(start = 72.dp),
                     )
                 }
-                CategoryRow(category) { onCategory(category.page) }
+                CategoryRow(category, CATEGORY_ACCENTS[index]) { onCategory(category.page) }
             }
         }
 
@@ -124,25 +132,48 @@ private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .linCardShadow(shape)
             .clip(shape)
-            .background(colors.surface)
-            .border(1.dp, colors.outline, shape),
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        androidx.compose.ui.graphics.lerp(colors.surfaceHigh, colors.surface, 0.46f),
+                        androidx.compose.ui.graphics.lerp(colors.surface, colors.ink, 0.10f),
+                    ),
+                ),
+            )
+            .border(1.dp, colors.outline.copy(alpha = 0.55f), shape),
         content = content,
     )
 }
 
+/** 四个分类的点缀色(与首页宫格一致,不需要与主题绑定)。 */
+private val CATEGORY_ACCENTS = listOf(
+    Color(0xFF6EA8FE),
+    Color(0xFF59D3A6),
+    Color(0xFFF2C879),
+    Color(0xFFC08BD9),
+)
+
 @Composable
-private fun CategoryRow(category: SettingsCategory, onClick: () -> Unit) {
+private fun CategoryRow(category: SettingsCategory, accent: Color, onClick: () -> Unit) {
     val colors = LocalLinNasColors.current
+    val interaction = rememberPressSource()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(11.dp))
+            .linPressScale(interaction, pressedScale = 0.97f)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
             .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconTile(category.iconRes)
+        IconTile(category.iconRes, accent)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(stringResource(category.titleRes), fontSize = 15.sp, color = colors.text)
             Text(
@@ -162,10 +193,18 @@ private fun CategoryRow(category: SettingsCategory, onClick: () -> Unit) {
 }
 
 @Composable
-private fun IconTile(iconRes: Int) {
+private fun IconTile(iconRes: Int, accent: Color? = null) {
     val colors = LocalLinNasColors.current
+    val acc = accent ?: colors.primary
     Box(
-        modifier = Modifier.size(42.dp).clip(CircleShape).background(colors.surfaceHigh),
+        modifier = Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(acc.copy(alpha = 0.20f), acc.copy(alpha = 0.10f)),
+                ),
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

@@ -16,19 +16,22 @@ object ThemeStore {
         val style: Int,
         val swatch: Int,
         val primary: Int,
+        val surface: Int,
+        val surfaceHigh: Int,
+        val text: Int,
     )
 
     val all = listOf(
-        T("blue", "墨蓝", true, R.style.Theme_LinNasPro, R.color.sw_blue, R.color.t_blue_primary),
-        T("green", "墨绿", true, R.style.Theme_LinNasPro_Green, R.color.sw_green, R.color.t_green_primary),
-        T("amber", "琥珀", true, R.style.Theme_LinNasPro_Amber, R.color.sw_amber, R.color.t_amber_primary),
-        T("rose", "玫紫", true, R.style.Theme_LinNasPro_Rose, R.color.sw_rose, R.color.t_rose_primary),
-        T("teal", "深湖", true, R.style.Theme_LinNasPro_Teal, R.color.sw_teal, R.color.t_teal_primary),
-        T("light", "云白", false, R.style.Theme_LinNasPro_Light, R.color.sw_light, R.color.t_light_primary),
-        T("mono", "青瓷", false, R.style.Theme_LinNasPro_Mono, R.color.sw_mono, R.color.t_mono_primary),
-        T("warm", "暖沙", false, R.style.Theme_LinNasPro_Warm, R.color.sw_warm, R.color.t_warm_primary),
-        T("lilac", "丁香", false, R.style.Theme_LinNasPro_Lilac, R.color.sw_lilac, R.color.t_lilac_primary),
-        T("blush", "桃粉", false, R.style.Theme_LinNasPro_Blush, R.color.sw_blush, R.color.t_blush_primary),
+        T("blue", "墨蓝", true, R.style.Theme_LinNasPro, R.color.sw_blue, R.color.t_blue_primary, R.color.t_blue_surface, R.color.t_blue_surface_high, R.color.t_blue_text),
+        T("green", "墨绿", true, R.style.Theme_LinNasPro_Green, R.color.sw_green, R.color.t_green_primary, R.color.t_green_surface, R.color.t_green_surface_high, R.color.t_green_text),
+        T("amber", "琥珀", true, R.style.Theme_LinNasPro_Amber, R.color.sw_amber, R.color.t_amber_primary, R.color.t_amber_surface, R.color.t_amber_surface_high, R.color.t_amber_text),
+        T("rose", "玫紫", true, R.style.Theme_LinNasPro_Rose, R.color.sw_rose, R.color.t_rose_primary, R.color.t_rose_surface, R.color.t_rose_surface_high, R.color.t_rose_text),
+        T("teal", "深湖", true, R.style.Theme_LinNasPro_Teal, R.color.sw_teal, R.color.t_teal_primary, R.color.t_teal_surface, R.color.t_teal_surface_high, R.color.t_teal_text),
+        T("light", "云白", false, R.style.Theme_LinNasPro_Light, R.color.sw_light, R.color.t_light_primary, R.color.t_light_surface, R.color.t_light_surface_high, R.color.t_light_text),
+        T("mono", "青瓷", false, R.style.Theme_LinNasPro_Mono, R.color.sw_mono, R.color.t_mono_primary, R.color.t_mono_surface, R.color.t_mono_surface_high, R.color.t_mono_text),
+        T("warm", "暖沙", false, R.style.Theme_LinNasPro_Warm, R.color.sw_warm, R.color.t_warm_primary, R.color.t_warm_surface, R.color.t_warm_surface_high, R.color.t_warm_text),
+        T("lilac", "丁香", false, R.style.Theme_LinNasPro_Lilac, R.color.sw_lilac, R.color.t_lilac_primary, R.color.t_lilac_surface, R.color.t_lilac_surface_high, R.color.t_lilac_text),
+        T("blush", "桃粉", false, R.style.Theme_LinNasPro_Blush, R.color.sw_blush, R.color.t_blush_primary, R.color.t_blush_surface, R.color.t_blush_surface_high, R.color.t_blush_text),
     )
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("linnas_ui", Context.MODE_PRIVATE)

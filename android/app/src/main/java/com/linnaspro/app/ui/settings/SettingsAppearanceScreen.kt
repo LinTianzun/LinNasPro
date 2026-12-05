@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -213,21 +214,44 @@ private fun ThemeCell(theme: ThemeStore.T, selected: Boolean, onClick: () -> Uni
                 modifier = Modifier
                     .size(width = 72.dp, height = 46.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(swatch)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                colorResource(theme.surfaceHigh),
+                                colorResource(theme.surface),
+                            ),
+                        ),
+                    )
                     .border(
                         width = if (selected) 2.dp else 1.dp,
                         color = if (selected) colors.primary else colors.outline,
                         shape = RoundedCornerShape(14.dp),
                     ),
             ) {
+                // 迷你预览:顶栏条 + 两行列表 + 底部主色条,让主题差异一眼可辨
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
-                        .fillMaxWidth()
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .align(Alignment.TopCenter)
+                        .padding(top = 7.dp)
+                        .size(width = 52.dp, height = 7.dp)
+                        .clip(RoundedCornerShape(4.dp))
                         .background(accent),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 10.dp)
+                        .size(width = 30.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(colorResource(theme.text).copy(alpha = 0.55f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 10.dp, top = 9.dp)
+                        .size(width = 42.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(colorResource(theme.text).copy(alpha = 0.35f)),
                 )
             }
             if (selected) {
