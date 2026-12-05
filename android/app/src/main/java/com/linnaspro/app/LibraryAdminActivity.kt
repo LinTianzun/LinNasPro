@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.common.SubColumn
+import com.linnaspro.app.ui.common.EmptyKind
 import com.linnaspro.app.ui.common.SubEmpty
 import com.linnaspro.app.ui.common.SubLoading
 import com.linnaspro.app.ui.common.SubCard
@@ -103,7 +104,7 @@ class LibraryAdminActivity : ScreenScaffold() {
             when {
                 loading && libs.isEmpty() -> SubLoading()
                 error != null -> SubEmpty(getString(R.string.read_failed_title), error)
-                libs.isEmpty() -> SubEmpty(getString(R.string.lib_empty), getString(R.string.lib_empty_hint))
+                libs.isEmpty() -> SubEmpty(getString(R.string.lib_empty), getString(R.string.lib_empty_hint), EmptyKind.Files)
                 else -> {
                     val totalMB = disksState.value.values.sumOf { it.totalMB }
                     val usedMB = disksState.value.values.sumOf { (it.totalMB - it.freeMB).coerceAtLeast(0) }

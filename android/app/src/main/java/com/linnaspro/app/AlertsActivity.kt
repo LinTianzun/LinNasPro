@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.common.SubColumn
+import com.linnaspro.app.ui.common.EmptyKind
 import com.linnaspro.app.ui.common.SubEmpty
 import com.linnaspro.app.ui.common.SubLoading
 import com.linnaspro.app.ui.common.SubRow
@@ -78,7 +79,7 @@ class AlertsActivity : ScreenScaffold() {
                 )
                 SubSection(getString(R.string.alerts_list))
                 if (items.isEmpty()) {
-                    SubEmpty(getString(R.string.alerts_empty), getString(R.string.alerts_empty_hint))
+                    SubEmpty(getString(R.string.alerts_empty), getString(R.string.alerts_empty_hint), EmptyKind.Generic)
                 } else {
                     for (a in items) {
                         val isActive = a.optBoolean("active")

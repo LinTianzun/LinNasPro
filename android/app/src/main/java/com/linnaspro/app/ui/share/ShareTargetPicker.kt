@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.common.SubAction
+import com.linnaspro.app.ui.common.EmptyKind
 import com.linnaspro.app.ui.common.SubCard
 import com.linnaspro.app.ui.common.SubColumn
 import com.linnaspro.app.ui.common.SubEmpty
@@ -75,7 +76,7 @@ private fun LibrarySection(state: ShareReceiverState, actions: ShareReceiverActi
     val c = LocalLinNasColors.current
     SubSection(stringResource(R.string.share_target_pick_libs))
     when {
-        state.pickerLoading -> SubCard { SubLoading() }
+        state.pickerLoading -> SubLoading()
         state.pickerError != null -> ErrorCard(state.pickerError!!, actions.pickerRetry)
         state.pickerLibs.isEmpty() -> {
             SubEmpty(stringResource(R.string.share_target_pick_no_writable))
@@ -130,9 +131,9 @@ private fun FolderSection(state: ShareReceiverState, actions: ShareReceiverActio
         )
     }
     when {
-        state.pickerLoading -> SubCard { SubLoading() }
+        state.pickerLoading -> SubLoading()
         state.pickerError != null -> ErrorCard(state.pickerError!!, actions.pickerRetry)
-        state.pickerFolders.isEmpty() -> SubEmpty(stringResource(R.string.dir_picker_empty))
+        state.pickerFolders.isEmpty() -> SubEmpty(stringResource(R.string.dir_picker_empty), kind = EmptyKind.Files)
         else -> SubCard {
             state.pickerFolders.forEachIndexed { index, entry ->
                 if (index > 0) HorizontalDivider(color = c.outline.copy(alpha = 0.5f))

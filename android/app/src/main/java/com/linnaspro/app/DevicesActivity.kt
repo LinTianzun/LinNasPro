@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.common.SubColumn
+import com.linnaspro.app.ui.common.EmptyKind
 import com.linnaspro.app.ui.common.SubEmpty
 import com.linnaspro.app.ui.common.SubLoading
 import com.linnaspro.app.ui.common.SubRow
@@ -88,7 +89,7 @@ class DevicesActivity : ScreenScaffold() {
                     )
                     SubSection(getString(R.string.devices_section_connected))
                     if (devices.isEmpty()) {
-                        SubEmpty(getString(R.string.devices_empty), getString(R.string.devices_empty_hint))
+                        SubEmpty(getString(R.string.devices_empty), getString(R.string.devices_empty_hint), EmptyKind.Transfers)
                     } else {
                         for (d in devices) {
                             val isMe = !myIp.isNullOrBlank() && d.ip == myIp

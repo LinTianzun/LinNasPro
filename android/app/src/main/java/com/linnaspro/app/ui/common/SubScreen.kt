@@ -225,34 +225,14 @@ private fun SubRowBody(
 
 /** 空态卡。 */
 @Composable
-fun SubEmpty(title: String, hint: String = "") {
-    val c = LocalLinNasColors.current
-    SubCard {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(title, fontSize = 13.sp, color = c.textDim)
-            if (hint.isNotEmpty()) {
-                Text(hint, fontSize = 12.sp, color = c.textDim.copy(alpha = 0.75f), modifier = Modifier.padding(top = 4.dp))
-            }
-        }
-    }
+fun SubEmpty(title: String, hint: String = "", kind: EmptyKind = EmptyKind.Generic) {
+    EmptyStateCard(kind = kind, title = title, hint = hint)
 }
 
 /** 加载态卡。 */
 @Composable
 fun SubLoading() {
-    val c = LocalLinNasColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = c.primary)
-        Spacer(Modifier.width(10.dp))
-        Text(stringResource(R.string.vc_loading), fontSize = 12.sp, color = c.textDim)
-    }
+    SubCard { SkeletonRows(rows = 3) }
 }
 
 /** 两列统计卡(值 + 标签)。 */

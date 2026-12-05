@@ -24,8 +24,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -38,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.linnaspro.app.compose.linCardBackground
+import com.linnaspro.app.ui.common.animatedFloat
 import com.linnaspro.app.compose.linCardShadow
 import com.linnaspro.app.compose.linPressScale
 import com.linnaspro.app.compose.rememberPressSource
@@ -149,6 +153,13 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
     val gradTop = lerp(lin.primary, lin.ink, .26f)
     val gradBottom = lerp(lin.primary, Color(0xFF04060A), .68f)
     val shape = RoundedCornerShape(18.dp)
+    // P4 微交互:容量读数从 0 缓动上来,进度条同步长出来(而不是一切进来就满格)
+    val usedAnim = animatedFloat((state.totalMB - state.freeMB).toFloat())
+    val fillAnim by animateFloatAsState(
+        targetValue = (state.usedPercent / 100f).coerceIn(0f, 1f),
+        animationSpec = tween(720),
+        label = "heroFill",
+    )
     Box(
         Modifier.fillMaxWidth()
             .shadow(
@@ -252,7 +263,7 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
                 // v5 原型:已用容量 22sp 粗体,「 / 总量」12sp 92% 透明
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
                     Text(
-                        Formatter.formatShortFileSize(ctx, mbToBytes(state.totalMB - state.freeMB)),
+                        Formatter.formatShortFileSize(ctx, mbToBytes(usedAnim.toDouble())),
                         color = heroFg, fontSize = 24.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1,
                     )
@@ -283,7 +294,7 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
                         .border(1.dp, heroFg.copy(alpha = .10f), RoundedCornerShape(4.dp)),
                 ) {
                     Box(
-                        Modifier.fillMaxWidth(state.usedPercent / 100f).height(7.dp)
+                        Modifier.fillMaxWidth(fillAnim).height(7.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(
                                 if (state.critical) {

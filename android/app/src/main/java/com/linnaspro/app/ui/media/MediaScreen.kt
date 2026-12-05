@@ -49,6 +49,9 @@ import com.linnaspro.app.Entry
 import com.linnaspro.app.FileKinds
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.common.EmptyIllustration
+import com.linnaspro.app.ui.common.EmptyKind
+import com.linnaspro.app.ui.common.linShimmer
 import com.linnaspro.app.compose.linCardBackground
 import com.linnaspro.app.compose.linPressScale
 import com.linnaspro.app.compose.rememberPressSource
@@ -585,17 +588,22 @@ private fun Skeleton() {
     val colors = LocalLinNasColors.current
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        repeat(2) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                repeat(3) {
+        Text(
+            stringResource(R.string.media_loading),
+            fontSize = 11.5.sp,
+            color = colors.textDim.copy(alpha = .8f),
+            modifier = Modifier.padding(bottom = 2.dp),
+        )
+        repeat(3) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                repeat(4) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.surfaceHigh),
+                            .linShimmer(RoundedCornerShape(10.dp)),
                     )
                 }
             }
@@ -614,12 +622,7 @@ private fun EmptyState(onRetry: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_image),
-            contentDescription = null,
-            tint = colors.textDim.copy(alpha = 0.5f),
-            modifier = Modifier.size(56.dp),
-        )
+        EmptyIllustration(EmptyKind.Media)
         Text(
             text = stringResource(R.string.media_empty_title),
             color = colors.text,

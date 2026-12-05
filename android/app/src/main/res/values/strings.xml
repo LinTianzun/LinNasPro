@@ -1811,4 +1811,5 @@
     <string name="kind_apk">安装包</string>
     <string name="kind_other">其他文件</string>
     <string name="transfer_show_finished">显示已完成</string>
+    <string name="media_loading">正在读取媒体…</string>
 </resources>
