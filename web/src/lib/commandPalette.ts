@@ -3,7 +3,7 @@
 
 export interface PaletteCmd {
   id: string
-  group: string
+  group: '文件' | '设置' | '动作' | '最近'
   label: string
   hint: string
   icon: string
