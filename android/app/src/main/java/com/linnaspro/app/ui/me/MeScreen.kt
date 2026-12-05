@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.compose.linPressScale
+import com.linnaspro.app.compose.rememberPressSource
 
 /** 「我的」里的可点入口;值即 MainActivity 的路由 key。 */
 enum class MeItem(val adminOnly: Boolean = false) {
@@ -372,6 +374,14 @@ fun MeScreen(
                             Modifier.fillMaxWidth()
                                 // 行高下限 44dp:大字号 + 双行标题时不与分隔线/其他行重叠。
                                 .heightIn(min = 44.dp)
+                                // P2:可点行按下轻缩;置灰行不加反馈,避免"点了没反应"的错觉
+                                .then(
+                                    if (row.enabled) {
+                                        Modifier.linPressScale(rememberPressSource(), pressedScale = 0.985f, pressedAlpha = 0.9f)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .clickable { if (row.enabled) onOpen(row.item) else onDisabled(row.item) }
                                 .padding(vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,

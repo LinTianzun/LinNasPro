@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -45,7 +46,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.linnaspro.app.compose.linCardBackground
 import com.linnaspro.app.compose.linCardShadow
+import com.linnaspro.app.compose.linPressScale
+import com.linnaspro.app.compose.rememberPressSource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -322,6 +326,7 @@ private fun FileListRowItem(
 ) {
     val colors = LocalLinNasColors.current
     val view = LocalView.current
+    val interaction = rememberPressSource()
     val key = rowKey(row, state.basePath)
     val checked = state.selecting && row is ListRow.FileRow && key in state.selected
     val showCheck = state.selecting && row is ListRow.FileRow
@@ -336,11 +341,13 @@ private fun FileListRowItem(
             .fillMaxWidth()
             .padding(horizontal = 0.dp, vertical = 3.dp)
             .clip(RoundedCornerShape(14.dp))
+            // P2:底色抬一档(比页面底更亮);选中/详情态在其上叠主色蒙层
+            .background(Brush.verticalGradient(listOf(colors.surfaceHigh.copy(alpha = 0.55f), colors.surface)))
             .background(
                 when {
                     checked -> colors.primary.copy(alpha = 0.14f)
                     detailSelected -> colors.primary.copy(alpha = 0.08f)
-                    else -> colors.surface
+                    else -> Color.Transparent
                 },
             )
             .then(
@@ -350,7 +357,11 @@ private fun FileListRowItem(
                     Modifier
                 },
             )
+            // P2:按下时整行轻微缩放+压暗,替代会溢出圆角的 ripple
+            .linPressScale(interaction, pressedScale = 0.99f, pressedAlpha = 0.88f)
             .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
                 onClick = {
                     if (state.selecting) Haptics.selection(view)
                     onOpen(row)
@@ -549,6 +560,7 @@ private fun LibCard(
     val colors = LocalLinNasColors.current
     val ctx = LocalContext.current
     val view = LocalView.current
+    val interaction = rememberPressSource()
     val lib = row.lib
     val disk = libDiskOf(lib.id, state.libDisks)
     val offline = state.libDisks.isNotEmpty() && disk == null
@@ -561,9 +573,12 @@ private fun LibCard(
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 3.dp)
             .linCardShadow(RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
-            .background(colors.surface)
+            .background(linCardBackground(raised = true))
             .border(1.dp, colors.outline.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+            .linPressScale(interaction, pressedScale = 0.965f, pressedAlpha = 0.88f)
             .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
                 onClick = { onOpen(row) },
                 onLongClick = { Haptics.longPress(view); onLongPress(row) },
             )
@@ -671,6 +686,7 @@ private fun FileGridCard(
 ) {
     val colors = LocalLinNasColors.current
     val view = LocalView.current
+    val interaction = rememberPressSource()
     val key = rowKey(row, state.basePath)
     val checked = state.selecting && row is ListRow.FileRow && key in state.selected
     val showCheck = state.selecting && row is ListRow.FileRow
@@ -684,11 +700,13 @@ private fun FileGridCard(
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(RoundedCornerShape(14.dp))
+            // P2:底色抬一档(比页面底更亮);选中/详情态在其上叠主色蒙层
+            .background(Brush.verticalGradient(listOf(colors.surfaceHigh.copy(alpha = 0.55f), colors.surface)))
             .background(
                 when {
                     checked -> colors.primary.copy(alpha = 0.14f)
                     detailSelected -> colors.primary.copy(alpha = 0.10f)
-                    else -> colors.surface
+                    else -> Color.Transparent
                 },
             )
             .border(
@@ -696,7 +714,11 @@ private fun FileGridCard(
                 if (detailSelected) colors.primary.copy(alpha = 0.5f) else colors.outline,
                 RoundedCornerShape(14.dp),
             )
+            // P2:按下时整行轻微缩放+压暗,替代会溢出圆角的 ripple
+            .linPressScale(interaction, pressedScale = 0.99f, pressedAlpha = 0.88f)
             .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
                 onClick = {
                     if (state.selecting) Haptics.selection(view)
                     onOpen(row)

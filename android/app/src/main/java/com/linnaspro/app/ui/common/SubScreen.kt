@@ -35,7 +35,10 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.linnaspro.app.compose.linCardBackground
 import com.linnaspro.app.compose.linCardShadow
+import com.linnaspro.app.compose.linPressScale
+import com.linnaspro.app.compose.rememberPressSource
 import com.linnaspro.app.compose.linCardTopHighlight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,15 +91,9 @@ fun SubCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
             .fillMaxWidth()
             .linCardShadow(shape)
             .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        lerp(c.surfaceHigh, c.surface, 0.42f),
-                        lerp(c.surface, c.ink, 0.10f),
-                    ),
-                ),
-            )
-            .border(1.dp, c.outline.copy(alpha = 0.72f), shape),
+            // P2:卡片底色相对页面抬一档(见 linCardBackground),不再靠描边区分层次
+            .background(linCardBackground())
+            .border(1.dp, c.outline.copy(alpha = 0.55f), shape),
     ) {
         Box(linCardTopHighlight())
         // 统一卡片内边距:此前 SubCard 无内边距,图标/文字/进度条会贴着卡片两侧。
@@ -140,14 +137,25 @@ private fun SubRowBody(
     onLongClick: (() -> Unit)?,
 ) {
     val c = LocalLinNasColors.current
+    val interaction = rememberPressSource()
     run {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 // 1.3× 字号下双行标题 + 副标题仍要保证行高不重叠。
                 .heightIn(min = 44.dp)
+                // P2:可点击行给按压反馈(缩放+压暗),不可点击行不加,避免"点了没反应"的错觉
+                .then(
+                    if (onClick != null || onLongClick != null) {
+                        Modifier.linPressScale(interaction, pressedScale = 0.985f, pressedAlpha = 0.9f)
+                    } else {
+                        Modifier
+                    },
+                )
                 .combinedClickable(
                     enabled = onClick != null || onLongClick != null,
+                    interactionSource = interaction,
+                    indication = null,
                     onClick = { onClick?.invoke() },
                     onLongClick = onLongClick,
                 )

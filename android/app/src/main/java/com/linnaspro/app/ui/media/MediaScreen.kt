@@ -49,6 +49,9 @@ import com.linnaspro.app.Entry
 import com.linnaspro.app.FileKinds
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.compose.linCardBackground
+import com.linnaspro.app.compose.linPressScale
+import com.linnaspro.app.compose.rememberPressSource
 import com.linnaspro.app.domain.MediaFolderState
 import com.linnaspro.app.domain.MediaMonthGrouping
 import com.linnaspro.app.domain.MediaMonthKey
@@ -391,7 +394,14 @@ private fun SectionHeaderRow(folders: Boolean, count: Int) {
 private fun MediaCell(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Entry) -> Unit) {
     val colors = LocalLinNasColors.current
     val vpath = entry.vpath
-    Column(modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { onOpen(entry) }) {
+    val interaction = rememberPressSource()
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            // P2:按下时封面轻缩,与文件页网格卡手感一致
+            .linPressScale(interaction, pressedScale = 0.955f, pressedAlpha = 0.86f)
+            .clickable(interactionSource = interaction, indication = null) { onOpen(entry) },
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -439,7 +449,8 @@ private fun MediaRow(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Entr
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(colors.surface)
+            .background(linCardBackground(raised = true))
+            .linPressScale(rememberPressSource(), pressedScale = 0.985f, pressedAlpha = 0.9f)
             .clickable { onOpen(entry) }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -490,7 +501,8 @@ private fun FolderRow(entry: MediaFolderEntry, onOpenFolder: (MediaFolderEntry) 
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(colors.surface)
+            .background(linCardBackground(raised = true))
+            .linPressScale(rememberPressSource(), pressedScale = 0.985f, pressedAlpha = 0.9f)
             .clickable { onOpenFolder(entry) }
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

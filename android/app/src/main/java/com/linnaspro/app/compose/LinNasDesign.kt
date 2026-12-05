@@ -2,11 +2,20 @@ package com.linnaspro.app.compose
 
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -149,3 +158,56 @@ val LinNasShapes: Shapes
         large = androidx.compose.foundation.shape.RoundedCornerShape(LinNasRadius.LG.dp),
         extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
     )
+
+/**
+ * 按下反馈(P2 空间层级):按下时卡片轻微缩小 + 压暗,松手弹回。
+ *
+ * 为什么不是 ripple:底栏与列表行已经用了自绘的胶囊/圆角卡,默认 ripple 会溢出圆角、
+ * 在深色主题下发灰;这里统一成「缩放 + 透明度」两段,手感与 [AppBottomBar] 的 spring 一致。
+ * 传入 [interactionSource] 让点击手势与反馈共享同一个源。
+ */
+@Composable
+fun Modifier.linPressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.975f,
+    pressedAlpha: Float = 0.86f,
+): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 900f),
+        label = "linPressScale",
+    )
+    val alpha by animateFloatAsState(
+        targetValue = if (pressed) pressedAlpha else 1f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 1400f),
+        label = "linPressAlpha",
+    )
+    return this.scale(scale).alpha(alpha)
+}
+
+/** 记住一个只做按压反馈的 [MutableInteractionSource]。 */
+@Composable
+fun rememberPressSource(): MutableInteractionSource = remember { MutableInteractionSource() }
+
+/**
+ * 卡片底:比页面底色亮一档的竖向渐变 + 顶部环境光。
+ *
+ * 1.9.70 之前卡片是「同底色 + 描边」,在深色主题下几乎看不出是一块卡;
+ * 这里让卡片相对 [surface] 抬一档,并在顶部加一层极淡的径向光,形成"有厚度"的错觉。
+ * [raised] 为 true 时再抬一档,用于卡中卡(如库卡里的规则行)。
+ */
+@Composable
+fun linCardBackground(raised: Boolean = false): Brush {
+    val c = LocalLinNasColors.current
+    val base = c.surface
+    val high = c.surfaceHigh
+    val top = if (raised) lerp(high, Color.White, if (c.isDark) 0.06f else 0.5f) else high
+    return Brush.verticalGradient(
+        0f to lerp(top, base, if (raised) 0.30f else 0.46f),
+        1f to lerp(base, c.ink, 0.10f),
+    )
+}
+
+/** 颜色线性插值(Compose 的 lerp 在 ui.graphics 里,这里包一层免得每处 import)。 */
+private fun lerp(a: Color, b: Color, t: Float): Color = androidx.compose.ui.graphics.lerp(a, b, t)

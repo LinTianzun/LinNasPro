@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.linnaspro.app.compose.linCardBackground
 import com.linnaspro.app.compose.linCardShadow
 import com.linnaspro.app.compose.linCardTopHighlight
 import androidx.compose.ui.unit.dp
@@ -80,8 +81,8 @@ private fun HomeCard(content: @Composable () -> Unit) {
         Modifier.fillMaxWidth()
             .linCardShadow(shape)
             .clip(shape)
-            .background(Brush.linearGradient(listOf(lin.surfaceHigh.copy(alpha = .60f), lin.surface)))
-            .border(1.dp, lin.outline.copy(alpha = .55f), shape),
+            .background(linCardBackground())
+            .border(1.dp, lin.outline.copy(alpha = .50f), shape),
         content = {
             Box(linCardTopHighlight())
             Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) { content() }
