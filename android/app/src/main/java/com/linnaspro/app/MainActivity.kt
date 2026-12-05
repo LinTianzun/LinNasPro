@@ -428,8 +428,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             HomeQuick.Vault -> startActivity(Intent(this, VaultActivity::class.java))
             HomeQuick.Space -> startActivity(Intent(this, SpaceActivity::class.java))
             HomeQuick.Devices -> startActivity(Intent(this, DevicesActivity::class.java))
-            // 备份与恢复页在 P4 落地,先提示且不改变任何既有入口
-            HomeQuick.Backup -> toast(getString(R.string.home_soon))
+            HomeQuick.Backup -> startActivity(Intent(this, com.linnaspro.app.ui.backup.BackupActivity::class.java))
         }
     }
 

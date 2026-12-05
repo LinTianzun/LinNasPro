@@ -29,11 +29,21 @@ import com.linnaspro.app.ui.common.SubColumn
 import com.linnaspro.app.ui.common.SubCard
 import com.linnaspro.app.ui.common.SubAction
 import com.linnaspro.app.compose.LocalLinNasColors
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
@@ -96,6 +106,8 @@ class VersionCheckActivity : ScreenScaffold() {
         val name: String,
         val url: String,
         val notes: String,
+        /** 历史版本日志:[{version,notes:[...]}];旧服务端没有该字段时为空。 */
+        val history: List<Pair<String, List<String>>> = emptyList(),
     )
 
     /** 从 APK 包内读到的真实标识与版本(用于安装前核对,防止装到旧版本包)。 */
@@ -260,14 +272,55 @@ class VersionCheckActivity : ScreenScaffold() {
                 Phase.IDLE -> Unit
             }
             SubSection(stringResource(R.string.vc_changelog))
-            SubCard {
-                val notes = remote.value?.notes?.takeIf { it.isNotBlank() }
-                if (notes != null) {
-                    SubNote(notes)
-                } else {
+            val ver = remote.value
+            val hist = ver?.history.orEmpty()
+            val currentNotes = ver?.notes?.takeIf {
+                it.isNotBlank() && !it.matches(Regex("LinNasPro Android [\\d.]+"))
+            }
+            if (hist.isEmpty() && currentNotes == null) {
+                SubCard {
                     SubNote(stringResource(R.string.vc_log_149))
                     SubNote(stringResource(R.string.vc_log_148))
                     SubNote(stringResource(R.string.vc_log_147))
+                }
+            } else {
+                SubCard {
+                    if (currentNotes != null) {
+                        SubNote(currentNotes)
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    // 历史日志:每版一个小节,最多 ~8 版;卡片内部可滚动(上限 260dp)。
+                    val rowColors = LocalLinNasColors.current
+                    Column(
+                        Modifier
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        hist.forEachIndexed { idx, (hver, points) ->
+                            if (idx > 0) {
+                                Spacer(Modifier.height(10.dp))
+                                Box(
+                                    Modifier.fillMaxWidth().height(1.dp)
+                                        .background(rowColors.outline.copy(alpha = 0.45f)),
+                                )
+                                Spacer(Modifier.height(10.dp))
+                            }
+                            Text(
+                                text = "v$hver",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = rowColors.primary,
+                            )
+                            points.forEach { pt ->
+                                Text(
+                                    text = "· $pt",
+                                    fontSize = 11.5.sp,
+                                    color = rowColors.textDim,
+                                    modifier = Modifier.padding(top = 3.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -570,11 +623,26 @@ class VersionCheckActivity : ScreenScaffold() {
                 !resp.isSuccessful -> throw ApiException(getString(R.string.vc_http_failed, resp.code))
             }
             val o = JSONObject(body)
+            val history = mutableListOf<Pair<String, List<String>>>()
+            o.optJSONArray("history")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val ver = item.optString("version", "")
+                    val pts = mutableListOf<String>()
+                    item.optJSONArray("notes")?.let { na ->
+                        for (j in 0 until na.length()) {
+                            na.optString(j).takeIf { it.isNotBlank() }?.let { pts.add(it) }
+                        }
+                    }
+                    if (ver.isNotBlank() && pts.isNotEmpty()) history.add(ver to pts)
+                }
+            }
             return ServerVer(
                 code = o.optLong("versionCode", -1L),
                 name = o.optString("versionName", ""),
                 url = o.optString("url", ""),
                 notes = o.optString("notes", ""),
+                history = history,
             )
         }
     }
