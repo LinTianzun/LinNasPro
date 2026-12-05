@@ -58,6 +58,9 @@ import com.linnaspro.app.Library
 import com.linnaspro.app.R
 import com.linnaspro.app.SearchHit
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.common.EmptyIllustration
+import com.linnaspro.app.ui.common.EmptyKind
+import com.linnaspro.app.ui.common.linShimmer
 import com.linnaspro.app.share.ShareIntake
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -503,7 +506,7 @@ private fun LoadingPane() {
         repeat(6) {
             Box(
                 Modifier.fillMaxWidth().height(52.dp).padding(vertical = 3.dp)
-                    .clip(RoundedCornerShape(14.dp)).background(lin.surfaceHigh.copy(alpha = 0.5f)),
+                    .linShimmer(RoundedCornerShape(14.dp)),
             )
         }
     }
@@ -514,7 +517,7 @@ private fun EmptyPane(title: String, hint: String, sub: String) {
     val lin = LocalLinNasColors.current
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(48.dp))
-        Icon(painterResource(R.drawable.ic_search), null, tint = lin.textDim.copy(alpha = 0.4f), modifier = Modifier.size(40.dp))
+        EmptyIllustration(EmptyKind.Search)
         Spacer(Modifier.height(10.dp))
         Text(title, fontSize = 12.sp, color = lin.textDim.copy(alpha = 0.9f), textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
