@@ -2899,7 +2899,7 @@ const showLoadMore = computed(
         </p>
         <label class="sharecode__row">
           <span class="sharecode__pre">{{ shareUrlPrefix }}</span>
-          <input v-model="shareCodeValue" class="sharecode__in" data-testid="share-code-input" spellcheck="false" placeholder="例如 spring-2024">
+          <input v-model="shareCodeValue" class="sharecode__in" data-testid="share-code-input" spellcheck="false" maxlength="32" placeholder="例如 spring-2024">
         </label>
       </div>
       <template #footer>

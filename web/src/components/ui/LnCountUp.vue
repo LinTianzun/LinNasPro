@@ -3,6 +3,7 @@
 // 用于 KPI 与统计数字,让数据更新有"来路"而不是瞬间跳变。
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { fmtInt } from '@/lib/format'
+import { interpolateCount } from '@/lib/countUp'
 
 const props = withDefaults(defineProps<{ value: number; duration?: number }>(), { duration: 400 })
 
@@ -21,8 +22,7 @@ function animate(to: number) {
   const start = performance.now()
   const tick = (now: number) => {
     const t = Math.min(1, (now - start) / props.duration)
-    const eased = 1 - Math.pow(1 - t, 3)
-    display.value = Math.round(from + (to - from) * eased)
+    display.value = interpolateCount(from, to, t)
     if (t < 1) raf = requestAnimationFrame(tick)
     else raf = null
   }

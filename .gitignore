@@ -89,3 +89,9 @@ web/coverage/
 # 本地审查 / 联调用的一次性环境(含截图、临时数据)
 .audit/
 .probe/
+
+# ===== 本地预览截图 / 一次性修复脚本(不入库)=====
+.preview/
+.preview-*.png
+scripts/_fix_proto.*
+web-redesign/*.local
