@@ -921,7 +921,9 @@ func (s *statusRecorder) Flush() {
 func safeAuditQuery(r *http.Request) string {
 	q := r.URL.Query()
 	changed := false
-	for _, key := range []string{"token", "password", "pw", "secret"} {
+	// vt = 保险箱解锁会话令牌:流式直链(<img>/<video>/下载)无法自定义头,
+	// 只能走 ?vt=,它会随 URL 进各类日志,必须与 token 同等待遇脱敏。
+	for _, key := range []string{"token", "vt", "password", "pw", "secret"} {
 		if _, ok := q[key]; ok {
 			q.Del(key)
 			changed = true
