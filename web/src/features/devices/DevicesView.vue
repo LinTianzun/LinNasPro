@@ -87,7 +87,7 @@ async function load(silent = false) {
 }
 
 const backupHealth = (d: PhotoBackupDevice) => photoBackupHealth(d, Math.floor(Date.now() / 1000))
-const backupName = (d: PhotoBackupDevice) => d.name || d.id.slice(0, 8)
+const backupName = (d: PhotoBackupDevice) => d.alias || d.name || d.id.slice(0, 8)
 
 // ---------- 照片备份:移除设备记录 ----------
 async function removeBackupDevice(d: PhotoBackupDevice) {

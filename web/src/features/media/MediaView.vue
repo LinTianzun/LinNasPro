@@ -844,7 +844,7 @@ const sizeOptions = [
 .mcard { position: relative; display: flex; flex-direction: column; background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; cursor: pointer; transition: border-color var(--dur-fast) var(--ease); }
 .mcard:hover { border-color: var(--l-primary); }
 .mcard__thumb { position: relative; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
-.mcard__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mcard__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--l-surface-high); }
 .mcard__play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, 0.85); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
 .mcard__label { padding: var(--sp-2); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mcard__name { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1039,7 +1039,7 @@ const sizeOptions = [
   border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
   box-shadow: var(--sh-2);
 }
-.mcard__thumb { aspect-ratio: 4 / 3; }
+/* 媒体卡片封面统一方形(1/1 在上方 .mcard__thumb 已声明);相册封面仍是 4/3(.album__cover) */
 .mcard__label { padding: var(--sp-2) var(--sp-3) var(--sp-3); gap: 1px; }
 .mcard__name { font-size: var(--fs-caption); font-weight: var(--fw-semibold); }
 .mcard__meta { font-size: var(--fs-xs); }

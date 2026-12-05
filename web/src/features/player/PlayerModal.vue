@@ -57,6 +57,12 @@ const SPEEDS = [0.75, 1, 1.25, 1.5, 2, 3]
 
 const isVideo = computed(() => player.mode === 'video')
 const cur = computed(() => player.current)
+/** 当前文件所在目录(虚拟路径的父级),标题栏副标题展示 */
+const curDir = computed(() => {
+  const p = cur.value?.path ?? ''
+  const idx = p.lastIndexOf('/')
+  return idx > 0 ? p.slice(0, idx) : '/'
+})
 
 // ---------- 浮窗(可拖动 / 缩放) ----------
 const floatStyle = computed(() => {
@@ -498,6 +504,7 @@ onBeforeUnmount(() => {
         <header class="pl__top" :class="{ 'pl__top--drag': player.floating }" @pointerdown="onDragStart">
           <LnIcon :name="isVideo ? 'video' : 'music'" :size="16" />
           <span class="pl__title" :title="cur?.name">{{ cur?.name }}</span>
+          <span v-if="curDir && curDir !== '/'" class="pl__dir" :title="curDir">{{ curDir }}</span>
           <span class="pl__count">{{ player.index + 1 }}/{{ player.list.length }}</span>
           <button class="pl__btn" type="button" :title="loopLabel" @click="cycleLoop">
             <span class="pl__rate-label">{{ loopIcon }}</span>
@@ -573,7 +580,7 @@ onBeforeUnmount(() => {
           <input class="pl__vol" type="range" min="0" max="1" step="0.05" :value="muted ? 0 : volume" @input="onVolume">
 
           <template v-if="isVideo">
-            <button v-if="player.list.length > 1" class="pl__btn pl__btn--eps" type="button" title="选集" @click.stop="epOpen = !epOpen">
+            <button v-if="player.list.length > 1" class="pl__btn pl__btn--eps" type="button" title="播放列表" @click.stop="epOpen = !epOpen">
               <LnIcon name="list" :size="16" />
               <span class="pl__ep-btn-label">选集</span>
             </button>
@@ -599,10 +606,10 @@ onBeforeUnmount(() => {
         <!-- 浮窗缩放手柄 -->
         <div v-if="player.floating" class="pl__resize" @pointerdown="onResizeStart"></div>
 
-        <!-- 选集抽屉:列出当前播放范围(文件夹 / 媒体库)内的视频 -->
+        <!-- 播放列表抽屉:列出当前播放范围(文件夹 / 媒体库)内其余条目,点击即切换 -->
         <aside v-if="epOpen && isVideo" class="pl__ep" @click.stop>
           <header class="pl__ep-head">
-            <span>选集</span>
+            <span>播放列表</span>
             <span class="pl__ep-count">{{ player.index + 1 }} / {{ player.list.length }}</span>
             <button class="pl__btn" type="button" title="关闭选集" @click="epOpen = false">
               <LnIcon name="x" :size="16" />
@@ -676,6 +683,14 @@ onBeforeUnmount(() => {
   font-size: var(--fs-md);
 }
 .pl__count { font-size: var(--fs-xs); color: #aaa; flex: none; }
+.pl__dir {
+  max-width: 32vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: #9aa4b2;
+}
 .pl__btn {
   width: 36px;
   height: 36px;

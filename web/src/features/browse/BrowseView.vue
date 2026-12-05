@@ -592,6 +592,22 @@ async function submitCollectionCreate() {
 
 function openCollEntry(vpath: string) {
   const name = vpath.split('/').filter(Boolean).pop() ?? vpath
+  const kind = fileKind(name)
+  if (['image', 'video', 'audio'].includes(kind)) {
+    // 媒体原地打开:从合集内容里筛出同类项建播放/查看列表,不离开当前页。
+    const lines = collRow.value?.lines ?? []
+    const list = lines
+      .filter((line) => fileKind(line.split('/').filter(Boolean).pop() ?? line) === kind)
+      .map((line) => ({ path: line, name: line.split('/').filter(Boolean).pop() ?? line }))
+    const idx = Math.max(0, list.findIndex((x) => x.path === vpath))
+    if (list.length) {
+      if (kind === 'image') viewer.show(list, idx)
+      else player.play(list, idx, kind === 'audio' ? 'audio' : 'video')
+    }
+    collRow.value = null
+    return
+  }
+  // 非媒体(文档等)保持跳转所在目录。
   collRow.value = null
   void locateAggRow({ key: vpath, name, isDir: false, lib: vpath.split('/')[1] ?? '', vpath })
 }
@@ -2825,14 +2841,14 @@ const showLoadMore = computed(
       </template>
     </LnModal>
 
-    <!-- 合集内容(双击合集行):点条目直接定位到所在目录 -->
+    <!-- 合集内容(双击合集行):点媒体条目原地打开,点文档跳到所在目录 -->
     <LnModal
       :model-value="!!collRow"
       :title="collRow?.name ?? '合集内容'"
       width="520px"
       @update:model-value="(v: boolean) => { if (!v) collRow = null }"
     >
-      <p class="collview__hint">共 {{ collRow?.lines?.length ?? 0 }} 项内容,点一条就跳到它所在的目录。</p>
+      <p class="collview__hint">共 {{ collRow?.lines?.length ?? 0 }} 项内容,媒体原地打开,文档跳到它所在的目录。</p>
       <div class="collview">
         <button
           v-for="line in collRow?.lines ?? []"
