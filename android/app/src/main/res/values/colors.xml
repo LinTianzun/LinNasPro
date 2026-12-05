@@ -157,4 +157,5 @@
     <color name="scrim_top">#B3000000</color>
     <color name="scrim_bottom">#CC000000</color>
     <color name="scrim_none">#00000000</color>
+    <color name="space_input_stroke">#4DFFFFFF</color>
 </resources>

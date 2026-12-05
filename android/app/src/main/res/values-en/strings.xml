@@ -1827,4 +1827,5 @@
     <string name="action_confirm">OK</string>
     <string name="connect_qr_open_failed">Cannot open camera: %1$s</string>
     <string name="connect_qr">Scan QR code</string>
+    <string name="space_day_format">MMM d, EEEE</string>
 </resources>

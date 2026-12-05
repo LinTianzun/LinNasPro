@@ -1827,4 +1827,5 @@
     <string name="action_confirm">确定</string>
     <string name="connect_qr_open_failed">无法打开相机：%1$s</string>
     <string name="connect_qr">扫码连接</string>
+    <string name="space_day_format">M月d日 EEEE</string>
 </resources>

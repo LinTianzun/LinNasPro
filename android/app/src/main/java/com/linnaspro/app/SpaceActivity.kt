@@ -310,12 +310,20 @@ class SpaceActivity : AppCompatActivity() {
             setHintTextColor(ThemeColors.color(this@SpaceActivity, R.attr.lTextDim))
             setTextColor(ThemeColors.color(this@SpaceActivity, R.attr.lText))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, ScreenUi.sp(this@SpaceActivity, R.dimen.text_sm))
-            setBackgroundResource(R.drawable.bg_sheet_input)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundResource(R.drawable.bg_space_input)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
             maxLines = 4
             minLines = 1
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            onFocusChangeListener = android.view.View.OnFocusChangeListener { _, hasFocus ->
+                val stroke = if (hasFocus) {
+                    ThemeColors.color(this@SpaceActivity, R.attr.lPrimary)
+                } else {
+                    getColor(R.color.space_input_stroke)
+                }
+                (background as? GradientDrawable)?.setStroke(dp(1), stroke)
+            }
         }
         composer.addView(
             input,
@@ -689,13 +697,48 @@ class SpaceActivity : AppCompatActivity() {
             )
             return
         }
+        var lastDay = -1L
         messages.forEach { m ->
+            val day = m.created / 86_400L
+            if (day != lastDay) {
+                lastDay = day
+                box.addView(dayDivider(m.created))
+            }
             val row = messageRow(m)
             rowViews[m.seq] = row
             box.addView(row)
         }
         pending.forEach { box.addView(pendingRow(it)) }
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        // 只在用户本来就在底部附近时才自动滚底,避免读历史时被打断。
+        val anchor = scroll.getChildAt(0)?.height ?: 0
+        if (anchor > 0 && scroll.height > 0) {
+            val nearBottom = scroll.scrollY + scroll.height >= anchor - dp(220)
+            if (nearBottom) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        } else {
+            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    /** 日期分隔条:居中胶囊,浅色字。 */
+    private fun dayDivider(sec: Long): View {
+        val label = java.text.SimpleDateFormat(getString(R.string.space_day_format), Locale.getDefault()).format(Date(sec * 1000))
+        val pill = android.widget.TextView(this).apply {
+            text = label
+            textSize = 10.5f
+            setTextColor(ThemeColors.color(this@SpaceActivity, R.attr.lTextDim))
+            gravity = android.view.Gravity.CENTER
+            setPadding(dp(12), dp(3), dp(12), dp(3))
+            background = GradientDrawable().apply {
+                setColor(ThemeColors.color(this@SpaceActivity, R.attr.lSurfaceHigh))
+                cornerRadius = dp(10).toFloat()
+            }
+        }
+        return LinearLayout(this).apply {
+            gravity = android.view.Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, dp(6))
+            addView(pill)
+        }
     }
 
     private fun renderSearchResults() {
@@ -1142,8 +1185,7 @@ class SpaceActivity : AppCompatActivity() {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(9).toFloat()
             val c = ThemeColors.color(this@SpaceActivity, if (mine) R.attr.lPrimary else R.attr.lSurfaceHigh)
-            setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(c, if (mine) 34 else 255))
-            setStroke(dp(1), ThemeColors.color(this@SpaceActivity, R.attr.lOutline))
+            setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(c, if (mine) 44 else 255))
         }
         chip.background = bg
         return chip
@@ -1219,12 +1261,27 @@ class SpaceActivity : AppCompatActivity() {
             floatArrayOf(r, r, small, small, r, r, r, r)
         }
         if (mine) {
-            setColor(ThemeColors.color(this@SpaceActivity, R.attr.lPrimary))
+            val base = ThemeColors.color(this@SpaceActivity, R.attr.lPrimary)
+            colors = intArrayOf(
+                lighten(base, 0.14f),
+                base,
+                darken(base, 0.08f),
+            )
+            orientation = GradientDrawable.Orientation.TL_BR
         } else {
-            setColor(ThemeColors.color(this@SpaceActivity, R.attr.lSurfaceHigh))
-            setStroke(dp(1), ThemeColors.color(this@SpaceActivity, R.attr.lOutline))
+            setColor(ThemeColors.color(this@SpaceActivity, R.attr.lSurface))
+            setStroke(dp(1), ThemeColors.color(this@SpaceActivity, R.attr.lOutline).let { c ->
+                androidx.core.graphics.ColorUtils.blendARGB(c, ThemeColors.color(this@SpaceActivity, R.attr.lInk), 0.35f)
+            })
         }
     }
+
+    /** 颜色提亮 / 压暗(气泡渐变用)。 */
+    private fun lighten(c: Int, t: Float): Int =
+        androidx.core.graphics.ColorUtils.blendARGB(c, android.graphics.Color.WHITE, t)
+
+    private fun darken(c: Int, t: Float): Int =
+        androidx.core.graphics.ColorUtils.blendARGB(c, android.graphics.Color.BLACK, t)
 
     // ---- 附件操作 ----
 

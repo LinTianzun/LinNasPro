@@ -4,6 +4,7 @@ import androidx.compose.ui.res.stringResource
 import android.widget.ImageView
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,9 +41,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +54,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import coil.load
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.compose.linCardBackground
+import com.linnaspro.app.compose.linPressScale
+import com.linnaspro.app.compose.rememberPressSource
 
 /** 保险箱列表的一行;`up` 为「返回上级」伪条目。 */
 data class VaultItem(
@@ -203,14 +212,18 @@ private fun VaultTopBar(
 
 @Composable
 private fun HeaderIcon(icon: Int, label: String, tint: Color, onClick: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    val interaction = rememberPressSource()
     Box(
         Modifier
-            .size(44.dp)
+            .size(42.dp)
+            .linPressScale(interaction)
             .clip(CircleShape)
+            .background(colors.text.copy(alpha = 0.08f))
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
     }
 }
 
@@ -224,36 +237,55 @@ private fun LockedPanel(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            painterResource(R.drawable.ic_lock),
-            contentDescription = null,
-            tint = colors.textDim,
-            modifier = Modifier
-                .size(56.dp)
-                .alpha(0.5f),
-        )
+        // 品牌化锁形徽章:主色渐变圆角砖 + 内高光,比灰图标更有存在感
+        Box(
+            Modifier
+                .size(92.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            lerp(colors.primary, Color.White, 0.16f),
+                            colors.primary,
+                            lerp(colors.primary, colors.ink, 0.22f),
+                        ),
+                    ),
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(26.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_lock),
+                contentDescription = null,
+                tint = colors.onPrimary,
+                modifier = Modifier.size(40.dp),
+            )
+        }
         Text(
             text = stringResource(R.string.vault_locked_title),
             color = colors.text,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 16.dp),
+            modifier = Modifier.padding(top = 18.dp),
         )
         Text(
             text = stringResource(R.string.vault_locked_hint),
             color = colors.textDim,
             fontSize = 13.sp,
             lineHeight = 19.sp,
+            textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 6.dp),
         )
         Button(
             onClick = onUnlock,
             modifier = Modifier
-                .padding(top = 20.dp)
-                .heightIn(min = 44.dp),
+                .padding(top = 22.dp)
+                .heightIn(min = 46.dp)
+                .widthIn(min = 180.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
         ) {
-            Text(stringResource(R.string.vault_unlock), fontSize = 15.sp)
+            Text(stringResource(R.string.vault_unlock), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -269,22 +301,34 @@ private fun VaultRow(
     onToggle: () -> Unit,
 ) {
     val colors = LocalLinNasColors.current
+    val interaction = rememberPressSource()
     Row(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) colors.surfaceHigh else colors.surface)
-            .combinedClickable(onClick = onOpen, onLongClick = onLongPress)
+            .linPressScale(interaction)
+            .clip(RoundedCornerShape(16.dp))
+            .background(linCardBackground())
+            .border(
+                width = if (selected) 1.5.dp else 0.dp,
+                color = colors.primary,
+                shape = RoundedCornerShape(16.dp),
+            )
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onOpen,
+                onLongClick = onLongPress,
+            )
             .heightIn(min = 64.dp)
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 14.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
                 .size(44.dp)
-                .clip(CircleShape)
-                .background(colors.surfaceHigh),
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.primary.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
             if (item.up) {
@@ -310,6 +354,20 @@ private fun VaultRow(
                     modifier = Modifier.size(24.dp),
                 )
             }
+            if (selected && !item.up) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 4.dp, y = (-4).dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(colors.primary)
+                        .border(1.5.dp, colors.surface, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("✓", color = colors.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
         Column(
             Modifier
@@ -317,7 +375,7 @@ private fun VaultRow(
                 .padding(start = 12.dp),
         ) {
             Text(
-                text = if (selected) "✓ ${item.name}" else item.name,
+                text = item.name,
                 color = colors.text,
                 fontSize = 15.sp,
                 maxLines = 1,
@@ -399,7 +457,7 @@ private fun ProgressPanel(label: String?, pct: Float?) {
                 .fillMaxWidth()
                 .height(4.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(colors.outline),
+                .background(colors.outline.copy(alpha = 0.55f)),
         ) {
             val fraction = (pct ?: 0f).coerceIn(0f, 1f)
             if (fraction > 0f) {
@@ -407,7 +465,11 @@ private fun ProgressPanel(label: String?, pct: Float?) {
                     Modifier
                         .fillMaxWidth(fraction)
                         .fillMaxHeight()
-                        .background(colors.primary),
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(lerp(colors.primary, Color.White, 0.18f), colors.primary),
+                            ),
+                        ),
                 )
             }
         }
@@ -417,27 +479,36 @@ private fun ProgressPanel(label: String?, pct: Float?) {
 @Composable
 private fun SelectionBar(count: Int, onBatch: () -> Unit, onCancel: () -> Unit) {
     val colors = LocalLinNasColors.current
+    val interaction = rememberPressSource()
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(linCardBackground())
+            .border(1.dp, colors.primary.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = stringResource(R.string.vault_selected_count, count),
-            color = colors.text,
+            color = colors.primary,
+            fontWeight = FontWeight.SemiBold,
             fontSize = 13.sp,
             modifier = Modifier.weight(1f),
         )
         Button(
             onClick = onBatch,
-            modifier = Modifier.heightIn(min = 40.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceHigh, contentColor = colors.text),
+            modifier = Modifier
+                .heightIn(min = 38.dp)
+                .linPressScale(interaction),
+            shape = RoundedCornerShape(13.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
         ) {
-            Text(stringResource(R.string.vault_batch), fontSize = 13.sp)
+            Text(stringResource(R.string.vault_batch), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
-        TextButton(onClick = onCancel, modifier = Modifier.padding(start = 4.dp)) {
-            Text(stringResource(R.string.action_cancel), color = colors.primary, fontSize = 13.sp)
+        TextButton(onClick = onCancel, modifier = Modifier.padding(start = 2.dp)) {
+            Text(stringResource(R.string.action_cancel), color = colors.textDim, fontSize = 13.sp)
         }
     }
 }
@@ -456,6 +527,7 @@ private fun BottomBar(onUpload: () -> Unit, onImport: () -> Unit, onExport: () -
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 44.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
         ) {
             Icon(painterResource(R.drawable.ic_upload), null, modifier = Modifier.size(18.dp))
