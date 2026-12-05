@@ -1,3 +1,9 @@
+## 未发布（Android 1.9.76 / Web 2.3.7 审查收尾，2026-12-06）
+
+- **退出播放页不再阻塞主线程**：`onStop` / `onDestroy` / 播放失败 / 切视频四处此前在主线程同步写 Room（`runBlocking`），退页瞬间可能卡住动画与返回手势；全部改用既有的串行异步队列（`PlaybackStore.saveAsync` / `clearAsync`），落库仍按提交顺序 FIFO，进度不丢也不乱。
+- **BrowseView 拆分第一步**：3760 行的浏览页把虚拟滚动窗口与键盘导航光标数学抽到 `browseMath.ts`（`virtualWindow` / `nextCursorIndex` / `cursorRange`），补 12 例单测——此前这些计算内联在 computed 里不可测，改滚动 / 导航时没人敢下手；视图侧只把响应式状态喂进去，行为不变。
+- **`release.ps1 -Overwrite` 修复**：`Move-Item -Force` 在 PowerShell 5.1 目标已存在时报 "Cannot create a file when that file already exists"，重出同版本包必失败；改为 `Copy-Item -Force` + 删源，稳定覆盖。顺带修掉 write 工具写文件时丢掉的 UTF-8 BOM（PS 5.1 下无 BOM 的中文 here-string 解析失败）。
+
 ## 未发布（Android 1.9.75，2026-12-06）
 
 - **触感补齐（P5）**：媒体网格/列表/文件夹行点击、文件列表与网格卡打开、「我的」入口行、全部二级页 `SubRow` 行统一补轻触反馈；`SubRow` 长按（呼出操作菜单）同步加长按触感。触觉走 `View.performHapticFeedback`，遵守系统触觉开关。

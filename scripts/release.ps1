@@ -174,8 +174,15 @@ try {
     }
 
     foreach ($artifact in $stagedArtifacts) {
-        Move-Item -LiteralPath $artifact -Destination (Join-Path $releaseDir (Split-Path -Leaf $artifact)) -Force:$Overwrite
-        Move-Item -LiteralPath "$artifact.sha256" -Destination (Join-Path $releaseDir ((Split-Path -Leaf $artifact) + ".sha256")) -Force:$Overwrite
+        # Copy + Remove instead of Move-Item: Move-Item -Force fails with
+        # "Cannot create a file when that file already exists" on PS 5.1 when
+        # the destination exists; Copy-Item -Force overwrites reliably.
+        $dest = Join-Path $releaseDir (Split-Path -Leaf $artifact)
+        Copy-Item -LiteralPath $artifact -Destination $dest -Force
+        Remove-Item -LiteralPath $artifact -Force
+        $checksumDest = Join-Path $releaseDir ((Split-Path -Leaf $artifact) + ".sha256")
+        Copy-Item -LiteralPath "$artifact.sha256" -Destination $checksumDest -Force
+        Remove-Item -LiteralPath "$artifact.sha256" -Force
     }
 
     # 生成 Android 在线更新清单:服务端 /api/app/version 读取它判断 versionCode。

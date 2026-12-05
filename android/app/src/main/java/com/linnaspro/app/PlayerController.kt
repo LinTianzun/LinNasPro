@@ -305,7 +305,7 @@ class PlayerController(private val host: PlayerHost) {
 
         override fun onPlaybackStateChanged(state: Int) {
             if (state == Player.STATE_ENDED) {
-                PlaybackStore.clear(context, playbackKey)
+                PlaybackStore.clearAsync(context, playbackKey)
                 saveProgressToServer(0, logicalDuration(), true)
                 when {
                     // 「播完本集」睡眠优先,触发后不再连播
@@ -1568,7 +1568,7 @@ class PlayerController(private val host: PlayerHost) {
         if (activity.isFinishing || activity.isDestroyed) return
         showControls()
         player?.let {
-            PlaybackStore.save(context, playbackKey, logicalPosition(), logicalDuration())
+            PlaybackStore.saveAsync(context, playbackKey, logicalPosition(), logicalDuration())
         }
         handler.removeCallbacks(hideControlsRunnable)
         dismissPlayerSheets()
@@ -1690,7 +1690,7 @@ class PlayerController(private val host: PlayerHost) {
         if (url.isNullOrBlank() || url == currentMediaUrl) return
         // 单实例复用:先把旧进度存好,再把播放器切到新视频(修复"点新视频仍播画中画旧片")
         player?.let { _ ->
-            PlaybackStore.save(context, playbackKey, logicalPosition(), logicalDuration())
+            PlaybackStore.saveAsync(context, playbackKey, logicalPosition(), logicalDuration())
             saveProgressToServer(logicalPosition(), logicalDuration(), true)
         }
         switchMedia(intent, url)
@@ -1749,7 +1749,7 @@ class PlayerController(private val host: PlayerHost) {
             // 画中画仍在则继续播;若小窗已被关闭,这个检查会暂停并结束页面
             handler.postDelayed(pipCloseCheck, 800)
         }
-        player?.let { _ -> PlaybackStore.save(context, playbackKey, logicalPosition(), logicalDuration()); saveProgressToServer(logicalPosition(), logicalDuration(), true) }
+        player?.let { _ -> PlaybackStore.saveAsync(context, playbackKey, logicalPosition(), logicalDuration()); saveProgressToServer(logicalPosition(), logicalDuration(), true) }
     }
 
     /** 宿主在 onDestroy 时调用。 */
@@ -1765,7 +1765,7 @@ class PlayerController(private val host: PlayerHost) {
         handler.removeCallbacks(hideControlsRunnable)
         sleep.cancel()
         handler.removeCallbacks(pipCloseCheck)
-        player?.let { _ -> PlaybackStore.save(context, playbackKey, logicalPosition(), logicalDuration()); saveProgressToServer(logicalPosition(), logicalDuration(), true) }
+        player?.let { _ -> PlaybackStore.saveAsync(context, playbackKey, logicalPosition(), logicalDuration()); saveProgressToServer(logicalPosition(), logicalDuration(), true) }
         if (transferred) {
             // 播放器已交给 DetachedPlayer + 前台服务,页面销毁不能停掉它
             player = null

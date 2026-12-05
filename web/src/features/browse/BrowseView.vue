@@ -47,6 +47,7 @@ import { jumpVPath, parseJumpPath } from '@/lib/vpathJump'
 import { conflictNames, resolveUploadConflicts, type ConflictMode } from '@/lib/uploadConflict'
 import { formatAgo } from '@/lib/recentDirs'
 import { aggEmptyCopy, sortAggRows } from './aggRows'
+import { VIRTUAL_MIN, virtualWindow, nextCursorIndex, cursorRange } from './browseMath'
 import { useRecentDirs } from './useRecentDirs'
 import * as filesApi from '@/api/modules/files'
 import { shareSpaceFile } from '@/api/modules/space'
@@ -949,8 +950,6 @@ const navEnabled = computed(
 // ---------- 大目录虚拟滚动 ----------
 // 目录动辄上千项:只渲染可视窗口内的条目,上下用等高占位撑起滚动高度。
 // 小目录(≤ VIRTUAL_MIN)仍全量渲染,行为与之前一致(也便于 E2E 直接按 DOM 断言)。
-const VIRTUAL_MIN = 120
-const VIRTUAL_OVERSCAN = 6
 const mainRef = ref<HTMLElement | null>(null)
 const scrollTop = ref(0)
 const viewH = ref(560)
@@ -958,27 +957,21 @@ const itemH = ref(54) // 列表:行高;网格:一行(卡片 + 行间距)的高�
 const cols = ref(1)
 
 const virtualOn = computed(() => store.viewEntries.length > VIRTUAL_MIN && !aggScope.value)
-const rowCount = computed(() =>
-  store.mode === 'grid' ? Math.ceil(store.viewEntries.length / cols.value) : store.viewEntries.length,
-)
-const startRow = computed(() =>
-  virtualOn.value ? Math.max(0, Math.floor(scrollTop.value / itemH.value) - VIRTUAL_OVERSCAN) : 0,
-)
-const endRow = computed(() => {
-  if (!virtualOn.value) return rowCount.value
-  if (itemH.value <= 0) return rowCount.value
-  const rows = Math.ceil((scrollTop.value + viewH.value) / itemH.value) + VIRTUAL_OVERSCAN
-  return Math.min(rowCount.value, rows)
-})
-const startIndex = computed(() => (store.mode === 'grid' ? startRow.value * cols.value : startRow.value))
-const endIndex = computed(() => {
-  const n = store.viewEntries.length
-  if (!virtualOn.value) return n
-  return store.mode === 'grid' ? Math.min(n, endRow.value * cols.value) : Math.min(n, endRow.value)
-})
+// 窗口数学在 browseMath.ts(有单测);这里只把响应式状态喂进去。
+const win = computed(() => virtualWindow({
+  count: store.viewEntries.length,
+  mode: store.mode,
+  cols: cols.value,
+  scrollTop: scrollTop.value,
+  viewH: viewH.value,
+  itemH: itemH.value,
+  virtualOn: virtualOn.value,
+}))
+const startIndex = computed(() => win.value.startIndex)
+const endIndex = computed(() => win.value.endIndex)
 const windowedEntries = computed(() => store.viewEntries.slice(startIndex.value, endIndex.value))
-const padTop = computed(() => (virtualOn.value ? startRow.value * itemH.value : 0))
-const padBottom = computed(() => (virtualOn.value ? (rowCount.value - endRow.value) * itemH.value : 0))
+const padTop = computed(() => win.value.padTop)
+const padBottom = computed(() => win.value.padBottom)
 
 // 目录总大小提到 computed:早先写在模板里,每次重渲染(选中、移动光标)都要整目录再算一遍。
 const totalBytes = computed(() =>
@@ -1082,8 +1075,7 @@ onBeforeUnmount(() => {
 function moveCursor(delta: number, extend = false) {
   const list = store.viewEntries
   if (list.length === 0) return
-  const base = cursor.value < 0 ? (delta > 0 ? -1 : 0) : cursor.value
-  const next = Math.max(0, Math.min(base + delta, list.length - 1))
+  const next = nextCursorIndex({ cursor: cursor.value, delta, count: list.length })
   ensureRendered(next)
   cursor.value = next
   if (!extend) {
@@ -1092,9 +1084,8 @@ function moveCursor(delta: number, extend = false) {
   }
   if (anchor.value < 0) anchor.value = next
   store.clearSelection()
-  const a = Math.min(anchor.value, next)
-  const b = Math.max(anchor.value, next)
-  for (let k = a; k <= b; k++) store.selected.add(store.joinPath(list[k].name))
+  const { from, to } = cursorRange(anchor.value, next)
+  for (let k = from; k <= to; k++) store.selected.add(store.joinPath(list[k].name))
 }
 
 function setCursorAt(i: number, extend = false) {
