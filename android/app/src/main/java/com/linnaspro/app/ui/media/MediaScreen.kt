@@ -218,13 +218,15 @@ private fun GridContent(
     // scrollToPosition(0),但不用命令式地拿到 RecyclerView。
     val gridState = remember(header.type, header.mode, header.lib, folderPath) { LazyGridState() }
     LazyGridLoadMore(gridState, items.size, state.canLoadMore, onLoadMore)
+    // P3:4 列 —— 390dp 宽下每格约 84dp,首屏可见约 12 张(原 3 列 9 张),
+    // 缩略图间距收到 4dp、行距 8dp,照片墙的密度更接近相册而不是"卡片列表"。
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Fixed(4),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = BOTTOM_PADDING),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items.forEachIndexed { index, item ->
             when (item) {
@@ -429,11 +431,13 @@ private fun MediaCell(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Ent
                 )
             }
         }
+        // P3:4 列下每格约 84dp,文件名收成单行 11sp —— 两行会把行高撑成方块的两倍,
+        // 照片墙的节奏被打断;完整名在点开后的查看器里可见。
         Text(
             text = entry.name,
             color = colors.textDim,
-            fontSize = 12.sp,
-            maxLines = 2,
+            fontSize = 11.sp,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 4.dp),
         )
@@ -691,15 +695,27 @@ private fun MediaThumb(
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            ImageView(ctx).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                // 占位图标只占格子中间一小块,避免"图标比照片还大"的观感
+                val pad = (ctx.resources.displayMetrics.density * 18).toInt()
+                setPadding(pad, pad, pad, pad)
+            }
         },
         update = { view ->
             view.contentDescription = contentDescription
+            // P3:占位图按格宽缩放(此前按 drawable 原始尺寸绘制,4 列下图标比格子还大),
+            // 并用 CENTER 居中,加载完成切 CENTER_CROP 铺满。
             view.load(url) {
                 crossfade(true)
                 placeholder(placeholderRes)
                 error(placeholderRes)
+                listener(
+                    onSuccess = { _, _ -> view.scaleType = ImageView.ScaleType.CENTER_CROP },
+                    onError = { _, _ -> view.scaleType = ImageView.ScaleType.CENTER },
+                )
             }
+            if (view.drawable == null) view.scaleType = ImageView.ScaleType.CENTER
         },
     )
 }

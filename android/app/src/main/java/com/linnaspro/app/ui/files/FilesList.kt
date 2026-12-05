@@ -240,10 +240,14 @@ fun FilesList(
     val showExtras = onExtra != null && state.basePath.isEmpty() && !state.selecting
     val retryFailed = onRetryFailedUploads
     if (state.gridMode) {
+        // P3:间距交给网格(8dp),卡片只留 4dp 外沿 —— 原来"卡 8dp + 页面 16dp"造成边缘 24dp 的大空白,
+        // 两列格子被压窄,首屏能看到的文件更少。
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (retryFailed != null && failedUploads > 0) {
                 item(key = "upload-failed-banner", span = { GridItemSpan(maxLineSpan) }) {
@@ -696,7 +700,7 @@ private fun FileGridCard(
 
     Column(
         modifier = Modifier
-            .padding(8.dp)
+            .padding(4.dp)
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(RoundedCornerShape(14.dp))
@@ -784,7 +788,7 @@ private fun FileGridCard(
             fontWeight = FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
+            modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp),
         )
     }
 }

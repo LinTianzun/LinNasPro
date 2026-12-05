@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.linnaspro.app.compose.linCardBackground
 import com.linnaspro.app.compose.linCardShadow
+import com.linnaspro.app.compose.linPressScale
+import com.linnaspro.app.compose.rememberPressSource
 import com.linnaspro.app.compose.linCardTopHighlight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -334,17 +336,22 @@ private fun QuickGrid(onQuick: (HomeQuick) -> Unit) {
     } else {
         listOf(0xFF2A64E8, 0xFF7C3AED, 0xFF0891B2, 0xFF059669, 0xFFDB2777, 0xFFD97706, 0xFF4F46E5, 0xFF0D9488)
     }
+    // P3:2×4 分组 —— 第一行「常用」(文件/媒体/传输/保险箱),第二行「空间与设备」
+    // (对话/备份/设备/照片);组间多留 6dp,视觉上从"8 个平铺格子"变成两块。
+    items.chunked(4).forEachIndexed { groupIdx, group ->
     FlowRow(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().padding(top = if (groupIdx == 0) 0.dp else 6.dp),
         maxItemsInEachRow = 4,
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items.forEachIndexed { idx, item ->
+        group.forEachIndexed { colIdx, item ->
+            val idx = groupIdx * 4 + colIdx
             val tint = Color(palette[idx % palette.size])
             Column(
                 Modifier.width(76.dp)
                     .clip(RoundedCornerShape(14.dp))
+                    .linPressScale(rememberPressSource(), pressedScale = 0.94f, pressedAlpha = 0.86f)
                     .clickable { onQuick(item.first) }
                     .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -367,6 +374,7 @@ private fun QuickGrid(onQuick: (HomeQuick) -> Unit) {
                 )
             }
         }
+    }
     }
 }
 
