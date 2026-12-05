@@ -65,6 +65,7 @@ class TransferUiDataTest {
     fun serverRows_finishedKeepsOnlyClear() {
         val row = TransferUiData.serverRows(
             listOf(serverTask(state = "done", title = "", kind = "backup")),
+            includeFinished = true,
         ).single()
 
         // 标题为空时回退到任务类型(迁移前的 t.title.ifBlank { t.kind })
@@ -82,6 +83,7 @@ class TransferUiDataTest {
     fun serverRows_errorIsAppendedToStateLabel() {
         val row = TransferUiData.serverRows(
             listOf(serverTask(state = "failed", error = "disk full")),
+            includeFinished = true,
         ).single()
 
         // 迁移前是 "$stateLabel · ${t.error}":现在保持同一形状(res id + 两段参数)
@@ -402,7 +404,12 @@ class TransferUiDataTest {
             serverTask(state = "paused").copy(id = "c"),
         )
 
-        assertEquals(listOf("a", "b", "c"), TransferUiData.serverRows(tasks).map { it.key })
+        // 默认折叠终态(1.9.71):done 的 b 不占版面;展开时保持控制器顺序
+        assertEquals(listOf("a", "c"), TransferUiData.serverRows(tasks).map { it.key })
+        assertEquals(
+            listOf("a", "b", "c"),
+            TransferUiData.serverRows(tasks, includeFinished = true).map { it.key },
+        )
     }
 
     @Test

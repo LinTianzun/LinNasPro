@@ -1802,4 +1802,13 @@
     <string name="share_target_pick_failed">Couldn\'t read the folder. Please retry.</string>
     <string name="share_target_pick_libs_failed">Couldn\'t load the libraries. Please retry.</string>
     <string name="share_target_pick_no_writable">No writable library. Check the server connection and account permissions.</string>
+    <string name="kind_folder">Folder</string>
+    <string name="kind_video">Video</string>
+    <string name="kind_image">Image</string>
+    <string name="kind_audio">Audio</string>
+    <string name="kind_document">Document</string>
+    <string name="kind_archive">Archive</string>
+    <string name="kind_apk">App package</string>
+    <string name="kind_other">File</string>
+    <string name="transfer_show_finished">Show finished</string>
 </resources>

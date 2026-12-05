@@ -20,7 +20,7 @@ object Downloads {
         val req = DownloadManager.Request(Uri.parse(url))
             // 系统下载器默认没有设备身份,补齐后不会在设备管理里多出一条。
             .addRequestHeader("X-Device-Id", Prefs.deviceId())
-            .addRequestHeader("X-Device-Name", Build.MODEL.ifBlank { "Android" })
+            .addRequestHeader("X-Device-Name", deviceHeaders()["X-Device-Name"] ?: Build.MODEL.ifBlank { "Android" })
             .addRequestHeader(
                 "User-Agent",
                 DeviceUserAgent.build(Prefs.versionName(), Build.MODEL, Build.VERSION.RELEASE),

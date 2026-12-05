@@ -24,6 +24,12 @@ object Haptics {
 
     /** 轻点：仅用于没有系统提示音的关键确认（如拖放落点）。 */
     fun tap(v: View) = v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+
+    /**
+     * 切换 Tab：Compose 里拿不到 View，用 root View 的 hapticFeedback 常量即可。
+     * 只在「切到新 Tab」时触发，重复点当前 Tab 不震，避免连续点击时一路嗡嗡响。
+     */
+    fun tabSwitch(view: View) = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 }
 
 /**

@@ -7,9 +7,16 @@ import java.util.concurrent.TimeUnit
 
 // ---------- 设备身份 ----------
 
-/** 主客户端以外的网络组件(下载/播放/缩略图/系统下载器)共用同一套设备身份头。 */
+/**
+ * 协议头用的设备名:只取机型名 / 本地命名,**不含**「设备管理里的别名」。
+ *
+ * 设备管理里的别名是给「人看」的展示名,可能含中文、emoji 或超长文本;OkHttp 对
+ * 非 ASCII 头值直接抛 `IllegalArgumentException`(Unexpected char 0x… at …),表现为
+ * 「在设备管理里给本机起了中文名 → App 立刻连不上服务器」。所以上报一律走 ASCII 安全值,
+ * 展示才用别名(见 [com.linnaspro.app.backup.BackupConfig.deviceName])。
+ */
 fun deviceHeaders(): Map<String, String> {
-    val model = com.linnaspro.app.Prefs.appContext()?.let { com.linnaspro.app.backup.BackupConfig.deviceName(it) }
+    val model = com.linnaspro.app.Prefs.appContext()?.let { com.linnaspro.app.backup.BackupConfig.headerDeviceName(it) }
         ?: Build.MODEL.ifBlank { "Android" }
     return mapOf(
         "User-Agent" to DeviceUserAgent.build(Prefs.versionName(), Build.MODEL, Build.VERSION.RELEASE),

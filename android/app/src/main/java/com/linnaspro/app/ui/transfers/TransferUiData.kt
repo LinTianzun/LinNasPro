@@ -107,8 +107,15 @@ data class TransferRowUi(
  */
 object TransferUiData {
 
-    /** 服务端任务段:进行中/暂停显示进度条,终态只留「清除」。 */
-    fun serverRows(tasks: List<ServerTask>): List<TransferRowUi> = tasks.map { t ->
+    /**
+     * 服务端任务段:进行中/暂停显示进度条,终态只留「清除」。
+     *
+     * 终态(done/failed/canceled)默认折叠掉——它们会永远堆在列表底部,把真正在跑的
+     * 任务挤下去,用户看到的就是「传输页没有服务端任务」。传 [includeFinished] 才保留。
+     */
+    fun serverRows(tasks: List<ServerTask>, includeFinished: Boolean = false): List<TransferRowUi> {
+        val list = if (includeFinished) tasks else tasks.filter { it.state !in FINISHED_STATES }
+        return list.map { t ->
         val labelRes = when (t.state) {
             "pending" -> R.string.transfer_state_pending
             "running" -> R.string.transfer_state_running
@@ -152,7 +159,11 @@ object TransferUiData {
             clearText = if (action == null) RowText.Res(R.string.action_clear) else null,
             longPress = null,
         )
+        }
     }
+
+    /** 已完成 / 已失败 / 已取消:不再推进,默认不占传输页的版面。 */
+    private val FINISHED_STATES = setOf("done", "failed", "canceled")
 
     /** 上传段:文案与进度由 [com.linnaspro.app.transfer.UploadRows] 算好,这里只决定按钮语义。 */
     fun uploadRows(items: List<UploadInput>): List<TransferRowUi> = items.map { input ->

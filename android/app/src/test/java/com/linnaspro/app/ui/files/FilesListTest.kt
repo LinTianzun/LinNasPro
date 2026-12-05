@@ -74,7 +74,10 @@ class FilesListTest {
     fun `icons distinguish folder and file types`() {
         assertEquals(com.linnaspro.app.R.drawable.ic_folder, rowIcon(ListRow.FileRow(dir)).first)
         assertEquals(com.linnaspro.app.R.drawable.ic_video, rowIcon(ListRow.FileRow(video)).first)
-        assertEquals(com.linnaspro.app.R.drawable.ic_file, rowIcon(ListRow.FileRow(txt)).first)
+        // 1.9.71 起文本走「文档」图标,未知扩展名才回落通用文件图标
+        assertEquals(com.linnaspro.app.R.drawable.ic_doc, rowIcon(ListRow.FileRow(txt)).first)
+        val unknown = com.linnaspro.app.Entry(name = "blob.bin", isDir = false, size = 4L, modTime = 0L)
+        assertEquals(com.linnaspro.app.R.drawable.ic_file, rowIcon(ListRow.FileRow(unknown)).first)
         assertEquals(false, rowIcon(ListRow.FileRow(txt)).second)
     }
 

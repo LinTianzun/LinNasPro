@@ -45,7 +45,7 @@ class LinNasProClient {
                 .header("X-Device-Id", Prefs.deviceId())
                 .header(
                     "X-Device-Name",
-                    Prefs.appContext()?.let { com.linnaspro.app.backup.BackupConfig.deviceName(it) }
+                    Prefs.appContext()?.let { com.linnaspro.app.backup.BackupConfig.headerDeviceName(it) }
                         ?: Build.MODEL.ifBlank { "Android" },
                 )
                 .build(),

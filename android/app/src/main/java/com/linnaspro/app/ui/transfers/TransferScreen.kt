@@ -89,6 +89,8 @@ class TransferActions(
     val onOpenBackupFromBanner: () -> Unit,
     val onOpenDownloadDir: () -> Unit,
     val onClearFinished: () -> Unit,
+    /** 服务端任务段「显示已完成 / 收起」的切换。 */
+    val onToggleFinishedTasks: () -> Unit = {},
 )
 
 /**
@@ -172,7 +174,16 @@ fun TransferScreen(
         }
 
         item(key = "serverHead") {
-            SectionHeading(R.string.transfer_server_tasks, state.serverTasks.size)
+            SectionHeading(
+                R.string.transfer_server_tasks,
+                state.serverTasks.size,
+                actionText = if (state.serverTasks.any { it.clear != null }) {
+                    stringResource(R.string.transfer_show_finished)
+                } else {
+                    null
+                },
+                onAction = actions.onToggleFinishedTasks,
+            )
         }
         if (state.serverTasks.isEmpty()) {
             item(key = "serverEmpty") {

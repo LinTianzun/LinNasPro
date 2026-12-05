@@ -425,8 +425,8 @@ private fun TaskRow(t: HomeTaskRow) {
     val lin = LocalLinNasColors.current
     val icon = when (t.kind.lowercase()) {
         "upload" -> R.drawable.ic_upload
-        "download" -> R.drawable.ic_transfer
-        "backup" -> R.drawable.ic_image
+        "download" -> R.drawable.ic_download
+        "backup" -> R.drawable.ic_cloud
         else -> R.drawable.ic_transfer
     }
     Row(
@@ -547,7 +547,7 @@ private fun RecentRows(state: HomeUiState) {
             else -> lin.textDim
         }
         val icon = when (r.kind) {
-            "video" -> R.drawable.ic_play
+            "video" -> R.drawable.ic_video
             "image" -> R.drawable.ic_image
             "audio" -> R.drawable.ic_music
             "folder" -> R.drawable.ic_folder
