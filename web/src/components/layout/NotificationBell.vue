@@ -31,7 +31,9 @@ onBeforeUnmount(() => document.removeEventListener('click', closeOnOutside))
 
 function toggle() {
   open.value = !open.value
-  if (open.value) void app.refreshNotifications(true)
+  // 复用 store 的 in-flight 去重:连续点开不再各打一次请求。
+  // 后台可见性变化时会自行补刷,这里不必 force。
+  if (open.value) void app.refreshNotifications()
 }
 
 function go(it: NotificationItem) {
@@ -92,35 +94,40 @@ function levelIcon(level: string): string {
 
 <style scoped>
 .bell { position: relative; }
+/* 与顶栏纯图标组保持同一命中区:34×34 / 圆角 10 / 图标 18 */
 .bell__btn {
   position: relative;
-  width: 38px;
-  height: 38px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
+  width: 34px;
+  height: 34px;
+  flex: none;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
   color: var(--l-text-dim);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .bell__btn:hover { background: var(--l-surface-high); color: var(--l-text); }
+/* 未读点贴着新命中区的右上角,不再往内缩 */
 .bell__badge {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  min-width: 16px;
-  height: 16px;
+  top: 0;
+  right: 0;
+  min-width: 15px;
+  height: 15px;
   padding: 0 4px;
   border-radius: var(--radius-pill);
   background: var(--l-danger);
   color: #fff;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  line-height: 16px;
+  line-height: 15px;
   text-align: center;
+  letter-spacing: 0;
 }
 .bell__panel {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 12px);
   right: 0;
   width: 340px;
   max-width: calc(100vw - 24px);

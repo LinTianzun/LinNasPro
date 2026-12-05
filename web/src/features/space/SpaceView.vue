@@ -93,7 +93,7 @@ const AV_TONES = [
   'linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 55%, #7c3aed))',
   'linear-gradient(135deg, var(--l-success), color-mix(in srgb, var(--l-success) 55%, #0ea5e9))',
   'linear-gradient(135deg, var(--l-amber), color-mix(in srgb, var(--l-amber) 55%, #f97316))',
-  'linear-gradient(135deg, #8b5cf6, #6366f1)',
+  'linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 70%, var(--l-ink)), var(--l-primary))',
 ]
 
 /** 头像底色按名字哈希取,保证同一设备颜色稳定。 */
@@ -299,10 +299,13 @@ function connectEvents() {
     (ev) => {
       if (ev.type === 'delete') removeLocal(ev.seq)
       else void pull()
+      void app.refreshSpaceUnread()
     },
     ctrl.signal,
     () => {
       stopPolling()
+      // SSE 已连上:关掉全局 30s 未读轮询(角标改由下面的实时事件驱动)
+      app.setSpaceLive(true)
       void pull()
     },
   )
@@ -311,6 +314,7 @@ function connectEvents() {
     })
     .finally(() => {
       if (sseCtrl === ctrl) sseCtrl = null
+      app.setSpaceLive(false)
       if (ctrl.signal.aborted) return
       startPolling()
       sseRetryTimer = window.setTimeout(() => {
@@ -688,7 +692,7 @@ onBeforeUnmount(() => {
             <span>搜索结果 · {{ searchHits.length }} 条</span>
             <LnSpinner v-if="searching" />
           </div>
-          <p v-if="!searching && searchHits.length === 0" class="space__search-empty">没有匹配的消息</p>
+          <LnEmptyState v-if="!searching && searchHits.length === 0" compact icon="search" class="space__search-empty" title="没有匹配的消息" />
           <button
             v-for="m in searchHits"
             :key="m.seq"
@@ -754,7 +758,7 @@ onBeforeUnmount(() => {
                 <div v-if="m.attachments?.length" class="msg__atts">
                   <template v-for="a in m.attachments" :key="a.id">
                     <button v-if="isImageAttachment(a)" class="att-img" type="button" @click="openImage(a)">
-                      <img :src="streamUrl('/api/space/attachment', { id: a.id })" :alt="a.name" loading="lazy" />
+                      <img decoding="async" :src="streamUrl('/api/space/attachment', { id: a.id })" :alt="a.name" loading="lazy" />
                     </button>
                     <div v-else-if="isAudioAttachment(a)" class="att-media" :title="a.name">
                       <audio controls preload="metadata" :src="mediaSrc(a)" />
@@ -879,7 +883,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: var(--sp-4);
 }
-.space__title { font-size: var(--fs-xl); }
+.space__title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .space__sub {
   margin-top: var(--sp-1);
   font-size: var(--fs-sm);
@@ -1012,6 +1016,7 @@ onBeforeUnmount(() => {
   border: var(--stroke) solid var(--l-outline);
 }
 .msg--flash .msg__bubble {
+  box-shadow: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(40 91 200 / 0.25);
   box-shadow: 0 0 0 2px var(--l-primary), 0 0 0 6px color-mix(in srgb, var(--l-primary) 25%, transparent);
 }
 .msg__text { white-space: pre-wrap; font-size: var(--fs-md); line-height: 1.55; }
@@ -1029,7 +1034,7 @@ onBeforeUnmount(() => {
   background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 12%, transparent);
 }
-.msg__quote:hover { background: color-mix(in srgb, var(--l-ink) 22%, transparent); }
+.msg__quote:hover { background: rgb(15 23 42 / 0.22); background: color-mix(in srgb, var(--l-ink) 22%, transparent); }
 .msg__quote-who { font-size: var(--fs-xs); font-weight: 600; opacity: 0.85; }
 .msg__quote-text {
   font-size: var(--fs-xs);
@@ -1088,7 +1093,7 @@ onBeforeUnmount(() => {
 .msg--failed .msg__bubble {
   background: var(--l-danger); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-danger) 14%, var(--l-surface));
-  border: --l-outline; /* fallback: color-mix 不支持时 */
+  border: 1px solid var(--l-outline); /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 45%, var(--l-outline));
   color: var(--l-text);
 }
@@ -1162,12 +1167,18 @@ onBeforeUnmount(() => {
   background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 18%, transparent);
 }
-.att-act:hover { background: color-mix(in srgb, var(--l-ink) 32%, transparent); }
+.att-act:hover { background: rgb(15 23 42 / 0.32); background: color-mix(in srgb, var(--l-ink) 32%, transparent); }
 
 .composer {
   border-top: var(--stroke) solid var(--l-outline);
-  padding: 10px 76px 10px 12px;
+  /* 之前右侧留 76px 给任务悬浮球让位,现在 /space 上不再显示悬浮球 */
+  padding: 10px 12px;
   background: var(--l-surface);
+}
+@media (max-width: 720px) {
+  .composer { padding: 8px 10px; }
+  .composer__input { height: 38px; padding: 0 10px; }
+  .composer__send { padding: 0 14px; }
 }
 .composer__row { display: flex; align-items: center; gap: var(--sp-2); }
 .composer__send { height: 40px; }
@@ -1342,7 +1353,7 @@ onBeforeUnmount(() => {
   color: var(--l-text);
 }
 .sp2__thread:hover { background: var(--l-surface-high); }
-.sp2__thread.on { background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface)); }
+.sp2__thread.on { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface)); }
 .sp2__av {
   flex: none;
   width: 30px;
@@ -1394,7 +1405,7 @@ onBeforeUnmount(() => {
   border: var(--stroke) solid var(--l-outline);
   background: var(--l-surface-high);
 }
-.sp2__search:focus-within { border-color: var(--l-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent); }
+.sp2__search:focus-within { border-color: var(--l-primary); box-shadow: 0 0 0 3px rgb(40 91 200 / 0.14); box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent); }
 .sp2__search-ic { position: absolute; left: 9px; color: var(--l-text-dim); pointer-events: none; }
 .sp2__search-in {
   width: 100%;
@@ -1482,5 +1493,10 @@ onBeforeUnmount(() => {
 @media (max-width: 980px) {
   .sp2 { grid-template-columns: minmax(0, 1fr); height: auto; }
   .sp2__list { display: none; }
+}
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .space__title { font-size: var(--fs-xl); }
 }
 </style>

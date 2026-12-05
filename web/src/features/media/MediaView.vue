@@ -25,9 +25,13 @@ import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import { fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { buildTimeline, fmtDuration, monthRange } from '@/lib/mediaTimeline'
+import MusicView from '@/features/music/MusicView.vue'
 
 const router = useRouter()
 const route = useRoute()
+/** 音乐播放界面内联在媒体库里展示(不跳转),选中「播放」或点音频时打开。 */
+const playInline = ref(false)
+const playStart = ref('')
 const app = useAppStore()
 const tasks = useTaskStore()
 const player = usePlayerStore()
@@ -67,7 +71,8 @@ const hits = ref<IndexHit[]>([])
 const loading = ref(false)
 const error = ref('')
 const offset = ref(0)
-const PAGE = 100
+// 图片缩略图需要现生成,首批少拉一点,滚动时再补,首屏更快。
+const pageSize = () => (type.value === 'image' ? 60 : 100)
 const exhausted = ref(false)
 const thumbFailed = ref(new Set<string>())
 const collapsed = ref(new Set<string>())
@@ -174,13 +179,13 @@ async function load(reset = true) {
       to: range.to,
       minSizeMB: minSizeMB.value || undefined,
       offset: offset.value,
-      limit: PAGE,
+      limit: pageSize(),
     })
     if (seq !== loadSeq) return
     hits.value = reset ? r : [...hits.value, ...r]
     if (reset) resetRender()
     else continueRender()
-    if (r.length < PAGE) exhausted.value = true
+    if (r.length < pageSize()) exhausted.value = true
     offset.value += r.length
   } catch (e) {
     if (seq === loadSeq) error.value = e instanceof Error ? e.message : '查询失败'
@@ -201,17 +206,28 @@ async function loadStats() {
   }
 }
 
+// 切 type/lib 会同时重置 albumPrefix / year / month。若这些依赖各自挂 watch,
+// 一次切换会连发多次 load + 多次 loadStats。用一个标志把「批量重置」塌缩成一次刷新。
+let resetting = false
 watch([type, lib], () => {
   if (type.value !== 'image' && (view.value === 'timeline' || view.value === 'albums')) view.value = 'grid'
+  resetting = true
   albumPrefix.value = ''
   albumName.value = ''
   year.value = ''
   month.value = ''
-  void loadStats()
-  void load(true)
+  nextTick(() => {
+    resetting = false
+    void load(true)
+    void loadStats()
+  })
 })
-watch(albumPrefix, () => void loadStats())
-watch([sort, year, month, minSizeMB, albumPrefix], () => void load(true))
+watch(albumPrefix, () => {
+  if (!resetting) void loadStats()
+})
+watch([sort, year, month, minSizeMB, albumPrefix], () => {
+  if (!resetting) void load(true)
+})
 watch(year, () => {
   if (month.value && !monthOptions.value.some((o) => o.value === month.value)) month.value = ''
 })
@@ -306,6 +322,16 @@ onMounted(() => {
   void loadStats()
   void load(true)
 })
+// 深链切换类型(如 /media?type=video)时退出「播放」界面,避免上一类型的播放页残留。
+watch(
+  () => route.query.type,
+  () => {
+    if (!playInline.value) return
+    playInline.value = false
+    playStart.value = ''
+  },
+)
+
 onUnmounted(() => {
   cancelRender()
   observer?.disconnect()
@@ -323,9 +349,43 @@ function openIn(list: { path: string; name: string }[], i: number) {
   if (i < 0) return
   if (type.value === 'image') {
     viewer.show(list, i)
+  } else if (type.value === 'audio') {
+    // 音乐在当前页展开播放界面(不跳转)。
+    openMusicInline(list[i]?.path)
   } else {
-    player.play(list, i, type.value === 'audio' ? 'audio' : 'video')
+    player.play(list, i, 'video')
   }
+}
+
+/** 选择类型 / 视图:切换浏览范围(若正在音乐播放页,则先退出播放界面)。 */
+function pickType(t: MediaType) {
+  playInline.value = false
+  type.value = t
+}
+function pickView(v: ViewMode) {
+  playInline.value = false
+  view.value = v
+}
+
+/**
+ * 「播放」不是与类型互斥的第四个选项,而是**当前类型的播放动作**:
+ * 视频 → 播放器页面;图片 → 图片查看器;音乐 → 当前页的音乐播放界面。
+ */
+function playCurrent() {
+  const list = visibleHits.value.map((h) => ({ path: h.path, name: h.name }))
+  if (!list.length) {
+    toast('这里还没有可以播放的内容', 'err')
+    return
+  }
+  if (type.value === 'audio') openMusicInline(list[0]?.path)
+  else if (type.value === 'image') viewer.show(list, 0)
+  else player.play(list, 0, 'video')
+}
+
+/** 在当前页展开播放界面;path 指定时从这首开始播。 */
+function openMusicInline(path?: string) {
+  playStart.value = path || ''
+  playInline.value = true
 }
 function openItem(h: IndexHit) {
   const all = hits.value
@@ -335,6 +395,18 @@ function openItem(h: IndexHit) {
   )
 }
 /** 分组视图:选集范围收敛到当前文件夹。 */
+/** 音频:把分组拼成播放列表交给全局播放器。 */
+function playGroup(g: MediaGroup) {
+  const list = g.items.map((it) => ({ path: it.h.path, name: it.h.name }))
+  if (list.length) openMusicInline(list[0]?.path)
+}
+
+/** 音频:当前筛选结果全量播放。 */
+function playAllAudio() {
+  const list = visibleHits.value.map((h) => ({ path: h.path, name: h.name }))
+  if (list.length) openMusicInline(list[0]?.path)
+}
+
 function openGroup(g: MediaGroup, path: string) {
   openIn(g.items.map((x) => ({ path: x.h.path, name: x.h.name })), g.items.findIndex((x) => x.h.path === path))
 }
@@ -345,6 +417,7 @@ function openFolder(h: { libId: string; path: string }) {
   const parent = idx > 0 ? h.path.slice(0, idx) : `/${h.libId}`
   router.push({ path: '/browse', query: { lib: h.libId, path: parent } })
 }
+
 
 const libName = (id: string) => app.libs.find((l) => l.id === id)?.name ?? id
 
@@ -451,29 +524,43 @@ const sizeOptions = [
       </div>
       <div class="med__acts">
         <LnBtn variant="ghost" size="sm" icon="shield" @click="visibilityRules">可见性规则</LnBtn>
-        <LnBtn variant="primary" size="sm" icon="plus" @click="router.push('/collections')">新建合集</LnBtn>
+        <LnBtn variant="primary" size="sm" icon="plus" @click="router.push('/browse?scope=collections')">新建合集</LnBtn>
       </div>
     </div>
 
     <div class="med__bar">
+      <span class="med__axis">类型</span>
       <div class="med__seg">
         <button
           v-for="t in TYPES"
           :key="t.key"
           type="button"
           :class="{ on: type === t.key }"
-          @click="type = t.key"
+          @click="pickType(t.key)"
         >
           {{ t.key === 'audio' ? '音乐' : t.label }}
         </button>
+        <span class="med__seg-split" aria-hidden="true" />
+        <button
+          class="med__seg-go"
+          type="button"
+          :class="{ on: type === 'audio' && playInline }"
+          data-testid="media-play-page"
+          :title="type === 'audio' ? '在当前页打开音乐播放界面' : type === 'image' ? '打开图片查看器' : '打开播放器'"
+          @click="playCurrent"
+        >
+          <LnIcon name="play" :size="12" />
+          播放
+        </button>
       </div>
+      <span class="med__axis">视图</span>
       <div class="med__seg">
         <button
           v-for="v in visibleViews"
           :key="v.key"
           type="button"
           :class="{ on: view === v.key }"
-          @click="view = v.key"
+          @click="pickView(v.key)"
         >
           {{ v.key === 'grid' ? '全部' : v.label }}
         </button>
@@ -490,8 +577,28 @@ const sizeOptions = [
         />
         <LnSelect v-if="view !== 'albums'" v-model="minSizeMB" class="media__select" :options="sizeOptions" title="按大小筛选" />
         <LnSelect v-if="view !== 'albums'" v-model="sort" class="media__select" :options="sortOptions" title="排序" />
+        <LnBtn
+          v-if="type === 'audio' && !playInline"
+          variant="primary"
+          size="sm"
+          icon="play"
+          :disabled="!hits.length"
+          @click="playAllAudio"
+        >
+          播放全部 · {{ hits.length }} 首
+        </LnBtn>
         <LnBtn v-if="type === 'image'" variant="tonal" size="sm" icon="copy" @click="openDuplicates">重复照片</LnBtn>
       </div>
+    </div>
+
+    <div v-if="playInline" class="med__player" data-testid="media-player-inline">
+      <div class="med__player-bar">
+        <button class="media__back" type="button" @click="playInline = false">
+          <LnIcon name="chevron-left" :size="15" /> 返回媒体库
+        </button>
+        <span class="med__player-hint">音乐播放界面 · {{ lib ? lib : '全部存储库' }}</span>
+      </div>
+      <MusicView embedded :init-lib="lib" :init-path="playStart" />
     </div>
 
     <div v-if="albumPrefix" class="media__crumb">
@@ -504,7 +611,7 @@ const sizeOptions = [
     <div v-if="error" class="media__error">{{ error }}</div>
 
     <!-- 相册分类 -->
-    <div v-if="view === 'albums'">
+    <div v-if="!playInline && view === 'albums'">
       <LnEmptyState
         v-if="albums.length === 0"
         icon="image"
@@ -514,7 +621,7 @@ const sizeOptions = [
       <div v-else class="albums">
         <button v-for="a in albums" :key="a.path" type="button" class="album" @click="openAlbum(a)">
           <div class="album__cover">
-            <img v-if="a.cover" :src="thumbUrl(a.cover, 400)" loading="lazy" alt="" @error="thumbFailedOnce(a.cover || '')">
+            <img v-if="a.cover" :src="thumbUrl(a.cover, 320)" loading="lazy" decoding="async" fetchpriority="high" alt="" @error="thumbFailedOnce(a.cover || '')">
             <LnIcon v-else name="image" :size="34" />
           </div>
           <div class="album__label">
@@ -525,12 +632,12 @@ const sizeOptions = [
       </div>
     </div>
 
-    <template v-else>
+    <template v-else-if="!playInline">
       <LnEmptyState v-if="!loading && hits.length === 0 && !error" icon="film" title="还没有媒体" hint="索引完成后这里会出现视频 / 图片 / 音频" />
       <LnSpinner v-else-if="loading && hits.length === 0" class="media__loading" />
 
       <!-- 时间轴 -->
-      <div v-else-if="view === 'timeline'" class="timeline">
+      <div v-else-if="!playInline && view === 'timeline'" class="timeline">
         <section v-for="m in timeline" :key="m.key" class="tmonth">
           <div class="tmonth__head">
             <span class="tmonth__title">{{ m.label }}</span>
@@ -541,7 +648,7 @@ const sizeOptions = [
             <div class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
               <div v-for="h in d.items" :key="h.path" class="mcard" @click="openItem(h)">
                 <div class="mcard__thumb">
-                  <img v-if="isThumbable(h)" :src="thumbUrl(h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
+                  <img decoding="async" v-if="isThumbable(h)" :src="thumbUrl(h.path, 240)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
                   <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(h.name) === 'video' ? 'video' : 'image'" :size="30" />
                   <button class="mcard__info" type="button" title="媒体信息" @click.stop="showInfo(h)">
                     <LnIcon name="info" :size="15" />
@@ -564,10 +671,10 @@ const sizeOptions = [
       </div>
 
       <!-- 普通网格 -->
-      <div v-else-if="view === 'grid'" class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
+      <div v-else-if="!playInline && view === 'grid'" class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
         <div v-for="h in visibleHits" :key="h.path" class="mcard" @click="openItem(h)">
           <div class="mcard__thumb">
-            <img v-if="isThumbable(h)" :src="thumbUrl(h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
+            <img decoding="async" v-if="isThumbable(h)" :src="thumbUrl(h.path, 240)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
             <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(h.name) === 'video' ? 'video' : 'image'" :size="30" />
             <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
             <button class="mcard__info" type="button" title="媒体信息" @click.stop="showInfo(h)">
@@ -597,6 +704,15 @@ const sizeOptions = [
               <span class="mgroup__count">{{ g.items.length }} 个{{ type === 'video' ? '视频' : type === 'image' ? '图片' : '音乐' }}</span>
             </span>
             <button
+              v-if="type === 'audio'"
+              class="mgroup__chip mgroup__chip--play"
+              type="button"
+              @click.stop="playGroup(g)"
+            >
+              <LnIcon name="play" :size="12" />
+              播放
+            </button>
+            <button
               v-if="groupCollapsible(g)"
               class="mgroup__chip"
               type="button"
@@ -612,7 +728,7 @@ const sizeOptions = [
           <div v-if="groupCollapsible(g) && collapsed.has(g.key)" class="media__row">
             <div v-for="it in g.items.slice(0, gridCols)" :key="it.h.path" class="mcard" @click="openGroup(g, it.h.path)">
               <div class="mcard__thumb">
-                <img v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(it.h.path)">
+                <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 240)" loading="lazy" fetchpriority="low" alt="" @error="thumbFailedOnce(it.h.path)">
                 <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(it.h.name) === 'video' ? 'video' : 'image'" :size="30" />
                 <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
               </div>
@@ -624,7 +740,7 @@ const sizeOptions = [
           <div v-else class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
             <div v-for="it in g.items" :key="it.h.path" class="mcard" @click="openGroup(g, it.h.path)">
               <div class="mcard__thumb">
-                <img v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 320)" loading="lazy" alt="" @error="thumbFailedOnce(it.h.path)">
+                <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 240)" loading="lazy" fetchpriority="low" alt="" @error="thumbFailedOnce(it.h.path)">
                 <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(it.h.name) === 'video' ? 'video' : 'image'" :size="30" />
                 <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
                 <button class="mcard__info" type="button" title="媒体信息" @click.stop="showInfo(it.h)">
@@ -689,7 +805,7 @@ const sizeOptions = [
         <div v-for="(g, gi) in dupGroups" :key="gi" class="dup__group">
           <div class="dup__meta">{{ g.files.length }} 张 · 单张 {{ fmtSize(g.size) }} · 可释放 {{ fmtSize(g.size * (g.files.length - 1)) }}</div>
           <div v-for="f in g.files" :key="f.path" class="dup__file">
-            <img :src="thumbUrl(f.path, 96)" loading="lazy" alt="" class="dup__thumb">
+            <img decoding="async" :src="thumbUrl(f.path, 96)" loading="lazy" alt="" class="dup__thumb">
             <div class="dup__path">
               <span class="dup__name">{{ f.name }}</span>
               <span class="dup__vpath">{{ f.path }}</span>
@@ -704,7 +820,7 @@ const sizeOptions = [
 </template>
 
 <style scoped>
-.media { display: flex; flex-direction: column; gap: var(--sp-3); }
+.media { display: flex; flex-direction: column; gap: var(--sp-3); flex: 1 1 auto; min-height: calc(100dvh - 168px); }
 .media__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
 .media__filters { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 .media__divider { width: 1px; height: 18px; background: var(--l-outline); }
@@ -715,7 +831,7 @@ const sizeOptions = [
 .media__back { display: inline-flex; align-items: center; gap: 2px; color: var(--l-primary); font-size: var(--fs-sm); }
 .media__crumbname { font-size: var(--fs-sm); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.media__error { font-size: var(--fs-sm); color: var(--l-danger); padding: var(--sp-3); background: color-mix(in srgb, var(--l-danger) 10%, transparent); border-radius: var(--radius-md); }
+.media__error { font-size: var(--fs-sm); color: var(--l-danger); padding: var(--sp-3); background: rgb(220 38 38 / 0.10); background: color-mix(in srgb, var(--l-danger) 10%, transparent); border-radius: var(--radius-md); }
 .media__loading { align-self: center; margin: var(--sp-8) 0; }
 
 .media__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3); }
@@ -773,6 +889,26 @@ const sizeOptions = [
 .album__count { font-size: var(--fs-xs); color: var(--l-text-dim); flex: none; }
 
 /* 分组 */
+/* 内嵌音乐播放条:贴在内容底部,替代原来的独立音乐页播放器卡 */
+.nowbar { position: sticky; bottom: var(--sp-2); margin-top: auto; z-index: 20; display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-4);
+  padding: var(--sp-2) var(--sp-3); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
+  background: var(--l-surface); box-shadow: 0 -8px 24px -16px rgb(15 23 42 / 45%); box-shadow: 0 -8px 24px -16px color-mix(in srgb, #0f172a 45%, transparent); }
+.nowbar__disc { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--l-primary);
+  background: var(--l-surface-high); background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface-high)); }
+.nowbar__disc--spin { animation: nowspin 8s linear infinite; }
+@keyframes nowspin { to { transform: rotate(360deg); } }
+.nowbar__txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; max-width: 30%; }
+.nowbar__name { font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nowbar__meta { font-size: var(--fs-xs); color: var(--l-text-dim); }
+.nowbar__time { font-size: var(--fs-xs); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.nowbar__seek { flex: 1 1 auto; min-width: 60px; accent-color: var(--l-primary); }
+.nowbar__ops { display: flex; align-items: center; gap: 2px; }
+.nowbar__btn { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: var(--l-text-dim); }
+.nowbar__btn:hover { color: var(--l-text); background: var(--l-surface-high); }
+.nowbar__btn--main { width: 36px; height: 36px; color: #fff; background: var(--l-primary); }
+.nowbar__btn--main:hover { background: var(--l-primary); filter: brightness(1.05); }
+@media (max-width: 720px) { .nowbar__txt { max-width: 40%; } .nowbar__meta { display: none; } }
+
 .media__groups { display: flex; flex-direction: column; gap: var(--sp-4); }
 .mgroup { display: flex; flex-direction: column; gap: var(--sp-2); }
 .mgroup__head { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); background: var(--l-surface-high); }
@@ -822,6 +958,15 @@ const sizeOptions = [
 .med__sub { margin-top: 4px; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .med__acts { display: flex; gap: var(--sp-2); flex: none; }
 .med__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4); }
+/* 两条正交轴(类型 / 视图)之前长得一模一样,加个小标签,一眼能分出哪条管什么 */
+.med__axis { font-size: var(--fs-xs); color: var(--l-text-dim); letter-spacing: 0.02em; margin-left: var(--sp-2); }
+.med__axis:first-child { margin-left: 0; }
+@media (max-width: 720px) {
+  .med__bar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .med__bar::-webkit-scrollbar { display: none; }
+  .med__axis { flex: none; }
+  .med__seg { flex: none; }
+}
 .med__seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--l-surface-high); }
 .med__seg button {
   height: calc(var(--touch-target) - 12px);
@@ -832,6 +977,8 @@ const sizeOptions = [
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .med__seg button:hover { color: var(--l-text); }
+.med__seg-split { width: 1px; height: 16px; margin: 0 3px; background: var(--l-outline); }
+.med__seg button:disabled { opacity: 0.45; cursor: default; }
 .med__seg button.on {
   background: var(--l-surface);
   color: var(--l-text);
@@ -857,6 +1004,8 @@ const sizeOptions = [
 .mgroup__title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .mgroup__name { font-size: var(--fs-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mgroup__count { font-size: var(--fs-xs); color: var(--l-text-dim); font-weight: 400; }
+.mgroup__chip--play { display: inline-flex; align-items: center; gap: 4px; color: var(--l-primary); border-color: rgb(37 99 235 / 0.35); border-color: color-mix(in srgb, var(--l-primary) 35%, transparent); }
+.mgroup__chip--play:hover { background: rgb(37 99 235 / 0.08); background: color-mix(in srgb, var(--l-primary) 8%, transparent); }
 .mgroup__chip {
   margin-left: auto;
   height: calc(var(--touch-target) - 16px);
@@ -879,16 +1028,30 @@ const sizeOptions = [
 .mgroup__open:hover { background: var(--l-surface-high); color: var(--l-text); }
 
 /* ---------- 海报卡(对齐 .poster) ---------- */
-.media__grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3); }
-.mcard { border-radius: 12px; transition: transform 0.16s var(--ease), box-shadow 0.16s var(--ease), border-color var(--dur-fast) var(--ease); }
+.media__grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-4); }
+.mcard {
+  border-radius: var(--radius-md);
+  transition: box-shadow var(--dur) var(--ease), border-color var(--dur-fast) var(--ease), transform var(--dur) var(--ease-out-expo);
+}
 .mcard:hover {
   transform: translateY(-2px);
-  border-color: var(--l-outline);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--l-ink) 16%, transparent);
+  border-color: var(--l-primary);
+  border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
+  box-shadow: var(--sh-2);
 }
-.mcard__thumb { aspect-ratio: 16 / 10; }
-.mcard__label { padding: 9px 11px 11px; gap: 1px; }
-.mcard__name { font-size: var(--fs-caption); font-weight: 600; }
-.mcard__meta { font-size: 10.5px; }
+.mcard__thumb { aspect-ratio: 4 / 3; }
+.mcard__label { padding: var(--sp-2) var(--sp-3) var(--sp-3); gap: 1px; }
+.mcard__name { font-size: var(--fs-caption); font-weight: var(--fw-semibold); }
+.mcard__meta { font-size: var(--fs-xs); }
 .media__row { gap: var(--sp-3); }
+
+/* 媒体库内嵌音乐播放界面 */
+.med__player { display: flex; flex-direction: column; gap: var(--sp-3); padding-bottom: var(--sp-4); }
+.med__player-bar { display: flex; align-items: center; gap: var(--sp-3); }
+.med__player-hint { font-size: var(--fs-xs); color: var(--l-text-dim); }
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .med__h1 { font-size: var(--fs-xl); }
+}
 </style>

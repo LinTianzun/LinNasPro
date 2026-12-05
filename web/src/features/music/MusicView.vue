@@ -2,6 +2,7 @@
 // 音乐页(对齐原版):左播放器卡 + 右播放列表卡双栏(≤720px 单列)。
 // 音频引擎为 audioEngine 单例,控制与状态同源;三态循环 / 睡眠定时 / 续播沿用。
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -18,10 +19,22 @@ import { toast } from '@/stores/toast'
 import { fmtSize, fmtTime } from '@/lib/format'
 import { createTicker } from '@/lib/ticker'
 import * as engine from '@/lib/audioEngine'
+import { askConfirm } from '@/lib/confirm'
+
+const props = withDefaults(
+  defineProps<{
+    /** 嵌入到媒体库里时隐藏页头,并改用 props 而不是路由参数。 */
+    embedded?: boolean
+    initLib?: string
+    initPath?: string
+  }>(),
+  { embedded: false, initLib: '', initPath: '' },
+)
 
 const app = useAppStore()
 const player = usePlayerStore()
 const music = useMusicStore()
+const route = useRoute()
 
 const lib = ref('')
 const filter = ref('')
@@ -63,7 +76,33 @@ async function load() {
     loading.value = false
   }
 }
-onMounted(() => void load())
+let startHandled = false
+async function startFrom(want: string) {
+  if (!want || startHandled) return
+  const idx = shown.value.findIndex((h) => h.path === want)
+  if (idx >= 0) {
+    startHandled = true
+    playAt(idx)
+  }
+}
+onMounted(async () => {
+  if (props.embedded) {
+    if (props.initLib) lib.value = props.initLib
+    await load()
+    await startFrom(props.initPath)
+    return
+  }
+  const qLib = typeof route.query.lib === 'string' ? route.query.lib : ''
+  if (qLib) lib.value = qLib
+  await load()
+  await startFrom(typeof route.query.path === 'string' ? route.query.path : '')
+})
+watch(
+  () => props.initPath,
+  (p) => {
+    if (props.embedded) void startFrom(p)
+  },
+)
 
 const shown = computed(() => {
   let list = hits.value
@@ -94,11 +133,11 @@ function createPl() {
   music.favOnly = false
   toast(`已创建歌单「${p.name}」`, 'ok')
 }
-function deleteActivePl() {
+async function deleteActivePl() {
   if (!activePl.value) return
   const p = activePlaylist.value
   if (!p) return
-  if (!confirm(`删除歌单「${p.name}」?(不会删除文件)`)) return
+  if (!await askConfirm(`删除歌单「${p.name}」?(不会删除文件)`)) return
   music.deletePlaylist(p.id)
   activePl.value = ''
   toast('歌单已删除', 'ok')
@@ -271,7 +310,17 @@ const currentSize = computed(() => {
 </script>
 
 <template>
-  <div class="music">
+  <div class="music" :class="{ 'music--embedded': embedded }">
+    <header v-if="!embedded" class="music-head">
+      <div class="music-head__txt">
+        <h1 class="music-head__title">音乐</h1>
+        <p class="music-head__sub">{{ hits.length }} 首曲目 · {{ activePlaylist ? activePlaylist.name : music.favOnly ? '收藏' : '全部存储库' }}</p>
+      </div>
+      <div class="music-head__ops">
+        <LnBtn variant="ghost" size="sm" icon="refresh" data-testid="music-refresh" @click="load()">刷新</LnBtn>
+        <LnBtn variant="primary" size="sm" icon="play" :disabled="!shown.length" @click="playAll">播放全部</LnBtn>
+      </div>
+    </header>
     <div class="music-hero">
       <!-- 左:播放器卡 -->
       <LnCard class="player-card">
@@ -363,7 +412,6 @@ const currentSize = computed(() => {
           </LnChip>
           <button class="pl-new" type="button" @click="plNewOpen = !plNewOpen">+ 新建歌单</button>
           <LnBtn v-if="activePlaylist" variant="ghost" size="sm" icon="trash" @click="deleteActivePl">删除歌单</LnBtn>
-          <LnBtn variant="primary" size="sm" icon="play" @click="playAll">播放全部</LnBtn>
         </div>
         <div v-if="plNewOpen" class="pl-new-form">
           <input v-model="plNewName" placeholder="歌单名称" maxlength="30" @keyup.enter="createPl">
@@ -384,7 +432,10 @@ const currentSize = computed(() => {
             :data-track="i"
             @click="playAt(i)"
           >
-            <span class="trow__idx"><template v-if="h.path === currentPath">♪</template><template v-else>{{ i + 1 }}</template></span>
+            <span class="trow__idx">
+              <span v-if="h.path === currentPath" class="trow__bars" aria-label="正在播放"><i /><i /><i /></span>
+              <template v-else>{{ i + 1 }}</template>
+            </span>
             <span class="trow__name" :title="h.path">{{ titleOf(h.name) }}</span>
             <span class="trow__meta">{{ fmtSize(h.size) }} · {{ fmtTime(h.modTime) }}</span>
             <span class="trow__ext">{{ extOf(h.name) }}</span>
@@ -428,18 +479,30 @@ const currentSize = computed(() => {
           <span class="pl-pick__name">{{ p.name }}</span>
           <span class="pl-pick__count">{{ p.paths.length }} 首</span>
         </button>
-        <div v-if="music.playlists.length === 0" class="pl-pick__empty">还没有歌单,在上方输入名称新建</div>
+        <LnEmptyState v-if="music.playlists.length === 0" compact icon="music" class="pl-pick__empty" title="还没有歌单" hint="在上方输入名称新建" />
       </div>
     </LnModal>
   </div>
 </template>
 
 <style scoped>
+.music-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.music-head__title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.music-head__sub { margin-top: 4px; font-size: var(--fs-sm); color: var(--l-text-dim); }
+.music-head__ops { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
+.music-head__ops :deep(.ln-btn) { white-space: nowrap; }
+.trow__bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.trow__bars i { width: 2px; height: 5px; border-radius: 1px; background: var(--l-primary); animation: trow-bar .9s ease-in-out infinite alternate; }
+.trow__bars i:nth-child(2) { animation-delay: .15s; }
+.trow__bars i:nth-child(3) { animation-delay: .3s; }
+@keyframes trow-bar { from { height: 3px; } to { height: 12px; } }
+
 .music {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  gap: var(--sp-4);
   min-height: calc(100vh - var(--header-h) - var(--sp-6));
+  padding-bottom: var(--sp-4);
 }
 .music-hero { width: 100%; display: grid; grid-template-columns: minmax(340px, 5fr) minmax(380px, 7fr); gap: var(--sp-3); align-items: stretch; }
 @media (max-width: 720px) { .music { min-height: 0; } .music-hero { grid-template-columns: 1fr; } }
@@ -466,11 +529,12 @@ const currentSize = computed(() => {
   height: 340px;
   transform: translateX(-50%);
   border-radius: 50%;
+  background: radial-gradient(circle, rgb(40 91 200 / 0.30), transparent 70%);
   background: radial-gradient(circle, color-mix(in srgb, var(--l-primary) 30%, transparent), transparent 70%);
   filter: blur(8px);
   pointer-events: none;
 }
-.player-card__sleep-badge { position: absolute; top: var(--sp-3); right: var(--sp-3); z-index: 2; font-size: var(--fs-caption); color: var(--l-amber); background: color-mix(in srgb, var(--l-amber) 12%, transparent); padding: 2px 8px; border-radius: var(--radius-pill); }
+.player-card__sleep-badge { position: absolute; top: var(--sp-3); right: var(--sp-3); z-index: 2; font-size: var(--fs-caption); color: var(--l-amber); background: rgb(242 200 121 / 0.12); background: color-mix(in srgb, var(--l-amber) 12%, transparent); padding: 2px 8px; border-radius: var(--radius-pill); }
 .player-card__stage { position: relative; z-index: 1; display: grid; place-items: center; }
 .player-card__disc {
   position: relative;
@@ -493,17 +557,18 @@ const currentSize = computed(() => {
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 52%, #fff));
   color: var(--l-on-primary);
+  box-shadow: 0 0 0 5px rgb(0 0 0 / 55%), 0 0 18px rgb(40 91 200 / 0.55);
   box-shadow: 0 0 0 5px rgb(0 0 0 / 55%), 0 0 18px color-mix(in srgb, var(--l-primary) 55%, transparent);
 }
 .player-card__disc--spin { animation: disc-spin 12s linear infinite; }
 @keyframes disc-spin { to { transform: rotate(360deg); } }
 .player-card__track { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
-.player-card__name { font-size: var(--fs-xl); font-weight: 750; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.player-card__name { font-size: var(--fs-title); font-weight: var(--fw-bold); letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .player-card__artist { font-size: var(--fs-sm); color: var(--l-text-dim); letter-spacing: 0.02em; }
 .player-card__tags { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); flex-wrap: wrap; justify-content: center; }
 .player-card__tag { font-size: var(--fs-xs); color: var(--l-text-dim); padding: 1px 8px; border-radius: var(--radius-pill); background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); }
-.player-card__add { font-size: var(--fs-caption); color: var(--l-primary); padding: 2px 10px; border-radius: var(--radius-pill); border: var(--stroke) dashed color-mix(in srgb, var(--l-primary) 45%, transparent); }
-.player-card__add:hover { background: color-mix(in srgb, var(--l-primary) 12%, transparent); }
+.player-card__add { font-size: var(--fs-caption); color: var(--l-primary); padding: 2px 10px; border-radius: var(--radius-pill); border: var(--stroke) dashed rgb(40 91 200 / 0.45); border: var(--stroke) dashed color-mix(in srgb, var(--l-primary) 45%, transparent); }
+.player-card__add:hover { background: rgb(40 91 200 / 0.12); background: color-mix(in srgb, var(--l-primary) 12%, transparent); }
 .player-card__eq { position: relative; z-index: 1; display: flex; align-items: flex-end; gap: 3px; height: 22px; }
 .player-card__eq i { width: 3px; height: 4px; background: var(--l-primary); border-radius: 2px; opacity: 0.3; }
 .player-card__eq--on i { opacity: 1; animation: eq-bounce 0.9s ease-in-out infinite alternate; }
@@ -520,18 +585,19 @@ const currentSize = computed(() => {
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(145deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, #000));
   color: var(--l-on-primary);
+  box-shadow: 0 10px 26px rgb(40 91 200 / 0.42);
   box-shadow: 0 10px 26px color-mix(in srgb, var(--l-primary) 42%, transparent);
 }
 .player-card__ctl--main:hover { color: var(--l-on-primary); background: var(--l-primary); filter: brightness(1.06); transform: scale(1.03); }
 .player-card__loop { font-size: 22px; line-height: 1; }
 .player-card__sleep-wrap { position: relative; }
-.player-card__sleep { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); min-width: 140px; padding: var(--sp-1); background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); box-shadow: 0 8px 24px color-mix(in srgb, var(--l-ink) 35%, transparent); z-index: 300; }
+.player-card__sleep { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); min-width: 140px; padding: var(--sp-1); background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); box-shadow: 0 8px 24px rgb(15 23 42 / 0.35); box-shadow: 0 8px 24px color-mix(in srgb, var(--l-ink) 35%, transparent); z-index: 300; }
 .player-card__sleep-item { display: block; width: 100%; min-height: 34px; padding: 0 var(--sp-3); border-radius: var(--radius-sm); font-size: var(--fs-sm); color: var(--l-text); text-align: left; white-space: nowrap; }
 .player-card__sleep-item:hover { background: var(--l-surface-high); }
 .player-card__sleep-custom { display: flex; gap: var(--sp-1); padding: var(--sp-1); }
 .player-card__sleep-custom input { width: 64px; padding: 2px 6px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
 .player-card__sleep-custom button { padding: 0 var(--sp-2); background: var(--l-primary); color: var(--l-on-primary); border-radius: var(--radius-sm); }
-.player-card__volume { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); width: 88%; padding-top: var(--sp-2); border-top: var(--stroke) solid color-mix(in srgb, var(--l-text) 8%, transparent); }
+.player-card__volume { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); width: 88%; padding-top: var(--sp-2); border-top: var(--stroke) solid rgb(15 23 42 / 0.08); border-top: var(--stroke) solid color-mix(in srgb, var(--l-text) 8%, transparent); }
 .player-card__vol { flex: 1; height: 5px; accent-color: var(--l-primary); cursor: pointer; }
 .player-card__vol-pct { font-size: var(--fs-caption); color: var(--l-text-dim); min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
 
@@ -572,7 +638,7 @@ const currentSize = computed(() => {
 }
 .trow { display: flex; align-items: center; gap: var(--sp-2); min-height: 42px; padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); border-left: 2px solid transparent; cursor: pointer; }
 .trow:hover { background: var(--l-surface-high); }
-.trow--playing { background: color-mix(in srgb, var(--l-primary) 10%, transparent); border-left-color: var(--l-primary); }
+.trow--playing { background: rgb(40 91 200 / 0.10); background: color-mix(in srgb, var(--l-primary) 10%, transparent); border-left-color: var(--l-primary); }
 .trow__idx { width: 24px; flex: none; text-align: center; font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 .trow--playing .trow__idx { color: var(--l-primary); font-size: var(--fs-md); }
 .trow__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
@@ -595,8 +661,17 @@ const currentSize = computed(() => {
 .pl-pick__input { flex: 1; min-width: 0; padding: 6px 10px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
 .pl-pick__label { font-size: var(--fs-caption); color: var(--l-text-dim); margin-top: var(--sp-1); }
 .pl-pick__item { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-md); background: var(--l-surface-high); text-align: left; color: var(--l-text); }
-.pl-pick__item:hover { background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
+.pl-pick__item:hover { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
 .pl-pick__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .pl-pick__count { flex: none; font-size: var(--fs-xs); color: var(--l-text-dim); }
 .pl-pick__empty { padding: var(--sp-3) 0; font-size: var(--fs-sm); color: var(--l-text-dim); }
+
+/* 嵌进媒体库时:撑满内容区、不再拉满视口高度(外层已有滚动) */
+.music--embedded { min-height: 0; height: 100%; padding-bottom: 0; }
+.music--embedded .music-hero { min-height: 0; }
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .music-head__title { font-size: var(--fs-xl); }
+}
 </style>

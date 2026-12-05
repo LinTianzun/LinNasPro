@@ -191,11 +191,11 @@ func TestFindBackupMatchesSearchesSubdirs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	insert("/lib1/backup/1.jpg", 100)         // 根层命中
-	insert("/lib1/backup/other/2.jpg", 200)   // 子目录命中
-	insert("/lib1/backup/3.jpg", 999)         // 同名不同大小
+	insert("/lib1/backup/1.jpg", 100)          // 根层命中
+	insert("/lib1/backup/other/2.jpg", 200)    // 子目录命中
+	insert("/lib1/backup/3.jpg", 999)          // 同名不同大小
 	insert("/lib1/backup/other/sub/4.jpg", 50) // 深层子目录命中
-	insert("/lib1/elsewhere/5.jpg", 300)      // 兄弟目录不应命中
+	insert("/lib1/elsewhere/5.jpg", 300)       // 兄弟目录不应命中
 
 	items := []BackupNameSize{
 		{Name: "1.jpg", Size: 100},
@@ -210,6 +210,49 @@ func TestFindBackupMatchesSearchesSubdirs(t *testing.T) {
 	for i := range want {
 		if got[i] != want[i] {
 			t.Fatalf("item %d (%s): got %v, want %v", i, items[i].Name, got[i], want[i])
+		}
+	}
+}
+
+// TestFindBackupMatchesBatchedDuplicates 覆盖批量判存路径下的两个易错点:
+// 1) 多项同名同大小时,命中要把这些下标全部标 true(不能只标第一个);
+// 2) 大小写不敏感:查询用 jpg / JPG 都能命中同一条索引记录。
+// 这是 FindBackupMatches 从「逐项查询」改成「VALUES 批量判存」后的回归保护。
+func TestFindBackupMatchesBatchedDuplicates(t *testing.T) {
+	ix, err := OpenIndex(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ix.Close()
+	insert := func(vpath string, size int64) {
+		t.Helper()
+		parent := vpath[:strings.LastIndex(vpath, "/")]
+		name := vpath[strings.LastIndex(vpath, "/")+1:]
+		if _, err := ix.db.Exec(`INSERT INTO files
+			(lib_id,path,parent,name,is_dir,size,mod_time,kind) VALUES (?,?,?,?,?,?,?,?)`,
+			"lib1", vpath, parent, name, 0, size, 1, "image"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("/lib1/backup/photo.jpg", 100)
+
+	items := []BackupNameSize{
+		{Name: "photo.jpg", Size: 100}, // 命中
+		{Name: "PHOTO.JPG", Size: 100}, // 大小写不敏感,同一条记录
+		{Name: "photo.jpg", Size: 100}, // 重复项,也要命中
+		{Name: "photo.jpg", Size: 999}, // 大小不同,不命中
+		{Name: "nope.jpg", Size: 100},  // 不存在
+		{Name: "", Size: 100},          // 名字为空,跳过
+		{Name: "x.jpg", Size: -1},      // 大小非法,跳过
+	}
+	got := ix.FindBackupMatches("lib1", "/lib1/backup", items)
+	want := []bool{true, true, true, false, false, false, false}
+	if len(got) != len(want) {
+		t.Fatalf("返回长度 = %d, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("item %d (%q,%d): got %v, want %v", i, items[i].Name, items[i].Size, got[i], want[i])
 		}
 	}
 }
@@ -259,4 +302,3 @@ func TestScanLibClearsStagingRows(t *testing.T) {
 		t.Fatalf("index changed by failed scan: %#v", hits)
 	}
 }
-

@@ -79,6 +79,8 @@ export const useUiStore = defineStore('ui', {
     choice: readChoice() as ThemeChoice,
     /** 实际生效的主题(跟随系统时由系统决定) */
     resolved: 'blue' as ThemeId,
+    /** 浏览器在线状态(离线时顶部显示提示条) */
+    online: typeof navigator === 'undefined' ? true : navigator.onLine,
     /** 界面字号 / 控件尺寸档位 */
     size: readSize() as UiSize,
     /** 桌面侧栏是否折叠为图标栏(记忆到 localStorage) */
@@ -88,6 +90,9 @@ export const useUiStore = defineStore('ui', {
     resolvedMeta: (s) => THEME_META.find((t) => t.id === s.resolved),
   },
   actions: {
+    setOnline(v: boolean) {
+      this.online = v
+    },
     init() {
       const mq = window.matchMedia(MEDIA_DARK)
       mq.addEventListener('change', () => {

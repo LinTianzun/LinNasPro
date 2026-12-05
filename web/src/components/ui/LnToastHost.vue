@@ -19,6 +19,21 @@ const toastStore = useToastStore()
         >
           <LnIcon :name="t.kind === 'ok' ? 'check' : t.kind === 'err' ? 'info' : 'info'" :size="16" />
           <span>{{ t.text }}</span>
+          <button
+            v-if="t.action"
+            class="ln-toast__act"
+            type="button"
+            data-testid="toast-action"
+            @click="toastStore.runAction(t.id)"
+          >
+            {{ t.action.label }}
+          </button>
+          <span
+            v-if="t.ttl"
+            class="ln-toast__progress"
+            :style="{ animationDuration: `${t.ttl}ms` }"
+            aria-hidden="true"
+          />
         </div>
       </TransitionGroup>
     </div>
@@ -48,8 +63,40 @@ const toastStore = useToastStore()
   border-radius: var(--radius-pill);
   font-size: var(--fs-sm);
   color: var(--l-text);
-  box-shadow: none;
+  box-shadow: var(--sh-2);
+  position: relative;
+  overflow: hidden;
 }
+.ln-toast {
+  /* 有动作按钮时允许点击:容器本身 pointer-events:none,只放开提示条自己。 */
+  pointer-events: auto;
+}
+.ln-toast__progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  transform-origin: left center;
+  background: var(--l-primary);
+  animation: ln-toast-tick linear forwards;
+}
+@keyframes ln-toast-tick { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .ln-toast__progress { animation: none; }
+}
+.ln-toast__act {
+  padding: 2px 8px;
+  margin-left: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--l-primary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ln-toast__act:hover { background: var(--l-primary-weak, var(--l-surface)); }
 .ln-toast--ok svg { color: var(--l-success); }
 .ln-toast--err { border-color: var(--l-danger); color: var(--l-danger); }
 .ln-toast--info svg { color: var(--l-primary); }

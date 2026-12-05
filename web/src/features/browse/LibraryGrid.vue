@@ -2,6 +2,7 @@
 // 「全部文件」= 各存储库的根；跨库不能批量操作，故卡片不带勾选/⋯
 // 单击 = 选中并在右侧显示库信息；双击 = 进入该库
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import type { OverviewResp } from '@/api/modules/storage'
 import { fmtInt } from '@/lib/format'
 
@@ -31,6 +32,7 @@ function usedMB(l: LibInfo): number {
       v-for="l in libs"
       :key="l.id"
       class="libcard"
+      :data-testid="`lib-card-${l.id}`"
       :class="{ 'libcard--on': activeId === l.id, 'libcard--off': l.offline }"
       type="button"
       :title="`${l.name} · ${l.path} · 双击进入`"
@@ -51,7 +53,7 @@ function usedMB(l: LibInfo): number {
         </div>
       </div>
     </button>
-    <p v-if="!libs.length" class="libgrid__empty">还没有启用存储库，可在「系统设置 → 存储与索引」或「存储空间」里添加。</p>
+    <LnEmptyState v-if="!libs.length" compact icon="folder" class="libgrid__empty" title="还没有启用存储库" hint="可在「系统设置 → 存储与索引」或「存储空间」里添加。" />
   </div>
 </template>
 
@@ -76,12 +78,14 @@ function usedMB(l: LibInfo): number {
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 .libcard:hover {
-  border-color: --l-outline; /* fallback: color-mix 不支持时 */
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
+  box-shadow: 0 6px 18px -8px rgb(15 23 42 / 0.28);
   box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--l-ink) 28%, transparent);
 }
 .libcard--on {
   border-color: var(--l-primary);
+  box-shadow: 0 0 0 2px rgb(40 91 200 / 0.22);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent);
 }
 .libcard--off { opacity: 0.68; }
@@ -89,7 +93,7 @@ function usedMB(l: LibInfo): number {
   position: relative;
   display: grid;
   place-items: center;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 4 / 3;
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
   color: var(--l-primary);
@@ -99,7 +103,7 @@ function usedMB(l: LibInfo): number {
   top: 7px;
   right: 7px;
   padding: 2px 6px;
-  border: --l-outline; /* fallback: color-mix 不支持时 */
+  border: 1px solid var(--l-outline); /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-outline) 70%, transparent);
   border-radius: 6px;
   background: var(--l-surface); /* fallback: color-mix 不支持时 */

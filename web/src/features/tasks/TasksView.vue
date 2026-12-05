@@ -147,10 +147,10 @@ async function run(key: string) {
   background: color-mix(in srgb, var(--l-text-dim) 14%, transparent);
   color: var(--l-text-dim);
 }
-.tk__stat-ic--pri { background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
-.tk__stat-ic--ok { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
-.tk__stat-ic--warn { background: color-mix(in srgb, var(--l-amber) 20%, transparent); color: color-mix(in srgb, var(--l-amber) 70%, var(--l-text)); }
-.tk__stat-ic--bad { background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
+.tk__stat-ic--pri { background: rgb(40 91 200 / 0.14); background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
+.tk__stat-ic--ok { background: rgb(22 163 74 / 0.16); background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.tk__stat-ic--warn { background: rgb(242 200 121 / 0.20); background: rgb(242 200 121 / 0.20); background: color-mix(in srgb, var(--l-amber) 20%, transparent); color: var(--l-text); color: var(--l-text); color: color-mix(in srgb, var(--l-amber) 70%, var(--l-text)); }
+.tk__stat-ic--bad { background: rgb(220 38 38 / 0.14); background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
 .tk__stat-tx {
   display: flex;
   flex-direction: row;
@@ -183,12 +183,10 @@ async function run(key: string) {
   background: var(--l-surface);
   box-shadow: var(--card-shadow);
   cursor: pointer;
-  transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 .tk__act:hover:not(:disabled) {
-  transform: translateY(-1px);
-  border-color: --l-outline; /* fallback: color-mix 不支持时 */
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
   box-shadow: 0 8px 20px rgb(15 23 42 / 10%);
 }
@@ -207,9 +205,9 @@ async function run(key: string) {
   background: color-mix(in srgb, var(--l-text-dim) 12%, transparent);
   color: var(--l-text-dim);
 }
-.tk__act-ic--pri { background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
-.tk__act-ic--ok { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
-.tk__act-ic--warn { background: color-mix(in srgb, var(--l-amber) 20%, transparent); color: color-mix(in srgb, var(--l-amber) 70%, var(--l-text)); }
+.tk__act-ic--pri { background: rgb(40 91 200 / 0.14); background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
+.tk__act-ic--ok { background: rgb(22 163 74 / 0.16); background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.tk__act-ic--warn { background: rgb(242 200 121 / 0.20); background: rgb(242 200 121 / 0.20); background: color-mix(in srgb, var(--l-amber) 20%, transparent); color: var(--l-text); color: var(--l-text); color: color-mix(in srgb, var(--l-amber) 70%, var(--l-text)); }
 .tk__act-tx {
   display: flex;
   flex-direction: column;
@@ -241,5 +239,10 @@ async function run(key: string) {
 }
 @media (max-width: 720px) {
   .tk__acts { grid-template-columns: 1fr; }
+}
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .tk__h1 { font-size: var(--fs-xl); }
 }
 </style>

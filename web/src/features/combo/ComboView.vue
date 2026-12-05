@@ -1,0 +1,475 @@
+<script setup lang="ts">
+// 合集 / 收藏夹 详情页:打开后直接浏览其中的文件与文件夹。
+// 这两个容器都是「按 vpath 归组」,条目可能分散在不同存储库与不同目录,
+// 因此元信息由服务端按 vpath 直接解析(/api/collections/entries、/api/favfolders/entries)。
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import LnBtn from '@/components/ui/LnBtn.vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
+import LnInput from '@/components/ui/LnInput.vue'
+import LnSpinner from '@/components/ui/LnSpinner.vue'
+import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnModal from '@/components/ui/LnModal.vue'
+import LnField from '@/components/ui/LnField.vue'
+import { collectionAddEntries, collectionDelete, collectionEntries, collectionRename, collectionRemoveEntries } from '@/api/modules/collection'
+import ComboAddModal from './ComboAddModal.vue'
+import { rawDownloadUrl } from '@/api/modules/files'
+import type { FolderEntryMeta } from '@/api/modules/favorites'
+import { useFavFolderStore } from '@/stores/favfolder'
+import { useBrowseStore } from '@/stores/browse'
+import { usePlayerStore, useImageViewerStore } from '@/stores/player'
+import { useAppStore } from '@/stores/app'
+import { toast } from '@/stores/toast'
+import { askConfirm } from '@/lib/confirm'
+import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
+
+type ComboKind = 'collection' | 'favfolder'
+
+const props = withDefaults(
+  defineProps<{
+    /** 嵌入到「我的收藏 / 我的合集」里时,不用路由参数,并隐藏页面级留白。 */
+    embedded?: boolean
+    kindProp?: ComboKind
+    idProp?: string
+    nameProp?: string
+  }>(),
+  { embedded: false, kindProp: 'collection', idProp: '', nameProp: '' },
+)
+const emit = defineEmits<{ (e: 'back'): void; (e: 'changed'): void }>()
+
+const route = useRoute()
+const router = useRouter()
+const favStore = useFavFolderStore()
+const browse = useBrowseStore()
+const player = usePlayerStore()
+const viewer = useImageViewerStore()
+const app = useAppStore()
+
+const kind = computed<ComboKind>(() => (props.embedded ? props.kindProp : route.query.kind === 'favfolder' ? 'favfolder' : 'collection'))
+const id = computed(() => (props.embedded ? props.idProp : String(route.query.id ?? '')))
+const name = ref(props.embedded ? props.nameProp : String(route.query.name ?? ''))
+
+const entries = ref<FolderEntryMeta[]>([])
+const loading = ref(false)
+const error = ref('')
+const filter = ref('')
+const selected = ref(new Set<string>())
+const renameOpen = ref(false)
+const renameValue = ref('')
+const renameBusy = ref(false)
+const addOpen = ref(false)
+
+const isGrid = computed(() => browse.mode === 'grid')
+const existingPaths = computed(() => entries.value.map((e) => e.vpath))
+const scopeKey = computed(() => (kind.value === 'favfolder' ? 'favorites' : 'collections'))
+const kindLabel = computed(() => (kind.value === 'favfolder' ? '收藏夹' : '合集'))
+
+const shown = computed(() => {
+  const kw = filter.value.trim().toLowerCase()
+  if (!kw) return entries.value
+  return entries.value.filter((e) => e.name.toLowerCase().includes(kw) || e.vpath.toLowerCase().includes(kw))
+})
+const allSelected = computed(() => shown.value.length > 0 && shown.value.every((e) => selected.value.has(e.vpath)))
+const missingCount = computed(() => entries.value.filter((e) => e.missing).length)
+
+async function load() {
+  if (!id.value) {
+    error.value = '缺少 id'
+    return
+  }
+  loading.value = true
+  error.value = ''
+  try {
+    if (kind.value === 'favfolder') {
+      const r = await favStore.entries(id.value)
+      name.value = r.name || name.value
+      entries.value = r.entries ?? []
+    } else {
+      const r = await collectionEntries(id.value)
+      name.value = r.name || name.value
+      entries.value = r.entries ?? []
+    }
+    selected.value = new Set()
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : '加载失败'
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(load)
+watch(() => [kind.value, id.value], load)
+
+const libName = (libId: string) => app.libs.find((l) => l.id === libId)?.name ?? libId
+
+function toggleSelect(vpath: string) {
+  const next = new Set(selected.value)
+  if (next.has(vpath)) next.delete(vpath)
+  else next.add(vpath)
+  selected.value = next
+}
+function toggleAll() {
+  if (allSelected.value) selected.value = new Set()
+  else selected.value = new Set(shown.value.map((e) => e.vpath))
+}
+
+function parentPath(vpath: string): { lib: string; path: string } {
+  const parts = vpath.split('/').filter(Boolean)
+  const lib = parts[0] ?? ''
+  const dirs = parts.slice(1, -1)
+  return { lib, path: '/' + dirs.join('/') }
+}
+
+/** 单击打开:目录进所在目录;图片/视频/音乐走各自播放器;其它类型走下载。 */
+function open(e: FolderEntryMeta) {
+  if (e.missing) {
+    toast('这个条目已不存在(可能被移动或删除)', 'err')
+    return
+  }
+  if (e.isDir) {
+    goDir(e)
+    return
+  }
+  const k = fileKind(e.name)
+  const list = shown.value.filter((x) => !x.isDir && fileKind(x.name) === k).map((x) => ({ path: x.vpath, name: x.name }))
+  const idx = Math.max(0, list.findIndex((x) => x.path === e.vpath))
+  if (k === 'image') viewer.show(list, idx)
+  else if (k === 'video') player.play(list, idx, 'video')
+  // 音乐也在当前页播放(播放器弹窗),不再跳到 /music 页面。
+  else if (k === 'audio') player.play(list, idx, 'audio')
+  else {
+    window.open(rawDownloadUrl(e.vpath), '_blank', 'noopener')
+  }
+}
+
+function goDir(e: { vpath: string }) {
+  const p = parentPath(e.vpath)
+  router.push({ path: '/browse', query: { lib: p.lib, path: e.vpath } })
+}
+
+function goBack() {
+  if (props.embedded) {
+    emit('back')
+    return
+  }
+  router.push({ path: '/browse', query: { scope: scopeKey.value } })
+}
+
+function renameOpenDialog() {
+  renameValue.value = name.value
+  renameOpen.value = true
+}
+async function submitRename() {
+  const v = renameValue.value.trim()
+  if (!v || renameBusy.value) return
+  renameBusy.value = true
+  try {
+    if (kind.value === 'favfolder') await favStore.rename(id.value, v)
+    else await collectionRename(id.value, v)
+    name.value = v
+    renameOpen.value = false
+    toast(`已重命名为「${v}」`, 'ok')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '重命名失败', 'err')
+  } finally {
+    renameBusy.value = false
+  }
+}
+
+async function removeSelected() {
+  const list = Array.from(selected.value)
+  if (!list.length) return
+  if (!(await askConfirm(`从${kindLabel.value}「${name.value}」中移除 ${list.length} 项?(不会删除文件)`))) return
+  try {
+    if (kind.value === 'favfolder') await favStore.removeEntries(id.value, list)
+    else await collectionRemoveEntries(id.value, list)
+    toast(`已移除 ${list.length} 项`, 'ok')
+    emit('changed')
+    await load()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '移除失败', 'err')
+  }
+}
+
+async function addEntries(vpaths: string[]) {
+  if (!vpaths.length) return
+  try {
+    if (kind.value === 'favfolder') await favStore.addEntries(id.value, vpaths)
+    else await collectionAddEntries(id.value, vpaths)
+    toast(`已加入 ${vpaths.length} 项`, 'ok')
+    emit('changed')
+    await load()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '加入失败', 'err')
+  }
+}
+
+async function removeOne(e: FolderEntryMeta) {
+  try {
+    if (kind.value === 'favfolder') await favStore.removeEntries(id.value, [e.vpath])
+    else await collectionRemoveEntries(id.value, [e.vpath])
+    entries.value = entries.value.filter((x) => x.vpath !== e.vpath)
+    toast('已移除', 'ok')
+    emit('changed')
+  } catch (err) {
+    toast(err instanceof Error ? err.message : '移除失败', 'err')
+  }
+}
+
+async function deleteCombo() {
+  if (!(await askConfirm(`删除${kindLabel.value}「${name.value}」?(只删除分组,文件本身不受影响)`))) return
+  try {
+    if (kind.value === 'favfolder') await favStore.remove(id.value)
+    else await collectionDelete(id.value)
+    toast(`已删除${kindLabel.value}「${name.value}」`, 'ok')
+  emit('changed')
+    goBack()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '删除失败', 'err')
+  }
+}
+</script>
+
+<template>
+  <div class="combo">
+    <header class="combo__head">
+      <div class="combo__lead">
+        <button class="combo__back" type="button" :title="`返回我的${scopeKey === 'favorites' ? '收藏' : '合集'}`" @click="goBack">
+          <LnIcon name="chevron-left" :size="16" />
+        </button>
+        <div class="combo__txt">
+          <h1 class="combo__title" data-testid="combo-title">{{ name || kindLabel }}</h1>
+          <p class="combo__sub">
+            {{ kindLabel }} · {{ entries.length }} 项<span v-if="missingCount"> · {{ missingCount }} 项已失效</span>
+          </p>
+        </div>
+      </div>
+      <div class="combo__ops">
+        <LnInput v-model="filter" class="combo__filter" placeholder="筛选名称或路径…" />
+        <div v-if="!embedded" class="combo__seg">
+          <button type="button" :class="{ on: !isGrid }" data-testid="combo-list" @click="browse.setPrefs({ mode: 'list' })">列表</button>
+          <button type="button" :class="{ on: isGrid }" data-testid="combo-grid" @click="browse.setPrefs({ mode: 'grid' })">网格</button>
+        </div>
+        <LnBtn variant="primary" size="sm" icon="plus" data-testid="combo-add" @click="addOpen = true">添加内容</LnBtn>
+        <LnBtn variant="ghost" size="sm" icon="edit" @click="renameOpenDialog">重命名</LnBtn>
+        <LnBtn variant="danger" size="sm" icon="trash" @click="deleteCombo">删除{{ kindLabel }}</LnBtn>
+      </div>
+    </header>
+
+    <div class="combo__bar">
+      <label class="combo__all">
+        <input type="checkbox" :checked="allSelected" data-testid="combo-select-all" @change="toggleAll">
+        全选
+      </label>
+      <template v-if="selected.size">
+        <span class="combo__sel">已选 {{ selected.size }} 项</span>
+        <LnBtn size="sm" variant="ghost" icon="x" data-testid="combo-remove" @click="removeSelected">从{{ kindLabel }}移除</LnBtn>
+      </template>
+      <span v-else class="combo__hint">条目只保存路径,不会复制或移动文件</span>
+      <LnBtn size="sm" variant="ghost" icon="refresh" class="combo__refresh" @click="load()">刷新</LnBtn>
+    </div>
+
+    <LnSpinner v-if="loading && entries.length === 0" class="combo__loading" />
+    <div v-else-if="error" class="combo__error">{{ error }}</div>
+    <LnEmptyState
+      v-else-if="shown.length === 0"
+      icon="film"
+      :title="filter ? '没有匹配的条目' : `${kindLabel}还是空的`"
+      :hint="filter ? '换个关键词试试' : '在文件浏览里勾选文件或文件夹,加入这个' + kindLabel"
+    />
+    <div v-else class="combo__body" :class="{ 'combo__body--grid': isGrid }">
+      <div
+        v-for="e in shown"
+        :key="e.vpath"
+        class="crow"
+        :class="{ 'crow--sel': selected.has(e.vpath), 'crow--missing': e.missing }"
+        :data-testid="'combo-entry'"
+        :data-vpath="e.vpath"
+      >
+        <label class="crow__check" @click.stop>
+          <input type="checkbox" :checked="selected.has(e.vpath)" @change="toggleSelect(e.vpath)">
+        </label>
+        <span class="crow__ic" :data-kind="e.isDir ? 'dir' : fileKind(e.name)">
+          <LnIcon :name="e.isDir ? 'folder' : fileIcon(e.name, false)" :size="17" />
+        </span>
+        <button class="crow__main" type="button" :title="e.vpath" @click="open(e)">
+          <span class="crow__nm">{{ e.name }}</span>
+          <span class="crow__meta">
+            <template v-if="e.missing">已失效</template>
+            <template v-else>{{ e.isDir ? '文件夹' : fmtSize(e.size) }} · {{ libName(e.lib) }}<template v-if="!e.isDir"> · {{ fmtTime(e.modTime) }}</template></template>
+          </span>
+        </button>
+        <button class="crow__rm" type="button" :title="`从${kindLabel}移除`" @click.stop="removeOne(e)">
+          <LnIcon name="x" :size="14" />
+        </button>
+      </div>
+    </div>
+
+    <LnModal v-model="renameOpen" :title="`重命名${kindLabel}`" width="380px">
+      <LnField :label="`${kindLabel}名称`">
+        <LnInput v-model="renameValue" data-testid="combo-rename-input" :maxlength="100" @keyup.enter="submitRename" />
+      </LnField>
+      <template #footer>
+        <LnBtn variant="ghost" @click="renameOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :disabled="!renameValue.trim() || renameBusy" data-testid="combo-rename-ok" @click="submitRename">保存</LnBtn>
+      </template>
+    </LnModal>
+
+    <ComboAddModal
+      v-model="addOpen"
+      :existing="existingPaths"
+      @add="addEntries"
+    />
+  </div>
+</template>
+
+<style scoped>
+.combo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 0;
+}
+.combo__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+.combo__lead { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.combo__back {
+  width: 30px;
+  height: 30px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.combo__back:hover { color: var(--l-text); background: var(--l-surface-high); }
+.combo__title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.combo__sub { margin-top: 3px; font-size: var(--fs-sm); color: var(--l-text-dim); }
+.combo__ops { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.combo__filter { width: 176px; }
+.combo__seg { display: flex; background: var(--l-surface-high); border-radius: var(--radius-pill); padding: 2px; }
+.combo__seg button {
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.combo__seg button.on { color: var(--l-on-primary); background: var(--l-primary); }
+.combo__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  font-size: var(--fs-caption);
+}
+.combo__all { display: inline-flex; align-items: center; gap: 6px; color: var(--l-text); cursor: pointer; }
+.combo__sel { color: var(--l-primary); font-weight: 600; }
+.combo__hint { color: var(--l-text-dim); }
+.combo__refresh { margin-left: auto; }
+.combo__loading { margin: var(--sp-6) auto; }
+.combo__error { color: var(--l-red); font-size: var(--fs-sm); padding: var(--sp-3); }
+.combo__body {
+  display: flex;
+  flex-direction: column;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  overflow: hidden;
+}
+.combo__body--grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 0;
+  background: none;
+  overflow: visible;
+}
+.crow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-3);
+  min-height: 44px;
+  border-bottom: 1px solid var(--l-outline);
+  border-bottom-color: color-mix(in srgb, var(--l-outline) 60%, transparent);
+  background: var(--l-surface);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.crow:last-child { border-bottom: 0; }
+.crow:hover { background: var(--l-surface-high); }
+.crow--sel {
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+}
+.crow--missing .crow__nm { color: var(--l-text-dim); text-decoration: line-through; }
+.combo__body--grid .crow {
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  padding: 0 var(--sp-2);
+  min-width: 0;
+}
+.crow__check { display: inline-flex; opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.crow:hover .crow__check,
+.crow--sel .crow__check { opacity: 1; }
+@media (hover: none) { .crow__check { opacity: 1; } }
+.crow__ic {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--l-surface-high);
+  color: var(--l-primary);
+}
+.crow__ic[data-kind='image'] { color: var(--l-green); }
+.crow__ic[data-kind='video'] { color: var(--l-rose); }
+.crow__ic[data-kind='audio'] { color: var(--l-amber); }
+.crow__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 6px 0;
+  text-align: left;
+}
+.crow__nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.crow__meta { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.crow__rm {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.crow:hover .crow__rm { opacity: 1; }
+.crow__rm:hover {
+  color: var(--l-red);
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-red) 12%, transparent);
+}
+@media (max-width: 720px) {
+  .combo__filter { width: 100%; }
+  .combo__ops { width: 100%; }
+}
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .combo__title { font-size: var(--fs-xl); }
+}
+</style>

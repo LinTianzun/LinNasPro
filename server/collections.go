@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"math/rand"
 	"net/http"
 	"os"
@@ -28,7 +29,7 @@ type storeErr struct {
 
 func (e *storeErr) Error() string { return e.msg }
 
-func errBadReq(msg string) error  { return &storeErr{status: 400, msg: msg} }
+func errBadReq(msg string) error   { return &storeErr{status: 400, msg: msg} }
 func errNotFound(msg string) error { return &storeErr{status: 404, msg: msg} }
 
 func writeStoreErr(w http.ResponseWriter, err error) {
@@ -84,6 +85,11 @@ func newCollectionStore(dataDir string) *collectionStore {
 		var doc collectionDoc
 		if json.Unmarshal(raw, &doc) == nil && doc.Users != nil {
 			st.users = doc.Users
+			if st.normalizeTimestampsLocked() {
+				if err := st.saveLocked(); err != nil {
+					log.Printf("合集时间戳迁移后落盘失败: %v", err)
+				}
+			}
 		}
 	}
 	return st
@@ -100,6 +106,38 @@ func (cs *collectionStore) saveLocked() error {
 		return err
 	}
 	return os.Rename(tmp, cs.path)
+}
+
+// msThreshold 是「秒级时间戳」与「毫秒级时间戳」的分界(约合公元 5138 年)。
+// 项目内统一使用 Unix 秒,早期合集版本曾误用 UnixMilli,故读取时做一次归一。
+const msThreshold = 1e11
+
+// normalizeTimestampsLocked 把历史遗留的毫秒时间戳统一为秒,返回是否发生改动。
+func (cs *collectionStore) normalizeTimestampsLocked() bool {
+	toSec := func(v int64) (int64, bool) {
+		if v > msThreshold {
+			return v / 1000, true
+		}
+		return v, false
+	}
+	changed := false
+	for user := range cs.users {
+		cols := cs.users[user]
+		for i := range cols {
+			if v, ok := toSec(cols[i].CreatedAt); ok {
+				cols[i].CreatedAt, changed = v, true
+			}
+			if v, ok := toSec(cols[i].UpdatedAt); ok {
+				cols[i].UpdatedAt, changed = v, true
+			}
+			for j := range cols[i].Entries {
+				if v, ok := toSec(cols[i].Entries[j].AddedAt); ok {
+					cols[i].Entries[j].AddedAt, changed = v, true
+				}
+			}
+		}
+	}
+	return changed
 }
 
 // cloneCollection 返回一份深拷贝,避免调用方修改内部状态。
@@ -141,12 +179,15 @@ func (cs *collectionStore) idxLocked(user, id string) int {
 }
 
 // list 返回当前账号的合集(按更新时间倒序)的深拷贝。
+// 时间戳为秒级,同一秒内新建的多个合集 UpdatedAt 相同,故按倒序构建后稳定排序,
+// 保证并列时「后创建的在前」,顺序可预期。
 func (cs *collectionStore) list(user string) []collection {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
-	out := make([]collection, 0, len(cs.users[user]))
-	for _, c := range cs.users[user] {
-		out = append(out, cloneCollection(c))
+	src := cs.users[user]
+	out := make([]collection, 0, len(src))
+	for i := len(src) - 1; i >= 0; i-- {
+		out = append(out, cloneCollection(src[i]))
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].UpdatedAt > out[j].UpdatedAt })
 	return out
@@ -174,7 +215,7 @@ func (cs *collectionStore) create(user, name string) (collection, error) {
 	if len(cs.users[user]) >= collectionMaxPerUser {
 		return collection{}, errBadReq("合集数量已达上限")
 	}
-	now := time.Now().UnixMilli()
+	now := time.Now().Unix()
 	c := collection{
 		ID:        cs.genID(user),
 		Name:      name,
@@ -204,7 +245,7 @@ func (cs *collectionStore) rename(user, id, name string) (collection, error) {
 		return collection{}, errNotFound("合集不存在")
 	}
 	cs.users[user][i].Name = name
-	cs.users[user][i].UpdatedAt = time.Now().UnixMilli()
+	cs.users[user][i].UpdatedAt = time.Now().Unix()
 	if err := cs.saveLocked(); err != nil {
 		return collection{}, err
 	}
@@ -253,11 +294,11 @@ func (cs *collectionStore) addEntries(user, id string, entries []collectionEntry
 			VPath:   e.VPath,
 			Name:    e.Name,
 			IsDir:   e.IsDir,
-			AddedAt: time.Now().UnixMilli(),
+			AddedAt: time.Now().Unix(),
 		})
 		seen[e.VPath] = true
 	}
-	col.UpdatedAt = time.Now().UnixMilli()
+	col.UpdatedAt = time.Now().Unix()
 	if err := cs.saveLocked(); err != nil {
 		return collection{}, err
 	}
@@ -283,7 +324,7 @@ func (cs *collectionStore) removeEntries(user, id string, vpaths []string) (coll
 		}
 	}
 	col.Entries = kept
-	col.UpdatedAt = time.Now().UnixMilli()
+	col.UpdatedAt = time.Now().Unix()
 	if err := cs.saveLocked(); err != nil {
 		return collection{}, err
 	}

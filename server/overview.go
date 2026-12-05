@@ -241,6 +241,17 @@ func (s *Server) buildOverview(r *http.Request) overviewResp {
 		u := userFrom(r)
 		isAdmin := u != nil && u.Role == "admin"
 		resp.Recent = filterRecentForUser(s.audit.Recent(overviewRecentLimit), currentUserName(r), isAdmin)
+		// 完全隐藏的文件/目录不在「近期活动」里露头。
+		if hidden := s.hiddenPrefixes(); len(hidden) > 0 && len(resp.Recent) > 0 {
+			kept := resp.Recent[:0]
+			for _, e := range resp.Recent {
+				if e.Target != "" && vpathMediaHidden(hidden, e.Target) {
+					continue
+				}
+				kept = append(kept, e)
+			}
+			resp.Recent = kept
+		}
 	}
 
 	// 9) 告警(最多 5 条,没有则为空数组)。
@@ -393,8 +404,9 @@ func (s *Server) overviewLibCounts() map[string]overviewLibAgg {
 	if s.index == nil {
 		return out
 	}
+	libWhere, libArgs := s.appendHiddenClause("is_dir = 0", nil)
 	rows, err := s.index.db.Query(
-		`SELECT lib_id, COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE is_dir = 0 GROUP BY lib_id`)
+		`SELECT lib_id, COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE `+libWhere+` GROUP BY lib_id`, libArgs...)
 	if err != nil {
 		log.Printf("总览:统计各库文件数失败: %v", err)
 		return out
@@ -421,7 +433,13 @@ func (s *Server) overviewKindCounts() overviewKinds {
 	if s.index == nil {
 		return k
 	}
-	rows, err := s.index.db.Query(`SELECT kind, COUNT(*) FROM files GROUP BY kind`)
+	kindWhere, kindArgs := s.appendHiddenClause("", nil)
+	kindSQL := `SELECT kind, COUNT(*) FROM files`
+	if kindWhere != "" {
+		kindSQL += ` WHERE ` + kindWhere
+	}
+	kindSQL += ` GROUP BY kind`
+	rows, err := s.index.db.Query(kindSQL, kindArgs...)
 	if err != nil {
 		log.Printf("总览:统计类型失败: %v", err)
 		return k

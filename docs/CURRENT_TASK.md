@@ -1,22 +1,25 @@
 # 当前任务（CURRENT TASK）
 
-> 这是一个「活」文件：记录此刻正在做 / 紧接着要做的事。稳定后的结论应迁移到 [TASK_HISTORY.md](TASK_HISTORY.md)，整体状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。更新时间：2026-11-30。
+> 这是一个「活」文件：记录此刻正在做 / 紧接着要做的事。稳定后的结论应迁移到 [TASK_HISTORY.md](TASK_HISTORY.md)，整体状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。更新时间：2026-12-04。
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 
 ## 进行中
 
-- **Android 现代化 · 波次 1（拆 MainActivity）**：A3a 已完成（`TabState` + `MainViewModel`）；A3b 进行中——媒体与传输两个 Tab 已拆成 `ui/tabs/MediaTabController` 与 `ui/tabs/TransferTabController`，共用契约 `ui/tabs/TabHost`，`MainActivity` 2537 → 2222 行（1.8.23 曾降到 1998，1.8.24–1.8.30 新增设备 / 告警 / 合集 / 对话空间等入口后回涨）。剩余：文件 Tab、设置 Tab。规划见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。
-- Wave 0「重构止血」已完成并验证；服务端 Wave 1 等待确认。
+- （无）本轮 Web 管理端 8 条需求已全部落地（分支 `feat/web-ia-v2`，提交 836285b）：主题预览面板、总览换卡与活动卡美化、文件分享新建与分享码编辑、聚合视图分页提示修复、收藏计数实时刷新、8 项交互打磨；版本 2.2.2 / 1.18.14 已打包并重启实例。
+- Web 管理端第二批反馈（8 条）+ 全站审查 A / B / C 三批已全部落地（分支 `feat/web-ia-v2`，提交 4a0cd97 / 9a3a236 / 6ef0741 / 本提交），Vitest 259 例、E2E 70 例、Go 全量全绿；版本 2.2.0 / 1.18.11 的文档与重新打包已同步。
+- Android 现代化 · 波次 1（拆 MainActivity）：**A3a / A3b / A3c 均已完成**（2026-12-01 复核）。`MainActivity.kt` 已降至 641 行，`ui/tabs/` 下 4 个 Controller（媒体 / 传输 / 设置 / 文件）齐全，ViewBinding + 轮询收敛已落地；规划与实际进度见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。剩余为 C1 的 Compose 化阶段 2–5（顶栏已 Compose，逐块替换中），不属波次 1。
 
 ## 下一步（待办）
 
-1. **对话空间 P1（已完成，M40）**：消息搜索、引用回复、发送失败重试与 SSE 推送已交付；剩余文件浏览「分享到对话空间」、Android 锁屏 / 后台通知、多人会话与安全审计。详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) §对话空间「现状与后续演进」。
-2. **Android A3b 收尾 → A3c**：继续拆 `FileTabController`（浏览/筛选/排序/搜索/批量操作）与 `SettingsTabController`（备份/用户与设备/主题/系统信息），再把每秒轮询与 ViewBinding 收口，目标 `MainActivity` < 800 行。
-3. **Web 波次 1（护栏，可并行）**：ESLint + Prettier + CI 门禁 → `@vue/test-utils` 组件测试 → `useAsync` + 错误边界 → 死代码与样式收敛，详见 [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md)。
-4. **服务端 Wave 1（待确认）**：统一 JSON 状态持久化层 → 声明式路由/权限 → 服务端按域拆文件，详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
-5. （可选）在 Android 7 / 14 双版本补测关键路径，含 WolActivity Compose 试点页。
-6. 发布产物按 [RELEASING.md](../RELEASING.md) 执行；递增版本号时同步 `server/config.go` / `android/app/build.gradle.kts` / `web/package.json` 与 README、PLAN、CHANGELOG、AGENTS 版本表。
+1. **Web 复核 A / B / C 的实测效果**：重点看窄屏工具条、聚合范围工具条、保险箱系列跨浏览器、>2000 项目录的分页提示；`docs/WEB_REVIEW_2026-12-03.md` 的 P2 剩余项（设备/分享等长列表分页、审计日志页签）按需排期。
+2. **Web 出包**：确认要发布时执行 `cd web && npm run build:embed` → `cd server && go build …` → `scripts/release.ps1 -ServerOnly`（当前 Web 2.2.2 / 服务端 1.18.14）；`server/ui/dist` 已随本批提交同步。
+3. **对话空间 P1 剩余**：文件浏览「分享到对话空间」、Android 锁屏 / 后台通知、多人会话与安全审计。详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
+4. **Android C1 Compose 化阶段 2–5**：`PlayerActivity` 顶栏已 Compose，继续逐块替换播放页其余区域，每阶段出 APK 真机回归；A3 拆分已收官（`MainActivity` 641 行），不再列为待办。
+5. **服务端 Wave 1（待确认）**：统一 JSON 状态持久化层 → 声明式路由/权限 → 服务端按域拆文件，详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
+6. **统一行动清单 → 批次 F（需确认范围）**：[ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md) 的 A1–A3、B1–B9、C1–C4、D1–D8、E1–E4 全部落地，G4 / G5 已完成；D2 / D6 / E5 / E6 四项按原方案复核后未采纳，理由逐条写在清单 §10。批次 F 是服务端 Wave 1 结构底座（统一持久化层 / 声明式路由权限 / 按域拆文件），改动面大且与并行会话的 `features/settings/` 改动无交集，建议先确认范围再动手。注意并行会话正在改 `features/settings/`，`SettingsView.vue` 因 `SettingsNavItem` 去掉 `tab`/`anchor` 而类型报错、`OverviewView.vue` 有 13 处 color-mix 缺回退，两者均待其归属方修复，期间 `npm run build` 无法跑通整包。
+7. （可选）在 Android 7 / 14 双版本补测关键路径，含 WolActivity Compose 试点页。
+8. 发布产物按 [RELEASING.md](../RELEASING.md) 执行；递增版本号时同步 `server/config.go` / `android/app/build.gradle.kts` / `web/package.json` 与 README、PLAN、CHANGELOG、AGENTS 版本表。
 
 ## 阻塞 / 风险
 
@@ -24,6 +27,16 @@
 
 ## 最近完成
 
+- 2026-12-04 **行动清单批次 G（部分）**：G4 局域网发现协程补退出条件（关服后不再每 3 秒广播）；G5 补备份恢复 8 例 + 保险箱导出 4 例负向测试，并修掉「截断的 `.lvault` 容器静默导出半截明文」——分块 AEAD 只校验已有块，缺块看起来就是正常 EOF，现在核对字节数。见 [ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md)。
+- 2026-12-04 **行动清单批次 E（Android 主线程，E1–E4）**：传输页离线/下载区改复用行视图并把 Room 取数移出主线程；对话空间角标轮询改 10 秒自调度；播放进度周期保存改 `PlaybackStore.saveAsync`（串行 IO 队列）；GIF 改有界线程池 + 字节 LRU + Holder 复用校验。E5（其余主线程查询）与 E6（`Thread.sleep` → `delay`）逐处复核后确认无可量化收益，不做。每项独立提交，`:app:compileDebugKotlin` / `:app:testDebugUnitTest` 通过。见 [ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md)。
+- 2026-12-04 **行动清单批次 D（服务端同步 IO 热点，D1–D8）**：访问/审计日志改异步批量落盘（`asynclog.go`，审计不再持锁做文件 IO）；`/api/size` 与 `/api/info` 合并为可取消的 `dirStats`；媒体时间轴统计年月合并 + 迁移 v5 覆盖索引 + `PRAGMA optimize`；按类型列文件补迁移 v6 `(kind, mod_time)` 排序索引、未满页不再精确计数；重复扫描候选查询下推 LIMIT；回收站列表并发读 meta；保险箱候选目录并发探测；热点状态加 5s TTL 缓存。D2「改查索引汇总」与 D6「单索引文件」复核后未采纳（前者会返回过期数字、Windows 遍历本就不慢；后者牵动写入路径与崩溃一致性，收益不抵风险）。每项独立提交，`go vet` / `go test ./...` 全绿。见 [ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md)。
+- 2026-12-04 **行动清单批次 C（吞错上浮 / 保险箱令牌 / 时间单位）**：5 处静默吞错改为显式判错或 `log.Printf`（`upload.go` 新增 `newUploadID`，`backup/playback/devices/content.go` 记日志）；保险箱令牌从 URL 查询串改走 `X-Vault-Token` 请求头（`client.ts` 支持 `headers`，`vault.ts` 17 个调用点改 `vtOpts`，三个直链构造器保留 `?vt=`）；服务端 `handleVaultStatus` 返回 `expires`，前端按过期时间判定 `unlocked`；`collections.go` / `favorites.go` 时间戳由 `UnixMilli` 统一为 Unix 秒，载入时迁移历史毫秒值并回写，`BrowseView.vue` 去掉 `1e11` 单位猜测，新增 `timestamp_unit_test.go` 4 例。`go vet` / `go test ./...` / `go build` / `vue-tsc` 通过，Vitest 279/280（唯一失败仍为并行改动的 OverviewView CSS）。见 [ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md)。
+- 2026-12-04 **行动清单批次 B（前端请求放大，B1–B9）**：MediaView watch 连锁塌缩、存储页采样 5s→15s、缩略图按显示尺寸（80/320）、搜索本地排序（满 200 条回退服务端）、音频进度变化才写、ZIP 轮询指数退避 + 在途锁、`viewEntries` WeakMap 缓存（新增 5 例单测）、4 个弹窗异步组件、滚动 rAF 节流、通知面板复用缓存。`vue-tsc`/`npm run build` 通过，Vitest 279/280（唯一失败为并行改动的 OverviewView CSS）；BrowseView chunk 116→102KB。见 [ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md)。
+- 2026-12-04 **行动清单 A1/A2/A3（安全与数据正确性止血）**：服务端上传初始化补 Excluded / 回收站校验（`upload.go` + 3 子用例）；分享 `?p=` 子路径补敏感目录过滤且目录列举隐藏被排除项（`security.go` + 2 例）；Web 保险箱系列迁移改按名称合并、失败保留 localStorage（`vaultSeries.ts` 纯函数 + 6 例，`VaultView.vue` 重写）。`go vet` / `go test ./...` / `vue-tsc` / `npm run build` 全通过；Vitest 274/275（1 例 CSS 兼容失败来自并行改动的 `OverviewView.vue`，非本批引入）。见 [ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md)。
+- 2026-12-04 **项目整体审查（纯审查，未改代码）**：三端并行扫描 + backlog 交叉核对，新发现 P0 缺陷（上传 / 分享绕过 Exclude 过滤、Web 保险箱系列迁移删本地数据、5 处静默吞错）与 P1/P2 清单，逐条带代码证据；澄清 3 项误报（Android A3 已完成、CI 有模拟器测试、续播阈值是有意分叉）。见 [PROJECT_REVIEW_2026-12-04.md](PROJECT_REVIEW_2026-12-04.md)。
+- 2026-12-03 **全站审查 A / B / C 三批（Web 2.2.0 / 服务端 1.18.11）**：A 批工具条两行化 + 窄屏筛选浮层、详情空态摘要、统计口径、多选栏动态上移、筛选空态、图片加载策略、存储页润色；B 批新增 `GET /api/counts` 聚合端点（左栏计数 9 → 1 个请求）、SSE 让位、hero 读实例名；C 批面包屑同级下拉、移动/复制空间预判、`/api/ls` 服务端分页（>2000 项）、保险箱系列服务端化、`StorageView` 拆 7 页签、删除 4 个旧独立页面。验证：Vitest 259 例 / 37 文件、E2E 70 例、Go 全量。提交 4a0cd97 · 9a3a236 · 6ef0741 · 本提交。
+- 2026-12-03 **实机反馈修复（9 条，Web 2.1.1 / 服务端 1.18.10）**：主区撑满可用高度；窄屏详情面板改按需抽屉（修掉左栏被遮挡与「双击进目录没内容」）；隐私保险箱默认目录浏览、网格与我的文件同规格、新增右侧详情面板；「我的系列」改为用户自建合集（新建 / 重命名 / 删除 / 加入 / 移出，存 localStorage）。验证：Web Vitest 257 例 / 37 文件、E2E 57 例。提交 de5582f · dded8d4 · f2b81d2 · 1491dde。
+- 2026-12-03 **Web IA v2 收尾（#4 / #5 / #10 / #9，Web 2.0.0 / 服务端 1.18.8）**：`BrowseView.vue` 拆出 `FileToolbar` / `FileList` / `FileGrid` / `DetailPanel` 与 `useBrowseSelection`；收藏与回收站「定位到所在库」，合集 / 分享 / 回收站补齐复制链接、访问统计、撤销、恢复、彻底删除与清空；删除撤销、批量进度、上传同名冲突三选一、拖到左栏、最近访问、列头排序、`Ctrl+L`；大目录虚拟滚动（>120 项窗口化）与缩略图强缓存头 + 条件请求。验证：Web Vitest 248 例 / 36 文件、E2E 51 例、Go 全量测试通过。提交 3ffb0ae…c91b502（详见 [PLAN.md](../PLAN.md) 与 TASK_HISTORY）。
 - 2026-12-01 **M64 传输页崩溃修复与对话空间多选复制**：Room 迁移后主线程查询导致传输页崩溃，数据库允许主线程查询；对话空间双端支持消息复制与多选复制（Web 单条复制 / 多选按钮 + 底部已选条；Android 长按「多选复制」+ 顶部已选条），引用回复保留。服务端 1.18.3、Web 1.10.3、Android 1.8.50（vc59）。
 - 2026-12-01 **M63 文件夹收起覆盖视频 / 音频**：媒体库文件夹视图改为超过一行即可收起，视频 / 音频中正好两行的文件夹也有按钮并可正常收起；一行及以内仍不显示。服务端 1.18.2、Web 1.10.2。
 - 2026-12-01 **M62 清理反馈与媒体体验修复**：重复文件批量清理后立即从结果中剔除并在弹窗显示进度 / 剩余组数；相册备份把回收站纳入存在性判断，清理过的照片不再重新上传；媒体库文件夹视图按实际列数判断行数（>2 行才可收起，预览一行），入口改名「文件夹」；Android 媒体库首屏 300 条渐进渲染 + 60 秒类型缓存。服务端 1.18.1、Web 1.10.1、Android 1.8.49（vc58）。

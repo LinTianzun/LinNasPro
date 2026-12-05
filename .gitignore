@@ -85,3 +85,7 @@ web/playwright-report/
 web/e2e-diag.png
 web/test-debug.png
 web/coverage/
+
+# 本地审查 / 联调用的一次性环境(含截图、临时数据)
+.audit/
+.probe/

@@ -106,7 +106,7 @@ export function addLib(name: string, path: string): Promise<unknown> {
 /** 修改存储库名称/路径等(仅改名时也要回传 readOnly/enabled,避免被重置)。 */
 export function updateLib(
   id: string,
-  patch: Partial<Pick<Library, 'name' | 'path' | 'readOnly' | 'enabled' | 'exclude'>>,
+  patch: Partial<Pick<Library, 'name' | 'path' | 'readOnly' | 'enabled' | 'exclude' | 'mediaHide'>>,
 ): Promise<Library> {
   return api('/api/libs/update', { method: 'POST', body: { id, ...patch } })
 }

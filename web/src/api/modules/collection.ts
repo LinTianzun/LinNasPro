@@ -55,3 +55,21 @@ export function collectionMedia(
   if (opts.limit !== undefined) p.set('limit', String(opts.limit))
   return api(`/api/collections/media?${p.toString()}`)
 }
+
+/** 打开合集:按 vpath 解析出可直接渲染的条目元信息。 */
+export function collectionEntries(id: string): Promise<{
+  id: string
+  name: string
+  entries: Array<{
+    vpath: string
+    name: string
+    isDir: boolean
+    size: number
+    modTime: number
+    kind: string
+    lib: string
+    missing?: boolean
+  }>
+}> {
+  return api(`/api/collections/entries?id=${encodeURIComponent(id)}`)
+}

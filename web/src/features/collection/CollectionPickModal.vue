@@ -98,7 +98,7 @@ async function createAndAdd() {
 .pick__label { font-size: var(--fs-caption); color: var(--l-text-dim); }
 .pick__empty { padding: var(--sp-4) 0; }
 .pick__item { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-md); background: var(--l-surface-high); text-align: left; transition: background var(--dur-fast) var(--ease); }
-.pick__item:hover:not(:disabled) { background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
+.pick__item:hover:not(:disabled) { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
 .pick__item:disabled { opacity: 0.6; }
 .pick__ic { color: var(--l-primary); display: inline-flex; }
 .pick__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }

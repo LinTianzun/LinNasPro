@@ -422,7 +422,7 @@ func TestVaultSessionKeyLifecycle(t *testing.T) {
 	}
 
 	vault.mu.Lock()
-	vault.sessions["nokey"] = time.Now().Add(time.Hour).Unix()
+	vault.sessions[vaultSessionKey("nokey")] = time.Now().Add(time.Hour).Unix()
 	vault.mu.Unlock()
 	if _, ok := vaultKeyForToken("nokey"); ok {
 		t.Fatalf("session without key must be treated as locked")
@@ -433,7 +433,7 @@ func TestVaultSessionKeyLifecycle(t *testing.T) {
 		t.Fatalf("pruneVaultSessions removed = %d, want 1", removed)
 	}
 	vault.mu.Lock()
-	_, hasKey := vault.keys["expired2"]
+	_, hasKey := vault.keys[vaultSessionKey("expired2")]
 	vault.mu.Unlock()
 	if hasKey {
 		t.Fatalf("pruned session key was not cleared")

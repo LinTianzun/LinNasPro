@@ -8,6 +8,12 @@ import { getSpaceStatus, markSpaceRead as postSpaceRead } from '@/api/modules/sp
 
 export type ConnState = 'checking' | 'ok' | 'down'
 
+// 轮询节奏:健康状态 30s(页面隐藏时跳过)、对话空间未读 30s、
+// 通知中心 60s。对话空间页自己走 SSE,连接期间由 spaceLive 关掉这条轮询。
+const HEALTH_MS = 30000
+const SPACE_MS = 30000
+const NOTIFY_MS = 60000
+
 let pollTimer: number | null = null
 let spacePollTimer: number | null = null
 let notifyPollTimer: number | null = null
@@ -74,6 +80,8 @@ export const useAppStore = defineStore('app', {
     libs: [] as Library[],
     libsLoading: false,
     spaceUnread: 0,
+    /** 对话空间页的 SSE 是否已连上;连上后关闭 30s 的未读轮询,改由 SSE 事件驱动。 */
+    spaceLive: false,
     notifications: [] as NotificationItem[],
     notifyUnread: 0,
   }),
@@ -98,6 +106,10 @@ export const useAppStore = defineStore('app', {
       } finally {
         if (healthReq === ctrl) healthReq = null
       }
+    },
+    /** 对话空间页 SSE 连上/断开时调用:连上后关闭未读轮询,断开后恢复。 */
+    setSpaceLive(on: boolean) {
+      this.spaceLive = on
     },
     async refreshSpaceUnread() {
       if (spaceReq) return
@@ -154,20 +166,22 @@ export const useAppStore = defineStore('app', {
         this.libsLoading = false
       }
     },
-    startPolling(intervalMs = 30000) {
+    startPolling(intervalMs = HEALTH_MS) {
       // 只重设定时器与监听器,不 abort 页面刚发起的首次刷新。
       clearPollTimers()
       window.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener('online', onOnline)
       pollTimer = window.setInterval(() => {
-        void this.refreshHealth()
+        // 后台标签页不探健康:切回时 onVisibilityChange 会立即补一次
+        if (!document.hidden) void this.refreshHealth()
       }, intervalMs)
       spacePollTimer = window.setInterval(() => {
-        if (!document.hidden) void this.refreshSpaceUnread()
-      }, 10000)
+        // SSE 在线时不再轮询未读,避免「事件 + 轮询」两条通道重复拉取
+        if (!document.hidden && !this.spaceLive) void this.refreshSpaceUnread()
+      }, SPACE_MS)
       notifyPollTimer = window.setInterval(() => {
         if (!document.hidden) void this.refreshNotifications()
-      }, 30000)
+      }, NOTIFY_MS)
       window.addEventListener('visibilitychange', onVisibilityChange)
       window.addEventListener('online', onOnline)
     },

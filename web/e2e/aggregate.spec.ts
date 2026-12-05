@@ -1,0 +1,316 @@
+// E2E:二级聚合范围(我的收藏 / 合集 / 分享 / 回收站)的闭环动作。
+// 覆盖:定位到所在库、回收站恢复与彻底删除、清空回收站、分享复制·统计·撤销、合集统计·撤销。
+import { test, expect, type Page } from './fixtures'
+import { setupDataMock } from './mock/data'
+import { login } from './helpers'
+
+/** 打开某一行(第 n 行)的「⋯」菜单并点某个动作。 */
+async function aggAction(page: Page, label: string, index = 0) {
+  await page.getByTestId('agg-more').nth(index).click()
+  await page.locator('.rowmenu__item', { hasText: label }).click()
+}
+
+test.describe('聚合范围', () => {
+  test.beforeEach(async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await setupDataMock(page)
+    await login(page)
+  })
+
+  test('聚合范围保留工具栏:范围标题 + 排序可用(浮层不被裁)', async ({ page }) => {
+    await page.goto('/#/browse?scope=favorites')
+    await expect(page.getByTestId('agg-scope-title')).toContainText('我的收藏')
+    const tb = page.locator('.ftb')
+    await expect(tb).toBeVisible()
+    // 聚合视图保留排序与视图切换,但隐藏类型筛选与全选
+    await expect(page.locator('.ftb__sort')).toBeVisible()
+    await expect(page.getByTestId('view-grid')).toBeVisible()
+    await expect(page.getByTestId('select-all')).toHaveCount(0)
+
+    // 排序下拉:浮层要真正可见(此前被工具条的 overflow 裁掉),选项可点
+    await page.locator('.ftb__sort .ln-select__btn').click()
+    const opt = page.locator('.ln-select__opt', { hasText: '时间' })
+    await expect(opt).toBeVisible()
+    const box = await opt.boundingBox()
+    expect(box).not.toBeNull()
+    expect(box!.width).toBeGreaterThan(10)
+    await opt.click()
+    await expect(page.getByTestId('agg-more')).toHaveCount(1)
+  })
+
+  test('收藏「定位到所在库」:打开原目录并高亮条目', async ({ page }) => {
+    await page.goto('/#/browse?scope=favorites')
+    await expect(page.getByTestId('agg-more')).toHaveCount(1)
+    await aggAction(page, '定位到所在库')
+    await expect(page.getByTestId('breadcrumb')).toContainText('家庭影音')
+    await expect(page.getByTestId('detail')).toContainText('个人文档.txt')
+  })
+
+  test('收藏详情面板提供定位与取消收藏', async ({ page }) => {
+    await page.goto('/#/browse?scope=favorites')
+    await page.getByText('个人文档.txt').first().click()
+    await expect(page.getByTestId('detail-agg')).toBeVisible()
+    await expect(page.getByTestId('agg-act-locate')).toBeVisible()
+    await expect(page.getByTestId('agg-act-unfav')).toBeVisible()
+  })
+
+  test('回收站:恢复会调用 /api/trash/restore 并提示', async ({ page }) => {
+    const posted: string[] = []
+    page.on('request', (req) => {
+      if (req.url().includes('/api/trash/restore')) posted.push(req.postData() || '')
+    })
+    await page.route('**/api/trash/restore', (r) => r.fulfill({ json: { restored: '/个人文档' } }))
+    await page.goto('/#/browse?scope=trash')
+    await page.getByTestId('trash-restore').first().click()
+    await expect(page.locator('.ln-toast').filter({ hasText: '已恢复' }).first()).toBeVisible()
+    expect(posted.length).toBe(1)
+    expect(posted[0]).toContain('t1')
+  })
+
+  test('回收站:彻底删除需二次确认后才发请求', async ({ page }) => {
+    let deleted = 0
+    page.on('request', (req) => {
+      if (req.url().includes('/api/trash/delete')) deleted += 1
+    })
+    await page.route('**/api/trash/delete', (r) => r.fulfill({ json: { ok: true } }))
+    await page.goto('/#/browse?scope=trash')
+    await page.getByTestId('trash-purge').first().click()
+    await expect(page.getByTestId('confirm-ok')).toBeVisible()
+    expect(deleted).toBe(0)
+    await page.getByTestId('confirm-ok').click()
+    await expect.poll(() => deleted).toBe(1)
+  })
+
+  test('回收站:清空回收站走确认框并调用 /api/trash/empty', async ({ page }) => {
+    let emptied = 0
+    page.on('request', (req) => {
+      if (req.url().includes('/api/trash/empty')) emptied += 1
+    })
+    await page.route('**/api/trash/empty', (r) => r.fulfill({ json: { count: 1 } }))
+    await page.goto('/#/browse?scope=trash')
+    await page.getByTestId('trash-empty').click()
+    await page.getByTestId('confirm-ok').click()
+    await expect.poll(() => emptied).toBe(1)
+  })
+
+  test('分享:复制链接、查看访问统计、撤销分享', async ({ page }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    let revoked = 0
+    page.on('request', (req) => {
+      if (req.url().includes('/api/shares') && req.method() === 'DELETE') revoked += 1
+    })
+    await page.route('**/api/shares?id=*', (r) => r.fulfill({ json: { ok: true } }))
+    await page.goto('/#/browse?scope=shares')
+    await expect(page.getByTestId('share-card-copy')).toHaveCount(1)
+    await expect(page.getByTestId('share-card-edit').first()).toBeVisible()
+
+    await page.getByTestId('share-card-copy').first().click()
+    const clip = await page.evaluate(() => navigator.clipboard.readText())
+    expect(clip).toContain('/s/abc123')
+
+    await page.getByTestId('share-card-stats').first().click()
+    const stats = page.getByTestId('agg-stats')
+    await expect(stats).toContainText('访问次数')
+    await expect(stats).toContainText('3 次')
+    await expect(stats).toContainText('192.168.1.20')
+    await page.locator('.ln-modal__foot').getByRole('button', { name: '关闭' }).click()
+
+    await page.getByTestId('share-card-revoke').first().click()
+    await page.getByTestId('confirm-ok').click()
+    await expect.poll(() => revoked).toBe(1)
+  })
+
+  test('分享页:标题切为「文件分享」,页头可直接新建分享', async ({ page }) => {
+    let created: Record<string, unknown> | null = null
+    await page.route('**/api/shares', (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      created = route.request().postDataJSON() as Record<string, unknown>
+      return route.fulfill({
+        json: { id: 's9', url: '/s/ref-2024', name: '根目录', isDir: true, expiresAt: 0, hasPassword: false },
+      })
+    })
+    await page.goto('/#/browse?scope=shares')
+    await expect(page.locator('.browse__h1')).toHaveText('文件分享')
+
+    await page.getByTestId('share-create').click()
+    await page.getByTestId('fp-lib-lib1').click()
+    await page.getByTestId('fp-confirm').click()
+
+    // 选完目录直接进「新建分享链接」,目标是库根(显示库名)
+    await expect(page.locator('.scm__target')).toContainText('家庭影音')
+    await page.locator('.ln-modal__foot').getByRole('button', { name: '创建' }).click()
+    await expect(page.locator('.scm__url')).toContainText('/s/ref-2024')
+    expect(created).toMatchObject({ vpath: '/lib1' })
+  })
+
+  test('分享链接可改分享码(自定义 /s/<code>)', async ({ page }) => {
+    let body: Record<string, unknown> | null = null
+    await page.route('**/api/shares/update', (route) => {
+      body = route.request().postDataJSON() as Record<string, unknown>
+      return route.fulfill({ json: { id: 's1', code: 'spring-2024', url: '/s/spring-2024' } })
+    })
+    await page.goto('/#/browse?scope=shares')
+    await page.getByTestId('share-card-edit').first().click()
+    await page.getByTestId('share-code-input').fill('spring-2024')
+    await page.getByTestId('share-code-ok').click()
+    await expect(page.locator('.ln-toast').filter({ hasText: 'spring-2024' })).toBeVisible()
+    expect(body).toMatchObject({ id: 's1', code: 'spring-2024' })
+  })
+
+  test('聚合范围不显示「继续加载」分页条', async ({ page }) => {
+    for (const scope of ['favorites', 'collections', 'shares', 'trash']) {
+      await page.goto(`/#/browse?scope=${scope}`)
+      await expect(page.locator('.browse__h1')).toBeVisible()
+      await expect(page.getByTestId('load-more')).toHaveCount(0)
+    }
+  })
+
+  test('收藏变更后左栏计数即时刷新(重新请求 /api/counts)', async ({ page }) => {
+    let counts = 0
+    page.on('request', (req) => {
+      if (req.url().includes('/api/counts')) counts += 1
+    })
+    await page.route('**/api/favorites*', (route) => {
+      if (route.request().method() !== 'DELETE') return route.fallback()
+      return route.fulfill({ json: [] })
+    })
+    await page.goto('/#/browse?scope=favorites')
+    await expect(page.getByTestId('agg-more')).toHaveCount(1)
+    const before = counts
+    await aggAction(page, '取消收藏')
+    await expect.poll(() => counts, { timeout: 5000 }).toBeGreaterThan(before)
+  })
+
+  test('合集:统计显示条目数,撤销合集走确认框', async ({ page }) => {
+    let deleted = 0
+    page.on('request', (req) => {
+      if (req.url().includes('/api/collections/delete')) deleted += 1
+    })
+    await page.route('**/api/collections/delete', (r) => r.fulfill({ json: { ok: true } }))
+    await page.goto('/#/browse?scope=collections')
+
+    await aggAction(page, '统计')
+    await expect(page.getByTestId('agg-stats')).toContainText('2 项')
+    await page.locator('.ln-modal__foot').getByRole('button', { name: '关闭' }).click()
+
+    await aggAction(page, '撤销合集')
+    await page.getByTestId('confirm-ok').click()
+    await expect.poll(() => deleted).toBe(1)
+  })
+
+  // 用户反馈:收藏里的内容应当在当前页直接观看,不跳回所在库。
+  test('收藏里的视频双击就地播放,不跳转', async ({ page }) => {
+    await page.route('**/api/favorites', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            { vpath: '/lib1/2024年春节.mp4', name: '2024年春节.mp4', isDir: false, addedAt: 1 },
+            { vpath: '/lib1/家庭照片/a.jpg', name: 'a.jpg', isDir: false, addedAt: 2 },
+          ],
+        }),
+      }),
+    )
+    await page.goto('/#/browse?scope=favorites')
+    await expect(page.locator('.aggcard').first()).toBeVisible()
+    await page.locator('.aggcard__main', { hasText: '2024年春节.mp4' }).dblclick()
+    await expect(page.locator('.pl__wrap')).toBeVisible()
+    // 仍然停在收藏范围,没有跳到 /lib1 目录
+    await expect(page).toHaveURL(/#\/browse\?scope=favorites/)
+    await expect(page.getByTestId('agg-scope-title')).toContainText('我的收藏')
+  })
+
+  test('收藏里的图片双击就地打开查看器,不跳转', async ({ page }) => {
+    await page.route('**/api/favorites', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [{ vpath: '/lib1/家庭照片/a.jpg', name: 'a.jpg', isDir: false, addedAt: 2 }],
+        }),
+      }),
+    )
+    await page.goto('/#/browse?scope=favorites')
+    await page.locator('.aggcard__main', { hasText: 'a.jpg' }).dblclick()
+    await expect(page.locator('.iv').first()).toBeVisible()
+    await expect(page).toHaveURL(/#\/browse\?scope=favorites/)
+  })
+
+  test('窄屏也能打开聚合卡片菜单', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/#/browse?scope=favorites')
+    await aggAction(page, '定位到所在库')
+    await expect(page.getByTestId('breadcrumb')).toContainText('家庭影音')
+  })
+})
+
+// 用户反馈:按类型 / 收藏 / 合集 / 分享 / 回收站 里切列表/网格没反应
+test.describe('聚合范围的列表与网格切换', () => {
+  test.beforeEach(async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await setupDataMock(page)
+    // 按类型范围的数据源
+    await page.route('**/api/files/by-kind**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            { vpath: '/lib1/2024年春节.mp4', name: '2024年春节.mp4', size: 1_258_291_200, modTime: 1_760_000_000, libId: 'lib1', libName: '家庭影音', dir: '/lib1' },
+            { vpath: '/lib1/家庭照片/拜年.mp4', name: '拜年.mp4', size: 2_000_000, modTime: 1_760_000_000, libId: 'lib1', libName: '家庭影音', dir: '/lib1/家庭照片' },
+          ],
+          total: 2,
+        }),
+      }),
+    )
+    await login(page)
+  })
+
+  test('收藏范围:切换按钮改变聚合列表的布局', async ({ page }) => {
+    await page.goto('/#/browse?scope=favorites')
+    const grid = page.locator('.agg__grid')
+    await expect(grid).toBeVisible()
+    // 默认列表模式:卡片按行排列
+    await expect(grid).toHaveClass(/agg__grid--list/)
+    await expect(page.locator('.aggcard').first()).toBeVisible()
+
+    await page.getByTestId('view-grid').click()
+    await expect(grid).not.toHaveClass(/agg__grid--list/)
+    expect(await grid.evaluate((el) => getComputedStyle(el).display)).toBe('grid')
+
+    await page.getByTestId('view-list').click()
+    await expect(grid).toHaveClass(/agg__grid--list/)
+    expect(await grid.evaluate((el) => getComputedStyle(el).display)).toBe('flex')
+  })
+
+  test('回收站范围:以表格渲染,可多选与全选', async ({ page }) => {
+    await page.goto('/#/browse?scope=trash')
+    const table = page.locator('.trash')
+    await expect(table).toBeVisible()
+    // 表头 + 一行数据
+    await expect(page.getByTestId('trash-select-all')).toBeVisible()
+    await expect(page.getByTestId('trash-restore')).toHaveCount(1)
+    await expect(page.getByTestId('trash-purge')).toHaveCount(1)
+    // 全选后「恢复选中项」可用
+    const restoreSel = page.getByTestId('trash-restore-selected')
+    await expect(restoreSel).toBeDisabled()
+    await page.getByTestId('trash-select-all').click()
+    await expect(restoreSel).toBeEnabled()
+  })
+
+  test('按类型范围:网格模式渲染成卡片', async ({ page }) => {
+    await page.goto('/#/browse?scope=type:video')
+    const list = page.locator('.tv__list')
+    await expect(list).toBeVisible()
+    await expect(list).not.toHaveClass(/tv__list--grid/)
+
+    await page.getByTestId('view-grid').click()
+    await expect(list).toHaveClass(/tv__list--grid/)
+    expect(await list.evaluate((el) => getComputedStyle(el).display)).toBe('grid')
+
+    await page.getByTestId('view-list').click()
+    await expect(list).not.toHaveClass(/tv__list--grid/)
+    expect(await list.evaluate((el) => getComputedStyle(el).display)).toBe('flex')
+  })
+})

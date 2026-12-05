@@ -3,11 +3,21 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 
-defineProps<{ count: number; total: number; canWrite: boolean }>()
+const props = withDefaults(
+  defineProps<{
+    count: number
+    total: number
+    canWrite: boolean
+    /** 距视口底部的最小距离:默认让开列表底部的统计行,避免压住「文件夹 X · 文件 Y」。 */
+    offsetBottom?: number
+  }>(),
+  { offsetBottom: 16 },
+)
 const emit = defineEmits<{
   move: []
   copy: []
   collect: []
+  fav: []
   zip: []
   remove: []
   clear: []
@@ -70,19 +80,29 @@ function onResize() {
   <div
     ref="bar"
     class="selbar"
+    data-testid="selbar"
     :class="{ 'selbar--pinned': pos }"
-    :style="pos ? { left: `${pos.x}px`, top: `${pos.y}px`, bottom: 'auto', transform: 'none' } : undefined"
-    @pointerdown="onDown"
-    @pointermove="onMove"
-    @pointerup="onUp"
-    @pointercancel="onUp"
+    :style="
+      pos
+        ? { left: `${pos.x}px`, top: `${pos.y}px`, bottom: 'auto', transform: 'none' }
+        : { bottom: `${props.offsetBottom}px`, '--selbar-gap': `${props.offsetBottom}px` }
+    "
   >
-    <span class="selbar__grip" title="拖动可移动位置">⋮⋮</span>
+    <span
+      class="selbar__grip"
+      title="拖动可移动位置"
+      data-testid="selbar-grip"
+      @pointerdown="onDown"
+      @pointermove="onMove"
+      @pointerup="onUp"
+      @pointercancel="onUp"
+    >⋮⋮</span>
     <span class="selbar__count">已选 {{ count }}/{{ total }}</span>
     <div class="selbar__actions">
       <LnBtn variant="tonal" size="sm" icon="move" :disabled="!canWrite" @click="emit('move')">移动</LnBtn>
       <LnBtn variant="tonal" size="sm" icon="copy" :disabled="!canWrite" @click="emit('copy')">复制</LnBtn>
       <LnBtn variant="tonal" size="sm" icon="film" @click="emit('collect')">加入合集</LnBtn>
+      <LnBtn variant="tonal" size="sm" icon="star" data-testid="selbar-fav" @click="emit('fav')">加入收藏夹</LnBtn>
       <LnBtn variant="tonal" size="sm" icon="download" @click="emit('zip')">打包下载</LnBtn>
       <LnBtn variant="danger" size="sm" icon="trash" :disabled="!canWrite" @click="emit('remove')">删除</LnBtn>
       <LnBtn variant="ghost" size="sm" icon="x" @click="emit('clear')">取消</LnBtn>
@@ -94,7 +114,7 @@ function onResize() {
 .selbar {
   position: fixed;
   left: 50%;
-  bottom: var(--sp-4);
+  bottom: var(--selbar-gap, var(--sp-4));
   transform: translateX(-50%);
   z-index: 500;
   display: flex;
@@ -104,6 +124,7 @@ function onResize() {
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg);
+  box-shadow: 0 6px 24px rgb(15 23 42 / 0.35);
   box-shadow: 0 6px 24px color-mix(in srgb, var(--l-ink) 35%, transparent);
   max-width: min(92vw, 720px);
   user-select: none;

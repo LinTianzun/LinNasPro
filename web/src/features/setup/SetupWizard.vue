@@ -229,7 +229,7 @@ function skip() {
 
         <div class="setup__phone">
           <div class="setup__qr">
-            <img v-if="qrUrl" :src="qrUrl" alt="配对二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
+            <img decoding="async" v-if="qrUrl" :src="qrUrl" alt="配对二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
           </div>
           <div class="setup__phone-side">
             <ol class="setup__tips">
@@ -257,21 +257,21 @@ function skip() {
 <style scoped>
 .setup { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 760px; margin: 0 auto; }
 .setup__head { display: flex; flex-direction: column; gap: 4px; }
-.setup__h1 { font-size: var(--fs-xl); font-weight: 750; letter-spacing: -0.01em; }
+.setup__h1 { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .setup__sub { font-size: var(--fs-sm); color: var(--l-text-dim); }
 .setup__warn {
   font-size: var(--fs-sm);
   color: var(--l-amber);
   background: var(--l-amber); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-amber) 12%, transparent);
-  border: --l-amber; /* fallback: color-mix 不支持时 */
+  border: 1px solid var(--l-amber); /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-amber) 40%, transparent);
   border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-3);
 }
 .setup__steps { display: flex; flex-direction: column; gap: var(--sp-3); }
 .setup__card { padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
-.setup__card--done { border-color: color-mix(in srgb, var(--l-success) 45%, var(--l-outline)); }
+.setup__card--done { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-success) 45%, var(--l-outline)); }
 .setup__card-head { display: flex; gap: var(--sp-3); align-items: flex-start; }
 .setup__num {
   width: 26px;
@@ -285,7 +285,7 @@ function skip() {
   font-size: var(--fs-sm);
   font-weight: 700;
 }
-.setup__num--done { background: color-mix(in srgb, var(--l-success) 20%, transparent); color: var(--l-success); }
+.setup__num--done { background: rgb(22 163 74 / 0.20); background: color-mix(in srgb, var(--l-success) 20%, transparent); color: var(--l-success); }
 .setup__title { font-size: var(--fs-md); font-weight: 650; }
 .setup__desc { font-size: var(--fs-sm); color: var(--l-text-dim); }
 .setup__form { display: flex; flex-direction: column; gap: var(--sp-2); padding-left: 38px; }

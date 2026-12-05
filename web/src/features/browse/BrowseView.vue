@@ -1,10 +1,9 @@
 <script setup lang="ts">
 // 文件浏览:列表/网格、面包屑、排序筛选、多选批量操作、内部拖拽移动、
 // 整窗拖入上传、分块上传管理器、新建/改名/删除/详情、目标目录选择。
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
-import LnChip from '@/components/ui/LnChip.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
@@ -12,36 +11,54 @@ import { type MenuItem } from '@/components/ui/LnMenu.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
-import LnSelect from '@/components/ui/LnSelect.vue'
+import LnSkeleton from '@/components/ui/LnSkeleton.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import Breadcrumb from './Breadcrumb.vue'
-import FileEntry from './FileEntry.vue'
+import DetailPanel from './DetailPanel.vue'
+import FileGrid from './FileGrid.vue'
+import FileList from './FileList.vue'
+import FileToolbar from './FileToolbar.vue'
 import ScopeRail from './ScopeRail.vue'
+import { useDetailPanel } from './useDetailPanel'
+import type { AggAction, AggRow, AggScope } from './agg'
+import { aggActionList, dirOfRow, pathInLib } from './agg'
 import LibraryGrid from './LibraryGrid.vue'
 import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
-import { collectionsList } from '@/api/modules/collection'
-import { sharesList } from '@/api/modules/shares'
-import { trashList } from '@/api/modules/trash'
+import { collectionCreate, collectionDelete, collectionsList } from '@/api/modules/collection'
+import { favFoldersAdd, favFoldersCreate, favFoldersList, type FavFolder } from '@/api/modules/favorites'
+import ComboView from '@/features/combo/ComboView.vue'
+import FavFolderBar from '@/features/favorites/FavFolderBar.vue'
+import { sharesDelete, sharesList, sharesUpdate } from '@/api/modules/shares'
+import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/trash'
 import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
 import SelectionBar from './SelectionBar.vue'
-import FolderPickModal from './FolderPickModal.vue'
-import { useBrowseStore } from '@/stores/browse'
+import { defineAsyncComponent } from 'vue'
+const FolderPickModal = defineAsyncComponent(() => import('./FolderPickModal.vue'))
+import { useBrowseStore, type SortKey } from '@/stores/browse'
 import { useUploadStore } from '@/stores/upload'
 import { useTaskStore } from '@/stores/tasks'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { useVaultStore } from '@/stores/vault'
 import { useAppStore } from '@/stores/app'
-import { toast } from '@/stores/toast'
+import { toast, toastAction } from '@/stores/toast'
+import { jumpVPath, parseJumpPath } from '@/lib/vpathJump'
+import { conflictNames, resolveUploadConflicts, type ConflictMode } from '@/lib/uploadConflict'
+import { formatAgo } from '@/lib/recentDirs'
+import { aggEmptyCopy, sortAggRows } from './aggRows'
+import { useRecentDirs } from './useRecentDirs'
 import * as filesApi from '@/api/modules/files'
 import { shareSpaceFile } from '@/api/modules/space'
 import { newClientId } from '@/lib/space'
+import { askConfirm } from '@/lib/confirm'
 import { vaultImport } from '@/api/modules/vault'
-import CollectionPickModal from '@/features/collection/CollectionPickModal.vue'
-import ShareCreateModal from '@/features/shares/ShareCreateModal.vue'
-import ZipPreviewModal from './ZipPreviewModal.vue'
+const CollectionPickModal = defineAsyncComponent(() => import('@/features/collection/CollectionPickModal.vue'))
+const FavFolderPickModal = defineAsyncComponent(() => import('@/features/favorites/FavFolderPickModal.vue'))
+const ShareCreateModal = defineAsyncComponent(() => import('@/features/shares/ShareCreateModal.vue'))
+const ZipPreviewModal = defineAsyncComponent(() => import('./ZipPreviewModal.vue'))
 import type { KindHit, LsEntry } from '@/api/modules/files'
-import { fileIcon, fileKind, fmtDateTime, fmtInt, fmtSize, fmtTime } from '@/lib/format'
+import { fileIcon, fileKind, fmtDateTime, fmtSize, fmtTime } from '@/lib/format'
 import { compareNatural } from '@/lib/naturalSort'
 import { isPathMediaHidden } from '@/lib/mediaHide'
 import { isArchiveName } from '@/lib/zipPreview'
@@ -68,6 +85,25 @@ watch(
     if (q.lib && q.lib !== store.libId) void store.open(q.lib, '', q.path)
   },
   { immediate: true },
+)
+
+// 从总览「继续观看」/ 通知等带 ?play=<vpath> 进来:目录加载后直接打开播放器,
+// 进度由 PlayerModal 从 /api/playback 取(跨设备续播)。
+let playHandled = ''
+watch(
+  () => [route.query.play as string, store.entries.length] as const,
+  ([vp]) => {
+    if (!vp || playHandled === vp) return
+    const name = vp.split('/').filter(Boolean).pop() ?? ''
+    if (!name) return
+    const e = store.viewEntries.find((x) => !x.isDir && x.name === name)
+    if (!e) return
+    playHandled = vp
+    const { play: _drop, ...rest } = route.query
+    void router.replace({ query: rest })
+    detailEntry.value = e
+    activateEntry(e)
+  },
 )
 
 
@@ -111,6 +147,8 @@ function onVisibilityChange() {
 }
 
 onMounted(() => {
+  syncNarrow()
+  window.addEventListener('resize', syncNarrow)
   syncTimer = window.setInterval(() => {
     if (document.visibilityState === 'visible') silentRefresh()
   }, SYNC_MS)
@@ -119,34 +157,13 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', syncNarrow)
   if (syncTimer !== undefined) window.clearInterval(syncTimer)
   if (uploadSyncTimer !== undefined) window.clearTimeout(uploadSyncTimer)
   document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
-// ---------- 工具栏 ----------
-const sortOptions = [
-  { value: 'name', label: '名称' },
-  { value: 'size', label: '大小' },
-  { value: 'time', label: '时间' },
-]
-function toggleSortDir() {
-  store.setPrefs({ sortDir: store.sortDir === 'asc' ? 'desc' : 'asc' })
-}
-
-const FILTERS: { key: 'all' | 'folder' | 'video' | 'image' | 'audio' | 'doc' | 'archive' | 'other'; label: string }[] = [
-  { key: 'all', label: '全部' },
-  { key: 'folder', label: '文件夹' },
-  { key: 'video', label: '视频' },
-  { key: 'image', label: '图片' },
-  { key: 'audio', label: '音频' },
-  { key: 'doc', label: '文档' },
-  { key: 'archive', label: '压缩包' },
-  { key: 'other', label: '其他' },
-]
-
-// ---------- 全选 / 半选 ----------
-const selectAllRef = ref<HTMLInputElement | null>(null)
+// ---------- 全选 / 半选(半选态由 FileToolbar 内部设置) ----------
 const allSelected = computed(() => {
   const vps = store.viewEntries
   return vps.length > 0 && vps.every((e) => store.selected.has(store.joinPath(e.name)))
@@ -155,27 +172,45 @@ const someSelected = computed(() => {
   const vps = store.viewEntries
   return vps.some((e) => store.selected.has(store.joinPath(e.name))) && !allSelected.value
 })
-watch([allSelected, someSelected], () => {
-  if (selectAllRef.value) selectAllRef.value.indeterminate = someSelected.value
-}, { immediate: true })
 
 // ---------- 键盘导航(↑↓/Home/End/PgUp/PgDn、Shift 扩选、空格预览、u/n/r/v、Alt+←) ----------
 const cursor = ref(-1)
-// 右侧详情面板当前展示的条目(单击本体切换,双击进入下一层/打开)
-const detailEntry = ref<LsEntry | null>(null)
+// 右侧详情面板:四类详情互斥,统一由 useDetailPanel 收敛成单一状态
+const { detailEntry, typeRow, aggRow, detailLib, detailTag, clearDetail } = useDetailPanel<
+  LsEntry,
+  KindHit,
+  AggRow,
+  OverviewResp['libs'][number]
+>()
+/** ≤900px:范围栏以抽屉形式出现 */
+const railOpen = ref(false)
+/**
+ * ≤1180px:详情面板是底部抽屉。此时单击只选中,不自动弹抽屉——
+ * 否则抽屉会在双击的两次点击之间盖住目标,双击进目录/进库都点不到。
+ * 抽屉由行菜单「详情」或双击后的显式操作打开。
+ */
+const NARROW_MAX = 1180
+const narrow = ref(typeof window !== 'undefined' && window.innerWidth <= NARROW_MAX)
+const sheetOpen = ref(false)
+/** ≤900px:类型筛选收进「筛选」按钮,工具条只留排序与视图 */
+const narrowSm = ref(typeof window !== 'undefined' && window.innerWidth <= 900)
+function syncNarrow() {
+  narrowSm.value = window.innerWidth <= 900
+  void nextTick(syncStatsOffset)
+  narrow.value = window.innerWidth <= NARROW_MAX
+  if (!narrow.value) sheetOpen.value = false
+}
 
 // ---------- 五区布局：左范围栏 / 全部文件聚合 / 右详情 ----------
 type RailLib = OverviewResp['libs'][number]
 const router = useRouter()
 const auth = useAuthStore()
 const railLibs = ref<RailLib[]>([])
-const detailLib = ref<RailLib | null>(null)
 // 跨库「按类型」视图:数据来自服务端索引(已排除媒体库不可见内容)
 const typeKind = ref('')
 const typeItems = ref<KindHit[]>([])
 const typeTotal = ref(0)
 const typeLoading = ref(false)
-const typeRow = ref<KindHit | null>(null)
 // 左栏徽标计数(懒加载,失败不打扰)
 const counts = ref({
   all: 0,
@@ -186,6 +221,8 @@ const counts = ref({
   shares: 0,
   trash: 0,
 })
+// 左栏徽标:服务端 /api/counts 一次算完(以前这里是 5 次 by-kind + 4 个列表请求)
+let countsSeq = 0
 async function loadCounts() {
   const libs: Record<string, number> = {}
   let all = 0
@@ -193,24 +230,52 @@ async function loadCounts() {
     libs[l.id] = l.files ?? 0
     all += l.files ?? 0
   }
-  const [types, favs, cols, shr, ov] = await Promise.all([
-    Promise.all(
-      ['doc', 'image', 'video', 'audio', 'archive'].map((k) =>
-        filesApi.filesByKind(k, { limit: 1 }).then((r) => [k, r.total] as [string, number]).catch(() => [k, 0] as [string, number]),
-      ),
-    ),
-    favoritesList().then((r) => r.length).catch(() => 0),
-    collectionsList().then((r) => (r.items ?? []).length).catch(() => 0),
-    sharesList().then((r) => r.length).catch(() => 0),
-    overview().then((r) => r.trash?.count ?? 0).catch(() => 0),
-  ])
-  counts.value = { all, libs, types: Object.fromEntries(types), favorites: favs, collections: cols, shares: shr, trash: ov }
+  const seq = ++countsSeq
+  try {
+    const r = await filesApi.counts()
+    // 并发去重:只有最后一次请求的结果落地,避免慢响应把新数字覆盖回旧值
+    if (seq !== countsSeq) return
+    counts.value = {
+      all,
+      libs,
+      types: { ...r.kinds },
+      favorites: r.favorites,
+      collections: r.collections,
+      shares: r.shares,
+      trash: r.trash,
+    }
+  } catch {
+    if (seq !== countsSeq) return
+    counts.value = { ...counts.value, all, libs }
+  }
 }
-const showDetail = computed(() => !!detailEntry.value || !!detailLib.value || !!typeRow.value)
+// 写操作后集中刷新:300ms 去抖,连续删除/上传不会各打一次
+let countsTimer: ReturnType<typeof setTimeout> | undefined
+function scheduleCounts(delay = 300) {
+  if (countsTimer) clearTimeout(countsTimer)
+  countsTimer = setTimeout(() => {
+    countsTimer = undefined
+    void loadCounts()
+  }, delay)
+}
+const showDetail = computed(() => !!detailTag.value)
 const scopeActive = computed(() => {
+  // 聚合范围(收藏/合集/分享/回收站)也要点亮左栏对应项,否则看起来仍停在「全部文件」
+  if (aggScope.value) return aggScope.value
   if (typeKind.value) return `type:${typeKind.value}`
   return store.libId ? `lib:${store.libId}` : 'all'
 })
+const FILTER_LABELS: Record<string, string> = {
+  all: '全部', folder: '文件夹', video: '视频', image: '图片', audio: '音乐', doc: '文档', archive: '压缩包', other: '其他',
+}
+/** 按类型视图:图片/视频直接出缩略图(失败后回退图标)。 */
+const typeThumbable = computed(() => typeKind.value === 'image' || typeKind.value === 'video')
+const tvThumbFailed = ref<Set<string>>(new Set())
+function markTvThumbFailed(vpath: string) {
+  const next = new Set(tvThumbFailed.value)
+  next.add(vpath)
+  tvThumbFailed.value = next
+}
 const TYPE_LABELS: Record<string, string> = {
   doc: '文档', image: '图片', video: '视频', audio: '音乐', archive: '压缩包', other: '其他文件',
 }
@@ -222,8 +287,7 @@ async function loadRailLibs() {
   try {
     const o = await overview()
     railLibs.value = o.libs ?? []
-    counts.value = { ...counts.value, trash: o.trash?.count ?? 0 }
-    void loadCounts()
+    scheduleCounts(0)
   } catch {
     railLibs.value = []
   }
@@ -238,6 +302,7 @@ function clearLib() {
 }
 
 function onRailSelect(key: string) {
+  railOpen.value = false
   if (key === 'all') {
     typeKind.value = ''
     typeRow.value = null
@@ -273,18 +338,6 @@ function onRailSelect(key: string) {
 }
 
 /* ===== 二级范围(我的收藏/我的合集/文件分享/回收站):跨存储库聚合 ===== */
-type AggScope = 'favorites' | 'collections' | 'shares' | 'trash'
-interface AggRow {
-  key: string
-  name: string
-  isDir: boolean
-  size?: number
-  time?: number
-  lib?: string
-  libName?: string
-  path?: string
-  sub?: string
-}
 const aggScope = computed<AggScope | ''>(() => {
   const v = String(route.query.scope || '')
   return v === 'favorites' || v === 'collections' || v === 'shares' || v === 'trash' ? v : ''
@@ -296,16 +349,63 @@ const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
   trash: { ic: 'trash', title: '回收站', sub: '全部存储库的已删除条目' },
 }
 
+/** 聚合范围空态文案(规则见 aggRows.aggEmptyCopy)。 */
+const aggEmpty = computed(() => aggEmptyCopy(aggScope.value))
+const aggEmptyTitle = computed(() => aggEmpty.value.title)
+const aggEmptyHint = computed(() => aggEmpty.value.hint)
+
+/** 详情面板空态:当前范围/目录的摘要 */
+const idleSummary = computed(() => {
+  if (aggScope.value) {
+    // 单次遍历取三个数:原来 filter/filter/reduce 各扫一遍,2000 项就是 6000 次迭代。
+    let dirs = 0
+    let files = 0
+    let bytes = 0
+    for (const r of aggRows.value) {
+      if (r.isDir) dirs++
+      else {
+        files++
+        bytes += r.size ?? 0
+      }
+    }
+    return { label: aggInfo.value.title, where: aggInfo.value.sub, dirs, files, bytes }
+  }
+  if (typeKind.value) {
+    return {
+      label: `${typeLabel(typeKind.value)} · 全部存储库`,
+      where: '按类型聚合',
+      dirs: 0,
+      files: typeItems.value.length,
+      bytes: 0,
+    }
+  }
+  if (!store.libId) {
+    return { label: '全部文件', where: '全部存储库', dirs: railLibs.value.length, files: 0, bytes: 0 }
+  }
+  let dirs = 0
+  let files = 0
+  let bytes = 0
+  for (const e of store.entries) {
+    if (e.isDir) dirs++
+    else {
+      files++
+      bytes += e.size
+    }
+  }
+  return { label: store.libName, where: store.path || '/', dirs, files, bytes }
+})
+
 /** 当前聚合视图的元信息（模板里避免对可空 scope 做索引收窄） */
 const aggInfo = computed(() => AGG_META[(aggScope.value ?? 'favorites') as AggScope])
 const aggRows = ref<AggRow[]>([])
 const aggLoading = ref(false)
-const aggRow = ref<AggRow | null>(null)
 
-/** 时间戳归一:毫秒 -> 秒(fmtTime 按秒解释) */
+/** 聚合行也吃同一套排序偏好(规则见 aggRows.sortAggRows)。 */
+const aggSorted = computed(() => sortAggRows(aggRows.value, store.sortKey, store.sortDir))
+
+/** 服务端时间字段统一为 Unix 秒(见 server/collections.go msThreshold),此处仅把 0/缺省归一为 undefined */
 function toSec(t?: number) {
-  if (!t) return undefined
-  return t > 1e11 ? Math.floor(t / 1000) : t
+  return t || undefined
 }
 
 function libNameOf(id?: string) {
@@ -318,22 +418,99 @@ async function loadAgg() {
   aggLoading.value = true
   try {
     if (sc === 'favorites') {
+      void reloadFavFolders()
       const items = await favoritesList()
       aggRows.value = items.map((f) => {
         const sp = splitFavVPath(f.vpath)
-        return { key: f.vpath, name: f.name, isDir: f.isDir, time: toSec(f.addedAt), lib: sp.lib, libName: libNameOf(sp.lib), path: '/' + sp.path }
+        return {
+          key: f.vpath,
+          name: f.name,
+          isDir: f.isDir,
+          time: toSec(f.addedAt),
+          lib: sp.lib,
+          libName: libNameOf(sp.lib),
+          path: `/${sp.path}`,
+          vpath: f.vpath,
+        }
       })
     } else if (sc === 'trash') {
       const items = await trashList('')
-      aggRows.value = items.map((t) => ({ key: t.id, name: t.name, isDir: t.isDir, size: t.size, time: toSec(t.trashedAt), lib: t.libId, libName: libNameOf(t.libId), path: t.origPath }))
+      aggRows.value = items.map((t) => ({
+        key: t.id,
+        name: t.name,
+        isDir: t.isDir,
+        size: t.size,
+        time: toSec(t.trashedAt),
+        lib: t.libId,
+        libName: libNameOf(t.libId),
+        path: t.origPath,
+        vpath: t.origPath,
+      }))
     } else if (sc === 'collections') {
       const r = await collectionsList()
-      aggRows.value = (r.items || []).map((c) => ({ key: c.id, name: c.name, isDir: true, time: toSec(c.updatedAt), sub: `${(c.entries || []).length} 项内容` }))
+      aggRows.value = (r.items || []).map((c) => {
+        const entries = c.entries || []
+        return {
+          key: c.id,
+          name: c.name,
+          isDir: true,
+          time: toSec(c.updatedAt),
+          sub: `${entries.length} 项内容`,
+          lines: entries.map((en) => en.vpath),
+          stats: [
+            { label: '条目数', value: `${entries.length} 项` },
+            { label: '创建时间', value: fmtTime(toSec(c.createdAt) ?? 0) },
+            { label: '更新时间', value: fmtTime(toSec(c.updatedAt) ?? 0) },
+          ],
+        }
+      })
     } else {
       const items = await sharesList()
       aggRows.value = items.map((sh) => {
         const sp = splitFavVPath(sh.vpath)
-        return { key: sh.id, name: sh.name, isDir: sh.isDir, time: toSec(sh.createdAt), lib: sp.lib, libName: libNameOf(sp.lib), sub: sh.expired ? '已失效' : `访问 ${sh.visits} · 下载 ${sh.downloads}` }
+        const remain = sh.remaining < 0 ? '不限' : `${sh.remaining} 次`
+        const guard = [sh.hasPassword ? '密码' : '', sh.oneTime ? '一次性' : '', sh.allowDownload ? '' : '禁下载']
+          .filter(Boolean)
+          .join(' / ')
+        return {
+          key: sh.id,
+          name: sh.name,
+          isDir: sh.isDir,
+          time: toSec(sh.createdAt),
+          lib: sp.lib,
+          libName: libNameOf(sp.lib),
+          url: sh.url,
+          sub: sh.expired ? '已失效' : `访问 ${sh.visits} · 下载 ${sh.downloads}`,
+          chips: [
+            sh.expired ? '已失效' : sh.disabled ? '已停用' : sh.hasPassword ? '口令' : '公开',
+            ...(sh.oneTime ? ['一次性'] : []),
+            ...(sh.allowDownload ? [] : ['禁下载']),
+          ],
+          fields: [
+            { label: '链接', value: sh.url || '—' },
+            { label: '有效期', value: sh.expiresAt ? fmtTime(toSec(sh.expiresAt) ?? 0) : '长期有效' },
+            {
+              label: '下载',
+              value: `${sh.downloads} / ${sh.remaining < 0 ? '∞' : sh.remaining}`,
+            },
+            {
+              label: '访问',
+              value: sh.lastVisitAt
+                ? `${sh.visits} 次 · ${fmtTime(toSec(sh.lastVisitAt) ?? 0)}`
+                : `${sh.visits} 次`,
+            },
+          ],
+          stats: [
+            { label: '状态', value: sh.expired ? '已失效' : sh.disabled ? '已停用' : '有效' },
+            { label: '访问次数', value: `${sh.visits} 次` },
+            { label: '下载次数', value: `${sh.downloads} 次` },
+            { label: '剩余下载', value: remain },
+            { label: '有效期', value: sh.expiresAt ? fmtTime(toSec(sh.expiresAt) ?? 0) : '永久' },
+            { label: '最近访问', value: sh.lastVisitAt ? `${fmtTime(toSec(sh.lastVisitAt) ?? 0)} · ${sh.lastVisitIp || '-'}` : '暂无' },
+            { label: '保护', value: guard || '无' },
+            { label: '来源', value: sh.vpath },
+          ],
+        }
       })
     }
   } catch (e) {
@@ -344,21 +521,319 @@ async function loadAgg() {
   }
 }
 
-/** 双击聚合行:收藏项跳到所在目录;回收站/合集/分享提示或跳转 */
-function openAggRow(r: AggRow) {
-  if (aggScope.value === 'favorites' && r.lib) {
-    const lib = railLibs.value.find((l) => l.id === r.lib)
-    if (lib) void store.open(lib.id, lib.name, r.path || '/')
-    void router.replace({ query: { scope: `lib:${r.lib}`, lib: r.lib } })
+/** 单击聚合卡片:合集本身就是容器,单击直接打开内容;其余范围只选中(看详情)。 */
+function onAggCardClick(r: AggRow) {
+  if (aggScope.value === 'collections') {
+    aggRow.value = r
+    openCollectionCombo(r)
     return
   }
-  if (aggScope.value === 'trash') { toast('请在「回收站」页面恢复或彻底删除', 'info'); return }
-  if (aggScope.value === 'collections') { void router.push('/collections'); return }
-  void router.push('/shares')
+  aggRow.value = r
+}
+
+/** 在收藏 / 合集里直接看:图片→查看器、视频/音频→播放器,都不离开当前页。 */
+function openAggMedia(r: AggRow): boolean {
+  if (r.isDir) return false
+  const kind = fileKind(r.name)
+  if (!['video', 'image', 'audio'].includes(kind)) return false
+  const list = aggSorted.value
+    .filter((x) => !x.isDir && fileKind(x.name) === kind)
+    .map((x) => ({ path: x.vpath || x.key, name: x.name }))
+  const idx = Math.max(0, list.findIndex((x) => (x.path === (r.vpath || r.key))))
+  if (!list.length) return false
+  if (kind === 'image') viewer.show(list, idx)
+  else player.play(list, idx, kind === 'audio' ? 'audio' : 'video')
+  return true
+}
+
+/** 双击聚合行:收藏里的媒体直接看,文件夹跳到所在目录;回收站/合集/分享提示或跳转 */
+function openAggRow(r: AggRow) {
+  if (aggScope.value === 'favorites') {
+    if (openAggMedia(r)) return
+    if (!r.isDir) {
+      window.open(filesApi.rawDownloadUrl(r.vpath || r.key), '_blank', 'noopener')
+      return
+    }
+    void locateAggRow(r)
+    return
+  }
+  if (aggScope.value === 'trash') { toast('用行内「⋯」恢复或彻底删除', 'info'); return }
+  if (aggScope.value === 'collections') {
+    if (!(r.lines?.length ?? 0)) { toast('这个合集还没有内容', 'info'); return }
+    collRow.value = r
+    return
+  }
+  openAggStats(r)
+}
+
+/** 合集内容弹窗里点某条:关掉弹窗并定位到所在目录。 */
+function openCollectionCreate() {
+  newCollName.value = ''
+  newCollOpen.value = true
+}
+
+async function submitCollectionCreate() {
+  const name = newCollName.value.trim()
+  if (!name) return
+  newCollBusy.value = true
+  try {
+    await collectionCreate(name)
+    newCollOpen.value = false
+    toast(`已创建合集「${name}」`, 'ok')
+    await loadAgg()
+    scheduleCounts()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '创建失败', 'err')
+  } finally {
+    newCollBusy.value = false
+  }
+}
+
+function openCollEntry(vpath: string) {
+  const name = vpath.split('/').filter(Boolean).pop() ?? vpath
+  collRow.value = null
+  void locateAggRow({ key: vpath, name, isDir: false, lib: vpath.split('/')[1] ?? '', vpath })
+}
+
+// ---------- 聚合行动作:收藏定位 / 回收站恢复与彻底删除 / 合集与分享的复制·统计·撤销 ----------
+
+/** 详情面板里当前聚合行可执行的动作(与行菜单共用同一份描述)。 */
+const aggRowActions = computed<AggAction[]>(() =>
+  aggScope.value && aggRow.value ? aggActionList(aggScope.value, aggRow.value) : [],
+)
+/** 聚合行主按钮文案;回收站没有「打开」语义,直接为空。 */
+const aggOpenLabel = computed(() => {
+  switch (aggScope.value) {
+    case 'favorites': return '打开'
+    case 'collections': return '合集管理'
+    case 'shares': return '分享管理'
+    default: return ''
+  }
+})
+
+function aggMenuItems(r: AggRow): MenuItem[] {
+  if (!aggScope.value) return []
+  return aggActionList(aggScope.value, r).map((a) => ({ key: a.key, label: a.label, icon: a.icon, danger: a.danger }))
+}
+
+/** 定位到所在库:打开目标目录并把命中的条目设为当前光标与详情。 */
+async function locateAggRow(r: AggRow) {
+  if (!r.lib) { toast('缺少存储库信息,无法定位', 'err'); return }
+  const lib = railLibs.value.find((l) => l.id === r.lib)
+  if (!lib) { toast('目标存储库不在当前列表中', 'err'); return }
+  const inLib = r.vpath ? pathInLib(r.vpath, r.lib) : (r.path || '/')
+  const dir = dirOfRow({ ...r, path: inLib })
+  pendingReveal.value = r.name
+  try {
+    await store.open(lib.id, lib.name, dir)
+  } catch (e) {
+    pendingReveal.value = ''
+    toast(e instanceof Error ? e.message : '定位失败', 'err')
+    return
+  }
+  // 必须等路由真正落定:scope 的 watch 会在切换时清空聚合行(连带详情),晚一步设置才不会被覆盖。
+  await router.replace({ query: { scope: `lib:${lib.id}`, lib: lib.id } })
+  await nextTick()
+  const idx = store.viewEntries.findIndex((e) => e.name === r.name)
+  const hit = idx >= 0 ? store.viewEntries[idx] : undefined
+  if (hit) {
+    ensureRendered(idx)
+    cursor.value = idx
+    anchor.value = idx
+    detailEntry.value = hit
+  } else {
+    toast(`已打开「${lib.name}${dir}」,但没有找到「${r.name}」`, 'info')
+  }
+  await nextTick()
+  pendingReveal.value = ''
+}
+
+/** 聚合范围里的一份数据变了:回收站/收藏/分享计数与当前列表都要跟着刷新。 */
+async function refreshAggAfterChange(libId?: string) {
+  aggRow.value = null
+  await loadRailLibs()
+  if (libId && libId === store.libId) void store.refresh({ silent: true })
+}
+
+async function restoreAggRow(r: AggRow) {
+  try {
+    const res = await trashRestore(r.key, r.lib || '')
+    toast(`已恢复:${r.name}${res?.restored ? ` → ${res.restored}` : ''}`, 'ok')
+    await refreshAggAfterChange(r.lib)
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '恢复失败', 'err')
+  }
+}
+
+async function unfavoriteAggRow(r: AggRow) {
+  try {
+    await favoritesRemove(r.vpath || '')
+    toast(`已取消收藏:${r.name}`, 'ok')
+    favSet.value.delete(r.vpath || '')
+    scheduleCounts()
+    await refreshAggAfterChange(r.lib)
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '取消收藏失败', 'err')
+  }
+}
+
+async function copyAggText(r: AggRow) {
+  const isShare = aggScope.value === 'shares'
+  const text = isShare && r.url ? `${location.origin}${r.url}` : [r.name, ...(r.lines || [])].join('\n')
+  try {
+    await navigator.clipboard.writeText(text)
+    toast(isShare && r.url ? '链接已复制' : '清单已复制', 'ok')
+  } catch {
+    toast(`复制失败,请手动复制:${text}`, 'err')
+  }
+}
+
+function openAggStats(r: AggRow) {
+  aggStats.value = {
+    title: `${r.name} · ${aggScope.value === 'shares' ? '访问统计' : '统计'}`,
+    rows: r.stats || [],
+  }
+}
+
+/** 改分享码弹窗:把 /s/<code> 的 code 换成自定义值(留空恢复默认 id)。 */
+const shareCodeOpen = ref(false)
+const shareCodeId = ref('')
+const shareCodeValue = ref('')
+const shareCodeBusy = ref(false)
+/** 分享链接前半段(展示用;真实地址由服务端 /s/<code> 提供)。 */
+const shareUrlPrefix = computed(() => (typeof location === 'undefined' ? '/s/' : `${location.origin}/s/`))
+function openShareCodeEditor(r: AggRow) {
+  shareCodeId.value = r.key
+  shareCodeValue.value = (r.url || '').replace(/^\/s\//, '')
+  shareCodeOpen.value = true
+}
+async function submitShareCode() {
+  if (shareCodeBusy.value) return
+  shareCodeBusy.value = true
+  try {
+    const r = await sharesUpdate(shareCodeId.value, shareCodeValue.value.trim())
+    shareCodeOpen.value = false
+    toast(r.code ? `分享码已改为 ${r.code}` : '已恢复为默认分享码', 'ok')
+    await loadAgg()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '改分享码失败', 'err')
+  } finally {
+    shareCodeBusy.value = false
+  }
+}
+
+async function runAggAction(r: AggRow, key: string) {
+  switch (key) {
+    case 'locate': await locateAggRow(r); break
+    case 'unfav': await unfavoriteAggRow(r); break
+    case 'restore': await restoreAggRow(r); break
+    case 'copy': await copyAggText(r); break
+    case 'editlink': openShareCodeEditor(r); break
+    case 'stats': openAggStats(r); break
+    case 'purge':
+      if (!(await askConfirm({ title: '彻底删除', text: `将永久删除「${r.name}」,无法恢复。`, confirmText: '彻底删除' }))) return
+      try {
+        await trashDelete(r.key, r.lib || '')
+        toast(`已彻底删除:${r.name}`, 'ok')
+        await refreshAggAfterChange(r.lib)
+      } catch (e) {
+        toast(e instanceof Error ? e.message : '彻底删除失败', 'err')
+      }
+      break
+    case 'revoke': {
+      const isShare = aggScope.value === 'shares'
+      const ok = await askConfirm({
+        title: isShare ? '撤销分享' : '撤销合集',
+        text: isShare
+          ? `撤销后「${r.name}」的链接立即失效。`
+          : `将删除合集「${r.name}」;其中的文件不会从存储中删除,只解除归类。`,
+        confirmText: isShare ? '撤销' : '删除合集',
+      })
+      if (!ok) return
+      try {
+        if (isShare) await sharesDelete(r.key)
+        else await collectionDelete(r.key)
+        toast(isShare ? `已撤销:${r.name}` : `已删除合集:${r.name}`, 'ok')
+        await refreshAggAfterChange()
+      } catch (e) {
+        toast(e instanceof Error ? e.message : isShare ? '撤销失败' : '删除合集失败', 'err')
+      }
+      break
+    }
+  }
+}
+
+/** 详情面板里的聚合行动作(当前选中的那一行)。 */
+function runAggRowAction(key: string) {
+  if (aggRow.value) void runAggAction(aggRow.value, key)
+}
+
+/** 清空回收站(全部存储库),走统一确认框。 */
+async function emptyTrash() {
+  const total = aggRows.value.length
+  if (!(await askConfirm({ title: '清空回收站', text: `将永久删除回收站里的 ${total} 项,无法恢复。`, confirmText: '清空' }))) return
+  try {
+    const res = await trashEmpty('')
+    toast(`已清空回收站(${res?.count ?? total} 项)`, 'ok')
+    await refreshAggAfterChange()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '清空回收站失败', 'err')
+  }
+}
+
+// ---- 回收站多选(表格范式:全选 / 逐项勾选 / 批量恢复) ----
+const trashSel = ref<Set<string>>(new Set())
+const trashAllSelected = computed(
+  () => aggSorted.value.length > 0 && trashSel.value.size === aggSorted.value.length,
+)
+const trashSomeSelected = computed(() => trashSel.value.size > 0 && !trashAllSelected.value)
+/** 回收站保留天数(服务端默认 30 天,到期自动清理)。 */
+const TRASH_KEEP_DAYS = 30
+
+function remainText(ts?: number) {
+  if (!ts) return '—'
+  const days = Math.ceil(TRASH_KEEP_DAYS - (Date.now() / 1000 - ts) / 86400)
+  return days > 0 ? `${days} 天` : '即将清理'
+}
+function toggleTrashSel(key: string) {
+  const next = new Set(trashSel.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  trashSel.value = next
+}
+function toggleTrashAll() {
+  trashSel.value = trashAllSelected.value ? new Set() : new Set(aggSorted.value.map((r) => r.key))
+}
+async function restoreSelectedTrash() {
+  const rows = aggSorted.value.filter((r) => trashSel.value.has(r.key))
+  if (!rows.length) return
+  if (
+    !(await askConfirm({
+      title: '恢复选中项',
+      text: `把选中的 ${rows.length} 项恢复到删除前的目录?同名文件会被自动改名。`,
+      confirmText: '恢复',
+    }))
+  ) {
+    return
+  }
+  let ok = 0
+  let fail = 0
+  for (const r of rows) {
+    try {
+      await trashRestore(r.key, r.lib || '')
+      ok++
+    } catch {
+      fail++
+    }
+  }
+  trashSel.value = new Set()
+  toast(fail ? `已恢复 ${ok} 项,${fail} 项失败` : `已恢复 ${ok} 项`, fail ? 'err' : 'ok')
+  await refreshAggAfterChange()
 }
 
 watch(() => route.query.scope, () => {
   aggRow.value = null
+  trashSel.value = new Set()
   if (aggScope.value) void loadAgg()
 }, { immediate: true })
 
@@ -450,13 +925,17 @@ watch(
   },
   { immediate: true },
 )
-watch(() => store.path, () => { detailEntry.value = null })
+// 「定位到所在库」期间不要因为目录切换清空详情(定位完成后由 locateAggRow 负责恢复)。
+const pendingReveal = ref('')
+watch(() => store.path, () => { if (!pendingReveal.value) detailEntry.value = null })
 const anchor = ref(-1)
 
 function anyDialogOpen(): boolean {
   return (
     mkdirOpen.value || renameOpen.value || deleteOpen.value || infoOpen.value ||
-    collectOpen.value || vaultImportOpen.value || pickMode.value !== null || rowMenu.value !== null ||
+    conflictOpen.value || recentOpen.value || collectOpen.value || vaultImportOpen.value ||
+    pickMode.value !== null ||
+    rowMenu.value !== null ||
     shareOpen.value || zipOpen.value
   )
 }
@@ -467,50 +946,138 @@ const navEnabled = computed(
     !player.open && !viewer.open,
 )
 
-// ---------- 长列表分批渲染 ----------
-// 目录动辄上千项时一次性创建所有行会卡顿;先渲染一页,滚动到底或按「加载更多」继续追加。
-const RENDER_PAGE = 200
-const renderLimit = ref(RENDER_PAGE)
-const visibleEntries = computed(() => store.viewEntries.slice(0, renderLimit.value))
-const hasMoreEntries = computed(() => store.viewEntries.length > renderLimit.value)
+// ---------- 大目录虚拟滚动 ----------
+// 目录动辄上千项:只渲染可视窗口内的条目,上下用等高占位撑起滚动高度。
+// 小目录(≤ VIRTUAL_MIN)仍全量渲染,行为与之前一致(也便于 E2E 直接按 DOM 断言)。
+const VIRTUAL_MIN = 120
+const VIRTUAL_OVERSCAN = 6
+const mainRef = ref<HTMLElement | null>(null)
+const scrollTop = ref(0)
+const viewH = ref(560)
+const itemH = ref(54) // 列表:行高;网格:一行(卡片 + 行间距)的高度
+const cols = ref(1)
+
+const virtualOn = computed(() => store.viewEntries.length > VIRTUAL_MIN && !aggScope.value)
+const rowCount = computed(() =>
+  store.mode === 'grid' ? Math.ceil(store.viewEntries.length / cols.value) : store.viewEntries.length,
+)
+const startRow = computed(() =>
+  virtualOn.value ? Math.max(0, Math.floor(scrollTop.value / itemH.value) - VIRTUAL_OVERSCAN) : 0,
+)
+const endRow = computed(() => {
+  if (!virtualOn.value) return rowCount.value
+  if (itemH.value <= 0) return rowCount.value
+  const rows = Math.ceil((scrollTop.value + viewH.value) / itemH.value) + VIRTUAL_OVERSCAN
+  return Math.min(rowCount.value, rows)
+})
+const startIndex = computed(() => (store.mode === 'grid' ? startRow.value * cols.value : startRow.value))
+const endIndex = computed(() => {
+  const n = store.viewEntries.length
+  if (!virtualOn.value) return n
+  return store.mode === 'grid' ? Math.min(n, endRow.value * cols.value) : Math.min(n, endRow.value)
+})
+const windowedEntries = computed(() => store.viewEntries.slice(startIndex.value, endIndex.value))
+const padTop = computed(() => (virtualOn.value ? startRow.value * itemH.value : 0))
+const padBottom = computed(() => (virtualOn.value ? (rowCount.value - endRow.value) * itemH.value : 0))
+
 // 目录总大小提到 computed:早先写在模板里,每次重渲染(选中、移动光标)都要整目录再算一遍。
 const totalBytes = computed(() =>
   store.viewEntries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0),
 )
-const contentStats = computed(() => {
-  if (aggScope.value) return `${aggRows.value.length} 项`
-  if (typeKind.value) return `${typeItems.value.length} / ${typeTotal.value} 项`
-  if (!store.libId) return `${railLibs.value.length} 个存储库`
-  return `${store.viewEntries.length} 项 · ${fmtSize(totalBytes.value)}`
-})
-
-function loadMoreEntries() {
-  if (!hasMoreEntries.value) return
-  renderLimit.value = Math.min(store.viewEntries.length, renderLimit.value + RENDER_PAGE)
+const statsRef = ref<HTMLElement | null>(null)
+/** 多选栏的底部偏移:贴着统计行上沿,统计行是 sticky 在滚动区底部,所以要按实测位置算。 */
+const selbarOffset = ref(58)
+function syncStatsOffset() {
+  const el = statsRef.value
+  if (!el) return
+  const r = el.getBoundingClientRect()
+  if (r.height <= 0) return
+  selbarOffset.value = Math.max(28, Math.round(window.innerHeight - r.top) + 6)
 }
 
-// 切目录 / 重新加载后回到第一页(保留当前 cursor 在已渲染范围内)。
-watch(
-  () => store.viewEntries,
-  () => {
-    renderLimit.value = Math.max(RENDER_PAGE, cursor.value + 1)
-  },
-)
+const dirCount = computed(() => store.viewEntries.filter((e) => e.isDir).length)
+const fileCount = computed(() => store.viewEntries.length - dirCount.value)
+const contentStats = computed(() => {
+  if (aggScope.value) return `${aggSorted.value.length} 项`
+  if (typeKind.value) return `${typeItems.value.length} / ${typeTotal.value} 项`
+  if (!store.libId) return `${railLibs.value.length} 个存储库`
+  if (!dirCount.value) return `${fileCount.value} 个文件 · ${fmtSize(totalBytes.value)}`
+  return `文件夹 ${dirCount.value} · 文件 ${fileCount.value} · ${fmtSize(totalBytes.value)}`
+})
 
-function ensureRendered(i: number) {
-  if (i >= renderLimit.value) {
-    renderLimit.value = Math.min(store.viewEntries.length, i + RENDER_PAGE)
+/** 量行高与列数:行高取自真实渲染的条目,列数取自网格的 grid-template-columns。 */
+function measureRows() {
+  const el = mainRef.value
+  if (!el) return
+  if (el.clientHeight > 0) viewH.value = el.clientHeight
+  const rowEl = el.querySelector<HTMLElement>(store.mode === 'grid' ? '.feg' : '.fe')
+  if (!rowEl) return
+  const h = rowEl.offsetHeight
+  if (h <= 0) return
+  if (store.mode === 'grid') {
+    const grid = rowEl.parentElement
+    const gap = grid ? parseFloat(getComputedStyle(grid).rowGap || '0') || 0 : 0
+    const tracks = grid
+      ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length
+      : 1
+    cols.value = Math.max(1, tracks)
+    itemH.value = h + gap
+  } else {
+    itemH.value = h + 2 /* .flist 的行间距 */
   }
 }
 
-// 滚到接近底部时自动追加下一页。
-function onWindowScroll() {
-  if (!hasMoreEntries.value) return
-  const doc = document.documentElement
-  if (doc.scrollHeight - (window.scrollY + window.innerHeight) < 600) loadMoreEntries()
+let statsRaf = 0
+function onMainScroll() {
+  const el = mainRef.value
+  if (el) scrollTop.value = el.scrollTop
+  // 滚动事件里读 getBoundingClientRect 会强制同步布局;合并到下一帧。
+  if (!statsRaf) {
+    statsRaf = requestAnimationFrame(() => {
+      statsRaf = 0
+      void nextTick(syncStatsOffset)
+    })
+  }
 }
-onMounted(() => window.addEventListener('scroll', onWindowScroll, { passive: true }))
-onBeforeUnmount(() => window.removeEventListener('scroll', onWindowScroll))
+
+/** 让第 i 项进入可视区(键盘移动 / 「定位到所在库」使用)。 */
+function ensureRendered(i: number) {
+  const el = mainRef.value
+  if (!el || !virtualOn.value || i < 0) return
+  const row = store.mode === 'grid' ? Math.floor(i / cols.value) : i
+  const top = row * itemH.value
+  const view = el.clientHeight || viewH.value
+  if (top < el.scrollTop) el.scrollTop = Math.max(0, top - itemH.value)
+  else if (top + itemH.value > el.scrollTop + view) el.scrollTop = top + itemH.value - view + itemH.value
+  scrollTop.value = el.scrollTop
+}
+
+// 切目录 / 换视图 / 条数变化后:回到顶部并重新量行高。
+watch(
+  () => [store.mode, store.viewEntries.length] as const,
+  () => {
+    scrollTop.value = 0
+    if (mainRef.value) mainRef.value.scrollTop = 0
+    void nextTick(measureRows)
+  },
+)
+
+let mainRO: ResizeObserver | null = null
+onMounted(() => {
+  void nextTick(() => {
+    measureRows()
+    syncStatsOffset()
+  })
+  if (typeof ResizeObserver !== 'undefined' && mainRef.value) {
+    mainRO = new ResizeObserver(() => measureRows())
+    mainRO.observe(mainRef.value)
+  }
+})
+onBeforeUnmount(() => {
+  mainRO?.disconnect()
+  mainRO = null
+  if (statsRaf) cancelAnimationFrame(statsRaf)
+})
 
 function moveCursor(delta: number, extend = false) {
   const list = store.viewEntries
@@ -580,6 +1147,91 @@ useHotkeys(
   { enabled: () => navEnabled.value },
 )
 
+// Ctrl+L 在空目录 / 聚合范围里也要可用,所以不跟着 navEnabled 走。
+useHotkeys(
+  () => ({
+    'ctrl+l': () => openJump(),
+  }),
+  { enabled: () => !anyDialogOpen() && !player.open && !viewer.open },
+)
+
+// ---------- 排序(列头与工具栏共用同一份状态) ----------
+/**
+ * 点击列头:同一列切方向,换列时给默认方向
+ *(名称按 A→Z,大小/时间按「大/新在前」,符合文件管理器习惯)。
+ */
+function toggleSort(key: SortKey) {
+  if (store.sortKey === key) {
+    store.setPrefs({ sortDir: store.sortDir === 'asc' ? 'desc' : 'asc' })
+    return
+  }
+  store.setPrefs({ sortKey: key, sortDir: key === 'name' ? 'asc' : 'desc' })
+}
+
+/** 跳到某个库内路径:同库直接换目录,跨库 open 并同步查询串(失败由调用方提示)。 */
+async function goToVPath(libId: string, vpath: string, libName?: string) {
+  const lib = railLibs.value.find((l) => l.id === libId)
+  if (libId === store.libId) {
+    await store.jump(vpath)
+    return
+  }
+  await store.open(libId, libName || lib?.name || '', vpath)
+  await router.replace({ query: { scope: `lib:${libId}`, lib: libId } })
+}
+
+// ---------- 最近访问(逻辑在 useRecentDirs,存放本机 localStorage) ----------
+const {
+  recent,
+  recentOpen,
+  recentPos,
+  recentText,
+  toggleRecent,
+  openRecent,
+  clearRecent,
+} = useRecentDirs({
+  libId: () => store.libId || '',
+  libName: () => store.libName || '',
+  path: () => store.path || '',
+  libs: railLibs,
+  goTo: goToVPath,
+  onError: (msg) => toast(msg, 'err'),
+})
+
+// ---------- 路径跳转(Ctrl+L) ----------
+const pathOpen = ref(false)
+const jumpValue = ref('')
+const jumpInput = ref<HTMLInputElement | null>(null)
+
+function openJump() {
+  jumpValue.value = store.path || ''
+  pathOpen.value = true
+  void nextTick(() => jumpInput.value?.select())
+}
+
+function closeJump() {
+  pathOpen.value = false
+}
+
+/** 跳到输入的库内路径:同库直接换目录,跨库走 open() 并同步查询串。 */
+async function submitJump() {
+  const target = parseJumpPath(jumpValue.value, store.libId ?? undefined)
+  if (!target) {
+    toast('路径不对,例:/lib1/家庭影音', 'err')
+    return
+  }
+  const vpath = jumpVPath(target)
+  pathOpen.value = false
+  try {
+    await goToVPath(target.libId, vpath)
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '跳转失败', 'err')
+    return
+  }
+  cursor.value = -1
+  anchor.value = -1
+  detailEntry.value = null
+}
+
 // ---------- 弹窗状态 ----------
 const mkdirOpen = ref(false)
 const mkdirName = ref('')
@@ -591,10 +1243,14 @@ const canPageWrite = computed(() => {
   if (store.libId && !typeKind.value) return !store.readonly
   return railLibs.value.some((l) => !l.readOnly && !l.offline)
 })
-/** 页头标题:固定「我的文件」(范围在左侧栏与副标题体现) */
-const headTitle = computed(() => '我的文件')
+/** 页头标题:聚合范围显示范围名(文件分享 / 回收站…),其余固定「我的文件」。 */
+const headTitle = computed(() => (aggScope.value ? aggInfo.value.title : '我的文件'))
 /** 页头概要:全部文件 · 存储库根目录汇总 · N 项 · 共 X */
 const headSub = computed(() => {
+  if (aggScope.value) {
+    const n = aggRows.value.length
+    return n ? `${aggInfo.value.sub} · ${n} 项` : aggInfo.value.sub
+  }
   if (typeKind.value) {
     return `${typeLabel(typeKind.value)} · 全部存储库 · ${typeTotal.value} 项 · 已隐藏「媒体库不可见」`
   }
@@ -609,11 +1265,6 @@ const headSub = computed(() => {
   const where = store.path && store.path !== '/' ? store.path : '/'
   return `${store.libName || '存储库'} · ${where} · ${store.entries.length} 项 · 已用 ${fmtSize(used)}`
 })
-function libCapacity(lib: RailLib): string {
-  const total = Math.max(0, lib.totalMB || 0)
-  const used = Math.max(0, total - (lib.freeMB || 0))
-  return `${fmtSize(used * 1024 * 1024)} / ${fmtSize(total * 1024 * 1024)}`
-}
 function openMkdir() {
   if (creating.value || !canPageWrite.value) return
   pendingTarget.value = ''
@@ -625,7 +1276,7 @@ const renameValue = ref('')
 const renameVPath = ref('')
 const deleteOpen = ref(false)
 const deleteList = ref<string[]>([])
-const pickMode = ref<'move' | 'copy' | 'mkdir' | 'upload' | null>(null)
+const pickMode = ref<'move' | 'copy' | 'mkdir' | 'upload' | 'share' | null>(null)
 /** 全部文件/类型视图新建或上传时暂存所选目标目录。 */
 const pendingTarget = ref('')
 watch(mkdirOpen, (open) => {
@@ -635,11 +1286,106 @@ const infoVPath = ref('')
 const infoOpen = ref(false)
 const infoData = ref<filesApi.InfoResult | null>(null)
 /** 行内浮动菜单(定位到点击处) */
-const rowMenu = ref<{ entry: LsEntry; x: number; y: number } | null>(null)
+// 统一的行内/聚合行浮动菜单:entry 与 agg 二选一,items 在打开时算好(菜单键位与宽度依赖它)。
+const rowMenu = ref<{ items: MenuItem[]; x: number; y: number; entry?: LsEntry; agg?: AggRow } | null>(null)
+
+/** 聚合行的统计弹窗(分享访问量 / 合集条目数)。 */
+const aggStats = ref<{ title: string; rows: { label: string; value: string }[] } | null>(null)
+/** 合集内容弹窗(双击合集行打开) */
+const collRow = ref<AggRow | null>(null)
+/** 新建合集弹窗 */
+const newCollOpen = ref(false)
+const newCollName = ref('')
+const newCollBusy = ref(false)
 
 /** 加入合集选择器 */
 const collectOpen = ref(false)
 const collectVPaths = ref<string[]>([])
+
+/** 收藏夹(收藏分组):我的收藏范围内的分组条 + 「加入收藏夹」选择器 */
+const favFolders = ref<FavFolder[]>([])
+const comboOpen = ref<{ kind: 'collection' | 'favfolder'; id: string; name: string } | null>(null)
+const favPickOpen = ref(false)
+const favPickVPaths = ref<string[]>([])
+const favNewOpen = ref(false)
+const favNewName = ref('')
+const favNewBusy = ref(false)
+
+function openFavPickForSelection() {
+  if (store.selectedVPaths.length === 0) return
+  favPickVPaths.value = store.selectedVPaths
+  favPickOpen.value = true
+}
+
+function openFavFolder(f: { id: string; name: string }) {
+  comboOpen.value = { kind: 'favfolder', id: f.id, name: f.name }
+}
+// 把「我的收藏」里的条目拖到收藏夹卡片上:归入该夹(不移动磁盘文件)。
+function onFavDragStart(r: AggRow, ev: DragEvent) {
+  const vp = r.vpath || ''
+  if (!vp || !ev.dataTransfer) return
+  ev.dataTransfer.effectAllowed = 'copyMove'
+  ev.dataTransfer.setData('text/linnas-vpaths', vp)
+  ev.dataTransfer.setData('text/plain', vp)
+}
+
+async function onFavDrop(f: { id: string; name: string }, vpaths: string[]) {
+  if (!vpaths.length) return
+  try {
+    await favFoldersAdd(f.id, vpaths)
+    toast(`已加入收藏夹「${f.name}」${vpaths.length} 项`, 'ok')
+    await reloadFavFolders()
+    scheduleCounts()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '加入收藏夹失败', 'err')
+  }
+}
+
+function closeCombo() {
+  comboOpen.value = null
+}
+function onComboChanged() {
+  void reloadFavFolders()
+  void loadAgg()
+  scheduleCounts()
+}
+/** 切换左侧范围/存储库时,收起内联的合集/收藏夹详情,避免串到别的范围。 */
+watch([aggScope, () => store.libId, () => store.path], () => {
+  if (comboOpen.value) comboOpen.value = null
+})
+function openFavCreate() {
+  favNewName.value = ''
+  favNewOpen.value = true
+}
+
+function openCollectionCombo(r: AggRow) {
+  comboOpen.value = { kind: 'collection', id: r.key, name: r.name }
+}
+
+async function submitFavCreate() {
+  const name = favNewName.value.trim()
+  if (!name || favNewBusy.value) return
+  favNewBusy.value = true
+  try {
+    const f = await favFoldersCreate(name)
+    favNewName.value = ''
+    favNewOpen.value = false
+    toast(`已创建收藏夹「${f.name}」`, 'ok')
+    await reloadFavFolders()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '创建失败', 'err')
+  } finally {
+    favNewBusy.value = false
+  }
+}
+
+async function reloadFavFolders() {
+  try {
+    favFolders.value = await favFoldersList()
+  } catch {
+    favFolders.value = []
+  }
+}
 
 /** 行菜单「分享」:直接为当前文件 / 文件夹创建分享链接。 */
 const shareOpen = ref(false)
@@ -650,9 +1396,22 @@ const zipOpen = ref(false)
 const zipTarget = ref({ vpath: '', name: '' })
 
 function onRowMenu(e: LsEntry, ev: MouseEvent) {
+  const items = rowMenuItems(e)
   const x = Math.min(ev.clientX, window.innerWidth - 170)
-  const y = Math.min(ev.clientY, window.innerHeight - 40 * rowMenuItems(e).length - 16)
-  rowMenu.value = { entry: e, x, y }
+  const y = Math.min(ev.clientY, window.innerHeight - 40 * items.length - 16)
+  rowMenu.value = { items, entry: e, x, y }
+}
+
+/** 聚合卡片右上角「⋯」:菜单项按当前范围生成,并顺手把该行选进右侧详情。 */
+function onAggMenu(r: AggRow, ev: MouseEvent) {
+  ev.stopPropagation()
+  if (!aggScope.value) return
+  const items = aggMenuItems(r)
+  if (items.length === 0) return
+  aggRow.value = r
+  const x = Math.min(ev.clientX, window.innerWidth - 170)
+  const y = Math.min(ev.clientY, window.innerHeight - 40 * items.length - 16)
+  rowMenu.value = { items, agg: r, x, y }
 }
 
 function closeRowMenu() {
@@ -660,8 +1419,13 @@ function closeRowMenu() {
 }
 
 function onMenuSelect(key: string) {
-  const e = rowMenu.value?.entry
+  const menu = rowMenu.value
   closeRowMenu()
+  if (menu?.agg) {
+    void runAggAction(menu.agg, key)
+    return
+  }
+  const e = menu?.entry
   if (!e) return
   const vp = store.joinPath(e.name)
   switch (key) {
@@ -694,7 +1458,13 @@ function onMenuSelect(key: string) {
       deleteOpen.value = true
       break
     case 'info':
-      openInfo(vp)
+      // 窄屏没有常驻右栏,「详情」直接拉起底部抽屉(不自动弹,避免盖住双击目标)
+      if (narrow.value) {
+        detailEntry.value = e
+        sheetOpen.value = true
+      } else {
+        openInfo(vp)
+      }
       break
     case 'share':
       shareTarget.value = { vpath: vp, name: e.name }
@@ -804,6 +1574,7 @@ async function toggleFavorite(vp: string) {
   try {
     const items = had ? await favoritesRemove(vp) : await favoritesAdd(vp)
     favSet.value = new Set(items.map((i) => i.vpath))
+    scheduleCounts()
     toast(had ? '已取消收藏' : '已加入收藏', 'ok')
   } catch (e) {
     toast(e instanceof Error ? e.message : '操作失败', 'err')
@@ -889,22 +1660,107 @@ async function doRename() {
   }
 }
 
+/** 批量操作进度:条目级循环(删除/移动逐个走)时逐项推进,单个请求时显示不定量进度条。 */
+const batch = ref<{ label: string; total: number; done: number; failed: number; indeterminate?: boolean } | null>(null)
+
+/** 单请求的批量操作(移动/复制):只显示「进行中」,结束后收起。 */
+async function withBatchRunning<T>(label: string, fn: () => Promise<T>): Promise<T> {
+  batch.value = { label, total: 0, done: 0, failed: 0, indeterminate: true }
+  try {
+    return await fn()
+  } finally {
+    batch.value = null
+  }
+}
+
+/** 条目级批量删除/移动:带上真实进度与失败计数。 */
+async function runPerItem(
+  label: string,
+  targets: string[],
+  run: (vp: string) => Promise<unknown>,
+  onError: (vp: string, err: unknown) => void,
+): Promise<void> {
+  const state = { label, total: targets.length, done: 0, failed: 0 }
+  batch.value = state
+  for (const vp of targets) {
+    try {
+      await run(vp)
+    } catch (e) {
+      state.failed++
+      onError(vp, e)
+    }
+    state.done++
+  }
+  batch.value = null
+}
+
+/** 删除后的「撤销」:按原路径去回收站里找回,恢复到原位置。 */
+async function undoDelete(vpaths: string[]) {
+  const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/\/$/, '')
+  try {
+    const items = await trashList('')
+    const byPath = new Map(items.map((t) => [norm(t.origPath), t]))
+    const byName = new Map<string, (typeof items)[number]>()
+    for (const t of items) if (!byName.has(t.name)) byName.set(t.name, t)
+    let matched = 0
+    let ok = 0
+    for (const vp of vpaths) {
+      const hit = byPath.get(norm(vp)) ?? byName.get(vp.split('/').pop() || '')
+      if (!hit) continue
+      matched++
+      try {
+        await trashRestore(hit.id, hit.libId)
+        ok++
+      } catch {
+        /* 单项失败不影响其余撤销 */
+      }
+    }
+    if (matched === 0) {
+      toast('撤销失败:回收站里已经找不到这些条目', 'err')
+      return
+    }
+    if (ok === 0) {
+      toast('撤销失败:恢复被服务端拒绝,原目录可能已不存在', 'err')
+      return
+    }
+    toast(ok === vpaths.length ? `已撤销删除:恢复 ${ok} 项` : `已恢复 ${ok}/${vpaths.length} 项`, 'ok')
+    await store.refresh()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '撤销失败', 'err')
+  }
+}
+
+/** 把一组路径移进回收站(可撤销);批量进度条由 runPerItem 提供。 */
+async function trashPaths(vpaths: string[]) {
+  const errs: string[] = []
+  await runPerItem('删除', vpaths, (vp) => filesApi.remove(vp), (vp, e) => {
+    errs.push(`${vp.split('/').pop()}: ${e instanceof Error ? e.message : '失败'}`)
+  })
+  await store.refresh()
+  if (errs.length === 0) {
+    // 已进回收站,给一次撤销机会(撤销 = 从回收站恢复到原位置)。
+    toastAction(`已删除 ${vpaths.length} 项(进回收站)`, '撤销', () => undoDelete(vpaths))
+  } else {
+    toast(errs.slice(0, 3).join(';'), 'err')
+  }
+}
+
 async function doDelete() {
   const list = [...deleteList.value]
   deleteOpen.value = false
-  const errs: string[] = []
-  for (const vp of list) {
-    try {
-      await filesApi.remove(vp)
-    } catch (e) {
-      errs.push(`${vp.split('/').pop()}: ${e instanceof Error ? e.message : '失败'}`)
-    }
-  }
-  if (errs.length === 0) toast(`已删除 ${list.length} 项(进回收站)`, 'ok')
-  else toast(errs.slice(0, 3).join(';'), 'err')
+  if (list.length === 0) return
   store.clearSelection()
   deleteList.value = []
-  await store.refresh()
+  await trashPaths(list)
+}
+
+/**
+ * 面包屑同级下拉用:列出某个目录下的子目录。
+ * 只返回目录,文件对跳转没有意义;失败时向下抛,由面包屑自己兜底。
+ */
+async function listCrumbDirs(vpath: string): Promise<{ name: string; isDir: boolean }[]> {
+  const r = await filesApi.ls(vpath || '/')
+  return r.entries.filter((e) => e.isDir).map((e) => ({ name: e.name, isDir: true }))
 }
 
 async function onPickConfirm(dest: string) {
@@ -917,12 +1773,51 @@ async function onPickConfirm(dest: string) {
     else fileInput.value?.click()
     return
   }
+  if (mode === 'share') {
+    // 分享目录:直接拿所选目录生成链接(文件分享走行菜单「分享」)。
+    const segs = dest.split('/').filter(Boolean)
+    const libId = segs[0] || ''
+    const libName = railLibs.value.find((l) => l.id === libId)?.name || libId
+    shareTarget.value = { vpath: dest, name: segs.length > 1 ? segs[segs.length - 1] : libName }
+    shareOpen.value = true
+    return
+  }
   const vpaths = store.selectedVPaths
   if (vpaths.length === 0) return
+  const label = mode === 'move' ? '移动' : '复制'
+  const destLibId = dest.split('/')[1] ?? ''
+  const destLib = railLibs.value.find((l) => l.id === destLibId)
+  if (destLib && destLib.readOnly) {
+    toast(`「${destLib.name}」是只读存储库,不能写入`, 'err')
+    return
+  }
+  // 同库内移动不改变占用,其余情况先估算目标库空间
+  const needSpace = mode === 'copy' || destLibId !== store.libId
+  if (needSpace && destLib) {
+    let bytes = 0
+    let hasDir = false
+    for (const e of store.entries) {
+      if (!store.selected.has(store.joinPath(e.name))) continue
+      if (e.isDir) hasDir = true
+      else bytes += e.size
+    }
+    const free = Math.max(0, (destLib.freeMB ?? 0) * 1024 * 1024)
+    if (bytes > 0 && bytes > free) {
+      const ok = await askConfirm({
+        title: '目标空间可能不足',
+        text: `「${destLib.name}」剩余 ${fmtSize(free)},本次至少需要 ${fmtSize(bytes)}${hasDir ? '(未含文件夹)' : ''}。继续可能中途失败。`,
+        confirmText: '仍然继续',
+        danger: true,
+      })
+      if (!ok) return
+    }
+  }
   try {
-    const r = mode === 'move' ? await filesApi.move(vpaths, dest) : await filesApi.copy(vpaths, dest)
-    if (r.errors.length === 0) toast(`${mode === 'move' ? '移动' : '复制'}完成:${r.count} 项`, 'ok')
-    else toast(`${mode === 'move' ? '移动' : '复制'}:${r.count} 项成功,${r.errors.length} 项失败`, r.count > 0 ? 'info' : 'err')
+    const r = await withBatchRunning(`${label} ${vpaths.length} 项`, () =>
+      mode === 'move' ? filesApi.move(vpaths, dest) : filesApi.copy(vpaths, dest),
+    )
+    if (r.errors.length === 0) toast(`${label}完成:${r.count} 项`, 'ok')
+    else toast(`${label}:${r.count} 项成功,${r.errors.length} 项失败`, r.count > 0 ? 'info' : 'err')
     store.clearSelection()
     await store.refresh()
   } catch (e) {
@@ -941,7 +1836,7 @@ function onPickOpen(open: boolean) {
 // Ctrl/Cmd+单击与勾选框等价(切换多选),Shift+单击范围选中。
 // 双击判断自己做:单击会触发列表重渲染,浏览器原生 dblclick 不可靠。
 let lastClick = { vp: '', t: 0 }
-const DBL_MS = 400
+const DBL_MS = 500
 
 function entryClick(e: LsEntry, ev?: MouseEvent) {
   const idx = store.viewEntries.findIndex((x) => x.name === e.name)
@@ -974,16 +1869,27 @@ function entryClick(e: LsEntry, ev?: MouseEvent) {
 }
 
 /** 详情面板的「类型」文案:文件夹 / 扩展名大写 / 未知。 */
-function entryTypeLabel(name: string): string {
-  const i = name.lastIndexOf('.')
-  return i > 0 ? name.slice(i + 1).toUpperCase() + ' 文件' : '文件'
+// 详情面板:打开当前条目 / 类型行,以及收藏态(面板只管展示,动作都回抛到这里)。
+const detailFavorite = computed(() => (detailEntry.value ? favSet.value.has(store.joinPath(detailEntry.value.name)) : false))
+function detailOpen() {
+  if (typeRow.value) activateTypeRow(typeRow.value)
+  else if (detailEntry.value) void activateEntry(detailEntry.value)
+}
+function detailRevealType() {
+  if (typeRow.value) revealTypeRow(typeRow.value)
+}
+function detailOpenAgg() {
+  if (aggRow.value) openAggRow(aggRow.value)
+}
+function detailEnterLib() {
+  if (detailLib.value) enterLib(detailLib.value)
 }
 
 /** 右侧详情面板里的按钮:复用行内菜单的处理分支,避免两套逻辑漂移。 */
 function runDetailAction(key: string) {
   const e = detailEntry.value
   if (!e) return
-  rowMenu.value = { entry: e, x: -9999, y: -9999 }
+  rowMenu.value = { items: [], entry: e, x: -9999, y: -9999 }
   onMenuSelect(key)
 }
 
@@ -1032,6 +1938,77 @@ function onDropTo(vpath: string, e: DragEvent) {
   }
 }
 
+/** 左栏拖拽落点:库 → 移到该库根,收藏 → 加入收藏,回收站 → 确认后进回收站。 */
+async function onRailDrop({ key, event }: { key: string; event: DragEvent }) {
+  const raw = event.dataTransfer?.getData('application/x-linnaspro-vpaths')
+  if (!raw) return
+  let vpaths: string[] = []
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (Array.isArray(parsed)) vpaths = parsed.filter((v): v is string => typeof v === 'string' && !!v)
+  } catch {
+    return
+  }
+  if (!vpaths.length) return
+
+  if (key.startsWith('lib:')) {
+    const libId = key.slice(4)
+    const lib = railLibs.value.find((l) => l.id === libId)
+    const libName = lib?.name || libId
+    if (lib?.offline) {
+      toast(`「${libName}」当前离线,不能移入`, 'err')
+      return
+    }
+    const dest = `/${libId}`
+    if (store.libId === libId && store.path === dest) {
+      toast(`已经在「${libName}」根目录`, 'info')
+      return
+    }
+    if (vpaths.some((v) => dest === v || dest.startsWith(v + '/'))) {
+      toast('不能移动到自身的子目录', 'err')
+      return
+    }
+    try {
+      const r = await filesApi.move(vpaths, dest)
+      if (r.errors.length === 0) toast(`已移动 ${r.count} 项到「${libName}」`, 'ok')
+      else toast(`移动:${r.count} 项成功,${r.errors.length} 项失败`, r.count > 0 ? 'info' : 'err')
+      await store.refresh()
+      scheduleCounts()
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '移动失败', 'err')
+    }
+    return
+  }
+
+  if (key === 'favorites') {
+    let ok = 0
+    for (const vp of vpaths) {
+      try {
+        await favoritesAdd(vp)
+        ok++
+      } catch {
+        /* 单条失败不影响其它 */
+      }
+    }
+    toast(ok ? `已收藏 ${ok} 项` : '收藏失败', ok ? 'ok' : 'err')
+    if (aggScope.value === 'favorites') void loadAgg()
+    scheduleCounts()
+    return
+  }
+
+  if (key === 'trash') {
+    const yes = await askConfirm({
+      title: `把 ${vpaths.length} 项移到回收站?`,
+      text: '可以在回收站里恢复,也可以彻底删除。',
+      confirmText: '移入回收站',
+      danger: true,
+    })
+    if (!yes) return
+    await trashPaths(vpaths)
+    scheduleCounts()
+  }
+}
+
 // ---------- 拖入上传(仅限文件浏览区域,内部拖拽移动不触发) ----------
 let dragDepth = 0
 function isInternalDrag(e: DragEvent): boolean {
@@ -1060,10 +2037,96 @@ function onDrop(e: DragEvent) {
   up.setDrop(false)
   const fs = e.dataTransfer?.files
   if (fs && fs.length > 0 && store.path && !store.readonly) {
-    up.addFiles(fs, store.path)
+    requestUpload(Array.from(fs), store.path)
   }
 }
 onBeforeUnmount(() => up.setDrop(false))
+
+// ---------- 上传同名冲突 ----------
+// 服务端上传完成是 .part 直接 rename 到目标名,同名会被静默覆盖;
+// 所以进队列之前先比对当前目录,重名时让用户选 覆盖 / 跳过 / 自动改名。
+const CONFLICT_KEY = 'linnas_upload_conflict'
+const CONFLICT_MODES: { value: ConflictMode; label: string; desc: string }[] = [
+  { value: 'rename', label: '自动改名', desc: '两个都保留,新文件存为「名称 (1).ext」' },
+  { value: 'overwrite', label: '覆盖', desc: '替换同名文件,原文件内容会丢失' },
+  { value: 'skip', label: '跳过', desc: '同名文件不上传,其余照常' },
+]
+const conflictOpen = ref(false)
+const conflictFiles = ref<File[]>([])
+const conflictTarget = ref('')
+const conflictList = ref<string[]>([])
+const conflictMode = ref<ConflictMode>('rename')
+const conflictRemember = ref(false)
+
+function readRememberedConflictMode(): ConflictMode | null {
+  try {
+    const v = localStorage.getItem(CONFLICT_KEY)
+    return v === 'rename' || v === 'skip' || v === 'overwrite' ? v : null
+  } catch {
+    return null
+  }
+}
+
+/** 加入上传队列的唯一入口:有同名文件时先弹窗,没有就直接开始。 */
+function requestUpload(files: File[], dir: string) {
+  if (!files.length) return
+  const clashes = conflictNames(
+    files.map((f) => f.name),
+    store.entries.map((e) => e.name),
+  )
+  if (!clashes.length) {
+    up.addFiles(files, dir)
+    return
+  }
+  const remembered = readRememberedConflictMode()
+  if (remembered) {
+    applyUploadPlan(files, dir, remembered)
+    return
+  }
+  conflictFiles.value = files
+  conflictTarget.value = dir
+  conflictList.value = clashes
+  conflictMode.value = 'rename'
+  conflictRemember.value = false
+  conflictOpen.value = true
+}
+
+function applyUploadPlan(files: File[], dir: string, mode: ConflictMode) {
+  const plan = resolveUploadConflicts(
+    files.map((f) => ({ file: f, name: f.name })),
+    store.entries.map((e) => e.name),
+    mode,
+  )
+  if (plan.kept.length) up.addFiles(plan.kept.map((k) => k.file), dir, plan.kept.map((k) => k.name))
+  if (plan.skipped.length) {
+    toast(`已跳过 ${plan.skipped.length} 个同名文件`, 'info')
+  } else if (plan.renamed.length) {
+    const first = plan.renamed[0]
+    const more = plan.renamed.length > 1 ? ` 等 ${plan.renamed.length} 个` : ''
+    toast(`同名文件已改名上传:${first.from} → ${first.to}${more}`, 'ok')
+  }
+}
+
+function confirmUploadConflict() {
+  const files = conflictFiles.value
+  const dir = conflictTarget.value
+  const mode = conflictMode.value
+  if (conflictRemember.value) {
+    try {
+      localStorage.setItem(CONFLICT_KEY, mode)
+    } catch {
+      // 隐私模式下写不了,忽略即可
+    }
+  }
+  conflictOpen.value = false
+  conflictFiles.value = []
+  applyUploadPlan(files, dir, mode)
+}
+
+function cancelUploadConflict() {
+  conflictOpen.value = false
+  conflictFiles.value = []
+}
 
 // ---------- 上传按钮 ----------
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -1076,7 +2139,7 @@ function pickFiles() {
 function onFilesChosen(ev: Event) {
   const input = ev.target as HTMLInputElement
   const target = pendingTarget.value || store.path
-  if (input.files && input.files.length > 0 && target) up.addFiles(input.files, target)
+  if (input.files && input.files.length > 0 && target) requestUpload(Array.from(input.files), target)
   pendingTarget.value = ''
   input.value = ''
 }
@@ -1087,6 +2150,10 @@ function downloadZipSelection() {
 }
 
 const showList = computed(() => store.exists && store.viewEntries.length > 0)
+/** 分页提示只在「目录列表」里出现:聚合视图、按类型视图、库入口页都不该出现。 */
+const showLoadMore = computed(
+  () => !aggScope.value && !typeKind.value && !!store.libId && store.entries.length < store.total,
+)
 </script>
 
 <template>
@@ -1104,130 +2171,295 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
         <p class="browse__sub">{{ headSub }}</p>
       </div>
       <div v-if="canPageWrite" class="browse__acts">
-        <LnBtn variant="tonal" size="sm" icon="folder-plus" :disabled="creating" @click="openMkdir">新建文件夹</LnBtn>
-        <LnBtn variant="primary" size="sm" icon="upload" :disabled="uploading" @click="pickFiles">{{ uploading ? '上传中…' : '上传' }}</LnBtn>
+        <LnBtn variant="tonal" size="sm" icon="folder-plus" data-testid="new-folder" :disabled="creating" @click="openMkdir">新建文件夹</LnBtn>
+        <LnBtn variant="primary" size="sm" icon="upload" data-testid="upload" :disabled="uploading" @click="pickFiles">{{ uploading ? '上传中…' : '上传' }}</LnBtn>
+      </div>
+      <div v-else-if="aggScope === 'shares'" class="browse__acts">
+        <LnBtn variant="primary" size="sm" icon="link" data-testid="share-create" @click="pickMode = 'share'">新建分享</LnBtn>
+      </div>
+      <div v-else-if="aggScope === 'favorites'" class="browse__acts">
+        <LnBtn variant="primary" size="sm" icon="plus" data-testid="favfolder-create" @click="openFavCreate">新建收藏夹</LnBtn>
       </div>
       <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
     </header>
 
-    <div v-if="!aggScope" class="browse__strip">
-      <span class="browse__strip-t">存储库</span>
-      <template v-if="railLibs.length">
-        <span v-for="lib in railLibs" :key="lib.id" class="browse__strip-i">
-          <b>{{ lib.name }}</b>
-          <span>{{ libCapacity(lib) }}</span>
-          <small v-if="lib.offline">离线</small>
-          <small v-else-if="lib.readOnly">只读</small>
-        </span>
-        <span class="browse__strip-note">我的文件 = 下列存储库路径的汇总</span>
-      </template>
-      <span v-else>尚未启用存储库</span>
-    </div>
+    <div class="browse__wrap" :data-detail="detailTag ?? ''">
+      <div v-if="railOpen" class="browse__railov" @click.self="railOpen = false" />
+      <ScopeRail
+        class="browse__rail"
+        :class="{ 'browse__rail--open': railOpen }"
+        :active="scopeActive"
+        :counts="counts"
+        :libs="railLibs"
+        @select="onRailSelect($event)"
+        @drop="onRailDrop"
+      />
 
-    <div class="browse__wrap">
-      <ScopeRail class="browse__rail" :active="scopeActive" :counts="counts" @select="onRailSelect" />
-
-    <!-- 头部:面包屑 + 工具栏(聚合视图不显示) -->
-    <div v-if="!aggScope" class="browse__head">
+    <!-- 头部:范围标题/面包屑 + 工具栏(聚合视图保留工具栏) -->
+    <div class="browse__head">
       <div class="browse__head-l1">
+      <button
+        class="browse__railbtn"
+        type="button"
+        data-testid="scope-toggle"
+        aria-label="打开范围与类型"
+        @click="railOpen = true"
+      >
+        <LnIcon name="list" :size="15" /><span>范围</span>
+      </button>
+      <div v-if="aggScope" class="browse__scope" data-testid="agg-scope-title">
+        <LnIcon :name="aggInfo.ic" :size="15" />
+        <span>{{ aggInfo.title }}</span>
+        <small>· {{ aggInfo.sub }}</small>
+      </div>
       <Breadcrumb
-        v-if="store.libId && !typeKind"
+        v-else-if="store.libId && !typeKind"
         :path="store.path"
         :lib-name="store.libName"
-        @navigate="(vp) => store.jump(vp)"
+        :list-dirs="listCrumbDirs"
+        @navigate="(vp) => goToVPath(store.libId, vp, store.libName)"
         @drop-on="(e, vp) => onDropTo(vp, e)"
       />
 
-      <div v-if="!store.libId || typeKind" class="browse__scope">
-        <LnIcon :name="typeKind ? 'filter' : 'folder'" :size="15" />
-        <span>{{ typeKind ? typeLabel(typeKind) + ' · 全部存储库' : '全部文件' }}</span>
+      <div v-else-if="!typeKind" class="browse__scope">
+        <LnIcon name="folder" :size="15" />
+        <span>全部文件</span>
       </div>
-      <div v-if="store.libId && !typeKind" class="browse__tools">
-        <div class="browse__filters">
-          <LnChip
-            v-for="f in FILTERS"
-            :key="f.key"
-            :active="store.typeFilter === f.key"
-            clickable
-            @click="store.setPrefs({ typeFilter: f.key })"
-          >
-            {{ f.label }}
-          </LnChip>
-        </div>
-
-        <div class="browse__ops">
-          <LnSelect v-model="store.sortKey" class="browse__sort" :options="sortOptions" title="排序字段" />
-          <button class="browse__dir" type="button" :title="store.sortDir === 'asc' ? '升序(点击切换)' : '降序(点击切换)'" @click="toggleSortDir">
-            <LnIcon :name="store.sortDir === 'asc' ? 'arrow-up' : 'arrow-down'" :size="15" />
-          </button>
-
-          <div class="browse__viewtoggle">
-            <button
-              class="browse__vt"
-              :class="{ 'browse__vt--on': store.mode === 'list' }"
-              type="button"
-              title="列表"
-              @click="store.setPrefs({ mode: 'list' })"
-            >
-              <LnIcon name="list" :size="16" />
-            </button>
-            <button
-              class="browse__vt"
-              :class="{ 'browse__vt--on': store.mode === 'grid' }"
-              type="button"
-              title="网格"
-              @click="store.setPrefs({ mode: 'grid' })"
-            >
-              <LnIcon name="grid" :size="16" />
-            </button>
-          </div>
-
-          <label class="browse__selectall" :title="allSelected ? '取消全选' : '全选(Ctrl+A)'">
-            <input ref="selectAllRef" type="checkbox" :checked="allSelected" :disabled="store.viewEntries.length === 0" @change="store.toggleSelectAll()">
-            <span>全选</span>
-          </label>
-
-        </div>
+      <button
+        v-if="narrow"
+        class="browse__recent browse__detailbtn"
+        type="button"
+        data-testid="detail-open"
+        aria-label="查看详情"
+        @click="sheetOpen = true"
+      >
+        <LnIcon name="info" :size="15" /><span>详情</span>
+      </button>
+      <button
+        v-if="!aggScope"
+        class="browse__recent"
+        type="button"
+        data-testid="recent-btn"
+        aria-label="最近访问"
+        @click="toggleRecent"
+      >
+        <LnIcon name="refresh" :size="15" /><span>最近</span>
+      </button>
       </div>
-      <div v-else class="browse__tools browse__tools--idle">
-        <div class="browse__viewtoggle browse__viewtoggle--idle">
-          <button class="browse__vt" :class="{ 'browse__vt--on': store.mode === 'list' }" type="button" title="列表" @click="store.setPrefs({ mode: 'list' })"><LnIcon name="list" :size="16" /></button>
-          <button class="browse__vt" :class="{ 'browse__vt--on': store.mode === 'grid' }" type="button" title="网格" @click="store.setPrefs({ mode: 'grid' })"><LnIcon name="grid" :size="16" /></button>
-        </div>
+      <div class="browse__head-l2">
+      <FileToolbar
+        :type-filter="store.typeFilter"
+        :sort-key="store.sortKey"
+        :sort-dir="store.sortDir"
+        :mode="store.mode"
+        :all-selected="allSelected"
+        :some-selected="someSelected"
+        :entry-count="aggScope ? aggSorted.length : store.viewEntries.length"
+        :full="!!store.libId && !typeKind && !aggScope"
+        :show-filters="!aggScope && !!store.libId && !typeKind"
+        :show-sort="!!aggScope || (!!store.libId && !typeKind)"
+        :show-select-all="!aggScope && !!store.libId && !typeKind"
+        :compact="narrowSm"
+        @update:type-filter="(v) => store.setPrefs({ typeFilter: v })"
+        @update:sort-key="(v) => store.setPrefs({ sortKey: v })"
+        @update:sort-dir="(v) => store.setPrefs({ sortDir: v })"
+        @update:mode="(v) => store.setPrefs({ mode: v })"
+        @toggle-all="store.toggleSelectAll()"
+      />
+      <button
+        v-if="aggScope === 'trash' && aggRows.length"
+        class="agg__act agg__act--primary"
+        type="button"
+        data-testid="trash-restore-selected"
+        :disabled="!trashSel.size"
+        @click="restoreSelectedTrash"
+      >
+        恢复选中项{{ trashSel.size ? `(${trashSel.size})` : '' }}
+      </button>
+      <button
+        v-if="aggScope === 'trash' && aggRows.length"
+        class="agg__act agg__act--danger"
+        type="button"
+        data-testid="trash-empty"
+        @click="emptyTrash"
+      >
+        清空回收站
+      </button>
+      <LnBtn
+        v-if="aggScope === 'collections'"
+        variant="primary"
+        size="sm"
+        icon="plus"
+        data-testid="collection-create"
+        @click="openCollectionCreate"
+      >
+        新建合集
+      </LnBtn>
       </div>
-      </div>
+      <form
+        v-if="pathOpen"
+        class="browse__jump"
+        data-testid="path-jump"
+        @submit.prevent="submitJump"
+      >
+        <LnIcon name="move" :size="15" />
+        <input
+          ref="jumpInput"
+          v-model="jumpValue"
+          class="browse__jump-in"
+          data-testid="path-jump-input"
+          placeholder="/lib1/家庭影音 —— 输入后回车跳转,支持 /libN 或当前库内路径"
+          spellcheck="false"
+          autocomplete="off"
+          @keydown.esc.stop="closeJump"
+        >
+        <span class="browse__jump-hint">Enter 跳转 · Esc 取消</span>
+      </form>
     </div>
 
     <!-- 内容:左侧列表/网格 + 右侧详情(单击本体时出现) -->
     <div class="browse__body" :class="{ 'browse__body--split': showDetail }">
-      <div class="browse__main">
+      <div ref="mainRef" class="browse__main" @scroll.passive="onMainScroll">
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
-      <div v-if="aggScope" class="agg">
-        <div class="agg__head">
-          <span class="agg__ic"><LnIcon :name="aggInfo.ic" :size="15" /></span>
-          <b>{{ aggInfo.title }}</b>
-          <span class="agg__dot">·</span>
-          <span class="agg__sub">{{ aggInfo.sub }}</span>
-          <span class="agg__count">{{ aggRows.length }} 项</span>
+      <div v-if="comboOpen" class="agg__combo" data-testid="agg-combo">
+        <ComboView
+          embedded
+          :kind-prop="comboOpen.kind"
+          :id-prop="comboOpen.id"
+          :name-prop="comboOpen.name"
+          @back="closeCombo"
+          @changed="onComboChanged"
+        />
+      </div>
+      <div v-else-if="aggScope" class="agg">
+        <!-- 我的收藏:收藏夹分组条(文件夹样式卡片;把收藏的文件拖上去即归入) -->
+        <FavFolderBar
+          v-if="aggScope === 'favorites'"
+          :folders="favFolders"
+          @open="openFavFolder"
+          @drop="onFavDrop"
+        />
+        <!-- 回收站:表格 + 多选(参考设计稿:名称 / 大小 / 原位置 / 删除时间 / 剩余 + 恢复·彻底删除) -->
+        <div v-if="aggScope === 'trash' && aggSorted.length && store.mode === 'list'" class="trash" data-testid="trash-table">
+          <div class="trash__head">
+            <label class="trash__check">
+              <input
+                type="checkbox"
+                data-testid="trash-select-all"
+                :checked="trashAllSelected"
+                :indeterminate.prop="trashSomeSelected"
+                @change="toggleTrashAll"
+              >
+            </label>
+            <span>名称</span>
+            <span>大小</span>
+            <span>原位置</span>
+            <span>删除时间</span>
+            <span>剩余</span>
+            <span />
+          </div>
+          <div
+            v-for="r in aggSorted"
+            :key="r.key"
+            class="trash__row"
+            :class="{ 'is-sel': trashSel.has(r.key), 'is-cur': aggRow?.key === r.key }"
+          >
+            <label class="trash__check">
+              <input
+                type="checkbox"
+                data-testid="trash-check"
+                :checked="trashSel.has(r.key)"
+                @change="toggleTrashSel(r.key)"
+              >
+            </label>
+            <span class="trash__name">
+              <span class="trash__ic" :data-kind="r.isDir ? 'dir' : fileKind(r.name)">
+                <LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="16" />
+              </span>
+              <span class="trash__nm" :title="r.name" @click="aggRow = r">{{ r.name }}</span>
+            </span>
+            <span class="trash__size">{{ r.size ? fmtSize(r.size) : '—' }}</span>
+            <span class="trash__path" :title="r.path">{{ r.path || '—' }}</span>
+            <span class="trash__time">{{ fmtTime(r.time ?? 0) }}</span>
+            <span class="trash__remain">{{ remainText(r.time) }}</span>
+            <span class="trash__ops">
+              <LnBtn size="sm" variant="ghost" data-testid="trash-restore" @click="restoreAggRow(r)">恢复</LnBtn>
+              <LnBtn size="sm" variant="danger" data-testid="trash-purge" @click="runAggAction(r, 'purge')">彻底删除</LnBtn>
+            </span>
+          </div>
         </div>
-        <div v-if="aggRows.length" class="agg__grid">
-          <button
-            v-for="r in aggRows"
+        <div
+          v-else-if="aggSorted.length"
+          class="agg__grid"
+          :class="{ 'agg__grid--list': store.mode === 'list', 'agg__grid--shares': aggScope === 'shares' && store.mode === 'grid' }"
+        >
+          <div
+            v-for="r in aggSorted"
             :key="r.key"
             class="aggcard"
-            :class="{ 'is-cur': aggRow?.key === r.key }"
-            type="button"
+            :class="{ 'is-cur': aggRow?.key === r.key, 'aggcard--share': aggScope === 'shares', 'aggcard--drag': aggScope === 'favorites' }"
+            :draggable="aggScope === 'favorites' && !!r.vpath"
+            @dragstart="onFavDragStart(r, $event)"
             :title="r.path || r.name"
-            @click="aggRow = r"
-            @dblclick="openAggRow(r)"
           >
-            <div class="aggcard__thumb"><LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="26" /></div>
-            <div class="aggcard__name">{{ r.name }}</div>
-            <div class="aggcard__meta">{{ r.sub || (r.libName ? r.libName + ' · ' + (r.path || '/') : '') }}</div>
-          </button>
+            <!-- 分享:卡内直接给链接/有效期/下载/访问 + 复制·统计·撤销(对齐设计稿) -->
+            <div v-if="aggScope === 'shares'" class="sharecard" @click="onAggCardClick(r)" @dblclick="openAggRow(r)">
+              <div class="sharecard__head">
+                <span class="sharecard__ic"><LnIcon name="link" :size="18" /></span>
+                <span class="sharecard__name" :title="r.name">{{ r.name }}</span>
+                <span
+                  v-for="c in r.chips || []"
+                  :key="c"
+                  class="sharecard__chip"
+                  :class="{
+                    'sharecard__chip--warn': c === '已失效' || c === '禁下载',
+                    'sharecard__chip--ok': c === '公开',
+                    'sharecard__chip--info': c === '口令' || c === '一次性',
+                  }"
+                >{{ c }}</span>
+              </div>
+              <p class="sharecard__path" :title="r.path">{{ r.libName }} · {{ r.path || '/' }}</p>
+              <dl class="sharecard__rows">
+                <div v-for="f in r.fields || []" :key="f.label" class="sharecard__row">
+                  <dt>{{ f.label }}</dt>
+                  <dd :class="{ 'is-link': f.label === '链接' }" :title="f.value">{{ f.value }}</dd>
+                </div>
+              </dl>
+              <div class="sharecard__ops">
+                <button type="button" class="sharecard__op" data-testid="share-card-copy" @click.stop="runAggAction(r, 'copy')">复制</button>
+                <button type="button" class="sharecard__op" data-testid="share-card-edit" @click.stop="runAggAction(r, 'editlink')">改码</button>
+                <button type="button" class="sharecard__op" data-testid="share-card-stats" @click.stop="runAggAction(r, 'stats')">统计</button>
+                <button type="button" class="sharecard__op sharecard__op--danger" data-testid="share-card-revoke" @click.stop="runAggAction(r, 'revoke')">撤销</button>
+              </div>
+            </div>
+            <button v-else class="aggcard__main" type="button" @click="onAggCardClick(r)" @dblclick="openAggRow(r)">
+              <div class="aggcard__thumb"><LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="26" /></div>
+              <div class="aggcard__name">{{ r.name }}</div>
+              <div class="aggcard__meta">{{ r.sub || (r.libName ? r.libName + ' · ' + (r.path || '/') : '') }}</div>
+            </button>
+            <button
+              v-if="aggScope !== 'shares'"
+              class="aggcard__more"
+              type="button"
+              title="更多操作"
+              data-testid="agg-more"
+              @click="onAggMenu(r, $event)"
+            >
+              <LnIcon name="more" :size="14" />
+            </button>
+          </div>
         </div>
-        <div v-else class="agg__empty">{{ aggLoading ? '加载中…' : '这个范围还没有内容' }}</div>
+        <LnSkeleton v-if="aggLoading" :rows="5" variant="rows" class="agg__skel" />
+        <LnEmptyState
+          v-else
+          compact
+          :icon="aggInfo.ic"
+          :title="aggEmptyTitle"
+          :hint="aggEmptyHint"
+          class="agg__empty"
+          data-testid="agg-empty"
+        />
       </div>
       <LibraryGrid
         v-else-if="!store.libId && !typeKind"
@@ -1242,7 +2474,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
           <span class="tv__title">{{ typeLabel(typeKind) }} · 全部存储库</span>
           <span class="tv__sub">共 {{ typeTotal }} 项 · 已隐藏「媒体库不可见」的内容</span>
         </div>
-        <div class="tv__list">
+        <div class="tv__list" :class="{ 'tv__list--grid': store.mode === 'grid' }">
           <button
             v-for="h in typeItems"
             :key="h.vpath"
@@ -1253,9 +2485,21 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
             @click="typeRow = h"
             @dblclick="activateTypeRow(h)"
           >
-            <LnIcon :name="fileIcon(h.name, false)" :size="16" class="tvrow__ic" />
+            <span class="tvrow__thumb" :data-kind="typeKind">
+              <img
+                v-if="typeThumbable && !tvThumbFailed.has(h.vpath)"
+                :src="filesApi.thumbUrl(h.vpath, 320)"
+                alt=""
+                loading="lazy"
+                decoding="async"
+                @error="markTvThumbFailed(h.vpath)"
+              >
+              <LnIcon v-else :name="fileIcon(h.name, false)" :size="30" />
+              <span v-if="typeKind === 'video'" class="tvrow__play"><LnIcon name="play" :size="20" /></span>
+              <span class="tvrow__kbd">{{ typeLabel(typeKind) }}</span>
+            </span>
             <span class="tvrow__main">
-              <span class="tvrow__name">{{ h.name }}</span>
+              <span class="tvrow__name" :title="h.name">{{ h.name }}</span>
               <span class="tvrow__dir">{{ h.libName }} · {{ h.dir }}</span>
             </span>
             <span class="tvrow__size">{{ fmtSize(h.size) }}</span>
@@ -1275,202 +2519,177 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
           hint="换个类型看看,或者先把文件上传到存储库"
         />
       </div>
-      <LnEmptyState v-else-if="!store.exists" icon="info" title="目录不存在" :hint="store.errorMsg">
-        <LnBtn variant="tonal" size="sm" icon="chevron-left" @click="store.goUp()">返回上一级</LnBtn>
+      <LnErrorState
+        v-else-if="!store.exists"
+        :title="store.errorMsg ? '目录读取失败' : '目录不存在'"
+        :hint="store.errorMsg || '它可能已被删除或移动;返回上一级或重新加载看看'"
+        :busy="store.loading"
+        @retry="store.refresh()"
+      />
+      <LnEmptyState
+        v-else-if="!showList && store.typeFilter !== 'all' && store.entries.length > 0"
+        icon="filter"
+        data-testid="filter-empty"
+        title="当前筛选下没有文件"
+        :hint="`已按「${FILTER_LABELS[store.typeFilter] ?? store.typeFilter}」筛选,隐藏了 ${store.entries.length} 项。`"
+      >
+        <LnBtn
+          variant="tonal"
+          size="sm"
+          icon="x"
+          data-testid="clear-type-filter"
+          @click="store.setPrefs({ typeFilter: 'all' })"
+        >查看全部</LnBtn>
       </LnEmptyState>
       <LnEmptyState
         v-else-if="!showList"
         icon="folder"
-        :title="store.typeFilter === 'all' ? '这里是空的' : '该类型下没有文件'"
-        :hint="store.typeFilter === 'all' ? '把文件拖进页面即可上传' : '换个筛选类型试试'"
+        :title="'这里是空的'"
+        hint="把文件拖进页面即可上传"
       >
-        <LnBtn v-if="!store.readonly" variant="primary" size="sm" icon="upload" @click="pickFiles">上传文件</LnBtn>
+        <LnBtn v-if="!store.readonly" variant="primary" size="sm" icon="upload" data-testid="upload-empty" @click="pickFiles">上传文件</LnBtn>
       </LnEmptyState>
 
       <template v-else>
-        <!-- 列表 -->
-        <div v-if="store.mode === 'list'" class="browse__list">
-          <FileEntry
-            v-for="(e, i) in visibleEntries"
-            :key="e.name"
-            :entry="e"
-            :vpath="store.joinPath(e.name)"
-            mode="list"
-            :selected="store.selected.has(store.joinPath(e.name))"
-            :active="detailEntry?.name === e.name"
-            :clipboard-active="false"
-            :hidden="isHidden(store.joinPath(e.name))"
-            @open="(ev) => entryClick(e, ev)"
-            @toggle-select="store.toggleSelect(store.joinPath(e.name))"
-            @menu="(ev) => onRowMenu(e, ev)"
-            @drag-start="onDragStart(e, $event)"
-            @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
-            :class="{ 'is-cursor': i === cursor && detailEntry?.name !== e.name }"
-          />
+        <!-- 批量操作进度:删除逐项推进,移动/复制单请求为不定量 -->
+        <div v-if="batch" class="browse__batch" data-testid="batch-progress" role="status">
+          <span class="browse__batch-label">
+            {{ batch.label }}<template v-if="!batch.indeterminate"> {{ batch.done }}/{{ batch.total }}</template>
+            <template v-if="batch.failed"> · {{ batch.failed }} 项失败</template>
+          </span>
+          <div class="browse__batch-track" :class="{ 'is-indeterminate': batch.indeterminate }">
+            <div
+              v-if="!batch.indeterminate"
+              class="browse__batch-fill"
+              :style="{ width: `${Math.round(((batch.done || 0) / Math.max(1, batch.total)) * 100)}%` }"
+            />
+          </div>
         </div>
+        <div v-if="padTop" class="browse__pad" :style="{ height: `${padTop}px` }" aria-hidden="true" />
+        <FileList
+          v-if="store.mode === 'list'"
+          :entries="windowedEntries"
+          :dir-path="store.path"
+          :selected="store.selected"
+          :active-name="detailEntry?.name"
+          :cursor="cursor"
+          :is-hidden="isHidden"
+          :sort-key="store.sortKey"
+          :sort-dir="store.sortDir"
+          @open="entryClick"
+          @toggle="(vp) => store.toggleSelect(vp)"
+          @menu="onRowMenu"
+          @drag-start="onDragStart"
+          @drop-on="onDropTo"
+          @sort="toggleSort"
+        />
+        <FileGrid
+          v-else
+          :entries="windowedEntries"
+          :dir-path="store.path"
+          :selected="store.selected"
+          :active-name="detailEntry?.name"
+          :cursor="cursor"
+          :is-hidden="isHidden"
+          @open="entryClick"
+          @toggle="(vp) => store.toggleSelect(vp)"
+          @menu="onRowMenu"
+          @drag-start="onDragStart"
+          @drop-on="onDropTo"
+        />
 
-        <!-- 网格 -->
-        <div v-else class="browse__grid">
-          <FileEntry
-            v-for="(e, i) in visibleEntries"
-            :key="e.name"
-            :entry="e"
-            :vpath="store.joinPath(e.name)"
-            mode="grid"
-            :selected="store.selected.has(store.joinPath(e.name))"
-            :active="detailEntry?.name === e.name"
-            :hidden="isHidden(store.joinPath(e.name))"
-            @open="(ev) => entryClick(e, ev)"
-            @toggle-select="store.toggleSelect(store.joinPath(e.name))"
-            @menu="(ev) => onRowMenu(e, ev)"
-            @drag-start="onDragStart(e, $event)"
-            @drop-on="(ev) => onDropTo(store.joinPath(e.name), ev)"
-            :class="{ 'is-cursor': i === cursor && detailEntry?.name !== e.name }"
-          />
-        </div>
-
-        <!-- 长列表分批渲染:剩余条目在滚动到底部或点击时追加 -->
-        <div v-if="hasMoreEntries" class="browse__more">
-          <LnBtn variant="tonal" size="sm" @click="loadMoreEntries">
-            加载更多 · 剩余 {{ store.viewEntries.length - renderLimit }} 项
-          </LnBtn>
-        </div>
+        <div v-if="padBottom" class="browse__pad" :style="{ height: `${padBottom}px` }" aria-hidden="true" />
 
       </template>
     </template>
-        <p class="browse__stats">{{ contentStats }}</p>
+        <div v-if="showLoadMore" class="browse__more" data-testid="load-more">
+          <span class="browse__more-text">
+            大目录已分页:已加载 {{ store.entries.length }} / {{ store.total }} 项,排序与筛选仅对已加载部分生效。
+          </span>
+          <LnBtn variant="tonal" size="sm" :loading="store.loading" @click="store.loadMore()">继续加载</LnBtn>
+        </div>
+        <p ref="statsRef" class="browse__stats">{{ contentStats }}</p>
       </div>
 
-      <aside v-if="!detailEntry && !detailLib && typeRow" class="bwdetail" aria-label="文件详情">
-        <div class="bwdetail__hd">
-          <span class="bwdetail__hd-t">详情</span>
-          <button class="bwdetail__x" type="button" title="关闭" @click="typeRow = null">
-            <LnIcon name="x" :size="14" />
-          </button>
-        </div>
-        <div class="bwdetail__prev"><LnIcon :name="fileIcon(typeRow.name, false)" :size="34" /></div>
-        <div class="bwdetail__name2" :title="typeRow.name">{{ typeRow.name }}</div>
-        <dl class="bwdetail__rows">
-          <div><dt>存储库</dt><dd>{{ typeRow.libName }}</dd></div>
-          <div><dt>目录</dt><dd class="bwdetail__path" :title="typeRow.dir">{{ typeRow.dir }}</dd></div>
-          <div><dt>大小</dt><dd>{{ fmtSize(typeRow.size) }}</dd></div>
-          <div><dt>修改</dt><dd>{{ fmtTime(typeRow.modTime) }}</dd></div>
-        </dl>
-        <div class="bwdetail__grid">
-          <button class="bwdetail__op bwdetail__op--primary" type="button" @click="activateTypeRow(typeRow)">打开</button>
-          <button class="bwdetail__op" type="button" title="跳到该文件所在的存储库目录" @click="revealTypeRow(typeRow)">定位</button>
-        </div>
-      </aside>
-
-      <aside v-if="detailEntry" class="bwdetail" aria-label="条目详情">
-        <div class="bwdetail__hd">
-          <span class="bwdetail__hd-t">详情</span>
-          <button class="bwdetail__x" type="button" title="关闭" @click="detailEntry = null">
-            <LnIcon name="x" :size="14" />
-          </button>
-        </div>
-        <div class="bwdetail__prev" :class="{ 'bwdetail__prev--dir': detailEntry.isDir }">
-          <LnIcon :name="detailEntry.isDir ? 'folder' : fileIcon(detailEntry.name, false)" :size="detailEntry.isDir ? 44 : 34" />
-        </div>
-        <div class="bwdetail__name2" :title="detailEntry.name">{{ detailEntry.name }}</div>
-        <dl class="bwdetail__rows">
-          <div><dt>类型</dt><dd>{{ detailEntry.isDir ? '文件夹' : entryTypeLabel(detailEntry.name) }}</dd></div>
-          <div><dt>{{ detailEntry.isDir ? '包含' : '大小' }}</dt><dd>{{ detailEntry.isDir ? '—' : fmtSize(detailEntry.size) }}</dd></div>
-          <div><dt>修改</dt><dd>{{ fmtTime(detailEntry.modTime) }}</dd></div>
-          <div><dt>位置</dt><dd class="bwdetail__path" :title="store.joinPath(detailEntry.name)">{{ store.path }}</dd></div>
-        </dl>
-        <div class="bwdetail__chips">
-          <button v-if="!detailEntry.isDir" class="bwdetail__chip" type="button" @click="runDetailAction('download')"><LnIcon name="download" :size="13" />下载</button>
-          <button class="bwdetail__chip" type="button" @click="runDetailAction('share')"><LnIcon name="link" :size="13" />分享</button>
-          <button class="bwdetail__chip" type="button" @click="runDetailAction('fav')">
-            <LnIcon name="star" :size="13" />{{ favSet.has(store.joinPath(detailEntry.name)) ? '取消收藏' : '收藏' }}
-          </button>
-        </div>
-        <div class="bwdetail__grid">
-          <button class="bwdetail__op bwdetail__op--primary" type="button" @click="activateEntry(detailEntry)">打开</button>
-          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('rename')">重命名</button>
-          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('move')">移动到</button>
-          <button v-if="!store.readonly" class="bwdetail__op" type="button" @click="runDetailAction('copy')">复制到</button>
-          <button class="bwdetail__op" type="button" @click="runDetailAction('zip')">{{ detailEntry.isDir ? '打包下载' : 'Zip 下载' }}</button>
-          <button v-if="!store.readonly" class="bwdetail__op bwdetail__op--danger" type="button" @click="runDetailAction('delete')">删除</button>
-        </div>
-      </aside>
-
-      <!-- 详情常驻:未选中时显示空态(参照 v9) -->
-      <aside v-if="aggRow" class="bwdetail" aria-label="条目详情">
-        <div class="bwdetail__hd">
-          <span class="bwdetail__hd-t">详情</span>
-          <button class="bwdetail__x" type="button" title="关闭" @click="aggRow = null">
-            <LnIcon name="x" :size="14" />
-          </button>
-        </div>
-        <div class="bwdetail__prev" :class="{ 'bwdetail__prev--dir': aggRow.isDir }">
-          <LnIcon :name="aggRow.isDir ? 'folder' : fileIcon(aggRow.name, false)" :size="aggRow.isDir ? 44 : 34" />
-        </div>
-        <div class="bwdetail__name2" :title="aggRow.name">{{ aggRow.name }}</div>
-        <dl class="bwdetail__rows">
-          <div><dt>类型</dt><dd>{{ aggRow.isDir ? '文件夹' : entryTypeLabel(aggRow.name) }}</dd></div>
-          <div v-if="aggRow.size"><dt>大小</dt><dd>{{ fmtSize(aggRow.size) }}</dd></div>
-          <div v-if="aggRow.libName"><dt>存储库</dt><dd>{{ aggRow.libName }}</dd></div>
-          <div v-if="aggRow.path"><dt>路径</dt><dd class="bwdetail__path" :title="aggRow.path">{{ aggRow.path }}</dd></div>
-          <div v-if="aggRow.time"><dt>时间</dt><dd>{{ fmtTime(aggRow.time) }}</dd></div>
-        </dl>
-        <div class="bwdetail__grid">
-          <button class="bwdetail__op bwdetail__op--primary bwdetail__op--wide" type="button" @click="openAggRow(aggRow)">打开</button>
-        </div>
-      </aside>
-
-      <aside v-if="!detailEntry && !detailLib && !typeRow && !aggRow" class="bwdetail" aria-label="详情">
-        <div class="bwdetail__hd">
-          <span class="bwdetail__hd-t">详情</span>
-        </div>
-        <div class="bwdetail__idle">
-          <div class="bwdetail__idle-ic"><LnIcon name="file" :size="24" /></div>
-          <b>未选择</b>
-          <small>点击文件查看详情；选中后可下载、分享、<br>重命名、移动或删除</small>
-          <div class="bwdetail__idle-num">{{ store.libId ? store.entries.length : railLibs.length }}</div>
-          <small>{{ store.libId ? '当前目录条目' : '存储库' }}</small>
-        </div>
-      </aside>
-
-      <aside v-if="!detailEntry && detailLib" class="bwdetail" aria-label="存储库详情">
-        <div class="bwdetail__hd">
-          <span class="bwdetail__hd-t">详情</span>
-          <button class="bwdetail__x" type="button" title="关闭" @click="detailLib = null">
-            <LnIcon name="x" :size="14" />
-          </button>
-        </div>
-        <div class="bwdetail__prev bwdetail__prev--dir"><LnIcon name="drive" :size="40" /></div>
-        <div class="bwdetail__name2" :title="detailLib.name">{{ detailLib.name }}</div>
-        <dl class="bwdetail__rows">
-          <div><dt>路径</dt><dd :title="detailLib.path">{{ detailLib.path }}</dd></div>
-          <div><dt>容量</dt><dd>{{ fmtSize((detailLib.totalMB || 0) * 1024 * 1024) }}</dd></div>
-          <div><dt>已用</dt><dd>{{ fmtSize(Math.max(0, (detailLib.totalMB || 0) - (detailLib.freeMB || 0)) * 1024 * 1024) }}</dd></div>
-          <div><dt>可用</dt><dd>{{ fmtSize((detailLib.freeMB || 0) * 1024 * 1024) }}</dd></div>
-          <div><dt>文件</dt><dd>{{ fmtInt(detailLib.files || 0) }} 个</dd></div>
-          <div><dt>属性</dt><dd>{{ detailLib.offline ? '离线' : detailLib.readOnly ? '只读' : '可读写' }}</dd></div>
-        </dl>
-        <div class="bwdetail__grid">
-          <button class="bwdetail__op bwdetail__op--primary bwdetail__op--wide" type="button" @click="enterLib(detailLib)">进入此库</button>
-        </div>
-      </aside>
+      <div v-if="narrow && sheetOpen" class="browse__sheetmask" @click.self="sheetOpen = false" />
+      <DetailPanel
+        v-if="!narrow || sheetOpen"
+        class="browse__detail"
+        :class="{ 'is-open': sheetOpen }"
+        :tag="detailTag"
+        :entry="detailEntry"
+        :type-row="typeRow"
+        :agg-row="aggRow"
+        :lib="detailLib"
+        :dir-path="store.path"
+        :idle-summary="idleSummary"
+        :favorite="detailFavorite"
+        :readonly="store.readonly"
+        :agg-actions="aggRowActions"
+        :agg-open-label="aggOpenLabel"
+        @close="clearDetail(); sheetOpen = false"
+        @action="runDetailAction"
+        @open="detailOpen"
+        @reveal-type="detailRevealType"
+        @open-agg="detailOpenAgg"
+        @agg-action="runAggRowAction"
+        @enter-lib="detailEnterLib"
+      />
     </div>
 
     <!-- 行内浮动菜单(定位到点击处) -->
     <Teleport to="body">
       <div v-if="rowMenu" class="rowmenu-mask" @click="closeRowMenu" @contextmenu.prevent="closeRowMenu">
-        <div class="rowmenu" :style="{ left: `${rowMenu.x}px`, top: `${rowMenu.y}px` }">
+        <div class="rowmenu ln-pop" :style="{ left: `${rowMenu.x}px`, top: `${rowMenu.y}px` }">
           <button
-            v-for="it in rowMenuItems(rowMenu.entry)"
+            v-for="it in rowMenu.items"
             :key="it.key"
-            class="rowmenu__item"
-            :class="{ 'rowmenu__item--danger': it.danger, 'rowmenu__item--disabled': it.disabled }"
+            class="rowmenu__item ln-pop__item"
+            :class="{ 'ln-pop__item--danger': it.danger, 'ln-pop__item--disabled': it.disabled }"
             type="button"
             @click.stop="onMenuSelect(it.key)"
           >
-            <LnIcon v-if="it.icon" :name="it.icon" :size="15" />
-            <span>{{ it.label }}</span>
+            <LnIcon v-if="it.icon" :name="it.icon" :size="15" class="ln-pop__icon" />
+            <span class="ln-pop__label">{{ it.label }}</span>
           </button>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- 最近访问(锚定按钮下方) -->
+    <Teleport to="body">
+      <div v-if="recentOpen" class="recentmask" @click="recentOpen = false">
+        <div
+          class="recentpop ln-pop"
+          data-testid="recent-pop"
+          :style="{ left: `${recentPos.x}px`, top: `${recentPos.y}px` }"
+        >
+          <div class="recentpop__head">
+            <span>最近访问</span>
+            <button
+              v-if="recent.length"
+              class="recentpop__clear"
+              type="button"
+              data-testid="recent-clear"
+              @click.stop="clearRecent"
+            >
+              清空
+            </button>
+          </div>
+          <button
+            v-for="r in recent"
+            :key="r.vpath"
+            class="recentpop__item ln-pop__item"
+            type="button"
+            data-testid="recent-item"
+            :title="r.vpath"
+            @click.stop="openRecent(r)"
+          >
+            <LnIcon name="folder" :size="15" class="ln-pop__icon" />
+            <span class="recentpop__name ln-pop__label">{{ recentText(r) }}</span>
+            <span class="recentpop__ago ln-pop__hint">{{ formatAgo(r.at, Date.now()) }}</span>
+          </button>
+          <div v-if="!recent.length" class="recentpop__empty">还没有访问记录</div>
         </div>
       </div>
     </Teleport>
@@ -1479,6 +2698,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
     </div>
 
     <SelectionBar
+      :offset-bottom="selbarOffset"
       v-if="store.hasSelection && store.libId && !typeKind && !aggScope"
       :count="store.selected.size"
       :total="store.viewEntries.length"
@@ -1486,10 +2706,64 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       @move="pickMode = 'move'"
       @copy="pickMode = 'copy'"
       @collect="openCollectForSelection"
+      @fav="openFavPickForSelection"
       @zip="downloadZipSelection"
       @remove="deleteList = store.selectedVPaths; deleteOpen = true"
       @clear="store.clearSelection()"
     />
+
+    <!-- 新建收藏夹 -->
+    <LnModal v-model="favNewOpen" title="新建收藏夹" width="380px">
+      <LnField label="收藏夹名称">
+        <LnInput v-model="favNewName" data-testid="favfolder-new-input" :maxlength="100" @keyup.enter="submitFavCreate" />
+      </LnField>
+      <template #footer>
+        <LnBtn variant="ghost" @click="favNewOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :disabled="!favNewName.trim() || favNewBusy" data-testid="favfolder-new-submit" @click="submitFavCreate">创建</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 上传同名冲突 -->
+    <LnModal v-model="conflictOpen" title="目标文件夹已有同名文件" width="460px">
+      <div class="conflict" data-testid="upload-conflict">
+        <p class="conflict__lead">
+          {{ conflictList.length }} 个待上传文件与当前目录重名:
+        </p>
+        <ul class="conflict__list">
+          <li v-for="n in conflictList.slice(0, 5)" :key="n">{{ n }}</li>
+          <li v-if="conflictList.length > 5" class="conflict__more">
+            …等 {{ conflictList.length }} 个
+          </li>
+        </ul>
+        <div class="conflict__modes" role="radiogroup" aria-label="同名文件处理方式">
+          <label
+            v-for="m in CONFLICT_MODES"
+            :key="m.value"
+            class="conflict__mode"
+            :class="{ 'is-on': conflictMode === m.value }"
+          >
+            <input
+              v-model="conflictMode"
+              type="radio"
+              :value="m.value"
+              :data-testid="`conflict-mode-${m.value}`"
+            />
+            <span class="conflict__mode-main">{{ m.label }}</span>
+            <span class="conflict__mode-desc">{{ m.desc }}</span>
+          </label>
+        </div>
+        <label class="conflict__remember">
+          <input v-model="conflictRemember" type="checkbox" data-testid="conflict-remember" />
+          记住这次选择,以后按同样方式处理
+        </label>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" data-testid="conflict-cancel" @click="cancelUploadConflict">取消</LnBtn>
+        <LnBtn variant="primary" data-testid="conflict-go" @click="confirmUploadConflict">
+          开始上传
+        </LnBtn>
+      </template>
+    </LnModal>
 
     <!-- 新建文件夹 -->
     <LnModal v-model="mkdirOpen" title="新建文件夹" width="380px">
@@ -1513,6 +2787,82 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       </template>
     </LnModal>
 
+    <!-- 聚合行统计(分享访问量 / 合集条目数) -->
+    <LnModal
+      :model-value="!!aggStats"
+      width="420px"
+      @update:model-value="(v: boolean) => { if (!v) aggStats = null }"
+    >
+      <template #header>
+        <div class="browse__delhead">
+          <span class="browse__delhead-icon"><LnIcon name="chart" :size="20" /></span>
+          <h2 class="browse__delhead-title">{{ aggStats?.title }}</h2>
+        </div>
+      </template>
+      <dl class="browse__statrows" data-testid="agg-stats">
+        <div v-for="row in aggStats?.rows || []" :key="row.label">
+          <dt>{{ row.label }}</dt>
+          <dd>{{ row.value }}</dd>
+        </div>
+      </dl>
+      <template #footer>
+        <LnBtn variant="ghost" @click="aggStats = null">关闭</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 新建合集 -->
+    <LnModal
+      v-model="newCollOpen"
+      title="新建合集"
+      width="420px"
+    >
+      <p class="collview__hint">合集把不同目录里的文件聚在一起,不会移动或复制原文件。</p>
+      <LnField label="合集名称">
+        <LnInput v-model="newCollName" placeholder="例如:春节留影" @enter="submitCollectionCreate" />
+      </LnField>
+      <template #footer>
+        <LnBtn variant="ghost" @click="newCollOpen = false">取消</LnBtn>
+        <LnBtn
+          variant="primary"
+          :loading="newCollBusy"
+          :disabled="!newCollName.trim()"
+          data-testid="collection-create-ok"
+          @click="submitCollectionCreate"
+        >
+          创建
+        </LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 合集内容(双击合集行):点条目直接定位到所在目录 -->
+    <LnModal
+      :model-value="!!collRow"
+      :title="collRow?.name ?? '合集内容'"
+      width="520px"
+      @update:model-value="(v: boolean) => { if (!v) collRow = null }"
+    >
+      <p class="collview__hint">共 {{ collRow?.lines?.length ?? 0 }} 项内容,点一条就跳到它所在的目录。</p>
+      <div class="collview">
+        <button
+          v-for="line in collRow?.lines ?? []"
+          :key="line"
+          class="collview__item"
+          type="button"
+          data-testid="collview-item"
+          :title="line"
+          @click="openCollEntry(line)"
+        >
+          <LnIcon name="file" :size="15" />
+          <span class="collview__name">{{ line.split('/').pop() }}</span>
+          <span class="collview__path">{{ line }}</span>
+        </button>
+        <p v-if="!(collRow?.lines?.length ?? 0)" class="collview__hint">这个合集还没有内容。</p>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" @click="collRow = null">关闭</LnBtn>
+      </template>
+    </LnModal>
+
     <!-- 删除确认 -->
     <LnModal v-model="deleteOpen" width="420px">
       <template #header>
@@ -1530,7 +2880,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
       </ul>
       <template #footer>
         <LnBtn variant="ghost" @click="deleteOpen = false">取消</LnBtn>
-        <LnBtn variant="danger" @click="doDelete">删除</LnBtn>
+        <LnBtn variant="danger" data-testid="delete-confirm" @click="doDelete">删除</LnBtn>
       </template>
     </LnModal>
 
@@ -1539,6 +2889,24 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 
     <!-- 加入合集 -->
     <CollectionPickModal v-model:open="collectOpen" :vpaths="collectVPaths" />
+    <FavFolderPickModal v-model:open="favPickOpen" :vpaths="favPickVPaths" />
+
+    <!-- 改分享码(分享链接 /s/<code> 可自定义) -->
+    <LnModal v-model="shareCodeOpen" title="修改分享链接" width="440px">
+      <div class="sharecode">
+        <p class="sharecode__hint">
+          分享链接由自己定,便于记忆与分发。只能用 4~32 位字母、数字、<code>-</code> 或 <code>_</code>;留空恢复为系统生成的分享码。
+        </p>
+        <label class="sharecode__row">
+          <span class="sharecode__pre">{{ shareUrlPrefix }}</span>
+          <input v-model="shareCodeValue" class="sharecode__in" data-testid="share-code-input" spellcheck="false" placeholder="例如 spring-2024">
+        </label>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" @click="shareCodeOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :loading="shareCodeBusy" data-testid="share-code-ok" @click="submitShareCode">保存</LnBtn>
+      </template>
+    </LnModal>
 
     <!-- 分享当前条目 -->
     <ShareCreateModal v-model:open="shareOpen" :vpath="shareTarget.vpath" :name="shareTarget.name" />
@@ -1584,77 +2952,193 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 </template>
 
 <style scoped>
-/* 右侧详情:所有范围共用标题、预览、元信息与操作骨架。 */
-.bwdetail {
+/* 键盘光标与详情选中分离,避免单击详情被误认为批量选中。 */
+.browse__batch {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  background: var(--l-surface);
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 6px var(--sp-3);
+  margin-bottom: var(--sp-2);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface-high);
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
 }
-.bwdetail__hd {
+.browse__batch-label {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.browse__batch-track {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--l-outline);
+  overflow: hidden;
+}
+.browse__batch-fill {
+  height: 100%;
+  background: var(--l-primary);
+  transition: width 120ms linear;
+}
+.browse__batch-track.is-indeterminate::after {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--l-primary);
+  animation: browse-batch-slide 1.1s var(--ease, ease-in-out) infinite;
+}
+@keyframes browse-batch-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+/* Ctrl+L 路径跳转条:贴在工具栏下方一行 */
+.browse__jump {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-3) var(--sp-2);
+  color: var(--l-text-dim);
+}
+.browse__jump-in {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--l-primary);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  color: var(--l-text);
+  font-size: var(--fs-sm);
+}
+.browse__jump-hint {
+  flex: none;
+  font-size: var(--fs-caption);
+}
+
+/* 最近访问按钮(宽屏也显示,区别于只在窄屏出现的 .browse__railbtn) */
+.browse__recent {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: calc(var(--touch-target) - 8px);
+  padding: 0 var(--sp-2);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  cursor: pointer;
+}
+.browse__recent:hover {
+  color: var(--l-primary);
+  border-color: var(--l-primary);
+}
+
+/* 最近访问下拉 */
+.recentmask {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+}
+.recentpop {
+  position: fixed;
+  min-width: 264px;
+  max-width: 380px;
+  z-index: 1101;
+}.recentpop__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 42px;
-  padding: 0 var(--sp-3);
-}
-.bwdetail__hd-t { font-size: var(--fs-caption); font-weight: 600; letter-spacing: .04em; color: var(--l-text-dim); }
-.bwdetail__x { border: 0; background: transparent; color: var(--l-text-dim); cursor: pointer; padding: 3px; border-radius: var(--radius-sm); }
-.bwdetail__x:hover { background: var(--l-surface-high); color: var(--l-text); }
-.bwdetail__prev {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 9;
-  margin: var(--sp-3) var(--sp-4);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 3%, var(--l-surface));
+  padding: 4px var(--sp-2) 6px;
+  font-size: var(--fs-caption);
   color: var(--l-text-dim);
 }
-.bwdetail__prev--dir { color: var(--l-primary); }
-.bwdetail__name2 {
-  display: block;
-  min-height: 24px;
-  padding: 0 var(--sp-4) var(--sp-2);
+.recentpop__clear {
+  border: 0;
+  background: none;
+  color: var(--l-primary);
+  font-size: inherit;
+  cursor: pointer;
+}
+.recentpop__item { width: 100%; }
+.recentpop__name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
-  color: var(--l-text);
-  font-size: var(--fs-md);
-  font-weight: 600;
-  line-height: 24px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.bwdetail__rows { margin: 0; padding: 0 var(--sp-4); display: flex; flex-direction: column; }
-.bwdetail__rows > div { display: flex; justify-content: space-between; gap: var(--sp-2); padding: 7px 0; border-bottom: var(--stroke) dashed var(--l-outline); font-size: var(--fs-caption); }
-.bwdetail__rows > div:last-child { border-bottom: 0; }
-.bwdetail__rows dt { color: var(--l-text-dim); flex: none; }
-.bwdetail__rows dd { margin: 0; color: var(--l-text); flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
-.bwdetail__chips { display: flex; flex-wrap: wrap; gap: 6px; padding: var(--sp-2) var(--sp-4) 0; }
-.bwdetail__chip {
-  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
-  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
-  background: transparent; color: var(--l-text-dim); font-size: var(--fs-caption); cursor: pointer;
+.recentpop__ago {
+  flex: none;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
 }
-.bwdetail__chip:hover { color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline)); }
-.bwdetail__grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
-.bwdetail__op {
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  min-height: 30px; padding: 0 6px;
-  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm);
-  background: var(--l-surface); color: var(--l-text);
-  font-size: var(--fs-caption); white-space: nowrap; cursor: pointer;
+.recentpop__empty {
+  padding: var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
 }
-.bwdetail__op:hover { border-color: var(--l-primary); color: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface)); }
-.bwdetail__op--primary { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); font-weight: 600; }
-.bwdetail__op--primary:hover { background: var(--l-primary); color: var(--l-on-primary); filter: brightness(.96); }
-.bwdetail__op--danger { color: var(--l-danger); border-color: color-mix(in srgb, var(--l-danger) 34%, var(--l-outline)); }
-.bwdetail__op--wide { grid-column: 1 / -1; }
 
-/* 键盘光标与详情选中分离,避免单击详情被误认为批量选中。 */
-.is-cursor {
+/* 上传同名冲突弹窗 */
+.conflict__lead {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+}
+.conflict__list {
+  margin: 0 0 var(--sp-3);
+  padding-left: 18px;
+  font-size: var(--fs-sm);
+  max-height: 120px;
+  overflow: auto;
+}
+.conflict__more {
+  color: var(--l-text-dim);
+}
+.conflict__modes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.conflict__mode {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--sp-2);
+  align-items: baseline;
+  padding: 8px 10px;
+  border: 1px solid var(--l-outline);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.conflict__mode.is-on {
+  border-color: var(--l-primary);
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 8%, transparent);
+}
+.conflict__mode-main {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.conflict__mode-desc {
+  grid-column: 2;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.conflict__remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--sp-3);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  cursor: pointer;
+}
+
+/* 键盘光标落在 FileList / FileGrid 渲染的行上,需穿透组件 scoped 样式。 */
+.browse__main :deep(.is-cursor) {
   outline: 2px solid var(--l-primary);
   outline-offset: -2px;
   border-radius: var(--radius-md);
@@ -1671,82 +3155,28 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   border-bottom: var(--stroke) solid var(--l-outline);
   background: var(--l-surface);
 }
-.browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 42px; padding: 6px var(--sp-3); }
+.browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 38px; padding: 4px var(--sp-3) 0; }
+/* 第二行:类型筛选 + 排序 + 视图 + 全选;单列一行后 1440 下不再互相挤压 */
+.browse__head-l2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 2px var(--sp-3) 6px; flex-wrap: nowrap; }
 .browse__head :deep(.crumbs) { flex: 1 1 auto; min-width: 120px; flex-wrap: nowrap; overflow: hidden; font-size: var(--fs-sm); white-space: nowrap; }
-.browse__tools {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  min-width: 0;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-.browse__tools--idle { justify-content: space-between; }
-.browse__filters { display: flex; flex: 1 1 auto; gap: 4px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-.browse__filters > *, .browse__filters :deep(.ln-chip) { flex: 0 0 auto; white-space: nowrap; }
-.browse__filters :deep(.ln-chip) { --chip-h: 24px; padding: 0 9px; font-size: var(--fs-caption); }
-.browse__filters :deep(.ln-chip__tx) { font-size: var(--fs-caption); white-space: nowrap; }
-.browse__ops { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; flex-wrap: nowrap; }
-.browse__sort { width: 72px; }
-.browse__selectall span { font-size: var(--fs-caption); }
-.browse__dir {
-  width: 32px;
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  color: var(--l-text-dim);
-}
-.browse__dir:hover { color: var(--l-primary); background: var(--l-surface-high); }
-.browse__selectall {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 var(--sp-2);
-  font-size: var(--fs-sm);
-  color: var(--l-text-dim);
-  cursor: pointer;
-  user-select: none;
-}
-.browse__selectall input { width: 16px; height: 16px; accent-color: var(--l-primary); cursor: pointer; }
-.browse__selectall input:indeterminate { accent-color: var(--l-primary); }
-.browse__ops-right { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
-.browse__viewtoggle {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--l-surface-high);
-}
-.browse__vt {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 26px;
-  border-radius: 6px;
-  color: var(--l-text-dim);
-}
-.browse__vt--on { background: var(--l-surface); color: var(--l-primary); box-shadow: 0 1px 2px color-mix(in srgb, var(--l-ink) 10%, transparent); }
 
-.browse__list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+/* 虚拟滚动的上下占位 */
+.browse__pad {
+  flex: none;
 }
-.browse__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: var(--sp-3);
-}
+
 .browse__more {
   display: flex;
-  justify-content: center;
-  padding: var(--sp-3) 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-top: 1px dashed var(--l-outline);
+  flex-wrap: wrap;
+}
+.browse__more-text {
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
 }
 
 /* 行内浮动菜单 */
@@ -1757,28 +3187,11 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 }
 .rowmenu {
   position: fixed;
-  min-width: 150px;
-  padding: var(--sp-1);
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 28px color-mix(in srgb, var(--l-ink) 40%, transparent);
+  min-width: 168px;
+  z-index: 1101;
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
 }
-.rowmenu__item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  min-height: 36px;
-  padding: 0 var(--sp-3);
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-sm);
-  color: var(--l-text);
-  text-align: left;
-}
-.rowmenu__item:hover { background: var(--l-surface-high); }
-.rowmenu__item--danger { color: var(--l-danger); }
-.rowmenu__item--danger:hover { background: color-mix(in srgb, var(--l-danger) 12%, transparent); }
 .rowmenu__item--disabled { opacity: 0.45; }
 
 .browse__loading {
@@ -1802,7 +3215,7 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   color: var(--l-danger);
   background: var(--l-danger); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-danger) 14%, transparent);
-  border: --l-danger; /* fallback: color-mix 不支持时 */
+  border: 1px solid var(--l-danger); /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 32%, transparent);
 }
 .browse__delhead-title {
@@ -1810,6 +3223,15 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   font-weight: 600;
   color: var(--l-danger);
 }
+/* 聚合行统计弹窗 */
+.browse__statrows { margin: 0; padding: 0 2px; }
+.browse__statrows > div { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 7px 0;
+  border-bottom: var(--stroke) dashed var(--l-outline); font-size: var(--fs-caption); }
+.browse__statrows > div:last-child { border-bottom: 0; }
+.browse__statrows dt { flex: none; color: var(--l-text-dim); }
+.browse__statrows dd { margin: 0; min-width: 0; overflow: hidden; text-align: right; color: var(--l-text);
+  text-overflow: ellipsis; white-space: nowrap; }
+
 .browse__deltext {
   font-size: var(--fs-sm);
   color: var(--l-text-dim);
@@ -1877,23 +3299,90 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 }
 .tvrow {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) 84px 104px;
+  grid-template-columns: 34px minmax(0, 1fr) 84px 104px;
   align-items: center; gap: var(--sp-3);
-  padding: 10px var(--sp-4);
+  padding: 9px var(--sp-4);
   border: 0; border-bottom: var(--stroke) solid var(--l-outline);
   background: transparent; text-align: left;
   font-size: var(--fs-sm); color: var(--l-text); cursor: pointer;
 }
 .tvrow:last-child { border-bottom: 0; }
-.tvrow:hover { background: color-mix(in srgb, var(--l-primary) 5%, transparent); }
-.tvrow.is-cur { background: color-mix(in srgb, var(--l-primary) 10%, transparent); }
-.tvrow__ic { color: var(--l-primary); }
+.tvrow:hover { background: rgb(40 91 200 / 0.05); background: color-mix(in srgb, var(--l-primary) 5%, transparent); }
+.tvrow.is-cur { background: rgb(40 91 200 / 0.10); background: color-mix(in srgb, var(--l-primary) 10%, transparent); }
+/* 缩略图/图标底板:列表态是小方块,网格态是 16:10 封面 */
+.tvrow__thumb {
+  position: relative; overflow: hidden; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 9px;
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
+  color: var(--l-primary);
+}
+.tvrow__thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tvrow__thumb[data-kind='video'] { background: var(--l-surface-high); background: color-mix(in srgb, #8b5cf6 12%, var(--l-surface-high)); color: #7c3aed; }
+.tvrow__thumb[data-kind='audio'] { background: var(--l-surface-high); background: color-mix(in srgb, #ec4899 12%, var(--l-surface-high)); color: #db2777; }
+.tvrow__thumb[data-kind='doc'] { background: var(--l-surface-high); background: color-mix(in srgb, #22c55e 12%, var(--l-surface-high)); color: #16a34a; }
+.tvrow__thumb[data-kind='archive'] { background: var(--l-surface-high); background: color-mix(in srgb, #f59e0b 14%, var(--l-surface-high)); color: #b45309; }
+.tvrow__play, .tvrow__kbd { display: none; }
 .tvrow__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; line-height: 1.35; }
 .tvrow__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .tvrow__dir, .tvrow__time { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tvrow__size { font-size: var(--fs-caption); color: var(--l-text-dim); text-align: right; font-variant-numeric: tabular-nums; }
 .tv__more { display: flex; justify-content: center; padding: var(--sp-2) 0; }
-.bwdetail__op { white-space: nowrap; }
+
+/* 网格模式:按类型聚合的卡片(参考「媒体库」质感:封面 + 悬浮态 + 类型角标) */
+.tv__list--grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: var(--sp-3);
+  background: transparent; border: 0; border-radius: 0; overflow: visible;
+}
+.tv__list--grid .tvrow {
+  display: flex; flex-direction: column; align-items: stretch; gap: 0;
+  padding: 0; overflow: hidden;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg);
+  background: var(--l-surface); min-height: 0;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+.tv__list--grid .tvrow:last-child { border-bottom: var(--stroke) solid var(--l-outline); }
+.tv__list--grid .tvrow:hover {
+  border-color: var(--l-outline);
+  border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
+  box-shadow: 0 12px 26px -16px rgb(15 23 42 / 42%);
+  transform: translateY(-1px);
+}
+.tv__list--grid .tvrow.is-cur {
+  border-color: var(--l-outline);
+  border-color: color-mix(in srgb, var(--l-primary) 58%, var(--l-outline));
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface));
+}
+.tv__list--grid .tvrow__thumb {
+  width: 100%; height: auto; aspect-ratio: 16 / 10; border-radius: 0;
+  background: var(--l-surface-high);
+}
+.tv__list--grid .tvrow__thumb[data-kind='image'] { background: var(--l-surface-high); background: color-mix(in srgb, #4f6ef7 14%, var(--l-surface-high)); color: #3b5bdb; }
+.tv__list--grid .tvrow__thumb[data-kind='video'] { background: var(--l-surface-high); background: color-mix(in srgb, #8b5cf6 16%, var(--l-surface-high)); color: #7c3aed; }
+.tv__list--grid .tvrow__thumb[data-kind='audio'] { background: var(--l-surface-high); background: color-mix(in srgb, #ec4899 14%, var(--l-surface-high)); color: #db2777; }
+.tv__list--grid .tvrow__thumb[data-kind='doc'] { background: var(--l-surface-high); background: color-mix(in srgb, #22c55e 14%, var(--l-surface-high)); color: #16a34a; }
+.tv__list--grid .tvrow__thumb[data-kind='archive'] { background: var(--l-surface-high); background: color-mix(in srgb, #f59e0b 16%, var(--l-surface-high)); color: #b45309; }
+.tv__list--grid .tvrow__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.tv__list--grid .tvrow__play {
+  display: flex; position: absolute; inset: 0; align-items: center; justify-content: center;
+  color: #fff; background: rgb(15 23 42 / 18%); background: radial-gradient(circle at center, rgb(15 23 42 / 42%), rgb(15 23 42 / 8%) 70%);
+  opacity: 0; transition: opacity 0.18s ease;
+}
+.tv__list--grid .tvrow:hover .tvrow__play, .tv__list--grid .tvrow.is-cur .tvrow__play { opacity: 1; }
+.tv__list--grid .tvrow__kbd {
+  display: inline-flex; position: absolute; left: 8px; bottom: 8px; padding: 1px 8px;
+  border-radius: 999px; font-size: 11px; line-height: 18px; color: #fff;
+  background: rgb(15 23 42 / 55%);
+}
+.tv__list--grid .tvrow__main { width: auto; padding: 10px 12px 0; gap: 3px; }
+.tv__list--grid .tvrow__name { font-size: var(--fs-sm); font-weight: 600; }
+.tv__list--grid .tvrow__dir { font-size: 11px; }
+.tv__list--grid .tvrow__size,
+.tv__list--grid .tvrow__time { display: none; }
+
 @media (max-width: 980px) {
   .tvrow { grid-template-columns: 18px minmax(0, 1fr) 84px; }
   .tvrow__time { display: none; }
@@ -1902,43 +3391,49 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .browse__scope { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); }
 
 .browse__main :deep(.feg__thumb) { border-radius: var(--radius-md) var(--radius-md) 0 0; }
-.browse__main :deep(.feg--img .feg__thumb) { background: color-mix(in srgb, #4f6ef7 12%, var(--l-surface-high)); color: #4f6ef7; }
-.browse__main :deep(.feg--vid .feg__thumb) { background: color-mix(in srgb, #8b5cf6 14%, var(--l-surface-high)); color: #8b5cf6; }
-.browse__main :deep(.feg--aud .feg__thumb) { background: color-mix(in srgb, #ec4899 12%, var(--l-surface-high)); color: #ec4899; }
-.browse__main :deep(.feg--doc .feg__thumb) { background: color-mix(in srgb, #22c55e 12%, var(--l-surface-high)); color: #22c55e; }
-.browse__main :deep(.feg--zip .feg__thumb) { background: color-mix(in srgb, #f59e0b 14%, var(--l-surface-high)); color: #b45309; }
-.browse__main :deep(.feg--dir .feg__thumb) { background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high)); color: var(--l-primary); }
+.browse__main :deep(.feg--img .feg__thumb) { background: var(--l-surface-high); background: color-mix(in srgb, #4f6ef7 12%, var(--l-surface-high)); color: #4f6ef7; }
+.browse__main :deep(.feg--vid .feg__thumb) { background: var(--l-surface-high); background: color-mix(in srgb, #8b5cf6 14%, var(--l-surface-high)); color: #8b5cf6; }
+.browse__main :deep(.feg--aud .feg__thumb) { background: var(--l-surface-high); background: color-mix(in srgb, #ec4899 12%, var(--l-surface-high)); color: #ec4899; }
+.browse__main :deep(.feg--doc .feg__thumb) { background: var(--l-surface-high); background: color-mix(in srgb, #22c55e 12%, var(--l-surface-high)); color: #22c55e; }
+.browse__main :deep(.feg--zip .feg__thumb) { background: var(--l-surface-high); background: color-mix(in srgb, #f59e0b 14%, var(--l-surface-high)); color: #b45309; }
+.browse__main :deep(.feg--dir .feg__thumb) { background: var(--l-surface-high); background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high)); color: var(--l-primary); }
 .browse__main :deep(.feg) { border-radius: var(--radius-md); }
 
 /* ===== 统一三栏容器(对齐原型:一张卡内的 左范围栏 / 中内容 / 右详情) ===== */
-.browse { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; align-items: stretch; }
+.browse { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; align-items: stretch; flex: 1 1 auto; }
 .browse > :not(.browse__rail) { grid-column: auto; min-width: 0; }
 .browse__pagehead { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; }
 .browse__h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .browse__sub { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .browse__acts { display: flex; align-items: center; gap: var(--sp-2); }
-.browse__strip {
-  display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
-  padding: 8px var(--sp-3);
-  background: var(--l-surface); border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  font-size: var(--fs-caption); color: var(--l-text-dim);
+/* 范围栏抽屉的开关按钮:仅窄屏出现 */
+.browse__railbtn {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  height: calc(var(--touch-target) - 8px);
+  padding: 0 var(--sp-2);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  cursor: pointer;
 }
-.browse__strip-t { font-weight: 600; color: var(--l-text); }
-.browse__strip-i { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.browse__strip-i + .browse__strip-i::before { content: '·'; margin-right: var(--sp-2); color: var(--l-text-dim); }
-.browse__strip-i b { color: var(--l-text); font-weight: 600; }
-.browse__strip-i small { font-size: 10px; }
-.browse__strip-note { margin-left: auto; font-size: var(--fs-xs); opacity: .8; }
+.browse__railbtn:hover { color: var(--l-primary); border-color: var(--l-primary); }
 .browse__wrap {
   display: grid;
   grid-template-columns: 190px minmax(0, 1fr) 280px;
   grid-template-rows: auto minmax(0, 1fr);
-  height: min(calc(100vh - 268px), 720px);
+  /* 撑满主区剩余高度(主区是纵向 flex),不再写死 720px 上限 */
+  flex: 1 1 auto;
+  height: auto;
   min-height: 460px;
   overflow: hidden;
   border: var(--stroke) solid var(--l-outline);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: var(--l-surface);
   box-shadow: var(--card-shadow);
 }
@@ -1977,13 +3472,14 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   padding: var(--sp-3);
   overscroll-behavior: contain;
 }
-.bwdetail {
+.browse__detail {
   grid-column: 3;
   grid-row: 1 / -1;
   width: auto;
-  padding: 0;
   border-left: var(--stroke) solid var(--l-outline);
 }
+/* 窄屏底部抽屉的蒙层:只在抽屉打开时渲染 */
+.browse__sheetmask { position: fixed; inset: 0; z-index: 619; background: rgb(15 23 42 / 24%); }
 .browse__stats {
   position: sticky;
   bottom: calc(var(--sp-3) * -1);
@@ -1995,22 +3491,57 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
   color: var(--l-text-dim);
   font-size: var(--fs-caption);
 }
-/* 详情空态(常驻右栏) */
-.bwdetail__idle { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 40px 14px; color: var(--l-text-dim); }
-.bwdetail__idle-ic { width: 52px; height: 52px; border-radius: var(--radius-md); display: grid; place-items: center;
-  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface-high)); color: var(--l-primary); }
-.bwdetail__idle b { font-size: var(--fs-sm); color: var(--l-text); font-weight: 600; margin-top: 6px; }
-.bwdetail__idle small { font-size: var(--fs-xs); line-height: 1.7; }
-.bwdetail__idle-num { font-size: 26px; font-weight: 700; color: var(--l-primary); }
 @media (max-width: 1180px) {
   .browse__wrap { grid-template-columns: 170px minmax(0, 1fr); }
-  .bwdetail { display: none; }
+  /* 窄屏把详情变成底部抽屉:选中条目即可看,点 × 关闭。
+     未选中任何条目时不渲染抽屉,避免一块空面板长期盖住左栏下半部分。 */
+  .browse__wrap[data-detail=''] .browse__detail:not(.is-open) { display: none; }
+  .browse__detail {
+    position: fixed;
+    /* 让开左侧范围栏,抽屉不挡左栏点击 */
+    left: calc(170px + var(--sp-3));
+    right: var(--sp-2);
+    bottom: var(--sp-2);
+    z-index: 620;
+    max-height: 62vh;
+    overflow: auto;
+    box-shadow: 0 18px 44px rgb(15 23 42 / 22%);
+  }
+  /* 抽屉里预览图别按 16:9 撑满整屏,否则下面的元信息与操作全被挤出可视区 */
+  .browse__detail :deep(.dpanel__prev) { aspect-ratio: auto; height: 84px; margin: var(--sp-2) var(--sp-3); }
 }
 @media (max-width: 900px) {
   .browse__wrap { grid-template-columns: minmax(0, 1fr); }
   .browse__rail { display: none; }
+  .browse__rail--open {
+    display: flex;
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: min(280px, 82vw);
+    z-index: 640;
+    border-radius: 0;
+    box-shadow: 0 18px 44px rgb(15 23 42 / 28%);
+  }
+  .browse__railov {
+    position: fixed;
+    inset: 0;
+    z-index: 639;
+    background: rgb(15 23 42 / 32%);
+    background: color-mix(in srgb, var(--l-ink) 48%, transparent);
+  }
   .browse__head, .browse__main { grid-column: 1; }
+  .browse__railbtn { display: inline-flex; }
+  /* 左栏已隐藏,抽屉回到整宽 */
+  .browse__detail { left: var(--sp-2); }
   .browse__strip-note { width: 100%; margin-left: 0; }
+  /* 触控目标不小于 44px */
+  .browse__op { min-height: 44px; }
+}
+@media (max-width: 720px) {
+  .browse__h1 { font-size: var(--fs-xl); }
+  .browse__detail { max-height: 70vh; }
 }
 </style>
 
@@ -2019,18 +3550,211 @@ const showList = computed(() => store.exists && store.viewEntries.length > 0)
 .agg { display: flex; flex-direction: column; gap: var(--sp-3); }
 .agg__head { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .agg__ic { width: 24px; height: 24px; border-radius: var(--radius-sm); display: grid; place-items: center;
+  background: var(--l-surface-high);
   background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high)); color: var(--l-primary); }
 .agg__head b { font-weight: 600; }
 .agg__dot, .agg__sub { color: var(--l-text-dim); }
 .agg__count { margin-left: auto; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .agg__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-3); }
-.aggcard { display: flex; flex-direction: column; min-width: 0; padding: 0 0 10px; overflow: hidden; text-align: left;
+.aggcard { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 0 10px; overflow: hidden; text-align: left;
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); background: var(--l-surface); color: var(--l-text); cursor: pointer; }
-.aggcard:hover { border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
-.aggcard.is-cur { border-color: var(--l-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent); }
+.aggcard__main { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; }
+.aggcard__more {
+  position: absolute; top: 6px; right: 6px; display: grid; place-items: center;
+  width: 26px; height: 26px; padding: 0; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm);
+  background: var(--l-surface); background: color-mix(in srgb, var(--l-surface) 88%, transparent);
+  color: var(--l-text-dim); cursor: pointer; opacity: 0; transition: opacity 0.12s;
+}
+.aggcard:hover .aggcard__more,
+.aggcard__more:focus-visible { opacity: 1; }
+.aggcard__more:hover { color: var(--l-primary); border-color: var(--l-primary); }
+.agg__act { margin-left: var(--sp-2); padding: 4px 11px; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
+  background: transparent; color: var(--l-danger); font-size: var(--fs-xs); cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease; }
+.agg__act:hover { border-color: var(--l-danger); }
+.agg__act--primary { color: var(--l-primary); }
+.agg__act--primary:hover { border-color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 8%, transparent); }
+.agg__act--danger { color: var(--l-danger); }
+.agg__act:disabled { opacity: 0.45; cursor: not-allowed; }
+.agg__act:disabled:hover { border-color: var(--l-outline); }
+.aggcard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
+.aggcard.is-cur { border-color: var(--l-primary); box-shadow: 0 0 0 2px rgb(40 91 200 / 0.22); box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent); }
 .aggcard__thumb { aspect-ratio: 16 / 10; display: grid; place-items: center;
+  background: var(--l-surface-high);
   background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high)); color: var(--l-primary); }
 .aggcard__name { margin: 9px 11px 0; font-size: var(--fs-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aggcard__meta { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agg__empty { padding: 40px 8px; text-align: center; color: var(--l-text-dim); font-size: var(--fs-sm); }
+.agg__empty { padding: var(--sp-4) 0; }
+/* 列表模式:聚合卡片变成行(收藏/合集/分享/回收站/按类型都能切列表) */
+.agg__grid--list { display: flex; flex-direction: column; gap: 0; padding: 0 var(--sp-3); background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); overflow: hidden; }
+.agg__grid--list .aggcard { flex-direction: row; align-items: center; padding: 0; border: 0;
+  border-bottom: var(--stroke) solid var(--l-outline); border-radius: 0; background: transparent; min-height: 52px; }
+.agg__grid--list .aggcard:last-child { border-bottom: 0; }
+.agg__grid--list .aggcard:hover { background: var(--l-surface-high); }
+.agg__grid--list .aggcard.is-cur { box-shadow: inset 0 0 0 2px var(--l-primary); }
+.agg__grid--list .aggcard__main { flex: 1 1 auto; flex-direction: row; align-items: center; gap: var(--sp-3); padding: 8px 0; }
+.agg__grid--list .aggcard__thumb { aspect-ratio: auto; width: 34px; height: 34px; flex: none; border-radius: var(--radius-sm); }
+.agg__grid--list .aggcard__name { margin: 0; flex: 0 1 auto; }
+.agg__grid--list .aggcard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
+.agg__grid--list .aggcard__more { position: static; margin-left: var(--sp-2); flex: none; opacity: 1; }
+
+/* 内联在「我的收藏 / 我的合集」里的合集详情(不跳转) */
+.agg__combo { padding: 0 0 var(--sp-5); }
+.agg__combo :deep(.combo__head) { margin-top: 0; }
+
+/* 分享卡在列表模式下压成一行(头部 + 字段 + 操作) */
+.agg__grid--list .aggcard--share { min-height: 56px; }
+.agg__grid--list .sharecard { flex-direction: row; align-items: center; gap: var(--sp-3); padding: 9px var(--sp-3); }
+.agg__grid--list .sharecard__head { flex: 0 1 30%; min-width: 0; }
+.agg__grid--list .sharecard__path { display: none; }
+.agg__grid--list .sharecard__rows { flex: 1 1 auto; min-width: 0; flex-direction: row; flex-wrap: nowrap; gap: var(--sp-3);
+  margin: 0; padding: 0; border-top: 0; overflow: hidden; }
+.agg__grid--list .sharecard__row { flex: 0 1 auto; min-width: 0; justify-content: flex-start; gap: 6px; }
+.agg__grid--list .sharecard__row:first-child { flex: 1 1 auto; min-width: 0; }
+.agg__grid--list .sharecard__row dd { flex: 0 1 auto; min-width: 0; }
+.agg__grid--list .sharecard__row dt { flex: none; font-size: 11px; }
+.agg__grid--list .sharecard__ops { flex: none; margin: 0; gap: 6px; }
+.agg__grid--list .sharecard__op { flex: none; padding: 4px 10px; }
+@media (max-width: 1180px) {
+  .agg__grid--list .sharecard__rows { display: none; }
+}
+
+/* 分享卡:卡内直接展示 链接/有效期/下载/访问 + 复制·统计·撤销(对齐设计稿) */
+.agg__grid--shares { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.aggcard--share { padding: 0; }
+.sharecard { display: flex; flex-direction: column; min-width: 0; padding: 13px 14px 12px; cursor: pointer; }
+.sharecard__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sharecard__ic { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none;
+  border-radius: 9px; color: var(--l-primary);
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface-high)); }
+.sharecard__name { min-width: 0; flex: 1 1 auto; font-size: var(--fs-sm); font-weight: 600; color: var(--l-text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sharecard__chip { flex: none; padding: 1px 8px; border-radius: 999px; font-size: 11px; line-height: 17px;
+  color: var(--l-text-dim); background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); }
+.sharecard__chip--ok { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
+.sharecard__chip--warn { color: var(--l-danger); border-color: var(--l-danger); border-color: color-mix(in srgb, var(--l-danger) 30%, transparent); }
+.sharecard__chip--info { color: var(--l-primary); border-color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 28%, transparent); }
+.sharecard__path { margin: 7px 0 0 38px; font-size: 11px; color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sharecard__rows { margin: 9px 0 0; padding: 8px 0 0; border-top: var(--stroke) dashed var(--l-outline); display: flex; flex-direction: column; gap: 6px; }
+.sharecard__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); min-width: 0; }
+.sharecard__row dt { flex: none; font-size: var(--fs-xs); color: var(--l-text-dim); }
+.sharecard__row dd { margin: 0; min-width: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--l-text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sharecard__row dd.is-link { color: var(--l-primary); font-family: var(--font-mono, ui-monospace, monospace); }
+.sharecard__ops { display: flex; gap: 8px; margin-top: 11px; }
+.sharecard__op { flex: 1 1 0; padding: 5px 0; border-radius: 8px; border: var(--stroke) solid var(--l-outline);
+  background: transparent; color: var(--l-text-dim); font-size: var(--fs-xs); cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease; }
+.sharecard__op:hover { border-color: var(--l-primary); color: var(--l-primary);
+  background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 6%, transparent); }
+.sharecard__op--danger { color: var(--l-danger); }
+.sharecard__op--danger:hover { border-color: var(--l-danger); color: var(--l-danger);
+  background: var(--l-surface); background: color-mix(in srgb, var(--l-danger) 7%, transparent); }
+@media (max-width: 1180px) {
+  .agg__grid--shares { grid-template-columns: 1fr; }
+}
+
+/* 回收站:表格范式(名称 / 大小 / 原位置 / 删除时间 / 剩余 + 恢复·彻底删除) */
+.trash { background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); overflow: hidden; }
+.trash__head, .trash__row {
+  display: grid; grid-template-columns: 34px minmax(0, 1.6fr) 86px minmax(0, 1.1fr) 132px 76px 168px;
+  align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3);
+}
+.trash__head { height: 38px; border-bottom: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high); font-size: var(--fs-xs); color: var(--l-text-dim); }
+.trash__row { min-height: 54px; border-bottom: var(--stroke) solid var(--l-outline);
+  transition: background-color 0.15s ease, box-shadow 0.15s ease; }
+.trash__row:last-child { border-bottom: 0; }
+.trash__row:hover { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 4%, transparent);
+  box-shadow: inset 2px 0 0 var(--l-primary); }
+.trash__row.is-sel { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 8%, transparent); }
+.trash__row.is-cur { box-shadow: inset 0 0 0 2px var(--l-primary); }
+.trash__check { display: inline-flex; align-items: center; justify-content: center; }
+.trash__check input { width: 15px; height: 15px; accent-color: var(--l-primary); cursor: pointer; }
+.trash__name { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.trash__ic { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none;
+  border-radius: 8px; background: var(--l-surface-high); color: var(--l-primary); }
+.trash__ic[data-kind='video'] { color: #7c3aed; }
+.trash__ic[data-kind='image'] { color: #3b5bdb; }
+.trash__ic[data-kind='doc'] { color: #16a34a; }
+.trash__ic[data-kind='archive'] { color: #b45309; }
+.trash__nm { min-width: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--l-text); cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash__nm:hover { color: var(--l-primary); }
+.trash__size, .trash__time, .trash__remain { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.trash__path { font-size: var(--fs-caption); color: var(--l-text-dim); font-family: var(--font-mono, ui-monospace, monospace);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash__ops { display: flex; gap: 6px; justify-content: flex-end; }
+@media (max-width: 1180px) {
+  .trash__head, .trash__row { grid-template-columns: 30px minmax(0, 1.6fr) 74px 120px 70px 150px; }
+  .trash__head > span:nth-child(4), .trash__row > .trash__path { display: none; }
+}
+@media (max-width: 760px) {
+  .trash__head, .trash__row { grid-template-columns: 28px minmax(0, 1fr) 60px 140px; }
+  .trash__head > span:nth-child(3), .trash__head > span:nth-child(4), .trash__head > span:nth-child(5),
+  .trash__row > .trash__size, .trash__row > .trash__path, .trash__row > .trash__time { display: none; }
+}
+
+/* 合集内容弹窗 */
+.collview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow: auto;
+  margin-top: var(--sp-2);
+}
+.collview__hint {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+}
+.collview__item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 36px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  color: var(--l-text);
+  text-align: left;
+}
+.collview__item:hover { background: var(--l-surface-high); }
+.collview__name {
+  flex: none;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.collview__path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--l-text-dim);
+  font-size: var(--fs-xs);
+}
+
+/* 改分享码弹窗 */
+.sharecode { display: flex; flex-direction: column; gap: var(--sp-3); }
+.sharecode__hint { margin: 0; color: var(--l-text-dim); font-size: var(--fs-caption); line-height: 1.6; }
+.sharecode__hint code { padding: 0 4px; border-radius: 4px; background: var(--l-surface-high); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.sharecode__row {
+  display: flex; align-items: center; gap: 0; height: 40px; padding: 0 var(--sp-3);
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
+  background: var(--l-surface); overflow: hidden;
+}
+.sharecode__row:focus-within { border-color: var(--l-primary); box-shadow: 0 0 0 3px rgb(40 91 200 / 0.12); }
+.sharecode__pre { flex: none; color: var(--l-text-dim); font-size: var(--fs-caption); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.sharecode__in {
+  flex: 1 1 auto; min-width: 0; height: 100%; border: 0; outline: none;
+  background: transparent; color: var(--l-text); font-size: var(--fs-body);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
 </style>

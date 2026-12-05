@@ -533,7 +533,8 @@ func (m *taskManager) findByUploadID(owner, uploadID string) *Task {
 func (s *Server) handleTaskList(w http.ResponseWriter, r *http.Request) {
 	owner := playbackUserKey(r)
 	kind := TaskKind(r.URL.Query().Get("kind"))
-	writeJSON(w, http.StatusOK, map[string]any{"tasks": s.tasks.snapshot(owner, kind)})
+	tasks := s.tasks.snapshot(owner, kind)
+	writeJSON(w, http.StatusOK, map[string]any{"tasks": s.filterOutHiddenTasks(tasks)})
 }
 
 // GET /api/tasks/get?id=

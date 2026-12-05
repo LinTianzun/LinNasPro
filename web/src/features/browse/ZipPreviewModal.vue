@@ -36,6 +36,9 @@ const jobId = ref('')
 const job = ref<filesApi.ZipExtractStatus | null>(null)
 const runMsg = ref('')
 let timer: number | undefined
+/** 解压进度轮询:600ms 起步、每次 ×1.5 退到 5s,长任务不再每秒打 100 次请求。 */
+let pollDelay = 600
+let polling = false
 
 // 解压是长任务:登记到任务中心做汇总展示(控制仍在弹窗里,汇总面板不提供启停)。
 const localTasks = useLocalTaskStore()
@@ -86,7 +89,7 @@ const destTitle = computed(() => destPath.value || '尚未选择目标目录')
 
 function stopPoll() {
   if (timer !== undefined) {
-    window.clearInterval(timer)
+    window.clearTimeout(timer)
     timer = undefined
   }
 }
@@ -239,17 +242,27 @@ async function start() {
 
 function startPoll() {
   stopPoll()
-  timer = window.setInterval(() => void poll(), 600)
+  pollDelay = 600
   void poll()
 }
 
+function scheduleNext() {
+  if (timer !== undefined) window.clearTimeout(timer)
+  timer = window.setTimeout(() => void poll(), pollDelay)
+}
+
 async function poll() {
-  if (!jobId.value) return
+  if (!jobId.value || polling) return
+  polling = true
   try {
     const st = await filesApi.zipExtractStatus(jobId.value)
     job.value = st
     syncLocalTask(st)
-    if (st.state === 'running') return
+    if (st.state === 'running') {
+      pollDelay = Math.min(5000, Math.round(pollDelay * 1.5))
+      scheduleNext()
+      return
+    }
     stopPoll()
     if (st.state === 'done') {
       phase.value = 'done'
@@ -266,6 +279,8 @@ async function poll() {
     }
   } catch {
     stopPoll()
+  } finally {
+    polling = false
   }
 }
 

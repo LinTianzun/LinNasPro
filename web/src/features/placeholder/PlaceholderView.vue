@@ -33,6 +33,8 @@ const icon = computed(() => (route.meta.icon as string) ?? 'info')
   gap: var(--sp-3);
 }
 .ph__title {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 </style>

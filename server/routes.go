@@ -61,8 +61,17 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/favorites", accessUser, (*Server).handleFavoritesList},
 	{http.MethodPost, "/api/favorites", accessUser, (*Server).handleFavoritesAdd},
 	{http.MethodDelete, "/api/favorites", accessUser, (*Server).handleFavoritesRemove},
+	// 收藏夹(收藏分组,按账号隔离)
+	{http.MethodGet, "/api/favfolders", accessUser, (*Server).handleFavFoldersList},
+	{http.MethodPost, "/api/favfolders", accessUser, (*Server).handleFavFoldersCreate},
+	{http.MethodPost, "/api/favfolders/update", accessUser, (*Server).handleFavFoldersUpdate},
+	{http.MethodPost, "/api/favfolders/delete", accessUser, (*Server).handleFavFoldersDelete},
+	{http.MethodPost, "/api/favfolders/entries", accessUser, (*Server).handleFavFoldersEntriesAdd},
+	{http.MethodPost, "/api/favfolders/entries/remove", accessUser, (*Server).handleFavFoldersEntriesRemove},
+	{http.MethodGet, "/api/favfolders/entries", accessUser, (*Server).handleFavFoldersEntriesGet},
 	{http.MethodPost, "/api/collections/entries", accessUser, (*Server).handleCollectionsEntriesAdd},
 	{http.MethodPost, "/api/collections/entries/remove", accessUser, (*Server).handleCollectionsEntriesRemove},
+	{http.MethodGet, "/api/collections/entries", accessUser, (*Server).handleCollectionEntries},
 	{http.MethodGet, "/api/collections/media", accessUser, (*Server).handleCollectionsMedia},
 	// 存储空间分析:汇总 / 大文件 / 重复文件候选
 	{http.MethodGet, "/api/storage/summary", accessUser, (*Server).handleStorageSummary},
@@ -109,6 +118,8 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/search", accessUser, (*Server).handleSearch},
 	// 跨库按类型列文件(我的文件 → 按类型)
 	{http.MethodGet, "/api/files/by-kind", accessUser, (*Server).handleFilesByKind},
+	// 左栏徽标计数聚合(一条请求替代 5 次 by-kind + 4 个列表)
+	{http.MethodGet, "/api/counts", accessUser, (*Server).handleCounts},
 	{http.MethodGet, "/api/search/content", accessUser, (*Server).handleSearchContent},
 	{http.MethodGet, "/api/content/status", accessUser, (*Server).handleContentStatus},
 	{http.MethodGet, "/api/media", accessUser, (*Server).handleMedia},
@@ -170,6 +181,12 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/vault/thumb", accessUser, (*Server).handleVaultThumb},
 	{http.MethodPost, "/api/vault/delete", accessUser, (*Server).handleVaultDelete},
 	{http.MethodPost, "/api/vault/mkdir", accessUser, (*Server).handleVaultMkdir},
+	{http.MethodGet, "/api/vault/series", accessUser, (*Server).handleVaultSeriesList},
+	{http.MethodPost, "/api/vault/series", accessUser, (*Server).handleVaultSeriesCreate},
+	{http.MethodPost, "/api/vault/series/update", accessUser, (*Server).handleVaultSeriesUpdate},
+	{http.MethodPost, "/api/vault/series/delete", accessUser, (*Server).handleVaultSeriesDelete},
+	{http.MethodPost, "/api/vault/series/entries", accessUser, (*Server).handleVaultSeriesEntries},
+	{http.MethodPost, "/api/vault/series/entries/remove", accessUser, (*Server).handleVaultSeriesRemoveEntries},
 	{http.MethodPost, "/api/vault/import", accessUser, (*Server).handleVaultImport},
 	{http.MethodPost, "/api/vault/export", accessUser, (*Server).handleVaultExport},
 	{http.MethodGet, "/api/vault/tasks", accessUser, (*Server).handleVaultTaskList},
@@ -204,6 +221,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/shares", accessUser, (*Server).handleSharesCreate},
 	{http.MethodGet, "/api/shares", accessUser, (*Server).handleSharesList},
 	{http.MethodDelete, "/api/shares", accessUser, (*Server).handleSharesDelete},
+	{http.MethodPost, "/api/shares/update", accessUser, (*Server).handleSharesUpdate},
 	// 上传收集箱(只上传不浏览;创建者审核后归档)
 	{http.MethodGet, "/api/inbox", accessUser, (*Server).handleInboxList},
 	{http.MethodPost, "/api/inbox", accessUser, (*Server).handleInboxCreate},

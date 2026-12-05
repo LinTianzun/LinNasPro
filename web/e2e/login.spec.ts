@@ -19,7 +19,7 @@ test.describe('登录链路', () => {
     await page.goto('/')
     await page.getByPlaceholder('输入用户名').fill('admin')
     await page.getByPlaceholder('输入密码').fill('admin')
-    await page.getByRole('button', { name: '登 录' }).click()
+    await page.getByRole('button', { name: '登录' }).click()
     // mock scenario=fresh-install → setupNeeded=true → 路由守卫踢去 /setup
     await expect(page).toHaveURL(/#\/setup/)
   })
@@ -34,7 +34,7 @@ test.describe('正常状态登录', () => {
     await page.goto('/')
     await page.getByPlaceholder('输入用户名').fill('admin')
     await page.getByPlaceholder('输入密码').fill('admin')
-    await page.getByRole('button', { name: '登 录' }).click()
+    await page.getByRole('button', { name: '登录' }).click()
     await expect(page).toHaveURL(/#\/overview/)
     // 概览页标题(h1.ov__title),用 heading role 消除侧栏同名文本歧义
     await expect(page.getByRole('heading', { name: '总览' })).toBeVisible()
@@ -44,14 +44,15 @@ test.describe('正常状态登录', () => {
     await page.goto('/')
     await page.getByPlaceholder('输入用户名').fill('admin')
     await page.getByPlaceholder('输入密码').fill('admin')
-    await page.getByRole('button', { name: '登 录' }).click()
+    await page.getByRole('button', { name: '登录' }).click()
     // 侧边栏:分组标题(div)和菜单项(link)
     await expect(page.getByRole('link', { name: '总览' })).toBeVisible()
     await expect(page.getByRole('link', { name: '对话空间' })).toBeVisible()
     await expect(page.getByRole('link', { name: '隐私保险箱' })).toBeVisible()
-    // mock 返回 3 个库,分组标题和第一个库名应可见
-    await expect(page.getByText('存储库')).toBeVisible()
-    await expect(page.getByRole('link', { name: '家庭影音' })).toBeVisible()
+    // 改版后侧栏只有二级入口,库清单在「我的文件」左栏
+    await page.getByRole('link', { name: '我的文件' }).click()
+    await expect(page.getByText('全部文件').first()).toBeVisible()
+    await expect(page.getByTestId('scope-all')).toBeVisible()
   })
 })
 
@@ -61,7 +62,7 @@ test.describe('登录失败', () => {
     await page.goto('/')
     await page.getByPlaceholder('输入用户名').fill('admin')
     await page.getByPlaceholder('输入密码').fill('wrong-pass')
-    await page.getByRole('button', { name: '登 录' }).click()
+    await page.getByRole('button', { name: '登录' }).click()
     // LoginView 里 err 显示 class=login__err
     await expect(page.locator('.login__err')).toBeVisible()
     await expect(page.locator('.login__err')).toContainText('账号或密码不正确')

@@ -21,7 +21,8 @@ import (
 //    .lvault:     wrapped(CEK, VMK) + nonce(每个文件一个随机 CEK)
 //
 //  因此「改密码」只需用新 KEK 重新包裹同一个 VMK,不需要重写任何
-//  .lvault 文件;VMK 只在解锁会话内存里存在。
+//  .lvault 文件;VMK 只在解锁会话内存里存在,只有会话持久化落盘时才会用
+//  DPAPI(或退化的 AES-GCM)包裹一份(见 vault_session_persist.go)。
 //
 //  v1 旧格式的 hash 字段就是 PBKDF2 派生值本身(等同明文主密钥),
 //  解锁时检测到 v1 会自动升级为 v2 并移除 hash。M1 之前没有任何
@@ -144,17 +145,37 @@ func vaultToken(r *http.Request) string {
 }
 
 // setVaultSession 记录解锁会话:过期时间 + 该会话的主密钥副本。
+// 同时把会话落盘(DataDir/vault-sessions.json),服务重启后 24 小时内无需
+// 重新解锁;写盘失败只记日志,不影响本次解锁。
 func setVaultSession(tok string, exp int64, vmk []byte) {
+	if tok == "" {
+		return
+	}
+	key := vaultSessionKey(tok)
 	vault.mu.Lock()
-	defer vault.mu.Unlock()
 	if vault.sessions == nil {
 		vault.sessions = map[string]int64{}
 	}
 	if vault.keys == nil {
 		vault.keys = map[string][]byte{}
 	}
-	vault.sessions[tok] = exp
-	vault.keys[tok] = append([]byte(nil), vmk...)
+	vault.sessions[key] = exp
+	vault.keys[key] = append([]byte(nil), vmk...)
+	vault.mu.Unlock()
+	vaultPersistSave()
+}
+
+// vaultSessionExpiry 返回 token 当前的过期 unix 秒(只读,不续期)。
+// 供 /api/vault/status 把有效期同步给前端,让它在本地判断会话是否过期。
+func vaultSessionExpiry(tok string) (int64, bool) {
+	if tok == "" {
+		return 0, false
+	}
+	key := vaultSessionKey(tok)
+	vault.mu.Lock()
+	defer vault.mu.Unlock()
+	exp, ok := vault.sessions[key]
+	return exp, ok
 }
 
 // vaultKeyForToken 返回 token 对应的 VMK 副本;会话不存在/过期/无密钥时返回 false。
@@ -162,29 +183,38 @@ func vaultKeyForToken(tok string) ([]byte, bool) {
 	if tok == "" {
 		return nil, false
 	}
+	key := vaultSessionKey(tok)
 	vault.mu.Lock()
-	defer vault.mu.Unlock()
-	exp, ok := vault.sessions[tok]
+	exp, ok := vault.sessions[key]
 	if !ok {
+		vault.mu.Unlock()
 		return nil, false
 	}
 	if time.Now().Unix() > exp {
-		delete(vault.sessions, tok)
-		if key, has := vault.keys[tok]; has {
-			zeroKeyBytes(key)
-			delete(vault.keys, tok)
+		delete(vault.sessions, key)
+		if k, has := vault.keys[key]; has {
+			zeroKeyBytes(k)
+			delete(vault.keys, key)
 		}
+		vault.mu.Unlock()
+		vaultPersistSave()
 		return nil, false
 	}
-	key, has := vault.keys[tok]
-	if !has || len(key) != 32 {
+	k, has := vault.keys[key]
+	if !has || len(k) != 32 {
 		// 没有密钥的会话不能解密文件,直接作废(服务重启后残留的 token 等)。
-		delete(vault.sessions, tok)
+		delete(vault.sessions, key)
+		vault.mu.Unlock()
+		vaultPersistSave()
 		return nil, false
 	}
 	// 滑动续期:活跃使用期间不断延长会话,避免长时间操作中途掉锁。
-	vault.sessions[tok] = time.Now().Add(vaultSessionTTL).Unix()
-	return append([]byte(nil), key...), true
+	vault.sessions[key] = time.Now().Add(vaultSessionTTL).Unix()
+	out := append([]byte(nil), k...)
+	vault.mu.Unlock()
+	// 续期同步落盘,重启后按最新 exp 继续有效。
+	vaultPersistSave()
+	return out, true
 }
 
 // vaultAnyKey 取任意一个仍有效的解锁会话的主密钥副本。
@@ -193,11 +223,11 @@ func vaultAnyKey() ([]byte, bool) {
 	now := time.Now().Unix()
 	vault.mu.Lock()
 	defer vault.mu.Unlock()
-	for tok, exp := range vault.sessions {
+	for tokenHash, exp := range vault.sessions {
 		if exp < now {
 			continue
 		}
-		if key, ok := vault.keys[tok]; ok && len(key) == 32 {
+		if key, ok := vault.keys[tokenHash]; ok && len(key) == 32 {
 			return append([]byte(nil), key...), true
 		}
 	}
@@ -205,26 +235,32 @@ func vaultAnyKey() ([]byte, bool) {
 }
 
 // dropVaultSession 使单个解锁会话失效并清除其密钥。
+// 同步重写落盘文件:最后一个会话被移除时会删除 vault-sessions.json,
+// 因此「锁定保险箱」后重启也不会恢复解锁状态。
 func dropVaultSession(tok string) {
 	if tok == "" {
 		return
 	}
+	key := vaultSessionKey(tok)
 	vault.mu.Lock()
-	defer vault.mu.Unlock()
-	delete(vault.sessions, tok)
-	if key, ok := vault.keys[tok]; ok {
-		zeroKeyBytes(key)
-		delete(vault.keys, tok)
+	delete(vault.sessions, key)
+	if k, ok := vault.keys[key]; ok {
+		zeroKeyBytes(k)
+		delete(vault.keys, key)
 	}
+	vault.mu.Unlock()
+	vaultPersistSave()
 }
 
 // clearVaultSessions 使所有解锁会话失效(改密码后调用)。
 func clearVaultSessions() {
 	vault.mu.Lock()
-	defer vault.mu.Unlock()
-	for tok, key := range vault.keys {
-		zeroKeyBytes(key)
-		delete(vault.keys, tok)
+	for key, vmk := range vault.keys {
+		zeroKeyBytes(vmk)
+		delete(vault.keys, key)
 	}
 	vault.sessions = map[string]int64{}
+	vault.mu.Unlock()
+	// 没有会话时 vaultPersistSave 会删除落盘文件,锁死/改密后重启也不会复活。
+	vaultPersistSave()
 }

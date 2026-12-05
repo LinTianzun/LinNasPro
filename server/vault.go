@@ -20,9 +20,11 @@ import (
 // ============================================================
 //  隐私保险箱:密码门禁 + 隐藏目录 + 静态加密
 //  目录默认在存储库内的隐藏子目录 .linNasVault,支持多级文件夹;
-//  访问需要密码解锁后拿到的会话 token(默认 2 小时过期)。
-//  解锁会话同时持有主密钥 VMK(只在内存),文件以 .lvault 容器加密落盘,
+//  访问需要密码解锁后拿到的会话 token(默认 24 小时过期,访问时滑动续期)。
+//  解锁会话同时持有主密钥 VMK,文件以 .lvault 容器加密落盘,
 //  密钥管理与容器格式见 vault_keystore.go / vault_container.go。
+//  解锁会话本身会落盘到 DataDir/vault-sessions.json(VMK 用 DPAPI 或 AES-GCM
+//  包裹,不存明文),重启后 24 小时内无需重新输密码,见 vault_session_persist.go。
 // ============================================================
 
 // vaultSessionTTL 解锁会话有效期。每次带 token 的请求都会滑动续期,
@@ -31,27 +33,36 @@ const vaultSessionTTL = 24 * time.Hour
 
 type vaultState struct {
 	mu       sync.Mutex
-	sessions map[string]int64  // token -> 过期 unix 秒
-	keys     map[string][]byte // token -> 32 字节 VMK(仅内存)
+	sessions map[string]int64  // token 的 sha256 -> 过期 unix 秒
+	keys     map[string][]byte // token 的 sha256 -> 32 字节 VMK(仅内存)
 }
 
 var vault = &vaultState{sessions: map[string]int64{}, keys: map[string][]byte{}}
+
+// vaultSessionKey 返回解锁 token 在内存与 vault-sessions.json 中使用的键。
+// 存 sha256 摘要而不是原始 token:内存与磁盘都不保留可直接使用的解锁凭据,
+// 与登录会话 sessions.json 的做法一致(见 security.go 的 sessionKey)。
+func vaultSessionKey(tok string) string { return sessionKey(tok) }
 
 // pruneVaultSessions 清理已过期的保险箱解锁会话(连同主密钥),返回清理数量。
 func pruneVaultSessions() int {
 	now := time.Now().Unix()
 	vault.mu.Lock()
-	defer vault.mu.Unlock()
 	removed := 0
-	for tok, exp := range vault.sessions {
+	for key, exp := range vault.sessions {
 		if exp < now {
-			delete(vault.sessions, tok)
-			if key, ok := vault.keys[tok]; ok {
-				zeroKeyBytes(key)
-				delete(vault.keys, tok)
+			delete(vault.sessions, key)
+			if k, ok := vault.keys[key]; ok {
+				zeroKeyBytes(k)
+				delete(vault.keys, key)
 			}
 			removed++
 		}
+	}
+	vault.mu.Unlock()
+	if removed > 0 {
+		// 过期会话从内存清掉后同步重写落盘文件,重启不会把它们再带回来。
+		vaultPersistSave()
 	}
 	return removed
 }
@@ -165,22 +176,29 @@ func vaultAuthed(r *http.Request) bool {
 	if tok == "" {
 		return false
 	}
+	key := vaultSessionKey(tok)
 	vault.mu.Lock()
-	defer vault.mu.Unlock()
-	exp, ok := vault.sessions[tok]
+	exp, ok := vault.sessions[key]
 	if !ok {
+		vault.mu.Unlock()
 		return false
 	}
 	if time.Now().Unix() > exp {
-		delete(vault.sessions, tok)
-		if key, has := vault.keys[tok]; has {
-			zeroKeyBytes(key)
-			delete(vault.keys, tok)
+		delete(vault.sessions, key)
+		if k, has := vault.keys[key]; has {
+			zeroKeyBytes(k)
+			delete(vault.keys, key)
 		}
+		vault.mu.Unlock()
+		// 过期条目同步从落盘文件移除,重启后不会被恢复。
+		vaultPersistSave()
 		return false
 	}
 	// 滑动续期:只要仍在有效期内访问,就把过期时间往后推一整个 TTL。
-	vault.sessions[tok] = time.Now().Add(vaultSessionTTL).Unix()
+	vault.sessions[key] = time.Now().Add(vaultSessionTTL).Unix()
+	vault.mu.Unlock()
+	// 续期结果同步落盘:否则重启后仍按旧 exp 判断,可能提前要求重新解锁。
+	vaultPersistSave()
 	return true
 }
 
@@ -220,10 +238,18 @@ func (s *Server) handleVaultStatus(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "读取保险箱配置失败")
 		return
 	}
-	writeJSON(w, 200, map[string]any{
+	resp := map[string]any{
 		"exists":   vc != nil,
 		"unlocked": vaultAuthed(r),
-	})
+	}
+	// 把当前令牌的剩余有效期告诉前端,让它能在本地判断过期,
+	// 不必等下一次 401 才发现会话已失效。
+	if tok := vaultToken(r); tok != "" {
+		if exp, ok := vaultSessionExpiry(tok); ok {
+			resp["expires"] = exp
+		}
+	}
+	writeJSON(w, 200, resp)
 }
 
 // handleVaultSetup POST /api/vault/setup {password}

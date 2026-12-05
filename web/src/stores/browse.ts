@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import * as filesApi from '@/api/modules/files'
 import type { LsEntry } from '@/api/modules/files'
 import { fileKind, type FileKind } from '@/lib/format'
+import { invalidateOverview } from '@/api/modules/storage'
 
 export type SortKey = 'name' | 'size' | 'time'
 export type SortDir = 'asc' | 'desc'
@@ -11,8 +12,23 @@ export type TypeFilter = 'all' | FileKind | 'folder'
 
 const LS_KEY = 'linnas_browse_prefs'
 
+/** 单页条数:超过它的目录改成「先取一页、滚动到底再继续取」。 */
+export const LS_PAGE = 2000
+
 /** 同一时刻只保留一个 /api/ls 请求;静默轮询与用户操作共用。 */
 let refreshPromise: Promise<void> | null = null
+
+/** viewEntries 的排序缓存:按 entries 数组引用 + 排序/筛选参数命中。
+ *  getter 会被 dirCount / fileCount / 模板 / selectAll 重复访问,不缓存时
+ *  2000 项目录每次变更都要做 2.2 万次比较。entries 被整体替换时旧缓存自然失效。 */
+type ViewCache = {
+  sortKey: SortKey
+  sortDir: SortDir
+  typeFilter: TypeFilter
+  value: LsEntry[]
+}
+/** 以 entries 数组本身为 key:不同 store 实例的数组不同,天然隔离,无需手动清理。 */
+const viewCache = new WeakMap<LsEntry[], ViewCache>()
 
 interface Prefs {
   mode: ViewMode
@@ -51,6 +67,8 @@ export const useBrowseStore = defineStore('browse', {
       libName: '',
       path: '', // 虚拟路径,如 /lib1/子目录
       entries: [] as LsEntry[],
+      /** 服务端报告的目录条目总数(可能大于已加载的 entries.length) */
+      total: 0,
       loading: false,
       exists: true,
       errorMsg: '',
@@ -69,6 +87,15 @@ export const useBrowseStore = defineStore('browse', {
     isRoot: (s) => !s.path || s.path === `/${s.libId}`,
     /** 排序 + 类型筛选后的条目(目录优先) */
     viewEntries: (s) => {
+      const cachedView = viewCache.get(s.entries)
+      if (
+        cachedView &&
+        cachedView.sortKey === s.sortKey &&
+        cachedView.sortDir === s.sortDir &&
+        cachedView.typeFilter === s.typeFilter
+      ) {
+        return cachedView.value
+      }
       const dir = s.sortDir === 'desc' ? -1 : 1
       const key = s.sortKey
       const filtered =
@@ -77,7 +104,7 @@ export const useBrowseStore = defineStore('browse', {
           : s.typeFilter === 'folder'
             ? s.entries.filter((e) => e.isDir)
             : s.entries.filter((e) => !e.isDir && fileKind(e.name) === s.typeFilter)
-      return [...filtered].sort((a, b) => {
+      const value = [...filtered].sort((a, b) => {
         if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
         let c = 0
         if (key === 'name') c = a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true })
@@ -85,6 +112,8 @@ export const useBrowseStore = defineStore('browse', {
         else c = a.modTime - b.modTime
         return c * dir
       })
+      viewCache.set(s.entries, { sortKey: key, sortDir: s.sortDir, typeFilter: s.typeFilter, value })
+      return value
     },
     selectedVPaths: (s): string[] => Array.from(s.selected),
     hasSelection: (s) => s.selected.size > 0,
@@ -106,6 +135,17 @@ export const useBrowseStore = defineStore('browse', {
       this.path = `${this.path.replace(/\/$/, '')}/${name}`
       await this.refresh()
     },
+    /** 超大目录:继续取下一页并追加(排序/筛选只作用于已加载的部分)。 */
+    async loadMore() {
+      if (!this.path || this.entries.length >= this.total) return
+      const path = this.path
+      const r = await filesApi.ls(path, { offset: this.entries.length, limit: LS_PAGE })
+      if (this.path !== path) return
+      const seen = new Set(this.entries.map((e) => e.name))
+      this.entries = [...this.entries, ...r.entries.filter((e) => !seen.has(e.name))]
+      this.total = typeof r.total === 'number' ? r.total : this.entries.length
+    },
+
     async goUp() {
       if (this.isRoot) return
       const i = this.path.lastIndexOf('/')
@@ -123,6 +163,8 @@ export const useBrowseStore = defineStore('browse', {
      * silent=true 时不显示加载态,供可见状态下的定时同步使用(避免每几秒闪一次 spinner)。
      */
     async refresh(opts: { silent?: boolean } = {}) {
+      // 目录内容变化往往伴随用量/计数变化:让总览缓存失效(5s TTL)
+      invalidateOverview()
       if (!this.path) return
       if (refreshPromise) return refreshPromise
       const path = this.path
@@ -130,12 +172,13 @@ export const useBrowseStore = defineStore('browse', {
       this.errorMsg = ''
       refreshPromise = (async () => {
         try {
-          const r = await filesApi.ls(path)
+          const r = await filesApi.ls(path, { limit: LS_PAGE })
           if (this.path !== path) return // 期间已切换目录,丢弃过期结果
           this.exists = r.exists
           this.readonly = !!r.lib?.readOnly
           this.libName = r.lib?.name || this.libName
           this.entries = r.entries
+          this.total = typeof r.total === 'number' ? r.total : r.entries.length
           // 清掉已不存在的选中项
           const names = new Set(r.entries.map((e) => e.name))
           for (const v of Array.from(this.selected)) {

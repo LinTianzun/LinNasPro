@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -123,7 +124,9 @@ func (d *deviceRegistry) saveLocked() {
 	if err != nil {
 		return
 	}
-	_ = os.WriteFile(d.path, raw, 0o600)
+	if err := os.WriteFile(d.path, raw, 0o600); err != nil {
+		log.Printf("设备元数据落盘失败: %v", err)
+	}
 }
 
 // normUA 统一 UA 的清洗规则,保证记录与禁止判断使用同一 key。

@@ -588,9 +588,10 @@ func (s *Server) organizePlan(rule organizeRule, limit int) (organizePreviewResp
 	if lib == nil {
 		return resp, "存储库不存在"
 	}
+	orgWhere, orgArgs := s.appendHiddenClause("is_dir=0 AND lib_id=?", []any{rule.LibID})
 	rows, err := s.index.db.Query(
-		`SELECT lib_id, path, name, size, mod_time, kind FROM files WHERE is_dir=0 AND lib_id=? ORDER BY path`,
-		rule.LibID)
+		`SELECT lib_id, path, name, size, mod_time, kind FROM files WHERE `+orgWhere+` ORDER BY path`,
+		orgArgs...)
 	if err != nil {
 		return resp, "查询索引失败: " + err.Error()
 	}

@@ -144,8 +144,9 @@ func (s *Server) handleStorageSummary(w http.ResponseWriter, r *http.Request) {
 	// 先按库聚合索引行(is_dir=0)。
 	type agg struct{ files, bytes int64 }
 	byLib := map[string]agg{}
+	sumWhere, sumArgs := s.appendHiddenClause("is_dir = 0", nil)
 	rows, err := s.index.db.Query(
-		`SELECT lib_id, COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE is_dir = 0 GROUP BY lib_id`)
+		`SELECT lib_id, COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE `+sumWhere+` GROUP BY lib_id`, sumArgs...)
 	if err != nil {
 		writeErr(w, 500, "统计失败: "+err.Error())
 		return
@@ -232,6 +233,9 @@ func (s *Server) handleStorageLarge(w http.ResponseWriter, r *http.Request) {
 		args = append(args, cutoff)
 	}
 
+	// 完全隐藏的文件不计入存储分析。
+	where, args = s.appendHiddenClause(where, args)
+
 	order := "size DESC"
 	switch q.Get("sort") {
 	case "time":
@@ -302,10 +306,8 @@ func (s *Server) handleStorageDupScan(w http.ResponseWriter, r *http.Request) {
 	if req.Kind != "image" && req.Kind != "video" && req.Kind != "audio" {
 		req.Kind = ""
 	}
-	if req.Kind != "" {
-		// 与媒体库口径一致:被「不在媒体库展示」的目录不参与重复照片 / 视频识别。
-		req.Exclude = append(req.Exclude, mediaHiddenPrefixes(s.cfg)...)
-	}
+	// 注意:「仅媒体库隐藏」(MediaHide)的目录仍然参与重复文件识别——
+	// 那些文件只是不在媒体库里展示,重复文件是磁盘层面的问题,不能被规则漏掉。
 	if req.MinSizeMB < 0 {
 		req.MinSizeMB = 0
 	}
@@ -361,6 +363,14 @@ func (s *Server) handleStorageDupStatus(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, 200, resp)
 }
 
+// dupCandidateQuery 构造「同大小至少 2 个」的候选查询。
+// 末尾的 LIMIT 占位符由调用方绑定(见 maxDupCandidateFiles),用来给候选读取量
+// 设一个硬上限——没有 LIMIT 时 SQLite 会把全部候选行物化后再排序。
+func dupCandidateQuery(base, inner string) string {
+	return `SELECT lib_id,path,name,size,mod_time,kind FROM files WHERE ` + base +
+		` AND size IN (` + inner + ` GROUP BY size HAVING COUNT(*) >= 2) ORDER BY size DESC LIMIT ?`
+}
+
 // runDupScan 执行一次后台重复扫描:按大小分组 → 抽样哈希 → 合并最终组。
 // exclude 是虚拟路径前缀列表,命中这些目录(含子目录)的文件不参与扫描。
 // kind 非空时只扫描该类型(例如 image 用于「重复照片」)。
@@ -400,9 +410,12 @@ func (s *Server) runDupScan(libID string, minSize int64, exclude []string, kind 
 		inner += " AND path NOT LIKE ? ESCAPE '\\'"
 		iargs = append(iargs, likeEscape(ex)+"/%")
 	}
-	query := `SELECT lib_id,path,name,size,mod_time,kind FROM files WHERE ` + base +
-		` AND size IN (` + inner + ` GROUP BY size HAVING COUNT(*) >= 2) ORDER BY size DESC`
+	// LIMIT 与候选上限对齐:原来没有 LIMIT,SQLite 会把所有「同大小 ≥2」的行
+	// 全物化出来再排序,几万个重复文件时是一大笔白读的 IO + 内存;
+	// 而下游本来就只收集 maxDupCandidateFiles 条,多读的行最终都被丢弃。
+	query := dupCandidateQuery(base, inner)
 	args = append(args, iargs...)
+	args = append(args, maxDupCandidateFiles)
 
 	rows, err := s.index.db.Query(query, args...)
 	if err != nil {
@@ -416,7 +429,7 @@ func (s *Server) runDupScan(libID string, minSize int64, exclude []string, kind 
 			continue
 		}
 		if len(candidates) >= maxDupCandidateFiles {
-			continue // 超出上限:仍继续读行但不再收集(保持结果稳定)
+			continue // 兜底:SQL 已 LIMIT,这里只是防御性上限
 		}
 		_, abs, rerr := s.cfg.Resolve(f.VPath)
 		if rerr != nil {

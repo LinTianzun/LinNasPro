@@ -28,9 +28,9 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | 1.18.9 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.18.23 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.9.70（versionCode 172） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.0.0 | `web/package.json` 的 `version` |
+| Web 管理端 | 2.3.7 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
 
@@ -42,8 +42,13 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 cd server
 go test ./...
 go vet ./...
-go build -trimpath -ldflags "-s -w" -o linNasPro-server.exe .
+go build -trimpath -ldflags "-s -w -H windowsgui" -o linNasPro-server.exe .
 ```
+
+- `-H windowsgui` 让 exe 走 GUI 子系统:双击 / 托盘启动不再弹出 CMD 黑窗,代价是**没有控制台**,
+  所以启动逻辑始终把日志写进数据目录的 `linnas.log`(按 10MB 轮转、保留 3 个备份)。开发调试需要看
+  控制台输出时用 `go build`(不带 `-H windowsgui`,控制台子系统)或给 release 版加 `-console`
+  (等价环境变量 `LINNAS_CONSOLE=1`):它会尝试接管启动它的父终端,失败就安静回退、日志照常落盘。
 
 - Go 1.27；SQLite 用 `modernc.org/sqlite`（纯 Go，无 CGO，保证单 exe）。
 - Web UI 用 `//go:embed ui` 内嵌；改 `server/ui/` 后**必须重新 `go build`** 才生效。开发时可用 `-ui-dir <目录>` 或 `LINNAS_UI_DIR` 直接读磁盘目录、免重建。

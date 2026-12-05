@@ -1,7 +1,7 @@
 {
   "name": "linnaspro-web",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.3.7",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -23,6 +23,7 @@
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.11",

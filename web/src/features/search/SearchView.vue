@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 全局搜索:文件名(索引)+ 正文内容(命中片段高亮);范围与库可筛选。
-import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
@@ -30,6 +30,7 @@ const tasks = useTaskStore()
 const player = usePlayerStore()
 const viewer = useImageViewerStore()
 const router = useRouter()
+const route = useRoute()
 
 type Scope = 'name' | 'dir' | 'content' | 'all'
 const SCOPES: { key: Scope; label: string }[] = [
@@ -46,7 +47,8 @@ const SORTS: { value: SearchSort; label: string }[] = [
 ]
 
 const q = ref('')
-const scope = ref<Scope>('name')
+/** 默认「全部」:文件名与正文同时返回,与参考图的双栏结果一致 */
+const scope = ref<Scope>('all')
 const lib = ref('')
 const nameHits = ref<IndexHit[]>([])
 const contentHits = ref<ContentHit[]>([])
@@ -66,6 +68,18 @@ const recent = ref<string[]>(parseRecentSearches(localStorage.getItem(RECENT_SEA
 const expanded = ref(new Set<string>())
 
 const filteredNameHits = computed(() => (pdfOnly.value ? nameHits.value.filter((h) => isPdfName(h.name)) : nameHits.value))
+/** 服务端已按 sortBy/order 返回(上限 200 条),切排序时本地重排即可,不必重跑整条搜索。
+ *  但命中满 200 条时结果可能被截断,本地排序只覆盖这 200 条、与服务端全局排序不一致,
+ *  此时由 watch 回退到重跑。 */
+const SEARCH_LIMIT = 200
+const nameHitsComplete = computed(() => nameHits.value.length < SEARCH_LIMIT)
+const sortedNameHits = computed(() => {
+  const list = filteredNameHits.value
+  const dir = order.value === 'asc' ? 1 : -1
+  if (sortBy.value === 'name') return [...list].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true }) * dir)
+  if (sortBy.value === 'size') return [...list].sort((a, b) => (a.size - b.size) * dir)
+  return [...list].sort((a, b) => (a.modTime - b.modTime) * dir)
+})
 const filteredContentHits = computed(() =>
   pdfOnly.value ? contentHits.value.filter((h) => isPdfName(h.name)) : contentHits.value,
 )
@@ -75,6 +89,8 @@ const shownContentTotal = computed(() => (pdfOnly.value ? filteredContentHits.va
 async function run() {
   const query = q.value.trim()
   if (!query || busy.value) return
+  // 查询串写进地址栏,方便刷新 / 分享 / 前进后退复现同一次搜索
+  if (route.query.q !== query) void router.replace({ query: { ...route.query, q: query } })
   busy.value = true
   error.value = ''
   done.value = false
@@ -87,7 +103,7 @@ async function run() {
   if (scope.value !== 'content') {
     const type = scope.value === 'dir' ? 'dir' : scope.value === 'all' ? 'all' : 'file'
     tasks.push(
-      search(query, lib.value, type, 200, { sort: sortBy.value, order: order.value }).then((r) => {
+      search(query, lib.value, type, SEARCH_LIMIT, { sort: sortBy.value, order: order.value }).then((r) => {
         nameHits.value = r
         nameTotal.value = r.length
       }),
@@ -109,6 +125,11 @@ async function run() {
   done.value = true
   if (!error.value) rememberSearch(query)
 }
+
+watch([sortBy, order], () => {
+  // 结果未截断时 computed 已本地重排;截断时回退服务端,保证全局排序正确。
+  if (nameHitsComplete.value && done.value && q.value.trim() && scope.value !== 'content' && !busy.value) void run()
+})
 
 function rememberSearch(query: string) {
   recent.value = pushRecentSearch(recent.value, query)
@@ -136,10 +157,6 @@ function runRecent(query: string) {
 function flipOrder() {
   order.value = order.value === 'asc' ? 'desc' : 'asc'
 }
-
-watch([sortBy, order], () => {
-  if (done.value && q.value.trim() && scope.value !== 'content' && !busy.value) void run()
-})
 
 /** 文件命中点开:目录跳转文件浏览,媒体直接播放/看图,其他类型提示下载。 */
 function openHit(h: { path: string; name: string; kind?: string; libId?: string }) {
@@ -209,25 +226,46 @@ function hitMeta(h: IndexHit): string {
 const empty = computed(
   () => done.value && !busy.value && filteredNameHits.value.length === 0 && filteredContentHits.value.length === 0,
 )
+onMounted(() => {
+  const initial = String(route.query.q ?? '').trim()
+  if (initial) {
+    q.value = initial
+    void run()
+  }
+})
+
 </script>
 
 <template>
   <div class="search">
 
+    <header class="src-head">
+      <div class="src-head__main">
+        <p class="src-head__crumb">全局搜索</p>
+        <h1 class="src-head__h1" data-testid="search-title">{{ q.trim() ? `搜索「${q.trim()}」` : '全局搜索' }}</h1>
+        <p class="src-head__sub">文件名 + 正文索引(已索引文档的内容);结果按类型分组,支持列表 / 网格视图</p>
+      </div>
+      <div v-if="done" class="src-head__stat">
+        <span>文件<b>{{ shownNameTotal }}</b></span>
+        <span>正文<b>{{ shownContentTotal }}</b></span>
+      </div>
+    </header>
     <div class="src-bar">
       <LnIcon name="search" :size="17" class="src-bar__ic" />
       <input
         v-model="q"
         class="src-bar__in"
+        data-testid="search-input"
         placeholder="搜索文件名、文件夹或正文内容…"
         @keyup.enter="run"
       >
       <button v-if="q" class="src-bar__clear" type="button" title="清空" @click="q = ''">✕</button>
-      <div class="src-scopes">
+      <div class="src-scopes src-seg">
         <button
           v-for="sc in SCOPES"
           :key="sc.key"
           class="src-scope"
+          :data-testid="`search-scope-${sc.key}`"
           :class="{ 'src-scope--on': scope === sc.key }"
           type="button"
           @click="scope = sc.key"
@@ -235,7 +273,7 @@ const empty = computed(
           {{ sc.label }}
         </button>
       </div>
-      <LnBtn variant="primary" :loading="busy" class="src-bar__go" @click="run">搜索</LnBtn>
+      <LnBtn variant="primary" :loading="busy" class="src-bar__go" data-testid="search-submit" @click="run">搜索</LnBtn>
     </div>
 
     <div v-if="recent.length" class="search__recent">
@@ -283,22 +321,24 @@ const empty = computed(
       hint="文件名走索引即时返回;正文内容支持 txt/md/docx/xlsx/pptx 等格式"
     />
 
-    <div v-else class="src-cols" :class="{ 'src-cols--single': !(filteredNameHits.length && filteredContentHits.length) }">
+    <div v-else class="src-cols" :class="{ 'src-cols--single': !(sortedNameHits.length && filteredContentHits.length) }">
       <!-- 文件名 / 文件夹命中 -->
-      <section v-if="filteredNameHits.length > 0" class="search__sec">
+      <section v-if="sortedNameHits.length > 0" class="search__sec" data-testid="search-section-files">
         <h2 class="search__sec-title">文件 <span class="search__sec-count">（{{ shownNameTotal }}）</span></h2>
         <!-- 列表 -->
         <div v-if="viewMode === 'list'" class="search__rows">
-          <div v-for="h in filteredNameHits" :key="h.path" class="srow" @click="openHit(h)">
-            <span v-if="listThumb(h)" class="srow__thumb"><img :src="listThumb(h)" loading="lazy" alt="" @error="failThumb('l:' + h.path)"></span>
-            <span v-else class="srow__ic"><LnIcon :name="fileIcon(h.name, isDirHit(h))" :size="17" /></span>
-            <span class="srow__name" :title="h.path">
-              <template v-for="(p, i) in highlightParts(h.name, q)" :key="i">
-                <mark v-if="p.hit" class="search__hit">{{ p.text }}</mark>
-                <template v-else>{{ p.text }}</template>
-              </template>
+          <div v-for="h in sortedNameHits" :key="h.path" class="srow" data-testid="search-row" @click="openHit(h)">
+            <span v-if="listThumb(h)" class="srow__thumb"><img decoding="async" :src="listThumb(h)" loading="lazy" alt="" @error="failThumb('l:' + h.path)"></span>
+            <span v-else class="srow__ic" :data-kind="isDirHit(h) ? 'dir' : fileKind(h.name)"><LnIcon :name="fileIcon(h.name, isDirHit(h))" :size="18" /></span>
+            <span class="srow__txt">
+              <span class="srow__nm" :title="h.path">
+                <template v-for="(p, i) in highlightParts(h.name, q)" :key="i">
+                  <mark v-if="p.hit" class="search__hit">{{ p.text }}</mark>
+                  <template v-else>{{ p.text }}</template>
+                </template>
+              </span>
+              <span class="srow__meta">{{ hitMeta(h) }}</span>
             </span>
-            <span class="srow__meta">{{ hitMeta(h) }}</span>
             <button v-if="!isDirHit(h)" class="srow__dl" type="button" title="下载" @click.stop="downloadHit(h)">
               <LnIcon name="download" :size="15" />
             </button>
@@ -306,9 +346,9 @@ const empty = computed(
         </div>
         <!-- 网格 -->
         <div v-else class="search__grid">
-          <div v-for="h in filteredNameHits" :key="h.path" class="mcard" @click="openHit(h)">
+          <div v-for="h in sortedNameHits" :key="h.path" class="mcard" @click="openHit(h)">
             <div class="mcard__thumb">
-              <img v-if="gridThumb(h)" :src="gridThumb(h)" loading="lazy" alt="" @error="failThumb('g:' + h.path)">
+              <img decoding="async" v-if="gridThumb(h)" :src="gridThumb(h)" loading="lazy" alt="" @error="failThumb('g:' + h.path)">
               <LnIcon v-else :name="gridIcon(h)" :size="28" />
               <span v-if="isPlayableHit(h)" class="mcard__play"><LnIcon name="play" :size="20" /></span>
             </div>
@@ -374,7 +414,7 @@ const empty = computed(
 }
 .src-scope:hover {
   color: var(--l-primary);
-  border-color: --l-outline; /* fallback: color-mix 不支持时 */
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
 }
 .src-scope--on {
@@ -435,6 +475,7 @@ const empty = computed(
 }
 .src-bar:focus-within {
   border-color: var(--l-primary);
+  box-shadow: 0 0 0 3px rgb(40 91 200 / 0.12);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 12%, transparent);
 }
 .src-bar__ic { flex: none; color: var(--l-text-dim); }
@@ -492,7 +533,7 @@ const empty = computed(
   color: var(--l-text-dim); font-size: var(--fs-caption); font-weight: 500;
   transition: background 0.14s, border-color 0.14s, color 0.14s;
 }
-.src-chip:hover { color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline)); }
+.src-chip:hover { color: var(--l-primary); border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline)); }
 .src-chip--on { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); }
 
 .search__filters {
@@ -681,5 +722,108 @@ const empty = computed(
   align-self: flex-start;
   font-size: var(--fs-caption);
   color: var(--l-primary);
+}
+
+/* ===== 2026-12 视觉重做:对齐参考图(页头 + 搜索卡 + 双栏结果卡) ===== */
+.src-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); }
+.src-head__crumb { margin: 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.src-head__h1 { margin: 2px 0 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
+.src-head__sub { margin: 6px 0 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.src-head__stat { display: flex; gap: var(--sp-4); flex: none; padding-top: 6px; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.src-head__stat b { margin-left: 6px; color: var(--l-text); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+
+/* 搜索卡:圆角 16、柔和描边,聚焦时主色描边 */
+.search .src-bar {
+  padding: 8px 10px 8px 16px;
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
+}
+.src-bar__in { height: 40px; font-size: var(--fs-md); }
+
+/* 搜索栏内的分段控件(选中段为主色实心胶囊,与参考图一致) */
+.src-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+}
+.src-seg .src-scope {
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  font-weight: 500;
+}
+.src-seg .src-scope:hover { color: var(--l-text); background: transparent; }
+.src-seg .src-scope--on { background: var(--l-primary); color: var(--l-on-primary); font-weight: 600; }
+
+/* 结果卡片 */
+.search__sec {
+  padding: 18px 20px 12px;
+  border-radius: 18px;
+  box-shadow: var(--card-shadow);
+}
+.search__sec-title { margin: 0 0 6px; font-size: var(--fs-md); }
+.search__sec-count { font-size: var(--fs-sm); }
+
+/* 文件行:图标底板 + 名称/元信息两行 + 右侧箭头 */
+.srow {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 8px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.srow::after { content: "›"; margin-left: 2px; color: var(--l-text-dim); font-size: 18px; line-height: 1; }
+.srow:hover { background: var(--l-surface-high); }
+.srow__ic, .srow__thumb {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 11px;
+  overflow: hidden;
+  background: var(--l-surface-high);
+  color: var(--l-primary);
+}
+.srow__thumb img { width: 100%; height: 100%; object-fit: cover; }
+/* 按类型给图标底板配色(避免全站一个蓝色) */
+.srow__ic[data-kind='video'] { background: rgb(124 58 237 / 14%); color: #7c3aed; }
+.srow__ic[data-kind='image'] { background: rgb(16 185 129 / 14%); color: #0f9d76; }
+.srow__ic[data-kind='audio'] { background: rgb(245 158 11 / 16%); color: #b45309; }
+.srow__ic[data-kind='archive'] { background: rgb(100 116 139 / 16%); color: #475569; }
+.srow__ic[data-kind='doc'] { background: rgb(59 130 246 / 14%); color: #1d4ed8; }
+.srow__ic[data-kind='dir'] { background: rgb(99 102 241 / 14%); color: #4f46e5; }
+.srow__txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.srow__nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 500; color: var(--l-text); }
+.srow__meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.srow__dl { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: var(--l-text-dim); }
+.srow__dl:hover { background: var(--l-surface); color: var(--l-primary); }
+mark.search__hit { padding: 0 1px; border-radius: 3px; background: rgb(250 204 21 / 30%); color: inherit; }
+
+/* 正文命中:浅底片段卡 + 关键词高亮 */
+.scard { border: var(--stroke) solid var(--l-outline); border-radius: 12px; background: var(--l-surface); overflow: hidden; }
+.scard__head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; }
+.scard__head:hover { background: var(--l-surface-high); }
+.scard__snips { padding: 0 12px 10px; }
+.scard__snip { margin: 0 0 6px; padding: 8px 10px; border-radius: 8px; background: var(--l-surface-high);
+  font-size: var(--fs-caption); line-height: 1.6; color: var(--l-text-dim); }
+.scard__snip:last-child { margin-bottom: 0; }
+mark.scard__hit { padding: 0 1px; border-radius: 3px; background: rgb(250 204 21 / 30%); color: var(--l-text); font-weight: 600; }
+.scard__dots { color: var(--l-text-dim); }
+.scard__more { margin: 0 12px 10px; color: var(--l-primary); font-size: var(--fs-caption); }
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .src-head__h1 { font-size: var(--fs-xl); }
 }
 </style>

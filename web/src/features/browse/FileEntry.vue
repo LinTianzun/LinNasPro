@@ -38,9 +38,10 @@ const cardKindClass = computed(() => {
   const k = fileKind(props.entry.name)
   return k === 'image' ? 'feg--img' : k === 'video' ? 'feg--vid' : k === 'audio' ? 'feg--aud' : k === 'archive' ? 'feg--zip' : 'feg--doc'
 })
-/** 原版行为:列表模式 160 宽缩略图,网格 420 宽。 */
-const listThumb = computed(() => (props.mode === 'list' && isMedia.value && !listThumbFailed.value ? thumbUrl(props.vpath, 160) : ''))
-const thumb = computed(() => (props.mode === 'grid' && isMedia.value && !gridThumbFailed.value ? thumbUrl(props.vpath, 420) : ''))
+/** 按实际显示尺寸请求缩略图:列表 40px、网格约 160px,均按 2× DPR 留余量。
+ *  原版固定请求 160/420,列表浪费约 4× 带宽、网格约 2×。 */
+const listThumb = computed(() => (props.mode === 'list' && isMedia.value && !listThumbFailed.value ? thumbUrl(props.vpath, 80) : ''))
+const thumb = computed(() => (props.mode === 'grid' && isMedia.value && !gridThumbFailed.value ? thumbUrl(props.vpath, 320) : ''))
 const timeText = computed(() => fmtTime(props.entry.modTime))
 const sizeText = computed(() => (props.entry.isDir ? '文件夹' : fmtSize(props.entry.size)))
 
@@ -63,6 +64,8 @@ function allowDrop(e: DragEvent) {
   <div
     v-if="mode === 'list'"
     class="fe"
+    data-testid="file-entry"
+    :data-vpath="vpath"
     :class="{ 'fe--selected': selected, 'fe--active': active, 'fe--cut': clipboardActive }"
     draggable="true"
     @dragstart="onDragStart"
@@ -70,11 +73,11 @@ function allowDrop(e: DragEvent) {
     @drop="onDrop"
     @click="emit('open', $event)"
   >
-    <button class="fe__check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
+    <button class="fe__check" data-testid="entry-check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
       <LnIcon :name="selected ? 'check-square' : 'square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
     </button>
     <span v-if="listThumb" class="fe__thumb">
-      <img :src="listThumb" loading="lazy" alt="" @error="listThumbFailed = true">
+      <img decoding="async" :src="listThumb" loading="lazy" alt="" @error="listThumbFailed = true">
     </span>
     <span v-else class="fe__ic" :class="entry.isDir ? 'fe__ic--dir' : ''">
       <LnIcon :name="fileIcon(entry.name, entry.isDir)" :size="18" />
@@ -83,7 +86,7 @@ function allowDrop(e: DragEvent) {
     <span v-if="hidden" class="fe__hide" title="不在媒体库展示"><LnIcon name="eye-off" :size="13" /></span>
     <span class="fe__meta">{{ sizeText }}</span>
     <span class="fe__meta fe__time">{{ timeText }}</span>
-    <button class="fe__more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
+    <button class="fe__more" data-testid="entry-more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
       <LnIcon name="more" :size="16" />
     </button>
   </div>
@@ -92,6 +95,8 @@ function allowDrop(e: DragEvent) {
   <div
     v-else
     class="feg"
+    data-testid="file-card"
+    :data-vpath="vpath"
     :class="[cardKindClass, { 'feg--selected': selected, 'feg--active': active, 'feg--cut': clipboardActive }]"
     draggable="true"
     @dragstart="onDragStart"
@@ -100,12 +105,12 @@ function allowDrop(e: DragEvent) {
     @click="emit('open', $event)"
   >
     <div class="feg__thumb">
-      <img v-if="thumb" :src="thumb" loading="lazy" alt="" @error="gridThumbFailed = true">
+      <img decoding="async" v-if="thumb" :src="thumb" loading="lazy" alt="" @error="gridThumbFailed = true">
       <LnIcon v-else :name="fileIcon(entry.name, entry.isDir)" :size="34" />
-      <button class="feg__check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
+      <button class="feg__check" data-testid="entry-check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
         <LnIcon :name="selected ? 'check-square' : 'square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
       </button>
-      <button class="feg__more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
+      <button class="feg__more" data-testid="entry-more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
         <LnIcon name="more" :size="15" />
       </button>
       <span v-if="hidden" class="feg__hide" title="不在媒体库展示"><LnIcon name="eye-off" :size="12" /></span>
@@ -143,9 +148,9 @@ function allowDrop(e: DragEvent) {
 }
 .fe:hover { background: var(--l-surface-high); transform: translateX(2px); }
 .fe:hover::before { opacity: 0.7; }
-.fe--selected { background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
+.fe--selected { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
 .fe--selected::before { opacity: 1; }
-.fe--active { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--l-primary) 45%, transparent); }
+.fe--active { box-shadow: inset 0 0 0 1px rgb(40 91 200 / 0.45); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--l-primary) 45%, transparent); }
 .fe--cut { opacity: 0.55; }
 
 .fe__check { color: var(--l-text-dim); display: inline-flex; }
@@ -221,16 +226,20 @@ function allowDrop(e: DragEvent) {
   border-radius: var(--radius-md);
   overflow: hidden;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 .feg:hover {
   border-color: var(--l-primary);
-  transform: translateY(-2px);
+  box-shadow: 0 6px 18px -6px rgb(15 23 42 / 0.40);
   box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--l-ink) 40%, transparent);
 }
-.feg--selected { border-color: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
-.feg--active { border-color: var(--l-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent); }
+.feg--selected { border-color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
+.feg--active { border-color: var(--l-primary); box-shadow: 0 0 0 2px rgb(40 91 200 / 0.22); box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent); }
 .feg--cut { opacity: 0.55; }
+.feg:focus-visible, .fe:focus-visible {
+  outline: 2px solid var(--l-primary);
+  outline-offset: 2px;
+}
 
 .feg__thumb {
   position: relative;
@@ -240,7 +249,19 @@ function allowDrop(e: DragEvent) {
   justify-content: center;
   background: var(--l-surface-high);
   color: var(--l-text-dim);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
+/* 非目录卡:图标/缩略图区带一层主色光晕,避免整片同色块 */
+.feg:not(.feg--dir) .feg__thumb {
+  background:
+    radial-gradient(circle at 50% 38%, var(--l-primary) 0%, transparent 62%),
+    var(--l-surface-high);
+  background-color: var(--l-surface-high);
+  background-blend-mode: soft-light;
+  color: var(--l-primary);
+}
+.feg:not(.feg--dir):hover .feg__thumb { color: var(--l-primary); }
+.feg--dir .feg__thumb { color: var(--l-text-dim); }
 .feg__thumb img {
   position: absolute;
   inset: 0;
@@ -257,7 +278,7 @@ function allowDrop(e: DragEvent) {
   align-items: center;
   justify-content: center;
   padding: 2px;
-  border: --l-outline; /* fallback: color-mix 不支持时 */
+  border: var(--stroke) solid var(--l-outline); /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-outline) 72%, transparent);
   border-radius: 6px;
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
@@ -315,7 +336,7 @@ function allowDrop(e: DragEvent) {
 
 <style scoped>
 /* 勾选框保留弱可见性,更多按钮半显;hover/选中后增强。 */
-.feg__check, .fe__check { opacity: 0.5; transition: opacity var(--dur-fast) var(--ease); }
+.feg__check, .fe__check { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .feg__more, .fe__more { opacity: 0.5; transition: opacity var(--dur-fast) var(--ease); }
 .feg:hover .feg__check, .feg--selected .feg__check,
 .fe:hover .fe__check, .fe--selected .fe__check,

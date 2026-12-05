@@ -35,3 +35,61 @@ export function splitVPath(vpath: string): { lib: string; path: string } {
   if (i < 0) return { lib: clean, path: '' }
   return { lib: clean.slice(0, i), path: clean.slice(i + 1) }
 }
+
+// ---- 收藏夹(收藏分组,按账号隔离;数据在服务端 favfolders.json) ----
+
+export interface FavFolderEntry {
+  vpath: string
+  name: string
+  isDir: boolean
+  addedAt: number
+}
+
+export interface FavFolder {
+  id: string
+  name: string
+  createdAt: number
+  updatedAt: number
+  entries: FavFolderEntry[]
+}
+
+/** 打开收藏夹后按 vpath 解析出的元信息(可能缺失,missing=true)。 */
+export interface FolderEntryMeta {
+  vpath: string
+  name: string
+  isDir: boolean
+  size: number
+  modTime: number
+  kind: string
+  lib: string
+  missing?: boolean
+}
+
+export async function favFoldersList(): Promise<FavFolder[]> {
+  const r = await api<{ items: FavFolder[] }>('/api/favfolders')
+  return r.items ?? []
+}
+
+export function favFoldersCreate(name: string): Promise<FavFolder> {
+  return api('/api/favfolders', { method: 'POST', body: { name } })
+}
+
+export function favFoldersRename(id: string, name: string): Promise<FavFolder> {
+  return api('/api/favfolders/update', { method: 'POST', body: { id, name } })
+}
+
+export function favFoldersDelete(id: string): Promise<{ ok: boolean }> {
+  return api('/api/favfolders/delete', { method: 'POST', body: { id } })
+}
+
+export function favFoldersAdd(id: string, vpaths: string[]): Promise<FavFolder> {
+  return api('/api/favfolders/entries', { method: 'POST', body: { id, vpaths } })
+}
+
+export function favFoldersRemove(id: string, vpaths: string[]): Promise<FavFolder> {
+  return api('/api/favfolders/entries/remove', { method: 'POST', body: { id, vpaths } })
+}
+
+export function favFoldersEntries(id: string): Promise<{ id: string; name: string; entries: FolderEntryMeta[] }> {
+  return api(`/api/favfolders/entries?id=${encodeURIComponent(id)}`)
+}

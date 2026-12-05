@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -209,8 +210,15 @@ func decryptFileToProgress(vmk []byte, srcAbs, dst string, onBytes func(int64)) 
 		return err
 	}
 	sr := io.NewSectionReader(ef, 0, ef.PlainSize())
-	if _, cerr := io.Copy(out, progressReader{r: sr, on: onBytes}); cerr != nil {
+	written, cerr := io.Copy(out, progressReader{r: sr, on: onBytes})
+	if cerr == nil && written != ef.PlainSize() {
+		// 分块 AEAD 只校验「已有的块」,容器末尾被截断时缺失的那几块看起来就是
+		// 正常 EOF,不会报错。必须自己核对字节数,否则会静默导出半截明文。
+		cerr = fmt.Errorf("保险箱容器不完整: 期望 %d 字节,实际 %d 字节", ef.PlainSize(), written)
+	}
+	if cerr != nil {
 		_ = out.Close()
+		_ = os.Remove(dst) // 不留半截明文,避免被当成完整文件使用
 		return cerr
 	}
 	return out.Close()

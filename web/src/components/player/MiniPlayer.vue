@@ -14,7 +14,11 @@ const router = useRouter()
 const isAudio = computed(() => player.mode === 'audio')
 const playing = computed(() => (isAudio.value ? engine.playing.value : player.playingTick % 2 === 1))
 const visible = computed(
-  () => player.open && (player.minimized || isAudio.value) && !(route.path === '/music'),
+  () =>
+    player.open &&
+    (player.minimized || isAudio.value) &&
+    // 音乐页 / 媒体库音乐视图自带内嵌播放条,不再叠加悬浮迷你条。
+    !(route.path === '/music' || route.path === '/media'),
 )
 
 // ---------- 拖动位置(默认右下角,拖动后记住坐标) ----------
@@ -147,6 +151,7 @@ function nextTrack() {
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-pill);
+  box-shadow: 0 6px 24px rgb(15 23 42 / 0.35);
   box-shadow: 0 6px 24px color-mix(in srgb, var(--l-ink) 35%, transparent);
   max-width: min(400px, 86vw);
   cursor: grab;
@@ -176,14 +181,15 @@ function nextTrack() {
   font-size: var(--fs-sm);
 }
 .mini__btn {
-  width: 30px;
-  height: 30px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
   color: var(--l-text-dim);
   flex: none;
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
 }
 .mini__btn:hover { color: var(--l-text); background: var(--l-surface-high); }
 

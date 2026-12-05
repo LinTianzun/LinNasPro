@@ -121,12 +121,10 @@ func (s *Server) handleFilesByKind(w http.ResponseWriter, r *http.Request) {
 	}
 	base := strings.Join(conds, " AND ")
 
-	var total int
-	if err := s.index.db.QueryRow(`SELECT COUNT(*) FROM files WHERE `+base, args...).Scan(&total); err != nil {
-		writeErr(w, 500, "查询失败: "+err.Error())
-		return
-	}
-
+	// 先取当前页,再决定要不要精确计数。
+	// 原来不管结果多少都先跑一条 COUNT(*),那是完整一遍扫描;而绝大多数类型
+	// (文档 / 压缩包)一页就装得下,此时 total 直接由「偏移 + 本页条数」得出,
+	// 一条全扫就省掉了。只有本页装满了才说明可能还有下一页,才需要精确计数。
 	pageArgs := append(append([]any{}, args...), limit, offset)
 	rows, err := s.index.db.Query(
 		`SELECT lib_id, path, name, size, mod_time, kind FROM files WHERE `+base+
@@ -161,6 +159,14 @@ func (s *Server) handleFilesByKind(w http.ResponseWriter, r *http.Request) {
 	if err := rows.Err(); err != nil {
 		writeErr(w, 500, "读取失败: "+err.Error())
 		return
+	}
+
+	total := offset + len(items)
+	if len(items) >= limit {
+		if err := s.index.db.QueryRow(`SELECT COUNT(*) FROM files WHERE `+base, args...).Scan(&total); err != nil {
+			writeErr(w, 500, "查询失败: "+err.Error())
+			return
+		}
 	}
 
 	writeJSON(w, 200, map[string]any{

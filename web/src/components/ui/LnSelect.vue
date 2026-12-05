@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends string | number">
 // 自定义下拉框:按钮 + 浮层选项,替代原生 select 统一视觉。
 // 复用 LnMenu 的浮层/外点关闭/ESC 模式,补充 ↑↓ Enter 键盘导航与选中打勾。
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnIcon from './LnIcon.vue'
 
 export interface LnSelectOption {
@@ -25,13 +25,32 @@ const emit = defineEmits<{ 'update:modelValue': [v: T]; change: [v: T] }>()
 
 const open = ref(false)
 const wrap = ref<HTMLElement | null>(null)
+const pop = ref<HTMLElement | null>(null)
+const btn = ref<HTMLElement | null>(null)
 const active = ref(0)
+/** 浮层用 fixed + Teleport:工具条等滚动容器里的 overflow:hidden 不会把它裁掉。 */
+const popStyle = ref<Record<string, string>>({ left: '0px', top: '0px', minWidth: '0px' })
+
+function place() {
+  const b = btn.value
+  if (!b) return
+  const r = b.getBoundingClientRect()
+  const vh = window.innerHeight
+  const vw = window.innerWidth
+  const h = pop.value?.offsetHeight ?? Math.min(280, props.options.length * 36 + 12)
+  const w = Math.max(pop.value?.offsetWidth ?? 0, r.width)
+  const below = r.bottom + 4
+  const top = below + h > vh - 8 && r.top - 4 - h > 8 ? r.top - 4 - h : below
+  const left = Math.min(r.left, Math.max(8, vw - w - 8))
+  popStyle.value = { left: `${left}px`, top: `${top}px`, minWidth: `${r.width}px` }
+}
 
 const current = computed(() => props.options.find((o) => String(o.value) === String(props.modelValue)))
 const currentLabel = computed(() => current.value?.label ?? props.placeholder)
 
 function onDocClick(e: MouseEvent) {
-  if (open.value && wrap.value && !wrap.value.contains(e.target as Node)) open.value = false
+  const t = e.target as Node
+  if (open.value && wrap.value && !wrap.value.contains(t) && !(pop.value && pop.value.contains(t))) open.value = false
 }
 function onKey(e: KeyboardEvent) {
   if (props.disabled) return
@@ -54,10 +73,14 @@ function onKey(e: KeyboardEvent) {
 onMounted(() => {
   document.addEventListener('click', onDocClick)
   document.addEventListener('keydown', onKey)
+  window.addEventListener('resize', place)
+  window.addEventListener('scroll', place, true)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
   document.removeEventListener('keydown', onKey)
+  window.removeEventListener('resize', place)
+  window.removeEventListener('scroll', place, true)
 })
 
 function toggle() {
@@ -67,6 +90,7 @@ function toggle() {
     active.value = idx >= 0 ? idx : 0
   }
   open.value = !open.value
+  if (open.value) void nextTick(place)
 }
 function pick(o: LnSelectOption) {
   if (o.disabled) return
@@ -79,12 +103,14 @@ watch(open, (v) => {
   if (!v) return
   const idx = props.options.findIndex((o) => String(o.value) === String(props.modelValue))
   active.value = idx >= 0 ? idx : 0
+  void nextTick(place)
 })
 </script>
 
 <template>
   <div ref="wrap" class="ln-select" :class="{ 'ln-select--full': full, 'ln-select--disabled': disabled }" :title="title">
     <button
+      ref="btn"
       type="button"
       class="ln-select__btn"
       :disabled="disabled"
@@ -95,24 +121,32 @@ watch(open, (v) => {
       <span class="ln-select__label">{{ currentLabel }}</span>
       <LnIcon name="chevron-down" :size="15" class="ln-select__caret" :class="{ 'ln-select__caret--open': open }" />
     </button>
+    <Teleport to="body">
     <Transition name="pop">
-      <div v-if="open" class="ln-select__pop" role="listbox">
+      <div v-if="open" ref="pop" class="ln-select__pop ln-select__pop--fixed ln-pop" :style="popStyle" role="listbox">
         <button
           v-for="(o, i) in options"
           :key="String(o.value)"
           type="button"
           role="option"
           :aria-selected="String(o.value) === String(modelValue)"
-          class="ln-select__opt"
-          :class="{ 'ln-select__opt--active': i === active, 'ln-select__opt--sel': String(o.value) === String(modelValue), 'ln-select__opt--disabled': o.disabled }"
+          class="ln-select__opt ln-pop__item"
+          :class="{
+            'is-active': i === active,
+            'is-sel': String(o.value) === String(modelValue),
+            'ln-pop__item--disabled': o.disabled,
+          }"
           @mouseenter="active = i"
           @click.stop="pick(o)"
         >
-          <span class="ln-select__opt-label">{{ o.label }}</span>
-          <LnIcon v-if="String(o.value) === String(modelValue)" name="check" :size="15" />
+          <span class="ln-select__opt-label ln-pop__label">{{ o.label }}</span>
+          <span v-if="String(o.value) === String(modelValue)" class="ln-pop__check" aria-hidden="true">
+            <LnIcon name="check" :size="12" />
+          </span>
         </button>
       </div>
     </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -129,7 +163,7 @@ watch(open, (v) => {
   padding: 0 10px 0 var(--sp-3);
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
+  border-radius: 10px;
   color: var(--l-text);
   font-size: var(--fs-sm);
   font-weight: 500;
@@ -140,51 +174,38 @@ watch(open, (v) => {
 }
 .ln-select--full .ln-select__btn { min-height: calc(var(--touch-target) - 2px); padding: 0 var(--sp-3); }
 .ln-select__btn:hover:not(:disabled) {
-  border-color: --l-outline; /* fallback: color-mix 不支持时 */
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 46%, var(--l-outline));
-  background: var(--l-primary); /* fallback: color-mix 不支持时 */
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
 }
 .ln-select__btn:focus-visible {
   outline: none;
   border-color: var(--l-primary);
+  box-shadow: 0 0 0 3px rgb(40 91 200 / 0.14);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent);
 }
 .ln-select__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ln-select__caret { flex: none; color: var(--l-text-dim); transition: transform var(--dur-fast) var(--ease); }
 .ln-select__caret--open { transform: rotate(180deg); }
 .ln-select--disabled .ln-select__btn { opacity: 0.5; cursor: not-allowed; }
+/* 浮层:定位由本组件负责,视觉来自 styles/popover.css 的 .ln-pop */
 .ln-select__pop {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 6px);
   left: 0;
   min-width: 100%;
-  max-height: 280px;
+  max-height: 300px;
   overflow-y: auto;
-  padding: var(--sp-1);
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
   z-index: 300;
 }
-.ln-select__opt {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  width: 100%;
-  min-height: 34px;
-  padding: 0 var(--sp-2) 0 var(--sp-3);
-  border-radius: var(--radius-sm);
-  color: var(--l-text);
-  font-size: var(--fs-sm);
-  text-align: left;
-  white-space: nowrap;
+.ln-select__pop--fixed {
+  position: fixed;
+  top: auto;
+  left: auto;
+  min-width: 0;
+  z-index: 900;
 }
-.ln-select__opt--active { background: var(--l-surface-high); }
-.ln-select__opt--sel { color: var(--l-primary); }
-.ln-select__opt--disabled { opacity: 0.45; cursor: not-allowed; }
-.pop-enter-active, .pop-leave-active { transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
-.pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(-4px); }
+.ln-select__opt { justify-content: space-between; }
+.ln-select__opt-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

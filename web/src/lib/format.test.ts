@@ -1,6 +1,6 @@
 // format.ts 单元测试(Vitest)。
 import { describe, expect, it } from 'vitest'
-import { fileIcon, fileKind, fmtSize, fmtTime } from './format'
+import { fileIcon, fileKind, fileTypeLabel, fmtSize, fmtTime } from './format'
 
 describe('fmtSize', () => {
   it('处理 0 / 负数 / 非法值', () => {
@@ -48,5 +48,16 @@ describe('fileKind / fileIcon', () => {
     expect(fileIcon('a', true)).toBe('folder')
     expect(fileIcon('b.mp4', false)).toBe('video')
     expect(fileIcon('c.txt', false)).toBe('file')
+  })
+})
+
+describe('fileTypeLabel', () => {
+  it('扩展名大写后加「文件」', () => {
+    expect(fileTypeLabel('movie.mkv')).toBe('MKV 文件')
+    expect(fileTypeLabel('photo.JPG')).toBe('JPG 文件')
+  })
+  it('无扩展名或隐藏文件回落「文件」', () => {
+    expect(fileTypeLabel('README')).toBe('文件')
+    expect(fileTypeLabel('.gitignore')).toBe('文件')
   })
 })

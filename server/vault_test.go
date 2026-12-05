@@ -861,11 +861,12 @@ func TestVaultAbsContainment(t *testing.T) {
 func TestPruneVaultSessions(t *testing.T) {
 	resetVaultSessions(t)
 	now := time.Now().Unix()
+	k1, k2, ka := vaultSessionKey("expired1"), vaultSessionKey("expired2"), vaultSessionKey("alive")
 
 	vault.mu.Lock()
-	vault.sessions["expired1"] = now - 10
-	vault.sessions["expired2"] = now - 1
-	vault.sessions["alive"] = now + 3600
+	vault.sessions[k1] = now - 10
+	vault.sessions[k2] = now - 1
+	vault.sessions[ka] = now + 3600
 	vault.mu.Unlock()
 
 	removed := pruneVaultSessions()
@@ -874,9 +875,9 @@ func TestPruneVaultSessions(t *testing.T) {
 	}
 
 	vault.mu.Lock()
-	_, expired1Exists := vault.sessions["expired1"]
-	_, expired2Exists := vault.sessions["expired2"]
-	_, aliveExists := vault.sessions["alive"]
+	_, expired1Exists := vault.sessions[k1]
+	_, expired2Exists := vault.sessions[k2]
+	_, aliveExists := vault.sessions[ka]
 	remaining := len(vault.sessions)
 	vault.mu.Unlock()
 
@@ -1022,7 +1023,7 @@ func TestVaultSessionSlidingRenewal(t *testing.T) {
 		t.Fatalf("session should be valid before expiry")
 	}
 	vault.mu.Lock()
-	exp := vault.sessions[tok]
+	exp := vault.sessions[vaultSessionKey(tok)]
 	vault.mu.Unlock()
 	if exp < time.Now().Add(vaultSessionTTL-time.Minute).Unix() {
 		t.Fatalf("session was not renewed: exp=%d", exp)

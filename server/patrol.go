@@ -283,8 +283,9 @@ func (s *Server) patrolOnce(mode, libID string, cancel <-chan struct{}, onProgre
 	}
 
 	// 1) 枚举索引中该库(或全部)的文件(is_dir=0)。
-	q := `SELECT lib_id,path,name,size,mod_time FROM files WHERE is_dir = 0`
-	var args []any
+	// 完全隐藏的文件不参与巡检,避免在报告里暴露文件名。
+	where, args := s.appendHiddenClause("is_dir = 0", nil)
+	q := `SELECT lib_id,path,name,size,mod_time FROM files WHERE ` + where
 	if libID != "" {
 		q += ` AND lib_id = ?`
 		args = append(args, libID)

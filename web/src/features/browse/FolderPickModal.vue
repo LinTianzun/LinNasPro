@@ -67,7 +67,15 @@ const trail = computed(() => path.value.split('/').slice(2).join(' / '))
   <LnModal :model-value="open" title="选择目标目录" width="520px" @update:model-value="emit('update:open', $event)">
     <div v-if="!libId" class="fp__libs">
       <p class="fp__hint">选择目标存储库</p>
-      <button v-for="l in app.enabledLibs" :key="l.id" class="fp__lib" type="button" :disabled="l.readOnly" @click="pickLib(l.id, l.name)">
+      <button
+        v-for="l in app.enabledLibs"
+        :key="l.id"
+        class="fp__lib"
+        type="button"
+        :disabled="l.readOnly"
+        :data-testid="`fp-lib-${l.id}`"
+        @click="pickLib(l.id, l.name)"
+      >
         <LnIcon name="drive" :size="17" />
         <span>{{ l.name }}</span>
         <span v-if="l.readOnly" class="fp__ro">只读</span>
@@ -89,7 +97,7 @@ const trail = computed(() => path.value.split('/').slice(2).join(' / '))
     </div>
     <template #footer>
       <LnBtn variant="ghost" @click="emit('update:open', false)">取消</LnBtn>
-      <LnBtn variant="primary" :disabled="!libId" @click="emit('confirm', path)">就选这个目录</LnBtn>
+      <LnBtn variant="primary" :disabled="!libId" data-testid="fp-confirm" @click="emit('confirm', path)">就选这个目录</LnBtn>
     </template>
   </LnModal>
 </template>

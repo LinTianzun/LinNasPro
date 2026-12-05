@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // ============================================================
@@ -45,8 +46,11 @@ func resolveVaultDir(cfg *Config) string {
 		containers int
 		bytes      int64
 	}
+	// 先把候选目录去重收集起来,再并发探测。
+	// 候选数是 2 + 2×存储库数 + 2,每个探测最多走 2 万条目;串行时启动耗时
+	// 随「库数 × 2 万」线性增长,而这几条路径互相独立、没有共享状态。
 	seen := map[string]bool{}
-	var cands []candidate
+	var dirs []string
 	add := func(dir string) {
 		if strings.TrimSpace(dir) == "" {
 			return
@@ -57,11 +61,7 @@ func resolveVaultDir(cfg *Config) string {
 			return
 		}
 		seen[key] = true
-		files, containers, bytes := probeVaultDir(dir)
-		if files == 0 {
-			return
-		}
-		cands = append(cands, candidate{dir: dir, files: files, containers: containers, bytes: bytes})
+		dirs = append(dirs, dir)
 	}
 	add(configured)
 	add(fallback)
@@ -77,6 +77,18 @@ func resolveVaultDir(cfg *Config) string {
 	}
 	add(filepath.Join(cfg.DataDir, "vault"))
 	add(filepath.Join(filepath.Dir(cfg.DataDir), legacyDataDirName, "vault"))
+
+	probes := probeVaultDirs(dirs)
+	var cands []candidate
+	for i, dir := range dirs {
+		if probes[i].files == 0 {
+			continue
+		}
+		cands = append(cands, candidate{
+			dir: dir, files: probes[i].files,
+			containers: probes[i].containers, bytes: probes[i].bytes,
+		})
+	}
 
 	if len(cands) == 0 {
 		if configured != "" {
@@ -120,6 +132,36 @@ func vaultCandidateBetter(bytes int64, containers, files int, bestBytes int64, b
 		return containers > bestContainers
 	}
 	return files > bestFiles
+}
+
+// vaultProbe 是一次目录探测的结果。
+type vaultProbe struct {
+	files      int
+	containers int
+	bytes      int64
+}
+
+// probeVaultDirs 并发探测多个候选目录,返回顺序与入参一致。
+// 并发度取 4:候选目录多在机械盘/网络盘上,再高只会互相抢磁头。
+func probeVaultDirs(dirs []string) []vaultProbe {
+	out := make([]vaultProbe, len(dirs))
+	if len(dirs) == 0 {
+		return out
+	}
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for i := range dirs {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(i int) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			files, containers, bytes := probeVaultDir(dirs[i])
+			out[i] = vaultProbe{files: files, containers: containers, bytes: bytes}
+		}(i)
+	}
+	wg.Wait()
+	return out
 }
 
 // probeVaultDir 统计目录里的文件数、.lvault 容器数与总字节数,用于判断数据量。

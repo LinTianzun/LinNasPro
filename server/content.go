@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"sort"
@@ -347,7 +348,9 @@ func (s *Server) deleteContentRow(libID, vpath string) {
 	if s.index == nil {
 		return
 	}
-	_ = s.index.execFTSWrite(`DELETE FROM content WHERE lib_id = ? AND path = ?`, libID, vpath)
+	if err := s.index.execFTSWrite(`DELETE FROM content WHERE lib_id = ? AND path = ?`, libID, vpath); err != nil {
+		log.Printf("删除正文索引失败(%s %s): %v", libID, vpath, err)
+	}
 }
 
 // purgeMissingContent 删除索引(files 表)中已不存在的文件对应的 content 行。
@@ -857,6 +860,17 @@ func (s *Server) handleSearchContent(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, 500, "搜索失败: "+err.Error())
 		return
+	}
+	// 完全隐藏的文件连正文命中也不返回(路径也许是别处可见的文件,但归属隐藏范围)。
+	if hidden := s.hiddenPrefixes(); len(hidden) > 0 && len(resp.Hits) > 0 {
+		kept := resp.Hits[:0]
+		for _, h := range resp.Hits {
+			if !vpathMediaHidden(hidden, h.Path) {
+				kept = append(kept, h)
+			}
+		}
+		resp.Hits = kept
+		resp.Total = len(kept)
 	}
 	writeJSON(w, 200, resp)
 }

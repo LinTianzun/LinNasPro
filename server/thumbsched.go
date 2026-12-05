@@ -8,8 +8,9 @@ import (
 
 const (
 	// thumbMaxConcurrent 是全局同时生成缩略图的上限,避免一次浏览大量图片时
-	// 同时拉起过多 ffmpeg 进程把 CPU / 磁盘打满。
-	thumbMaxConcurrent = 2
+	// 同时拉起过多 ffmpeg 进程把 CPU / 磁盘打满。图片缩略图(单帧解码)比视频快得多,
+	// 2 路在滚一屏 60 张的相册时明显排队(实测首屏要等十几秒),提高到 4 路兼顾吞吐与 CPU。
+	thumbMaxConcurrent = 4
 	// thumbFailTTL 是失败结果的缓存时长:同一输出文件在 5 分钟内失败过,
 	// 直接复用错误,不再反复调用 ffmpeg。
 	thumbFailTTL = 5 * time.Minute

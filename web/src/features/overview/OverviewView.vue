@@ -2,7 +2,7 @@
 // 总览(视觉对齐原型 v4 首页):
 //   「家庭云盘 · 运行中」hero(三端版本 + 存储库/设备/索引状态 + 已用环形)
 //   → 告警条 → 4 张 KPI(NAS 服务端 / 存储空间 / 文件索引 / 照片备份)
-//   → 两栏:左「存储摘要」+「快捷入口」,右「继续观看」+「最近活动」
+//   → 两栏:左「存储摘要」+「最近活动」,右「继续观看」+「媒体与内容统计」+「快捷入口」
 // 数据全部来自真实接口:GET /api/overview、/api/backup/devices、/api/playback/recent、/api/app/version。
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -11,10 +11,15 @@ import { appVersion } from '@/api/modules/system'
 import { getPhotoBackupDevices, type PhotoBackupDevice } from '@/api/modules/backup'
 import { playbackRecent, type PlaybackInfo } from '@/api/modules/media'
 import { toast } from '@/stores/toast'
-import { fmtSize, fmtTime, fmtInt } from '@/lib/format'
+import { useAppStore } from '@/stores/app'
+import { fmtSize, fmtTime, fmtInt, fileKind } from '@/lib/format'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
+import LnCountUp from '@/components/ui/LnCountUp.vue'
 
 const router = useRouter()
+const app = useAppStore()
 
 const data = ref<OverviewResp | null>(null)
 const devices = ref<PhotoBackupDevice[]>([])
@@ -22,6 +27,8 @@ const resumed = ref<PlaybackInfo[]>([])
 const androidVersion = ref('')
 const refreshingIndex = ref(false)
 const loading = ref(false)
+/** 首屏拉取失败时展示重试块(不打断已渲染的部分) */
+const loadError = ref('')
 
 /** 构建期注入(见 vite.config.ts),避免页面里手写版本号。 */
 const WEB_VERSION = __WEB_VERSION__
@@ -33,10 +40,13 @@ const WEEK_MS = 7 * 24 * 3600 * 1000
 
 async function load() {
   loading.value = true
+  loadError.value = ''
   try {
     data.value = await overview()
   } catch (e) {
-    toast(e instanceof Error ? e.message : '读取总览失败', 'err')
+    const msg = e instanceof Error ? e.message : '读取总览失败'
+    loadError.value = msg
+    if (data.value) toast(msg, 'err')
   } finally {
     loading.value = false
   }
@@ -48,7 +58,7 @@ async function loadExtras() {
       .then((v) => (devices.value = v.devices ?? []))
       .catch(() => (devices.value = [])),
     playbackRecent(4)
-      .then((v) => (resumed.value = (v.items ?? []).filter((i) => i.found && i.duration > 0)))
+      .then((v) => (resumed.value = (v.items ?? []).filter((i) => i.duration > 0 && i.position > 0)))
       .catch(() => (resumed.value = [])),
     appVersion()
       .then((v) => (androidVersion.value = v.versionName))
@@ -80,7 +90,10 @@ function go(to: string) {
 }
 
 function openResume(item: PlaybackInfo) {
-  void router.push({ path: '/browse', query: { path: item.vpath } })
+  const parts = item.vpath.split('/').filter(Boolean)
+  const dir = '/' + parts.slice(0, Math.max(1, parts.length - 1)).join('/')
+  const lib = parts[0] ?? ''
+  void router.push({ path: '/browse', query: { lib, path: dir, play: item.vpath } })
 }
 
 onMounted(() => {
@@ -89,7 +102,7 @@ onMounted(() => {
 })
 
 // ---- hero ----
-const usedPct = computed(() => Math.round(data.value?.totals.usedPct ?? 0))
+const usedPct = computed(() => Math.round(data.value?.totals?.usedPct ?? 0))
 const ringDash = computed(() => RING_C.toFixed(1) + ' ' + RING_C.toFixed(1))
 const ringOffset = computed(() =>
   (RING_C * (1 - Math.max(0, Math.min(100, usedPct.value)) / 100)).toFixed(1),
@@ -99,16 +112,21 @@ const usedText = computed(() => {
   if (!t) return '—'
   return fmtSize((t.totalMB - t.freeMB) * 1024 * 1024)
 })
-const totalText = computed(() => fmtSize((data.value?.totals.totalMB ?? 0) * 1024 * 1024))
+const totalText = computed(() => fmtSize((data.value?.totals?.totalMB ?? 0) * 1024 * 1024))
 const freeText = computed(() => fmtSize((data.value?.totals.freeMB ?? 0) * 1024 * 1024))
 const verItems = computed(() => [
-  '服务端 ' + (data.value?.version ?? '—'),
-  'Web 端 ' + WEB_VERSION,
-  'Android 端 ' + (androidVersion.value || '—'),
+  { key: 'server', text: '服务端 ' + (data.value?.version ?? '—'), hint: '取自服务端 /api/health' },
+  { key: 'web', text: 'Web 端 ' + WEB_VERSION, hint: '构建期注入的 web/package.json 版本' },
+  {
+    key: 'android',
+    text: 'Android 端 ' + (androidVersion.value || '—'),
+    hint: '取自已发布 APK(release/android-version.json),可能与 android/ 源码版本不同',
+  },
 ])
 const heroChips = computed(() => [
-  (data.value?.libs.filter((l) => !l.offline).length ?? 0) + ' 个存储库',
-  (data.value?.devices.count ?? 0) + ' 台设备在线',
+  // 服务端字段缺失时不能让 computed 抛错 —— 一次渲染异常会把整棵更新队列带崩。
+  ((data.value?.libs ?? []).filter((l) => !l.offline).length) + ' 个存储库',
+  (data.value?.devices?.count ?? 0) + ' 台设备在线',
   data.value?.index && !data.value.index.scanning ? '索引就绪' : '正在索引',
 ])
 
@@ -142,8 +160,8 @@ const barSegments = computed(() => {
   const libPct = ((data.value?.libs ?? []).reduce((s, l) => s + l.bytes, 0) / (t.totalMB * 1024 * 1024)) * 100
   const usedPctAll = t.usedPct
   return [
-    { w: Math.max(0, Math.min(100, libPct)), color: 'var(--l-primary)' },
-    { w: Math.max(0, Math.min(100, usedPctAll - libPct)), color: 'color-mix(in srgb, var(--l-primary) 45%, #8b5cf6)' },
+    { w: Math.max(0, Math.min(100, libPct)) },
+    { w: Math.max(0, Math.min(100, usedPctAll - libPct)) },
   ]
 })
 
@@ -168,14 +186,14 @@ const indexRows = computed(() => {
   ]
 })
 const kindRows = computed(() => [
-  { key: 'video', icon: 'film', label: '视频', value: fmtInt(data.value?.kinds.video ?? 0) },
-  { key: 'image', icon: 'image', label: '图片', value: fmtInt(data.value?.kinds.image ?? 0) },
-  { key: 'audio', icon: 'music', label: '音频', value: fmtInt(data.value?.kinds.audio ?? 0) },
+  { key: 'video', icon: 'film', label: '视频', value: fmtInt(data.value?.kinds?.video ?? 0) },
+  { key: 'image', icon: 'image', label: '图片', value: fmtInt(data.value?.kinds?.image ?? 0) },
+  { key: 'audio', icon: 'music', label: '音频', value: fmtInt(data.value?.kinds?.audio ?? 0) },
 ])
 
 // ---- KPI:照片备份 ----
 const backupStat = computed(() => {
-  const list = devices.value
+  const list = devices.value ?? []
   const total = list.length
   const ok = list.filter((d) => d.lastTs > 0 && Date.now() - d.lastTs * 1000 < WEEK_MS).length
   const names = list
@@ -216,38 +234,80 @@ const quickTiles = computed(() => {
     { to: '/media', label: '媒体', sub: '照片/视频/音乐', icon: 'film' },
     { to: '/space', label: '对话空间', sub: (d?.shares.count ?? 0) > 0 ? '房内即时沟通' : '房内即时沟通', icon: 'chat' },
     { to: '/vault', label: '保险箱', sub: 'AES-256', icon: 'lock' },
-    { to: '/storage', label: '存储空间', sub: (d?.libs.length ?? 0) + ' 个库', icon: 'drive' },
-    { to: '/shares', label: '分享链接', sub: (d?.shares.count ?? 0) + ' 条有效', icon: 'link' },
-    { to: '/trash', label: '回收站', sub: (d?.trash.count ?? 0) + ' 项', icon: 'trash' },
+    { to: '/storage', label: '存储空间', sub: ((d?.libs ?? []).length) + ' 个库', icon: 'drive' },
+    { to: '/browse?scope=shares', label: '分享链接', sub: (d?.shares.count ?? 0) + ' 条有效', icon: 'link' },
+    { to: '/browse?scope=trash', label: '回收站', sub: (d?.trash.count ?? 0) + ' 项', icon: 'trash' },
     { to: '/settings', label: '系统设置', sub: '用户/设备', icon: 'settings' },
   ]
 })
 
 // ---- 继续观看 ----
+/** 剩余时长文案:不足 1 分钟按秒,否则「N 分钟」。 */
+function fmtRemain(sec: number): string {
+  const s = Math.max(0, Math.round(sec))
+  if (s < 60) return s + ' 秒'
+  const m = Math.round(s / 60)
+  if (m < 60) return m + ' 分钟'
+  return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分'
+}
+const RESUME_ICON: Record<string, string> = { video: 'play', audio: 'music', image: 'image' }
+
 const resumeRows = computed(() =>
-  resumed.value.slice(0, 2).map((i) => {
-    const name = i.vpath.split('/').filter(Boolean).pop() ?? i.vpath
-    const pct = i.duration > 0 ? Math.round((i.position / i.duration) * 100) : 0
-    return {
-      vpath: i.vpath,
-      name,
-      pct,
-      sub: fmtTime(i.updated) + ' · 已看 ' + pct + '%',
-      item: i,
-    }
-  }),
+  resumed.value
+    .slice()
+    .sort((a, b) => b.updated - a.updated)
+    .slice(0, 3)
+    .map((i) => {
+      const name = i.vpath.split('/').filter(Boolean).pop() ?? i.vpath
+      const kind = fileKind(name)
+      const pct = i.duration > 0 ? Math.min(100, Math.round((i.position / i.duration) * 100)) : 0
+      return {
+        vpath: i.vpath,
+        name,
+        kind,
+        icon: RESUME_ICON[kind] ?? 'file',
+        pct,
+        left: fmtRemain(i.duration - i.position),
+        sub: '已看 ' + pct + '% · 还剩 ' + fmtRemain(i.duration - i.position) + ' · ' + fmtTime(i.updated),
+        item: i,
+      }
+    }),
 )
 
 // ---- 最近活动 ----
 const activities = computed(() => (data.value?.recent ?? []).slice(0, 6))
-const ACT_TONES = ['#22c55e', 'var(--l-primary)', '#8b5cf6', '#f59e0b', '#ef4444']
-function actTone(index: number): string {
-  return ACT_TONES[index % ACT_TONES.length] ?? 'var(--l-primary)'
+const ACT_TONE_CLS = ['tone-blue', 'tone-green', 'tone-amber', 'tone-rose', 'tone-teal']
+function actToneCls(index: number): string {
+  return ACT_TONE_CLS[index % ACT_TONE_CLS.length] ?? 'tone-blue'
+}
+/** 按动作挑一个图标,让列表一眼能扫出「谁做了什么」。 */
+function actIcon(action: string): string {
+  const a = action || ''
+  if (a.includes('上传') || a.includes('导入')) return 'upload'
+  if (a.includes('下传') || a.includes('下载')) return 'download'
+  if (a.includes('删除') || a.includes('清空')) return 'trash'
+  if (a.includes('重命名') || a.includes('修改') || a.includes('编辑')) return 'edit'
+  if (a.includes('移动') || a.includes('复制')) return 'move'
+  if (a.includes('新建') || a.includes('创建')) return 'folder'
+  if (a.includes('分享')) return 'link'
+  if (a.includes('登录') || a.includes('退出')) return 'user'
+  if (a.includes('设置') || a.includes('配置')) return 'settings'
+  return 'list'
+}
+/** 最近活动用「刚刚 / N 分钟前」更好读;超过 1 天退回日期时间。 */
+function actAgo(sec: number): string {
+  const now = Math.floor(Date.now() / 1000)
+  const d = Math.max(0, now - sec)
+  if (d < 60) return '刚刚'
+  if (d < 3600) return `${Math.floor(d / 60)} 分钟前`
+  if (d < 86400) return `${Math.floor(d / 3600)} 小时前`
+  return fmtTime(sec)
 }
 </script>
 
 <template>
   <div class="ov">
+    <LnErrorState v-if="loadError && !data" :hint="loadError" :busy="loading" @retry="refresh" />
     <header class="ov__head">
       <div class="ov__headmain">
         <h1 class="ov__h1">总览</h1>
@@ -262,10 +322,16 @@ function actTone(index: number): string {
     <section class="ovhero">
       <div class="ovhero__main">
         <div class="ovhero__led"><i class="ovhero__dot" />家庭云盘 · 运行中</div>
-        <h2 class="ovhero__title">LinNasPro</h2>
+        <h2 class="ovhero__title" data-testid="hero-title">{{ app.serverName }}</h2>
         <p class="ovhero__sub">所有文件都保存在你自己的硬盘上，局域网内随时访问。</p>
         <p class="ovhero__verline">
-          <span v-for="v in verItems" :key="v" class="ovhero__ver">{{ v }}</span>
+          <span
+            v-for="v in verItems"
+            :key="v.key"
+            class="ovhero__ver"
+            :title="v.hint"
+            :data-testid="'hero-ver-' + v.key"
+          >{{ v.text }}</span>
         </p>
         <p class="ovhero__chips">
           <span v-for="c in heroChips" :key="c" class="ovhero__chip">{{ c }}</span>
@@ -317,14 +383,14 @@ function actTone(index: number): string {
         <header class="ovk__hd"><span class="ovk__lbl">存储空间</span></header>
         <div class="ovk__val">{{ usedText }} <small>/ {{ totalText }}</small></div>
         <div class="ovk__bar">
-          <i v-for="(s, i) in barSegments" :key="i" :style="{ width: s.w + '%', background: s.color }" />
+          <i v-for="(s, i) in barSegments" :key="i" class="ovk__bar-seg" :class="`ovk__bar-seg--${i}`" :style="{ width: s.w + '%' }" />
         </div>
         <div class="ovk__foot">可用 {{ freeText }} · 已用 {{ usedPct }}%</div>
       </article>
 
       <article class="ovk">
         <header class="ovk__hd"><span class="ovk__lbl">文件索引</span></header>
-        <div class="ovk__val">{{ fmtInt(data?.index?.fileCount ?? 0) }}</div>
+        <div class="ovk__val"><LnCountUp :value="data?.index?.fileCount ?? 0" /></div>
         <div class="ovk__kinds">
           <span v-for="k in kindRows" :key="k.key" class="ovk__kind">
             <LnIcon :name="k.icon" :size="12" /> {{ k.value }}
@@ -377,47 +443,72 @@ function actTone(index: number): string {
                 </div>
               </div>
             </div>
-            <div v-if="!libRows.length" class="ovempty">还没有存储库，去「存储空间」添加一个目录。</div>
+            <LnEmptyState
+              v-if="!libRows.length"
+              compact
+              icon="drive"
+              title="还没有存储库"
+              hint="去「存储空间」添加一个目录,文件与媒体都从这里来。"
+            />
           </div>
         </article>
 
-        <article class="ovpanel">
+        <article class="ovpanel" data-testid="ov-card-activity">
           <header class="ovpanel__hd">
-            <span class="ovpanel__ic"><LnIcon name="grid" :size="15" /></span>
-            <h3>快捷入口</h3>
+            <span class="ovpanel__ic"><LnIcon name="list" :size="15" /></span>
+            <h3>最近活动</h3>
+            <button class="ovpanel__link" type="button" @click="go('/audit')">审计日志 →</button>
           </header>
           <div class="ovpanel__bd">
-            <div class="ovquick">
-              <button v-for="q in quickTiles" :key="q.to" class="ovquick__t" type="button" @click="go(q.to)">
-                <span class="ovquick__ic"><LnIcon :name="q.icon" :size="15" /></span>
-                <span class="ovquick__l">{{ q.label }}</span>
-                <span class="ovquick__s">{{ q.sub }}</span>
-              </button>
+            <div v-for="(a, i) in activities" :key="a.time + a.action" class="ovact">
+              <span class="ovact__ic" :class="actToneCls(i)">
+                <LnIcon :name="actIcon(a.action)" :size="14" />
+              </span>
+              <span class="ovact__body">
+                <span class="ovact__txt">
+                  <b>{{ a.user }}</b> {{ a.action }}<template v-if="a.target && !a.target.startsWith('/api/')"> · <code class="ovact__tg">{{ a.target }}</code></template>
+                </span>
+              </span>
+              <span class="ovact__time" :title="fmtTime(a.time)">{{ actAgo(a.time) }}</span>
             </div>
+            <LnEmptyState v-if="!activities.length" compact icon="list" title="暂无活动记录" hint="上传、移动、删除等操作会记录在这里。" />
           </div>
         </article>
+
       </div>
 
       <div class="ovcol">
-        <article class="ovpanel">
+        <article class="ovpanel" data-testid="ov-card-resume">
           <header class="ovpanel__hd">
             <span class="ovpanel__ic"><LnIcon name="play" :size="15" /></span>
             <h3>继续观看</h3>
             <span class="ovpanel__meta">跨设备续播</span>
           </header>
           <div class="ovpanel__bd">
-            <button v-for="r in resumeRows" :key="r.vpath" class="ovresume" type="button" @click="openResume(r.item)">
-              <span class="ovresume__cv"><LnIcon name="play" :size="16" /></span>
+            <button
+              v-for="r in resumeRows"
+              :key="r.vpath"
+              class="ovresume"
+              type="button"
+              :data-testid="'ov-resume-' + r.name"
+              :title="r.vpath"
+              @click="openResume(r.item)"
+            >
+              <span class="ovresume__cv" :data-kind="r.kind"><LnIcon :name="r.icon" :size="16" /></span>
               <span class="ovresume__tx">
                 <span class="ovresume__nm">{{ r.name }}</span>
-                <span class="ovresume__sub">{{ r.sub }}</span>
+                <span class="ovresume__sub">还剩 {{ r.left }} · 已看 {{ r.pct }}%</span>
                 <span class="ovresume__bar"><i :style="{ width: r.pct + '%' }" /></span>
               </span>
             </button>
-            <div v-if="!resumeRows.length" class="ovempty">
-              暂无续播记录<br />
-              <small>在 Web 或手机播放视频后会出现在这里</small>
-            </div>
+            <LnEmptyState
+              v-if="!resumeRows.length"
+              compact
+              icon="play"
+              title="暂无续播记录"
+              hint="在 Web 或手机播放视频后,进度会同步到这里。"
+              data-testid="ov-resume-empty"
+            />
           </div>
         </article>
 
@@ -448,21 +539,19 @@ function actTone(index: number): string {
           </div>
         </article>
 
-        <article class="ovpanel">
+        <article class="ovpanel" data-testid="ov-card-quick">
           <header class="ovpanel__hd">
-            <span class="ovpanel__ic"><LnIcon name="list" :size="15" /></span>
-            <h3>最近活动</h3>
-            <button class="ovpanel__link" type="button" @click="go('/audit')">审计日志 →</button>
+            <span class="ovpanel__ic"><LnIcon name="grid" :size="15" /></span>
+            <h3>快捷入口</h3>
           </header>
           <div class="ovpanel__bd">
-            <div v-for="(a, i) in activities" :key="a.time + a.action" class="ovact">
-              <span class="ovact__dot" :style="{ background: actTone(i) }" />
-              <span class="ovact__txt">
-                <b>{{ a.user }}</b> {{ a.action }}<template v-if="a.target"> · {{ a.target }}</template>
-              </span>
-              <span class="ovact__time">{{ fmtTime(a.time) }}</span>
+            <div class="ovquick">
+              <button v-for="q in quickTiles" :key="q.to" class="ovquick__t" type="button" @click="go(q.to)">
+                <span class="ovquick__ic"><LnIcon :name="q.icon" :size="15" /></span>
+                <span class="ovquick__l">{{ q.label }}</span>
+                <span class="ovquick__s">{{ q.sub }}</span>
+              </button>
             </div>
-            <div v-if="!activities.length" class="ovempty">暂无活动记录</div>
           </div>
         </article>
       </div>
@@ -502,8 +591,8 @@ function actTone(index: number): string {
   display: grid;
   place-items: center;
   flex: none;
-  width: calc(var(--touch-target) - 6px);
-  height: calc(var(--touch-target) - 6px);
+  width: var(--touch-target);
+  height: var(--touch-target);
   border: 1px solid var(--l-outline);
   border-radius: var(--radius-md);
   background: var(--l-surface);
@@ -514,7 +603,7 @@ function actTone(index: number): string {
 }
 .ov__refresh:hover {
   color: var(--l-primary);
-  border-color: --l-outline; /* fallback: color-mix 不支持时 */
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
@@ -525,19 +614,40 @@ function actTone(index: number): string {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-5);
-  padding: var(--sp-5);
+  gap: var(--sp-6);
+  padding: var(--sp-6) var(--sp-7);
+  border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg);
   overflow: hidden;
-  color: #fff;
+  color: var(--l-text);
   background: linear-gradient(135deg, #0d1a26, #122a3d 48%, #0b141d);
-  box-shadow: var(--card-shadow);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--l-primary) 26%, var(--l-ink)),
+    color-mix(in srgb, var(--l-primary) 40%, var(--l-ink)) 48%,
+    color-mix(in srgb, var(--l-primary) 18%, var(--l-ink))
+  );
+  box-shadow: var(--sh-2);
+}
+/* 细网格纹理:纯 CSS 两层线性渐变交叉,无图片依赖;遮罩让纹理只在左侧显现 */
+.ovhero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 6%) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 6%) 1px, transparent 1px);
+  background-size: 32px 32px;
+  -webkit-mask-image: linear-gradient(to right, #000 0%, transparent 72%);
+  mask-image: linear-gradient(to right, #000 0%, transparent 72%);
+  pointer-events: none;
 }
 .ovhero::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: radial-gradient(circle at 78% 30%, color-mix(in srgb, var(--l-primary) 42%, transparent), transparent 58%);
+  background: radial-gradient(circle at 80% 28%, rgb(110 168 254 / 0.42), transparent 56%);
+  background: radial-gradient(circle at 80% 28%, color-mix(in srgb, var(--l-primary) 42%, transparent), transparent 56%);
   pointer-events: none;
 }
 .ovhero__main {
@@ -552,25 +662,29 @@ function actTone(index: number): string {
   gap: 6px;
   font-size: var(--fs-xs);
   letter-spacing: 0.02em;
-  color: rgb(255 255 255 / 72%);
+  color: var(--l-text);
+  color: color-mix(in srgb, var(--l-text) 72%, transparent);
 }
 .ovhero__dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--l-mint);
+  box-shadow: 0 0 0 3px rgb(121 226 182 / 0.28);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-mint) 28%, transparent);
 }
 .ovhero__title {
-  margin: 6px 0 2px;
-  font-size: var(--fs-xl);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  margin: 8px 0 4px;
+  font-size: var(--fs-display);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 .ovhero__sub {
   margin: 0;
   font-size: var(--fs-sm);
-  color: rgb(255 255 255 / 66%);
+  color: var(--l-text-dim);
+  color: color-mix(in srgb, var(--l-text) 66%, transparent);
 }
 .ovhero__verline,
 .ovhero__chips {
@@ -583,25 +697,30 @@ function actTone(index: number): string {
 .ovhero__ver {
   padding: 3px 9px;
   border-radius: var(--radius-pill);
-  font-size: 11px;
-  color: rgb(255 255 255 / 78%);
-  background: rgb(255 255 255 / 8%);
-  border: 1px solid rgb(255 255 255 / 12%);
+  font-size: var(--fs-xs);
+  color: var(--l-text);
+  color: color-mix(in srgb, var(--l-text) 78%, transparent);
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-text) 8%, transparent);
+  border: 1px solid var(--l-outline);
+  border: 1px solid color-mix(in srgb, var(--l-text) 12%, transparent);
 }
 .ovhero__verlink {
   padding: 3px 4px;
   border: 0;
   background: none;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--l-mint);
   cursor: pointer;
 }
 .ovhero__chip {
   padding: 3px 9px;
   border-radius: var(--radius-pill);
-  font-size: 11px;
-  color: rgb(255 255 255 / 86%);
-  background: rgb(255 255 255 / 10%);
+  font-size: var(--fs-xs);
+  color: var(--l-text);
+  color: color-mix(in srgb, var(--l-text) 86%, transparent);
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-text) 10%, transparent);
 }
 .ovhero__ring {
   position: relative;
@@ -620,7 +739,8 @@ function actTone(index: number): string {
 }
 .ovring__track {
   fill: none;
-  stroke: rgb(255 255 255 / 14%);
+  stroke: var(--l-outline);
+  stroke: color-mix(in srgb, var(--l-text) 14%, transparent);
   stroke-width: 10;
 }
 .ovring__val {
@@ -628,7 +748,6 @@ function actTone(index: number): string {
   stroke-width: 10;
   stroke-linecap: round;
   transition: stroke-dasharray 0.6s var(--ease), stroke-dashoffset 0.6s var(--ease);
-  filter: var(--l-mint); /* fallback: color-mix 不支持时 */
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--l-mint) 55%, transparent));
 }
 .ovring__c {
@@ -641,14 +760,15 @@ function actTone(index: number): string {
   gap: 1px;
 }
 .ovring__hint {
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.04em;
-  color: rgb(255 255 255 / 58%);
+  color: var(--l-text-dim);
+  color: color-mix(in srgb, var(--l-text) 58%, transparent);
 }
 .ovring__c b {
   font-size: 23px;
   font-weight: 700;
-  color: #fff;
+  color: var(--l-text);
 }
 
 /* ---- 告警 ---- */
@@ -658,7 +778,9 @@ function actTone(index: number): string {
   gap: 8px;
   padding: 9px var(--sp-4);
   border-radius: var(--radius-md);
+  border: 1px solid var(--l-outline);
   border: 1px solid color-mix(in srgb, #f59e0b 40%, var(--l-outline));
+  background: var(--l-surface);
   background: color-mix(in srgb, #f59e0b 10%, var(--l-surface));
   color: var(--l-text);
   font-size: var(--fs-caption);
@@ -693,6 +815,7 @@ function actTone(index: number): string {
   height: 7px;
   border-radius: 50%;
   background: var(--l-success);
+  box-shadow: 0 0 0 3px rgb(22 163 74 / 0.22);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-success) 22%, transparent);
 }
 .ovk__lbl {
@@ -721,7 +844,12 @@ function actTone(index: number): string {
 .ovk__bar > i {
   display: block;
   height: 100%;
+  background: var(--l-primary);
   transition: width 0.4s var(--ease);
+}
+.ovk__bar-seg--1 {
+  background: var(--l-primary);
+  background: color-mix(in srgb, var(--l-primary) 45%, var(--l-ink));
 }
 .ovk__kinds {
   display: flex;
@@ -752,12 +880,12 @@ function actTone(index: number): string {
 .ovk__act {
   margin-left: auto;
   padding: 2px 8px;
-  border: --l-outline; /* fallback: color-mix 不支持时 */
+  border: 1px solid var(--l-outline); /* fallback: color-mix 不支持时 */
   border: 1px solid color-mix(in srgb, var(--l-primary) 36%, var(--l-outline));
   border-radius: var(--radius-pill);
   background: none;
   color: var(--l-primary);
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -847,7 +975,7 @@ function actTone(index: number): string {
   align-items: start;
 }
 .ovlib + .ovlib {
-  border-top: --l-text-dim; /* fallback: color-mix 不支持时 */
+  border-top: 1px solid var(--l-text-dim); /* fallback: color-mix 不支持时 */
   border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .ovlib:first-child {
@@ -891,8 +1019,9 @@ function actTone(index: number): string {
   flex: none;
   padding: 1px 6px;
   border-radius: var(--radius-pill);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   color: #b45309;
+  background: rgb(245 158 11 / 0.18);
   background: color-mix(in srgb, #f59e0b 18%, transparent);
 }
 .ovlib__badge--off {
@@ -954,13 +1083,19 @@ function actTone(index: number): string {
   background: color-mix(in srgb, var(--l-surface) 94%, var(--l-ink));
   text-align: left;
   cursor: pointer;
-  transition: transform 0.15s var(--ease), border-color 0.15s var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
 .ovquick__t:hover {
-  transform: translateY(-1px);
-  border-color: --l-outline; /* fallback: color-mix 不支持时 */
+  border-color: var(--l-primary);
   border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 7%, var(--l-surface));
+  transform: translateY(-2px);
+  box-shadow: 0 4px 14px rgb(40 91 200 / 0.16);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--l-primary) 16%, transparent);
 }
+.ovquick__t:active { transform: translateY(0); }
 .ovquick__ic {
   display: grid;
   place-items: center;
@@ -976,7 +1111,7 @@ function actTone(index: number): string {
   font-weight: 600;
 }
 .ovquick__s {
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--l-text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -995,7 +1130,7 @@ function actTone(index: number): string {
   align-items: center;
   gap: 3px;
   padding: 9px 6px;
-  border: --l-outline; /* fallback: color-mix 不支持时 */
+  border: 1px solid var(--l-outline); /* fallback: color-mix 不支持时 */
   border: 1px solid color-mix(in srgb, var(--l-outline) 80%, transparent);
   border-radius: var(--radius-md);
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
@@ -1017,7 +1152,7 @@ function actTone(index: number): string {
   font-variant-numeric: tabular-nums;
 }
 .ovtile__l {
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--l-text-dim);
 }
 .ovkv {
@@ -1026,7 +1161,7 @@ function actTone(index: number): string {
   gap: 6px;
   margin-top: var(--sp-3);
   padding-top: var(--sp-3);
-  border-top: --l-text-dim; /* fallback: color-mix 不支持时 */
+  border-top: 1px solid var(--l-text-dim); /* fallback: color-mix 不支持时 */
   border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .ovkv__row {
@@ -1059,7 +1194,7 @@ function actTone(index: number): string {
   cursor: pointer;
 }
 .ovpanel__act:hover {
-  border-color: --l-outline; /* fallback: color-mix 不支持时 */
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
   color: var(--l-primary);
 }
@@ -1081,7 +1216,7 @@ function actTone(index: number): string {
   cursor: pointer;
 }
 .ovresume + .ovresume {
-  border-top: --l-text-dim; /* fallback: color-mix 不支持时 */
+  border-top: 1px solid var(--l-text-dim); /* fallback: color-mix 不支持时 */
   border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .ovresume__cv {
@@ -1109,7 +1244,7 @@ function actTone(index: number): string {
   white-space: nowrap;
 }
 .ovresume__sub {
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--l-text-dim);
 }
 .ovresume__bar {
@@ -1129,28 +1264,48 @@ function actTone(index: number): string {
 /* 最近活动 */
 .ovact {
   display: grid;
-  grid-template-columns: 10px minmax(0, 1fr) auto;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
-  padding: 9px 0;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  transition: background-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
-.ovact + .ovact {
-  border-top: --l-text-dim; /* fallback: color-mix 不支持时 */
-  border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
+.ovact:hover {
+  background: var(--l-surface-high);
+  box-shadow: inset 2px 0 0 var(--l-primary);
 }
-.ovact__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.ovact + .ovact { border-top: 1px solid var(--l-outline); }
+.ovact__ic {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid transparent;
 }
+.ovact__ic.tone-blue { color: #2f6bd8; background: rgb(47 107 216 / 10%); border-color: rgb(47 107 216 / 18%); }
+.ovact__ic.tone-green { color: #1f8a5f; background: rgb(31 138 95 / 10%); border-color: rgb(31 138 95 / 18%); }
+.ovact__ic.tone-amber { color: #a86713; background: rgb(168 103 19 / 11%); border-color: rgb(168 103 19 / 20%); }
+.ovact__ic.tone-rose { color: #b8447c; background: rgb(184 68 124 / 10%); border-color: rgb(184 68 124 / 18%); }
+.ovact__ic.tone-teal { color: #137a86; background: rgb(19 122 134 / 10%); border-color: rgb(19 122 134 / 18%); }
+.ovact__body { min-width: 0; }
 .ovact__txt {
+  display: block;
   font-size: var(--fs-caption);
+  color: var(--l-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ovact__txt b {
-  font-weight: 600;
+.ovact__txt b { font-weight: 600; }
+.ovact__tg {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--fs-xs);
 }
 .ovact__time {
   font-size: var(--fs-xs);
@@ -1158,13 +1313,6 @@ function actTone(index: number): string {
   white-space: nowrap;
 }
 
-.ovempty {
-  padding: 16px 8px;
-  text-align: center;
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-  line-height: 1.7;
-}
 
 @media (max-width: 1180px) {
   .ovk4 {
@@ -1182,9 +1330,17 @@ function actTone(index: number): string {
   .ovhero {
     flex-direction: column;
     align-items: flex-start;
+    padding: var(--sp-5);
   }
+  .ovhero__title { font-size: var(--fs-2xl); }
+  .ovring { width: 88px; height: 88px; }
   .ovquick {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .ov__h1 { font-size: var(--fs-xl); }
 }
 </style>

@@ -1,10 +1,12 @@
 // 隐私保险箱接口(与 server/vault.go 契约对应)。
 // 会话令牌 vt 由 unlock 返回,后续请求带在 X-Vault-Token 头或 ?vt= 参数。
-import { api, streamUrl } from '../client'
+import { api, streamUrl, type ApiOptions } from '../client'
 
 export interface VaultStatus {
   exists: boolean
   unlocked: boolean
+  /** 当前令牌的服务端过期时间(unix 秒),未解锁时为 0 */
+  expires?: number
 }
 
 export interface VaultEntry {
@@ -43,14 +45,23 @@ export interface VaultInfo {
   fileCount?: number
 }
 
+/** 保险箱「我的系列」:按账号保存在服务端,只存元数据(名称 + 保险箱内路径)。 */
+export interface VaultSeriesItem {
+  id: string
+  name: string
+  createdAt: number
+  updatedAt: number
+  paths: string[]
+}
+
 export interface VaultOpResult {
   ok: boolean
   count: number
   errors: string[]
 }
 
-export function vaultStatus(): Promise<VaultStatus> {
-  return api('/api/vault/status')
+export function vaultStatus(vt = ''): Promise<VaultStatus> {
+  return api('/api/vault/status', vtOpts(vt))
 }
 
 export function vaultSetup(password: string): Promise<{ ok: boolean }> {
@@ -69,65 +80,93 @@ export function vaultLock(): Promise<{ ok: boolean }> {
   return api('/api/vault/lock', { method: 'POST' })
 }
 
-function withVt(url: string, vt: string): string {
-  const sep = url.includes('?') ? '&' : '?'
-  return `${url}${sep}vt=${encodeURIComponent(vt)}`
+// ---- 我的系列(需要解锁令牌 vt) ----
+
+export function vaultSeriesList(vt: string): Promise<{ items: VaultSeriesItem[] }> {
+  return api('/api/vault/series', vtOpts(vt))
+}
+
+export function vaultSeriesCreate(vt: string, name: string): Promise<VaultSeriesItem> {
+  return api('/api/vault/series', vtOpts(vt, { method: 'POST', body: { name } }))
+}
+
+export function vaultSeriesRename(vt: string, id: string, name: string): Promise<VaultSeriesItem> {
+  return api('/api/vault/series/update', vtOpts(vt, { method: 'POST', body: { id, name } }))
+}
+
+export function vaultSeriesDelete(vt: string, id: string): Promise<{ ok: boolean }> {
+  return api('/api/vault/series/delete', vtOpts(vt, { method: 'POST', body: { id } }))
+}
+
+export function vaultSeriesAdd(vt: string, id: string, paths: string[]): Promise<VaultSeriesItem> {
+  return api('/api/vault/series/entries', vtOpts(vt, { method: 'POST', body: { id, paths } }))
+}
+
+export function vaultSeriesRemove(vt: string, id: string, paths: string[]): Promise<VaultSeriesItem> {
+  return api('/api/vault/series/entries/remove', vtOpts(vt, { method: 'POST', body: { id, paths } }))
+}
+
+/** 解锁令牌走请求头,不进 URL query(审计日志/浏览器历史不留存)。
+ *  <img>/<video>/下载直链无法自定义头,vaultRawUrl/vaultThumbUrl/vaultZipUrl 仍保留 ?vt=,
+ *  这是浏览器能力限制的合理例外。 */
+function vtOpts(vt: string, opts: ApiOptions = {}): ApiOptions {
+  return { ...opts, headers: { ...(opts.headers ?? {}), 'X-Vault-Token': vt } }
 }
 
 export function vaultLs(vt: string, path: string): Promise<VaultEntry[]> {
-  return api(withVt(`/api/vault/ls?path=${encodeURIComponent(path)}`, vt))
+  return api(`/api/vault/ls?path=${encodeURIComponent(path)}`, vtOpts(vt))
 }
 
 /** 上传一个文件到保险箱(原始字节;同名自动加序号)。 */
 export function vaultUpload(vt: string, path: string, name: string, blob: Blob, signal?: AbortSignal): Promise<{ name: string; path: string; size: number }> {
-  return api(withVt(`/api/vault/upload?path=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}`, vt), {
+  return api(`/api/vault/upload?path=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}`, vtOpts(vt, {
     method: 'POST',
     rawBody: blob,
     signal,
-  })
+  }))
 }
 
 export function vaultMkdir(vt: string, path: string): Promise<{ path: string }> {
-  return api(withVt('/api/vault/mkdir', vt), { method: 'POST', body: { path } })
+  return api('/api/vault/mkdir', vtOpts(vt, { method: 'POST', body: { path } }))
 }
 
 export function vaultDelete(vt: string, path: string): Promise<{ ok: boolean }> {
-  return api(withVt('/api/vault/delete', vt), { method: 'POST', body: { path } })
+  return api('/api/vault/delete', vtOpts(vt, { method: 'POST', body: { path } }))
 }
 
 /** 从存储库导入到保险箱。dest 为保险箱内相对目录(""=根)。 */
 export function vaultImport(vt: string, vpaths: string[], dest: string): Promise<VaultOpResult> {
-  return api(withVt('/api/vault/import', vt), { method: 'POST', body: { vpaths, dest } })
+  return api('/api/vault/import', vtOpts(vt, { method: 'POST', body: { vpaths, dest } }))
 }
 
 /** 从保险箱导出回存储库。paths 为保险箱内相对路径,names 为对应文件名,dest 为目标库虚拟路径。 */
 export function vaultExport(vt: string, paths: string[], names: string[], dest: string): Promise<VaultOpResult> {
-  return api(withVt('/api/vault/export', vt), { method: 'POST', body: { paths, names, dest } })
+  return api('/api/vault/export', vtOpts(vt, { method: 'POST', body: { paths, names, dest } }))
 }
 
 /** 一次性把保险箱里的旧明文文件 / 旧容器加密成 v2 容器;confirm=false 只统计。 */
 export function vaultMigrate(vt: string, confirm: boolean): Promise<VaultMigratePlan | VaultMigrateResult> {
-  return api(withVt('/api/vault/migrate', vt), { method: 'POST', body: { confirm } })
+  return api('/api/vault/migrate', vtOpts(vt, { method: 'POST', body: { confirm } }))
 }
 
 /** 重命名保险箱内的文件 / 文件夹。 */
 export function vaultRename(vt: string, path: string, newName: string): Promise<{ name: string; path: string }> {
-  return api(withVt('/api/vault/rename', vt), { method: 'POST', body: { path, newName } })
+  return api('/api/vault/rename', vtOpts(vt, { method: 'POST', body: { path, newName } }))
 }
 
 /** 移动保险箱条目到保险箱内的目标目录(dest 为相对根路径,""=根)。 */
 export function vaultMove(vt: string, paths: string[], dest: string): Promise<VaultOpResult> {
-  return api(withVt('/api/vault/move', vt), { method: 'POST', body: { paths, dest } })
+  return api('/api/vault/move', vtOpts(vt, { method: 'POST', body: { paths, dest } }))
 }
 
 /** 复制保险箱条目到保险箱内的目标目录。 */
 export function vaultCopy(vt: string, paths: string[], dest: string): Promise<VaultOpResult> {
-  return api(withVt('/api/vault/copy', vt), { method: 'POST', body: { paths, dest } })
+  return api('/api/vault/copy', vtOpts(vt, { method: 'POST', body: { paths, dest } }))
 }
 
 /** 保险箱条目详情(目录会额外返回 fileCount / 总大小)。 */
 export function vaultInfo(vt: string, path: string): Promise<VaultInfo> {
-  return api(withVt('/api/vault/info', vt), { method: 'POST', body: { path } })
+  return api('/api/vault/info', vtOpts(vt, { method: 'POST', body: { path } }))
 }
 
 /** 保险箱打包下载直链(边解密边打包)。 */

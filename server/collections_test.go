@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestCollectionStoreCRUDAndIsolation(t *testing.T) {
@@ -22,7 +21,7 @@ func TestCollectionStoreCRUDAndIsolation(t *testing.T) {
 	if c1.ID == "" || c1.Name != "电影" {
 		t.Fatalf("create got %+v", c1)
 	}
-	time.Sleep(2 * time.Millisecond) // 保证 UpdatedAt 毫秒级不同,验证排序
+	// 时间戳为秒级,同一秒内创建的合集应「后创建的在前」(list 倒序构建 + 稳定排序)
 	c2, err := cs.create("id:u1", "纪录片")
 	if err != nil {
 		t.Fatal(err)

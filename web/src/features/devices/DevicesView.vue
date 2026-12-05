@@ -22,6 +22,7 @@ import { useAuthStore } from '@/stores/auth'
 import { fmtTime } from '@/lib/format'
 import { deviceName, isAppUa, osOf } from '@/lib/deviceName'
 import { photoBackupHealth, photoBackupHealthLabel, photoBackupSummary } from '@/lib/photoBackup'
+import { askConfirm } from '@/lib/confirm'
 
 type Filter = 'all' | 'online' | 'app' | 'browser' | 'blocked'
 
@@ -90,7 +91,7 @@ const backupName = (d: PhotoBackupDevice) => d.name || d.id.slice(0, 8)
 
 // ---------- 照片备份:移除设备记录 ----------
 async function removeBackupDevice(d: PhotoBackupDevice) {
-  if (!confirm(`移除「${backupName(d)}」的照片备份记录?\n只清除这台设备的备份状态,已上传的照片不受影响。`)) return
+  if (!await askConfirm(`移除「${backupName(d)}」的照片备份记录?\n只清除这台设备的备份状态,已上传的照片不受影响。`)) return
   try {
     await deletePhotoBackupDevice(d.id)
     toast('已移除备份记录', 'ok')
@@ -139,7 +140,7 @@ async function toggleBlock(d: DeviceItem) {
   const tip = next
     ? `禁止「${displayName(d)}」访问?\n该设备将无法登录 / 调用接口(可在本页解禁)。`
     : `解除对「${displayName(d)}」的访问限制?`
-  if (!confirm(tip)) return
+  if (!await askConfirm(tip)) return
   try {
     await devicesUpdate({ id: d.id, alias: d.alias ?? '', blocked: next })
     toast(next ? '已禁止该设备' : '已解除限制', 'ok')
@@ -151,7 +152,7 @@ async function toggleBlock(d: DeviceItem) {
 
 // ---------- 踢下线 ----------
 async function kick(d: DeviceItem) {
-  if (!confirm(`将「${displayName(d)}」踢下线?\n该 IP 上的其它登录会话会立即失效。`)) return
+  if (!await askConfirm(`将「${displayName(d)}」踢下线?\n该 IP 上的其它登录会话会立即失效。`)) return
   try {
     const r = await devicesKick(d.id)
     toast(r.revoked > 0 ? `已吊销 ${r.revoked} 个会话` : '没有可吊销的会话', 'ok')
@@ -161,7 +162,7 @@ async function kick(d: DeviceItem) {
 }
 
 async function clearAll() {
-  if (!confirm('清空全部设备记录?(不影响已登录会话与黑名单)')) return
+  if (!await askConfirm('清空全部设备记录?(不影响已登录会话与黑名单)')) return
   try {
     await devicesClear()
     toast('已清空设备记录', 'ok')
@@ -202,9 +203,14 @@ async function clearAll() {
         <span class="pb__title"><LnIcon name="smartphone" :size="16" /> 照片备份</span>
         <span class="pb__sub">{{ backupDevices.length }} 台设备上报</span>
       </div>
-      <div v-if="backupDevices.length === 0" class="pb__empty">
-        暂无设备上报。在手机 App「设置 → 相册备份」开启后,这里会显示每台设备的最近备份时间与结果。
-      </div>
+      <LnEmptyState
+        v-if="backupDevices.length === 0"
+        compact
+        icon="smartphone"
+        class="pb__empty"
+        title="暂无设备上报"
+        hint="在手机 App「设置 → 相册备份」开启后,这里会显示每台设备的最近备份时间与结果。"
+      />
       <div v-else class="pb__list">
         <div v-for="b in backupDevices" :key="b.id" class="pbrow">
           <span class="pbrow__ic"><LnIcon name="smartphone" :size="16" /></span>
@@ -351,7 +357,7 @@ async function clearAll() {
   background: var(--l-surface);
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
-.dvcard:hover { border-color: color-mix(in srgb, var(--l-primary) 34%, var(--l-outline)); box-shadow: 0 8px 20px rgb(15 23 42 / 8%); }
+.dvcard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 34%, var(--l-outline)); box-shadow: 0 8px 20px rgb(15 23 42 / 8%); }
 .dvcard--off { opacity: 0.7; }
 .dvcard__hd { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .dvcard__ic {
@@ -360,14 +366,14 @@ async function clearAll() {
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 12%, transparent); color: var(--l-text-dim);
 }
-.dvcard__ic--on { background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
+.dvcard__ic--on { background: rgb(40 91 200 / 0.14); background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary); }
 .dvcard__dot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--l-success); border: 2px solid var(--l-surface); }
 .dvcard__titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .dvcard__nm { font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dvcard__os { font-size: 11px; color: var(--l-text-dim); }
 .dvcard__state { flex: none; padding: 2px 8px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 600; background: var(--l-surface-high); color: var(--l-text-dim); }
-.dvcard__state--on { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
-.dvcard__state--bad { background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
+.dvcard__state--on { background: rgb(22 163 74 / 0.16); background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.dvcard__state--bad { background: rgb(220 38 38 / 0.14); background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
 .dvcard__rows { display: flex; flex-direction: column; gap: 6px; margin: 0; }
 .dvcard__rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
 .dvcard__rows dt { font-size: 11px; color: var(--l-text-dim); }

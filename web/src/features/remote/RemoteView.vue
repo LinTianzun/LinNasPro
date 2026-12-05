@@ -250,9 +250,9 @@ const stateText = (s: string) =>
 .rm__row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .rm__title { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); }
 .rm__ic { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--radius-sm); flex: none; }
-.rm__ic--blue { background: color-mix(in srgb, var(--l-primary) 16%, transparent); color: var(--l-primary); }
-.rm__ic--green { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
-.rm__ic--purple { background: color-mix(in srgb, #B79CFF 18%, transparent); color: #B79CFF; }
+.rm__ic--blue { background: rgb(40 91 200 / 0.16); background: color-mix(in srgb, var(--l-primary) 16%, transparent); color: var(--l-primary); }
+.rm__ic--green { background: rgb(22 163 74 / 0.16); background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.rm__ic--purple { background: rgb(183 156 255 / 0.18); background: color-mix(in srgb, #B79CFF 18%, transparent); color: #B79CFF; }
 .rm__state { font-size: var(--fs-caption); color: var(--l-text-dim); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill); padding: 2px 10px; }
 .rm__state--ok { color: var(--l-success); border-color: var(--l-success); }
 
@@ -270,7 +270,7 @@ const stateText = (s: string) =>
 .rm__url-text { word-break: break-all; user-select: all; font-variant-numeric: tabular-nums; }
 .rm__copy { color: var(--l-text-dim); display: inline-flex; padding: var(--sp-1); border-radius: var(--radius-sm); flex: none; }
 .rm__copy:hover { color: var(--l-text); background: var(--l-outline); }
-.rm__kv { display: flex; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); padding-bottom: var(--sp-1); border-bottom: 1px dashed color-mix(in srgb, var(--l-text) 8%, transparent); }
+.rm__kv { display: flex; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); padding-bottom: var(--sp-1); border-bottom: 1px dashed rgb(15 23 42 / 0.08); border-bottom: 1px dashed color-mix(in srgb, var(--l-text) 8%, transparent); }
 .rm__kv > span:first-child { color: var(--l-text-dim); flex: none; }
 .rm__kv > span:last-child { text-align: right; word-break: break-all; }
 .rm__url-inline { display: inline-flex; align-items: center; gap: var(--sp-1); }

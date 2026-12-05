@@ -11,11 +11,41 @@ import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import Breadcrumb from '@/features/browse/Breadcrumb.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
+import VaultDetail from './VaultDetail.vue'
+// 系列的权威数据在服务端;这里只保留「旧版本地数据迁移」用到的解析函数
+import { parseSeries, planSeriesMigration, SERIES_KEY } from '@/lib/vaultSeries'
 import { useVaultStore } from '@/stores/vault'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
-import { vaultLs, vaultSetup, vaultMkdir, vaultDelete, vaultUpload, vaultExport, vaultMigrate, vaultRawUrl, vaultThumbUrl, vaultChangePassword, vaultRename, vaultMove, vaultCopy, vaultInfo, vaultZipUrl, type VaultEntry, type VaultInfo, type VaultMigratePlan } from '@/api/modules/vault'
+import { askConfirm } from '@/lib/confirm'
+import {
+  vaultLs,
+  vaultSetup,
+  vaultMkdir,
+  vaultDelete,
+  vaultUpload,
+  vaultExport,
+  vaultMigrate,
+  vaultRawUrl,
+  vaultThumbUrl,
+  vaultChangePassword,
+  vaultRename,
+  vaultMove,
+  vaultCopy,
+  vaultInfo,
+  vaultZipUrl,
+  vaultSeriesList,
+  vaultSeriesCreate,
+  vaultSeriesRename,
+  vaultSeriesDelete,
+  vaultSeriesAdd,
+  vaultSeriesRemove,
+  type VaultEntry,
+  type VaultInfo,
+  type VaultMigratePlan,
+  type VaultSeriesItem,
+} from '@/api/modules/vault'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { useHotkeys } from '@/lib/hotkeys'
 import { vaultCrumbPath, vaultRelFromCrumb } from '@/lib/vaultPath'
@@ -54,8 +84,8 @@ function setView(v: ViewMode) {
 const entriesSizeText = computed(() => fmtSize(entries.value.reduce((sum, e) => sum + (e.size || 0), 0)))
 
 // ---------------- 系列视图（范围 / 按类型） ----------------
-type VScope = 'dir' | 'all' | 'series' | `k:${string}`
-const scope = ref<VScope>('all')
+type VScope = 'dir' | 'all' | 'series' | `s:${string}` | `k:${string}`
+const scope = ref<VScope>('dir') // 默认目录浏览:进来就是当前目录,与「我的文件」一致
 const flat = ref<VaultEntry[]>([])
 const flatLoading = ref(false)
 const sel = ref('')
@@ -68,17 +98,28 @@ const KIND_TABS: { k: string; label: string; icon: string }[] = [
   { k: 'other', label: '其他', icon: 'file' },
 ]
 
-async function walkVault(from: string, depth = 0, out: VaultEntry[] = []): Promise<VaultEntry[]> {
-  if (depth > 5 || out.length > 2000) return out
-  let list: VaultEntry[] = []
-  try {
-    list = await vaultLs(vault.vt, from)
-  } catch {
-    return out
-  }
-  for (const e of list) {
-    out.push(e)
-    if (e.isDir) await walkVault(e.path, depth + 1, out)
+/** 深度 ≤5、最多 2000 项;每批并发 4 个目录,避免逐个 await 把解锁后的统计拖成十几秒。 */
+async function walkVault(from = ''): Promise<VaultEntry[]> {
+  const out: VaultEntry[] = []
+  const queue: { path: string; depth: number }[] = [{ path: from, depth: 0 }]
+  while (queue.length && out.length < 2000) {
+    const batch = queue.splice(0, 4)
+    const got = await Promise.all(
+      batch.map(async (job) => {
+        try {
+          return { job, list: await vaultLs(vault.vt, job.path) }
+        } catch {
+          return { job, list: [] as VaultEntry[] }
+        }
+      }),
+    )
+    for (const { job, list } of got) {
+      for (const e of list) {
+        out.push(e)
+        if (e.isDir && job.depth + 1 <= 5) queue.push({ path: e.path, depth: job.depth + 1 })
+        if (out.length >= 2000) break
+      }
+    }
   }
   return out
 }
@@ -104,7 +145,6 @@ const kindCounts = computed<Record<string, number>>(() => {
   return m
 })
 
-const seriesCount = computed(() => flat.value.filter((e) => !e.isDir).length)
 const dirCount = computed(() => flat.value.filter((e) => e.isDir).length)
 
 function relDir(pth: string): string {
@@ -117,7 +157,14 @@ const displayEntries = computed<VaultEntry[]>(() => {
   const list = flat.value
   let out: VaultEntry[]
   if (scope.value === 'all') out = list.slice()
-  else if (scope.value === 'series') out = list.filter((e) => !e.isDir)
+  else if (scope.value === 'series') out = []
+  else if (String(scope.value).startsWith('s:')) {
+    const cur = series.value.find((it) => it.id === String(scope.value).slice(2))
+    if (!cur) return []
+    const map = new Map(list.map((e) => [e.path, e]))
+    // 保持加入顺序;已不存在的条目静默跳过
+    return cur.paths.map((p) => map.get(p)).filter((e): e is VaultEntry => !!e)
+  }
   else {
     const k = String(scope.value).slice(2)
     out = list.filter((e) => {
@@ -141,13 +188,285 @@ function pickRow(e: VaultEntry) {
   sel.value = e.path
 }
 
+/** 详情面板当前条目:随范围/目录变化自动失效为 null */
+const selEntry = computed(() => displayEntries.value.find((e) => e.path === sel.value) ?? null)
+const selThumb = computed(() => {
+  const e = selEntry.value
+  return e && thumbable(e) ? vaultThumbUrl(vault.vt, e.path) : ''
+})
+
+/** 常驻面板:未选中时展示当前范围的摘要 */
+const detailSummary = computed(() => {
+  const rows = displayEntries.value
+  const dirs = rows.filter((e) => e.isDir).length
+  const files = rows.length - dirs
+  const bytes = rows.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0)
+  const where =
+    scope.value === 'dir'
+      ? path.value
+        ? `/${path.value}`
+        : '/'
+      : scope.value === 'all'
+        ? '全部文件'
+        : scope.value === 'series'
+          ? '我的系列'
+          : String(scope.value).startsWith('s:')
+            ? series.value.find((it) => it.id === String(scope.value).slice(2))?.name ?? '系列'
+            : `${KIND_TABS.find((t) => t.k === String(scope.value).slice(2))?.label ?? '按类型'}`
+  return { label: where, where, dirs, files, bytes }
+})
+
+/** 面板额外动作:普通视图「加入系列」,系列视图「从系列移除」 */
+const detailExtra = computed(() => {
+  if (String(scope.value).startsWith('s:')) return [{ key: 'unseries', label: '从系列移除', icon: 'x' }]
+  return [{ key: 'series', label: '加入系列', icon: 'film' }]
+})
+
+// ---------------- 我的系列(服务端保存,按账号同步;旧的本地数据自动迁移一次) ----------------
+const series = ref<VaultSeriesItem[]>([])
+const seriesOpen = ref(false)
+const seriesMode = ref<'create' | 'add' | 'rename'>('create')
+const seriesName = ref('')
+const seriesEditId = ref('')
+const seriesTarget = ref<VaultEntry | null>(null)
+const seriesId = ref('')
+const seriesBusy = ref(false)
+const currentSeries = computed(() => series.value.find((s) => s.id === seriesId.value))
+const seriesTitle = computed(() =>
+  seriesMode.value === 'rename' ? '重命名系列' : seriesMode.value === 'add' ? '加入系列' : '新建系列',
+)
+
+/** 名称规则与服务端一致:非空、不超长(40 字)、同账号内不重名(改自己可排除)。 */
+function seriesNameOk(name: string, excludeId = ''): boolean {
+  const n = name.trim()
+  if (!n || Array.from(n).length > 40) return false
+  return !series.value.some((it) => it.id !== excludeId && it.name === n)
+}
+
+async function loadSeries() {
+  if (!vault.vt) {
+    series.value = []
+    return
+  }
+  try {
+    const r = await vaultSeriesList(vault.vt)
+    series.value = r.items ?? []
+    await migrateLocalSeries()
+  } catch {
+    series.value = []
+  }
+}
+
+/**
+ * 老版本把系列存在 localStorage。这里做一次性迁移:
+ * 按名称与服务端已有系列合并(同名只补缺失路径),全部步骤成功后才清本地副本。
+ * 任何一步失败都保留 localStorage,下次解锁再重试 —— 避免旧数据静默丢失。
+ */
+async function migrateLocalSeries() {
+  if (!vault.vt) return
+  let local: ReturnType<typeof parseSeries> = []
+  try {
+    local = parseSeries(localStorage.getItem(SERIES_KEY))
+  } catch {
+    return
+  }
+  if (!local.length) return
+
+  let remote: VaultSeriesItem[] = []
+  try {
+    remote = (await vaultSeriesList(vault.vt)).items ?? []
+  } catch {
+    return // 拉取失败时也不动本地数据
+  }
+
+  const steps = planSeriesMigration(local, remote)
+  let failed = 0
+  for (const step of steps) {
+    if (step.kind === 'skip') continue
+    try {
+      if (step.kind === 'create') {
+        const created = await vaultSeriesCreate(vault.vt, step.name)
+        if (step.paths.length) await vaultSeriesAdd(vault.vt, created.id, step.paths)
+      } else if (step.id) {
+        await vaultSeriesAdd(vault.vt, step.id, step.paths)
+      }
+    } catch {
+      failed++
+    }
+  }
+
+  // 只有全部迁移成功才刷新列表并清本地副本。
+  if (failed) return
+  try {
+    series.value = ((await vaultSeriesList(vault.vt)).items) ?? []
+  } catch {
+    return
+  }
+  try {
+    localStorage.removeItem(SERIES_KEY)
+  } catch {
+    /* 忽略存储失败 */
+  }
+}
+
+function openCreateSeries() {
+  seriesMode.value = 'create'
+  seriesTarget.value = null
+  seriesEditId.value = ''
+  seriesName.value = ''
+  seriesOpen.value = true
+}
+
+function openAddSeries(e: VaultEntry) {
+  seriesMode.value = 'add'
+  seriesTarget.value = e
+  seriesEditId.value = ''
+  seriesName.value = ''
+  seriesOpen.value = true
+}
+
+function openRenameSeries(it: VaultSeriesItem) {
+  seriesMode.value = 'rename'
+  seriesTarget.value = null
+  seriesEditId.value = it.id
+  seriesName.value = it.name
+  seriesOpen.value = true
+}
+
+/** 用一个服务端返回的系列替换列表里的同 id 项(没有就插入到最前面)。 */
+function replaceSeries(next: VaultSeriesItem) {
+  const idx = series.value.findIndex((it) => it.id === next.id)
+  if (idx >= 0) series.value.splice(idx, 1, next)
+  else series.value.unshift(next)
+}
+
+async function submitSeries() {
+  if (!vault.vt) return
+  const name = seriesName.value.trim()
+  const exclude = seriesMode.value === 'rename' ? seriesEditId.value : ''
+  if (!seriesNameOk(name, exclude)) {
+    toast('系列名不能为空、超长或与其它系列重名', 'err')
+    return
+  }
+  seriesBusy.value = true
+  try {
+    if (seriesMode.value === 'rename') {
+      const next = await vaultSeriesRename(vault.vt, seriesEditId.value, name)
+      replaceSeries(next)
+      seriesOpen.value = false
+      toast(`已重命名为「${name}」`, 'ok')
+      return
+    }
+    let created = await vaultSeriesCreate(vault.vt, name)
+    const target = seriesTarget.value
+    if (seriesMode.value === 'add' && target) {
+      created = await vaultSeriesAdd(vault.vt, created.id, [target.path])
+    }
+    replaceSeries(created)
+    seriesOpen.value = false
+    if (seriesMode.value === 'add' && target) {
+      toast(`已创建系列「${name}」并加入 1 项`, 'ok')
+      await openSeries(created.id)
+    } else {
+      toast(`已创建系列「${name}」`, 'ok')
+    }
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '操作失败', 'err')
+  } finally {
+    seriesBusy.value = false
+  }
+}
+
+async function addToSeries(id: string) {
+  const e = seriesTarget.value
+  if (!e || !vault.vt) return
+  try {
+    const next = await vaultSeriesAdd(vault.vt, id, [e.path])
+    replaceSeries(next)
+    seriesOpen.value = false
+    toast(`已加入「${next.name}」`, 'ok')
+  } catch (err) {
+    toast(err instanceof Error ? err.message : '加入失败', 'err')
+  }
+}
+
+async function removeFromSeries(e: VaultEntry) {
+  if (!seriesId.value || !vault.vt) return
+  try {
+    const next = await vaultSeriesRemove(vault.vt, seriesId.value, [e.path])
+    replaceSeries(next)
+    sel.value = ''
+    toast('已从系列移除', 'ok')
+  } catch (err) {
+    toast(err instanceof Error ? err.message : '移除失败', 'err')
+  }
+}
+
+function openSeries(id: string) {
+  seriesId.value = id
+  scope.value = `s:${id}`
+  sel.value = ''
+  cursor.value = -1
+  if (!flat.value.length) void loadFlat()
+}
+
+function backToSeries() {
+  scope.value = 'series'
+  seriesId.value = ''
+  sel.value = ''
+  cursor.value = -1
+}
+
+async function removeSeries(it: VaultSeriesItem) {
+  if (!vault.vt) return
+  const ok = await askConfirm({
+    title: `删除系列「${it.name}」?`,
+    text: '只删除这个系列,保险箱里的文件不会受影响。',
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!ok) return
+  try {
+    await vaultSeriesDelete(vault.vt, it.id)
+    series.value = series.value.filter((x) => x.id !== it.id)
+    if (seriesId.value === it.id) backToSeries()
+    toast('已删除系列', 'ok')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '删除失败', 'err')
+  }
+}
+
+/** 面板动作直接复用行菜单:设好 menuFor 再走一次 menuSelect。 */
+function onDetailAction(key: string) {
+  const e = selEntry.value
+  if (!e) return
+  if (key === 'series') {
+    openAddSeries(e)
+    return
+  }
+  if (key === 'unseries') {
+    removeFromSeries(e)
+    return
+  }
+  menuFor.value = e
+  menuSelect(key)
+}
+
+// 解锁状态只在这里响应一次:解锁后同时载入目录与扁平清单,锁定/失效时清空全部状态。
 watch(
   () => vault.unlocked,
   (on) => {
-    if (on) void loadFlat()
-    else {
+    if (on) {
+      void load()
+      // 全量清单改为按需(切到「全部文件 / 系列 / 按类型」时才扫),解锁瞬间不再等整棵树。
+      if (scope.value !== 'dir') void loadFlat()
+    } else {
+      entries.value = []
       flat.value = []
       sel.value = ''
+      path.value = ''
+      seriesId.value = ''
+      if (String(scope.value).startsWith('s:')) scope.value = 'series'
     }
   },
   { immediate: true },
@@ -177,17 +496,10 @@ const migratePlan = ref<VaultMigratePlan | null>(null)
 const migrating = ref(false)
 
 onMounted(async () => {
+  loadSeries()
   await vault.refreshStatus()
   if (vault.unlocked) await load()
 })
-
-watch(
-  () => vault.unlocked,
-  (u) => {
-    if (u) void load()
-    else entries.value = []
-  },
-)
 
 // 注意:一级文件夹的相对路径是 "a"(无前导斜杠),必须拼成 /v/a;
 // 之前写成 `/v${path}`,会得到 /va,面包屑因此识别不到保险箱里的文件夹。
@@ -232,7 +544,9 @@ function vItem(e: VaultEntry) {
 
 function enter(e: VaultEntry) {
   if (e.isDir) {
+    scope.value = 'dir'
     path.value = e.path
+    sel.value = ''
     void load()
     return
   }
@@ -559,6 +873,12 @@ function menuSelect(key: string) {
     case 'export':
       if (!e.isDir) exportEntry(e)
       break
+    case 'series':
+      openAddSeries(e)
+      break
+    case 'unseries':
+      removeFromSeries(e)
+      break
     case 'info':
       void openInfo(e)
       break
@@ -575,12 +895,15 @@ const vaultNavEnabled = computed(
   () =>
     vault.unlocked && !loading.value && entries.value.length > 0 &&
     !mkdirOpen.value && !renameOpen.value && !infoOpen.value && !pickOpenVault.value &&
-    !chpwOpen.value && !migrateOpen.value && delConfirm.value === null && !menuOpen.value &&
+    !chpwOpen.value && !migrateOpen.value && !seriesOpen.value && delConfirm.value === null && !menuOpen.value &&
     !player.open && !viewer.open,
 )
 
+/** 键盘导航的作用集合:目录浏览用 entries,其它范围用 displayEntries */
+const navEntries = computed(() => (scope.value === 'dir' ? entries.value : displayEntries.value))
+
 function moveVaultCursor(delta: number) {
-  const list = entries.value
+  const list = navEntries.value
   if (list.length === 0) return
   const base = cursor.value < 0 ? (delta > 0 ? -1 : 0) : cursor.value
   cursor.value = Math.max(0, Math.min(base + delta, list.length - 1))
@@ -590,7 +913,7 @@ function moveVaultCursor(delta: number) {
 }
 
 function vaultCursorEntry(): VaultEntry | null {
-  return entries.value[cursor.value] ?? null
+  return navEntries.value[cursor.value] ?? null
 }
 
 function vaultGoUp() {
@@ -658,6 +981,7 @@ useHotkeys(
             class="vl__input"
             :type="showPw ? 'text' : 'password'"
             placeholder="至少 4 位"
+            aria-label="设置口令"
             autocomplete="new-password"
             @keyup.enter="doSetup"
           >
@@ -670,6 +994,7 @@ useHotkeys(
             class="vl__input"
             :type="showPw ? 'text' : 'password'"
             placeholder="再输一次"
+            aria-label="确认口令"
             autocomplete="new-password"
             @keyup.enter="doSetup"
           >
@@ -698,6 +1023,7 @@ useHotkeys(
             class="vl__input"
             :type="showPw ? 'text' : 'password'"
             placeholder="输入保险箱口令"
+            aria-label="保险箱密码"
             autocomplete="current-password"
             @keyup.enter="doUnlock"
           >
@@ -731,14 +1057,37 @@ useHotkeys(
       <div class="vault__panel">
       <aside class="vsr">
         <p class="vsr__title">范围</p>
-        <button class="vsr__item" :class="{ 'vsr__item--on': scope === 'all' }" type="button" @click="setScope('all')">
+        <button
+          class="vsr__item"
+          data-testid="vault-scope-dir"
+          :class="{ 'vsr__item--on': scope === 'dir' }"
+          type="button"
+          @click="setScope('dir')"
+        >
+          <LnIcon name="folder" :size="15" /><span class="vsr__nm">目录浏览</span>
+          <span class="vsr__count">{{ dirCount }}</span>
+        </button>
+        <button
+          class="vsr__item"
+          data-testid="vault-scope-all"
+          :class="{ 'vsr__item--on': scope === 'all' }"
+          type="button"
+          @click="setScope('all')"
+        >
           <LnIcon name="lock" :size="15" /><span class="vsr__nm">全部文件</span>
           <span class="vsr__count" :title="`共 ${entriesSizeText}`">{{ flat.length }}</span>
         </button>
-        <button class="vsr__item" :class="{ 'vsr__item--on': scope === 'series' }" type="button" @click="setScope('series')">
+        <button
+          class="vsr__item"
+          data-testid="vault-scope-series"
+          :class="{ 'vsr__item--on': scope === 'series' }"
+          type="button"
+          @click="setScope('series')"
+        >
           <LnIcon name="film" :size="15" /><span class="vsr__nm">我的系列</span>
-          <span class="vsr__count">{{ seriesCount }}</span>
+          <span class="vsr__count">{{ series.length }}</span>
         </button>
+        <div class="vsr__divider" />
         <p class="vsr__title">按类型</p>
         <button
           v-for="t in KIND_TABS"
@@ -751,18 +1100,20 @@ useHotkeys(
           <LnIcon :name="t.icon" :size="15" /><span class="vsr__nm">{{ t.label }}</span>
           <span class="vsr__count">{{ kindCounts[t.k] || 0 }}</span>
         </button>
-        <div class="vsr__divider" />
-        <button class="vsr__item" type="button" @click="setScope('dir')">
-          <LnIcon name="folder" :size="15" /><span class="vsr__nm">目录浏览</span>
-          <span class="vsr__count">{{ dirCount }}</span>
-        </button>
       </aside>
       <div class="vault__bar">
         <Breadcrumb :path="crumbPath" :lib-name="'保险箱'" @navigate="goSeg" />
+        <div v-if="scope === 'series'" class="vault__scopechip" data-testid="series-list-head">
+          <LnIcon name="film" :size="14" />我的系列 · {{ series.length }} 个
+        </div>
+        <div v-else-if="currentSeries" class="vault__scopechip" data-testid="series-head">
+          <LnIcon name="film" :size="14" />{{ currentSeries.name }}
+          <button class="vault__chiplink" type="button" data-testid="series-back" @click="backToSeries">返回系列列表</button>
+        </div>
         <div class="vault__ops">
           <div class="vault__seg">
-            <button class="vault__seg-btn" :class="{ 'vault__seg-btn--on': view === 'list' }" type="button" title="列表" @click="setView('list')"><LnIcon name="list" :size="15" /></button>
-            <button class="vault__seg-btn" :class="{ 'vault__seg-btn--on': view === 'grid' }" type="button" title="网格" @click="setView('grid')"><LnIcon name="grid" :size="15" /></button>
+            <button class="vault__seg-btn" data-testid="vault-view-list" :class="{ 'vault__seg-btn--on': view === 'list' }" type="button" title="列表" @click="setView('list')"><LnIcon name="list" :size="15" /></button>
+            <button class="vault__seg-btn" data-testid="vault-view-grid" :class="{ 'vault__seg-btn--on': view === 'grid' }" type="button" title="网格" @click="setView('grid')"><LnIcon name="grid" :size="15" /></button>
           </div>
           <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
           <LnBtn variant="primary" size="sm" icon="upload" @click="pickFiles">上传加密</LnBtn>
@@ -772,8 +1123,32 @@ useHotkeys(
 
         <div class="vault__body">
         <div v-if="error" class="vault__error">{{ error }}</div>
-        <LnSpinner v-if="loading || flatLoading" class="vault__loading" />
-        <LnEmptyState v-else-if="displayEntries.length === 0" icon="lock" title="这里还没有内容" hint="上传文件,或切换到「目录浏览」新建文件夹" />
+        <LnSpinner v-if="loading" class="vault__loading" />
+        <div v-else-if="scope === 'series'" class="vslist" data-testid="series-list">
+          <div v-for="it in series" :key="it.id" class="vsitem" data-testid="series-item">
+            <span class="vsitem__ic"><LnIcon name="film" :size="16" /></span>
+            <span class="vsitem__nm" :title="it.name">{{ it.name }}</span>
+            <span class="vsitem__count">{{ it.paths.length }} 项</span>
+            <span class="vsitem__acts">
+              <button class="vsitem__btn" type="button" data-testid="series-open" @click="openSeries(it.id)">打开</button>
+              <button class="vsitem__btn" type="button" data-testid="series-rename" @click="openRenameSeries(it)">重命名</button>
+              <button class="vsitem__btn vsitem__btn--danger" type="button" data-testid="series-delete" @click="removeSeries(it)">删除</button>
+            </span>
+          </div>
+          <LnEmptyState
+            v-if="!series.length"
+            compact
+            icon="film"
+            class="vsempty"
+            data-testid="series-empty"
+            title="还没有系列"
+            hint="选中条目后在详情面板点「加入系列」,或先新建一个空系列再陆续加入。"
+          />
+          <div class="vslist__foot">
+            <LnBtn variant="tonal" size="sm" icon="plus" data-testid="series-create" @click="openCreateSeries">新建系列</LnBtn>
+          </div>
+        </div>
+        <LnEmptyState v-else-if="displayEntries.length === 0" icon="lock" :title="String(scope).startsWith('s:') ? '这个系列还是空的' : '这里还没有内容'" hint="上传文件,或切换到「目录浏览」新建文件夹" />
 
         <div v-else-if="view === 'list'" class="vault__list">
           <div
@@ -790,7 +1165,7 @@ useHotkeys(
             @click="pickRow(e)" @dblclick="enter(e)"
           >
             <span v-if="thumbable(e)" class="vrow__thumb">
-              <img :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
+              <img :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" decoding="async" alt="" @error="thumbFailed.add(e.path)">
             </span>
             <span v-else class="vrow__ic"><LnIcon :name="fileIcon(e.name, e.isDir)" :size="17" /></span>
             <span class="vrow__name">{{ e.name }}</span>
@@ -818,7 +1193,7 @@ useHotkeys(
             @click="pickRow(e)" @dblclick="enter(e)"
           >
             <div class="vcard__thumb">
-              <img v-if="thumbable(e)" :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" alt="" @error="thumbFailed.add(e.path)">
+              <img v-if="thumbable(e)" :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" decoding="async" alt="" @error="thumbFailed.add(e.path)">
               <LnIcon v-else :name="fileIcon(e.name, e.isDir)" :size="32" />
               <button class="vcard__more" type="button" title="更多" @click.stop="openMenu(e, $event)">
                 <LnIcon name="list" :size="15" />
@@ -831,6 +1206,16 @@ useHotkeys(
           </div>
         </div>
         </div>
+        <VaultDetail
+          class="vault__detail"
+          :entry="selEntry"
+          :dir-path="scope === 'dir' ? path : ''"
+          :thumb="selThumb"
+          :extra="detailExtra"
+          :summary="detailSummary"
+          @close="sel = ''"
+          @action="onDetailAction"
+        />
       </div>
 
       <!-- 行菜单 -->
@@ -861,6 +1246,12 @@ useHotkeys(
             <button class="vault__menu-item" type="button" @click.stop="menuSelect('info')">
               <LnIcon name="info" :size="15" />详情
             </button>
+            <button v-if="!String(scope).startsWith('s:')" class="vault__menu-item" type="button" @click.stop="menuSelect('series')">
+              <LnIcon name="film" :size="15" />加入系列
+            </button>
+            <button v-else class="vault__menu-item" type="button" @click.stop="menuSelect('unseries')">
+              <LnIcon name="x" :size="15" />从系列移除
+            </button>
             <button class="vault__menu-item vault__menu-item--danger" type="button" @click.stop="menuSelect('delete')">
               <LnIcon name="trash" :size="15" />删除
             </button>
@@ -868,6 +1259,27 @@ useHotkeys(
         </div>
       </Teleport>
     </template>
+
+    <!-- 新建 / 加入 / 重命名系列 -->
+    <LnModal v-model="seriesOpen" :title="seriesTitle" width="440px">
+      <div class="serm" data-testid="series-modal">
+        <LnField label="系列名称">
+          <LnInput v-model="seriesName" placeholder="例如:春节全家福" @enter="submitSeries" />
+        </LnField>
+        <div v-if="seriesMode === 'add' && series.length" class="serm__pick">
+          <p class="serm__tip">或加入已有系列:</p>
+          <button v-for="it in series" :key="it.id" class="serm__item" type="button" data-testid="series-pick" @click="addToSeries(it.id)">
+            <span class="serm__nm">{{ it.name }}</span><span class="serm__count">{{ it.paths.length }} 项</span>
+          </button>
+        </div>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" @click="seriesOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :disabled="!seriesName.trim()" @click="submitSeries">
+          {{ seriesMode === 'rename' ? '保存' : seriesMode === 'add' ? '创建并加入' : '创建' }}
+        </LnBtn>
+      </template>
+    </LnModal>
 
     <!-- 新建文件夹 -->
     <LnModal v-model="mkdirOpen" title="新建文件夹" width="380px">
@@ -981,7 +1393,13 @@ useHotkeys(
   border-radius: var(--radius-md);
 }
 /* 未初始化 / 已锁:玻璃卡片(对齐原型 v9 的 .vl) */
-.vl { position: relative; display: grid; place-items: center; padding: var(--sp-8) var(--sp-4) var(--sp-6); min-height: calc(100vh - var(--header-h) - 150px); }
+.vl {
+  position: relative; display: grid; place-items: center;
+  padding: var(--sp-6) var(--sp-4) var(--sp-8);
+  /* 撑满内容区剩余高度并垂直居中:之前减去固定 150px,在宽屏 / 高窗口下卡片会偏上 */
+  flex: 1 1 auto;
+  min-height: min(720px, calc(100vh - var(--header-h) - 96px));
+}
 .vl__glow {
   position: absolute; inset: 0; pointer-events: none;
   background:
@@ -999,7 +1417,7 @@ useHotkeys(
   display: grid; place-items: center; color: var(--l-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(140deg, color-mix(in srgb, var(--l-primary) 20%, transparent), color-mix(in srgb, var(--l-primary) 7%, transparent));
-  border: --l-primary; /* fallback: color-mix 不支持时 */
+  border: 1px solid var(--l-primary); /* fallback: color-mix 不支持时 */
   border: var(--stroke) solid color-mix(in srgb, var(--l-primary) 22%, transparent);
 }
 .vl__title { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; }
@@ -1012,6 +1430,7 @@ useHotkeys(
 }
 .vl__field:focus-within {
   background: var(--l-surface); border-color: var(--l-primary);
+  box-shadow: 0 0 0 3px rgb(40 91 200 / 0.15);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 15%, transparent);
 }
 .vl__input {
@@ -1023,7 +1442,7 @@ useHotkeys(
   color: var(--l-text-dim); font: inherit; font-size: var(--fs-xs); font-weight: 600;
   padding: 4px 8px; border-radius: var(--radius-sm);
 }
-.vl__eye:hover { color: var(--l-primary); background: color-mix(in srgb, var(--l-surface-high) 70%, var(--l-surface)); }
+.vl__eye:hover { color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-surface-high) 70%, var(--l-surface)); }
 .vl__err { margin: 10px 0 0; text-align: left; font-size: var(--fs-xs); color: var(--l-danger); }
 .vl__submit {
   display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -1031,6 +1450,7 @@ useHotkeys(
   font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--l-on-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, #8b5cf6));
+  box-shadow: 0 8px 20px rgb(40 91 200 / 0.30);
   box-shadow: 0 8px 20px color-mix(in srgb, var(--l-primary) 30%, transparent);
 }
 .vl__submit:hover { filter: brightness(1.06); }
@@ -1044,28 +1464,167 @@ useHotkeys(
 .vl__tips {
   display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px;
   margin: 16px auto 0; padding-top: 14px;
-  border-top: --l-outline; /* fallback: color-mix 不支持时 */
+  border-top: 1px solid var(--l-outline); /* fallback: color-mix 不支持时 */
   border-top: 1px dashed color-mix(in srgb, var(--l-outline) 80%, transparent);
 }
 .vl__tips span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--l-text-dim); white-space: nowrap; }
 
 .vault__panel {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: 200px minmax(0, 1fr) 280px;
   grid-template-rows: auto minmax(0, 1fr);
   align-items: stretch;
   padding: 0;
   background: var(--l-surface); border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg); box-shadow: var(--card-shadow);
   overflow: hidden;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 .vault__panel .vault__bar { padding: var(--sp-2) var(--sp-3); border-bottom: var(--stroke) solid var(--l-outline); }
 .vault__body {
   grid-column: 2;
-  grid-row: 2; padding: var(--sp-2) var(--sp-3) var(--sp-3); min-height: 220px; }
+  grid-row: 2; padding: var(--sp-2) var(--sp-3) var(--sp-3); min-height: 0; overflow: auto; }
+.vault__scopechip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: calc(var(--touch-target) - 10px);
+  padding: 0 var(--sp-2);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-xs);
+  color: var(--l-ink-2);
+  white-space: nowrap;
+}
+.vault__chiplink {
+  margin-left: 4px;
+  border: 0;
+  background: none;
+  color: var(--l-primary);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.vslist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  min-height: 0;
+  overflow: auto;
+}
+.vsitem {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+}
+.vsitem__ic {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  background: var(--l-surface-high);
+  color: var(--l-ink-2);
+  flex: none;
+}
+.vsitem__nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: var(--fs-sm);
+}
+.vsitem__count {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--l-ink-3);
+}
+.vsitem__acts {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.vsitem__btn {
+  height: 28px;
+  padding: 0 var(--sp-2);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface);
+  color: var(--l-ink-2);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.vsitem__btn:hover {
+  border-color: var(--l-primary);
+  color: var(--l-primary);
+}
+.vsitem__btn--danger:hover {
+  border-color: var(--l-danger);
+  color: var(--l-danger);
+}
+.vsempty {
+  padding: var(--sp-4);
+  border: var(--stroke) dashed var(--l-outline);
+  border-radius: var(--radius-md);
+  color: var(--l-ink-3);
+  font-size: var(--fs-sm);
+}
+.vslist__foot {
+  padding-top: var(--sp-2);
+}
+.serm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.serm__pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.serm__tip {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--l-ink-3);
+}
+.serm__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface);
+  font-size: var(--fs-sm);
+  color: var(--l-ink);
+  cursor: pointer;
+}
+.serm__item:hover {
+  border-color: var(--l-primary);
+}
+.serm__count {
+  font-size: var(--fs-xs);
+  color: var(--l-ink-3);
+}
+.vault__detail {
+  grid-column: 3;
+  grid-row: 1 / -1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border-left: var(--stroke) solid var(--l-outline);
+}
 .vault__panel .vault__list { gap: 0; }
 .vault__panel .vrow { border-radius: var(--radius-md); padding-left: var(--sp-2); padding-right: var(--sp-2); }
-.vault__panel .vcard { background: var(--l-surface-high); }
+
 
 /* 已解锁:页头(对齐原型 v9 的 .head) */
 .vhead { display: flex; align-items: flex-end; gap: var(--sp-3); flex-wrap: wrap; }
@@ -1074,13 +1633,30 @@ useHotkeys(
 .vhead__h1 { margin: 2px 0 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .vhead__sub { margin: 4px 0 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .vhead__acts { display: flex; align-items: center; gap: var(--sp-2); }
+@media (max-width: 1180px) {
+  /* 窄屏:详情面板常驻但收窄,不遮挡左栏与内容 */
+  .vault__panel { grid-template-columns: 168px minmax(0, 1fr) 232px; }
+}
+@media (max-width: 900px) {
+  .vault__panel { grid-template-columns: 140px minmax(0, 1fr) 208px; }
+}
 @media (max-width: 760px) {
   .vl { min-height: 0; padding: var(--sp-4) 0; }
   .vl__card { padding: 24px 20px 18px; }
   .vhead__acts { width: 100%; }
 }
 
-.vault { display: flex; flex-direction: column; gap: var(--sp-3); }
+.vault {
+  display: flex; flex-direction: column; gap: var(--sp-3); flex: 1 1 auto; min-height: 0;
+  /* 点阵底纹:让单张卡片落在一个"页面"上,而不是漂在空白里 */
+  border-radius: var(--radius-lg);
+  background-image:
+    radial-gradient(circle, var(--l-outline) 1px, transparent 1px);
+  background-size: 18px 18px;
+  background-position: -1px -1px;
+  padding: var(--sp-4);
+  margin: calc(-1 * var(--sp-2));
+}
 .vault__form {
   width: min(320px, 100%);
   display: flex;
@@ -1139,8 +1715,8 @@ useHotkeys(
 }
 .vrow__more:hover { color: var(--l-text); background: var(--l-outline); }
 
-/* 网格:方块卡片 */
-.vault__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
+/* 网格:与「我的文件」FileGrid/FileEntry 同一套规格(列宽/比例/hover/标签) */
+.vault__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-3); }
 .vcard {
   display: flex;
   flex-direction: column;
@@ -1149,23 +1725,31 @@ useHotkeys(
   border-radius: var(--radius-md);
   overflow: hidden;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
-.vcard:hover { border-color: var(--l-primary); transform: translateY(-2px); }
-.vcard__thumb { position: relative; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
+.vcard:hover {
+  border-color: var(--l-primary);
+  box-shadow: 0 6px 18px -6px rgb(15 23 42 / 0.40);
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--l-ink) 40%, transparent);
+}
+.vcard__thumb { position: relative; aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
 .vcard__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .vcard__more {
   position: absolute;
   top: 6px;
   right: 6px;
   display: inline-flex;
-  padding: 4px;
-  border-radius: var(--radius-sm);
-  background: var(--l-ink); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-ink) 45%, transparent);
-  color: var(--l-text);
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-surface) 82%, transparent);
+  color: var(--l-text-dim);
 }
-.vcard__label { padding: var(--sp-2); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vcard__label { padding: var(--sp-2) var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .vcard__name { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vcard__meta { font-size: var(--fs-xs); color: var(--l-text-dim); }
 
@@ -1177,6 +1761,7 @@ useHotkeys(
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-md);
+  box-shadow: 0 8px 28px rgb(15 23 42 / 0.40);
   box-shadow: 0 8px 28px color-mix(in srgb, var(--l-ink) 40%, transparent);
 }
 .vault__menu-item {
@@ -1279,7 +1864,7 @@ useHotkeys(
 
 /* 系列行：类型列与选中/双击语义 */
 .vrow { cursor: pointer; }
-.vrow--on { background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface)); }
+.vrow--on { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface)); }
 .vrow__dir {
   flex: 0 0 auto;
   max-width: 140px;
@@ -1291,5 +1876,10 @@ useHotkeys(
   background: var(--l-surface-high);
   color: var(--l-text-dim);
   font-size: 10.5px;
+}
+
+/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+@media (max-width: 720px) {
+  .vhead__h1 { font-size: var(--fs-xl); }
 }
 </style>

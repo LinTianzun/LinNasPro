@@ -43,9 +43,12 @@ export const useUploadStore = defineStore('upload', {
     sync() {
       this.tasks = getEngine().snapshot()
     },
-    /** 加入上传队列;成功后展开统一任务中心面板(不再有独立的上传面板)。 */
-    addFiles(files: File[] | FileList, dir: string): number {
-      const ids = getEngine().add(files, dir)
+    /**
+     * 加入上传队列;成功后展开统一任务中心面板(不再有独立的上传面板)。
+     * names 与 files 按下标对齐:同名冲突选择「自动改名」时用它替换上传名。
+     */
+    addFiles(files: File[] | FileList, dir: string, names?: string[]): number {
+      const ids = getEngine().add(files, dir, names)
       this.sync()
       useTaskStore().panelOpen = true
       return ids.length

@@ -42,18 +42,30 @@ const emit = defineEmits<{ click: [e: MouseEvent] }>()
   border-radius: var(--radius-md);
   border: var(--stroke) solid transparent;
   font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
   transition: filter var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+    border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
   user-select: none;
 }
-.ln-btn:not(:disabled):hover { filter: brightness(1.08); }
-.ln-btn:not(:disabled):active { filter: brightness(0.92); }
+.ln-btn:not(:disabled):hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: var(--sh-2);
+}
+.ln-btn:not(:disabled):active {
+  filter: brightness(0.94);
+  transform: translateY(0);
+  box-shadow: none;
+}
 
-.ln-btn--sm { min-height: 34px; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
+.ln-btn--sm { min-height: 36px; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
 
 .ln-btn--primary {
   background: var(--l-primary);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--l-primary) 88%, white), var(--l-primary));
   color: var(--l-on-primary);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 20%);
 }
 .ln-btn--tonal {
   background: var(--l-surface-high);

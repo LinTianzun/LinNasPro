@@ -23,6 +23,7 @@ import { toast } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
 import LnPageHead from '@/components/ui/LnPageHead.vue'
 import { fmtSize, fmtTime } from '@/lib/format'
+import { askConfirm } from '@/lib/confirm'
 
 const app = useAppStore()
 const items = ref<InboxItem[]>([])
@@ -110,7 +111,7 @@ async function doDiscard(it: InboxItem, names: string[]) {
     toast('请先选择文件', 'err')
     return
   }
-  if (!confirm(`丢弃 ${names.length} 个待审核文件?此操作不可恢复。`)) return
+  if (!await askConfirm(`丢弃 ${names.length} 个待审核文件?此操作不可恢复。`)) return
   try {
     await discardInbox(it.id, names)
     toast('已丢弃', 'ok')
@@ -122,7 +123,7 @@ async function doDiscard(it: InboxItem, names: string[]) {
 }
 
 async function removeInbox(it: InboxItem) {
-  if (!confirm(`删除收集箱「${it.name}」?待审核文件会一并删除,链接立即失效。`)) return
+  if (!await askConfirm(`删除收集箱「${it.name}」?待审核文件会一并删除,链接立即失效。`)) return
   try {
     await deleteInbox(it.id)
     toast('收集箱已删除', 'ok')
@@ -320,9 +321,13 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
               <button type="button" class="ibox-detail__op ibox-detail__op--danger" @click="doDiscard(activeBox, [f.name])">丢弃</button>
             </span>
           </div>
-          <p v-if="!activeBox.pending.length" class="ibox-detail__empty">
-            暂无待审核文件,把收集链接发给对方即可开始接收
-          </p>
+          <LnEmptyState
+            v-if="!activeBox.pending.length"
+            compact
+            icon="inbox"
+            title="暂无待审核文件"
+            hint="把收集链接发给对方,上传的文件会先出现在这里等你审核。"
+          />
         </div>
 
         <footer class="ibox-detail__ft">
@@ -412,7 +417,7 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
   transition: background var(--dur-fast) var(--ease);
 }
 .ibox-item:hover { background: var(--l-surface-high); }
-.ibox-item.on { background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
+.ibox-item.on { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
 .ibox-item.dead { opacity: 0.66; }
 .ibox-item__ic {
   display: grid; place-items: center; flex: none;
@@ -424,8 +429,8 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 .ibox-item__tx b { font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ibox-item__tx small { font-size: 11px; color: var(--l-text-dim); }
 .ibox-item__state { flex: none; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: var(--radius-pill); }
-.ibox-item__state.ok { background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
-.ibox-item__state.bad { background: color-mix(in srgb, var(--l-danger) 13%, transparent); color: var(--l-danger); }
+.ibox-item__state.ok { background: rgb(22 163 74 / 0.16); background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
+.ibox-item__state.bad { background: rgb(220 38 38 / 0.13); background: color-mix(in srgb, var(--l-danger) 13%, transparent); color: var(--l-danger); }
 .ibox-detail {
   display: flex; flex-direction: column; gap: var(--sp-3);
   padding: var(--sp-4);
@@ -447,7 +452,7 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 .ibox-detail__qr {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   min-height: 148px; padding: var(--sp-3);
-  border: --l-text-dim; /* fallback: color-mix 不支持时 */
+  border: 1px solid var(--l-text-dim); /* fallback: color-mix 不支持时 */
   border: 1px dashed color-mix(in srgb, var(--l-text-dim) 34%, transparent);
   border-radius: var(--radius-md);
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
@@ -484,9 +489,9 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 10%, transparent);
 }
-.ibox-detail__op:hover { background: color-mix(in srgb, var(--l-primary) 18%, transparent); }
-.ibox-detail__op--danger { color: var(--l-danger); background: color-mix(in srgb, var(--l-danger) 10%, transparent); }
-.ibox-detail__op--danger:hover { background: color-mix(in srgb, var(--l-danger) 18%, transparent); }
+.ibox-detail__op:hover { background: rgb(40 91 200 / 0.18); background: color-mix(in srgb, var(--l-primary) 18%, transparent); }
+.ibox-detail__op--danger { color: var(--l-danger); background: rgb(220 38 38 / 0.10); background: color-mix(in srgb, var(--l-danger) 10%, transparent); }
+.ibox-detail__op--danger:hover { background: rgb(220 38 38 / 0.18); background: color-mix(in srgb, var(--l-danger) 18%, transparent); }
 .ibox-detail__empty { margin: 0; padding: var(--sp-4); text-align: center; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .ibox-detail__ft { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; padding-top: var(--sp-2); border-top: var(--stroke) solid var(--l-outline); }
 .ibox-detail__bulk { display: flex; gap: var(--sp-2); flex-wrap: wrap; }

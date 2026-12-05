@@ -22,6 +22,8 @@ export interface MockTask {
   title: string
   totalBytes: number
   doneBytes: number
+  /** 服务端平滑速度(字节/秒);任务中心据此显示「速度 · 剩余时间」 */
+  speedBps?: number
   error?: string
   origin?: string
   deviceId?: string
@@ -140,6 +142,7 @@ export async function setupMock(page: Page, opts: MockOpts = {}): Promise<void> 
         title: t.title,
         totalBytes: t.totalBytes ?? 0,
         doneBytes: t.doneBytes ?? 0,
+        speedBps: t.speedBps,
         error: t.error,
         origin: t.origin ?? 'web',
         deviceId: t.deviceId,

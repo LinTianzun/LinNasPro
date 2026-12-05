@@ -104,6 +104,42 @@ try {
 
 var hotspotMu sync.Mutex
 
+// hotspotStatusTTL 是热点状态查询结果的缓存时长。
+// /api/hotspot 每次都要起一个 PowerShell(冷启动 300ms~2s,且全局串行),
+// 前端轮询会把整机拖慢;状态本身变化很慢,5s 内复用上一次结果足够。
+const hotspotStatusTTL = 5 * time.Second
+
+// hotspotStatusCache 缓存上一次 status 查询的归一化结果。
+type hotspotStatusCache struct {
+	mu   sync.Mutex
+	at   time.Time
+	body map[string]any
+}
+
+var hotspotCache hotspotStatusCache
+
+func (c *hotspotStatusCache) get(now time.Time) (map[string]any, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.body == nil || now.Sub(c.at) >= hotspotStatusTTL {
+		return nil, false
+	}
+	return c.body, true
+}
+
+func (c *hotspotStatusCache) put(now time.Time, body map[string]any) {
+	c.mu.Lock()
+	c.at, c.body = now, body
+	c.mu.Unlock()
+}
+
+// invalidate 在启停热点后调用,避免返回上一次的状态。
+func (c *hotspotStatusCache) invalidate() {
+	c.mu.Lock()
+	c.at, c.body = time.Time{}, nil
+	c.mu.Unlock()
+}
+
 func hotspotScriptPath() (string, error) {
 	p := filepath.Join(os.TempDir(), "linNasPro-hotspot.ps1")
 	if b, err := os.ReadFile(p); err != nil || string(b) != hotspotPS {
@@ -237,12 +273,20 @@ func (s *Server) handleHotspotStatus(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "仅管理员可查看热点状态")
 		return
 	}
-	raw, err := runHotspotScript("status", "", "")
-	if err != nil {
-		writeJSON(w, 200, map[string]any{"supported": false, "running": false, "reason": "error", "error": err.Error()})
+	if body, ok := hotspotCache.get(time.Now()); ok {
+		writeJSON(w, 200, body)
 		return
 	}
-	writeJSON(w, 200, normalizeHotspot(raw))
+	raw, err := runHotspotScript("status", "", "")
+	var body map[string]any
+	if err != nil {
+		body = map[string]any{"supported": false, "running": false, "reason": "error", "error": err.Error()}
+	} else {
+		body = normalizeHotspot(raw)
+	}
+	// 失败结果也缓存:PowerShell 不可用时更要避免每次轮询都重新起进程。
+	hotspotCache.put(time.Now(), body)
+	writeJSON(w, 200, body)
 }
 
 // POST /api/hotspot {action:"start"|"stop", ssid?, password?}
@@ -270,6 +314,8 @@ func (s *Server) handleHotspotAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw, err := runHotspotScript(action, strings.TrimSpace(req.Ssid), req.Password)
+	// 无论成功失败都要让状态缓存失效:启停后旧状态一定不再成立。
+	hotspotCache.invalidate()
 	if err != nil {
 		writeJSON(w, 200, map[string]any{"supported": false, "running": false, "reason": "error", "error": err.Error()})
 		return

@@ -1,6 +1,6 @@
 # 开发状态（DEVELOPMENT STATUS）
 
-> 快照时间：2026-12-01（Asia/Shanghai）。
+> 快照时间：2026-12-05（Asia/Shanghai）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 > 本文件是**当前状态**快照；任务流水见 [TASK_HISTORY.md](TASK_HISTORY.md)，正在做的事见 [CURRENT_TASK.md](CURRENT_TASK.md)。
 
@@ -8,11 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.4 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.9.70（versionCode 172，包名 com.linnaspro.app） |
-
-> v4 界面改版（P1–P7）已在分支 `android-ui-redesign` 完成：5 Tab 外壳、首页、文件库卡、我的页、备份与恢复、设置全屏、传输页四源与服务端任务、媒体页头部 Compose 试点；中英词条 1329 对 1329 齐平；真机验收清单见 [ANDROID_UI_ACCEPTANCE.md](ANDROID_UI_ACCEPTANCE.md)。P6 的月分组时间线与整页 Compose 网格迁移列为后续优化项（避免高回归风险）。 `android/app/build.gradle.kts` |
-| Web 管理端 | 1.10.4（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.18.23 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.9.70（versionCode 172，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.3.7（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -25,15 +23,54 @@
 
 ## 测试与 CI
 
-- 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理、viewer 权限、引用 / 消息搜索 / SSE broker 与 PDF 正文抽取均有新增用例；本轮新增 EXIF 解析、索引 `taken_time` 迁移、媒体日期 / 相册 / 大小筛选、自动相册统计与重复照片 `kind` 过滤用例，以及多设备照片备份状态的上报 / 非法输入 / 删除 / 上限淘汰、重复结果按路径剔除、回收站同名同大小命中的用例。
+- 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w -H windowsgui"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理、viewer 权限、引用 / 消息搜索 / SSE broker 与 PDF 正文抽取均有新增用例；本轮新增 EXIF 解析、索引 `taken_time` 迁移、媒体日期 / 相册 / 大小筛选、自动相册统计与重复照片 `kind` 过滤用例，以及多设备照片备份状态的上报 / 非法输入 / 删除 / 上限淘汰、重复结果按路径剔除、回收站同名同大小命中的用例。
 - Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑、收藏 / 最近访问分库键、归档扩展名识别）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1` 已产出 1.8.50（versionCode 59）APK、SHA-256 与更新清单。
-- Web 管理端：`npm run test`（Vitest）通过（当前 **185 个单测 / 26 个测试文件**，含统一任务中心 SSE 解析与 store 编排、对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作（含长期未访问）、归档扩展名与默认解压目录纯逻辑、媒体时间轴分组与日期范围、照片备份健康度与数量摘要）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
+- Web 管理端：`npm run test`（Vitest）通过（当前 **300 个单测 / 42 个测试文件**，含统一任务中心 SSE 解析与 store 编排、对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作（含长期未访问）、归档扩展名与默认解压目录纯逻辑、媒体时间轴分组与日期范围、照片备份健康度与数量摘要）；Playwright e2e **115 例**全绿；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
 - 统一任务中心（M65，2026-12-01）：服务端新增 `tasks.json` 落盘的 `TaskManager` + `taskBroker`（SSE），`/api/tasks`（列表 / get / pause / resume / cancel / remove / stream）与 `/api/downloads`（zip 打包 + Range 下发 / 单文件登记）、`/api/backup/command`（远程控制指令）；上传 init/chunk/complete/abort 与照片备份 report 投影为任务，zip 生成后台协程可取消。Web 右下角合并为**唯一**「任务中心」入口（原上传面板 `UploadPanel.vue` 已移除，上传执行协程由 `setLocalTaskDriver` 桥驱动）。三端契约护栏 `api_contract_test.go` 通过。
 - 任务中心验证补充：Playwright e2e 新增 `web/e2e/tasks.spec.ts`（4 例：唯一入口 + 过滤 Tab / 暂停恢复 / 移除 / 打包下载触发浏览器下载），全量 e2e 14 例通过；进程级烟测 `scripts/e2e/tasks-smoke.sh`（11 项断言全过）——真实 exe 造任务 → `kill -9` 模拟崩溃 → 重启后任务数一致、无残留 running（`running→pending` 崩溃恢复）、done 保持，且同账号两个设备标识看到相同任务、未登录 401。
 - CI：`.github/workflows/ci.yml` 四个任务 —— `go-windows`（测试 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
 
+### 2026-12-05 全站高级感改造 + 与 main 合流（Web 2.3.7 / 服务端 1.18.23）
+
+- `feat/web-ia-v2` 合入 `main`(104 提交):Android 带回 Compose 化 + i18n 第四期 + SSE 任务流(版本 1.9.70 / vc172),Web 保持本分支 2.3.7;冲突仅文档/版本表与 3 个 Android 文件(取 main 版),`web/` 与 `server/*.go` 零冲突。
+- 验证:Go `vet`+`test` 全绿、`vue-tsc` 干净、Vitest 42 文件 300 例、Playwright 115 例;合并后 exe 冒烟 health 正常,`/api/counts`、`/api/tasks/stream`、`/api/favfolders`、`/api/vault/series`、`/api/shares/update` 共存且需鉴权。
+- 遗留:Android Compose 重构后需重放「Room 查询移出主线程」「播放进度异步落盘」两项优化;Android 1.9.x 逐条变更以 main 历史条目为准。
+
+- 方案见 `docs/WEB_PREMIUM_PLAN.md`；核心判断是「不是乱，而是平」，按 L0 设计系统 → L1 全局壳 → L2 基础组件 → L3 页面视觉 → L4 动效手感五层落地。
+- L0：`design/tokens.json` 的 `webStatic` 新增 34px/24px 字号、四级字重、三级纵深、28/40px 间距与 `--page-max-fluid`（此前缺失，宽屏一直回落 1280）；`gen-tokens.mjs` 同步输出，Android 产物无漂移。
+- L1：新增完整版 `CommandPalette.vue`（Ctrl+K / 顶栏唤起，文件 + 设置 + 动作三类，防抖搜索、键盘导航）；顶栏假搜索框改为真触发；路由切换淡入上移。
+- L2：按钮抬升/按压、卡片纵深与 hover、空态主题化、toast 进度条、骨架屏微光，均尊重减少动效。
+- L3：总览 hero 纯 CSS 网格纹理 + 34px 大标题；存储深色驾驶舱加网格并跟随主题；媒体库缩略图统一 4:3、hover 抬升。
+- L4：KPI 数字滚动 `LnCountUp`、星标弹跳、页面入场。
+- 验证：`vue-tsc`/ESLint 干净，Vitest 42 文件 300 例、Playwright 115 例全绿；浅色/墨蓝/移动端/命令面板/存储驾驶舱截图核对。Android 端本分支未动。
+- 产物：`release/linNasPro-server-1.18.23-windows-amd64.exe`（`-H windowsgui`，内嵌新 UI）。
+>>>>>>> wip/other-session-20261205
+
+### 2026-12-04 流式内容宽度 / 媒体库播放语义 / 合集与收藏夹 / 三态收口（Web 2.3.5 / 服务端 1.18.21）
+
+- 主内容宽度 `clamp(1120px, 84vw, 2160px)`（1920 下 1613px、左右留白对称），修掉上一轮固定 1280 造成的宽屏两侧空白。
+- 媒体库「播放」按类型进入对应界面（播放器 / 图片查看器 / 页内音乐界面），不再与类型互斥；深链换类型自动退出播放。
+- 合集内嵌页只保留一套视图切换、新增「添加内容」弹窗；收藏夹改为文件夹式卡片并支持把收藏**拖拽归档**。
+- 系统设置导航选中态改实心主色胶囊；保险箱解锁卡垂直居中；三态收口第二批 7 处改 `LnEmptyState`。
+- `BrowseView` 再拆 `aggRows.ts`（排序/空态文案，6 例单测）与 `useRecentDirs.ts`。
+- 测试：Vitest 42 文件 300 例、Playwright 115 例、`vue-tsc`/ESLint/Go 全绿；探针实测通过（1920 宽度、三类播放、设置导航、保险箱居中、合集加 2 项、收藏拖拽 toast）。
+
+
+- 2026-12-04 **按《Web 设计评估》修复页面尺度 / 三态 / 移动端(Web 2.3.4 / 服务端 1.18.21)** —— 新增 `LnSkeleton`(骨架屏)与 `web/e2e/layout.spec.ts`;`AppLayout` 的 `.shell__main` 首次真正用上 `--page-max`(内容 1280px 居中),`MOBILE_MAX` 899→900,`hideTaskFab` 覆盖 `/space`;页头标题统一 24px/700/-0.01em 并给 10 个页面补 ≤720 降级;`BrowseView` 删除与页头重复的容量条(连带 `libCapacity`)、内头 85→76px、聚合空态改 `LnSkeleton`+`LnEmptyState`(按范围文案)、窄屏新增「详情」抽屉入口;`DetailPanel` 未选中改成「未选择文件」不再显示 0 值统计;概览三处裸文字空态统一、活动标题过滤 `/api/...`;媒体库类型/视图加轴标签与窄屏横向滚动;`SpaceView` 去掉给悬浮球的 76px 让位、≤720 紧凑内边距;`SettingsSection` 窄屏只折叠首张之后;`LoginView` 按钮文案改「登录」+ 字距;`LnDrawer`/侧栏补可访问名称、`LnInput` 焦点光环、`base.css` 焦点环去重;存储概览/整理/收集箱空态统一。测试:Vitest 41 文件 294 例、Playwright **111 例**(新增 layout 5 + 设置移动端 1)、`vue-tsc`/ESLint/Go 全绿;探针实测 1920 内容 1280 居中、标题 24px、1100 详情入口、430 设置首节展开、`/space` 无 `.tcfab`。
+
+- 2026-12-04 **媒体库隐藏参与查重 / 收藏与合集就地观看 / 媒体库「播放」互斥 + Web 设计评估(Web 2.3.3 / 服务端 1.18.19)** —— 重复文件扫描不再排除「仅媒体库隐藏」的路径(`server/analysis.go` 去掉两处 MediaHide 过滤),新增 `server/dup_media_hide_test.go` 断言隐藏目录的同内容文件被扫成同一组;收藏与合集里的视频/音乐/图片改为当前页就地播放或看图(`BrowseView.openAggMedia`、`ComboView.open` 走 `usePlayerStore`),不再跳转 `/music` 或回所在库;媒体库「播放」移到类型段末尾成为互斥选项(选中后左侧类型与视图段都不再高亮、视图按钮禁用)。新增 `docs/WEB_DESIGN_EVALUATION.md`:20 个页面逐页评分、1440/430/1920 三档实测无横向溢出、页头标题 5 种字号与 `--page-max` 零引用、空态/加载/错误三态写法分裂、移动端 FAB 压住发送按钮等硬伤,附 30 条带文件行号改进清单与 3 批落地顺序。测试:新增 `dup_media_hide_test.go`、`aggregate.spec.ts` 2 例、`combo.spec.ts` 互斥例;Vitest 41 文件 / 294 例、Playwright 105 例、`vue-tsc`/ESLint 干净、Go `go vet` + 全量 `go test ./...` 通过。
+- 2026-12-04 **系统设置:存储库的排除 / 媒体隐藏可视化编辑(Web 2.3.2 / 服务端 1.18.18)** —— 设置 → 存储与索引 新增「存储库与隐藏规则」,每个存储库一张卡,把两类规则做成标签式编辑:完全隐藏(既不显示也不索引)与仅媒体库隐藏(仍可搜索,只是不进媒体库)。支持输入相对路径回车/点「添加」、标签 × 移除、「从目录选择」自动换算相对库根,校验盘符/UNC 绝对路径、`..` 越界、超长与重复项;按库「保存规则 / 放弃修改」并显示「有未保存的改动 / 与服务端一致」,保存时整体回传名称、路径、只读与启用状态(避免只读被重置),非管理员只读。服务端 `POST /api/libs/update` 增加 `mediaHide` 字段并复用 `setMediaHide`(归一/去重/祖先覆盖后代),排除规则清洗同时收紧。测试:新增 `server/lib_rules_test.go` 3 例、`web/src/components/settings/libRules.test.ts` 12 例、`web/e2e/settings.spec.ts` 3 例;Vitest 41 文件 / 294 例、Playwright 全量、`vue-tsc`/ESLint 干净、Go `go vet` + 全量 `go test ./...` 通过。
+- 2026-12-04 **音乐页内播放、收藏夹/合集原地打开、顶栏与设置页重做、无黑窗启动、保险箱免重登（Web 2.3.1 / 服务端 1.18.17）** —— 媒体库「播放」改为在当前页展开（左黑胶卡 + 右播放列表 + 返回），侧栏移除独立「音乐」；「我的收藏」右上角新增「新建收藏夹」，收藏夹与合集都在当前页内联展开（`ComboView` 新增 `embedded` 模式）；分享列表模式改为单行紧凑排布（图标/名称/徽标/链接/有效期/下载/访问 + 复制·改码·统计·撤销）；顶栏右侧分三组加竖线分隔、图标统一 34×34 命中区并补回缺失的浮层定位；设置页分节卡/字段行/开关/导航/保存条整体视觉重做；服务端以 `-H windowsgui` 构建（release.ps1 早已带该标志）彻底消除 CMD 黑窗、所有启动路径写 `linnas.log` 并支持 `-console`/`LINNAS_CONSOLE=1` 回接终端；保险箱解锁会话持久化到 `DataDir/vault-sessions.json`（DPAPI 包裹文件密钥，24h 滑动续期，锁定/改密即失效），重启后无需重新解锁。测试：新增 `server/vault_session_persist_test.go` 9 例、`web/e2e/combo.spec.ts` 页内断言与 3 例新用例；Vitest 40 文件 / 282 例、Playwright 全量、`vue-tsc`/ESLint、Go 全绿。
+- 2026-12-04 **音乐独立播放页、合集与收藏夹打开页、分享/回收站视图切换（Web 2.3.0 / 服务端 1.18.16）** —— 媒体库类型段新增「播放」进独立音乐页（`/#/music`，黑胶卡 + 播放列表 + `?path=` 自动播放），移除原底部浮条；分享范围可在网格 / 列表间切换、回收站表格只在列表模式渲染；合集单击进入 `/#/combo` 合集页（计数、失效标记、筛选、列表/网格、重命名、删除、全选/移出，条目按类型分流）；新增收藏分组「收藏夹」：多选栏「加入收藏夹」+「我的收藏」顶部分组条 + `GET/POST /api/favfolders*` 与 `pathEntryMeta`（`server/favfolders.go`、`server/entrymeta.go`）。测试：新增 `server/favfolders_test.go`、`web/e2e/combo.spec.ts`；Vitest 40 文件/282 例、Playwright 全绿、Go 全绿。
+- 2026-12-04 **侧边栏联动、分享卡片、回收站表格、按类型网格、音乐内嵌播放器（Web 2.2.3 / 服务端 1.18.15）** —— 「我的文件」左栏选中态跟随聚合范围（收藏/合集/分享/回收站）；合集单击即开内容弹窗（`collview`），空合集给出提示；文件分享按设计稿重做为卡片（`AggRow.chips` 状态徽标 + `fields` 链接/有效期/下载/访问键值行 + 复制/改码/统计/撤销）并新增「访问统计」动作；回收站改为表格（名称·大小·原位置·删除时间·剩余保留天数）+ 逐条/全选 + 「恢复选中项」，`agg` 行附带 `name/size/modified/origPath/trashPath`；按类型视频/图片/音乐改为缩略图封面网格（16:10）与紧凑列表，视频带抽帧 + 播放蒙层 + 角标；`MediaView` 新增内嵌播放条（`media-bar-*`，循环/上一首/暂停/下一首/关闭，底部占位），`music` 分组与「播放全部 · N 首」入口；图片首批 60 张、网格缩略图宽 240、非首屏 `loading=lazy`+`fetchpriority=low`，服务端 `thumbMaxConcurrent` 2→4；操作日志目标链路核对无误（`client.ts` 的 `X-Audit-Target` → `security.go` `auditTarget`）。测试：Playwright 92 例、Vitest 40 文件 282 例、`vue-tsc`/ESLint/Go 全绿；发布 1.18.15 并重启 52780。
+- 2026-12-04 **界面细节与交互打磨（Web 2.2.2 / 服务端 1.18.14）** —— 主题下拉重做为预览面板（10 套主题两列网格 + 跟随系统，Esc/外点关闭、`aria-checked`）；总览「快捷入口」与「最近活动」换位并重排活动行（类型图标底板 + 等宽目标路径胶囊 + 相对时间 + hover 整行反馈）；文件分享补齐范围标题与「新建分享」（选目录即建，库根用库名），分享码可编辑——服务端 `Share` 增 `code`、新 `POST /api/shares/update`（4–32 位字母数字 `-_`，占用返回 400），`Resolve` 先按 id 再按 code，老 `/s/<id>` 不影响，列表返回实际 URL；修掉聚合与按类型视图误显示「继续加载」（仅库内、未筛选且有下一页时出现）；收藏增删后 `scheduleCounts()` 刷新左栏计数；按清单完成 8 项交互打磨（勾选框 hover/选中才浮现、卡片 hover 只变描边阴影不再位移、统一主色焦点环、存储页小标题主色短杠、宽表格行左侧 2px 主色条、网格非目录卡主色光晕、保险箱点阵底、transition 仅颜色/边框/阴影）。测试：新增主题菜单 2 例与分享相关 4 例，Vitest 39 文件 269 例、Playwright 全量、`vue-tsc`/ESLint、Go 全量均通过；发布 1.18.14 并重启 52780。
+- 2026-12-03 **第九轮反馈收尾（Web 2.2.1 / 服务端 1.18.13）** —— 先查清「上一轮改动看不到」的根因：52780 实例仍在跑旧内嵌产物 `index-BFBih80W.js`（早于全局搜索改版、任务中心速度、审计目标列与设置页重做），换成新构建后这些改动全部可见。随后补两处真实缺口：总览「继续观看」此前恒空——过滤条件误用播放记录里不存在的 `found` 字段，改为「已播进度 > 0」并按最近播放倒序取 3 条、行内显示剩余时间与已看百分比、点击跳目录续播（`?play=` 观察器负责定位并播放）；总览第二屏左右换位（左「存储摘要 → 快捷入口」，右「继续观看 → 媒体统计 → 最近活动」）。任务中心按参考图重排为「名称行（图标 + 名称 + 状态徽标）→ 通栏进度条 → 信息行（进度 · 已传/总量 · 实时速度 · 剩余时间）+ 常显文字按钮（暂停 / 继续 / 重试 / 取消 / 移除）」，完成绿条、失败红条，本地任务同样适配。排查中用「真数据 + 已知口令」的替身实例（复制 `release/linnas-data` 的 users/playback，端口 52840）验证 `/api/playback/recent`、聚合范围列表/网格切换与 `X-Audit-Target` 回填，避免在用户实例上试错。验证：Web Vitest 269 例、Playwright 全量、`vue-tsc` / ESLint 通过；发布 `release/linNasPro-server-1.18.13-windows-amd64.exe` 并重启实例。
+- 2026-12-03 **「隐藏」改为完全隐藏（服务端 1.18.12）** —— 被媒体库隐藏的文件与目录仍可在「我的文件」浏览，但全局搜索（文件名 + 正文）、媒体库与媒体统计、继续观看/最近播放、任务中心、操作日志、存储空间分析（摘要 / 大文件 / 类型占比 / 各库占比 / 重复文件 / 巡检 / 自动整理候选）与总览「近期活动」全部不再出现；判定集中在 `server/hidden.go`（`hiddenPrefixes` / `vpathHidden` / `appendHiddenClause` / `filterOutHiddenTasks` / `filterOutHiddenAudit`），沿用媒体库的虚拟路径前缀口径；合集按既有约定仍绕过隐藏。新增 `server/hidden_test.go` 6 例，Go 全量通过。
+- 2026-12-03 **全站审查 A / B / C 三批（Web 2.2.0 / 服务端 1.18.11）** —— A 批：页头两行化（窄屏类型筛选收进浮层）、详情空态改范围摘要、footer 口径「文件夹 X · 文件 Y · 大小」、多选栏按统计行高度动态上移、类型筛选空态与「查看全部」、图片 `decoding="async"` + 缩略图懒加载、存储页进程指标改名与采样骨架（提交 `9a3a236`）。B 批：服务端新增 `GET /api/counts`（`server/counts.go`，一条条件聚合 SQL + MediaHide 规则 + 分享按角色），左栏开页计数请求 9 → 1，写操作后 300ms 去抖 + 序号丢弃过期响应；SSE 在线时停用未读轮询、通知轮询 60s、页面隐藏暂停 health；总览 hero 读 `app.serverName` 并标注 Android 版本来源（提交 `6ef0741`）。C 批：面包屑同级下拉、移动/复制前只读拦截与剩余空间预判、`/api/ls` 服务端分页（`total/offset/limit`，>2000 项按页加载）、保险箱「我的系列」服务端化（`server/vault_series.go` + 6 接口 + localStorage 自动迁移）、`StorageView` 拆分 7 个页签组件（3107 → 442 行）、删除 4 个旧独立页面与路由。验证：Web Vitest **259 例 / 37 文件**、Playwright E2E **70 例**、Go 全量、`vue-tsc`、ESLint 通过；实测开页计数 1 个请求、空闲 60s API 请求由约 11 降至 5。
+- 2026-12-03 **实机反馈修复：我的文件布局 / 窄屏详情抽屉 / 隐私保险箱（Web 2.1.1 / 服务端 1.18.10）** —— `AppLayout` 的 `.shell__main` 改 flex 列、`.browse__wrap` 去掉固定 `height`，主区撑满可用高度；窄屏（≤1180px）的 `.browse__detail` 由「无条件 fixed 底部固定块」改为按需抽屉（`sheetOpen` + 遮罩 + 避开左栏 + 收窄 `.dpanel__prev`），修掉左栏被遮挡与「双击进目录没内容」；隐私保险箱默认 `scope='dir'`、左栏重排（目录浏览 / 全部文件 / 我的系列 / 按类型）并补 `vault-scope-*` / `vault-view-*` 测试锚点、网格对齐我的文件、面板撑满高度；新增 `features/vault/VaultDetail.vue`（右侧详情面板 + 窄屏抽屉，动作复用行菜单）；「我的系列」改为用户自建合集（`web/src/lib/vaultSeries.ts` 纯逻辑 + `localStorage`，新建 / 重命名 / 删除 / 加入 / 移出）。验证：Web Vitest **257 例 / 37 文件**、Playwright E2E **57 例**、`vue-tsc` 与 ESLint 通过；窄屏 1161×641 实测双击进目录 / 视图切换 / 左栏快捷均正常。提交 de5582f · dded8d4 · f2b81d2 · 1491dde。
+- 2026-12-03 **Web IA v2 收尾：#4 组件拆分 / #5 聚合闭环 / #10 效率增强 / #9 大目录性能（Web 2.0.0 / 服务端 1.18.8）** —— `BrowseView.vue` 拆出 `FileToolbar` / `FileList` / `FileGrid` / `DetailPanel` 与 `useBrowseSelection`，详情四态收敛为单一状态源；收藏、回收站「定位到所在库」（切库 + 选中 + 高亮，跨库同步路由与面包屑），合集 / 分享 / 回收站补复制链接、访问统计、撤销、恢复、彻底删除与清空；效率项删除撤销（5 秒）、批量进度、上传同名冲突三选一（自动改名 / 覆盖 / 跳过，可记住）、文件拖到左栏库 / 收藏 / 回收站、最近访问下拉、列表列头排序、`Ctrl+L` 路径跳转；大目录在 `/api/ls` 全量返回前提下改为虚拟滚动（>120 项窗口化、网格按列对齐、键盘定位自动滚动），移除挂在 window 滚动上永不触发的「加载更多」；服务端缩略图改 `private, max-age=604800` + 强 `ETag` / `Last-Modified` 条件请求（304 零字节）并修复 ffmpeg 缺失时已生成缩略图仍 503。验证：Web Vitest 248 例 / 36 文件、Playwright E2E 51 例、`vue-tsc` 与 ESLint 通过；Go `vet` + 全量测试通过。提交 98fa803 · 436e9df · b6fccb9 · 590cc43 · d62b9c0 · 3bbc169 · 2608d49 · c91b502（拆分见 3ffb0ae / 74c03c3 / 7f0b3fd）。
 - 2026-12-03 **i18n 第四期 c-1:XML 布局文案资源化（1.8.90 / versionCode 99）** —— 10 个布局文件 67 处 `android:text/hint/title/contentDescription` 全部换成 `@string/*`(登录页、主壳、崩溃页、图片页、分享管理、密码对话框、媒体卡、媒体库文件夹、服务器项、传输项);新增中英词条各 48 条(总计 668);`layout/` 下已无中文字面量;单测保持 291。
 - 2026-12-03 **i18n 第四期 b-3:存储分析与版本检查页（1.8.89 / versionCode 98）** —— `StorageActivity`(81 处)、`VersionCheckActivity`(64 处)字面量词条化,新增中英词条各 127 条(总计 620);新增 `state_enabled` / `label_path` / `label_size` / `label_modified` / `label_kind` / `list_separator` 等通用词条;硬编码基线 1176 处 / 54 文件 → **1031 处 / 52 文件**;单测保持 291。i18n-4b(8 个管理页)全部完成。
 - 2026-12-03 **i18n 第四期 b-2:设备管理与维护页（1.8.88 / versionCode 97）** —— `DevicesActivity`(57 处)、`MaintenanceActivity`(57 处)字面量词条化,新增中英词条各 85 条(总计 493);硬编码基线 1290 处 / 56 文件 → **1176 处 / 54 文件**;单测保持 291。
@@ -170,11 +207,3 @@ v_episodes 在 ScrollView 里被 wrap_content 测量成可见几行且自身不�
 3. **Web 波次 1（护栏）**：ESLint + Prettier + CI 门禁、组件测试、`useAsync` 与错误边界（见 [WEB_MODERNIZATION_PLAN.md](WEB_MODERNIZATION_PLAN.md)）。
 4. **服务端 Wave 1（待确认）**：统一状态持久化、声明式路由与权限、按域拆文件（见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)）。
 5. （可选）在 Android 7 / 14 双版本补测关键路径；后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) 与 [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md)。
-
-## 相关文档
-
-- 发版流程（Android）：[ANDROID_RELEASE_RUNBOOK.md](ANDROID_RELEASE_RUNBOOK.md) —— 版本号 7 处同步、CHANGELOG、`release.ps1 -AndroidOnly -Release`、产物校验与同步、`main` 快进、失败回滚、keystore 保管。
-- 真机签收：[ANDROID_ACCEPTANCE_SIGNOFF.md](ANDROID_ACCEPTANCE_SIGNOFF.md) —— 12 条主路径 + 附录 10 项横切关注项的签收表模板（填完随本仓库提交）。
-- 质量待办：[ANDROID_QUALITY_BACKLOG.md](ANDROID_QUALITY_BACKLOG.md) —— 截图回归（Roborazzi）、Compose UI 测试、lint 基线冻结、启动耗时、传输页重组热点、Coil 缓存、Baseline Profile、双 adapter 合并。
-- Android CI：[../.github/workflows/android-ci.yml](../.github/workflows/android-ci.yml) —— JDK 17 + `gradle/actions/setup-gradle`，跑 `:app:testDebugUnitTest` / `:app:lintDebug` / `:app:assembleDebug` 并上传测试与 lint 报告；**不使用任何 secrets、不签名、不发版**。
-- 其他：[../RELEASING.md](../RELEASING.md)（两组件通用发版与签名）、[../ANDROID_TESTING.md](../ANDROID_TESTING.md)（自动化测试与真机验收清单）、[ANDROID_UI_ACCEPTANCE.md](ANDROID_UI_ACCEPTANCE.md)（v4 逐屏设计核对）。

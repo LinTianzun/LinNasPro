@@ -73,7 +73,9 @@ function themeBlock(t) {
     `  --l-primary: ${c.primary};`, `  --l-on-primary: ${c.onPrimary};`, `  --l-danger: ${c.danger};`,
     `  --l-success: ${c.success};`,
   ];
+  const elev = tokens.webStatic.elevation[t.isDark ? 'dark' : 'light'];
   if (!t.isDark && t.cardShadow) lines.push(`  --card-shadow: ${t.cardShadow};`);
+  lines.push(cssVars(elev, '  '));
   lines.push(`  color-scheme: ${t.isDark ? 'dark' : 'light'};`);
   return lines.join('\n');
 }
@@ -90,12 +92,15 @@ function genTokensCss() {
   L.push('');
   L.push(':root {');
   L.push('  /* ---- 类型(DESIGN.md 1.2) ---- */'); L.push(cssVars(ws.type, '  '));
+  L.push(''); L.push('  /* ---- 字重:只保留 400/500/600/700 四级 ---- */'); L.push(cssVars(ws.weight, '  '));
   L.push(''); L.push('  /* ---- 间距(DESIGN.md 1.3,4 的倍数) ---- */'); L.push(cssVars(ws.space, '  '));
   L.push(''); L.push('  /* ---- 圆角(DESIGN.md 1.4) ---- */'); L.push(cssVars(ws.radius, '  '));
   L.push(''); L.push('  /* ---- 组件尺寸(DESIGN.md 1.5) ---- */'); L.push(cssVars(ws.sizes, '  '));
   L.push(''); L.push('  /* ---- 动效(DESIGN.md 1.6:扁平无阴影,150~250ms ease-out) ---- */'); L.push(cssVars(ws.motion, '  '));
   L.push(''); L.push('  /* ---- 卡片浮起阴影:深色扁平无阴影,浅色轻微浮起 ---- */'); L.push('  --card-shadow: none;');
+  L.push(''); L.push('  /* ---- 三级纵深(默认深色;浅色主题在各自 data-theme 块覆盖) ---- */'); L.push(cssVars(ws.elevation.dark, '  '));
   L.push(''); L.push('  /* ---- 布局 ---- */'); L.push(`  --page-max: ${ws.pageMax};`);
+  L.push(`  --page-max-fluid: clamp(1120px, 84vw, 2160px);`);
   L.push(''); L.push('  /* ---- 品牌点缀色(跨主题不变) ---- */');
   L.push(`  --l-mint: ${tokens.semanticDefaults.mint};`);
   L.push(`  --l-amber: ${tokens.semanticDefaults.amber};`);

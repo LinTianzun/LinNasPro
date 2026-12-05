@@ -68,4 +68,20 @@ describe('app store 轮询', () => {
     void app.refreshNotifications()
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
+  it('SSE 在线时 spaceLive 打开,未读轮询让位给实时事件', async () => {
+    const app = useAppStore()
+    expect(app.spaceLive).toBe(false)
+    app.setSpaceLive(true)
+    expect(app.spaceLive).toBe(true)
+    app.setSpaceLive(false)
+    expect(app.spaceLive).toBe(false)
+  })
+
+  it('startPolling 的心跳间隔取自常量(健康 30s / 空间 30s / 通知 60s)', () => {
+    const app = useAppStore()
+    app.startPolling()
+    const delays = (window.setInterval as unknown as { mock: { calls: [() => void, number][] } }).mock.calls.map((c) => c[1])
+    expect(delays).toEqual([30000, 30000, 60000])
+  })
+
 })

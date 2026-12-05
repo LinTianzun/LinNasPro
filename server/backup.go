@@ -125,7 +125,9 @@ func (b *backupManager) saveLocked() {
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return
 	}
-	_ = os.Rename(tmp, b.path)
+	if err := os.Rename(tmp, b.path); err != nil {
+		log.Printf("异地备份历史落盘失败: %v", err)
+	}
 }
 
 func (b *backupManager) isRunning() bool {

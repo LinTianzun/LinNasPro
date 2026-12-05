@@ -177,3 +177,76 @@ func TestSplitIDs(t *testing.T) {
 		t.Fatal("sanity")
 	}
 }
+
+func TestShareRawRejectsHiddenSubpath(t *testing.T) {
+	s, cfg, root := newShareTestServer(t)
+	shared := filepath.Join(root, "shared")
+	hidden := filepath.Join(shared, "private")
+	if err := os.MkdirAll(hidden, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(shared, "ok.txt"), []byte("ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hidden, "secret.txt"), []byte("secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Libraries[0].Exclude = []string{"shared/private"}
+
+	if err := s.shares.Add(Share{ID: "shidden", VPath: "/lib1/shared", Name: "shared", IsDir: true, AllowDownload: true}); err != nil {
+		t.Fatalf("添加分享失败: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/share/shidden/raw?p=private/secret.txt&dl=1", nil)
+	req.SetPathValue("id", "shidden")
+	rec := httptest.NewRecorder()
+	s.handleShareRaw(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("隐藏子目录下载应被拒 status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "secret") {
+		t.Fatal("拒绝响应不应泄露文件内容")
+	}
+
+	req2 := httptest.NewRequest(http.MethodGet, "/api/share/shidden/raw?p=ok.txt&dl=1", nil)
+	req2.SetPathValue("id", "shidden")
+	rec2 := httptest.NewRecorder()
+	s.handleShareRaw(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("正常文件下载应成功 status=%d body=%s", rec2.Code, rec2.Body.String())
+	}
+}
+
+func TestShareInfoHidesExcludedEntries(t *testing.T) {
+	s, cfg, root := newShareTestServer(t)
+	shared := filepath.Join(root, "shared")
+	hidden := filepath.Join(shared, "private")
+	if err := os.MkdirAll(hidden, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hidden, "secret.txt"), []byte("secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(shared, "ok.txt"), []byte("ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Libraries[0].Exclude = []string{"shared/private"}
+
+	if err := s.shares.Add(Share{ID: "shlist", VPath: "/lib1/shared", Name: "shared", IsDir: true, AllowDownload: true}); err != nil {
+		t.Fatalf("添加分享失败: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/share/shlist", nil)
+	req.SetPathValue("id", "shlist")
+	rec := httptest.NewRecorder()
+	s.handleShareInfo(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "private") {
+		t.Fatalf("分享列表不应暴露被排除的目录: %s", rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "ok.txt") {
+		t.Fatalf("分享列表应包含正常文件: %s", rec.Body.String())
+	}
+}

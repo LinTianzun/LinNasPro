@@ -24,6 +24,8 @@ export interface ApiOptions {
   rawBody?: BodyInit
   contentType?: string
   signal?: AbortSignal
+  /** 附加请求头(如保险箱解锁令牌 X-Vault-Token);不允许覆盖鉴权头。 */
+  headers?: Record<string, string>
 }
 
 // ---- 鉴权桥:由 auth store 注册,避免 client ↔ store 循环依赖 ----
@@ -70,8 +72,31 @@ export function authHeaders(): Record<string, string> {
   return headers
 }
 
+/**
+ * 从 JSON 请求体里挑出最有信息量的「操作目标」,写进 X-Audit-Target 头。
+ * 服务端操作日志中间件读不到 body,只能从 query 推导目标,于是 Web 写操作的
+ * 「目标」列长期为空;集中在这里补一份,一次覆盖所有写接口。
+ */
+export function auditTargetFromBody(body: unknown): string {
+  if (!body || typeof body !== 'object') return ''
+  const b = body as Record<string, unknown>
+  for (const key of ['vpath', 'dest', 'target', 'id', 'name', 'title', 'key']) {
+    const v = b[key]
+    if (typeof v === 'string' && v.trim()) return v.trim()
+  }
+  for (const key of ['vpaths', 'paths', 'items', 'ids']) {
+    const v = b[key]
+    if (Array.isArray(v) && v.length > 0) {
+      const first = typeof v[0] === 'string' ? (v[0] as string) : ''
+      if (first) return v.length > 1 ? `${first} 等 ${v.length} 项` : first
+    }
+  }
+  if (typeof b.from === 'string' && typeof b.to === 'string') return `${b.from} → ${b.to}`
+  return ''
+}
+
 export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders() }
+  const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders(), ...(opts.headers ?? {}) }
   let reqBody: BodyInit | undefined
   if (opts.rawBody !== undefined) {
     reqBody = opts.rawBody
@@ -79,6 +104,11 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   } else if (opts.body !== undefined) {
     headers['Content-Type'] = 'application/json'
     reqBody = JSON.stringify(opts.body)
+  }
+  // 写操作的「目标」:百分号编码后放头里(HTTP 头只能放 ISO-8859-1,中文路径必须编码)。
+  if (reqBody !== undefined && opts.rawBody === undefined && opts.body !== undefined) {
+    const target = auditTargetFromBody(opts.body)
+    if (target) headers['X-Audit-Target'] = encodeURIComponent(target.slice(0, 512))
   }
 
   let res: Response
@@ -91,7 +121,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
     })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
-    throw new ApiError(0, '网络请求失败,请检查服务连接')
+    throw new ApiError(0, navigator.onLine === false ? '网络已断开,请检查网络后重试' : '网络请求失败,请检查服务连接')
   }
 
   if (res.status === 401) {

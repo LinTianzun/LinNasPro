@@ -46,6 +46,9 @@ type Server struct {
 	// collections 按账号保存的媒体合集(DataDir/collections.json)。
 	collections *collectionStore
 	favorites   *favoriteStore
+	favFolders  *favFolderStore
+	// vaultSeries 是保险箱「我的系列」(DataDir/vault_series.json)。
+	vaultSeries *vaultSeriesStore
 	// backupPrefs 按账号保存相册备份目录与已备份指纹(DataDir/backup_prefs.json)。
 	backupPrefs *backupPrefsStore
 	// vaultRoot 是启动时解析出的保险箱实际目录(含旧版自动接管),空则按配置计算。
@@ -100,7 +103,9 @@ func NewServer(cfg *Config) *Server {
 		organize:       newOrganizeManager(cfg.DataDir),
 		playback:       newPlaybackStore(cfg.DataDir),
 		collections:    newCollectionStore(cfg.DataDir),
+		vaultSeries:    newVaultSeriesStore(cfg.DataDir),
 		favorites:      newFavoriteStore(cfg.DataDir),
+		favFolders:     newFavFolderStore(cfg.DataDir),
 		backupPrefs:    newBackupPrefsStore(cfg.DataDir),
 		backup:         newBackupManager(cfg.DataDir),
 		spaceEvents:    newSpaceBroker(),
@@ -116,6 +121,12 @@ func NewServer(cfg *Config) *Server {
 		startedAt:      time.Now(),
 	}
 	s.vaultRoot = resolveVaultDir(cfg)
+	// 保险箱解锁会话落盘(DataDir/vault-sessions.json):绑定数据目录并恢复上次
+	// 仍有效的会话。VMK 以 DPAPI(Windows 当前用户)或 AES-GCM 包裹,不存明文;
+	// 重启后 24 小时内无需再次输入保险箱密码,详见 vault_session_persist.go。
+	// 必须在开始处理 HTTP 请求之前完成;DataDir 为空时保持原来的纯内存行为。
+	vaultSessionBindDir(cfg.DataDir)
+	vaultSessionRestore()
 	// 统一任务中心:注册各 kind 的 pause/resume/cancel 副作用钩子。
 	registerUploadTaskHooks(s)
 	registerDownloadTaskHooks(s)
@@ -337,34 +348,36 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/size": true, "/api/info": true, "/api/subtitle": true,
 	"/api/subtitle/content": true, "/api/raw": true, "/api/stream": true,
 	"/api/thumb": true, "/api/search": true, "/api/search/content": true,
-	"/api/files/by-kind": true,
+	"/api/files/by-kind":  true,
+	"/api/counts":         true,
 	"/api/content/status": true, "/api/media": true, "/api/media/stats": true, "/api/index/status": true,
 	"/api/upload/status": true, "/api/settings": true,
 	"/api/devices": true, "/api/remote": true, "/api/autostart": true,
 	"/api/trash": true, "/api/trash/thumb": true, "/api/zip": true,
 	"/api/zip/list": true, "/api/zip/extract/status": true,
 	"/api/app/version": true, "/api/app/apk": true, "/api/wol": true,
-	"/api/hotspot": true, "/api/qr": true, "/api/shares": true,
-	"/api/inbox": true, "/api/tasks": true, "/api/favorites": true,
+	"/api/hotspot": true, "/api/qr": true, "/api/shares": true, "/api/shares/update": true,
+	"/api/inbox": true, "/api/tasks": true, "/api/favorites": true, "/api/favfolders": true,
 }
 
 var nonAdminReadPrefixes = []string{
 	"/api/storage/", "/api/vault/", "/api/auth/", "/api/playback", "/api/trash/", "/api/collections",
-	"/api/space/", "/api/backup/", "/api/tasks/", "/api/downloads/",
+	"/api/space/", "/api/backup/", "/api/tasks/", "/api/downloads/", "/api/favfolders/",
 }
 
 var nonAdminWritePaths = map[string]bool{
-	"/api/favorites": true,
-	"/api/mkdir": true, "/api/rename": true, "/api/delete": true,
+	"/api/favorites":  true,
+	"/api/favfolders": true,
+	"/api/mkdir":      true, "/api/rename": true, "/api/delete": true,
 	"/api/move": true, "/api/copy": true, "/api/hotspot": true,
-	"/api/shares": true, "/api/users/password": true, "/api/alerts/ack": true,
+	"/api/shares": true, "/api/shares/update": true, "/api/users/password": true, "/api/alerts/ack": true,
 	"/api/inbox": true, "/api/inbox/archive": true, "/api/inbox/discard": true,
 	"/api/zip/extract": true, "/api/zip/extract/cancel": true,
 }
 
 var nonAdminWritePrefixes = []string{
 	"/api/upload/", "/api/vault/", "/api/trash/", "/api/storage/", "/api/auth/", "/api/playback", "/api/collections",
-	"/api/space/", "/api/backup/", "/api/tasks/", "/api/downloads/",
+	"/api/space/", "/api/backup/", "/api/tasks/", "/api/downloads/", "/api/favfolders/",
 }
 
 func nonAdminAllowed(p, m string) bool {
@@ -421,6 +434,10 @@ func (s *Server) authorize(sess *Session, r *http.Request) bool {
 	}
 	// 我的收藏同样是每个账号自己的数据,任意登录角色(含 viewer)都可以增删。
 	if strings.HasPrefix(p, "/api/favorites") {
+		return true
+	}
+	// 收藏夹(收藏分组)同样是账号私有数据。
+	if strings.HasPrefix(p, "/api/favfolders") {
 		return true
 	}
 	// 管理员专属
@@ -729,6 +746,23 @@ type lsResp struct {
 	Path    string        `json:"path"`
 	Entries []ListEntries `json:"entries"`
 	Exists  bool          `json:"exists"`
+	// Total 是该目录过滤后的条目总数(与分页无关);Offset/Limit 回显本次分页参数。
+	// 小于 total 的 entries 意味着还有下一页,前端据此显示「继续加载」。
+	Total  int `json:"total"`
+	Offset int `json:"offset,omitempty"`
+	Limit  int `json:"limit,omitempty"`
+}
+
+// atoiDefault 解析查询参数里的整数,空串或非法值回落到默认值。
+func atoiDefault(raw string, def int) int {
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return def
+	}
+	return n
 }
 
 func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
@@ -757,6 +791,27 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	ents, err := s.dirEntriesFiltered(lib, abs)
 	if err != nil {
 		writeErr(w, 500, "读取目录失败: "+err.Error())
+		return
+	}
+	resp.Total = len(ents)
+	// 可选分页:超大目录前端一次取 2000 条、滚动到底再取下一页。
+	// 不传 limit 时行为与过去完全一致(全量返回),老客户端不受影响。
+	if limit := atoiDefault(r.URL.Query().Get("limit"), 0); limit > 0 {
+		off := atoiDefault(r.URL.Query().Get("offset"), 0)
+		if off < 0 {
+			off = 0
+		}
+		if off > len(ents) {
+			off = len(ents)
+		}
+		end := off + limit
+		if end > len(ents) {
+			end = len(ents)
+		}
+		resp.Offset = off
+		resp.Limit = limit
+		resp.Entries = ents[off:end]
+		writeJSONGzip(w, r, 200, resp)
 		return
 	}
 	resp.Entries = ents

@@ -4,39 +4,41 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import TopBar from './TopBar.vue'
 import SideNav from './SideNav.vue'
 import LockOverlay from './LockOverlay.vue'
+import CommandPalette from './CommandPalette.vue'
 import TaskCenter from '@/components/taskcenter/TaskCenter.vue'
 import { useTaskStore } from '@/stores/tasks'
 import PlayerModal from '@/features/player/PlayerModal.vue'
 import MiniPlayer from '@/components/player/MiniPlayer.vue'
 import ImageViewer from '@/features/image/ImageViewer.vue'
 import LnDrawer from '@/components/ui/LnDrawer.vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import LnToastHost from '@/components/ui/LnToastHost.vue'
 import LnModal from '@/components/ui/LnModal.vue'
+import LnConfirmHost from '@/components/ui/LnConfirmHost.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { useAudioController } from '@/lib/audioController'
 import { useHotkeys } from '@/lib/hotkeys'
 
-const MOBILE_MAX = 899
+const MOBILE_MAX = 900
 
 const app = useAppStore()
 const auth = useAuthStore()
 const ui = useUiStore()
 const tasks = useTaskStore()
-const router = useRouter()
 const route = useRoute()
-// /tasks 是整页任务中心,fab 由页面内面板替代
-const hideTaskFab = computed(() => route.path === '/tasks')
+// /tasks 是整页任务中心、/space 底部是输入框,fab 在这两处会盖住操作
+const hideTaskFab = computed(() => route.path === '/tasks' || route.path === '/space')
 // 全局音频控制器:桥接 player store 与 audioEngine(音乐页内嵌卡 + 迷你播放器共用)。
 useAudioController()
 
-// Ctrl+K 全局搜索(旧版同款快捷键)
+// Ctrl+K 唤起命令面板(文件 + 设置 + 动作一入口)
+const paletteOpen = ref(false)
 function onKeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
-    void router.push('/search')
+    paletteOpen.value = !paletteOpen.value
   }
 }
 
@@ -49,7 +51,7 @@ useHotkeys({ '?': () => (helpOpen.value = true) })
 
 /** 快捷键说明分组:与各视图内实际注册的键位保持一致。 */
 const HOTKEY_GROUPS = [
-  { title: '全局', items: [['Ctrl + K', '打开搜索'], ['?', '快捷键帮助'], ['Alt + ←', '返回上一级']] },
+  { title: '全局', items: [['Ctrl + K', '命令面板（文件/设置/动作）'], ['?', '快捷键帮助'], ['Alt + ←', '返回上一级']] },
   { title: '文件浏览', items: [['↑ / ↓', '移动光标'], ['Home / End', '首项 / 末项'], ['PgUp / PgDn', '翻页'], ['Shift + 点击', '范围多选'], ['Ctrl + 点击', '单项多选'], ['空格', '预览'], ['u / n / r / v', '上一级 / 新建 / 重命名 / 查看']] },
   { title: '保险箱', items: [['↑ / ↓', '移动光标'], ['Enter / 空格', '打开 / 预览'], ['Delete / Backspace', '删除'], ['u / n / m / l / e / d', '上一级 / 新建 / 移动 / 上锁 / 导出 / 详情']] },
   { title: '播放器', items: [['j / l', '后退 / 前进 10 秒'], ['k / 空格', '播放 / 暂停'], ['f', '全屏'], ['p', '画中画'], ['n / b', '下一集 / 循环模式'], ['[ / ]', '减速 / 加速']] },
@@ -62,7 +64,13 @@ function onResize() {
   if (!nowMobile) drawerOpen.value = false
 }
 
+/** 断网时顶部提示条:恢复后自动消失 */
+function syncOnline() {
+  ui.setOnline(navigator.onLine)
+}
 onMounted(() => {
+  window.addEventListener('online', syncOnline)
+  window.addEventListener('offline', syncOnline)
   window.addEventListener('resize', onResize)
   window.addEventListener('keydown', onKeydown)
   void app.refreshHealth()
@@ -73,6 +81,8 @@ onMounted(() => {
   tasks.start()
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('online', syncOnline)
+  window.removeEventListener('offline', syncOnline)
   window.removeEventListener('resize', onResize)
   window.removeEventListener('keydown', onKeydown)
   app.stopPolling()
@@ -82,7 +92,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="shell" :class="{ 'shell--nav-collapsed': ui.navCollapsed }">
-    <aside v-if="!isMobile" class="shell__sidebar">
+    <aside v-if="!isMobile" class="shell__sidebar" aria-label="主导航">
       <SideNav :space-unread="app.spaceUnread" :collapsed="ui.navCollapsed" />
     </aside>
 
@@ -93,18 +103,27 @@ onBeforeUnmount(() => {
         @toggle-nav="drawerOpen = true"
         @toggle-nav-collapse="ui.toggleNav()"
         @help="helpOpen = true"
+        @command="paletteOpen = true"
       />
 
       <LnDrawer v-model="drawerOpen" side="left" title="导航">
         <SideNav :mobile="true" :space-unread="app.spaceUnread" />
       </LnDrawer>
 
+      <div v-if="!ui.online" class="offline-bar" role="status" aria-live="polite">
+        网络已断开,部分内容可能不是最新;恢复连接后会自动刷新
+      </div>
       <main class="shell__main">
-        <RouterView />
+        <RouterView v-slot="{ Component, route: r }">
+          <Transition name="pg" mode="out-in">
+            <component :is="Component" :key="r.path" />
+          </Transition>
+        </RouterView>
       </main>
     </div>
 
     <LockOverlay v-if="auth.locked" />
+    <CommandPalette v-model:open="paletteOpen" />
     <TaskCenter :hide-fab="hideTaskFab" />
     <PlayerModal />
     <MiniPlayer />
@@ -124,7 +143,8 @@ onBeforeUnmount(() => {
 
     <LnToastHost />
   </div>
-</template>
+  <LnConfirmHost />
+  </template>
 
 <style scoped>
 .shell {
@@ -178,11 +198,25 @@ onBeforeUnmount(() => {
 .shell__main {
   flex: 1;
   min-width: 0;
+  /* 纵向 flex:页面可用 flex:1 撑满可视高度(文件浏览/保险箱),其余页面按内容高度滚动 */
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--sp-4) clamp(var(--sp-4), 2.2vw, var(--sp-8)) var(--sp-8);
   width: 100%;
 }
+/* 内容宽度:窄屏(<=1600)保持 1280,超宽屏按视口放宽(--page-max-fluid),
+   既不让 1920 下的行长失控,也不在 2K/4K 上留出大片空白 */
+.shell__main > :deep(*) {
+  width: 100%;
+  max-width: var(--page-max-fluid, var(--page-max));
+  margin-inline: auto;
+}
+/* 页面入场:淡入 + 8px 上移,与 reduced-motion 全局开关兼容 */
+.pg-enter-active, .pg-leave-active { transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease-out-expo); }
+.pg-enter-from { opacity: 0; transform: translateY(8px); }
+.pg-leave-to { opacity: 0; transform: translateY(-4px); }
 
 .hk + .hk { margin-top: var(--sp-4); }
 .hk__title {
@@ -218,5 +252,15 @@ onBeforeUnmount(() => {
 .hk__label { color: var(--l-text-dim); }
 @media (max-width: 899px) {
   .shell__main { padding: var(--sp-3); }
+}
+.offline-bar {
+  flex: none;
+  padding: 6px var(--sp-4);
+  font-size: var(--fs-caption);
+  text-align: center;
+  color: var(--l-text);
+  background: rgb(242 200 121 / 22%);
+  background: color-mix(in srgb, var(--l-amber) 22%, transparent);
+  border-bottom: var(--stroke) solid var(--l-outline);
 }
 </style>

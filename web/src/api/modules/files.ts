@@ -14,6 +14,10 @@ export interface LsResult {
   path: string
   exists: boolean
   entries: LsEntry[]
+  /** 过滤后的条目总数;entries 少于 total 说明还有下一页 */
+  total?: number
+  offset?: number
+  limit?: number
 }
 
 export interface FsOpError {
@@ -76,8 +80,15 @@ export interface FsDirsResult {
   drives?: FsDrive[]
 }
 
-export function ls(vpath: string): Promise<LsResult> {
-  return api(`/api/ls?vpath=${encodeURIComponent(vpath)}`)
+/**
+ * 列目录。超大目录可以只取一页:服务端返回 total,拿到的条目数小于 total
+ * 说明还有下一页(`offset` 再取)。不传分页参数时服务端返回全量,行为与旧版一致。
+ */
+export function ls(vpath: string, opts: { offset?: number; limit?: number } = {}): Promise<LsResult> {
+  const p = new URLSearchParams({ vpath })
+  if (opts.limit !== undefined) p.set('limit', String(opts.limit))
+  if (opts.offset !== undefined) p.set('offset', String(opts.offset))
+  return api(`/api/ls?${p.toString()}`)
 }
 
 export function mkdir(vpath: string): Promise<{ vpath: string }> {
@@ -228,6 +239,20 @@ export interface KindResult {
   limit: number
   offset: number
   kind: string
+}
+
+/** 左栏徽标计数聚合:一次请求拿到 6 类文件数 + 收藏/合集/分享/回收站数量。 */
+export interface CountsResult {
+  kinds: Record<string, number>
+  favorites: number
+  collections: number
+  shares: number
+  trash: number
+  files: number
+}
+
+export function counts(): Promise<CountsResult> {
+  return api('/api/counts')
 }
 
 export function filesByKind(

@@ -618,7 +618,7 @@ onBeforeUnmount(() => {
               @click="pickEpisode(i)"
             >
               <span class="pl__ep-thumb">
-                <img v-if="!epThumbFailed.has(it.path)" :src="it.thumb ?? thumbUrl(it.path, 160)" loading="lazy" alt="" @error="epThumbFailed.add(it.path)">
+                <img decoding="async" v-if="!epThumbFailed.has(it.path)" :src="it.thumb ?? thumbUrl(it.path, 160)" loading="lazy" alt="" @error="epThumbFailed.add(it.path)">
                 <LnIcon v-else name="video" :size="18" />
                 <span v-if="i === player.index" class="pl__ep-playing"><LnIcon name="play" :size="14" /></span>
               </span>

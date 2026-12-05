@@ -6,6 +6,13 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| M72 | 2026-12-05 | 服务端 1.18.23 / Web 2.3.7 / Android 1.9.70 (vc172) | `feat/web-ia-v2` 合回 `main`:main 从此是「Android + Web 2.x」完整线(此前主线 Web 仍 2.0.0);合入分支侧 Web 2.3.7 全部功能与 main 侧 Android 1.9.70(Compose 设计系统 / 字阶 / hero 深色化);冲突仅 7 个文档(取分支侧内容,并把合并说明里的 Android 版本补成 1.9.70 / vc172),`web/` 与 `server/*.go` 零冲突;`server/ui/dist` 与 `server/config.go` 均取分支侧,无需重新构建即可发布;合并后 `go vet`/`go test`、`vue-tsc`、Vitest 复验通过 |
+| M71 | 2026-12-05 | 服务端 1.18.22 / Web 2.3.6 / Android 1.9.69 (vc171) | 与 main 合并:合入 main 的 104 个提交——Android 回到 Compose 化 + i18n 第四期 + SSE 任务流(1.9.69 / vc171),Web 保持本分支 2.3.6(主线 Web 仍 2.0.0);冲突仅 8 个文档/版本表 + 3 个 Android 文件(取 main 版),`web/` 与 `server/*.go` 零冲突;合并后 Go 全绿、Vitest 300 例、Playwright 115 例、exe 冒烟 `/api/counts` `/api/tasks/stream` `/api/favfolders` `/api/vault/series` `/api/shares/update` 共存;遗留 Android 两项优化待在新 Compose 结构上重放 |
+| M70 | 2026-12-04 | 服务端 1.18.21 / Web 2.3.5 | 流式内容宽度 + 媒体库播放语义 + 合集与收藏夹整理:主内容宽度 `clamp(1120px, 84vw, 2160px)`(修上一轮固定 1280 造成宽屏两侧空白);媒体库「播放」按当前类型进入对应界面(播放器 / 图片查看器 / 页内音乐播放界面),不再与类型互斥,深链换类型自动退出;合集内嵌页去掉第二套视图切换并新增「添加内容」弹窗(浏览存储库勾选加入);收藏夹改文件夹式卡片并支持把收藏拖拽归档;设置导航选中态改实心主色胶囊;保险箱解锁卡垂直居中;三态收口第二批 7 处改 `LnEmptyState`;`BrowseView` 拆出 `aggRows.ts`(6 例单测)与 `useRecentDirs.ts`。测试:Vitest 42 文件 300 例、Playwright 115 例、Go 全绿 |
+| M69 | 2026-12-04 | 服务端 1.18.20 / Web 2.3.4 | 按《Web 设计评估》修复:主内容 1280px 居中(首次用 `--page-max`)、页头标题统一 24/700 且 10 页补 ≤720 降级、我的文件删重复容量条并修右栏 0 值统计、聚合范围骨架屏+统一空态(`LnSkeleton`/`LnEmptyState`)、概览活动过滤 `/api/...`、媒体库轴标签、移动端三处硬伤(对话空间隐藏 FAB、设置首节展开、我的文件详情抽屉)、登录按钮文案与焦点可达性。测试:Playwright 111 例(新增 layout 5 例)、Vitest 41 文件 294 例、Go 全绿 |
+| M68 | 2026-12-04 | 服务端 1.18.19 / Web 2.3.3 | 媒体库隐藏参与查重 + 收藏/合集就地观看 + 媒体库「播放」互斥 + Web 设计评估:重复文件扫描不再排除「仅媒体库隐藏」路径(`server/analysis.go` 去掉 `req.Exclude` 合并与 `hiddenFilesClause`,新增 `dup_media_hide_test.go` 断言隐藏目录 3 份同内容文件成 1 组),「完全隐藏」仍完全不参与;收藏与合集里的视频/音乐/图片在当前页就地播放/看图(`BrowseView.openAggMedia`、`ComboView.open` 走播放器 store),文件夹仍定位、其它类型仍下载;媒体库「播放」从视图段移到类型段末尾成为互斥选项(选中后类型/视图不再高亮、视图按钮禁用,点任一类型或视图退出)。新增 `docs/WEB_DESIGN_EVALUATION.md`(20 页评分、三档尺寸实测、三态分裂与移动端硬伤、30 条带行号改进清单、3 批顺序)。测试:新增 `dup_media_hide_test.go`、`aggregate.spec.ts` 2 例、`combo.spec.ts` 互斥例;Vitest 41 文件 294 例、Playwright 105 例、Go 全绿 |
+| M67 | 2026-12-04 | 服务端 1.18.18 / Web 2.3.2 | 系统设置「存储库与索引」下沉一层:新增「存储库与隐藏规则」,每个存储库一张卡,把「完全隐藏(既不显示也不索引)」与「仅媒体库隐藏(仍可搜索)」做成标签式编辑——输入相对路径回车/添加、标签 × 移除、「从目录选择」自动换算相对库根,校验盘符/UNC 绝对路径、`..` 越界、超长与重复;按库保存并显示未保存状态,保存时整体回传只读/启用避免重置。服务端 `POST /api/libs/update` 增加 `mediaHide` 并复用 `setMediaHide`(归一/去重/祖先覆盖后代),排除规则清洗收紧。新增 `server/lib_rules_test.go` 3 例、`web/src/components/settings/libRules.test.ts` 12 例、`web/e2e/settings.spec.ts` 3 例;Vitest 41 文件 / 294 例、Playwright 全量、Go 全绿 |
+| M66 | 2026-12-04 | 服务端 1.18.17 / Web 2.3.1 | 音乐播放改为媒体库页内展开（侧栏去掉独立「音乐」）；收藏夹与合集改为原地打开（`ComboView` 支持 `embedded`），「我的收藏」右上角新增「新建收藏夹」，分享列表模式单行紧凑化；顶栏右侧分三组加竖线分隔、图标 34×34 命中区并补回缺失浮层定位；系统设置页视觉重做（分节卡 / 字段行节奏 / 自绘开关 / 分组导航 / 毛玻璃保存条 / 危险徽标）；服务端 release 以 `-H windowsgui` 构建消除 CMD 黑窗、日志统一落 `linnas.log` 并支持 `-console`；保险箱解锁会话持久化（DPAPI 包裹密钥、24h 滑动续期、锁定即失效）后重启无需重登。Vitest 282 例 / Playwright 全量 / Go 全绿 |
 | M65 | 2026-12-01 | 服务端 1.18.4 / Web 1.10.4 / Android 1.8.53 (vc62) | 统一任务中心：服务端新增 `tasks.json` 落盘 `TaskManager` + `taskBroker`（SSE）与 `/api/tasks`（列表 / get / pause / resume / cancel / remove / stream，按账号隔离）；上传 init/chunk/complete/abort 投影为任务并支持跨端暂停（409 `upload_paused` 优雅停止、保留进度）；下载改为服务端后台打包临时 zip（可取消、`/api/downloads/file` Range 断点续传、24h TTL）+ 单文件登记；照片备份 report 支持 `state=running` 增量进度投影任务、`/api/backup/command` 下发暂停 / 重试（Android 15min 命令检查兜底）；Web 右下角任务中心面板（过滤 Tab / 进度 / 操作）+ 下载触发点全部接入。Go / Web 185 例 / Android 单测与构建、三端契约护栏通过，服务端 exe 与 Android 更新产物已生成 |
 | M64 | 2026-12-01 | 服务端 1.18.3 / Web 1.10.3 / Android 1.8.50 (vc59) | 修复 Room 迁移后传输页主线程查询崩溃（`allowMainThreadQueries`，表均为小型键值数据）；对话空间双端消息复制 / 多选 / 引用：Web 新增单条复制与多选按钮、底部已选条，Android 长按菜单新增「多选复制」与顶部已选条，原有引用回复保留；多选复制跳过空消息并以空行分隔。Web 168 例 Vitest、Go 测试、Android 单测与构建通过 |
 | M63 | 2026-12-01 | 服务端 1.18.2 / Web 1.10.2 | 媒体库文件夹收起阈值从「>2 行」改为「>1 行」：视频 / 音频中正好两行的文件夹也能收起，只有一行及以内不显示按钮；按实际列数计算行数的逻辑不变。Web 单测 / 构建、Go 测试通过 |
@@ -42,7 +49,8 @@
 | M20 | 2026-11-27 | 发布工程（BL-002 / BL-003） | release 签名与构建加固：`signingConfigs.release` 走环境变量 / `android/keystore.properties`，R8 `isMinifyEnabled` + `proguard-rules.pro`，release APK 4.85 MB；CI 发布：`.github/workflows/release.yml` 在 `v*` 标签时构建双端产物、生成 `.sha256` 并创建 GitHub Release |
 | M19 | 2026-11-27 | Windows 服务端 1.8.4 | 开机自启修正：启动脚本写死绝对路径指向改名前的 `linNasPro.exe`（1.7.0），每次登录拉起旧版并占住 52700，新版静默绑定失败；`server/autostart.go` 拆出 `autostartScript` / `autostartExeFromScript` / `autostartTargetAt` / `autostartSetAt` / `samePath` / `autostartStaleTarget` / `autostartHeal`，`main.go` 启动自愈 + 日志，`GET /api/autostart` 增加 `target` / `stale`，端口占用时托盘弹窗；新增 `server/autostart_test.go` |
 | M13.15 | 2026-11-27 | Android 1.8.15 (vc24) | 无选集时收起 episodeArea：新增 pplyEpisodeAreaVisibility()，单集视频详情区独占整屏，多集才上下分栏 |
-| M13.14 | 2026-11-27 | Android 1.8.14 (vc23) | 选集改为独立滚动区：v_episodes 移出详情 ScrollView 到同级 episodeArea，滑动选集不再带动标题/简介被视频遮住 |
+| M13.14 | 2026-11-27 | Android 1.8.14 (vc23) | 选集改为独立滚动区：
+v_episodes 移出详情 ScrollView 到同级 episodeArea，滑动选集不再带动标题/简介被视频遮住 |
 | M13.13 | 2026-11-27 | Android 1.8.13 (vc22) | 竖屏详情页选集列表可滚动：超过 5 集时固定高度 + 自身滚动，打开对齐播放中一集（v1.8.12 只修了底部弹层） |
 | M13.12 | 2026-11-27 | Android 1.8.12 (vc21) | 保险箱/指纹与播放器选集修复：保险箱解锁后密码弹层自动关闭；指纹凭据与保险箱密码按服务器分开保存；视频镜像翻转生效（PlayerView 	exture_view）；媒体文件夹模式选集只取当前文件夹、切类型回根目录；竖屏选集可滚动并高亮播放中 |
 | M13.11 | 2026-11-27 | 服务端 1.8.3 + Android 1.8.11 (vc20) | 添加存储库路径自动创建与新建文件夹：服务端 `POST /api/libs` 对不存在的绝对路径 `os.MkdirAll` 自动创建、新增 `POST /api/fs/mkdir`（`fsops.go`，绝对路径建目录、补建父目录、拒绝盘符根，仅管理员）与 `fsops_mkdir_test.go`；Android「手动输入路径」先创建再进入（主按钮「创建并进入」）、新增「新建文件夹」入口（`LinNasProClient.fsMkdir`）；`go test/vet` 全绿、Android 单测 15/15 |
@@ -80,6 +88,36 @@
 
 ## 近期提交（git log）
 
+- 本次 merge: feat/web-ia-v2 → main（Web 2.3.7 / 服务端 1.18.23 / Android 1.9.70 vc172）
+- feat(web): 按《Web 设计评估》修复尺度 / 三态 / 移动端（Web 2.3.4 / 服务端 1.18.20）
+- 本次 feat(web,server): 媒体库隐藏参与查重 + 收藏/合集就地观看 + 媒体库「播放」互斥 + Web 设计评估（Web 2.3.3 / 服务端 1.18.19）
+- 本次 feat(web,server): 设置页「存储库与隐藏规则」——每库卡片的排除 / 媒体隐藏可视化编辑（Web 2.3.2 / 服务端 1.18.18）
+- 本次 feat(web,server): 音乐页内播放 / 收藏夹与合集原地打开 / 顶栏与设置页重做 / 无黑窗启动 / 保险箱免重登（Web 2.3.1 / 服务端 1.18.17）
+- 本次 feat(web,server): 音乐独立播放页 / 合集与收藏夹打开页 / 分享·回收站视图切换（Web 2.3.0 / 服务端 1.18.16）
+- 本次 feat(web,browse,media): 侧边栏联动 / 分享卡片 / 回收站表格 / 按类型缩略图网格 / 音乐内嵌播放器（Web 2.2.3 / 服务端 1.18.15）
+- 本次 feat(web): 界面细节与交互打磨——主题预览面板、总览换卡与活动卡美化、文件分享新建与分享码编辑、8 项交互优化（Web 2.2.2 / 服务端 1.18.14）
+- 本次 feat(web): 第九轮反馈收尾——总览续播接回真实进度与卡片换位、任务中心三段式重排（Web 2.2.1 / 服务端 1.18.13）
+- 本次 fix(server): 「隐藏」等于完全隐藏——搜索 / 媒体 / 最近播放 / 任务 / 日志 / 存储分析全部过滤(1.18.12)
+- 第 C 批（本提交）feat(web): 第C批——面包屑同级下拉 / 大目录分页 / 保险箱系列服务端化 / 存储页拆分 / 删除旧页面
+- `6ef0741` feat(perf): 第B批——左栏计数聚合端点、轮询按 SSE 让位、hero 读实例名
+- `9a3a236` feat(web): 第A批（纯前端）——工具条两行化、详情空态、统计口径、图片属性、存储页润色
+- `4a0cd97` fix(web): 实机反馈第二轮——保险箱详情常驻/加载提速、聚合保留工具栏、排序下拉修复、多选栏让开统计行
+- `de5582f` fix(web): 我的文件撑满可用高度 + 窄屏详情改按需抽屉
+- `dded8d4` feat(web): 隐私保险箱默认目录浏览、网格与我的文件同规格、面板撑满高度
+- `f2b81d2` feat(web): 隐私保险箱新增右侧详情面板
+- `1491dde` feat(web): 保险箱「我的系列」改为用户自建合集
+
+- `c91b502` perf(web): 大目录虚拟滚动——只渲染可视窗口,替换「加载更多」分批
+- `2608d49` perf(server): 缩略图强缓存头 + 条件请求(ETag/If-None-Match)
+- `3bbc169` feat(web): 第10项(五) 左栏拖拽——拖到库/收藏/回收站
+- `d62b9c0` feat(web): 第10项(四) 最近访问——记录打开过的目录,一键跳回
+- `590cc43` feat(web): 第10项(三) 上传同名冲突三选一(自动改名/覆盖/跳过)
+- `b6fccb9` feat(web): 第10项(二) 列表列头排序 + Ctrl+L 路径跳转
+- `436e9df` feat(web): 第10项(一) 删除撤销 + 批量进度
+- `98fa803` feat(web): 第5项(一) 聚合范围闭环——定位到所在库 / 行菜单 / 详情面板动作
+- `7f0b3fd` refactor(web): 第4项(四) 详情面板拆出 DetailPanel.vue,#4 完成
+- `74c03c3` refactor(web): 第4项(三) 列表/网格拆出 FileList.vue、FileGrid.vue
+- `3ffb0ae` refactor(web): 第4项(二) 工具条拆出 FileToolbar.vue
 - `5b39f95` fix(autostart): 服务端 1.8.4 —— 开机自启指向旧版本自愈 + 端口占用弹窗提示
 - `0374bcc` feat: v1.8.11 存储库路径自动创建与新建文件夹（服务端 1.8.3：POST /api/fs/mkdir + addLib 自动建目录）
 - `7f0f5ad` fix(ui): 睡眠倒计时徽标移到播放器右上角；手机连接页热点输入框美化

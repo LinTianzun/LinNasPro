@@ -75,6 +75,8 @@ var indexMigrations = []schemaMigration{
 	{version: 2, name: "media_taken_time", apply: indexSchemaV2},
 	{version: 3, name: "media_sort_nocase", apply: indexSchemaV3},
 	{version: 4, name: "overview_aggregate_cov", apply: indexSchemaV4},
+	{version: 5, name: "media_stats_cov", apply: indexSchemaV5},
+	{version: 6, name: "files_by_kind_sort", apply: indexSchemaV6},
 }
 
 // OpenIndex opens/creates index.db in dataDir.
@@ -116,6 +118,10 @@ func OpenIndex(dataDir string) (*Index, error) {
 	if err := ix.refreshCount(); err != nil {
 		_ = db.Close()
 		return nil, err
+	}
+	// 旧库升级到 v5 后新索引还没有统计信息,先补一次;后续启动时基本是无操作。
+	if _, err := db.Exec(`PRAGMA optimize`); err != nil {
+		log.Printf("初始化查询计划统计失败(仅影响索引选择): %v", err)
 	}
 	// 恢复上次扫描时间(用于判断启动时是否需要重扫)
 	var last string
@@ -257,6 +263,38 @@ func indexSchemaV4(ex schemaExecer) error {
 		}
 	}
 	return nil
+}
+
+// indexSchemaV5 为媒体库时间轴统计(/api/media/stats)补一条部分覆盖索引。
+//
+// MediaStats 会跑三条聚合:总数、按年月分组、按父目录分组。三者共用同一个
+// WHERE(kind = ? AND is_dir = 0 AND taken_time > 0 [AND lib_id = ?]),原本
+// 每次都要回表取 is_dir / lib_id / taken_time,等于把命中行读三遍。
+// 把这几列放进一条 is_dir = 0 的部分索引后,总数与年月分组退化为 index-only scan,
+// 只有带 path 前缀/隐藏过滤时才需要回表(那时 path 不在索引里)。
+//
+// 列序把 taken_time 放在 lib_id 之前:查询的强约束是「kind = ? AND taken_time > ?」,
+// 这样两条等值/范围条件都能直接落在索引前缀上,lib_id 作为残余条件在索引条目上过滤。
+//
+// 不放 path:path 很长,进索引会让索引体积翻倍、全量扫描时的建索引开销也翻倍,
+// 而相册查询本来就只需要「每个父目录的最新一行」,回表成本远低于常驻的索引膨胀。
+func indexSchemaV5(ex schemaExecer) error {
+	_, err := ex.Exec(
+		`CREATE INDEX IF NOT EXISTS idx_files_media_stats
+			ON files(kind, taken_time, lib_id, parent) WHERE is_dir = 0`)
+	return err
+}
+
+// indexSchemaV6 为「按类型列文件」(/api/files/by-kind)补排序索引。
+//
+// 该接口固定 `WHERE is_dir = 0 AND kind = ? ... ORDER BY mod_time DESC LIMIT ? OFFSET ?`。
+// 原索引都以 name / taken_time / size 排序,mod_time 只能靠「把命中行全取出来再建
+// 临时 B 树排序」,文档类一次翻页就要把几万行读进来。补 (kind, mod_time) 后
+// kind 等值 + 下一列有序,排序直接由索引顺序满足,翻页只需读 LIMIT 那么多行。
+func indexSchemaV6(ex schemaExecer) error {
+	_, err := ex.Exec(
+		`CREATE INDEX IF NOT EXISTS idx_files_kind_modtime ON files(kind, mod_time)`)
+	return err
 }
 
 // NeedsScan reports whether the index is older than maxAge (or never built).
@@ -401,6 +439,13 @@ func (ix *Index) ScanAll(cfg *Config) {
 		}
 		if err := ix.refreshCount(); err != nil {
 			scanErrors = append(scanErrors, "统计索引失败: "+err.Error())
+		}
+		// 全量扫描后刷新查询计划统计。
+		// 没有 sqlite_stat1 时 SQLite 只能靠默认启发式挑索引,会挑中「范围更紧但要回表」
+		// 的旧索引,把覆盖索引晾在一边(实测 /api/media/stats 仍走 idx_files_kind_taken)。
+		// PRAGMA optimize 只对「统计缺失或已显著偏移」的表做 ANALYZE,开销远小于全量 ANALYZE。
+		if _, err := ix.db.Exec(`PRAGMA optimize`); err != nil {
+			log.Printf("刷新查询计划统计失败(仅影响索引选择): %v", err)
 		}
 		scanFinished := time.Now()
 		if len(scanErrors) == 0 {
@@ -1213,22 +1258,74 @@ type BackupNameSize struct {
 
 // FindBackupMatches 判断备份目录(含子目录)中是否已有同名同大小的文件。
 // 仅供相册备份去重使用:同名同大小视为同一份,避免整理到子目录后再次上传。
+//
+// 去重候选先在 Go 侧合并成 distinct (name,size),再用一条 VALUES 查询批量判存,
+// 避免逐项一次 DB 往返(N+1)。dir 前缀对所有候选项相同,只有 name/size 逐项变化。
+// 多项同 (name,size) 时,命中会把这些下标一起标 true,与逐项查询结果一致。
 func (ix *Index) FindBackupMatches(libID, dir string, items []BackupNameSize) []bool {
 	out := make([]bool, len(items))
 	if ix == nil || len(items) == 0 {
 		return out
 	}
 	prefix := likeEscape(strings.TrimSuffix(dir, "/")+"/") + "%"
+
+	type cand struct {
+		name string
+		size int64
+	}
+	cands := make([]cand, 0, len(items))
+	pos := make([][]int, 0, len(items)) // pos[j] = 命中第 j 个候选时应标 true 的下标
+	seen := make(map[string]int, len(items))
 	for i, it := range items {
 		if it.Name == "" || it.Size < 0 {
 			continue
 		}
-		var one int
-		err := ix.db.QueryRow(`SELECT 1 FROM files
-			WHERE lib_id = ? AND is_dir = 0 AND name = ? COLLATE NOCASE AND size = ?
-				AND path LIKE ? ESCAPE '\' LIMIT 1`,
-			libID, it.Name, it.Size, prefix).Scan(&one)
-		out[i] = err == nil
+		key := strings.ToLower(it.Name) + "|" + strconv.FormatInt(it.Size, 10)
+		if j, ok := seen[key]; ok {
+			pos[j] = append(pos[j], i)
+			continue
+		}
+		seen[key] = len(cands)
+		cands = append(cands, cand{name: it.Name, size: it.Size})
+		pos = append(pos, []int{i})
+	}
+	if len(cands) == 0 {
+		return out
+	}
+
+	// 说明:modernc.org/sqlite 的 SQLite 构建不支持子查询列别名 `(VALUES ...) AS v(a,b)`,
+	// 因此用默认列名 column1/column2 引用 VALUES 的两列。
+	var sb strings.Builder
+	sb.WriteString(`SELECT column1, column2 FROM (VALUES `)
+	args := make([]any, 0, len(cands)*2+2)
+	for i, c := range cands {
+		if i > 0 {
+			sb.WriteByte(',')
+		}
+		sb.WriteString(`(?,?)`)
+		args = append(args, c.name, c.size)
+	}
+	sb.WriteString(`) WHERE EXISTS (SELECT 1 FROM files f
+		WHERE f.lib_id = ? AND f.is_dir = 0 AND f.name = column1 COLLATE NOCASE AND f.size = column2
+			AND f.path LIKE ? ESCAPE '\')`)
+	args = append(args, libID, prefix)
+
+	rows, err := ix.db.Query(sb.String(), args...)
+	if err != nil {
+		return out // 查询失败按「都不存在」处理,与原逐项查询出错时的行为一致
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		var size int64
+		if err := rows.Scan(&name, &size); err != nil {
+			continue
+		}
+		if j, ok := seen[strings.ToLower(name)+"|"+strconv.FormatInt(size, 10)]; ok {
+			for _, i := range pos[j] {
+				out[i] = true
+			}
+		}
 	}
 	return out
 }

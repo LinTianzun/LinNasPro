@@ -12,6 +12,7 @@ import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { toast } from '@/stores/toast'
 import { addLib } from '@/api/modules/system'
+import { fmtSize } from '@/lib/format'
 import { overview } from '@/api/modules/storage'
 import { unreadBadge } from '@/lib/space'
 
@@ -27,11 +28,9 @@ interface StorageFoot {
   totalText: string
   usedPct: number
   freeText: string
-  segs: { pct: number; color: string }[]
+  segs: { pct: number }[]
 }
 const storage = ref<StorageFoot | null>(null)
-const SEG_COLORS = ['#4f6ef7', '#8b5cf6']
-const tb = (bytes: number) => (bytes / 1024 ** 4).toFixed(2)
 
 async function loadStorage() {
   try {
@@ -44,15 +43,14 @@ async function loadStorage() {
     const libs = (o.libs ?? []).filter((l) => !l.offline)
     storage.value = {
       libs: libs.slice(0, 2).map((l) => l.name).join(' + ') || '存储库',
-      usedText: tb(used),
-      totalText: tb(total),
+      usedText: fmtSize(used),
+      totalText: fmtSize(total),
       usedPct: Math.round((used / total) * 100),
-      freeText: tb(freeMB * 1024 * 1024),
+      freeText: fmtSize(freeMB * 1024 * 1024),
       // 每段 = 该库所在磁盘的已用容量占全部容量的比例（与原型 v4 的双色条同义）；
       // 不能用 l.bytes（那是索引到的字节数，远小于磁盘容量）。
-      segs: libs.slice(0, 2).map((l, i) => ({
+      segs: libs.slice(0, 2).map((l) => ({
         pct: Math.max(0, Math.min(100, Math.round((((l.totalMB ?? 0) - (l.freeMB ?? 0)) / totalMB) * 100))),
-        color: SEG_COLORS[i],
       })),
     }
   } catch {
@@ -245,11 +243,11 @@ function onAddLib() {
           <span class="sidenav__foot-pct tnum">{{ storage.usedPct }}%</span>
         </div>
         <div class="sidenav__bar">
-          <i v-for="(s, i) in storage.segs" :key="i" :style="{ width: s.pct + '%', background: s.color }" />
+          <i v-for="(s, i) in storage.segs" :key="i" class="sidenav__bar-seg" :class="`sidenav__bar-seg--${i}`" :style="{ width: s.pct + '%' }" />
         </div>
         <div class="sidenav__foot-grid">
-          <span class="sidenav__foot-used tnum">{{ storage.usedText }} TB 已用</span>
-          <span class="sidenav__foot-free tnum">可用 {{ storage.freeText }} TB</span>
+          <span class="sidenav__foot-used tnum">{{ storage.usedText }} 已用</span>
+          <span class="sidenav__foot-free tnum">可用 {{ storage.freeText }}</span>
         </div>
       </template>
       <template v-else>LinNasPro {{ app.version }}</template>
@@ -281,14 +279,16 @@ function onAddLib() {
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #4f6ef7, #8b5cf6);
-  color: #fff;
+  background: var(--l-primary);
+  background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, var(--l-ink)));
+  color: var(--l-on-primary);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 .sidenav__bn { font-size: 15px; font-weight: 700; letter-spacing: 0.01em; }
 .sidenav--collapsed .sidenav__brand { justify-content: center; padding-left: 0; padding-right: 0; }
@@ -310,10 +310,11 @@ function onAddLib() {
   padding-bottom: var(--sp-2);
 }
 .sidenav__group {
-  padding: var(--sp-3) var(--sp-2) var(--sp-1);
+  padding: var(--sp-3) var(--sp-2) var(--sp-2);
   font-size: var(--fs-caption);
   color: var(--l-text-dim);
   letter-spacing: 0.05em;
+  font-weight: var(--fw-medium);
   margin-top: var(--sp-1);
 }
 .sidenav__list {
@@ -335,13 +336,24 @@ function onAddLib() {
   background: var(--l-surface-high);
   color: var(--l-text);
 }
-/* 选中态:左侧竖条(Android 同款)+ 主题色文字 */
+/* 选中态:左侧 3px 主色指示条 + 主题色文字 */
 .sidenav__item--active {
   position: relative;
-  background: var(--l-primary); /* fallback: color-mix 不支持时 */
+  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface));
   color: var(--l-primary);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
+}
+.sidenav__item--active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 20px;
+  margin-top: -10px;
+  border-radius: var(--radius-pill);
+  background: var(--l-primary);
 }
 .sidenav__nm {
   overflow: hidden;
@@ -361,8 +373,8 @@ function onAddLib() {
   border-radius: var(--radius-pill);
   background: var(--l-danger);
   color: var(--l-on-primary);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
   line-height: 1;
 }
 .sidenav__add {
@@ -391,7 +403,7 @@ function onAddLib() {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--fs-caption);
   color: var(--l-text-dim);
   background: var(--l-surface);
   padding-bottom: var(--sp-3);
@@ -417,7 +429,7 @@ function onAddLib() {
 }
 .sidenav__foot-pct { color: var(--l-primary); font-weight: 700; }
 .sidenav__foot-used,
-.sidenav__foot-free { font-size: 10.5px; }
+.sidenav__foot-free { font-size: var(--fs-xs); }
 .sidenav__foot-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .sidenav__bar {
   display: flex;
@@ -427,7 +439,11 @@ function onAddLib() {
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
-.sidenav__bar i { display: block; height: 100%; }
+.sidenav__bar-seg { display: block; height: 100%; background: var(--l-primary); }
+.sidenav__bar-seg--1 {
+  background: var(--l-primary);
+  background: color-mix(in srgb, var(--l-primary) 55%, var(--l-ink));
+}
 </style>
 
 <style scoped>
