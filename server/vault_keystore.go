@@ -161,6 +161,8 @@ func setVaultSession(tok string, exp int64, vmk []byte) {
 	}
 	vault.sessions[key] = exp
 	vault.keys[key] = append([]byte(nil), vmk...)
+	// 新会话立即落盘,并把续期节流锚点重置到此刻。
+	vault.sessionSaveAt = time.Now()
 	vault.mu.Unlock()
 	vaultPersistSave()
 }
@@ -209,11 +211,17 @@ func vaultKeyForToken(tok string) ([]byte, bool) {
 		return nil, false
 	}
 	// 滑动续期:活跃使用期间不断延长会话,避免长时间操作中途掉锁。
-	vault.sessions[key] = time.Now().Add(vaultSessionTTL).Unix()
+	now := time.Now()
+	vault.sessions[key] = now.Add(vaultSessionTTL).Unix()
+	// 续期落盘做 30 秒节流(见 vaultSessionSaveInterval),重启后按旧 exp
+	// 判断即可,不必每个请求都重写整个会话文件。
+	throttled := now.Sub(vault.sessionSaveAt) < vaultSessionSaveInterval
+	vault.sessionSaveAt = now
 	out := append([]byte(nil), k...)
 	vault.mu.Unlock()
-	// 续期同步落盘,重启后按最新 exp 继续有效。
-	vaultPersistSave()
+	if !throttled {
+		vaultPersistSave()
+	}
 	return out, true
 }
 

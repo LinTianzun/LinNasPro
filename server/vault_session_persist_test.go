@@ -356,3 +356,59 @@ func TestVaultProtectKeyDPAPIRoundTrip(t *testing.T) {
 		t.Fatalf("DPAPI 往返后的 VMK 不一致")
 	}
 }
+
+// TestVaultSessionRenewalThrottlesPersist 滑动续期仍要延长 exp,但落盘按
+// vaultSessionSaveInterval 节流:连续两次带 token 的请求,第二次不再重写
+// vault-sessions.json(否则每个请求都全量 DPAPI 包裹所有 VMK,纯浪费);
+// 把节流锚点拨回过去后,下一次请求恢复落盘。
+func TestVaultSessionRenewalThrottlesPersist(t *testing.T) {
+	dir := t.TempDir()
+	bindVaultPersistDir(t, dir)
+	clearVaultPersistMemory(t)
+	forceAESKeyStore(t)
+
+	vmk := testMasterKey(t)
+	tok := "tok-renew-throttle"
+	setVaultSession(tok, time.Now().Add(time.Hour).Unix(), vmk)
+
+	p := filepath.Join(dir, vaultSessionsFileName)
+	mtime := func() int64 {
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatalf("读取落盘文件失败: %v", err)
+		}
+		return info.ModTime().UnixNano()
+	}
+
+	// 第一次带 token 的请求:续期 + 落盘(新会话刚建立,锚点在 setVaultSession 已重置)。
+	if _, ok := vaultKeyForToken(tok); !ok {
+		t.Fatal("第一次带 token 的请求应通过校验")
+	}
+	before := mtime()
+	expAfterFirst, _ := vaultSessionExpiry(tok)
+
+	// 第二次:仍在节流窗口内,exp 照常滑动续期,但文件 mtime 不应变化。
+	if _, ok := vaultKeyForToken(tok); !ok {
+		t.Fatal("节流不应影响校验结果")
+	}
+	if got := mtime(); got != before {
+		t.Fatalf("节流窗口内的请求不应重写落盘文件:mtime %d → %d", before, got)
+	}
+	expAfterSecond, _ := vaultSessionExpiry(tok)
+	// 两次请求落在同一 unix 秒内时,续期后的 exp 可能与首次相同(24h 粒度),
+	// 只要求不缩短。
+	if expAfterSecond < expAfterFirst {
+		t.Fatalf("节流不应影响续期:first=%d second=%d", expAfterFirst, expAfterSecond)
+	}
+
+	// 把节流锚点拨回 31 秒前:下一次请求应恢复落盘。
+	vault.mu.Lock()
+	vault.sessionSaveAt = time.Now().Add(-vaultSessionSaveInterval - time.Second)
+	vault.mu.Unlock()
+	if _, ok := vaultKeyForToken(tok); !ok {
+		t.Fatal("锚点回拨后请求应通过校验")
+	}
+	if got := mtime(); got == before {
+		t.Fatal("节流窗口过后应重新落盘")
+	}
+}
