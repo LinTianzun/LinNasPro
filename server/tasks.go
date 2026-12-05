@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -223,7 +224,9 @@ func (m *taskManager) saveLocked(force bool) {
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return
 	}
-	_ = os.Rename(tmp, m.path)
+	if err := os.Rename(tmp, m.path); err != nil {
+		log.Printf("任务状态落盘失败 %s: %v", m.path, err)
+	}
 }
 
 // pruneLocked 只保留最近 keep 条终端态任务,避免任务文件无限增长。

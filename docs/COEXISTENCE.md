@@ -212,4 +212,4 @@ Android 侧必须同步改 `Discovery.kt`（`DISCOVERY_PORT`、`MAGIC`、默认�
 | Android 图标重绘（琥珀六边形） | 传统 + 自适应两套 | ✅ 2026-11-28 |
 | 端口占用可操作报错 | 见 §4.2；`main.go` 监听失败时输出端口、占用原因与退出旧进程指引，托盘 / 静默模式弹窗 | ✅ 2026-11-27 |
 | 防火墙规则名隔离 | 若后续加入自动放行，规则名须为 `LinNasPro` | ⏳ 待做 |
-| 发布检查脚本自动化 | 把 §8 做成 `scripts/check-coexistence.ps1` | ⏳ 待做（Wave 2 / T1） |
+| 发布检查脚本自动化 | 把 §8 做成 `scripts/check-coexistence.ps1`(静态隔离核对 + Go 共存单测 + 可选 `-ProbePorts` 端口探测) | ✅ 2026-12-06 |

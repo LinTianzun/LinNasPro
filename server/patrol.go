@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -138,7 +139,9 @@ func (m *patrolManager) appendHistory(item patrolHistoryItem) {
 	if err != nil {
 		return
 	}
-	_ = os.WriteFile(m.path, raw, 0o644)
+	if err := os.WriteFile(m.path, raw, 0o644); err != nil {
+		log.Printf("巡检历史落盘失败 %s: %v", m.path, err)
+	}
 }
 
 // readHistory 返回最近 limit 条历史(最新在前)。

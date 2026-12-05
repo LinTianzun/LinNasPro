@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -228,7 +229,9 @@ func (a *authStore) saveLockoutsLocked() {
 	if err != nil {
 		return
 	}
-	_ = os.WriteFile(a.lockPath, raw, 0o600)
+	if err := os.WriteFile(a.lockPath, raw, 0o600); err != nil {
+		log.Printf("锁定状态落盘失败 %s: %v", a.lockPath, err)
+	}
 }
 
 // loadSessions 把上次运行时的会话读回内存,让服务重启后客户端不必重新登录。

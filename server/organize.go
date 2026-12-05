@@ -14,6 +14,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path"
@@ -252,7 +253,9 @@ func (m *organizeManager) appendJobLocked(job organizeJob) {
 	if err := os.MkdirAll(m.dir(), 0o755); err != nil {
 		return
 	}
-	_ = os.WriteFile(m.jobsPath(), raw, 0o644)
+	if err := os.WriteFile(m.jobsPath(), raw, 0o644); err != nil {
+		log.Printf("自动整理作业状态落盘失败: %v", err)
+	}
 }
 
 // organizeJournal 是一次作业的移动记录写入器,每行一条 JSON。

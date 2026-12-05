@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -94,7 +95,9 @@ func (b *backupPrefsStore) saveLocked() {
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return
 	}
-	_ = os.Rename(tmp, b.path)
+	if err := os.Rename(tmp, b.path); err != nil {
+		log.Printf("备份偏好落盘失败 %s: %v", b.path, err)
+	}
 }
 
 func (b *backupPrefsStore) get(user string) backupUserPrefs {
