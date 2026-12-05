@@ -163,7 +163,7 @@ internal fun LinNasProClient.parseCollection(o: JSONObject): Collection {
 
 /** GET /api/collections → 当前账号的合集列表。 */
 /** GET /api/collections → 当前账号的合集列表。 */
-internal fun LinNasProClient.collectionsList(): List<Collection> = try {
+fun LinNasProClient.collectionsList(): List<Collection> = try {
     val arr = JSONObject(get("/api/collections")).optJSONArray("items") ?: JSONArray()
     (0 until arr.length()).mapNotNull { i ->
         arr.optJSONObject(i)?.let { parseCollection(it) }
@@ -177,7 +177,7 @@ internal fun LinNasProClient.collectionsList(): List<Collection> = try {
 
 /** POST /api/collections {name} → 新建合集。 */
 /** POST /api/collections {name} → 新建合集。 */
-internal fun LinNasProClient.collectionCreate(name: String): Collection =
+fun LinNasProClient.collectionCreate(name: String): Collection =
     parseCollection(JSONObject(post("/api/collections", JSONObject().put("name", name).toString())))
 
 /** POST /api/collections/update {id,name} → 重命名合集。 */
@@ -185,7 +185,7 @@ internal fun LinNasProClient.collectionCreate(name: String): Collection =
 
 /** POST /api/collections/update {id,name} → 重命名合集。 */
 /** POST /api/collections/update {id,name} → 重命名合集。 */
-internal fun LinNasProClient.collectionRename(id: String, name: String): Collection =
+fun LinNasProClient.collectionRename(id: String, name: String): Collection =
     parseCollection(JSONObject(post("/api/collections/update",
         JSONObject().put("id", id).put("name", name).toString())))
 
@@ -194,7 +194,7 @@ internal fun LinNasProClient.collectionRename(id: String, name: String): Collect
 
 /** POST /api/collections/delete {id} → 删除合集。 */
 /** POST /api/collections/delete {id} → 删除合集。 */
-internal fun LinNasProClient.collectionDelete(id: String) {
+fun LinNasProClient.collectionDelete(id: String) {
     post("/api/collections/delete", JSONObject().put("id", id).toString())
 }
 

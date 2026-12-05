@@ -262,18 +262,9 @@ class FileTabController(
     }
 
     /** 文件页根视图的三个跨库入口(设计稿放在库卡下方)。 */
-    /** 「我的收藏与合集」合并入口:一个 Sheet 里二选一,避免文件页首屏堆两行。 */
+    /** 「我的收藏与合集」合并入口:跳专门的二级页(1.9.76 反馈,顶部两栏切换)。 */
     private fun showFavoritesAndCollections() {
-        val sheet = Sheet(host.context, host.context.getString(R.string.files_quick_favcol))
-        sheet.row(R.drawable.ic_star, host.context.getString(R.string.files_favcol_favorites)) {
-            sheet.dismiss()
-            showFavoritesAndRecents()
-        }
-        sheet.row(R.drawable.ic_grid, host.context.getString(R.string.files_favcol_collections)) {
-            sheet.dismiss()
-            CollectionsActivity.start(host.context)
-        }
-        sheet.show()
+        com.linnaspro.app.FavColActivity.start(host.context)
     }
 
     private fun openExtra(extra: FilesExtra) {

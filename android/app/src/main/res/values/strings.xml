@@ -1812,4 +1812,17 @@
     <string name="kind_other">其他文件</string>
     <string name="transfer_show_finished">显示已完成</string>
     <string name="media_loading">正在读取媒体…</string>
+    <string name="favcol_title">合集与收藏</string>
+    <string name="favcol_sub">%1$d 个合集 · %2$d 个收藏</string>
+    <string name="favcol_new">新建合集</string>
+    <string name="favcol_tab_collections">合集</string>
+    <string name="favcol_tab_favorites">我的收藏</string>
+    <string name="collections_empty_title">还没有合集</string>
+    <string name="collections_empty_hint">把常看的视频、照片归到一起，方便随时打开</string>
+    <string name="favorites_empty_title">还没有收藏</string>
+    <string name="favorites_empty_hint">长按文件或图片即可加入收藏</string>
+    <string name="favcol_col_meta">%1$d 项 · 更新于 %2$s</string>
+    <string name="favcol_name_hint">合集名称</string>
+    <string name="favcol_create_failed">创建失败，请稍后再试</string>
+    <string name="action_confirm">确定</string>
 </resources>
