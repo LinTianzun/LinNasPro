@@ -1825,4 +1825,6 @@
     <string name="favcol_name_hint">合集名称</string>
     <string name="favcol_create_failed">创建失败，请稍后再试</string>
     <string name="action_confirm">确定</string>
+    <string name="connect_qr_open_failed">无法打开相机：%1$s</string>
+    <string name="connect_qr">扫码连接</string>
 </resources>

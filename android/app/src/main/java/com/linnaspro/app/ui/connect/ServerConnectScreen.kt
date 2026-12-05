@@ -69,6 +69,7 @@ class ServerConnectState {
 fun ServerConnectScreen(
     state: ServerConnectState,
     onScan: () -> Unit,
+    onQr: () -> Unit,
     onConnect: () -> Unit,
     onPick: (ConnectServer) -> Unit,
 ) {
@@ -197,6 +198,22 @@ fun ServerConnectScreen(
                         inner()
                     },
                 )
+            }
+            Spacer(Modifier.height(10.dp))
+            // 扫码连接:与「连接」按钮同高,描边样式;识别电脑端 /api/pair/qr 的配对码
+            Row(
+                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, c.primary.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                    .clickable(enabled = !state.connecting) { onQr() },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_scan), contentDescription = null,
+                    tint = c.primary, modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.connect_qr), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.primary)
             }
             Spacer(Modifier.height(10.dp))
             Row(

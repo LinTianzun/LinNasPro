@@ -118,6 +118,9 @@
         <activity
             android:name=".SearchActivity"
             android:exported="false" />
+        <activity
+            android:name=".FavColActivity"
+            android:exported="false" />
         <!-- v6.1 连接服务器独立页(手动地址 / mDNS 发现) -->
         <activity
             android:name=".ServerConnectActivity"

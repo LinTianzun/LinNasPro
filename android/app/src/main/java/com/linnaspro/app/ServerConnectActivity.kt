@@ -46,6 +46,11 @@ class ServerConnectActivity : AppCompatActivity() {
 
     private val state = ServerConnectState()
 
+    private val qrLauncher = registerForActivityResult(
+        com.journeyapps.barcodescanner.ScanContract(),
+    ) { result ->
+        handleQr(result.contents)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         Prefs.init(applicationContext)
         setTheme(ThemeStore.styleRes(this))
@@ -62,6 +67,7 @@ class ServerConnectActivity : AppCompatActivity() {
                     ServerConnectScreen(
                         state = state,
                         onScan = { scan() },
+                        onQr = { startQrScan() },
                         onConnect = { connect() },
                         onPick = { server -> state.input = server.address; connect() },
                     )
@@ -100,6 +106,35 @@ class ServerConnectActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+    /** 打开扫码;识别 linnas://pair、http(s) 或裸 ip:port(与 MainActivity 同一解析器)。 */
+    private fun startQrScan() {
+        val opts = com.journeyapps.barcodescanner.ScanOptions().apply {
+            setDesiredBarcodeFormats(com.journeyapps.barcodescanner.ScanOptions.QR_CODE)
+            setPrompt(getString(R.string.ui_aim_at_the_qr_code))
+            setBeepEnabled(false)
+            setOrientationLocked(true)
+        }
+        try {
+            qrLauncher.launch(opts)
+        } catch (e: Exception) {
+            state.message = getString(R.string.connect_qr_open_failed, e.message ?: "")
+            state.error = true
+        }
+    }
+
+    private fun handleQr(contents: String?) {
+        if (contents.isNullOrBlank()) return
+        val s = Discovery.parsePair(contents)
+        if (s == null) {
+            state.message = getString(R.string.ui_couldn_t_recognize_the_qr)
+            state.error = true
+            return
+        }
+        ServerConfig.baseUrl = s.baseUrl
+        state.input = s.baseUrl
+        connect()
     }
 
     private fun scan() {
