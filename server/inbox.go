@@ -37,6 +37,50 @@ const (
 	inboxMaxFileMBLimit = 10240
 )
 
+// inboxIPLimiter 按来源 IP 给匿名上传收集箱限流:收集箱是免登录入口,
+// 同一 IP 在滑动窗口内累计上传次数超过阈值就拒掉,挡住匿名刷盘 / 拖垮磁盘。
+// 纯内存计数,重启清零;阈值取得宽松,不影响正常多人使用。
+type inboxIPLimiter struct {
+	mu      sync.Mutex
+	hits    map[string][]time.Time
+	limit   int           // 窗口内允许的最大次数
+	window time.Duration  // 滑动窗口长度
+}
+
+var inboxLimiter = &inboxIPLimiter{hits: map[string][]time.Time{}, limit: 60, window: 10 * time.Minute}
+
+// inboxLimiterAllow 记录一次来自 ip 的上传并返回是否放行。
+func (l *inboxIPLimiter) allow(ip string, now time.Time) bool {
+	if ip == "" {
+		return true // 拿不到来源 IP 时不拦(反代后端常见),由全局上传大小兜底
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cut := now.Add(-l.window)
+	times := l.hits[ip]
+	// 丢掉窗口外的旧记录。
+	i := 0
+	for i < len(times) && times[i].Before(cut) {
+		i++
+	}
+	times = times[i:]
+	if len(times) >= l.limit {
+		l.hits[ip] = times
+		return false
+	}
+	times = append(times, now)
+	l.hits[ip] = times
+	// 来源 IP 数量大时顺手清掉整条已空的旧记录,避免 map 无限增长。
+	if len(l.hits) > 4096 {
+		for k, v := range l.hits {
+			if len(v) == 0 || (len(v) == 1 && v[0].Before(cut)) {
+				delete(l.hits, k)
+			}
+		}
+	}
+	return true
+}
+
 // Inbox 是一个上传收集箱。
 type Inbox struct {
 	ID          string `json:"id"`
@@ -640,6 +684,11 @@ func (s *Server) handleInboxUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ib.checkPw(r.URL.Query().Get("pw")) {
 		writeErr(w, 403, "需要密码")
+		return
+	}
+	// 匿名入口按来源 IP 限流:同一 IP 10 分钟内最多 60 次上传。
+	if !inboxLimiter.allow(clientIP(r), time.Now()) {
+		writeErr(w, 429, "上传过于频繁,请稍后再试")
 		return
 	}
 	if ib.MaxFiles > 0 && ib.Received >= ib.MaxFiles {

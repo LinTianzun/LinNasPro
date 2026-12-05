@@ -385,7 +385,7 @@ func normalizeOrganizeRule(cfg *Config, r *organizeRule) string {
 	}
 
 	// 目标目录:库内相对路径
-	moveTo := strings.Trim(strings.ReplaceAll(r.Action.MoveTo, "\\", "/"), "/")
+	moveTo := strings.TrimSpace(strings.Trim(strings.ReplaceAll(r.Action.MoveTo, "\\", "/"), "/"))
 	if moveTo == "" {
 		return "目标目录不能为空"
 	}

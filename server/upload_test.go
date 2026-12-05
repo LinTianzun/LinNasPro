@@ -555,3 +555,29 @@ func TestUploadInitRejectsHiddenDirectories(t *testing.T) {
 		})
 	}
 }
+
+// TestUploadCompleteRejectsMissingTargetDir 创建会话到 complete 之间目标目录
+// 被删掉(存储库路径被改 / 有人删了目录)时,complete 应明确报 409,
+// 而不是让 rename 抛一个晦涩的失败。
+func TestUploadCompleteRejectsMissingTargetDir(t *testing.T) {
+	s := newUploadTestServer(t)
+	sess, _, err := startTestUpload(s, "gone.bin", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := doChunk(s, sess, 0, []byte("abc"), nil); rec.Code != http.StatusOK {
+		t.Fatalf("chunk failed: %s", rec.Body.String())
+	}
+	// Windows 上常驻句柄会占着 .part 文件,先关掉再模拟目录被删。
+	sess.closePart()
+	if err := os.RemoveAll(filepath.Dir(sess.DestAbs)); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(map[string]string{"uploadId": sess.ID})
+	req := httptest.NewRequest(http.MethodPost, "/api/upload/complete", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	s.handleUploadComplete(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("目标目录消失后 complete 应 409,实际 %d;body: %s", rec.Code, rec.Body.String())
+	}
+}

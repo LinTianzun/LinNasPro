@@ -391,3 +391,52 @@ func TestTaskTerminalResetsSpeed(t *testing.T) {
 		t.Fatal("终态应清掉节流状态")
 	}
 }
+
+// TestTaskManagerPublishSkipsMissingTask 任务已被并发清理后再来一次 update
+// (例如 remove 与进度推送交错)时,不应广播一条 task 为 nil 的无意义帧。
+func TestTaskManagerPublishSkipsMissingTask(t *testing.T) {
+	m := newTaskManager(t.TempDir())
+	b := m.broker
+	sub := b.subscribe("id:bob")
+	t.Cleanup(func() { b.unsubscribe(sub) })
+
+	tk := m.add("id:bob", &Task{Kind: TaskKindUpload, Title: "t", State: TaskRunning})
+	m.publish("id:bob", "update", tk.ID)
+	select {
+	case ev := <-sub.ch:
+		if ev.Task == nil {
+			t.Fatalf("任务存在时 update 帧应带快照,实际 nil")
+		}
+	default:
+		t.Fatal("任务存在时应收到 update 帧")
+	}
+
+	m.setState("id:bob", tk.ID, TaskDone, "")
+	m.remove("id:bob", tk.ID)
+	// remove 本身会广播一帧,先把队列取空再验证 update 不再入队。
+drain:
+	for {
+		select {
+		case <-sub.ch:
+			continue
+		default:
+			break drain
+		}
+	}
+	m.publish("id:bob", "update", tk.ID)
+	select {
+	case ev := <-sub.ch:
+		t.Fatalf("任务已不存在,不应再广播 update 帧: %+v", ev)
+	default:
+	}
+	// remove 帧照常广播。
+	m.publish("id:bob", "remove", tk.ID)
+	select {
+	case ev := <-sub.ch:
+		if ev.Type != "remove" || ev.Task != nil {
+			t.Fatalf("remove 帧格式不对: %+v", ev)
+		}
+	default:
+		t.Fatal("remove 帧应照常广播")
+	}
+}
