@@ -3,7 +3,7 @@
 > **合并说明（2026-12-05）**：本分支与 `main` 合并。`main` 侧的 Android 1.9.x（Compose 化、i18n 第四期、SSE 任务帧等 104 个提交）已合入代码，`main` 侧 Android 1.9.x 的逐条用户可见变更见 `main` 上原有 CHANGELOG 条目，本次合并只在顶部记录整合本身。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-05）：Windows 服务端 **1.18.23**；Android 客户端 **1.9.74**（`versionCode` 176）；Web 管理端 **2.3.7**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-05）：Windows 服务端 **1.18.23**；Android 客户端 **1.9.75**（`versionCode` 177）；Web 管理端 **2.3.7**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > **已完成（2026-12-05，全站高级感改造 A→B→C，Web 2.3.7 / 服务端 1.18.23）**：按《Web 高级感美化方案》（`docs/WEB_PREMIUM_PLAN.md`）分五层落地。L0 设计系统——新增 34px 展示字号与 24px 页面标题、四级字重、三级纵深（`--sh-1/2/3`：深色内高光 / 浅色外阴影）、28/40px 间距，硬编码紫蓝（侧栏 logo、存储条、头像焦点环、太空头像渐变）改为主题派生，10 套主题不再串色；补齐缺失的 `--page-max-fluid` 使宽屏按视口放宽（此前一直回落 1280）。L1 全局壳——新增完整版命令面板 `CommandPalette.vue`，Ctrl+K / 顶栏入口一次搜「文件 + 设置项 + 动作」（文件防抖搜索、设置直达分组、11 个常用动作，方向键 / Enter / Esc），顶栏假搜索框改为真触发，路由切换加淡入上移。L2 组件——按钮 hover 抬升 + 阴影 + primary 内高光、按压回落，卡片 hover 可抬升，空态插画主题化，toast 进度条，骨架屏微光，均尊重减少动效。L3 页面——总览 hero 改纯 CSS 细网格纹理 + 34px 大标题 + 二级纵深，存储深色驾驶舱加网格并跟随主题主色，媒体库/文件库缩略图统一 4:3、间距加大、hover 抬升。L4 动效——KPI 数字滚动 `LnCountUp`、星标弹跳、页面入场。验证：`vue-tsc`/ESLint 干净，Vitest 42 文件 300 例、Playwright 115 例全绿；浅色/墨蓝/移动端/命令面板/存储驾驶舱截图核对；`gen-tokens.mjs` 改动后 Android 产物无漂移。Android 端本分支未动。
 

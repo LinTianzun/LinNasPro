@@ -33,8 +33,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.linnaspro.app.Haptics
 import com.linnaspro.app.compose.linCardBackground
 import com.linnaspro.app.compose.linCardShadow
 import com.linnaspro.app.compose.linPressScale
@@ -137,6 +139,7 @@ private fun SubRowBody(
     onLongClick: (() -> Unit)?,
 ) {
     val c = LocalLinNasColors.current
+    val view = LocalView.current
     val interaction = rememberPressSource()
     run {
         Row(
@@ -156,8 +159,14 @@ private fun SubRowBody(
                     enabled = onClick != null || onLongClick != null,
                     interactionSource = interaction,
                     indication = null,
-                    onClick = { onClick?.invoke() },
-                    onLongClick = onLongClick,
+                    onClick = {
+                        Haptics.tap(view)
+                        onClick?.invoke()
+                    },
+                    onLongClick = {
+                        Haptics.longPress(view)
+                        onLongClick?.invoke()
+                    },
                 )
                 .padding(horizontal = 0.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,

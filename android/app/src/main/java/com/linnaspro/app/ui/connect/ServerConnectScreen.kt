@@ -87,7 +87,7 @@ fun ServerConnectScreen(
                 .clip(RoundedCornerShape(18.dp))
                 .background(
                     Brush.linearGradient(
-                        listOf(c.primary, Color(0xFF8B5CF6).copy(alpha = 0.85f)),
+                        listOf(c.primary, c.ink.copy(alpha = 0.55f)),
                     ),
                 )
                 .padding(horizontal = 16.dp, vertical = 16.dp),

@@ -43,11 +43,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.load
 import com.linnaspro.app.Entry
 import com.linnaspro.app.FileKinds
 import com.linnaspro.app.R
+import com.linnaspro.app.Haptics
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.common.EmptyIllustration
 import com.linnaspro.app.ui.common.EmptyKind
@@ -400,12 +402,16 @@ private fun MediaCell(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Ent
     val colors = LocalLinNasColors.current
     val vpath = entry.vpath
     val interaction = rememberPressSource()
+    val view = LocalView.current
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
             // P2:按下时封面轻缩,与文件页网格卡手感一致
             .linPressScale(interaction, pressedScale = 0.955f, pressedAlpha = 0.86f)
-            .clickable(interactionSource = interaction, indication = null) { onOpen(entry) },
+            .clickable(interactionSource = interaction, indication = null) {
+                Haptics.tap(view)
+                onOpen(entry)
+            },
     ) {
         Box(
             modifier = Modifier
@@ -452,13 +458,17 @@ private fun MediaCell(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Ent
 private fun MediaRow(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Entry) -> Unit) {
     val colors = LocalLinNasColors.current
     val vpath = entry.vpath
+    val view = LocalView.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(linCardBackground(raised = true))
             .linPressScale(rememberPressSource(), pressedScale = 0.985f, pressedAlpha = 0.9f)
-            .clickable { onOpen(entry) }
+            .clickable {
+                Haptics.tap(view)
+                onOpen(entry)
+            }
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -503,6 +513,7 @@ private fun MediaRow(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Entr
 /** 文件夹模式的一行子目录。 */
 @Composable
 private fun FolderRow(entry: MediaFolderEntry, onOpenFolder: (MediaFolderEntry) -> Unit) {
+    val view = LocalView.current
     val colors = LocalLinNasColors.current
     Row(
         modifier = Modifier
@@ -510,7 +521,10 @@ private fun FolderRow(entry: MediaFolderEntry, onOpenFolder: (MediaFolderEntry) 
             .clip(RoundedCornerShape(14.dp))
             .background(linCardBackground(raised = true))
             .linPressScale(rememberPressSource(), pressedScale = 0.985f, pressedAlpha = 0.9f)
-            .clickable { onOpenFolder(entry) }
+            .clickable {
+                Haptics.tap(view)
+                onOpenFolder(entry)
+            }
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
