@@ -197,3 +197,20 @@ func TestDeviceRegistryAbsorbsIPRecordWhenDidAppears(t *testing.T) {
 		t.Fatalf("访问次数应累计为 2,实际 %v", list[0]["count"])
 	}
 }
+
+// 被禁设备仍可登录:否则用户无法进「设备管理」解禁自己(App 侧表现为「登录不上」)。
+func TestDeviceGateExemptsLogin(t *testing.T) {
+	for _, p := range []string{
+		"/api/auth/login", "/api/auth/status", "/api/auth/me", "/api/health",
+		"/api/setup/status", "/api/app/version", "/api/pair/qr", "/api/discover/scan",
+	} {
+		if !deviceGateExempt(p) {
+			t.Fatalf("%s 应豁免设备禁止校验", p)
+		}
+	}
+	for _, p := range []string{"/api/files", "/api/backup/report", "/api/upload/init"} {
+		if deviceGateExempt(p) {
+			t.Fatalf("%s 不应豁免", p)
+		}
+	}
+}

@@ -18,8 +18,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -54,6 +61,7 @@ import com.linnaspro.app.ui.common.SubCard
 import com.linnaspro.app.ui.common.SubLoading
 import com.linnaspro.app.ui.common.SubNote
 import com.linnaspro.app.ui.common.SubSection
+import coil.load
 import com.linnaspro.app.compose.LinNasTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -63,8 +71,9 @@ import kotlinx.coroutines.withContext
  * 「合集与收藏」二级页(1.9.76 反馈:文件页入口点了应是具体界面,顶部两栏切换):
  *  - 顶栏:标题 + 「N 个合集 · M 个收藏」副标题 + 右上「新建」;
  *  - Segment 两栏:合集 / 我的收藏;
- *  - 合集页:渐变图标砖卡(名称 + 条数 · 更新时间 + chevron),点击进 CollectionsActivity 详情;
- *  - 收藏页:星形色块行(名称 + 库路径),点击进文件详情。
+ *  - 合集页:渐变图标砖卡(名称 + 条数 · 更新时间 + chevron),点击**在本页**展开合集内容
+ *    (缩略图宫格 + 播放全部),不再跳老版合集页;系统返回键/左上角返回先退列表;
+ *  - 收藏页:星形色块行(名称 + 库路径),图片类直接进新图片查看器。
  */
 class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
 
@@ -76,6 +85,9 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         var collections by mutableStateOf<List<Collection>>(emptyList())
         var favorites by mutableStateOf<List<FavoritesStore.Ref>>(emptyList())
         var error by mutableStateOf<String?>(null)
+
+        /** 非空 = 正在看某个合集的内容(页内二级状态,不新开 Activity)。 */
+        var openCol by mutableStateOf<Collection?>(null)
     }
 
     private val ui = UiState()
@@ -113,7 +125,9 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             Modifier.fillMaxSize()
                 .background(lin.surface)
         ) {
-            // 顶栏
+            val open = ui.openCol
+            BackHandler(enabled = open != null) { ui.openCol = null }
+            // 顶栏:列表态是「合集与收藏 + 新建」,详情态是「合集名 + 项数 + 播放全部」
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -125,7 +139,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                         .background(lin.primary.copy(alpha = 0.12f))
                         .clickable {
                             Haptics.tap(view)
-                            finish()
+                            if (open != null) ui.openCol = null else finish()
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -136,33 +150,63 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                 }
                 Column(Modifier.weight(1f).padding(start = 11.dp)) {
                     Text(
-                        stringResource(R.string.favcol_title),
+                        open?.name ?: stringResource(R.string.favcol_title),
                         fontSize = 19.sp, fontWeight = FontWeight.Bold, color = lin.text,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        stringResource(
-                            R.string.favcol_sub,
-                            ui.collections.size, ui.favorites.size,
-                        ),
+                        if (open != null) {
+                            stringResource(R.string.favcol_detail_sub, open.entries.size)
+                        } else {
+                            stringResource(
+                                R.string.favcol_sub,
+                                ui.collections.size, ui.favorites.size,
+                            )
+                        },
                         fontSize = 11.5.sp, color = lin.textDim,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(lin.primary.copy(alpha = 0.14f))
-                        .clickable {
-                            Haptics.tap(view)
-                            newCollectionDialog()
+                if (open != null) {
+                    val playable = open.entries.count { isPlayable(it.name) }
+                    if (playable > 0) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(lin.primary.copy(alpha = 0.14f))
+                                .clickable {
+                                    Haptics.tap(view)
+                                    playCollection(open)
+                                }
+                                .padding(horizontal = 13.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.ui_play_all),
+                                fontSize = 12.sp, fontWeight = FontWeight.Medium, color = lin.primary,
+                            )
                         }
-                        .padding(horizontal = 13.dp, vertical = 7.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.favcol_new),
-                        fontSize = 12.sp, fontWeight = FontWeight.Medium, color = lin.primary,
-                    )
+                    }
+                } else {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(lin.primary.copy(alpha = 0.14f))
+                            .clickable {
+                                Haptics.tap(view)
+                                newCollectionDialog()
+                            }
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.favcol_new),
+                            fontSize = 12.sp, fontWeight = FontWeight.Medium, color = lin.primary,
+                        )
+                    }
                 }
+            }
+            if (open != null) {
+                CollectionDetail(open)
+                return@Column
             }
             // 两栏 Segment
             Row(
@@ -336,12 +380,194 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         }
     }
 
-    private fun openCollection(col: Collection) {
-        startActivity(
-            Intent(this, CollectionsActivity::class.java)
-                .putExtra("id", col.id)
-                .putExtra("name", col.name),
+    // ---------- 合集详情(页内) ----------
+
+    @Composable
+    private fun CollectionDetail(col: Collection) {
+        if (col.entries.isEmpty()) {
+            EmptyStateCard(
+                EmptyKind.Media,
+                stringResource(R.string.favcol_detail_empty),
+                stringResource(R.string.favcol_detail_empty_hint),
+            )
+            return
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            gridItems(col.entries, key = { it.vpath }) { e ->
+                CollectionTile(e) { openEntry(e) }
+            }
+        }
+    }
+
+    /** 合集里的一格:媒体走缩略图 + 角标名称;目录/其它文件走图标砖。 */
+    @Composable
+    private fun CollectionTile(e: CollectionEntry, onClick: () -> Unit) {
+        val lin = LocalLinNasColors.current
+        val view = LocalView.current
+        val interaction = rememberPressSource()
+        val media = isImage(e.name) || isPlayable(e.name)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .linPressScale(interaction, pressedScale = 0.96f, pressedAlpha = 0.9f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(lin.surfaceHigh)
+                .border(1.dp, lin.outline.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                .clickable(interactionSource = interaction, indication = null) {
+                    Haptics.tap(view)
+                    onClick()
+                },
+        ) {
+            if (media) {
+                Thumb(client.thumbUrl(e.vpath), Modifier.fillMaxSize())
+                if (isPlayable(e.name)) {
+                    Box(
+                        Modifier.align(Alignment.Center).size(30.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(androidx.compose.ui.graphics.Color(0x66000000)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_play), null,
+                            tint = androidx.compose.ui.graphics.Color.White,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+                // 底部名称带:整格压一层自上而下的暗渐变,名称始终可读
+                Column(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    androidx.compose.ui.graphics.Color.Transparent,
+                                    androidx.compose.ui.graphics.Color(0xCC000000),
+                                ),
+                            ),
+                        )
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        e.name, fontSize = 10.sp, color = androidx.compose.ui.graphics.Color.White,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxSize().padding(8.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        painterResource(if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file), null,
+                        tint = lin.primary, modifier = Modifier.size(22.dp),
+                    )
+                    Text(
+                        e.name, fontSize = 10.sp, color = lin.textDim, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(top = 5.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Coil 缩略图(AndroidView 包 ImageView,与文件页同一写法,不引入 coil-compose)。 */
+    @Composable
+    private fun Thumb(url: String, modifier: Modifier) {
+        AndroidView(
+            factory = { ctx ->
+                android.widget.ImageView(ctx).apply {
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    setBackgroundColor(0x22FFFFFF)
+                }
+            },
+            update = { iv -> iv.load(url) },
+            modifier = modifier,
         )
+    }
+
+    private fun isImage(name: String): Boolean =
+        name.substringAfterLast('.', "").lowercase() in FileKinds.IMAGE
+
+    private fun isPlayable(name: String): Boolean {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return ext in FileKinds.VIDEO || ext in FileKinds.AUDIO
+    }
+
+    /** 点击合集里的一条:图片进查看器(同组合集内图片可左右滑)、音视频进播放器、其余进详情页。 */
+    private fun openEntry(e: CollectionEntry) {
+        val col = ui.openCol ?: return
+        when {
+            e.isDir -> startActivity(
+                Intent(this, MainActivity::class.java)
+                    .putExtra("open_vpath", e.vpath)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+            isImage(e.name) -> {
+                val imgs = col.entries.filter { !it.isDir && isImage(it.name) }
+                val vpaths = ArrayList(imgs.map { it.vpath })
+                val names = ArrayList(imgs.map { it.name })
+                val urls = ArrayList(imgs.map { client.rawUrl(it.vpath) })
+                val start = vpaths.indexOf(e.vpath).coerceAtLeast(0)
+                ImageActivity.start(this, vpaths, names, urls, start)
+            }
+            isPlayable(e.name) -> {
+                val (pl, idx) = playlistJson(col, e.vpath)
+                startActivity(Intent(this, PlayerActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    putExtra(PlayerActivity.EXTRA_URL, client.rawUrl(e.vpath))
+                    putExtra(PlayerActivity.EXTRA_TITLE, e.name)
+                    putExtra(PlayerActivity.EXTRA_VPATH, e.vpath)
+                    putExtra(PlayerActivity.EXTRA_PLAYLIST, pl)
+                    putExtra(PlayerActivity.EXTRA_PLAY_INDEX, idx)
+                })
+            }
+            else -> FileDetailActivity.start(this, e.vpath, e.name, 0)
+        }
+    }
+
+    /** 播放全部:从合集内第一条可播放项开始,整个合集当播放列表。 */
+    private fun playCollection(col: Collection) {
+        val first = col.entries.firstOrNull { !it.isDir && isPlayable(it.name) } ?: return
+        val (pl, idx) = playlistJson(col, first.vpath)
+        startActivity(Intent(this, PlayerActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(PlayerActivity.EXTRA_URL, client.rawUrl(first.vpath))
+            putExtra(PlayerActivity.EXTRA_TITLE, first.name)
+            putExtra(PlayerActivity.EXTRA_VPATH, first.vpath)
+            putExtra(PlayerActivity.EXTRA_PLAYLIST, pl)
+            putExtra(PlayerActivity.EXTRA_PLAY_INDEX, idx)
+        })
+    }
+
+    /** 与播放页约定的一致:JSON 数组 [{name, vpath}],index 为当前项;单项返回 "[]" 与 -1。 */
+    private fun playlistJson(col: Collection, currentVpath: String): Pair<String, Int> {
+        val items = col.entries.filter { !it.isDir && isPlayable(it.name) }
+        val idx = items.indexOfFirst { it.vpath == currentVpath }
+        if (idx < 0 || items.size < 2) return "[]" to -1
+        val sb = StringBuilder("[")
+        items.forEachIndexed { i, e ->
+            if (i > 0) sb.append(',')
+            sb.append("{\"name\":\"").append(jsonEscape(e.name))
+                .append("\",\"vpath\":\"").append(jsonEscape(e.vpath)).append("\"}")
+        }
+        sb.append(']')
+        return sb.toString() to idx
+    }
+
+    private fun jsonEscape(v: String): String =
+        v.replace("\\", "\\\\").replace("\"", "\\\"")
+
+    private fun openCollection(col: Collection) {
+        ui.openCol = col
     }
 
     private fun openFavorite(ref: FavoritesStore.Ref) {
@@ -352,10 +578,17 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                     .putExtra("open_vpath", ref.vpath)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             )
+        } else if (isImage(ref.name)) {
+            ImageActivity.start(
+                this,
+                arrayListOf(ref.vpath),
+                arrayListOf(ref.name),
+                arrayListOf(client.rawUrl(ref.vpath)),
+                0,
+            )
         } else {
             FileDetailActivity.start(this, ref.vpath, ref.name, 0)
         }
-        finish()
     }
 
     private fun newCollectionDialog() {

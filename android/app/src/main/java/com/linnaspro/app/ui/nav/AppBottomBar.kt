@@ -78,7 +78,7 @@ fun AppBottomBar(
                 .testTag(bottomBarTag)
                 // 最小高度而非固定高度:大字号下双行标签不再被裁掉;
                 // 上限 84dp 防止子项 fillMaxHeight 把整条栏撑到屏幕高度(1.9.62 热点修复)。
-                .heightIn(min = 62.dp, max = 84.dp)
+                .heightIn(min = 68.dp, max = 92.dp)
                 .clip(shape)
                 .background(lin.surface.copy(alpha = .94f))
                 .border(1.dp, lin.outline.copy(alpha = .7f), shape)
@@ -109,6 +109,9 @@ fun AppBottomBar(
                 val interaction = remember { MutableInteractionSource() }
                 Column(
                     Modifier.weight(1f)
+                        // 选中胶囊/按压反馈的高度:之前只有图标+文字的自适应高度(约 35dp),
+                        // 在 62dp 的栏里显得又矮又小(用户反馈「按压样式高度还是低了」)。
+                        .heightIn(min = 52.dp, max = 72.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(bg)
                         .selectable(
@@ -130,13 +133,13 @@ fun AppBottomBar(
                     Icon(
                         painterResource(item.second), null,
                         tint = tint,
-                        modifier = Modifier.size(21.dp).scale(iconScale),
+                        modifier = Modifier.size(22.dp).scale(iconScale),
                     )
                     Text(
                         stringResource(item.third),
                         color = tint,
-                        fontSize = 11.sp,
-                        lineHeight = 11.sp,
+                        fontSize = 11.5.sp,
+                        lineHeight = 12.sp,
                         fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
                         maxLines = 2,
                         textAlign = TextAlign.Center,

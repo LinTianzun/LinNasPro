@@ -352,10 +352,23 @@ func (d *deviceRegistry) clear() {
 	d.mu.Unlock()
 }
 
+// deviceGateExempt 报告该路径是否豁免「设备禁止」校验。
+// 登录链路必须豁免:被禁设备否则无法登录去解禁自己(App 侧表现为「登录不上」)。
+func deviceGateExempt(path string) bool {
+	switch path {
+	case "/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/me",
+		"/api/setup/status", "/api/app/version":
+		return true
+	}
+	return strings.HasPrefix(path, "/api/pair/") || strings.HasPrefix(path, "/api/discover")
+}
+
 // recordDevice middleware records every client touch (best effort).
 func (s *Server) recordDevice(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/health" {
+		// 登录 / 状态 / 配对 永远不被「设备禁止」拦截:设备被禁后用户仍需能登录
+		// 进「设备管理」解禁,否则会把自己永久锁在门外(App 报「登录不上」)。
+		if !deviceGateExempt(r.URL.Path) {
 			ip, ua := clientIP(r), r.UserAgent()
 			did := r.Header.Get("X-Device-Id")
 			if s.devices.blocked(ip, ua, did) {
