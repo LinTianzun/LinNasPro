@@ -44,8 +44,8 @@ android {
         applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 186
-        versionName = "1.9.84"
+        versionCode = 187
+        versionName = "1.9.85"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 只打包手机需要的 ABI,去掉 x86/x86_64 的 native 库,减小安装包体积。
         ndk {

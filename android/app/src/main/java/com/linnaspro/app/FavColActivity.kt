@@ -307,11 +307,11 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                             CollectionRow(col) { openCollection(col) }
                         }
                     }
-                    else -> Column(Modifier.fillMaxSize()) {
-                        if (ui.folders.isNotEmpty()) {
-                            FolderChips(ui.folders, ui.favorites.size) { f -> openFolder(f) }
-                        }
-                        if (ui.favorites.isEmpty()) {
+                    // 收藏页像文件夹一样:先把收藏夹列出来,再列「还没归进任何收藏夹」的收藏。
+                    else -> {
+                        val grouped = ui.folders.flatMap { f -> f.entries.map { it.vpath } }.toSet()
+                        val loose = ui.favorites.filter { it.vpath !in grouped }
+                        if (ui.folders.isEmpty() && loose.isEmpty()) {
                             EmptyStateCard(
                                 EmptyKind.Files,
                                 stringResource(R.string.favorites_empty_title),
@@ -321,15 +321,19 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                             LazyColumn(
                                 Modifier.fillMaxSize(),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                    start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp,
+                                    start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                items(ui.favorites, key = { it.vpath }) { ref ->
+                                items(ui.folders, key = { "folder:" + it.id }) { f ->
+                                    FolderRow(f) { openFolder(f) }
+                                }
+                                items(loose, key = { "fav:" + it.vpath }) { ref ->
                                     FavoriteRow(
                                         ref,
                                         onClick = { openFavorite(ref) },
                                         onLong = { favoriteMenu(ref) },
+                                        onMore = { favoriteActions(ref, null) },
                                     )
                                 }
                             }
@@ -395,6 +399,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         ref: FavoritesStore.Ref,
         onClick: () -> Unit,
         onLong: () -> Unit = {},
+        onMore: (() -> Unit)? = null,
     ) {
         val lin = LocalLinNasColors.current
         val view = LocalView.current
@@ -466,6 +471,78 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (onMore != null) {
+                MoreButton(onMore)
+            }
+        }
+    }
+
+    /** 行尾「更多」按钮:点开菜单(查看详情 / 移动 / 复制 / 取消)。 */
+    @Composable
+    private fun MoreButton(onClick: () -> Unit) {
+        val lin = LocalLinNasColors.current
+        val view = LocalView.current
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable {
+                    Haptics.tap(view)
+                    onClick()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_more), null,
+                tint = lin.textDim, modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+
+    /** 收藏夹行:和图省里文件夹一样,右上角箭头进入下一层。 */
+    @Composable
+    private fun FolderRow(f: FavFolder, onClick: () -> Unit) {
+        val lin = LocalLinNasColors.current
+        val view = LocalView.current
+        val interaction = rememberPressSource()
+        Row(
+            Modifier.fillMaxWidth()
+                .linPressScale(interaction, pressedScale = 0.985f, pressedAlpha = 0.9f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(linCardBackground(raised = true))
+                .border(1.dp, lin.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                .clickable(interactionSource = interaction, indication = null) {
+                    Haptics.tap(view)
+                    onClick()
+                }
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
+                    .background(lin.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_folder), null,
+                    tint = lin.primary, modifier = Modifier.size(17.dp),
+                )
+            }
+            Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                Text(
+                    f.name, fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
+                    color = lin.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    stringResource(R.string.favcol_folder_sub, f.count),
+                    fontSize = 11.sp, color = lin.textDim,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Icon(
+                painterResource(R.drawable.ic_chevron), null,
+                tint = lin.textDim.copy(alpha = .8f), modifier = Modifier.size(15.dp),
+            )
         }
     }
 
@@ -481,93 +558,91 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             )
             return
         }
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            modifier = Modifier.fillMaxSize(),
+        LazyColumn(
+            Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            gridItems(col.entries, key = { it.vpath }) { e ->
-                CollectionTile(e) { openEntry(e) }
+            items(col.entries, key = { it.vpath }) { e ->
+                CollectionEntryRow(
+                    e,
+                    onClick = { openEntry(e) },
+                    onMore = { collectionItemActions(col, e) },
+                )
             }
+        }
+    }
+
+    /** 合集里的一行:缩略图 + 名称 + 路径,行尾「更多」。 */
+    @Composable
+    private fun CollectionEntryRow(
+        e: CollectionEntry,
+        onClick: () -> Unit,
+        onMore: () -> Unit,
+    ) {
+        val lin = LocalLinNasColors.current
+        val view = LocalView.current
+        val interaction = rememberPressSource()
+        val media = !e.isDir && (isImage(e.name) || isPlayable(e.name))
+        Row(
+            Modifier.fillMaxWidth()
+                .linPressScale(interaction, pressedScale = 0.985f, pressedAlpha = 0.9f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(linCardBackground(raised = true))
+                .border(1.dp, lin.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                .clickable(interactionSource = interaction, indication = null) {
+                    Haptics.tap(view)
+                    onClick()
+                }
+                .padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(11.dp))
+                    .background(lin.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (media) {
+                    Thumb(client.thumbUrl(e.vpath), Modifier.fillMaxSize())
+                    if (isPlayable(e.name)) {
+                        Box(
+                            Modifier.align(Alignment.Center).size(18.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(androidx.compose.ui.graphics.Color(0x66000000)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_play), null,
+                                tint = androidx.compose.ui.graphics.Color.White,
+                                modifier = Modifier.size(9.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Icon(
+                        painterResource(if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file),
+                        null, tint = lin.primary, modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+            Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                Text(
+                    e.name, fontSize = 13.sp, color = lin.text,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    e.vpath.substringBefore('/', "").ifBlank { "/" } + " · " +
+                        e.vpath.substringAfter('/', "").substringBeforeLast('/'),
+                    fontSize = 10.5.sp, color = lin.textDim,
+                    modifier = Modifier.padding(top = 2.dp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            MoreButton(onMore)
         }
     }
 
     /** 合集里的一格:媒体走缩略图 + 角标名称;目录/其它文件走图标砖。 */
-    @Composable
-    private fun CollectionTile(e: CollectionEntry, onClick: () -> Unit) {
-        val lin = LocalLinNasColors.current
-        val view = LocalView.current
-        val interaction = rememberPressSource()
-        val media = isImage(e.name) || isPlayable(e.name)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .linPressScale(interaction, pressedScale = 0.96f, pressedAlpha = 0.9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(lin.surfaceHigh)
-                .border(1.dp, lin.outline.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                .clickable(interactionSource = interaction, indication = null) {
-                    Haptics.tap(view)
-                    onClick()
-                },
-        ) {
-            if (media) {
-                Thumb(client.thumbUrl(e.vpath), Modifier.fillMaxSize())
-                if (isPlayable(e.name)) {
-                    Box(
-                        Modifier.align(Alignment.Center).size(30.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(androidx.compose.ui.graphics.Color(0x66000000)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_play), null,
-                            tint = androidx.compose.ui.graphics.Color.White,
-                            modifier = Modifier.size(14.dp),
-                        )
-                    }
-                }
-                // 底部名称带:整格压一层自上而下的暗渐变,名称始终可读
-                Column(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    androidx.compose.ui.graphics.Color.Transparent,
-                                    androidx.compose.ui.graphics.Color(0xCC000000),
-                                ),
-                            ),
-                        )
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                ) {
-                    Text(
-                        e.name, fontSize = 10.sp, color = androidx.compose.ui.graphics.Color.White,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            } else {
-                Column(
-                    Modifier.fillMaxSize().padding(8.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        painterResource(if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file), null,
-                        tint = lin.primary, modifier = Modifier.size(22.dp),
-                    )
-                    Text(
-                        e.name, fontSize = 10.sp, color = lin.textDim, maxLines = 2,
-                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.padding(top = 5.dp),
-                    )
-                }
-            }
-        }
-    }
-
     /** Coil 缩略图(AndroidView 包 ImageView,与文件页同一写法,不引入 coil-compose)。 */
     @Composable
     private fun Thumb(url: String, modifier: Modifier) {
@@ -609,50 +684,6 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     /** 收藏页顶部收藏夹入口(横向 chips,末位「全部收藏」计数)。 */
-    @Composable
-    private fun FolderChips(folders: List<FavFolder>, favCount: Int, onOpen: (FavFolder) -> Unit) {
-        val lin = LocalLinNasColors.current
-        androidx.compose.foundation.lazy.LazyRow(
-            Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(folders, key = { it.id }) { f ->
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(lin.surfaceHigh)
-                        .border(1.dp, lin.outline.copy(alpha = 0.4f), RoundedCornerShape(999.dp))
-                        .clickable { onOpen(f) }
-                        .padding(horizontal = 11.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_folder), null,
-                        tint = lin.primary, modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        f.name,
-                        fontSize = 12.sp, color = lin.text,
-                        modifier = Modifier.padding(start = 5.dp),
-                        maxLines = 1,
-                    )
-                    Text(
-                        " ${f.count}",
-                        fontSize = 11.sp, color = lin.textDim,
-                    )
-                }
-            }
-            item {
-                Text(
-                    stringResource(R.string.favcol_all_favorites, favCount),
-                    fontSize = 11.5.sp, color = lin.textDim,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 11.dp),
-                )
-            }
-        }
-    }
-
     /** 收藏夹详情:条目列表,点击直接查看,长按移出收藏夹。 */
     @Composable
     private fun FolderDetail(f: FavFolder) {
@@ -674,9 +705,161 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                     FavoritesStore.Ref(item.vpath, item.name, item.isDir),
                     onClick = { openFavoriteItem(item) },
                     onLong = { removeFromFolder(f, item) },
+                    onMore = { folderItemActions(f, item) },
                 )
             }
         }
+    }
+
+    // ---------- 行尾「更多」菜单(查看详情 / 移动 / 复制 / 取消) ----------
+
+    /** 收藏条目的更多菜单:查看详情、移动到收藏夹、复制链接、取消收藏。 */
+    private fun favoriteActions(ref: FavoritesStore.Ref, fromFolder: FavFolder?) {
+        val actions = arrayListOf<Pair<String, () -> Unit>>()
+        actions += getString(R.string.favcol_action_detail) to {
+            FileDetailActivity.start(this, ref.vpath, ref.name, 0)
+        }
+        actions += getString(R.string.favcol_action_move) to {
+            moveToFolderDialog(ref, fromFolder)
+        }
+        actions += getString(R.string.favcol_action_copy_link) to { copyLink(ref.vpath) }
+        if (fromFolder != null) {
+            actions += getString(R.string.favcol_action_remove_folder) to {
+                val f = fromFolder
+                lifecycleScope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching { client.favFolderRemove(f.id, listOf(ref.vpath)) }.isSuccess
+                    }
+                    if (ok) {
+                        ServerFavorites.invalidate()
+                        loadFolder(f)
+                        load()
+                        toast(getString(R.string.favcol_removed))
+                    } else {
+                        toast(getString(R.string.favcol_failed))
+                    }
+                }
+            }
+        } else {
+            actions += getString(R.string.favcol_action_unfav) to { unfavorite(ref) }
+        }
+        showActionSheet(ref.name, actions)
+    }
+
+    /** 收藏夹里的一条:除「移出收藏夹」外,与收藏条目一致。 */
+    private fun folderItemActions(f: FavFolder, item: FavoriteItem) {
+        favoriteActions(FavoritesStore.Ref(item.vpath, item.name, item.isDir), f)
+    }
+
+    /** 合集条目的更多菜单:查看详情、移动到其它合集、复制到其它合集、从合集移除。 */
+    private fun collectionItemActions(col: Collection, e: CollectionEntry) {
+        showActionSheet(
+            e.name,
+            listOf(
+                getString(R.string.favcol_action_detail) to {
+                    FileDetailActivity.start(this, e.vpath, e.name, 0)
+                },
+                getString(R.string.favcol_action_move) to { moveToCollectionDialog(col, e, copy = false) },
+                getString(R.string.favcol_action_copy_to) to { moveToCollectionDialog(col, e, copy = true) },
+                getString(R.string.favcol_action_remove_col) to { removeFromCollection(col, e) },
+            ),
+        )
+    }
+
+    /** 统一的底部动作菜单(系统 Dialog 列表,和本页其它弹层风格一致)。 */
+    private fun showActionSheet(title: String, actions: List<Pair<String, () -> Unit>>) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
+                actions.getOrNull(which)?.second?.invoke()
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    /** 把一个收藏移动到收藏夹(也可移出当前收藏夹)。 */
+    private fun moveToFolderDialog(ref: FavoritesStore.Ref, fromFolder: FavFolder?) {
+        val targets = ui.folders.filter { fromFolder == null || it.id != fromFolder.id }
+        if (targets.isEmpty()) {
+            toast(getString(R.string.favcol_no_folder))
+            return
+        }
+        val names = targets.map { it.name }.toTypedArray()
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.favcol_move_pick)
+            .setItems(names) { _, which ->
+                val target = targets[which]
+                lifecycleScope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching {
+                            client.favFolderAdd(target.id, listOf(ref.vpath))
+                            if (fromFolder != null) client.favFolderRemove(fromFolder.id, listOf(ref.vpath))
+                        }.isSuccess
+                    }
+                    if (ok) {
+                        ServerFavorites.invalidate()
+                        load()
+                        fromFolder?.let { loadFolder(it) }
+                        toast(getString(R.string.favcol_moved))
+                    } else {
+                        toast(getString(R.string.favcol_failed))
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    /** 把合集里的一条移动/复制到其它合集。 */
+    private fun moveToCollectionDialog(col: Collection, e: CollectionEntry, copy: Boolean) {
+        val targets = ui.collections.filter { it.id != col.id }
+        if (targets.isEmpty()) {
+            toast(getString(R.string.favcol_no_other_col))
+            return
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(if (copy) R.string.favcol_copy_pick else R.string.favcol_move_pick)
+            .setItems(targets.map { it.name }.toTypedArray()) { _, which ->
+                val target = targets[which]
+                lifecycleScope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching {
+                            client.collectionAddEntries(target.id, listOf(e.vpath))
+                            if (!copy) client.collectionRemoveEntries(col.id, listOf(e.vpath))
+                        }.isSuccess
+                    }
+                    if (ok) {
+                        load(keepOpen = col.id)
+                        toast(getString(if (copy) R.string.favcol_copied_to else R.string.favcol_moved))
+                    } else {
+                        toast(getString(R.string.favcol_failed))
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    /** 从合集里移除一条(不取消收藏)。 */
+    private fun removeFromCollection(col: Collection, e: CollectionEntry) {
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { client.collectionRemoveEntries(col.id, listOf(e.vpath)) }.isSuccess
+            }
+            if (ok) {
+                load(keepOpen = col.id)
+                toast(getString(R.string.favcol_removed))
+            } else {
+                toast(getString(R.string.favcol_failed))
+            }
+        }
+    }
+
+    /** 复制条目的直链到剪贴板,便于粘贴分享。 */
+    private fun copyLink(vpath: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(vpath, client.rawUrl(vpath)))
+        toast(getString(R.string.favcol_copied))
     }
 
     private fun openFavoriteItem(item: FavoriteItem) {
@@ -1140,20 +1323,8 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     private fun openFavorite(ref: FavoritesStore.Ref) {
-        if (ref.isDir) {
-            // 目录收藏:本页弹层浏览(与合集里的目录一致),不跳文件页。
-            browseDir(ref.vpath, ref.name)
-        } else if (isImage(ref.name)) {
-            ImageActivity.start(
-                this,
-                arrayListOf(ref.vpath),
-                arrayListOf(ref.name),
-                arrayListOf(client.rawUrl(ref.vpath)),
-                0,
-            )
-        } else {
-            FileDetailActivity.start(this, ref.vpath, ref.name, 0)
-        }
+        // 点内容即开始播放/查看:目录 → 页内浏览,图片 → 查看器,音视频 → 播放器,其它 → 详情页。
+        openFavoriteItem(FavoriteItem(ref.vpath, ref.name, ref.isDir))
     }
 
     private fun newCollectionDialog() {

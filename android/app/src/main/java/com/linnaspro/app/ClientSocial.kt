@@ -16,11 +16,12 @@ data class FavoriteItem(
     val addedAt: Long = 0L,
 )
 
-/** 一个收藏夹(把收藏归类),entries 是其中的 vpath 数量。 */
+/** 一个收藏夹(把收藏归类);entries 是其中的具体条目,count 仅作展示。 */
 data class FavFolder(
     val id: String,
     val name: String,
     val count: Int,
+    val entries: List<FavoriteItem> = emptyList(),
 )
 
 /** GET /api/favorites → 当前账号的收藏列表(Web 端同款数据)。 */
@@ -53,10 +54,22 @@ internal fun LinNasProClient.favFolders(): List<FavFolder> {
     val arr = JSONObject(get("/api/favfolders")).optJSONArray("items") ?: JSONArray()
     return (0 until arr.length()).mapNotNull { i ->
         arr.optJSONObject(i)?.let {
+            val entriesArr = it.optJSONArray("entries") ?: JSONArray()
+            val entries = (0 until entriesArr.length()).mapNotNull { i ->
+                entriesArr.optJSONObject(i)?.let { e ->
+                    FavoriteItem(
+                        vpath = e.optString("vpath"),
+                        name = e.optString("name"),
+                        isDir = e.optBoolean("isDir"),
+                        addedAt = e.optLong("addedAt"),
+                    )
+                }
+            }.filter { e -> e.vpath.isNotBlank() }
             FavFolder(
                 id = it.optString("id"),
                 name = it.optString("name"),
-                count = it.optJSONArray("entries")?.length() ?: 0,
+                count = entries.size,
+                entries = entries,
             )
         }
     }.filter { it.id.isNotBlank() }
