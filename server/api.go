@@ -347,7 +347,7 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/overview": true, "/api/alerts": true, "/api/notifications": true, "/api/ls": true,
 	"/api/size": true, "/api/info": true, "/api/subtitle": true,
 	"/api/subtitle/content": true, "/api/raw": true, "/api/stream": true,
-	"/api/thumb": true, "/api/search": true, "/api/search/content": true,
+	"/api/thumb": true, "/api/video/frame": true, "/api/search": true, "/api/search/content": true,
 	"/api/files/by-kind":  true,
 	"/api/counts":         true,
 	"/api/content/status": true, "/api/media": true, "/api/media/stats": true, "/api/index/status": true,

@@ -397,3 +397,13 @@ P0 8 条 / P1 10 条 / P2 5 条。**复杂度**：S 6 条 / M 8 条 / L 9 条。
 - **验证**：web 52 文件 / 365 单测全绿、vue-tsc 零错误、vite build 通过；e2e aggregate 18/18；QA 两轮验证，第 1 轮 ROUTE: Engineer（P0），修复后第 2 轮 ROUTE: NoOne。
 - **QA 自修**：`web/e2e/aggregate.spec.ts` 陈旧选择器 `.agg__grid` → `.agscope__grid`（批 1 起陈旧，测试代码 ROUTE: QA）。
 - **遗留**：真机触摸三手势/幻灯片/旋转/窄屏需手工验收（无浏览器手势单测）；UI 产物仍未更新（server/ui/dist 由主理人统一 build:embed → go build）。
+
+### 13.9 批 3 完成、版本升级与构建落地（2026-12-06）
+
+批 3（收尾批）三块全部落地，QA 验证后统一升版与构建：
+- **R20 悬停预览**：服务端新增 `GET /api/video/frame?vpath=&t=&w=`（复用 ffmpeg `-ss` 前置快搜 + thumb 缓存/ETag 链路，缓存键含 t 隔离时间点，无 ffmpeg 503、失败短缓存 5 分钟）；前端 `seekPreview.ts` 纯函数 + PlayerModal 150ms 防抖 tooltip + 请求序号防旧帧覆盖，失败静默降级为时间文字。
+- **R10 文件夹拼贴**：`useCover` 纳入文件夹子项拼贴（2×2 grid），IntersectionObserver 视口内懒加载 + 模块级 `loadedFolders` Set 一次性加载；合集用现有 `collEntries` 零额外 ls，分享/回收站仍零请求。
+- **R23**：MusicView 三态 emoji 改 `repeat`/`repeat-1`/`shuffle` SVG。
+- 改动：服务端 `media.go`/`routes.go`/`api.go`（白名单）+ `video_frame_test.go`；前端 `seekPreview.ts`+test、`files.ts`、`PlayerModal.vue`、`useCover.ts`+test、`AggCard.vue`、`MusicView.vue`。
+- **版本升级（用户拍板）**：Web 2.4.0 → **2.5.0**；服务端原计划 1.18.27 → 1.18.28，但期间并发工作流已先提交服务端 **1.18.29**（`75a2f026` 保险箱导入查重修复），故本批文档统一对齐到 **1.18.29**。Android 本批无改动不升（1.9.90）。已同步 README / PLAN / CHANGELOG / RELEASING / AGENTS / ARCHITECTURE / DEVELOPMENT_STATUS / web/README 的版本声明。
+- **构建落地**：`npm run build:embed` → `go build` → 重启 52780 实例 → curl 验证新 UI 生效。

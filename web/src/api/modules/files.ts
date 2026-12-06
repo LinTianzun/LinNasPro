@@ -145,6 +145,20 @@ export function thumbUrl(vpath: string, w = 320): string {
   return streamUrl(`/api/thumb?w=${w}&vpath=${encodeURIComponent(vpath)}`)
 }
 
+/**
+ * R20:视频在指定时间点的预览画面地址(<img src> 用,带 token)。
+ * 与 thumbUrl 一样走 ?token= 鉴权;服务端无 ffmpeg / 非视频 / 解码失败时返回
+ * 503/415/404,调用方用 img.onerror 静默降级为「仅时间文字」。
+ */
+export function frameUrl(vpath: string, t: number, w = 200): string {
+  const q = new URLSearchParams({
+    vpath,
+    t: String(t),
+    w: String(w),
+  })
+  return streamUrl(`/api/video/frame?${q.toString()}`)
+}
+
 /** 切换「不在媒体库展示」:hidden=true 隐藏,hidden=false 恢复。 */
 export function mediaHide(vpath: string, hidden: boolean): Promise<{ ok: boolean; hidden: boolean; mediaHide: string[] }> {
   return api('/api/libs/media-hide', { method: 'POST', body: { vpath, hidden } })

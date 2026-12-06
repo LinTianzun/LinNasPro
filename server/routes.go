@@ -115,6 +115,8 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/raw", accessUser, (*Server).handleRaw},
 	{http.MethodGet, "/api/stream", accessUser, (*Server).handleStream},
 	{http.MethodGet, "/api/thumb", accessUser, (*Server).handleThumb},
+	// R20:视频进度条悬停预览(指定时间点抽帧),与 thumb 同走 Resolve + accessUser 守卫。
+	{http.MethodGet, "/api/video/frame", accessUser, (*Server).handleVideoFrame},
 	{http.MethodGet, "/api/search", accessUser, (*Server).handleSearch},
 	// 跨库按类型列文件(我的文件 → 按类型)
 	{http.MethodGet, "/api/files/by-kind", accessUser, (*Server).handleFilesByKind},
@@ -190,6 +192,8 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/vault/import", accessUser, (*Server).handleVaultImport},
 	{http.MethodPost, "/api/vault/export", accessUser, (*Server).handleVaultExport},
 	{http.MethodGet, "/api/vault/tasks", accessUser, (*Server).handleVaultTaskList},
+	{http.MethodPost, "/api/vault/tasks/pause", accessUser, (*Server).handleVaultTaskPause},
+	{http.MethodPost, "/api/vault/tasks/resume", accessUser, (*Server).handleVaultTaskResume},
 	{http.MethodGet, "/api/vault/task", accessUser, (*Server).handleVaultTaskGet},
 	{http.MethodPost, "/api/vault/migrate", accessUser, (*Server).handleVaultMigrate},
 	{http.MethodPost, "/api/vault/rename", accessUser, (*Server).handleVaultRename},

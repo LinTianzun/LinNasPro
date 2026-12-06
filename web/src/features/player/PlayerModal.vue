@@ -5,11 +5,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import { usePlayerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
-import { rawUrl, thumbUrl } from '@/api/modules/files'
+import { frameUrl, rawUrl, thumbUrl } from '@/api/modules/files'
 import { subtitleList, playbackGet, playbackSet, type SubTrack } from '@/api/modules/media'
 import { streamUrl, withToken } from '@/api/client'
 import { loadLocalPos, resumePosition, saveLocalPos, shouldClear, shouldSave } from '@/lib/playerKit'
 import { clampRate, SPEEDS, stepRate } from '@/lib/playerRate'
+import { seekPreviewRatio, seekPreviewTime } from '@/lib/seekPreview'
 import { closeMenu, toggleMenu, type PlayerMenu } from '@/lib/playerMenu'
 import { useMusicStore } from '@/stores/music'
 import * as engine from '@/lib/audioEngine'
@@ -172,6 +173,80 @@ function fmtClock(s: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`
 }
 
+// ---------- R20:进度条悬停画面预览 ----------
+// 默认只显示时间文字;服务端有截图能力(200)才叠加画面。503/404/无 ffmpeg
+// 一律静默降级,不弹错、不刷屏。请求用序号 + 定时器清理,防止旧响应覆盖新位置。
+const seekHover = ref(false)
+const previewTime = ref(0)
+const previewRatio = ref(0)
+const previewImg = ref('')
+// clamp 保证 140px 宽的浮层在窄屏两端也不会溢出容器。
+const previewLeft = computed(() => `clamp(70px, ${(previewRatio.value * 100).toFixed(2)}%, calc(100% - 70px))`)
+let previewTimer: number | null = null
+let previewSeq = 0
+let previewImage: HTMLImageElement | null = null
+
+/** 丢弃在途预加载:先摘回调再清 src,避免触发 onerror 误伤新一轮请求。 */
+function abortPreviewImage(): void {
+  if (!previewImage) return
+  previewImage.onload = null
+  previewImage.onerror = null
+  previewImage.src = ''
+  previewImage = null
+}
+
+/** 清掉定时器、在途请求与画面;移出/跳播/换源/关窗都走这里。 */
+function clearSeekPreview(): void {
+  if (previewTimer !== null) {
+    window.clearTimeout(previewTimer)
+    previewTimer = null
+  }
+  abortPreviewImage()
+  previewSeq++
+  seekHover.value = false
+  previewImg.value = ''
+}
+
+function onSeekHover(e: MouseEvent): void {
+  // 音频与保险箱直链(无 vpath)不请求截图,仍可显示时间文字。
+  if (!isVideo.value) return
+  const el = e.currentTarget as HTMLElement | null
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  previewTime.value = seekPreviewTime(e.clientX, rect, duration.value)
+  previewRatio.value = seekPreviewRatio(e.clientX, rect)
+  seekHover.value = true
+  if (previewTimer !== null) window.clearTimeout(previewTimer)
+  const t = previewTime.value
+  previewTimer = window.setTimeout(() => {
+    previewTimer = null
+    loadPreviewFrame(t)
+  }, 150)
+}
+
+function loadPreviewFrame(t: number): void {
+  const item = cur.value
+  if (!item?.path || item.src) return
+  abortPreviewImage()
+  const seq = ++previewSeq
+  // 新一轮请求先抹掉上一位置的画面,避免新时间配上旧画面的错配闪烁。
+  previewImg.value = ''
+  const url = frameUrl(item.path, t, 200)
+  const img = new Image()
+  previewImage = img
+  img.decoding = 'async'
+  img.onload = () => {
+    // 序号不符说明鼠标已移到别处 / 已跳播 / 已关窗,旧帧直接丢弃。
+    if (seq !== previewSeq) return
+    previewImg.value = url
+  }
+  img.onerror = () => {
+    // 失败静默降级:保留 previewImg='' → tooltip 只显示时间文字。
+    if (seq === previewSeq) previewImg.value = ''
+  }
+  img.src = url
+}
+
 // ---------- 换源与恢复 ----------
 let saveTimer: number | null = null
 
@@ -179,6 +254,7 @@ watch(
   () => [player.open, player.index, player.mode] as const,
   async ([open]) => {
     if (!open || !cur.value) return
+    clearSeekPreview()
     tracks.value = []
     activeTrack.value = 0
     currentTime.value = 0
@@ -296,6 +372,8 @@ function seekBy(sec: number) {
   el.currentTime = Math.max(0, Math.min(el.duration || Infinity, el.currentTime + sec))
 }
 function onSeek(e: Event) {
+  // 点击/拖动跳转即视为结束悬停:立即清理在途预览,避免旧帧覆盖新位置。
+  clearSeekPreview()
   const v = Number((e.target as HTMLInputElement).value)
   if (!isVideo.value) {
     engine.seek(v)
@@ -353,6 +431,7 @@ function onPrev(): boolean {
   return player.prev()
 }
 function close() {
+  clearSeekPreview()
   persistProgress(true)
   player.close()
 }
@@ -521,6 +600,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', onWinResize)
   if (saveTimer !== null) window.clearTimeout(saveTimer)
   if (sleepTicker !== null) window.clearInterval(sleepTicker)
+  clearSeekPreview()
   stopFloatListeners()
 })
 </script>
@@ -589,15 +669,30 @@ onBeforeUnmount(() => {
             <LnIcon :name="playing ? 'pause' : 'play'" :size="18" />
           </button>
           <span class="pl__time">{{ fmtClock(currentTime) }}</span>
-          <input
-            class="pl__seek"
-            type="range"
-            min="0"
-            :max="duration || 0"
-            step="0.5"
-            :value="currentTime"
-            @input="onSeek"
-          >
+          <div class="pl__seek-wrap">
+            <input
+              class="pl__seek"
+              type="range"
+              min="0"
+              :max="duration || 0"
+              step="0.5"
+              :value="currentTime"
+              data-testid="pl-seek"
+              @input="onSeek"
+              @mousemove="onSeekHover"
+              @mouseleave="clearSeekPreview()"
+            >
+            <!-- R20:默认只有时间文字;截图成功才叠加 <img>,失败静默降级。 -->
+            <div
+              v-if="seekHover"
+              class="pl__preview"
+              :style="{ left: previewLeft }"
+              data-testid="pl-seek-preview"
+            >
+              <img v-if="previewImg" class="pl__preview-img" :src="previewImg" alt="">
+              <span class="pl__preview-time">{{ fmtClock(previewTime) }}</span>
+            </div>
+          </div>
           <span class="pl__time">{{ fmtClock(duration) }}</span>
           <button class="pl__btn" type="button" :title="muted ? '取消静音 (M)' : '静音 (M)'" @click="toggleMute">
             <LnIcon :name="muted || volume === 0 ? 'volume-off' : 'volume'" :size="16" />
@@ -835,12 +930,45 @@ onBeforeUnmount(() => {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.pl__seek {
+.pl__seek-wrap {
+  position: relative;
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.pl__seek {
+  width: 100%;
+  min-width: 0;
   height: 4px;
+  margin: 0;
   accent-color: #6ea8fe;
   cursor: pointer;
+}
+/* R20 悬停预览:扁平无阴影,靠 border 区分浮层;失败时只剩时间文字。 */
+.pl__preview {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  z-index: 14;
+  width: 140px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid #2a323e;
+  border-radius: var(--radius-md);
+  background: rgba(20, 24, 31, 0.96);
+  pointer-events: none;
+}
+.pl__preview-img { width: 100%; height: 79px; object-fit: cover; display: block; }
+.pl__preview-time {
+  width: 100%;
+  padding: 2px 0;
+  font-size: var(--fs-xs);
+  color: #eee;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 .pl__vol { width: 84px; height: 4px; accent-color: #6ea8fe; cursor: pointer; flex: none; }
 .pl__rate-label { font-size: var(--fs-xs); font-weight: 700; }

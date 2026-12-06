@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
@@ -306,6 +307,173 @@ func (s *Server) cleanThumbCache() (legacy, stale int) {
 		}
 	}
 	return legacy, stale
+}
+
+// ---- seek 画面预览(R20:进度条悬停预览) ----
+
+const (
+	// frameDefaultWidth 是悬停预览默认宽度;方案约定 160~240 之间。
+	frameDefaultWidth = 200
+	frameMinWidth     = 64
+	frameMaxWidth     = 640
+	// frameMaxSeek 限制 seek 时间点(24h),避免异常参数制造海量缓存文件。
+	frameMaxSeek = 24 * 3600.0
+)
+
+// frameFFmpeg 是 findFFmpeg 的可注入替身:单测覆盖「无 ffmpeg → 503」分支时
+// 不能依赖真实可执行文件,故留一个 seam。生产始终走 findFFmpeg。
+var frameFFmpeg = findFFmpeg
+
+// parseFrameSeek 解析 ?t= 秒数:缺省 0;负数夹到 0;NaN/Inf 视为非法参数。
+func parseFrameSeek(raw string) (float64, bool) {
+	if raw == "" {
+		return 0, true
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, false
+	}
+	if v < 0 {
+		v = 0
+	}
+	if v > frameMaxSeek {
+		v = frameMaxSeek
+	}
+	return v, true
+}
+
+// parseFrameWidth 解析 ?w= 宽度:非法值回退默认;越界夹到 [64,640]。
+func parseFrameWidth(raw string) int {
+	if raw == "" {
+		return frameDefaultWidth
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return frameDefaultWidth
+	}
+	if n < frameMinWidth {
+		return frameMinWidth
+	}
+	if n > frameMaxWidth {
+		return frameMaxWidth
+	}
+	return n
+}
+
+// handleVideoFrame 生成视频在指定时间点的 JPEG 画面,供播放器进度条悬停预览。
+// GET /api/video/frame?vpath=/lib1/a.mp4&t=12.5&w=200
+// 路径校验走 Config.Resolve(与 /api/thumb 完全一致,不绕过虚拟路径边界),
+// 仅视频可用;无 ffmpeg → 503、非视频 → 415、路径非法/不存在 → 400/404、
+// 解码失败 → 404(让前端静默回退为「仅时间文字」,不刷 500)。
+func (s *Server) handleVideoFrame(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	seek, ok := parseFrameSeek(q.Get("t"))
+	if !ok {
+		writeErr(w, 400, "t 参数非法")
+		return
+	}
+	width := parseFrameWidth(q.Get("w"))
+	vp := q.Get("vpath")
+	_, abs, err := s.cfg.Resolve(vp)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	if s.inVault(abs) {
+		writeErr(w, 403, "请通过「隐私保险箱」访问")
+		return
+	}
+	info, err := os.Stat(abs)
+	if err != nil || info.IsDir() {
+		writeErr(w, 404, "文件不存在")
+		return
+	}
+	if !isVideoExt(fileExt(abs)) {
+		writeErr(w, 415, "仅支持视频画面预览")
+		return
+	}
+	s.serveVideoFrame(w, r, abs, width, seek, info)
+}
+
+// serveVideoFrame 复用缩略图的磁盘缓存目录与调度器:缓存键含时间点,
+// 不同 t 互不覆盖;生成失败走 generateThumbOnce 的 5 分钟短缓存,
+// 成功后落盘并由 serveThumbFile 给出 7 天长缓存 + ETag/304 协商。
+func (s *Server) serveVideoFrame(w http.ResponseWriter, r *http.Request, abs string, width int, seek float64, info os.FileInfo) {
+	name := frameCacheName(seek, width, info.ModTime().UnixNano())
+	out := filepath.Join(s.thumbCacheDir(abs), name)
+	if _, err := os.Stat(out); err != nil {
+		ff := frameFFmpeg()
+		if ff == "" {
+			writeErr(w, 503, "未安装 ffmpeg,无法生成预览画面")
+			return
+		}
+		genErr := generateThumbOnce(out, func() error {
+			return generateSeekFrame(ff, abs, out, width, seek, info.ModTime().UnixNano())
+		})
+		if genErr != nil {
+			// 视频末尾 seek 常取不到帧,属常态:404 让前端静默降级,不刷 500。
+			writeErr(w, 404, "无法生成预览画面")
+			return
+		}
+	}
+	f, err := os.Open(out)
+	if err != nil {
+		writeErr(w, 500, "读取预览画面失败")
+		return
+	}
+	defer f.Close()
+	etag := frameETag(abs, info.Size(), info.ModTime().UnixNano(), width, seek)
+	serveThumbFile(w, r, name, etag, info.ModTime(), f)
+}
+
+// frameCacheName 以毫秒表示时间点,保证同一秒内的不同 t 也各自独立缓存;
+// 同时带上宽度与源文件 mtime,源文件被替换后旧缓存自然失效。
+func frameCacheName(seek float64, width int, modNano int64) string {
+	ms := int64(math.Round(seek * 1000))
+	return fmt.Sprintf("frame_%d_%d_%d.jpg", ms, width, modNano)
+}
+
+// frameETag 在 thumbETag 的「源文件身份 + 宽度」基础上再算入时间点,
+// 使浏览器缓存按 t 区分,不会把 t=10 的画面复用到 t=20。
+func frameETag(abs string, size, modNano int64, width int, seek float64) string {
+	ms := int64(math.Round(seek * 1000))
+	sum := sha1.Sum([]byte(fmt.Sprintf("%s|%d|%d|%d|%d|frame", strings.ToLower(filepath.Clean(abs)), size, modNano, width, ms)))
+	return `"` + hex.EncodeToString(sum[:16]) + `"`
+}
+
+// generateSeekFrame 用 ffmpeg 在指定时间点抽一帧 JPEG。
+// -ss 放在 -i 前做快速 seek;时间点字符串与缓存键同源(毫秒折算),
+// 避免「缓存按 t=12.5、命令却按 t=12.5001」的细微不一致。
+func generateSeekFrame(ff, abs, out string, width int, seek float64, modNano int64) error {
+	tmp := out + "." + strconv.FormatInt(modNano, 36) + ".tmp.jpg"
+	t := strconv.FormatFloat(float64(int64(math.Round(seek*1000)))/1000, 'f', 3, 64)
+	args := []string{
+		"-v", "error", "-nostdin",
+		"-ss", t,
+		"-i", abs,
+		"-frames:v", "1",
+		"-vf", fmt.Sprintf("scale=%d:-2", width),
+		"-q:v", "4",
+		"-f", "image2",
+		"-y", tmp,
+	}
+	cmd := exec.Command(ff, args...)
+	cmd.SysProcAttr = hiddenProcAttr()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		_ = os.Remove(tmp)
+		return errors.New("生成预览画面失败: " + strings.TrimSpace(stderr.String()))
+	}
+	if st, err := os.Stat(tmp); err != nil || st.Size() == 0 {
+		_ = os.Remove(tmp)
+		return errors.New("预览画面生成失败")
+	}
+	if err := os.Rename(tmp, out); err != nil {
+		_ = os.Remove(tmp)
+		return errors.New("预览画面生成失败")
+	}
+	return nil
 }
 
 // ---- 转码流 ----

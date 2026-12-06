@@ -53,10 +53,12 @@ const plPickOpen = ref(false)
 const plPickTrack = ref<{ path: string; name: string } | null>(null)
 const plPickName = ref('')
 
+// R23:三态 emoji(⥁/⥂/⤨)改用批 1 已在 lib/icons.ts 注册的 SVG 名,
+// 与 PlayerModal 顶栏循环按钮同一套图标;切换顺序 / label / toast 文案全部保持不变。
 const LOOP_UI: { key: LoopMode; icon: string; label: string; next: string }[] = [
-  { key: 'list', icon: '⥁', label: '列表播放', next: '单曲循环' },
-  { key: 'one', icon: '⥂', label: '单曲循环', next: '随机播放' },
-  { key: 'random', icon: '⤨', label: '随机播放', next: '列表播放' },
+  { key: 'list', icon: 'repeat', label: '列表播放', next: '单曲循环' },
+  { key: 'one', icon: 'repeat-1', label: '单曲循环', next: '随机播放' },
+  { key: 'random', icon: 'shuffle', label: '随机播放', next: '列表播放' },
 ]
 
 async function load() {
@@ -358,8 +360,8 @@ const currentSize = computed(() => {
         </div>
 
         <div class="player-card__controls">
-          <button class="player-card__ctl" type="button" :title="`${loopMeta.label} (点击切换${loopMeta.next})`" @click="cycleLoop">
-            <span class="player-card__loop">{{ loopMeta.icon }}</span>
+          <button class="player-card__ctl" type="button" data-testid="music-loop" :title="`${loopMeta.label} (点击切换${loopMeta.next})`" @click="cycleLoop">
+            <LnIcon class="player-card__loop" :name="loopMeta.icon" :size="22" />
           </button>
           <button class="player-card__ctl" type="button" title="上一首" @click="prevTrack">
             <LnIcon name="prev" :size="22" />
@@ -589,7 +591,7 @@ const currentSize = computed(() => {
   box-shadow: 0 10px 26px color-mix(in srgb, var(--l-primary) 42%, transparent);
 }
 .player-card__ctl--main:hover { color: var(--l-on-primary); background: var(--l-primary); filter: brightness(1.06); transform: scale(1.03); }
-.player-card__loop { font-size: 22px; line-height: 1; }
+.player-card__loop { display: inline-flex; }
 .player-card__sleep-wrap { position: relative; }
 .player-card__sleep { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); min-width: 140px; padding: var(--sp-1); background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); box-shadow: 0 8px 24px rgb(15 23 42 / 0.35); box-shadow: 0 8px 24px color-mix(in srgb, var(--l-ink) 35%, transparent); z-index: 300; }
 .player-card__sleep-item { display: block; width: 100%; min-height: 34px; padding: 0 var(--sp-3); border-radius: var(--radius-sm); font-size: var(--fs-sm); color: var(--l-text); text-align: left; white-space: nowrap; }

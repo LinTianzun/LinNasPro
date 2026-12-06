@@ -51,11 +51,16 @@ const coverAllowed = computed(() => props.scope === 'favorites' || props.scope =
 const hasMenu = computed(() => props.moreActions.length > 0)
 const cover = useCover({
   vpath: () => props.row.vpath || '',
-  // 失效条目不再发缩略图请求(必然 404),直接图标 + 角标降级。
-  enabled: () => coverAllowed.value && !props.row.isDir && !props.row.missing,
+  isDir: () => props.row.isDir,
+  // 合集 collEntries 是现成子项,直接拼贴零额外 ls;收藏的真实文件夹由 useCover 视口内懒加载 ls。
+  children: () => (props.row.collEntries ?? []).filter((e) => !e.isDir).map((e) => e.vpath),
+  // 失效条目不再发缩略图请求(必然 404),直接图标 + 角标降级。目录行允许拼贴。
+  enabled: () => coverAllowed.value && !props.row.missing,
 })
-const { root, visible, url, onError } = cover
+const { root, visible, url, collage, isCollage, onError } = cover
 const shownCover = computed(() => props.coverUrl || (visible.value ? url.value : ''))
+/** 2×2 拼贴候选:外部 coverUrl 优先单图;未进视口时为空,从源头避免并发请求。 */
+const shownCollage = computed(() => (props.coverUrl || !visible.value ? [] : collage.value))
 const icon = computed(() => (props.row.isDir ? 'folder' : fileIcon(props.row.name, false)))
 const menuOpen = ref(false)
 
@@ -73,9 +78,9 @@ function onContext(event: MouseEvent): void {
 function onDrag(event: DragEvent): void {
   emit('dragstart', { row: props.row, event })
 }
-function onImgError(event: Event): void {
-  const el = event.target as HTMLImageElement | null
-  onError(el?.src ?? '')
+/** 直接传 URL 而非 img.src:后者是绝对地址,与 collage 里的相对 URL 对不上会永久重试。 */
+function onImgError(url: string): void {
+  onError(url)
 }
 /** 函数式 ref:把 thumb 容器交给 useCover 的 IntersectionObserver 观察。 */
 function setRoot(el: unknown): void {
@@ -105,14 +110,31 @@ function setRoot(el: unknown): void {
       <input type="checkbox" :checked="props.selected" @change="emit('toggle-select', props.row)">
     </label>
     <button class="aggcard__main" type="button">
-      <span :ref="setRoot" class="aggcard__thumb" :data-kind="props.row.isDir ? 'dir' : 'file'">
+      <span
+        :ref="setRoot"
+        class="aggcard__thumb"
+        :class="{ 'aggcard__thumb--collage': shownCollage.length > 0 }"
+        :data-kind="props.row.isDir ? 'dir' : 'file'"
+        :data-collage="isCollage ? '1' : '0'"
+      >
+        <template v-if="shownCollage.length">
+          <img
+            v-for="(u, i) in shownCollage"
+            :key="`${u}-${i}`"
+            class="aggcard__img aggcard__img--tile"
+            :src="u"
+            :alt="`${props.row.name} 封面 ${i + 1}`"
+            loading="lazy"
+            @error="onImgError(u)"
+          >
+        </template>
         <img
-          v-if="shownCover"
+          v-else-if="shownCover"
           class="aggcard__img"
           :src="shownCover"
           :alt="props.row.name"
           loading="lazy"
-          @error="onImgError"
+          @error="onImgError(shownCover)"
         >
         <LnIcon v-else :name="icon" :size="26" />
         <span v-if="badgeText" class="aggcard__badge" data-testid="agg-missing-badge">{{ badgeText }}</span>
@@ -197,6 +219,17 @@ function setRoot(el: unknown): void {
   color: var(--l-primary);
 }
 .aggcard__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* R10 拼贴:2×2 网格,1px 缝用主题描边色,扁平无阴影。 */
+.aggcard__thumb--collage {
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 1px;
+  place-items: stretch;
+}
+.aggcard__img--tile { width: 100%; height: 100%; }
+/* 列表模式缩到 34px,拼贴退化为单图(多余子图隐藏)。 */
+.aggcard--list .aggcard__thumb--collage { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.aggcard--list .aggcard__img--tile:nth-child(n+2) { display: none; }
 /* 分享/回收站:不发缩略图请求,用状态色 + 图标回退(vpath / origPath 可能已失效)。 */
 .aggcard[data-scope='shares'] .aggcard__thumb { color: var(--l-primary); }
 .aggcard[data-scope='trash'] .aggcard__thumb { color: var(--l-text-dim); }
