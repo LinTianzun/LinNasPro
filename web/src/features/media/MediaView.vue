@@ -333,8 +333,9 @@ onMounted(() => {
 watch(
   () => route.query.type,
   () => {
-    if (!playInline.value) return
     playInline.value = false
+    vidOpen.value = false
+    imgOpen.value = false
     playStart.value = ''
   },
 )
@@ -368,15 +369,24 @@ function openIn(list: { path: string; name: string }[], i: number) {
   }
 }
 
-/** 选择类型 / 视图:切换浏览范围(若正在音乐播放页,则先退出播放界面)。 */
+/** 选择类型 / 视图:切换浏览范围;任何页内播放/查看界面都先退出(否则播放器盖住新类型,切换看似无作用)。 */
 function pickType(t: MediaType) {
   playInline.value = false
+  vidOpen.value = false
+  imgOpen.value = false
   type.value = t
 }
 function pickView(v: ViewMode) {
   playInline.value = false
+  vidOpen.value = false
+  imgOpen.value = false
   view.value = v
 }
+
+/** 当前类型是否正处于页内播放/查看界面(「播放」按钮的选中态)。 */
+const playingNow = computed(
+  () => (type.value === 'audio' && playInline.value) || (type.value === 'image' && imgOpen.value) || (type.value === 'video' && vidOpen.value),
+)
 
 /**
  * 「播放」不是与类型互斥的第四个选项,而是**当前类型的播放动作**:
@@ -562,7 +572,7 @@ const sizeOptions = [
         <button
           class="med__seg-go"
           type="button"
-          :class="{ on: type === 'audio' && playInline }"
+          :class="{ on: playingNow }"
           data-testid="media-play-page"
           :title="type === 'audio' ? '在当前页打开音乐播放界面' : type === 'image' ? '打开图片查看器' : '打开播放器'"
           @click="playCurrent"
@@ -620,16 +630,17 @@ const sizeOptions = [
     </div>
 
     <!-- 页内视频播放器:点媒体卡片即在本页播放,不弹全屏 -->
-    <div v-if="vidOpen" class="med__player" data-testid="media-player-inline-video">
+    <div v-if="vidOpen" class="med__player med__player--cinema" data-testid="media-player-inline-video">
       <div class="med__player-bar">
         <button class="media__back" type="button" @click="vidOpen = false">
           <LnIcon name="chevron-left" :size="15" /> 返回媒体库
         </button>
-        <span class="med__player-hint">
-          视频播放界面 · {{ vidList[vidIndex]?.name ?? '' }}
+        <span class="med__player-title">
+          <LnIcon name="play" :size="12" />{{ vidList[vidIndex]?.name ?? '' }}
         </span>
+        <span class="med__player-count-pill">{{ vidIndex + 1 }} / {{ vidList.length }}</span>
       </div>
-      <div class="med__player-stage">
+      <div class="med__player-stage med__player-stage--video">
         <video
           v-if="vidList[vidIndex]"
           :src="streamUrl('/api/stream?vpath=' + encodeURIComponent(vidList[vidIndex]!.path))"
@@ -638,32 +649,28 @@ const sizeOptions = [
           playsinline
           data-testid="media-inline-video"
         ></video>
-        <div class="med__player-nav">
-          <LnBtn variant="tonal" size="sm" :disabled="vidIndex === 0" @click="vidIndex--">
-            <LnIcon name="chevron-left" :size="15" /> 上一部
-          </LnBtn>
-          <span class="med__player-count">{{ vidIndex + 1 }} / {{ vidList.length }}</span>
-          <LnBtn
-            variant="tonal"
-            size="sm"
-            :disabled="vidIndex >= vidList.length - 1"
-            @click="vidIndex++"
-          >
-            下一部 <LnIcon name="chevron-right" :size="15" />
-          </LnBtn>
-        </div>
+      </div>
+      <div class="med__player-nav med__player-nav--seg">
+        <button type="button" class="med__navbtn" :disabled="vidIndex === 0" @click="vidIndex--">
+          <LnIcon name="chevron-left" :size="14" /> 上一部
+        </button>
+        <span class="med__navcount">{{ vidIndex + 1 }} / {{ vidList.length }}</span>
+        <button type="button" class="med__navbtn" :disabled="vidIndex >= vidList.length - 1" @click="vidIndex++">
+          下一部 <LnIcon name="chevron-right" :size="14" />
+        </button>
       </div>
     </div>
 
     <!-- 页内图片查看器:点图片即在本页查看,不弹全屏 -->
-    <div v-if="imgOpen" class="med__player" data-testid="media-viewer-inline">
+    <div v-if="imgOpen" class="med__player med__player--cinema" data-testid="media-viewer-inline">
       <div class="med__player-bar">
         <button class="media__back" type="button" @click="imgOpen = false">
           <LnIcon name="chevron-left" :size="15" /> 返回媒体库
         </button>
-        <span class="med__player-hint">
-          图片查看界面 · {{ imgList[imgIndex]?.name ?? '' }}
+        <span class="med__player-title">
+          <LnIcon name="image" :size="12" />{{ imgList[imgIndex]?.name ?? '' }}
         </span>
+        <span class="med__player-count-pill">{{ imgIndex + 1 }} / {{ imgList.length }}</span>
       </div>
       <div class="med__player-stage med__player-stage--img">
         <img
@@ -672,20 +679,15 @@ const sizeOptions = [
           alt=""
           data-testid="media-inline-image"
         />
-        <div class="med__player-nav">
-          <LnBtn variant="tonal" size="sm" :disabled="imgIndex === 0" @click="imgIndex--">
-            <LnIcon name="chevron-left" :size="15" /> 上一张
-          </LnBtn>
-          <span class="med__player-count">{{ imgIndex + 1 }} / {{ imgList.length }}</span>
-          <LnBtn
-            variant="tonal"
-            size="sm"
-            :disabled="imgIndex >= imgList.length - 1"
-            @click="imgIndex++"
-          >
-            下一张 <LnIcon name="chevron-right" :size="15" />
-          </LnBtn>
-        </div>
+      </div>
+      <div class="med__player-nav med__player-nav--seg">
+        <button type="button" class="med__navbtn" :disabled="imgIndex === 0" @click="imgIndex--">
+          <LnIcon name="chevron-left" :size="14" /> 上一张
+        </button>
+        <span class="med__navcount">{{ imgIndex + 1 }} / {{ imgList.length }}</span>
+        <button type="button" class="med__navbtn" :disabled="imgIndex >= imgList.length - 1" @click="imgIndex++">
+          下一张 <LnIcon name="chevron-right" :size="14" />
+        </button>
       </div>
     </div>
 
@@ -1133,35 +1135,105 @@ const sizeOptions = [
 .mcard__meta { font-size: var(--fs-xs); }
 .media__row { gap: var(--sp-3); }
 
-/* 媒体库内嵌音乐播放界面 */
+/* 媒体库内嵌播放 / 查看界面(视频、图片共用一套「影院」版式) */
 .med__player { display: flex; flex-direction: column; gap: var(--sp-3); padding-bottom: var(--sp-4); }
 .med__player-bar { display: flex; align-items: center; gap: var(--sp-3); }
 .med__player-hint { font-size: var(--fs-xs); color: var(--l-text-dim); }
+.med__player-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--l-text);
+  white-space: nowrap;
+}
+.med__player-title > span, .med__player-title { white-space: nowrap; }
+.med__player-title :deep(svg) { flex: none; color: var(--l-primary); }
+.med__player-count-pill {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+  background: var(--l-surface-high);
+  padding: 2px 10px;
+  border-radius: 999px;
+}
 .med__player-stage {
   display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg);
-  background: var(--l-surface);
   overflow: hidden;
 }
-.med__player-stage video, .med__player-stage img {
+/* 视频:暗色影院底,画面居中投影 */
+.med__player-stage--video {
+  padding: var(--sp-3);
+  background: radial-gradient(120% 100% at 50% 0%, rgb(26 34 48) 0%, rgb(8 11 17) 72%);
+}
+.med__player-stage--video video {
   display: block;
   width: 100%;
   max-height: 62vh;
   object-fit: contain;
-  background: #000;
+  border-radius: var(--radius-md);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 0.5);
 }
-.med__player-stage--img img { max-height: 68vh; border-radius: 0; }
-.med__player-nav {
+/* 图片:棋盘底衬出透明区域,画面带轻投影 */
+.med__player-stage--img {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
+  justify-content: center;
+  min-height: 240px;
+  padding: var(--sp-3);
+  background-color: var(--l-surface-2, var(--l-surface));
+  background-image:
+    linear-gradient(45deg, rgb(0 0 0 / 0.04) 25%, transparent 25%, transparent 75%, rgb(0 0 0 / 0.04) 75%),
+    linear-gradient(45deg, rgb(0 0 0 / 0.04) 25%, transparent 25%, transparent 75%, rgb(0 0 0 / 0.04) 75%);
+  background-size: 18px 18px;
+  background-position: 0 0, 9px 9px;
 }
-.med__player-count { font-size: var(--fs-sm); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.med__player-stage--img img {
+  display: block;
+  max-width: 100%;
+  max-height: 68vh;
+  object-fit: contain;
+  border-radius: var(--radius-md);
+  box-shadow: var(--sh-3);
+}
+/* 上一部 / 下一部:与顶栏同款的分段胶囊 */
+.med__player-nav--seg {
+  display: flex;
+  gap: var(--sp-2);
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+}
+.med__navbtn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: calc(var(--touch-target) - 12px);
+  border: 0;
+  border-radius: calc(var(--radius-md) - 4px);
+  background: transparent;
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.med__navbtn:hover:not(:disabled) { background: var(--l-surface); color: var(--l-text); }
+.med__navbtn:disabled { opacity: 0.4; cursor: default; }
+.med__navcount {
+  flex: none;
+  min-width: 64px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--l-text);
+  font-variant-numeric: tabular-nums;
+}
 
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
 @media (max-width: 720px) {

@@ -523,13 +523,8 @@ async function loadAgg() {
   }
 }
 
-/** 单击聚合卡片:合集本身就是容器,单击直接打开内容;其余范围只选中(看详情)。 */
+/** 单击聚合卡片:一律只选中(看详情);进入由双击负责(收藏/合集的统一规则)。 */
 function onAggCardClick(r: AggRow) {
-  if (aggScope.value === 'collections') {
-    aggRow.value = r
-    openCollectionCombo(r)
-    return
-  }
   aggRow.value = r
 }
 
@@ -1391,10 +1386,6 @@ watch([aggScope, () => store.libId, () => store.path], () => {
 function openFavCreate() {
   favNewName.value = ''
   favNewOpen.value = true
-}
-
-function openCollectionCombo(r: AggRow) {
-  comboOpen.value = { kind: 'collection', id: r.key, name: r.name }
 }
 
 async function submitFavCreate() {
