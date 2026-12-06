@@ -178,6 +178,13 @@ try {
         # "Cannot create a file when that file already exists" on PS 5.1 when
         # the destination exists; Copy-Item -Force overwrites reliably.
         $dest = Join-Path $releaseDir (Split-Path -Leaf $artifact)
+        if (Test-Path -LiteralPath $dest) {
+            # 目标存在且被占用(服务正在运行)时 Copy-Item -Force 抛 IOException;
+            # 先把它改名成 ~ 备份(同盘 rename 不受在用读锁影响),再落新文件。
+            $bak = "$dest~"
+            if (Test-Path -LiteralPath $bak) { Remove-Item -LiteralPath $bak -Force }
+            Move-Item -LiteralPath $dest -Destination $bak -Force
+        }
         Copy-Item -LiteralPath $artifact -Destination $dest -Force
         Remove-Item -LiteralPath $artifact -Force
         $checksumDest = Join-Path $releaseDir ((Split-Path -Leaf $artifact) + ".sha256")
