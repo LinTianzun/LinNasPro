@@ -370,3 +370,11 @@ P0 8 条 / P1 10 条 / P2 5 条。**复杂度**：S 6 条 / M 8 条 / L 9 条。
 - **批 0 已单独提交**：`96b1285e feat(web): 四界面 UX 优化批 0 - 组件化地基 + embedded 下钻替换`。提交前确认全量 `vue-tsc -b` 零错误（Vault 工作流已落定），精确暂存 14 个文件（7 新 + 7 改），未夹带并发工作流的版本文档 / server / server/ui/dist 产物。
 - **批 1 已启动**（用户拍板范围）：R01/R10 文件级真实封面 → R07/R08 去阴影与触屏常显 → R21 倍速 bug 修复（抽纯函数 + 单测）→ R02 详情角标 + **Q3 授权的服务端列表补 `missing`/`size`**（favorites.go / collections.go，走 Resolve + os.Stat，omitempty 向后兼容）。批 3 的 seek 截图接口与文件夹拼贴仍不做。
 - **红线**：工程师不得碰 `server/ui/dist/`（另一路 build:embed 在改）、不得碰其他并发文件；UI 产物由主理人最后统一 `npm run build:embed` → `go build` 生成。
+
+### 13.6 批 1 完成与提交（2026-12-06）
+
+- **批 1 已提交**：`53c0feb2 feat(web+server): 四界面 UX 优化批 1 - 真实封面/去阴影/倍速修复/失效角标`。精确暂存 16 文件（2 新 + 10 改 + 2 删 + 文档），未夹带并发改动。
+- **实现要点**：新增 `playerRate.ts`（SPEEDS/stepRate/clampRate 单一数据源，修复 `[/]` 产出菜单外倍速的真 bug）；AggCard 启用真实缩略图 + 失效角标/灰阶（合集用 `missingCount` 不整卡灰阶）；favorites 散落条目迁入 AggScopeView；服务端 `favoriteItemView`/`collectionEntryView` 用 `listItemMeta()`（走 entryMeta→Resolve+os.Stat）在 GET 列表补 `missing/size`，落盘与写操作响应不变；清空两个死组件。
+- **验证**：web 49 文件 / 350 单测全绿、vue-tsc 零错误、vite build 通过；go build + `go test ./... -count=1` 全绿（含 4 个新增/补充契约用例）；QA 独立验证 ROUTE: NoOne，补了 2 个「写操作响应不暴露 view 字段」契约断言。
+- **遗留（非本批）**：`MusicView.vue` 顶栏仍有 3 个循环 emoji（不在批 1 允许文件清单）；列表 enrich 每条目一次 `os.Stat`（5000 上限内为本地 syscall，如变慢可加短 TTL 缓存）；批 3 的 seek 截图接口与文件夹拼贴仍未做。
+- **UI 产物**：批 1 未产出 `server/ui/dist`，线上实例（52780）仍是旧 UI；需在所有并发工作流落定后统一 `npm run build:embed` → `go build` → 重启验证。
