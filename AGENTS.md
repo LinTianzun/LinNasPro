@@ -50,6 +50,10 @@ go build -trimpath -ldflags "-s -w -H windowsgui" -o linNasPro-server.exe .
   控制台输出时用 `go build`(不带 `-H windowsgui`,控制台子系统)或给 release 版加 `-console`
   (等价环境变量 `LINNAS_CONSOLE=1`):它会尝试接管启动它的父终端,失败就安静回退、日志照常落盘。
 
+- **产物必须校验子系统**：手工 `go build` 极易漏掉 `-H windowsgui`，产出的 exe 双击就会先弹一个
+  CMD 黑窗。构建后跑一次 `scripts/check-exe-subsystem.ps1 <exe 路径>`（读 PE 可选头 Subsystem，
+  2=GUI / 3=Console），`scripts/release.ps1` 已经把它做成强制门禁。
+
 - Go 1.27；SQLite 用 `modernc.org/sqlite`（纯 Go，无 CGO，保证单 exe）。
 - Web UI 用 `//go:embed ui` 内嵌；改 `server/ui/` 后**必须重新 `go build`** 才生效。开发时可用 `-ui-dir <目录>` 或 `LINNAS_UI_DIR` 直接读磁盘目录、免重建。
 

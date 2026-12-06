@@ -99,7 +99,9 @@ function isSelected(row: AggRow): boolean {
 
 <template>
   <div class="agscope" :data-scope="props.scope">
-    <div class="agscope__bar">
+    <!-- 工具条只在调用方显式要 head/actions 或 showToolbar 时出现;
+         聚合页已把类型/搜索/全选/排序统一到页头,内容区不再多一行。 -->
+    <div v-if="props.showToolbar || $slots.head || $slots.actions" class="agscope__bar">
       <slot name="head">
         <span class="agscope__head">
           <LnIcon :name="SCOPE_ICON[props.scope]" :size="15" />
@@ -194,7 +196,7 @@ function isSelected(row: AggRow): boolean {
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding: 0 var(--sp-3);
+  padding: 0;
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg);
   background: var(--l-surface);
@@ -202,6 +204,16 @@ function isSelected(row: AggRow): boolean {
 }
 .agscope__grid--list .agscope__cell { border-bottom: var(--stroke) solid var(--l-outline); }
 .agscope__grid--list .agscope__cell:last-child { border-bottom: 0; }
+/* 列表行由容器负责边框与分隔线,卡片自身必须去掉边框/圆角/底色,否则双层描边。 */
+.agscope__grid--list :deep(.aggcard) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 var(--sp-3);
+}
+.agscope__grid--list :deep(.aggcard:hover) { background: var(--l-surface-high); }
+.agscope__grid--list :deep(.aggcard--sel),
+.agscope__grid--list :deep(.aggcard--cur) { outline: 0; background: var(--l-surface-high); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
 @media (max-width: 720px) {
   .agscope__grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
 }

@@ -4,6 +4,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnInput from '@/components/ui/LnInput.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
 import type { SortDir, SortKey, TypeFilter, ViewMode } from '@/stores/browse'
 
@@ -27,8 +28,11 @@ const props = withDefaults(
     showSelectAll?: boolean
     /** 窄屏:类型筛选收进「筛选」按钮 + 浮层,给排序与视图让出宽度 */
     compact?: boolean
+    /** 聚合范围:在工具条内直接提供搜索框,避免内容区再出现第二条工具条 */
+    showSearch?: boolean
+    search?: string
   }>(),
-  { full: true, compact: false },
+  { full: true, compact: false, showSearch: false, search: '' },
 )
 
 const filterOpen = ref(false)
@@ -69,6 +73,7 @@ const emit = defineEmits<{
   'update:sortKey': [v: SortKey]
   'update:sortDir': [v: SortDir]
   'update:mode': [v: ViewMode]
+  'update:search': [v: string]
   toggleAll: []
 }>()
 
@@ -143,6 +148,15 @@ function toggleDir() {
         {{ f.label }}
       </LnChip>
     </div>
+
+    <LnInput
+      v-if="props.showSearch"
+      class="ftb__search"
+      :model-value="props.search"
+      placeholder="搜索名称或路径…"
+      data-testid="agg-search"
+      @update:model-value="emit('update:search', $event)"
+    />
 
     <div class="ftb__ops">
       <template v-if="showS">
@@ -243,6 +257,7 @@ function toggleDir() {
 .ftb__filters :deep(.ln-chip) { --chip-h: 24px; padding: 0 9px; font-size: var(--fs-caption); }
 .ftb__filters :deep(.ln-chip__tx) { font-size: var(--fs-caption); white-space: nowrap; }
 .ftb__ops { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; flex-wrap: nowrap; }
+.ftb__search { flex: 0 1 190px; width: 190px; min-width: 120px; }
 .ftb__sort { width: auto; min-width: 92px; }
 .ftb__dir {
   width: 32px;
@@ -291,5 +306,6 @@ function toggleDir() {
 }
 @media (max-width: 720px) {
   .ftb { gap: var(--sp-1); }
+  .ftb__search { flex: 1 1 100%; width: auto; }
 }
 </style>

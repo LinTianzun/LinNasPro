@@ -66,13 +66,31 @@ interface DirEntry {
   vpath: string
   name: string
   isDir: boolean
+  size: number
+  modTime: number
 }
 const dirStack = ref<string[]>([])
 const dirEntries = ref<DirEntry[]>([])
 const dirLoading = ref(false)
 const dirError = ref('')
+/** ls 明确返回 exists=false 时与「目录真的为空」区分开,避免把失效路径说成空文件夹。 */
+const dirExists = ref(true)
 const inDir = computed(() => props.embedded && dirStack.value.length > 0)
 const currentDir = computed(() => dirStack.value[dirStack.value.length - 1] ?? '')
+
+/** 兼容历史数据里的 Windows 绝对路径:按存储库根映射回 /libN/... 虚拟路径。 */
+function toVPath(p: string): string {
+  const raw = (p || '').replace(/\\/g, '/')
+  if (!/^[A-Za-z]:\//.test(raw)) return raw
+  const lower = raw.toLowerCase()
+  for (const l of app.libs) {
+    const root = (l.path || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+    if (!root) continue
+    if (lower === root) return `/${l.id}`
+    if (lower.startsWith(root + '/')) return `/${l.id}/${raw.slice(root.length + 1)}`
+  }
+  return raw
+}
 
 const isGrid = computed(() => browse.mode === 'grid')
 const existingPaths = computed(() => entries.value.map((e) => e.vpath))
@@ -156,12 +174,14 @@ function open(e: FolderEntryMeta) {
     return
   }
   if (e.isDir) {
-    goDir(e)
+    goDir({ vpath: toVPath(e.vpath) })
     return
   }
   const k = fileKind(e.name)
-  const list = shown.value.filter((x) => !x.isDir && fileKind(x.name) === k).map((x) => ({ path: x.vpath, name: x.name }))
-  const idx = Math.max(0, list.findIndex((x) => x.path === e.vpath))
+  const list = shown.value
+    .filter((x) => !x.isDir && fileKind(x.name) === k)
+    .map((x) => ({ path: toVPath(x.vpath), name: x.name }))
+  const idx = Math.max(0, list.findIndex((x) => x.path === toVPath(e.vpath)))
   if (k === 'image') viewer.show(list, idx)
   else if (k === 'video') player.play(list, idx, 'video')
   // 音乐也在当前页播放(播放器弹窗),不再跳到 /music 页面。
@@ -184,15 +204,20 @@ function goDir(e: { vpath: string }) {
 
 /** 拉一页子项填进 embedded 目录视图(旧 collDrillFolder 的页内展开语义)。 */
 async function loadDirEntries(vpath: string): Promise<void> {
+  const target = toVPath(vpath)
   dirLoading.value = true
   dirError.value = ''
   dirEntries.value = []
+  dirExists.value = true
   try {
-    const res = await ls(vpath, { limit: 500 })
+    const res = await ls(target, { limit: 500 })
+    dirExists.value = res.exists !== false
     dirEntries.value = (res.entries ?? []).map((it) => ({
-      vpath: `${vpath}/${it.name}`,
+      vpath: `${target}/${it.name}`,
       name: it.name,
       isDir: !!it.isDir,
+      size: it.size ?? 0,
+      modTime: it.modTime ?? 0,
     }))
   } catch (e) {
     dirError.value = e instanceof Error ? e.message : '目录读取失败'
@@ -202,9 +227,10 @@ async function loadDirEntries(vpath: string): Promise<void> {
 }
 
 async function openDir(vpath: string): Promise<void> {
-  dirStack.value = [...dirStack.value, vpath]
+  const target = toVPath(vpath)
+  dirStack.value = [...dirStack.value, target]
   filter.value = ''
-  await loadDirEntries(vpath)
+  await loadDirEntries(target)
 }
 
 /** 返回上一级;已在第一级则清回合集根。 */
@@ -224,6 +250,7 @@ function dirRoot(): void {
   dirEntries.value = []
   dirError.value = ''
   dirLoading.value = false
+  dirExists.value = true
 }
 
 /** embedded 目录里的文件:媒体原地播/看,其它走下载;不离开当前 scope。 */
@@ -338,64 +365,66 @@ async function deleteCombo() {
 
 <template>
   <div class="combo" :class="{ 'combo--embedded': props.embedded }" data-testid="combo-root">
-    <header class="combo__head">
-      <div class="combo__lead">
-        <button
-          class="combo__back"
-          type="button"
-          data-testid="combo-back"
-          :title="inDir ? '返回上级目录' : `返回我的${scopeKey === 'favorites' ? '收藏' : '合集'}`"
-          @click="goBack"
-        >
-          <LnIcon name="chevron-left" :size="16" />
-        </button>
-        <div class="combo__txt">
-          <h1 class="combo__title" data-testid="combo-title">{{ name || kindLabel }}</h1>
-          <p class="combo__sub">
-            {{ kindLabel }} · {{ entries.length }} 项<span v-if="missingCount"> · {{ missingCount }} 项已失效</span>
-          </p>
+    <!-- embedded:返回、标题、筛选、批量、操作全部 Teleport 到 BrowseView 顶部工具条;
+         内容区只留内容,不再出现「标题一行 + 操作一行」的额外堆叠。 -->
+    <Teleport to="#browse-combo-slot" :disabled="!props.embedded" defer>
+      <div class="combo__toolbar" :class="{ 'combo__toolbar--embedded': props.embedded }">
+        <div class="combo__lead">
+          <button
+            class="combo__back"
+            type="button"
+            data-testid="combo-back"
+            :title="inDir ? '返回上级目录' : `返回我的${scopeKey === 'favorites' ? '收藏' : '合集'}`"
+            @click="goBack"
+          >
+            <LnIcon name="chevron-left" :size="16" />
+          </button>
+          <div class="combo__txt">
+            <h1 class="combo__title" data-testid="combo-title">{{ name || kindLabel }}</h1>
+            <p class="combo__sub">
+              {{ kindLabel }} · {{ entries.length }} 项<span v-if="missingCount"> · {{ missingCount }} 项已失效</span>
+            </p>
+          </div>
         </div>
-      </div>
-      <div v-if="!inDir" class="combo__ops">
-        <LnInput v-model="filter" class="combo__filter" placeholder="筛选名称或路径…" />
-        <div v-if="!embedded" class="combo__seg">
-          <button type="button" :class="{ on: !isGrid }" data-testid="combo-list" @click="browse.setPrefs({ mode: 'list' })">列表</button>
-          <button type="button" :class="{ on: isGrid }" data-testid="combo-grid" @click="browse.setPrefs({ mode: 'grid' })">网格</button>
-        </div>
-        <LnBtn variant="primary" size="sm" icon="plus" data-testid="combo-add" @click="addOpen = true">添加内容</LnBtn>
-        <LnBtn variant="ghost" size="sm" icon="edit" @click="renameOpenDialog">重命名</LnBtn>
-        <LnBtn variant="danger" size="sm" icon="trash" @click="deleteCombo">删除{{ kindLabel }}</LnBtn>
-      </div>
-    </header>
 
-    <div v-if="!inDir" class="combo__bar">
-      <label class="combo__all">
-        <input type="checkbox" :checked="allSelected" data-testid="combo-select-all" @change="toggleAll">
-        全选
-      </label>
-      <template v-if="selected.size">
-        <span class="combo__sel">已选 {{ selected.size }} 项</span>
-        <LnBtn size="sm" variant="ghost" icon="x" data-testid="combo-remove" @click="removeSelected">从{{ kindLabel }}移除</LnBtn>
-      </template>
-      <span v-else class="combo__hint">条目只保存路径,不会复制或移动文件</span>
-      <LnBtn size="sm" variant="ghost" icon="refresh" class="combo__refresh" @click="load()">刷新</LnBtn>
-    </div>
+        <div v-if="!inDir" class="combo__ops">
+          <label class="combo__all">
+            <input type="checkbox" :checked="allSelected" data-testid="combo-select-all" @change="toggleAll">
+            全选
+          </label>
+          <template v-if="selected.size">
+            <span class="combo__sel">已选 {{ selected.size }} 项</span>
+            <LnBtn size="sm" variant="ghost" icon="x" data-testid="combo-remove" @click="removeSelected">从{{ kindLabel }}移除</LnBtn>
+          </template>
+          <LnInput v-model="filter" class="combo__filter" placeholder="筛选名称或路径…" />
+          <div v-if="!embedded" class="combo__seg">
+            <button type="button" :class="{ on: !isGrid }" data-testid="combo-list" @click="browse.setPrefs({ mode: 'list' })">列表</button>
+            <button type="button" :class="{ on: isGrid }" data-testid="combo-grid" @click="browse.setPrefs({ mode: 'grid' })">网格</button>
+          </div>
+          <LnBtn variant="primary" size="sm" icon="plus" data-testid="combo-add" @click="addOpen = true">添加内容</LnBtn>
+          <LnBtn variant="ghost" size="sm" icon="edit" @click="renameOpenDialog">重命名</LnBtn>
+          <LnBtn variant="danger" size="sm" icon="trash" @click="deleteCombo">删除{{ kindLabel }}</LnBtn>
+          <LnBtn size="sm" variant="ghost" icon="refresh" title="刷新" data-testid="combo-refresh" @click="load()">刷新</LnBtn>
+        </div>
+
+        <div v-if="inDir" class="combo__dirhead" data-testid="combo-dir-head">
+          <button class="combo__dirback" type="button" data-testid="combo-dir-up" @click="dirUp">返回上级</button>
+          <button class="combo__dirback" type="button" data-testid="combo-dir-root" @click="dirRoot">返回{{ kindLabel }}</button>
+          <span class="combo__dirpath" :title="currentDir">{{ currentDir }}</span>
+        </div>
+      </div>
+    </Teleport>
 
     <!-- embedded 目录内:只换本组件列表,全程不改路由、不丢 scope 高亮 -->
     <template v-if="inDir">
-      <div class="combo__dirhead" data-testid="combo-dir-head">
-        <button class="combo__dirback" type="button" data-testid="combo-dir-up" @click="dirUp">返回上级</button>
-        <button class="combo__dirback" type="button" data-testid="combo-dir-root" @click="dirRoot">返回{{ kindLabel }}</button>
-        <span class="combo__dirpath" :title="currentDir">{{ currentDir }}</span>
-      </div>
       <LnSpinner v-if="dirLoading && !dirEntries.length" class="combo__loading" />
       <div v-else-if="dirError" class="combo__error">{{ dirError }}</div>
       <LnEmptyState
         v-else-if="!dirEntries.length"
         compact
-        icon="folder"
-        title="这个文件夹是空的"
-        hint="返回上级或返回合集继续浏览其它条目"
+        :icon="dirExists ? 'folder' : 'info'"
+        :title="dirExists ? '这个文件夹是空的' : '路径已失效'"
+        :hint="dirExists ? '返回上级或返回' + kindLabel + '继续浏览其它条目' : '该文件夹可能已被移动或删除,返回' + kindLabel + '重新添加'"
       />
       <div v-else class="combo__body" :class="{ 'combo__body--grid': isGrid }" data-testid="combo-dir-body">
         <div
@@ -410,7 +439,7 @@ async function deleteCombo() {
           </span>
           <button class="crow__main" type="button" :title="it.vpath" @click="openDirEntry(it)">
             <span class="crow__nm">{{ it.name }}</span>
-            <span class="crow__meta">{{ it.isDir ? '文件夹' : fileKind(it.name) }}</span>
+            <span class="crow__meta">{{ it.isDir ? '文件夹' : `${fileKind(it.name)} · ${fmtSize(it.size)} · ${fmtTime(it.modTime)}` }}</span>
           </button>
         </div>
       </div>
@@ -478,20 +507,30 @@ async function deleteCombo() {
   gap: var(--sp-3);
   min-height: 0;
 }
-/* embedded:嵌在 BrowseView 的 scope 区域里,再收一档留白,不额外造页面级标题。 */
-.combo--embedded { gap: var(--sp-2); }
-.combo--embedded .combo__title { font-size: var(--fs-xl); }
-.combo__head {
+/* embedded:工具栏已上移到页头,内容区只留内容。 */
+.combo--embedded { gap: 0; }
+.combo__toolbar {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
 }
-.combo__lead { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.combo__toolbar--embedded {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.combo__toolbar--embedded .combo__lead { flex: 0 1 auto; }
+.combo__toolbar--embedded .combo__ops { flex: 1 1 auto; justify-content: flex-end; }
+.combo__toolbar--embedded .combo__title { font-size: var(--fs-md); }
+.combo__toolbar--embedded .combo__sub { margin-top: 1px; font-size: var(--fs-caption); }
+.combo__toolbar--embedded .combo__dirhead { flex: 1 1 320px; padding: 0; }
+.combo__lead { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .combo__back {
   width: 30px;
   height: 30px;
+  flex: none;
   display: inline-grid;
   place-items: center;
   border-radius: var(--radius-sm);
@@ -499,9 +538,10 @@ async function deleteCombo() {
   transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 .combo__back:hover { color: var(--l-text); background: var(--l-surface-high); }
-.combo__title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.combo__txt { min-width: 0; }
+.combo__title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .combo__sub { margin-top: 3px; font-size: var(--fs-sm); color: var(--l-text-dim); }
-.combo__ops { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.combo__ops { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
 .combo__filter { width: 176px; }
 .combo__seg { display: flex; background: var(--l-surface-high); border-radius: var(--radius-pill); padding: 2px; }
 .combo__seg button {
@@ -512,18 +552,9 @@ async function deleteCombo() {
   transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 .combo__seg button.on { color: var(--l-on-primary); background: var(--l-primary); }
-.combo__bar {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  background: var(--l-surface);
-  font-size: var(--fs-caption);
-}
-.combo__all { display: inline-flex; align-items: center; gap: 6px; color: var(--l-text); cursor: pointer; }
-.combo__sel { color: var(--l-primary); font-weight: 600; }
+.combo__all { display: inline-flex; align-items: center; gap: 6px; color: var(--l-text); cursor: pointer; font-size: var(--fs-caption); white-space: nowrap; }
+.combo__all input { accent-color: var(--l-primary); width: 16px; height: 16px; }
+.combo__sel { color: var(--l-primary); font-weight: 600; font-size: var(--fs-caption); white-space: nowrap; }
 .combo__hint { color: var(--l-text-dim); }
 .combo__refresh { margin-left: auto; }
 .combo__loading { margin: var(--sp-6) auto; }
@@ -538,9 +569,9 @@ async function deleteCombo() {
 }
 .combo__body--grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--sp-2);
-  padding: var(--sp-3);
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--sp-3);
+  padding: 0;
   border: 0;
   background: none;
   overflow: visible;
@@ -564,11 +595,25 @@ async function deleteCombo() {
 }
 .crow--missing .crow__nm { color: var(--l-text-dim); text-decoration: line-through; }
 .combo__body--grid .crow {
+  position: relative;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-height: 112px;
+  padding: var(--sp-3);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-md);
-  padding: 0 var(--sp-2);
   min-width: 0;
 }
+.combo__body--grid .crow:hover { border-color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
+.combo__body--grid .crow:last-child { border-bottom: var(--stroke) solid var(--l-outline); }
+.combo__body--grid .crow--sel { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
+.combo__body--grid .crow__ic { width: 36px; height: 36px; }
+.combo__body--grid .crow__main { width: 100%; flex: 1 1 auto; }
+.combo__body--grid .crow__check { position: absolute; top: 8px; right: 8px; opacity: 0; }
+.combo__body--grid .crow:hover .crow__check,
+.combo__body--grid .crow--sel .crow__check { opacity: 1; }
+.combo__body--grid .crow__rm { position: absolute; right: 8px; bottom: 8px; }
 .crow__check { display: inline-flex; opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .crow:hover .crow__check,
 .crow--sel .crow__check { opacity: 1; }

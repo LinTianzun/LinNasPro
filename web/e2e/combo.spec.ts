@@ -214,7 +214,8 @@ test.describe('合集与收藏夹', () => {
     await page.goto('/#/browse?scope=favorites')
     const tile = page.getByTestId('favfolder-ff1')
     await expect(tile).toBeVisible()
-    await expect(tile.locator('.favtile__ic')).toBeVisible()
+    // 收藏夹卡片:有封面内容时走 2×2 拼贴,没封面才回落到文件夹图标
+    await expect(tile.locator('.favfoldercard__thumb')).toBeVisible()
     const card = page.locator('.aggcard').first()
     await card.dragTo(tile)
     await expect.poll(() => posted).not.toBeNull()
@@ -224,7 +225,7 @@ test.describe('合集与收藏夹', () => {
   test('文件分享:切到列表模式行内排布(不再是高卡片)', async ({ page }) => {
     await page.goto('/#/browse?scope=shares')
     await page.getByTestId('view-list').click()
-    await expect(page.locator('.agg__grid--list')).toHaveCount(1)
+    await expect(page.locator('.agscope__grid--list')).toHaveCount(1)
     await expect(page.getByTestId('share-card-copy')).toBeVisible()
   })
 
@@ -237,7 +238,7 @@ test.describe('合集与收藏夹', () => {
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: FOLDERS }) })
     })
     await page.goto('/#/browse?scope=favorites')
-    await expect(page.getByTestId('favfolders-bar')).toBeVisible()
+    await expect(page.locator('.favmain__grid')).toBeVisible()
     await expect(page.getByTestId('favfolder-ff1')).toContainText('旅行照片')
     await page.getByTestId('favfolder-create').click()
     await page.getByTestId('favfolder-new-input').fill('新分组')
@@ -297,12 +298,12 @@ test.describe('音乐播放页', () => {
   test('视频类型点「播放」打开播放器弹窗', async ({ page }) => {
     await page.goto('/#/media?type=video')
     await page.getByTestId('media-play-page').click()
-    await expect(page.locator('.pl__wrap')).toBeVisible()
+    await expect(page.getByTestId('media-player-inline-video')).toBeVisible()
   })
 
   test('图片类型点「播放」打开图片查看器', async ({ page }) => {
     await page.goto('/#/media?type=image')
     await page.getByTestId('media-play-page').click()
-    await expect(page.locator('.iv')).toBeVisible()
+    await expect(page.getByTestId('media-viewer-inline')).toBeVisible()
   })
 })

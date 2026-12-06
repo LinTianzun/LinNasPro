@@ -132,6 +132,14 @@ try {
             if ($LASTEXITCODE -ne 0) {
                 throw "Server build failed."
             }
+
+            # 硬门禁:产物必须是 GUI 子系统,否则双击会弹 CMD 黑窗。
+            # 用子进程 + Bypass 调,避免调用方执行策略把校验本身拦掉。
+            $serverExe = Join-Path $stageDir (Split-Path -Leaf $serverArtifact)
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'check-exe-subsystem.ps1') $serverExe
+            if ($LASTEXITCODE -ne 0) {
+                throw "Server exe is not a GUI-subsystem binary (double-clicking it would show a CMD window)."
+            }
         }
         finally {
             Pop-Location

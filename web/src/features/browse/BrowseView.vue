@@ -26,7 +26,7 @@ import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
 import { collectionCreate, collectionDelete, collectionsList } from '@/api/modules/collection'
-import { favFoldersCreate, favFoldersList, type FavFolder } from '@/api/modules/favorites'
+import { favFoldersAdd, favFoldersCreate, favFoldersList, type FavFolder } from '@/api/modules/favorites'
 import { sharesDelete, sharesList, sharesUpdate } from '@/api/modules/shares'
 import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/trash'
 import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
@@ -372,9 +372,60 @@ const favFolderVpaths = computed(() => {
 })
 const looseFavRows = computed(() => aggViewRows.value.filter((r) => !r.vpath || !favFolderVpaths.value.has(r.vpath)))
 
+/** 收藏夹封面:取前 4 个图片/视频条目的缩略图做 2×2 拼贴;没有媒体条目就回退文件夹图标。 */
+const favFolderCovers = computed(() => {
+  const map = new Map<string, string[]>()
+  for (const f of favFolders.value) {
+    const urls = (f.entries ?? [])
+      .filter((e) => !e.isDir && (fileKind(e.name) === 'image' || fileKind(e.name) === 'video'))
+      .slice(0, 4)
+      .map((e) => filesApi.thumbUrl(e.vpath, 240))
+    map.set(f.id, urls)
+  }
+  return map
+})
+/** 单张封面失败只隐藏该图,不影响其余拼贴与图标兜底。 */
+function hideBrokenImage(e: Event): void {
+  const el = e.target as HTMLImageElement | null
+  if (el) el.style.display = 'none'
+}
+
 /** 收藏夹卡片单击:选中(看详情),双击才下钻。 */
 function onFavCardClick(f: FavFolder) {
   aggRow.value = { key: 'favfolder:' + f.id, name: f.name, isDir: true, lib: '', vpath: '', time: 0, size: 0, count: f.count }
+}
+
+/** 收藏夹当文件夹用:把内部拖拽的条目直接放进这个收藏夹。 */
+const favDropKey = ref('')
+function onFavCardDragOver(f: FavFolder, e: DragEvent) {
+  if (!isInternalDrag(e)) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+  favDropKey.value = f.id
+}
+function onFavCardDragLeave(f: FavFolder) {
+  if (favDropKey.value === f.id) favDropKey.value = ''
+}
+async function onFavCardDrop(f: FavFolder, e: DragEvent) {
+  favDropKey.value = ''
+  const raw = e.dataTransfer?.getData('application/x-linnaspro-vpaths')
+  if (!raw) return
+  e.preventDefault()
+  let vpaths: string[] = []
+  try {
+    vpaths = JSON.parse(raw) as string[]
+  } catch {
+    return
+  }
+  if (!vpaths.length) return
+  try {
+    await favFoldersAdd(f.id, vpaths)
+    toast(`已把 ${vpaths.length} 项放进「${f.name}」`, 'ok')
+    await reloadFavFolders()
+    scheduleCounts()
+  } catch (err) {
+    toast(err instanceof Error ? err.message : '放入收藏夹失败', 'err')
+  }
 }
 
 /** 详情面板空态:当前范围/目录的摘要 */
@@ -820,7 +871,9 @@ async function emptyTrash() {
 // ---- 聚合多选:回收站是第一个使用者,与 AggScopeView 共用同一份 Set ----
 // 之前 trashSel 是本地 ref、聚合卡片又是单 aggRow,批 2 接批量时会出现两套全选;
 // 这里统一收敛到 useAggSelection,模板里的 trashSel 仍是同一个 ref(保持既有写法)。
-const aggSel = useAggSelection(() => aggViewRows.value.map((r) => r.key))
+/** 可批量选择的行:收藏页只选「散落条目」,不把已归入收藏夹的条目算进全选。 */
+const aggSelectableRows = computed(() => (aggScope.value === 'favorites' ? looseFavRows.value : aggViewRows.value))
+const aggSel = useAggSelection(() => aggSelectableRows.value.map((r) => r.key))
 const trashSel = aggSel.selected
 const trashAllSelected = aggSel.allSelected
 const trashSomeSelected = aggSel.someSelected
@@ -894,9 +947,6 @@ function remainText(ts?: number) {
 }
 function toggleTrashSel(key: string): void {
   aggSel.toggle(key)
-}
-function toggleTrashAll(): void {
-  aggSel.toggleAll()
 }
 async function restoreSelectedTrash() {
   const rows = aggViewRows.value.filter((r) => trashSel.value.has(r.key))
@@ -2248,10 +2298,10 @@ const showLoadMore = computed(
     @dragover="onDragOver"
     @drop="onDrop"
   >
-    <!-- 页头:标题 + 概要 + 主要动作 -->
-    <header class="browse__pagehead">
+    <!-- 页头:标题 + 概要 + 主要动作(下钻时由 ComboView 的工具栏接管,不再叠一行) -->
+    <header v-if="!comboDrill" class="browse__pagehead">
       <div>
-        <h1 class="browse__h1">{{ headTitle }}</h1>
+        <h1 class="browse__h1" :data-testid="aggScope ? 'agg-scope-title' : undefined">{{ headTitle }}</h1>
         <p class="browse__sub">{{ headSub }}</p>
       </div>
       <div v-if="canPageWrite" class="browse__acts">
@@ -2263,6 +2313,30 @@ const showLoadMore = computed(
       </div>
       <div v-else-if="aggScope === 'favorites'" class="browse__acts">
         <LnBtn variant="primary" size="sm" icon="plus" data-testid="favfolder-create" @click="openFavCreate">新建收藏夹</LnBtn>
+      </div>
+      <div v-else-if="aggScope === 'collections'" class="browse__acts">
+        <LnBtn variant="primary" size="sm" icon="plus" data-testid="collection-create" @click="openCollectionCreate">新建合集</LnBtn>
+      </div>
+      <div v-else-if="aggScope === 'trash'" class="browse__acts">
+        <button
+          v-if="aggRows.length"
+          class="agg__act agg__act--primary"
+          type="button"
+          data-testid="trash-restore-selected"
+          :disabled="!trashSel.size"
+          @click="restoreSelectedTrash"
+        >
+          恢复选中项{{ trashSel.size ? `(${trashSel.size})` : '' }}
+        </button>
+        <button
+          v-if="aggRows.length"
+          class="agg__act agg__act--danger"
+          type="button"
+          data-testid="trash-empty"
+          @click="emptyTrash"
+        >
+          清空回收站
+        </button>
       </div>
       <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
     </header>
@@ -2279,145 +2353,141 @@ const showLoadMore = computed(
         @drop="onRailDrop"
       />
 
-    <!-- 头部:范围标题/面包屑 + 工具栏(聚合视图保留工具栏) -->
-    <div class="browse__head">
-      <div class="browse__head-l1">
-      <button
-        class="browse__railbtn"
-        type="button"
-        data-testid="scope-toggle"
-        aria-label="打开范围与类型"
-        @click="railOpen = true"
-      >
-        <LnIcon name="list" :size="15" /><span>范围</span>
-      </button>
-      <div v-if="aggScope" class="browse__scope" data-testid="agg-scope-title">
-        <LnIcon :name="aggInfo.ic" :size="15" />
-        <span>{{ aggInfo.title }}</span>
-        <small>· {{ aggInfo.sub }}</small>
-      </div>
-      <Breadcrumb
-        v-else-if="store.libId && !typeKind"
-        :path="store.path"
-        :lib-name="store.libName"
-        :list-dirs="listCrumbDirs"
-        @navigate="(vp) => goToVPath(store.libId, vp, store.libName)"
-        @drop-on="(e, vp) => onDropTo(vp, e)"
-      />
+    <!-- 顶部工具条:聚合范围一条搞定(类型/搜索/全选/排序/视图/批量);
+         下钻时由 ComboView 把自己的返回、标题、筛选、操作 Teleport 到这里,
+         内容区不再出现第二行工具条。 -->
+    <div class="browse__head" :class="{ 'browse__head--combo': !!comboDrill }">
+      <div v-if="comboDrill" id="browse-combo-slot" class="browse__comboslot" />
 
-      <div v-else-if="!typeKind" class="browse__scope">
-        <LnIcon name="folder" :size="15" />
-        <span>全部文件</span>
+      <div v-else-if="aggScope" class="browse__head-l2 browse__head-l2--agg">
+        <FileToolbar
+          :type-filter="aggKind"
+          :sort-key="store.sortKey"
+          :sort-dir="store.sortDir"
+          :mode="store.mode"
+          :all-selected="trashAllSelected"
+          :some-selected="trashSomeSelected"
+          :entry-count="aggSelectableRows.length"
+          :show-filters="true"
+          :show-sort="true"
+          :show-select-all="aggScope !== 'shares'"
+          :show-search="true"
+          :search="aggKeyword"
+          :compact="narrowSm"
+          @update:type-filter="onAggKind"
+          @update:sort-key="(v) => store.setPrefs({ sortKey: v })"
+          @update:sort-dir="(v) => store.setPrefs({ sortDir: v })"
+          @update:mode="(v) => store.setPrefs({ mode: v })"
+          @update:search="onAggFilter"
+          @toggle-all="aggSel.toggleAll"
+        />
+        <!-- R05:散落收藏的批量操作复用 aggSel(与回收站同一份 Set),不另造全选。 -->
+        <template v-if="aggScope === 'favorites' && aggSelCount">
+          <button
+            class="agg__act agg__act--primary"
+            type="button"
+            data-testid="fav-batch-add"
+            @click="openAggFavPick"
+          >
+            加入收藏夹({{ aggSelCount }})
+          </button>
+          <button
+            class="agg__act agg__act--danger"
+            type="button"
+            data-testid="fav-batch-remove"
+            @click="batchUnfavorite"
+          >
+            取消收藏({{ aggSelCount }})
+          </button>
+        </template>
       </div>
-      <button
-        v-if="narrow"
-        class="browse__recent browse__detailbtn"
-        type="button"
-        data-testid="detail-open"
-        aria-label="查看详情"
-        @click="sheetOpen = true"
-      >
-        <LnIcon name="info" :size="15" /><span>详情</span>
-      </button>
-      <button
-        v-if="!aggScope"
-        class="browse__recent"
-        type="button"
-        data-testid="recent-btn"
-        aria-label="最近访问"
-        @click="toggleRecent"
-      >
-        <LnIcon name="refresh" :size="15" /><span>最近</span>
-      </button>
-      </div>
-      <div class="browse__head-l2">
-      <FileToolbar
-        :type-filter="store.typeFilter"
-        :sort-key="store.sortKey"
-        :sort-dir="store.sortDir"
-        :mode="store.mode"
-        :all-selected="allSelected"
-        :some-selected="someSelected"
-        :entry-count="aggScope ? aggViewRows.length : store.viewEntries.length"
-        :full="!!store.libId && !typeKind && !aggScope"
-        :show-filters="!aggScope && !!store.libId && !typeKind"
-        :show-sort="!!aggScope || (!!store.libId && !typeKind)"
-        :show-select-all="!aggScope && !!store.libId && !typeKind"
-        :compact="narrowSm"
-        @update:type-filter="(v) => store.setPrefs({ typeFilter: v })"
-        @update:sort-key="(v) => store.setPrefs({ sortKey: v })"
-        @update:sort-dir="(v) => store.setPrefs({ sortDir: v })"
-        @update:mode="(v) => store.setPrefs({ mode: v })"
-        @toggle-all="store.toggleSelectAll()"
-      />
-      <button
-        v-if="aggScope === 'trash' && aggRows.length"
-        class="agg__act agg__act--primary"
-        type="button"
-        data-testid="trash-restore-selected"
-        :disabled="!trashSel.size"
-        @click="restoreSelectedTrash"
-      >
-        恢复选中项{{ trashSel.size ? `(${trashSel.size})` : '' }}
-      </button>
-      <button
-        v-if="aggScope === 'trash' && aggRows.length"
-        class="agg__act agg__act--danger"
-        type="button"
-        data-testid="trash-empty"
-        @click="emptyTrash"
-      >
-        清空回收站
-      </button>
-      <LnBtn
-        v-if="aggScope === 'collections'"
-        variant="primary"
-        size="sm"
-        icon="plus"
-        data-testid="collection-create"
-        @click="openCollectionCreate"
-      >
-        新建合集
-      </LnBtn>
-      <!-- R05:散落收藏的批量操作复用 aggSel(与回收站同一份 Set),不另造全选。 -->
-      <template v-if="aggScope === 'favorites' && aggSelCount">
+
+      <!-- 普通文件浏览:面包屑 + 工具栏(保持原样) -->
+      <template v-else>
+        <div class="browse__head-l1">
         <button
-          class="agg__act agg__act--primary"
+          class="browse__railbtn"
           type="button"
-          data-testid="fav-batch-add"
-          @click="openAggFavPick"
+          data-testid="scope-toggle"
+          aria-label="打开范围与类型"
+          @click="railOpen = true"
         >
-          加入收藏夹({{ aggSelCount }})
+          <LnIcon name="list" :size="15" /><span>范围</span>
+        </button>
+        <Breadcrumb
+          v-if="store.libId && !typeKind"
+          :path="store.path"
+          :lib-name="store.libName"
+          :list-dirs="listCrumbDirs"
+          @navigate="(vp) => goToVPath(store.libId, vp, store.libName)"
+          @drop-on="(e, vp) => onDropTo(vp, e)"
+        />
+
+        <div v-else-if="!typeKind" class="browse__scope">
+          <LnIcon name="folder" :size="15" />
+          <span>全部文件</span>
+        </div>
+        <button
+          v-if="narrow"
+          class="browse__recent browse__detailbtn"
+          type="button"
+          data-testid="detail-open"
+          aria-label="查看详情"
+          @click="sheetOpen = true"
+        >
+          <LnIcon name="info" :size="15" /><span>详情</span>
         </button>
         <button
-          class="agg__act agg__act--danger"
+          class="browse__recent"
           type="button"
-          data-testid="fav-batch-remove"
-          @click="batchUnfavorite"
+          data-testid="recent-btn"
+          aria-label="最近访问"
+          @click="toggleRecent"
         >
-          取消收藏({{ aggSelCount }})
+          <LnIcon name="refresh" :size="15" /><span>最近</span>
         </button>
+        </div>
+        <div class="browse__head-l2">
+        <FileToolbar
+          :type-filter="store.typeFilter"
+          :sort-key="store.sortKey"
+          :sort-dir="store.sortDir"
+          :mode="store.mode"
+          :all-selected="allSelected"
+          :some-selected="someSelected"
+          :entry-count="store.viewEntries.length"
+          :full="!!store.libId && !typeKind"
+          :show-filters="!!store.libId && !typeKind"
+          :show-sort="!!store.libId && !typeKind"
+          :show-select-all="!!store.libId && !typeKind"
+          :compact="narrowSm"
+          @update:type-filter="(v) => store.setPrefs({ typeFilter: v })"
+          @update:sort-key="(v) => store.setPrefs({ sortKey: v })"
+          @update:sort-dir="(v) => store.setPrefs({ sortDir: v })"
+          @update:mode="(v) => store.setPrefs({ mode: v })"
+          @toggle-all="store.toggleSelectAll()"
+        />
+        </div>
+        <form
+          v-if="pathOpen"
+          class="browse__jump"
+          data-testid="path-jump"
+          @submit.prevent="submitJump"
+        >
+          <LnIcon name="move" :size="15" />
+          <input
+            ref="jumpInput"
+            v-model="jumpValue"
+            class="browse__jump-in"
+            data-testid="path-jump-input"
+            placeholder="/lib1/家庭影音 —— 输入后回车跳转,支持 /libN 或当前库内路径"
+            spellcheck="false"
+            autocomplete="off"
+            @keydown.esc.stop="closeJump"
+          >
+          <span class="browse__jump-hint">Enter 跳转 · Esc 取消</span>
+        </form>
       </template>
-      </div>
-      <form
-        v-if="pathOpen"
-        class="browse__jump"
-        data-testid="path-jump"
-        @submit.prevent="submitJump"
-      >
-        <LnIcon name="move" :size="15" />
-        <input
-          ref="jumpInput"
-          v-model="jumpValue"
-          class="browse__jump-in"
-          data-testid="path-jump-input"
-          placeholder="/lib1/家庭影音 —— 输入后回车跳转,支持 /libN 或当前库内路径"
-          spellcheck="false"
-          autocomplete="off"
-          @keydown.esc.stop="closeJump"
-        >
-        <span class="browse__jump-hint">Enter 跳转 · Esc 取消</span>
-      </form>
     </div>
 
     <!-- 内容:左侧列表/网格 + 右侧详情(单击本体时出现) -->
@@ -2445,12 +2515,31 @@ const showLoadMore = computed(
               v-for="f in favFolders"
               :key="f.id"
               class="favfoldercard"
-              :class="{ 'is-cur': aggRow?.key === 'favfolder:' + f.id }"
+              :class="{ 'is-cur': aggRow?.key === 'favfolder:' + f.id, 'is-drop': favDropKey === f.id }"
               :data-testid="'favfolder-' + f.id"
               @click="onFavCardClick(f)"
               @dblclick="openFavFolder(f)"
+              @dragenter="onFavCardDragOver(f, $event)"
+              @dragover="onFavCardDragOver(f, $event)"
+              @dragleave="onFavCardDragLeave(f)"
+              @drop="onFavCardDrop(f, $event)"
             >
-              <div class="favfoldercard__thumb"><LnIcon name="folder" :size="26" /></div>
+              <div
+                class="favfoldercard__thumb"
+                :class="{ 'favfoldercard__thumb--collage': (favFolderCovers.get(f.id)?.length ?? 0) > 0 }"
+              >
+                <LnIcon class="favfoldercard__ficon" name="folder" :size="26" />
+                <img
+                  v-for="(u, i) in favFolderCovers.get(f.id) ?? []"
+                  :key="`${f.id}-${i}`"
+                  class="favfoldercard__tile"
+                  :src="u"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  @error="hideBrokenImage"
+                >
+              </div>
               <div class="favfoldercard__name" :title="f.name">{{ f.name }}</div>
               <div class="favfoldercard__meta">{{ f.count }} 项内容</div>
               <button
@@ -2475,10 +2564,6 @@ const showLoadMore = computed(
           :loading="aggLoading"
           :mode="store.mode"
           :selected="trashSel"
-          show-toolbar
-          show-filters
-          show-select-all
-          :show-sort="false"
           :empty-title="aggEmptyTitle"
           :empty-hint="aggEmptyHint"
           @select="onAggCardClick"
@@ -2525,9 +2610,6 @@ const showLoadMore = computed(
             :loading="aggLoading"
             :selected="trashSel"
             grid-class="agscope__grid--trash"
-            show-toolbar
-            show-filters
-            :show-sort="false"
             :empty-title="aggEmptyTitle"
             :empty-hint="aggEmptyHint"
             @select="onAggCardClick"
@@ -2535,16 +2617,9 @@ const showLoadMore = computed(
             @kind="onAggKind"
           >
             <template #before>
+              <!-- 表头只放列名:全选已经收进顶部工具条,这里再放一个就是重复操作。 -->
               <div class="trash__head">
-                <label class="trash__check">
-                  <input
-                    type="checkbox"
-                    data-testid="trash-select-all"
-                    :checked="trashAllSelected"
-                    :indeterminate.prop="trashSomeSelected"
-                    @change="toggleTrashAll"
-                  >
-                </label>
+                <span />
                 <span>名称</span>
                 <span>大小</span>
                 <span>原位置</span>
@@ -2580,9 +2655,6 @@ const showLoadMore = computed(
           :mode="store.mode"
           :selected="trashSel"
           grid-class="agscope__grid--shares"
-          show-toolbar
-          show-filters
-          :show-sort="false"
           :empty-title="aggEmptyTitle"
           :empty-hint="aggEmptyHint"
           @select="onAggCardClick"
@@ -2614,10 +2686,6 @@ const showLoadMore = computed(
           :loading="aggLoading"
           :mode="store.mode"
           :selected="trashSel"
-          show-toolbar
-          show-filters
-          show-select-all
-          :show-sort="false"
           :empty-title="aggEmptyTitle"
           :empty-hint="aggEmptyHint"
           @select="onAggCardClick"
@@ -3312,6 +3380,11 @@ const showLoadMore = computed(
 .browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 38px; padding: 4px var(--sp-3) 0; }
 /* 第二行:类型筛选 + 排序 + 视图 + 全选;单列一行后 1440 下不再互相挤压 */
 .browse__head-l2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 2px var(--sp-3) 6px; flex-wrap: nowrap; }
+/* 聚合范围:类型/搜索/全选/排序/视图/批量都在这一行;窄屏允许换行,不再溢出。 */
+.browse__head-l2--agg { flex-wrap: wrap; row-gap: var(--sp-2); min-height: 44px; }
+.browse__head--combo { padding: 0; }
+.browse__comboslot { display: flex; flex-direction: column; width: 100%; min-width: 0; padding: 4px var(--sp-3) 6px; }
+.browse__comboslot:empty { min-height: 44px; }
 .browse__head :deep(.crumbs) { flex: 1 1 auto; min-width: 120px; flex-wrap: nowrap; overflow: hidden; font-size: var(--fs-sm); white-space: nowrap; }
 
 /* 虚拟滚动的上下占位 */
@@ -3736,9 +3809,32 @@ const showLoadMore = computed(
 }
 .favfoldercard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
 .favfoldercard.is-cur { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
-.favfoldercard__thumb { aspect-ratio: 16 / 10; display: grid; place-items: center;
+/* 拖入态:整卡描边高亮,明确「松手就放进这个收藏夹」 */
+.favfoldercard.is-drop {
+  border-color: var(--l-primary);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high)); color: var(--l-primary); }
+  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface));
+  outline: 2px dashed var(--l-primary);
+  outline-offset: -2px;
+}
+.favfoldercard__thumb {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--l-surface-high);
+  color: var(--l-primary);
+}
+.favfoldercard__ficon { grid-area: 1 / 1; z-index: 0; opacity: 0.55; }
+.favfoldercard__thumb--collage {
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 1px;
+  place-items: stretch;
+}
+.favfoldercard__thumb--collage .favfoldercard__ficon { display: none; }
+.favfoldercard__tile { width: 100%; height: 100%; object-fit: cover; display: block; }
 .favfoldercard__name { margin: 9px 11px 0; font-size: var(--fs-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .favfoldercard__meta { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Q1 兜底:双击下钻仍是主语义,触屏用显式「打开」按钮(不引入 UI 框架、不投影)。 */
@@ -3756,7 +3852,13 @@ const showLoadMore = computed(
   background: var(--l-surface);
   color: var(--l-primary);
   cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
+.favfoldercard:hover .favfoldercard__open,
+.favfoldercard.is-cur .favfoldercard__open,
+.favfoldercard__open:focus-visible { opacity: 1; }
+@media (hover: none) { .favfoldercard__open { opacity: 1; } }
 .favfoldercard__open:hover { border-color: var(--l-primary); }
 /* 列表模式:收藏夹卡片压成行(与 aggcard 列表行一致) */
 .favmain__grid.agg__grid--list { display: flex; flex-direction: column; gap: 0; padding: 0 var(--sp-3); background: var(--l-surface);
@@ -3767,6 +3869,7 @@ const showLoadMore = computed(
 .favmain__grid.agg__grid--list .favfoldercard:hover { background: var(--l-surface-high); }
 .favmain__grid.agg__grid--list .favfoldercard.is-cur { outline: 1px solid var(--l-primary); outline-offset: -1px; }
 .favmain__grid.agg__grid--list .favfoldercard__thumb { aspect-ratio: auto; width: 34px; height: 34px; flex: none; border-radius: var(--radius-sm); }
+.favmain__grid.agg__grid--list .favfoldercard__tile:nth-child(n+2) { display: none; }
 .favmain__grid.agg__grid--list .favfoldercard__name { margin: 0; flex: 0 1 auto; }
 .favmain__grid.agg__grid--list .favfoldercard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
 

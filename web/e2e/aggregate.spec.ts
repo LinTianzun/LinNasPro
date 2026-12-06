@@ -22,10 +22,12 @@ test.describe('聚合范围', () => {
     await expect(page.getByTestId('agg-scope-title')).toContainText('我的收藏')
     const tb = page.locator('.ftb')
     await expect(tb).toBeVisible()
-    // 聚合视图保留排序与视图切换,但隐藏类型筛选与全选
+    // 聚合视图:类型筛选/搜索/全选/排序/视图全部收进顶部同一条工具条
     await expect(page.locator('.ftb__sort')).toBeVisible()
     await expect(page.getByTestId('view-grid')).toBeVisible()
-    await expect(page.getByTestId('select-all')).toHaveCount(0)
+    await expect(page.locator('.ftb__filters')).toBeVisible()
+    await expect(page.getByTestId('agg-search')).toBeVisible()
+    await expect(page.getByTestId('select-all')).toHaveCount(1)
 
     // 排序下拉:浮层要真正可见(此前被工具条的 overflow 裁掉),选项可点
     await page.locator('.ftb__sort .ln-select__btn').click()
@@ -289,14 +291,15 @@ test.describe('聚合范围的列表与网格切换', () => {
     await page.goto('/#/browse?scope=trash')
     const table = page.locator('.trash')
     await expect(table).toBeVisible()
-    // 表头 + 一行数据
-    await expect(page.getByTestId('trash-select-all')).toBeVisible()
+    // 表头 + 一行数据;全选在顶部工具条里,内容区只有列名
+    await expect(page.locator('.trash__head')).toBeVisible()
+    await expect(page.getByTestId('select-all')).toHaveCount(1)
     await expect(page.getByTestId('trash-restore')).toHaveCount(1)
     await expect(page.getByTestId('trash-purge')).toHaveCount(1)
     // 全选后「恢复选中项」可用
     const restoreSel = page.getByTestId('trash-restore-selected')
     await expect(restoreSel).toBeDisabled()
-    await page.getByTestId('trash-select-all').click()
+    await page.getByTestId('select-all').click()
     await expect(restoreSel).toBeEnabled()
   })
 

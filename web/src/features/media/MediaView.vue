@@ -5,6 +5,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
@@ -45,6 +46,23 @@ const vidIndex = ref(0)
 const imgOpen = ref(false)
 const imgList = ref<{ path: string; name: string; size: number; modTime: number }[]>([])
 const imgIndex = ref(0)
+/** 视频播放偏好:音量/静音/倍速/循环,跨条目保留,与音乐播放器的操作语言一致。 */
+const vidVol = ref(1)
+const vidMuted = ref(false)
+const vidRate = ref(1)
+const vidLoop = ref(false)
+const vidMenu = ref<'rate' | null>(null)
+const vidHost = ref<HTMLElement | null>(null)
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+/** 图片查看器:缩放/旋转/幻灯片/EXIF 信息。 */
+const imgZoom = ref(1)
+const imgRotate = ref(0)
+const imgSlide = ref(false)
+const imgInfo = ref<InfoResult | null>(null)
+const imgInfoBusy = ref(false)
+let imgSlideTimer: number | undefined
+/** 播放/查看列表的搜索词(与目录 chip 叠加)。 */
+const playerFilter = ref('')
 const playStart = ref('')
 const app = useAppStore()
 const tasks = useTaskStore()
@@ -334,6 +352,7 @@ onMounted(() => {
   if (q === 'audio' || q === 'video' || q === 'image') type.value = q
   void loadStats()
   void load(true)
+  window.addEventListener('keydown', onPlayKey)
 })
 // 深链切换类型(如 /media?type=video)时退出「播放」界面,避免上一类型的播放页残留。
 watch(
@@ -351,6 +370,8 @@ onUnmounted(() => {
   observer?.disconnect()
   gridObserver?.disconnect()
   window.clearTimeout(dupTimer)
+  window.removeEventListener('keydown', onPlayKey)
+  stopImgSlide()
 })
 
 function thumbFailedOnce(p: string) {
@@ -402,6 +423,211 @@ function vidToggle() {
   else v.pause()
 }
 
+/* ---------- 视频:倍速 / 循环 / 音量 / 画中画 / 全屏 / 快捷键 ---------- */
+function applyVidPrefs(): void {
+  const v = vidEl.value
+  if (!v) return
+  v.volume = vidVol.value
+  v.muted = vidMuted.value
+  v.playbackRate = vidRate.value
+  v.loop = vidLoop.value
+}
+function vidSetRate(r: number): void {
+  vidRate.value = r
+  vidMenu.value = null
+  if (vidEl.value) vidEl.value.playbackRate = r
+}
+function vidCycleLoop(): void {
+  vidLoop.value = !vidLoop.value
+  if (vidEl.value) vidEl.value.loop = vidLoop.value
+}
+function vidToggleMute(): void {
+  vidMuted.value = !vidMuted.value
+  if (vidEl.value) vidEl.value.muted = vidMuted.value
+}
+function vidVolume(e: Event): void {
+  const n = Number((e.target as HTMLInputElement).value)
+  vidVol.value = n
+  vidMuted.value = n === 0
+  if (vidEl.value) {
+    vidEl.value.volume = n
+    vidEl.value.muted = vidMuted.value
+  }
+}
+function vidNext(): void {
+  if (vidIndex.value < vidList.value.length - 1) vidIndex.value++
+}
+function vidPrev(): void {
+  if (vidIndex.value > 0) vidIndex.value--
+}
+async function vidPip(): Promise<void> {
+  const v = vidEl.value
+  if (!v) return
+  try {
+    if (document.pictureInPictureElement) await document.exitPictureInPicture()
+    else await v.requestPictureInPicture()
+  } catch {
+    toast('当前浏览器不支持画中画', 'err')
+  }
+}
+async function vidFull(): Promise<void> {
+  const host = vidHost.value
+  if (!host) return
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await host.requestFullscreen()
+  } catch {
+    toast('当前浏览器不允许全屏', 'err')
+  }
+}
+
+/* ---------- 图片:缩放 / 旋转 / 幻灯片 / 信息 ---------- */
+function imgZoomBy(d: number): void {
+  imgZoom.value = Math.min(4, Math.max(0.2, Math.round((imgZoom.value + d) * 100) / 100))
+}
+function imgRotateBy(d: number): void {
+  imgRotate.value = (imgRotate.value + d) % 360
+}
+function imgReset(): void {
+  imgZoom.value = 1
+  imgRotate.value = 0
+}
+function imgStep(d: number): void {
+  const n = imgIndex.value + d
+  if (n >= 0 && n < imgList.value.length) imgIndex.value = n
+}
+function stopImgSlide(): void {
+  imgSlide.value = false
+  if (imgSlideTimer) {
+    window.clearInterval(imgSlideTimer)
+    imgSlideTimer = undefined
+  }
+}
+function imgToggleSlide(): void {
+  if (imgSlide.value) {
+    stopImgSlide()
+    return
+  }
+  imgSlide.value = true
+  imgSlideTimer = window.setInterval(() => {
+    if (imgIndex.value < imgList.value.length - 1) imgIndex.value++
+    else imgIndex.value = 0
+  }, 3000)
+}
+async function loadImgInfo(): Promise<void> {
+  const cur = imgList.value[imgIndex.value]
+  imgInfo.value = null
+  if (!cur) return
+  imgInfoBusy.value = true
+  try {
+    imgInfo.value = await fileInfo(cur.path)
+  } catch {
+    imgInfo.value = null
+  } finally {
+    imgInfoBusy.value = false
+  }
+}
+function imgDownload(): void {
+  const cur = imgList.value[imgIndex.value]
+  if (!cur) return
+  toast(`已开始下载:${cur.name}`, 'info')
+  void tasks.downloadRaw(cur.path, cur.name, rawDownloadUrl(cur.path))
+}
+async function copyImgPath(): Promise<void> {
+  const cur = imgList.value[imgIndex.value]
+  if (!cur) return
+  try {
+    await navigator.clipboard.writeText(cur.path)
+    toast('路径已复制', 'ok')
+  } catch {
+    toast('复制失败,请手动复制', 'err')
+  }
+}
+
+/* ---------- 播放界面快捷键(输入框内不拦截) ---------- */
+function onPlayKey(e: KeyboardEvent): void {
+  const t = e.target as HTMLElement | null
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+  if (vidOpen.value) {
+    const v = vidEl.value
+    if (e.key === ' ' || e.key === 'k') {
+      e.preventDefault()
+      vidToggle()
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      if (v) v.currentTime = Math.max(0, v.currentTime - 5)
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      if (v) v.currentTime = Math.min(v.duration || 0, v.currentTime + 5)
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      vidVolume({ target: { value: String(Math.min(1, vidVol.value + 0.05)) } } as unknown as Event)
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      vidVolume({ target: { value: String(Math.max(0, vidVol.value - 0.05)) } } as unknown as Event)
+    } else if (e.key === 'm' || e.key === 'M') {
+      vidToggleMute()
+    } else if (e.key === 'f' || e.key === 'F') {
+      void vidFull()
+    } else if (e.key === 'Escape') {
+      vidOpen.value = false
+    }
+    return
+  }
+  if (imgOpen.value) {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      imgStep(-1)
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      imgStep(1)
+    } else if (e.key === '+' || e.key === '=') {
+      e.preventDefault()
+      imgZoomBy(0.2)
+    } else if (e.key === '-') {
+      e.preventDefault()
+      imgZoomBy(-0.2)
+    } else if (e.key === '0') {
+      imgReset()
+    } else if (e.key === 'r' || e.key === 'R') {
+      imgRotateBy(90)
+    } else if (e.key === 'Escape') {
+      imgOpen.value = false
+    }
+  }
+}
+
+watch(vidOpen, (open) => {
+  if (open) {
+    playerFilter.value = ''
+    void nextTick(applyVidPrefs)
+  } else {
+    vidMenu.value = null
+  }
+})
+watch(vidIndex, () => {
+  vidCur.value = 0
+  vidDur.value = 0
+  vidSeek.value = 0
+  void nextTick(() => {
+    applyVidPrefs()
+    void vidEl.value?.play().catch(() => {})
+  })
+})
+watch(imgOpen, (open) => {
+  if (open) {
+    playerFilter.value = ''
+    imgReset()
+    void loadImgInfo()
+  } else {
+    stopImgSlide()
+  }
+})
+watch(imgIndex, () => {
+  imgReset()
+  if (imgOpen.value) void loadImgInfo()
+})
+
 function openIn(list: { path: string; name: string; size: number; modTime: number }[], i: number) {
   if (i < 0) return
   if (type.value === 'image') {
@@ -450,9 +676,12 @@ const playingNow = computed(
 )
 
 /** 播放器右侧列表:当前激活列表(视频 / 图片)。 */
-const activePlayerList = computed<{ path: string; name: string }[]>(() =>
+type PlayerRow = { path: string; name: string; size: number; modTime: number }
+const activePlayerList = computed<PlayerRow[]>(() =>
   type.value === 'image' ? imgList.value : type.value === 'video' ? vidList.value : [],
 )
+const currentVid = computed(() => vidList.value[vidIndex.value] ?? null)
+const currentImg = computed(() => imgList.value[imgIndex.value] ?? null)
 /** 列表筛选 chip(「全部」+ 各条目父目录名)。 */
 const listChip = ref('')
 const chipOptions = computed<{ value: string; label: string }[]>(() => {
@@ -462,9 +691,11 @@ const chipOptions = computed<{ value: string; label: string }[]>(() => {
   return [{ value: '', label: '全部' }, ...folders.map((f) => ({ value: f, label: f.split('/').pop() ?? f }))]
 })
 const filteredPlayerList = computed(() => {
-  const rows = activePlayerList.value
-  if (!listChip.value) return rows
-  return rows.filter((x) => x.path.split('/').slice(0, -1).join('/') === listChip.value)
+  let rows = activePlayerList.value
+  if (listChip.value) rows = rows.filter((x) => x.path.split('/').slice(0, -1).join('/') === listChip.value)
+  const kw = playerFilter.value.trim().toLowerCase()
+  if (kw) rows = rows.filter((x) => x.name.toLowerCase().includes(kw))
+  return rows
 })
 /** 新建播单(合集):把当前列表条目一并加入。 */
 const plNewOpen = ref(false)
@@ -538,10 +769,11 @@ function openGroup(g: MediaGroup, path: string) {
 }
 
 /** 卡片 hover:打开所在文件夹(跳转浏览页并定位父目录)。 */
-function openFolder(h: { libId: string; path: string }) {
+function openFolder(h: { libId?: string; path: string }) {
   const idx = h.path.lastIndexOf('/')
-  const parent = idx > 0 ? h.path.slice(0, idx) : `/${h.libId}`
-  router.push({ path: '/browse', query: { lib: h.libId, path: parent } })
+  const parent = idx > 0 ? h.path.slice(0, idx) : `/${h.path.split('/')[1] ?? ''}`
+  const libId = h.libId || h.path.split('/')[1] || ''
+  router.push({ path: '/browse', query: { lib: libId, path: parent } })
 }
 
 
@@ -678,7 +910,6 @@ const sizeOptions = [
           播放
         </button>
       </div>
-      <template v-if="!playingNow">
       <span class="med__axis">视图</span>
       <div class="med__seg">
         <button
@@ -691,7 +922,7 @@ const sizeOptions = [
           {{ v.key === 'grid' ? '全部' : v.label }}
         </button>
       </div>
-      <div class="med__tools">
+      <div v-if="!playingNow" class="med__tools">
         <LnSelect v-model="lib" class="media__select" :options="libOptions" title="按存储库筛选" />
         <LnSelect v-if="type === 'image' && view === 'albums'" v-model="year" class="media__select" :options="yearOptions" title="按年份筛选" />
         <LnSelect
@@ -715,7 +946,6 @@ const sizeOptions = [
         </LnBtn>
         <LnBtn v-if="type === 'image'" variant="tonal" size="sm" icon="copy" @click="openDuplicates">重复照片</LnBtn>
       </div>
-      </template>
     </div>
 
     <div v-if="playInline" class="med__player" data-testid="media-player-inline">
@@ -728,62 +958,106 @@ const sizeOptions = [
       <MusicView embedded :init-lib="lib" :init-path="playStart" />
     </div>
 
-    <!-- 页内视频播放器:参照音乐播放界面——左观看卡、右播放列表卡 -->
-        <!-- 页内视频播放器:参照音乐播放界面——左观看卡、右播放列表卡 -->
-    <div v-if="vidOpen" class="med__hero" data-testid="media-player-inline-video">
+    <!-- 页内视频播放器:顶部返回条 + 左观看卡 + 右播放列表卡(与音乐播放器同构) -->
+    <div v-if="vidOpen" class="med__play" data-testid="media-player-inline-video">
       <div class="med__player-bar">
         <button class="media__back" type="button" @click="vidOpen = false">
           <LnIcon name="chevron-left" :size="15" /> 返回媒体库
         </button>
-        <span class="med__player-hint">视频播放界面 · {{ lib ? lib : '全部存储库' }}</span>
+        <span class="med__player-hint">视频播放 · {{ lib ? libName(lib) : '全部存储库' }}</span>
+        <span class="med__player-count">{{ vidIndex + 1 }} / {{ vidList.length }}</span>
+        <span class="med__barspacer" />
+        <button v-if="currentVid" class="med__barop" type="button" title="下载" @click="download(currentVid)">
+          <LnIcon name="download" :size="15" /><span>下载</span>
+        </button>
+        <button v-if="currentVid" class="med__barop" type="button" title="打开所在文件夹" @click="openFolder(currentVid)">
+          <LnIcon name="folder" :size="15" /><span>所在文件夹</span>
+        </button>
       </div>
-      <div class="med__player-card">
-        <div class="med__glow" aria-hidden="true"></div>
-        <div class="med__stage med__stage--video">
-          <video
-            v-if="vidList[vidIndex]"
-            ref="vidEl"
-            :src="streamUrl('/api/stream?vpath=' + encodeURIComponent(vidList[vidIndex]!.path))"
-            autoplay
-            playsinline
-            @timeupdate="onVidTime"
-            data-testid="media-inline-video"
-          ></video>
-        </div>
-        <div class="med__track">
-          <span class="med__name" :title="vidList[vidIndex]?.name">{{ vidList[vidIndex]?.name ?? '未选择视频' }}</span>
-          <span class="med__meta">{{ vidList[vidIndex] ? fmtSize(vidList[vidIndex].size) : '' }} · {{ vidList[vidIndex] ? vidList[vidIndex].path.split('/').slice(0, -1).pop() : '' }}</span>
-          <div class="med__tags">
-            <span class="med__tag">{{ extOf(vidList[vidIndex]?.name) }}</span>
-            <span class="med__tag">{{ fmtTime(vidList[vidIndex]?.modTime) }}</span>
+
+      <div class="med__hero">
+        <div ref="vidHost" class="med__player-card" @click="vidMenu = null">
+          <div class="med__glow" aria-hidden="true"></div>
+          <div class="med__stage med__stage--video">
+            <video
+              v-if="currentVid"
+              ref="vidEl"
+              :src="streamUrl('/api/stream?vpath=' + encodeURIComponent(currentVid.path))"
+              autoplay
+              playsinline
+              @timeupdate="onVidTime"
+              @loadedmetadata="onVidTime"
+              @play="onVidTime"
+              @pause="onVidTime"
+              @click="vidToggle"
+              @dblclick="vidFull"
+              data-testid="media-inline-video"
+            ></video>
+            <div v-else class="med__stage-empty">没有可播放的视频</div>
+          </div>
+
+          <div class="med__track">
+            <span class="med__name" :title="currentVid?.name">{{ currentVid?.name ?? '未选择视频' }}</span>
+            <span class="med__meta">{{ currentVid ? `${fmtSize(currentVid.size)} · ${currentVid.path.split('/').slice(0, -1).pop()} · ${fmtTime(currentVid.modTime)}` : '' }}</span>
+            <div class="med__tags">
+              <span class="med__tag">{{ extOf(currentVid?.name).toUpperCase() }}</span>
+              <span v-if="vidDur" class="med__tag">{{ fmtClock(vidDur) }}</span>
+              <span class="med__tag">{{ vidRate }}×</span>
+              <span v-if="vidLoop" class="med__tag">循环</span>
+            </div>
+          </div>
+
+          <div class="med__progress">
+            <span class="med__time">{{ fmtClock(vidCur) }}</span>
+            <input class="med__seek" type="range" min="0" :max="vidDur || 0" step="0.1" :value="vidSeek" @input="vidSeekInput" />
+            <span class="med__time">{{ fmtClock(vidDur) }}</span>
+          </div>
+
+          <div class="med__controls">
+            <button class="med__ctl" :class="{ on: vidLoop }" type="button" title="循环播放" @click="vidCycleLoop">
+              <LnIcon name="repeat" :size="18" />
+            </button>
+            <button class="med__ctl" type="button" :disabled="vidIndex === 0" title="上一个" @click="vidPrev">
+              <LnIcon name="prev" :size="20" />
+            </button>
+            <button class="med__ctl med__ctl--main" type="button" :title="vidPlaying ? '暂停 (空格)' : '播放 (空格)'" @click="vidToggle">
+              <LnIcon :name="vidPlaying ? 'pause' : 'play'" :size="26" />
+            </button>
+            <button class="med__ctl" type="button" :disabled="vidIndex >= vidList.length - 1" title="下一个" @click="vidNext">
+              <LnIcon name="next" :size="20" />
+            </button>
+            <div class="med__rate">
+              <button class="med__ctl med__ctl--text" type="button" title="倍速" @click.stop="vidMenu = vidMenu ? null : 'rate'">{{ vidRate }}×</button>
+              <div v-if="vidMenu === 'rate'" class="med__rate-menu" @click.stop>
+                <button v-for="r in RATES" :key="r" type="button" :class="{ on: r === vidRate }" @click="vidSetRate(r)">{{ r }}×</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="med__volume">
+            <button class="med__ctl" type="button" :title="vidMuted ? '取消静音 (M)' : '静音 (M)'" @click="vidToggleMute">
+              <LnIcon :name="vidMuted || vidVol === 0 ? 'volume-off' : 'volume'" :size="18" />
+            </button>
+            <input class="med__vol" type="range" min="0" max="1" step="0.05" :value="vidMuted ? 0 : vidVol" @input="vidVolume" />
+            <span class="med__vol-pct">{{ Math.round((vidMuted ? 0 : vidVol) * 100) }}%</span>
+            <span class="med__vspacer" />
+            <button class="med__ctl" type="button" title="画中画" @click="vidPip">
+              <LnIcon name="pip" :size="17" />
+            </button>
+            <button class="med__ctl" type="button" title="全屏 (F)" @click="vidFull">
+              <LnIcon name="maximize" :size="17" />
+            </button>
           </div>
         </div>
-        <div class="med__progress">
-          <span class="med__time">{{ fmtClock(vidCur) }}</span>
-          <input class="med__seek" type="range" min="0" :max="vidDur || 0" step="0.5" :value="vidSeek" @input="vidSeekInput" />
-          <span class="med__time">{{ fmtClock(vidDur) }}</span>
-        </div>
-        <div class="med__controls">
-          <button type="button" class="med__ctl" :disabled="vidIndex === 0" title="上一部" @click="vidIndex--">
-            <LnIcon name="chevron-left" :size="16" />
-          </button>
-          <button type="button" class="med__ctl med__ctl--main" :title="vidPlaying ? '暂停' : '播放'" @click="vidToggle">
-            <LnIcon :name="vidPlaying ? 'pause' : 'play'" :size="18" />
-          </button>
-          <button type="button" class="med__ctl" :disabled="vidIndex >= vidList.length - 1" title="下一部" @click="vidIndex++">
-            <LnIcon name="chevron-right" :size="16" />
-          </button>
-          <span class="med__ctl-count">{{ vidIndex + 1 }} / {{ vidList.length }}</span>
-        </div>
-      </div>
-      <aside class="med__split-list">
-        <div class="med__listcard">
-          <div class="med__listcard-head">
-            <span class="med__listcard-title">播放列表</span>
+
+        <aside class="med__side">
+          <div class="med__side-head">
+            <span class="med__side-title">播放列表 <small>{{ filteredPlayerList.length }} 项</small></span>
             <button type="button" class="med__listnew" @click="plNewOpen = true">
               <LnIcon name="plus" :size="13" /> 新建播单
             </button>
           </div>
+          <LnInput v-model="playerFilter" class="med__side-search" placeholder="搜索名称…" />
           <div class="med__chips">
             <button
               v-for="c in chipOptions"
@@ -798,111 +1072,155 @@ const sizeOptions = [
           </div>
           <div class="med__listrows">
             <button
-              v-for="row in filteredPlayerList"
+              v-for="(row, i) in filteredPlayerList"
               :key="row.path"
               type="button"
               class="med__listrow"
-              :class="{ on: row.path === vidList[vidIndex]?.path }"
+              :class="{ on: row.path === currentVid?.path }"
               @click="vidIndex = vidList.findIndex((x) => x.path === row.path)"
             >
-              <span class="med__listrow-name">{{ row.name }}</span>
-              <span class="med__listrow-folder">{{ row.path.split('/').slice(0, -1).pop() }}</span>
+              <span class="med__listrow-idx">{{ i + 1 }}</span>
+              <span class="med__listrow-main">
+                <span class="med__listrow-name">{{ row.name }}</span>
+                <span class="med__listrow-folder">{{ row.path.split('/').slice(0, -1).pop() }}</span>
+              </span>
+              <span class="med__listrow-size">{{ fmtSize(row.size) }}</span>
             </button>
             <p v-if="!filteredPlayerList.length" class="med__listempty">这个筛选下没有内容。</p>
           </div>
-        </div>
-      </aside>
+        </aside>
+      </div>
     </div>
 
-<!-- 页内图片查看器:参照音乐播放界面——左查看卡、右查看列表 -->
-        <!-- 页内图片查看器:参照音乐播放界面——左查看卡、右查看列表 -->
-    <div v-if="imgOpen" class="med__hero" data-testid="media-viewer-inline">
+    <!-- 页内图片查看器:顶部返回条 + 左查看卡 + 右信息/同批列表卡 -->
+    <div v-if="imgOpen" class="med__play" data-testid="media-viewer-inline">
       <div class="med__player-bar">
         <button class="media__back" type="button" @click="imgOpen = false">
           <LnIcon name="chevron-left" :size="15" /> 返回媒体库
         </button>
-        <span class="med__player-hint">图片查看界面 · {{ lib ? lib : '全部存储库' }}</span>
+        <span class="med__player-hint">图片查看 · {{ lib ? libName(lib) : '全部存储库' }}</span>
+        <span class="med__player-count">{{ imgIndex + 1 }} / {{ imgList.length }}</span>
+        <span class="med__barspacer" />
+        <button v-if="currentImg" class="med__barop" type="button" title="下载" @click="imgDownload">
+          <LnIcon name="download" :size="15" /><span>下载</span>
+        </button>
+        <button v-if="currentImg" class="med__barop" type="button" title="新窗口打开原图" @click="imgFull">
+          <LnIcon name="maximize" :size="15" /><span>原图</span>
+        </button>
       </div>
-      <div class="med__player-card">
-        <div class="med__glow" aria-hidden="true"></div>
-        <div class="med__stage med__stage--img">
-          <img
-            v-if="imgList[imgIndex]"
-            :src="rawUrl(imgList[imgIndex]!.path)"
-            alt=""
-            data-testid="media-inline-image"
-          />
-        </div>
-        <div v-if="imgList.length" class="med__thumbstrip">
-          <button
-            v-for="(row, i) in imgList"
-            :key="row.path"
-            type="button"
-            class="med__thumbstrip-item"
-            :class="{ on: i === imgIndex }"
-            :title="row.name"
-            @click="imgIndex = i"
-          >
-            <img :src="thumbUrl(row.path, 120)" loading="lazy" decoding="async" alt="" />
-          </button>
-        </div>
-        <div class="med__track">
-          <span class="med__name" :title="imgList[imgIndex]?.name">{{ imgList[imgIndex]?.name ?? '未选择图片' }}</span>
-          <span class="med__meta">{{ imgList[imgIndex] ? fmtSize(imgList[imgIndex].size) : '' }} · {{ imgList[imgIndex] ? imgList[imgIndex].path.split('/').slice(0, -1).pop() : '' }}</span>
-          <div class="med__tags">
-            <span class="med__tag">{{ extOf(imgList[imgIndex]?.name) }}</span>
-            <span class="med__tag">{{ fmtTime(imgList[imgIndex]?.modTime) }}</span>
-          </div>
-        </div>
-        <div class="med__controls">
-          <button type="button" class="med__ctl" :disabled="imgIndex === 0" title="上一张" @click="imgIndex--">
-            <LnIcon name="chevron-left" :size="16" />
-          </button>
-          <button type="button" class="med__ctl med__ctl--main" title="查看原图" @click="imgFull">
-            <LnIcon name="maximize" :size="18" />
-          </button>
-          <button type="button" class="med__ctl" :disabled="imgIndex >= imgList.length - 1" title="下一张" @click="imgIndex++">
-            <LnIcon name="chevron-right" :size="16" />
-          </button>
-          <span class="med__ctl-count">{{ imgIndex + 1 }} / {{ imgList.length }}</span>
-        </div>
-      </div>
-      <aside class="med__split-list">
-        <div class="med__listcard">
-          <div class="med__listcard-head">
-            <span class="med__listcard-title">查看列表</span>
-            <button type="button" class="med__listnew" @click="plNewOpen = true">
-              <LnIcon name="plus" :size="13" /> 新建播单
+
+      <div class="med__hero">
+        <div class="med__player-card med__player-card--img">
+          <div class="med__glow" aria-hidden="true"></div>
+          <div class="med__imgtools">
+            <button type="button" title="缩小 (-)" @click="imgZoomBy(-0.2)"><LnIcon name="minus" :size="16" /></button>
+            <span class="med__zoom">{{ Math.round(imgZoom * 100) }}%</span>
+            <button type="button" title="放大 (+)" @click="imgZoomBy(0.2)"><LnIcon name="plus" :size="16" /></button>
+            <span class="med__toolsep" />
+            <button type="button" title="左转" @click="imgRotateBy(-90)"><LnIcon name="rotate" :size="16" class="med__flip" /></button>
+            <button type="button" title="右转 (R)" @click="imgRotateBy(90)"><LnIcon name="rotate" :size="16" /></button>
+            <button type="button" title="适应窗口 (0)" @click="imgReset"><LnIcon name="fit" :size="16" /></button>
+            <button type="button" :class="{ on: imgSlide }" :title="imgSlide ? '停止幻灯片' : '幻灯片播放'" @click="imgToggleSlide">
+              <LnIcon :name="imgSlide ? 'pause' : 'play'" :size="16" />
             </button>
           </div>
-          <div class="med__chips">
+
+          <div class="med__stage med__stage--img" @dblclick="imgReset">
+            <img
+              v-if="currentImg"
+              :src="rawUrl(currentImg.path)"
+              alt=""
+              :style="{ transform: `scale(${imgZoom}) rotate(${imgRotate}deg)` }"
+              data-testid="media-inline-image"
+            />
+            <div v-else class="med__stage-empty">没有可查看的图片</div>
+          </div>
+
+          <div v-if="imgList.length" class="med__thumbstrip">
             <button
-              v-for="c in chipOptions"
-              :key="c.value"
+              v-for="(row, i) in imgList"
+              :key="row.path"
               type="button"
-              class="med__chip"
-              :class="{ on: listChip === c.value }"
-              @click="listChip = c.value"
+              class="med__thumbstrip-item"
+              :class="{ on: i === imgIndex }"
+              :title="row.name"
+              @click="imgIndex = i"
             >
-              {{ c.label }}
+              <img :src="thumbUrl(row.path, 120)" loading="lazy" decoding="async" alt="" />
             </button>
           </div>
-          <div class="med__listrows">
+
+          <div class="med__track">
+            <span class="med__name" :title="currentImg?.name">{{ currentImg?.name ?? '未选择图片' }}</span>
+            <span class="med__meta">{{ currentImg ? `${fmtSize(currentImg.size)} · ${currentImg.path.split('/').slice(0, -1).pop()} · ${fmtTime(currentImg.modTime)}` : '' }}</span>
+            <div class="med__tags">
+              <span class="med__tag">{{ extOf(currentImg?.name).toUpperCase() }}</span>
+              <span v-if="imgInfo?.width && imgInfo?.height" class="med__tag">{{ imgInfo.width }} × {{ imgInfo.height }}</span>
+              <span v-if="imgSlide" class="med__tag">幻灯片 3s</span>
+            </div>
+          </div>
+
+          <div class="med__controls">
+            <button type="button" class="med__ctl" :disabled="imgIndex === 0" title="上一张 (←)" @click="imgStep(-1)">
+              <LnIcon name="prev" :size="20" />
+            </button>
+            <button type="button" class="med__ctl med__ctl--main" :title="imgSlide ? '暂停幻灯片' : '幻灯片播放'" @click="imgToggleSlide">
+              <LnIcon :name="imgSlide ? 'pause' : 'play'" :size="26" />
+            </button>
+            <button type="button" class="med__ctl" :disabled="imgIndex >= imgList.length - 1" title="下一张 (→)" @click="imgStep(1)">
+              <LnIcon name="next" :size="20" />
+            </button>
+          </div>
+        </div>
+
+        <aside class="med__side">
+          <div class="med__side-head">
+            <span class="med__side-title">图片信息</span>
+            <span class="med__side-sub">{{ imgIndex + 1 }} / {{ imgList.length }}</span>
+          </div>
+          <div class="med__inforows">
+            <div v-if="imgInfoBusy" class="med__infoloading">读取信息…</div>
+            <template v-else>
+              <div v-if="imgInfo?.width && imgInfo?.height" class="med__inforow"><span>尺寸</span><b>{{ imgInfo.width }} × {{ imgInfo.height }}</b></div>
+              <div v-if="currentImg" class="med__inforow"><span>大小</span><b>{{ fmtSize(currentImg.size) }}</b></div>
+              <div v-if="currentImg" class="med__inforow"><span>修改时间</span><b>{{ fmtTime(currentImg.modTime) }}</b></div>
+              <div v-if="imgInfo?.shotTime" class="med__inforow"><span>拍摄时间</span><b>{{ fmtTime(imgInfo.shotTime) }}</b></div>
+              <div v-if="imgInfo?.camera" class="med__inforow"><span>相机</span><b>{{ imgInfo.camera }}</b></div>
+              <div v-if="imgInfo?.lens" class="med__inforow"><span>镜头</span><b>{{ imgInfo.lens }}</b></div>
+              <div v-if="imgInfo?.iso" class="med__inforow"><span>ISO</span><b>{{ imgInfo.iso }}</b></div>
+              <div v-if="imgInfo?.fNumber" class="med__inforow"><span>光圈</span><b>{{ imgInfo.fNumber }}</b></div>
+              <div v-if="imgInfo?.exposure" class="med__inforow"><span>曝光</span><b>{{ imgInfo.exposure }}</b></div>
+              <div v-if="imgInfo?.focalLength" class="med__inforow"><span>焦距</span><b>{{ imgInfo.focalLength }}</b></div>
+              <div v-if="currentImg" class="med__inforow med__inforow--path"><span>路径</span><b :title="currentImg.path">{{ currentImg.path }}</b></div>
+            </template>
+          </div>
+          <div class="med__side-actions">
+            <LnBtn size="sm" variant="tonal" icon="download" @click="imgDownload">下载</LnBtn>
+            <LnBtn size="sm" variant="ghost" icon="maximize" @click="imgFull">原图</LnBtn>
+            <LnBtn size="sm" variant="ghost" icon="copy" @click="copyImgPath">复制路径</LnBtn>
+          </div>
+          <div class="med__side-head med__side-head--sub">
+            <span class="med__side-title">同批图片 <small>{{ filteredPlayerList.length }} 项</small></span>
+          </div>
+          <LnInput v-model="playerFilter" class="med__side-search" placeholder="搜索名称…" />
+          <div class="med__listrows med__listrows--short">
             <button
               v-for="row in filteredPlayerList"
               :key="row.path"
               type="button"
               class="med__listrow"
-              :class="{ on: row.path === imgList[imgIndex]?.path }"
+              :class="{ on: row.path === currentImg?.path }"
               @click="imgIndex = imgList.findIndex((x) => x.path === row.path)"
             >
-              <span class="med__listrow-name">{{ row.name }}</span>
-              <span class="med__listrow-folder">{{ row.path.split('/').slice(0, -1).pop() }}</span>
+              <span class="med__listrow-main">
+                <span class="med__listrow-name">{{ row.name }}</span>
+                <span class="med__listrow-folder">{{ row.path.split('/').slice(0, -1).pop() }}</span>
+              </span>
             </button>
             <p v-if="!filteredPlayerList.length" class="med__listempty">这个筛选下没有内容。</p>
           </div>
-        </div>
-      </aside>
+        </aside>
+      </div>
     </div>
 
 <!-- 新建播单(合集):把当前列表一并加入 -->
@@ -1358,27 +1676,73 @@ const sizeOptions = [
 .mcard__meta { font-size: var(--fs-xs); }
 .media__row { gap: var(--sp-3); }
 
-/* 媒体库内嵌播放 / 查看界面(视频、图片共用一套「影院」版式) */
+/* ===== 媒体库内嵌播放 / 查看界面(视频、图片共用「音乐播放器」版式) =====
+   版式:顶部返回条(操作全部收进这一条) + 左观看卡 + 右列表/信息卡。
+   颜色一律走设计 token,不再写死 rgba(255,255,255,…) 暗色值。 */
+
+/* 顶部返回条 */
+.med__play { display: flex; flex-direction: column; gap: var(--sp-3); padding-bottom: var(--sp-4); }
+.med__player { display: flex; flex-direction: column; gap: var(--sp-3); padding-bottom: var(--sp-4); }
+.med__player-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  min-height: 34px;
+}
+.med__player-hint { font-size: var(--fs-xs); color: var(--l-text-dim); letter-spacing: 0.02em; }
+.med__player-count {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.med__barspacer { flex: 1 1 auto; }
+.med__barop {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius-pill);
+  border: var(--stroke) solid var(--l-outline);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.med__barop:hover { color: var(--l-text); background: var(--l-surface-high); border-color: var(--l-text-dim); }
+
+/* 主体:左观看卡 + 右列表卡(与音乐播放器 .music-hero 同构) */
 .med__hero {
   display: grid;
-  grid-template-columns: minmax(340px, 5fr) minmax(380px, 7fr);
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 336px);
   gap: var(--sp-3);
   align-items: stretch;
+  min-height: 460px;
 }
-@media (max-width: 900px) {
-  .med__hero { grid-template-columns: 1fr; }
+@media (max-width: 960px) {
+  .med__hero { grid-template-columns: 1fr; min-height: 0; }
 }
+
+/* 左:观看卡 */
 .med__player-card {
   position: relative;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: var(--sp-3);
-  padding: var(--sp-5);
+  min-width: 0;
+  padding: var(--sp-4);
   border-radius: var(--radius-xl);
-  background: var(--l-surface);
-  background: linear-gradient(165deg, color-mix(in srgb, var(--l-primary) 9%, var(--l-surface)), var(--l-surface) 58%);
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
+  background: linear-gradient(165deg, color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)), var(--l-surface) 62%);
 }
+.med__player-card--img { gap: var(--sp-2); }
 .med__glow {
   position: absolute;
   top: -42%;
@@ -1397,160 +1761,292 @@ const sizeOptions = [
   z-index: 1;
   display: grid;
   place-items: center;
-  min-height: 240px;
-}
-.med__stage--video {
-  background: radial-gradient(circle at 50% 40%, #1b1b20, #0a0a0c 72%);
+  width: 100%;
+  min-height: 220px;
+  overflow: hidden;
   border-radius: var(--radius-lg);
 }
+.med__stage--video { background: radial-gradient(circle at 50% 42%, #1b1b20, #08080a 74%); }
 .med__stage--video video {
+  display: block;
   width: 100%;
-  max-height: 56vh;
+  max-height: 58vh;
+  object-fit: contain;
   border-radius: var(--radius-md);
-  box-shadow: 0 18px 42px rgb(0 0 0 / 55%);
   background: #000;
+  cursor: pointer;
 }
 .med__stage--img {
-  background:
-    linear-gradient(45deg, rgb(128 128 128 / 0.08) 25%, transparent 25%, transparent 75%, rgb(128 128 128 / 0.08) 75%) 0 0 / 18px 18px,
-    linear-gradient(45deg, rgb(128 128 128 / 0.08) 25%, transparent 25%, transparent 75%, rgb(128 128 128 / 0.08) 75%) 9px 9px / 18px 18px,
-    var(--l-surface-high);
-  border-radius: var(--radius-lg);
+  min-height: 300px;
+  max-height: 62vh;
+  padding: var(--sp-2);
+  background-color: var(--l-surface-high);
+  background-image:
+    linear-gradient(45deg, rgb(128 128 128 / 0.10) 25%, transparent 25%, transparent 75%, rgb(128 128 128 / 0.10) 75%),
+    linear-gradient(45deg, rgb(128 128 128 / 0.10) 25%, transparent 25%, transparent 75%, rgb(128 128 128 / 0.10) 75%);
+  background-size: 18px 18px;
+  background-position: 0 0, 9px 9px;
+  cursor: zoom-in;
 }
 .med__stage--img img {
+  display: block;
   max-width: 100%;
-  max-height: 56vh;
-  border-radius: var(--radius-md);
-  box-shadow: 0 14px 34px rgb(15 23 42 / 0.28);
-  box-shadow: 0 14px 34px color-mix(in srgb, var(--l-ink) 28%, transparent);
+  max-height: calc(62vh - 4px);
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  transform-origin: center center;
+  transition: transform var(--dur) var(--ease);
+  will-change: transform;
 }
+.med__stage-empty { position: relative; z-index: 1; display: grid; place-items: center; min-height: 200px; font-size: var(--fs-sm); color: var(--l-text-dim); }
+
+/* 图片工具条:缩放 / 旋转 / 适应 / 幻灯片 */
+.med__imgtools {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high);
+}
+.med__imgtools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.med__imgtools button:hover { color: var(--l-text); background: var(--l-surface); }
+.med__imgtools button.on { color: var(--l-on-primary); background: var(--l-primary); }
+.med__zoom { min-width: 46px; text-align: center; font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.med__toolsep { flex: none; width: 1px; height: 16px; margin: 0 3px; background: var(--l-outline); }
+.med__flip { transform: scaleX(-1); }
+
+/* 曲目 / 图片标题区 */
 .med__track { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
 .med__name { font-size: var(--fs-title); font-weight: var(--fw-bold); letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.med__meta { font-size: var(--fs-sm); color: var(--l-text-dim); letter-spacing: 0.02em; }
+.med__meta { font-size: var(--fs-sm); color: var(--l-text-dim); letter-spacing: 0.02em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .med__tags { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); flex-wrap: wrap; justify-content: center; }
 .med__tag { font-size: var(--fs-xs); color: var(--l-text-dim); padding: 1px 8px; border-radius: var(--radius-pill); background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); }
-.med__progress { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); width: 100%; }
+
+/* 进度 / 控制条 */
+.med__progress { position: relative; z-index: 2; display: flex; align-items: center; gap: var(--sp-2); width: 100%; }
 .med__time { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; min-width: 40px; text-align: center; }
 .med__seek { flex: 1; height: 5px; accent-color: var(--l-primary); cursor: pointer; }
-.med__controls { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-4); }
-.med__ctl { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--l-text-dim); transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
+.med__controls { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: var(--sp-4); }
+.med__ctl {
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--l-text-dim);
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
 .med__ctl:hover { color: var(--l-text); background: var(--l-surface-high); }
+.med__ctl:disabled { opacity: 0.38; cursor: default; background: transparent; color: var(--l-text-dim); }
+.med__ctl.on { color: var(--l-primary); background: var(--l-surface-high); }
 .med__ctl--main {
-  width: 62px;
-  height: 62px;
-  background: var(--l-primary);
+  width: 60px;
+  height: 60px;
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(145deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, #000));
   color: var(--l-on-primary);
   box-shadow: 0 10px 26px rgb(40 91 200 / 0.42);
   box-shadow: 0 10px 26px color-mix(in srgb, var(--l-primary) 42%, transparent);
 }
 .med__ctl--main:hover { color: var(--l-on-primary); background: var(--l-primary); filter: brightness(1.06); transform: scale(1.03); }
-.med__ctl-count { font-size: var(--fs-sm); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
-.med__player { display: flex; flex-direction: column; gap: var(--sp-3); padding-bottom: var(--sp-4); }
-.med__player-bar { display: flex; align-items: center; gap: var(--sp-3); }
-.med__player-hint { font-size: var(--fs-xs); color: var(--l-text-dim); }
-.med__player-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
+.med__ctl--text {
+  width: auto;
+  min-width: 46px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
   font-size: var(--fs-sm);
   font-weight: var(--fw-semibold);
-  color: var(--l-text);
-  white-space: nowrap;
-}
-.med__player-title > span, .med__player-title { white-space: nowrap; }
-.med__player-title :deep(svg) { flex: none; color: var(--l-primary); }
-.med__player-count-pill {
-  flex: none;
-  font-size: var(--fs-xs);
-  color: var(--l-text-dim);
-  background: var(--l-surface-high);
-  padding: 2px 10px;
-  border-radius: 999px;
-}
-.med__player-stage {
-  display: flex;
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-/* 视频:暗色影院底,画面居中投影 */
-.med__player-stage--video {
-  padding: var(--sp-3);
-  background: radial-gradient(120% 100% at 50% 0%, rgb(26 34 48) 0%, rgb(8 11 17) 72%);
-}
-.med__player-stage--video video {
-  display: block;
-  width: 100%;
-  max-height: 62vh;
-  object-fit: contain;
-  border-radius: var(--radius-md);
-  box-shadow: 0 14px 34px rgb(0 0 0 / 0.5);
-}
-/* 图片:棋盘底衬出透明区域,画面带轻投影 */
-.med__player-stage--img {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 240px;
-  padding: var(--sp-3);
-  background-color: var(--l-surface-2, var(--l-surface));
-  background-image:
-    linear-gradient(45deg, rgb(0 0 0 / 0.04) 25%, transparent 25%, transparent 75%, rgb(0 0 0 / 0.04) 75%),
-    linear-gradient(45deg, rgb(0 0 0 / 0.04) 25%, transparent 25%, transparent 75%, rgb(0 0 0 / 0.04) 75%);
-  background-size: 18px 18px;
-  background-position: 0 0, 9px 9px;
-}
-.med__player-stage--img img {
-  display: block;
-  max-width: 100%;
-  max-height: 68vh;
-  object-fit: contain;
-  border-radius: var(--radius-md);
-  box-shadow: var(--sh-3);
-}
-/* 上一部 / 下一部:与顶栏同款的分段胶囊 */
-.med__player-nav--seg {
-  display: flex;
-  gap: var(--sp-2);
-  padding: 3px;
-  border-radius: var(--radius-md);
-  background: var(--l-surface-high);
-}
-.med__navbtn {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: calc(var(--touch-target) - 12px);
-  border: 0;
-  border-radius: calc(var(--radius-md) - 4px);
-  background: transparent;
-  font-size: var(--fs-sm);
-  color: var(--l-text-dim);
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-}
-.med__navbtn:hover:not(:disabled) { background: var(--l-surface); color: var(--l-text); }
-.med__navbtn:disabled { opacity: 0.4; cursor: default; }
-.med__navcount {
-  flex: none;
-  min-width: 64px;
-  text-align: center;
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-semibold);
-  color: var(--l-text);
   font-variant-numeric: tabular-nums;
 }
+
+/* 倍速菜单 */
+.med__rate { position: relative; display: inline-flex; }
+.med__rate-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 76px;
+  padding: var(--sp-1);
+  border-radius: var(--radius-md);
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.22);
+}
+.med__rate-menu button {
+  min-height: 30px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-caption);
+  color: var(--l-text);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.med__rate-menu button:hover { background: var(--l-surface-high); }
+.med__rate-menu button.on { color: var(--l-on-primary); background: var(--l-primary); }
+
+/* 音量 / 画中画 / 全屏 */
+.med__volume {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding-top: var(--sp-2);
+  border-top: var(--stroke) solid var(--l-outline);
+}
+.med__vol { flex: 0 1 120px; height: 5px; accent-color: var(--l-primary); cursor: pointer; }
+.med__vol-pct { font-size: var(--fs-caption); color: var(--l-text-dim); min-width: 34px; font-variant-numeric: tabular-nums; }
+.med__vspacer { flex: 1 1 auto; }
+
+/* 右:播放列表 / 图片信息卡 */
+.med__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--sp-4);
+  border-radius: var(--radius-xl);
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
+  background:
+    radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--l-primary) 8%, transparent) 0%, transparent 52%),
+    var(--l-surface);
+  overflow: hidden;
+}
+.med__side-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.med__side-head--sub { margin-top: var(--sp-2); padding-top: var(--sp-3); border-top: var(--stroke) solid var(--l-outline); }
+.med__side-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--l-text); }
+.med__side-title small { font-size: var(--fs-caption); font-weight: 400; color: var(--l-text-dim); }
+.med__side-sub { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.med__side-search { width: 100%; }
+.med__side-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+
+.med__listnew {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  border: var(--stroke) dashed var(--l-outline);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.med__listnew:hover { color: var(--l-primary); border-color: var(--l-primary); }
+
+.med__chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.med__chip {
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.med__chip:hover { color: var(--l-text); }
+.med__chip.on { color: var(--l-on-primary); background: var(--l-primary); border-color: transparent; }
+
+.med__listrows {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: var(--sp-1);
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+  overflow-y: auto;
+}
+.med__listrows--short { flex: 0 1 auto; max-height: 32vh; }
+.med__listrow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 42px;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-md);
+  border-left: 2px solid transparent;
+  text-align: left;
+  color: var(--l-text);
+  transition: background var(--dur-fast) var(--ease);
+}
+.med__listrow:hover { background: var(--l-surface); }
+.med__listrow.on { background: var(--l-surface); border-left-color: var(--l-primary); }
+.med__listrow-idx { flex: none; min-width: 18px; text-align: right; font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.med__listrow-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.med__listrow-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.med__listrow-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.med__listrow-size { flex: none; font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.med__listempty { padding: var(--sp-4); text-align: center; font-size: var(--fs-caption); color: var(--l-text-dim); }
+
+/* 图片 EXIF 信息行 */
+.med__inforows { display: flex; flex-direction: column; gap: 1px; padding: var(--sp-1); border-radius: var(--radius-md); background: var(--l-surface-high); }
+.med__inforow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); padding: 6px var(--sp-2); border-radius: var(--radius-sm); font-size: var(--fs-caption); }
+.med__inforow > span { flex: none; color: var(--l-text-dim); }
+.med__inforow > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-weight: var(--fw-semibold); color: var(--l-text); font-variant-numeric: tabular-nums; }
+.med__inforow--path > b { white-space: normal; word-break: break-all; font-weight: 400; }
+.med__infoloading { padding: var(--sp-3); text-align: center; font-size: var(--fs-caption); color: var(--l-text-dim); }
+
+/* 图片胶片条 */
+.med__thumbstrip {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+  overflow-x: auto;
+}
+.med__thumbstrip-item {
+  flex: none;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 2px solid transparent;
+  background: var(--l-surface);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+.med__thumbstrip-item img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.med__thumbstrip-item.on { border-color: var(--l-primary); }
 
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
 @media (max-width: 720px) {
   .med__h1 { font-size: var(--fs-xl); }
+  .med__player-card { padding: var(--sp-3); }
+  .med__side { padding: var(--sp-3); }
+  .med__ctl { width: 36px; height: 36px; }
+  .med__ctl--main { width: 54px; height: 54px; }
+  .med__controls { gap: var(--sp-3); }
 }
 
-
+/* 新建播单输入框 */
 .media__input {
   width: 100%;
   padding: 9px 12px;
@@ -1562,88 +2058,4 @@ const sizeOptions = [
   outline: none;
 }
 .media__input:focus { border-color: var(--ln-primary, #4f46e5); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
-/* ===== 播放器 / 查看器:左右分栏(左观看、右列表)+ 高级感 ===== */
-.med__player--split { min-height: 480px; }
-.med__split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
-  gap: var(--sp-4);
-  align-items: stretch;
-  min-height: 0;
-}
-.med__split-stage { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
-.med__split-list { display: flex; min-width: 0; }
-.med__listcard {
-  flex: 1;
-  display: flex; flex-direction: column; gap: var(--sp-2);
-  padding: var(--sp-3);
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(10px);
-  min-height: 0;
-  overflow: hidden;
-}
-.med__listcard-head { display: flex; align-items: center; justify-content: space-between; }
-.med__listcard-title { font-size: 13px; font-weight: 650; color: rgba(255, 255, 255, 0.9); letter-spacing: 0.02em; }
-.med__listnew {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 4px 10px; border-radius: 8px;
-  border: 1px dashed rgba(255, 255, 255, 0.25);
-  background: transparent; color: #a5b4fc;
-  font-size: 12px; cursor: pointer;
-}
-.med__listnew:hover { background: rgba(255, 255, 255, 0.08); }
-.med__chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.med__chip {
-  padding: 4px 10px; border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.75);
-  font-size: 11.5px; cursor: pointer;
-  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
-}
-.med__chip:hover { background: rgba(255, 255, 255, 0.1); }
-.med__chip.on {
-  background: var(--ln-primary, #4f46e5);
-  border-color: transparent; color: #fff;
-  box-shadow: 0 2px 10px rgba(79, 70, 229, 0.45);
-}
-.med__listrows { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
-.med__listrow {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 7px 10px; border-radius: 9px;
-  border: 1px solid transparent; background: transparent;
-  color: rgba(255, 255, 255, 0.85); font-size: 12.5px;
-  cursor: pointer; text-align: left;
-}
-.med__listrow:hover { background: rgba(255, 255, 255, 0.07); }
-.med__listrow.on {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.18);
-  color: #fff;
-  box-shadow: inset 3px 0 0 var(--ln-primary, #4f46e5);
-}
-.med__listrow-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.med__listrow-folder { flex-shrink: 0; font-size: 11px; color: rgba(255, 255, 255, 0.45); }
-.med__listempty { padding: 14px; text-align: center; font-size: 12px; color: rgba(255, 255, 255, 0.5); }
-.med__thumbstrip {
-  display: flex; gap: 6px; overflow-x: auto;
-  padding: 4px; border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
-}
-.med__thumbstrip-item {
-  flex-shrink: 0; width: 64px; height: 64px;
-  border-radius: 8px; overflow: hidden;
-  border: 2px solid transparent; padding: 0;
-  cursor: pointer; background: rgba(255, 255, 255, 0.06);
-}
-.med__thumbstrip-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.med__thumbstrip-item.on {
-  border-color: var(--ln-primary, #4f46e5);
-  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.25);
-}
-@media (max-width: 900px) {
-  .med__split { grid-template-columns: 1fr; }
-}
 </style>
