@@ -96,6 +96,10 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         var colMedia by mutableStateOf<List<Entry>>(emptyList())
         var colMediaLoading by mutableStateOf(false)
 
+        /** 合集内部目录的真实内容:合集里放的常是「文件夹条目本身」,没有子条目可聚合。 */
+        var colDir by mutableStateOf<List<CollectionEntry>>(emptyList())
+        var colDirLoading by mutableStateOf(false)
+
         var openCol by mutableStateOf<Collection?>(null)
 
         /** 非空 = 正在合集内部浏览某个子目录(页内三级状态,像文件夹一样层进层出)。 */
@@ -180,7 +184,10 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             val open = ui.openCol
             BackHandler(enabled = ui.adding) { ui.adding = false }
             BackHandler(enabled = ui.openFolder != null) { ui.openFolder = null }
-            BackHandler(enabled = open != null && ui.colPath != null) { ui.colPath = null }
+            BackHandler(enabled = open != null && ui.colPath != null) {
+                ui.colPath = null
+                ui.colDir = emptyList()
+            }
             BackHandler(enabled = open != null && ui.openFolder == null && ui.colPath == null) {
                 ui.openCol = null
             }
@@ -199,7 +206,10 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                             when {
                                 ui.adding -> ui.adding = false
                                 ui.openFolder != null -> ui.openFolder = null
-                                ui.colPath != null -> ui.colPath = null
+                                ui.colPath != null -> {
+                                    ui.colPath = null
+                                    ui.colDir = emptyList()
+                                }
                                 open != null -> ui.openCol = null
                                 else -> finish()
                             }
@@ -628,57 +638,27 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
 
     @Composable
     private fun CollectionDetail(col: Collection) {
-        // 文件浏览模式:根层列合集里的条目;点目录进下一层,列出该目录下的子目录与文件。
+        // 根层列合集条目(再把文件夹里展开出来的媒体补在后面)。
+        // 子目录改为真实列目录:合集里放的常是文件夹条目本身,按前缀聚合拿不到任何内容。
         val dir = ui.colPath
-        val prefix = if (dir.isNullOrEmpty()) null else dir.trimEnd('/') + "/"
+        if (dir != null) {
+            CollectionDirContent(col, dir)
+            return
+        }
         val dirs = ArrayList<CollectionEntry>()
-        val subs = LinkedHashMap<String, Int>()
         val files = ArrayList<CollectionEntry>()
-        col.entries.forEach { e ->
-            val v = e.vpath
-            if (prefix == null) {
-                if (e.isDir) dirs += e else files += e
-            } else if (v.startsWith(prefix)) {
-                val rel = v.removePrefix(prefix)
-                if (rel.isNotEmpty()) {
-                    val slash = rel.indexOf('/')
-                    when {
-                        e.isDir && slash < 0 -> dirs += e
-                        slash >= 0 -> {
-                            val n = rel.substringBefore('/')
-                            if (n.isNotEmpty()) subs[n] = (subs[n] ?: 0) + 1
-                        }
-                        else -> files += e
-                    }
-                }
-            }
-        }
-        // 合集里放的常常是文件夹:根层把展开出来的媒体一并列出,避免打开合集像「没有内容」。
-        val media = if (prefix == null) {
-            val shown = files.map { it.vpath }.toSet()
-            ui.colMedia.filter { it.vpath != null && it.vpath !in shown }
-        } else {
-            emptyList()
-        }
+        col.entries.forEach { e -> if (e.isDir) dirs += e else files += e }
+        val shown = files.map { it.vpath }.toSet()
+        val media = ui.colMedia.filter { it.vpath != null && it.vpath !in shown }
 
-        if (dirs.isEmpty() && subs.isEmpty() && files.isEmpty() && media.isEmpty()) {
-            if (prefix == null) {
-                if (ui.colMediaLoading) {
-                    Box(Modifier.fillMaxSize()) { SubLoading() }
-                } else {
-                    EmptyStateCard(
-                        EmptyKind.Media,
-                        stringResource(R.string.favcol_detail_empty),
-                        stringResource(R.string.favcol_detail_empty_hint),
-                    )
-                }
+        if (dirs.isEmpty() && files.isEmpty() && media.isEmpty()) {
+            if (ui.colMediaLoading) {
+                Box(Modifier.fillMaxSize()) { SubLoading() }
             } else {
                 EmptyStateCard(
-                    EmptyKind.Files,
-                    stringResource(R.string.favcol_folder_empty),
-                    stringResource(R.string.favcol_subdir_empty_hint),
-                    actionLabel = stringResource(R.string.favcol_open_in_files),
-                    onAction = { openInFilePage(dir!!) },
+                    EmptyKind.Media,
+                    stringResource(R.string.favcol_detail_empty),
+                    stringResource(R.string.favcol_detail_empty_hint),
                 )
             }
             return
@@ -694,15 +674,6 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                gridItems(subs.keys.toList(), key = { "sub:" + it }) { name ->
-                    GridTile(
-                        title = name,
-                        subtitle = stringResource(R.string.favcol_folder_sub, subs[name] ?: 0),
-                        thumbUrl = null,
-                        iconRes = R.drawable.ic_folder,
-                        onClick = { ui.colPath = prefix + name },
-                    )
-                }
                 gridItems(dirs, key = { "dir:" + it.vpath }) { e ->
                     GridTile(
                         title = e.name,
@@ -717,7 +688,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                         title = e.name,
                         subtitle = null,
                         thumbUrl = entryThumb(e),
-                        iconRes = if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file,
+                        iconRes = R.drawable.ic_file,
                         playable = isPlayable(e.name),
                         onClick = { openEntry(e) },
                         onMore = { collectionItemActions(col, e) },
@@ -743,15 +714,8 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(subs.keys.toList(), key = { "sub:" + it }) { name ->
-                CollectionFolderRow(name, subs[name] ?: 0) { ui.colPath = prefix + name }
-            }
             items(dirs, key = { "dir:" + it.vpath }) { e ->
-                CollectionEntryRow(
-                    e,
-                    onClick = { openEntry(e) },
-                    onMore = { collectionItemActions(col, e) },
-                )
+                CollectionEntryRow(e, onClick = { openEntry(e) })
             }
             items(files, key = { "file:" + it.vpath }) { e ->
                 CollectionEntryRow(
@@ -777,6 +741,65 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                         onClick = { openEntry(CollectionEntry(vp, m.name, false, 0)) },
                     )
                 }
+            }
+        }
+    }
+
+    /** 合集内部目录:直接按磁盘真实内容列出,目录在前;点目录继续下钻,点文件打开。 */
+    @Composable
+    private fun CollectionDirContent(col: Collection, dir: String) {
+        val dirs = ui.colDir.filter { it.isDir }
+        val files = ui.colDir.filter { !it.isDir }
+        if (ui.colDirLoading && ui.colDir.isEmpty()) {
+            Box(Modifier.fillMaxSize()) { SubLoading() }
+            return
+        }
+        if (dirs.isEmpty() && files.isEmpty()) {
+            EmptyStateCard(
+                EmptyKind.Files,
+                stringResource(R.string.favcol_folder_empty),
+                stringResource(R.string.favcol_subdir_empty_hint),
+                actionLabel = stringResource(R.string.favcol_open_in_files),
+                onAction = { openInFilePage(dir) },
+            )
+            return
+        }
+        val rows = dirs + files
+        if (ui.grid) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                gridItems(rows, key = { "cd:" + it.vpath }) { e ->
+                    GridTile(
+                        title = e.name,
+                        subtitle = null,
+                        thumbUrl = entryThumb(e),
+                        iconRes = if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file,
+                        playable = !e.isDir && isPlayable(e.name),
+                        onClick = { openEntry(e) },
+                        onMore = if (e.isDir) null else ({ collectionItemActions(col, e) }),
+                    )
+                }
+            }
+            return
+        }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(rows, key = { "cd:" + it.vpath }) { e ->
+                CollectionEntryRow(
+                    e,
+                    onClick = { openEntry(e) },
+                    onMore = if (e.isDir) null else ({ collectionItemActions(col, e) }),
+                )
             }
         }
     }
@@ -1623,7 +1646,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         val col = ui.openCol ?: return
         when {
             // 文件浏览模式:点目录直接在本页进入下一层(像文件夹),不再弹层。
-            e.isDir -> ui.colPath = e.vpath
+            e.isDir -> enterColDir(e.vpath)
             isImage(e.name) -> {
                 val imgs = col.entries.filter { !it.isDir && isImage(it.name) }
                 val vpaths = ArrayList(imgs.map { it.vpath })
@@ -1647,9 +1670,27 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         }
     }
 
+    /** 进入合集里的子目录:按真实目录列内容(条目本身是文件夹时没有子条目可聚合)。 */
+    private fun enterColDir(vpath: String) {
+        ui.colPath = vpath
+        ui.colDir = emptyList()
+        ui.colDirLoading = true
+        lifecycleScope.launch {
+            val rows = withContext(Dispatchers.IO) {
+                runCatching {
+                    client.ls(vpath).entries.map {
+                        CollectionEntry(it.vpath.orEmpty(), it.name, it.isDir, 0)
+                    }.filter { it.vpath.isNotEmpty() }
+                }.getOrDefault(emptyList())
+            }
+            ui.colDirLoading = false
+            ui.colDir = rows
+        }
+    }
+
     /** 播放全部:从合集内第一条可播放项开始,整个合集当播放列表。 */
     private fun playCollection(col: Collection) {
-        val first = col.entries.firstOrNull { !it.isDir && isPlayable(it.name) } ?: return
+        val first = collectionPlayables(col).firstOrNull() ?: return
         val (pl, idx) = playlistJson(col, first.vpath)
         startActivity(Intent(this, PlayerActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -1662,10 +1703,14 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     /** 与播放页约定的一致:JSON 数组 [{name, vpath}],index 为当前项;单项返回 "[]" 与 -1。 */
+    /** 合集里可播放的全部条目:根层条目 + 文件夹里展开出来的媒体(选集范围就是整个合集)。 */
+    private fun collectionPlayables(col: Collection): List<CollectionEntry> =
+        com.linnaspro.app.ui.favcol.collectionPlayables(col.entries, ui.colMedia, ::isPlayable)
+
     private fun playlistJson(col: Collection, currentVpath: String): Pair<String, Int> {
-        val items = col.entries.filter { !it.isDir && isPlayable(it.name) }
-        val idx = items.indexOfFirst { it.vpath == currentVpath }
-        if (idx < 0 || items.size < 2) return "[]" to -1
+        val items = collectionPlayables(col)
+        val idx = com.linnaspro.app.ui.favcol.collectionPlayIndex(items, currentVpath)
+        if (idx < 0) return "[]" to -1
         val sb = StringBuilder("[")
         items.forEachIndexed { i, e ->
             if (i > 0) sb.append(',')

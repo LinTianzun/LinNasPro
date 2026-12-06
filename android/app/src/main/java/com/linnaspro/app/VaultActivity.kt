@@ -150,8 +150,11 @@ class VaultActivity : AppCompatActivity() {
                 vaultPath = if (vaultPath.contains('/')) vaultPath.substringBeforeLast('/') else ""
                 loadList()
             }
-            ui.unlocked -> lockNow()
-            else -> finish()
+            // 根目录直接退出:锁屏后还要再点一次返回才能离开,用户反馈太绕。
+            else -> {
+                if (ui.unlocked) lockNow()
+                finish()
+            }
         }
     }
 

@@ -30,6 +30,9 @@ const (
 	TaskKindUpload      TaskKind = "upload"
 	TaskKindDownload    TaskKind = "download"
 	TaskKindPhotoBackup TaskKind = "photo_backup"
+	// TaskKindVault 是保险箱导入/导出任务的投影(数据仍在 vault_tasks.json,
+	// 不落进统一任务表;只是让 App 的任务中心/传输页能看到进度)。
+	TaskKindVault TaskKind = "vault"
 )
 
 type TaskState string
@@ -111,6 +114,29 @@ func (b *taskBroker) unsubscribe(sub *taskSubscriber) {
 }
 
 // publish 非阻塞广播:单个连接积压时丢弃事件,客户端重连后 refetch 补齐。
+// publishAll 广播给所有在线订阅者:保险箱任务不分账号,谁在看任务中心都能收到进度。
+func (b *taskBroker) publishAll(typ, id string, t *Task) {
+	if b == nil {
+		return
+	}
+	ev := taskEvent{Type: typ, ID: id}
+	if typ == "update" {
+		ev.Task = t
+	}
+	b.mu.Lock()
+	targets := make([]*taskSubscriber, 0, len(b.subs))
+	for sub := range b.subs {
+		targets = append(targets, sub)
+	}
+	b.mu.Unlock()
+	for _, sub := range targets {
+		select {
+		case sub.ch <- ev:
+		default:
+		}
+	}
+}
+
 func (b *taskBroker) publish(owner, typ, id string, t *Task) {
 	if b == nil {
 		return
@@ -540,7 +566,17 @@ func (s *Server) handleTaskList(w http.ResponseWriter, r *http.Request) {
 	owner := playbackUserKey(r)
 	kind := TaskKind(r.URL.Query().Get("kind"))
 	tasks := s.tasks.snapshot(owner, kind)
-	writeJSON(w, http.StatusOK, map[string]any{"tasks": s.filterOutHiddenTasks(tasks)})
+	out := s.filterOutHiddenTasks(tasks)
+	// 保险箱导入/导出不在统一任务表里:投影一份,手机端传输中心与首页才看得到
+	// Web 端「移入保险箱」的进度。
+	if s.vaultTasks != nil && (kind == "" || kind == TaskKindVault) {
+		for _, vt := range s.vaultTasks.snapshot() {
+			if t := vaultTaskAsTask(vt); t != nil {
+				out = append(out, t)
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tasks": out})
 }
 
 // GET /api/tasks/get?id=

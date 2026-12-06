@@ -130,7 +130,10 @@ object TransferUiData {
         } else {
             RowText.Res(R.string.transfer_c_state_error, listOf(RowText.Res(labelRes), t.error))
         }
-        val action = when (t.state) {
+        // 保险箱导入/导出是服务端 vault_tasks.json 里的任务,这里只是投影过来看进度:
+        // 暂停/恢复/清除都走不到统一任务接口,所以不显示任何按钮。
+        val isVault = t.kind == "vault"
+        val action = if (isVault) null else when (t.state) {
             "running" -> RowAction.PAUSE
             "paused" -> RowAction.RESUME
             "pending", "failed" -> RowAction.CANCEL
@@ -155,8 +158,8 @@ object TransferUiData {
             },
             secondary = null,
             secondaryText = null,
-            clear = if (action == null) RowAction.CLEAR else null,
-            clearText = if (action == null) RowText.Res(R.string.action_clear) else null,
+            clear = if (action == null && !isVault) RowAction.CLEAR else null,
+            clearText = if (action == null && !isVault) RowText.Res(R.string.action_clear) else null,
             longPress = null,
         )
         }

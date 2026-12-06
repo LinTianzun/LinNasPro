@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -57,6 +59,11 @@ type vaultTaskManager struct {
 	wake     chan struct{}
 	once     sync.Once
 	lastSave int64
+	// srv 用于把保险箱任务的进度广播给统一任务中心的 SSE 订阅者
+	// (手机端传输中心/首页因此能看到 Web 端「移入保险箱」的进度)。
+	srv *Server
+	// lastPub 是上次广播的纳秒时间,用来给 addBytes 这种高频回调节流。
+	lastPub int64
 }
 
 func newVaultTaskManager(dataDir string) *vaultTaskManager {
@@ -117,6 +124,7 @@ func (m *vaultTaskManager) add(t *vaultTask) {
 	m.saveLocked(true)
 	m.mu.Unlock()
 	m.notify()
+	m.publish(t)
 }
 
 // pruneLocked 只保留最近 40 条任务,避免任务文件无限增长。
@@ -144,6 +152,60 @@ func (m *vaultTaskManager) notify() {
 	case m.wake <- struct{}{}:
 	default:
 	}
+}
+
+// vaultTaskAsTask 把保险箱任务投影成统一任务中心的一条。
+// 只读快照,不改任务状态;任务中心里这类行的 kind 是 "vault"。
+func vaultTaskAsTask(t *vaultTask) *Task {
+	if t == nil || t.ID == "" {
+		return nil
+	}
+	title := "移入保险箱"
+	if t.Kind == "export" {
+		title = "导出保险箱"
+	}
+	if n := len(t.Items); n > 0 {
+		title = fmt.Sprintf("%s · %d 项", title, n)
+	}
+	if t.Dest != "" && t.Kind == "export" {
+		title = fmt.Sprintf("%s · %s", title, path.Base(t.Dest))
+	}
+	return &Task{
+		ID:         t.ID,
+		Kind:       TaskKindVault,
+		State:      TaskState(t.State),
+		Title:      title,
+		TotalBytes: t.TotalBytes,
+		DoneBytes:  t.DoneBytes,
+		Error:      strings.Join(t.Errors, "；"),
+		CreatedAt:  t.CreatedAt,
+		UpdatedAt:  t.UpdatedAt,
+	}
+}
+
+// publish 把任务的最新进度推给所有在线订阅者(保险箱任务不分账号,用广播)。
+// running 状态的高频 addBytes 最多每秒推一次,状态变化(排队/完成/失败)立即推。
+func (m *vaultTaskManager) publish(t *vaultTask) {
+	if m == nil || t == nil {
+		return
+	}
+	m.mu.Lock()
+	srv := m.srv
+	if srv == nil || srv.tasks == nil {
+		m.mu.Unlock()
+		return
+	}
+	now := time.Now().UnixNano()
+	if t.State == vaultTaskRunning && now-m.lastPub < int64(time.Second) {
+		m.mu.Unlock()
+		return
+	}
+	m.lastPub = now
+	cp := *t
+	cp.Items = append([]vaultTaskItem(nil), t.Items...)
+	cp.Errors = append([]string(nil), t.Errors...)
+	m.mu.Unlock()
+	srv.tasks.broker.publishAll("update", cp.ID, vaultTaskAsTask(&cp))
 }
 
 func (m *vaultTaskManager) snapshot() []*vaultTask {
@@ -176,15 +238,17 @@ func (m *vaultTaskManager) get(id string) *vaultTask {
 // claimNext 原子地把第一个待办任务标记为 running(避免多个协程/请求重复执行同一任务)。
 func (m *vaultTaskManager) claimNext() *vaultTask {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	for _, t := range m.tasks {
 		if t.State == vaultTaskPending {
 			t.State = vaultTaskRunning
 			t.UpdatedAt = time.Now().Unix()
 			m.saveLocked(true)
+			m.mu.Unlock()
+			m.publish(t)
 			return t
 		}
 	}
+	m.mu.Unlock()
 	return nil
 }
 
@@ -194,6 +258,7 @@ func (m *vaultTaskManager) addBytes(t *vaultTask, n int64) {
 	t.UpdatedAt = time.Now().Unix()
 	m.saveLocked(false)
 	m.mu.Unlock()
+	m.publish(t)
 }
 
 func (m *vaultTaskManager) itemDone(t *vaultTask, idx int) {
@@ -202,6 +267,7 @@ func (m *vaultTaskManager) itemDone(t *vaultTask, idx int) {
 	t.UpdatedAt = time.Now().Unix()
 	m.saveLocked(true)
 	m.mu.Unlock()
+	m.publish(t)
 }
 
 func (m *vaultTaskManager) addError(t *vaultTask, msg string) {
@@ -210,6 +276,7 @@ func (m *vaultTaskManager) addError(t *vaultTask, msg string) {
 	t.UpdatedAt = time.Now().Unix()
 	m.saveLocked(true)
 	m.mu.Unlock()
+	m.publish(t)
 }
 
 func (m *vaultTaskManager) finish(t *vaultTask, failed bool) {
@@ -224,10 +291,14 @@ func (m *vaultTaskManager) finish(t *vaultTask, failed bool) {
 	t.UpdatedAt = time.Now().Unix()
 	m.saveLocked(true)
 	m.mu.Unlock()
+	m.publish(t)
 }
 
 // start 启动后台任务协程(每个 Server 只启动一次)。
 func (m *vaultTaskManager) start(s *Server) {
+	m.mu.Lock()
+	m.srv = s
+	m.mu.Unlock()
 	m.once.Do(func() {
 		go func() {
 			for {
@@ -278,6 +349,7 @@ func (m *vaultTaskManager) release(t *vaultTask) {
 	t.UpdatedAt = time.Now().Unix()
 	m.saveLocked(true)
 	m.mu.Unlock()
+	m.publish(t)
 }
 
 func (s *Server) runVaultTask(t *vaultTask, mk []byte) {
