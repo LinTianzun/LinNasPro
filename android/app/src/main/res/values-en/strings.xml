@@ -1871,4 +1871,14 @@
     <string name="favcol_view_grid">Switch to grid view</string>
     <string name="favcol_view_list">Switch to list view</string>
     <string name="favcol_media_section">Inside this collection</string>
+
+    <string name="favcol_search_hint">Search by name</string>
+    <string name="favcol_no_match">Nothing matches</string>
+    <string name="favcol_no_match_hint">Try another keyword, or clear the search box.</string>
+    <string name="favcol_rename_failed">Rename failed</string>
+    <string name="favcol_delete_failed">Delete failed</string>
+    <string name="favcol_delete_folder">Delete folder</string>
+    <string name="favcol_delete_folder_hint">Remove the folder %1$s? Its %2$d saved items stay favorited, they just stop being grouped.</string>
+    <string name="favcol_delete_col">Delete collection</string>
+    <string name="favcol_delete_col_hint">Remove the collection %1$s? Its %2$d items stay on disk and are only removed from the collection.</string>
 </resources>

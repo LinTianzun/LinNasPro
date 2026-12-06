@@ -81,6 +81,14 @@ internal fun LinNasProClient.favFolderCreate(name: String): FavFolder {
     return FavFolder(o.optString("id"), o.optString("name"), o.optJSONArray("entries")?.length() ?: 0)
 }
 
+/** POST /api/favfolders/update {id,name} → 收藏夹重命名。 */
+internal fun LinNasProClient.favFolderRename(id: String, name: String): FavFolder {
+    val o = JSONObject(
+        post("/api/favfolders/update", JSONObject().put("id", id).put("name", name).toString()),
+    )
+    return FavFolder(o.optString("id"), o.optString("name"), o.optJSONArray("entries")?.length() ?: 0)
+}
+
 /** POST /api/favfolders/delete {id} */
 internal fun LinNasProClient.favFolderDelete(id: String) {
     post("/api/favfolders/delete", JSONObject().put("id", id).toString())

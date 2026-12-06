@@ -141,8 +141,9 @@ class VaultActivity : AppCompatActivity() {
     }
 
     /**
-     * 返回:在子目录里先退一层,已解锁且已在根目录时改为「锁屏」而不是退出页面。
-     * 系统返回手势(侧滑)走的也是这里,避免手一滑就把保险箱整个关掉。
+     * 返回:在子目录里先退一层,已在根目录时直接退出页面。
+     * 退出不再锁定保险箱——解锁状态跟进程会话走,只有退出 App / 重新登录才需重新验证;
+     * 想立刻锁上,用顶栏的锁定按钮。
      */
     private fun vaultBack() {
         when {
@@ -150,11 +151,9 @@ class VaultActivity : AppCompatActivity() {
                 vaultPath = if (vaultPath.contains('/')) vaultPath.substringBeforeLast('/') else ""
                 loadList()
             }
-            // 根目录直接退出:锁屏后还要再点一次返回才能离开,用户反馈太绕。
-            else -> {
-                if (ui.unlocked) lockNow()
-                finish()
-            }
+            // 根目录直接退出:不锁屏。保险箱的解锁状态跟着「这次登录的进程会话」走,
+            // 只有退出 App / 重新登录才需要再验证;lockNow() 现在是顶栏的显式「锁定」按钮。
+            else -> finish()
         }
     }
 

@@ -31,6 +31,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,9 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,6 +90,9 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         var favorites by mutableStateOf<List<FavoritesStore.Ref>>(emptyList())
         var folders by mutableStateOf<List<FavFolder>>(emptyList())
         var error by mutableStateOf<String?>(null)
+
+        /** 搜索框内容:收藏夹 / 收藏 / 合集 / 合集内条目都按名称实时过滤。 */
+        var query by mutableStateOf("")
 
         /** 非空 = 正在看某个合集的内容(页内二级状态,不新开 Activity)。 */
         /** true = 网格,false = 列表;收藏与合集共用这一个开关(记在本机偏好里)。 */
@@ -291,6 +297,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                     }
                 }
             }
+            if (!ui.adding) SearchBox()
             if (ui.adding && open != null) {
                 AddContentPanel(open)
                 return@Column
@@ -335,6 +342,11 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                 }
             }
             // 内容
+            // 搜索词只过滤「名字」:收藏夹/合集按名字命中,未归组的收藏按条目名命中。
+            val fCols = ui.collections.filter { hit(it.name) }
+            val fFolders = ui.folders.filter { hit(it.name) }
+            val groupedPaths = ui.folders.flatMap { fo -> fo.entries.map { it.vpath } }.toSet()
+            val fLoose = ui.favorites.filter { it.vpath !in groupedPaths && hit(it.name) }
             Box(Modifier.fillMaxSize().padding(top = 10.dp)) {
                 when {
                     ui.loading -> SubLoading()
@@ -350,6 +362,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                         actionLabel = stringResource(R.string.favcol_new),
                         onAction = { newCollectionDialog() },
                     )
+                    ui.tab == Tab.Collections && fCols.isEmpty() -> NoMatchCard()
                     ui.tab == Tab.Collections && ui.grid -> LazyVerticalGrid(
                         columns = GridCells.Fixed(3),
                         modifier = Modifier.fillMaxSize(),
@@ -359,7 +372,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        gridItems(ui.collections, key = { it.id }) { col ->
+                        gridItems(fCols, key = { it.id }) { col ->
                             CollectionGridTile(col) { openCollection(col) }
                         }
                     }
@@ -370,20 +383,20 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(ui.collections, key = { it.id }) { col ->
-                            CollectionRow(col) { openCollection(col) }
+                        items(fCols, key = { it.id }) { col ->
+                            CollectionRow(col, onClick = { openCollection(col) }, onMore = { collectionMenu(col) })
                         }
                     }
                     // 收藏页像文件夹一样:先把收藏夹列出来,再列「还没归进任何收藏夹」的收藏。
                     else -> {
-                        val grouped = ui.folders.flatMap { f -> f.entries.map { it.vpath } }.toSet()
-                        val loose = ui.favorites.filter { it.vpath !in grouped }
-                        if (ui.folders.isEmpty() && loose.isEmpty()) {
+                        if (ui.folders.isEmpty() && ui.favorites.isEmpty()) {
                             EmptyStateCard(
                                 EmptyKind.Files,
                                 stringResource(R.string.favorites_empty_title),
                                 stringResource(R.string.favorites_empty_hint),
                             )
+                        } else if (fFolders.isEmpty() && fLoose.isEmpty()) {
+                            NoMatchCard()
                         } else if (ui.grid) {
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(3),
@@ -394,10 +407,10 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                gridItems(ui.folders, key = { "folder:" + it.id }) { f ->
+                                gridItems(fFolders, key = { "folder:" + it.id }) { f ->
                                     FolderGridTile(f) { openFolder(f) }
                                 }
-                                gridItems(loose, key = { "fav:" + it.vpath }) { ref ->
+                                gridItems(fLoose, key = { "fav:" + it.vpath }) { ref ->
                                     FavGridTile(
                                         ref,
                                         onClick = { openFavorite(ref) },
@@ -413,10 +426,10 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                items(ui.folders, key = { "folder:" + it.id }) { f ->
-                                    FolderRow(f) { openFolder(f) }
+                                items(fFolders, key = { "folder:" + it.id }) { f ->
+                                    FolderRow(f, onClick = { openFolder(f) }, onMore = { folderMenu(f) })
                                 }
-                                items(loose, key = { "fav:" + it.vpath }) { ref ->
+                                items(fLoose, key = { "fav:" + it.vpath }) { ref ->
                                     FavoriteRow(
                                         ref,
                                         onClick = { openFavorite(ref) },
@@ -432,8 +445,177 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         }
     }
 
+
+    /** 搜索框:收藏页 / 合集页 / 收藏夹 / 合集内共用,按名称实时过滤。 */
     @Composable
-    private fun CollectionRow(col: Collection, onClick: () -> Unit) {
+    private fun SearchBox() {
+        val lin = LocalLinNasColors.current
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                .height(40.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(lin.surfaceHigh)
+                .border(1.dp, lin.outline.copy(alpha = 0.55f), RoundedCornerShape(13.dp))
+                .padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_search), null,
+                tint = lin.textDim, modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.weight(1f)) {
+                if (ui.query.isEmpty()) {
+                    Text(
+                        stringResource(R.string.favcol_search_hint),
+                        fontSize = 12.5.sp, color = lin.textDim.copy(alpha = 0.7f),
+                    )
+                }
+                BasicTextField(
+                    value = ui.query,
+                    onValueChange = { ui.query = it },
+                    singleLine = true,
+                    textStyle = TextStyle(fontSize = 12.5.sp, color = lin.text),
+                    cursorBrush = SolidColor(lin.primary),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (ui.query.isNotEmpty()) {
+                Box(
+                    Modifier.size(30.dp).clip(RoundedCornerShape(999.dp))
+                        .clickable { ui.query = "" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_close), null,
+                        tint = lin.textDim, modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    /** 名称过滤:空关键词视为全部命中。 */
+    private fun hit(vararg names: String?): Boolean {
+        val q = ui.query.trim()
+        return q.isEmpty() || names.any { it?.contains(q, ignoreCase = true) == true }
+    }
+
+    /** 搜索时「有内容但没命中」的提示(和「一条都没有」区分开)。 */
+    @Composable
+    private fun NoMatchCard() {
+        EmptyStateCard(
+            EmptyKind.Generic,
+            stringResource(R.string.favcol_no_match),
+            stringResource(R.string.favcol_no_match_hint),
+        )
+    }
+
+    // ---------- 收藏夹 / 合集的整理操作(重命名 / 删除) ----------
+
+    private fun folderMenu(f: FavFolder) {
+        showActionSheet(
+            f.name,
+            listOf(
+                getString(R.string.action_rename) to { renameFolderDialog(f) },
+                getString(R.string.action_delete) to { deleteFolderConfirm(f) },
+            ),
+        )
+    }
+
+    private fun collectionMenu(col: Collection) {
+        showActionSheet(
+            col.name,
+            listOf(
+                getString(R.string.action_rename) to { renameCollectionDialog(col) },
+                getString(R.string.action_delete) to { deleteCollectionConfirm(col) },
+            ),
+        )
+    }
+
+    private fun promptRename(initial: String, onOk: (String) -> Unit) {
+        val input = android.widget.EditText(this).apply {
+            setText(initial)
+            setSelection(initial.length)
+            setSingleLine(true)
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(getString(R.string.action_rename))
+            .setView(input)
+            .setPositiveButton(R.string.action_confirm) { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isNotEmpty() && name != initial) onOk(name)
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun renameFolderDialog(f: FavFolder) = promptRename(f.name) { name ->
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { client.favFolderRename(f.id, name) }.isSuccess
+            }
+            if (ok) load() else toast(getString(R.string.favcol_rename_failed))
+        }
+    }
+
+    private fun renameCollectionDialog(col: Collection) = promptRename(col.name) { name ->
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { client.collectionRename(col.id, name) }.isSuccess
+            }
+            if (ok) load(keepOpen = col.id) else toast(getString(R.string.favcol_rename_failed))
+        }
+    }
+
+    private fun deleteFolderConfirm(f: FavFolder) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(getString(R.string.favcol_delete_folder))
+            .setMessage(getString(R.string.favcol_delete_folder_hint, f.name, f.count))
+            .setPositiveButton(R.string.action_delete) { _, _ ->
+                lifecycleScope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching { client.favFolderDelete(f.id) }.isSuccess
+                    }
+                    if (ok) {
+                        if (ui.openFolder?.id == f.id) ui.openFolder = null
+                        load()
+                    } else {
+                        toast(getString(R.string.favcol_delete_failed))
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun deleteCollectionConfirm(col: Collection) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(getString(R.string.favcol_delete_col))
+            .setMessage(getString(R.string.favcol_delete_col_hint, col.name, col.entries.size))
+            .setPositiveButton(R.string.action_delete) { _, _ ->
+                lifecycleScope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching { client.collectionDelete(col.id) }.isSuccess
+                    }
+                    if (ok) {
+                        if (ui.openCol?.id == col.id) {
+                            ui.openCol = null
+                            ui.colPath = null
+                            ui.colDir = emptyList()
+                        }
+                        load()
+                    } else {
+                        toast(getString(R.string.favcol_delete_failed))
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    @Composable
+    private fun CollectionRow(col: Collection, onClick: () -> Unit, onMore: (() -> Unit)? = null) {
         val lin = LocalLinNasColors.current
         val view = LocalView.current
         val interaction = rememberPressSource()
@@ -450,6 +632,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                 .padding(horizontal = 13.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val cover = col.entries.firstOrNull { !it.isDir && (isImage(it.name) || isPlayable(it.name)) }
             Box(
                 Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
                     .background(
@@ -459,7 +642,11 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_grid), null, tint = lin.onPrimary, modifier = Modifier.size(17.dp))
+                if (cover != null) {
+                    Thumb(client.thumbUrl(cover.vpath), Modifier.fillMaxSize())
+                } else {
+                    Icon(painterResource(R.drawable.ic_grid), null, tint = lin.onPrimary, modifier = Modifier.size(17.dp))
+                }
             }
             Column(Modifier.weight(1f).padding(start = 11.dp)) {
                 Text(
@@ -477,6 +664,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+            if (onMore != null) MoreButton(onMore)
             Icon(painterResource(R.drawable.ic_chevron), null, tint = lin.textDim.copy(alpha = .8f), modifier = Modifier.size(15.dp))
         }
     }
@@ -589,7 +777,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
 
     /** 收藏夹行:和图省里文件夹一样,右上角箭头进入下一层。 */
     @Composable
-    private fun FolderRow(f: FavFolder, onClick: () -> Unit) {
+    private fun FolderRow(f: FavFolder, onClick: () -> Unit, onMore: (() -> Unit)? = null) {
         val lin = LocalLinNasColors.current
         val view = LocalView.current
         val interaction = rememberPressSource()
@@ -627,6 +815,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+            if (onMore != null) MoreButton(onMore)
             Icon(
                 painterResource(R.drawable.ic_chevron), null,
                 tint = lin.textDim.copy(alpha = .8f), modifier = Modifier.size(15.dp),
@@ -645,12 +834,20 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             CollectionDirContent(col, dir)
             return
         }
+        // 搜索只过滤名字;合集本身还有条目时,过滤空了给「没有匹配」而不是「空合集」。
         val dirs = ArrayList<CollectionEntry>()
         val files = ArrayList<CollectionEntry>()
-        col.entries.forEach { e -> if (e.isDir) dirs += e else files += e }
-        val shown = files.map { it.vpath }.toSet()
-        val media = ui.colMedia.filter { it.vpath != null && it.vpath !in shown }
+        col.entries.forEach { e ->
+            if (!hit(e.name)) return@forEach
+            if (e.isDir) dirs += e else files += e
+        }
+        val shown = col.entries.filter { !it.isDir }.map { it.vpath }.toSet()
+        val media = ui.colMedia.filter { it.vpath != null && it.vpath !in shown && hit(it.name) }
 
+        if (dirs.isEmpty() && files.isEmpty() && media.isEmpty() && ui.query.isNotBlank()) {
+            NoMatchCard()
+            return
+        }
         if (dirs.isEmpty() && files.isEmpty() && media.isEmpty()) {
             if (ui.colMediaLoading) {
                 Box(Modifier.fillMaxSize()) { SubLoading() }
@@ -748,8 +945,12 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     /** 合集内部目录:直接按磁盘真实内容列出,目录在前;点目录继续下钻,点文件打开。 */
     @Composable
     private fun CollectionDirContent(col: Collection, dir: String) {
-        val dirs = ui.colDir.filter { it.isDir }
-        val files = ui.colDir.filter { !it.isDir }
+        val dirs = ui.colDir.filter { it.isDir && hit(it.name) }
+        val files = ui.colDir.filter { !it.isDir && hit(it.name) }
+        if (ui.colDir.isNotEmpty() && dirs.isEmpty() && files.isEmpty()) {
+            NoMatchCard()
+            return
+        }
         if (ui.colDirLoading && ui.colDir.isEmpty()) {
             Box(Modifier.fillMaxSize()) { SubLoading() }
             return
@@ -916,6 +1117,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             thumbUrl = cover?.let { client.thumbUrl(it.vpath) },
             iconRes = R.drawable.ic_grid,
             onClick = onClick,
+            onMore = { collectionMenu(col) },
         )
     }
 
@@ -928,6 +1130,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             thumbUrl = null,
             iconRes = R.drawable.ic_folder,
             onClick = onClick,
+            onMore = { folderMenu(f) },
         )
     }
 
@@ -1114,6 +1317,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     /** 收藏夹详情:条目列表,点击直接查看,长按移出收藏夹。 */
     @Composable
     private fun FolderDetail(f: FavFolder) {
+        val items = ui.folderItems.filter { hit(it.name) }
         if (ui.folderItems.isEmpty()) {
             EmptyStateCard(
                 EmptyKind.Files,
@@ -1127,7 +1331,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(ui.folderItems, key = { it.vpath }) { item ->
+            items(items, key = { it.vpath }) { item ->
                 FavoriteRow(
                     FavoritesStore.Ref(item.vpath, item.name, item.isDir),
                     onClick = { openFavoriteItem(item) },

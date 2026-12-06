@@ -1871,4 +1871,14 @@
     <string name="favcol_view_grid">切换为网格视图</string>
     <string name="favcol_view_list">切换为列表视图</string>
     <string name="favcol_media_section">合集里的内容</string>
+
+    <string name="favcol_search_hint">搜索名称</string>
+    <string name="favcol_no_match">没有匹配的内容</string>
+    <string name="favcol_no_match_hint">换个关键词,或清空搜索框再看看。</string>
+    <string name="favcol_rename_failed">重命名失败</string>
+    <string name="favcol_delete_failed">删除失败</string>
+    <string name="favcol_delete_folder">删除收藏夹</string>
+    <string name="favcol_delete_folder_hint">删除「%1$s」?里面的 %2$d 项收藏不会被取消收藏,只是不再归类。</string>
+    <string name="favcol_delete_col">删除合集</string>
+    <string name="favcol_delete_col_hint">删除「%1$s」?合集里的 %2$d 项内容不会被删除,只是移出合集。</string>
 </resources>

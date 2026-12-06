@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$GradleCommand,
     [switch]$Overwrite,
@@ -216,7 +216,9 @@ try {
             foreach ($line in $lines) {
                 # 同时匹配「## 未发布（Android 1.9.83 …」与已发布的「## Android 1.9.83 …」,
                 # 否则发布后该版段落再也抓不到,App 里的更新日志会越来越短。
-                if ($line -match '^##\s+(?:未发布（)?Android\s+v?([\d.]+)') {
+                # 正则只用 ASCII:PS 5.1 读无 BOM 的 .ps1 会按 ANSI 解码,
+                # 这里写中文前缀会变成乱码、`未发布（Android …` 的标题永远匹配不上。
+                if ($line -match '^##\s+.*?Android\s+v?([\d.]+)') {
                     if ($null -ne $current) { $sections += $current }
                     $current = @{ ver = $Matches[1]; body = @() }
                 } elseif ($null -ne $current) {
