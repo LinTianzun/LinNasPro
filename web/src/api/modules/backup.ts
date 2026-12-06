@@ -64,6 +64,8 @@ export interface PhotoBackupDevice {
   id: string
   /** 客户端上报名(机型),为空时前端截取 ID 显示 */
   name?: string
+  /** 设备管理里设置的别名(服务端按 X-Device-Id 关联),优先于机型名显示 */
+  alias?: string
   /** 备份目标目录(/libN/...) */
   dir?: string
   enabled: boolean

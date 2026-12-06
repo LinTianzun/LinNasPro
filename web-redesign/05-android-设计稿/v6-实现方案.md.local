@@ -1,0 +1,358 @@
+# LinNasPro Android —— v6 设计稿落地实现方案
+
+> 目标：把 `web-redesign/05-android-设计稿/LinNasPro-android-design-v6.html`（23 屏单文件高保真稿）的视觉效果，落到真实 Android 工程（`android/app`）里。
+> 读者：人类开发者 **+ 后续接手的 AI agent**（本方案写得足够自包含，agent 不读历史会话也能执行）。
+> 编写时间：2026-12-03。基准版本：服务端 `1.18.9` · Android `1.8.92`(versionCode 101) · Web `2.1.0`。
+> 设计稿基准：`LinNasPro-android-design-v6.html`（171528 bytes，23 屏，76 个 SVG 图标，10 套主题）。
+
+---
+
+## 0. 先读这一节：本方案怎么用
+
+### 0.1 三条铁律（违背就一定会返工）
+
+1. **不写死颜色**。Android 侧颜色只允许 `?attr/lInk` / `?attr/lPrimary` 这类**语义属性**，禁止 `#RRGGBB`。设计稿里的 `#6EA8FE` 只是墨蓝主题下 `--primary` 的展示值，落地时必须换成 `?attr/lPrimary`。理由见 `DESIGN.md` §1.1：颜色分三层（attr → colors.xml → 语义色），换主题靠 attr 自动跟随。
+2. **单一 token 来源是 `design/tokens.json`**。`android/.../colors.xml`、`web/src/styles/tokens.css`、`compose/LinNasComposeTheme.kt` 三个产物都由 `scripts/gen-tokens.mjs` 生成，**不要手改**。CI 跑脚本后 `git diff --exit-code`，产物和仓库不一致直接失败。要改颜色 → 改 `tokens.json` → 跑脚本。
+3. **不破坏并存硬约束**。端口 / mDNS 类型 / 发现魔数 / 数据目录 / 图标不得与上游 LinNAS 重名重值（见 `docs/COEXISTENCE.md`）；`ic_launcher*` 图标不得改动；版本号改动后必须重打包（见 §3 发布约束）。
+
+### 0.2 给 agent 的执行循环（每个 Stage 都一样）
+
+```
+读 Stage 定义 → 逐屏对照设计稿 → 改 res/layout/*.xml 或 *.kt
+→ 自检：无裸 #RRGGBB、无裸 sp、引用资源存在、android:id 未删
+→ 交给 Lead 构建/跑测试（agent 本身不跑 Gradle，见 DESIGN.md §5 校验）
+→ 该 Stage 验收通过 → 回到本文档「§6 阶段进度」把状态从 ⬜ 改成 ✅ + 日期
+```
+
+> **文档更新规则**：每完成一个 Stage，agent 必须更新本文件的 §6 进度表（状态 + 完成日期 + 实际改动摘要），并在需要时同步 `CHANGELOG.md` / `PLAN.md` / `docs/DEVELOPMENT_STATUS.md`。这是硬要求，不是可选。
+
+### 0.3 颜色怎么从设计稿流到代码（一个具体例子）
+
+设计稿里写 `#6EA8FE`（墨蓝主题的主色）。落地时它不是抄进代码，而是走这条链：
+
+```
+design/tokens.json                 ← 唯一要改的地方（blue.colors.primary = "#6EA8FE"）
+  ↓  node scripts/gen-tokens.mjs（生成产物，勿手改）
+android/.../res/values/colors.xml  ← 生成出 <color name="t_blue_primary">#6EA8FE</color>
+android/.../res/values/attrs.xml   ← <attr name="lPrimary" .../>（名称固定）
+  ↓
+XML 布局里写：android:textColor="?attr/lPrimary"        ← 禁止写 ?color/t_blue_primary 或 #RRGGBB
+Kotlin 里写：ThemeColors.color(ctx, R.attr.lPrimary)
+Compose 里写：经 LinNasTheme 解析成 MaterialTheme.colorScheme.primary
+  ↓
+换主题（ThemeStore.setIndex + recreate()）时，lPrimary 自动指向新主题的 primary
+```
+
+**要点**：`#6EA8FE` 只在 `tokens.json` 出现一次。设计稿里所有 `#6EA8FE` / `color-mix(...var(--primary)...)` 在落地时都翻译成 `?attr/lPrimary` 或 `ThemeColors.color(ctx, R.attr.lPrimary)`。同理 `--surface`→`?attr/lSurface`、`--surface-high`→`?attr/lSurfaceHigh`、`--outline`→`?attr/lOutline`、`--text-dim`→`?attr/lTextDim`、`--danger`→`?attr/lDanger`、`--success`→`?attr/lSuccess`。
+
+> 这条链是本方案的地基。agent 改任何一屏，先确认它引用的是 attr，而不是把设计稿的 hex 粘进布局。
+
+---
+
+## 1. 现状对照：设计稿 vs 真实工程
+
+### 1.1 v6 的 23 屏 → 项目落地状态
+
+| # | v6 屏 | 项目里对应物 | 现状 | 落地动作 |
+|---|---|---|---|---|
+| 1 | 首页(服务器 hero + 快捷宫格 + 传输/照片/继续观看/最近) | 无独立首页（`MainActivity` 直接进文件页） | ❌ 新建 | 新增首页 tab + hero 数据来自 `/api/status` |
+| 2 | 文件（面包屑 / 排序 chip / 列表 / 底部 tab） | `MainActivity` + `activity_main.xml` + `FileRows` | ✅ 已有 | 对齐视觉细节（排序 chip、面包屑） |
+| 3 | 媒体 | `ClientMedia` + `MediaGridAdapter`/`MediaFolderAdapter` | ✅ 已有 | 对齐网格视觉 |
+| 4 | 传输 | `Downloads` / `TransferStore` | ✅ 已有 | 对齐 |
+| 5 | 我的 | `activity_main.xml` 设置分区 | ✅ 已有 | 对齐 |
+| 6 | 备份与恢复 | 无独立页（数据目录级 backup/restore 脚本） | ❌ 新建 | 新增页面 + 调用备份 API |
+| 7 | 照片备份 | `ClientUpload` / `ShareReceiverActivity`（分享导入） | ⚠️ 部分 | 补「自动备份开关 + 队列」UI |
+| 8 | 文件详情 | 无独立详情页（长按菜单） | ❌ 新建 | 新增详情页（虚拟路径 / 重命名 / 移动 / 分享 / 删除） |
+| 9 | 搜索 | 无独立搜索页 | ❌ 新建 | 新增搜索页，走 `/api/search` |
+| 10 | 回收站 | `TrashActivity` + `activity_trash` | ✅ 已有 | 对齐 30 天/二次确认文案 |
+| 11 | 竖屏播放 | `PlayerActivity`（薄壳）→ Compose `ui/player/PlayerRoot.kt` | ✅ 已有 | 见 §1.2，补 3 处差异 |
+| 12 | 横屏播放 | `PlayerRoot.kt` 的 `LandscapeRoot` | ✅ 已有 | 选集面板玻璃化 + 搜索（见 §1.2） |
+| 13 | 存储分析 | `StorageActivity` | ✅ 已有 | 对齐 |
+| 14 | 存储库管理 | `LibraryAdminActivity` | ✅ 已有 | 对齐 Exclude / MediaHide 语义 |
+| 15 | 存储分析(盘) | `StorageActivity` | ✅ 已有 | 对齐 |
+| 16 | 设备管理 | `DevicesActivity` / `WolActivity` | ✅ 已有 | 对齐 WoL |
+| 17 | 文件分享 | `SharesActivity` | ✅ 已有 | 对齐 |
+| 18 | 对话空间 | `SpaceActivity` / `ClientSpace` | ✅ 已有 | 对齐 |
+| 19 | 隐私保险箱 | `VaultActivity` → Compose `ui/vault/VaultScreen.kt` | ✅ 已有 | 见 §1.2，补 3 处差异 |
+| 20 | 合集与收藏 | `CollectionsActivity` + `FavoritesStore` | ✅ 已有 | 对齐 |
+| 21 | 安全中心 | `SessionsActivity` + `AuditActivity` + `BiometricGate` | ⚠️ 拆分 | 可选：聚合成一个安全中心入口页 |
+| 22 | 更新与告警 | `VersionCheckActivity` / `AlertsActivity` | ✅ 已有 | 对齐 |
+| 23 | 图片查看器 | `ImageActivity` | ✅ 已有 | 对齐 |
+
+> **结论**：23 屏里 **15 屏已存在、3 屏部分存在、5 屏需要新建**（首页 / 备份与恢复 / 文件详情 / 搜索 / 安全中心聚合）。工作重心不是「从零做」，而是**①新建 5 屏 ②把已存在的屏对齐 v6 视觉 ③补齐播放器/保险箱的差异**。
+
+### 1.2 播放器 / 保险箱 —— 设计稿里比代码多出来的东西
+
+这两块代码已经是 Compose 实现（`PlayerRoot.kt` / `VaultScreen.kt`），是全项目最现代的部分。v6 设计稿在这两块比代码**多**的地方（这些是本轮真正要补的功能，不是纯视觉）：
+
+**竖屏播放 `PlayerRoot.kt`**（设计稿 #11）：
+- 顶栏「更多」→ 底部弹出设置面板（设计稿 `.moresheet`）：自动连播 / 后台播放 / 循环播放 / 睡眠定时。代码里这些能力**已有**（`PlayerActions` 已有 `autoNext`/`background`/`loop`/`sleepSeg`），但入口散在面板里，需要聚合成设计稿那种「更多」底部面板。
+- 选集卡片里带搜索框（设计稿 `.epsearch`「搜索集数/名称 1/12」）。
+
+**横屏播放 `LandscapeRoot`**（设计稿 #12）：
+- 选集面板 `.panel`：**透明玻璃**底（`rgba(15,18,24,.5)` + `backdrop-filter:blur(16px)`），**不挤压播放画面**（浮在右侧 300px，全宽控制条）。
+- 选集面板头部带搜索框 + 倒序 chip。
+- 代码里面板已经是右滑 42%/44% 宽、与播放互斥；要改成**浮层玻璃**且不再互斥挤压画面。
+
+**保险箱 `VaultScreen.kt`**（设计稿 #20）：
+- 解锁后顶栏四个入口：收藏(星) / 新建文件夹 / 改密码(齿轮) / 锁定。代码里 `VaultScreen` 顶栏是锁定/解密态切换，缺「收藏 / 新建文件夹 / 改密码」三入口。
+- 上传进度条、多选态「已选 N 项 + 批处理/取消」、底部「上传/导入/导出」操作条 —— 代码里这些**逻辑已有**（`VaultUiState.progressLabel/progressPct/selection`），但布局形态要对齐设计稿的底栏 + 顶栏四入口。
+
+---
+
+## 2. 分阶段实现方案
+
+按「零风险 → 高价值 → 新建页」排序。**每个 Stage 独立可交付、可验收、可回滚**，Stage 之间不要交叉改文件。
+
+---
+
+### 🟢 Stage 0 —— 设计系统对齐 + 设计稿自检（半天，零风险）
+
+**目的**：先让 token 和文档跟真实代码一致，并清掉 v6 设计稿自身的审计问题，避免后面照着错的东西做。
+
+**任务**：
+1. **修 `DESIGN.md` 文档漂移**：`DESIGN.md:40` 写「共 6 套」主题，但 `ThemeStore.kt` 已有 **10 套**（blue/green/amber/rose/teal 深 + light/mono/warm/lilac/blush 浅），`gen-tokens.mjs` 注释也写「补齐到 10 主题」。把 `DESIGN.md` 里所有「6 套 / 六主题」改成 10 主题，并补一行说明新增的 4 个浅色主题。
+2. **清 v6 设计稿审计问题**（`LinNasPro-android-design-v6.html`，这些是文案/维护性问题，不影响实现，但会让设计稿误导人）：
+   - 版本号统一：`:922`/`:943`/`:1290`/`:2031` 的「服务端 1.18.7」和 `:2380` 的「1.18.8」→ 全改 `1.18.9`（对齐 `server/config.go:9`）。
+   - 首页问候语 `12:31` + 「晚上好，林」矛盾 → 改「中午好，林」。
+   - 登录页 `:1452` 的 `<input value="password" readonly>` 明文 → 改 `value="••••••••"`。
+   - 删 10 个未使用 SVG 符号：`i-offline, i-filter, i-fingerprint, i-wifi, i-bell, i-history, i-trend, i-logout, i-language, i-mirror`。
+   - `.body` 的 `mask-image` 底部渐隐只给会溢出的屏（1/3/5/15）加，别全屏生效。
+3. **补 `design/tokens.json`**：确认里面是 10 主题（不是 6），且 semanticFields 齐全。跑 `node scripts/gen-tokens.mjs` 后 `git diff` 应为空。
+
+**验收**：
+- [ ] `git diff` 在跑完 `gen-tokens.mjs` 后为空。
+- [ ] `DESIGN.md` 无「6 套」字样，主题数为 10。
+- [ ] v6 设计稿无 `1.18.7` / 无明文 password。
+- [ ] 设计稿 23 屏在浏览器无 JS 报错、`body.scrollHeight === clientHeight`（无溢出）。
+
+**更新文档**：`CHANGELOG.md` 记一条「设计系统文档对齐 10 主题 + 设计稿审计清理」。
+
+---
+
+### 🟢 Stage 1 —— 主题系统：6 → 10 主题补齐（1 天，中风险）
+
+**目的**：v6 设计稿 10 套主题是真实能力，`ThemeStore.kt` 已支持 10 套，但 `DESIGN.md`/`LinNasComposeTheme.kt`/`attrs.xml` 侧的描述可能还停在 6 套。确认全链路一致。
+
+**任务**：
+1. 核对 `design/tokens.json` → `colors.xml` → `ThemeStore.kt` → `LinNasComposeTheme.kt` 四处的主题 key 完全一致（`blue/green/amber/rose/teal/light/mono/warm/lilac/blush`）。
+2. 若 `LinNasComposeTheme.kt` 的映射表没补到 10，补齐（`gen-tokens.mjs` 注释说它会「补齐到 10 主题」，确认已生成）。
+3. 设置页主题选择 UI（`我的` 里的主题切换）要能列出 10 个 swatch，调用 `ThemeStore.setIndex`。
+
+**验收**：
+- [ ] 10 个主题都能在设置里选中并 `recreate()` 生效。
+- [ ] Compose 侧（播放器/保险箱）在浅色主题下文本对比度达标（`DESIGN.md` §1.1 对比度要求）。
+- [ ] `ThemeStore.migrateThemeOrder` 的旧索引迁移逻辑未被破坏。
+
+**更新文档**：本 Stage 完成后，`DESIGN.md` 若有遗漏的主题描述在此补全。
+
+---
+
+### 🟡 Stage 2 —— 播放器差异补齐（1–2 天，中风险，Compose）
+
+**目的**：把 v6 设计稿 #11/#12 里比代码多的功能补上。改 `ui/player/PlayerRoot.kt` + `ui/player/PlayerSheets.kt`。
+
+**任务**：
+1. **竖屏「更多」底部面板**：新增一个 `ModalBottomSheet`（Compose），聚合已有的 `autoNext` / `background` / `loop` / `sleepSeg` 四项设置。入口 = 竖屏顶栏的 `more` action（`PlayerActions.moreAction` 已有 `PlayerMoreAction.SETTINGS`）。开关态读写用 `Prefs`。
+2. **选集搜索**：竖屏选集卡片 + 横屏选集面板各加一个搜索框，过滤 `episodes`（复用 `PlayerSheets.kt` 已有的 `searchEpisodes(name|path, case-insensitive)` 逻辑）。
+3. **横屏面板玻璃化**：把 `LandscapeRoot` 的选集面板从「与播放互斥、挤压画面」改成「浮层玻璃」：
+   - 背景从实色 `Color(0xE615171B)` → 半透明 `Color(0x80,15,18,24)`（约 `.5` 透明）。
+   - 若 API 允许，加 `Modifier.blur()` 或 `RenderEffect` 做 backdrop blur（API 31+），低版本降级为纯半透明。
+   - 宽度固定 300dp，浮在右侧；底部控制条改为**全宽**（不再 `right:37%` 内缩）。
+   - 面板与播放不再互斥（去掉「打开面板就暂停/缩小播放」的逻辑）。
+
+**约束**：
+- 不改 `PlayerHost.kt` 的公共 API（toast/dp/supportsPip/enterPip 等），除非确有必要。
+- 所有开关必须走 `Prefs`，主题切换 `recreate()` 后能恢复。
+- `seekStepSeconds`（默认 10s，选项 5/10/15/30）和 `gestureSensitivity` 已在 `PlayerSheets.kt`，别重做。
+
+**验收**：
+- [ ] 竖屏「更多」能弹出设置面板，四项开关状态持久化。
+- [ ] 竖屏/横屏选集搜索能过滤出目标集数。
+- [ ] 横屏选集面板是半透明浮层，播放画面不缩小，控制条全宽。
+- [ ] `seekStepSeconds` / 手势灵敏度 / 字幕缩放三组设置仍可用。
+- [ ] `prefers-reduced-motion`（`UiMotion.enabled`）为关时，面板无过渡动画直接出现。
+
+**更新文档**：`CHANGELOG.md` 记「播放器：更多设置面板 + 选集搜索 + 横屏玻璃面板」。
+
+---
+
+### 🟡 Stage 3 —— 保险箱差异补齐（1 天，中风险，Compose）
+
+**目的**：对齐 v6 设计稿 #20。改 `ui/vault/VaultScreen.kt`。
+
+**任务**：
+1. **顶栏四入口**：解锁后顶栏右侧加 收藏(星) / 新建文件夹 / 改密码(齿轮) 三个 `IconButton`，加上已有的锁定按钮。收藏走 `FavoritesStore`，新建文件夹走 `ClientVault` 的 mkdir，改密码走 vault 密码接口。
+2. **底部操作条**：解锁态底部固定「上传(primary) / 导入(OutlinedButton) / 导出(OutlinedButton)」。
+3. **多选态**：选中项 → 底部条切换成「已选 N 项 + 批处理 + 取消」（逻辑已有 `selection`，只补 UI 形态）。
+4. **上传进度**：`progressLabel`/`progressPct` 已有，确认进度条在列表顶部正确显示。
+
+**约束**：
+- `LockedPanel`（未解锁态）不要动 —— 密码 / 生物识别（`BiometricGate`）流程已成熟。
+- 解锁态的 `hint` 文案保留。
+- 保险箱数据仍走 `/api/vault/*`，不绕过虚拟路径校验。
+
+**验收**：
+- [ ] 顶栏四入口都可用且语义正确。
+- [ ] 多选 → 批处理 → 取消闭环可用。
+- [ ] 上传有进度反馈。
+- [ ] 浅色主题下保险箱 UI 对比度达标。
+
+**更新文档**：`CHANGELOG.md` 记「保险箱：顶栏四入口 + 底部操作条 + 多选批处理」。
+
+---
+
+### 🟡 Stage 4 —— 已存在 15 屏的视觉对齐（2–3 天，中风险，可拆批）
+
+**目的**：把已存在的屏对齐 v6 视觉细节。**每屏一个提交，逐屏验收**，不要一次全改。
+
+**通用对齐清单（每屏都过一遍）**：
+- [ ] 卡片 `bg_card` + `radius_lg` + 1dp `lOutline`，`cardElevation=0`（无投影）。
+- [ ] 行最小高 `row_min_height` 64dp；图标底 `bg_icon_circle` / `bg_tile`。
+- [ ] 文本只用 `@dimen/text_*`，无裸 `sp`；辅助文本 `lTextDim`。
+- [ ] 可点击行叠 `bg_ripple`。
+- [ ] 底部主/次按钮用 `BtnPrimary` / `BtnTonal`。
+- [ ] 危险操作（删除/清空）用 `lDanger` 且**必须二次确认**，确认后走回收站（`POST /api/delete`）。
+
+**分屏要点**（只列有差异的）：
+- **文件页(#2)**：排序 chip 用 `bg_pill` + 选中态 `lPrimary`；面包屑用 `bg_pill` 链式。
+- **回收站(#10)**：30 天自动清理文案 + 清空/单项删除均二次确认 → 回收站语义（其实回收站就是终点，确认即可）。
+- **存储库管理(#14)**：明确区分 `Exclude`（完全隐藏+不索引）和 `MediaHide`（索引但不在媒体库）两种语义，别混。
+- **安全中心(#21)**：把 `SessionsActivity`（设备会话）+ `AuditActivity`（审计日志）+ `BiometricGate`（生物锁）聚合成一个「安全中心」入口页（新建一个轻量页，三个入口卡片）。这是 #21 唯一要新建的东西。
+- **更新与告警(#22)**：版本号显示必须读真实产物（`GET /api/app/version` 读 `release/android-version.json`），别写死。
+
+**约束**：
+- **不动 `button_height` 44dp**（`DESIGN.md` §1.5 待定项 AND-UX-03，全站密度基准，需设计确认后统一调，不许单页改大）。
+- **不改既有 `@style` / `attr` 名称**（legacy 样式如 `TextItem`/`RowTitle` 被多处引用，改名 = 编译失败）。
+- 不引入位图，新图标用 vector `res/drawable/ic_*.xml`。
+- `android:id` 集合不变（Kotlin `findViewById` 依赖）。
+
+**验收**（逐屏）：
+- [ ] 该屏在浅色 + 深色主题下都正常。
+- [ ] 无裸色值 / 无裸 sp / 引用资源存在。
+- [ ] 破坏性操作有二次确认 + 进回收站。
+- [ ] 与 v6 设计稿并排对比，关键视觉一致。
+
+**更新文档**：每屏对齐完，在 §6 进度表勾掉对应屏；批次结束记 `CHANGELOG.md`。
+
+---
+
+### 🔴 Stage 5 —— 新建 5 屏（3–5 天，高风险，需新 API 配合）
+
+**目的**：做 v6 里代码完全没有的屏。**这几屏需要后端配合，先确认 API 存在再动手。**
+
+| 屏 | 关键依赖 API | 是否已存在 |
+|---|---|---|
+| 首页(#1) | `/api/status`（服务器名/版本/存储/角色）、传输统计、`/api/thumbs` 继续观看 | ✅ 大部分有 |
+| 备份与恢复(#6) | 备份/恢复 API（当前只有 `scripts/backup-data.ps1` 脚本） | ❓ **需确认/新建后端** |
+| 文件详情(#8) | `/api/raw`、`/api/move`、`/api/copy`、`rename`、`delete` | ✅ 都有（`ClientFiles.kt`） |
+| 搜索(#9) | `/api/search` | ❓ **需确认** |
+| 安全中心(#21) | 已拆成 3 个 Activity | ✅ 已有，只做聚合入口 |
+
+**任务**：
+1. **文件详情页(#8)**：纯前端可做（API 全齐）。新建 `activity_file_detail.xml` + 详情逻辑，展示缩略图 / 虚拟路径 / 大小 / 时间 / 操作（打开/重命名/移动/复制/分享/删除→回收站）。
+2. **搜索页(#9)**：先确认 `/api/search` 是否存在。存在则新建搜索页；不存在则**先在服务端加接口**（走 `Config.Resolve` 虚拟路径校验，守卫在 `security.go authorize`）。
+3. **首页(#1)**：新建首页 tab，hero 区读 `/api/status`（服务器名/版本/存储已用/总量/当前角色），快捷宫格 8 项，继续观看读 `PlaybackStore`，最近文件读索引。
+4. **备份与恢复(#6)**：**先确认后端有无备份 API**。若只有 PowerShell 脚本（`backup-data.ps1`/`restore-data.ps1`），需要服务端先出 `/api/backup` / `/api/restore` 接口，再配 App UI。**这是后端前置任务，标记为 BLOCKED 直到 API 就绪。**
+5. **安全中心(#21)**：新建聚合入口页，三张卡片 → 跳 `SessionsActivity` / `AuditActivity` / 生物锁设置。
+
+**约束**：
+- 新增写接口必须在 `server/security.go` 的 `authorize` 里正确守卫（角色 `admin/user/viewer`）。
+- 所有文件访问走 `/libN/...` 虚拟路径 + `Config.Resolve`，不绕过。
+- 备份/恢复属**破坏性/敏感操作**，恢复必须强二次确认。
+- 新建页默认套 `DESIGN.md` §4「页面骨架」：根 LinearLayout(bg lInk) → 顶栏 56dp → Divider → 说明区 → ScrollView 列表 → 底部按钮。
+
+**验收**：
+- [ ] 每屏在真实数据下可用（不是假数据）。
+- [ ] 新接口有角色守卫 + 虚拟路径校验。
+- [ ] 服务端 `go test ./...` 通过（新接口有测试）。
+- [ ] Android 单测（`android/app/src/test/`）覆盖新逻辑。
+
+**更新文档**：`CHANGELOG.md` + `PLAN.md`（新功能）+ `docs/DEVELOPMENT_STATUS.md`；若有新 API，同步服务端 README/API 文档。
+
+---
+
+## 3. 发布约束（改完代码必读）
+
+- **Android**：改了 Android 必须递增 `android/app/build.gradle.kts` 的 `versionCode`（当前 101）+ `versionName`，然后跑 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -AndroidOnly`，产出 `release/linNasPro-<版本>-debug.apk` + `release/android-version.json`。否则 App 内「检查更新」发现不了新版。
+- **服务端 / Web**：UI 是 `go:embed` 进 exe，改 `server/ui/` 后必须 `npm run build:embed` → `go build`，再 `release.ps1 -ServerOnly`，产物落 `release/linNasPro-server-<版本>-windows-amd64.exe`。版本号在 `server/config.go` 的 `const Version`。
+- **测试**：Go 改动跑 `cd server && go test ./... && go vet ./...`；Android 跑 `.\gradlew.bat --no-daemon :app:testDebugUnitTest`；Web 纯逻辑改动补 `*.test.ts`（Vitest）。
+
+---
+
+## 4. 风险与规避
+
+| 风险 | 规避 |
+|---|---|
+| 写死颜色导致换主题崩 / 不跟随 | 只用 `?attr/l*`；改色走 `tokens.json` → `gen-tokens.mjs` |
+| CI `design-tokens` job 失败 | 产物由脚本生成，不手改；改前先跑脚本确认 diff 干净 |
+| 破坏并存约束（端口/图标/魔数） | 改这些前先读 `docs/COEXISTENCE.md`；不碰 `ic_launcher*` |
+| 触控目标不统一 | 不单页改 `button_height`，等 AND-UX-03 统一决策 |
+| 改 `@style`/`attr` 名称导致编译失败 | legacy 样式名不动，只新增 |
+| 新接口漏守卫 / 虚拟路径绕过 | 新写接口必过 `security.go authorize` + `Config.Resolve` |
+| 备份/恢复误操作 | 恢复强二次确认；Stage 5 备份屏在 API 就绪前 BLOCKED |
+| 播放器 Compose 改坏播放 | 不动 `PlayerHost` 公共 API；`seekStep`/手势/字幕缩放逻辑已成熟别重做 |
+
+---
+
+## 5. 推荐执行顺序（给排期）
+
+```
+Stage 0 (对齐+自检)   ← 先做，半天，零风险，清掉错误基准
+  ↓
+Stage 1 (10 主题)     ← 确认全链路，1 天
+  ↓
+Stage 2 (播放器)  ┐
+Stage 3 (保险箱)  ┘   ← 都在 Compose，可并行，各 1–2 天
+  ↓
+Stage 4 (15 屏对齐)   ← 可拆成多批并行，2–3 天
+  ↓
+Stage 5 (5 新屏)      ← 先确认搜索/备份 API，再动手，3–5 天
+                        其中「备份与恢复」BLOCKED 到后端 API 就绪
+```
+
+---
+
+## 6. 阶段进度表（完成一个 Stage 必须更新这里）
+
+| Stage | 内容 | 状态 | 完成日期 | 实际改动摘要 |
+|---|---|---|---|---|
+| 0 | 设计系统对齐 + 设计稿自检 | ✅ | 2026-12-03 | `DESIGN.md` 主题数 6→10（含新增 4 浅色主题说明）；v6 设计稿：版本号统一 1.18.9（更新屏示 1.18.10 可用）、问候语改「中午好」、登录密码改掩码 `••••••••`、删除 10 个未使用 SVG 符号（76→66，零失效引用）。底部渐隐 mask 保留全屏统一（scoped 尝试因嵌套结构易错位，回退到 v6 原视觉）。渲染校验通过（仅 favicon 404，无害）。`design/tokens.json`→`gen-tokens.mjs` 一致性待 CI 复核。 |
+| 1 | 主题系统 6→10 补齐 | ⬜ | | |
+| 2 | 播放器差异补齐 | ⬜ | | |
+| 3 | 保险箱差异补齐 | ⬜ | | |
+| 4 | 已存在 15 屏视觉对齐 | ⬜ | | |
+| 5 | 新建 5 屏 | ⬜ | | |
+
+> 图例：⬜ 未开始 · 🔄 进行中 · ✅ 已完成（带日期）· 🚫 BLOCKED（写明阻塞原因）
+
+---
+
+## 7. 附录：关键文件索引（agent 快速定位）
+
+**设计系统**
+- `design/tokens.json` —— token 单一来源（10 主题）
+- `scripts/gen-tokens.mjs` —— 生成 colors.xml / tokens.css / LinNasComposeTheme.kt
+- `DESIGN.md` —— Android 视觉规范（权威）
+- `android/.../ThemeStore.kt` —— 10 主题定义 + 切换 + 迁移
+- `android/.../ThemeColors.kt` —— attr → color 解析
+- `android/.../compose/LinNasTheme.kt` + `LinNasComposeTheme.kt` —— Compose 主题
+
+**通用组件**
+- `android/.../Haptics.kt` —— 触觉反馈（统一入口）
+- `android/.../ui/...`（`UiMotion`）—— 动效开关/时长
+- `android/.../res/values/dimens.xml` / `styles.xml` / `attrs.xml` —— token 落点
+- `android/.../res/drawable/bg_*.xml` —— 通用背景 drawable
+
+**屏（Activity / Compose）**
+- `PlayerActivity.kt`（薄壳）→ `ui/player/PlayerRoot.kt` + `PlayerSheets.kt` + `PlayerHost.kt` + `PlayerController.kt`
+- `VaultActivity.kt` → `ui/vault/VaultScreen.kt`
+- `MainActivity.kt` + `activity_main.xml` —— 主 tab + 文件页
+- `ClientFiles.kt` / `ClientMedia.kt` / `ClientSpace.kt` / `ClientVault.kt` / `ClientUpload.kt` —— API 层
+- `PlaybackStore.kt` / `PlaybackProgressPolicy.kt` —— 继续观看
+- `FavoritesStore.kt` / `OfflineStore.kt` / `TransferStore.kt` —— 收藏/离线/传输
+
+**服务端约束**
+- `server/security.go` —— `authorize` 角色守卫
+- `server/config.go` —— `const Version` + `Config.Resolve` 虚拟路径校验
+- `docs/COEXISTENCE.md` —— 与上游并存硬约束

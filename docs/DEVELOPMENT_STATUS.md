@@ -1,4 +1,4 @@
-# 开发状态（DEVELOPMENT STATUS）
+﻿# 开发状态（DEVELOPMENT STATUS）
 
 > 快照时间：2026-12-05（Asia/Shanghai）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
@@ -10,7 +10,7 @@
 |---|---|---|
 | Windows 服务端 | 1.18.25 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 1.9.83（versionCode 185，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.3.7（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Web 管理端 | 2.3.8（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 

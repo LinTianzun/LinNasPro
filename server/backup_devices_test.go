@@ -34,7 +34,7 @@ func TestBackupDeviceReportAndList(t *testing.T) {
 	rec := httptest.NewRecorder()
 	s.handleBackupDevices(rec, httptest.NewRequest("GET", "/api/backup/devices", nil))
 	var got struct {
-		Devices []backupDeviceStatus `json:"devices"`
+		Devices []map[string]any `json:"devices"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("解析响应失败: %v", err)
@@ -43,13 +43,13 @@ func TestBackupDeviceReportAndList(t *testing.T) {
 		t.Fatalf("设备数量应为 2,实际 %+v", got.Devices)
 	}
 	// 最近运行时间倒序
-	if got.Devices[0].ID != "did-new" || got.Devices[1].ID != "did-old" {
+	if got.Devices[0]["id"] != "did-new" || got.Devices[1]["id"] != "did-old" {
 		t.Fatalf("排序不正确: %+v", got.Devices)
 	}
-	if got.Devices[1].Name != "旧手机" || got.Devices[1].Uploaded != 3 || got.Devices[1].Keys != 12 {
+	if got.Devices[1]["name"] != "旧手机" || got.Devices[1]["uploaded"] != float64(3) || got.Devices[1]["keys"] != float64(12) {
 		t.Fatalf("字段丢失: %+v", got.Devices[1])
 	}
-	if got.Devices[0].Enabled || got.Devices[0].Failed != 2 {
+	if got.Devices[0]["enabled"] != false || got.Devices[0]["failed"] != float64(2) {
 		t.Fatalf("状态不正确: %+v", got.Devices[0])
 	}
 
@@ -284,5 +284,40 @@ func TestBackupCommandReturnsControl(t *testing.T) {
 	s.handleBackupCommand(rec, httptest.NewRequest("GET", "/api/backup/command?deviceId=nope", nil))
 	if rec.Code != 404 {
 		t.Fatalf("未知设备应 404,实际 %d", rec.Code)
+	}
+}
+
+func TestBackupDevicesMergeAndAlias(t *testing.T) {
+	dir := t.TempDir()
+	s := &Server{backupPrefs: newBackupPrefsStore(dir), devices: newDeviceRegistry(dir)}
+	// 同一台手机重装 / 系统多开:两个设备 ID、同一机型名 → 展示层合并为一条。
+	reportBackupDevice(t, s, "id-aaa", "RMX5010", `{"dir":"/lib1/备份","enabled":true,"uploaded":3,"keys":10,"ranAt":1700000000}`)
+	reportBackupDevice(t, s, "id-bbb", "RMX5010", `{"dir":"/lib1/备份","enabled":true,"uploaded":5,"keys":20,"ranAt":1700000100}`)
+	// 设备管理里给 id-aaa 设了别名 → 优先显示别名。
+	s.devices.record("127.0.0.1", "LinNasPro/1.0", "RMX5010", "id-aaa")
+	s.devices.update(deviceRegistryID("id-aaa"), "我的手机", false)
+
+	rec := httptest.NewRecorder()
+	s.handleBackupDevices(rec, httptest.NewRequest("GET", "/api/backup/devices", nil))
+	var got struct {
+		Devices []map[string]any `json:"devices"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("解析响应失败: %v", err)
+	}
+	if len(got.Devices) != 1 {
+		t.Fatalf("同机型设备应合并为 1 条,实际 %d: %+v", len(got.Devices), got.Devices)
+	}
+	d := got.Devices[0]
+	if d["alias"] != "我的手机" {
+		t.Fatalf("应显示设备管理别名: %+v", d)
+	}
+	if d["uploaded"] != float64(8) || d["keys"] != float64(30) || d["ranAt"] != float64(1700000100) {
+		t.Fatalf("合并后计数/时间不正确: %+v", d)
+	}
+	// 原始记录保持两条,删除主 ID 只清一条(合并只影响展示)。
+	raw := s.backupPrefs.devices("guest")
+	if len(raw) != 2 {
+		t.Fatalf("原始记录不应被合并: %+v", raw)
 	}
 }

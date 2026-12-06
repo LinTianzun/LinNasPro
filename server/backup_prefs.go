@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -446,8 +448,99 @@ func (s *Server) projectBackupTask(owner, deviceID, deviceName, state string, re
 }
 
 // GET /api/backup/devices — 当前账号各设备的最近备份状态。
+// deviceRegistryID 把备份上报的 X-Device-Id 换算成设备管理里的展示 ID。
+// 算法与 devices.go 的 deviceIdentity 一致(带 did 的请求按 did 归并,
+// 展示 ID = sha256("did:"+did) 前 6 字节),两端才能对上同一台设备。
+func deviceRegistryID(did string) string {
+	sum := sha256.Sum256([]byte("did:" + strings.TrimSpace(did)))
+	return hex.EncodeToString(sum[:6])
+}
+
 func (s *Server) handleBackupDevices(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"devices": s.backupPrefs.devices(playbackUserKey(r))})
+	writeJSON(w, http.StatusOK, map[string]any{"devices": s.mergedBackupDevices(playbackUserKey(r))})
+}
+
+// mergedBackupDevices 在原始记录上叠加设备管理里设置的别名,并把显示名相同的条目
+// 合并成一条:同一台手机重装 / 系统多开会产生两个设备 ID,机型名相同,页面会出现
+// 「重复设备」。合并只影响展示,原始记录不动;删除按钮作用于合并组的主 ID。
+func (s *Server) mergedBackupDevices(user string) []map[string]any {
+	aliasOf := map[string]string{}
+	if s.devices != nil {
+		for _, d := range s.devices.list() {
+			if id, _ := d["id"].(string); id != "" {
+				if alias, _ := d["alias"].(string); alias != "" {
+					aliasOf[id] = alias
+				}
+			}
+		}
+	}
+	type group struct {
+		rep                       backupDeviceStatus
+		ids                       []string
+		uploaded, skipped, keys   int
+		failed                    int
+		ranAt, updated, lastTs    int64
+		alias                     string
+	}
+	groups := map[string]*group{}
+	order := []string{}
+	for _, d := range s.backupPrefs.devices(user) {
+		// 合并键用机型名:同一台手机重装 / 系统多开会产生两个设备 ID、机型名相同,
+		// 按机型名合并后页面不再出现「重复设备」。别名只影响显示,不影响归组。
+		key := d.Name
+		if key == "" {
+			key = d.ID
+		}
+		g, ok := groups[key]
+		if !ok {
+			g = &group{
+				rep: d, ids: []string{d.ID},
+				uploaded: d.Uploaded, skipped: d.Skipped, failed: d.Failed, keys: d.Keys,
+				ranAt: d.RanAt, updated: d.Updated, lastTs: d.LastTs,
+			}
+			groups[key] = g
+			order = append(order, key)
+		} else {
+			g.ids = append(g.ids, d.ID)
+			g.uploaded += d.Uploaded
+			g.skipped += d.Skipped
+			g.failed += d.Failed
+			g.keys += d.Keys
+			if d.RanAt > g.ranAt {
+				g.ranAt = d.RanAt
+			}
+			if d.Updated > g.updated {
+				g.updated = d.Updated
+			}
+			if d.LastTs > g.lastTs {
+				g.lastTs = d.LastTs
+			}
+		}
+		if a := aliasOf[deviceRegistryID(d.ID)]; a != "" && g.alias == "" {
+			g.alias = a
+		}
+	}
+	out := make([]map[string]any, 0, len(order))
+	for _, key := range order {
+		g := groups[key]
+		out = append(out, map[string]any{
+			"id":       g.rep.ID,
+			"name":     g.rep.Name,
+			"dir":      g.rep.Dir,
+			"alias":    g.alias,
+			"enabled":  g.rep.Enabled,
+			"wifiOnly": g.rep.WifiOnly,
+			"result":   g.rep.Result,
+			"uploaded": g.uploaded,
+			"skipped":  g.skipped,
+			"failed":   g.failed,
+			"keys":     g.keys,
+			"lastTs":   g.lastTs,
+			"ranAt":    g.ranAt,
+			"updated":  g.updated,
+		})
+	}
+	return out
 }
 
 // GET /api/backup/command?deviceId= — Android 命令检查 worker 轮询:返回该设备的
