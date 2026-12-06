@@ -1824,6 +1824,9 @@
     <string name="favcol_col_meta">%1$d 项 · 更新于 %2$s</string>
     <string name="favcol_name_hint">合集名称</string>
     <string name="favcol_create_failed">创建失败，请稍后再试</string>
+    <string name="favcol_detail_sub">%1$d 项</string>
+    <string name="favcol_detail_empty">这个合集还是空的</string>
+    <string name="favcol_detail_empty_hint">在文件或媒体页长按条目，选择「加入合集」即可</string>
     <string name="action_confirm">确定</string>
     <string name="connect_qr_open_failed">无法打开相机：%1$s</string>
     <string name="connect_qr">扫码连接</string>

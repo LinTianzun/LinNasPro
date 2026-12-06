@@ -54,6 +54,7 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import kotlinx.coroutines.Dispatchers
+import com.linnaspro.app.ui.image.ImageBackdrop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -70,6 +71,14 @@ import kotlin.math.min
 class ImageActivity : AppCompatActivity() {
 
     private val client = LinNasProClient()
+
+    /** 主题/图片自适应背景(见 [ImageBackdrop])。 */
+    private lateinit var rootView: android.view.View
+    private var themeSurface: Int = 0xFF101114.toInt()
+    private var themeInk: Int = 0xFF050506.toInt()
+    private var lightTheme: Boolean = false
+    private var backdropStops: IntArray? = null
+    private val toneByIndex = HashMap<Int, Int>()
 
     companion object {
         private const val EXTRA_VPATHS = "vpaths"
@@ -141,9 +150,14 @@ class ImageActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_image)
 
-        // 背景渐变由 layout 的 bg_iv_gradient 提供(#101114 → #050506),这里只处理系统栏。
+        // 背景不再固定纯黑:先铺一层主题底色,等图片解码出来再混入图片主色([ImageBackdrop])。
+        rootView = findViewById(R.id.ivRoot)
+        lightTheme = !ThemeStore.all[ThemeStore.index(this)].dark
+        themeSurface = ThemeColors.color(this, R.attr.lSurface)
+        themeInk = ThemeColors.color(this, R.attr.lInk)
+        paintBackdrop(null, animate = false)
         window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = Color.parseColor("#050506")
+        window.navigationBarColor = backdropStops?.getOrNull(1) ?: Color.parseColor("#050506")
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
             isAppearanceLightNavigationBars = false
@@ -222,6 +236,54 @@ class ImageActivity : AppCompatActivity() {
                 finish()
             }
         })
+    }
+
+    /**
+     * 图片解码完成:抽主色 → 重画背景。
+     *
+     * 主色抽取要缩图,放到 IO 线程;换页时只接受当前页的结果,避免快速滑动时背景来回闪。
+     */
+    private fun onImageLoaded(index: Int, drawable: android.graphics.drawable.Drawable?) {
+        val bmp = (drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return
+        lifecycleScope.launch {
+            val tone = withContext(Dispatchers.Default) {
+                runCatching { ImageBackdrop.averageColor(bmp) }.getOrDefault(0)
+            }
+            if (tone == 0) return@launch
+            toneByIndex[index] = tone
+            if (index == currentIndex) paintBackdrop(tone, animate = true)
+        }
+    }
+
+    /** 铺背景:主题底 + 图片主色,260ms 渐变过渡(用户切页时不会硬跳色)。 */
+    private fun paintBackdrop(dominant: Int?, animate: Boolean) {
+        val target = ImageBackdrop.stops(themeSurface, themeInk, dominant, lightTheme)
+        val from = backdropStops
+        backdropStops = target
+        if (rootView == null) return
+        if (!animate || from == null) {
+            rootView.background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, target,
+            )
+            window.navigationBarColor = target[1]
+            return
+        }
+        val drawable = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, from,
+        )
+        rootView.background = drawable
+        val eval = android.animation.ArgbEvaluator()
+        android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 260L
+            addUpdateListener { anim ->
+                val f = anim.animatedValue as Float
+                val c0 = eval.evaluate(f, from[0], target[0]) as Int
+                val c1 = eval.evaluate(f, from[1], target[1]) as Int
+                drawable.colors = intArrayOf(c0, c1)
+                window.navigationBarColor = c1
+            }
+            start()
+        }
     }
 
     /** 把 http/file/content URI 原样交给 Coil,裸本地路径转 File(避免被当成非法 Uri)。 */
@@ -835,6 +897,7 @@ class ImageActivity : AppCompatActivity() {
                     override fun onSuccess(request: ImageRequest, result: SuccessResult) {
                         holder.progress.visibility = View.GONE
                         holder.errorBox.visibility = View.GONE
+                        onImageLoaded(position, result.drawable)
                         // 图片解码完成后再按视口重算缩放:onBind 时 drawable 还是旧图/空图,
                         // 提前 resetToFit 会把 4000px 原图按 1:1 画出来(看起来像铺满背景)。
                         holder.zoom.post { holder.zoom.resetToFit() }

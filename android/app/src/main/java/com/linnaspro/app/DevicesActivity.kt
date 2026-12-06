@@ -176,6 +176,14 @@ class DevicesActivity : ScreenScaffold() {
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { client.updateDevice(id, alias, blocked) }
+                // 改的是本机自己:立刻同步本地别名,首页「照片备份」与备份设置页才能马上显示新名字
+                // (否则要等下一轮备份任务上报后才更新,两处显示不一致)。
+                if (id == com.linnaspro.app.backup.BackupConfig.expectedServerDeviceId(
+                        com.linnaspro.app.Prefs.deviceId(),
+                    )
+                ) {
+                    com.linnaspro.app.backup.BackupConfig.setDeviceAlias(applicationContext, alias)
+                }
                 toast(okText)
                 load()
             } catch (e: Exception) {

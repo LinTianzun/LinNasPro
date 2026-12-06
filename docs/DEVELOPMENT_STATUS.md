@@ -8,8 +8,8 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.23 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.9.81（versionCode 183，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Windows 服务端 | 1.18.24 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.9.82（versionCode 184，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.3.7（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
@@ -32,7 +32,7 @@
 
 ## 最近改动
 
-### 2026-12-05 全站高级感改造 + 与 main 合流（Web 2.3.7 / 服务端 1.18.23）
+### 2026-12-05 全站高级感改造 + 与 main 合流（Web 2.3.7 / 服务端 1.18.24）
 
 - `feat/web-ia-v2` 合入 `main`(104 提交):Android 带回 Compose 化 + i18n 第四期 + SSE 任务流(版本 1.9.70 / vc172),Web 保持本分支 2.3.7;冲突仅文档/版本表与 3 个 Android 文件(取 main 版),`web/` 与 `server/*.go` 零冲突。
 - 验证:Go `vet`+`test` 全绿、`vue-tsc` 干净、Vitest 42 文件 300 例、Playwright 115 例;合并后 exe 冒烟 health 正常,`/api/counts`、`/api/tasks/stream`、`/api/favfolders`、`/api/vault/series`、`/api/shares/update` 共存且需鉴权。
@@ -45,7 +45,7 @@
 - L3：总览 hero 纯 CSS 网格纹理 + 34px 大标题；存储深色驾驶舱加网格并跟随主题；媒体库缩略图统一 4:3、hover 抬升。
 - L4：KPI 数字滚动 `LnCountUp`、星标弹跳、页面入场。
 - 验证：`vue-tsc`/ESLint 干净，Vitest 42 文件 300 例、Playwright 115 例全绿；浅色/墨蓝/移动端/命令面板/存储驾驶舱截图核对。Android 端本分支未动。
-- 产物：`release/linNasPro-server-1.18.23-windows-amd64.exe`（`-H windowsgui`，内嵌新 UI）。
+- 产物：`release/linNasPro-server-1.18.24-windows-amd64.exe`（`-H windowsgui`，内嵌新 UI）。
 
 ### 2026-12-04 流式内容宽度 / 媒体库播放语义 / 合集与收藏夹 / 三态收口（Web 2.3.5 / 服务端 1.18.21）
 
