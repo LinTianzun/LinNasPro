@@ -50,6 +50,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 
 /**
  * 版本检查页:显示本机 App 版本与服务端版本,支持**应用内直接下载并安装更新包**。
@@ -146,6 +150,15 @@ class VersionCheckActivity : ScreenScaffold() {
                 ""
             }
             serverLine.value = serverVersion
+            // 「检查更新」只做辅助判断:更新日志默认就要完整显示,
+            // 所以进页面时静默拉一次清单(失败不打扰用户)。
+            val manifest = withContext(Dispatchers.IO) { runCatching { fetchVersion() }.getOrNull() }
+            if (manifest != null) {
+                remote.value = manifest
+                if (manifest.code > localCode.value && phase.value == Phase.IDLE) {
+                    phase.value = Phase.AVAILABLE
+                }
+            }
         }
     }
 
@@ -273,11 +286,17 @@ class VersionCheckActivity : ScreenScaffold() {
             }
             SubSection(stringResource(R.string.vc_changelog))
             val ver = remote.value
+            val pending = ver != null && ver.code > localCode.value
+            // 待装版本的内容已经在上面的「临时条目」里显示过了,正式日志里就不再重复同一节。
             val hist = ver?.history.orEmpty()
-            val currentNotes = ver?.notes?.takeIf {
-                it.isNotBlank() && !it.matches(Regex("LinNasPro Android [\\d.]+"))
+                .filter { !(pending && ver != null && it.first == ver.name) }
+            // 有待装的新版本时,先在日志区顶部放一条**醒目的临时日志**(只提醒本版更新内容);
+            // 装完以后这条自然变成下方正式更新日志里的一节——服务端清单里它就排在 history 首位。
+            if (pending && ver != null) {
+                PendingLogCard(ver)
+                Spacer(Modifier.height(10.dp))
             }
-            if (hist.isEmpty() && currentNotes == null) {
+            if (hist.isEmpty() && !pending) {
                 SubCard {
                     SubNote(stringResource(R.string.vc_log_149))
                     SubNote(stringResource(R.string.vc_log_148))
@@ -285,20 +304,12 @@ class VersionCheckActivity : ScreenScaffold() {
                 }
             } else {
                 SubCard {
-                    if (currentNotes != null) {
-                        SubNote(currentNotes)
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    // 历史日志:每版一个小节,最多 ~8 版;卡片内部可滚动(上限 260dp)。
+                    // 正式更新日志:每版一节,完整铺开(页面本身可滚,不再做卡片内小滚动区)。
                     val rowColors = LocalLinNasColors.current
-                    Column(
-                        Modifier
-                            .heightIn(max = 260.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
+                    Column(Modifier.fillMaxWidth()) {
                         hist.forEachIndexed { idx, (hver, points) ->
                             if (idx > 0) {
-                                Spacer(Modifier.height(10.dp))
+                                Spacer(Modifier.height(12.dp))
                                 Box(
                                     Modifier.fillMaxWidth().height(1.dp)
                                         .background(rowColors.outline.copy(alpha = 0.45f)),
@@ -307,7 +318,7 @@ class VersionCheckActivity : ScreenScaffold() {
                             }
                             Text(
                                 text = "v$hver",
-                                fontSize = 12.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = rowColors.primary,
                             )
@@ -322,6 +333,70 @@ class VersionCheckActivity : ScreenScaffold() {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /** 待装版本的要点:优先 notes(发布脚本写入的多行),否则回退到 history 里同名那一节。 */
+    private fun pointsOf(v: ServerVer): List<String> {
+        val fromNotes = v.notes.split('\n')
+            .map { it.trim().trimStart('-', '·').trim() }
+            .filter { it.isNotBlank() && !it.matches(Regex("LinNasPro Android [\\d.]+")) }
+        if (fromNotes.isNotEmpty()) return fromNotes
+        return v.history.firstOrNull { it.first == v.name }?.second.orEmpty()
+    }
+
+    /** 待更新版本的醒目「临时日志」:更新前只在这里提醒,装完即并入下方正式日志。 */
+    @Composable
+    private fun PendingLogCard(v: ServerVer) {
+        val lin = LocalLinNasColors.current
+        SubCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(7.dp).clip(RoundedCornerShape(999.dp)).background(lin.primary),
+                )
+                Text(
+                    text = stringResource(R.string.vc_pending_title, v.name, v.code),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = lin.primary,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+                Spacer(Modifier.weight(1f))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(lin.primary.copy(alpha = 0.14f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.vc_pending_badge),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = lin.primary,
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.vc_pending_hint),
+                fontSize = 11.sp,
+                color = lin.textDim,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            pointsOf(v).forEach { pt ->
+                Text(
+                    text = "· $pt",
+                    fontSize = 12.sp,
+                    color = lin.text,
+                    modifier = Modifier.padding(top = 5.dp),
+                )
+            }
+            if (v.url.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                SubAction(
+                    text = stringResource(R.string.vc_download_install),
+                    primary = true,
+                ) { downloadUpdate(v) }
             }
         }
     }

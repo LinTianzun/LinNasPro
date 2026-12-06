@@ -247,6 +247,23 @@ class MainActivity : AppCompatActivity(), TabHost {
         } else {
             connectAndLoad(silent = true)
         }
+        // 从「我的收藏 / 收藏夹 / 合集」点目录条目进来时要直接落到那个目录,
+        // 而不是只回到文件页根(旧实现根本没读这个 extra,点了像没反应)。
+        consumeOpenVpath(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeOpenVpath(intent)
+    }
+
+    /** 处理外部带过来的 open_vpath:切到文件页并定位到该目录(仅接受 /libN 前缀)。 */
+    private fun consumeOpenVpath(intent: Intent?) {
+        val vpath = intent?.getStringExtra("open_vpath")?.takeIf { it.startsWith("/lib") } ?: return
+        intent.removeExtra("open_vpath")
+        selectTabFor(Tab.Files)
+        fileTab.navigateTo(vpath)
     }
 
     override fun onResume() {

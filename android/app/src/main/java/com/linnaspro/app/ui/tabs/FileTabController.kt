@@ -17,6 +17,7 @@ import com.linnaspro.app.BiometricGate
 import com.linnaspro.app.CollectionPicker
 import com.linnaspro.app.Entry
 import com.linnaspro.app.FavoritesStore
+import com.linnaspro.app.ServerFavorites
 import com.linnaspro.app.FileFilters
 import com.linnaspro.app.ImageActivity
 import com.linnaspro.app.Library
@@ -549,10 +550,10 @@ class FileTabController(
                     toggleMediaHide(vp, hidden = !hidden)
                 }
             }
-            val fav = FavoritesStore.isFavorite(ctx, vp)
+            val fav = ServerFavorites.isFavorite(ctx, host.client, vp)
             actions += (if (fav) ctx.getString(R.string.action_unfavorite) else ctx.getString(R.string.action_favorite)) to {
                 host.launch {
-                    val nowFav = FavoritesStore.toggleFavorite(ctx, FavoritesStore.Ref(vp, e.name, e.isDir))
+                    val nowFav = ServerFavorites.toggle(ctx, host.client, FavoritesStore.Ref(vp, e.name, e.isDir))
                     host.toast(if (nowFav) ctx.getString(R.string.ft_favorited) else ctx.getString(R.string.vault_favorite_removed))
                 }
             }
@@ -798,7 +799,7 @@ class FileTabController(
         // 只展示普通存储库(/libN/...)的数据:保险箱的收藏/最近由保险箱页面单独维护,
         // 这里再做一次路径过滤,避免历史版本残留数据混入普通界面。
         host.launch {
-            val favs = FavoritesStore.favorites(ctx).filter { it.vpath.startsWith("/lib") }
+            val favs = ServerFavorites.list(ctx, host.client)
             val recentsRaw = FavoritesStore.recents(ctx).filter { it.vpath.startsWith("/lib") }
             if (favs.isEmpty() && recentsRaw.isEmpty()) { host.toast(ctx.getString(R.string.ft_no_favorites_recents)); return@launch }
             // 与首页一致:「不在媒体库展示」的文件不进「最近」「继续观看」

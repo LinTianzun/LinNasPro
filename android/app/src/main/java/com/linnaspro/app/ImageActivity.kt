@@ -521,7 +521,7 @@ class ImageActivity : AppCompatActivity() {
             name = names.getOrElse(currentIndex) { "" }.ifBlank { vp.substringAfterLast('/') },
         )
         lifecycleScope.launch {
-            val now = FavoritesStore.toggleFavorite(this@ImageActivity, ref)
+            val now = ServerFavorites.toggle(this@ImageActivity, client, ref)
             imageState.favorite = now
             btnFav.alpha = if (now) 1f else 0.75f
             toast(getString(if (now) R.string.image_fav_added else R.string.image_fav_removed))

@@ -169,7 +169,7 @@ class FileDetailActivity : ComponentActivity() {
 
     private fun toggleFavorite() {
         lifecycleScope.launch {
-            val added = FavoritesStore.toggleFavorite(this@FileDetailActivity, FavoritesStore.Ref(vpath, state.name))
+            val added = ServerFavorites.toggle(this@FileDetailActivity, client, FavoritesStore.Ref(vpath, state.name))
             state.favorite = added
             toast(
                 getString(

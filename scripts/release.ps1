@@ -200,11 +200,15 @@ try {
         $androidNotes = "LinNasPro Android $androidVersion"
         $androidHistory = @()
         if (Test-Path $changelogPath) {
-            $lines = Get-Content $changelogPath -Encoding UTF8
+            # 用 .NET 显式按 UTF-8 解码:PS 5.1 的 Get-Content -Encoding UTF8 在文件没有 BOM 时
+            # 会退回 ANSI 代码页,中文要点全变成乱码写进更新清单。
+            $lines = [System.IO.File]::ReadAllLines($changelogPath, [System.Text.Encoding]::UTF8)
             $sections = @()
             $current = $null
             foreach ($line in $lines) {
-                if ($line -match '^##\s+未发布（Android\s+([\d.]+)') {
+                # 同时匹配「## 未发布（Android 1.9.83 …」与已发布的「## Android 1.9.83 …」,
+                # 否则发布后该版段落再也抓不到,App 里的更新日志会越来越短。
+                if ($line -match '^##\s+(?:未发布（)?Android\s+v?([\d.]+)') {
                     if ($null -ne $current) { $sections += $current }
                     $current = @{ ver = $Matches[1]; body = @() }
                 } elseif ($null -ne $current) {
@@ -216,18 +220,23 @@ try {
             foreach ($sec in $sections) {
                 $points = @($sec.body | Where-Object { $_ -match '^-\s' } | ForEach-Object { ($_ -replace '^-\s+','').Trim() } | Where-Object { $_ })
                 if ($sec.ver -eq $androidVersion) {
-                    $androidNotes = ($points | Select-Object -First 4) -join "`n"
+                    $androidNotes = ($points | Select-Object -First 8) -join "`n"
                     if (-not $androidNotes) { $androidNotes = "LinNasPro Android $androidVersion" }
                 }
                 if ($points.Count -gt 0) {
                     # PS 5.1 的 ConvertTo-Json 会把单元素数组压平成字符串,导致服务端
                     # []string 解析失败(整个清单被丢弃、versionCode 变 0、App 永远「已是最新版」)。
                     # 这里显式再包一层 @(...),双保险保证 notes 永远输出为数组。
-                    $pts = @($points | Select-Object -First 6)
+                    $pts = @($points | Select-Object -First 10)
                     $androidHistory += [ordered]@{ version = $sec.ver; notes = @($pts) }
                 }
             }
-            $androidHistory = @($androidHistory | Select-Object -First 8)
+            # CHANGELOG 里同一版本可能有多段(如「## Android 1.9.81 转场与毛玻璃」+「## Android 1.9.81」),
+            # 按版本号去重,只保留最先出现的一段,避免 App 里同一版重复列出。
+            $seen = @{}
+            $androidHistory = @($androidHistory | Where-Object {
+                if ($seen.ContainsKey($_.version)) { $false } else { $seen[$_.version] = $true; $true }
+            } | Select-Object -First 12)
         }
         $manifest = [ordered]@{
             versionName = $androidVersion

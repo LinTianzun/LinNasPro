@@ -61,6 +61,53 @@ object FavoritesStore {
         }
     }
 
+    /**
+     * 直接设定收藏状态(幂等),供服务端收藏同步使用:
+     * 先写服务端再回填本机缓存,离线时收藏页/菜单仍能看到上次状态。
+     */
+    suspend fun setFavorite(ctx: Context, ref: Ref, favorite: Boolean, vault: Boolean = false) {
+        val scope = scopeOf(vault)
+        val dao = favDao(ctx)
+        val existing = dao.find(ref.vpath, scope)
+        if (favorite) {
+            if (existing == null) {
+                val list = dao.list(scope).sortedBy { it.ord }
+                val order = list.minOfOrNull { it.ord } ?: 0
+                dao.upsert(
+                    FavoriteEntity(
+                        key = "$scope:${ref.vpath}", vpath = ref.vpath, name = ref.name,
+                        isDir = ref.isDir, scope = scope, ord = order - 1,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+            }
+        } else if (existing != null) {
+            dao.delete(ref.vpath, scope)
+        }
+    }
+
+    /** 用服务端列表整体覆盖本机缓存(新增的补上、服务端已删的删掉)。 */
+    suspend fun replaceAll(ctx: Context, refs: List<Ref>, vault: Boolean = false) {
+        val scope = scopeOf(vault)
+        val dao = favDao(ctx)
+        val keep = refs.map { it.vpath }.toSet()
+        dao.list(scope).filterNot { it.vpath in keep }.forEach { dao.delete(it.vpath, scope) }
+        val existing = dao.list(scope).associateBy { it.vpath }
+        var order = (dao.list(scope).minOfOrNull { it.ord } ?: 0)
+        refs.forEach { ref ->
+            if (existing[ref.vpath] == null) {
+                order -= 1
+                dao.upsert(
+                    FavoriteEntity(
+                        key = "$scope:${ref.vpath}", vpath = ref.vpath, name = ref.name,
+                        isDir = ref.isDir, scope = scope, ord = order,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                )
+            }
+        }
+    }
+
     // ---- 最近访问 ----
     suspend fun recents(ctx: Context, vault: Boolean = false): List<Ref> =
         recentDao(ctx).list(scopeOf(vault))
