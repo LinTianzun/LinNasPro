@@ -11,7 +11,6 @@ import { type MenuItem } from '@/components/ui/LnMenu.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
-import LnSkeleton from '@/components/ui/LnSkeleton.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
 import Breadcrumb from './Breadcrumb.vue'
 import DetailPanel from './DetailPanel.vue'
@@ -44,12 +43,15 @@ import { toast, toastAction } from '@/stores/toast'
 import { jumpVPath, parseJumpPath } from '@/lib/vpathJump'
 import { conflictNames, resolveUploadConflicts, type ConflictMode } from '@/lib/uploadConflict'
 import { formatAgo } from '@/lib/recentDirs'
-import { aggEmptyCopy, sortAggRows } from './aggRows'
+import { aggEmptyCopy, filterAggRows, sortAggRows, type AggFilterKind } from './aggRows'
+import { selectedVPaths, summarizeBatchResult } from './aggBatch'
 import { VIRTUAL_MIN, virtualWindow, nextCursorIndex, cursorRange } from './browseMath'
 import { useRecentDirs } from './useRecentDirs'
 import { useAggSelection } from './useAggSelection'
 import AggScopeView from './AggScopeView.vue'
 import AggCard from './AggCard.vue'
+import ShareCard from './ShareCard.vue'
+import TrashRow from './TrashRow.vue'
 import ComboView from '@/features/combo/ComboView.vue'
 import * as filesApi from '@/api/modules/files'
 import { shareSpaceFile } from '@/api/modules/space'
@@ -357,7 +359,7 @@ const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
 const aggEmpty = computed(() => aggEmptyCopy(aggScope.value))
 const aggEmptyTitle = computed(() => {
   if (aggScope.value === 'favorites' && !favFolders.value.length && !looseFavRows.value.length) return '还没有收藏夹'
-  if (aggScope.value === 'collections' && !aggSorted.value.length) return '还没有合集'
+  if (aggScope.value === 'collections' && !aggViewRows.value.length) return '还没有合集'
   return aggEmpty.value.title
 })
 const aggEmptyHint = computed(() => aggEmpty.value.hint)
@@ -368,7 +370,7 @@ const favFolderVpaths = computed(() => {
   for (const f of favFolders.value) for (const e of f.entries ?? []) set.add(e.vpath)
   return set
 })
-const looseFavRows = computed(() => aggSorted.value.filter((r) => !r.vpath || !favFolderVpaths.value.has(r.vpath)))
+const looseFavRows = computed(() => aggViewRows.value.filter((r) => !r.vpath || !favFolderVpaths.value.has(r.vpath)))
 
 /** 收藏夹卡片单击:选中(看详情),双击才下钻。 */
 function onFavCardClick(f: FavFolder) {
@@ -425,7 +427,17 @@ const aggLoading = ref(false)
 const favFolders = ref<FavFolder[]>([])
 
 /** 聚合行也吃同一套排序偏好(规则见 aggRows.sortAggRows)。 */
-const aggSorted = computed(() => sortAggRows(aggRows.value, store.sortKey, store.sortDir))
+const aggBaseRows = computed(() => sortAggRows(aggRows.value, store.sortKey, store.sortDir))
+/** R03/R04:类型 + 关键词过滤状态。筛选条只改这两个 ref,不改动后端数据。 */
+const aggKind = ref<AggFilterKind>('all')
+const aggKeyword = ref('')
+const aggViewRows = computed(() => filterAggRows(aggBaseRows.value, aggKind.value, aggKeyword.value))
+function onAggKind(k: AggFilterKind): void {
+  aggKind.value = k
+}
+function onAggFilter(v: string): void {
+  aggKeyword.value = v
+}
 
 /** 服务端时间字段统一为 Unix 秒(见 server/collections.go msThreshold),此处仅把 0/缺省归一为 undefined */
 function toSec(t?: number) {
@@ -564,7 +576,7 @@ function openAggMedia(r: AggRow): boolean {
   if (r.isDir) return false
   const kind = fileKind(r.name)
   if (!['video', 'image', 'audio'].includes(kind)) return false
-  const list = aggSorted.value
+  const list = aggViewRows.value
     .filter((x) => !x.isDir && fileKind(x.name) === kind)
     .map((x) => ({ path: x.vpath || x.key, name: x.name }))
   const idx = Math.max(0, list.findIndex((x) => (x.path === (r.vpath || r.key))))
@@ -808,10 +820,52 @@ async function emptyTrash() {
 // ---- 聚合多选:回收站是第一个使用者,与 AggScopeView 共用同一份 Set ----
 // 之前 trashSel 是本地 ref、聚合卡片又是单 aggRow,批 2 接批量时会出现两套全选;
 // 这里统一收敛到 useAggSelection,模板里的 trashSel 仍是同一个 ref(保持既有写法)。
-const aggSel = useAggSelection(() => aggSorted.value.map((r) => r.key))
+const aggSel = useAggSelection(() => aggViewRows.value.map((r) => r.key))
 const trashSel = aggSel.selected
 const trashAllSelected = aggSel.allSelected
 const trashSomeSelected = aggSel.someSelected
+/** 供模板读取多选数量(aggSel 是普通对象,模板不会自动解包内部 ref)。 */
+const aggSelCount = aggSel.count
+
+/** 过滤后列表变化时丢弃幽灵选中(例如切到「视频」后,之前勾中的文档不应再计入批量)。 */
+watch(aggViewRows, () => aggSel.prune())
+
+/** R05:散落收藏批量 vpath 汇总(纯函数见 aggBatch.ts);收藏夹行没有 vpath,自然不会混入。 */
+const selectedFavVPaths = computed(() => selectedVPaths(aggViewRows.value, aggSel.selected.value))
+
+/** 批量「加入收藏夹」:复用既有 FavFolderPickModal(它内部走 favFoldersAdd)。 */
+function openAggFavPick(): void {
+  const vpaths = selectedFavVPaths.value
+  if (!vpaths.length) return
+  favPickVPaths.value = vpaths.slice()
+  favPickOpen.value = true
+}
+
+/** 批量「取消收藏」:favoritesRemove 一次一个 vpath,逐个调用并汇总错误。 */
+async function batchUnfavorite(): Promise<void> {
+  const vpaths = selectedFavVPaths.value
+  if (!vpaths.length) return
+  const ok = await askConfirm({
+    title: '取消收藏',
+    text: `将取消收藏选中的 ${vpaths.length} 项,此操作不影响原文件。`,
+    confirmText: '取消收藏',
+  })
+  if (!ok) return
+  let done = 0
+  let fail = 0
+  for (const vp of vpaths) {
+    try {
+      await favoritesRemove(vp)
+      done++
+    } catch {
+      fail++
+    }
+  }
+  aggSel.clear()
+  toast(summarizeBatchResult({ ok: done, fail }, '取消收藏'), fail ? 'err' : 'ok')
+  scheduleCounts()
+  await loadAgg()
+}
 
 /** 页内下钻:收藏夹 / 合集统一交给 ComboView 的 embedded 模式(方案 §12.3)。
  *  由 ref 驱动,不进路由栈;scope 切换仍走 router.replace,两套返回语义互不干扰。
@@ -845,7 +899,7 @@ function toggleTrashAll(): void {
   aggSel.toggleAll()
 }
 async function restoreSelectedTrash() {
-  const rows = aggSorted.value.filter((r) => trashSel.value.has(r.key))
+  const rows = aggViewRows.value.filter((r) => trashSel.value.has(r.key))
   if (!rows.length) return
   if (
     !(await askConfirm({
@@ -875,6 +929,9 @@ watch(() => route.query.scope, () => {
   aggRow.value = null
   aggSel.clear()
   comboDrill.value = null
+  // 筛选条件不跨 scope 携带(收藏的类型筛选不应带到回收站);shell 重组后重建。
+  aggKind.value = 'all'
+  aggKeyword.value = ''
   if (aggScope.value) void loadAgg()
 }, { immediate: true })
 
@@ -1031,7 +1088,7 @@ function syncStatsOffset() {
 const dirCount = computed(() => store.viewEntries.filter((e) => e.isDir).length)
 const fileCount = computed(() => store.viewEntries.length - dirCount.value)
 const contentStats = computed(() => {
-  if (aggScope.value) return `${aggSorted.value.length} 项`
+  if (aggScope.value) return `${aggViewRows.value.length} 项`
   if (typeKind.value) return `${typeItems.value.length} / ${typeTotal.value} 项`
   if (!store.libId) return `${railLibs.value.length} 个存储库`
   if (!dirCount.value) return `${fileCount.value} 个文件 · ${fmtSize(totalBytes.value)}`
@@ -1337,6 +1394,18 @@ const favPickVPaths = ref<string[]>([])
 const favNewOpen = ref(false)
 const favNewName = ref('')
 const favNewBusy = ref(false)
+
+/**
+ * 收藏夹选择器关闭后统一刷新:无论来自文件列表多选还是聚合批量,列表与左栏计数都跟上。
+ * 选择器本身只发 update:open(没有 changed 事件),所以刷新挂在这里。
+ */
+watch(favPickOpen, (open, wasOpen) => {
+  if (wasOpen && !open) {
+    aggSel.clear()
+    scheduleCounts()
+    if (aggScope.value) void loadAgg()
+  }
+})
 
 function openFavPickForSelection() {
   if (store.selectedVPaths.length === 0) return
@@ -2269,7 +2338,7 @@ const showLoadMore = computed(
         :mode="store.mode"
         :all-selected="allSelected"
         :some-selected="someSelected"
-        :entry-count="aggScope ? aggSorted.length : store.viewEntries.length"
+        :entry-count="aggScope ? aggViewRows.length : store.viewEntries.length"
         :full="!!store.libId && !typeKind && !aggScope"
         :show-filters="!aggScope && !!store.libId && !typeKind"
         :show-sort="!!aggScope || (!!store.libId && !typeKind)"
@@ -2310,6 +2379,25 @@ const showLoadMore = computed(
       >
         新建合集
       </LnBtn>
+      <!-- R05:散落收藏的批量操作复用 aggSel(与回收站同一份 Set),不另造全选。 -->
+      <template v-if="aggScope === 'favorites' && aggSelCount">
+        <button
+          class="agg__act agg__act--primary"
+          type="button"
+          data-testid="fav-batch-add"
+          @click="openAggFavPick"
+        >
+          加入收藏夹({{ aggSelCount }})
+        </button>
+        <button
+          class="agg__act agg__act--danger"
+          type="button"
+          data-testid="fav-batch-remove"
+          @click="batchUnfavorite"
+        >
+          取消收藏({{ aggSelCount }})
+        </button>
+      </template>
       </div>
       <form
         v-if="pathOpen"
@@ -2377,8 +2465,8 @@ const showLoadMore = computed(
             </div>
           </div>
         </div>
-        <!-- 我的收藏·散落条目:批 1 迁入 AggScopeView + AggCard,与合集共用真实封面/角标/扁平样式。
-             收藏夹卡片仍保留原模板(双击下钻 + 显式「打开」按钮),scope 编排/拖拽 MIME 全留在本组件。 -->
+        <!-- 我的收藏·散落条目:AggScopeView + AggCard,与合集共用真实封面/角标/扁平样式。
+             批 2 开启类型筛选/搜索/多选;收藏夹卡片仍保留原模板(双击下钻 + 显式「打开」按钮)。 -->
         <AggScopeView
           v-if="aggScope === 'favorites'"
           scope="favorites"
@@ -2386,23 +2474,34 @@ const showLoadMore = computed(
           :rows="looseFavRows"
           :loading="aggLoading"
           :mode="store.mode"
+          :selected="trashSel"
+          show-toolbar
+          show-filters
+          show-select-all
+          :show-sort="false"
           :empty-title="aggEmptyTitle"
           :empty-hint="aggEmptyHint"
           @select="onAggCardClick"
           @open="openAggRow"
           @more="onAggCardMore"
+          @filter="onAggFilter"
+          @kind="onAggKind"
+          @select-all="aggSel.toggleAll"
         >
           <template #card="{ row }">
             <AggCard
               :row="row"
               scope="favorites"
               :mode="store.mode"
-              :selected="aggRow?.key === row.key"
+              :selected="aggSel.isSelected(row.key)"
+              :current="aggRow?.key === row.key"
+              :show-filters="true"
               :draggable="!!row.vpath"
               @select="onAggCardClick(row)"
               @open="openAggRow(row)"
               @more="onAggCardMore"
               @dragstart="onFavDragStart(row, $event.event)"
+              @toggle-select="aggSel.toggle(row.key)"
             />
           </template>
           <template #empty>
@@ -2417,156 +2516,132 @@ const showLoadMore = computed(
             />
           </template>
         </AggScopeView>
-        <!-- 回收站:表格 + 多选(参考设计稿:名称 / 大小 / 原位置 / 删除时间 / 剩余 + 恢复·彻底删除) -->
-        <div v-if="aggScope === 'trash' && aggSorted.length && store.mode === 'list'" class="trash" data-testid="trash-table">
-          <div class="trash__head">
-            <label class="trash__check">
-              <input
-                type="checkbox"
-                data-testid="trash-select-all"
-                :checked="trashAllSelected"
-                :indeterminate.prop="trashSomeSelected"
-                @change="toggleTrashAll"
-              >
-            </label>
-            <span>名称</span>
-            <span>大小</span>
-            <span>原位置</span>
-            <span>删除时间</span>
-            <span>剩余</span>
-            <span />
-          </div>
-          <div
-            v-for="r in aggSorted"
-            :key="r.key"
-            class="trash__row"
-            :class="{ 'is-sel': trashSel.has(r.key), 'is-cur': aggRow?.key === r.key }"
+        <!-- 回收站:共用外壳 + 专属 #before 表头 / #card 行槽。批量恢复沿用页头既有按钮,
+             不重复造 AggFilterBar 的 select-all;行勾选仍走同一个 aggSel。 -->
+        <div v-if="aggScope === 'trash'" class="trash" data-testid="trash-table">
+          <AggScopeView
+            scope="trash"
+            :rows="aggViewRows"
+            :loading="aggLoading"
+            :selected="trashSel"
+            grid-class="agscope__grid--trash"
+            show-toolbar
+            show-filters
+            :show-sort="false"
+            :empty-title="aggEmptyTitle"
+            :empty-hint="aggEmptyHint"
+            @select="onAggCardClick"
+            @filter="onAggFilter"
+            @kind="onAggKind"
           >
-            <label class="trash__check">
-              <input
-                type="checkbox"
-                data-testid="trash-check"
-                :checked="trashSel.has(r.key)"
-                @change="toggleTrashSel(r.key)"
-              >
-            </label>
-            <span class="trash__name">
-              <span class="trash__ic" :data-kind="r.isDir ? 'dir' : fileKind(r.name)">
-                <LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="16" />
-              </span>
-              <span class="trash__nm" :title="r.name" @click="aggRow = r">{{ r.name }}</span>
-            </span>
-            <span class="trash__size">{{ r.size ? fmtSize(r.size) : '—' }}</span>
-            <span class="trash__path" :title="r.path">{{ r.path || '—' }}</span>
-            <span class="trash__time">{{ fmtTime(r.time ?? 0) }}</span>
-            <span class="trash__remain">{{ remainText(r.time) }}</span>
-            <span class="trash__ops">
-              <LnBtn size="sm" variant="ghost" data-testid="trash-restore" @click="restoreAggRow(r)">恢复</LnBtn>
-              <LnBtn size="sm" variant="danger" data-testid="trash-purge" @click="runAggAction(r, 'purge')">彻底删除</LnBtn>
-            </span>
-          </div>
+            <template #before>
+              <div class="trash__head">
+                <label class="trash__check">
+                  <input
+                    type="checkbox"
+                    data-testid="trash-select-all"
+                    :checked="trashAllSelected"
+                    :indeterminate.prop="trashSomeSelected"
+                    @change="toggleTrashAll"
+                  >
+                </label>
+                <span>名称</span>
+                <span>大小</span>
+                <span>原位置</span>
+                <span>删除时间</span>
+                <span>剩余</span>
+                <span />
+              </div>
+            </template>
+            <template #card="{ row }">
+              <TrashRow
+                :row="row"
+                :selected="trashSel.has(row.key)"
+                :current="aggRow?.key === row.key"
+                :remain="remainText(row.time)"
+                @toggle="toggleTrashSel"
+                @select="onAggCardClick"
+                @restore="restoreAggRow"
+                @purge="runAggAction($event, 'purge')"
+              />
+            </template>
+            <template #empty>
+              <LnEmptyState compact :icon="aggInfo.ic" :title="aggEmptyTitle" :hint="aggEmptyHint" class="agg__empty" data-testid="agg-empty" />
+            </template>
+          </AggScopeView>
         </div>
-        <!-- 合集 scope 用 AggScopeView 共用外壳 + 专属 card slot;
-             分享/回收站仍用本文件旧模板(状态色 + 图标回退,不发缩略图请求)。 -->
+        <!-- 分享:共用外壳 + ShareCard 专属槽。封面策略=禁用(vpath 可能失效,零缩略图请求);
+             复制链接 / 改分享码 / 访问统计 / 撤销与双击语义逐条保留。 -->
+        <AggScopeView
+          v-else-if="aggScope === 'shares'"
+          scope="shares"
+          :rows="aggViewRows"
+          :loading="aggLoading"
+          :mode="store.mode"
+          :selected="trashSel"
+          grid-class="agscope__grid--shares"
+          show-toolbar
+          show-filters
+          :show-sort="false"
+          :empty-title="aggEmptyTitle"
+          :empty-hint="aggEmptyHint"
+          @select="onAggCardClick"
+          @open="openAggRow"
+          @filter="onAggFilter"
+          @kind="onAggKind"
+        >
+          <template #card="{ row }">
+            <ShareCard
+              :row="row"
+              :mode="store.mode"
+              :selected="aggSel.isSelected(row.key)"
+              :current="aggRow?.key === row.key"
+              @select="onAggCardClick"
+              @open="openAggRow"
+              @action="runAggAction($event.row, $event.key)"
+              @dragstart="onFavDragStart($event.row, $event.event)"
+            />
+          </template>
+          <template #empty>
+            <LnEmptyState compact :icon="aggInfo.ic" :title="aggEmptyTitle" :hint="aggEmptyHint" class="agg__empty" data-testid="agg-empty" />
+          </template>
+        </AggScopeView>
+        <!-- 合集 scope 用 AggScopeView 共用外壳 + 专属 card slot。 -->
         <AggScopeView
           v-else-if="aggScope === 'collections'"
           scope="collections"
-          :rows="aggSorted"
+          :rows="aggViewRows"
           :loading="aggLoading"
           :mode="store.mode"
+          :selected="trashSel"
+          show-toolbar
+          show-filters
+          show-select-all
+          :show-sort="false"
           :empty-title="aggEmptyTitle"
           :empty-hint="aggEmptyHint"
           @select="onAggCardClick"
           @open="openAggRow"
           @more="onAggCardMore"
+          @filter="onAggFilter"
+          @kind="onAggKind"
+          @select-all="aggSel.toggleAll"
         >
           <template #card="{ row }">
             <AggCard
               :row="row"
               scope="collections"
               :mode="store.mode"
-              :selected="aggRow?.key === row.key"
+              :selected="aggSel.isSelected(row.key)"
+              :current="aggRow?.key === row.key"
+              :show-filters="true"
               @select="onAggCardClick(row)"
               @open="openAggRow(row)"
               @more="onAggCardMore"
+              @toggle-select="aggSel.toggle(row.key)"
             />
           </template>
         </AggScopeView>
-        <div
-          v-else-if="aggScope !== 'favorites' && aggSorted.length"
-          class="agg__grid"
-          :class="{ 'agg__grid--list': store.mode === 'list', 'agg__grid--shares': aggScope === 'shares' && store.mode === 'grid' }"
-        >
-          <div
-            v-for="r in aggSorted"
-            :key="r.key"
-            class="aggcard"
-            :class="{ 'is-cur': aggRow?.key === r.key, 'aggcard--share': aggScope === 'shares' }"
-            @dragstart="onFavDragStart(r, $event)"
-            :title="r.path || r.name"
-          >
-            <!-- 分享:卡内直接给链接/有效期/下载/访问 + 复制·统计·撤销(对齐设计稿) -->
-            <div v-if="aggScope === 'shares'" class="sharecard" @click="onAggCardClick(r)" @dblclick="openAggRow(r)">
-              <div class="sharecard__head">
-                <span class="sharecard__ic"><LnIcon name="link" :size="18" /></span>
-                <span class="sharecard__name" :title="r.name">{{ r.name }}</span>
-                <span
-                  v-for="c in r.chips || []"
-                  :key="c"
-                  class="sharecard__chip"
-                  :class="{
-                    'sharecard__chip--warn': c === '已失效' || c === '禁下载',
-                    'sharecard__chip--ok': c === '公开',
-                    'sharecard__chip--info': c === '口令' || c === '一次性',
-                  }"
-                >{{ c }}</span>
-              </div>
-              <p class="sharecard__path" :title="r.path">{{ r.libName }} · {{ r.path || '/' }}</p>
-              <dl class="sharecard__rows">
-                <div v-for="f in r.fields || []" :key="f.label" class="sharecard__row">
-                  <dt>{{ f.label }}</dt>
-                  <dd :class="{ 'is-link': f.label === '链接' }" :title="f.value">{{ f.value }}</dd>
-                </div>
-              </dl>
-              <div class="sharecard__ops">
-                <button type="button" class="sharecard__op" data-testid="share-card-copy" @click.stop="runAggAction(r, 'copy')">复制</button>
-                <button type="button" class="sharecard__op" data-testid="share-card-edit" @click.stop="runAggAction(r, 'editlink')">改码</button>
-                <button type="button" class="sharecard__op" data-testid="share-card-stats" @click.stop="runAggAction(r, 'stats')">统计</button>
-                <button type="button" class="sharecard__op sharecard__op--danger" data-testid="share-card-revoke" @click.stop="runAggAction(r, 'revoke')">撤销</button>
-              </div>
-            </div>
-            <button v-else class="aggcard__main" type="button" @click="onAggCardClick(r)" @dblclick="openAggRow(r)">
-              <div class="aggcard__thumb"><LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="26" /></div>
-              <div class="aggcard__name">{{ r.name }}</div>
-              <div class="aggcard__meta">{{ r.sub || (r.libName ? r.libName + ' · ' + (r.path || '/') : '') }}</div>
-            </button>
-            <button
-              v-if="aggScope !== 'shares'"
-              class="aggcard__more"
-              type="button"
-              title="更多操作"
-              data-testid="agg-more"
-              @click="onAggMenu(r, $event)"
-            >
-              <LnIcon name="more" :size="14" />
-            </button>
-          </div>
-        </div>
-        <LnSkeleton
-          v-if="aggLoading && aggScope !== 'collections' && aggScope !== 'favorites'"
-          :rows="5"
-          variant="rows"
-          class="agg__skel"
-        />
-        <LnEmptyState
-          v-else-if="aggScope !== 'collections' && aggScope !== 'favorites'"
-          compact
-          :icon="aggInfo.ic"
-          :title="aggEmptyTitle"
-          :hint="aggEmptyHint"
-          class="agg__empty"
-          data-testid="agg-empty"
-        />
         </template>
       </div>
       <LibraryGrid
@@ -3634,22 +3709,8 @@ const showLoadMore = computed(
 .agg__head b { font-weight: 600; }
 .agg__dot, .agg__sub { color: var(--l-text-dim); }
 .agg__count { margin-left: auto; font-size: var(--fs-caption); color: var(--l-text-dim); }
-.agg__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-3); }
-.aggcard { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 0 10px; overflow: hidden; text-align: left;
-  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); background: var(--l-surface); color: var(--l-text); cursor: pointer; }
-.aggcard__main { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit;
-  font: inherit; text-align: left; cursor: pointer; }
-.aggcard__more {
-  position: absolute; top: 6px; right: 6px; display: grid; place-items: center;
-  width: 26px; height: 26px; padding: 0; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm);
-  background: var(--l-surface); background: color-mix(in srgb, var(--l-surface) 88%, transparent);
-  color: var(--l-text-dim); cursor: pointer; opacity: 0; transition: opacity 0.12s;
-}
-.aggcard:hover .aggcard__more,
-.aggcard__more:focus-visible { opacity: 1; }
-/* R08:触屏没有 hover,「更多」必须常显,与 AggCard 新组件一致。 */
-@media (hover: none) { .aggcard__more { opacity: 1; } }
-.aggcard__more:hover { color: var(--l-primary); border-color: var(--l-primary); }
+/* 批 2:四个 scope 全部迁入 AggScopeView,旧 .aggcard/.sharecard/.trash 样式副本
+   已随模板删除——卡片样式分别由 AggCard.vue / ShareCard.vue / TrashRow.vue 提供。 */
 .agg__act { margin-left: var(--sp-2); padding: 4px 11px; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
   background: transparent; color: var(--l-danger); font-size: var(--fs-xs); cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease; }
@@ -3659,28 +3720,10 @@ const showLoadMore = computed(
 .agg__act--danger { color: var(--l-danger); }
 .agg__act:disabled { opacity: 0.45; cursor: not-allowed; }
 .agg__act:disabled:hover { border-color: var(--l-outline); }
-.aggcard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
-/* 选中态:描边而非阴影(硬约束:扁平无阴影,六主题一致) */
-.aggcard.is-cur { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
-.aggcard__thumb { aspect-ratio: 16 / 10; display: grid; place-items: center;
-  background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high)); color: var(--l-primary); }
-.aggcard__name { margin: 9px 11px 0; font-size: var(--fs-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.aggcard__meta { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agg__empty { padding: var(--sp-4) 0; }
-/* 列表模式:聚合卡片变成行(收藏/合集/分享/回收站/按类型都能切列表) */
+/* 收藏夹区仍在用的列表容器(卡片本体样式在 AggCard / ShareCard / TrashRow 内)。 */
 .agg__grid--list { display: flex; flex-direction: column; gap: 0; padding: 0 var(--sp-3); background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); overflow: hidden; }
-.agg__grid--list .aggcard { flex-direction: row; align-items: center; padding: 0; border: 0;
-  border-bottom: var(--stroke) solid var(--l-outline); border-radius: 0; background: transparent; min-height: 52px; }
-.agg__grid--list .aggcard:last-child { border-bottom: 0; }
-.agg__grid--list .aggcard:hover { background: var(--l-surface-high); }
-.agg__grid--list .aggcard.is-cur { outline: 1px solid var(--l-primary); outline-offset: -1px; }
-.agg__grid--list .aggcard__main { flex: 1 1 auto; flex-direction: row; align-items: center; gap: var(--sp-3); padding: 8px 0; }
-.agg__grid--list .aggcard__thumb { aspect-ratio: auto; width: 34px; height: 34px; flex: none; border-radius: var(--radius-sm); }
-.agg__grid--list .aggcard__name { margin: 0; flex: 0 1 auto; }
-.agg__grid--list .aggcard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
-.agg__grid--list .aggcard__more { position: static; margin-left: var(--sp-2); flex: none; opacity: 1; }
 
 /* 我的收藏:收藏夹像文件夹一样展示(单击选中,双击下钻) */
 .favmain { padding: var(--sp-4) 0 var(--sp-2); }
@@ -3727,98 +3770,43 @@ const showLoadMore = computed(
 .favmain__grid.agg__grid--list .favfoldercard__name { margin: 0; flex: 0 1 auto; }
 .favmain__grid.agg__grid--list .favfoldercard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
 
-/* 分享卡在列表模式下压成一行(头部 + 字段 + 操作) */
-.agg__grid--list .aggcard--share { min-height: 56px; }
-.agg__grid--list .sharecard { flex-direction: row; align-items: center; gap: var(--sp-3); padding: 9px var(--sp-3); }
-.agg__grid--list .sharecard__head { flex: 0 1 30%; min-width: 0; }
-.agg__grid--list .sharecard__path { display: none; }
-.agg__grid--list .sharecard__rows { flex: 1 1 auto; min-width: 0; flex-direction: row; flex-wrap: nowrap; gap: var(--sp-3);
-  margin: 0; padding: 0; border-top: 0; overflow: hidden; }
-.agg__grid--list .sharecard__row { flex: 0 1 auto; min-width: 0; justify-content: flex-start; gap: 6px; }
-.agg__grid--list .sharecard__row:first-child { flex: 1 1 auto; min-width: 0; }
-.agg__grid--list .sharecard__row dd { flex: 0 1 auto; min-width: 0; }
-.agg__grid--list .sharecard__row dt { flex: none; font-size: 11px; }
-.agg__grid--list .sharecard__ops { flex: none; margin: 0; gap: 6px; }
-.agg__grid--list .sharecard__op { flex: none; padding: 4px 10px; }
+/* 分享的栅格列宽:网格容器由 AggScopeView 提供,用 :deep 只覆盖列宽。 */
+:deep(.agscope__grid--shares) { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 @media (max-width: 1180px) {
-  .agg__grid--list .sharecard__rows { display: none; }
+  :deep(.agscope__grid--shares) { grid-template-columns: 1fr; }
 }
 
-/* 分享卡:卡内直接展示 链接/有效期/下载/访问 + 复制·统计·撤销(对齐设计稿) */
-.agg__grid--shares { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-.aggcard--share { padding: 0; }
-.sharecard { display: flex; flex-direction: column; min-width: 0; padding: 13px 14px 12px; cursor: pointer; }
-.sharecard__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.sharecard__ic { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none;
-  border-radius: 9px; color: var(--l-primary);
-  background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface-high)); }
-.sharecard__name { min-width: 0; flex: 1 1 auto; font-size: var(--fs-sm); font-weight: 600; color: var(--l-text);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sharecard__chip { flex: none; padding: 1px 8px; border-radius: 999px; font-size: 11px; line-height: 17px;
-  color: var(--l-text-dim); background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); }
-.sharecard__chip--ok { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
-.sharecard__chip--warn { color: var(--l-danger); border-color: var(--l-danger); border-color: color-mix(in srgb, var(--l-danger) 30%, transparent); }
-.sharecard__chip--info { color: var(--l-primary); border-color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 28%, transparent); }
-.sharecard__path { margin: 7px 0 0 38px; font-size: 11px; color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sharecard__rows { margin: 9px 0 0; padding: 8px 0 0; border-top: var(--stroke) dashed var(--l-outline); display: flex; flex-direction: column; gap: 6px; }
-.sharecard__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); min-width: 0; }
-.sharecard__row dt { flex: none; font-size: var(--fs-xs); color: var(--l-text-dim); }
-.sharecard__row dd { margin: 0; min-width: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--l-text);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.sharecard__row dd.is-link { color: var(--l-primary); font-family: var(--font-mono, ui-monospace, monospace); }
-.sharecard__ops { display: flex; gap: 8px; margin-top: 11px; }
-.sharecard__op { flex: 1 1 0; padding: 5px 0; border-radius: 8px; border: var(--stroke) solid var(--l-outline);
-  background: transparent; color: var(--l-text-dim); font-size: var(--fs-xs); cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease; }
-.sharecard__op:hover { border-color: var(--l-primary); color: var(--l-primary);
-  background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 6%, transparent); }
-.sharecard__op--danger { color: var(--l-danger); }
-.sharecard__op--danger:hover { border-color: var(--l-danger); color: var(--l-danger);
-  background: var(--l-surface); background: color-mix(in srgb, var(--l-danger) 7%, transparent); }
-@media (max-width: 1180px) {
-  .agg__grid--shares { grid-template-columns: 1fr; }
+/* 回收站外壳:表头与 TrashRow 行槽共用 --trash-cols,避免两处列宽漂移。 */
+.trash {
+  --trash-cols: 34px minmax(0, 1.6fr) 86px minmax(0, 1.1fr) 132px 76px 168px;
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
 }
-
-/* 回收站:表格范式(名称 / 大小 / 原位置 / 删除时间 / 剩余 + 恢复·彻底删除) */
-.trash { background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); overflow: hidden; }
-.trash__head, .trash__row {
-  display: grid; grid-template-columns: 34px minmax(0, 1.6fr) 86px minmax(0, 1.1fr) 132px 76px 168px;
-  align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3);
+.trash :deep(.agscope__bar) { padding: var(--sp-2) var(--sp-3); }
+.trash :deep(.agscope__grid),
+.trash :deep(.agscope__grid--list) {
+  display: flex; flex-direction: column; gap: 0; padding: 0;
+  border: 0; border-radius: 0; background: transparent;
 }
-.trash__head { height: 38px; border-bottom: var(--stroke) solid var(--l-outline);
-  background: var(--l-surface-high); font-size: var(--fs-xs); color: var(--l-text-dim); }
-.trash__row { min-height: 54px; border-bottom: var(--stroke) solid var(--l-outline);
-  transition: background-color 0.15s ease, outline-color 0.15s ease; }
-.trash__row:last-child { border-bottom: 0; }
-.trash__row:hover { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 4%, transparent); }
-.trash__row.is-sel { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 8%, transparent); }
-/* R07:回收站行选中态同样去阴影,改 outline(不占布局宽度)。 */
-.trash__row.is-cur { outline: 1px solid var(--l-primary); outline-offset: -1px; }
+.trash :deep(.agscope__cell) { min-width: 0; }
+.trash__head {
+  display: grid; grid-template-columns: var(--trash-cols);
+  align-items: center; gap: var(--sp-2);
+  height: 38px; padding: 0 var(--sp-3);
+  border-bottom: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high); font-size: var(--fs-xs); color: var(--l-text-dim);
+}
 .trash__check { display: inline-flex; align-items: center; justify-content: center; }
 .trash__check input { width: 15px; height: 15px; accent-color: var(--l-primary); cursor: pointer; }
-.trash__name { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.trash__ic { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none;
-  border-radius: 8px; background: var(--l-surface-high); color: var(--l-primary); }
-.trash__ic[data-kind='video'] { color: #7c3aed; }
-.trash__ic[data-kind='image'] { color: #3b5bdb; }
-.trash__ic[data-kind='doc'] { color: #16a34a; }
-.trash__ic[data-kind='archive'] { color: #b45309; }
-.trash__nm { min-width: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--l-text); cursor: pointer;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trash__nm:hover { color: var(--l-primary); }
-.trash__size, .trash__time, .trash__remain { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
-.trash__path { font-size: var(--fs-caption); color: var(--l-text-dim); font-family: var(--font-mono, ui-monospace, monospace);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trash__ops { display: flex; gap: 6px; justify-content: flex-end; }
 @media (max-width: 1180px) {
-  .trash__head, .trash__row { grid-template-columns: 30px minmax(0, 1.6fr) 74px 120px 70px 150px; }
-  .trash__head > span:nth-child(4), .trash__row > .trash__path { display: none; }
+  .trash { --trash-cols: 30px minmax(0, 1.6fr) 74px 120px 70px 150px; }
+  .trash__head > span:nth-child(4) { display: none; }
 }
 @media (max-width: 760px) {
-  .trash__head, .trash__row { grid-template-columns: 28px minmax(0, 1fr) 60px 140px; }
-  .trash__head > span:nth-child(3), .trash__head > span:nth-child(4), .trash__head > span:nth-child(5),
-  .trash__row > .trash__size, .trash__row > .trash__path, .trash__row > .trash__time { display: none; }
+  .trash { --trash-cols: 28px minmax(0, 1fr) 60px 140px; }
+  .trash__head > span:nth-child(3), .trash__head > span:nth-child(4), .trash__head > span:nth-child(5) { display: none; }
 }
 
 /* 合集内容弹窗 */

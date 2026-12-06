@@ -269,18 +269,19 @@ test.describe('聚合范围的列表与网格切换', () => {
 
   test('收藏范围:切换按钮改变聚合列表的布局', async ({ page }) => {
     await page.goto('/#/browse?scope=favorites')
-    const grid = page.locator('.agg__grid')
+    // 批 0 起聚合栅格容器由 AggScopeView 渲染,类名 .agg__grid → .agscope__grid。
+    const grid = page.locator('.agscope__grid')
     await expect(grid).toBeVisible()
     // 默认列表模式:卡片按行排列
-    await expect(grid).toHaveClass(/agg__grid--list/)
+    await expect(grid).toHaveClass(/agscope__grid--list/)
     await expect(page.locator('.aggcard').first()).toBeVisible()
 
     await page.getByTestId('view-grid').click()
-    await expect(grid).not.toHaveClass(/agg__grid--list/)
+    await expect(grid).not.toHaveClass(/agscope__grid--list/)
     expect(await grid.evaluate((el) => getComputedStyle(el).display)).toBe('grid')
 
     await page.getByTestId('view-list').click()
-    await expect(grid).toHaveClass(/agg__grid--list/)
+    await expect(grid).toHaveClass(/agscope__grid--list/)
     expect(await grid.evaluate((el) => getComputedStyle(el).display)).toBe('flex')
   })
 

@@ -9,7 +9,7 @@ import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnSkeleton from '@/components/ui/LnSkeleton.vue'
 import AggCard from './AggCard.vue'
 import AggFilterBar from './AggFilterBar.vue'
-import { aggEmptyCopy, type AggScope, type AggSortDir, type AggSortKey } from './aggRows'
+import { aggEmptyCopy, type AggFilterKind, type AggScope, type AggSortDir, type AggSortKey } from './aggRows'
 import type { AggRow } from './agg'
 
 type ViewMode = 'grid' | 'list'
@@ -43,6 +43,10 @@ const props = withDefaults(
     showSelectAll?: boolean
     /** 批 0 默认不渲染 AggFilterBar,避免与既有 FileToolbar 出现两套视图切换。 */
     showToolbar?: boolean
+    /** 关闭后 AggFilterBar 只保留类型/搜索/全选,不再重复 FileToolbar 的排序与视图切换。 */
+    showSort?: boolean
+    /** 给网格容器附加 scope 专属 class(如分享需要更宽的列)。 */
+    gridClass?: string
     sortKey?: AggSortKey
     sortDir?: AggSortDir
     emptyTitle?: string
@@ -56,6 +60,8 @@ const props = withDefaults(
     showFilters: false,
     showSelectAll: false,
     showToolbar: false,
+    showSort: true,
+    gridClass: '',
     sortKey: 'name',
     sortDir: 'asc',
     emptyTitle: '',
@@ -67,7 +73,7 @@ const emit = defineEmits<{
   (e: 'select', row: AggRow): void
   (e: 'open', row: AggRow): void
   (e: 'filter', value: string): void
-  (e: 'kind', value: string): void
+  (e: 'kind', value: AggFilterKind): void
   (e: 'mode', value: ViewMode): void
   (e: 'select-all'): void
   (e: 'toggle-select', row: AggRow): void
@@ -112,9 +118,10 @@ function isSelected(row: AggRow): boolean {
         :sort-dir="props.sortDir"
         :show-filters="props.showFilters"
         :show-select-all="props.showSelectAll"
+        :show-sort="props.showSort"
         :all-selected="allSelected"
         :some-selected="someSelected"
-        :count="0"
+        :count="total"
         :selected-count="selectedCount"
         @update:filter="(v) => emit('filter', v)"
         @kind="(v) => emit('kind', v)"
@@ -126,7 +133,11 @@ function isSelected(row: AggRow): boolean {
     </div>
     <slot name="before" />
     <LnSkeleton v-if="props.loading && !props.rows.length" :rows="5" variant="rows" class="agscope__skel" />
-    <div v-else-if="props.rows.length" class="agscope__grid" :class="{ 'agscope__grid--list': props.mode === 'list' }">
+    <div
+      v-else-if="props.rows.length"
+      class="agscope__grid"
+      :class="[props.gridClass, { 'agscope__grid--list': props.mode === 'list' }]"
+    >
       <div v-for="row in props.rows" :key="row.key" class="agscope__cell">
         <slot name="card" :row="row" :selected="isSelected(row)">
           <AggCard

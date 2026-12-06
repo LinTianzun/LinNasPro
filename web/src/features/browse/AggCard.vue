@@ -14,6 +14,8 @@ const props = withDefaults(
     row: AggRow
     scope: AggScope
     selected?: boolean
+    /** 详情光标(单击选中的那一行);与批量勾选 selected 分开,避免两套视觉互相顶掉。 */
+    current?: boolean
     mode?: 'grid' | 'list'
     /** 外部显式指定的封面 URL;不传时由 useCover 按 scope 策略生成。 */
     coverUrl?: string
@@ -25,6 +27,7 @@ const props = withDefaults(
   }>(),
   {
     selected: false,
+    current: false,
     mode: 'grid',
     coverUrl: '',
     showFilters: false,
@@ -85,6 +88,7 @@ function setRoot(el: unknown): void {
     class="aggcard"
     :class="{
       'aggcard--sel': props.selected,
+      'aggcard--cur': props.current,
       'aggcard--missing': !!props.row.missing,
       'aggcard--drag': props.draggable,
       'aggcard--list': props.mode === 'list',
@@ -161,6 +165,8 @@ function setRoot(el: unknown): void {
 .aggcard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
 /* 选中态:边框 + outline,零 box-shadow(硬约束:扁平无阴影)。 */
 .aggcard--sel { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
+/* 详情光标:单击选中(看详情)的既有视觉;与批量勾选并存,互不影响。 */
+.aggcard--cur { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
 /* R02 失效降级:整卡降透明度 + 封面灰阶,颜色只走主题 token,不硬编码灰。 */
 .aggcard--missing { opacity: 0.82; }
 .aggcard--missing .aggcard__name { color: var(--l-text-dim); text-decoration: line-through; }

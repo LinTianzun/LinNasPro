@@ -378,3 +378,22 @@ P0 8 条 / P1 10 条 / P2 5 条。**复杂度**：S 6 条 / M 8 条 / L 9 条。
 - **验证**：web 49 文件 / 350 单测全绿、vue-tsc 零错误、vite build 通过；go build + `go test ./... -count=1` 全绿（含 4 个新增/补充契约用例）；QA 独立验证 ROUTE: NoOne，补了 2 个「写操作响应不暴露 view 字段」契约断言。
 - **遗留（非本批）**：`MusicView.vue` 顶栏仍有 3 个循环 emoji（不在批 1 允许文件清单）；列表 enrich 每条目一次 `os.Stat`（5000 上限内为本地 syscall，如变慢可加短 TTL 缓存）；批 3 的 seek 截图接口与文件夹拼贴仍未做。
 - **UI 产物**：批 1 未产出 `server/ui/dist`，线上实例（52780）仍是旧 UI；需在所有并发工作流落定后统一 `npm run build:embed` → `go build` → 重启验证。
+
+### 13.7 批 2 启动（2026-12-06）
+
+用户指令「继续批 2」。本批是最大一批，分三组独立验收：
+- **A 组 · 聚合 scope**：shares/trash 迁入 `AggScopeView + #card slot`（favorites/collections 已在批 1 迁入），迁完删除 BrowseView 旧 `.aggcard`/`.sharecard`/`.trash` 模板与 CSS 副本；开启聚合筛选/搜索/批量（R03/R04/R05，复用 `favFoldersAdd(id, vpaths)` + `favoritesRemove` + `filterAggRows` + 已与 trashSel 合并的 `useAggSelection`）；修复 `AggFilterBar.FilterKind` 与 `aggRows.AggFilterKind` 的类型漂移（P3）；Ctrl+A 输入框守卫实机验证。
+- **B 组 · 图片播放器**（R13-R17）：touch 手势（双指缩放以中点为锚/单指平移/滑动切图，`{passive:false}`）、`thumbUrl` 胶片条 + 当前项 scrollIntoView、3s 幻灯片、旋转 + 适应窗口、指针中心缩放、EXIF 信息三段 + 窄屏适配。
+- **C 组 · 视频播放器**（R18/R22）：底栏主行只留播放/进度/音量，其余收进更多（倍速/字幕保留一级，Q5）；`rateOpen`/`epOpen` 收敛为 `menuOpen` 状态机保证浮层互斥；字幕 icon 改 cc + 全轨道选择菜单；≤720px 适配。
+- **红线**：不碰 `server/ui/dist/`（另一路 build:embed 在改）、不碰服务端与其他并发文件、不引新依赖、扁平无阴影、四 scope 行为 1:1。
+
+### 13.8 批 2 完成与提交（2026-12-06）
+
+- 三组全部落地，共 8 新文件（ShareCard/TrashRow/aggBatch/imageGestures/playerMenu + 3 个单测）+ 7 修改文件：
+  - **A 聚合**：shares/trash 迁入 AggScopeView，旧模板/CSS 副本删净；筛选/搜索/批量（R03/R04/R05）接入，FilterKind 类型漂移消除；R05 复用 FavFolderPickModal + favoritesRemove。
+  - **B 图片**（R13-R17）：触摸三手势（以中点为锚缩放/平移/滑动切图）、thumbUrl 胶片条 + scrollIntoView、3s 幻灯片、旋转/适应窗口、EXIF 信息三段 + 窄屏。
+  - **C 视频**（R18/R22）：`menuOpen` 浮层互斥状态机、底栏分层（倍速/字幕保留一级）、字幕 cc + 全轨道菜单、≤720px 适配。
+- **P0 回归与修复（重要教训）**：QA e2e 抓到四 scope 卡片全空白——`aggSel` 是 composable 返回的普通对象，其 `.selected` 是嵌套 Ref，Vue 模板**不会对普通对象的嵌套 ref 自动解包**，4 处 `:selected="aggSel.selected"` 传入 Ref 导致 AggScopeView 调 `.has()` 抛错。改用顶层 ref `trashSel` 后修复，e2e 3/15 → 18/18。**单测（365 例）与 vue-tsc 均无法捕获此模板层运行时错误，e2e 是关键防线**——后续涉及模板传参（尤其 composable 返回值）的改动必须跑 e2e。
+- **验证**：web 52 文件 / 365 单测全绿、vue-tsc 零错误、vite build 通过；e2e aggregate 18/18；QA 两轮验证，第 1 轮 ROUTE: Engineer（P0），修复后第 2 轮 ROUTE: NoOne。
+- **QA 自修**：`web/e2e/aggregate.spec.ts` 陈旧选择器 `.agg__grid` → `.agscope__grid`（批 1 起陈旧，测试代码 ROUTE: QA）。
+- **遗留**：真机触摸三手势/幻灯片/旋转/窄屏需手工验收（无浏览器手势单测）；UI 产物仍未更新（server/ui/dist 由主理人统一 build:embed → go build）。

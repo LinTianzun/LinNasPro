@@ -10,6 +10,7 @@ import { subtitleList, playbackGet, playbackSet, type SubTrack } from '@/api/mod
 import { streamUrl, withToken } from '@/api/client'
 import { loadLocalPos, resumePosition, saveLocalPos, shouldClear, shouldSave } from '@/lib/playerKit'
 import { clampRate, SPEEDS, stepRate } from '@/lib/playerRate'
+import { closeMenu, toggleMenu, type PlayerMenu } from '@/lib/playerMenu'
 import { useMusicStore } from '@/stores/music'
 import * as engine from '@/lib/audioEngine'
 
@@ -41,19 +42,38 @@ const muted = ref(false)
 const rate = ref(1)
 const tracks = ref<SubTrack[]>([])
 const activeTrack = ref(0)
-const rateOpen = ref(false)
-/** 选集面板:范围由打开播放时的列表决定(文件夹 / 整个媒体库) */
-const epOpen = ref(false)
+/**
+ * R18:所有浮层共用一个互斥状态机 —— 打开一个自动关掉另一个,再点同一个入口关闭。
+ * 倍速/字幕按 Q5 约定仍保留在底栏一级,其余(选集/画中画/浮窗/全屏/帮助)收进「更多」。
+ */
+const menuOpen = ref<PlayerMenu>(null)
 const epThumbFailed = ref(new Set<string>())
 
-function pickEpisode(i: number) {
-  if (i === player.index) {
-    epOpen.value = false
-    return
-  }
-  player.index = i
-  epOpen.value = false
+function setMenu(next: Exclude<PlayerMenu, null>): void {
+  menuOpen.value = toggleMenu(menuOpen.value, next)
 }
+function dismissMenu(): void {
+  menuOpen.value = closeMenu()
+}
+
+function pickEpisode(i: number) {
+  if (i !== player.index) player.index = i
+  dismissMenu()
+}
+
+/** 快捷键帮助面板的数据(与 onKey 的真实绑定保持一致,不引入新依赖)。 */
+const SHORTCUTS: { key: string; label: string }[] = [
+  { key: '空格 / K', label: '播放 / 暂停' },
+  { key: '← / J', label: '后退 10 秒' },
+  { key: '→ / L', label: '前进 10 秒' },
+  { key: '↑ / ↓', label: '音量 + / −' },
+  { key: 'M', label: '静音 / 取消静音' },
+  { key: 'F', label: '全屏 / 退出全屏' },
+  { key: 'B / C', label: '循环切换字幕' },
+  { key: '[ / ]', label: '倍速递减 / 递增(预设内)' },
+  { key: 'N / P', label: '下一个 / 上一个' },
+  { key: 'Esc', label: '关闭浮层 / 播放器' },
+]
 
 // SPEEDS 统一由 lib/playerRate 提供:菜单与 [ / ] 步进共用同一份预设(R21)。
 
@@ -428,6 +448,8 @@ function onKey(e: KeyboardEvent) {
       break
     case 'b':
     case 'B':
+    case 'c':
+    case 'C':
       cycleTrack()
       break
     case '[':
@@ -446,7 +468,9 @@ function onKey(e: KeyboardEvent) {
       if (!onPrev()) toast('已经是第一个了', 'info')
       break
     case 'Escape':
-      close()
+      // 有浮层时 Esc 先关浮层;无浮层时保留既有「Esc 关闭播放器」语义。
+      if (menuOpen.value) dismissMenu()
+      else close()
       break
   }
 }
@@ -503,25 +527,23 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <Transition name="pl">
-      <div v-show="player.open && !player.minimized" class="pl__wrap" :class="{ 'pl__wrap--float': player.floating }" :style="floatStyle" @click="rateOpen = false">
+      <div v-show="player.open && !player.minimized" class="pl__wrap" :class="{ 'pl__wrap--float': player.floating }" :style="floatStyle" @click="dismissMenu">
+        <!-- R18 顶栏精简为 5 个元素:图标 / 标题·目录·计数 / 循环 / 最小化 / 关闭。
+             上一个/下一个移入「更多」菜单,键盘 N/P 仍可直接用。 -->
         <header class="pl__top" :class="{ 'pl__top--drag': player.floating }" @pointerdown="onDragStart">
           <LnIcon :name="isVideo ? 'video' : 'music'" :size="16" />
-          <span class="pl__title" :title="cur?.name">{{ cur?.name }}</span>
-          <span v-if="curDir && curDir !== '/'" class="pl__dir" :title="curDir">{{ curDir }}</span>
-          <span class="pl__count">{{ player.index + 1 }}/{{ player.list.length }}</span>
-          <button class="pl__btn" type="button" :title="loopLabel" @click="cycleLoop">
+          <span class="pl__title" :title="`${cur?.name || ''}${curDir && curDir !== '/' ? ' · ' + curDir : ''}`">
+            {{ cur?.name }}
+            <small v-if="curDir && curDir !== '/'" class="pl__dir">{{ curDir }}</small>
+            <small class="pl__count">{{ player.index + 1 }}/{{ player.list.length }}</small>
+          </span>
+          <button class="pl__btn" type="button" :title="loopLabel" @click.stop="cycleLoop">
             <LnIcon :name="loopIcon" :size="18" />
           </button>
-          <button class="pl__btn" type="button" title="最小化到迷你播放器" @click="player.minimize()">
+          <button class="pl__btn" type="button" title="最小化到迷你播放器" @click.stop="player.minimize()">
             <LnIcon name="chevron-right" :size="18" />
           </button>
-          <button class="pl__btn" type="button" title="上一个 (P)" :disabled="!player.hasPrev" @click="onPrev">
-            <LnIcon name="prev" :size="17" />
-          </button>
-          <button class="pl__btn" type="button" title="下一个 (N)" :disabled="!player.hasNext" @click="onNext">
-            <LnIcon name="next" :size="17" />
-          </button>
-          <button class="pl__btn pl__btn--close" type="button" title="关闭 (Esc)" @click="close">
+          <button class="pl__btn pl__btn--close" type="button" title="关闭 (Esc)" @click.stop="close">
             <LnIcon name="x" :size="18" />
           </button>
         </header>
@@ -582,26 +604,17 @@ onBeforeUnmount(() => {
           </button>
           <input class="pl__vol" type="range" min="0" max="1" step="0.05" :value="muted ? 0 : volume" @input="onVolume">
 
+          <!-- R18 主行只留播放/时间/进度/音量;Q5 约定倍速与字幕保留一级可达。 -->
           <template v-if="isVideo">
-            <button v-if="player.list.length > 1" class="pl__btn pl__btn--eps" type="button" title="播放列表" @click.stop="epOpen = !epOpen">
-              <LnIcon name="list" :size="16" />
-              <span class="pl__ep-btn-label">选集</span>
+            <span class="pl__bar-sep" />
+            <button class="pl__btn" type="button" title="字幕 (B / C)" data-testid="pl-sub" :disabled="!tracks.length" @click.stop="setMenu('sub')">
+              <LnIcon name="cc" :size="17" />
             </button>
-            <button v-if="tracks.length > 0" class="pl__btn" type="button" title="切换字幕" @click="cycleTrack">
-              <LnIcon name="info" :size="16" />
-            </button>
-            <button class="pl__btn" type="button" title="倍速" @click.stop="rateOpen = !rateOpen">
+            <button class="pl__btn" type="button" title="倍速 ([ / ])" data-testid="pl-rate" @click.stop="setMenu('rate')">
               <span class="pl__rate-label">{{ rate }}×</span>
             </button>
-            <button class="pl__btn pl__btn--eps" type="button" :title="player.floating ? '返回全屏' : '浮窗模式(可拖动 / 缩放)'" @click="player.toggleFloating()">
-              <LnIcon :name="player.floating ? 'maximize' : 'minimize'" :size="15" />
-              <span class="pl__ep-btn-label">{{ player.floating ? '全屏' : '浮窗' }}</span>
-            </button>
-            <button class="pl__btn" type="button" title="浏览器画中画" @click="togglePip">
-              <LnIcon name="pip" :size="16" />
-            </button>
-            <button class="pl__btn" type="button" title="全屏" @click="toggleFullscreen">
-              <LnIcon name="maximize" :size="16" />
+            <button class="pl__btn" type="button" title="更多" data-testid="pl-more" @click.stop="setMenu('more')">
+              <LnIcon name="more" :size="17" />
             </button>
           </template>
         </footer>
@@ -610,11 +623,11 @@ onBeforeUnmount(() => {
         <div v-if="player.floating" class="pl__resize" @pointerdown="onResizeStart"></div>
 
         <!-- 播放列表抽屉:列出当前播放范围(文件夹 / 媒体库)内其余条目,点击即切换 -->
-        <aside v-if="epOpen && isVideo" class="pl__ep" @click.stop>
+        <aside v-if="menuOpen === 'ep' && isVideo" class="pl__ep" @click.stop>
           <header class="pl__ep-head">
             <span>播放列表</span>
             <span class="pl__ep-count">{{ player.index + 1 }} / {{ player.list.length }}</span>
-            <button class="pl__btn" type="button" title="关闭选集" @click="epOpen = false">
+            <button class="pl__btn" type="button" title="关闭选集" @click="dismissMenu">
               <LnIcon name="x" :size="16" />
             </button>
           </header>
@@ -637,18 +650,69 @@ onBeforeUnmount(() => {
           </div>
         </aside>
 
-        <!-- 倍速菜单 -->
-        <div v-if="rateOpen" class="pl__rate" @click.stop>
+        <!-- 倍速菜单(一级入口,与 [ / ] 共用 SPEEDS) -->
+        <div v-if="menuOpen === 'rate'" class="pl__menu pl__menu--rate" @click.stop>
           <button
             v-for="s in SPEEDS"
             :key="s"
-            class="pl__rate-item"
-            :class="{ 'pl__rate-item--on': rate === s }"
+            class="pl__menu-item"
+            :class="{ 'pl__menu-item--on': rate === s }"
             type="button"
-            @click="setRate(s); rateOpen = false"
+            @click="setRate(s); dismissMenu()"
           >
             {{ s }}×
           </button>
+        </div>
+
+        <!-- R22 字幕选择菜单:列出全部轨道 + 关闭字幕;快捷键 B/C 仍循环 -->
+        <div v-if="menuOpen === 'sub'" class="pl__menu pl__menu--sub" @click.stop>
+          <div class="pl__menu-head">字幕</div>
+          <button class="pl__menu-item" :class="{ 'pl__menu-item--on': activeTrack < 0 }" type="button" data-testid="pl-sub-off" @click="pickTrack(-1); dismissMenu()">
+            关闭字幕
+          </button>
+          <button
+            v-for="(tr, i) in tracks"
+            :key="tr.url"
+            class="pl__menu-item"
+            :class="{ 'pl__menu-item--on': activeTrack === i }"
+            type="button"
+            :data-testid="`pl-sub-${i}`"
+            @click="pickTrack(i); dismissMenu()"
+          >
+            {{ tr.label || `轨道 ${i + 1}` }}
+          </button>
+        </div>
+
+        <!-- R18 更多菜单:选集 / 上一个下一个 / 画中画 / 浮窗 / 全屏 / 快捷键帮助 -->
+        <div v-if="menuOpen === 'more'" class="pl__menu pl__menu--more" @click.stop>
+          <button v-if="player.list.length > 1" class="pl__menu-item" type="button" data-testid="pl-more-ep" @click="setMenu('ep')">
+            <LnIcon name="list" :size="15" /><span>选集</span>
+          </button>
+          <button class="pl__menu-item" type="button" :disabled="!player.hasPrev" @click="onPrev(); dismissMenu()">
+            <LnIcon name="prev" :size="15" /><span>上一个 (P)</span>
+          </button>
+          <button class="pl__menu-item" type="button" :disabled="!player.hasNext" @click="onNext(); dismissMenu()">
+            <LnIcon name="next" :size="15" /><span>下一个 (N)</span>
+          </button>
+          <button class="pl__menu-item" type="button" @click="togglePip(); dismissMenu()">
+            <LnIcon name="pip" :size="15" /><span>画中画</span>
+          </button>
+          <button class="pl__menu-item" type="button" @click="player.toggleFloating(); dismissMenu()">
+            <LnIcon :name="player.floating ? 'maximize' : 'minimize'" :size="15" /><span>{{ player.floating ? '返回全屏' : '浮窗模式' }}</span>
+          </button>
+          <button class="pl__menu-item" type="button" @click="toggleFullscreen(); dismissMenu()">
+            <LnIcon name="maximize" :size="15" /><span>全屏 (F)</span>
+          </button>
+          <button class="pl__menu-item" type="button" data-testid="pl-more-help" @click="setMenu('help')">
+            <LnIcon name="help" :size="15" /><span>快捷键帮助</span>
+          </button>
+        </div>
+
+        <div v-if="menuOpen === 'help'" class="pl__menu pl__menu--help" @click.stop>
+          <div class="pl__menu-head">快捷键</div>
+          <div v-for="s in SHORTCUTS" :key="s.key" class="pl__help-row">
+            <kbd>{{ s.key }}</kbd><span>{{ s.label }}</span>
+          </div>
         </div>
       </div>
     </Transition>
@@ -685,9 +749,10 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   font-size: var(--fs-md);
 }
-.pl__count { font-size: var(--fs-xs); color: #aaa; flex: none; }
+.pl__count { margin-left: var(--sp-2); font-size: var(--fs-xs); color: #aaa; }
 .pl__dir {
-  max-width: 32vw;
+  margin-left: var(--sp-2);
+  max-width: 28vw;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -779,8 +844,7 @@ onBeforeUnmount(() => {
 }
 .pl__vol { width: 84px; height: 4px; accent-color: #6ea8fe; cursor: pointer; flex: none; }
 .pl__rate-label { font-size: var(--fs-xs); font-weight: 700; }
-.pl__btn--eps { width: auto; padding: 0 var(--sp-2); gap: 4px; }
-.pl__ep-btn-label { font-size: var(--fs-xs); }
+.pl__bar-sep { width: 1px; height: 20px; flex: none; margin: 0 var(--sp-1); background: #3a424e; }
 
 /* 选集抽屉 */
 .pl__ep {
@@ -853,7 +917,9 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.pl__rate {
+/* R18/R22:所有弹出菜单共用一套浮层样式(扁平无阴影,靠 border 区分层级)。
+   同一时刻只显示一个:显隐由 menuOpen 状态机控制。 */
+.pl__menu {
   position: absolute;
   right: var(--sp-4);
   bottom: 56px;
@@ -861,12 +927,22 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-height: min(62vh, 460px);
+  overflow-y: auto;
   padding: var(--sp-1);
   background: rgba(20, 24, 31, 0.96);
   border: 1px solid #2a323e;
   border-radius: var(--radius-md);
 }
-.pl__rate-item {
+.pl__menu--sub { min-width: 168px; }
+.pl__menu--more { min-width: 176px; }
+.pl__menu--help { min-width: min(320px, 86vw); }
+.pl__menu-head { padding: 6px var(--sp-2); font-size: var(--fs-xs); color: #9aa4b2; }
+.pl__menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
   min-width: 84px;
   min-height: 34px;
   padding: 0 var(--sp-3);
@@ -874,9 +950,29 @@ onBeforeUnmount(() => {
   color: #ddd;
   font-size: var(--fs-sm);
   text-align: left;
+  white-space: nowrap;
 }
-.pl__rate-item:hover { background: rgba(255, 255, 255, 0.12); }
-.pl__rate-item--on { color: #6ea8fe; }
+.pl__menu-item:hover { background: rgba(255, 255, 255, 0.12); }
+.pl__menu-item:disabled { opacity: 0.35; }
+.pl__menu-item--on { color: #6ea8fe; }
+.pl__help-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding: 4px var(--sp-2);
+  font-size: var(--fs-xs);
+  color: #c7ced9;
+}
+.pl__help-row kbd {
+  flex: none;
+  min-width: 74px;
+  padding: 2px 5px;
+  border: 1px solid #2a323e;
+  border-radius: 4px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: #9ecbff;
+  text-align: center;
+}
 
 /* 浮窗模式:可拖动 / 缩放的小窗 */
 .pl__wrap--float {
@@ -912,6 +1008,19 @@ onBeforeUnmount(() => {
   z-index: 15;
   cursor: nwse-resize;
   background: linear-gradient(135deg, transparent 50%, rgba(255, 255, 255, 0.45) 50%);
+}
+
+/* R22 窄屏:隐藏音量滑杆与次要文字,按钮压缩,控制栏不溢出。 */
+@media (max-width: 720px) {
+  .pl__top { padding: var(--sp-2); gap: 4px; }
+  .pl__dir { max-width: 22vw; }
+  .pl__btn { width: 32px; height: 32px; }
+  .pl__btn--close { margin-left: 0; }
+  .pl__bar { gap: 5px; padding: var(--sp-1) var(--sp-2) var(--sp-2); }
+  .pl__vol { display: none; }
+  .pl__time { min-width: 38px; font-size: 11px; }
+  .pl__bar-sep { margin: 0 2px; }
+  .pl__menu { right: var(--sp-2); bottom: 48px; }
 }
 
 .pl-enter-active, .pl-leave-active { transition: opacity var(--dur) var(--ease); }
