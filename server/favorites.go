@@ -24,12 +24,36 @@ const (
 	favoriteMaxVPath   = 4096
 )
 
-// favoriteItem 是一条收藏。
+// favoriteItem 是一条收藏(落盘结构,不要加展示字段)。
 type favoriteItem struct {
 	VPath   string `json:"vpath"`
 	Name    string `json:"name"`
 	IsDir   bool   `json:"isDir"`
 	AddedAt int64  `json:"addedAt"`
+}
+
+// favoriteItemView 是 GET /api/favorites 的列表 DTO:
+// 在落盘字段之上临时补 missing/size(omitempty 保持旧客户端向后兼容),
+// 不写入 favorites.json。
+type favoriteItemView struct {
+	favoriteItem
+	Missing bool  `json:"missing,omitempty"`
+	Size    int64 `json:"size,omitempty"`
+}
+
+// listItemMeta 用既有的 entryMeta 判定列表项是否可访问及其大小。
+// entryMeta 内部走 Config.Resolve 虚拟路径校验 + 保险箱/排除/回收站判定 + os.Stat,
+// 这里不自行拼路径;目录按要求不返回 size,失效项只返回 missing=true。
+// 收藏列表与合集列表共用同一份口径,避免两处漂移。
+func (s *Server) listItemMeta(vpath string) (missing bool, size int64) {
+	meta := s.entryMeta(vpath)
+	if meta.Missing {
+		return true, 0
+	}
+	if meta.IsDir {
+		return false, 0
+	}
+	return false, meta.Size
 }
 
 // favoriteDoc 是 favorites.json 的落盘结构。
@@ -167,9 +191,20 @@ func normalizeVPath(p string) string {
 	return "/" + strings.TrimPrefix(strings.ReplaceAll(p, "\\", "/"), "/")
 }
 
-// GET /api/favorites 返回当前账号的收藏列表。
+// favoriteViews 在返回前 enrich 列表项,store 中仍是原始 favoriteItem。
+func (s *Server) favoriteViews(user string) []favoriteItemView {
+	items := s.favorites.list(user)
+	out := make([]favoriteItemView, 0, len(items))
+	for _, it := range items {
+		missing, size := s.listItemMeta(it.VPath)
+		out = append(out, favoriteItemView{favoriteItem: it, Missing: missing, Size: size})
+	}
+	return out
+}
+
+// GET /api/favorites 返回当前账号的收藏列表(含 missing/size 列表角标字段)。
 func (s *Server) handleFavoritesList(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"items": s.favorites.list(favoriteUserKey(r))})
+	writeJSON(w, 200, map[string]any{"items": s.favoriteViews(favoriteUserKey(r))})
 }
 
 // POST /api/favorites {vpath} 加入收藏。路径必须能通过 Config.Resolve 校验。

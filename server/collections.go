@@ -47,12 +47,28 @@ const (
 	collectionMaxVPath   = 4096
 )
 
-// collectionEntry 是合集里的一条:可以是文件或目录(vpath)。
+// collectionEntry 是合集里的一条(落盘结构,不要加展示字段)。
 type collectionEntry struct {
 	VPath   string `json:"vpath"`
 	Name    string `json:"name"`
 	IsDir   bool   `json:"isDir"`
 	AddedAt int64  `json:"addedAt"`
+}
+
+// collectionEntryView 是列表接口条目的视图:在落盘字段上补 missing/size。
+type collectionEntryView struct {
+	collectionEntry
+	Missing bool  `json:"missing,omitempty"`
+	Size    int64 `json:"size,omitempty"`
+}
+
+// collectionView 与 collection 的 JSON 形状保持一致,只把 entries 换成 enrich 后的视图。
+type collectionView struct {
+	ID        string                `json:"id"`
+	Name      string                `json:"name"`
+	CreatedAt int64                 `json:"createdAt"`
+	UpdatedAt int64                 `json:"updatedAt"`
+	Entries   []collectionEntryView `json:"entries"`
 }
 
 // collection 是一个合集。
@@ -357,9 +373,26 @@ func validCollectionVPath(vpath string) bool {
 // collectionUserKey 复用播放进度的按账号隔离键(id:userId / name:username / guest)。
 func collectionUserKey(r *http.Request) string { return playbackUserKey(r) }
 
-// GET /api/collections 返回当前账号的合集列表。
+// collectionViews 在返回前按 entryMeta 口径 enrich 每个条目;落盘 JSON 不变。
+func (s *Server) collectionViews(user string) []collectionView {
+	cols := s.collections.list(user)
+	out := make([]collectionView, 0, len(cols))
+	for _, c := range cols {
+		entries := make([]collectionEntryView, 0, len(c.Entries))
+		for _, e := range c.Entries {
+			missing, size := s.listItemMeta(e.VPath)
+			entries = append(entries, collectionEntryView{collectionEntry: e, Missing: missing, Size: size})
+		}
+		out = append(out, collectionView{
+			ID: c.ID, Name: c.Name, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, Entries: entries,
+		})
+	}
+	return out
+}
+
+// GET /api/collections 返回当前账号的合集列表(条目含 missing/size 列表角标字段)。
 func (s *Server) handleCollectionsList(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"items": s.collections.list(collectionUserKey(r))})
+	writeJSON(w, 200, map[string]any{"items": s.collectionViews(collectionUserKey(r))})
 }
 
 // POST /api/collections {name} 新建合集。

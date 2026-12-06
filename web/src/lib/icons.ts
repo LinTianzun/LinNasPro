@@ -75,4 +75,8 @@ export const ICONS: Record<string, IconDef> = {
   shield: { d: '<path d="M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"/><path d="M9.2 12.2l2 2 3.6-3.9"/>' },
   users: { d: '<path d="M15.5 20v-1.6a3.4 3.4 0 0 0-3.4-3.4H6.9A3.4 3.4 0 0 0 3.5 18.4V20"/><circle cx="9.5" cy="8" r="3.4"/><path d="M20.5 20v-1.6a3.4 3.4 0 0 0-2.6-3.3"/><path d="M16.2 4.8a3.4 3.4 0 0 1 0 6.4"/>' },
   'star-fill': { d: '<path d="M12 3.6l2.7 5.5 6 .9-4.35 4.25 1.02 6-5.37-2.83-5.37 2.83 1.02-6L3.3 10l6-.9z"/>', fill: true },
+  // R23:播放器循环三态(列表 / 单曲 / 随机),替代原 emoji。
+  repeat: { d: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>' },
+  'repeat-1': { d: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/><path d="M11 9h2v6"/>' },
+  shuffle: { d: '<path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/>' },
 }

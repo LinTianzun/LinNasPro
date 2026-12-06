@@ -13,8 +13,10 @@ export interface AggRow {
   time?: number
   /** 服务端详情页已有的类型字段;列表接口暂无,批 0 先预留可选位。 */
   kind?: string
-  /** 服务端详情页已有的失效标记;列表接口暂无(需服务端配合,批 1/3 再接)。 */
+  /** 失效标记:收藏来自 Q3 列表字段;合集表示条目全部由服务端 enrich 后统计出的失效数。 */
   missing?: boolean
+  /** 合集行内含失效条目的数量(列表角标 "N 项失效";>0 时展示,不影响整卡灰阶)。 */
+  missingCount?: number
   /** 所在存储库 id(用于「定位到所在库」) */
   lib?: string
   libName?: string

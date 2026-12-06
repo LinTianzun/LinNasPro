@@ -257,3 +257,138 @@ func TestCollectionsHandlersEndToEnd(t *testing.T) {
 		t.Fatalf("collection media should include hidden file, got %s", mediaRec.Body.String())
 	}
 }
+
+// TestCollectionsListEnrichesEntries 覆盖 Q3 合集列表角标:列表里每个条目
+// 都要带 missing/size,但 collections.json 的落盘结构保持不变。
+func TestCollectionsListEnrichesEntries(t *testing.T) {
+	dataDir := t.TempDir()
+	libDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(libDir, "a.mp4"), []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(libDir, "剧集"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &Config{
+		DataDir:   dataDir,
+		Libraries: []Library{{ID: "lib1", Name: "L", Path: libDir, Enabled: true}},
+	}
+	s := &Server{cfg: cfg, collections: newCollectionStore(dataDir)}
+	user := "id:u1"
+	c, err := s.collections.create(user, "测试")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.collections.addEntries(user, c.ID, []collectionEntry{
+		{VPath: "/lib1/a.mp4", Name: "a.mp4"},
+		{VPath: "/lib1/剧集", Name: "剧集", IsDir: true},
+		{VPath: "/lib1/gone.mp4", Name: "gone.mp4"}, // 条目存在但文件已删除
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/collections", nil)
+	sess := &Session{UserID: "u1", Username: "alice", Role: "user"}
+	req = req.WithContext(withUser(req.Context(), sess))
+	rec := httptest.NewRecorder()
+	s.handleCollectionsList(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Items []struct {
+			ID      string `json:"id"`
+			Entries []struct {
+				VPath   string `json:"vpath"`
+				Missing bool   `json:"missing"`
+				Size    int64  `json:"size"`
+			} `json:"entries"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("bad json: %v body=%s", err, rec.Body.String())
+	}
+	if len(resp.Items) != 1 || resp.Items[0].ID != c.ID {
+		t.Fatalf("want one collection, got %s", rec.Body.String())
+	}
+	got := map[string]struct {
+		Missing bool
+		Size    int64
+	}{}
+	for _, e := range resp.Items[0].Entries {
+		got[e.VPath] = struct {
+			Missing bool
+			Size    int64
+		}{e.Missing, e.Size}
+	}
+	if v, ok := got["/lib1/a.mp4"]; !ok || v.Missing || v.Size != 4 {
+		t.Fatalf("existing file should have size 4, got %+v (body=%s)", got, rec.Body.String())
+	}
+	if v, ok := got["/lib1/剧集"]; !ok || v.Missing || v.Size != 0 {
+		t.Fatalf("directory should be present with zero size, got %+v", got)
+	}
+	if v, ok := got["/lib1/gone.mp4"]; !ok || !v.Missing {
+		t.Fatalf("deleted entry should be missing, got %+v", got)
+	}
+	raw, err := os.ReadFile(filepath.Join(dataDir, "collections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"missing"`) || strings.Contains(string(raw), `"size"`) {
+		t.Fatalf("collections.json must keep original fields, got %s", raw)
+	}
+}
+
+// TestCollectionMutationResponsesDoNotExposeViewFields 锁定 Q3 契约的另一半:
+// missing/size 只在 GET 列表出现,合集写操作仍返回原始 collection DTO。
+func TestCollectionMutationResponsesDoNotExposeViewFields(t *testing.T) {
+	dataDir := t.TempDir()
+	libDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(libDir, "a.mp4"), []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &Config{
+		DataDir:   dataDir,
+		Libraries: []Library{{ID: "lib1", Name: "L", Path: libDir, Enabled: true}},
+	}
+	s := &Server{cfg: cfg, collections: newCollectionStore(dataDir)}
+	sess := &Session{UserID: "u1", Username: "alice", Role: "user"}
+
+	post := func(path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req = req.WithContext(withUser(req.Context(), sess))
+		rec := httptest.NewRecorder()
+		switch path {
+		case "/api/collections":
+			s.handleCollectionsCreate(rec, req)
+		case "/api/collections/entries":
+			s.handleCollectionsEntriesAdd(rec, req)
+		case "/api/collections/entries/remove":
+			s.handleCollectionsEntriesRemove(rec, req)
+		}
+		return rec
+	}
+	createRec := post("/api/collections", `{"name":"测试"}`)
+	if createRec.Code != http.StatusOK {
+		t.Fatalf("create status=%d body=%s", createRec.Code, createRec.Body.String())
+	}
+	var created collection
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil || created.ID == "" {
+		t.Fatalf("bad create response: %s err=%v", createRec.Body.String(), err)
+	}
+	addRec := post("/api/collections/entries", `{"id":"`+created.ID+`","entries":[{"vpath":"/lib1/a.mp4"}]}`)
+	if addRec.Code != http.StatusOK {
+		t.Fatalf("add status=%d body=%s", addRec.Code, addRec.Body.String())
+	}
+	rmRec := post("/api/collections/entries/remove", `{"id":"`+created.ID+`","vpaths":["/lib1/a.mp4"]}`)
+	if rmRec.Code != http.StatusOK {
+		t.Fatalf("remove status=%d body=%s", rmRec.Code, rmRec.Body.String())
+	}
+	for name, body := range map[string]string{
+		"create": createRec.Body.String(), "entries-add": addRec.Body.String(), "entries-remove": rmRec.Body.String(),
+	} {
+		if strings.Contains(body, `"missing"`) || strings.Contains(body, `"size"`) {
+			t.Fatalf("%s response must not expose view fields: %s", name, body)
+		}
+	}
+}

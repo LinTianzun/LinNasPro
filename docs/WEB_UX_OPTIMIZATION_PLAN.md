@@ -364,3 +364,9 @@ P0 8 条 / P1 10 条 / P2 5 条。**复杂度**：S 6 条 / M 8 条 / L 9 条。
 - **P3 类型隐患**：`AggFilterBar.FilterKind` 窄于 `aggRows.AggFilterKind`（后者含 folder/archive/other），经 `string` 中转未触发 vue-tsc，批 2 接筛选时统一。
 - **Ctrl+A 守卫**：批 0 的 AggFilterBar 未渲染，搜索框与全局全选冲突面尚未出现，批 2 实机验证。
 - **并发说明**：验证期间工作区有另一条 Vault 工作流并发编辑 `VaultView.vue`，导致当时全量 `vue-tsc` 报 60 错误、`vite build` 失败——**全部且仅有 VaultView.vue**，批 0 文件零错误；非本批问题，提交前须等该工作流落定。
+
+### 13.5 提交与批 1 启动（2026-12-06）
+
+- **批 0 已单独提交**：`96b1285e feat(web): 四界面 UX 优化批 0 - 组件化地基 + embedded 下钻替换`。提交前确认全量 `vue-tsc -b` 零错误（Vault 工作流已落定），精确暂存 14 个文件（7 新 + 7 改），未夹带并发工作流的版本文档 / server / server/ui/dist 产物。
+- **批 1 已启动**（用户拍板范围）：R01/R10 文件级真实封面 → R07/R08 去阴影与触屏常显 → R21 倍速 bug 修复（抽纯函数 + 单测）→ R02 详情角标 + **Q3 授权的服务端列表补 `missing`/`size`**（favorites.go / collections.go，走 Resolve + os.Stat，omitempty 向后兼容）。批 3 的 seek 截图接口与文件夹拼贴仍不做。
+- **红线**：工程师不得碰 `server/ui/dist/`（另一路 build:embed 在改）、不得碰其他并发文件；UI 产物由主理人最后统一 `npm run build:embed` → `go build` 生成。

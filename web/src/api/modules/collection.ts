@@ -7,6 +7,10 @@ export interface CollectionEntry {
   name: string
   isDir: boolean
   addedAt: number
+  /** Q3 列表角标:GET /api/collections 的条目由服务端 enrich,旧响应缺省视为 false。 */
+  missing?: boolean
+  /** 文件字节数;目录/失效项省略(omitempty)。 */
+  size?: number
 }
 
 export interface Collection {

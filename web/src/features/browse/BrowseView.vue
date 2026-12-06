@@ -451,6 +451,9 @@ async function loadAgg() {
           name: f.name,
           isDir: f.isDir,
           time: toSec(f.addedAt),
+          // Q3:列表接口 enrich 的 missing/size 直接透传,角标与封面降级共用。
+          size: f.size,
+          missing: !!f.missing,
           lib: sp.lib,
           libName: libNameOf(sp.lib),
           path: `/${sp.path}`,
@@ -474,12 +477,15 @@ async function loadAgg() {
       const r = await collectionsList()
       aggRows.value = (r.items || []).map((c) => {
         const entries = c.entries || []
+        // Q3:列表接口已给每个条目补 missing/size;合集行不整卡灰阶,只显示失效计数。
+        const missingCount = entries.filter((en) => !!en.missing).length
         return {
           key: c.id,
           name: c.name,
           isDir: true,
           time: toSec(c.updatedAt),
-          sub: `${entries.length} 项内容`,
+          sub: `${entries.length} 项内容${missingCount ? ` · ${missingCount} 项失效` : ''}`,
+          missingCount,
           lines: entries.map((en) => en.vpath),
           collEntries: entries.map((en) => ({ vpath: en.vpath, isDir: !!en.isDir })),
           stats: [
@@ -549,6 +555,8 @@ async function loadAgg() {
 /** 单击聚合卡片:一律只选中(看详情);进入由双击负责(收藏/合集的统一规则)。 */
 function onAggCardClick(r: AggRow) {
   aggRow.value = r
+  // R02:失效收藏项在列表页点击即给出明确反馈,文案与 embedded 详情页一致。
+  if (aggScope.value === 'favorites' && r.missing) toast('文件已不存在(可能被移动或删除)', 'err')
 }
 
 /** 在收藏 / 合集里直接看:图片→查看器、视频/音频→播放器,都不离开当前页。 */
@@ -569,6 +577,7 @@ function openAggMedia(r: AggRow): boolean {
 /** 双击聚合行:收藏里的媒体直接看,文件夹跳到所在目录;回收站/合集/分享提示或跳转 */
 function openAggRow(r: AggRow) {
   if (aggScope.value === 'favorites') {
+    if (r.missing) { toast('文件已不存在(可能被移动或删除)', 'err'); return }
     if (openAggMedia(r)) return
     if (!r.isDir) {
       window.open(filesApi.rawDownloadUrl(r.vpath || r.key), '_blank', 'noopener')
@@ -2367,8 +2376,47 @@ const showLoadMore = computed(
               </button>
             </div>
           </div>
-          <div v-if="looseFavRows.length" class="favmain__loose-h">散落的收藏</div>
         </div>
+        <!-- 我的收藏·散落条目:批 1 迁入 AggScopeView + AggCard,与合集共用真实封面/角标/扁平样式。
+             收藏夹卡片仍保留原模板(双击下钻 + 显式「打开」按钮),scope 编排/拖拽 MIME 全留在本组件。 -->
+        <AggScopeView
+          v-if="aggScope === 'favorites'"
+          scope="favorites"
+          :label="favFolders.length ? '散落的收藏' : '我的收藏'"
+          :rows="looseFavRows"
+          :loading="aggLoading"
+          :mode="store.mode"
+          :empty-title="aggEmptyTitle"
+          :empty-hint="aggEmptyHint"
+          @select="onAggCardClick"
+          @open="openAggRow"
+          @more="onAggCardMore"
+        >
+          <template #card="{ row }">
+            <AggCard
+              :row="row"
+              scope="favorites"
+              :mode="store.mode"
+              :selected="aggRow?.key === row.key"
+              :draggable="!!row.vpath"
+              @select="onAggCardClick(row)"
+              @open="openAggRow(row)"
+              @more="onAggCardMore"
+              @dragstart="onFavDragStart(row, $event.event)"
+            />
+          </template>
+          <template #empty>
+            <LnEmptyState
+              v-if="!favFolders.length"
+              compact
+              :icon="aggInfo.ic"
+              :title="aggEmptyTitle"
+              :hint="aggEmptyHint"
+              class="agg__empty"
+              data-testid="agg-empty"
+            />
+          </template>
+        </AggScopeView>
         <!-- 回收站:表格 + 多选(参考设计稿:名称 / 大小 / 原位置 / 删除时间 / 剩余 + 恢复·彻底删除) -->
         <div v-if="aggScope === 'trash' && aggSorted.length && store.mode === 'list'" class="trash" data-testid="trash-table">
           <div class="trash__head">
@@ -2418,8 +2466,8 @@ const showLoadMore = computed(
             </span>
           </div>
         </div>
-        <!-- 组件化样板:合集 scope 用 AggScopeView 共用外壳 + 专属 card slot;
-             其余 scope 暂保留原模板,接口已通用,批 2 可逐个迁移且不影响深链/高亮。 -->
+        <!-- 合集 scope 用 AggScopeView 共用外壳 + 专属 card slot;
+             分享/回收站仍用本文件旧模板(状态色 + 图标回退,不发缩略图请求)。 -->
         <AggScopeView
           v-else-if="aggScope === 'collections'"
           scope="collections"
@@ -2445,16 +2493,15 @@ const showLoadMore = computed(
           </template>
         </AggScopeView>
         <div
-          v-else-if="aggSorted.length"
+          v-else-if="aggScope !== 'favorites' && aggSorted.length"
           class="agg__grid"
           :class="{ 'agg__grid--list': store.mode === 'list', 'agg__grid--shares': aggScope === 'shares' && store.mode === 'grid' }"
         >
           <div
-            v-for="r in (aggScope === 'favorites' ? looseFavRows : aggSorted)"
+            v-for="r in aggSorted"
             :key="r.key"
             class="aggcard"
-            :class="{ 'is-cur': aggRow?.key === r.key, 'aggcard--share': aggScope === 'shares', 'aggcard--drag': aggScope === 'favorites' }"
-            :draggable="aggScope === 'favorites' && !!r.vpath"
+            :class="{ 'is-cur': aggRow?.key === r.key, 'aggcard--share': aggScope === 'shares' }"
             @dragstart="onFavDragStart(r, $event)"
             :title="r.path || r.name"
           >
@@ -2505,9 +2552,14 @@ const showLoadMore = computed(
             </button>
           </div>
         </div>
-        <LnSkeleton v-if="aggLoading && aggScope !== 'collections'" :rows="5" variant="rows" class="agg__skel" />
+        <LnSkeleton
+          v-if="aggLoading && aggScope !== 'collections' && aggScope !== 'favorites'"
+          :rows="5"
+          variant="rows"
+          class="agg__skel"
+        />
         <LnEmptyState
-          v-else-if="aggScope !== 'collections' && !(aggScope === 'favorites' && favFolders.length)"
+          v-else-if="aggScope !== 'collections' && aggScope !== 'favorites'"
           compact
           :icon="aggInfo.ic"
           :title="aggEmptyTitle"
@@ -3595,6 +3647,8 @@ const showLoadMore = computed(
 }
 .aggcard:hover .aggcard__more,
 .aggcard__more:focus-visible { opacity: 1; }
+/* R08:触屏没有 hover,「更多」必须常显,与 AggCard 新组件一致。 */
+@media (hover: none) { .aggcard__more { opacity: 1; } }
 .aggcard__more:hover { color: var(--l-primary); border-color: var(--l-primary); }
 .agg__act { margin-left: var(--sp-2); padding: 4px 11px; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
   background: transparent; color: var(--l-danger); font-size: var(--fs-xs); cursor: pointer;
@@ -3631,7 +3685,6 @@ const showLoadMore = computed(
 /* 我的收藏:收藏夹像文件夹一样展示(单击选中,双击下钻) */
 .favmain { padding: var(--sp-4) 0 var(--sp-2); }
 .favmain__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
-.favmain__loose-h { margin-top: var(--sp-5); font-size: 12px; font-weight: 600; color: var(--l-text-muted); letter-spacing: .04em; }
 .favfoldercard {
   position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 0 10px; overflow: hidden; text-align: left;
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
@@ -3736,12 +3789,12 @@ const showLoadMore = computed(
 .trash__head { height: 38px; border-bottom: var(--stroke) solid var(--l-outline);
   background: var(--l-surface-high); font-size: var(--fs-xs); color: var(--l-text-dim); }
 .trash__row { min-height: 54px; border-bottom: var(--stroke) solid var(--l-outline);
-  transition: background-color 0.15s ease, box-shadow 0.15s ease; }
+  transition: background-color 0.15s ease, outline-color 0.15s ease; }
 .trash__row:last-child { border-bottom: 0; }
-.trash__row:hover { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 4%, transparent);
-  box-shadow: inset 2px 0 0 var(--l-primary); }
+.trash__row:hover { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 4%, transparent); }
 .trash__row.is-sel { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 8%, transparent); }
-.trash__row.is-cur { box-shadow: inset 0 0 0 2px var(--l-primary); }
+/* R07:回收站行选中态同样去阴影,改 outline(不占布局宽度)。 */
+.trash__row.is-cur { outline: 1px solid var(--l-primary); outline-offset: -1px; }
 .trash__check { display: inline-flex; align-items: center; justify-content: center; }
 .trash__check input { width: 15px; height: 15px; accent-color: var(--l-primary); cursor: pointer; }
 .trash__name { display: flex; align-items: center; gap: 9px; min-width: 0; }

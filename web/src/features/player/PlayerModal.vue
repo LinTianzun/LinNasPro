@@ -9,16 +9,18 @@ import { rawUrl, thumbUrl } from '@/api/modules/files'
 import { subtitleList, playbackGet, playbackSet, type SubTrack } from '@/api/modules/media'
 import { streamUrl, withToken } from '@/api/client'
 import { loadLocalPos, resumePosition, saveLocalPos, shouldClear, shouldSave } from '@/lib/playerKit'
+import { clampRate, SPEEDS, stepRate } from '@/lib/playerRate'
 import { useMusicStore } from '@/stores/music'
 import * as engine from '@/lib/audioEngine'
 
 const player = usePlayerStore()
 const music = useMusicStore()
 
+// R23:循环三态改用内联 SVG(LnIcon),图标名须在 lib/icons.ts 注册。
 const LOOP_META: Record<string, { icon: string; label: string }> = {
-  list: { icon: '⥁', label: '列表播放(点击切换单曲循环)' },
-  one: { icon: '⥂', label: '单曲循环(点击切换随机播放)' },
-  random: { icon: '⤨', label: '随机播放(点击切换列表播放)' },
+  list: { icon: 'repeat', label: '列表播放(点击切换单曲循环)' },
+  one: { icon: 'repeat-1', label: '单曲循环(点击切换随机播放)' },
+  random: { icon: 'shuffle', label: '随机播放(点击切换列表播放)' },
 }
 const loopIcon = computed(() => LOOP_META[player.loop].icon)
 const loopLabel = computed(() => LOOP_META[player.loop].label)
@@ -53,7 +55,7 @@ function pickEpisode(i: number) {
   epOpen.value = false
 }
 
-const SPEEDS = [0.75, 1, 1.25, 1.5, 2, 3]
+// SPEEDS 统一由 lib/playerRate 提供:菜单与 [ / ] 步进共用同一份预设(R21)。
 
 const isVideo = computed(() => player.mode === 'video')
 const cur = computed(() => player.current)
@@ -283,8 +285,8 @@ function onSeek(e: Event) {
   if (!el) return
   el.currentTime = v
 }
-function setRate(key: string) {
-  rate.value = Number(key)
+function setRate(value: number) {
+  rate.value = clampRate(value)
   if (videoEl.value) videoEl.value.playbackRate = rate.value
   else engine.setRate(rate.value)
 }
@@ -429,10 +431,11 @@ function onKey(e: KeyboardEvent) {
       cycleTrack()
       break
     case '[':
-      setRate(String(Math.max(0.5, Math.round((rate.value - 0.25) * 100) / 100)))
+      // R21:在 SPEEDS 预设内步进,边界夹取;不再产出 0.5/1.75 等菜单外值。
+      setRate(stepRate(rate.value, -1))
       break
     case ']':
-      setRate(String(Math.min(3, Math.round((rate.value + 0.25) * 100) / 100)))
+      setRate(stepRate(rate.value, 1))
       break
     case 'n':
     case 'N':
@@ -507,7 +510,7 @@ onBeforeUnmount(() => {
           <span v-if="curDir && curDir !== '/'" class="pl__dir" :title="curDir">{{ curDir }}</span>
           <span class="pl__count">{{ player.index + 1 }}/{{ player.list.length }}</span>
           <button class="pl__btn" type="button" :title="loopLabel" @click="cycleLoop">
-            <span class="pl__rate-label">{{ loopIcon }}</span>
+            <LnIcon :name="loopIcon" :size="18" />
           </button>
           <button class="pl__btn" type="button" title="最小化到迷你播放器" @click="player.minimize()">
             <LnIcon name="chevron-right" :size="18" />
@@ -642,7 +645,7 @@ onBeforeUnmount(() => {
             class="pl__rate-item"
             :class="{ 'pl__rate-item--on': rate === s }"
             type="button"
-            @click="setRate(String(s)); rateOpen = false"
+            @click="setRate(s); rateOpen = false"
           >
             {{ s }}×
           </button>
@@ -793,7 +796,7 @@ onBeforeUnmount(() => {
   border: 1px solid #2a323e;
   border-radius: var(--radius-lg);
   overflow: hidden;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  /* R07:扁平无阴影,靠 border 区分浮层边界(六主题 token 一致)。 */
 }
 .pl__ep-head {
   display: flex;
@@ -883,7 +886,9 @@ onBeforeUnmount(() => {
   right: auto;
   bottom: auto;
   border-radius: var(--radius-lg);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  /* 原 box-shadow 兼具 1px 边框作用:改用 outline 保留边界,零阴影。 */
+  outline: 1px solid var(--l-outline);
+  outline-offset: -1px;
   overflow: hidden;
 }
 .pl__wrap--float .pl__top {

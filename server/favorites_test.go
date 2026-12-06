@@ -113,3 +113,126 @@ func TestFavoritesLifecycleAndIsolation(t *testing.T) {
 		t.Fatalf("u2 favorites not persisted: %+v", items)
 	}
 }
+
+// TestFavoritesListEnrichesMissingAndSize 覆盖 Q3 列表角标:GET /api/favorites
+// 必须给每条收藏补 missing/size,且不能把这些展示字段写回 favorites.json。
+func TestFavoritesListEnrichesMissingAndSize(t *testing.T) {
+	dataDir := t.TempDir()
+	libDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(libDir, "a.jpg"), []byte("12345"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(libDir, "影集"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(libDir, "secret"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(libDir, "secret", "hidden.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &Config{
+		DataDir: dataDir,
+		Libraries: []Library{{
+			ID: "lib1", Name: "L", Path: libDir, Enabled: true, Exclude: []string{"secret"},
+		}},
+	}
+	s := &Server{cfg: cfg, favorites: newFavoriteStore(dataDir)}
+	user := "id:u1"
+	items := []favoriteItem{
+		{VPath: "/lib1/a.jpg", Name: "a.jpg"},
+		{VPath: "/lib1/影集", Name: "影集", IsDir: true},
+		{VPath: "/lib1/gone.jpg", Name: "gone.jpg"}, // 收藏时存在,之后被删除
+		{VPath: "/lib1/secret/hidden.txt", Name: "hidden.txt"}, // 被 Exclude 隐藏
+	}
+	for _, it := range items {
+		if _, err := s.favorites.add(user, it); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/favorites", nil)
+	sess := &Session{UserID: "u1", Username: "alice", Role: "user"}
+	req = req.WithContext(withUser(req.Context(), sess))
+	rec := httptest.NewRecorder()
+	s.handleFavoritesList(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Items []struct {
+			VPath   string `json:"vpath"`
+			Missing bool   `json:"missing"`
+			Size    int64  `json:"size"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("bad json: %v, body=%s", err, rec.Body.String())
+	}
+	got := map[string]struct {
+		Missing bool
+		Size    int64
+	}{}
+	for _, it := range resp.Items {
+		got[it.VPath] = struct {
+			Missing bool
+			Size    int64
+		}{it.Missing, it.Size}
+	}
+	if v, ok := got["/lib1/a.jpg"]; !ok || v.Missing || v.Size != 5 {
+		t.Fatalf("existing file should be present with size 5, got %+v (body=%s)", got, rec.Body.String())
+	}
+	if v, ok := got["/lib1/影集"]; !ok || v.Missing || v.Size != 0 {
+		t.Fatalf("directory should be present with zero size, got %+v", got)
+	}
+	if v, ok := got["/lib1/gone.jpg"]; !ok || !v.Missing {
+		t.Fatalf("deleted file should be missing, got %+v", got)
+	}
+	if v, ok := got["/lib1/secret/hidden.txt"]; !ok || !v.Missing {
+		t.Fatalf("excluded file should be missing, got %+v", got)
+	}
+	// 旧客户端不受影响 & 落盘结构不变:展示字段只在响应里出现。
+	raw, err := os.ReadFile(filepath.Join(dataDir, "favorites.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"missing"`) || strings.Contains(string(raw), `"size"`) {
+		t.Fatalf("favorites.json must keep original fields, got %s", raw)
+	}
+}
+
+// TestFavoriteMutationResponsesDoNotExposeViewFields 锁定 Q3 契约的另一半:
+// missing/size 只在 GET 列表出现,写操作(POST/DELETE)仍返回原始落盘 DTO。
+func TestFavoriteMutationResponsesDoNotExposeViewFields(t *testing.T) {
+	dataDir := t.TempDir()
+	libDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(libDir, "a.jpg"), []byte("12345"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &Config{
+		DataDir:   dataDir,
+		Libraries: []Library{{ID: "lib1", Name: "L", Path: libDir, Enabled: true}},
+	}
+	s := &Server{cfg: cfg, favorites: newFavoriteStore(dataDir)}
+	sess := &Session{UserID: "u1", Username: "alice", Role: "user"}
+
+	add := httptest.NewRequest(http.MethodPost, "/api/favorites", strings.NewReader(`{"vpath":"/lib1/a.jpg"}`))
+	add = add.WithContext(withUser(add.Context(), sess))
+	addRec := httptest.NewRecorder()
+	s.handleFavoritesAdd(addRec, add)
+	if addRec.Code != http.StatusOK {
+		t.Fatalf("add status=%d body=%s", addRec.Code, addRec.Body.String())
+	}
+	del := httptest.NewRequest(http.MethodDelete, "/api/favorites?vpath=/lib1/a.jpg", nil)
+	del = del.WithContext(withUser(del.Context(), sess))
+	delRec := httptest.NewRecorder()
+	s.handleFavoritesRemove(delRec, del)
+	if delRec.Code != http.StatusOK {
+		t.Fatalf("delete status=%d body=%s", delRec.Code, delRec.Body.String())
+	}
+	for name, body := range map[string]string{"add": addRec.Body.String(), "delete": delRec.Body.String()} {
+		if strings.Contains(body, `"missing"`) || strings.Contains(body, `"size"`) {
+			t.Fatalf("%s response must not expose view fields: %s", name, body)
+		}
+	}
+}

@@ -48,7 +48,8 @@ const coverAllowed = computed(() => props.scope === 'favorites' || props.scope =
 const hasMenu = computed(() => props.moreActions.length > 0)
 const cover = useCover({
   vpath: () => props.row.vpath || '',
-  enabled: () => coverAllowed.value && !props.row.isDir,
+  // 失效条目不再发缩略图请求(必然 404),直接图标 + 角标降级。
+  enabled: () => coverAllowed.value && !props.row.isDir && !props.row.missing,
 })
 const { root, visible, url, onError } = cover
 const shownCover = computed(() => props.coverUrl || (visible.value ? url.value : ''))
@@ -56,6 +57,12 @@ const icon = computed(() => (props.row.isDir ? 'folder' : fileIcon(props.row.nam
 const menuOpen = ref(false)
 
 const meta = computed(() => props.row.sub || (props.row.libName ? `${props.row.libName} · ${props.row.path || '/'}` : ''))
+/** 角标文案:收藏条目整体失效 / 合集内含 N 个失效条目(共用同一视觉槽位)。 */
+const badgeText = computed(() => {
+  if (props.row.missing) return '已失效'
+  if (props.row.missingCount) return `${props.row.missingCount} 项失效`
+  return ''
+})
 
 function onContext(event: MouseEvent): void {
   emit('more', { row: props.row, event })
@@ -104,9 +111,10 @@ function setRoot(el: unknown): void {
           @error="onImgError"
         >
         <LnIcon v-else :name="icon" :size="26" />
-        <span v-if="props.row.missing" class="aggcard__badge">已失效</span>
+        <span v-if="badgeText" class="aggcard__badge" data-testid="agg-missing-badge">{{ badgeText }}</span>
       </span>
       <span class="aggcard__name">{{ props.row.name }}</span>
+      <span v-if="badgeText" class="aggcard__tag" data-testid="agg-missing-tag">{{ badgeText }}</span>
       <span class="aggcard__meta">{{ meta }}</span>
       <span v-if="!props.row.isDir && !!props.row.size" class="aggcard__size">{{ fmtSize(props.row.size) }}</span>
     </button>
@@ -153,7 +161,12 @@ function setRoot(el: unknown): void {
 .aggcard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
 /* 选中态:边框 + outline,零 box-shadow(硬约束:扁平无阴影)。 */
 .aggcard--sel { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
+/* R02 失效降级:整卡降透明度 + 封面灰阶,颜色只走主题 token,不硬编码灰。 */
+.aggcard--missing { opacity: 0.82; }
 .aggcard--missing .aggcard__name { color: var(--l-text-dim); text-decoration: line-through; }
+.aggcard--missing .aggcard__img { filter: grayscale(1); opacity: 0.6; }
+.aggcard--missing .aggcard__meta,
+.aggcard--missing .aggcard__size { color: var(--l-text-dim); }
 .aggcard__main {
   display: flex;
   flex-direction: column;
@@ -195,6 +208,8 @@ function setRoot(el: unknown): void {
   line-height: 16px;
 }
 .aggcard__name { margin: 9px 11px 0; font-size: var(--fs-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 列表模式角标(封面缩到 34px 后放不下,改在名称旁内联展示)。 */
+.aggcard__tag { display: none; }
 .aggcard__meta { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aggcard__size { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .aggcard__more {
@@ -226,6 +241,16 @@ function setRoot(el: unknown): void {
 .aggcard--list .aggcard__main { flex: 1 1 auto; flex-direction: row; align-items: center; gap: var(--sp-3); padding: 8px 0; }
 .aggcard--list .aggcard__thumb { width: 34px; height: 34px; aspect-ratio: auto; flex: none; border-radius: var(--radius-sm); }
 .aggcard--list .aggcard__name { margin: 0; flex: 0 1 auto; }
+.aggcard--list .aggcard__tag {
+  display: inline-block;
+  flex: none;
+  padding: 1px 7px;
+  border: var(--stroke) solid var(--l-danger);
+  border-radius: var(--radius-pill);
+  color: var(--l-danger);
+  font-size: 10px;
+  line-height: 16px;
+}
 .aggcard--list .aggcard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
 .aggcard--list .aggcard__size { display: none; }
 .aggcard--list .aggcard__more { position: static; margin-left: var(--sp-2); flex: none; opacity: 1; }
