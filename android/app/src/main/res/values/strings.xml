@@ -1866,4 +1866,6 @@
     <string name="connect_qr_open_failed">无法打开相机：%1$s</string>
     <string name="connect_qr">扫码连接</string>
     <string name="space_day_format">M月d日 EEEE</string>
+    <string name="favcol_subdir_empty_hint">这个目录里还没有加入合集的内容</string>
+    <string name="favcol_open_in_files">在文件页打开</string>
 </resources>

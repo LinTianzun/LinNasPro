@@ -3,7 +3,7 @@
 > **合并说明（2026-12-05）**：本分支与 `main` 合并。`main` 侧的 Android 1.9.x（Compose 化、i18n 第四期、SSE 任务帧等 104 个提交）已合入代码，`main` 侧 Android 1.9.x 的逐条用户可见变更见 `main` 上原有 CHANGELOG 条目，本次合并只在顶部记录整合本身。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
-> 当前组件版本（2026-12-06）：Windows 服务端 **1.18.25**；Android 客户端 **1.9.85**（`versionCode` 187）；Web 管理端 **2.3.8**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+> 当前组件版本（2026-12-06）：Windows 服务端 **1.18.25**；Android 客户端 **1.9.86**（`versionCode` 188）；Web 管理端 **2.3.8**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
 
 > **已完成（2026-12-06，Web 体验修复第三批：交互规则统一 / 页内播放选中态 / 播放查看界面影院化）**：用户复测四项落地——① 「我的收藏」「我的合集」统一单击=选中看详情、双击=进入（合集不再单击直接弹内容，删除 `openCollectionCombo` 单击路径）；② 合集弹窗内展开目录只填 `collFolder`（`filesApi.ls` 拉子项），不触发 `locateAggRow` 侧栏跳转，媒体原地打开、文档才跳目录；③ 媒体库点播放后「播放」按钮呈选中态（`playingNow` computed），切换类型 / 视图先关闭页内播放器 / 查看器再切（`pickType`/`pickView` 补 `vidOpen`/`imgOpen` 复位，深链 `watch` 同步）；④ 视频播放界面改暗色影院底 + 画面投影、图片查看界面改棋盘底衬 + 轻投影，顶栏统一「返回 + 文件名 + x/N 胶囊」，上一部 / 下一部分段胶囊导航。浏览器实测：视频页内 readyState 4 + 播放按钮选中态，切类型后播放器关闭且「图片」chip 选中；图片查看器加载 864x1900 + 计数 1/60 + 播放按钮选中态。验证：Web Vitest 46 文件 332 例 + `vue-tsc` 全绿；服务端 1.18.25 exe 重建（含本批 UI）并重启。
 

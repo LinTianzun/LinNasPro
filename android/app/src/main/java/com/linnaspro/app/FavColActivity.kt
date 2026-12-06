@@ -91,6 +91,9 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         /** 非空 = 正在看某个合集的内容(页内二级状态,不新开 Activity)。 */
         var openCol by mutableStateOf<Collection?>(null)
 
+        /** 非空 = 正在合集内部浏览某个子目录(页内三级状态,像文件夹一样层进层出)。 */
+        var colPath by mutableStateOf<String?>(null)
+
         /** 非空 = 正在看某个收藏夹的内容(页内二级状态)。 */
         var openFolder by mutableStateOf<FavFolder?>(null)
 
@@ -168,7 +171,10 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             val open = ui.openCol
             BackHandler(enabled = ui.adding) { ui.adding = false }
             BackHandler(enabled = ui.openFolder != null) { ui.openFolder = null }
-            BackHandler(enabled = open != null && ui.openFolder == null) { ui.openCol = null }
+            BackHandler(enabled = open != null && ui.colPath != null) { ui.colPath = null }
+            BackHandler(enabled = open != null && ui.openFolder == null && ui.colPath == null) {
+                ui.openCol = null
+            }
             // 顶栏:列表态是「合集与收藏 + 新建」,详情态是「合集名 + 项数 + 播放全部」
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -184,6 +190,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                             when {
                                 ui.adding -> ui.adding = false
                                 ui.openFolder != null -> ui.openFolder = null
+                                ui.colPath != null -> ui.colPath = null
                                 open != null -> ui.openCol = null
                                 else -> finish()
                             }
@@ -196,8 +203,12 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                     )
                 }
                 Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                    val colDir = ui.colPath
                     Text(
-                        ui.openFolder?.name ?: open?.name ?: stringResource(R.string.favcol_title),
+                        ui.openFolder?.name
+                            ?: colDir?.trimEnd('/')?.substringAfterLast('/')?.ifBlank { open?.name }
+                            ?: open?.name
+                            ?: stringResource(R.string.favcol_title),
                         fontSize = 19.sp, fontWeight = FontWeight.Bold, color = lin.text,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -205,6 +216,9 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                         when {
                             ui.openFolder != null ->
                                 stringResource(R.string.favcol_folder_sub, ui.openFolder!!.count)
+                            open != null && colDir != null ->
+                                stringResource(R.string.favcol_detail_sub, open.entries.size) +
+                                    " · " + open.name
                             open != null ->
                                 stringResource(R.string.favcol_detail_sub, open.entries.size)
                             else ->
@@ -550,12 +564,47 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
 
     @Composable
     private fun CollectionDetail(col: Collection) {
-        if (col.entries.isEmpty()) {
-            EmptyStateCard(
-                EmptyKind.Media,
-                stringResource(R.string.favcol_detail_empty),
-                stringResource(R.string.favcol_detail_empty_hint),
-            )
+        // 文件浏览模式:根层列合集里的条目;点目录进下一层,列出该目录下的子目录(按合集内条目聚合)与文件。
+        val dir = ui.colPath
+        val prefix = if (dir.isNullOrEmpty()) null else dir.trimEnd('/') + "/"
+        val dirs = ArrayList<CollectionEntry>()
+        val subs = LinkedHashMap<String, Int>()
+        val files = ArrayList<CollectionEntry>()
+        col.entries.forEach { e ->
+            val v = e.vpath
+            if (prefix == null) {
+                if (e.isDir) dirs += e else files += e
+            } else if (v.startsWith(prefix)) {
+                val rel = v.removePrefix(prefix)
+                if (rel.isNotEmpty()) {
+                    val slash = rel.indexOf('/')
+                    when {
+                        e.isDir && slash < 0 -> dirs += e
+                        slash >= 0 -> {
+                            val n = rel.substringBefore('/')
+                            if (n.isNotEmpty()) subs[n] = (subs[n] ?: 0) + 1
+                        }
+                        else -> files += e
+                    }
+                }
+            }
+        }
+        if (dirs.isEmpty() && subs.isEmpty() && files.isEmpty()) {
+            if (prefix == null) {
+                EmptyStateCard(
+                    EmptyKind.Media,
+                    stringResource(R.string.favcol_detail_empty),
+                    stringResource(R.string.favcol_detail_empty_hint),
+                )
+            } else {
+                EmptyStateCard(
+                    EmptyKind.Files,
+                    stringResource(R.string.favcol_folder_empty),
+                    stringResource(R.string.favcol_subdir_empty_hint),
+                    actionLabel = stringResource(R.string.favcol_open_in_files),
+                    onAction = { openInFilePage(dir!!) },
+                )
+            }
             return
         }
         LazyColumn(
@@ -563,13 +612,70 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(col.entries, key = { it.vpath }) { e ->
+            items(subs.keys.toList(), key = { "sub:" + it }) { name ->
+                CollectionFolderRow(name, subs[name] ?: 0) { ui.colPath = prefix + name }
+            }
+            items(dirs, key = { "dir:" + it.vpath }) { e ->
                 CollectionEntryRow(
                     e,
                     onClick = { openEntry(e) },
                     onMore = { collectionItemActions(col, e) },
                 )
             }
+            items(files, key = { "file:" + it.vpath }) { e ->
+                CollectionEntryRow(
+                    e,
+                    onClick = { openEntry(e) },
+                    onMore = { collectionItemActions(col, e) },
+                )
+            }
+        }
+    }
+
+    /** 合集内的子目录行:与文件页/收藏夹同一套「文件夹」外观,点进入下一层。 */
+    @Composable
+    private fun CollectionFolderRow(name: String, count: Int, onClick: () -> Unit) {
+        val lin = LocalLinNasColors.current
+        val view = LocalView.current
+        val interaction = rememberPressSource()
+        Row(
+            Modifier.fillMaxWidth()
+                .linPressScale(interaction, pressedScale = 0.985f, pressedAlpha = 0.9f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(linCardBackground(raised = true))
+                .border(1.dp, lin.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                .clickable(interactionSource = interaction, indication = null) {
+                    Haptics.tap(view)
+                    onClick()
+                }
+                .padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
+                    .background(lin.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_folder), null,
+                    tint = lin.primary, modifier = Modifier.size(17.dp),
+                )
+            }
+            Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                Text(
+                    name, fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
+                    color = lin.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    stringResource(R.string.favcol_folder_sub, count),
+                    fontSize = 11.sp, color = lin.textDim,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Icon(
+                painterResource(R.drawable.ic_chevron), null,
+                tint = lin.textDim.copy(alpha = .8f), modifier = Modifier.size(15.dp),
+            )
         }
     }
 
@@ -1197,50 +1303,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     /** 页内浏览一个目录:弹层列出内容,目录可继续下钻,文件直接打开查看器/播放器。 */
-    private fun browseDir(vpath: String, title: String) {
-        lifecycleScope.launch {
-            val entries = withContext(Dispatchers.IO) {
-                runCatching { client.ls(vpath).entries }.getOrDefault(emptyList())
-                    .sortedWith(compareByDescending<Entry> { it.isDir }.thenBy { it.name.lowercase() })
-            }
-            if (entries.isEmpty()) {
-                toast(getString(R.string.favcol_pick_none))
-                return@launch
-            }
-            androidx.appcompat.app.AlertDialog.Builder(this@FavColActivity)
-                .setTitle(title)
-                .setItems(entries.map { it.name }.toTypedArray()) { _, which ->
-                    val e = entries[which]
-                    val child = vpath.trimEnd('/') + "/" + e.name
-                    if (e.isDir) browseDir(child, e.name) else openFileVpath(child, e.name)
-                }
-                .setNegativeButton(R.string.action_cancel, null)
-                .show()
-        }
-    }
-
     /** 打开一个具体文件:图片进查看器、音视频进播放器、其它进详情页。 */
-    private fun openFileVpath(vpath: String, name: String) {
-        when {
-            isImage(name) -> ImageActivity.start(
-                this,
-                arrayListOf(vpath),
-                arrayListOf(name),
-                arrayListOf(client.rawUrl(vpath)),
-                0,
-            )
-            isPlayable(name) -> startActivity(Intent(this, PlayerActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                putExtra(PlayerActivity.EXTRA_URL, client.rawUrl(vpath))
-                putExtra(PlayerActivity.EXTRA_TITLE, name)
-                putExtra(PlayerActivity.EXTRA_VPATH, vpath)
-                putExtra(PlayerActivity.EXTRA_PLAYLIST, "[]")
-                putExtra(PlayerActivity.EXTRA_PLAY_INDEX, -1)
-            })
-            else -> FileDetailActivity.start(this, vpath, name, 0)
-        }
-    }
-
     private fun openInFilePage(vpath: String) {
         startActivity(
             Intent(this, com.linnaspro.app.MainActivity::class.java)
@@ -1261,8 +1324,8 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     private fun openEntry(e: CollectionEntry) {
         val col = ui.openCol ?: return
         when {
-            // 目录不再跳文件页:在本页弹层里直接往下浏览,点文件即可查看。
-            e.isDir -> browseDir(e.vpath, e.name)
+            // 文件浏览模式:点目录直接在本页进入下一层(像文件夹),不再弹层。
+            e.isDir -> ui.colPath = e.vpath
             isImage(e.name) -> {
                 val imgs = col.entries.filter { !it.isDir && isImage(it.name) }
                 val vpaths = ArrayList(imgs.map { it.vpath })
@@ -1320,6 +1383,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
 
     private fun openCollection(col: Collection) {
         ui.openCol = col
+        ui.colPath = null
     }
 
     private fun openFavorite(ref: FavoritesStore.Ref) {
