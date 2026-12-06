@@ -415,6 +415,9 @@ const idleSummary = computed(() => {
 const aggInfo = computed(() => AGG_META[(aggScope.value ?? 'favorites') as AggScope])
 const aggRows = ref<AggRow[]>([])
 const aggLoading = ref(false)
+/** 收藏夹(收藏分组):我的收藏范围内的分组条 + 「加入收藏夹」选择器。
+ *  必须声明在 loadAgg 之前:聚合视图 immediate watch 会在 setup 期调用 loadAgg → reloadFavFolders。 */
+const favFolders = ref<FavFolder[]>([])
 
 /** 聚合行也吃同一套排序偏好(规则见 aggRows.sortAggRows)。 */
 const aggSorted = computed(() => sortAggRows(aggRows.value, store.sortKey, store.sortDir))
@@ -1348,8 +1351,6 @@ const collectOpen = ref(false)
 const collectVPaths = ref<string[]>([])
 
 /** 收藏夹(收藏分组):我的收藏范围内的分组条 + 「加入收藏夹」选择器 */
-const favFolders = ref<FavFolder[]>([])
-const comboOpen = ref<{ kind: 'collection' | 'favfolder'; id: string; name: string } | null>(null)
 const favPickOpen = ref(false)
 const favPickVPaths = ref<string[]>([])
 const favNewOpen = ref(false)
@@ -1393,10 +1394,6 @@ function onFavDragStart(r: AggRow, ev: DragEvent) {
   ev.dataTransfer.setData('text/plain', vp)
 }
 
-/** 切换左侧范围/存储库时,收起内联的合集/收藏夹详情,避免串到别的范围。 */
-watch([aggScope, () => store.libId, () => store.path], () => {
-  if (comboOpen.value) comboOpen.value = null
-})
 function openFavCreate() {
   favNewName.value = ''
   favNewOpen.value = true
@@ -2388,21 +2385,21 @@ const showLoadMore = computed(
             <span class="drill__title">{{ favDrill.folder.name }}</span>
             <small class="drill__count">{{ favDrill.rows.length }} 项</small>
           </div>
-          <div class="agg__grid">
+          <div class="drill__list">
             <div
               v-for="r in favDrill.rows"
               :key="r.key"
-              class="aggcard"
+              class="drill__row"
               :class="{ 'is-cur': aggRow?.key === r.key }"
               @click="onAggCardClick(r)"
               @dblclick="openAggRow(r)"
+              @contextmenu="onAggMenu(r, $event)"
             >
-              <button class="aggcard__main" type="button">
-                <div class="aggcard__thumb"><LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="26" /></div>
-                <div class="aggcard__name">{{ r.name }}</div>
-                <div class="aggcard__meta">{{ r.sub || (r.libName ? r.libName + ' · ' + (r.path || '/') : '') }}</div>
-              </button>
-              <button class="aggcard__more" type="button" title="更多操作" data-testid="agg-more" @click="onAggMenu(r, $event)"><LnIcon name="more" :size="14" /></button>
+              <LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="16" />
+              <span class="drill__row-name" :title="r.name">{{ r.name }}</span>
+              <span class="drill__row-sub">{{ r.libName ? r.libName + ' · ' + (r.path || '/') : (r.sub || '') }}</span>
+              <span class="drill__row-size">{{ r.isDir ? '—' : fmtSize(r.size ?? 0) }}</span>
+              <span class="drill__row-time">{{ fmtTime(r.time ?? 0) }}</span>
             </div>
           </div>
           <LnEmptyState v-if="!favDrill.rows.length" compact icon="star" title="收藏夹是空的" hint="把文件收藏后拖进收藏夹即可归类" />
@@ -2420,35 +2417,35 @@ const showLoadMore = computed(
               <span>{{ collDrillFolder.name }}</span>
               <LnBtn variant="ghost" size="sm" icon="back" @click="collDrillFolder = null">返回合集</LnBtn>
             </div>
-            <div class="agg__grid">
+            <div class="drill__list">
               <div
                 v-for="en in collDrillFolder.entries"
                 :key="en.vpath"
-                class="aggcard"
+                class="drill__row"
                 :class="{ 'is-cur': aggRow?.key === en.vpath }"
                 @click="openCollDrillFolderEntry(en)"
               >
-                <button class="aggcard__main" type="button">
-                  <div class="aggcard__thumb"><LnIcon :name="en.isDir ? 'folder' : fileIcon(en.vpath.split('/').filter(Boolean).pop() ?? en.vpath, false)" :size="26" /></div>
-                  <div class="aggcard__name">{{ en.vpath.split('/').filter(Boolean).pop() }}</div>
-                  <div class="aggcard__meta">{{ en.isDir ? '文件夹' : '文件' }}</div>
-                </button>
+                <LnIcon :name="en.isDir ? 'folder' : fileIcon(en.vpath.split('/').filter(Boolean).pop() ?? en.vpath, false)" :size="16" />
+                <span class="drill__row-name" :title="en.vpath.split('/').filter(Boolean).pop()">{{ en.vpath.split('/').filter(Boolean).pop() }}</span>
+                <span class="drill__row-sub">{{ en.isDir ? '文件夹' : '文件' }}</span>
+                <span class="drill__row-size">—</span>
+                <span class="drill__row-time">—</span>
               </div>
             </div>
           </div>
-          <div v-else class="agg__grid">
+          <div v-else class="drill__list">
             <div
               v-for="en in collDrill.entries"
               :key="en.vpath"
-              class="aggcard"
+              class="drill__row"
               :class="{ 'is-cur': aggRow?.key === en.vpath }"
               @click="openCollDrillEntry(en.vpath)"
             >
-              <button class="aggcard__main" type="button">
-                <div class="aggcard__thumb"><LnIcon :name="en.isDir ? 'folder' : fileIcon(en.vpath.split('/').filter(Boolean).pop() ?? en.vpath, false)" :size="26" /></div>
-                <div class="aggcard__name">{{ en.vpath.split('/').filter(Boolean).pop() }}</div>
-                <div class="aggcard__meta">{{ en.isDir ? '文件夹' : '文件' }}</div>
-              </button>
+              <LnIcon :name="en.isDir ? 'folder' : fileIcon(en.vpath.split('/').filter(Boolean).pop() ?? en.vpath, false)" :size="16" />
+              <span class="drill__row-name" :title="en.vpath.split('/').filter(Boolean).pop()">{{ en.vpath.split('/').filter(Boolean).pop() }}</span>
+              <span class="drill__row-sub">{{ en.isDir ? '文件夹' : '文件' }}</span>
+              <span class="drill__row-size">—</span>
+              <span class="drill__row-time">—</span>
             </div>
           </div>
         </div>
@@ -2503,7 +2500,7 @@ const showLoadMore = computed(
         </div>
         <div
           v-else-if="aggSorted.length"
-          v-if="!(aggScope === 'favorites' && favDrill) && !(aggScope === 'collections' && collDrill)"
+          v-if="!(aggScope === 'favorites' && favDrill) && !(aggScope === 'collections' && (collDrill || collDrillFolder))"
           class="agg__grid"
           :class="{ 'agg__grid--list': store.mode === 'list', 'agg__grid--shares': aggScope === 'shares' && store.mode === 'grid' }"
         >
@@ -2565,7 +2562,7 @@ const showLoadMore = computed(
         </div>
         <LnSkeleton v-if="aggLoading" :rows="5" variant="rows" class="agg__skel" />
         <LnEmptyState
-          v-else
+          v-else-if="!favDrill && !collDrill && !collDrillFolder && !(aggScope === 'favorites' && favFolders.length)"
           compact
           :icon="aggInfo.ic"
           :title="aggEmptyTitle"
@@ -3685,6 +3682,54 @@ const showLoadMore = computed(
 .agg__grid--list .aggcard__more { position: static; margin-left: var(--sp-2); flex: none; opacity: 1; }
 
 /* 内联在「我的收藏 / 我的合集」里的合集详情(不跳转) */
+.drill__list {
+  display: flex;
+  flex-direction: column;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--l-surface);
+}
+.drill__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 9px var(--sp-4);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+.drill__row + .drill__row { border-top: var(--stroke) solid var(--l-divider); }
+.drill__row:hover { background: var(--l-surface-high); }
+.drill__row.is-cur { background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface)); }
+.drill__row :deep(svg) { flex: none; color: var(--l-text-dim); }
+.drill__row.is-cur :deep(svg) { color: var(--l-primary); }
+.drill__row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+  color: var(--l-text);
+}
+.drill__row-sub {
+  flex: 2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+}
+.drill__row-size,
+.drill__row-time {
+  flex: none;
+  width: 76px;
+  text-align: right;
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+  font-variant-numeric: tabular-nums;
+}
 .agg__drill { padding: var(--sp-4) 0 var(--sp-5); }
 .drill__bar { display: flex; align-items: center; gap: var(--sp-3); padding: 2px 2px var(--sp-4); }
 .drill__title { font-size: 15px; font-weight: 600; color: var(--l-text); }
