@@ -36,6 +36,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import coil.load
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.linnaspro.app.backup.BackupConfig
 import com.linnaspro.app.space.SpaceNotifyConfig
 import com.linnaspro.app.space.SpaceNotifyPermission
 import com.linnaspro.app.space.SpaceNotifyScheduler
@@ -488,6 +489,7 @@ class SpaceActivity : AppCompatActivity() {
                 val m = withContext(Dispatchers.IO) {
                     client.spaceSend(text, clientId = clientId, replyTo = replyTo)
                 }
+                sentSeqs.add(m.seq)
                 input.setText("")
                 clearReply()
                 merge(listOf(m))
@@ -538,6 +540,7 @@ class SpaceActivity : AppCompatActivity() {
             val m = withContext(Dispatchers.IO) {
                 client.spaceSend(text, listOf(uploaded.id), clientId, replyTo)
             }
+            sentSeqs.add(m.seq)
             input.setText("")
             clearReply()
             merge(listOf(m))
@@ -600,6 +603,7 @@ class SpaceActivity : AppCompatActivity() {
                 val m = withContext(Dispatchers.IO) {
                     client.spaceSend(p.text, ids, p.clientId, p.replyTo)
                 }
+                sentSeqs.add(m.seq)
                 pending.remove(p)
                 merge(listOf(m))
                 cursor = maxOf(cursor, m.seq)
@@ -884,9 +888,25 @@ class SpaceActivity : AppCompatActivity() {
         scroll.post { scroll.smoothScrollTo(0, (v.top - dp(12)).coerceAtLeast(0)) }
     }
 
-    /** 是否本机发出的消息:两端同为同一账号,只能按发送端设备 ID 区分。 */
-    private fun isMine(m: SpaceMessage): Boolean =
-        m.deviceId.isNotBlank() && m.deviceId == Prefs.deviceId()
+    /**
+     * 是否本机发出的消息:两端同为同一账号,只能按发送端设备 ID 区分。
+     *
+     * 除原始设备 ID 外还认两种形态:
+     * - 服务端「设备管理」注册表的哈希 ID(sha256("did:"+设备 ID) 前 6 字节),
+     *   老版本/其他入口上报的可能就是这个;
+     * - 本次会话里本机刚发出的 seq —— 即使请求头缺失、服务端回填的 ID 对不上,
+     *   自己刚打的字也一定靠右,不会跑到左边。
+     */
+    /** 本会话内本机成功发出的消息 seq,用于在设备 ID 对不上时仍把气泡放在右侧。 */
+    private val sentSeqs = mutableSetOf<Long>()
+
+    private fun isMine(m: SpaceMessage): Boolean {
+        if (sentSeqs.contains(m.seq)) return true
+        if (m.deviceId.isBlank()) return false
+        val local = Prefs.deviceId()
+        if (m.deviceId == local) return true
+        return m.deviceId == BackupConfig.expectedServerDeviceId(local)
+    }
 
     private fun sourceText(m: SpaceMessage): String {
         val platform = m.platform.ifBlank { "其他" }

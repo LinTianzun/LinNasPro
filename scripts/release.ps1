@@ -213,7 +213,11 @@ try {
                     if (-not $androidNotes) { $androidNotes = "LinNasPro Android $androidVersion" }
                 }
                 if ($points.Count -gt 0) {
-                    $androidHistory += [ordered]@{ version = $sec.ver; notes = @($points | Select-Object -First 6) }
+                    # PS 5.1 的 ConvertTo-Json 会把单元素数组压平成字符串,导致服务端
+                    # []string 解析失败(整个清单被丢弃、versionCode 变 0、App 永远「已是最新版」)。
+                    # 这里显式再包一层 @(...),双保险保证 notes 永远输出为数组。
+                    $pts = @($points | Select-Object -First 6)
+                    $androidHistory += [ordered]@{ version = $sec.ver; notes = @($pts) }
                 }
             }
             $androidHistory = @($androidHistory | Select-Object -First 8)
@@ -224,7 +228,7 @@ try {
             file        = (Split-Path -Leaf $androidArtifact)
             notes       = $androidNotes
             history     = $androidHistory
-        } | ConvertTo-Json
+        } | ConvertTo-Json -Depth 5
         $manifestPath = Join-Path $releaseDir "android-version.json"
         [System.IO.File]::WriteAllText(
             $manifestPath,

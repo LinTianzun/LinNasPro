@@ -1,3 +1,9 @@
+﻿## Android 1.9.83 / 服务端 1.18.25（2026-12-06）
+
+- **修复「检查更新永远显示已是最新版」**：`release.ps1` 在 PowerShell 5.1 下把单元素 `history[].notes` 压平成字符串，服务端按 `[]string` 解析整份 `android-version.json` 失败后回退为扫描 APK（`versionCode=0`），于是新版本永远比不上本机。现在脚本强制输出数组、Go 端也同时兼容字符串/数组两种形态（`AppVersionHistory.UnmarshalJSON`），并补了回归测试。
+- **修复更新日志乱码**：`release.ps1` 用 `-Encoding UTF8` 读无 BOM 的 CHANGELOG.md 时按 ANSI 解码，中文全部损坏；给 CHANGELOG.md 加 UTF-8 BOM。
+- **对话空间左右分栏**：本机发出的消息一律靠右、其它设备靠左。除原始设备 ID 外，现在也认服务端设备注册表的哈希 ID，并记录本会话刚发出的 seq，避免请求头缺失/ID 形态不一致时把「自己说的话」排到左边。
+
 ## 未发布（Android 1.9.82 / 服务端 1.18.24，2026-12-06）
 
 - 图片查看器背景改为按当前主题 + 图片主色自适应:浅色主题压得更暗,图片主色以 40% 混入做「余韵」,切换图片 260ms 渐变过渡。

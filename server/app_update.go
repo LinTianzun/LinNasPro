@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -71,9 +72,37 @@ type appVersionInfo struct {
 }
 
 // AppVersionHistory 是一个历史版本的更新要点。
+// notes 由 release.ps1 从 CHANGELOG.md 生成;PowerShell 5.1 的 ConvertTo-Json 会把
+// 单元素数组压平成字符串,所以这里两种形态都要能解析(见 AppVersionHistory.UnmarshalJSON)。
 type AppVersionHistory struct {
 	Version string   `json:"version"`
 	Notes   []string `json:"notes"`
+}
+
+// UnmarshalJSON 容忍 notes 为字符串或字符串数组两种形态。
+func (h *AppVersionHistory) UnmarshalJSON(raw []byte) error {
+	var shadow struct {
+		Version string          `json:"version"`
+		Notes   json.RawMessage `json:"notes"`
+	}
+	if err := json.Unmarshal(raw, &shadow); err != nil {
+		return err
+	}
+	h.Version = shadow.Version
+	h.Notes = nil
+	var list []string
+	if err := json.Unmarshal(shadow.Notes, &list); err == nil {
+		h.Notes = list
+		return nil
+	}
+	var one string
+	if err := json.Unmarshal(shadow.Notes, &one); err == nil {
+		if strings.TrimSpace(one) != "" {
+			h.Notes = []string{one}
+		}
+		return nil
+	}
+	return fmt.Errorf("history notes: expect string or array")
 }
 
 // readAppVersion 读取 release/android-version.json,失败时回退为扫描 APK 文件名。
