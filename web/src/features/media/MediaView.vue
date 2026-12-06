@@ -17,6 +17,7 @@ import {
   type MediaStats,
   type MediaType,
 } from '@/api/modules/media'
+import { collectionAddEntries, collectionCreate } from '@/api/modules/collection'
 import { info as fileInfo, rawDownloadUrl, rawUrl, thumbUrl, type InfoResult } from '@/api/modules/files'
 import { streamUrl } from '@/api/client'
 import { dupScan, dupStatus, overview, type DupStatus } from '@/api/modules/storage'
@@ -369,8 +370,20 @@ function openIn(list: { path: string; name: string }[], i: number) {
   }
 }
 
-/** 选择类型 / 视图:切换浏览范围;任何页内播放/查看界面都先退出(否则播放器盖住新类型,切换看似无作用)。 */
+/** 选择类型:浏览态切换浏览范围;播放选中态下点类型 = 在三个播放界面间切换(视频↔图片↔音乐)。 */
 function pickType(t: MediaType) {
+  if (playingNow.value && t !== type.value) {
+    const list = visibleHits.value.map((h) => ({ path: h.path, name: h.name }))
+    playInline.value = false
+    vidOpen.value = false
+    imgOpen.value = false
+    type.value = t
+    if (!list.length) return
+    if (t === 'audio') openMusicInline(list[0]?.path)
+    else if (t === 'image') { imgList.value = list; imgIndex.value = 0; imgOpen.value = true }
+    else { vidList.value = list; vidIndex.value = 0; vidOpen.value = true }
+    return
+  }
   playInline.value = false
   vidOpen.value = false
   imgOpen.value = false
@@ -387,6 +400,40 @@ function pickView(v: ViewMode) {
 const playingNow = computed(
   () => (type.value === 'audio' && playInline.value) || (type.value === 'image' && imgOpen.value) || (type.value === 'video' && vidOpen.value),
 )
+
+/** 播放器右侧列表:当前激活列表(视频 / 图片)。 */
+const activePlayerList = computed<{ path: string; name: string }[]>(() =>
+  type.value === 'image' ? imgList.value : type.value === 'video' ? vidList.value : [],
+)
+/** 列表筛选 chip(「全部」+ 各条目父目录名)。 */
+const listChip = ref('')
+const chipOptions = computed<{ value: string; label: string }[]>(() => {
+  const folders = Array.from(
+    new Set(activePlayerList.value.map((x) => x.path.split('/').slice(0, -1).join('/')).filter(Boolean)),
+  )
+  return [{ value: '', label: '全部' }, ...folders.map((f) => ({ value: f, label: f.split('/').pop() ?? f }))]
+})
+const filteredPlayerList = computed(() => {
+  const rows = activePlayerList.value
+  if (!listChip.value) return rows
+  return rows.filter((x) => x.path.split('/').slice(0, -1).join('/') === listChip.value)
+})
+/** 新建播单(合集):把当前列表条目一并加入。 */
+const plNewOpen = ref(false)
+const plNewName = ref('')
+async function createPlayerList() {
+  const name = plNewName.value.trim()
+  if (!name) return
+  try {
+    const c = await collectionCreate(name)
+    const rows = filteredPlayerList.value
+    if (rows.length) await collectionAddEntries(c.id, rows.map((r) => r.path))
+    plNewOpen.value = false
+    toast(`已创建播单「${name}」并加入 ${rows.length} 项`, 'ok')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '创建播单失败', 'err')
+  }
+}
 
 /**
  * 「播放」不是与类型互斥的第四个选项,而是**当前类型的播放动作**:
@@ -552,7 +599,6 @@ const sizeOptions = [
       </div>
       <div class="med__acts">
         <LnBtn variant="ghost" size="sm" icon="shield" @click="visibilityRules">可见性规则</LnBtn>
-        <LnBtn variant="primary" size="sm" icon="plus" @click="router.push('/browse?scope=collections')">新建合集</LnBtn>
       </div>
     </div>
 
@@ -581,6 +627,7 @@ const sizeOptions = [
           播放
         </button>
       </div>
+      <template v-if="!playingNow">
       <span class="med__axis">视图</span>
       <div class="med__seg">
         <button
@@ -617,6 +664,7 @@ const sizeOptions = [
         </LnBtn>
         <LnBtn v-if="type === 'image'" variant="tonal" size="sm" icon="copy" @click="openDuplicates">重复照片</LnBtn>
       </div>
+      </template>
     </div>
 
     <div v-if="playInline" class="med__player" data-testid="media-player-inline">
@@ -629,8 +677,8 @@ const sizeOptions = [
       <MusicView embedded :init-lib="lib" :init-path="playStart" />
     </div>
 
-    <!-- 页内视频播放器:点媒体卡片即在本页播放,不弹全屏 -->
-    <div v-if="vidOpen" class="med__player med__player--cinema" data-testid="media-player-inline-video">
+    <!-- 页内视频播放器:左舞台观看、右列表(全部 + 文件夹筛选、新建播单) -->
+    <div v-if="vidOpen" class="med__player med__player--cinema med__player--split" data-testid="media-player-inline-video">
       <div class="med__player-bar">
         <button class="media__back" type="button" @click="vidOpen = false">
           <LnIcon name="chevron-left" :size="15" /> 返回媒体库
@@ -640,29 +688,69 @@ const sizeOptions = [
         </span>
         <span class="med__player-count-pill">{{ vidIndex + 1 }} / {{ vidList.length }}</span>
       </div>
-      <div class="med__player-stage med__player-stage--video">
-        <video
-          v-if="vidList[vidIndex]"
-          :src="streamUrl('/api/stream?vpath=' + encodeURIComponent(vidList[vidIndex]!.path))"
-          controls
-          autoplay
-          playsinline
-          data-testid="media-inline-video"
-        ></video>
-      </div>
-      <div class="med__player-nav med__player-nav--seg">
-        <button type="button" class="med__navbtn" :disabled="vidIndex === 0" @click="vidIndex--">
-          <LnIcon name="chevron-left" :size="14" /> 上一部
-        </button>
-        <span class="med__navcount">{{ vidIndex + 1 }} / {{ vidList.length }}</span>
-        <button type="button" class="med__navbtn" :disabled="vidIndex >= vidList.length - 1" @click="vidIndex++">
-          下一部 <LnIcon name="chevron-right" :size="14" />
-        </button>
+      <div class="med__split">
+        <div class="med__split-stage">
+          <div class="med__player-stage med__player-stage--video">
+            <video
+              v-if="vidList[vidIndex]"
+              :src="streamUrl('/api/stream?vpath=' + encodeURIComponent(vidList[vidIndex]!.path))"
+              controls
+              autoplay
+              playsinline
+              data-testid="media-inline-video"
+            ></video>
+          </div>
+          <div class="med__player-nav med__player-nav--seg">
+            <button type="button" class="med__navbtn" :disabled="vidIndex === 0" @click="vidIndex--">
+              <LnIcon name="chevron-left" :size="14" /> 上一部
+            </button>
+            <span class="med__navcount">{{ vidIndex + 1 }} / {{ vidList.length }}</span>
+            <button type="button" class="med__navbtn" :disabled="vidIndex >= vidList.length - 1" @click="vidIndex++">
+              下一部 <LnIcon name="chevron-right" :size="14" />
+            </button>
+          </div>
+        </div>
+        <aside class="med__split-list">
+          <div class="med__listcard">
+            <div class="med__listcard-head">
+              <span class="med__listcard-title">播放列表</span>
+              <button type="button" class="med__listnew" @click="plNewOpen = true">
+                <LnIcon name="plus" :size="13" /> 新建播单
+              </button>
+            </div>
+            <div class="med__chips">
+              <button
+                v-for="c in chipOptions"
+                :key="c.value"
+                type="button"
+                class="med__chip"
+                :class="{ on: listChip === c.value }"
+                @click="listChip = c.value"
+              >
+                {{ c.label }}
+              </button>
+            </div>
+            <div class="med__listrows">
+              <button
+                v-for="row in filteredPlayerList"
+                :key="row.path"
+                type="button"
+                class="med__listrow"
+                :class="{ on: row.path === vidList[vidIndex]?.path }"
+                @click="vidIndex = vidList.findIndex((x) => x.path === row.path)"
+              >
+                <span class="med__listrow-name">{{ row.name }}</span>
+                <span class="med__listrow-folder">{{ row.path.split('/').slice(0, -1).pop() }}</span>
+              </button>
+              <p v-if="!filteredPlayerList.length" class="med__listempty">这个筛选下没有内容。</p>
+            </div>
+          </div>
+        </aside>
       </div>
     </div>
 
-    <!-- 页内图片查看器:点图片即在本页查看,不弹全屏 -->
-    <div v-if="imgOpen" class="med__player med__player--cinema" data-testid="media-viewer-inline">
+    <!-- 页内图片查看器:左舞台查看(底部小图条)、右列表(全部 + 文件夹筛选、新建播单) -->
+    <div v-if="imgOpen" class="med__player med__player--cinema med__player--split" data-testid="media-viewer-inline">
       <div class="med__player-bar">
         <button class="media__back" type="button" @click="imgOpen = false">
           <LnIcon name="chevron-left" :size="15" /> 返回媒体库
@@ -672,24 +760,86 @@ const sizeOptions = [
         </span>
         <span class="med__player-count-pill">{{ imgIndex + 1 }} / {{ imgList.length }}</span>
       </div>
-      <div class="med__player-stage med__player-stage--img">
-        <img
-          v-if="imgList[imgIndex]"
-          :src="rawUrl(imgList[imgIndex]!.path)"
-          alt=""
-          data-testid="media-inline-image"
-        />
-      </div>
-      <div class="med__player-nav med__player-nav--seg">
-        <button type="button" class="med__navbtn" :disabled="imgIndex === 0" @click="imgIndex--">
-          <LnIcon name="chevron-left" :size="14" /> 上一张
-        </button>
-        <span class="med__navcount">{{ imgIndex + 1 }} / {{ imgList.length }}</span>
-        <button type="button" class="med__navbtn" :disabled="imgIndex >= imgList.length - 1" @click="imgIndex++">
-          下一张 <LnIcon name="chevron-right" :size="14" />
-        </button>
+      <div class="med__split">
+        <div class="med__split-stage">
+          <div class="med__player-stage med__player-stage--img">
+            <img
+              v-if="imgList[imgIndex]"
+              :src="rawUrl(imgList[imgIndex]!.path)"
+              alt=""
+              data-testid="media-inline-image"
+            />
+          </div>
+          <div v-if="imgList.length" class="med__thumbstrip">
+            <button
+              v-for="(row, i) in imgList"
+              :key="row.path"
+              type="button"
+              class="med__thumbstrip-item"
+              :class="{ on: i === imgIndex }"
+              :title="row.name"
+              @click="imgIndex = i"
+            >
+              <img :src="thumbUrl(row.path, 120)" loading="lazy" decoding="async" alt="" />
+            </button>
+          </div>
+          <div class="med__player-nav med__player-nav--seg">
+            <button type="button" class="med__navbtn" :disabled="imgIndex === 0" @click="imgIndex--">
+              <LnIcon name="chevron-left" :size="14" /> 上一张
+            </button>
+            <span class="med__navcount">{{ imgIndex + 1 }} / {{ imgList.length }}</span>
+            <button type="button" class="med__navbtn" :disabled="imgIndex >= imgList.length - 1" @click="imgIndex++">
+              下一张 <LnIcon name="chevron-right" :size="14" />
+            </button>
+          </div>
+        </div>
+        <aside class="med__split-list">
+          <div class="med__listcard">
+            <div class="med__listcard-head">
+              <span class="med__listcard-title">查看列表</span>
+              <button type="button" class="med__listnew" @click="plNewOpen = true">
+                <LnIcon name="plus" :size="13" /> 新建播单
+              </button>
+            </div>
+            <div class="med__chips">
+              <button
+                v-for="c in chipOptions"
+                :key="c.value"
+                type="button"
+                class="med__chip"
+                :class="{ on: listChip === c.value }"
+                @click="listChip = c.value"
+              >
+                {{ c.label }}
+              </button>
+            </div>
+            <div class="med__listrows">
+              <button
+                v-for="row in filteredPlayerList"
+                :key="row.path"
+                type="button"
+                class="med__listrow"
+                :class="{ on: row.path === imgList[imgIndex]?.path }"
+                @click="imgIndex = imgList.findIndex((x) => x.path === row.path)"
+              >
+                <span class="med__listrow-name">{{ row.name }}</span>
+                <span class="med__listrow-folder">{{ row.path.split('/').slice(0, -1).pop() }}</span>
+              </button>
+              <p v-if="!filteredPlayerList.length" class="med__listempty">这个筛选下没有内容。</p>
+            </div>
+          </div>
+        </aside>
       </div>
     </div>
+
+    <!-- 新建播单(合集):把当前列表一并加入 -->
+    <LnModal v-model="plNewOpen" title="新建播单" width="380px">
+      <input v-model="plNewName" class="media__input" placeholder="播单名称" @keyup.enter="createPlayerList" />
+      <template #footer>
+        <LnBtn variant="ghost" @click="plNewOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :disabled="!plNewName.trim()" @click="createPlayerList">创建</LnBtn>
+      </template>
+    </LnModal>
 
     <div v-if="albumPrefix" class="media__crumb">
       <button type="button" class="media__back" @click="exitAlbum">
@@ -1238,5 +1388,102 @@ const sizeOptions = [
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
 @media (max-width: 720px) {
   .med__h1 { font-size: var(--fs-xl); }
+}
+
+
+.media__input {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ln-border, #e5e7eb);
+  background: var(--ln-surface, #fff);
+  color: var(--ln-text, #111);
+  font-size: 13.5px;
+  outline: none;
+}
+.media__input:focus { border-color: var(--ln-primary, #4f46e5); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
+/* ===== 播放器 / 查看器:左右分栏(左观看、右列表)+ 高级感 ===== */
+.med__player--split { min-height: 480px; }
+.med__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  gap: var(--sp-4);
+  align-items: stretch;
+  min-height: 0;
+}
+.med__split-stage { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.med__split-list { display: flex; min-width: 0; }
+.med__listcard {
+  flex: 1;
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  padding: var(--sp-3);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(10px);
+  min-height: 0;
+  overflow: hidden;
+}
+.med__listcard-head { display: flex; align-items: center; justify-content: space-between; }
+.med__listcard-title { font-size: 13px; font-weight: 650; color: rgba(255, 255, 255, 0.9); letter-spacing: 0.02em; }
+.med__listnew {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 10px; border-radius: 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.25);
+  background: transparent; color: #a5b4fc;
+  font-size: 12px; cursor: pointer;
+}
+.med__listnew:hover { background: rgba(255, 255, 255, 0.08); }
+.med__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.med__chip {
+  padding: 4px 10px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 11.5px; cursor: pointer;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.med__chip:hover { background: rgba(255, 255, 255, 0.1); }
+.med__chip.on {
+  background: var(--ln-primary, #4f46e5);
+  border-color: transparent; color: #fff;
+  box-shadow: 0 2px 10px rgba(79, 70, 229, 0.45);
+}
+.med__listrows { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+.med__listrow {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 7px 10px; border-radius: 9px;
+  border: 1px solid transparent; background: transparent;
+  color: rgba(255, 255, 255, 0.85); font-size: 12.5px;
+  cursor: pointer; text-align: left;
+}
+.med__listrow:hover { background: rgba(255, 255, 255, 0.07); }
+.med__listrow.on {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  box-shadow: inset 3px 0 0 var(--ln-primary, #4f46e5);
+}
+.med__listrow-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.med__listrow-folder { flex-shrink: 0; font-size: 11px; color: rgba(255, 255, 255, 0.45); }
+.med__listempty { padding: 14px; text-align: center; font-size: 12px; color: rgba(255, 255, 255, 0.5); }
+.med__thumbstrip {
+  display: flex; gap: 6px; overflow-x: auto;
+  padding: 4px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.med__thumbstrip-item {
+  flex-shrink: 0; width: 64px; height: 64px;
+  border-radius: 8px; overflow: hidden;
+  border: 2px solid transparent; padding: 0;
+  cursor: pointer; background: rgba(255, 255, 255, 0.06);
+}
+.med__thumbstrip-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.med__thumbstrip-item.on {
+  border-color: var(--ln-primary, #4f46e5);
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.25);
+}
+@media (max-width: 900px) {
+  .med__split { grid-template-columns: 1fr; }
 }
 </style>

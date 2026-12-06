@@ -51,6 +51,8 @@ export interface FavFolder {
   createdAt: number
   updatedAt: number
   entries: FavFolderEntry[]
+  /** 条目数(列表接口顺带返回,前端展示用)。 */
+  count: number
 }
 
 /** 打开收藏夹后按 vpath 解析出的元信息(可能缺失,missing=true)。 */
@@ -67,7 +69,7 @@ export interface FolderEntryMeta {
 
 export async function favFoldersList(): Promise<FavFolder[]> {
   const r = await api<{ items: FavFolder[] }>('/api/favfolders')
-  return r.items ?? []
+  return (r.items ?? []).map((f) => ({ ...f, count: f.entries?.length ?? 0 }))
 }
 
 export function favFoldersCreate(name: string): Promise<FavFolder> {

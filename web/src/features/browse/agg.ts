@@ -28,6 +28,8 @@ export interface AggRow {
   lines?: string[]
   /** 合集条目(含目录标记;目录条目在弹窗里页内展开,不跳「我的文件」) */
   collEntries?: { vpath: string; isDir: boolean }[]
+  /** 条目数(收藏夹卡片等聚合行用) */
+  count?: number
   /** 卡片右上角的小徽标(分享:公开 / 口令 / 一次性 / 已失效) */
   chips?: string[]
   /** 卡片内联的键值行(分享:链接 / 有效期 / 下载 / 访问) */

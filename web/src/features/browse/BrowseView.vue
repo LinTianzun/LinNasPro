@@ -27,9 +27,7 @@ import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
 import { collectionCreate, collectionDelete, collectionsList } from '@/api/modules/collection'
-import { favFoldersAdd, favFoldersCreate, favFoldersList, type FavFolder } from '@/api/modules/favorites'
-import ComboView from '@/features/combo/ComboView.vue'
-import FavFolderBar from '@/features/favorites/FavFolderBar.vue'
+import { favFoldersCreate, favFoldersEntries, favFoldersList, type FavFolder } from '@/api/modules/favorites'
 import { sharesDelete, sharesList, sharesUpdate } from '@/api/modules/shares'
 import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/trash'
 import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
@@ -352,8 +350,25 @@ const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
 
 /** 聚合范围空态文案(规则见 aggRows.aggEmptyCopy)。 */
 const aggEmpty = computed(() => aggEmptyCopy(aggScope.value))
-const aggEmptyTitle = computed(() => aggEmpty.value.title)
+const aggEmptyTitle = computed(() => {
+  if (aggScope.value === 'favorites' && !favFolders.value.length && !looseFavRows.value.length) return '还没有收藏夹'
+  if (aggScope.value === 'collections' && !aggSorted.value.length) return '还没有合集'
+  return aggEmpty.value.title
+})
 const aggEmptyHint = computed(() => aggEmpty.value.hint)
+
+/** 收藏夹覆盖的虚拟路径:散落收藏 = 不在任何收藏夹里的收藏。 */
+const favFolderVpaths = computed(() => {
+  const set = new Set<string>()
+  for (const f of favFolders.value) for (const e of f.entries ?? []) set.add(e.vpath)
+  return set
+})
+const looseFavRows = computed(() => aggSorted.value.filter((r) => !r.vpath || !favFolderVpaths.value.has(r.vpath)))
+
+/** 收藏夹卡片单击:选中(看详情),双击才下钻。 */
+function onFavCardClick(f: FavFolder) {
+  aggRow.value = { key: 'favfolder:' + f.id, name: f.name, isDir: true, lib: '', vpath: '', time: 0, size: 0, count: f.count }
+}
 
 /** 详情面板空态:当前范围/目录的摘要 */
 const idleSummary = computed(() => {
@@ -556,8 +571,9 @@ function openAggRow(r: AggRow) {
   }
   if (aggScope.value === 'trash') { toast('用行内「⋯」恢复或彻底删除', 'info'); return }
   if (aggScope.value === 'collections') {
-    if (!(r.lines?.length ?? 0)) { toast('这个合集还没有内容', 'info'); return }
-    collRow.value = r
+    if (!(r.collEntries?.length ?? 0)) { toast('这个合集还没有内容', 'info'); return }
+    collDrill.value = { name: r.name, entries: r.collEntries ?? [] }
+    collDrillFolder.value = null
     return
   }
   openAggStats(r)
@@ -586,12 +602,13 @@ async function submitCollectionCreate() {
   }
 }
 
-function openCollEntry(vpath: string) {
+/** 合集下钻里点条目:媒体原地打开、目录页内展开、文档跳所在目录。 */
+function openCollDrillEntry(vpath: string) {
   const name = vpath.split('/').filter(Boolean).pop() ?? vpath
   const kind = fileKind(name)
   if (['image', 'video', 'audio'].includes(kind)) {
-    // 媒体原地打开:从合集内容里筛出同类项建播放/查看列表,不离开当前页。
-    const entries = collRow.value?.collEntries ?? []
+    // 媒体原地打开:从下钻列表里筛出同类项建播放/查看列表,不离开当前页。
+    const entries = collDrill.value?.entries ?? []
     const list = entries
       .filter((line) => !line.isDir && fileKind(line.vpath.split('/').filter(Boolean).pop() ?? line.vpath) === kind)
       .map((line) => ({ path: line.vpath, name: line.vpath.split('/').filter(Boolean).pop() ?? line.vpath }))
@@ -600,19 +617,17 @@ function openCollEntry(vpath: string) {
       if (kind === 'image') viewer.show(list, idx)
       else player.play(list, idx, kind === 'audio' ? 'audio' : 'video')
     }
-    collRow.value = null
-    collFolder.value = null
     return
   }
-  // 目录条目:页内展开子内容(不跳「我的文件」)。
-  void openCollFolder(vpath, name)
+  // 文档等:跳到所在目录定位。
+  void locateAggRow({ key: vpath, name, isDir: false, lib: vpath.split('/')[1] ?? '', vpath })
 }
 
-/** 页内展开合集里的目录:拉子项列表填进同一个弹窗,可继续逐级展开。 */
-async function openCollFolder(vpath: string, name: string) {
+/** 合集下钻里展开目录:拉子项列表填进下钻区域,可继续逐级展开。 */
+async function openCollDrillFolder(vpath: string, name: string) {
   try {
     const res = await filesApi.ls(vpath, { limit: 500 })
-    collFolder.value = {
+    collDrillFolder.value = {
       name,
       path: vpath,
       entries: (res.entries ?? []).map((it) => ({ vpath: vpath + '/' + it.name, isDir: !!it.isDir })),
@@ -622,13 +637,13 @@ async function openCollFolder(vpath: string, name: string) {
   }
 }
 
-/** 目录视图里点条目:子目录继续页内展开,媒体/文档走 openCollEntry。 */
-function openCollFolderEntry(entry: { vpath: string; isDir: boolean }) {
+/** 合集下钻里的目录条目:目录继续展开、媒体/文档走 openCollDrillEntry。 */
+function openCollDrillFolderEntry(entry: { vpath: string; isDir: boolean }) {
   if (entry.isDir) {
-    void openCollFolder(entry.vpath, entry.vpath.split('/').filter(Boolean).pop() ?? entry.vpath)
+    void openCollDrillFolder(entry.vpath, entry.vpath.split('/').filter(Boolean).pop() ?? entry.vpath)
     return
   }
-  openCollEntry(entry.vpath)
+  openCollDrillEntry(entry.vpath)
 }
 
 // ---------- 聚合行动作:收藏定位 / 回收站恢复与彻底删除 / 合集与分享的复制·统计·撤销 ----------
@@ -1317,12 +1332,12 @@ const rowMenu = ref<{ items: MenuItem[]; x: number; y: number; entry?: LsEntry; 
 
 /** 聚合行的统计弹窗(分享访问量 / 合集条目数)。 */
 const aggStats = ref<{ title: string; rows: { label: string; value: string }[] } | null>(null)
-/** 合集内容弹窗(双击合集行打开) */
-const collRow = ref<AggRow | null>(null)
-/** 合集弹窗标题:展开目录时显示目录名,否则合集名。 */
-const collModalTitle = computed(() => collFolder.value?.name ?? collRow.value?.name ?? '合集内容')
-/** 合集弹窗里页内展开的目录(点目录条目时填充,不跳「我的文件」)。 */
-const collFolder = ref<{ name: string; path: string; entries: { vpath: string; isDir: boolean }[] } | null>(null)
+/** 收藏夹下钻(双击收藏夹进入;不跳「我的文件」)。 */
+const favDrill = ref<{ folder: FavFolder; rows: AggRow[] } | null>(null)
+/** 合集下钻:双击合集在当前界面进入下一层(不弹窗)。 */
+const collDrill = ref<{ name: string; entries: { vpath: string; isDir: boolean }[] } | null>(null)
+/** 合集下钻里的目录展开层。 */
+const collDrillFolder = ref<{ name: string; path: string; entries: { vpath: string; isDir: boolean }[] } | null>(null)
 /** 新建合集弹窗 */
 const newCollOpen = ref(false)
 const newCollName = ref('')
@@ -1347,8 +1362,27 @@ function openFavPickForSelection() {
   favPickOpen.value = true
 }
 
-function openFavFolder(f: { id: string; name: string }) {
-  comboOpen.value = { kind: 'favfolder', id: f.id, name: f.name }
+/** 双击收藏夹:页内下钻展开夹内条目(不跳「我的文件」)。 */
+async function openFavFolder(f: FavFolder) {
+  try {
+    const res = await favFoldersEntries(f.id)
+    favDrill.value = {
+      folder: f,
+      rows: (res.entries ?? []).map((en) => ({
+        key: en.vpath,
+        name: en.name,
+        isDir: en.isDir,
+        lib: en.lib,
+        vpath: en.vpath,
+        time: en.modTime,
+        size: en.size,
+        kind: en.kind,
+        missing: en.missing,
+      })),
+    }
+  } catch {
+    toast('收藏夹内容读取失败', 'err')
+  }
 }
 // 把「我的收藏」里的条目拖到收藏夹卡片上:归入该夹(不移动磁盘文件)。
 function onFavDragStart(r: AggRow, ev: DragEvent) {
@@ -1359,26 +1393,6 @@ function onFavDragStart(r: AggRow, ev: DragEvent) {
   ev.dataTransfer.setData('text/plain', vp)
 }
 
-async function onFavDrop(f: { id: string; name: string }, vpaths: string[]) {
-  if (!vpaths.length) return
-  try {
-    await favFoldersAdd(f.id, vpaths)
-    toast(`已加入收藏夹「${f.name}」${vpaths.length} 项`, 'ok')
-    await reloadFavFolders()
-    scheduleCounts()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '加入收藏夹失败', 'err')
-  }
-}
-
-function closeCombo() {
-  comboOpen.value = null
-}
-function onComboChanged() {
-  void reloadFavFolders()
-  void loadAgg()
-  scheduleCounts()
-}
 /** 切换左侧范围/存储库时,收起内联的合集/收藏夹详情,避免串到别的范围。 */
 watch([aggScope, () => store.libId, () => store.path], () => {
   if (comboOpen.value) comboOpen.value = null
@@ -2175,7 +2189,6 @@ function downloadZipSelection() {
   void tasks.downloadZip(store.selectedVPaths, store.libName || '下载')
 }
 
-const showList = computed(() => store.exists && store.viewEntries.length > 0)
 /** 分页提示只在「目录列表」里出现:聚合视图、按类型视图、库入口页都不该出现。 */
 const showLoadMore = computed(
   () => !aggScope.value && !typeKind.value && !!store.libId && store.entries.length < store.total,
@@ -2348,24 +2361,97 @@ const showLoadMore = computed(
       <div ref="mainRef" class="browse__main" @scroll.passive="onMainScroll">
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
-      <div v-if="comboOpen" class="agg__combo" data-testid="agg-combo">
-        <ComboView
-          embedded
-          :kind-prop="comboOpen.kind"
-          :id-prop="comboOpen.id"
-          :name-prop="comboOpen.name"
-          @back="closeCombo"
-          @changed="onComboChanged"
-        />
-      </div>
-      <div v-else-if="aggScope" class="agg">
+      <div v-if="aggScope" class="agg">
         <!-- 我的收藏:收藏夹分组条(文件夹样式卡片;把收藏的文件拖上去即归入) -->
-        <FavFolderBar
-          v-if="aggScope === 'favorites'"
-          :folders="favFolders"
-          @open="openFavFolder"
-          @drop="onFavDrop"
-        />
+        <!-- 我的收藏:先展示收藏夹(文件夹样式卡片);双击下钻夹内内容 -->
+        <div v-if="aggScope === 'favorites' && !favDrill && favFolders.length" class="favmain">
+          <div class="favmain__grid">
+            <div
+              v-for="f in favFolders"
+              :key="f.id"
+              class="favfoldercard"
+              :class="{ 'is-cur': aggRow?.key === 'favfolder:' + f.id }"
+              @click="onFavCardClick(f)"
+              @dblclick="openFavFolder(f)"
+            >
+              <div class="favfoldercard__ic"><LnIcon name="folder" :size="30" /></div>
+              <div class="favfoldercard__name" :title="f.name">{{ f.name }}</div>
+              <div class="favfoldercard__meta">{{ f.count }} 项</div>
+            </div>
+          </div>
+          <div v-if="looseFavRows.length" class="favmain__loose-h">散落的收藏</div>
+        </div>
+        <!-- 收藏夹下钻:夹内条目页内展开(不跳「我的文件」) -->
+        <div v-if="aggScope === 'favorites' && favDrill" class="agg__drill">
+          <div class="drill__bar">
+            <LnBtn variant="ghost" size="sm" icon="back" @click="favDrill = null">返回收藏夹</LnBtn>
+            <span class="drill__title">{{ favDrill.folder.name }}</span>
+            <small class="drill__count">{{ favDrill.rows.length }} 项</small>
+          </div>
+          <div class="agg__grid">
+            <div
+              v-for="r in favDrill.rows"
+              :key="r.key"
+              class="aggcard"
+              :class="{ 'is-cur': aggRow?.key === r.key }"
+              @click="onAggCardClick(r)"
+              @dblclick="openAggRow(r)"
+            >
+              <button class="aggcard__main" type="button">
+                <div class="aggcard__thumb"><LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="26" /></div>
+                <div class="aggcard__name">{{ r.name }}</div>
+                <div class="aggcard__meta">{{ r.sub || (r.libName ? r.libName + ' · ' + (r.path || '/') : '') }}</div>
+              </button>
+              <button class="aggcard__more" type="button" title="更多操作" data-testid="agg-more" @click="onAggMenu(r, $event)"><LnIcon name="more" :size="14" /></button>
+            </div>
+          </div>
+          <LnEmptyState v-if="!favDrill.rows.length" compact icon="star" title="收藏夹是空的" hint="把文件收藏后拖进收藏夹即可归类" />
+        </div>
+        <!-- 合集下钻:双击合集在当前界面进入下一层(不弹窗) -->
+        <div v-if="aggScope === 'collections' && collDrill" class="agg__drill">
+          <div class="drill__bar">
+            <LnBtn variant="ghost" size="sm" icon="back" @click="collDrill = null; collDrillFolder = null">返回合集</LnBtn>
+            <span class="drill__title">{{ collDrill.name }}</span>
+            <small class="drill__count">{{ collDrill.entries.length }} 项</small>
+          </div>
+          <div v-if="collDrillFolder" class="collview">
+            <div class="collview__head">
+              <LnIcon name="folder" :size="15" />
+              <span>{{ collDrillFolder.name }}</span>
+              <LnBtn variant="ghost" size="sm" icon="back" @click="collDrillFolder = null">返回合集</LnBtn>
+            </div>
+            <div class="agg__grid">
+              <div
+                v-for="en in collDrillFolder.entries"
+                :key="en.vpath"
+                class="aggcard"
+                :class="{ 'is-cur': aggRow?.key === en.vpath }"
+                @click="openCollDrillFolderEntry(en)"
+              >
+                <button class="aggcard__main" type="button">
+                  <div class="aggcard__thumb"><LnIcon :name="en.isDir ? 'folder' : fileIcon(en.vpath.split('/').filter(Boolean).pop() ?? en.vpath, false)" :size="26" /></div>
+                  <div class="aggcard__name">{{ en.vpath.split('/').filter(Boolean).pop() }}</div>
+                  <div class="aggcard__meta">{{ en.isDir ? '文件夹' : '文件' }}</div>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div v-else class="agg__grid">
+            <div
+              v-for="en in collDrill.entries"
+              :key="en.vpath"
+              class="aggcard"
+              :class="{ 'is-cur': aggRow?.key === en.vpath }"
+              @click="openCollDrillEntry(en.vpath)"
+            >
+              <button class="aggcard__main" type="button">
+                <div class="aggcard__thumb"><LnIcon :name="en.isDir ? 'folder' : fileIcon(en.vpath.split('/').filter(Boolean).pop() ?? en.vpath, false)" :size="26" /></div>
+                <div class="aggcard__name">{{ en.vpath.split('/').filter(Boolean).pop() }}</div>
+                <div class="aggcard__meta">{{ en.isDir ? '文件夹' : '文件' }}</div>
+              </button>
+            </div>
+          </div>
+        </div>
         <!-- 回收站:表格 + 多选(参考设计稿:名称 / 大小 / 原位置 / 删除时间 / 剩余 + 恢复·彻底删除) -->
         <div v-if="aggScope === 'trash' && aggSorted.length && store.mode === 'list'" class="trash" data-testid="trash-table">
           <div class="trash__head">
@@ -2417,11 +2503,12 @@ const showLoadMore = computed(
         </div>
         <div
           v-else-if="aggSorted.length"
+          v-if="!(aggScope === 'favorites' && favDrill) && !(aggScope === 'collections' && collDrill)"
           class="agg__grid"
           :class="{ 'agg__grid--list': store.mode === 'list', 'agg__grid--shares': aggScope === 'shares' && store.mode === 'grid' }"
         >
           <div
-            v-for="r in aggSorted"
+            v-for="r in (aggScope === 'favorites' ? looseFavRows : aggSorted)"
             :key="r.key"
             class="aggcard"
             :class="{ 'is-cur': aggRow?.key === r.key, 'aggcard--share': aggScope === 'shares', 'aggcard--drag': aggScope === 'favorites' }"
@@ -2553,7 +2640,7 @@ const showLoadMore = computed(
         @retry="store.refresh()"
       />
       <LnEmptyState
-        v-else-if="!showList && store.typeFilter !== 'all' && store.entries.length > 0"
+        v-else-if="!(store.exists && store.viewEntries.length > 0) && store.typeFilter !== 'all' && store.entries.length > 0"
         icon="filter"
         data-testid="filter-empty"
         title="当前筛选下没有文件"
@@ -2568,7 +2655,7 @@ const showLoadMore = computed(
         >查看全部</LnBtn>
       </LnEmptyState>
       <LnEmptyState
-        v-else-if="!showList"
+        v-else-if="!(store.exists && store.viewEntries.length > 0)"
         icon="folder"
         :title="'这里是空的'"
         hint="把文件拖进页面即可上传"
@@ -2857,63 +2944,6 @@ const showLoadMore = computed(
         >
           创建
         </LnBtn>
-      </template>
-    </LnModal>
-
-    <!-- 合集内容(双击合集行):媒体原地打开、目录页内展开、文档跳到所在目录 -->
-    <LnModal
-      :model-value="!!collRow || !!collFolder"
-      :title="collModalTitle"
-      width="520px"
-      @update:model-value="(v: boolean) => { if (!v) { collRow = null; collFolder = null } }"
-    >
-      <!-- 目录页内展开视图 -->
-      <div v-if="collFolder">
-        <p class="collview__crumb">
-          <button type="button" class="collview__crumb-back" @click="collFolder = null">
-            <LnIcon name="chevron-left" :size="14" /> 返回合集
-          </button>
-          <span>目录 · {{ collFolder.path }}</span>
-        </p>
-        <div class="collview">
-          <button
-            v-for="entry in collFolder.entries"
-            :key="entry.vpath"
-            class="collview__item"
-            type="button"
-            data-testid="collview-item"
-            :title="entry.vpath"
-            @click="openCollFolderEntry(entry)"
-          >
-            <LnIcon :name="entry.isDir ? 'folder' : 'file'" :size="15" />
-            <span class="collview__name">{{ entry.vpath.split('/').pop() }}</span>
-            <span class="collview__path">{{ entry.vpath }}</span>
-          </button>
-          <p v-if="!collFolder.entries.length" class="collview__hint">这个目录是空的。</p>
-        </div>
-      </div>
-      <!-- 合集条目视图 -->
-      <div v-else>
-        <p class="collview__hint">共 {{ collRow?.lines?.length ?? 0 }} 项内容,媒体原地打开、目录页内展开、文档跳到它所在的目录。</p>
-        <div class="collview">
-          <button
-            v-for="entry in collRow?.collEntries ?? []"
-            :key="entry.vpath"
-            class="collview__item"
-            type="button"
-            data-testid="collview-item"
-            :title="entry.vpath"
-            @click="openCollEntry(entry.vpath)"
-          >
-            <LnIcon :name="entry.isDir ? 'folder' : 'file'" :size="15" />
-            <span class="collview__name">{{ entry.vpath.split('/').pop() }}</span>
-            <span class="collview__path">{{ entry.vpath }}</span>
-          </button>
-          <p v-if="!(collRow?.collEntries?.length ?? 0)" class="collview__hint">这个合集还没有内容。</p>
-        </div>
-      </div>
-      <template #footer>
-        <LnBtn variant="ghost" @click="collRow = null; collFolder = null">关闭</LnBtn>
       </template>
     </LnModal>
 
@@ -3655,8 +3685,31 @@ const showLoadMore = computed(
 .agg__grid--list .aggcard__more { position: static; margin-left: var(--sp-2); flex: none; opacity: 1; }
 
 /* 内联在「我的收藏 / 我的合集」里的合集详情(不跳转) */
-.agg__combo { padding: 0 0 var(--sp-5); }
-.agg__combo :deep(.combo__head) { margin-top: 0; }
+.agg__drill { padding: var(--sp-4) 0 var(--sp-5); }
+.drill__bar { display: flex; align-items: center; gap: var(--sp-3); padding: 2px 2px var(--sp-4); }
+.drill__title { font-size: 15px; font-weight: 600; color: var(--l-text); }
+.drill__count { font-size: 12px; color: var(--l-text-muted); }
+
+/* 我的收藏:收藏夹像文件夹一样展示(单击选中,双击下钻) */
+.favmain { padding: var(--sp-4) 0 var(--sp-2); }
+.favmain__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
+.favmain__loose-h { margin-top: var(--sp-5); font-size: 12px; font-weight: 600; color: var(--l-text-muted); letter-spacing: .04em; }
+.favfoldercard {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: var(--sp-4) var(--sp-3); border-radius: var(--radius-md);
+  background: var(--l-surface); border: 1px solid var(--l-border);
+  cursor: pointer; transition: border-color .15s, background .15s;
+}
+.favfoldercard:hover { border-color: var(--l-primary); background: var(--l-surface-high); }
+.favfoldercard.is-cur { border-color: var(--l-primary); box-shadow: inset 0 0 0 2px var(--l-primary); }
+.favfoldercard__ic { color: var(--l-accent, #e8a33d); }
+.favfoldercard__name { font-size: 13px; font-weight: 500; color: var(--l-text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.favfoldercard__meta { font-size: 11px; color: var(--l-text-muted); }
+
+/* 合集下钻里的目录展开层 */
+.collview { padding: var(--sp-4) 0 var(--sp-2); }
+.collview__head { display: flex; align-items: center; gap: var(--sp-2); padding: 2px 2px var(--sp-4); color: var(--l-text-soft); }
+.collview__head span { font-size: 14px; font-weight: 600; color: var(--l-text); }
 
 /* 分享卡在列表模式下压成一行(头部 + 字段 + 操作) */
 .agg__grid--list .aggcard--share { min-height: 56px; }
