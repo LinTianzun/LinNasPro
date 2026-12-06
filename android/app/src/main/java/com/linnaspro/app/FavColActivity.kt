@@ -1677,10 +1677,13 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         ui.colDirLoading = true
         lifecycleScope.launch {
             val rows = withContext(Dispatchers.IO) {
+                val base = vpath.trimEnd('/')
                 runCatching {
+                    // /api/ls 的条目不带 vpath(只有 name/isDir/size),这里按父目录拼回。
                     client.ls(vpath).entries.map {
-                        CollectionEntry(it.vpath.orEmpty(), it.name, it.isDir, 0)
-                    }.filter { it.vpath.isNotEmpty() }
+                        val vp = it.vpath?.takeIf { p -> p.isNotEmpty() } ?: "$base/${it.name}"
+                        CollectionEntry(vp, it.name, it.isDir, 0)
+                    }
                 }.getOrDefault(emptyList())
             }
             ui.colDirLoading = false
