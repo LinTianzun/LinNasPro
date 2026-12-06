@@ -1868,4 +1868,7 @@
     <string name="space_day_format">M月d日 EEEE</string>
     <string name="favcol_subdir_empty_hint">这个目录里还没有加入合集的内容</string>
     <string name="favcol_open_in_files">在文件页打开</string>
+    <string name="favcol_view_grid">切换为网格视图</string>
+    <string name="favcol_view_list">切换为列表视图</string>
+    <string name="favcol_media_section">合集里的内容</string>
 </resources>

@@ -17,6 +17,7 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -83,7 +84,7 @@ class VaultActivity : AppCompatActivity() {
             LinNasTheme {
                 VaultScreen(
                     ui = ui,
-                    onBack = { finish() },
+                    onBack = { vaultBack() },
                     onLock = { lockNow() },
                     onUnlock = { promptUnlock() },
                     onFavorites = { if (vt == null) toast(getString(R.string.vault_please_unlock)) else showVaultFavorites() },
@@ -123,10 +124,35 @@ class VaultActivity : AppCompatActivity() {
                     onToggle = { item -> if (!item.up) toggleVaultSelection(item.rel) },
                     onCancelSelection = { exitVaultSelection() },
                     onBatchActions = { showBatchActions() },
+                    path = vaultPath,
+                    onNavigatePath = { target ->
+                        if (target != vaultPath) {
+                            vaultPath = target
+                            loadList()
+                        }
+                    },
                 )
             }
         }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = vaultBack()
+        })
         enter()
+    }
+
+    /**
+     * 返回:在子目录里先退一层,已解锁且已在根目录时改为「锁屏」而不是退出页面。
+     * 系统返回手势(侧滑)走的也是这里,避免手一滑就把保险箱整个关掉。
+     */
+    private fun vaultBack() {
+        when {
+            vaultPath.isNotEmpty() -> {
+                vaultPath = if (vaultPath.contains('/')) vaultPath.substringBeforeLast('/') else ""
+                loadList()
+            }
+            ui.unlocked -> lockNow()
+            else -> finish()
+        }
     }
 
     override fun onResume() {

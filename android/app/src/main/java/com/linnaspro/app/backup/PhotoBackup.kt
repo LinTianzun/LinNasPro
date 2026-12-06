@@ -350,6 +350,7 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
         val total = items.size
         val newKeys = mutableListOf<String>()
         var sinceCheck = 0
+        var consecutiveFail = 0
         var pausedRemote = false
         for (item in items) {
             // 已备份过的直接跳过,不重复上传
@@ -376,7 +377,9 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                         ?.use { it.length } ?: -1L
                 }
                 if (size <= 0) {
-                    failed++
+                    // 读不到文件大小(云相册占位、provider 异常等):算「跳过」而不是「失败」。
+                    // 计成失败会让首页一直挂着「有失败」,而且下次重跑还是同一张,永远好不了。
+                    skipped++
                     lastTs = maxOf(lastTs, item.dateAdded)
                     continue
                 }
@@ -397,6 +400,7 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                 BackupConfig.markUploaded(ctx, item.key)
                 newKeys += item.key
                 uploaded++
+                consecutiveFail = 0
                 lastTs = maxOf(lastTs, item.dateAdded)
                 BackupConfig.setLastTs(ctx, lastTs) // 逐条前移,避免失败重传
             } catch (e: LinNasProClient.UploadInterrupted) {
@@ -411,7 +415,11 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                 return Result.success()
             } catch (e: Exception) {
                 failed++
-                break // 出错就停,下次从 lastTs 续
+                lastTs = maxOf(lastTs, item.dateAdded)
+                // 单张失败不整批停:继续后面的照片;连续 3 张都失败(多半是网络/服务端挂了)才停,
+                // 下次从 lastTs 续跑。以前一张失败就 break,导致这一批永远停在同一个文件上。
+                if (++consecutiveFail >= 3) break
+                continue
             }
         }
         BackupConfig.setLastTs(ctx, lastTs)

@@ -82,13 +82,20 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
 
     private class UiState {
         var loading by mutableStateOf(true)
-        var tab by mutableStateOf(Tab.Collections)
+        var tab by mutableStateOf(Tab.Favorites)
         var collections by mutableStateOf<List<Collection>>(emptyList())
         var favorites by mutableStateOf<List<FavoritesStore.Ref>>(emptyList())
         var folders by mutableStateOf<List<FavFolder>>(emptyList())
         var error by mutableStateOf<String?>(null)
 
         /** 非空 = 正在看某个合集的内容(页内二级状态,不新开 Activity)。 */
+        /** true = 网格,false = 列表;收藏与合集共用这一个开关(记在本机偏好里)。 */
+        var grid by mutableStateOf(Prefs.getBool("favcol_grid", false))
+
+        /** 打开合集时展开出来的媒体(合集里常放文件夹,展开后才能直接看到/播放内容)。 */
+        var colMedia by mutableStateOf<List<Entry>>(emptyList())
+        var colMediaLoading by mutableStateOf(false)
+
         var openCol by mutableStateOf<Collection?>(null)
 
         /** 非空 = 正在合集内部浏览某个子目录(页内三级状态,像文件夹一样层进层出)。 */
@@ -117,6 +124,8 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         Prefs.init(applicationContext)
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
+        // 文件页的两个入口分别落在「我的收藏」/「合集」tab 上,省掉一次手动切换。
+        if (intent?.getStringExtra(EXTRA_TAB) == "collections") ui.tab = Tab.Collections
         setContent {
             LinNasTheme { FavColScreen() }
         }
@@ -228,6 +237,27 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
+                // 列表 / 网格切换:收藏、合集、合集内三种列表态都跟随同一个开关。
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            Haptics.selection(view)
+                            ui.grid = !ui.grid
+                            Prefs.setBool("favcol_grid", ui.grid)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(if (ui.grid) R.drawable.ic_list else R.drawable.ic_grid),
+                        stringResource(
+                            if (ui.grid) R.string.favcol_view_list else R.string.favcol_view_grid,
+                        ),
+                        tint = lin.textDim,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -310,6 +340,19 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                         actionLabel = stringResource(R.string.favcol_new),
                         onAction = { newCollectionDialog() },
                     )
+                    ui.tab == Tab.Collections && ui.grid -> LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        gridItems(ui.collections, key = { it.id }) { col ->
+                            CollectionGridTile(col) { openCollection(col) }
+                        }
+                    }
                     ui.tab == Tab.Collections -> LazyColumn(
                         Modifier.fillMaxSize(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -331,6 +374,27 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                                 stringResource(R.string.favorites_empty_title),
                                 stringResource(R.string.favorites_empty_hint),
                             )
+                        } else if (ui.grid) {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(3),
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                    start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp,
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                gridItems(ui.folders, key = { "folder:" + it.id }) { f ->
+                                    FolderGridTile(f) { openFolder(f) }
+                                }
+                                gridItems(loose, key = { "fav:" + it.vpath }) { ref ->
+                                    FavGridTile(
+                                        ref,
+                                        onClick = { openFavorite(ref) },
+                                        onMore = { favoriteActions(ref, null) },
+                                    )
+                                }
+                            }
                         } else {
                             LazyColumn(
                                 Modifier.fillMaxSize(),
@@ -564,7 +628,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
 
     @Composable
     private fun CollectionDetail(col: Collection) {
-        // 文件浏览模式:根层列合集里的条目;点目录进下一层,列出该目录下的子目录(按合集内条目聚合)与文件。
+        // 文件浏览模式:根层列合集里的条目;点目录进下一层,列出该目录下的子目录与文件。
         val dir = ui.colPath
         val prefix = if (dir.isNullOrEmpty()) null else dir.trimEnd('/') + "/"
         val dirs = ArrayList<CollectionEntry>()
@@ -589,13 +653,25 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                 }
             }
         }
-        if (dirs.isEmpty() && subs.isEmpty() && files.isEmpty()) {
+        // 合集里放的常常是文件夹:根层把展开出来的媒体一并列出,避免打开合集像「没有内容」。
+        val media = if (prefix == null) {
+            val shown = files.map { it.vpath }.toSet()
+            ui.colMedia.filter { it.vpath != null && it.vpath !in shown }
+        } else {
+            emptyList()
+        }
+
+        if (dirs.isEmpty() && subs.isEmpty() && files.isEmpty() && media.isEmpty()) {
             if (prefix == null) {
-                EmptyStateCard(
-                    EmptyKind.Media,
-                    stringResource(R.string.favcol_detail_empty),
-                    stringResource(R.string.favcol_detail_empty_hint),
-                )
+                if (ui.colMediaLoading) {
+                    Box(Modifier.fillMaxSize()) { SubLoading() }
+                } else {
+                    EmptyStateCard(
+                        EmptyKind.Media,
+                        stringResource(R.string.favcol_detail_empty),
+                        stringResource(R.string.favcol_detail_empty_hint),
+                    )
+                }
             } else {
                 EmptyStateCard(
                     EmptyKind.Files,
@@ -607,6 +683,61 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             }
             return
         }
+
+        if (ui.grid) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                gridItems(subs.keys.toList(), key = { "sub:" + it }) { name ->
+                    GridTile(
+                        title = name,
+                        subtitle = stringResource(R.string.favcol_folder_sub, subs[name] ?: 0),
+                        thumbUrl = null,
+                        iconRes = R.drawable.ic_folder,
+                        onClick = { ui.colPath = prefix + name },
+                    )
+                }
+                gridItems(dirs, key = { "dir:" + it.vpath }) { e ->
+                    GridTile(
+                        title = e.name,
+                        subtitle = null,
+                        thumbUrl = entryThumb(e),
+                        iconRes = R.drawable.ic_folder,
+                        onClick = { openEntry(e) },
+                    )
+                }
+                gridItems(files, key = { "file:" + it.vpath }) { e ->
+                    GridTile(
+                        title = e.name,
+                        subtitle = null,
+                        thumbUrl = entryThumb(e),
+                        iconRes = if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file,
+                        playable = isPlayable(e.name),
+                        onClick = { openEntry(e) },
+                        onMore = { collectionItemActions(col, e) },
+                    )
+                }
+                gridItems(media, key = { "media:" + it.vpath.orEmpty() }) { m ->
+                    val vp = m.vpath.orEmpty()
+                    GridTile(
+                        title = m.name,
+                        subtitle = null,
+                        thumbUrl = if (isImage(m.name) || isPlayable(m.name)) client.thumbUrl(vp) else null,
+                        iconRes = R.drawable.ic_file,
+                        playable = isPlayable(m.name),
+                        onClick = { openEntry(CollectionEntry(vp, m.name, false, 0)) },
+                    )
+                }
+            }
+            return
+        }
+
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
@@ -629,7 +760,174 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                     onMore = { collectionItemActions(col, e) },
                 )
             }
+            if (media.isNotEmpty()) {
+                item(key = "hdr:media") {
+                    Text(
+                        stringResource(R.string.favcol_media_section),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = LocalLinNasColors.current.textDim,
+                        modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
+                    )
+                }
+                items(media, key = { "media:" + it.vpath.orEmpty() }) { m ->
+                    val vp = m.vpath.orEmpty()
+                    CollectionEntryRow(
+                        CollectionEntry(vp, m.name, false, 0),
+                        onClick = { openEntry(CollectionEntry(vp, m.name, false, 0)) },
+                    )
+                }
+            }
         }
+    }
+
+    /** 合集条目的缩略图:图片/音视频走缩略图,其它返回 null(用图标砖)。 */
+    private fun entryThumb(e: CollectionEntry): String? =
+        if (!e.isDir && (isImage(e.name) || isPlayable(e.name))) client.thumbUrl(e.vpath) else null
+
+    /** 通用网格瓦片:方形缩略区(或图标) + 名称 + 可选副标题 + 可选「更多」。 */
+    @Composable
+    private fun GridTile(
+        title: String,
+        subtitle: String?,
+        thumbUrl: String?,
+        iconRes: Int,
+        playable: Boolean = false,
+        onClick: () -> Unit,
+        onMore: (() -> Unit)? = null,
+    ) {
+        val lin = LocalLinNasColors.current
+        val view = LocalView.current
+        val interaction = rememberPressSource()
+        Column(
+            Modifier
+                .linPressScale(interaction, pressedScale = 0.97f, pressedAlpha = 0.88f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(linCardBackground(raised = true))
+                .border(1.dp, lin.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                .clickable(interactionSource = interaction, indication = null) {
+                    Haptics.tap(view)
+                    onClick()
+                }
+                .padding(6.dp),
+        ) {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(lin.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (thumbUrl != null) {
+                    Thumb(thumbUrl, Modifier.fillMaxSize())
+                } else {
+                    Icon(
+                        painterResource(iconRes), null,
+                        tint = lin.primary, modifier = Modifier.size(24.dp),
+                    )
+                }
+                if (playable) {
+                    Box(
+                        Modifier.size(24.dp).clip(RoundedCornerShape(999.dp))
+                            .background(androidx.compose.ui.graphics.Color(0x66000000)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_play), null,
+                            tint = androidx.compose.ui.graphics.Color.White,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                }
+                if (onMore != null) {
+                    Box(Modifier.align(Alignment.TopEnd)) { MiniMoreButton(onMore) }
+                }
+            }
+            Text(
+                title,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = lin.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 3.dp, end = 3.dp, top = 7.dp),
+            )
+            Text(
+                subtitle ?: " ",
+                fontSize = 10.sp,
+                color = lin.textDim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 3.dp, end = 3.dp, top = 1.dp, bottom = 1.dp),
+            )
+        }
+    }
+
+    /** 瓦片右上角的小号「更多」(整块 26dp,不挡缩略图)。 */
+    @Composable
+    private fun MiniMoreButton(onClick: () -> Unit) {
+        val lin = LocalLinNasColors.current
+        val view = LocalView.current
+        Box(
+            Modifier.size(26.dp).clip(RoundedCornerShape(9.dp))
+                .background(lin.ink.copy(alpha = 0.42f))
+                .clickable {
+                    Haptics.tap(view)
+                    onClick()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_more), null,
+                tint = lin.text.copy(alpha = 0.92f), modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+
+    /** 合集瓦片:优先用合集里第一张媒体当封面,没有就用图标砖。 */
+    @Composable
+    private fun CollectionGridTile(col: Collection, onClick: () -> Unit) {
+        val cover = col.entries.firstOrNull { !it.isDir && (isImage(it.name) || isPlayable(it.name)) }
+        GridTile(
+            title = col.name,
+            subtitle = stringResource(R.string.favcol_folder_sub, col.entries.size),
+            thumbUrl = cover?.let { client.thumbUrl(it.vpath) },
+            iconRes = R.drawable.ic_grid,
+            onClick = onClick,
+        )
+    }
+
+    /** 收藏夹瓦片:和文件夹同一套外观。 */
+    @Composable
+    private fun FolderGridTile(f: FavFolder, onClick: () -> Unit) {
+        GridTile(
+            title = f.name,
+            subtitle = stringResource(R.string.favcol_folder_sub, f.count),
+            thumbUrl = null,
+            iconRes = R.drawable.ic_folder,
+            onClick = onClick,
+        )
+    }
+
+    /** 收藏瓦片:图片/音视频走缩略图,其它走类型图标。 */
+    @Composable
+    private fun FavGridTile(
+        ref: FavoritesStore.Ref,
+        onClick: () -> Unit,
+        onMore: (() -> Unit)? = null,
+    ) {
+        GridTile(
+            title = ref.name,
+            subtitle = null,
+            thumbUrl = if (!ref.isDir && (isImage(ref.name) || isPlayable(ref.name))) {
+                client.thumbUrl(ref.vpath)
+            } else {
+                null
+            },
+            iconRes = if (ref.isDir) R.drawable.ic_folder else R.drawable.ic_file,
+            playable = isPlayable(ref.name),
+            onClick = onClick,
+            onMore = onMore,
+        )
     }
 
     /** 合集内的子目录行:与文件页/收藏夹同一套「文件夹」外观,点进入下一层。 */
@@ -684,7 +982,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     private fun CollectionEntryRow(
         e: CollectionEntry,
         onClick: () -> Unit,
-        onMore: () -> Unit,
+        onMore: (() -> Unit)? = null,
     ) {
         val lin = LocalLinNasColors.current
         val view = LocalView.current
@@ -744,7 +1042,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            MoreButton(onMore)
+            if (onMore != null) MoreButton(onMore)
         }
     }
 
@@ -1384,6 +1682,27 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     private fun openCollection(col: Collection) {
         ui.openCol = col
         ui.colPath = null
+        ui.colMedia = emptyList()
+        ui.colMediaLoading = true
+        // 合集里放的常常是文件夹,光看条目会像「没有内容」:把里面的媒体按类型展开出来,
+        // 打开合集就能直接看到/播放;文件夹仍可继续下钻。
+        lifecycleScope.launch {
+            val media = withContext(Dispatchers.IO) {
+                runCatching {
+                    val out = LinkedHashMap<String, Entry>()
+                    listOf("video", "image", "audio").forEach { kind ->
+                        client.collectionMedia(col.id, kind, 0, 300).forEach { e ->
+                            e.vpath?.let { out[it] = e }
+                        }
+                    }
+                    out.values.toList()
+                }.getOrDefault(emptyList())
+            }
+            if (ui.openCol?.id == col.id) {
+                ui.colMedia = media
+                ui.colMediaLoading = false
+            }
+        }
     }
 
     private fun openFavorite(ref: FavoritesStore.Ref) {
@@ -1423,8 +1742,11 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     companion object {
-        fun start(ctx: Context) {
-            ctx.startActivity(Intent(ctx, FavColActivity::class.java))
+        private const val EXTRA_TAB = "favcol_tab"
+        fun start(ctx: Context, collectionsTab: Boolean = false) {
+            val i = Intent(ctx, FavColActivity::class.java)
+            if (collectionsTab) i.putExtra(EXTRA_TAB, "collections")
+            ctx.startActivity(i)
         }
     }
 }

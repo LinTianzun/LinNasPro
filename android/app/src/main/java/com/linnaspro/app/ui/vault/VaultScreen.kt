@@ -1,4 +1,6 @@
 package com.linnaspro.app.ui.vault
+import androidx.compose.ui.platform.LocalView
+import com.linnaspro.app.Haptics
 
 import androidx.compose.ui.res.stringResource
 import android.widget.ImageView
@@ -114,6 +116,8 @@ fun VaultScreen(
     onToggle: (VaultItem) -> Unit,
     onCancelSelection: () -> Unit,
     onBatchActions: () -> Unit,
+    path: String = "",
+    onNavigatePath: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
@@ -134,6 +138,7 @@ fun VaultScreen(
             LockedPanel(onUnlock = onUnlock, modifier = Modifier.weight(1f))
         } else {
             Column(Modifier.weight(1f)) {
+                VaultBreadcrumb(path = path, onNavigate = onNavigatePath)
                 if (ui.hint.isNotBlank()) {
                     Text(
                         text = ui.hint,
@@ -171,6 +176,57 @@ fun VaultScreen(
             }
         }
     }
+}
+
+/**
+ * 面包屑:保险箱 / 子目录 / 子目录…;点任意一段直接回到那一层。
+ * 根目录时整行不占位,避免空跑一行高度。
+ */
+@Composable
+private fun VaultBreadcrumb(path: String, onNavigate: (String) -> Unit) {
+    val colors = LocalLinNasColors.current
+    if (path.isBlank()) return
+    val segs = path.trim('/').split('/').filter { it.isNotBlank() }
+    if (segs.isEmpty()) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        CrumbChip(stringResource(R.string.vault_title), false) { onNavigate("") }
+        segs.forEachIndexed { i, name ->
+            Icon(
+                painterResource(R.drawable.ic_chevron), null,
+                tint = colors.textDim.copy(alpha = 0.7f),
+                modifier = Modifier.size(12.dp),
+            )
+            val target = segs.take(i + 1).joinToString("/")
+            CrumbChip(name, i == segs.lastIndex) { onNavigate(target) }
+        }
+    }
+}
+
+@Composable
+private fun CrumbChip(label: String, current: Boolean, onClick: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    val view = LocalView.current
+    Text(
+        text = label,
+        color = if (current) colors.text else colors.textDim,
+        fontSize = 11.5.sp,
+        fontWeight = if (current) FontWeight.Medium else FontWeight.Normal,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable {
+                Haptics.tap(view)
+                onClick()
+            }
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+    )
 }
 
 @Composable
