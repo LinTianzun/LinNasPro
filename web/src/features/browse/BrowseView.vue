@@ -458,6 +458,7 @@ async function loadAgg() {
           time: toSec(c.updatedAt),
           sub: `${entries.length} 项内容`,
           lines: entries.map((en) => en.vpath),
+          collEntries: entries.map((en) => ({ vpath: en.vpath, isDir: !!en.isDir })),
           stats: [
             { label: '条目数', value: `${entries.length} 项` },
             { label: '创建时间', value: fmtTime(toSec(c.createdAt) ?? 0) },
@@ -595,21 +596,44 @@ function openCollEntry(vpath: string) {
   const kind = fileKind(name)
   if (['image', 'video', 'audio'].includes(kind)) {
     // 媒体原地打开:从合集内容里筛出同类项建播放/查看列表,不离开当前页。
-    const lines = collRow.value?.lines ?? []
-    const list = lines
-      .filter((line) => fileKind(line.split('/').filter(Boolean).pop() ?? line) === kind)
-      .map((line) => ({ path: line, name: line.split('/').filter(Boolean).pop() ?? line }))
+    const entries = collRow.value?.collEntries ?? []
+    const list = entries
+      .filter((line) => !line.isDir && fileKind(line.vpath.split('/').filter(Boolean).pop() ?? line.vpath) === kind)
+      .map((line) => ({ path: line.vpath, name: line.vpath.split('/').filter(Boolean).pop() ?? line.vpath }))
     const idx = Math.max(0, list.findIndex((x) => x.path === vpath))
     if (list.length) {
       if (kind === 'image') viewer.show(list, idx)
       else player.play(list, idx, kind === 'audio' ? 'audio' : 'video')
     }
     collRow.value = null
+    collFolder.value = null
     return
   }
-  // 非媒体(文档等)保持跳转所在目录。
-  collRow.value = null
-  void locateAggRow({ key: vpath, name, isDir: false, lib: vpath.split('/')[1] ?? '', vpath })
+  // 目录条目:页内展开子内容(不跳「我的文件」)。
+  void openCollFolder(vpath, name)
+}
+
+/** 页内展开合集里的目录:拉子项列表填进同一个弹窗,可继续逐级展开。 */
+async function openCollFolder(vpath: string, name: string) {
+  try {
+    const res = await filesApi.ls(vpath, { limit: 500 })
+    collFolder.value = {
+      name,
+      path: vpath,
+      entries: (res.entries ?? []).map((it) => ({ vpath: vpath + '/' + it.name, isDir: !!it.isDir })),
+    }
+  } catch {
+    toast('目录读取失败', 'err')
+  }
+}
+
+/** 目录视图里点条目:子目录继续页内展开,媒体/文档走 openCollEntry。 */
+function openCollFolderEntry(entry: { vpath: string; isDir: boolean }) {
+  if (entry.isDir) {
+    void openCollFolder(entry.vpath, entry.vpath.split('/').filter(Boolean).pop() ?? entry.vpath)
+    return
+  }
+  openCollEntry(entry.vpath)
 }
 
 // ---------- 聚合行动作:收藏定位 / 回收站恢复与彻底删除 / 合集与分享的复制·统计·撤销 ----------
@@ -1300,6 +1324,10 @@ const rowMenu = ref<{ items: MenuItem[]; x: number; y: number; entry?: LsEntry; 
 const aggStats = ref<{ title: string; rows: { label: string; value: string }[] } | null>(null)
 /** 合集内容弹窗(双击合集行打开) */
 const collRow = ref<AggRow | null>(null)
+/** 合集弹窗标题:展开目录时显示目录名,否则合集名。 */
+const collModalTitle = computed(() => collFolder.value?.name ?? collRow.value?.name ?? '合集内容')
+/** 合集弹窗里页内展开的目录(点目录条目时填充,不跳「我的文件」)。 */
+const collFolder = ref<{ name: string; path: string; entries: { vpath: string; isDir: boolean }[] } | null>(null)
 /** 新建合集弹窗 */
 const newCollOpen = ref(false)
 const newCollName = ref('')
@@ -2841,32 +2869,60 @@ const showLoadMore = computed(
       </template>
     </LnModal>
 
-    <!-- 合集内容(双击合集行):点媒体条目原地打开,点文档跳到所在目录 -->
+    <!-- 合集内容(双击合集行):媒体原地打开、目录页内展开、文档跳到所在目录 -->
     <LnModal
-      :model-value="!!collRow"
-      :title="collRow?.name ?? '合集内容'"
+      :model-value="!!collRow || !!collFolder"
+      :title="collModalTitle"
       width="520px"
-      @update:model-value="(v: boolean) => { if (!v) collRow = null }"
+      @update:model-value="(v: boolean) => { if (!v) { collRow = null; collFolder = null } }"
     >
-      <p class="collview__hint">共 {{ collRow?.lines?.length ?? 0 }} 项内容,媒体原地打开,文档跳到它所在的目录。</p>
-      <div class="collview">
-        <button
-          v-for="line in collRow?.lines ?? []"
-          :key="line"
-          class="collview__item"
-          type="button"
-          data-testid="collview-item"
-          :title="line"
-          @click="openCollEntry(line)"
-        >
-          <LnIcon name="file" :size="15" />
-          <span class="collview__name">{{ line.split('/').pop() }}</span>
-          <span class="collview__path">{{ line }}</span>
-        </button>
-        <p v-if="!(collRow?.lines?.length ?? 0)" class="collview__hint">这个合集还没有内容。</p>
+      <!-- 目录页内展开视图 -->
+      <div v-if="collFolder">
+        <p class="collview__crumb">
+          <button type="button" class="collview__crumb-back" @click="collFolder = null">
+            <LnIcon name="chevron-left" :size="14" /> 返回合集
+          </button>
+          <span>目录 · {{ collFolder.path }}</span>
+        </p>
+        <div class="collview">
+          <button
+            v-for="entry in collFolder.entries"
+            :key="entry.vpath"
+            class="collview__item"
+            type="button"
+            data-testid="collview-item"
+            :title="entry.vpath"
+            @click="openCollFolderEntry(entry)"
+          >
+            <LnIcon :name="entry.isDir ? 'folder' : 'file'" :size="15" />
+            <span class="collview__name">{{ entry.vpath.split('/').pop() }}</span>
+            <span class="collview__path">{{ entry.vpath }}</span>
+          </button>
+          <p v-if="!collFolder.entries.length" class="collview__hint">这个目录是空的。</p>
+        </div>
+      </div>
+      <!-- 合集条目视图 -->
+      <div v-else>
+        <p class="collview__hint">共 {{ collRow?.lines?.length ?? 0 }} 项内容,媒体原地打开、目录页内展开、文档跳到它所在的目录。</p>
+        <div class="collview">
+          <button
+            v-for="entry in collRow?.collEntries ?? []"
+            :key="entry.vpath"
+            class="collview__item"
+            type="button"
+            data-testid="collview-item"
+            :title="entry.vpath"
+            @click="openCollEntry(entry.vpath)"
+          >
+            <LnIcon :name="entry.isDir ? 'folder' : 'file'" :size="15" />
+            <span class="collview__name">{{ entry.vpath.split('/').pop() }}</span>
+            <span class="collview__path">{{ entry.vpath }}</span>
+          </button>
+          <p v-if="!(collRow?.collEntries?.length ?? 0)" class="collview__hint">这个合集还没有内容。</p>
+        </div>
       </div>
       <template #footer>
-        <LnBtn variant="ghost" @click="collRow = null">关闭</LnBtn>
+        <LnBtn variant="ghost" @click="collRow = null; collFolder = null">关闭</LnBtn>
       </template>
     </LnModal>
 

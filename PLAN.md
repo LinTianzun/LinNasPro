@@ -1,9 +1,11 @@
-﻿# LinNasPro — 本地云盘/NAS 方案与版本路线图
+# LinNasPro — 本地云盘/NAS 方案与版本路线图
 
 > **合并说明（2026-12-05）**：本分支与 `main` 合并。`main` 侧的 Android 1.9.x（Compose 化、i18n 第四期、SSE 任务帧等 104 个提交）已合入代码，`main` 侧 Android 1.9.x 的逐条用户可见变更见 `main` 上原有 CHANGELOG 条目，本次合并只在顶部记录整合本身。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 
 > 当前组件版本（2026-12-06）：Windows 服务端 **1.18.25**；Android 客户端 **1.9.83**（`versionCode` 185）；Web 管理端 **2.3.8**（Vue 3 重构版,P0~P5 全部交付,已切换为内嵌 UI,后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)）。发布流程见根目录 [RELEASING.md](RELEASING.md)。
+
+> **已完成（2026-12-06，Web 体验修复第二批：侧边栏整行 / 合集目录页内展开 / 页内播放查看 / 图片抖动真因 / 设备名与运行状态）**：用户复测五项反馈落地——① 设置侧边栏选中效果与侧栏宽度不一致：真因是导航项 `button` 在 flex 列里宽度塌成内容宽（实测 98px），补 `width: 100%` 后满行（浏览器实测 214px 与列表同宽）；② 「我的合集」点文件夹仍跳「我的文件」：合集条目改为 `collEntries`（含目录标记），点目录在弹窗内 `filesApi.ls` 拉子项页内展开（可逐级、返回合集），媒体原地打开、文档仍跳目录；③ 媒体库点播放 / 查看仍全屏：新增页内视频播放器（`vidOpen`，video controls + 上一部 / 下一部 + x/N）与页内图片查看器（`imgOpen`，上一张 / 下一张），浏览器实测两者均页内打开、视频 readyState 4；④ 图片尺寸抖动真因：虚拟网格 `content-visibility: auto` 用 260px 估算离屏卡高，滚入视口真实高度不同造成跳变，移除该规则（分帧渲染保留）；⑤ 首页照片备份「设备未运行」误报：判定此前只看 `lastTs`（旧值），改为 `max(ranAt, lastTs)`，设备名优先设备管理别名。验证：Web Vitest 46 文件 332 例 + `vue-tsc` 全绿；服务端 1.18.25 exe 重建（含本批 UI）并重启，浏览器实测侧边栏整行 / 页内视频 / 页内图片均生效。
 
 > **已完成（2026-12-06，Web/服务端体验修复：照片备份设备合并 + 别名 / 合集原地播放 / 播放器与查看器增强）**：用户反馈四项——①「我的合集」点合集内文件仍跳「我的文件」目录（应原地播放）；②照片备份设备重复出现且显示机型名而非设置别名；③媒体库点图片尺寸抖动、下方图未加载；④需要专门的视频播放 / 图片查看界面。落地：服务端 `handleBackupDevices` 改输出合并视图（同机型多上报 ID 合并为一条、计数累加、别名按设备注册表换算带入，`deviceRegistryID` 与 `devices.go` 展示 ID 算法对齐）；Web 备份区块显示优先别名；BrowseView 合集弹窗点媒体走查看器 / 播放器原地打开（文档仍跳目录定位）；MediaView 删除重复 `aspect-ratio: 4/3` 规则统一 1/1 + 占位底色；ImageViewer 加相邻图预加载 / 加载 spinner / 淡入 / 底部计数；PlayerModal 标题栏加所在目录副标题、选集抽屉更名播放列表。设置侧边栏「选中只有文字」核实为旧 exe 误会（`SettingsNav.vue` 自 2026-12-04 起已是整行主色实心胶囊，UI 内嵌在 exe，重建即生效）。新增 `backup_devices_test.go` 合并 + 别名用例；验证：Go 全量 `go test ./...` + `go vet`、Web Vitest 46 文件 332 例 + `vue-tsc` 全绿；服务端 exe 已重建（含 Web 修复）。
 

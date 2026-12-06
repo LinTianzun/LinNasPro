@@ -163,6 +163,7 @@ const groups = computed(() =>
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+  width: 100%;
   min-height: 38px;
   padding: 0 10px 0 12px;
   border-radius: 10px;

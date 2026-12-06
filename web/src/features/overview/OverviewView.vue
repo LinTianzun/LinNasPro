@@ -197,17 +197,24 @@ const kindRows = computed(() => [
 ])
 
 // ---- KPI:照片备份 ----
+// 展示名优先设备管理别名(与设备页一致),stale 判定取 ranAt/lastTs 较新者。
+// ranAt 是最近一次成功备份(服务端 merge 后写入),lastTs 是最后一次上报;设备刚
+// 备份过却因旧 lastTs 误报「未运行」是上一版的问题。
+function devName(d: { alias?: string; name?: string; id: string }): string {
+  return (d.alias || d.name || d.id.slice(0, 8)) ?? ''
+}
+function devActiveAt(d: { ranAt?: number; lastTs?: number }): number {
+  return Math.max(d.ranAt ?? 0, d.lastTs ?? 0)
+}
 const backupStat = computed(() => {
   const list = devices.value ?? []
+  const now = Date.now()
   const total = list.length
-  const ok = list.filter((d) => d.lastTs > 0 && Date.now() - d.lastTs * 1000 < WEEK_MS).length
-  const names = list
-    .slice(0, 3)
-    .map((d) => d.name || d.id)
-    .join(' · ')
-  const stale = list.find((d) => d.lastTs > 0 && Date.now() - d.lastTs * 1000 >= WEEK_MS)
+  const ok = list.filter((d) => devActiveAt(d) > 0 && now - devActiveAt(d) * 1000 < WEEK_MS).length
+  const names = list.slice(0, 3).map((d) => devName(d)).join(' · ')
+  const stale = list.find((d) => devActiveAt(d) > 0 && now - devActiveAt(d) * 1000 >= WEEK_MS)
   const staleText = stale
-    ? (stale.name || stale.id) + ' 已 ' + Math.floor((Date.now() - stale.lastTs * 1000) / 86400000) + ' 天未运行'
+    ? devName(stale) + ' 已 ' + Math.floor((now - devActiveAt(stale) * 1000) / 86400000) + ' 天未运行'
     : ''
   return { total, ok, names, staleText, pct: total > 0 ? Math.round((ok / total) * 100) : 0 }
 })

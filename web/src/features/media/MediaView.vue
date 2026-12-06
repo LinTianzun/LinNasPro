@@ -17,11 +17,11 @@ import {
   type MediaStats,
   type MediaType,
 } from '@/api/modules/media'
-import { info as fileInfo, rawDownloadUrl, thumbUrl, type InfoResult } from '@/api/modules/files'
+import { info as fileInfo, rawDownloadUrl, rawUrl, thumbUrl, type InfoResult } from '@/api/modules/files'
+import { streamUrl } from '@/api/client'
 import { dupScan, dupStatus, overview, type DupStatus } from '@/api/modules/storage'
 import { useAppStore } from '@/stores/app'
 import { useTaskStore } from '@/stores/tasks'
-import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import { fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { buildTimeline, fmtDuration, monthRange } from '@/lib/mediaTimeline'
@@ -31,11 +31,17 @@ const router = useRouter()
 const route = useRoute()
 /** 音乐播放界面内联在媒体库里展示(不跳转),选中「播放」或点音频时打开。 */
 const playInline = ref(false)
+/** 页内视频播放器状态(点视频在当前页播放,不弹全屏 modal)。 */
+const vidOpen = ref(false)
+const vidList = ref<{ path: string; name: string }[]>([])
+const vidIndex = ref(0)
+/** 页内图片查看器状态(点图片在当前页查看,不弹全屏 viewer)。 */
+const imgOpen = ref(false)
+const imgList = ref<{ path: string; name: string }[]>([])
+const imgIndex = ref(0)
 const playStart = ref('')
 const app = useAppStore()
 const tasks = useTaskStore()
-const player = usePlayerStore()
-const viewer = useImageViewerStore()
 
 const TYPES: { key: MediaType; label: string; icon: string }[] = [
   { key: 'video', label: '视频', icon: 'video' },
@@ -114,7 +120,8 @@ function groupCollapsible(g: { items: unknown[] }): boolean {
 
 // 分帧渲染:大库一次性挂载全部卡片会卡顿,每帧最多追加 80 项,直到全部渲染完。
 const RENDER_BATCH = 80
-/** 列表超过该阈值时给网格加类,用 content-visibility 跳过离屏卡片的布局 / 绘制 */
+/** 列表超过该阈值时分帧渲染(RENDER_BATCH);不再用 content-visibility——
+ *  contain-intrinsic-size 估算高度与实际卡片高度不符,图片加载前后会跳变。 */
 const VIRTUAL_THRESHOLD = 200
 const renderedCount = ref(0)
 /** 当前可见(已渲染)的切片;hits 仍是完整数据 */
@@ -344,16 +351,20 @@ function thumbFailedOnce(p: string) {
 }
 const isThumbable = (h: IndexHit) => (type.value === 'image' || type.value === 'video') && !thumbFailed.value.has(h.path)
 
-/** 打开:图片 → 浏览器;音频/视频 → 播放器。音频单击即播放。 */
+/** 打开:图片 → 页内查看器;音频 → 页内播放界面;视频 → 页内播放器。均不跳页、不弹全屏。 */
 function openIn(list: { path: string; name: string }[], i: number) {
   if (i < 0) return
   if (type.value === 'image') {
-    viewer.show(list, i)
+    imgList.value = list
+    imgIndex.value = i
+    imgOpen.value = true
   } else if (type.value === 'audio') {
     // 音乐在当前页展开播放界面(不跳转)。
     openMusicInline(list[i]?.path)
   } else {
-    player.play(list, i, 'video')
+    vidList.value = list
+    vidIndex.value = i
+    vidOpen.value = true
   }
 }
 
@@ -378,8 +389,15 @@ function playCurrent() {
     return
   }
   if (type.value === 'audio') openMusicInline(list[0]?.path)
-  else if (type.value === 'image') viewer.show(list, 0)
-  else player.play(list, 0, 'video')
+  else if (type.value === 'image') {
+    imgList.value = list
+    imgIndex.value = 0
+    imgOpen.value = true
+  } else {
+    vidList.value = list
+    vidIndex.value = 0
+    vidOpen.value = true
+  }
 }
 
 /** 在当前页展开播放界面;path 指定时从这首开始播。 */
@@ -599,6 +617,76 @@ const sizeOptions = [
         <span class="med__player-hint">音乐播放界面 · {{ lib ? lib : '全部存储库' }}</span>
       </div>
       <MusicView embedded :init-lib="lib" :init-path="playStart" />
+    </div>
+
+    <!-- 页内视频播放器:点媒体卡片即在本页播放,不弹全屏 -->
+    <div v-if="vidOpen" class="med__player" data-testid="media-player-inline-video">
+      <div class="med__player-bar">
+        <button class="media__back" type="button" @click="vidOpen = false">
+          <LnIcon name="chevron-left" :size="15" /> 返回媒体库
+        </button>
+        <span class="med__player-hint">
+          视频播放界面 · {{ vidList[vidIndex]?.name ?? '' }}
+        </span>
+      </div>
+      <div class="med__player-stage">
+        <video
+          v-if="vidList[vidIndex]"
+          :src="streamUrl('/api/stream?vpath=' + encodeURIComponent(vidList[vidIndex]!.path))"
+          controls
+          autoplay
+          playsinline
+          data-testid="media-inline-video"
+        ></video>
+        <div class="med__player-nav">
+          <LnBtn variant="tonal" size="sm" :disabled="vidIndex === 0" @click="vidIndex--">
+            <LnIcon name="chevron-left" :size="15" /> 上一部
+          </LnBtn>
+          <span class="med__player-count">{{ vidIndex + 1 }} / {{ vidList.length }}</span>
+          <LnBtn
+            variant="tonal"
+            size="sm"
+            :disabled="vidIndex >= vidList.length - 1"
+            @click="vidIndex++"
+          >
+            下一部 <LnIcon name="chevron-right" :size="15" />
+          </LnBtn>
+        </div>
+      </div>
+    </div>
+
+    <!-- 页内图片查看器:点图片即在本页查看,不弹全屏 -->
+    <div v-if="imgOpen" class="med__player" data-testid="media-viewer-inline">
+      <div class="med__player-bar">
+        <button class="media__back" type="button" @click="imgOpen = false">
+          <LnIcon name="chevron-left" :size="15" /> 返回媒体库
+        </button>
+        <span class="med__player-hint">
+          图片查看界面 · {{ imgList[imgIndex]?.name ?? '' }}
+        </span>
+      </div>
+      <div class="med__player-stage med__player-stage--img">
+        <img
+          v-if="imgList[imgIndex]"
+          :src="rawUrl(imgList[imgIndex]!.path)"
+          alt=""
+          data-testid="media-inline-image"
+        />
+        <div class="med__player-nav">
+          <LnBtn variant="tonal" size="sm" :disabled="imgIndex === 0" @click="imgIndex--">
+            <LnIcon name="chevron-left" :size="15" /> 上一张
+          </LnBtn>
+          <span class="med__player-count">{{ imgIndex + 1 }} / {{ imgList.length }}</span>
+          <LnBtn
+            variant="tonal"
+            size="sm"
+            :disabled="imgIndex >= imgList.length - 1"
+            @click="imgIndex++"
+          >
+            下一张 <LnIcon name="chevron-right" :size="15" />
+          </LnBtn>
+        </div>
+      </div>
     </div>
 
     <div v-if="albumPrefix" class="media__crumb">
@@ -836,7 +924,7 @@ const sizeOptions = [
 
 .media__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3); }
 /* 大列表(>200 项):离屏卡片跳过布局 / 绘制,占位高度避免滚动条跳动 */
-.media__grid--virtual > .mcard { content-visibility: auto; contain-intrinsic-size: 260px; }
+.media__grid--virtual { /* 分帧渲染仍生效;content-visibility 已移除(高度估算导致图片加载前后跳变) */ }
 /* 收起预览固定一行:5 个文件 + 展开磁贴,窄屏等比压缩不换行 */
 .media__row { display: flex; gap: var(--sp-3); overflow: hidden; }
 .media__row > .mcard { flex: 1 1 0; min-width: 0; }
@@ -1049,6 +1137,31 @@ const sizeOptions = [
 .med__player { display: flex; flex-direction: column; gap: var(--sp-3); padding-bottom: var(--sp-4); }
 .med__player-bar { display: flex; align-items: center; gap: var(--sp-3); }
 .med__player-hint { font-size: var(--fs-xs); color: var(--l-text-dim); }
+.med__player-stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  background: var(--l-surface);
+  overflow: hidden;
+}
+.med__player-stage video, .med__player-stage img {
+  display: block;
+  width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  background: #000;
+}
+.med__player-stage--img img { max-height: 68vh; border-radius: 0; }
+.med__player-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+}
+.med__player-count { font-size: var(--fs-sm); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
 @media (max-width: 720px) {

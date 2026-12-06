@@ -26,6 +26,8 @@ export interface AggRow {
   stats?: { label: string; value: string }[]
   /** 「复制清单」的内容行(合集范围:条目虚拟路径) */
   lines?: string[]
+  /** 合集条目(含目录标记;目录条目在弹窗里页内展开,不跳「我的文件」) */
+  collEntries?: { vpath: string; isDir: boolean }[]
   /** 卡片右上角的小徽标(分享:公开 / 口令 / 一次性 / 已失效) */
   chips?: string[]
   /** 卡片内联的键值行(分享:链接 / 有效期 / 下载 / 访问) */
