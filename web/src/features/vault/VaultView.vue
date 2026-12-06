@@ -188,6 +188,14 @@ function pickRow(e: VaultEntry) {
   sel.value = e.path
 }
 
+/** 导入进度百分比:总量未知时走不确定量动画,完成后满格。 */
+const importPct = computed(() => {
+  const t = vault.importTask
+  if (!t) return 0
+  if (t.total > 0) return Math.min(100, Math.round((t.done / t.total) * 100))
+  return t.state === 'done' ? 100 : 8
+})
+
 /** 详情面板当前条目:随范围/目录变化自动失效为 null */
 const selEntry = computed(() => displayEntries.value.find((e) => e.path === sel.value) ?? null)
 const selThumb = computed(() => {
@@ -1382,6 +1390,22 @@ useHotkeys(
 
     <!-- 导出目标选择 -->
     <FolderPickModal :open="pickOpen" @update:open="pickOpen = $event" @confirm="onExportConfirm" />
+
+    <!-- 移入保险箱后台任务:底部固定进度条(浏览页发起,切回本页实时可见) -->
+    <div v-if="vault.importTask" class="vault__importbar" data-testid="vault-import-progress" role="status">
+      <span class="vault__importbar-label">{{ vault.importTask.label }}</span>
+      <div class="vault__importbar-track">
+        <div
+          class="vault__importbar-fill"
+          :class="{ 'is-done': vault.importTask.state === 'done' }"
+          :style="{ width: `${importPct}%` }"
+        />
+      </div>
+      <span class="vault__importbar-num">
+        {{ vault.importTask.done }}/{{ vault.importTask.total || '?' }}
+        <template v-if="vault.importTask.state === 'failed'"> · 失败</template>
+      </span>
+    </div>
   </div>
 </template>
 
@@ -1482,6 +1506,24 @@ useHotkeys(
   min-height: 0;
 }
 .vault__panel .vault__bar { padding: var(--sp-2) var(--sp-3); border-bottom: var(--stroke) solid var(--l-outline); }
+.vault__importbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 700;
+  display: flex; align-items: center; gap: var(--sp-3);
+  padding: 10px var(--sp-4);
+  border-top: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface);
+  box-shadow: 0 -8px 24px rgb(15 23 42 / 10%);
+  font-size: var(--fs-xs); color: var(--l-text-dim);
+}
+.vault__importbar-label { flex: none; font-weight: 600; color: var(--l-text); }
+.vault__importbar-track { flex: 1; height: 6px; border-radius: var(--radius-pill); background: var(--l-outline); overflow: hidden; }
+.vault__importbar-fill {
+  height: 100%; border-radius: var(--radius-pill);
+  background: var(--l-primary);
+  transition: width 500ms var(--ease, ease);
+}
+.vault__importbar-fill.is-done { background: #22c55e; }
+.vault__importbar-num { flex: none; font-variant-numeric: tabular-nums; }
 .vault__body {
   grid-column: 2;
   grid-row: 2; padding: var(--sp-2) var(--sp-3) var(--sp-3); min-height: 0; overflow: auto; }

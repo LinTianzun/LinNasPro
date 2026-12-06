@@ -1,6 +1,7 @@
 // 保险箱会话:vt 令牌(localStorage,服务端 TTL 管理)+ 状态。
 import { defineStore } from 'pinia'
 import * as vaultApi from '@/api/modules/vault'
+import type { VaultTask } from '@/api/modules/vault'
 
 const LS_VT = 'linnas_vault_token'
 const LS_EXPIRES = 'linnas_vault_expires'
@@ -25,6 +26,8 @@ export const useVaultStore = defineStore('vault', {
     })(),
     exists: false,
     probed: false,
+    // 移入保险箱的后台任务(异步导入):保险箱页底部进度条据此渲染。
+    importTask: null as null | { id: string; label: string; total: number; done: number; state: string; error: string[] },
   }),
   getters: {
     unlocked: (s) => s.vt !== '' && !tokenExpired(),
@@ -71,6 +74,38 @@ export const useVaultStore = defineStore('vault', {
       this.vt = ''
       localStorage.removeItem(LS_VT)
       localStorage.removeItem(LS_EXPIRES)
+    },
+    /** 轮询异步导入任务直到终态;每 700ms 刷新一次 importTask(底部进度条据此渲染)。
+     *  返回终态任务快照;任务被清理/令牌失效时返回 null。 */
+    async startImportPoll(taskId: string, label: string): Promise<VaultTask | null> {
+      const vt = this.vt
+      this.importTask = { id: taskId, label, total: 0, done: 0, state: 'pending', error: [] }
+      let last: VaultTask | null = null
+      for (let i = 0; i < 2400; i++) {
+        await new Promise((r) => setTimeout(r, 700))
+        let t: VaultTask | null = null
+        try {
+          const r = await vaultApi.vaultTasksList(vt)
+          t = (r.tasks ?? []).find((x) => x.id === taskId) ?? null
+        } catch {
+          break
+        }
+        if (!t) break
+        last = t
+        this.importTask = {
+          id: t.id,
+          label,
+          total: t.totalBytes ?? 0,
+          done: t.doneBytes ?? 0,
+          state: t.state,
+          error: t.errors ?? [],
+        }
+        if (t.state === 'done' || t.state === 'failed' || t.state === 'canceled') break
+      }
+      return last
+    },
+    stopImportPoll() {
+      this.importTask = null
     },
   },
 })

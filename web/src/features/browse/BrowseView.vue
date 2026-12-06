@@ -51,7 +51,7 @@ import * as filesApi from '@/api/modules/files'
 import { shareSpaceFile } from '@/api/modules/space'
 import { newClientId } from '@/lib/space'
 import { askConfirm } from '@/lib/confirm'
-import { vaultImport } from '@/api/modules/vault'
+import { vaultImport, vaultImportAsync } from '@/api/modules/vault'
 const CollectionPickModal = defineAsyncComponent(() => import('@/features/collection/CollectionPickModal.vue'))
 const FavFolderPickModal = defineAsyncComponent(() => import('@/features/favorites/FavFolderPickModal.vue'))
 const ShareCreateModal = defineAsyncComponent(() => import('@/features/shares/ShareCreateModal.vue'))
@@ -1341,6 +1341,10 @@ const favDrill = ref<{ folder: FavFolder; rows: AggRow[] } | null>(null)
 const collDrill = ref<{ name: string; entries: { vpath: string; isDir: boolean }[] } | null>(null)
 /** 合集下钻里的目录展开层。 */
 const collDrillFolder = ref<{ name: string; path: string; entries: { vpath: string; isDir: boolean }[] } | null>(null)
+
+/** 合集下钻:上方文件夹区 / 下方文件区(用户口径:文件夹在上,文件在下)。 */
+const collDirEntries = computed(() => (collDrill.value?.entries ?? []).filter((en) => en.isDir))
+const collFileEntries = computed(() => (collDrill.value?.entries ?? []).filter((en) => !en.isDir))
 /** 新建合集弹窗 */
 const newCollOpen = ref(false)
 const newCollName = ref('')
@@ -1582,9 +1586,22 @@ async function doVaultImport() {
   vaultImportBusy.value = true
   try {
     if (!vaultStore.unlocked) await vaultStore.unlock(vaultImportPw.value)
-    const r = await vaultImport(vaultStore.vt, vaultImportList.value, '')
-    if (r.errors.length) toast(r.errors[0], 'err')
-    else toast(`已移入保险箱:${r.count} 项`, 'ok')
+    // 大目录导入改为后台任务:立即返回 taskId,进度在保险箱页底部进度条显示,
+    // 不再卡住浏览页;页面切到保险箱即可看到实时进度。
+    let count = 0
+    let errors: string[] = []
+    const r = await vaultImportAsync(vaultStore.vt, vaultImportList.value, '')
+    if (r.async && r.taskId) {
+      const t = await vaultStore.startImportPoll(r.taskId, `移入保险箱(${vaultImportList.value.length} 项)`)
+      count = t?.items?.length ?? r.count
+      errors = t?.errors ?? []
+    } else {
+      const res = await vaultImport(vaultStore.vt, vaultImportList.value, '')
+      count = res.count
+      errors = res.errors
+    }
+    if (errors.length) toast(errors[0], 'err')
+    else toast(`已移入保险箱:${count} 项`, 'ok')
     vaultImportOpen.value = false
     vaultImportPw.value = ''
     store.clearSelection()
@@ -2362,7 +2379,7 @@ const showLoadMore = computed(
         <!-- 我的收藏:收藏夹分组条(文件夹样式卡片;把收藏的文件拖上去即归入) -->
         <!-- 我的收藏:先展示收藏夹(文件夹样式卡片);双击下钻夹内内容 -->
         <div v-if="aggScope === 'favorites' && !favDrill && favFolders.length" class="favmain">
-          <div class="favmain__grid">
+          <div class="favmain__grid" :class="{ 'agg__grid--list': store.mode === 'list' }">
             <div
               v-for="f in favFolders"
               :key="f.id"
@@ -2371,9 +2388,9 @@ const showLoadMore = computed(
               @click="onFavCardClick(f)"
               @dblclick="openFavFolder(f)"
             >
-              <div class="favfoldercard__ic"><LnIcon name="folder" :size="30" /></div>
+              <div class="favfoldercard__thumb"><LnIcon name="folder" :size="26" /></div>
               <div class="favfoldercard__name" :title="f.name">{{ f.name }}</div>
-              <div class="favfoldercard__meta">{{ f.count }} 项</div>
+              <div class="favfoldercard__meta">{{ f.count }} 项内容</div>
             </div>
           </div>
           <div v-if="looseFavRows.length" class="favmain__loose-h">散落的收藏</div>
@@ -2385,7 +2402,25 @@ const showLoadMore = computed(
             <span class="drill__title">{{ favDrill.folder.name }}</span>
             <small class="drill__count">{{ favDrill.rows.length }} 项</small>
           </div>
-          <div class="drill__list">
+          <div v-if="store.mode === 'grid'" class="agg__grid">
+            <div
+              v-for="r in favDrill.rows"
+              :key="r.key"
+              class="aggcard"
+              :class="{ 'is-cur': aggRow?.key === r.key }"
+              :title="r.path || r.name"
+              @click="onAggCardClick(r)"
+              @dblclick="openAggRow(r)"
+              @contextmenu="onAggMenu(r, $event)"
+            >
+              <button class="aggcard__main" type="button">
+                <div class="aggcard__thumb"><LnIcon :name="r.isDir ? 'folder' : fileIcon(r.name, false)" :size="26" /></div>
+                <div class="aggcard__name">{{ r.name }}</div>
+                <div class="aggcard__meta">{{ r.libName ? r.libName + ' · ' + (r.path || '/') : (r.sub || '') }}</div>
+              </button>
+            </div>
+          </div>
+          <div v-else class="drill__list">
             <div
               v-for="r in favDrill.rows"
               :key="r.key"
@@ -2417,7 +2452,23 @@ const showLoadMore = computed(
               <span>{{ collDrillFolder.name }}</span>
               <LnBtn variant="ghost" size="sm" icon="back" @click="collDrillFolder = null">返回合集</LnBtn>
             </div>
-            <div class="drill__list">
+            <div v-if="store.mode === 'grid'" class="agg__grid">
+              <div
+                v-for="en in collDrillFolder.entries"
+                :key="en.vpath"
+                class="aggcard"
+                :class="{ 'is-cur': aggRow?.key === en.vpath }"
+                :title="en.vpath"
+                @click="openCollDrillFolderEntry(en)"
+              >
+                <button class="aggcard__main" type="button">
+                  <div class="aggcard__thumb"><LnIcon :name="en.isDir ? 'folder' : fileIcon(en.vpath.split('/').filter(Boolean).pop() ?? en.vpath, false)" :size="26" /></div>
+                  <div class="aggcard__name">{{ en.vpath.split('/').filter(Boolean).pop() }}</div>
+                  <div class="aggcard__meta">{{ en.isDir ? '文件夹' : fileKind(en.vpath.split('/').filter(Boolean).pop() ?? en.vpath) }}</div>
+                </button>
+              </div>
+            </div>
+            <div v-else class="drill__list">
               <div
                 v-for="en in collDrillFolder.entries"
                 :key="en.vpath"
@@ -2433,21 +2484,79 @@ const showLoadMore = computed(
               </div>
             </div>
           </div>
-          <div v-else class="drill__list">
-            <div
-              v-for="en in collDrill.entries"
-              :key="en.vpath"
-              class="drill__row"
-              :class="{ 'is-cur': aggRow?.key === en.vpath }"
-              @click="openCollDrillEntry(en.vpath)"
-            >
-              <LnIcon :name="en.isDir ? 'folder' : fileIcon(en.vpath.split('/').filter(Boolean).pop() ?? en.vpath, false)" :size="16" />
-              <span class="drill__row-name" :title="en.vpath.split('/').filter(Boolean).pop()">{{ en.vpath.split('/').filter(Boolean).pop() }}</span>
-              <span class="drill__row-sub">{{ en.isDir ? '文件夹' : '文件' }}</span>
-              <span class="drill__row-size">—</span>
-              <span class="drill__row-time">—</span>
+          <template v-else>
+            <!-- 上方:文件夹区(点击页内展开子项) -->
+            <div v-if="collDirEntries.length" class="drill__sect">
+              <p class="drill__sect-h">文件夹</p>
+              <div v-if="store.mode === 'grid'" class="agg__grid">
+                <div
+                  v-for="en in collDirEntries"
+                  :key="en.vpath"
+                  class="aggcard"
+                  :class="{ 'is-cur': aggRow?.key === en.vpath }"
+                  :title="en.vpath"
+                  @click="openCollDrillFolder(en.vpath, en.vpath.split('/').filter(Boolean).pop() ?? en.vpath)"
+                >
+                  <button class="aggcard__main" type="button">
+                    <div class="aggcard__thumb"><LnIcon name="folder" :size="26" /></div>
+                    <div class="aggcard__name">{{ en.vpath.split('/').filter(Boolean).pop() }}</div>
+                    <div class="aggcard__meta">文件夹 · 点击展开</div>
+                  </button>
+                </div>
+              </div>
+              <div v-else class="drill__list">
+                <div
+                  v-for="en in collDirEntries"
+                  :key="en.vpath"
+                  class="drill__row"
+                  :class="{ 'is-cur': aggRow?.key === en.vpath }"
+                  @click="openCollDrillFolder(en.vpath, en.vpath.split('/').filter(Boolean).pop() ?? en.vpath)"
+                >
+                  <LnIcon name="folder" :size="16" />
+                  <span class="drill__row-name" :title="en.vpath.split('/').filter(Boolean).pop()">{{ en.vpath.split('/').filter(Boolean).pop() }}</span>
+                  <span class="drill__row-sub">文件夹 · 点击展开</span>
+                  <span class="drill__row-size">—</span>
+                  <span class="drill__row-time">—</span>
+                </div>
+              </div>
             </div>
-          </div>
+            <!-- 下方:文件区(媒体原地打开,文档跳所在目录) -->
+            <div v-if="collFileEntries.length" class="drill__sect">
+              <p class="drill__sect-h">文件</p>
+              <div v-if="store.mode === 'grid'" class="agg__grid">
+                <div
+                  v-for="en in collFileEntries"
+                  :key="en.vpath"
+                  class="aggcard"
+                  :class="{ 'is-cur': aggRow?.key === en.vpath }"
+                  :title="en.vpath"
+                  @click="openCollDrillEntry(en.vpath)"
+                >
+                  <button class="aggcard__main" type="button">
+                    <div class="aggcard__thumb"><LnIcon :name="fileIcon(en.vpath.split('/').filter(Boolean).pop() ?? en.vpath, false)" :size="26" /></div>
+                    <div class="aggcard__name">{{ en.vpath.split('/').filter(Boolean).pop() }}</div>
+                    <div class="aggcard__meta">{{ fileKind(en.vpath.split('/').filter(Boolean).pop() ?? en.vpath) }}</div>
+                  </button>
+                </div>
+              </div>
+              <div v-else class="drill__list">
+                <div
+                  v-for="en in collFileEntries"
+                  :key="en.vpath"
+                  class="drill__row"
+                  :class="{ 'is-cur': aggRow?.key === en.vpath }"
+                  @click="openCollDrillEntry(en.vpath)"
+                >
+                  <LnIcon :name="fileIcon(en.vpath.split('/').filter(Boolean).pop() ?? en.vpath, false)" :size="16" />
+                  <span class="drill__row-name" :title="en.vpath.split('/').filter(Boolean).pop()">{{ en.vpath.split('/').filter(Boolean).pop() }}</span>
+                  <span class="drill__row-sub">{{ fileKind(en.vpath.split('/').filter(Boolean).pop() ?? en.vpath) }}</span>
+                  <span class="drill__row-size">—</span>
+                  <span class="drill__row-time">—</span>
+                </div>
+              </div>
+            </div>
+            <LnEmptyState v-if="!collDirEntries.length && !collFileEntries.length" compact icon="folder" title="合集是空的" hint="把文件或文件夹加入合集后在这里浏览" />
+          </template>
         </div>
         <!-- 回收站:表格 + 多选(参考设计稿:名称 / 大小 / 原位置 / 删除时间 / 剩余 + 恢复·彻底删除) -->
         <div v-if="aggScope === 'trash' && aggSorted.length && store.mode === 'list'" class="trash" data-testid="trash-table">
@@ -3700,7 +3809,7 @@ const showLoadMore = computed(
 }
 .drill__row + .drill__row { border-top: var(--stroke) solid var(--l-divider); }
 .drill__row:hover { background: var(--l-surface-high); }
-.drill__row.is-cur { background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface)); }
+.drill__row.is-cur { background: var(--l-surface-high); background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface)); }
 .drill__row :deep(svg) { flex: none; color: var(--l-text-dim); }
 .drill__row.is-cur :deep(svg) { color: var(--l-primary); }
 .drill__row-name {
@@ -3731,6 +3840,8 @@ const showLoadMore = computed(
   font-variant-numeric: tabular-nums;
 }
 .agg__drill { padding: var(--sp-4) 0 var(--sp-5); }
+.drill__sect + .drill__sect { margin-top: var(--sp-5); }
+.drill__sect-h { margin: 0 2px var(--sp-2); font-size: 12px; font-weight: 600; color: var(--l-text-muted); letter-spacing: .04em; }
 .drill__bar { display: flex; align-items: center; gap: var(--sp-3); padding: 2px 2px var(--sp-4); }
 .drill__title { font-size: 15px; font-weight: 600; color: var(--l-text); }
 .drill__count { font-size: 12px; color: var(--l-text-muted); }
@@ -3740,16 +3851,29 @@ const showLoadMore = computed(
 .favmain__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
 .favmain__loose-h { margin-top: var(--sp-5); font-size: 12px; font-weight: 600; color: var(--l-text-muted); letter-spacing: .04em; }
 .favfoldercard {
-  display: flex; flex-direction: column; align-items: center; gap: 6px;
-  padding: var(--sp-4) var(--sp-3); border-radius: var(--radius-md);
-  background: var(--l-surface); border: 1px solid var(--l-border);
-  cursor: pointer; transition: border-color .15s, background .15s;
+  position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 0 10px; overflow: hidden; text-align: left;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
+  background: var(--l-surface); color: var(--l-text); cursor: pointer;
+  transition: border-color .15s, background .15s;
 }
-.favfoldercard:hover { border-color: var(--l-primary); background: var(--l-surface-high); }
-.favfoldercard.is-cur { border-color: var(--l-primary); box-shadow: inset 0 0 0 2px var(--l-primary); }
-.favfoldercard__ic { color: var(--l-accent, #e8a33d); }
-.favfoldercard__name { font-size: 13px; font-weight: 500; color: var(--l-text); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.favfoldercard__meta { font-size: 11px; color: var(--l-text-muted); }
+.favfoldercard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
+.favfoldercard.is-cur { border-color: var(--l-primary); box-shadow: 0 0 0 2px rgb(40 91 200 / 22%); box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent); }
+.favfoldercard__thumb { aspect-ratio: 16 / 10; display: grid; place-items: center;
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high)); color: var(--l-primary); }
+.favfoldercard__name { margin: 9px 11px 0; font-size: var(--fs-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.favfoldercard__meta { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 列表模式:收藏夹卡片压成行(与 aggcard 列表行一致) */
+.favmain__grid.agg__grid--list { display: flex; flex-direction: column; gap: 0; padding: 0 var(--sp-3); background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); overflow: hidden; }
+.favmain__grid.agg__grid--list .favfoldercard { flex-direction: row; align-items: center; padding: 0; border: 0;
+  border-bottom: var(--stroke) solid var(--l-outline); border-radius: 0; background: transparent; min-height: 52px; }
+.favmain__grid.agg__grid--list .favfoldercard:last-child { border-bottom: 0; }
+.favmain__grid.agg__grid--list .favfoldercard:hover { background: var(--l-surface-high); }
+.favmain__grid.agg__grid--list .favfoldercard.is-cur { box-shadow: inset 0 0 0 2px var(--l-primary); }
+.favmain__grid.agg__grid--list .favfoldercard__thumb { aspect-ratio: auto; width: 34px; height: 34px; flex: none; border-radius: var(--radius-sm); }
+.favmain__grid.agg__grid--list .favfoldercard__name { margin: 0; flex: 0 1 auto; }
+.favmain__grid.agg__grid--list .favfoldercard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
 
 /* 合集下钻里的目录展开层 */
 .collview { padding: var(--sp-4) 0 var(--sp-2); }

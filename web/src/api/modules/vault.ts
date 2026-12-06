@@ -106,6 +106,17 @@ export function vaultSeriesRemove(vt: string, id: string, paths: string[]): Prom
   return api('/api/vault/series/entries/remove', vtOpts(vt, { method: 'POST', body: { id, paths } }))
 }
 
+/** 保险箱后台任务(导入/导出)快照。 */
+export interface VaultTask {
+  id: string
+  kind: string
+  state: string
+  items?: { source: string; name: string; size: number; done: boolean }[]
+  totalBytes?: number
+  doneBytes?: number
+  errors?: string[]
+}
+
 /** 解锁令牌走请求头,不进 URL query(审计日志/浏览器历史不留存)。
  *  <img>/<video>/下载直链无法自定义头,vaultRawUrl/vaultThumbUrl/vaultZipUrl 仍保留 ?vt=,
  *  这是浏览器能力限制的合理例外。 */
@@ -137,6 +148,23 @@ export function vaultDelete(vt: string, path: string): Promise<{ ok: boolean }> 
 /** 从存储库导入到保险箱。dest 为保险箱内相对目录(""=根)。 */
 export function vaultImport(vt: string, vpaths: string[], dest: string): Promise<VaultOpResult> {
   return api('/api/vault/import', vtOpts(vt, { method: 'POST', body: { vpaths, dest } }))
+}
+
+/** 异步导入:服务端立即返回 taskId,后台队列搬运(大目录不再卡住页面)。 */
+export async function vaultImportAsync(
+  vt: string,
+  vpaths: string[],
+  dest: string,
+): Promise<{ ok: boolean; async: boolean; taskId: string; count: number }> {
+  return api('/api/vault/import', vtOpts(vt, {
+    method: 'POST',
+    body: { vpaths, dest, async: true },
+  }))
+}
+
+/** 查询保险箱后台任务(导入/导出)进度。 */
+export function vaultTasksList(vt: string): Promise<{ tasks: VaultTask[] }> {
+  return api('/api/vault/tasks', vtOpts(vt))
 }
 
 /** 从保险箱导出回存储库。paths 为保险箱内相对路径,names 为对应文件名,dest 为目标库虚拟路径。 */
