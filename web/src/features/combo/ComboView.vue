@@ -78,18 +78,28 @@ const dirExists = ref(true)
 const inDir = computed(() => props.embedded && dirStack.value.length > 0)
 const currentDir = computed(() => dirStack.value[dirStack.value.length - 1] ?? '')
 
-/** 兼容历史数据里的 Windows 绝对路径:按存储库根映射回 /libN/... 虚拟路径。 */
+/**
+ * 把合集/收藏夹里保存的路径归一成 /libN/... 虚拟路径。
+ * 历史数据可能是 Windows 绝对路径(盘符大小写、尾斜杠都可能不同),也可能是
+ * 少了前导斜杠的虚拟路径;两种都要兜住,否则 /api/ls 拿不到目标目录 → 点文件夹进不去。
+ */
 function toVPath(p: string): string {
-  const raw = (p || '').replace(/\\/g, '/')
-  if (!/^[A-Za-z]:\//.test(raw)) return raw
-  const lower = raw.toLowerCase()
-  for (const l of app.libs) {
-    const root = (l.path || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
-    if (!root) continue
-    if (lower === root) return `/${l.id}`
-    if (lower.startsWith(root + '/')) return `/${l.id}/${raw.slice(root.length + 1)}`
+  const raw = (p || '').replace(/\\/g, '/').replace(/\/{2,}/g, '/')
+  const trimmed = raw.replace(/\/+$/, '')
+  if (!trimmed) return ''
+  // 盘符绝对路径:按存储库根做不区分大小写的映射。
+  if (/^[A-Za-z]:\//.test(trimmed)) {
+    const lower = trimmed.toLowerCase()
+    for (const l of app.libs) {
+      const root = (l.path || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+      if (!root) continue
+      if (lower === root) return `/${l.id}`
+      if (lower.startsWith(root + '/')) return `/${l.id}/${trimmed.slice(root.length + 1)}`
+    }
+    return trimmed
   }
-  return raw
+  // 已是虚拟路径:补齐前导斜杠,并去掉尾斜杠(ls 目标不能带尾斜杠)。
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`
 }
 
 const isGrid = computed(() => browse.mode === 'grid')
@@ -173,7 +183,7 @@ function open(e: FolderEntryMeta) {
     toast('这个条目已不存在(可能被移动或删除)', 'err')
     return
   }
-  if (e.isDir) {
+  if (e.isDir || e.kind === 'dir') {
     goDir({ vpath: toVPath(e.vpath) })
     return
   }
@@ -209,15 +219,24 @@ async function loadDirEntries(vpath: string): Promise<void> {
   dirError.value = ''
   dirEntries.value = []
   dirExists.value = true
+  if (!target) {
+    dirExists.value = false
+    dirError.value = '这个条目的路径为空,可能已被移动或删除'
+    dirLoading.value = false
+    return
+  }
   try {
     const res = await ls(target, { limit: 500 })
     dirExists.value = res.exists !== false
+    const base = toVPath(res.path || target).replace(/\/+$/, '')
     dirEntries.value = (res.entries ?? []).map((it) => ({
-      vpath: `${target}/${it.name}`,
+      // 用 ls 回包的 path 做基准,避免服务端对别名路径归一后我们拼错子路径。
+      vpath: `${base}/${it.name}`,
       name: it.name,
       isDir: !!it.isDir,
       size: it.size ?? 0,
-      modTime: it.modTime ?? 0,
+      // 老接口可能写 mtime,统一兼容,免得元信息显示成 1970。
+      modTime: it.modTime ?? ((it as unknown as { mtime?: number }).mtime ?? 0),
     }))
   } catch (e) {
     dirError.value = e instanceof Error ? e.message : '目录读取失败'
@@ -228,9 +247,19 @@ async function loadDirEntries(vpath: string): Promise<void> {
 
 async function openDir(vpath: string): Promise<void> {
   const target = toVPath(vpath)
+  if (!target) {
+    toast('这个条目的路径已失效', 'err')
+    return
+  }
   dirStack.value = [...dirStack.value, target]
   filter.value = ''
   await loadDirEntries(target)
+}
+
+/** 目录读取失败后的重试:不丢目录栈,用户不用退回合集根重新点。 */
+function retryDir(): void {
+  const target = currentDir.value
+  if (target) void loadDirEntries(target)
 }
 
 /** 返回上一级;已在第一级则清回合集根。 */
@@ -338,15 +367,28 @@ async function addEntries(vpaths: string[]) {
 }
 
 async function removeOne(e: FolderEntryMeta) {
+  // 单条移除也不允许「hover 一个裸 X 就误删」:统一走确认框。
+  const ok = await askConfirm({
+    title: `从${kindLabel}移除`,
+    text: `将「${e.name}」从「${name.value}」中移除,原文件不会被删除。`,
+    confirmText: '移除',
+  })
+  if (!ok) return
   try {
     if (kind.value === 'favfolder') await favStore.removeEntries(id.value, [e.vpath])
     else await collectionRemoveEntries(id.value, [e.vpath])
     entries.value = entries.value.filter((x) => x.vpath !== e.vpath)
+    selected.value = new Set(Array.from(selected.value).filter((v) => v !== e.vpath))
     toast('已移除', 'ok')
     emit('changed')
   } catch (err) {
     toast(err instanceof Error ? err.message : '移除失败', 'err')
   }
+}
+
+/** 工具栏「取消选择」:文字按钮,明确表达只清选中、不动数据。 */
+function clearSelection(): void {
+  selected.value = new Set()
 }
 
 async function deleteCombo() {
@@ -387,30 +429,60 @@ async function deleteCombo() {
           </div>
         </div>
 
+        <!-- 统一工具条:所有控件同一高度/圆角/描边,危险操作只用文字降权,不用裸 X。 -->
         <div v-if="!inDir" class="combo__ops">
-          <label class="combo__all">
+          <label class="combo__all combo__tbtn" data-testid="combo-select-all-label">
             <input type="checkbox" :checked="allSelected" data-testid="combo-select-all" @change="toggleAll">
             全选
           </label>
           <template v-if="selected.size">
-            <span class="combo__sel">已选 {{ selected.size }} 项</span>
-            <LnBtn size="sm" variant="ghost" icon="x" data-testid="combo-remove" @click="removeSelected">从{{ kindLabel }}移除</LnBtn>
+            <span class="combo__sel combo__tbtn">已选 {{ selected.size }} 项</span>
+            <button
+              type="button"
+              class="combo__tbtn combo__tbtn--text"
+              data-testid="combo-clear-selection"
+              @click="clearSelection"
+            >取消选择</button>
+            <button
+              type="button"
+              class="combo__tbtn combo__tbtn--danger"
+              data-testid="combo-remove"
+              @click="removeSelected"
+            >从{{ kindLabel }}移除</button>
           </template>
           <LnInput v-model="filter" class="combo__filter" placeholder="筛选名称或路径…" />
           <div v-if="!embedded" class="combo__seg">
             <button type="button" :class="{ on: !isGrid }" data-testid="combo-list" @click="browse.setPrefs({ mode: 'list' })">列表</button>
             <button type="button" :class="{ on: isGrid }" data-testid="combo-grid" @click="browse.setPrefs({ mode: 'grid' })">网格</button>
           </div>
-          <LnBtn variant="primary" size="sm" icon="plus" data-testid="combo-add" @click="addOpen = true">添加内容</LnBtn>
-          <LnBtn variant="ghost" size="sm" icon="edit" @click="renameOpenDialog">重命名</LnBtn>
-          <LnBtn variant="danger" size="sm" icon="trash" @click="deleteCombo">删除{{ kindLabel }}</LnBtn>
-          <LnBtn size="sm" variant="ghost" icon="refresh" title="刷新" data-testid="combo-refresh" @click="load()">刷新</LnBtn>
+          <button
+            type="button"
+            class="combo__tbtn combo__tbtn--primary"
+            data-testid="combo-add"
+            @click="addOpen = true"
+          ><LnIcon name="plus" :size="14" />添加内容</button>
+          <button type="button" class="combo__tbtn combo__tbtn--text" @click="renameOpenDialog">重命名</button>
+          <button type="button" class="combo__tbtn combo__tbtn--text combo__tbtn--danger-text" @click="deleteCombo">删除{{ kindLabel }}</button>
+          <button
+            type="button"
+            class="combo__tbtn combo__tbtn--text"
+            title="刷新"
+            data-testid="combo-refresh"
+            @click="load()"
+          >刷新</button>
         </div>
 
         <div v-if="inDir" class="combo__dirhead" data-testid="combo-dir-head">
           <button class="combo__dirback" type="button" data-testid="combo-dir-up" @click="dirUp">返回上级</button>
           <button class="combo__dirback" type="button" data-testid="combo-dir-root" @click="dirRoot">返回{{ kindLabel }}</button>
           <span class="combo__dirpath" :title="currentDir">{{ currentDir }}</span>
+          <button
+            v-if="dirError"
+            class="combo__dirback"
+            type="button"
+            data-testid="combo-dir-retry"
+            @click="retryDir"
+          >重试</button>
         </div>
       </div>
     </Teleport>
@@ -475,9 +547,13 @@ async function deleteCombo() {
               <template v-else>{{ e.isDir ? '文件夹' : fmtSize(e.size) }} · {{ libName(e.lib) }}<template v-if="!e.isDir"> · {{ fmtTime(e.modTime) }}</template></template>
             </span>
           </button>
-          <button class="crow__rm" type="button" :title="`从${kindLabel}移除`" @click.stop="removeOne(e)">
-            <LnIcon name="x" :size="14" />
-          </button>
+          <button
+            class="crow__rm"
+            type="button"
+            :title="`从${kindLabel}移除「${e.name}」`"
+            data-testid="combo-entry-remove"
+            @click.stop="removeOne(e)"
+          >移除</button>
         </div>
       </div>
     </template>
@@ -552,11 +628,47 @@ async function deleteCombo() {
   transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 .combo__seg button.on { color: var(--l-on-primary); background: var(--l-primary); }
-.combo__all { display: inline-flex; align-items: center; gap: 6px; color: var(--l-text); cursor: pointer; font-size: var(--fs-caption); white-space: nowrap; }
-.combo__all input { accent-color: var(--l-primary); width: 16px; height: 16px; }
-.combo__sel { color: var(--l-primary); font-weight: 600; font-size: var(--fs-caption); white-space: nowrap; }
+/* 统一工具条语言:与 FileToolbar 共用 32px 高 / radius-md / outline / surface token,
+   扁平无渐变无阴影;危险操作降为文字,不再用亮红描边抢视觉。 */
+.combo__tbtn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  color: var(--l-text);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+.combo__tbtn:hover { border-color: var(--l-primary); color: var(--l-primary); }
+.combo__tbtn--text { border-color: transparent; background: transparent; color: var(--l-text-dim); }
+.combo__tbtn--text:hover { background: var(--l-surface-high); color: var(--l-text); }
+.combo__tbtn--primary { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); }
+.combo__tbtn--primary:hover {
+  color: var(--l-on-primary);
+  background: var(--l-primary);
+  background: color-mix(in srgb, var(--l-primary) 86%, var(--l-on-primary));
+}
+/* 批量移除是危险操作但高频:只做文字着色 + 普通描边,不用亮红描边抢视觉。 */
+.combo__tbtn--danger { color: var(--l-danger); }
+.combo__tbtn--danger:hover { color: var(--l-danger); border-color: var(--l-outline); background: var(--l-surface-high); background: color-mix(in srgb, var(--l-danger) 8%, var(--l-surface)); }
+.combo__tbtn--danger-text { color: var(--l-danger); }
+.combo__tbtn--danger-text:hover { color: var(--l-danger); }
+.combo__all { cursor: pointer; }
+.combo__all input { accent-color: var(--l-primary); width: 15px; height: 15px; margin: 0; }
+.combo__sel { color: var(--l-primary); font-weight: 600; }
 .combo__hint { color: var(--l-text-dim); }
-.combo__refresh { margin-left: auto; }
+/* 输入框与按钮同高,避免一条工具条里出现 44px 与 32px 两种控件。 */
+.combo__toolbar--embedded .combo__filter :deep(.ln-input__el) { min-height: 32px; }
+.combo__toolbar--embedded .combo__seg button { height: 26px; }
 .combo__loading { margin: var(--sp-6) auto; }
 .combo__error { color: var(--l-red); font-size: var(--fs-sm); padding: var(--sp-3); }
 .combo__body {
@@ -643,22 +755,24 @@ async function deleteCombo() {
 }
 .crow__nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .crow__meta { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+/* 单条移除改为明确的「移除」文字按钮 + 确认框,不再用 hover 出现的裸 X。 */
 .crow__rm {
   flex: none;
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
+  height: 28px;
+  padding: 0 10px;
   border-radius: var(--radius-sm);
   color: var(--l-text-dim);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-.crow:hover .crow__rm { opacity: 1; }
+.crow:hover .crow__rm,
+.crow__rm:focus-visible { opacity: 1; }
 .crow__rm:hover {
-  color: var(--l-red);
+  color: var(--l-danger);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-red) 12%, transparent);
+  background: color-mix(in srgb, var(--l-danger) 10%, var(--l-surface));
 }
 /* embedded 页内目录:返回上级 / 返回合集 + 当前路径,扁平无阴影 */
 .combo__dirhead {

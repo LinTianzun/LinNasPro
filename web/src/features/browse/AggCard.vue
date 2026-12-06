@@ -294,4 +294,12 @@ function setRoot(el: unknown): void {
 .aggcard--list .aggcard__size { display: none; }
 .aggcard--list .aggcard__more { position: static; margin-left: var(--sp-2); flex: none; opacity: 1; }
 .aggcard--list .aggcard__badge { display: none; }
+/* 列表态选中/详情态交给容器通栏背景:卡片自身不再画内缩 outline。 */
+.aggcard--list.aggcard--sel,
+.aggcard--list.aggcard--cur {
+  outline: 0;
+  border-color: transparent;
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+}
 </style>

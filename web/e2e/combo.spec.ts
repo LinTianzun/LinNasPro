@@ -222,6 +222,47 @@ test.describe('合集与收藏夹', () => {
     expect((posted as { vpaths: string[] }).vpaths.length).toBeGreaterThan(0)
   })
 
+  test('合集工具条:取消选择是文字按钮,单条移除必须确认', async ({ page }) => {
+    await page.goto('/#/browse?scope=collections')
+    await page.locator('.aggcard').first().dblclick()
+    await expect(page.getByTestId('combo-remove')).toHaveCount(0)
+    await page.getByTestId('combo-select-all').check()
+    await expect(page.getByTestId('combo-remove')).toHaveText('从合集移除')
+    await page.getByTestId('combo-clear-selection').click()
+    await expect(page.getByTestId('combo-remove')).toHaveCount(0)
+
+    // hover 出现的「移除」是文字按钮且要走确认框,不能点一下就丢数据。
+    await page.route('**/api/collections/entries/remove', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) }),
+    )
+    const row = page.getByTestId('combo-entry').filter({ hasText: '2024年春节.mp4' })
+    await row.locator('.crow__rm').click()
+    await expect(page.getByTestId('confirm-ok')).toBeVisible()
+    await page.getByTestId('confirm-ok').click()
+    await expect(page.getByTestId('combo-entry')).toHaveCount(2)
+  })
+
+  test('合集下钻:历史 Windows 绝对路径的文件夹也能进入查看', async ({ page }) => {
+    // lib1 的根目录在 mock 里是 D:\Media\Movies;历史数据可能带尾斜杠。
+    await page.route('**/api/collections/entries*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'c1',
+          name: '春节合集',
+          entries: [meta('D:\\Media\\Movies\\家庭照片\\', '家庭照片', true, { kind: 'dir' })],
+        }),
+      }),
+    )
+    await page.goto('/#/browse?scope=collections')
+    await page.locator('.aggcard').first().dblclick()
+    await page.getByTestId('combo-entry').filter({ hasText: '家庭照片' }).locator('.crow__main').click()
+    await expect(page.getByTestId('combo-dir-head')).toContainText('/lib1/家庭照片')
+    await expect(page.getByTestId('combo-dir-entry').first()).toBeVisible()
+    await expect(page).toHaveURL(/#\/browse\?scope=collections/)
+  })
+
   test('文件分享:切到列表模式行内排布(不再是高卡片)', async ({ page }) => {
     await page.goto('/#/browse?scope=shares')
     await page.getByTestId('view-list').click()
@@ -305,5 +346,45 @@ test.describe('音乐播放页', () => {
     await page.goto('/#/media?type=image')
     await page.getByTestId('media-play-page').click()
     await expect(page.getByTestId('media-viewer-inline')).toBeVisible()
+  })
+
+  test('播放态切换类型:视频/图片/音乐列表严格隔离,不串台', async ({ page }) => {
+    await page.route(/\/api\/media\?/, (route) => {
+      const u = new URL(route.request().url())
+      const t = u.searchParams.get('type')
+      const hit = (name: string, kind: string) => ({
+        libId: 'lib1',
+        path: `/lib1/${name}`,
+        name,
+        size: 1024,
+        modTime: 1707000000,
+        kind,
+      })
+      const rows =
+        t === 'video'
+          ? [hit('独占视频.mp4', 'video')]
+          : t === 'image'
+            ? [hit('独占图片.jpg', 'image')]
+            : [hit('独占音乐.mp3', 'audio')]
+      void route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(rows),
+      })
+    })
+    await page.goto('/#/media?type=video')
+    await page.getByTestId('media-play-page').click()
+    await expect(page.getByTestId('media-player-inline-video')).toBeVisible()
+    await expect(page.locator('.med__listrow-name').first()).toHaveText('独占视频.mp4')
+
+    const types = page.locator('.med__seg').first()
+    await types.getByRole('button', { name: '图片' }).click()
+    await expect(page.getByTestId('media-player-inline-video')).toHaveCount(0)
+    await expect(page.getByTestId('media-viewer-inline')).toBeVisible()
+    await expect(page.locator('.med__listrow-name').first()).toHaveText('独占图片.jpg')
+
+    await types.getByRole('button', { name: '音乐' }).click()
+    await expect(page.getByTestId('media-viewer-inline')).toHaveCount(0)
+    await expect(page.getByTestId('media-player-inline')).toBeVisible()
   })
 })

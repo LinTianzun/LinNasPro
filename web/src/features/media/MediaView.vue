@@ -53,6 +53,8 @@ const vidRate = ref(1)
 const vidLoop = ref(false)
 const vidMenu = ref<'rate' | null>(null)
 const vidHost = ref<HTMLElement | null>(null)
+const vidStage = ref<HTMLElement | null>(null)
+const imgStage = ref<HTMLElement | null>(null)
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 /** 图片查看器:缩放/旋转/幻灯片/EXIF 信息。 */
 const imgZoom = ref(1)
@@ -64,6 +66,16 @@ let imgSlideTimer: number | undefined
 /** 播放/查看列表的搜索词(与目录 chip 叠加)。 */
 const playerFilter = ref('')
 const playStart = ref('')
+/** 播放器右侧列表的行结构(三种类型共用,但它属于各自类型,不跨类型复用)。 */
+type PlayerRow = { path: string; name: string; size: number; modTime: number }
+/**
+ * 等待新类型数据到位后再自动进入播放态的标记。
+ * 切类型时绝不能拿上一类型的 visibleHits 去塞给新播放器。
+ */
+const autoPlayType = ref<MediaType | null>(null)
+/** 图片加载失败兜底:按 path 记录,重试时清掉并用新查询串重新取原图。 */
+const imgFailed = ref<Set<string>>(new Set())
+const imgRetry = ref(0)
 const app = useAppStore()
 const tasks = useTaskStore()
 
@@ -199,6 +211,8 @@ async function load(reset = true) {
       exhausted.value = false
       hits.value = []
       collapsed.value = new Set()
+      // 分组的「首次自动收起」要跟着新列表重来,否则切回旧文件夹会一次铺出几百张卡。
+      seenGroups.clear()
     }
     const range = timeRange()
     const r = await mediaList(type.value, {
@@ -218,8 +232,17 @@ async function load(reset = true) {
     else continueRender()
     if (r.length < pageSize()) exhausted.value = true
     offset.value += r.length
+    // 切类型/播放中加载完成后,只用「新类型自己的」hits 启动播放器。
+    if (seq === loadSeq && autoPlayType.value === type.value) {
+      const t = autoPlayType.value
+      autoPlayType.value = null
+      startTypePlayer(t, hits.value.map((h) => ({ path: h.path, name: h.name, size: h.size, modTime: h.modTime })))
+    }
   } catch (e) {
-    if (seq === loadSeq) error.value = e instanceof Error ? e.message : '查询失败'
+    if (seq === loadSeq) {
+      error.value = e instanceof Error ? e.message : '查询失败'
+      autoPlayType.value = null
+    }
   } finally {
     if (seq === loadSeq) loading.value = false
   }
@@ -354,14 +377,13 @@ onMounted(() => {
   void load(true)
   window.addEventListener('keydown', onPlayKey)
 })
-// 深链切换类型(如 /media?type=video)时退出「播放」界面,避免上一类型的播放页残留。
+// 深链切换类型(如 /media?type=video)时彻底退出播放态并清空各类型列表,
+// 避免上一类型的路径串进新类型的播放器。
 watch(
   () => route.query.type,
   () => {
-    playInline.value = false
-    vidOpen.value = false
-    imgOpen.value = false
-    playStart.value = ''
+    closePlayers(true)
+    autoPlayType.value = null
   },
 )
 
@@ -527,6 +549,21 @@ async function loadImgInfo(): Promise<void> {
     imgInfoBusy.value = false
   }
 }
+/** 播放界面的「返回媒体库」:三类统一走同一退出逻辑。 */
+function backToLibrary(): void {
+  closePlayers(false)
+}
+
+/** 图片加载失败:标记 path 并允许按新查询串重试,不整页白屏。 */
+function onImgError(): void {
+  const cur = imgList.value[imgIndex.value]
+  if (cur) imgFailed.value = new Set([...imgFailed.value, cur.path])
+}
+function imgRetryLoad(): void {
+  imgRetry.value++
+  imgFailed.value = new Set()
+}
+
 function imgDownload(): void {
   const cur = imgList.value[imgIndex.value]
   if (!cur) return
@@ -541,6 +578,52 @@ async function copyImgPath(): Promise<void> {
     toast('路径已复制', 'ok')
   } catch {
     toast('复制失败,请手动复制', 'err')
+  }
+}
+
+/* ---------- 播放态隔离:三种类型各自持有列表与索引 ---------- */
+/**
+ * 完整退出所有播放/查看态。clearLists=true 时同时清空列表与索引,
+ * 用于「切换类型」和深链切换;普通返回只关界面,保留当前类型的列表。
+ */
+function closePlayers(clearLists: boolean): void {
+  stopImgSlide()
+  playInline.value = false
+  vidOpen.value = false
+  imgOpen.value = false
+  vidMenu.value = null
+  vidCur.value = 0
+  vidDur.value = 0
+  vidSeek.value = 0
+  vidPlaying.value = false
+  imgReset()
+  imgInfo.value = null
+  imgInfoBusy.value = false
+  imgFailed.value = new Set()
+  listChip.value = ''
+  playerFilter.value = ''
+  if (clearLists) {
+    vidList.value = []
+    vidIndex.value = 0
+    imgList.value = []
+    imgIndex.value = 0
+    playStart.value = ''
+  }
+}
+
+/** 用指定类型自己的列表进入对应播放界面(不读其他类型的状态)。 */
+function startTypePlayer(t: MediaType, list: PlayerRow[]): void {
+  if (!list.length) return
+  if (t === 'audio') {
+    openMusicInline(list[0]?.path)
+  } else if (t === 'image') {
+    imgList.value = list
+    imgIndex.value = 0
+    imgOpen.value = true
+  } else {
+    vidList.value = list
+    vidIndex.value = 0
+    vidOpen.value = true
   }
 }
 
@@ -570,7 +653,7 @@ function onPlayKey(e: KeyboardEvent): void {
     } else if (e.key === 'f' || e.key === 'F') {
       void vidFull()
     } else if (e.key === 'Escape') {
-      vidOpen.value = false
+      backToLibrary()
     }
     return
   }
@@ -592,7 +675,7 @@ function onPlayKey(e: KeyboardEvent): void {
     } else if (e.key === 'r' || e.key === 'R') {
       imgRotateBy(90)
     } else if (e.key === 'Escape') {
-      imgOpen.value = false
+      backToLibrary()
     }
   }
 }
@@ -600,7 +683,10 @@ function onPlayKey(e: KeyboardEvent): void {
 watch(vidOpen, (open) => {
   if (open) {
     playerFilter.value = ''
-    void nextTick(applyVidPrefs)
+    void nextTick(() => {
+      applyVidPrefs()
+      focusStage(vidStage.value)
+    })
   } else {
     vidMenu.value = null
   }
@@ -618,18 +704,37 @@ watch(imgOpen, (open) => {
   if (open) {
     playerFilter.value = ''
     imgReset()
+    imgFailed.value = new Set()
     void loadImgInfo()
+    void nextTick(() => focusStage(imgStage.value))
   } else {
     stopImgSlide()
   }
 })
 watch(imgIndex, () => {
+  // 切换/打开图片时复位缩放旋转,否则上一张大图的放大状态会让新图「尺寸变大」。
   imgReset()
+  imgFailed.value = new Set()
   if (imgOpen.value) void loadImgInfo()
 })
-
-function openIn(list: { path: string; name: string; size: number; modTime: number }[], i: number) {
+/** 打开播放/查看界面后把键盘焦点落到舞台,空格/方向键立即可用。 */
+function focusStage(el: HTMLElement | null): void {
+  el?.focus({ preventScroll: true })
+}
+/** 播放列表点击:找不到就忽略,不把索引写成 -1(会串到别的列表项)。 */
+function pickVidRow(path: string): void {
+  const i = vidList.value.findIndex((x) => x.path === path)
+  if (i >= 0) vidIndex.value = i
+}
+function pickImgRow(path: string): void {
+  const i = imgList.value.findIndex((x) => x.path === path)
+  if (i >= 0) imgIndex.value = i
+}
+function openIn(list: PlayerRow[], i: number) {
   if (i < 0) return
+  // 点卡片打开另一条内容时,先关掉其它两类的播放态,但不能拿它们的列表充数。
+  closePlayers(false)
+  imgReset()
   if (type.value === 'image') {
     imgList.value = list
     imgIndex.value = i
@@ -644,23 +749,21 @@ function openIn(list: { path: string; name: string; size: number; modTime: numbe
   }
 }
 
-/** 选择类型:浏览态切换浏览范围;播放选中态下点类型 = 在三个播放界面间切换(视频↔图片↔音乐)。 */
+/**
+ * 选择类型:任何情况下都先完整关闭并清空三类播放态,再切 type。
+ * 若原本正在播放(或点播放时数据尚未到位),在「新类型自己的」列表加载完成后
+ * 自动进入对应播放界面;绝不再复用上一类型的 visibleHits。
+ */
 function pickType(t: MediaType) {
-  if (playingNow.value && t !== type.value) {
-    const list = visibleHits.value.map((h) => ({ path: h.path, name: h.name, size: h.size, modTime: h.modTime }))
-    playInline.value = false
-    vidOpen.value = false
-    imgOpen.value = false
-    type.value = t
-    if (!list.length) return
-    if (t === 'audio') openMusicInline(list[0]?.path)
-    else if (t === 'image') { imgList.value = list; imgIndex.value = 0; imgOpen.value = true }
-    else { vidList.value = list; vidIndex.value = 0; vidOpen.value = true }
+  if (t === type.value) {
+    // 再点当前类型 = 退出播放回到浏览态。
+    if (playingNow.value || autoPlayType.value) closePlayers(true)
+    autoPlayType.value = null
     return
   }
-  playInline.value = false
-  vidOpen.value = false
-  imgOpen.value = false
+  const keepPlaying = playingNow.value || autoPlayType.value !== null
+  closePlayers(true)
+  autoPlayType.value = keepPlaying ? t : null
   type.value = t
 }
 function pickView(v: ViewMode) {
@@ -676,14 +779,31 @@ const playingNow = computed(
 )
 
 /** 播放器右侧列表:当前激活列表(视频 / 图片)。 */
-type PlayerRow = { path: string; name: string; size: number; modTime: number }
 const activePlayerList = computed<PlayerRow[]>(() =>
   type.value === 'image' ? imgList.value : type.value === 'video' ? vidList.value : [],
 )
 const currentVid = computed(() => vidList.value[vidIndex.value] ?? null)
 const currentImg = computed(() => imgList.value[imgIndex.value] ?? null)
+/** 原图地址:重试时追加查询参数绕开浏览器缓存;失败态由 imgFailed 接管。 */
+const imgSrc = computed(() => {
+  const cur = currentImg.value
+  if (!cur) return ''
+  const base = rawUrl(cur.path)
+  return imgRetry.value ? `${base}&retry=${imgRetry.value}` : base
+})
+const imgHasFailed = computed(() => !!currentImg.value && imgFailed.value.has(currentImg.value.path))
 /** 列表筛选 chip(「全部」+ 各条目父目录名)。 */
 const listChip = ref('')
+/** 当前播放项自动滚进视野,长播放列表不用手动找。 */
+function scrollActiveRow(): void {
+  if (!vidOpen.value && !imgOpen.value) return
+  const host = document.querySelector<HTMLElement>('.med__side')
+  const active = host?.querySelector<HTMLElement>('.med__listrow.on')
+  active?.scrollIntoView({ block: 'nearest' })
+}
+watch([vidIndex, imgIndex, listChip, playerFilter], () => {
+  void nextTick(scrollActiveRow)
+})
 const chipOptions = computed<{ value: string; label: string }[]>(() => {
   const folders = Array.from(
     new Set(activePlayerList.value.map((x) => x.path.split('/').slice(0, -1).join('/')).filter(Boolean)),
@@ -719,25 +839,28 @@ async function createPlayerList() {
  * 视频 → 播放器页面;图片 → 图片查看器;音乐 → 当前页的音乐播放界面。
  */
 function playCurrent() {
-  const list = visibleHits.value.map((h) => ({ path: h.path, name: h.name, size: h.size, modTime: h.modTime }))
+  // 数据还在加载时先记下意图,等 load() 完成后用新类型的 hits 启动,
+  // 避免切类型后点到「播放」时误用上一类型的残留数据。
+  if (loading.value && !hits.value.length) {
+    autoPlayType.value = type.value
+    toast('正在加载媒体…', 'info')
+    return
+  }
+  const list = hits.value.map((h) => ({ path: h.path, name: h.name, size: h.size, modTime: h.modTime }))
   if (!list.length) {
+    autoPlayType.value = null
     toast('这里还没有可以播放的内容', 'err')
     return
   }
-  if (type.value === 'audio') openMusicInline(list[0]?.path)
-  else if (type.value === 'image') {
-    imgList.value = list
-    imgIndex.value = 0
-    imgOpen.value = true
-  } else {
-    vidList.value = list
-    vidIndex.value = 0
-    vidOpen.value = true
-  }
+  startTypePlayer(type.value, list)
 }
 
 /** 在当前页展开播放界面;path 指定时从这首开始播。 */
 function openMusicInline(path?: string) {
+  // 音频与视频/图片查看互斥,状态不共用。
+  vidOpen.value = false
+  imgOpen.value = false
+  stopImgSlide()
   playStart.value = path || ''
   playInline.value = true
 }
@@ -757,7 +880,7 @@ function playGroup(g: MediaGroup) {
 
 /** 音频:当前筛选结果全量播放。 */
 function playAllAudio() {
-  const list = visibleHits.value.map((h) => ({ path: h.path, name: h.name }))
+  const list = hits.value.map((h) => ({ path: h.path, name: h.name }))
   if (list.length) openMusicInline(list[0]?.path)
 }
 
@@ -950,7 +1073,7 @@ const sizeOptions = [
 
     <div v-if="playInline" class="med__player" data-testid="media-player-inline">
       <div class="med__player-bar">
-        <button class="media__back" type="button" @click="playInline = false">
+        <button class="media__back" type="button" @click="backToLibrary">
           <LnIcon name="chevron-left" :size="15" /> 返回媒体库
         </button>
         <span class="med__player-hint">音乐播放界面 · {{ lib ? lib : '全部存储库' }}</span>
@@ -961,7 +1084,7 @@ const sizeOptions = [
     <!-- 页内视频播放器:顶部返回条 + 左观看卡 + 右播放列表卡(与音乐播放器同构) -->
     <div v-if="vidOpen" class="med__play" data-testid="media-player-inline-video">
       <div class="med__player-bar">
-        <button class="media__back" type="button" @click="vidOpen = false">
+        <button class="media__back" type="button" @click="backToLibrary">
           <LnIcon name="chevron-left" :size="15" /> 返回媒体库
         </button>
         <span class="med__player-hint">视频播放 · {{ lib ? libName(lib) : '全部存储库' }}</span>
@@ -978,7 +1101,7 @@ const sizeOptions = [
       <div class="med__hero">
         <div ref="vidHost" class="med__player-card" @click="vidMenu = null">
           <div class="med__glow" aria-hidden="true"></div>
-          <div class="med__stage med__stage--video">
+          <div ref="vidStage" class="med__stage med__stage--video" tabindex="0" aria-label="视频播放区,空格播放/暂停,方向键快进快退">
             <video
               v-if="currentVid"
               ref="vidEl"
@@ -1077,7 +1200,7 @@ const sizeOptions = [
               type="button"
               class="med__listrow"
               :class="{ on: row.path === currentVid?.path }"
-              @click="vidIndex = vidList.findIndex((x) => x.path === row.path)"
+              @click="pickVidRow(row.path)"
             >
               <span class="med__listrow-idx">{{ i + 1 }}</span>
               <span class="med__listrow-main">
@@ -1095,7 +1218,7 @@ const sizeOptions = [
     <!-- 页内图片查看器:顶部返回条 + 左查看卡 + 右信息/同批列表卡 -->
     <div v-if="imgOpen" class="med__play" data-testid="media-viewer-inline">
       <div class="med__player-bar">
-        <button class="media__back" type="button" @click="imgOpen = false">
+        <button class="media__back" type="button" @click="backToLibrary">
           <LnIcon name="chevron-left" :size="15" /> 返回媒体库
         </button>
         <span class="med__player-hint">图片查看 · {{ lib ? libName(lib) : '全部存储库' }}</span>
@@ -1125,14 +1248,26 @@ const sizeOptions = [
             </button>
           </div>
 
-          <div class="med__stage med__stage--img" @dblclick="imgReset">
-            <img
-              v-if="currentImg"
-              :src="rawUrl(currentImg.path)"
-              alt=""
-              :style="{ transform: `scale(${imgZoom}) rotate(${imgRotate}deg)` }"
-              data-testid="media-inline-image"
-            />
+          <div
+            ref="imgStage"
+            class="med__stage med__stage--img"
+            tabindex="0"
+            aria-label="图片查看区,方向键切换,加号减号缩放,R 旋转"
+            @dblclick="imgReset"
+          >
+            <template v-if="currentImg && !imgHasFailed">
+              <img
+                :src="imgSrc"
+                alt=""
+                :style="{ transform: `scale(${imgZoom}) rotate(${imgRotate}deg)` }"
+                data-testid="media-inline-image"
+                @error="onImgError"
+              >
+            </template>
+            <div v-else-if="imgHasFailed" class="med__stage-empty" data-testid="media-inline-image-error">
+              <span>图片加载失败,可能是原图过大或暂时不可用</span>
+              <button type="button" class="med__retry" @click="imgRetryLoad">重试</button>
+            </div>
             <div v-else class="med__stage-empty">没有可查看的图片</div>
           </div>
 
@@ -1210,7 +1345,7 @@ const sizeOptions = [
               type="button"
               class="med__listrow"
               :class="{ on: row.path === currentImg?.path }"
-              @click="imgIndex = imgList.findIndex((x) => x.path === row.path)"
+              @click="pickImgRow(row.path)"
             >
               <span class="med__listrow-main">
                 <span class="med__listrow-name">{{ row.name }}</span>
@@ -1359,7 +1494,7 @@ const sizeOptions = [
           <div v-if="groupCollapsible(g) && collapsed.has(g.key)" class="media__row">
             <div v-for="it in g.items.slice(0, gridCols)" :key="it.h.path" class="mcard" @click="openGroup(g, it.h.path)">
               <div class="mcard__thumb">
-                <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 240)" loading="lazy" fetchpriority="low" alt="" @error="thumbFailedOnce(it.h.path)">
+                <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 240)" :loading="it.i < 12 ? 'eager' : 'lazy'" :fetchpriority="it.i < 8 ? 'high' : 'low'" alt="" @error="thumbFailedOnce(it.h.path)">
                 <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(it.h.name) === 'video' ? 'video' : 'image'" :size="30" />
                 <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
               </div>
@@ -1371,7 +1506,7 @@ const sizeOptions = [
           <div v-else class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
             <div v-for="it in g.items" :key="it.h.path" class="mcard" @click="openGroup(g, it.h.path)">
               <div class="mcard__thumb">
-                <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 240)" loading="lazy" fetchpriority="low" alt="" @error="thumbFailedOnce(it.h.path)">
+                <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 240)" :loading="it.i < 12 ? 'eager' : 'lazy'" :fetchpriority="it.i < 8 ? 'high' : 'low'" alt="" @error="thumbFailedOnce(it.h.path)">
                 <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(it.h.name) === 'video' ? 'video' : 'image'" :size="30" />
                 <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
                 <button class="mcard__info" type="button" title="媒体信息" @click.stop="showInfo(it.h)">
@@ -1721,7 +1856,7 @@ const sizeOptions = [
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 336px);
   gap: var(--sp-3);
-  align-items: stretch;
+  align-items: start;
   min-height: 460px;
 }
 @media (max-width: 960px) {
@@ -1798,7 +1933,18 @@ const sizeOptions = [
   transition: transform var(--dur) var(--ease);
   will-change: transform;
 }
-.med__stage-empty { position: relative; z-index: 1; display: grid; place-items: center; min-height: 200px; font-size: var(--fs-sm); color: var(--l-text-dim); }
+.med__stage-empty { position: relative; z-index: 1; display: grid; place-items: center; gap: var(--sp-2); min-height: 200px; padding: var(--sp-4); text-align: center; font-size: var(--fs-sm); color: var(--l-text-dim); }
+.med__retry {
+  padding: 5px 14px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface);
+  color: var(--l-primary);
+  font-size: var(--fs-caption);
+}
+.med__retry:hover { border-color: var(--l-primary); }
+/* 键盘焦点:舞台可聚焦,快捷键打开后可立即操作。 */
+.med__stage:focus-visible { outline: 2px solid var(--l-primary); outline-offset: -2px; }
 
 /* 图片工具条:缩放 / 旋转 / 适应 / 幻灯片 */
 .med__imgtools {
@@ -1926,6 +2072,9 @@ const sizeOptions = [
   gap: var(--sp-2);
   min-width: 0;
   min-height: 0;
+  /* 播放列表再长也只在卡片内部滚动,不把整页拉长。 */
+  max-height: min(72vh, 640px);
+  align-self: start;
   padding: var(--sp-4);
   border-radius: var(--radius-xl);
   border: var(--stroke) solid var(--l-outline);
@@ -1969,17 +2118,20 @@ const sizeOptions = [
 .med__chip.on { color: var(--l-on-primary); background: var(--l-primary); border-color: transparent; }
 
 .med__listrows {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-height: 0;
+  /* 视频播放列表的滚动上限:超出后只滚这一块。 */
+  max-height: min(38vh, 360px);
   padding: var(--sp-1);
   border-radius: var(--radius-md);
   background: var(--l-surface-high);
   overflow-y: auto;
+  scrollbar-width: thin;
 }
-.med__listrows--short { flex: 0 1 auto; max-height: 32vh; }
+.med__listrows--short { max-height: 180px; }
 .med__listrow {
   display: flex;
   align-items: center;
@@ -2044,6 +2196,16 @@ const sizeOptions = [
   .med__ctl { width: 36px; height: 36px; }
   .med__ctl--main { width: 54px; height: 54px; }
   .med__controls { gap: var(--sp-3); }
+  .med__side { max-height: 52vh; }
+  .med__listrows { max-height: 28vh; }
+  .med__stage--img { min-height: 220px; max-height: 46vh; }
+  .med__stage--img img { max-height: calc(46vh - 4px); }
+  .med__thumbstrip-item { width: 46px; height: 46px; }
+}
+@media (max-width: 420px) {
+  .med__player-hint, .med__vol-pct { display: none; }
+  .med__volume { gap: var(--sp-1); }
+  .med__vol { flex: 1 1 auto; }
 }
 
 /* 新建播单输入框 */

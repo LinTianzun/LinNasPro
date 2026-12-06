@@ -208,12 +208,19 @@ function isSelected(row: AggRow): boolean {
 .agscope__grid--list :deep(.aggcard) {
   border: 0;
   border-radius: 0;
+  outline: 0;
   background: transparent;
   padding: 0 var(--sp-3);
 }
 .agscope__grid--list :deep(.aggcard:hover) { background: var(--l-surface-high); }
+/* 选中底色铺满整行(卡片本身占满 cell),与容器圆角由 overflow:hidden 统一裁切。 */
 .agscope__grid--list :deep(.aggcard--sel),
-.agscope__grid--list :deep(.aggcard--cur) { outline: 0; background: var(--l-surface-high); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
+.agscope__grid--list :deep(.aggcard--cur) {
+  outline: 0;
+  border-color: transparent;
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+}
 @media (max-width: 720px) {
   .agscope__grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
 }

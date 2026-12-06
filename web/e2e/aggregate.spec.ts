@@ -317,4 +317,23 @@ test.describe('聚合范围的列表与网格切换', () => {
     await expect(list).not.toHaveClass(/tv__list--grid/)
     expect(await list.evaluate((el) => getComputedStyle(el).display)).toBe('flex')
   })
+
+  test('按类型页:标题在工具栏、内容区不再多一行,「最近」与视图切换在右侧', async ({ page }) => {
+    await page.goto('/#/browse?scope=type:video')
+    await expect(page.locator('.browse__l2title')).toContainText('视频 · 全部存储库')
+    await expect(page.locator('.tv__head')).toHaveCount(0)
+    await expect(page.locator('.browse__sub')).not.toContainText('已隐藏')
+    const recent = page.getByTestId('recent-btn')
+    await expect(recent).toBeVisible()
+    const box = await recent.boundingBox()
+    expect(box).not.toBeNull()
+    expect(box!.x).toBeGreaterThan(700)
+    await expect(page.getByTestId('view-list')).toBeVisible()
+  })
+
+  test('我的收藏:有收藏内容时不会再显示「还没有收藏」', async ({ page }) => {
+    await page.goto('/#/browse?scope=favorites')
+    await expect(page.getByTestId('agg-empty')).toHaveCount(0)
+    await expect(page.getByTestId('agg-more').first()).toBeVisible()
+  })
 })

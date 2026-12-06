@@ -258,6 +258,8 @@ function toggleDir() {
 .ftb__filters :deep(.ln-chip__tx) { font-size: var(--fs-caption); white-space: nowrap; }
 .ftb__ops { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; flex-wrap: nowrap; }
 .ftb__search { flex: 0 1 190px; width: 190px; min-width: 120px; }
+/* 工具条内输入框与筛选胶囊/分段控件同高,避免一条栏里两种高度。 */
+.ftb__search :deep(.ln-input__el) { min-height: 32px; }
 .ftb__sort { width: auto; min-width: 92px; }
 .ftb__dir {
   width: 32px;

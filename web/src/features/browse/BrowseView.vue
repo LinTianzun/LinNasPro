@@ -355,14 +355,18 @@ const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
   trash: { ic: 'trash', title: '回收站', sub: '全部存储库的已删除条目' },
 }
 
-/** 聚合范围空态文案(规则见 aggRows.aggEmptyCopy)。 */
+/** 聚合范围空态文案(规则见 aggRows.aggEmptyCopy)。
+ *  判空必须看「未筛选的全量数据」:收藏可能全在收藏夹里(散落行天然为 0),
+ *  也可能被类型/关键词筛成 0 行——这两种都不是「还没有收藏」。 */
 const aggEmpty = computed(() => aggEmptyCopy(aggScope.value))
-const aggEmptyTitle = computed(() => {
-  if (aggScope.value === 'favorites' && !favFolders.value.length && !looseFavRows.value.length) return '还没有收藏夹'
-  if (aggScope.value === 'collections' && !aggViewRows.value.length) return '还没有合集'
-  return aggEmpty.value.title
-})
-const aggEmptyHint = computed(() => aggEmpty.value.hint)
+const favHasContent = computed(() => favFolders.value.length > 0 || aggRows.value.length > 0)
+const aggHasContent = computed(() =>
+  aggScope.value === 'favorites' ? favHasContent.value : aggRows.value.length > 0,
+)
+const aggEmptyTitle = computed(() => (aggHasContent.value ? '没有匹配的内容' : aggEmpty.value.title))
+const aggEmptyHint = computed(() =>
+  aggHasContent.value ? '换个类型或关键词试试,当前范围里已经有内容。' : aggEmpty.value.hint,
+)
 
 /** 收藏夹覆盖的虚拟路径:散落收藏 = 不在任何收藏夹里的收藏。 */
 const favFolderVpaths = computed(() => {
@@ -505,8 +509,9 @@ async function loadAgg() {
   aggLoading.value = true
   try {
     if (sc === 'favorites') {
-      void reloadFavFolders()
-      const items = await favoritesList()
+      // 收藏夹与散落收藏必须等齐再落地,否则 aggLoading=false 时收藏夹还没回来,
+      // 内容区会先闪一帧「还没有收藏」。任一请求失败都由各自内部兜底为空。
+      const [items] = await Promise.all([favoritesList(), reloadFavFolders()])
       aggRows.value = items.map((f) => {
         const sp = splitFavVPath(f.vpath)
         return {
@@ -1390,7 +1395,8 @@ const headSub = computed(() => {
     return n ? `${aggInfo.value.sub} · ${n} 项` : aggInfo.value.sub
   }
   if (typeKind.value) {
-    return `${typeLabel(typeKind.value)} · 全部存储库 · ${typeTotal.value} 项 · 已隐藏「媒体库不可见」`
+    // 标题已移到工具栏,计数在底部统计行;这里只留一句范围说明,不再重复标题/小字。
+    return '按类型聚合 · 全部存储库'
   }
   const libs = railLibs.value
   const sumFiles = libs.reduce((a, l) => a + (l.files || 0), 0)
@@ -2437,17 +2443,9 @@ const showLoadMore = computed(
         >
           <LnIcon name="info" :size="15" /><span>详情</span>
         </button>
-        <button
-          class="browse__recent"
-          type="button"
-          data-testid="recent-btn"
-          aria-label="最近访问"
-          @click="toggleRecent"
-        >
-          <LnIcon name="refresh" :size="15" /><span>最近</span>
-        </button>
         </div>
         <div class="browse__head-l2">
+        <span v-if="typeKind" class="browse__l2title">{{ typeLabel(typeKind) }} · 全部存储库</span>
         <FileToolbar
           :type-filter="store.typeFilter"
           :sort-key="store.sortKey"
@@ -2467,6 +2465,16 @@ const showLoadMore = computed(
           @update:mode="(v) => store.setPrefs({ mode: v })"
           @toggle-all="store.toggleSelectAll()"
         />
+        <!-- 「最近」与视图切换同处工具栏右侧;视图段在 FileToolbar 的 ops 末端。 -->
+        <button
+          class="browse__recent browse__recent--tool"
+          type="button"
+          data-testid="recent-btn"
+          aria-label="最近访问"
+          @click="toggleRecent"
+        >
+          <LnIcon name="refresh" :size="15" /><span>最近</span>
+        </button>
         </div>
         <form
           v-if="pathOpen"
@@ -2590,8 +2598,9 @@ const showLoadMore = computed(
             />
           </template>
           <template #empty>
+            <!-- 有内容时绝不显示「还没有收藏」;只有筛选成 0 行才提示换条件。 -->
             <LnEmptyState
-              v-if="!favFolders.length"
+              v-if="!aggLoading && (favHasContent ? aggKind !== 'all' || !!aggKeyword : true)"
               compact
               :icon="aggInfo.ic"
               :title="aggEmptyTitle"
@@ -2721,10 +2730,7 @@ const showLoadMore = computed(
         @open="enterLib"
       />
       <div v-else-if="typeKind" class="tv">
-        <div class="tv__head">
-          <span class="tv__title">{{ typeLabel(typeKind) }} · 全部存储库</span>
-          <span class="tv__sub">共 {{ typeTotal }} 项 · 已隐藏「媒体库不可见」的内容</span>
-        </div>
+        <!-- 标题与计数已上移到工具栏 / 底部统计行,内容区不再多一行。 -->
         <div class="tv__list" :class="{ 'tv__list--grid': store.mode === 'grid' }">
           <button
             v-for="h in typeItems"
@@ -3380,6 +3386,9 @@ const showLoadMore = computed(
 .browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 38px; padding: 4px var(--sp-3) 0; }
 /* 第二行:类型筛选 + 排序 + 视图 + 全选;单列一行后 1440 下不再互相挤压 */
 .browse__head-l2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 2px var(--sp-3) 6px; flex-wrap: nowrap; }
+/* 按类型页:标题进工具栏,不占内容区一行。 */
+.browse__l2title { flex: none; font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); white-space: nowrap; }
+.browse__recent--tool { height: 32px; flex: none; }
 /* 聚合范围:类型/搜索/全选/排序/视图/批量都在这一行;窄屏允许换行,不再溢出。 */
 .browse__head-l2--agg { flex-wrap: wrap; row-gap: var(--sp-2); min-height: 44px; }
 .browse__head--combo { padding: 0; }
@@ -3514,9 +3523,6 @@ const showLoadMore = computed(
 }
 /* 跨库按类型视图 */
 .tv { display: flex; flex-direction: column; gap: var(--sp-3); }
-.tv__head { display: flex; align-items: baseline; gap: var(--sp-3); }
-.tv__title { font-size: var(--fs-md); font-weight: 600; }
-.tv__sub { font-size: var(--fs-caption); color: var(--l-text-dim); }
 .tv__list {
   display: flex; flex-direction: column;
   background: var(--l-surface);
@@ -3794,8 +3800,9 @@ const showLoadMore = computed(
 .agg__act:disabled { opacity: 0.45; cursor: not-allowed; }
 .agg__act:disabled:hover { border-color: var(--l-outline); }
 .agg__empty { padding: var(--sp-4) 0; }
-/* 收藏夹区仍在用的列表容器(卡片本体样式在 AggCard / ShareCard / TrashRow 内)。 */
-.agg__grid--list { display: flex; flex-direction: column; gap: 0; padding: 0 var(--sp-3); background: var(--l-surface);
+/* 收藏夹区仍在用的列表容器(卡片本体样式在 AggCard / ShareCard / TrashRow 内)。
+   容器自己负责圆角与描边:选中态通栏到边缘,不能在两侧留内缩线条。 */
+.agg__grid--list { display: flex; flex-direction: column; gap: 0; padding: 0; background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); overflow: hidden; }
 
 /* 我的收藏:收藏夹像文件夹一样展示(单击选中,双击下钻) */
@@ -3861,13 +3868,19 @@ const showLoadMore = computed(
 @media (hover: none) { .favfoldercard__open { opacity: 1; } }
 .favfoldercard__open:hover { border-color: var(--l-primary); }
 /* 列表模式:收藏夹卡片压成行(与 aggcard 列表行一致) */
-.favmain__grid.agg__grid--list { display: flex; flex-direction: column; gap: 0; padding: 0 var(--sp-3); background: var(--l-surface);
+.favmain__grid.agg__grid--list { display: flex; flex-direction: column; gap: 0; padding: 0; background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); overflow: hidden; }
-.favmain__grid.agg__grid--list .favfoldercard { flex-direction: row; align-items: center; padding: 0; border: 0;
+.favmain__grid.agg__grid--list .favfoldercard { flex-direction: row; align-items: center; padding: 0 var(--sp-3); border: 0;
   border-bottom: var(--stroke) solid var(--l-outline); border-radius: 0; background: transparent; min-height: 52px; }
 .favmain__grid.agg__grid--list .favfoldercard:last-child { border-bottom: 0; }
 .favmain__grid.agg__grid--list .favfoldercard:hover { background: var(--l-surface-high); }
-.favmain__grid.agg__grid--list .favfoldercard.is-cur { outline: 1px solid var(--l-primary); outline-offset: -1px; }
+/* 选中态:整行通栏底色,与容器圆角对齐;卡片自身不再画一圈内缩 outline。 */
+.favmain__grid.agg__grid--list .favfoldercard.is-cur {
+  outline: 0;
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+}
+.favmain__grid.agg__grid--list .favfoldercard.is-drop { outline: 2px dashed var(--l-primary); outline-offset: -3px; }
 .favmain__grid.agg__grid--list .favfoldercard__thumb { aspect-ratio: auto; width: 34px; height: 34px; flex: none; border-radius: var(--radius-sm); }
 .favmain__grid.agg__grid--list .favfoldercard__tile:nth-child(n+2) { display: none; }
 .favmain__grid.agg__grid--list .favfoldercard__name { margin: 0; flex: 0 1 auto; }
