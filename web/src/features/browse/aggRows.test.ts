@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { AGG_EMPTY, aggEmptyCopy, sortAggRows, type AggRowLike } from './aggRows'
+import {
+  AGG_EMPTY,
+  aggEmptyCopy,
+  aggRowKind,
+  collapseMissing,
+  filterAggRows,
+  sortAggRows,
+  type AggRowLike,
+} from './aggRows'
 
 const row = (name: string, isDir: boolean, size?: number, time?: number): AggRowLike => ({
   name,
@@ -34,6 +42,44 @@ describe('sortAggRows', () => {
     const input = rows.slice()
     sortAggRows(input, 'size', 'desc')
     expect(input.map((r) => r.name)).toEqual(rows.map((r) => r.name))
+  })
+})
+
+describe('filterAggRows', () => {
+  const rows: AggRowLike[] = [
+    { name: '假日.mp4', isDir: false, kind: 'video', size: 10 },
+    { name: '笔记.md', isDir: false, kind: 'doc', size: 2 },
+    { name: '照片集', isDir: true, path: '/lib1/照片集' },
+  ]
+
+  it('目录优先判为 folder，服务端 kind 优先于扩展名', () => {
+    expect(aggRowKind(rows[0])).toBe('video')
+    expect(aggRowKind(rows[2])).toBe('folder')
+    expect(aggRowKind({ name: 'x.bin', isDir: false, kind: 'surprise' })).toBe('other')
+  })
+
+  it('按类型筛选', () => {
+    expect(filterAggRows(rows, 'video', '').map((r) => r.name)).toEqual(['假日.mp4'])
+    expect(filterAggRows(rows, 'folder', '').map((r) => r.name)).toEqual(['照片集'])
+  })
+
+  it('关键词同时匹配名称与路径，且不改入参', () => {
+    expect(filterAggRows(rows, 'all', 'lib1').map((r) => r.name)).toEqual(['照片集'])
+    expect(filterAggRows(rows, 'all', '假日').map((r) => r.name)).toEqual(['假日.mp4'])
+    expect(rows).toHaveLength(3)
+  })
+})
+
+describe('collapseMissing', () => {
+  it('把失效行折叠到独立集合，主列表只留有效行', () => {
+    const rows: AggRowLike[] = [
+      { name: 'ok.txt', isDir: false },
+      { name: 'gone.txt', isDir: false, missing: true, size: 1 },
+    ]
+    const { shown, missing } = collapseMissing(rows)
+    expect(shown.map((r) => r.name)).toEqual(['ok.txt'])
+    expect(missing.map((r) => r.name)).toEqual(['gone.txt'])
+    expect(rows).toHaveLength(2)
   })
 })
 

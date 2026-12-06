@@ -1,0 +1,197 @@
+<script setup lang="ts">
+// 四个 scope 的共用外壳:标题/计数 + 筛选条 + 网格/列表 + 多选工具栏 + 空态。
+// 关键约束(方案 §12.4):只做「共用外壳 + scope 专属 slot」,不做通吃组件——
+// 卡片内容语义(收藏 vpath / 合集条目 / 分享链接字段 / 回收站恢复操作)由 slot 交给调用方。
+// 路由派生与加载编排仍留在 BrowseView;本组件只负责渲染与事件转发。
+import { computed } from 'vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
+import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnSkeleton from '@/components/ui/LnSkeleton.vue'
+import AggCard from './AggCard.vue'
+import AggFilterBar from './AggFilterBar.vue'
+import { aggEmptyCopy, type AggScope, type AggSortDir, type AggSortKey } from './aggRows'
+import type { AggRow } from './agg'
+
+type ViewMode = 'grid' | 'list'
+
+const SCOPE_ICON: Record<AggScope, string> = {
+  favorites: 'star',
+  collections: 'film',
+  shares: 'link',
+  trash: 'trash',
+}
+const SCOPE_LABEL: Record<AggScope, string> = {
+  favorites: '我的收藏',
+  collections: '我的合集',
+  shares: '文件分享',
+  trash: '回收站',
+}
+
+const props = withDefaults(
+  defineProps<{
+    scope: AggScope
+    rows: AggRow[]
+    loading?: boolean
+    /** 总数(后端分页时可能大于 rows.length);不传则用 rows.length。 */
+    counts?: number
+    mode?: ViewMode
+    selected?: Set<string>
+    filter?: string
+    /** 外壳标题;不传用 scope 中文名(与空态标题分开,避免有内容时还写着「还没有合集」)。 */
+    label?: string
+    showFilters?: boolean
+    showSelectAll?: boolean
+    /** 批 0 默认不渲染 AggFilterBar,避免与既有 FileToolbar 出现两套视图切换。 */
+    showToolbar?: boolean
+    sortKey?: AggSortKey
+    sortDir?: AggSortDir
+    emptyTitle?: string
+    emptyHint?: string
+  }>(),
+  {
+    loading: false,
+    mode: 'grid',
+    selected: undefined,
+    label: '',
+    showFilters: false,
+    showSelectAll: false,
+    showToolbar: false,
+    sortKey: 'name',
+    sortDir: 'asc',
+    emptyTitle: '',
+    emptyHint: '',
+  },
+)
+
+const emit = defineEmits<{
+  (e: 'select', row: AggRow): void
+  (e: 'open', row: AggRow): void
+  (e: 'filter', value: string): void
+  (e: 'kind', value: string): void
+  (e: 'mode', value: ViewMode): void
+  (e: 'select-all'): void
+  (e: 'toggle-select', row: AggRow): void
+  (e: 'action', payload: { row: AggRow; key: string }): void
+  (e: 'more', payload: { row: AggRow; event: MouseEvent }): void
+  (e: 'dragstart', payload: { row: AggRow; event: DragEvent }): void
+  (e: 'update:sort-key', value: AggSortKey): void
+  (e: 'update:sort-dir', value: AggSortDir): void
+}>()
+
+const copy = computed(() => aggEmptyCopy(props.scope))
+const title = computed(() => props.emptyTitle || copy.value.title)
+const hint = computed(() => props.emptyHint || copy.value.hint)
+const total = computed(() => props.counts ?? props.rows.length)
+const selectedCount = computed(() => props.selected?.size ?? 0)
+const allSelected = computed(() => props.rows.length > 0 && selectedCount.value === props.rows.length)
+const someSelected = computed(() => selectedCount.value > 0 && !allSelected.value)
+
+function isSelected(row: AggRow): boolean {
+  return props.selected?.has(row.key) ?? false
+}
+</script>
+
+<template>
+  <div class="agscope" :data-scope="props.scope">
+    <div class="agscope__bar">
+      <slot name="head">
+        <span class="agscope__head">
+          <LnIcon :name="SCOPE_ICON[props.scope]" :size="15" />
+          <b>{{ props.label || SCOPE_LABEL[props.scope] }}</b>
+        </span>
+      </slot>
+      <span class="agscope__count">{{ total }} 项</span>
+      <slot name="actions" />
+      <AggFilterBar
+        v-if="props.showToolbar"
+        class="agscope__filter"
+        :scope="props.scope"
+        :filter="props.filter"
+        :mode="props.mode"
+        :sort-key="props.sortKey"
+        :sort-dir="props.sortDir"
+        :show-filters="props.showFilters"
+        :show-select-all="props.showSelectAll"
+        :all-selected="allSelected"
+        :some-selected="someSelected"
+        :count="0"
+        :selected-count="selectedCount"
+        @update:filter="(v) => emit('filter', v)"
+        @kind="(v) => emit('kind', v)"
+        @update:mode="(v) => emit('mode', v)"
+        @update:sort-key="(v) => emit('update:sort-key', v)"
+        @update:sort-dir="(v) => emit('update:sort-dir', v)"
+        @select-all="emit('select-all')"
+      />
+    </div>
+    <slot name="before" />
+    <LnSkeleton v-if="props.loading && !props.rows.length" :rows="5" variant="rows" class="agscope__skel" />
+    <div v-else-if="props.rows.length" class="agscope__grid" :class="{ 'agscope__grid--list': props.mode === 'list' }">
+      <div v-for="row in props.rows" :key="row.key" class="agscope__cell">
+        <slot name="card" :row="row" :selected="isSelected(row)">
+          <AggCard
+            :row="row"
+            :scope="props.scope"
+            :mode="props.mode"
+            :selected="isSelected(row)"
+            :show-filters="props.showFilters"
+            @select="emit('select', $event)"
+            @open="emit('open', $event)"
+            @action="emit('action', $event)"
+            @more="emit('more', $event)"
+            @dragstart="emit('dragstart', $event)"
+            @toggle-select="emit('toggle-select', $event)"
+          />
+        </slot>
+      </div>
+    </div>
+    <slot v-else name="empty">
+      <LnEmptyState compact :icon="SCOPE_ICON[props.scope]" :title="title" :hint="hint" class="agscope__empty" />
+    </slot>
+    <slot name="after" />
+  </div>
+</template>
+
+<style scoped>
+.agscope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.agscope__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+.agscope__head { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.agscope__head b { font-weight: 600; }
+.agscope__head :deep(.ln-ic) { color: var(--l-primary); }
+.agscope__count { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.agscope__filter { flex: 1 1 260px; }
+.agscope__skel { margin: var(--sp-3) 0; }
+.agscope__empty { padding: var(--sp-4) 0; }
+.agscope__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.agscope__cell { min-width: 0; }
+.agscope__grid--list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0 var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  background: var(--l-surface);
+  overflow: hidden;
+}
+.agscope__grid--list .agscope__cell { border-bottom: var(--stroke) solid var(--l-outline); }
+.agscope__grid--list .agscope__cell:last-child { border-bottom: 0; }
+@media (max-width: 720px) {
+  .agscope__grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+}
+</style>

@@ -1,12 +1,55 @@
-// 聚合视图(收藏 / 合集 / 分享 / 回收站)的纯逻辑:排序、空态文案、按类型计数。
+// 聚合视图(收藏 / 合集 / 分享 / 回收站)的纯逻辑:排序、空态文案、筛选、失效折叠。
 // 从 BrowseView.vue 抽出来,一是让这个 3000+ 行的组件只留模板与事件,
 // 二是排序/空态这种「到处都在用」的规则可以单独写单测。
+// 批 0 只补类型与纯函数接口;把筛选/批量真正接入 UI 属于批 2(R03/R04/R05)。
+import { fileKind } from '@/lib/format'
 
 export interface AggRowLike {
   name: string
   isDir: boolean
   size?: number
   time?: number
+  /** 服务端详情页已有的 kind 字段(批 1 封面/角标用);列表接口暂无,必须可选。 */
+  kind?: string
+  /** 服务端详情页已有的 missing 字段(批 2 失效折叠用);列表接口暂无,必须可选。 */
+  missing?: boolean
+  /** 库内路径 / 原始虚拟路径:搜索框同时匹配它们。 */
+  path?: string
+  vpath?: string
+}
+
+/** 筛选条的类型键(与 FileToolbar / AggFilterBar 同一套口径)。 */
+export type AggFilterKind = 'all' | 'folder' | 'image' | 'video' | 'audio' | 'doc' | 'archive' | 'other'
+
+const FILTER_KINDS: readonly AggFilterKind[] = ['folder', 'image', 'video', 'audio', 'doc', 'archive', 'other']
+
+/** 取一行的实际类型:目录优先,其次用服务端 kind,最后按文件名扩展名推断。 */
+export function aggRowKind(row: AggRowLike): AggFilterKind {
+  if (row.isDir) return 'folder'
+  const k = row.kind || fileKind(row.name)
+  return FILTER_KINDS.includes(k as AggFilterKind) ? (k as AggFilterKind) : 'other'
+}
+
+/** 本地筛选:类型 + 关键词(名称/库内路径/原始虚拟路径),不改入参。 */
+export function filterAggRows<T extends AggRowLike>(rows: readonly T[], kind: AggFilterKind, keyword: string): T[] {
+  const kw = keyword.trim().toLowerCase()
+  return rows.filter((r) => {
+    if (kind !== 'all' && aggRowKind(r) !== kind) return false
+    if (!kw) return true
+    return (
+      r.name.toLowerCase().includes(kw) ||
+      (r.path ?? '').toLowerCase().includes(kw) ||
+      (r.vpath ?? '').toLowerCase().includes(kw)
+    )
+  })
+}
+
+/** 把失效条目从主列表折叠出来(批 2「批量移除失效项」的数据源),不改入参。 */
+export function collapseMissing<T extends AggRowLike>(rows: readonly T[]): { shown: T[]; missing: T[] } {
+  const shown: T[] = []
+  const missing: T[] = []
+  for (const r of rows) (r.missing ? missing : shown).push(r)
+  return { shown, missing }
 }
 
 /** 排序键与方向,与左栏「排序」下拉共用同一套偏好。 */

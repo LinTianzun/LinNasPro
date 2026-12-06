@@ -1,0 +1,233 @@
+<script setup lang="ts">
+// 聚合卡片:封面 + 失效角标 + 更多菜单,收编 BrowseView 里 aggcard / favDrill / collDrill
+// 三处重复卡片模板。共用外壳在 AggScopeView,每张卡的语义由 scope 专属 slot 决定。
+import { computed, ref } from 'vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
+import LnMenu from '@/components/ui/LnMenu.vue'
+import type { MenuItem } from '@/components/ui/LnMenu.vue'
+import { fileIcon, fmtSize } from '@/lib/format'
+import type { AggRow, AggScope } from './agg'
+import { useCover } from './useCover'
+
+const props = withDefaults(
+  defineProps<{
+    row: AggRow
+    scope: AggScope
+    selected?: boolean
+    mode?: 'grid' | 'list'
+    /** 外部显式指定的封面 URL;不传时由 useCover 按 scope 策略生成。 */
+    coverUrl?: string
+    /** 批 2 预留:开启卡片左上角勾选框。 */
+    showFilters?: boolean
+    /** 批 2 预留:传入后用页内 LnMenu;不传则把「更多」事件抛给父组件的浮动菜单。 */
+    moreActions?: MenuItem[]
+    draggable?: boolean
+  }>(),
+  {
+    selected: false,
+    mode: 'grid',
+    coverUrl: '',
+    showFilters: false,
+    moreActions: () => [],
+    draggable: false,
+  },
+)
+
+const emit = defineEmits<{
+  (e: 'select', row: AggRow): void
+  (e: 'open', row: AggRow): void
+  (e: 'more', payload: { row: AggRow; event: MouseEvent }): void
+  (e: 'action', payload: { row: AggRow; key: string }): void
+  (e: 'dragstart', payload: { row: AggRow; event: DragEvent }): void
+  (e: 'toggle-select', row: AggRow): void
+}>()
+
+// 封面策略分流(方案 §12.4):收藏/合集允许拼贴;分享的 vpath 可能失效、
+// 回收站的 origPath 可能已清空——这两类只做状态色 + 图标回退,不发缩略图请求。
+const coverAllowed = computed(() => props.scope === 'favorites' || props.scope === 'collections')
+const hasMenu = computed(() => props.moreActions.length > 0)
+const cover = useCover({
+  vpath: () => props.row.vpath || '',
+  enabled: () => coverAllowed.value && !props.row.isDir,
+})
+const { root, visible, url, onError } = cover
+const shownCover = computed(() => props.coverUrl || (visible.value ? url.value : ''))
+const icon = computed(() => (props.row.isDir ? 'folder' : fileIcon(props.row.name, false)))
+const menuOpen = ref(false)
+
+const meta = computed(() => props.row.sub || (props.row.libName ? `${props.row.libName} · ${props.row.path || '/'}` : ''))
+
+function onContext(event: MouseEvent): void {
+  emit('more', { row: props.row, event })
+}
+function onDrag(event: DragEvent): void {
+  emit('dragstart', { row: props.row, event })
+}
+function onImgError(event: Event): void {
+  const el = event.target as HTMLImageElement | null
+  onError(el?.src ?? '')
+}
+/** 函数式 ref:把 thumb 容器交给 useCover 的 IntersectionObserver 观察。 */
+function setRoot(el: unknown): void {
+  root.value = (el as HTMLElement | null) ?? null
+}
+</script>
+
+<template>
+  <div
+    class="aggcard"
+    :class="{
+      'aggcard--sel': props.selected,
+      'aggcard--missing': !!props.row.missing,
+      'aggcard--drag': props.draggable,
+      'aggcard--list': props.mode === 'list',
+    }"
+    :data-scope="props.scope"
+    :draggable="props.draggable"
+    :title="props.row.path || props.row.name"
+    @click="emit('select', props.row)"
+    @dblclick="emit('open', props.row)"
+    @contextmenu="onContext"
+    @dragstart="onDrag"
+  >
+    <label v-if="props.showFilters" class="aggcard__check" @click.stop>
+      <input type="checkbox" :checked="props.selected" @change="emit('toggle-select', props.row)">
+    </label>
+    <button class="aggcard__main" type="button">
+      <span :ref="setRoot" class="aggcard__thumb" :data-kind="props.row.isDir ? 'dir' : 'file'">
+        <img
+          v-if="shownCover"
+          class="aggcard__img"
+          :src="shownCover"
+          :alt="props.row.name"
+          loading="lazy"
+          @error="onImgError"
+        >
+        <LnIcon v-else :name="icon" :size="26" />
+        <span v-if="props.row.missing" class="aggcard__badge">已失效</span>
+      </span>
+      <span class="aggcard__name">{{ props.row.name }}</span>
+      <span class="aggcard__meta">{{ meta }}</span>
+      <span v-if="!props.row.isDir && !!props.row.size" class="aggcard__size">{{ fmtSize(props.row.size) }}</span>
+    </button>
+    <LnMenu
+      v-if="hasMenu"
+      :items="props.moreActions"
+      :open="menuOpen"
+      @update:open="menuOpen = $event"
+      @select="(key) => emit('action', { row: props.row, key })"
+    >
+      <button class="aggcard__more" type="button" title="更多操作" data-testid="agg-more" @click.stop>
+        <LnIcon name="more" :size="14" />
+      </button>
+    </LnMenu>
+    <button
+      v-else
+      class="aggcard__more"
+      type="button"
+      title="更多操作"
+      data-testid="agg-more"
+      @click.stop="emit('more', { row: props.row, event: $event })"
+    >
+      <LnIcon name="more" :size="14" />
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.aggcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 0 10px;
+  overflow: hidden;
+  text-align: left;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  color: var(--l-text);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.aggcard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
+/* 选中态:边框 + outline,零 box-shadow(硬约束:扁平无阴影)。 */
+.aggcard--sel { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
+.aggcard--missing .aggcard__name { color: var(--l-text-dim); text-decoration: line-through; }
+.aggcard__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.aggcard__thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
+  color: var(--l-primary);
+}
+.aggcard__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 分享/回收站:不发缩略图请求,用状态色 + 图标回退(vpath / origPath 可能已失效)。 */
+.aggcard[data-scope='shares'] .aggcard__thumb { color: var(--l-primary); }
+.aggcard[data-scope='trash'] .aggcard__thumb { color: var(--l-text-dim); }
+.aggcard--missing .aggcard__thumb { color: var(--l-danger); }
+.aggcard__badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 1px 7px;
+  border: var(--stroke) solid var(--l-danger);
+  border-radius: var(--radius-pill);
+  background: var(--l-surface);
+  color: var(--l-danger);
+  font-size: 10px;
+  line-height: 16px;
+}
+.aggcard__name { margin: 9px 11px 0; font-size: var(--fs-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aggcard__meta { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aggcard__size { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.aggcard__more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-surface) 88%, transparent);
+  color: var(--l-text-dim);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.aggcard:hover .aggcard__more,
+.aggcard__more:focus-visible { opacity: 1; }
+@media (hover: none) { .aggcard__more { opacity: 1; } }
+.aggcard__more:hover { color: var(--l-primary); border-color: var(--l-primary); }
+.aggcard__check { position: absolute; top: 6px; left: 6px; z-index: 2; cursor: pointer; }
+.aggcard__check input { accent-color: var(--l-primary); width: 17px; height: 17px; }
+/* 列表模式:卡片压成行(与 BrowseView 既有 .agg__grid--list 视觉一致)。 */
+.aggcard--list { flex-direction: row; align-items: center; padding: 0; }
+.aggcard--list .aggcard__main { flex: 1 1 auto; flex-direction: row; align-items: center; gap: var(--sp-3); padding: 8px 0; }
+.aggcard--list .aggcard__thumb { width: 34px; height: 34px; aspect-ratio: auto; flex: none; border-radius: var(--radius-sm); }
+.aggcard--list .aggcard__name { margin: 0; flex: 0 1 auto; }
+.aggcard--list .aggcard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
+.aggcard--list .aggcard__size { display: none; }
+.aggcard--list .aggcard__more { position: static; margin-left: var(--sp-2); flex: none; opacity: 1; }
+.aggcard--list .aggcard__badge { display: none; }
+</style>

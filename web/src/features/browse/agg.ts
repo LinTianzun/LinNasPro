@@ -11,6 +11,10 @@ export interface AggRow {
   size?: number
   /** 时间(收藏/回收站用秒级时间戳) */
   time?: number
+  /** 服务端详情页已有的类型字段;列表接口暂无,批 0 先预留可选位。 */
+  kind?: string
+  /** 服务端详情页已有的失效标记;列表接口暂无(需服务端配合,批 1/3 再接)。 */
+  missing?: boolean
   /** 所在存储库 id(用于「定位到所在库」) */
   lib?: string
   libName?: string

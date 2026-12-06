@@ -13,7 +13,7 @@ import LnModal from '@/components/ui/LnModal.vue'
 import LnField from '@/components/ui/LnField.vue'
 import { collectionAddEntries, collectionDelete, collectionEntries, collectionRename, collectionRemoveEntries } from '@/api/modules/collection'
 import ComboAddModal from './ComboAddModal.vue'
-import { rawDownloadUrl } from '@/api/modules/files'
+import { ls, rawDownloadUrl } from '@/api/modules/files'
 import type { FolderEntryMeta } from '@/api/modules/favorites'
 import { useFavFolderStore } from '@/stores/favfolder'
 import { useBrowseStore } from '@/stores/browse'
@@ -27,7 +27,9 @@ type ComboKind = 'collection' | 'favfolder'
 
 const props = withDefaults(
   defineProps<{
-    /** 嵌入到「我的收藏 / 我的合集」里时,不用路由参数,并隐藏页面级留白。 */
+    /** 嵌入到「我的收藏 / 我的合集」里时,不用路由参数,并隐藏页面级留白。
+     *  批 0 调用契约:BrowseView 只负责设 drill ref 与清 ref,不碰路由;
+     *  本组件自己 load entries、自己发 back / changed 事件。 */
     embedded?: boolean
     kindProp?: ComboKind
     idProp?: string
@@ -58,6 +60,19 @@ const renameOpen = ref(false)
 const renameValue = ref('')
 const renameBusy = ref(false)
 const addOpen = ref(false)
+
+/** embedded 下的页内目录栈:只换本组件列表,绝不 push 路由,全程保住 scope 深链与双高亮。 */
+interface DirEntry {
+  vpath: string
+  name: string
+  isDir: boolean
+}
+const dirStack = ref<string[]>([])
+const dirEntries = ref<DirEntry[]>([])
+const dirLoading = ref(false)
+const dirError = ref('')
+const inDir = computed(() => props.embedded && dirStack.value.length > 0)
+const currentDir = computed(() => dirStack.value[dirStack.value.length - 1] ?? '')
 
 const isGrid = computed(() => browse.mode === 'grid')
 const existingPaths = computed(() => entries.value.map((e) => e.vpath))
@@ -97,7 +112,22 @@ async function load() {
   }
 }
 onMounted(load)
-watch(() => [kind.value, id.value], load)
+watch(
+  () => [kind.value, id.value],
+  () => {
+    // 不卸载组件就切到另一个合集/收藏夹:先把页内目录栈清回根,否则会看到上一个容器的子目录。
+    dirRoot()
+    void load()
+  },
+)
+// embedded 下父组件可能不卸载组件就切换到另一个收藏夹/合集:名称要跟着 props 走,
+// 否则在下一次 load 返回前会短暂显示上一个容器的名字。
+watch(
+  () => props.nameProp,
+  (v) => {
+    if (props.embedded && v) name.value = v
+  },
+)
 
 const libName = (libId: string) => app.libs.find((l) => l.id === libId)?.name ?? libId
 
@@ -142,11 +172,86 @@ function open(e: FolderEntryMeta) {
 }
 
 function goDir(e: { vpath: string }) {
+  // embedded(在 BrowseView 的 scope 内):保持 ?scope= 不变,页内展开子目录。
+  // 独立 /combo 页才跳文件浏览,保留 combo.spec.ts 既有契约。
+  if (props.embedded) {
+    void openDir(e.vpath)
+    return
+  }
   const p = parentPath(e.vpath)
   router.push({ path: '/browse', query: { lib: p.lib, path: e.vpath } })
 }
 
+/** 拉一页子项填进 embedded 目录视图(旧 collDrillFolder 的页内展开语义)。 */
+async function loadDirEntries(vpath: string): Promise<void> {
+  dirLoading.value = true
+  dirError.value = ''
+  dirEntries.value = []
+  try {
+    const res = await ls(vpath, { limit: 500 })
+    dirEntries.value = (res.entries ?? []).map((it) => ({
+      vpath: `${vpath}/${it.name}`,
+      name: it.name,
+      isDir: !!it.isDir,
+    }))
+  } catch (e) {
+    dirError.value = e instanceof Error ? e.message : '目录读取失败'
+  } finally {
+    dirLoading.value = false
+  }
+}
+
+async function openDir(vpath: string): Promise<void> {
+  dirStack.value = [...dirStack.value, vpath]
+  filter.value = ''
+  await loadDirEntries(vpath)
+}
+
+/** 返回上一级;已在第一级则清回合集根。 */
+function dirUp(): void {
+  if (!dirStack.value.length) return
+  dirStack.value = dirStack.value.slice(0, -1)
+  const vpath = currentDir.value
+  if (!vpath) {
+    dirRoot()
+    return
+  }
+  void loadDirEntries(vpath)
+}
+
+function dirRoot(): void {
+  dirStack.value = []
+  dirEntries.value = []
+  dirError.value = ''
+  dirLoading.value = false
+}
+
+/** embedded 目录里的文件:媒体原地播/看,其它走下载;不离开当前 scope。 */
+function openDirEntry(it: DirEntry): void {
+  if (it.isDir) {
+    void openDir(it.vpath)
+    return
+  }
+  const k = fileKind(it.name)
+  if (!['image', 'video', 'audio'].includes(k)) {
+    window.open(rawDownloadUrl(it.vpath), '_blank', 'noopener')
+    return
+  }
+  const list = dirEntries.value
+    .filter((x) => !x.isDir && fileKind(x.name) === k)
+    .map((x) => ({ path: x.vpath, name: x.name }))
+  const idx = Math.max(0, list.findIndex((x) => x.path === it.vpath))
+  if (!list.length) return
+  if (k === 'image') viewer.show(list, idx)
+  else player.play(list, idx, k === 'audio' ? 'audio' : 'video')
+}
+
 function goBack() {
+  // 页内目录里时左上角先退回上级;到根后再点才回 scope 列表。
+  if (props.embedded && inDir.value) {
+    dirUp()
+    return
+  }
   if (props.embedded) {
     emit('back')
     return
@@ -167,6 +272,8 @@ async function submitRename() {
     else await collectionRename(id.value, v)
     name.value = v
     renameOpen.value = false
+    // 嵌入模式下父级列表的标题/计数可能缓存了旧名称,统一发 changed 让它刷新。
+    emit('changed')
     toast(`已重命名为「${v}」`, 'ok')
   } catch (e) {
     toast(e instanceof Error ? e.message : '重命名失败', 'err')
@@ -230,10 +337,16 @@ async function deleteCombo() {
 </script>
 
 <template>
-  <div class="combo">
+  <div class="combo" :class="{ 'combo--embedded': props.embedded }" data-testid="combo-root">
     <header class="combo__head">
       <div class="combo__lead">
-        <button class="combo__back" type="button" :title="`返回我的${scopeKey === 'favorites' ? '收藏' : '合集'}`" @click="goBack">
+        <button
+          class="combo__back"
+          type="button"
+          data-testid="combo-back"
+          :title="inDir ? '返回上级目录' : `返回我的${scopeKey === 'favorites' ? '收藏' : '合集'}`"
+          @click="goBack"
+        >
           <LnIcon name="chevron-left" :size="16" />
         </button>
         <div class="combo__txt">
@@ -243,7 +356,7 @@ async function deleteCombo() {
           </p>
         </div>
       </div>
-      <div class="combo__ops">
+      <div v-if="!inDir" class="combo__ops">
         <LnInput v-model="filter" class="combo__filter" placeholder="筛选名称或路径…" />
         <div v-if="!embedded" class="combo__seg">
           <button type="button" :class="{ on: !isGrid }" data-testid="combo-list" @click="browse.setPrefs({ mode: 'list' })">列表</button>
@@ -255,7 +368,7 @@ async function deleteCombo() {
       </div>
     </header>
 
-    <div class="combo__bar">
+    <div v-if="!inDir" class="combo__bar">
       <label class="combo__all">
         <input type="checkbox" :checked="allSelected" data-testid="combo-select-all" @change="toggleAll">
         全选
@@ -268,41 +381,77 @@ async function deleteCombo() {
       <LnBtn size="sm" variant="ghost" icon="refresh" class="combo__refresh" @click="load()">刷新</LnBtn>
     </div>
 
-    <LnSpinner v-if="loading && entries.length === 0" class="combo__loading" />
-    <div v-else-if="error" class="combo__error">{{ error }}</div>
-    <LnEmptyState
-      v-else-if="shown.length === 0"
-      icon="film"
-      :title="filter ? '没有匹配的条目' : `${kindLabel}还是空的`"
-      :hint="filter ? '换个关键词试试' : '在文件浏览里勾选文件或文件夹,加入这个' + kindLabel"
-    />
-    <div v-else class="combo__body" :class="{ 'combo__body--grid': isGrid }">
-      <div
-        v-for="e in shown"
-        :key="e.vpath"
-        class="crow"
-        :class="{ 'crow--sel': selected.has(e.vpath), 'crow--missing': e.missing }"
-        :data-testid="'combo-entry'"
-        :data-vpath="e.vpath"
-      >
-        <label class="crow__check" @click.stop>
-          <input type="checkbox" :checked="selected.has(e.vpath)" @change="toggleSelect(e.vpath)">
-        </label>
-        <span class="crow__ic" :data-kind="e.isDir ? 'dir' : fileKind(e.name)">
-          <LnIcon :name="e.isDir ? 'folder' : fileIcon(e.name, false)" :size="17" />
-        </span>
-        <button class="crow__main" type="button" :title="e.vpath" @click="open(e)">
-          <span class="crow__nm">{{ e.name }}</span>
-          <span class="crow__meta">
-            <template v-if="e.missing">已失效</template>
-            <template v-else>{{ e.isDir ? '文件夹' : fmtSize(e.size) }} · {{ libName(e.lib) }}<template v-if="!e.isDir"> · {{ fmtTime(e.modTime) }}</template></template>
-          </span>
-        </button>
-        <button class="crow__rm" type="button" :title="`从${kindLabel}移除`" @click.stop="removeOne(e)">
-          <LnIcon name="x" :size="14" />
-        </button>
+    <!-- embedded 目录内:只换本组件列表,全程不改路由、不丢 scope 高亮 -->
+    <template v-if="inDir">
+      <div class="combo__dirhead" data-testid="combo-dir-head">
+        <button class="combo__dirback" type="button" data-testid="combo-dir-up" @click="dirUp">返回上级</button>
+        <button class="combo__dirback" type="button" data-testid="combo-dir-root" @click="dirRoot">返回{{ kindLabel }}</button>
+        <span class="combo__dirpath" :title="currentDir">{{ currentDir }}</span>
       </div>
-    </div>
+      <LnSpinner v-if="dirLoading && !dirEntries.length" class="combo__loading" />
+      <div v-else-if="dirError" class="combo__error">{{ dirError }}</div>
+      <LnEmptyState
+        v-else-if="!dirEntries.length"
+        compact
+        icon="folder"
+        title="这个文件夹是空的"
+        hint="返回上级或返回合集继续浏览其它条目"
+      />
+      <div v-else class="combo__body" :class="{ 'combo__body--grid': isGrid }" data-testid="combo-dir-body">
+        <div
+          v-for="it in dirEntries"
+          :key="it.vpath"
+          class="crow"
+          data-testid="combo-dir-entry"
+          :data-vpath="it.vpath"
+        >
+          <span class="crow__ic" :data-kind="it.isDir ? 'dir' : fileKind(it.name)">
+            <LnIcon :name="it.isDir ? 'folder' : fileIcon(it.name, false)" :size="17" />
+          </span>
+          <button class="crow__main" type="button" :title="it.vpath" @click="openDirEntry(it)">
+            <span class="crow__nm">{{ it.name }}</span>
+            <span class="crow__meta">{{ it.isDir ? '文件夹' : fileKind(it.name) }}</span>
+          </button>
+        </div>
+      </div>
+    </template>
+    <template v-else>
+      <LnSpinner v-if="loading && entries.length === 0" class="combo__loading" />
+      <div v-else-if="error" class="combo__error">{{ error }}</div>
+      <LnEmptyState
+        v-else-if="shown.length === 0"
+        icon="film"
+        :title="filter ? '没有匹配的条目' : `${kindLabel}还是空的`"
+        :hint="filter ? '换个关键词试试' : '在文件浏览里勾选文件或文件夹,加入这个' + kindLabel"
+      />
+      <div v-else class="combo__body" :class="{ 'combo__body--grid': isGrid }">
+        <div
+          v-for="e in shown"
+          :key="e.vpath"
+          class="crow"
+          :class="{ 'crow--sel': selected.has(e.vpath), 'crow--missing': e.missing }"
+          :data-testid="'combo-entry'"
+          :data-vpath="e.vpath"
+        >
+          <label class="crow__check" @click.stop>
+            <input type="checkbox" :checked="selected.has(e.vpath)" @change="toggleSelect(e.vpath)">
+          </label>
+          <span class="crow__ic" :data-kind="e.isDir ? 'dir' : fileKind(e.name)">
+            <LnIcon :name="e.isDir ? 'folder' : fileIcon(e.name, false)" :size="17" />
+          </span>
+          <button class="crow__main" type="button" :title="e.vpath" @click="open(e)">
+            <span class="crow__nm">{{ e.name }}</span>
+            <span class="crow__meta">
+              <template v-if="e.missing">已失效</template>
+              <template v-else>{{ e.isDir ? '文件夹' : fmtSize(e.size) }} · {{ libName(e.lib) }}<template v-if="!e.isDir"> · {{ fmtTime(e.modTime) }}</template></template>
+            </span>
+          </button>
+          <button class="crow__rm" type="button" :title="`从${kindLabel}移除`" @click.stop="removeOne(e)">
+            <LnIcon name="x" :size="14" />
+          </button>
+        </div>
+      </div>
+    </template>
 
     <LnModal v-model="renameOpen" :title="`重命名${kindLabel}`" width="380px">
       <LnField :label="`${kindLabel}名称`">
@@ -329,6 +478,9 @@ async function deleteCombo() {
   gap: var(--sp-3);
   min-height: 0;
 }
+/* embedded:嵌在 BrowseView 的 scope 区域里,再收一档留白,不额外造页面级标题。 */
+.combo--embedded { gap: var(--sp-2); }
+.combo--embedded .combo__title { font-size: var(--fs-xl); }
 .combo__head {
   display: flex;
   align-items: flex-end;
@@ -462,6 +614,35 @@ async function deleteCombo() {
   color: var(--l-red);
   background: var(--l-surface-high);
   background: color-mix(in srgb, var(--l-red) 12%, transparent);
+}
+/* embedded 页内目录:返回上级 / 返回合集 + 当前路径,扁平无阴影 */
+.combo__dirhead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  padding: 2px 2px var(--sp-1);
+}
+.combo__dirback {
+  padding: 4px 10px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface);
+  color: var(--l-text);
+  font-size: var(--fs-caption);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.combo__dirback:hover { border-color: var(--l-primary); color: var(--l-primary); }
+.combo__dirpath {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
 }
 @media (max-width: 720px) {
   .combo__filter { width: 100%; }
