@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -28,6 +29,7 @@ const vaultTaskFile = "vault_tasks.json"
 const (
 	vaultTaskPending = "pending"
 	vaultTaskRunning = "running"
+	vaultTaskPaused  = "paused"
 	vaultTaskDone    = "done"
 	vaultTaskFailed  = "failed"
 )
@@ -48,6 +50,7 @@ type vaultTask struct {
 	TotalBytes int64           `json:"totalBytes"`
 	DoneBytes  int64           `json:"doneBytes"`
 	Errors     []string        `json:"errors,omitempty"`
+	Skipped    int             `json:"skipped,omitempty"` // 去重跳过的条目数(不算失败)
 	CreatedAt  int64           `json:"createdAt"`
 	UpdatedAt  int64           `json:"updatedAt"`
 }
@@ -241,6 +244,35 @@ func (m *vaultTaskManager) get(id string) *vaultTask {
 	return nil
 }
 
+// vaultTaskAsUnifiedTask 把保险箱任务映射成统一任务中心的 Task 结构,
+// 让 /api/tasks/get?id=vt… 也能被任务中心展示(前端无需知道保险箱令牌)。
+func vaultTaskAsUnifiedTask(t *vaultTask) *Task {
+	errs := ""
+	if len(t.Errors) > 0 {
+		errs = strings.Join(t.Errors, "; ")
+	}
+	title := "保险箱导入"
+	if t.Kind == "export" {
+		title = "保险箱导出"
+	}
+	meta, _ := json.Marshal(map[string]any{
+		"vault": true, "dest": t.Dest, "skipped": t.Skipped,
+	})
+	return &Task{
+		ID:         t.ID,
+		Kind:       "upload",
+		State:      TaskState(t.State),
+		Title:      fmt.Sprintf("%s(%d 项)", title, len(t.Items)),
+		TotalBytes: t.TotalBytes,
+		DoneBytes:  t.DoneBytes,
+		Error:      errs,
+		Origin:     "保险箱",
+		Meta:       meta,
+		CreatedAt:  t.CreatedAt,
+		UpdatedAt:  t.UpdatedAt,
+	}
+}
+
 // claimNext 原子地把第一个待办任务标记为 running(避免多个协程/请求重复执行同一任务)。
 func (m *vaultTaskManager) claimNext() *vaultTask {
 	m.mu.Lock()
@@ -346,6 +378,52 @@ func (s *Server) processVaultTask() bool {
 	return true
 }
 
+// pause 暂停正在跑的任务:在当前条目完成后停下,剩余条目保持未完成。
+func (m *vaultTaskManager) pause(id string) bool {
+	m.mu.Lock()
+	var found *vaultTask
+	for _, t := range m.tasks {
+		if t.ID == id && t.State == vaultTaskRunning {
+			t.State = vaultTaskPaused
+			t.UpdatedAt = time.Now().Unix()
+			found = t
+			break
+		}
+	}
+	if found != nil {
+		m.saveLocked(true)
+	}
+	m.mu.Unlock()
+	if found != nil {
+		m.publish(found)
+		return true
+	}
+	return false
+}
+
+// resume 把暂停的任务放回待处理并唤醒后台队列,从断点续跑。
+func (m *vaultTaskManager) resume(id string) bool {
+	m.mu.Lock()
+	var found *vaultTask
+	for _, t := range m.tasks {
+		if t.ID == id && t.State == vaultTaskPaused {
+			t.State = vaultTaskPending
+			t.UpdatedAt = time.Now().Unix()
+			found = t
+		}
+	}
+	if found != nil {
+		m.saveLocked(true)
+	}
+	m.mu.Unlock()
+	if found != nil {
+		m.notify()
+		m.publish(found)
+		return true
+	}
+	return false
+}
+
 // release 把任务放回待处理(例如当前没有解锁会话时)。
 func (m *vaultTaskManager) release(t *vaultTask) {
 	m.mu.Lock()
@@ -384,12 +462,25 @@ func (s *Server) runVaultImportTask(t *vaultTask, mk []byte) {
 		s.vaultTasks.finish(t, true)
 		return
 	}
+	// 去重预扫描:整个保险箱里已存在同名同大小的条目时跳过(全局查重),
+	// 避免同一文件导入到不同目录也产生重复。
+	existing := s.vaultExistingMap(destAbs, mk)
 	var changes []IndexChange
 	for i := range t.Items {
 		if t.Items[i].Done {
 			continue
 		}
+		// 暂停:在条目边界停下,剩余条目保持未完成,「继续」后从断点续跑。
+		if t.State == vaultTaskPaused {
+			return
+		}
 		it := &t.Items[i]
+		if _, ok := existing[it.Name]; ok {
+			s.vaultTasks.itemDone(t, i)
+			t.Skipped++
+			s.vaultTasks.addError(t, it.Name+": 已存在,跳过")
+			continue
+		}
 		lib, abs, rerr := s.cfg.Resolve(it.Source)
 		if rerr != nil {
 			s.vaultTasks.addError(t, it.Name+": "+rerr.Error())
@@ -425,7 +516,12 @@ func (s *Server) runVaultImportTask(t *vaultTask, mk []byte) {
 		s.indexUpdate(changes...)
 	}
 	s.hideVaultTree(destAbs)
-	s.vaultTasks.finish(t, len(t.Errors) > 0)
+	// 去重跳过不是失败:只有真正的错误才把任务标成 failed。
+	realErrs := len(t.Errors) - t.Skipped
+	if realErrs < 0 {
+		realErrs = 0
+	}
+	s.vaultTasks.finish(t, realErrs > 0)
 	// 搬入的是明文,立刻唤醒后台加密把它改写成 .lvault。
 	s.kickVaultAutoEncrypt()
 }
@@ -441,6 +537,9 @@ func (s *Server) runVaultExportTask(t *vaultTask, mk []byte) {
 	for i := range t.Items {
 		if t.Items[i].Done {
 			continue
+		}
+		if t.State == vaultTaskPaused {
+			return
 		}
 		it := &t.Items[i]
 		src, _, _, lerr := s.vaultLookup(it.Source, mk)
@@ -470,6 +569,38 @@ func (s *Server) runVaultExportTask(t *vaultTask, mk []byte) {
 }
 
 // enqueueVaultImport 把存储库里的文件/文件夹加入导入队列(不带父目录链)。
+// vaultExistingMap 递归扫描整个保险箱(vaultDir 根,含所有子目录),
+// 收集「显示名 -> 明文大小」,供导入去重:同名同大小的条目按「已存在」跳过。
+// 全局而非仅目标目录——同一文件导入到不同目录时同样会重复,
+// 用户曾因此在根目录与子目录各存了一份。
+func (s *Server) vaultExistingMap(destAbs string, mk []byte) map[string]int64 {
+	out := map[string]int64{}
+	root := s.vaultDir()
+	if root == "" {
+		return out
+	}
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, werr error) error {
+		if werr != nil || d.IsDir() {
+			return nil
+		}
+		info, ierr := d.Info()
+		if ierr != nil {
+			return nil
+		}
+		size := info.Size()
+		if isEncryptedContainer(p) {
+			if h, herr := vaultContainerHeader(p); herr == nil {
+				size = h.PlainSize
+			}
+		}
+		if disp, _, _ := vaultEntryInfo(mk, p, d.Name(), info); disp != "" {
+			out[disp] = size
+		}
+		return nil
+	})
+	return out
+}
+
 func (s *Server) enqueueVaultImport(vpaths []string, dest string) *vaultTask {
 	t := &vaultTask{
 		ID:        "vt" + randHex(8),
@@ -662,4 +793,45 @@ func (s *Server) vaultAutoEncryptPass() {
 		s.hideVaultTree(s.vaultDir())
 		log.Printf("保险箱自动加密: %d 个文件已转为加密容器", done)
 	}
+}
+
+// handleVaultTaskPause POST /api/vault/tasks/pause {id}
+// 暂停正在跑的保险箱导入/导出:当前条目完成后停下,「继续」后从断点续跑。
+func (s *Server) handleVaultTaskPause(w http.ResponseWriter, r *http.Request) {
+	if !vaultAuthed(r) {
+		writeErr(w, 401, "保险箱未解锁")
+		return
+	}
+	var req struct {
+		ID string `json:"id"`
+	}
+	_ = readJSON(r, &req)
+	if req.ID == "" {
+		req.ID = r.URL.Query().Get("id")
+	}
+	if s.vaultTasks == nil || !s.vaultTasks.pause(req.ID) {
+		writeErr(w, 404, "任务不存在或不在运行中")
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// handleVaultTaskResume POST /api/vault/tasks/resume {id}
+func (s *Server) handleVaultTaskResume(w http.ResponseWriter, r *http.Request) {
+	if !vaultAuthed(r) {
+		writeErr(w, 401, "保险箱未解锁")
+		return
+	}
+	var req struct {
+		ID string `json:"id"`
+	}
+	_ = readJSON(r, &req)
+	if req.ID == "" {
+		req.ID = r.URL.Query().Get("id")
+	}
+	if s.vaultTasks == nil || !s.vaultTasks.resume(req.ID) {
+		writeErr(w, 404, "任务不存在或未暂停")
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
