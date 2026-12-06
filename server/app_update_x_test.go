@@ -1,25 +1,49 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
-// 回归 1.9.82:release.ps1(PS 5.1 ConvertTo-Json)会把单元素 history[].notes 压平成
-// 字符串,Go 端 []string 解析失败导致整个 android-version.json 被丢弃、回退成
-// versionCode=0,App 内检查更新永远「已是最新版」。notes 两种形态都要能解析。
+// 回归 1.9.82/1.9.83:release.ps1(PS 5.1 ConvertTo-Json)会把单元素 history[].notes
+// 压平成字符串;Go 端按 []string 解析会整份失败,readAppVersion 回退成 versionCode=0,
+// App 内「检查更新」于是永远显示已是最新版。这里用临时目录自建清单,两种形态都要能读。
 func TestReadAppVersionToleratesFlatNotes(t *testing.T) {
-	info, ok := readAppVersion("E:/project/LinNasPro/release")
+	dir := t.TempDir()
+	flat := `{
+    "versionName":  "9.9.9",
+    "versionCode":  999,
+    "file":  "linNasPro-9.9.9-release.apk",
+    "notes":  "单条更新说明",
+    "history":  [
+                    {
+                        "version":  "9.9.8",
+                        "notes":  "被压平成字符串的一条日志"
+                    },
+                    {
+                        "version":  "9.9.7",
+                        "notes":  ["数组形态的第一条", "数组形态的第二条"]
+                    }
+                ]
+}`
+	if err := os.WriteFile(filepath.Join(dir, "android-version.json"), []byte(flat), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	info, ok := readAppVersion(dir)
 	if !ok {
-		t.Fatal("readAppVersion 应成功")
+		t.Fatal("readAppVersion 应成功(notes 为字符串时也不能整份丢弃)")
 	}
-	if info.VersionName != "1.9.82" {
-		t.Fatalf("name got %s", info.VersionName)
+	if info.VersionName != "9.9.9" || info.VersionCode != 999 {
+		t.Fatalf("got %s %d", info.VersionName, info.VersionCode)
 	}
-	if info.VersionCode != 184 {
-		t.Fatalf("versionCode got %d(应为 184)", info.VersionCode)
+	if len(info.History) != 2 {
+		t.Fatalf("history 条数 got %d", len(info.History))
 	}
-	if len(info.History) == 0 {
-		t.Fatal("history 不应为空")
+	if len(info.History[0].Notes) != 1 || info.History[0].Notes[0] != "被压平成字符串的一条日志" {
+		t.Fatalf("字符串形态 notes 解析失败: %#v", info.History[0].Notes)
 	}
-	if len(info.History[0].Notes) == 0 {
-		t.Fatal("history[0].notes 应能从字符串解析出一条")
+	if len(info.History[1].Notes) != 2 {
+		t.Fatalf("数组形态 notes 解析失败: %#v", info.History[1].Notes)
 	}
 }
