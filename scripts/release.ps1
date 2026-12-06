@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [string]$GradleCommand,
     [switch]$Overwrite,
@@ -182,7 +182,15 @@ try {
             # 目标存在且被占用(服务正在运行)时 Copy-Item -Force 抛 IOException;
             # 先把它改名成 ~ 备份(同盘 rename 不受在用读锁影响),再落新文件。
             $bak = "$dest~"
-            if (Test-Path -LiteralPath $bak) { Remove-Item -LiteralPath $bak -Force }
+            if (Test-Path -LiteralPath $bak) {
+                # 上一次的 ~ 备份可能正是**正在运行**的服务端镜像(进程句柄占着,删不掉),
+                # 这时换个带时间戳的名字,别让整次发布卡在 Remove-Item 上。
+                try {
+                    Remove-Item -LiteralPath $bak -Force -ErrorAction Stop
+                } catch {
+                    $bak = "$dest~" + (Get-Date -Format "yyyyMMddHHmmss")
+                }
+            }
             Move-Item -LiteralPath $dest -Destination $bak -Force
         }
         Copy-Item -LiteralPath $artifact -Destination $dest -Force

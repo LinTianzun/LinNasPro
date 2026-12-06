@@ -205,6 +205,12 @@ func (m *vaultTaskManager) publish(t *vaultTask) {
 	cp.Items = append([]vaultTaskItem(nil), t.Items...)
 	cp.Errors = append([]string(nil), t.Errors...)
 	m.mu.Unlock()
+	// 保险箱任务没有「清除」按钮(行上没有行动),结束时直接让手机端把这行移除,
+	// 否则完成/失败的行会一直挂在传输中心里直到下次整表刷新。
+	if cp.State == vaultTaskDone || cp.State == vaultTaskFailed {
+		srv.tasks.broker.publishAll("remove", cp.ID, nil)
+		return
+	}
 	srv.tasks.broker.publishAll("update", cp.ID, vaultTaskAsTask(&cp))
 }
 

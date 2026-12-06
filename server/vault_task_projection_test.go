@@ -109,7 +109,7 @@ func TestVaultTaskPublishReachesAllOwners(t *testing.T) {
 	alice := s.tasks.broker.subscribe("id:alice")
 	defer s.tasks.broker.unsubscribe(alice)
 
-	tk := &vaultTask{ID: "vt-pub", Kind: "import", State: vaultTaskDone, TotalBytes: 10, DoneBytes: 10}
+	tk := &vaultTask{ID: "vt-pub", Kind: "import", State: vaultTaskRunning, TotalBytes: 10, DoneBytes: 4}
 	s.vaultTasks.publish(tk)
 
 	select {
@@ -122,5 +122,18 @@ func TestVaultTaskPublishReachesAllOwners(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("保险箱任务进度没有广播给任务中心订阅者")
+	}
+
+	// 结束时下发 remove:保险箱行没有「清除」按钮,只能由服务端把这行撤掉。
+	tk.State = vaultTaskDone
+	tk.DoneBytes = tk.TotalBytes
+	s.vaultTasks.publish(tk)
+	select {
+	case ev := <-alice.ch:
+		if ev.Type != "remove" || ev.ID != "vt-pub" {
+			t.Fatalf("结束事件不对: %+v", ev)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("保险箱任务结束时没有下发 remove")
 	}
 }
