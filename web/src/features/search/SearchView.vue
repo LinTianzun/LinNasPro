@@ -810,7 +810,7 @@ onMounted(() => {
 mark.search__hit { padding: 0 1px; border-radius: 3px; background: rgb(250 204 21 / 30%); color: inherit; }
 
 /* 正文命中:浅底片段卡 + 关键词高亮 */
-.scard { border: var(--stroke) solid var(--l-outline); border-radius: 12px; background: var(--l-surface); overflow: hidden; }
+.scard { border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); background: var(--l-surface); overflow: hidden; }
 .scard__head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; }
 .scard__head:hover { background: var(--l-surface-high); }
 .scard__snips { padding: 0 12px 10px; }

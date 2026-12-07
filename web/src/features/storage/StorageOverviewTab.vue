@@ -957,12 +957,12 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   </LnCard>
 
   <div v-if="libsLoading && !libOverview" class="stv__libgrid">
-    <div v-for="n in 3" :key="n" class="stv__libcard stv__skeleton-card">
+    <LnCard v-for="n in 3" :key="n" class="stv__libcard stv__skeleton-card">
       <span class="stv__skeleton stv__skeleton--title" />
       <span class="stv__skeleton stv__skeleton--line" />
       <span class="stv__skeleton stv__skeleton--bar" />
       <span class="stv__skeleton stv__skeleton--line" />
-    </div>
+    </LnCard>
   </div>
   <LnEmptyState
     v-else-if="libCards.length === 0"
@@ -973,7 +973,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
     <LnBtn variant="primary" icon="plus" @click="openAddLib">添加存储库</LnBtn>
   </LnEmptyState>
   <div v-else class="stv__libgrid">
-    <article v-for="l in libCards" :key="l.id" class="stv__libcard">
+    <LnCard v-for="l in libCards" :key="l.id" class="stv__libcard" interactive>
       <div class="stv__libcard-top">
         <span class="stv__libcover"><LnIcon name="drive" :size="22" /></span>
         <div class="stv__libtitles">
@@ -1041,7 +1041,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
           </button>
         </LnMenu>
       </div>
-    </article>
+    </LnCard>
     <button class="stv__libadd" type="button" @click="openAddLib">
       <LnIcon name="plus" :size="28" />
       <span>添加存储库</span>
@@ -1553,17 +1553,6 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
-  padding: var(--sp-4);
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-lg);
-  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
-}
-.stv__libcard:hover {
-  border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
-  box-shadow: 0 10px 26px -14px rgb(15 23 42 / 0.35);
-  box-shadow: 0 10px 26px -14px color-mix(in srgb, var(--l-ink) 35%, transparent);
 }
 .stv__libcard-top {
   display: flex;
