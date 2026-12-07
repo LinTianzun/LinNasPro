@@ -265,10 +265,16 @@ try {
                 if ($seen.ContainsKey($_.version)) { $false } else { $seen[$_.version] = $true; $true }
             } | Select-Object -First 12)
         }
+        # 清单里带上 APK 的 SHA-256:客户端下载后逐字节比对,防止拿到错误页 / 被替换的包。
+        $androidHash = ""
+        if (Test-Path -LiteralPath $androidArtifact) {
+            $androidHash = (Get-FileHash -LiteralPath $androidArtifact -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
         $manifest = [ordered]@{
             versionName = $androidVersion
             versionCode = $androidVersionCode
             file        = (Split-Path -Leaf $androidArtifact)
+            sha256      = $androidHash
             notes       = $androidNotes
             history     = $androidHistory
         } | ConvertTo-Json -Depth 5

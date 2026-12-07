@@ -29,7 +29,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | 1.18.38 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.17（versionCode 228） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.18（versionCode 229） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.7 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -107,7 +107,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
   - `PerfBudgetTest`（Android）：性能预算；
   - `ColorTokenGuardTest`（Android）：界面不得写死 `Color(0xFF......)`，颜色只走 tokens.json / `LinNasAccents`；
   - `LazyComposeTest`（Android）：首页 / 媒体 / 传输 / 我的四页只在首次进入时组合、文件页详情栏只在双栏装配、传输轮询只在前台跑；
+  - `UpdateIntegrityTest`（Android）：更新包 sha256 校验链路与「拒绝降级」不得被绕过；
   - `web/src/styleGuard.test.ts`：Web 裸 `<button>` 只减不增（新代码用 `LnBtn`）。
+  - `TypographyGuardTest`（Android）：Compose `ui/` 里裸 `fontSize = N.sp` 字面量只减不增，新代码走 `LinNasType` 令牌。
   新增同类护栏请一并登记于此；棘轮基线只在迁移完成后下调。
 - **虚拟路径与防穿越**：所有文件访问走 `/libN/...` 虚拟路径，经 `Config.Resolve` 校验；不要绕过。
 - **权限模型**：角色 `admin / user / viewer`；新增写接口要在 `security.go` 的 `authorize` 中正确守卫。

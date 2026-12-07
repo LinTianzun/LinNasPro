@@ -119,6 +119,8 @@ class VersionCheckActivity : ScreenScaffold() {
         val name: String,
         val url: String,
         val notes: String,
+        /** APK 的 SHA-256(服务端清单给出时才有);用于下载后逐字节校验。 */
+        val sha256: String = "",
         /** 历史版本日志:[{version,notes:[...]}];旧服务端没有该字段时为空。 */
         val history: List<Pair<String, List<String>>> = emptyList(),
     )
@@ -584,6 +586,14 @@ class VersionCheckActivity : ScreenScaffold() {
                 }
             }
             if (total > 0 && received != total) throw IllegalStateException(getString(R.string.vc_incomplete))
+            // B16 #13:清单给了 sha256 就必须逐字节对上 —— 防错误页、防半包、防传输中被替换。
+            if (ver.sha256.isNotBlank()) {
+                val actual = UpdateIntegrity.sha256Hex(out)
+                if (!UpdateIntegrity.matches(ver.sha256, actual)) {
+                    out.delete()
+                    throw IllegalStateException(getString(R.string.vc_apk_hash_mismatch))
+                }
+            }
             return out
         }
     }
@@ -598,6 +608,12 @@ class VersionCheckActivity : ScreenScaffold() {
         if (!file.exists() || file.length() <= 1024L * 1024L || !hasZipHeader(file)) {
             file.delete()
             toast(getString(R.string.vc_apk_corrupt))
+            return
+        }
+        // B16 #13:拒绝降级 —— 清单若指向比本机更旧的包(被替换 / 回滚),直接拦下。
+        if (expected.code > 0 && localCode.value > 0 && expected.code <= localCode.value) {
+            file.delete()
+            toast(getString(R.string.vc_apk_downgrade_blocked))
             return
         }
         // 核心:安装前核对包内真实版本号,防止装到上一个版本的包(不能只靠界面显示)。
@@ -763,6 +779,7 @@ class VersionCheckActivity : ScreenScaffold() {
                 name = o.optString("versionName", ""),
                 url = o.optString("url", ""),
                 notes = o.optString("notes", ""),
+                sha256 = o.optString("sha256", ""),
                 history = history,
             )
         }

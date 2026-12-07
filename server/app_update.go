@@ -66,6 +66,9 @@ type appVersionInfo struct {
 	VersionName string `json:"versionName"`
 	VersionCode int64  `json:"versionCode"`
 	File        string `json:"file"`
+	// Sha256 是 APK 的 SHA-256(小写十六进制),由 release.ps1 写入;客户端下载后逐字节比对,
+	// 缺失时客户端按「无法校验」处理以兼容旧清单。
+	Sha256      string `json:"sha256,omitempty"`
 	Notes       string `json:"notes"`
 	// 历史版本更新日志(可选):[{version,notes:[...]}],由 release.ps1 从 CHANGELOG.md 生成。
 	History     []AppVersionHistory `json:"history,omitempty"`
@@ -216,6 +219,9 @@ func (s *Server) handleAppVersion(w http.ResponseWriter, r *http.Request) {
 		"versionCode": info.VersionCode,
 		"url":         link,
 		"notes":       info.Notes,
+	}
+	if strings.TrimSpace(info.Sha256) != "" {
+		resp["sha256"] = strings.ToLower(strings.TrimSpace(info.Sha256))
 	}
 	if len(info.History) > 0 {
 		resp["history"] = info.History

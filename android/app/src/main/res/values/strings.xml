@@ -654,6 +654,8 @@
     <string name="vc_empty_response">服务器返回空响应</string>
     <string name="vc_incomplete">下载不完整</string>
     <string name="vc_apk_corrupt">安装包损坏,请重新下载</string>
+    <string name="vc_apk_hash_mismatch">安装包校验不通过(内容与清单不一致),已删除,请重新下载</string>
+    <string name="vc_apk_downgrade_blocked">这个安装包比当前版本旧,已拒绝安装</string>
     <string name="vc_apk_unparsable">安装包无法解析,请重新下载</string>
     <string name="vc_apk_package_mismatch">安装包应用标识不符(%1$s),已删除</string>
     <string name="vc_apk_version_mismatch">安装包版本不符</string>

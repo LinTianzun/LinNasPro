@@ -617,3 +617,19 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - 护栏：新增 `architecture/LazyComposeTest.kt`（3 例）锁住「四页懒装配 + `onCreate` 不得直接组合」「详情栏只在双栏装配」
   「传输页轮询只在前台」，并在 `AGENTS.md` 的护栏清单登记 `LazyComposeTest`。
 - 未做：`#21` 去 `crossfade`（列表滚动时的淡入抢帧）；文件页多选与排序栏重做。
+
+### T1 安全加固第十六批（2.4.18 / versionCode 229）
+
+评审安全第 13 条「更新包无 hash 校验、可降级」的收口。
+
+- 服务端：`server/app_update.go` 的 `appVersionInfo` 加 `Sha256 string `json:"sha256,omitempty"``，`handleAppVersion`
+  在非空时回填 `sha256`；`scripts/release.ps1` 生成 `release/android-version.json` 时用
+  `Get-FileHash -Algorithm SHA256` 写入 `sha256`（文件不存在则留空）。
+- 客户端：新增 `com/linnaspro/app/UpdateIntegrity.kt`（`sha256Hex(bytes)` / `sha256Hex(file)` / `matches(expected, actual)`）；
+  `VersionCheckActivity.downloadApk()` 下完即比对清单哈希，不一致删除并抛 `vc_apk_hash_mismatch`；
+  `installApk()` 增加 `expected.code <= localCode` 的降级拦截（`vc_apk_downgrade_blocked`）。
+- 兼容性：旧服务端清单没有 `sha256` → `matches("")` 返回 true，安装路径不受影响；旧客户端忽略新字段。
+- 护栏：`android/app/src/test/java/com/linnaspro/app/UpdateIntegrityTest.kt`（5 例，含清单/脚本/客户端源码断言）。
+- 未做：服务端 `Version` 未递增、未重打 exe —— `server/` 当前有并行会话的在飞改动，避免把半成品打进发版产物；
+  服务端版本与 exe 随下一批服务端改动统一发布。
+

@@ -1,5 +1,14 @@
 # LinNasPro — 本地云盘/NAS 方案与版本路线图
 
+> **已完成（2026-12-07，评审安全 #13 更新包完整性校验，2.4.18 / vc229）**
+> - 服务端：`appVersionInfo` 增加 `Sha256`（`json:"sha256,omitempty"`），`handleAppVersion` 回填；
+>   `scripts/release.ps1` 生成清单时用 `Get-FileHash` 写入 `sha256`（缺失时留空，客户端按"无法校验"处理）。
+> - 客户端：新增 `UpdateIntegrity`（字节 / 流式 SHA-256、大小写不敏感比对）；`VersionCheckActivity` 下载完成即比对，
+>   不一致删包并提示；`installApk` 增加降级拦截（`expected.code <= localCode` 直接拒绝）；新增两条中英文案。
+> - 护栏：`UpdateIntegrityTest` 5 例（已知向量、流式一致、比对语义、清单/脚本/客户端链路源码断言），`AGENTS.md` 登记。
+> - 注：服务端本次只改 `app_update.go`，`Version` 未升、未重打 exe（`server/` 有并行会话的在飞改动），
+>   该字段随下一次服务端发版生效；客户端对缺字段的旧服务端保持兼容。
+
 > **已完成（2026-12-07，评审 #4 懒装配残余，2.4.16 / vc227）**
 > - 现状核对：首页 / 媒体 / 传输 / 我的四页早在 B16 #4 就改成 `ensureTabBound(tab)` 按 Tab 懒装配；
 >   本轮补的是文件页残留——`FileTabController.bind()` 原本无条件 `installDetailPane()`，而右栏详情在

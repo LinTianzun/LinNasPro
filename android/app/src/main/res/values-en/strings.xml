@@ -654,6 +654,8 @@
     <string name="vc_empty_response">The server returned an empty response</string>
     <string name="vc_incomplete">The download is incomplete</string>
     <string name="vc_apk_corrupt">The package is corrupted, please download it again</string>
+    <string name="vc_apk_hash_mismatch">The package failed verification (content does not match the checksum). It has been deleted, please download it again.</string>
+    <string name="vc_apk_downgrade_blocked">This package is older than the installed version, installation refused.</string>
     <string name="vc_apk_unparsable">The package cannot be parsed, please download it again</string>
     <string name="vc_apk_package_mismatch">The package is for a different app (%1$s); deleted</string>
     <string name="vc_apk_version_mismatch">The package version does not match</string>
