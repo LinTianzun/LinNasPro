@@ -1511,6 +1511,6 @@ class SpaceActivity : AppCompatActivity() {
     private fun dp(v: Int): Int = ScreenUi.dp(this, v)
 
     private fun toast(msg: String) {
-        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+        Snack.show(msg)
     }
 }

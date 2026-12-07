@@ -3,7 +3,6 @@ package com.linnaspro.app
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
@@ -45,7 +44,7 @@ class SecurityCenterActivity : ComponentActivity() {
                             R.string.security_row_alerts -> startActivity(Intent(this, AlertsActivity::class.java))
                             R.string.security_row_audit -> startActivity(Intent(this, AuditActivity::class.java))
                             R.string.security_row_users -> startActivity(Intent(this, UserAdminActivity::class.java))
-                            else -> Toast.makeText(this, getString(R.string.security_row_soon), Toast.LENGTH_SHORT).show()
+                            else -> Snack.show(getString(R.string.security_row_soon))
                         }
                     },
                 )

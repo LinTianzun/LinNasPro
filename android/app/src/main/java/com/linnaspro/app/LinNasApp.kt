@@ -46,6 +46,10 @@ class LinNasProApp : Application(), ImageLoaderFactory {
         // 下载统一走 TransferService,不受影响。
         runCatching { TlsTrust.applyProcessDefaults() }
 
+        // T1:轻提示统一走 Snackbar(主题取色、不盖底栏);这里注册 Activity 生命周期跟踪,
+        // 让业务代码只写 Snack.show(msg) 就能找到当前可见的 Activity。
+        Snack.attach(this)
+
         // B0 度量:只在 debug 构建里把「主线程磁盘 / 网络」违规打进 logcat(带完整堆栈),
         // 给 B4 / B5(启动 IO、Room 主线程查询)提供证据;release 包零开销、不改变行为。
         if (BuildConfig.DEBUG) {

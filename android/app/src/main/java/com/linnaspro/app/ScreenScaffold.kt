@@ -719,7 +719,7 @@ abstract class ScreenScaffold : BaseThemedActivity() {
 
     protected fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    protected fun toast(msg: String) = android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+    protected fun toast(msg: String) = Snack.show(msg)
 
     /** 时间戳(秒)→ "MM-dd HH:mm";0 返回 "-"。 */
     protected fun formatTs(sec: Long): String =

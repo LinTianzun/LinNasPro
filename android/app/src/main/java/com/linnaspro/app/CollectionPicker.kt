@@ -1,7 +1,6 @@
 package com.linnaspro.app
 
 import android.content.Context
-import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -14,7 +13,7 @@ import kotlinx.coroutines.withContext
 object CollectionPicker {
 
     fun show(scope: CoroutineScope, ctx: Context, client: LinNasProClient, vpaths: List<String>) {
-        if (vpaths.isEmpty()) { Toast.makeText(ctx, ctx.getString(R.string.ui_nothing_to_add), Toast.LENGTH_SHORT).show(); return }
+        if (vpaths.isEmpty()) { Snack.show(ctx.getString(R.string.ui_nothing_to_add)); return }
         scope.launch {
             val cols = withContext(Dispatchers.IO) {
                 runCatching { client.collectionsList() }.getOrDefault(emptyList())
@@ -50,7 +49,7 @@ object CollectionPicker {
                 }
                 withContext(Dispatchers.Main) {
                     if (created == null) {
-                        Toast.makeText(ctx, ctx.getString(R.string.ui_creation_failed), Toast.LENGTH_SHORT).show()
+                        Snack.show(ctx.getString(R.string.ui_creation_failed))
                         return@withContext
                     }
                     addToCollection(scope, ctx, client, created.id, created.name, vpaths)
@@ -70,7 +69,7 @@ object CollectionPicker {
                 runCatching { client.collectionAddEntries(id, vpaths) }.isSuccess
             }
             withContext(Dispatchers.Main) {
-                Toast.makeText(ctx, if (ok) "已加入「$name」" else ctx.getString(R.string.ui_couldn_t_add), Toast.LENGTH_SHORT).show()
+                Snack.show(if (ok) "已加入「$name」" else ctx.getString(R.string.ui_couldn_t_add))
             }
         }
     }

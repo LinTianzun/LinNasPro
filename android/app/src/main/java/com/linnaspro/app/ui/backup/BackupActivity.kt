@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +42,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.linnaspro.app.Snack
 
 /**
  * 备份与恢复页(v4 界面改版 P4):A 区本机相册备份 + B 区服务器异地备份(仅管理员)。
@@ -133,7 +133,7 @@ class BackupActivity : ComponentActivity() {
         load()
     }
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = Snack.show(msg)
 
     private fun load() {
         state = state.copy(

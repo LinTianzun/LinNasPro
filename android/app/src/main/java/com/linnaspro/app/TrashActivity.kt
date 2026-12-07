@@ -204,5 +204,5 @@ class TrashActivity : AppCompatActivity() {
 
     private fun canWrite(): Boolean = ServerConfig.sessionRole != "viewer"
 
-    private fun toast(msg: String) = android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = Snack.show(msg)
 }

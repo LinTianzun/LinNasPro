@@ -1827,7 +1827,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     private fun toast(text: String) {
-        android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
+        Snack.show(text)
     }
 
     /** 页内浏览一个目录:弹层列出内容,目录可继续下钻,文件直接打开查看器/播放器。 */
@@ -1983,11 +1983,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                         if (ok) {
                             load()
                         } else {
-                            android.widget.Toast.makeText(
-                                this@FavColActivity,
-                                getString(R.string.favcol_create_failed),
-                                android.widget.Toast.LENGTH_SHORT,
-                            ).show()
+                            Snack.show(getString(R.string.favcol_create_failed))
                         }
                     }
                 }

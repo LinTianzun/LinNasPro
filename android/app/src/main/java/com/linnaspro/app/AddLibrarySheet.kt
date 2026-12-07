@@ -6,7 +6,6 @@ import android.text.TextWatcher
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +19,7 @@ import kotlinx.coroutines.withContext
 fun AppCompatActivity.showAddLibrarySheet(onAdded: () -> Unit = {}) {
     val client = LinNasProClient()
     fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    fun toast(msg: String) = Snack.show(msg)
 
     val sheet = Sheet(this, "添加存储库", "选一个电脑上的目录,添加后手机上即可像云盘一样浏览")
     var cur = ""              // 当前浏览的电脑路径("" = 磁盘列表)

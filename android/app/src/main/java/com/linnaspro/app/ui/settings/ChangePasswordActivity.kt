@@ -3,7 +3,6 @@ package com.linnaspro.app.ui.settings
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -39,6 +38,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.linnaspro.app.Snack
 
 /**
  * 修改密码页(Compose)—— 旧 `SettingsTabController.changePasswordFlow()` 与
@@ -128,7 +128,7 @@ class ChangePasswordActivity : ComponentActivity() {
     }
 
     private fun toast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        Snack.show(message)
     }
 
     companion object {

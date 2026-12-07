@@ -6,6 +6,8 @@
 
 ## 进行中
 
+- **T1 设计系统一致性 · 第二批（Android 2.4.2 / vc213）已完成**：轻提示从系统 `Toast` 换成 App 内 `Snackbar`——新增 `Snack.kt`（跟踪当前可见 Activity、12dp 圆角 + `lSurfaceHigh` 底 + `lOutline` 描边、跟随十套主题、不压底部导航；后台无窗口时自动退回 Toast），24 个文件 24 处调用统一迁移，`SnackTest` 4 例护栏（`src/main` 不得再出现 `Toast.makeText`）。591 例 0 失败、lint 0 error、41 张快照未变。下一批：空态 4 套统一、`ThemeColors` 兜底灰、`rememberSaveable`。
+
 - **T1 设计系统一致性 · 第一批（Android 2.4.1 / vc212）已完成**：`compose/LinNasDesign.kt` 里原本零引用的 `LinNasType` / `LinNasRadius` / `LinNasSpace` 开始真实使用——21 处半档字号（`10.5/11.5/12.5/13.5 sp`）收敛到 11/12/13 三档；`ActionSheet` / `PlayerSheets` / `BackupActivity` 的 `items()` 补齐稳定 key；`ActionSheet` / `SheetDialogs` 的面板内边距与行圆角改用令牌（像素不变）；首页 hero 暗角收进新令牌 `LinNasScrim.hero`（非主题化，浅色主题下白字对比度不变）。新增 `DesignSystemTest` 5 例做长期护栏。下一批：Toast→Snackbar、空态统一、`ThemeColors` 兜底灰、`rememberSaveable`。
 
 - **T2 安全收口 · TLS（HTTP → HTTPS，服务端 1.18.35 / Android 2.4.0 / vc211）已完成**：服务端 `tlsEnabled` 打开后另起 `52782` HTTPS（自签 ECDSA 证书，IP 变化 / 将过期自动重签），`GET /api/server/tls` 公开查指纹；客户端 TOFU 固定证书指纹（四处 OkHttp 客户端 + 进程级 `HttpsURLConnection` 覆盖 ExoPlayer），连接时自动把 HTTP 升级为 HTTPS、首次固定指纹会提示，指纹不符直接拒绝；设置页可查看指纹并「重新信任证书」。详见 [TLS.md](TLS.md) 与 [ANDROID_QUALITY_BACKLOG.md](ANDROID_QUALITY_BACKLOG.md) 的「T2 安全收口记录」。下一步按建议顺序进入 T1 设计系统一致性（`LinNasRadius`/`LinNasSpace` 零引用、24 种字号、`items()` 缺 key、Toast→Snackbar、空态 3 套等）。

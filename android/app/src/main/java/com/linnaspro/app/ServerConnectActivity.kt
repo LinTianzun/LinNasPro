@@ -237,7 +237,7 @@ class ServerConnectActivity : AppCompatActivity() {
         state.history = next
     }
 
-    private fun toast(msg: String) = android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = Snack.show(msg)
 
     companion object {
         private const val HISTORY_KEY = "connect_history"

@@ -451,3 +451,16 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **护栏**：新增 `DesignSystemTest.kt` 5 例——`字号只取LinNasType阶梯`（扫 `src/main` 的 `.kt`，剥掉注释后不得出现半档字号）、`列表项都带稳定key`、`设计令牌被真实使用`（`LinNasType` ≥ 10、`LinNasSpace` ≥ 5、`LinNasRadius` ≥ 6）、`弹层面板走间距与圆角令牌`、`首页hero暗角走令牌而不是裸颜色`（同时禁止 `HomeScreen.kt` 出现裸 `Color(0x…)`）。
 - **验证**：`:app:testDebugUnitTest :app:lintDebug` 587 例 0 失败、lint 0 error；`verifyRoborazziDebug` 41 张基线逐像素未变（先按旧基线校验失败 → 定位为 hero 改动 → 换成等值令牌后恢复零 diff）。
 - **未做（下一批）**：Toast 28 处 → Snackbar、空态 4 套（`ui/common/EmptyStateCard` / `ui/compose/EmptyState` / `ui/trash/TrashScreen.EmptyState` / `FilesEmptyState`）统一、`ThemeColors` 兜底灰 `0xFF88919F`、`rememberSaveable` 0 次、令牌在其余页面继续铺开（`Sheet(ctx` 类 View 弹层仍有约 76 处）。
+
+### T1 设计系统一致性第二批（2.4.2 / versionCode 213）
+
+对应评审布局样式 #17（Toast 28 处、无 Snackbar）。
+
+- **新增 `Snack.kt`**：`object Snack`。`attach(app)` 注册 `ActivityLifecycleCallbacks`，只记 `WeakReference<Activity>`（onResume 赋值，onPause/onDestroy 清空，不在回调里持强引用，避免泄漏）；`show(message, actionLabel = null, onAction = null)` 直接取当前可见 Activity，另有 `show(context, …)` 重载供拿 Context 的旧代码使用；`findViewByIdActivity()` 逐层拆 `ContextWrapper` 兜底。
+- **样式**：`MaterialShapeDrawable(ShapeAppearanceModel.setAllCornerSizes(12dp))` + `lSurfaceHigh` 填充 + `lOutline` 1dp 描边 + 8dp elevation + 外边距 16dp；子 `TextView` 统一 `lText`，`setActionTextColor(lPrimary)`。因此十套主题都跟随，也不会像系统 Toast 那样压在底部导航上。
+- **回退**：`activity == null || isFinishing || isDestroyed` 时退回 `Toast.makeText(...)`——后台任务或页面正在关闭时提示依然会显示。
+- **迁移**：24 个文件 24 处 `Toast.makeText(this/ctx, msg, LENGTH_SHORT).show()` → `Snack.show(msg)`。`grep -rn "Toast.makeText" src/main` 现在只命中 `Snack.kt` 的回退行与它的 KDoc。
+- **踩坑**：① 替换脚本把自己的 `Snack.kt` 也扫了，KDoc 里举例的 `Toast.makeText(...)` 字面量后面没有 `.show()` → `AssertionError`，改成扫描时跳过 `Snack.kt`；② 子包（`ui/settings`、`ui/backup`）要显式 `import com.linnaspro.app.Snack`，根包文件加了同包 import 反而是多余的（已清掉）。
+- **护栏**：新增 `SnackTest.kt` 4 例（`不再直接用Toast`、`Snack只在拿不到Activity时退回Toast`、`应用启动时注册Snack`、`提示调用点已经迁移`）。
+- **验证**：`:app:testDebugUnitTest :app:lintDebug` 591 例 0 失败、lint 0 error；`verifyRoborazziDebug` 41 张基线逐像素未变。
+- **未做（下一批）**：空态 4 套统一（`ui/common/EmptyStateCard` 插画版 / `ui/compose/LinNasComponents.EmptyState` 圆占位版 / `ui/trash/TrashScreen.EmptyState` 图标版 / `FilesEmptyState` 筛选空态）、`ThemeColors` 兜底灰 `0xFF88919F`、`rememberSaveable` 0 次、`LinNasRadius`/`LinNasSpace` 继续铺开。

@@ -930,7 +930,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
-    override fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    override fun toast(msg: String) = Snack.show(msg)
 
     // ---------- Phase A3b:跨 Tab 共享只读状态 / 能力,由宿主委托到对应 Controller ----------
 

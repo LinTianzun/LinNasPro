@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -568,5 +567,5 @@ class ShareReceiverActivity : ComponentActivity() {
     private fun readable(e: Exception): String =
         e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = Snack.show(msg)
 }

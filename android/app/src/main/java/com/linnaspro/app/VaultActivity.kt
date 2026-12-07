@@ -1316,7 +1316,7 @@ class VaultActivity : AppCompatActivity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun toast(msg: String) = android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = Snack.show(msg)
 
     // ---------- 生物识别快速解锁 ----------
 

@@ -65,11 +65,7 @@ class SearchActivity : ComponentActivity() {
                             client,
                             FavoritesStore.Ref(hit.vpath, hit.name, hit.isDir),
                         )
-                        android.widget.Toast.makeText(
-                            this@SearchActivity,
-                            getString(if (now) R.string.ft_favorited else R.string.vault_favorite_removed),
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
+                        Snack.show(getString(if (now) R.string.ft_favorited else R.string.vault_favorite_removed))
                     }
                 }
             }

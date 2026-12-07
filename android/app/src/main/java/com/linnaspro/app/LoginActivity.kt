@@ -449,7 +449,7 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun toast(msg: String) =
-        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_SHORT).show()
+        Snack.show(msg)
 
     /** 登录 / 恢复会话后把通知游标绑定到当前账号;账号变化时重置,避免串号提醒。 */
     private fun syncSpaceNotifyAccount(user: String) {

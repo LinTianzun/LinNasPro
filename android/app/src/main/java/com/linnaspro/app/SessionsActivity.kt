@@ -1,7 +1,6 @@
 package com.linnaspro.app
 
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -131,7 +130,7 @@ class SessionsActivity : ComponentActivity() {
         load()
     }
 
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    private fun toast(msg: String) = Snack.show(msg)
 
     private fun load() {
         loading = true

@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,9 +47,9 @@ class OfflineCacheActivity : ComponentActivity() {
                 UiPrefs.setDownloadTree(this, uri.toString())
                 UiPrefs.setDownloadTreeName(this, queryTreeName(uri))
                 refresh()
-                Toast.makeText(this, getString(R.string.prefs_saved_to, state.dirName), Toast.LENGTH_SHORT).show()
+                Snack.show(getString(R.string.prefs_saved_to, state.dirName))
             } catch (e: Exception) {
-                Toast.makeText(this, getString(R.string.prefs_dir_failed, e.message ?: ""), Toast.LENGTH_SHORT).show()
+                Snack.show(getString(R.string.prefs_dir_failed, e.message ?: ""))
             }
         }
 

@@ -25,7 +25,6 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.graphics.drawable.GradientDrawable
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatImageView
@@ -574,7 +573,7 @@ class ImageActivity : AppCompatActivity() {
             .ifBlank { "image_${System.currentTimeMillis()}.jpg" }
 
     private fun toast(msg: String) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        Snack.show(msg)
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
