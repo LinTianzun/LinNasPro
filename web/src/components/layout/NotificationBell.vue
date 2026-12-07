@@ -119,7 +119,7 @@ function levelIcon(level: string): string {
   border-radius: var(--radius-pill);
   background: var(--l-danger);
   color: #fff;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 15px;
   text-align: center;

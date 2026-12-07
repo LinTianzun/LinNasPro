@@ -249,14 +249,14 @@ function onDrop(key: string, e: DragEvent) {
 }
 .rail__nm small {
   margin-left: 4px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--l-text-dim);
 }
 .rail__count {
   flex: none;
   margin-left: auto;
   color: var(--l-text-dim);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -264,7 +264,7 @@ function onDrop(key: string, e: DragEvent) {
 .rail__item--on .rail__count { color: var(--l-primary); }
 .rail__meta {
   flex: none;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--l-text-dim);
   font-variant-numeric: tabular-nums;
 }

@@ -9,7 +9,6 @@ import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import { addLib, setupStatus, type SetupStatus } from '@/api/modules/system'
 import { pairInfo, type PairInfo } from '@/api/modules/admin'
-import { withToken } from '@/api/client'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { toast } from '@/stores/toast'
@@ -40,7 +39,8 @@ const pair = ref<PairInfo | null>(null)
 const libraryDone = computed(() => status.value?.steps.library.done ?? false)
 const accountDone = computed(() => status.value?.steps.account.done ?? false)
 const phoneDone = computed(() => status.value?.steps.phone.done ?? false)
-const qrUrl = computed(() => (pair.value ? withToken('/api/pair/qr') : ''))
+// 带短时效配对码的二维码(需已登录;首启向导阶段服务端处于开放模式,可直接签发)。
+const qrUrl = computed(() => (pair.value ? '/api/pair/qr/connect' : ''))
 
 async function load() {
   loading.value = true

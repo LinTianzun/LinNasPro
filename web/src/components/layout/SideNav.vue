@@ -287,7 +287,7 @@ function onAddLib() {
   background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, var(--l-ink)));
   color: var(--l-on-primary);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: var(--fw-bold);
 }
 .sidenav__bn { font-size: 15px; font-weight: 700; letter-spacing: 0.01em; }

@@ -1399,7 +1399,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
 .stv__hero-ring-inner {
   position: relative;
   z-index: 1;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: #fff;
@@ -1443,7 +1443,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .stv__legend i {
   width: 8px;
@@ -1472,7 +1472,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   width: 62%;
 }
 .stv__chart-wait-tip {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.2;
   color: var(--l-text-dim);
 }

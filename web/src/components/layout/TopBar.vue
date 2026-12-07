@@ -454,7 +454,7 @@ function onSettings() {
   border-radius: 5px;
   border: var(--stroke) solid var(--l-outline);
   background: var(--l-surface);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--l-text-dim);
 }
 

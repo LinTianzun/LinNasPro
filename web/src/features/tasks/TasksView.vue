@@ -164,7 +164,7 @@ async function run(key: string) {
   font-variant-numeric: tabular-nums;
 }
 .tk__stat-tx small {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--l-text-dim);
 }
 .tk__acts {

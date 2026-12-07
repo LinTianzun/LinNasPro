@@ -234,7 +234,7 @@ export function useCover(options: UseCoverOptions): UseCoverReturn {
       //   1) 合集 collEntries 传进来的是原始 vpath → 需要 coverUrlOf 拼 URL;
       //   2) ls 发现的 folderChildren 已是 pickCollageChildren 拼好的完整
       //      /api/thumb?... URL → 再过 coverUrlOf 会把 "thumb?w=..&vpath=.."
-      //      当成文件名,扩展名解析成 "jpg&token=..." 而被全部过滤掉。
+      //      当成文件名,扩展名解析成 "jpg&w=320" 而被全部过滤掉。
       const known = toValue(options.children ?? [])
       if (known.length) return known.map((p) => coverUrlOf(p, width)).filter((u): u is string => !!u)
       return folderChildren.value.filter((u): u is string => !!u)

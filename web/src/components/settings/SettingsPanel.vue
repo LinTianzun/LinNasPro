@@ -51,6 +51,8 @@ const serverName = ref('')
 const token = ref('')
 const idleLock = ref(10080)
 const trashDays = ref(30)
+// 回收站容量上限(MB);0 = 不限制。老配置里没有该字段,按 0(不限制)展示。
+const trashMaxMB = ref(0)
 const cacheMB = ref(2048)
 const refreshSec = ref(600)
 const warnPct = ref(10)
@@ -108,6 +110,7 @@ async function loadSettings() {
     serverName.value = s.serverName
     idleLock.value = s.idleLockMinutes
     trashDays.value = s.trashRetentionDays
+    trashMaxMB.value = s.trashMaxMB ?? 0
     cacheMB.value = s.transcodeCacheMB
     refreshSec.value = s.indexRefreshSeconds
     warnPct.value = s.spaceWarnPercent
@@ -144,6 +147,7 @@ const dirty = computed(() =>
   (serverName.value !== info.value.serverName ||
     idleLock.value !== info.value.idleLockMinutes ||
     trashDays.value !== info.value.trashRetentionDays ||
+    trashMaxMB.value !== (info.value.trashMaxMB ?? 0) ||
     cacheMB.value !== info.value.transcodeCacheMB ||
     refreshSec.value !== info.value.indexRefreshSeconds ||
     warnPct.value !== info.value.spaceWarnPercent ||
@@ -167,6 +171,7 @@ async function save() {
       serverName: serverName.value,
       idleLockMinutes: idleLock.value,
       trashRetentionDays: trashDays.value,
+      trashMaxMB: trashMaxMB.value,
       transcodeCacheMB: cacheMB.value,
       indexRefreshSeconds: refreshSec.value,
       spaceWarnPercent: warnPct.value,
@@ -599,10 +604,16 @@ onUnmounted(() => {
 
     <!-- 回收站与清理 -->
     <div v-if="view === 'trash'" class="set__form">
-      <SettingsSection id="set-trash" title="回收站保留" desc="超过保留天数的回收站内容会被后台清理;删除的文件在此之前都能恢复。">
+      <SettingsSection id="set-trash" title="回收站保留" desc="超过保留天数的回收站内容会被后台清理;删除的文件在此之前都能恢复。容量上限按「最旧优先」淘汰,最新一项始终保留;填 0 表示不限制。">
         <div class="set__grid set__grid--num">
           <LnField label="回收站保留(天)"><LnInput v-model.number="trashDays" /></LnField>
+          <LnField label="容量上限(MB)"><LnInput v-model.number="trashMaxMB" /></LnField>
         </div>
+        <p class="set__note">
+          当前回收站占用 <strong>{{ fmtSize(info?.trashUsedBytes ?? 0) }}</strong>
+          <template v-if="trashMaxMB > 0">／上限 {{ fmtSize(trashMaxMB * 1024 * 1024) }}</template>
+          <template v-else>（未设上限）</template>
+        </p>
       </SettingsSection>
 
       <SettingsSection id="set-trash-actions" title="清理动作" desc="只清理由系统产生或已过保留期的数据;执行前会先弹确认框。" danger>
@@ -1090,7 +1101,7 @@ onUnmounted(() => {
 }
 .set__kv > span:first-child {
   flex: none;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--l-text-dim);
 }
@@ -1188,7 +1199,7 @@ onUnmounted(() => {
 }
 .set__panel :deep(.ln-field__label) {
   order: 0;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.005em;
   color: var(--l-text);

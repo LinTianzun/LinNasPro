@@ -233,7 +233,7 @@ onMounted(() => emit('api-ready', { load }))
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .stv__legend i {
   width: 8px;
@@ -344,7 +344,7 @@ onMounted(() => emit('api-ready', { load }))
 }
 .stv__chart :deep(.chart-tick) {
   fill: var(--l-text-dim);
-  font-size: 10px;
+  font-size: 11px;
 }
 .stv__chart :deep(.chart-hover):hover {
   fill: rgb(40 91 200 / 0.2);

@@ -207,7 +207,7 @@ watch(open, async (v) => {
 .cadd__lib--on { background: var(--l-primary); color: #fff; }
 .cadd__lib--on .cadd__lib-nm { color: #fff; }
 .cadd__lib-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cadd__tag { flex: none; font-size: 10px; padding: 1px 5px; border-radius: 5px; background: rgb(0 0 0 / 6%); color: var(--l-text-dim); }
+.cadd__tag { flex: none; font-size: 11px; padding: 1px 5px; border-radius: 5px; background: rgb(0 0 0 / 6%); color: var(--l-text-dim); }
 .cadd__lib--on .cadd__tag { background: rgb(255 255 255 / 22%); color: #fff; }
 .cadd__browse { display: flex; flex-direction: column; min-width: 0; }
 .cadd__path { display: flex; align-items: center; gap: 8px; min-width: 0; }

@@ -1487,7 +1487,7 @@ onBeforeUnmount(() => {
   border: var(--stroke) solid var(--l-outline);
 }
 .sp2__chat .msg__text { font-size: var(--fs-sm); line-height: 1.6; }
-.sp2__chat .msg__meta { padding: 0 2px; font-size: 10.5px; }
+.sp2__chat .msg__meta { padding: 0 2px; font-size: 11px; }
 .sp2__chat .composer { padding: 10px 12px; }
 
 @media (max-width: 980px) {

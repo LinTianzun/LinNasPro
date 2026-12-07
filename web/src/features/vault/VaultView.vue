@@ -1580,7 +1580,7 @@ useHotkeys(
 }
 .vl__input {
   flex: 1; min-width: 0; border: none; background: none; outline: none;
-  font-family: inherit; font-size: 14px; color: var(--l-text); letter-spacing: 0.22em;
+  font-family: inherit; font-size: 13px; color: var(--l-text); letter-spacing: 0.22em;
 }
 .vl__eye {
   flex: none; border: none; background: none; cursor: pointer; white-space: nowrap;
@@ -2041,7 +2041,7 @@ useHotkeys(
 }
 .vsr__item--sub { padding-left: 22px; }
 .vsr__nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vsr__count { flex: none; font-size: 10.5px; color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.vsr__count { flex: none; font-size: 11px; color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 .vsr__divider { height: var(--stroke); background: var(--l-outline); margin: 6px; }
 
 /* 系列行：类型列与选中/双击语义 */
@@ -2057,7 +2057,7 @@ useHotkeys(
   border-radius: var(--radius-pill);
   background: var(--l-surface-high);
   color: var(--l-text-dim);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */

@@ -445,7 +445,7 @@ onMounted(() => {
   flex: none;
   margin-left: var(--sp-2);
   color: var(--l-text-dim);
-  font-size: 18px;
+  font-size: 17px;
   line-height: 1;
 }
 .srow:hover { background: var(--l-surface-high); }
@@ -782,7 +782,7 @@ onMounted(() => {
   border-radius: 12px;
   cursor: pointer;
 }
-.srow::after { content: "›"; margin-left: 2px; color: var(--l-text-dim); font-size: 18px; line-height: 1; }
+.srow::after { content: "›"; margin-left: 2px; color: var(--l-text-dim); font-size: 17px; line-height: 1; }
 .srow:hover { background: var(--l-surface-high); }
 .srow__ic, .srow__thumb {
   display: grid;

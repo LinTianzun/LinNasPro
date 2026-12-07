@@ -1,6 +1,6 @@
 // 共享 API 客户端:统一 JSON 请求、X-Token 鉴权、401 处理。
-// 令牌不再放 URL 查询串(修复旧版 token 进 URL 的问题);仅媒体流地址
-// (<video>/<img> src)由调用方自行拼 ?token=,用 streamUrl() 生成。
+// 令牌一律走 X-Token 请求头;媒体直链(<video>/<img>/<a download>)改用登录时下发的
+// HttpOnly Cookie(linnas_media),不再把 token 拼进 URL。
 import { localDeviceId, localDeviceName } from '@/lib/device'
 import { humanizeError } from '@/lib/messages'
 
@@ -24,9 +24,16 @@ export interface ApiOptions {
   rawBody?: BodyInit
   contentType?: string
   signal?: AbortSignal
+  /** 覆盖默认超时(毫秒);分块上传(rawBody)默认不超时,由任务中心的取消按钮负责中断 */
+  timeoutMs?: number
   /** 附加请求头(如保险箱解锁令牌 X-Vault-Token);不允许覆盖鉴权头。 */
   headers?: Record<string, string>
 }
+
+// 默认请求超时:服务端 hang 时快速失败,不让 UI 无限等待。
+// 分块上传走 rawBody(16 MiB/块,弱 WiFi 下可能超过 30s),默认不超时——
+// uploader 有自己的任务状态机,卡住的块由用户取消或下一块失败暴露。
+const DEFAULT_TIMEOUT_MS = 30_000
 
 // ---- 鉴权桥:由 auth store 注册,避免 client ↔ store 循环依赖 ----
 type AuthBridge = {
@@ -44,21 +51,14 @@ export function setAuthBridge(b: AuthBridge): void {
   bridge = b
 }
 
-/** 媒体流等需要把 token 放在 URL 里的地址(<img>/<video> src 用)。 */
+/** 媒体流地址(<img>/<video>/<a download> 的 src 用)。
+ *  鉴权走登录时下发的 HttpOnly Cookie(`linnas_media`),令牌不再拼进 URL——
+ *  浏览器历史、referrer 和中间代理日志都不会留痕。 */
 export function streamUrl(path: string, extra?: Record<string, string>): string {
   const usp = new URLSearchParams(extra ?? {})
-  const tok = bridge.getToken()
-  if (tok) usp.set('token', tok)
   const q = usp.toString()
   if (!q) return path
   return `${path}${path.includes('?') ? '&' : '?'}${q}`
-}
-
-/** 给任意已带 query 的服务端 URL 追加 token(字幕 url 等服务端拼好的地址用)。 */
-export function withToken(url: string): string {
-  const tok = bridge.getToken()
-  if (!tok) return url
-  return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(tok)}`
 }
 
 /** 供 SSE / 自定义流式请求复用的鉴权头(X-Token + 设备标识)。 */
@@ -112,41 +112,60 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   }
 
   let res: Response
+  // 超时控制:默认 30s(覆盖 fetch + body 读取整段);rawBody(分块上传)默认不超时,
+  // 由任务中心的取消按钮负责中断;调用方 signal 透传。
+  const timeoutMs = opts.rawBody !== undefined ? (opts.timeoutMs ?? 0) : (opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  const ctl = timeoutMs > 0 ? new AbortController() : null
+  const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null
+  if (ctl && opts.signal) {
+    if (opts.signal.aborted) ctl.abort()
+    else opts.signal.addEventListener('abort', () => ctl.abort(), { once: true })
+  }
   try {
     res = await fetch(path, {
       method: opts.method ?? 'GET',
       headers,
       body: reqBody,
-      signal: opts.signal,
+      signal: ctl ? ctl.signal : opts.signal,
     })
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw e
-    throw new ApiError(0, navigator.onLine === false ? '网络已断开,请检查网络后重试' : '网络请求失败,请检查服务连接')
-  }
 
-  if (res.status === 401) {
-    bridge.onUnauthorized()
-    throw new ApiError(401, '未登录或登录已过期')
-  }
-
-  const text = await res.text()
-  let data: unknown = null
-  if (text) {
-    try {
-      data = JSON.parse(text)
-    } catch {
-      data = null
+    if (res.status === 401) {
+      bridge.onUnauthorized()
+      throw new ApiError(401, '未登录或登录已过期')
     }
-  }
 
-  if (!res.ok) {
-    const obj = data && typeof data === 'object' ? (data as Record<string, unknown>) : null
-    const msg =
-      obj && typeof obj.error === 'string'
-        ? obj.error
-        : `请求失败(HTTP ${res.status})`
-    const code = obj && typeof obj.code === 'string' ? obj.code : undefined
-    throw new ApiError(res.status, humanizeError(res.status, msg), code)
+    const text = await res.text()
+    let data: unknown = null
+    if (text) {
+      try {
+        data = JSON.parse(text)
+      } catch {
+        data = null
+      }
+    }
+
+    if (!res.ok) {
+      const obj = data && typeof data === 'object' ? (data as Record<string, unknown>) : null
+      const msg =
+        obj && typeof obj.error === 'string'
+          ? obj.error
+          : `请求失败(HTTP ${res.status})`
+      const code = obj && typeof obj.code === 'string' ? obj.code : undefined
+      throw new ApiError(res.status, humanizeError(res.status, msg), code)
+    }
+    return data as T
+  } catch (e) {
+    // 本函数自己抛的 ApiError(401 / HTTP 错误 / 超时)原样上抛,别吞状态码。
+    if (e instanceof ApiError) throw e
+    if (e instanceof DOMException && e.name === 'AbortError') {
+      // 调用方主动 abort → 原样抛出;否则是我们的超时 timer 触发的。
+      if (ctl && opts.signal && !opts.signal.aborted) {
+        throw new ApiError(0, '请求超时,请检查服务端是否响应')
+      }
+      throw e
+    }
+    throw new ApiError(0, navigator.onLine === false ? '网络已断开,请检查网络后重试' : '网络请求失败,请检查服务连接')
+  } finally {
+    if (timer) clearTimeout(timer)
   }
-  return data as T
 }

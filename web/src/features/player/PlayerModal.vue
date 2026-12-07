@@ -7,7 +7,7 @@ import { usePlayerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import { frameUrl, rawUrl, thumbUrl } from '@/api/modules/files'
 import { subtitleList, playbackGet, playbackSet, type SubTrack } from '@/api/modules/media'
-import { streamUrl, withToken } from '@/api/client'
+import { streamUrl } from '@/api/client'
 import { loadLocalPos, resumePosition, saveLocalPos, shouldClear, shouldSave } from '@/lib/playerKit'
 import { clampRate, SPEEDS, stepRate } from '@/lib/playerRate'
 import { seekPreviewRatio, seekPreviewTime } from '@/lib/seekPreview'
@@ -657,7 +657,7 @@ onBeforeUnmount(() => {
               kind="subtitles"
               :label="t.label"
               :srclang="t.lang || 'zh'"
-              :src="withToken(t.url)"
+              :src="t.url"
               :default="i === activeTrack"
             >
           </video>

@@ -109,7 +109,7 @@ function usedMB(l: LibInfo): number {
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 88%, transparent);
   color: var(--l-text-dim);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.4;
 }
 .libcard__body {

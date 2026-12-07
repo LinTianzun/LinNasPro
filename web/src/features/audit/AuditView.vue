@@ -140,7 +140,7 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
 .au__stat-ic--bad { background: rgb(220 38 38 / 0.14); background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
 .au__stat-tx { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
 .au__stat-tx b { font-size: var(--fs-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
-.au__stat-tx small { font-size: 10.5px; color: var(--l-text-dim); }
+.au__stat-tx small { font-size: 11px; color: var(--l-text-dim); }
 @media (max-width: 980px) { .au__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .au__bar { display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-3) var(--sp-4); border-bottom: var(--stroke) solid var(--l-outline); }

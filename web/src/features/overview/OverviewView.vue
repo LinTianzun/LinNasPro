@@ -778,7 +778,7 @@ function actAgo(sec: number): string {
   color: color-mix(in srgb, var(--l-text) 58%, transparent);
 }
 .ovring__c b {
-  font-size: 23px;
+  font-size: 24px;
   font-weight: 700;
   color: var(--l-text);
 }

@@ -2660,7 +2660,7 @@ const sizeOptions = [
   border: 1px solid var(--ln-border, #e5e7eb);
   background: var(--ln-surface, #fff);
   color: var(--ln-text, #111);
-  font-size: 13.5px;
+  font-size: 13px;
   outline: none;
 }
 .media__input:focus { border-color: var(--ln-primary, #4f46e5); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }

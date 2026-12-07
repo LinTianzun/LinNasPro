@@ -89,7 +89,7 @@ onMounted(() => {
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-pill);
   color: var(--l-text-dim);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
   line-height: 1.5;

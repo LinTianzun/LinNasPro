@@ -459,7 +459,7 @@ function clearAllFinished(): void {
   font-size: var(--fs-md);
 }
 .tcpanel__pct { color: var(--l-primary); font-size: var(--fs-sm); }
-.tcpanel__conn { font-size: 10px; color: var(--l-text-dim); margin-left: 2px; }
+.tcpanel__conn { font-size: 11px; color: var(--l-text-dim); margin-left: 2px; }
 .tcpanel__conn--on { color: var(--l-success); }
 .tcpanel__head-actions { display: flex; gap: var(--sp-1); }
 .tcpanel__op {

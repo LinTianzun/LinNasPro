@@ -428,7 +428,7 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 .ibox-item__tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .ibox-item__tx b { font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ibox-item__tx small { font-size: 11px; color: var(--l-text-dim); }
-.ibox-item__state { flex: none; font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: var(--radius-pill); }
+.ibox-item__state { flex: none; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: var(--radius-pill); }
 .ibox-item__state.ok { background: rgb(22 163 74 / 0.16); background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
 .ibox-item__state.bad { background: rgb(220 38 38 / 0.13); background: color-mix(in srgb, var(--l-danger) 13%, transparent); color: var(--l-danger); }
 .ibox-detail {
@@ -461,7 +461,7 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 }
 .ibox-detail__qrhint { font-size: 11px; color: var(--l-text-dim); letter-spacing: 0.12em; }
 .ibox-detail__qr b { font-size: var(--fs-lg); font-weight: 700; letter-spacing: 0.06em; }
-.ibox-detail__qr small { font-size: 10.5px; color: var(--l-text-dim); line-height: 1.5; }
+.ibox-detail__qr small { font-size: 11px; color: var(--l-text-dim); line-height: 1.5; }
 .ibox-detail__kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px var(--sp-3); margin: 0; align-content: start; }
 .ibox-detail__kv > div { display: flex; flex-direction: column; gap: 2px; }
 .ibox-detail__kv dt { font-size: 11px; color: var(--l-text-dim); }

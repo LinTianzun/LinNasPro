@@ -11,7 +11,6 @@ import { pairInfo, type PairInfo } from '@/api/modules/admin'
 import {
   hotspotStatus, hotspotAction, openSystemSettings, wifiQrUrl, type HotspotStatus,
 } from '@/api/modules/system'
-import { withToken } from '@/api/client'
 import { toast } from '@/stores/toast'
 import LnPageHead from '@/components/ui/LnPageHead.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -35,7 +34,14 @@ onMounted(() => {
   if (auth.isAdmin) void loadHotspot()
 })
 
-const qrUrl = () => (info.value ? withToken('/api/pair/qr') : '')
+// 二维码里带的是「短时效配对码」(2 分钟有效、单次使用),不再是全局访问令牌。
+// 过期后点「刷新二维码」重新签发——nonce 变化才会让浏览器重新请求这张图。
+const qrNonce = ref(Date.now())
+const qrUrl = () => (info.value ? `/api/pair/qr/connect?t=${qrNonce.value}` : '')
+function refreshQr() {
+  qrNonce.value = Date.now()
+  toast('二维码已刷新，2 分钟内有效', 'ok')
+}
 
 async function copy(text: string) {
   try {
@@ -121,7 +127,7 @@ const wifiText = computed(() => {
   const auth = s.password ? 'WPA' : 'nopass'
   return `WIFI:T:${auth};S:${s.ssid};${s.password ? `P:${s.password};` : ''};`
 })
-const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.value)) : ''))
+const wifiQrImg = computed(() => (wifiText.value ? wifiQrUrl(wifiText.value) : ''))
 </script>
 
 <template>
@@ -143,6 +149,10 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
             <li>用 App 内的「扫一扫」对准二维码</li>
             <li>自动填入地址与凭据，确认连接</li>
           </ol>
+          <p class="pair__hint">
+            二维码含一次性配对码，<strong>2 分钟内有效</strong>；过期或已扫过一次就点下面重新生成。
+            <button class="pair__refresh" type="button" @click="refreshQr">刷新二维码</button>
+          </p>
         </LnCard>
 
         <LnCard class="pair__card">
@@ -151,7 +161,7 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
             <span>{{ u }}</span>
             <button class="pair__copy" type="button" title="复制" @click="copy(u)"><LnIcon name="copy" :size="14" /></button>
           </div>
-          <p class="pair__meta">App 在同一 WiFi 下也可通过「局域网发现」自动找到本服务器(mDNS / UDP 52701)。</p>
+          <p class="pair__meta">App 在同一 WiFi 下也可通过「局域网发现」自动找到本服务器(mDNS / UDP 52781)。</p>
         </LnCard>
       </div>
 
@@ -267,6 +277,9 @@ const wifiQrImg = computed(() => (wifiText.value ? withToken(wifiQrUrl(wifiText.
 .pair__copy { color: var(--l-text-dim); display: inline-flex; padding: var(--sp-1); border-radius: var(--radius-sm); }
 .pair__copy:hover { color: var(--l-text); background: var(--l-outline); }
 .pair__meta { font-size: var(--fs-caption); color: var(--l-text-dim); }
+.pair__hint { font-size: var(--fs-caption); color: var(--l-text-dim); text-align: left; line-height: 1.7; }
+.pair__hint strong { color: var(--l-text); font-weight: 600; }
+.pair__refresh { margin-left: var(--sp-1); color: var(--l-primary); font-size: var(--fs-caption); text-decoration: underline; }
 
 /* 热点 */
 .pair__hotspot { align-items: stretch; }

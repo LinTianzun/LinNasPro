@@ -250,7 +250,7 @@ function setRoot(el: unknown): void {
   border-radius: var(--radius-pill);
   background: var(--l-surface);
   color: var(--l-danger);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 16px;
 }
 .aggcard__name { display: block; margin: 9px 11px 0; font-size: var(--fs-sm); line-height: 1.35; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -294,7 +294,7 @@ function setRoot(el: unknown): void {
   border: var(--stroke) solid var(--l-danger);
   border-radius: var(--radius-pill);
   color: var(--l-danger);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 16px;
 }
 .aggcard--list .aggcard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
