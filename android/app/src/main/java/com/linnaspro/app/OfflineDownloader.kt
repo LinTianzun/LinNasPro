@@ -563,9 +563,9 @@ object OfflineDownloader {
         }
     }
 
-    // ---- 状态映射 ----
+    // ---- 状态映射(纯逻辑,internal 供本地单测覆盖)----
 
-    private fun stateOf(status: String): State = when (status) {
+    internal fun stateOf(status: String): State = when (status) {
         OfflineStore.ST_QUEUED -> State.QUEUED
         OfflineStore.ST_DOWNLOADING -> State.RUNNING
         OfflineStore.ST_PAUSED -> State.PAUSED
@@ -573,7 +573,7 @@ object OfflineDownloader {
         else -> State.FAILED
     }
 
-    private fun stateRank(state: State): Int = when (state) {
+    internal fun stateRank(state: State): Int = when (state) {
         State.RUNNING -> 0
         State.QUEUED -> 1
         State.PAUSED -> 2

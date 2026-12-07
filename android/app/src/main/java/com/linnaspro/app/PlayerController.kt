@@ -107,6 +107,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * 播放器磁盘缓存(512MB):复用已缓冲片段,局域网切集/回退少走网络。
@@ -180,6 +181,26 @@ class PlayerController(private val host: PlayerHost) {
         /** 旧键:只在读取时兜底迁移(老版本写入的是这两个名字)。 */
         private const val PREF_AUTOPLAY_NEXT_LEGACY = "player_autonext"
         private const val PREF_BACKGROUND_LEGACY = "player_bg_audio"
+
+        /**
+         * 解析 EXTRA_PLAYLIST JSON:[{"name":..,"vpath":..}]。
+         * 纯逻辑放 companion(internal):单测直接覆盖,历史上「坏 JSON 崩播放页」
+         * 就出在这里,实例方法测不到。
+         */
+        internal fun parsePlaylist(json: String?): List<Pair<String, String>> {
+            if (json.isNullOrBlank() || json == "[]") return emptyList()
+            return try {
+                val arr = JSONArray(json)
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    // vpath 必须是非空字符串:null / 空白 / 缺键一律跳过,
+                    // 不能把 "null" 字面量当成路径混进播放列表。
+                    val raw = o.opt("vpath")
+                    val vp = if (raw == null || raw == JSONObject.NULL) "" else raw.toString()
+                    if (vp.isBlank()) null else vp to o.optString("name", vp)
+                }
+            } catch (_: Exception) { emptyList() }
+        }
     }
 
     // ---------- 播放器与视图 ----------
@@ -746,18 +767,6 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     // ---------- 播放列表 ----------
-
-    private fun parsePlaylist(json: String?): List<Pair<String, String>> {
-        if (json.isNullOrBlank() || json == "[]") return emptyList()
-        return try {
-            val arr = JSONArray(json)
-            (0 until arr.length()).mapNotNull { i ->
-                val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                val vp = o.optString("vpath")
-                if (vp.isBlank()) null else vp to o.optString("name", vp)
-            }
-        } catch (_: Exception) { emptyList() }
-    }
 
     private fun setupPlaylistButtons() {
         // 上一集/下一集只在多集时出现(横屏中央控制行)

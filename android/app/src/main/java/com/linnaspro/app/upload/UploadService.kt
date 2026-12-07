@@ -65,11 +65,11 @@ class UploadService : Service() {
         /** 正在上传的文件数:多个文件并行时用于分摊总速率。 */
         fun activeUploads(): Int = progress.values.count { it.state == ST_RUNNING }
 
-        private val queue = java.util.concurrent.ConcurrentLinkedQueue<Task>()
+        internal val queue = java.util.concurrent.ConcurrentLinkedQueue<Task>()
         val progress = java.util.concurrent.ConcurrentHashMap<String, Task>()
 
         /** 上传任务列表的持久化键:进程被杀/重启后仍能在「传输」页看到并继续。 */
-        private const val PREF_TASKS = "upload_tasks_v1"
+        internal const val PREF_TASKS = "upload_tasks_v1"
         @Volatile private var lastPersist = 0L
 
         class Task(
@@ -153,6 +153,18 @@ class UploadService : Service() {
             kick(ctx)
         }
 
+        /**
+         * 测试专用入队:与 [startUpload] 相同但**不 kick 服务**——状态机单测要的是
+         * 确定性(worker 异步跑上传会污染断言),网络上传本身由 UploadQueuePolicy 与
+         * ClientUpload 的单测覆盖。生产代码不调用。
+         */
+        internal fun startForTests(uri: Uri, name: String, size: Long, dir: String): String {
+            val task = Task(uri, name, size, dir)
+            queue.add(task)
+            progress[task.id] = task
+            return task.id
+        }
+
         /** 暂停:进行中的在当前分块后停下(保留服务端 .part,可续传);排队中的直接移出队列。 */
         fun pause(ctx: Context, id: String) {
             val t = progress[id] ?: return
@@ -215,6 +227,17 @@ class UploadService : Service() {
 
         /** 是否有任务处于失败态。 */
         fun isFailed(state: String): Boolean = UploadQueuePolicy.isFailed(state, ST_FAILED)
+
+        /**
+         * 测试钩子:清空进程内队列与进度表(单测之间状态隔离)。
+         * 生产代码不调用——companion 的 queue/progress 是进程级静态,
+         * 不清会让同一 JVM 里的后续用例互相污染。
+         */
+        internal fun resetQueueForTests() {
+            queue.clear()
+            progress.clear()
+            lastPersist = 0L
+        }
 
         /** 批量重试所有失败任务(各自独立入队,互不阻塞);返回重新入队的条数。 */
         fun retryFailed(ctx: Context): Int {
