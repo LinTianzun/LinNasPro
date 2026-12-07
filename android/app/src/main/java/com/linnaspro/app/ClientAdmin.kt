@@ -400,9 +400,8 @@ internal fun LinNasProClient.login(username: String, password: String): LoginRes
         idleLockMinutes = o.optInt("idleLockMinutes"),
         mustChangePassword = o.optBoolean("mustChangePassword"),
     )
-    ServerConfig.sessionToken = resp.token
-    ServerConfig.sessionUser = resp.username
-    ServerConfig.sessionRole = resp.role
+    // T-09:三字段原子写入,避免并发读到「新 token + 旧角色」的撕裂态。
+    ServerConfig.setSession(resp.token, resp.username, resp.role)
     ServerConfig.multiUser = true
     ServerConfig.mustChangePassword = resp.mustChangePassword
     return resp

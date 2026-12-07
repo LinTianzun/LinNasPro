@@ -1,4 +1,13 @@
 package com.linnaspro.app
+import com.linnaspro.app.ui.sheet.FormAction
+import com.linnaspro.app.ui.sheet.FormActionStyle
+import com.linnaspro.app.ui.sheet.FormField
+import com.linnaspro.app.ui.sheet.FormSheet
+import com.linnaspro.app.ui.sheet.FormSheetState
+import com.linnaspro.app.ui.sheet.ListSheet
+import com.linnaspro.app.ui.sheet.ListSheetRow
+import com.linnaspro.app.ui.sheet.ListSheetState
+import com.linnaspro.app.ui.sheet.SheetHost
 
 import android.animation.ObjectAnimator
 import android.content.Context
@@ -44,6 +53,8 @@ class LoginActivity : AppCompatActivity() {
 
     /** 扫描发现进行中标记，防止重复点击「扫描局域网」叠加任务。 */
     private var scanning = false
+    /** A-18:切换服务器 / 扫描结果都走 Compose 弹层。 */
+    private val sheets = SheetHost(this)
 
     // 失败路径要把焦点交回输入框 / 重绑按钮，存成字段避免层层传参。
     private var etUserView: TextInputEditText? = null
@@ -319,9 +330,8 @@ class LoginActivity : AppCompatActivity() {
                 Prefs.clearSessionMeta()
                 Prefs.clearSession()
             }
-            ServerConfig.sessionToken = ""
-            ServerConfig.sessionUser = ""
-            ServerConfig.sessionRole = ""
+            // T-09:清空会话也走原子入口,避免读到半清状态。
+            ServerConfig.setSession("", "", "")
             if (!silent) {
                 error.visibility = View.VISIBLE
                 error.text = getString(R.string.ui_sign_in_expired_enter_your)
@@ -352,9 +362,8 @@ class LoginActivity : AppCompatActivity() {
     /** 把加密保存的会话写回 ServerConfig（token 会重新激活）。 */
     private fun applySavedSession(): Boolean {
         val meta = Prefs.sessionMeta() ?: return false
-        ServerConfig.sessionToken = meta[0]
-        ServerConfig.sessionUser = meta[1]
-        ServerConfig.sessionRole = meta[2]
+        // T-09:三字段原子写回,避免并发读到撕裂态。
+        ServerConfig.setSession(meta[0], meta[1], meta[2])
         if (meta[3].isNotBlank()) ServerConfig.baseUrl = meta[3]
         ServerConfig.multiUser = true
         return true
@@ -364,83 +373,105 @@ class LoginActivity : AppCompatActivity() {
      * 「切换服务器」底部弹窗（Sheet）：手动输入 + 局域网自动发现。
      * 旧版是裸 AlertDialog，观感与其余二级弹窗不统一，这里用全局统一 Sheet 收口。
      */
-    private fun showSwitchServerSheet(tv: TextView) {
+    private fun showSwitchServerSheet(tv: TextView, initial: String = ServerConfig.baseUrl) {
         scanning = false
-        val sheet = Sheet(this, getString(R.string.ui_server_address), getString(R.string.ui_enter_manually_or_discover_automatically))
-        // URI 键盘少误触空格/联想；必须带 TYPE_CLASS_TEXT，单独的 VARIATION 位无效
-        sheet.input(
-            "http://192.168.x.x:52780",
-            ServerConfig.baseUrl,
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
-        )
         // 输入公网地址时提示 HTTP 明文风险(仅提示,不阻断保存)。
-        val warn = publicAddressWarning(this)
-        sheet.customArea().addView(warn)
-        bindPublicAddressHint(sheet.inputView(0), warn)
-        fun save() {
-            var addr = sheet.value(0)
-            if (addr.isEmpty()) {
-                sheet.inputView(0)?.error = getString(R.string.ui_the_address_can_t_be)
-                return
-            }
+        val warn = if (NetworkSafety.isPubliclyReachable(initial)) {
+            listOf(getString(R.string.ui_this_address_may_be_reachable))
+        } else {
+            emptyList()
+        }
+        fun save(raw: String) {
+            var addr = raw
+            if (addr.isEmpty()) return
             // 缺协议自动补 http://（用户常只输 ip:port）
             if (!addr.startsWith("http://") && !addr.startsWith("https://")) addr = "http://$addr"
             // ServerConfig.baseUrl 的 setter 本身写 Prefs("base_url"),持久化路径与全局一致
             ServerConfig.baseUrl = addr
             tv.text = ServerConfig.displayLabel().ifBlank { addr }
-            sheet.dismiss()
+            sheets.dismiss()
             toast(getString(R.string.ui_server_address_saved))
         }
-        sheet.primary("保存") { save() }
-        sheet.onEnter { save() }
-        // 扫描行不关弹层：发现结果要就地列出来让用户挑
-        sheet.row(R.drawable.ic_scan, "扫描局域网", getString(R.string.ui_automatically_discover_linnaspro_servers), dismissOnClick = false) {
-            scanServersIntoSheet(sheet)
+        sheets.show {
+            FormSheet(
+                FormSheetState(
+                    title = getString(R.string.ui_server_address),
+                    subtitle = getString(R.string.ui_enter_manually_or_discover_automatically),
+                    texts = warn,
+                    fields = listOf(
+                        FormField(
+                            hint = "http://192.168.x.x:52780",
+                            initial = initial,
+                            required = true,
+                            requiredError = getString(R.string.ui_the_address_can_t_be),
+                        ),
+                    ),
+                    actions = listOf(
+                        FormAction(getString(R.string.action_save), FormActionStyle.Primary) { values, _ ->
+                            save(values[0].trim())
+                        },
+                        FormAction("扫描局域网", FormActionStyle.Tonal) { _, _ ->
+                            sheets.dismiss()
+                            scanServers(tv)
+                        },
+                        FormAction(getString(R.string.action_cancel), FormActionStyle.Tonal) { _, _ ->
+                            sheets.dismiss()
+                        },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
     }
 
     /**
-     * 局域网扫描，发现的服务器逐台列进弹层；点击只回填输入框，不关弹层。
-     * Discovery.discover 的回调在 IO 线程，必须切回主线程再动 UI。
+     * 局域网扫描:扫完把发现的服务器列成一张单,点一台就回到地址输入并预填(仍需自己点保存)。
+     * 原来是在同一个 View 弹层里逐台追加行,换成 Compose 后改成两步,交互更清楚。
      */
-    private fun scanServersIntoSheet(sheet: Sheet) {
+    private fun scanServers(tv: TextView) {
         if (scanning) return
         scanning = true
-        val status = TextView(this).apply {
-            text = getString(R.string.ui_scanning_broadcast_mdns_subnet_scan)
-            setTextColor(ThemeColors.color(this@LoginActivity, R.attr.lTextDim))
-            textSize = 12f
-            setPadding(0, dp(6), 0, dp(6))
-        }
-        sheet.customArea().addView(status)
-        val found = HashSet<String>()
+        toast(getString(R.string.ui_scanning_broadcast_mdns_subnet_scan))
         lifecycleScope.launch {
-            Discovery.discover { s ->
-                runOnUiThread {
-                    if (!sheet.isShowing()) return@runOnUiThread
-                    if (!found.add(s.baseUrl)) return@runOnUiThread
-                    status.text = "找到 ${found.size} 台服务器,点击填入"
-                    sheet.row(R.drawable.ic_server, s.name.ifBlank { "LinNasPro" } + " · " + s.ip, s.baseUrl, dismissOnClick = false) {
-                        if (s.name.isNotBlank()) Prefs.setServerName(s.baseUrl, s.name)
-                        sheet.inputView(0)?.setText(s.baseUrl)
-                    }
+            val found = LinkedHashMap<String, Discovery.Server>()
+            val list = try {
+                withContext(Dispatchers.IO) {
+                    Discovery.discover { s -> if (!found.containsKey(s.baseUrl)) found[s.baseUrl] = s }
                 }
+            } catch (e: Exception) {
+                emptyList()
             }
-            runOnUiThread {
-                scanning = false
-                if (!sheet.isShowing()) return@runOnUiThread
-                status.text = if (found.isEmpty()) {
-                    getString(R.string.ui_no_server_found_make_sure_2)
-                } else {
-                    "扫描完成,共找到 ${found.size} 台服务器"
-                }
+            scanning = false
+            val servers = (found.values + list).distinctBy { it.baseUrl }
+            if (servers.isEmpty()) {
+                toast(getString(R.string.ui_no_server_found_make_sure_2))
+                return@launch
+            }
+            sheets.show {
+                ListSheet(
+                    ListSheetState(
+                        title = "找到 ${servers.size} 台服务器",
+                        subtitle = getString(R.string.ui_scanning_broadcast_mdns_subnet_scan),
+                        rows = servers.map { s ->
+                            ListSheetRow(
+                                title = s.name.ifBlank { "LinNasPro" } + " · " + s.ip,
+                                subtitle = s.baseUrl,
+                                iconRes = R.drawable.ic_server,
+                                onClick = {
+                                    if (s.name.isNotBlank()) Prefs.setServerName(s.baseUrl, s.name)
+                                    showSwitchServerSheet(tv, s.baseUrl)
+                                },
+                            )
+                        },
+                        closeLabel = getString(R.string.action_cancel),
+                    ),
+                    onDismiss = { sheets.dismiss() },
+                )
             }
         }
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
 
     private fun roleLabel(role: String) = when (role) {
         "admin" -> "管理员"
@@ -481,9 +512,8 @@ object SessionRestore {
         val savedBase = meta[3].trimEnd('/')
         val curBase = ServerConfig.baseUrl.trimEnd('/')
         if (curBase.isNotBlank() && savedBase.isNotBlank() && savedBase != curBase) return false
-        ServerConfig.sessionToken = meta[0]
-        ServerConfig.sessionUser = meta[1]
-        ServerConfig.sessionRole = meta[2]
+        // T-09:三字段原子写回,避免并发读到撕裂态。
+        ServerConfig.setSession(meta[0], meta[1], meta[2])
         if (meta[3].isNotBlank()) ServerConfig.baseUrl = meta[3]
         ServerConfig.multiUser = true
         return true

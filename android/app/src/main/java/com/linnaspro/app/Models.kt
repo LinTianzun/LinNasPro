@@ -356,20 +356,25 @@ object ServerConfig {
         get() = Prefs.get("token", "")
         set(v) = Prefs.set("token", v)
 
-    /** M7 多用户会话 token;非空时请求改带 X-Token header(会话优先于口令)。 */
+    // T-09:token / user / role 是三个独立的 Prefs 键。登录是「三连写」,
+    // 若不加锁,另一线程(OkHttp 回调、通知、定时任务)可能读到
+    // 「新 token + 旧角色」的撕裂态——角色判断出错就是权限问题。
+    // 所有会话字段的读写都走 sessionLock,登录与清会话整体生效。
+    private val sessionLock = Any()
+
     var sessionToken: String
-        get() = Prefs.get("session_token", "")
-        set(v) = Prefs.set("session_token", v)
+        get() = synchronized(sessionLock) { Prefs.get("session_token", "") }
+        set(v) { synchronized(sessionLock) { Prefs.set("session_token", v) } }
 
     /** 当前登录用户名(多用户模式)。 */
     var sessionUser: String
-        get() = Prefs.get("session_user", "")
-        set(v) = Prefs.set("session_user", v)
+        get() = synchronized(sessionLock) { Prefs.get("session_user", "") }
+        set(v) { synchronized(sessionLock) { Prefs.set("session_user", v) } }
 
     /** 当前登录角色:admin / user / viewer。 */
     var sessionRole: String
-        get() = Prefs.get("session_role", "")
-        set(v) = Prefs.set("session_role", v)
+        get() = synchronized(sessionLock) { Prefs.get("session_role", "") }
+        set(v) { synchronized(sessionLock) { Prefs.set("session_role", v) } }
 
     /** 是否处于多用户模式(由 /api/auth/status 探测)。 */
     var multiUser: Boolean
@@ -381,13 +386,24 @@ object ServerConfig {
      * 为 true 时服务端只放行查询会话 / 退出登录 / 改密,主界面必须先弹强制改密。
      */
     var mustChangePassword: Boolean
-        get() = Prefs.getBool("must_change_password", false)
-        set(v) = Prefs.setBool("must_change_password", v)
+        get() = synchronized(sessionLock) { Prefs.getBool("must_change_password", false) }
+        set(v) { synchronized(sessionLock) { Prefs.setBool("must_change_password", v) } }
+
+    /** 原子写入整套会话(登录成功时调用):三个字段要么全旧要么全新。 */
+    fun setSession(token: String, user: String, role: String) {
+        synchronized(sessionLock) {
+            Prefs.set("session_token", token)
+            Prefs.set("session_user", user)
+            Prefs.set("session_role", role)
+        }
+    }
 
     /** 清除本地会话(退出登录 / 会话失效时)。 */
     fun clearSession() {
-        Prefs.clearSession()
-        mustChangePassword = false
+        synchronized(sessionLock) {
+            Prefs.clearSession()
+            mustChangePassword = false
+        }
     }
 
     /** baseUrl 去掉协议与结尾斜杠后的 host(:port),用于展示;地址为空返回 ""。 */
