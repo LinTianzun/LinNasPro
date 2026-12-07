@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // ============================================================
@@ -226,6 +227,28 @@ func (s *Server) moveVaultFile(mk []byte, abs, destDir, display string, encrypte
 	return target, os.Rename(abs, target)
 }
 
+// renameVaultDirWithRetry 重命名目录,遇 Windows「被其他进程占用」类错误时
+// 短暂等待重试(默认 6 次 × 400ms)。杀毒/索引器刚扫完大文件时的瞬时句柄
+// 竞态靠重试即可通过;其余错误(权限/路径)重试也没用,原样返回。
+func renameVaultDirWithRetry(abs, dst string, attempts int, wait time.Duration) error {
+	var lastErr error
+	for i := 0; i < attempts; i++ {
+		lastErr = os.Rename(abs, dst)
+		if lastErr == nil {
+			return nil
+		}
+		// 只对「被其他进程占用 / 访问被拒」这类瞬时锁重试;其余错误(权限、
+		// 路径非法)重试无意义,立即返回。
+		if i < attempts-1 && (strings.Contains(lastErr.Error(), "being used by another process") ||
+			strings.Contains(lastErr.Error(), "Access is denied")) {
+			time.Sleep(wait)
+			continue
+		}
+		return lastErr
+	}
+	return lastErr
+}
+
 // handleVaultRename POST /api/vault/rename {path,newName}
 func (s *Server) handleVaultRename(w http.ResponseWriter, r *http.Request) {
 	vmk, ok := s.vaultRequestKey(w, r)
@@ -270,7 +293,11 @@ func (s *Server) handleVaultRename(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 409, "同名文件夹已存在")
 			return
 		}
-		if err := os.Rename(abs, dst); err != nil {
+		// Windows 上重命名目录要求目录里没有任何进程持有打开的句柄——
+		// 杀毒/搜索索引刚扫完新写入的大文件、或服务端自己短暂持有缩略图句柄时,
+		// os.Rename 会瞬时失败(Access denied / being used by another process)。
+		// 对刚导入完的大目录这是常见竞态,重试几次基本都能过,不再让用户干等后手动重来。
+		if err := renameVaultDirWithRetry(abs, dst, 6, 400*time.Millisecond); err != nil {
 			writeErr(w, 500, "重命名失败: "+err.Error())
 			return
 		}
