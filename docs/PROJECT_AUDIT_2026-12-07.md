@@ -225,18 +225,18 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | ~~T-06~~ | ~~传输页改 Room Flow + DiffUtil，取消 1s tick~~ | android | — | **已修（撤销）** | `TransferTabController` 已 IO 取数 + 防重入；建议补一条「主线程零 runBlocking」守卫测试固化 |
 | T-07 | Web 轮询生命周期（hidden 暂停 + 退避） | web | M | **已修（复核）** | 任务中心已迁移 SSE（`stores/tasks.ts` `openTaskStream` + 250ms 事件合并 + 3s 重连 + 401 停止）；残留的 600×500ms 循环只在 `waitForZipUrl` zip 下载等待兜底里，有界设计 |
 | T-08 | Web `client.ts` 请求超时 + 上传背压 | web | M | **已完成**（超时部分） | `client.ts` 默认 30s 超时（AbortController + 调用方 signal 透传），rawBody 分块上传默认不超时（取消按钮负责中断）；超时抛 `ApiError(0,'请求超时…')` 且不吞 ApiError 状态码。上传背压（有界队列）仍未做 |
-| T-09 | `ServerConfig` 静态会话态加同步 / 收敛到单例 | android | M | 待办 | 并发读改写测试 |
+| T-09 | `ServerConfig` 静态会话态加同步 / 收敛到单例 | android | M | **已完成**（2026-12-07，`sessionLock` + `setSession` 原子写） | 并发读改写测试 |
 | T-10 | 上传 `Size<=0` 校验兜底 + 全局单文件上限 + 磁盘水位保护 | server | S | **已完成**（兜底 + 水位） | `upload.go`：`Size<=0` 会话只允许空文件——chunk 预检拒已知长度分块、chunked 编码双保险回滚、complete 防呆；init 时 `diskUsage` 剩余空间不足直接 400。全局单文件上限仍未做 |
-| T-11 | 登录外接口速率限制（优先 `/api/raw`、`/api/thumb`、`/api/search`） | server | M | 待办 | 压测不雪崩 |
-| T-12 | `bgIO` 槽位按机器实测调优（2 → 3–4） | server | S | 待办 | 基准对比 |
+| T-11 | 登录外接口速率限制（优先 `/api/raw`、`/api/thumb`、`/api/search`） | server | M | **已完成**（2026-12-07，滑动窗口限流 + health 豁免） | 压测不雪崩 |
+| T-12 | `bgIO` 槽位按机器实测调优（2 → 3–4） | server | S | **已完成**（2026-12-07，2→4） | 基准对比 |
 
 ### P2 — 布局归一
 | ID | 任务 | 组件 | effort | 状态 |
 |---|---|---|---|---|
 | T-13 🔧 | Web 字号离格 7 档收敛（10/10.5/13.5/9.5/14/18/23 → 11/12/17） | web | S | **已完成** | 全库 grep 只剩 token 档（11×49、12×11、13×10、17×2、15×1、24×1），离格清零 |
-| T-14 | Web 顶栏 34px → `--touch-target` | web | S | 待办 |
-| T-15 🔧 | Web 断点 11 档收敛 3 档 | web | S | 待办 |
-| T-16 | Web 按钮双轨归一（372 raw → LnBtn） | web | M | 待办 |
+| T-14 | Web 顶栏 34px → `--touch-target` | web | S | **已完成**（2026-12-07，顶栏交互控件统一 var(--touch-target)） | 触摸目标达标，误触减少 |
+| T-15 🔧 | Web 断点 11 档收敛 3 档 | web | S | **已完成**（2026-12-07，720/900/1200 三档） | 行为一致 |
+| T-16 | Web 按钮双轨归一（372 raw → LnBtn） | web | M | **进行中**（2026-12-07，棘轮护栏已立，全量迁移分批进行） | 存量只减不增 |
 | T-17 | Web 错误态三态组件统一（LnErrorState 推广） | web | M | 待办 |
 | T-18 | Web 卡片归一（LnCard 推广） | web | M | 待办 |
 | T-19 | Android Compose typography 统一引用 LinNasType（清离格 sp） | android | M | 待办 |
@@ -325,6 +325,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | T-05 | **媒体直链改 HttpOnly Cookie**：服务端新增 `mediaCookieName = "linnas_media"`，登录下发（`Path=/api/`、`HttpOnly`、`SameSite=Strict`、`Secure` 随 TLS）、登出清除；`withToken` 仅在 **GET/HEAD** 读 Cookie（写方法仍必须 `X-Token`，守住 CSRF），并保留 `?token=` 兼容外部播放器；老浏览器首次带 `X-Token` 请求时补发 Cookie（免重新登录）。Web 侧 `streamUrl()` 不再拼 token、删除 `withToken()`，`PairView` / `SetupWizard` / `PlayerModal` 同步去包裹 | `TestMediaCookieAllowsGet` / `IgnoredOnWriteMethods` / `RefilledFromHeader` / `NotRepeatedWhenPresent` / `RejectsBadToken` / `TestQueryTokenStillAccepted` / `TestLoginSetsAndLogoutClearsMediaCookie`；`files.test.ts` 改为断言 URL 无 `token` |
 | T-04 | **配对链路去全局令牌**（详见下节）：新增 `paircode.go` 配对码池（TTL 120s / 单次使用 / 池上限 16 / 绑定签发者角色）；`PairInfoFor` 不再携带任何凭据，公开 `/api/pair`、UDP 广播、`/pair` 页全部无凭据；新增需登录的 `GET /api/pair/qr/connect` 与公开的 `POST /api/pair/claim`；`withToken` 支持把配对码升级成正式会话（沿用原字符串，老 App 兼容）。Web 配对页改用带码二维码并加「2 分钟有效 / 刷新」提示 | `TestPairCodeSingleUse` / `Expires` / `PoolIsBounded` / `TestPairInfoForCarriesNoCredential` / `TestPublicPairEndpointsExposeNoToken` / `TestPairQRConnectRequiresAuth` / `TestPairClaimExchangesCodeForSession` / `TestPairCodeAdoptedAsSessionOnFirstUse` 等 11 例 |
 | T-03 | **回收站字节容量上限**：`Config.TrashMaxMB`（新装默认 10240 MB、`0` = 不限制；老配置里没有该键 → 保持 0，避免升级时突然清空回收站）；`cleanTrashBySize` 按 `TrashedAt` 最旧优先淘汰，**永远保留最新一项**、单条超限也保留；目录条目按 `pathSize` 递归统计（`trashItem.Size` 对目录只是 4 KB）；`housekeeping` 每轮先按天、再按字节清理并打日志；`/api/settings` 增 `trashMaxMB`（读写）与 `trashUsedBytes`（只读），Web 设置页显示「已用 / 上限」 | `TestCleanTrashBySizeEvictsOldest` / `NoopUnderLimit` / `Disabled` / `KeepsNewestEvenIfOversized` / `CountsDirectorySize` |
+| **T-35**（本轮修复批） | **T-11**：新增 `server/rate_limit.go` 滑动窗口限流（normal 600/min、expensive 180/min——`/api/raw`、`/api/thumb`、`/api/search` 紧档，`/api/health` 豁免防 Android 轮询误报），挂进 `/api/` 链最外层（鉴权前，未登录洪水也挡），429 带 Retry-After。**T-12**：`iolimit.go` bgIO 容量 2→4。**T-09**：`Models.kt` ServerConfig 会话态加 `sessionLock`，新增 `setSession()` 原子三连写，`ClientAdmin`/`LoginActivity` 四处调用点收口。**T-14**：TopBar 交互控件（主题/折叠/头像/搜索/分段）统一 `var(--touch-target)`。**T-15**：断点 11 档收敛 720/900/1200。**T-16**：新增 `styleGuard.test.ts` 按钮棘轮（基线 373 只减不增）。**T-32**：护栏清单写进 AGENTS.md | `TestRateLimitTiers` / `BurstThen429` / `WindowRecovery` / `HealthExempt` / `EndToEndThroughWithToken`；Vitest 375/375、`go vet` + `go test ./...` 全绿 |
 | **T-34**（复核后修复批） | **T-07 复核**：任务中心已迁 SSE（`openTaskStream` + 250ms 合并 + 3s 重连），`waitForZipUrl` 的 600×500ms 只剩 zip 下载有界兜底 → 状态改「已修」。**T-08**：`client.ts` 默认 30s 超时（AbortController，rawBody 分块豁免），并修复重构引入的「ApiError 被 catch 吞状态码」回归（uploader 409 对齐用例红过）。**T-10**：`upload.go` 未声明大小会话只允许空文件（chunk 预检 + chunked 双保险回滚 + complete 防呆），init 增加磁盘水位检查（`diskUsage` 不足直接 400），空文件 complete 不再因缺 `.part` 报 500。**T-13**：全库字号离格清零（9.5/10/10.5→11、13.5/14→13、18→17、23→24）。`DEVELOPMENT_STATUS.md` Web 行 2.5.4→2.5.7 | `TestUploadChunkRejectsDataWhenSizeUndeclared` / `TestUploadEmptyFileLifecycle`；Vitest 375/375、`go vet` + `go test ./...` 全绿 |
 
 > **T-05 选型说明**：最初候选是「短时效签名 URL」与「`?token=` 加 TTL + 来源绑定」。两者都要新增签名密钥与过期逻辑，且 Android 外部播放器、旧书签仍得留 query 兜底，收益有限。改走 **HttpOnly Cookie** 的好处是令牌彻底离开 URL（历史/referrer/代理日志都不留痕），且不改动任何媒体接口签名；代价是需要一条 CSRF 边界规则——**Cookie 只对 GET/HEAD 生效**，写操作必须带 `X-Token`，这条已由 `TestMediaCookieIgnoredOnWriteMethods` 钉死。
