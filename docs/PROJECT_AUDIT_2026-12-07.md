@@ -98,7 +98,7 @@
 | ~~P-1~~ ❌ | ~~传输页每秒 Handler tick + 每秒主线程两次 SQLite runBlocking~~ | **已修**：`TransferTabController.refresh()` 已改 `withContext(Dispatchers.IO)` 取数 + `dbRefreshing` 防重入；poller 有 `if (!polling) return`，随 `onResume/onPause` 启停、仅传输 Tab 可见时跑。原文把注释里「原来…改为…」的修复说明读成了「自认有问题」 | — | — |
 | ~~P-2~~ ✅ | ~~上传限速 Thread.sleep（`ClientUpload.kt:178`）~~ | **已修（2026-12-07）**：`upload()` 三个重载转 `suspend`，`Thread.sleep` 换 `delay()`——限速等待不再占死协程线程；`PhotoBackup` 侧以 `runBlocking { withContext(Dispatchers.IO) }` 桥接（WorkManager 线程只等、不 sleep）。原 E6「不做」判定基于「收益不可量化」，本次改动风险极低（同 suspend 上下文）故顺手落地 | — | — |
 | ~~P-3~~ ✅ | ~~Web 轮询无生命周期（tasks/vault）~~ | **已修（2026-12-07）**：T-07 的隐藏页拉长已就位，本轮补上指数退避——新增 `web/src/lib/poll.ts` `PollBackoff`（成功复位、连续失败 500ms×2^n 封顶 30s、隐藏页 3s 档），`waitForZipUrl` 与 `startImportPoll` 两个轮询循环接入；4 例单测随附。Vitest 55 文件 380 例全绿，dist 已重建 | — | — |
-| P-4 🟢 | Web 上传无背压 | `lib/uploader.ts` | 队列 + 并发上限 | M |
+| ~~P-4~~ ❌ | ~~Web 上传无背压~~ | **复核撤销（2026-12-07）**：`lib/uploader.ts:41` `CONCURRENCY = 3` + `pump()`（`:207-218`）已按并发上限调度，`running` 计数防超发；队列持有 File 引用是「可暂停续传」设计的固有代价，非无界内存增长。原文基于旧版代码 | — | — |
 | P-5 🟢 | 后台 IO 槽位 `bgIO` 容量 2 偏保守 | `iolimit.go:7`（`make(chan struct{}, 2)`） | 高配机器实测调 3–4 | S |
 
 ### Web bundle 实测
@@ -190,7 +190,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | 整体 | ✅ | 文档滞后（整篇，非两行）+ 工作区未清理 |
 | 安全 | ⚠️ | S1 token-in-URL（Web 为主）、S2 配对码暴露长效 token |
 | 性能（服务端） | ✅ | 旧清单清零 |
-| 性能（Android/Web） | ⚠️ 🔧 | 只剩 Web 轮询 / 超时 / 背压（P-3~P-5）；Android 两项已修或已判定不做 |
+| 性能（Android/Web） | ✅ | Web 轮询退避已修（P-3）、超时已修（T-34）、背压项复核撤销（并发上限早已在位）、bgIO 调 4（P-5）；Android 主线程阻塞已修或判定不做 |
 | 布局 Web | ⚠️ | 字号/断点已收敛（T-13/T-15）；按钮/卡片归一进行中（T-16 棘轮已立、T-18 第一批落地）；错误态第一批已统一（T-17） |
 | 布局 Android | ⚠️ | Compose 字号字面量 + 双轨 |
 | 技术债 | ⚠️ | God 文件 ×16 |
@@ -275,7 +275,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | ID | 位置 | 造成的影响 | 修复后的效果 |
 |---|---|---|---|
 | T-07/P-3 | `tasks.ts:141-143`（600×500ms）、`vault.ts:86-87`（700ms×2400） | 页面隐藏后仍持续轮询：耗电、耗流量、服务端无谓负载 | ✅ 已修：hidden 暂停 + 指数退避（`PollBackoff`，成功复位、失败封顶 30s），后台零高频请求 |
-| T-08 | `client.ts:98`（无超时）、`lib/uploader.ts`（无背压） | 服务端 hang 时全站假死；上传队列无界吃内存 | 超时快速失败 + 有界队列，单点故障不再拖垮 UI |
+| T-08 | `client.ts:98`（无超时）已修（T-34：默认 30s）；`lib/uploader.ts`「无背压」复核撤销（`CONCURRENCY=3` + pump 已在位） | 服务端 hang 时全站假死（背压项原文基于旧版） | 超时快速失败 + 3 并发有界调度，单点故障不再拖垮 UI |
 | T-09 | `Models.kt:350-392`（ServerConfig 全局可变静态态，无同步） | 多 OkHttp 线程并发读写会话态 → 竞态、会话分裂、偶发崩溃 | 单一同步数据源，并发安全，双实例问题根除 |
 | T-10 | `server/upload.go:441-450`（`Size<=0` 跳过全部大小校验，且无全局单文件上限） | 绕过配额可灌满磁盘——自我 DoS | 大小必校验 + 全局上限 + 磁盘水位保护，配额不可绕过 |
 | T-11 | 登录外接口无速率限制 | 其余接口可被暴力枚举/资源滥用，无防线（`/api/raw`、`/api/thumb` 成本最高） | 全局速率限制，压测不雪崩 |
