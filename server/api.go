@@ -82,6 +82,13 @@ type Server struct {
 	inbox *inboxStore
 	// net 统计进程实际收发的 HTTP 字节,用于总览的实时上传 / 下载速率。
 	net *netMeter
+	// pairCodes 是配对码池(T-04):短时效、单次使用,首次当凭据用时升级成正式会话。
+	// 惰性初始化,见 pairCodeStoreOf。
+	pairCodes *pairCodeStore
+	pairMu    sync.Mutex
+	// rateLimiter 是登录外接口的速率限制(T-11),同样惰性初始化,见 rateLimiterOf。
+	rateLimiter *rateLimiter
+	rlOnce      sync.Once
 	// startedAt 服务启动时间,用于总览 uptime。
 	startedAt time.Time
 }
@@ -122,6 +129,8 @@ func NewServer(cfg *Config) *Server {
 		net:            newNetMeter(),
 		startedAt:      time.Now(),
 	}
+	// 会话绝对存活上限(天);0 = 不限制。闲置锁定在 newAuthStore 里已按 IdleLockMinutes 设好。
+	s.auth.SetMaxAge(cfg.SessionMaxDays)
 	s.vaultRoot = resolveVaultDir(cfg)
 	// 保险箱解锁会话落盘(DataDir/vault-sessions.json):绑定数据目录并恢复上次
 	// 仍有效的会话。VMK 以 DPAPI(Windows 当前用户)或 AES-GCM 包裹,不存明文;
@@ -145,7 +154,7 @@ func NewServer(cfg *Config) *Server {
 			rt.Handler(s, w, r)
 		})
 	}
-	s.mux.Handle("/api/", s.withToken(s.auditLog(s.recordDevice(s.logRequests(api)))))
+	s.mux.Handle("/api/", s.rateLimit(s.withToken(s.auditLog(s.recordDevice(s.logRequests(api))))))
 	s.mux.Handle("/dav/", s.withWebDAVAuth(s.auditWebDAV(s.recordDevice(s.logRequests(http.HandlerFunc(s.handleWebDAV))))))
 	// 分享链接公开访问(免登录),更具体的路径优先于 /api/
 	s.mux.HandleFunc("GET /api/share/{id}", s.handleShareInfo)
@@ -158,6 +167,8 @@ func NewServer(cfg *Config) *Server {
 	// 配对相关接口必须免 token(新设备还没有令牌),注册在更具体的路径上即可优先于 /api/
 	s.mux.HandleFunc("GET /api/pair", s.handlePairInfo)
 	s.mux.HandleFunc("GET /api/pair/qr", s.handlePairQR)
+	// 配对码换取会话:手机端还没有凭据,必须公开;码本身短时效且一次性。
+	s.mux.HandleFunc("POST /api/pair/claim", s.handlePairClaim)
 	s.mux.HandleFunc("GET /pair", s.handlePairPage)
 	// Web UI 由自定义 handler 直接服务:内容哈希 ETag + gzip + 显式 MIME。
 	s.mux.Handle("/ui/", newUIHandler(uiFS, uiFSImmutable))
@@ -306,7 +317,17 @@ func (s *Server) withToken(next http.Handler) http.Handler {
 			return
 		}
 		got := r.Header.Get("X-Token")
+		if got == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			// 媒体直链(<video>/<img>/<a download>)带不了自定义请求头,用 HttpOnly Cookie
+			// 兜底,令牌不再拼进 URL(浏览器历史 / referrer / 代理日志都看不到)。
+			// 只对安全方法生效:POST/PUT/DELETE 仍必须带 X-Token,避免 CSRF。
+			if c, err := r.Cookie(mediaCookieName); err == nil {
+				got = c.Value
+			}
+		}
 		if got == "" {
+			// 兼容:外部播放器 / 旧书签仍可能带 ?token=。
+			// Web 端已改用 Cookie(见 streamUrl),不再生成这种 URL。
 			got = r.URL.Query().Get("token")
 		}
 		var sess *Session
@@ -314,10 +335,23 @@ func (s *Server) withToken(next http.Handler) http.Handler {
 			sess = &Session{Username: "admin", Role: "admin", Token: got}
 		} else if ss := s.auth.Get(got); ss != nil {
 			sess = ss
+		} else if e, ok := s.pairCodeStoreOf().Take(got, time.Now()); ok {
+			// T-04:配对码首次被当作凭据使用 → 升级成正式会话(token 字符串不变)。
+			// 这样 2.4.x 及更早的 App「扫码即用」不受影响,但它拿到的已经不是
+			// 永久全局令牌,而是一个会出现在「活跃会话」里、可单独吊销、
+			// 受闲置锁定与 sessionMaxDays 约束的会话。
+			sess = s.auth.AdoptSession(got, e.userID, e.username, e.role, clientIP(r))
+			s.audit.Add(AuditEntry{Time: time.Now().Unix(), User: e.username, IP: clientIP(r),
+				Action: "配对登录", Method: r.Method, Path: r.URL.Path, Status: http.StatusOK})
 		}
 		if sess == nil {
 			writeErr(w, http.StatusUnauthorized, "未登录或登录已过期")
 			return
+		}
+		// 迁移兜底:升级前登录的浏览器只有 localStorage 里的 X-Token、没有媒体 Cookie。
+		// 这里顺手补发一个,免得上线后图片 / 视频直链全部 401(用户不必重新登录)。
+		if _, err := r.Cookie(mediaCookieName); err != nil {
+			s.setMediaCookie(w, r, got)
 		}
 		if !s.authorize(sess, r) {
 			writeErr(w, http.StatusForbidden, "无权限执行此操作")
@@ -350,6 +384,9 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/size": true, "/api/info": true, "/api/subtitle": true,
 	"/api/subtitle/content": true, "/api/raw": true, "/api/stream": true,
 	"/api/thumb": true, "/api/video/frame": true, "/api/search": true, "/api/search/content": true,
+	// 配对二维码(带短时效码):配对码继承签发者自己的角色,因此任何登录角色都可以
+	// 给自己的手机签一枚,不会越权。
+	"/api/pair/qr/connect": true,
 	"/api/files/by-kind":  true,
 	"/api/counts":         true,
 	"/api/content/status": true, "/api/media": true, "/api/media/stats": true, "/api/index/status": true,

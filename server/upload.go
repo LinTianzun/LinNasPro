@@ -455,9 +455,11 @@ func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 		if remaining < maxChunk {
 			maxChunk = remaining
 		}
-	} else if r.ContentLength > 0 {
-		// 未声明大小的会话(size=0)只允许空文件:带数据的分块一律拒绝。
+	} else if !sess.Space && r.ContentLength > 0 {
+		// 未声明大小的非空间会话只允许空文件:带数据的分块一律拒绝。
 		// 否则 size=0 可绕过所有大小校验,把磁盘灌满(自我 DoS)。
+		// 对话空间会话不走这里——它上面已按 spaceUploadBudget 扣减配额,
+		// maxChunk 被压到剩余额度,未知大小同样绕不过配额(见 space_test)。
 		writeErr(w, 409, "上传未声明文件大小,拒绝接收数据")
 		return
 	}
