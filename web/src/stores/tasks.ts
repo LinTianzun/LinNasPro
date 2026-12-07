@@ -139,8 +139,12 @@ export const useTaskStore = defineStore('tasks', () => {
   /** 轮询等待 zip 任务完成并返回其 meta.url;被取消 / 失败返回 null。 */
   async function waitForZipUrl(taskId: string): Promise<string | null> {
     for (let i = 0; i < 600; i++) {
-      // 最多等 ~5 分钟(600 × 500ms),超时放弃
-      await new Promise((r) => setTimeout(r, 500))
+      // 最多等 ~5 分钟(600 × 500ms),超时放弃。
+      // T-07:页面隐藏时拉长到 3s——后台标签页不必每半秒问一次,
+      // 省流量也省服务端负载;回到前台立即恢复 500ms 快节奏。
+      const hidden = document.visibilityState === 'hidden'
+      const delay = hidden ? 3000 : 500
+      if (i > 0) await new Promise((r) => setTimeout(r, delay))
       try {
         const tk = tasks.value.find((t) => t.id === taskId)
         if (tk && isTerminal(tk.state)) {

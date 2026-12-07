@@ -84,7 +84,11 @@ export const useVaultStore = defineStore('vault', {
       this.importTask = { id: taskId, label, total: 0, done: 0, state: 'pending', error: [] }
       let last: VaultTask | null = null
       for (let i = 0; i < 2400; i++) {
-        await new Promise((r) => setTimeout(r, 700))
+        // T-07:页面隐藏时拉长到 3s(最大等待仍 ~28 分钟),后台标签页
+        // 不必每 700ms 问一次任务状态;回到前台立即恢复快节奏刷新进度条。
+        const hidden = document.visibilityState === 'hidden'
+        const delay = hidden ? 3000 : 700
+        if (i > 0) await new Promise((r) => setTimeout(r, delay))
         let t: VaultTask | null = null
         try {
           const r = await vaultApi.vaultTasksList(vt)

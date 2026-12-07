@@ -294,11 +294,11 @@ function onSettings() {
   align-items: center;
 }
 .topbar__group--theme { flex: none; }
-/* ② 纯图标组:统一 34×34 命中区、18px 图标、10px 圆角 */
+/* ② 纯图标组:统一命中区 = --touch-target、18px 图标、10px 圆角 */
 .topbar__group--icons { gap: 2px; }
 .topbar__btn {
-  width: 36px;
-  height: 36px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   flex: none;
   padding: 0;
   display: grid;
@@ -328,7 +328,7 @@ function onSettings() {
 }
 
 .theme-btn {
-  display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px 0 9px;
+  display: inline-flex; align-items: center; gap: 8px; height: var(--touch-target); padding: 0 10px 0 9px;
   border: var(--stroke) solid var(--l-outline); border-radius: 10px;
   background: var(--l-surface-high); color: var(--l-text); font-size: var(--fs-caption); font-weight: 500;
   cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
@@ -411,8 +411,8 @@ function onSettings() {
 .pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(-4px); }
 
 .topbar__collapse {
-  width: 32px;
-  height: 32px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -431,7 +431,7 @@ function onSettings() {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
-  height: 34px;
+  height: var(--touch-target);
   margin-left: var(--sp-2);
   padding: 0 var(--sp-3);
   border-radius: 9px;
@@ -478,8 +478,8 @@ function onSettings() {
 .topbar__seg button.on { background: var(--l-surface); color: var(--l-primary); box-shadow: 0 1px 2px rgb(15 23 42 / 8%); }
 
 .topbar__avatar {
-  width: 34px;
-  height: 34px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   flex: none;
   border-radius: 50%;
   display: inline-flex;
