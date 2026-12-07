@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 模态对话框:Teleport + 遮罩 + ESC 关闭 + Enter 触发主按钮;radius-xl 大圆角(DESIGN.md 弹层规范)。
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// T-27:焦点圈闭——打开时记住触发元素并聚焦面板,Shift/Tab 在首尾之间循环,关闭时归还焦点。
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnIcon from './LnIcon.vue'
 
 const props = defineProps<{
@@ -12,15 +13,51 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [v: boolean] }>()
 
 const panelRef = ref<HTMLElement | null>(null)
+// 打开前的焦点持有者(按钮/链接等),关闭时归还,键盘用户不必重新 Tab 回原位。
+let lastActive: HTMLElement | null = null
 
 function close() {
   emit('update:modelValue', false)
+}
+
+// 面板内可聚焦元素:button/a[href]/input/select/textarea 与 tabindex>=0 的可交互节点。
+function focusablesOf(): HTMLElement[] {
+  const panel = panelRef.value
+  if (!panel) return []
+  const sel = 'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+  return Array.from(panel.querySelectorAll<HTMLElement>(sel)).filter((el) => el.offsetParent !== null || el === document.activeElement)
+}
+
+function focusFirst() {
+  const list = focusablesOf()
+  // 优先标题区关闭按钮之外的第一输入;没有可聚焦节点时退到面板本身(保证键盘事件仍进面板)。
+  const target = list[0] ?? panelRef.value
+  target?.focus()
 }
 
 function onKey(e: KeyboardEvent) {
   if (!props.modelValue) return
   if (e.key === 'Escape') {
     close()
+    return
+  }
+  // T-27 焦点圈闭:Tab 在面板首尾之间循环,不跑到遮罩背后的页面。
+  if (e.key === 'Tab') {
+    const list = focusablesOf()
+    if (list.length === 0) {
+      e.preventDefault()
+      return
+    }
+    const first = list[0]
+    const last = list[list.length - 1]
+    const active = document.activeElement as HTMLElement | null
+    if (e.shiftKey && (active === first || !panelRef.value?.contains(active))) {
+      e.preventDefault()
+      last.focus()
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault()
+      first.focus()
+    }
     return
   }
   // Enter = 确认:点一下底栏主按钮;按钮/多行文本自身聚焦时不代劳
@@ -44,6 +81,14 @@ watch(
   () => props.modelValue,
   (open) => {
     document.body.style.overflow = open ? 'hidden' : ''
+    if (open) {
+      lastActive = document.activeElement as HTMLElement | null
+      void nextTick(focusFirst)
+    } else if (lastActive && document.contains(lastActive)) {
+      // 归还焦点:避免键盘用户关闭后迷失在页面根部。
+      lastActive.focus()
+      lastActive = null
+    }
   },
 )
 </script>
