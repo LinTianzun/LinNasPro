@@ -1,3 +1,19 @@
+> **已完成（2026-12-08，P2 与审查遗留项，2.4.26 / versionCode 237）**
+> - **分享 URI 授权持久化**：`ShareReceiverActivity.startStorageUpload()` 入队前 `takePersistableUriPermission`，
+>   后台 `UploadService` 不再因授权只在当前进程有效而 `SecurityException`。
+> - **清空离线缓存真删文件**：`OfflineStore.clearAll()` 先 `fileFor/partFor(...).delete()` 再清表（并清 `.part` 残留）。
+> - **进度到不了 100%**：`TransferService` 把「非 206 则 startAt 归零」提到算 `total` 之前。
+> - **重启自动续传**：`OfflineDownloader.recoverInterrupted()` 把残留 `DOWNLOADING` 改回 `QUEUED` 交给 `pump`。
+> - **翻页失败可重试**：`MediaTabController` 新增 `pageRetryAt`（5s 退避），翻页失败不再把 `canLoadMore` 关死。
+> - **字幕记忆**：`PREF_SUBTITLE`（空=默认中文轨 / `off`=关闭 / 轨标识），`findSubFor` 按偏好挑轨。
+> - **音轨切换**：更多面板新增 `PlayerMoreAction.AUDIO`（新图标 `ic_player_audio`），`showAudioTrackPanel()` 用
+>   `TrackSelectionOverride` 覆盖，`prepareMedia` 每次 `clearOverrides()` 复位。
+> - **按 Home 进画中画**：`PlayerActivity.onUserLeaveHint()` → `controller.onUserLeaveHintEnterPip()`（仅播放中）。
+> - **截屏防护**：`VaultActivity` / `ImageActivity` / `SharesActivity` 加 `FLAG_SECURE`；`VaultActivity.onStop()`
+>   退后台自动 `lockNow()`，起子页面时用 `suppressAutoLock` 抑制误锁。
+> - **护栏**：新增 `P2RegressionTest`（9 例）并登记 `AGENTS.md`。
+> - **验证**：111 suite / 697 例 0 失败；lint 0 error / 78 warning；47 张基线未变；产物 2.4.26。
+
 > **已完成（2026-12-08，四路审查 P1 清零，2.4.25 / versionCode 236）**
 > 依据同日 4 路只读审查（files / player / vault / data）给出的 10 条 P1：
 > - **相册备份静默失败**：`PhotoBackup.queryNewMedia()` 的 `RELATIVE_PATH` 是 API 29+ 列，minSdk 24 上抛

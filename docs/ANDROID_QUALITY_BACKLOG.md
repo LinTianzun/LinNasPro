@@ -728,3 +728,13 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 `OfflineStore.clearAll()` 只清表不删盘上文件、全仓 `FLAG_SECURE` 0 处与退后台自动锁定、播放器无音轨选择、
 字幕开关不持久化、`onUserLeaveHint` 画中画未实现、`OfflineDownloader` 重启后不自动续传、
 `TransferService` 进度 `total` 先算后归零、`MediaTabController` 翻页失败无法重试。
+
+### 第二十二批（2.4.26 / versionCode 237，2026-12-08）：P2 清单清零
+- 分享 URI 持久化授权（`ShareReceiverActivity`）、`OfflineStore.clearAll()` 删盘上文件、
+  `TransferService` 非 206 先归零再算总长、`OfflineDownloader` 重启改回 `QUEUED` 自动续传、
+  `MediaTabController` 翻页失败 5s 退避可重试、字幕选择跨集记忆（`player_subtitle`）、
+  新增音轨切换（`PlayerMoreAction.AUDIO` + `ic_player_audio` + `TrackSelectionOverride`）、
+  按 Home 进画中画（`PlayerActivity.onUserLeaveHint`）、`FLAG_SECURE`（保险箱/图片/分享）+ 保险箱退后台自锁。
+- 护栏：`P2RegressionTest`（9 例）。
+- 仍未做：`#17` Photo Picker（需真机权限回归）、`#16` 二维码一次性票据（需服务端 `POST /api/pair/ticket`）、
+  per-use CryptoObject（需真机），以及 TLS / 服务端侧纵深项。
