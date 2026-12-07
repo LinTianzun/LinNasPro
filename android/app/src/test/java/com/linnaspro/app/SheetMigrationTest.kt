@@ -1,0 +1,79 @@
+package com.linnaspro.app
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * T1 第四批:把「信息 + 输入 + 多个动作」这类弹层从 View 版 `Sheet` 迁到 Compose。
+ *
+ * 这些断言都是源码结构护栏:View 版 `Sheet` 是 Compose 反向依赖 View 层的债,
+ * 每迁完一处就少一处;这里钉住已迁完的页面不许回退,同时钉住 Compose 侧的能力。
+ */
+class SheetMigrationTest {
+
+    private fun mainDir(): File {
+        val candidates = listOf("src/main/java/com/linnaspro/app", "app/src/main/java/com/linnaspro/app")
+        candidates.map(::File).firstOrNull { it.isDirectory }?.let { return it }
+        val up = File("../app/src/main/java/com/linnaspro/app")
+        if (up.isDirectory) return up
+        throw IllegalStateException("cannot locate src/main/java/com/linnaspro/app")
+    }
+
+    private fun src(relative: String): String = File(mainDir(), relative).readText()
+
+    @Test
+    fun 回收站与设备与分享页不再newView弹层() {
+        for (name in listOf("TrashActivity.kt", "DevicesActivity.kt", "SharesActivity.kt")) {
+            val text = src(name)
+            assertFalse("$name 仍在使用 View 版 Sheet:行内出现 Sheet(this", text.contains("Sheet(this"))
+            assertFalse("$name 仍在使用 View 版 Sheet:行内出现 sheet.row(", text.contains("sheet.row("))
+            assertFalse("$name 仍在使用 View 版 Sheet:行内出现 sheet.danger(", text.contains("sheet.danger("))
+        }
+    }
+
+    @Test
+    fun 已迁移页面都挂了Compose弹层宿主() {
+        for (name in listOf("TrashActivity.kt", "DevicesActivity.kt", "SharesActivity.kt")) {
+            val text = src(name)
+            assertTrue("$name 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+            assertTrue("$name 未通过 sheets.show 弹层", text.contains("sheets.show {"))
+        }
+    }
+
+    @Test
+    fun 弹层宿主不遮挡页面点击() {
+        val text = src("ui/sheet/SheetHost.kt")
+        // 宿主 View 只有 1dp:真正的弹层由 Dialog 在独立窗口里画,宿主不能铺满屏幕
+        assertTrue("SheetHost 宿主尺寸应保持 1dp", text.contains("ViewGroup.LayoutParams(1, 1)"))
+        assertTrue("SheetHost 应在销毁时释放组合", text.contains("DisposeOnViewTreeLifecycleDestroyed"))
+    }
+
+    @Test
+    fun 表单弹层会拦住空的必填项() {
+        val text = src("ui/sheet/FormSheet.kt")
+        assertTrue("FormSheet 缺少必填校验", text.contains("if (f.required && values[i].isBlank())"))
+        assertTrue("FormSheet 缺少就地报错", text.contains("errors[i] = f.requiredError ?: f.hint"))
+        // 三种动作样式都要有,否则迁移时会把危险动作画成普通动作
+        for (style in listOf("FormActionStyle.Primary", "FormActionStyle.Danger", "FormActionStyle.Tonal")) {
+            assertTrue("FormSheet 缺少动作样式 $style", text.contains(style))
+        }
+    }
+
+    @Test
+    fun 表单弹层支持信息键值文本分段与附加内容() {
+        val text = src("ui/sheet/FormSheet.kt")
+        for (field in listOf("val info: List<InfoRow>", "val texts: List<String>", "val fields: List<FormField>", "val segments: List<String>", "val extra:")) {
+            assertTrue("FormSheetState 缺少字段 $field", text.contains(field))
+        }
+        assertTrue("分段选择应回传给动作", text.contains("action.onClick(values.toList(), segment)"))
+    }
+
+    @Test
+    fun 二维码在Compose里渲染而不是塞View() {
+        val text = src("SharesActivity.kt")
+        assertTrue("分享二维码应改用 Compose Image", text.contains("asImageBitmap()"))
+        assertFalse("分享二维码不应再往弹层里 addView", text.contains("customArea()"))
+    }
+}

@@ -5,6 +5,12 @@ import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.sheet.ActionItem
+import com.linnaspro.app.ui.sheet.ActionSheet
+import com.linnaspro.app.ui.sheet.ActionSheetState
+import com.linnaspro.app.ui.sheet.ConfirmSheet
+import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.sheet.SheetHost
 import com.linnaspro.app.ui.trash.TrashRow
 import com.linnaspro.app.ui.trash.TrashScreen
 import com.linnaspro.app.ui.trash.TrashUiState
@@ -100,17 +106,37 @@ class TrashActivity : AppCompatActivity() {
         }
     }
 
+    private val sheets = SheetHost(this)
+
     /** 行操作:恢复 / 彻底删除(只读用户直接提示)。 */
     private fun showRowSheet(it: TrashItem) {
         if (!canWrite()) {
             toast(getString(R.string.ui_read_only_users_can_t_2))
             return
         }
-        // 用底部 Sheet 替代系统弹出菜单,与其余二级页统一主题化观感
-        val sheet = Sheet(this, it.name)
-        sheet.row(R.drawable.ic_refresh, getString(R.string.ui_restore)) { restoreEntry(it) }
-        sheet.row(R.drawable.ic_trash_bin, getString(R.string.ui_delete_permanently), destructive = true) { confirmDeleteEntry(it) }
-        sheet.show()
+        // 弹层用 Compose 动作单(A-18 收尾),不再 new View 版 Sheet
+        sheets.show {
+            ActionSheet(
+                state = ActionSheetState(
+                    title = it.name,
+                    items = listOf(
+                        ActionItem(getString(R.string.ui_restore), iconRes = R.drawable.ic_refresh) {
+                            sheets.dismiss()
+                            restoreEntry(it)
+                        },
+                        ActionItem(
+                            getString(R.string.ui_delete_permanently),
+                            destructive = true,
+                            iconRes = R.drawable.ic_trash_bin,
+                        ) {
+                            sheets.dismiss()
+                            confirmDeleteEntry(it)
+                        },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     private fun restoreEntry(it: TrashItem) {
@@ -151,25 +177,29 @@ class TrashActivity : AppCompatActivity() {
     }
 
     private fun confirmDeleteEntry(it: TrashItem) {
-        val sheet = Sheet(
-            this,
-            getString(R.string.ui_delete_permanently),
-            getString(R.string.trash_confirm_delete_body, it.name),
-        )
-        sheet.danger(getString(R.string.trash_action_delete)) {
-            sheet.dismiss()
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.trashDelete(it.id, it.libId) }
-                    toast(getString(R.string.trash_deleted_one, it.name))
-                    loadList()
-                } catch (e: Exception) {
-                    toast(getString(R.string.trash_delete_failed, e.message.orEmpty()))
-                }
-            }
+        sheets.show {
+            ConfirmSheet(
+                state = ConfirmSheetState(
+                    title = getString(R.string.ui_delete_permanently),
+                    subtitle = getString(R.string.trash_confirm_delete_body, it.name),
+                    confirmLabel = getString(R.string.trash_action_delete),
+                    cancelLabel = getString(R.string.trash_action_cancel),
+                    destructive = true,
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { client.trashDelete(it.id, it.libId) }
+                                toast(getString(R.string.trash_deleted_one, it.name))
+                                loadList()
+                            } catch (e: Exception) {
+                                toast(getString(R.string.trash_delete_failed, e.message.orEmpty()))
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.trash_action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     private fun confirmEmpty() {
@@ -180,14 +210,19 @@ class TrashActivity : AppCompatActivity() {
         // 库列表尚未加载时仍允许清空(服务端按空 libId 清全部),避免按钮点了没反应。
         val names = libs.joinToString(getString(R.string.trash_lib_separator)) { it.name }
             .ifBlank { getString(R.string.trash_unknown_origin) }
-        val sheet = Sheet(
-            this,
-            getString(R.string.ui_empty_recycle_bin),
-            getString(R.string.trash_confirm_empty_body, names),
-        )
-        sheet.danger(getString(R.string.trash_action_clear)) { sheet.dismiss(); doEmpty("") }
-        sheet.tonal(getString(R.string.trash_action_cancel)) { sheet.dismiss() }
-        sheet.show()
+        sheets.show {
+            ConfirmSheet(
+                state = ConfirmSheetState(
+                    title = getString(R.string.ui_empty_recycle_bin),
+                    subtitle = getString(R.string.trash_confirm_empty_body, names),
+                    confirmLabel = getString(R.string.trash_action_clear),
+                    cancelLabel = getString(R.string.trash_action_cancel),
+                    destructive = true,
+                    onConfirm = { doEmpty("") },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     private fun doEmpty(lib: String) {

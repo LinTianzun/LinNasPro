@@ -484,3 +484,29 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **护栏**：新增 `android/app/src/test/java/com/linnaspro/app/EmptyStateTest.kt` 6 例——`空态插画只有一个实现`（全仓只有 `EmptyState.kt` 有 `fun EmptyIllustration(`）、`四套页面空态都委托EmptyStateView`（且不得再出现 `EmptyIllustration(`）、`回收站有独立插画分支`、`主题属性缺失时不静默兜底`（必须 `hasValue(0)` + `BuildConfig.DEBUG` + `Log.w(`）、`输入弹层文本可保存`、`暗色判定来自主题底色`（必须含 `luminance(ink)`）。
 - **快照**：新增 `empty_states.png`（文件空态 + 筛选无结果带「清空筛选」）与 `empty_states_2.png`（回收站 + 媒体库带「重试」），均人工目视核对；41 张旧基线未变。
 - **验证**：`:app:testDebugUnitTest :app:lintDebug :app:verifyRoborazziDebug` BUILD SUCCESSFUL，**599 例 0 失败**、lint 0 error。
+
+### T1 设计系统一致性第四批（2.4.4 / versionCode 215）
+
+**目标**：把「信息 + 输入 + 多个动作」这类弹层从 View 版 `Sheet` 迁到 Compose，同时给 View 版二级页一个可复用的 Compose 弹层宿主。
+
+**新增基础设施**
+
+- `android/app/src/main/java/com/linnaspro/app/ui/sheet/SheetHost.kt`：`class SheetHost(private val activity: ComponentActivity)`，`show(block: @Composable () -> Unit)` / `dismiss()`。宿主 `ComposeView` 尺寸 `ViewGroup.LayoutParams(1, 1)`，叠在 `android.R.id.content` 最上层，`ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed`，首次 `show()` 惰性创建；因为弹层由 `Dialog` 在独立窗口绘制，1dp 宿主足够且不挡页面点击。
+- `android/app/src/main/java/com/linnaspro/app/ui/sheet/FormSheet.kt`：`FormSheetState(title, subtitle, texts: List<String>, info: List<InfoRow>, fields: List<FormField>, segments: List<String>, selectedSegment: Int, actions: List<FormAction>, extra: (@Composable () -> Unit)?)`；`FormField(hint, initial, numeric, password, required, requiredError)`；`FormAction(label, style, onClick(values: List<String>, segment: Int))`；`FormActionStyle { Primary, Tonal, Danger }`。`FormPanel`（非 Dialog，可单独渲染/快照）与 `FormSheet`（Dialog + 底部对齐）分离；内容区 `verticalScroll`，避免长表单把按钮挤出屏幕；必填留空 → `errors[i] = f.requiredError ?: f.hint` 并阻止动作。
+- `ui/sheet/SheetDialogs.kt` 的 `PanelColumn` / `PanelHandle` 由 `private` 改 `internal`，供 `FormSheet` 复用同一套面板外观（`LinNasSpace.sheetHorizontal/sheetVertical`、`RoundedCornerShape(24.dp)`、`lSurface` + `lOutline`）。
+
+**迁移清单（11 处 → 0）**
+
+| 文件 | 原弹层 | 迁移后 |
+|---|---|---|
+| `TrashActivity.kt` | 行操作（恢复 / 彻底删除）、彻底删除确认、清空回收站确认 | `ActionSheet` + 2×`ConfirmSheet` |
+| `DevicesActivity.kt` | 设备详情（键值 + 别名输入 + 4 个动作）、拉黑确认、踢下线确认、清空设备确认 | `FormSheet` + 3×`ConfirmSheet` |
+| `SharesActivity.kt` | 行操作（复制 / 取消）、分享链接（地址 + 密码/下载 + 二维码）、新建分享（3 输入 + 分段）、取消分享确认 | `ActionSheet` + 2×`FormSheet` + `ConfirmSheet` |
+
+全仓 `Sheet(` 实例化：69 → 58 处（按 `grep -rc "[^a-zA-Z]Sheet("` 统计，排除 Compose 弹层组件自身）。
+
+**护栏**：`android/app/src/test/java/com/linnaspro/app/SheetMigrationTest.kt` 6 例——`回收站与设备与分享页不再newView弹层`、`已迁移页面都挂了Compose弹层宿主`、`弹层宿主不遮挡页面点击`、`表单弹层会拦住空的必填项`、`表单弹层支持信息键值文本分段与附加内容`、`二维码在Compose里渲染而不是塞View`。
+
+**经验**：① 分享二维码原来靠 `sheet.customArea()` 往弹层里塞 `ImageView`，Compose 化后直接用 `Image(bitmap.asImageBitmap())`，`dp()` 转换函数随之删除；② `OutlinedTextField` 在 Material3 1.2 没有 `supportText` 参数（只有 `supportingText`），别照着记忆写；③ 新建文件里不要出现中文字面量（`I18nGuardTest` 对新文件基线为 0），需要文案就走 `strings.xml`。
+
+**验证**：`:app:compileDebugKotlin` 33s 通过；`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL 2m6s，**605 例 0 失败**、lint 0 error；`:app:verifyRoborazziDebug` 43 张基线逐像素未变。

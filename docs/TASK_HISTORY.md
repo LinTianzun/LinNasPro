@@ -102,6 +102,7 @@ v_episodes 移出详情 ScrollView 到同级 episodeArea，滑动选集不再带
 | M8 | 2026-11-25 | 服务端 1.5.0 / Android 1.4.0、1.5.0 | Tailscale 远程访问、托盘 / 自启；Android 多用户 / 分享 / 回收站 / 离线缓存 / 画中画、播放器与设置重做、6 套主题 |
 | M7 | 2026-11-25 | 服务端 1.4.0 | 多用户与角色、空闲自动锁定、分享链接、操作日志、登录会话 |
 | M6 | 2026-11-24 | 服务端 1.3.0 | 文件 / 媒体详情（ffprobe）、字幕、转码缓存、可编辑路径、播放列表、媒体分组 |
+| M94 | 2026-12-07 | Android T1 第四批：View 弹层继续 Compose 化（2.4.4 / vc215） | 新增 `ui/sheet/SheetHost.kt`（1dp 宿主）+ `ui/sheet/FormSheet.kt`（键值/多输入/分段/附加内容/三样式动作 + 必填校验）；迁移 `TrashActivity` 3 处、`DevicesActivity` 4 处、`SharesActivity` 4 处，三页 View 弹层归零、全仓 `Sheet(` 69→58；二维码改 Compose `Image(asImageBitmap())`；新增 `SheetMigrationTest` 6 例；605 例 0 失败、lint 0 error、43 张基线未变。 |
 | M5 / M5.1 | 2026-11-24 | 服务端 1.1.0 / 1.1.1、Android 1.1.x | mDNS + UDP 52701 + 二维码配对；Web UI「手机连接」入口 |
 | M4 – M4.5 | 2026-11-24 | Android 0.5.0 – 1.0.0 | 相册自动备份、界面重构、局域网发现、主题 / 排序 / 磁盘、功能对齐、崩溃加固、播放体验包 |
 | M1 – M3.1 | 2026-11-24 | 服务端 0.2.0 – 1.2.0、Android 0.2.0 – 0.4.0 | 核心：文件 API / Range 206、分块上传、媒体库 SQLite 索引、缩略图、ffmpeg 转码、效率与传输增强（筛选 / 快捷键 / 跨库拖拽） |

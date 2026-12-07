@@ -13,6 +13,15 @@ import com.linnaspro.app.ui.common.SubRow
 import com.linnaspro.app.ui.common.SubSection
 import com.linnaspro.app.ui.common.SubStats
 import com.linnaspro.app.domain.SettingsState
+import com.linnaspro.app.ui.sheet.ConfirmSheet
+import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.sheet.FormAction
+import com.linnaspro.app.ui.sheet.FormActionStyle
+import com.linnaspro.app.ui.sheet.FormField
+import com.linnaspro.app.ui.sheet.FormSheet
+import com.linnaspro.app.ui.sheet.FormSheetState
+import com.linnaspro.app.ui.sheet.InfoRow
+import com.linnaspro.app.ui.sheet.SheetHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -137,39 +146,53 @@ class DevicesActivity : ScreenScaffold() {
     private fun deviceLabel(d: Device): String =
         d.alias.ifBlank { d.name }.ifBlank { d.ip }
 
+    private val sheets = SheetHost(this)
+
     private fun showDevice(d: Device) {
-        val sheet = Sheet(this, deviceLabel(d))
-        sheet.keyValue("IP", d.ip.ifBlank { "-" })
-        sheet.keyValue(getString(R.string.devices_client), d.ua.ifBlank { getString(R.string.devices_unknown_short) })
-        sheet.keyValue(getString(R.string.devices_first_visit), formatTs(d.first))
-        sheet.keyValue(getString(R.string.devices_last_active), formatTs(d.last))
-        sheet.keyValue(getString(R.string.devices_visit_count), d.count.toString())
-        if (d.blocked) sheet.keyValue(getString(R.string.label_status), getString(R.string.devices_status_blocked))
+        val info = mutableListOf(
+            InfoRow("IP", d.ip.ifBlank { "-" }),
+            InfoRow(getString(R.string.devices_client), d.ua.ifBlank { getString(R.string.devices_unknown_short) }),
+            InfoRow(getString(R.string.devices_first_visit), formatTs(d.first)),
+            InfoRow(getString(R.string.devices_last_active), formatTs(d.last)),
+            InfoRow(getString(R.string.devices_visit_count), d.count.toString()),
+        )
+        if (d.blocked) {
+            info += InfoRow(getString(R.string.label_status), getString(R.string.devices_status_blocked))
+        }
+        val actions = mutableListOf<FormAction>()
         if (canManage) {
-            sheet.input(getString(R.string.devices_alias_hint), d.alias)
-            sheet.primary(getString(R.string.devices_save_alias)) {
-                val alias = sheet.value()
-                sheet.dismiss()
-                runUpdate(d.id, alias, d.blocked, getString(R.string.devices_alias_saved))
+            actions += FormAction(getString(R.string.devices_save_alias), FormActionStyle.Primary) { values, _ ->
+                sheets.dismiss()
+                runUpdate(d.id, values[0].trim(), d.blocked, getString(R.string.devices_alias_saved))
             }
             if (d.blocked) {
-                sheet.tonal(getString(R.string.devices_unblock)) {
-                    sheet.dismiss()
+                actions += FormAction(getString(R.string.devices_unblock)) { _, _ ->
+                    sheets.dismiss()
                     runUpdate(d.id, d.alias, false, getString(R.string.devices_unblocked))
                 }
             } else {
-                sheet.tonal(getString(R.string.devices_block)) {
-                    sheet.dismiss()
+                actions += FormAction(getString(R.string.devices_block)) { _, _ ->
+                    sheets.dismiss()
                     confirmBlock(d)
                 }
             }
-            sheet.danger(getString(R.string.devices_kick)) {
-                sheet.dismiss()
+            actions += FormAction(getString(R.string.devices_kick), FormActionStyle.Danger) { _, _ ->
+                sheets.dismiss()
                 confirmKick(d)
             }
         }
-        sheet.tonal(getString(R.string.action_close)) { sheet.dismiss() }
-        sheet.show()
+        actions += FormAction(getString(R.string.action_close)) { _, _ -> sheets.dismiss() }
+        sheets.show {
+            FormSheet(
+                state = FormSheetState(
+                    title = deviceLabel(d),
+                    info = info,
+                    fields = if (canManage) listOf(FormField(getString(R.string.devices_alias_hint), d.alias)) else emptyList(),
+                    actions = actions,
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     private fun runUpdate(id: String, alias: String, blocked: Boolean, okText: String) {
@@ -193,49 +216,71 @@ class DevicesActivity : ScreenScaffold() {
     }
 
     private fun confirmBlock(d: Device) {
-        val sheet = Sheet(this, getString(R.string.devices_block_title), getString(R.string.devices_block_body))
-        sheet.danger(getString(R.string.devices_block)) {
-            sheet.dismiss()
-            runUpdate(d.id, d.alias, true, getString(R.string.devices_blocked_toast))
+        sheets.show {
+            ConfirmSheet(
+                state = ConfirmSheetState(
+                    title = getString(R.string.devices_block_title),
+                    subtitle = getString(R.string.devices_block_body),
+                    confirmLabel = getString(R.string.devices_block),
+                    cancelLabel = getString(R.string.action_cancel),
+                    destructive = true,
+                    onConfirm = { runUpdate(d.id, d.alias, true, getString(R.string.devices_blocked_toast)) },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     private fun confirmKick(d: Device) {
-        val sheet = Sheet(this, getString(R.string.devices_kick_title), getString(R.string.devices_kick_body))
-        sheet.danger(getString(R.string.devices_kick)) {
-            sheet.dismiss()
-            lifecycleScope.launch {
-                try {
-                    val n = withContext(Dispatchers.IO) { client.kickDevice(d.id) }
-                    toast(getString(R.string.devices_kicked, n))
-                    load()
-                } catch (e: Exception) {
-                    toast(getString(R.string.devices_kick_failed, e.message ?: ""))
-                }
-            }
+        sheets.show {
+            ConfirmSheet(
+                state = ConfirmSheetState(
+                    title = getString(R.string.devices_kick_title),
+                    subtitle = getString(R.string.devices_kick_body),
+                    confirmLabel = getString(R.string.devices_kick),
+                    cancelLabel = getString(R.string.action_cancel),
+                    destructive = true,
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            try {
+                                val n = withContext(Dispatchers.IO) { client.kickDevice(d.id) }
+                                toast(getString(R.string.devices_kicked, n))
+                                load()
+                            } catch (e: Exception) {
+                                toast(getString(R.string.devices_kick_failed, e.message ?: ""))
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     private fun confirmClear() {
-        val sheet = Sheet(this, getString(R.string.devices_clear_title), getString(R.string.devices_clear_body))
-        sheet.danger(getString(R.string.devices_clear_action)) {
-            sheet.dismiss()
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.clearDevices() }
-                    toast(getString(R.string.devices_cleared))
-                    load()
-                } catch (e: Exception) {
-                    toast(getString(R.string.devices_clear_failed, e.message ?: ""))
-                }
-            }
+        sheets.show {
+            ConfirmSheet(
+                state = ConfirmSheetState(
+                    title = getString(R.string.devices_clear_title),
+                    subtitle = getString(R.string.devices_clear_body),
+                    confirmLabel = getString(R.string.devices_clear_action),
+                    cancelLabel = getString(R.string.action_cancel),
+                    destructive = true,
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { client.clearDevices() }
+                                toast(getString(R.string.devices_cleared))
+                                load()
+                            } catch (e: Exception) {
+                                toast(getString(R.string.devices_clear_failed, e.message ?: ""))
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     /** 本机局域网 IPv4(用于标「本机」);取不到返回 null。 */

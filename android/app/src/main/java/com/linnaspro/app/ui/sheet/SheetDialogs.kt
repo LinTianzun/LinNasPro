@@ -276,7 +276,7 @@ data class InfoSheetState(
 private val PanelShape = RoundedCornerShape(24.dp)
 
 @Composable
-private fun PanelColumn(content: @Composable ColumnScope.() -> Unit) {
+internal fun PanelColumn(content: @Composable ColumnScope.() -> Unit) {
     val lin = LocalLinNasColors.current
     Column(
         Modifier
@@ -291,7 +291,7 @@ private fun PanelColumn(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun PanelHandle() {
+internal fun PanelHandle() {
     val lin = LocalLinNasColors.current
     Box(
         Modifier
