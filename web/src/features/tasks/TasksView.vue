@@ -233,7 +233,7 @@ async function run(key: string) {
   display: flex;
 }
 .tk__body > :deep(*) { flex: 1; min-height: 0; }
-@media (max-width: 1180px) {
+@media (max-width: 1200px) {
   .tk__acts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tk__stats { grid-template-columns: repeat(2, auto); }
 }

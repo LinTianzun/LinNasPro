@@ -443,7 +443,7 @@ onMounted(() => emit('api-ready', { load }))
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 720px) {
   .stv__tr--head {
     display: none;
   }

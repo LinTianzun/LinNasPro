@@ -427,7 +427,7 @@ onMounted(() => emit('api-ready', { load, exportCsv }))
   margin-bottom: 4px;
   color: var(--l-text);
 }
-@media (max-width: 760px) {
+@media (max-width: 720px) {
   .stv__tr--head {
     display: none;
   }

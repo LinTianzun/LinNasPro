@@ -498,7 +498,7 @@ onMounted(() => {
   border-radius: var(--radius-lg); box-shadow: var(--card-shadow);
   padding: var(--sp-2) var(--sp-3) var(--sp-3); min-width: 0;
 }
-@media (max-width: 1080px) {
+@media (max-width: 900px) {
   .src-cols { grid-template-columns: minmax(0, 1fr); }
 }
 

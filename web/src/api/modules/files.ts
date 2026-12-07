@@ -124,7 +124,7 @@ export function dirSize(vpath: string): Promise<{ size: number; files?: number; 
   return api(`/api/size?vpath=${encodeURIComponent(vpath)}`)
 }
 
-/** 单文件下载地址(dl=1 强制下载;含 token)。 */
+/** 单文件下载地址(dl=1 强制下载;鉴权走 HttpOnly Cookie,URL 不带 token)。 */
 export function rawDownloadUrl(vpath: string): string {
   return streamUrl(`/api/raw?vpath=${encodeURIComponent(vpath)}&dl=1`)
 }
@@ -134,7 +134,7 @@ export function rawUrl(vpath: string): string {
   return streamUrl(`/api/raw?vpath=${encodeURIComponent(vpath)}`)
 }
 
-/** 多选 / 文件夹 Zip 打包下载地址(服务端流式打包;含 token)。 */
+/** 多选 / 文件夹 Zip 打包下载地址(服务端流式打包;鉴权走 HttpOnly Cookie)。 */
 export function zipUrl(vpaths: string[], name: string): string {
   const ps = vpaths.map((v) => `vpaths=${encodeURIComponent(v)}`).join('&')
   return streamUrl(`/api/zip?${ps}&name=${encodeURIComponent(name)}`)
@@ -146,8 +146,8 @@ export function thumbUrl(vpath: string, w = 320): string {
 }
 
 /**
- * R20:视频在指定时间点的预览画面地址(<img src> 用,带 token)。
- * 与 thumbUrl 一样走 ?token= 鉴权;服务端无 ffmpeg / 非视频 / 解码失败时返回
+ * R20:视频在指定时间点的预览画面地址(<img src> 用)。
+ * 与 thumbUrl 一样走 HttpOnly Cookie 鉴权;服务端无 ffmpeg / 非视频 / 解码失败时返回
  * 503/415/404,调用方用 img.onerror 静默降级为「仅时间文字」。
  */
 export function frameUrl(vpath: string, t: number, w = 200): string {

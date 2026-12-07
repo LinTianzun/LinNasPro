@@ -495,7 +495,7 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 .ibox-detail__empty { margin: 0; padding: var(--sp-4); text-align: center; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .ibox-detail__ft { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; padding-top: var(--sp-2); border-top: var(--stroke) solid var(--l-outline); }
 .ibox-detail__bulk { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
-@media (max-width: 1080px) {
+@media (max-width: 900px) {
   .inbox__cols { grid-template-columns: 1fr; }
   .ibox-detail__grid { grid-template-columns: 1fr; }
   .ibox-detail__kv { grid-template-columns: 1fr; }

@@ -320,7 +320,7 @@ const stateText = (s: string) =>
 .rm__switch:disabled { opacity: 0.6; }
 .rm__note { display: flex; align-items: center; gap: 6px; font-size: var(--fs-caption); color: var(--l-text-dim); }
 
-@media (max-width: 980px) {
+@media (max-width: 900px) {
   .rm__grid { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

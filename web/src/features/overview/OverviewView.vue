@@ -1326,7 +1326,7 @@ function actAgo(sec: number): string {
 }
 
 
-@media (max-width: 1180px) {
+@media (max-width: 1200px) {
   .ovk4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

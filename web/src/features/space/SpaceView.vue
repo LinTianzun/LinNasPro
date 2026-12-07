@@ -1288,7 +1288,7 @@ onBeforeUnmount(() => {
   line-height: 1.6;
 }
 
-@media (max-width: 899px) {
+@media (max-width: 900px) {
   .space { height: calc(100vh - var(--header-h) - var(--sp-3) * 2); }
   .msg { max-width: 88%; }
   .space__sub { display: none; }
@@ -1490,7 +1490,7 @@ onBeforeUnmount(() => {
 .sp2__chat .msg__meta { padding: 0 2px; font-size: 11px; }
 .sp2__chat .composer { padding: 10px 12px; }
 
-@media (max-width: 980px) {
+@media (max-width: 900px) {
   .sp2 { grid-template-columns: minmax(0, 1fr); height: auto; }
   .sp2__list { display: none; }
 }

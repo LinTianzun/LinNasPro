@@ -476,7 +476,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
     display: none;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 720px) {
   .stv__tr--head {
     display: none;
   }

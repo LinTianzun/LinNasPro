@@ -2174,7 +2174,7 @@ const sizeOptions = [
   min-height: min(78vh, 720px);
   max-height: min(96vh, 980px);
 }
-@media (max-width: 960px) {
+@media (max-width: 900px) {
   .med__hero { grid-template-columns: 1fr; grid-template-rows: auto; min-height: 0; max-height: none; }
   .med__side { height: auto; max-height: none; }
   .med__listrows { flex: 0 1 auto; max-height: min(34vh, 320px); }

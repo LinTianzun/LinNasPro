@@ -512,7 +512,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
     display: none;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 720px) {
   .stv__duprow {
     grid-template-columns: 24px auto minmax(0, 1fr);
   }

@@ -1815,14 +1815,14 @@ useHotkeys(
 .vhead__h1 { margin: 2px 0 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .vhead__sub { margin: 4px 0 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .vhead__acts { display: flex; align-items: center; gap: var(--sp-2); }
-@media (max-width: 1180px) {
+@media (max-width: 1200px) {
   /* 窄屏:详情面板常驻但收窄,不遮挡左栏与内容 */
   .vault__panel { grid-template-columns: 168px minmax(0, 1fr) 232px; }
 }
 @media (max-width: 900px) {
   .vault__panel { grid-template-columns: 140px minmax(0, 1fr) 208px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 720px) {
   .vl { min-height: 0; padding: var(--sp-4) 0; }
   .vl__card { padding: 24px 20px 18px; }
   .vhead__acts { width: 100%; }

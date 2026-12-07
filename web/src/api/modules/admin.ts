@@ -18,6 +18,10 @@ export interface SettingsInfo {
   multiUser: boolean
   userCount: number
   trashRetentionDays: number
+  /** 回收站容量上限(MB);0 = 不限制。老配置没有该字段时为 undefined。 */
+  trashMaxMB?: number
+  /** 回收站当前占用字节数(只读,用于在设置页显示「已用 / 上限」)。 */
+  trashUsedBytes?: number
   transcodeCacheMB: number
   indexRefreshSeconds: number
   spaceWarnPercent: number

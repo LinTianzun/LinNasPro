@@ -707,7 +707,7 @@ onMounted(() => emit('api-ready', { load }))
   min-width: 0;
   flex: 1;
 }
-@media (max-width: 760px) {
+@media (max-width: 720px) {
   .stv__tr--head {
     display: none;
   }

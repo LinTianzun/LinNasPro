@@ -250,7 +250,7 @@ onBeforeUnmount(() => {
   line-height: 1.4;
 }
 .hk__label { color: var(--l-text-dim); }
-@media (max-width: 899px) {
+@media (max-width: 900px) {
   .shell__main { padding: var(--sp-3); }
 }
 .offline-bar {

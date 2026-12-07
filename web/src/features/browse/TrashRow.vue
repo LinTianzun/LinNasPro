@@ -117,10 +117,10 @@ const emit = defineEmits<{
 .trash__row--grid .trash__remain::before { content: '剩余 '; color: var(--l-text-dim); }
 .trash__row--grid .trash__path { font-size: var(--fs-xs); }
 .trash__row--grid .trash__ops { justify-content: flex-start; flex-wrap: wrap; }
-@media (max-width: 1180px) {
+@media (max-width: 1200px) {
   .trash__row > .trash__path { display: none; }
 }
-@media (max-width: 760px) {
+@media (max-width: 720px) {
   .trash__row > .trash__size, .trash__row > .trash__path, .trash__row > .trash__time { display: none; }
 }
 </style>

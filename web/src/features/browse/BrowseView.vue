@@ -3686,7 +3686,7 @@ const showLoadMore = computed(
 .tv__list--grid .tvrow__size,
 .tv__list--grid .tvrow__time { display: none; }
 
-@media (max-width: 980px) {
+@media (max-width: 900px) {
   .tvrow { grid-template-columns: 18px minmax(0, 1fr) 84px; }
   .tvrow__time { display: none; }
 }
@@ -3794,7 +3794,7 @@ const showLoadMore = computed(
   color: var(--l-text-dim);
   font-size: var(--fs-caption);
 }
-@media (max-width: 1180px) {
+@media (max-width: 1200px) {
   .browse__wrap { grid-template-columns: 170px minmax(0, 1fr); }
   /* 窄屏把详情变成底部抽屉:选中条目即可看,点 × 关闭。
      未选中任何条目时不渲染抽屉,避免一块空面板长期盖住左栏下半部分。 */
@@ -3958,7 +3958,7 @@ const showLoadMore = computed(
 
 /* 分享的栅格列宽:网格容器由 AggScopeView 提供,用 :deep 只覆盖列宽。 */
 :deep(.agscope__grid--shares) { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-@media (max-width: 1180px) {
+@media (max-width: 1200px) {
   :deep(.agscope__grid--shares) { grid-template-columns: 1fr; }
 }
 
@@ -3993,11 +3993,11 @@ const showLoadMore = computed(
 }
 .trash__check { display: inline-flex; align-items: center; justify-content: center; }
 .trash__check input { width: 15px; height: 15px; accent-color: var(--l-primary); cursor: pointer; }
-@media (max-width: 1180px) {
+@media (max-width: 1200px) {
   .trash { --trash-cols: 30px minmax(0, 1.6fr) 74px 120px 70px 150px; }
   .trash__head > span:nth-child(4) { display: none; }
 }
-@media (max-width: 760px) {
+@media (max-width: 720px) {
   .trash { --trash-cols: 28px minmax(0, 1fr) 60px 140px; }
   .trash__head > span:nth-child(3), .trash__head > span:nth-child(4), .trash__head > span:nth-child(5) { display: none; }
 }

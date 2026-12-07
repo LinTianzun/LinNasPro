@@ -119,7 +119,7 @@ function onAction(key: string): void {
 .sharecard--list .sharecard__row dt { flex: none; font-size: 11px; }
 .sharecard--list .sharecard__ops { flex: none; margin: 0; gap: 6px; }
 .sharecard--list .sharecard__op { flex: none; padding: 4px 10px; }
-@media (max-width: 1180px) {
+@media (max-width: 1200px) {
   .sharecard--list .sharecard__rows { display: none; }
 }
 </style>
