@@ -107,7 +107,7 @@ fun FormPanel(state: FormSheetState, onDismiss: () -> Unit) {
 
     PanelColumn(drag = drag) {
         SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))
-        Text(state.title, color = lin.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(state.title, color = lin.text, fontWeight = FontWeight.Bold, fontSize = LinNasType.SUBTITLE.sp)
         if (!state.subtitle.isNullOrBlank()) {
             Text(state.subtitle, color = lin.textDim, fontSize = LinNasType.CAPTION.sp)
         }
@@ -117,15 +117,15 @@ fun FormPanel(state: FormSheetState, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 state.texts.forEach { t ->
-                    Text(t, color = lin.text, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                    Text(t, color = lin.text, fontSize = LinNasType.BODY_SMALL.sp, fontFamily = FontFamily.Monospace)
                 }
                 state.info.forEach { row ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(row.label, color = lin.textDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text(row.label, color = lin.textDim, fontSize = LinNasType.BODY_SMALL.sp, modifier = Modifier.weight(1f))
                         Text(
                             row.value,
                             color = lin.text,
-                            fontSize = 13.sp,
+                            fontSize = LinNasType.BODY_SMALL.sp,
                             fontFamily = if (row.mono) FontFamily.Monospace else FontFamily.Default,
                         )
                     }
@@ -140,7 +140,7 @@ fun FormPanel(state: FormSheetState, onDismiss: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         isError = errors[i] != null,
-                        placeholder = { Text(f.hint, fontSize = 13.sp) },
+                        placeholder = { Text(f.hint, fontSize = LinNasType.BODY_SMALL.sp) },
                         visualTransformation = if (f.password) PasswordVisualTransformation() else VisualTransformation.None,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = when {
@@ -179,7 +179,7 @@ fun FormPanel(state: FormSheetState, onDismiss: () -> Unit) {
                             ) {
                                 Text(
                                     label,
-                                    fontSize = 12.sp,
+                                    fontSize = LinNasType.CAPTION.sp,
                                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (on) lin.onPrimary else lin.textDim,
                                 )
@@ -237,7 +237,7 @@ fun FormPanel(state: FormSheetState, onDismiss: () -> Unit) {
                     action.iconRes?.let { res ->
                         Icon(painterResource(res), contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
                     }
-                    Text(action.label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(action.label, color = fg, fontSize = LinNasType.BODY.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

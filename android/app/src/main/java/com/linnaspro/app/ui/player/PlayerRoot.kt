@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.player
+import com.linnaspro.app.compose.LinNasType
 
 import android.content.res.Configuration
 import android.view.MotionEvent
@@ -380,7 +381,7 @@ private fun BoxScope.HintLayer(ui: PlayerUiState) {
             .background(Color(0xB3000000))
             .padding(horizontal = 16.dp, vertical = 9.dp),
     ) {
-        Text(text = hint, color = Color.White, fontSize = 13.sp)
+        Text(text = hint, color = Color.White, fontSize = LinNasType.BODY_SMALL.sp)
     }
 }
 
@@ -421,7 +422,7 @@ private fun SeekChip(text: String, onClick: () -> Unit, modifier: Modifier = Mod
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = text, color = Color.White, fontSize = 13.sp)
+        Text(text = text, color = Color.White, fontSize = LinNasType.BODY_SMALL.sp)
     }
 }
 

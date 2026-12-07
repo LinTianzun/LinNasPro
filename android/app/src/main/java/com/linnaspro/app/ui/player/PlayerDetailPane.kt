@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.player
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -189,7 +190,7 @@ private fun DetailItems(
     Text(
         text = detail.title,
         color = colors.text,
-        fontSize = 17.sp,
+        fontSize = LinNasType.SUBTITLE.sp,
         fontWeight = FontWeight.Bold,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
@@ -208,7 +209,7 @@ private fun DetailItems(
         Text(
             text = stringResource(detailToggleRes(detail.expanded)),
             color = colors.textDim,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             modifier = Modifier.weight(1f),
         )
         Image(
@@ -224,7 +225,7 @@ private fun DetailItems(
         Text(
             text = detail.meta.ifEmpty { stringResource(R.string.player_meta_line) },
             color = colors.textDim,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             modifier = Modifier.padding(top = 6.dp),
         )
         Box(
@@ -237,14 +238,14 @@ private fun DetailItems(
         Text(
             text = stringResource(R.string.player_intro),
             color = colors.text,
-            fontSize = 15.sp,
+            fontSize = LinNasType.BODY.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 12.dp),
         )
         Text(
             text = detail.intro,
             color = colors.textDim,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             lineHeight = 18.sp,
             modifier = Modifier.padding(top = 8.dp),
         )
@@ -259,7 +260,7 @@ private fun DetailItems(
         Text(
             text = formatClock(detail.positionMs),
             color = colors.text,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             modifier = Modifier.width(54.dp),
         )
         PlayerScrubber(
@@ -279,7 +280,7 @@ private fun DetailItems(
         Text(
             text = formatClock(detail.durationMs),
             color = colors.textDim,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             modifier = Modifier.width(54.dp),
             textAlign = TextAlign.End,
         )
@@ -319,7 +320,7 @@ private fun ActionCell(iconRes: Int, label: String, modifier: Modifier, onClick:
         Text(
             text = label,
             color = colors.textDim,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             modifier = Modifier.padding(top = 6.dp),
         )
     }
@@ -344,7 +345,7 @@ private fun EpisodeHeaderRow(
         Text(
             text = episodeHeaderText(count),
             color = colors.text,
-            fontSize = 15.sp,
+            fontSize = LinNasType.BODY.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
         )
@@ -363,7 +364,7 @@ private fun EpisodeChip(text: String, onClick: () -> Unit, modifier: Modifier = 
     Text(
         text = text,
         color = colors.primary,
-        fontSize = 13.sp,
+        fontSize = LinNasType.BODY_SMALL.sp,
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
             .border(1.dp, colors.outline, RoundedCornerShape(999.dp))

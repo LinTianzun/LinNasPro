@@ -392,13 +392,13 @@ private fun MonthHeaderRow(month: MediaMonthKey, count: Int) {
                 stringResource(R.string.media_month_unknown)
             },
             color = colors.text,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             fontWeight = FontWeight.Bold,
         )
         Text(
             text = stringResource(R.string.media_group_count, count),
             color = colors.textDim,
-            fontSize = 11.sp,
+            fontSize = LinNasType.OVERLINE.sp,
             modifier = Modifier.padding(start = 8.dp),
         )
     }
@@ -414,7 +414,7 @@ private fun SectionHeaderRow(folders: Boolean, count: Int) {
             count,
         ),
         color = colors.text,
-        fontSize = 13.sp,
+        fontSize = LinNasType.BODY_SMALL.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
     )
@@ -484,7 +484,7 @@ private fun MediaCell(
         Text(
             text = entry.name,
             color = colors.textDim,
-            fontSize = 11.sp,
+            fontSize = LinNasType.OVERLINE.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 4.dp),
@@ -545,7 +545,7 @@ private fun MediaRow(
             Text(
                 text = entry.name,
                 color = colors.text,
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -554,7 +554,7 @@ private fun MediaRow(
                 Text(
                     text = meta,
                     color = colors.textDim,
-                    fontSize = 11.sp,
+                    fontSize = LinNasType.OVERLINE.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
@@ -609,7 +609,7 @@ private fun FolderRow(entry: MediaFolderEntry, onOpenFolder: (MediaFolderEntry) 
             Text(
                 text = entry.name,
                 color = colors.text,
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -617,7 +617,7 @@ private fun FolderRow(entry: MediaFolderEntry, onOpenFolder: (MediaFolderEntry) 
             Text(
                 text = stringResource(R.string.files_folder),
                 color = colors.textDim,
-                fontSize = 11.sp,
+                fontSize = LinNasType.OVERLINE.sp,
                 modifier = Modifier.padding(top = 1.dp),
             )
         }
@@ -654,7 +654,7 @@ private fun FolderUpBar(onClick: () -> Unit) {
         Text(
             text = stringResource(R.string.media_c_up),
             color = colors.primary,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             modifier = Modifier.padding(start = 6.dp),
         )
     }
@@ -717,11 +717,11 @@ private fun ErrorState(onRetry: () -> Unit) {
         Text(
             text = stringResource(R.string.media_c_load_failed),
             color = colors.text,
-            fontSize = 15.sp,
+            fontSize = LinNasType.BODY.sp,
             fontWeight = FontWeight.Bold,
         )
         TextButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) {
-            Text(stringResource(R.string.search_retry), color = colors.primary, fontSize = 13.sp)
+            Text(stringResource(R.string.search_retry), color = colors.primary, fontSize = LinNasType.BODY_SMALL.sp)
         }
     }
 }

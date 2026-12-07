@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.me
+import com.linnaspro.app.compose.LinNasType
 
 import android.text.format.Formatter
 import androidx.annotation.StringRes
@@ -210,7 +211,7 @@ fun MeScreen(
                 Column(Modifier.weight(1f)) {
                     Text(
                         profile.userName.ifBlank { stringResource(R.string.me_server_title) },
-                        color = lin.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                        color = lin.text, fontSize = LinNasType.SUBTITLE.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -233,7 +234,7 @@ fun MeScreen(
                 profile.serverName
             }
             Text(
-                serverLabel, color = lin.textDim, fontSize = 12.sp,
+                serverLabel, color = lin.textDim, fontSize = LinNasType.CAPTION.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 10.dp),
             )
@@ -248,12 +249,12 @@ fun MeScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    stringResource(R.string.me_storage_title), color = lin.textDim, fontSize = 12.sp,
+                    stringResource(R.string.me_storage_title), color = lin.textDim, fontSize = LinNasType.CAPTION.sp,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     profile.usedPercent.toString() + "%",
-                    color = lin.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    color = lin.primary, fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.Bold,
                 )
             }
             Box(
@@ -274,10 +275,10 @@ fun MeScreen(
                 Modifier.fillMaxWidth().padding(top = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(usedText, color = lin.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(" $usedLabel", color = lin.textDim, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                Text("$freeLabel ", color = lin.textDim, fontSize = 12.sp)
-                Text(freeText, color = lin.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(usedText, color = lin.text, fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(" $usedLabel", color = lin.textDim, fontSize = LinNasType.CAPTION.sp, modifier = Modifier.weight(1f))
+                Text("$freeLabel ", color = lin.textDim, fontSize = LinNasType.CAPTION.sp)
+                Text(freeText, color = lin.text, fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
 
@@ -288,16 +289,16 @@ fun MeScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(R.string.me_storage_title), color = lin.text, fontSize = 13.sp,
+                    stringResource(R.string.me_storage_title), color = lin.text, fontSize = LinNasType.BODY_SMALL.sp,
                     fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
                 )
                 Text(
-                    stringResource(R.string.me_storage_libs, disks.size), color = lin.textDim, fontSize = 12.sp,
+                    stringResource(R.string.me_storage_libs, disks.size), color = lin.textDim, fontSize = LinNasType.CAPTION.sp,
                 )
             }
             if (disks.isEmpty()) {
                 Text(
-                    stringResource(R.string.me_storage_empty), color = lin.textDim, fontSize = 12.sp,
+                    stringResource(R.string.me_storage_empty), color = lin.textDim, fontSize = LinNasType.CAPTION.sp,
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
             } else {
@@ -305,7 +306,7 @@ fun MeScreen(
                     Column(Modifier.fillMaxWidth().padding(top = 9.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                d.name, color = lin.text, fontSize = 12.sp, maxLines = 1,
+                                d.name, color = lin.text, fontSize = LinNasType.CAPTION.sp, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                             )
                             if (d.readOnly) {
@@ -319,7 +320,7 @@ fun MeScreen(
                                     Formatter.formatShortFileSize(LocalContext.current, (d.totalMB - d.freeMB) * 1024L * 1024L),
                                     Formatter.formatShortFileSize(LocalContext.current, d.totalMB * 1024L * 1024L),
                                 ),
-                                color = lin.textDim, fontSize = 12.sp,
+                                color = lin.textDim, fontSize = LinNasType.CAPTION.sp,
                             )
                         }
                         Box(
@@ -335,7 +336,7 @@ fun MeScreen(
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
                     Text(
-                        stringResource(R.string.me_storage_more), color = lin.primary, fontSize = 11.sp,
+                        stringResource(R.string.me_storage_more), color = lin.primary, fontSize = LinNasType.OVERLINE.sp,
                         modifier = Modifier.clip(RoundedCornerShape(10.dp))
                             .clickable { onOpen(MeItem.LibraryAdmin) }
                             .padding(horizontal = 4.dp, vertical = 3.dp),
@@ -357,13 +358,13 @@ fun MeScreen(
                         .background(lin.primary.copy(alpha = .75f)),
                 )
                 Text(
-                    stringResource(g.titleRes), color = lin.textDim, fontSize = 12.sp,
+                    stringResource(g.titleRes), color = lin.textDim, fontSize = LinNasType.CAPTION.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
                     modifier = Modifier.weight(1f).padding(start = 8.dp),
                 )
                 Text(
                     stringResource(R.string.me_group_count, g.rows.size),
-                    color = lin.textDim, fontSize = 12.sp,
+                    color = lin.textDim, fontSize = LinNasType.CAPTION.sp,
                     modifier = Modifier.padding(end = 6.dp),
                 )
                 val chevronAngle by animateFloatAsState(if (isExpanded) 90f else 0f, label = "meChevron")
@@ -417,12 +418,12 @@ fun MeScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     stringResource(row.labelRes),
-                                    color = if (row.enabled) lin.text else lin.textDim, fontSize = 13.sp,
+                                    color = if (row.enabled) lin.text else lin.textDim, fontSize = LinNasType.BODY_SMALL.sp,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                                 )
                                 if (!row.enabled) {
                                     Text(
-                                        stringResource(R.string.me_soon), color = lin.textDim, fontSize = 12.sp,
+                                        stringResource(R.string.me_soon), color = lin.textDim, fontSize = LinNasType.CAPTION.sp,
                                         modifier = Modifier.padding(top = 1.dp),
                                     )
                                 }
@@ -446,7 +447,7 @@ fun MeScreen(
                 .padding(vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(stringResource(R.string.me_logout), color = lin.danger, fontSize = 13.sp)
+            Text(stringResource(R.string.me_logout), color = lin.danger, fontSize = LinNasType.BODY_SMALL.sp)
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -463,6 +464,6 @@ private fun MeChip(text: String, tint: Color, dot: Boolean = false) {
             Box(Modifier.size(5.dp).clip(RoundedCornerShape(999.dp)).background(tint))
             Spacer(Modifier.width(4.dp))
         }
-        Text(text, color = tint, fontSize = 11.sp, maxLines = 1)
+        Text(text, color = tint, fontSize = LinNasType.OVERLINE.sp, maxLines = 1)
     }
 }

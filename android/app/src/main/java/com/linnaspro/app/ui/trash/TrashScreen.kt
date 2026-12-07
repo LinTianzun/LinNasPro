@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.trash
+import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LinNasAccents
 
 import android.content.res.Resources
@@ -199,7 +200,7 @@ fun TrashScreen(
                 Text(
                     text = stringResource(R.string.trash_note),
                     color = colors.textDim,
-                    fontSize = 12.sp,
+                    fontSize = LinNasType.CAPTION.sp,
                     lineHeight = 17.sp,
                     modifier = Modifier.padding(top = 12.dp, start = 2.dp, end = 2.dp),
                 )
@@ -234,7 +235,7 @@ private fun TopBar(onBack: () -> Unit) {
         Text(
             text = stringResource(R.string.trash_title),
             color = colors.text,
-            fontSize = 17.sp,
+            fontSize = LinNasType.SUBTITLE.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -268,14 +269,14 @@ private fun RetentionHintCard(days: Int) {
             Text(
                 text = stringResource(R.string.trash_hint_title, days),
                 color = colors.text,
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 fontWeight = FontWeight.SemiBold,
                 lineHeight = 19.sp,
             )
             Text(
                 text = stringResource(R.string.trash_hint_subtitle),
                 color = colors.textDim,
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 lineHeight = 16.sp,
                 modifier = Modifier.padding(top = 3.dp),
             )
@@ -298,14 +299,14 @@ private fun SectionHeader(count: Int, labelRes: Int, onClick: () -> Unit) {
         Text(
             text = stringResource(R.string.trash_section_deleted, count),
             color = colors.text,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = stringResource(labelRes),
             color = colors.textDim,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
         )
         Icon(
             painter = painterResource(R.drawable.ic_chevron),
@@ -380,7 +381,7 @@ private fun TrashRowItem(
                     Text(
                         text = row.item.name,
                         color = colors.text,
-                        fontSize = 15.sp,
+                        fontSize = LinNasType.BODY.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
@@ -392,7 +393,7 @@ private fun TrashRowItem(
                 Text(
                     text = row.meta,
                     color = colors.textDim,
-                    fontSize = 12.sp,
+                    fontSize = LinNasType.CAPTION.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
@@ -428,7 +429,7 @@ private fun ExpiringBadge() {
     Text(
         text = stringResource(R.string.trash_expiring),
         color = warn,
-        fontSize = 11.sp,
+        fontSize = LinNasType.OVERLINE.sp,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         modifier = Modifier
@@ -455,7 +456,7 @@ private fun RestorePill(onClick: () -> Unit) {
         Text(
             text = stringResource(R.string.ui_restore),
             color = colors.primary,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
         )
@@ -484,7 +485,7 @@ private fun FooterActions(enabled: Boolean, onRestoreAll: () -> Unit, onEmpty: (
             Text(
                 text = stringResource(R.string.trash_restore_all),
                 color = colors.text.copy(alpha = alpha),
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 fontWeight = FontWeight.Medium,
             )
         }
@@ -501,7 +502,7 @@ private fun FooterActions(enabled: Boolean, onRestoreAll: () -> Unit, onEmpty: (
             Text(
                 text = stringResource(R.string.ui_empty_recycle_bin),
                 color = colors.onPrimary.copy(alpha = alpha),
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 fontWeight = FontWeight.SemiBold,
             )
         }

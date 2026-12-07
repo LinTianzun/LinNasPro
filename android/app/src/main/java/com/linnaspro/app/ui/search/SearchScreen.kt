@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.search
+import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LinNasAccents
 
 import androidx.annotation.StringRes
@@ -207,13 +208,13 @@ fun SearchScreen(
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
                     if (state.query.isEmpty()) {
-                        Text(ctx.getString(R.string.search_hint), fontSize = 13.sp, color = lin.textDim.copy(alpha = 0.7f))
+                        Text(ctx.getString(R.string.search_hint), fontSize = LinNasType.BODY_SMALL.sp, color = lin.textDim.copy(alpha = 0.7f))
                     }
                     BasicTextField(
                         value = state.query,
                         onValueChange = onQuery,
                         singleLine = true,
-                        textStyle = TextStyle(fontSize = 13.sp, color = lin.text),
+                        textStyle = TextStyle(fontSize = LinNasType.BODY_SMALL.sp, color = lin.text),
                         cursorBrush = SolidColor(lin.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = {
@@ -316,7 +317,7 @@ private fun FilterLabel(text: String) {
     val lin = LocalLinNasColors.current
     Text(
         text,
-        fontSize = 12.sp,
+        fontSize = LinNasType.CAPTION.sp,
         color = lin.textDim.copy(alpha = 0.7f),
         modifier = Modifier.padding(end = 6.dp),
     )
@@ -335,7 +336,7 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             label,
-            fontSize = 11.sp,
+            fontSize = LinNasType.OVERLINE.sp,
             maxLines = 1,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) lin.primary else lin.textDim,
@@ -373,7 +374,7 @@ private fun SearchResultList(
         item {
             Text(
                 ctx.getString(R.string.search_result_count, total),
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 color = lin.textDim.copy(alpha = 0.8f),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 textAlign = TextAlign.Center,
@@ -392,7 +393,7 @@ private fun GroupHeader(title: String, count: Int) {
     ) {
         Text(
             ctx.getString(R.string.search_group_count, title, count),
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             fontWeight = FontWeight.SemiBold,
             color = lin.textDim,
             maxLines = 1,
@@ -431,13 +432,13 @@ private fun SearchRow(
             Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
-            Text(kindLabel(hit.kind), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = tint)
+            Text(kindLabel(hit.kind), fontSize = LinNasType.OVERLINE.sp, fontWeight = FontWeight.Bold, color = tint)
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 highlight(hit.name, query, lin.primary),
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 fontWeight = FontWeight.Medium,
                 color = lin.text,
                 maxLines = 1,
@@ -450,7 +451,7 @@ private fun SearchRow(
                 if (hit.isDir) null else ShareIntake.humanSize(hit.size),
                 fmtTime(hit.modTime),
             ).joinToString(" · ")
-            Text(meta, fontSize = 12.sp, color = lin.textDim.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(meta, fontSize = LinNasType.CAPTION.sp, color = lin.textDim.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(
             painterResource(R.drawable.ic_chevron), null, tint = lin.textDim.copy(alpha = 0.5f),
@@ -470,18 +471,18 @@ private fun HistoryPane(
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(ctx.getString(R.string.search_history), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = lin.text)
+            Text(ctx.getString(R.string.search_history), fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.SemiBold, color = lin.text)
             Spacer(Modifier.weight(1f))
             if (history.isNotEmpty()) {
                 TextButton(onClick = onClear) {
-                    Text(ctx.getString(R.string.search_clear_history), fontSize = 12.sp, color = lin.textDim)
+                    Text(ctx.getString(R.string.search_clear_history), fontSize = LinNasType.CAPTION.sp, color = lin.textDim)
                 }
             }
         }
         if (history.isEmpty()) {
             Text(
                 ctx.getString(R.string.search_history_empty),
-                fontSize = 12.sp, color = lin.textDim.copy(alpha = 0.7f),
+                fontSize = LinNasType.CAPTION.sp, color = lin.textDim.copy(alpha = 0.7f),
                 modifier = Modifier.padding(top = 6.dp),
             )
         } else {
@@ -494,7 +495,7 @@ private fun HistoryPane(
                     Icon(painterResource(R.drawable.ic_history), null, tint = lin.textDim, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        q, fontSize = 13.sp, color = lin.text,
+                        q, fontSize = LinNasType.BODY_SMALL.sp, color = lin.text,
                         modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Box(
@@ -512,11 +513,11 @@ private fun HistoryPane(
             }
         }
         Spacer(Modifier.height(18.dp))
-        Text(ctx.getString(R.string.search_tips_title), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = lin.text)
+        Text(ctx.getString(R.string.search_tips_title), fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.SemiBold, color = lin.text)
         Spacer(Modifier.height(6.dp))
         listOf(R.string.search_tip_1, R.string.search_tip_2, R.string.search_tip_3).forEach { r ->
             Text(
-                ctx.getString(r), fontSize = 12.sp, color = lin.textDim.copy(alpha = 0.8f),
+                ctx.getString(r), fontSize = LinNasType.CAPTION.sp, color = lin.textDim.copy(alpha = 0.8f),
                 modifier = Modifier.padding(vertical = 2.dp),
             )
         }
@@ -530,7 +531,7 @@ private fun LoadingPane() {
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
         Text(
             ctx.getString(R.string.search_loading),
-            fontSize = 12.sp, color = lin.textDim.copy(alpha = 0.8f),
+            fontSize = LinNasType.CAPTION.sp, color = lin.textDim.copy(alpha = 0.8f),
             modifier = Modifier.padding(bottom = 6.dp),
         )
         repeat(6) {
@@ -549,11 +550,11 @@ private fun EmptyPane(title: String, hint: String, sub: String) {
         Spacer(Modifier.height(48.dp))
         EmptyIllustration(EmptyKind.Search)
         Spacer(Modifier.height(10.dp))
-        Text(title, fontSize = 12.sp, color = lin.textDim.copy(alpha = 0.9f), textAlign = TextAlign.Center)
+        Text(title, fontSize = LinNasType.CAPTION.sp, color = lin.textDim.copy(alpha = 0.9f), textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
-        Text(hint, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = lin.text.copy(alpha = 0.85f), textAlign = TextAlign.Center)
+        Text(hint, fontSize = LinNasType.CAPTION.sp, fontWeight = FontWeight.Medium, color = lin.text.copy(alpha = 0.85f), textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
-        Text(sub, fontSize = 12.sp, color = lin.textDim.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+        Text(sub, fontSize = LinNasType.CAPTION.sp, color = lin.textDim.copy(alpha = 0.7f), textAlign = TextAlign.Center)
     }
 }
 
@@ -563,10 +564,10 @@ private fun ErrorPane(message: String, onRetry: () -> Unit) {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(48.dp))
-        Text(message, fontSize = 12.sp, color = lin.danger)
+        Text(message, fontSize = LinNasType.CAPTION.sp, color = lin.danger)
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onRetry) {
-            Text(ctx.getString(R.string.search_retry), fontSize = 12.sp, color = lin.primary)
+            Text(ctx.getString(R.string.search_retry), fontSize = LinNasType.CAPTION.sp, color = lin.primary)
         }
     }
 }

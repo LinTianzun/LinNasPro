@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.share
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,7 +73,7 @@ fun SharesScreen(
     ) {
         when {
             state.error != null -> {
-                Text(state.error!!, fontSize = 12.sp, color = lin.danger, modifier = Modifier.padding(8.dp))
+                Text(state.error!!, fontSize = LinNasType.CAPTION.sp, color = lin.danger, modifier = Modifier.padding(8.dp))
             }
             state.loading -> {
                 repeat(4) {
@@ -96,12 +97,12 @@ fun SharesScreen(
                     Spacer(Modifier.height(10.dp))
                     Text(
                         ctx.getString(R.string.ui_no_share_links_yet),
-                        fontSize = 13.sp, color = lin.textDim,
+                        fontSize = LinNasType.BODY_SMALL.sp, color = lin.textDim,
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         ctx.getString(R.string.ui_tap_new_at_the_top),
-                        fontSize = 12.sp, color = lin.textDim.copy(alpha = 0.7f),
+                        fontSize = LinNasType.CAPTION.sp, color = lin.textDim.copy(alpha = 0.7f),
                     )
                 }
             }

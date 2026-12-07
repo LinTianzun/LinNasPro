@@ -154,7 +154,7 @@ private fun EmptyStateBody(
                     .padding(horizontal = 18.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(actionLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimary, maxLines = 1)
+                Text(actionLabel, fontSize = LinNasType.CAPTION.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimary, maxLines = 1)
             }
         }
     }

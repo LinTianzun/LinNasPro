@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.settings
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -131,7 +132,7 @@ private fun SettingsSpaceBadge(text: String) {
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White)
+        Text(text = text, fontSize = LinNasType.OVERLINE.sp, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White)
     }
 }
 

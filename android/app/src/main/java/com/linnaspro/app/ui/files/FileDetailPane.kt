@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.files
+import com.linnaspro.app.compose.LinNasType
 
 import android.widget.ImageView
 import androidx.compose.foundation.background
@@ -104,7 +105,7 @@ fun FileDetailPane(
                 Text(
                     text = entry.name,
                     color = colors.text,
-                    fontSize = 17.sp,
+                    fontSize = LinNasType.SUBTITLE.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -113,7 +114,7 @@ fun FileDetailPane(
                 Text(
                     text = kindLabel(entry),
                     color = colors.textDim,
-                    fontSize = 12.sp,
+                    fontSize = LinNasType.CAPTION.sp,
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 Spacer(Modifier.height(14.dp))
@@ -166,7 +167,7 @@ private fun EmptyDetail() {
         Text(
             text = stringResource(R.string.detail_empty_hint),
             color = colors.textDim,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             modifier = Modifier.padding(top = 12.dp),
         )
     }
@@ -254,13 +255,13 @@ private fun InfoRow(label: String, value: String) {
         Text(
             text = label,
             color = colors.textDim,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             modifier = Modifier.width(76.dp),
         )
         Text(
             text = value,
             color = colors.text,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             modifier = Modifier.weight(1f),
         )
     }
@@ -293,7 +294,7 @@ private fun DetailActionButton(
         Text(
             text = text,
             color = if (filled) colors.onPrimary else colors.text,
-            fontSize = 15.sp,
+            fontSize = LinNasType.BODY.sp,
             fontWeight = FontWeight.SemiBold,
         )
     }

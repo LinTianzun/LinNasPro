@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.files
+import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LinNasAccents
 
 import android.view.View
@@ -213,9 +214,9 @@ private fun ExtraRow(
                 Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(16.dp))
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text(title, color = colors.text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                Text(title, color = colors.text, fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                 Text(
-                    meta, color = colors.textDim, fontSize = 12.sp,
+                    meta, color = colors.textDim, fontSize = LinNasType.CAPTION.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp),
                 )
             }
@@ -458,14 +459,14 @@ private fun FileListRowItem(
             Text(
                 text = name,
                 color = colors.text,
-                fontSize = 15.sp,
+                fontSize = LinNasType.BODY.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = rowMetaText(row, state.resumeLabels, state.basePath),
                 color = colors.textDim,
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp),
@@ -508,7 +509,7 @@ private fun ReadOnlyBanner() {
         Text(
             text = stringResource(R.string.files_read_only_banner),
             color = colors.primary,
-            fontSize = 11.sp,
+            fontSize = LinNasType.OVERLINE.sp,
             modifier = Modifier.padding(start = 8.dp),
         )
     }
@@ -540,7 +541,7 @@ private fun UploadFailedBanner(count: Int, onRetry: () -> Unit) {
         Text(
             text = stringResource(R.string.upload_failed_batch, count),
             color = colors.danger,
-            fontSize = 11.sp,
+            fontSize = LinNasType.OVERLINE.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 8.dp),
@@ -548,7 +549,7 @@ private fun UploadFailedBanner(count: Int, onRetry: () -> Unit) {
         Text(
             text = "· " + stringResource(R.string.upload_retry_failed),
             color = colors.danger,
-            fontSize = 11.sp,
+            fontSize = LinNasType.OVERLINE.sp,
             fontWeight = FontWeight.Medium,
         )
     }
@@ -626,7 +627,7 @@ private fun LibCard(
             Text(
                 text = lib.name,
                 color = colors.text,
-                fontSize = 15.sp,
+                fontSize = LinNasType.BODY.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -643,7 +644,7 @@ private fun LibCard(
                     lib.path
                 },
                 color = colors.textDim,
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 1.dp),
@@ -688,7 +689,7 @@ private fun LibChip(text: String, tint: Color) {
     Text(
         text = text,
         color = tint,
-        fontSize = 11.sp,
+        fontSize = LinNasType.OVERLINE.sp,
         maxLines = 1,
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
@@ -803,7 +804,7 @@ private fun FileGridCard(
         Text(
             text = name,
             color = colors.text,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             fontWeight = FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.linnaspro.app.ui.settings
+import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LinNasAccents
 
 import androidx.compose.foundation.background
@@ -99,10 +100,10 @@ fun SettingsHomeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconTile(R.drawable.ic_cloud)
                     Column(Modifier.padding(start = 14.dp)) {
-                        Text(state.appVersionLabel, fontSize = 15.sp, color = colors.text)
+                        Text(state.appVersionLabel, fontSize = LinNasType.BODY.sp, color = colors.text)
                         Text(
                             state.serverVersionLabel,
-                            fontSize = 12.sp,
+                            fontSize = LinNasType.CAPTION.sp,
                             color = colors.textDim,
                             modifier = Modifier.padding(top = 2.dp),
                         )
@@ -110,7 +111,7 @@ fun SettingsHomeScreen(
                 }
                 Text(
                     stringResource(R.string.settings_discover_hint),
-                    fontSize = 12.sp,
+                    fontSize = LinNasType.CAPTION.sp,
                     color = colors.textDim,
                     lineHeight = 18.sp,
                     modifier = Modifier.padding(top = 12.dp),
@@ -123,7 +124,7 @@ fun SettingsHomeScreen(
 @Composable
 private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     val colors = LocalLinNasColors.current
-    Text(text = text, fontSize = 15.sp, color = colors.text, modifier = modifier)
+    Text(text = text, fontSize = LinNasType.BODY.sp, color = colors.text, modifier = modifier)
 }
 
 @Composable
@@ -168,10 +169,10 @@ private fun CategoryRow(category: SettingsCategory, accent: Color, onClick: () -
     ) {
         IconTile(category.iconRes, accent)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(stringResource(category.titleRes), fontSize = 15.sp, color = colors.text)
+            Text(stringResource(category.titleRes), fontSize = LinNasType.BODY.sp, color = colors.text)
             Text(
                 stringResource(category.subtitleRes),
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 color = colors.textDim,
                 modifier = Modifier.padding(top = 2.dp),
             )

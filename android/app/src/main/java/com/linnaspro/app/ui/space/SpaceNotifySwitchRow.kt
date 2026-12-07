@@ -42,7 +42,7 @@ fun SwitchRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, color = lin.text, fontSize = 14.sp)
+            Text(title, color = lin.text, fontSize = LinNasType.BODY.sp)
             subtitle?.let {
                 Text(it, color = lin.textDim, fontSize = LinNasType.CAPTION.sp)
             }

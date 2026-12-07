@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.image
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -90,7 +91,7 @@ fun ImageActionsCard(
                         if (state.favorite) R.string.image_fav_done else R.string.image_fav_add,
                     ),
                     color = c.onPrimary,
-                    fontSize = 13.sp,
+                    fontSize = LinNasType.BODY_SMALL.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -107,7 +108,7 @@ fun ImageActionsCard(
                 Text(
                     text = stringResource(R.string.image_share_link),
                     color = c.text,
-                    fontSize = 13.sp,
+                    fontSize = LinNasType.BODY_SMALL.sp,
                     fontWeight = FontWeight.Medium,
                 )
             }
@@ -115,7 +116,7 @@ fun ImageActionsCard(
         Text(
             text = stringResource(R.string.image_actions_note),
             color = c.textDim,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             lineHeight = 14.sp,
             modifier = Modifier.padding(top = 10.dp),
         )
@@ -135,11 +136,11 @@ private fun KvRow(labelRes: Int, value: String, labelRes2: Int, value2: String) 
 private fun KvCell(label: String, value: String, modifier: Modifier = Modifier) {
     val c = LocalLinNasColors.current
     Column(modifier) {
-        Text(label, color = c.textDim, fontSize = 12.sp)
+        Text(label, color = c.textDim, fontSize = LinNasType.CAPTION.sp)
         Text(
             text = value,
             color = c.text,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

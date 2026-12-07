@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.settings
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -82,10 +83,10 @@ fun SettingsConnectionScreen(
             ) {
                 SettingsIconTile(R.drawable.ic_server)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text(stringResource(R.string.settings_current_server), fontSize = 12.sp, color = colors.textDim)
+                    Text(stringResource(R.string.settings_current_server), fontSize = LinNasType.CAPTION.sp, color = colors.textDim)
                     Text(
                         state.serverTitle.ifBlank { stringResource(R.string.settings_status_disconnected) },
-                        fontSize = 17.sp,
+                        fontSize = LinNasType.SUBTITLE.sp,
                         color = colors.text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -94,7 +95,7 @@ fun SettingsConnectionScreen(
                     if (state.serverSubtitle.isNotBlank()) {
                         Text(
                             state.serverSubtitle,
-                            fontSize = 12.sp,
+                            fontSize = LinNasType.CAPTION.sp,
                             color = colors.textDim,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -104,7 +105,7 @@ fun SettingsConnectionScreen(
                     if (state.tokenLabel.isNotBlank()) {
                         Text(
                             state.tokenLabel,
-                            fontSize = 12.sp,
+                            fontSize = LinNasType.CAPTION.sp,
                             color = colors.textDim,
                             modifier = Modifier.padding(top = 2.dp),
                         )
@@ -130,10 +131,10 @@ fun SettingsConnectionScreen(
             ) {
                 SettingsIconTile(R.drawable.ic_user)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text(stringResource(R.string.settings_login_status), fontSize = 15.sp, color = colors.text)
+                    Text(stringResource(R.string.settings_login_status), fontSize = LinNasType.BODY.sp, color = colors.text)
                     Text(
                         state.loginUserLabel.ifBlank { stringResource(R.string.settings_status_guest) },
-                        fontSize = 12.sp,
+                        fontSize = LinNasType.CAPTION.sp,
                         color = colors.textDim,
                         modifier = Modifier.padding(top = 2.dp),
                     )
@@ -159,11 +160,11 @@ fun SettingsConnectionScreen(
                 ) {
                     SettingsIconTile(R.drawable.ic_key)
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(stringResource(R.string.settings_tls_on), fontSize = 15.sp, color = colors.text)
+                        Text(stringResource(R.string.settings_tls_on), fontSize = LinNasType.BODY.sp, color = colors.text)
                         Text(
                             if (state.tlsFingerprint.isBlank()) stringResource(R.string.settings_tls_no_fingerprint)
                             else stringResource(R.string.settings_tls_fingerprint, state.tlsFingerprint),
-                            fontSize = 11.sp,
+                            fontSize = LinNasType.OVERLINE.sp,
                             color = colors.textDim,
                             modifier = Modifier.padding(top = 2.dp),
                         )
@@ -179,10 +180,10 @@ fun SettingsConnectionScreen(
             ) {
                 SettingsIconTile(R.drawable.ic_login_fingerprint)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                    Text(stringResource(R.string.settings_biometric), fontSize = 15.sp, color = colors.text)
+                    Text(stringResource(R.string.settings_biometric), fontSize = LinNasType.BODY.sp, color = colors.text)
                     Text(
                         stringResource(R.string.settings_biometric_sub),
-                        fontSize = 12.sp,
+                        fontSize = LinNasType.CAPTION.sp,
                         color = colors.textDim,
                         modifier = Modifier.padding(top = 2.dp),
                     )
@@ -198,7 +199,7 @@ fun SettingsConnectionScreen(
 @Composable
 internal fun SettingsSectionTitle(text: String, modifier: Modifier = Modifier) {
     val colors = LocalLinNasColors.current
-    Text(text = text, fontSize = 15.sp, color = colors.text, modifier = modifier)
+    Text(text = text, fontSize = LinNasType.BODY.sp, color = colors.text, modifier = modifier)
 }
 
 @Composable
@@ -248,7 +249,7 @@ internal fun SettingsChevronRow(
         SettingsIconTile(iconRes)
         Text(
             title,
-            fontSize = 15.sp,
+            fontSize = LinNasType.BODY.sp,
             color = colors.text,
             modifier = Modifier.weight(1f).padding(start = 14.dp),
         )
@@ -272,7 +273,7 @@ private fun SettingsChipButton(label: String, color: Color, onClick: () -> Unit)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 13.sp, color = color)
+        Text(label, fontSize = LinNasType.BODY_SMALL.sp, color = color)
     }
 }
 

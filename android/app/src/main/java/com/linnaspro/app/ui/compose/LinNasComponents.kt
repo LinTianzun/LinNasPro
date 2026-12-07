@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.compose
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -45,7 +46,7 @@ fun SectionHeader(text: String) {
     ) {
         Box(Modifier.size(8.dp).background(lin.primary, CircleShape))
         Spacer(Modifier.width(6.dp))
-        Text(text, color = lin.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = lin.text, fontSize = LinNasType.BODY.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -98,16 +99,16 @@ fun ScreenTopBar(
             modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onBack) { Text("返回", color = lin.primary, fontSize = 13.sp) }
+            TextButton(onClick = onBack) { Text("返回", color = lin.primary, fontSize = LinNasType.BODY_SMALL.sp) }
             Text(
                 title,
                 modifier = Modifier.weight(1f),
                 color = lin.text,
-                fontSize = 17.sp,
+                fontSize = LinNasType.SUBTITLE.sp,
                 fontWeight = FontWeight.Bold,
             )
             actions.forEach { (label, onClick) ->
-                TextButton(onClick = onClick) { Text(label, color = lin.primary, fontSize = 13.sp) }
+                TextButton(onClick = onClick) { Text(label, color = lin.primary, fontSize = LinNasType.BODY_SMALL.sp) }
             }
         }
         HorizontalDivider(color = lin.outline, modifier = Modifier.padding(horizontal = 16.dp))

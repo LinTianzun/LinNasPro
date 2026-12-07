@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.player
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -168,7 +169,7 @@ internal fun EpisodeOrderChip(
     Text(
         text = stringResource(episodeOrderLabelRes(order)),
         color = textColor,
-        fontSize = 13.sp,
+        fontSize = LinNasType.BODY_SMALL.sp,
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
             .border(1.dp, borderColor, RoundedCornerShape(999.dp))
@@ -378,7 +379,7 @@ internal fun ColumnScope.PlayerMessageSections(
     Text(
         text = message,
         color = Color(0xB3FFFFFF),
-        fontSize = 13.sp,
+        fontSize = LinNasType.BODY_SMALL.sp,
         lineHeight = 19.sp,
         modifier = Modifier
             .fillMaxWidth()
@@ -404,7 +405,7 @@ internal fun ColumnScope.PlayerMessageSections(
                 Text(
                     text = label,
                     color = TextStrong,
-                    fontSize = 15.sp,
+                    fontSize = LinNasType.BODY.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
@@ -425,7 +426,7 @@ private fun SheetHeader(title: String, onClose: () -> Unit) {
         Text(
             text = title,
             color = TextStrong,
-            fontSize = 17.sp,
+            fontSize = LinNasType.SUBTITLE.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
         )
@@ -513,13 +514,13 @@ private fun EpisodeSearchField(
                 .padding(start = 8.dp),
         ) {
             if (query.isEmpty()) {
-                Text(text = stringResource(R.string.player_search_episode), color = hintColor, fontSize = 13.sp, maxLines = 1)
+                Text(text = stringResource(R.string.player_search_episode), color = hintColor, fontSize = LinNasType.BODY_SMALL.sp, maxLines = 1)
             }
             BasicTextField(
                 value = query,
                 onValueChange = onQuery,
                 singleLine = true,
-                textStyle = TextStyle(color = textColor, fontSize = 13.sp),
+                textStyle = TextStyle(color = textColor, fontSize = LinNasType.BODY_SMALL.sp),
                 cursorBrush = SolidColor(colors.primary),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -566,7 +567,7 @@ private fun RowScope.MoreCell(iconRes: Int, label: String, onClick: () -> Unit) 
         Text(
             text = label,
             color = IconStrong,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             maxLines = 1,
             modifier = Modifier.padding(top = 6.dp),
         )
@@ -579,7 +580,7 @@ private fun SectionTitle(text: String) {
     Text(
         text = text,
         color = TextSection,
-        fontSize = 15.sp,
+        fontSize = LinNasType.BODY.sp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 16.dp, top = 20.dp, end = 16.dp),
@@ -628,7 +629,7 @@ private fun SegmentRow(
                 Text(
                     text = label,
                     color = if (on) SegmentUnderline else TextDim,
-                    fontSize = 13.sp,
+                    fontSize = LinNasType.BODY_SMALL.sp,
                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                 )
             }
@@ -665,7 +666,7 @@ private fun SwitchRow(
         Text(
             text = label,
             color = TextBody,
-            fontSize = 15.sp,
+            fontSize = LinNasType.BODY.sp,
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 10.dp),
@@ -708,7 +709,7 @@ private fun LoopRow(mode: String, onLoop: (String) -> Unit) {
         Text(
             text = stringResource(R.string.player_loop),
             color = TextBody,
-            fontSize = 15.sp,
+            fontSize = LinNasType.BODY.sp,
             modifier = Modifier
                 .weight(1f)
                 .padding(start = 10.dp),
@@ -722,7 +723,7 @@ private fun LoopRow(mode: String, onLoop: (String) -> Unit) {
             Text(
                 text = label,
                 color = if (on) TextStrong else TextDim,
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
@@ -752,7 +753,7 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
         Text(
             text = label,
             color = if (selected) TextStrong else TextDim,
-            fontSize = 15.sp,
+            fontSize = LinNasType.BODY.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
         )
@@ -809,7 +810,7 @@ private fun SettingHint(text: String) {
     Text(
         text = text,
         color = TextDim,
-        fontSize = 12.sp,
+        fontSize = LinNasType.CAPTION.sp,
         modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp),
     )
 }
@@ -1022,7 +1023,7 @@ fun PlayerLandEpisodes(
             Text(
                 text = stringResource(R.string.player_no_match),
                 color = TextDim,
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
             )
         }
@@ -1061,7 +1062,7 @@ private fun LandHeader(
         Text(
             text = title,
             color = TextStrong,
-            fontSize = 15.sp,
+            fontSize = LinNasType.BODY.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1119,7 +1120,7 @@ private fun PlayerEpisodeRow(
         Text(
             text = (index + 1).toString(),
             color = indexColor,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.width(28.dp),
         )
@@ -1142,7 +1143,7 @@ private fun PlayerEpisodeRow(
         Text(
             text = item.second,
             color = nameColor,
-            fontSize = 15.sp,
+            fontSize = LinNasType.BODY.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -1154,7 +1155,7 @@ private fun PlayerEpisodeRow(
             Text(
                 text = stringResource(R.string.player_now_playing),
                 color = if (onDark) Color(0xFFF2F2F7) else colors.primary,
-                fontSize = 11.sp,
+                fontSize = LinNasType.OVERLINE.sp,
                 maxLines = 1,
                 modifier = Modifier.padding(start = 8.dp),
             )
@@ -1219,7 +1220,7 @@ fun PlayerEpisodesSheet(
             Text(
                 text = title,
                 color = colors.text,
-                fontSize = 17.sp,
+                fontSize = LinNasType.SUBTITLE.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
@@ -1246,7 +1247,7 @@ fun PlayerEpisodesSheet(
             Text(
                 text = stringResource(R.string.player_no_match),
                 color = colors.textDim,
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 modifier = Modifier.padding(vertical = 18.dp),
             )
         }

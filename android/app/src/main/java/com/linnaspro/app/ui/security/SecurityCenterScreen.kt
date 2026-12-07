@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.security
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -114,7 +115,7 @@ fun SecurityCenterScreen(
             }
             state.error?.let {
                 Spacer(Modifier.height(10.dp))
-                Text(it, fontSize = 11.sp, color = lin.danger, modifier = Modifier.fillMaxWidth())
+                Text(it, fontSize = LinNasType.OVERLINE.sp, color = lin.danger, modifier = Modifier.fillMaxWidth())
             }
         }
     }
@@ -139,8 +140,8 @@ private fun HeaderRow(onBack: () -> Unit, subtitle: String) {
             )
         }
         Column(Modifier.weight(1f)) {
-            Text(stringResTitle(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = lin.text)
-            Text(subtitle, fontSize = 12.sp, color = lin.textDim)
+            Text(stringResTitle(), fontSize = LinNasType.TITLE.sp, fontWeight = FontWeight.Bold, color = lin.text)
+            Text(subtitle, fontSize = LinNasType.CAPTION.sp, color = lin.textDim)
         }
     }
 }
@@ -149,9 +150,9 @@ private fun HeaderRow(onBack: () -> Unit, subtitle: String) {
 private fun StatCell(value: String, hintRes: Int, modifier: Modifier) {
     val lin = LocalLinNasColors.current
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = lin.text)
+        Text(value, fontSize = LinNasType.SUBTITLE.sp, fontWeight = FontWeight.Bold, color = lin.text)
         Spacer(Modifier.height(2.dp))
-        Text(stringResOf(hintRes), fontSize = 12.sp, color = lin.textDim)
+        Text(stringResOf(hintRes), fontSize = LinNasType.CAPTION.sp, color = lin.textDim)
     }
 }
 
@@ -169,13 +170,13 @@ private fun SecurityRow(icon: Int, title: String, badge: Int, onClick: () -> Uni
             Icon(painterResource(icon), null, tint = lin.primary, modifier = Modifier.size(17.dp))
         }
         Spacer(Modifier.width(12.dp))
-        Text(title, fontSize = 13.sp, color = lin.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, fontSize = LinNasType.BODY_SMALL.sp, color = lin.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (badge > 0) {
             Box(
                 Modifier.clip(RoundedCornerShape(999.dp)).background(lin.danger)
                     .padding(horizontal = 8.dp, vertical = 1.dp),
             ) {
-                Text(badge.toString(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = lin.onPrimary)
+                Text(badge.toString(), fontSize = LinNasType.OVERLINE.sp, fontWeight = FontWeight.Bold, color = lin.onPrimary)
             }
             Spacer(Modifier.width(6.dp))
         }

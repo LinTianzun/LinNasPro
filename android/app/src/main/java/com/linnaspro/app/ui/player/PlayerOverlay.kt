@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.player
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -222,7 +223,7 @@ fun PlayerTopBar(
 @Composable
 private fun MiddleEllipsisText(text: String, color: Color, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer()
-    val style = remember(color) { TextStyle(color = color, fontSize = 15.sp) }
+    val style = remember(color) { TextStyle(color = color, fontSize = LinNasType.BODY.sp) }
     BoxWithConstraints(modifier) {
         val maxWidth = constraints.maxWidth
         val shown = remember(text, maxWidth, measurer) {
@@ -258,7 +259,7 @@ private fun MiddleEllipsisText(text: String, color: Color, modifier: Modifier = 
                 }
             }
         }
-        Text(text = shown, color = color, fontSize = 15.sp, maxLines = 1, softWrap = false)
+        Text(text = shown, color = color, fontSize = LinNasType.BODY.sp, maxLines = 1, softWrap = false)
     }
 }
 
@@ -344,7 +345,7 @@ fun PlayerBottomBar(
             Text(
                 text = formatClock(shownMs),
                 color = Color.White,
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 maxLines = 1,
                 modifier = Modifier.width(54.dp),
             )
@@ -364,7 +365,7 @@ fun PlayerBottomBar(
             Text(
                 text = formatClock(duration),
                 color = Color(0xB3FFFFFF),
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 textAlign = TextAlign.End,
                 maxLines = 1,
                 modifier = Modifier.width(54.dp),
@@ -376,7 +377,7 @@ fun PlayerBottomBar(
                 .height(40.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = ui.quality, color = Color(0x99FFFFFF), fontSize = 12.sp, maxLines = 1)
+            Text(text = ui.quality, color = Color(0x99FFFFFF), fontSize = LinNasType.CAPTION.sp, maxLines = 1)
             Spacer(Modifier.weight(1f))
             PlayerChip(text = ui.aspect, onClick = onAspect)
             Spacer(Modifier.width(4.dp))
@@ -492,7 +493,7 @@ internal fun PlayerChip(
     Text(
         text = text,
         color = Color(0xE6FFFFFF),
-        fontSize = 12.sp,
+        fontSize = LinNasType.CAPTION.sp,
         maxLines = 1,
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))

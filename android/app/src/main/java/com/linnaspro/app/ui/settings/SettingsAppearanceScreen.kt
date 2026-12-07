@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.settings
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -92,10 +93,10 @@ fun SettingsAppearanceScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SettingsIconTile(R.drawable.ic_globe)
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(stringResource(R.string.settings_language), fontSize = 15.sp, color = colors.text)
+                        Text(stringResource(R.string.settings_language), fontSize = LinNasType.BODY.sp, color = colors.text)
                         Text(
                             stringResource(R.string.settings_language_sub),
-                            fontSize = 12.sp,
+                            fontSize = LinNasType.CAPTION.sp,
                             color = colors.textDim,
                             modifier = Modifier.padding(top = 2.dp),
                         )
@@ -116,10 +117,10 @@ fun SettingsAppearanceScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SettingsIconTile(R.drawable.ic_theme)
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(stringResource(R.string.settings_theme), fontSize = 15.sp, color = colors.text)
+                        Text(stringResource(R.string.settings_theme), fontSize = LinNasType.BODY.sp, color = colors.text)
                         Text(
                             stringResource(R.string.settings_theme_sub),
-                            fontSize = 12.sp,
+                            fontSize = LinNasType.CAPTION.sp,
                             color = colors.textDim,
                             modifier = Modifier.padding(top = 2.dp),
                         )
@@ -147,7 +148,7 @@ private fun LanguageRow(tag: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             stringResource(languageLabelRes(tag)),
-            fontSize = 15.sp,
+            fontSize = LinNasType.BODY.sp,
             color = if (selected) colors.primary else colors.text,
             modifier = Modifier.weight(1f),
         )
@@ -274,7 +275,7 @@ private fun ThemeCell(theme: ThemeStore.T, selected: Boolean, onClick: () -> Uni
         }
         Text(
             text = theme.label,
-            fontSize = 15.sp,
+            fontSize = LinNasType.BODY.sp,
             color = if (selected) colors.primary else colors.textDim,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             textAlign = TextAlign.Center,

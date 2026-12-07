@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.picker
+import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LinNasAccents
 
 import androidx.compose.foundation.background
@@ -138,7 +139,7 @@ fun DirPickerDialog(
                     Text(
                         text = note,
                         color = lin.textDim,
-                        fontSize = 12.sp,
+                        fontSize = LinNasType.CAPTION.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
@@ -151,7 +152,7 @@ fun DirPickerDialog(
                             Text(
                                 text = libsLabel ?: stringResource(R.string.files_root),
                                 color = lin.textDim,
-                                fontSize = 12.sp,
+                                fontSize = LinNasType.CAPTION.sp,
                                 modifier = Modifier.padding(start = 2.dp, top = 12.dp, bottom = 6.dp),
                             )
                         }
@@ -204,7 +205,7 @@ fun DirPickerDialog(
                     Text(
                         text = physicalPath,
                         color = lin.textDim,
-                        fontSize = 12.sp,
+                        fontSize = LinNasType.CAPTION.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(bottom = 6.dp),
@@ -216,19 +217,19 @@ fun DirPickerDialog(
                 ) {
                     if (extraLabel != null && onExtra != null) {
                         TextButton(onClick = onExtra) {
-                            Text(extraLabel, color = lin.textDim, fontSize = 12.sp)
+                            Text(extraLabel, color = lin.textDim, fontSize = LinNasType.CAPTION.sp)
                         }
                     }
                     Box(Modifier.weight(1f))
                     TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.action_cancel), color = lin.textDim, fontSize = 12.sp)
+                        Text(stringResource(R.string.action_cancel), color = lin.textDim, fontSize = LinNasType.CAPTION.sp)
                     }
                     val confirmShape = RoundedCornerShape(10.dp)
                     val enabled = state.path.isNotBlank()
                     Text(
                         text = confirmLabel,
                         color = if (enabled) lin.onPrimary else lin.textDim,
-                        fontSize = 12.sp,
+                        fontSize = LinNasType.CAPTION.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         modifier = Modifier
@@ -252,13 +253,13 @@ private fun PickerHeader(title: String, subtitle: String, onDismiss: () -> Unit)
             Text(
                 text = title,
                 color = lin.text,
-                fontSize = 15.sp,
+                fontSize = LinNasType.BODY.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = subtitle,
                 color = lin.textDim,
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
@@ -300,14 +301,14 @@ private fun LibraryRow(lib: Library, onClick: () -> Unit) {
             Text(
                 text = lib.name.ifBlank { lib.id },
                 color = if (lib.readOnly) lin.textDim else lin.text,
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = lib.path,
                 color = lin.textDim,
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
@@ -317,7 +318,7 @@ private fun LibraryRow(lib: Library, onClick: () -> Unit) {
             Text(
                 text = stringResource(R.string.backup_pick_read_only),
                 color = lin.textDim,
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 modifier = Modifier.padding(start = 8.dp),
             )
         } else {
@@ -350,7 +351,7 @@ private fun UpRow(onClick: () -> Unit) {
         Text(
             text = stringResource(R.string.vault_up_level),
             color = lin.textDim,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             modifier = Modifier.padding(start = 8.dp),
         )
     }
@@ -376,7 +377,7 @@ private fun DirRow(name: String, onClick: () -> Unit) {
         Text(
             text = name,
             color = lin.text,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 10.dp),
@@ -397,12 +398,12 @@ private fun PickerNotes(primary: String, secondary: String?) {
         Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(primary, color = lin.textDim, fontSize = 12.sp)
+        Text(primary, color = lin.textDim, fontSize = LinNasType.CAPTION.sp)
         if (secondary != null) {
             Text(
                 text = secondary,
                 color = lin.textDim.copy(alpha = 0.85f),
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }

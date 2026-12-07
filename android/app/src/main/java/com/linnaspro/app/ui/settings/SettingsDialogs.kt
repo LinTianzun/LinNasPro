@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.settings
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,15 +44,15 @@ fun TokenDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surface,
-        title = { Text(stringResource(R.string.settings_token_change), fontSize = 17.sp, color = colors.text) },
+        title = { Text(stringResource(R.string.settings_token_change), fontSize = LinNasType.SUBTITLE.sp, color = colors.text) },
         text = {
             Column {
-                Text(stringResource(R.string.settings_token_sub), fontSize = 12.sp, color = colors.textDim)
+                Text(stringResource(R.string.settings_token_sub), fontSize = LinNasType.CAPTION.sp, color = colors.textDim)
                 OutlinedTextField(
                     value = first,
                     onValueChange = { first = it; errorRes = null },
                     singleLine = true,
-                    label = { Text(stringResource(R.string.settings_token_label), fontSize = 12.sp) },
+                    label = { Text(stringResource(R.string.settings_token_label), fontSize = LinNasType.CAPTION.sp) },
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                 )
@@ -59,14 +60,14 @@ fun TokenDialog(
                     value = second,
                     onValueChange = { second = it; errorRes = null },
                     singleLine = true,
-                    label = { Text(stringResource(R.string.settings_token_confirm), fontSize = 12.sp) },
+                    label = { Text(stringResource(R.string.settings_token_confirm), fontSize = LinNasType.CAPTION.sp) },
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
                 errorRes?.let {
                     Text(
                         stringResource(it),
-                        fontSize = 12.sp,
+                        fontSize = LinNasType.CAPTION.sp,
                         color = colors.danger,
                         modifier = Modifier.padding(top = 8.dp),
                     )
@@ -82,12 +83,12 @@ fun TokenDialog(
                     SettingsLogic.TokenProblem.MISMATCH -> errorRes = R.string.settings_token_mismatch
                 }
             }) {
-                Text(stringResource(R.string.action_save), color = colors.primary, fontSize = 13.sp)
+                Text(stringResource(R.string.action_save), color = colors.primary, fontSize = LinNasType.BODY_SMALL.sp)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel), color = colors.textDim, fontSize = 13.sp)
+                Text(stringResource(R.string.action_cancel), color = colors.textDim, fontSize = LinNasType.BODY_SMALL.sp)
             }
         },
     )
@@ -106,10 +107,10 @@ fun SysInfoDialog(groups: List<SettingsLogic.SysInfoGroup>, onDismiss: () -> Uni
         containerColor = colors.surface,
         title = {
             Column {
-                Text(stringResource(R.string.settings_sysinfo), fontSize = 17.sp, color = colors.text)
+                Text(stringResource(R.string.settings_sysinfo), fontSize = LinNasType.SUBTITLE.sp, color = colors.text)
                 Text(
                     stringResource(R.string.settings_sysinfo_sub),
-                    fontSize = 12.sp,
+                    fontSize = LinNasType.CAPTION.sp,
                     color = colors.textDim,
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -120,7 +121,7 @@ fun SysInfoDialog(groups: List<SettingsLogic.SysInfoGroup>, onDismiss: () -> Uni
                 groups.forEachIndexed { index, group ->
                     Text(
                         stringResource(group.titleRes),
-                        fontSize = 12.sp,
+                        fontSize = LinNasType.CAPTION.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.textDim,
                         modifier = Modifier.padding(top = if (index == 0) 2.dp else 12.dp, bottom = 2.dp),
@@ -129,13 +130,13 @@ fun SysInfoDialog(groups: List<SettingsLogic.SysInfoGroup>, onDismiss: () -> Uni
                         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                             Text(
                                 stringResource(row.labelRes),
-                                fontSize = 13.sp,
+                                fontSize = LinNasType.BODY_SMALL.sp,
                                 color = colors.textDim,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
                                 row.raw ?: row.valueRes?.let { stringResource(it, *row.args.toTypedArray()) }.orEmpty(),
-                                fontSize = 13.sp,
+                                fontSize = LinNasType.BODY_SMALL.sp,
                                 color = colors.text,
                             )
                         }
@@ -145,7 +146,7 @@ fun SysInfoDialog(groups: List<SettingsLogic.SysInfoGroup>, onDismiss: () -> Uni
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_close), color = colors.primary, fontSize = 13.sp)
+                Text(stringResource(R.string.action_close), color = colors.primary, fontSize = LinNasType.BODY_SMALL.sp)
             }
         },
     )

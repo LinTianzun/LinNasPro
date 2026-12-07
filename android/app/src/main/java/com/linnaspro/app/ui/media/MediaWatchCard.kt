@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.media
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,7 +61,7 @@ fun MediaWatchCard(
     ) {
         Text(
             stringResource(R.string.media_continue_watch),
-            color = lin.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            color = lin.text, fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.Bold,
         )
         Row(
             Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -95,12 +96,12 @@ fun MediaWatchCard(
                         }
                     }
                     Text(
-                        row.title, color = lin.text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        row.title, color = lin.text, fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                     Text(
-                        row.meta, color = lin.textDim, fontSize = 12.sp, maxLines = 1,
+                        row.meta, color = lin.textDim, fontSize = LinNasType.CAPTION.sp, maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

@@ -115,7 +115,7 @@ fun FsDirPickerPanel(state: FsDirPickerState, onDismiss: () -> Unit) {
 
     PanelColumn(drag = drag) {
         SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))
-        Text(state.title, color = lin.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(state.title, color = lin.text, fontWeight = FontWeight.Bold, fontSize = LinNasType.SUBTITLE.sp)
         Text(state.subtitle(path), color = lin.textDim, fontSize = LinNasType.CAPTION.sp)
 
         Column(
@@ -157,7 +157,7 @@ fun FsDirPickerPanel(state: FsDirPickerState, onDismiss: () -> Unit) {
                         row.iconRes?.let {
                             Icon(painterResource(it), contentDescription = null, tint = lin.textDim, modifier = Modifier.size(18.dp))
                         }
-                        Text(row.label, color = lin.text, fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                        Text(row.label, color = lin.text, fontSize = LinNasType.BODY_SMALL.sp, modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -172,7 +172,7 @@ fun FsDirPickerPanel(state: FsDirPickerState, onDismiss: () -> Unit) {
             },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            placeholder = { Text(state.nameHint, fontSize = 13.sp) },
+            placeholder = { Text(state.nameHint, fontSize = LinNasType.BODY_SMALL.sp) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = lin.primary,
@@ -223,6 +223,6 @@ private fun FsActionButton(label: String, style: FormActionStyle, onClick: () ->
             .padding(vertical = 11.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = fg, fontSize = LinNasType.BODY.sp, fontWeight = FontWeight.SemiBold)
     }
 }

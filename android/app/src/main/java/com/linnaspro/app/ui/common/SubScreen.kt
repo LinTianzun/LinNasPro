@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.common
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -76,7 +77,7 @@ fun SubSection(text: String) {
     val c = LocalLinNasColors.current
     Text(
         text = text,
-        fontSize = 12.sp,
+        fontSize = LinNasType.CAPTION.sp,
         fontWeight = FontWeight.SemiBold,
         color = c.textDim,
         modifier = Modifier.padding(start = 2.dp, top = 6.dp, bottom = 2.dp),
@@ -205,7 +206,7 @@ private fun SubRowBody(
                     }
                     Text(
                         title,
-                        fontSize = 13.sp,
+                        fontSize = LinNasType.BODY_SMALL.sp,
                         fontWeight = FontWeight.Medium,
                         color = c.text,
                         maxLines = 2,
@@ -213,7 +214,7 @@ private fun SubRowBody(
                     )
                 }
                 if (subtitle.isNotEmpty()) {
-                    Text(subtitle, fontSize = 12.sp, color = c.textDim, maxLines = 2)
+                    Text(subtitle, fontSize = LinNasType.CAPTION.sp, color = c.textDim, maxLines = 2)
                 }
                 if (progress != null) {
                     Spacer(Modifier.height(6.dp))
@@ -236,7 +237,7 @@ private fun SubRowBody(
             }
             if (trailing.isNotEmpty()) {
                 Spacer(Modifier.width(10.dp))
-                Text(trailing, fontSize = 12.sp, color = c.textDim, maxLines = 1)
+                Text(trailing, fontSize = LinNasType.CAPTION.sp, color = c.textDim, maxLines = 1)
             }
             Icon(
                 painter = painterResource(R.drawable.ic_chevron),
@@ -280,8 +281,8 @@ fun SubStats(items: List<Pair<String, String>>) {
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text)
-                    Text(label, fontSize = 12.sp, color = c.textDim)
+                    Text(value, fontSize = LinNasType.BODY.sp, fontWeight = FontWeight.Bold, color = c.text)
+                    Text(label, fontSize = LinNasType.CAPTION.sp, color = c.textDim)
                 }
             }
         }
@@ -302,7 +303,7 @@ fun SubKV(label: String, value: String, onClick: (() -> Unit)? = null) {
     ) {
         Text(
             text = label,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             color = colors.text,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -310,7 +311,7 @@ fun SubKV(label: String, value: String, onClick: (() -> Unit)? = null) {
         )
         Text(
             text = value,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             color = colors.textDim,
             textAlign = TextAlign.End,
             modifier = Modifier.padding(start = 10.dp),
@@ -323,7 +324,7 @@ fun SubKV(label: String, value: String, onClick: (() -> Unit)? = null) {
 fun SubNote(text: String) {
     Text(
         text = text,
-        fontSize = 12.sp,
+        fontSize = LinNasType.CAPTION.sp,
         lineHeight = 17.sp,
         color = LocalLinNasColors.current.textDim,
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -348,7 +349,7 @@ fun SubAction(text: String, primary: Boolean = false, enabled: Boolean = true, o
     ) {
         Text(
             text = text,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (enabled) fg else fg.copy(alpha = 0.45f),
         )
@@ -369,9 +370,9 @@ fun SubSwitch(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 13.sp, color = c.text, maxLines = 1)
+            Text(title, fontSize = LinNasType.BODY_SMALL.sp, color = c.text, maxLines = 1)
             if (subtitle.isNotEmpty()) {
-                Text(subtitle, fontSize = 12.sp, color = c.textDim, maxLines = 2)
+                Text(subtitle, fontSize = LinNasType.CAPTION.sp, color = c.textDim, maxLines = 2)
             }
         }
         Spacer(Modifier.width(10.dp))
@@ -402,8 +403,8 @@ fun SubMeter(
             .padding(vertical = 8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 13.sp, color = c.text, maxLines = 1, modifier = Modifier.weight(1f))
-            Text(value, fontSize = 12.sp, color = if (danger) c.danger else c.textDim, maxLines = 1)
+            Text(label, fontSize = LinNasType.BODY_SMALL.sp, color = c.text, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(value, fontSize = LinNasType.CAPTION.sp, color = if (danger) c.danger else c.textDim, maxLines = 1)
         }
         Spacer(Modifier.height(6.dp))
         Box(
@@ -422,7 +423,7 @@ fun SubMeter(
             )
         }
         if (hint.isNotEmpty()) {
-            Text(hint, fontSize = 12.sp, color = c.textDim, modifier = Modifier.padding(top = 4.dp))
+            Text(hint, fontSize = LinNasType.CAPTION.sp, color = c.textDim, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

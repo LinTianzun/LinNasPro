@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.media
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -121,7 +122,7 @@ fun MediaHeaderBar(
                 Text(
                     text = stringResource(R.string.media_page_sub),
                     color = colors.textDim,
-                    fontSize = 12.sp,
+                    fontSize = LinNasType.CAPTION.sp,
                     modifier = Modifier.padding(start = 10.dp, bottom = 1.dp)
                         .align(Alignment.Bottom),
                 )
@@ -197,7 +198,7 @@ fun MediaHeaderBar(
                 Text(
                     text = stringResource(R.string.media_offline_count, state.offlineCount),
                     color = colors.primary,
-                    fontSize = 11.sp,
+                    fontSize = LinNasType.OVERLINE.sp,
                     maxLines = 1,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
@@ -211,7 +212,7 @@ fun MediaHeaderBar(
             Text(
                 text = state.path.ifEmpty { stringResource(R.string.media_root) },
                 color = colors.textDim,
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 8.dp),
@@ -240,7 +241,7 @@ private fun LibChip(label: String, selected: Boolean, enabled: Boolean, onClick:
         Text(
             text = label,
             color = if (selected) colors.primary else colors.textDim,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.connect
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -111,11 +112,11 @@ fun ServerConnectScreen(
                 Column(Modifier.weight(1f)) {
                     Text(
                         state.currentName.ifBlank { stringResource(R.string.connect_not_set) },
-                        fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.onPrimary,
+                        fontSize = LinNasType.SUBTITLE.sp, fontWeight = FontWeight.Bold, color = c.onPrimary,
                     )
                     Text(
                         state.currentAddress.ifBlank { stringResource(R.string.connect_current_sub) },
-                        fontSize = 11.sp, color = c.onPrimary.copy(alpha = 0.78f),
+                        fontSize = LinNasType.OVERLINE.sp, color = c.onPrimary.copy(alpha = 0.78f),
                         modifier = Modifier.padding(top = 3.dp),
                     )
                 }
@@ -125,7 +126,7 @@ fun ServerConnectScreen(
                 ) {
                     Text(
                         stringResource(if (state.currentAddress.isBlank()) R.string.connect_not_set else R.string.connect_connected),
-                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimary,
+                        fontSize = LinNasType.OVERLINE.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimary,
                     )
                 }
             }
@@ -138,11 +139,11 @@ fun ServerConnectScreen(
                 Column(Modifier.weight(1f)) {
                     Text(
                         stringResource(R.string.connect_scan),
-                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.text,
+                        fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.SemiBold, color = c.text,
                     )
                     Text(
                         stringResource(R.string.connect_scan_sub),
-                        fontSize = 12.sp, color = c.textDim, modifier = Modifier.padding(top = 2.dp),
+                        fontSize = LinNasType.CAPTION.sp, color = c.textDim, modifier = Modifier.padding(top = 2.dp),
                     )
                 }
                 if (state.scanning) {
@@ -153,14 +154,14 @@ fun ServerConnectScreen(
                             .clickable { onScan() }
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                     ) {
-                        Text(stringResource(R.string.connect_scan), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.primary)
+                        Text(stringResource(R.string.connect_scan), fontSize = LinNasType.CAPTION.sp, fontWeight = FontWeight.SemiBold, color = c.primary)
                     }
                 }
             }
             if (state.servers.isEmpty() && !state.scanning) {
                 Text(
                     stringResource(R.string.connect_scan_hint),
-                    fontSize = 12.sp, color = c.textDim, modifier = Modifier.padding(top = 10.dp),
+                    fontSize = LinNasType.CAPTION.sp, color = c.textDim, modifier = Modifier.padding(top = 10.dp),
                 )
             }
             state.servers.forEach { server ->
@@ -189,12 +190,12 @@ fun ServerConnectScreen(
                     value = state.input,
                     onValueChange = { state.input = it },
                     singleLine = true,
-                    textStyle = TextStyle(fontSize = 13.sp, color = c.text),
+                    textStyle = TextStyle(fontSize = LinNasType.BODY_SMALL.sp, color = c.text),
                     cursorBrush = SolidColor(c.primary),
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
                         if (state.input.isEmpty()) {
-                            Text(stringResource(R.string.connect_hint), fontSize = 13.sp, color = c.textDim.copy(alpha = 0.6f))
+                            Text(stringResource(R.string.connect_hint), fontSize = LinNasType.BODY_SMALL.sp, color = c.textDim.copy(alpha = 0.6f))
                         }
                         inner()
                     },
@@ -214,7 +215,7 @@ fun ServerConnectScreen(
                     tint = c.primary, modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.connect_qr), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.primary)
+                Text(stringResource(R.string.connect_qr), fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.SemiBold, color = c.primary)
             }
             Spacer(Modifier.height(10.dp))
             Row(
@@ -226,15 +227,15 @@ fun ServerConnectScreen(
                 if (state.connecting) {
                     CircularProgressIndicator(Modifier.size(16.dp), color = c.onPrimary, strokeWidth = 2.dp)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.connect_testing), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimary)
+                    Text(stringResource(R.string.connect_testing), fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimary)
                 } else {
-                    Text(stringResource(R.string.connect_action), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimary)
+                    Text(stringResource(R.string.connect_action), fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.SemiBold, color = c.onPrimary)
                 }
             }
             if (state.message.isNotBlank()) {
                 Text(
                     state.message,
-                    fontSize = 12.sp,
+                    fontSize = LinNasType.CAPTION.sp,
                     color = if (state.error) c.danger else c.textDim,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -252,7 +253,7 @@ fun ServerConnectScreen(
         }
         Text(
             stringResource(R.string.connect_note),
-            fontSize = 12.sp, color = c.textDim, lineHeight = 15.sp,
+            fontSize = LinNasType.CAPTION.sp, color = c.textDim, lineHeight = 15.sp,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
         )
     }
@@ -277,16 +278,16 @@ private fun ServerRow(server: ConnectServer, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(server.name.ifBlank { "LinNasPro" }, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.text)
+            Text(server.name.ifBlank { "LinNasPro" }, fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.Medium, color = c.text)
             Text(
                 if (server.version.isBlank()) server.address else server.address + " · v" + server.version,
-                fontSize = 12.sp, color = c.textDim,
+                fontSize = LinNasType.CAPTION.sp, color = c.textDim,
                 modifier = Modifier.padding(top = 1.dp),
             )
         }
         Text(
             stringResource(R.string.connect_pick),
-            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c.primary,
+            fontSize = LinNasType.CAPTION.sp, fontWeight = FontWeight.SemiBold, color = c.primary,
         )
     }
 }

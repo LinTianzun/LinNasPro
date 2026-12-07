@@ -145,7 +145,7 @@ fun VaultScreen(
                     Text(
                         text = ui.hint,
                         color = colors.textDim,
-                        fontSize = 12.sp,
+                        fontSize = LinNasType.CAPTION.sp,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                     )
                 }
@@ -251,7 +251,7 @@ private fun VaultTopBar(
         Text(
             text = stringResource(R.string.vault_title),
             color = colors.text,
-            fontSize = 17.sp,
+            fontSize = LinNasType.SUBTITLE.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -322,14 +322,14 @@ private fun LockedPanel(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
         Text(
             text = stringResource(R.string.vault_locked_title),
             color = colors.text,
-            fontSize = 20.sp,
+            fontSize = LinNasType.TITLE.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 18.dp),
         )
         Text(
             text = stringResource(R.string.vault_locked_hint),
             color = colors.textDim,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             lineHeight = 19.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 6.dp),
@@ -343,7 +343,7 @@ private fun LockedPanel(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
         ) {
-            Text(stringResource(R.string.vault_unlock), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.vault_unlock), fontSize = LinNasType.BODY.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -429,7 +429,7 @@ private fun VaultRow(
                         .border(1.5.dp, colors.surface, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("✓", color = colors.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("✓", color = colors.onPrimary, fontSize = LinNasType.OVERLINE.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -441,7 +441,7 @@ private fun VaultRow(
             Text(
                 text = item.name,
                 color = colors.text,
-                fontSize = 15.sp,
+                fontSize = LinNasType.BODY.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -449,7 +449,7 @@ private fun VaultRow(
                 Text(
                     text = item.meta,
                     color = colors.textDim,
-                    fontSize = 12.sp,
+                    fontSize = LinNasType.CAPTION.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 4.dp),
@@ -491,14 +491,14 @@ private fun EmptyPanel(modifier: Modifier = Modifier) {
         Text(
             text = stringResource(R.string.vault_empty),
             color = colors.text,
-            fontSize = 17.sp,
+            fontSize = LinNasType.SUBTITLE.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 14.dp),
         )
         Text(
             text = stringResource(R.string.vault_empty_hint),
             color = colors.textDim,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             lineHeight = 19.sp,
             modifier = Modifier.padding(top = 6.dp),
         )
@@ -514,7 +514,7 @@ private fun ProgressPanel(label: String?, pct: Float?) {
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
     ) {
-        Text(text = label, color = colors.textDim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(text = label, color = colors.textDim, fontSize = LinNasType.CAPTION.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(6.dp))
         Box(
             Modifier
@@ -558,7 +558,7 @@ private fun SelectionBar(count: Int, onBatch: () -> Unit, onCancel: () -> Unit) 
             text = stringResource(R.string.vault_selected_count, count),
             color = colors.primary,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             modifier = Modifier.weight(1f),
         )
         Button(
@@ -569,10 +569,10 @@ private fun SelectionBar(count: Int, onBatch: () -> Unit, onCancel: () -> Unit) 
             shape = RoundedCornerShape(13.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
         ) {
-            Text(stringResource(R.string.vault_batch), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.vault_batch), fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.SemiBold)
         }
         TextButton(onClick = onCancel, modifier = Modifier.padding(start = 2.dp)) {
-            Text(stringResource(R.string.action_cancel), color = colors.textDim, fontSize = 13.sp)
+            Text(stringResource(R.string.action_cancel), color = colors.textDim, fontSize = LinNasType.BODY_SMALL.sp)
         }
     }
 }
@@ -596,7 +596,7 @@ private fun BottomBar(onUpload: () -> Unit, onImport: () -> Unit, onExport: () -
         ) {
             Icon(painterResource(R.drawable.ic_upload), null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.action_upload), fontSize = 13.sp)
+            Text(stringResource(R.string.action_upload), fontSize = LinNasType.BODY_SMALL.sp)
         }
         OutlinedButton(
             onClick = onImport,
@@ -606,7 +606,7 @@ private fun BottomBar(onUpload: () -> Unit, onImport: () -> Unit, onExport: () -
         ) {
             Icon(painterResource(R.drawable.ic_folder), null, tint = colors.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.action_import), color = colors.primary, fontSize = 13.sp)
+            Text(stringResource(R.string.action_import), color = colors.primary, fontSize = LinNasType.BODY_SMALL.sp)
         }
         OutlinedButton(
             onClick = onExport,
@@ -616,7 +616,7 @@ private fun BottomBar(onUpload: () -> Unit, onImport: () -> Unit, onExport: () -
         ) {
             Icon(painterResource(R.drawable.ic_download), null, tint = colors.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text(stringResource(R.string.action_export), color = colors.primary, fontSize = 13.sp)
+            Text(stringResource(R.string.action_export), color = colors.primary, fontSize = LinNasType.BODY_SMALL.sp)
         }
     }
 }

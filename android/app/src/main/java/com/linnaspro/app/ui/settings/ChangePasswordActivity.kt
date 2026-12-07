@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.settings
+import com.linnaspro.app.compose.LinNasType
 
 import android.content.Context
 import android.content.Intent
@@ -182,7 +183,7 @@ private fun ChangePasswordScreen(
                         value = oldPassword,
                         onValueChange = onOld,
                         singleLine = true,
-                        label = { Text(stringResource(R.string.me_pw_old), fontSize = 12.sp) },
+                        label = { Text(stringResource(R.string.me_pw_old), fontSize = LinNasType.CAPTION.sp) },
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -190,7 +191,7 @@ private fun ChangePasswordScreen(
                         value = newPassword,
                         onValueChange = onNew,
                         singleLine = true,
-                        label = { Text(stringResource(R.string.me_pw_new), fontSize = 12.sp) },
+                        label = { Text(stringResource(R.string.me_pw_new), fontSize = LinNasType.CAPTION.sp) },
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     )
@@ -198,14 +199,14 @@ private fun ChangePasswordScreen(
                         value = confirmPassword,
                         onValueChange = onConfirm,
                         singleLine = true,
-                        label = { Text(stringResource(R.string.me_pw_confirm), fontSize = 12.sp) },
+                        label = { Text(stringResource(R.string.me_pw_confirm), fontSize = LinNasType.CAPTION.sp) },
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     )
                     errorRes?.let {
                         Text(
                             stringResource(it),
-                            fontSize = 12.sp,
+                            fontSize = LinNasType.CAPTION.sp,
                             color = colors.danger,
                             modifier = Modifier.padding(top = 8.dp),
                         )

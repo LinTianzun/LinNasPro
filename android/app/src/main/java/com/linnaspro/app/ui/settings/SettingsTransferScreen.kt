@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.settings
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,10 +51,10 @@ fun SettingsTransferScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SettingsIconTile(R.drawable.ic_upload)
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(stringResource(R.string.settings_upload_limit), fontSize = 15.sp, color = colors.text)
+                        Text(stringResource(R.string.settings_upload_limit), fontSize = LinNasType.BODY.sp, color = colors.text)
                         Text(
                             stringResource(SettingsLogic.uploadLimitHintRes(limitOn)),
-                            fontSize = 12.sp,
+                            fontSize = LinNasType.CAPTION.sp,
                             color = colors.textDim,
                             modifier = Modifier.padding(top = 2.dp),
                         )
@@ -69,12 +70,12 @@ fun SettingsTransferScreen(
                             value = limitText,
                             onValueChange = onLimitText,
                             singleLine = true,
-                            label = { Text(stringResource(R.string.settings_upload_limit_value), fontSize = 12.sp) },
+                            label = { Text(stringResource(R.string.settings_upload_limit_value), fontSize = LinNasType.CAPTION.sp) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = onSaveLimit, modifier = Modifier.padding(start = 8.dp)) {
-                            Text(stringResource(R.string.settings_save), fontSize = 13.sp, color = colors.primary)
+                            Text(stringResource(R.string.settings_save), fontSize = LinNasType.BODY_SMALL.sp, color = colors.primary)
                         }
                     }
                 }
@@ -93,7 +94,7 @@ fun SettingsTransferScreen(
             ) {
                 Text(
                     downloadName.ifBlank { stringResource(R.string.download_dir_default) },
-                    fontSize = 12.sp,
+                    fontSize = LinNasType.CAPTION.sp,
                     color = colors.textDim,
                 )
             }

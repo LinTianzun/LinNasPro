@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.detail
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -99,7 +100,7 @@ fun FileDetailScreen(
             Text(
                 text = stringResource(R.string.detail_title),
                 color = colors.text,
-                fontSize = 17.sp,
+                fontSize = LinNasType.SUBTITLE.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -137,7 +138,7 @@ fun FileDetailScreen(
                     Text(
                         text = state.name.ifEmpty { "—" },
                         color = colors.text,
-                        fontSize = 17.sp,
+                        fontSize = LinNasType.SUBTITLE.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
@@ -147,7 +148,7 @@ fun FileDetailScreen(
                         Text(
                             text = line,
                             color = colors.textDim,
-                            fontSize = 12.sp,
+                            fontSize = LinNasType.CAPTION.sp,
                             lineHeight = 16.sp,
                         )
                     }
@@ -204,7 +205,7 @@ fun FileDetailScreen(
                                 Text(
                                     text = stringResource(label),
                                     color = if (danger) colors.danger else colors.textDim,
-                                    fontSize = 12.sp,
+                                    fontSize = LinNasType.CAPTION.sp,
                                     maxLines = 1,
                                 )
                             }
@@ -219,7 +220,7 @@ fun FileDetailScreen(
         Text(
             text = stringResource(R.string.detail_info),
             color = colors.textDim,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
         )
         Column(
@@ -238,7 +239,7 @@ fun FileDetailScreen(
             Text(
                 text = stringResource(R.string.detail_readonly_note),
                 color = colors.textDim,
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 lineHeight = 17.sp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -258,12 +259,12 @@ private fun InfoRow(label: String, value: String, labelColor: Color, valueColor:
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = label, color = labelColor, fontSize = 12.sp)
+        Text(text = label, color = labelColor, fontSize = LinNasType.CAPTION.sp)
         Spacer(modifier = Modifier.weight(1f))
         Text(
             text = value,
             color = valueColor,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(2f),

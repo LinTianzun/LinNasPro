@@ -134,12 +134,12 @@ fun DirBrowserSheet(state: DirBrowserState, onDismiss: () -> Unit) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             PanelColumn(drag = drag) {
                 SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))
-                Text(state.title, color = lin.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(state.title, color = lin.text, fontWeight = FontWeight.Bold, fontSize = LinNasType.SUBTITLE.sp)
                 state.subtitle?.let { Text(it, color = lin.textDim, fontSize = LinNasType.CAPTION.sp) }
                 Text(
                     text = state.crumbText(path),
                     color = lin.textDim,
-                    fontSize = 12.sp,
+                    fontSize = LinNasType.CAPTION.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -205,7 +205,7 @@ fun DirBrowserSheet(state: DirBrowserState, onDismiss: () -> Unit) {
                         }
                     }
                     if (loading) {
-                        item { Text("\u2026", color = lin.textDim, fontSize = 13.sp) }
+                        item { Text("\u2026", color = lin.textDim, fontSize = LinNasType.BODY_SMALL.sp) }
                     }
                 }
                 val shownError = error
@@ -225,7 +225,7 @@ fun DirBrowserSheet(state: DirBrowserState, onDismiss: () -> Unit) {
                         .padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(state.primaryLabel, color = lin.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(state.primaryLabel, color = lin.onPrimary, fontSize = LinNasType.BODY.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Box(
                     Modifier
@@ -236,7 +236,7 @@ fun DirBrowserSheet(state: DirBrowserState, onDismiss: () -> Unit) {
                         .padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(state.cancelLabel, color = lin.text, fontSize = 14.sp)
+                    Text(state.cancelLabel, color = lin.text, fontSize = LinNasType.BODY.sp)
                 }
             }
         }

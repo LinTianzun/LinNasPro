@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.about
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -62,11 +63,11 @@ fun AboutScreen(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Text(stringResource(R.string.about_app_name), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text)
+            Text(stringResource(R.string.about_app_name), fontSize = LinNasType.SUBTITLE.sp, fontWeight = FontWeight.Bold, color = c.text)
             Spacer(Modifier.height(3.dp))
             Text(
                 stringResource(R.string.about_tagline),
-                fontSize = 12.sp, color = c.textDim,
+                fontSize = LinNasType.CAPTION.sp, color = c.textDim,
             )
         }
         SubSection(stringResource(R.string.about_section_version))
@@ -88,12 +89,12 @@ fun AboutScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.about_github), fontSize = 13.sp, color = c.text)
-                    Text("github.com/LinTianzun/LinNasPro", fontSize = 12.sp, color = c.textDim)
+                    Text(stringResource(R.string.about_github), fontSize = LinNasType.BODY_SMALL.sp, color = c.text)
+                    Text("github.com/LinTianzun/LinNasPro", fontSize = LinNasType.CAPTION.sp, color = c.textDim)
                 }
                 Text(
                     stringResource(R.string.about_open),
-                    fontSize = 11.sp, color = c.primary,
+                    fontSize = LinNasType.OVERLINE.sp, color = c.primary,
                     modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(10.dp))
                         .padding(6.dp)
                         .then(Modifier),
@@ -116,8 +117,8 @@ private fun SubRowLike(iconRes: Int, title: String, subtitle: String) {
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 13.sp, color = c.text)
-            Text(subtitle, fontSize = 12.sp, color = c.textDim)
+            Text(title, fontSize = LinNasType.BODY_SMALL.sp, color = c.text)
+            Text(subtitle, fontSize = LinNasType.CAPTION.sp, color = c.textDim)
         }
     }
 }

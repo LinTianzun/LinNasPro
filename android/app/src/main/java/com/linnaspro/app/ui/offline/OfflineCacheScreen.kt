@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.offline
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -205,13 +206,13 @@ fun OfflineCacheScreen(
         }
         AlertDialog(
             onDismissRequest = { state.actionRow = null },
-            title = { Text(action.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text) },
+            title = { Text(action.title, fontSize = LinNasType.SUBTITLE.sp, fontWeight = FontWeight.SemiBold, color = c.text) },
             text = {
                 Column {
                     options.forEach { option ->
                         Text(
                             text = option.label,
-                            fontSize = 13.sp,
+                            fontSize = LinNasType.BODY_SMALL.sp,
                             color = if (option.danger) c.danger else c.text,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -241,7 +242,7 @@ fun OfflineCacheScreen(
             title = {
                 Text(
                     stringResource(R.string.offline_delete_title),
-                    fontSize = 17.sp,
+                    fontSize = LinNasType.SUBTITLE.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = c.text,
                 )
@@ -249,7 +250,7 @@ fun OfflineCacheScreen(
             text = {
                 Text(
                     stringResource(R.string.offline_delete_hint, pending.title),
-                    fontSize = 13.sp,
+                    fontSize = LinNasType.BODY_SMALL.sp,
                     color = c.textDim,
                 )
             },
@@ -276,7 +277,7 @@ fun OfflineCacheScreen(
             title = {
                 Text(
                     stringResource(R.string.offline_limit_dialog_title),
-                    fontSize = 17.sp,
+                    fontSize = LinNasType.SUBTITLE.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = c.text,
                 )
@@ -292,7 +293,7 @@ fun OfflineCacheScreen(
                     )
                     Text(
                         text = stringResource(R.string.offline_limit_dialog_hint),
-                        fontSize = 12.sp,
+                        fontSize = LinNasType.CAPTION.sp,
                         color = c.textDim,
                         modifier = Modifier.padding(top = 8.dp),
                     )
@@ -335,7 +336,7 @@ private fun QueueActions(onPauseAll: () -> Unit, onResumeAll: () -> Unit) {
         ) {
             Text(
                 stringResource(R.string.offline_pause_all),
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 color = c.primary,
                 fontWeight = FontWeight.Medium,
             )
@@ -348,7 +349,7 @@ private fun QueueActions(onPauseAll: () -> Unit, onResumeAll: () -> Unit) {
         ) {
             Text(
                 stringResource(R.string.offline_resume_all),
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 color = c.primary,
                 fontWeight = FontWeight.Medium,
             )

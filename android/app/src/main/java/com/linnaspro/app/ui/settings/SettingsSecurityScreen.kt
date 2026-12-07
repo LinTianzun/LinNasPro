@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.settings
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,7 +45,7 @@ fun SettingsSecurityScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SettingsIconTile(R.drawable.ic_login_fingerprint)
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(stringResource(R.string.settings_biometric), fontSize = 15.sp, color = colors.text)
+                        Text(stringResource(R.string.settings_biometric), fontSize = LinNasType.BODY.sp, color = colors.text)
                         Text(
                             stringResource(
                                 if (bioAvailable) {
@@ -53,7 +54,7 @@ fun SettingsSecurityScreen(
                                     R.string.prefs_biometric_unavailable
                                 },
                             ),
-                            fontSize = 12.sp,
+                            fontSize = LinNasType.CAPTION.sp,
                             color = colors.textDim,
                             modifier = Modifier.padding(top = 2.dp),
                         )

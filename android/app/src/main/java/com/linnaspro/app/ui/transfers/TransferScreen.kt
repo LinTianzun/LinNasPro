@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.transfers
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -217,13 +218,13 @@ private fun PageHeader() {
         Text(
             text = stringResource(R.string.tab_transfers),
             color = colors.text,
-            fontSize = 20.sp,
+            fontSize = LinNasType.TITLE.sp,
             fontWeight = FontWeight.Bold,
         )
         Text(
             text = stringResource(R.string.transfer_page_sub),
             color = colors.textDim,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             modifier = Modifier.padding(top = 3.dp),
         )
     }
@@ -246,7 +247,7 @@ private fun CompactGlassBar(titleRes: Int) {
         Text(
             text = stringResource(titleRes),
             color = colors.text,
-            fontSize = 15.sp,
+            fontSize = LinNasType.BODY.sp,
             fontWeight = FontWeight.Bold,
         )
     }
@@ -270,7 +271,7 @@ private fun CmdBanner(onClick: () -> Unit) {
         Text(
             text = stringResource(R.string.transfer_cmd_paused),
             color = colors.text,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 12.dp),
@@ -316,14 +317,14 @@ private fun BackupCard(sub: String, onClick: () -> Unit) {
             Text(
                 text = stringResource(R.string.backup_entry_title),
                 color = colors.text,
-                fontSize = 15.sp,
+                fontSize = LinNasType.BODY.sp,
                 fontWeight = FontWeight.Bold,
             )
             if (sub.isNotBlank()) {
                 Text(
                     text = sub,
                     color = colors.textDim,
-                    fontSize = 11.sp,
+                    fontSize = LinNasType.OVERLINE.sp,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -366,14 +367,14 @@ private fun StatCell(value: Int, labelRes: Int, modifier: Modifier = Modifier) {
         Text(
             text = value.toString(),
             color = colors.onPrimary,
-            fontSize = 20.sp,
+            fontSize = LinNasType.TITLE.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
         Text(
             text = stringResource(labelRes),
             color = colors.onPrimary.copy(alpha = 0.72f),
-            fontSize = 11.sp,
+            fontSize = LinNasType.OVERLINE.sp,
             maxLines = 1,
             modifier = Modifier.padding(top = 2.dp),
         )
@@ -397,7 +398,7 @@ private fun SectionHeading(
         Text(
             text = if (count > 0) stringResource(R.string.transfer_section_count, title, count) else title,
             color = colors.text,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
         )
@@ -405,7 +406,7 @@ private fun SectionHeading(
             Text(
                 text = actionText,
                 color = colors.primary,
-                fontSize = 11.sp,
+                fontSize = LinNasType.OVERLINE.sp,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onAction)
@@ -433,7 +434,7 @@ private fun EmptyHint(iconRes: Int, text: String) {
         Text(
             text = text,
             color = colors.textDim,
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             maxLines = 1,
             modifier = Modifier.padding(start = 6.dp),
         )
@@ -463,7 +464,7 @@ private fun DownloadDirRow(name: String, onClick: () -> Unit) {
             Text(
                 text = stringResource(R.string.transfer_download_dir_sub),
                 color = colors.text,
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -471,7 +472,7 @@ private fun DownloadDirRow(name: String, onClick: () -> Unit) {
                 Text(
                     text = name,
                     color = colors.textDim,
-                    fontSize = 12.sp,
+                    fontSize = LinNasType.CAPTION.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
@@ -526,7 +527,7 @@ private fun TaskCard(row: TransferRowUi, section: TransferSection, actions: Tran
             Text(
                 text = row.title,
                 color = colors.text,
-                fontSize = 13.sp,
+                fontSize = LinNasType.BODY_SMALL.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -552,7 +553,7 @@ private fun TaskCard(row: TransferRowUi, section: TransferSection, actions: Tran
             Text(
                 text = rowText(row.state),
                 color = stateTone,
-                fontSize = 12.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -561,7 +562,7 @@ private fun TaskCard(row: TransferRowUi, section: TransferSection, actions: Tran
                 Text(
                     text = row.speedText,
                     color = colors.textDim,
-                    fontSize = 12.sp,
+                    fontSize = LinNasType.CAPTION.sp,
                     maxLines = 1,
                     modifier = Modifier.padding(start = 8.dp),
                 )
@@ -597,7 +598,7 @@ private fun MiniButton(text: String, color: Color, onClick: () -> Unit) {
     Text(
         text = text,
         color = color,
-        fontSize = 12.sp,
+        fontSize = LinNasType.CAPTION.sp,
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         modifier = Modifier

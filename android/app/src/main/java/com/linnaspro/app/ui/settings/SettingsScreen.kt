@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.settings
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -248,7 +249,7 @@ private fun SectionChipRow(
             ) {
                 Text(
                     text = stringResource(section.titleRes),
-                    fontSize = 13.sp,
+                    fontSize = LinNasType.BODY_SMALL.sp,
                     color = if (on) colors.onPrimary else colors.textDim,
                     fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
                 )

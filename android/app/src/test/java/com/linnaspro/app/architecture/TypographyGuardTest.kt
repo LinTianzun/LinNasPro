@@ -1,0 +1,57 @@
+package com.linnaspro.app.architecture
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * T-19 typography ratchet: Compose screens must reference LinNasType tokens
+ * instead of raw `fontSize = 13.sp` literals. Raw sp values scatter the type
+ * scale (13/13.5/14/15/16/17 all coexist) and break font-scale accessibility
+ * settings silently.
+ *
+ * Migration is batched by screen; this guard only locks the direction: the raw
+ * count may go down, never up. Messages stay ASCII (I18nGuardTest counts CJK
+ * strings as violations).
+ */
+class TypographyGuardTest {
+
+    private fun uiSources(): List<File> =
+        File("src/main/java/com/linnaspro/app/ui").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .toList()
+
+    private fun rawSpOccurrences(): Int =
+        uiSources().sumOf { f ->
+            val text = f.readText()
+            // strip comments so design-rationale notes (e.g. "15.5sp") don't count
+            val code = text.lines().filter { it.isNotBlank() && !it.trimStart().startsWith("//") }.joinToString("\n")
+            // token refs like LinNasType.CAPTION.sp carry no digits before ".sp",
+            // so the digit-anchored regex only sees raw literals
+            Regex("[0-9]+(?:\\.[0-9]+)?\\.sp").findAll(code).count()
+        }
+
+    @Test
+    fun rawSpCountOnlyDecreases() {
+        val raw = rawSpOccurrences()
+        // baseline captured 2026-12-07 (425 raw sp literals across ui/;
+        // LinNasType refs are digit-less and excluded by the regex itself)
+        assertTrue(
+            "raw font-size sp literals must only decrease (now=$raw, baseline=425); " +
+                "new Compose text must use LinNasType tokens",
+            raw <= 425,
+        )
+    }
+
+    @Test
+    fun linNasTypeScaleIsReferenced() {
+        // the token scale itself must stay wired (guards against a "migration"
+        // that deletes LinNasType and leaves raw values everywhere)
+        val design = File("src/main/java/com/linnaspro/app/compose/LinNasDesign.kt")
+        assertTrue("LinNasDesign.kt must exist", design.isFile)
+        val text = design.readText()
+        assertTrue("LinNasType must define a scale", text.contains("object LinNasType"))
+        assertTrue(text.contains("CAPTION"))
+    }
+}

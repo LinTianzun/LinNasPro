@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.files
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -141,7 +142,7 @@ fun FilesHeaderBar(
                         Text(
                             text = stringResource(R.string.files_root_sub, state.libCount, state.writableCount),
                             color = colors.textDim,
-                            fontSize = 12.sp,
+                            fontSize = LinNasType.CAPTION.sp,
                             modifier = Modifier.padding(start = 10.dp, bottom = 1.dp),
                         )
                     }
@@ -162,7 +163,7 @@ fun FilesHeaderBar(
                         Text(
                             text = "/",
                             color = colors.outline,
-                            fontSize = 12.sp,
+                            fontSize = LinNasType.CAPTION.sp,
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
@@ -170,7 +171,7 @@ fun FilesHeaderBar(
                     Text(
                         text = label.ifEmpty { stringResource(R.string.files_root) },
                         color = if (active) colors.primary else colors.textDim,
-                        fontSize = 13.sp,
+                        fontSize = LinNasType.BODY_SMALL.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -254,7 +255,7 @@ private fun HeaderTextButton(
         Text(
             text = text,
             color = if (active) colors.primary else colors.textDim,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             maxLines = 1,
         )
     }
@@ -283,7 +284,7 @@ private fun SearchEntry(
             modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = hint, color = colors.textDim, fontSize = 15.sp, maxLines = 1)
+        Text(text = hint, color = colors.textDim, fontSize = LinNasType.BODY.sp, maxLines = 1)
     }
 }
 
@@ -322,7 +323,7 @@ private fun SelectionToolbar(count: Int, onSelectAll: () -> Unit, onCancel: () -
         Text(
             text = stringResource(R.string.batch_selected, count),
             color = colors.text,
-            fontSize = 17.sp,
+            fontSize = LinNasType.SUBTITLE.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -354,7 +355,7 @@ fun FilesBatchBar(
         Text(
             text = stringResource(R.string.files_selected_count, count),
             color = colors.text,
-            fontSize = 13.sp,
+            fontSize = LinNasType.BODY_SMALL.sp,
             modifier = Modifier.weight(1f),
         )
         BatchAction(stringResource(R.string.action_batch_operations), colors.primary, onMore)
@@ -366,7 +367,7 @@ private fun BatchAction(text: String, color: androidx.compose.ui.graphics.Color,
     Text(
         text = text,
         color = color,
-        fontSize = 13.sp,
+        fontSize = LinNasType.BODY_SMALL.sp,
         fontWeight = FontWeight.Medium,
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))

@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.compose
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -54,12 +55,12 @@ fun ScreenScaffoldHost(
                 onClick = onBack,
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
-                Text("返回", color = colors.primary, fontSize = 13.sp)
+                Text("返回", color = colors.primary, fontSize = LinNasType.BODY_SMALL.sp)
             }
             Text(
                 text = title,
                 color = colors.text,
-                fontSize = 17.sp,
+                fontSize = LinNasType.SUBTITLE.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -70,7 +71,7 @@ fun ScreenScaffoldHost(
                     onClick = action.onClick,
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) {
-                    Text(action.label, color = colors.primary, fontSize = 13.sp)
+                    Text(action.label, color = colors.primary, fontSize = LinNasType.BODY_SMALL.sp)
                 }
             }
         }

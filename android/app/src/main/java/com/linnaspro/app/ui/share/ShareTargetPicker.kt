@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.share
+import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -157,7 +158,7 @@ private fun ErrorCard(message: RowText, onRetry: () -> Unit) {
     SubCard {
         Text(
             shareText(message),
-            fontSize = 12.sp,
+            fontSize = LinNasType.CAPTION.sp,
             lineHeight = 17.sp,
             color = c.danger,
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
