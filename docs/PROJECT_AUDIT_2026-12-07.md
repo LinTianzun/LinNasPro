@@ -248,7 +248,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | T-21 | God 文件拆分：security.go / index.go / BrowseView.vue / PlayerController.kt 优先 | 全部 | L | 待办 |
 | T-22 | Web i18n 框架引入（vue-i18n）+ 85 文件文案迁移 | web | L | 待办 |
 | T-23 | Android i18n 迁移（506 处/45 文件，棘轮下调） | android | L | 待办 |
-| T-24 | Android 服务层单测：UploadService 状态机 / PlayerController / OfflineDownloader | android | M | 待办 |
+| T-24 | Android 服务层单测：UploadService 状态机 / PlayerController / OfflineDownloader | android | M | **已完成**（2026-12-07：`UploadServiceStateMachineTest` 12 例 / `PlayerPlaylistTest` 6 例 / `OfflineStateTest`，全绿；顺带修 `parsePlaylist` 的 null-vpath 混进播放列表 bug；发版 2.4.15/vc226） |
 | T-25 | Web e2e 竞态场景（切页 / 断网 / 双端同文件） | web | M | **已完成**（2026-12-07，`web/e2e/race-scenarios.spec.ts` 三场景全绿，全量 e2e 178 例通过） |
 | T-26 | 共存真机实测（端口 / mDNS / 托盘 / 双 APK） | 全部 | M | 待办 |
 | T-27 | Web modal focus trap 补齐 | web | S | **已完成**（2026-12-07，`LnModal.vue` 焦点圈闭：打开记 `lastActive` 并聚焦首个可聚焦节点，Tab/Shift+Tab 在首尾循环，关闭归还焦点；Enter/Escape 逻辑保持） |
@@ -301,7 +301,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | T-21 | God 文件 16 个（见 §4.1） | 难以测试/推理/重构，bus factor 高，改动风险大 | 模块边界清晰，单测可及，改动可预期 |
 | T-22 | Web 无 i18n 框架，85 个 Vue 文件硬编码中文 | 多语言支持不可能，只能全文案重写 | vue-i18n 接入，文案与视图分离 |
 | T-23 | Android 506 处硬编码中文 / 45 文件（`I18nGuardTest` 棘轮） | 多语言形同虚设，新文案继续绕开资源 | 文案全走 strings.xml，英文/其他语言即时可用 |
-| T-24 | UploadService 状态机 535 行 / PlayerController 2051 / OfflineDownloader 1050 零单测 | 状态机回归静默上线（历史上传输页崩溃即此类） | 关键状态转移有断言，回归即红 |
+| T-24 | UploadService 状态机 535 行 / PlayerController 2051 / OfflineDownloader 1050 零单测 | 状态机回归静默上线（历史上传输页崩溃即此类） | **已完成**：关键状态转移有断言，回归即红（`UploadServiceStateMachineTest` 12 例：入队/暂停/恢复/取消/restore 语义/clearFinished/retryFailed/failedCount；`PlayerPlaylistTest` 6 例含 null-vpath 修复；`OfflineStateTest` 覆盖 stateOf/stateRank；2026-12-07 全绿） |
 | T-25 | Web e2e 竞态场景缺失（已有 refreshPromise/loadSeq 修复史） | 切页/断网/双端同文件的竞态回归无人察觉 | e2e 覆盖竞态，race 修复有守护 |
 | T-26 | 共存 CI 仅 2 个测试（`coexistence_test.go`） | 端口冲突/mDNS 抢答/托盘图标等真机问题 CI 测不到 | 真机实测通过，与上游 LinNAS 同机验证 |
 | T-27 | Web modal focus trap 仅 7 处 | 键盘/a11y 用户焦点逃出对话框，Tab 迷路 | 焦点圈闭，键盘可达 |
@@ -328,6 +328,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | **T-35**（本轮修复批） | **T-11**：新增 `server/rate_limit.go` 滑动窗口限流（normal 600/min、expensive 180/min——`/api/raw`、`/api/thumb`、`/api/search` 紧档，`/api/health` 豁免防 Android 轮询误报），挂进 `/api/` 链最外层（鉴权前，未登录洪水也挡），429 带 Retry-After。**T-12**：`iolimit.go` bgIO 容量 2→4。**T-09**：`Models.kt` ServerConfig 会话态加 `sessionLock`，新增 `setSession()` 原子三连写，`ClientAdmin`/`LoginActivity` 四处调用点收口。**T-14**：TopBar 交互控件（主题/折叠/头像/搜索/分段）统一 `var(--touch-target)`。**T-15**：断点 11 档收敛 720/900/1200。**T-16**：新增 `styleGuard.test.ts` 按钮棘轮（基线 373 只减不增）。**T-32**：护栏清单写进 AGENTS.md | `TestRateLimitTiers` / `BurstThen429` / `WindowRecovery` / `HealthExempt` / `EndToEndThroughWithToken`；Vitest 375/375、`go vet` + `go test ./...` 全绿 |
 | **T-34**（复核后修复批） | **T-07 复核**：任务中心已迁 SSE（`openTaskStream` + 250ms 合并 + 3s 重连），`waitForZipUrl` 的 600×500ms 只剩 zip 下载有界兜底 → 状态改「已修」。**T-08**：`client.ts` 默认 30s 超时（AbortController，rawBody 分块豁免），并修复重构引入的「ApiError 被 catch 吞状态码」回归（uploader 409 对齐用例红过）。**T-10**：`upload.go` 未声明大小会话只允许空文件（chunk 预检 + chunked 双保险回滚 + complete 防呆），init 增加磁盘水位检查（`diskUsage` 不足直接 400），空文件 complete 不再因缺 `.part` 报 500。**T-13**：全库字号离格清零（9.5/10/10.5→11、13.5/14→13、18→17、23→24）。`DEVELOPMENT_STATUS.md` Web 行 2.5.4→2.5.7 | `TestUploadChunkRejectsDataWhenSizeUndeclared` / `TestUploadEmptyFileLifecycle`；Vitest 375/375、`go vet` + `go test ./...` 全绿 |
 | **T-36**（UI 归一与竞态守护批） | **T-17**：ComboView 主错误块与展平区错误块改 `LnErrorState`（保留 data-testid 与 busy/retry 语义），Breadcrumb 裸「加载中…」改 `LnSpinner`；toast 型与媒体内嵌错误保持就地。**T-18**：DevicesView `dvcard` 归一为 `LnCard`（保留修饰类与 title），MusicView 两大卡已在用。**T-25**：新增 `web/e2e/race-scenarios.spec.ts`——切页竞态（`/api/ls` 延迟 600ms 制造在途窗口，断言列表一致无重复行）、断网竞态（abort → 快速落错误态而非无限挂起，恢复后重试出列表）、双端同文件（双 context，B 开详情时 A 端删除，B 详情不崩可关闭）。**T-27**：`LnModal.vue` 焦点圈闭（见上）。 | Vitest 54 文件 376/376、vue-tsc 无错、全量 e2e 178/178（含新增 3 例） |
+| **T-37**（Android 服务层测试批） | **T-24**：新增 `UploadServiceStateMachineTest`（12 例：入队/暂停/恢复/取消/restore 语义——RUNNING/QUEUED 恢复为已暂停、完成与取消丢弃/clearFinished 只清完成与取消/retryFailed 只重试失败态/failedCount 与 observeFailedCount）、`PlayerPlaylistTest`（6 例，Robolectric）、`OfflineStateTest`（stateOf/stateRank）。主源码配套：`UploadService` 加 `startForTests`（不 kick 服务的确定性入队钩子，生产不调）与 `resetQueueForTests`，`queue`/`PREF_TASKS` 放宽为 internal；`PlayerController.parsePlaylist` 提为 companion internal 并修 null-vpath（`optString` 对 JSON null 返回字面量 "null" 会混进播放列表，改 `opt` + `JSONObject.NULL` 判断）；`OfflineDownloader.stateOf/stateRank` 改 internal。发版 2.4.15/vc226（release 包已出）。 | `:app:testDebugUnitTest` 全绿（全套 XML failures=0）；`scripts/release.ps1 -AndroidOnly` 成功 |
 
 > **T-05 选型说明**：最初候选是「短时效签名 URL」与「`?token=` 加 TTL + 来源绑定」。两者都要新增签名密钥与过期逻辑，且 Android 外部播放器、旧书签仍得留 query 兜底，收益有限。改走 **HttpOnly Cookie** 的好处是令牌彻底离开 URL（历史/referrer/代理日志都不留痕），且不改动任何媒体接口签名；代价是需要一条 CSRF 边界规则——**Cookie 只对 GET/HEAD 生效**，写操作必须带 `X-Token`，这条已由 `TestMediaCookieIgnoredOnWriteMethods` 钉死。
 
