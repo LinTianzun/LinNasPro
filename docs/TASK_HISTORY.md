@@ -102,6 +102,7 @@ v_episodes 移出详情 ScrollView 到同级 episodeArea，滑动选集不再带
 | M8 | 2026-11-25 | 服务端 1.5.0 / Android 1.4.0、1.5.0 | Tailscale 远程访问、托盘 / 自启；Android 多用户 / 分享 / 回收站 / 离线缓存 / 画中画、播放器与设置重做、6 套主题 |
 | M7 | 2026-11-25 | 服务端 1.4.0 | 多用户与角色、空闲自动锁定、分享链接、操作日志、登录会话 |
 | M6 | 2026-11-24 | 服务端 1.3.0 | 文件 / 媒体详情（ffprobe）、字幕、转码缓存、可编辑路径、播放列表、媒体分组 |
+| M96 | 2026-12-07 | Android T1 第六批：目录选择器 Compose 化（2.4.6 / vc217） | 新增 `ui/sheet/DirBrowserSheet.kt`（`DirEntry`/`DirBrowserState`/`DirBrowserSheet`，支持面包屑、根目录/上一级/当前文件夹动作行、多选与长按加选、`onPrimary` 就地报错）；`VaultActivity` 的 `showVaultDirPicker`/`pickLibrary` 迁完，`Sheet(this` 2→0、删 `currentPath`；`SheetMigrationTest` 9→10 例；609 例 0 失败、lint 0 error、43 张基线未变。 |
 | M95 | 2026-12-07 | Android T1 第五批：保险箱页弹层 Compose 化（2.4.5 / vc216） | `VaultActivity` 13 处 View 弹层迁到 Compose 六种面板（`Sheet(this` 13→2，只剩两个手工目录浏览器）；`ui/sheet` 补 `ActionItem.subtitle` / `ActionSheetState.subtitle` / `FormAction.iconRes` / `FormSheetState.errorText+validate`；`unlockWithPassword` 的 Sheet 参数改 `close`；`SheetMigrationTest` 6→9 例；608 例 0 失败、lint 0 error、43 张基线未变。 |
 | M94 | 2026-12-07 | Android T1 第四批：View 弹层继续 Compose 化（2.4.4 / vc215） | 新增 `ui/sheet/SheetHost.kt`（1dp 宿主）+ `ui/sheet/FormSheet.kt`（键值/多输入/分段/附加内容/三样式动作 + 必填校验）；迁移 `TrashActivity` 3 处、`DevicesActivity` 4 处、`SharesActivity` 4 处，三页 View 弹层归零、全仓 `Sheet(` 69→58；二维码改 Compose `Image(asImageBitmap())`；新增 `SheetMigrationTest` 6 例；605 例 0 失败、lint 0 error、43 张基线未变。 |
 | M5 / M5.1 | 2026-11-24 | 服务端 1.1.0 / 1.1.1、Android 1.1.x | mDNS + UDP 52701 + 二维码配对；Web UI「手机连接」入口 |

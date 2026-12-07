@@ -71,12 +71,25 @@ class SheetMigrationTest {
     }
 
     @Test
-    fun 保险箱页只剩两处View弹层() {
+    fun 保险箱页没有View弹层了() {
         val text = src("VaultActivity.kt")
         val count = Regex("Sheet\\(this").findAll(text).count()
-        assertTrue("VaultActivity 应只剩 2 处 View 版 Sheet(目录选择器),实际 $count", count == 2)
+        assertTrue("VaultActivity 不应再有 View 版 Sheet,实际 $count 处", count == 0)
         assertFalse("VaultActivity 不应再用 sheet.row(", text.contains("sheet.row("))
         assertFalse("VaultActivity 不应再用 sheet.danger(", text.contains("sheet.danger("))
+        assertFalse("VaultActivity 不应再手工拼弹层内容", text.contains("customArea()"))
+        val browserCount = Regex("DirBrowserSheet\\(").findAll(text).count()
+        assertTrue("两个目录选择器都应改用 DirBrowserSheet,实际 $browserCount", browserCount == 2)
+    }
+
+    @Test
+    fun 目录选择器支持导航多选与长按加选() {
+        val text = src("ui/sheet/DirBrowserSheet.kt")
+        for (field in listOf("val multiSelect: Boolean", "val longPick: Boolean", "val pickOnClick: Boolean", "val upEntry:", "val currentFolderEntry:")) {
+            assertTrue("DirBrowserState/DirEntry 缺少 $field", text.contains(field))
+        }
+        assertTrue("目录行需要长按选中", text.contains("combinedClickable("))
+        assertTrue("主动作返回非空文案时应就地报错", text.contains("val msg = state.onPrimary(path, picked.toList())"))
     }
 
     @Test

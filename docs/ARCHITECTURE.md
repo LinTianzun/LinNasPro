@@ -1,6 +1,6 @@
 ﻿﻿# LinNasPro 架构说明
 
-> 更新：2026-12-06。当前版本：Windows 服务端 1.18.35；Android 2.4.5（versionCode 216，包名 com.linnaspro.app）；Web 管理端 2.5.0（Vue 3 版，已切换为内嵌 UI）。
+> 更新：2026-12-06。当前版本：Windows 服务端 1.18.35；Android 2.4.6（versionCode 217，包名 com.linnaspro.app）；Web 管理端 2.5.0（Vue 3 版，已切换为内嵌 UI）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**，在原版 Go 服务端 + Kotlin 客户端基础上持续完善并重写 Web 管理端。
 > 本文描述**现状**；里程碑与版本演进见 [PLAN.md](../PLAN.md)，后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 
@@ -143,7 +143,7 @@ Web 管理端已于 2026-11-28 完成 Vue 3 重构切换(P0~P5),**旧版原生 J
 ## 6. 数据与存储
 
 - **数据目录** `server/linnaspro-data/`（新默认；旧版 `server/linnas-data/` 仅在新目录不存在时沿用；`LINNASPRO_DATA` / `LINNAS_DATA` 可覆盖）：
-  - `config.json`：端口、库列表、口令、`idleLockMinutes`、`trashRetentionDays`、`transcodeCacheMB`、`indexRefreshSeconds`、`wolHosts`、对话空间 `spaceQuotaMB` / `spaceMaxFileMB` / `spaceRetentionDays`，以及异地备份 `backupEnabled` / `backupTarget` / `backupIntervalHours` / `backupKeep` / `backupPassword`（口令只写不回传）。
+  - `config.json`：端口、库列表、口令、`idleLockMinutes`、`sessionMaxDays`（会话绝对存活上限，0 = 不限制）、`trashRetentionDays`、`transcodeCacheMB`、`indexRefreshSeconds`、`wolHosts`、对话空间 `spaceQuotaMB` / `spaceMaxFileMB` / `spaceRetentionDays`，以及异地备份 `backupEnabled` / `backupTarget` / `backupIntervalHours` / `backupKeep` / `backupPassword`（口令只写不回传）。
   - `users.json`、`shares.json`、`audit.log`（≤5000 条，启动读入）。
   - `index.db`（SQLite，WAL；伴随 `-wal/-shm`）；`thumbs/`、`transcode/`。
   - `space.db`（消息、附件元数据与按账号 / 设备已读游标，WAL/SHM）与 `space/files/`（附件实体）；数据库及附件均纳入应用状态备份恢复。

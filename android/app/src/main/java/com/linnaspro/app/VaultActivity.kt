@@ -29,6 +29,9 @@ import com.linnaspro.app.ui.sheet.ActionSheet
 import com.linnaspro.app.ui.sheet.ActionSheetState
 import com.linnaspro.app.ui.sheet.ConfirmSheet
 import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.sheet.DirBrowserSheet
+import com.linnaspro.app.ui.sheet.DirBrowserState
+import com.linnaspro.app.ui.sheet.DirEntry
 import com.linnaspro.app.ui.sheet.FormAction
 import com.linnaspro.app.ui.sheet.FormActionStyle
 import com.linnaspro.app.ui.sheet.FormField
@@ -1057,67 +1060,67 @@ class VaultActivity : AppCompatActivity() {
 
     /** 保险箱内文件夹选择器:列出子文件夹,支持选根目录,确认后移动/复制。 */
     private fun showVaultDirPicker(token: String, rels: List<String>, move: Boolean) {
-        val rel = rels.firstOrNull().orEmpty()
-        var current = vaultPath
-        val sheet = Sheet(this, getString(if (move) R.string.vault_move_to else R.string.vault_copy_to), getString(R.string.vault_pick_folder_hint))
-        val area = sheet.customArea()
-        val crumb = TextView(this).apply {
-            setTextColor(ThemeColors.textDim(this@VaultActivity))
-            textSize = 12f
+        sheets.show {
+            DirBrowserSheet(
+                state = DirBrowserState(
+                    title = getString(if (move) R.string.vault_move_to else R.string.vault_copy_to),
+                    subtitle = getString(R.string.vault_pick_folder_hint),
+                    primaryLabel = getString(if (move) R.string.vault_move_here else R.string.vault_copy_here),
+                    cancelLabel = getString(R.string.action_cancel),
+                    crumbText = { dir ->
+                        getString(
+                            R.string.vault_location,
+                            if (dir.isBlank()) getString(R.string.vault_root) else "/$dir",
+                        )
+                    },
+                    // 根目录永远可选:即使当前在深层目录也能一键回到根
+                    rootEntry = DirEntry(label = getString(R.string.vault_root), path = ""),
+                    upEntry = { dir ->
+                        if (dir.isBlank()) null
+                        else DirEntry(
+                            label = getString(R.string.vault_up_level),
+                            path = dir.substringBeforeLast('/', ""),
+                        )
+                    },
+                    loader = { dir ->
+                        val entries = try {
+                            withContext(Dispatchers.IO) { client.vaultList(token, dir) }
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                        entries.filter { it.isDir }
+                            .map { d -> DirEntry(label = d.name + " /", path = vaultJoin(dir, d.name)) }
+                    },
+                    onPrimary = { target, _ ->
+                        val bad = rels.any { target == it || isDescendantPath(target, it) }
+                        if (move && bad) {
+                            getString(R.string.vault_move_invalid)
+                        } else {
+                            sheets.dismiss()
+                            lifecycleScope.launch {
+                                try {
+                                    val res = withContext(Dispatchers.IO) {
+                                        if (move) client.vaultMove(token, rels, target)
+                                        else client.vaultCopy(token, rels, target)
+                                    }
+                                    toastVaultResult(
+                                        res,
+                                        getString(if (move) R.string.vault_move_verb else R.string.vault_copy_verb),
+                                    )
+                                    vaultSelected.clear()
+                                    applyVaultSelectionBar()
+                                    loadList()
+                                } catch (ex: Exception) {
+                                    toast(getString(R.string.vault_op_failed, ex.message ?: ""))
+                                }
+                            }
+                            null
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        area.addView(crumb)
-        area.addView(
-            androidx.core.widget.NestedScrollView(this).apply { addView(box) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(300)),
-        )
-
-        var load: (String) -> Unit = {}
-        fun addRow(label: String, target: String) {
-            box.addView(ScreenUi.row(this, R.drawable.ic_folder, label, onClick = { load(target) }))
-        }
-        load = { dir ->
-            current = dir
-            crumb.text = getString(R.string.vault_location, if (dir.isBlank()) getString(R.string.vault_root) else "/$dir")
-            box.removeAllViews()
-            // 根目录永远可选:即使当前在深层目录也能一键回到根
-            addRow(getString(R.string.vault_root), "")
-            if (dir.isNotBlank()) addRow(getString(R.string.vault_up_level), dir.substringBeforeLast('/', ""))
-            lifecycleScope.launch {
-                val entries = try {
-                    withContext(Dispatchers.IO) { client.vaultList(token, dir) }
-                } catch (_: Exception) {
-                    emptyList()
-                }
-                if (!sheet.isShowing() || current != dir) return@launch
-                entries.filter { it.isDir }.forEach { d -> addRow(d.name + " /", vaultJoin(dir, d.name)) }
-            }
-        }
-        sheet.primary(getString(if (move) R.string.vault_move_here else R.string.vault_copy_here)) {
-            val bad = rels.any { current == it || isDescendantPath(current, it) }
-            if (move && bad) {
-                toast(getString(R.string.vault_move_invalid))
-                return@primary
-            }
-            sheet.dismiss()
-            lifecycleScope.launch {
-                try {
-                    val res = withContext(Dispatchers.IO) {
-                        if (move) client.vaultMove(token, rels, current)
-                        else client.vaultCopy(token, rels, current)
-                    }
-                    toastVaultResult(res, getString(if (move) R.string.vault_move_verb else R.string.vault_copy_verb))
-                    vaultSelected.clear()
-                    applyVaultSelectionBar()
-                    loadList()
-                } catch (ex: Exception) {
-                    toast(getString(R.string.vault_op_failed, ex.message ?: ""))
-                }
-            }
-        }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
-        load(current)
     }
 
     /** 路径 [path] 是否位于目录 [parent] 之下(用于阻止把文件夹移动到自身子目录)。 */
@@ -1309,121 +1312,89 @@ class VaultActivity : AppCompatActivity() {
         pickLibrary(selectDirs = true, onDir = onPick, onFiles = null)
 
     private fun pickLibrary(selectDirs: Boolean, onDir: ((String) -> Unit)?, onFiles: ((List<String>) -> Unit)?) {
-        // 目录浏览需要原地刷新 + 自定义内容,用 Sheet 的持久容器承载
-        val sheet = Sheet(this, getString(if (selectDirs) R.string.vault_pick_export_dir else R.string.vault_pick_import_files))
-        val area = sheet.customArea()
-        val crumb = TextView(this).apply { setTextColor(ThemeColors.textDim(this@VaultActivity)); textSize = 12f }
-        val pickedLabel = TextView(this).apply {
-            setTextColor(ThemeColors.textDim(this@VaultActivity)); textSize = 12f
-            text = getString(R.string.vault_picked_none_hint)
-        }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = androidx.core.widget.NestedScrollView(this).apply { addView(box) }
-        area.addView(crumb)
-        if (!selectDirs) area.addView(pickedLabel)
-        area.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(340)))
-        val picked = linkedSetOf<String>()
-        fun refreshPicked() { pickedLabel.text = getString(R.string.vault_picked_count, picked.size) }
-        fun togglePick(path: String, label: String, tv: TextView) {
-            if (!picked.remove(path)) picked.add(path)
-            val on = path in picked
-            tv.text = (if (on) "✓ " else "") + label
-            tv.setTextColor(
-                if (on) ThemeColors.primary(this@VaultActivity)
-                else ThemeColors.text(this@VaultActivity)
-            )
-            refreshPicked()
-        }
-
-        if (selectDirs) {
-            sheet.primary(getString(R.string.vault_pick_here)) {
-                if (currentPath.isNotEmpty()) { sheet.dismiss(); onDir?.invoke(currentPath) }
-                else toast(getString(R.string.vault_enter_dir_first))
-            }
-        } else {
-            sheet.primary(getString(R.string.vault_import_selected)) {
-                if (picked.isEmpty()) toast(getString(R.string.vault_pick_required))
-                else { sheet.dismiss(); onFiles?.invoke(picked.toList()) }
-            }
-        }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-
-        fun row(label: String, isDir: Boolean, onClick: (() -> Unit)? = null): TextView {
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                minimumHeight = (52 * resources.displayMetrics.density).toInt()
-                setPadding(4, 6, 4, 6)
-                isClickable = true
-                isFocusable = true
-                val ta = theme.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
-                background = ta.getDrawable(0)
-                ta.recycle()
-                if (onClick != null) setOnClickListener { onClick() }
-            }
-            val ic = ImageView(this).apply {
-                setImageResource(if (isDir) R.drawable.ic_folder else R.drawable.ic_file)
-                imageTintList = ThemeColors.csl(this@VaultActivity, if (isDir) R.attr.lPrimary else R.attr.lTextDim)
-            }
-            item.addView(ic, LinearLayout.LayoutParams((20 * resources.displayMetrics.density).toInt(), (20 * resources.displayMetrics.density).toInt()))
-            val tv = TextView(this).apply {
-                text = label
-                setTextColor(ThemeColors.text(this@VaultActivity))
-                textSize = 14f
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-                setPadding((12 * resources.displayMetrics.density).toInt(), 0, 0, 0)
-            }
-            item.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            box.addView(item, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            return tv
-        }
-        fun load(vp: String) {
-            currentPath = vp
-            crumb.text = getString(R.string.vault_location, vp.ifEmpty { getString(R.string.files_root) })
-            box.removeAllViews()
-            if (vp.isEmpty()) {
-                lifecycleScope.launch {
-                    val libs = try { withContext(Dispatchers.IO) { client.libs() } } catch (_: Exception) { emptyList() }
-                    libs.forEach { l -> row(l.name, true) { load("/" + l.id) } }
-                }
-                return
-            }
-            row(getString(R.string.vault_up_one), true) { load(if (vp.count { it == '/' } <= 1) "" else vp.substringBeforeLast('/')) }
-            if (!selectDirs) {
-                // 允许把「当前文件夹」作为一个整体导入(不展开、不带父目录链)
-                val selfName = vp.substringAfterLast('/').ifBlank { getString(R.string.vault_current_folder) }
-                var selfTv: TextView? = null
-                selfTv = row(getString(R.string.vault_pick_current_folder, selfName), true) {
-                    selfTv?.let { togglePick(vp, getString(R.string.vault_pick_current_folder, selfName), it) }
-                }
-            }
-            lifecycleScope.launch {
-                val resp = try { withContext(Dispatchers.IO) { client.ls(vp) } } catch (_: Exception) { null }
-                resp?.entries?.forEach { e ->
-                    val child = vp.trimEnd('/') + "/" + e.name
-                    if (e.isDir) {
-                        val tv = row(e.name, true) { load(child) }
-                        if (!selectDirs) {
-                            // 长按文件夹 = 把整个文件夹加入导入列表
-                            tv.isLongClickable = true
-                            tv.setOnLongClickListener {
-                                togglePick(child, e.name, tv)
-                                true
+        sheets.show {
+            DirBrowserSheet(
+                state = DirBrowserState(
+                    title = getString(if (selectDirs) R.string.vault_pick_export_dir else R.string.vault_pick_import_files),
+                    primaryLabel = getString(if (selectDirs) R.string.vault_pick_here else R.string.vault_import_selected),
+                    cancelLabel = getString(R.string.action_cancel),
+                    multiSelect = !selectDirs,
+                    pickedNoneHint = if (selectDirs) null else getString(R.string.vault_picked_none_hint),
+                    pickedCountText = if (selectDirs) null else ({ n -> getString(R.string.vault_picked_count, n) }),
+                    crumbText = { vp ->
+                        getString(R.string.vault_location, vp.ifEmpty { getString(R.string.files_root) })
+                    },
+                    upEntry = { vp ->
+                        if (vp.isEmpty()) null
+                        else DirEntry(
+                            label = getString(R.string.vault_up_one),
+                            path = if (vp.count { it == '/' } <= 1) "" else vp.substringBeforeLast('/'),
+                        )
+                    },
+                    // 允许把「当前文件夹」作为一个整体导入(不展开、不带父目录链)
+                    currentFolderEntry = if (selectDirs) null else ({ vp ->
+                        if (vp.isEmpty()) null
+                        else DirEntry(
+                            label = getString(
+                                R.string.vault_pick_current_folder,
+                                vp.substringAfterLast('/').ifBlank { getString(R.string.vault_current_folder) },
+                            ),
+                            path = vp,
+                            isDir = true,
+                            pickOnClick = true,
+                        )
+                    }),
+                    loader = { vp ->
+                        if (vp.isEmpty()) {
+                            val libs = try {
+                                withContext(Dispatchers.IO) { client.libs() }
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
+                            libs.map { l -> DirEntry(label = l.name, path = "/" + l.id) }
+                        } else {
+                            val resp = try {
+                                withContext(Dispatchers.IO) { client.ls(vp) }
+                            } catch (_: Exception) {
+                                null
+                            }
+                            resp?.entries?.map { e ->
+                                val child = vp.trimEnd('/') + "/" + e.name
+                                DirEntry(
+                                    label = e.name,
+                                    path = child,
+                                    isDir = e.isDir,
+                                    // 多选模式:文件点击勾选;目录点击进入、长按整体加入
+                                    pickOnClick = !e.isDir,
+                                    longPick = e.isDir,
+                                )
+                            } ?: emptyList()
+                        }
+                    },
+                    onPrimary = { vp, picked ->
+                        if (selectDirs) {
+                            if (vp.isNotEmpty()) {
+                                sheets.dismiss()
+                                onDir?.invoke(vp)
+                                null
+                            } else {
+                                getString(R.string.vault_enter_dir_first)
+                            }
+                        } else {
+                            if (picked.isEmpty()) {
+                                getString(R.string.vault_pick_required)
+                            } else {
+                                sheets.dismiss()
+                                onFiles?.invoke(picked)
+                                null
                             }
                         }
-                    } else if (!selectDirs) {
-                        val tv = row(e.name, false)
-                        tv.setOnClickListener { togglePick(child, e.name, tv) }
-                    }
-                }
-            }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        load("")
-        sheet.show()
     }
-
-    private var currentPath: String = ""
 
     private fun queryName(uri: Uri): String? = contentResolver.query(uri, null, null, null, null)?.use { c ->
         val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)

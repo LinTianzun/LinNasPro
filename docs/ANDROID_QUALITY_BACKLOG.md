@@ -520,3 +520,12 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - 未做（下一批）：`showVaultDirPicker` / `pickLibrary` 仍是 `customArea()` + 手工 `LinearLayout`/`NestedScrollView`（多选、长按加选、当前目录定位），需要新组件 `DirBrowserSheet` 一并替换。
 - 验证：`608 例 0 失败`、lint 0 error、43 张基线未变。
 - 教训：`onConfirm = { ... return@InputSheet }` 不成立 —— 该 lambda 是 `InputSheetState` 的构造参数，不是直接传给 `InputSheet(...)` 的尾随 lambda，Kotlin 报 `'return' is prohibited here`；改成 `if (...) { ... }` 结构。
+
+### T1 设计系统一致性第六批（2.4.6 / versionCode 217）
+
+- 新增 `ui/sheet/DirBrowserSheet.kt`：`DirEntry(label, path, isDir, pickOnClick, longPick)`、`DirBrowserState(title, primaryLabel, cancelLabel, crumbText, loader, onPrimary, subtitle, multiSelect, rootEntry, upEntry, currentFolderEntry, pickedNoneHint, pickedCountText)`、`DirBrowserSheet`。
+- 迁移：`VaultActivity.showVaultDirPicker`（移动到 / 复制到，含「不能移动到自身子目录」校验与就地报错）、`VaultActivity.pickLibrary`（导出到存储库 = 单选目录；导入文件 = 多选，文件点击勾选、目录长按整体加入、「导入当前文件夹」动作行）。
+- `VaultActivity` 的 `Sheet(this` 2 → **0**，`currentPath` 字段随之删除；全页弹层统一为 Compose。
+- `SheetMigrationTest` 9 → 10 例。
+- 教训：`CombinedClickable` 的 `onLongClick` 是 `(() -> Unit)?`，给 `null` 即为普通点击；多选勾选样式靠 `picked` 快照列表读值触发重组，不需要额外的 `refresh()`。
+
