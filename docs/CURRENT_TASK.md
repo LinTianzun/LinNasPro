@@ -6,13 +6,15 @@
 
 ## 进行中
 
+- **Android 四维评审 → 六批整改（B0–B5 / B7 / B8 已落地）＋ B9 单项收尾（A-16 / A-17 / 样式 05，1.9.99 / vc201）**：按 [ANDROID_QUALITY_BACKLOG.md](ANDROID_QUALITY_BACKLOG.md) 的「四维评审合并」表推进——B0 度量与守门（StrictMode、`reportFullyDrawn`、10 主题 × 3 页 41 张截图基线、Room schema 入库、`release.ps1` 默认 release 包）、B1 安全第一批（退登清凭据、`allowBackup=false` + 口令加密、FileProvider 收窄、崩溃脱敏、通知锁屏隐藏、保险箱缩略图禁缓存）、B2 可见性事故（A-01~A-04）、B3 主题与对话框（按 `design/tokens.json` 重生成 `colors.xml` 修掉 10 个主色漂移、M3 容器槽位对齐消掉对话框紫灰底、播放器固定纯黑、`LinNasComposeThemeTest` 改为读 `colors.xml` 的真漂移校验）、B4 性能四连（缩略图按显示尺寸请求 + 行分区 / 日期格式化 / `AndroidView.update` 去重、两个 1Hz 定时器收敛为可见时轮询与事件推送、冷启动并发取数且 `/api/disks` 只调 1 次、GIF 改协程 + 32MB 上限、相册备份限非计费网络 + 退避）、B7 会话 token 移出 URL（改走 `X-Token`，唯一例外是外部应用打开附件）、B8 交互收敛（媒体页长按 / `⋯` 复用文件页动作表、搜索结果长按动作单、回收站按名称 / 大小 / 删除时间真排序、筛选无结果时的空态与一键清筛选）均已完成；六批整改到此收官；B9 又补掉三处「同一件事各写一套」的收尾项——样式 05（`BaseThemedActivity` 统一二级页主题入口 + 护栏测试）、A-16（扩展名分类只剩 `FileKinds` 一份）、A-17（体积文案只剩 `FileFormat.size/sizeMB` 一份，顺带修掉 `fmtGB` 的 GB/TB 进位 bug）。只剩 TLS 排队与评审 #4（首帧懒装配）、#21（去 crossfade）两个观察项。每批一次 `versionCode` + 一次发版。
 - （无）本轮 Web 管理端 8 条需求已全部落地（分支 `feat/web-ia-v2`，提交 836285b）：主题预览面板、总览换卡与活动卡美化、文件分享新建与分享码编辑、聚合视图分页提示修复、收藏计数实时刷新、8 项交互打磨；该批版本 2.2.2 / 1.18.14 已打包并重启实例（当前已到 Web 2.3.7 / 服务端 1.18.23，Android 1.9.72/vc174）。
 - Web 管理端第二批反馈（8 条）+ 全站审查 A / B / C 三批已全部落地（分支 `feat/web-ia-v2`，提交 4a0cd97 / 9a3a236 / 6ef0741 / 本提交），Vitest 259 例、E2E 70 例、Go 全量全绿；版本 2.2.0 / 1.18.11 的文档与重新打包已同步。
 - Android 现代化 · 波次 1（拆 MainActivity）：**A3a / A3b / A3c 均已完成**（2026-12-01 复核）。`MainActivity.kt` 已降至 641 行，`ui/tabs/` 下 4 个 Controller（媒体 / 传输 / 设置 / 文件）齐全，ViewBinding + 轮询收敛已落地；规划与实际进度见 [ANDROID_MODERNIZATION_PLAN.md](ANDROID_MODERNIZATION_PLAN.md)。剩余为 C1 的 Compose 化阶段 2–5（顶栏已 Compose，逐块替换中），不属波次 1。
 
 ## 下一步（待办）
 
-1. **Web 复核 A / B / C 的实测效果**：重点看窄屏工具条、聚合范围工具条、保险箱系列跨浏览器、>2000 项目录的分页提示；`docs/WEB_REVIEW_2026-12-03.md` 的 P2 剩余项（设备/分享等长列表分页、审计日志页签）按需排期。
+1. **Android 四维评审六批整改（已收官）**：按 [ANDROID_QUALITY_BACKLOG.md](ANDROID_QUALITY_BACKLOG.md) 的顺序推进；B5 删 `allowMainThreadQueries()` 前必须先把主线程阻塞点（评审 #2/#3/#5–#9）包装到 IO，B7 已把缩略图 / 播放 / 下载 / 打包 / 字幕的令牌从 URL 移到 `X-Token` 头（唯一例外是外部应用打开附件），B8 已把媒体 / 搜索 / 回收站的动作入口与空态收敛到同一套语义。TLS 仍排在六批之后单独迭代；评审 #4（首帧懒装配）与 #21（去 crossfade）作为 B4 遗留观察项；多选模式与排序栏未做。
+2. **Web 复核 A / B / C 的实测效果**：重点看窄屏工具条、聚合范围工具条、保险箱系列跨浏览器、>2000 项目录的分页提示；`docs/WEB_REVIEW_2026-12-03.md` 的 P2 剩余项（设备/分享等长列表分页、审计日志页签）按需排期。
 2. **Web 出包**：确认要发布时执行 `cd web && npm run build:embed` → `cd server && go build …` → `scripts/release.ps1 -ServerOnly`（当前 Web 2.3.7 / 服务端 1.18.23 / Android 1.9.72-vc174）；`server/ui/dist` 已随本批提交同步。
 3. **对话空间 P1 剩余**：文件浏览「分享到对话空间」、Android 锁屏 / 后台通知、多人会话与安全审计。详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 4. **Android C1 Compose 化阶段 2–5**：`PlayerActivity` 顶栏已 Compose，继续逐块替换播放页其余区域，每阶段出 APK 真机回归；A3 拆分已收官（`MainActivity` 641 行），不再列为待办。

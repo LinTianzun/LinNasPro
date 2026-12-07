@@ -42,6 +42,9 @@
 10 套主题的色值全部来自 `design/tokens.json`（`scripts/gen-tokens.mjs` 生成 `colors.xml` / `tokens.css` / `LinNasComposeTheme.kt`，CI 校验无漂移）；`ThemeStore.kt` 的主题顺序与 `tokens.json` 的 `themeStoreOrder` 保持一致，新增主题只改 tokens.json + 跑脚本，不手改产物。
 `attrs.xml` 的 11 个属性（`lInk/lSurface/lSurfaceHigh/lOutline/lText/lTextDim/lPrimary/lOnPrimary/lDanger/lSuccess/lIsLight`）是 Kotlin 侧 `ThemeColors.color()` 读取的依据，**名称不可改动**。
 
+**Material3 色槽映射（B3 起）**：`LinNasTheme` 在 `darkColorScheme(...)` / `lightColorScheme(...)` 之上再 `copy()` 一次，把 `surfaceContainer` / `surfaceContainerHigh` / `surfaceContainerHighest` / `surfaceContainerLow` / `surfaceContainerLowest` / `inverseSurface` / `inverseOnSurface` / `outlineVariant` / `secondary*` / `tertiary*` / `errorContainer` / `onError` 全部对齐到本表——M3 默认容器色是紫灰色，不对齐就会让所有 `AlertDialog`、底部弹层出现紫灰底（评审「样式 01」）。
+非主题化组件色（如对话空间输入框描边 `space_input_stroke`）归在 `tokens.json` 的 `androidComponentColors`，同样由 `scripts/gen-tokens.mjs` 生成，**不要手改 `colors.xml`**（重跑脚本会覆盖）。
+
 > 对比度要求：深色主题 `lText`/`lTextDim` 相对 `lInk` 必须满足正文/辅助文本的可读对比；
 > 浅色主题（云白 / 青瓷 / 暖沙 / 丁香 / 桃粉）同理。新增主题时沿用这一约束。
 

@@ -189,3 +189,148 @@
 - **底栏回归测试**：`ui/nav/AppBottomBarTest.kt`（整屏宿主 + 高度 56–88dp 断言），对应 1.9.60→1.9.62 的事故。
 - **签名密钥备份**：`scripts/backup-keystore.ps1` + `docs/ANDROID_KEYSTORE_BACKUP.md`（两份离线、口令分离、SHA256 校验）。
 - **lint 基线维护约定**：依赖升级后跑 `./gradlew :app:updateLintBaseline`，diff 逐条 review、只减不增；`abortOnError` 保持开启。
+
+## 四维评审合并（2026-12-06，Android 1.9.90 → 1.9.91）
+
+来源：[reviews/LinNasPro_Android_四维评审_2026-12-06.md](reviews/LinNasPro_Android_四维评审_2026-12-06.md)（109 条，另加我补充的 8 条）。原报告按「严重度」分批，实际实施按「能否同时验收、能否独立回滚」重切成 B0–B8；**本表是唯一排期依据**，原报告只作证据出处。
+
+| 批次 | 内容 | 量级 | 状态 |
+|---|---|---|---|
+| B0 | 度量与守门：StrictMode（debug）、`reportFullyDrawn`、Roborazzi 10 主题 × 3 页基线、Room `exportSchema` 入库、`release.ps1` 默认出 release 包、文档归一 | 0.5d | ✅ 1.9.91 |
+| B1 | 安全第一批：导出配置收窄、退出登录清生物识别、FileProvider 收窄（含评审 D4 决定） | 1d | ✅ 1.9.92 |
+| B2 | 可见性事故（A-01 搜索词幽灵过滤等 4 条） | 2d | ✅ 1.9.93 |
+| B3 | 主题与对话框：以 `design/tokens.json` 为准重生成 `colors.xml`、10 主题截图重拍、对话框统一 | 1.5d | ✅ 1.9.94 |
+| B4 | 性能四连（启动 IO、列表、图片、轮询） | 2d | ✅ 1.9.95 |
+| B5 | 删 `allowMainThreadQueries()` | 1d | ✅ 1.9.96 |
+| B6 | TLS（自签 / 域名） | 2–3d | 排队：等 Web 改版落盘后单独迭代 |
+| B7 | 会话 token 移出 URL（ExoPlayer / Coil / DownloadManager 三处登录） | 1.5d | ✅ 1.9.97 |
+| B8 | 交互收敛（长按 / 下拉 / 空态 / 动效） | 3d+ | ✅ 1.9.98 |
+
+原报告里有 6 处需要按本仓库实况修正，实施时以下列为准：
+
+1. **A-01 比报告写的更重**：搜索词在 v6.1 之后已没有输入控件，唯一写入路径是搜索历史（`ui/tabs/FileTabController.kt:919`），而 `filterFiles()` 无条件按它过滤（同文件 `:397`），进目录 / 返回根 / 切库都不复位，`clearFilters()` 也不清它 → 用户看不到原因，只能杀进程。
+2. **132 个 debug 包是脚本默认值造成的**：旧 `scripts/release.ps1:144` 默认 `assembleDebug`，而文档最常推荐 `-AndroidOnly` → 不是「忘了发 release」。B0 已把默认改成 `assembleRelease`，debug 包改为显式 `-DebugBuild`。
+3. **`?token=` 的成本比报告估的高**：播放器用裸 `DefaultHttpDataSource.Factory()`（`PlayerController.kt:404`）、Coil 只挂设备身份拦截器 → 摘 token 要同时改 ExoPlayer / Coil / DownloadManager 三条路，不是改一个 Api 客户端。
+4. **FileProvider 降 P2**：`android:exported="false"` + `grantUriPermissions="true"`，`file_paths.xml` 的 `files-path "."` 只是范围过宽，不能任意读。
+5. **播放通知 `VISIBILITY_PUBLIC` 是有意的**（`player/PlaybackService.kt:100`），不按隐私问题处理。
+6. **上传分块早已双端对齐 16 MiB**（`server/upload.go:21`、`ClientUpload.kt:21`），报告 §1.3 C 的协议错位不存在。
+
+### B0 已处理记录（1.9.91 / versionCode 193）
+
+- **StrictMode（debug）**：`LinNasApp.kt` 的 `LinNasProApp.onCreate` 最前面装 disk read/write/network + leaked closable，`penaltyLog`；release 包不生效，零行为变化。
+- **冷启动口径**：`MainActivity` 在 `setContentView` 后 `binding.root.post { reportFullyDrawn() }`，logcat 的 `Displayed` / `Fully drawn` 两条即可做改造前后对比，不必先上 macrobenchmark。
+- **截图基线 11 → 41 张**：新增 10 主题 × 首页 / 文件 / 设置（`theme_<key>_<screen>.png`）。做法是 `ContextThemeWrapper` 切 XML 样式 + `LinNasTheme` 从 `R.attr` 解析，与运行期同一条路径；`setContent` 只调一次，靠 `mutableStateOf` 驱动重组换主题与页面（`ComposeContentTestRule` 不允许二次 `setContent`）。
+- **Room schema 入库**：`exportSchema = true` + `ksp { arg("room.schemaLocation", "$projectDir/schemas") }`，快照落在 `android/app/schemas/com.linnaspro.app.data.AppDatabase/`，并把该目录挂到 `androidTest` assets，后续 `MigrationTestHelper` 直接可用。
+- **发版脚本默认值**：`scripts/release.ps1` 默认 `:app:assembleRelease` → `linNasPro-<版本>-release.apk`；本地调试要 debug 包时显式 `-DebugBuild`（与 `-ServerOnly` / `-AllowDebugSigning` 互斥，脚本会直接报错）。
+- **文档口径**：AGENTS.md 的「六主题」→「十主题」、`-debug.apk` → `-release.apk`；RELEASING.md 同步。
+
+### B1 已处理记录（1.9.92 / versionCode 194）
+
+- **退出登录清凭据（评审 D4）**：`ui/settings/SettingsLogic.kt` 的 `logout()` 在 `ServerConfig.clearSession()` 之前调 `Prefs.clearBioCredentials(ctx)`（键按 `baseUrl` 拼接，必须早于清 session），并继续清保险箱密码；代价是退出后不能再指纹静默重登。
+- **导出配置收窄（安全 #2）**：`AndroidManifest.xml` 的 `<application>` 加 `android:allowBackup="false"`（原为默认 true，`linnas.xml` 会随 Auto Backup 上云）。
+- **口令加密落盘（安全 #2 主项）**：`Prefs` 新增 `access_token` 键与 `activeAccessToken` 内存缓存；`init()` 里 `migrateLegacyAccessToken()` 把旧明文 `token` 迁进 `BiometricGate`（Keystore AES/GCM）并删旧键；`get/set` 对 `token` 特判。拦截器仍同步读内存值，无额外 IO。
+- **FileProvider 收窄（安全 #14）**：`res/xml/file_paths.xml` 删除 `files-path "."` / `cache-path "."`，roots 改为 `Download/`、`offline/`、`internal=filesDir/Download/`、`share=cache/share/`、`update=cache/update/`、`Download/LinNasPro/`；`VersionCheckActivity`（分享已装包、下载更新包）、`ImageActivity`（图片另存）改落 `cache/share` / `cache/update`；`ui/tabs/TransferTabController.fileProviderToFile` 同步映射（`internal` 要补回 `Download` 段）。
+- **崩溃脱敏（安全 #9）**：新增 `SecurityRedact`（`?token=` / `&vt=` / `&ticket=` / `X-Token:` / `Authorization:` / `Cookie:` → `***`，保留 `t=` 等排查字段）；`LinNasApp` 崩溃处理器与 `CrashActivity` 都过一遍；`crash.txt` 从 `getExternalFilesDir` 移到 `filesDir`（安全 #10）。
+- **通知锁屏隐藏（安全 #11）**：`OfflineDownloader` 下载通知、`space/SpaceNotify` 对话通知加 `setVisibility(VISIBILITY_SECRET)`；播放通知保持 `VISIBILITY_PUBLIC`（有意，便于锁屏控制）。
+- **保险箱缩略图不进磁盘缓存（安全 #4）**：`ui/vault/VaultScreen.kt` 的 Coil 请求加 `diskCachePolicy(CachePolicy.DISABLED)`，避免解密后的缩略图留在 `cache/image_cache`。
+- **不做 / 延后**：安全 #5 保险箱闲置超时（用户决定保持进程级解锁）；安全 #6 Keystore 绑生物识别、#18 ShareReceiver 收窄留后续批次。
+- **护栏**：新增 `test/.../SecurityTest.kt`（脱敏用例 + manifest `allowBackup="false"` + `file_paths.xml` 不得出现 `path="."`），另注意 `I18nGuardTest` 对三引号字符串里的中文会误判，`SecurityRedact` 因此不使用 `"""`。
+
+
+
+### B2 已处理记录（1.9.93 / versionCode 195）
+
+- **A-01 搜索词幽灵过滤（P0）**：删掉 `FilesHeaderState.query`、`FilesHeaderBar` 的 `onQueryChange` / `onGlobalToggle` 入参、
+  `FileTabController.onSearchChanged()` 的本地过滤分支与 `searchSeq` / `globalSearch` 字段；`filterFiles()` 只做类型 / 大小 / 时间筛选。
+  头部失效的「全库」胶囊一并移除（搜索已独立成 `SearchActivity`，范围在搜索页里选），顺带删掉 `files_global`、`files_search_global`、
+  `files_search_current`、`ft_global_search_on`、`ft_dir_search_on`、`search_dir_hint` 六个词条（`values` 与 `values-en` 同步）。
+  「更多 → 搜索历史」点词改为 `SearchActivity.start(ctx, q)` 预填并直接检索，不再写回隐形状态。
+- **A-02 搜索命中文件夹（P0）**：`SearchActivity.openHit()` 的 isDir 分支改走 `Intent(MainActivity).putExtra("open_vpath", vpath)`
+  + `FLAG_ACTIVITY_CLEAR_TOP or SINGLE_TOP`（与收藏页同一条通道，`MainActivity.consumeOpenVpath` 负责定位），删掉剪贴板 + Toast 实现与三个不再使用的 import；
+  `SearchActivity.start(ctx, query = "")` 新增预填参数。
+- **A-03 首页「照片」入口（P0）**：`MainActivity.onHomeQuick` 拆出 `HomeQuick.Photos` 分支，先 `mediaTab.setType("image")` 再 `selectTab(2)`；
+  `MediaTabController` 新增 `pendingType` + `setType(t)`，在 `onTabSelected()` 里一次性消费后清空，避免页头 / 库列表未就绪时先加载一次。
+- **A-04 传输页统计口径（P0）**：`TransferTabController.updateStatusCard()` 的 `downloads` 改读 `renderDownloads()` 记下的
+  `lastDownloadsCount`（与下方列表同源），删掉 `Downloads.tasks(ctx)` 与对应 import；IO 取数回调里补一次 `updateStatusCard()`，数字即时跟上。
+- **回归网**：新增 `VisibilityTest`（5 条源码断言：`FilesHeaderState` 不得再有 `query`、`filterFiles` 不得再读它、搜索历史必须走
+  `SearchActivity.start(ctx, q)`、搜索命中文件夹必须带 `open_vpath`、首页「照片」必须 `setType("image")`、统计卡不得再调 `Downloads.tasks(ctx)`）。
+- **快照**：文件页头部少了一个「全库」胶囊，`files.png` 与 10 张 `theme_*_files.png` 已重录，`home` / `settings` 30 张未变。
+- **验证**：`:app:testDebugUnitTest` 全绿、`:app:lintDebug` 0 error、`release.ps1 -AndroidOnly` 打包成功，
+  产物 `release/linNasPro-1.9.93-release.apk` + `android-version.json`（1.9.93 / 195）。
+
+### B3 已处理记录（1.9.94 / versionCode 196）
+
+- **样式 03 / 主题漂移（D1：以 `design/tokens.json` 为准）**：仓库本就有单一来源链路 `design/tokens.json → scripts/gen-tokens.mjs → colors.xml / tokens.css / LinNasComposeTheme.kt`，但 `colors.xml` 被手改过，10 个 `t_*_primary` 与令牌不符。重跑生成器即修正（blue `#6EA8FE`、green `#59D3A6`、amber `#E7B368`、mono `#2E7D6B`、light `#285BC8`、warm `#A0521B`、rose `#C08BD9`、teal `#4FB8C9`、lilac `#6C5CE7`、blush `#C25E75`）；`tokens.css` 与 `LinNasComposeTheme.kt` 重生成后无变化（说明只有 XML 漂了）。
+- **`space_input_stroke` 归口**：原为手写进 `colors.xml` 的 `#4DFFFFFF`（`res/drawable/bg_space_input.xml:9`、`SpaceActivity.kt:324` 引用），不在令牌里，重跑生成器会删掉它导致编译失败。已新增 `tokens.json` 的 `androidComponentColors.spaceInputStroke`，`gen-tokens.mjs` 输出「组件专用色(非主题化)」小节。
+- **对话框紫灰底（样式 01）**：`compose/LinNasTheme.kt` 用 `copy()` 覆盖 M3 容器槽位——`surfaceContainer` / `surfaceContainerHigh` / `surfaceContainerHighest` → `lin.surfaceHigh`，`surfaceContainerLow` → `lin.surface`，`surfaceContainerLowest` → `lin.ink`，`inverseSurface` → `lin.surfaceHigh`，`inverseOnSurface` → `lin.text`，`outlineVariant` → `lin.outline`，`secondary` / `tertiary` → `lin.primary`，`onSecondary` / `onTertiary` → `lin.onPrimary`，`secondaryContainer` → `lin.surfaceHigh`，`onSecondaryContainer` → `lin.text`，`errorContainer` → `lin.danger`，`onError` → `lin.ink`。注意 Compose Material3 1.2 的参数名是 `inverseOnSurface`（不是 `onInverseSurface`，写错会编译失败）。
+- **播放器主题（样式 02）**：`PlayerActivity.onCreate` 删除 `setTheme(ThemeStore.styleRes(this))`，固定 `Theme.LinNasPro.Player`；`res/values/themes.xml` 里该主题补 `lInk/lSurface/lSurfaceHigh/lOutline/lText/lTextDim/lPrimary/lOnPrimary/lDanger/lSuccess`，避免 `ThemeColors.color()` 兜底灰。
+- **漂移护栏**：`LinNasComposeThemeTest` 新增 `colorsXmlFile()` / `readColorsXml()` / `assertXmlColor()` 与三个测试（逐值 100 项、主题集合、`space_input_stroke` 存在）。解析正则 `<color name="([^"]+)">\s*(#[0-9A-Fa-f]+)\s*</color>`；主题 key 取 `removePrefix("t_").substringBefore("_")`（用 `substringBeforeLast` 会把 `t_blue_surface_high` 解析错）。
+- **截图基线**：10 套主题主色全部变化，41 张快照全量重录（`:app:recordRoborazziDebug`），深浅与布局未变。
+- **文档**：`DESIGN.md` 增加「Material3 色槽映射（B3 起）」与「非主题化组件色归 `androidComponentColors`」两段；10 套主题的说明本来就以 tokens.json 为准，无需改色值。
+
+### B4 已处理记录（1.9.95 / versionCode 197）
+
+评审第 5 章 22 条性能项里，本轮只做「不改视觉 + 能被单测守住」的部分：
+
+| 项 | 改动 | 位置 |
+|---|---|---|
+| #26 缩略图过宽 | 新增 `object ThumbWidth { LIST = 160; GRID = 280; DETAIL = 720; PLAYER_PICKER = 240; forViewMode(gridMode) }`，列表 / 网格 / 详情 / 选集改用它 | `ThumbWidth.kt`（新增）、`ui/tabs/FileTabController.kt`、`ui/tabs/MediaTabController.kt` |
+| #16 行分区每帧重算 | `val (libRows, fileRows) = remember(state.rows) { state.rows.partition { it is ListRow.Lib } }`；网格分支用 `row as ListRow.Lib` | `ui/files/FilesList.kt:250` |
+| #17 `AndroidView.update` 每帧重新 load | `if (view.tag != url) { view.tag = url; view.load(url) { … } }` | `ui/files/FilesList.kt` Thumb() |
+| #10 每行 new `SimpleDateFormat` | `private val recentDateFormat / oldDateFormat = object : ThreadLocal<java.text.SimpleDateFormat>()` | `FileRows.kt` `object FileFormat` |
+| #13 两个 1Hz 定时器 | ① `TransferTabController` 新增 `private var polling`，`startPolling()` 置 true、`stopPolling()` 置 false、poller `run()` 首行 `if (!polling) return`；`MainActivity.onResume` 与 `selectTabFor` 按 `bottomTab == Tab.Transfers` 启停 ② 文件页失败数改 `UploadService.observeFailedCount { }` + `awaitDispose { off() }`（`failedListeners` = `CopyOnWriteArraySet`，回调切主线程，`persist()` 首行 `notifyFailedCount()`） | `TransferTabController.kt`、`MainActivity.kt`、`FileTabController.kt`、`upload/UploadService.kt` |
+| #19/#20 冷启动重复与串行请求 | `disksDeferred / versionDeferred / nameDeferred = async { … }`；`meDisks.value = meDiskRows(loadedLibs, loadedDisks)` 取代 `refreshMeDisks()` | `MainActivity.kt` `loadAfterAuth` |
+| #11 每次请求一次 `getPackageInfo` IPC | `Prefs.versionName()` 加 `@Volatile cachedVersionName`；`HttpCore.deviceHeaders()` 加 `@Volatile cachedDeviceHeaders` | `Prefs.kt`、`HttpCore.kt` |
+| #12 GIF 裸线程 + 无字节上限 | `lifecycleScope.launch(Dispatchers.IO)` + `holder.zoom.tag = url` / `if (holder.zoom.tag != url) return@withContext` 防错位；`MAX_IMAGE_BYTES = 32L * 1024 * 1024` + `readLimited(InputStream)`，本地文件同样按长度过滤 | `ImageActivity.kt` |
+| #25 相册备份调度 | `NetworkType.UNMETERED` + `setRequiresBatteryNotLow(true)` + `setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)` | `backup/PhotoBackup.kt` |
+
+护栏：新增 `android/app/src/test/java/com/linnaspro/app/PerfBudgetTest.kt`（11 例）——`FileFormat.date` 近 7 天 / 更早两种格式、`ThumbWidth.forViewMode` 行为，其余为源码断言（ThreadLocal 复用、`if (!polling) return`、`observeFailedCount` 且不再有 `delay(1_000)`、`async { repo.disks() }`、`MAX_IMAGE_BYTES = 32L * 1024 * 1024` 且无 `Thread {`、`remember(state.rows) { … partition … }`、`cachedDeviceHeaders` / `cachedVersionName`、`UNMETERED` + 退避）。
+
+验证：`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL（2m51s，84 个测试类），`:app:recordRoborazziDebug` BUILD SUCCESSFUL（`files.png` / `settings.png` 更新，30 张 `theme_*` 不变），`files.png` 目视抽查正常。产物 `release/linNasPro-1.9.95-release.apk`。
+
+未做（明确留后）：#4 首帧前 8 个 ComposeView 懒装配、#21 去掉列表 `crossfade(true)`、#2/#3/#5–#9/#14/#15 的主线程阻塞点包装（与 B5 一起做，B5 才能删 `allowMainThreadQueries()`）。
+
+### B5 已处理记录（1.9.96 / versionCode 198）
+
+- **开关移除**：`data/AppDatabase.kt` 删除 `.allowMainThreadQueries()`。注意：注释里也不能再写这个名字——`DbThreadingTest` 会全仓扫描 `src/main` 的 `.kt`。
+- **`OfflineStore.kt` 内存索引**：`private var doneIndex: Map<String, Long>`（`@Volatile`）、`fun primeIndex(ctx)`（后台整表重建）、`indexPut/indexDrop`（在 `put`/`putDurable`/`updateIfStatus`/`remove`/`clearAll`/`trimTo` 内维护）、`fun localFileCached(ctx, vpath): File?`、`fun localFilesCached(ctx, vpaths): Map<String, File>`、`fun cachedSize(vpath): Long`。
+- **`PlaybackStore.kt` 续播缓存**：`private var resumeCache: Map<String, Long>`（`@Volatile`）、`fun primeCache(ctx)`（读 `dao.all()`，用 `PlaybackProgressPolicy.resumePosition` 过滤）、`fun positionCached(key): Long`；`save()` 在 `runBlocking { upsert }` 后更新缓存，`clear()` 删除键。
+- **启动预热**：`LinNasApp.kt` 用 `Thread({ ... }, "linnas-offline-index")` 依次 `OfflineStore.primeIndex` 与 `PlaybackStore.primeCache`（`runCatching` 包住，失败不影响启动）。
+- **调用点**：`PlayerController`（`bind` 的 `startPosition`、`switchEpisode` 的 `resume`、`switchMedia`）改用 `positionCached`；`introSizeFallback()` 改 `OfflineStore.cachedSize(playbackKey)`；`MainActivity.openOfflineGallery` 改 `lifecycleScope.launch { withContext(Dispatchers.IO) { ... Triple(vp, nm, us) } }`；`ImageActivity.applyOfflineSources` 改 `OfflineStore.localFilesCached`；`CollectionsActivity` 的 `localFile(touch = true)` 包 IO；`FileTabController` 两处、`MediaTabController` 两处（含 `offlineCount` 计算）包 IO；`OfflineCacheActivity.refresh()` 改为 `lifecycleScope.launch { refreshOffMain() }`、`onClearAll` 的 `clearAll` 包 IO；`TransferService` 五个状态变更函数改 `suspend ... = withContext(Dispatchers.IO)`，`TransferTabController` 的 `onDownloadAction`/`startDownload`/`toggleOffline`/`confirmDeleteDownload`/`confirmRemoveOffline` 全部在 `host.launch` 内调用并把 `TransferStore.remove` / `OfflineStore.remove` 包 `withContext(Dispatchers.IO)`。
+- **护栏** `android/app/src/test/java/com/linnaspro/app/DbThreadingTest.kt`（9 例）：`mainThreadQueries开关已移除且全仓无残留`（walk `src/main`）、`OfflineStore提供主线程安全的内存索引`、`PlaybackStore提供主线程安全的续播缓存`、`App启动时后台预热两个缓存`、`播放器不再同步查库或扫离线目录`、`文件与媒体Tab不再同步扫离线目录`（`badCalls()` 允许上一行是 `withContext(` 的换行写法）、`传输Tab所有改库操作都在协程里`、`离线缓存页不再在主线程采集状态`、`传输服务状态变更是挂起函数`。
+- **踩坑**：① `patch` 脚本重跑会重复插入——第二次执行同一段 `old` 若在 `new` 里也出现会二次匹配，必须用「新文本已存在则跳过」判据；② 注释里出现 `allowMainThreadQueries` 字面量会让「全仓无残留」护栏失败。
+- **验证**：`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL（2m4s；518 → 527 例，含 `DbThreadingTest` 9 例；lint 0 error）。产物 `release/linNasPro-1.9.96-release.apk`。
+
+### B7 已处理记录（1.9.97 / versionCode 199）
+
+- **为什么**：`?token=` 进 URL 后会被服务端访问日志、反向代理缓存、`Referer`、以及「复制链接」带出去；局域网里同 WiFi 抓到一次 URL 就等于拿到口令。
+- **拦截器**：`HttpCore.serverTokenInterceptor()` 只在 `host:port` 与服务端一致时加 `X-Token`（Coil 可能加载外链图片，不能无脑加）；已带同名头则短路。挂在 `SharedHttp.client` 与 `TransferHttp.client`。
+- **构造器去令牌**：`rawUrl` / `streamUrl` / `thumbUrl` / `zipUrl` / `spaceAttachmentUrl` / `vaultRawUrl` / `vaultThumbUrl` / `vaultUpload` / `vaultZip` / `vaultDownload` / 分块上传 / `absoluteUrl`（字幕）。
+- **必须显式加头的三处**（拿不到 OkHttp 拦截器）：`PlayerController` 的 `DefaultHttpDataSource.Factory().setDefaultRequestProperties(...)`、`Downloads.enqueue` 的 `DownloadManager.Request.addRequestHeader`、`VersionCheckActivity.fetchVersion()`。
+- **唯一保留 `withToken = true` 的地方**：`SpaceActivity.openExternally()` 的 `ACTION_VIEW`——外部应用无法自定义请求头，令牌只能进这一次性 URL（不复制、不外传）。`TokenUrlTest` 断言全仓只有这 1 处。
+- **护栏** `TokenUrlTest`（6 例）：直链类文件不得含 `withToken = true`、外部打开例外计数、播放器 / 下载器 `X-Token`、`serverTokenInterceptor` 定义与两处挂载、主机比对与短路、更新检查无 `?token=`。
+- **踩坑**：① 用 bash heredoc 传中文给 python 会按 cp936 写坏 `.kt` 里的中文（本次 `HttpCore.kt` 中招后整段重写）；中文补丁脚本必须用文件工具落盘再执行。② 同一行 KDoc 在仓库里有重复副本，`replace` 要显式指定 `count=2`，否则断言失败。
+- **验证**：`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL（1m53s，524 例、lint 0 error）、`:app:verifyRoborazziDebug` BUILD SUCCESSFUL（41 张基线未变）。产物 `release/linNasPro-1.9.97-release.apk`。
+
+### B8 已处理记录（1.9.98 / versionCode 200）
+
+- **范围说明**：评审文档没有独立的「第 6 章 交互收敛」，B8 条目取自第 2 章 §2.2/§2.3/§2.4 的 A-05 / A-06 / A-07 / A-14。多选模式、排序栏、`Sheet` → Compose、动效统一仍未做，留待 B8 之后。
+- **A-05 媒体页动作入口**：`TabHost.showEntryActions(e: Entry)`（跨 Tab 通道）→ `MainActivity` → `FileTabController.showRowActionsFor(e: Entry)`；`onRowMore(row, anchor)` 保留为「ListRow → Entry」的薄包装。`MediaScreen` 三层透传 `onRowMore`，`MediaCell`/`MediaRow` 用 `combinedClickable`（`@OptIn(ExperimentalFoundationApi::class)`），`MediaRow` 行尾 `IconButton(ic_more)`。
+- **A-06 搜索结果长按**：`SearchScreen(onRowMore)` → `SearchResultList` → `SearchRow(combinedClickable)`；`SearchActivity.showHitActions()` 先 `ServerFavorites.isFavorite` 再拼 `Sheet`，收藏文案随状态变（`action_favorite` / `action_unfavorite`），「打开所在目录」走 `MainActivity` + `open_vpath`（复用 `consumeOpenVpath`）。
+- **A-07 回收站排序**：`ui/trash/TrashScreen.kt` 的 `enum class TrashSort(val labelRes: Int) { TIME, NAME, SIZE; fun next() }` 与 `internal fun trashSorted(items: List<TrashItem>, sort: TrashSort)`（TIME 倒序 `trashedAt`、NAME 用 `compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }`、SIZE 倒序 `size`）；`TrashScreen(onSort)`，`SectionHeader(count, labelRes, onClick)` 整行 `clip + clickable`。
+- **A-14 筛选空态**：`FilesHeaderState.filtered`、`filterFiles()` 顺序改为「过滤 → applyAndSubmit → 置 filtered」，`FilesEmptyState(filtered = true, onClearFilters)` 显示 `files_empty_filtered_title/hint` 与可点 `ui_clear_filters`。
+- **新增字符串**（中英各 6 条）：`files_empty_filtered_title`、`files_empty_filtered_hint`、`trash_sort_name`、`trash_sort_size`、`search_action_open`、`search_action_open_parent`。
+- **护栏** `InteractionTest`（9 例）：`trashSorted` 三种排序 + `TrashSort.next()` 循环；源码断言 `TabHost.showEntryActions`、`MediaTabController` 用 `host.showEntryActions`、`MediaScreen` 含 `onLongClick` 与 `ic_more`、`SearchScreen` 含 `combinedClickable` 与 `onRowMore`、`FileTabController` 含 `headerState.filtered`、`FilesHeader` 含筛选空态文案与清除入口、`TrashScreen` 表头 `clickable`、`TrashActivity.rebuildRows()`。
+- **踩坑**：① `Sheet.row()` 第一个参数是 `iconRes`、第二个是必填 `title`，只传一个 lambda 编译不过。② `SearchResultList` 是独立 composable，`onRowMore` 必须逐层透传，只改 `SearchScreen` 会 `Unresolved reference`。③ `combinedClickable` 属 `ExperimentalFoundationApi`，用到它的 composable 必须 `@OptIn`。④ `SnapshotTest` 的 `MediaScreen(...)` 与 `SearchScreenTest` 的 `SearchScreen(...)` 新增参数后要同步补 `onRowMore = {}`。⑤ `TrashItem.libId` 是 `String` 不是 `Int`。
+- **验证**：`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL（1m40s，533 例、lint 0 error）；`:app:recordRoborazziDebug` BUILD SUCCESSFUL（37s），`files.png` / `settings.png` / `trash.png` 更新、30 张 `theme_*` 未变；`trash.png` 目视：表头 `Deleted · 0` 与右侧 `By deletion time ›`、保留天数提示卡、Restore all / Empty recycle bin 按钮均正常。产物 `release/linNasPro-1.9.98-release.apk`。
+
+### B9 单项收尾记录（1.9.99 / versionCode 201）
+
+按「先修可见的、再收数据自相矛盾的」顺序从剩余项里挑了三件：样式 05（主题入口）、A-16（扩展名集合）、A-17（体积格式化）。
+
+- **样式 05 / 二级页主题**：新增 `BaseThemedActivity`，`onCreate` 首行 `setTheme(ThemeStore.styleRes(this))`；`ScreenScaffold : BaseThemedActivity()` 并删掉自己那行 `setTheme`。**核对结论**：评审说的 8 个页面（`AuditActivity` / `UserAdminActivity` / `MaintenanceActivity` / `DevicesActivity` / `AlertsActivity` / `StorageActivity` / `LibraryAdminActivity` / `VersionCheckActivity`）都继承 `ScreenScaffold`，而 `ScreenScaffold.onCreate:571` 早在 1.9.40 前就有 `setTheme`（无一个覆写 `onCreate`）→ 评审是按文件 `grep` 漏了基类，实际没有活 bug。改动的价值是把这条约定钉在基类 + 用 `SizeThemeConsistencyTest.每个Activity都有主题入口` 挡住新页面漏套主题（该测试解析 manifest 的全部 `<activity>`，允许 `ScreenScaffold`/`BaseThemedActivity` 继承或显式 `setTheme(ThemeStore.styleRes)` / `Theme_LinNasPro_Player`）。
+- **A-16 / 扩展名单一来源**：`FileFilters` 删除 `VIDEO` / `IMAGE` / `AUDIO` / `ARCHIVE` 四个集合（原本无外部引用，且 `IMAGE` 缺 avif/svg、`AUDIO` 缺 opus/ape），`matches()` 改引用 `FileKinds.*`；`ui/trash/TrashScreen.kt` 删除 `imageExts/videoExts/audioExts` 改引用 `FileKinds`（并补 `import com.linnaspro.app.FileKinds`）；`FileKinds.IMAGE` 补 `tif` / `tiff`，避免收敛后回收站认不出 TIFF。
+- **A-17 / 体积文案单一实现**：`FileFormat` 新增 `sizeMB(mb: Long)` 与 `sizeMB(mb: Double)`（MB 口径也走 1024 进位）；委托改造 `TransferFormat.size`、`ShareIntake.humanSize`、`PlayerController.fmtSize`、`SpaceActivity.fmtSize`、`ui/home/HomeUiState.sizeTextMB`、`ui/tabs/FileTabController.fmtGB`、`LibraryAdminActivity.formatBytes`、`AddLibrarySheet.formatMb`、`StorageActivity.formatGB`。**顺带修 bug**：`FileTabController.fmtGB` 原为 `if (mb >= 1024) "%.1f TB" else "%.1f GB"`，把「GB 数 ≥ 1024」当成该进 TB → 剩 1.5 GB 的盘显示 `0.0 TB`。
+- **护栏**：新增 `android/app/src/test/java/com/linnaspro/app/SizeThemeConsistencyTest.kt` 5 例 —— `sizeMB走同一套进位`（含 `sizeMB(1536) == "1.5 GB"` 这个原 bug 用例）、`所有体积入口给出同一字符串`（`FileFormat` / `TransferFormat` / `ShareIntake.humanSize` 三入口同串）、`不再有本地体积格式化实现`（扫 `src/main` 全部 `.kt`，剥注释后不得再出现 `%.2f GB` / `%.0f GB` / `%.1f TB` / `%.0f MB` / `%.2f TB`）、`扩展名分类只有一份来源`、`每个Activity都有主题入口`。
+- **验证**：`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL（538 例全绿、lint 0 error）；`:app:recordRoborazziDebug` 46s，`files.png` / `settings.png` / `trash.png` 三张基线更新（体积小数位与首页容量口径变化），30 张 `theme_*` 未变；目视核对 `theme_light_home.png`（`537 GB / 2.1 TB`、`1.6 TB free`）与 `files.png`（`2.2 GB · 11-09 06:13`、`500.0 KB`）正常。
+- **未做（仍在剩余清单里）**：A-18（`Sheet` 82 处）、A-19/样式 10（空态 9 套）、样式 06~26 的其余项、安全 #1 TLS、#6、#12、#13 等、性能 #4 / #21。
