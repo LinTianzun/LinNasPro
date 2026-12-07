@@ -627,25 +627,29 @@ class TransferTabController(
 
     /** 离线缓存完成:直接播放本机文件(图片走系统查看器)。 */
     private fun playOffline(o: OfflineStore.Item) {
-        val f = OfflineStore.localFile(ctx, o.vpath, touch = true)
-        if (f == null) { host.toast(ctx.getString(R.string.ui_the_cached_file_no_longer_2)); return }
-        val ext = o.name.substringAfterLast('.', "").lowercase()
-        if (ext in FileKinds.IMAGE) { host.openOfflineGallery(o); return }
-        val (pl, idx) = host.playlistFor(o.vpath)
-        host.startPlayer("file://" + f.absolutePath, o.name, o.vpath, null, pl, idx)
+        // B5 补漏:离线缓存项的存在性是 Room 查询,必须进协程。
+        host.launch {
+            val f = withContext(Dispatchers.IO) { OfflineStore.localFile(ctx, o.vpath, touch = true) }
+            if (f == null) { host.toast(ctx.getString(R.string.ui_the_cached_file_no_longer_2)); return@launch }
+            val ext = o.name.substringAfterLast('.', "").lowercase()
+            if (ext in FileKinds.IMAGE) { host.openOfflineGallery(o); return@launch }
+            val (pl, idx) = host.playlistFor(o.vpath)
+            host.startPlayer("file://" + f.absolutePath, o.name, o.vpath, null, pl, idx)
+        }
     }
 
     /** 把应用内离线缓存另存到用户选的下载目录(SAF),方便在「文件」里找到。 */
     private fun exportOffline(o: OfflineStore.Item) {
-        val src = OfflineStore.localFile(ctx, o.vpath)
-        if (src == null) { host.toast(ctx.getString(R.string.ui_the_cached_file_no_longer)); return }
-        val tree = UiPrefs.downloadTreeUri(ctx)
-        if (tree.isBlank()) {
-            host.toast(ctx.getString(R.string.ui_choose_the_download_folder_first))
-            host.showDownloadDirDialog()
-            return
-        }
+        // B5 补漏:同上,查库放到 IO。
         host.launch {
+            val src = withContext(Dispatchers.IO) { OfflineStore.localFile(ctx, o.vpath) }
+            if (src == null) { host.toast(ctx.getString(R.string.ui_the_cached_file_no_longer)); return@launch }
+            val tree = UiPrefs.downloadTreeUri(ctx)
+            if (tree.isBlank()) {
+                host.toast(ctx.getString(R.string.ui_choose_the_download_folder_first))
+                host.showDownloadDirDialog()
+                return@launch
+            }
             val ok = copyToDownloadTree(tree, src, o.name)
             val where = UiPrefs.downloadTreeName(ctx).ifBlank { "下载目录" }
             host.toast(if (ok) "已另存到「$where」" else ctx.getString(R.string.ui_save_as_failed_please_retry))

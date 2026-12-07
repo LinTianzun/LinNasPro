@@ -3,6 +3,10 @@ package com.linnaspro.app
 import android.content.Context
 import com.linnaspro.app.data.AppDatabase
 import com.linnaspro.app.data.OfflineEntity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.security.MessageDigest
@@ -19,6 +23,9 @@ import java.security.MessageDigest
  */
 object OfflineStore {
     private val lock = Any()
+
+    /** 后台刷新最近访问时间用;主线程热路径只投递任务,不等待。 */
+    private val touchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     const val ST_QUEUED = "queued"
     const val ST_DOWNLOADING = "downloading"
@@ -155,6 +162,19 @@ object OfflineStore {
         val result = HashMap<String, File>()
         for (vp in vpaths) localFileCached(ctx, vp)?.let { result[vp] = it }
         return result
+    }
+
+    /**
+     * B5 补漏:主线程热路径刷新最近访问时间必须异步。
+     * 之前 `localFile(…, touch = true)` 内部 runBlocking 写 Room,播放页在 onCreate 里同步调用,
+     * 摘掉「允许主线程查库」的总开关后直接抛 IllegalStateException 崩在 PlayerActivity。
+     */
+    fun touchAsync(ctx: Context, vpath: String) {
+        if (vpath.isBlank()) return
+        val app = ctx.applicationContext ?: return
+        touchScope.launch {
+            runCatching { dao(app).touch(vpath, System.currentTimeMillis()) }
+        }
     }
 
     /** 主线程安全的已完成条目大小(播放器简介兜底用);未知返回 0。 */

@@ -391,3 +391,12 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **保险箱目录选择**：`showVaultTargetPicker` 改 `ChoiceSheetState`。每层 `load(path)` 都重建选项：首项「导入到此 · <当前路径>」（点它 `onPick(path)`）、非根目录时「返回上一级」、其后是 `vaultList(token, path)` 里的文件夹（`📁 name`，点它进下一层）。原 `NestedScrollView` + `LinearLayout` + `TextView` 自建列表整段删除。
 - **护栏**：`SheetDialogsTest` 557→561 例，新增 `批量删除确认走Compose确认弹层`、`保险箱解锁走密码输入弹层`（含 `val password: Boolean = false,` 与 `PasswordVisualTransformation()` 两处源码断言）、`保险箱目录选择走Compose单选弹层`（不得 `NestedScrollView(`，必须有 `ft_import_here` 与 `vault_up_one`）、`文件页只剩三处View弹层`（`Sheet(ctx` 计数必须等于 3，防止反弹）。
 - **剩余**：`FileTabController` 只剩 3 处 `Sheet(ctx` —— 收藏最近列表、内容搜索结果、搜索历史；三者都是「列表 + 少量开关」，下一步可整体换 `ChoiceSheet` / `ActionSheet`，之后 A-18 转无障碍（样式 07/08）。
+
+### B5 补漏：2.2.0 播放页闪退（2.2.1 / versionCode 207）
+
+- **现象**：2.2.0 里点视频进播放页直接崩，`java.lang.IllegalStateException: Cannot access database on the main thread`，堆栈 `PlayerActivity.onCreate` → `…runBlocking`。
+- **根因**：B5 摘掉 `AppDatabase` 的「允许主线程查库」开关时，`PlayerController.bind()` 这条主线程路径漏了 —— 里面对非直链、非保险箱的 vpath 执行 `OfflineStore.localFile(context, vp, touch = true)`，而 `localFile` 内部 `runBlocking { dao.get }` + `touch` 写库。`bind()` 由 `PlayerActivity.onCreate` 同步调用，于是必崩。**摘开关的价值正在于此：漏一处就立刻暴露，而不是安静 ANR。**
+- **修法**：`bind()` 改 `OfflineStore.localFileCached(context, vp)`（只读 `doneIndex` 内存索引 + `fileFor` stat），命中时调新增的 `OfflineStore.touchAsync(context, vp)` 把 `lastAccess` 投递到 `CoroutineScope(SupervisorJob() + Dispatchers.IO)`；`touchAsync` 对空白 vpath / 无 applicationContext 直接返回。
+- **同时修掉的同类点**：`ui/tabs/TransferTabController.playOffline`、`exportOffline` —— 都是 View 点击回调（主线程）里直接 `OfflineStore.localFile(...)`，已整体移进 `host.launch { withContext(Dispatchers.IO) { … } }`（`exportOffline` 的「下载目录未设置 → 弹选择框」逻辑一并搬进协程，行为不变）。
+- **护栏**：`DbThreadingTest` 新增 `播放页不在主线程查离线表`（`PlayerController.kt` 不得出现 `OfflineStore.localFile(`，必须用 `localFileCached(` 与 `touchAsync(`；`OfflineStore` 必须定义 `fun touchAsync(ctx: Context, vpath: String)`）与 `传输Tab离线播放与另存不在主线程查库`（两个函数体内必须有 `withContext(Dispatchers.IO)`）。
+- **教训（很重要）**：B5 只按「已知 13 处」清单改是不够的，摘开关后的第一批真机点击就是回归测试。凡是 `runBlocking` 封装的 `object`（`OfflineStore`/`PlaybackStore`/`FavoritesStore`）的**非 suspend** 方法，都要逐个确认调用方线程；`localFile`/`get`/`all` 这类名字最容易在 Activity 生命周期里被顺手调用。

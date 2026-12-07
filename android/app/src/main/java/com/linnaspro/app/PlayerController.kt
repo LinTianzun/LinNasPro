@@ -1900,7 +1900,10 @@ class PlayerController(private val host: PlayerHost) {
             vaultUrlFor(vp)
         } else {
             val ext = vp.substringAfterLast('.', "").lowercase()
-            val local = if (ignoreLocal) null else OfflineStore.localFile(context, vp, touch = true)
+            // B5 补漏:这里是 bind() 的主线程路径(onCreate 里同步调用),只能读内存索引。
+            val local = if (ignoreLocal) null else OfflineStore.localFileCached(context, vp).also {
+                if (it != null) OfflineStore.touchAsync(context, vp)
+            }
             when {
                 local != null -> "file://" + local.absolutePath
                 ext in TRANS_CODE || wantTranscode -> {

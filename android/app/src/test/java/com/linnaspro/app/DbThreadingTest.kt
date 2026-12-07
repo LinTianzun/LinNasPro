@@ -154,4 +154,35 @@ class DbThreadingTest {
         }
         assertTrue(src.contains("import kotlinx.coroutines.withContext"))
     }
+
+    /**
+     * 2.2.1 回归:播放页在 onCreate 里同步走 `bind()`,那里只能读内存索引。
+     * 2.2.0 之前 `bind()` 调 `OfflineStore.localFile(…, touch = true)` 内部 runBlocking 写 Room,
+     * 摘掉 allowMainThreadQueries 后直接崩在 PlayerActivity。
+     */
+    @Test
+    fun 播放页不在主线程查离线表() {
+        val src = read("PlayerController.kt")
+        assertFalse(
+            "PlayerController must not call OfflineStore.localFile( on the player path",
+            src.contains("OfflineStore.localFile("),
+        )
+        assertTrue("player path must use the in-memory index", src.contains("OfflineStore.localFileCached("))
+        assertTrue("player path must refresh lastAccess asynchronously", src.contains("OfflineStore.touchAsync("))
+        val store = read("OfflineStore.kt")
+        assertTrue("OfflineStore must expose touchAsync", store.contains("fun touchAsync(ctx: Context, vpath: String)"))
+    }
+
+    /** 2.2.1 回归:传输 Tab 的「播放缓存 / 另存缓存」是点击回调,查库必须进协程。 */
+    @Test
+    fun 传输Tab离线播放与另存不在主线程查库() {
+        val src = read("ui/tabs/TransferTabController.kt")
+        for (fn in listOf("private fun playOffline(", "private fun exportOffline(")) {
+            val start = src.indexOf(fn)
+            assertTrue("找不到 $fn", start >= 0)
+            val body = src.substring(start, src.indexOf("\n    }", start))
+            assertTrue("$fn 里直接同步查库了", !body.contains("= OfflineStore.localFile(") || body.contains("withContext(Dispatchers.IO)"))
+            assertTrue("$fn 没把查库放进 withContext(Dispatchers.IO)", body.contains("withContext(Dispatchers.IO)"))
+        }
+    }
 }
