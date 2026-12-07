@@ -4,6 +4,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -76,7 +77,7 @@ internal fun LinNasProClient.abortUpload(uploadId: String) {
 }
 
 /** 从本地文件上传。 */
-internal fun LinNasProClient.upload(
+internal suspend fun LinNasProClient.upload(
     source: java.io.File,
     vpathDir: String,
     onProgress: (Long) -> Unit = {},
@@ -84,7 +85,7 @@ internal fun LinNasProClient.upload(
 ): String = upload(source.length(), vpathDir, source.name, { java.io.FileInputStream(source) }, onProgress, control)
 
 /** 从任意输入流上传(ContentResolver 等)。 */
-internal fun LinNasProClient.upload(
+internal suspend fun LinNasProClient.upload(
     streamFactory: () -> InputStream,
     size: Long,
     name: String,
@@ -95,7 +96,7 @@ internal fun LinNasProClient.upload(
     rateLimit: (() -> Long)? = null,
 ): String = upload(size, vpathDir, name, streamFactory, onProgress, control, rateLimit)
 
-internal fun LinNasProClient.upload(
+internal suspend fun LinNasProClient.upload(
     size: Long,
     vpathDir: String,
     name: String,
@@ -175,7 +176,7 @@ internal fun LinNasProClient.upload(
             if (rate > 0) {
                 val expectMs = (sent - pacedFrom) * 1000 / rate
                 val elapsed = System.currentTimeMillis() - pacedAt
-                if (expectMs > elapsed) Thread.sleep(expectMs - elapsed)
+                if (expectMs > elapsed) delay(expectMs - elapsed) // 非阻塞让出:限速不再占死协程线程
             }
         }
     }

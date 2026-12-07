@@ -19,6 +19,9 @@ import com.linnaspro.app.devices
 import com.linnaspro.app.ServerConfig
 import java.util.concurrent.TimeUnit
 import com.linnaspro.app.upload
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import com.linnaspro.app.backupCommand
 import com.linnaspro.app.backupExists
 import com.linnaspro.app.backupPrefs
@@ -403,7 +406,9 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                     ctx.contentResolver.openInputStream(item.uri)
                         ?: throw java.io.IOException("无法读取 ${item.displayName}")
                 }
-                client.upload(factory, size, item.displayName, dir, rateLimit = { com.linnaspro.app.upload.UploadService.limitBytesPerSec() })
+                // upload 为 suspend(限速用 delay 非阻塞):WorkManager 线程只做桥接,
+                // 实际上传跑在 IO 线程,delay 让出的是 IO 线程而非工作线程。
+                runBlocking { withContext(Dispatchers.IO) { client.upload(factory, size, item.displayName, dir, rateLimit = { com.linnaspro.app.upload.UploadService.limitBytesPerSec() }) } }
                 BackupConfig.markUploaded(ctx, item.key)
                 newKeys += item.key
                 uploaded++
