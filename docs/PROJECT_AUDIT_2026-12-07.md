@@ -222,7 +222,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 ### P1 — 性能与并发正确性
 | ID | 任务 | 组件 | effort | 状态 | 验收 |
 |---|---|---|---|---|---|
-| ~~T-06~~ | ~~传输页改 Room Flow + DiffUtil，取消 1s tick~~ | android | — | **已修（撤销）** | `TransferTabController` 已 IO 取数 + 防重入；建议补一条「主线程零 runBlocking」守卫测试固化 |
+| ~~T-06~~ | ~~传输页改 Room Flow + DiffUtil，取消 1s tick~~ | android | — | **已修 + 守卫固化** | `TransferTabController` 已 IO 取数 + 防重入；`PerfBudgetTest.uiLayerNeverBlocksMainThread`（扫描 ui/ 全部 .kt，注释行排除，runBlocking 只减不增）锁住主线程零阻塞 |
 | T-07 | Web 轮询生命周期（hidden 暂停 + 退避） | web | M | **已修（复核）** | 任务中心已迁移 SSE（`stores/tasks.ts` `openTaskStream` + 250ms 事件合并 + 3s 重连 + 401 停止）；残留的 600×500ms 循环只在 `waitForZipUrl` zip 下载等待兜底里，有界设计 |
 | T-08 | Web `client.ts` 请求超时 + 上传背压 | web | M | **已完成**（超时部分） | `client.ts` 默认 30s 超时（AbortController + 调用方 signal 透传），rawBody 分块上传默认不超时（取消按钮负责中断）；超时抛 `ApiError(0,'请求超时…')` 且不吞 ApiError 状态码。上传背压（有界队列）仍未做 |
 | T-09 | `ServerConfig` 静态会话态加同步 / 收敛到单例 | android | M | **已完成**（2026-12-07，`sessionLock` + `setSession` 原子写） | 并发读改写测试 |
@@ -331,6 +331,8 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | **T-37**（Android 服务层测试批） | **T-24**：新增 `UploadServiceStateMachineTest`（12 例：入队/暂停/恢复/取消/restore 语义——RUNNING/QUEUED 恢复为已暂停、完成与取消丢弃/clearFinished 只清完成与取消/retryFailed 只重试失败态/failedCount 与 observeFailedCount）、`PlayerPlaylistTest`（6 例，Robolectric）、`OfflineStateTest`（stateOf/stateRank）。主源码配套：`UploadService` 加 `startForTests`（不 kick 服务的确定性入队钩子，生产不调）与 `resetQueueForTests`，`queue`/`PREF_TASKS` 放宽为 internal；`PlayerController.parsePlaylist` 提为 companion internal 并修 null-vpath（`optString` 对 JSON null 返回字面量 "null" 会混进播放列表，改 `opt` + `JSONObject.NULL` 判断）；`OfflineDownloader.stateOf/stateRank` 改 internal。发版 2.4.15/vc226（release 包已出）。 | `:app:testDebugUnitTest` 全绿（全套 XML failures=0）；`scripts/release.ps1 -AndroidOnly` 成功 |
 | **T-38**（P-2 非阻塞限速批） | **P-2**：`ClientUpload.upload()` 三个重载转 `suspend`，限速 pacing 的 `Thread.sleep` 换 `delay()`（限速等待让出协程线程，不再占死 OkHttp/IO 线程；多上传并发时互不拖累）；`PhotoBackup`（WorkManager `doWork` 非 suspend）以 `runBlocking { withContext(Dispatchers.IO) }` 桥接，实际上传跑 IO 线程。发版 2.4.17/vc228（release 包已出）。 | `:app:testDebugUnitTest` 全绿；`scripts/release.ps1 -AndroidOnly` 成功 |
 | **T-39**（Android 排版令牌批） | **T-19**：ui/ 下 44 个 Compose 屏的 396 处裸 `fontSize = N.sp` 全部收敛到 `LinNasType` 八档令牌（10/11→OVERLINE、12→CAPTION、13→BODY_SMALL、14/15→BODY、17→SUBTITLE、20→TITLE、24→HEADLINE），`lineHeight`/`letterSpacing` 保持原值；`fontSize` 离格字面量清零（12→158 全部 CAPTION、13→119 全部 BODY_SMALL 等）。新增 `TypographyGuardTest` 棘轮（裸 sp 只减不增，基线 425；`LinNasTypeScaleIsReferenced` 守令牌表存在），AGENTS.md 护栏清单登记。发版 2.4.19/vc230（release 包已出）。 | `:app:testDebugUnitTest` 全绿（TypographyGuardTest 2/2、I18nGuardTest 3/3、ColorTokenGuardTest 2/2、LazyComposeTest 3/3）；`scripts/release.ps1 -AndroidOnly` 成功 |
+
+| **T-40**（主线程守卫批） | **T-06 收尾**：`PerfBudgetTest.uiLayerNeverBlocksMainThread` 棘轮——扫描 `ui/` 全部 .kt（剥 `//`、`/*`、`*` 注释行），任何 `runBlocking` 调用即红（断言消息带文件名与行原文）；另断言 `TransferTabController` 仍走 `withContext(Dispatchers.IO)` 取数。纯测试提交，不发版（主源码无改动）。 | `:app:testDebugUnitTest` 全绿（PerfBudgetTest 12/12） |
 
 > **T-05 选型说明**：最初候选是「短时效签名 URL」与「`?token=` 加 TTL + 来源绑定」。两者都要新增签名密钥与过期逻辑，且 Android 外部播放器、旧书签仍得留 query 兜底，收益有限。改走 **HttpOnly Cookie** 的好处是令牌彻底离开 URL（历史/referrer/代理日志都不留痕），且不改动任何媒体接口签名；代价是需要一条 CSRF 边界规则——**Cookie 只对 GET/HEAD 生效**，写操作必须带 `X-Token`，这条已由 `TestMediaCookieIgnoredOnWriteMethods` 钉死。
 
