@@ -4,9 +4,12 @@ param(
     [switch]$Overwrite,
     [switch]$ServerOnly,
     [switch]$AndroidOnly,
-    # 出 release 签名包（R8 混淆 + release keystore），而不是 debug 包。
+    # 向后兼容的冗余开关：release 签名包（R8 混淆 + release keystore）已经是默认产物，
+    # 保留它只为让旧命令 / 旧文档不失效。
     [switch]$Release,
-    # 未配置签名密钥时，允许 -Release 回退成 debug 签名（仅本地验证用）。
+    # 显式出 debug 包（可调试、可接 logcat；仅供本地验证，正式分发一律用默认 release 包）。
+    [switch]$DebugBuild,
+    # 未配置签名密钥时，允许 release 构建回退成 debug 签名（仅本地验证用）。
     [switch]$AllowDebugSigning
 )
 
@@ -16,6 +19,12 @@ if ($ServerOnly -and $AndroidOnly) {
 }
 if ($Release -and $ServerOnly) {
     throw "-Release only applies to the Android build; it cannot be combined with -ServerOnly."
+}
+if ($DebugBuild -and $ServerOnly) {
+    throw "-DebugBuild only applies to the Android build; it cannot be combined with -ServerOnly."
+}
+if ($DebugBuild -and $AllowDebugSigning) {
+    throw "-DebugBuild already builds a debug-signed APK; drop -AllowDebugSigning."
 }
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -63,8 +72,8 @@ function Test-ReleaseSigningConfigured {
     return $true
 }
 
-$androidBuildType = if ($Release) { "release" } else { "debug" }
-if ($Release -and -not $AllowDebugSigning -and -not (Test-ReleaseSigningConfigured)) {
+$androidBuildType = if ($DebugBuild) { "debug" } else { "release" }
+if (-not $DebugBuild -and -not $AllowDebugSigning -and -not (Test-ReleaseSigningConfigured)) {
     throw @"
 release 签名未配置。请任选一种方式后重试：
   1) 设置环境变量 LINNAS_KEYSTORE_FILE / LINNAS_KEYSTORE_PASSWORD / LINNAS_KEY_ALIAS / LINNAS_KEY_PASSWORD
@@ -149,7 +158,7 @@ try {
     if (-not $ServerOnly) {
         Push-Location $androidDir
         try {
-            $gradleTask = if ($Release) { ":app:assembleRelease" } else { ":app:assembleDebug" }
+            $gradleTask = if ($DebugBuild) { ":app:assembleDebug" } else { ":app:assembleRelease" }
             & $GradleCommand --no-daemon $gradleTask
             if ($LASTEXITCODE -ne 0) {
                 throw "Android $gradleTask failed."
@@ -159,10 +168,10 @@ try {
             Pop-Location
         }
 
-        $androidBuildArtifact = if ($Release) {
-            Join-Path $androidDir "app/build/outputs/apk/release/app-release.apk"
-        } else {
+        $androidBuildArtifact = if ($DebugBuild) {
             Join-Path $androidDir "app/build/outputs/apk/debug/app-debug.apk"
+        } else {
+            Join-Path $androidDir "app/build/outputs/apk/release/app-release.apk"
         }
         if (-not (Test-Path $androidBuildArtifact)) {
             throw "Android APK was not produced at $androidBuildArtifact."
