@@ -72,7 +72,7 @@ import java.util.Locale
 
 /** 「更多」面板第一段的六个入口。 */
 enum class PlayerMoreAction {
-    SPEED, SUBTITLE, ASPECT, PIP, EXTERNAL, ROTATE, SETTINGS
+    SPEED, SUBTITLE, AUDIO, ASPECT, PIP, EXTERNAL, ROTATE, SETTINGS
 }
 
 /** 播放设置:快进 / 快退步长候选(秒),与 uiPrefs 的 `player_seek_step` 同源。 */
@@ -332,6 +332,7 @@ internal fun ColumnScope.PlayerMoreSections(
         val entries = listOf(
             Triple(R.drawable.ic_player_speed, stringResource(R.string.player_more_speed), PlayerMoreAction.SPEED),
             Triple(R.drawable.ic_player_subtitle, stringResource(R.string.player_subtitle), PlayerMoreAction.SUBTITLE),
+            Triple(R.drawable.ic_player_audio, stringResource(R.string.player_audio), PlayerMoreAction.AUDIO),
             Triple(R.drawable.ic_player_aspect, stringResource(R.string.player_aspect), PlayerMoreAction.ASPECT),
             Triple(R.drawable.ic_player_pip, stringResource(R.string.player_pip), PlayerMoreAction.PIP),
             Triple(R.drawable.ic_player_external, stringResource(R.string.player_external), PlayerMoreAction.EXTERNAL),

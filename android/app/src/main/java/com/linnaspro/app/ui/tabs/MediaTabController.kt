@@ -65,6 +65,9 @@ class MediaTabController(
     private var loadSeq = 0
     private var nextOffset = 0
     private var pageLoading = false
+
+    /** 翻页失败后的退避到期时间(评审 P2:以前失败一次就永久关掉 canLoadMore)。 */
+    private var pageRetryAt = 0L
     private var prefetching = false
 
     /** 各类型(按库区分)最近一次加载结果:视频 / 图片 / 音频之间切换时先复用。 */
@@ -76,6 +79,9 @@ class MediaTabController(
 
     private companion object {
         const val CACHE_MS = 60_000L
+
+        /** 翻页失败后的重试退避(毫秒)。 */
+        const val PAGE_RETRY_BACKOFF_MS = 5_000L
 
         /** 单次拉取条数:300 比 100 减少请求次数,首屏仍然很快。 */
         const val PAGE_SIZE = 300
@@ -270,6 +276,7 @@ class MediaTabController(
     /** 取下一页:首屏静默渲染骨架屏,翻页时显示底部转圈。 */
     private fun fetchPage(seq: Int) {
         if (pageLoading) return
+        if (System.currentTimeMillis() < pageRetryAt) return
         pageLoading = true
         if (nextOffset > 0) screen.loadingMore = true
         host.launch {
@@ -280,9 +287,16 @@ class MediaTabController(
                     pageLoading = false
                     screen.loading = false
                     screen.loadingMore = false
-                    screen.canLoadMore = false
-                    // 第一页失败才进错误态;翻页失败就静默停住,列表仍可用。
-                    if (nextOffset == 0) screen.error = true
+                    if (nextOffset == 0) {
+                        // 第一页失败进错误态,给整页重试入口。
+                        screen.canLoadMore = false
+                        screen.error = true
+                    } else {
+                        // 评审 P2:翻页失败以前把 canLoadMore 关死,列表就永久停在半截;
+                        // 现在保留可继续加载,只做 5 秒退避,避免触底时每帧重试。
+                        pageRetryAt = System.currentTimeMillis() + PAGE_RETRY_BACKOFF_MS
+                        screen.canLoadMore = true
+                    }
                 }
                 return@launch
             }

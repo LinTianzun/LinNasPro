@@ -463,8 +463,16 @@ class ShareReceiverActivity : ComponentActivity() {
                 }
                 state.applyDir(dir)
                 files.forEach { f ->
+                    val uri = Uri.parse(f.uri)
+                    // 评审 P2:系统分享给的 URI 授权默认只在本进程有效,上传却在后台服务里跑;
+                    // 不持久化就会在服务里 SecurityException(前台看起来"已加入队列"但必失败)。
+                    runCatching {
+                        contentResolver.takePersistableUriPermission(
+                            uri, Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
                     UploadService.startUpload(
-                        this@ShareReceiverActivity, Uri.parse(f.uri), f.name, f.size, dir,
+                        this@ShareReceiverActivity, uri, f.name, f.size, dir,
                     )
                 }
                 if (cancelRequested) return@launch

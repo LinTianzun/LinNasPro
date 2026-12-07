@@ -152,6 +152,11 @@ class ImageActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
+        // 评审 P1/P2:图片浏览(含保险箱图片)禁止截屏 / 录屏。
+        window.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_SECURE,
+            android.view.WindowManager.LayoutParams.FLAG_SECURE,
+        )
         // 内容延伸到系统栏下方,图片全屏铺满。
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_image)

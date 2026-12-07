@@ -134,6 +134,12 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
         if (::controller.isInitialized) controller.onNewIntent(intent)
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // 评审 P2:按 Home 时自动进画中画(仅播放中、且设备支持时)。
+        if (::controller.isInitialized) controller.onUserLeaveHintEnterPip()
+    }
+
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         if (::controller.isInitialized) controller.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)

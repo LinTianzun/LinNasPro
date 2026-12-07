@@ -63,6 +63,9 @@ class VaultActivity : AppCompatActivity() {
 
     private val client = LinNasProClient()
     private var vt: String? = null
+
+    /** 起子页面(播放器 / 看图)时置位,避免子页面把本页推到后台就立刻自锁。 */
+    private var suppressAutoLock = false
     private var vaultPath: String = ""   // 当前所在子目录(相对保险箱根,""=根)
     /** 本次进入页面是否用的是进程内保留的会话 token(服务端拒绝时用于退回解锁)。 */
     private var resumedFromSession = false
@@ -104,6 +107,11 @@ class VaultActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
+        // 评审 P1/P2:保险箱内容禁止截屏 / 录屏(FLAG_SECURE 也会挡住最近任务预览)。
+        window.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_SECURE,
+            android.view.WindowManager.LayoutParams.FLAG_SECURE,
+        )
         Prefs.init(applicationContext)
         setContent {
             LinNasTheme {
@@ -182,8 +190,16 @@ class VaultActivity : AppCompatActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        // 评审 P2:退到后台就锁定,不留一个已解锁的保险箱在任务栈里(切到别的 App 时进程可能长期挂后台)。
+        // 播放/查看保险箱内文件会起子页面,那种情况由子页面负责,不在这里误锁。
+        if (!isChangingConfigurations && !suppressAutoLock && vt != null) lockNow()
+    }
+
     override fun onResume() {
         super.onResume()
+        suppressAutoLock = false
         // 设置里已关闭生物识别时,顺手清掉已保存的保险箱密码——
         // 关掉开关后残留的凭据不该继续留在磁盘上;正常退出/返回不动它。
         if (!BiometricGate.isEnabled(this)) {
@@ -680,6 +696,8 @@ class VaultActivity : AppCompatActivity() {
         val token = vt ?: return
         val ext = e.name.substringAfterLast('.', "").lowercase()
         val url = client.vaultRawUrl(token, rel)
+        // 起子页面(看图/播放)时先压住自动锁定:否则本页一 onStop 就会把刚解锁的会话锁掉。
+        suppressAutoLock = true
         // 最近访问落库是 Room 写入,放协程里做,不阻塞点击后的跳转。
         lifecycleScope.launch {
             FavoritesStore.touchRecent(

@@ -178,6 +178,9 @@ class PlayerController(private val host: PlayerHost) {
 
         /** linnas_ui 开关键(1.9.59 统一命名,规格见 C5):倍速 / 自动连播 / 后台播放。 */
         private const val PREF_SPEED = "player_speed"
+
+        /** 字幕选择(评审 P2):空=跟随默认中文轨,off=关闭,其余为轨标识,跨集/跨视频记住。 */
+        private const val PREF_SUBTITLE = "player_subtitle"
         private const val PREF_AUTOPLAY_NEXT = "player_autoplay_next"
         private const val PREF_BACKGROUND = "player_background"
 
@@ -813,9 +816,16 @@ class PlayerController(private val host: PlayerHost) {
         if (vp.startsWith(VAULT_PREFIX)) return null
         val tracks = try { client.subtitles(vp) } catch (_: Exception) { return null }
         if (tracks.isEmpty()) return null
-        val pick = tracks.firstOrNull { it.lang.startsWith("zh") } ?: tracks.first()
+        // 评审 P2:字幕开关 / 语言选择以前每集都回到默认,用户每集都要重选一次。
+        val pref = uiPrefs.getString(PREF_SUBTITLE, "") ?: ""
+        if (pref == "off") return null
+        val pick = (if (pref.isNotBlank()) tracks.firstOrNull { subtitleKey(it) == pref } else null)
+            ?: tracks.firstOrNull { it.lang.startsWith("zh") } ?: tracks.first()
         return try { client.absoluteUrl(pick.url) } catch (_: Exception) { null }
     }
+
+    /** 字幕轨的稳定标识(语言 + 名称 + 标签),用于跨集记住用户的选择。 */
+    private fun subtitleKey(t: SubtitleTrack): String = "${t.lang}|${t.name}|${t.label}"
 
     private fun updateTitleWithIndex(name: String) {
         // playIdx < 0(单文件、未定位到列表项)时不显示 n/N 前缀,避免出现「0/72」
@@ -1044,14 +1054,62 @@ class PlayerController(private val host: PlayerHost) {
         }
         showOptionSheet("字幕", labels, checked) { index ->
             if (index == 0) {
+                // 主动关闭 = 记住「关」,后续集/视频也不再自动挂字幕。
+                uiPrefs.edit().putString(PREF_SUBTITLE, "off").apply()
                 applySubtitle(null)
             } else {
                 val track = subTracks.getOrNull(index - 1)
                 val url = try { track?.let { client.absoluteUrl(it.url) } } catch (_: Exception) { null }
+                track?.let { uiPrefs.edit().putString(PREF_SUBTITLE, subtitleKey(it)).apply() }
                 applySubtitle(url)
             }
             dismissPlayerSheets()
         }
+    }
+
+    /** 音轨面板(评审 P2):多音轨视频可以切音轨;只对当前播放项生效,换集自动清除。 */
+    private fun showAudioTrackPanel() {
+        handler.removeCallbacks(hideControlsRunnable)
+        val p = player ?: return
+        val groups = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        val labels = mutableListOf<String>()
+        val overrides = mutableListOf<androidx.media3.common.TrackSelectionOverride>()
+        for (g in groups) {
+            for (i in 0 until g.length) {
+                labels.add(audioTrackLabel(g.getTrackFormat(i), labels.size + 1))
+                overrides.add(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i))
+            }
+        }
+        when {
+            labels.isEmpty() -> { host.toast(activity.getString(R.string.player_no_audio_track)); return }
+            labels.size == 1 -> { host.toast(activity.getString(R.string.player_single_audio_track)); return }
+        }
+        val current = p.trackSelectionParameters.overrides.values.firstOrNull()
+            ?.trackIndices?.firstOrNull() ?: 0
+        showOptionSheet(activity.getString(R.string.player_audio), labels, current) { index ->
+            overrides.getOrNull(index)?.let { override ->
+                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                    .setOverrideForType(override)
+                    .build()
+            }
+            dismissPlayerSheets()
+        }
+    }
+
+    /** 音轨显示名:优先容器里的语言/标题,退化到「音轨 N」。 */
+    private fun audioTrackLabel(format: androidx.media3.common.Format, ordinal: Int): String {
+        val name = format.label?.takeIf { it.isNotBlank() }
+            ?: format.language?.takeIf { it.isNotBlank() && it != "und" }
+        val channels = if (format.channelCount > 0) " · ${format.channelCount}ch" else ""
+        return (name ?: activity.getString(R.string.player_audio_track_ordinal, ordinal)) + channels
+    }
+
+    /** 画中画(评审 P2):按 Home 离开时自动进小窗,而不是把播放丢到后台。 */
+    fun onUserLeaveHintEnterPip() {
+        if (!host.supportsPip() || host.isInPipMode()) return
+        val p = player ?: return
+        if (!p.isPlaying) return
+        enterPictureInPictureIfPossible()
     }
 
     private fun applySubtitle(sub: String?) {
@@ -1158,6 +1216,7 @@ class PlayerController(private val host: PlayerHost) {
         when (action) {
             PlayerMoreAction.SPEED -> showSpeedPanel()
             PlayerMoreAction.SUBTITLE -> showSubtitlePanel()
+            PlayerMoreAction.AUDIO -> showAudioTrackPanel()
             PlayerMoreAction.ASPECT -> cycleResize()
             PlayerMoreAction.PIP -> enterPictureInPictureIfPossible()
             PlayerMoreAction.EXTERNAL -> openExternalPlayer()
@@ -1903,6 +1962,8 @@ class PlayerController(private val host: PlayerHost) {
         force: Boolean = false,
     ) {
         val p = player ?: return
+        // 评审 P2:换视频时清掉音轨覆盖,否则上一集选的音轨会串到本集。
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().build()
         playbackKey = vp
         currentSubtitleUrl = sub
         transcodeMode = false

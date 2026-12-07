@@ -60,6 +60,11 @@ class SharesActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
+        // 评审 P1/P2:分享链接列表含可访问凭据,禁止截屏 / 录屏。
+        window.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_SECURE,
+            android.view.WindowManager.LayoutParams.FLAG_SECURE,
+        )
         Prefs.init(applicationContext)
         setContentView(R.layout.activity_shares)
         hint = findViewById(R.id.sharesHint)

@@ -276,7 +276,9 @@ object OfflineDownloader {
         synchronized(scheduleLock) {
             for (item in OfflineStore.all(app)) {
                 if (item.status != OfflineStore.ST_DOWNLOADING) continue
-                OfflineStore.put(app, item.copy(status = OfflineStore.ST_PAUSED, msg = "", taskId = ""))
+                // 评审 P2:进程被杀时正在跑的条目以前一律复位成 PAUSED,用户得手动一个个点继续;
+                // 这些不是用户主动暂停的,直接重新排队,交给下面的 pump 自动续传(带断点续传)。
+                OfflineStore.put(app, item.copy(status = OfflineStore.ST_QUEUED, msg = "", taskId = ""))
             }
             enforceLimitLocked(app)
             pump(app)

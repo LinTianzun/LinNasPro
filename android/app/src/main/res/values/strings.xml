@@ -19,6 +19,10 @@
     <string name="player_pip">画中画</string>
     <string name="player_speed">倍速</string>
     <string name="player_speed_toast">当前倍速 %1$s</string>
+    <string name="player_audio">音轨</string>
+    <string name="player_no_audio_track">当前视频没有可选音轨</string>
+    <string name="player_single_audio_track">当前视频只有一条音轨</string>
+    <string name="player_audio_track_ordinal">音轨 %1$d</string>
     <string name="player_subtitle">字幕</string>
     <string name="trash_empty_action">清空</string>
     <string name="trash_empty_hint">回收站是空的</string>

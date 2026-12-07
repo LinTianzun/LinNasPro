@@ -267,10 +267,12 @@ class TransferService : Service() {
                 }
                 val body = resp.body ?: throw IOException("服务器返回空响应")
                 val contentLength = body.contentLength()
+                // 评审 P2:服务端没按 Range 返回(200)时要从头写,所以先把 startAt 归零再算 total,
+                // 否则 total 被算成「旧偏移 + 全长」,进度条永远到不了 100%。
+                if (resp.code != 206 && startAt > 0) startAt = 0
                 val total = if (contentLength > 0) startAt + contentLength else item.total
                 val from = if (resp.code == 206) startAt else 0L
                 val expected = if (contentLength > 0) contentLength else -1L
-                if (resp.code != 206 && startAt > 0) startAt = 0
 
                 val opened: OutputStream
                 if (treeUri.isNotBlank()) {

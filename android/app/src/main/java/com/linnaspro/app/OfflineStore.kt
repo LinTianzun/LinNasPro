@@ -265,7 +265,14 @@ object OfflineStore {
 
     /** 清理所有记录(不动已下载文件之外的其它数据)。 */
     fun clearAll(ctx: Context) {
-        synchronized(lock) { runBlocking { dao(ctx).clearAll() } }
+        synchronized(lock) {
+            // 评审 P2:先前只清表,没删磁盘文件,「清空离线缓存」后空间一点没回来。
+            for (e in all(ctx)) {
+                runCatching { fileFor(ctx, e.vpath).delete() }
+                runCatching { partFor(ctx, e.vpath).delete() }
+            }
+            runBlocking { dao(ctx).clearAll() }
+        }
         doneIndex = emptyMap()
     }
 

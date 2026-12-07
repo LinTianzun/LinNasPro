@@ -19,6 +19,10 @@
     <string name="player_pip">Picture in picture</string>
     <string name="player_speed">Speed</string>
     <string name="player_speed_toast">Speed %1$s</string>
+    <string name="player_audio">Audio track</string>
+    <string name="player_no_audio_track">This video has no selectable audio track</string>
+    <string name="player_single_audio_track">This video has only one audio track</string>
+    <string name="player_audio_track_ordinal">Track %1$d</string>
     <string name="player_subtitle">Subtitles</string>
     <string name="trash_empty_action">Empty</string>
     <string name="trash_empty_hint">Recycle bin is empty</string>
