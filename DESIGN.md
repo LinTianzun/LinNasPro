@@ -45,6 +45,26 @@
 **Material3 色槽映射（B3 起）**：`LinNasTheme` 在 `darkColorScheme(...)` / `lightColorScheme(...)` 之上再 `copy()` 一次，把 `surfaceContainer` / `surfaceContainerHigh` / `surfaceContainerHighest` / `surfaceContainerLow` / `surfaceContainerLowest` / `inverseSurface` / `inverseOnSurface` / `outlineVariant` / `secondary*` / `tertiary*` / `errorContainer` / `onError` 全部对齐到本表——M3 默认容器色是紫灰色，不对齐就会让所有 `AlertDialog`、底部弹层出现紫灰底（评审「样式 01」）。
 非主题化组件色（如对话空间输入框描边 `space_input_stroke`）归在 `tokens.json` 的 `androidComponentColors`，同样由 `scripts/gen-tokens.mjs` 生成，**不要手改 `colors.xml`**（重跑脚本会覆盖）。
 
+### 1.7 固定强调色与遮罩（`androidComponentColors`）
+
+有些颜色**不该跟着主题变**：存储库图例、文件类型、设置分类、弹层背后的遮罩。它们也放在
+`design/tokens.json` 的 `androidComponentColors` 里，生成到 `colors.xml`，Compose 侧统一从
+`compose/LinNasAccents.kt` 取，**任何界面代码都不要再写 `Color(0xFF......)`**
+（`ColorTokenGuardTest` 是只减不增的棘轮，基线在 `android/app/src/test/resources/color-baseline.txt`）。
+
+| 资源 | 值 | 用途 |
+| --- | --- | --- |
+| `accent_blue` | `#6EA8FE` | 图例 / 分类第一色（视频、图片砖） |
+| `accent_green` | `#59D3A6` | 第二色（图片、成功类） |
+| `accent_amber` | `#F2C879` | 第三色（其它、目录、警示点缀） |
+| `accent_lilac` | `#C08BD9` | 第四色（音频） |
+| `accent_teal` | `#4FB8C9` | 第五色（轮换收尾） |
+| `warn_on_dark` / `warn_on_light` | `#E3B04B` / `#B07514` | `LinNasColors` 没有 warn 字段，琥珀警示按深浅主题各一支 |
+| `scrim` | `#66000000` | 弹层、播放按钮底盘 |
+| `scrim_strong` | `#CC000000` | 缩略图角标这类需要更高对比的遮罩 |
+
+Compose 用法：`LinNasAccents.blue / palette / warn / scrim / scrimStrong`；XML 用法：`@color/accent_blue`。
+
 > 对比度要求：深色主题 `lText`/`lTextDim` 相对 `lInk` 必须满足正文/辅助文本的可读对比；
 > 浅色主题（云白 / 青瓷 / 暖沙 / 丁香 / 桃粉）同理。新增主题时沿用这一约束。
 
@@ -223,6 +243,28 @@
 <TextView style="@style/EmptyTitle" android:text="还没有内容" />
 <TextView style="@style/EmptyHint" android:text="做点什么来填充这里" />
 ```
+
+### 3.4 弹层（Bottom Sheet）组件清单
+
+T1 起弹层全部是 Compose 实现（`ui/sheet/`），宿主是 `SheetHost`。**新代码不要再用
+`BottomSheetDialog` / `AlertDialog` / `android.app.Dialog` / `ScreenScaffold` 的 View 版 `Sheet`**
+（后者已无人构造，仅待删除）。
+
+| 场景 | 组件 | 关键点 |
+| --- | --- | --- |
+| 单行输入（新建、重命名、密码） | `InputSheet` + `InputSheetState` | `emptyError` 做空值校验；**确认回调不会自动关闭**，要自己 `sheets.dismiss()`；成功后保留面板就写 `onConfirm` 里先校验再关 |
+| 多字段表单（服务器地址、维护设置、用户编辑） | `FormSheet` + `FormSheetState` | `fields` 支持 `required` / `requiredError` / `numeric` / `password`；`segments` 做角色这类分段选择；`validate` 返回错误文案可做跨字段校验；`extra` 放开关行等自定义内容；`texts` 放固定提示 |
+| 动作菜单（更多、长按） | `ActionSheet` + `ActionItem` | `destructive = true` 标红、`iconRes` 加图标、`subtitle` 加副标题；**点击先 `onDismiss` 再执行 `onClick`**；纯展示项必须写 `onClick = {}` |
+| 危险确认（删除、清空、移出） | `ConfirmSheet` + `ConfirmSheetState` | `destructive` 默认 true；`subtitle` 必须写清后果（条目数、是否影响源文件） |
+| 只读详情（EXIF、告警、文件信息） | `InfoSheet` + `InfoSection` / `InfoRow` | 路径、ID 这类用 `mono = true` 等宽显示 |
+| 列表选择（收藏夹、合集、扫描结果） | `ListSheet` + `ListSheetRow` | `ListSheetRow.onClick` **没有默认值**；`emptyText` 处理空列表；`clearLabel` / `onClear` 只给「清空记录」这类次要动作 |
+| 单选（时间 / 类型 / 大小筛选） | `ChoiceSheet` + `ChoiceOption` | 选项的 `onPick` 在 `onDismiss` 之后执行 |
+| 逐级浏览目录 | `DirBrowserSheet`（保险箱移动 / 导出）、`FsDirPickerSheet`（添加存储库） | 前者支持多选与长按加选，后者支持「就选这个目录」与自动命名 |
+| 页面骨架 / 空状态 / 提示条 | `ScreenScaffold`、`EmptyStateCard`、`SubCard` / `SubRow` / `SubAction` / `SubNote` | 与弹层同一套 token |
+
+宿主要求：每个 Activity 只挂一个 `private val sheets = SheetHost(this)`；页面控制器通过
+`TabHost.sheets` 拿宿主（控制器拿不到 Activity）；`object` 形式的小工具（如 `CollectionPicker`）
+由调用方把 `SheetHost` 传进来，自己不要新建。
 
 ---
 

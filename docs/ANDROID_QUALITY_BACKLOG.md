@@ -578,3 +578,16 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - 该文件 `AlertDialog.Builder` 归零，`SheetMigrationTest` 23 → 24 例（新增「收藏页对话框都换成 Compose 弹层」：禁止 `AlertDialog.Builder(`，并要求 `InputSheet` / `ConfirmSheet` / `ListSheet` / `ActionSheet` 齐全）。
 - 明确不做：`PlayerController` 的「更多 / 选集」两个 `BottomSheetDialog`——内容已是 Compose，外层只提供拖拽关闭与 peekHeight 展开手势，迁到通用 `Dialog` 会丢手势；留作「弹层手势统一」专项。
 - 坑（第二次踩）：`cut(text, start, end, new)` 必须让 `end` 不参与替换（`j = index(end, i)`），否则 end 锚点被吃掉、后续断言 `start count=0` 失败；`end` 锚点还要保证全文唯一（`setNegativeButton(...).show()\n    }` 这类尾片段会出现多次，要用下一个函数头或注释做锚点）。
+### T1 设计系统一致性第十三批（2.4.13 / versionCode 224）
+
+- **非令牌色归口**：`tokens.json` 的 `androidComponentColors` 扩到 10 项（五个强调色 + 深浅两支警示琥珀 + 两支遮罩），
+  `colors.xml` 由生成器输出 `accent_* / warn_on_* / scrim / scrim_strong`。Compose 侧统一从 `compose/LinNasAccents.kt` 取。
+- **迁移清单**：`LibraryAdminActivity.LIB_TINTS`、`FilesList.LIB_ACCENTS`、`SettingsHomeScreen.CATEGORY_ACCENTS` 三处完全重复的五色表删除；
+  `StorageActivity` 弧线与图例、`SearchScreen.kindTint`、`TrashScreen` 的类型色与警示色、`DirPicker` 文件夹色、`FavColActivity` 三处遮罩全部改走 `LinNasAccents`。
+- **棘轮**：`architecture/ColorTokenGuardTest.kt` 按文件比对 `src/test/resources/color-baseline.txt`（未登记文件上限 0），
+  第二例断言 `colors.xml` 真含这些颜色资源、`LinNasAccents` 真用 `colorResource`。颜色总数 76 → 45，剩 45 处集中在 `ui/player/`（刻意固定的深色）与 `LinNasDesign`（影院底）。
+- **教训**：`ColorTokenGuardTest` 的基线文件是「数量\t路径」，与 `I18nGuardTest` 一致；第一版写成「路径\t数量」直接 `NumberFormatException`。
+  正则必须带 `(?<![A-Za-z])` 前缀判断，否则 `setBackgroundColor(0x22FFFFFF)` 这种非 Compose 调用会被误算。
+- **视觉影响**：搜索页 / 回收站 / 目录选择的类型色改为强调色后色相略有变化（例如视频 `#5EA0FF` → `#6EA8FE`、回收站图片 `#5B8DEF` → `#6EA8FE`），
+  这三处不在 Roborazzi 基线里，41+2 张快照全部未变。
+

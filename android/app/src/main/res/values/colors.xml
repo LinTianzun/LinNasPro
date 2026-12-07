@@ -23,6 +23,15 @@
 
     <!-- 组件专用色(非主题化):对话空间输入框描边等 -->
     <color name="space_input_stroke">#4DFFFFFF</color>
+    <color name="accent_blue">#6EA8FE</color>
+    <color name="accent_green">#59D3A6</color>
+    <color name="accent_amber">#F2C879</color>
+    <color name="accent_lilac">#C08BD9</color>
+    <color name="accent_teal">#4FB8C9</color>
+    <color name="warn_on_dark">#E3B04B</color>
+    <color name="warn_on_light">#B07514</color>
+    <color name="scrim">#66000000</color>
+    <color name="scrim_strong">#CC000000</color>
 
     <!-- 主题 1:墨蓝(深色) -->
     <color name="t_blue_ink">#0B0D11</color>

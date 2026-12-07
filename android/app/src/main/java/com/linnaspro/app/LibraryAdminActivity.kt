@@ -1,4 +1,5 @@
 package com.linnaspro.app
+import com.linnaspro.app.compose.LinNasAccents
 import com.linnaspro.app.ui.sheet.SheetHost
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
@@ -53,16 +54,6 @@ class LibraryAdminActivity : ScreenScaffold() {
     /** Activity 级 Compose 弹层宿主。 */
     private val sheets = SheetHost(this)
 
-
-    private companion object {
-        val LIB_TINTS = listOf(
-            androidx.compose.ui.graphics.Color(0xFF6EA8FE),
-            androidx.compose.ui.graphics.Color(0xFF59D3A6),
-            androidx.compose.ui.graphics.Color(0xFFF2C879),
-            androidx.compose.ui.graphics.Color(0xFFC08BD9),
-            androidx.compose.ui.graphics.Color(0xFF4FB8C9),
-        )
-    }
 
     private val libsState = mutableStateOf<List<Library>>(emptyList())
     private val disksState = mutableStateOf<Map<String, DiskInfo>>(emptyMap())
@@ -132,7 +123,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                         LibManageCard(
                             lib = lib,
                             disk = diskById[lib.id],
-                            accent = LIB_TINTS[index % LIB_TINTS.size],
+                            accent = LinNasAccents.palette[index % LinNasAccents.palette.size],
                             selected = lib.id == selectedId,
                             onSelect = {
                                 selectedState.value = lib.id

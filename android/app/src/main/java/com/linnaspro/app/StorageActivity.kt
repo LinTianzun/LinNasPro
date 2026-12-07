@@ -1,4 +1,5 @@
 package com.linnaspro.app
+import com.linnaspro.app.compose.LinNasAccents
 import com.linnaspro.app.ui.sheet.SheetHost
 import com.linnaspro.app.ui.sheet.InfoSheet
 import com.linnaspro.app.ui.sheet.InfoSheetState
@@ -176,6 +177,8 @@ class StorageActivity : ScreenScaffold() {
             val mediaGB = mediaBytes / 1024.0 / 1024.0 / 1024.0
             val otherGB = (usedGB - mediaGB).coerceAtLeast(0.0)
             val usedPct = (usedGB * 100.0 / totalGB).coerceIn(0.0, 100.0)
+            // 非令牌色统一走 LinNasAccents(值来自 tokens.json 的 androidComponentColors)
+            val otherTint = LinNasAccents.amber
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.size(104.dp)) {
@@ -202,7 +205,7 @@ class StorageActivity : ScreenScaffold() {
                         start += mediaSweep
                         if (otherSweep > 0f) {
                             drawArc(
-                                color = Color(0xFFF2C879),
+                                color = otherTint,
                                 startAngle = start, sweepAngle = otherSweep, useCenter = false,
                                 topLeft = Offset(inset, inset), size = arcSize,
                                 style = Stroke(width = stroke, cap = StrokeCap.Round),
@@ -220,7 +223,7 @@ class StorageActivity : ScreenScaffold() {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     LegendRow(colors.primary, stringResource(R.string.storage_analysis_media), FileFormat.size(mediaBytes))
-                    LegendRow(Color(0xFFF2C879), stringResource(R.string.storage_analysis_other), formatGB(otherGB))
+                    LegendRow(otherTint, stringResource(R.string.storage_analysis_other), formatGB(otherGB))
                     LegendRow(colors.text.copy(alpha = 0.22f), stringResource(R.string.storage_analysis_free), formatGB(freeGB.toDouble()))
                 }
             }
@@ -313,9 +316,9 @@ class StorageActivity : ScreenScaffold() {
                 val pct = if (totalBytes > 0) (bytes * 100.0 / totalBytes).toInt().coerceIn(0, 100) else 0
                 val tint = when (key) {
                     "video" -> colors.primary
-                    "image" -> Color(0xFF59D3A6)
-                    "audio" -> Color(0xFFC08BD9)
-                    else -> Color(0xFFF2C879)
+                    "image" -> LinNasAccents.green
+                    "audio" -> LinNasAccents.lilac
+                    else -> LinNasAccents.amber
                 }
                 val icon = when (key) {
                     "video" -> R.drawable.ic_video

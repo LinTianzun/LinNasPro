@@ -47,7 +47,7 @@ function genColorsXml() {
   const componentColors = colorEntries(tokens.androidComponentColors ?? {});
   if (componentColors.length) {
     L.push('');
-    L.push('    <!-- 组件专用色(非主题化):对话空间输入框描边等 -->');
+    L.push('    <!-- 组件专用色(非主题化):输入框描边、固定强调色、遮罩等,来源 androidComponentColors -->');
     for (const [k, v] of componentColors) L.push(`    <color name="${kebab(k)}">${v}</color>`);
   }
   L.push('');

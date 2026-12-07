@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.linnaspro.app.ui.settings
+import com.linnaspro.app.compose.LinNasAccents
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,7 +89,7 @@ fun SettingsHomeScreen(
                         modifier = Modifier.padding(start = 72.dp),
                     )
                 }
-                CategoryRow(category, CATEGORY_ACCENTS[index]) { onCategory(category.page) }
+                CategoryRow(category, LinNasAccents.palette[index % LinNasAccents.palette.size]) { onCategory(category.page) }
             }
         }
 
@@ -146,14 +147,6 @@ private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
         content = content,
     )
 }
-
-/** 四个分类的点缀色(与首页宫格一致,不需要与主题绑定)。 */
-private val CATEGORY_ACCENTS = listOf(
-    Color(0xFF6EA8FE),
-    Color(0xFF59D3A6),
-    Color(0xFFF2C879),
-    Color(0xFFC08BD9),
-)
 
 @Composable
 private fun CategoryRow(category: SettingsCategory, accent: Color, onClick: () -> Unit) {

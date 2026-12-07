@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.trash
+import com.linnaspro.app.compose.LinNasAccents
 
 import android.content.res.Resources
 import androidx.compose.foundation.background
@@ -521,15 +522,21 @@ private fun EmptyState() {
 
 private data class TrashKind(val icon: Int, val tint: Color)
 
-/** warn 语义色:LinNasColors 没有 warn token,这里按深/浅主题给一组可读的琥珀色。 */
+/** warn 语义色:LinNasColors 没有 warn 字段,值见 tokens.json 的 `warnOnDark` / `warnOnLight`。 */
 private val LocalWarn: Color
-    @Composable get() = if (LocalLinNasColors.current.isDark) Color(0xFFE3B04B) else Color(0xFFB07514)
+    @Composable get() = LinNasAccents.warn
 
-private val KindImage = Color(0xFF5B8DEF)
-private val KindVideo = Color(0xFFE0894A)
-private val KindAudio = Color(0xFF9B7BF0)
-private val KindFolder = Color(0xFF41A98C)
-private val KindOther = Color(0xFF8B909B)
+/** 分类色统一取固定强调色,不再各写一套十六进制。 */
+private val KindImage: Color
+    @Composable get() = LinNasAccents.blue
+private val KindVideo: Color
+    @Composable get() = LinNasAccents.amber
+private val KindAudio: Color
+    @Composable get() = LinNasAccents.lilac
+private val KindFolder: Color
+    @Composable get() = LinNasAccents.green
+private val KindOther: Color
+    @Composable get() = LocalLinNasColors.current.textDim
 
 
 /** 按条目类型/扩展名给出图标与分类色(与文件列表的图标语义一致)。 */

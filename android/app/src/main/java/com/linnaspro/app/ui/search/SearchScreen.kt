@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.search
+import com.linnaspro.app.compose.LinNasAccents
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -131,12 +132,13 @@ private fun SearchGroup.labelRes(): Int = when (this) {
     SearchGroup.Media -> R.string.search_group_media
 }
 
+@Composable
 private fun kindTint(kind: String): Color = when (kind) {
-    "video" -> Color(0xFF5EA0FF)
-    "image" -> Color(0xFF4FC3A1)
-    "audio" -> Color(0xFFEE86B5)
-    "dir" -> Color(0xFFF2C879)
-    else -> Color(0xFF9AA3B2)
+    "video" -> LinNasAccents.blue
+    "image" -> LinNasAccents.green
+    "audio" -> LinNasAccents.lilac
+    "dir" -> LinNasAccents.amber
+    else -> LocalLinNasColors.current.textDim
 }
 
 private fun kindLabel(kind: String): String = when (kind) {

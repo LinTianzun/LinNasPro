@@ -1,4 +1,5 @@
 package com.linnaspro.app
+import com.linnaspro.app.compose.LinNasAccents
 import com.linnaspro.app.ui.sheet.ListSheetState
 import com.linnaspro.app.ui.sheet.ListSheetRow
 import com.linnaspro.app.ui.sheet.ListSheet
@@ -747,7 +748,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                         Box(
                             Modifier.align(Alignment.Center).size(18.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(androidx.compose.ui.graphics.Color(0x66000000)),
+                                .background(LinNasAccents.scrim),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -1082,7 +1083,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                 if (playable) {
                     Box(
                         Modifier.size(24.dp).clip(RoundedCornerShape(999.dp))
-                            .background(androidx.compose.ui.graphics.Color(0x66000000)),
+                            .background(LinNasAccents.scrim),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -1268,7 +1269,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                         Box(
                             Modifier.align(Alignment.Center).size(18.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(androidx.compose.ui.graphics.Color(0x66000000)),
+                                .background(LinNasAccents.scrim),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(

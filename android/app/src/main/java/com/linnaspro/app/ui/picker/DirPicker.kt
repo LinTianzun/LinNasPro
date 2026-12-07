@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.picker
+import com.linnaspro.app.compose.LinNasAccents
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -369,7 +370,7 @@ private fun DirRow(name: String, onClick: () -> Unit) {
         Icon(
             painter = painterResource(R.drawable.ic_folder),
             contentDescription = null,
-            tint = Color(0xFF41A98C),
+            tint = LinNasAccents.green,
             modifier = Modifier.size(18.dp),
         )
         Text(

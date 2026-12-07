@@ -29,7 +29,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | 1.18.38 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.12（versionCode 223） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.13（versionCode 224） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.4 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -105,6 +105,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
   - `I18nGuardTest`（Android）：硬编码中文只减不增；
   - `DataAccessGuard` / `ComposeDrawableGuard`（Android）：数据访问与 Drawable 资源的分层约束；
   - `PerfBudgetTest`（Android）：性能预算；
+  - `ColorTokenGuardTest`（Android）：界面不得写死 `Color(0xFF......)`，颜色只走 tokens.json / `LinNasAccents`；
   - `web/src/styleGuard.test.ts`：Web 裸 `<button>` 只减不增（新代码用 `LnBtn`）。
   新增同类护栏请一并登记于此；棘轮基线只在迁移完成后下调。
 - **虚拟路径与防穿越**：所有文件访问走 `/libN/...` 虚拟路径，经 `Config.Resolve` 校验；不要绕过。

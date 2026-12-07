@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.files
+import com.linnaspro.app.compose.LinNasAccents
 
 import android.view.View
 import android.widget.ImageView
@@ -566,14 +567,6 @@ internal fun libUsedFraction(disk: DiskInfo?): Float? {
  * 根视图的「库卡」:紧凑三行(名称 / 容量·可用 / 细条)——对齐 v5 设计稿的文件页。
  * 右侧是读写 / 只读 / 离线状态 pill,不再用大图标 + 大留白。
  */
-private val LIB_ACCENTS = listOf(
-    androidx.compose.ui.graphics.Color(0xFF6EA8FE),
-    androidx.compose.ui.graphics.Color(0xFF59D3A6),
-    androidx.compose.ui.graphics.Color(0xFFF2C879),
-    androidx.compose.ui.graphics.Color(0xFFC08BD9),
-    androidx.compose.ui.graphics.Color(0xFF4FB8C9),
-)
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LibCard(
@@ -592,7 +585,8 @@ private fun LibCard(
     val offline = state.libDisks.isNotEmpty() && disk == null
     val usedPercent = libUsedFraction(disk)
     val accentIdx = state.rows.filterIsInstance<ListRow.Lib>().indexOfFirst { it.lib.id == lib.id }
-    val accent = LIB_ACCENTS[if (accentIdx < 0) 0 else accentIdx % LIB_ACCENTS.size]
+    val libAccents = LinNasAccents.palette
+    val accent = libAccents[if (accentIdx < 0) 0 else accentIdx % libAccents.size]
 
     Row(
         modifier = Modifier
@@ -824,7 +818,7 @@ private fun BadgeIcon(iconRes: Int, modifier: Modifier = Modifier) {
         modifier = modifier
             .size(16.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(Color(0xCC000000)),
+            .background(LinNasAccents.scrimStrong),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
