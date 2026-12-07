@@ -249,9 +249,9 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | T-22 | Web i18n 框架引入（vue-i18n）+ 85 文件文案迁移 | web | L | 待办 |
 | T-23 | Android i18n 迁移（506 处/45 文件，棘轮下调） | android | L | 待办 |
 | T-24 | Android 服务层单测：UploadService 状态机 / PlayerController / OfflineDownloader | android | M | 待办 |
-| T-25 | Web e2e 竞态场景（切页 / 断网 / 双端同文件） | web | M | 待办 |
+| T-25 | Web e2e 竞态场景（切页 / 断网 / 双端同文件） | web | M | **已完成**（2026-12-07，`web/e2e/race-scenarios.spec.ts` 三场景全绿，全量 e2e 178 例通过） |
 | T-26 | 共存真机实测（端口 / mDNS / 托盘 / 双 APK） | 全部 | M | 待办 |
-| T-27 | Web modal focus trap 补齐 | web | S | 待办 |
+| T-27 | Web modal focus trap 补齐 | web | S | **已完成**（2026-12-07，`LnModal.vue` 焦点圈闭：打开记 `lastActive` 并聚焦首个可聚焦节点，Tab/Shift+Tab 在首尾循环，关闭归还焦点；Enter/Escape 逻辑保持） |
 | T-28 🔧 | `.gitignore` 补 `.tmp_*`（`*.tmp` 挡不住 `.tmp_*.py`）与 `scripts/_*`、根目录 `_*.ps1`；提交 4 个 Android 改动 | repo | S | **已完成**（2026-12-07，Android 改动已随并发提交 `134727a5` 入库） |
 | T-29 🔧 | 会话**绝对**生命周期上限（闲置锁定已可配，缺的是最大存活时长） | server | S | **已完成**（2026-12-07，`sessionMaxDays`，默认 30 天 / 0 = 不限制） |
 | T-30 | mDNS 无 IPv4 静默失败 → 明确告警 | server | S | **已完成**（2026-12-07，状态翻转时告警一次 + 恢复日志） |
@@ -327,6 +327,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | T-03 | **回收站字节容量上限**：`Config.TrashMaxMB`（新装默认 10240 MB、`0` = 不限制；老配置里没有该键 → 保持 0，避免升级时突然清空回收站）；`cleanTrashBySize` 按 `TrashedAt` 最旧优先淘汰，**永远保留最新一项**、单条超限也保留；目录条目按 `pathSize` 递归统计（`trashItem.Size` 对目录只是 4 KB）；`housekeeping` 每轮先按天、再按字节清理并打日志；`/api/settings` 增 `trashMaxMB`（读写）与 `trashUsedBytes`（只读），Web 设置页显示「已用 / 上限」 | `TestCleanTrashBySizeEvictsOldest` / `NoopUnderLimit` / `Disabled` / `KeepsNewestEvenIfOversized` / `CountsDirectorySize` |
 | **T-35**（本轮修复批） | **T-11**：新增 `server/rate_limit.go` 滑动窗口限流（normal 600/min、expensive 180/min——`/api/raw`、`/api/thumb`、`/api/search` 紧档，`/api/health` 豁免防 Android 轮询误报），挂进 `/api/` 链最外层（鉴权前，未登录洪水也挡），429 带 Retry-After。**T-12**：`iolimit.go` bgIO 容量 2→4。**T-09**：`Models.kt` ServerConfig 会话态加 `sessionLock`，新增 `setSession()` 原子三连写，`ClientAdmin`/`LoginActivity` 四处调用点收口。**T-14**：TopBar 交互控件（主题/折叠/头像/搜索/分段）统一 `var(--touch-target)`。**T-15**：断点 11 档收敛 720/900/1200。**T-16**：新增 `styleGuard.test.ts` 按钮棘轮（基线 373 只减不增）。**T-32**：护栏清单写进 AGENTS.md | `TestRateLimitTiers` / `BurstThen429` / `WindowRecovery` / `HealthExempt` / `EndToEndThroughWithToken`；Vitest 375/375、`go vet` + `go test ./...` 全绿 |
 | **T-34**（复核后修复批） | **T-07 复核**：任务中心已迁 SSE（`openTaskStream` + 250ms 合并 + 3s 重连），`waitForZipUrl` 的 600×500ms 只剩 zip 下载有界兜底 → 状态改「已修」。**T-08**：`client.ts` 默认 30s 超时（AbortController，rawBody 分块豁免），并修复重构引入的「ApiError 被 catch 吞状态码」回归（uploader 409 对齐用例红过）。**T-10**：`upload.go` 未声明大小会话只允许空文件（chunk 预检 + chunked 双保险回滚 + complete 防呆），init 增加磁盘水位检查（`diskUsage` 不足直接 400），空文件 complete 不再因缺 `.part` 报 500。**T-13**：全库字号离格清零（9.5/10/10.5→11、13.5/14→13、18→17、23→24）。`DEVELOPMENT_STATUS.md` Web 行 2.5.4→2.5.7 | `TestUploadChunkRejectsDataWhenSizeUndeclared` / `TestUploadEmptyFileLifecycle`；Vitest 375/375、`go vet` + `go test ./...` 全绿 |
+| **T-36**（UI 归一与竞态守护批） | **T-17**：ComboView 主错误块与展平区错误块改 `LnErrorState`（保留 data-testid 与 busy/retry 语义），Breadcrumb 裸「加载中…」改 `LnSpinner`；toast 型与媒体内嵌错误保持就地。**T-18**：DevicesView `dvcard` 归一为 `LnCard`（保留修饰类与 title），MusicView 两大卡已在用。**T-25**：新增 `web/e2e/race-scenarios.spec.ts`——切页竞态（`/api/ls` 延迟 600ms 制造在途窗口，断言列表一致无重复行）、断网竞态（abort → 快速落错误态而非无限挂起，恢复后重试出列表）、双端同文件（双 context，B 开详情时 A 端删除，B 详情不崩可关闭）。**T-27**：`LnModal.vue` 焦点圈闭（见上）。 | Vitest 54 文件 376/376、vue-tsc 无错、全量 e2e 178/178（含新增 3 例） |
 
 > **T-05 选型说明**：最初候选是「短时效签名 URL」与「`?token=` 加 TTL + 来源绑定」。两者都要新增签名密钥与过期逻辑，且 Android 外部播放器、旧书签仍得留 query 兜底，收益有限。改走 **HttpOnly Cookie** 的好处是令牌彻底离开 URL（历史/referrer/代理日志都不留痕），且不改动任何媒体接口签名；代价是需要一条 CSRF 边界规则——**Cookie 只对 GET/HEAD 生效**，写操作必须带 `X-Token`，这条已由 `TestMediaCookieIgnoredOnWriteMethods` 钉死。
 
