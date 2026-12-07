@@ -1,6 +1,6 @@
 ﻿﻿# LinNasPro 架构说明
 
-> 更新：2026-12-06。当前版本：Windows 服务端 1.18.35；Android 2.4.4（versionCode 215，包名 com.linnaspro.app）；Web 管理端 2.5.0（Vue 3 版，已切换为内嵌 UI）。
+> 更新：2026-12-06。当前版本：Windows 服务端 1.18.35；Android 2.4.5（versionCode 216，包名 com.linnaspro.app）；Web 管理端 2.5.0（Vue 3 版，已切换为内嵌 UI）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**，在原版 Go 服务端 + Kotlin 客户端基础上持续完善并重写 Web 管理端。
 > 本文描述**现状**；里程碑与版本演进见 [PLAN.md](../PLAN.md)，后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 
@@ -34,7 +34,7 @@
 ## 3. Windows 服务端（Go）
 
 - 技术：Go 1.27，`net/http` 标准库；SQLite 使用 `modernc.org/sqlite`（纯 Go，无 CGO）；托盘 `github.com/getlantern/systray`；二维码 `github.com/skip2/go-qrcode`；mDNS `golang.org/x/net`。
-- 启动（`server/main.go`）：解析 `-no-browser / -tray / -ui-dir`；数据目录默认 exe 同级 `linnas-data`（`LINNAS_DATA` 覆盖）；首次运行自动注册存在的 `H:\`、`I:\`；后台启动索引扫描、增量对账、mDNS / UDP 发现、housekeeping（回收站 / 转码缓存 / 保险箱会话清理）。
+- 启动（`server/main.go`）：解析 `-no-browser / -tray / -ui-dir`；数据目录默认 exe 同级 `linnaspro-data`（旧版 `linnas-data` 仅在新目录不存在时沿用；`LINNASPRO_DATA` / `LINNAS_DATA` 覆盖，规则见 `server/datadir.go`）；首次运行自动注册存在的 `H:\`、`I:\`；后台启动索引扫描、增量对账、mDNS / UDP 发现、housekeeping（回收站 / 转码缓存 / 保险箱会话清理）。
 - Web UI 以 `//go:embed ui` 内嵌 `ui/dist`；`-ui-dir` / `LINNAS_UI_DIR` 可切换到磁盘目录（开发免重建）。
 
 ### 3.1 主要源文件（`server/`）
@@ -142,7 +142,7 @@ Web 管理端已于 2026-11-28 完成 Vue 3 重构切换(P0~P5),**旧版原生 J
 
 ## 6. 数据与存储
 
-- **数据目录** `server/linnas-data/`（`LINNAS_DATA` 可覆盖）：
+- **数据目录** `server/linnaspro-data/`（新默认；旧版 `server/linnas-data/` 仅在新目录不存在时沿用；`LINNASPRO_DATA` / `LINNAS_DATA` 可覆盖）：
   - `config.json`：端口、库列表、口令、`idleLockMinutes`、`trashRetentionDays`、`transcodeCacheMB`、`indexRefreshSeconds`、`wolHosts`、对话空间 `spaceQuotaMB` / `spaceMaxFileMB` / `spaceRetentionDays`，以及异地备份 `backupEnabled` / `backupTarget` / `backupIntervalHours` / `backupKeep` / `backupPassword`（口令只写不回传）。
   - `users.json`、`shares.json`、`audit.log`（≤5000 条，启动读入）。
   - `index.db`（SQLite，WAL；伴随 `-wal/-shm`）；`thumbs/`、`transcode/`。

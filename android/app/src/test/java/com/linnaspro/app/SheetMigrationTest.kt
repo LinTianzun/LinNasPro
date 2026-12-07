@@ -71,6 +71,34 @@ class SheetMigrationTest {
     }
 
     @Test
+    fun 保险箱页只剩两处View弹层() {
+        val text = src("VaultActivity.kt")
+        val count = Regex("Sheet\\(this").findAll(text).count()
+        assertTrue("VaultActivity 应只剩 2 处 View 版 Sheet(目录选择器),实际 $count", count == 2)
+        assertFalse("VaultActivity 不应再用 sheet.row(", text.contains("sheet.row("))
+        assertFalse("VaultActivity 不应再用 sheet.danger(", text.contains("sheet.danger("))
+    }
+
+    @Test
+    fun 保险箱页六种Compose弹层都在用() {
+        val text = src("VaultActivity.kt")
+        assertTrue("VaultActivity 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+        for (fn in listOf("ActionSheet(", "FormSheet(", "InputSheet(", "ListSheet(", "InfoSheet(", "ConfirmSheet(")) {
+            assertTrue("VaultActivity 未使用 $fn", text.contains(fn))
+        }
+    }
+
+    @Test
+    fun 弹层支持副标题图标与跨字段校验() {
+        val action = src("ui/sheet/ActionSheet.kt")
+        assertTrue("ActionItem 缺 subtitle", action.contains("val subtitle: String? = null"))
+        val form = src("ui/sheet/FormSheet.kt")
+        assertTrue("FormSheetState 缺 errorText", form.contains("val errorText: String? = null"))
+        assertTrue("FormSheetState 缺 validate", form.contains("val validate:"))
+        assertTrue("FormAction 缺 iconRes", form.contains("val iconRes: Int? = null"))
+    }
+
+    @Test
     fun 二维码在Compose里渲染而不是塞View() {
         val text = src("SharesActivity.kt")
         assertTrue("分享二维码应改用 Compose Image", text.contains("asImageBitmap()"))

@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -30,6 +32,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +58,8 @@ data class FormField(
 data class FormAction(
     val label: String,
     val style: FormActionStyle = FormActionStyle.Tonal,
+    /** 可选图标,用于「用指纹解锁」这类带图标入口。 */
+    val iconRes: Int? = null,
     val onClick: (values: List<String>, segment: Int) -> Unit,
 )
 
@@ -72,6 +77,10 @@ data class FormSheetState(
     val selectedSegment: Int = 0,
     val actions: List<FormAction> = emptyList(),
     val extra: (@Composable () -> Unit)? = null,
+    /** 常驻错误提示(例如密码不对);非空时显示在动作按钮上方。 */
+    val errorText: String? = null,
+    /** 跨字段校验:返回非空则把该文案当错误显示,并拦下这次点击。 */
+    val validate: ((values: List<String>, segment: Int) -> String?)? = null,
 )
 
 @Composable
@@ -93,6 +102,7 @@ fun FormPanel(state: FormSheetState, onDismiss: () -> Unit) {
         mutableStateListOf<String?>().apply { addAll(state.fields.map { null }) }
     }
     var segment by remember(state) { mutableStateOf(state.selectedSegment) }
+    var formError by remember(state) { mutableStateOf<String?>(null) }
 
     PanelColumn {
         Box(Modifier.align(Alignment.CenterHorizontally)) { PanelHandle() }
@@ -181,6 +191,10 @@ fun FormPanel(state: FormSheetState, onDismiss: () -> Unit) {
         }
         // 内容多时(例如带二维码)允许滚动,避免长表单把按钮挤出屏幕
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { body() }
+        val shownError = formError ?: state.errorText
+        if (!shownError.isNullOrBlank()) {
+            Text(shownError, color = lin.danger, fontSize = LinNasType.CAPTION.sp)
+        }
         state.actions.forEach { action ->
             val bg = when (action.style) {
                 FormActionStyle.Primary -> lin.primary
@@ -206,12 +220,24 @@ fun FormPanel(state: FormSheetState, onDismiss: () -> Unit) {
                                 blocked = true
                             }
                         }
-                        if (!blocked) action.onClick(values.toList(), segment)
+                        if (!blocked) {
+                            val msg = state.validate?.invoke(values.toList(), segment)
+                            if (msg.isNullOrBlank()) {
+                                action.onClick(values.toList(), segment)
+                            } else {
+                                formError = msg
+                            }
+                        }
                     }
                     .padding(vertical = 11.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(action.label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    action.iconRes?.let { res ->
+                        Icon(painterResource(res), contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+                    }
+                    Text(action.label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }

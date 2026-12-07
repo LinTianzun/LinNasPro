@@ -24,6 +24,27 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.backup.BackupConfig
+import com.linnaspro.app.ui.sheet.ActionItem
+import com.linnaspro.app.ui.sheet.ActionSheet
+import com.linnaspro.app.ui.sheet.ActionSheetState
+import com.linnaspro.app.ui.sheet.ConfirmSheet
+import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.sheet.FormAction
+import com.linnaspro.app.ui.sheet.FormActionStyle
+import com.linnaspro.app.ui.sheet.FormField
+import com.linnaspro.app.ui.sheet.FormSheet
+import com.linnaspro.app.ui.sheet.FormSheetState
+import com.linnaspro.app.ui.sheet.InfoRow
+import com.linnaspro.app.ui.sheet.InfoSection
+import com.linnaspro.app.ui.sheet.InfoSheet
+import com.linnaspro.app.ui.sheet.InfoSheetState
+import com.linnaspro.app.ui.sheet.InputSheet
+import com.linnaspro.app.ui.sheet.InputSheetState
+import com.linnaspro.app.ui.sheet.ListSheet
+import com.linnaspro.app.ui.sheet.ListSheetRow
+import com.linnaspro.app.ui.sheet.ListSheetSection
+import com.linnaspro.app.ui.sheet.ListSheetState
+import com.linnaspro.app.ui.sheet.SheetHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.linnaspro.app.compose.LinNasTheme
@@ -201,45 +222,62 @@ class VaultActivity : AppCompatActivity() {
         loadList()
     }
 
+    private val sheets = SheetHost(this)
+
     private fun promptSetup() {
-        val sheet = Sheet(this, getString(R.string.vault_create_title), getString(R.string.vault_create_hint))
-        sheet.input(getString(R.string.label_password), inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        sheet.input(getString(R.string.label_password_again), inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        sheet.primary(getString(R.string.action_create)) {
-            val a = sheet.inputView(0)?.text?.toString().orEmpty()
-            val b = sheet.inputView(1)?.text?.toString().orEmpty()
-            if (a.length < 4 || a != b) {
-                sheet.inputView(1)?.error = getString(R.string.vault_password_mismatch)
-                toast(getString(R.string.vault_password_mismatch))
-                return@primary
-            }
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.vaultSetup(a) }
-                } catch (e: Exception) {
-                    toast(getString(R.string.vault_create_failed, e.message ?: ""))
-                    return@launch
-                }
-                // 创建成功后直接用刚设置的密码换 token 进入已解锁状态,
-                // 不再「创建完又让用户输一次刚设置的密码」。
-                sheet.dismiss()
-                val tok = try { withContext(Dispatchers.IO) { client.vaultUnlock(a) } } catch (_: Exception) { "" }
-                if (tok.isNotBlank()) {
-                    vt = tok
-                    VaultSession.unlock(this@VaultActivity, tok)
-                    ui.hint = getString(R.string.vault_unlocked_hint)
-                    showUnlocked()
-                    loadList()
-                    toast(getString(R.string.vault_created))
-                } else {
-                    // 极端情况(换 token 网络失败):保险箱已创建,退回手动解锁流程。
-                    toast(getString(R.string.vault_created_unlock))
-                    promptUnlock()
-                }
-            }
+        sheets.show {
+            FormSheet(
+                state = FormSheetState(
+                    title = getString(R.string.vault_create_title),
+                    subtitle = getString(R.string.vault_create_hint),
+                    fields = listOf(
+                        FormField(getString(R.string.label_password), password = true),
+                        FormField(getString(R.string.label_password_again), password = true),
+                    ),
+                    validate = { values, _ ->
+                        if (values[0].length < 4 || values[0] != values[1]) {
+                            getString(R.string.vault_password_mismatch)
+                        } else {
+                            null
+                        }
+                    },
+                    actions = listOf(
+                        FormAction(getString(R.string.action_create), FormActionStyle.Primary) { values, _ ->
+                            val a = values[0]
+                            lifecycleScope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { client.vaultSetup(a) }
+                                } catch (e: Exception) {
+                                    toast(getString(R.string.vault_create_failed, e.message ?: ""))
+                                    return@launch
+                                }
+                                // 创建成功后直接用刚设置的密码换 token 进入已解锁状态,
+                                // 不再「创建完又让用户输一次刚设置的密码」。
+                                sheets.dismiss()
+                                val tok = try { withContext(Dispatchers.IO) { client.vaultUnlock(a) } } catch (_: Exception) { "" }
+                                if (tok.isNotBlank()) {
+                                    vt = tok
+                                    VaultSession.unlock(this@VaultActivity, tok)
+                                    ui.hint = getString(R.string.vault_unlocked_hint)
+                                    showUnlocked()
+                                    loadList()
+                                    toast(getString(R.string.vault_created))
+                                } else {
+                                    // 极端情况(换 token 网络失败):保险箱已创建,退回手动解锁流程。
+                                    toast(getString(R.string.vault_created_unlock))
+                                    promptUnlock()
+                                }
+                            }
+                        },
+                        FormAction(getString(R.string.action_cancel)) { _, _ ->
+                            sheets.dismiss()
+                            finish()
+                        },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss(); finish() }
-        sheet.show()
     }
 
     /**
@@ -291,30 +329,53 @@ class VaultActivity : AppCompatActivity() {
         bioAvailable() && !BiometricGate.loadSecret(this, vaultPwKey()).isNullOrBlank()
 
     /** 密码解锁 Sheet:生物识别可用时额外给一行「用指纹解锁」,方便取消/失败后重试。 */
-    private fun showPasswordSheet() {
-        val sheet = Sheet(this, getString(R.string.vault_unlock_title), getString(R.string.vault_unlock_hint))
-        if (bioUnlockAvailable()) {
-            sheet.row(R.drawable.ic_login_fingerprint, getString(R.string.vault_bio_unlock), getString(R.string.vault_bio_unlock_hint)) {
+    private fun showPasswordSheet(error: String? = null) {
+        val bio = bioUnlockAvailable()
+        val actions = mutableListOf<FormAction>()
+        if (bio) {
+            actions += FormAction(
+                getString(R.string.vault_bio_unlock),
+                FormActionStyle.Tonal,
+                R.drawable.ic_login_fingerprint,
+            ) { _, _ ->
+                sheets.dismiss()
                 bioUnlockThenFallBack()
             }
         }
-        sheet.input(getString(R.string.vault_password_label), inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        sheet.primary(getString(R.string.action_unlock)) {
-            val pwText = sheet.inputView(0)?.text?.toString().orEmpty()
-            unlockWithPassword(pwText, viaBio = false, sheet = sheet) { msg ->
-                sheet.inputView(0)?.error = msg
+        actions += FormAction(getString(R.string.action_unlock), FormActionStyle.Primary) { values, _ ->
+            unlockWithPassword(values[0], viaBio = false, close = { sheets.dismiss() }) { msg ->
+                // 密码不对:重开弹层并带上错误提示(旧实现是把错误挂在输入框上)
                 toast(msg)
+                showPasswordSheet(msg)
             }
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss(); finish() }
-        sheet.show()
+        actions += FormAction(getString(R.string.action_cancel)) { _, _ ->
+            sheets.dismiss()
+            finish()
+        }
+        sheets.show {
+            FormSheet(
+                state = FormSheetState(
+                    title = getString(R.string.vault_unlock_title),
+                    subtitle = if (bio) {
+                        getString(R.string.vault_unlock_hint) + " · " + getString(R.string.vault_bio_unlock_hint)
+                    } else {
+                        getString(R.string.vault_unlock_hint)
+                    },
+                    fields = listOf(FormField(getString(R.string.vault_password_label), password = true)),
+                    actions = actions,
+                    errorText = error,
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     /** 用密码换 token 并进入已解锁状态;成功后记录 5 分钟免密窗口。 */
     private fun unlockWithPassword(
         pw: String,
         viaBio: Boolean,
-        sheet: Sheet? = null,
+        close: (() -> Unit)? = null,
         onError: (String) -> Unit,
     ) {
         lifecycleScope.launch {
@@ -331,7 +392,7 @@ class VaultActivity : AppCompatActivity() {
                 }
                 VaultSession.unlock(this@VaultActivity, tok)
                 // 解锁成功后自动关闭密码输入弹层,避免停留在已解锁页面上。
-                sheet?.dismiss()
+                close?.invoke()
                 ui.hint = getString(if (viaBio) R.string.vault_unlocked_bio_hint else R.string.vault_unlocked_hint)
                 showUnlocked()
                 loadList()
@@ -481,29 +542,33 @@ class VaultActivity : AppCompatActivity() {
         val token = vt ?: return
         val rels = vaultSelected.toList()
         if (rels.isEmpty()) return
-        val sheet = Sheet(this, getString(R.string.vault_batch), getString(R.string.vault_selected_count, rels.size))
-        sheet.row(R.drawable.ic_download, getString(R.string.vault_export_to_library), getString(R.string.vault_export_to_library_hint)) {
-            sheet.dismiss()
-            pickLibraryDir { dest -> batchExport(token, rels, dest) }
+        val items = listOf(
+            ActionItem(getString(R.string.vault_export_to_library), iconRes = R.drawable.ic_download, subtitle = getString(R.string.vault_export_to_library_hint)) {
+                pickLibraryDir { dest -> batchExport(token, rels, dest) }
+            },
+            ActionItem(getString(R.string.vault_zip_download), iconRes = R.drawable.ic_download, subtitle = getString(R.string.vault_zip_download_hint)) {
+                batchZip(token, rels)
+            },
+            ActionItem(getString(R.string.vault_move_to), iconRes = R.drawable.ic_folder, subtitle = getString(R.string.vault_move_to_hint)) {
+                showVaultDirPicker(token, rels, move = true)
+            },
+            ActionItem(getString(R.string.vault_download_local), iconRes = R.drawable.ic_download, subtitle = getString(R.string.vault_download_local_hint)) {
+                batchDownload(token, rels)
+            },
+            ActionItem(getString(R.string.action_delete), destructive = true, iconRes = R.drawable.ic_trash_bin, subtitle = getString(R.string.vault_delete_batch_hint)) {
+                confirmBatchDelete(token, rels)
+            },
+        )
+        sheets.show {
+            ActionSheet(
+                state = ActionSheetState(
+                    title = getString(R.string.vault_batch),
+                    items = items,
+                    subtitle = getString(R.string.vault_selected_count, rels.size),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.row(R.drawable.ic_download, getString(R.string.vault_zip_download), getString(R.string.vault_zip_download_hint)) {
-            sheet.dismiss()
-            batchZip(token, rels)
-        }
-        sheet.row(R.drawable.ic_folder, getString(R.string.vault_move_to), getString(R.string.vault_move_to_hint)) {
-            sheet.dismiss()
-            showVaultDirPicker(token, rels, move = true)
-        }
-        sheet.row(R.drawable.ic_download, getString(R.string.vault_download_local), getString(R.string.vault_download_local_hint)) {
-            sheet.dismiss()
-            batchDownload(token, rels)
-        }
-        sheet.row(R.drawable.ic_trash_bin, getString(R.string.action_delete), getString(R.string.vault_delete_batch_hint), destructive = true) {
-            sheet.dismiss()
-            confirmBatchDelete(token, rels)
-        }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     /** 保险箱内上传/下载进度:只在本页展示。 */
@@ -530,61 +595,70 @@ class VaultActivity : AppCompatActivity() {
     /** 在保险箱内新建文件夹(当前目录下)。 */
     private fun showMkdir() {
         val token = vt ?: return
-        val sheet = Sheet(this, getString(R.string.vault_new_folder))
-        sheet.input(getString(R.string.vault_folder_name))
-        sheet.primary(getString(R.string.action_create)) {
-            val nm = sheet.value(0)
-            if (nm.isBlank()) {
-                sheet.inputView(0)?.error = getString(R.string.vault_name_required)
-                toast(getString(R.string.vault_name_required))
-                return@primary
-            }
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.vaultMkdir(token, vaultJoin(vaultPath, nm)) }
-                    sheet.dismiss()
-                    toast(getString(R.string.vault_created_named, nm))
-                    loadList()
-                } catch (e: Exception) { toast(getString(R.string.vault_create_failed, e.message ?: "")) }
-            }
+        sheets.show {
+            InputSheet(
+                state = InputSheetState(
+                    title = getString(R.string.vault_new_folder),
+                    hint = getString(R.string.vault_folder_name),
+                    emptyError = getString(R.string.vault_name_required),
+                    confirmLabel = getString(R.string.action_create),
+                    cancelLabel = getString(R.string.action_cancel),
+                    onConfirm = { nm ->
+                        lifecycleScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { client.vaultMkdir(token, vaultJoin(vaultPath, nm)) }
+                                toast(getString(R.string.vault_created_named, nm))
+                                loadList()
+                            } catch (e: Exception) { toast(getString(R.string.vault_create_failed, e.message ?: "")) }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     /** 修改保险箱密码(成功后所有保险箱会话失效,需重新解锁)。 */
     private fun showChangePassword() {
-        val sheet = Sheet(this, getString(R.string.vault_change_password))
-        sheet.input(getString(R.string.vault_current_password), inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        sheet.input(getString(R.string.vault_new_password), inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        sheet.primary(getString(R.string.action_modify)) {
-            val old = sheet.inputView(0)?.text?.toString().orEmpty()
-            val nw = sheet.inputView(1)?.text?.toString().orEmpty()
-            if (old.isBlank() || nw.length < 4) {
-                sheet.inputView(1)?.error = getString(R.string.vault_password_rule)
-                toast(getString(R.string.vault_password_rule))
-                return@primary
-            }
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.vaultChangePassword(old, nw) }
-                    toast(getString(R.string.vault_password_changed))
-                    vt = null
-                    vaultPath = ""
-                    VaultSession.lock()
-                    ui.items = emptyList()
-                    ui.empty = false
-                    ui.selection = emptySet()
-                    // 旧密码已作废,清掉之前自动保存的指纹密码;下次解锁成功会重新自动保存。
-                    BiometricGate.clearSecret(this@VaultActivity, vaultPwKey())
-                    sheet.dismiss()
-                    showLocked()
-                    promptUnlock()
-                } catch (e: Exception) { toast(getString(R.string.vault_modify_failed, e.message ?: "")) }
-            }
+        sheets.show {
+            FormSheet(
+                state = FormSheetState(
+                    title = getString(R.string.vault_change_password),
+                    fields = listOf(
+                        FormField(getString(R.string.vault_current_password), password = true, required = true),
+                        FormField(getString(R.string.vault_new_password), password = true, required = true),
+                    ),
+                    validate = { values, _ ->
+                        if (values[0].isBlank() || values[1].length < 4) getString(R.string.vault_password_rule) else null
+                    },
+                    actions = listOf(
+                        FormAction(getString(R.string.action_modify), FormActionStyle.Primary) { values, _ ->
+                            val old = values[0]
+                            val nw = values[1]
+                            lifecycleScope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { client.vaultChangePassword(old, nw) }
+                                    toast(getString(R.string.vault_password_changed))
+                                    vt = null
+                                    vaultPath = ""
+                                    VaultSession.lock()
+                                    ui.items = emptyList()
+                                    ui.empty = false
+                                    ui.selection = emptySet()
+                                    // 旧密码已作废,清掉之前自动保存的指纹密码;下次解锁成功会重新自动保存。
+                                    BiometricGate.clearSecret(this@VaultActivity, vaultPwKey())
+                                    sheets.dismiss()
+                                    showLocked()
+                                    promptUnlock()
+                                } catch (e: Exception) { toast(getString(R.string.vault_modify_failed, e.message ?: "")) }
+                            }
+                        },
+                        FormAction(getString(R.string.action_cancel)) { _, _ -> sheets.dismiss() },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     /**
@@ -665,10 +739,9 @@ class VaultActivity : AppCompatActivity() {
                 toast(getString(R.string.vault_no_favorites))
                 return@launch
             }
-            val sheet = Sheet(this@VaultActivity, getString(R.string.vault_favorites_title), getString(R.string.vault_favorites_hint))
             fun openRef(r: FavoritesStore.Ref) {
                 if (r.vpath.isBlank()) return
-                sheet.dismiss()
+                sheets.dismiss()
                 lifecycleScope.launch {
                     FavoritesStore.touchRecent(this@VaultActivity, r, vault = true)
                 }
@@ -679,28 +752,44 @@ class VaultActivity : AppCompatActivity() {
                     openEntry(VaultEntry(r.name, 0L, 0L, false, r.vpath), r.vpath)
                 }
             }
+            val sections = mutableListOf<ListSheetSection>()
+            val rows = mutableListOf<ListSheetRow>()
             if (favs.isNotEmpty()) {
-                sheet.section(getString(R.string.action_favorite))
+                sections += ListSheetSection(getString(R.string.action_favorite))
                 favs.forEach { r ->
-                    sheet.row(R.drawable.ic_star, r.name, onClick = { openRef(r) })
+                    rows += ListSheetRow(r.name, iconRes = R.drawable.ic_star) { openRef(r) }
                 }
             }
             if (recents.isNotEmpty()) {
-                sheet.section(getString(R.string.vault_recent))
+                sections += ListSheetSection(getString(R.string.vault_recent))
                 recents.forEach { r ->
-                    sheet.row(R.drawable.ic_history, r.name, onClick = { openRef(r) })
+                    rows += ListSheetRow(r.name, iconRes = R.drawable.ic_history) { openRef(r) }
                 }
             }
-            if (recents.isNotEmpty()) {
-                sheet.danger(getString(R.string.vault_clear_recent)) {
-                    lifecycleScope.launch {
-                        FavoritesStore.clearRecents(this@VaultActivity, vault = true)
-                        toast(getString(R.string.vault_recent_cleared))
-                    }
-                }
+            val clearable = recents.isNotEmpty()
+            sheets.show {
+                ListSheet(
+                    state = ListSheetState(
+                        title = getString(R.string.vault_favorites_title),
+                        subtitle = getString(R.string.vault_favorites_hint),
+                        sections = sections,
+                        rows = rows,
+                        closeLabel = getString(R.string.action_close),
+                        clearLabel = if (clearable) getString(R.string.vault_clear_recent) else null,
+                        onClear = if (clearable) {
+                            {
+                                lifecycleScope.launch {
+                                    FavoritesStore.clearRecents(this@VaultActivity, vault = true)
+                                    toast(getString(R.string.vault_recent_cleared))
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    ),
+                    onDismiss = { sheets.dismiss() },
+                )
             }
-            sheet.tonal(getString(R.string.action_close)) { sheet.dismiss() }
-            sheet.show()
         }
     }
 
@@ -710,12 +799,15 @@ class VaultActivity : AppCompatActivity() {
         // 收藏状态是 Room 查询,先取再构建菜单(此前主线程 runBlocking)。
         lifecycleScope.launch {
             val fav = FavoritesStore.isFavorite(this@VaultActivity, rel, vault = true)
-            val sheet = Sheet(this@VaultActivity, e.name)
+            val items = mutableListOf<ActionItem>()
             if (!e.isDir) {
-                sheet.row(R.drawable.ic_file, getString(R.string.action_view)) { openEntry(e, rel) }
-                sheet.row(R.drawable.ic_download, getString(R.string.action_download)) { downloadToLocal(token, e, rel) }
+                items += ActionItem(getString(R.string.action_view), iconRes = R.drawable.ic_file) { openEntry(e, rel) }
+                items += ActionItem(getString(R.string.action_download), iconRes = R.drawable.ic_download) { downloadToLocal(token, e, rel) }
             }
-            sheet.row(R.drawable.ic_star, getString(if (fav) R.string.action_unfavorite else R.string.action_favorite)) {
+            items += ActionItem(
+                getString(if (fav) R.string.action_unfavorite else R.string.action_favorite),
+                iconRes = R.drawable.ic_star,
+            ) {
                 lifecycleScope.launch {
                     val now = FavoritesStore.toggleFavorite(
                         this@VaultActivity,
@@ -725,14 +817,27 @@ class VaultActivity : AppCompatActivity() {
                     toast(getString(if (now) R.string.vault_favorite_added else R.string.vault_favorite_removed))
                 }
             }
-            sheet.row(R.drawable.ic_download, getString(R.string.vault_zip_download)) { zipEntry(token, e, rel) }
-            sheet.row(R.drawable.ic_file, getString(R.string.action_rename)) { renameEntry(token, e, rel) }
-            sheet.row(R.drawable.ic_folder, getString(R.string.vault_move_to)) { showVaultDirPicker(token, listOf(rel), move = true) }
-            sheet.row(R.drawable.ic_folder, getString(R.string.vault_copy_to)) { showVaultDirPicker(token, listOf(rel), move = false) }
-            sheet.row(R.drawable.ic_info, getString(R.string.vault_more_info)) { showVaultInfo(token, e, rel) }
-            if (!e.isDir) sheet.row(R.drawable.ic_upload, getString(R.string.vault_export_to_library)) { exportEntry(e, rel) }
-            sheet.row(R.drawable.ic_trash_bin, getString(R.string.action_delete), destructive = true) { confirmDelete(e, rel) }
-            sheet.show()
+            items += ActionItem(getString(R.string.vault_zip_download), iconRes = R.drawable.ic_download) { zipEntry(token, e, rel) }
+            items += ActionItem(getString(R.string.action_rename), iconRes = R.drawable.ic_file) { renameEntry(token, e, rel) }
+            items += ActionItem(getString(R.string.vault_move_to), iconRes = R.drawable.ic_folder) {
+                showVaultDirPicker(token, listOf(rel), move = true)
+            }
+            items += ActionItem(getString(R.string.vault_copy_to), iconRes = R.drawable.ic_folder) {
+                showVaultDirPicker(token, listOf(rel), move = false)
+            }
+            items += ActionItem(getString(R.string.vault_more_info), iconRes = R.drawable.ic_info) { showVaultInfo(token, e, rel) }
+            if (!e.isDir) {
+                items += ActionItem(getString(R.string.vault_export_to_library), iconRes = R.drawable.ic_upload) { exportEntry(e, rel) }
+            }
+            items += ActionItem(getString(R.string.action_delete), destructive = true, iconRes = R.drawable.ic_trash_bin) {
+                confirmDelete(e, rel)
+            }
+            sheets.show {
+                ActionSheet(
+                    state = ActionSheetState(title = e.name, items = items),
+                    onDismiss = { sheets.dismiss() },
+                )
+            }
         }
     }
 
@@ -768,28 +873,34 @@ class VaultActivity : AppCompatActivity() {
 
     /** 重命名:输入框预填当前名称,成功后刷新列表。 */
     private fun renameEntry(token: String, e: VaultEntry, rel: String) {
-        val sheet = Sheet(this, getString(R.string.action_rename), getString(R.string.vault_rename_hint))
-        sheet.input(getString(R.string.vault_new_name), e.name)
-        sheet.primary(getString(R.string.action_ok)) {
-            val name = sheet.value()
-            if (name.isBlank()) {
-                sheet.inputView(0)?.error = getString(R.string.vault_name_empty)
-                return@primary
-            }
-            if (name == e.name) { sheet.dismiss(); return@primary }
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.vaultRename(token, rel, name) }
-                    sheet.dismiss()
-                    toast(getString(R.string.vault_renamed, name))
-                    loadList()
-                } catch (ex: Exception) {
-                    toast(getString(R.string.vault_rename_failed, ex.message ?: ""))
-                }
-            }
+        sheets.show {
+            InputSheet(
+                state = InputSheetState(
+                    title = getString(R.string.action_rename),
+                    subtitle = getString(R.string.vault_rename_hint),
+                    hint = getString(R.string.vault_new_name),
+                    initial = e.name,
+                    emptyError = getString(R.string.vault_name_empty),
+                    confirmLabel = getString(R.string.action_ok),
+                    cancelLabel = getString(R.string.action_cancel),
+                    onConfirm = { name ->
+                        // 名字没变就什么都不做(弹层已自行关闭)。
+                        if (name != e.name) {
+                            lifecycleScope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { client.vaultRename(token, rel, name) }
+                                    toast(getString(R.string.vault_renamed, name))
+                                    loadList()
+                                } catch (ex: Exception) {
+                                    toast(getString(R.string.vault_rename_failed, ex.message ?: ""))
+                                }
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     /** 更多信息:名称/路径/类型/大小(目录给文件数)/修改时间/加密状态。 */
@@ -804,26 +915,37 @@ class VaultActivity : AppCompatActivity() {
             val name = info.optString("name").ifBlank { e.name }
             val isDir = info.optBoolean("isDir", e.isDir)
             val modTime = info.optLong("modTime", e.modTime)
-            val sheet = Sheet(this@VaultActivity, name, getString(if (isDir) R.string.vault_folder_details else R.string.vault_file_details))
-            sheet.section(getString(R.string.label_file))
-            sheet.keyValue(getString(R.string.label_name), name)
-            sheet.keyValue(getString(R.string.label_path), info.optString("path").ifBlank { rel }, mono = true)
-            sheet.keyValue(
+            val rows = mutableListOf<InfoRow>()
+            rows += InfoRow(getString(R.string.label_name), name)
+            rows += InfoRow(getString(R.string.label_path), info.optString("path").ifBlank { rel }, mono = true)
+            rows += InfoRow(
                 getString(R.string.label_type),
-                if (isDir) getString(R.string.files_folder)
-                else info.optString("kind").ifBlank {
-                    e.name.substringAfterLast('.', "").ifBlank { getString(R.string.label_file) }
+                if (isDir) {
+                    getString(R.string.files_folder)
+                } else {
+                    info.optString("kind").ifBlank {
+                        e.name.substringAfterLast('.', "").ifBlank { getString(R.string.label_file) }
+                    }
                 },
             )
-            if (!isDir) sheet.keyValue(getString(R.string.label_size), FileFormat.size(info.optLong("size", e.size)))
-            if (modTime > 0) sheet.keyValue(getString(R.string.label_modified), FileFormat.date(modTime))
-            if (isDir) sheet.keyValue(getString(R.string.label_contains), getString(R.string.vault_file_count, info.optInt("fileCount", 0)))
-            sheet.keyValue(
+            if (!isDir) rows += InfoRow(getString(R.string.label_size), FileFormat.size(info.optLong("size", e.size)))
+            if (modTime > 0) rows += InfoRow(getString(R.string.label_modified), FileFormat.date(modTime))
+            if (isDir) rows += InfoRow(getString(R.string.label_contains), getString(R.string.vault_file_count, info.optInt("fileCount", 0)))
+            rows += InfoRow(
                 getString(R.string.label_storage),
                 getString(if (info.optBoolean("encrypted")) R.string.vault_encrypted else R.string.vault_legacy_plain),
             )
-            sheet.tonal(getString(R.string.action_close)) { sheet.dismiss() }
-            sheet.show()
+            sheets.show {
+                InfoSheet(
+                    state = InfoSheetState(
+                        title = name,
+                        subtitle = getString(if (isDir) R.string.vault_folder_details else R.string.vault_file_details),
+                        sections = listOf(InfoSection(getString(R.string.label_file), rows)),
+                        closeLabel = getString(R.string.action_close),
+                    ),
+                    onDismiss = { sheets.dismiss() },
+                )
+            }
         }
     }
 
@@ -908,21 +1030,29 @@ class VaultActivity : AppCompatActivity() {
     }
 
     private fun confirmBatchDelete(token: String, rels: List<String>) {
-        val sheet = Sheet(this, getString(R.string.action_delete), getString(R.string.vault_delete_selected_hint, rels.size))
-        sheet.danger(getString(R.string.action_delete)) {
-            sheet.dismiss()
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.vaultDelete(token, rels) }
-                    vaultSelected.clear()
-                    applyVaultSelectionBar()
-                    toast(getString(R.string.vault_deleted_count, rels.size))
-                    loadList()
-                } catch (ex: Exception) { toast(getString(R.string.vault_delete_failed, ex.message ?: "")) }
-            }
+        sheets.show {
+            ConfirmSheet(
+                state = ConfirmSheetState(
+                    title = getString(R.string.action_delete),
+                    subtitle = getString(R.string.vault_delete_selected_hint, rels.size),
+                    confirmLabel = getString(R.string.action_delete),
+                    cancelLabel = getString(R.string.action_cancel),
+                    destructive = true,
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { client.vaultDelete(token, rels) }
+                                vaultSelected.clear()
+                                applyVaultSelectionBar()
+                                toast(getString(R.string.vault_deleted_count, rels.size))
+                                loadList()
+                            } catch (ex: Exception) { toast(getString(R.string.vault_delete_failed, ex.message ?: "")) }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     /** 保险箱内文件夹选择器:列出子文件夹,支持选根目录,确认后移动/复制。 */
@@ -1052,18 +1182,26 @@ class VaultActivity : AppCompatActivity() {
 
     private fun confirmDelete(e: VaultEntry, rel: String) {
         val token = vt ?: return
-        val sheet = Sheet(this, getString(R.string.action_delete), getString(R.string.vault_delete_one_hint, e.name))
-        sheet.danger(getString(R.string.action_delete)) {
-            sheet.dismiss()
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.vaultDelete(token, listOf(rel)) }
-                    loadList()
-                } catch (ex: Exception) { toast(getString(R.string.vault_failed_generic, ex.message ?: "")) }
-            }
+        sheets.show {
+            ConfirmSheet(
+                state = ConfirmSheetState(
+                    title = getString(R.string.action_delete),
+                    subtitle = getString(R.string.vault_delete_one_hint, e.name),
+                    confirmLabel = getString(R.string.action_delete),
+                    cancelLabel = getString(R.string.action_cancel),
+                    destructive = true,
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { client.vaultDelete(token, listOf(rel)) }
+                                loadList()
+                            } catch (ex: Exception) { toast(getString(R.string.vault_failed_generic, ex.message ?: "")) }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     // ---------- 导入 / 导出 ----------

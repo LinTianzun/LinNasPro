@@ -29,7 +29,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | 1.18.35 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.4（versionCode 215） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.5（versionCode 216） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.4 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -95,8 +95,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
 
 ## 硬性约定 / 注意
 
-- **运行期数据目录** `server/linnas-data/`（可用 `LINNAS_DATA` 覆盖）已被忽略，勿提交：含 `config.json`、`users.json`、`shares.json`、`audit.log`、`index.db`（WAL）、`thumbs/`、`transcode/`。
-- **不要提交构建产物与本地文件**：`release/`、`server/*.exe`、`*.apk`、`linnas-data/`、`ui-preview/`、`*.bak`、`*.part` 等，见 `.gitignore`。
+- **运行期数据目录** `server/linnaspro-data/`（新默认；旧版 `server/linnas-data/` 仅当新目录不存在且旧目录存在时沿用。可用 `LINNASPRO_DATA` / `LINNAS_DATA` 覆盖，解析规则见 `server/datadir.go`）已被忽略，勿提交：含 `config.json`、`users.json`、`shares.json`、`audit.log`、`index.db`（WAL）、`thumbs/`、`transcode/`。
+- **不要提交构建产物与本地文件**：`release/`、`server/*.exe`、`*.apk`、`linnaspro-data/`（及旧 `linnas-data/`）、`ui-preview/`、`*.bak`、`*.part` 等，见 `.gitignore`。
 - **安全**：日志 / 文档 / 提交里不要出现密码、token、会话串等敏感值；`.md` 文件保持 UTF-8。
 - **测试随改动提供**：Go 单测与实现同目录（`*_test.go`）；Android 单测在 `android/app/src/test/`；Web 端单测在 `web/src/**/*.test.ts`（Vitest）。动到下载协议、索引、鉴权、回收站、Zip、WoL 等请在对应 `*_test.go` 增补断言；动到 Web 端纯逻辑（格式化、上传协议、图表）请补 `*.test.ts`。
 - **虚拟路径与防穿越**：所有文件访问走 `/libN/...` 虚拟路径，经 `Config.Resolve` 校验；不要绕过。

@@ -48,6 +48,8 @@ data class ActionItem(
     val destructive: Boolean = false,
     /** 可选图标;批量操作这类动作多、需要快速辨认的场景才给(旧 Sheet 版每行都有图标)。 */
     val iconRes: Int? = null,
+    /** 可选的第二行说明文字(旧 View 版 Sheet.row 的 subtitle)。 */
+    val subtitle: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -55,6 +57,7 @@ data class ActionItem(
 data class ActionSheetState(
     val title: String?,
     val items: List<ActionItem>,
+    val subtitle: String? = null,
 )
 
 /**
@@ -112,6 +115,14 @@ fun ActionSheet(state: ActionSheetState, onDismiss: () -> Unit) {
                         modifier = Modifier.padding(top = 14.dp),
                     )
                 }
+                if (!state.subtitle.isNullOrBlank()) {
+                    Text(
+                        text = state.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = lin.textDim,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 Spacer(Modifier.padding(top = 12.dp))
                 LazyColumn(
                     modifier = Modifier.heightIn(max = maxListHeight),
@@ -141,13 +152,24 @@ fun ActionSheet(state: ActionSheetState, onDismiss: () -> Unit) {
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
-                            Text(
-                                text = item.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (item.destructive) lin.danger else lin.text,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = item.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (item.destructive) lin.danger else lin.text,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                item.subtitle?.let { sub ->
+                                    Text(
+                                        text = sub,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = lin.textDim,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                     item { Spacer(Modifier.width(1.dp)) }

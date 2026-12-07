@@ -510,3 +510,13 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 **经验**：① 分享二维码原来靠 `sheet.customArea()` 往弹层里塞 `ImageView`，Compose 化后直接用 `Image(bitmap.asImageBitmap())`，`dp()` 转换函数随之删除；② `OutlinedTextField` 在 Material3 1.2 没有 `supportText` 参数（只有 `supportingText`），别照着记忆写；③ 新建文件里不要出现中文字面量（`I18nGuardTest` 对新文件基线为 0），需要文案就走 `strings.xml`。
 
 **验证**：`:app:compileDebugKotlin` 33s 通过；`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL 2m6s，**605 例 0 失败**、lint 0 error；`:app:verifyRoborazziDebug` 43 张基线逐像素未变。
+
+### T1 设计系统一致性第五批（2.4.5 / versionCode 216）
+
+- 范围：评审 A-18 的第五批 —— `VaultActivity.kt` 的 13 处 View 弹层。
+- 组件增强（`ui/sheet/`）：`ActionItem.subtitle`、`ActionSheetState.subtitle`、`FormAction.iconRes`、`FormSheetState.errorText`、`FormSheetState.validate((values, segment) -> String?)`；`FormPanel` 内 `formError` 优先于 `errorText` 渲染，动作点击先过 `validate`。
+- 迁移（11 处）：`promptSetup` / `showChangePassword` / `showPasswordSheet`（+ `error` 参数，密码错误重开面板）→ `FormSheet`；`showMkdir` / `renameEntry` → `InputSheet`；`showBatchActions`（5 项，图标 + 副标题）/ `showEntryMenu`（10 项）→ `ActionSheet`；`showVaultFavorites` → `ListSheet`；`showVaultInfo` → `InfoSheet`；`confirmBatchDelete` / `confirmDelete` → `ConfirmSheet`。
+- `unlockWithPassword` 的 `sheet: Sheet?` 参数改为 `close: (() -> Unit)?`，避免弹层实现泄漏到解锁逻辑里。
+- 未做（下一批）：`showVaultDirPicker` / `pickLibrary` 仍是 `customArea()` + 手工 `LinearLayout`/`NestedScrollView`（多选、长按加选、当前目录定位），需要新组件 `DirBrowserSheet` 一并替换。
+- 验证：`608 例 0 失败`、lint 0 error、43 张基线未变。
+- 教训：`onConfirm = { ... return@InputSheet }` 不成立 —— 该 lambda 是 `InputSheetState` 的构造参数，不是直接传给 `InputSheet(...)` 的尾随 lambda，Kotlin 报 `'return' is prohibited here`；改成 `if (...) { ... }` 结构。
