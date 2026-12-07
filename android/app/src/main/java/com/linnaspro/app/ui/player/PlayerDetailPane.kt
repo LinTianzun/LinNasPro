@@ -201,7 +201,7 @@ private fun DetailItems(
             .padding(top = 10.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0x0AFFFFFF))
+            .background(colors.outline.copy(alpha = 0.06f))
             .clickable(onClick = onToggleExpanded)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

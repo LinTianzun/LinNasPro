@@ -1,5 +1,6 @@
 package com.linnaspro.app.ui.player
 import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.compose.LocalLinNasColors
 
 import android.content.res.Configuration
 import android.view.MotionEvent
@@ -76,7 +77,9 @@ fun PlayerRoot(
     actions: PlayerActions,
 ) {
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // 深色主题=纯黑;浅色主题=跟随浅色主题的页面底色(视频区仍是黑的)
+    val pal = rememberPlayerPalette()
+    Box(Modifier.fillMaxSize().background(pal.pageBg)) {
         if (landscape) {
             LandscapeRoot(ui, videoView, onVideoTouch, onVideoSized, actions)
         } else {
@@ -297,6 +300,7 @@ private fun BoxScope.LandPanel(
     onScrim: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val pal = LocalPlayerPalette.current
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(180)),
@@ -307,7 +311,7 @@ private fun BoxScope.LandPanel(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color(0x4D000000))
+                .background(pal.scrim)
                 .clickable(interactionSource = bar, indication = null, onClick = onScrim),
         )
     }
@@ -328,18 +332,18 @@ private fun BoxScope.LandPanel(
                     .clip(RoundedCornerShape(18.dp))
                     // 玻璃面板:半透明深色竖向渐变 + 左上柔光,替代原纯色底
                     .background(
-                        Brush.verticalGradient(listOf(Color(0xE61C2028), Color(0xE012141A), Color(0xD90E1015))),
+                        Brush.verticalGradient(pal.panelGradient),
                     )
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(Color(0x26FFFFFF), Color(0x0AFFFFFF), Color.Transparent),
+                            colors = pal.panelGlow,
                             center = Offset(0f, 0f),
                             radius = 900f,
                         ),
                     )
                     .border(
                         1.dp,
-                        Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x14FFFFFF), Color(0x0DFFFFFF))),
+                        Brush.verticalGradient(pal.panelBorder),
                         RoundedCornerShape(18.dp),
                     )
                     // 面板自身吃掉点击,避免误触到背后的 scrim
@@ -469,3 +473,52 @@ class PlayerActions(
     val closeLandEpisodes: () -> Unit,
     val toggleExpanded: () -> Unit,
 )
+
+/**
+ * 播放页配色:深色主题=纯黑玻璃(历史观感不变),浅色主题=跟随当前浅色主题的白玻璃。
+ *
+ * 只决定「页面底色 / 横屏面板 / 卡片」;叠在视频画面上的控制条仍走 PlayerOverlay 里的深色,
+ * 保证白色图标在浅色主题下也看得清。
+ */
+@Composable
+fun rememberPlayerPalette(): PlayerPalette {
+    val lin = LocalLinNasColors.current
+    return remember(lin) { playerPaletteFor(lin) }
+}
+
+/** 纯函数:给定主题语义色返回播放页配色(便于单测,不依赖组合)。 */
+internal fun playerPaletteFor(lin: com.linnaspro.app.compose.LinNasColors): PlayerPalette =
+    run {
+        if (lin.isDark) {
+            PlayerPalette(
+                dark = true,
+                pageBg = Color.Black,
+                scrim = Color(0x4D000000),
+                panelTop = Color(0xE61C2028),
+                panelMid = Color(0xE012141A),
+                panelBottom = Color(0xD90E1015),
+                panelGlowStrong = Color(0x26FFFFFF),
+                panelGlowWeak = Color(0x0AFFFFFF),
+                panelBorderStrong = Color(0x33FFFFFF),
+                panelBorderMid = Color(0x14FFFFFF),
+                panelBorderWeak = Color(0x0DFFFFFF),
+                glass = darkPlayerGlass(),
+            )
+        } else {
+            PlayerPalette(
+                dark = false,
+                pageBg = lin.ink,
+                scrim = Color.Black.copy(alpha = 0.22f),
+                panelTop = lin.surface.copy(alpha = 0.97f),
+                panelMid = lin.surfaceHigh.copy(alpha = 0.94f),
+                panelBottom = lin.ink.copy(alpha = 0.95f),
+                panelGlowStrong = lin.surface.copy(alpha = 0.55f),
+                panelGlowWeak = lin.surface.copy(alpha = 0.22f),
+                panelBorderStrong = lin.outline.copy(alpha = 0.45f),
+                panelBorderMid = lin.outline.copy(alpha = 0.22f),
+                panelBorderWeak = lin.outline.copy(alpha = 0.10f),
+                glass = lightPlayerGlass(lin),
+            )
+        }
+    }
+

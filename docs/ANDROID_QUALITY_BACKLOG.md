@@ -688,3 +688,25 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
     （Android 13/14 权限弹窗）回归。
   - **#16 二维码一次性票据**：需服务端 `POST /api/pair/ticket`（60s 短票据、换真 token、用后即焚），与 TLS/B6 同批。
 - 验证：107 suite / 674 例 0 失败；lint 0 Error（78 Warning / 3 Info）；43 张快照未变。
+
+### 第二十批（2.4.24 / versionCode 235，2026-12-08）：播放页双皮肤
+- 播放页原先固定纯黑（`PlayerActivity` 不再 setTheme）。现改为：深色主题=纯黑（逐值不变），浅色主题=浅色皮肤。
+- 实现：`ui/player/PlayerPalette.kt`（`playerPaletteFor(lin)` 纯函数 + `LocalPlayerPalette`）、`PlayerSheets` 15 色改名 `…Dark`
+  并保留同名 `@Composable get()`（60 处调用点零改动）、`PlayerRoot/PlayerOverlay` 渐变取 palette、`PlayerDetailPane` 写死色清零。
+- 未跟随主题的部分（有意）：叠在视频画面上的顶部/底部控制条、按钮、进度条、提示气泡——黑画面上的浅色玻璃不可读。
+- 护栏：`PlayerPaletteTest`（深色逐值 + 浅色派生）；新增 `PlayerThemeSnapshotTest` 4 张快照（注意必须 `@GraphicsMode(NATIVE)`）。
+- **同日 4 路只读审查（files / player / vault / data）给出的 P1 待排**：
+  1. `backup/PhotoBackup.kt:504-508` `RELATIVE_PATH` 需 API 29，minSdk 24 上抛异常被 `:520` 的 `catch(_: Exception)` 吞掉 → 相册备份静默「成功」；
+  2. `backup/PhotoBackup.kt:428-434` 上传失败仍推进 `lastTs` → 失败照片永久跳过；
+  3. `ui/tabs/FileTabController.kt:510-515` 筛选态「全选」选的是未过滤全集 → 批量删除会删看不见的文件；
+  4. `ui/tabs/FileTabController.kt:415-430` `loadDir()` 无请求代号校验 → 快速切目录时旧响应覆盖；
+  5. `upload/UploadService.kt:361-378` 出队后正在 `slots.acquire()` 时暂停落空并改回 RUNNING；
+  6. `ClientUpload.kt:121-126` 续传 `input.skip(sent)` 返回 ≤0 仍继续发 → 分片错位写坏文件；
+  7. `PlayerController.kt:1063` 换字幕时 `prepare()` 后再读 `isPlaying`（恒 false）→ 正在播的视频被暂停；
+  8. `PlayerController.kt:1744/1729` 睡眠定时 onStop cancel 但 onStart 不 restore → 切后台回来定时永久失效；
+  9. `PlayerController.kt:1710/1630` `switchMedia` / `retryPlayback` 不重置 `playbackFallbacks`/`forceTranscode`；
+  10. `PlayerController.kt:1473-1475` 注释称 `onUserLeaveHint` 进画中画，实际全仓无该覆写（`setAutoEnterEnabled(false)`）；
+  11. `VaultActivity.kt:430/433` 锁定时不取消导入/导出协程、不清 `vault_dl` 临时明文与 `vaultEntries`、后台栈仍带 `vt`；
+  12. `ClientVault.kt:37` 吞掉所有异常返回空列表 → 会话失效回退成死代码，用户只看到「保险箱是空的」；
+  13. `ShareReceiverActivity.kt:466` 未 `takePersistableUriPermission` 就入队 → 后台 `SecurityException`；
+  14. 全仓 `FLAG_SECURE` 0 处、无退后台自动锁定；`OfflineStore.kt:267-270` `clearAll` 只清表不删盘上文件。

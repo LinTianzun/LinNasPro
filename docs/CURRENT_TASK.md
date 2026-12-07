@@ -4,6 +4,11 @@
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 
+- **2026-12-08 2.4.24 / vc235（播放页双皮肤）**：深色主题=纯黑（逐值不变），浅色主题=页面底/面板/卡片/文字走主题色，
+  叠在画面上的控制条仍为半透明白色（视频恒黑，浅色玻璃不可读）；新增 `PlayerPalette` 纯函数与 `LocalPlayerPalette`，
+  播放页写死色清零；测试 `PlayerPaletteTest`（2 例）+ `PlayerThemeSnapshotTest`（4 张）。下一步：修 4 路审查的 P1
+  （相册备份 API29 静默失败、失败照片不重传、筛选态全选误删、`loadDir` 竞态、上传暂停落空、续传错位、换字幕暂停、
+  睡眠定时失效、保险箱锁定不清理、分享临时授权未持久化）。
 - **2026-12-07 2.4.23 / vc234（剩余 P2 纵深项）**：跨主机重定向剥凭据（`crossHostCredentialStripInterceptor`）、
   广播发现的服务器标「未验证」并二次确认、分享纯文字来源提示且去掉 `text/plain` 过滤器、设备标识改随机 UUID、
   `sessionRole`/`mustChangePassword` 注释澄清；新增 `SecurityHardeningTest`（5 例）。

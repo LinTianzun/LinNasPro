@@ -75,9 +75,11 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
     // ---------- 生命周期 ----------
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // 播放页固定用清单里声明的 Theme.LinNasPro.Player(纯黑),不再 setTheme(ThemeStore.styleRes)。
-        // 之前那行会把这个 style 覆盖成当前主题,切到浅色主题后状态栏压一条浅色在纯黑画面上。
-        // 该 style 里补齐了 lInk / lText / lPrimary 等主题属性,Compose 侧取色不会再落到兜底灰。
+        // 播放页两套皮肤:
+        // · 深色主题 → 清单默认的 Theme.LinNasPro.Player(纯黑沉浸,状态栏/导航栏同为黑,浅色图标);
+        // · 浅色主题 → 当前浅色主题(云白/暖沙/青瓷/丁香/桃粉),页面底色与面板跟着变浅,视频区仍是黑的。
+        // 必须在 super.onCreate 之前调用,否则窗口已经按清单主题建好了。
+        setTheme(if (ThemeStore.isDark(this)) R.style.Theme_LinNasPro_Player else ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 

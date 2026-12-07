@@ -207,21 +207,57 @@ internal val SPEED_CYCLE: List<Float> = listOf(1.0f, 1.25f, 1.5f, 2.0f)
 internal fun nextCycleSpeed(current: Float): Float =
     SPEED_CYCLE.firstOrNull { it > current + 0.001f } ?: SPEED_CYCLE.first()
 
-private val CardTop = Color(0x9E171A20)
-private val CardBottom = Color(0xC7171A20)
-private val CardBorder = Color(0x2EFFFFFF)
-private val RowFill = Color(0x1FFFFFFF)
-private val RowBorder = Color(0x0AFFFFFF)
-private val OptionFill = Color(0x33FFFFFF)
-private val OptionBorder = Color(0x22FFFFFF)
-private val SegmentFill = Color(0x1FFFFFFF)
-private val SegmentUnderline = Color(0xFFF2F2F7)
-private val TextStrong = Color(0xFFFFFFFF)
-private val TextBody = Color(0xE6FFFFFF)
-private val TextDim = Color(0x99FFFFFF)
-private val TextSection = Color(0xB3FFFFFF)
-private val IconBody = Color(0xB3FFFFFF)
-private val IconStrong = Color(0xE6FFFFFF)
+private val CardTopDark = Color(0x9E171A20)
+private val CardBottomDark = Color(0xC7171A20)
+private val CardBorderDark = Color(0x2EFFFFFF)
+private val RowFillDark = Color(0x1FFFFFFF)
+private val RowBorderDark = Color(0x0AFFFFFF)
+private val OptionFillDark = Color(0x33FFFFFF)
+private val OptionBorderDark = Color(0x22FFFFFF)
+private val SegmentFillDark = Color(0x1FFFFFFF)
+private val SegmentUnderlineDark = Color(0xFFF2F2F7)
+private val TextStrongDark = Color(0xFFFFFFFF)
+private val TextBodyDark = Color(0xE6FFFFFF)
+private val TextDimDark = Color(0x99FFFFFF)
+private val TextSectionDark = Color(0xB3FFFFFF)
+private val IconBodyDark = Color(0xB3FFFFFF)
+private val IconStrongDark = Color(0xE6FFFFFF)
+
+/** 深色主题(黑玻璃)卡片配色:历史值原样保留,由 [PlayerGlass] 承载以便浅色主题另出一套。 */
+internal fun darkPlayerGlass(): PlayerGlass = PlayerGlass(
+    cardTop = CardTopDark,
+    cardBottom = CardBottomDark,
+    cardBorder = CardBorderDark,
+    rowFill = RowFillDark,
+    rowBorder = RowBorderDark,
+    optionFill = OptionFillDark,
+    optionBorder = OptionBorderDark,
+    segmentFill = SegmentFillDark,
+    segmentUnderline = SegmentUnderlineDark,
+    textStrong = TextStrongDark,
+    textBody = TextBodyDark,
+    textDim = TextDimDark,
+    textSection = TextSectionDark,
+    iconBody = IconBodyDark,
+    iconStrong = IconStrongDark,
+)
+
+// 原引用名保持不变:取值改为跟随播放页配色(深色=上面的黑玻璃,浅色=白玻璃)
+private val CardTop: Color @Composable get() = playerGlass().cardTop
+private val CardBottom: Color @Composable get() = playerGlass().cardBottom
+private val CardBorder: Color @Composable get() = playerGlass().cardBorder
+private val RowFill: Color @Composable get() = playerGlass().rowFill
+private val RowBorder: Color @Composable get() = playerGlass().rowBorder
+private val OptionFill: Color @Composable get() = playerGlass().optionFill
+private val OptionBorder: Color @Composable get() = playerGlass().optionBorder
+private val SegmentFill: Color @Composable get() = playerGlass().segmentFill
+private val SegmentUnderline: Color @Composable get() = playerGlass().segmentUnderline
+private val TextStrong: Color @Composable get() = playerGlass().textStrong
+private val TextBody: Color @Composable get() = playerGlass().textBody
+private val TextDim: Color @Composable get() = playerGlass().textDim
+private val TextSection: Color @Composable get() = playerGlass().textSection
+private val IconBody: Color @Composable get() = playerGlass().iconBody
+private val IconStrong: Color @Composable get() = playerGlass().iconStrong
 
 /**
  * 玻璃卡片外壳:圆角 18dp、半透明竖向渐变、1dp 细边、顶部把手;
@@ -594,6 +630,8 @@ private fun SegmentRow(
     selected: Int,
     onSelect: (Int) -> Unit,
 ) {
+    // 非 Composable 作用域(drawBehind)里不能调 @Composable 取值器,先取出来
+    val underline = SegmentUnderline
     Row(
         Modifier
             .fillMaxWidth()
@@ -613,7 +651,7 @@ private fun SegmentRow(
                             Modifier.drawBehind {
                                 val y = size.height - 1.dp.toPx()
                                 drawLine(
-                                    color = SegmentUnderline,
+                                    color = underline,
                                     start = Offset(8.dp.toPx(), y),
                                     end = Offset(size.width - 8.dp.toPx(), y),
                                     strokeWidth = 2.dp.toPx(),
@@ -1017,8 +1055,8 @@ fun PlayerLandEpisodes(
         if (pos >= 0) listState.scrollToItem(pos)
     }
     Column(modifier.fillMaxSize()) {
-        LandHeader(title, onClose, trailing = { EpisodeOrderChip(order, onToggleOrder, dark = true) })
-        EpisodeSearchField(query = query, onQuery = { query = it }, dark = true)
+        LandHeader(title, onClose, trailing = { EpisodeOrderChip(order, onToggleOrder, dark = LocalPlayerPalette.current.dark) })
+        EpisodeSearchField(query = query, onQuery = { query = it }, dark = LocalPlayerPalette.current.dark)
         if (shown.isEmpty()) {
             Text(
                 text = stringResource(R.string.player_no_match),

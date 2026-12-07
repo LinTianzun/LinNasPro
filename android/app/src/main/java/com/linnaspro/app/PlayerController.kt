@@ -28,6 +28,7 @@ import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -80,7 +81,9 @@ import com.linnaspro.app.ui.player.PlayerMoreSheet
 import com.linnaspro.app.ui.player.PlayerOptionSheet
 import com.linnaspro.app.ui.player.GESTURE_SENS_FACTORS
 import com.linnaspro.app.ui.player.GESTURE_SENS_OPTIONS
+import com.linnaspro.app.ui.player.LocalPlayerPalette
 import com.linnaspro.app.ui.player.PlayerRoot
+import com.linnaspro.app.ui.player.rememberPlayerPalette
 import com.linnaspro.app.ui.player.PlayerSettingsSheet
 import com.linnaspro.app.ui.player.SEEK_STEP_SECONDS
 import com.linnaspro.app.ui.player.SUBTITLE_SCALE_FRACTIONS
@@ -387,15 +390,18 @@ class PlayerController(private val host: PlayerHost) {
         actions = buildActions()
         (activity as? ComponentActivity)?.setContent {
             LinNasTheme {
-                PlayerRoot(
-                    ui = uiState,
-                    detail = detailState,
-                    videoView = view,
-                    thumbUrlOf = { vp -> thumbUrlFor(vp) },
-                    onVideoTouch = { ev -> gestures.onTouch(ev) },
-                    onVideoSized = { w, h -> videoW = w; videoH = h },
-                    actions = actions,
-                )
+                // 播放页配色:C 位来自 PlayerPalette(深色=纯黑玻璃 / 浅色=跟随浅色主题)
+                CompositionLocalProvider(LocalPlayerPalette provides rememberPlayerPalette()) {
+                    PlayerRoot(
+                        ui = uiState,
+                        detail = detailState,
+                        videoView = view,
+                        thumbUrlOf = { vp -> thumbUrlFor(vp) },
+                        onVideoTouch = { ev -> gestures.onTouch(ev) },
+                        onVideoSized = { w, h -> videoW = w; videoH = h },
+                        actions = actions,
+                    )
+                }
             }
         }
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
