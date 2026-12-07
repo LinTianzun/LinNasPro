@@ -66,6 +66,40 @@ class SheetDialogsTest {
     }
 
     @Test
+    fun `Compose详情与单选弹层已定义`() {
+        val source = mainFile("ui/sheet/SheetDialogs.kt").readText()
+        listOf(
+            "data class ChoiceOption(",
+            "data class ChoiceSheetState(",
+            "data class InfoRow(",
+            "data class InfoSection(",
+            "data class InfoSheetState(",
+            "fun ChoiceSheet(",
+            "fun InfoSheet(",
+        ).forEach { assertTrue("SheetDialogs.kt 缺少 $it", source.contains(it)) }
+    }
+
+    @Test
+    fun `文件详情不再实例化View层弹层`() {
+        val source = mainFile("ui/tabs/FileTabController.kt").readText()
+        val body = functionBody(source, "private fun showInfoDialog(")
+        assertTrue("showInfoDialog 仍在用 Sheet(ctx", !body.contains("Sheet(ctx"))
+        assertTrue("showInfoDialog 没走 InfoSheetState", body.contains("InfoSheetState("))
+        assertTrue("详情应保留媒体分组", body.contains("InfoSection("))
+    }
+
+    @Test
+    fun `三个筛选弹层改走单选弹层`() {
+        val source = mainFile("ui/tabs/FileTabController.kt").readText()
+        listOf("fun chooseTypeFilter()", "fun chooseSizeFilter()", "fun chooseTimeFilter()").forEach { sig ->
+            val body = functionBody(source, sig)
+            assertTrue("$sig 仍在用 Sheet(ctx", !body.contains("Sheet(ctx"))
+            assertTrue("$sig 没走 ChoiceSheetState", body.contains("ChoiceSheetState("))
+            assertTrue("$sig 缺 ChoiceOption", body.contains("ChoiceOption("))
+        }
+    }
+
+    @Test
     fun `空名称校验仍然存在`() {
         val source = mainFile("ui/tabs/FileTabController.kt").readText()
         assertEqualsCount(2, Regex("emptyError = ctx\\.getString\\(R\\.string\\.vault_name_empty\\)").findAll(source).count())

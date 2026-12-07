@@ -2,17 +2,22 @@ package com.linnaspro.app.ui.sheet
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
@@ -26,12 +31,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.linnaspro.app.Haptics
 import com.linnaspro.app.compose.LocalLinNasColors
 
 /**
@@ -188,6 +198,158 @@ fun ConfirmSheet(state: ConfirmSheetState, onDismiss: () -> Unit) {
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/** 单选型弹层的选项:选中项右侧点亮一个小圆点,别无它物。 */
+data class ChoiceOption(
+    val label: String,
+    val checked: Boolean,
+    val onPick: () -> Unit,
+)
+
+/** 单选型弹层(类型 / 大小 / 时间筛选共用)。 */
+data class ChoiceSheetState(
+    val title: String,
+    val options: List<ChoiceOption>,
+    val closeLabel: String,
+)
+
+/** 详情弹层的一行:左标签右值,`mono` 用于路径类等宽文本。 */
+data class InfoRow(val label: String, val value: String, val mono: Boolean = false)
+
+/** 详情弹层的分组。 */
+data class InfoSection(val label: String, val rows: List<InfoRow>)
+
+/** 详情弹层(文件 / 文件夹 / 媒体技术信息)。 */
+data class InfoSheetState(
+    val title: String,
+    val subtitle: String? = null,
+    val sections: List<InfoSection>,
+    val closeLabel: String,
+)
+
+private val PanelShape = RoundedCornerShape(24.dp)
+
+@Composable
+private fun PanelColumn(content: @Composable ColumnScope.() -> Unit) {
+    val lin = LocalLinNasColors.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .background(lin.surface, PanelShape)
+            .border(1.dp, lin.outline, PanelShape)
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun PanelHandle() {
+    val lin = LocalLinNasColors.current
+    Box(
+        Modifier
+            .width(36.dp)
+            .height(4.dp)
+            .background(lin.outline, RoundedCornerShape(2.dp)),
+    )
+}
+
+@Composable
+fun ChoiceSheet(state: ChoiceSheetState, onDismiss: () -> Unit) {
+    val lin = LocalLinNasColors.current
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            PanelColumn {
+                Box(Modifier.align(Alignment.CenterHorizontally)) { PanelHandle() }
+                Text(state.title, color = lin.text, fontWeight = FontWeight.Bold)
+                state.options.forEach { option ->
+                    val view = LocalView.current
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (option.checked) lin.surfaceHigh else Color.Transparent)
+                            .clickable {
+                                Haptics.tap(view)
+                                onDismiss()
+                                option.onPick()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            option.label,
+                            color = if (option.checked) lin.primary else lin.text,
+                            fontWeight = if (option.checked) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (option.checked) {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .background(lin.primary, RoundedCornerShape(4.dp)),
+                            )
+                        }
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                    Text(state.closeLabel, color = lin.textDim)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun InfoSheet(state: InfoSheetState, onDismiss: () -> Unit) {
+    val lin = LocalLinNasColors.current
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            PanelColumn {
+                Box(Modifier.align(Alignment.CenterHorizontally)) { PanelHandle() }
+                Text(state.title, color = lin.text, fontWeight = FontWeight.Bold)
+                if (!state.subtitle.isNullOrBlank()) {
+                    Text(state.subtitle, color = lin.textDim)
+                }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    state.sections.forEach { section ->
+                        Text(
+                            section.label,
+                            color = lin.textDim,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                        )
+                        section.rows.forEach { row ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                                Text(
+                                    row.label,
+                                    color = lin.textDim,
+                                    modifier = Modifier.width(96.dp),
+                                )
+                                Text(
+                                    row.value,
+                                    color = lin.text,
+                                    fontFamily = if (row.mono) FontFamily.Monospace else null,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                    Text(state.closeLabel, color = lin.primary)
                 }
             }
         }

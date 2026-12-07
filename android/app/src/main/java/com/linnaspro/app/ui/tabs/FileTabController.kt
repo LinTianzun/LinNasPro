@@ -37,7 +37,14 @@ import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
 import com.linnaspro.app.ui.sheet.ActionSheetState
 import com.linnaspro.app.ui.sheet.ConfirmSheet
+import com.linnaspro.app.ui.sheet.ChoiceOption
+import com.linnaspro.app.ui.sheet.ChoiceSheet
+import com.linnaspro.app.ui.sheet.ChoiceSheetState
 import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.sheet.InfoRow
+import com.linnaspro.app.ui.sheet.InfoSection
+import com.linnaspro.app.ui.sheet.InfoSheet
+import com.linnaspro.app.ui.sheet.InfoSheetState
 import com.linnaspro.app.ui.sheet.InputSheet
 import com.linnaspro.app.ui.sheet.InputSheetState
 import com.linnaspro.app.ui.sheet.isDestructiveAction
@@ -170,6 +177,8 @@ class FileTabController(
     private var actionSheet by mutableStateOf<ActionSheetState?>(null)
     private var inputSheet by mutableStateOf<InputSheetState?>(null)
     private var confirmSheet by mutableStateOf<ConfirmSheetState?>(null)
+    private var choiceSheet by mutableStateOf<ChoiceSheetState?>(null)
+    private var infoSheet by mutableStateOf<InfoSheetState?>(null)
     private var dirPickerOnPick: ((String) -> Unit)? = null
     private var pickerHost: ComposeView? = null
 
@@ -732,30 +741,41 @@ class FileTabController(
                 host.toast(ctx.getString(R.string.ft_info_read_failed, ex.message ?: ""))
                 return@launch
             }
-            val sheet = Sheet(ctx, info.name.ifBlank { e.name }, if (info.isDir) ctx.getString(R.string.vault_folder_details) else ctx.getString(R.string.vault_file_details))
-            sheet.section(ctx.getString(R.string.label_file))
-            sheet.keyValue(ctx.getString(R.string.label_path), info.path, mono = true)
-            sheet.keyValue(ctx.getString(R.string.label_kind), if (info.isDir) ctx.getString(R.string.files_folder) else info.kind.ifBlank { info.ext.ifBlank { ctx.getString(R.string.label_file) } })
-            if (!info.isDir) sheet.keyValue(ctx.getString(R.string.label_size), FileFormat.size(info.size))
-            sheet.keyValue(ctx.getString(R.string.label_modified), FileFormat.date(info.modTime))
+            val fileRows = mutableListOf(
+                InfoRow(ctx.getString(R.string.label_path), info.path, mono = true),
+                InfoRow(
+                    ctx.getString(R.string.label_kind),
+                    if (info.isDir) ctx.getString(R.string.files_folder)
+                    else info.kind.ifBlank { info.ext.ifBlank { ctx.getString(R.string.label_file) } },
+                ),
+            )
+            if (!info.isDir) fileRows += InfoRow(ctx.getString(R.string.label_size), FileFormat.size(info.size))
+            fileRows += InfoRow(ctx.getString(R.string.label_modified), FileFormat.date(info.modTime))
             if (info.isDir) {
-                sheet.keyValue(ctx.getString(R.string.label_contains), ctx.getString(R.string.ft_contains_value, info.files, info.dirs))
-                sheet.keyValue(ctx.getString(R.string.ft_total_size), FileFormat.size(info.totalBytes))
+                fileRows += InfoRow(ctx.getString(R.string.label_contains), ctx.getString(R.string.ft_contains_value, info.files, info.dirs))
+                fileRows += InfoRow(ctx.getString(R.string.ft_total_size), FileFormat.size(info.totalBytes))
             }
+            val sections = mutableListOf(InfoSection(ctx.getString(R.string.label_file), fileRows))
             // 仅当存在媒体技术信息时才显示「媒体」分组,避免给普通文件塞空行
             val hasMedia = (info.width > 0 && info.height > 0) || info.duration > 0 || info.fps > 0 ||
                 info.bitRate > 0 || info.videoCodec.isNotBlank() || info.audioCodec.isNotBlank()
             if (hasMedia) {
-                sheet.section(ctx.getString(R.string.ft_section_media))
-                if (info.width > 0 && info.height > 0) sheet.keyValue(ctx.getString(R.string.ft_resolution), "${info.width}×${info.height}")
-                if (info.duration > 0) sheet.keyValue(ctx.getString(R.string.ft_duration), fmtDuration(info.duration.toLong()))
-                if (info.fps > 0) sheet.keyValue(ctx.getString(R.string.ft_frame_rate), String.format(Locale.US, "%.2f", info.fps) + " fps")
-                if (info.bitRate > 0) sheet.keyValue(ctx.getString(R.string.ft_bitrate), "${info.bitRate / 1000} kbps")
-                if (info.videoCodec.isNotBlank()) sheet.keyValue(ctx.getString(R.string.ft_video_codec), info.videoCodec)
-                if (info.audioCodec.isNotBlank()) sheet.keyValue(ctx.getString(R.string.ft_audio_codec), info.audioCodec)
+                val mediaRows = mutableListOf<InfoRow>()
+                if (info.width > 0 && info.height > 0) mediaRows += InfoRow(ctx.getString(R.string.ft_resolution), "${info.width}×${info.height}")
+                if (info.duration > 0) mediaRows += InfoRow(ctx.getString(R.string.ft_duration), fmtDuration(info.duration.toLong()))
+                if (info.fps > 0) mediaRows += InfoRow(ctx.getString(R.string.ft_frame_rate), String.format(Locale.US, "%.2f", info.fps) + " fps")
+                if (info.bitRate > 0) mediaRows += InfoRow(ctx.getString(R.string.ft_bitrate), "${info.bitRate / 1000} kbps")
+                if (info.videoCodec.isNotBlank()) mediaRows += InfoRow(ctx.getString(R.string.ft_video_codec), info.videoCodec)
+                if (info.audioCodec.isNotBlank()) mediaRows += InfoRow(ctx.getString(R.string.ft_audio_codec), info.audioCodec)
+                sections += InfoSection(ctx.getString(R.string.ft_section_media), mediaRows)
             }
-            sheet.tonal(ctx.getString(R.string.action_close)) { sheet.dismiss() }
-            sheet.show()
+            infoSheet = InfoSheetState(
+                title = info.name.ifBlank { e.name },
+                subtitle = if (info.isDir) ctx.getString(R.string.vault_folder_details) else ctx.getString(R.string.vault_file_details),
+                sections = sections,
+                closeLabel = ctx.getString(R.string.action_close),
+            )
+            installOverlayHost()
         }
     }
 
@@ -955,40 +975,40 @@ class FileTabController(
     fun chooseTypeFilter() {
         val keys = arrayOf("all", "dir", "video", "image", "audio", "archive", "other")
         val names = arrayOf(ctx.getString(R.string.media_all), ctx.getString(R.string.ft_filter_dirs_only), ctx.getString(R.string.media_video), ctx.getString(R.string.media_image), ctx.getString(R.string.media_music), ctx.getString(R.string.ft_filter_archives), ctx.getString(R.string.ft_filter_other))
-        val sheet = Sheet(ctx, ctx.getString(R.string.ft_filter_by_kind))
-        keys.forEachIndexed { i, k ->
-            sheet.row(0, names[i], checked = typeFilter == k, onClick = {
-                typeFilter = k; filterFiles()
-            })
-        }
-        sheet.tonal(ctx.getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
+        choiceSheet = ChoiceSheetState(
+            title = ctx.getString(R.string.ft_filter_by_kind),
+            options = keys.mapIndexed { i, k ->
+                ChoiceOption(names[i], checked = typeFilter == k) { typeFilter = k; filterFiles() }
+            },
+            closeLabel = ctx.getString(R.string.action_cancel),
+        )
+        installOverlayHost()
     }
 
     fun chooseSizeFilter() {
         val keys = arrayOf("all", "lt10m", "b10_100m", "b100m_1g", "gt1g")
         val names = arrayOf(ctx.getString(R.string.media_all), ctx.getString(R.string.ft_size_small), ctx.getString(R.string.ft_size_medium), ctx.getString(R.string.ft_size_large), ctx.getString(R.string.ft_size_huge))
-        val sheet = Sheet(ctx, ctx.getString(R.string.ft_filter_by_size))
-        keys.forEachIndexed { i, k ->
-            sheet.row(0, names[i], checked = sizeFilter == k, onClick = {
-                sizeFilter = k; filterFiles()
-            })
-        }
-        sheet.tonal(ctx.getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
+        choiceSheet = ChoiceSheetState(
+            title = ctx.getString(R.string.ft_filter_by_size),
+            options = keys.mapIndexed { i, k ->
+                ChoiceOption(names[i], checked = sizeFilter == k) { sizeFilter = k; filterFiles() }
+            },
+            closeLabel = ctx.getString(R.string.action_cancel),
+        )
+        installOverlayHost()
     }
 
     fun chooseTimeFilter() {
         val keys = arrayOf("all", "today", "7d", "30d")
         val names = arrayOf(ctx.getString(R.string.media_all), ctx.getString(R.string.audit_today), ctx.getString(R.string.ft_time_week), ctx.getString(R.string.ft_time_month))
-        val sheet = Sheet(ctx, ctx.getString(R.string.ft_filter_by_time))
-        keys.forEachIndexed { i, k ->
-            sheet.row(0, names[i], checked = timeFilter == k, onClick = {
-                timeFilter = k; filterFiles()
-            })
-        }
-        sheet.tonal(ctx.getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
+        choiceSheet = ChoiceSheetState(
+            title = ctx.getString(R.string.ft_filter_by_time),
+            options = keys.mapIndexed { i, k ->
+                ChoiceOption(names[i], checked = timeFilter == k) { timeFilter = k; filterFiles() }
+            },
+            closeLabel = ctx.getString(R.string.action_cancel),
+        )
+        installOverlayHost()
     }
 
     fun hasActiveFilter(): Boolean =
@@ -1388,6 +1408,12 @@ class FileTabController(
                 }
                 confirmSheet?.let { sheet ->
                     ConfirmSheet(sheet) { confirmSheet = null }
+                }
+                choiceSheet?.let { sheet ->
+                    ChoiceSheet(sheet) { choiceSheet = null }
+                }
+                infoSheet?.let { sheet ->
+                    InfoSheet(sheet) { infoSheet = null }
                 }
                 dirPicker?.let { state ->
                     DirPickerDialog(

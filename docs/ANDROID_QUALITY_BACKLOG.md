@@ -355,3 +355,14 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **护栏**：新增 `android/app/src/test/java/com/linnaspro/app/SheetDialogsTest.kt` 5 例 —— `Compose输入框与确认框已定义`、`新建文件夹不再实例化View层弹层`、`重命名不再实例化View层弹层`（并要求 `initial = oldName`）、`删除确认不再实例化View层弹层`、`空名称校验仍然存在`（`emptyError` 必须出现 2 次）。辅助 `functionBody()` 用「签名行 → 下一个同缩进 `}`」截函数体做局部断言，避免整文件里的其它 `Sheet(` 误报。
 - **验证**：`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL（551 例全绿、lint 0 error）。弹层不在截图快照范围内，41 张基线未动。
 - **剩余**：仍是 15 处 `Sheet(`（详情、筛选、内容搜索、搜索结果、批量、目录选择器等），下一批可挑「详情 + 筛选」这类纯选择型弹层。
+
+### A-18 第三批记录（2.0.0 / versionCode 204）
+
+第二批判了「有输入」的弹层；这一批是「纯展示」和「纯单选」两类，判断标准是「能不能完全用数据描述」——`Sheet.section` / `keyValue` / `row(checked=)` 三种能力各对应一个 Compose 数据结构即可。
+
+- **新增（追加在 `ui/sheet/SheetDialogs.kt`）**：`data class ChoiceOption(label, checked, onPick)` / `ChoiceSheetState(title, options, closeLabel)` / `@Composable fun ChoiceSheet(...)`（选中项 `lin.surfaceHigh` 底 + 主色加粗 + 右侧 8dp 主色圆点，`Haptics.tap` 后先 `onDismiss()` 再执行）；`data class InfoRow(label, value, mono)` / `InfoSection(label, rows)` / `InfoSheetState(title, subtitle, sections, closeLabel)` / `@Composable fun InfoSheet(...)`（分组标题 `textDim` 加粗，行内标签 96dp 固定宽、值 `weight(1f)`，`mono` 行用 `FontFamily.Monospace`，内容区 `verticalScroll` 且 `heightIn(max = 420.dp)`）。同时抽出 `private val PanelShape = RoundedCornerShape(24.dp)`、`PanelColumn`、`PanelHandle` 三个共用件，前两批的面板代码可继续沿用它。
+- **`FileTabController.showInfoDialog`**：原来 8 次 `sheet.keyValue(...)` 改为先构造 `mutableListOf(InfoRow(...))`，文件夹追加「包含 / 总大小」两行，媒体技术信息按 `hasMedia` 判定后单独成 `InfoSection`（分辨率 / 时长 / 帧率 / 码率 / 视频编码 / 音频编码），最后 `InfoSheetState(...)` + `installOverlayHost()`。
+- **三个筛选**：`chooseTypeFilter` / `chooseSizeFilter` / `chooseTimeFilter` 各自的 `keys` / `names` 数组原样保留（7 / 5 / 4 项），`checked` 仍读 `typeFilter` / `sizeFilter` / `timeFilter`，`onPick` 仍是「赋值 + `filterFiles()`」——只是从 `Sheet.row` 循环改成 `ChoiceSheetState(options = keys.mapIndexed { ... })`。
+- **护栏**：`SheetDialogsTest` 由 5 例增至 8 例，新增 `Compose详情与单选弹层已定义`、`文件详情不再实例化View层弹层`（并要求保留 `InfoSection(` 的媒体分组）、`三个筛选弹层改走单选弹层`（逐个函数体断言不含 `Sheet(ctx`、含 `ChoiceSheetState(` 与 `ChoiceOption(`）。
+- **验证**：`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL（554 例全绿、lint 0 error）。
+- **剩余**：`FileTabController` 里仍有 11 处 `Sheet(`（内容搜索、搜索结果、搜索历史、批量操作、收藏、目录选择器说明、解压目标等），其中「内容搜索」有输入框、「批量操作」有 `checked` 多选，可分别复用第二、三批的两种状态类。
