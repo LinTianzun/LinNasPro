@@ -9,6 +9,7 @@ import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnField from '@/components/ui/LnField.vue'
 import { collectionAddEntries, collectionDelete, collectionEntries, collectionMedia, collectionRename, collectionRemoveEntries } from '@/api/modules/collection'
@@ -883,7 +884,7 @@ async function deleteCombo() {
     </template>
     <template v-else>
       <LnSpinner v-if="loading && entries.length === 0" class="combo__loading" />
-      <div v-else-if="error" class="combo__error">{{ error }}</div>
+      <LnErrorState v-else-if="error" :hint="error" :busy="loading" @retry="load" />
       <template v-else>
       <LnEmptyState
         v-if="shown.length === 0"
@@ -945,10 +946,13 @@ async function deleteCombo() {
         <div v-if="flatLoading && flatFiles.length === 0" class="combo__flat-loading" data-testid="combo-flat-loading">
           <LnSpinner />
         </div>
-        <div v-else-if="flatError && shownFlat.length === 0" class="combo__flat-error" data-testid="combo-flat-error">
-          <span>{{ flatError }}</span>
-          <button type="button" data-testid="combo-flat-retry" @click="retryFlat">重试</button>
-        </div>
+        <LnErrorState
+          v-else-if="flatError && shownFlat.length === 0"
+          data-testid="combo-flat-error"
+          :hint="flatError"
+          :busy="flatLoading"
+          @retry="retryFlat"
+        />
         <div v-else-if="shownFlat.length" class="combo__flat" data-testid="combo-flat-files">
           <div class="combo__flat-head">
             <span class="combo__flat-title">合集内所有文件 <small>{{ shownFlat.length }} 项</small></span>
@@ -1159,26 +1163,6 @@ async function deleteCombo() {
 .combo__flat-title small { font-size: var(--fs-caption); font-weight: 400; color: var(--l-text-dim); }
 .combo__flat-hint { font-size: var(--fs-caption); color: var(--l-text-dim); white-space: nowrap; }
 .combo__flat-loading { display: flex; justify-content: center; padding: var(--sp-3); }
-.combo__flat-error {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-top: var(--sp-2);
-  padding: var(--sp-3);
-  border: var(--stroke) dashed var(--l-outline);
-  border-radius: var(--radius-md);
-  color: var(--l-text-dim);
-  font-size: var(--fs-caption);
-}
-.combo__flat-error button {
-  padding: 3px 10px;
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-sm);
-  background: var(--l-surface);
-  color: var(--l-primary);
-  font-size: var(--fs-caption);
-}
-.combo__flat-error button:hover { border-color: var(--l-primary); }
 .combo__body {
   display: flex;
   flex-direction: column;

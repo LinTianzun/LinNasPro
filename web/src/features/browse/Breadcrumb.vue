@@ -2,6 +2,7 @@
 // 面包屑:库名 + 各级目录;支持拖拽条目到某一级完成移动,以及点击右侧箭头展开同级目录。
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnSpinner from '@/components/ui/LnSpinner.vue'
 
 export interface CrumbDir {
   name: string
@@ -177,7 +178,7 @@ onMounted(async () => {
   <Teleport to="body">
     <div v-if="openAt >= 0" class="crumbs__pop ln-pop" :style="{ left: pos.x + 'px', top: pos.y + 'px' }" data-testid="crumb-menu">
       <p class="crumbs__pop-h ln-pop__head">同级目录</p>
-      <p v-if="loading" class="crumbs__pop-empty">加载中…</p>
+      <div v-if="loading" class="crumbs__pop-loading" data-testid="crumb-menu-loading"><LnSpinner /></div>
       <template v-else>
         <button
           v-for="s in siblings"
@@ -271,5 +272,10 @@ onMounted(async () => {
   padding: var(--sp-1) var(--sp-2) var(--sp-2);
   font-size: var(--fs-xs);
   color: var(--l-text-dim);
+}
+.crumbs__pop-loading {
+  display: flex;
+  justify-content: center;
+  padding: var(--sp-2);
 }
 </style>
