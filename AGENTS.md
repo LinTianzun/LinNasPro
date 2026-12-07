@@ -28,9 +28,9 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | 1.18.29 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 1.9.90（versionCode 192） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.0 | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.18.30 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 1.9.98（versionCode 200） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.1 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
 
@@ -78,7 +78,7 @@ npm run build        # 类型检查(vue-tsc)+ 构建,产物到 web/dist
 npm run build:embed  # 构建 Vue UI 并输出到 server/ui/dist 供 go:embed;改 UI 后必须先跑这步再 go build
 ```
 
-- 新 UI 鉴权走 `X-Token` 头;设计 token 与 Android 端 DESIGN.md 同源(`web/src/styles/tokens.css`,色值取自 `android/.../colors.xml` 六主题)。
+- 新 UI 鉴权走 `X-Token` 头;设计 token 与 Android 端 DESIGN.md 同源(`web/src/styles/tokens.css`,色值取自 `android/.../colors.xml` 十主题)。
 - `web/` 的 node_modules 已被忽略,不会被 go:embed 卷入;UI 已切换为 Vue 3 版(当前 1.5.1),改 `web/` 后流程:`npm run build:embed` → `go build`。
 
 发布与数据：
@@ -110,7 +110,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
 - 当前进度见 [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md)，任务流水见 [docs/TASK_HISTORY.md](docs/TASK_HISTORY.md)。
 - **Android 每次更新都必须让 App 内可检查到更新**：改动 Android 后必须递增 `versionCode`（`android/app/build.gradle.kts`），并运行
   `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -AndroidOnly`
-  产出 `release/linNasPro-<版本>-debug.apk` 与 `release/android-version.json`（脚本自动写入 versionName/versionCode/file）。
+  产出 `release/linNasPro-<版本>-release.apk` 与 `release/android-version.json`（脚本自动写入 versionName/versionCode/file）。
+  脚本默认出 release 签名包；本地调试需要可 attach 的 debug 包时显式加 `-DebugBuild`（产物不可分发）。
   服务端 `GET /api/app/version` 只读取这两个产物；不发版、不递增 `versionCode`，App 内「检查更新」就不会发现新版本。
 
 ## 上下文压缩失败时怎么办（写给后续 AI）

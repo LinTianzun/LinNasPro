@@ -1,4 +1,4 @@
-﻿# 构建与发布
+# 构建与发布
 
 ## 组件版本
 
@@ -6,9 +6,9 @@
 
 | 组件 | 当前版本 | 版本号维护位置 |
 |---|---:|---|
-| Windows 服务端 | 1.18.29 | `server/config.go`（`Version`） |
-| Android 客户端 | 1.9.90，`versionCode` 为 192 | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.0（Vue 3 版，已切换为内嵌 UI） | `web/package.json` |
+| Windows 服务端 | 1.18.30 | `server/config.go`（`Version`） |
+| Android 客户端 | 1.9.98，`versionCode` 为 200 | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.1（Vue 3 版，已切换为内嵌 UI） | `web/package.json` |
 
 发布前先更新对应组件的版本号。每次发布新的 Android APK 时，`versionCode` 必须递增。请同步更新对应组件的 README 和 `PLAN.md`；各组件版本号互不关联，不要根据其中一个推算另一个。
 
@@ -76,7 +76,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1
 
 1. 运行 `go test ./...` 和 `go vet ./...`。
 2. 构建 Windows amd64 服务端程序。
-3. 使用 Gradle 构建 Android debug APK。
+3. 使用 Gradle 构建 Android release 签名 APK。
 4. 将带版本号的产物复制到 `release/`，并为每个产物生成 SHA-256 校验和文件。
 
 `-ExecutionPolicy Bypass` 只对本次 PowerShell 进程生效，不会更改系统执行策略。默认同时构建两个组件；如需单独发布，可使用 `-ServerOnly` 或 `-AndroidOnly`。脚本默认不会覆盖同版本产物：请递增对应组件的版本号；只有确实要替换该版本的构建时，才使用 `-Overwrite`。
@@ -84,7 +84,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1
 产物命名格式：
 
 - 服务端：`linNasPro-server-<服务端版本>-windows-amd64.exe`
-- Android：`LinNasPro-<Android版本>-debug.apk`
+- Android：`linNasPro-<Android版本>-release.apk`
 - 两种产物都会附带同名的 `.sha256` 校验和文件。
 
 如果 Gradle Wrapper 无法下载所需版本，可指定本机已安装的 Gradle：
@@ -93,7 +93,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -GradleCommand "C:\path\to\gradle.bat"
 ```
 
-`scripts/release.ps1` 默认产出 **debug** 签名 APK（适合直接安装测试），不是正式生产签名包；正式发布请用 `-Release` 出签名包，或用下面的标签工作流。
+`scripts/release.ps1` 默认产出 **release 签名 APK**（R8 混淆 + release keystore），这是唯一用于分发的形态；本地调试需要可 attach 的 debug 包时显式加 `-DebugBuild`（产物名 `linNasPro-<Android版本>-debug.apk`，不可分发）。
 
 ## 本地一键出签名包
 
@@ -103,8 +103,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -G
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -Release
 ```
 
-- 产物：`release/LinNasPro-<Android版本>-release.apk`（R8 混淆 + release 签名）+ `.sha256`。
-- 只出 Android：加 `-AndroidOnly`；只出服务端：`-ServerOnly`（`-Release` 不能与 `-ServerOnly` 同用）。
+- 产物：`release/linNasPro-<Android版本>-release.apk`（R8 混淆 + release 签名）+ `.sha256`。
+- `-Release` 是向后兼容的冗余开关（release 已是默认），加不加都一样。
+- 只出 Android：加 `-AndroidOnly`；只出服务端：`-ServerOnly`（`-Release` / `-DebugBuild` 不能与 `-ServerOnly` 同用）。
 - 未配置签名时脚本会直接报错并提示两种配置方式；只做本地混淆验证可加 `-AllowDebugSigning`（产物**不可**用于正式分发）。
 
 ## 便携版自包含打包(可选)

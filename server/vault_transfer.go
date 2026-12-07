@@ -266,7 +266,17 @@ func (s *Server) vaultMovePlainIntoVault(srcAbs, destDirAbs string, mk []byte, o
 	}
 	base := filepath.Base(srcAbs)
 	if info.IsDir() {
-		dstDir := filepath.Join(destDirAbs, vaultUniqueDirName(destDirAbs, base))
+		// 断点续跑:上次复制到一半进程被杀,目标目录已存在半成品。
+		// 直接续写同一个目录(逐文件覆盖,幂等),不能再 vaultUniqueDirName
+		// 另建一个「a (1)」——那正是重启后出现重复目录的根因。
+		// 已完整导入过的同名目录会被 vaultExistingMap 在条目层跳过,走到这里
+		// 的「已存在」只可能是中断的半成品(或极少见的并发竞态),续写都是对的。
+		dstDir := filepath.Join(destDirAbs, base)
+		if _, serr := os.Stat(dstDir); serr == nil {
+			// 已存在:上次中断的半成品,直接续写(下面 rename 会失败,走复制覆盖)。
+		} else {
+			dstDir = filepath.Join(destDirAbs, vaultUniqueDirName(destDirAbs, base))
+		}
 		if rerr := os.Rename(srcAbs, dstDir); rerr != nil {
 			if cerr := copyTreeProgress(srcAbs, dstDir, onBytes); cerr != nil {
 				_ = os.RemoveAll(dstDir)

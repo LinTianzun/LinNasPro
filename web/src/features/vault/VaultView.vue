@@ -46,6 +46,8 @@ import {
   type VaultMigratePlan,
   type VaultSeriesItem,
 } from '@/api/modules/vault'
+import { vaultImportAsync } from '@/api/modules/vault'
+import * as filesApi from '@/api/modules/files'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { useHotkeys } from '@/lib/hotkeys'
 import { vaultCrumbPath, vaultRelFromCrumb } from '@/lib/vaultPath'
@@ -466,8 +468,9 @@ watch(
   (on) => {
     if (on) {
       void load()
-      // 全量清单改为按需(切到「全部文件 / 系列 / 按类型」时才扫),解锁瞬间不再等整棵树。
-      if (scope.value !== 'dir') void loadFlat()
+      // 全量清单后台扫(不阻塞解锁),侧边「按类型」数字统计解锁后即可见;
+      // 切到「全部文件 / 系列 / 按类型」时若还没扫完会直接 await 同一份结果。
+      void loadFlat()
     } else {
       entries.value = []
       flat.value = []
@@ -506,7 +509,10 @@ const migrating = ref(false)
 onMounted(async () => {
   loadSeries()
   await vault.refreshStatus()
-  if (vault.unlocked) await load()
+  if (vault.unlocked) {
+    await load()
+    vault.attachImportTask()
+  }
 })
 
 // 注意:一级文件夹的相对路径是 "a"(无前导斜杠),必须拼成 /v/a;
@@ -726,6 +732,68 @@ async function doDelete() {
     await load()
   } catch (err) {
     toast(err instanceof Error ? err.message : '删除失败', 'err')
+  }
+}
+
+// ---------- 从存储库导入加密 ----------
+const importOpen = ref(false)
+const importPickOpen = ref(false)
+const importSrc = ref('')
+const importDest = ref('')
+const importEntries = ref<{ name: string; isDir: boolean; size: number }[]>([])
+const importChosen = ref<string[]>([])
+const importLoading = ref(false)
+const importBusy = ref(false)
+const importAll = computed(() => importEntries.value.length > 0 && importChosen.value.length === importEntries.value.length)
+
+function openImportFromLib() {
+  importSrc.value = ''
+  importDest.value = ''
+  importEntries.value = []
+  importChosen.value = []
+  importOpen.value = true
+}
+
+async function onImportSrcChosen(vpath: string) {
+  importPickOpen.value = false
+  importSrc.value = vpath
+  importLoading.value = true
+  try {
+    const r = await filesApi.ls(vpath)
+    importEntries.value = r.entries.map((e) => ({ name: e.name, isDir: e.isDir, size: e.size }))
+    importChosen.value = importEntries.value.filter((e) => !e.isDir).map((e) => e.name)
+  } catch {
+    importEntries.value = []
+    toast('目录读取失败', 'err')
+  } finally {
+    importLoading.value = false
+  }
+}
+
+function toggleImportAll() {
+  importChosen.value = importAll.value ? [] : importEntries.value.map((e) => e.name)
+}
+
+async function startImportFromLib() {
+  if (!importChosen.value.length) return
+  importBusy.value = true
+  try {
+    const chosen = importEntries.value.filter((e) => importChosen.value.includes(e.name))
+    const vpaths = chosen.map((e) => `${importSrc.value}/${e.name}`)
+    const r = await vaultImportAsync(vault.vt, vpaths, importDest.value.trim().replace(/^\/+/, ''))
+    if (r.async && r.taskId) {
+      importOpen.value = false
+      await vault.startImportPoll(r.taskId, `导入加密(${vpaths.length} 项)`)
+      toast(`已提交导入 ${vpaths.length} 项`, 'ok')
+    } else {
+      toast(`已导入 ${r.count} 项`, 'ok')
+      importOpen.value = false
+      await load()
+    }
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '导入失败', 'err')
+  } finally {
+    importBusy.value = false
   }
 }
 
@@ -1124,6 +1192,7 @@ useHotkeys(
             <button class="vault__seg-btn" data-testid="vault-view-grid" :class="{ 'vault__seg-btn--on': view === 'grid' }" type="button" title="网格" @click="setView('grid')"><LnIcon name="grid" :size="15" /></button>
           </div>
           <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
+          <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="openImportFromLib">导入加密</LnBtn>
           <LnBtn variant="primary" size="sm" icon="upload" @click="pickFiles">上传加密</LnBtn>
           <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
         </div>
@@ -1391,20 +1460,72 @@ useHotkeys(
     <!-- 导出目标选择 -->
     <FolderPickModal :open="pickOpen" @update:open="pickOpen = $event" @confirm="onExportConfirm" />
 
-    <!-- 移入保险箱后台任务:底部固定进度条(浏览页发起,切回本页实时可见) -->
-    <div v-if="vault.importTask" class="vault__importbar" data-testid="vault-import-progress" role="status">
-      <span class="vault__importbar-label">{{ vault.importTask.label }}</span>
-      <div class="vault__importbar-track">
+    <!-- 从存储库导入:选源目录 + 勾选文件 + 目标文件夹 -->
+    <LnModal v-model="importOpen" title="从存储库导入加密" width="560px">
+      <div class="vault__importpick">
+        <LnBtn variant="ghost" size="sm" icon="folder" @click="importPickOpen = true">选择源文件夹</LnBtn>
+        <span class="vault__importpick-path">{{ importSrc ? `已选:${importSrc}` : '未选择源文件夹' }}</span>
+      </div>
+      <LnField label="导入到保险箱(相对路径,留空=根目录)">
+        <LnInput v-model="importDest" placeholder="例如:电影/2026" />
+      </LnField>
+      <div v-if="importLoading" class="vault__loading-inline"><LnSpinner /></div>
+      <template v-else-if="importEntries.length">
+        <div class="vault__importbar vault__importbar--check">
+          <label class="vault__importall">
+            <input type="checkbox" :checked="importAll" @change="toggleImportAll" />
+            全选({{ importEntries.length }} 项)
+          </label>
+          <span class="vault__importbar-num">{{ importChosen.length }} 项已选</span>
+        </div>
+        <div class="vault__importlist">
+          <label v-for="e in importEntries" :key="e.name" class="vault__importitem">
+            <input v-model="importChosen" type="checkbox" :value="e.name" />
+            <LnIcon :name="e.isDir ? 'folder' : fileIcon(e.name, false)" :size="15" />
+            <span class="vault__importitem-nm">{{ e.name }}</span>
+            <span class="vault__importitem-meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }}</span>
+          </label>
+        </div>
+      </template>
+      <p v-else class="vault__confirm">选择源文件夹后,在这里勾选要导入的文件或文件夹。</p>
+      <template #footer>
+        <LnBtn variant="ghost" @click="importOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :disabled="!importChosen.length || importBusy" @click="startImportFromLib">
+          {{ importBusy ? '导入中…' : `导入 ${importChosen.length} 项` }}
+        </LnBtn>
+      </template>
+    </LnModal>
+    <FolderPickModal :open="importPickOpen" @update:open="importPickOpen = $event" @confirm="onImportSrcChosen" />
+
+    <!-- 页内底部任务区:高度与顶部操作栏一致,进度条 + 暂停/继续(浏览页发起,切回本页自动接续) -->
+    <div v-if="vault.importTask" class="vault__foot" data-testid="vault-import-progress" role="status">
+      <span class="vault__foot-label">{{ vault.importTask.label }}</span>
+      <div class="vault__foot-track">
         <div
-          class="vault__importbar-fill"
-          :class="{ 'is-done': vault.importTask.state === 'done' }"
+          class="vault__foot-fill"
+          :class="{ 'is-done': vault.importTask.state === 'done', 'is-paused': vault.importTask.state === 'paused' }"
           :style="{ width: `${importPct}%` }"
         />
       </div>
-      <span class="vault__importbar-num">
+      <span class="vault__foot-num">
         {{ vault.importTask.done }}/{{ vault.importTask.total || '?' }}
         <template v-if="vault.importTask.state === 'failed'"> · 失败</template>
+        <template v-if="vault.importTask.state === 'paused'"> · 已暂停</template>
       </span>
+      <LnBtn
+        v-if="vault.importTask.state === 'running' || vault.importTask.state === 'pending'"
+        variant="ghost"
+        size="sm"
+        icon="pause"
+        @click="vault.pauseImport()"
+      >暂停</LnBtn>
+      <LnBtn
+        v-else-if="vault.importTask.state === 'paused'"
+        variant="primary"
+        size="sm"
+        icon="play"
+        @click="vault.resumeImport()"
+      >继续</LnBtn>
     </div>
   </div>
 </template>
@@ -1506,24 +1627,43 @@ useHotkeys(
   min-height: 0;
 }
 .vault__panel .vault__bar { padding: var(--sp-2) var(--sp-3); border-bottom: var(--stroke) solid var(--l-outline); }
-.vault__importbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 700;
+.vault__importbar { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-xs); color: var(--l-text-dim); }
+.vault__importbar--check { padding: var(--sp-1) 0 var(--sp-2); }
+.vault__importall { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: var(--fs-xs); color: var(--l-text); }
+.vault__importlist { max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.vault__importitem {
+  display: flex; align-items: center; gap: var(--sp-2);
+  min-height: 34px; padding: 0 var(--sp-2);
+  border-radius: var(--radius-sm); cursor: pointer;
+  font-size: var(--fs-sm); color: var(--l-text);
+}
+.vault__importitem:hover { background: var(--l-surface-high); }
+.vault__importitem-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vault__importitem-meta { flex: none; font-size: var(--fs-xs); color: var(--l-text-dim); }
+.vault__importpick { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.vault__importpick-path { font-size: var(--fs-xs); color: var(--l-text-dim); word-break: break-all; }
+.vault__loading-inline { padding: var(--sp-4) 0; }
+
+/* 页内底部任务区:与顶部操作栏同高,进度条 + 暂停/继续 */
+.vault__panel { grid-template-rows: auto minmax(0, 1fr) auto; }
+.vault__foot {
+  grid-column: 2; grid-row: 3;
   display: flex; align-items: center; gap: var(--sp-3);
-  padding: 10px var(--sp-4);
+  padding: var(--sp-2) var(--sp-3);
   border-top: var(--stroke) solid var(--l-outline);
-  background: var(--l-surface);
-  box-shadow: 0 -8px 24px rgb(15 23 42 / 10%);
+  background: var(--l-surface-high);
   font-size: var(--fs-xs); color: var(--l-text-dim);
 }
-.vault__importbar-label { flex: none; font-weight: 600; color: var(--l-text); }
-.vault__importbar-track { flex: 1; height: 6px; border-radius: var(--radius-pill); background: var(--l-outline); overflow: hidden; }
-.vault__importbar-fill {
+.vault__foot-label { flex: none; font-weight: 600; color: var(--l-text); }
+.vault__foot-track { flex: 1; height: 6px; border-radius: var(--radius-pill); background: var(--l-outline); overflow: hidden; }
+.vault__foot-fill {
   height: 100%; border-radius: var(--radius-pill);
   background: var(--l-primary);
   transition: width 500ms var(--ease, ease);
 }
-.vault__importbar-fill.is-done { background: #22c55e; }
-.vault__importbar-num { flex: none; font-variant-numeric: tabular-nums; }
+.vault__foot-fill.is-done { background: #22c55e; }
+.vault__foot-fill.is-paused { background: var(--l-text-dim); }
+.vault__foot-num { flex: none; font-variant-numeric: tabular-nums; }
 .vault__body {
   grid-column: 2;
   grid-row: 2; padding: var(--sp-2) var(--sp-3) var(--sp-3); min-height: 0; overflow: auto; }

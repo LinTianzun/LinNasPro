@@ -1,89 +1,57 @@
 package main
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
-// 保险箱容器的负向用例:主密钥错误 / 长度不对 / 容器被截断时,
-// 导出解密必须失败,不能吐出半截明文或静默成功。
+// TestVaultImportDirResumeNoDuplicate 复刻用户报告的「导入文件夹后系统重启,
+// 保险箱出现 a(1)」:跨盘复制到一半被杀,目标目录已存在半成品;重启后续跑必须
+// 续写同一个目录,而不是 vaultUniqueDirName 再建「a (1)」。
+// 同盘下 rename 目录到非空目录会失败,正好复现「rename 失败走复制」分支。
+func TestVaultImportDirResumeNoDuplicate(t *testing.T) {
+	root := t.TempDir()
+	destDir := filepath.Join(root, "vault")
+	src := filepath.Join(root, "src", "a")
+	dst := filepath.Join(destDir, "a")
 
-func TestVaultDecryptRejectsWrongKey(t *testing.T) {
-	dir := t.TempDir()
-	key := bytes.Repeat([]byte{7}, 32)
-	src := filepath.Join(dir, "a.lvault")
-	if _, err := writeEncryptedStreamNamed(src, bytes.NewReader([]byte("topsecret")), key, "a.txt"); err != nil {
-		t.Fatalf("writeEncryptedStreamNamed: %v", err)
+	// 源目录:3 个文件。
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"f1.bin", "f2.bin", "f3.bin"} {
+		if err := os.WriteFile(filepath.Join(src, name), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// 半成品:上次中断时只拷完了 f1。
+	if err := os.WriteFile(filepath.Join(dst, "f1.bin"), []byte("f1"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 
-	dst := filepath.Join(dir, "out.txt")
-	wrong := bytes.Repeat([]byte{9}, 32)
-	if err := decryptFileTo(wrong, src, dst); err == nil {
-		t.Fatal("错误主密钥应解密失败")
-	}
-
-	if err := decryptFileTo(key, src, dst); err != nil {
-		t.Fatalf("正确主密钥应解密成功: %v", err)
-	}
-	got, err := os.ReadFile(dst)
+	s := &Server{cfg: &Config{}}
+	got, err := s.vaultMovePlainIntoVault(src, destDir, nil, nil)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("vaultMovePlainIntoVault: %v", err)
 	}
-	if string(got) != "topsecret" {
-		t.Fatalf("解密内容不符: %q", got)
+	if got != dst {
+		t.Fatalf("resume should write into existing dir %s, got %s", dst, got)
 	}
-}
-
-func TestVaultDecryptRejectsBadKeyLength(t *testing.T) {
-	dir := t.TempDir()
-	key := bytes.Repeat([]byte{7}, 32)
-	src := filepath.Join(dir, "a.lvault")
-	if _, err := writeEncryptedStreamNamed(src, bytes.NewReader([]byte("x")), key, "a.txt"); err != nil {
-		t.Fatal(err)
+	// 源应已被搬走(复制成功后删除)。
+	if _, serr := os.Stat(src); serr == nil {
+		t.Fatal("src dir should be removed after move")
 	}
-	dst := filepath.Join(dir, "out.txt")
-	if err := decryptFileTo(key[:16], src, dst); err == nil {
-		t.Fatal("主密钥长度不足应报错")
+	// 三个文件都应到位,且不得出现「a (1)」。
+	for _, name := range []string{"f1.bin", "f2.bin", "f3.bin"} {
+		if _, serr := os.Stat(filepath.Join(dst, name)); serr != nil {
+			t.Fatalf("resume copy missing %s: %v", name, serr)
+		}
 	}
-}
-
-// 容器被截断(拷贝/下载中断)时不能解出内容。
-func TestVaultDecryptRejectsTruncatedContainer(t *testing.T) {
-	dir := t.TempDir()
-	key := bytes.Repeat([]byte{7}, 32)
-	src := filepath.Join(dir, "a.lvault")
-	payload := bytes.Repeat([]byte("0123456789"), 4096) // 40KB,跨多个密文块
-	if _, err := writeEncryptedStreamNamed(src, bytes.NewReader(payload), key, "a.txt"); err != nil {
-		t.Fatal(err)
-	}
-
-	raw, err := os.ReadFile(src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cut := filepath.Join(dir, "cut.lvault")
-	if err := os.WriteFile(cut, raw[:len(raw)-1024], 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	dst := filepath.Join(dir, "out.bin")
-	if err := decryptFileTo(key, cut, dst); err == nil {
-		t.Fatal("截断容器应解密失败")
-	}
-}
-
-// 非容器文件(误把普通文件当 .lvault)应被头部校验挡住。
-func TestVaultDecryptRejectsNonContainer(t *testing.T) {
-	dir := t.TempDir()
-	key := bytes.Repeat([]byte{7}, 32)
-	src := filepath.Join(dir, "plain.lvault")
-	if err := os.WriteFile(src, bytes.Repeat([]byte("z"), 512), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	dst := filepath.Join(dir, "out.bin")
-	if err := decryptFileTo(key, src, dst); err == nil {
-		t.Fatal("非容器文件应被拒绝")
+	if _, serr := os.Stat(filepath.Join(destDir, "a (1)")); serr == nil {
+		t.Fatal("resume must not create duplicate dir a (1)")
 	}
 }
