@@ -581,3 +581,87 @@ func TestUploadCompleteRejectsMissingTargetDir(t *testing.T) {
 		t.Fatalf("目标目录消失后 complete 应 409,实际 %d;body: %s", rec.Code, rec.Body.String())
 	}
 }
+
+// TestUploadChunkRejectsDataWhenSizeUndeclared 覆盖 T-10:size=0 的会话只允许空文件。
+// 带 ContentLength 的分块在预检被拒;chunked 编码(ContentLength=-1)绕过预检,
+// 由读完后的双保险回滚拒绝——两条路径都不能让未声明大小的数据落盘。
+func TestUploadChunkRejectsDataWhenSizeUndeclared(t *testing.T) {
+	s := newUploadTestServer(t)
+	sess, _, err := startTestUpload(s, "undeclared.bin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 路径 1:ContentLength 已知(5 > 0)→ 预检直接 409
+	req := httptest.NewRequest(http.MethodPost,
+		fmt.Sprintf("/api/upload/chunk?id=%s&offset=0", sess.ID),
+		bytes.NewReader([]byte("12345")))
+	req.ContentLength = 5
+	rec := httptest.NewRecorder()
+	s.handleUploadChunk(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("known-length chunk: status = %d, want 409; body: %s", rec.Code, rec.Body.String())
+	}
+
+	// 路径 2:chunked 编码(ContentLength = -1)→ 预检放行,读完数据后回滚拒绝
+	req = httptest.NewRequest(http.MethodPost,
+		fmt.Sprintf("/api/upload/chunk?id=%s&offset=0", sess.ID),
+		bytes.NewReader([]byte("12345")))
+	req.ContentLength = -1
+	rec = httptest.NewRecorder()
+	s.handleUploadChunk(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("chunked chunk: status = %d, want 409; body: %s", rec.Code, rec.Body.String())
+	}
+
+	sess.mu.Lock()
+	received := sess.Received
+	sess.mu.Unlock()
+	if received != 0 {
+		t.Fatalf("received = %d, want 0(未声明大小的会话不得接收任何数据)", received)
+	}
+	if info, err := os.Stat(sess.DestAbs + ".part"); err == nil && info.Size() != 0 {
+		t.Fatalf("partial file size = %d, want 0", info.Size())
+	}
+}
+
+// TestUploadEmptyFileLifecycle 覆盖 T-10 的正向面:size=0 的空文件上传仍然可用——
+// init → status(done=true)→ complete 落盘 0 字节文件。
+func TestUploadEmptyFileLifecycle(t *testing.T) {
+	s := newUploadTestServer(t)
+	sess, _, err := startTestUpload(s, "empty.bin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/upload/status?id=%s", sess.ID), nil)
+	rec := httptest.NewRecorder()
+	s.handleUploadStatus(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status: %d %s", rec.Code, rec.Body.String())
+	}
+	var st struct {
+		Done bool `json:"done"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil {
+		t.Fatal(err)
+	}
+	if !st.Done {
+		t.Fatalf("empty session should report done=true, got false")
+	}
+
+	body, _ := json.Marshal(map[string]string{"uploadId": sess.ID})
+	req = httptest.NewRequest(http.MethodPost, "/api/upload/complete", bytes.NewReader(body))
+	rec = httptest.NewRecorder()
+	s.handleUploadComplete(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("complete: %d %s", rec.Code, rec.Body.String())
+	}
+	info, err := os.Stat(sess.DestAbs)
+	if err != nil {
+		t.Fatalf("final file missing: %v", err)
+	}
+	if info.Size() != 0 {
+		t.Fatalf("final file size = %d, want 0", info.Size())
+	}
+}

@@ -325,6 +325,14 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "目标目录不存在")
 		return
 	}
+	if req.Size > 0 {
+		// 磁盘水位:剩余空间装不下声明大小就拒绝,别把盘写满到上传中途。
+		// diskUsage 失败(非 Windows 等)时放行,由后续写入自然报错。
+		if free, _, derr := diskUsage(dirAbs); derr == nil && free < uint64(req.Size) {
+			writeErr(w, 400, fmt.Sprintf("磁盘剩余空间不足:可用约 %.0f MB,本次上传需要约 %.0f MB", float64(free)/(1<<20), float64(req.Size)/(1<<20)))
+			return
+		}
+	}
 	sess, err := s.uploads.reserve(playbackUserKey(r), lib.ID, dirAbs, req.Name, req.Size)
 	if err != nil {
 		writeErr(w, 500, "准备上传失败: "+err.Error())
@@ -378,7 +386,7 @@ func (s *Server) handleUploadStatus(w http.ResponseWriter, r *http.Request) {
 		"received":  sess.Received,
 		"size":      sess.Size,
 		"chunkSize": chunkSize,
-		"done":      sess.Size > 0 && sess.Received >= sess.Size,
+		"done":      sess.Received >= sess.Size,
 	})
 }
 
@@ -447,6 +455,11 @@ func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 		if remaining < maxChunk {
 			maxChunk = remaining
 		}
+	} else if r.ContentLength > 0 {
+		// 未声明大小的会话(size=0)只允许空文件:带数据的分块一律拒绝。
+		// 否则 size=0 可绕过所有大小校验,把磁盘灌满(自我 DoS)。
+		writeErr(w, 409, "上传未声明文件大小,拒绝接收数据")
+		return
 	}
 	if r.ContentLength > maxChunk {
 		writeErr(w, http.StatusRequestEntityTooLarge, "分块超过允许大小")
@@ -491,6 +504,20 @@ func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "接收数据失败: "+copyErr.Error())
 		return
 	}
+	if sess.Size <= 0 {
+		// 双保险:chunked 编码下 ContentLength 为 -1,预检放行;真读到数据立即回滚。
+		// 未声明大小的会话只允许空文件,Received 永远停在 0。
+		if n > 0 {
+			if truncateErr := f.Truncate(start); truncateErr != nil {
+				sess.closePart()
+				writeErr(w, 500, "回滚未声明大小分块失败: "+truncateErr.Error())
+				return
+			}
+		}
+		sess.closePart()
+		writeErr(w, 409, "上传未声明文件大小,拒绝接收数据")
+		return
+	}
 	if n == 0 {
 		sess.closePart()
 		writeErr(w, 400, "上传分块不能为空")
@@ -528,8 +555,13 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "上传会话不存在")
 		return
 	}
-	if sess.Size > 0 && sess.Received != sess.Size {
-		writeErr(w, 409, fmt.Sprintf("已接收 %d 字节,声明大小为 %d 字节", sess.Received, sess.Size))
+	if sess.Size != sess.Received {
+		if sess.Size > 0 {
+			writeErr(w, 409, fmt.Sprintf("已接收 %d 字节,声明大小为 %d 字节", sess.Received, sess.Size))
+		} else {
+			// 防御:未声明大小的会话不该收到任何数据(分块阶段已拦)
+			writeErr(w, 409, "上传未声明文件大小")
+		}
 		return
 	}
 	// 对话空间附件:落到 space/files 并写入附件表,不进入文件索引。
@@ -563,8 +595,24 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Windows 下重命名前必须先关闭常驻句柄。
+	partMissing := false
+	if _, statErr := os.Stat(sess.DestAbs + ".part"); errors.Is(statErr, os.ErrNotExist) {
+		if sess.Received == 0 {
+			// 空文件从未推送分块,自然没有 .part:直接落 0 字节文件。
+			partMissing = true
+		} else {
+			sess.closePart()
+			writeErr(w, 500, "完成失败: 临时文件丢失")
+			return
+		}
+	}
 	sess.closePart()
-	if err := os.Rename(sess.DestAbs+".part", sess.DestAbs); err != nil {
+	if partMissing {
+		if err := os.WriteFile(sess.DestAbs, nil, 0o644); err != nil {
+			writeErr(w, 500, "完成失败: "+err.Error())
+			return
+		}
+	} else if err := os.Rename(sess.DestAbs+".part", sess.DestAbs); err != nil {
 		writeErr(w, 500, "完成失败: "+err.Error())
 		return
 	}
