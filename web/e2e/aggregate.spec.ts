@@ -303,6 +303,22 @@ test.describe('聚合范围的列表与网格切换', () => {
     await expect(restoreSel).toBeEnabled()
   })
 
+  test('回收站范围:列表/网格切换真的改变 DOM 与排布', async ({ page }) => {
+    await page.goto('/#/browse?scope=trash')
+    await page.getByTestId('view-list').click()
+    await expect(page.locator('.trash__head')).toBeVisible()
+    await expect(page.locator('.trash__row[data-mode="list"]')).toHaveCount(1)
+    await expect(page.locator('.agscope__grid')).toHaveClass(/agscope__grid--list/)
+
+    await page.getByTestId('view-grid').click()
+    await expect(page.locator('.trash__head')).toHaveCount(0)
+    await expect(page.locator('.trash__row[data-mode="grid"]')).toHaveCount(1)
+    await expect(page.locator('.agscope__grid')).not.toHaveClass(/agscope__grid--list/)
+    // 网格仍是紧凑卡片:表头消失、恢复/删除按钮仍在
+    await expect(page.getByTestId('trash-restore')).toHaveCount(1)
+    await expect(page.getByTestId('trash-purge')).toHaveCount(1)
+  })
+
   test('按类型范围:网格模式渲染成卡片', async ({ page }) => {
     await page.goto('/#/browse?scope=type:video')
     const list = page.locator('.tv__list')
@@ -318,17 +334,31 @@ test.describe('聚合范围的列表与网格切换', () => {
     expect(await list.evaluate((el) => getComputedStyle(el).display)).toBe('flex')
   })
 
-  test('按类型页:标题在工具栏、内容区不再多一行,「最近」与视图切换在右侧', async ({ page }) => {
+  test('按类型页:工具条紧贴页头,视图切换在「最近」左侧同一行', async ({ page }) => {
     await page.goto('/#/browse?scope=type:video')
     await expect(page.locator('.browse__l2title')).toContainText('视频 · 全部存储库')
     await expect(page.locator('.tv__head')).toHaveCount(0)
     await expect(page.locator('.browse__sub')).not.toContainText('已隐藏')
+    // 顶部不再空出一行:面包屑行完全不渲染,工具栏就是页头第一行
+    await expect(page.locator('.browse__head-l1')).toHaveCount(0)
+    const head = await page.locator('.browse__head').boundingBox()
+    const toolbar = await page.locator('.browse__head-l2').boundingBox()
+    expect(head).not.toBeNull()
+    expect(toolbar).not.toBeNull()
+    expect(toolbar!.y - head!.y).toBeLessThan(12)
     const recent = page.getByTestId('recent-btn')
     await expect(recent).toBeVisible()
     const box = await recent.boundingBox()
     expect(box).not.toBeNull()
     expect(box!.x).toBeGreaterThan(700)
-    await expect(page.getByTestId('view-list')).toBeVisible()
+    // 列表/网格段紧挨「最近」左侧,且与之同处一条工具条
+    const list = await page.getByTestId('view-list').boundingBox()
+    const grid = await page.getByTestId('view-grid').boundingBox()
+    expect(list).not.toBeNull()
+    expect(grid).not.toBeNull()
+    expect(list!.x).toBeLessThan(box!.x)
+    expect(grid!.x).toBeLessThan(box!.x)
+    expect(Math.abs(list!.y - box!.y)).toBeLessThan(8)
   })
 
   test('我的收藏:有收藏内容时不会再显示「还没有收藏」', async ({ page }) => {

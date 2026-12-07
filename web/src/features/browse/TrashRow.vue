@@ -10,11 +10,13 @@ import type { AggRow } from './agg'
 const props = withDefaults(
   defineProps<{
     row: AggRow
+    /** 列表=表格行;网格=紧凑卡片。由父级 store.mode 驱动,切换必须真的换 DOM。 */
+    mode?: 'grid' | 'list'
     selected?: boolean
     current?: boolean
     remain?: string
   }>(),
-  { selected: false, current: false, remain: '—' },
+  { mode: 'list', selected: false, current: false, remain: '—' },
 )
 
 const emit = defineEmits<{
@@ -26,7 +28,16 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="trash__row" :class="{ 'is-sel': props.selected, 'is-cur': props.current }">
+  <div
+    class="trash__row"
+    :class="{
+      'is-sel': props.selected,
+      'is-cur': props.current,
+      'trash__row--grid': props.mode === 'grid',
+      'trash__row--list': props.mode === 'list',
+    }"
+    :data-mode="props.mode"
+  >
     <label class="trash__check">
       <input
         type="checkbox"
@@ -84,6 +95,28 @@ const emit = defineEmits<{
 .trash__path { font-size: var(--fs-caption); color: var(--l-text-dim); font-family: var(--font-mono, ui-monospace, monospace);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trash__ops { display: flex; gap: 6px; justify-content: flex-end; }
+/* 网格模式:紧凑卡片(与原表格行同一份内容/事件,只换排布)。 */
+.trash__row--grid {
+  position: relative;
+  grid-template-columns: 1fr;
+  gap: var(--sp-2);
+  min-height: 150px;
+  padding: var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  align-content: start;
+}
+.trash__row--grid:hover { border-color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface)); }
+.trash__row--grid .trash__check { position: absolute; top: var(--sp-2); right: var(--sp-2); }
+.trash__row--grid .trash__name { gap: var(--sp-2); }
+.trash__row--grid .trash__ic { width: 36px; height: 36px; flex: none; }
+.trash__row--grid .trash__nm { font-size: var(--fs-sm); font-weight: 600; }
+.trash__row--grid .trash__size::before { content: '大小 '; color: var(--l-text-dim); }
+.trash__row--grid .trash__time::before { content: '删除 '; color: var(--l-text-dim); }
+.trash__row--grid .trash__remain::before { content: '剩余 '; color: var(--l-text-dim); }
+.trash__row--grid .trash__path { font-size: var(--fs-xs); }
+.trash__row--grid .trash__ops { justify-content: flex-start; flex-wrap: wrap; }
 @media (max-width: 1180px) {
   .trash__row > .trash__path { display: none; }
 }

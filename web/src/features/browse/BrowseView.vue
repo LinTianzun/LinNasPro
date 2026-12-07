@@ -53,6 +53,7 @@ import AggCard from './AggCard.vue'
 import ShareCard from './ShareCard.vue'
 import TrashRow from './TrashRow.vue'
 import ComboView from '@/features/combo/ComboView.vue'
+import type { ComboMediaPayload } from '@/features/combo/ComboView.vue'
 import * as filesApi from '@/api/modules/files'
 import { shareSpaceFile } from '@/api/modules/space'
 import { newClientId } from '@/lib/space'
@@ -936,6 +937,13 @@ function closeComboDrill(): void {
 async function onComboChanged(): Promise<void> {
   await loadAgg()
   scheduleCounts()
+}
+/** 合集/收藏夹里双击媒体:切到媒体库,用 play/list 深链直接进页内播放/查看态。 */
+function onComboOpenMedia(p: ComboMediaPayload): void {
+  void router.push({
+    path: '/media',
+    query: { type: p.kind, play: p.path, list: JSON.stringify(p.list) },
+  })
 }
 /** AggScopeView / AggCard 的「更多」事件转发到既有的浮动菜单(不改菜单行为)。 */
 function onAggCardMore(payload: { row: AggRow; event: MouseEvent }): void {
@@ -2410,71 +2418,104 @@ const showLoadMore = computed(
 
       <!-- 普通文件浏览:面包屑 + 工具栏(保持原样) -->
       <template v-else>
-        <div class="browse__head-l1">
-        <button
-          class="browse__railbtn"
-          type="button"
-          data-testid="scope-toggle"
-          aria-label="打开范围与类型"
-          @click="railOpen = true"
-        >
-          <LnIcon name="list" :size="15" /><span>范围</span>
-        </button>
-        <Breadcrumb
-          v-if="store.libId && !typeKind"
-          :path="store.path"
-          :lib-name="store.libName"
-          :list-dirs="listCrumbDirs"
-          @navigate="(vp) => goToVPath(store.libId, vp, store.libName)"
-          @drop-on="(e, vp) => onDropTo(vp, e)"
-        />
-
-        <div v-else-if="!typeKind" class="browse__scope">
-          <LnIcon name="folder" :size="15" />
-          <span>全部文件</span>
-        </div>
-        <button
-          v-if="narrow"
-          class="browse__recent browse__detailbtn"
-          type="button"
-          data-testid="detail-open"
-          aria-label="查看详情"
-          @click="sheetOpen = true"
-        >
-          <LnIcon name="info" :size="15" /><span>详情</span>
-        </button>
+        <!-- 按类型页没有面包屑:整行不渲染,工具条紧贴页头,不再空出一行。 -->
+        <div v-if="!typeKind" class="browse__head-l1">
+          <button
+            class="browse__railbtn"
+            type="button"
+            data-testid="scope-toggle"
+            aria-label="打开范围与类型"
+            @click="railOpen = true"
+          >
+            <LnIcon name="list" :size="15" /><span>范围</span>
+          </button>
+          <Breadcrumb
+            v-if="store.libId"
+            :path="store.path"
+            :lib-name="store.libName"
+            :list-dirs="listCrumbDirs"
+            @navigate="(vp) => goToVPath(store.libId, vp, store.libName)"
+            @drop-on="(e, vp) => onDropTo(vp, e)"
+          />
+          <div v-else class="browse__scope">
+            <LnIcon name="folder" :size="15" />
+            <span>全部文件</span>
+          </div>
+          <button
+            v-if="narrow"
+            class="browse__recent browse__detailbtn"
+            type="button"
+            data-testid="detail-open"
+            aria-label="查看详情"
+            @click="sheetOpen = true"
+          >
+            <LnIcon name="info" :size="15" /><span>详情</span>
+          </button>
         </div>
         <div class="browse__head-l2">
-        <span v-if="typeKind" class="browse__l2title">{{ typeLabel(typeKind) }} · 全部存储库</span>
-        <FileToolbar
-          :type-filter="store.typeFilter"
-          :sort-key="store.sortKey"
-          :sort-dir="store.sortDir"
-          :mode="store.mode"
-          :all-selected="allSelected"
-          :some-selected="someSelected"
-          :entry-count="store.viewEntries.length"
-          :full="!!store.libId && !typeKind"
-          :show-filters="!!store.libId && !typeKind"
-          :show-sort="!!store.libId && !typeKind"
-          :show-select-all="!!store.libId && !typeKind"
-          :compact="narrowSm"
-          @update:type-filter="(v) => store.setPrefs({ typeFilter: v })"
-          @update:sort-key="(v) => store.setPrefs({ sortKey: v })"
-          @update:sort-dir="(v) => store.setPrefs({ sortDir: v })"
-          @update:mode="(v) => store.setPrefs({ mode: v })"
-          @toggle-all="store.toggleSelectAll()"
-        />
-        <!-- 「最近」与视图切换同处工具栏右侧;视图段在 FileToolbar 的 ops 末端。 -->
-        <button
-          class="browse__recent browse__recent--tool"
-          type="button"
-          data-testid="recent-btn"
-          aria-label="最近访问"
-          @click="toggleRecent"
-        >
-          <LnIcon name="refresh" :size="15" /><span>最近</span>
-        </button>
+          <span v-if="typeKind" class="browse__l2title">{{ typeLabel(typeKind) }} · 全部存储库</span>
+          <FileToolbar
+            :type-filter="store.typeFilter"
+            :sort-key="store.sortKey"
+            :sort-dir="store.sortDir"
+            :mode="store.mode"
+            :all-selected="allSelected"
+            :some-selected="someSelected"
+            :entry-count="store.viewEntries.length"
+            :full="!!store.libId && !typeKind"
+            :show-filters="!!store.libId && !typeKind"
+            :show-sort="!!store.libId && !typeKind"
+            :show-select-all="!!store.libId && !typeKind"
+            :compact="narrowSm"
+            :show-view-toggle="!typeKind"
+            @update:type-filter="(v) => store.setPrefs({ typeFilter: v })"
+            @update:sort-key="(v) => store.setPrefs({ sortKey: v })"
+            @update:sort-dir="(v) => store.setPrefs({ sortDir: v })"
+            @update:mode="(v) => store.setPrefs({ mode: v })"
+            @toggle-all="store.toggleSelectAll()"
+          />
+          <!-- 按类型页:视图段与「最近」同处工具栏同一行,且紧挨在「最近」左侧。 -->
+          <div v-if="typeKind" class="browse__viewseg" role="group" aria-label="视图切换">
+            <button
+              class="browse__viewt"
+              :class="{ 'is-on': store.mode === 'list' }"
+              type="button"
+              title="列表"
+              data-testid="view-list"
+              @click="store.setPrefs({ mode: 'list' })"
+            >
+              <LnIcon name="list" :size="16" />
+            </button>
+            <button
+              class="browse__viewt"
+              :class="{ 'is-on': store.mode === 'grid' }"
+              type="button"
+              title="网格"
+              data-testid="view-grid"
+              @click="store.setPrefs({ mode: 'grid' })"
+            >
+              <LnIcon name="grid" :size="16" />
+            </button>
+          </div>
+          <button
+            v-if="typeKind && narrow"
+            class="browse__recent browse__detailbtn"
+            type="button"
+            data-testid="detail-open"
+            aria-label="查看详情"
+            @click="sheetOpen = true"
+          >
+            <LnIcon name="info" :size="15" /><span>详情</span>
+          </button>
+          <button
+            class="browse__recent browse__recent--tool"
+            type="button"
+            data-testid="recent-btn"
+            aria-label="最近访问"
+            @click="toggleRecent"
+          >
+            <LnIcon name="refresh" :size="15" /><span>最近</span>
+          </button>
         </div>
         <form
           v-if="pathOpen"
@@ -2513,6 +2554,7 @@ const showLoadMore = computed(
             :nameProp="comboDrill.name"
             @back="closeComboDrill"
             @changed="onComboChanged"
+            @open-media="onComboOpenMedia"
           />
         </div>
         <template v-else>
@@ -2617,6 +2659,7 @@ const showLoadMore = computed(
             scope="trash"
             :rows="aggViewRows"
             :loading="aggLoading"
+            :mode="store.mode"
             :selected="trashSel"
             grid-class="agscope__grid--trash"
             :empty-title="aggEmptyTitle"
@@ -2626,8 +2669,8 @@ const showLoadMore = computed(
             @kind="onAggKind"
           >
             <template #before>
-              <!-- 表头只放列名:全选已经收进顶部工具条,这里再放一个就是重复操作。 -->
-              <div class="trash__head">
+              <!-- 表头只放列名,且只在列表模式出现;网格模式是卡片,没有表头。 -->
+              <div v-if="store.mode === 'list'" class="trash__head">
                 <span />
                 <span>名称</span>
                 <span>大小</span>
@@ -2640,6 +2683,7 @@ const showLoadMore = computed(
             <template #card="{ row }">
               <TrashRow
                 :row="row"
+                :mode="store.mode"
                 :selected="trashSel.has(row.key)"
                 :current="aggRow?.key === row.key"
                 :remain="remainText(row.time)"
@@ -3388,7 +3432,33 @@ const showLoadMore = computed(
 .browse__head-l2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 2px var(--sp-3) 6px; flex-wrap: nowrap; }
 /* 按类型页:标题进工具栏,不占内容区一行。 */
 .browse__l2title { flex: none; font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); white-space: nowrap; }
-.browse__recent--tool { height: 32px; flex: none; }
+.browse__recent--tool { height: 32px; flex: none; margin-left: auto; }
+/* 按类型页:视图段紧挨「最近」左侧,与工具条同一行、同一控件高度。 */
+.browse__viewseg {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--l-surface-high);
+}
+.browse__viewt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--l-text-dim);
+}
+.browse__viewt.is-on {
+  background: var(--l-surface);
+  color: var(--l-primary);
+  box-shadow: none;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--l-ink) 10%, transparent);
+}
+/* 按类型页首行被移除:工具条自带上下留白,不再叠出空行。 */
+.browse__head-l2:first-child { padding-top: 4px; }
 /* 聚合范围:类型/搜索/全选/排序/视图/批量都在这一行;窄屏允许换行,不再溢出。 */
 .browse__head-l2--agg { flex-wrap: wrap; row-gap: var(--sp-2); min-height: 44px; }
 .browse__head--combo { padding: 0; }
@@ -3905,6 +3975,13 @@ const showLoadMore = computed(
 .trash :deep(.agscope__grid--list) {
   display: flex; flex-direction: column; gap: 0; padding: 0;
   border: 0; border-radius: 0; background: transparent;
+}
+/* 网格模式:真·紧凑卡片栅格(列表模式仍走上面的表格行)。 */
+.trash :deep(.agscope__grid:not(.agscope__grid--list)) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--sp-3);
+  padding: var(--sp-3);
 }
 .trash :deep(.agscope__cell) { min-width: 0; }
 .trash__head {

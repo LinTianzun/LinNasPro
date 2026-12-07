@@ -113,6 +113,7 @@ function setRoot(el: unknown): void {
       <span
         :ref="setRoot"
         class="aggcard__thumb"
+        data-testid="agg-cover"
         :class="{ 'aggcard__thumb--collage': shownCollage.length > 0 }"
         :data-kind="props.row.isDir ? 'dir' : 'file'"
         :data-collage="isCollage ? '1' : '0'"
@@ -210,19 +211,25 @@ function setRoot(el: unknown): void {
 .aggcard__thumb {
   position: relative;
   width: 100%;
+  min-width: 0;
+  min-height: 0;
   aspect-ratio: 16 / 10;
   display: grid;
   place-items: center;
   overflow: hidden;
+  /* 封面严格自包含:任何子项都不允许把卡片撑破(截图6 的文件夹卡片文字溢出)。 */
+  contain: paint;
   background: var(--l-surface-high);
   background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
   color: var(--l-primary);
 }
-.aggcard__img { width: 100%; height: 100%; object-fit: cover; display: block; }
-/* R10 拼贴:2×2 网格,1px 缝用主题描边色,扁平无阴影。 */
+.aggcard__img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: cover; }
+/* R10 拼贴:2×2 网格,1px 缝用主题描边色,扁平无阴影。
+   必须用 minmax(0,1fr):普通 1fr 的隐式 min-height:auto 会让竖长图(如文字截图)
+   撑开行高,卡片被顶高且文字铺满封面。 */
 .aggcard__thumb--collage {
-  grid-template-columns: repeat(2, 1fr);
-  grid-template-rows: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: 1px;
   place-items: stretch;
 }
@@ -246,10 +253,10 @@ function setRoot(el: unknown): void {
   font-size: 10px;
   line-height: 16px;
 }
-.aggcard__name { margin: 9px 11px 0; font-size: var(--fs-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aggcard__name { display: block; margin: 9px 11px 0; font-size: var(--fs-sm); line-height: 1.35; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 列表模式角标(封面缩到 34px 后放不下,改在名称旁内联展示)。 */
 .aggcard__tag { display: none; }
-.aggcard__meta { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aggcard__meta { display: block; margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aggcard__size { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .aggcard__more {
   position: absolute;

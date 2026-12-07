@@ -2,7 +2,7 @@
 // 合集 / 收藏夹 详情页:打开后直接浏览其中的文件与文件夹。
 // 这两个容器都是「按 vpath 归组」,条目可能分散在不同存储库与不同目录,
 // 因此元信息由服务端按 vpath 直接解析(/api/collections/entries、/api/favfolders/entries)。
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -11,9 +11,10 @@ import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnField from '@/components/ui/LnField.vue'
-import { collectionAddEntries, collectionDelete, collectionEntries, collectionRename, collectionRemoveEntries } from '@/api/modules/collection'
+import { collectionAddEntries, collectionDelete, collectionEntries, collectionMedia, collectionRename, collectionRemoveEntries } from '@/api/modules/collection'
+import type { IndexHit, MediaType } from '@/api/modules/media'
 import ComboAddModal from './ComboAddModal.vue'
-import { ls, rawDownloadUrl } from '@/api/modules/files'
+import { ls, rawDownloadUrl, thumbUrl } from '@/api/modules/files'
 import type { FolderEntryMeta } from '@/api/modules/favorites'
 import { useFavFolderStore } from '@/stores/favfolder'
 import { useBrowseStore } from '@/stores/browse'
@@ -22,8 +23,25 @@ import { useAppStore } from '@/stores/app'
 import { toast } from '@/stores/toast'
 import { askConfirm } from '@/lib/confirm'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
+import { compareNatural } from '@/lib/naturalSort'
 
 type ComboKind = 'collection' | 'favfolder'
+/** 合集分类:文件夹 / 视频 / 图片 / 音乐,与媒体库 chip 同一套视觉语言。 */
+type EntryCategory = 'all' | 'dir' | 'video' | 'image' | 'audio'
+const CATEGORIES: { key: EntryCategory; label: string; icon: string }[] = [
+  { key: 'all', label: '全部', icon: 'grid' },
+  { key: 'dir', label: '文件夹', icon: 'folder' },
+  { key: 'video', label: '视频', icon: 'video' },
+  { key: 'image', label: '图片', icon: 'image' },
+  { key: 'audio', label: '音乐', icon: 'music' },
+]
+/** 媒体深链负载:交给 BrowseView 切到媒体库并直接进页内播放/查看态。 */
+export interface ComboMediaPayload {
+  path: string
+  name: string
+  kind: 'video' | 'image' | 'audio'
+  list: { path: string; name: string }[]
+}
 
 const props = withDefaults(
   defineProps<{
@@ -37,7 +55,11 @@ const props = withDefaults(
   }>(),
   { embedded: false, kindProp: 'collection', idProp: '', nameProp: '' },
 )
-const emit = defineEmits<{ (e: 'back'): void; (e: 'changed'): void }>()
+const emit = defineEmits<{
+  (e: 'back'): void
+  (e: 'changed'): void
+  (e: 'open-media', payload: ComboMediaPayload): void
+}>()
 
 const route = useRoute()
 const router = useRouter()
@@ -55,11 +77,36 @@ const entries = ref<FolderEntryMeta[]>([])
 const loading = ref(false)
 const error = ref('')
 const filter = ref('')
+/** 系列分类筛选:进入子目录 / 返回上级都保留,不因下钻被重置。 */
+const kindFilter = ref<EntryCategory>('all')
 const selected = ref(new Set<string>())
 const renameOpen = ref(false)
 const renameValue = ref('')
 const renameBusy = ref(false)
 const addOpen = ref(false)
+
+/** 合集根视图「合集内所有文件」:文件夹里的剧集也展平列出,双击即可整批播放。 */
+interface FlatFile {
+  vpath: string
+  name: string
+  isDir: false
+  size: number
+  modTime: number
+  kind: string
+  lib: string
+  /** 来源文件夹名,仅用于列表副标题。 */
+  folder: string
+}
+const FLAT_TYPES: MediaType[] = ['video', 'image', 'audio']
+/** 与服务端 MediaUnderPaths 上限对齐(>500 会被截到 100)。 */
+const FLAT_LIMIT = 500
+/** 降级 ls 的并发上限,避免文件夹多时一次打几百个请求。 */
+const FLAT_CONCURRENCY = 4
+const flatFiles = ref<FlatFile[]>([])
+const flatLoading = ref(false)
+const flatError = ref('')
+/** 按合集 id 缓存展平结果,切进子目录/返回根不重复取数。 */
+const flatCache = new Map<string, FlatFile[]>()
 
 /** embedded 下的页内目录栈:只换本组件列表,绝不 push 路由,全程保住 scope 深链与双高亮。 */
 interface DirEntry {
@@ -107,15 +154,226 @@ const existingPaths = computed(() => entries.value.map((e) => e.vpath))
 const scopeKey = computed(() => (kind.value === 'favfolder' ? 'favorites' : 'collections'))
 const kindLabel = computed(() => (kind.value === 'favfolder' ? '收藏夹' : '合集'))
 
-const shown = computed(() => {
+/** 条目归到哪个分类:目录优先(即使名字带 .mp4 也算文件夹)。 */
+function categoryOf(item: { name: string; isDir?: boolean; kind?: string }): EntryCategory {
+  if (item.isDir || item.kind === 'dir') return 'dir'
+  const k = fileKind(item.name)
+  return k === 'video' || k === 'image' || k === 'audio' ? k : 'all'
+}
+function matchCategory(item: { name: string; isDir?: boolean; kind?: string }): boolean {
+  return kindFilter.value === 'all' || categoryOf(item) === kindFilter.value
+}
+const matchKeyword = (name: string, vpath: string): boolean => {
   const kw = filter.value.trim().toLowerCase()
-  if (!kw) return entries.value
-  return entries.value.filter((e) => e.name.toLowerCase().includes(kw) || e.vpath.toLowerCase().includes(kw))
-})
+  return !kw || name.toLowerCase().includes(kw) || vpath.toLowerCase().includes(kw)
+}
+/** 文件夹在上、文件在下,组内按名称自然排序(选集 01/02/10 不会跳序)。 */
+function displayOrder<T extends { name: string; isDir: boolean }>(list: T[]): T[] {
+  return [...list].sort((a, b) => {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
+    return compareNatural(a.name, b.name)
+  })
+}
+const shown = computed(() =>
+  displayOrder(entries.value.filter((e) => matchCategory(e) && matchKeyword(e.name, e.vpath))),
+)
+const shownDir = computed(() =>
+  displayOrder(dirEntries.value.filter((e) => matchCategory(e) && matchKeyword(e.name, e.vpath))),
+)
+/** 只有合集根视图才展平;收藏夹保持原有「条目即全部内容」语义。 */
+const showFlat = computed(() => kind.value === 'collection' && !inDir.value)
+/** 展平区与播放列表共用同一套自然序,双击播单不会因为接口返回乱序而跳集。 */
+const sortedFlatFiles = computed(() => displayOrder(flatFiles.value))
+const shownFlat = computed(() =>
+  sortedFlatFiles.value.filter((f) => matchCategory(f) && matchKeyword(f.name, f.vpath)),
+)
 const allSelected = computed(() => shown.value.length > 0 && shown.value.every((e) => selected.value.has(e.vpath)))
 const missingCount = computed(() => entries.value.filter((e) => e.missing).length)
+/** 当前在媒体库页内播放/查看的条目:合集与目录列表都高亮它。 */
+const activeMediaPath = computed(() => {
+  if (player.open) return player.current?.path || ''
+  if (viewer.open) return viewer.current?.path || ''
+  return ''
+})
+function isCurrentMedia(vpath: string): boolean {
+  const p = activeMediaPath.value
+  if (!p) return false
+  // 只按完整路径比对:同名文件在别的目录里不应被误高亮。
+  return p === vpath || p === toVPath(vpath)
+}
 
-async function load() {
+/* ---------- 合集根视图:文件夹内文件展平 ----------
+ * 首选 /api/collections/media:一次 SQL 递归命中文件夹内所有媒体(按 name 排序),
+ * 不做 N 次 ls。索引未启用 / 接口失败时降级为按文件夹 ls(有并发上限),
+ * 再把合集中直接保存的文件条目并进来,按虚拟路径去重。 */
+function parentFolder(vpath: string): string {
+  return toVPath(vpath).split('/').filter(Boolean).slice(0, -1).pop() ?? ''
+}
+function flatKey(vpath: string): string {
+  return toVPath(vpath).replace(/\/+$/, '').toLowerCase()
+}
+function hitToFlat(h: IndexHit): FlatFile {
+  const vpath = toVPath(h.path)
+  return {
+    vpath,
+    name: h.name || vpath.split('/').pop() || '',
+    isDir: false,
+    size: h.size ?? 0,
+    modTime: h.modTime ?? 0,
+    kind: h.kind || fileKind(h.name),
+    lib: h.libId || vpath.split('/')[1] || '',
+    folder: parentFolder(vpath),
+  }
+}
+function metaToFlat(e: FolderEntryMeta): FlatFile | null {
+  if (e.missing || e.isDir || e.kind === 'dir') return null
+  const k = fileKind(e.name)
+  if (k !== 'video' && k !== 'image' && k !== 'audio') return null
+  const vpath = toVPath(e.vpath)
+  return {
+    vpath,
+    name: e.name,
+    isDir: false,
+    size: e.size ?? 0,
+    modTime: e.modTime ?? 0,
+    kind: k,
+    lib: e.lib || vpath.split('/')[1] || '',
+    folder: parentFolder(vpath),
+  }
+}
+function dedupeFlat(list: FlatFile[]): FlatFile[] {
+  const seen = new Set<string>()
+  const out: FlatFile[] = []
+  for (const f of list) {
+    const key = flatKey(f.vpath)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(f)
+  }
+  return out
+}
+
+async function fetchFlatFromMedia(collectionId: string): Promise<FlatFile[]> {
+  const groups = await Promise.all(
+    FLAT_TYPES.map((t) => collectionMedia(collectionId, t, { sort: 'name', limit: FLAT_LIMIT })),
+  )
+  const out: FlatFile[] = []
+  for (const hits of groups) {
+    // 接口异常返回非数组时按空处理,不能让一个错误响应打断整个合集页面。
+    if (!Array.isArray(hits)) continue
+    for (const h of hits) out.push(hitToFlat(h))
+  }
+  return out
+}
+
+/** 有界并发地图:文件夹很多时也不会一次性打几百个 ls。 */
+async function mapWithLimit<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length)
+  let cursor = 0
+  const worker = async (): Promise<void> => {
+    while (cursor < items.length) {
+      const i = cursor++
+      results[i] = await task(items[i])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, Math.max(1, items.length)) }, () => worker()))
+  return results
+}
+
+async function lsFlatFolder(vpath: string): Promise<FlatFile[]> {
+  const target = toVPath(vpath)
+  if (!target) return []
+  const res = await ls(target, { limit: FLAT_LIMIT })
+  if (res.exists === false) return []
+  const base = toVPath(res.path || target).replace(/\/+$/, '')
+  const out: FlatFile[] = []
+  for (const it of res.entries ?? []) {
+    if (it.isDir) continue
+    const k = fileKind(it.name)
+    if (k !== 'video' && k !== 'image' && k !== 'audio') continue
+    const child = `${base}/${it.name}`
+    out.push({
+      vpath: child,
+      name: it.name,
+      isDir: false,
+      size: it.size ?? 0,
+      modTime: it.modTime ?? ((it as unknown as { mtime?: number }).mtime ?? 0),
+      kind: k,
+      lib: child.split('/')[1] || '',
+      folder: parentFolder(child),
+    })
+  }
+  return out
+}
+
+async function fetchFlatFromLs(): Promise<FlatFile[]> {
+  const dirs = entries.value.filter((e) => !e.missing && (e.isDir || e.kind === 'dir'))
+  const groups = await mapWithLimit(dirs, FLAT_CONCURRENCY, (e) =>
+    lsFlatFolder(e.vpath).catch(() => [] as FlatFile[]),
+  )
+  return groups.flat()
+}
+
+async function loadFlat(collectionId: string, force = false): Promise<void> {
+  if (kind.value !== 'collection' || !collectionId) return
+  // 整个合集没有可用条目时不去请求,也不渲染加载/失败壳,保持原有空态文案。
+  const hasFlattenable = entries.value.some(
+    (e) => !e.missing && (e.isDir || e.kind === 'dir' || ['video', 'image', 'audio'].includes(fileKind(e.name))),
+  )
+  if (!hasFlattenable) {
+    flatFiles.value = []
+    flatError.value = ''
+    flatCache.set(collectionId, [])
+    return
+  }
+  if (!force && flatCache.has(collectionId)) {
+    flatFiles.value = flatCache.get(collectionId) ?? []
+    flatError.value = ''
+    return
+  }
+  flatLoading.value = true
+  flatError.value = ''
+  try {
+    const direct = entries.value.map(metaToFlat).filter((x): x is FlatFile => !!x)
+    let fromFolders: FlatFile[] = []
+    let sourceOk = true
+    try {
+      fromFolders = await fetchFlatFromMedia(collectionId)
+      // 接口成功但索引没覆盖到文件夹时,才用受限并发的 ls 兜底。
+      // 接口本身失败不在这里补发 ls:那会和下钻目录共用 /api/ls,产生重复请求。
+      if (!fromFolders.length) {
+        fromFolders = await fetchFlatFromLs().catch(() => [] as FlatFile[])
+      }
+    } catch {
+      sourceOk = false
+    }
+    const merged = dedupeFlat([...fromFolders, ...direct])
+    flatFiles.value = merged
+    flatCache.set(collectionId, merged)
+    if (!sourceOk && !merged.length) flatError.value = '展平合集文件失败'
+  } catch (e) {
+    flatError.value = e instanceof Error ? e.message : '展平合集文件失败'
+    flatFiles.value = []
+  } finally {
+    flatLoading.value = false
+  }
+}
+
+function retryFlat(): void {
+  if (!id.value) return
+  flatCache.delete(id.value)
+  void loadFlat(id.value, true)
+}
+
+/** 展平条目双击:播单取同类型全部文件(20 集),而不是只带当前一条。 */
+function openFlat(f: FlatFile): void {
+  const source = sortedFlatFiles.value
+    .filter((x) => fileKind(x.name) === fileKind(f.name))
+    .map((x) => ({ path: x.vpath, name: x.name }))
+  openMedia(f.vpath, f.name, source)
+}
+
+async function load(force = false) {
   if (!id.value) {
     error.value = '缺少 id'
     return
@@ -133,6 +391,12 @@ async function load() {
       entries.value = r.entries ?? []
     }
     selected.value = new Set()
+    // 合集根视图额外取回文件夹内所有文件;收藏夹不展平。
+    if (kind.value === 'collection') await loadFlat(id.value, force)
+    else {
+      flatFiles.value = []
+      flatError.value = ''
+    }
   } catch (e) {
     error.value = e instanceof Error ? e.message : '加载失败'
   } finally {
@@ -143,8 +407,9 @@ onMounted(load)
 watch(
   () => [kind.value, id.value],
   () => {
-    // 不卸载组件就切到另一个合集/收藏夹:先把页内目录栈清回根,否则会看到上一个容器的子目录。
+    // 不卸载组件就切到另一个合集/收藏夹:清回目录栈与分类,否则会看到上一个容器的筛选态。
     dirRoot()
+    kindFilter.value = 'all'
     void load()
   },
 )
@@ -177,7 +442,54 @@ function parentPath(vpath: string): { lib: string; path: string } {
   return { lib, path: '/' + dirs.join('/') }
 }
 
-/** 单击打开:目录进所在目录;图片/视频/音乐走各自播放器;其它类型走下载。 */
+/* ---------- 单击 / 双击统一入口 ----------
+ * 用户反馈「双击文件夹看不到内容」的根因:原来单击直接打开,双击的第二次点击
+ * 落在刚渲染出来的子列表上,会误开别的文件/反复 push 目录栈。这里把单击延后
+ * 160ms,dblclick 到达时取消单击并只执行一次,单击和双击都稳定。 */
+let openTimer: number | undefined
+let lastOpen = { key: '', at: 0 }
+const OPEN_DELAY = 160
+function cancelPendingOpen(): void {
+  if (openTimer !== undefined) {
+    window.clearTimeout(openTimer)
+    openTimer = undefined
+  }
+}
+function armOpen(key: string, run: () => void): void {
+  cancelPendingOpen()
+  const now = Date.now()
+  if (lastOpen.key === key && now - lastOpen.at < 350) return
+  lastOpen = { key, at: now }
+  openTimer = window.setTimeout(() => {
+    openTimer = undefined
+    run()
+  }, OPEN_DELAY)
+}
+function commitOpen(key: string, run: () => void): void {
+  cancelPendingOpen()
+  lastOpen = { key, at: Date.now() }
+  run()
+}
+onBeforeUnmount(cancelPendingOpen)
+
+/** 媒体条目:embedded 交给媒体库页内播放器;独立 /combo 页维持原有弹窗行为。 */
+function openMedia(path: string, name: string, source: { path: string; name: string }[]): void {
+  const k = fileKind(name)
+  if (k !== 'video' && k !== 'image' && k !== 'audio') {
+    window.open(rawDownloadUrl(path), '_blank', 'noopener')
+    return
+  }
+  const list = source.length ? source : [{ path, name }]
+  const idx = Math.max(0, list.findIndex((x) => x.path === path))
+  if (props.embedded) {
+    emit('open-media', { path, name, kind: k, list })
+    return
+  }
+  if (k === 'image') viewer.show(list, idx)
+  else player.play(list, idx, k === 'audio' ? 'audio' : 'video')
+}
+
+/** 单击/双击打开:目录进所在目录;媒体进页内播放/查看;其它类型走下载。 */
 function open(e: FolderEntryMeta) {
   if (e.missing) {
     toast('这个条目已不存在(可能被移动或删除)', 'err')
@@ -187,18 +499,10 @@ function open(e: FolderEntryMeta) {
     goDir({ vpath: toVPath(e.vpath) })
     return
   }
-  const k = fileKind(e.name)
-  const list = shown.value
-    .filter((x) => !x.isDir && fileKind(x.name) === k)
+  const source = shown.value
+    .filter((x) => !x.isDir && fileKind(x.name) === fileKind(e.name))
     .map((x) => ({ path: toVPath(x.vpath), name: x.name }))
-  const idx = Math.max(0, list.findIndex((x) => x.path === toVPath(e.vpath)))
-  if (k === 'image') viewer.show(list, idx)
-  else if (k === 'video') player.play(list, idx, 'video')
-  // 音乐也在当前页播放(播放器弹窗),不再跳到 /music 页面。
-  else if (k === 'audio') player.play(list, idx, 'audio')
-  else {
-    window.open(rawDownloadUrl(e.vpath), '_blank', 'noopener')
-  }
+  openMedia(toVPath(e.vpath), e.name, source)
 }
 
 function goDir(e: { vpath: string }) {
@@ -251,8 +555,10 @@ async function openDir(vpath: string): Promise<void> {
     toast('这个条目的路径已失效', 'err')
     return
   }
+  // 不重置 filter / kindFilter:分类与关键词筛选要在进入子目录、返回上级时保留。
+  cancelPendingOpen()
+  lastOpen = { key: '', at: 0 }
   dirStack.value = [...dirStack.value, target]
-  filter.value = ''
   await loadDirEntries(target)
 }
 
@@ -265,6 +571,8 @@ function retryDir(): void {
 /** 返回上一级;已在第一级则清回合集根。 */
 function dirUp(): void {
   if (!dirStack.value.length) return
+  cancelPendingOpen()
+  lastOpen = { key: '', at: 0 }
   dirStack.value = dirStack.value.slice(0, -1)
   const vpath = currentDir.value
   if (!vpath) {
@@ -275,6 +583,8 @@ function dirUp(): void {
 }
 
 function dirRoot(): void {
+  cancelPendingOpen()
+  lastOpen = { key: '', at: 0 }
   dirStack.value = []
   dirEntries.value = []
   dirError.value = ''
@@ -282,24 +592,25 @@ function dirRoot(): void {
   dirExists.value = true
 }
 
-/** embedded 目录里的文件:媒体原地播/看,其它走下载;不离开当前 scope。 */
+/** embedded 目录里的文件:媒体交给媒体库页内播放器,其它走下载;不离开 scope 的深链语义。 */
 function openDirEntry(it: DirEntry): void {
   if (it.isDir) {
     void openDir(it.vpath)
     return
   }
-  const k = fileKind(it.name)
-  if (!['image', 'video', 'audio'].includes(k)) {
-    window.open(rawDownloadUrl(it.vpath), '_blank', 'noopener')
-    return
-  }
-  const list = dirEntries.value
-    .filter((x) => !x.isDir && fileKind(x.name) === k)
+  const source = shownDir.value
+    .filter((x) => !x.isDir && fileKind(x.name) === fileKind(it.name))
     .map((x) => ({ path: x.vpath, name: x.name }))
-  const idx = Math.max(0, list.findIndex((x) => x.path === it.vpath))
-  if (!list.length) return
-  if (k === 'image') viewer.show(list, idx)
-  else player.play(list, idx, k === 'audio' ? 'audio' : 'video')
+  openMedia(it.vpath, it.name, source)
+}
+/** 网格卡缩略图:仅图片/视频有,失败只隐藏该图,不影响图标兜底。 */
+function thumbOf(vpath: string, name: string): string {
+  const k = fileKind(name)
+  return k === 'image' || k === 'video' ? thumbUrl(toVPath(vpath), 240) : ''
+}
+function hideThumb(e: Event): void {
+  const el = e.target as HTMLImageElement | null
+  if (el) el.style.display = 'none'
 }
 
 function goBack() {
@@ -339,15 +650,19 @@ async function submitRename() {
 }
 
 async function removeSelected() {
-  const list = Array.from(selected.value)
-  if (!list.length) return
+  // 展平区里的文件不一定是本级条目:只移除真正存在于合集/收藏夹里的路径。
+  const list = Array.from(selected.value).filter((v) => existingPaths.value.includes(v))
+  if (!list.length) {
+    toast('所选文件不是合集条目,不能从这里移除', 'info')
+    return
+  }
   if (!(await askConfirm(`从${kindLabel.value}「${name.value}」中移除 ${list.length} 项?(不会删除文件)`))) return
   try {
     if (kind.value === 'favfolder') await favStore.removeEntries(id.value, list)
     else await collectionRemoveEntries(id.value, list)
     toast(`已移除 ${list.length} 项`, 'ok')
     emit('changed')
-    await load()
+    await load(true)
   } catch (e) {
     toast(e instanceof Error ? e.message : '移除失败', 'err')
   }
@@ -360,7 +675,7 @@ async function addEntries(vpaths: string[]) {
     else await collectionAddEntries(id.value, vpaths)
     toast(`已加入 ${vpaths.length} 项`, 'ok')
     emit('changed')
-    await load()
+    await load(true)
   } catch (e) {
     toast(e instanceof Error ? e.message : '加入失败', 'err')
   }
@@ -379,6 +694,9 @@ async function removeOne(e: FolderEntryMeta) {
     else await collectionRemoveEntries(id.value, [e.vpath])
     entries.value = entries.value.filter((x) => x.vpath !== e.vpath)
     selected.value = new Set(Array.from(selected.value).filter((v) => v !== e.vpath))
+    // 移走文件夹后展平结果也要跟着变,不能吃旧缓存。
+    flatCache.delete(id.value)
+    if (kind.value === 'collection') void loadFlat(id.value, true)
     toast('已移除', 'ok')
     emit('changed')
   } catch (err) {
@@ -451,10 +769,6 @@ async function deleteCombo() {
             >从{{ kindLabel }}移除</button>
           </template>
           <LnInput v-model="filter" class="combo__filter" placeholder="筛选名称或路径…" />
-          <div v-if="!embedded" class="combo__seg">
-            <button type="button" :class="{ on: !isGrid }" data-testid="combo-list" @click="browse.setPrefs({ mode: 'list' })">列表</button>
-            <button type="button" :class="{ on: isGrid }" data-testid="combo-grid" @click="browse.setPrefs({ mode: 'grid' })">网格</button>
-          </div>
           <button
             type="button"
             class="combo__tbtn combo__tbtn--primary"
@@ -468,7 +782,7 @@ async function deleteCombo() {
             class="combo__tbtn combo__tbtn--text"
             title="刷新"
             data-testid="combo-refresh"
-            @click="load()"
+            @click="load(true)"
           >刷新</button>
         </div>
 
@@ -484,6 +798,44 @@ async function deleteCombo() {
             @click="retryDir"
           >重试</button>
         </div>
+
+        <!-- 系列内容分类:文件夹 / 视频 / 图片 / 音乐。下钻时同样可用且跨目录保留。 -->
+        <div class="combo__cats" role="group" aria-label="内容分类">
+          <button
+            v-for="c in CATEGORIES"
+            :key="c.key"
+            type="button"
+            class="combo__cat"
+            :class="{ on: kindFilter === c.key }"
+            :data-testid="'combo-kind-' + c.key"
+            @click="kindFilter = c.key"
+          >
+            <LnIcon :name="c.icon" :size="14" />{{ c.label }}
+          </button>
+        </div>
+
+        <!-- 列表/网格切换:纯图标胶囊(两个小图标,无文字),与文件工具栏视觉一致;
+             data-testid 契约保持不变,title/aria-label 仍给中文说明。 -->
+        <div class="combo__seg" role="group" aria-label="视图切换">
+          <button
+            type="button"
+            :class="{ on: !isGrid }"
+            :data-testid="props.embedded ? 'view-list' : 'combo-list'"
+            title="列表视图"
+            aria-label="列表视图"
+            :aria-pressed="!isGrid"
+            @click="browse.setPrefs({ mode: 'list' })"
+          ><LnIcon name="list" :size="16" /></button>
+          <button
+            type="button"
+            :class="{ on: isGrid }"
+            :data-testid="props.embedded ? 'view-grid' : 'combo-grid'"
+            title="网格视图"
+            aria-label="网格视图"
+            :aria-pressed="isGrid"
+            @click="browse.setPrefs({ mode: 'grid' })"
+          ><LnIcon name="grid" :size="16" /></button>
+        </div>
       </div>
     </Teleport>
 
@@ -492,24 +844,37 @@ async function deleteCombo() {
       <LnSpinner v-if="dirLoading && !dirEntries.length" class="combo__loading" />
       <div v-else-if="dirError" class="combo__error">{{ dirError }}</div>
       <LnEmptyState
-        v-else-if="!dirEntries.length"
+        v-else-if="!shownDir.length"
         compact
-        :icon="dirExists ? 'folder' : 'info'"
-        :title="dirExists ? '这个文件夹是空的' : '路径已失效'"
-        :hint="dirExists ? '返回上级或返回' + kindLabel + '继续浏览其它条目' : '该文件夹可能已被移动或删除,返回' + kindLabel + '重新添加'"
+        :icon="dirExists ? (kindFilter === 'all' ? 'folder' : 'filter') : 'info'"
+        :title="dirExists ? (kindFilter === 'all' ? '这个文件夹是空的' : '这个分类下没有内容') : '路径已失效'"
+        :hint="dirExists ? '返回上级 / 换一个分类继续浏览这个系列' : '该文件夹可能已被移动或删除,返回' + kindLabel + '重新添加'"
       />
       <div v-else class="combo__body" :class="{ 'combo__body--grid': isGrid }" data-testid="combo-dir-body">
         <div
-          v-for="it in dirEntries"
+          v-for="it in shownDir"
           :key="it.vpath"
           class="crow"
-          data-testid="combo-dir-entry"
+          :class="{ 'crow--current': isCurrentMedia(it.vpath) }"
+          :data-testid="'combo-dir-entry'"
           :data-vpath="it.vpath"
+          :data-current="isCurrentMedia(it.vpath) ? 'true' : 'false'"
+          @click="armOpen(it.vpath, () => openDirEntry(it))"
+          @dblclick.stop.prevent="commitOpen(it.vpath, () => openDirEntry(it))"
         >
           <span class="crow__ic" :data-kind="it.isDir ? 'dir' : fileKind(it.name)">
             <LnIcon :name="it.isDir ? 'folder' : fileIcon(it.name, false)" :size="17" />
+            <img
+              v-if="isGrid && thumbOf(it.vpath, it.name)"
+              class="crow__thumb"
+              :src="thumbOf(it.vpath, it.name)"
+              alt=""
+              loading="lazy"
+              decoding="async"
+              @error="hideThumb"
+            >
           </span>
-          <button class="crow__main" type="button" :title="it.vpath" @click="openDirEntry(it)">
+          <button class="crow__main" type="button" :title="it.vpath" @click.stop="armOpen(it.vpath, () => openDirEntry(it))" @dblclick.stop.prevent="commitOpen(it.vpath, () => openDirEntry(it))">
             <span class="crow__nm">{{ it.name }}</span>
             <span class="crow__meta">{{ it.isDir ? '文件夹' : `${fileKind(it.name)} · ${fmtSize(it.size)} · ${fmtTime(it.modTime)}` }}</span>
           </button>
@@ -519,28 +884,45 @@ async function deleteCombo() {
     <template v-else>
       <LnSpinner v-if="loading && entries.length === 0" class="combo__loading" />
       <div v-else-if="error" class="combo__error">{{ error }}</div>
+      <template v-else>
       <LnEmptyState
-        v-else-if="shown.length === 0"
-        icon="film"
-        :title="filter ? '没有匹配的条目' : `${kindLabel}还是空的`"
+        v-if="shown.length === 0"
+        :icon="kindFilter === 'all' ? 'film' : 'filter'"
+        :title="filter ? '没有匹配的条目' : kindFilter !== 'all' ? '这个分类下没有内容' : `${kindLabel}还是空的`"
         :hint="filter ? '换个关键词试试' : '在文件浏览里勾选文件或文件夹,加入这个' + kindLabel"
       />
-      <div v-else class="combo__body" :class="{ 'combo__body--grid': isGrid }">
+      <div v-else class="combo__body" :class="{ 'combo__body--grid': isGrid }" data-testid="combo-entry-body">
         <div
           v-for="e in shown"
           :key="e.vpath"
           class="crow"
-          :class="{ 'crow--sel': selected.has(e.vpath), 'crow--missing': e.missing }"
+          :class="{
+            'crow--sel': selected.has(e.vpath),
+            'crow--missing': e.missing,
+            'crow--current': isCurrentMedia(e.vpath),
+          }"
           :data-testid="'combo-entry'"
           :data-vpath="e.vpath"
+          :data-current="isCurrentMedia(e.vpath) ? 'true' : 'false'"
+          @click="armOpen(e.vpath, () => open(e))"
+          @dblclick.stop.prevent="commitOpen(e.vpath, () => open(e))"
         >
           <label class="crow__check" @click.stop>
             <input type="checkbox" :checked="selected.has(e.vpath)" @change="toggleSelect(e.vpath)">
           </label>
           <span class="crow__ic" :data-kind="e.isDir ? 'dir' : fileKind(e.name)">
             <LnIcon :name="e.isDir ? 'folder' : fileIcon(e.name, false)" :size="17" />
+            <img
+              v-if="isGrid && thumbOf(e.vpath, e.name)"
+              class="crow__thumb"
+              :src="thumbOf(e.vpath, e.name)"
+              alt=""
+              loading="lazy"
+              decoding="async"
+              @error="hideThumb"
+            >
           </span>
-          <button class="crow__main" type="button" :title="e.vpath" @click="open(e)">
+          <button class="crow__main" type="button" :title="e.vpath" @click.stop="armOpen(e.vpath, () => open(e))" @dblclick.stop.prevent="commitOpen(e.vpath, () => open(e))">
             <span class="crow__nm">{{ e.name }}</span>
             <span class="crow__meta">
               <template v-if="e.missing">已失效</template>
@@ -556,6 +938,68 @@ async function deleteCombo() {
           >移除</button>
         </div>
       </div>
+
+      <!-- 合集根视图:文件夹下方展平列出合集内所有文件(含文件夹内部剧集),
+           双击直接进入媒体库页内播放器,播单为同类型全部文件。收藏夹不展平。 -->
+      <template v-if="showFlat && kindFilter !== 'dir'">
+        <div v-if="flatLoading && flatFiles.length === 0" class="combo__flat-loading" data-testid="combo-flat-loading">
+          <LnSpinner />
+        </div>
+        <div v-else-if="flatError && shownFlat.length === 0" class="combo__flat-error" data-testid="combo-flat-error">
+          <span>{{ flatError }}</span>
+          <button type="button" data-testid="combo-flat-retry" @click="retryFlat">重试</button>
+        </div>
+        <div v-else-if="shownFlat.length" class="combo__flat" data-testid="combo-flat-files">
+          <div class="combo__flat-head">
+            <span class="combo__flat-title">合集内所有文件 <small>{{ shownFlat.length }} 项</small></span>
+            <span class="combo__flat-hint">双击直接播放 / 查看</span>
+          </div>
+          <div class="combo__body" :class="{ 'combo__body--grid': isGrid }" data-testid="combo-flat-body">
+            <div
+              v-for="f in shownFlat"
+              :key="f.vpath"
+              class="crow"
+              :class="{
+                'crow--sel': selected.has(f.vpath),
+                'crow--current': isCurrentMedia(f.vpath),
+              }"
+              data-testid="combo-flat-file"
+              :data-vpath="f.vpath"
+              :data-current="isCurrentMedia(f.vpath) ? 'true' : 'false'"
+              :title="f.vpath"
+              @click="toggleSelect(f.vpath)"
+              @dblclick.stop.prevent="commitOpen(f.vpath, () => openFlat(f))"
+            >
+              <label class="crow__check" @click.stop>
+                <input type="checkbox" :checked="selected.has(f.vpath)" @change="toggleSelect(f.vpath)">
+              </label>
+              <span class="crow__ic" :data-kind="f.kind">
+                <LnIcon :name="fileIcon(f.name, false)" :size="17" />
+                <img
+                  v-if="isGrid && thumbOf(f.vpath, f.name)"
+                  class="crow__thumb"
+                  :src="thumbOf(f.vpath, f.name)"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  @error="hideThumb"
+                >
+              </span>
+              <button
+                class="crow__main"
+                type="button"
+                :title="f.vpath"
+                @click.stop="toggleSelect(f.vpath)"
+                @dblclick.stop.prevent="commitOpen(f.vpath, () => openFlat(f))"
+              >
+                <span class="crow__nm">{{ f.name }}</span>
+                <span class="crow__meta">{{ f.folder }} · {{ fmtSize(f.size) }} · {{ libName(f.lib) }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </template>
+      </template>
     </template>
 
     <LnModal v-model="renameOpen" :title="`重命名${kindLabel}`" width="380px">
@@ -619,15 +1063,52 @@ async function deleteCombo() {
 .combo__sub { margin-top: 3px; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .combo__ops { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
 .combo__filter { width: 176px; }
-.combo__seg { display: flex; background: var(--l-surface-high); border-radius: var(--radius-pill); padding: 2px; }
+/* 视图切换:两个纯图标按钮(无文字),浅色圆角容器 + 选中态主色图标,扁平无阴影。 */
+.combo__seg {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+}
 .combo__seg button {
-  padding: 4px 12px;
-  border-radius: var(--radius-pill);
-  font-size: var(--fs-caption);
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border-radius: calc(var(--radius-md) - 4px);
   color: var(--l-text-dim);
   transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
-.combo__seg button.on { color: var(--l-on-primary); background: var(--l-primary); }
+.combo__seg button:hover { color: var(--l-primary); background: var(--l-surface); }
+.combo__seg button.on { color: var(--l-primary); background: var(--l-surface); }
+/* 系列分类 chip:与媒体库 chip 同高同色,选中态用主色低透明填充。 */
+.combo__cats { display: flex; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
+.combo__cat {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-pill);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+.combo__cat:hover { color: var(--l-primary); border-color: var(--l-primary); }
+.combo__cat.on {
+  color: var(--l-primary);
+  border-color: var(--l-primary);
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface));
+}
 /* 统一工具条语言:与 FileToolbar 共用 32px 高 / radius-md / outline / surface token,
    扁平无渐变无阴影;危险操作降为文字,不再用亮红描边抢视觉。 */
 .combo__tbtn {
@@ -671,6 +1152,33 @@ async function deleteCombo() {
 .combo__toolbar--embedded .combo__seg button { height: 26px; }
 .combo__loading { margin: var(--sp-6) auto; }
 .combo__error { color: var(--l-red); font-size: var(--fs-sm); padding: var(--sp-3); }
+/* 合集根视图展平区:紧跟在文件夹列表下方,标题与小提示都用静态 token 回退。 */
+.combo__flat { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); }
+.combo__flat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
+.combo__flat-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--l-text); }
+.combo__flat-title small { font-size: var(--fs-caption); font-weight: 400; color: var(--l-text-dim); }
+.combo__flat-hint { font-size: var(--fs-caption); color: var(--l-text-dim); white-space: nowrap; }
+.combo__flat-loading { display: flex; justify-content: center; padding: var(--sp-3); }
+.combo__flat-error {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+  padding: var(--sp-3);
+  border: var(--stroke) dashed var(--l-outline);
+  border-radius: var(--radius-md);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+}
+.combo__flat-error button {
+  padding: 3px 10px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface);
+  color: var(--l-primary);
+  font-size: var(--fs-caption);
+}
+.combo__flat-error button:hover { border-color: var(--l-primary); }
 .combo__body {
   display: flex;
   flex-direction: column;
@@ -692,8 +1200,8 @@ async function deleteCombo() {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding: 0 var(--sp-3);
-  min-height: 44px;
+  padding: 4px var(--sp-3);
+  min-height: 40px;
   border-bottom: 1px solid var(--l-outline);
   border-bottom-color: color-mix(in srgb, var(--l-outline) 60%, transparent);
   background: var(--l-surface);
@@ -706,6 +1214,14 @@ async function deleteCombo() {
   background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
 }
 .crow--missing .crow__nm { color: var(--l-text-dim); text-decoration: line-through; }
+/* 当前在媒体库播放/查看的条目:左侧主色竖条 + 名称着色,扁平无阴影。 */
+.crow--current { box-shadow: inset 3px 0 0 var(--l-primary); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--l-primary) 80%, transparent); }
+.crow--current .crow__nm { color: var(--l-primary); font-weight: var(--fw-semibold); }
+.combo__body--grid .crow--current { box-shadow: inset 0 3px 0 var(--l-primary); box-shadow: inset 0 3px 0 color-mix(in srgb, var(--l-primary) 80%, transparent); }
+.combo__body--grid .crow__thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.combo__body--grid .crow__ic { position: relative; overflow: hidden; }
+.combo__body--grid .crow__ic .ln-ic { position: relative; z-index: 1; }
+.combo__body--grid .crow__ic .crow__thumb { z-index: 0; opacity: 0.88; }
 .combo__body--grid .crow {
   position: relative;
   flex-direction: column;
@@ -722,14 +1238,24 @@ async function deleteCombo() {
 .combo__body--grid .crow--sel { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
 .combo__body--grid .crow__ic { width: 36px; height: 36px; }
 .combo__body--grid .crow__main { width: 100%; flex: 1 1 auto; }
-.combo__body--grid .crow__check { position: absolute; top: 8px; right: 8px; opacity: 0; }
+/* 勾选框:默认隐藏(visibility + opacity 双保险,不占焦点),仅在行 hover / 键盘聚焦 /
+   已选中时显示;网格模式同样规则。回收站(.trash / TrashRow)不使用本样式,保持常显。 */
+.combo__body--grid .crow__check { position: absolute; top: 8px; right: 8px; opacity: 0; visibility: hidden; }
 .combo__body--grid .crow:hover .crow__check,
-.combo__body--grid .crow--sel .crow__check { opacity: 1; }
+.combo__body--grid .crow:focus-within .crow__check,
+.combo__body--grid .crow--sel .crow__check { opacity: 1; visibility: visible; }
 .combo__body--grid .crow__rm { position: absolute; right: 8px; bottom: 8px; }
-.crow__check { display: inline-flex; opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.crow__check {
+  display: inline-flex;
+  flex: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur-fast) var(--ease), visibility var(--dur-fast) var(--ease);
+}
 .crow:hover .crow__check,
-.crow--sel .crow__check { opacity: 1; }
-@media (hover: none) { .crow__check { opacity: 1; } }
+.crow:focus-within .crow__check,
+.crow--sel .crow__check { opacity: 1; visibility: visible; }
+@media (hover: none) { .crow__check { opacity: 1; visibility: visible; } }
 .crow__ic {
   flex: none;
   width: 28px;
@@ -749,12 +1275,12 @@ async function deleteCombo() {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1px;
-  padding: 6px 0;
+  gap: 0;
+  padding: 0;
   text-align: left;
 }
-.crow__nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
-.crow__meta { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.crow__nm { display: block; max-width: 100%; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.crow__meta { display: block; font-size: var(--fs-caption); line-height: 1.3; color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 /* 单条移除改为明确的「移除」文字按钮 + 确认框,不再用 hover 出现的裸 X。 */
 .crow__rm {
   flex: none;

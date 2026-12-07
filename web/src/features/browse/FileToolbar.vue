@@ -31,8 +31,10 @@ const props = withDefaults(
     /** 聚合范围:在工具条内直接提供搜索框,避免内容区再出现第二条工具条 */
     showSearch?: boolean
     search?: string
+    /** 列表/网格段:调用方要在别处(如「最近」左侧)渲染时关掉,避免两套按钮。 */
+    showViewToggle?: boolean
   }>(),
-  { full: true, compact: false, showSearch: false, search: '' },
+  { full: true, compact: false, showSearch: false, search: '', showViewToggle: true },
 )
 
 const filterOpen = ref(false)
@@ -178,7 +180,7 @@ function toggleDir() {
         </button>
       </template>
 
-      <div class="ftb__toggle">
+      <div v-if="showViewToggle" class="ftb__toggle" role="group" aria-label="视图切换">
         <button
           class="ftb__vt"
           :class="{ 'ftb__vt--on': mode === 'list' }"

@@ -85,4 +85,7 @@ export const ICONS: Record<string, IconDef> = {
   fit: { d: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/><rect x="9" y="9" width="6" height="6" rx="1"/>' },
   cc: { d: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 10.5a3 3 0 1 0 0 3M18 10.5a3 3 0 1 0 0 3"/>' },
   help: { d: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .7-1.5 1.2-1.5 2.3"/><path d="M12 17h.01"/>' },
+  // 选集升/降序:一条带箭头的竖排序符号,正序箭头向上,反序向下。
+  'sort-asc': { d: '<path d="M7 20V5M4 8l3-3 3 3"/><path d="M14 7h6M14 12h4M14 17h2"/>' },
+  'sort-desc': { d: '<path d="M7 4v15M4 16l3 3 3-3"/><path d="M14 7h2M14 12h4M14 17h6"/>' },
 }

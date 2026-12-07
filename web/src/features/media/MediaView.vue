@@ -46,11 +46,48 @@ const vidIndex = ref(0)
 const imgOpen = ref(false)
 const imgList = ref<{ path: string; name: string; size: number; modTime: number }[]>([])
 const imgIndex = ref(0)
-/** 视频播放偏好:音量/静音/倍速/循环,跨条目保留,与音乐播放器的操作语言一致。 */
-const vidVol = ref(1)
-const vidMuted = ref(false)
-const vidRate = ref(1)
-const vidLoop = ref(false)
+/** 视频播放偏好:音量/静音/倍速/循环,跨条目 + 跨会话保留(与音乐播放器操作语言一致)。 */
+const VID_PREFS_KEY = 'media.videoPrefs'
+function loadVidPrefs(): { vol: number; muted: boolean; rate: number; loop: boolean } {
+  try {
+    const raw = localStorage.getItem(VID_PREFS_KEY)
+    if (raw) {
+      const p = JSON.parse(raw) as Partial<{ vol: number; muted: boolean; rate: number; loop: boolean }>
+      const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
+      return {
+        vol: Math.min(1, Math.max(0, num(p.vol, 1))),
+        muted: typeof p.muted === 'boolean' ? p.muted : false,
+        rate: num(p.rate, 1) > 0 ? num(p.rate, 1) : 1,
+        loop: typeof p.loop === 'boolean' ? p.loop : false,
+      }
+    }
+  } catch {
+    /* 隐私模式 / 损坏数据忽略 */
+  }
+  return { vol: 1, muted: false, rate: 1, loop: false }
+}
+const initialVidPrefs = loadVidPrefs()
+const vidVol = ref(initialVidPrefs.vol)
+const vidMuted = ref(initialVidPrefs.muted)
+const vidRate = ref(initialVidPrefs.rate)
+const vidLoop = ref(initialVidPrefs.loop)
+watch([vidVol, vidMuted, vidRate, vidLoop], () => {
+  try {
+    localStorage.setItem(
+      VID_PREFS_KEY,
+      JSON.stringify({ vol: vidVol.value, muted: vidMuted.value, rate: vidRate.value, loop: vidLoop.value }),
+    )
+  } catch {
+    /* 忽略 */
+  }
+})
+/** 视频加载 / 失败 / 画中画 / 全屏 / 下一集提示:全部只属于视频态,不串到图片/音乐。 */
+const vidLoading = ref(false)
+const vidError = ref('')
+const vidPipOn = ref(false)
+const vidFullOn = ref(false)
+const vidNextHint = ref(false)
+let vidNextTimer: number | undefined
 const vidMenu = ref<'rate' | null>(null)
 const vidHost = ref<HTMLElement | null>(null)
 const vidStage = ref<HTMLElement | null>(null)
@@ -227,7 +264,21 @@ async function load(reset = true) {
       limit: pageSize(),
     })
     if (seq !== loadSeq) return
+    const before = hits.value.length
     hits.value = reset ? r : [...hits.value, ...r]
+    if (!reset && r.length) {
+      // 加载更多:新增项所属分组必须展开(并登记为已见过,避免自动收起 watch 再折叠)。
+      // 否则收起预览的 slice(0, gridCols) 会截掉新内容,滚到底像「下方不再加载」。
+      const next = new Set(collapsed.value)
+      let changed = false
+      for (const h of hits.value.slice(before)) {
+        const idx = h.path.lastIndexOf('/')
+        const key = idx > 0 ? h.path.slice(0, idx) : `/${h.libId}`
+        seenGroups.add(key)
+        if (next.delete(key)) changed = true
+      }
+      if (changed) collapsed.value = next
+    }
     if (reset) resetRender()
     else continueRender()
     if (r.length < pageSize()) exhausted.value = true
@@ -363,6 +414,30 @@ async function showInfo(h: IndexHit) {
   }
 }
 
+/**
+ * 合集 / 收藏夹里双击媒体后的深链:/media?type=video&play=<vpath>&list=<json>。
+ * 直接用传入的列表进播放态,不等媒体索引加载,保证「双击即看」。
+ */
+function openDeepLink(): void {
+  const play = String(route.query.play || '')
+  if (!play) return
+  let rows: PlayerRow[] = []
+  try {
+    const raw = JSON.parse(String(route.query.list || '[]')) as unknown
+    if (Array.isArray(raw)) {
+      rows = raw
+        .filter((x): x is { path: string; name: string } =>
+          !!x && typeof x === 'object' && typeof (x as { path?: unknown }).path === 'string')
+        .map((x) => ({ path: x.path, name: x.name || x.path.split('/').pop() || '', size: 0, modTime: 0 }))
+    }
+  } catch {
+    /* 坏深链只退化为单条播放,不影响媒体库本身 */
+  }
+  if (!rows.length) rows = [{ path: play, name: play.split('/').pop() || '媒体', size: 0, modTime: 0 }]
+  const idx = Math.max(0, rows.findIndex((x) => x.path === play))
+  void nextTick(() => openIn(rows, idx))
+}
+
 onMounted(() => {
   void overview()
     .then((r) => {
@@ -373,9 +448,13 @@ onMounted(() => {
   // 支持 /media?type=audio 这类深链(旧「音乐」入口重定向到这里,音乐长期并入媒体库)
   const q = route.query.type
   if (q === 'audio' || q === 'video' || q === 'image') type.value = q
+  openDeepLink()
   void loadStats()
   void load(true)
   window.addEventListener('keydown', onPlayKey)
+  document.addEventListener('enterpictureinpicture', syncVidPip)
+  document.addEventListener('leavepictureinpicture', syncVidPip)
+  document.addEventListener('fullscreenchange', syncVidFull)
 })
 // 深链切换类型(如 /media?type=video)时彻底退出播放态并清空各类型列表,
 // 避免上一类型的路径串进新类型的播放器。
@@ -392,7 +471,11 @@ onUnmounted(() => {
   observer?.disconnect()
   gridObserver?.disconnect()
   window.clearTimeout(dupTimer)
+  cancelVidNextHint()
   window.removeEventListener('keydown', onPlayKey)
+  document.removeEventListener('enterpictureinpicture', syncVidPip)
+  document.removeEventListener('leavepictureinpicture', syncVidPip)
+  document.removeEventListener('fullscreenchange', syncVidFull)
   stopImgSlide()
 })
 
@@ -431,6 +514,78 @@ function vidSeekInput(e: Event) {
   if (!v) return
   v.currentTime = Number((e.target as HTMLInputElement).value)
   vidCur.value = v.currentTime
+}
+/** 键盘操作进度条:左右 5s,Home/End 到头尾(输入框内不全局拦截,见 onPlayKey)。 */
+function vidSeekKey(e: KeyboardEvent): void {
+  const v = vidEl.value
+  if (!v) return
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault()
+    e.stopPropagation()
+    const d = e.key === 'ArrowLeft' ? -5 : 5
+    v.currentTime = Math.min(v.duration || 0, Math.max(0, v.currentTime + d))
+    onVidTime()
+  } else if (e.key === 'Home' || e.key === 'End') {
+    e.preventDefault()
+    v.currentTime = e.key === 'Home' ? 0 : v.duration || 0
+    onVidTime()
+  }
+}
+function onVidWaiting(): void {
+  if (!vidError.value) vidLoading.value = true
+}
+function onVidReady(): void {
+  vidLoading.value = false
+  vidError.value = ''
+}
+function onVidError(): void {
+  vidLoading.value = false
+  vidError.value = '视频加载失败,可能是文件已移动或浏览器不支持该编码'
+}
+const vidRetryTick = ref(0)
+function vidRetry(): void {
+  const v = vidEl.value
+  if (!v) return
+  vidError.value = ''
+  vidLoading.value = true
+  // 换查询串绕开失败缓存;src 变化会重建 <video>。
+  vidRetryTick.value++
+  void nextTick(() => applyVidPrefs())
+}
+function vidSkip(sec: number): void {
+  const v = vidEl.value
+  if (!v) return
+  v.currentTime = Math.min(v.duration || 0, Math.max(0, v.currentTime + sec))
+  onVidTime()
+}
+function cancelVidNextHint(): void {
+  if (vidNextTimer !== undefined) {
+    window.clearTimeout(vidNextTimer)
+    vidNextTimer = undefined
+  }
+  vidNextHint.value = false
+}
+/** 播完自动提示下一集:5 秒无操作自动续播,与「单曲循环」互斥。 */
+function onVidEnded(): void {
+  vidPlaying.value = false
+  if (vidLoop.value || vidIndex.value >= vidList.value.length - 1) return
+  cancelVidNextHint()
+  vidNextHint.value = true
+  vidNextTimer = window.setTimeout(() => {
+    vidNextTimer = undefined
+    if (vidNextHint.value) vidPlayNext()
+  }, 5000)
+}
+function vidPlayNext(): void {
+  cancelVidNextHint()
+  vidNext()
+}
+/** 画中画 / 全屏状态同步:按钮态跟着浏览器真实状态走,不本地瞎猜。 */
+function syncVidPip(): void {
+  vidPipOn.value = !!document.pictureInPictureElement
+}
+function syncVidFull(): void {
+  vidFullOn.value = !!document.fullscreenElement
 }
 
 function imgFull() {
@@ -543,6 +698,7 @@ async function loadImgInfo(): Promise<void> {
   imgInfoBusy.value = true
   try {
     imgInfo.value = await fileInfo(cur.path)
+    // 查看区大小固定,不随图片横竖/尺寸变化(用户明确要求)。图片只按统一舞台等比缩放。
   } catch {
     imgInfo.value = null
   } finally {
@@ -596,6 +752,9 @@ function closePlayers(clearLists: boolean): void {
   vidDur.value = 0
   vidSeek.value = 0
   vidPlaying.value = false
+  vidLoading.value = false
+  vidError.value = ''
+  cancelVidNextHint()
   imgReset()
   imgInfo.value = null
   imgInfoBusy.value = false
@@ -695,9 +854,14 @@ watch(vidIndex, () => {
   vidCur.value = 0
   vidDur.value = 0
   vidSeek.value = 0
+  vidPlaying.value = false
+  vidLoading.value = true
+  vidError.value = ''
+  cancelVidNextHint()
   void nextTick(() => {
     applyVidPrefs()
     void vidEl.value?.play().catch(() => {})
+    void scrollActiveRow()
   })
 })
 watch(imgOpen, (open) => {
@@ -794,6 +958,16 @@ const imgSrc = computed(() => {
 const imgHasFailed = computed(() => !!currentImg.value && imgFailed.value.has(currentImg.value.path))
 /** 列表筛选 chip(「全部」+ 各条目父目录名)。 */
 const listChip = ref('')
+/** 选集升/降序:只影响列表展示,不改 vidIndex/imgIndex 指向的原始列表。 */
+const listOrder = ref<'asc' | 'desc'>('asc')
+function toggleListOrder(): void {
+  listOrder.value = listOrder.value === 'asc' ? 'desc' : 'asc'
+}
+/** 图片适应模式:contain=完整显示(默认),width=放大到占满舞台宽度。 */
+const imgFit = ref<'contain' | 'width'>('contain')
+function toggleImgFit(): void {
+  imgFit.value = imgFit.value === 'contain' ? 'width' : 'contain'
+}
 /** 当前播放项自动滚进视野,长播放列表不用手动找。 */
 function scrollActiveRow(): void {
   if (!vidOpen.value && !imgOpen.value) return
@@ -815,7 +989,11 @@ const filteredPlayerList = computed(() => {
   if (listChip.value) rows = rows.filter((x) => x.path.split('/').slice(0, -1).join('/') === listChip.value)
   const kw = playerFilter.value.trim().toLowerCase()
   if (kw) rows = rows.filter((x) => x.name.toLowerCase().includes(kw))
-  return rows
+  // 按名称自然序(选集 01/02/10 不跳序),方向由列表头的正序/反序按钮控制。
+  const ordered = [...rows].sort((a, b) =>
+    a.name.localeCompare(b.name, 'zh-CN', { numeric: true, sensitivity: 'base' }),
+  )
+  return listOrder.value === 'desc' ? ordered.reverse() : ordered
 })
 /** 新建播单(合集):把当前列表条目一并加入。 */
 const plNewOpen = ref(false)
@@ -1033,18 +1211,20 @@ const sizeOptions = [
           播放
         </button>
       </div>
-      <span class="med__axis">视图</span>
-      <div class="med__seg">
-        <button
-          v-for="v in visibleViews"
-          :key="v.key"
-          type="button"
-          :class="{ on: view === v.key }"
-          @click="pickView(v.key)"
-        >
-          {{ v.key === 'grid' ? '全部' : v.label }}
-        </button>
-      </div>
+      <template v-if="!playingNow">
+        <span class="med__axis">视图</span>
+        <div class="med__seg">
+          <button
+            v-for="v in visibleViews"
+            :key="v.key"
+            type="button"
+            :class="{ on: view === v.key }"
+            @click="pickView(v.key)"
+          >
+            {{ v.key === 'grid' ? '全部' : v.label }}
+          </button>
+        </div>
+      </template>
       <div v-if="!playingNow" class="med__tools">
         <LnSelect v-model="lib" class="media__select" :options="libOptions" title="按存储库筛选" />
         <LnSelect v-if="type === 'image' && view === 'albums'" v-model="year" class="media__select" :options="yearOptions" title="按年份筛选" />
@@ -1101,15 +1281,20 @@ const sizeOptions = [
       <div class="med__hero">
         <div ref="vidHost" class="med__player-card" @click="vidMenu = null">
           <div class="med__glow" aria-hidden="true"></div>
-          <div ref="vidStage" class="med__stage med__stage--video" tabindex="0" aria-label="视频播放区,空格播放/暂停,方向键快进快退">
+          <div ref="vidStage" class="med__stage med__stage--video" tabindex="0" aria-label="视频播放区,空格播放/暂停,方向键快进快退" data-testid="media-video-stage">
             <video
               v-if="currentVid"
               ref="vidEl"
-              :src="streamUrl('/api/stream?vpath=' + encodeURIComponent(currentVid.path))"
+              :src="streamUrl('/api/stream?vpath=' + encodeURIComponent(currentVid.path) + '&retry=' + vidRetryTick)"
               autoplay
               playsinline
               @timeupdate="onVidTime"
               @loadedmetadata="onVidTime"
+              @canplay="onVidReady"
+              @playing="onVidReady"
+              @waiting="onVidWaiting"
+              @error="onVidError"
+              @ended="onVidEnded"
               @play="onVidTime"
               @pause="onVidTime"
               @click="vidToggle"
@@ -1117,9 +1302,26 @@ const sizeOptions = [
               data-testid="media-inline-video"
             ></video>
             <div v-else class="med__stage-empty">没有可播放的视频</div>
+            <div v-if="vidLoading && !vidError && currentVid" class="med__stagebusy" data-testid="media-video-loading">
+              <LnSpinner />
+            </div>
+            <div v-if="vidError" class="med__stageerror" data-testid="media-video-error">
+              <span>{{ vidError }}</span>
+              <button type="button" class="med__retry" @click="vidRetry">重新加载</button>
+            </div>
+            <!-- 悬停简易控制条:不用离开画面即可快退/播放/快进/全屏。 -->
+            <div v-if="currentVid" class="med__hoverctl" data-testid="media-hover-controls">
+              <button type="button" title="后退 10 秒" @click.stop="vidSkip(-10)"><LnIcon name="prev" :size="14" />10s</button>
+              <button type="button" :title="vidPlaying ? '暂停' : '播放'" @click.stop="vidToggle">
+                <LnIcon :name="vidPlaying ? 'pause' : 'play'" :size="15" />
+              </button>
+              <button type="button" title="前进 10 秒" @click.stop="vidSkip(10)">10s<LnIcon name="next" :size="14" /></button>
+              <button type="button" title="全屏 (F)" @click.stop="vidFull"><LnIcon name="maximize" :size="14" /></button>
+            </div>
           </div>
 
           <div class="med__track">
+            <span class="med__eyebrow">正在播放 · NOW PLAYING</span>
             <span class="med__name" :title="currentVid?.name">{{ currentVid?.name ?? '未选择视频' }}</span>
             <span class="med__meta">{{ currentVid ? `${fmtSize(currentVid.size)} · ${currentVid.path.split('/').slice(0, -1).pop()} · ${fmtTime(currentVid.modTime)}` : '' }}</span>
             <div class="med__tags">
@@ -1127,16 +1329,38 @@ const sizeOptions = [
               <span v-if="vidDur" class="med__tag">{{ fmtClock(vidDur) }}</span>
               <span class="med__tag">{{ vidRate }}×</span>
               <span v-if="vidLoop" class="med__tag">循环</span>
+              <span v-if="vidPipOn" class="med__tag">画中画</span>
+              <span v-if="vidFullOn" class="med__tag">全屏</span>
             </div>
           </div>
 
           <div class="med__progress">
             <span class="med__time">{{ fmtClock(vidCur) }}</span>
-            <input class="med__seek" type="range" min="0" :max="vidDur || 0" step="0.1" :value="vidSeek" @input="vidSeekInput" />
+            <input
+              class="med__seek"
+              type="range"
+              min="0"
+              :max="vidDur || 0"
+              step="0.1"
+              :value="vidSeek"
+              data-testid="media-seek"
+              aria-label="播放进度,左右方向键快退快进"
+              :aria-valuetext="`${fmtClock(vidCur)} / ${fmtClock(vidDur)}`"
+              @input="vidSeekInput"
+              @keydown="vidSeekKey"
+            />
             <span class="med__time">{{ fmtClock(vidDur) }}</span>
           </div>
 
-          <div class="med__controls">
+          <div v-if="vidNextHint" class="med__nexthint" data-testid="media-next-hint">
+            <span>本集已结束,即将播放下一集</span>
+            <button type="button" class="med__nextgo" @click="vidPlayNext">立即播放</button>
+            <button type="button" class="med__nextcancel" @click="cancelVidNextHint">取消</button>
+          </div>
+
+          <!-- 单行控制条:进度条在上,循环/上一个/播放/下一个/倍速/音量/画中画/全屏同排;
+               窄屏允许 flex-wrap,宽屏必须一行。原两行分开的 .med__controls / .med__volume 已合并。 -->
+          <div class="med__controls" data-testid="media-video-controls">
             <button class="med__ctl" :class="{ on: vidLoop }" type="button" title="循环播放" @click="vidCycleLoop">
               <LnIcon name="repeat" :size="18" />
             </button>
@@ -1146,7 +1370,7 @@ const sizeOptions = [
             <button class="med__ctl med__ctl--main" type="button" :title="vidPlaying ? '暂停 (空格)' : '播放 (空格)'" @click="vidToggle">
               <LnIcon :name="vidPlaying ? 'pause' : 'play'" :size="26" />
             </button>
-            <button class="med__ctl" type="button" :disabled="vidIndex >= vidList.length - 1" title="下一个" @click="vidNext">
+            <button class="med__ctl" type="button" :disabled="vidIndex >= vidList.length - 1" title="下一个" @click="vidPlayNext">
               <LnIcon name="next" :size="20" />
             </button>
             <div class="med__rate">
@@ -1155,20 +1379,46 @@ const sizeOptions = [
                 <button v-for="r in RATES" :key="r" type="button" :class="{ on: r === vidRate }" @click="vidSetRate(r)">{{ r }}×</button>
               </div>
             </div>
-          </div>
-
-          <div class="med__volume">
-            <button class="med__ctl" type="button" :title="vidMuted ? '取消静音 (M)' : '静音 (M)'" @click="vidToggleMute">
+            <span class="med__ctl-sep" aria-hidden="true"></span>
+            <button
+              class="med__ctl"
+              type="button"
+              :title="vidMuted ? '取消静音 (M)' : '静音 (M)'"
+              data-testid="media-vid-mute"
+              @click="vidToggleMute"
+            >
               <LnIcon :name="vidMuted || vidVol === 0 ? 'volume-off' : 'volume'" :size="18" />
             </button>
-            <input class="med__vol" type="range" min="0" max="1" step="0.05" :value="vidMuted ? 0 : vidVol" @input="vidVolume" />
+            <input
+              class="med__vol med__ctl-range"
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              :value="vidMuted ? 0 : vidVol"
+              aria-label="音量"
+              @input="vidVolume"
+            />
             <span class="med__vol-pct">{{ Math.round((vidMuted ? 0 : vidVol) * 100) }}%</span>
-            <span class="med__vspacer" />
-            <button class="med__ctl" type="button" title="画中画" @click="vidPip">
+            <button
+              class="med__ctl"
+              :class="{ on: vidPipOn }"
+              type="button"
+              :title="vidPipOn ? '退出画中画' : '画中画'"
+              data-testid="media-vid-pip"
+              @click="vidPip"
+            >
               <LnIcon name="pip" :size="17" />
             </button>
-            <button class="med__ctl" type="button" title="全屏 (F)" @click="vidFull">
-              <LnIcon name="maximize" :size="17" />
+            <button
+              class="med__ctl"
+              :class="{ on: vidFullOn }"
+              type="button"
+              :title="vidFullOn ? '退出全屏 (F)' : '全屏 (F)'"
+              data-testid="media-vid-full"
+              @click="vidFull"
+            >
+              <LnIcon :name="vidFullOn ? 'fit' : 'maximize'" :size="17" />
             </button>
           </div>
         </div>
@@ -1176,9 +1426,22 @@ const sizeOptions = [
         <aside class="med__side">
           <div class="med__side-head">
             <span class="med__side-title">播放列表 <small>{{ filteredPlayerList.length }} 项</small></span>
-            <button type="button" class="med__listnew" @click="plNewOpen = true">
-              <LnIcon name="plus" :size="13" /> 新建播单
-            </button>
+            <span class="med__side-headops">
+              <button
+                type="button"
+                class="med__orderbtn"
+                data-testid="media-list-order"
+                :title="listOrder === 'asc' ? '当前正序,点击切反序' : '当前反序,点击切正序'"
+                :aria-label="listOrder === 'asc' ? '选集反序' : '选集正序'"
+                @click="toggleListOrder"
+              >
+                <LnIcon :name="listOrder === 'asc' ? 'sort-asc' : 'sort-desc'" :size="14" />
+                {{ listOrder === 'asc' ? '正序' : '反序' }}
+              </button>
+              <button type="button" class="med__listnew" @click="plNewOpen = true">
+                <LnIcon name="plus" :size="13" /> 新建播单
+              </button>
+            </span>
           </div>
           <LnInput v-model="playerFilter" class="med__side-search" placeholder="搜索名称…" />
           <div class="med__chips">
@@ -1193,17 +1456,18 @@ const sizeOptions = [
               {{ c.label }}
             </button>
           </div>
-          <div class="med__listrows">
+          <div class="med__listrows" data-testid="media-playlist">
             <button
               v-for="(row, i) in filteredPlayerList"
               :key="row.path"
               type="button"
               class="med__listrow"
               :class="{ on: row.path === currentVid?.path }"
+              :aria-current="row.path === currentVid?.path ? 'true' : undefined"
               @click="pickVidRow(row.path)"
             >
               <span class="med__listrow-idx">{{ i + 1 }}</span>
-              <span class="med__listrow-main">
+              <span class="med__listrow-main" :title="row.path">
                 <span class="med__listrow-name">{{ row.name }}</span>
                 <span class="med__listrow-folder">{{ row.path.split('/').slice(0, -1).pop() }}</span>
               </span>
@@ -1243,6 +1507,16 @@ const sizeOptions = [
             <button type="button" title="左转" @click="imgRotateBy(-90)"><LnIcon name="rotate" :size="16" class="med__flip" /></button>
             <button type="button" title="右转 (R)" @click="imgRotateBy(90)"><LnIcon name="rotate" :size="16" /></button>
             <button type="button" title="适应窗口 (0)" @click="imgReset"><LnIcon name="fit" :size="16" /></button>
+            <button
+              type="button"
+              data-testid="media-img-fit"
+              :class="{ on: imgFit === 'width' }"
+              :title="imgFit === 'contain' ? '适应宽度(长图完整查看)' : '恢复适应窗口'"
+              :aria-label="imgFit === 'contain' ? '适应宽度' : '适应窗口'"
+              @click="toggleImgFit"
+            >
+              <LnIcon name="maximize" :size="16" />
+            </button>
             <button type="button" :class="{ on: imgSlide }" :title="imgSlide ? '停止幻灯片' : '幻灯片播放'" @click="imgToggleSlide">
               <LnIcon :name="imgSlide ? 'pause' : 'play'" :size="16" />
             </button>
@@ -1251,8 +1525,10 @@ const sizeOptions = [
           <div
             ref="imgStage"
             class="med__stage med__stage--img"
+            :class="{ 'med__stage--imgwide': imgFit === 'width' }"
             tabindex="0"
             aria-label="图片查看区,方向键切换,加号减号缩放,R 旋转"
+            data-testid="media-image-stage"
             @dblclick="imgReset"
           >
             <template v-if="currentImg && !imgHasFailed">
@@ -1336,21 +1612,47 @@ const sizeOptions = [
           </div>
           <div class="med__side-head med__side-head--sub">
             <span class="med__side-title">同批图片 <small>{{ filteredPlayerList.length }} 项</small></span>
+            <button
+              type="button"
+              class="med__orderbtn"
+              data-testid="media-list-order"
+              :title="listOrder === 'asc' ? '当前正序,点击切反序' : '当前反序,点击切正序'"
+              :aria-label="listOrder === 'asc' ? '选集反序' : '选集正序'"
+              @click="toggleListOrder"
+            >
+              <LnIcon :name="listOrder === 'asc' ? 'sort-asc' : 'sort-desc'" :size="14" />
+              {{ listOrder === 'asc' ? '正序' : '反序' }}
+            </button>
           </div>
           <LnInput v-model="playerFilter" class="med__side-search" placeholder="搜索名称…" />
-          <div class="med__listrows med__listrows--short">
+          <div class="med__chips">
             <button
-              v-for="row in filteredPlayerList"
+              v-for="c in chipOptions"
+              :key="c.value"
+              type="button"
+              class="med__chip"
+              :class="{ on: listChip === c.value }"
+              @click="listChip = c.value"
+            >
+              {{ c.label }}
+            </button>
+          </div>
+          <div class="med__listrows" data-testid="media-image-list">
+            <button
+              v-for="(row, i) in filteredPlayerList"
               :key="row.path"
               type="button"
               class="med__listrow"
               :class="{ on: row.path === currentImg?.path }"
+              :aria-current="row.path === currentImg?.path ? 'true' : undefined"
               @click="pickImgRow(row.path)"
             >
-              <span class="med__listrow-main">
+              <span class="med__listrow-idx">{{ i + 1 }}</span>
+              <span class="med__listrow-main" :title="row.path">
                 <span class="med__listrow-name">{{ row.name }}</span>
                 <span class="med__listrow-folder">{{ row.path.split('/').slice(0, -1).pop() }}</span>
               </span>
+              <span class="med__listrow-size">{{ fmtSize(row.size) }}</span>
             </button>
             <p v-if="!filteredPlayerList.length" class="med__listempty">这个筛选下没有内容。</p>
           </div>
@@ -1462,7 +1764,7 @@ const sizeOptions = [
 
       <!-- 按文件夹分组 -->
       <div v-else ref="groupsWrap" class="media__groups">
-        <div v-for="g in groups" :key="g.key" class="mgroup">
+        <div v-for="g in groups" :key="g.key" class="mgroup" data-testid="media-folder-group">
           <div class="mgroup__head">
             <span class="mgroup__icon"><LnIcon name="folder" :size="14" /></span>
             <span class="mgroup__title">
@@ -1491,8 +1793,8 @@ const sizeOptions = [
             </button>
           </div>
           <!-- 收起:保留一行文件预览,最后一格是展开按钮 -->
-          <div v-if="groupCollapsible(g) && collapsed.has(g.key)" class="media__row">
-            <div v-for="it in g.items.slice(0, gridCols)" :key="it.h.path" class="mcard" @click="openGroup(g, it.h.path)">
+          <div v-if="groupCollapsible(g) && collapsed.has(g.key)" class="media__row" data-testid="media-folder-row">
+            <div v-for="it in g.items.slice(0, gridCols)" :key="it.h.path" class="mcard" data-testid="media-folder-card" @click="openGroup(g, it.h.path)">
               <div class="mcard__thumb">
                 <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 240)" :loading="it.i < 12 ? 'eager' : 'lazy'" :fetchpriority="it.i < 8 ? 'high' : 'low'" alt="" @error="thumbFailedOnce(it.h.path)">
                 <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(it.h.name) === 'video' ? 'video' : 'image'" :size="30" />
@@ -1504,7 +1806,7 @@ const sizeOptions = [
             </div>
           </div>
           <div v-else class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
-            <div v-for="it in g.items" :key="it.h.path" class="mcard" @click="openGroup(g, it.h.path)">
+            <div v-for="it in g.items" :key="it.h.path" class="mcard" data-testid="media-folder-card" @click="openGroup(g, it.h.path)">
               <div class="mcard__thumb">
                 <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 240)" :loading="it.i < 12 ? 'eager' : 'lazy'" :fetchpriority="it.i < 8 ? 'high' : 'low'" alt="" @error="thumbFailedOnce(it.h.path)">
                 <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(it.h.name) === 'video' ? 'video' : 'image'" :size="30" />
@@ -1603,10 +1905,17 @@ const sizeOptions = [
 .media__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3); }
 /* 大列表(>200 项):离屏卡片跳过布局 / 绘制,占位高度避免滚动条跳动 */
 .media__grid--virtual { /* 分帧渲染仍生效;content-visibility 已移除(高度估算导致图片加载前后跳变) */ }
-/* 收起预览固定一行:5 个文件 + 展开磁贴,窄屏等比压缩不换行 */
-.media__row { display: flex; gap: var(--sp-3); overflow: hidden; }
-.media__row > .mcard { flex: 1 1 0; min-width: 0; }
-.media__row > .mgroup__expand { flex: 0 0 130px; align-self: stretch; }
+/* 收起预览固定一行,但必须与正常网格同列宽:
+   旧 flex + flex:1 1 0 会把一行几张卡拉伸成大卡,切到「文件夹」视图时
+   图片被放大(文字截图看着像文本溢出),与「全部/网格」视图尺寸不一致。 */
+.media__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--sp-3);
+  overflow: hidden;
+}
+.media__row > .mcard { min-width: 0; }
+.media__row > .mgroup__expand { min-width: 0; align-self: stretch; }
 .mcard { position: relative; display: flex; flex-direction: column; background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; cursor: pointer; transition: border-color var(--dur-fast) var(--ease); }
 .mcard:hover { border-color: var(--l-primary); }
 .mcard__thumb { position: relative; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
@@ -1855,12 +2164,24 @@ const sizeOptions = [
 .med__hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 336px);
+  grid-template-rows: minmax(0, auto);
   gap: var(--sp-3);
-  align-items: start;
-  min-height: 460px;
+  /* 左右两卡等高:整块高度封顶,观看卡收缩画面,列表卡在自身内部滚动;
+     长播单不再把整页拉长,也不会在列表下方留出空壳。 */
+  align-items: stretch;
+  /* 查看区吃满视口高度,下方空白还给画面:横图竖图都是同一块固定大小的舞台。
+     舞台高度固定,不随图片横竖/尺寸变化;加大到吃掉下方留白(用户明确要求)。 */
+  min-height: min(78vh, 720px);
+  max-height: min(96vh, 980px);
 }
 @media (max-width: 960px) {
-  .med__hero { grid-template-columns: 1fr; min-height: 0; }
+  .med__hero { grid-template-columns: 1fr; grid-template-rows: auto; min-height: 0; max-height: none; }
+  .med__side { height: auto; max-height: none; }
+  .med__listrows { flex: 0 1 auto; max-height: min(34vh, 320px); }
+  /* 单列时 hero 无固定高度:给舞台一个明确的 vh 高度,max-height:100% 才有解析基准。 */
+  .med__stage--img { min-height: 300px; max-height: 64vh; }
+  .med__stage--img img { max-height: calc(64vh - 8px); }
+  .med__stage--imgwide { max-height: 64vh; }
 }
 
 /* 左:观看卡 */
@@ -1872,6 +2193,7 @@ const sizeOptions = [
   align-items: center;
   gap: var(--sp-3);
   min-width: 0;
+  min-height: 0;
   padding: var(--sp-4);
   border-radius: var(--radius-xl);
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
@@ -1886,8 +2208,8 @@ const sizeOptions = [
   height: 340px;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(circle, rgb(40 91 200 / 0.30), transparent 70%);
-  background: radial-gradient(circle, color-mix(in srgb, var(--l-primary) 30%, transparent), transparent 70%);
+  background: radial-gradient(circle, var(--l-primary), transparent 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--l-primary) 22%, transparent), transparent 70%);
   filter: blur(8px);
   pointer-events: none;
 }
@@ -1901,39 +2223,121 @@ const sizeOptions = [
   overflow: hidden;
   border-radius: var(--radius-lg);
 }
-.med__stage--video { background: radial-gradient(circle at 50% 42%, #1b1b20, #08080a 74%); }
+/* 影院舞台:暗色来自 token 派生,不写死色值;静态回退优先。 */
+.med__stage--video {
+  /* flex 子项里的百分比 max-height 会解析成 0,<video> 高度塌陷后只剩舞台背景。
+     改为相对舞台绝对定位铺满,画面完整显示且不随标题/控件行数变化。 */
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
+  min-height: 240px;
+  background: var(--l-ink);
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--l-ink) 82%, var(--l-surface)), color-mix(in srgb, var(--l-ink) 96%, var(--l-ink)) 74%);
+}
 .med__stage--video video {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  max-height: 58vh;
+  height: 100%;
   object-fit: contain;
   border-radius: var(--radius-md);
-  background: #000;
+  background: var(--l-ink);
   cursor: pointer;
 }
 .med__stage--img {
-  min-height: 300px;
-  max-height: 62vh;
+  /* basis 固定为 0: flex 基准不再来自图片固有尺寸,横图/竖图拿到完全相同的舞台高度。 */
+  flex: 1 1 0;
+  min-height: 360px;
+  /* 不设 max-height:舞台高度由 flex 撑满固定高度的 .med__hero,
+     横图竖图都是同一块舞台,查看范围不随图片尺寸/方向变化(用户明确要求)。 */
+  display: grid;
+  place-items: center;
+  /* 网格行必须收缩到舞台高度:否则行被图片固有尺寸撑高,
+     img 的 max-height:100% 会解析成被撑高后的行高,图片被裁而不是等比缩放。 */
+  grid-template-rows: minmax(0, 1fr);
   padding: var(--sp-2);
+  /* 舞台本身用纯色:棋盘格只属于图片透明区,不再让整块容器露出格子。 */
+  background: var(--l-surface-high);
+  cursor: zoom-in;
+}
+/* 棋盘格贴在 <img> 自身:透明 PNG 的透明处显示,图片主体完全盖住。
+   max-height:100% 相对固定舞台等比缩放:舞台够大时竖图也能完整放大查看。 */
+.med__stage--img img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
   background-color: var(--l-surface-high);
   background-image:
     linear-gradient(45deg, rgb(128 128 128 / 0.10) 25%, transparent 25%, transparent 75%, rgb(128 128 128 / 0.10) 75%),
     linear-gradient(45deg, rgb(128 128 128 / 0.10) 25%, transparent 25%, transparent 75%, rgb(128 128 128 / 0.10) 75%);
   background-size: 18px 18px;
   background-position: 0 0, 9px 9px;
-  cursor: zoom-in;
-}
-.med__stage--img img {
-  display: block;
-  max-width: 100%;
-  max-height: calc(62vh - 4px);
-  object-fit: contain;
-  border-radius: var(--radius-sm);
   transform-origin: center center;
   transition: transform var(--dur) var(--ease);
   will-change: transform;
 }
+/* 适应宽度:竖长图按舞台宽度铺满,舞台内部纵向滚动即可完整查看,不再缩成中间窄条。
+   与默认模式共用同一块固定高度舞台,只在图片自身的铺满方式上不同。 */
+.med__stage--imgwide {
+  align-content: start;
+  justify-items: center;
+  overflow: auto;
+}
+.med__stage--imgwide img {
+  width: 100%;
+  max-width: 100%;
+  max-height: none;
+  height: auto;
+  object-fit: contain;
+}
 .med__stage-empty { position: relative; z-index: 1; display: grid; place-items: center; gap: var(--sp-2); min-height: 200px; padding: var(--sp-4); text-align: center; font-size: var(--fs-sm); color: var(--l-text-dim); }
+/* 加载 / 失败 / 悬停控制:全部贴在影院舞台上,颜色仍走 token。 */
+.med__stagebusy {
+  position: absolute; z-index: 3; inset: 0; display: grid; place-items: center;
+  background: var(--l-ink);
+  background: color-mix(in srgb, var(--l-ink) 62%, transparent);
+  pointer-events: none;
+}
+.med__stagebusy :deep(.ln-spinner) { color: var(--l-primary); }
+.med__stageerror {
+  position: absolute; z-index: 4; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: var(--sp-3); padding: var(--sp-4); text-align: center;
+  font-size: var(--fs-sm); color: var(--l-text);
+  background: var(--l-ink);
+  background: color-mix(in srgb, var(--l-ink) 86%, var(--l-surface));
+}
+.med__hoverctl {
+  position: absolute; z-index: 3; left: 50%; bottom: var(--sp-2); transform: translateX(-50%);
+  display: flex; align-items: center; gap: var(--sp-1); padding: 3px;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-surface) 78%, transparent);
+  opacity: 0; transition: opacity var(--dur-fast) var(--ease); pointer-events: none;
+}
+.med__stage:hover .med__hoverctl,
+.med__stage:focus-within .med__hoverctl { opacity: 1; pointer-events: auto; }
+.med__hoverctl button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  height: 28px; padding: 0 9px; border-radius: var(--radius-pill);
+  font-size: var(--fs-xs); color: var(--l-text-dim);
+}
+.med__hoverctl button:hover { color: var(--l-primary); background: var(--l-surface-high); }
+.med__nexthint {
+  position: relative; z-index: 2; display: flex; align-items: center; justify-content: center;
+  gap: var(--sp-2); flex-wrap: wrap; width: 100%; padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+  font-size: var(--fs-caption); color: var(--l-text);
+}
+.med__nextgo, .med__nextcancel {
+  padding: 3px 10px; border-radius: var(--radius-sm); font-size: var(--fs-caption);
+  color: var(--l-primary); border: var(--stroke) solid var(--l-primary);
+}
+.med__nextcancel { color: var(--l-text-dim); border-color: var(--l-outline); }
 .med__retry {
   padding: 5px 14px;
   border: var(--stroke) solid var(--l-outline);
@@ -1951,6 +2355,7 @@ const sizeOptions = [
   position: relative;
   z-index: 2;
   display: flex;
+  flex: none; /* 不参与收缩:舞台尺寸才能与图片方向无关 */
   align-items: center;
   gap: 2px;
   padding: 3px;
@@ -1974,18 +2379,41 @@ const sizeOptions = [
 .med__toolsep { flex: none; width: 1px; height: 16px; margin: 0 3px; background: var(--l-outline); }
 .med__flip { transform: scaleX(-1); }
 
-/* 曲目 / 图片标题区 */
-.med__track { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
-.med__name { font-size: var(--fs-title); font-weight: var(--fw-bold); letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.med__meta { font-size: var(--fs-sm); color: var(--l-text-dim); letter-spacing: 0.02em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.med__tags { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); flex-wrap: wrap; justify-content: center; }
-.med__tag { font-size: var(--fs-xs); color: var(--l-text-dim); padding: 1px 8px; border-radius: var(--radius-pill); background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); }
+/* 曲目 / 图片标题区:标题单行 ellipsis,字号与音乐播放器/design token 一致,
+   元信息与 chip 紧邻下方,不再用大字号抢走画面高度。 */
+.med__track { position: relative; z-index: 1; display: flex; flex: none; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; }
+.med__eyebrow { font-size: var(--fs-caption); letter-spacing: 0.14em; text-transform: uppercase; color: var(--l-primary); font-weight: var(--fw-semibold); }
+.med__name { font-size: var(--fs-md); font-weight: var(--fw-semibold); line-height: 1.35; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.med__meta { font-size: var(--fs-xs); line-height: 1.3; color: var(--l-text-dim); letter-spacing: 0.02em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.med__tags { display: flex; align-items: center; gap: var(--sp-1); margin-top: 0; flex-wrap: nowrap; justify-content: center; max-width: 100%; }
+.med__tag { font-size: var(--fs-caption); line-height: 1.5; color: var(--l-text-dim); padding: 0 7px; border-radius: var(--radius-pill); background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); }
 
 /* 进度 / 控制条 */
 .med__progress { position: relative; z-index: 2; display: flex; align-items: center; gap: var(--sp-2); width: 100%; }
 .med__time { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; min-width: 40px; text-align: center; }
 .med__seek { flex: 1; height: 5px; accent-color: var(--l-primary); cursor: pointer; }
-.med__controls { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: var(--sp-4); }
+/* 半透明胶囊控制条:不投影,靠描边与主色高亮表达层次。
+   原播放/循环一行 + 音量/画中画/全屏一行已合并为同一行;窄屏才允许换行。 */
+.med__controls {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: var(--sp-1) var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-surface) 72%, transparent);
+  backdrop-filter: blur(6px);
+}
+.med__ctl-sep { flex: none; width: 1px; height: 20px; margin: 0 2px; background: var(--l-outline); }
 .med__ctl {
   width: 40px;
   height: 40px;
@@ -2003,10 +2431,10 @@ const sizeOptions = [
   width: 60px;
   height: 60px;
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: linear-gradient(145deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, #000));
+  background: linear-gradient(145deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 76%, var(--l-ink)));
   color: var(--l-on-primary);
-  box-shadow: 0 10px 26px rgb(40 91 200 / 0.42);
-  box-shadow: 0 10px 26px color-mix(in srgb, var(--l-primary) 42%, transparent);
+  box-shadow: none;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--l-primary) 30%, transparent);
 }
 .med__ctl--main:hover { color: var(--l-on-primary); background: var(--l-primary); filter: brightness(1.06); transform: scale(1.03); }
 .med__ctl--text {
@@ -2050,20 +2478,9 @@ const sizeOptions = [
 .med__rate-menu button:hover { background: var(--l-surface-high); }
 .med__rate-menu button.on { color: var(--l-on-primary); background: var(--l-primary); }
 
-/* 音量 / 画中画 / 全屏 */
-.med__volume {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  padding-top: var(--sp-2);
-  border-top: var(--stroke) solid var(--l-outline);
-}
-.med__vol { flex: 0 1 120px; height: 5px; accent-color: var(--l-primary); cursor: pointer; }
+/* 音量滑块与画中画/全屏已并入 .med__controls 同一行,这里只保留滑块自身尺寸。 */
+.med__vol { flex: 0 1 88px; min-width: 56px; height: 5px; accent-color: var(--l-primary); cursor: pointer; }
 .med__vol-pct { font-size: var(--fs-caption); color: var(--l-text-dim); min-width: 34px; font-variant-numeric: tabular-nums; }
-.med__vspacer { flex: 1 1 auto; }
 
 /* 右:播放列表 / 图片信息卡 */
 .med__side {
@@ -2072,9 +2489,10 @@ const sizeOptions = [
   gap: var(--sp-2);
   min-width: 0;
   min-height: 0;
-  /* 播放列表再长也只在卡片内部滚动,不把整页拉长。 */
-  max-height: min(72vh, 640px);
-  align-self: start;
+  /* 与左侧观看卡等高:列表再长也只在卡片内部滚动,不把整页拉长。 */
+  height: 100%;
+  max-height: none;
+  align-self: stretch;
   padding: var(--sp-4);
   border-radius: var(--radius-xl);
   border: var(--stroke) solid var(--l-outline);
@@ -2085,6 +2503,22 @@ const sizeOptions = [
   overflow: hidden;
 }
 .med__side-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.med__side-headops { display: inline-flex; align-items: center; gap: var(--sp-2); }
+/* 选集升/降序:与「新建播单」同高的轻量描边按钮。 */
+.med__orderbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  border: var(--stroke) solid var(--l-outline);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.med__orderbtn:hover { color: var(--l-primary); border-color: var(--l-primary); }
 .med__side-head--sub { margin-top: var(--sp-2); padding-top: var(--sp-3); border-top: var(--stroke) solid var(--l-outline); }
 .med__side-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--l-text); }
 .med__side-title small { font-size: var(--fs-caption); font-weight: 400; color: var(--l-text-dim); }
@@ -2118,26 +2552,29 @@ const sizeOptions = [
 .med__chip.on { color: var(--l-on-primary); background: var(--l-primary); border-color: transparent; }
 
 .med__listrows {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
+  align-content: flex-start;
   gap: 2px;
   min-height: 0;
-  /* 视频播放列表的滚动上限:超出后只滚这一块。 */
-  max-height: min(38vh, 360px);
+  /* 明确可用高度上限:60 项时只滚这一块,整页不跟着变长。 */
+  max-height: min(68vh, 600px);
   padding: var(--sp-1);
   border-radius: var(--radius-md);
   background: var(--l-surface-high);
   overflow-y: auto;
   scrollbar-width: thin;
 }
-.med__listrows--short { max-height: 180px; }
 .med__listrow {
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: var(--sp-2);
-  min-height: 42px;
-  padding: var(--sp-1) var(--sp-2);
+  /* 单行紧凑行:文件名、父目录、大小同排,目录名不再单独占一行。 */
+  height: 32px;
+  min-height: 32px;
+  padding: 0 var(--sp-2);
   border-radius: var(--radius-md);
   border-left: 2px solid transparent;
   text-align: left;
@@ -2147,9 +2584,9 @@ const sizeOptions = [
 .med__listrow:hover { background: var(--l-surface); }
 .med__listrow.on { background: var(--l-surface); border-left-color: var(--l-primary); }
 .med__listrow-idx { flex: none; min-width: 18px; text-align: right; font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
-.med__listrow-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.med__listrow-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
-.med__listrow-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.med__listrow-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 6px; }
+.med__listrow-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.med__listrow-folder { flex: 0 1 auto; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .med__listrow-size { flex: none; font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 .med__listempty { padding: var(--sp-4); text-align: center; font-size: var(--fs-caption); color: var(--l-text-dim); }
 
@@ -2166,12 +2603,16 @@ const sizeOptions = [
   position: relative;
   z-index: 2;
   display: flex;
+  flex: none; /* 不参与收缩:否则图片变高时胶片条被压扁,舞台跟着抖动 */
   gap: 6px;
   width: 100%;
-  padding: 4px;
+  /* 底部留白给横向滚动条,否则滚动条会压住小图下缘(看起来"底部被遮住")。 */
+  padding: 4px 4px 10px;
   border-radius: var(--radius-md);
   background: var(--l-surface-high);
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
 }
 .med__thumbstrip-item {
   flex: none;
@@ -2185,7 +2626,8 @@ const sizeOptions = [
   cursor: pointer;
   transition: border-color var(--dur-fast) var(--ease);
 }
-.med__thumbstrip-item img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* 胶片条小图:contain 完整显示,不让竖长图被裁成中间一条"被遮蔽"的样子。 */
+.med__thumbstrip-item img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .med__thumbstrip-item.on { border-color: var(--l-primary); }
 
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
@@ -2195,17 +2637,19 @@ const sizeOptions = [
   .med__side { padding: var(--sp-3); }
   .med__ctl { width: 36px; height: 36px; }
   .med__ctl--main { width: 54px; height: 54px; }
-  .med__controls { gap: var(--sp-3); }
-  .med__side { max-height: 52vh; }
-  .med__listrows { max-height: 28vh; }
+  .med__controls { gap: var(--sp-2); }
+  .med__side { height: auto; max-height: none; }
+  .med__listrows { flex: 0 1 auto; max-height: min(28vh, 260px); }
   .med__stage--img { min-height: 220px; max-height: 46vh; }
   .med__stage--img img { max-height: calc(46vh - 4px); }
+  .med__stage--imgwide { max-height: 46vh; }
+  .med__stage--imgwide img { max-height: none; }
   .med__thumbstrip-item { width: 46px; height: 46px; }
 }
 @media (max-width: 420px) {
   .med__player-hint, .med__vol-pct { display: none; }
-  .med__volume { gap: var(--sp-1); }
-  .med__vol { flex: 1 1 auto; }
+  .med__controls { gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); }
+  .med__vol { flex: 1 1 56px; }
 }
 
 /* 新建播单输入框 */

@@ -22,6 +22,61 @@ const FOLDERS = [
   { id: 'ff1', name: '旅行照片', createdAt: 1, updatedAt: 2, entries: [{ vpath: '/lib1/2024年春节.mp4', name: '2024年春节.mp4', isDir: false, addedAt: 1 }] },
 ]
 
+const SEASON1 = '/lib1/我心里危险的东西 第一季'
+const SEASON2 = '/lib1/我心里危险的东西 第二季'
+const dirMeta = (vpath: string, name: string) => ({
+  vpath,
+  name,
+  isDir: true,
+  size: 0,
+  modTime: 1707000000,
+  kind: 'dir',
+  libId: 'lib1',
+  missing: false,
+})
+const mediaHit = (vpath: string, name: string) => ({
+  libId: 'lib1',
+  path: vpath,
+  name,
+  size: 4096,
+  modTime: 1707000000,
+  kind: 'video',
+})
+
+/** 两个季文件夹、合计 4 集乱序喂入,验证根视图展平 + 自然序。 */
+async function mockFlatCombo(page: Page) {
+  await page.route('**/api/collections/entries*', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        id: 'c1',
+        name: '我心里危险的东西',
+        entries: [dirMeta(SEASON2, '第二季'), dirMeta(SEASON1, '第一季')],
+      }),
+    }),
+  )
+  await page.route('**/api/collections/media*', (route) => {
+    const type = new URL(route.request().url()).searchParams.get('type')
+    const hits =
+      type === 'video'
+        ? [
+            mediaHit(`${SEASON2}/第11集.mp4`, '第11集.mp4'),
+            mediaHit(`${SEASON1}/第01集.mp4`, '第01集.mp4'),
+            mediaHit(`${SEASON2}/第12集.mp4`, '第12集.mp4'),
+            mediaHit(`${SEASON1}/第02集.mp4`, '第02集.mp4'),
+          ]
+        : []
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(hits) })
+  })
+  await page.route(/\/api\/media\?/, (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
+  )
+  await page.route('**/api/stream*', (route) =>
+    route.fulfill({ status: 200, contentType: 'video/mp4', body: '' }),
+  )
+}
+
 async function mockCombo(page: Page) {
   await page.route('**/api/collections/entries*', (route) =>
     route.fulfill({
@@ -60,6 +115,81 @@ test.describe('合集与收藏夹', () => {
 
     await page.locator('[data-testid="combo-entry"]', { hasText: '家庭照片' }).click()
     await expect(page).toHaveURL(/[?&]path=(%2F|\/)lib1/)
+    // 接口失败/没有可展平文件时不能渲染空壳。
+    await expect(page.getByTestId('combo-flat-files')).toHaveCount(0)
+  })
+
+  test('合集根视图:文件夹下方展平全部剧集,自然序、分类/搜索/视图切换都生效', async ({ page }) => {
+    await mockFlatCombo(page)
+    await page.goto('/#/browse?scope=collections')
+    await page.locator('.aggcard').first().dblclick()
+
+    // 上层仍是两个文件夹卡片
+    await expect(page.getByTestId('combo-entry')).toHaveCount(2)
+    await expect(page.getByTestId('combo-entry-body')).toContainText('第一季')
+    await expect(page.getByTestId('combo-entry-body')).toContainText('第二季')
+    // 下层展平文件夹内的 4 集(含两个不同文件夹),乱序输入后自然序展示
+    await expect(page.getByTestId('combo-flat-files')).toBeVisible()
+    const flat = page.getByTestId('combo-flat-file')
+    await expect(flat).toHaveCount(4)
+    expect(await flat.locator('.crow__nm').allTextContents()).toEqual([
+      '第01集.mp4',
+      '第02集.mp4',
+      '第11集.mp4',
+      '第12集.mp4',
+    ])
+    // 视觉顺序:文件夹区在上,展平区在下
+    const dirBox = (await page.getByTestId('combo-entry-body').boundingBox())!
+    const flatBox = (await page.getByTestId('combo-flat-body').boundingBox())!
+    expect(flatBox.y).toBeGreaterThan(dirBox.y)
+
+    // 「文件夹」分类只留上层,其余分类作用于两层
+    await page.getByTestId('combo-kind-dir').click()
+    await expect(page.getByTestId('combo-entry')).toHaveCount(2)
+    await expect(page.getByTestId('combo-flat-files')).toHaveCount(0)
+    await page.getByTestId('combo-kind-video').click()
+    await expect(page.getByTestId('combo-entry')).toHaveCount(0)
+    await expect(flat).toHaveCount(4)
+    await page.getByTestId('combo-kind-image').click()
+    await expect(flat).toHaveCount(0)
+    await page.getByTestId('combo-kind-all').click()
+
+    // 搜索同时过滤展平区
+    await page.locator('#browse-combo-slot .combo__filter .ln-input__el').fill('第02')
+    await expect(flat).toHaveCount(1)
+    await page.locator('#browse-combo-slot .combo__filter .ln-input__el').fill('')
+
+    // 网格切换对展平区同样生效
+    await page.getByTestId('view-grid').click()
+    await expect(page.getByTestId('combo-flat-body')).toHaveClass(/combo__body--grid/)
+    await page.getByTestId('view-list').click()
+    await expect(page.getByTestId('combo-flat-body')).not.toHaveClass(/combo__body--grid/)
+  })
+
+  test('合集根视图:展平剧集单击选中,双击直达播放器且播单含全部 4 集', async ({ page }) => {
+    await mockFlatCombo(page)
+    await page.goto('/#/browse?scope=collections')
+    await page.locator('.aggcard').first().dblclick()
+    const row = page.getByTestId('combo-flat-file').filter({ hasText: '第01集.mp4' })
+
+    // 单击只勾选/高亮,不切页
+    await row.locator('.crow__main').click()
+    await expect(row).toHaveClass(/crow--sel/)
+    await expect(row.locator('input[type=checkbox]')).toBeChecked()
+    await expect(page).toHaveURL(/#\/browse\?scope=collections/)
+
+    // 双击直接进媒体库页内播放器
+    await row.locator('.crow__main').dblclick({ delay: 20 })
+    await expect(page).toHaveURL(/#\/media\?/)
+    const q = new URLSearchParams(new URL(page.url()).hash.replace(/^#\/?/, '').split('?')[1] || '')
+    expect(q.get('type')).toBe('video')
+    expect(q.get('play')).toBe(`${SEASON1}/第01集.mp4`)
+    const list = JSON.parse(q.get('list') || '[]') as { path: string; name: string }[]
+    expect(list.map((x) => x.name)).toEqual(['第01集.mp4', '第02集.mp4', '第11集.mp4', '第12集.mp4'])
+
+    await expect(page.getByTestId('media-player-inline-video')).toBeVisible()
+    await expect(page.getByTestId('media-playlist').locator('.med__listrow')).toHaveCount(4)
+    await expect(page.getByTestId('media-playlist').locator('.med__listrow.on')).toContainText('第01集.mp4')
   })
 
   test('收藏夹打开页:可直接看到收藏的文件', async ({ page }) => {
@@ -67,6 +197,8 @@ test.describe('合集与收藏夹', () => {
     await expect(page.getByTestId('combo-title')).toContainText('旅行照片')
     await expect(page.getByTestId('combo-entry')).toHaveCount(1)
     await expect(page.locator('[data-testid="combo-entry"]').first()).toContainText('2024年春节.mp4')
+    // 收藏夹不做文件夹展平。
+    await expect(page.getByTestId('combo-flat-files')).toHaveCount(0)
   })
 
   // Q1 决策:保持双击下钻(单击只选中)。触屏另有 favfolder-open 按钮兜底。
@@ -178,8 +310,10 @@ test.describe('合集与收藏夹', () => {
     // Q1 决策:双击下钻进入合集(单击只选中)。
     await page.locator('.aggcard').first().dblclick()
     await expect(page.getByTestId('agg-combo')).toBeVisible()
-    // 内嵌页只有一套列表/网格切换
-    await expect(page.locator('[data-testid="agg-combo"] .combo__seg')).toHaveCount(0)
+    // 内嵌工具栏 Teleport 到 browse__head:沿用 view-* 控件,且全局只有一套
+    await expect(page.locator('.combo__seg')).toHaveCount(1)
+    await expect(page.getByTestId('view-list')).toHaveCount(1)
+    await expect(page.getByTestId('view-grid')).toHaveCount(1)
     await page.getByTestId('combo-add').click()
     await expect(page.locator('.cadd')).toBeVisible()
     const box = page.locator('.cadd__row input[type=checkbox]:not([disabled])').first()
@@ -332,8 +466,8 @@ test.describe('音乐播放页', () => {
     await expect(page.getByTestId('media-player-inline')).toBeVisible()
     // 类型段里「音乐」仍是选中态(不再被播放按钮顶掉)
     await expect(page.locator('.med__seg').first().locator('button.on:not(.med__seg-go)')).toHaveCount(1)
-    // 视图段没有因为播放被禁用
-    await expect(page.locator('.med__seg').nth(1).locator('button').first()).toBeEnabled()
+    // 播放页不需要视图选项:进入播放态后视图段不渲染,只剩类型段一处
+    await expect(page.locator('.med__seg')).toHaveCount(1)
   })
 
   test('视频类型点「播放」打开播放器弹窗', async ({ page }) => {
@@ -386,5 +520,84 @@ test.describe('音乐播放页', () => {
     await types.getByRole('button', { name: '音乐' }).click()
     await expect(page.getByTestId('media-viewer-inline')).toHaveCount(0)
     await expect(page.getByTestId('media-player-inline')).toBeVisible()
+  })
+
+  test('合集双击文件夹只进一级,分类筛选后双击剧集直达媒体库播放器', async ({ page }) => {
+    await page.route('**/api/collections/entries*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'c2',
+          name: '动漫系列',
+          entries: [meta('/lib1/动漫系列', '动漫系列', true, { kind: 'dir' })],
+        }),
+      }),
+    )
+    await page.route('**/api/ls*', (route) => {
+      const u = new URL(route.request().url())
+      const vpath = u.searchParams.get('vpath') || ''
+      const entries = vpath === '/lib1/动漫系列'
+        ? [
+            { name: '第02集.mp4', size: 2048, isDir: false, mtime: 1 },
+            { name: '封面.jpg', size: 100, isDir: false, mtime: 1 },
+            { name: '第01集.mp4', size: 2048, isDir: false, mtime: 1 },
+          ]
+        : []
+      void route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ lib: { id: 'lib1', name: '家庭影音' }, path: vpath, exists: true, entries }),
+      })
+    })
+    await page.route(/\/api\/media\?/, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
+    )
+    await page.goto('/#/browse?scope=collections')
+    await page.locator('.aggcard').first().dblclick()
+    await expect(page.getByTestId('combo-entry')).toHaveCount(1)
+
+    // 双击目录:只 push 一级(若单击抢先打开,路径会变成 /lib1/动漫系列/动漫系列)
+    await page.getByTestId('combo-entry').first().locator('.crow__main').dblclick()
+    await expect(page.getByTestId('combo-dir-head')).toContainText('/lib1/动漫系列')
+    await expect(page.getByTestId('combo-dir-head')).not.toContainText('/lib1/动漫系列/动漫系列')
+    await expect(page.getByTestId('combo-dir-entry')).toHaveCount(3)
+
+    // 分类 chip:视频 2 集 / 图片 1 张,返回全部后顺序为文件夹在上、选集按自然序
+    await page.getByTestId('combo-kind-video').click()
+    await expect(page.getByTestId('combo-dir-entry')).toHaveCount(2)
+    await page.getByTestId('combo-kind-image').click()
+    await expect(page.getByTestId('combo-dir-entry')).toHaveCount(1)
+    await page.getByTestId('combo-kind-all').click()
+    await expect(page.getByTestId('combo-dir-entry').first()).toContainText('第01集.mp4')
+
+    // 双击剧集:切到媒体库,直接进入页内播放器,右侧列表带同目录的两集
+    await page.getByTestId('combo-dir-entry').first().locator('.crow__main').dblclick()
+    await expect(page).toHaveURL(/#\/media\?/)
+    await expect(page.getByTestId('media-player-inline-video')).toBeVisible()
+    await expect(page.getByTestId('media-inline-video')).toBeVisible()
+    await expect(page.getByTestId('media-playlist')).toContainText('第02集.mp4')
+  })
+
+  test('收藏夹下钻:列表/网格切换作用于内部条目', async ({ page }) => {
+    await page.route('**/api/favfolders', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: FOLDERS }) }),
+    )
+    await page.route('**/api/favfolders/entries*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: 'ff1', name: '旅行照片', entries: [meta('/lib1/2024年春节.mp4', '2024年春节.mp4', false)] }),
+      }),
+    )
+    await page.goto('/#/browse?scope=favorites')
+    await page.getByTestId('favfolder-ff1').dblclick()
+    await expect(page.getByTestId('agg-combo')).toBeVisible()
+    const body = page.getByTestId('combo-entry-body')
+    await expect(body).toBeVisible()
+    await page.getByTestId('view-grid').click()
+    await expect(body).toHaveClass(/combo__body--grid/)
+    await page.getByTestId('view-list').click()
+    await expect(body).not.toHaveClass(/combo__body--grid/)
   })
 })
