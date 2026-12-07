@@ -278,4 +278,17 @@ class SheetMigrationTest {
         assertTrue("扫描结果应是列表弹层", login.contains("ListSheet("))
         assertTrue("公网地址仍要提示", login.contains("isPubliclyReachable"))
     }
+    @Test
+    fun 收藏页对话框都换成Compose弹层() {
+        val fav = src("FavColActivity.kt")
+        // 注释里允许提到 AlertDialog,只禁止真正去 new 一个
+        assertFalse("收藏页仍在用 AlertDialog.Builder", Regex("AlertDialog\\.Builder\\(").containsMatchIn(fav))
+        for (marker in listOf(
+            "InputSheet(", "InputSheetState(", "ConfirmSheet(", "ConfirmSheetState(",
+            "ListSheet(", "ListSheetState(", "ActionSheet(", "ActionSheetState(",
+        )) {
+            assertTrue("收藏页缺少 " + marker, fav.contains(marker))
+        }
+        assertTrue("收藏页缺少弹层宿主", fav.contains("private val sheets = SheetHost(this)"))
+    }
 }

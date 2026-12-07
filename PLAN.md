@@ -1,5 +1,7 @@
 # LinNasPro — 本地云盘/NAS 方案与版本路线图
 
+> **已完成（2026-12-07，T1 第十二批：收藏夹页对话框统一，2.4.12 / vc223）**：`FavColActivity` 里 9 处系统 `AlertDialog` 全部换成 Compose 弹层 —— 重命名收藏夹 / 合集（`InputSheet`）、删除收藏夹 / 合集确认（`ConfirmSheet`）、新建收藏夹 / 新建合集（`InputSheet`）、把收藏条目移入收藏夹（`ListSheet`）、收藏条目长按动作单（`ActionSheet`）、合集条目移动 / 复制到其它合集（`ListSheet`）。该文件已无 `AlertDialog.Builder`，与其它页面同一套面板与手感。`SheetMigrationTest` 23 → 24 例（新增收藏页对话框护栏）。**没有迁移 `PlayerController` 的「更多 / 选集」两个 `BottomSheetDialog`**：这两块内容早已是 Compose，外层 `BottomSheetDialog` 提供的是拖拽下拉关闭与 `peekHeight`/`STATE_EXPANDED` 手势，换成通用弹层只会丢手势、视觉收益接近零，留作后续「弹层手势统一」专项。
+
 > **已完成（2026-12-07，T1 设计系统一致性第十一批，2.4.11 / vc222）**：把最后 8 个文件里的 11 处 View 版 `Sheet` 全部换成 Compose 弹层 —— `SearchActivity`(搜索结果动作单)、`LoginActivity`(切换服务器:地址表单 + 扫描结果列表,扫描改为「扫完列成一张单、点一台回填地址」两步)、`MaintenanceActivity`(维护设置:两个数字字段 + 跨字段校验)、`AlertsActivity`(告警详情 → `InfoSheet`)、`CollectionPicker`(加入合集:列表弹层 + 新建合集输入弹层,宿主由文件页通过 `SheetHost` 传入)、`ui/tabs/FileTabController`(移动进保险箱 → `ConfirmSheet`)、`ImageActivity`(图片详情 EXIF → `InfoSheet`)、`FavColActivity`(收藏夹/合集整理动作单,原为系统 `AlertDialog` 列表)。至此**全仓业务代码不再有 View 版 `Sheet` 构造**（只剩 `ScreenScaffold.kt` 里的类定义与 `ui/sheet/` 内部自用）。`SheetMigrationTest` 20 → 23 例，新增「全仓不再有 View 版弹层构造」全量扫描护栏。`:app:testDebugUnitTest` **622 例 0 失败**、lint 0 error、43 张视觉基线未变。
 
 

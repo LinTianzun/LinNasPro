@@ -1,4 +1,11 @@
 package com.linnaspro.app
+import com.linnaspro.app.ui.sheet.ListSheetState
+import com.linnaspro.app.ui.sheet.ListSheetRow
+import com.linnaspro.app.ui.sheet.ListSheet
+import com.linnaspro.app.ui.sheet.InputSheetState
+import com.linnaspro.app.ui.sheet.InputSheet
+import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.sheet.ConfirmSheet
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
 import com.linnaspro.app.ui.sheet.ActionSheetState
@@ -543,20 +550,22 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     private fun promptRename(initial: String, onOk: (String) -> Unit) {
-        val input = android.widget.EditText(this).apply {
-            setText(initial)
-            setSelection(initial.length)
-            setSingleLine(true)
+        sheets.show {
+            InputSheet(
+                InputSheetState(
+                    title = getString(R.string.action_rename),
+                    hint = getString(R.string.action_rename),
+                    initial = initial,
+                    confirmLabel = getString(R.string.action_confirm),
+                    cancelLabel = getString(R.string.action_cancel),
+                    onConfirm = { name ->
+                        sheets.dismiss()
+                        if (name != initial) onOk(name)
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.action_rename))
-            .setView(input)
-            .setPositiveButton(R.string.action_confirm) { _, _ ->
-                val name = input.text.toString().trim()
-                if (name.isNotEmpty() && name != initial) onOk(name)
-            }
-            .setNegativeButton(R.string.action_cancel, null)
-            .show()
     }
 
     private fun renameFolderDialog(f: FavFolder) = promptRename(f.name) { name ->
@@ -578,49 +587,61 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     private fun deleteFolderConfirm(f: FavFolder) {
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.favcol_delete_folder))
-            .setMessage(getString(R.string.favcol_delete_folder_hint, f.name, f.count))
-            .setPositiveButton(R.string.action_delete) { _, _ ->
-                lifecycleScope.launch {
-                    val ok = withContext(Dispatchers.IO) {
-                        runCatching { client.favFolderDelete(f.id) }.isSuccess
-                    }
-                    if (ok) {
-                        if (ui.openFolder?.id == f.id) ui.openFolder = null
-                        load()
-                    } else {
-                        toast(getString(R.string.favcol_delete_failed))
-                    }
-                }
-            }
-            .setNegativeButton(R.string.action_cancel, null)
-            .show()
+        sheets.show {
+            ConfirmSheet(
+                ConfirmSheetState(
+                    title = getString(R.string.favcol_delete_folder),
+                    subtitle = getString(R.string.favcol_delete_folder_hint, f.name, f.count),
+                    confirmLabel = getString(R.string.action_delete),
+                    cancelLabel = getString(R.string.action_cancel),
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                runCatching { client.favFolderDelete(f.id) }.isSuccess
+                            }
+                            if (ok) {
+                                if (ui.openFolder?.id == f.id) ui.openFolder = null
+                                load()
+                            } else {
+                                toast(getString(R.string.favcol_delete_failed))
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     private fun deleteCollectionConfirm(col: Collection) {
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.favcol_delete_col))
-            .setMessage(getString(R.string.favcol_delete_col_hint, col.name, col.entries.size))
-            .setPositiveButton(R.string.action_delete) { _, _ ->
-                lifecycleScope.launch {
-                    val ok = withContext(Dispatchers.IO) {
-                        runCatching { client.collectionDelete(col.id) }.isSuccess
-                    }
-                    if (ok) {
-                        if (ui.openCol?.id == col.id) {
-                            ui.openCol = null
-                            ui.colPath = null
-                            ui.colDir = emptyList()
+        sheets.show {
+            ConfirmSheet(
+                ConfirmSheetState(
+                    title = getString(R.string.favcol_delete_col),
+                    subtitle = getString(R.string.favcol_delete_col_hint, col.name, col.entries.size),
+                    confirmLabel = getString(R.string.action_delete),
+                    cancelLabel = getString(R.string.action_cancel),
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                runCatching { client.collectionDelete(col.id) }.isSuccess
+                            }
+                            if (ok) {
+                                if (ui.openCol?.id == col.id) {
+                                    ui.openCol = null
+                                    ui.colPath = null
+                                    ui.colDir = emptyList()
+                                }
+                                load()
+                            } else {
+                                toast(getString(R.string.favcol_delete_failed))
+                            }
                         }
-                        load()
-                    } else {
-                        toast(getString(R.string.favcol_delete_failed))
-                    }
-                }
-            }
-            .setNegativeButton(R.string.action_cancel, null)
-            .show()
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     @Composable
@@ -1424,30 +1445,39 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             toast(getString(R.string.favcol_no_folder))
             return
         }
-        val names = targets.map { it.name }.toTypedArray()
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(R.string.favcol_move_pick)
-            .setItems(names) { _, which ->
-                val target = targets[which]
-                lifecycleScope.launch {
-                    val ok = withContext(Dispatchers.IO) {
-                        runCatching {
-                            client.favFolderAdd(target.id, listOf(ref.vpath))
-                            if (fromFolder != null) client.favFolderRemove(fromFolder.id, listOf(ref.vpath))
-                        }.isSuccess
-                    }
-                    if (ok) {
-                        ServerFavorites.invalidate()
-                        load()
-                        fromFolder?.let { loadFolder(it) }
-                        toast(getString(R.string.favcol_moved))
-                    } else {
-                        toast(getString(R.string.favcol_failed))
-                    }
-                }
-            }
-            .setNegativeButton(R.string.action_cancel, null)
-            .show()
+        sheets.show {
+            ListSheet(
+                ListSheetState(
+                    title = getString(R.string.favcol_move_pick),
+                    rows = targets.map { target ->
+                        ListSheetRow(
+                            title = target.name,
+                            iconRes = R.drawable.ic_folder,
+                            onClick = {
+                                lifecycleScope.launch {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            client.favFolderAdd(target.id, listOf(ref.vpath))
+                                            if (fromFolder != null) client.favFolderRemove(fromFolder.id, listOf(ref.vpath))
+                                        }.isSuccess
+                                    }
+                                    if (ok) {
+                                        ServerFavorites.invalidate()
+                                        load()
+                                        fromFolder?.let { loadFolder(it) }
+                                        toast(getString(R.string.favcol_moved))
+                                    } else {
+                                        toast(getString(R.string.favcol_failed))
+                                    }
+                                }
+                            },
+                        )
+                    },
+                    closeLabel = getString(R.string.action_cancel),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     /** 把合集里的一条移动/复制到其它合集。 */
@@ -1457,27 +1487,37 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             toast(getString(R.string.favcol_no_other_col))
             return
         }
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(if (copy) R.string.favcol_copy_pick else R.string.favcol_move_pick)
-            .setItems(targets.map { it.name }.toTypedArray()) { _, which ->
-                val target = targets[which]
-                lifecycleScope.launch {
-                    val ok = withContext(Dispatchers.IO) {
-                        runCatching {
-                            client.collectionAddEntries(target.id, listOf(e.vpath))
-                            if (!copy) client.collectionRemoveEntries(col.id, listOf(e.vpath))
-                        }.isSuccess
-                    }
-                    if (ok) {
-                        load(keepOpen = col.id)
-                        toast(getString(if (copy) R.string.favcol_copied_to else R.string.favcol_moved))
-                    } else {
-                        toast(getString(R.string.favcol_failed))
-                    }
-                }
-            }
-            .setNegativeButton(R.string.action_cancel, null)
-            .show()
+        sheets.show {
+            ListSheet(
+                ListSheetState(
+                    title = getString(if (copy) R.string.favcol_copy_pick else R.string.favcol_move_pick),
+                    rows = targets.map { target ->
+                        ListSheetRow(
+                            title = target.name,
+                            iconRes = R.drawable.ic_folder,
+                            onClick = {
+                                lifecycleScope.launch {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            client.collectionAddEntries(target.id, listOf(e.vpath))
+                                            if (!copy) client.collectionRemoveEntries(col.id, listOf(e.vpath))
+                                        }.isSuccess
+                                    }
+                                    if (ok) {
+                                        load(keepOpen = col.id)
+                                        toast(getString(if (copy) R.string.favcol_copied_to else R.string.favcol_moved))
+                                    } else {
+                                        toast(getString(R.string.favcol_failed))
+                                    }
+                                }
+                            },
+                        )
+                    },
+                    closeLabel = getString(R.string.action_cancel),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     /** 从合集里移除一条(不取消收藏)。 */
@@ -1545,39 +1585,46 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     private fun newFolderDialog() {
-        val input = android.widget.EditText(this).apply {
-            hint = getString(R.string.favcol_folder_name)
-            setSingleLine(true)
-        }
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.favcol_folder_new))
-            .setView(input)
-            .setPositiveButton(R.string.action_confirm) { _, _ ->
-                val name = input.text.toString().trim()
-                if (name.isNotEmpty()) {
-                    lifecycleScope.launch {
-                        val ok = withContext(Dispatchers.IO) {
-                            runCatching { client.favFolderCreate(name) }.isSuccess
+        sheets.show {
+            InputSheet(
+                InputSheetState(
+                    title = getString(R.string.favcol_folder_new),
+                    hint = getString(R.string.favcol_folder_name),
+                    confirmLabel = getString(R.string.action_confirm),
+                    cancelLabel = getString(R.string.action_cancel),
+                    onConfirm = { name ->
+                        sheets.dismiss()
+                        lifecycleScope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                runCatching { client.favFolderCreate(name) }.isSuccess
+                            }
+                            if (ok) load() else toast(getString(R.string.favcol_create_failed))
                         }
-                        if (ok) load() else toast(getString(R.string.favcol_create_failed))
-                    }
-                }
-            }
-            .setNegativeButton(R.string.action_cancel, null)
-            .show()
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     /** 收藏条目长按:移入收藏夹 / 取消收藏。 */
     private fun favoriteMenu(ref: FavoritesStore.Ref) {
-        val labels = ArrayList<String>()
-        labels.add(getString(R.string.favcol_move_to))
-        labels.add(getString(R.string.favcol_remove_fav))
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(ref.name)
-            .setItems(labels.toTypedArray()) { _, which ->
-                if (which == 0) pickFolderFor(ref) else unfavorite(ref)
-            }
-            .show()
+        sheets.show {
+            ActionSheet(
+                ActionSheetState(
+                    title = ref.name,
+                    items = listOf(
+                        ActionItem(getString(R.string.favcol_move_to), iconRes = R.drawable.ic_folder) {
+                            pickFolderFor(ref)
+                        },
+                        ActionItem(getString(R.string.favcol_remove_fav), destructive = true) {
+                            unfavorite(ref)
+                        },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     private fun pickFolderFor(ref: FavoritesStore.Ref) {
@@ -1585,26 +1632,36 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             newFolderDialog()
             return
         }
-        val names = ui.folders.map { it.name }.toTypedArray()
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.favcol_move_to))
-            .setItems(names) { _, which ->
-                val f = ui.folders[which]
-                lifecycleScope.launch {
-                    val ok = withContext(Dispatchers.IO) {
-                        runCatching { client.favFolderAdd(f.id, listOf(ref.vpath)) }.isSuccess
-                    }
-                    if (ok) {
-                        ui.folders = withContext(Dispatchers.IO) {
-                            runCatching { client.favFolders() }.getOrDefault(ui.folders)
-                        }
-                        toast(getString(R.string.favcol_move_done, f.name))
-                    } else {
-                        toast(getString(R.string.favcol_add_failed))
-                    }
-                }
-            }
-            .show()
+        sheets.show {
+            ListSheet(
+                ListSheetState(
+                    title = getString(R.string.favcol_move_to),
+                    rows = ui.folders.map { f ->
+                        ListSheetRow(
+                            title = f.name,
+                            iconRes = R.drawable.ic_folder,
+                            onClick = {
+                                lifecycleScope.launch {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        runCatching { client.favFolderAdd(f.id, listOf(ref.vpath)) }.isSuccess
+                                    }
+                                    if (ok) {
+                                        ui.folders = withContext(Dispatchers.IO) {
+                                            runCatching { client.favFolders() }.getOrDefault(ui.folders)
+                                        }
+                                        toast(getString(R.string.favcol_move_done, f.name))
+                                    } else {
+                                        toast(getString(R.string.favcol_add_failed))
+                                    }
+                                }
+                            },
+                        )
+                    },
+                    closeLabel = getString(R.string.action_cancel),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     private fun unfavorite(ref: FavoritesStore.Ref) {
@@ -1972,30 +2029,30 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     private fun newCollectionDialog() {
-        val input = android.widget.EditText(this).apply {
-            hint = getString(R.string.favcol_name_hint)
-            setSingleLine(true)
+        sheets.show {
+            InputSheet(
+                InputSheetState(
+                    title = getString(R.string.favcol_new),
+                    hint = getString(R.string.favcol_name_hint),
+                    confirmLabel = getString(R.string.action_confirm),
+                    cancelLabel = getString(R.string.action_cancel),
+                    onConfirm = { name ->
+                        sheets.dismiss()
+                        lifecycleScope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                runCatching { client.collectionCreate(name) }.isSuccess
+                            }
+                            if (ok) {
+                                load()
+                            } else {
+                                Snack.show(getString(R.string.favcol_create_failed))
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.favcol_new))
-            .setView(input)
-            .setPositiveButton(R.string.action_confirm) { _, _ ->
-                val name = input.text.toString().trim()
-                if (name.isNotEmpty()) {
-                    lifecycleScope.launch {
-                        val ok = withContext(Dispatchers.IO) {
-                            runCatching { client.collectionCreate(name) }.isSuccess
-                        }
-                        if (ok) {
-                            load()
-                        } else {
-                            Snack.show(getString(R.string.favcol_create_failed))
-                        }
-                    }
-                }
-            }
-            .setNegativeButton(R.string.action_cancel, null)
-            .show()
     }
 
     companion object {

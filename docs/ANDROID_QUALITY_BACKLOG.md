@@ -571,3 +571,10 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - 收口最后 11 处 View 版 `Sheet`：`SearchActivity`、`LoginActivity`、`MaintenanceActivity`、`AlertsActivity`、`CollectionPicker`、`ui/tabs/FileTabController`、`ImageActivity`、`FavColActivity`。
 - 新增 `SheetMigrationTest` 3 例（含「全仓不再有 View 版弹层构造」的全量目录扫描），累计 23 例。
 - 遗留（不在本批）：`FavColActivity.promptRename` / `moveToFolderDialog` 仍用 `AlertDialog`（不是 `Sheet`，属下一轮「对话框统一」）；`PlayerController` 的「更多 / 选集」两个 `BottomSheetDialog`；`ScreenScaffold.kt` 里的 `Sheet` 类本身等全仓清零后再删。
+
+### T1 设计系统一致性第十二批（2.4.12 / versionCode 223）
+
+- `FavColActivity`：9 处 `AlertDialog` 全部换 Compose —— `promptRename` / `newFolderDialog` / `newCollectionDialog` → `InputSheet`；`deleteFolderConfirm` / `deleteCollectionConfirm` → `ConfirmSheet`；`favoriteMenu` → `ActionSheet`；`pickFolderFor` / `moveToFolderDialog` / `moveToCollectionDialog` → `ListSheet`。
+- 该文件 `AlertDialog.Builder` 归零，`SheetMigrationTest` 23 → 24 例（新增「收藏页对话框都换成 Compose 弹层」：禁止 `AlertDialog.Builder(`，并要求 `InputSheet` / `ConfirmSheet` / `ListSheet` / `ActionSheet` 齐全）。
+- 明确不做：`PlayerController` 的「更多 / 选集」两个 `BottomSheetDialog`——内容已是 Compose，外层只提供拖拽关闭与 peekHeight 展开手势，迁到通用 `Dialog` 会丢手势；留作「弹层手势统一」专项。
+- 坑（第二次踩）：`cut(text, start, end, new)` 必须让 `end` 不参与替换（`j = index(end, i)`），否则 end 锚点被吃掉、后续断言 `start count=0` 失败；`end` 锚点还要保证全文唯一（`setNegativeButton(...).show()\n    }` 这类尾片段会出现多次，要用下一个函数头或注释做锚点）。

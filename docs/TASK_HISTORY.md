@@ -181,3 +181,4 @@ v_episodes 移出详情 ScrollView 到同级 episodeArea，滑动选集不再带
 - `4671933` docs: 新增后续功能方向文档（对话空间等候选构想）
 - `54ce0f4` feat(android): v1.5.0 体验改版（播放器重做 / 设置页分区 / 6 套主题 / 保险箱界面）
 - **M102 · 2026-12-07 · T1 第十一批：剩余 View 弹层清零（Android 2.4.11 / vc222）**：`SearchActivity`/`LoginActivity`/`MaintenanceActivity`/`AlertsActivity`/`CollectionPicker`/`FileTabController`/`ImageActivity`/`FavColActivity` 共 11 处迁 Compose；扫描局域网改为「扫完列单、点选回填」；`SheetMigrationTest` 23 例（含全仓扫描护栏）；622 例 0 失败、lint 0 error、43 张基线未变。
+- **M103 · 2026-12-07 · T1 第十二批：收藏夹页对话框统一（Android 2.4.12 / vc223）**：`FavColActivity` 的 9 处 `AlertDialog`（重命名收藏夹/合集、删除确认、新建收藏夹/合集、移入收藏夹、长按动作单、移动/复制到其它合集）全部换 Compose 弹层；`PlayerController` 的「更多/选集」两个 `BottomSheetDialog` 不迁（保留拖拽手势）；`SheetMigrationTest` 24 例；全量测试与 lint 全绿、43 张基线未变。
