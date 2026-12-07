@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linnaspro.app.ui.a11y.asButton
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
 
@@ -127,7 +128,7 @@ private fun HeaderRow(onBack: () -> Unit, subtitle: String) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onBack),
+            Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onBack).asButton(),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

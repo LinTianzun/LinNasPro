@@ -409,3 +409,12 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **同时修掉的同类点**：`ui/tabs/TransferTabController.playOffline`、`exportOffline` —— 都是 View 点击回调（主线程）里直接 `OfflineStore.localFile(...)`，已整体移进 `host.launch { withContext(Dispatchers.IO) { … } }`（`exportOffline` 的「下载目录未设置 → 弹选择框」逻辑一并搬进协程，行为不变）。
 - **护栏**：`DbThreadingTest` 新增 `播放页不在主线程查离线表`（`PlayerController.kt` 不得出现 `OfflineStore.localFile(`，必须用 `localFileCached(` 与 `touchAsync(`；`OfflineStore` 必须定义 `fun touchAsync(ctx: Context, vpath: String)`）与 `传输Tab离线播放与另存不在主线程查库`（两个函数体内必须有 `withContext(Dispatchers.IO)`）。
 - **教训（很重要）**：B5 只按「已知 13 处」清单改是不够的，摘开关后的第一批真机点击就是回归测试。凡是 `runBlocking` 封装的 `object`（`OfflineStore`/`PlaybackStore`/`FavoritesStore`）的**非 suspend** 方法，都要逐个确认调用方线程；`localFile`/`get`/`all` 这类名字最容易在 Activity 生命周期里被顺手调用。
+
+### B15 无障碍 07/08 + 启动图标（2.3.0 / versionCode 209）
+
+- **热区**：`res/values/dimens.xml` 的 `button_height`、`touch_target` 44dp → 48dp；`ui/common/SubScreen.kt` 的 `SubAction` `.height(42.dp)` → `.heightIn(min = 48.dp)`；6 处 40dp 圆钮 → 48dp（`ui/search/SearchScreen.kt` 三条、`ui/picker/DirPicker.kt`、`ui/security/SecurityCenterScreen.kt`、`ServerConnectActivity.kt`）；`ui/connect/ServerConnectScreen.kt` 两个 44dp 主按钮 → `heightIn(min = 48.dp)`。
+- **语义**：新增 `ui/a11y/A11y.kt` 的 `Modifier.asButton(label: String? = null, buttonRole: Role = Role.Button)`，挂在搜索结果返回、安全中心返回、目录选择关闭、媒体页「上一级」4 处。
+- **图标**：`res/mipmap-{m,h,xh,xxh,xxxh}dpi/` 三套位图（`ic_launcher`、`ic_launcher_round`、`ic_launcher_foreground`）；`design/tokens.json` 的 `androidOnly.ic_bg` 由 `#0B1220` 改 `#95B2D4`（源图四角 24×24 均值）→ `node scripts/gen-tokens.mjs`；`AndroidManifest.xml` 改 `@mipmap/ic_launcher` + `android:roundIcon`；`mipmap-anydpi-v26/ic_launcher.xml` 与新增 `ic_launcher_round.xml` = `@color/ic_bg` + `@mipmap/ic_launcher_foreground`；删除 `drawable/ic_launcher_vec.xml`、`drawable/ic_fg.xml`。
+- **护栏**：`A11yTest` 7 例（见 PLAN 记录）。
+- **注意**：`colors.xml` 是全量生成物，`ic_bg` / `ic_accent` 必须改 `design/tokens.json` 再重跑生成器；本仓库单测用 **JUnit4**（`org.junit.Test` / `org.junit.Assert.assertTrue`，`assertTrue(message, condition)` 参数顺序），不是 `kotlin.test`。
+- **验证**：`:app:testDebugUnitTest :app:lintDebug` 570 例 0 失败、lint 0 error；`recordRoborazziDebug` 仅 4 张 `share_receiver*.png` 变。

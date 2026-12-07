@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -202,7 +203,7 @@ fun ServerConnectScreen(
             Spacer(Modifier.height(10.dp))
             // 扫码连接:与「连接」按钮同高,描边样式;识别电脑端 /api/pair/qr 的配对码
             Row(
-                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(14.dp))
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
                     .border(1.dp, c.primary.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                     .clickable(enabled = !state.connecting) { onQr() },
                 horizontalArrangement = Arrangement.Center,
@@ -217,7 +218,7 @@ fun ServerConnectScreen(
             }
             Spacer(Modifier.height(10.dp))
             Row(
-                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(14.dp))
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
                     .background(c.primary).clickable(enabled = !state.connecting) { onConnect() },
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,

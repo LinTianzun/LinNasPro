@@ -86,7 +86,7 @@ class ServerConnectActivity : AppCompatActivity() {
         ) {
             Box(
                 // 返回按钮点击区补到 40dp
-                Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).clickable { onBack() },
+                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).clickable { onBack() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

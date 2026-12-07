@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linnaspro.app.ui.a11y.asButton
 import com.linnaspro.app.Library
 import com.linnaspro.app.Haptics
 import com.linnaspro.app.R
@@ -181,7 +182,8 @@ fun SearchScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onBack),
+                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+                    .clickable(onClick = onBack).asButton(),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -222,7 +224,7 @@ fun SearchScreen(
                 if (state.query.isNotEmpty()) {
                     // 清空按钮:点击区补到 40dp(原 15dp 图标直接可点,过小)
                     Box(
-                        Modifier.size(40.dp).clip(RoundedCornerShape(999.dp)).clickable { onQuery("") },
+                        Modifier.size(48.dp).clip(RoundedCornerShape(999.dp)).clickable { onQuery("") },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -494,7 +496,7 @@ private fun HistoryPane(
                         modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Box(
-                        Modifier.size(40.dp).clip(RoundedCornerShape(999.dp)).clickable { onDelete(q) },
+                        Modifier.size(48.dp).clip(RoundedCornerShape(999.dp)).clickable { onDelete(q) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(

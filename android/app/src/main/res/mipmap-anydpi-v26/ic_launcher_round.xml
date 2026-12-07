@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  LinNasPro 自适应启动图标(Android 8.0+)。
+
+  图形为「深蓝斗篷的黑发少女」立绘(位图,由 res/mipmap-*/ic_launcher_foreground.png 提供),
+  与上游 LinNAS 的「蓝色圆形 + 对勾」完全不同的形象,满足 docs/COEXISTENCE.md §6 的「一眼可分」要求。
+  前景是满出血方形图,系统会按各家启动器的形状(圆形/方圆形/水滴形)裁切,人脸位于安全区内所以不会被切到。
+  背景色取立绘的浅蓝底(#95B2D4),来自 design/tokens.json 的 androidOnly.ic_bg,由 gen-tokens.mjs 生成。
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_bg" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>

@@ -340,7 +340,7 @@ fun SubAction(text: String, primary: Boolean = false, enabled: Boolean = true, o
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 10.dp)
-            .height(42.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
             .clickable(enabled = enabled, onClick = onClick),

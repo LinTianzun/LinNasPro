@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linnaspro.app.ui.a11y.asButton
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.load
@@ -638,6 +639,7 @@ private fun FolderUpBar(onClick: () -> Unit) {
             .clip(RoundedCornerShape(10.dp))
             .background(colors.surfaceHigh.copy(alpha = 0.6f))
             .clickable { onClick() }
+            .asButton()
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

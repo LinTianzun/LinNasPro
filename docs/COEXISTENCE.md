@@ -67,7 +67,7 @@ LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的重构版本，�
 | 开机自启脚本 | `linNas-autostart.vbs` | `linNasPro-autostart.vbs` | `server/autostart.go` `autostartFileName` |
 | 服务端产物名 | `linNas-server.exe` | `linNasPro-server.exe` | `scripts/release.ps1` |
 | Android 包名 | 上游包名 | `com.linnaspro.app` | `android/app/build.gradle.kts` |
-| Android 图标 | 上游图标 | 琥珀色六边形「存储机架」 | `res/drawable/ic_launcher_vec.xml` |
+| Android 图标 | 上游图标 | 「深蓝斗篷少女」立绘（位图，浅蓝底 `#95B2D4`） | `res/mipmap-*/ic_launcher.png` + `ic_launcher_foreground.png` |
 | 托盘图标 | 上游图标 | 琥珀色圆角方块「双盘位」 | `server/assets/linNasPro.ico` |
 | 主色调（图标） | 蓝色系 | **琥珀 `#F5A524`** + 深墨 `#0B1220` | `res/values/colors.xml` `ic_accent` |
 
@@ -160,9 +160,11 @@ Copy-Item -Recurse server\linnas-data server\linnaspro-data
 
 ### 6.3 Android 启动图标
 
-- 传统图标：`android/app/src/main/res/drawable/ic_launcher_vec.xml`（`AndroidManifest.xml` 实际引用的是它）；
-- 自适应图标：`mipmap-anydpi-v26/ic_launcher.xml` + `drawable/ic_fg.xml` + `values/colors.xml#ic_bg`（供 Android 8.0+ 使用，需与前者保持同一图形）；
-- 两者必须**同步修改**，否则不同系统版本会看到两个不同的图标。
+- 图形：**「深蓝斗篷少女」立绘**（用户提供的位图），浅蓝底 `#95B2D4`。与上游 LinNAS 的「蓝色圆形 + 对勾」在形象、配色、构图上都完全不同，满足 §6 的「一眼可分」；
+- 传统图标：`android/app/src/main/res/mipmap-{m,h,xh,xxh,xxxh}dpi/ic_launcher.png`（48/72/96/144/192px，`AndroidManifest.xml` 的 `android:icon` 引用它）与同目录 `ic_launcher_round.png`（`android:roundIcon`）；
+- 自适应图标：`mipmap-anydpi-v26/ic_launcher.xml` + `ic_launcher_round.xml`，前景是 `mipmap-*/ic_launcher_foreground.png`（108dp 满出血方形），背景色 `@color/ic_bg`；
+- `ic_bg` 由 `design/tokens.json` 的 `androidOnly.ic_bg` 经 `scripts/gen-tokens.mjs` 生成，**不要手改 `colors.xml`**；
+- 换图时五个密度目录（传统图 + 前景图）必须一起换，否则不同系统版本会看到两个不同的图标。
 
 ### 6.4 不允许的做法
 

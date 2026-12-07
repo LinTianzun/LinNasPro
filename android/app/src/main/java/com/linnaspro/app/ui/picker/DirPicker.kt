@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linnaspro.app.ui.a11y.asButton
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.linnaspro.app.Entry
@@ -264,7 +265,7 @@ private fun PickerHeader(title: String, subtitle: String, onDismiss: () -> Unit)
         }
         Box(
             // 关闭按钮点击区补到 40dp(原 32dp)
-            Modifier.size(40.dp).clip(RoundedCornerShape(999.dp)).clickable(onClick = onDismiss),
+            Modifier.size(48.dp).clip(RoundedCornerShape(999.dp)).clickable(onClick = onDismiss).asButton(),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

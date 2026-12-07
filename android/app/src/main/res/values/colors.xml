@@ -18,7 +18,7 @@
     <color name="on_primary">#071021</color>
 
     <!-- 应用图标专用色:与上游 LinNAS 的蓝色系区分,见 docs/COEXISTENCE.md §6 -->
-    <color name="ic_bg">#0B1220</color>
+    <color name="ic_bg">#95B2D4</color>
     <color name="ic_accent">#F5A524</color>
 
     <!-- 组件专用色(非主题化):对话空间输入框描边等 -->
