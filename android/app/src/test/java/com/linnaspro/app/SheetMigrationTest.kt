@@ -206,4 +206,33 @@ class SheetMigrationTest {
         assertTrue("未选目录时应就地报错", picker.contains("actionError = state.emptyPathHint"))
         assertFalse("目录选择弹层不应写死中文文案", picker.contains("选择磁盘"))
     }
+
+    @Test
+    fun 库管理与存储与更新与日志四页没有View弹层了() {
+        val noViewSheet = Regex("(?<![A-Za-z])Sheet\\(")
+        for (name in listOf("LibraryAdminActivity.kt", "StorageActivity.kt", "VersionCheckActivity.kt", "AuditActivity.kt")) {
+            val text = src(name)
+            assertFalse("$name 仍在 new View 版弹层", noViewSheet.containsMatchIn(text))
+            assertTrue("$name 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+        }
+    }
+
+    @Test
+    fun 库编辑弹层用表单与开关行() {
+        val lib = src("LibraryAdminActivity.kt")
+        assertTrue("库编辑应是表单弹层", lib.contains("FormSheet(") && lib.contains("FormField("))
+        assertTrue("只读开关应走分段选择器", lib.contains("segments = listOf("))
+        assertTrue("启用开关应复用通用开关行", lib.contains("SwitchRow("))
+        assertTrue("删除库应走确认弹层", lib.contains("ConfirmSheet("))
+    }
+
+    @Test
+    fun 存储与日志的只读内容用Compose面板() {
+        val storage = src("StorageActivity.kt")
+        assertTrue("文件详情应是信息弹层", storage.contains("InfoSheet(") && storage.contains("InfoRow("))
+        assertTrue("重复文件组应是列表弹层", storage.contains("ListSheet(") && storage.contains("ListSheetRow("))
+        val audit = src("AuditActivity.kt")
+        assertTrue("日志详情应是信息弹层", audit.contains("InfoSheet("))
+        assertTrue("日志筛选应是单选弹层", audit.contains("ChoiceSheet(") && audit.contains("ChoiceOption("))
+    }
 }

@@ -555,3 +555,13 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - `ui/tabs/TabHost.kt` 接口新增 `val sheets: com.linnaspro.app.ui.sheet.SheetHost`；`TransferTabController` 三处 `Sheet(ctx, …)` → `host.sheets.show { ConfirmSheet(...) }`。
 - `SheetMigrationTest` 14 → 17 例：新增「用户管理与添加存储库没有View弹层了」「传输页与主页没有View弹层了」「目录选择弹层支持逐级浏览与自动命名」。
 - 验证：`616 例 0 失败`、lint 0 error（73 Warning + 3 Information）、43 张基线未变。
+
+### T1 设计系统一致性第十批（2.4.10 / versionCode 221）
+
+- `LibraryAdminActivity`：`showEdit` → `FormSheet`（两个必填 `FormField`，`requiredError` 用 `lib_name_required`；只读开关走 `segments`，启用开关放 `extra` 复用 `com.linnaspro.app.ui.space.SwitchRow`，`enabled` 用局部 `var` 捕获——`SwitchRow` 自己持有 `remember(checked)` 的视觉状态）；`confirmDelete` → `ConfirmSheet`（`lib_delete_body` 带库名）。
+- `StorageActivity`：`showPath` → `InfoSheet`（单段 `InfoSection`，路径 `mono = true`）；`showDupGroups` → `ListSheet`（行的 `subtitle` 是前三个文件名，超 30 组追加一行提示）。
+- `VersionCheckActivity`：两处 → `FormSheet`。动作点击不会自动关面板，必须自己 `sheets.dismiss()`；`checkUpdate()` 与 `installPermissionLauncher.launch(...)` 都放在 dismiss 之后。
+- `AuditActivity`：`showDetail` → `InfoSheet`（请求行 `mono`）；`showFilter` → `ChoiceSheet`，`ChoiceOption` 的 `onPick` 在 `onDismiss` 之后执行，所以回调里只需改 `filterState`。
+- 坑：`ListSheetRow.onClick` 无默认值，纯展示行也要显式 `onClick = {}`，否则 `No value passed for parameter 'onClick'`。
+- `SheetMigrationTest` 17 → 20 例（新增四页无 View 弹层、库编辑用表单+开关行、存储与日志只读内容用 Compose 面板）。
+- 验证：`619 例 0 失败`、lint 0 error、43 张基线未变。

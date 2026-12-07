@@ -1,4 +1,12 @@
 package com.linnaspro.app
+import com.linnaspro.app.ui.sheet.SheetHost
+import com.linnaspro.app.ui.sheet.InfoSheet
+import com.linnaspro.app.ui.sheet.InfoSheetState
+import com.linnaspro.app.ui.sheet.InfoRow
+import com.linnaspro.app.ui.sheet.InfoSection
+import com.linnaspro.app.ui.sheet.ChoiceSheet
+import com.linnaspro.app.ui.sheet.ChoiceSheetState
+import com.linnaspro.app.ui.sheet.ChoiceOption
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -22,6 +30,9 @@ import java.util.Locale
  * 顶部先给汇总卡(总数 / 失败数 / 涉及用户),再按天分组展示,避免一长串同质列表。
  */
 class AuditActivity : ScreenScaffold() {
+    /** Activity 级 Compose 弹层宿主。 */
+    private val sheets = SheetHost(this)
+
 
     override fun title() = getString(R.string.audit_title)
 
@@ -127,28 +138,44 @@ class AuditActivity : ScreenScaffold() {
     }
 
     private fun showDetail(e: AuditEntry) {
-        val sheet = Sheet(this, e.action.ifBlank { e.method })
-        sheet.keyValue(getString(R.string.audit_time), if (e.time > 0) FileFormat.date(e.time) else "—")
-        sheet.keyValue(getString(R.string.audit_user), e.user.ifBlank { "—" })
-        sheet.keyValue("IP", e.ip.ifBlank { "—" })
-        sheet.keyValue(getString(R.string.audit_action), e.action.ifBlank { "—" })
-        sheet.keyValue(getString(R.string.audit_request), "${e.method} ${e.path}")
-        if (e.target.isNotBlank()) sheet.keyValue(getString(R.string.audit_target), e.target)
-        sheet.keyValue(getString(R.string.audit_status), e.status.toString())
-        sheet.primary(getString(R.string.action_close)) { sheet.dismiss() }
-        sheet.show()
+        val rows = mutableListOf(
+            InfoRow(getString(R.string.audit_time), if (e.time > 0) FileFormat.date(e.time) else "—"),
+            InfoRow(getString(R.string.audit_user), e.user.ifBlank { "—" }),
+            InfoRow("IP", e.ip.ifBlank { "—" }),
+            InfoRow(getString(R.string.audit_action), e.action.ifBlank { "—" }),
+            InfoRow(getString(R.string.audit_request), "${e.method} ${e.path}", mono = true),
+        )
+        if (e.target.isNotBlank()) rows += InfoRow(getString(R.string.audit_target), e.target, mono = true)
+        rows += InfoRow(getString(R.string.audit_status), e.status.toString())
+        sheets.show {
+            InfoSheet(
+                InfoSheetState(
+                    title = e.action.ifBlank { e.method },
+                    sections = listOf(InfoSection(getString(R.string.audit_overview), rows)),
+                    closeLabel = getString(R.string.action_close),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     private fun showFilter() {
         val options = listOf(FILTER_ALL, FILTER_FAIL, FILTER_LOGIN, FILTER_FILE, FILTER_ADMIN)
-        val labels = options.map(::filterName)
-        val sheet = Sheet(this, getString(R.string.audit_filter_title))
-        sheet.segmented(labels, options.indexOf(filterState.value)) { i ->
-            filterState.value = options.getOrElse(i) { FILTER_ALL }
-            sheet.dismiss()
+        val current = filterState.value
+        sheets.show {
+            ChoiceSheet(
+                ChoiceSheetState(
+                    title = getString(R.string.audit_filter_title),
+                    options = options.map { id ->
+                        ChoiceOption(label = filterName(id), checked = id == current) {
+                            filterState.value = id
+                        }
+                    },
+                    closeLabel = getString(R.string.action_cancel),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     private fun filterName(id: String): String = when (id) {

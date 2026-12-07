@@ -1,4 +1,12 @@
 package com.linnaspro.app
+import com.linnaspro.app.ui.sheet.SheetHost
+import com.linnaspro.app.ui.sheet.InfoSheet
+import com.linnaspro.app.ui.sheet.InfoSheetState
+import com.linnaspro.app.ui.sheet.InfoRow
+import com.linnaspro.app.ui.sheet.InfoSection
+import com.linnaspro.app.ui.sheet.ListSheet
+import com.linnaspro.app.ui.sheet.ListSheetRow
+import com.linnaspro.app.ui.sheet.ListSheetState
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -58,6 +66,9 @@ import org.json.JSONObject
  * v6:整页改为 Compose 渲染,卡片/间距与主界面一致。
  */
 class StorageActivity : ScreenScaffold() {
+    /** Activity 级 Compose 弹层宿主。 */
+    private val sheets = SheetHost(this)
+
 
     private var dupScanning = false
     private val page = mutableStateOf<StoragePage?>(null)
@@ -680,13 +691,26 @@ class StorageActivity : ScreenScaffold() {
     // ---------- 交互 ----------
 
     private fun showPath(f: JSONObject) {
-        val sheet = Sheet(this, f.optString("name").ifBlank { getString(R.string.storage_file_detail) })
-        sheet.keyValue(getString(R.string.label_path), f.optString("path"), mono = true)
-        sheet.keyValue(getString(R.string.label_size), FileFormat.size(f.optLong("size")))
-        sheet.keyValue(getString(R.string.label_modified), formatTs(f.optLong("modTime")))
-        sheet.keyValue(getString(R.string.label_kind), f.optString("kind").ifBlank { "-" })
-        sheet.tonal(getString(R.string.action_close)) { sheet.dismiss() }
-        sheet.show()
+        sheets.show {
+            InfoSheet(
+                InfoSheetState(
+                    title = f.optString("name").ifBlank { getString(R.string.storage_file_detail) },
+                    sections = listOf(
+                        InfoSection(
+                            label = getString(R.string.storage_file_detail),
+                            rows = listOf(
+                                InfoRow(getString(R.string.label_path), f.optString("path"), mono = true),
+                                InfoRow(getString(R.string.label_size), FileFormat.size(f.optLong("size"))),
+                                InfoRow(getString(R.string.label_modified), formatTs(f.optLong("modTime"))),
+                                InfoRow(getString(R.string.label_kind), f.optString("kind").ifBlank { "-" }),
+                            ),
+                        ),
+                    ),
+                    closeLabel = getString(R.string.action_close),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     private fun startDupScan() {
@@ -715,22 +739,32 @@ class StorageActivity : ScreenScaffold() {
     }
 
     private fun showDupGroups(groups: JSONArray) {
-        val sheet = Sheet(this, getString(R.string.storage_dup_groups_title), getString(R.string.storage_dup_groups_sub, groups.length()))
         val limit = minOf(groups.length(), 30)
-        for (i in 0 until limit) {
-            val g = groups.optJSONObject(i) ?: continue
+        val rows = (0 until limit).mapNotNull { i ->
+            val g = groups.optJSONObject(i) ?: return@mapNotNull null
             val files = g.optJSONArray("files") ?: JSONArray()
             val names = (0 until minOf(files.length(), 3)).mapNotNull {
                 files.optJSONObject(it)?.optString("name")
             }
-            sheet.row(
-                0,
-                getString(R.string.storage_dup_row, files.length(), FileFormat.size(g.optLong("size"))),
+            ListSheetRow(
+                title = getString(R.string.storage_dup_row, files.length(), FileFormat.size(g.optLong("size"))),
                 subtitle = names.joinToString(getString(R.string.list_separator)),
+                onClick = {},
+            )
+        }.toMutableList()
+        if (groups.length() > limit) {
+            rows += ListSheetRow(title = getString(R.string.storage_dup_limit, limit), onClick = {})
+        }
+        sheets.show {
+            ListSheet(
+                ListSheetState(
+                    title = getString(R.string.storage_dup_groups_title),
+                    subtitle = getString(R.string.storage_dup_groups_sub, groups.length()),
+                    rows = rows,
+                    closeLabel = getString(R.string.action_close),
+                ),
+                onDismiss = { sheets.dismiss() },
             )
         }
-        if (groups.length() > limit) sheet.text(getString(R.string.storage_dup_limit, limit))
-        sheet.tonal(getString(R.string.action_close)) { sheet.dismiss() }
-        sheet.show()
     }
 }

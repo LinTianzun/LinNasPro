@@ -1,4 +1,13 @@
 package com.linnaspro.app
+import com.linnaspro.app.ui.sheet.SheetHost
+import com.linnaspro.app.ui.sheet.FormSheet
+import com.linnaspro.app.ui.sheet.FormSheetState
+import com.linnaspro.app.ui.sheet.FormField
+import com.linnaspro.app.ui.sheet.FormAction
+import com.linnaspro.app.ui.sheet.FormActionStyle
+import com.linnaspro.app.ui.sheet.ConfirmSheet
+import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.space.SwitchRow
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,6 +50,9 @@ import kotlinx.coroutines.withContext
 
 /** v1.7.0 存储库管理(仅管理员):编辑名称/路径/只读/启用,或删除存储库。v6 重绘为 Compose 正文。 */
 class LibraryAdminActivity : ScreenScaffold() {
+    /** Activity 级 Compose 弹层宿主。 */
+    private val sheets = SheetHost(this)
+
 
     private companion object {
         val LIB_TINTS = listOf(
@@ -342,54 +354,84 @@ class LibraryAdminActivity : ScreenScaffold() {
     private fun formatBytes(mb: Long): String = FileFormat.sizeMB(mb)
 
     private fun showEdit(lib: Library) {
-        val sheet = Sheet(this, getString(R.string.lib_edit_title, lib.name))
-        sheet.input(getString(R.string.lib_display_name), lib.name)
-        sheet.input(getString(R.string.lib_server_path), lib.path)
-        // 两个布尔开关改用分段选择器:原地选中,不必再拼 CheckBox
-        var readOnly = lib.readOnly
         var enabled = lib.enabled
-        sheet.segmented(listOf(getString(R.string.lib_readwrite), getString(R.string.state_readonly)), if (lib.readOnly) 1 else 0) { i -> readOnly = i == 1 }
-        sheet.segmented(listOf(getString(R.string.state_disabled), getString(R.string.lib_enabled)), if (lib.enabled) 1 else 0) { i -> enabled = i == 1 }
-        sheet.primary(getString(R.string.action_save)) {
-            val name = sheet.value(0)
-            val path = sheet.value(1)
-            if (name.isBlank() || path.isBlank()) {
-                sheet.inputView(0)?.error = getString(R.string.lib_name_required)
-                toast(getString(R.string.lib_name_required))
-                return@primary
-            }
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
-                        client.libUpdate(lib.id, name, path, readOnly, enabled)
-                    }
-                    sheet.dismiss()
-                    toast(getString(R.string.state_saved))
-                    load()
-                } catch (e: Exception) { toast(getString(R.string.save_failed, e.message ?: "")) }
-            }
+        sheets.show {
+            FormSheet(
+                FormSheetState(
+                    title = getString(R.string.lib_edit_title, lib.name),
+                    fields = listOf(
+                        FormField(
+                            hint = getString(R.string.lib_display_name),
+                            initial = lib.name,
+                            required = true,
+                            requiredError = getString(R.string.lib_name_required),
+                        ),
+                        FormField(
+                            hint = getString(R.string.lib_server_path),
+                            initial = lib.path,
+                            required = true,
+                            requiredError = getString(R.string.lib_name_required),
+                        ),
+                    ),
+                    // 只读开关用分段选择器(原地选中);启用开关放附加内容里,复用通用开关行
+                    segments = listOf(getString(R.string.lib_readwrite), getString(R.string.state_readonly)),
+                    selectedSegment = if (lib.readOnly) 1 else 0,
+                    extra = {
+                        SwitchRow(
+                            title = getString(R.string.lib_enabled),
+                            checked = enabled,
+                            onCheckedChange = { enabled = it },
+                        )
+                    },
+                    actions = listOf(
+                        FormAction(getString(R.string.action_save), FormActionStyle.Primary) { values, seg ->
+                            val name = values[0]
+                            val path = values[1]
+                            val readOnly = seg == 1
+                            lifecycleScope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        client.libUpdate(lib.id, name, path, readOnly, enabled)
+                                    }
+                                    sheets.dismiss()
+                                    toast(getString(R.string.state_saved))
+                                    load()
+                                } catch (e: Exception) {
+                                    toast(getString(R.string.save_failed, e.message ?: ""))
+                                }
+                            }
+                        },
+                        FormAction(getString(R.string.action_cancel), FormActionStyle.Tonal) { _, _ -> sheets.dismiss() },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     private fun confirmDelete(lib: Library) {
-        val sheet = Sheet(
-            this,
-            getString(R.string.lib_delete_title),
-            getString(R.string.lib_delete_body, lib.name),
-        )
-        sheet.danger(getString(R.string.action_delete)) {
-            sheet.dismiss()
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.deleteLib(lib.id) }
-                    toast(getString(R.string.state_deleted))
-                    load()
-                } catch (e: Exception) { toast(getString(R.string.delete_failed, e.message ?: "")) }
-            }
+        sheets.show {
+            ConfirmSheet(
+                ConfirmSheetState(
+                    title = getString(R.string.lib_delete_title),
+                    subtitle = getString(R.string.lib_delete_body, lib.name),
+                    confirmLabel = getString(R.string.action_delete),
+                    cancelLabel = getString(R.string.action_cancel),
+                    destructive = true,
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { client.deleteLib(lib.id) }
+                                toast(getString(R.string.state_deleted))
+                                load()
+                            } catch (e: Exception) {
+                                toast(getString(R.string.delete_failed, e.message ?: ""))
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 }

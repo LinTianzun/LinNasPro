@@ -1,4 +1,9 @@
 package com.linnaspro.app
+import com.linnaspro.app.ui.sheet.SheetHost
+import com.linnaspro.app.ui.sheet.FormSheet
+import com.linnaspro.app.ui.sheet.FormSheetState
+import com.linnaspro.app.ui.sheet.FormAction
+import com.linnaspro.app.ui.sheet.FormActionStyle
 
 import android.app.Activity
 import android.content.ClipData
@@ -64,6 +69,9 @@ import com.linnaspro.app.compose.LinNasType
  * 下载在应用内完成(带进度与速度),完成后用系统安装器打开 APK —— 不用跳浏览器。
  */
 class VersionCheckActivity : ScreenScaffold() {
+    /** Activity 级 Compose 弹层宿主。 */
+    private val sheets = SheetHost(this)
+
 
     private val http = TlsTrust.configure(OkHttpClient.Builder())
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -612,38 +620,62 @@ class VersionCheckActivity : ScreenScaffold() {
         }
         if (mismatch) {
             file.delete()
-            Sheet(
-                this,
-                getString(R.string.vc_apk_version_mismatch),
-                getString(R.string.vc_apk_version_mismatch_sub, info.versionName, info.versionCode, expected.name, expected.code),
-            )
-                .text(getString(R.string.vc_apk_deleted_wrong))
-                .primary(getString(R.string.vc_check_again)) { checkUpdate() }
-                .tonal(getString(R.string.vc_cancel)) {}
-                .show()
+            sheets.show {
+                FormSheet(
+                    FormSheetState(
+                        title = getString(R.string.vc_apk_version_mismatch),
+                        subtitle = getString(
+                            R.string.vc_apk_version_mismatch_sub,
+                            info.versionName, info.versionCode, expected.name, expected.code,
+                        ),
+                        texts = listOf(getString(R.string.vc_apk_deleted_wrong)),
+                        actions = listOf(
+                            FormAction(getString(R.string.vc_check_again), FormActionStyle.Primary) { _, _ ->
+                                sheets.dismiss()
+                                checkUpdate()
+                            },
+                            FormAction(getString(R.string.vc_cancel), FormActionStyle.Tonal) { _, _ -> sheets.dismiss() },
+                        ),
+                    ),
+                    onDismiss = { sheets.dismiss() },
+                )
+            }
             return
         }
         status?.text = getString(R.string.vc_verified, info.versionName, info.versionCode)
         // API 26+ 必须由用户显式允许「安装未知来源应用」,否则系统安装器会静默失败/被拒。
         if (!canInstallPackages()) {
             pendingInstallFile = file
-            Sheet(this, getString(R.string.vc_need_install_permission), getString(R.string.vc_install_permission_sub))
-                .text(getString(R.string.vc_install_permission_detail))
-                .primary(getString(R.string.vc_go_enable)) {
-                    try {
-                        // 走 launcher:从设置页返回时会回调,若已授权就自动继续安装(否则用户还得再点一次「下载并安装」)。
-                        installPermissionLauncher.launch(
-                            Intent(
-                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:$packageName"),
-                            ),
-                        )
-                    } catch (e: Exception) {
-                        toast(getString(R.string.vc_cannot_open_settings, e.message ?: getString(R.string.vc_unknown)))
-                    }
-                }
-                .tonal(getString(R.string.vc_cancel)) { pendingInstallFile = null }
-                .show()
+            sheets.show {
+                FormSheet(
+                    FormSheetState(
+                        title = getString(R.string.vc_need_install_permission),
+                        subtitle = getString(R.string.vc_install_permission_sub),
+                        texts = listOf(getString(R.string.vc_install_permission_detail)),
+                        actions = listOf(
+                            FormAction(getString(R.string.vc_go_enable), FormActionStyle.Primary) { _, _ ->
+                                sheets.dismiss()
+                                try {
+                                    // 走 launcher:从设置页返回时会回调,若已授权就自动继续安装(否则用户还得再点一次「下载并安装」)。
+                                    installPermissionLauncher.launch(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                            Uri.parse("package:$packageName"),
+                                        ),
+                                    )
+                                } catch (e: Exception) {
+                                    toast(getString(R.string.vc_cannot_open_settings, e.message ?: getString(R.string.vc_unknown)))
+                                }
+                            },
+                            FormAction(getString(R.string.vc_cancel), FormActionStyle.Tonal) { _, _ ->
+                                sheets.dismiss()
+                                pendingInstallFile = null
+                            },
+                        ),
+                    ),
+                    onDismiss = { sheets.dismiss() },
+                )
+            }
             return
         }
         launchInstaller(file)
