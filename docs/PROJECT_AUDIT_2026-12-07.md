@@ -96,7 +96,7 @@
 | # | 问题 | 证据 | 修复 | effort |
 |---|---|---|---|---|
 | ~~P-1~~ ❌ | ~~传输页每秒 Handler tick + 每秒主线程两次 SQLite runBlocking~~ | **已修**：`TransferTabController.refresh()` 已改 `withContext(Dispatchers.IO)` 取数 + `dbRefreshing` 防重入；poller 有 `if (!polling) return`，随 `onResume/onPause` 启停、仅传输 Tab 可见时跑。原文把注释里「原来…改为…」的修复说明读成了「自认有问题」 | — | — |
-| ~~P-2~~ ❌ | ~~上传限速 Thread.sleep（`ClientUpload.kt:178`）~~ | `ACTION_LIST_2026-12-04` 的 **E6 已复核为「无可量化收益，不做」**，本报告不重复记账 | — | — |
+| ~~P-2~~ ✅ | ~~上传限速 Thread.sleep（`ClientUpload.kt:178`）~~ | **已修（2026-12-07）**：`upload()` 三个重载转 `suspend`，`Thread.sleep` 换 `delay()`——限速等待不再占死协程线程；`PhotoBackup` 侧以 `runBlocking { withContext(Dispatchers.IO) }` 桥接（WorkManager 线程只等、不 sleep）。原 E6「不做」判定基于「收益不可量化」，本次改动风险极低（同 suspend 上下文）故顺手落地 | — | — |
 | P-3 🟢 | Web 轮询无生命周期（tasks/vault） | `tasks.ts:141-143`、`vault.ts:86-87` | 页面 hidden 暂停 + 指数退避 | M |
 | P-4 🟢 | Web 上传无背压 | `lib/uploader.ts` | 队列 + 并发上限 | M |
 | P-5 🟢 | 后台 IO 槽位 `bgIO` 容量 2 偏保守 | `iolimit.go:7`（`make(chan struct{}, 2)`） | 高配机器实测调 3–4 | S |
@@ -329,6 +329,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | **T-34**（复核后修复批） | **T-07 复核**：任务中心已迁 SSE（`openTaskStream` + 250ms 合并 + 3s 重连），`waitForZipUrl` 的 600×500ms 只剩 zip 下载有界兜底 → 状态改「已修」。**T-08**：`client.ts` 默认 30s 超时（AbortController，rawBody 分块豁免），并修复重构引入的「ApiError 被 catch 吞状态码」回归（uploader 409 对齐用例红过）。**T-10**：`upload.go` 未声明大小会话只允许空文件（chunk 预检 + chunked 双保险回滚 + complete 防呆），init 增加磁盘水位检查（`diskUsage` 不足直接 400），空文件 complete 不再因缺 `.part` 报 500。**T-13**：全库字号离格清零（9.5/10/10.5→11、13.5/14→13、18→17、23→24）。`DEVELOPMENT_STATUS.md` Web 行 2.5.4→2.5.7 | `TestUploadChunkRejectsDataWhenSizeUndeclared` / `TestUploadEmptyFileLifecycle`；Vitest 375/375、`go vet` + `go test ./...` 全绿 |
 | **T-36**（UI 归一与竞态守护批） | **T-17**：ComboView 主错误块与展平区错误块改 `LnErrorState`（保留 data-testid 与 busy/retry 语义），Breadcrumb 裸「加载中…」改 `LnSpinner`；toast 型与媒体内嵌错误保持就地。**T-18**：DevicesView `dvcard` 归一为 `LnCard`（保留修饰类与 title），MusicView 两大卡已在用。**T-25**：新增 `web/e2e/race-scenarios.spec.ts`——切页竞态（`/api/ls` 延迟 600ms 制造在途窗口，断言列表一致无重复行）、断网竞态（abort → 快速落错误态而非无限挂起，恢复后重试出列表）、双端同文件（双 context，B 开详情时 A 端删除，B 详情不崩可关闭）。**T-27**：`LnModal.vue` 焦点圈闭（见上）。 | Vitest 54 文件 376/376、vue-tsc 无错、全量 e2e 178/178（含新增 3 例） |
 | **T-37**（Android 服务层测试批） | **T-24**：新增 `UploadServiceStateMachineTest`（12 例：入队/暂停/恢复/取消/restore 语义——RUNNING/QUEUED 恢复为已暂停、完成与取消丢弃/clearFinished 只清完成与取消/retryFailed 只重试失败态/failedCount 与 observeFailedCount）、`PlayerPlaylistTest`（6 例，Robolectric）、`OfflineStateTest`（stateOf/stateRank）。主源码配套：`UploadService` 加 `startForTests`（不 kick 服务的确定性入队钩子，生产不调）与 `resetQueueForTests`，`queue`/`PREF_TASKS` 放宽为 internal；`PlayerController.parsePlaylist` 提为 companion internal 并修 null-vpath（`optString` 对 JSON null 返回字面量 "null" 会混进播放列表，改 `opt` + `JSONObject.NULL` 判断）；`OfflineDownloader.stateOf/stateRank` 改 internal。发版 2.4.15/vc226（release 包已出）。 | `:app:testDebugUnitTest` 全绿（全套 XML failures=0）；`scripts/release.ps1 -AndroidOnly` 成功 |
+| **T-38**（P-2 非阻塞限速批） | **P-2**：`ClientUpload.upload()` 三个重载转 `suspend`，限速 pacing 的 `Thread.sleep` 换 `delay()`（限速等待让出协程线程，不再占死 OkHttp/IO 线程；多上传并发时互不拖累）；`PhotoBackup`（WorkManager `doWork` 非 suspend）以 `runBlocking { withContext(Dispatchers.IO) }` 桥接，实际上传跑 IO 线程。发版 2.4.17/vc228（release 包已出）。 | `:app:testDebugUnitTest` 全绿；`scripts/release.ps1 -AndroidOnly` 成功 |
 
 > **T-05 选型说明**：最初候选是「短时效签名 URL」与「`?token=` 加 TTL + 来源绑定」。两者都要新增签名密钥与过期逻辑，且 Android 外部播放器、旧书签仍得留 query 兜底，收益有限。改走 **HttpOnly Cookie** 的好处是令牌彻底离开 URL（历史/referrer/代理日志都不留痕），且不改动任何媒体接口签名；代价是需要一条 CSRF 边界规则——**Cookie 只对 GET/HEAD 生效**，写操作必须带 `X-Token`，这条已由 `TestMediaCookieIgnoredOnWriteMethods` 钉死。
 
@@ -370,7 +371,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | 4 | 回收站「零容量约束、长期无限增长」 | 🔧 **有保留期**（默认 30 天）+ 每 6h 自动清理；缺的是**字节上限** | `config.go:34-36`、`trash.go:454`、`housekeeping.go:29` |
 | 5 | S1：Android `url(withToken)` 同病 | 🔧 **已收口**，仅剩 1 处（外部应用打开附件）+ `TokenUrlTest` 护栏 | `SpaceActivity.kt:1326`；`app/src/test/.../TokenUrlTest.kt` |
 | 6 | 会话超时 `security.go:80`，不可配 | 🔧 行号应为 **`config.go:78-80`**；`IdleLockMinutes` **已可配**（`settings.go:123`）；语义是闲置锁定 | `config.go`、`settings.go` |
-| 7 | P-2：上传限速 `Thread.sleep` 待改 | ❌ **已判定不做**（无可量化收益） | `ACTION_LIST_2026-12-04.md` 的 E6 |
+| 7 | P-2：上传限速 `Thread.sleep` 待改 | ✅ **已修**（2026-12-07，`upload()` 转 suspend + `delay()`，PhotoBackup 以 `runBlocking{withContext(IO)}` 桥接；原「不做」判定被低风险顺手落地取代） | `ClientUpload.kt`、`backup/PhotoBackup.kt`；提交 c7f12cf1 |
 | 8 | CI「4 条工作流」 | 🔧 **3 个 yml / 6 个 job**，漏了 `design-tokens` 与 `vuln-scan` | `.github/workflows/` |
 | 9 | `DEVELOPMENT_STATUS` 只有两行滞后 | 🔧 审计时为**五处**；复核期间 Android 行已被并发会话修正，**仍剩四处**（服务端 1.18.29、Web 2.5.0、`1.8.50/vc59`、测试规模） | `docs/DEVELOPMENT_STATUS.md:11-13/27-28` |
 | 10 | 索引「16+」 | 🔧 `index.go` **15 个**，全库 19 | `grep -c "CREATE INDEX"` |
