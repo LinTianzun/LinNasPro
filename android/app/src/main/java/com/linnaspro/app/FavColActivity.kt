@@ -1,4 +1,8 @@
 package com.linnaspro.app
+import com.linnaspro.app.ui.sheet.ActionItem
+import com.linnaspro.app.ui.sheet.ActionSheet
+import com.linnaspro.app.ui.sheet.ActionSheetState
+import com.linnaspro.app.ui.sheet.SheetHost
 
 import android.content.Context
 import android.content.Intent
@@ -131,6 +135,8 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     private val ui = UiState()
+    /** A-18:收藏夹 / 合集的整理动作单走 Compose 弹层(原来是系统 AlertDialog 列表)。 */
+    private val sheets = SheetHost(this)
     private val client = LinNasProClient()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1402,13 +1408,13 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
 
     /** 统一的底部动作菜单(系统 Dialog 列表,和本页其它弹层风格一致)。 */
     private fun showActionSheet(title: String, actions: List<Pair<String, () -> Unit>>) {
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(title)
-            .setItems(actions.map { it.first }.toTypedArray()) { _, which ->
-                actions.getOrNull(which)?.second?.invoke()
-            }
-            .setNegativeButton(R.string.action_cancel, null)
-            .show()
+        val deleteWord = getString(R.string.action_delete)
+        val items = actions.map { (label, action) ->
+            ActionItem(label = label, destructive = label == deleteWord, onClick = action)
+        }
+        sheets.show {
+            ActionSheet(ActionSheetState(title = title, items = items), onDismiss = { sheets.dismiss() })
+        }
     }
 
     /** 把一个收藏移动到收藏夹(也可移出当前收藏夹)。 */

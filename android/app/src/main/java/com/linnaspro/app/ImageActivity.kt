@@ -1,4 +1,9 @@
 package com.linnaspro.app
+import com.linnaspro.app.ui.sheet.InfoRow
+import com.linnaspro.app.ui.sheet.InfoSection
+import com.linnaspro.app.ui.sheet.InfoSheet
+import com.linnaspro.app.ui.sheet.InfoSheetState
+import com.linnaspro.app.ui.sheet.SheetHost
 
 import android.app.Activity
 import android.content.Context
@@ -70,6 +75,8 @@ import kotlin.math.min
 class ImageActivity : AppCompatActivity() {
 
     private val client = LinNasProClient()
+    /** A-18:图片详情(EXIF)走 Compose 详情弹层。 */
+    private val sheets = SheetHost(this)
 
     /** 主题/图片自适应背景(见 [ImageBackdrop])。 */
     private lateinit var rootView: android.view.View
@@ -542,22 +549,32 @@ class ImageActivity : AppCompatActivity() {
             val info = if (vp.isNotBlank() && vp.startsWith("/")) {
                 withContext(Dispatchers.IO) { runCatching { client.info(vp) }.getOrNull() }
             } else null
-            val sheet = Sheet(this@ImageActivity, getString(R.string.image_details_title), name.ifBlank { getString(R.string.image_default_name) })
-                .keyValue(getString(R.string.label_file_name), name.ifBlank { "—" })
-                .keyValue(getString(R.string.label_virtual_path), vp.ifBlank { "—" }, true)
-                .keyValue(getString(R.string.label_url), url.ifBlank { "—" }, true)
+            val rows = mutableListOf<InfoRow>()
+            rows += InfoRow(getString(R.string.label_file_name), name.ifBlank { "—" })
+            rows += InfoRow(getString(R.string.label_virtual_path), vp.ifBlank { "—" }, mono = true)
+            rows += InfoRow(getString(R.string.label_url), url.ifBlank { "—" }, mono = true)
             if (info != null) {
-                if (info.width > 0 && info.height > 0) sheet.keyValue(getString(R.string.exif_size), "${info.width}×${info.height}")
-                if (info.size > 0) sheet.keyValue(getString(R.string.exif_bytes), ShareIntake.humanSize(info.size))
-                if (info.shotTime > 0) sheet.keyValue(getString(R.string.exif_shot), stamp(info.shotTime * 1000L))
-                if (info.camera.isNotEmpty()) sheet.keyValue(getString(R.string.exif_camera), info.camera)
-                if (info.lens.isNotEmpty()) sheet.keyValue(getString(R.string.exif_lens), info.lens)
-                if (info.focalLength.isNotEmpty()) sheet.keyValue(getString(R.string.exif_focal), info.focalLength)
-                if (info.fNumber.isNotEmpty()) sheet.keyValue(getString(R.string.exif_aperture), info.fNumber)
-                if (info.exposure.isNotEmpty()) sheet.keyValue(getString(R.string.exif_shutter), info.exposure)
-                if (info.iso > 0) sheet.keyValue(getString(R.string.exif_iso), info.iso.toString())
+                if (info.width > 0 && info.height > 0) rows += InfoRow(getString(R.string.exif_size), "${info.width}×${info.height}")
+                if (info.size > 0) rows += InfoRow(getString(R.string.exif_bytes), ShareIntake.humanSize(info.size))
+                if (info.shotTime > 0) rows += InfoRow(getString(R.string.exif_shot), stamp(info.shotTime * 1000L))
+                if (info.camera.isNotEmpty()) rows += InfoRow(getString(R.string.exif_camera), info.camera)
+                if (info.lens.isNotEmpty()) rows += InfoRow(getString(R.string.exif_lens), info.lens)
+                if (info.focalLength.isNotEmpty()) rows += InfoRow(getString(R.string.exif_focal), info.focalLength)
+                if (info.fNumber.isNotEmpty()) rows += InfoRow(getString(R.string.exif_aperture), info.fNumber)
+                if (info.exposure.isNotEmpty()) rows += InfoRow(getString(R.string.exif_shutter), info.exposure)
+                if (info.iso > 0) rows += InfoRow(getString(R.string.exif_iso), info.iso.toString())
             }
-            sheet.primary(getString(R.string.action_close)) {}.show()
+            sheets.show {
+                InfoSheet(
+                    InfoSheetState(
+                        title = getString(R.string.image_details_title),
+                        subtitle = name.ifBlank { getString(R.string.image_default_name) },
+                        sections = listOf(InfoSection(getString(R.string.image_details_title), rows)),
+                        closeLabel = getString(R.string.action_close),
+                    ),
+                    onDismiss = { sheets.dismiss() },
+                )
+            }
         }
     }
 

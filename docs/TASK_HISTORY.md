@@ -180,3 +180,4 @@ v_episodes 移出详情 ScrollView 到同级 episodeArea，滑动选集不再带
 - `082ce2f` feat(server): v1.7.0 索引增量更新、登录防爆破与会话管理、回收站 / 转码缓存清理、Zip 打包下载、WoL 与在线音乐播放器
 - `4671933` docs: 新增后续功能方向文档（对话空间等候选构想）
 - `54ce0f4` feat(android): v1.5.0 体验改版（播放器重做 / 设置页分区 / 6 套主题 / 保险箱界面）
+- **M102 · 2026-12-07 · T1 第十一批：剩余 View 弹层清零（Android 2.4.11 / vc222）**：`SearchActivity`/`LoginActivity`/`MaintenanceActivity`/`AlertsActivity`/`CollectionPicker`/`FileTabController`/`ImageActivity`/`FavColActivity` 共 11 处迁 Compose；扫描局域网改为「扫完列单、点选回填」；`SheetMigrationTest` 23 例（含全仓扫描护栏）；622 例 0 失败、lint 0 error、43 张基线未变。

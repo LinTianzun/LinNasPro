@@ -1,4 +1,9 @@
 package com.linnaspro.app
+import com.linnaspro.app.ui.sheet.InfoRow
+import com.linnaspro.app.ui.sheet.InfoSection
+import com.linnaspro.app.ui.sheet.InfoSheet
+import com.linnaspro.app.ui.sheet.InfoSheetState
+import com.linnaspro.app.ui.sheet.SheetHost
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +28,8 @@ import org.json.JSONObject
  * v6 重绘:正文改为 Compose(材质卡 + 概览统计),数据/交互口径不变。
  */
 class AlertsActivity : ScreenScaffold() {
+    /** A-18:告警详情走 Compose 详情弹层。 */
+    private val sheets = SheetHost(this)
 
     private val itemsState = mutableStateOf<List<JSONObject>>(emptyList())
     private val unreadState = mutableStateOf(0)
@@ -125,15 +132,23 @@ class AlertsActivity : ScreenScaffold() {
             }
             return
         }
-        val sheet = Sheet(this, a.optString("text").ifBlank { getString(R.string.alerts_detail) })
-        sheet.keyValue(getString(R.string.alerts_level), if (a.optString("level") == "warn") getString(R.string.alerts_level_warn) else getString(R.string.alerts_level_info))
-        sheet.keyValue(getString(R.string.label_status), if (a.optBoolean("active")) getString(R.string.alerts_state_active) else getString(R.string.alerts_state_recovered))
-        sheet.keyValue(getString(R.string.alerts_first_seen), formatTs(a.optLong("firstAt")))
-        sheet.keyValue(getString(R.string.alerts_last_seen), formatTs(a.optLong("lastAt")))
-        if (a.optString("libId").isNotBlank()) sheet.keyValue(getString(R.string.alerts_library), a.optString("libId"))
-        sheet.keyValue(getString(R.string.alerts_id), a.optString("id"), mono = true)
-        sheet.tonal(getString(R.string.action_close)) { sheet.dismiss() }
-        sheet.show()
+        val rows = mutableListOf<InfoRow>()
+        rows += InfoRow(getString(R.string.alerts_level), if (a.optString("level") == "warn") getString(R.string.alerts_level_warn) else getString(R.string.alerts_level_info))
+        rows += InfoRow(getString(R.string.label_status), if (a.optBoolean("active")) getString(R.string.alerts_state_active) else getString(R.string.alerts_state_recovered))
+        rows += InfoRow(getString(R.string.alerts_first_seen), formatTs(a.optLong("firstAt")))
+        rows += InfoRow(getString(R.string.alerts_last_seen), formatTs(a.optLong("lastAt")))
+        if (a.optString("libId").isNotBlank()) rows += InfoRow(getString(R.string.alerts_library), a.optString("libId"))
+        rows += InfoRow(getString(R.string.alerts_id), a.optString("id"), mono = true)
+        sheets.show {
+            InfoSheet(
+                InfoSheetState(
+                    title = a.optString("text").ifBlank { getString(R.string.alerts_detail) },
+                    sections = listOf(InfoSection(getString(R.string.alerts_detail), rows)),
+                    closeLabel = getString(R.string.action_close),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     private fun ackAll() {

@@ -1,4 +1,10 @@
 package com.linnaspro.app
+import com.linnaspro.app.ui.sheet.FormAction
+import com.linnaspro.app.ui.sheet.FormActionStyle
+import com.linnaspro.app.ui.sheet.FormField
+import com.linnaspro.app.ui.sheet.FormSheet
+import com.linnaspro.app.ui.sheet.FormSheetState
+import com.linnaspro.app.ui.sheet.SheetHost
 
 import android.content.Intent
 import android.widget.EditText
@@ -23,6 +29,8 @@ import com.linnaspro.app.ui.common.SubSection
 class MaintenanceActivity : ScreenScaffold() {
 
     private var settings: JSONObject? = null
+    /** A-18:维护设置弹层走 Compose。 */
+    private val sheets = SheetHost(this)
     private val loadingState = mutableStateOf(false)
     private val errorState = mutableStateOf<String?>(null)
     private val indexState = mutableStateOf<JSONObject?>(null)
@@ -163,32 +171,56 @@ class MaintenanceActivity : ScreenScaffold() {
 
     private fun showSettingsDialog() {
         val base = settings ?: run { toast(getString(R.string.maint_not_loaded)); return }
-        val sheet = Sheet(this, getString(R.string.maint_settings_title))
-        sheet.input(getString(R.string.maint_retention_hint), base.optInt("trashRetentionDays").toString())
-        sheet.input(getString(R.string.maint_cache_hint), base.optInt("transcodeCacheMB").toString())
-        sheet.primary(getString(R.string.action_save)) {
-            val days = sheet.value(0).toIntOrNull()
-            val cache = sheet.value(1).toIntOrNull()
-            if (days == null || cache == null) {
-                sheet.inputView(0)?.error = getString(R.string.maint_number_required)
-                toast(getString(R.string.maint_number_required))
-                return@primary
-            }
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
-                        client.settingsUpdate(
-                            mapOf("trashRetentionDays" to days, "transcodeCacheMB" to cache),
-                        )
-                    }
-                    sheet.dismiss()
-                    toast(getString(R.string.state_saved))
-                    load()
-                } catch (e: Exception) { toast(getString(R.string.save_failed, e.message ?: "")) }
-            }
+        sheets.show {
+            FormSheet(
+                FormSheetState(
+                    title = getString(R.string.maint_settings_title),
+                    fields = listOf(
+                        FormField(
+                            hint = getString(R.string.maint_retention_hint),
+                            initial = base.optInt("trashRetentionDays").toString(),
+                            numeric = true,
+                        ),
+                        FormField(
+                            hint = getString(R.string.maint_cache_hint),
+                            initial = base.optInt("transcodeCacheMB").toString(),
+                            numeric = true,
+                        ),
+                    ),
+                    validate = { values, _ ->
+                        if (values[0].toIntOrNull() == null || values[1].toIntOrNull() == null) {
+                            getString(R.string.maint_number_required)
+                        } else {
+                            null
+                        }
+                    },
+                    actions = listOf(
+                        FormAction(getString(R.string.action_save), FormActionStyle.Primary) { values, _ ->
+                            val days = values[0].toIntOrNull() ?: 0
+                            val cache = values[1].toIntOrNull() ?: 0
+                            lifecycleScope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        client.settingsUpdate(
+                                            mapOf("trashRetentionDays" to days, "transcodeCacheMB" to cache),
+                                        )
+                                    }
+                                    sheets.dismiss()
+                                    toast(getString(R.string.state_saved))
+                                    load()
+                                } catch (e: Exception) {
+                                    toast(getString(R.string.save_failed, e.message ?: ""))
+                                }
+                            }
+                        },
+                        FormAction(getString(R.string.action_cancel), FormActionStyle.Tonal) { _, _ ->
+                            sheets.dismiss()
+                        },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     private fun doCleanup() {

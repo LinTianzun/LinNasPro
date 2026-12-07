@@ -1,4 +1,8 @@
 package com.linnaspro.app
+import com.linnaspro.app.ui.sheet.ActionItem
+import com.linnaspro.app.ui.sheet.ActionSheet
+import com.linnaspro.app.ui.sheet.ActionSheetState
+import com.linnaspro.app.ui.sheet.SheetHost
 
 import android.content.Context
 import android.content.Intent
@@ -29,6 +33,8 @@ class SearchActivity : ComponentActivity() {
 
     /** 每次检索自增的令牌:只有最后一次检索能写入结果 / 清掉 loading,取消不会被当成错误。 */
     private var searchToken = 0
+    /** A-18:搜索结果动作单走 Compose 弹层,不再 new 一个 View 层 BottomSheetDialog。 */
+    private val sheets = SheetHost(this)
 
     /**
      * 搜索结果长按动作单(A-06)。
@@ -40,13 +46,13 @@ class SearchActivity : ComponentActivity() {
         lifecycleScope.launch {
             val fav = runCatching { ServerFavorites.isFavorite(this@SearchActivity, client, hit.vpath) }
                 .getOrDefault(false)
-            val sheet = Sheet(this@SearchActivity, hit.name)
-            sheet.row(R.drawable.ic_folder, getString(R.string.search_action_open)) {
+            val items = mutableListOf<ActionItem>()
+            items += ActionItem(getString(R.string.search_action_open), iconRes = R.drawable.ic_folder) {
                 openHit(hit.vpath, hit.name, hit.size, hit.isDir)
             }
             val parent = hit.vpath.substringBeforeLast('/', "")
             if (parent.isNotEmpty()) {
-                sheet.row(R.drawable.ic_folder, getString(R.string.search_action_open_parent)) {
+                items += ActionItem(getString(R.string.search_action_open_parent), iconRes = R.drawable.ic_folder) {
                     startActivity(
                         Intent(this@SearchActivity, MainActivity::class.java)
                             .putExtra("open_vpath", parent)
@@ -54,9 +60,9 @@ class SearchActivity : ComponentActivity() {
                     )
                 }
             }
-            sheet.row(
-                R.drawable.ic_star,
+            items += ActionItem(
                 getString(if (fav) R.string.action_unfavorite else R.string.action_favorite),
+                iconRes = R.drawable.ic_star,
             ) {
                 lifecycleScope.launch {
                     runCatching {
@@ -69,10 +75,13 @@ class SearchActivity : ComponentActivity() {
                     }
                 }
             }
-            sheet.row(R.drawable.ic_info, getString(R.string.action_detail)) {
+            items += ActionItem(getString(R.string.action_detail), iconRes = R.drawable.ic_info) {
                 FileDetailActivity.start(this@SearchActivity, hit.vpath, hit.name, hit.size)
             }
-            sheet.show()
+            items += ActionItem(getString(R.string.action_cancel), onClick = {})
+            sheets.show {
+                ActionSheet(ActionSheetState(title = hit.name, items = items), onDismiss = { sheets.dismiss() })
+            }
         }
     }
 

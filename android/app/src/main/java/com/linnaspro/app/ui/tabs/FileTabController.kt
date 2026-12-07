@@ -579,7 +579,7 @@ class FileTabController(
                 }
             }
             // M27:加入合集(任意登录角色,含 viewer;合集是自己的数据)
-            actions += ctx.getString(R.string.ft_add_to_collection) to { CollectionPicker.show(host.scope, ctx, host.client, listOf(vp)) }
+            actions += ctx.getString(R.string.ft_add_to_collection) to { CollectionPicker.show(host.sheets, host.scope, ctx, host.client, listOf(vp)) }
             // M27:媒体库排除(仅管理员;属于系统级写,与服务端 /api/libs/media-hide 守卫一致)
             if (ServerConfig.sessionRole == "admin") {
                 val hidden = isMediaHidden(vp)
@@ -1082,7 +1082,7 @@ class FileTabController(
             }
         }
         // M27:加入合集
-        items += ActionItem(ctx.getString(R.string.ft_add_to_collection_plain), iconRes = R.drawable.ic_folder_add) { CollectionPicker.show(host.scope, ctx, host.client, vps) }
+        items += ActionItem(ctx.getString(R.string.ft_add_to_collection_plain), iconRes = R.drawable.ic_folder_add) { CollectionPicker.show(host.sheets, host.scope, ctx, host.client, vps) }
         // M27:批量媒体库排除(仅管理员)
         if (ServerConfig.sessionRole == "admin") {
             items += ActionItem(ctx.getString(R.string.ft_hide_media), iconRes = R.drawable.ic_folder) { batchMediaHide(vps, hidden = true) }
@@ -1284,16 +1284,23 @@ class FileTabController(
         if (vps.isEmpty()) return
         withVaultToken { token ->
             showVaultTargetPicker(token) { dest ->
-                val sheet = Sheet(
-                    ctx, ctx.getString(R.string.action_move_to_vault),
-                    ctx.getString(R.string.ft_vault_move_sub, vps.size, dest.ifBlank { ctx.getString(R.string.ft_root_dir) }),
-                )
-                sheet.primary(ctx.getString(R.string.ft_confirm_move_in)) {
-                    sheet.dismiss()
-                    importToVault(token, vps, dest)
+                host.sheets.show {
+                    ConfirmSheet(
+                        ConfirmSheetState(
+                            title = ctx.getString(R.string.action_move_to_vault),
+                            subtitle = ctx.getString(
+                                R.string.ft_vault_move_sub,
+                                vps.size,
+                                dest.ifBlank { ctx.getString(R.string.ft_root_dir) },
+                            ),
+                            confirmLabel = ctx.getString(R.string.ft_confirm_move_in),
+                            cancelLabel = ctx.getString(R.string.action_cancel),
+                            destructive = false,
+                            onConfirm = { importToVault(token, vps, dest) },
+                        ),
+                        onDismiss = { host.sheets.dismiss() },
+                    )
                 }
-                sheet.tonal(ctx.getString(R.string.action_cancel)) { sheet.dismiss() }
-                sheet.show()
             }
         }
     }

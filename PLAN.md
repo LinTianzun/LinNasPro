@@ -1,5 +1,8 @@
 # LinNasPro — 本地云盘/NAS 方案与版本路线图
 
+> **已完成（2026-12-07，T1 设计系统一致性第十一批，2.4.11 / vc222）**：把最后 8 个文件里的 11 处 View 版 `Sheet` 全部换成 Compose 弹层 —— `SearchActivity`(搜索结果动作单)、`LoginActivity`(切换服务器:地址表单 + 扫描结果列表,扫描改为「扫完列成一张单、点一台回填地址」两步)、`MaintenanceActivity`(维护设置:两个数字字段 + 跨字段校验)、`AlertsActivity`(告警详情 → `InfoSheet`)、`CollectionPicker`(加入合集:列表弹层 + 新建合集输入弹层,宿主由文件页通过 `SheetHost` 传入)、`ui/tabs/FileTabController`(移动进保险箱 → `ConfirmSheet`)、`ImageActivity`(图片详情 EXIF → `InfoSheet`)、`FavColActivity`(收藏夹/合集整理动作单,原为系统 `AlertDialog` 列表)。至此**全仓业务代码不再有 View 版 `Sheet` 构造**（只剩 `ScreenScaffold.kt` 里的类定义与 `ui/sheet/` 内部自用）。`SheetMigrationTest` 20 → 23 例，新增「全仓不再有 View 版弹层构造」全量扫描护栏。`:app:testDebugUnitTest` **622 例 0 失败**、lint 0 error、43 张视觉基线未变。
+
+
 > **合并说明（2026-12-05）**：本分支与 `main` 合并。`main` 侧的 Android 1.9.x（Compose 化、i18n 第四期、SSE 任务帧等 104 个提交）已合入代码，`main` 侧 Android 1.9.x 的逐条用户可见变更见 `main` 上原有 CHANGELOG 条目，本次合并只在顶部记录整合本身。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。原版确定 Go 服务端 + Kotlin 原生客户端的技术路线；本仓库在其上持续完善服务端能力、以 Vue 3 重写 Web 管理端，并对 Android 做渐进式现代化（分层 / 状态机 / Compose 试点）。仓库保留原版历史提交，原版仓库见上链接。
 

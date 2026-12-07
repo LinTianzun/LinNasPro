@@ -1,4 +1,10 @@
 package com.linnaspro.app
+import com.linnaspro.app.ui.sheet.InputSheet
+import com.linnaspro.app.ui.sheet.InputSheetState
+import com.linnaspro.app.ui.sheet.ListSheet
+import com.linnaspro.app.ui.sheet.ListSheetRow
+import com.linnaspro.app.ui.sheet.ListSheetState
+import com.linnaspro.app.ui.sheet.SheetHost
 
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
@@ -12,52 +18,93 @@ import kotlinx.coroutines.withContext
  */
 object CollectionPicker {
 
-    fun show(scope: CoroutineScope, ctx: Context, client: LinNasProClient, vpaths: List<String>) {
+    fun show(
+        sheets: SheetHost,
+        scope: CoroutineScope,
+        ctx: Context,
+        client: LinNasProClient,
+        vpaths: List<String>,
+    ) {
         if (vpaths.isEmpty()) { Snack.show(ctx.getString(R.string.ui_nothing_to_add)); return }
         scope.launch {
             val cols = withContext(Dispatchers.IO) {
                 runCatching { client.collectionsList() }.getOrDefault(emptyList())
             }
-            withContext(Dispatchers.Main) { showSheet(scope, ctx, client, cols, vpaths) }
+            withContext(Dispatchers.Main) { showSheet(sheets, scope, ctx, client, cols, vpaths) }
         }
     }
 
     private fun showSheet(
-        scope: CoroutineScope, ctx: Context, client: LinNasProClient,
-        cols: List<Collection>, vpaths: List<String>,
+        sheets: SheetHost,
+        scope: CoroutineScope,
+        ctx: Context,
+        client: LinNasProClient,
+        cols: List<Collection>,
+        vpaths: List<String>,
     ) {
-        val sheet = Sheet(ctx, "加入合集", "${vpaths.size} 项")
-        if (cols.isEmpty()) {
-            sheet.text(ctx.getString(R.string.ui_no_collections_yet_create_one))
-        } else {
-            cols.forEach { c ->
-                sheet.row(R.drawable.ic_folder, c.name, "${c.entries.size} 项") {
-                    addToCollection(scope, ctx, client, c.id, c.name, vpaths)
-                }
-            }
+        val rows = mutableListOf<ListSheetRow>()
+        rows += ListSheetRow(
+            title = ctx.getString(R.string.ui_new_collection),
+            iconRes = R.drawable.ic_folder_add,
+            onClick = { promptNewCollection(sheets, scope, ctx, client, vpaths) },
+        )
+        cols.forEach { c ->
+            rows += ListSheetRow(
+                title = c.name,
+                subtitle = c.entries.size.toString(),
+                iconRes = R.drawable.ic_folder,
+                onClick = { addToCollection(scope, ctx, client, c.id, c.name, vpaths) },
+            )
         }
-        sheet.section(ctx.getString(R.string.ui_new_collection))
-        sheet.input(ctx.getString(R.string.ui_collection_name))
-        sheet.primary(ctx.getString(R.string.ui_create_and_add)) {
-            val name = sheet.value()
-            if (name.isBlank()) { sheet.inputView()?.error = "请输入名称"; return@primary }
-            val inputName = name
-            sheet.dismiss()
-            scope.launch {
-                val created = withContext(Dispatchers.IO) {
-                    runCatching { client.collectionCreate(inputName) }.getOrNull()
-                }
-                withContext(Dispatchers.Main) {
-                    if (created == null) {
-                        Snack.show(ctx.getString(R.string.ui_creation_failed))
-                        return@withContext
-                    }
-                    addToCollection(scope, ctx, client, created.id, created.name, vpaths)
-                }
-            }
+        sheets.show {
+            ListSheet(
+                ListSheetState(
+                    title = ctx.getString(R.string.ft_add_to_collection_plain),
+                    subtitle = ctx.getString(R.string.batch_selected, vpaths.size),
+                    rows = rows,
+                    emptyText = if (cols.isEmpty()) ctx.getString(R.string.ui_no_collections_yet_create_one) else null,
+                    closeLabel = ctx.getString(R.string.action_cancel),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
+    }
+
+    /** 新建合集并立刻把这批 vpath 加进去(原来和列表同在一个 View 弹层里)。 */
+    private fun promptNewCollection(
+        sheets: SheetHost,
+        scope: CoroutineScope,
+        ctx: Context,
+        client: LinNasProClient,
+        vpaths: List<String>,
+    ) {
+        sheets.show {
+            InputSheet(
+                InputSheetState(
+                    title = ctx.getString(R.string.ui_new_collection),
+                    hint = ctx.getString(R.string.ui_collection_name),
+                    emptyError = "请输入名称",
+                    confirmLabel = ctx.getString(R.string.ui_create_and_add),
+                    cancelLabel = ctx.getString(R.string.action_cancel),
+                    onConfirm = { inputName ->
+                        sheets.dismiss()
+                        scope.launch {
+                            val created = withContext(Dispatchers.IO) {
+                                runCatching { client.collectionCreate(inputName) }.getOrNull()
+                            }
+                            withContext(Dispatchers.Main) {
+                                if (created == null) {
+                                    Snack.show(ctx.getString(R.string.ui_creation_failed))
+                                } else {
+                                    addToCollection(scope, ctx, client, created.id, created.name, vpaths)
+                                }
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     private fun addToCollection(

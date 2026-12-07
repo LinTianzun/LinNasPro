@@ -565,3 +565,9 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - 坑：`ListSheetRow.onClick` 无默认值，纯展示行也要显式 `onClick = {}`，否则 `No value passed for parameter 'onClick'`。
 - `SheetMigrationTest` 17 → 20 例（新增四页无 View 弹层、库编辑用表单+开关行、存储与日志只读内容用 Compose 面板）。
 - 验证：`619 例 0 失败`、lint 0 error、43 张基线未变。
+
+### T1 设计系统一致性第十一批（2.4.11 / versionCode 222）
+
+- 收口最后 11 处 View 版 `Sheet`：`SearchActivity`、`LoginActivity`、`MaintenanceActivity`、`AlertsActivity`、`CollectionPicker`、`ui/tabs/FileTabController`、`ImageActivity`、`FavColActivity`。
+- 新增 `SheetMigrationTest` 3 例（含「全仓不再有 View 版弹层构造」的全量目录扫描），累计 23 例。
+- 遗留（不在本批）：`FavColActivity.promptRename` / `moveToFolderDialog` 仍用 `AlertDialog`（不是 `Sheet`，属下一轮「对话框统一」）；`PlayerController` 的「更多 / 选集」两个 `BottomSheetDialog`；`ScreenScaffold.kt` 里的 `Sheet` 类本身等全仓清零后再删。

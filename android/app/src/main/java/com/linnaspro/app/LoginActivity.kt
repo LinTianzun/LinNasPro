@@ -1,4 +1,5 @@
 package com.linnaspro.app
+import com.linnaspro.app.domain.NetworkSafety
 import com.linnaspro.app.ui.sheet.FormAction
 import com.linnaspro.app.ui.sheet.FormActionStyle
 import com.linnaspro.app.ui.sheet.FormField

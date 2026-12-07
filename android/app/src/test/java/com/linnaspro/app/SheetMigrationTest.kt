@@ -235,4 +235,47 @@ class SheetMigrationTest {
         assertTrue("日志详情应是信息弹层", audit.contains("InfoSheet("))
         assertTrue("日志筛选应是单选弹层", audit.contains("ChoiceSheet(") && audit.contains("ChoiceOption("))
     }
+
+    @Test
+    fun 第十一批七页与收藏页都没有View弹层了() {
+        val noViewSheet = Regex("(?<![A-Za-z])Sheet\\(")
+        for (name in listOf(
+            "SearchActivity.kt", "LoginActivity.kt", "MaintenanceActivity.kt", "AlertsActivity.kt",
+            "ImageActivity.kt", "FavColActivity.kt",
+        )) {
+            val text = src(name)
+            assertFalse("$name 仍在 new View 版弹层", noViewSheet.containsMatchIn(text))
+            assertTrue("$name 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+        }
+        // CollectionPicker 是 object,宿主由调用方(文件页)传入,不自己持有字段
+        assertFalse("CollectionPicker 仍在 new View 版弹层", noViewSheet.containsMatchIn(src("CollectionPicker.kt")))
+        val fileTab = src("ui/tabs/FileTabController.kt")
+        assertFalse("文件页仍在 new View 版弹层", noViewSheet.containsMatchIn(fileTab))
+        assertTrue("保险箱移动应走确认弹层", fileTab.contains("ConfirmSheetState("))
+    }
+
+    @Test
+    fun 全仓不再有View版弹层构造() {
+        val noViewSheet = Regex("(?<![A-Za-z])Sheet\\(")
+        val offenders = mutableListOf<String>()
+        mainDir().walkTopDown().filter { it.isFile && it.name.endsWith(".kt") }.forEach { f ->
+            val rel = f.relativeTo(mainDir()).path.replace('\\', '/')
+            if (rel == "ScreenScaffold.kt") return@forEach   // Sheet 类本身的定义所在
+            if (rel.startsWith("ui/sheet/")) return@forEach   // Compose 弹层实现内部
+            if (noViewSheet.containsMatchIn(f.readText())) offenders += rel
+        }
+        assertTrue("还有页面在用 View 版 Sheet:$offenders", offenders.isEmpty())
+    }
+
+    @Test
+    fun 加入合集与服务器切换用Compose弹层() {
+        val picker = src("CollectionPicker.kt")
+        assertTrue("加入合集应是列表弹层", picker.contains("ListSheet(") && picker.contains("ListSheetRow("))
+        assertTrue("新建合集应是输入弹层", picker.contains("InputSheet(") && picker.contains("InputSheetState("))
+        assertTrue("加入合集必须由 SheetHost 托管", picker.contains("sheets: SheetHost"))
+        val login = src("LoginActivity.kt")
+        assertTrue("服务器地址应是表单弹层", login.contains("FormSheet(") && login.contains("FormField("))
+        assertTrue("扫描结果应是列表弹层", login.contains("ListSheet("))
+        assertTrue("公网地址仍要提示", login.contains("isPubliclyReachable"))
+    }
 }
