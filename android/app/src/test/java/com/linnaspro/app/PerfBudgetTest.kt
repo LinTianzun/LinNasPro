@@ -79,6 +79,42 @@ class PerfBudgetTest {
     }
 
     @Test
+    fun uiLayerNeverBlocksMainThread() {
+        // T-06 follow-up: the 1s tick used to runBlocking twice per second on the
+        // main thread (SQLite reads via TransferStore/OfflineStore, which are
+        // runBlocking internally). All UI-layer reads now go through withContext(IO).
+        val candidates = listOf(
+            File("src/main/java/com/linnaspro/app/ui"),
+            File("app/src/main/java/com/linnaspro/app/ui"),
+            File("../app/src/main/java/com/linnaspro/app/ui"),
+        )
+        val uiDir = candidates.firstOrNull { it.isDirectory }
+            ?: throw AssertionError("cannot locate ui dir (cwd=${File(".").absolutePath})")
+        val offenders = uiDir.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .flatMap { f ->
+                f.readText().lines()
+                    .filter {
+                        it.isNotBlank() &&
+                            !it.trimStart().startsWith("//") &&
+                            !it.trimStart().startsWith("/*") &&
+                            !it.trimStart().startsWith("*") && // block-comment continuation lines
+                            it.contains("runBlocking")
+                    }
+                    .map { "${f.name}: ${it.trim()}" }
+            }
+        assertTrue(
+            "UI layer must not call runBlocking on the main thread, offenders=${offenders.toList()}",
+            offenders.toList().isEmpty(),
+        )
+        val transferSrc = readMain("java/com/linnaspro/app/ui/tabs/TransferTabController.kt")
+        assertTrue(
+            "TransferTabController DB reads must hop to IO",
+            transferSrc.contains("withContext(Dispatchers.IO)"),
+        )
+    }
+
+    @Test
     fun failedUploadsArePushedNotPolled() {
         val src = readMain("java/com/linnaspro/app/ui/tabs/FileTabController.kt")
         assertTrue(src.contains("observeFailedCount"))
