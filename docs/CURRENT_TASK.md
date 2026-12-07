@@ -4,6 +4,10 @@
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 
+- **2026-12-08 2.4.25 / vc236（四路审查 P1 清零）**：相册备份按 API 分支查询（老系统不再静默 0 张）+ 失败不推进水位线、
+  筛选态全选只选可见行、`loadDir` 加请求代号、上传出队后暂停/取消生效、续传落空退化为读丢弃、换字幕保留播放意图、
+  睡眠定时回前台重挂、锁定保险箱即取消在飞任务并清 `vault_dl`、保险箱列表不再吞异常；新增 `P1RegressionTest`（10 例）。
+  下一步：P2（`takePersistableUriPermission`、`clearAll` 删盘上文件、`FLAG_SECURE`、音轨选择、字幕开关持久化、画中画）。
 - **2026-12-08 2.4.24 / vc235（播放页双皮肤）**：深色主题=纯黑（逐值不变），浅色主题=页面底/面板/卡片/文字走主题色，
   叠在画面上的控制条仍为半透明白色（视频恒黑，浅色玻璃不可读）；新增 `PlayerPalette` 纯函数与 `LocalPlayerPalette`，
   播放页写死色清零；测试 `PlayerPaletteTest`（2 例）+ `PlayerThemeSnapshotTest`（4 张）。下一步：修 4 路审查的 P1

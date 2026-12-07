@@ -1,3 +1,24 @@
+> **已完成（2026-12-08，四路审查 P1 清零，2.4.25 / versionCode 236）**
+> 依据同日 4 路只读审查（files / player / vault / data）给出的 10 条 P1：
+> - **相册备份静默失败**：`PhotoBackup.queryNewMedia()` 的 `RELATIVE_PATH` 是 API 29+ 列，minSdk 24 上抛
+>   `IllegalArgumentException` 被 `catch(_: Exception)` 吞掉 → 整机备份「成功但 0 张」。改为 29+ 用 `RELATIVE_PATH`、
+>   24–28 用 `MediaColumns.DATA`（`@Suppress DEPRECATION`），查询异常记 `lastQueryError` 并让上层 `setLastResult`
+>   + `reportBackup(state = "failed")` + `Result.retry()`；提示文案进 `R.string.backup_query_failed`。
+> - **失败照片永久跳过**：上传失败分支仍 `lastTs = maxOf(...)`。新增 `stalled` 冻结位，失败时只 `failed++` 不动水位线
+>   （重复上传由服务端 `isUploaded` 指纹挡住）。
+> - **筛选态全选误删**：`selectAllFiles()` 由未过滤全集改为 `listState.rows`（真正渲染的筛选结果）。
+> - **切目录竞态**：`loadDir()` 加 `dirGen` 代号，响应应用前 `if (gen != dirGen) return@withContext`，`showRoot()` 也 `dirGen++`。
+> - **暂停落空**：`UploadService` 拿到并发槽后重新检查 `ST_PAUSED/ST_CANCELLED` 并 `slots.release(); continue`，`uploadTask` 入口同守卫。
+> - **续传错位写坏文件**：`ClientUpload` 的 `skip` 返回 ≤0 时不再 `break`，退化为按需 `read` 丢弃补齐，不足则 `IOException`。
+> - **换字幕暂停视频**：`applySubtitle` 先存 `wasPlaying` 再 `setMediaItem/prepare`，之后按 `wasPlaying` 恢复。
+> - **睡眠定时切后台失效**：`PlayerSleepTimer.resumeTicking()`（`cancel()` 保留 `endsAt`），`PlayerController.onStart` 里重挂。
+> - **锁定后任务仍在写明文**：`VaultActivity.lockNow()` 先 `lifecycleScope.coroutineContext.cancelChildren()`，再清
+>   `vaultEntries`、删 `cacheDir/vault_dl`，服务端 `vaultLock` 异步化。
+> - **保险箱吞异常**：`ClientVault.vaultList()` 不再 `catch(_: Exception) { emptyList() }`，让 401 上抛给
+>   `VaultActivity.loadList()` 的会话失效兜底。
+> - **护栏**：新增 `P1RegressionTest`（10 例源码护栏）并登记 `AGENTS.md`。
+> - **验证**：110 suite / 688 例 0 失败；lint 0 error / 78 warning；47 张视觉基线未变；产物 2.4.25。
+
 > **已完成（2026-12-08，播放页双皮肤，2.4.24 / versionCode 235）**
 > - **新增 `ui/player/PlayerPalette.kt`**：`PlayerPalette` / `PlayerGlass` 数据类 + `LocalPlayerPalette`，核心是纯函数
 >   `playerPaletteFor(lin: LinNasColors)`；深色分支**逐值等于历史值**（pageBg 纯黑、面板 `0xE61C2028…0xD90E1015`、

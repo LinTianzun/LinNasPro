@@ -29,7 +29,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | 1.18.38 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.24（versionCode 235） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.25（versionCode 236） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.8 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -114,7 +114,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
   - `SecurityHardeningTest`（Android）：跨主机重定向必须剥凭据头、设备标识必须是随机值而非 FROM ANDROID_ID 派生、
     `ShareReceiver` 不得再声明 `text/plain` 且纯文字来源必须有页面提示、广播发现的服务器必须标「未验证」并二次确认；
   - `DialogsAndInputGuardTest`（Android）：业务代码不得再用 AppCompat `AlertDialog`、View 版 `Sheet` 类不得复活、
-    登录密码框必须禁自动填充与输入法学习、相册备份必须排除截图与下载目录。
+    登录密码框必须禁自动填充与输入法学习、相册备份必须排除截图与下载目录；
+  - `P1RegressionTest`（Android）：相册查询必须按 API 分支（29+ `RELATIVE_PATH` / 24-28 `DATA`）且失败不得静默、
+    备份失败不得推进水位线、全选只选筛选后可见行、`loadDir` 必须校验请求代号、出队后暂停/取消必须生效、
+    续传定位失败必须退化为读丢弃、换字幕必须保留播放意图、睡眠定时回前台必须重挂、锁定必须取消在飞任务并清临时明文、
+    保险箱列表不得吞异常。
   新增同类护栏请一并登记于此；棘轮基线只在迁移完成后下调。
 - **虚拟路径与防穿越**：所有文件访问走 `/libN/...` 虚拟路径，经 `Config.Resolve` 校验；不要绕过。
 - **权限模型**：角色 `admin / user / viewer`；新增写接口要在 `security.go` 的 `authorize` 中正确守卫。

@@ -710,3 +710,21 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
   12. `ClientVault.kt:37` 吞掉所有异常返回空列表 → 会话失效回退成死代码，用户只看到「保险箱是空的」；
   13. `ShareReceiverActivity.kt:466` 未 `takePersistableUriPermission` 就入队 → 后台 `SecurityException`；
   14. 全仓 `FLAG_SECURE` 0 处、无退后台自动锁定；`OfflineStore.kt:267-270` `clearAll` 只清表不删盘上文件。
+
+### 第二十一批（2.4.25 / versionCode 236，2026-12-08）：四路审查 P1 清零
+上批记的 14 条里，10 条 P1 已修（详见 `PLAN.md` 同版本段与 `P1RegressionTest`）：
+1. `PhotoBackup.kt` 相册查询按 API 分支（29+ `RELATIVE_PATH` / 24-28 `DATA`）+ 失败上报 `R.string.backup_query_failed`；
+2. `PhotoBackup.kt` 失败不推进 `lastTs`（`stalled` 冻结位）；
+3. `FileTabController.selectAllFiles()` 只选 `listState.rows`；
+4. `FileTabController.loadDir()` 加 `dirGen` 代号；
+5. `UploadService` 拿到并发槽后复核 `ST_PAUSED/ST_CANCELLED`；
+6. `ClientUpload` 续传 `skip` 落空退化为 `read` 丢弃；
+7. `PlayerController.applySubtitle()` 保留 `wasPlaying`；
+8. `PlayerSleepTimer.resumeTicking()` + `onStart` 重挂；
+9. `VaultActivity.lockNow()` 取消在飞任务 + 清 `vault_dl` + 清 `vaultEntries`；
+10. `ClientVault.vaultList()` 不再吞异常。
+
+**仍未做（P2）**：`ShareReceiverActivity` 未 `takePersistableUriPermission`（后台必 `SecurityException`）、
+`OfflineStore.clearAll()` 只清表不删盘上文件、全仓 `FLAG_SECURE` 0 处与退后台自动锁定、播放器无音轨选择、
+字幕开关不持久化、`onUserLeaveHint` 画中画未实现、`OfflineDownloader` 重启后不自动续传、
+`TransferService` 进度 `total` 先算后归零、`MediaTabController` 翻页失败无法重试。
