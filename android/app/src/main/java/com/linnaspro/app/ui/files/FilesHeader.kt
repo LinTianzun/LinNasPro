@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.common.EmptyKind
+import com.linnaspro.app.ui.common.EmptyStateView
 
 /**
  * Phase B③-5a:文件 Tab 顶部区(面包屑 / 全库 / 排序 / 视图切换 / 搜索框)、空状态与多选操作条。
@@ -285,76 +287,26 @@ private fun SearchEntry(
     }
 }
 
-/** 目录为空时的插画 + 两行文案。 */
+/** 目录为空时的空态:统一走 `EmptyStateView`(筛选把结果滤空时额外给「清空筛选」出口)。 */
 @Composable
 fun FilesEmptyState(
     modifier: Modifier = Modifier,
     filtered: Boolean = false,
     onClearFilters: (() -> Unit)? = null,
 ) {
-    val colors = LocalLinNasColors.current
-    Column(
+    EmptyStateView(
+        kind = if (filtered) EmptyKind.Search else EmptyKind.Files,
+        title = stringResource(
+            if (filtered) R.string.files_empty_filtered_title else R.string.files_empty_title,
+        ),
+        hint = stringResource(
+            if (filtered) R.string.files_empty_filtered_hint else R.string.files_empty_hint,
+        ),
+        actionLabel = if (filtered && onClearFilters != null) stringResource(R.string.ui_clear_filters) else null,
+        onAction = onClearFilters,
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(108.dp)) {
-            // 同心圆直接用 Compose 画:bg_empty 是 layer-list,Compose 的 painterResource 只支持矢量/位图,
-            // 直接引用会在「空目录」时抛 IllegalArgumentException 把页面打崩(v1.8.80 真机复现)。
-            Box(
-                Modifier
-                    .size(84.dp)
-                    .background(colors.surfaceHigh.copy(alpha = 0.45f), CircleShape),
-            )
-            Box(
-                Modifier
-                    .size(58.dp)
-                    .background(colors.surfaceHigh.copy(alpha = 0.7f), CircleShape),
-            )
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .background(colors.outline, CircleShape),
-            )
-            Icon(
-                painter = painterResource(R.drawable.ic_folder),
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(28.dp),
-            )
-        }
-        Text(
-            text = stringResource(
-                if (filtered) R.string.files_empty_filtered_title else R.string.files_empty_title,
-            ),
-            color = colors.text,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 14.dp),
-        )
-        Text(
-            text = stringResource(
-                if (filtered) R.string.files_empty_filtered_hint else R.string.files_empty_hint,
-            ),
-            color = colors.textDim,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        // A-14:筛选把结果滤空时给一个直接出口,不用用户去「更多 → 筛选」里逐个关。
-        if (filtered && onClearFilters != null) {
-            Text(
-                text = stringResource(R.string.ui_clear_filters),
-                color = colors.primary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .padding(top = 12.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onClearFilters() }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-            )
-        }
-    }
+        centerVertically = true,
+    )
 }
 
 /** C6:选择态顶栏(已选 N / 全选 / 取消),与原浏览头部互斥显示。 */

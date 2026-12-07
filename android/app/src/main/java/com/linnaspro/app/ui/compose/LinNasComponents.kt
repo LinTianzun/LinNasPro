@@ -24,6 +24,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.common.EmptyKind
+import com.linnaspro.app.ui.common.EmptyStateView
 
 /**
  * B3 组件沉淀 —— 跨 Compose 页面共享的 UI 组件库。
@@ -47,21 +49,16 @@ fun SectionHeader(text: String) {
     }
 }
 
-/** 空状态:圆形占位 + 标题 + 提示(原 Wol/Sessions 私有 EmptyState)。 */
+/** 空状态:统一走 `EmptyStateView`(插画 + 标题 + 提示),不再是各页面自己画的圆占位。 */
 @Composable
 fun EmptyState(title: String, hint: String) {
-    val lin = LocalLinNasColors.current
-    Box(Modifier.fillMaxSize(), Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                Modifier.size(88.dp).background(Color.Transparent, CircleShape)
-                    .background(lin.surfaceHigh, CircleShape),
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(title, color = lin.text, fontSize = 15.sp)
-            Text(hint, color = lin.textDim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 32.dp))
-        }
-    }
+    EmptyStateView(
+        kind = EmptyKind.Generic,
+        title = title,
+        hint = hint,
+        modifier = Modifier.fillMaxSize(),
+        centerVertically = true,
+    )
 }
 
 /** 确认对话框(原 Wol/Sessions 私有 ConfirmDialog)。destructive=true 时确认按钮用 danger 色。 */

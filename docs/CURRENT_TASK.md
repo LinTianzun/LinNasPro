@@ -4,6 +4,7 @@
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 
+- **T1 设计系统一致性 · 第三批（Android 2.4.3 / vc214）已完成**：① 空态 4 套统一——`ui/common/EmptyState.kt` 抽出 `EmptyStateBody` + 新 `EmptyStateView`，`EmptyKind` 增 `Trash` 插画，文件页 / 媒体库 / 回收站 / 会话唤醒页全部改为委托（筛选无结果时给「清空筛选」按钮）；② `ThemeColors.color` 缺属性时 debug 打日志、不再静默兜底（复核确认 `isDark` 早已取自 `luminance(ink)`，评审那条已不成立）；③ `InputSheet` 文本改 `rememberSaveable`（旋转屏幕不丢输入）。新增 `EmptyStateTest` 6 例与两张空态快照；599 例 0 失败、lint 0 error、43 张基线全绿。下一批：`Sheet(ctx` 剩余的 70+ 处 View 弹层继续 Compose 化、`LinNasRadius`/`LinNasSpace` 铺开到其余页面、无缩放/动效项。
 ## 进行中
 
 - **T1 设计系统一致性 · 第二批（Android 2.4.2 / vc213）已完成**：轻提示从系统 `Toast` 换成 App 内 `Snackbar`——新增 `Snack.kt`（跟踪当前可见 Activity、12dp 圆角 + `lSurfaceHigh` 底 + `lOutline` 描边、跟随十套主题、不压底部导航；后台无窗口时自动退回 Toast），24 个文件 24 处调用统一迁移，`SnackTest` 4 例护栏（`src/main` 不得再出现 `Toast.makeText`）。591 例 0 失败、lint 0 error、41 张快照未变。下一批：空态 4 套统一、`ThemeColors` 兜底灰、`rememberSaveable`。

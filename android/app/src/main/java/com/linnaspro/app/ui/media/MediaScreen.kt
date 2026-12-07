@@ -55,6 +55,7 @@ import com.linnaspro.app.R
 import com.linnaspro.app.Haptics
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.common.EmptyIllustration
+import com.linnaspro.app.ui.common.EmptyStateView
 import com.linnaspro.app.ui.common.EmptyKind
 import com.linnaspro.app.ui.common.linShimmer
 import com.linnaspro.app.compose.linCardBackground
@@ -688,36 +689,18 @@ private fun Skeleton() {
     }
 }
 
-/** 空态:插画图标 + 标题 + 提示 + 重试(服务端起晚了时用户可手动再试)。 */
+/** 空态:统一走 `EmptyStateView`(插画 + 标题 + 提示 + 重试,服务端起晚了用户可手动再试)。 */
 @Composable
 private fun EmptyState(onRetry: () -> Unit) {
-    val colors = LocalLinNasColors.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        EmptyIllustration(EmptyKind.Media)
-        Text(
-            text = stringResource(R.string.media_empty_title),
-            color = colors.text,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 14.dp),
-        )
-        Text(
-            text = stringResource(R.string.media_empty_hint),
-            color = colors.textDim,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        TextButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) {
-            Text(stringResource(R.string.search_retry), color = colors.primary, fontSize = 13.sp)
-        }
-    }
+    EmptyStateView(
+        kind = EmptyKind.Media,
+        title = stringResource(R.string.media_empty_title),
+        hint = stringResource(R.string.media_empty_hint),
+        actionLabel = stringResource(R.string.search_retry),
+        onAction = onRetry,
+        modifier = Modifier.fillMaxSize(),
+        centerVertically = true,
+    )
 }
 
 /** 错误态:加载失败 + 重试。 */

@@ -41,6 +41,8 @@ import com.linnaspro.app.Library
 import com.linnaspro.app.R
 import com.linnaspro.app.TrashItem
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.common.EmptyKind
+import com.linnaspro.app.ui.common.EmptyStateView
 
 /**
  * B③-6:回收站列表与占位由 Compose 渲染(替换 `activity_trash.xml` + `item_file.xml`)。
@@ -507,30 +509,12 @@ private fun FooterActions(enabled: Boolean, onRestoreAll: () -> Unit, onEmpty: (
 
 @Composable
 private fun EmptyState() {
-    val colors = LocalLinNasColors.current
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 44.dp, bottom = 44.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_trash_bin),
-            contentDescription = null,
-            tint = colors.textDim.copy(alpha = 0.7f),
-            modifier = Modifier.size(40.dp),
-        )
-        Text(
-            text = stringResource(R.string.trash_empty_hint),
-            color = colors.textDim,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(top = 12.dp),
-        )
-        Text(
-            text = stringResource(R.string.trash_default_hint),
-            color = colors.textDim.copy(alpha = 0.85f),
-            fontSize = 12.sp,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-    }
+    EmptyStateView(
+        kind = EmptyKind.Trash,
+        title = stringResource(R.string.trash_empty_hint),
+        hint = stringResource(R.string.trash_default_hint),
+        verticalPadding = 44.dp,
+    )
 }
 
 // ---------- 分类色图标砖 ----------

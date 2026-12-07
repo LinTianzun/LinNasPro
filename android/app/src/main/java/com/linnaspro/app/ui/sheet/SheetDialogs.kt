@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,7 +89,8 @@ data class ConfirmSheetState(
 @Composable
 fun InputSheet(state: InputSheetState, onDismiss: () -> Unit) {
     val lin = LocalLinNasColors.current
-    var text by remember(state) { mutableStateOf(state.initial) }
+    // 输入内容用 rememberSaveable:旋转屏幕 / 进程重建后不丢用户已经打好的字。
+    var text by rememberSaveable(state) { mutableStateOf(state.initial) }
     var error by remember(state) { mutableStateOf<String?>(null) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {

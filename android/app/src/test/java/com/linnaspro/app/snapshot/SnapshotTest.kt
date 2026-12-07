@@ -37,6 +37,8 @@ import com.linnaspro.app.ThemeStore
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.domain.MediaFolderState
+import com.linnaspro.app.ui.common.EmptyKind
+import com.linnaspro.app.ui.common.EmptyStateView
 import com.linnaspro.app.ui.files.FilesHeaderBar
 import com.linnaspro.app.ui.files.FilesHeaderState
 import com.linnaspro.app.ui.files.FilesList
@@ -113,6 +115,55 @@ class SnapshotTest {
             }
         }
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
+    }
+
+    // --------------------------------------------- 空态(文件 / 筛选无结果)
+    @Test
+    fun emptyStatesFiles() {
+        capture("empty_states") {
+            Column(Modifier.fillMaxSize()) {
+                EmptyStateView(
+                    kind = EmptyKind.Files,
+                    title = "还没有文件",
+                    hint = "从右下角上传，或新建文件夹",
+                    modifier = Modifier.fillMaxWidth().height(300.dp),
+                    centerVertically = true,
+                )
+                EmptyStateView(
+                    kind = EmptyKind.Search,
+                    title = "没有匹配的文件",
+                    hint = "试试放宽类型、大小或时间筛选",
+                    actionLabel = "清空筛选",
+                    onAction = {},
+                    modifier = Modifier.fillMaxWidth().height(300.dp),
+                    centerVertically = true,
+                )
+            }
+        }
+    }
+
+    // --------------------------------------------- 空态(回收站 / 媒体库)
+    @Test
+    fun emptyStatesLibrary() {
+        capture("empty_states_2") {
+            Column(Modifier.fillMaxSize()) {
+                EmptyStateView(
+                    kind = EmptyKind.Trash,
+                    title = "回收站是空的",
+                    hint = "删除的文件会先放进这里",
+                    verticalPadding = 60.dp,
+                )
+                EmptyStateView(
+                    kind = EmptyKind.Media,
+                    title = "媒体库还是空的",
+                    hint = "去「文件」里看看吧",
+                    actionLabel = "重试",
+                    onAction = {},
+                    modifier = Modifier.fillMaxWidth().height(300.dp),
+                    centerVertically = true,
+                )
+            }
+        }
     }
 
     // ---------------------------------------------------------------- 首页

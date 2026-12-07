@@ -464,3 +464,23 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **护栏**：新增 `SnackTest.kt` 4 例（`不再直接用Toast`、`Snack只在拿不到Activity时退回Toast`、`应用启动时注册Snack`、`提示调用点已经迁移`）。
 - **验证**：`:app:testDebugUnitTest :app:lintDebug` 591 例 0 失败、lint 0 error；`verifyRoborazziDebug` 41 张基线逐像素未变。
 - **未做（下一批）**：空态 4 套统一（`ui/common/EmptyStateCard` 插画版 / `ui/compose/LinNasComponents.EmptyState` 圆占位版 / `ui/trash/TrashScreen.EmptyState` 图标版 / `FilesEmptyState` 筛选空态）、`ThemeColors` 兜底灰 `0xFF88919F`、`rememberSaveable` 0 次、`LinNasRadius`/`LinNasSpace` 继续铺开。
+
+### T1 设计系统一致性第三批（2.4.3 / versionCode 214）
+
+覆盖评审 布局样式 #10（空态 3 套）、#22（`ThemeColors` 兜底灰）、#15（`rememberSaveable` 0 次）。
+
+- **空态统一**：`ui/common/EmptyState.kt` 抽出私有 `EmptyStateBody(kind, title, hint, actionLabel, onAction, titleSize)` 与新的 `EmptyStateView(...)`（页面级、不带卡片底，支持 `verticalPadding` 与 `centerVertically`）；`EmptyKind` 新增 `Trash`（Canvas 画桶身 / 桶盖提手 / 两条竖纹）。四套旧空态改为委托，逐条：
+
+  | 旧实现 | 新实现 |
+  |---|---|
+  | `ui/compose/LinNasComponents.kt` `EmptyState(title, hint)`（88dp 圆占位 + 纯文字，会话 / 唤醒页用） | `EmptyStateView(EmptyKind.Generic, …)`，`centerVertically = true` |
+  | `ui/media/MediaScreen.kt` `EmptyState(onRetry)`（已用插画） | `EmptyStateView(EmptyKind.Media, …, actionLabel = search_retry)` |
+  | `ui/trash/TrashScreen.kt` `EmptyState()`（`ic_trash_bin` 图标版） | `EmptyStateView(EmptyKind.Trash, …, verticalPadding = 44.dp)` |
+  | `ui/files/FilesHeader.kt` `FilesEmptyState(...)`（同心三层圆 + 文件夹图标） | `EmptyStateView(EmptyKind.Files / Search, …, actionLabel = ui_clear_filters)` |
+
+- **胶囊按钮的坑（值得记）**：动作胶囊最初沿用「背景画在 `Text` 的 modifier 上」的写法，在高度受限的容器里会被压成 4px 高的一条线（`heightIn` 会被父级 `maxHeight` 强制收缩）。改为背景画在 `Box` 上 + `heightIn(min = 34.dp)` + 内层 `Text(maxLines = 1)`；同时快照容器要给足高度（模板里每格 300dp），否则仍然是「容器太矮」而不是组件本身的问题。
+- **主题兜底**：`ThemeColors.color` 先 `ta.hasValue(0)`，缺失时 `BuildConfig.DEBUG` 下 `Log.w("ThemeColors", "missing theme attribute 0x…")`（日志必须用英文字面量，否则触发 i18n 护栏）再回落 `0xFF88919F`。**复核结论**：评审「兜底灰导致 `isDark` 误判」已不成立——`compose/LinNasColors.kt:26` 是 `val isDark get() = luminance(ink) < 0.5f`，不经过 `ThemeColors`；真实风险是「属性缺失时静默变灰」，已用日志暴露。
+- **`rememberSaveable`**：`ui/sheet/SheetDialogs.kt` 的 `InputSheet` 文本 `remember(state)` → `rememberSaveable(state)`。其余页面的滚动位置本由 `rememberLazyListState`（内部即 saveable）保存，无需改。
+- **护栏**：新增 `android/app/src/test/java/com/linnaspro/app/EmptyStateTest.kt` 6 例——`空态插画只有一个实现`（全仓只有 `EmptyState.kt` 有 `fun EmptyIllustration(`）、`四套页面空态都委托EmptyStateView`（且不得再出现 `EmptyIllustration(`）、`回收站有独立插画分支`、`主题属性缺失时不静默兜底`（必须 `hasValue(0)` + `BuildConfig.DEBUG` + `Log.w(`）、`输入弹层文本可保存`、`暗色判定来自主题底色`（必须含 `luminance(ink)`）。
+- **快照**：新增 `empty_states.png`（文件空态 + 筛选无结果带「清空筛选」）与 `empty_states_2.png`（回收站 + 媒体库带「重试」），均人工目视核对；41 张旧基线未变。
+- **验证**：`:app:testDebugUnitTest :app:lintDebug :app:verifyRoborazziDebug` BUILD SUCCESSFUL，**599 例 0 失败**、lint 0 error。
