@@ -239,7 +239,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | T-16 | Web 按钮双轨归一（372 raw → LnBtn） | web | M | **进行中**（2026-12-07，棘轮护栏已立，全量迁移分批进行） | 存量只减不增 |
 | T-17 | Web 错误态三态组件统一（LnErrorState 推广） | web | M | **已完成**（2026-12-07，第一批：ComboView 主错误块与展平区错误块改 LnErrorState，Breadcrumb 加载文字改 LnSpinner；toast 型与媒体内嵌错误保持就地） |
 | T-18 | Web 卡片归一（LnCard 推广） | web | M | **进行中**（2026-12-07，第一批：DevicesView dvcard 归一；MusicView 两大卡已在用 LnCard，其余按文件分批） |
-| T-19 | Android Compose typography 统一引用 LinNasType（清离格 sp） | android | M | 待办 |
+| T-19 🔧 | Android Compose typography 统一引用 LinNasType（清离格 sp） | android | M | **已完成**（2026-12-07，ui/ 44 屏 396 处裸 fontSize 收敛到八档令牌，离格清零） | 字号密度统一，跨屏一致 |
 | T-20 | Android 双轨迁移排期（引用 `CURRENT_TASK.md` 的 T1 批次） | android | L | 待办 |
 
 ### P3 — 技术债 / i18n / 测试 / 文档
@@ -291,7 +291,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | T-16 | 372 个 raw `<button>` vs 206 个 `LnBtn` | 按钮样式双轨：hover/disabled/loading 表现不一，a11y 属性漏配 | 统一 LnBtn，视觉与可达性一致 |
 | T-17 | `LnErrorState` 仅 2 文件；`Breadcrumb.vue:180` 裸「加载中…」 | 错误/空/加载三态表现不一，失败时用户不知道发生了什么 | 三态组件统一，失败可自助恢复 |
 | T-18 | 219 个 raw card div vs `LnCard` 7 文件 | 卡片圆角/阴影/间距三套规格并存 | 统一 LnCard，规格单一来源 |
-| T-19 | Android 50 文件 `N.sp` 字面量（19/16/18/14sp 离格）；`LinNasType` 仅 9 文件引用 | Compose 字号绕开设计系统，跨屏密度不一 | typography 统一引用，离格清零 |
+| T-19 | Android 50 文件 `N.sp` 字面量（19/16/18/14sp 离格）；`LinNasType` 仅 9 文件引用（已修：ui/ 44 屏 396 处裸 fontSize 收敛到八档令牌，离格清零） | Compose 字号绕开设计系统，跨屏密度不一 | typography 统一引用，离格清零 |
 | T-20 | legacy Activity（FavColActivity 2003 / SpaceActivity 1516 / VaultActivity 1509 行）与 Compose 屏并存 | 两套顶部栏/对话框/主题路径都要维护，改一处漏一处 | 按 `CURRENT_TASK.md` 的 T1 批次单轨迁移 |
 
 ### P3
@@ -330,6 +330,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | **T-36**（UI 归一与竞态守护批） | **T-17**：ComboView 主错误块与展平区错误块改 `LnErrorState`（保留 data-testid 与 busy/retry 语义），Breadcrumb 裸「加载中…」改 `LnSpinner`；toast 型与媒体内嵌错误保持就地。**T-18**：DevicesView `dvcard` 归一为 `LnCard`（保留修饰类与 title），MusicView 两大卡已在用。**T-25**：新增 `web/e2e/race-scenarios.spec.ts`——切页竞态（`/api/ls` 延迟 600ms 制造在途窗口，断言列表一致无重复行）、断网竞态（abort → 快速落错误态而非无限挂起，恢复后重试出列表）、双端同文件（双 context，B 开详情时 A 端删除，B 详情不崩可关闭）。**T-27**：`LnModal.vue` 焦点圈闭（见上）。 | Vitest 54 文件 376/376、vue-tsc 无错、全量 e2e 178/178（含新增 3 例） |
 | **T-37**（Android 服务层测试批） | **T-24**：新增 `UploadServiceStateMachineTest`（12 例：入队/暂停/恢复/取消/restore 语义——RUNNING/QUEUED 恢复为已暂停、完成与取消丢弃/clearFinished 只清完成与取消/retryFailed 只重试失败态/failedCount 与 observeFailedCount）、`PlayerPlaylistTest`（6 例，Robolectric）、`OfflineStateTest`（stateOf/stateRank）。主源码配套：`UploadService` 加 `startForTests`（不 kick 服务的确定性入队钩子，生产不调）与 `resetQueueForTests`，`queue`/`PREF_TASKS` 放宽为 internal；`PlayerController.parsePlaylist` 提为 companion internal 并修 null-vpath（`optString` 对 JSON null 返回字面量 "null" 会混进播放列表，改 `opt` + `JSONObject.NULL` 判断）；`OfflineDownloader.stateOf/stateRank` 改 internal。发版 2.4.15/vc226（release 包已出）。 | `:app:testDebugUnitTest` 全绿（全套 XML failures=0）；`scripts/release.ps1 -AndroidOnly` 成功 |
 | **T-38**（P-2 非阻塞限速批） | **P-2**：`ClientUpload.upload()` 三个重载转 `suspend`，限速 pacing 的 `Thread.sleep` 换 `delay()`（限速等待让出协程线程，不再占死 OkHttp/IO 线程；多上传并发时互不拖累）；`PhotoBackup`（WorkManager `doWork` 非 suspend）以 `runBlocking { withContext(Dispatchers.IO) }` 桥接，实际上传跑 IO 线程。发版 2.4.17/vc228（release 包已出）。 | `:app:testDebugUnitTest` 全绿；`scripts/release.ps1 -AndroidOnly` 成功 |
+| **T-39**（Android 排版令牌批） | **T-19**：ui/ 下 44 个 Compose 屏的 396 处裸 `fontSize = N.sp` 全部收敛到 `LinNasType` 八档令牌（10/11→OVERLINE、12→CAPTION、13→BODY_SMALL、14/15→BODY、17→SUBTITLE、20→TITLE、24→HEADLINE），`lineHeight`/`letterSpacing` 保持原值；`fontSize` 离格字面量清零（12→158 全部 CAPTION、13→119 全部 BODY_SMALL 等）。新增 `TypographyGuardTest` 棘轮（裸 sp 只减不增，基线 425；`LinNasTypeScaleIsReferenced` 守令牌表存在），AGENTS.md 护栏清单登记。发版 2.4.19/vc230（release 包已出）。 | `:app:testDebugUnitTest` 全绿（TypographyGuardTest 2/2、I18nGuardTest 3/3、ColorTokenGuardTest 2/2、LazyComposeTest 3/3）；`scripts/release.ps1 -AndroidOnly` 成功 |
 
 > **T-05 选型说明**：最初候选是「短时效签名 URL」与「`?token=` 加 TTL + 来源绑定」。两者都要新增签名密钥与过期逻辑，且 Android 外部播放器、旧书签仍得留 query 兜底，收益有限。改走 **HttpOnly Cookie** 的好处是令牌彻底离开 URL（历史/referrer/代理日志都不留痕），且不改动任何媒体接口签名；代价是需要一条 CSRF 边界规则——**Cookie 只对 GET/HEAD 生效**，写操作必须带 `X-Token`，这条已由 `TestMediaCookieIgnoredOnWriteMethods` 钉死。
 

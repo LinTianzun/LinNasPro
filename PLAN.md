@@ -1,5 +1,12 @@
 # LinNasPro — 本地云盘/NAS 方案与版本路线图
 
+> **已完成（2026-12-07，审计 T-19 排版令牌批，2.4.19 / vc230）**
+> - Compose `ui/` 下 44 个屏的 396 处裸 `fontSize = N.sp` 字面量全部收敛到 `LinNasType` 八档令牌
+>   （10/11→OVERLINE、12→CAPTION、13→BODY_SMALL、14/15→BODY、17→SUBTITLE、20→TITLE、24→HEADLINE），
+>   `lineHeight`/`letterSpacing` 保持原值；`fontSize` 离格字面量清零。
+> - 新增 `TypographyGuardTest` 棘轮（裸 sp 只减不增，基线 425；`LinNasTypeScaleIsReferenced` 守令牌表存在），
+>   `AGENTS.md` 护栏清单登记。
+
 > **已完成（2026-12-07，评审安全 #13 更新包完整性校验，2.4.18 / vc229）**
 > - 服务端：`appVersionInfo` 增加 `Sha256`（`json:"sha256,omitempty"`），`handleAppVersion` 回填；
 >   `scripts/release.ps1` 生成清单时用 `Get-FileHash` 写入 `sha256`（缺失时留空，客户端按"无法校验"处理）。
