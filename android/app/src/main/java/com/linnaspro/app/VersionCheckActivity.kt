@@ -64,7 +64,7 @@ import androidx.compose.ui.draw.clip
  */
 class VersionCheckActivity : ScreenScaffold() {
 
-    private val http = OkHttpClient.Builder()
+    private val http = TlsTrust.configure(OkHttpClient.Builder())
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()

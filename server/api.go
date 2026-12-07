@@ -21,7 +21,9 @@ import (
 
 // Server ties config and handlers together.
 type Server struct {
-	cfg      *Config
+	cfg *Config
+	// tls 是启用 HTTPS 时持有的自签证书材料(nil = 未启用)。
+	tls      *tlsMaterial
 	mux      *http.ServeMux
 	index    *Index
 	uploads  *uploadSessionStore

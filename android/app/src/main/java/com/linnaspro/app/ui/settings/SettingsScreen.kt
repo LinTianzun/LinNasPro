@@ -81,6 +81,7 @@ class SettingsActions(
     val onLogout: () -> Unit = {},
     val onChangeToken: () -> Unit = {},
     val onSysInfo: () -> Unit = {},
+    val onRetrust: () -> Unit = {},
     // 内容
     val onDevices: () -> Unit = {},
     val onVault: () -> Unit = {},
@@ -153,6 +154,7 @@ fun SettingsScreen(
                     onChangeToken = actions.onChangeToken,
                     onBio = actions.onBio,
                     onSysInfo = actions.onSysInfo,
+                    onRetrust = actions.onRetrust,
                 )
 
                 SettingsSection.CONTENT -> SettingsContentScreen(

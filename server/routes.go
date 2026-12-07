@@ -36,6 +36,7 @@ var publicPaths = map[string]bool{
 	"/api/auth/status":  true,
 	"/api/auth/login":   true,
 	"/api/setup/status": true,
+	"/api/server/tls":   true,
 }
 
 // apiRoutes 是所有 /api 路由的声明式清单。新增接口时先在这里登记,
@@ -258,6 +259,9 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/zip/extract/cancel", accessUser, (*Server).handleZipExtractCancel},
 
 	// Android 客户端在线更新(v1.8.0)
+	// HTTPS 状态与证书指纹:免登录,配对页要在登录前展示指纹供用户核对。
+	{http.MethodGet, "/api/server/tls", accessPublic, (*Server).handleServerTLS},
+
 	{http.MethodGet, "/api/app/version", accessUser, (*Server).handleAppVersion},
 	{http.MethodGet, "/api/app/apk", accessUser, (*Server).handleAppApk},
 

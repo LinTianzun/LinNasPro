@@ -58,6 +58,7 @@ LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的重构版本，�
 |---|---|---|---|
 | HTTP 默认端口 | `52700` | **`52780`** | `server/config.go` `DefaultPort` |
 | 局域网发现 UDP 端口 | `52701` | **`52781`** | `server/pair.go` `discoveryPort` |
+| HTTPS 端口（可选） | （无） | **`52782`**（`DefaultPort + 2`） | `server/tls.go` `DefaultTLSPort` |
 | 发现请求魔数 | `LINNAS_DISCOVER` | **`LINNASPRO_DISCOVER`** | `server/pair.go` `discoveryMagic` |
 | mDNS 服务类型 | `_linnas._tcp.` | **`_linnaspro._tcp.`** | `server/mdns.go` `mdnsServiceType` |
 | mDNS 实例名 | `LinNAS-<host>` | `LinNasPro-<host>` | `server/mdns.go` |
@@ -83,6 +84,7 @@ LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的重构版本，�
 |---|---|---|---|
 | `52780` | TCP | Web UI / REST API / WebDAV / 媒体流 | 是（`config.json` 的 `port`，或设置页） |
 | `52781` | UDP | 局域网发现（探测 + 每 3s 广播） | 否（编译期常量） |
+| `52782` | TCP | HTTPS（自签证书，仅 `tlsEnabled=true` 时监听） | 是（`config.json` 的 `tlsPort`） |
 
 ### 4.2 启动前自检（要求）
 

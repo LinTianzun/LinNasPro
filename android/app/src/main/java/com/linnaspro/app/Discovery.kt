@@ -162,7 +162,7 @@ object Discovery {
     ): List<Server> = withContext(Dispatchers.IO) {
         val local = localIpv4() ?: return@withContext emptyList()
         val prefix = local.substringBeforeLast('.')
-        val client = OkHttpClient.Builder()
+        val client = TlsTrust.configure(OkHttpClient.Builder())
             .connectTimeout(250, TimeUnit.MILLISECONDS)
             .readTimeout(500, TimeUnit.MILLISECONDS)
             .build()

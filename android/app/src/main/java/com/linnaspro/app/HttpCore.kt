@@ -64,6 +64,8 @@ object SharedHttp {
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
+            // TLS(B6):自签证书走 TOFU 固定指纹,不依赖系统 CA。
+            .let { TlsTrust.configure(it) }
             .build()
     }
 }

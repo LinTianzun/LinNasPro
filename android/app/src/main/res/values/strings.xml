@@ -1881,4 +1881,13 @@
     <string name="favcol_delete_folder_hint">删除「%1$s」?里面的 %2$d 项收藏不会被取消收藏,只是不再归类。</string>
     <string name="favcol_delete_col">删除合集</string>
     <string name="favcol_delete_col_hint">删除「%1$s」?合集里的 %2$d 项内容不会被删除,只是移出合集。</string>
+    <string name="settings_tls_on">HTTPS 已启用</string>
+    <string name="settings_tls_no_fingerprint">证书指纹尚未记录,下次连接时自动记录</string>
+    <string name="settings_tls_fingerprint">证书指纹 %1$s（点此可重新信任）</string>
+    <string name="settings_tls_retrust">重新信任证书</string>
+    <string name="settings_tls_retrust_message">清除已记录的证书指纹后,下次连接会重新记录当前服务器的证书。仅在你确认换过服务器或重装过服务端时使用——被中间人劫持的情况下点它会放行攻击者。</string>
+    <string name="settings_tls_retrust_done">已清除指纹,下次连接重新记录</string>
+    <string name="connect_tls_pinned">已加密连接,证书指纹 %1$s 已记录</string>
+    <string name="tls_fingerprint_mismatch">服务器证书指纹已变化,已拒绝连接以免被中间人劫持。\n已记录:%1$s\n本次收到:%2$s\n如果确实换过服务器或 IP,请在「设置 → 连接与账号」里重新信任证书。</string>
+    <string name="tls_no_certificate">服务器没有提供证书</string>
 </resources>

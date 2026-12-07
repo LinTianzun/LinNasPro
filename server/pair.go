@@ -41,6 +41,10 @@ type PairInfo struct {
 	Name    string   `json:"name"`
 	Version string   `json:"version"`
 	Port    int      `json:"port"`
+	// Scheme / TLSPort / Fingerprint 让配对页与二维码能直接给出 https 地址与证书指纹。
+	Scheme      string `json:"scheme"`
+	TLSPort     int    `json:"tlsPort,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
 	IPs     []string `json:"ips"`
 	URLs    []string `json:"urls"`
 	Token   string   `json:"token,omitempty"`
@@ -133,19 +137,34 @@ func (s *Server) PairInfoFor(ip string) PairInfo {
 		}
 	}
 	ips = ordered
+	scheme := s.cfg.Scheme()
+	publicPort := s.cfg.PublicPort()
 	urls := make([]string, 0, len(ips))
 	for _, v := range ips {
-		urls = append(urls, fmt.Sprintf("http://%s:%d", v, s.cfg.Port))
+		urls = append(urls, fmt.Sprintf("%s://%s:%d", scheme, v, publicPort))
 	}
 	uri := fmt.Sprintf("linnas://pair?ip=%s&port=%d&name=%s",
-		url.QueryEscape(ip), s.cfg.Port, url.QueryEscape("LinNasPro"))
+		url.QueryEscape(ip), publicPort, url.QueryEscape("LinNasPro"))
+	if s.cfg.TLSEnabled {
+		uri += "&tls=1"
+		if s.tls != nil {
+			uri += "&fp=" + url.QueryEscape(s.tls.Fingerprint)
+		}
+	}
 	if s.cfg.Token != "" {
 		uri += "&token=" + url.QueryEscape(s.cfg.Token)
 	}
+	fp := ""
+	if s.tls != nil {
+		fp = s.tls.Fingerprint
+	}
 	return PairInfo{
-		Name:    "LinNasPro",
-		Version: Version,
-		Port:    s.cfg.Port,
+		Name:        "LinNasPro",
+		Version:     Version,
+		Port:        s.cfg.Port,
+		Scheme:      scheme,
+		TLSPort:     s.cfg.TLSPortOrDefault(),
+		Fingerprint: fp,
 		IPs:     ips,
 		URLs:    urls,
 		Token:   s.cfg.Token,

@@ -376,6 +376,40 @@ func main() {
 		log.Fatalf("%s", msg)
 	}
 
+	// 可选 HTTPS:与 HTTP 并存(老客户端不受影响),客户端首次连接时固定证书指纹(TOFU)。
+	var tlsSrv *http.Server
+	if cfg.TLSEnabled {
+		mat, tlsErr := ensureTLSMaterial(dataDir, tlsHostsFor())
+		if tlsErr != nil {
+			log.Printf("HTTPS 已启用但证书准备失败: %v(本次仅提供 HTTP)", tlsErr)
+		} else {
+			srv.tls = mat
+			tlsAddr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.TLSPortOrDefault()))
+			tlsSrv = &http.Server{
+				Addr:              tlsAddr,
+				Handler:           srv.Handler(),
+				ReadHeaderTimeout: 10 * time.Second,
+				IdleTimeout:       120 * time.Second,
+				TLSConfig:         mat.serverTLSConfig(),
+			}
+			if tln, lerr := net.Listen("tcp", tlsAddr); lerr != nil {
+				log.Printf("HTTPS 端口 %s 监听失败: %v(本次仅提供 HTTP)", tlsAddr, lerr)
+				tlsSrv = nil
+			} else {
+				go func() {
+					if err := tlsSrv.ServeTLS(tln, "", ""); err != nil && err != http.ErrServerClosed {
+						log.Printf("HTTPS 服务异常: %v", err)
+					}
+				}()
+				log.Printf("HTTPS 已启用: https://%s:%d/", primaryIP(), cfg.TLSPortOrDefault())
+				log.Printf("  证书指纹(SHA-256): %s", mat.FingerprintColon)
+				log.Printf("  证书覆盖: %v", mat.Hosts)
+			}
+		}
+	} else {
+		log.Printf("HTTPS 未启用(配置 tlsEnabled=true 可开启,见 docs/TLS.md)")
+	}
+
 	// Print local IPs so the phone can be pointed at one.
 	log.Printf("%s 启动", cfg)
 	log.Printf("配置目录: %s", dataDir)
@@ -426,12 +460,18 @@ func main() {
 		<-shutdown
 		log.Printf("正在关闭...")
 		shutdownHTTP(httpSrv)
+		if tlsSrv != nil {
+			shutdownHTTP(tlsSrv)
+		}
 		return
 	}
 
 	<-stop
 	log.Printf("正在关闭...")
 	shutdownHTTP(httpSrv)
+	if tlsSrv != nil {
+		shutdownHTTP(tlsSrv)
+	}
 }
 
 // shutdownHTTP 优雅关闭 HTTP 服务:最多等待 30 秒让在途请求完成,

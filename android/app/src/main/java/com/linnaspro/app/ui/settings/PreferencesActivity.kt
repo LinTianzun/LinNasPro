@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import com.linnaspro.app.SharesActivity
 import com.linnaspro.app.SpaceActivity
 import com.linnaspro.app.StorageActivity
 import com.linnaspro.app.ThemeStore
+import com.linnaspro.app.TlsTrust
 import com.linnaspro.app.TrashActivity
 import com.linnaspro.app.UiPrefs
 import com.linnaspro.app.UserAdminActivity
@@ -153,6 +155,7 @@ class PreferencesActivity : ComponentActivity() {
         onLogout = { doLogout() },
         onChangeToken = { tokenDialogVisible = true },
         onSysInfo = { loadSysInfo() },
+        onRetrust = { confirmRetrust() },
         onDevices = { startActivity(Intent(this, DevicesActivity::class.java)) },
         onVault = { startActivity(Intent(this, VaultActivity::class.java)) },
         onCollections = { startActivity(Intent(this, CollectionsActivity::class.java)) },
@@ -225,6 +228,22 @@ class PreferencesActivity : ComponentActivity() {
         state.bioEnabled = BiometricGate.isEnabled(this)
         state.bioAvailable = BiometricGate.canUse(this)
         state.connection.bioEnabled = state.bioEnabled
+        state.connection.tlsEnabled = TlsTrust.usingTls
+        state.connection.tlsFingerprint = TlsTrust.pinned()?.let { TlsTrust.colonForm(it) }.orEmpty()
+    }
+
+    /** TLS(B6):重新信任当前服务器的自签证书。 */
+    private fun confirmRetrust() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.settings_tls_retrust)
+            .setMessage(R.string.settings_tls_retrust_message)
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.settings_tls_retrust) { _, _ ->
+                TlsTrust.forget()
+                state.connection.tlsFingerprint = ""
+                toast(getString(R.string.settings_tls_retrust_done))
+            }
+            .show()
     }
 
     /** 服务器名 / 版本 / 账号 / 管理员权限(网络读取,失败时保持本地默认)。 */

@@ -427,3 +427,15 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **护栏**：`PerfLazyTest` 5 例（见上）。
 - **不可测性说明**：这两条只在真机冷启动 / 滚动时体现，单测与 Roborazzi 都测不出「快了多少」；因此用源码结构护栏 + `reportFullyDrawn` / StrictMode 的真机口径验收，不要在报告里编造毫秒数。
 - **验证**：575 例 0 失败、lint 0 error、41 张基线逐像素未变。
+
+## T2 安全收口记录（服务端 1.18.35 / Android 2.4.0 / versionCode 211）
+
+评审安全 #1「全链路明文 HTTP」落地为「自签证书 + 客户端 TOFU 固定指纹」，不引入 CA 依赖、不改原有端口。
+
+- **服务端**（`server/tls.go`、`config.go`、`api.go`、`routes.go`、`pair.go`、`main.go`）：新增 `DefaultTLSPort = DefaultPort + 2`（52782），与 HTTP 52780 / 发现 52781 / 上游 52700・52701 均不冲突（`coexistence_test.go` 守住）；`ensureTLSMaterial()` 在 `<数据目录>/tls/` 生成并复用 ECDSA P-256 自签证书，剩余不足 30 天 / 文件损坏 / 当前局域网 IP 不在覆盖范围时自动重签；`GET /api/server/tls` 为公开接口，返回 `enabled/port/scheme/hosts/fingerprint/fingerprintColon/notAfter`。
+- **客户端**（`TlsTrust.kt`、`TlsBootstrap.kt`）：指纹 = 叶子证书 DER 的 SHA-256 大写十六进制，按 `host:port` 固定；不一致抛 `SSLPeerUnverifiedException`（文案走 `R.string.tls_fingerprint_mismatch`，I18n 护栏会拦硬编码中文）；`TlsTrust.configure()` 注入全部四处 OkHttp 客户端，`applyProcessDefaults()` 覆盖 `HttpsURLConnection` 默认信任链（ExoPlayer 播放走它）；`TlsBootstrap.preferred()` 在连接时探测并自动把 HTTP 升级为 HTTPS，`/api/health` 通过才切换。
+- **用户可见**：设置 →「连接与账号」→「服务器与安全」显示证书指纹，「重新信任证书」带中间人风险说明。
+- **取舍**：系统 `DownloadManager` 独立进程无法注入信任链（App 下载统一走 `TransferService`）；mDNS 仍只广播 HTTP，靠连接时探测升级；浏览器直链下载的一次性票据（安全 #16）仍待办。
+- **验证**：`go test ./...` 全绿（13.5s，含新增 `server/tls_test.go` 6 例）；`:app:testDebugUnitTest :app:lintDebug` **582 例 0 失败**、lint 0 error；`recordRoborazziDebug` 41 张基线逐像素未变；新增 `TlsTest.kt` 7 例。
+- **踩坑**：`I18nGuardTest` 以文件为单位统计「硬编码中文字面量」，新文件基线为 0——异常文案必须走 `strings.xml`（`TlsTrust` 里用 `LinNasProApp.instance?.getString(...)` 取，取不到时回落英文）；`transfer/TransferService` 在子包，需显式 `import com.linnaspro.app.TlsTrust`。
+- **文档**：新增 `docs/TLS.md`，`docs/COEXISTENCE.md` 补 52782 两行。

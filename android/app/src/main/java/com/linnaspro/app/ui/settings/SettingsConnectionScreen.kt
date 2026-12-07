@@ -45,6 +45,9 @@ class SettingsConnectionState {
     var loginUserLabel by mutableStateOf("")
     var loggedIn by mutableStateOf(false)
     var bioEnabled by mutableStateOf(false)
+    /** TLS(B6):当前连接是否加密、以及固定下来的证书指纹(冒号形态,仅展示用)。 */
+    var tlsEnabled by mutableStateOf(false)
+    var tlsFingerprint by mutableStateOf("")
 }
 
 /**
@@ -63,6 +66,8 @@ fun SettingsConnectionScreen(
     onChangeToken: () -> Unit,
     onBio: (Boolean) -> Unit,
     onSysInfo: () -> Unit,
+    /** TLS(B6):清除已记录的指纹,下次连接重新「首次信任」。 */
+    onRetrust: () -> Unit = {},
     /** 旧「发现服务器」弹层里的「扫码配对」;为 null 时不显示该行(保持旧测试/帧不变)。 */
     onQrPair: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -144,6 +149,27 @@ fun SettingsConnectionScreen(
         SettingsSectionTitle(stringResource(R.string.settings_section_server_security), Modifier.padding(top = 24.dp, bottom = 10.dp))
         SettingsGroupCard {
             SettingsChevronRow(R.drawable.ic_key, stringResource(R.string.settings_change_token), onChangeToken)
+            if (state.tlsEnabled) {
+                HorizontalDivider(color = colors.outline, thickness = 1.dp, modifier = Modifier.padding(start = 72.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
+                        .clickable { onRetrust() }
+                        .padding(start = 16.dp, top = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SettingsIconTile(R.drawable.ic_key)
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text(stringResource(R.string.settings_tls_on), fontSize = 15.sp, color = colors.text)
+                        Text(
+                            if (state.tlsFingerprint.isBlank()) stringResource(R.string.settings_tls_no_fingerprint)
+                            else stringResource(R.string.settings_tls_fingerprint, state.tlsFingerprint),
+                            fontSize = 11.sp,
+                            color = colors.textDim,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
             HorizontalDivider(color = colors.outline, thickness = 1.dp, modifier = Modifier.padding(start = 72.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)

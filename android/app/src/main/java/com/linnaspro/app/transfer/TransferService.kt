@@ -14,6 +14,7 @@ import android.webkit.MimeTypeMap
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import com.linnaspro.app.SpeedMeter
+import com.linnaspro.app.TlsTrust
 import com.linnaspro.app.TransferStore
 import com.linnaspro.app.UiPrefs
 import kotlinx.coroutines.CoroutineScope
@@ -65,7 +66,7 @@ object TransferHttp {
     /** 同时下载的任务数:局域网带宽足够,2 路并行可明显提升多文件总吞吐。 */
     const val MAX_PARALLEL_DOWNLOADS = 2
 
-    val client: OkHttpClient = OkHttpClient.Builder()
+    val client: OkHttpClient = TlsTrust.configure(OkHttpClient.Builder())
         // 下载/打包也带上与主客户端一致的设备身份,避免设备管理里多出一条「未知设备」。
         .addInterceptor(com.linnaspro.app.deviceIdentityInterceptor())
         .addInterceptor(com.linnaspro.app.serverTokenInterceptor())

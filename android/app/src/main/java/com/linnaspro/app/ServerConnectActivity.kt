@@ -170,9 +170,13 @@ class ServerConnectActivity : AppCompatActivity() {
         state.message = ""
         state.error = false
         lifecycleScope.launch {
+            // TLS(B6):服务端开了 HTTPS 就自动升级地址并完成首次指纹固定;
+            // 没开 / 握手失败都保留用户给的 http 地址。
+            val finalAddr = withContext(Dispatchers.IO) { runCatching { TlsBootstrap.preferred(addr) }.getOrDefault(addr) }
+            val pinBefore = TlsTrust.pinned()
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    ServerConfig.baseUrl = addr
+                    ServerConfig.baseUrl = finalAddr
                     val client = LinNasProClient()
                     val name = client.serverName()
                     val version = client.version()
@@ -188,7 +192,13 @@ class ServerConnectActivity : AppCompatActivity() {
                 state.error = true
                 return@launch
             }
-            ServerConfig.baseUrl = addr
+            ServerConfig.baseUrl = finalAddr
+            // 首次固定指纹时提示一次,让用户知道连接已加密、指纹已记录。
+            if (finalAddr.startsWith("https://", ignoreCase = true) &&
+                pinBefore == null && TlsTrust.pinned() != null
+            ) {
+                toast(getString(R.string.connect_tls_pinned, TlsTrust.colonForm(TlsTrust.pinned().orEmpty())))
+            }
             ServerConfig.token = ""
             ServerConfig.sessionToken = ""
             saveHistory(ConnectServer(ok.second.ifBlank { "LinNasPro" }, addr, ok.third))

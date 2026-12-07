@@ -1881,4 +1881,13 @@
     <string name="favcol_delete_folder_hint">Remove the folder %1$s? Its %2$d saved items stay favorited, they just stop being grouped.</string>
     <string name="favcol_delete_col">Delete collection</string>
     <string name="favcol_delete_col_hint">Remove the collection %1$s? Its %2$d items stay on disk and are only removed from the collection.</string>
+    <string name="settings_tls_on">HTTPS enabled</string>
+    <string name="settings_tls_no_fingerprint">No certificate fingerprint recorded yet; it will be recorded on the next connection</string>
+    <string name="settings_tls_fingerprint">Certificate %1$s (tap to re-trust)</string>
+    <string name="settings_tls_retrust">Re-trust certificate</string>
+    <string name="settings_tls_retrust_message">Clears the recorded certificate fingerprint; the next connection records the current server certificate again. Only do this if you really changed servers or reinstalled the server — under a man-in-the-middle attack this lets the attacker in.</string>
+    <string name="settings_tls_retrust_done">Fingerprint cleared; it will be recorded again on the next connection</string>
+    <string name="connect_tls_pinned">Encrypted connection; certificate fingerprint %1$s pinned</string>
+    <string name="tls_fingerprint_mismatch">The server certificate fingerprint changed; connection refused to avoid a man-in-the-middle attack.\nPinned: %1$s\nReceived: %2$s\nIf you really changed server or IP, re-trust the certificate in Settings → Connection.</string>
+    <string name="tls_no_certificate">The server did not present a certificate</string>
 </resources>

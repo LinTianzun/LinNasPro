@@ -6,7 +6,7 @@ import (
 )
 
 // Version of LinNasPro server.
-const Version = "1.18.34"
+const Version = "1.18.35"
 
 // DefaultPort is the port LinNasPro listens on by default.
 //
@@ -16,7 +16,11 @@ const DefaultPort = 52780
 
 // Config holds all server configuration.
 type Config struct {
-	Port      int       `json:"port"` // HTTP listen port
+	Port int `json:"port"` // HTTP listen port
+	// TLSEnabled 是否额外开启 HTTPS 监听(与 HTTP 并存,老客户端不受影响)。
+	TLSEnabled bool `json:"tlsEnabled"`
+	// TLSPort HTTPS 端口,默认 DefaultTLSPort(52782),与 HTTP / UDP 发现 / 上游全部错开。
+	TLSPort   int       `json:"tlsPort,omitempty"`
 	Host      string    // listen address, "" = all interfaces
 	Token     string    // shared access token; empty = no auth (LAN only)
 	DataDir   string    // where LinNasPro keeps its own data (config etc.)
