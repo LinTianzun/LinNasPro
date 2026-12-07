@@ -500,8 +500,12 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                 MediaStore.MediaColumns.SIZE,
                 MediaStore.MediaColumns.DATE_ADDED,
             )
-            val selection = "${MediaStore.MediaColumns.DATE_ADDED} >= ?"
-            val args = arrayOf(sinceSec.toString())
+            // 评审 #23:不备份系统截图与下载目录(它们不是"照片",而且常含别人发来的敏感图)。
+            val selection = "${MediaStore.MediaColumns.DATE_ADDED} >= ?" +
+                " AND (" + MediaStore.MediaColumns.RELATIVE_PATH + " IS NULL" +
+                " OR (" + MediaStore.MediaColumns.RELATIVE_PATH + " NOT LIKE ?" +
+                " AND " + MediaStore.MediaColumns.RELATIVE_PATH + " NOT LIKE ?))"
+            val args = arrayOf(sinceSec.toString(), "Screenshots%", "Download%")
             val sort = "${MediaStore.MediaColumns.DATE_ADDED} ASC"
             try {
                 ctx.contentResolver.query(col, projection, selection, args, sort)?.use { c ->

@@ -1,3 +1,22 @@
+> **已完成（2026-12-07，2.4.22 / vc233：密钥按用途拆分 + 弹窗/输入/备份收尾）**
+> - 评审 #6 口径改为「只有保险箱密码要求设备已解锁」：`BiometricGate` 拆成
+>   `ALIAS_VAULT = "linnas_secure_vault_v2"`（`setUnlockedDeviceRequired(true)`，API 28+）与
+>   `ALIAS_GENERAL = "linnas_secure_general_v2"`（会话令牌、指纹账号密码，不约束），
+>   迁移来源 `KEY_ALIAS_LEGACY = "linnas_bio_key"` / `KEY_ALIAS_UNLOCK_V1 = "linnas_secure_key_v2"`，
+>   `migrate()` 在锁屏时直接返回、全部重存成功才删旧别名；`hasSecret()` 免解密判断不变。
+> - 残留 AppCompat `AlertDialog` 清零：新增 `ui/compose/ComposeDialogs.show()`（透明 ComposeView 挂
+>   `android.R.id.content`）与 `InfoDialog`，`MainActivity.showAboutDialog()` 与
+>   `PreferencesActivity.confirmRetrust()` 迁移；实际只有这两处（`WolActivity` / `SessionsActivity` 本就是 Compose）。
+> - `ScreenScaffold.kt` 的 View 版 `Sheet` 体系（764–1120 行，含 `SheetScrollView`）删除，文件 1120 → 733 行，
+>   连带删掉 `FileTabController.kt` 里唯一悬空 import。
+> - 评审 #19：`LoginActivity` 密码框 `importantForAutofill = NO_EXCLUDE_DESCENDANTS`（API 26+ 守卫）、
+>   `isSaveEnabled = false`、`IME_FLAG_NO_PERSONALIZED_LEARNING`。
+> - 评审 #23：`PhotoBackup.queryNewMedia()` 的 MediaStore selection 追加
+>   `RELATIVE_PATH NOT LIKE 'Screenshots%' AND NOT LIKE 'Download%'`。
+> - 护栏 `DialogsAndInputGuardTest`（4 例）与改写的 `BiometricKeyHardeningTest`（6 例）；`AGENTS.md` 已登记。
+> - 验证：106 suite / 669 例 0 失败，lint 0 Error，43 张视觉基线未变；产物
+>   `release/linNasPro-2.4.22-release.apk`。
+
 # LinNasPro — 本地云盘/NAS 方案与版本路线图
 
 > **已完成（2026-12-07，审计 T-19 排版令牌批，2.4.19 / vc230）**

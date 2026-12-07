@@ -32,7 +32,6 @@ import com.linnaspro.app.ServerConfig
 import com.linnaspro.app.CollectionsActivity
 import com.linnaspro.app.SharesActivity
 import com.linnaspro.app.ui.files.FilesExtra
-import com.linnaspro.app.Sheet
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
 import com.linnaspro.app.ui.sheet.ActionSheetState

@@ -652,3 +652,23 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
   `BiometricGate.saveSecret(...)` 返回 true 时执行。锁屏下被后台拉起时加密失败 → 保留明文键，
   下次启动再迁移，避免「删了明文没存密文」导致口令丢失、强制重登。
 - 护栏：`BiometricKeyHardeningTest.legacyPlaintextIsKeptWhenEncryptionFails`（源码断言）。
+
+### T1 安全加固第十八批（2.4.22 / versionCode 233）：密钥按用途拆分 + 弹窗 / 输入 / 备份收尾
+
+- 评审 #6 口径变更（用户裁定「仅保险箱密码加约束、会话 token 不加」）：`BiometricGate` 拆两支密钥——
+  `ALIAS_VAULT = "linnas_secure_vault_v2"`（`setUnlockedDeviceRequired(true)`，API 28+，保险箱密码专用）、
+  `ALIAS_GENERAL = "linnas_secure_general_v2"`（会话令牌、指纹账号密码，不约束）；`isVaultKey()` 以
+  `VaultSession` 的 vault 前缀区分，`targetAlias()` 选别名。迁移来源为 `linnas_bio_key`（v1）与
+  `linnas_secure_key_v2`（2.4.20），`migrate()` 在 `isDeviceLocked()` 时直接返回，全部重存成功才删旧别名。
+- 残留 AppCompat `AlertDialog` 清零：新增 `ui/compose/ComposeDialogs.kt`（把透明 `ComposeView` 挂到
+  `android.R.id.content`）与 `InfoDialog`；`MainActivity.showAboutDialog()`、`PreferencesActivity.confirmRetrust()`
+  迁移。核对结论：只有这两处，`WolActivity` / `SessionsActivity` 的 `AlertDialog(` 本就是 Material3 Compose。
+- `ScreenScaffold.kt` 删除 View 版 `Sheet` 体系（`SheetScrollView` + `Sheet`，1120 → 733 行），并删
+  `FileTabController.kt` 的悬空 `import com.linnaspro.app.Sheet`（删类后编译报 `Unresolved reference 'Sheet'`）。
+- 评审 #19：`LoginActivity` 密码框 `importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS`
+  （`Build.VERSION_CODES.O` 守卫，否则 lint `NewApi` 报错）、`isSaveEnabled = false`、
+  `imeOptions or IME_FLAG_NO_PERSONALIZED_LEARNING`。
+- 评审 #23：`PhotoBackup.queryNewMedia()` selection 增加
+  `(RELATIVE_PATH IS NULL OR (RELATIVE_PATH NOT LIKE 'Screenshots%' AND RELATIVE_PATH NOT LIKE 'Download%'))`。
+- 护栏：新增 `DialogsAndInputGuardTest`（4 例）；`BiometricKeyHardeningTest` 改写为 6 例（两支密钥、迁移守卫、失败保留明文）。
+- 验证：106 suite / 669 例 0 失败；lint 0 Error（Warning 80 / Info 3）；43 张快照未变。

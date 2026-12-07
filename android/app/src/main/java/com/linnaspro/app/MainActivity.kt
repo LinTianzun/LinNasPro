@@ -656,11 +656,14 @@ class MainActivity : AppCompatActivity(), TabHost {
             PackageInfoCompat.getLongVersionCode(pkg).toString(),
             meVersion.value.ifBlank { "—" },
         )
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(R.string.about_title)
-            .setMessage(text)
-            .setPositiveButton(R.string.action_close, null)
-            .show()
+        com.linnaspro.app.ui.compose.ComposeDialogs.show(this) { dismiss ->
+            com.linnaspro.app.ui.compose.InfoDialog(
+                title = getString(R.string.about_title),
+                text = text,
+                closeText = getString(R.string.action_close),
+                onDismiss = dismiss,
+            )
+        }
     }
 
     /** 切到底部导航 tab:0 首页 / 1 文件 / 2 媒体 / 3 传输 / 4 我的。 */

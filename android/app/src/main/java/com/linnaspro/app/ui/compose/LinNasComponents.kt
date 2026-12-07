@@ -114,3 +114,22 @@ fun ScreenTopBar(
         HorizontalDivider(color = lin.outline, modifier = Modifier.padding(horizontal = 16.dp))
     }
 }
+
+/** 只有「知道/关闭」一个按钮的提示框(关于页、只读说明等),替代 AppCompat `AlertDialog`。 */
+@Composable
+fun InfoDialog(
+    title: String,
+    text: String,
+    closeText: String,
+    onDismiss: () -> Unit,
+) {
+    val lin = LocalLinNasColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(closeText, color = lin.primary) }
+        },
+    )
+}

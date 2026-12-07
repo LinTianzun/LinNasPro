@@ -13,6 +13,7 @@ import com.linnaspro.app.ui.sheet.SheetHost
 import android.animation.ObjectAnimator
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -76,6 +77,12 @@ class LoginActivity : AppCompatActivity() {
 
         val etUser = findViewById<TextInputEditText>(R.id.etUser).also { etUserView = it }
         val etPassword = findViewById<TextInputEditText>(R.id.etPassword)
+        // 评审 #19:密码框不进自动填充、不写进输入法用户词典(避免被联想/上云)。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            etPassword.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        }
+        etPassword.isSaveEnabled = false
+        etPassword.imeOptions = etPassword.imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         val btnLogin = findViewById<MaterialButton>(R.id.btnLogin)
         val btnSkip = findViewById<MaterialButton>(R.id.btnSkip)
         val btnBio = findViewById<MaterialButton>(R.id.btnBioLogin)

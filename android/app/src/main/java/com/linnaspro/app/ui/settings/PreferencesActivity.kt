@@ -8,7 +8,6 @@ import android.provider.DocumentsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -234,16 +233,20 @@ class PreferencesActivity : ComponentActivity() {
 
     /** TLS(B6):重新信任当前服务器的自签证书。 */
     private fun confirmRetrust() {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.settings_tls_retrust)
-            .setMessage(R.string.settings_tls_retrust_message)
-            .setNegativeButton(R.string.action_cancel, null)
-            .setPositiveButton(R.string.settings_tls_retrust) { _, _ ->
-                TlsTrust.forget()
-                state.connection.tlsFingerprint = ""
-                toast(getString(R.string.settings_tls_retrust_done))
-            }
-            .show()
+        com.linnaspro.app.ui.compose.ComposeDialogs.show(this) { dismiss ->
+            com.linnaspro.app.ui.compose.ConfirmDialog(
+                title = getString(R.string.settings_tls_retrust),
+                text = getString(R.string.settings_tls_retrust_message),
+                confirmText = getString(R.string.settings_tls_retrust),
+                onDismiss = dismiss,
+                onConfirm = {
+                    TlsTrust.forget()
+                    state.connection.tlsFingerprint = ""
+                    toast(getString(R.string.settings_tls_retrust_done))
+                    dismiss()
+                },
+            )
+        }
     }
 
     /** 服务器名 / 版本 / 账号 / 管理员权限(网络读取,失败时保持本地默认)。 */
