@@ -40,9 +40,21 @@ object BiometricGate {
     private const val SWITCH_PREFS = "linnas"
     private const val KEY_ENABLED = "bio_enabled"
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
-    private const val KEY_ALIAS = "linnas_bio_key"
+    /**
+     * 旧密钥别名。它没有任何"设备必须解锁"约束,升级后只用于一次性迁移,
+     * 迁移成功即删除,避免它成为绕过新约束的后门。
+     */
+    private const val KEY_ALIAS_LEGACY = "linnas_bio_key"
+    /**
+     * 当前密钥别名(评审安全 #6 的收口):API 28+ 生成时要求"设备已解锁"才能使用该密钥,
+     * 于是锁屏状态下的 root / ADB 拿到密文也解不开。会话 token 每个请求都要同步读取,
+     * 因此这里刻意不做"每次使用都要指纹"(那会让所有请求卡在弹窗上)。
+     */
+    private const val KEY_ALIAS = "linnas_secure_key_v2"
     private const val GCM_TAG_LENGTH_BITS = 128
     private const val IV_LENGTH = 12
+    /** Keystore 生成/迁移互斥:启动时 Prefs.init 与迁移线程可能同时碰密钥。 */
+    private val LOCK = Any()
 
     /**
      * 单次识别失败(手指没对准等)的提示:系统弹窗不会关闭、用户可直接重试。
@@ -221,39 +233,70 @@ object BiometricGate {
 
     // ---------- 敏感串加密存储 ----------
 
+    /** 是否存在密文。只读 SharedPreferences,不解密,可以在主线程安全调用。 */
+    fun hasSecret(ctx: Context, key: String): Boolean =
+        !securePrefs(ctx).getString(key, null).isNullOrBlank()
+
     /** 加密保存敏感串;失败时清理并返回 false。 */
-    fun saveSecret(ctx: Context, key: String, value: String): Boolean = try {
-        val cipher = initCipher(ctx, Cipher.ENCRYPT_MODE, null) ?: return false
-        val iv = cipher.iv
-        val ct = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        val blob = ByteArray(iv.size + ct.size)
-        System.arraycopy(iv, 0, blob, 0, iv.size)
-        System.arraycopy(ct, 0, blob, iv.size, ct.size)
-        securePrefs(ctx).edit()
-            .putString(key, Base64.encodeToString(blob, Base64.NO_WRAP))
-            .apply()
-        true
-    } catch (_: Exception) {
-        clearSecret(ctx, key)
-        false
+    fun saveSecret(ctx: Context, key: String, value: String): Boolean {
+        val alias = currentAlias(ctx) ?: return false
+        val blob = encryptWith(alias, value)
+        if (blob == null) { clearSecret(ctx, key); return false }
+        securePrefs(ctx).edit().putString(key, blob).apply()
+        return true
     }
 
-    /** 解密读取;密钥失效或解密失败时清理密文并返回 null。 */
+    /**
+     * 解密读取;密钥失效或解密失败时清理密文并返回 null。
+     * 兼容升级前的旧密文:用旧密钥能解开时,顺手用新密钥重存一份。
+     */
     fun loadSecret(ctx: Context, key: String): String? {
         val raw = securePrefs(ctx).getString(key, null) ?: return null
-        return try {
-            val data = Base64.decode(raw, Base64.NO_WRAP)
-            if (data.size <= IV_LENGTH) {
-                clearSecret(ctx, key)
-                return null
+        val current = currentAlias(ctx) ?: return null
+        decryptWith(current, raw)?.let { return it }
+        if (current != KEY_ALIAS_LEGACY) {
+            decryptWith(KEY_ALIAS_LEGACY, raw)?.let { plain ->
+                saveSecret(ctx, key, plain)
+                return plain
             }
-            val iv = data.copyOfRange(0, IV_LENGTH)
-            val ct = data.copyOfRange(IV_LENGTH, data.size)
-            val cipher = initCipher(ctx, Cipher.DECRYPT_MODE, iv) ?: return null
-            String(cipher.doFinal(ct), Charsets.UTF_8)
-        } catch (_: Exception) {
-            clearSecret(ctx, key)
-            null
+        }
+        clearSecret(ctx, key)
+        return null
+    }
+
+    /**
+     * 把旧密钥加密的全部密文原地升级到新密钥,成功后删除旧密钥。
+     * 启动时在后台线程调用一次;任何一步失败都保持原样(继续用旧密文),不阻断启动。
+     */
+    fun migrate(ctx: Context) {
+        synchronized(LOCK) {
+            try {
+                val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+                if (!ks.containsAlias(KEY_ALIAS_LEGACY)) return
+                val prefs = securePrefs(ctx)
+                val entries = prefs.all.entries
+                    .filter { it.value is String }
+                    .map { it.key to (it.value as String) }
+                if (entries.isEmpty()) {
+                    ks.deleteEntry(KEY_ALIAS_LEGACY)
+                    return
+                }
+                val current = currentAlias(ctx) ?: return
+                if (current == KEY_ALIAS_LEGACY) return
+                var allOk = true
+                val editor = prefs.edit()
+                for ((k, raw) in entries) {
+                    val plain = decryptWith(KEY_ALIAS_LEGACY, raw)
+                    if (plain == null) { allOk = false; continue }
+                    val blob = encryptWith(current, plain)
+                    if (blob == null) { allOk = false; continue }
+                    editor.putString(k, blob)
+                }
+                editor.apply()
+                if (allOk) ks.deleteEntry(KEY_ALIAS_LEGACY)
+            } catch (_: Exception) {
+                // 迁移是尽力而为:失败时继续用旧密文,功能不受影响。
+            }
         }
     }
 
@@ -268,27 +311,30 @@ object BiometricGate {
     private fun securePrefs(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun initCipher(ctx: Context, mode: Int, iv: ByteArray?): Cipher? = try {
-        val ks = KeyStore.getInstance(ANDROID_KEYSTORE)
-        ks.load(null)
-        if (!ks.containsAlias(KEY_ALIAS)) ensureKey(ctx)
-        val key = (ks.getKey(KEY_ALIAS, null) as? SecretKey) ?: ensureKey(ctx) ?: return null
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        if (mode == Cipher.ENCRYPT_MODE) {
-            cipher.init(mode, key)
-        } else {
-            cipher.init(mode, key, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+    /** 取当前应使用的密钥别名:优先新建/复用 v2,实在建不出来才退回旧别名。 */
+    private fun currentAlias(ctx: Context): String? = synchronized(LOCK) {
+        try {
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE)
+            ks.load(null)
+            if (ks.containsAlias(KEY_ALIAS)) return KEY_ALIAS
+            if (generateKey(requireUnlockedDevice = true) != null ||
+                generateKey(requireUnlockedDevice = false) != null
+            ) {
+                return KEY_ALIAS
+            }
+            if (ks.containsAlias(KEY_ALIAS_LEGACY)) return KEY_ALIAS_LEGACY
+            null
+        } catch (_: Exception) {
+            null
         }
-        cipher
-    } catch (_: Exception) {
-        null
     }
 
-    /** 生成(或取回)Android Keystore 中的 AES/GCM 密钥;256 位不可用时回退 128 位。 */
-    private fun ensureKey(ctx: Context): SecretKey? = try {
-        val ks = KeyStore.getInstance(ANDROID_KEYSTORE)
-        ks.load(null)
-        (ks.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+    /**
+     * 生成 v2 密钥;256 位不可用时回退 128 位。
+     * requireUnlockedDevice 只在 API 28+ 生效:设备没有安全锁屏时该约束不被支持,
+     * 生成会失败,由调用方再试一次不带约束的,保证功能不因加固而中断。
+     */
+    private fun generateKey(requireUnlockedDevice: Boolean): SecretKey? = try {
         val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         val builder = KeyGenParameterSpec.Builder(
             KEY_ALIAS,
@@ -297,12 +343,58 @@ object BiometricGate {
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setUserAuthenticationRequired(false)
+        if (requireUnlockedDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            builder.setUnlockedDeviceRequired(true)
+        }
         try {
             kg.init(builder.setKeySize(256).build())
         } catch (_: Exception) {
             kg.init(builder.setKeySize(128).build())
         }
         kg.generateKey()
+    } catch (_: Exception) {
+        null
+    }
+
+    /** 用指定别名的密钥加密,返回 base64(iv || ciphertext);失败返回 null。 */
+    private fun encryptWith(alias: String, value: String): String? = try {
+        val cipher = initCipherWith(alias, Cipher.ENCRYPT_MODE, null) ?: return null
+        val iv = cipher.iv
+        val ct = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val blob = ByteArray(iv.size + ct.size)
+        System.arraycopy(iv, 0, blob, 0, iv.size)
+        System.arraycopy(ct, 0, blob, iv.size, ct.size)
+        Base64.encodeToString(blob, Base64.NO_WRAP)
+    } catch (_: Exception) {
+        null
+    }
+
+    /** 用指定别名的密钥解密 base64(iv || ciphertext);失败返回 null。 */
+    private fun decryptWith(alias: String, raw: String): String? = try {
+        val data = Base64.decode(raw, Base64.NO_WRAP)
+        if (data.size <= IV_LENGTH) {
+            null
+        } else {
+            val iv = data.copyOfRange(0, IV_LENGTH)
+            val ct = data.copyOfRange(IV_LENGTH, data.size)
+            val cipher = initCipherWith(alias, Cipher.DECRYPT_MODE, iv)
+            if (cipher == null) null else String(cipher.doFinal(ct), Charsets.UTF_8)
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun initCipherWith(alias: String, mode: Int, iv: ByteArray?): Cipher? = try {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE)
+        ks.load(null)
+        val key = ks.getKey(alias, null) as? SecretKey ?: return null
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        if (mode == Cipher.ENCRYPT_MODE) {
+            cipher.init(mode, key)
+        } else {
+            cipher.init(mode, key, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+        }
+        cipher
     } catch (_: Exception) {
         null
     }

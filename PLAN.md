@@ -7,6 +7,17 @@
 > - 新增 `TypographyGuardTest` 棘轮（裸 sp 只减不增，基线 425；`LinNasTypeScaleIsReferenced` 守令牌表存在），
 >   `AGENTS.md` 护栏清单登记。
 
+> **已完成（2026-12-07，评审安全 #6 敏感串密钥绑定「设备已解锁」，2.4.20 / vc231）**
+> - 低风险收口方案（用户拍板 A 案）：不做 per-use CryptoObject（那会让每个 HTTP 请求都卡在指纹弹窗上），
+>   而是给 Keystore 密钥加 `setUnlockedDeviceRequired(true)`（API 28+）：**设备锁屏时该密钥不可用**，
+>   root / ADB 拿到 `linnas_secure` 密文也解不开；解锁后行为完全不变。
+> - 密钥别名升级为 `linnas_secure_key_v2`；旧别名 `linnas_bio_key` 仅用于迁移，
+>   `BiometricGate.migrate()` 在 App 启动的后台线程把全部密文用新密钥重存，成功后 `deleteEntry` 删掉旧密钥。
+> - 兼容链：`loadSecret` 先试新密钥，失败再试旧密钥并顺手重存 → 未迁移完成时也不会丢会话；
+>   设备没有安全锁屏导致生成失败时，自动回退为不带该约束的密钥，功能不中断。
+> - 顺手：`hasSecret()` 取代主线程 `loadSecret` 做存在性判断（`Prefs.hasBioCredentials`、`VaultActivity.bioUnlockAvailable`）。
+> - 护栏：`BiometricKeyHardeningTest` 4 例（约束存在、旧密钥迁移并删除、禁止 per-use 认证、存在性检查不解密）。
+
 > **已完成（2026-12-07，评审安全 #13 更新包完整性校验，2.4.18 / vc229）**
 > - 服务端：`appVersionInfo` 增加 `Sha256`（`json:"sha256,omitempty"`），`handleAppVersion` 回填；
 >   `scripts/release.ps1` 生成清单时用 `Get-FileHash` 写入 `sha256`（缺失时留空，客户端按"无法校验"处理）。

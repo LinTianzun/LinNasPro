@@ -329,7 +329,7 @@ class VaultActivity : AppCompatActivity() {
 
     /** 指纹解锁的前提:开关开启 + 设备可用 + 已自动保存过密码。 */
     private fun bioUnlockAvailable(): Boolean =
-        bioAvailable() && !BiometricGate.loadSecret(this, vaultPwKey()).isNullOrBlank()
+        bioAvailable() && BiometricGate.hasSecret(this, vaultPwKey())
 
     /** 密码解锁 Sheet:生物识别可用时额外给一行「用指纹解锁」,方便取消/失败后重试。 */
     private fun showPasswordSheet(error: String? = null) {

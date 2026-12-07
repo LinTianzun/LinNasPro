@@ -268,8 +268,8 @@ object Prefs {
 
     /** 是否已保存可用于指纹重登的账号密码（当前服务器）。 */
     fun hasBioCredentials(ctx: Context): Boolean =
-        !BiometricGate.loadSecret(ctx, bioKey(KEY_BIO_USER)).isNullOrBlank() &&
-            !BiometricGate.loadSecret(ctx, bioKey(KEY_BIO_PASS)).isNullOrBlank()
+        BiometricGate.hasSecret(ctx, bioKey(KEY_BIO_USER)) &&
+            BiometricGate.hasSecret(ctx, bioKey(KEY_BIO_PASS))
 
     /** 读取加密保存的账号密码；任一为空返回 null。 */
     fun loadBioCredentials(ctx: Context): Pair<String, String>? {

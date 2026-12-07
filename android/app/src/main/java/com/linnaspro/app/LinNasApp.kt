@@ -9,6 +9,7 @@ import coil.disk.DiskCache
 import dagger.hilt.android.HiltAndroidApp
 import java.io.PrintWriter
 import java.io.StringWriter
+import kotlin.concurrent.thread
 
 /** 全局崩溃捕获:把堆栈写到 crash.txt 并弹出可复制的错误页,方便定位闪退。 */
 @HiltAndroidApp
@@ -69,6 +70,10 @@ class LinNasProApp : Application(), ImageLoaderFactory {
             )
         }
         Prefs.init(applicationContext)
+
+        // 评审安全 #6:把旧密钥加密的密文升级到"设备已解锁才能使用"的新密钥。
+        // 放后台线程,失败也只是继续用旧密文,不影响启动。
+        thread(name = "bio-key-migrate", isDaemon = true) { BiometricGate.migrate(applicationContext) }
 
         // App 升级后保险箱需要重新解锁一次(用户明确要求升级算「重新开始」);
         // 升级不改设备标识与登录会话,所以只清内存里的保险箱会话。

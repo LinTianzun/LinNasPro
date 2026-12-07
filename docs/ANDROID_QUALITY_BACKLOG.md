@@ -633,3 +633,15 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - 未做：服务端 `Version` 未递增、未重打 exe —— `server/` 当前有并行会话的在飞改动，避免把半成品打进发版产物；
   服务端版本与 exe 随下一批服务端改动统一发布。
 
+### T1 安全加固第十六批之二（2.4.20 / versionCode 231）
+
+评审安全第 6 条「Keystore 未绑生物识别」的低风险收口（用户选 A 案：不加额外指纹，只加设备解锁约束）。
+
+- `BiometricGate`：密钥别名 `linnas_secure_key_v2`，生成时 API 28+ 加 `setUnlockedDeviceRequired(true)`
+  （锁屏状态下密钥不可用）；256 位不可用回退 128 位；生成失败（设备无安全锁屏等）回退为不带约束。
+- 迁移：`BiometricGate.migrate()` 在 `LinNasProApp.onCreate` 的后台线程跑一次，把 `linnas_secure` 里
+  旧别名密文用新密钥重存，全部成功后 `deleteEntry("linnas_bio_key")` 删除旧密钥；中途失败保持原样。
+- 兼容：`loadSecret` 新密钥失败时回退旧密钥并顺手重存；`hasSecret()` 提供不解密的存在性判断，
+  `Prefs.hasBioCredentials` 与 `VaultActivity.bioUnlockAvailable()` 改用它，主线程不再做 AES。
+- 护栏：`android/app/src/test/java/com/linnaspro/app/BiometricKeyHardeningTest.kt`（4 例）。
+- 未做（需真机 + 接受体验变化）：per-use CryptoObject 绑定、`setInvalidatedByBiometricEnrollment(true)`、StrongBox 后端。
