@@ -36,6 +36,10 @@ import com.linnaspro.app.Sheet
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
 import com.linnaspro.app.ui.sheet.ActionSheetState
+import com.linnaspro.app.ui.sheet.ConfirmSheet
+import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.sheet.InputSheet
+import com.linnaspro.app.ui.sheet.InputSheetState
 import com.linnaspro.app.ui.sheet.isDestructiveAction
 import com.linnaspro.app.ThemeColors
 import com.linnaspro.app.TransferStore
@@ -164,6 +168,8 @@ class FileTabController(
     private var dirPicker by mutableStateOf<DirPickerState?>(null)
     /** A-18 第一批:Compose 版动作单状态(与 dirPicker 共用 activity 根部的浮层宿主)。 */
     private var actionSheet by mutableStateOf<ActionSheetState?>(null)
+    private var inputSheet by mutableStateOf<InputSheetState?>(null)
+    private var confirmSheet by mutableStateOf<ConfirmSheetState?>(null)
     private var dirPickerOnPick: ((String) -> Unit)? = null
     private var pickerHost: ComposeView? = null
 
@@ -1100,58 +1106,66 @@ class FileTabController(
 
     fun mkdirDialog() {
         if (pathState.atRoot) { host.toast(ctx.getString(R.string.ft_enter_library_first)); return }
-        val sheet = Sheet(ctx, ctx.getString(R.string.vault_new_folder), pathState.path)
-        sheet.input(ctx.getString(R.string.vault_folder_name))
-        sheet.primary(ctx.getString(R.string.action_create)) { doMkdir(sheet) }
-        sheet.onEnter { doMkdir(sheet) }
-        sheet.show()
+        inputSheet = InputSheetState(
+            title = ctx.getString(R.string.vault_new_folder),
+            subtitle = pathState.path,
+            hint = ctx.getString(R.string.vault_folder_name),
+            emptyError = ctx.getString(R.string.vault_name_empty),
+            confirmLabel = ctx.getString(R.string.action_create),
+            cancelLabel = ctx.getString(R.string.action_cancel),
+            onConfirm = { name -> inputSheet = null; doMkdir(name) },
+        )
+        installOverlayHost()
     }
 
-    private fun doMkdir(sheet: Sheet) {
-        val name = sheet.value()
-        if (name.isBlank()) { sheet.inputView(0)?.error = ctx.getString(R.string.vault_name_empty); return }
+    private fun doMkdir(name: String) {
         host.launch {
             try {
                 host.repo.mkdir(pathState.childPath(name))
-                sheet.dismiss()
                 loadDir()
             } catch (e: Exception) { host.toast(ctx.getString(R.string.vault_failed_generic, e.message ?: "")) }
         }
     }
 
     private fun renameDialog(vp: String, oldName: String) {
-        val sheet = Sheet(ctx, ctx.getString(R.string.action_rename), ctx.getString(R.string.vault_rename_hint))
-        sheet.input(ctx.getString(R.string.vault_new_name), oldName)
-        sheet.primary(ctx.getString(R.string.action_ok)) { doRename(sheet, vp) }
-        sheet.onEnter { doRename(sheet, vp) }
-        sheet.show()
+        inputSheet = InputSheetState(
+            title = ctx.getString(R.string.action_rename),
+            subtitle = ctx.getString(R.string.vault_rename_hint),
+            hint = ctx.getString(R.string.vault_new_name),
+            initial = oldName,
+            emptyError = ctx.getString(R.string.vault_name_empty),
+            confirmLabel = ctx.getString(R.string.action_ok),
+            cancelLabel = ctx.getString(R.string.action_cancel),
+            onConfirm = { name -> inputSheet = null; doRename(vp, name) },
+        )
+        installOverlayHost()
     }
 
-    private fun doRename(sheet: Sheet, vp: String) {
-        val name = sheet.value()
-        if (name.isBlank()) { sheet.inputView(0)?.error = ctx.getString(R.string.vault_name_empty); return }
+    private fun doRename(vp: String, name: String) {
         host.launch {
             try {
                 host.repo.rename(vp, name)
-                sheet.dismiss()
                 loadDir()
             } catch (e: Exception) { host.toast(ctx.getString(R.string.vault_failed_generic, e.message ?: "")) }
         }
     }
 
     private fun deleteConfirm(vp: String, e: Entry) {
-        val sheet = Sheet(ctx, ctx.getString(R.string.ft_delete_title, e.name), ctx.getString(R.string.ft_delete_sub))
-        sheet.danger(ctx.getString(R.string.action_delete)) {
-            sheet.dismiss()
-            host.launch {
-                try {
-                    host.repo.delete(vp)
-                    loadDir(); host.toast(ctx.getString(R.string.state_deleted))
-                } catch (ex: Exception) { host.toast(ctx.getString(R.string.vault_failed_generic, ex.message ?: "")) }
-            }
-        }
-        sheet.tonal(ctx.getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
+        confirmSheet = ConfirmSheetState(
+            title = ctx.getString(R.string.ft_delete_title, e.name),
+            subtitle = ctx.getString(R.string.ft_delete_sub),
+            confirmLabel = ctx.getString(R.string.action_delete),
+            cancelLabel = ctx.getString(R.string.action_cancel),
+            onConfirm = {
+                host.launch {
+                    try {
+                        host.repo.delete(vp)
+                        loadDir(); host.toast(ctx.getString(R.string.state_deleted))
+                    } catch (ex: Exception) { host.toast(ctx.getString(R.string.vault_failed_generic, ex.message ?: "")) }
+                }
+            },
+        )
+        installOverlayHost()
     }
 
     // ---------- 上传入队(宿主 FAB 上传回调走这里) ----------
@@ -1368,6 +1382,12 @@ class FileTabController(
             LinNasTheme {
                 actionSheet?.let { sheet ->
                     ActionSheet(sheet) { actionSheet = null }
+                }
+                inputSheet?.let { sheet ->
+                    InputSheet(sheet) { inputSheet = null }
+                }
+                confirmSheet?.let { sheet ->
+                    ConfirmSheet(sheet) { confirmSheet = null }
                 }
                 dirPicker?.let { state ->
                     DirPickerDialog(

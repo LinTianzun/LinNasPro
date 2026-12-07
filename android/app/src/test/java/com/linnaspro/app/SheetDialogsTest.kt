@@ -1,0 +1,77 @@
+package com.linnaspro.app
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * A-18 第二批护栏:输入框 / 确认框必须走 Compose 实现,不再在 Compose 页面里
+ * 反向实例化 View 体系的 `ScreenScaffold.Sheet`。
+ */
+class SheetDialogsTest {
+
+    private fun mainFile(relative: String): File {
+        val candidates = listOf(
+            File("src/main/java/com/linnaspro/app/$relative"),
+            File("app/src/main/java/com/linnaspro/app/$relative"),
+            File("../app/src/main/java/com/linnaspro/app/$relative"),
+        )
+        return candidates.firstOrNull { it.exists() }
+            ?: error("找不到源文件 $relative,试过 ${candidates.joinToString { it.path }}")
+    }
+
+    /** 截取某个 Kotlin 函数体(从签名行到下一个同缩进的 `}`),用于局部断言。 */
+    private fun functionBody(source: String, signature: String): String {
+        val start = source.indexOf(signature)
+        assertTrue("源码里找不到 $signature", start >= 0)
+        val end = source.indexOf("\n    }", start)
+        assertTrue("$signature 的函数体没有正确闭合", end > start)
+        return source.substring(start, end)
+    }
+
+    @Test
+    fun `Compose输入框与确认框已定义`() {
+        val source = mainFile("ui/sheet/SheetDialogs.kt").readText()
+        listOf(
+            "data class InputSheetState(",
+            "data class ConfirmSheetState(",
+            "fun InputSheet(",
+            "fun ConfirmSheet(",
+        ).forEach { assertTrue("SheetDialogs.kt 缺少 $it", source.contains(it)) }
+    }
+
+    @Test
+    fun `新建文件夹不再实例化View层弹层`() {
+        val source = mainFile("ui/tabs/FileTabController.kt").readText()
+        val body = functionBody(source, "fun mkdirDialog()")
+        assertTrue("mkdirDialog 仍在用 Sheet(ctx", !body.contains("Sheet(ctx"))
+        assertTrue("mkdirDialog 没走 InputSheetState", body.contains("InputSheetState("))
+    }
+
+    @Test
+    fun `重命名不再实例化View层弹层`() {
+        val source = mainFile("ui/tabs/FileTabController.kt").readText()
+        val body = functionBody(source, "private fun renameDialog(")
+        assertTrue("renameDialog 仍在用 Sheet(ctx", !body.contains("Sheet(ctx"))
+        assertTrue("renameDialog 没走 InputSheetState", body.contains("InputSheetState("))
+        assertTrue("重命名应带初始值", body.contains("initial = oldName"))
+    }
+
+    @Test
+    fun `删除确认不再实例化View层弹层`() {
+        val source = mainFile("ui/tabs/FileTabController.kt").readText()
+        val body = functionBody(source, "private fun deleteConfirm(")
+        assertTrue("deleteConfirm 仍在用 Sheet(ctx", !body.contains("Sheet(ctx"))
+        assertTrue("deleteConfirm 没走 ConfirmSheetState", body.contains("ConfirmSheetState("))
+    }
+
+    @Test
+    fun `空名称校验仍然存在`() {
+        val source = mainFile("ui/tabs/FileTabController.kt").readText()
+        assertEqualsCount(2, Regex("emptyError = ctx\\.getString\\(R\\.string\\.vault_name_empty\\)").findAll(source).count())
+    }
+
+    private fun assertEqualsCount(expected: Int, actual: Int) {
+        assertTrue("期望 $expected 处空名称校验,实际 $actual 处", expected == actual)
+    }
+}

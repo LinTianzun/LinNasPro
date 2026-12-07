@@ -345,3 +345,13 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **护栏**：新增 `ActionSheetTest` 8 例 —— `删除开头的动作算危险` / `清空开头的动作算危险` / `含移除词的动作算危险` / `普通动作不算危险`（含「取消收藏」不算危险的边界）/ `动作单项默认不危险` / `动作单状态保留标题与顺序` / `文件页动作单走Compose实现`（截取 `showActionSheet` 函数体，断言不含 `Sheet(ctx`、必须含 `ActionSheetState(` / `isDestructiveAction(` / `installOverlayHost()`）/ `Compose动作单文件存在且声明了data class`。
 - **验证**：`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL（546 例全绿、lint 0 error）；`:app:recordRoborazziDebug` 后 41 张基线逐像素未变（动作单不在快照范围内，说明改动没有波及既有页面排版）。
 - **剩余**：另外 148 处 `Sheet(` 仍在（详情、筛选、重命名、输入框、确认框等都有 `Sheet.input` / `section` / `checked` 依赖），要按「一批 3~5 个」继续推；`Sheet.input` 需要一并设计 Compose 输入框版本。
+
+### A-18 第二批记录（1.10.1 / versionCode 203）
+
+第一批只换了动作单（列表可用数据驱动）；这一批换成**有输入与二次确认**的弹层，难点是输入框：View 层 `Sheet.input` 是 `EditText`，Compose 侧要自己接一个受控文本状态。
+
+- **新增 `android/app/src/main/java/com/linnaspro/app/ui/sheet/SheetDialogs.kt`**：`data class InputSheetState(title, subtitle, hint, initial, emptyError, confirmLabel, cancelLabel, numeric, onConfirm)`、`data class ConfirmSheetState(title, subtitle, confirmLabel, cancelLabel, destructive, onConfirm)`；`@Composable fun InputSheet(state, onDismiss)`（`Dialog` + 底部面板 + `OutlinedTextField`，`OutlinedTextFieldDefaults.colors` 全部取 `LocalLinNasColors`，`isError` + 就地错误文案，`KeyboardOptions(imeAction = Done)` + `KeyboardActions(onDone)`，与旧 `Sheet.input`「单行 + 回车提交」对齐）、`@Composable fun ConfirmSheet(state, onDismiss)`（确认按钮危险色由 `destructive` 决定，点击先 `onDismiss()` 再 `onConfirm()`）。
+- **接入**：`FileTabController` 新增 `inputSheet` / `confirmSheet` 两个 `mutableStateOf`，在 `installOverlayHost()` 的 composition 里与 `actionSheet`、`dirPicker` 并列渲染；`mkdirDialog()` / `renameDialog()` 改为构造 `InputSheetState`（`renameDialog` 带 `initial = oldName`、两处都带 `emptyError = R.string.vault_name_empty`），`deleteConfirm()` 改为 `ConfirmSheetState`；配套 `doMkdir(name: String)` / `doRename(vp, name: String)` 去掉 `Sheet` 参数，成功后只 `loadDir()`（旧代码的 `sheet.dismiss()` 由状态的 `onDismiss` 负责）。
+- **护栏**：新增 `android/app/src/test/java/com/linnaspro/app/SheetDialogsTest.kt` 5 例 —— `Compose输入框与确认框已定义`、`新建文件夹不再实例化View层弹层`、`重命名不再实例化View层弹层`（并要求 `initial = oldName`）、`删除确认不再实例化View层弹层`、`空名称校验仍然存在`（`emptyError` 必须出现 2 次）。辅助 `functionBody()` 用「签名行 → 下一个同缩进 `}`」截函数体做局部断言，避免整文件里的其它 `Sheet(` 误报。
+- **验证**：`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL（551 例全绿、lint 0 error）。弹层不在截图快照范围内，41 张基线未动。
+- **剩余**：仍是 15 处 `Sheet(`（详情、筛选、内容搜索、搜索结果、批量、目录选择器等），下一批可挑「详情 + 筛选」这类纯选择型弹层。
