@@ -368,6 +368,22 @@ const aggEmptyTitle = computed(() => (aggHasContent.value ? '没有匹配的内�
 const aggEmptyHint = computed(() =>
   aggHasContent.value ? '换个类型或关键词试试,当前范围里已经有内容。' : aggEmpty.value.hint,
 )
+/** 收藏范围专属空态:全部收藏都在收藏夹里时,散落区不是「没有内容」——
+ *  提示去收藏夹卡片,而不是误导成「没有匹配的内容」。 */
+const favEmptyTitle = computed(() => {
+  if (!favHasContent.value) return aggEmpty.value.title
+  if (looseFavRows.value.length === 0 && aggKind.value === 'all' && !aggKeyword.value) {
+    return '收藏都在收藏夹里'
+  }
+  return '没有匹配的内容'
+})
+const favEmptyHint = computed(() => {
+  if (!favHasContent.value) return aggEmpty.value.hint
+  if (looseFavRows.value.length === 0 && aggKind.value === 'all' && !aggKeyword.value) {
+    return '点上方收藏夹卡片查看分组内容;散落的收藏会显示在这里。'
+  }
+  return '换个类型或关键词试试,当前范围里已经有内容。'
+})
 
 /** 收藏夹覆盖的虚拟路径:散落收藏 = 不在任何收藏夹里的收藏。 */
 const favFolderVpaths = computed(() => {
@@ -2640,13 +2656,13 @@ const showLoadMore = computed(
             />
           </template>
           <template #empty>
-            <!-- 有内容时绝不显示「还没有收藏」;只有筛选成 0 行才提示换条件。 -->
+            <!-- 有内容时绝不显示「还没有收藏」;只有筛选成 0 行、或全部收藏都在收藏夹里时提示。 -->
             <LnEmptyState
-              v-if="!aggLoading && (favHasContent ? aggKind !== 'all' || !!aggKeyword : true)"
+              v-if="!aggLoading && (!favHasContent || aggKind !== 'all' || !!aggKeyword || looseFavRows.length === 0)"
               compact
               :icon="aggInfo.ic"
-              :title="aggEmptyTitle"
-              :hint="aggEmptyHint"
+              :title="favEmptyTitle"
+              :hint="favEmptyHint"
               class="agg__empty"
               data-testid="agg-empty"
             />
@@ -2770,6 +2786,7 @@ const showLoadMore = computed(
         class="browse__libs"
         :libs="railLibs"
         :active-id="detailLib?.id"
+        :mode="store.mode"
         @select="pickLib"
         @open="enterLib"
       />

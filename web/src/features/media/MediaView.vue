@@ -968,12 +968,19 @@ const imgFit = ref<'contain' | 'width'>('contain')
 function toggleImgFit(): void {
   imgFit.value = imgFit.value === 'contain' ? 'width' : 'contain'
 }
-/** 当前播放项自动滚进视野,长播放列表不用手动找。 */
+/** 当前播放项自动滚进视野,长播放列表不用手动找。
+ *  只滚侧栏自身:侧栏不滚动(内容不满一屏)时绝不劫持页面滚动——
+ *  scrollIntoView 会连带滚动所有可滚动祖先(含 window),切换卡片时整页被拽走(用户报「跳到」)。 */
 function scrollActiveRow(): void {
   if (!vidOpen.value && !imgOpen.value) return
   const host = document.querySelector<HTMLElement>('.med__side')
   const active = host?.querySelector<HTMLElement>('.med__listrow.on')
-  active?.scrollIntoView({ block: 'nearest' })
+  if (!host || !active) return
+  if (host.scrollHeight <= host.clientHeight + 2) return
+  const delta =
+    active.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop - host.scrollTop
+  const target = Math.min(Math.max(host.scrollTop + delta, 0), host.scrollHeight - host.clientHeight)
+  if (Math.abs(target - host.scrollTop) > 4) host.scrollTo({ top: target, behavior: 'smooth' })
 }
 watch([vidIndex, imgIndex, listChip, playerFilter], () => {
   void nextTick(scrollActiveRow)

@@ -8,7 +8,7 @@ import { fmtInt } from '@/lib/format'
 
 type LibInfo = OverviewResp['libs'][number]
 
-defineProps<{ libs: LibInfo[]; activeId?: string }>()
+defineProps<{ libs: LibInfo[]; activeId?: string; mode?: 'list' | 'grid' }>()
 const emit = defineEmits<{ (e: 'select', lib: LibInfo): void; (e: 'open', lib: LibInfo): void }>()
 
 function tb(mb: number): string {
@@ -27,13 +27,13 @@ function usedMB(l: LibInfo): number {
 </script>
 
 <template>
-  <div class="libgrid">
+  <div class="libgrid" :class="{ 'libgrid--list': mode === 'list' }">
     <button
       v-for="l in libs"
       :key="l.id"
       class="libcard"
       :data-testid="`lib-card-${l.id}`"
-      :class="{ 'libcard--on': activeId === l.id, 'libcard--off': l.offline }"
+      :class="{ 'libcard--on': activeId === l.id, 'libcard--off': l.offline, 'libcard--list': mode === 'list' }"
       type="button"
       :title="`${l.name} · ${l.path} · 双击进入`"
       @click="emit('select', l)"
@@ -154,4 +154,18 @@ function usedMB(l: LibInfo): number {
   font-size: var(--fs-sm);
   text-align: center;
 }
+/* 列表模式:库行(图标 + 名称/用量 + 文件数/占比),与文件行视觉一致。 */
+.libgrid--list { grid-template-columns: 1fr; gap: var(--sp-1); }
+.libcard--list { flex-direction: row; align-items: center; padding: 0; }
+.libcard--list .libcard__preview {
+  width: 42px;
+  height: 42px;
+  aspect-ratio: auto;
+  flex: none;
+  border-radius: var(--radius-sm);
+}
+.libcard--list .libcard__badge { top: 3px; right: 3px; padding: 1px 5px; font-size: 10px; }
+.libcard--list .libcard__body { flex: 1 1 auto; padding: 8px 12px; }
+.libcard--list .libcard__bar { display: none; }
+.libcard--list:hover { border-color: var(--l-primary); }
 </style>

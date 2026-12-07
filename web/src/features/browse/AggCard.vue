@@ -282,6 +282,8 @@ function setRoot(el: unknown): void {
 .aggcard__more:hover { color: var(--l-primary); border-color: var(--l-primary); }
 .aggcard__check { position: absolute; top: 6px; left: 6px; z-index: 2; cursor: pointer; }
 .aggcard__check input { accent-color: var(--l-primary); width: 17px; height: 17px; }
+/* 列表模式:勾选框从「浮在封面左上」改为行内首列——绝对定位会压住 34px 缩略图(用户报重合)。 */
+.aggcard--list .aggcard__check { position: static; flex: none; order: -1; margin-right: var(--sp-2); }
 /* 列表模式:卡片压成行(与 BrowseView 既有 .agg__grid--list 视觉一致)。 */
 .aggcard--list { flex-direction: row; align-items: center; padding: 0; }
 .aggcard--list .aggcard__main { flex: 1 1 auto; flex-direction: row; align-items: center; gap: var(--sp-3); padding: 8px 0; }

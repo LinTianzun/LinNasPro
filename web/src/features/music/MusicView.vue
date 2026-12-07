@@ -79,12 +79,19 @@ async function load() {
   }
 }
 let startHandled = false
+/** 进入页面时的定位曲目:只高亮不自动播放(用户明确要求进入不发声)。 */
+const previewPath = ref('')
 async function startFrom(want: string) {
   if (!want || startHandled) return
   const idx = shown.value.findIndex((h) => h.path === want)
   if (idx >= 0) {
     startHandled = true
-    playAt(idx)
+    previewPath.value = want
+    void nextTick(() => {
+      listRef.value
+        ?.querySelector<HTMLElement>(`[data-track="${idx}"]`)
+        ?.scrollIntoView({ block: 'nearest' })
+    })
   }
 }
 onMounted(async () => {
@@ -198,6 +205,7 @@ function playAt(i: number) {
     toast('没有可播放的曲目', 'info')
     return
   }
+  previewPath.value = ''
   player.loop = music.loop
   player.play(list, i, 'audio')
 }
@@ -430,7 +438,7 @@ const currentSize = computed(() => {
             v-for="(h, i) in shown"
             :key="h.path"
             class="trow"
-            :class="{ 'trow--playing': h.path === currentPath }"
+            :class="{ 'trow--playing': h.path === currentPath || h.path === previewPath }"
             :data-track="i"
             @click="playAt(i)"
           >

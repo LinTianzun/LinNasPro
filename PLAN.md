@@ -1,3 +1,17 @@
+> **已完成（2026-12-08，播放页双皮肤，2.4.24 / versionCode 235）**
+> - **新增 `ui/player/PlayerPalette.kt`**：`PlayerPalette` / `PlayerGlass` 数据类 + `LocalPlayerPalette`，核心是纯函数
+>   `playerPaletteFor(lin: LinNasColors)`；深色分支**逐值等于历史值**（pageBg 纯黑、面板 `0xE61C2028…0xD90E1015`、
+>   玻璃卡片 `0x9E171A20…`），浅色分支全部由主题语义色派生（pageBg=`ink`、卡片=`surface`、文字=`text`、强调=`primary`）。
+> - **`PlayerSheets.kt`**：15 个硬编码色改名加 `…Dark` 后缀并新增同名 `@Composable get()` 访问器，60 处使用点一行未改；
+>   `PlayerRoot.kt` 的页面底 / scrim / 面板渐变 / 柔光 / 边框改取 `LocalPlayerPalette`，`PlayerDetailPane.kt` 的写死色改 `colors.outline`。
+> - **`PlayerActivity.onCreate`**：`super.onCreate` 之前按 `ThemeStore.isDark(this)` 选 `Theme.LinNasPro.Player`（深色=纯黑）
+>   或当前主题（浅色主题及其派生都是 `Theme.Material3.Light.NoActionBar`，可直接作 activity 主题）。
+> - **设计取舍**：叠在视频画面上的控制条（顶/底栏渐变、按钮、进度条、提示气泡）**不跟随主题**——视频本身是黑的，
+>   浅色玻璃压上去看不清；只有页面底 / 横屏玻璃面板 / 卡片 / 文字跟随。
+> - **测试**：`PlayerPaletteTest`（2 例，逐值锁深色、验证浅色全部由语义色派生）、`PlayerThemeSnapshotTest`（2 例 / 4 张快照，
+>   需 `@GraphicsMode(NATIVE)`，否则 Robolectric 走 legacy 图形模式拍出绿底节点图）。
+> - **验证**：109 suite / 678 例 0 失败；lint 0 error / 78 warning；47 张视觉基线比对通过；产物 2.4.24。
+
 > **已完成（2026-12-07，评审安全剩余 P2 纵深项，2.4.23 / versionCode 234）**
 > - **#15 跨主机重定向剥凭据**：`HttpCore.kt` 新增 `crossHostCredentialStripInterceptor()`，按 `baseUrl` 的 host:port
 >   判定，目标不一致就删 `X-Token` / `Authorization` / `X-Device-Id` / `X-Device-Name`——OkHttp 只自动剥
@@ -125,6 +139,7 @@
 
 >
 
+> **已完成（2026-12-08，Web 2.5.8 用户反馈五项修复，服务端 1.18.38）**：①「全部文件」页工具栏的网格/列表切换此前只对文件列表生效，存储库卡片（`LibraryGrid`）恒为网格——`LibraryGrid` 新增 `mode` prop，列表模式下库行改为横排（图标 + 名称/用量 + 文件数/占比），与文件行视觉一致。②媒体库侧栏自动滚动此前用 `scrollIntoView({block:'nearest'})`，会连带滚动所有可滚动祖先（含 window），打开图片/视频或切换卡片时整页被拽走——改为只滚 `.med__side` 宿主，且宿主内容不满一屏时绝不触发。③音乐页进入时带 `?path=` 此前会直接开播——改为只高亮定位曲目（新增 `previewPath`，播放时才清空）。④「我的收藏」空态误报：收藏全部在收藏夹里时散落区 0 行，标题仍显示「没有匹配的内容」——收藏范围改用专属文案（「收藏都在收藏夹里」+ 指向收藏夹卡片的提示），只有筛选/搜索无结果才提示换条件。⑤「我的合集」列表行勾选框绝对定位压住 34px 缩略图——列表模式改为行内首列（`position:static; order:-1`）。验证：`vue-tsc --noEmit` 无错、Vitest 55 文件 380 例全绿；产物 `release/linNasPro-server-1.18.38-windows-amd64.exe`（含新 dist，subsystem=2 已校验）。
 > **已完成（2026-12-07，T1 设计系统一致性第八批：合集页与文件详情页弹层 Compose 化，Android 2.4.8 / vc219）**：`CollectionsActivity` 5 处与 `FileDetailActivity` 4 处 View 弹层全部迁到 Compose —— 合集动作单 / 新建合集 / 重命名合集 / 删除合集确认 / 合集条目管理（`ActionSheet` / `InputSheet` / `ConfirmSheet` / `ListSheet`，条目管理点一行移除后重拉合集并把面板接着打开，保留「连续移除」体验）；文件详情的分享动作单（分享链接 / 复制直链，「取消」动作在 `ActionSheet` 内自带关闭）/ 重命名（`InputSheet`，空名就地报错）/ 移动到（`ActionSheet`，目标列表已排除当前所在库，`subtitle` 显示库路径）/ 删除确认。两页均改用 `private val sheets = SheetHost(this)`，`Sheet(this` **5 → 0**、`= Sheet(` **4 → 0**。`SheetMigrationTest` 12 → 14 例（新增「合集页没有View弹层了」「文件详情页没有View弹层了」）。验证：`:app:compileDebugKotlin` 通过；`:app:testDebugUnitTest :app:lintDebug` **613 例 0 失败**、lint 0 error（73 warning / 3 info）；`:app:verifyRoborazziDebug` 43 张基线未变（弹层不在快照范围）。
 > **已完成（2026-12-07，T1 设计系统一致性第七批：对话空间弹层 Compose 化，Android 2.4.7 / vc218）**：`SpaceActivity` 的 7 处 View 弹层全部迁到 Compose —— 长按消息动作单（`ActionSheet`，回复带原文摘要副标题）、附件动作单、保存到存储库（存储库列表 → `ActionSheet`）、逐层选文件夹（`ActionSheet` 每层重建选项，含「保存到当前文件夹」「上一级」）、空间管理（`FormSheet`：容量摘要 + 附加内容里的通知开关 + 危险动作「清空这个账号的空间」）、清空空间与删除消息确认（`ConfirmSheet`）。新增 `ui/space/SpaceNotifySwitchRow.kt` 的 `SwitchRow(title, subtitle, checked, onCheckedChange)` 通用开关行，替掉原来手工拼的 `LinearLayout + MaterialSwitch`。`Sheet(this` 7 → **0**；`SheetMigrationTest` 10 → 12 例。验证：`:app:compileDebugKotlin` 通过；`:app:testDebugUnitTest :app:lintDebug` **611 例 0 失败**、lint 0 error；`:app:verifyRoborazziDebug` 43 张基线未变。
 >
