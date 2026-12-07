@@ -28,6 +28,8 @@ export const useVaultStore = defineStore('vault', {
     probed: false,
     // 移入保险箱的后台任务(异步导入):保险箱页底部进度条据此渲染。
     importTask: null as null | { id: string; label: string; total: number; done: number; state: string; error: string[] },
+    // 轮询定时器:接续挂载时复用,避免多个定时器叠加
+    importTimer: null as null | ReturnType<typeof setTimeout>,
   }),
   getters: {
     unlocked: (s) => s.vt !== '' && !tokenExpired(),
@@ -100,12 +102,57 @@ export const useVaultStore = defineStore('vault', {
           state: t.state,
           error: t.errors ?? [],
         }
-        if (t.state === 'done' || t.state === 'failed' || t.state === 'canceled') break
+        if (t.state === 'done' || t.state === 'failed' || t.state === 'canceled') {
+          if (this.importTimer) clearTimeout(this.importTimer)
+          this.importTimer = null
+          break
+        }
       }
       return last
     },
     stopImportPoll() {
+      if (this.importTimer) clearTimeout(this.importTimer)
+      this.importTimer = null
       this.importTask = null
+    },
+    /** 接续:页面(重新)打开时从服务端拉任务列表,挂上最近一个未结束的导入任务并继续轮询。
+     *  服务端任务本来就落盘,进程重启后 running 已恢复为 pending 自动续跑。 */
+    attachImportTask() {
+      if (this.importTask || !this.vt || this.importTimer) return
+      const vt = this.vt
+      this.importTimer = setTimeout(async () => {
+        this.importTimer = null
+        try {
+          const r = await vaultApi.vaultTasksList(vt)
+          const t = (r.tasks ?? []).find((x) => x.kind === 'import' && ['pending', 'running', 'paused'].includes(x.state))
+          if (!t) return
+          void this.startImportPoll(t.id, `移入保险箱(${t.items?.length ?? 0} 项)`)
+        } catch {
+          /* 令牌失效等:不挂 */
+        }
+      }, 400)
+    },
+    /** 暂停任务:乐观更新状态,轮询继续(服务端条目边界停下)。 */
+    async pauseImport() {
+      const t = this.importTask
+      if (!t) return
+      try {
+        await vaultApi.vaultTaskPause(this.vt, t.id)
+        t.state = 'paused'
+      } catch {
+        /* 失败时下次轮询会纠正 */
+      }
+    },
+    /** 继续任务:服务端放回待处理并唤醒队列,轮询继续。 */
+    async resumeImport() {
+      const t = this.importTask
+      if (!t) return
+      try {
+        await vaultApi.vaultTaskResume(this.vt, t.id)
+        t.state = 'pending'
+      } catch {
+        /* 失败时下次轮询会纠正 */
+      }
     },
   },
 })

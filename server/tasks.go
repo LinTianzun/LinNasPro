@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -582,7 +583,16 @@ func (s *Server) handleTaskList(w http.ResponseWriter, r *http.Request) {
 // GET /api/tasks/get?id=
 func (s *Server) handleTaskGet(w http.ResponseWriter, r *http.Request) {
 	owner := playbackUserKey(r)
-	t := s.tasks.get(owner, r.URL.Query().Get("id"))
+	id := r.URL.Query().Get("id")
+	t := s.tasks.get(owner, id)
+	if t == nil && strings.HasPrefix(id, "vt") {
+		// 保险箱导入/导出任务不在统一任务表里:从保险箱任务管理器映射出来,
+		// 让任务中心也能展示 Web 端「移入保险箱」的进度。
+		if vt := s.vaultTasks.get(id); vt != nil {
+			writeJSON(w, http.StatusOK, vaultTaskAsUnifiedTask(vt))
+			return
+		}
+	}
 	if t == nil {
 		writeErr(w, http.StatusNotFound, "任务不存在")
 		return

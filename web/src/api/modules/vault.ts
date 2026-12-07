@@ -163,6 +163,14 @@ export async function vaultImportAsync(
 }
 
 /** 查询保险箱后台任务(导入/导出)进度。 */
+export async function vaultTaskPause(vt: string, id: string): Promise<void> {
+  await api('/api/vault/tasks/pause', vtOpts(vt, { method: 'POST', body: { id } }))
+}
+
+export async function vaultTaskResume(vt: string, id: string): Promise<void> {
+  await api('/api/vault/tasks/resume', vtOpts(vt, { method: 'POST', body: { id } }))
+}
+
 export function vaultTasksList(vt: string): Promise<{ tasks: VaultTask[] }> {
   return api('/api/vault/tasks', vtOpts(vt))
 }
