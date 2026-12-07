@@ -94,6 +94,7 @@ fun FormSheet(state: FormSheetState, onDismiss: () -> Unit) {
 
 @Composable
 fun FormPanel(state: FormSheetState, onDismiss: () -> Unit) {
+    val drag = rememberSheetDragState(onDismiss)
     val lin = LocalLinNasColors.current
     val values = remember(state) {
         mutableStateListOf<String>().apply { addAll(state.fields.map { it.initial }) }
@@ -104,8 +105,8 @@ fun FormPanel(state: FormSheetState, onDismiss: () -> Unit) {
     var segment by remember(state) { mutableStateOf(state.selectedSegment) }
     var formError by remember(state) { mutableStateOf<String?>(null) }
 
-    PanelColumn {
-        Box(Modifier.align(Alignment.CenterHorizontally)) { PanelHandle() }
+    PanelColumn(drag = drag) {
+        SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))
         Text(state.title, color = lin.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         if (!state.subtitle.isNullOrBlank()) {
             Text(state.subtitle, color = lin.textDim, fontSize = LinNasType.CAPTION.sp)

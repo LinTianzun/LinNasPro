@@ -86,6 +86,7 @@ fun FsDirPickerSheet(state: FsDirPickerState, onDismiss: () -> Unit) {
 
 @Composable
 fun FsDirPickerPanel(state: FsDirPickerState, onDismiss: () -> Unit) {
+    val drag = rememberSheetDragState(onDismiss)
     val lin = LocalLinNasColors.current
     var path by remember { mutableStateOf(state.initialPath) }
     var rows by remember { mutableStateOf<List<FsDirRow>>(emptyList()) }
@@ -112,8 +113,8 @@ fun FsDirPickerPanel(state: FsDirPickerState, onDismiss: () -> Unit) {
         }
     }
 
-    PanelColumn {
-        Box(Modifier.align(Alignment.CenterHorizontally)) { PanelHandle() }
+    PanelColumn(drag = drag) {
+        SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))
         Text(state.title, color = lin.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
         Text(state.subtitle(path), color = lin.textDim, fontSize = LinNasType.CAPTION.sp)
 

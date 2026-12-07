@@ -266,6 +266,13 @@ T1 起弹层全部是 Compose 实现（`ui/sheet/`），宿主是 `SheetHost`。
 `TabHost.sheets` 拿宿主（控制器拿不到 Activity）；`object` 形式的小工具（如 `CollectionPicker`）
 由调用方把 `SheetHost` 传进来，自己不要新建。
 
+手势要求（2.4.14 起）：所有面板都支持下拉关闭——`PanelColumn(drag = drag)` 里的 `drag` 由
+`rememberSheetDragState(onDismiss)` 提供，顶部横条用 `SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))`。
+**手势只挂在拖柄上**（`SheetDrag.kt` 的 `detectVerticalDragGestures` + `change.consume()`），面板靠
+`Modifier.sheetDrag(drag)` 跟随位移，这样不会和内部 `LazyColumn` / `verticalScroll` 抢事件；
+阈值统一是 `SheetDismissDragDp = 96`，未过阈值松手用 `animateTo(0f)` 回弹。新增面板照着这套接线，
+`SheetDragTest` 会挡住「只画不拖的死把手」。
+
 ---
 
 ## 4. 页面骨架规范

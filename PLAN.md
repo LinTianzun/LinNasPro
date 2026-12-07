@@ -1,5 +1,15 @@
 # LinNasPro — 本地云盘/NAS 方案与版本路线图
 
+> **已完成（2026-12-07，T1 设计系统收口第十四批，2.4.14 / vc225）**
+> - 新增 `ui/sheet/SheetDrag.kt`：`SheetDragState` / `rememberSheetDragState` / `Modifier.sheetDrag` /
+>   `SheetDragHandle`（24dp 热区 + 36×4dp 圆条），阈值 `SheetDismissDragDp = 96`，松手未过阈值用 `animateTo(0f)` 回弹。
+> - `PanelColumn` 增加 `drag: SheetDragState? = null` 形参；`ActionSheet` / `ChoiceSheet` / `ConfirmSheet` / `InputSheet` /
+>   `InfoSheet` / `ListSheet` / `FormPanel` / `DirBrowserSheet` / `FsDirPickerPanel` 九个面板全部接上手势。
+> - 手势只挂在拖柄上（`detectVerticalDragGestures` + `change.consume()`），面板靠 `offset` 跟随位移，不与内部
+>   `LazyColumn` / `verticalScroll` 抢事件。
+> - 新增 `SheetDragTest` 护栏：九个面板必须调 `rememberSheetDragState(onDismiss)`、不得再出现只画不拖的 `PanelHandle()`、
+>   阈值只许定义在 `SheetDrag.kt`。
+
 > **已完成（2026-12-07，T1 设计系统收口第十三批，2.4.13 / vc224）**
 > - 非令牌色归口：`design/tokens.json` 的 `androidComponentColors` 新增 `accentBlue/accentGreen/accentAmber/accentLilac/accentTeal`
 >   （存储库图例、文件类型、设置分类共用的五色）、`warnOnDark/warnOnLight`、`scrim/scrimStrong`；`scripts/gen-tokens.mjs` 照常生成 `colors.xml`。

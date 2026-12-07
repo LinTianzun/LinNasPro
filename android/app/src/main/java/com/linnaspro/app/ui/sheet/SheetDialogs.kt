@@ -89,6 +89,7 @@ data class ConfirmSheetState(
 @Composable
 fun InputSheet(state: InputSheetState, onDismiss: () -> Unit) {
     val lin = LocalLinNasColors.current
+    val drag = rememberSheetDragState(onDismiss)
     // 输入内容用 rememberSaveable:旋转屏幕 / 进程重建后不丢用户已经打好的字。
     var text by rememberSaveable(state) { mutableStateOf(state.initial) }
     var error by remember(state) { mutableStateOf<String?>(null) }
@@ -98,19 +99,14 @@ fun InputSheet(state: InputSheetState, onDismiss: () -> Unit) {
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .sheetDrag(drag)
                     .padding(16.dp)
                     .background(lin.surface, RoundedCornerShape(24.dp))
                     .border(1.dp, lin.outline, RoundedCornerShape(24.dp))
                     .padding(horizontal = LinNasSpace.sheetHorizontal, vertical = LinNasSpace.sheetVertical),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .width(36.dp)
-                        .height(4.dp)
-                        .background(lin.outline, RoundedCornerShape(2.dp)),
-                )
+                SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))
                 Text(state.title, color = lin.text, fontWeight = FontWeight.Bold)
                 if (!state.subtitle.isNullOrBlank()) {
                     Text(state.subtitle, color = lin.textDim)
@@ -179,24 +175,20 @@ fun InputSheet(state: InputSheetState, onDismiss: () -> Unit) {
 @Composable
 fun ConfirmSheet(state: ConfirmSheetState, onDismiss: () -> Unit) {
     val lin = LocalLinNasColors.current
+    val drag = rememberSheetDragState(onDismiss)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .sheetDrag(drag)
                     .padding(16.dp)
                     .background(lin.surface, RoundedCornerShape(24.dp))
                     .border(1.dp, lin.outline, RoundedCornerShape(24.dp))
                     .padding(horizontal = LinNasSpace.sheetHorizontal, vertical = LinNasSpace.sheetVertical),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .width(36.dp)
-                        .height(4.dp)
-                        .background(lin.outline, RoundedCornerShape(2.dp)),
-                )
+                SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))
                 Text(state.title, color = lin.text, fontWeight = FontWeight.Bold)
                 if (!state.subtitle.isNullOrBlank()) {
                     Text(state.subtitle, color = lin.textDim)
@@ -276,11 +268,15 @@ data class InfoSheetState(
 private val PanelShape = RoundedCornerShape(24.dp)
 
 @Composable
-internal fun PanelColumn(content: @Composable ColumnScope.() -> Unit) {
+internal fun PanelColumn(
+    drag: SheetDragState? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val lin = LocalLinNasColors.current
     Column(
         Modifier
             .fillMaxWidth()
+            .then(if (drag != null) Modifier.sheetDrag(drag) else Modifier)
             .padding(16.dp)
             .background(lin.surface, PanelShape)
             .border(1.dp, lin.outline, PanelShape)
@@ -304,10 +300,11 @@ internal fun PanelHandle() {
 @Composable
 fun ChoiceSheet(state: ChoiceSheetState, onDismiss: () -> Unit) {
     val lin = LocalLinNasColors.current
+    val drag = rememberSheetDragState(onDismiss)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            PanelColumn {
-                Box(Modifier.align(Alignment.CenterHorizontally)) { PanelHandle() }
+            PanelColumn(drag = drag) {
+                SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))
                 Text(state.title, color = lin.text, fontWeight = FontWeight.Bold)
                 state.options.forEach { option ->
                     val view = LocalView.current
@@ -350,10 +347,11 @@ fun ChoiceSheet(state: ChoiceSheetState, onDismiss: () -> Unit) {
 @Composable
 fun InfoSheet(state: InfoSheetState, onDismiss: () -> Unit) {
     val lin = LocalLinNasColors.current
+    val drag = rememberSheetDragState(onDismiss)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            PanelColumn {
-                Box(Modifier.align(Alignment.CenterHorizontally)) { PanelHandle() }
+            PanelColumn(drag = drag) {
+                SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))
                 Text(state.title, color = lin.text, fontWeight = FontWeight.Bold)
                 if (!state.subtitle.isNullOrBlank()) {
                     Text(state.subtitle, color = lin.textDim)
@@ -407,12 +405,13 @@ fun InfoSheet(state: InfoSheetState, onDismiss: () -> Unit) {
 @Composable
 fun ListSheet(state: ListSheetState, onDismiss: () -> Unit) {
     val lin = LocalLinNasColors.current
+    val drag = rememberSheetDragState(onDismiss)
     val view = LocalView.current
     val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            PanelColumn {
-                Box(Modifier.align(Alignment.CenterHorizontally)) { PanelHandle() }
+            PanelColumn(drag = drag) {
+                SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))
                 Text(state.title, color = lin.text, fontWeight = FontWeight.Bold)
                 if (!state.subtitle.isNullOrBlank()) {
                     Text(state.subtitle, color = lin.textDim)

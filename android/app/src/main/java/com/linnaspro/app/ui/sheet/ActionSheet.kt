@@ -76,6 +76,7 @@ fun isDestructiveAction(
  */
 @Composable
 fun ActionSheet(state: ActionSheetState, onDismiss: () -> Unit) {
+    val drag = rememberSheetDragState(onDismiss)
     val lin = LocalLinNasColors.current
     val view = LocalView.current
     val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.58f).dp
@@ -89,21 +90,15 @@ fun ActionSheet(state: ActionSheetState, onDismiss: () -> Unit) {
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .sheetDrag(drag)
                     .padding(horizontal = 8.dp)
                     .clip(panelShape)
                     .background(lin.surface)
                     .border(1.dp, lin.outline.copy(alpha = 0.6f), panelShape)
                     .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
             ) {
-                // 拖拽把手:与 View 版 Sheet 的 handle 同一尺寸与位置
-                Box(
-                    Modifier
-                        .padding(top = 10.dp)
-                        .align(Alignment.CenterHorizontally)
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(lin.outline),
-                )
+                // 拖拽把手:下拉超过阈值即关闭(手势统一,见 SheetDrag.kt)
+                SheetDragHandle(drag, Modifier.padding(top = 6.dp))
                 if (!state.title.isNullOrBlank()) {
                     Text(
                         text = state.title,

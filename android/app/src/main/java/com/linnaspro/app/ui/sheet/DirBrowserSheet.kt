@@ -103,6 +103,7 @@ class DirBrowserState(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DirBrowserSheet(state: DirBrowserState, onDismiss: () -> Unit) {
+    val drag = rememberSheetDragState(onDismiss)
     val lin = LocalLinNasColors.current
     val view = LocalView.current
     val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.58f).dp
@@ -131,8 +132,8 @@ fun DirBrowserSheet(state: DirBrowserState, onDismiss: () -> Unit) {
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            PanelColumn {
-                Box(Modifier.align(Alignment.CenterHorizontally)) { PanelHandle() }
+            PanelColumn(drag = drag) {
+                SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))
                 Text(state.title, color = lin.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 state.subtitle?.let { Text(it, color = lin.textDim, fontSize = LinNasType.CAPTION.sp) }
                 Text(

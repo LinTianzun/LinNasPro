@@ -591,3 +591,15 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **视觉影响**：搜索页 / 回收站 / 目录选择的类型色改为强调色后色相略有变化（例如视频 `#5EA0FF` → `#6EA8FE`、回收站图片 `#5B8DEF` → `#6EA8FE`），
   这三处不在 Roborazzi 基线里，41+2 张快照全部未变。
 
+### T1 设计系统一致性第十四批（2.4.14 / versionCode 225）
+
+弹层手势统一（下拉关闭）：
+
+- 新增 `android/app/src/main/java/com/linnaspro/app/ui/sheet/SheetDrag.kt`（`SheetDragState`、`rememberSheetDragState`、
+  `Modifier.sheetDrag`、`SheetDragHandle`，阈值 `SheetDismissDragDp = 96`）。
+- `PanelColumn` 加 `drag` 形参；九个面板接线：`ActionSheet`、`ChoiceSheet`、`ConfirmSheet`、`InputSheet`、`InfoSheet`、
+  `ListSheet`、`FormPanel`、`DirBrowserSheet`、`FsDirPickerPanel`。
+- 手势只挂拖柄、只吃竖向拖、`change.consume()` 防止和滚动抢；未过阈值 `animateTo(0f)` 回弹。
+- 新增 `SheetDragTest`（三个断言：面板接手势、不得有死把手 `PanelHandle()`、阈值只在 `SheetDrag.kt`）。
+- 未做：`PlayerController` 的两个 `BottomSheetDialog` 仍用 Material 自带下拉手势（内容已是 Compose），
+  若要完全统一容器，留到「播放器弹层专项」。
