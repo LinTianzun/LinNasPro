@@ -1081,9 +1081,13 @@ class FileTabController(
 
     private fun confirmBatchDelete(picked: List<Entry>) {
         if (!host.canWrite()) { host.toast(ctx.getString(R.string.ft_readonly_no_delete)); return }
-        val sheet = Sheet(ctx, ctx.getString(R.string.ft_batch_delete_title, picked.size), ctx.getString(R.string.ft_batch_delete_sub))
-        sheet.danger(ctx.getString(R.string.action_delete)) {
-            sheet.dismiss()
+        confirmSheet = ConfirmSheetState(
+            title = ctx.getString(R.string.ft_batch_delete_title, picked.size),
+            subtitle = ctx.getString(R.string.ft_batch_delete_sub),
+            confirmLabel = ctx.getString(R.string.action_delete),
+            cancelLabel = ctx.getString(R.string.action_cancel),
+            destructive = true,
+            onConfirm = {
             host.launch {
                 var ok = 0
                 var fail = 0
@@ -1100,9 +1104,9 @@ class FileTabController(
                 exitSelection()
                 loadDir()
             }
-        }
-        sheet.tonal(ctx.getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
+            },
+        )
+        installOverlayHost()
     }
 
     private fun batchTransfer(vps: List<String>, dest: String, move: Boolean) {
@@ -1283,79 +1287,67 @@ class FileTabController(
     }
 
     private fun askVaultPassword(action: (String) -> Unit) {
-        val sheet = Sheet(ctx, ctx.getString(R.string.vault_unlock), ctx.getString(R.string.ft_unlock_vault_sub))
-        sheet.input(
-            ctx.getString(R.string.vault_password_label),
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        inputSheet = InputSheetState(
+            title = ctx.getString(R.string.vault_unlock),
+            subtitle = ctx.getString(R.string.ft_unlock_vault_sub),
+            hint = ctx.getString(R.string.vault_password_label),
+            password = true,
+            emptyError = ctx.getString(R.string.ft_enter_password),
+            confirmLabel = ctx.getString(R.string.action_unlock),
+            cancelLabel = ctx.getString(R.string.action_cancel),
+            onConfirm = { pw ->
+                inputSheet = null
+                host.launch {
+                    val tok = try {
+                        host.repo.vaultUnlock(pw)
+                    } catch (e: Exception) {
+                        host.toast(ctx.getString(R.string.vault_unlock_failed, e.message ?: ""))
+                        return@launch
+                    }
+                    if (tok.isBlank()) { host.toast(ctx.getString(R.string.ft_wrong_password)); return@launch }
+                    VaultSession.unlock(ctx, tok)
+                    if (BiometricGate.isEnabled(ctx)) {
+                        BiometricGate.saveSecret(ctx, VaultSession.passwordKey(), pw)
+                    }
+                    action(tok)
+                }
+            },
         )
-        sheet.primary(ctx.getString(R.string.action_unlock)) {
-            val pw = sheet.inputView(0)?.text?.toString().orEmpty()
-            if (pw.isBlank()) { sheet.inputView(0)?.error = ctx.getString(R.string.ft_enter_password); return@primary }
-            host.launch {
-                val tok = try {
-                    host.repo.vaultUnlock(pw)
-                } catch (e: Exception) {
-                    host.toast(ctx.getString(R.string.vault_unlock_failed, e.message ?: ""))
-                    return@launch
-                }
-                if (tok.isBlank()) { host.toast(ctx.getString(R.string.ft_wrong_password)); return@launch }
-                VaultSession.unlock(ctx, tok)
-                if (BiometricGate.isEnabled(ctx)) {
-                    BiometricGate.saveSecret(ctx, VaultSession.passwordKey(), pw)
-                }
-                sheet.dismiss()
-                action(tok)
-            }
-        }
-        sheet.tonal(ctx.getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
+        installOverlayHost()
     }
 
-    /** 保险箱内目录选择器(只列文件夹),返回相对保险箱根的路径。 */
+    /** 保险箱内目录选择器(只列文件夹),返回相对保险箱根的路径。A-18 第五批:改用 Compose 单选弹层。 */
     private fun showVaultTargetPicker(token: String, onPick: (String) -> Unit) {
-        var current = ""
-        val sheet = Sheet(ctx, ctx.getString(R.string.ft_pick_vault_dir), ctx.getString(R.string.ft_pick_vault_dir_sub))
-        val area = sheet.customArea()
-        val crumb = TextView(ctx).apply {
-            setTextColor(ThemeColors.textDim(ctx)); textSize = 12f
-        }
-        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = NestedScrollView(ctx).apply { addView(box) }
-        area.addView(crumb)
-        area.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, host.dp(320)))
-
-        fun row(label: String, onClick: () -> Unit) {
-            val tv = TextView(ctx).apply {
-                text = label
-                setTextColor(ThemeColors.text(ctx))
-                textSize = 14f
-                setPadding(host.dp(8), host.dp(14), host.dp(8), host.dp(14))
-                setOnClickListener { onClick() }
-            }
-            box.addView(tv)
-        }
         fun load(path: String) {
-            current = path
-            crumb.text = ctx.getString(R.string.ft_location_prefix) + path.ifEmpty { ctx.getString(R.string.vault_root) }
-            box.removeAllViews()
-            if (path.isNotEmpty()) {
-                row(ctx.getString(R.string.vault_up_one)) { load(if (path.count { it == '/' } <= 0) "" else path.substringBeforeLast('/')) }
-            }
             host.launch {
                 val entries = try { host.repo.vaultList(token, path) } catch (_: Exception) { emptyList() }
+                val here = path.ifEmpty { ctx.getString(R.string.vault_root) }
+                val options = mutableListOf<com.linnaspro.app.ui.sheet.ChoiceOption>()
+                options += com.linnaspro.app.ui.sheet.ChoiceOption(
+                    ctx.getString(R.string.ft_import_here) + " · " + here,
+                    checked = false,
+                ) {
+                    choiceSheet = null
+                    onPick(path)
+                }
+                if (path.isNotEmpty()) {
+                    options += com.linnaspro.app.ui.sheet.ChoiceOption(ctx.getString(R.string.vault_up_one), checked = false) {
+                        load(if (path.count { it == '/' } <= 0) "" else path.substringBeforeLast('/'))
+                    }
+                }
                 entries.filter { it.isDir }.forEach { e ->
                     val child = if (path.isBlank()) e.name else path.trimEnd('/') + "/" + e.name
-                    row("📁 " + e.name) { load(child) }
+                    options += com.linnaspro.app.ui.sheet.ChoiceOption("\uD83D\uDCC1 " + e.name, checked = false) { load(child) }
                 }
+                choiceSheet = ChoiceSheetState(
+                    title = ctx.getString(R.string.ft_pick_vault_dir),
+                    options = options,
+                    closeLabel = ctx.getString(R.string.action_cancel),
+                )
+                installOverlayHost()
             }
         }
-        sheet.primary(ctx.getString(R.string.ft_import_here)) {
-            sheet.dismiss()
-            onPick(current)
-        }
-        sheet.tonal(ctx.getString(R.string.action_cancel)) { sheet.dismiss() }
         load("")
-        sheet.show()
     }
 
     private fun importToVault(token: String, vps: List<String>, dest: String) {

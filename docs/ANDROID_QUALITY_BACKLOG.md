@@ -381,3 +381,13 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **内容搜索**：`showContentSearch` → `InputSheetState(title = ft_content_search, subtitle = ft_content_search_sub, hint = ft_keyword_hint, confirmLabel = action_search, cancelLabel = action_cancel)`，`onConfirm` 内保留「`trim().length < 2` → toast `ft_need_two_chars`」校验，成功后关弹层再 `runContentSearch(q)`。
 - **护栏**：`SheetDialogsTest` 新增 `批量操作走Compose动作单并带图标`（不得 `Sheet(ctx`、必须 `ActionSheetState(`、必须 `iconRes = R.drawable.ic_`）与 `内容搜索走Compose输入弹层`（不得 `Sheet(ctx`、必须 `InputSheetState(`、必须保留 `ft_need_two_chars`）。
 - **剩余**：`FileTabController` 里还剩 6 处 `Sheet(ctx` —— 收藏最近列表、内容搜索结果、搜索历史、批量删除确认、保险箱解锁输入、保险箱目录选择；其中后三处可直接复用 `ConfirmSheet` / `InputSheet`，下一批处理。
+
+### A-18 第五批记录（2.2.0 / versionCode 206）
+
+把上一批点名的三处「用户能看见的」View 弹层换成 Compose：
+
+- **批量删除确认**：`confirmBatchDelete` → `confirmSheet = ConfirmSheetState(title = ft_batch_delete_title(n), subtitle = ft_batch_delete_sub, confirmLabel = action_delete, cancelLabel = action_cancel, destructive = true, onConfirm = { host.launch { …逐条 repo.delete… } })`；`ConfirmSheet` 自己先 `onDismiss()` 再执行，所以函数体里不再有 `sheet.dismiss()`。
+- **保险箱解锁**：`askVaultPassword` → `InputSheetState(password = true, emptyError = ft_enter_password, confirmLabel = action_unlock, …)`；`SheetDialogs.kt` 的 `InputSheetState` 新增 `val password: Boolean = false`，`InputSheet` 据此用 `PasswordVisualTransformation()` 与 `KeyboardType.Password`（`numeric` 分支保留，二者互斥时密码优先）。解锁失败仍 toast，成功后 `VaultSession.unlock` + `BiometricGate.saveSecret`，最后回调 `action(tok)`。
+- **保险箱目录选择**：`showVaultTargetPicker` 改 `ChoiceSheetState`。每层 `load(path)` 都重建选项：首项「导入到此 · <当前路径>」（点它 `onPick(path)`）、非根目录时「返回上一级」、其后是 `vaultList(token, path)` 里的文件夹（`📁 name`，点它进下一层）。原 `NestedScrollView` + `LinearLayout` + `TextView` 自建列表整段删除。
+- **护栏**：`SheetDialogsTest` 557→561 例，新增 `批量删除确认走Compose确认弹层`、`保险箱解锁走密码输入弹层`（含 `val password: Boolean = false,` 与 `PasswordVisualTransformation()` 两处源码断言）、`保险箱目录选择走Compose单选弹层`（不得 `NestedScrollView(`，必须有 `ft_import_here` 与 `vault_up_one`）、`文件页只剩三处View弹层`（`Sheet(ctx` 计数必须等于 3，防止反弹）。
+- **剩余**：`FileTabController` 只剩 3 处 `Sheet(ctx` —— 收藏最近列表、内容搜索结果、搜索历史；三者都是「列表 + 少量开关」，下一步可整体换 `ChoiceSheet` / `ActionSheet`，之后 A-18 转无障碍（样式 07/08）。

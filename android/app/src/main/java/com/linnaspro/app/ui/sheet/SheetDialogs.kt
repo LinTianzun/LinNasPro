@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -62,6 +64,8 @@ data class InputSheetState(
     val cancelLabel: String,
     /** 数字键盘(用不上就保持文本)。 */
     val numeric: Boolean = false,
+    /** 密码输入:掩码显示 + 密码键盘(保险箱解锁等)。 */
+    val password: Boolean = false,
     val onConfirm: (String) -> Unit,
 )
 
@@ -113,8 +117,13 @@ fun InputSheet(state: InputSheetState, onDismiss: () -> Unit) {
                         singleLine = true,
                         isError = error != null,
                         placeholder = { Text(state.hint, color = lin.textDim) },
+                        visualTransformation = if (state.password) PasswordVisualTransformation() else VisualTransformation.None,
                         keyboardOptions = KeyboardOptions(
-                            keyboardType = if (state.numeric) KeyboardType.Number else KeyboardType.Text,
+                            keyboardType = when {
+                                state.password -> KeyboardType.Password
+                                state.numeric -> KeyboardType.Number
+                                else -> KeyboardType.Text
+                            },
                             imeAction = ImeAction.Done,
                         ),
                         keyboardActions = KeyboardActions(

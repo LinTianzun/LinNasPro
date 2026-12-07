@@ -128,4 +128,47 @@ class SheetDialogsTest {
         assertTrue("内容搜索没走 InputSheetState", body.contains("InputSheetState("))
         assertTrue("内容搜索丢了「至少两个字符」校验", body.contains("R.string.ft_need_two_chars"))
     }
+
+    /** A-18 第五批:批量删除的二次确认改 Compose 确认弹层。 */
+    @Test
+    fun `批量删除确认走Compose确认弹层`() {
+        val source = mainFile("ui/tabs/FileTabController.kt").readText()
+        val body = functionBody(source, "private fun confirmBatchDelete(")
+        assertTrue("批量删除确认仍在用 Sheet(ctx", !body.contains("Sheet(ctx"))
+        assertTrue("批量删除确认没走 ConfirmSheetState", body.contains("confirmSheet = ConfirmSheetState("))
+        assertTrue("批量删除确认丢了危险色", body.contains("destructive = true"))
+    }
+
+    /** A-18 第五批:保险箱解锁必须是密码输入弹层(掩码 + 密码键盘)。 */
+    @Test
+    fun `保险箱解锁走密码输入弹层`() {
+        val source = mainFile("ui/tabs/FileTabController.kt").readText()
+        val body = functionBody(source, "private fun askVaultPassword(")
+        assertTrue("保险箱解锁仍在用 Sheet(ctx", !body.contains("Sheet(ctx"))
+        assertTrue("保险箱解锁没走 InputSheetState", body.contains("InputSheetState("))
+        assertTrue("保险箱解锁没开密码模式", body.contains("password = true"))
+        val dialogs = mainFile("ui/sheet/SheetDialogs.kt").readText()
+        assertTrue("InputSheetState 没有 password 字段", dialogs.contains("val password: Boolean = false,"))
+        assertTrue("InputSheet 没用密码掩码", dialogs.contains("PasswordVisualTransformation()"))
+    }
+
+    /** A-18 第五批:保险箱目录选择改用 Compose 单选弹层,不再自建 View 滚动列表。 */
+    @Test
+    fun `保险箱目录选择走Compose单选弹层`() {
+        val source = mainFile("ui/tabs/FileTabController.kt").readText()
+        val body = functionBody(source, "private fun showVaultTargetPicker(")
+        assertTrue("目录选择仍在用 Sheet(ctx", !body.contains("Sheet(ctx"))
+        assertTrue("目录选择没走 ChoiceSheetState", body.contains("choiceSheet = ChoiceSheetState("))
+        assertTrue("目录选择自建了 View 滚动列表", !body.contains("NestedScrollView("))
+        assertTrue("目录选择丢了「导入到此」入口", body.contains("R.string.ft_import_here"))
+        assertTrue("目录选择丢了返回上一级", body.contains("R.string.vault_up_one"))
+    }
+
+    /** A-18 第五批:FileTabController 里 View 体系弹层只剩三处已知项。 */
+    @Test
+    fun `文件页只剩三处View弹层`() {
+        val source = mainFile("ui/tabs/FileTabController.kt").readText()
+        val count = Regex("Sheet\\(ctx").findAll(source).count()
+        assertTrue("FileTabController 里还有 $count 处 Sheet(ctx,超出预期", count == 3)
+    }
 }
