@@ -117,4 +117,28 @@ class SheetMigrationTest {
         assertTrue("分享二维码应改用 Compose Image", text.contains("asImageBitmap()"))
         assertFalse("分享二维码不应再往弹层里 addView", text.contains("customArea()"))
     }
+
+    @Test
+    fun 对话空间页没有View弹层了() {
+        val text = src("SpaceActivity.kt")
+        val count = Regex("Sheet\\(this").findAll(text).count()
+        assertTrue("SpaceActivity 不应再有 View 版 Sheet,实际 $count 处", count == 0)
+        assertFalse("SpaceActivity 不应再用 sheet.row(", text.contains("sheet.row("))
+        assertFalse("SpaceActivity 不应再用 sheet.danger(", text.contains("sheet.danger("))
+        assertFalse("SpaceActivity 不应再手工拼弹层内容", text.contains("customArea()"))
+        assertTrue("SpaceActivity 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+        for (fn in listOf("ActionSheet(", "FormSheet(", "ConfirmSheet(")) {
+            assertTrue("SpaceActivity 未使用 $fn", text.contains(fn))
+        }
+    }
+
+    @Test
+    fun 空间管理弹层用Compose开关行() {
+        val space = src("SpaceActivity.kt")
+        assertTrue("空间管理应改用 Compose 开关行", space.contains("SwitchRow("))
+        assertFalse("通知开关不应再手工 addView(MaterialSwitch)", space.contains("notifySwitch"))
+        val row = src("ui/space/SpaceNotifySwitchRow.kt")
+        assertTrue("开关行组件缺 onCheckedChange", row.contains("onCheckedChange: (Boolean) -> Unit"))
+        assertTrue("开关行组件不应写死中文文案", !row.contains("通知"))
+    }
 }

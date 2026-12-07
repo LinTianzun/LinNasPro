@@ -529,3 +529,10 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - `SheetMigrationTest` 9 → 10 例。
 - 教训：`CombinedClickable` 的 `onLongClick` 是 `(() -> Unit)?`，给 `null` 即为普通点击；多选勾选样式靠 `picked` 快照列表读值触发重组，不需要额外的 `refresh()`。
 
+### T1 设计系统一致性第七批（2.4.7 / versionCode 218）
+
+- 迁移 `SpaceActivity` 7 处 View 弹层：`showMessageActions`（`ActionSheet`，回复行 `subtitle` 放原文摘要）、`showAttachmentActions`（`ActionSheet`，标题下 `subtitle` 放文件大小）、`pickLibrary`（存储库列表 → `ActionSheet`，`subtitle` 放库路径）、`browseDir`（每层重建 `ActionItem` 列表：保存到当前文件夹 / 子目录 / 上一级）、`showManage`（`FormSheet`：`subtitle` 是容量摘要，`extra` 放 `SwitchRow`，`FormActionStyle.Danger` 的「清空这个账号的空间」仅非 viewer 角色可见）、`confirmCleanup` / `confirmDelete`（`ConfirmSheet`，`destructive = true`）。
+- 新增 `ui/space/SpaceNotifySwitchRow.kt`：`@Composable fun SwitchRow(title, subtitle, checked, onCheckedChange)`，文案全部由调用方传入（新文件不得出现中文字面量，`I18nGuardTest` 守着）；开关配色走 `lin.primary` / `lin.surfaceHigh` / `lin.outline`，跟随十套主题。
+- `SpaceActivity` 的 `Sheet(this` 7 → **0**，改用 `private val sheets = SheetHost(this)`；`MaterialSwitch` 手工行、`customArea()` 全部消失。
+- `SheetMigrationTest` 10 → 12 例：新增「对话空间页没有View弹层了」（`Regex("Sheet\\(this")` 计数 0、无 `sheet.row(` / `sheet.danger(` / `customArea()`、必须有 `SheetHost` 且用到 ActionSheet/FormSheet/ConfirmSheet）与「空间管理弹层用Compose开关行」（`SpaceActivity` 必须用 `SwitchRow(`、不得再有 `notifySwitch` 变量；组件必须有 `onCheckedChange` 且不含中文）。
+- 验证：`611 例 0 失败`、lint 0 error、43 张基线未变。

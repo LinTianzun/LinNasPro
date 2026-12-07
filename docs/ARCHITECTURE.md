@@ -1,6 +1,6 @@
 ﻿﻿# LinNasPro 架构说明
 
-> 更新：2026-12-06。当前版本：Windows 服务端 1.18.35；Android 2.4.6（versionCode 217，包名 com.linnaspro.app）；Web 管理端 2.5.0（Vue 3 版，已切换为内嵌 UI）。
+> 更新：2026-12-07。当前版本：Windows 服务端 1.18.36；Android 2.4.7（versionCode 218，包名 com.linnaspro.app）；Web 管理端 2.5.5（Vue 3 版，已切换为内嵌 UI）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**，在原版 Go 服务端 + Kotlin 客户端基础上持续完善并重写 Web 管理端。
 > 本文描述**现状**；里程碑与版本演进见 [PLAN.md](../PLAN.md)，后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 
@@ -79,7 +79,9 @@
 | `app_update.go` | `GET /api/app/version`、`GET /api/app/apk`（来源 `release/android-version.json` 与 APK，防穿越） |
 | `settings.go` / `devices.go` / `util.go` / `icon_windows.go` | 设置读写、设备记录、工具、Windows 图标 |
 
-### 3.2 API 概览（`/api/*`，`?token=` 或 `X-Token` 鉴权）
+### 3.2 API 概览（`/api/*`，`X-Token` 头鉴权；GET/HEAD 另认 HttpOnly Cookie）
+
+> **三种凭据的边界**：① 写操作（POST/PUT/DELETE）**必须**带 `X-Token` 头；② GET/HEAD 可带 `X-Token`，也可只靠登录下发的 HttpOnly Cookie `linnas_media`（`Path=/api/`、`SameSite=Strict`）——`<video src>` / `<img src>` / `<a download>` 这类浏览器直链带不了自定义头，Web 端已改为完全依赖它，令牌不再进 URL；③ `?token=` 仅为兼容外部播放器与旧书签保留，Web 端不再生成。Cookie 不对写操作生效，因此不引入 CSRF 风险。
 
 - 文件：`ls`、`raw`、`stream`、`thumb`、`upload/{init,chunk,complete,abort,status}`、`mkdir`、`rename`、`move`、`copy`、`delete`、`zip`、`zip/list`、`zip/extract`、`size`、`info`
 - 媒体 / 索引：`search`（`type=file|dir|all`）、`search/content`、`content/status`、`media`、`index/status`、`index/refresh`（仅管理员）、`reindex`（仅管理员）、`subtitle`、`subtitle/content`

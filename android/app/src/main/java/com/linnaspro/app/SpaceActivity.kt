@@ -40,6 +40,17 @@ import com.linnaspro.app.backup.BackupConfig
 import com.linnaspro.app.space.SpaceNotifyConfig
 import com.linnaspro.app.space.SpaceNotifyPermission
 import com.linnaspro.app.space.SpaceNotifyScheduler
+import com.linnaspro.app.ui.sheet.ActionItem
+import com.linnaspro.app.ui.sheet.ActionSheet
+import com.linnaspro.app.ui.sheet.ActionSheetState
+import com.linnaspro.app.ui.sheet.ConfirmSheet
+import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.sheet.FormAction
+import com.linnaspro.app.ui.sheet.FormActionStyle
+import com.linnaspro.app.ui.sheet.FormSheet
+import com.linnaspro.app.ui.sheet.FormSheetState
+import com.linnaspro.app.ui.sheet.SheetHost
+import com.linnaspro.app.ui.space.SwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1054,23 +1065,34 @@ class SpaceActivity : AppCompatActivity() {
         return wrap
     }
 
+    /** Compose 弹层宿主(A-20 第七批:本页 7 处 View 弹层已全部迁移)。 */
+    private val sheets = SheetHost(this)
+
     /** 长按消息:回复 / 复制 / 删除。 */
     private fun showMessageActions(m: SpaceMessage) {
-        val sheet = Sheet(this, getString(R.string.ui_message_actions))
-        sheet.row(
-            0,
-            getString(R.string.ui_reply),
+        val items = mutableListOf<ActionItem>()
+        items += ActionItem(
+            label = getString(R.string.ui_reply),
             subtitle = spaceReplySnippet(summaryOf(m), 40),
-        ) { startReply(m) }
+            onClick = { startReply(m) },
+        )
         if (summaryOf(m).isNotBlank()) {
-            sheet.row(0, getString(R.string.ui_copy_text)) { copyText(m) }
+            items += ActionItem(label = getString(R.string.ui_copy_text), onClick = { copyText(m) })
         }
-        sheet.row(0, getString(R.string.ui_multi_select_copy)) { enterSelect(m.seq) }
-        sheet.row(R.drawable.ic_trash_bin, "删除", destructive = true) { confirmDelete(m) }
-        sheet.tonal("取消") {}
-        sheet.show()
+        items += ActionItem(label = getString(R.string.ui_multi_select_copy), onClick = { enterSelect(m.seq) })
+        items += ActionItem(
+            label = getString(R.string.action_delete),
+            destructive = true,
+            iconRes = R.drawable.ic_trash_bin,
+            onClick = { confirmDelete(m) },
+        )
+        sheets.show {
+            ActionSheet(
+                state = ActionSheetState(title = getString(R.string.ui_message_actions), items = items),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
-
     private fun copyText(m: SpaceMessage) {
         val text = summaryOf(m)
         if (text.isBlank()) return
@@ -1332,16 +1354,30 @@ class SpaceActivity : AppCompatActivity() {
     }
 
     private fun showAttachmentActions(a: SpaceAttachment) {
-        Sheet(this, a.name, fmtSize(a.size))
-            .row(R.drawable.ic_download, getString(R.string.ui_download_to_phone)) {
-                Downloads.enqueue(this, client.spaceAttachmentUrl(a.id, true), a.name, "LinNasPro/对话空间")
-                toast(getString(R.string.ui_added_to_the_download_list))
-            }
-            .row(R.drawable.ic_library, getString(R.string.ui_save_to_library)) { pickLibrary(a) }
-            .tonal("取消") {}
-            .show()
+        sheets.show {
+            ActionSheet(
+                state = ActionSheetState(
+                    title = a.name,
+                    subtitle = fmtSize(a.size),
+                    items = listOf(
+                        ActionItem(getString(R.string.ui_download_to_phone), iconRes = R.drawable.ic_download) {
+                            Downloads.enqueue(
+                                this@SpaceActivity,
+                                client.spaceAttachmentUrl(a.id, true),
+                                a.name,
+                                "LinNasPro/对话空间",
+                            )
+                            toast(getString(R.string.ui_added_to_the_download_list))
+                        },
+                        ActionItem(getString(R.string.ui_save_to_library), iconRes = R.drawable.ic_library) {
+                            pickLibrary(a)
+                        },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
-
     private fun pickLibrary(a: SpaceAttachment) {
         lifecycleScope.launch {
             val libs = withContext(Dispatchers.IO) { client.libs() }.filter { !it.readOnly }
@@ -1349,17 +1385,22 @@ class SpaceActivity : AppCompatActivity() {
                 toast(getString(R.string.ui_no_writable_library))
                 return@launch
             }
-            val sheet = Sheet(this@SpaceActivity, getString(R.string.ui_save_to_library), a.name)
-            libs.forEach { lib ->
-                sheet.row(R.drawable.ic_library, lib.name, lib.path) {
-                    browseDir("/" + lib.id, a)
-                }
+            sheets.show {
+                ActionSheet(
+                    state = ActionSheetState(
+                        title = getString(R.string.ui_save_to_library),
+                        subtitle = a.name,
+                        items = libs.map { lib ->
+                            ActionItem(lib.name, iconRes = R.drawable.ic_library, subtitle = lib.path) {
+                                browseDir("/" + lib.id, a)
+                            }
+                        },
+                    ),
+                    onDismiss = { sheets.dismiss() },
+                )
             }
-            sheet.tonal("取消") {}
-            sheet.show()
         }
     }
-
     private fun browseDir(vpath: String, a: SpaceAttachment) {
         lifecycleScope.launch {
             val r = try {
@@ -1368,21 +1409,32 @@ class SpaceActivity : AppCompatActivity() {
                 toast("读取目录失败：${e.message}")
                 return@launch
             }
-            val sheet = Sheet(this@SpaceActivity, getString(R.string.ui_choose_the_save_folder), vpath)
-            sheet.row(R.drawable.ic_folder_add, getString(R.string.ui_save_to_current_folder)) { doSave(a, vpath) }
-            r.entries.filter { it.isDir }.forEach { e ->
-                val child = if (vpath.endsWith("/")) vpath + e.name else "$vpath/${e.name}"
-                sheet.row(R.drawable.ic_folder, e.name) { browseDir(child, a) }
+            val items = mutableListOf<ActionItem>()
+            items += ActionItem(getString(R.string.ui_save_to_current_folder), iconRes = R.drawable.ic_folder_add) {
+                doSave(a, vpath)
+            }
+            r.entries.filter { it.isDir }.forEach { entry ->
+                val child = if (vpath.endsWith("/")) vpath + entry.name else "$vpath/${entry.name}"
+                items += ActionItem(entry.name, iconRes = R.drawable.ic_folder) { browseDir(child, a) }
             }
             if (vpath.count { it == '/' } > 1) {
                 val parent = vpath.substringBeforeLast('/')
-                sheet.row(R.drawable.ic_back, getString(R.string.ui_up_one_level)) { browseDir(parent.ifBlank { "/" }, a) }
+                items += ActionItem(getString(R.string.ui_up_one_level), iconRes = R.drawable.ic_back) {
+                    browseDir(parent.ifBlank { "/" }, a)
+                }
             }
-            sheet.tonal("取消") {}
-            sheet.show()
+            sheets.show {
+                ActionSheet(
+                    state = ActionSheetState(
+                        title = getString(R.string.ui_choose_the_save_folder),
+                        subtitle = vpath,
+                        items = items,
+                    ),
+                    onDismiss = { sheets.dismiss() },
+                )
+            }
         }
     }
-
     private fun doSave(a: SpaceAttachment, vpath: String) {
         lifecycleScope.launch {
             try {
@@ -1402,42 +1454,47 @@ class SpaceActivity : AppCompatActivity() {
                 val summary = "${status.messageCount} 条消息\n" +
                     "附件 ${fmtSize(status.attachmentBytes)} / ${fmtSize(status.quotaBytes)}\n" +
                     "单文件上限 ${fmtSize(status.maxFileBytes)} · 保留期 $retention"
-                val sheet = Sheet(this@SpaceActivity, getString(R.string.ui_space_management), summary)
-                // 通知开关从设置页移到这里:只影响本机后台提醒,与空间数据无关。
-                val notifyRow = LinearLayout(this@SpaceActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dp(6), 0, dp(6))
-                }
-                val notifyCol = LinearLayout(this@SpaceActivity).apply { orientation = LinearLayout.VERTICAL }
-                notifyCol.addView(ScreenUi.text(this@SpaceActivity, getString(R.string.ui_background_new_message_notification), R.dimen.text_md, R.attr.lText))
-                notifyCol.addView(
-                    ScreenUi.text(this@SpaceActivity, getString(R.string.ui_check_for_new_messages_every), R.dimen.text_caption, R.attr.lTextDim)
-                        .apply { setPadding(0, dp(2), 0, 0) },
-                )
-                notifyRow.addView(
-                    notifyCol,
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-                )
-                val notifySwitch = MaterialSwitch(this@SpaceActivity).apply {
-                    isChecked = SpaceNotifyConfig.enabled(this@SpaceActivity)
-                }
-                notifySwitch.setOnCheckedChangeListener { _, checked ->
-                    SpaceNotifyConfig.setEnabled(this@SpaceActivity, checked)
-                    if (checked) {
-                        SpaceNotifyPermission.requestIfNeeded(this@SpaceActivity)
-                        SpaceNotifyScheduler.schedule(this@SpaceActivity)
-                    } else {
-                        SpaceNotifyScheduler.cancel(this@SpaceActivity)
-                    }
-                    toast(if (checked) getString(R.string.ui_space_notifications_turned_on) else getString(R.string.ui_space_notifications_turned_off))
-                }
-                notifyRow.addView(notifySwitch)
-                sheet.customArea().addView(notifyRow)
+                val actions = mutableListOf<FormAction>()
                 if (ServerConfig.sessionRole != "viewer") {
-                    sheet.danger(getString(R.string.ui_clear_this_account_s_space)) { confirmCleanup() }
+                    actions += FormAction(
+                        label = getString(R.string.ui_clear_this_account_s_space),
+                        style = FormActionStyle.Danger,
+                    ) { _, _ -> confirmCleanup() }
                 }
-                sheet.tonal("关闭") {}.show()
+                actions += FormAction(label = getString(R.string.action_close), style = FormActionStyle.Tonal) { _, _ ->
+                    sheets.dismiss()
+                }
+                sheets.show {
+                    FormSheet(
+                        state = FormSheetState(
+                            title = getString(R.string.ui_space_management),
+                            subtitle = summary,
+                            extra = {
+                                // 通知开关从设置页移到这里:只影响本机后台提醒,与空间数据无关。
+                                SwitchRow(
+                                    title = getString(R.string.ui_background_new_message_notification),
+                                    subtitle = getString(R.string.ui_check_for_new_messages_every),
+                                    checked = SpaceNotifyConfig.enabled(this@SpaceActivity),
+                                    onCheckedChange = { checked ->
+                                        SpaceNotifyConfig.setEnabled(this@SpaceActivity, checked)
+                                        if (checked) {
+                                            SpaceNotifyPermission.requestIfNeeded(this@SpaceActivity)
+                                            SpaceNotifyScheduler.schedule(this@SpaceActivity)
+                                        } else {
+                                            SpaceNotifyScheduler.cancel(this@SpaceActivity)
+                                        }
+                                        toast(
+                                            if (checked) getString(R.string.ui_space_notifications_turned_on)
+                                            else getString(R.string.ui_space_notifications_turned_off),
+                                        )
+                                    },
+                                )
+                            },
+                            actions = actions,
+                        ),
+                        onDismiss = { sheets.dismiss() },
+                    )
+                }
             } catch (e: Exception) {
                 toast("读取空间占用失败：${e.message}")
             }
@@ -1445,49 +1502,65 @@ class SpaceActivity : AppCompatActivity() {
     }
 
     private fun confirmCleanup() {
-        Sheet(this, getString(R.string.ui_permanently_clear_the_space), getString(R.string.ui_all_messages_and_attachments_of))
-            .danger(getString(R.string.ui_delete_permanently_2)) {
-                lifecycleScope.launch {
-                    sending = true
-                    try {
-                        val result = withContext(Dispatchers.IO) { client.spaceCleanup(true) }
-                        messages.clear()
-                        pending.clear()
-                        clearReply()
-                        cursor = 0L
-                        reportedSeq = 0L
-                        loaded = true
-                        render()
-                        toast("已删除 ${result.deletedMessages} 条消息，释放 ${fmtSize(result.freedBytes)}")
-                    } catch (e: Exception) {
-                        toast("清理失败：${e.message}")
-                    } finally {
-                        sending = false
-                    }
-                }
-            }
-            .tonal("取消") {}
-            .show()
+        sheets.show {
+            ConfirmSheet(
+                state = ConfirmSheetState(
+                    title = getString(R.string.ui_permanently_clear_the_space),
+                    subtitle = getString(R.string.ui_all_messages_and_attachments_of),
+                    confirmLabel = getString(R.string.ui_delete_permanently_2),
+                    cancelLabel = getString(R.string.action_cancel),
+                    destructive = true,
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            sending = true
+                            try {
+                                val result = withContext(Dispatchers.IO) { client.spaceCleanup(true) }
+                                messages.clear()
+                                pending.clear()
+                                clearReply()
+                                cursor = 0L
+                                reportedSeq = 0L
+                                loaded = true
+                                render()
+                                toast("已删除 ${result.deletedMessages} 条消息，释放 ${fmtSize(result.freedBytes)}")
+                            } catch (e: Exception) {
+                                toast("清理失败：${e.message}")
+                            } finally {
+                                sending = false
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
-
     private fun confirmDelete(m: SpaceMessage) {
-        Sheet(this, getString(R.string.ui_delete_this_message), getString(R.string.ui_attachments_are_deleted_too_and))
-            .danger("删除") {
-                lifecycleScope.launch {
-                    try {
-                        withContext(Dispatchers.IO) { client.spaceDelete(m.seq) }
-                        messages.removeAll { it.seq == m.seq }
-                        if (replyTarget?.seq == m.seq) clearReply()
-                        render()
-                    } catch (e: Exception) {
-                        toast("删除失败：${e.message}")
-                    }
-                }
-            }
-            .tonal("取消") {}
-            .show()
+        sheets.show {
+            ConfirmSheet(
+                state = ConfirmSheetState(
+                    title = getString(R.string.ui_delete_this_message),
+                    subtitle = getString(R.string.ui_attachments_are_deleted_too_and),
+                    confirmLabel = getString(R.string.action_delete),
+                    cancelLabel = getString(R.string.action_cancel),
+                    destructive = true,
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { client.spaceDelete(m.seq) }
+                                messages.removeAll { it.seq == m.seq }
+                                if (replyTarget?.seq == m.seq) clearReply()
+                                render()
+                            } catch (e: Exception) {
+                                toast("删除失败：${e.message}")
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
-
     // ---- 小工具 ----
 
     private fun showProgress(name: String, ratio: Float) {
