@@ -250,7 +250,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | T-23 | Android i18n 迁移（506 处/45 文件，棘轮下调） | android | L | 待办 |
 | T-24 | Android 服务层单测：UploadService 状态机 / PlayerController / OfflineDownloader | android | M | **已完成**（2026-12-07：`UploadServiceStateMachineTest` 12 例 / `PlayerPlaylistTest` 6 例 / `OfflineStateTest`，全绿；顺带修 `parsePlaylist` 的 null-vpath 混进播放列表 bug；发版 2.4.15/vc226） |
 | T-25 | Web e2e 竞态场景（切页 / 断网 / 双端同文件） | web | M | **已完成**（2026-12-07，`web/e2e/race-scenarios.spec.ts` 三场景全绿，全量 e2e 178 例通过） |
-| T-26 | 共存真机实测（端口 / mDNS / 托盘 / 双 APK） | 全部 | M | 待办 |
+| T-26 | 共存真机实测（端口 / mDNS / 托盘 / 双 APK） | 全部 | M | **部分完成（本机核查全绿，真机项待设备）** |
 | T-27 | Web modal focus trap 补齐 | web | S | **已完成**（2026-12-07，`LnModal.vue` 焦点圈闭：打开记 `lastActive` 并聚焦首个可聚焦节点，Tab/Shift+Tab 在首尾循环，关闭归还焦点；Enter/Escape 逻辑保持） |
 | T-28 🔧 | `.gitignore` 补 `.tmp_*`（`*.tmp` 挡不住 `.tmp_*.py`）与 `scripts/_*`、根目录 `_*.ps1`；提交 4 个 Android 改动 | repo | S | **已完成**（2026-12-07，Android 改动已随并发提交 `134727a5` 入库） |
 | T-29 🔧 | 会话**绝对**生命周期上限（闲置锁定已可配，缺的是最大存活时长） | server | S | **已完成**（2026-12-07，`sessionMaxDays`，默认 30 天 / 0 = 不限制） |
@@ -333,6 +333,8 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | **T-39**（Android 排版令牌批） | **T-19**：ui/ 下 44 个 Compose 屏的 396 处裸 `fontSize = N.sp` 全部收敛到 `LinNasType` 八档令牌（10/11→OVERLINE、12→CAPTION、13→BODY_SMALL、14/15→BODY、17→SUBTITLE、20→TITLE、24→HEADLINE），`lineHeight`/`letterSpacing` 保持原值；`fontSize` 离格字面量清零（12→158 全部 CAPTION、13→119 全部 BODY_SMALL 等）。新增 `TypographyGuardTest` 棘轮（裸 sp 只减不增，基线 425；`LinNasTypeScaleIsReferenced` 守令牌表存在），AGENTS.md 护栏清单登记。发版 2.4.19/vc230（release 包已出）。 | `:app:testDebugUnitTest` 全绿（TypographyGuardTest 2/2、I18nGuardTest 3/3、ColorTokenGuardTest 2/2、LazyComposeTest 3/3）；`scripts/release.ps1 -AndroidOnly` 成功 |
 
 | **T-40**（主线程守卫批） | **T-06 收尾**：`PerfBudgetTest.uiLayerNeverBlocksMainThread` 棘轮——扫描 `ui/` 全部 .kt（剥 `//`、`/*`、`*` 注释行），任何 `runBlocking` 调用即红（断言消息带文件名与行原文）；另断言 `TransferTabController` 仍走 `withContext(Dispatchers.IO)` 取数。纯测试提交，不发版（主源码无改动）。 | `:app:testDebugUnitTest` 全绿（PerfBudgetTest 12/12） |
+
+| **T-41**（共存本机核查批） | **T-26（本机部分）**：`scripts/check-coexistence.ps1` 全绿（端口 52780/52781、数据目录 `linnaspro-data`、托盘图标、Android 引用 52780、`coexistence_test.go` 2 例）；`linNasPro-server-1.18.38` PE 子系统=2（GUI）且 sha256 与清单一致；`linNasPro-2.4.20-release.apk` sha256 OK、`android-version.json` 合法（2.4.20/vc231，12 条 history）；mDNS 类型 `_linnaspro._tcp` 与上游隔离。剩余真机项（mDNS 发现互见、托盘图标、双 APK 同机）需设备，未完成。 | `check-coexistence.ps1` ok；`go vet` 无输出；sha256 校验 OK |
 
 > **T-05 选型说明**：最初候选是「短时效签名 URL」与「`?token=` 加 TTL + 来源绑定」。两者都要新增签名密钥与过期逻辑，且 Android 外部播放器、旧书签仍得留 query 兜底，收益有限。改走 **HttpOnly Cookie** 的好处是令牌彻底离开 URL（历史/referrer/代理日志都不留痕），且不改动任何媒体接口签名；代价是需要一条 CSRF 边界规则——**Cookie 只对 GET/HEAD 生效**，写操作必须带 `X-Token`，这条已由 `TestMediaCookieIgnoredOnWriteMethods` 钉死。
 
