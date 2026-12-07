@@ -240,6 +240,11 @@ class ShareReceiverState(
     initialFiles: List<ShareFileUi> = emptyList(),
     /** 一起分享进来的文字(可空),上传文件时随消息发送。 */
     val text: String = "",
+    /**
+     * 评审安全 #18:文字是否由**其他 App** 的 ACTION_SEND 带进来。
+     * 恶意 App 可以预填一段诱导文案拉起本页,所以有文字时必须在页面上明示来源。
+     */
+    val textFromOtherApp: Boolean = false,
 ) {
 
     /** 待发送文件列表;可逐个移除。 */
@@ -547,6 +552,15 @@ private fun ReadyBody(state: ShareReceiverState, actions: ShareReceiverActions, 
                         SubSection(stringResource(R.string.ui_text).trim())
                         SubCard {
                             SubNote(ShareIntake.snippet(state.text, 120))
+                            if (state.textFromOtherApp) {
+                                Text(
+                                    stringResource(R.string.share_text_external_hint),
+                                    fontSize = LinNasType.CAPTION.sp,
+                                    lineHeight = 17.sp,
+                                    color = LocalLinNasColors.current.danger,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                )
+                            }
                         }
                     }
 

@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.compose.ConfirmDialog
 import com.linnaspro.app.ui.connect.ConnectServer
 import com.linnaspro.app.ui.connect.ServerConnectScreen
 import com.linnaspro.app.ui.connect.ServerConnectState
@@ -69,7 +70,28 @@ class ServerConnectActivity : AppCompatActivity() {
                         onScan = { scan() },
                         onQr = { startQrScan() },
                         onConnect = { connect() },
-                        onPick = { server -> state.input = server.address; connect() },
+                        onPick = { server ->
+                            // 评审安全 #16:广播发现的设备先确认,避免被伪装的 NAS 钓鱼。
+                            if (server.verified) {
+                                state.input = server.address
+                                connect()
+                            } else {
+                                state.pendingUnverified = server
+                            }
+                        },
+                    )
+                }
+                state.pendingUnverified?.let { pending ->
+                    ConfirmDialog(
+                        title = getString(R.string.connect_unverified_title),
+                        text = getString(R.string.connect_unverified_msg),
+                        confirmText = getString(R.string.connect_unverified_ok),
+                        onDismiss = { state.pendingUnverified = null },
+                        onConfirm = {
+                            state.pendingUnverified = null
+                            state.input = pending.address
+                            connect()
+                        },
                     )
                 }
             }
@@ -145,7 +167,14 @@ class ServerConnectActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val found = withContext(Dispatchers.IO) {
                 runCatching { MdnsDiscovery.discover(timeoutMs = 2500) }.getOrDefault(emptyList())
-            }.map { ConnectServer(it.name.ifBlank { "LinNasPro" }, it.ip + ":" + it.port, it.version) }
+            }.map {
+                ConnectServer(
+                    name = it.name.ifBlank { "LinNasPro" },
+                    address = it.ip + ":" + it.port,
+                    version = it.version,
+                    verified = false,
+                )
+            }
             state.servers = found
             state.scanning = false
             if (found.isEmpty()) {

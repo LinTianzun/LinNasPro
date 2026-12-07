@@ -1653,6 +1653,11 @@
     <string name="connect_pick">使用</string>
     <string name="connect_scanning">正在扫描…</string>
     <string name="connect_none_found">没有发现服务器,请手动输入地址</string>
+    <string name="connect_unverified_badge">未验证</string>
+    <string name="connect_unverified_title">该服务器未经验证</string>
+    <string name="connect_unverified_msg">它是从局域网广播里发现的，可能是别人伪装的设备。请确认这是你自己的 NAS 再连接。</string>
+    <string name="connect_unverified_ok">仍要连接</string>
+    <string name="share_text_external_hint">以上文字来自其他 App。请确认不是别人诱导你发送的内容。</string>
     <string name="connect_empty">请输入服务器地址</string>
     <string name="connect_saved">已保存服务器地址</string>
     <string name="connect_title">连接服务器</string>

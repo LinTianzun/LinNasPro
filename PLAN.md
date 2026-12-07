@@ -1,3 +1,19 @@
+> **已完成（2026-12-07，评审安全剩余 P2 纵深项，2.4.23 / versionCode 234）**
+> - **#15 跨主机重定向剥凭据**：`HttpCore.kt` 新增 `crossHostCredentialStripInterceptor()`，按 `baseUrl` 的 host:port
+>   判定，目标不一致就删 `X-Token` / `Authorization` / `X-Device-Id` / `X-Device-Name`——OkHttp 只自动剥
+>   `Authorization`，自定义头会跟着 302 跑到第三方域名；注册顺序在 `serverTokenInterceptor()` 之前。
+> - **#16 发现结果标「未验证」+ 二次确认**：`ConnectServer.verified`（广播/扫描结果 `verified = false`）、
+>   `ServerConnectState.pendingUnverified`、列表徽标、`ConfirmDialog` 说明「可能被伪装」；手动输入与历史记录视为已验证。
+> - **#18 分享入口收口**：manifest 删掉冗余 `text/plain` SEND 过滤器；`ShareReceiverState.textFromOtherApp` 驱动
+>   `danger` 色「以上文字来自其他 App」提示。
+> - **#22 设备标识随机化**：`Prefs.deviceId()` 改首次启动随机 16 位 hex 并持久化到 `device_id`，删掉
+>   `SHA-256(ANDROID_ID|包名)` 派生，去掉跨网络可追踪性。
+> - **#20 / #21**：`sessionRole` / `mustChangePassword` 的 KDoc 明确「本地值只影响 UI 显隐，授权在服务端 403」。
+> - **未做**：#17 Photo Picker（上传入口改造 + `READ_MEDIA_*` 转运行时申请，需真机权限回归，单排）；
+>   #16 的二维码一次性票据（需服务端 `POST /api/pair/ticket`，与 TLS 同批）。
+> - 护栏新增 `SecurityHardeningTest`（5 例）。验证：107 suite / 674 例 0 失败；lint 0 Error / 78 Warning；43 张快照未变；
+>   产物 `release/linNasPro-2.4.23-release.apk`。
+
 > **已完成（2026-12-07，2.4.22 / vc233：密钥按用途拆分 + 弹窗/输入/备份收尾）**
 > - 评审 #6 口径改为「只有保险箱密码要求设备已解锁」：`BiometricGate` 拆成
 >   `ALIAS_VAULT = "linnas_secure_vault_v2"`（`setUnlockedDeviceRequired(true)`，API 28+）与

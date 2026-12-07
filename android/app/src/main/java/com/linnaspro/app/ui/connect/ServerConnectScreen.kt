@@ -45,8 +45,18 @@ import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.common.SubCard
 import com.linnaspro.app.ui.common.SubSection
 
-/** 发现到的一台服务器。 */
-data class ConnectServer(val name: String, val address: String, val version: String = "")
+/**
+ * 发现到的一台服务器。
+ *
+ * [verified] 评审安全 #16:局域网广播 / 网段扫描得到的应答**可能来自伪装的设备**,
+ * 连接前必须让用户确认。手动输入与历史记录视为已验证。
+ */
+data class ConnectServer(
+    val name: String,
+    val address: String,
+    val version: String = "",
+    val verified: Boolean = true,
+)
 
 @Stable
 class ServerConnectState {
@@ -56,6 +66,9 @@ class ServerConnectState {
     var scanning by mutableStateOf(false)
     var connecting by mutableStateOf(false)
     var servers by mutableStateOf<List<ConnectServer>>(emptyList())
+
+    /** 评审安全 #16:等待用户确认的「未验证」服务器;非空时页面弹确认框。 */
+    var pendingUnverified by mutableStateOf<ConnectServer?>(null)
     var history by mutableStateOf<List<ConnectServer>>(emptyList())
     var message by mutableStateOf("")
     var error by mutableStateOf(false)
@@ -283,6 +296,13 @@ private fun ServerRow(server: ConnectServer, onClick: () -> Unit) {
                 if (server.version.isBlank()) server.address else server.address + " · v" + server.version,
                 fontSize = LinNasType.CAPTION.sp, color = c.textDim,
                 modifier = Modifier.padding(top = 1.dp),
+            )
+        }
+        if (!server.verified) {
+            Text(
+                stringResource(R.string.connect_unverified_badge),
+                fontSize = LinNasType.CAPTION.sp, color = c.textDim,
+                modifier = Modifier.padding(end = 6.dp),
             )
         }
         Text(

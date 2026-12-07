@@ -110,7 +110,12 @@ class ShareReceiverActivity : ComponentActivity() {
             finish()
             return
         }
-        state = ShareReceiverState(ShareReceiverData.fileRows(payload.files), payload.text)
+        state = ShareReceiverState(
+            initialFiles = ShareReceiverData.fileRows(payload.files),
+            text = payload.text,
+            // 评审安全 #18:文字只能由别的 App 分享进来,一律标注来源。
+            textFromOtherApp = payload.text.isNotBlank(),
+        )
         if (!connected()) state.requireLogin()
         setContent {
             LinNasTheme {

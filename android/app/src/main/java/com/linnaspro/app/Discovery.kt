@@ -225,6 +225,11 @@ object Discovery {
 
     /**
      * 解析二维码内容,支持:
+     *
+     * 评审安全 #16:二维码里的 `token` 是**长期有效的全局口令**,屏幕被拍照 / 截图转发
+     * 就等于口令外泄。彻底修法(一次性 60s 票据)需要服务端提供 `POST /api/pair/ticket`,
+     * 已登记在 docs/ANDROID_QUALITY_BACKLOG.md,与 TLS 同批推进;客户端这里只做说明,
+     * 不再额外放大该口令的可见范围。
      *  - linnas://pair?ip=192.168.1.5&port=52780&name=LinNasPro&token=xxx
      *  - http://192.168.1.5:52780[...]
      */

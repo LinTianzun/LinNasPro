@@ -15,6 +15,8 @@ object Prefs {
     private const val KEY_TOKEN = "token"
     private const val KEY_SESS_USER = "sess_user"
     private const val KEY_SESS_ROLE = "sess_role"
+    /** 评审安全 #22:设备标识改为首次启动随机生成的值,不再从 ANDROID_ID 派生。 */
+    private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_SESS_BASE = "sess_base_url"
     private const val KEY_AUTO_LOGIN = "auto_login"
 
@@ -31,22 +33,23 @@ object Prefs {
     private var cachedDeviceId: String? = null
 
     /**
-     * 与服务端「设备管理」对齐的稳定设备标识:
-     * 取 ANDROID_ID + 包名做 SHA-256,不随 App 版本变化,升级后仍是同一台设备。
+     * 与服务端「设备管理」对齐的稳定设备标识。
+     *
+     * 评审安全 #22:改为**首次启动随机生成的 16 位十六进制值**并持久化,不再由
+     * `ANDROID_ID` 派生——派生的值在同一 WiFi 上被旁观者从 `X-Device-Id` 抓到后,
+     * 即使换 IP、换网络也能长期认出这台设备,属可追踪标识。随机值只用于本机去重,
+     * 清数据 / 重装即重置(设备管理里会多一条,可接受)。
      */
     fun deviceId(): String {
         cachedDeviceId?.let { return it }
         val ctx = appCtx ?: return "unknown"
-        val androidId = runCatching {
-            android.provider.Settings.Secure.getString(
-                ctx.contentResolver, android.provider.Settings.Secure.ANDROID_ID,
-            )
-        }.getOrNull().orEmpty()
-        val src = "$androidId|${ctx.packageName}"
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(src.toByteArray(Charsets.UTF_8))
-        val id = digest.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
-            .take(16)
+        val stored = sp.getString(KEY_DEVICE_ID, null)
+        if (!stored.isNullOrBlank()) {
+            cachedDeviceId = stored
+            return stored
+        }
+        val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+        sp.edit().putString(KEY_DEVICE_ID, id).apply()
         cachedDeviceId = id
         return id
     }

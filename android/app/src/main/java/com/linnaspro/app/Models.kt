@@ -371,7 +371,12 @@ object ServerConfig {
         get() = synchronized(sessionLock) { Prefs.get("session_user", "") }
         set(v) { synchronized(sessionLock) { Prefs.set("session_user", v) } }
 
-    /** 当前登录角色:admin / user / viewer。 */
+    /**
+     * 当前登录角色:admin / user / viewer。
+     *
+     * 评审安全 #20:**仅用于 UI 显隐,不是授权依据**。该值存在明文 SharedPreferences 里,
+     * root / 调试包可改写它把管理员入口显示出来,但服务端仍按真实角色 403 拦截。
+     */
     var sessionRole: String
         get() = synchronized(sessionLock) { Prefs.get("session_role", "") }
         set(v) { synchronized(sessionLock) { Prefs.set("session_role", v) } }
@@ -384,6 +389,8 @@ object ServerConfig {
     /**
      * 当前账号是否仍使用默认密码(服务端 mustChangePassword)。
      * 为 true 时服务端只放行查询会话 / 退出登录 / 改密,主界面必须先弹强制改密。
+     *
+     * 评审安全 #21:这是本地 flag,可被 root 篡改而绕开门禁页;真正的拦截点在服务端 403。
      */
     var mustChangePassword: Boolean
         get() = synchronized(sessionLock) { Prefs.getBool("must_change_password", false) }

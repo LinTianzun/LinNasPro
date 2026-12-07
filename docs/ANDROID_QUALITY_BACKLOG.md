@@ -672,3 +672,19 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
   `(RELATIVE_PATH IS NULL OR (RELATIVE_PATH NOT LIKE 'Screenshots%' AND RELATIVE_PATH NOT LIKE 'Download%'))`。
 - 护栏：新增 `DialogsAndInputGuardTest`（4 例）；`BiometricKeyHardeningTest` 改写为 6 例（两支密钥、迁移守卫、失败保留明文）。
 - 验证：106 suite / 669 例 0 失败；lint 0 Error（Warning 80 / Info 3）；43 张快照未变。
+
+### T1 安全加固第十九批（2.4.23 / versionCode 234）：剩余 P2 纵深项
+
+- **#15 跨主机重定向剥凭据**：`HttpCore.kt` 的 `crossHostCredentialStripInterceptor()`（撤销 `X-Token` / `Authorization` /
+  `X-Device-Id` / `X-Device-Name`），注册在 `serverTokenInterceptor()` 之前。
+- **#16 发现结果「未验证」+ 二次确认**：`ConnectServer.verified`、`ServerConnectState.pendingUnverified`、
+  `ServerConnectScreen` 徽标、`ServerConnectActivity` 的 `ConfirmDialog`。
+- **#18 分享入口**：删 `text/plain` SEND 过滤器；`ShareReceiverState.textFromOtherApp` + `share_text_external_hint` 提示。
+- **#22 设备标识随机化**：`Prefs.deviceId()` 用 `UUID.randomUUID()` 截 16 位并持久化到 `device_id`。
+- **#20 / #21**：仅 KDoc 澄清。
+- **未做（单排）**：
+  - **#17 Photo Picker**：上传入口由 `READ_MEDIA_IMAGES/VIDEO` 全库权限改为 `PickMultipleVisualMedia`，并把
+    `READ_MEDIA_*` 从 manifest 挪到「开启相册备份」时动态申请；涉及上传与备份两条路径的 UX 重做，且必须真机
+    （Android 13/14 权限弹窗）回归。
+  - **#16 二维码一次性票据**：需服务端 `POST /api/pair/ticket`（60s 短票据、换真 token、用后即焚），与 TLS/B6 同批。
+- 验证：107 suite / 674 例 0 失败；lint 0 Error（78 Warning / 3 Info）；43 张快照未变。

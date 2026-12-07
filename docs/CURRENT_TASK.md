@@ -4,6 +4,10 @@
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 
+- **2026-12-07 2.4.23 / vc234（剩余 P2 纵深项）**：跨主机重定向剥凭据（`crossHostCredentialStripInterceptor`）、
+  广播发现的服务器标「未验证」并二次确认、分享纯文字来源提示且去掉 `text/plain` 过滤器、设备标识改随机 UUID、
+  `sessionRole`/`mustChangePassword` 注释澄清；新增 `SecurityHardeningTest`（5 例）。
+  **未做**：#17 Photo Picker（需真机权限回归，单排）、#16 二维码一次性票据（需服务端 API）。
 - **2026-12-07 2.4.22 / vc233（密钥按用途拆分 + 弹窗/输入/备份收尾）**：用户裁定「仅保险箱密码要求设备已解锁」，`BiometricGate` 拆 `linnas_secure_vault_v2`（约束）与 `linnas_secure_general_v2`（会话令牌/账号密码，不约束），迁移在锁屏时跳过；残留 AppCompat `AlertDialog` 清零（`ComposeDialogs` + `InfoDialog`，实为两处）；删除 `ScreenScaffold.kt` 的 View 版 `Sheet` 体系；`LoginActivity` 密码框禁 autofill/输入法学习；`PhotoBackup` 排除截图与下载目录；新增 `DialogsAndInputGuardTest`。下一步：真机验证密钥迁移、per-use CryptoObject 评估、剩余 P2 项。
 - **2026-12-07 2.4.21 / vc232（#6 回归修复）**：`Prefs.migrateLegacyAccessToken()` 的明文键删除改为「仅加密成功才删」，锁屏下被 WorkManager 拉起不再丢访问口令；护栏加 1 例。
 - **2026-12-07 评审安全 #6 A 案（2.4.20 / vc231）**：敏感串 Keystore 密钥加 `setUnlockedDeviceRequired(true)`（API 28+，锁屏时不可用），别名升级 `linnas_secure_key_v2`，`BiometricGate.migrate()` 启动后台把旧密文重存并删除旧密钥 `linnas_bio_key`；新增 `hasSecret()` 免解密存在性判断，`Prefs.hasBioCredentials` / `VaultActivity.bioUnlockAvailable()` 改用它；护栏 `BiometricKeyHardeningTest`（4 例）已登记 AGENTS。未做 per-use CryptoObject（会让每请求卡指纹弹窗）。下一步：残留 `AlertDialog` 三处、删 `ScreenScaffold` 的 View 版 `Sheet` 类、#19 autofill/IME、#23 相册备份排除截图目录。

@@ -29,7 +29,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | 1.18.38 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.22（versionCode 233） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.23（versionCode 234） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.7 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -111,6 +111,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
   - `BiometricKeyHardeningTest`（Android）：敏感串密钥必须要求「设备已解锁」、旧密钥密文必须迁移且旧密钥删除、密钥不得改成 per-use 认证；
   - `web/src/styleGuard.test.ts`：Web 裸 `<button>` 只减不增（新代码用 `LnBtn`）。
   - `TypographyGuardTest`（Android）：Compose `ui/` 里裸 `fontSize = N.sp` 字面量只减不增，新代码走 `LinNasType` 令牌；
+  - `SecurityHardeningTest`（Android）：跨主机重定向必须剥凭据头、设备标识必须是随机值而非 FROM ANDROID_ID 派生、
+    `ShareReceiver` 不得再声明 `text/plain` 且纯文字来源必须有页面提示、广播发现的服务器必须标「未验证」并二次确认；
   - `DialogsAndInputGuardTest`（Android）：业务代码不得再用 AppCompat `AlertDialog`、View 版 `Sheet` 类不得复活、
     登录密码框必须禁自动填充与输入法学习、相册备份必须排除截图与下载目录。
   新增同类护栏请一并登记于此；棘轮基线只在迁移完成后下调。

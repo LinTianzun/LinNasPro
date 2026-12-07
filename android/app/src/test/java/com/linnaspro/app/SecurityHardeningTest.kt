@@ -1,0 +1,95 @@
+package com.linnaspro.app
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * 评审安全 #15 / #16 / #18 / #22 的源码护栏(纵深防御项)。
+ *
+ * 这些点都**不改用户可见的主流程**,一旦被回退也很难在测试里观察到,
+ * 所以用文本断言把「关键一行」钉住;宁可测试脆弱,也不让防护悄悄消失。
+ */
+class SecurityHardeningTest {
+
+    private fun readMain(relative: String): String {
+        val candidates = listOf(
+            File("src/main/$relative"),
+            File("app/src/main/$relative"),
+            File("../app/src/main/$relative"),
+        )
+        for (f in candidates) if (f.exists()) return f.readText()
+        throw AssertionError("找不到源码文件: $relative")
+    }
+
+    @Test
+    fun crossHostRedirectStripsCredentials() {
+        val http = readMain("java/com/linnaspro/app/HttpCore.kt")
+        // 拦截器存在,且按 host:port 判定不一致才处理
+        assertTrue("应有 crossHostCredentialStripInterceptor", http.contains("fun crossHostCredentialStripInterceptor"))
+        assertTrue("应比较 serverHostPort 与目标", http.contains("if (server != null && server != target)"))
+        // 必须真的删掉令牌与设备标识头
+        assertTrue(http.contains(".removeHeader(\"X-Token\")"))
+        assertTrue(http.contains(".removeHeader(\"Authorization\")"))
+        assertTrue(http.contains(".removeHeader(\"X-Device-Id\")"))
+        // 必须注册在共享客户端里,且排在补令牌之前
+        val stripAt = http.indexOf(".addInterceptor(crossHostCredentialStripInterceptor())")
+        val tokenAt = http.indexOf(".addInterceptor(serverTokenInterceptor())")
+        assertTrue("共享客户端未注册剥凭据拦截器", stripAt > 0)
+        assertTrue("剥凭据拦截器必须排在补令牌之前", tokenAt > 0 && stripAt < tokenAt)
+    }
+
+    @Test
+    fun deviceIdIsRandomNotDerived() {
+        val prefs = readMain("java/com/linnaspro/app/Prefs.kt")
+        val body = prefs.substringAfter("fun deviceId(): String {").substringBefore("private var activeSessionToken")
+        assertTrue("设备标识必须用随机 UUID", body.contains("UUID.randomUUID()"))
+        assertTrue("设备标识必须持久化", body.contains("putString(KEY_DEVICE_ID"))
+        assertFalse("不得再从 ANDROID_ID 派生", body.contains("ANDROID_ID"))
+        assertFalse("不得再算 SHA-256 派生值", body.contains("MessageDigest"))
+    }
+
+    @Test
+    fun shareTextEntryIsNotABroadTextTarget() {
+        val manifest = readMain("AndroidManifest.xml")
+        val receiver = manifest.substringAfter("android:name=\".ShareReceiverActivity\"")
+            .substringBefore("</activity>")
+        assertFalse("ShareReceiver 不应再单独声明 text/plain", receiver.contains("mimeType=\"text/plain\""))
+        assertTrue("文件分享入口仍需保留", receiver.contains("mimeType=\"*/*\""))
+        // 纯文字来源必须有页面内提示
+        val screen = readMain("java/com/linnaspro/app/ui/share/ShareReceiverScreen.kt")
+        assertTrue(screen.contains("val textFromOtherApp: Boolean = false"))
+        assertTrue(screen.contains("R.string.share_text_external_hint"))
+    }
+
+    @Test
+    fun discoveredServersNeedConfirmation() {
+        val screen = readMain("java/com/linnaspro/app/ui/connect/ServerConnectScreen.kt")
+        assertTrue("ConnectServer 需要 verified 字段", screen.contains("val verified: Boolean = true"))
+        assertTrue("需要 pendingUnverified 状态", screen.contains("var pendingUnverified by mutableStateOf<ConnectServer?>(null)"))
+        assertTrue("列表要标注未验证", screen.contains("R.string.connect_unverified_badge"))
+
+        val activity = readMain("java/com/linnaspro/app/ServerConnectActivity.kt")
+        assertTrue("扫描结果必须标为未验证", activity.contains("verified = false"))
+        assertTrue("连接未验证设备前必须确认", activity.contains("R.string.connect_unverified_title"))
+        assertTrue("确认框要有取消/确认两条路径", activity.contains("state.pendingUnverified = null"))
+    }
+
+    @Test
+    fun newStringsExistInBothLocales() {
+        val zh = readMain("res/values/strings.xml")
+        val en = readMain("res/values-en/strings.xml")
+        val names = listOf(
+            "connect_unverified_badge",
+            "connect_unverified_title",
+            "connect_unverified_msg",
+            "connect_unverified_ok",
+            "share_text_external_hint",
+        )
+        for (n in names) {
+            assertTrue("中文缺少字符串 $n", zh.contains("name=\"$n\""))
+            assertTrue("英文缺少字符串 $n", en.contains("name=\"$n\""))
+        }
+    }
+}

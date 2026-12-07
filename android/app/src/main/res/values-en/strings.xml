@@ -1637,6 +1637,11 @@
     <string name="connect_pick">Use</string>
     <string name="connect_scanning">Scanning…</string>
     <string name="connect_none_found">No server found, enter the address manually</string>
+    <string name="connect_unverified_badge">Unverified</string>
+    <string name="connect_unverified_title">Unverified server</string>
+    <string name="connect_unverified_msg">It was found via a LAN broadcast and could be a device impersonating your NAS. Connect only if it is yours.</string>
+    <string name="connect_unverified_ok">Connect anyway</string>
+    <string name="share_text_external_hint">The text above came from another app. Make sure you were not tricked into sending it.</string>
     <string name="connect_empty">Please enter the server address</string>
     <string name="connect_saved">Server address saved</string>
     <string name="connect_title">Connect to server</string>

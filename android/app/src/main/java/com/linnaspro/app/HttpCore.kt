@@ -59,6 +59,8 @@ object SharedHttp {
                     maxRequestsPerHost = 8
                 },
             )
+            // 评审安全 #15:先剥跨主机凭据,再(仅对自家 host)补令牌头。
+            .addInterceptor(crossHostCredentialStripInterceptor())
             // B7:媒体 / 直链 / 缩略图请求统一用 X-Token 头带令牌(不再拼 ?token=)。
             .addInterceptor(serverTokenInterceptor())
             .connectTimeout(8, TimeUnit.SECONDS)
@@ -69,6 +71,31 @@ object SharedHttp {
             .build()
     }
 }
+
+/**
+ * 评审安全 #15:跨主机重定向时剥掉凭据头。
+ *
+ * OkHttp 的 `RetryAndFollowUpInterceptor` 只在跨 host 时移除 `Authorization`,
+ * **不会** 移除自定义的 `X-Token` / `X-Device-Id`。一旦服务端被伪造成 302 到第三方域名,
+ * 令牌就会随重定向送到对方。这里按 `baseUrl` 的 host:port 判定:目标不一致就删头。
+ */
+fun crossHostCredentialStripInterceptor(): Interceptor = Interceptor { chain ->
+    val request = chain.request()
+    val server = serverHostPort()
+    val target = request.url.host + ":" + request.url.port
+    if (server != null && server != target) {
+        return@Interceptor chain.proceed(
+            request.newBuilder()
+                .removeHeader("X-Token")
+                .removeHeader("Authorization")
+                .removeHeader("X-Device-Id")
+                .removeHeader("X-Device-Name")
+                .build(),
+        )
+    }
+    chain.proceed(request)
+}
+
 
 /**
  * B7:把访问令牌放进 `X-Token` 请求头,而不是拼进 URL 的 `?token=`。
