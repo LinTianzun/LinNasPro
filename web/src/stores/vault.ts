@@ -2,6 +2,7 @@
 import { defineStore } from 'pinia'
 import * as vaultApi from '@/api/modules/vault'
 import type { VaultTask } from '@/api/modules/vault'
+import { PollBackoff } from '@/lib/poll'
 
 const LS_VT = 'linnas_vault_token'
 const LS_EXPIRES = 'linnas_vault_expires'
@@ -83,17 +84,21 @@ export const useVaultStore = defineStore('vault', {
       const vt = this.vt
       this.importTask = { id: taskId, label, total: 0, done: 0, state: 'pending', error: [] }
       let last: VaultTask | null = null
+      const backoff = new PollBackoff(700)
+      let ok = true
       for (let i = 0; i < 2400; i++) {
-        // T-07:页面隐藏时拉长到 3s(最大等待仍 ~28 分钟),后台标签页
-        // 不必每 700ms 问一次任务状态;回到前台立即恢复快节奏刷新进度条。
+        // T-07/P-3:页面隐藏拉长到 3s(最大等待仍 ~28 分钟);连续失败指数退避,
+        // 回到前台立即恢复快节奏刷新进度条。
         const hidden = document.visibilityState === 'hidden'
-        const delay = hidden ? 3000 : 700
+        const delay = backoff.next(hidden, ok)
         if (i > 0) await new Promise((r) => setTimeout(r, delay))
+        ok = true
         let t: VaultTask | null = null
         try {
           const r = await vaultApi.vaultTasksList(vt)
           t = (r.tasks ?? []).find((x) => x.id === taskId) ?? null
         } catch {
+          ok = false
           break
         }
         if (!t) break
