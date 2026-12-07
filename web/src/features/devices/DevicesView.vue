@@ -3,6 +3,7 @@
 // 显示名优先级:自定义别名 > 上报名(X-Device-Name)> UA 推导。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnCard from '@/components/ui/LnCard.vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
@@ -269,7 +270,7 @@ async function clearAll() {
     <LnEmptyState v-else-if="filtered.length === 0" icon="monitor" title="没有匹配的设备" hint="换个筛选条件,或让客户端连接后刷新" />
 
     <div v-else-if="view === 'grid'" class="dv__grid">
-      <article v-for="d in filtered" :key="d.id" class="dvcard" :class="{ 'dvcard--off': d.blocked }" :title="d.ua">
+      <LnCard v-for="d in filtered" :key="d.id" class="dvcard" :class="{ 'dvcard--off': d.blocked }" :title="d.ua">
         <header class="dvcard__hd">
           <span class="dvcard__ic" :class="{ 'dvcard__ic--on': d.online }">
             <LnIcon :name="iconOf(d)" :size="18" />
@@ -296,7 +297,7 @@ async function clearAll() {
           </button>
           <button class="drow__btn drow__btn--danger" type="button" title="踢下线" @click="kick(d)"><LnIcon name="logout" :size="15" /></button>
         </footer>
-      </article>
+      </LnCard>
     </div>
 
     <div v-else class="dv__list">
@@ -350,14 +351,6 @@ async function clearAll() {
 .dv__vtbtn.on { background: var(--l-surface); color: var(--l-primary); box-shadow: 0 1px 2px rgb(15 23 42 / 8%); }
 .dv__vtbtn:hover { color: var(--l-text); }
 .dv__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-3); padding: var(--sp-3); }
-.dvcard {
-  display: flex; flex-direction: column; gap: var(--sp-2);
-  padding: var(--sp-3);
-  border: 1px solid var(--l-outline); border-radius: var(--radius-lg);
-  background: var(--l-surface);
-  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
-}
-.dvcard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 34%, var(--l-outline)); box-shadow: 0 8px 20px rgb(15 23 42 / 8%); }
 .dvcard--off { opacity: 0.7; }
 .dvcard__hd { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .dvcard__ic {
