@@ -9,6 +9,14 @@ import com.linnaspro.app.ui.common.SubEmpty
 import com.linnaspro.app.ui.common.SubLoading
 import com.linnaspro.app.ui.common.SubRow
 import com.linnaspro.app.ui.common.SubSection
+import com.linnaspro.app.ui.sheet.ConfirmSheet
+import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.sheet.FormAction
+import com.linnaspro.app.ui.sheet.FormActionStyle
+import com.linnaspro.app.ui.sheet.FormField
+import com.linnaspro.app.ui.sheet.FormSheet
+import com.linnaspro.app.ui.sheet.FormSheetState
+import com.linnaspro.app.ui.sheet.SheetHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -21,6 +29,8 @@ class UserAdminActivity : ScreenScaffold() {
     private val usersState = mutableStateOf<List<ServerUser>>(emptyList())
     private val loadingState = mutableStateOf(true)
     private val errorState = mutableStateOf<String?>(null)
+
+    private val sheets = SheetHost(this)
 
     // Activity 属性初始化早于 Context 挂载,故用 lazy 在首次使用时再取词条。
     private val ROLE_LABELS by lazy {
@@ -106,69 +116,99 @@ class UserAdminActivity : ScreenScaffold() {
     }
 
     private fun showCreate() {
-        val sheet = Sheet(this, getString(R.string.user_create_title))
-        sheet.input(getString(R.string.user_username))
-        sheet.input(getString(R.string.user_password), inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        // 角色用分段选择,避免手打 admin/user/viewer 出错
-        var role = "user"
-        sheet.segmented(ROLE_LABELS, ROLE_CODES.indexOf("user")) { role = ROLE_CODES[it] }
-        sheet.primary(getString(R.string.user_create)) {
-            val u = sheet.value(0)
-            val p = sheet.inputView(1)?.text?.toString().orEmpty()
-            if (u.isBlank() || p.isBlank()) {
-                sheet.inputView(0)?.error = getString(R.string.user_required)
-                toast(getString(R.string.user_required))
-                return@primary
-            }
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.createUser(u, p, role) }
-                    sheet.dismiss()
-                    toast(getString(R.string.user_created, u))
-                    load()
-                } catch (e: Exception) { toast(getString(R.string.create_failed, e.message ?: "")) }
-            }
+        sheets.show {
+            FormSheet(
+                FormSheetState(
+                    title = getString(R.string.user_create_title),
+                    fields = listOf(
+                        FormField(hint = getString(R.string.user_username), required = true, requiredError = getString(R.string.user_required)),
+                        FormField(hint = getString(R.string.user_password), password = true, required = true, requiredError = getString(R.string.user_required)),
+                    ),
+                    // 角色用分段选择,避免手打 admin/user/viewer 出错
+                    segments = ROLE_LABELS,
+                    selectedSegment = ROLE_CODES.indexOf("user"),
+                    actions = listOf(
+                        FormAction(getString(R.string.user_create), FormActionStyle.Primary) { values, segment ->
+                            val u = values[0]
+                            val p = values[1]
+                            lifecycleScope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { client.createUser(u, p, ROLE_CODES[segment]) }
+                                    sheets.dismiss()
+                                    toast(getString(R.string.user_created, u))
+                                    load()
+                                } catch (e: Exception) {
+                                    toast(getString(R.string.create_failed, e.message ?: ""))
+                                }
+                            }
+                        },
+                        FormAction(getString(R.string.action_cancel), FormActionStyle.Tonal) { _, _ -> sheets.dismiss() },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     private fun showEdit(u: ServerUser) {
-        val sheet = Sheet(this, getString(R.string.user_edit_title, u.username))
-        sheet.input(getString(R.string.user_new_password), inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        var role = u.role
-        sheet.segmented(ROLE_LABELS, ROLE_CODES.indexOf(u.role).coerceAtLeast(0)) { role = ROLE_CODES[it] }
-        sheet.primary(getString(R.string.action_save)) {
-            val p = sheet.inputView(0)?.text?.toString().orEmpty()
-            val r = role
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) {
-                        client.updateUser(u.id, p.takeIf { it.isNotBlank() }, r.takeIf { it.isNotBlank() })
-                    }
-                    sheet.dismiss()
-                    toast(getString(R.string.state_saved))
-                    load()
-                } catch (e: Exception) { toast(getString(R.string.save_failed, e.message ?: "")) }
-            }
+        sheets.show {
+            FormSheet(
+                FormSheetState(
+                    title = getString(R.string.user_edit_title, u.username),
+                    // 留空表示不改密码
+                    fields = listOf(
+                        FormField(hint = getString(R.string.user_new_password), password = true),
+                    ),
+                    segments = ROLE_LABELS,
+                    selectedSegment = ROLE_CODES.indexOf(u.role).coerceAtLeast(0),
+                    actions = listOf(
+                        FormAction(getString(R.string.action_save), FormActionStyle.Primary) { values, segment ->
+                            val p = values[0]
+                            val r = ROLE_CODES[segment]
+                            lifecycleScope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        client.updateUser(u.id, p.takeIf { it.isNotBlank() }, r.takeIf { it.isNotBlank() })
+                                    }
+                                    sheets.dismiss()
+                                    toast(getString(R.string.state_saved))
+                                    load()
+                                } catch (e: Exception) {
+                                    toast(getString(R.string.save_failed, e.message ?: ""))
+                                }
+                            }
+                        },
+                        FormAction(getString(R.string.action_cancel), FormActionStyle.Tonal) { _, _ -> sheets.dismiss() },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     private fun confirmDelete(u: ServerUser) {
-        val sheet = Sheet(this, getString(R.string.user_delete_title), getString(R.string.user_delete_body, u.username))
-        sheet.danger(getString(R.string.action_delete)) {
-            sheet.dismiss()
-            lifecycleScope.launch {
-                try {
-                    withContext(Dispatchers.IO) { client.deleteUser(u.id) }
-                    toast(getString(R.string.state_deleted))
-                    load()
-                } catch (e: Exception) { toast(getString(R.string.delete_failed, e.message ?: "")) }
-            }
+        sheets.show {
+            ConfirmSheet(
+                ConfirmSheetState(
+                    title = getString(R.string.user_delete_title),
+                    subtitle = getString(R.string.user_delete_body, u.username),
+                    confirmLabel = getString(R.string.action_delete),
+                    cancelLabel = getString(R.string.action_cancel),
+                    destructive = true,
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { client.deleteUser(u.id) }
+                                toast(getString(R.string.state_deleted))
+                                load()
+                            } catch (e: Exception) {
+                                toast(getString(R.string.delete_failed, e.message ?: ""))
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 }

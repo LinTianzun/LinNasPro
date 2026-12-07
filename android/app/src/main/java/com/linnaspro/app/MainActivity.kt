@@ -42,6 +42,13 @@ import com.linnaspro.app.ui.tabs.FileTabController
 import com.linnaspro.app.ui.tabs.MediaTabController
 import com.linnaspro.app.ui.tabs.TransferTabController
 import com.linnaspro.app.ui.tabs.TabHost
+import com.linnaspro.app.ui.sheet.ActionItem
+import com.linnaspro.app.ui.sheet.ActionSheet
+import com.linnaspro.app.ui.sheet.ActionSheetState
+import com.linnaspro.app.ui.sheet.FormAction
+import com.linnaspro.app.ui.sheet.FormActionStyle
+import com.linnaspro.app.ui.sheet.FormSheet
+import com.linnaspro.app.ui.sheet.FormSheetState
 import com.linnaspro.app.upload.UploadService
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
@@ -499,10 +506,18 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** 「我的」入口路由:只做导航,不改既有页面行为;未实现的入口明确提示。 */
     /** 置灰项点按:说明「暂不支持」的原因,不误导成已可用。 */
     private fun showMeDisabledHint(item: com.linnaspro.app.ui.me.MeItem) {
-        val sheet = Sheet(this, getString(R.string.me_disabled_title))
-        sheet.text(getString(R.string.me_disabled_body))
-        sheet.tonal(getString(R.string.me_pw_cancel)) { sheet.dismiss() }
-        sheet.show()
+        sheets.show {
+            FormSheet(
+                FormSheetState(
+                    title = getString(R.string.me_disabled_title),
+                    texts = listOf(getString(R.string.me_disabled_body)),
+                    actions = listOf(
+                        FormAction(getString(R.string.me_pw_cancel), FormActionStyle.Tonal) { _, _ -> sheets.dismiss() },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     private fun onMeItem(item: com.linnaspro.app.ui.me.MeItem) {
@@ -886,21 +901,30 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** v1.8.0 下载保存位置:用系统文件夹选择器(SAF)让用户直接选手机里的目录。 */
     override fun showDownloadDirDialog() {
         val current = UiPrefs.downloadTreeName(this).ifBlank { getString(R.string.ui_not_selected_saved_to_the) }
-        val sheet = Sheet(this, "下载保存位置", "当前:$current")
-        sheet.text(getString(R.string.ui_pick_a_folder_visible_on))
-        sheet.primary(getString(R.string.ui_choose_folder)) {
-            sheet.dismiss()
-            downloadTreeLauncher.launch(null)
+        sheets.show {
+            FormSheet(
+                FormSheetState(
+                    title = "下载保存位置",
+                    subtitle = "当前:$current",
+                    texts = listOf(getString(R.string.ui_pick_a_folder_visible_on)),
+                    actions = listOf(
+                        FormAction(getString(R.string.ui_choose_folder), FormActionStyle.Primary) { _, _ ->
+                            sheets.dismiss()
+                            downloadTreeLauncher.launch(null)
+                        },
+                        FormAction("清除", FormActionStyle.Tonal) { _, _ ->
+                            UiPrefs.setDownloadTree(this, "")
+                            UiPrefs.setDownloadTreeName(this, "")
+                            transferTab.refreshDownloadDir()
+                            sheets.dismiss()
+                            toast(getString(R.string.ui_switched_back_to_the_app))
+                        },
+                        FormAction("取消", FormActionStyle.Tonal) { _, _ -> sheets.dismiss() },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal("清除") {
-            UiPrefs.setDownloadTree(this, "")
-            UiPrefs.setDownloadTreeName(this, "")
-            transferTab.refreshDownloadDir()
-            sheet.dismiss()
-            toast(getString(R.string.ui_switched_back_to_the_app))
-        }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
     }
 
     /** 当前所在存储库是否只读(根目录或未知库按可写处理)。 */
@@ -912,12 +936,21 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** 统一的「更多」动作面板:改用 Sheet 视觉(拖动条 + 圆角卡片行),替代默认 PopupMenu 的突兀样式。 */
     private fun showActionSheet(title: String?, actions: List<Pair<String, () -> Unit>>) {
-        val sheet = Sheet(this, title ?: "操作")
-        for ((label, action) in actions) {
-            val destructive = label.startsWith("删除") || label.startsWith("清空") || label.contains("移除")
-            sheet.row(0, label, destructive = destructive, onClick = action)
+        sheets.show {
+            ActionSheet(
+                ActionSheetState(
+                    title = title ?: "操作",
+                    items = actions.map { (label, action) ->
+                        ActionItem(
+                            label = label,
+                            destructive = label.startsWith("删除") || label.startsWith("清空") || label.contains("移除"),
+                            onClick = action,
+                        )
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.show()
     }
 
     // ---------- TabHost:跨 Tab 共享能力(Phase A3b) ----------
@@ -927,6 +960,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     override val scope: kotlinx.coroutines.CoroutineScope get() = lifecycleScope
+
+    override val sheets = com.linnaspro.app.ui.sheet.SheetHost(this)
 
     override fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 

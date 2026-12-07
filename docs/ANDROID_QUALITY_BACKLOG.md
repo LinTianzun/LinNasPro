@@ -545,3 +545,13 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - 坑：`grep "Sheet(this"` 数不到写成多行的 `Sheet(\n            this,` —— `FileDetailActivity.deleteSheet` 就是这种写法，只按 grep 计数会漏掉第四处，迁移时必须按函数逐个过。
 - 两页 `Sheet(this` / `= Sheet(` 均归零，改用 `SheetHost`；`SheetMigrationTest` 12 → 14 例。
 - 验证：613 例 0 失败、lint 0 error、43 张基线未变。
+
+### T1 设计系统一致性第九批（2.4.9 / versionCode 220）
+
+- 新增 `android/app/src/main/java/com/linnaspro/app/ui/sheet/FsDirPickerSheet.kt`：`FsDirRow(label, path, iconRes, pick)`、`FsDirAction(label, style, onClick(path, name))`、`FsDirPickerState(title, subtitle(path), nameHint, initialPath, initialName, autoName(path), load(path), extraActions, primaryLabel, cancelLabel, emptyPathHint, emptyText, onPrimary(path, name))` + `FsDirPickerSheet` / `FsDirPickerPanel`。自动命名只在用户还没改过名称时跟随目录（`if (!nameEdited)`）；`path` 为空时点 `pick` 行报 `emptyPathHint`；加载中显示 `…`，读失败显示异常信息。文件内不含中文字面量（`I18nGuardTest` 新文件基线 0）。
+- `AddLibrarySheet.kt` 全量重写：删掉 `customArea()`、手拼 `LinearLayout`、`TextWatcher`；`loadRows` 的根目录读 `drives`（`磁盘 X · 剩余 …`）、非根读 `dirs` 并追加 `FsDirRow("✓ 就选这个目录", p, ic_sheet_check, pick = true)` 与首行 `.. 返回上一级`；`showNewFolder` / `showManualPath` 改走 `InputSheet`。**坑：Kotlin 局部函数不能前向引用**，`createFolder` / `submitManual` 重开选择器必须经 `var openPicker: (String) -> Unit = {}` 间接调用，否则 `Unresolved reference 'showPicker'`。
+- `UserAdminActivity`：`showCreate` / `showEdit` → `FormSheet`（`segments = ROLE_LABELS`、`selectedSegment = ROLE_CODES.indexOf(...)`；编辑时密码非必填，留空不改）、`confirmDelete` → `ConfirmSheet`（`user_delete_body` 带用户名）。
+- `MainActivity`：`showMeDisabledHint` → `FormSheet`；`showDownloadDirDialog` → `FormSheet`（选择目录 / 清除 / 取消三个动作）；`showActionSheet` → `ActionSheet`（按文案前缀「删除 / 清空 / 移除」自动标危险色）。
+- `ui/tabs/TabHost.kt` 接口新增 `val sheets: com.linnaspro.app.ui.sheet.SheetHost`；`TransferTabController` 三处 `Sheet(ctx, …)` → `host.sheets.show { ConfirmSheet(...) }`。
+- `SheetMigrationTest` 14 → 17 例：新增「用户管理与添加存储库没有View弹层了」「传输页与主页没有View弹层了」「目录选择弹层支持逐级浏览与自动命名」。
+- 验证：`616 例 0 失败`、lint 0 error（73 Warning + 3 Information）、43 张基线未变。

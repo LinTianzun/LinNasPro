@@ -166,4 +166,44 @@ class SheetMigrationTest {
         }
         assertTrue("移动目标应排除当前所在库", text.contains("libs.filter { ") && text.contains("libIdOf(vpath)}"))
     }
+
+    @Test
+    fun 用户管理与添加存储库没有View弹层了() {
+        val user = src("UserAdminActivity.kt")
+        assertFalse("UserAdminActivity 不应再有 View 版 Sheet", user.contains("Sheet(this"))
+        assertTrue("UserAdminActivity 缺少 SheetHost 字段", user.contains("private val sheets = SheetHost(this)"))
+        for (fn in listOf("FormSheet(", "ConfirmSheet(")) {
+            assertTrue("UserAdminActivity 未使用 $fn", user.contains(fn))
+        }
+        val add = src("AddLibrarySheet.kt")
+        assertFalse("AddLibrarySheet 不应再有 View 版 Sheet", add.contains("Sheet(this"))
+        assertTrue("AddLibrarySheet 应换成 Compose 目录选择器", add.contains("FsDirPickerSheet("))
+        assertTrue("AddLibrarySheet 的嵌套输入应走 InputSheet", add.contains("InputSheet("))
+    }
+
+    @Test
+    fun 传输页与主页没有View弹层了() {
+        val transfer = src("ui/tabs/TransferTabController.kt")
+        assertFalse("TransferTabController 不应再有 View 版 Sheet", transfer.contains("Sheet(ctx"))
+        assertTrue("TransferTabController 应复用宿主的弹层宿主", transfer.contains("host.sheets.show {"))
+        assertTrue("TransferTabController 缺少 ConfirmSheet", transfer.contains("ConfirmSheet("))
+        val main = src("MainActivity.kt")
+        assertFalse("MainActivity 不应再有 View 版 Sheet", main.contains("Sheet(this"))
+        for (fn in listOf("ActionSheet(", "FormSheet(")) {
+            assertTrue("MainActivity 未使用 $fn", main.contains(fn))
+        }
+        assertTrue("TabHost 应向页面暴露 Compose 弹层宿主", src("ui/tabs/TabHost.kt").contains("val sheets: com.linnaspro.app.ui.sheet.SheetHost"))
+    }
+
+    @Test
+    fun 目录选择弹层支持逐级浏览与自动命名() {
+        val picker = src("ui/sheet/FsDirPickerSheet.kt")
+        for (fn in listOf("data class FsDirRow", "data class FsDirAction", "data class FsDirPickerState", "fun FsDirPickerSheet(")) {
+            assertTrue("目录选择弹层缺少 $fn", picker.contains(fn))
+        }
+        assertTrue("点「就选这个目录」应等同确认", picker.contains("if (row.pick)"))
+        assertTrue("换目录应自动填名", picker.contains("val auto = state.autoName(path)"))
+        assertTrue("未选目录时应就地报错", picker.contains("actionError = state.emptyPathHint"))
+        assertFalse("目录选择弹层不应写死中文文案", picker.contains("选择磁盘"))
+    }
 }

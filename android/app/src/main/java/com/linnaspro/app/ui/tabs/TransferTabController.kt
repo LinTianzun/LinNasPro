@@ -22,7 +22,8 @@ import com.linnaspro.app.OfflineDownloader
 import com.linnaspro.app.backup.BackupConfig
 import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.R
-import com.linnaspro.app.Sheet
+import com.linnaspro.app.ui.sheet.ConfirmSheet
+import com.linnaspro.app.ui.sheet.ConfirmSheetState
 import com.linnaspro.app.SpeedMeter
 import com.linnaspro.app.transfer.TransferService
 import com.linnaspro.app.TransferStore
@@ -694,18 +695,26 @@ class TransferTabController(
             val item = withContext(Dispatchers.IO) { OfflineStore.get(ctx, vp) }
             when (item?.status) {
                 OfflineStore.ST_DONE -> {
-                    val sheet = Sheet(ctx, "移除离线缓存", "删除本机缓存的「${e.name}」?服务器上的文件不受影响。")
-                    sheet.danger("删除") {
-                        sheet.dismiss()
-                        host.launch {
-                            // 若之前另存到了下载目录,SAF 副本也一并删除
-                            item?.savedUri?.takeIf { it.isNotBlank() }?.let { deleteLocalUri(it) }
-                            withContext(Dispatchers.IO) { OfflineStore.remove(ctx, vp) }
-                            host.toast(ctx.getString(R.string.ui_offline_cache_removed))
-                        }
+                    host.sheets.show {
+                        ConfirmSheet(
+                            ConfirmSheetState(
+                                title = "移除离线缓存",
+                                subtitle = "删除本机缓存的「${e.name}」?服务器上的文件不受影响。",
+                                confirmLabel = "删除",
+                                cancelLabel = "取消",
+                                destructive = true,
+                                onConfirm = {
+                                    host.launch {
+                                        // 若之前另存到了下载目录,SAF 副本也一并删除
+                                        item?.savedUri?.takeIf { it.isNotBlank() }?.let { deleteLocalUri(it) }
+                                        withContext(Dispatchers.IO) { OfflineStore.remove(ctx, vp) }
+                                        host.toast(ctx.getString(R.string.ui_offline_cache_removed))
+                                    }
+                                },
+                            ),
+                            onDismiss = { host.sheets.dismiss() },
+                        )
                     }
-                    sheet.tonal("取消") { sheet.dismiss() }
-                    sheet.show()
                 }
                 OfflineStore.ST_DOWNLOADING, OfflineStore.ST_PAUSED -> {
                     host.toast(ctx.getString(R.string.ui_already_offline_downloading_manage_it))
@@ -771,45 +780,57 @@ class TransferTabController(
 
     /** 删除一条下载(记录 + 本地文件),二次确认。 */
     private fun confirmDeleteDownload(d: TransferStore.Item) {
-        val sheet = Sheet(ctx, "删除「${d.title}」?", ctx.getString(R.string.ui_the_download_record_and_the))
-        sheet.danger("删除") {
-            sheet.dismiss()
-            host.launch {
-                if (d.state != TransferStore.ST_DONE) TransferService.cancel(ctx, d.id)
-                deleteLocalUri(d.localUri)
-                // 私有目录下载中断留下的 .part 残留一起清掉
-                if (d.treeUri.isBlank()) {
-                    val part = TransferService.partFile(ctx, d.fileName.ifBlank { d.title })
-                    if (part.exists()) part.delete()
-                }
-                withContext(Dispatchers.IO) { TransferStore.remove(ctx, d.id) }
-                refresh()
-                host.toast("已删除")
-            }
+        host.sheets.show {
+            ConfirmSheet(
+                ConfirmSheetState(
+                    title = "删除「${d.title}」?",
+                    subtitle = ctx.getString(R.string.ui_the_download_record_and_the),
+                    confirmLabel = "删除",
+                    cancelLabel = "取消",
+                    destructive = true,
+                    onConfirm = {
+                        host.launch {
+                            if (d.state != TransferStore.ST_DONE) TransferService.cancel(ctx, d.id)
+                            deleteLocalUri(d.localUri)
+                            // 私有目录下载中断留下的 .part 残留一起清掉
+                            if (d.treeUri.isBlank()) {
+                                val part = TransferService.partFile(ctx, d.fileName.ifBlank { d.title })
+                                if (part.exists()) part.delete()
+                            }
+                            withContext(Dispatchers.IO) { TransferStore.remove(ctx, d.id) }
+                            refresh()
+                            host.toast("已删除")
+                        }
+                    },
+                ),
+                onDismiss = { host.sheets.dismiss() },
+            )
         }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
     }
 
     /** 删除一条离线缓存(记录 + offline 目录文件 + 可选 SAF 副本),二次确认。 */
     private fun confirmRemoveOffline(o: OfflineStore.Item) {
         val done = o.status == OfflineStore.ST_DONE
-        val sheet = Sheet(
-            ctx,
-            if (done) "移除离线缓存" else ctx.getString(R.string.ui_cancel_offline_cache),
-            "「${o.name}」的本机缓存文件将被删除,服务器文件不受影响",
-        )
-        sheet.danger(if (done) "移除" else ctx.getString(R.string.ui_cancel_download)) {
-            sheet.dismiss()
-            host.launch {
-                if (!done) OfflineDownloader.cancel(ctx, o.vpath)  // 内部已取消任务并移除记录
-                if (o.savedUri.isNotBlank()) deleteLocalUri(o.savedUri)
-                withContext(Dispatchers.IO) { OfflineStore.remove(ctx, o.vpath) }  // 删 offline 目录文件 + .part + 记录
-                refresh()
-                host.toast(ctx.getString(R.string.ui_cache_removed))
-            }
+        host.sheets.show {
+            ConfirmSheet(
+                ConfirmSheetState(
+                    title = if (done) "移除离线缓存" else ctx.getString(R.string.ui_cancel_offline_cache),
+                    subtitle = "「${o.name}」的本机缓存文件将被删除,服务器文件不受影响",
+                    confirmLabel = if (done) "移除" else ctx.getString(R.string.ui_cancel_download),
+                    cancelLabel = "取消",
+                    destructive = true,
+                    onConfirm = {
+                        host.launch {
+                            if (!done) OfflineDownloader.cancel(ctx, o.vpath)  // 内部已取消任务并移除记录
+                            if (o.savedUri.isNotBlank()) deleteLocalUri(o.savedUri)
+                            withContext(Dispatchers.IO) { OfflineStore.remove(ctx, o.vpath) }  // 删 offline 目录文件 + .part + 记录
+                            refresh()
+                            host.toast(ctx.getString(R.string.ui_cache_removed))
+                        }
+                    },
+                ),
+                onDismiss = { host.sheets.dismiss() },
+            )
         }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
     }
 }

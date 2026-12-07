@@ -27,6 +27,9 @@ interface TabHost {
     /** 用于 startActivity / resources / contentResolver 等需要 Context 的调用。 */
     val context: Context
 
+    /** Activity 级的 Compose 弹层宿主(每个页面只挂一个,弹层内容自己 setContent)。 */
+    val sheets: com.linnaspro.app.ui.sheet.SheetHost
+
     /** 全局唯一的 HTTP 客户端(带会话令牌与 UA)。 */
     val client: LinNasProClient
 
