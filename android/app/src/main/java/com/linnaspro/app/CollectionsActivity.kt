@@ -23,6 +23,17 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.linnaspro.app.ui.common.SquareImageView
+import com.linnaspro.app.ui.sheet.ActionItem
+import com.linnaspro.app.ui.sheet.ActionSheet
+import com.linnaspro.app.ui.sheet.ActionSheetState
+import com.linnaspro.app.ui.sheet.ConfirmSheet
+import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.sheet.InputSheet
+import com.linnaspro.app.ui.sheet.InputSheetState
+import com.linnaspro.app.ui.sheet.ListSheet
+import com.linnaspro.app.ui.sheet.ListSheetRow
+import com.linnaspro.app.ui.sheet.ListSheetState
+import com.linnaspro.app.ui.sheet.SheetHost
 import coil.load
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,6 +58,7 @@ class CollectionsActivity : AppCompatActivity() {
     private var collections: List<Collection> = emptyList()
     private var mediaList: List<Entry> = emptyList()
     private var currentCollection: Collection? = null
+    private val sheets = SheetHost(this)
 
     private lateinit var titleView: TextView
     private lateinit var actionView: TextView
@@ -279,26 +291,44 @@ class CollectionsActivity : AppCompatActivity() {
     }
 
     private fun showCollectionActions(c: Collection) {
-        val sheet = Sheet(this, c.name, "${c.entries.size} 项")
-        sheet.row(R.drawable.ic_folder_add, "重命名") { showRenameSheet(c) }
-        sheet.row(R.drawable.ic_trash_bin, getString(R.string.ui_delete_collection), destructive = true) { confirmDelete(c) }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
+        sheets.show {
+            ActionSheet(
+                state = ActionSheetState(
+                    title = c.name,
+                    subtitle = "${c.entries.size} 项",
+                    items = listOf(
+                        ActionItem("重命名", iconRes = R.drawable.ic_folder_add) { showRenameSheet(c) },
+                        ActionItem(
+                            getString(R.string.ui_delete_collection),
+                            destructive = true,
+                            iconRes = R.drawable.ic_trash_bin,
+                        ) { confirmDelete(c) },
+                        ActionItem("取消") { sheets.dismiss() },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     private fun showCreateSheet() {
-        val sheet = Sheet(this, getString(R.string.ui_new_collection))
-        sheet.input(getString(R.string.ui_collection_name))
-        sheet.onEnter { doCreate(sheet) }
-        sheet.primary("创建") { doCreate(sheet) }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
+        sheets.show {
+            InputSheet(
+                state = InputSheetState(
+                    title = getString(R.string.ui_new_collection),
+                    hint = getString(R.string.ui_collection_name),
+                    emptyError = "请输入名称",
+                    confirmLabel = "创建",
+                    cancelLabel = "取消",
+                    onConfirm = { name -> doCreate(name) },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
-    private fun doCreate(sheet: Sheet) {
-        val name = sheet.value()
-        if (name.isBlank()) { sheet.inputView()?.error = "请输入名称"; return }
-        sheet.dismiss()
+    private fun doCreate(name: String) {
+        sheets.dismiss()
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) { runCatching { client.collectionCreate(name) }.getOrNull() }
             withContext(Dispatchers.Main) {
@@ -308,18 +338,25 @@ class CollectionsActivity : AppCompatActivity() {
     }
 
     private fun showRenameSheet(c: Collection) {
-        val sheet = Sheet(this, getString(R.string.ui_rename_collection), c.name)
-        sheet.input(getString(R.string.ui_collection_name), initial = c.name)
-        sheet.onEnter { doRename(sheet, c) }
-        sheet.primary("保存") { doRename(sheet, c) }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
+        sheets.show {
+            InputSheet(
+                state = InputSheetState(
+                    title = getString(R.string.ui_rename_collection),
+                    subtitle = c.name,
+                    hint = getString(R.string.ui_collection_name),
+                    initial = c.name,
+                    emptyError = "请输入名称",
+                    confirmLabel = "保存",
+                    cancelLabel = "取消",
+                    onConfirm = { name -> doRename(name, c) },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
-    private fun doRename(sheet: Sheet, c: Collection) {
-        val name = sheet.value()
-        if (name.isBlank()) { sheet.inputView()?.error = "请输入名称"; return }
-        sheet.dismiss()
+    private fun doRename(name: String, c: Collection) {
+        sheets.dismiss()
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching { client.collectionRename(c.id, name) }.isSuccess
@@ -332,19 +369,27 @@ class CollectionsActivity : AppCompatActivity() {
     }
 
     private fun confirmDelete(c: Collection) {
-        val sheet = Sheet(this, "删除「${c.name}」?", getString(R.string.ui_only_the_collection_itself_is))
-        sheet.danger("删除") {
-            sheet.dismiss()
-            lifecycleScope.launch {
-                val ok = withContext(Dispatchers.IO) { runCatching { client.collectionDelete(c.id) }.isSuccess }
-                withContext(Dispatchers.Main) {
-                    toast(if (ok) "已删除" else getString(R.string.ui_delete_failed))
-                    loadList()
-                }
-            }
+        sheets.show {
+            ConfirmSheet(
+                state = ConfirmSheetState(
+                    title = "删除「${c.name}」?",
+                    subtitle = getString(R.string.ui_only_the_collection_itself_is),
+                    confirmLabel = "删除",
+                    cancelLabel = "取消",
+                    destructive = true,
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            val ok = withContext(Dispatchers.IO) { runCatching { client.collectionDelete(c.id) }.isSuccess }
+                            withContext(Dispatchers.Main) {
+                                toast(if (ok) "已删除" else getString(R.string.ui_delete_failed))
+                                loadList()
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal("取消") { sheet.dismiss() }
-        sheet.show()
     }
 
     // ---------- 详情 ----------
@@ -453,31 +498,44 @@ class CollectionsActivity : AppCompatActivity() {
 
     private fun showManageEntries() {
         val col = currentCollection ?: return
-        val sheet = Sheet(this, "${col.name} · 条目", "${col.entries.size} 项")
-        if (col.entries.isEmpty()) {
-            sheet.text(getString(R.string.ui_the_collection_is_empty_in))
-        } else {
-            col.entries.forEach { e ->
-                sheet.row(
-                    if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file,
-                    e.name,
-                    if (e.isDir) "文件夹" else "文件",
-                    dismissOnClick = false,
-                ) { confirmRemoveEntry(col, e) }
-            }
+        sheets.show {
+            ListSheet(
+                state = ListSheetState(
+                    title = "${col.name} · 条目",
+                    subtitle = "${col.entries.size} 项",
+                    rows = col.entries.map { e ->
+                        ListSheetRow(
+                            title = e.name,
+                            subtitle = if (e.isDir) "文件夹" else "文件",
+                            iconRes = if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file,
+                            onClick = { removeEntry(col, e) },
+                        )
+                    },
+                    emptyText = getString(R.string.ui_the_collection_is_empty_in),
+                    closeLabel = getString(R.string.ui_done),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(R.string.ui_done)) { sheet.dismiss() }
-        sheet.show()
     }
 
-    private fun confirmRemoveEntry(col: Collection, e: CollectionEntry) {
+    private fun removeEntry(col: Collection, e: CollectionEntry) {
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching { client.collectionRemoveEntries(col.id, listOf(e.vpath)) }.isSuccess
             }
-            withContext(Dispatchers.Main) {
-                toast(if (ok) "已移除「${e.name}」" else getString(R.string.ui_remove_failed))
-                if (ok) loadDetail()
+            if (!ok) {
+                toast(getString(R.string.ui_remove_failed))
+                return@launch
+            }
+            toast("已移除「${e.name}」")
+            loadDetail()
+            // 连续移除:重新拉一次合集,用最新条目把面板接着打开
+            val cols = withContext(Dispatchers.IO) { runCatching { client.collectionsList() }.getOrDefault(emptyList()) }
+            val fresh = cols.firstOrNull { it.id == col.id }
+            if (fresh != null) {
+                currentCollection = fresh
+                showManageEntries()
             }
         }
     }

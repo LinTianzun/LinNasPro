@@ -18,6 +18,17 @@ import com.linnaspro.app.share.ShareIntake
 import com.linnaspro.app.ui.detail.DetailAction
 import com.linnaspro.app.ui.detail.FileDetailScreen
 import com.linnaspro.app.ui.detail.FileDetailState
+import com.linnaspro.app.ui.sheet.ActionItem
+import com.linnaspro.app.ui.sheet.ActionSheet
+import com.linnaspro.app.ui.sheet.ActionSheetState
+import com.linnaspro.app.ui.sheet.ConfirmSheet
+import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.sheet.InputSheet
+import com.linnaspro.app.ui.sheet.InputSheetState
+import com.linnaspro.app.ui.sheet.ListSheet
+import com.linnaspro.app.ui.sheet.ListSheetRow
+import com.linnaspro.app.ui.sheet.ListSheetState
+import com.linnaspro.app.ui.sheet.SheetHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -36,6 +47,7 @@ class FileDetailActivity : ComponentActivity() {
     private val client = LinNasProClient()
     private val state = FileDetailState()
     private var libs: List<Library> = emptyList()
+    private val sheets = SheetHost(this)
 
     private val vpath: String get() = intent.getStringExtra(EXTRA_VPATH).orEmpty()
     private var fileSize: Long = 0L
@@ -153,17 +165,30 @@ class FileDetailActivity : ComponentActivity() {
     }
 
     private fun shareSheet() {
-        val sheet = Sheet(this, getString(com.linnaspro.app.R.string.detail_share), state.name)
-        sheet.row(R.drawable.ic_iv_share, getString(com.linnaspro.app.R.string.detail_share_link)) {
-            startActivity(Intent(this, SharesActivity::class.java).apply {
-                putExtra(SharesActivity.EXTRA_INITIAL_VPATH, vpath)
-            })
+        sheets.show {
+            ActionSheet(
+                state = ActionSheetState(
+                    title = getString(com.linnaspro.app.R.string.detail_share),
+                    subtitle = state.name,
+                    items = listOf(
+                        ActionItem(
+                            getString(com.linnaspro.app.R.string.detail_share_link),
+                            iconRes = R.drawable.ic_iv_share,
+                        ) {
+                            startActivity(Intent(this@FileDetailActivity, SharesActivity::class.java).apply {
+                                putExtra(SharesActivity.EXTRA_INITIAL_VPATH, vpath)
+                            })
+                        },
+                        ActionItem(
+                            getString(com.linnaspro.app.R.string.detail_copy_link),
+                            iconRes = R.drawable.ic_link,
+                        ) { copyText(client.rawUrl(vpath)) },
+                        ActionItem(getString(com.linnaspro.app.R.string.action_cancel)) { sheets.dismiss() },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.row(R.drawable.ic_link, getString(com.linnaspro.app.R.string.detail_copy_link)) {
-            copyText(client.rawUrl(vpath))
-        }
-        sheet.tonal(getString(com.linnaspro.app.R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     private fun toggleFavorite() {
@@ -180,27 +205,32 @@ class FileDetailActivity : ComponentActivity() {
     }
 
     private fun renameSheet() {
-        val sheet = Sheet(this, getString(com.linnaspro.app.R.string.detail_rename), state.name)
-        sheet.input(getString(com.linnaspro.app.R.string.detail_new_name), state.name)
-        sheet.primary(getString(com.linnaspro.app.R.string.action_ok)) {
-            val next = sheet.value()
-            if (next.isBlank()) {
-                sheet.inputView(0)?.error = getString(com.linnaspro.app.R.string.detail_name_empty)
-                return@primary
-            }
-            lifecycleScope.launch {
-                val ok = runCatching { withContext(Dispatchers.IO) { client.rename(vpath, next) } }.isSuccess
-                if (ok) {
-                    state.name = next
-                    sheet.dismiss()
-                    toast(getString(com.linnaspro.app.R.string.detail_renamed))
-                } else {
-                    toast(getString(com.linnaspro.app.R.string.detail_failed))
-                }
-            }
+        sheets.show {
+            InputSheet(
+                state = InputSheetState(
+                    title = getString(com.linnaspro.app.R.string.detail_rename),
+                    subtitle = state.name,
+                    hint = getString(com.linnaspro.app.R.string.detail_new_name),
+                    initial = state.name,
+                    emptyError = getString(com.linnaspro.app.R.string.detail_name_empty),
+                    confirmLabel = getString(com.linnaspro.app.R.string.action_ok),
+                    cancelLabel = getString(com.linnaspro.app.R.string.action_cancel),
+                    onConfirm = { next ->
+                        lifecycleScope.launch {
+                            val ok = runCatching { withContext(Dispatchers.IO) { client.rename(vpath, next) } }.isSuccess
+                            if (ok) {
+                                state.name = next
+                                sheets.dismiss()
+                                toast(getString(com.linnaspro.app.R.string.detail_renamed))
+                            } else {
+                                toast(getString(com.linnaspro.app.R.string.detail_failed))
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(com.linnaspro.app.R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     private fun moveSheet() {
@@ -208,15 +238,13 @@ class FileDetailActivity : ComponentActivity() {
             toast(getString(com.linnaspro.app.R.string.detail_failed))
             return
         }
-        val sheet = Sheet(this, getString(com.linnaspro.app.R.string.detail_move), state.name)
-        libs.forEach { lib ->
-            sheet.row(R.drawable.ic_folder, lib.name, "/${lib.id}") {
+        val items = libs.filter { "/${it.id}" != "/${libIdOf(vpath)}" }.map { lib ->
+            ActionItem(lib.name, subtitle = "/${lib.id}", iconRes = R.drawable.ic_folder) {
                 val dest = "/${lib.id}"
-                if (dest == "/${libIdOf(vpath)}") return@row
                 lifecycleScope.launch {
                     val ok = runCatching { withContext(Dispatchers.IO) { client.move(listOf(vpath), dest) } }.isSuccess
                     if (ok) {
-                        sheet.dismiss()
+                        sheets.dismiss()
                         toast(getString(com.linnaspro.app.R.string.detail_moved))
                         finish()
                     } else {
@@ -225,8 +253,16 @@ class FileDetailActivity : ComponentActivity() {
                 }
             }
         }
-        sheet.tonal(getString(com.linnaspro.app.R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
+        sheets.show {
+            ActionSheet(
+                state = ActionSheetState(
+                    title = getString(com.linnaspro.app.R.string.detail_move),
+                    subtitle = state.name,
+                    items = items + ActionItem(getString(com.linnaspro.app.R.string.action_cancel)) { sheets.dismiss() },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
     }
 
     private fun copyPath() {
@@ -240,25 +276,30 @@ class FileDetailActivity : ComponentActivity() {
     }
 
     private fun deleteSheet() {
-        val sheet = Sheet(
-            this,
-            getString(com.linnaspro.app.R.string.detail_delete),
-            getString(com.linnaspro.app.R.string.detail_delete_sub),
-        )
-        sheet.danger(getString(com.linnaspro.app.R.string.action_delete)) {
-            lifecycleScope.launch {
-                val ok = runCatching { withContext(Dispatchers.IO) { client.delete(vpath) } }.isSuccess
-                sheet.dismiss()
-                if (ok) {
-                    toast(getString(com.linnaspro.app.R.string.state_deleted))
-                    finish()
-                } else {
-                    toast(getString(com.linnaspro.app.R.string.detail_failed))
-                }
-            }
+        sheets.show {
+            ConfirmSheet(
+                state = ConfirmSheetState(
+                    title = getString(com.linnaspro.app.R.string.detail_delete),
+                    subtitle = getString(com.linnaspro.app.R.string.detail_delete_sub),
+                    confirmLabel = getString(com.linnaspro.app.R.string.action_delete),
+                    cancelLabel = getString(com.linnaspro.app.R.string.action_cancel),
+                    destructive = true,
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            val ok = runCatching { withContext(Dispatchers.IO) { client.delete(vpath) } }.isSuccess
+                            sheets.dismiss()
+                            if (ok) {
+                                toast(getString(com.linnaspro.app.R.string.state_deleted))
+                                finish()
+                            } else {
+                                toast(getString(com.linnaspro.app.R.string.detail_failed))
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
-        sheet.tonal(getString(com.linnaspro.app.R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
     }
 
     private fun toast(text: String) = Snack.show(text)

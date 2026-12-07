@@ -1,6 +1,6 @@
 ﻿﻿# LinNasPro 架构说明
 
-> 更新：2026-12-07。当前版本：Windows 服务端 1.18.36；Android 2.4.7（versionCode 218，包名 com.linnaspro.app）；Web 管理端 2.5.5（Vue 3 版，已切换为内嵌 UI）。
+> 更新：2026-12-07。当前版本：Windows 服务端 1.18.38；Android 2.4.8（versionCode 219，包名 com.linnaspro.app）；Web 管理端 2.5.7（Vue 3 版，已切换为内嵌 UI）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**，在原版 Go 服务端 + Kotlin 客户端基础上持续完善并重写 Web 管理端。
 > 本文描述**现状**；里程碑与版本演进见 [PLAN.md](../PLAN.md)，后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 
@@ -70,7 +70,7 @@
 | `webdav.go` | WebDAV 服务（`/dav/<库ID>/`，继承账号 / 只读，敏感目录不可访问） |
 | `zip.go` | 文件夹 / 多选服务端流式 Zip 打包 |
 | `wol.go` | 网络唤醒主机管理与 magic packet |
-| `mdns.go` / `pair.go` | mDNS 广播 `_linnaspro._tcp.`、UDP 52781 发现 / 广播、配对 JSON / 二维码 / 配对页 |
+| `mdns.go` / `pair.go` / `paircode.go` | mDNS 广播 `_linnaspro._tcp.`、UDP 52781 发现 / 广播、配对 JSON / 二维码 / 配对页；配对码池（短时效、单次使用、绑定签发者角色）与 `POST /api/pair/claim` |
 | `tailscale.go` / `hotspot.go` | Tailscale 状态与 serve；Windows 移动热点（WinRT）辅助未同网时配对 |
 | `autostart.go` / `tray*.go` | 开机自启、系统托盘（Windows / 其它平台构建变体） |
 | `housekeeping.go` | 周期维护：回收站按天清理、转码缓存淘汰、过期保险箱会话、对话空间孤立附件与全账号保留期清理 |
@@ -92,7 +92,7 @@
 - 安全 / 账号：`auth/{login,logout,me,status,sessions,revoke}`、`users`（+password / update）、`audit`、`devices`（+update / kick）、`shares`、`share/{id}`、`share/{id}/raw`、`backup/prefs`
 - 保险箱：`vault/{status,setup,unlock,lock,ls,raw,upload,delete,mkdir,import,export,rename,move,copy,info,zip,tasks,task,改密}`
 - 回收站：`trash`、`trash/{restore,delete,empty,thumb}`
-- 其它：`health`、`settings`（GET 任意登录角色，绝对路径字段仅管理员可见）、`pair`、`pair/qr`、`qr`、`remote`、`remote/serve`、`hotspot`、`autostart`、`app/version`、`app/apk`、`wol`、`wol/send`、`maintenance/cleanup`、`system/open`（仅管理员）、`overview`、`playback`、`playback/recent`、`storage/{summary,large,duplicates,duplicates/scan,trend}`、`disks/health`（可 `?lib=` 按存储库过滤）、`alerts`、`alerts/ack`、`storage/patrol/{start,status,cancel,last}`
+- 其它：`health`、`settings`（GET 任意登录角色，绝对路径字段仅管理员可见）、`pair`（公开，无凭据）、`pair/qr`（公开，无凭据二维码）、`pair/qr/connect`（**需登录**，二维码内含短时效配对码）、`pair/claim`（公开，用配对码换会话）、`qr`、`remote`、`remote/serve`、`hotspot`、`autostart`、`app/version`、`app/apk`、`wol`、`wol/send`、`maintenance/cleanup`、`system/open`（仅管理员）、`overview`、`playback`、`playback/recent`、`storage/{summary,large,duplicates,duplicates/scan,trend}`、`disks/health`（可 `?lib=` 按存储库过滤）、`alerts`、`alerts/ack`、`storage/patrol/{start,status,cancel,last}`
 - 非 `/api`：`/pair`（配对页）、`/s/{id}`（分享页）、`/dav/<lib>/`（WebDAV）、`/ui/`（管理端）
 
 ### 3.3 鉴权与权限

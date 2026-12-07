@@ -141,4 +141,29 @@ class SheetMigrationTest {
         assertTrue("开关行组件缺 onCheckedChange", row.contains("onCheckedChange: (Boolean) -> Unit"))
         assertTrue("开关行组件不应写死中文文案", !row.contains("通知"))
     }
+
+    @Test
+    fun 合集页没有View弹层了() {
+        val text = src("CollectionsActivity.kt")
+        val count = Regex("Sheet\\(this").findAll(text).count()
+        assertTrue("CollectionsActivity 不应再有 View 版 Sheet,实际 $count 处", count == 0)
+        assertFalse("CollectionsActivity 不应再用 sheet.row(", text.contains("sheet.row("))
+        assertFalse("CollectionsActivity 不应再用 sheet.input(", text.contains("sheet.input("))
+        assertTrue("CollectionsActivity 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+        for (fn in listOf("ActionSheet(", "InputSheet(", "ConfirmSheet(", "ListSheet(")) {
+            assertTrue("CollectionsActivity 未使用 $fn", text.contains(fn))
+        }
+        assertTrue("合集条目管理应保留连续移除", text.contains("showManageEntries()"))
+    }
+
+    @Test
+    fun 文件详情页没有View弹层了() {
+        val text = src("FileDetailActivity.kt")
+        assertFalse("FileDetailActivity 不应再有 View 版 Sheet", text.contains("= Sheet("))
+        assertTrue("FileDetailActivity 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+        for (fn in listOf("ActionSheet(", "InputSheet(", "ConfirmSheet(")) {
+            assertTrue("FileDetailActivity 未使用 $fn", text.contains(fn))
+        }
+        assertTrue("移动目标应排除当前所在库", text.contains("libs.filter { ") && text.contains("libIdOf(vpath)}"))
+    }
 }

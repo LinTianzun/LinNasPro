@@ -8,8 +8,8 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.36 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.7（versionCode 218，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Windows 服务端 | 1.18.38 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 2.4.8（versionCode 219，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.4（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度

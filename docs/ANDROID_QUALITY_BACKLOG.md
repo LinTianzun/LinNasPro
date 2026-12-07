@@ -536,3 +536,12 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - `SpaceActivity` 的 `Sheet(this` 7 → **0**，改用 `private val sheets = SheetHost(this)`；`MaterialSwitch` 手工行、`customArea()` 全部消失。
 - `SheetMigrationTest` 10 → 12 例：新增「对话空间页没有View弹层了」（`Regex("Sheet\\(this")` 计数 0、无 `sheet.row(` / `sheet.danger(` / `customArea()`、必须有 `SheetHost` 且用到 ActionSheet/FormSheet/ConfirmSheet）与「空间管理弹层用Compose开关行」（`SpaceActivity` 必须用 `SwitchRow(`、不得再有 `notifySwitch` 变量；组件必须有 `onCheckedChange` 且不含中文）。
 - 验证：`611 例 0 失败`、lint 0 error、43 张基线未变。
+
+### T1 设计系统一致性第八批（2.4.8 / versionCode 219）
+
+- 迁移 `CollectionsActivity` 5 处：`showCollectionActions`（`ActionSheet`，`subtitle` = 条目数）、`showCreateSheet` / `showRenameSheet`（`InputSheet`，`emptyError` 就地报错；`doCreate` / `doRename` 改为收名称字符串）、`confirmDelete`（`ConfirmSheet`）、`showManageEntries`（`ListSheet`，`emptyText` 为空合集文案，行的 `subtitle` 是「文件夹 / 文件」，点一行移除该条目）。
+- 连续移除：`confirmRemoveEntry` → `removeEntry`，成功后 `loadDetail()` 刷新页面、再 `client.collectionsList()` 取最新合集并 `showManageEntries()` 重开面板（原来 View 版是 `dismissOnClick = false`，面板不关可以连着删；Compose 版靠重开保持同样的操作节奏）。
+- 迁移 `FileDetailActivity` 4 处：`shareSheet`（`ActionSheet`，注意 lambda 里 `Intent(this@FileDetailActivity, …)`，Compose lambda 的 `this` 不是 Activity）、`renameSheet`（`InputSheet`，成功才 `sheets.dismiss()`，失败留在面板）、`moveSheet`（`ActionSheet`，先 `libs.filter { "/${it.id}" != "/${libIdOf(vpath)}" }` 排掉当前库，再把「取消」作为最后一个 `ActionItem`）、`deleteSheet`（`ConfirmSheet`）。
+- 坑：`grep "Sheet(this"` 数不到写成多行的 `Sheet(\n            this,` —— `FileDetailActivity.deleteSheet` 就是这种写法，只按 grep 计数会漏掉第四处，迁移时必须按函数逐个过。
+- 两页 `Sheet(this` / `= Sheet(` 均归零，改用 `SheetHost`；`SheetMigrationTest` 12 → 14 例。
+- 验证：613 例 0 失败、lint 0 error、43 张基线未变。
