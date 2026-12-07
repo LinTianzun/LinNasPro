@@ -4,6 +4,7 @@
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 
+- **2026-12-07 2.4.21 / vc232（#6 回归修复）**：`Prefs.migrateLegacyAccessToken()` 的明文键删除改为「仅加密成功才删」，锁屏下被 WorkManager 拉起不再丢访问口令；护栏加 1 例。
 - **2026-12-07 评审安全 #6 A 案（2.4.20 / vc231）**：敏感串 Keystore 密钥加 `setUnlockedDeviceRequired(true)`（API 28+，锁屏时不可用），别名升级 `linnas_secure_key_v2`，`BiometricGate.migrate()` 启动后台把旧密文重存并删除旧密钥 `linnas_bio_key`；新增 `hasSecret()` 免解密存在性判断，`Prefs.hasBioCredentials` / `VaultActivity.bioUnlockAvailable()` 改用它；护栏 `BiometricKeyHardeningTest`（4 例）已登记 AGENTS。未做 per-use CryptoObject（会让每请求卡指纹弹窗）。下一步：残留 `AlertDialog` 三处、删 `ScreenScaffold` 的 View 版 `Sheet` 类、#19 autofill/IME、#23 相册备份排除截图目录。
 - **2026-12-07 评审安全 #13（2.4.18 / vc229）**：更新包完整性校验——服务端清单增加 `sha256`（`app_update.go` + `release.ps1` 用 `Get-FileHash` 写入），客户端新增 `UpdateIntegrity` 并在下载后逐字节比对、不一致删包提示，`installApk` 增加降级拦截；新增 `UpdateIntegrityTest`（5 例）并登记 `AGENTS.md`。服务端 `Version` 未升、未重打 exe（`server/` 有并行会话在飞改动），字段随下次服务端发版生效。下一步：#6 Keystore 绑定生物识别、残留 `AlertDialog`（`MainActivity.kt:659` 等三处）、删 `ScreenScaffold.kt` 的 View 版 `Sheet` 类、#19/#23 顺手项。
 - **2026-12-07 T1 第十五批（2.4.16 / vc227）**：评审 #4 懒装配残余——核对确认四页（首页 / 媒体 / 传输 / 我的）早已 `ensureTabBound` 按 Tab 懒装配；本轮补文件页：`FileTabController.bind()` 不再无条件 `installDetailPane()`，改为 `ensureDetailPane()`，只在 `setDualPane(true)`（平板大屏）与 `selectForDetail()` 时装配，手机单栏首帧不再组合看不见的右栏详情树。新增 `architecture/LazyComposeTest.kt`（3 例）护栏并登记到 `AGENTS.md`。下一步：评审 #21 去 crossfade、文件页多选与排序栏、Web `styleGuard` 裸 `<button>` 对齐、删 `ScreenScaffold.kt` 的 View 版 `Sheet` 类。

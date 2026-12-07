@@ -645,3 +645,10 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
   `Prefs.hasBioCredentials` 与 `VaultActivity.bioUnlockAvailable()` 改用它，主线程不再做 AES。
 - 护栏：`android/app/src/test/java/com/linnaspro/app/BiometricKeyHardeningTest.kt`（4 例）。
 - 未做（需真机 + 接受体验变化）：per-use CryptoObject 绑定、`setInvalidatedByBiometricEnrollment(true)`、StrongBox 后端。
+
+### T1 安全加固第十六批之三（2.4.21 / versionCode 232）
+
+- 2.4.20 的回归修复：`Prefs.migrateLegacyAccessToken()` 中 `sp.edit().remove(KEY_TOKEN)` 改为仅在
+  `BiometricGate.saveSecret(...)` 返回 true 时执行。锁屏下被后台拉起时加密失败 → 保留明文键，
+  下次启动再迁移，避免「删了明文没存密文」导致口令丢失、强制重登。
+- 护栏：`BiometricKeyHardeningTest.legacyPlaintextIsKeptWhenEncryptionFails`（源码断言）。

@@ -49,6 +49,15 @@ class BiometricKeyHardeningTest {
     }
 
     @Test
+    fun legacyPlaintextIsKeptWhenEncryptionFails() {
+        // 锁屏时(后台进程被拉起)加密会失败:必须保留明文键等下轮迁移,不能删了明文却没存下密文。
+        val prefs = source("src/main/java/com/linnaspro/app/Prefs.kt")
+        assertTrue(
+            prefs.contains("if (BiometricGate.saveSecret(ctx, KEY_ACCESS_TOKEN, plain)) {")
+        )
+    }
+
+    @Test
     fun presenceCheckDoesNotDecryptOnCallerThread() {
         // 主线程判断"有没有保存过密码"不应触发 AES 解密。
         assertTrue(gate.contains("fun hasSecret(ctx: Context, key: String): Boolean"))

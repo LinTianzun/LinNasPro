@@ -7,6 +7,13 @@
 > - 新增 `TypographyGuardTest` 棘轮（裸 sp 只减不增，基线 425；`LinNasTypeScaleIsReferenced` 守令牌表存在），
 >   `AGENTS.md` 护栏清单登记。
 
+> **已完成（2026-12-07，2.4.21 / vc232：迁移失败不丢口令）**
+> - 2.4.20 的密钥要求「设备已解锁」，若进程在**锁屏状态**下被 WorkManager / 开机广播拉起，
+>   `saveSecret` 加密必然失败并返回 false；原 `migrateLegacyAccessToken` 无条件 `remove("token")`，
+>   会「删了明文、没存下密文」→ 下次冷启动口令丢失被迫重登。
+> - 修法：只在 `saveSecret(...) == true` 时删除明文键，否则保留等下次（通常已解锁）再迁移；
+>   内存副本照旧设置，本次运行不受影响。护栏 `BiometricKeyHardeningTest.legacyPlaintextIsKeptWhenEncryptionFails`。
+
 > **已完成（2026-12-07，评审安全 #6 敏感串密钥绑定「设备已解锁」，2.4.20 / vc231）**
 > - 低风险收口方案（用户拍板 A 案）：不做 per-use CryptoObject（那会让每个 HTTP 请求都卡在指纹弹窗上），
 >   而是给 Keystore 密钥加 `setUnlockedDeviceRequired(true)`（API 28+）：**设备锁屏时该密钥不可用**，

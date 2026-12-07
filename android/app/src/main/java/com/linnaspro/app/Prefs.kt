@@ -141,9 +141,12 @@ object Prefs {
     private fun migrateLegacyAccessToken(ctx: Context) {
         val plain = sp.getString(KEY_TOKEN, null)
         if (!plain.isNullOrBlank()) {
-            BiometricGate.saveSecret(ctx, KEY_ACCESS_TOKEN, plain)
+            // 「设备必须已解锁」的密钥在锁屏时不可用(后台进程被 WorkManager 拉起就是这种情况),
+            // 此时加密必然失败:保留明文键留给下次启动再迁移,否则会直接丢掉访问口令把用户踢下线。
+            if (BiometricGate.saveSecret(ctx, KEY_ACCESS_TOKEN, plain)) {
+                sp.edit().remove(KEY_TOKEN).apply()
+            }
             activeAccessToken = plain
-            sp.edit().remove(KEY_TOKEN).apply()
         } else {
             // 只读一次,避免每个 Activity 启动都做一次 Keystore 解密。
             activeAccessToken = BiometricGate.loadSecret(ctx, KEY_ACCESS_TOKEN)
