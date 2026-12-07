@@ -1,6 +1,8 @@
 package com.linnaspro.app
 
 import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -166,9 +168,28 @@ class SheetDialogsTest {
 
     /** A-18 第五批:FileTabController 里 View 体系弹层只剩三处已知项。 */
     @Test
-    fun `文件页只剩三处View弹层`() {
+    fun `文件页已没有View层弹层`() {
         val source = mainFile("ui/tabs/FileTabController.kt").readText()
         val count = Regex("Sheet\\(ctx").findAll(source).count()
-        assertTrue("FileTabController 里还有 $count 处 Sheet(ctx,超出预期", count == 3)
+        assertEquals("FileTabController 里仍有 $count 处 View 层 Sheet(ctx,A-18 第六批应已全部换成 Compose", 0, count)
+    }
+
+    fun `收藏与最近搜索历史走Compose列表弹层`() {
+        val source = mainFile("ui/tabs/FileTabController.kt").readText()
+        assertTrue("收藏与最近应改用 ListSheetState", source.contains("listSheet = ListSheetState("))
+        assertTrue("搜索历史应改用 ListSheetState", source.contains("R.string.ft_search_history"))
+        assertTrue("内容搜索结果应改用 ListSheetState", source.contains("R.string.ft_search_result_title"))
+        assertFalse("不应再用 sheet.section 拼 View 弹层", source.contains("sheet.section("))
+        assertFalse("不应再用 sheet.row(", source.contains("sheet.row("))
+        assertFalse("不应再用 sheet.show(", source.contains("sheet.show("))
+    }
+
+    fun `列表弹层支持分组与清空动作`() {
+        val source = mainFile("ui/sheet/SheetDialogs.kt").readText()
+        assertTrue("应声明 ListSheetState", source.contains("data class ListSheetState("))
+        assertTrue("应声明 ListSheetRow", source.contains("data class ListSheetRow("))
+        assertTrue("应声明分组标题", source.contains("data class ListSheetSection("))
+        assertTrue("清空动作应以危险色渲染", source.contains("Text(state.clearLabel, color = lin.danger)"))
+        assertTrue("列表弹层应可滚动并限高", source.contains("heightIn(max = maxListHeight)"))
     }
 }

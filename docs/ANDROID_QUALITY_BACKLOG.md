@@ -390,7 +390,16 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **保险箱解锁**：`askVaultPassword` → `InputSheetState(password = true, emptyError = ft_enter_password, confirmLabel = action_unlock, …)`；`SheetDialogs.kt` 的 `InputSheetState` 新增 `val password: Boolean = false`，`InputSheet` 据此用 `PasswordVisualTransformation()` 与 `KeyboardType.Password`（`numeric` 分支保留，二者互斥时密码优先）。解锁失败仍 toast，成功后 `VaultSession.unlock` + `BiometricGate.saveSecret`，最后回调 `action(tok)`。
 - **保险箱目录选择**：`showVaultTargetPicker` 改 `ChoiceSheetState`。每层 `load(path)` 都重建选项：首项「导入到此 · <当前路径>」（点它 `onPick(path)`）、非根目录时「返回上一级」、其后是 `vaultList(token, path)` 里的文件夹（`📁 name`，点它进下一层）。原 `NestedScrollView` + `LinearLayout` + `TextView` 自建列表整段删除。
 - **护栏**：`SheetDialogsTest` 557→561 例，新增 `批量删除确认走Compose确认弹层`、`保险箱解锁走密码输入弹层`（含 `val password: Boolean = false,` 与 `PasswordVisualTransformation()` 两处源码断言）、`保险箱目录选择走Compose单选弹层`（不得 `NestedScrollView(`，必须有 `ft_import_here` 与 `vault_up_one`）、`文件页只剩三处View弹层`（`Sheet(ctx` 计数必须等于 3，防止反弹）。
-- **剩余**：`FileTabController` 只剩 3 处 `Sheet(ctx` —— 收藏最近列表、内容搜索结果、搜索历史；三者都是「列表 + 少量开关」，下一步可整体换 `ChoiceSheet` / `ActionSheet`，之后 A-18 转无障碍（样式 07/08）。
+- **剩余**：无。A-18 在 `FileTabController` 内的 View 层弹层已清零，下一步转无障碍（样式 07/08）。
+
+### A-18 第六批记录（2.2.2 / versionCode 208）
+
+- **做了什么**：`FileTabController` 最后 3 处 `Sheet(ctx …)` 换 Compose —— ① `showFavoritesAndRecents()`（收藏 / 最近 / 继续观看三段列表）② `runContentSearch()`（结果列表，含空态文案）③ `showSearchHistory()`（历史词列表 + 危险色「清空」）。
+- **新增组件**：`ui/sheet/SheetDialogs.kt` 里 `ListSheetRow(title, subtitle, value, iconRes, onClick)`、`ListSheetSection(label)`、`ListSheetState(title, subtitle, sections, rows, emptyText, closeLabel, clearLabel, onClear)`、`@Composable fun ListSheet(state, onDismiss)`（`PanelColumn`/`PanelHandle` 面板壳、`Column + verticalScroll` 限高 `screenHeightDp * 0.6`、`Haptics.tap`、`lin.danger` 清空按钮）。分组用 `sections` 先于 `rows` 渲染（与原三段 section 的视觉顺序一致）。
+- **状态**：`FileTabController` 新增 `private var listSheet by mutableStateOf<ListSheetState?>(null)`，并在 `installOverlayHost()` 的 composition 里最后渲染（与 actionSheet/inputSheet/confirmSheet/choiceSheet/infoSheet 并列）。
+- **验证**：`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL，563 例 0 失败、lint 0 error；`:app:verifyRoborazziDebug` 41 张基线逐像素未变。
+- **护栏**：`SheetDialogsTest` 从 11 例扩到 14 例 —— `文件页已没有View层弹层`（`Regex("Sheet\(ctx")` 必须为 0）、`收藏与最近搜索历史走Compose列表弹层`（必须 `listSheet = ListSheetState(`，且不得出现 `sheet.section(` / `sheet.row(` / `sheet.show(`）、`列表弹层支持分组与清空动作`（`ListSheetState`/`ListSheetRow`/`ListSheetSection` 必须存在，清空按钮用 `lin.danger`，列表 `heightIn(max = maxListHeight)`）。
+- **教训**：`import` 是按符号逐个写的，新增 Compose 组件后必须同时补 `ListSheet` / `ListSheetRow` / `ListSheetSection` / `ListSheetState` 四个 import，否则报 `Unresolved reference 'ListSheet'` 并连带 `Cannot infer type for this parameter`（`onDismiss` 的 lambda 参数推断不出来）。
 
 ### B5 补漏：2.2.0 播放页闪退（2.2.1 / versionCode 207）
 

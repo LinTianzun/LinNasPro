@@ -23,6 +23,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -227,6 +231,30 @@ data class ChoiceSheetState(
     val closeLabel: String,
 )
 
+/** 列表型弹层的一行:图标 + 标题 + 可选副标题 + 可选右值。 */
+data class ListSheetRow(
+    val title: String,
+    val subtitle: String? = null,
+    val value: String? = null,
+    val iconRes: Int? = null,
+    val onClick: () -> Unit,
+)
+
+/** 列表型弹层的分组标题(收藏 / 最近 / 继续观看 这类多段列表用)。 */
+data class ListSheetSection(val label: String)
+
+/** 列表型弹层(收藏与最近 / 内容搜索结果 / 搜索历史共用)。 */
+data class ListSheetState(
+    val title: String,
+    val subtitle: String? = null,
+    val sections: List<ListSheetSection> = emptyList(),
+    val rows: List<ListSheetRow>,
+    val emptyText: String? = null,
+    val closeLabel: String,
+    val clearLabel: String? = null,
+    val onClear: (() -> Unit)? = null,
+)
+
 /** 详情弹层的一行:左标签右值,`mono` 用于路径类等宽文本。 */
 data class InfoRow(val label: String, val value: String, val mono: Boolean = false)
 
@@ -359,6 +387,99 @@ fun InfoSheet(state: InfoSheetState, onDismiss: () -> Unit) {
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                     Text(state.closeLabel, color = lin.primary)
+                }
+            }
+        }
+    }
+}
+
+
+/**
+ * 列表型底部弹层。整块用 Compose 写,与 `ActionSheet` / `ChoiceSheet` 同一套面板壳。
+ *
+ * 原先是 `ScreenScaffold.Sheet`(View 层 BottomSheetDialog)手工 `row()` 拼的,
+ * A-18 第六批一并换成 Compose:Compose 界面不再反向依赖 View 层弹层实现。
+ */
+@Composable
+fun ListSheet(state: ListSheetState, onDismiss: () -> Unit) {
+    val lin = LocalLinNasColors.current
+    val view = LocalView.current
+    val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            PanelColumn {
+                Box(Modifier.align(Alignment.CenterHorizontally)) { PanelHandle() }
+                Text(state.title, color = lin.text, fontWeight = FontWeight.Bold)
+                if (!state.subtitle.isNullOrBlank()) {
+                    Text(state.subtitle, color = lin.textDim)
+                }
+                if (state.rows.isEmpty() && !state.emptyText.isNullOrBlank()) {
+                    Text(
+                        state.emptyText,
+                        color = lin.textDim,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxListHeight)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    state.sections.forEach { section ->
+                        Text(
+                            section.label,
+                            color = lin.textDim,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                        )
+                    }
+                    state.rows.forEach { row ->
+                        val rowShape = RoundedCornerShape(12.dp)
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(rowShape)
+                                .clickable {
+                                    Haptics.tap(view)
+                                    onDismiss()
+                                    row.onClick()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            row.iconRes?.let { res ->
+                                Icon(
+                                    painterResource(res),
+                                    contentDescription = null,
+                                    tint = lin.textDim,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(row.title, color = lin.text)
+                                row.subtitle?.let { Text(it, color = lin.textDim) }
+                            }
+                            row.value?.let {
+                                Spacer(Modifier.width(8.dp))
+                                Text(it, color = lin.textDim)
+                            }
+                        }
+                    }
+                }
+                if (state.clearLabel != null && state.onClear != null) {
+                    val clear = state.onClear
+                    TextButton(
+                        onClick = { onDismiss(); clear() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(state.clearLabel, color = lin.danger)
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                    Text(state.closeLabel, color = lin.textDim)
                 }
             }
         }

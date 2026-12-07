@@ -47,6 +47,10 @@ import com.linnaspro.app.ui.sheet.InfoSheet
 import com.linnaspro.app.ui.sheet.InfoSheetState
 import com.linnaspro.app.ui.sheet.InputSheet
 import com.linnaspro.app.ui.sheet.InputSheetState
+import com.linnaspro.app.ui.sheet.ListSheet
+import com.linnaspro.app.ui.sheet.ListSheetRow
+import com.linnaspro.app.ui.sheet.ListSheetSection
+import com.linnaspro.app.ui.sheet.ListSheetState
 import com.linnaspro.app.ui.sheet.isDestructiveAction
 import com.linnaspro.app.ThemeColors
 import com.linnaspro.app.TransferStore
@@ -179,6 +183,7 @@ class FileTabController(
     private var confirmSheet by mutableStateOf<ConfirmSheetState?>(null)
     private var choiceSheet by mutableStateOf<ChoiceSheetState?>(null)
     private var infoSheet by mutableStateOf<InfoSheetState?>(null)
+    private var listSheet by mutableStateOf<ListSheetState?>(null)
     private var dirPickerOnPick: ((String) -> Unit)? = null
     private var pickerHost: ComposeView? = null
 
@@ -855,43 +860,66 @@ class FileTabController(
                 runCatching { host.repo.playbackRecent(20) }.getOrDefault(emptyList())
             }.filter { it.vpath.startsWith("/lib") }
                 .filterNot { com.linnaspro.app.ui.home.isMediaHidden(libs, it.vpath) }
-            val sheet = Sheet(ctx, ctx.getString(R.string.vault_favorites_recent))
             fun open(r: FavoritesStore.Ref) {
                 if (r.vpath.isNotBlank()) {
                     if (r.isDir) { pathState.clearCrumbs(); navigateTo(r.vpath) }
                     else openFile(Entry(r.name, false, 0L, 0L, r.vpath))
                 }
             }
+            val rows = mutableListOf<ListSheetRow>()
+            val sections = mutableListOf<ListSheetSection>()
             if (favs.isNotEmpty()) {
-                sheet.section(ctx.getString(R.string.action_favorite))
-                favs.forEach { r -> sheet.row(R.drawable.ic_file, r.name, onClick = { open(r) }) }
+                sections += ListSheetSection(ctx.getString(R.string.action_favorite))
+                favs.forEach { r ->
+                    rows += ListSheetRow(
+                        title = r.name,
+                        iconRes = R.drawable.ic_file,
+                        onClick = { open(r) },
+                    )
+                }
             }
             if (recents.isNotEmpty()) {
-                sheet.section(ctx.getString(R.string.vault_recent))
-                recents.forEach { r -> sheet.row(R.drawable.ic_history, r.name, onClick = { open(r) }) }
+                sections += ListSheetSection(ctx.getString(R.string.vault_recent))
+                recents.forEach { r ->
+                    rows += ListSheetRow(
+                        title = r.name,
+                        iconRes = R.drawable.ic_history,
+                        onClick = { open(r) },
+                    )
+                }
             }
             if (played.isNotEmpty()) {
-                sheet.section(ctx.getString(R.string.ft_section_continue))
+                sections += ListSheetSection(ctx.getString(R.string.ft_section_continue))
                 played.forEach { p ->
                     val name = p.vpath.trimEnd('/').substringAfterLast('/').ifBlank { p.vpath }
                     val value = if (p.duration > 0) {
                         ctx.getString(R.string.ft_watched_progress, fmtClock(p.position), fmtClock(p.duration))
                     } else ctx.getString(R.string.ft_watched, fmtClock(p.position))
-                    sheet.row(R.drawable.ic_play, name, subtitle = fmtRecentTime(p.updated), value = value) {
-                        sheet.dismiss()
-                        openFile(Entry(name, false, 0L, 0L, p.vpath))
-                    }
+                    rows += ListSheetRow(
+                        title = name,
+                        subtitle = fmtRecentTime(p.updated),
+                        value = value,
+                        iconRes = R.drawable.ic_play,
+                        onClick = { openFile(Entry(name, false, 0L, 0L, p.vpath)) },
+                    )
                 }
             }
-            if (recents.isNotEmpty()) {
-                sheet.danger(ctx.getString(R.string.vault_clear_recent)) {
-                    host.launch {
-                        FavoritesStore.clearRecents(ctx); host.toast(ctx.getString(R.string.ft_recents_cleared))
+            listSheet = ListSheetState(
+                title = ctx.getString(R.string.vault_favorites_recent),
+                sections = sections,
+                rows = rows,
+                closeLabel = ctx.getString(R.string.action_close),
+                clearLabel = if (recents.isNotEmpty()) ctx.getString(R.string.vault_clear_recent) else null,
+                onClear = if (recents.isNotEmpty()) {
+                    {
+                        host.launch {
+                            FavoritesStore.clearRecents(ctx)
+                            host.toast(ctx.getString(R.string.ft_recents_cleared))
+                        }
                     }
-                }
-            }
-            sheet.tonal(ctx.getString(R.string.action_close)) { sheet.dismiss() }
-            sheet.show()
+                } else null,
+            )
+            installOverlayHost()
         }
     }
 
@@ -938,22 +966,23 @@ class FileTabController(
                 host.toast(ctx.getString(R.string.ft_search_failed, e.message ?: ""))
                 return@launch
             }
-            val res = Sheet(ctx, ctx.getString(R.string.ft_search_result_title, q), ctx.getString(R.string.ft_search_hits, hits.size))
-            if (hits.isEmpty()) res.text(ctx.getString(R.string.ft_search_no_hits))
-            hits.take(50).forEach { h ->
-                val snippet = h.snippets.firstOrNull()?.replace('\n', ' ')?.trim()
-                res.row(
-                    R.drawable.ic_file,
-                    h.name,
-                    subtitle = snippet?.take(80) ?: h.vpath,
-                    value = FileFormat.size(h.size),
-                ) {
-                    res.dismiss()
-                    openFile(Entry(h.name, false, h.size, 0L, h.vpath))
-                }
-            }
-            res.tonal(ctx.getString(R.string.action_close)) { res.dismiss() }
-            res.show()
+            listSheet = ListSheetState(
+                title = ctx.getString(R.string.ft_search_result_title, q),
+                subtitle = ctx.getString(R.string.ft_search_hits, hits.size),
+                rows = hits.take(50).map { h ->
+                    val snippet = h.snippets.firstOrNull()?.replace('\n', ' ')?.trim()
+                    ListSheetRow(
+                        title = h.name,
+                        subtitle = snippet?.take(80) ?: h.vpath,
+                        value = FileFormat.size(h.size),
+                        iconRes = R.drawable.ic_file,
+                        onClick = { openFile(Entry(h.name, false, h.size, 0L, h.vpath)) },
+                    )
+                },
+                emptyText = if (hits.isEmpty()) ctx.getString(R.string.ft_search_no_hits) else null,
+                closeLabel = ctx.getString(R.string.action_close),
+            )
+            installOverlayHost()
         }
     }
 
@@ -961,21 +990,26 @@ class FileTabController(
         host.launch {
             val hist = FavoritesStore.searchHistory(ctx)
             if (hist.isEmpty()) { host.toast(ctx.getString(R.string.ft_no_search_history)); return@launch }
-            val sheet = Sheet(ctx, ctx.getString(R.string.ft_search_history))
-            hist.forEach { q ->
-                // 历史词直接进搜索页并预填,不再写回一个隐形的本地过滤状态。
-                sheet.row(R.drawable.ic_history, q, onClick = {
-                    sheet.dismiss()
-                    SearchActivity.start(ctx, q)
-                })
-            }
-            sheet.danger(ctx.getString(R.string.action_clear)) {
-                host.launch {
-                    FavoritesStore.clearSearch(ctx); host.toast(ctx.getString(R.string.ft_history_cleared))
-                }
-            }
-            sheet.tonal(ctx.getString(R.string.action_close)) { sheet.dismiss() }
-            sheet.show()
+            listSheet = ListSheetState(
+                title = ctx.getString(R.string.ft_search_history),
+                rows = hist.map { q ->
+                    // 历史词直接进搜索页并预填,不再写回一个隐形的本地过滤状态。
+                    ListSheetRow(
+                        title = q,
+                        iconRes = R.drawable.ic_history,
+                        onClick = { SearchActivity.start(ctx, q) },
+                    )
+                },
+                closeLabel = ctx.getString(R.string.action_close),
+                clearLabel = ctx.getString(R.string.action_clear),
+                onClear = {
+                    host.launch {
+                        FavoritesStore.clearSearch(ctx)
+                        host.toast(ctx.getString(R.string.ft_history_cleared))
+                    }
+                },
+            )
+            installOverlayHost()
         }
     }
 
@@ -1416,6 +1450,9 @@ class FileTabController(
                 }
                 infoSheet?.let { sheet ->
                     InfoSheet(sheet) { infoSheet = null }
+                }
+                listSheet?.let { sheet ->
+                    ListSheet(sheet) { listSheet = null }
                 }
                 dirPicker?.let { state ->
                     DirPickerDialog(
