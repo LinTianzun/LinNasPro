@@ -92,6 +92,8 @@ class UploadService : Service() {
 
         /** 把当前任务快照写入本地(默认 1 秒节流,状态变化时强制写)。 */
         private fun persist(force: Boolean = false) {
+            // 所有状态变更都会走这里(节流前后都通知),失败数订阅者据此刷新。
+            notifyFailedCount()
             val now = System.currentTimeMillis()
             if (!force && now - lastPersist < 1000) return
             lastPersist = now
@@ -193,6 +195,23 @@ class UploadService : Service() {
 
         /** 失败任务数:文件页「N 个文件上传失败 · 重试」聚合条据此显示。 */
         fun failedCount(): Int = UploadQueuePolicy.failedCount(progress.values.map { it.state }, ST_FAILED)
+
+        // B4:文件页「N 个文件上传失败」聚合条原来靠 1Hz 轮询;改成状态变更时推送,
+        // 组合销毁即退订。回调统一切到主线程,调用方可以直接写 Compose 状态。
+        private val failedListeners = java.util.concurrent.CopyOnWriteArraySet<(Int) -> Unit>()
+        private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+        fun observeFailedCount(listener: (Int) -> Unit): () -> Unit {
+            failedListeners.add(listener)
+            listener(failedCount())
+            return { failedListeners.remove(listener) }
+        }
+
+        private fun notifyFailedCount() {
+            if (failedListeners.isEmpty()) return
+            val n = failedCount()
+            failedListeners.forEach { cb -> mainHandler.post { cb(n) } }
+        }
 
         /** 是否有任务处于失败态。 */
         fun isFailed(state: String): Boolean = UploadQueuePolicy.isFailed(state, ST_FAILED)

@@ -10,6 +10,7 @@ import com.linnaspro.app.FileKinds
 import com.linnaspro.app.ImageActivity
 import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.PlaybackRecent
+import com.linnaspro.app.ThumbWidth
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.domain.MediaFolderState
@@ -21,6 +22,8 @@ import com.linnaspro.app.ui.media.MediaScreen
 import com.linnaspro.app.ui.media.MediaScreenState
 import com.linnaspro.app.ui.media.MediaWatchRow
 import com.linnaspro.app.ui.media.offlineMediaCount
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Phase A3b:媒体 Tab 的数据与交互控制器。
@@ -92,9 +95,10 @@ class MediaTabController(
                     header = header,
                     state = screen,
                     folderState = folder,
-                    thumbUrlOf = { vp -> host.repo.thumbUrl(vp) },
+                    thumbUrlOf = { vp -> host.repo.thumbUrl(vp, ThumbWidth.GRID) },
                     onHeader = ::onHeader,
                     onOpen = ::openEntry,
+                    onRowMore = { e -> host.showEntryActions(e) },
                     onOpenFolder = { entry -> openFolder(entry.vpath) },
                     onLoadMore = ::onLoadMore,
                     onBackPath = { folderBack() },
@@ -104,11 +108,30 @@ class MediaTabController(
         }
     }
 
+    /** 下次进入媒体页时要落到的类型("video" / "image" / "audio");首页「照片」快捷入口用。 */
+    private var pendingType: String? = null
+
+    /**
+     * 预置进页类型:只记下来,等 [onTabSelected] 真正加载时生效。
+     *
+     * 不在这里直接 load:首页点「照片」时媒体页还没切出来,先加载会因为页头和库列表未就绪而白跑一次。
+     */
+    fun setType(t: String) {
+        pendingType = t
+    }
+
     /** 进入媒体 Tab 时加载(替代原 setupBottomNav 的 `Tab.Media -> loadMedia(mediaType)`)。 */
     fun onTabSelected() {
         loadLibs()
-        load(type)
-        header.offlineCount = offlineMediaCount(OfflineStore.all(host.context))
+        val next = pendingType
+        pendingType = null
+        load(next ?: type)
+        // B5:离线数量要扫库,放 IO 线程算完再回填,不阻塞切 Tab。
+        host.launch {
+            header.offlineCount = withContext(Dispatchers.IO) {
+                offlineMediaCount(OfflineStore.all(host.context))
+            }
+        }
     }
 
     // ---------------- 头部交互 ----------------
@@ -435,7 +458,9 @@ class MediaTabController(
                 )
             }
             else -> host.launch {
-                val local = OfflineStore.localFile(host.context, vp, touch = true)
+                val local = withContext(Dispatchers.IO) {
+                    OfflineStore.localFile(host.context, vp, touch = true)
+                }
                 val sub = host.findSubtitle(vp)
                 val url = local?.let { "file://" + it.absolutePath } ?: host.repo.rawUrl(vp)
                 host.startPlayer(url, e.name, vp, sub, pl, idx)

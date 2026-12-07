@@ -44,6 +44,12 @@ function genColorsXml() {
   for (const [k, v] of colorEntries(tokens.androidOnly)) {
     if (!k.startsWith('scrim_')) L.push(`    <color name="${kebab(k)}">${v}</color>`);
   }
+  const componentColors = colorEntries(tokens.androidComponentColors ?? {});
+  if (componentColors.length) {
+    L.push('');
+    L.push('    <!-- 组件专用色(非主题化):对话空间输入框描边等 -->');
+    for (const [k, v] of componentColors) L.push(`    <color name="${kebab(k)}">${v}</color>`);
+  }
   L.push('');
   themes.forEach((t, i) => {
     L.push(`    <!-- 主题 ${i + 1}:${t.name}(${t.isDark ? '深色' : '浅色'}${i >= 6 ? ',新增' : ''}) -->`);

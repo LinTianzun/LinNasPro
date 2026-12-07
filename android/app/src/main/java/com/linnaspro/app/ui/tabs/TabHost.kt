@@ -52,6 +52,9 @@ interface TabHost {
     /** 打开「更多」动作单(原顶栏 ⋯ 菜单:扫描/连接其他服务器/合集/收藏/内容搜索/搜索历史/筛选…)。 */
     fun showOverflowMenu()
 
+    /** 打开某个条目的动作单。媒体页长按 / 行尾「⋯」与搜索结果长按复用文件页同一套动作表(A-05/A-06)。 */
+    fun showEntryActions(e: com.linnaspro.app.Entry)
+
     /** 切到底部导航 tab:0 文件 / 1 媒体 / 2 传输 / 3 设置。 */
     fun selectTab(index: Int)
 

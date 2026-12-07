@@ -8,6 +8,7 @@ import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.ui.trash.TrashRow
 import com.linnaspro.app.ui.trash.TrashScreen
 import com.linnaspro.app.ui.trash.TrashUiState
+import com.linnaspro.app.ui.trash.trashSorted
 import com.linnaspro.app.ui.trash.trashMetaLabel
 import com.linnaspro.app.ui.trash.trashOriginLabel
 import com.linnaspro.app.ui.trash.trashRemainingDays
@@ -28,6 +29,9 @@ class TrashActivity : AppCompatActivity() {
     private val client = LinNasProClient()
     private val ui = TrashUiState()
     private var libs: List<Library> = emptyList()
+    /** 原始条目:排序切换时只重排、不重新请求(A-07)。 */
+    private var rawItems: List<TrashItem> = emptyList()
+    private var retentionDays = 30
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
@@ -42,6 +46,7 @@ class TrashActivity : AppCompatActivity() {
                     onRowMore = { item -> showRowSheet(item) },
                     onRestore = { item -> restoreEntry(item) },
                     onRestoreAll = { restoreAll() },
+                    onSort = { sort -> ui.sort = sort; rebuildRows() },
                 )
             }
         }
@@ -67,25 +72,31 @@ class TrashActivity : AppCompatActivity() {
                 toast(getString(R.string.trash_load_failed, e.message.orEmpty()))
                 return@launch
             }
-            val now = System.currentTimeMillis()
-            val unknownOrigin = getString(R.string.trash_unknown_origin)
-            // 版式右侧标注「按删除时间」,这里显式按删除时间倒序,不依赖服务端返回顺序。
-            val sorted = items.sortedByDescending { it.trashedAt }
-            ui.empty = sorted.isEmpty()
-            ui.rows = sorted.map { item ->
-                val lib = libs.firstOrNull { l -> l.id == item.libId }
-                val remaining = trashRemainingDays(item.trashedAt, days, now)
-                TrashRow(
-                    item = item,
-                    meta = trashMetaLabel(
-                        resources,
-                        trashOriginLabel(item, lib, unknownOrigin),
-                        item.trashedAt,
-                        remaining,
-                    ),
-                    expiring = item.trashedAt > 0L && remaining <= 3,
-                )
-            }
+            rawItems = items
+            retentionDays = days
+            rebuildRows()
+        }
+    }
+
+    /** 按当前排序重建行(A-07);不重新请求服务端,切换排序只重排内存里的条目。 */
+    private fun rebuildRows() {
+        val now = System.currentTimeMillis()
+        val unknownOrigin = getString(R.string.trash_unknown_origin)
+        val sorted = trashSorted(rawItems, ui.sort)
+        ui.empty = sorted.isEmpty()
+        ui.rows = sorted.map { item ->
+            val lib = libs.firstOrNull { l -> l.id == item.libId }
+            val remaining = trashRemainingDays(item.trashedAt, retentionDays, now)
+            TrashRow(
+                item = item,
+                meta = trashMetaLabel(
+                    resources,
+                    trashOriginLabel(item, lib, unknownOrigin),
+                    item.trashedAt,
+                    remaining,
+                ),
+                expiring = item.trashedAt > 0L && remaining <= 3,
+            )
         }
     }
 

@@ -151,7 +151,7 @@ internal fun LinNasProClient.upload(
                 onProgress = onProgress,
             )
             val req = Request.Builder()
-                .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString()), withToken = true))
+                .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString())))
                 .post(body).build()
             http.newCall(req).execute().use { resp ->
                 val text = resp.body?.string() ?: ""

@@ -55,11 +55,11 @@ import com.linnaspro.app.compose.LocalLinNasColors
 class FilesHeaderState {
     /** 面包屑:(标签, 虚拟路径);空列表表示「存储库」根。 */
     var crumbs by mutableStateOf<List<Pair<String, String>>>(emptyList())
-    var query by mutableStateOf("")
     var sortLabel by mutableStateOf("")
     var gridMode by mutableStateOf(false)
-    var globalSearch by mutableStateOf(false)
     var empty by mutableStateOf(false)
+    /** 列表为空是因为筛选把结果滤空了(A-14):空态改说「没有匹配的文件」并给出清除筛选。 */
+    var filtered by mutableStateOf(false)
     /** 根视图:存储库总数与可写数量(用于页头副标题)。 */
     var libCount by mutableStateOf(0)
     var writableCount by mutableStateOf(0)
@@ -91,10 +91,8 @@ internal fun crumbPairs(crumbs: List<Pair<String, String>>): List<Pair<String, S
 fun FilesHeaderBar(
     state: FilesHeaderState,
     onCrumb: (String) -> Unit,
-    onGlobalToggle: () -> Unit,
     onSortClick: () -> Unit,
     onViewToggle: () -> Unit,
-    onQueryChange: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onMore: () -> Unit = {},
     onSelectAll: () -> Unit = {},
@@ -191,11 +189,6 @@ fun FilesHeaderBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HeaderTextButton(
-                text = stringResource(R.string.files_global),
-                active = state.globalSearch,
-                onClick = onGlobalToggle,
-            )
-            HeaderTextButton(
                 text = state.sortLabel.ifEmpty { stringResource(sortKeyRes("name")) + sortArrow(true) },
                 active = false,
                 onClick = onSortClick,
@@ -226,7 +219,7 @@ fun FilesHeaderBar(
         // v6.1:搜索改成「入口」——点一下进入专门的搜索页(设计稿的独立 Search 屏),
         // 文件页不再就地过滤,避免两套搜索行为不一致。
         SearchEntry(
-            hint = if (state.globalSearch) stringResource(R.string.files_search_global) else stringResource(R.string.files_search_current),
+            hint = stringResource(R.string.search_hint),
             onClick = onOpenSearch,
         )
     }
@@ -294,7 +287,11 @@ private fun SearchEntry(
 
 /** 目录为空时的插画 + 两行文案。 */
 @Composable
-fun FilesEmptyState(modifier: Modifier = Modifier) {
+fun FilesEmptyState(
+    modifier: Modifier = Modifier,
+    filtered: Boolean = false,
+    onClearFilters: (() -> Unit)? = null,
+) {
     val colors = LocalLinNasColors.current
     Column(
         modifier = modifier,
@@ -327,18 +324,36 @@ fun FilesEmptyState(modifier: Modifier = Modifier) {
             )
         }
         Text(
-            text = stringResource(R.string.files_empty_title),
+            text = stringResource(
+                if (filtered) R.string.files_empty_filtered_title else R.string.files_empty_title,
+            ),
             color = colors.text,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 14.dp),
         )
         Text(
-            text = stringResource(R.string.files_empty_hint),
+            text = stringResource(
+                if (filtered) R.string.files_empty_filtered_hint else R.string.files_empty_hint,
+            ),
             color = colors.textDim,
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 6.dp),
         )
+        // A-14:筛选把结果滤空时给一个直接出口,不用用户去「更多 → 筛选」里逐个关。
+        if (filtered && onClearFilters != null) {
+            Text(
+                text = stringResource(R.string.ui_clear_filters),
+                color = colors.primary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .padding(top = 12.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onClearFilters() }
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+            )
+        }
     }
 }
 

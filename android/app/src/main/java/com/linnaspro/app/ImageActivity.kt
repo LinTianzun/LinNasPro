@@ -317,7 +317,9 @@ class ImageActivity : AppCompatActivity() {
      */
     private fun applyOfflineSources() {
         if (urls.isEmpty() || vpaths.isEmpty()) return
-        val hits = runCatching { OfflineStore.localFiles(this, vpaths) }.getOrDefault(emptyMap())
+        // B5:主线程不查库也不扫 stat,只读 OfflineStore 的内存索引(索引由启动时后台预热)。
+        // 索引命中但文件已被外部删除时,由 Coil 加载失败后显示占位,不阻塞首帧。
+        val hits = runCatching { OfflineStore.localFilesCached(this, vpaths) }.getOrDefault(emptyMap())
         if (hits.isEmpty()) return
         for (i in urls.indices) {
             val file = hits[vpaths.getOrElse(i) { "" }] ?: continue
@@ -450,7 +452,9 @@ class ImageActivity : AppCompatActivity() {
             if (isHttp(url)) {
                 var safe = sanitize(rawName)
                 if (!safe.contains('.')) safe += ".jpg"
-                val file = File(cacheDir, "share_${System.currentTimeMillis()}_$safe")
+                // 落到 cacheDir/share/:FileProvider 只暴露该子目录,避免把整个 cache 目录(含缩略图)开放出去。
+                val shareDir = File(cacheDir, "share").apply { mkdirs() }
+                val file = File(shareDir, "share_${System.currentTimeMillis()}_$safe")
                 val request = Request.Builder().url(url).build()
                 httpClient.newCall(request).execute().use { resp ->
                     if (!resp.isSuccessful) return null
@@ -575,6 +579,9 @@ class ImageActivity : AppCompatActivity() {
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
+    /** B4:动图原始字节上限 —— 超过 32MB 视为异常图,直接走失败态,避免一次解码撑爆堆。 */
+    private val MAX_IMAGE_BYTES = 32L * 1024 * 1024
+
     // ---------- 动图(GIF) ----------
 
     /** 按文件名或 URL(去查询串)判断是否为 GIF,交给动画解码而不是 Coil 的静态首帧。 */
@@ -589,17 +596,33 @@ class ImageActivity : AppCompatActivity() {
             url.startsWith("http://") || url.startsWith("https://") -> {
                 val req = Request.Builder().url(url).build()
                 httpClient.newCall(req).execute().use { r ->
-                    if (!r.isSuccessful) null else r.body?.bytes()
+                    val body = if (r.isSuccessful) r.body else null
+                    if (body == null || body.contentLength() > MAX_IMAGE_BYTES) null else readLimited(body.byteStream())
                 }
             }
             url.isBlank() -> null
             else -> {
                 val f = if (url.startsWith("file://")) Uri.parse(url).path?.let { File(it) } else File(url)
-                f?.takeIf { it.isFile }?.readBytes()
+                f?.takeIf { it.isFile && it.length() <= MAX_IMAGE_BYTES }?.readBytes()
             }
         }
     } catch (_: Exception) {
         null
+    }
+
+    /** 读取至多 [MAX_IMAGE_BYTES] 的字节;超限返回 null(服务端返回的 contentLength 可能未知)。 */
+    private fun readLimited(input: java.io.InputStream): ByteArray? = input.use {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = it.read(buf)
+            if (n < 0) break
+            total += n
+            if (total > MAX_IMAGE_BYTES) return null
+            out.write(buf, 0, n)
+        }
+        out.toByteArray()
     }
 
     /** 把 GIF 字节解码成可播放动画的 Drawable:API 28+ 用 ImageDecoder,旧版本退回 Movie。 */
@@ -875,10 +898,14 @@ class ImageActivity : AppCompatActivity() {
             val url = urls.getOrElse(position) { "" }
             // GIF 动图:Coil 默认只解首帧,这里单独取字节解码成动画 Drawable 播放。
             if (isGifUrl(url, names.getOrElse(position) { "" })) {
-                Thread {
+                // B4:原来是每次都起一个裸 Thread(快速翻页会堆几十个线程、不受生命周期约束、
+                // 结果还可能回填到已复用的 ViewHolder 上)。改为 Activity 作用域协程 + URL 标签校验。
+                holder.zoom.tag = url
+                lifecycleScope.launch(Dispatchers.IO) {
                     val bytes = fetchBytes(url)
                     val d = bytes?.let { decodeAnimated(it) }
-                    holder.zoom.post {
+                    withContext(Dispatchers.Main) {
+                        if (holder.zoom.tag != url) return@withContext
                         holder.progress.visibility = View.GONE
                         if (d != null) {
                             holder.errorBox.visibility = View.GONE
@@ -888,7 +915,7 @@ class ImageActivity : AppCompatActivity() {
                             holder.errorBox.visibility = View.VISIBLE
                         }
                     }
-                }.start()
+                }
                 return
             }
             holder.zoom.load(toData(url)) {

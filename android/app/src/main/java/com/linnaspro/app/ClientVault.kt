@@ -42,13 +42,13 @@ internal fun LinNasProClient.vaultRawUrl(vt: String, name: String, download: Boo
     url("/api/vault/raw", buildMap {
         put("vt", vt); put("name", name)
         if (download) put("dl", "1")
-    }, withToken = true)
+    })
 
 /** 保险箱内图片/视频缩略图地址(与普通缩略图共用缓存,但需 vt 会话)。 */
 
 /** 保险箱内图片/视频缩略图地址(与普通缩略图共用缓存,但需 vt 会话)。 */
 internal fun LinNasProClient.vaultThumbUrl(vt: String, path: String, width: Int = 240): String =
-    url("/api/vault/thumb", mapOf("vt" to vt, "path" to path, "w" to width.toString()), withToken = true)
+    url("/api/vault/thumb", mapOf("vt" to vt, "path" to path, "w" to width.toString()))
 
 /**
  * 保险箱下载:直接流式写到目标文件并回报进度。
@@ -66,7 +66,7 @@ internal fun LinNasProClient.vaultDownload(
     onProgress: (done: Long, total: Long) -> Unit = { _, _ -> },
 ) {
     val req = Request.Builder()
-        .url(url("/api/vault/raw", buildMap { put("vt", vt); put("path", path); put("dl", "1") }, withToken = true))
+        .url(url("/api/vault/raw", buildMap { put("vt", vt); put("path", path); put("dl", "1") }))
         .build()
     http.newCall(req).execute().use { resp ->
         if (!resp.isSuccessful) {
@@ -121,7 +121,7 @@ internal fun LinNasProClient.vaultUpload(
     }
     val q = if (path.isBlank()) mapOf("vt" to vt, "name" to name) else mapOf("vt" to vt, "name" to name, "path" to path)
     val req = Request.Builder()
-        .url(url("/api/vault/upload", q, withToken = true))
+        .url(url("/api/vault/upload", q))
         .post(body).build()
     http.newCall(req).execute().use { resp ->
         val text = resp.body?.string() ?: ""
@@ -232,7 +232,7 @@ internal fun LinNasProClient.vaultZip(
             put("vt", vt)
             put("paths", paths.joinToString(","))
             if (name.isNotBlank()) put("name", name)
-        }, withToken = true))
+        }))
         .build()
     http.newCall(req).execute().use { resp ->
         if (!resp.isSuccessful) {

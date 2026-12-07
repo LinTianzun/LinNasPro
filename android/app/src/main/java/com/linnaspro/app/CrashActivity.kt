@@ -14,7 +14,10 @@ class CrashActivity : AppCompatActivity() {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_crash)
-        val trace = intent.getStringExtra("trace") ?: getString(R.string.ui_no_stack_trace)
+        // 兜底再脱敏一次:调用方可能不是 LinNasProApp 的崩溃处理器。
+        val trace = SecurityRedact.redact(
+            intent.getStringExtra("trace") ?: getString(R.string.ui_no_stack_trace),
+        )
         findViewById<TextView>(R.id.crashText).text = trace
         findViewById<Button>(R.id.btnCrashCopy).setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

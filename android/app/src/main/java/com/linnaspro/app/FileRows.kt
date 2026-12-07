@@ -30,7 +30,7 @@ enum class FileVisual { Folder, Video, Image, Audio, Document, Archive, Apk, Oth
 /** 按扩展名分类:视频 / 图片 / 音频(播放、缩略图、MIME 判定共用)。 */
 object FileKinds {
     val VIDEO = setOf("mp4", "mkv", "mov", "avi", "webm", "m4v", "3gp", "ts", "m2ts", "rmvb", "flv", "wmv", "mpg", "mpeg", "vob", "ogv", "asf")
-    val IMAGE = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "avif", "svg")
+    val IMAGE = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "avif", "svg", "tif", "tiff")
     val AUDIO = setOf("mp3", "flac", "wav", "aac", "ogg", "m4a", "wma", "opus", "ape")
 
     /** 文档类:用「带横线的纸张」图标,而不是笼统的空白文件。 */
@@ -115,11 +115,28 @@ object FileFormat {
         return if (i == 0) "$n B" else String.format(Locale.US, "%.1f %s", v, units[i])
     }
 
+    /**
+     * A-17:服务端容量接口给的是 MB,统一走同一套进位。
+     * 之前各页面自己写 `%.0f MB / %.1f GB / %.1f TB`,其中 `FileTabController.fmtGB`
+     * 的判据写成 `mb >= 1024`（=1GB）就进 TB 分支，剩 1.5GB 的盘会显示成 `0.0 TB`。
+     */
+    fun sizeMB(mb: Long): String = size(mb * 1024L * 1024L)
+
+    fun sizeMB(mb: Double): String = size((mb * 1024.0 * 1024.0).toLong())
+
+    // B4:`SimpleDateFormat` 的构造是热路径 —— `rowMetaText` 在每个可见行每次重组时都会调,
+    // null 低端机单次 50~200µs,一屏 12 行滚动就能吃掉 4%~15% 的帧预算。按线程各缓存一个实例。
+    private val recentDateFormat = object : ThreadLocal<java.text.SimpleDateFormat>() {
+        override fun initialValue() = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+    }
+    private val oldDateFormat = object : ThreadLocal<java.text.SimpleDateFormat>() {
+        override fun initialValue() = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
+    }
+
     fun date(ts: Long): String {
         val now = System.currentTimeMillis() / 1000
-        val d = java.util.Date(ts * 1000)
-        val fmt = if (now - ts < 7 * 86400) "MM-dd HH:mm" else "yyyy-MM-dd"
-        return java.text.SimpleDateFormat(fmt, java.util.Locale.getDefault()).format(d)
+        val fmt = if (now - ts < 7 * 86400) recentDateFormat.get()!! else oldDateFormat.get()!!
+        return fmt.format(java.util.Date(ts * 1000))
     }
 }
 

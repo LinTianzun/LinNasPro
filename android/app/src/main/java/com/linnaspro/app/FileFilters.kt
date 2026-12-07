@@ -5,13 +5,9 @@ package com.linnaspro.app
  * 维度:类型 / 大小 / 时间。文件夹不参与大小筛选;存储库行由调用方放行。
  */
 object FileFilters {
-    val VIDEO = setOf(
-        "mp4", "mkv", "mov", "avi", "webm", "m4v", "3gp", "ts", "m2ts",
-        "rmvb", "flv", "wmv", "mpg", "mpeg", "vob", "ogv", "asf"
-    )
-    val IMAGE = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic")
-    val AUDIO = setOf("mp3", "flac", "wav", "aac", "ogg", "m4a", "wma")
-    val ARCHIVE = setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz")
+    // A-16:扩展名分类只保留一份权威口径 —— 一律引用 FileKinds。
+    // 之前这里另存了一套 VIDEO/IMAGE/AUDIO/ARCHIVE(IMAGE 缺 avif/svg、AUDIO 缺 opus/ape),
+    // 与 FileKinds、回收站里的私有集合三处不一致,同一个文件在不同页面被判成不同类型。
 
     /** 服务端可预览 / 解压的归档扩展名(ZIP / TAR / TAR.GZ / TGZ / GZ)。 */
     val EXTRACTABLE = setOf("zip", "tar", "tgz", "gz")
@@ -34,11 +30,11 @@ object FileFilters {
         val ext = e.name.substringAfterLast('.', "").lowercase()
         val okType = when (type) {
             "dir" -> e.isDir
-            "video" -> !e.isDir && ext in VIDEO
-            "image" -> !e.isDir && ext in IMAGE
-            "audio" -> !e.isDir && ext in AUDIO
-            "archive" -> !e.isDir && ext in ARCHIVE
-            "other" -> !e.isDir && ext !in VIDEO && ext !in IMAGE && ext !in AUDIO
+            "video" -> !e.isDir && ext in FileKinds.VIDEO
+            "image" -> !e.isDir && ext in FileKinds.IMAGE
+            "audio" -> !e.isDir && ext in FileKinds.AUDIO
+            "archive" -> !e.isDir && ext in FileKinds.ARCHIVE
+            "other" -> !e.isDir && ext !in FileKinds.VIDEO && ext !in FileKinds.IMAGE && ext !in FileKinds.AUDIO
             else -> true   // "all" 或未知
         }
         if (!okType) return false

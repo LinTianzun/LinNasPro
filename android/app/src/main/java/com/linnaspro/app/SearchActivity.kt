@@ -1,11 +1,8 @@
 package com.linnaspro.app
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
@@ -23,7 +20,7 @@ import kotlinx.coroutines.launch
 
 /**
  * V6 全库搜索页:文件名 + 目录名搜索,支持类型 / 库 / 排序筛选、历史记录(可清空 / 单条删除)、
- * 命中高亮;点文件进「文件详情」,点文件夹提示到文件页浏览。
+ * 命中高亮;点文件进「文件详情」,点文件夹直接回主页面定位到该目录。
  */
 class SearchActivity : ComponentActivity() {
     private val client = LinNasProClient()
@@ -33,11 +30,62 @@ class SearchActivity : ComponentActivity() {
     /** 每次检索自增的令牌:只有最后一次检索能写入结果 / 清掉 loading,取消不会被当成错误。 */
     private var searchToken = 0
 
+    /**
+     * 搜索结果长按动作单(A-06)。
+     *
+     * 与文件页同一套语义:打开、打开所在目录、收藏、详情;删除/移动等写操作仍回文件页完成,
+     * 避免在搜索页维护第二套写动作表。
+     */
+    private fun showHitActions(hit: SearchHit) {
+        lifecycleScope.launch {
+            val fav = runCatching { ServerFavorites.isFavorite(this@SearchActivity, client, hit.vpath) }
+                .getOrDefault(false)
+            val sheet = Sheet(this@SearchActivity, hit.name)
+            sheet.row(R.drawable.ic_folder, getString(R.string.search_action_open)) {
+                openHit(hit.vpath, hit.name, hit.size, hit.isDir)
+            }
+            val parent = hit.vpath.substringBeforeLast('/', "")
+            if (parent.isNotEmpty()) {
+                sheet.row(R.drawable.ic_folder, getString(R.string.search_action_open_parent)) {
+                    startActivity(
+                        Intent(this@SearchActivity, MainActivity::class.java)
+                            .putExtra("open_vpath", parent)
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    )
+                }
+            }
+            sheet.row(
+                R.drawable.ic_star,
+                getString(if (fav) R.string.action_unfavorite else R.string.action_favorite),
+            ) {
+                lifecycleScope.launch {
+                    runCatching {
+                        val now = ServerFavorites.toggle(
+                            this@SearchActivity,
+                            client,
+                            FavoritesStore.Ref(hit.vpath, hit.name, hit.isDir),
+                        )
+                        android.widget.Toast.makeText(
+                            this@SearchActivity,
+                            getString(if (now) R.string.ft_favorited else R.string.vault_favorite_removed),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            }
+            sheet.row(R.drawable.ic_info, getString(R.string.action_detail)) {
+                FileDetailActivity.start(this@SearchActivity, hit.vpath, hit.name, hit.size)
+            }
+            sheet.show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         state.history = SearchHistory.list(this)
         loadLibs()
+        intent.getStringExtra(EXTRA_QUERY)?.trim()?.takeIf { it.isNotEmpty() }?.let { runSearch(it, debounce = false) }
         setContent {
             LinNasTheme {
                 SearchScreen(
@@ -61,6 +109,7 @@ class SearchActivity : ComponentActivity() {
                         if (state.query.isNotBlank()) runSearch(state.query, debounce = false)
                     },
                     onOpen = { hit -> openHit(hit.vpath, hit.name, hit.size, hit.isDir) },
+                    onRowMore = { hit -> showHitActions(hit) },
                     onClearHistory = {
                         SearchHistory.clear(this)
                         state.history = emptyList()
@@ -133,15 +182,23 @@ class SearchActivity : ComponentActivity() {
             FileDetailActivity.start(this, vpath, name, size)
             return
         }
-        // 目录:复制路径并提示去文件页浏览(搜索页不直接跳转目录,避免打断浏览上下文)。
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText(name, vpath))
-        Toast.makeText(this, getString(R.string.search_dir_hint), Toast.LENGTH_SHORT).show()
+        // 目录:直接回主页面并定位到该目录(收藏页用的是同一条 open_vpath 通道)。
+        // 早期实现只把路径写剪贴板 + Toast,用户以为「点了没反应」。
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .putExtra("open_vpath", vpath)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
     }
 
     companion object {
-        fun start(ctx: Context) {
-            ctx.startActivity(Intent(ctx, SearchActivity::class.java))
+        private const val EXTRA_QUERY = "query"
+
+        /** [query] 非空时进页即搜(文件页的「更多 → 搜索历史」就是这么进来的)。 */
+        fun start(ctx: Context, query: String = "") {
+            ctx.startActivity(
+                Intent(ctx, SearchActivity::class.java).putExtra(EXTRA_QUERY, query),
+            )
         }
     }
 }

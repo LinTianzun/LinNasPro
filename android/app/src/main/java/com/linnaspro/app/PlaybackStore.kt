@@ -49,6 +49,31 @@ object PlaybackStore {
     }
 
     /** 保存进度(毫秒)。 */
+    // ---------- B5:主线程只读的内存续播缓存 ----------
+
+    /** vpath → 可续播位置(毫秒)。启动时后台预热,写入 / 清除时增量维护。 */
+    @Volatile
+    private var resumeCache: Map<String, Long> = emptyMap()
+
+    /** 后台整表预热续播位置(必须在非主线程调用)。 */
+    fun primeCache(ctx: Context) {
+        val next = HashMap<String, Long>()
+        runBlocking {
+            for (e in dao(ctx).all()) {
+                val p = PlaybackProgressPolicy.resumePosition(e.positionMs, e.durationMs)
+                if (p > 0) next[e.vpath] = p
+            }
+        }
+        resumeCache = next
+    }
+
+    /**
+     * 主线程安全:只从内存缓存取续播位置,不查 Room。
+     * B5 起主线程不允许查库,播放器的续播读取都走这里;
+     * 缓存未命中(未预热或没有记录)返回 0,此时按「从头播」处理并由服务端进度补齐。
+     */
+    fun positionCached(key: String): Long = resumeCache[key] ?: 0L
+
     fun save(ctx: Context, key: String, positionMs: Long, durationMs: Long) {
         if (!PlaybackProgressPolicy.shouldSave(key, positionMs, durationMs)) {
             clear(ctx, key)
@@ -61,6 +86,8 @@ object PlaybackStore {
             timestampMs = System.currentTimeMillis(),
         )
         runBlocking { dao(ctx).upsert(e) }
+        val p = PlaybackProgressPolicy.resumePosition(e.positionMs, e.durationMs)
+        resumeCache = if (p > 0) resumeCache + (key to p) else resumeCache - key
     }
 
     /** 读取进度(毫秒),没有或已看完返回 0。 */
@@ -109,5 +136,6 @@ object PlaybackStore {
 
     fun clear(ctx: Context, key: String) {
         runBlocking { dao(ctx).delete(key) }
+        resumeCache = resumeCache - key
     }
 }

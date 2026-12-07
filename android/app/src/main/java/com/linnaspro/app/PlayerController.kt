@@ -394,7 +394,8 @@ class PlayerController(private val host: PlayerHost) {
         // 续播:优先用传入起点,否则用本地记录
         startPosition = activity.intent.getLongExtra(EXTRA_START, 0L)
         if (startPosition <= 0) {
-            startPosition = PlaybackStore.position(context, playbackKey)
+            // B5:只读内存缓存(启动时后台预热),主线程不查库。
+            startPosition = PlaybackStore.positionCached(playbackKey)
         }
 
         // 构建播放器:开启解码器回退,并通过 512MB 磁盘缓存复用已缓冲片段。
@@ -411,6 +412,8 @@ class PlayerController(private val host: PlayerHost) {
                 mapOf(
                     "X-Device-Id" to (devHeaders["X-Device-Id"] ?: ""),
                     "X-Device-Name" to (devHeaders["X-Device-Name"] ?: "Android"),
+                    // B7:播放/字幕请求用请求头带令牌,媒体 URL 里不再出现 ?token=。
+                    "X-Token" to client.effectiveToken(),
                 ),
             )
         val cacheDataSource = CacheDataSource.Factory()
@@ -775,7 +778,8 @@ class PlayerController(private val host: PlayerHost) {
         updateTitleWithIndex(name)
         refreshEpisodes()
         loadIntro()
-        val resume = PlaybackStore.position(context, vp)
+        // B5:续播位置从内存缓存取,避免切集时主线程查库。
+        val resume = PlaybackStore.positionCached(vp)
         host.scope.launch {
             val sub = withContext(Dispatchers.IO) { findSubFor(vp) }
             subTracks.clear()
@@ -943,23 +947,15 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     /** /api/info 失败时用离线登记表里的大小兜底。 */
-    private fun introSizeFallback(): Long =
-        try { OfflineStore.get(context, playbackKey)?.size ?: 0L } catch (_: Exception) { 0L }
+    private fun introSizeFallback(): Long = OfflineStore.cachedSize(playbackKey)
 
     private fun serverLabel(): String {
         val base = ServerConfig.baseUrl.trim()
         return base.ifBlank { "未连接" }
     }
 
-    private fun fmtSize(bytes: Long): String {
-        val v = bytes.toDouble()
-        return when {
-            v >= (1L shl 30) -> String.format(Locale.US, "%.2f GB", v / (1L shl 30))
-            v >= (1L shl 20) -> String.format(Locale.US, "%.1f MB", v / (1L shl 20))
-            v >= (1L shl 10) -> String.format(Locale.US, "%.1f KB", v / (1L shl 10))
-            else -> "$bytes B"
-        }
-    }
+    /** A-17:体积文案只有一份实现 —— 见 [FileFormat.size]。 */
+    private fun fmtSize(bytes: Long): String = FileFormat.size(bytes)
 
     // ---------- 面板 ----------
 
@@ -1703,7 +1699,7 @@ class PlayerController(private val host: PlayerHost) {
         playlist = parsePlaylist(intent.getStringExtra(EXTRA_PLAYLIST))
         playIdx = intent.getIntExtra(EXTRA_PLAY_INDEX, -1)
         startPosition = intent.getLongExtra(EXTRA_START, 0L)
-        if (startPosition <= 0) startPosition = PlaybackStore.position(context, vpath)
+        if (startPosition <= 0) startPosition = PlaybackStore.positionCached(vpath)
         updateTitleWithIndex(title)
         prepareMedia(vpath, startPosition, subtitleUrl)
         refreshEpisodes()

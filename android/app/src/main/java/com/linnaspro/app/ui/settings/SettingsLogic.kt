@@ -3,6 +3,7 @@ package com.linnaspro.app.ui.settings
 import android.content.Context
 import androidx.annotation.StringRes
 import com.linnaspro.app.BiometricGate
+import com.linnaspro.app.Prefs
 import com.linnaspro.app.R
 import com.linnaspro.app.ServerConfig
 import com.linnaspro.app.space.SpaceNotifyConfig
@@ -198,7 +199,12 @@ object SettingsLogic {
 
     /**
      * 退出登录(旧 `SettingsTabController.doLogout` 等价实现):通知服务端 → 锁保险箱 →
-     * 清生物识别保存的保险箱密码 → 清会话 → 停空间通知调度。异常不影响本地登出。
+     * 清生物识别保存的保险箱密码与指纹登录账号密码 → 清会话 → 停空间通知调度。
+     *
+     * 指纹凭据必须在这里清:「退出登录」是用户表达「这台设备不再代表我」的动作,
+     * 若保留加密的账号密码,设备被转手/取证时拿到的就是可反复使用的口令,而不是失效的 token。
+     * 代价是退出后无法再用指纹静默重登,需要重新输入密码(输入一次后指纹自动恢复)。
+     * 异常不影响本地登出。
      */
     suspend fun logout(ctx: Context, repo: NasRepository) {
         try {
@@ -211,6 +217,8 @@ object SettingsLogic {
         if (base.isNotBlank()) {
             BiometricGate.clearSecret(ctx, "bio_vault_pw|" + base.trimEnd('/'))
         }
+        // 必须在 clearSession() 之前:凭据键按 ServerConfig.baseUrl 拼接。
+        Prefs.clearBioCredentials(ctx)
         ServerConfig.clearSession()
         SpaceNotifyConfig.reset(ctx)
     }

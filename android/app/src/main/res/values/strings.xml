@@ -111,11 +111,14 @@
     <string name="settings_vault">保险箱</string>
     <string name="settings_version_check">版本检查 / 更新</string>
     <string name="settings_wol">网络唤醒</string>
-    <string name="files_global">全库</string>
     <string name="files_toggle_view">切换视图</string>
-    <string name="files_search_global">搜索全库</string>
-    <string name="files_search_current">搜索当前目录</string>
     <string name="files_empty_title">这里还没有文件</string>
+    <string name="files_empty_filtered_title">没有匹配的文件</string>
+    <string name="files_empty_filtered_hint">试试放宽类型、大小或时间筛选</string>
+    <string name="trash_sort_name">按名称</string>
+    <string name="trash_sort_size">按大小</string>
+    <string name="search_action_open">打开</string>
+    <string name="search_action_open_parent">打开所在目录</string>
     <string name="files_empty_hint">点右下角上传按钮，把文件放进这个目录</string>
     <string name="files_selected_count">已选 %1$d 项</string>
     <string name="action_select_all">全选</string>
@@ -849,8 +852,6 @@
     <string name="ft_sort_by_time">按时间</string>
     <string name="ft_sort_to_desc">改为降序</string>
     <string name="ft_sort_to_asc">改为升序</string>
-    <string name="ft_global_search_on">全库搜索</string>
-    <string name="ft_dir_search_on">当前目录搜索</string>
     <string name="ft_disk_free">%1$s · 剩余 %2$s</string>
     <string name="ft_total_free">共剩余 %1$s</string>
     <string name="ft_remove_word">移除</string>
@@ -1504,7 +1505,6 @@
     <string name="search_result_count">共 %1$d 条结果</string>
     <string name="search_retry">重试</string>
     <string name="search_failed">搜索失败</string>
-    <string name="search_dir_hint">文件夹路径已复制,可到文件页浏览</string>
     <!-- C4 搜索页增强(1.9.57):类型 / 库筛选、结果分组、历史单条删除、空态与加载提示 -->
     <string name="search_filter_type">类型</string>
     <string name="search_filter_lib">库</string>

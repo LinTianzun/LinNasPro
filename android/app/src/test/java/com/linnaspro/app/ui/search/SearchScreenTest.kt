@@ -46,6 +46,7 @@ class SearchScreenTest {
                 onType = {},
                 onLib = {},
                 onOpen = {},
+                onRowMore = {},
                 onClearHistory = {},
                 onDeleteHistory = {},
             )

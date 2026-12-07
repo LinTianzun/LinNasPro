@@ -1,14 +1,18 @@
 package com.linnaspro.app.compose
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 十主题显式映射单测(Phase B):逐字校验 design/tokens.json / colors.xml / tokens.css
- * 的语义色值与深浅划分,保证 Compose 色板与 XML / Web 主题不漂移。纯 JVM,不依赖 Android Context。
- * 本测试与 scripts/gen-tokens.mjs 同源:三端产物均由 design/tokens.json 生成,CI 校验一致性。
+ * 十主题显式映射单测(Phase B):校验深浅划分与关键色值,并**直接读 res/values/colors.xml**
+ * 逐值比对 Compose 色板(B3 起由「硬编码自证」改为真漂移校验)。
+ *
+ * 三端产物都由 design/tokens.json 生成:CI 另有 `node scripts/gen-tokens.mjs && git diff --exit-code`
+ * 挡住 tokens.json 与产物漂移;这里再从 JVM 侧挡住「产物与 Compose 表」漂移,两层互不替代。
+ * 纯 JVM,不依赖 Android Context。
  */
 class LinNasComposeThemeTest {
 
@@ -138,6 +142,64 @@ class LinNasComposeThemeTest {
     fun `未知key回退墨蓝`() {
         assertEquals(LinNasComposeTheme.of("blue"), LinNasComposeTheme.of("not-exist"))
         assertEquals(LinNasComposeTheme.of("blue"), LinNasComposeTheme.of(""))
+    }
+
+    // ---------- colors.xml 真漂移校验(2026-12-07 B3) ----------
+
+    private fun colorsXmlFile(): File {
+        val rel = "src/main/res/values/colors.xml"
+        return listOf(File(rel), File("app/$rel"), File("../app/$rel"))
+            .firstOrNull { it.isFile }
+            ?: error("colors.xml not found (cwd=${File(".").absolutePath})")
+    }
+
+    /** 解析 colors.xml 的 `<color name="x">#RRGGBB</color>`(本文件是生成产物,格式稳定)。 */
+    private fun readColorsXml(): Map<String, String> {
+        val re = Regex("<color name=\"([^\"]+)\">\\s*(#[0-9A-Fa-f]+)\\s*</color>")
+        return re.findAll(colorsXmlFile().readText()).associate {
+            it.groupValues[1] to it.groupValues[2].uppercase()
+        }
+    }
+
+    /** XML 是 #RRGGBB,Compose hex() 是 #AARRGGBB;统一成 RRGGBB 再比。 */
+    private fun assertXmlColor(xml: Map<String, String>, name: String, color: androidx.compose.ui.graphics.Color) {
+        val actual = xml[name] ?: throw AssertionError("colors.xml 缺少 $name")
+        val expected = with(LinNasComposeTheme) { color.hex() }.removePrefix("#").takeLast(6)
+        assertEquals("colors.xml 的 $name 与 Compose 色板漂移", expected, actual.removePrefix("#").takeLast(6))
+    }
+
+    @Test
+    fun `colorsXml的t_star与Compose色板逐值一致`() {
+        val xml = readColorsXml()
+        LinNasComposeTheme.keys.forEach { key ->
+            val c = LinNasComposeTheme.of(key)
+            assertXmlColor(xml, "t_${key}_ink", c.ink)
+            assertXmlColor(xml, "t_${key}_surface", c.surface)
+            assertXmlColor(xml, "t_${key}_surface_high", c.surfaceHigh)
+            assertXmlColor(xml, "t_${key}_outline", c.outline)
+            assertXmlColor(xml, "t_${key}_text", c.text)
+            assertXmlColor(xml, "t_${key}_text_dim", c.textDim)
+            assertXmlColor(xml, "t_${key}_primary", c.primary)
+            assertXmlColor(xml, "t_${key}_on_primary", c.onPrimary)
+            assertXmlColor(xml, "t_${key}_danger", c.danger)
+            assertXmlColor(xml, "t_${key}_success", c.success)
+        }
+    }
+
+    @Test
+    fun `colorsXml的主题集合与Compose色板一致`() {
+        val xmlKeys = readColorsXml().keys
+            .filter { it.startsWith("t_") }
+            .map { it.removePrefix("t_").substringBefore("_") }
+            .toSet()
+        assertEquals("colors.xml 的主题 key 与 LinNasComposeTheme 不一致", LinNasComposeTheme.keys.toSet(), xmlKeys)
+    }
+
+    @Test
+    fun `colorsXml组件专用色仍在`() {
+        // 原先手写进 colors.xml 的 space_input_stroke 已归口到 tokens.json 的 androidComponentColors;
+        // drawable/bg_space_input.xml 与 SpaceActivity 都引用它,缺了会编译失败,这里提前给出可读错误。
+        assertTrue("colors.xml 缺少 space_input_stroke", readColorsXml().containsKey("space_input_stroke"))
     }
 
     @Test

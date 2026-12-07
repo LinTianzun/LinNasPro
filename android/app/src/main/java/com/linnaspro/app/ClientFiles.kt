@@ -43,11 +43,14 @@ internal fun LinNasProClient.ls(vpath: String): LsResp {
 /** 跨设备播放进度：没有记录或调用失败时返回 null。 */
 /** 跨设备播放进度：没有记录或调用失败时返回 null。 */
 
+/**
+ * 原始文件直链。B7:令牌走 X-Token 头(见 serverTokenInterceptor),URL 里不再带 ?token=。
+ */
 internal fun LinNasProClient.rawUrl(vpath: String, download: Boolean = false): String =
     url("/api/raw", buildMap {
         put("vpath", vpath)
         if (download) put("dl", "1")
-    }, withToken = true)
+    })
 
 /** 转码流地址(avi/rmvb 等):服务端 ffmpeg 边转边发。 */
 /** 转码流地址(avi/rmvb 等):服务端 ffmpeg 边转边发。 */
@@ -60,7 +63,7 @@ internal fun LinNasProClient.streamUrl(vpath: String, startSec: Long = 0, forceT
         if (startSec > 0) put("t", startSec.toString())
         // force=1 让服务端对能直接播放的格式也走转码,用于解码失败后的兜底。
         if (forceTranscode) put("force", "1")
-    }, withToken = true)
+    })
 
 /** 磁盘/存储库剩余空间。 */
 /** 磁盘/存储库剩余空间。 */
@@ -111,7 +114,7 @@ internal fun LinNasProClient.addLibrary(name: String, path: String, readOnly: Bo
 /** 缩略图地址。 */
 /** 缩略图地址。 */
 internal fun LinNasProClient.thumbUrl(vpath: String, width: Int = 320): String =
-    url("/api/thumb", mapOf("vpath" to vpath, "w" to width.toString()), withToken = true)
+    url("/api/thumb", mapOf("vpath" to vpath, "w" to width.toString()))
 
 /** 媒体库列表(media3 索引):type = video/image/audio。 */
 /** 媒体库列表(media3 索引):type = video/image/audio。 */
@@ -304,15 +307,13 @@ internal fun LinNasProClient.dirBytes(vpath: String): Long = try {
 /** GET /api/subtitle?vpath= → 同目录可用字幕轨(srt/ass/ssa/vtt)。 */
 /** GET /api/subtitle?vpath= → 同目录可用字幕轨(srt/ass/ssa/vtt)。 */
 
-/** /api/subtitle 返回的相对 URL → 播放器可直接使用的绝对地址(带令牌)。 */
-/** /api/subtitle 返回的相对 URL → 播放器可直接使用的绝对地址(带令牌)。 */
+/** /api/subtitle 返回的相对 URL → 播放器可直接使用的绝对地址(令牌由请求头携带)。 */
+/** /api/subtitle 返回的相对 URL → 播放器可直接使用的绝对地址(令牌由请求头携带)。 */
 internal fun LinNasProClient.absoluteUrl(relativePath: String): String {
     if (relativePath.startsWith("http")) return relativePath
-    val base = absBase()
-    val tk = effectiveToken()
-    if (tk.isBlank()) return base + relativePath
-    val sep = if (relativePath.contains('?')) "&" else "?"
-    return base + relativePath + sep + "token=" + java.net.URLEncoder.encode(tk, "UTF-8")
+    // B7:不再拼 ?token=。字幕由 ExoPlayer 的数据源拉取,令牌走 X-Token 头
+    // (见 PlayerController 的 setDefaultRequestProperties)。
+    return absBase() + relativePath
 }
 
 /**
@@ -325,7 +326,7 @@ internal fun LinNasProClient.zipUrl(vpaths: List<String>, name: String = ""): St
     url("/api/zip", buildMap {
         put("vpaths", vpaths.joinToString(","))
         if (name.isNotBlank()) put("name", name)
-    }, withToken = true)
+    })
 
 /**
  * 归档解压(服务端后台任务):POST /api/zip/extract。

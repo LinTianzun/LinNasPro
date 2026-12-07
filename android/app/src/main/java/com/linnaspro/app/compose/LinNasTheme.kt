@@ -20,7 +20,8 @@ val LocalLinNasColors = staticCompositionLocalOf {
 
 /**
  * LinNasPro Compose 主题 —— 颜色**运行时从当前 XML 主题属性解析**(ThemeColors 同源),
- * 六套主题(墨蓝/墨绿/琥珀/青瓷/云白/暖沙)与 XML 页面自动保持一致,无需在 Compose 侧再维护一份色板。
+ * 十套主题(墨蓝/墨绿/琥珀/青瓷/云白/暖沙/玫瑰/青碧/丁香/桃粉)与 XML 页面自动保持一致,
+ * 无需在 Compose 侧再维护一份色板。
  */
 @Composable
 fun LinNasTheme(content: @Composable () -> Unit) {
@@ -40,7 +41,7 @@ fun LinNasTheme(content: @Composable () -> Unit) {
         )
     }
     val dark = lin.isDark
-    val scheme = if (dark) darkColorScheme(
+    val base = if (dark) darkColorScheme(
         primary = lin.primary, onPrimary = lin.onPrimary,
         background = lin.ink, onBackground = lin.text,
         surface = lin.surface, onSurface = lin.text,
@@ -52,6 +53,27 @@ fun LinNasTheme(content: @Composable () -> Unit) {
         surface = lin.surface, onSurface = lin.text,
         surfaceVariant = lin.surfaceHigh, onSurfaceVariant = lin.textDim,
         outline = lin.outline, error = lin.danger,
+    )
+    // M3 的 surfaceContainer* / secondary* / inverse* / errorContainer 不传就用基线紫灰,
+    // AlertDialog、BottomSheet、DatePicker 等自带容器的组件会整块错色(浅色主题下是淡紫粉)。
+    // 这里一次补齐,所有对话框跟着主题走;新增组件不需要再各自传 containerColor。
+    val scheme = base.copy(
+        surfaceContainer = lin.surfaceHigh,
+        surfaceContainerHigh = lin.surfaceHigh,
+        surfaceContainerHighest = lin.surfaceHigh,
+        surfaceContainerLow = lin.surface,
+        surfaceContainerLowest = lin.ink,
+        inverseSurface = lin.surfaceHigh,
+        inverseOnSurface = lin.text,
+        outlineVariant = lin.outline,
+        secondary = lin.primary,
+        onSecondary = lin.onPrimary,
+        secondaryContainer = lin.surfaceHigh,
+        onSecondaryContainer = lin.text,
+        tertiary = lin.primary,
+        onTertiary = lin.onPrimary,
+        errorContainer = lin.danger,
+        onError = lin.ink,
     )
     CompositionLocalProvider(LocalLinNasColors provides lin) {
         MaterialTheme(colorScheme = scheme, typography = LinNasType.material, shapes = LinNasShapes, content = content)

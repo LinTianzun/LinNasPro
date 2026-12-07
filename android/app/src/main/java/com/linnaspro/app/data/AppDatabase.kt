@@ -24,7 +24,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SearchEntity::class,
     ],
     version = 2,
-    exportSchema = false,
+    exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
 
@@ -55,9 +55,9 @@ abstract class AppDatabase : RoomDatabase() {
                     "linnas_room.db",
                 )
                     .addMigrations(MIGRATION_1_2)
-                    // 这些表都是小型键值数据,且迁移后大量调用点仍是同步 API
-                    // (如传输页每秒刷新离线任务);允许主线程查询以避免崩溃,单次开销很小。
-                    .allowMainThreadQueries()
+                    // B5:不再允许主线程查库 —— 漏改的调用点会直接抛异常。
+                    // 主线程热路径改读 OfflineStore 的内存索引;其余调用点都包在
+                    // withContext(Dispatchers.IO) 里,新增调用点必须同样处理。
                     .build().also { instance = it }
             }
     }

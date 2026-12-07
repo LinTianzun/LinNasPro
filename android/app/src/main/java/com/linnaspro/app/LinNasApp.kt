@@ -2,6 +2,7 @@ package com.linnaspro.app
 
 import android.app.Application
 import android.content.Intent
+import android.os.StrictMode
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
@@ -38,6 +39,25 @@ class LinNasProApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         instance = this
         super.onCreate()
+
+        // B0 度量:只在 debug 构建里把「主线程磁盘 / 网络」违规打进 logcat(带完整堆栈),
+        // 给 B4 / B5(启动 IO、Room 主线程查询)提供证据;release 包零开销、不改变行为。
+        if (BuildConfig.DEBUG) {
+            StrictMode.setThreadPolicy(
+                StrictMode.ThreadPolicy.Builder()
+                    .detectDiskReads()
+                    .detectDiskWrites()
+                    .detectNetwork()
+                    .penaltyLog()
+                    .build(),
+            )
+            StrictMode.setVmPolicy(
+                StrictMode.VmPolicy.Builder()
+                    .detectLeakedClosableObjects()
+                    .penaltyLog()
+                    .build(),
+            )
+        }
         Prefs.init(applicationContext)
 
         // App 升级后保险箱需要重新解锁一次(用户明确要求升级算「重新开始」);
@@ -55,14 +75,21 @@ class LinNasProApp : Application(), ImageLoaderFactory {
         // 恢复上次未完成的上传任务(显示为「已暂停」,可在传输页继续续传)。
         com.linnaspro.app.upload.UploadService.restore()
 
+        // B5:离线缓存索引在后台线程预热;主线程(播放 / 打开缓存 / 离线相册)只读索引。
+        Thread({
+            runCatching { OfflineStore.primeIndex(applicationContext) }
+            runCatching { PlaybackStore.primeCache(applicationContext) }
+        }, "linnas-offline-index").start()
+
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             try {
                 val sw = StringWriter()
                 e.printStackTrace(PrintWriter(sw))
-                val trace = sw.toString()
-                val dir = getExternalFilesDir(null) ?: filesDir
-                java.io.File(dir, "crash.txt").writeText("${System.currentTimeMillis()}\n$trace")
+                // 堆栈里的 URL 可能带 ?token= / ?vt=,落盘与展示前先脱敏;
+                // 落盘位置也从外部存储改成 filesDir(Android 7-9 上外部私有目录可被其他 App 读)。
+                val trace = SecurityRedact.redact(sw.toString())
+                java.io.File(filesDir, "crash.txt").writeText("${System.currentTimeMillis()}\n$trace")
                 startActivity(Intent(this, CrashActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                     putExtra("trace", trace.take(12000))

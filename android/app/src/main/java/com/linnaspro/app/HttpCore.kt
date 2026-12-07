@@ -1,6 +1,7 @@
 package com.linnaspro.app
 
 import android.os.Build
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -15,14 +16,20 @@ import java.util.concurrent.TimeUnit
  * 「在设备管理里给本机起了中文名 → App 立刻连不上服务器」。所以上报一律走 ASCII 安全值,
  * 展示才用别名(见 [com.linnaspro.app.backup.BackupConfig.deviceName])。
  */
+/** B4:设备身份头涉及的机型 / 版本 / 设备名都不随运行期变化,构造一次即可(原来每个请求重建 map + 3 次字符串处理)。 */
+@Volatile private var cachedDeviceHeaders: Map<String, String>? = null
+
 fun deviceHeaders(): Map<String, String> {
+    cachedDeviceHeaders?.let { return it }
     val model = com.linnaspro.app.Prefs.appContext()?.let { com.linnaspro.app.backup.BackupConfig.headerDeviceName(it) }
         ?: Build.MODEL.ifBlank { "Android" }
-    return mapOf(
+    val headers = mapOf(
         "User-Agent" to DeviceUserAgent.build(Prefs.versionName(), Build.MODEL, Build.VERSION.RELEASE),
         "X-Device-Id" to Prefs.deviceId(),
         "X-Device-Name" to model,
     )
+    cachedDeviceHeaders = headers
+    return headers
 }
 
 /** OkHttp 拦截器:让旁路客户端也携带设备身份,避免设备管理里多出「未知设备」。 */
@@ -52,9 +59,41 @@ object SharedHttp {
                     maxRequestsPerHost = 8
                 },
             )
+            // B7:媒体 / 直链 / 缩略图请求统一用 X-Token 头带令牌(不再拼 ?token=)。
+            .addInterceptor(serverTokenInterceptor())
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
             .build()
     }
+}
+
+/**
+ * B7:把访问令牌放进 `X-Token` 请求头,而不是拼进 URL 的 `?token=`。
+ *
+ * 只在目标 URL 的 host:port 与服务端一致时附带,避免把令牌发给第三方域名
+ * (Coil 可能加载外链图片、WebView 可能跳外站)。这样 ExoPlayer / Coil /
+ * DownloadManager / TransferService 这些不方便逐请求加头的组件也能拿到令牌,
+ * 而服务端访问日志、反向代理、复制出去的分享链接里都不再出现令牌。
+ */
+fun serverTokenInterceptor(): Interceptor = Interceptor { chain ->
+    val request = chain.request()
+    val server = serverHostPort()
+    val target = request.url.host + ":" + request.url.port
+    if (server != null && server == target && request.header("X-Token") == null) {
+        val tk = ServerConfig.sessionToken.ifBlank { ServerConfig.token }
+        if (tk.isNotBlank()) {
+            return@Interceptor chain.proceed(request.newBuilder().header("X-Token", tk).build())
+        }
+    }
+    chain.proceed(request)
+}
+
+/** 服务端 base_url 的 host:port,解析失败返回 null。 */
+private fun serverHostPort(): String? {
+    var base = ServerConfig.baseUrl.trim().trimEnd('/')
+    if (base.isBlank()) return null
+    if (!base.startsWith("http")) base = "http://$base"
+    val url = base.toHttpUrlOrNull() ?: return null
+    return url.host + ":" + url.port
 }

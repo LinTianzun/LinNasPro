@@ -10,6 +10,9 @@ import android.annotation.SuppressLint
 object Prefs {
     // 会话持久化键：token 仅进加密存储；user/role/baseUrl 为非敏感元数据，可明文。
     private const val KEY_SESS_TOKEN = "sess_token"
+    /** 全局访问口令在加密存储里的键名(明文键 "token" 已废弃,见 [migrateLegacyAccessToken])。 */
+    private const val KEY_ACCESS_TOKEN = "access_token"
+    private const val KEY_TOKEN = "token"
     private const val KEY_SESS_USER = "sess_user"
     private const val KEY_SESS_ROLE = "sess_role"
     private const val KEY_SESS_BASE = "sess_base_url"
@@ -54,6 +57,13 @@ object Prefs {
      * 这样 MainActivity 才能依据 auto_login 决定是直接进入还是回登录页（询问指纹）。
      */
     private var activeSessionToken: String? = null
+
+    /**
+     * 本进程内的全局访问口令(单用户模式的长期口令)。
+     * 与 [activeSessionToken] 不同:它跨进程重启保留,启动时从加密存储读回,
+     * 因此 [init] 里一定要先完成 [migrateLegacyAccessToken] 才能返回正确值。
+     */
+    private var activeAccessToken: String? = null
     private var initialized = false
 
     /** 应用级 Context(Prefs.init 之后可用);给无法拿 Context 的拦截器用。 */
@@ -64,20 +74,27 @@ object Prefs {
         if (appCtx == null) appCtx = ctx.applicationContext
         if (initialized) return
         initialized = true
-        // 进程首次初始化时先迁移旧版本会话，再尝试恢复。
+        // 进程首次初始化时先迁移旧版本会话与明文口令，再尝试恢复。
         // 多个 Activity 都会调用 init，用 initialized 兜住，保证只做一次。
         appCtx?.let { migrateLegacySession(it) }
+        appCtx?.let { migrateLegacyAccessToken(it) }
         appCtx?.let { SessionRestore.tryRestore(it) }
     }
 
     /** 读取本机 versionName(PackageManager,不依赖 BuildConfig);失败回退 "unknown"。 */
+    /** B4:`getPackageInfo` 是 IPC,原来每个 HTTP 请求的 UA 里都调一次;版本号运行期不变,缓存即可。 */
+    @Volatile private var cachedVersionName: String? = null
+
     fun versionName(): String {
+        cachedVersionName?.let { return it }
         val ctx = appCtx ?: return "unknown"
-        return try {
+        val v = try {
             ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "unknown"
         } catch (_: PackageManager.NameNotFoundException) {
             "unknown"
         }
+        cachedVersionName = v
+        return v
     }
 
     /**
@@ -114,18 +131,48 @@ object Prefs {
         BiometricGate.clearSecret(ctx, "bio_base_url")
     }
 
-    fun get(key: String, def: String): String =
-        if (key == "session_token") activeSessionToken ?: def
-        else sp.getString(key, def) ?: def
+    /**
+     * 全局访问口令(旧版明文存在 "token" 键)迁移进加密存储。
+     *
+     * 明文口令留在 `linnas.xml` 里,会随 Auto Backup 上云、也能被取证工具读出,
+     * 所以这里做一次搬移并删除明文键;之后只有内存副本 + Keystore 加密副本。
+     * 没有明文键时从加密存储读回(覆盖进程重启场景)。
+     */
+    private fun migrateLegacyAccessToken(ctx: Context) {
+        val plain = sp.getString(KEY_TOKEN, null)
+        if (!plain.isNullOrBlank()) {
+            BiometricGate.saveSecret(ctx, KEY_ACCESS_TOKEN, plain)
+            activeAccessToken = plain
+            sp.edit().remove(KEY_TOKEN).apply()
+        } else {
+            // 只读一次,避免每个 Activity 启动都做一次 Keystore 解密。
+            activeAccessToken = BiometricGate.loadSecret(ctx, KEY_ACCESS_TOKEN)
+        }
+    }
+
+    fun get(key: String, def: String): String = when (key) {
+        "session_token" -> activeSessionToken ?: def
+        KEY_TOKEN -> activeAccessToken ?: def
+        else -> sp.getString(key, def) ?: def
+    }
 
     fun set(key: String, value: String) {
-        if (key == "session_token") {
-            activeSessionToken = value
-            val ctx = appCtx
-            if (ctx != null && value.isNotBlank()) BiometricGate.saveSecret(ctx, KEY_SESS_TOKEN, value)
-            return
+        when (key) {
+            "session_token" -> {
+                activeSessionToken = value
+                val ctx = appCtx
+                if (ctx != null && value.isNotBlank()) BiometricGate.saveSecret(ctx, KEY_SESS_TOKEN, value)
+            }
+            KEY_TOKEN -> {
+                activeAccessToken = value
+                val ctx = appCtx
+                if (ctx != null) {
+                    if (value.isBlank()) BiometricGate.clearSecret(ctx, KEY_ACCESS_TOKEN)
+                    else BiometricGate.saveSecret(ctx, KEY_ACCESS_TOKEN, value)
+                }
+            }
+            else -> sp.edit().putString(key, value).apply()
         }
-        sp.edit().putString(key, value).apply()
     }
 
     fun getBool(key: String, def: Boolean): Boolean = sp.getBoolean(key, def)

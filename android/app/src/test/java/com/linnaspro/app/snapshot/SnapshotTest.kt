@@ -14,11 +14,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.google.android.material.progressindicator.LinearProgressIndicator
@@ -26,6 +33,8 @@ import com.linnaspro.app.Entry
 import com.linnaspro.app.Library
 import com.linnaspro.app.ListRow
 import com.linnaspro.app.R
+import com.linnaspro.app.ThemeStore
+import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.domain.MediaFolderState
 import com.linnaspro.app.ui.files.FilesHeaderBar
@@ -111,36 +120,7 @@ class SnapshotTest {
     fun homeScreen() {
         capture("home") {
             HomeScreen(
-                state = HomeUiState(
-                    greeting = Greeting.Evening,
-                    userName = "Sunday",
-                    roleAdmin = true,
-                    serverName = "LinNasPro",
-                    serverVersion = "1.18.8",
-                    usedMB = 512_345.0,
-                    totalMB = 2_000_000.0,
-                    freeMB = 1_487_655.0,
-                    usedPercent = 26,
-                    indexedFiles = 12_345L,
-                    activeTasks = 1,
-                    backupsOk = 3,
-                    backupsTotal = 3,
-                    libs = listOf(
-                        HomeLibRow(id = 1L, name = "media", usedPercent = 62, readOnly = false, offline = false),
-                        HomeLibRow(id = 2L, name = "backup", usedPercent = 18, readOnly = true, offline = true),
-                    ),
-                    scanLine = "12,345 files indexed",
-                    tasks = listOf(
-                        HomeTaskRow(id = "t1", title = "movie-4k.mkv", percent = 42, kind = "upload", meta = "12.4 MB/s"),
-                    ),
-                    recent = listOf(HomeRecentRow(name = "clip-01.mp4", sub = "video", kind = "video")),
-                    watch = listOf(
-                        HomeWatchRow(vpath = "/lib1/videos/episode-01.mp4", progressPercent = 35, positionSec = 120, durationSec = 900),
-                    ),
-                    backups = listOf(HomeBackupRow(deviceName = "Pixel 8", ok = true, hasFailure = false, count = 120)),
-                    shares = 2,
-                    devices = 3,
-                ),
+                state = sampleHomeState(),
                 onRefresh = {},
                 onQuick = {},
                 onSearch = {},
@@ -149,45 +129,81 @@ class SnapshotTest {
         }
     }
 
+    private fun sampleHomeState() = HomeUiState(
+        greeting = Greeting.Evening,
+        userName = "Sunday",
+        roleAdmin = true,
+        serverName = "LinNasPro",
+        serverVersion = "1.18.8",
+        usedMB = 512_345.0,
+        totalMB = 2_000_000.0,
+        freeMB = 1_487_655.0,
+        usedPercent = 26,
+        indexedFiles = 12_345L,
+        activeTasks = 1,
+        backupsOk = 3,
+        backupsTotal = 3,
+        libs = listOf(
+            HomeLibRow(id = 1L, name = "media", usedPercent = 62, readOnly = false, offline = false),
+            HomeLibRow(id = 2L, name = "backup", usedPercent = 18, readOnly = true, offline = true),
+        ),
+        scanLine = "12,345 files indexed",
+        tasks = listOf(
+            HomeTaskRow(id = "t1", title = "movie-4k.mkv", percent = 42, kind = "upload", meta = "12.4 MB/s"),
+        ),
+        recent = listOf(HomeRecentRow(name = "clip-01.mp4", sub = "video", kind = "video")),
+        watch = listOf(
+            HomeWatchRow(vpath = "/lib1/videos/episode-01.mp4", progressPercent = 35, positionSec = 120, durationSec = 900),
+        ),
+        backups = listOf(HomeBackupRow(deviceName = "Pixel 8", ok = true, hasFailure = false, count = 120)),
+        shares = 2,
+        devices = 3,
+    )
+
     // ---------------------------------------------------------------- 文件
     @Test
     fun filesScreen() {
-        val header = FilesHeaderState().apply {
-            crumbs = listOf("storage" to "/lib1", "movies" to "/lib1/movies")
-            sortLabel = "name"
-            libCount = 2
-            writableCount = 1
-        }
-        val list = FilesListState().apply {
-            basePath = "/lib1/movies"
-            rows = listOf(
-                ListRow.FileRow(Entry("movie-4k.mkv", false, 2_400_000_000L, 1_700_000_000_000L, "/lib1/movies/movie-4k.mkv")),
-                ListRow.FileRow(Entry("cover.jpg", false, 512_000L, 1_700_000_000_000L, "/lib1/movies/cover.jpg")),
-                ListRow.FileRow(Entry("subs", true, 0L, 1_700_000_000_000L, "/lib1/movies/subs")),
+        capture("files") { FilesPageSample() }
+    }
+
+    /** 文件页代表样本(页头 + 列表);主题快照也复用这一页。 */
+    @Composable
+    private fun FilesPageSample() {
+        val header = remember { sampleFilesHeader() }
+        val list = remember { sampleFilesList() }
+        Column(Modifier.fillMaxSize()) {
+            FilesHeaderBar(
+                state = header,
+                onCrumb = {},
+                onSortClick = {},
+                onViewToggle = {},
+                onOpenSearch = {},
+            )
+            FilesList(
+                state = list,
+                thumbUrlOf = { "" },
+                onOpen = {},
+                onMore = { _, _ -> },
+                onLongPress = {},
+                modifier = Modifier.weight(1f),
             )
         }
+    }
 
-        capture("files") {
-            Column(Modifier.fillMaxSize()) {
-                FilesHeaderBar(
-                    state = header,
-                    onCrumb = {},
-                    onGlobalToggle = {},
-                    onSortClick = {},
-                    onViewToggle = {},
-                    onQueryChange = {},
-                    onOpenSearch = {},
-                )
-                FilesList(
-                    state = list,
-                    thumbUrlOf = { "" },
-                    onOpen = {},
-                    onMore = { _, _ -> },
-                    onLongPress = {},
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+    private fun sampleFilesHeader() = FilesHeaderState().apply {
+        crumbs = listOf("storage" to "/lib1", "movies" to "/lib1/movies")
+        sortLabel = "name"
+        libCount = 2
+        writableCount = 1
+    }
+
+    private fun sampleFilesList() = FilesListState().apply {
+        basePath = "/lib1/movies"
+        rows = listOf(
+            ListRow.FileRow(Entry("movie-4k.mkv", false, 2_400_000_000L, 1_700_000_000_000L, "/lib1/movies/movie-4k.mkv")),
+            ListRow.FileRow(Entry("cover.jpg", false, 512_000L, 1_700_000_000_000L, "/lib1/movies/cover.jpg")),
+            ListRow.FileRow(Entry("subs", true, 0L, 1_700_000_000_000L, "/lib1/movies/subs")),
+        )
     }
 
     // ---------------------------------------------------------------- 媒体(整页 Compose:头部 + 网格 + 续播卡)
@@ -229,6 +245,7 @@ class SnapshotTest {
                 thumbUrlOf = { "" },
                 onHeader = {},
                 onOpen = {},
+                onRowMore = {},
                 onOpenFolder = {},
                 onLoadMore = {},
                 onBackPath = {},
@@ -374,25 +391,74 @@ class SnapshotTest {
     // ---------------------------------------------------------------- 设置
     @Test
     fun settingsScreen() {
-        capture("settings") {
-            SettingsScreen(
-                state = SettingsUiState().apply {
-                    section = SettingsSection.APPEARANCE
-                    canAdmin = true
-                    serverHost = "192.168.1.20:52780"
-                    accountLabel = "admin"
-                    tokenSet = true
-                    downloadName = "LinNasPro"
-                    uploadLimitOn = true
-                    uploadLimitText = "2048"
-                    bioEnabled = true
-                    bioAvailable = true
-                    appearance.themeIndex = 2
-                    appearance.languageTag = "zh-CN"
-                    home.appVersionLabel = "LinNasPro App v1.9.66"
-                    home.serverVersionLabel = "Server 1.18.8"
-                },
-            )
+        capture("settings") { SettingsScreen(state = sampleSettingsState()) }
+    }
+
+    private fun sampleSettingsState() = SettingsUiState().apply {
+        section = SettingsSection.APPEARANCE
+        canAdmin = true
+        serverHost = "192.168.1.20:52780"
+        accountLabel = "admin"
+        tokenSet = true
+        downloadName = "LinNasPro"
+        uploadLimitOn = true
+        uploadLimitText = "2048"
+        bioEnabled = true
+        bioAvailable = true
+        appearance.themeIndex = 2
+        appearance.languageTag = "zh-CN"
+        home.appVersionLabel = "LinNasPro App v1.9.66"
+        home.serverVersionLabel = "Server 1.18.8"
+    }
+
+    /**
+     * B0:10 套主题 × 3 个代表页 —— 「换个主题就崩版」是最常见的视觉回归,之前一张基线都没有。
+     *
+     * 只调用一次 setContent(ComposeContentTestRule 不允许第二次),用 mutableStateOf 驱动
+     * 「当前主题 / 当前页面」重组,逐张捕获 `theme_<key>_<screen>.png`。
+     * 颜色走 ContextThemeWrapper 换成该主题的 XML 样式,再由 LinNasTheme 从 attr 解析 ——
+     * 与运行期完全同一条路径,所以这批图能真正照出「设计 token 漂移」。
+     */
+    @Test
+    fun tenThemePalettes() {
+        val app = ApplicationProvider.getApplicationContext<Context>()
+        var themeKey by mutableStateOf(ThemeStore.all.first().key)
+        var pageIndex by mutableStateOf(0)
+        val pages: List<Pair<String, @Composable () -> Unit>> = listOf(
+            "home" to {
+                HomeScreen(
+                    state = remember { sampleHomeState() },
+                    onRefresh = {},
+                    onQuick = {},
+                    onSearch = {},
+                    onWatch = {},
+                )
+            },
+            "files" to { FilesPageSample() },
+            "settings" to { SettingsScreen(state = sampleSettingsState()) },
+        )
+
+        compose.setContent {
+            // 不用 remember 包一层:lint 的 RememberReturnType 在这里会误判,
+            // 而且 ContextThemeWrapper 很轻,重组时重建一次没有代价。
+            val themed = ContextThemeWrapper(app, ThemeStore.all.first { it.key == themeKey }.style)
+            CompositionLocalProvider(LocalContext provides themed) {
+                LinNasTheme {
+                    Box(Modifier.fillMaxSize().background(LocalLinNasColors.current.ink)) {
+                        pages[pageIndex].second()
+                    }
+                }
+            }
+        }
+
+        for (theme in ThemeStore.all) {
+            themeKey = theme.key
+            compose.waitForIdle()
+            for ((index, page) in pages.withIndex()) {
+                pageIndex = index
+                compose.waitForIdle()
+                compose.onRoot().captureRoboImage("src/test/snapshots/theme_${theme.key}_${page.first}.png")
+            }
         }
     }
 

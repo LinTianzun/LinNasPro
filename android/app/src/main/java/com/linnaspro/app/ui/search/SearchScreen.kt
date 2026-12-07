@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.Library
+import com.linnaspro.app.Haptics
 import com.linnaspro.app.R
 import com.linnaspro.app.SearchHit
 import com.linnaspro.app.compose.LocalLinNasColors
@@ -162,6 +165,7 @@ fun SearchScreen(
     onType: (String) -> Unit,
     onLib: (String) -> Unit,
     onOpen: (SearchHit) -> Unit,
+    onRowMore: (SearchHit) -> Unit,
     onClearHistory: () -> Unit,
     onDeleteHistory: (String) -> Unit,
 ) {
@@ -296,6 +300,7 @@ fun SearchScreen(
                 rows = remember(state.results) { searchListRows(state.results) },
                 query = state.query,
                 onOpen = onOpen,
+                onRowMore = onRowMore,
             )
         }
     }
@@ -336,7 +341,12 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
 
 /** 结果列表:按「文件 / 文件夹 / 媒体」分组,组标题带计数,行内保留 kind 徽标。 */
 @Composable
-private fun SearchResultList(rows: List<SearchListRow>, query: String, onOpen: (SearchHit) -> Unit) {
+private fun SearchResultList(
+    rows: List<SearchListRow>,
+    query: String,
+    onOpen: (SearchHit) -> Unit,
+    onRowMore: (SearchHit) -> Unit,
+) {
     val lin = LocalLinNasColors.current
     val ctx = LocalContext.current
     val total = remember(rows) { rows.count { it is SearchListRow.Hit } }
@@ -348,7 +358,12 @@ private fun SearchResultList(rows: List<SearchListRow>, query: String, onOpen: (
         items(rows, key = { it.key() }) { row ->
             when (row) {
                 is SearchListRow.Header -> GroupHeader(ctx.getString(row.group.labelRes()), row.count)
-                is SearchListRow.Hit -> SearchRow(row.hit, query) { onOpen(row.hit) }
+                is SearchListRow.Hit -> SearchRow(
+                    hit = row.hit,
+                    query = query,
+                    onClick = { onOpen(row.hit) },
+                    onLongClick = { onRowMore(row.hit) },
+                )
             }
         }
         item {
@@ -383,8 +398,15 @@ private fun GroupHeader(title: String, count: Int) {
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun SearchRow(hit: SearchHit, query: String, onClick: () -> Unit) {
+private fun SearchRow(
+    hit: SearchHit,
+    query: String,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val view = LocalView.current
     val lin = LocalLinNasColors.current
     val tint = kindTint(hit.kind)
     Row(
@@ -393,7 +415,11 @@ private fun SearchRow(hit: SearchHit, query: String, onClick: () -> Unit) {
             .clip(RoundedCornerShape(14.dp))
             .background(lin.surface)
             .border(1.dp, lin.outline, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            // A-06:长按直接给这个结果的动作用(与文件页同一套),不必先点开详情再返回。
+            .combinedClickable(
+                onClick = { Haptics.tap(view); onClick() },
+                onLongClick = { Haptics.longPress(view); onLongClick() },
+            )
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

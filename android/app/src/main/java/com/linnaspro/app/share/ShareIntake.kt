@@ -79,14 +79,8 @@ object ShareIntake {
         }
     }
 
-    fun humanSize(bytes: Long): String {
-        if (bytes < 1024) return "$bytes B"
-        val kb = bytes / 1024.0
-        if (kb < 1024) return String.format(Locale.US, "%.1f KB", kb)
-        val mb = kb / 1024.0
-        if (mb < 1024) return String.format(Locale.US, "%.1f MB", mb)
-        return String.format(Locale.US, "%.2f GB", mb / 1024.0)
-    }
+    /** A-17:体积文案只有一份实现 —— 见 [com.linnaspro.app.FileFormat.size]。 */
+    fun humanSize(bytes: Long): String = com.linnaspro.app.FileFormat.size(bytes)
 
     /**
      * 默认上传目录:

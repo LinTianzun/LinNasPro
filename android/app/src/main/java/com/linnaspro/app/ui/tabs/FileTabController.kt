@@ -66,7 +66,7 @@ import com.linnaspro.app.FileFormat
 import com.linnaspro.app.FileKinds
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import com.linnaspro.app.ThumbWidth
 import kotlinx.coroutines.withContext
 import com.linnaspro.app.vaultImportAsync
 import com.linnaspro.app.vaultList
@@ -149,8 +149,6 @@ class FileTabController(
     private var typeFilter = "all"   // all/dir/video/image/audio/archive/other
     private var sizeFilter = "all"   // all/lt10m/b10_100m/b100m_1g/gt1g
     private var timeFilter = "all"   // all/today/7d/30d
-    private var globalSearch = false
-    private var searchSeq = 0
 
     /** 上传 FAB(宿主持有其点击回调,控制器只改可见性)。 */
     var fabUpload: View? = null
@@ -191,17 +189,15 @@ class FileTabController(
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 LinNasTheme {
-                    // 上传失败的聚合条:轮询服务里的失败数(视图销毁即自动取消),
-                    // 点击时批量重试全部失败项,不阻塞其它正在上传的文件。
+                    // 上传失败的聚合条:B4 起改为订阅 UploadService 的失败数变更(原来 1Hz 轮询),
+                    // 组合销毁即退订,不再每秒唤醒主线程。
                     val failedUploads by produceState(initialValue = UploadService.failedCount()) {
-                        while (true) {
-                            value = UploadService.failedCount()
-                            delay(1_000)
-                        }
+                        val off = UploadService.observeFailedCount { n -> value = n }
+                        awaitDispose { off() }
                     }
                     FilesList(
                         state = listState,
-                        thumbUrlOf = { vp -> host.repo.thumbUrl(vp) },
+                        thumbUrlOf = { vp -> host.repo.thumbUrl(vp, ThumbWidth.forViewMode(headerState.gridMode)) },
                         onOpen = ::onRowOpen,
                         onMore = ::onRowMore,
                         onLongPress = { row -> startSelection(row) },
@@ -229,7 +225,7 @@ class FileTabController(
                 LinNasTheme {
                     FileDetailPane(
                         state = detailState,
-                        thumbUrlOf = { vp -> host.repo.thumbUrl(vp) },
+                        thumbUrlOf = { vp -> host.repo.thumbUrl(vp, ThumbWidth.DETAIL) },
                         onOpen = { e, vp -> openFileAt(e, vp) },
                         onDownload = { e, vp ->
                             host.startDownload(host.repo.rawUrl(vp, true), e.name, TransferStore.KIND_DOWNLOAD)
@@ -295,10 +291,8 @@ class FileTabController(
                     FilesHeaderBar(
                         state = headerState,
                         onCrumb = { vpath -> navigateTo(vpath) },
-                        onGlobalToggle = { toggleGlobalSearch() },
                         onSortClick = { showSortPopup() },
                         onViewToggle = { toggleViewMode() },
-                        onQueryChange = { q -> headerState.query = q; onSearchChanged() },
                         onOpenSearch = { SearchActivity.start(host.context) },
                         onMore = { host.showOverflowMenu() },
                         onSelectAll = { selectAllFiles() },
@@ -311,7 +305,13 @@ class FileTabController(
         root.findViewById<ComposeView>(R.id.files_empty_compose).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                LinNasTheme { if (headerState.empty) FilesEmptyState(Modifier.fillMaxSize()) }
+                LinNasTheme {
+                    if (headerState.empty) FilesEmptyState(
+                        Modifier.fillMaxSize(),
+                        filtered = headerState.filtered,
+                        onClearFilters = { clearFilters(); filterFiles() },
+                    )
+                }
             }
         }
         root.findViewById<ComposeView>(R.id.batch_bar_compose).apply {
@@ -385,7 +385,6 @@ class FileTabController(
                 withContext(Dispatchers.Main) {
                     allRowsPrivate = resp.entries.map { ListRow.FileRow(it) }
                     filterFiles()
-                    headerState.empty = resp.entries.isEmpty()
                     renderCrumbs()
                 }
             } catch (e: Exception) {
@@ -394,17 +393,18 @@ class FileTabController(
         }
     }
 
+    /**
+     * 应用当前的类型 / 大小 / 时间筛选后交给列表。
+     *
+     * 这里**不**做关键词过滤:文件页只有「搜索入口」,关键词检索在 SearchActivity 里完成;
+     * 旧版把搜索历史写进一个没有输入框的隐藏 query 再在这里静默过滤,导致用户点一次历史词后
+     * 每个目录都少文件且没有任何清除入口(A-01)。
+     */
     fun filterFiles() {
-        val raw = headerState.query.trim()
-        val q = raw.lowercase()
-        if (q.length >= 2) host.launch { FavoritesStore.addSearch(ctx, raw) }
-        val byQuery = if (q.isEmpty()) allRowsPrivate else allRowsPrivate.filter {
-            when (it) {
-                is ListRow.Lib -> it.lib.name.lowercase().contains(q)
-                is ListRow.FileRow -> it.e.name.lowercase().contains(q)
-            }
-        }
-        applyAndSubmit(byQuery.filter { rowMatchesFilters(it) })
+        val rows = allRowsPrivate.filter { rowMatchesFilters(it) }
+        applyAndSubmit(rows)
+        // A-14:空态必须按「过滤后」的条数判定;否则筛选无结果时列表空白却不显示空态,像加载失败。
+        headerState.filtered = rows.isEmpty() && allRowsPrivate.isNotEmpty()
         headerState.sortLabel = sortLabelText()
     }
 
@@ -505,13 +505,22 @@ class FileTabController(
 
     private fun onRowMore(row: ListRow, anchor: View) {
         if (row !is ListRow.FileRow) return
+        showRowActionsFor(row.e)
+    }
+
+    /**
+     * 打开一个条目的动作单。
+     *
+     * 文件页行内「⋯」、媒体页长按 / 行尾「⋯」(A-05)与搜索结果长按(A-06)共用这一套动作表,
+     * 避免「两个列表两套语义」;调用方只需给出 [Entry](目录条目也带 vpath)。
+     */
+    fun showRowActionsFor(e: Entry) {
         // 收藏状态是 Room 查询,放协程里取,避免主线程同步 IO(ANR 风险);其余动作表构建都是纯内存。
         host.launch {
-            val e = row.e
             val vp = e.vpath ?: pathState.childPath(e.name)
             val ext = e.name.substringAfterLast('.', "").lowercase()
             val playable = !e.isDir && (ext in FileKinds.VIDEO || ext in FileKinds.AUDIO)
-            val offline = OfflineStore.get(ctx, vp)
+                val offline = withContext(Dispatchers.IO) { OfflineStore.get(ctx, vp) }
             val actions = mutableListOf<Pair<String, () -> Unit>>()
             if (host.canWrite()) {
                 actions += ctx.getString(R.string.action_rename) to { renameDialog(vp, e.name) }
@@ -756,7 +765,7 @@ class FileTabController(
             when {
                 ext in FileKinds.VIDEO || ext in FileKinds.AUDIO -> host.launch {
                     // 已离线缓存则直接播本地文件;字幕走服务端 /api/subtitle。
-                    val local = OfflineStore.localFile(ctx, vp, touch = true)
+                val local = withContext(Dispatchers.IO) { OfflineStore.localFile(ctx, vp, touch = true) }
                     val sub = host.findSubtitle(vp)
                     val url = local?.let { "file://" + it.absolutePath } ?: host.repo.rawUrl(vp)
                     val (pl, idx) = host.playlistFor(vp)
@@ -915,9 +924,10 @@ class FileTabController(
             if (hist.isEmpty()) { host.toast(ctx.getString(R.string.ft_no_search_history)); return@launch }
             val sheet = Sheet(ctx, ctx.getString(R.string.ft_search_history))
             hist.forEach { q ->
+                // 历史词直接进搜索页并预填,不再写回一个隐形的本地过滤状态。
                 sheet.row(R.drawable.ic_history, q, onClick = {
-                    headerState.query = q
-                    onSearchChanged()
+                    sheet.dismiss()
+                    SearchActivity.start(ctx, q)
                 })
             }
             sheet.danger(ctx.getString(R.string.action_clear)) {
@@ -1157,26 +1167,6 @@ class FileTabController(
         val i = c.getColumnIndex(OpenableColumns.SIZE)
         if (i >= 0 && c.moveToFirst()) c.getLong(i) else 0L
     } ?: 0L
-
-    // ---------- 搜索(当前目录 / 全库) ----------
-
-    fun onSearchChanged() {
-        val q = headerState.query.trim()
-        if (!globalSearch || q.isEmpty()) {
-            filterFiles()
-            return
-        }
-        val seq = ++searchSeq
-        handler.postDelayed({
-            if (seq != searchSeq) return@postDelayed
-            host.launch {
-                val hits = try { host.repo.search(q, 200) } catch (_: Exception) { emptyList() }
-                if (seq != searchSeq) return@launch
-                allRowsPrivate = hits.map { ListRow.FileRow(it) }
-                applyAndSubmit(allRowsPrivate)
-            }
-        }, 320)
-    }
 
     // ---------- 移动 / 复制 + 目录选择 ----------
 
@@ -1492,7 +1482,6 @@ class FileTabController(
     private fun setupSortView() {
         headerState.sortLabel = sortLabelText()
         headerState.gridMode = viewMode == "grid"
-        headerState.globalSearch = globalSearch
     }
 
     /** 排序菜单:锚在顶部工具条上,选项与旧实现一致。 */
@@ -1526,14 +1515,6 @@ class FileTabController(
         applyAndSubmit(allRowsPrivate)
     }
 
-    /** 当前目录搜索 / 全库搜索切换。 */
-    private fun toggleGlobalSearch() {
-        globalSearch = !globalSearch
-        headerState.globalSearch = globalSearch
-        host.toast(if (globalSearch) ctx.getString(R.string.ft_global_search_on) else ctx.getString(R.string.ft_dir_search_on))
-        onSearchChanged()
-    }
-
     fun updateDiskInfo() {
         val text = if (!pathState.atRoot) {
             val libId = pathState.path.trimStart('/').substringBefore('/')
@@ -1546,8 +1527,8 @@ class FileTabController(
         diskInfo.text = text
     }
 
-    private fun fmtGB(mb: Long): String = if (mb >= 1024) String.format(Locale.US, "%.1f TB", mb / 1024f / 1024f)
-    else String.format(Locale.US, "%.1f GB", mb / 1024f)
+    /** A-17:顺带修掉这里的判据 —— 原来 mb(GB)>=1024 就进 TB 分支,1.5GB 的盘会显示 `0.0 TB`。 */
+    private fun fmtGB(mb: Long): String = FileFormat.sizeMB(mb)
 
     // ---------- 小工具 ----------
 

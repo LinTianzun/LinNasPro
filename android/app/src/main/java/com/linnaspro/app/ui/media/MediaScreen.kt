@@ -3,6 +3,7 @@ package com.linnaspro.app.ui.media
 import android.widget.ImageView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -115,6 +117,7 @@ class MediaScreenState {
  * @param onHeader 头部交互
  * @param onOpen 点开一个媒体条目
  * @param onOpenFolder 进入子目录
+ * @param onRowMore 长按 / 行尾「⋯」打开该条目的动作单(与文件页同一套动作表)
  * @param onLoadMore 触底加载下一页;错误 / 空态时同时充当「重试」
  * @param onBackPath 路径返回条:回到上一级目录
  */
@@ -127,6 +130,7 @@ fun MediaScreen(
     onHeader: (MediaHeaderAction) -> Unit,
     onOpen: (Entry) -> Unit,
     onOpenFolder: (MediaFolderEntry) -> Unit,
+    onRowMore: (Entry) -> Unit,
     onLoadMore: () -> Unit,
     onBackPath: () -> Unit,
     modifier: Modifier = Modifier,
@@ -188,6 +192,7 @@ fun MediaScreen(
                     thumbUrlOf = thumbUrlOf,
                     onOpen = onOpen,
                     onOpenFolder = onOpenFolder,
+                    onRowMore = onRowMore,
                     onLoadMore = onLoadMore,
                     onTopVisibility = { listTopGone = it },
                 )
@@ -199,6 +204,7 @@ fun MediaScreen(
                     thumbUrlOf = thumbUrlOf,
                     onOpen = onOpen,
                     onOpenFolder = onOpenFolder,
+                    onRowMore = onRowMore,
                     onLoadMore = onLoadMore,
                     onTopVisibility = { listTopGone = it },
                 )
@@ -222,6 +228,7 @@ private fun GridContent(
     thumbUrlOf: (String) -> String,
     onOpen: (Entry) -> Unit,
     onOpenFolder: (MediaFolderEntry) -> Unit,
+    onRowMore: (Entry) -> Unit,
     onLoadMore: () -> Unit,
     onTopVisibility: (Boolean) -> Unit,
 ) {
@@ -269,7 +276,7 @@ private fun GridContent(
                     FolderRow(item.entry, onOpenFolder)
                 }
                 is MediaGridItem.Media -> item(key = "media-${item.entry.vpath ?: index}") {
-                    MediaCell(item.entry, thumbUrlOf, onOpen)
+                    MediaCell(item.entry, thumbUrlOf, onOpen, onRowMore)
                 }
             }
         }
@@ -288,6 +295,7 @@ private fun ListContent(
     thumbUrlOf: (String) -> String,
     onOpen: (Entry) -> Unit,
     onOpenFolder: (MediaFolderEntry) -> Unit,
+    onRowMore: (Entry) -> Unit,
     onLoadMore: () -> Unit,
     onTopVisibility: (Boolean) -> Unit,
 ) {
@@ -320,7 +328,7 @@ private fun ListContent(
                     FolderRow(item.entry, onOpenFolder)
                 }
                 is MediaGridItem.Media -> item(key = "media-${item.entry.vpath ?: index}") {
-                    MediaRow(item.entry, thumbUrlOf, onOpen)
+                    MediaRow(item.entry, thumbUrlOf, onOpen, onRowMore)
                 }
             }
         }
@@ -410,8 +418,14 @@ private fun SectionHeaderRow(folders: Boolean, count: Int) {
 }
 
 /** 网格里的媒体卡片:方形封面 + 文件名(最多两行)+ 视频播放徽标。 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun MediaCell(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Entry) -> Unit) {
+private fun MediaCell(
+    entry: Entry,
+    thumbUrlOf: (String) -> String,
+    onOpen: (Entry) -> Unit,
+    onRowMore: (Entry) -> Unit,
+) {
     val colors = LocalLinNasColors.current
     val vpath = entry.vpath
     val interaction = rememberPressSource()
@@ -421,10 +435,19 @@ private fun MediaCell(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Ent
             .clip(RoundedCornerShape(10.dp))
             // P2:按下时封面轻缩,与文件页网格卡手感一致
             .linPressScale(interaction, pressedScale = 0.955f, pressedAlpha = 0.86f)
-            .clickable(interactionSource = interaction, indication = null) {
-                Haptics.tap(view)
-                onOpen(entry)
-            },
+            // A-05:长按与文件页一致,直接给这个条目的动作单;单击仍是打开。
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = {
+                    Haptics.tap(view)
+                    onOpen(entry)
+                },
+                onLongClick = {
+                    Haptics.longPress(view)
+                    onRowMore(entry)
+                },
+            ),
     ) {
         Box(
             modifier = Modifier
@@ -467,8 +490,14 @@ private fun MediaCell(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Ent
 }
 
 /** 列表里的一行媒体:54dp 方形封面 + 名称 + 扩展名·大小。 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun MediaRow(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Entry) -> Unit) {
+private fun MediaRow(
+    entry: Entry,
+    thumbUrlOf: (String) -> String,
+    onOpen: (Entry) -> Unit,
+    onRowMore: (Entry) -> Unit,
+) {
     val colors = LocalLinNasColors.current
     val vpath = entry.vpath
     val view = LocalView.current
@@ -478,10 +507,19 @@ private fun MediaRow(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Entr
             .clip(RoundedCornerShape(14.dp))
             .background(linCardBackground(raised = true))
             .linPressScale(rememberPressSource(), pressedScale = 0.985f, pressedAlpha = 0.9f)
-            .clickable {
-                Haptics.tap(view)
-                onOpen(entry)
-            }
+            // A-05:与文件页行一致,长按给动作单;行尾另有「⋯」,不用长按也能进。
+            .combinedClickable(
+                interactionSource = rememberPressSource(),
+                indication = null,
+                onClick = {
+                    Haptics.tap(view)
+                    onOpen(entry)
+                },
+                onLongClick = {
+                    Haptics.longPress(view)
+                    onRowMore(entry)
+                },
+            )
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -519,6 +557,15 @@ private fun MediaRow(entry: Entry, thumbUrlOf: (String) -> String, onOpen: (Entr
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+        }
+        // A-05:行尾「⋯」——不必长按也能进动作单(与文件页行的发现性一致)。
+        IconButton(onClick = { Haptics.tap(view); onRowMore(entry) }) {
+            Icon(
+                painter = painterResource(R.drawable.ic_more),
+                contentDescription = stringResource(R.string.action_more),
+                tint = colors.textDim,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

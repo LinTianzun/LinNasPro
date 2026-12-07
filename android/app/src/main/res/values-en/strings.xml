@@ -111,11 +111,14 @@
     <string name="settings_vault">Vault</string>
     <string name="settings_version_check">Check for updates</string>
     <string name="settings_wol">Wake on LAN</string>
-    <string name="files_global">All libraries</string>
     <string name="files_toggle_view">Toggle view</string>
-    <string name="files_search_global">Search all libraries</string>
-    <string name="files_search_current">Search this folder</string>
     <string name="files_empty_title">Nothing here yet</string>
+    <string name="files_empty_filtered_title">No matching files</string>
+    <string name="files_empty_filtered_hint">Try loosening the type, size or time filters</string>
+    <string name="trash_sort_name">By name</string>
+    <string name="trash_sort_size">By size</string>
+    <string name="search_action_open">Open</string>
+    <string name="search_action_open_parent">Open containing folder</string>
     <string name="files_empty_hint">Tap the upload button at the bottom right to add files here.</string>
     <string name="files_selected_count">%1$d selected</string>
     <string name="action_select_all">Select all</string>
@@ -849,8 +852,6 @@
     <string name="ft_sort_by_time">By time</string>
     <string name="ft_sort_to_desc">Sort descending</string>
     <string name="ft_sort_to_asc">Sort ascending</string>
-    <string name="ft_global_search_on">Searching the whole library</string>
-    <string name="ft_dir_search_on">Searching the current folder</string>
     <string name="ft_disk_free">%1$s · %2$s free</string>
     <string name="ft_total_free">%1$s free in total</string>
     <string name="ft_remove_word">Remove</string>
@@ -1504,7 +1505,6 @@
     <string name="search_result_count">%1$d results</string>
     <string name="search_retry">Retry</string>
     <string name="search_failed">Search failed</string>
-    <string name="search_dir_hint">Folder path copied — browse it in Files</string>
     <!-- C4 search enhancements (1.9.57): type / library filters, grouped results, per-item history delete, empty and loading hints -->
     <string name="search_filter_type">Type</string>
     <string name="search_filter_lib">Library</string>

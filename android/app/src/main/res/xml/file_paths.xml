@@ -1,10 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- FileProvider 可共享/可打开的应用私有目录(v1.8.0 下载中心)。 -->
+<!--
+  FileProvider 对外暴露的应用私有目录(v1.9.92 起按用途收窄)。
+
+  历史版本暴露过 files-path "." 与 cache-path "."，等于把 filesDir / cacheDir 整棵树
+  (含 image_cache 缩略图、vault_dl 临时文件)都交了出去。现在只保留确实需要共享的子目录，
+  新增共享文件时必须落到下列目录之一，并同步更新 TransferTabController.fileProviderToFile 的映射。
+-->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 下载中心:外部私有下载目录(TransferService / 离线缓存打开) -->
     <external-files-path name="downloads" path="Download/" />
-    <files-path name="internal" path="." />
+    <!-- 离线缓存 -->
     <external-files-path name="offline" path="offline/" />
-    <cache-path name="cache" path="." />
+    <!-- 无外部存储时的内部下载目录(DownloadSaver 回退路径) -->
+    <files-path name="internal" path="Download/" />
+    <!-- 临时分享物:图片另存、当前安装包分享 -->
+    <cache-path name="share" path="share/" />
+    <!-- 应用内更新包(下载 → 安装器读取) -->
+    <cache-path name="update" path="update/" />
     <!-- Android 9 及以下保存到公共「下载/LinNasPro」后打开用 -->
     <external-path name="public_downloads" path="Download/LinNasPro/" />
 </paths>

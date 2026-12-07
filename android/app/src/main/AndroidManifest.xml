@@ -36,6 +36,7 @@
         android:localeConfig="@xml/locales_config"
         android:icon="@drawable/ic_launcher_vec"
         android:theme="@style/Theme.LinNasPro"
+        android:allowBackup="false"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"

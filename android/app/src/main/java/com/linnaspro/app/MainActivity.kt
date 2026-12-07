@@ -47,6 +47,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -211,6 +212,9 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // B0 度量:首帧布局完成后标记「可交互」,logcat 里 `Fully drawn` 一条即给出冷启动到底多久,
+        // 与 StrictMode 的违规日志一起作为 B4 性能改造的前后对比口径。
+        binding.root.post { reportFullyDrawn() }
 
         // Phase A3b:媒体 / 传输 / 设置 / 文件 Tab 的视图绑定与交互搬进各自 Controller
         val tabRoot = binding.root
@@ -271,7 +275,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         // 主题即时生效:设置页(新版 PreferencesActivity / 旧设置页)落盘新主题后,回到本页时
         // 比对一次持久化索引,与当前实例实际应用的不一致就重建,不需要退出 App。
         if (applyThemeIfChanged()) return
-        transferTab.startPolling()
+        // B4:传输页 1Hz 轮询只在传输 Tab 可见时启动(原来任何 Tab 都在每秒唤醒)。
+        if (bottomTab == Tab.Transfers) transferTab.startPolling()
         // 设置页(独立 Activity)里扫码 / 换了服务器:回到本页自动重连。
         if (ServerConfig.baseUrl != lastKnownBaseUrl) {
             lastKnownBaseUrl = ServerConfig.baseUrl
@@ -399,6 +404,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             Tab.Me -> refreshMeDisks()
             Tab.Files -> Unit
         }
+        // B4:离开传输 Tab 就停掉 1Hz 轮询与任务流,不再整页空转。
+        if (tab == Tab.Transfers) transferTab.startPolling() else transferTab.stopPolling()
     }
 
     /** P3:页面切换动效。可见时 200ms ease-out 淡入 + 12dp 上移;不可见直接 GONE。 */
@@ -440,7 +447,13 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun onHomeQuick(q: HomeQuick) {
         when (q) {
             HomeQuick.Files -> selectTab(1)
-            HomeQuick.Media, HomeQuick.Photos -> selectTab(2)
+            HomeQuick.Media -> selectTab(2)
+            // A-03:「照片」必须落到图片类型。旧实现与「媒体」共用同一个分支,
+            // 点进去是默认的 video 列表,是最容易被当成 bug 的入口错误。
+            HomeQuick.Photos -> {
+                mediaTab.setType("image")
+                selectTab(2)
+            }
             HomeQuick.Transfers -> selectTab(3)
             HomeQuick.Vault -> startActivity(Intent(this, VaultActivity::class.java))
             HomeQuick.Space -> startActivity(Intent(this, SpaceActivity::class.java))
@@ -692,14 +705,19 @@ class MainActivity : AppCompatActivity(), TabHost {
                 connMachine.on(ConnEvent.LibsResult(false, ServerConfig.multiUser, e.message)).executeConnEffects()
                 return@launch
             }
-            val loadedDisks = repo.disks()
-            mServerVersion = repo.version()
+            // B4:disks / version / serverName 与 libs 无依赖,并发取 —— 原来 5 个请求严格串行。
+            val disksDeferred = async { repo.disks() }
+            val versionDeferred = async { repo.version() }
+            val nameDeferred = async { repo.serverName() }
+            mServerVersion = versionDeferred.await()
             // 服务端自定义显示名(如「客厅NAS」):缓存后用于替代 IP 展示。
-            val remoteName = repo.serverName()
+            val remoteName = nameDeferred.await()
+            val loadedDisks = disksDeferred.await()
             if (remoteName.isNotBlank()) Prefs.setServerName(ServerConfig.baseUrl, remoteName)
             withContext(Dispatchers.Main) {
                 mLibs = loadedLibs
-                refreshMeDisks()
+                // B4:直接用已经拉到的 disks,不再多发一次 /api/disks(冷启动共 3 次 → 1 次)。
+                meDisks.value = com.linnaspro.app.ui.me.meDiskRows(loadedLibs, loadedDisks)
                 disksList = loadedDisks
                 connMachine.on(ConnEvent.LibsResult(true, ServerConfig.multiUser)).executeConnEffects()
                 if (fileTab.atRoot) fileTab.showRoot() else fileTab.loadDir()
@@ -727,20 +745,26 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     /** 浏览已缓存的图片(本地 file://,无网也能看)。 */
     override fun openOfflineGallery(cur: OfflineStore.Item) {
-        val items = OfflineStore.all(this).filter {
-            it.name.substringAfterLast('.', "").lowercase() in FileKinds.IMAGE
+        // B5:全表扫描 + N 次 stat 全放 IO 线程,主线程只做一次跳转。
+        lifecycleScope.launch {
+            val (vpaths, names, urls) = withContext(Dispatchers.IO) {
+                val items = OfflineStore.all(this@MainActivity).filter {
+                    it.name.substringAfterLast('.', "").lowercase() in FileKinds.IMAGE
+                }
+                val vp = ArrayList<String>()
+                val nm = ArrayList<String>()
+                val us = ArrayList<String>()
+                for (item in items) {
+                    val f = OfflineStore.localFile(this@MainActivity, item.vpath) ?: continue
+                    vp.add(item.vpath)
+                    nm.add(item.name)
+                    us.add("file://" + f.absolutePath)
+                }
+                Triple(vp, nm, us)
+            }
+            if (vpaths.isEmpty()) { toast(getString(R.string.ui_no_cached_images_to_browse)); return@launch }
+            ImageActivity.start(this@MainActivity, vpaths, names, urls, vpaths.indexOf(cur.vpath).coerceAtLeast(0))
         }
-        val vpaths = ArrayList<String>()
-        val names = ArrayList<String>()
-        val urls = ArrayList<String>()
-        for (item in items) {
-            val f = OfflineStore.localFile(this, item.vpath) ?: continue
-            vpaths.add(item.vpath)
-            names.add(item.name)
-            urls.add("file://" + f.absolutePath)
-        }
-        if (vpaths.isEmpty()) { toast(getString(R.string.ui_no_cached_images_to_browse)); return }
-        ImageActivity.start(this, vpaths, names, urls, vpaths.indexOf(cur.vpath).coerceAtLeast(0))
     }
 
     /** P2:从当前浏览上下文(目录列表/全局搜索/媒体页)构建可播放列表,返回 (JSON 数组, 当前下标)。 */
@@ -821,6 +845,10 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     override fun showOverflowMenu() {
         showTopMenu(binding.pageFiles)
+    }
+
+    override fun showEntryActions(e: com.linnaspro.app.Entry) {
+        if (::fileTab.isInitialized) fileTab.showRowActionsFor(e)
     }
 
     /** v1.8.0 下载保存位置:用系统文件夹选择器(SAF)让用户直接选手机里的目录。 */

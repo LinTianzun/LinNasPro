@@ -70,8 +70,10 @@ class OfflineCacheActivity : ComponentActivity() {
                     },
                     onClearAll = {
                         OfflineDownloader.pauseAll(this)
-                        OfflineStore.clearAll(this)
-                        refresh()
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { OfflineStore.clearAll(this@OfflineCacheActivity) }
+                            refresh()
+                        }
                     },
                     onPause = { row ->
                         OfflineDownloader.pause(this, row.vpath)
@@ -139,8 +141,10 @@ class OfflineCacheActivity : ComponentActivity() {
         }
     }
 
-    /** 把队列 + 容量 + 偏好汇总到 UI 状态里（用户操作后走这个，主线程同步采集）。 */
-    private fun refresh() = applyFrame(collectFrame())
+    /** 把队列 + 容量 + 偏好汇总到 UI 状态里（B5 起采集统一放 IO，主线程只应用一帧）。 */
+    private fun refresh() {
+        lifecycleScope.launch { refreshOffMain() }
+    }
 
     /**
      * E1：轮询专用刷新——采集（两次 Room 查询 + 偏好读取 + 行文案格式化）挪到 IO 线程，

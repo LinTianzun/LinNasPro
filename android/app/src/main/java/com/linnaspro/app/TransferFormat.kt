@@ -9,17 +9,8 @@ import java.util.Locale
  */
 object TransferFormat {
 
-    fun size(bytes: Long): String {
-        if (bytes < 1024) return "$bytes B"
-        val units = arrayOf("KB", "MB", "GB", "TB")
-        var v = bytes.toDouble() / 1024
-        var i = 0
-        while (v >= 1024 && i < units.size - 1) {
-            v /= 1024
-            i++
-        }
-        return String.format(Locale.US, "%.1f %s", v, units[i])
-    }
+    /** A-17:体积文案只有一份实现 —— 见 [FileFormat.size]。 */
+    fun size(bytes: Long): String = FileFormat.size(bytes)
 
     fun speed(bytesPerSec: Long): String =
         if (bytesPerSec <= 0) "--" else size(bytesPerSec) + "/s"

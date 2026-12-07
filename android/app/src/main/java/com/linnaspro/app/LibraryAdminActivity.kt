@@ -338,16 +338,8 @@ class LibraryAdminActivity : ScreenScaffold() {
         return ((d.totalMB - d.freeMB).toDouble() / d.totalMB).toFloat().coerceIn(0f, 1f)
     }
 
-    /** MB → 「1.2 TB / 812 GB / 123 MB」,与主界面 fmtGB 同口径(1024 进制)。 */
-    private fun formatBytes(mb: Long): String {
-        if (mb <= 0) return "0 MB"
-        val tb = mb / 1024.0 / 1024.0
-        return when {
-            tb >= 1 -> String.format(java.util.Locale.US, "%.1f TB", tb)
-            mb >= 1024 -> String.format(java.util.Locale.US, "%.0f GB", mb / 1024.0)
-            else -> "$mb MB"
-        }
-    }
+    /** A-17:与主界面同口径 —— 见 [FileFormat.sizeMB]。 */
+    private fun formatBytes(mb: Long): String = FileFormat.sizeMB(mb)
 
     private fun showEdit(lib: Library) {
         val sheet = Sheet(this, getString(R.string.lib_edit_title, lib.name))

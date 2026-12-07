@@ -25,6 +25,8 @@ object Downloads {
                 "User-Agent",
                 DeviceUserAgent.build(Prefs.versionName(), Build.MODEL, Build.VERSION.RELEASE),
             )
+            // B7:系统下载器拿不到 OkHttp 拦截器,令牌只能显式加在请求头上。
+            .addRequestHeader("X-Token", ServerConfig.sessionToken.ifBlank { ServerConfig.token })
             .setTitle(safe)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(ctx, dir, safe)

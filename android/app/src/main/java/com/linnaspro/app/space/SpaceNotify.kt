@@ -190,6 +190,8 @@ class SpaceNotifyWorker(appContext: Context, params: WorkerParameters) : Worker(
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
+            // 对话正文属于私密内容:锁屏上只提示「有新消息」,不展示正文。
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .build()
         NotificationManagerCompat.from(ctx).notify(NOTIFICATION_ID, notification)
     }

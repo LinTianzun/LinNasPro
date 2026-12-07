@@ -441,10 +441,8 @@ class StorageActivity : ScreenScaffold() {
         }
     }
 
-    private fun formatGB(gb: Double): String = when {
-        gb >= 1024 -> String.format(java.util.Locale.US, "%.2f TB", gb / 1024)
-        else -> String.format(java.util.Locale.US, "%.0f GB", gb)
-    }
+    /** A-17:体积文案只有一份实现 —— 见 [com.linnaspro.app.FileFormat.sizeMB]。 */
+    private fun formatGB(gb: Double): String = com.linnaspro.app.FileFormat.sizeMB(gb * 1024.0)
 
     @Composable
     private fun CardHead(title: String, sub: String) {

@@ -189,14 +189,22 @@ internal fun LinNasProClient.spaceCleanup(all: Boolean = true): SpaceCleanupResp
     )
 }
 
-/** 附件直链(含 ?token=),可直接交给 Coil / DownloadManager。 */
+/** 附件直链(令牌由 X-Token 头携带),可直接交给 Coil / DownloadManager。 */
 
-/** 附件直链(含 ?token=),可直接交给 Coil / DownloadManager。 */
-internal fun LinNasProClient.spaceAttachmentUrl(id: String, download: Boolean = false): String =
+/** 附件直链(令牌由 X-Token 头携带),可直接交给 Coil / DownloadManager。 */
+/**
+ * 附件直链。B7:令牌走 X-Token 头,URL 里不再带 ?token=。
+ * [withToken] 仅供「把 URL 交给无法自定义请求头的第三方组件」(如 ACTION_VIEW 外部应用)。
+ */
+internal fun LinNasProClient.spaceAttachmentUrl(
+    id: String,
+    download: Boolean = false,
+    withToken: Boolean = false,
+): String =
     url("/api/space/attachment", buildMap {
         put("id", id)
         if (download) put("dl", "1")
-    }, withToken = true)
+    }, withToken = withToken)
 
 /** 把附件显式保存到普通存储库目录,返回实际文件名。 */
 
@@ -256,7 +264,7 @@ internal fun LinNasProClient.spaceUpload(
             }
             val body: RequestBody = buffer.toRequestBody("application/octet-stream".toMediaType(), 0, chunkLen)
             val req = Request.Builder()
-                .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString()), withToken = true))
+                .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString())))
                 .post(body).build()
             http.newCall(req).execute().use { resp ->
                 val text = resp.body?.string() ?: ""

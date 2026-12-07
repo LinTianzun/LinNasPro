@@ -298,12 +298,8 @@ fun backupSummaryOf(
     )
 }
 
-/** MB → 展示文本(「1.23 TB」/「456 GB」/「78 MB」);仅供 UI,单位不翻译。 */
-fun sizeTextMB(mb: Double): String = when {
-    mb >= 1024.0 * 1024.0 -> String.format(java.util.Locale.US, "%.2f TB", mb / 1024.0 / 1024.0)
-    mb >= 1024.0 -> String.format(java.util.Locale.US, "%.1f GB", mb / 1024.0)
-    else -> String.format(java.util.Locale.US, "%.0f MB", mb)
-}
+/** MB → 展示文本;A-17 起与文件列表/传输页共用 [com.linnaspro.app.FileFormat.sizeMB],单位不翻译。 */
+fun sizeTextMB(mb: Double): String = com.linnaspro.app.FileFormat.sizeMB(mb)
 
 /** 「不在媒体库展示」判定:libs 中任一条目的 mediaHide 前缀命中 vpath 即视为隐藏(大小写不敏感)。 */
 fun isMediaHidden(libs: List<com.linnaspro.app.Library>, vpath: String): Boolean {

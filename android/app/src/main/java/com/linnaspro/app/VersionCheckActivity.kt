@@ -413,7 +413,7 @@ class VersionCheckActivity : ScreenScaffold() {
         if (!srcFile.exists() || srcFile.length() <= 0) return null
         val local = readLocalVersion()
         val verName = safeName(local.first.substringBefore(" ("))
-        val dest = java.io.File(cacheDir, "linnaspro-share-$verName.apk")
+        val dest = java.io.File(shareDir(), "linnaspro-share-$verName.apk")
         if (dest.exists()) dest.delete()
         return try {
             java.io.FileInputStream(srcFile).use { input ->
@@ -491,13 +491,19 @@ class VersionCheckActivity : ScreenScaffold() {
         }
     }
 
+    /** 授权分享用的临时目录:FileProvider 只暴露 cacheDir 下的 share/ 与 update/(见 res/xml/file_paths.xml)。 */
+    private fun shareDir(): File = File(cacheDir, "share").apply { mkdirs() }
+
+    /** 更新包下载目录;与 share/ 分开,避免安装包被当作可分享文件。 */
+    private fun updateDir(): File = File(cacheDir, "update").apply { mkdirs() }
+
     /**
      * 清理缓存目录里的历史更新包(linnaspro-update*.apk),可排除本次目标文件。
      * 只删非空文件;失败静默,避免影响下载/安装主流程。
      */
     private fun cleanCachedUpdateApks(except: File? = null) {
         try {
-            cacheDir.listFiles()?.forEach { f ->
+            updateDir().listFiles()?.forEach { f ->
                 if (f.isFile &&
                     f.name.startsWith("linnaspro-update") &&
                     (except == null || f.absolutePath != except.absolutePath) &&
@@ -540,7 +546,7 @@ class VersionCheckActivity : ScreenScaffold() {
             val body = resp.body ?: throw IllegalStateException(getString(R.string.vc_empty_response))
             val total = body.contentLength()
             // 文件名按版本唯一化:不同版本落到不同文件,避免安装器/PackageInstaller 复用同一 content URI 对应的旧包。
-            val out = File(cacheDir, "linnaspro-update-${ver.code}-${safeName(ver.name)}.apk")
+            val out = File(updateDir(), "linnaspro-update-${ver.code}-${safeName(ver.name)}.apk")
             // 顺势清掉其它历史更新包(排除本次目标),防止旧包残留被安装器再次复用。
             cleanCachedUpdateApks(except = out)
             if (out.exists()) out.delete()
@@ -682,14 +688,15 @@ class VersionCheckActivity : ScreenScaffold() {
         toast(getString(R.string.vc_link_copied))
     }
 
-    /** GET {baseUrl}/api/app/version?token=...,自行拼 URL(不改 LinNasProClient)。 */
+    /** GET {baseUrl}/api/app/version,自行拼 URL(不改 LinNasProClient);B7 起令牌走 X-Token 头。 */
     private fun fetchVersion(): ServerVer {
         var base = ServerConfig.baseUrl.trimEnd('/')
         if (base.isBlank()) throw ApiException(getString(R.string.vc_no_server_config))
         if (!base.startsWith("http")) base = "http://$base"
         val token = ServerConfig.sessionToken.ifBlank { ServerConfig.token }
-        val q = if (token.isBlank()) "" else "?token=" + URLEncoder.encode(token, "UTF-8")
-        val req = Request.Builder().url("$base/api/app/version$q").get().build()
+        val req = Request.Builder().url("$base/api/app/version").get().apply {
+            if (token.isNotBlank()) header("X-Token", token)
+        }.build()
         http.newCall(req).execute().use { resp ->
             val body = resp.body?.string() ?: ""
             when {

@@ -29,7 +29,6 @@ import com.linnaspro.app.TransferStore
 import com.linnaspro.app.UiPrefs
 import com.linnaspro.app.upload.UploadService
 import com.linnaspro.app.FileKinds
-import com.linnaspro.app.Downloads
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.data.ServerTask
 import com.linnaspro.app.ui.transfers.RowAction
@@ -110,8 +109,11 @@ class TransferTabController(
 
     // Phase A3c:每秒轮询收进本控制器(原 MainActivity.poller),随 onResume/onPause 启停。
     private val handler = Handler(Looper.getMainLooper())
+    /** B4:轮询是否处于「该跑」的状态(仅在传输 Tab 可见时为 true)。 */
+    private var polling = false
     private val poller = object : Runnable {
         override fun run() {
+            if (!polling) return
             if (shouldRefresh()) refresh() else stopTaskStream()
             handler.postDelayed(this, 1000)
         }
@@ -177,12 +179,14 @@ class TransferTabController(
 
     /** 开始每秒轮询(在 onResume 调用;幂等,先移除旧回调)。 */
     fun startPolling() {
+        polling = true
         handler.removeCallbacks(poller)
         handler.post(poller)
     }
 
     /** 停止每秒轮询(在 onPause 调用)。 */
     fun stopPolling() {
+        polling = false
         handler.removeCallbacks(poller)
         stopTaskStream()
     }
@@ -205,6 +209,8 @@ class TransferTabController(
                     val downloads = withContext(Dispatchers.IO) { TransferStore.all(ctx) }
                     renderOffline(offs)
                     renderDownloads(downloads)
+                    // 行数刚变过,统计卡立即跟上,不用等下一次 1Hz 轮询。
+                    updateStatusCard()
                 } finally {
                     dbRefreshing = false
                 }
@@ -459,19 +465,19 @@ class TransferTabController(
         val d = downloadByKey[key] ?: return
         when (action) {
             RowAction.OPEN -> openTransferFile(d)
-            RowAction.RESUME -> {
+            RowAction.RESUME -> host.launch {
                 TransferService.resume(ctx, d.id)
                 refresh()
             }
-            RowAction.PAUSE -> {
+            RowAction.PAUSE -> host.launch {
                 TransferService.pause(ctx, d.id)
                 refresh()
             }
             RowAction.DELETE -> confirmDeleteDownload(d)
-            RowAction.CANCEL -> {
+            RowAction.CANCEL -> host.launch {
                 // 未完成的下载:只取消任务并移除记录(本地仅有 .part 临时文件,不涉及用户文件)
                 TransferService.cancel(ctx, d.id)
-                TransferStore.remove(ctx, d.id)
+                withContext(Dispatchers.IO) { TransferStore.remove(ctx, d.id) }
                 refresh()
             }
             else -> return
@@ -481,6 +487,9 @@ class TransferTabController(
     /** 上次 IO 取到的离线缓存条目数(避免在刷新回调里再查一次 Room)。 */
     private var lastOfflineCount = 0
 
+    /** 上次渲染的 TransferService 下载行数。统计卡与下方「下载」分区同源,不再读系统 DownloadManager。 */
+    private var lastDownloadsCount = 0
+
     /** 四源概览:活动任务数 + 每源条目数(总览卡)。 */
     private fun updateStatusCard() {
         val uploads = UploadService.progress.values.count {
@@ -488,7 +497,10 @@ class TransferTabController(
                 it.state == UploadService.ST_PAUSED
         }
         val offline = lastOfflineCount
-        val downloads = Downloads.tasks(ctx).size
+        // A-04:统计卡原来取 Downloads.tasks(系统 DownloadManager 的 linnas_dl 记录),
+        // 那批记录只有「对话空间附件」在用,和下方按 TransferStore 渲染的下载列表不是同一批数据,
+        // 所以会出现「传了 3 个文件卡片显示 0」或「卡片 2 而列表为空」。统一以 TransferStore 为准。
+        val downloads = lastDownloadsCount
         val stats = TransferStats(uploads = uploads, downloads = downloads, offline = offline)
         if (screenState.stats != stats) screenState.stats = stats
     }
@@ -536,6 +548,7 @@ class TransferTabController(
     // ---------- 下载区 ----------
 
     private fun renderDownloads(downloads: List<TransferStore.Item>) {
+        lastDownloadsCount = downloads.size
         // 速度文案(含完成项按耗时算出的平均速度)与目标目录名一起参与行模型比较。
         val speeds = downloads.map { downloadSpeedText(it) }
         downloadSpeeds.keys.retainAll(downloads.mapTo(HashSet()) { it.id })
@@ -587,11 +600,13 @@ class TransferTabController(
             kind = kind,
             treeUri = UiPrefs.downloadTreeUri(ctx),
         )
-        TransferService.enqueue(ctx, item)
-        val dest = UiPrefs.downloadTreeName(ctx).ifBlank { ctx.getString(R.string.ui_app_private_folder) }
-        host.toast("开始下载 $name → $dest")
-        host.selectTab(3)
-        refresh()
+        host.launch {
+            TransferService.enqueue(ctx, item)
+            val dest = UiPrefs.downloadTreeName(ctx).ifBlank { ctx.getString(R.string.ui_app_private_folder) }
+            host.toast("开始下载 $name → $dest")
+            host.selectTab(3)
+            refresh()
+        }
     }
 
     /** v1.8.0 打开已完成的下载文件(content:// 走系统查看器,file:// 走 FileProvider)。 */
@@ -670,25 +685,29 @@ class TransferTabController(
 
     /** P1:离线缓存开关(缓存到手机 / 移除缓存)。由文件 Tab 的「更多」菜单调用。 */
     fun toggleOffline(vp: String, e: com.linnaspro.app.Entry) {
-        when (OfflineStore.get(ctx, vp)?.status) {
-            OfflineStore.ST_DONE -> {
-                val sheet = Sheet(ctx, "移除离线缓存", "删除本机缓存的「${e.name}」?服务器上的文件不受影响。")
-                sheet.danger("删除") {
-                    sheet.dismiss()
-                    // 若之前另存到了下载目录,SAF 副本也一并删除
-                    OfflineStore.get(ctx, vp)?.savedUri?.takeIf { it.isNotBlank() }?.let { deleteLocalUri(it) }
-                    OfflineStore.remove(ctx, vp)
-                    host.toast(ctx.getString(R.string.ui_offline_cache_removed))
+        // B5:状态查询 / 删除都放 IO,主线程只负责弹面板。
+        host.launch {
+            val item = withContext(Dispatchers.IO) { OfflineStore.get(ctx, vp) }
+            when (item?.status) {
+                OfflineStore.ST_DONE -> {
+                    val sheet = Sheet(ctx, "移除离线缓存", "删除本机缓存的「${e.name}」?服务器上的文件不受影响。")
+                    sheet.danger("删除") {
+                        sheet.dismiss()
+                        host.launch {
+                            // 若之前另存到了下载目录,SAF 副本也一并删除
+                            item?.savedUri?.takeIf { it.isNotBlank() }?.let { deleteLocalUri(it) }
+                            withContext(Dispatchers.IO) { OfflineStore.remove(ctx, vp) }
+                            host.toast(ctx.getString(R.string.ui_offline_cache_removed))
+                        }
+                    }
+                    sheet.tonal("取消") { sheet.dismiss() }
+                    sheet.show()
                 }
-                sheet.tonal("取消") { sheet.dismiss() }
-                sheet.show()
-            }
-            OfflineStore.ST_DOWNLOADING, OfflineStore.ST_PAUSED -> {
-                host.toast(ctx.getString(R.string.ui_already_offline_downloading_manage_it))
-                host.selectTab(3)
-            }
-            else -> {
-                host.launch {
+                OfflineStore.ST_DOWNLOADING, OfflineStore.ST_PAUSED -> {
+                    host.toast(ctx.getString(R.string.ui_already_offline_downloading_manage_it))
+                    host.selectTab(3)
+                }
+                else -> {
                     if (OfflineDownloader.start(ctx, vp, e.name, e.size)) {
                         host.toast("开始离线缓存:${e.name}")
                         host.selectTab(3)
@@ -736,7 +755,10 @@ class TransferTabController(
         val base = when (segs[0]) {
             "downloads" -> File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Download")
             "offline" -> File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "offline")
-            "internal" -> ctx.filesDir
+            // 根路径是 Download/(v1.9.92 起收窄),URI 里不再带 Download 段。
+            "internal" -> File(ctx.filesDir, "Download")
+            // v1.9.92 起 cacheDir 只暴露这两个子目录;旧记录可能仍是 "cache" 根。
+            "share", "update" -> ctx.cacheDir
             "cache" -> ctx.cacheDir
             else -> return null
         }
@@ -748,16 +770,18 @@ class TransferTabController(
         val sheet = Sheet(ctx, "删除「${d.title}」?", ctx.getString(R.string.ui_the_download_record_and_the))
         sheet.danger("删除") {
             sheet.dismiss()
-            if (d.state != TransferStore.ST_DONE) TransferService.cancel(ctx, d.id)
-            deleteLocalUri(d.localUri)
-            // 私有目录下载中断留下的 .part 残留一起清掉
-            if (d.treeUri.isBlank()) {
-                val part = TransferService.partFile(ctx, d.fileName.ifBlank { d.title })
-                if (part.exists()) part.delete()
+            host.launch {
+                if (d.state != TransferStore.ST_DONE) TransferService.cancel(ctx, d.id)
+                deleteLocalUri(d.localUri)
+                // 私有目录下载中断留下的 .part 残留一起清掉
+                if (d.treeUri.isBlank()) {
+                    val part = TransferService.partFile(ctx, d.fileName.ifBlank { d.title })
+                    if (part.exists()) part.delete()
+                }
+                withContext(Dispatchers.IO) { TransferStore.remove(ctx, d.id) }
+                refresh()
+                host.toast("已删除")
             }
-            TransferStore.remove(ctx, d.id)
-            refresh()
-            host.toast("已删除")
         }
         sheet.tonal("取消") { sheet.dismiss() }
         sheet.show()
@@ -773,11 +797,13 @@ class TransferTabController(
         )
         sheet.danger(if (done) "移除" else ctx.getString(R.string.ui_cancel_download)) {
             sheet.dismiss()
-            if (!done) OfflineDownloader.cancel(ctx, o.vpath)  // 内部已取消任务并移除记录
-            if (o.savedUri.isNotBlank()) deleteLocalUri(o.savedUri)
-            OfflineStore.remove(ctx, o.vpath)                   // 删 offline 目录文件 + .part + 记录
-            refresh()
-            host.toast(ctx.getString(R.string.ui_cache_removed))
+            host.launch {
+                if (!done) OfflineDownloader.cancel(ctx, o.vpath)  // 内部已取消任务并移除记录
+                if (o.savedUri.isNotBlank()) deleteLocalUri(o.savedUri)
+                withContext(Dispatchers.IO) { OfflineStore.remove(ctx, o.vpath) }  // 删 offline 目录文件 + .part + 记录
+                refresh()
+                host.toast(ctx.getString(R.string.ui_cache_removed))
+            }
         }
         sheet.tonal("取消") { sheet.dismiss() }
         sheet.show()

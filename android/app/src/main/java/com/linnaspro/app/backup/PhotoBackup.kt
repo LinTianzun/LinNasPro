@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -216,10 +217,16 @@ object BackupCommandScheduler {
     fun setLastHandledAt(ctx: Context, v: Long) = sp(ctx).edit().putLong(K_LAST_AT, v).apply()
 
     fun schedule(ctx: Context) {
+        // B4:原来 CONNECTED 让蜂窝也会跑 + 无退避;改为仅在非计费网络、电量不低时跑,
+        // 并给失败加指数退避,避免弱网下 15 分钟一次无谓唤醒与流量。
         val req = PeriodicWorkRequestBuilder<BackupCommandWorker>(15, TimeUnit.MINUTES)
             .setConstraints(
-                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(),
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.UNMETERED)
+                    .setRequiresBatteryNotLow(true)
+                    .build(),
             )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(ctx)
             .enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, req)

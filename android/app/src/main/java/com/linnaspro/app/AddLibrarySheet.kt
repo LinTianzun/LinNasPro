@@ -223,13 +223,5 @@ fun AppCompatActivity.showAddLibrarySheet(onAdded: () -> Unit = {}) {
     reload()
 }
 
-/** MB → 「1.2 TB / 812 GB / 123 MB」,与主界面同口径(1024 进制)。 */
-private fun formatMb(mb: Long): String {
-    if (mb <= 0) return "0 MB"
-    val tb = mb / 1024.0 / 1024.0
-    return when {
-        tb >= 1 -> String.format(java.util.Locale.US, "%.1f TB", tb)
-        mb >= 1024 -> String.format(java.util.Locale.US, "%.0f GB", mb / 1024.0)
-        else -> "$mb MB"
-    }
-}
+/** A-17:与主界面同口径 —— 见 [com.linnaspro.app.FileFormat.sizeMB]。 */
+private fun formatMb(mb: Long): String = com.linnaspro.app.FileFormat.sizeMB(mb)

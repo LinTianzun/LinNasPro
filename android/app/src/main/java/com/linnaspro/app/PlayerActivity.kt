@@ -75,8 +75,9 @@ class PlayerActivity : AppCompatActivity(), PlayerHost {
     // ---------- 生命周期 ----------
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // 主题先于 super 设置,确保控件解析主题属性色
-        setTheme(ThemeStore.styleRes(this))
+        // 播放页固定用清单里声明的 Theme.LinNasPro.Player(纯黑),不再 setTheme(ThemeStore.styleRes)。
+        // 之前那行会把这个 style 覆盖成当前主题,切到浅色主题后状态栏压一条浅色在纯黑画面上。
+        // 该 style 里补齐了 lInk / lText / lPrimary 等主题属性,Compose 侧取色不会再落到兜底灰。
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 

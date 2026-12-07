@@ -245,6 +245,9 @@ fun FilesList(
 ) {
     val showExtras = onExtra != null && state.basePath.isEmpty() && !state.selecting
     val retryFailed = onRetryFailedUploads
+    // B4:行分区只算一次 —— 原来在 Lazy scope 的 lambda 里现算,每次重组都要分配两个新 List
+    // (2000 项的目录 = 每次重组 2 个 2000 元素列表)。
+    val (libRows, fileRows) = remember(state.rows) { state.rows.partition { it is ListRow.Lib } }
     if (state.gridMode) {
         // P3:间距交给网格(8dp),卡片只留 4dp 外沿 —— 原来"卡 8dp + 页面 16dp"造成边缘 24dp 的大空白,
         // 两列格子被压窄,首屏能看到的文件更少。
@@ -271,17 +274,16 @@ fun FilesList(
                 item(key = "readonly-banner") { ReadOnlyBanner() }
             }
             // 存储库在网格模式下仍按整行展示(它有自己的三行信息结构,不能塞进两列格子)
-            val libRows = state.rows.filterIsInstance<ListRow.Lib>()
             if (libRows.isNotEmpty()) {
                 item(key = "libs", span = { GridItemSpan(maxLineSpan) }) {
                     Column {
                         libRows.forEach { row ->
-                            LibCard(row = row, state = state, onOpen = onOpen, onMore = onMore, onLongPress = onLongPress)
+                            LibCard(row = row as ListRow.Lib, state = state, onOpen = onOpen, onMore = onMore, onLongPress = onLongPress)
                         }
                     }
                 }
             }
-            items(state.rows.filterNot { it is ListRow.Lib }, key = { rowKey(it, state.basePath) }) { row ->
+            items(fileRows, key = { rowKey(it, state.basePath) }) { row ->
                 FileGridCard(
                     row = row,
                     state = state,
@@ -869,10 +871,15 @@ private fun ThumbImage(
         update = { view ->
             // 缩略图本身没有可见文字:给屏幕阅读器一个名字(文件/库名)。
             view.contentDescription = contentDescription
-            view.load(url) {
-                crossfade(true)
-                placeholder(placeholder)
-                error(placeholder)
+            // B4:`AndroidView.update` 每次重组都会执行,而 `ImageView.load()` 不判重(只有
+            // AsyncImage 才判重),导致每帧重新入队一次缩略图请求。按 URL 打标签跳过重复请求。
+            if (view.tag != url) {
+                view.tag = url
+                view.load(url) {
+                    crossfade(true)
+                    placeholder(placeholder)
+                    error(placeholder)
+                }
             }
         },
     )

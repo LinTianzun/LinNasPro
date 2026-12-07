@@ -110,6 +110,56 @@ object OfflineStore {
 
     private fun dao(ctx: Context) = AppDatabase.get(ctx).offlineDao()
 
+    // ---------- B5:主线程热路径不再查库 ----------
+
+    /**
+     * ST_DONE 条目的内存索引(vpath → size)。B5 起主线程不允许查库,
+     * 播放 / 打开缓存 / 离线相册这些主线程路径只读这份索引,不再 runBlocking 查 Room。
+     * 由 [primeIndex](启动时后台重建)建立,并由 put / remove / clearAll / trimTo 增量维护。
+     */
+    @Volatile
+    private var doneIndex: Map<String, Long> = emptyMap()
+
+    /** 后台整表重建内存索引;启动时调用(必须在非主线程)。 */
+    fun primeIndex(ctx: Context) {
+        val next = HashMap<String, Long>()
+        for (e in runBlocking { dao(ctx).allOrdered() }) {
+            if (e.status == ST_DONE) next[e.vpath] = e.size
+        }
+        doneIndex = next
+    }
+
+    private fun indexPut(item: Item) {
+        val cur = doneIndex
+        doneIndex = if (item.status == ST_DONE) cur + (item.vpath to item.size) else cur - item.vpath
+    }
+
+    private fun indexDrop(vpath: String) {
+        val cur = doneIndex
+        if (cur.containsKey(vpath)) doneIndex = cur - vpath
+    }
+
+    /**
+     * 主线程安全:只读内存索引判断「是否有已完成的本地文件」,不碰 Room。
+     * 索引未命中或文件已被外部删除时返回 null(调用方应回落到服务端地址)。
+     */
+    fun localFileCached(ctx: Context, vpath: String?): File? {
+        if (vpath.isNullOrBlank()) return null
+        doneIndex[vpath] ?: return null
+        return runCatching { fileFor(ctx, vpath).takeIf { it.isFile } }.getOrNull()
+    }
+
+    /** 主线程安全的批量映射(离线相册用):只读内存索引,不做全表扫描。 */
+    fun localFilesCached(ctx: Context, vpaths: List<String>): Map<String, File> {
+        if (vpaths.isEmpty()) return emptyMap()
+        val result = HashMap<String, File>()
+        for (vp in vpaths) localFileCached(ctx, vp)?.let { result[vp] = it }
+        return result
+    }
+
+    /** 主线程安全的已完成条目大小(播放器简介兜底用);未知返回 0。 */
+    fun cachedSize(vpath: String?): Long = if (vpath.isNullOrBlank()) 0L else doneIndex[vpath] ?: 0L
+
     private fun toEntity(item: Item) = OfflineEntity(
         vpath = item.vpath, name = item.name, size = item.size, bytes = item.bytes,
         status = item.status, msg = item.msg, taskId = item.taskId,
@@ -136,7 +186,9 @@ object OfflineStore {
         synchronized(lock) {
             runBlocking {
                 val current = dao(ctx).get(item.vpath)
-                dao(ctx).upsert(toEntity(stamp(item, current)))
+                val merged = stamp(item, current)
+                dao(ctx).upsert(toEntity(merged))
+                indexPut(merged)
             }
         }
     }
@@ -146,7 +198,9 @@ object OfflineStore {
             // Room 写入本身即同步落盘(事务提交即持久),无需 commit 区分。
             runBlocking {
                 val current = dao(ctx).get(item.vpath)
-                dao(ctx).upsert(toEntity(stamp(item, current)))
+                val merged = stamp(item, current)
+                dao(ctx).upsert(toEntity(merged))
+                indexPut(merged)
             }
             true
         }
@@ -161,7 +215,11 @@ object OfflineStore {
             val current = runBlocking { dao(ctx).get(item.vpath) } ?: return@synchronized false
             if (current.status != expectedStatus) return@synchronized false
             if (expectedTaskId != null && current.taskId != expectedTaskId) return@synchronized false
-            runBlocking { dao(ctx).upsert(toEntity(stamp(item, current))) }
+            runBlocking {
+                val merged = stamp(item, current)
+                dao(ctx).upsert(toEntity(merged))
+                indexPut(merged)
+            }
             true
         }
 
@@ -179,13 +237,17 @@ object OfflineStore {
     fun remove(ctx: Context, vpath: String) {
         synchronized(lock) {
             runBlocking { dao(ctx).delete(vpath) }
+            indexDrop(vpath)
             fileFor(ctx, vpath).delete()
             partFor(ctx, vpath).delete()
         }
     }
 
     /** 清理所有记录(不动已下载文件之外的其它数据)。 */
-    fun clearAll(ctx: Context) = synchronized(lock) { runBlocking { dao(ctx).clearAll() } }
+    fun clearAll(ctx: Context) {
+        synchronized(lock) { runBlocking { dao(ctx).clearAll() } }
+        doneIndex = emptyMap()
+    }
 
     fun totalBytes(ctx: Context): Long = runBlocking { dao(ctx).totalBytes() }
 
@@ -208,6 +270,7 @@ object OfflineStore {
                 if (used <= target) break
                 runCatching { fileFor(ctx, e.vpath).delete() }
                 runBlocking { dao(ctx).delete(e.vpath) }
+                indexDrop(e.vpath)
                 used -= e.size.coerceAtLeast(0L)
                 removed++
             }

@@ -79,6 +79,8 @@ import kotlinx.coroutines.withContext
  *    (缩略图宫格 + 播放全部),不再跳老版合集页;系统返回键/左上角返回先退列表;
  *  - 收藏页:星形色块行(名称 + 库路径),图片类直接进新图片查看器。
  */
+// 播放器 / 图片查看器的入口常量来自 Media3(@UnstableApi),lint 要求显式 opt-in。
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
 
     enum class Tab { Collections, Favorites }

@@ -1023,6 +1023,8 @@ class OfflineDownloadWorker(
             .setProgress(100, percent, false)
             .setOngoing(ongoing)
             .setOnlyAlertOnce(true)
+            // 文件名可能含「体检报告」「离婚协议」一类隐私信息:锁屏上不展示内容。
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .build()
 
     private fun notificationId(): Int =

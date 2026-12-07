@@ -44,8 +44,8 @@ android {
         applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 192
-        versionName = "1.9.90"
+        versionCode = 201
+        versionName = "1.9.99"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 只打包手机需要的 ABI,去掉 x86/x86_64 的 native 库,减小安装包体积。
         ndk {
@@ -127,6 +127,16 @@ android {
         baseline = file("lint-baseline.xml")
         abortOnError = true
     }
+    sourceSets {
+        // B0:Room 导出的 schema 快照要进 androidTest 的 assets，
+        // 后面的 MigrationTestHelper 才能按历史版本重建旧库做迁移测试。
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
+}
+
+// B0:导出 Room schema 快照(每个版本一份 json)，作为「数据库结构只增不减」的版本化证据。
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 tasks.withType<Test>().configureEach {

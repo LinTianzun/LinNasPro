@@ -1321,7 +1321,13 @@ class SpaceActivity : AppCompatActivity() {
 
     private fun openExternally(a: SpaceAttachment) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(client.spaceAttachmentUrl(a.id))))
+            // 外部应用无法自定义请求头,只能把令牌拼进这一次性 URL(不外传、不复制)。
+            startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse(client.spaceAttachmentUrl(a.id, withToken = true)),
+                ),
+            )
         } catch (_: ActivityNotFoundException) {
             toast(getString(R.string.ui_no_app_can_open_this))
         }
@@ -1498,14 +1504,8 @@ class SpaceActivity : AppCompatActivity() {
         progressText.text = ""
     }
 
-    private fun fmtSize(n: Long): String {
-        if (n < 1024) return "$n B"
-        val kb = n / 1024.0
-        if (kb < 1024) return String.format(Locale.getDefault(), "%.1f KB", kb)
-        val mb = kb / 1024.0
-        if (mb < 1024) return String.format(Locale.getDefault(), "%.1f MB", mb)
-        return String.format(Locale.getDefault(), "%.2f GB", mb / 1024.0)
-    }
+    /** A-17:体积文案只有一份实现 —— 见 [FileFormat.size]。 */
+    private fun fmtSize(n: Long): String = FileFormat.size(n)
 
     private fun fmtTime(sec: Long): String =
         SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(sec * 1000))

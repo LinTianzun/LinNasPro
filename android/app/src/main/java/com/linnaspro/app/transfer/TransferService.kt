@@ -25,6 +25,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
@@ -67,6 +68,7 @@ object TransferHttp {
     val client: OkHttpClient = OkHttpClient.Builder()
         // 下载/打包也带上与主客户端一致的设备身份,避免设备管理里多出一条「未知设备」。
         .addInterceptor(com.linnaspro.app.deviceIdentityInterceptor())
+        .addInterceptor(com.linnaspro.app.serverTokenInterceptor())
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
@@ -99,7 +101,9 @@ class TransferService : Service() {
             return File(File(base, "Download/linNasPro"), fileName + ".part")
         }
 
-        fun enqueue(ctx: Context, item: TransferStore.Item) {
+        // B5:以下四个状态变更都要读写 Room(B5 起不允许主线程查询),统一 suspend + IO,
+        // 调用方(TransferTabController)在协程里调用。
+        suspend fun enqueue(ctx: Context, item: TransferStore.Item) = withContext(Dispatchers.IO) {
             TransferStore.put(ctx, item)
             cancelled.remove(item.id)
             paused.remove(item.id)
@@ -107,9 +111,9 @@ class TransferService : Service() {
             kick(ctx)
         }
 
-        fun resume(ctx: Context, id: String) {
-            val item = TransferStore.get(ctx, id) ?: return
-            if (item.state != TransferStore.ST_PAUSED && item.state != TransferStore.ST_FAILED) return
+        suspend fun resume(ctx: Context, id: String) = withContext(Dispatchers.IO) {
+            val item = TransferStore.get(ctx, id) ?: return@withContext
+            if (item.state != TransferStore.ST_PAUSED && item.state != TransferStore.ST_FAILED) return@withContext
             cancelled.remove(id)
             paused.remove(id)
             TransferStore.put(ctx, item.copy(state = TransferStore.ST_QUEUED, error = ""))
@@ -117,25 +121,25 @@ class TransferService : Service() {
             kick(ctx)
         }
 
-        fun pause(ctx: Context, id: String) {
+        suspend fun pause(ctx: Context, id: String) = withContext(Dispatchers.IO) {
             paused.add(id)
-            val item = TransferStore.get(ctx, id) ?: return
+            val item = TransferStore.get(ctx, id) ?: return@withContext
             if (item.state == TransferStore.ST_QUEUED) {
                 queue.remove(id)
                 TransferStore.put(ctx, item.copy(state = TransferStore.ST_PAUSED))
             }
         }
 
-        fun cancel(ctx: Context, id: String) {
+        suspend fun cancel(ctx: Context, id: String) = withContext(Dispatchers.IO) {
             cancelled.add(id)
             queue.remove(id)
-            val item = TransferStore.get(ctx, id) ?: return
+            val item = TransferStore.get(ctx, id) ?: return@withContext
             if (item.state != TransferStore.ST_DONE) {
                 TransferStore.put(ctx, item.copy(state = TransferStore.ST_CANCELLED, error = ""))
             }
         }
 
-        fun remove(ctx: Context, id: String) {
+        suspend fun remove(ctx: Context, id: String) = withContext(Dispatchers.IO) {
             cancel(ctx, id)
             paused.remove(id)
             TransferStore.remove(ctx, id)

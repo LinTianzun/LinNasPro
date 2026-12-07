@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linnaspro.app.FileKinds
 import com.linnaspro.app.Library
 import com.linnaspro.app.R
 import com.linnaspro.app.TrashItem
@@ -60,7 +61,28 @@ data class TrashRow(
 )
 
 @Stable
+/**
+ * 回收站排序方式(A-07)。分节行右侧「按…›」以前画了 chevron 却不能点,现在点了按这个顺序循环。
+ */
+enum class TrashSort(val labelRes: Int) {
+    TIME(R.string.trash_sort_deleted_at),
+    NAME(R.string.trash_sort_name),
+    SIZE(R.string.trash_sort_size),
+    ;
+
+    fun next(): TrashSort = values()[(ordinal + 1) % values().size]
+}
+
+/** 纯函数:按 [sort] 排序(名称忽略大小写;大小与时间都倒序),供界面与单测共用。 */
+internal fun trashSorted(items: List<TrashItem>, sort: TrashSort): List<TrashItem> = when (sort) {
+    TrashSort.TIME -> items.sortedByDescending { it.trashedAt }
+    TrashSort.NAME -> items.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    TrashSort.SIZE -> items.sortedByDescending { it.size }
+}
+
 class TrashUiState {
+    /** 当前排序方式(A-07);切换后由宿主重排 [rows]。 */
+    var sort by mutableStateOf(TrashSort.TIME)
     /** 服务端回收站保留天数(GET /api/settings 的 trashRetentionDays,缺省 30)。 */
     var retentionDays by mutableStateOf(30)
     var rows by mutableStateOf<List<TrashRow>>(emptyList())
@@ -124,6 +146,7 @@ fun TrashScreen(
     onRowMore: (TrashItem) -> Unit,
     onRestore: (TrashItem) -> Unit = {},
     onRestoreAll: () -> Unit = {},
+    onSort: (TrashSort) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
@@ -137,7 +160,11 @@ fun TrashScreen(
                 RetentionHintCard(days = state.retentionDays)
             }
             item(key = "section") {
-                SectionHeader(count = state.rows.size)
+                SectionHeader(
+                    count = state.rows.size,
+                    labelRes = state.sort.labelRes,
+                    onClick = { onSort(state.sort.next()) },
+                )
             }
             if (state.empty) {
                 item(key = "empty") {
@@ -253,12 +280,16 @@ private fun RetentionHintCard(days: Int) {
     }
 }
 
-/** 分节标题行:「已删除 · N」+ 右侧「按删除时间 ›」。 */
+/** 分节标题行:「已删除 · N」+ 右侧「按… ›」(A-07:整行可点,点了循环切换排序)。 */
 @Composable
-private fun SectionHeader(count: Int) {
+private fun SectionHeader(count: Int, labelRes: Int, onClick: () -> Unit) {
     val colors = LocalLinNasColors.current
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -269,7 +300,7 @@ private fun SectionHeader(count: Int) {
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = stringResource(R.string.trash_sort_deleted_at),
+            text = stringResource(labelRes),
             color = colors.textDim,
             fontSize = 12.sp,
         )
@@ -516,9 +547,6 @@ private val KindAudio = Color(0xFF9B7BF0)
 private val KindFolder = Color(0xFF41A98C)
 private val KindOther = Color(0xFF8B909B)
 
-private val imageExts = setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "avif", "tif", "tiff")
-private val videoExts = setOf("mp4", "mkv", "avi", "mov", "webm", "flv", "wmv", "ts", "m4v", "mpg", "mpeg")
-private val audioExts = setOf("mp3", "flac", "wav", "m4a", "aac", "ogg", "ape", "wma")
 
 /** 按条目类型/扩展名给出图标与分类色(与文件列表的图标语义一致)。 */
 @Composable
@@ -526,9 +554,9 @@ private fun trashKindOf(item: TrashItem): TrashKind {
     if (item.isDir) return TrashKind(R.drawable.ic_folder, KindFolder)
     val ext = item.name.substringAfterLast('.', "").lowercase()
     return when {
-        ext in imageExts -> TrashKind(R.drawable.ic_image, KindImage)
-        ext in videoExts -> TrashKind(R.drawable.ic_video, KindVideo)
-        ext in audioExts -> TrashKind(R.drawable.ic_music, KindAudio)
+        ext in FileKinds.IMAGE -> TrashKind(R.drawable.ic_image, KindImage)
+        ext in FileKinds.VIDEO -> TrashKind(R.drawable.ic_video, KindVideo)
+        ext in FileKinds.AUDIO -> TrashKind(R.drawable.ic_music, KindAudio)
         else -> TrashKind(R.drawable.ic_file, KindOther)
     }
 }

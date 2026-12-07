@@ -298,6 +298,17 @@
         <item name="colorOnPrimary">#000000</item>
         <item name="colorSurface">#000000</item>
         <item name="colorOnSurface">#FFFFFF</item>
+        <!-- 主题语义属性:播放页固定纯黑,避免 ThemeColors / Compose 取到兜底灰;切主题不影响这里 -->
+        <item name="lInk">#000000</item>
+        <item name="lSurface">#000000</item>
+        <item name="lSurfaceHigh">#16181C</item>
+        <item name="lOutline">#33373D</item>
+        <item name="lText">#FFFFFF</item>
+        <item name="lTextDim">#A8B0BC</item>
+        <item name="lPrimary">#FFFFFF</item>
+        <item name="lOnPrimary">#000000</item>
+        <item name="lDanger">#FF6B6B</item>
+        <item name="lSuccess">#79E2B6</item>
         <item name="android:statusBarColor">#000000</item>
         <item name="android:navigationBarColor">#000000</item>
         <item name="android:colorBackground">#000000</item>

@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.load
+import coil.request.CachePolicy
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.compose.linCardBackground
@@ -397,7 +398,14 @@ private fun VaultRow(
                             clipToOutline = true
                         }
                     },
-                    update = { view -> view.load(item.thumbUrl) { crossfade(true) } },
+                    update = { view ->
+                        view.load(item.thumbUrl) {
+                            crossfade(true)
+                            // 保险箱缩略图不落磁盘缓存:否则明文 JPEG 会留在 cache/image_cache,
+                            // 锁定手机后仍可被 root / 取证镜像读出,绕过保险箱密码。
+                            diskCachePolicy(CachePolicy.DISABLED)
+                        }
+                    },
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape),

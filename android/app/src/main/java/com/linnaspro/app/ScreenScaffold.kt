@@ -547,7 +547,7 @@ object ScreenUi {
  * 1.8.66(B①):外壳改为 Compose(`ScreenScaffoldHost`)——顶栏/分隔线/滚动容器由 Compose 渲染,
  * 内容区仍然是同一个 `content` LinearLayout,页面代码零改动;后续页面可逐页把内容迁到 Compose。
  */
-abstract class ScreenScaffold : AppCompatActivity() {
+abstract class ScreenScaffold : BaseThemedActivity() {
 
     protected val client = LinNasProClient()
     protected lateinit var content: LinearLayout
@@ -568,7 +568,7 @@ abstract class ScreenScaffold : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        setTheme(ThemeStore.styleRes(this))
+        // 主题由 BaseThemedActivity.onCreate 统一应用(样式 05)。
         super.onCreate(savedInstanceState)
         Prefs.init(applicationContext)
 
