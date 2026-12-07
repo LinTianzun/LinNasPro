@@ -33,6 +33,10 @@ import com.linnaspro.app.CollectionsActivity
 import com.linnaspro.app.SharesActivity
 import com.linnaspro.app.ui.files.FilesExtra
 import com.linnaspro.app.Sheet
+import com.linnaspro.app.ui.sheet.ActionItem
+import com.linnaspro.app.ui.sheet.ActionSheet
+import com.linnaspro.app.ui.sheet.ActionSheetState
+import com.linnaspro.app.ui.sheet.isDestructiveAction
 import com.linnaspro.app.ThemeColors
 import com.linnaspro.app.TransferStore
 import com.linnaspro.app.UiPrefs
@@ -158,6 +162,8 @@ class FileTabController(
     // C6:通用目录选择对话框(批量移动/复制、行内移动/复制/解压、设置页备份目录共用)。
     // 状态留在控制器里,渲染由 activity 根部的浮层 ComposeView 负责——切 Tab 也能弹。
     private var dirPicker by mutableStateOf<DirPickerState?>(null)
+    /** A-18 第一批:Compose 版动作单状态(与 dirPicker 共用 activity 根部的浮层宿主)。 */
+    private var actionSheet by mutableStateOf<ActionSheetState?>(null)
     private var dirPickerOnPick: ((String) -> Unit)? = null
     private var pickerHost: ComposeView? = null
 
@@ -180,7 +186,7 @@ class FileTabController(
         installFilesList()
         installDetailPane()
         setupSortView()
-        installDirPickerHost()
+        installOverlayHost()
     }
 
     /** 文件列表 / 网格:Compose 渲染,状态驱动(Phase B③-5b)。 */
@@ -1349,17 +1355,20 @@ class FileTabController(
         dirPickerOnPick = onPick
         val start = if (pathState.atRoot) "" else pathState.path.trimEnd('/')
         dirPicker = DirPickerState(path = start, libs = host.libs, loading = start.isNotEmpty())
-        installDirPickerHost()
+        installOverlayHost()
         if (start.isNotEmpty()) loadPickerDir(start)
     }
 
     /** 浮层宿主:activity 根部的 ComposeView,与当前 Tab 无关,保证任意页面都能弹目录选择。 */
-    private fun installDirPickerHost() {
+    private fun installOverlayHost() {
         pickerHost?.let { return }
         val view = activity.findViewById<ComposeView>(R.id.app_overlay_compose) ?: return
         view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         view.setContent {
             LinNasTheme {
+                actionSheet?.let { sheet ->
+                    ActionSheet(sheet) { actionSheet = null }
+                }
                 dirPicker?.let { state ->
                     DirPickerDialog(
                         state = state,
@@ -1533,12 +1542,24 @@ class FileTabController(
     // ---------- 小工具 ----------
 
     /** 统一的「更多」动作面板:改用 Sheet 视觉(拖动条 + 圆角卡片行),替代默认 PopupMenu 的突兀样式。 */
+    /**
+     * A-18 第一批:动作单改用 Compose 版 [ActionSheet],与文件页 / 媒体页的 Compose 列表同层,
+     * 不再从 Compose 界面反向 new 一个 View 层 BottomSheetDialog。
+     */
     private fun showActionSheet(title: String?, actions: List<Pair<String, () -> Unit>>) {
-        val sheet = Sheet(ctx, title ?: ctx.getString(R.string.action_batch_operations))
-        for ((label, action) in actions) {
-            val destructive = label.startsWith(ctx.getString(R.string.action_delete)) || label.startsWith(ctx.getString(R.string.action_clear)) || label.contains(ctx.getString(R.string.ft_remove_word))
-            sheet.row(0, label, destructive = destructive, onClick = action)
-        }
-        sheet.show()
+        val deleteWord = ctx.getString(R.string.action_delete)
+        val clearWord = ctx.getString(R.string.action_clear)
+        val removeWord = ctx.getString(R.string.ft_remove_word)
+        actionSheet = ActionSheetState(
+            title = title ?: ctx.getString(R.string.action_batch_operations),
+            items = actions.map { (label, action) ->
+                ActionItem(
+                    label = label,
+                    destructive = isDestructiveAction(label, deleteWord, clearWord, removeWord),
+                    onClick = action,
+                )
+            },
+        )
+        installOverlayHost()
     }
 }

@@ -334,3 +334,14 @@
 - **护栏**：新增 `android/app/src/test/java/com/linnaspro/app/SizeThemeConsistencyTest.kt` 5 例 —— `sizeMB走同一套进位`（含 `sizeMB(1536) == "1.5 GB"` 这个原 bug 用例）、`所有体积入口给出同一字符串`（`FileFormat` / `TransferFormat` / `ShareIntake.humanSize` 三入口同串）、`不再有本地体积格式化实现`（扫 `src/main` 全部 `.kt`，剥注释后不得再出现 `%.2f GB` / `%.0f GB` / `%.1f TB` / `%.0f MB` / `%.2f TB`）、`扩展名分类只有一份来源`、`每个Activity都有主题入口`。
 - **验证**：`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL（538 例全绿、lint 0 error）；`:app:recordRoborazziDebug` 46s，`files.png` / `settings.png` / `trash.png` 三张基线更新（体积小数位与首页容量口径变化），30 张 `theme_*` 未变；目视核对 `theme_light_home.png`（`537 GB / 2.1 TB`、`1.6 TB free`）与 `files.png`（`2.2 GB · 11-09 06:13`、`500.0 KB`）正常。
 - **未做（仍在剩余清单里）**：A-18（`Sheet` 82 处）、A-19/样式 10（空态 9 套）、样式 06~26 的其余项、安全 #1 TLS、#6、#12、#13 等、性能 #4 / #21。
+
+### B10 / A-18 第一批记录（1.10.0 / versionCode 202）
+
+A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。一次全量替换风险过大，先做**最常露面的一处**，验证「浮层宿主 + Compose 动作单」这条路径。
+
+- **新增 `android/app/src/main/java/com/linnaspro/app/ui/sheet/ActionSheet.kt`**：`data class ActionItem(label, destructive, onClick)`、`data class ActionSheetState(title, items)`、纯函数 `isDestructiveAction(label, deleteWord, clearWord, removeWord)`（与原 `showActionSheet` 的 `startsWith(删除) || startsWith(清空) || contains(移除)` 完全等价）、`@Composable fun ActionSheet(state, onDismiss)`（`Dialog` + 底部面板，`usePlatformDefaultWidth = false`，行高 52dp / 面板上圆角 24dp / 危险色 `lin.danger`，列表高度上限取屏幕 58% 与旧 `SheetScrollView` 一致）。
+- **接入点**：`FileTabController` 新增 `private var actionSheet by mutableStateOf<ActionSheetState?>(null)`；`installDirPickerHost()` 更名 `installOverlayHost()`，在 `R.id.app_overlay_compose` 的 composition 里先渲染 `actionSheet`、再渲染 `dirPicker`（两者共用 activity 根部的浮层宿主，切 Tab 也能弹）；`showActionSheet(title, actions)` 改建成 `ActionSheetState` 并调用 `installOverlayHost()`，不再 `Sheet(ctx, …)`。
+- **覆盖面**：`showRowActionsFor` 是文件页行内 `⋯`、媒体页长按 / 行尾 `⋯`（A-05）与批量操作的共同入口 → 一处替换同时覆盖三个入口；`SearchActivity` 的搜索结果动作单仍是 View 层 `Sheet`（A-06 时新加，留作下一批）。
+- **护栏**：新增 `ActionSheetTest` 8 例 —— `删除开头的动作算危险` / `清空开头的动作算危险` / `含移除词的动作算危险` / `普通动作不算危险`（含「取消收藏」不算危险的边界）/ `动作单项默认不危险` / `动作单状态保留标题与顺序` / `文件页动作单走Compose实现`（截取 `showActionSheet` 函数体，断言不含 `Sheet(ctx`、必须含 `ActionSheetState(` / `isDestructiveAction(` / `installOverlayHost()`）/ `Compose动作单文件存在且声明了data class`。
+- **验证**：`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL（546 例全绿、lint 0 error）；`:app:recordRoborazziDebug` 后 41 张基线逐像素未变（动作单不在快照范围内，说明改动没有波及既有页面排版）。
+- **剩余**：另外 148 处 `Sheet(` 仍在（详情、筛选、重命名、输入框、确认框等都有 `Sheet.input` / `section` / `checked` 依赖），要按「一批 3~5 个」继续推；`Sheet.input` 需要一并设计 Compose 输入框版本。
