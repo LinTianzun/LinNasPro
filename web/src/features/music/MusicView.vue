@@ -344,7 +344,7 @@ const currentSize = computed(() => {
           <div class="player-card__tags">
             <span v-if="currentExt" class="player-card__tag">{{ currentExt }}</span>
             <span v-if="currentSize" class="player-card__tag">{{ fmtSize(currentSize) }}</span>
-            <button v-if="player.current" class="player-card__add" type="button" @click="addCurrent">＋ 加入歌单</button>
+            <LnBtn v-if="player.current" variant="ghost" size="sm" @click="addCurrent">＋ 加入歌单</LnBtn>
           </div>
         </div>
 
@@ -377,12 +377,12 @@ const currentSize = computed(() => {
               <LnIcon name="moon" :size="20" />
             </button>
             <div v-if="sleepOpen" class="player-card__sleep">
-              <button class="player-card__sleep-item" type="button" @click="toggleSleep(0)">关闭定时</button>
-              <button v-for="m in [15, 30, 45, 60]" :key="m" class="player-card__sleep-item" type="button" @click="toggleSleep(m)">{{ m }} 分钟</button>
-              <button class="player-card__sleep-item" type="button" @click="customSleepOpen = !customSleepOpen">自定义 1–600 分钟…</button>
+              <LnBtn variant="ghost" size="sm" @click="toggleSleep(0)">关闭定时</LnBtn>
+              <LnBtn v-for="m in [15, 30, 45, 60]" :key="m" variant="ghost" size="sm" @click="toggleSleep(m)">{{ m }} 分钟</LnBtn>
+              <LnBtn variant="ghost" size="sm" @click="customSleepOpen = !customSleepOpen">自定义 1–600 分钟…</LnBtn>
               <div v-if="customSleepOpen" class="player-card__sleep-custom">
                 <input v-model.number="customSleepMin" type="number" min="1" max="600">
-                <button type="button" @click="applyCustomSleep">确定</button>
+                <LnBtn size="sm" @click="applyCustomSleep">确定</LnBtn>
               </div>
             </div>
           </div>
@@ -412,7 +412,7 @@ const currentSize = computed(() => {
           <LnChip v-for="p in music.playlists" :key="p.id" :active="activePl === p.id" clickable @click="selectPl(p.id)">
             ♪ {{ p.name }} ({{ p.paths.length }})
           </LnChip>
-          <button class="pl-new" type="button" @click="plNewOpen = !plNewOpen">+ 新建歌单</button>
+          <LnBtn variant="ghost" size="sm" @click="plNewOpen = !plNewOpen">+ 新建歌单</LnBtn>
           <LnBtn v-if="activePlaylist" variant="ghost" size="sm" icon="trash" @click="deleteActivePl">删除歌单</LnBtn>
         </div>
         <div v-if="plNewOpen" class="pl-new-form">
@@ -594,11 +594,8 @@ const currentSize = computed(() => {
 .player-card__loop { display: inline-flex; }
 .player-card__sleep-wrap { position: relative; }
 .player-card__sleep { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); min-width: 140px; padding: var(--sp-1); background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); box-shadow: 0 8px 24px rgb(15 23 42 / 0.35); box-shadow: 0 8px 24px color-mix(in srgb, var(--l-ink) 35%, transparent); z-index: 300; }
-.player-card__sleep-item { display: block; width: 100%; min-height: 34px; padding: 0 var(--sp-3); border-radius: var(--radius-sm); font-size: var(--fs-sm); color: var(--l-text); text-align: left; white-space: nowrap; }
-.player-card__sleep-item:hover { background: var(--l-surface-high); }
 .player-card__sleep-custom { display: flex; gap: var(--sp-1); padding: var(--sp-1); }
 .player-card__sleep-custom input { width: 64px; padding: 2px 6px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
-.player-card__sleep-custom button { padding: 0 var(--sp-2); background: var(--l-primary); color: var(--l-on-primary); border-radius: var(--radius-sm); }
 .player-card__volume { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); width: 88%; padding-top: var(--sp-2); border-top: var(--stroke) solid rgb(15 23 42 / 0.08); border-top: var(--stroke) solid color-mix(in srgb, var(--l-text) 8%, transparent); }
 .player-card__vol { flex: 1; height: 5px; accent-color: var(--l-primary); cursor: pointer; }
 .player-card__vol-pct { font-size: var(--fs-caption); color: var(--l-text-dim); min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }

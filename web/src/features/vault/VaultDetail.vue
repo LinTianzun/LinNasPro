@@ -3,6 +3,7 @@
 // 但动作集合是保险箱自己的(打开 / 下载 / 压缩 / 重命名 / 移动 / 复制 / 导出 / 删除)。
 import { computed } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
 import type { VaultEntry } from '@/api/modules/vault'
 import { fileIcon, fileTypeLabel, fmtSize, fmtTime } from '@/lib/format'
 
@@ -68,26 +69,25 @@ const sumBytes = computed(() => props.summary?.bytes ?? 0)
       </dl>
 
       <div class="vdpanel__grid">
-        <button class="vdpanel__op vdpanel__op--primary vdpanel__op--wide" type="button" data-testid="vault-act-open" @click="emit('action', 'open')">
+        <LnBtn variant="primary" size="sm" block data-testid="vault-act-open" @click="emit('action', 'open')">
           打开
-        </button>
-        <button v-if="!entry.isDir" class="vdpanel__op" type="button" data-testid="vault-act-download" @click="emit('action', 'download')">下载</button>
-        <button class="vdpanel__op" type="button" data-testid="vault-act-zip" @click="emit('action', 'zip')">压缩</button>
-        <button class="vdpanel__op" type="button" data-testid="vault-act-rename" @click="emit('action', 'rename')">重命名</button>
-        <button class="vdpanel__op" type="button" data-testid="vault-act-move" @click="emit('action', 'move')">移动到</button>
-        <button class="vdpanel__op" type="button" data-testid="vault-act-copy" @click="emit('action', 'copy')">复制到</button>
-        <button
+        </LnBtn>
+        <LnBtn v-if="!entry.isDir" size="sm" data-testid="vault-act-download" @click="emit('action', 'download')">下载</LnBtn>
+        <LnBtn size="sm" data-testid="vault-act-zip" @click="emit('action', 'zip')">压缩</LnBtn>
+        <LnBtn size="sm" data-testid="vault-act-rename" @click="emit('action', 'rename')">重命名</LnBtn>
+        <LnBtn size="sm" data-testid="vault-act-move" @click="emit('action', 'move')">移动到</LnBtn>
+        <LnBtn size="sm" data-testid="vault-act-copy" @click="emit('action', 'copy')">复制到</LnBtn>
+        <LnBtn
           v-for="a in extra || []"
           :key="a.key"
-          class="vdpanel__op"
-          type="button"
+          size="sm"
           :data-testid="`vault-act-${a.key}`"
           @click="emit('action', a.key)"
-        >{{ a.label }}</button>
-        <button v-if="!entry.isDir" class="vdpanel__op" type="button" data-testid="vault-act-export" @click="emit('action', 'export')">导出</button>
-        <button class="vdpanel__op vdpanel__op--danger vdpanel__op--wide" type="button" data-testid="vault-act-delete" @click="emit('action', 'delete')">
+        >{{ a.label }}</LnBtn>
+        <LnBtn v-if="!entry.isDir" size="sm" data-testid="vault-act-export" @click="emit('action', 'export')">导出</LnBtn>
+        <LnBtn variant="danger" size="sm" block data-testid="vault-act-delete" @click="emit('action', 'delete')">
           删除
-        </button>
+        </LnBtn>
       </div>
     </template>
 
@@ -200,33 +200,4 @@ const sumBytes = computed(() => props.summary?.bytes ?? 0)
 }
 .vdpanel__path { font-size: var(--fs-caption); }
 .vdpanel__grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
-.vdpanel__op {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 30px;
-  padding: 0 6px;
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-sm);
-  background: var(--l-surface);
-  color: var(--l-text);
-  font-size: var(--fs-caption);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.vdpanel__op:hover {
-  border-color: var(--l-primary);
-  color: var(--l-primary);
-  background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface));
-}
-.vdpanel__op--primary { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); font-weight: 600; }
-.vdpanel__op--primary:hover { background: var(--l-primary); color: var(--l-on-primary); filter: brightness(0.96); }
-.vdpanel__op--danger { color: var(--l-danger); border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-danger) 34%, var(--l-outline)); }
-.vdpanel__op--wide { grid-column: 1 / -1; }
-@media (max-width: 900px) {
-  /* 触控目标不小于 44px */
-  .vdpanel__op { min-height: 44px; }
-}
 </style>

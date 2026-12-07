@@ -281,7 +281,7 @@ onMounted(() => {
       <button v-for="r in recent" :key="r" class="search__recent-item" type="button" @click="runRecent(r)">
         {{ r }}
       </button>
-      <button class="search__recent-clear" type="button" @click="clearRecent">清空</button>
+      <LnBtn variant="ghost" size="sm" @click="clearRecent">清空</LnBtn>
     </div>
 
     <div class="search__filters">
@@ -524,8 +524,7 @@ onMounted(() => {
   white-space: nowrap;
 }
 .search__recent-item:hover { color: var(--l-primary); border-color: var(--l-primary); }
-.search__recent-clear { padding: 2px 4px; font-size: var(--fs-caption); color: var(--l-text-dim); }
-.search__recent-clear:hover { color: var(--l-danger); }
+
 
 .src-chip {
   height: 28px; padding: 0 12px; border-radius: var(--radius-pill);

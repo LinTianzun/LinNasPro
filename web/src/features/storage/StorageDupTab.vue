@@ -295,12 +295,8 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
           >{{ libName(it.libId) }} · {{ fmtTime(it.modTime) }}</span
         >
         <span class="stv__ops">
-          <button class="stv__op" type="button" title="在文件浏览中定位" @click="locateItem(it)">
-            <LnIcon name="folder" :size="13" />
-          </button>
-          <button class="stv__op" type="button" title="下载" @click="downloadItem(it.path)">
-            <LnIcon name="download" :size="13" />
-          </button>
+          <LnBtn variant="ghost" size="sm" icon="folder" title="在文件浏览中定位" @click="locateItem(it)" />
+          <LnBtn variant="ghost" size="sm" icon="download" title="下载" @click="downloadItem(it.path)" />
         </span>
       </div>
     </div>
@@ -342,16 +338,18 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
   display: inline-flex;
   gap: var(--sp-1);
 }
-.stv__op {
+.stv__ops :deep(.ln-btn) {
   width: 26px;
   height: 26px;
+  min-height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
   border-radius: var(--radius-sm);
   color: var(--l-text-dim);
 }
-.stv__op:hover {
+.stv__ops :deep(.ln-btn:hover) {
   color: var(--l-text);
   background: var(--l-surface-high);
 }

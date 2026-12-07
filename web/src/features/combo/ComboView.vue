@@ -756,48 +756,29 @@ async function deleteCombo() {
           </label>
           <template v-if="selected.size">
             <span class="combo__sel combo__tbtn">已选 {{ selected.size }} 项</span>
-            <button
-              type="button"
-              class="combo__tbtn combo__tbtn--text"
-              data-testid="combo-clear-selection"
-              @click="clearSelection"
-            >取消选择</button>
-            <button
-              type="button"
-              class="combo__tbtn combo__tbtn--danger"
-              data-testid="combo-remove"
-              @click="removeSelected"
-            >从{{ kindLabel }}移除</button>
+            <LnBtn variant="ghost" size="sm" data-testid="combo-clear-selection" @click="clearSelection">取消选择</LnBtn>
+            <LnBtn variant="danger" size="sm" data-testid="combo-remove" @click="removeSelected">从{{ kindLabel }}移除</LnBtn>
           </template>
           <LnInput v-model="filter" class="combo__filter" placeholder="筛选名称或路径…" />
-          <button
-            type="button"
-            class="combo__tbtn combo__tbtn--primary"
-            data-testid="combo-add"
-            @click="addOpen = true"
-          ><LnIcon name="plus" :size="14" />添加内容</button>
-          <button type="button" class="combo__tbtn combo__tbtn--text" @click="renameOpenDialog">重命名</button>
-          <button type="button" class="combo__tbtn combo__tbtn--text combo__tbtn--danger-text" @click="deleteCombo">删除{{ kindLabel }}</button>
-          <button
-            type="button"
-            class="combo__tbtn combo__tbtn--text"
+          <LnBtn variant="primary" size="sm" data-testid="combo-add" @click="addOpen = true">
+            <LnIcon name="plus" :size="14" />添加内容
+          </LnBtn>
+          <LnBtn variant="ghost" size="sm" @click="renameOpenDialog">重命名</LnBtn>
+          <LnBtn variant="danger" size="sm" @click="deleteCombo">删除{{ kindLabel }}</LnBtn>
+          <LnBtn
+            variant="ghost"
+            size="sm"
             title="刷新"
             data-testid="combo-refresh"
             @click="load(true)"
-          >刷新</button>
+          >刷新</LnBtn>
         </div>
 
         <div v-if="inDir" class="combo__dirhead" data-testid="combo-dir-head">
-          <button class="combo__dirback" type="button" data-testid="combo-dir-up" @click="dirUp">返回上级</button>
-          <button class="combo__dirback" type="button" data-testid="combo-dir-root" @click="dirRoot">返回{{ kindLabel }}</button>
+          <LnBtn variant="ghost" size="sm" data-testid="combo-dir-up" @click="dirUp">返回上级</LnBtn>
+          <LnBtn variant="ghost" size="sm" data-testid="combo-dir-root" @click="dirRoot">返回{{ kindLabel }}</LnBtn>
           <span class="combo__dirpath" :title="currentDir">{{ currentDir }}</span>
-          <button
-            v-if="dirError"
-            class="combo__dirback"
-            type="button"
-            data-testid="combo-dir-retry"
-            @click="retryDir"
-          >重试</button>
+          <LnBtn v-if="dirError" variant="ghost" size="sm" data-testid="combo-dir-retry" @click="retryDir">重试</LnBtn>
         </div>
 
         <!-- 系列内容分类:文件夹 / 视频 / 图片 / 音乐。下钻时同样可用且跨目录保留。 -->
@@ -1113,40 +1094,7 @@ async function deleteCombo() {
   background: var(--l-surface);
   background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface));
 }
-/* 统一工具条语言:与 FileToolbar 共用 32px 高 / radius-md / outline / surface token,
-   扁平无渐变无阴影;危险操作降为文字,不再用亮红描边抢视觉。 */
-.combo__tbtn {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 var(--sp-3);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  background: var(--l-surface);
-  color: var(--l-text);
-  font-size: var(--fs-caption);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease);
-}
-.combo__tbtn:hover { border-color: var(--l-primary); color: var(--l-primary); }
-.combo__tbtn--text { border-color: transparent; background: transparent; color: var(--l-text-dim); }
-.combo__tbtn--text:hover { background: var(--l-surface-high); color: var(--l-text); }
-.combo__tbtn--primary { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); }
-.combo__tbtn--primary:hover {
-  color: var(--l-on-primary);
-  background: var(--l-primary);
-  background: color-mix(in srgb, var(--l-primary) 86%, var(--l-on-primary));
-}
-/* 批量移除是危险操作但高频:只做文字着色 + 普通描边,不用亮红描边抢视觉。 */
-.combo__tbtn--danger { color: var(--l-danger); }
-.combo__tbtn--danger:hover { color: var(--l-danger); border-color: var(--l-outline); background: var(--l-surface-high); background: color-mix(in srgb, var(--l-danger) 8%, var(--l-surface)); }
-.combo__tbtn--danger-text { color: var(--l-danger); }
-.combo__tbtn--danger-text:hover { color: var(--l-danger); }
+/* 输入框与按钮同高,避免一条工具条里出现 44px 与 32px 两种控件。 */
 .combo__all { cursor: pointer; }
 .combo__all input { accent-color: var(--l-primary); width: 15px; height: 15px; margin: 0; }
 .combo__sel { color: var(--l-primary); font-weight: 600; }
@@ -1292,17 +1240,6 @@ async function deleteCombo() {
   flex-wrap: wrap;
   padding: 2px 2px var(--sp-1);
 }
-.combo__dirback {
-  padding: 4px 10px;
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-sm);
-  background: var(--l-surface);
-  color: var(--l-text);
-  font-size: var(--fs-caption);
-  cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-}
-.combo__dirback:hover { border-color: var(--l-primary); color: var(--l-primary); }
 .combo__dirpath {
   flex: 1 1 auto;
   min-width: 0;

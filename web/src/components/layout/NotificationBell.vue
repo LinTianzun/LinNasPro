@@ -3,6 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
 import { useAppStore } from '@/stores/app'
 import { fmtTime } from '@/lib/format'
 import type { NotificationItem } from '@/api/modules/system'
@@ -84,8 +85,8 @@ function levelIcon(level: string): string {
         </div>
 
         <div class="bell__foot">
-          <button class="bell__link" type="button" @click="app.refreshNotifications(true)">刷新</button>
-          <button class="bell__link" type="button" @click="open = false; router.push('/storage')">存储与备份</button>
+          <LnBtn variant="ghost" size="sm" @click="app.refreshNotifications(true)">刷新</LnBtn>
+          <LnBtn variant="ghost" size="sm" @click="open = false; router.push('/storage')">存储与备份</LnBtn>
         </div>
       </div>
     </Transition>
@@ -145,12 +146,7 @@ function levelIcon(level: string): string {
   border-bottom: var(--stroke) solid var(--l-outline);
 }
 .bell__title { font-size: var(--fs-sm); font-weight: 600; }
-.bell__link {
-  font-size: var(--fs-caption);
-  color: var(--l-primary);
-  padding: 2px 4px;
-}
-.bell__link:disabled { color: var(--l-text-dim); }
+.bell__foot :deep(.ln-btn) { color: var(--l-primary); }
 .bell__list { max-height: 360px; overflow-y: auto; padding: var(--sp-1); }
 .bell__item {
   display: flex;

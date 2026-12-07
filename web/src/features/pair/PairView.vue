@@ -159,7 +159,7 @@ const wifiQrImg = computed(() => (wifiText.value ? wifiQrUrl(wifiText.value) : '
           <h3 class="pair__title"><LnIcon name="link" :size="16" />手动输入</h3>
           <div v-for="u in info.urls" :key="u" class="pair__url">
             <span>{{ u }}</span>
-            <button class="pair__copy" type="button" title="复制" @click="copy(u)"><LnIcon name="copy" :size="14" /></button>
+            <LnBtn variant="ghost" size="sm" icon="copy" title="复制" @click="copy(u)" />
           </div>
           <p class="pair__meta">App 在同一 WiFi 下也可通过「局域网发现」自动找到本服务器(mDNS / UDP 52781)。</p>
         </LnCard>
@@ -196,7 +196,7 @@ const wifiQrImg = computed(() => (wifiText.value ? wifiQrUrl(wifiText.value) : '
                 <div class="pair__hs-row">
                   <span>密码</span>
                   <b>{{ hs.password || '（无密码）' }}</b>
-                  <button v-if="hs.password" class="pair__copy" type="button" title="复制密码" @click="copy(hs.password || '')"><LnIcon name="copy" :size="14" /></button>
+                  <LnBtn v-if="hs.password" variant="ghost" size="sm" icon="copy" title="复制密码" @click="copy(hs.password || '')" />
                 </div>
                 <div class="pair__hs-row"><span>已连接</span><b>{{ hs.clients ?? 0 }} / {{ hs.maxClients ?? '—' }} 台</b></div>
                 <p class="pair__hs-hint">用手机扫上方二维码即可加入热点，再回到本页扫码配对。</p>
@@ -274,8 +274,6 @@ const wifiQrImg = computed(() => (wifiText.value ? wifiQrUrl(wifiText.value) : '
 .pair__title { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); align-self: flex-start; }
 .pair__card > .pair__url:first-of-type { margin-top: var(--sp-1); }
 .pair__url { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; padding: var(--sp-2) var(--sp-3); background: var(--l-surface-high); border-radius: var(--radius-md); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.pair__copy { color: var(--l-text-dim); display: inline-flex; padding: var(--sp-1); border-radius: var(--radius-sm); }
-.pair__copy:hover { color: var(--l-text); background: var(--l-outline); }
 .pair__meta { font-size: var(--fs-caption); color: var(--l-text-dim); }
 .pair__hint { font-size: var(--fs-caption); color: var(--l-text-dim); text-align: left; line-height: 1.7; }
 .pair__hint strong { color: var(--l-text); font-weight: 600; }

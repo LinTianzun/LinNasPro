@@ -6,6 +6,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
 import { fmtSize } from '@/lib/format'
 import { fmtSpeed } from '@/lib/speedmeter'
 import { useTaskStore, type TaskFilter } from '@/stores/tasks'
@@ -338,12 +339,12 @@ function clearAllFinished(): void {
                 </span>
               </span>
               <span class="tctask__ops">
-                <button v-if="canPause(t)" class="tctask__op" type="button" @click="store.pause(t.id)">暂停</button>
-                <button v-if="canResume(t)" class="tctask__op" type="button" @click="store.resume(t.id)">
+                <LnBtn v-if="canPause(t)" size="sm" @click="store.pause(t.id)">暂停</LnBtn>
+                <LnBtn v-if="canResume(t)" size="sm" @click="store.resume(t.id)">
                   {{ t.state === 'failed' ? '重试' : '继续' }}
-                </button>
-                <button v-if="canCancel(t)" class="tctask__op" type="button" @click="store.cancel(t.id)">取消</button>
-                <button v-if="canRemove(t)" class="tctask__op" type="button" @click="store.remove(t.id)">移除</button>
+                </LnBtn>
+                <LnBtn v-if="canCancel(t)" variant="danger" size="sm" @click="store.cancel(t.id)">取消</LnBtn>
+                <LnBtn v-if="canRemove(t)" variant="danger" size="sm" @click="store.remove(t.id)">移除</LnBtn>
               </span>
             </div>
           </div>
@@ -608,7 +609,7 @@ function clearAllFinished(): void {
   display: flex;
   gap: var(--sp-2);
 }
-.tctask__op {
+.tctask__ops :deep(.ln-btn) {
   min-height: 22px;
   padding: 0 2px;
   border-radius: 6px;
@@ -616,7 +617,7 @@ function clearAllFinished(): void {
   color: var(--l-text-dim);
   font-size: var(--fs-xs);
 }
-.tctask__op:hover {
+.tctask__ops :deep(.ln-btn:hover) {
   color: var(--l-primary);
   background: transparent;
 }

@@ -1307,7 +1307,7 @@ const sizeOptions = [
             </div>
             <div v-if="vidError" class="med__stageerror" data-testid="media-video-error">
               <span>{{ vidError }}</span>
-              <button type="button" class="med__retry" @click="vidRetry">重新加载</button>
+              <LnBtn variant="tonal" size="sm" @click="vidRetry">重新加载</LnBtn>
             </div>
             <!-- 悬停简易控制条:不用离开画面即可快退/播放/快进/全屏。 -->
             <div v-if="currentVid" class="med__hoverctl" data-testid="media-hover-controls">
@@ -1354,8 +1354,8 @@ const sizeOptions = [
 
           <div v-if="vidNextHint" class="med__nexthint" data-testid="media-next-hint">
             <span>本集已结束,即将播放下一集</span>
-            <button type="button" class="med__nextgo" @click="vidPlayNext">立即播放</button>
-            <button type="button" class="med__nextcancel" @click="cancelVidNextHint">取消</button>
+            <LnBtn variant="primary" size="sm" @click="vidPlayNext">立即播放</LnBtn>
+            <LnBtn variant="ghost" size="sm" @click="cancelVidNextHint">取消</LnBtn>
           </div>
 
           <!-- 单行控制条:进度条在上,循环/上一个/播放/下一个/倍速/音量/画中画/全屏同排;
@@ -1542,7 +1542,7 @@ const sizeOptions = [
             </template>
             <div v-else-if="imgHasFailed" class="med__stage-empty" data-testid="media-inline-image-error">
               <span>图片加载失败,可能是原图过大或暂时不可用</span>
-              <button type="button" class="med__retry" @click="imgRetryLoad">重试</button>
+              <LnBtn variant="tonal" size="sm" @click="imgRetryLoad">重试</LnBtn>
             </div>
             <div v-else class="med__stage-empty">没有可查看的图片</div>
           </div>
@@ -1878,8 +1878,8 @@ const sizeOptions = [
               <span class="dup__name">{{ f.name }}</span>
               <span class="dup__vpath">{{ f.path }}</span>
             </div>
-            <button class="dup__btn" type="button" @click="openFolder(f)">所在文件夹</button>
-            <button class="dup__btn" type="button" @click="download(f)">下载</button>
+            <LnBtn variant="ghost" size="sm" @click="openFolder(f)">所在文件夹</LnBtn>
+            <LnBtn variant="ghost" size="sm" @click="download(f)">下载</LnBtn>
           </div>
         </div>
       </div>
@@ -2022,8 +2022,6 @@ const sizeOptions = [
 .dup__path { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .dup__name { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dup__vpath { font-size: var(--fs-xs); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dup__btn { flex: none; font-size: var(--fs-xs); padding: 4px 8px; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
-.dup__btn:hover { border-color: var(--l-primary); color: var(--l-primary); }
 
 /* ---------- 页头 + 分段控件(对齐 v9 原型 viewMedia) ---------- */
 .med__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--sp-3); }
@@ -2333,20 +2331,6 @@ const sizeOptions = [
   background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
   font-size: var(--fs-caption); color: var(--l-text);
 }
-.med__nextgo, .med__nextcancel {
-  padding: 3px 10px; border-radius: var(--radius-sm); font-size: var(--fs-caption);
-  color: var(--l-primary); border: var(--stroke) solid var(--l-primary);
-}
-.med__nextcancel { color: var(--l-text-dim); border-color: var(--l-outline); }
-.med__retry {
-  padding: 5px 14px;
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-sm);
-  background: var(--l-surface);
-  color: var(--l-primary);
-  font-size: var(--fs-caption);
-}
-.med__retry:hover { border-color: var(--l-primary); }
 /* 键盘焦点:舞台可聚焦,快捷键打开后可立即操作。 */
 .med__stage:focus-visible { outline: 2px solid var(--l-primary); outline-offset: -2px; }
 

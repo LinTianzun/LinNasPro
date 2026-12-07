@@ -3,6 +3,7 @@
 // 逐条保留旧 .sharecard 模板的语义:复制链接/改分享码/访问统计/撤销、chips、
 // 链接·有效期·下载·访问字段、双击打开统计、拖拽归类。封面策略=禁用(零缩略图请求)。
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
 import type { AggRow } from './agg'
 
 const props = withDefaults(
@@ -61,10 +62,10 @@ function onAction(key: string): void {
         </div>
       </dl>
       <div class="sharecard__ops">
-        <button type="button" class="sharecard__op" data-testid="share-card-copy" @click.stop="onAction('copy')">复制</button>
-        <button type="button" class="sharecard__op" data-testid="share-card-edit" @click.stop="onAction('editlink')">改码</button>
-        <button type="button" class="sharecard__op" data-testid="share-card-stats" @click.stop="onAction('stats')">统计</button>
-        <button type="button" class="sharecard__op sharecard__op--danger" data-testid="share-card-revoke" @click.stop="onAction('revoke')">撤销</button>
+        <LnBtn size="sm" data-testid="share-card-copy" @click.stop="onAction('copy')">复制</LnBtn>
+        <LnBtn size="sm" data-testid="share-card-edit" @click.stop="onAction('editlink')">改码</LnBtn>
+        <LnBtn size="sm" data-testid="share-card-stats" @click.stop="onAction('stats')">统计</LnBtn>
+        <LnBtn size="sm" variant="danger" data-testid="share-card-revoke" @click.stop="onAction('revoke')">撤销</LnBtn>
       </div>
     </div>
   </div>
@@ -98,14 +99,7 @@ function onAction(key: string): void {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sharecard__row dd.is-link { color: var(--l-primary); font-family: var(--font-mono, ui-monospace, monospace); }
 .sharecard__ops { display: flex; gap: 8px; margin-top: 11px; }
-.sharecard__op { flex: 1 1 0; padding: 5px 0; border-radius: 8px; border: var(--stroke) solid var(--l-outline);
-  background: transparent; color: var(--l-text-dim); font-size: var(--fs-xs); cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease; }
-.sharecard__op:hover { border-color: var(--l-primary); color: var(--l-primary);
-  background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 6%, transparent); }
-.sharecard__op--danger { color: var(--l-danger); }
-.sharecard__op--danger:hover { border-color: var(--l-danger); color: var(--l-danger);
-  background: transparent; background: color-mix(in srgb, var(--l-danger) 7%, transparent); }
+.sharecard__ops :deep(.ln-btn) { flex: 1 1 0; }
 
 /* 列表模式:头部 + 字段 + 操作压成一行(与旧 BrowseView .agg__grid--list .sharecard 一致)。 */
 .sharecard--list { flex-direction: row; align-items: center; gap: var(--sp-3); padding: 9px var(--sp-3); min-height: 56px; }

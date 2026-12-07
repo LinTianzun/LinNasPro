@@ -148,7 +148,7 @@ const stateText = (s: string) =>
               <span>远程地址</span>
               <span class="rm__url-inline">
                 <a :href="info.tailscale.serveUrl" target="_blank" rel="noreferrer">{{ info.tailscale.serveUrl }}</a>
-                <button class="rm__copy" type="button" @click="copy(info.tailscale.serveUrl)"><LnIcon name="copy" :size="13" /></button>
+                <LnBtn variant="ghost" size="sm" icon="copy" @click="copy(info.tailscale.serveUrl)" />
               </span>
             </div>
             <p v-if="info.tailscale.hint" class="rm__hint">{{ info.tailscale.hint }}</p>
@@ -176,7 +176,7 @@ const stateText = (s: string) =>
           <div class="rm__urls">
             <div v-for="u in info.lanUrls" :key="u" class="rm__url">
               <span class="rm__url-text">{{ u }}</span>
-              <button class="rm__copy" type="button" title="复制" @click="copy(u)"><LnIcon name="copy" :size="14" /></button>
+              <LnBtn variant="ghost" size="sm" icon="copy" title="复制" @click="copy(u)" />
             </div>
           </div>
         </LnCard>
@@ -268,8 +268,6 @@ const stateText = (s: string) =>
   font-size: var(--fs-sm);
 }
 .rm__url-text { word-break: break-all; user-select: all; font-variant-numeric: tabular-nums; }
-.rm__copy { color: var(--l-text-dim); display: inline-flex; padding: var(--sp-1); border-radius: var(--radius-sm); flex: none; }
-.rm__copy:hover { color: var(--l-text); background: var(--l-outline); }
 .rm__kv { display: flex; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); padding-bottom: var(--sp-1); border-bottom: 1px dashed rgb(15 23 42 / 0.08); border-bottom: 1px dashed color-mix(in srgb, var(--l-text) 8%, transparent); }
 .rm__kv > span:first-child { color: var(--l-text-dim); flex: none; }
 .rm__kv > span:last-child { text-align: right; word-break: break-all; }

@@ -2,6 +2,7 @@
 // 分页器:上一页 / 页码 / 下一页 / 跳页 + 每页条数选择 + 共 N 条。
 import { computed, ref, watch } from 'vue'
 import LnIcon from './LnIcon.vue'
+import LnBtn from './LnBtn.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -59,7 +60,7 @@ function doJump() {
     </div>
     <div class="ln-page__jump">
       <input v-model="jump" type="number" min="1" :max="pageCount" placeholder="跳页" @keyup.enter="doJump">
-      <button type="button" @click="doJump">跳转</button>
+      <LnBtn variant="ghost" size="sm" @click="doJump">跳转</LnBtn>
     </div>
     <label class="ln-page__size">
       每页
@@ -81,10 +82,8 @@ function doJump() {
 .ln-page__btn--on { background: var(--l-primary); color: var(--l-on-primary); }
 .ln-page__btn--on:hover { background: var(--l-primary); color: var(--l-on-primary); }
 .ln-page__gap { padding: 0 2px; }
-.ln-page__jump { display: flex; align-items: center; gap: 4px; }
+.ln-page__jump { display: flex; align-items: center; gap: var(--sp-1); }
 .ln-page__jump input { width: 56px; min-height: 28px; padding: 0 6px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
-.ln-page__jump button { min-height: 28px; padding: 0 8px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
-.ln-page__jump button:hover { color: var(--l-primary); }
-.ln-page__size { display: inline-flex; align-items: center; gap: 4px; }
+.ln-page__size { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .ln-page__size select { min-height: 28px; padding: 0 4px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
 </style>

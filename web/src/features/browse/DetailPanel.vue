@@ -4,6 +4,7 @@
 // 具体动作不在这里实现,统一 emit 给父级,避免与行内菜单两套逻辑漂移。
 import { computed } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
 import type { KindHit, LsEntry } from '@/api/modules/files'
 import type { OverviewResp } from '@/api/modules/storage'
 import { fileIcon, fileTypeLabel, fmtInt, fmtSize, fmtTime } from '@/lib/format'
@@ -73,8 +74,8 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
         <div><dt>修改</dt><dd>{{ fmtTime(typeRow.modTime) }}</dd></div>
       </dl>
       <div class="dpanel__grid">
-        <button class="dpanel__op dpanel__op--primary" type="button" @click="emit('open')">打开</button>
-        <button class="dpanel__op" type="button" title="跳到该文件所在的存储库目录" data-testid="detail-reveal" @click="emit('revealType')">定位</button>
+        <LnBtn variant="primary" size="sm" @click="emit('open')">打开</LnBtn>
+        <LnBtn size="sm" title="跳到该文件所在的存储库目录" data-testid="detail-reveal" @click="emit('revealType')">定位</LnBtn>
       </div>
     </template>
 
@@ -98,12 +99,12 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
         </button>
       </div>
       <div class="dpanel__grid">
-        <button class="dpanel__op dpanel__op--primary" type="button" @click="emit('open')">打开</button>
-        <button v-if="!readonly" class="dpanel__op" type="button" @click="emit('action', 'rename')">重命名</button>
-        <button v-if="!readonly" class="dpanel__op" type="button" @click="emit('action', 'move')">移动到</button>
-        <button v-if="!readonly" class="dpanel__op" type="button" @click="emit('action', 'copy')">复制到</button>
-        <button class="dpanel__op" type="button" @click="emit('action', 'zip')">{{ entry.isDir ? '打包下载' : 'Zip 下载' }}</button>
-        <button v-if="!readonly" class="dpanel__op dpanel__op--danger" type="button" @click="emit('action', 'delete')">删除</button>
+        <LnBtn variant="primary" size="sm" @click="emit('open')">打开</LnBtn>
+        <LnBtn v-if="!readonly" size="sm" @click="emit('action', 'rename')">重命名</LnBtn>
+        <LnBtn v-if="!readonly" size="sm" @click="emit('action', 'move')">移动到</LnBtn>
+        <LnBtn v-if="!readonly" size="sm" @click="emit('action', 'copy')">复制到</LnBtn>
+        <LnBtn size="sm" @click="emit('action', 'zip')">{{ entry.isDir ? '打包下载' : 'Zip 下载' }}</LnBtn>
+        <LnBtn v-if="!readonly" variant="danger" size="sm" @click="emit('action', 'delete')">删除</LnBtn>
       </div>
     </template>
 
@@ -121,22 +122,21 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
         <div v-if="aggRow.time"><dt>时间</dt><dd>{{ fmtTime(aggRow.time) }}</dd></div>
       </dl>
       <div class="dpanel__grid">
-        <button
+        <LnBtn
           v-if="aggOpenLabel"
-          class="dpanel__op dpanel__op--primary"
-          :class="{ 'dpanel__op--wide': !(aggActions || []).length }"
-          type="button"
+          variant="primary"
+          size="sm"
+          :block="!(aggActions || []).length"
           @click="emit('openAgg')"
-        >{{ aggOpenLabel }}</button>
-        <button
+        >{{ aggOpenLabel }}</LnBtn>
+        <LnBtn
           v-for="a in aggActions || []"
           :key="a.key"
-          class="dpanel__op"
-          :class="{ 'dpanel__op--danger': a.danger }"
-          type="button"
+          size="sm"
+          :variant="a.danger ? 'danger' : 'tonal'"
           :data-testid="`agg-act-${a.key}`"
           @click="emit('aggAction', a.key)"
-        >{{ a.label }}</button>
+        >{{ a.label }}</LnBtn>
       </div>
     </template>
 
@@ -165,7 +165,7 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
         <div><dt>属性</dt><dd>{{ lib.offline ? '离线' : lib.readOnly ? '只读' : '可读写' }}</dd></div>
       </dl>
       <div class="dpanel__grid">
-        <button class="dpanel__op dpanel__op--primary dpanel__op--wide" type="button" @click="emit('enterLib')">进入此库</button>
+        <LnBtn variant="primary" size="sm" block @click="emit('enterLib')">进入此库</LnBtn>
       </div>
     </template>
   </aside>
@@ -244,18 +244,6 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
   .dpanel__chip:active, .dpanel__chip:active .ln-ic { animation: none; transform: none; }
 }
 .dpanel__grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
-.dpanel__op {
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  min-height: 30px; padding: 0 6px;
-  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm);
-  background: var(--l-surface); color: var(--l-text);
-  font-size: var(--fs-caption); white-space: nowrap; cursor: pointer;
-}
-.dpanel__op:hover { border-color: var(--l-primary); color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface)); }
-.dpanel__op--primary { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); font-weight: 600; }
-.dpanel__op--primary:hover { background: var(--l-primary); color: var(--l-on-primary); filter: brightness(.96); }
-.dpanel__op--danger { color: var(--l-danger); border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-danger) 34%, var(--l-outline)); }
-.dpanel__op--wide { grid-column: 1 / -1; }
 /* 详情空态(常驻右栏) */
 .dpanel__idle { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-3) 0; color: var(--l-text-dim); }
 .dpanel__idle-ic { width: 52px; height: 52px; border-radius: var(--radius-md); display: grid; place-items: center;
@@ -274,6 +262,6 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
 .dpanel__idle-tip { padding: 0 2px; font-size: var(--fs-xs); line-height: 1.7; color: var(--l-text-dim); }
 @media (max-width: 900px) {
   /* 触控目标不小于 44px */
-  .dpanel__op, .dpanel__chip { min-height: 44px; }
+  .dpanel__chip { min-height: 44px; }
 }
 </style>

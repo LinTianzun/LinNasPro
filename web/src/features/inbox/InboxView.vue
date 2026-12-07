@@ -317,8 +317,8 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
             <span class="ibox__fname" :title="f.name">{{ f.name }}</span>
             <span class="ibox__fsize">{{ fmtSize(f.size) }}</span>
             <span class="ibox-detail__ops">
-              <button type="button" class="ibox-detail__op" @click="doArchive(activeBox, [f.name])">归档</button>
-              <button type="button" class="ibox-detail__op ibox-detail__op--danger" @click="doDiscard(activeBox, [f.name])">丢弃</button>
+              <LnBtn size="sm" @click="doArchive(activeBox, [f.name])">归档</LnBtn>
+              <LnBtn size="sm" variant="danger" @click="doDiscard(activeBox, [f.name])">丢弃</LnBtn>
             </span>
           </div>
           <LnEmptyState
@@ -482,16 +482,7 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 .ibox-detail__tr:hover { background: var(--l-surface-high); }
 .ibox-detail__tr--head { font-size: var(--fs-caption); color: var(--l-text-dim); background: var(--l-surface-high); }
 .ibox-detail__check { display: flex; align-items: center; }
-.ibox-detail__ops { display: flex; gap: 4px; justify-content: flex-end; }
-.ibox-detail__op {
-  padding: 2px 8px; border-radius: var(--radius-sm);
-  font-size: var(--fs-xs); color: var(--l-primary);
-  background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 10%, transparent);
-}
-.ibox-detail__op:hover { background: rgb(40 91 200 / 0.18); background: color-mix(in srgb, var(--l-primary) 18%, transparent); }
-.ibox-detail__op--danger { color: var(--l-danger); background: rgb(220 38 38 / 0.10); background: color-mix(in srgb, var(--l-danger) 10%, transparent); }
-.ibox-detail__op--danger:hover { background: rgb(220 38 38 / 0.18); background: color-mix(in srgb, var(--l-danger) 18%, transparent); }
+.ibox-detail__ops { display: flex; gap: var(--sp-1); justify-content: flex-end; }
 .ibox-detail__empty { margin: 0; padding: var(--sp-4); text-align: center; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .ibox-detail__ft { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; padding-top: var(--sp-2); border-top: var(--stroke) solid var(--l-outline); }
 .ibox-detail__bulk { display: flex; gap: var(--sp-2); flex-wrap: wrap; }

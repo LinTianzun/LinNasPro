@@ -301,17 +301,8 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
       <span class="stv__cell" data-label="大小">{{ fmtSize(it.size) }}</span>
       <span class="stv__cell" data-label="修改时间">{{ fmtTime(it.modTime) }}</span>
       <span class="stv__cell stv__ops" data-label="操作">
-        <button class="stv__op" type="button" title="下载" @click="downloadItem(it.path)">
-          <LnIcon name="download" :size="14" />
-        </button>
-        <button
-          class="stv__op stv__op--danger"
-          type="button"
-          title="移入回收站"
-          @click="deleteLarge(it)"
-        >
-          <LnIcon name="trash" :size="14" />
-        </button>
+        <LnBtn variant="ghost" size="sm" icon="download" title="下载" @click="downloadItem(it.path)" />
+        <LnBtn variant="ghost" size="sm" icon="trash" title="移入回收站" @click="deleteLarge(it)" />
       </span>
     </div>
     <p v-if="!largeLoading && large.length === 0" class="stv__empty-hint">没有符合条件的大文件</p>
@@ -424,20 +415,22 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
   display: inline-flex;
   gap: var(--sp-1);
 }
-.stv__op {
+.stv__ops :deep(.ln-btn) {
   width: 26px;
   height: 26px;
+  min-height: 26px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
   border-radius: var(--radius-sm);
   color: var(--l-text-dim);
 }
-.stv__op:hover {
+.stv__ops :deep(.ln-btn:hover) {
   color: var(--l-text);
   background: var(--l-surface-high);
 }
-.stv__op--danger:hover {
+.stv__ops :deep(.ln-btn--danger) {
   color: var(--l-danger);
 }
 .stv__checkcell {

@@ -808,7 +808,7 @@ onBeforeUnmount(() => {
                 <p class="msg__fail">发送失败 · {{ f.error }}</p>
                 <div class="msg__fail-acts">
                   <LnBtn size="sm" variant="tonal" :loading="!!f.busy" @click="retryFailed(f)">重试</LnBtn>
-                  <button class="msg__fail-drop" type="button" @click="discardFailed(f)">丢弃</button>
+                  <LnBtn size="sm" variant="ghost" @click="discardFailed(f)">丢弃</LnBtn>
                 </div>
               </div>
             </article>
@@ -820,7 +820,7 @@ onBeforeUnmount(() => {
         <div v-if="selectMode" class="composer__select">
           <span class="composer__select-n">已选 {{ selectedSeqs.length }} 条</span>
           <LnBtn size="sm" variant="tonal" :disabled="!selectedSeqs.length" @click="copySelected">复制</LnBtn>
-          <button class="composer__select-x" type="button" @click="exitSelect">取消</button>
+          <LnBtn size="sm" variant="ghost" @click="exitSelect">取消</LnBtn>
         </div>
         <div v-if="uploading" class="composer__prog">
           <span class="composer__prog-text">正在上传 {{ uploading.name }} · {{ Math.round(uploading.pct * 100) }}%</span>
@@ -1099,13 +1099,6 @@ onBeforeUnmount(() => {
 }
 .msg__fail { margin-top: 4px; font-size: var(--fs-xs); color: var(--l-danger); }
 .msg__fail-acts { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
-.msg__fail-drop {
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-  padding: 4px 6px;
-  border-radius: var(--radius-sm);
-}
-.msg__fail-drop:hover { color: var(--l-text); background: var(--l-surface-high); }
 
 .att-img {
   display: block;
@@ -1274,14 +1267,6 @@ onBeforeUnmount(() => {
   border-left: 3px solid var(--l-primary);
 }
 .composer__select-n { flex: 1; font-size: var(--fs-caption); color: var(--l-text-dim); }
-.composer__select-x {
-  flex: none;
-  padding: 4px 8px;
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
-.composer__select-x:hover { color: var(--l-text); background: var(--l-outline); }
 .space__confirm {
   font-size: var(--fs-sm);
   color: var(--l-text-dim);

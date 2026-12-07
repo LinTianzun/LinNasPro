@@ -14,6 +14,7 @@ import { toast } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
 import { fmtSize, fmtTime, fmtInt, fileKind } from '@/lib/format'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnCountUp from '@/components/ui/LnCountUp.vue'
@@ -436,7 +437,7 @@ function actAgo(sec: number): string {
           <header class="ovpanel__hd">
             <span class="ovpanel__ic"><LnIcon name="drive" :size="15" /></span>
             <h3>存储摘要</h3>
-            <button class="ovpanel__link" type="button" @click="go('/storage')">管理存储库 →</button>
+            <LnBtn variant="ghost" size="sm" class="ovpanel__link" @click="go('/storage')">管理存储库 →</LnBtn>
           </header>
           <div class="ovpanel__bd">
             <div v-for="l in libRows" :key="l.id" class="ovlib" :class="{ 'ovlib--warn': l.warn, 'ovlib--off': l.offline }">
@@ -469,7 +470,7 @@ function actAgo(sec: number): string {
           <header class="ovpanel__hd">
             <span class="ovpanel__ic"><LnIcon name="list" :size="15" /></span>
             <h3>最近活动</h3>
-            <button class="ovpanel__link" type="button" @click="go('/audit')">审计日志 →</button>
+            <LnBtn variant="ghost" size="sm" class="ovpanel__link" @click="go('/audit')">审计日志 →</LnBtn>
           </header>
           <div class="ovpanel__bd">
             <div v-for="(a, i) in activities" :key="a.time + a.action" class="ovact">
@@ -965,15 +966,7 @@ function actAgo(sec: number): string {
   font-size: var(--fs-caption);
   color: var(--l-text-dim);
 }
-.ovpanel__link {
-  margin-left: auto;
-  border: 0;
-  background: none;
-  color: var(--l-primary);
-  font-size: var(--fs-caption);
-  font-weight: 600;
-  cursor: pointer;
-}
+.ovpanel__link { margin-left: auto; }
 .ovpanel__bd {
   padding: var(--sp-3) var(--sp-4) var(--sp-4);
 }

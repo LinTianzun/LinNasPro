@@ -314,10 +314,10 @@ function close() {
       </div>
 
       <div class="zp__crumbs">
-        <button class="zp__crumb" type="button" @click="goRoot">根目录</button>
+        <LnBtn variant="ghost" size="sm" class="zp__crumb" @click="goRoot">根目录</LnBtn>
         <template v-for="c in crumbs" :key="c.path">
           <span class="zp__sep">/</span>
-          <button class="zp__crumb" type="button" @click="load(c.path)">{{ c.name }}</button>
+          <LnBtn variant="ghost" size="sm" class="zp__crumb" @click="load(c.path)">{{ c.name }}</LnBtn>
         </template>
         <span class="zp__spacer" />
         <LnBtn v-if="dir" variant="tonal" size="sm" icon="arrow-up" @click="goUp">上一级</LnBtn>
@@ -465,23 +465,9 @@ function close() {
 .zp__crumbs {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sp-1);
   min-height: 26px;
   overflow-x: auto;
-}
-.zp__crumb {
-  border: none;
-  background: none;
-  padding: 2px 4px;
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-sm);
-  color: var(--l-text-dim);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.zp__crumb:hover {
-  background: var(--l-surface-high);
-  color: var(--l-text);
 }
 .zp__sep {
   color: var(--l-text-dim);

@@ -1061,7 +1061,7 @@ useHotkeys(
             autocomplete="new-password"
             @keyup.enter="doSetup"
           >
-          <button class="vl__eye" type="button" @click="showPw = !showPw">{{ showPw ? '隐藏' : '显示' }}</button>
+          <LnBtn variant="ghost" size="sm" @click="showPw = !showPw">{{ showPw ? '隐藏' : '显示' }}</LnBtn>
         </div>
         <div class="vl__lbl vl__lbl--gap">确认口令</div>
         <div class="vl__field">
@@ -1103,7 +1103,7 @@ useHotkeys(
             autocomplete="current-password"
             @keyup.enter="doUnlock"
           >
-          <button class="vl__eye" type="button" @click="showPw = !showPw">{{ showPw ? '隐藏' : '显示' }}</button>
+          <LnBtn variant="ghost" size="sm" @click="showPw = !showPw">{{ showPw ? '隐藏' : '显示' }}</LnBtn>
         </div>
         <p v-if="pwErr" class="vl__err">{{ pwErr }}</p>
         <button class="vl__submit" type="button" :disabled="busy" @click="doUnlock">
@@ -1184,7 +1184,7 @@ useHotkeys(
         </div>
         <div v-else-if="currentSeries" class="vault__scopechip" data-testid="series-head">
           <LnIcon name="film" :size="14" />{{ currentSeries.name }}
-          <button class="vault__chiplink" type="button" data-testid="series-back" @click="backToSeries">返回系列列表</button>
+          <LnBtn variant="ghost" size="sm" data-testid="series-back" @click="backToSeries">返回系列列表</LnBtn>
         </div>
         <div class="vault__ops">
           <div class="vault__seg">
@@ -1207,9 +1207,9 @@ useHotkeys(
             <span class="vsitem__nm" :title="it.name">{{ it.name }}</span>
             <span class="vsitem__count">{{ it.paths.length }} 项</span>
             <span class="vsitem__acts">
-              <button class="vsitem__btn" type="button" data-testid="series-open" @click="openSeries(it.id)">打开</button>
-              <button class="vsitem__btn" type="button" data-testid="series-rename" @click="openRenameSeries(it)">重命名</button>
-              <button class="vsitem__btn vsitem__btn--danger" type="button" data-testid="series-delete" @click="removeSeries(it)">删除</button>
+              <LnBtn variant="ghost" size="sm" data-testid="series-open" @click="openSeries(it.id)">打开</LnBtn>
+              <LnBtn variant="ghost" size="sm" data-testid="series-rename" @click="openRenameSeries(it)">重命名</LnBtn>
+              <LnBtn variant="danger" size="sm" data-testid="series-delete" @click="removeSeries(it)">删除</LnBtn>
             </span>
           </div>
           <LnEmptyState
@@ -1582,12 +1582,6 @@ useHotkeys(
   flex: 1; min-width: 0; border: none; background: none; outline: none;
   font-family: inherit; font-size: 13px; color: var(--l-text); letter-spacing: 0.22em;
 }
-.vl__eye {
-  flex: none; border: none; background: none; cursor: pointer; white-space: nowrap;
-  color: var(--l-text-dim); font: inherit; font-size: var(--fs-xs); font-weight: 600;
-  padding: 4px 8px; border-radius: var(--radius-sm);
-}
-.vl__eye:hover { color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-surface-high) 70%, var(--l-surface)); }
 .vl__err { margin: 10px 0 0; text-align: left; font-size: var(--fs-xs); color: var(--l-danger); }
 .vl__submit {
   display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -1679,14 +1673,6 @@ useHotkeys(
   color: var(--l-ink-2);
   white-space: nowrap;
 }
-.vault__chiplink {
-  margin-left: 4px;
-  border: 0;
-  background: none;
-  color: var(--l-primary);
-  font-size: var(--fs-xs);
-  cursor: pointer;
-}
 .vslist {
   display: flex;
   flex-direction: column;
@@ -1730,26 +1716,8 @@ useHotkeys(
 }
 .vsitem__acts {
   display: flex;
-  gap: 4px;
+  gap: var(--sp-1);
   flex: none;
-}
-.vsitem__btn {
-  height: 28px;
-  padding: 0 var(--sp-2);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-sm);
-  background: var(--l-surface);
-  color: var(--l-ink-2);
-  font-size: var(--fs-xs);
-  cursor: pointer;
-}
-.vsitem__btn:hover {
-  border-color: var(--l-primary);
-  color: var(--l-primary);
-}
-.vsitem__btn--danger:hover {
-  border-color: var(--l-danger);
-  color: var(--l-danger);
 }
 .vsempty {
   padding: var(--sp-4);
