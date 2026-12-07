@@ -218,8 +218,10 @@ class MainActivity : AppCompatActivity(), TabHost {
 
         // Phase A3b:媒体 / 传输 / 设置 / 文件 Tab 的视图绑定与交互搬进各自 Controller
         val tabRoot = binding.root
-        mediaTab = MediaTabController(this).also { it.bind(tabRoot) }
-        transferTab = TransferTabController(this) { currentTab == R.id.tab_transfers }.also { it.bind(tabRoot) }
+        // B16 #4:媒体 / 传输页的 Compose 视图不再在 onCreate 里组合,推迟到首次进入该 Tab
+        // 再绑定(见 ensureTabBound)。文件页是主页面,仍在这里绑定。
+        mediaTab = MediaTabController(this)
+        transferTab = TransferTabController(this) { currentTab == R.id.tab_transfers }
         fileTab = FileTabController(this).also {
             it.restorePrefs()
             it.bind(tabRoot)
@@ -385,8 +387,30 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     /** 统一的 Tab 切换入口:更新底栏状态 + 应用 TabViewState 的视图副作用。 */
+    private var mediaTabBound = false
+    private var transferTabBound = false
+    private var homeComposed = false
+    private var meComposed = false
+
+    /**
+     * B16 #4:首帧只装当前 Tab 的 Compose 视图,其余页面第一次可见时再组合 / 绑定。
+     *
+     * 之前 onCreate 里把五个页面全组合一遍,冷启动要为首屏看不见的三个页面付组合与首帧代价;
+     * 这里改成按 Tab 懒装配,页面数据(State 对象)照旧在 onCreate 里初始化,只是不建组合树。
+     */
+    private fun ensureTabBound(tab: Tab) {
+        when (tab) {
+            Tab.Home -> if (!homeComposed) { homeComposed = true; composeHome() }
+            Tab.Media -> if (!mediaTabBound) { mediaTabBound = true; mediaTab.bind(binding.root) }
+            Tab.Transfers -> if (!transferTabBound) { transferTabBound = true; transferTab.bind(binding.root) }
+            Tab.Me -> if (!meComposed) { meComposed = true; composeMe() }
+            Tab.Files -> Unit
+        }
+    }
+
     private fun selectTabFor(tab: Tab) {
         bottomTab = tab
+        ensureTabBound(tab)
         // Phase A3a:可见性 / FAB 判定走 MainViewModel→TabState(纯逻辑可单测),行为 1:1。
         val v = mainVm.select(tab, canWrite())
         UiPrefs.setLastTab(this, tab)
@@ -549,6 +573,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             },
             onError = { toast(it) },
         )
+    }
+
+    /** B16 #4:首页的 Compose 视图在首次进入首页时才组合,首帧不再为此付出代价。 */
+    private fun composeHome() {
         binding.pageHome.findViewById<androidx.compose.ui.platform.ComposeView>(R.id.home_compose)
             .setContent {
                 com.linnaspro.app.compose.LinNasTheme {
@@ -570,6 +598,10 @@ class MainActivity : AppCompatActivity(), TabHost {
                     )
                 }
             }
+    }
+
+    /** B16 #4:我的页同理,首次进入才组合。 */
+    private fun composeMe() {
         binding.pageMe.findViewById<androidx.compose.ui.platform.ComposeView>(R.id.me_compose)
             .setContent {
                 com.linnaspro.app.compose.LinNasTheme {

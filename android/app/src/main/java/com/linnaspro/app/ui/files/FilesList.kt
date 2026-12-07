@@ -876,7 +876,7 @@ private fun ThumbImage(
             if (view.tag != url) {
                 view.tag = url
                 view.load(url) {
-                    crossfade(true)
+                    // B16 #21:列表缩略图不再 crossfade —— 快速滚动时几十张图同时淡入会抢帧。
                     placeholder(placeholder)
                     error(placeholder)
                 }

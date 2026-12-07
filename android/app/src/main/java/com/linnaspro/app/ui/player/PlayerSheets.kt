@@ -1132,7 +1132,7 @@ private fun PlayerEpisodeRow(
             },
             update = { view ->
                 // 服务端 ffmpeg 抽帧;失败时留深色底,不闪白
-                view.load(thumbUrlOf(item.first)) { crossfade(true) }
+                view.load(thumbUrlOf(item.first))
             },
             modifier = Modifier
                 .padding(start = 8.dp)

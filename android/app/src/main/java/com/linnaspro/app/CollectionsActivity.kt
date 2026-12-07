@@ -97,7 +97,7 @@ class CollectionsActivity : AppCompatActivity() {
             val ext = FileKinds.extOf(entry.name)
             val ph = if (ext in FileKinds.VIDEO) R.drawable.ic_video else R.drawable.ic_image
             holder.thumb.load(client.thumbUrl(entry.vpath ?: "")) {
-                crossfade(true)
+                // B16 #21:列表缩略图不淡入。
                 placeholder(ph)
                 error(ph)
             }
@@ -257,7 +257,6 @@ class CollectionsActivity : AppCompatActivity() {
             if (first != null) {
                 h.cover.scaleType = ImageView.ScaleType.CENTER_CROP
                 h.cover.load(client.thumbUrl(first)) {
-                    crossfade(true)
                     error(R.drawable.ic_folder)
                     placeholder(R.drawable.ic_folder)
                 }

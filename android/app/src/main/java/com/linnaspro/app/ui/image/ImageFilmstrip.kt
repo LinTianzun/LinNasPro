@@ -193,7 +193,7 @@ private fun FilmstripThumb(
             update = { view ->
                 view.clipToOutline = true
                 view.contentDescription = desc
-                view.load(item) { crossfade(true) }
+                view.load(item)
             },
         )
     }

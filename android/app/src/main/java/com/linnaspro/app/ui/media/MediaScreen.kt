@@ -786,7 +786,7 @@ private fun MediaThumb(
             // P3:占位图按格宽缩放(此前按 drawable 原始尺寸绘制,4 列下图标比格子还大),
             // 并用 CENTER 居中,加载完成切 CENTER_CROP 铺满。
             view.load(url) {
-                crossfade(true)
+                // B16 #21:网格缩略图不淡入,避免滚动时几十张图同时过场抢帧。
                 placeholder(placeholderRes)
                 error(placeholderRes)
                 listener(

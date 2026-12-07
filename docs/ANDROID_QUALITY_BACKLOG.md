@@ -418,3 +418,12 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **护栏**：`A11yTest` 7 例（见 PLAN 记录）。
 - **注意**：`colors.xml` 是全量生成物，`ic_bg` / `ic_accent` 必须改 `design/tokens.json` 再重跑生成器；本仓库单测用 **JUnit4**（`org.junit.Test` / `org.junit.Assert.assertTrue`，`assertTrue(message, condition)` 参数顺序），不是 `kotlin.test`。
 - **验证**：`:app:testDebugUnitTest :app:lintDebug` 570 例 0 失败、lint 0 error；`recordRoborazziDebug` 仅 4 张 `share_receiver*.png` 变。
+
+### B16 首帧懒装配 + 去列表 crossfade（2.3.1 / versionCode 210）
+
+- **#4 首帧懒装配**：`MainActivity` 改动 ① 构造 `MediaTabController` / `TransferTabController` 时不再 `.also { it.bind(tabRoot) }`；② 新增 `mediaTabBound` / `transferTabBound` / `homeComposed` / `meComposed` 四个一次性标记 + `ensureTabBound(tab: Tab)`；③ `selectTabFor()` 里 `bottomTab = tab` 之后立刻 `ensureTabBound(tab)`；④ `setupV4Pages()` 只保留数据准备（`meExpanded` / `refreshMeDisks` / `homeTab` 构造），两段 `setContent` 抽成 `composeHome()` / `composeMe()`。
+- **#21 去 crossfade**：7 个滚动列表文件删掉 `crossfade(true)`；`FileDetailPane` / `ImageActivity` 的大图保留（只有一张图，不抢帧）。
+- **为什么文件页仍 eager**：`FileTabController.bind()` 里会 `installOverlayHost()`，而媒体页长按 / 批量动作都通过 `host.showEntryActions` 复用它；文件页又是主页面，保持 eager 更稳。
+- **护栏**：`PerfLazyTest` 5 例（见上）。
+- **不可测性说明**：这两条只在真机冷启动 / 滚动时体现，单测与 Roborazzi 都测不出「快了多少」；因此用源码结构护栏 + `reportFullyDrawn` / StrictMode 的真机口径验收，不要在报告里编造毫秒数。
+- **验证**：575 例 0 失败、lint 0 error、41 张基线逐像素未变。

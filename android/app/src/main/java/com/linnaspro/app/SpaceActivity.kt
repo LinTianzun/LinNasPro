@@ -1214,9 +1214,7 @@ class SpaceActivity : AppCompatActivity() {
     private fun attachmentView(a: SpaceAttachment, fgAttr: Int): View {
         return if (a.mime.startsWith("image/")) {
             ImageView(this).apply {
-                load(client.spaceAttachmentUrl(a.id)) {
-                    crossfade(true)
-                }
+                load(client.spaceAttachmentUrl(a.id))
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 contentDescription = a.name
                 layoutParams = LinearLayout.LayoutParams(dp(210), dp(150)).apply {
