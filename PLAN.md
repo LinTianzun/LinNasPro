@@ -1,5 +1,14 @@
 # LinNasPro — 本地云盘/NAS 方案与版本路线图
 
+> **已完成（2026-12-07，评审 #4 懒装配残余，2.4.16 / vc227）**
+> - 现状核对：首页 / 媒体 / 传输 / 我的四页早在 B16 #4 就改成 `ensureTabBound(tab)` 按 Tab 懒装配；
+>   本轮补的是文件页残留——`FileTabController.bind()` 原本无条件 `installDetailPane()`，而右栏详情在
+>   单栏手机上 `visibility = GONE`，等于首帧白组合一整套详情树。
+> - 改法：`bind()` 不再装配详情栏；新增 `detailPaneInstalled` 标志 + `ensureDetailPane()`，由
+>   `setDualPane(true)`（平板 / 大屏）与 `selectForDetail()` 触发。`setDualPane(false)` 保持 `clearDetail()`。
+> - 新增 `android/app/src/test/java/com/linnaspro/app/architecture/LazyComposeTest.kt` 三例：
+>   四页懒装配（并禁止 `onCreate` 直接组合）、详情栏只在双栏装配、传输轮询只在前台；`AGENTS.md` 护栏清单登记。
+
 > **已完成（2026-12-07，T1 设计系统收口第十四批，2.4.14 / vc225）**
 > - 新增 `ui/sheet/SheetDrag.kt`：`SheetDragState` / `rememberSheetDragState` / `Modifier.sheetDrag` /
 >   `SheetDragHandle`（24dp 热区 + 36×4dp 圆条），阈值 `SheetDismissDragDp = 96`，松手未过阈值用 `animateTo(0f)` 回弹。

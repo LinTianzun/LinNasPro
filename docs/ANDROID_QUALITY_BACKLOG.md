@@ -603,3 +603,17 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - 新增 `SheetDragTest`（三个断言：面板接手势、不得有死把手 `PanelHandle()`、阈值只在 `SheetDrag.kt`）。
 - 未做：`PlayerController` 的两个 `BottomSheetDialog` 仍用 Material 自带下拉手势（内容已是 Compose），
   若要完全统一容器，留到「播放器弹层专项」。
+
+### T1 设计系统一致性第十五批（2.4.16 / versionCode 227）
+
+评审 #4「首帧前建 8 个 ComposeView」的残余收口。
+
+- 已核实：`MainActivity.ensureTabBound(tab)` 早已按 Tab 懒装配（`homeComposed` / `mediaTabBound` /
+  `transferTabBound` / `meComposed` 四个标志），首页、媒体、传输、我的都不在 `onCreate` 组合。
+- 本轮补的洞：`ui/tabs/FileTabController.kt` 的 `bind()` 无条件调 `installDetailPane()`，而双栏详情栏在
+  手机上是 `GONE`——首帧白组合 `FileDetailPane` 整套树（含缩略图槽位与两行动作）。
+- 改法：`bind()` 去掉该调用；新增 `private var detailPaneInstalled` + `ensureDetailPane()`，
+  在 `setDualPane(true)`、`selectForDetail()` 时按需装配；`setDualPane(false)` 仍是 `clearDetail()`。
+- 护栏：新增 `architecture/LazyComposeTest.kt`（3 例）锁住「四页懒装配 + `onCreate` 不得直接组合」「详情栏只在双栏装配」
+  「传输页轮询只在前台」，并在 `AGENTS.md` 的护栏清单登记 `LazyComposeTest`。
+- 未做：`#21` 去 `crossfade`（列表滚动时的淡入抢帧）；文件页多选与排序栏重做。

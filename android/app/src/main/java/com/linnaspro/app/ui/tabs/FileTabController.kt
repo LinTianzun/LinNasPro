@@ -204,7 +204,8 @@ class FileTabController(
         detailCompose = root.findViewById(R.id.files_detail_compose)
         installHeaderChrome(root)
         installFilesList()
-        installDetailPane()
+        // 评审 #4 残余:右栏详情只在双栏(平板 / 大屏)才可见,单栏手机上首帧不组合它,
+        // 由 setDualPane(true) / selectForDetail() 触发 ensureDetailPane()。
         setupSortView()
         installOverlayHost()
     }
@@ -244,6 +245,15 @@ class FileTabController(
      * D1:右栏「文件详情」只装配一次(Compose 直接读 [detailState])。
      * 小屏该栏 GONE,但装配本身无可见开销,也避免切换尺寸时重复 setContent。
      */
+    private var detailPaneInstalled = false
+
+    /** 按需装配右栏详情(单栏手机上永远不装配,省掉首帧一次整套组合)。 */
+    private fun ensureDetailPane() {
+        if (detailPaneInstalled) return
+        detailPaneInstalled = true
+        installDetailPane()
+    }
+
     private fun installDetailPane() {
         detailCompose.apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -271,11 +281,12 @@ class FileTabController(
     fun setDualPane(enabled: Boolean) {
         if (dualPane == enabled) return
         dualPane = enabled
-        if (!enabled) clearDetail()
+        if (enabled) ensureDetailPane() else clearDetail()
     }
 
     /** 右栏展示某个文件,并让左栏对应行高亮。 */
     private fun selectForDetail(e: Entry, vp: String) {
+        ensureDetailPane()
         detailState.show(e, vp)
         listState.detailVpath = vp
     }
