@@ -97,4 +97,21 @@ class TokenUrlTest {
         assertFalse("VersionCheckActivity 仍在拼 ?token=", src.contains("\"?token=\""))
         assertTrue("VersionCheckActivity 应改用 X-Token 头", src.contains("header(\"X-Token\", token)"))
     }
+
+    /**
+     * 2.0.0 内测回归:检查更新能查到新版本,但下载 APK 报 HTTP 401。
+     * 原因是 `/api/app/apk` 需要鉴权,B7 把令牌从 URL 挪走后下载请求既没带 `?token=`
+     * 也没带 `X-Token` 头。这条断言把「更新包下载必须带请求头」钉死。
+     */
+    @Test
+    fun 更新包下载走XToken请求头() {
+        val src = read("VersionCheckActivity.kt")
+        val start = src.indexOf("private fun downloadApk(")
+        assertTrue("找不到 downloadApk", start >= 0)
+        val end = src.indexOf("\n    }", start).let { if (it < 0) src.length else it }
+        val body = src.substring(start, end)
+        assertTrue("downloadApk 未附加 X-Token 头", body.contains("header(\"X-Token\", token)"))
+        assertTrue("downloadApk 未在 401 时给出会话失效提示", body.contains("R.string.vc_session_expired"))
+    }
+
 }

@@ -911,16 +911,23 @@ class FileTabController(
 
     /** 内容搜索:在服务端已索引的文本文件正文里搜关键词(需服务端内容索引开启)。 */
     fun showContentSearch() {
-        val sheet = Sheet(ctx, ctx.getString(R.string.ft_content_search), ctx.getString(R.string.ft_content_search_sub))
-        sheet.input(ctx.getString(R.string.ft_keyword_hint), "")
-        sheet.primary(ctx.getString(R.string.action_search)) {
-            val q = sheet.value().trim()
-            if (q.length < 2) { host.toast(ctx.getString(R.string.ft_need_two_chars)); return@primary }
-            sheet.dismiss()
-            runContentSearch(q)
-        }
-        sheet.tonal(ctx.getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
+        inputSheet = InputSheetState(
+            title = ctx.getString(R.string.ft_content_search),
+            subtitle = ctx.getString(R.string.ft_content_search_sub),
+            hint = ctx.getString(R.string.ft_keyword_hint),
+            confirmLabel = ctx.getString(R.string.action_search),
+            cancelLabel = ctx.getString(R.string.action_cancel),
+            onConfirm = { raw ->
+                val q = raw.trim()
+                if (q.length < 2) {
+                    host.toast(ctx.getString(R.string.ft_need_two_chars))
+                } else {
+                    inputSheet = null
+                    runContentSearch(q)
+                }
+            },
+        )
+        installOverlayHost()
     }
 
     private fun runContentSearch(q: String) {
@@ -1030,34 +1037,37 @@ class FileTabController(
 
     private fun showBatchActions(picked: List<Entry>) {
         val vps = picked.map { vpathOf(it) }
-        val sheet = Sheet(ctx, ctx.getString(R.string.files_selected_count, picked.size))
-        sheet.row(R.drawable.ic_download, ctx.getString(R.string.batch_zip)) { batchZip(picked) }
+        val items = mutableListOf<ActionItem>()
+        items += ActionItem(ctx.getString(R.string.batch_zip), iconRes = R.drawable.ic_download) { batchZip(picked) }
         if (host.canWrite()) {
-            sheet.row(R.drawable.ic_trash_bin, ctx.getString(R.string.action_delete), destructive = true) { confirmBatchDelete(picked) }
-            sheet.row(R.drawable.ic_folder, ctx.getString(R.string.batch_move)) { showDirPicker { dest -> batchTransfer(vps, dest, move = true) } }
-            sheet.row(R.drawable.ic_folder, ctx.getString(R.string.batch_copy)) { showDirPicker { dest -> batchTransfer(vps, dest, move = false) } }
+            items += ActionItem(ctx.getString(R.string.action_delete), destructive = true, iconRes = R.drawable.ic_trash_bin) { confirmBatchDelete(picked) }
+            items += ActionItem(ctx.getString(R.string.batch_move), iconRes = R.drawable.ic_folder) { showDirPicker { dest -> batchTransfer(vps, dest, move = true) } }
+            items += ActionItem(ctx.getString(R.string.batch_copy), iconRes = R.drawable.ic_folder) { showDirPicker { dest -> batchTransfer(vps, dest, move = false) } }
             if (!host.currentLibReadOnly() && picked.any { !it.isDir }) {
-                sheet.row(R.drawable.ic_lock, ctx.getString(R.string.action_move_to_vault)) { confirmBatchVault(picked.filter { !it.isDir }) }
+                items += ActionItem(ctx.getString(R.string.action_move_to_vault), iconRes = R.drawable.ic_lock) { confirmBatchVault(picked.filter { !it.isDir }) }
             }
         }
         // M27:加入合集
-        sheet.row(R.drawable.ic_folder_add, ctx.getString(R.string.ft_add_to_collection_plain)) { CollectionPicker.show(host.scope, ctx, host.client, vps) }
+        items += ActionItem(ctx.getString(R.string.ft_add_to_collection_plain), iconRes = R.drawable.ic_folder_add) { CollectionPicker.show(host.scope, ctx, host.client, vps) }
         // M27:批量媒体库排除(仅管理员)
         if (ServerConfig.sessionRole == "admin") {
-            sheet.row(R.drawable.ic_folder, ctx.getString(R.string.ft_hide_media)) { batchMediaHide(vps, hidden = true) }
-            sheet.row(R.drawable.ic_folder, ctx.getString(R.string.ft_restore_media)) { batchMediaHide(vps, hidden = false) }
+            items += ActionItem(ctx.getString(R.string.ft_hide_media), iconRes = R.drawable.ic_folder) { batchMediaHide(vps, hidden = true) }
+            items += ActionItem(ctx.getString(R.string.ft_restore_media), iconRes = R.drawable.ic_folder) { batchMediaHide(vps, hidden = false) }
         }
-        sheet.row(R.drawable.ic_download, ctx.getString(R.string.batch_offline)) { batchOffline(picked) }
+        items += ActionItem(ctx.getString(R.string.batch_offline), iconRes = R.drawable.ic_download) { batchOffline(picked) }
         // V6:单选时长按菜单也能进「文件详情」页(与行内 ⋯ → 详情一致)。
         if (picked.size == 1) {
             val single = picked[0]
-            sheet.row(R.drawable.ic_info, ctx.getString(R.string.action_detail)) {
+            items += ActionItem(ctx.getString(R.string.action_detail), iconRes = R.drawable.ic_info) {
                 exitSelection()
                 FileDetailActivity.start(ctx, vps[0], single.name, single.size)
             }
         }
-        sheet.tonal(ctx.getString(R.string.action_cancel)) { sheet.dismiss() }
-        sheet.show()
+        actionSheet = ActionSheetState(
+            title = ctx.getString(R.string.files_selected_count, picked.size),
+            items = items,
+        )
+        installOverlayHost()
     }
 
     /** C6:批量打包下载——服务端流式打 ZIP,客户端走下载通道(服务端没有「打包到目录」接口)。 */

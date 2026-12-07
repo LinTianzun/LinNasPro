@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +44,8 @@ import com.linnaspro.app.compose.LocalLinNasColors
 data class ActionItem(
     val label: String,
     val destructive: Boolean = false,
+    /** 可选图标;批量操作这类动作多、需要快速辨认的场景才给(旧 Sheet 版每行都有图标)。 */
+    val iconRes: Int? = null,
     val onClick: () -> Unit,
 )
 
@@ -112,7 +117,7 @@ fun ActionSheet(state: ActionSheetState, onDismiss: () -> Unit) {
                 ) {
                     items(state.items) { item ->
                         val rowShape = RoundedCornerShape(12.dp)
-                        Box(
+                        Row(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(rowShape)
@@ -123,7 +128,17 @@ fun ActionSheet(state: ActionSheetState, onDismiss: () -> Unit) {
                                     item.onClick()
                                 }
                                 .padding(horizontal = 12.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            item.iconRes?.let { res ->
+                                Icon(
+                                    painter = painterResource(res),
+                                    contentDescription = null,
+                                    tint = if (item.destructive) lin.danger else lin.textDim,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                             Text(
                                 text = item.label,
                                 style = MaterialTheme.typography.bodyMedium,

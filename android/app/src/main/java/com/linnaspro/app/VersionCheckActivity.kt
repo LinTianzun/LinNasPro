@@ -540,8 +540,14 @@ class VersionCheckActivity : ScreenScaffold() {
     }
 
     private fun downloadApk(ver: ServerVer, speed: SpeedMeter, onProgress: (Int, Long) -> Unit): File {
-        val req = Request.Builder().url(ver.url).get().build()
+        // B7 起令牌不再拼进 URL,下载同样要走 X-Token 头;漏掉这里会在 /api/app/apk 上拿到 401
+        // (2.0.0 的内测反馈即此问题:能查到新版本,下载却报 "HTTP 401")。
+        val token = ServerConfig.sessionToken.ifBlank { ServerConfig.token }
+        val req = Request.Builder().url(ver.url).get().apply {
+            if (token.isNotBlank()) header("X-Token", token)
+        }.build()
         http.newCall(req).execute().use { resp ->
+            if (resp.code == 401) throw ApiException(getString(R.string.vc_session_expired))
             if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
             val body = resp.body ?: throw IllegalStateException(getString(R.string.vc_empty_response))
             val total = body.contentLength()

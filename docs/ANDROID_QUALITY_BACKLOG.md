@@ -366,3 +366,18 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **护栏**：`SheetDialogsTest` 由 5 例增至 8 例，新增 `Compose详情与单选弹层已定义`、`文件详情不再实例化View层弹层`（并要求保留 `InfoSection(` 的媒体分组）、`三个筛选弹层改走单选弹层`（逐个函数体断言不含 `Sheet(ctx`、含 `ChoiceSheetState(` 与 `ChoiceOption(`）。
 - **验证**：`:app:testDebugUnitTest :app:lintDebug` BUILD SUCCESSFUL（554 例全绿、lint 0 error）。
 - **剩余**：`FileTabController` 里仍有 11 处 `Sheet(`（内容搜索、搜索结果、搜索历史、批量操作、收藏、目录选择器说明、解压目标等），其中「内容搜索」有输入框、「批量操作」有 `checked` 多选，可分别复用第二、三批的两种状态类。
+
+### 更新包下载 401 修复（2.1.0 / versionCode 205）
+
+- **症状**：2.0.0 内测「检查更新」能列出新版本，点「下载并安装」立刻失败，日志里是 `HTTP 401`。
+- **根因**：B7（令牌出 URL）把 `X-Token` 挂到了 `SharedHttp.client` 与 `TransferService.TransferHttp.client`，但 `VersionCheckActivity` 自建了独立的 `http = OkHttpClient.Builder()…`，只有 `fetchVersion()` 手动加了头，`downloadApk()` 仍是裸 `Request.Builder().url(ver.url).get()`；而服务端 `/api/app/apk` 在 `routes.go:262` 是 `accessUser`，`api.go:306` 只认 `X-Token` 头或 `?token=`，且 `handleAppVersion` 只在请求带 `?token=` 时才把它回显进 `url`（B7 后客户端不再带，回显自然为空）。
+- **修法**：`downloadApk()` 补 `header("X-Token", token)`（`sessionToken` 优先、退回 `token`），并把 `resp.code == 401` 映射为 `R.string.vc_session_expired`。护栏：`TokenUrlTest.更新包下载走XToken请求头`（截 `downloadApk` 函数体断言请求头与 401 文案）。
+- **未修（有意）**：「复制直链」得到的 `/api/app/apk` 不含令牌，浏览器打开仍 401 —— 浏览器无法自定义请求头，B7 已决定不在 URL 里带令牌；正解是服务端签发一次性下载票据（评审安全 #16），排在后续。
+
+### A-18 第四批记录（2.1.0 / versionCode 205）
+
+- **`ActionItem` 增加 `iconRes: Int? = null`**：`ActionSheet` 的行从 `Box(Text)` 改成 `Row(Icon 20dp + Text)`，`tint` 危险动作取 `lin.danger`、其余 `lin.textDim`；旧调用点不传图标保持原样。
+- **批量操作**：`FileTabController.showBatchActions` 从 `Sheet` + 逐条 `sheet.row(iconRes, …)` 改成先 `mutableListOf<ActionItem>()` 逐条 `items += ActionItem(…, iconRes = R.drawable.ic_…)`，再 `actionSheet = ActionSheetState(title = files_selected_count, items = items)` + `installOverlayHost()`；打包下载 / 删除 / 移动 / 复制 / 移入保险箱 / 加入合集 / 媒体隐藏与恢复 / 离线缓存 / 详情 的**全部条件分支与顺序保持原样**（`host.canWrite()`、`currentLibReadOnly()`、`sessionRole == "admin"`、`picked.size == 1`）。
+- **内容搜索**：`showContentSearch` → `InputSheetState(title = ft_content_search, subtitle = ft_content_search_sub, hint = ft_keyword_hint, confirmLabel = action_search, cancelLabel = action_cancel)`，`onConfirm` 内保留「`trim().length < 2` → toast `ft_need_two_chars`」校验，成功后关弹层再 `runContentSearch(q)`。
+- **护栏**：`SheetDialogsTest` 新增 `批量操作走Compose动作单并带图标`（不得 `Sheet(ctx`、必须 `ActionSheetState(`、必须 `iconRes = R.drawable.ic_`）与 `内容搜索走Compose输入弹层`（不得 `Sheet(ctx`、必须 `InputSheetState(`、必须保留 `ft_need_two_chars`）。
+- **剩余**：`FileTabController` 里还剩 6 处 `Sheet(ctx` —— 收藏最近列表、内容搜索结果、搜索历史、批量删除确认、保险箱解锁输入、保险箱目录选择；其中后三处可直接复用 `ConfirmSheet` / `InputSheet`，下一批处理。

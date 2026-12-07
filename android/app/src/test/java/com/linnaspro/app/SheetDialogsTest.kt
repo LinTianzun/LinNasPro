@@ -108,4 +108,24 @@ class SheetDialogsTest {
     private fun assertEqualsCount(expected: Int, actual: Int) {
         assertTrue("期望 $expected 处空名称校验,实际 $actual 处", expected == actual)
     }
+
+    /** A-18 第四批:批量操作弹层改 Compose 动作单,并保留每行图标。 */
+    @Test
+    fun `批量操作走Compose动作单并带图标`() {
+        val source = mainFile("ui/tabs/FileTabController.kt").readText()
+        val body = functionBody(source, "private fun showBatchActions(")
+        assertTrue("批量操作仍在用 Sheet(ctx", !body.contains("Sheet(ctx"))
+        assertTrue("批量操作没走 ActionSheetState", body.contains("actionSheet = ActionSheetState("))
+        assertTrue("批量操作的动作丢了图标", body.contains("iconRes = R.drawable.ic_"))
+    }
+
+    /** A-18 第四批:内容搜索的关键词输入框必须走 Compose 输入弹层。 */
+    @Test
+    fun `内容搜索走Compose输入弹层`() {
+        val source = mainFile("ui/tabs/FileTabController.kt").readText()
+        val body = functionBody(source, "fun showContentSearch()")
+        assertTrue("内容搜索仍在用 Sheet(ctx", !body.contains("Sheet(ctx"))
+        assertTrue("内容搜索没走 InputSheetState", body.contains("InputSheetState("))
+        assertTrue("内容搜索丢了「至少两个字符」校验", body.contains("R.string.ft_need_two_chars"))
+    }
 }
