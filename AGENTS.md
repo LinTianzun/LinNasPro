@@ -1,4 +1,4 @@
-﻿﻿# AGENTS.md — 面向 AI / 协作开发者的仓库约定
+﻿# AGENTS.md — 面向 AI / 协作开发者的仓库约定
 
 本文件给在本仓库工作的 AI 编码助手与人类贡献者提供最小必要上下文与硬性约定。开始改动前，先读 [README.md](README.md)、[PLAN.md](PLAN.md) 与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
@@ -100,6 +100,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
 - **安全**：日志 / 文档 / 提交里不要出现密码、token、会话串等敏感值；`.md` 文件保持 UTF-8。
 - **含中文的 `.ps1` 必须存为 UTF-8 with BOM**：Windows PowerShell 5.1 对无 BOM 的 `.ps1` 按系统 ANSI（GBK）解码，UTF-8 中文字节会被错位，**可能把下一行的换行符一并吞掉**。`scripts/linnas-state.ps1` 就曾因此让 `$script:LinnasDataDirName = "linnaspro-data"` 被并进上一行中文注释，导致默认数据目录解析成 `server/`（而不是 `server/linnaspro-data`），备份出来是空目录。改写 `.ps1` 后用 `[System.IO.File]::WriteAllText($p, $text, [System.Text.UTF8Encoding]::new($true))` 落盘，并跑一次对应脚本验证。
 - **测试随改动提供**：Go 单测与实现同目录（`*_test.go`）；Android 单测在 `android/app/src/test/`；Web 端单测在 `web/src/**/*.test.ts`（Vitest）。动到下载协议、索引、鉴权、回收站、Zip、WoL 等请在对应 `*_test.go` 增补断言；动到 Web 端纯逻辑（格式化、上传协议、图表）请补 `*.test.ts`。
+- **源码文本护栏（棘轮，别绕过）**：仓库有一批扫描源码文本的护栏测试，各自锁一类回归——改代码前先知道它们挡什么：
+  - `TokenUrlTest`（Android）：token 不得进 URL/日志（除白名单）；
+  - `I18nGuardTest`（Android）：硬编码中文只减不增；
+  - `DataAccessGuard` / `ComposeDrawableGuard`（Android）：数据访问与 Drawable 资源的分层约束；
+  - `PerfBudgetTest`（Android）：性能预算；
+  - `web/src/styleGuard.test.ts`：Web 裸 `<button>` 只减不增（新代码用 `LnBtn`）。
+  新增同类护栏请一并登记于此；棘轮基线只在迁移完成后下调。
 - **虚拟路径与防穿越**：所有文件访问走 `/libN/...` 虚拟路径，经 `Config.Resolve` 校验；不要绕过。
 - **权限模型**：角色 `admin / user / viewer`；新增写接口要在 `security.go` 的 `authorize` 中正确守卫。
 - **媒体库 / 排除语义**：`Exclude` 完全隐藏并跳过索引；`MediaHide` 仍索引、可在文件浏览 / 搜索访问，只是不出现在媒体库。
