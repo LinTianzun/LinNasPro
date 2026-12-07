@@ -191,7 +191,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | 安全 | ⚠️ | S1 token-in-URL（Web 为主）、S2 配对码暴露长效 token |
 | 性能（服务端） | ✅ | 旧清单清零 |
 | 性能（Android/Web） | ✅ | Web 轮询退避已修（P-3）、超时已修（T-34）、背压项复核撤销（并发上限早已在位）、bgIO 调 4（P-5）；Android 主线程阻塞已修或判定不做 |
-| 布局 Web | ⚠️ | 字号/断点已收敛（T-13/T-15）；按钮归一已批收敛（T-16，372→295，棘轮只减不增）；卡片第一批已归一（T-18）；错误态第一批已统一（T-17） |
+| 布局 Web | ⚠️ | 字号/断点已收敛（T-13/T-15）；按钮归一已批收敛（T-16，372→295，棘轮只减不增）；卡片归一已批收敛（T-18，dvcard/libcard→LnCard + 离格圆角清零）；错误态第一批已统一（T-17） |
 | 布局 Android | ⚠️ | Compose 字号字面量 + 双轨 |
 | 技术债 | ⚠️ | God 文件 ×16 |
 | i18n | ⚠️ | Web 无框架；Android 有棘轮 |
@@ -238,7 +238,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | T-15 🔧 | Web 断点 11 档收敛 3 档 | web | S | **已完成**（2026-12-07，720/900/1200 三档） | 行为一致 |
 | T-16 | Web 按钮双轨归一（372 raw → LnBtn） | web | M | **已完成**（2026-12-08，存量 372→295，棘轮只减不增） | 存量只减不增 |
 | T-17 | Web 错误态三态组件统一（LnErrorState 推广） | web | M | **已完成**（2026-12-07，第一批：ComboView 主错误块与展平区错误块改 LnErrorState，Breadcrumb 加载文字改 LnSpinner；toast 型与媒体内嵌错误保持就地） |
-| T-18 | Web 卡片归一（LnCard 推广） | web | M | **进行中**（2026-12-07，第一批：DevicesView dvcard 归一；MusicView 两大卡已在用 LnCard，其余按文件分批） |
+| T-18 | Web 卡片归一（LnCard 推广） | web | M | **已完成**（2026-12-08，两批：DevicesView dvcard + StorageOverviewTab libcard→LnCard interactive，SearchView 离格圆角 12px→`--radius-md`；全局工具类 `.pgcard` 与 LnCard 规格等价已确认；媒体网格卡/密码卡/登录卡为有意保留的视觉签名） |
 | T-19 🔧 | Android Compose typography 统一引用 LinNasType（清离格 sp） | android | M | **已完成**（2026-12-07，ui/ 44 屏 396 处裸 fontSize 收敛到八档令牌，离格清零） | 字号密度统一，跨屏一致 |
 | T-20 | Android 双轨迁移排期（引用 `CURRENT_TASK.md` 的 T1 批次） | android | L | 待办 |
 
@@ -290,7 +290,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | T-15 | Web 断点 11 档（420/520/720/760/899/900/960/980/1080/1180/1200） | 响应式行为不一致，维护要记 11 个数 | 收敛 3 档（720/1080/1440），行为一致 |
 | T-16 | 372 个 raw `<button>` vs 206 个 `LnBtn` | 按钮样式双轨：hover/disabled/loading 表现不一，a11y 属性漏配 | 统一 LnBtn，视觉与可达性一致（✅ 已批收敛 372→295，余量均为图标按钮/排序表头/分段/checkbox 语义/圆形播放控制条，非动作按钮） |
 | T-17 | `LnErrorState` 仅 2 文件；`Breadcrumb.vue:180` 裸「加载中…」 | 错误/空/加载三态表现不一，失败时用户不知道发生了什么 | 三态组件统一，失败可自助恢复 |
-| T-18 | 219 个 raw card div vs `LnCard` 7 文件 | 卡片圆角/阴影/间距三套规格并存 | 统一 LnCard，规格单一来源 |
+| T-18 | 219 个 raw card div vs `LnCard` 7 文件 | 卡片圆角/阴影/间距三套规格并存 | 统一 LnCard，规格单一来源（✅ 两批落地：dvcard/libcard 收敛 + 离格圆角清零；`.pgcard` 全局工具类与 LnCard 等价；媒体网格卡/密码卡/登录卡为有意保留的视觉签名） |
 | T-19 | Android 50 文件 `N.sp` 字面量（19/16/18/14sp 离格）；`LinNasType` 仅 9 文件引用（已修：ui/ 44 屏 396 处裸 fontSize 收敛到八档令牌，离格清零） | Compose 字号绕开设计系统，跨屏密度不一 | typography 统一引用，离格清零 |
 | T-20 | legacy Activity（FavColActivity 2003 / SpaceActivity 1516 / VaultActivity 1509 行）与 Compose 屏并存 | 两套顶部栏/对话框/主题路径都要维护，改一处漏一处 | 按 `CURRENT_TASK.md` 的 T1 批次单轨迁移 |
 
@@ -336,6 +336,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 
 | **T-41**（共存本机核查批） | **T-26（本机部分）**：`scripts/check-coexistence.ps1` 全绿（端口 52780/52781、数据目录 `linnaspro-data`、托盘图标、Android 引用 52780、`coexistence_test.go` 2 例）；`linNasPro-server-1.18.38` PE 子系统=2（GUI）且 sha256 与清单一致；`linNasPro-2.4.20-release.apk` sha256 OK、`android-version.json` 合法（2.4.20/vc231，12 条 history）；mDNS 类型 `_linnaspro._tcp` 与上游隔离。剩余真机项（mDNS 发现互见、托盘图标、双 APK 同机）需设备，未完成。 | `check-coexistence.ps1` ok；`go vet` 无输出；sha256 校验 OK |
 | **T-42**（T-16 按钮归一落地批） | **T-16**：18 个文件的动作按钮收敛到 `LnBtn`（ghost/primary/danger + `size="sm"`），裸 `<button>` 存量 372→295；各文件私有按钮样式（`.dpanel__op`/`.vdpanel__op`/`.sharecard__op`/`.tctask__op`/`.combo__tbtn`/`.med__retry`/`.dup__btn`/`.msg__fail-drop`/`.composer__select-x`/`.vl__eye`/`.vsitem__btn`/`.zp__crumb`/`.ovpanel__link`/`.bell__link`/`.search__recent-clear`/`.player-card__*` 等）删除，间距走 `--sp-*`。保留项：图标按钮、排序表头、ScopeRail 分段、checkbox 语义按钮、圆形播放控制条（视觉特殊，非动作按钮）。 | `vue-tsc` 无错；Vitest 55 文件 380 例全绿；`build:embed` 重建 dist（index.js 141.95KB / gzip 55.28KB） |
+| **T-43**（T-18 卡片归一第二批） | **T-18**：`StorageOverviewTab` 存储库卡（`<article class="stv__libcard">`）与骨架卡收敛到 `LnCard`（数据卡加 `interactive` 悬停抬升），删除自维护的 surface/描边/圆角/阴影四件套，类只留布局（flex column gap）；`SearchView` 移动端 `.scard` 硬编码 `border-radius: 12px` 收敛到 `var(--radius-md)`（离格字面量清零）。保留项：媒体网格卡（radius-md 网格语言）、密码卡（radius 20px 视觉签名）、登录卡——均为有意保留。 | `vue-tsc` 无错；Vitest 55 文件 380 例全绿；`build:embed` 重建 dist（index.js 141.95KB / gzip 55.29KB） |
 
 > **T-05 选型说明**：最初候选是「短时效签名 URL」与「`?token=` 加 TTL + 来源绑定」。两者都要新增签名密钥与过期逻辑，且 Android 外部播放器、旧书签仍得留 query 兜底，收益有限。改走 **HttpOnly Cookie** 的好处是令牌彻底离开 URL（历史/referrer/代理日志都不留痕），且不改动任何媒体接口签名；代价是需要一条 CSRF 边界规则——**Cookie 只对 GET/HEAD 生效**，写操作必须带 `X-Token`，这条已由 `TestMediaCookieIgnoredOnWriteMethods` 钉死。
 
