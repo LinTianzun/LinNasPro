@@ -49,6 +49,7 @@ import com.linnaspro.app.ui.sheet.ListSheetSection
 import com.linnaspro.app.ui.sheet.ListSheetState
 import com.linnaspro.app.ui.sheet.SheetHost
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.ui.vault.VaultItem
@@ -429,18 +430,25 @@ class VaultActivity : AppCompatActivity() {
 
     private fun lockNow() {
         val token = vt ?: return
+        // 评审 P1:锁定前必须先掐掉本页所有在飞的保险箱任务(下载 / 导入 / 导出 / 批量)。
+        // 它们的闭包里已经捕获了 vt,不取消就会在「已锁定」之后继续解密、继续往磁盘写明文。
+        lifecycleScope.coroutineContext.cancelChildren()
+        vt = null
+        vaultPath = ""
+        VaultSession.lock()
+        vaultEntries.clear()
+        ui.items = emptyList()
+        ui.empty = false
+        ui.selection = emptySet()
+        // 临时明文目录(vault_dl:下载/导出中转)必须一起清掉,否则锁定后文件仍躺在缓存目录里。
+        runCatching { File(cacheDir, "vault_dl").deleteRecursively() }
+        // 手动锁定只清会话,不清已保存的指纹密码:重进保险箱仍可自动弹指纹。
+        // 真正要清理的是「改密码」和「设置里关闭生物识别」两条路径。
+        showLocked()
+        promptUnlock()
+        // 本地状态先落定,服务端会话作废走异步,失败也不影响本地已锁定。
         lifecycleScope.launch {
             try { withContext(Dispatchers.IO) { client.vaultLock(token) } } catch (_: Exception) { }
-            vt = null
-            vaultPath = ""
-            VaultSession.lock()
-            ui.items = emptyList()
-            ui.empty = false
-            ui.selection = emptySet()
-            // 手动锁定只清会话,不清已保存的指纹密码:重进保险箱仍可自动弹指纹。
-            // 真正要清理的是「改密码」和「设置里关闭生物识别」两条路径。
-            showLocked()
-            promptUnlock()
         }
     }
 

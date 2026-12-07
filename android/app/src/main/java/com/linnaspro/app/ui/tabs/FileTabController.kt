@@ -192,6 +192,10 @@ class FileTabController(
     /** 预取序号:目录快速切换时丢弃过期的预取结果。 */
     private var resumeGen = 0
 
+    /** 目录列表请求代号:每次 loadDir/showRoot 自增,回来的响应代号不等于当前值就丢弃。
+     *  评审 P1:以前快速切目录时,先发出的旧响应可能后到并覆盖新目录内容(甚至让 header 路径与列表不一致)。 */
+    private var dirGen = 0
+
     /** 是否在存储库根目录(宿主 FAB / 上传判定用)。 */
     val atRoot: Boolean get() = pathState.atRoot
 
@@ -384,6 +388,7 @@ class FileTabController(
 
     fun showRoot() {
         exitSelection()
+        dirGen++ // 让在飞的目录请求失效,避免它回来把根列表覆盖掉
         pathState.showRoot()
         allRowsPrivate = host.libs.map { ListRow.Lib(it) }
         renderCrumbs()
@@ -415,16 +420,19 @@ class FileTabController(
     fun loadDir() {
         val path = pathState.path
         if (path.isEmpty()) { showRoot(); return }
+        val gen = ++dirGen
         host.launch {
             try {
                 val resp = host.repo.ls(path)
                 withContext(Dispatchers.Main) {
+                    // 用户已切到别的目录/回到根:这份响应过期,直接丢弃。
+                    if (gen != dirGen) return@withContext
                     allRowsPrivate = resp.entries.map { ListRow.FileRow(it) }
                     filterFiles()
                     renderCrumbs()
                 }
             } catch (e: Exception) {
-                host.toast(ctx.getString(R.string.ft_load_failed, e.message ?: ""))
+                if (gen == dirGen) host.toast(ctx.getString(R.string.ft_load_failed, e.message ?: ""))
             }
         }
     }
@@ -506,10 +514,12 @@ class FileTabController(
         renderSelection()
     }
 
-    /** C6:顶栏「全选」——选中当前目录全部文件 / 文件夹行(存储库根没有可选行)。 */
+    /** C6:顶栏「全选」——只选当前**列表里看得见**的行。
+     *  评审 P1:以前取的是 `allRowsPrivate`(未过滤全集),开着类型/大小/时间筛选时会把看不见的文件也选上,
+     *  接着「删除」就把用户没看到的文件一起删了。`listState.rows` 才是筛选 + 排序后真正渲染的行。 */
     private fun selectAllFiles() {
         selectedVps.clear()
-        selectedVps.addAll(allRowsPrivate.filterIsInstance<ListRow.FileRow>().map { vpathOf(it.e) })
+        selectedVps.addAll(listState.rows.filterIsInstance<ListRow.FileRow>().map { vpathOf(it.e) })
         // 当前目录没有可选行(例如存储库根)时退出选择态,避免顶栏与底部操作条同时消失。
         if (selectedVps.isEmpty()) exitSelection() else renderSelection()
     }

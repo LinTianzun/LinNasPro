@@ -707,6 +707,7 @@
     <string name="media_all">All</string>
     <string name="media_empty_title">No media yet</string>
     <string name="media_empty_hint">Switch the type, or upload videos, photos or music to browse them</string>
+    <string name="backup_query_failed">Could not read the photo library: %1$s</string>
     <string name="backup_title">Automatic photo backup</string>
     <string name="backup_entry_title">Backup &amp; restore</string>
     <string name="backup_entry_sub">Photo backup · not started</string>

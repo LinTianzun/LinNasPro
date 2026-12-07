@@ -360,6 +360,13 @@ class UploadService : Service() {
             }
             if (task.state == ST_CANCELLED) continue
             slots.acquire()
+            // 评审 P1:任务已出队、正卡在 slots.acquire() 等并发槽时用户点了暂停/取消,
+            // 那时 queue.remove 返回 false 且 ctrl 还是 null(还没进 uploadTask),请求会落空。
+            // 拿到槽后重新看一眼状态,是暂停/取消就直接让位,不要把它改回「上传中」。
+            if (task.state == ST_CANCELLED || task.state == ST_PAUSED) {
+                slots.release()
+                continue
+            }
             active.incrementAndGet()
             launch {
                 try {
@@ -374,7 +381,8 @@ class UploadService : Service() {
 
     /** 上传一个文件(单文件内分片串行,交给 client.upload 处理续传)。 */
     private suspend fun uploadTask(client: LinNasProClient, task: Task) {
-        if (task.state == ST_CANCELLED) return
+        // 取消或暂停都不该开始:暂停的任务留在队列外,等用户点「继续」再重新入队。
+        if (task.state == ST_CANCELLED || task.state == ST_PAUSED) return
         task.state = ST_RUNNING
         val ctrl = LinNasProClient.UploadControl()
         task.ctrl = ctrl

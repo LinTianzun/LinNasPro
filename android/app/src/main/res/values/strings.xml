@@ -707,6 +707,7 @@
     <string name="media_all">全部</string>
     <string name="media_empty_title">还没有媒体文件</string>
     <string name="media_empty_hint">切换类型或上传视频、图片、音乐后即可浏览</string>
+    <string name="backup_query_failed">读取相册失败:%1$s</string>
     <string name="backup_title">相册自动备份</string>
     <string name="backup_entry_title">备份与恢复</string>
     <string name="backup_entry_sub">照片备份 · 尚未备份</string>

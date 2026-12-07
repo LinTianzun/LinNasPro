@@ -108,6 +108,17 @@ internal class PlayerSleepTimer(
         handler.removeCallbacks(tick)
     }
 
+    /**
+     * 页面 onStart 回到前台:把轮询重新挂上。
+     * 评审 P1:以前 onStop 会 `cancel()` 摘掉 tick,而 onStart 什么都不做 →
+     * 「设了 30 分钟定时 → 切后台 → 回来」之后定时器永久失效,再也不会自动暂停。
+     * endsAt 一直保留着,所以重挂即可;剩余时间已经过去就直接由 tick 立即触发。
+     */
+    fun resumeTicking() {
+        handler.removeCallbacks(tick)
+        if (endsAt > 0L) handler.postDelayed(tick, sleepDelayUntil(endsAt, now()))
+    }
+
     private fun persist(value: Int) {
         prefs.edit().putInt("player_sleep", value).apply()
     }

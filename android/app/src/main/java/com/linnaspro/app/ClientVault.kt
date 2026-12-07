@@ -27,15 +27,19 @@ internal fun LinNasProClient.vaultLock(vt: String) {
     post("/api/vault/lock", "{}", mapOf("vt" to vt))
 }
 
-internal fun LinNasProClient.vaultList(vt: String, path: String = ""): List<VaultEntry> = try {
+/**
+ * 列出保险箱目录。
+ * 评审 P1:以前把**所有**异常吞成 `emptyList()`,于是「会话失效 / 网络错误」都表现成
+ * 「保险箱是空的」,调用方那段「拉取失败就退回解锁」的兜底成了死代码。现在让异常往上抛,
+ * 由 [VaultActivity.loadList] 区分「免密会话失效」与「普通读取失败」并给出正确提示。
+ */
+internal fun LinNasProClient.vaultList(vt: String, path: String = ""): List<VaultEntry> {
     val q = if (path.isBlank()) mapOf("vt" to vt) else mapOf("vt" to vt, "path" to path)
     val arr = JSONArray(get("/api/vault/ls", q))
-    (0 until arr.length()).mapNotNull { i ->
+    return (0 until arr.length()).mapNotNull { i ->
         val o = arr.optJSONObject(i) ?: return@mapNotNull null
         VaultEntry(o.optString("name"), o.optLong("size"), o.optLong("modTime"), o.optBoolean("isDir"), o.optString("path"))
     }
-} catch (_: Exception) {
-    emptyList()
 }
 
 internal fun LinNasProClient.vaultRawUrl(vt: String, name: String, download: Boolean = false): String =

@@ -2,8 +2,10 @@ package com.linnaspro.app.backup
 
 import android.content.ContentUris
 import android.content.Context
+import android.os.Build
 import android.net.Uri
 import android.provider.MediaStore
+import com.linnaspro.app.R
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -329,6 +331,12 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
         val limit = 100
         var lastTs = BackupConfig.lastTs(ctx)
         val items = queryNewMedia(ctx, lastTs, limit)
+        val queryError = lastQueryError
+        if (items.isEmpty() && queryError != null) {
+            BackupConfig.setLastResult(ctx, ctx.getString(R.string.backup_query_failed, queryError))
+            reportBackup(ctx, client, dir, 0, 0, 0, state = "failed", total = 0)
+            return Result.retry()
+        }
         if (items.isEmpty()) {
             BackupConfig.setLastResult(ctx, "无新增照片/视频")
             reportBackup(ctx, client, dir, 0, 0, 0, state = "done", total = 0)
@@ -362,10 +370,14 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
         var sinceCheck = 0
         var consecutiveFail = 0
         var pausedRemote = false
+        // 评审 P1:以前单张失败也把 lastTs 推到这张之后 → 这张永远不会再被扫到。
+        // 现在「出现第一张失败」就冻结水位线:失败之后的成功项靠 isUploaded 指纹避免重传,
+        // 下次运行会从失败那张重新开始。
+        var stalled = false
         for (item in items) {
             // 已备份过的直接跳过,不重复上传
             if (BackupConfig.isUploaded(ctx, item.key)) {
-                lastTs = maxOf(lastTs, item.dateAdded)
+                if (!stalled) lastTs = maxOf(lastTs, item.dateAdded)
                 continue
             }
             // 每 ~10 张拉一次远程控制指令:Web 点暂停后 ≤10 张内停(不删已传,续跑不重传)。
@@ -390,7 +402,7 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                     // 读不到文件大小(云相册占位、provider 异常等):算「跳过」而不是「失败」。
                     // 计成失败会让首页一直挂着「有失败」,而且下次重跑还是同一张,永远好不了。
                     skipped++
-                    lastTs = maxOf(lastTs, item.dateAdded)
+                    if (!stalled) lastTs = maxOf(lastTs, item.dateAdded)
                     continue
                 }
                 if (existing[item.displayName] == size ||
@@ -399,7 +411,7 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                     BackupConfig.markUploaded(ctx, item.key)
                     newKeys += item.key
                     skipped++
-                    lastTs = maxOf(lastTs, item.dateAdded)
+                    if (!stalled) lastTs = maxOf(lastTs, item.dateAdded)
                     continue
                 }
                 val factory = {
@@ -413,7 +425,7 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                 newKeys += item.key
                 uploaded++
                 consecutiveFail = 0
-                lastTs = maxOf(lastTs, item.dateAdded)
+                if (!stalled) lastTs = maxOf(lastTs, item.dateAdded)
                 BackupConfig.setLastTs(ctx, lastTs) // 逐条前移,避免失败重传
             } catch (e: LinNasProClient.UploadInterrupted) {
                 // 任务中心远程暂停:已传的逐条前移保留,本次不计失败、下次续跑。
@@ -427,7 +439,8 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                 return Result.success()
             } catch (e: Exception) {
                 failed++
-                lastTs = maxOf(lastTs, item.dateAdded)
+                // 不推进 lastTs:这一张下次还要重试(见上面 stalled 的说明)。
+                stalled = true
                 // 单张失败不整批停:继续后面的照片;连续 3 张都失败(多半是网络/服务端挂了)才停,
                 // 下次从 lastTs 续跑。以前一张失败就 break,导致这一批永远停在同一个文件上。
                 if (++consecutiveFail >= 3) break
@@ -487,7 +500,11 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
         }
     }
 
+    /** 上一次 [queryNewMedia] 的错误(为 null 表示正常)。查询失败必须让上层看见,否则会「一张没备份却报成功」。 */
+    private var lastQueryError: String? = null
+
     private fun queryNewMedia(ctx: Context, sinceSec: Long, limit: Int): List<MediaItem> {
+        lastQueryError = null
         val out = mutableListOf<MediaItem>()
         val collections = listOf(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -501,11 +518,26 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                 MediaStore.MediaColumns.DATE_ADDED,
             )
             // 评审 #23:不备份系统截图与下载目录(它们不是"照片",而且常含别人发来的敏感图)。
-            val selection = "${MediaStore.MediaColumns.DATE_ADDED} >= ?" +
-                " AND (" + MediaStore.MediaColumns.RELATIVE_PATH + " IS NULL" +
-                " OR (" + MediaStore.MediaColumns.RELATIVE_PATH + " NOT LIKE ?" +
-                " AND " + MediaStore.MediaColumns.RELATIVE_PATH + " NOT LIKE ?))"
-            val args = arrayOf(sinceSec.toString(), "Screenshots%", "Download%")
+            // 评审 P1:RELATIVE_PATH 是 API 29 才有的列,minSdk 24 的 Android 7–9 上拿它查询会抛
+            // IllegalArgumentException,被下面的 catch 吞掉 → 整机相册备份「静默成功」。所以按版本分支:
+            // 29+ 用相对路径过滤;24–28 退回 DATA(绝对路径)过滤,老系统上 DATA 一定存在。
+            val selection: String
+            val args: Array<String>
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                selection = "${MediaStore.MediaColumns.DATE_ADDED} >= ?" +
+                    " AND (" + MediaStore.MediaColumns.RELATIVE_PATH + " IS NULL" +
+                    " OR (" + MediaStore.MediaColumns.RELATIVE_PATH + " NOT LIKE ?" +
+                    " AND " + MediaStore.MediaColumns.RELATIVE_PATH + " NOT LIKE ?))"
+                args = arrayOf(sinceSec.toString(), "Screenshots%", "Download%")
+            } else {
+                @Suppress("DEPRECATION")
+                val data = MediaStore.MediaColumns.DATA
+                selection = "${MediaStore.MediaColumns.DATE_ADDED} >= ?" +
+                    " AND (" + data + " IS NULL" +
+                    " OR (" + data + " NOT LIKE ?" +
+                    " AND " + data + " NOT LIKE ?))"
+                args = arrayOf(sinceSec.toString(), "%/Screenshots/%", "%/Download/%")
+            }
             val sort = "${MediaStore.MediaColumns.DATE_ADDED} ASC"
             try {
                 ctx.contentResolver.query(col, projection, selection, args, sort)?.use { c ->
@@ -517,7 +549,11 @@ class PhotoBackupWorker(appContext: Context, params: WorkerParameters) : Worker(
                         out.add(MediaItem(ContentUris.withAppendedId(col, id), name, size, ts))
                     }
                 }
-            } catch (_: Exception) { /* 权限缺失等,跳过 */ }
+            } catch (e: Exception) {
+                // 权限缺失 / 列不存在 / provider 异常:记下来让上层报错重试,不再静默假装备份成功。
+                lastQueryError = "${col.lastPathSegment}: ${e.javaClass.simpleName} ${e.message ?: ""}".trim()
+                android.util.Log.w("PhotoBackup", "query media failed (API ${Build.VERSION.SDK_INT})", e)
+            }
         }
         return out.sortedBy { it.dateAdded }.take(limit)
     }

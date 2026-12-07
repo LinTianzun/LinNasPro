@@ -1058,9 +1058,12 @@ class PlayerController(private val host: PlayerHost) {
         val p = player ?: return
         currentSubtitleUrl = sub
         val pos = p.currentPosition.coerceAtLeast(0)
+        // 评审 P1:prepare() 之后 isPlaying 恒为 false,以前直接读它会让「换字幕」把正在播的视频暂停。
+        // 必须先记住播放意图,再重建 MediaItem。
+        val wasPlaying = p.isPlaying
         p.setMediaItem(buildMediaItem(currentMediaUrl, sub), pos)
         p.prepare()
-        p.playWhenReady = p.isPlaying
+        p.playWhenReady = wasPlaying
     }
 
     /** 把「更多」面板的状态(定时/连播/循环/镜像)同步给 Compose 侧。 */
@@ -1733,6 +1736,8 @@ class PlayerController(private val host: PlayerHost) {
         if (player != null) {
             handler.post(uiRunnable)
             handler.postDelayed(saveProgressRunnable, 5000)
+            // 评审 P1:onStop 摘掉了睡眠定时器的 tick,回前台必须重挂,否则「切后台再回来」定时永久失效。
+            sleep.resumeTicking()
             if (!host.isInPipMode()) showControls()
         }
     }

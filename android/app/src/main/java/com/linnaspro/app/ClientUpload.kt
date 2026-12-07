@@ -121,8 +121,16 @@ internal suspend fun LinNasProClient.upload(
         var skipped = 0L
         while (skipped < sent) {
             val n = input.skip(sent - skipped)
-            if (n <= 0) break
-            skipped += n
+            if (n > 0) {
+                skipped += n
+                continue
+            }
+            // 评审 P1:有些 provider 的流不支持 skip(返回 0/-1),以前直接 break 就按 sent 计数继续发,
+            // 结果流位置还在 0 而服务端按 sent 拼接 → 文件静默写坏。这里退化为「读出来丢掉」。
+            val need = minOf(sent - skipped, buffer.size.toLong()).toInt().coerceAtLeast(1)
+            val m = input.read(buffer, 0, need)
+            if (m <= 0) throw IOException("resume offset failed: local file shorter than the $sent bytes the server already has")
+            skipped += m
         }
         while (sent < size) {
             if (control != null && (control.paused || control.cancelled)) {
