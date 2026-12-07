@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import com.linnaspro.app.compose.LinNasType
 
 /**
  * 版本检查页:显示本机 App 版本与服务端版本,支持**应用内直接下载并安装更新包**。
@@ -318,14 +319,14 @@ class VersionCheckActivity : ScreenScaffold() {
                             }
                             Text(
                                 text = "v$hver",
-                                fontSize = 12.5.sp,
+                                fontSize = LinNasType.BODY_SMALL.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = rowColors.primary,
                             )
                             points.forEach { pt ->
                                 Text(
                                     text = "· $pt",
-                                    fontSize = 11.5.sp,
+                                    fontSize = LinNasType.CAPTION.sp,
                                     color = rowColors.textDim,
                                     modifier = Modifier.padding(top = 3.dp),
                                 )
@@ -357,7 +358,7 @@ class VersionCheckActivity : ScreenScaffold() {
                 )
                 Text(
                     text = stringResource(R.string.vc_pending_title, v.name, v.code),
-                    fontSize = 13.5.sp,
+                    fontSize = LinNasType.BODY_SMALL.sp,
                     fontWeight = FontWeight.Bold,
                     color = lin.primary,
                     modifier = Modifier.padding(start = 8.dp),

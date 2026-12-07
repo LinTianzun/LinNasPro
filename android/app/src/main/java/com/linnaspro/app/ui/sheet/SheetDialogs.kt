@@ -49,6 +49,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.linnaspro.app.Haptics
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.compose.LinNasRadius
+import com.linnaspro.app.compose.LinNasSpace
 
 /**
  * 输入型弹层的状态(A-18 第二批)。
@@ -97,7 +99,7 @@ fun InputSheet(state: InputSheetState, onDismiss: () -> Unit) {
                     .padding(16.dp)
                     .background(lin.surface, RoundedCornerShape(24.dp))
                     .border(1.dp, lin.outline, RoundedCornerShape(24.dp))
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                    .padding(horizontal = LinNasSpace.sheetHorizontal, vertical = LinNasSpace.sheetVertical),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
@@ -183,7 +185,7 @@ fun ConfirmSheet(state: ConfirmSheetState, onDismiss: () -> Unit) {
                     .padding(16.dp)
                     .background(lin.surface, RoundedCornerShape(24.dp))
                     .border(1.dp, lin.outline, RoundedCornerShape(24.dp))
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                    .padding(horizontal = LinNasSpace.sheetHorizontal, vertical = LinNasSpace.sheetVertical),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
@@ -280,7 +282,7 @@ private fun PanelColumn(content: @Composable ColumnScope.() -> Unit) {
             .padding(16.dp)
             .background(lin.surface, PanelShape)
             .border(1.dp, lin.outline, PanelShape)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
+            .padding(horizontal = LinNasSpace.sheetHorizontal, vertical = LinNasSpace.sheetVertical),
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,
     )
@@ -310,14 +312,14 @@ fun ChoiceSheet(state: ChoiceSheetState, onDismiss: () -> Unit) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(LinNasRadius.ROW.dp))
                             .background(if (option.checked) lin.surfaceHigh else Color.Transparent)
                             .clickable {
                                 Haptics.tap(view)
                                 onDismiss()
                                 option.onPick()
                             }
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                            .padding(horizontal = LinNasSpace.rowInner, vertical = LinNasSpace.rowInner),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -436,7 +438,7 @@ fun ListSheet(state: ListSheetState, onDismiss: () -> Unit) {
                         )
                     }
                     state.rows.forEach { row ->
-                        val rowShape = RoundedCornerShape(12.dp)
+                        val rowShape = RoundedCornerShape(LinNasRadius.ROW.dp)
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -446,7 +448,7 @@ fun ListSheet(state: ListSheetState, onDismiss: () -> Unit) {
                                     onDismiss()
                                     row.onClick()
                                 }
-                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                .padding(horizontal = LinNasSpace.rowInner, vertical = LinNasSpace.rowInner),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             row.iconRes?.let { res ->

@@ -367,7 +367,7 @@ private fun RecordsDialog(names: List<String>, onDismiss: () -> Unit) {
         title = { Text(androidx.compose.ui.res.stringResource(R.string.backup_records)) },
         text = {
             androidx.compose.foundation.lazy.LazyColumn {
-                items(names.size) { i ->
+                items(names.size, key = { i -> "$i:${names[i]}" }) { i ->
                     Text(
                         names[i],
                         style = androidx.compose.material3.MaterialTheme.typography.bodySmall,

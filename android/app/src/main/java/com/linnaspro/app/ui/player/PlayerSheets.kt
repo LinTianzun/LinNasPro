@@ -1031,7 +1031,7 @@ fun PlayerLandEpisodes(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 16.dp),
         ) {
-            items(shown.size) { pos ->
+            items(shown.size, key = { pos -> shown[pos] }) { pos ->
                 val index = shown[pos]
                 PlayerEpisodeRow(
                     index = index,
@@ -1255,7 +1255,7 @@ fun PlayerEpisodesSheet(
             modifier = Modifier.heightIn(max = screenH * 0.52f),
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
-            items(shown.size) { pos ->
+            items(shown.size, key = { pos -> shown[pos] }) { pos ->
                 val index = shown[pos]
                 PlayerEpisodeRow(
                     index = index,
@@ -1294,7 +1294,7 @@ fun PlayerEpisodeList(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 8.dp),
     ) {
-        items(orderIdx.size) { pos ->
+        items(orderIdx.size, key = { pos -> orderIdx[pos] }) { pos ->
             val index = orderIdx[pos]
             PlayerEpisodeRow(
                 index = index,

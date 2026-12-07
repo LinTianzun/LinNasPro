@@ -39,6 +39,7 @@ import com.linnaspro.app.Haptics
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.domain.Tab
+import com.linnaspro.app.compose.LinNasType
 
 /**
  * 底部导航 —— 设计稿 v6 的「悬浮胶囊」:5 项、选中项为 12% 主色胶囊 + 主色图标/文字。
@@ -138,7 +139,7 @@ fun AppBottomBar(
                     Text(
                         stringResource(item.third),
                         color = tint,
-                        fontSize = 11.5.sp,
+                        fontSize = LinNasType.CAPTION.sp,
                         lineHeight = 12.sp,
                         fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
                         maxLines = 2,

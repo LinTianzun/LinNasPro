@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.compose.LinNasScrim
 
 /**
  * 首页(v5 设计稿复刻):状态卡 + 8 宫格 + 传输中心 + 照片备份 + 继续观看 + 最近文件。
@@ -151,7 +152,7 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
     // hero 在深浅主题下统一「深色高饱和 + 白字」:浅底 + 深字会像禁用态,也压不住首页第一屏。
     val heroFg = Color.White
     val gradTop = lerp(lin.primary, lin.ink, .26f)
-    val gradBottom = lerp(lin.primary, Color(0xFF04060A), .68f)
+    val gradBottom = lerp(lin.primary, LinNasScrim.hero, .68f)
     val shape = RoundedCornerShape(18.dp)
     // P4 微交互:容量读数从 0 缓动上来,进度条同步长出来(而不是一切进来就满格)
     val usedAnim = animatedFloat((state.totalMB - state.freeMB).toFloat())

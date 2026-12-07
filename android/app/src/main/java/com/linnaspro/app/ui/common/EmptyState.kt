@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.compose.LinNasType
 
 /** 空态插画主题：按页面语义给不同图形，避免所有空态长一个样。 */
 enum class EmptyKind { Files, Media, Search, Transfers, Generic }
@@ -114,7 +115,7 @@ fun EmptyStateCard(
             EmptyIllustration(kind)
             Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.text, textAlign = TextAlign.Center)
             if (hint.isNotEmpty()) {
-                Text(hint, fontSize = 11.5.sp, color = c.textDim, textAlign = TextAlign.Center)
+                Text(hint, fontSize = LinNasType.CAPTION.sp, color = c.textDim, textAlign = TextAlign.Center)
             }
             if (actionLabel != null && onAction != null) {
                 Box(Modifier.padding(top = 8.dp)) {

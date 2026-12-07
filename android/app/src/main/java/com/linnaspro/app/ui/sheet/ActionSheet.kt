@@ -34,6 +34,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.linnaspro.app.Haptics
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.compose.LinNasRadius
+import com.linnaspro.app.compose.LinNasSpace
 
 /**
  * A-18 第一批:Compose 版动作单。
@@ -115,8 +117,8 @@ fun ActionSheet(state: ActionSheetState, onDismiss: () -> Unit) {
                     modifier = Modifier.heightIn(max = maxListHeight),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(state.items) { item ->
-                        val rowShape = RoundedCornerShape(12.dp)
+                    items(state.items, key = { it.label }) { item ->
+                        val rowShape = RoundedCornerShape(LinNasRadius.ROW.dp)
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -127,7 +129,7 @@ fun ActionSheet(state: ActionSheetState, onDismiss: () -> Unit) {
                                     onDismiss()
                                     item.onClick()
                                 }
-                                .padding(horizontal = 12.dp, vertical = 14.dp),
+                                .padding(horizontal = LinNasSpace.rowInner, vertical = LinNasSpace.rowVertical),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {

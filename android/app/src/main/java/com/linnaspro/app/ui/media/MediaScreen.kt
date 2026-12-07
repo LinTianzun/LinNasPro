@@ -64,6 +64,7 @@ import com.linnaspro.app.domain.MediaFolderState
 import com.linnaspro.app.domain.MediaMonthGrouping
 import com.linnaspro.app.domain.MediaMonthKey
 import kotlinx.coroutines.flow.collect
+import com.linnaspro.app.compose.LinNasType
 
 /** 媒体页头部交互 —— 由 [MediaScreen] 抛给控制器,与 [MediaHeaderBar] 的五个回调一一对应。 */
 sealed interface MediaHeaderAction {
@@ -668,7 +669,7 @@ private fun Skeleton() {
     ) {
         Text(
             stringResource(R.string.media_loading),
-            fontSize = 11.5.sp,
+            fontSize = LinNasType.CAPTION.sp,
             color = colors.textDim.copy(alpha = .8f),
             modifier = Modifier.padding(bottom = 2.dp),
         )

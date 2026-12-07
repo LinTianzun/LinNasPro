@@ -60,6 +60,7 @@ import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.compose.linCardBackground
 import com.linnaspro.app.compose.linPressScale
 import com.linnaspro.app.compose.rememberPressSource
+import com.linnaspro.app.compose.LinNasType
 
 /** 保险箱列表的一行;`up` 为「返回上级」伪条目。 */
 data class VaultItem(
@@ -216,7 +217,7 @@ private fun CrumbChip(label: String, current: Boolean, onClick: () -> Unit) {
     Text(
         text = label,
         color = if (current) colors.text else colors.textDim,
-        fontSize = 11.5.sp,
+        fontSize = LinNasType.CAPTION.sp,
         fontWeight = if (current) FontWeight.Medium else FontWeight.Normal,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

@@ -83,8 +83,10 @@ object LinNasType {
 object LinNasRadius {
     const val XS = 4
     const val SM = 10
+    const val ROW = 12
     const val MD = 14
     const val LG = 18
+    const val SHEET = 24
 }
 
 /**
@@ -105,6 +107,13 @@ object LinNasSpace {
     val rowInner = MD.dp
     val itemGap = SM.dp
     val sectionGap = MD.dp
+
+    /** 底部弹层面板内边距:从既有 ActionSheet / SheetDialogs 实测值提取,保持像素不变。 */
+    val sheetHorizontal = 20.dp
+    val sheetVertical = 18.dp
+
+    /** 弹层里一行动作的上下内边距。 */
+    val rowVertical = 14.dp
 }
 
 /**
@@ -116,6 +125,17 @@ object LinNasElevation {
     const val CARD_LIGHT_DP = 6
     const val HERO_DARK_DP = 22
     const val HERO_LIGHT_DP = 12
+}
+
+/**
+ * 非主题化叠色的令牌。
+ *
+ * [hero] 是首页 hero 卡底部压暗用的固定底色:那里叠着白色标题与统计数字,
+ * 所以**不能**跟随主题(浅色主题的 `ink` 接近白,一换就把白字洗没了,对比度掉到 3:1 以下)。
+ * 评审提过「hero 渐变写死 0xFF04060A」——这里是把它收进令牌,而不是让它跟随主题。
+ */
+object LinNasScrim {
+    val hero = Color(0xFF04060A)
 }
 
 /** 卡片投影:深色用更重的黑色双层投影,浅色用轻投影;必须画在 clip 之前。 */

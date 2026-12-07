@@ -439,3 +439,15 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **验证**：`go test ./...` 全绿（13.5s，含新增 `server/tls_test.go` 6 例）；`:app:testDebugUnitTest :app:lintDebug` **582 例 0 失败**、lint 0 error；`recordRoborazziDebug` 41 张基线逐像素未变；新增 `TlsTest.kt` 7 例。
 - **踩坑**：`I18nGuardTest` 以文件为单位统计「硬编码中文字面量」，新文件基线为 0——异常文案必须走 `strings.xml`（`TlsTrust` 里用 `LinNasProApp.instance?.getString(...)` 取，取不到时回落英文）；`transfer/TransferService` 在子包，需显式 `import com.linnaspro.app.TlsTrust`。
 - **文档**：新增 `docs/TLS.md`，`docs/COEXISTENCE.md` 补 52782 两行。
+
+### T1 设计系统一致性第一批（2.4.1 / versionCode 212）
+
+对应评审布局样式 #06（`LinNasRadius` / `LinNasSpace` 零引用、63 种 dp、17 种圆角）、#13（24 种字号含半档）、#14（`items()` 缺 key）、#24（hero 渐变写死色）。
+
+- **字号**：21 处 `10.5 / 11.5 / 12.5 / 13.5 sp` → `LinNasType.OVERLINE` / `CAPTION` / `BODY_SMALL`（11 / 12 / 13）。文件：`FavColActivity.kt`（13 处）、`VersionCheckActivity.kt`（3 处）、`ui/vault/VaultScreen.kt`、`ui/nav/AppBottomBar.kt`、`ui/media/MediaScreen.kt`、`ui/common/EmptyState.kt`。
+- **列表 key**：`ui/sheet/ActionSheet.kt`（`items(state.items, key = { it.label })`）、`ui/player/PlayerSheets.kt`（`shown.size` 两处 + `orderIdx.size`）、`ui/backup/BackupActivity.kt`（`names.size`，key 用索引前缀保证唯一）。
+- **令牌落地（像素不变）**：`LinNasRadius` 增 `ROW = 12`、`SHEET = 24`；`LinNasSpace` 增 `sheetHorizontal = 20.dp`、`sheetVertical = 18.dp`、`rowVertical = 14.dp`（全部取自既有弹层实测值，所以快照零变化）；`ActionSheet.kt` / `SheetDialogs.kt` 的 `.padding(horizontal = 20.dp, vertical = 18.dp)`（3 处）、`RoundedCornerShape(12.dp)`（3 处）、`.padding(horizontal = 12.dp, vertical = 12.dp)`（2 处）、行内边距 `12 / 14` 全部改为令牌。
+- **hero 暗角**：`ui/home/HomeScreen.kt` 的 `Color(0xFF04060A)` 收敛为 `compose/LinNasDesign.kt` 新增的 `LinNasScrim.hero`，KDoc 明确「非主题化：叠着白字，跟主题走会在浅色主题下失去对比度」。**踩坑**：先试过改成 `lin.ink`，浅色主题下 hero 底部被洗成浅蓝、白字对比度明显下降（新旧截图逐像素对比后确认），故回退为固定暗色 + 令牌化。
+- **护栏**：新增 `DesignSystemTest.kt` 5 例——`字号只取LinNasType阶梯`（扫 `src/main` 的 `.kt`，剥掉注释后不得出现半档字号）、`列表项都带稳定key`、`设计令牌被真实使用`（`LinNasType` ≥ 10、`LinNasSpace` ≥ 5、`LinNasRadius` ≥ 6）、`弹层面板走间距与圆角令牌`、`首页hero暗角走令牌而不是裸颜色`（同时禁止 `HomeScreen.kt` 出现裸 `Color(0x…)`）。
+- **验证**：`:app:testDebugUnitTest :app:lintDebug` 587 例 0 失败、lint 0 error；`verifyRoborazziDebug` 41 张基线逐像素未变（先按旧基线校验失败 → 定位为 hero 改动 → 换成等值令牌后恢复零 diff）。
+- **未做（下一批）**：Toast 28 处 → Snackbar、空态 4 套（`ui/common/EmptyStateCard` / `ui/compose/EmptyState` / `ui/trash/TrashScreen.EmptyState` / `FilesEmptyState`）统一、`ThemeColors` 兜底灰 `0xFF88919F`、`rememberSaveable` 0 次、令牌在其余页面继续铺开（`Sheet(ctx` 类 View 弹层仍有约 76 处）。

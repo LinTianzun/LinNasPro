@@ -70,6 +70,7 @@ import com.linnaspro.app.compose.LinNasTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.linnaspro.app.compose.LinNasType
 
 /**
  * 「合集与收藏」二级页(1.9.76 反馈:文件页入口点了应是具体界面,顶部两栏切换):
@@ -251,7 +252,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                             else ->
                                 stringResource(R.string.favcol_sub, ui.collections.size, ui.favorites.size)
                         },
-                        fontSize = 11.5.sp, color = lin.textDim,
+                        fontSize = LinNasType.CAPTION.sp, color = lin.textDim,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -470,14 +471,14 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                 if (ui.query.isEmpty()) {
                     Text(
                         stringResource(R.string.favcol_search_hint),
-                        fontSize = 12.5.sp, color = lin.textDim.copy(alpha = 0.7f),
+                        fontSize = LinNasType.BODY_SMALL.sp, color = lin.textDim.copy(alpha = 0.7f),
                     )
                 }
                 BasicTextField(
                     value = ui.query,
                     onValueChange = { ui.query = it },
                     singleLine = true,
-                    textStyle = TextStyle(fontSize = 12.5.sp, color = lin.text),
+                    textStyle = TextStyle(fontSize = LinNasType.BODY_SMALL.sp, color = lin.text),
                     cursorBrush = SolidColor(lin.primary),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -652,7 +653,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             }
             Column(Modifier.weight(1f).padding(start = 11.dp)) {
                 Text(
-                    col.name, fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
+                    col.name, fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.Medium,
                     color = lin.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
@@ -744,7 +745,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                 Text(
                     ref.vpath.substringBefore('/', "").ifBlank { "/" } + " · " +
                         ref.vpath.substringAfter('/', "").substringBeforeLast('/'),
-                    fontSize = 10.5.sp, color = lin.textDim,
+                    fontSize = LinNasType.OVERLINE.sp, color = lin.textDim,
                     modifier = Modifier.padding(top = 2.dp),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -808,7 +809,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             }
             Column(Modifier.weight(1f).padding(start = 11.dp)) {
                 Text(
-                    f.name, fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
+                    f.name, fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.Medium,
                     color = lin.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
@@ -927,7 +928,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                 item(key = "hdr:media") {
                     Text(
                         stringResource(R.string.favcol_media_section),
-                        fontSize = 11.5.sp,
+                        fontSize = LinNasType.CAPTION.sp,
                         fontWeight = FontWeight.Medium,
                         color = LocalLinNasColors.current.textDim,
                         modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
@@ -1070,7 +1071,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             }
             Text(
                 title,
-                fontSize = 11.5.sp,
+                fontSize = LinNasType.CAPTION.sp,
                 fontWeight = FontWeight.Medium,
                 color = lin.text,
                 maxLines = 1,
@@ -1189,7 +1190,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             }
             Column(Modifier.weight(1f).padding(start = 11.dp)) {
                 Text(
-                    name, fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
+                    name, fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.Medium,
                     color = lin.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
@@ -1265,7 +1266,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                 Text(
                     e.vpath.substringBefore('/', "").ifBlank { "/" } + " · " +
                         e.vpath.substringAfter('/', "").substringBeforeLast('/'),
-                    fontSize = 10.5.sp, color = lin.textDim,
+                    fontSize = LinNasType.OVERLINE.sp, color = lin.textDim,
                     modifier = Modifier.padding(top = 2.dp),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -1674,13 +1675,13 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                 }
                 Text(
                     ui.addPath.substringAfter('/').ifBlank { "/" },
-                    fontSize = 11.5.sp, color = lin.textDim,
+                    fontSize = LinNasType.CAPTION.sp, color = lin.textDim,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = if (atRoot) 0.dp else 8.dp),
                 )
                 Text(
                     stringResource(R.string.favcol_picked, ui.addPicked.size),
-                    fontSize = 11.5.sp, color = lin.primary,
+                    fontSize = LinNasType.CAPTION.sp, color = lin.primary,
                 )
             }
             if (ui.addEntries.isEmpty()) {
@@ -1769,7 +1770,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             ) {
                 Text(
                     stringResource(R.string.favcol_add_count, ui.addPicked.size),
-                    fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
+                    fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.Medium,
                     color = if (ui.addPicked.isEmpty()) lin.textDim else lin.onPrimary,
                 )
             }
