@@ -191,7 +191,7 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | 安全 | ⚠️ | S1 token-in-URL（Web 为主）、S2 配对码暴露长效 token |
 | 性能（服务端） | ✅ | 旧清单清零 |
 | 性能（Android/Web） | ⚠️ 🔧 | 只剩 Web 轮询 / 超时 / 背压（P-3~P-5）；Android 两项已修或已判定不做 |
-| 布局 Web | ⚠️ | 字号离格 7 档 + 按钮/错误态双轨 |
+| 布局 Web | ⚠️ | 字号/断点已收敛（T-13/T-15）；按钮/卡片归一进行中（T-16 棘轮已立、T-18 第一批落地）；错误态第一批已统一（T-17） |
 | 布局 Android | ⚠️ | Compose 字号字面量 + 双轨 |
 | 技术债 | ⚠️ | God 文件 ×16 |
 | i18n | ⚠️ | Web 无框架；Android 有棘轮 |
@@ -237,8 +237,8 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | T-14 | Web 顶栏 34px → `--touch-target` | web | S | **已完成**（2026-12-07，顶栏交互控件统一 var(--touch-target)） | 触摸目标达标，误触减少 |
 | T-15 🔧 | Web 断点 11 档收敛 3 档 | web | S | **已完成**（2026-12-07，720/900/1200 三档） | 行为一致 |
 | T-16 | Web 按钮双轨归一（372 raw → LnBtn） | web | M | **进行中**（2026-12-07，棘轮护栏已立，全量迁移分批进行） | 存量只减不增 |
-| T-17 | Web 错误态三态组件统一（LnErrorState 推广） | web | M | 待办 |
-| T-18 | Web 卡片归一（LnCard 推广） | web | M | 待办 |
+| T-17 | Web 错误态三态组件统一（LnErrorState 推广） | web | M | **已完成**（2026-12-07，第一批：ComboView 主错误块与展平区错误块改 LnErrorState，Breadcrumb 加载文字改 LnSpinner；toast 型与媒体内嵌错误保持就地） |
+| T-18 | Web 卡片归一（LnCard 推广） | web | M | **进行中**（2026-12-07，第一批：DevicesView dvcard 归一；MusicView 两大卡已在用 LnCard，其余按文件分批） |
 | T-19 | Android Compose typography 统一引用 LinNasType（清离格 sp） | android | M | 待办 |
 | T-20 | Android 双轨迁移排期（引用 `CURRENT_TASK.md` 的 T1 批次） | android | L | 待办 |
 
