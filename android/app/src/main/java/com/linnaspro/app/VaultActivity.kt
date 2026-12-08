@@ -64,8 +64,6 @@ class VaultActivity : AppCompatActivity() {
     private val client = LinNasProClient()
     private var vt: String? = null
 
-    /** 起子页面(播放器 / 看图)时置位,避免子页面把本页推到后台就立刻自锁。 */
-    private var suppressAutoLock = false
     private var vaultPath: String = ""   // 当前所在子目录(相对保险箱根,""=根)
     /** 本次进入页面是否用的是进程内保留的会话 token(服务端拒绝时用于退回解锁)。 */
     private var resumedFromSession = false
@@ -190,16 +188,13 @@ class VaultActivity : AppCompatActivity() {
         }
     }
 
-    override fun onStop() {
-        super.onStop()
-        // 评审 P2:退到后台就锁定,不留一个已解锁的保险箱在任务栈里(切到别的 App 时进程可能长期挂后台)。
-        // 播放/查看保险箱内文件会起子页面,那种情况由子页面负责,不在这里误锁。
-        if (!isChangingConfigurations && !suppressAutoLock && vt != null) lockNow()
-    }
+    // 评审 P2 曾加过「退到后台就自锁」,按用户 2026-12-08 反馈撤掉:
+    // 解锁一次后在本进程内一直有效,不因切到后台/锁屏失效。
+    // 重新验证的时机收敛为:手动「锁定」按钮(lockNow)、修改密码、退出登录(SettingsLogic.logout)、
+    // App 升级(LinNasApp 版本号变化)或进程被系统杀掉——这些都是进程会话结束的时刻。
 
     override fun onResume() {
         super.onResume()
-        suppressAutoLock = false
         // 设置里已关闭生物识别时,顺手清掉已保存的保险箱密码——
         // 关掉开关后残留的凭据不该继续留在磁盘上;正常退出/返回不动它。
         if (!BiometricGate.isEnabled(this)) {
@@ -696,8 +691,6 @@ class VaultActivity : AppCompatActivity() {
         val token = vt ?: return
         val ext = e.name.substringAfterLast('.', "").lowercase()
         val url = client.vaultRawUrl(token, rel)
-        // 起子页面(看图/播放)时先压住自动锁定:否则本页一 onStop 就会把刚解锁的会话锁掉。
-        suppressAutoLock = true
         // 最近访问落库是 Room 写入,放协程里做,不阻塞点击后的跳转。
         lifecycleScope.launch {
             FavoritesStore.touchRecent(

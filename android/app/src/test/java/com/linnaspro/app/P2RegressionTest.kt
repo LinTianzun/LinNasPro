@@ -109,12 +109,27 @@ class P2RegressionTest {
     }
 
     @Test
-    fun 保险箱与图片页禁止截屏并退后台自锁() {
+    fun 保险箱与图片页禁止截屏() {
         val vault = readMain("VaultActivity.kt")
         assertTrue("保险箱要 FLAG_SECURE", vault.contains("LayoutParams.FLAG_SECURE"))
-        assertTrue("保险箱退后台要自锁", vault.contains("override fun onStop()") && vault.contains("suppressAutoLock"))
-        assertTrue("起子页面时不能误锁", vault.contains("suppressAutoLock = true"))
         assertTrue("图片页要 FLAG_SECURE", readMain("ImageActivity.kt").contains("LayoutParams.FLAG_SECURE"))
         assertTrue("分享页要 FLAG_SECURE", readMain("SharesActivity.kt").contains("LayoutParams.FLAG_SECURE"))
+    }
+
+    @Test
+    fun 保险箱解锁一次进程内保持不退后台自锁() {
+        val vault = readMain("VaultActivity.kt")
+        // 用户 2026-12-08 反馈:解锁不要频繁,退出 App/登出/升级前不再重复验证。
+        assertTrue("退后台不得再自锁(不得覆写 onStop 调 lockNow)", "override fun onStop()" !in vault)
+        assertTrue("不得再有 suppressAutoLock 自动锁逻辑", "suppressAutoLock" !in vault)
+        // 解锁态必须仍然只存在于进程内存里(进程被杀即失效)。
+        val session = vault.substringAfter("object VaultSession")
+        assertTrue("VaultSession 必须仍是内存对象", session.contains("private var token") && "SharedPreferences" !in session)
+        // 真正重新验证的时机必须保留。
+        assertTrue("手动锁定按钮要保留", vault.contains("private fun lockNow()") && vault.contains("VaultSession.lock()"))
+        val logoutSrc = readMain("ui/settings/SettingsLogic.kt")
+        assertTrue("退出登录必须锁保险箱", logoutSrc.contains("VaultSession.lock()"))
+        val appSrc = readMain("LinNasApp.kt")
+        assertTrue("App 升级必须锁保险箱", appSrc.contains("vault_last_version_code") && appSrc.contains("VaultSession.lock()"))
     }
 }
