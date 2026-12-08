@@ -35,7 +35,9 @@ android/local.properties
 *.ap_
 *.dex
 *.class
-release/
+# 构建产物:release/ 下除更新清单外都忽略;清单必须提交,已部署的服务端才检查得到新版本
+/release/*
+!/release/android-version.json
 
 # ===== 临时 / 分块上传残留 =====
 *.part
