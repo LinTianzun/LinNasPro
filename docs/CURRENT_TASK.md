@@ -4,6 +4,7 @@
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 
+- **2026-12-08 2.4.28 / vc239（扫码配对接入 `/api/pair/claim`）**：服务端早已提供一次性配对码，但 Android 扫码只认 `token` 并直接存成长期凭据；现改为 `parsePair` 只取码（`code` 优先 / `token` 兜底）、`applyScannedServer` 先 claim 换会话再保存，失败提示刷新二维码。`PairClaimTest`（8 例）；全套 111+ suite / 706 例 0 失败。
 - **2026-12-08 2.4.27 / vc238（保险箱解锁会话放宽）**：按用户反馈撤掉退后台自锁与 `suppressAutoLock`；解锁态只在进程内存，重新验证仅在手动锁定/修改密码/退出登录/升级/进程被杀。`P2RegressionTest` 改双向护栏（不自锁 + 登出/升级仍锁）。
 - **2026-12-08 2.4.26 / vc237（P2 清单清零）**：分享 URI 持久化授权、`clearAll` 真删文件、非 206 先归零再算总长、
   重启自动续传、翻页失败 5s 退避可重试、字幕选择跨集记忆、新增音轨切换、按 Home 进画中画、

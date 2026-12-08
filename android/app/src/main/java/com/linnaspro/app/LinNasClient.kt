@@ -113,6 +113,30 @@ class LinNasProClient {
         }
     }
 
+    /**
+     * T-04 后半:用扫码得到的短时效配对码换一个**全新**会话 token(POST /api/pair/claim)。
+     *
+     * 服务端的配对码是一次性的,换出来的 token 与原码无关,所以截图 / 日志里出现过的码
+     * 不会被重复利用。这里刻意**不带** X-Token:claim 本身就是凭据交换,带着旧会话头反而
+     * 可能被服务端当成「已在会话中」而走错分支。
+     */
+    internal fun claimPair(base: String, code: String): PairClaimResult {
+        var root = base.trim().trimEnd('/')
+        if (!root.startsWith("http")) root = "http://$root"
+        val body = JSONObject().put("code", code).toString()
+            .toRequestBody("application/json; charset=utf-8".toMediaType())
+        val req = Request.Builder().url("$root/api/pair/claim").post(body).build()
+        http.newCall(req).execute().use { resp ->
+            val text = resp.body?.string() ?: ""
+            when {
+                resp.code == 429 -> throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
+                resp.code == 401 -> throw ApiException(parseErr(text, 401))
+                !resp.isSuccessful -> throw apiFailure(resp.code, text)
+            }
+            return PairClaimResult.parse(text)
+        }
+    }
+
     /** DELETE 请求(M7 分享管理用)。 */
     internal fun del(path: String, query: Map<String, String> = emptyMap()): String {
         val req = Request.Builder().url(url(path, query)).delete().withSession().build()

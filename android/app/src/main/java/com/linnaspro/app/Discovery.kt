@@ -41,8 +41,12 @@ object Discovery {
         val name: String,
         val version: String,
         val port: Int = 52780,
+        /** 扫码得到的短时效配对码(2.4.28 起走 POST /api/pair/claim 换正式会话)。 */
+        val pairCode: String? = null,
+        val tls: Boolean = false,
+        val fingerprint: String? = null,
     ) {
-        val baseUrl: String get() = "http://$ip:$port"
+        val baseUrl: String get() = (if (tls) "https" else "http") + "://$ip:$port"
     }
 
     fun localIpv4(): String? {
@@ -247,9 +251,16 @@ object Discovery {
                 val ip = params["ip"] ?: return null
                 val port = params["port"]?.toIntOrNull() ?: 52780
                 val name = params["name"] ?: "LinNasPro"
-                val token = params["token"]
-                if (!token.isNullOrBlank()) ServerConfig.token = token
-                return Server(ip, name, "", port)
+                // code 是规范字段;token 仅为兼容 2.4.x 服务端(PairInfoForConnect 两个都带同一枚码)。
+                // 这里只取出码,不再像旧版那样直接当永久凭据存进 ServerConfig。
+                val code = params["code"]?.takeIf { it.isNotBlank() }
+                    ?: params["token"]?.takeIf { it.isNotBlank() }
+                return Server(
+                    ip, name, "", port,
+                    pairCode = code,
+                    tls = params["tls"] == "1",
+                    fingerprint = params["fp"]?.takeIf { it.isNotBlank() },
+                )
             }
             if (t.startsWith("http://", true) || t.startsWith("https://", true)) {
                 val u = URI(t)

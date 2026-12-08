@@ -896,6 +896,8 @@
     <string name="ui_the_two_entries_don_t">两次输入不一致</string>
     <string name="ui_the_two_new_passwords_don">两次输入的新密码不一致</string>
     <string name="ui_couldn_t_recognize_the_qr">二维码内容无法识别</string>
+    <string name="ui_pair_code_expired">配对码已失效或已用过,请在电脑端刷新二维码后重新扫码</string>
+    <string name="ui_pair_connected_as">已配对登录:%1$s</string>
     <string name="ui_cloud_white">云白</string>
     <string name="ui_upload_files_only_the_text">仅上传文件，文字不会保存</string>
     <string name="ui_only_the_collection_itself_is">仅删除合集本身,不会删除源文件</string>

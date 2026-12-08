@@ -1,3 +1,11 @@
+> **已完成（2026-12-08，扫码配对接入一次性配对码 `/api/pair/claim`，2.4.28 / versionCode 239）**
+> - 服务端早已提供「二维码只带 120 秒配对码 + `POST /api/pair/claim` 换正式会话」，
+>   但 Android 端一直只认二维码里的 `token` 并**直接当长期凭据存进 `ServerConfig.token`**，claim 从未被调用。
+> - 现在 `Discovery.parsePair` 只把码放进 `Server.pairCode`（`code` 优先、`token` 兜底），
+>   `MainActivity.applyScannedServer` 先 `LinNasProClient.claimPair` 换会话再保存 token；失败提示刷新二维码，
+>   绝不把失效码当凭据。权限继承二维码签发者（admin / user / viewer），TLS 二维码按 https 连接。
+> - `PairClaimTest`（8 例）锁住解析与 claim 语义；Android 单测 706 例 0 失败。
+
 > **已完成（2026-12-08，保险箱解锁会话按用户反馈放宽，2.4.27 / versionCode 238）**
 > - 用户反馈「解锁不要频繁，退出软件/登出/升级再验证」：撤掉 P2 加的 `VaultActivity.onStop()` 退后台自锁与
 >   `suppressAutoLock`；解锁态仍只存进程内存（`VaultSession`），进程被杀即失效。

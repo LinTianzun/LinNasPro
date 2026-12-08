@@ -15,6 +15,29 @@ class LockoutException(val retryAfterSec: Int) :
 
 data class PlaybackPos(val positionMs: Long, val durationMs: Long)
 
+/** Pair claim response (T-04): a short-lived pair code exchanged for a real session. */
+data class PairClaimResult(
+    val token: String,
+    val username: String,
+    val role: String,
+    val expiresIn: Int,
+) {
+    companion object {
+        /** Parse claim response; missing token means failure (never store an empty credential). */
+        fun parse(json: String): PairClaimResult {
+            val o = org.json.JSONObject(json)
+            val tok = o.optString("token").trim()
+            require(tok.isNotEmpty()) { "pair claim response missing token" }
+            return PairClaimResult(
+                token = tok,
+                username = o.optString("username"),
+                role = o.optString("role"),
+                expiresIn = o.optInt("expiresIn", 0),
+            )
+        }
+    }
+}
+
 /** 对话空间 SSE 订阅句柄:close 后后台读线程随 Call 取消退出。 */
 class SpaceEventStream internal constructor(private val cancel: () -> Unit) {
     @Volatile

@@ -896,6 +896,8 @@
     <string name="ui_the_two_entries_don_t">The two entries don\'t match</string>
     <string name="ui_the_two_new_passwords_don">The two new passwords don\'t match</string>
     <string name="ui_couldn_t_recognize_the_qr">Couldn\'t recognize the QR code</string>
+    <string name="ui_pair_code_expired">Pairing code expired or already used. Refresh the QR code on the computer and scan again.</string>
+    <string name="ui_pair_connected_as">Paired as %1$s</string>
     <string name="ui_cloud_white">Cloud white</string>
     <string name="ui_upload_files_only_the_text">Upload files only; the text won\'t be saved</string>
     <string name="ui_only_the_collection_itself_is">Only the collection itself is deleted; source files stay</string>

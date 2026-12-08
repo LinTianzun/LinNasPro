@@ -91,9 +91,35 @@ class MainActivity : AppCompatActivity(), TabHost {
             toast(getString(R.string.ui_couldn_t_recognize_the_qr))
             return@registerForActivityResult
         }
+        applyScannedServer(s)
+    }
+
+    /**
+     * T-04:带配对码的二维码先 POST /api/pair/claim 换正式会话,再保存地址与 token。
+     * 配对码一次性且 120 秒过期,所以失败时**不**把它当凭据硬塞进去——那样 App 会连上
+     * 却处处 401,用户根本看不出原因;直接提示刷新二维码更诚实。
+     * 权限不越权由服务端保证:claim 出来的会话继承签发二维码的那个账号(admin/user/viewer)。
+     */
+    private fun applyScannedServer(s: Discovery.Server) {
         ServerConfig.baseUrl = s.baseUrl
-        toast("已连接 ${s.ip}:${s.port}")
-        connectAndLoad()
+        val code = s.pairCode
+        if (code.isNullOrBlank()) {
+            toast("已连接 ${s.ip}:${s.port}")
+            connectAndLoad()
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val r = client.claimPair(s.baseUrl, code)
+                ServerConfig.token = r.token
+                toast(getString(R.string.ui_pair_connected_as, r.username.ifBlank { "?" }))
+                connectAndLoad()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(getString(R.string.ui_pair_code_expired))
+            }
+        }
     }
 
     private fun startQrScan() {
