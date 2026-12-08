@@ -738,3 +738,8 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - 护栏：`P2RegressionTest`（9 例）。
 - 仍未做：`#17` Photo Picker（需真机权限回归）、`#16` 二维码一次性票据（需服务端 `POST /api/pair/ticket`）、
   per-use CryptoObject（需真机），以及 TLS / 服务端侧纵深项。
+
+### 第二十三批（2.4.27 / versionCode 238，2026-12-08）：保险箱自锁按用户反馈撤销
+- 2.4.26 的「退后台自动锁定」与用户预期冲突（用户要求解锁一次、退出软件/登出/升级才再验证），
+  撤掉 `VaultActivity.onStop()` 自锁与 `suppressAutoLock`；`FLAG_SECURE` 保留。
+- `P2RegressionTest` 相应改为「不得退后台自锁」+「手动锁/登出/升级仍会锁」双向护栏。

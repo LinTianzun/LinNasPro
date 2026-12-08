@@ -28,9 +28,9 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | 1.18.38 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.26（versionCode 237） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.8 | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.18.39 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 2.4.27（versionCode 238） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.9 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
 
@@ -117,7 +117,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
     登录密码框必须禁自动填充与输入法学习、相册备份必须排除截图与下载目录；
   - `P2RegressionTest`（Android）：分享 URI 必须持久化授权、`clearAll` 必须删盘上文件、非 206 响应先归零再算总长、
     重启后未完成下载必须重新入队、翻页失败必须可重试、字幕选择必须跨集记住、多音轨可切且换集复位、
-    按 Home 必须进画中画、保险箱/图片/分享必须 `FLAG_SECURE` 且保险箱退后台自锁；
+    按 Home 必须进画中画、保险箱/图片/分享必须 `FLAG_SECURE`、保险箱解锁一次后进程内保持
+    （不得退后台自锁；重新验证仅在手动锁定/修改密码/退出登录/升级/进程被杀）；
+
   - `P1RegressionTest`（Android）：相册查询必须按 API 分支（29+ `RELATIVE_PATH` / 24-28 `DATA`）且失败不得静默、
     备份失败不得推进水位线、全选只选筛选后可见行、`loadDir` 必须校验请求代号、出队后暂停/取消必须生效、
     续传定位失败必须退化为读丢弃、换字幕必须保留播放意图、睡眠定时回前台必须重挂、锁定必须取消在飞任务并清临时明文、
