@@ -45,7 +45,9 @@ test('多选操作栏:六个操作保持一行,不被挤到第二行', async ({ 
 
 test('我的文件:静默同步刷新条数不把滚动位置冲回顶部', async ({ page }) => {
   const main = page.locator('.browse__main')
-  await main.evaluate((el) => { el.scrollTop = 700 })
+  await main.hover()
+  await page.mouse.wheel(0, 700) // 真实滚轮,不会被 1.5s 恢复窗口当成程序化改动
+  await page.waitForTimeout(250)
   expect(await main.evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
 
   // 模拟「静默同步 / 删除 / 合并分页」:条数变化但目录没变

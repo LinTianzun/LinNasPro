@@ -105,3 +105,9 @@ web/coverage/
 .preview-*.png
 scripts/_fix_proto.*
 web-redesign/*.local
+
+# 本地 QA 临时实例(端口/数据/截图),勿提交
+qa-data*/
+qa-shots/
+server/_qa_server*.exe
+web/_serve.cjs
