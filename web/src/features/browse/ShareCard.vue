@@ -4,6 +4,7 @@
 // 链接·有效期·下载·访问字段、双击打开统计、拖拽归类。封面策略=禁用(零缩略图请求)。
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import { computed } from 'vue'
 import type { AggRow } from './agg'
 
 const props = withDefaults(
@@ -23,6 +24,17 @@ const emit = defineEmits<{
   (e: 'dragstart', payload: { row: AggRow; event: DragEvent }): void
 }>()
 
+/** 字段按「链接 / 有效期 / 下载 / 访问」固定顺序展示,列表模式里其余字段顺延在链接之后。 */
+const FACT_ORDER = ['链接', '有效期', '下载', '访问']
+const factFields = computed(() => {
+  const fields = props.row.fields || []
+  return [...fields].sort((a, b) => {
+    const ia = FACT_ORDER.indexOf(a.label)
+    const ib = FACT_ORDER.indexOf(b.label)
+    return (ia < 0 ? FACT_ORDER.length : ia) - (ib < 0 ? FACT_ORDER.length : ib)
+  })
+})
+
 function onDrag(event: DragEvent): void {
   emit('dragstart', { row: props.row, event })
 }
@@ -39,7 +51,47 @@ function onAction(key: string): void {
     draggable="true"
     @dragstart="onDrag"
   >
-    <div class="sharecard" @click="emit('select', props.row)" @dblclick="emit('open', props.row)">
+    <!-- 列表模式:一行 = 链接 + 状态 / 有效期·下载·访问 / 操作,整行只排一次基线,不给每个按钮留首字母大写。 -->
+    <div v-if="props.mode === 'list'" class="sharelist" @click="emit('select', props.row)" @dblclick="emit('open', props.row)">
+      <span class="sharelist__ic"><LnIcon name="link" :size="16" /></span>
+      <span class="sharelist__main">
+        <span class="sharelist__name" :title="props.row.name">{{ props.row.name }}</span>
+        <span class="sharelist__where" :title="props.row.path">{{ props.row.libName }}<template v-if="props.row.path && props.row.path !== '/'"> · {{ props.row.path }}</template></span>
+      </span>
+      <span class="sharelist__chips">
+        <span
+          v-for="c in props.row.chips || []"
+          :key="c"
+          class="sharelist__chip"
+          :class="{
+            'sharelist__chip--warn': c === '已失效' || c === '禁下载',
+            'sharelist__chip--ok': c === '公开',
+            'sharelist__chip--info': c === '口令' || c === '一次性',
+          }"
+        >{{ c }}</span>
+      </span>
+      <span class="sharelist__facts">
+        <span v-for="f in factFields" :key="f.label" class="sharelist__fact" :title="`${f.label}:${f.value}`">
+          <em>{{ f.label }}</em>
+          <b :class="{ 'is-link': f.label === '链接' }">{{ f.value }}</b>
+        </span>
+      </span>
+      <span class="sharelist__ops">
+        <button type="button" class="sharelist__op" title="复制链接" data-testid="share-card-copy" @click.stop="onAction('copy')">
+          <LnIcon name="copy" :size="14" /><span>复制</span>
+        </button>
+        <button type="button" class="sharelist__op" title="修改分享码" data-testid="share-card-edit" @click.stop="onAction('editlink')">
+          <LnIcon name="key" :size="14" /><span>改码</span>
+        </button>
+        <button type="button" class="sharelist__op" title="访问统计" data-testid="share-card-stats" @click.stop="onAction('stats')">
+          <LnIcon name="chart" :size="14" /><span>统计</span>
+        </button>
+        <button type="button" class="sharelist__op sharelist__op--danger" title="撤销分享" data-testid="share-card-revoke" @click.stop="onAction('revoke')">
+          <LnIcon name="trash" :size="14" /><span>撤销</span>
+        </button>
+      </span>
+    </div>
+    <div v-else class="sharecard" @click="emit('select', props.row)" @dblclick="emit('open', props.row)">
       <div class="sharecard__head">
         <span class="sharecard__ic"><LnIcon name="link" :size="18" /></span>
         <span class="sharecard__name" :title="props.row.name">{{ props.row.name }}</span>
@@ -56,7 +108,7 @@ function onAction(key: string): void {
       </div>
       <p class="sharecard__path" :title="props.row.path">{{ props.row.libName }} · {{ props.row.path || '/' }}</p>
       <dl class="sharecard__rows">
-        <div v-for="f in props.row.fields || []" :key="f.label" class="sharecard__row">
+        <div v-for="f in factFields" :key="f.label" class="sharecard__row">
           <dt>{{ f.label }}</dt>
           <dd :class="{ 'is-link': f.label === '链接' }" :title="f.value">{{ f.value }}</dd>
         </div>
@@ -101,19 +153,146 @@ function onAction(key: string): void {
 .sharecard__ops { display: flex; gap: 8px; margin-top: 11px; }
 .sharecard__ops :deep(.ln-btn) { flex: 1 1 0; }
 
-/* 列表模式:头部 + 字段 + 操作压成一行(与旧 BrowseView .agg__grid--list .sharecard 一致)。 */
-.sharecard--list { flex-direction: row; align-items: center; gap: var(--sp-3); padding: 9px var(--sp-3); min-height: 56px; }
-.sharecard--list .sharecard__head { flex: 0 1 30%; min-width: 0; }
-.sharecard--list .sharecard__path { display: none; }
-.sharecard--list .sharecard__rows { flex: 1 1 auto; min-width: 0; flex-direction: row; flex-wrap: nowrap; gap: var(--sp-3);
-  margin: 0; padding: 0; border-top: 0; overflow: hidden; }
-.sharecard--list .sharecard__row { flex: 0 1 auto; min-width: 0; justify-content: flex-start; gap: 6px; }
-.sharecard--list .sharecard__row:first-child { flex: 1 1 auto; min-width: 0; }
-.sharecard--list .sharecard__row dd { flex: 0 1 auto; min-width: 0; }
-.sharecard--list .sharecard__row dt { flex: none; font-size: 11px; }
-.sharecard--list .sharecard__ops { flex: none; margin: 0; gap: 6px; }
-.sharecard--list .sharecard__op { flex: none; padding: 4px 10px; }
-@media (max-width: 1200px) {
-  .sharecard--list .sharecard__rows { display: none; }
+/* ---------- 列表模式 ---------- */
+.sharelist {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1.2fr) auto minmax(0, 2fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 56px;
+  padding: 8px var(--sp-3);
+  cursor: pointer;
+}
+.sharelist__ic {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface-high));
+  color: var(--l-primary);
+}
+.sharelist__main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.sharelist__name {
+  overflow: hidden;
+  color: var(--l-text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sharelist__where {
+  overflow: hidden;
+  color: var(--l-text-dim);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sharelist__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-start;
+}
+.sharelist__chip {
+  padding: 0 7px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+  font-size: var(--fs-xs);
+  line-height: 17px;
+  white-space: nowrap;
+}
+.sharelist__chip--ok {
+  border-color: var(--l-success); /* fallback: color-mix 不支持时 */
+  border-color: color-mix(in srgb, var(--l-success) 40%, var(--l-outline));
+  color: var(--l-success);
+}
+.sharelist__chip--warn {
+  border-color: var(--l-danger); /* fallback: color-mix 不支持时 */
+  border-color: color-mix(in srgb, var(--l-danger) 34%, var(--l-outline));
+  color: var(--l-danger);
+}
+.sharelist__chip--info {
+  border-color: var(--l-primary); /* fallback: color-mix 不支持时 */
+  border-color: color-mix(in srgb, var(--l-primary) 32%, var(--l-outline));
+  color: var(--l-primary);
+}
+/* 键值用「标签 + 值」的横排小段,值过长省略;链接段可以更宽。 */
+.sharelist__facts {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  min-width: 0;
+  overflow: hidden;
+}
+.sharelist__fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.sharelist__fact:first-child { flex: 1 1 auto; }
+.sharelist__fact em {
+  flex: none;
+  color: var(--l-text-dim);
+  font-style: normal;
+}
+.sharelist__fact b {
+  overflow: hidden;
+  color: var(--l-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+.sharelist__fact b.is-link {
+  color: var(--l-primary);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-weight: 500;
+}
+.sharelist__ops {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.sharelist__op {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--l-text-dim);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.sharelist__op:hover {
+  background: var(--l-surface-high);
+  color: var(--l-text);
+}
+.sharelist__op--danger:hover {
+  color: var(--l-danger);
+}
+@media (max-width: 1180px) {
+  .sharelist { grid-template-columns: 30px minmax(0, 1fr) auto auto; }
+  .sharelist__facts { display: none; }
+}
+@media (max-width: 860px) {
+  .sharelist { grid-template-columns: 30px minmax(0, 1fr) auto; }
+  .sharelist__chips { display: none; }
+  .sharelist__op span { display: none; }
 }
 </style>

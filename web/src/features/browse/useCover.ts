@@ -4,7 +4,7 @@
 // 分享/回收站的 vpath / origPath 可能已失效,由调用方传 enabled=false 强制走状态色 + 图标。
 //
 // R10 文件夹拼贴(Q4 硬约束):真实文件夹进入视口后才发一次 ls(vpath, {limit:12})
-// 挑 4 个子项;合集已有 collEntries 则直接用、零额外 ls;所有请求经同一个
+// 挑 4 个子项(合集列表已不用缩略图;合集 collEntries 仍可直接传入,零额外 ls);所有请求经同一个
 // visible / failed 生命周期,模块级 URL 缓存(含 sessionStorage 持久化)保证
 // 「一次性加载、不重复发」,卡片重建/来回切 scope 后仍能恢复拼贴。
 import {
@@ -21,7 +21,8 @@ import { ls, thumbUrl, type LsEntry } from '@/api/modules/files'
 import { fileKind } from '@/lib/format'
 
 /** 允许尝试拼贴封面的范围:收藏 / 合集。分享 / 回收站只做状态色 + 图标回退。 */
-export const COVERABLE_SCOPES = ['favorites', 'collections'] as const
+/** 允许封面拼贴的 scope;合集列表只用图标(用户要求合集列表不放缩略图)。 */
+export const COVERABLE_SCOPES = ['favorites'] as const
 export type CoverScope = (typeof COVERABLE_SCOPES)[number]
 
 /** 文件夹拼贴时 ls 子项上限:挑 4 张足够,取 12 项留足筛选余量。 */

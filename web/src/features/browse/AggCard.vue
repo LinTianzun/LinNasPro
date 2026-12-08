@@ -45,15 +45,15 @@ const emit = defineEmits<{
   (e: 'toggle-select', row: AggRow): void
 }>()
 
-// 封面策略分流(方案 §12.4):收藏/合集允许拼贴;分享的 vpath 可能失效、
-// 回收站的 origPath 可能已清空——这两类只做状态色 + 图标回退,不发缩略图请求。
-const coverAllowed = computed(() => props.scope === 'favorites' || props.scope === 'collections')
+// 封面策略分流(方案 §12.4):只有收藏允许拼贴;合集列表(以及分享/回收站)只用图标 +
+// 状态色,不发缩略图请求——合集封面只在进入合集后的条目里出现。
+const coverAllowed = computed(() => props.scope === 'favorites')
 const hasMenu = computed(() => props.moreActions.length > 0)
 const cover = useCover({
   vpath: () => props.row.vpath || '',
   isDir: () => props.row.isDir,
-  // 合集 collEntries 是现成子项,直接拼贴零额外 ls;收藏的真实文件夹由 useCover 视口内懒加载 ls。
-  children: () => (props.row.collEntries ?? []).filter((e) => !e.isDir).map((e) => e.vpath),
+  // 收藏的真实文件夹由 useCover 视口内懒加载 ls。
+  children: () => [],
   // 失效条目不再发缩略图请求(必然 404),直接图标 + 角标降级。目录行允许拼贴。
   enabled: () => coverAllowed.value && !props.row.missing,
 })
