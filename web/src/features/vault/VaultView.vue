@@ -20,7 +20,10 @@ import {
   coverCandidates,
   filterSeriesEntries,
   moveItem,
+  pickerRows,
   seriesAbsPath,
+  isCoverMedia,
+  seriesPathCovers,
   type SeriesCoverInput,
 } from '@/lib/vaultSeriesPick'
 import { useVaultStore } from '@/stores/vault'
@@ -286,12 +289,36 @@ function currentSeriesFor(id: string): VaultSeriesItem | undefined {
 
 /** 系列内的原始条目:按 series.paths 的排列顺序(拖拽/上移下移的结果),不存在的条目跳过。 */
 const seriesRawEntries = computed<VaultEntry[]>(() => {
-  if (!String(scope.value).startsWith('s:')) return []
-  const cur = series.value.find((it) => it.id === String(scope.value).slice(2))
+  const kind = String(scope.value)
+  if (!kind.startsWith('s:')) return []
+  const cur = series.value.find((it) => it.id === kind.slice(2))
   if (!cur) return []
-  const map = new Map(flat.value.map((e) => [e.path, e] as const))
-  return cur.paths.map((p) => map.get(p)).filter((e): e is VaultEntry => !!e)
+  // 不依赖「扁平清单是否已加载」:清单没到之前先用路径合成条目,到了再换成真实条目(缩略图/大小)。
+  const byPath = new Map(flat.value.map((e) => [e.path, e] as const))
+  const out: VaultEntry[] = []
+  const seen = new Set<string>()
+  for (const p of cur.paths) {
+    if (p.endsWith('/')) {
+      // 加入时记录的是文件夹:在系列里展开成文件夹内的文件(按路径顺序),不再显示一个点进去没内容的文件夹
+      for (const f of flat.value) {
+        if (f.isDir || seen.has(f.path) || !f.path.startsWith(p)) continue
+        seen.add(f.path)
+        out.push(f)
+      }
+      continue
+    }
+    if (seen.has(p)) continue
+    seen.add(p)
+    out.push(byPath.get(p) ?? synthEntry(p))
+  }
+  return out
 })
+
+/** 清单里还没有的路径:按路径拼一个只读条目(名字取最后一段),等清单加载后自然换成真实条目。 */
+function synthEntry(p: string): VaultEntry {
+  const name = p.slice(p.lastIndexOf('/') + 1) || p
+  return { name, path: p, size: 0, modTime: 0, isDir: false }
+}
 
 /** 系列内搜索:只看名字与所在目录,保持排列顺序。 */
 const seriesEntries = computed(() => {
@@ -312,6 +339,17 @@ watch(
     seriesFilter.value = ''
   },
 )
+/** 「添加保险箱里的文件」浏览器:当前目录 + 条目 + 勾选(目录带结尾 /) */
+const addBrowseOpen = ref(false)
+const addBrowseDir = ref('')
+const addBrowseRows = ref<VaultEntry[]>([])
+const addBrowseLoading = ref(false)
+const addBrowsePicked = ref<Set<string>>(new Set())
+/** 封面来源:系列内 / 保险箱里选 */
+const coverSource = ref<'series' | 'vault'>('series')
+const coverBrowseDir = ref('')
+const coverBrowseRows = ref<VaultEntry[]>([])
+const coverBrowseLoading = ref(false)
 /** 封面外链输入(设置封面弹窗) */
 const coverUrl = ref('')
 const seriesTitle = computed(() =>
@@ -391,12 +429,142 @@ async function migrateLocalSeries() {
   }
 }
 
+/** 打开「加到系列」的文件浏览器(从保险箱根目录开始)。 */
+function openSeriesBrowser() {
+  addBrowseDir.value = ''
+  addBrowsePicked.value = new Set()
+  addBrowseOpen.value = true
+  void loadAddBrowse()
+}
+
+async function loadAddBrowse() {
+  if (!vault.vt) return
+  addBrowseLoading.value = true
+  try {
+    const list = await vaultLs(vault.vt, addBrowseDir.value)
+    addBrowseRows.value = pickerRows(list)
+  } catch (err) {
+    addBrowseRows.value = []
+    toast(errText(err, '读取失败'), 'err')
+  } finally {
+    addBrowseLoading.value = false
+  }
+}
+
+function addBrowseEnter(name: string) {
+  addBrowseDir.value = addBrowseDir.value ? `${addBrowseDir.value}/${name}` : name
+  void loadAddBrowse()
+}
+
+function addBrowseUp() {
+  const i = addBrowseDir.value.lastIndexOf('/')
+  addBrowseDir.value = i < 0 ? '' : addBrowseDir.value.slice(0, i)
+  void loadAddBrowse()
+}
+
+/** 勾选:目录按「目录/」记,文件按完整路径记。 */
+function addBrowseToggle(e: VaultEntry) {
+  const key = e.isDir ? `${addBrowseDir.value ? addBrowseDir.value + '/' : ''}${e.name}/` : `${addBrowseDir.value ? addBrowseDir.value + '/' : ''}${e.name}`
+  const next = new Set(addBrowsePicked.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  addBrowsePicked.value = next
+}
+
+function addBrowseKey(e: VaultEntry): string {
+  return addBrowseDir.value ? `${addBrowseDir.value}/${e.name}${e.isDir ? '/' : ''}` : `${e.name}${e.isDir ? '/' : ''}`
+}
+
+/** 把勾选的条目加进当前系列(目录带结尾 /,系列里自动展开)。 */
+async function submitAddBrowse() {
+  const id = seriesId.value
+  if (!vault.vt || !id || !addBrowsePicked.value.size) return
+  const paths = [...addBrowsePicked.value]
+  try {
+    const next = await vaultSeriesAdd(vault.vt, id, paths)
+    replaceSeries(next)
+    addBrowseOpen.value = false
+    toast(`已加入 ${paths.length} 项`, 'ok')
+  } catch (err) {
+    toast(errText(err, '加入失败'), 'err')
+  }
+}
+
+/** 封面弹窗切到「保险箱里选」时,从当前目录开始浏览。 */
+async function openCoverFromVault() {
+  coverSource.value = 'vault'
+  coverBrowseDir.value = path.value
+  await loadCoverBrowse()
+}
+
+function coverBrowseEnter(name: string) {
+  coverBrowseDir.value = coverBrowseDir.value ? `${coverBrowseDir.value}/${name}` : name
+  void loadCoverBrowse()
+}
+
+function coverBrowseUp() {
+  const i = coverBrowseDir.value.lastIndexOf('/')
+  coverBrowseDir.value = i < 0 ? '' : coverBrowseDir.value.slice(0, i)
+  void loadCoverBrowse()
+}
+
+/** 从保险箱里选到的图片:直接作为该系列的封面。 */
+async function pickVaultCover(p: string) {
+  const it = currentSeriesFor(coverPickMark.value)
+  if (!it) return
+  await setSeriesCover(it, `@${seriesAbsPath(p)}`, '')
+  coverPickOpen.value = false
+}
+
+/** 从电脑选图片:上传进保险箱(当前目录)后再设为封面。 */
+const coverFileInput = ref<HTMLInputElement | null>(null)
+
+async function onCoverFileChosen(ev: Event) {
+  const input = ev.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  const it = currentSeriesFor(coverPickMark.value)
+  if (!file || !it || !vault.vt) return
+  if (!/^image\//i.test(file.type)) {
+    toast('请选择图片文件', 'err')
+    return
+  }
+  try {
+    const up = await vaultUpload(vault.vt, path.value, file.name, file)
+    await setSeriesCover(it, `@${seriesAbsPath(up.path)}`, '')
+    coverPickOpen.value = false
+    if (path.value && scope.value === 'dir') void load()
+    if (flat.value.length) void loadFlat()
+  } catch (err) {
+    toast(errText(err, '上传失败'), 'err')
+  }
+}
+
+async function loadCoverBrowse() {
+  if (!vault.vt) return
+  coverBrowseLoading.value = true
+  try {
+    const list = await vaultLs(vault.vt, coverBrowseDir.value)
+    coverBrowseRows.value = pickerRows(list, isCoverMedia)
+  } catch {
+    coverBrowseRows.value = []
+  } finally {
+    coverBrowseLoading.value = false
+  }
+}
+
 function openCreateSeries() {
   seriesMode.value = 'create'
   seriesTarget.value = null
   seriesEditId.value = ''
   seriesName.value = ''
   seriesOpen.value = true
+}
+
+/** 系列里记录的路径:文件夹带结尾 /,表示「展开其中的文件」;文件就是它自己。 */
+function seriesRecordPath(e: VaultEntry): string {
+  if (!e.isDir) return e.path
+  return e.path.endsWith('/') ? e.path : e.path + '/'
 }
 
 function openAddSeries(e: VaultEntry) {
@@ -442,7 +610,7 @@ async function submitSeries() {
     let created = await vaultSeriesCreate(vault.vt, name)
     const target = seriesTarget.value
     if (seriesMode.value === 'add' && target) {
-      created = await vaultSeriesAdd(vault.vt, created.id, [target.path])
+      created = await vaultSeriesAdd(vault.vt, created.id, [seriesRecordPath(target)])
     }
     replaceSeries(created)
     seriesOpen.value = false
@@ -495,6 +663,7 @@ function applyCoverUrl() {
 
 /** 打开「从系列里挑一张图」:一次性把候选条目的缩略图列表拉出来。 */
 async function openCoverPick(it: VaultSeriesItem) {
+  coverSource.value = 'series'
   coverPickMark.value = it.id
   coverPickList.value = []
   coverPickOpen.value = true
@@ -591,7 +760,7 @@ async function addToSeries(id: string) {
   const e = seriesTarget.value
   if (!e || !vault.vt) return
   try {
-    const next = await vaultSeriesAdd(vault.vt, id, [e.path])
+    const next = await vaultSeriesAdd(vault.vt, id, [seriesRecordPath(e)])
     replaceSeries(next)
     seriesOpen.value = false
     toast(`已加入「${next.name}」`, 'ok')
@@ -600,10 +769,19 @@ async function addToSeries(id: string) {
   }
 }
 
+/** 移出系列时要删的键:直接加入的条目用原路径;文件夹展开出来的条目只能用「文件夹/子路径」删它自己。 */
+function seriesRemoveKey(id: string, e: VaultEntry): string {
+  const cur = series.value.find((it) => it.id === id)
+  if (!cur) return e.path
+  if (cur.paths.includes(e.path)) return e.path
+  const owner = cur.paths.find((p) => p.endsWith('/') && seriesPathCovers(p, `/${e.path}`))
+  return owner ?? e.path
+}
+
 async function removeFromSeries(e: VaultEntry) {
   if (!seriesId.value || !vault.vt) return
   try {
-    const next = await vaultSeriesRemove(vault.vt, seriesId.value, [e.path])
+    const next = await vaultSeriesRemove(vault.vt, seriesId.value, [seriesRemoveKey(seriesId.value, e)])
     replaceSeries(next)
     sel.value = ''
     toast('已从系列移除', 'ok')
@@ -1486,6 +1664,16 @@ useHotkeys(
                 {{ it.paths.length }} 项<template v-if="it.updatedAt"> · {{ fmtTime(it.updatedAt) }}</template>
               </p>
               <div class="vser__acts" @click.stop>
+                <button
+                  v-if="inSeries && seriesId"
+                  class="vser__act"
+                  type="button"
+                  title="添加保险箱里的文件"
+                  data-testid="series-add-browse"
+                  @click="openSeriesBrowser"
+                >
+                  <LnIcon name="plus" :size="15" />
+                </button>
                 <button class="vser__act" type="button" title="设置封面" data-testid="series-cover-set" @click="openCoverPick(it)">
                   <LnIcon name="image" :size="15" />
                 </button>
@@ -1697,8 +1885,37 @@ useHotkeys(
               <LnBtn variant="tonal" size="sm" :disabled="!/^https?:\/\//i.test(coverUrl.trim())" data-testid="series-cover-url" @click="applyCoverUrl">使用</LnBtn>
             </div>
           </LnField>
-          <p class="cpm__sub">从系列里选一张</p>
-          <LnSpinner v-if="coverPickLoading" />
+          <div class="cpm__src">
+            <LnBtn :variant="coverSource === 'series' ? 'tonal' : 'ghost'" size="sm" @click="coverSource = 'series'">从系列里选</LnBtn>
+            <LnBtn :variant="coverSource === 'vault' ? 'tonal' : 'ghost'" size="sm" data-testid="series-cover-browse" @click="openCoverFromVault">
+              从保险箱里选
+            </LnBtn>
+            <LnBtn variant="ghost" size="sm" data-testid="series-cover-upload" @click="coverFileInput?.click()">从电脑选</LnBtn>
+          </div>
+          <template v-if="coverSource === 'vault'">
+            <div class="vpick__bar">
+              <LnBtn variant="ghost" size="sm" :disabled="!coverBrowseDir" @click="coverBrowseUp">上一级</LnBtn>
+              <span class="vpick__dir">{{ coverBrowseDir ? '/' + coverBrowseDir : '/' }}</span>
+            </div>
+            <LnSpinner v-if="coverBrowseLoading" />
+            <div v-else-if="coverBrowseRows.length" class="cpm__grid">
+              <button
+                v-for="e in coverBrowseRows"
+                :key="e.name"
+                type="button"
+                class="cpm__pick"
+                :title="e.name"
+                @click="e.isDir ? coverBrowseEnter(e.name) : pickVaultCover(e.path)"
+              >
+                <img v-if="!e.isDir" :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" decoding="async" alt="">
+                <span v-else class="cpm__dirname"><LnIcon name="folder" :size="15" />{{ e.name }}</span>
+              </button>
+            </div>
+            <p v-else class="cpm__empty">这个目录里没有可作封面的图片。</p>
+          </template>
+          <template v-else>
+            <p class="cpm__sub">从系列里选一张</p>
+            <LnSpinner v-if="coverPickLoading" />
           <div v-else-if="coverPickList.length" class="cpm__grid">
             <button
               v-for="c in coverPickList"
@@ -1712,12 +1929,49 @@ useHotkeys(
             </button>
           </div>
           <p v-else class="cpm__empty">这个系列里还没有图片或视频,先用纯色封面吧。</p>
+          </template>
         </template>
       </div>
       <template #footer>
         <LnBtn variant="ghost" @click="coverPickOpen = false">关闭</LnBtn>
       </template>
     </LnModal>
+
+    <!-- 往系列里添加保险箱里的文件:逐级浏览,勾选文件或整个文件夹 -->
+    <LnModal v-model="addBrowseOpen" title="添加保险箱里的文件" width="560px">
+      <div class="vpick" data-testid="series-add-browser">
+        <div class="vpick__bar">
+          <LnBtn variant="ghost" size="sm" :disabled="!addBrowseDir" @click="addBrowseUp">上一级</LnBtn>
+          <span class="vpick__dir">{{ addBrowseDir ? '/' + addBrowseDir : '/' }}</span>
+          <span class="vpick__count">已选 {{ addBrowsePicked.size }} 项</span>
+        </div>
+        <LnSpinner v-if="addBrowseLoading" />
+        <div v-else-if="addBrowseRows.length" class="vpick__list">
+          <div v-for="e in addBrowseRows" :key="e.name" class="vpick__row">
+            <input
+              type="checkbox"
+              :checked="addBrowsePicked.has(addBrowseKey(e))"
+              :data-testid="'series-add-pick-' + e.name"
+              @change="addBrowseToggle(e)"
+            >
+            <span v-if="e.isDir" class="vpick__name vpick__name--dir" @click="addBrowseEnter(e.name)">
+              <LnIcon name="folder" :size="15" />{{ e.name }}
+            </span>
+            <span v-else class="vpick__name">{{ e.name }}</span>
+          </div>
+        </div>
+        <p v-else class="vpick__empty">这个目录是空的。</p>
+        <p class="vpick__tip">勾选文件夹会把里面的文件全部加进系列(按加入顺序排列)。</p>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" @click="addBrowseOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :disabled="!addBrowsePicked.size" data-testid="series-add-submit" @click="submitAddBrowse">
+          加入 {{ addBrowsePicked.size }} 项
+        </LnBtn>
+      </template>
+    </LnModal>
+
+    <input ref="coverFileInput" type="file" accept="image/*" hidden @change="onCoverFileChosen">
 
     <!-- 新建文件夹 -->
     <LnModal v-model="mkdirOpen" title="新建文件夹" width="380px">

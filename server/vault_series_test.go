@@ -96,6 +96,140 @@ func TestVaultSeriesRenameAndPersist(t *testing.T) {
 	}
 }
 
+func TestVaultSeriesCoverNormalize(t *testing.T) {
+	cases := []struct{ in, want string; bad bool }{
+		{"", "", false},
+		{"  ", "", false},
+		{"https://img.example.com/a.jpg", "https://img.example.com/a.jpg", false},
+		{"HTTP://cdn/a.png", "HTTP://cdn/a.png", false},
+		{"@/家庭/封面.jpg", "@/家庭/封面.jpg", false},
+		{"@家庭/封面.jpg", "@/家庭/封面.jpg", false},
+		{"@/../etc/passwd", "", true},
+		{"/家庭/封面.jpg", "", true}, // 裸路径不是合法封面
+		{"javascript:alert(1)", "", true},
+		{"https://" + strings.Repeat("a", vaultSeriesMaxCover), "", true},
+	}
+	for _, c := range cases {
+		got, err := normalizeSeriesCover(c.in)
+		if c.bad {
+			if err == nil {
+				t.Fatalf("normalizeSeriesCover(%q) 应报错,得到 %q", c.in, got)
+			}
+			continue
+		}
+		if err != nil || got != c.want {
+			t.Fatalf("normalizeSeriesCover(%q) = (%q,%v), want %q", c.in, got, err, c.want)
+		}
+	}
+	for _, ok := range []string{"mint", "amber-2", "blue"} {
+		if got, err := normalizeSeriesColor(ok); err != nil || got != ok {
+			t.Fatalf("color %q 应合法,得到 (%q,%v)", ok, got, err)
+		}
+	}
+	for _, bad := range []string{"../../x", "红色", "a b", strings.Repeat("z", 25)} {
+		if _, err := normalizeSeriesColor(bad); err == nil {
+			t.Fatalf("color %q 应非法", bad)
+		}
+	}
+}
+
+func TestVaultSeriesSetCover(t *testing.T) {
+	st := newSeriesStore(t)
+	s, _ := st.create("alice", "封面")
+	got, err := st.setCover("alice", s.ID, "@/c.jpg", "")
+	if err != nil || got.Cover != "@/c.jpg" || got.Color != "" {
+		t.Fatalf("设置封面失败: %+v %v", got, err)
+	}
+	// 纯色与文件封面互斥
+	got, _ = st.setCover("alice", s.ID, "", "amber")
+	if got.Color != "amber" || got.Cover != "" {
+		t.Fatalf("纯色封面对文件封面应互斥: %+v", got)
+	}
+	// 都传时文件封面优先
+	got, _ = st.setCover("alice", s.ID, "@/d.jpg", "mint")
+	if got.Cover != "@/d.jpg" || got.Color != "" {
+		t.Fatalf("同时传应取文件封面: %+v", got)
+	}
+	// 全空 = 恢复自动
+	got, _ = st.setCover("alice", s.ID, "", "")
+	if got.Cover != "" || got.Color != "" {
+		t.Fatalf("清空封面失败: %+v", got)
+	}
+	if _, err := st.setCover("alice", "nope", "@/x.jpg", ""); err == nil {
+		t.Fatal("不存在的系列应报错")
+	}
+}
+
+func TestVaultSeriesReorderAndMove(t *testing.T) {
+	st := newSeriesStore(t)
+	s, _ := st.create("alice", "排序")
+	if _, err := st.addPaths("alice", s.ID, []string{"/a.jpg", "/b.jpg", "/c.jpg"}); err != nil {
+		t.Fatal(err)
+	}
+	// 单条下移: a 下移一格
+	got, err := st.movePath("alice", s.ID, "/a.jpg", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got.Paths, ",") != "/b.jpg,/a.jpg,/c.jpg" {
+		t.Fatalf("下移结果 %v", got.Paths)
+	}
+	// 上移回原位;越界不动
+	got, _ = st.movePath("alice", s.ID, "/a.jpg", -1)
+	if strings.Join(got.Paths, ",") != "/a.jpg,/b.jpg,/c.jpg" {
+		t.Fatalf("上移结果 %v", got.Paths)
+	}
+	got, _ = st.movePath("alice", s.ID, "/a.jpg", -1)
+	if got.Paths[0] != "/a.jpg" {
+		t.Fatalf("越界上移应原地不动: %v", got.Paths)
+	}
+	// 整列表重排:未知路径忽略,缺失的补在后面
+	got, _ = st.reorder("alice", s.ID, []string{"/c.jpg", "/zzz.jpg", "/a.jpg"})
+	if strings.Join(got.Paths, ",") != "/c.jpg,/a.jpg,/b.jpg" {
+		t.Fatalf("重排结果 %v", got.Paths)
+	}
+	// 重排后新加入的条目排在最后,且 list 也应返回同样的顺序
+	if _, err := st.addPaths("alice", s.ID, []string{"/d.jpg"}); err != nil {
+		t.Fatal(err)
+	}
+	items := st.list("alice")
+	if len(items) != 1 || strings.Join(items[0].Paths, ",") != "/c.jpg,/a.jpg,/b.jpg,/d.jpg" {
+		t.Fatalf("加入后顺序 %v", items[0].Paths)
+	}
+	if _, err := st.movePath("alice", s.ID, "/nope.jpg", 1); err == nil {
+		t.Fatal("不在系列里的路径应报错")
+	}
+}
+
+func TestVaultSeriesOrderPersists(t *testing.T) {
+	dir := t.TempDir()
+	st := newVaultSeriesStore(dir)
+	s, _ := st.create("alice", "持久化")
+	st.addPaths("alice", s.ID, []string{"/a.jpg", "/b.jpg", "/c.jpg"})
+	if _, err := st.movePath("alice", s.ID, "/c.jpg", -1); err != nil {
+		t.Fatal(err)
+	}
+	again := newVaultSeriesStore(dir)
+	items := again.list("alice")
+	if len(items) != 1 || strings.Join(items[0].Paths, ",") != "/a.jpg,/c.jpg,/b.jpg" {
+		t.Fatalf("重启后顺序丢失: %v", items)
+	}
+}
+
+func TestVaultSeriesOwnerHeader(t *testing.T) {
+	// Android 端多账号共用一份保险箱解锁令牌,系列归属靠 X-Series-User 头。
+	st := newSeriesStore(t)
+	if _, err := st.create("carol", "安卓的系列"); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.list("carol"); len(got) != 1 {
+		t.Fatalf("carol 应看到 1 条,得到 %d", len(got))
+	}
+	if got := st.list(""); len(got) != 0 {
+		t.Fatalf("空用户名不应拿到别人的系列,得到 %d", len(got))
+	}
+}
+
 func TestVaultSeriesLimits(t *testing.T) {
 	st := newSeriesStore(t)
 	s, _ := st.create("alice", "满")
@@ -171,5 +305,46 @@ func TestVaultSeriesHTTPRequiresUnlock(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &updated)
 	if len(updated.Paths) != 1 || updated.Paths[0] != "/家庭/春节.jpg" {
 		t.Fatalf("条目应为 1 条且过滤非法路径,得到 %v", updated.Paths)
+	}
+}
+
+// TestNormalizeSeriesPathFolder:文件夹记录以结尾 / 区分;拒绝 . / .. 段与纯根。
+func TestNormalizeSeriesPathFolder(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{"家庭/", "/家庭/", true},
+		{"家庭//春节/", "/家庭//春节/", true},
+		{"/a/b", "/a/b", true},
+		{"./a", "", false},
+		{"a/./b", "", false},
+		{"a/../b", "", false},
+		{"/", "", false},
+		{"", "", false},
+	}
+	for _, c := range cases {
+		got, ok := normalizeSeriesPath(c.in)
+		if ok != c.ok || got != c.want {
+			t.Fatalf("normalizeSeriesPath(%q) = (%q,%v), want (%q,%v)", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+// TestSeriesAddFolderRecord:加入文件夹时原样保留结尾 /,并去重。
+func TestSeriesAddFolderRecord(t *testing.T) {
+	dir := t.TempDir()
+	vs := newVaultSeriesStore(dir)
+	s, err := vs.create("u", "春节")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err = vs.addPaths("u", s.ID, []string{"/家庭/", "/家庭/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Paths) != 1 || s.Paths[0] != "/家庭/" {
+		t.Fatalf("paths = %v", s.Paths)
 	}
 }

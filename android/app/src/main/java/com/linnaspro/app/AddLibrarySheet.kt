@@ -36,6 +36,12 @@ fun AppCompatActivity.showAddLibrarySheet(onAdded: () -> Unit = {}) {
         return if (par.length == 2 && par[1] == ':') par + "\\" else par  // "C:" -> "C:\"
     }
 
+    // 盘符根,如 C: / C:\ / c:/
+    fun isDriveRoot(p: String): Boolean {
+        val t = p.trim().trimEnd('\\', '/')
+        return t.length == 2 && t[1] == ':' && t[0].isLetter()
+    }
+
     // 未手动改名时,自动填成当前目录名(盘符根用「C盘」)
     fun autoNameOf(p: String): String {
         var nm = p.trimEnd('\\', '/').substringAfterLast('\\').substringAfterLast('/')
@@ -116,28 +122,6 @@ fun AppCompatActivity.showAddLibrarySheet(onAdded: () -> Unit = {}) {
         }
     }
 
-    fun submitManual(raw: String) {
-        val p = raw.trim()
-        if (!p.contains(':') && !p.startsWith("\\\\")) {
-            toast("请输入绝对路径,如 D:\\电影")
-            return
-        }
-        lifecycleScope.launch {
-            val ok = try {
-                withContext(Dispatchers.IO) { client.fsMkdir(p) }
-                true
-            } catch (e: Exception) {
-                // 目录已存在等情况交给添加流程兜底;仅提示网络类失败
-                withContext(Dispatchers.Main) { toast("无法连接服务端: ${e.message}") }
-                false
-            }
-            if (!ok) return@launch
-            val entered = if (p.endsWith('\\')) p else p + "\\"   // 与 fsDirs 的目录风格一致,便于继续下钻
-            sheets.dismiss()
-            openPicker(entered)
-        }
-    }
-
     fun showNewFolder(base: String) {
         if (base.isBlank()) {
             toast("先选择一个磁盘或目录")
@@ -159,22 +143,6 @@ fun AppCompatActivity.showAddLibrarySheet(onAdded: () -> Unit = {}) {
         }
     }
 
-    fun showManualPath() {
-        sheets.show {
-            InputSheet(
-                InputSheetState(
-                    title = "手动输入路径",
-                    subtitle = "粘贴或输入电脑上的完整路径,不存在时会自动创建",
-                    hint = "完整路径,如 D:\\电影",
-                    emptyError = "请输入完整路径",
-                    confirmLabel = "创建并进入",
-                    cancelLabel = getString(R.string.action_cancel),
-                    onConfirm = { p -> submitManual(p) },
-                ),
-                onDismiss = { sheets.dismiss() },
-            )
-        }
-    }
 
     openPicker = { startPath ->
         sheets.show {
@@ -189,13 +157,17 @@ fun AppCompatActivity.showAddLibrarySheet(onAdded: () -> Unit = {}) {
                     autoName = ::autoNameOf,
                     load = ::loadRows,
                     extraActions = listOf(
-                        FsDirAction("手动输入路径") { _, _ -> showManualPath() },
                         FsDirAction("新建文件夹") { path, _ -> showNewFolder(path) },
                     ),
                     primaryLabel = "添加为存储库",
                     cancelLabel = getString(R.string.action_cancel),
                     emptyPathHint = "先选择一个目录",
-                    onPrimary = { path, name -> addLibrary(path, name) },
+                    // 路径只在浏览器里点选:没选到目录、或停在磁盘根时就地提示
+                    onPrimary = { path, name ->
+                        if (path.isBlank()) toast("先选择一个目录")
+                        else if (isDriveRoot(path)) toast("这是磁盘根目录,请点进一个子目录再添加")
+                        else addLibrary(path, name)
+                    },
                 ),
                 onDismiss = { sheets.dismiss() },
             )

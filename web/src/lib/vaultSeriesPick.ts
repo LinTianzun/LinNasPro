@@ -40,6 +40,25 @@ export function coverCandidates(paths: string[], known: ReadonlyMap<string, stri
   return out
 }
 
+/** 候选清单:目录里只留下「能当封面的文件」与文件夹,并按「文件夹在前、再按名称」排序。 */
+export function pickerRows<T extends { name: string; isDir: boolean }>(entries: T[], accept?: (name: string) => boolean): T[] {
+  return entries
+    .filter((e) => e.isDir || !accept || accept(e.name))
+    .sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name, 'zh') : a.isDir ? -1 : 1))
+}
+
+/** 封面候选的去重:同一个系列里可能既直接加入文件、又加入了包含它的文件夹。 */
+export function uniquePaths(paths: string[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const p of paths) {
+    if (seen.has(p)) continue
+    seen.add(p)
+    out.push(p)
+  }
+  return out
+}
+
 /**
  * 系列封面显示策略:
  * 1) cover 以 http(s) 开头 → 直接用外链;
@@ -121,4 +140,11 @@ export function filterSeriesEntries<T extends SearchableEntry>(list: T[], query:
     const dir = e.path.slice(0, Math.max(0, e.path.lastIndexOf('/')))
     return e.name.toLocaleLowerCase().includes(q) || dir.toLocaleLowerCase().includes(q)
   })
+}
+
+/** 保险箱内的路径族:「/a/b/」记录文件夹,展开后条目是「/a/b/x」——前缀判断要同时认结尾带/不带/。 */
+export function seriesPathCovers(record: string, path: string): boolean {
+  if (record === path) return true
+  const dir = record.endsWith('/') ? record : record + '/'
+  return path.startsWith(dir)
 }
