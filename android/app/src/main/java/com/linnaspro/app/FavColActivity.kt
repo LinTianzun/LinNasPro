@@ -663,7 +663,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                 .padding(horizontal = 13.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val cover = col.entries.firstOrNull { !it.isDir && (isImage(it.name) || isPlayable(it.name)) }
+            // 合集行不放缩略图封面:合集列表用纯图标,封面只在进入合集后的条目里出现。
             Box(
                 Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
                     .background(
@@ -673,11 +673,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                if (cover != null) {
-                    Thumb(client.thumbUrl(cover.vpath), Modifier.fillMaxSize())
-                } else {
-                    Icon(painterResource(R.drawable.ic_grid), null, tint = lin.onPrimary, modifier = Modifier.size(17.dp))
-                }
+                Icon(painterResource(R.drawable.ic_grid), null, tint = lin.onPrimary, modifier = Modifier.size(17.dp))
             }
             Column(Modifier.weight(1f).padding(start = 11.dp)) {
                 Text(
@@ -1138,14 +1134,13 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         }
     }
 
-    /** 合集瓦片:优先用合集里第一张媒体当封面,没有就用图标砖。 */
+    /** 合集瓦片:固定图标砖,不再用合集内媒体当封面(合集列表统一不用缩略图)。 */
     @Composable
     private fun CollectionGridTile(col: Collection, onClick: () -> Unit) {
-        val cover = col.entries.firstOrNull { !it.isDir && (isImage(it.name) || isPlayable(it.name)) }
         GridTile(
             title = col.name,
             subtitle = stringResource(R.string.favcol_folder_sub, col.entries.size),
-            thumbUrl = cover?.let { client.thumbUrl(it.vpath) },
+            thumbUrl = null,
             iconRes = R.drawable.ic_grid,
             onClick = onClick,
             onMore = { collectionMenu(col) },

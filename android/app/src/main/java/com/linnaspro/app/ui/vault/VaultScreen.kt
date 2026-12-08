@@ -99,7 +99,56 @@ class VaultUiState {
     /** 保险箱内上传 / 下载进度:label 为 null 时整块隐藏;progressPct 为 null 表示不确定进度。 */
     var progressLabel by mutableStateOf<String?>(null)
     var progressPct by mutableStateOf<Float?>(null)
+
+    /**
+     * 「我的系列」状态。
+     *
+     * [seriesMode]:0 = 浏览保险箱目录;1 = 系列列表;2 = 某个系列内部。
+     * 系列视图复用同一个页面(顶栏 / 锁定 / 解锁逻辑完全不变),只把中间内容区换成系列列表或系列详情。
+     */
+    var seriesMode by mutableStateOf(0)
+
+    /** 正在看的系列 id(seriesMode == 2 时有效)。 */
+    var seriesId by mutableStateOf("")
+
+    /** 正在看的系列名(顶栏标题 / 返回后恢复用)。 */
+    var seriesName by mutableStateOf("")
+
+    /** 系列列表(M3:封面 + 计数)。 */
+    var seriesList by mutableStateOf<List<VaultSeriesItem>>(emptyList())
+
+    /** 当前系列内的条目(按系列内顺序)。 */
+    var seriesItems by mutableStateOf<List<OrderedVaultItem>>(emptyList())
+
+    /** 系列列表是否已加载过(区分「还没拉」与「确实是空的」)。 */
+    var seriesLoaded by mutableStateOf(false)
 }
+
+/** 系列列表里的一张卡。 */
+data class VaultSeriesItem(
+    val id: String,
+    val name: String,
+    /** 收录条目数。 */
+    val count: Int,
+    /** 封面图地址:系列里第一张可作封面的文件的保险箱缩略图地址,没有则为 null。 */
+    val coverUrl: String? = null,
+    /** 用户选的纯色(调色板名);有值时优先于缩略图。 */
+    val color: String = "",
+) {
+    /** 没封面时显示的首字(和 Web 端 SeriesCover 一致)。 */
+    val initial: String
+        get() = name.trim().firstOrNull()?.uppercase() ?: "?"
+}
+
+/** 系列详情里的一行:带序号与「能不能再上移/下移」。 */
+data class OrderedVaultItem(
+    val item: VaultItem,
+    val order: Int,
+    val canUp: Boolean,
+    val canDown: Boolean,
+    val moveUp: () -> Unit,
+    val moveDown: () -> Unit,
+)
 
 @Composable
 fun VaultScreen(
@@ -120,24 +169,79 @@ fun VaultScreen(
     onBatchActions: () -> Unit,
     path: String = "",
     onNavigatePath: (String) -> Unit = {},
+    onOpenSeries: () -> Unit = {},
+    onCreateSeries: () -> Unit = {},
+    onSeriesOpen: (VaultSeriesItem) -> Unit = {},
+    onSeriesMore: (VaultSeriesItem) -> Unit = {},
+    onSeriesEntryOpen: (OrderedVaultItem) -> Unit = {},
+    onSeriesEntryLongPress: (OrderedVaultItem) -> Unit = {},
+    onSeriesEntryMore: (OrderedVaultItem) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
+    val inSeries = ui.seriesMode != 0
+    val unlocked = ui.unlocked
     Column(
         modifier
             .fillMaxSize()
             .background(colors.ink),
     ) {
         VaultTopBar(
-            unlocked = ui.unlocked,
+            unlocked = unlocked,
+            title = when {
+                !unlocked -> stringResource(R.string.vault_title)
+                ui.seriesMode == 2 -> ui.seriesName
+                else -> stringResource(R.string.vault_title)
+            },
+            inSeries = inSeries,
             onBack = onBack,
             onLock = onLock,
             onFavorites = onFavorites,
+            onSeries = onOpenSeries,
             onCreateFolder = onCreateFolder,
             onChangePassword = onChangePassword,
         )
-        if (!ui.unlocked) {
+        // 锁定后整体让位给解锁面板:系列视图只存在于解锁状态,不能残留顶栏标题与按钮。
+        if (!unlocked) {
             LockedPanel(onUnlock = onUnlock, modifier = Modifier.weight(1f))
+        } else if (ui.seriesMode == 1) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.vault_series_hint),
+                    color = colors.textDim,
+                    fontSize = LinNasType.CAPTION.sp,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                )
+                VaultSeriesList(
+                    items = ui.seriesList,
+                    onCreate = onCreateSeries,
+                    onOpen = onSeriesOpen,
+                    onMore = onSeriesMore,
+                    modifier = Modifier.weight(1f),
+                )
+                ProgressPanel(label = ui.progressLabel, pct = ui.progressPct)
+            }
+        } else if (ui.seriesMode == 2) {
+            Column(Modifier.weight(1f)) {
+                VaultSeriesDetail(
+                    items = ui.seriesItems,
+                    moreLabel = stringResource(R.string.vault_series_entry_more),
+                    moveUpLabel = stringResource(R.string.vault_series_move_up),
+                    moveDownLabel = stringResource(R.string.vault_series_move_down),
+                    onOpen = onSeriesEntryOpen,
+                    onLongPress = onSeriesEntryLongPress,
+                    onMore = onSeriesEntryMore,
+                    modifier = Modifier.weight(1f),
+                )
+                ProgressPanel(label = ui.progressLabel, pct = ui.progressPct)
+                if (ui.selection.isNotEmpty()) {
+                    SelectionBar(
+                        count = ui.selection.size,
+                        onBatch = onBatchActions,
+                        onCancel = onCancelSelection,
+                    )
+                }
+            }
         } else {
             Column(Modifier.weight(1f)) {
                 VaultBreadcrumb(path = path, onNavigate = onNavigatePath)
@@ -234,9 +338,12 @@ private fun CrumbChip(label: String, current: Boolean, onClick: () -> Unit) {
 @Composable
 private fun VaultTopBar(
     unlocked: Boolean,
+    title: String,
+    inSeries: Boolean,
     onBack: () -> Unit,
     onLock: () -> Unit,
     onFavorites: () -> Unit,
+    onSeries: () -> Unit,
     onCreateFolder: () -> Unit,
     onChangePassword: () -> Unit,
 ) {
@@ -249,7 +356,7 @@ private fun VaultTopBar(
     ) {
         HeaderIcon(R.drawable.ic_back, stringResource(R.string.action_back), colors.text, onBack)
         Text(
-            text = stringResource(R.string.vault_title),
+            text = title,
             color = colors.text,
             fontSize = LinNasType.SUBTITLE.sp,
             fontWeight = FontWeight.Bold,
@@ -259,8 +366,10 @@ private fun VaultTopBar(
                 .weight(1f)
                 .padding(start = 6.dp),
         )
-        if (unlocked) {
+        if (unlocked && !inSeries) {
             HeaderIcon(R.drawable.ic_star, stringResource(R.string.vault_favorites_recent), colors.textDim, onFavorites)
+            // 「我的系列」入口放在工具栏:保险箱目录页可进,系列页里再由它返回目录。
+            HeaderIcon(R.drawable.ic_list, stringResource(R.string.vault_series_title), colors.textDim, onSeries)
             HeaderIcon(R.drawable.ic_folder, stringResource(R.string.vault_new_folder), colors.textDim, onCreateFolder)
             HeaderIcon(R.drawable.ic_gear, stringResource(R.string.vault_change_password), colors.textDim, onChangePassword)
         }

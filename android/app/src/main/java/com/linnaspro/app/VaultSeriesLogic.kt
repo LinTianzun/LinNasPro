@@ -1,0 +1,540 @@
+package com.linnaspro.app
+
+import androidx.lifecycle.lifecycleScope
+import com.linnaspro.app.ui.sheet.ActionItem
+import com.linnaspro.app.ui.sheet.ActionSheet
+import com.linnaspro.app.ui.sheet.ActionSheetState
+import com.linnaspro.app.ui.sheet.ConfirmSheet
+import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.sheet.InputSheet
+import com.linnaspro.app.ui.sheet.InputSheetState
+import com.linnaspro.app.ui.sheet.ListSheet
+import com.linnaspro.app.ui.sheet.ListSheetRow
+import com.linnaspro.app.ui.sheet.ListSheetState
+import com.linnaspro.app.ui.vault.OrderedVaultItem
+import com.linnaspro.app.ui.vault.VaultItem
+import com.linnaspro.app.ui.vault.VaultSeriesItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * 保险箱「我的系列」的业务逻辑(从 [VaultActivity] 拆出的独立文件)。
+ *
+ * 和 Web 端同一套语义:系列按账号保存(所以请求带 `X-Series-User`),条目是保险箱相对路径,
+ * 顺序由用户决定(整表重排),封面 = 系列里第一张图片/视频,可被用户选的纯色覆盖。
+ */
+
+/** 调色板名(与 Web 端 SERIES_COLORS 一致,服务端只当字符串存)。 */
+internal val SERIES_COLORS = listOf("primary", "mint", "amber", "rose", "violet", "sky", "slate")
+
+// ---------- 视图切换 ----------
+
+/** 顶栏「我的系列」:目录页 → 系列列表;系列列表/详情 → 回目录。 */
+internal fun VaultActivity.toggleSeriesView() {
+    when (ui.seriesMode) {
+        0 -> goSeriesList()
+        else -> goVaultRoot()
+    }
+}
+
+internal fun VaultActivity.goVaultRoot() {
+    ui.seriesMode = 0
+    ui.selection = emptySet()
+    exitVaultSelection()
+    loadList()
+}
+
+internal fun VaultActivity.goSeriesList() {
+    ui.seriesMode = 1
+    ui.seriesId = ""
+    ui.seriesName = ""
+    ui.selection = emptySet()
+    ui.seriesItems = emptyList()
+    applyVaultSelectionBar()
+    loadSeries()
+}
+
+/** 系列接口归属的账号:多用户模式下用当前登录名,单用户模式用固定占位。 */
+internal fun VaultActivity.seriesUser(): String =
+    ServerConfig.sessionUser.ifBlank { "default" }
+
+/**
+ * 合并到系列末尾:已有条目保持原顺序,新条目追加在后面,重复的只留一份。
+ * 和服务端 `vault_series.go` 的 merge 语义一致,单测可脱离 Android 直接验证。
+ */
+internal fun mergeSeriesPaths(existing: List<String>, adding: List<String>): List<String> =
+    (existing + adding).map { seriesRel(it) }.filter { it.isNotBlank() }.distinct()
+
+// ---------- 数据加载 ----------
+
+internal fun VaultActivity.loadSeries(after: (List<VaultSeries>) -> Unit = {}) {
+    val token = vt ?: return
+    val user = seriesUser()
+    lifecycleScope.launch {
+        val list = try {
+            withContext(Dispatchers.IO) { client.vaultSeriesList(user) }
+        } catch (e: Exception) {
+            toast(getString(R.string.vault_series_load_failed, e.message ?: ""))
+            emptyList()
+        }
+        ui.seriesLoaded = true
+        ui.seriesList = decorateSeries(token, list)
+        after(list)
+    }
+}
+
+/**
+ * 给每个系列算出封面:取系列里第一张「图片/视频」的保险箱缩略图。
+ * 不看 isDir 标记——服务端对不存在的条目不会给类型,按扩展名判断已经足够,
+ * 目的只是让封面尽量有意义,猜错最多是不显示封面图。
+ */
+internal fun VaultActivity.decorateSeries(token: String, list: List<VaultSeries>): List<VaultSeriesItem> = list.map { s ->
+    val coverPath = s.paths.firstOrNull { p ->
+        val ext = p.substringAfterLast('.', "").lowercase()
+        ext in FileKinds.VIDEO || ext in FileKinds.IMAGE
+    }
+    VaultSeriesItem(
+        id = s.id,
+        name = s.name,
+        count = s.paths.size,
+        coverUrl = coverPath?.let { client.vaultThumbUrl(token, it) },
+        color = s.color,
+    )
+}
+
+/** 打开系列:按系列里的顺序把条目映射成保险箱路径,已不存在/已删的条目只是从视图里省掉。 */
+internal fun VaultActivity.openSeries(s: VaultSeriesItem) {
+    val token = vt ?: return
+    val user = seriesUser()
+    ui.selection = emptySet()
+    applyVaultSelectionBar()
+    ui.seriesMode = 2
+    ui.seriesId = s.id
+    ui.seriesName = s.name
+    lifecycleScope.launch {
+        val all = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(user) } }
+            .getOrDefault(emptyList())
+            .firstOrNull { it.id == s.id }
+        if (all == null) {
+            toast(getString(R.string.vault_series_load_failed, ""))
+            goSeriesList()
+            return@launch
+        }
+        ui.seriesName = all.name
+        val paths = all.paths
+        val entries = try {
+            withContext(Dispatchers.IO) { client.vaultList(token, "") }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val byPath = entries.associateBy { seriesRel(it.path.ifBlank { it.name }) }
+        val rows = ArrayList<OrderedVaultItem>(paths.size)
+        paths.forEachIndexed { idx, p ->
+            val e = byPath[p] ?: VaultEntry(p.substringAfterLast('/'), 0, 0, false, "/" + p)
+            rows += orderedRow(token, e, p, idx, paths.size, all)
+        }
+        ui.seriesItems = rows
+    }
+}
+
+private fun VaultActivity.orderedRow(
+    token: String,
+    e: VaultEntry,
+    rel: String,
+    idx: Int,
+    total: Int,
+    series: VaultSeries,
+): OrderedVaultItem {
+    val ext = e.name.substringAfterLast('.', "").lowercase()
+    val thumb = if (!e.isDir && (ext in FileKinds.VIDEO || ext in FileKinds.IMAGE)) client.vaultThumbUrl(token, rel) else null
+    val item = VaultItem(
+        rel = rel,
+        name = e.name,
+        meta = if (e.isDir) "" else FileFormat.size(e.size),
+        isDir = e.isDir,
+        thumbUrl = thumb,
+    )
+    return OrderedVaultItem(
+        item = item,
+        order = idx + 1,
+        canUp = idx > 0,
+        canDown = idx < total - 1,
+        moveUp = { moveSeriesEntry(series, rel, -1) },
+        moveDown = { moveSeriesEntry(series, rel, 1) },
+    )
+}
+
+/** 重新取当前系列(from 为 null 用缓存列表里的同名项),让详情列表跟上服务端顺序。 */
+private fun VaultActivity.refreshSeries(seriesId: String) {
+    val token = vt ?: return
+    lifecycleScope.launch {
+        val list = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(seriesUser()) } }
+            .getOrDefault(emptyList())
+        ui.seriesList = decorateSeries(token, list)
+        val s = list.firstOrNull { it.id == seriesId } ?: run { goSeriesList(); return@launch }
+        val entries = try {
+            withContext(Dispatchers.IO) { client.vaultList(token, "") }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val byPath = entries.associateBy { seriesRel(it.path.ifBlank { it.name }) }
+        ui.seriesItems = s.paths.mapIndexed { idx, p ->
+            orderedRow(token, byPath[p] ?: VaultEntry(p.substringAfterLast('/'), 0, 0, false, "/$p"), p, idx, s.paths.size, s)
+        }
+    }
+}
+
+// ---------- 新建 / 改名 / 删除 ----------
+
+internal fun VaultActivity.promptCreateSeries() {
+    if (vt == null) { toast(getString(R.string.vault_please_unlock)); return }
+    val user = seriesUser()
+    seriesSheets().show {
+        InputSheet(
+            state = InputSheetState(
+                title = getString(R.string.vault_series_create),
+                hint = getString(R.string.vault_series_name),
+                emptyError = getString(R.string.vault_name_required),
+                confirmLabel = getString(R.string.action_create),
+                cancelLabel = getString(R.string.action_cancel),
+                onConfirm = { nm ->
+                    lifecycleScope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { client.vaultSeriesCreate(user, nm.trim()) }
+                            toast(getString(R.string.vault_series_created, nm.trim()))
+                            if (ui.seriesMode == 0) ui.seriesMode = 1
+                            loadSeries()
+                        } catch (e: Exception) {
+                            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+                        }
+                    }
+                },
+            ),
+            onDismiss = { seriesSheets().dismiss() },
+        )
+    }
+}
+
+internal fun VaultActivity.promptRenameSeries(s: VaultSeriesItem) {
+    val user = seriesUser()
+    seriesSheets().show {
+        InputSheet(
+            state = InputSheetState(
+                title = getString(R.string.vault_series_rename),
+                hint = getString(R.string.vault_series_name),
+                initial = s.name,
+                emptyError = getString(R.string.vault_name_required),
+                confirmLabel = getString(R.string.action_save),
+                cancelLabel = getString(R.string.action_cancel),
+                onConfirm = { nm ->
+                    lifecycleScope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { client.vaultSeriesRename(user, s.id, nm.trim()) }
+                            toast(getString(R.string.vault_series_renamed, nm.trim()))
+                            if (ui.seriesId == s.id) ui.seriesName = nm.trim()
+                            loadSeries()
+                        } catch (e: Exception) {
+                            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+                        }
+                    }
+                },
+            ),
+            onDismiss = { seriesSheets().dismiss() },
+        )
+    }
+}
+
+internal fun VaultActivity.confirmDeleteSeries(s: VaultSeriesItem) {
+    val user = seriesUser()
+    seriesSheets().show {
+        ConfirmSheet(
+            state = ConfirmSheetState(
+                title = getString(R.string.vault_series_delete),
+                subtitle = getString(R.string.vault_series_delete_confirm, s.name),
+                confirmLabel = getString(R.string.action_delete),
+                cancelLabel = getString(R.string.action_cancel),
+                destructive = true,
+                onConfirm = {
+                    lifecycleScope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { client.vaultSeriesDelete(user, s.id) }
+                            toast(getString(R.string.vault_series_deleted, s.name))
+                            if (ui.seriesId == s.id) goSeriesList() else loadSeries()
+                        } catch (e: Exception) {
+                            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+                        }
+                    }
+                },
+            ),
+            onDismiss = { seriesSheets().dismiss() },
+        )
+    }
+}
+
+/** 系列卡「⋯」:命名 / 重命名 / 封面 / 删除。 */
+internal fun VaultActivity.showSeriesMenu(s: VaultSeriesItem) {
+    val items = listOf(
+        ActionItem(getString(R.string.vault_series_open), iconRes = R.drawable.ic_folder) { openSeries(s) },
+        ActionItem(getString(R.string.vault_series_rename), iconRes = R.drawable.ic_edit) { promptRenameSeries(s) },
+        ActionItem(getString(R.string.vault_series_cover_color), iconRes = R.drawable.ic_image) { showCoverColors(s) },
+        ActionItem(getString(R.string.vault_series_cover_auto), iconRes = R.drawable.ic_refresh) { setSeriesCover(s, null, "") },
+        ActionItem(getString(R.string.action_delete), destructive = true, iconRes = R.drawable.ic_trash_bin) { confirmDeleteSeries(s) },
+    )
+    seriesSheets().show {
+        ActionSheet(
+            state = ActionSheetState(title = s.name, subtitle = getString(R.string.vault_series_cover_hint), items = items),
+            onDismiss = { seriesSheets().dismiss() },
+        )
+    }
+}
+
+/**
+ * 封面选择:系列内任意一张媒体图 / 纯色调色板 / 恢复自动。
+ * 选项要等系列条目拉下来才能列,所以先拉一次再弹层(目录页直接进来时 seriesItems 还是空的)。
+ */
+internal fun VaultActivity.showCoverColors(s: VaultSeriesItem) {
+    val token = vt ?: return
+    val user = seriesUser()
+    lifecycleScope.launch {
+        val full = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(user) } }
+            .getOrDefault(emptyList())
+            .firstOrNull { it.id == s.id } ?: return@launch
+        val entries = try {
+            withContext(Dispatchers.IO) { client.vaultList(token, "") }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val byPath = entries.associateBy { seriesRel(it.path.ifBlank { it.name }) }
+        val media = full.paths.mapNotNull { p ->
+            val ext = p.substringAfterLast('.', "").lowercase()
+            if (ext in FileKinds.VIDEO || ext in FileKinds.IMAGE) byPath[p]?.let { p to it.name } else null
+        }
+        val rows = mutableListOf<ListSheetRow>()
+        rows += ListSheetRow(
+            title = getString(R.string.vault_series_cover_auto),
+            iconRes = R.drawable.ic_refresh,
+            onClick = { setSeriesCover(s, null, "") },
+        )
+        media.take(40).forEach { (p, name) ->
+            rows += ListSheetRow(
+                title = name,
+                subtitle = if (full.cover == "/" + seriesRel(p)) "✓" else null,
+                iconRes = R.drawable.ic_image,
+                onClick = { setSeriesCover(s, "/" + seriesRel(p), "") },
+            )
+        }
+        SERIES_COLORS.forEach { c ->
+            rows += ListSheetRow(
+                title = getString(R.string.vault_series_cover_color) + " · " + c,
+                subtitle = if (full.color == c) "✓" else null,
+                value = c,
+                onClick = { setSeriesCover(s, null, c) },
+            )
+        }
+        seriesSheets().show {
+            ListSheet(
+                ListSheetState(
+                    title = getString(R.string.vault_series_cover_color),
+                    subtitle = getString(R.string.vault_series_cover_hint),
+                    rows = rows,
+                    closeLabel = getString(R.string.action_cancel),
+                ),
+                onDismiss = { seriesSheets().dismiss() },
+            )
+        }
+    }
+}
+
+internal fun VaultActivity.setSeriesCover(s: VaultSeriesItem, cover: String?, color: String) {
+    val user = seriesUser()
+    lifecycleScope.launch {
+        try {
+            withContext(Dispatchers.IO) { client.vaultSeriesCover(user, s.id, cover ?: "", color) }
+            loadSeries()
+        } catch (e: Exception) {
+            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+        }
+    }
+}
+
+// ---------- 加入 / 移除 / 排序 ----------
+
+/** 批量操作里的「加入系列」:列出现有系列 + 新建。 */
+internal fun VaultActivity.showAddToSeries(rels: List<String>) {
+    if (rels.isEmpty()) { toast(getString(R.string.vault_series_need_file)); return }
+    val user = seriesUser()
+    loadSeries { list ->
+        val rows = mutableListOf<ListSheetRow>()
+        rows += ListSheetRow(
+            title = getString(R.string.vault_series_create),
+            iconRes = R.drawable.ic_folder_add,
+            onClick = {
+                seriesSheets().show {
+                    InputSheet(
+                        state = InputSheetState(
+                            title = getString(R.string.vault_series_create),
+                            hint = getString(R.string.vault_series_name),
+                            emptyError = getString(R.string.vault_name_required),
+                            confirmLabel = getString(R.string.action_create),
+                            cancelLabel = getString(R.string.action_cancel),
+                            onConfirm = { nm ->
+                                lifecycleScope.launch {
+                                    try {
+                                        val s = withContext(Dispatchers.IO) { client.vaultSeriesCreate(user, nm.trim()) }
+                                        addToSeries(s, rels)
+                                    } catch (e: Exception) {
+                                        toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+                                    }
+                                }
+                            },
+                        ),
+                        onDismiss = { seriesSheets().dismiss() },
+                    )
+                }
+            },
+        )
+        list.forEach { s ->
+            rows += ListSheetRow(
+                title = s.name,
+                subtitle = getString(R.string.vault_series_count, s.paths.size),
+                iconRes = R.drawable.ic_star,
+                onClick = { addToSeries(s, rels) },
+            )
+        }
+        seriesSheets().show {
+            ListSheet(
+                ListSheetState(
+                    title = getString(R.string.vault_series_add_here),
+                    subtitle = getString(R.string.batch_selected, rels.size),
+                    rows = rows,
+                    closeLabel = getString(R.string.action_cancel),
+                ),
+                onDismiss = { seriesSheets().dismiss() },
+            )
+        }
+    }
+}
+
+private fun VaultActivity.addToSeries(s: VaultSeries, rels: List<String>) {
+    val user = seriesUser()
+    val token = vt ?: return
+    lifecycleScope.launch {
+        try {
+            // 文件夹占位:服务端只知道路径,不递归展开;展开后逐个添加,否则文件夹在系列里是一个「看不见」的条目。
+            val files = mutateSelectedToFiles(token, rels)
+            if (files.isEmpty()) {
+                toast(getString(R.string.vault_series_target_none))
+                return@launch
+            }
+            withContext(Dispatchers.IO) { client.vaultSeriesAdd(user, s.id, files) }
+            toast(getString(R.string.vault_series_added, s.name, files.size))
+            exitVaultSelection()
+            loadSeries()
+        } catch (e: Exception) {
+            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+        }
+    }
+}
+
+/** 选中的路径 → 实际要收录的文件(目录递归展开,深度上限防止异常数据打转)。 */
+internal suspend fun VaultActivity.mutateSelectedToFiles(token: String, rels: List<String>): List<String> {
+    val out = LinkedHashSet<String>()
+    for (rel in rels) {
+        val e = vaultEntries[rel]
+        if (e != null && !e.isDir) { out += seriesRel(rel); continue }
+        withContext(Dispatchers.IO) { out += seriesDirEntries(token, rel, 0) }
+    }
+    return out.toList()
+}
+
+private fun VaultActivity.seriesDirEntries(token: String, rel: String, depth: Int): List<String> {
+    if (depth > 8) return emptyList()
+    val entries = try { client.vaultList(token, rel) } catch (_: Exception) { return emptyList() }
+    val out = ArrayList<String>()
+    for (e in entries) {
+        val child = if (rel.isBlank()) e.name else "$rel/${e.name}"
+        if (e.isDir) out += seriesDirEntries(token, child, depth + 1) else out += seriesRel(child)
+    }
+    return out
+}
+
+/** 系列详情行的「⋯」。 */
+internal fun VaultActivity.showSeriesEntryMenu(o: OrderedVaultItem) {
+    val series = ui.seriesList.firstOrNull { it.id == ui.seriesId }
+    val items = listOf(
+        ActionItem(getString(R.string.vault_series_move_up), iconRes = R.drawable.ic_sort_up) { o.moveUp() },
+        ActionItem(getString(R.string.vault_series_move_down), iconRes = R.drawable.ic_sort_down) { o.moveDown() },
+        ActionItem(getString(R.string.vault_series_cover_set), iconRes = R.drawable.ic_image) {
+            series?.let { setSeriesCover(it, "/" + seriesRel(o.item.rel), "") }
+        },
+        ActionItem(getString(R.string.vault_series_remove), destructive = true, iconRes = R.drawable.ic_close) {
+            removeFromSeries(ui.seriesId, ui.seriesName, listOf(o.item.rel))
+        },
+    )
+    seriesSheets().show {
+        ActionSheet(
+            state = ActionSheetState(title = o.item.name, items = items),
+            onDismiss = { seriesSheets().dismiss() },
+        )
+    }
+}
+
+internal fun VaultActivity.moveSeriesEntry(series: VaultSeries, rel: String, delta: Int) {
+    val user = seriesUser()
+    lifecycleScope.launch {
+        try {
+            withContext(Dispatchers.IO) { client.vaultSeriesMove(user, series.id, rel, delta) }
+            refreshSeries(series.id)
+        } catch (e: Exception) {
+            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+        }
+    }
+}
+
+
+internal fun VaultActivity.removeFromSeries(seriesId: String, name: String, rels: List<String>) {
+    val user = seriesUser()
+    val targets = rels.map { seriesRel(it) }.filter { it.isNotBlank() }
+    if (targets.isEmpty()) return
+    lifecycleScope.launch {
+        try {
+            withContext(Dispatchers.IO) { client.vaultSeriesRemove(user, seriesId, targets) }
+            toast(getString(R.string.vault_series_removed, name, targets.size))
+            exitVaultSelection()
+            refreshSeries(seriesId)
+        } catch (e: Exception) {
+            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+        }
+    }
+}
+
+/** 系列详情里的批量移除(多选后从 SelectionBar 进来)。 */
+internal fun VaultActivity.batchRemoveFromSeries(rels: List<String>) {
+    if (rels.isEmpty()) return
+    removeFromSeries(ui.seriesId, ui.seriesName, rels)
+}
+
+/** 在系列里打开条目:目录就进入保险箱对应目录;文件走保险箱原有的播放 / 预览。 */
+internal fun VaultActivity.openSeriesEntry(o: OrderedVaultItem) {
+    if (vaultSelected.isNotEmpty()) { toggleVaultSelection(o.item.rel); return }
+    val e = vaultEntries[seriesRel(o.item.rel)]
+    if (e != null && !e.isDir) {
+        openEntry(e, seriesRel(o.item.rel))
+        return
+    }
+    // 系列视图里点文件:服务端条目缓存只覆盖「当前目录」,这里直接按路径播放。
+    if (!o.item.isDir) {
+        openEntry(VaultEntry(o.item.name, 0, 0, false, "/" + seriesRel(o.item.rel)), seriesRel(o.item.rel))
+        return
+    }
+    ui.seriesMode = 0
+    vaultPath = seriesRel(o.item.rel)
+    loadList()
+}
+
+/**
+ * `VaultActivity.sheets` 是页面私有字段(SheetMigrationTest 守住 `private val`),
+ * 系列代码借这里的窄口子拿到同一个弹层宿主,显示/关闭照旧走 `sheets.show { … }` / `sheets.dismiss()`。
+ */
+internal fun VaultActivity.seriesSheets(): com.linnaspro.app.ui.sheet.SheetHost = seriesSheetHost()

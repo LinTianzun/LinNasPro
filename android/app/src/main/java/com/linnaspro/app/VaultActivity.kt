@@ -52,8 +52,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.ui.vault.OrderedVaultItem
 import com.linnaspro.app.ui.vault.VaultItem
 import com.linnaspro.app.ui.vault.VaultScreen
+import com.linnaspro.app.ui.vault.VaultSeriesItem
 import com.linnaspro.app.ui.vault.VaultUiState
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -61,20 +63,20 @@ import java.io.File
 /** 保险箱:密码解锁后浏览/上传/播放/删除(AES 加密目录在服务端)。 */
 class VaultActivity : AppCompatActivity() {
 
-    private val client = LinNasProClient()
-    private var vt: String? = null
+    internal val client = LinNasProClient()
+    internal var vt: String? = null
 
-    private var vaultPath: String = ""   // 当前所在子目录(相对保险箱根,""=根)
+    internal var vaultPath: String = ""   // 当前所在子目录(相对保险箱根,""=根)
     /** 本次进入页面是否用的是进程内保留的会话 token(服务端拒绝时用于退回解锁)。 */
     private var resumedFromSession = false
     /** 需要 token 但当前锁定时暂存的动作:静默解锁/手动解锁成功后继续执行。 */
     private var pendingTokenAction: ((String) -> Unit)? = null
     /** 多选中的保险箱相对路径(长按进入多选)。 */
-    private val vaultSelected = linkedSetOf<String>()
+    internal val vaultSelected = linkedSetOf<String>()
     /** 页面展示状态(B②:视图改由 Compose 渲染,见 ui/vault/VaultScreen.kt)。 */
-    private val ui = VaultUiState()
+    internal val ui = VaultUiState()
     /** rel → 服务端条目:列表行回调里需要原始 VaultEntry 才能走打开 / 菜单。 */
-    private val vaultEntries = mutableMapOf<String, VaultEntry>()
+    internal val vaultEntries = mutableMapOf<String, VaultEntry>()
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val token = vt ?: return@registerForActivityResult
@@ -162,6 +164,13 @@ class VaultActivity : AppCompatActivity() {
                             loadList()
                         }
                     },
+                    onOpenSeries = { toggleSeriesView() },
+                    onCreateSeries = { promptCreateSeries() },
+                    onSeriesOpen = { s -> openSeries(s) },
+                    onSeriesMore = { s -> showSeriesMenu(s) },
+                    onSeriesEntryOpen = { o -> openSeriesEntry(o) },
+                    onSeriesEntryLongPress = { o -> o.item.rel.takeIf { it != ".." }?.let { toggleVaultSelection(it) } },
+                    onSeriesEntryMore = { o -> showSeriesEntryMenu(o) },
                 )
             }
         }
@@ -178,6 +187,8 @@ class VaultActivity : AppCompatActivity() {
      */
     private fun vaultBack() {
         when {
+            ui.seriesMode == 2 -> goSeriesList()
+            ui.seriesMode == 1 -> goVaultRoot()
             vaultPath.isNotEmpty() -> {
                 vaultPath = if (vaultPath.contains('/')) vaultPath.substringBeforeLast('/') else ""
                 loadList()
@@ -205,6 +216,10 @@ class VaultActivity : AppCompatActivity() {
     private fun showLocked() {
         ui.unlocked = false
         ui.hint = ""
+        // 锁上后系列视图一并收起:重新解锁回保险箱目录,而不是停在上次的系列里。
+        ui.seriesMode = 0
+        ui.seriesList = emptyList()
+        ui.seriesItems = emptyList()
     }
 
     private fun showUnlocked() {
@@ -238,6 +253,9 @@ class VaultActivity : AppCompatActivity() {
     }
 
     private val sheets = SheetHost(this)
+
+    /** 系列代码在同包的 `VaultSeriesLogic.kt` 里需要弹同一层弹层宿主,这里只读地透出。 */
+    internal fun seriesSheetHost(): SheetHost = sheets
 
     private fun promptSetup() {
         sheets.show {
@@ -463,7 +481,7 @@ class VaultActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadList() {
+    internal fun loadList() {
         val token = vt ?: return
         lifecycleScope.launch {
             val entries = try {
@@ -538,13 +556,13 @@ class VaultActivity : AppCompatActivity() {
     }
 
     /** 多选状态切换;只改状态,不重新请求目录。 */
-    private fun toggleVaultSelection(rel: String) {
+    internal fun toggleVaultSelection(rel: String) {
         if (!vaultSelected.remove(rel)) vaultSelected.add(rel)
         applyVaultSelectionBar()
     }
 
     /** 把选中集合同步给 Compose(B② 之前是逐个改行视图的勾选样式)。 */
-    private fun applyVaultSelectionBar() {
+    internal fun applyVaultSelectionBar() {
         ui.selection = vaultSelected.toSet()
     }
 
@@ -553,7 +571,7 @@ class VaultActivity : AppCompatActivity() {
         if (vaultSelected.retainAll(vaultEntries.keys)) applyVaultSelectionBar() else ui.selection = vaultSelected.toSet()
     }
 
-    private fun exitVaultSelection() {
+    internal fun exitVaultSelection() {
         vaultSelected.clear()
         applyVaultSelectionBar()
         loadList()
@@ -564,7 +582,29 @@ class VaultActivity : AppCompatActivity() {
         val token = vt ?: return
         val rels = vaultSelected.toList()
         if (rels.isEmpty()) return
+        // 系列详情里的多选只需要「移出系列」,别的(导出/移动/删除)在目录页做更合适。
+        if (ui.seriesMode == 2) {
+            val items = listOf(
+                ActionItem(getString(R.string.vault_series_remove), destructive = true, iconRes = R.drawable.ic_close) {
+                    batchRemoveFromSeries(rels)
+                },
+            )
+            sheets.show {
+                ActionSheet(
+                    state = ActionSheetState(
+                        title = ui.seriesName,
+                        items = items,
+                        subtitle = getString(R.string.vault_selected_count, rels.size),
+                    ),
+                    onDismiss = { sheets.dismiss() },
+                )
+            }
+            return
+        }
         val items = listOf(
+            ActionItem(getString(R.string.vault_series_add_here), iconRes = R.drawable.ic_star, subtitle = getString(R.string.vault_series_hint)) {
+                showAddToSeries(rels)
+            },
             ActionItem(getString(R.string.vault_export_to_library), iconRes = R.drawable.ic_download, subtitle = getString(R.string.vault_export_to_library_hint)) {
                 pickLibraryDir { dest -> batchExport(token, rels, dest) }
             },
@@ -611,7 +651,7 @@ class VaultActivity : AppCompatActivity() {
         }
     }
 
-    private fun vaultJoin(dir: String, name: String) =
+    internal fun vaultJoin(dir: String, name: String) =
         if (dir.isBlank()) name else dir.trimEnd('/') + "/" + name
 
     /** 在保险箱内新建文件夹(当前目录下)。 */
@@ -687,7 +727,7 @@ class VaultActivity : AppCompatActivity() {
      * 点击保险箱条目:图片进应用内看图,音视频进播放器,其他文件直接弹详情。
      * 不再「一点击就下载」——下载改为操作菜单里的显式动作。
      */
-    private fun openEntry(e: VaultEntry, rel: String) {
+    internal fun openEntry(e: VaultEntry, rel: String) {
         val token = vt ?: return
         val ext = e.name.substringAfterLast('.', "").lowercase()
         val url = client.vaultRawUrl(token, rel)
@@ -1444,7 +1484,7 @@ class VaultActivity : AppCompatActivity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun toast(msg: String) = Snack.show(msg)
+    internal fun toast(msg: String) = Snack.show(msg)
 
     // ---------- 生物识别快速解锁 ----------
 
