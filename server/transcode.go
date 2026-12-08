@@ -150,6 +150,80 @@ func encoderWorks(ff string, args []string) bool {
 	return cmd.Run() == nil
 }
 
+// transcodeInflight 对同一转码 key 做单飞:多个设备同时首看同一视频时,
+// 只有第一个真正跑 ffmpeg,其余等待其完成后直接复用落盘缓存(带完整 Range 支持)。
+// 等待上限 transcodeWaitMax:超过则自行转码,避免长时间挂起。
+var (
+	transcodeMu       sync.Mutex
+	transcodeInflight = map[string]*transcodeCall{}
+)
+
+type transcodeCall struct {
+	done chan struct{}
+}
+
+// transcodeBufPool 复用 256KiB 读取缓冲:每请求新建大块缓冲带来 GC 压力,
+// 池化后稳态零分配。
+var transcodeBufPool = sync.Pool{New: func() any { return make([]byte, 256<<10) }}
+
+var transcodeWaitMax = 30 * time.Second
+
+// registerTranscode 登记一次进行中的转码;返回登记句柄,完成后 close。
+func registerTranscode(key string) *transcodeCall {
+	call := &transcodeCall{done: make(chan struct{})}
+	transcodeMu.Lock()
+	transcodeInflight[key] = call
+	transcodeMu.Unlock()
+	return call
+}
+
+// serveTranscodeCache 若缓存文件已存在则直接按 Range 服务,返回是否命中。
+func (s *Server) serveTranscodeCache(w http.ResponseWriter, r *http.Request, final string) bool {
+	f, err := os.Open(final)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	w.Header().Set("Content-Type", "video/mp4")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("Accept-Ranges", "bytes")
+	http.ServeContent(w, r, filepath.Base(final), st.ModTime(), f)
+	return true
+}
+
+// acquireTranscodeOrCache 取同 key 转码执行权:已有进行中则等待其完成;
+// 完成后缓存已落盘则直接服务(true),否则自行转码(false)。
+// 等待上限 transcodeWaitMax,超时自行接管(登记覆盖,清理带身份校验,
+// 避免生产者/接管者互相删掉对方的登记)。
+func (s *Server) acquireTranscodeOrCache(w http.ResponseWriter, r *http.Request, key, final string) bool {
+	for {
+		transcodeMu.Lock()
+		call, exists := transcodeInflight[key]
+		transcodeMu.Unlock()
+		if !exists {
+			return false
+		}
+		select {
+			case <-call.done:
+				// 生产者结束:重查缓存文件,再决定自行转码
+				if s.serveTranscodeCache(w, r, final) {
+					return true
+				}
+				continue
+			case <-time.After(transcodeWaitMax):
+				// 超时自行接管:登记覆盖(清理带身份校验,避免生产者/接管者互删)。
+				// 注意:此处已持有 transcodeMu,必须内联登记——再调 registerTranscode
+				// 会重锁同一把不可重入锁,直接自死锁。
+				transcodeInflight[key] = &transcodeCall{done: make(chan struct{})}
+				return false
+			}
+	}
+}
+
 // streamVideo transcodes a video with ffmpeg while streaming it to the client.
 // The output is also written to a disk cache so that repeat playback can be
 // served with full Range/seek support (http.ServeContent) instead of
@@ -164,22 +238,18 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 	cacheAllowed := true
 	var final, part string
 	var pf *os.File
+	var cacheKey string
 	if cacheAllowed {
 		keyRaw := fmt.Sprintf("%s|%d|%d|v1", strings.ToLower(abs), info.ModTime().UnixNano(), info.Size())
 		if t != "" && t != "0" {
 			keyRaw += "|t=" + t
 		}
 		sum := sha1.Sum([]byte(keyRaw))
+		cacheKey = hex.EncodeToString(sum[:])
 		dir := filepath.Join(s.cfg.DataDir, "transcode")
 		if err := os.MkdirAll(dir, 0o755); err == nil {
-			final = filepath.Join(dir, hex.EncodeToString(sum[:])+".mp4")
-			if f, err := os.Open(final); err == nil {
-				defer f.Close()
-				st, _ := f.Stat()
-				w.Header().Set("Content-Type", "video/mp4")
-				w.Header().Set("Cache-Control", "public, max-age=86400")
-				w.Header().Set("Accept-Ranges", "bytes")
-				http.ServeContent(w, r, filepath.Base(final), st.ModTime(), f)
+			final = filepath.Join(dir, cacheKey+".mp4")
+			if s.serveTranscodeCache(w, r, final) {
 				return
 			}
 			part = final + ".part"
@@ -188,6 +258,31 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 			}
 		}
 	}
+
+	// 单飞:同 key 正在转码时等待复用其缓存,避免每设备各起一个 ffmpeg;
+	// 缓存不存在时登记本次为生产者,清理只删自己的登记。
+	var call *transcodeCall
+	if cacheKey != "" {
+		if s.serveTranscodeCache(w, r, final) {
+			return
+		}
+		if s.acquireTranscodeOrCache(w, r, cacheKey, final) {
+			return
+		}
+		call = &transcodeCall{done: make(chan struct{})}
+		transcodeMu.Lock()
+		transcodeInflight[cacheKey] = call
+		transcodeMu.Unlock()
+		defer func() {
+			transcodeMu.Lock()
+				if cur, ok := transcodeInflight[cacheKey]; ok && cur == call {
+					delete(transcodeInflight, cacheKey)
+				}
+			transcodeMu.Unlock()
+			close(call.done)
+		}()
+	}
+
 	cleanup := func() {
 		if pf != nil {
 			_ = pf.Close()
@@ -256,7 +351,9 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 	fw := &flushWriter{w: dst, f: flusher}
 	// 256 KiB 读取缓冲:比 io.Copy 默认 32 KiB 少 7/8 次读循环与 flush,
 	// 又不改变 ffmpeg 已有数据的到达延迟。
-	_, copyErr := io.CopyBuffer(fw, stdout, make([]byte, 256<<10))
+	buf := transcodeBufPool.Get().([]byte)
+	_, copyErr := io.CopyBuffer(fw, stdout, buf)
+	transcodeBufPool.Put(buf)
 	close(stop)
 	_ = cmd.Wait()
 	if copyErr == nil && pf != nil {

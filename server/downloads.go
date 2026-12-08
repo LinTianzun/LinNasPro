@@ -155,8 +155,19 @@ func (s *Server) resolveDownloadItems(vpaths []string) ([]dlItem, error) {
 	return items, nil
 }
 
+// zipGenGate 限制同时进行的 zip 生成协程数:打包是 CPU/磁盘密集,
+// 无上限会让「连点打包」把机器拖垮。满时新任务直接失败,提示稍后再试。
+var zipGenGate = make(chan struct{}, 4)
+
 // startZipGen 启动一个后台协程生成临时 zip,逐条目更新进度并检查取消。
 func (s *Server) startZipGen(taskID, owner, name string, items []dlItem) {
+	select {
+		case zipGenGate <- struct{}{}:
+		default:
+			s.tasks.setState(owner, taskID, TaskFailed, "打包任务过多,请稍后再试")
+			return
+	}
+	defer func() { <-zipGenGate }()
 	job := &zipGenJob{cancel: make(chan struct{})}
 	s.downloads.mu.Lock()
 	s.downloads.jobs[taskID] = job

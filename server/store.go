@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 )
 
 // copyTempPrefix 是移动/复制过程中使用的隐藏临时目标前缀。
@@ -19,6 +21,34 @@ var (
 	errNoLibrary = pathError{"存储库不存在或已禁用"}
 	errReadOnly  = pathError{"存储库为只读"}
 )
+
+// rootReal 缓存「库根路径 → 真实路径」:每个文件请求都会走
+// verifyRealPath → finalPath(库根),即一次 open + 两次 Win32 调用。
+// 库根在配置不变期间是常量,缓存后每请求省掉这对 syscall;库根变更(路径不同)
+// 自然失效。失败结果不缓存:可移动盘离线/恢复不能被 stale 缓存锁死。
+var (
+	rootRealMu     sync.Mutex
+	rootRealCache = map[string]string{}
+)
+
+// cachedFinalRoot 返回库根的真实路径,命中缓存直接返回。
+func cachedFinalRoot(root string) (string, error) {
+	key := strings.ToLower(filepath.Clean(root))
+	rootRealMu.Lock()
+	real, ok := rootRealCache[key]
+	rootRealMu.Unlock()
+	if ok {
+		return real, nil
+	}
+	real, err := finalPath(filepath.Clean(root))
+	if err != nil {
+		return "", err
+	}
+	rootRealMu.Lock()
+	rootRealCache[key] = real
+	rootRealMu.Unlock()
+	return real, nil
+}
 
 // pathError is a user-facing error message.
 type pathError struct{ msg string }
@@ -66,7 +96,7 @@ func (c *Config) Resolve(vpath string) (*Library, string, error) {
 // verifyRealPath 解析符号链接 / Windows junction 后,确认 abs 的真实位置仍在 root 内。
 // 库根不存在时放行(后续 Stat 会返回不存在),避免把「存储库暂时离线」误判为非法路径。
 func verifyRealPath(root, abs string) error {
-	rootReal, err := finalPath(filepath.Clean(root))
+	rootReal, err := cachedFinalRoot(root)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
@@ -239,6 +269,84 @@ type ListEntries struct {
 	MediaHidden bool   `json:"mediaHidden"`
 }
 
+const (
+	// dirCacheTTL 是目录列表缓存的有效期:浏览是读多写少,3 秒内的新上传/
+	// 改名/删除最多延迟 3 秒可见,换掉「每次请求全盘 ReadDir」。
+	dirCacheTTL = 3 * time.Second
+	// dirCacheMax 限制缓存目录数,防长期运行无界增长。
+	dirCacheMax = 128
+)
+
+type dirCacheEntry struct {
+	entries []ListEntries
+	expires int64
+}
+
+var (
+	dirCacheMu       sync.Mutex
+	dirCache         = map[string]dirCacheEntry{}
+	dirCacheInflight = map[string]chan struct{}{}
+)
+
+// cachedDirEntries 返回目录条目:短 TTL 缓存 + 同一目录并发的单飞。
+// 等待者等生产者结束后重查缓存;错误不进缓存(目录被删/无权限每次重试)。
+func cachedDirEntries(abs string) ([]ListEntries, error) {
+	key := strings.ToLower(filepath.Clean(abs))
+	now := time.Now().UnixNano()
+	dirCacheMu.Lock()
+	if e, ok := dirCache[key]; ok && e.expires > now {
+		entries := e.entries
+		dirCacheMu.Unlock()
+		return entries, nil
+	}
+	if ch, ok := dirCacheInflight[key]; ok {
+		dirCacheMu.Unlock()
+		<-ch
+		return cachedDirEntries(abs)
+	}
+	ch := make(chan struct{})
+	dirCacheInflight[key] = ch
+	dirCacheMu.Unlock()
+
+	entries, err := dirEntries(abs)
+
+	dirCacheMu.Lock()
+	delete(dirCacheInflight, key)
+	if err == nil {
+		dirCache[key] = dirCacheEntry{entries: entries, expires: now + dirCacheTTL.Nanoseconds()}
+		if len(dirCache) > dirCacheMax {
+			pruneDirCacheLocked(now)
+		}
+	}
+	dirCacheMu.Unlock()
+	close(ch)
+	if err != nil {
+		return nil, err
+	}
+	return entries, nil
+}
+
+// pruneDirCacheLocked 清理过期条目;仍超上限时丢弃最早的一半。
+// 调用方必须持有 dirCacheMu。
+func pruneDirCacheLocked(now int64) {
+	for k, e := range dirCache {
+		if e.expires <= now {
+			delete(dirCache, k)
+		}
+	}
+	if len(dirCache) <= dirCacheMax {
+		return
+	}
+	keys := make([]string, 0, len(dirCache))
+	for k := range dirCache {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { return dirCache[keys[i]].expires < dirCache[keys[j]].expires })
+	for _, k := range keys[:len(keys)/2] {
+		delete(dirCache, k)
+	}
+}
+
 // dirEntries lists abs directory, sorted dirs-first then case-insensitive name.
 func dirEntries(abs string) ([]ListEntries, error) {
 	ents, err := os.ReadDir(abs)
@@ -307,7 +415,7 @@ func isSystemHiddenEntry(name string, isDir bool) bool {
 // dirEntriesFiltered is dirEntries plus the library's excluded sub-paths and
 // the hidden vault/trash directories.
 func (s *Server) dirEntriesFiltered(lib *Library, abs string) ([]ListEntries, error) {
-	ents, err := dirEntries(abs)
+	ents, err := cachedDirEntries(abs)
 	if err != nil {
 		return nil, err
 	}

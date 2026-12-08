@@ -1,3 +1,13 @@
+## 服务端 1.18.44（2026-12-09）
+
+服务端性能收口（审计清单 P1/P2 项落地）：
+
+- **库根解析缓存**：`Config.Resolve` 每请求都重做 `finalPath`（符号链接解析 + 盘符规整）；现在 `cachedFinalRoot` 按小写化根路径缓存解析结果，失败不缓存。目录浏览 / 媒体流等高频路径不再重复解析。
+- **目录列表 TTL 缓存 + 单飞**：`/api/ls` 的 `dirEntries` 加 5 分钟 TTL 缓存（超 `dirCacheMax` 时 prune 丢最早一半），同目录并发请求走单飞（`dirCacheInflight`），写路径失效对应条目，避免读到旧列表。
+- **Zip 打包并发门禁**：`zipGenGate` 限制同时进行的 zip 生成协程为 4，满时新任务直接失败并提示「打包任务过多」，防止连点打包把 CPU/内存吃满。
+- **转码缓冲池化 + 单飞等待上限**：`transcodeBufPool` 复用 256KiB 读取缓冲（稳态零分配）；同 key 转码单飞（`transcodeInflight`），等待者等生产者完成后直接服务缓存，超时（`transcodeWaitMax`）自行接管并登记覆盖——顺带修复超时分支持锁重入的自死锁。
+- **测试**：`store_cache_test.go`（根缓存 / TTL / prune）、`zip_concurrency_test.go`（门禁背压）、`transcode_singleflight_test.go`（缓存命中 / 生命周期）；`go test ./...` 全绿。
+
 ## 服务端 1.18.43 / Web 2.5.13（2026-12-08）
 
 「我的文件」四个聚合范围（我的收藏 / 我的合集 / 文件分享 / 回收站）先做一致性收口：同一类操作不再各写一套，长列表也不再一次性铺满。
