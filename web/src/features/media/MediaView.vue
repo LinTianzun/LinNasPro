@@ -845,6 +845,9 @@ watch(vidOpen, (open) => {
     void nextTick(() => {
       applyVidPrefs()
       focusStage(vidStage.value)
+      // 浏览区随播放界面整体卸载,文档高度骤减;不显式归位的话浏览器会把
+      // scrollY 钳到新高度,页面猛地一跳(用户报「页面抖动」)。
+      window.scrollTo({ top: 0 })
     })
   } else {
     vidMenu.value = null
@@ -870,7 +873,11 @@ watch(imgOpen, (open) => {
     imgReset()
     imgFailed.value = new Set()
     void loadImgInfo()
-    void nextTick(() => focusStage(imgStage.value))
+    void nextTick(() => {
+      focusStage(imgStage.value)
+      // 与视频同理:浏览区卸载后文档高度骤减,显式归位避免 scrollY 被钳制跳动。
+      window.scrollTo({ top: 0 })
+    })
   } else {
     stopImgSlide()
   }
@@ -1048,6 +1055,8 @@ function openMusicInline(path?: string) {
   stopImgSlide()
   playStart.value = path || ''
   playInline.value = true
+  // 内联播放器同样替换浏览区,显式归位避免 scrollY 被钳制跳动。
+  void nextTick(() => window.scrollTo({ top: 0 }))
 }
 function openItem(h: IndexHit) {
   const all = hits.value
