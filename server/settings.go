@@ -9,6 +9,9 @@ import (
 
 // handleSettingsInfo GET /api/settings — 系统信息(只读)
 func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
+	// 回收站当前占用:设置页要在「容量上限」旁边直接显示,避免用户填了个数字
+	// 却不知道离上限还有多远。
+	_, trashUsedBytes := s.trashUsage()
 	info := map[string]any{
 		"version":              Version,
 		"serverName":           s.cfg.ServerName,
@@ -24,9 +27,12 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 		"vaultDir":             s.vaultDir(),
 		"serverNow":            time.Now().Unix(),
 		"idleLockMinutes":      s.auth.IdleMinutes(),
+		"sessionMaxDays":       s.auth.MaxAgeDays(),
 		"multiUser":            s.auth.MultiUser(),
 		"userCount":            s.auth.UserCount(),
 		"trashRetentionDays":   s.cfg.TrashRetentionDays,
+		"trashMaxMB":           s.cfg.TrashMaxMB,
+		"trashUsedBytes":       trashUsedBytes,
 		"transcodeCacheMB":     s.cfg.TranscodeCacheMB,
 		"indexRefreshSeconds":  s.cfg.IndexRefreshSeconds,
 		"spaceWarnPercent":     s.cfg.SpaceWarnPercent,
@@ -69,7 +75,9 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		Port                 *int    `json:"port"`
 		Tray                 *bool   `json:"tray"`
 		IdleLockMinutes      *int    `json:"idleLockMinutes"`
+		SessionMaxDays       *int    `json:"sessionMaxDays"`
 		TrashRetentionDays   *int    `json:"trashRetentionDays"`
+		TrashMaxMB           *int    `json:"trashMaxMB"`
 		TranscodeCacheMB     *int    `json:"transcodeCacheMB"`
 		IndexRefreshSeconds  *int    `json:"indexRefreshSeconds"`
 		SpaceWarnPercent     *int    `json:"spaceWarnPercent"`
@@ -131,6 +139,17 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		s.cfg.IdleLockMinutes = m
 		s.auth.idle = time.Duration(m) * time.Minute
 	}
+	if req.SessionMaxDays != nil {
+		d := *req.SessionMaxDays
+		if d < 0 {
+			d = 0
+		}
+		if d > 3650 {
+			d = 3650
+		}
+		s.cfg.SessionMaxDays = d
+		s.auth.SetMaxAge(d)
+	}
 	if req.TrashRetentionDays != nil {
 		d := *req.TrashRetentionDays
 		if d < 0 {
@@ -140,6 +159,17 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 			d = 3650
 		}
 		s.cfg.TrashRetentionDays = d
+	}
+	if req.TrashMaxMB != nil {
+		mb := *req.TrashMaxMB
+		if mb < 0 {
+			mb = 0
+		}
+		// 上限 100 TB:再大就没有「上限」的意义了,同时避免 int 溢出。
+		if mb > 100*1024*1024 {
+			mb = 100 * 1024 * 1024
+		}
+		s.cfg.TrashMaxMB = mb
 	}
 	if req.TranscodeCacheMB != nil {
 		mb := *req.TranscodeCacheMB
@@ -270,7 +300,9 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		"restartRequired":      restartRequired,
 		"tokenSet":             s.cfg.Token != "",
 		"idleLockMinutes":      s.auth.IdleMinutes(),
+		"sessionMaxDays":       s.auth.MaxAgeDays(),
 		"trashRetentionDays":   s.cfg.TrashRetentionDays,
+		"trashMaxMB":           s.cfg.TrashMaxMB,
 		"transcodeCacheMB":     s.cfg.TranscodeCacheMB,
 		"indexRefreshSeconds":  s.cfg.IndexRefreshSeconds,
 		"spaceWarnPercent":     s.cfg.SpaceWarnPercent,

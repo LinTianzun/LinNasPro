@@ -90,6 +90,13 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         icon: 'wifi',
         keywords: ['网络', '唤醒', 'wol', 'mac', '网卡', '开机', '远程'],
       },
+      {
+        key: 'tls',
+        label: 'HTTPS/TLS',
+        desc: 'HTTPS 证书状态与指纹',
+        icon: 'lock',
+        keywords: ['https', 'tls', 'ssl', '证书', '指纹', '加密', '远程'],
+      },
     ],
   },
   {

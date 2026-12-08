@@ -1,4 +1,4 @@
-# 备份 Android 正式签名密钥(离线保管,勿入库)。
+﻿# 备份 Android 正式签名密钥(离线保管,勿入库)。
 # Linux/macOS 等价命令:cp android/keystore/linnaspro-release.jks <U盘或私有目录>/
 #
 # 用法: powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-keystore.ps1 -Destination D:\backup\keys

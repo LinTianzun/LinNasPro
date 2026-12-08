@@ -38,17 +38,23 @@ func isDiscoveryProbe(msg string) bool {
 
 // PairInfo is the payload handed to the phone (and encoded into the QR code).
 type PairInfo struct {
-	Name    string   `json:"name"`
-	Version string   `json:"version"`
-	Port    int      `json:"port"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Port    int    `json:"port"`
 	// Scheme / TLSPort / Fingerprint 让配对页与二维码能直接给出 https 地址与证书指纹。
 	Scheme      string `json:"scheme"`
 	TLSPort     int    `json:"tlsPort,omitempty"`
 	Fingerprint string `json:"fingerprint,omitempty"`
-	IPs     []string `json:"ips"`
-	URLs    []string `json:"urls"`
-	Token   string   `json:"token,omitempty"`
-	URI     string   `json:"uri"`
+	IPs         []string `json:"ips"`
+	URLs        []string `json:"urls"`
+	// Token 只在「已登录后生成的配对二维码」里出现,值是**短时效配对码**(见 paircode.go),
+	// 不是全局访问令牌;字段名沿用 token 只是为了兼容老版本 App 的二维码解析。
+	Token string `json:"token,omitempty"`
+	// Code 是同一枚配对码的规范字段名,新客户端应读它并 POST /api/pair/claim 换取会话。
+	Code string `json:"code,omitempty"`
+	// ExpiresIn 是配对码剩余有效秒数(0 表示这份 payload 不含凭据)。
+	ExpiresIn int    `json:"expiresIn,omitempty"`
+	URI       string `json:"uri"`
 }
 
 // primaryIP prefers a private LAN IPv4 (192.168./10./172.16-31) over others.
@@ -119,7 +125,23 @@ func localIPv4s() []string {
 }
 
 // PairInfoFor builds the pairing payload for a given advertised IP.
+//
+// 这份 payload **不含任何凭据**:它同时被局域网 UDP 广播(每 3 秒一次)、
+// 公开的 GET /api/pair 与公开的 /pair 页使用,一旦带上令牌就等于把全站钥匙
+// 撒到整个网段。要「扫码直连」请用 PairInfoForConnect(需已登录)。
 func (s *Server) PairInfoFor(ip string) PairInfo {
+	return s.pairInfo(ip, "", 0)
+}
+
+// PairInfoForConnect 生成带配对码的 payload(仅供已登录的配对页 / 引导页)。
+// 配对码短时效、绑定签发者身份,首次当凭据使用时升级成正式会话。
+func (s *Server) PairInfoForConnect(ip, userID, username, role string) PairInfo {
+	code := s.pairCodeStoreOf().Mint(userID, username, role, time.Now())
+	return s.pairInfo(ip, code, int(pairCodeTTL/time.Second))
+}
+
+// pairInfo 是两种 payload 的共同骨架;code 为空表示这份 payload 不带凭据。
+func (s *Server) pairInfo(ip, code string, expiresIn int) PairInfo {
 	if ip == "" {
 		ip = primaryIP()
 	}
@@ -151,8 +173,11 @@ func (s *Server) PairInfoFor(ip string) PairInfo {
 			uri += "&fp=" + url.QueryEscape(s.tls.Fingerprint)
 		}
 	}
-	if s.cfg.Token != "" {
-		uri += "&token=" + url.QueryEscape(s.cfg.Token)
+	if code != "" {
+		// code 是新字段名;token 仅为兼容 2.4.x 及更早的 App——它们的二维码解析
+		// 只认 token,并把值原样存成自己的凭据。两者是同一枚配对码,
+		// 服务端会在首次使用时把它升级成正式会话(见 withToken)。
+		uri += "&code=" + url.QueryEscape(code) + "&token=" + url.QueryEscape(code)
 	}
 	fp := ""
 	if s.tls != nil {
@@ -165,23 +190,24 @@ func (s *Server) PairInfoFor(ip string) PairInfo {
 		Scheme:      scheme,
 		TLSPort:     s.cfg.TLSPortOrDefault(),
 		Fingerprint: fp,
-		IPs:     ips,
-		URLs:    urls,
-		Token:   s.cfg.Token,
-		URI:     uri,
+		IPs:         ips,
+		URLs:        urls,
+		Token:       code,
+		Code:        code,
+		ExpiresIn:   expiresIn,
+		URI:         uri,
 	}
 }
 
 // handlePairInfo returns the JSON pairing descriptor.
-// It is intentionally *not* token protected so a fresh phone can read it.
+// 公开接口(新设备还没有凭据),因此**不含任何凭据**:只给地址 / 端口 / 证书指纹。
 func (s *Server) handlePairInfo(w http.ResponseWriter, r *http.Request) {
 	info := s.PairInfoFor(r.URL.Query().Get("ip"))
 	writeJSON(w, http.StatusOK, info)
 }
 
-// handlePairQR renders a PNG QR code of the pairing URI.
-// Query: ip (optional), size (optional, default 320, max 1024).
-func (s *Server) handlePairQR(w http.ResponseWriter, r *http.Request) {
+// pairQRSize 解析并夹取二维码边长(默认 320,范围 128–1024)。
+func pairQRSize(r *http.Request) int {
 	size := 320
 	if v := r.URL.Query().Get("size"); v != "" {
 		fmt.Sscanf(v, "%d", &size)
@@ -192,19 +218,77 @@ func (s *Server) handlePairQR(w http.ResponseWriter, r *http.Request) {
 	if size > 1024 {
 		size = 1024
 	}
-	info := s.PairInfoFor(r.URL.Query().Get("ip"))
-	png, err := qrcode.Encode(info.URI, qrcode.Medium, size)
+	return size
+}
+
+func writePairQR(w http.ResponseWriter, uri string, size int) {
+	png, err := qrcode.Encode(uri, qrcode.Medium, size)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")
+	// 每次渲染都可能生成新的配对码,绝不能被缓存。
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(png)
 }
 
+// handlePairQR renders a PNG QR code of the pairing URI (public, 不含凭据).
+// 公开的 /pair 页用它「只填地址」,扫码后由 App 走正常登录。
+// Query: ip (optional), size (optional, default 320, max 1024).
+func (s *Server) handlePairQR(w http.ResponseWriter, r *http.Request) {
+	info := s.PairInfoFor(r.URL.Query().Get("ip"))
+	writePairQR(w, info.URI, pairQRSize(r))
+}
+
+// handlePairQRConnect renders a QR that carries a **short-lived pair code**
+// (需已登录)。Web 管理端的「配对」页与首启引导页用它实现「扫码直连」。
+// 每次请求都会新签一枚码,旧码不会因此失效(各自独立过期)。
+func (s *Server) handlePairQRConnect(w http.ResponseWriter, r *http.Request) {
+	// 开放模式(还没有任何用户 / 口令)下没有会话上下文,按单用户 admin 处理。
+	userID, username, role := "", "admin", "admin"
+	if u := userFrom(r); u != nil {
+		userID, username, role = u.UserID, u.Username, u.Role
+	}
+	info := s.PairInfoForConnect(r.URL.Query().Get("ip"), userID, username, role)
+	writePairQR(w, info.URI, pairQRSize(r))
+}
+
+// handlePairClaim 用一枚配对码换一个**全新**会话 token(POST /api/pair/claim)。
+// 这是新客户端应走的路径:配对码因此真正是一次性的——换完即从池中删除,
+// 且换出来的 token 与原码无关,截图 / 日志里出现过的码不可能再被复用。
+func (s *Server) handlePairClaim(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Code string `json:"code"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "请求格式错误")
+		return
+	}
+	code := strings.TrimSpace(req.Code)
+	if code == "" {
+		// 兼容:老客户端可能把码放在 token 字段里。
+		code = strings.TrimSpace(r.URL.Query().Get("token"))
+	}
+	e, ok := s.pairCodeStoreOf().Take(code, time.Now())
+	if !ok {
+		s.audit.Add(AuditEntry{Time: time.Now().Unix(), User: "", IP: clientIP(r), Action: "配对码无效", Method: "POST", Path: "/api/pair/claim", Status: http.StatusUnauthorized})
+		writeErr(w, http.StatusUnauthorized, "配对码无效或已过期,请在服务端重新生成二维码")
+		return
+	}
+	sess := s.auth.NewSession(e.userID, e.username, e.role, clientIP(r))
+	s.audit.Add(AuditEntry{Time: time.Now().Unix(), User: sess.Username, IP: clientIP(r), Action: "配对登录", Method: "POST", Path: "/api/pair/claim", Status: http.StatusOK})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"token": sess.Token, "username": sess.Username, "role": sess.Role,
+		"expiresIn": int(s.auth.idle / time.Second),
+	})
+}
+
 // handlePairPage serves a tiny self-contained pairing page (QR + addresses).
 // It is registered on the root mux (not under /api so it needs no token).
+//
+// 这一页是**公开**的,所以只给地址与「只填地址」的二维码:要「扫码直连」
+// 必须到已登录的管理端「配对」页,那里才会签发短时效配对码。
 func (s *Server) handlePairPage(w http.ResponseWriter, r *http.Request) {
 	info := s.PairInfoFor(r.URL.Query().Get("ip"))
 	var rows strings.Builder
@@ -218,10 +302,6 @@ func (s *Server) handlePairPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(info.URLs) == 0 {
 		rows.WriteString("<li><code>未检测到局域网地址</code></li>")
-	}
-	tok := ""
-	if info.Token != "" {
-		tok = "<p class=\"tok\">访问令牌:<code>" + info.Token + "</code></p>"
 	}
 	html := `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -239,15 +319,18 @@ ul{list-style:none;padding:0;margin:18px 0 0}
 li{background:#1C222C;border:1px solid #2A323E;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:13px}
 code{color:#79E2B6;font-size:13px}
 .tag{color:#6EA8FE;font-size:11px;border:1px solid #6EA8FE33;border-radius:999px;padding:1px 7px;margin-left:6px}
-.tok{color:#8A94A6;font-size:12px;margin:14px 0 0;word-break:break-all}
+.tip{color:#8A94A6;font-size:12px;line-height:1.7;margin:16px 0 0;text-align:left}
+.tip b{color:#C8D2E0;font-weight:600}
 </style></head><body><div class="wrap">
 <h1>LinNasPro · 配对</h1>
 <p class="sub">用手机 App 扫描下方二维码,或从列表里选择地址连接。无需手动输入 IP。</p>
 <div class="card">
 <img src="/api/pair/qr?size=320&ip=` + url.QueryEscape(info.IPs0()) + `" alt="配对二维码">
-<p class="steps">① 手机打开 LinNasPro App<br>② 点「扫码配对」扫这张图<br>③ 或 App 自动发现后点选本机</p>
+<p class="steps">① 手机打开 LinNasPro App<br>② 点「扫码配对」扫这张图<br>③ 按提示登录,或 App 自动发现后点选本机</p>
 </div>
-<ul>` + rows.String() + `</ul>` + tok + `
+<p class="tip">这张二维码只包含服务器地址,不含登录凭据。要<b>扫码即直连</b>(免输密码),
+请在已登录的管理端「设置 → 手机连接 → 配对」里生成二维码——那里的码 2 分钟内有效,过期需重新生成。</p>
+<ul>` + rows.String() + `</ul>
 </div></body></html>`
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

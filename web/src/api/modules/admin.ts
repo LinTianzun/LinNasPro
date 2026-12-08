@@ -117,6 +117,16 @@ export interface RemoteInfo {
   }
 }
 
+export interface ServerTls {
+  enabled: boolean
+  port: number
+  scheme: string
+  hosts: string[]
+  fingerprint: string
+  fingerprintColon: string
+  notAfter: string
+}
+
 export interface PairInfo {
   name: string
   version: string
@@ -134,6 +144,10 @@ export function settingsInfo(): Promise<SettingsInfo> {
 
 export function settingsUpdate(patch: Record<string, unknown>): Promise<{ ok: boolean }> {
   return api('/api/settings', { method: 'POST', body: patch })
+}
+
+export function serverTls(): Promise<ServerTls> {
+  return api('/api/server/tls')
 }
 
 // ---- 用户 ----

@@ -21,7 +21,9 @@ func LoadConfig(dataDir string) (*Config, error) {
 		DataDir:              dataDir,
 		Tray:                 true,
 		IdleLockMinutes:      defaultIdleLockMinutes,
+		SessionMaxDays:       defaultSessionMaxDays,
 		TrashRetentionDays:   defaultTrashRetentionDays,
+		TrashMaxMB:           defaultTrashMaxMB,
 		TranscodeCacheMB:     defaultTranscodeCacheMB,
 		IndexRefreshSeconds:  120,
 		SpaceWarnPercent:     defaultSpaceWarnPercent,
@@ -50,6 +52,11 @@ func LoadConfig(dataDir string) (*Config, error) {
 	} else if cfg.IdleLockMinutes == legacyIdleLockMinutes {
 		// 旧版默认 30 分钟:用户从未改过时自动放宽到 7 天,免得过一夜就掉登录。
 		cfg.IdleLockMinutes = defaultIdleLockMinutes
+		migrated = true
+	}
+	if cfg.SessionMaxDays < 0 {
+		// 负数视为非法输入,回落到默认 30 天;0 是合法值(= 不限制),不能覆盖。
+		cfg.SessionMaxDays = defaultSessionMaxDays
 		migrated = true
 	}
 	if migrated {

@@ -131,6 +131,9 @@ type authStore struct {
 	lockPath    string
 	sessSavedAt int64 // 上次把会话落盘的时间(Unix 秒),用于限流写盘
 	idle        time.Duration
+	// maxAge 是会话的绝对存活上限(自 Created 起算);0 = 不限制。
+	// 与 idle 互补:idle 管「闲置多久算掉线」,maxAge 管「活跃多久也必须重登」。
+	maxAge time.Duration
 }
 
 func newAuthStore(dataDir string, idleMinutes int) *authStore {
@@ -149,6 +152,41 @@ func newAuthStore(dataDir string, idleMinutes int) *authStore {
 	a.loadSessions()
 	a.loadLockouts()
 	return a
+}
+
+// SetMaxAge 设置会话绝对存活上限(天);days<=0 表示不限制。
+// 启动时由配置注入,设置页改动后立即生效(对已有会话同样按 Created 重新判定)。
+func (a *authStore) SetMaxAge(days int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if days <= 0 {
+		a.maxAge = 0
+		return
+	}
+	a.maxAge = time.Duration(days) * 24 * time.Hour
+}
+
+// MaxAgeDays 返回当前绝对存活上限(天);0 = 不限制。
+func (a *authStore) MaxAgeDays() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.maxAge <= 0 {
+		return 0
+	}
+	return int(a.maxAge / (24 * time.Hour))
+}
+
+// expiredLocked 判断会话是否应失效:闲置超时,或超过绝对存活上限。
+// 调用方需持有 a.mu。Created==0 的是旧版本落盘的会话(那时没有该字段),
+// 不做追溯判死,免得升级后把所有人踢下线。
+func (a *authStore) expiredLocked(s *Session, now time.Time) bool {
+	if now.Sub(time.Unix(s.LastSeen, 0)) > a.idle {
+		return true
+	}
+	if a.maxAge > 0 && s.Created > 0 && now.Sub(time.Unix(s.Created, 0)) > a.maxAge {
+		return true
+	}
+	return false
 }
 
 func (a *authStore) load() {
@@ -614,7 +652,7 @@ func (a *authStore) Get(tok string) *Session {
 		return nil
 	}
 	now := time.Now()
-	if now.Sub(time.Unix(s.LastSeen, 0)) > a.idle {
+	if a.expiredLocked(s, now) {
 		delete(a.sessions, key)
 		a.saveSessionsLocked()
 		return nil
@@ -628,6 +666,51 @@ func (a *authStore) Get(tok string) *Session {
 	if now.Unix()-a.sessSavedAt >= 60 {
 		a.saveSessionsLocked()
 	}
+	return s
+}
+
+// NewSession 用随机 token 建立一个正式会话(配对码换取会话时用)。
+func (a *authStore) NewSession(userID, username, role, ip string) *Session {
+	tok := randHex(24)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := time.Now()
+	s := &Session{
+		Token: tok, TokenHash: sessionKey(tok), ID: tok[:6],
+		UserID: userID, Username: username, Role: role,
+		IP: ip, Created: now.Unix(), LastSeen: now.Unix(),
+	}
+	a.sessions[s.TokenHash] = s
+	a.saveSessionsLocked()
+	return s
+}
+
+// AdoptSession 把「调用方已经在用的某个字符串」直接登记成一个会话,不做随机化。
+// 用途:老版本 App 扫二维码时会把二维码里的凭据原样存成自己的 token,
+// 服务端只能在首次使用时把它升级成会话;若换一个 token 字符串,老 App 拿不到,
+// 就会立刻 401。因此这里沿用原字符串,幂等(已存在则直接返回)。
+func (a *authStore) AdoptSession(tok, userID, username, role, ip string) *Session {
+	if tok == "" {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	key := sessionKey(tok)
+	if s, ok := a.sessions[key]; ok {
+		return s
+	}
+	now := time.Now()
+	id := tok
+	if len(id) > 6 {
+		id = id[:6]
+	}
+	s := &Session{
+		Token: tok, TokenHash: key, ID: id,
+		UserID: userID, Username: username, Role: role,
+		IP: ip, Created: now.Unix(), LastSeen: now.Unix(),
+	}
+	a.sessions[key] = s
+	a.saveSessionsLocked()
 	return s
 }
 
@@ -683,7 +766,7 @@ func (a *authStore) Sessions(callerToken string) []SessionInfo {
 	}
 	out := make([]SessionInfo, 0, len(a.sessions))
 	for key, s := range a.sessions {
-		if now.Sub(time.Unix(s.LastSeen, 0)) > a.idle {
+		if a.expiredLocked(s, now) {
 			delete(a.sessions, key)
 			continue
 		}
@@ -1294,6 +1377,41 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// mediaCookieName 是媒体直链(<video>/<img>/<a download>)的鉴权 Cookie。
+// 这类请求没法带自定义请求头,以前只能把 token 拼进 URL;改用 HttpOnly Cookie 后,
+// 令牌不再出现在地址栏、浏览器历史、referrer 与中间代理日志里。
+const mediaCookieName = "linnas_media"
+
+// setMediaCookie 在登录成功后下发媒体 Cookie。
+// 只有 GET/HEAD 用它鉴权(见 withToken),写操作仍必须带 X-Token,避免 CSRF。
+func (s *Server) setMediaCookie(w http.ResponseWriter, r *http.Request, token string) {
+	if token == "" {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     mediaCookieName,
+		Value:    token,
+		Path:     "/api/",
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		Secure:   r.TLS != nil,
+		MaxAge:   int(s.auth.idle / time.Second),
+	})
+}
+
+// clearMediaCookie 在退出登录时清掉媒体 Cookie,避免退出后直链仍可访问。
+func (s *Server) clearMediaCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     mediaCookieName,
+		Value:    "",
+		Path:     "/api/",
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+		Secure:   r.TLS != nil,
+		MaxAge:   -1,
+	})
+}
+
 func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Username string `json:"username"`
@@ -1317,6 +1435,8 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit.Add(AuditEntry{Time: time.Now().Unix(), User: sess.Username, IP: clientIP(r), Action: "登录", Method: "POST", Path: "/api/auth/login", Status: 200})
+	// 媒体直链鉴权 Cookie(令牌不再进 URL)。
+	s.setMediaCookie(w, r, sess.Token)
 	writeJSON(w, 200, map[string]any{
 		"token": sess.Token, "username": sess.Username, "role": sess.Role,
 		"idleLockMinutes": s.auth.IdleMinutes(), "expiresIn": int(s.auth.idle / time.Second),
@@ -1378,9 +1498,15 @@ func (a *authStore) MustChangePasswordFor(id string) bool {
 func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	tok := r.Header.Get("X-Token")
 	if tok == "" {
+		if c, err := r.Cookie(mediaCookieName); err == nil {
+			tok = c.Value
+		}
+	}
+	if tok == "" {
 		tok = r.URL.Query().Get("token")
 	}
 	s.auth.Logout(tok)
+	s.clearMediaCookie(w, r)
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 

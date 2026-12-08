@@ -116,6 +116,7 @@ func TestSessionFileStoresHashOnly(t *testing.T) {
 		t.Fatal("旧格式明文 token 应被迁移为哈希")
 	}
 }
+
 // TestSessionIdleExpiryStillApplies 验证持久化不会绕过闲置超时:超时后会话失效。
 func TestSessionIdleExpiryStillApplies(t *testing.T) {
 	dir := t.TempDir()
@@ -132,5 +133,73 @@ func TestSessionIdleExpiryStillApplies(t *testing.T) {
 	a.mu.Unlock()
 	if a.Get(sess.Token) != nil {
 		t.Fatal("超过闲置时长的会话应失效")
+	}
+}
+
+// TestSessionAbsoluteLifetime 验证会话超过绝对存活上限后失效——即使一直活跃。
+// 这是「被盗 token 只要持续请求就永不过期」的兜底:idle 只看 LastSeen,maxAge 看 Created。
+func TestSessionAbsoluteLifetime(t *testing.T) {
+	dir := t.TempDir()
+	a := newAuthStore(dir, 30)
+	a.SetMaxAge(1)
+	if _, err := a.CreateUser("dave", "pw-123456", "user"); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	sess, err := a.Login("dave", "pw-123456", "127.0.0.1")
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if a.Get(sess.Token) == nil {
+		t.Fatal("刚登录的会话应有效")
+	}
+	// 只把 Created 拨到 2 天前,LastSeen 保持刚才——排除闲置超时,只测绝对上限。
+	a.mu.Lock()
+	a.sessions[sessionKey(sess.Token)].Created = time.Now().Add(-48 * time.Hour).Unix()
+	a.mu.Unlock()
+	if a.Get(sess.Token) != nil {
+		t.Fatal("超过绝对存活上限的会话应失效(即使一直活跃)")
+	}
+}
+
+// TestSessionMaxAgeZeroMeansUnlimited 验证 sessionMaxDays=0 表示不限制。
+func TestSessionMaxAgeZeroMeansUnlimited(t *testing.T) {
+	dir := t.TempDir()
+	a := newAuthStore(dir, 30)
+	a.SetMaxAge(0)
+	if got := a.MaxAgeDays(); got != 0 {
+		t.Fatalf("MaxAgeDays = %d, want 0", got)
+	}
+	if _, err := a.CreateUser("erin", "pw-123456", "user"); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	sess, err := a.Login("erin", "pw-123456", "127.0.0.1")
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	a.mu.Lock()
+	a.sessions[sessionKey(sess.Token)].Created = time.Now().Add(-3650 * 24 * time.Hour).Unix()
+	a.mu.Unlock()
+	if a.Get(sess.Token) == nil {
+		t.Fatal("maxAge=0 时不应按绝对存活上限失效")
+	}
+}
+
+// TestLegacySessionWithoutCreatedNotExpired 验证旧版落盘(没有 created 字段)的会话不被追溯判死。
+func TestLegacySessionWithoutCreatedNotExpired(t *testing.T) {
+	dir := t.TempDir()
+	a := newAuthStore(dir, 30)
+	a.SetMaxAge(1)
+	if _, err := a.CreateUser("frank", "pw-123456", "user"); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	sess, err := a.Login("frank", "pw-123456", "127.0.0.1")
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	a.mu.Lock()
+	a.sessions[sessionKey(sess.Token)].Created = 0
+	a.mu.Unlock()
+	if a.Get(sess.Token) == nil {
+		t.Fatal("Created=0 的旧会话不应被 maxAge 判死")
 	}
 }

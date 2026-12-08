@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("linnaspro-backup-test-" + [guid]::NewGuid().ToString("N"))
 $dataDir = Join-Path $testRoot "source"
 $backupRoot = Join-Path $testRoot "backups"
@@ -36,7 +36,9 @@ try {
         [System.IO.File]::WriteAllText($full, $stateFiles[$rel], ([System.Text.UTF8Encoding]::new($false)))
     }
 
-    & $backupScript -DataDir $dataDir -Destination $backupRoot | Out-Null
+    # -Force:本用例造的是假 space.db / 假 -wal,且开发机上可能正跑着 LinNasPro;
+    # 这里只验证备份/恢复机制本身,一致性守卫的行为由 backup-data.ps1 自己保证。
+    & $backupScript -DataDir $dataDir -Destination $backupRoot -Force | Out-Null
     $backupPath = Get-ChildItem -LiteralPath $backupRoot -Directory |
         Select-Object -ExpandProperty FullName
     if (@($backupPath).Count -ne 1) {

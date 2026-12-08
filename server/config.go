@@ -6,7 +6,7 @@ import (
 )
 
 // Version of LinNasPro server.
-const Version = "1.18.35"
+const Version = "1.18.39"
 
 // DefaultPort is the port LinNasPro listens on by default.
 //
@@ -31,9 +31,16 @@ type Config struct {
 	// IdleLockMinutes 会话闲置多少分钟后自动锁定(需重新登录),默认 7 天。
 	// 手机上长期挂着的客户端不应因为过一夜就掉登录,所以默认窗口放宽到一周。
 	IdleLockMinutes int `json:"idleLockMinutes,omitempty"`
+	// SessionMaxDays 会话最大存活天数(自登录起算,不因活跃而延长);0 = 不限制。默认 30。
+	// 与 IdleLockMinutes 互补:闲置锁定管「长期不用」,这里管「一直用也终会过期」——
+	// 否则被盗 token 只要持续发请求就永远不会失效。
+	SessionMaxDays int `json:"sessionMaxDays"`
 	// TrashRetentionDays 回收站保留天数,超过后自动清理;0 = 不自动清理。默认 30。
 	// 刻意不加 omitempty:0(关闭)也需要能持久化。
 	TrashRetentionDays int `json:"trashRetentionDays"`
+	// TrashMaxMB 回收站容量上限(MB),超出后按「最旧优先」淘汰;0 = 不限制。默认 10240。
+	// 保留天数只能限制「多久」,删掉一个大目录就能立刻撑爆磁盘,所以再加一层字节上限。
+	TrashMaxMB int `json:"trashMaxMB"`
 	// TranscodeCacheMB 转码缓存上限(MB),超出按最久未用淘汰;0 = 不限制。默认 2048。
 	TranscodeCacheMB int `json:"transcodeCacheMB"`
 	// IndexRefreshSeconds 索引自动对账间隔(秒),用于发现资源管理器等外部改动;0 = 关闭。默认 120。
@@ -81,7 +88,12 @@ const (
 	// legacyIdleLockMinutes 旧版默认值;仅用于识别「从未改过」的配置并迁移。
 	legacyIdleLockMinutes = 30
 
-	defaultTrashRetentionDays   = 30
+	// defaultSessionMaxDays 会话绝对存活上限默认 30 天(0 = 不限制)。
+	defaultSessionMaxDays = 30
+
+	defaultTrashRetentionDays = 30
+	// defaultTrashMaxMB 回收站容量上限默认 10 GB(0 = 不限制)。
+	defaultTrashMaxMB           = 10240
 	defaultTranscodeCacheMB     = 2048
 	defaultSpaceWarnPercent     = 10
 	defaultSpaceCriticalPercent = 3

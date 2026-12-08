@@ -2,11 +2,11 @@
 
 ## 备份内容与范围
 
-`scripts/backup-data.ps1` 会备份数据目录（默认 `server/linnaspro-data`，旧版为 `server/linnas-data`）中的应用状态：配置、用户、会话、分享、审计、保险箱配置、告警、巡检历史、播放进度、自动整理规则 / 作业 / 日志、运行日志、SQLite 索引，以及对话空间的 `space.db` 和 `space/files/` 附件；SQLite 存在的 WAL/SHM 文件也会一并备份，并为每个文件记录大小和 SHA-256。完整清单以 `scripts/linnas-state.ps1` 为唯一来源，备份清单格式为 v2；恢复脚本同时兼容 v1 旧备份。缩略图、转码缓存和媒体文件不会包含在备份中；索引丢失时可在服务端重建。
+`scripts/backup-data.ps1` 会备份数据目录（默认 `server/linnaspro-data`，旧版为 `server/linnas-data`）中的应用状态：配置、用户、会话、分享、审计、保险箱配置、告警、巡检历史、播放进度、自动整理规则 / 作业 / 日志、运行日志、SQLite 索引（`index.db` / `space.db`），以及对话空间的 `space/files/` 附件。SQLite 的处理分两种：传 `-SnapshotExe` 时用 `VACUUM INTO` 生成一致快照，产物是**独立单文件**（不再附带 `-wal` / `-shm`）；不传时才按原样复制三个文件。每个文件都会记录大小和 SHA-256，完整清单以 `scripts/linnas-state.ps1` 为唯一来源，备份清单格式为 v2（新增 `snapshotMethod` 字段标明 `vacuum-into` 还是 `direct-copy`）；恢复脚本同时兼容 v1 旧备份。缩略图、转码缓存和媒体文件不会包含在备份中；索引丢失时可在服务端重建。
 
 保险箱中的实际文件保存在各存储库的 `.linNasVault`，不属于应用状态备份清单，需要另行备份。对话空间附件已随 `space/files/` 纳入备份。建议把备份保存到不同的物理磁盘。
 
-**备份或恢复前先停止 LinNasPro 服务端**，确保配置、审计文件和 SQLite 数据库不会在复制期间继续变化。
+**服务端运行中不要直接复制**：脚本会检测 `linNasPro*` 进程，若服务在运行且既没传 `-SnapshotExe` 也没传 `-Force`，会直接报错退出——运行中复制 `index.db` + `-wal` + `-shm` 三个文件是在不同瞬间读的，可能拼出一个撕裂的数据库，恢复后表现为索引损坏或校验失败。安全路径只有两条：① 传 `-SnapshotExe` 走在线快照（推荐，无需停服）；② 先停服务再备份（没有写入者时普通复制本身就是一致的）。
 
 ## 自动异地备份（服务端内置）
 
@@ -46,6 +46,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps
 ```
 
 每次备份生成一个独立的 `linNas-data-时间戳` 目录，内含 `data/` 和 `manifest.json`。清单会在恢复时用于完整性校验。
+
+服务端正在运行时，用**本次构建**的服务端 exe 做在线快照（无需停服）：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 `
+  -Destination "D:\LinNasPro-backups" `
+  -SnapshotExe ".\server\linNasPro-server.exe"
+```
+
+快照由服务端 exe 的 `-snapshot-data <数据目录> <输出目录>` 完成：对 `index.db` / `space.db` 执行 `VACUUM INTO`，产出的单文件已把 WAL 内容合并进去，所以 `data/` 里不会再出现 `index.db-wal` / `-shm`。`manifest.json` 的 `snapshotMethod` 会是 `vacuum-into`。脚本会先检查该 exe 是否真的支持 `-snapshot-data`，旧版 exe 会被拒绝（否则它会当成普通启动而挂住并抢端口）。
+
+只有在你明确知道风险、且服务没有写入时，才用 `-Force` 跳过运行检查直接复制。
 
 ## 从备份恢复
 

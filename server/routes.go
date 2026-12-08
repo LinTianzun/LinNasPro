@@ -290,6 +290,9 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/hotspot", accessUser, (*Server).handleHotspotAction},
 	// 任意文本二维码(热点 Wi-Fi 扫码加入等)
 	{http.MethodGet, "/api/qr", accessUser, (*Server).handleQRText},
+	// 「扫码直连」二维码(带短时效配对码):必须已登录才能签发,否则等于把凭据
+	// 公开给同网段任何人。公开的 /pair 页用的是无凭据的 /api/pair/qr。
+	{http.MethodGet, "/api/pair/qr/connect", accessUser, (*Server).handlePairQRConnect},
 	// 在服务端所在电脑打开系统设置页(会操作服务器本机,仅管理员)
 	{http.MethodPost, "/api/system/open", accessAdmin, (*Server).handleOpenSettings},
 

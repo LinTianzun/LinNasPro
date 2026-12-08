@@ -79,6 +79,11 @@ func main() {
 	if runRestoreCommand(os.Args[1:]) {
 		return
 	}
+	// -snapshot-data <数据目录> <输出目录>:用 VACUUM INTO 生成一致的 SQLite 快照后退出,
+	// 供 scripts/backup-data.ps1 在服务运行中安全备份(不需要停服)。
+	if runSnapshotCommand(os.Args[1:]) {
+		return
+	}
 	// -no-browser disables auto-opening the admin page on start.
 	// -tray runs the server with a system tray icon (no console window).
 	// -console keeps a console attached for debugging (see below).

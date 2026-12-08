@@ -31,6 +31,12 @@ func (s *Server) runHousekeeping() {
 			log.Printf("回收站自动清理: 删除 %d 项(保留 %d 天)", n, days)
 		}
 	}
+	// 容量上限:按最旧优先淘汰,始终保留最新一项(见 cleanTrashBySize)。
+	if mb := s.cfg.TrashMaxMB; mb > 0 {
+		if n, freed := s.cleanTrashBySize(int64(mb) * 1024 * 1024); n > 0 {
+			log.Printf("回收站超出容量上限 %d MB: 淘汰 %d 项,释放 %.1f MB", mb, n, float64(freed)/(1024*1024))
+		}
+	}
 	if mb := s.cfg.TranscodeCacheMB; mb > 0 {
 		if r, freed := s.trimTranscodeCache(mb); r > 0 {
 			log.Printf("转码缓存自动淘汰: %d 个文件,释放 %.1f MB", r, float64(freed)/(1024*1024))

@@ -17,7 +17,8 @@ import LibRules from './LibRules.vue'
 import UsersPanel from './UsersPanel.vue'
 import {
   settingsInfo, settingsUpdate, wolList, wolAdd, wolDelete, wolSend, maintenanceCleanup, devicesClear,
-  type SettingsInfo, type WolHost,
+  serverTls,
+  type SettingsInfo, type WolHost, type ServerTls,
 } from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
 import { useLocalTaskStore } from '@/stores/localTasks'
@@ -140,7 +141,39 @@ async function loadSettings() {
   }
 }
 
-onMounted(() => { void loadSettings() })
+onMounted(() => { void loadSettings(); void loadTls() })
+
+const tls = ref<ServerTls | null>(null)
+const tlsLoading = ref(false)
+
+async function loadTls() {
+  tlsLoading.value = true
+  try {
+    tls.value = await serverTls()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '读取 HTTPS/TLS 状态失败', 'err')
+  } finally {
+    tlsLoading.value = false
+  }
+}
+
+function fmtNotAfter(rfc3339: string): string {
+  if (!rfc3339) return '—'
+  const d = new Date(rfc3339)
+  if (Number.isNaN(d.getTime())) return rfc3339
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+async function copyTlsFingerprint() {
+  if (!tls.value?.fingerprintColon) return
+  try {
+    await navigator.clipboard.writeText(tls.value.fingerprintColon)
+    toast('证书指纹已复制', 'ok')
+  } catch {
+    toast('复制失败,请手动选择文本', 'err')
+  }
+}
 
 const dirty = computed(() =>
   info.value !== null &&
@@ -921,6 +954,32 @@ onUnmounted(() => {
       </SettingsSection>
     </div>
 
+    <!-- HTTPS/TLS -->
+    <div v-else-if="view === 'tls'" class="set__form">
+      <SettingsSection id="set-tls" title="HTTPS/TLS 状态" desc="启用 HTTPS 后浏览器与 App 走加密连接;核对指纹可防中间人。">
+        <template v-if="tls">
+          <div class="set__kv"><span>状态</span>
+            <span :class="tls.enabled ? 'set__ok' : 'set__dim'">{{ tls.enabled ? `已启用(${tls.scheme}:// 端口 ${tls.port})` : '未启用(仅 HTTP)' }}</span>
+          </div>
+          <div class="set__kv"><span>主机</span><span>{{ tls.hosts.join('、') || '—' }}</span></div>
+          <div class="set__kv"><span>证书到期</span><span>{{ fmtNotAfter(tls.notAfter) }}</span></div>
+          <div class="set__row">
+            <div class="set__fp">
+              <p class="set__fplabel">证书指纹(SHA-256)</p>
+              <code class="set__fpval">{{ tls.fingerprintColon || tls.fingerprint || '—' }}</code>
+            </div>
+            <LnBtn variant="tonal" size="sm" icon="copy" :disabled="!tls.fingerprintColon" @click="copyTlsFingerprint">复制指纹</LnBtn>
+          </div>
+          <p class="set__hint">App 首次连接 HTTPS 时会提示核对指纹;把上面这段指镜像给 App 端即可人工比对,确认证书没有被中间人替换。</p>
+        </template>
+        <p v-else class="set__dim">正在读取 HTTPS/TLS 状态…</p>
+        <div class="set__foot">
+          <span class="set__dim">指纹用于 App 端 TOFU 证书校验</span>
+          <LnBtn variant="tonal" size="sm" :loading="tlsLoading" @click="loadTls">刷新</LnBtn>
+        </div>
+      </SettingsSection>
+    </div>
+
     <!-- 用户管理 -->
     <div v-if="view === 'users'" class="set__users">
       <UsersPanel />
@@ -930,6 +989,18 @@ onUnmounted(() => {
 
 <style scoped>
 .set__panel { display: flex; flex-direction: column; gap: var(--sp-4); }
+
+/* ---------- HTTPS/TLS ---------- */
+.set__row { display: flex; align-items: center; gap: var(--sp-3); }
+.set__fp { flex: 1; min-width: 0; }
+.set__fplabel { margin: 0 0 4px; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.set__fpval {
+  display: block; padding: 8px 10px; border-radius: var(--radius-sm);
+  background: var(--l-surface-high); font-family: ui-monospace, Consolas, monospace;
+  font-size: var(--fs-xs); word-break: break-all; color: var(--l-ink);
+}
+.set__ok { color: var(--l-success); font-weight: 600; }
+.set__hint { margin: 8px 0 0; font-size: var(--fs-xs); color: var(--l-text-dim); line-height: 1.6; }
 
 /* ---------- 主题 ---------- */
 .set__theme-group + .set__theme-group { margin-top: var(--sp-3); }

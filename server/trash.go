@@ -473,3 +473,91 @@ func (s *Server) cleanTrashByAge(days int) int {
 	}
 	return removed
 }
+
+// cleanTrashBySize 在回收站总占用超过 maxBytes 时按「最旧优先」淘汰,
+// 返回清理条目数与释放字节数。maxBytes <= 0 表示不限制。
+//
+// 保留天数只能约束「多久」:用户删掉一个 200 GB 的目录,回收站立刻就能把盘撑满,
+// 而 30 天保留期帮不上忙,所以这里再压一层字节上限。
+//
+// 两条安全规则:
+//   - **永远保留最新的那一项**:用户刚删的东西不能被容量上限瞬间吃掉,
+//     否则「删除」在用户眼里就等于永久删除,与回收站语义相反;
+//   - 单条目本身就超过上限时也保留它(并在调用侧打日志),不为了凑数字而丢数据。
+func (s *Server) cleanTrashBySize(maxBytes int64) (removed int, freed int64) {
+	if maxBytes <= 0 {
+		return 0, 0
+	}
+	type trashEntry struct {
+		lib  Library
+		td   string
+		item trashItem
+		size int64
+	}
+	var all []trashEntry
+	var total int64
+	for _, lib := range s.cfg.Libraries {
+		td := trashDirForLib(lib)
+		if td == "" {
+			continue
+		}
+		for _, it := range s.listTrash(lib.ID) {
+			full := filepath.Join(td, it.ID+"__"+it.Name)
+			sz := it.Size
+			if it.IsDir {
+				// 目录项在入回收站时 stat 到的是目录本身的大小(通常 4 KB),
+				// 必须递归统计才反映真实占用。条目数量少,6 小时一次可接受。
+				sz = pathSize(full)
+			}
+			all = append(all, trashEntry{lib: lib, td: td, item: it, size: sz})
+			total += sz
+		}
+	}
+	if total <= maxBytes {
+		return 0, 0
+	}
+	sort.SliceStable(all, func(i, j int) bool {
+		return all[i].item.TrashedAt < all[j].item.TrashedAt
+	})
+	for i := 0; i < len(all)-1; i++ { // 最后一项(最新)始终保留
+		if total <= maxBytes {
+			break
+		}
+		e := all[i]
+		if err := os.RemoveAll(filepath.Join(e.td, e.item.ID+"__"+e.item.Name)); err != nil {
+			continue
+		}
+		_ = os.Remove(trashMetaPath(e.td, e.item.ID))
+		total -= e.size
+		freed += e.size
+		removed++
+	}
+	if total > maxBytes {
+		// 淘汰完所有旧条目后仍然超限:说明保留的最新一项本身就超过上限。
+		// 按设计保留它(用户刚删的东西不能被容量上限吃掉),但必须留痕,
+		// 否则「容量上限」长期形同虚设而无人知晓。
+		newest := all[len(all)-1]
+		log.Printf("回收站容量上限 %d 字节仍超 %.1f MB:保留的最新一项「%s」自身 %.1f MB,未淘汰",
+			maxBytes, float64(total)/(1024*1024), newest.item.Name, float64(newest.size)/(1024*1024))
+	}
+	return removed, freed
+}
+
+// pathSize 递归统计路径占用的字节数(文件直接取大小;目录累加子项)。
+// 读不到的子项按 0 计,不因为个别权限问题让整次统计失败。
+func pathSize(p string) int64 {
+	var total int64
+	err := filepath.WalkDir(p, func(_ string, d os.DirEntry, err error) error {
+		if err != nil || d == nil || d.IsDir() {
+			return nil
+		}
+		if info, ierr := d.Info(); ierr == nil {
+			total += info.Size()
+		}
+		return nil
+	})
+	if err != nil {
+		return total
+	}
+	return total
+}

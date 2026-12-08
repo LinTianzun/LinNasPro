@@ -20,6 +20,9 @@ const mdnsServiceType = "_linnaspro._tcp."
 type mdnsAdvertiser struct {
 	conn *net.UDPConn
 	stop chan struct{}
+	// noAddrWarned 记录「已经因为找不到 IPv4 地址而告警过」,避免每 30 秒刷屏。
+	// 只在 announceLoop 的单个 goroutine 里读写,不需要加锁。
+	noAddrWarned bool
 }
 
 // startMDNS 开始广播。失败只记录日志,不影响主功能(手机端还有子网扫描兜底)。
@@ -68,6 +71,24 @@ func (m *mdnsAdvertiser) announceLoop(instance string, port int, instanceName st
 	}
 }
 
+// collectIPv4Addrs 返回本机所有非回环 IPv4 地址。mDNS 只发 A 记录(IPv4),
+// 拿到空列表就意味着「手机搜不到这台机器」,由调用方给出可诊断的告警。
+func collectIPv4Addrs() []net.IP {
+	var addrs []net.IP
+	ifs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	for _, a := range ifs {
+		if ipnet, ok := a.(*net.IPNet); ok && !ipnet.IP.IsLoopback() {
+			if v4 := ipnet.IP.To4(); v4 != nil {
+				addrs = append(addrs, v4)
+			}
+		}
+	}
+	return addrs
+}
+
 // announce 发送一次 A / PTR / SRV / TXT 记录。
 func (m *mdnsAdvertiser) announce(instance string, port int, instanceName string) {
 	hostname, _ := os.Hostname()
@@ -75,18 +96,19 @@ func (m *mdnsAdvertiser) announce(instance string, port int, instanceName string
 	fullInstance := instance + "." + mdnsServiceType
 	target := fullInstance + "local."
 
-	var addrs []net.IP
-	if ifs, err := net.InterfaceAddrs(); err == nil {
-		for _, a := range ifs {
-			if ipnet, ok := a.(*net.IPNet); ok && !ipnet.IP.IsLoopback() {
-				if v4 := ipnet.IP.To4(); v4 != nil {
-					addrs = append(addrs, v4)
-				}
-			}
-		}
-	}
+	addrs := collectIPv4Addrs()
 	if len(addrs) == 0 {
+		// 没有 IPv4(未连网 / 只有 IPv6 / 网卡刚断开)时以前是静默 return,
+		// 用户只看到「找不到服务器」而无从排查。这里只在状态变化时告警一次。
+		if !m.noAddrWarned {
+			m.noAddrWarned = true
+			log.Printf("mDNS 广播暂停:未找到可用的 IPv4 地址,手机将无法自动发现本机(可改用「手动输入 IP」连接)")
+		}
 		return
+	}
+	if m.noAddrWarned {
+		m.noAddrWarned = false
+		log.Printf("mDNS 广播恢复:检测到 %d 个 IPv4 地址", len(addrs))
 	}
 
 	for _, ip := range addrs {

@@ -10,16 +10,16 @@ import {
 const KEYS = SETTINGS_NAV.flatMap((g) => g.items.map((it) => it.key))
 
 describe('settingsNav', () => {
-  it('分组与条目不重复,且覆盖 13 个分组', () => {
-    expect(KEYS).toHaveLength(13)
-    expect(new Set(KEYS).size).toBe(13)
+  it('分组与条目不重复,且覆盖 4 个分组 / 14 项', () => {
+    expect(KEYS).toHaveLength(14)
+    expect(new Set(KEYS).size).toBe(14)
     expect(SETTINGS_NAV.map((g) => g.title)).toEqual(['通用', '存储', '访问', '系统'])
   })
 
-  it('管理员看到全部 13 项,普通用户看不到「用户与权限」', () => {
-    expect(visibleSettingsNav(true).flatMap((g) => g.items)).toHaveLength(13)
+  it('管理员看到全部 14 项,普通用户看不到「用户与权限」', () => {
+    expect(visibleSettingsNav(true).flatMap((g) => g.items)).toHaveLength(14)
     const viewer = visibleSettingsNav(false).flatMap((g) => g.items)
-    expect(viewer).toHaveLength(12)
+    expect(viewer).toHaveLength(13)
     expect(viewer.some((it) => it.key === 'users')).toBe(false)
   })
 
@@ -40,8 +40,9 @@ describe('settingsNav', () => {
 
   it('搜索大小写不敏感、可匹配标签与说明,空 query 返回全部', () => {
     expect(searchSettingsNav('WOL', true).map((it) => it.key)).toEqual(['wol'])
+    expect(searchSettingsNav('指纹', true).map((it) => it.key)).toEqual(['tls'])
     expect(searchSettingsNav('外观', true).map((it) => it.key)).toEqual(['appearance'])
-    expect(searchSettingsNav('   ', true)).toHaveLength(13)
+    expect(searchSettingsNav('   ', true)).toHaveLength(14)
     expect(searchSettingsNav('不存在的词', true)).toHaveLength(0)
   })
 

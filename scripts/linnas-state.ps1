@@ -1,4 +1,4 @@
-# LinNasPro 应用状态清单（备份 / 恢复的唯一来源）
+﻿# LinNasPro 应用状态清单（备份 / 恢复的唯一来源）
 # 相对路径统一使用正斜杠；通配符仅用于文件名或目录内容。
 
 $script:LinnasStateFiles = @(
