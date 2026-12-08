@@ -1512,7 +1512,7 @@ const sizeOptions = [
         </button>
       </div>
 
-      <div class="med__hero">
+      <div class="med__hero med__hero--img">
         <div class="med__player-card med__player-card--img">
           <div class="med__glow" aria-hidden="true"></div>
           <div class="med__imgtools">
@@ -2188,8 +2188,13 @@ const sizeOptions = [
   min-height: min(78vh, 720px);
   max-height: min(96vh, 980px);
 }
+/* 图片查看器:hero 固定为视口比例高度。列表行落定 / 信息行到达等异步内容
+   不再二次撑高 hero——舞台与图片从第一帧起就是终尺寸,消除「先缩小再放大」。 */
+.med__hero--img {
+  height: min(78vh, 720px);
+}
 @media (max-width: 900px) {
-  .med__hero { grid-template-columns: 1fr; grid-template-rows: auto; min-height: 0; max-height: none; }
+  .med__hero { grid-template-columns: 1fr; grid-template-rows: auto; min-height: 0; max-height: none; height: auto; }
   .med__side { height: auto; max-height: none; }
   .med__listrows { flex: 0 1 auto; max-height: min(34vh, 320px); }
   /* 单列时 hero 无固定高度:给舞台一个明确的 vh 高度,max-height:100% 才有解析基准。 */

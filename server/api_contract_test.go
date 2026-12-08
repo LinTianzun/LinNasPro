@@ -33,7 +33,7 @@ func TestClientAPIPathsExist(t *testing.T) {
 		allowed[rt.Path] = true
 	}
 	// api.go 中为免 token / 路径参数而直接注册的接口,不在 apiRoutes 表里。
-	for _, p := range []string{"/api/pair", "/api/pair/qr", "/api/share/{id}", "/api/share/{id}/raw"} {
+	for _, p := range []string{"/api/pair", "/api/pair/qr", "/api/pair/claim", "/api/share/{id}", "/api/share/{id}/raw"} {
 		allowed[p] = true
 	}
 
