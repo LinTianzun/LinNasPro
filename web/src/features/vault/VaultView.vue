@@ -11,9 +11,18 @@ import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import Breadcrumb from '@/features/browse/Breadcrumb.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
+import SeriesCover from '@/components/vault/SeriesCover.vue'
 import VaultDetail from './VaultDetail.vue'
 // 系列的权威数据在服务端;这里只保留「旧版本地数据迁移」用到的解析函数
 import { parseSeries, planSeriesMigration, SERIES_KEY } from '@/lib/vaultSeries'
+import {
+  SERIES_COLORS,
+  coverCandidates,
+  filterSeriesEntries,
+  moveItem,
+  seriesAbsPath,
+  type SeriesCoverInput,
+} from '@/lib/vaultSeriesPick'
 import { useVaultStore } from '@/stores/vault'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
@@ -41,6 +50,9 @@ import {
   vaultSeriesDelete,
   vaultSeriesAdd,
   vaultSeriesRemove,
+  vaultSeriesSetCover,
+  vaultSeriesReorder,
+  vaultSeriesMove,
   type VaultEntry,
   type VaultInfo,
   type VaultMigratePlan,
@@ -160,13 +172,7 @@ const displayEntries = computed<VaultEntry[]>(() => {
   let out: VaultEntry[]
   if (scope.value === 'all') out = list.slice()
   else if (scope.value === 'series') out = []
-  else if (String(scope.value).startsWith('s:')) {
-    const cur = series.value.find((it) => it.id === String(scope.value).slice(2))
-    if (!cur) return []
-    const map = new Map(list.map((e) => [e.path, e]))
-    // 保持加入顺序;已不存在的条目静默跳过
-    return cur.paths.map((p) => map.get(p)).filter((e): e is VaultEntry => !!e)
-  }
+  else if (String(scope.value).startsWith('s:')) return seriesEntries.value
   else {
     const k = String(scope.value).slice(2)
     out = list.filter((e) => {
@@ -242,6 +248,72 @@ const seriesTarget = ref<VaultEntry | null>(null)
 const seriesId = ref('')
 const seriesBusy = ref(false)
 const currentSeries = computed(() => series.value.find((s) => s.id === seriesId.value))
+const inSeries = computed(() => String(scope.value).startsWith('s:'))
+const seriesFilter = ref('')
+/** 封面候选弹窗(从当前系列里挑一张图作封面) */
+const coverPickOpen = ref(false)
+const coverPickLoading = ref(false)
+const coverPickList = ref<{ path: string; thumb: string }[]>([])
+const coverPickMark = ref('')
+/** 拖拽重排:当前悬停的行路径(拖起的路径复用下方 dragPath) */
+const dragOverSeriesPath = ref('')
+/** 扁平清单的 path → 条目(用于封面候选与缩略图判定) */
+const knownByPath = computed(() => new Map(flat.value.map((e) => [e.path, e.name] as const)))
+
+/** 每行的缩略图地址:失败过的返回空串(交给图标) */
+function entryThumb(e: VaultEntry): string {
+  return thumbable(e) ? vaultThumbUrl(vault.vt, e.path) : ''
+}
+
+/** 系列封面输入:自动封面 = 系列内按排列顺序的第一张媒体 */
+function seriesCoverInput(it: VaultSeriesItem): SeriesCoverInput {
+  const known = knownByPath.value
+  const first = coverCandidates(it.paths, known, 1)[0]
+  const autoThumb = first && known.has(first.path) && !thumbFailed.value.has(first.path) ? vaultThumbUrl(vault.vt, first.path) : ''
+  return {
+    name: it.name,
+    cover: it.cover,
+    color: it.color,
+    autoThumb,
+    thumbOf: (rel: string) => vaultThumbUrl(vault.vt, rel),
+  }
+}
+
+/** 按 id 找系列(封面弹窗用;系列可能被删) */
+function currentSeriesFor(id: string): VaultSeriesItem | undefined {
+  return series.value.find((it) => it.id === id)
+}
+
+/** 系列内的原始条目:按 series.paths 的排列顺序(拖拽/上移下移的结果),不存在的条目跳过。 */
+const seriesRawEntries = computed<VaultEntry[]>(() => {
+  if (!String(scope.value).startsWith('s:')) return []
+  const cur = series.value.find((it) => it.id === String(scope.value).slice(2))
+  if (!cur) return []
+  const map = new Map(flat.value.map((e) => [e.path, e] as const))
+  return cur.paths.map((p) => map.get(p)).filter((e): e is VaultEntry => !!e)
+})
+
+/** 系列内搜索:只看名字与所在目录,保持排列顺序。 */
+const seriesEntries = computed(() => {
+  const q = seriesFilter.value.trim().toLocaleLowerCase()
+  if (!q) return seriesRawEntries.value
+  return filterSeriesEntries(seriesRawEntries.value, seriesFilter.value)
+})
+
+/** 拖拽重排只在系列内、且没有搜索过滤时开放(过滤后的下标和真实顺序对不上)。 */
+const reorderable = computed(() => inSeries.value && !seriesFilter.value.trim())
+
+function seriesIndexOf(pth: string): number {
+  return seriesEntries.value.findIndex((e) => e.path === pth)
+}
+watch(
+  () => scope.value,
+  () => {
+    seriesFilter.value = ''
+  },
+)
+/** 封面外链输入(设置封面弹窗) */
+const coverUrl = ref('')
 const seriesTitle = computed(() =>
   seriesMode.value === 'rename' ? '重命名系列' : seriesMode.value === 'add' ? '加入系列' : '新建系列',
 )
@@ -387,6 +459,134 @@ async function submitSeries() {
   }
 }
 
+function errText(e: unknown, fallback: string): string {
+  return e instanceof Error ? e.message : fallback
+}
+
+/** 设封面:cover 传 "@/保险箱路径" 或 http(s);color 为调色板名。 */
+async function setSeriesCover(it: VaultSeriesItem, cover: string, color: string) {
+  if (!vault.vt) return
+  try {
+    replaceSeries(await vaultSeriesSetCover(vault.vt, it.id, cover, color))
+    coverPickOpen.value = false
+    toast('封面已更新', 'ok')
+  } catch (e) {
+    toast(errText(e, '设置封面失败'), 'err')
+  }
+}
+
+async function resetSeriesCover(it: VaultSeriesItem) {
+  if (!vault.vt) return
+  try {
+    replaceSeries(await vaultSeriesSetCover(vault.vt, it.id, '', ''))
+    toast('已恢复自动封面', 'ok')
+  } catch (e) {
+    toast(errText(e, '设置封面失败'), 'err')
+  }
+}
+
+/** 用输入框里的外链做封面。 */
+function applyCoverUrl() {
+  const it = currentSeriesFor(coverPickMark.value)
+  const url = coverUrl.value.trim()
+  if (!it || !/^https?:\/\//i.test(url)) return
+  void setSeriesCover(it, url, '')
+}
+
+/** 打开「从系列里挑一张图」:一次性把候选条目的缩略图列表拉出来。 */
+async function openCoverPick(it: VaultSeriesItem) {
+  coverPickMark.value = it.id
+  coverPickList.value = []
+  coverPickOpen.value = true
+  const known = knownByPath.value
+  const cands = coverCandidates(it.paths, known, 60)
+  coverPickLoading.value = true
+  try {
+    coverPickList.value = cands.map((c) => ({ path: c.path, thumb: vaultThumbUrl(vault.vt, c.path) }))
+  } finally {
+    coverPickLoading.value = false
+  }
+}
+
+/** 系列内上移 / 下移(触屏和键盘可用的替代拖拽)。 */
+async function moveSeriesEntry(e: VaultEntry, delta: number) {
+  if (!vault.vt || !seriesId.value) return
+  const from = seriesIndexOf(e.path)
+  const to = from + delta
+  if (from < 0 || to < 0 || to >= seriesEntries.value.length) return
+  const order = moveItem(
+    seriesEntries.value.map((x) => x.path),
+    from,
+    to,
+  )
+  series.value = series.value.map((it) => (it.id === seriesId.value ? { ...it, paths: order } : it))
+  try {
+    replaceSeries(await vaultSeriesMove(vault.vt, seriesId.value, e.path, delta))
+  } catch (err) {
+    toast(errText(err, '排序失败'), 'err')
+    void loadSeries()
+  }
+}
+
+/** 拖拽落点:把 dragPath 挪到 target 的位置后整表提交。 */
+async function dropSeriesOn(target: VaultEntry) {
+  const from = dragPath.value
+  dragPath.value = ''
+  dragOverSeriesPath.value = ''
+  if (!vault.vt || !seriesId.value || !from || from === target.path) return
+  const cur = series.value.find((it) => it.id === seriesId.value)
+  if (!cur) return
+  const to = cur.paths.indexOf(target.path)
+  if (to < 0) return // 目标不在系列里(理论上不会发生)
+  const order = moveItem(cur.paths, cur.paths.indexOf(from), to)
+  // 先本地生效再持久化,拖完立刻看到结果
+  series.value = series.value.map((it) => (it.id === cur.id ? { ...it, paths: order } : it))
+  try {
+    replaceSeries(await vaultSeriesReorder(vault.vt, seriesId.value, order))
+  } catch (err) {
+    toast(errText(err, '排序失败'), 'err')
+    void loadSeries()
+  }
+}
+
+function onSeriesDragStart(e: VaultEntry, ev: DragEvent) {
+  dragPath.value = e.path
+  onDragStart(e, ev)
+}
+
+function onSeriesDragOver(e: VaultEntry, ev: DragEvent) {
+  if (!dragPath.value) return
+  ev.preventDefault()
+  dragOverSeriesPath.value = e.path
+}
+
+function onSeriesDragEnd() {
+  dragPath.value = ''
+  dragOverSeriesPath.value = ''
+  onDragEnd()
+}
+
+/** 系列内多选移除:先本地生效再整表补删,失败时回读服务端。 */
+async function batchRemoveFromSeries(targets: VaultEntry[]) {
+  const id = seriesId.value
+  const cur = series.value.find((it) => it.id === id)
+  if (!vault.vt || !cur || !targets.length) return
+  const gone = new Set(targets.map((t) => t.path))
+  series.value = series.value.map((it) => (it.id === id ? { ...it, paths: it.paths.filter((p) => !gone.has(p)) } : it))
+  sel.value = ''
+  try {
+    let next = cur
+    for (let i = 0; i < targets.length; i += 50) {
+      next = await vaultSeriesRemove(vault.vt, id, targets.slice(i, i + 50).map((t) => t.path))
+    }
+    replaceSeries(next)
+    toast(`已从系列移除 ${targets.length} 项`, 'ok')
+  } catch (err) {
+    toast(errText(err, '移除失败'), 'err')
+    void loadSeries()
+  }
+}
+
 async function addToSeries(id: string) {
   const e = seriesTarget.value
   if (!e || !vault.vt) return
@@ -412,9 +612,15 @@ async function removeFromSeries(e: VaultEntry) {
   }
 }
 
+/** 系列内「移出系列」:批量移除(vaultSeriesRemove 按 50 个一批补删,失败回读服务端)。 */
+async function removeSelectedFromSeries(targets: VaultEntry[]) {
+  await batchRemoveFromSeries(targets)
+}
+
 function openSeries(id: string) {
   seriesId.value = id
   scope.value = `s:${id}`
+  seriesFilter.value = ''
   sel.value = ''
   cursor.value = -1
   if (!flat.value.length) void loadFlat()
@@ -422,6 +628,7 @@ function openSeries(id: string) {
 
 function backToSeries() {
   scope.value = 'series'
+  seriesFilter.value = ''
   seriesId.value = ''
   sel.value = ''
   cursor.value = -1
@@ -455,7 +662,7 @@ function onDetailAction(key: string) {
     return
   }
   if (key === 'unseries') {
-    removeFromSeries(e)
+    void removeSelectedFromSeries([e])
     return
   }
   menuFor.value = e
@@ -748,7 +955,8 @@ const importAll = computed(() => importEntries.value.length > 0 && importChosen.
 
 function openImportFromLib() {
   importSrc.value = ''
-  importDest.value = ''
+  // 默认导入到「当前所在的保险箱目录」,而不是永远落到最外层根目录。
+  syncImportDestToCurrent()
   importEntries.value = []
   importChosen.value = []
   importOpen.value = true
@@ -773,6 +981,15 @@ async function onImportSrcChosen(vpath: string) {
 function toggleImportAll() {
   importChosen.value = importAll.value ? [] : importEntries.value.map((e) => e.name)
 }
+
+/** 随手把导入目标同步成当前目录;用户手动改过(输入框编辑)就不再覆盖。 */
+function syncImportDestToCurrent() {
+  importDest.value = path.value
+}
+const importDestEdited = ref(false)
+watch(importDest, (v) => {
+  if (v !== path.value) importDestEdited.value = true
+})
 
 async function startImportFromLib() {
   if (!importChosen.value.length) return
@@ -953,7 +1170,13 @@ function menuSelect(key: string) {
       openAddSeries(e)
       break
     case 'unseries':
-      removeFromSeries(e)
+      void removeFromSeries(e)
+      break
+    case 's-up':
+      void moveSeriesEntry(e, -1)
+      break
+    case 's-down':
+      void moveSeriesEntry(e, 1)
       break
     case 'info':
       void openInfo(e)
@@ -1044,7 +1267,36 @@ useHotkeys(
 
 <template>
   <div class="vault">
-    <!-- 状态一:未初始化 -->
+    <!-- 页内底部任务区:高度与顶部操作栏一致,进度条 + 暂停/继续(浏览页发起,切回本页自动接续) -->
+    <div v-if="vault.importTask" class="vault__foot" data-testid="vault-import-progress" role="status">
+      <span class="vault__foot-label">{{ vault.importTask.label }}</span>
+      <div class="vault__foot-track">
+        <div
+          class="vault__foot-fill"
+          :class="{ 'is-done': vault.importTask.state === 'done', 'is-paused': vault.importTask.state === 'paused' }"
+          :style="{ width: `${importPct}%` }"
+        />
+      </div>
+      <span class="vault__foot-num">
+        {{ vault.importTask.done }}/{{ vault.importTask.total || '?' }}
+        <template v-if="vault.importTask.state === 'failed'"> · 失败</template>
+        <template v-if="vault.importTask.state === 'paused'"> · 已暂停</template>
+      </span>
+      <LnBtn
+        v-if="vault.importTask.state === 'running' || vault.importTask.state === 'pending'"
+        variant="ghost"
+        size="sm"
+        icon="pause"
+        @click="vault.pauseImport()"
+      >暂停</LnBtn>
+      <LnBtn
+        v-else-if="vault.importTask.state === 'paused'"
+        variant="primary"
+        size="sm"
+        icon="play"
+        @click="vault.resumeImport()"
+      >继续</LnBtn>
+    </div>    <!-- 状态一:未初始化 -->
     <div v-if="vault.probed && !vault.exists" class="vl">
       <div class="vl__glow" />
       <div class="vl__card">
@@ -1186,7 +1438,19 @@ useHotkeys(
           <LnIcon name="film" :size="14" />{{ currentSeries.name }}
           <LnBtn variant="ghost" size="sm" data-testid="series-back" @click="backToSeries">返回系列列表</LnBtn>
         </div>
+        <div v-if="inSeries" class="vault__find">
+          <LnIcon name="search" :size="14" />
+          <input
+            v-model="seriesFilter"
+            class="vault__find-input"
+            type="search"
+            data-testid="series-search"
+            placeholder="在系列内搜索"
+            aria-label="在系列内搜索"
+          >
+        </div>
         <div class="vault__ops">
+          <LnBtn v-if="scope === 'series'" variant="primary" size="sm" icon="plus" data-testid="series-create" @click="openCreateSeries">新建系列</LnBtn>
           <div class="vault__seg">
             <button class="vault__seg-btn" data-testid="vault-view-list" :class="{ 'vault__seg-btn--on': view === 'list' }" type="button" title="列表" @click="setView('list')"><LnIcon name="list" :size="15" /></button>
             <button class="vault__seg-btn" data-testid="vault-view-grid" :class="{ 'vault__seg-btn--on': view === 'grid' }" type="button" title="网格" @click="setView('grid')"><LnIcon name="grid" :size="15" /></button>
@@ -1201,17 +1465,39 @@ useHotkeys(
         <div class="vault__body">
         <div v-if="error" class="vault__error">{{ error }}</div>
         <LnSpinner v-if="loading" class="vault__loading" />
-        <div v-else-if="scope === 'series'" class="vslist" data-testid="series-list">
-          <div v-for="it in series" :key="it.id" class="vsitem" data-testid="series-item">
-            <span class="vsitem__ic"><LnIcon name="film" :size="16" /></span>
-            <span class="vsitem__nm" :title="it.name">{{ it.name }}</span>
-            <span class="vsitem__count">{{ it.paths.length }} 项</span>
-            <span class="vsitem__acts">
-              <LnBtn variant="ghost" size="sm" data-testid="series-open" @click="openSeries(it.id)">打开</LnBtn>
-              <LnBtn variant="ghost" size="sm" data-testid="series-rename" @click="openRenameSeries(it)">重命名</LnBtn>
-              <LnBtn variant="danger" size="sm" data-testid="series-delete" @click="removeSeries(it)">删除</LnBtn>
-            </span>
-          </div>
+        <div v-else-if="scope === 'series'" class="vseries" data-testid="series-list">
+          <article
+            v-for="it in series"
+            :key="it.id"
+            class="vser"
+            data-testid="series-item"
+            tabindex="0"
+            role="button"
+            :aria-label="`打开系列 ${it.name}`"
+            @click="openSeries(it.id)"
+            @keydown.enter.prevent="openSeries(it.id)"
+          >
+            <SeriesCover :input="seriesCoverInput(it)" size="lg" class="vser__cover">
+              <span class="vser__badge">{{ it.paths.length }}</span>
+            </SeriesCover>
+            <div class="vser__main">
+              <p class="vser__name" :title="it.name">{{ it.name }}</p>
+              <p class="vser__meta">
+                {{ it.paths.length }} 项<template v-if="it.updatedAt"> · {{ fmtTime(it.updatedAt) }}</template>
+              </p>
+              <div class="vser__acts" @click.stop>
+                <button class="vser__act" type="button" title="设置封面" data-testid="series-cover-set" @click="openCoverPick(it)">
+                  <LnIcon name="image" :size="15" />
+                </button>
+                <button class="vser__act" type="button" title="重命名" data-testid="series-rename" @click="openRenameSeries(it)">
+                  <LnIcon name="edit" :size="15" />
+                </button>
+                <button class="vser__act vser__act--danger" type="button" title="删除" data-testid="series-delete" @click="removeSeries(it)">
+                  <LnIcon name="trash" :size="15" />
+                </button>
+              </div>
+            </div>
+          </article>
           <LnEmptyState
             v-if="!series.length"
             compact
@@ -1219,11 +1505,8 @@ useHotkeys(
             class="vsempty"
             data-testid="series-empty"
             title="还没有系列"
-            hint="选中条目后在详情面板点「加入系列」,或先新建一个空系列再陆续加入。"
+            hint="点右上角「新建系列」,再把保险箱里的文件加入系列,以后就能在一个地方连续观看。"
           />
-          <div class="vslist__foot">
-            <LnBtn variant="tonal" size="sm" icon="plus" data-testid="series-create" @click="openCreateSeries">新建系列</LnBtn>
-          </div>
         </div>
         <LnEmptyState v-else-if="displayEntries.length === 0" icon="lock" :title="String(scope).startsWith('s:') ? '这个系列还是空的' : '这里还没有内容'" hint="上传文件,或切换到「目录浏览」新建文件夹" />
 
@@ -1232,22 +1515,33 @@ useHotkeys(
             v-for="e in displayEntries"
             :key="e.path"
             class="vrow"
-            :class="{ 'vrow--drop': dropTarget === e.path, 'is-cursor': displayEntries.indexOf(e) === cursor, 'vrow--on': sel === e.path }"
+            :class="{
+              'vrow--drop': dropTarget === e.path,
+              'is-cursor': displayEntries.indexOf(e) === cursor,
+              'vrow--on': sel === e.path,
+              'vrow--grab': reorderable && dragPath === e.path,
+              'vrow--over': reorderable && dragOverSeriesPath === e.path && dragPath !== e.path,
+            }"
             draggable="true"
-            @dragstart="onDragStart(e, $event)"
-            @dragend="onDragEnd"
-            @dragover.prevent="e.isDir && (dropTarget = e.path)"
-            @dragleave="dropTarget = dropTarget === e.path ? '' : dropTarget"
-            @drop="e.isDir && onDropFolder(e, $event)"
+            @dragstart="onSeriesDragStart(e, $event)"
+            @dragend="onSeriesDragEnd"
+            @dragover="onSeriesDragOver(e, $event)"
+            @dragleave="dragOverSeriesPath = dragOverSeriesPath === e.path ? '' : dragOverSeriesPath"
+            @drop.prevent="inSeries ? dropSeriesOn(e) : e.isDir && onDropFolder(e, $event)"
             @click="pickRow(e)" @dblclick="enter(e)"
           >
+            <span v-if="reorderable" class="vrow__grip" title="拖拽排序" aria-hidden="true"><LnIcon name="sort-asc" :size="15" /></span>
             <span v-if="thumbable(e)" class="vrow__thumb">
-              <img :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" decoding="async" alt="" @error="thumbFailed.add(e.path)">
+              <img :src="entryThumb(e)" loading="lazy" decoding="async" alt="" @error="thumbFailed.add(e.path)">
             </span>
             <span v-else class="vrow__ic"><LnIcon :name="fileIcon(e.name, e.isDir)" :size="17" /></span>
             <span class="vrow__name">{{ e.name }}</span>
             <span v-if="scope !== 'dir'" class="vrow__dir">{{ relDir(e.path) }}</span>
             <span class="vrow__meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }} · {{ fmtTime(e.modTime) }}</span>
+            <span v-if="reorderable" class="vrow__order" @click.stop>
+              <button class="vrow__ord" type="button" title="上移" :disabled="seriesIndexOf(e.path) <= 0" @click="moveSeriesEntry(e, -1)"><LnIcon name="arrow-up" :size="15" /></button>
+              <button class="vrow__ord" type="button" title="下移" :disabled="seriesIndexOf(e.path) < 0 || seriesIndexOf(e.path) >= seriesEntries.length - 1" @click="moveSeriesEntry(e, 1)"><LnIcon name="arrow-down" :size="15" /></button>
+            </span>
             <button class="vrow__more" type="button" title="更多" @click.stop="openMenu(e, $event)">
               <LnIcon name="list" :size="15" />
             </button>
@@ -1260,17 +1554,24 @@ useHotkeys(
             v-for="e in displayEntries"
             :key="e.path"
             class="vcard"
-            :class="{ 'vcard--drop': dropTarget === e.path, 'is-cursor': displayEntries.indexOf(e) === cursor, 'vcard--on': sel === e.path }"
+            :class="{
+              'vcard--drop': dropTarget === e.path,
+              'is-cursor': displayEntries.indexOf(e) === cursor,
+              'vcard--on': sel === e.path,
+              'vcard--grab': reorderable && dragPath === e.path,
+              'vcard--over': reorderable && dragOverSeriesPath === e.path && dragPath !== e.path,
+            }"
             draggable="true"
-            @dragstart="onDragStart(e, $event)"
-            @dragend="onDragEnd"
-            @dragover.prevent="e.isDir && (dropTarget = e.path)"
-            @dragleave="dropTarget = dropTarget === e.path ? '' : dropTarget"
-            @drop="e.isDir && onDropFolder(e, $event)"
+            @dragstart="onSeriesDragStart(e, $event)"
+            @dragend="onSeriesDragEnd"
+            @dragover="onSeriesDragOver(e, $event)"
+            @dragleave="dragOverSeriesPath = dragOverSeriesPath === e.path ? '' : dragOverSeriesPath"
+            @drop.prevent="inSeries ? dropSeriesOn(e) : e.isDir && onDropFolder(e, $event)"
             @click="pickRow(e)" @dblclick="enter(e)"
           >
             <div class="vcard__thumb">
-              <img v-if="thumbable(e)" :src="vaultThumbUrl(vault.vt, e.path)" loading="lazy" decoding="async" alt="" @error="thumbFailed.add(e.path)">
+              <span v-if="reorderable" class="vcard__order">#{{ seriesIndexOf(e.path) + 1 }}</span>
+              <img v-if="thumbable(e)" :src="entryThumb(e)" loading="lazy" decoding="async" alt="" @error="thumbFailed.add(e.path)">
               <LnIcon v-else :name="fileIcon(e.name, e.isDir)" :size="32" />
               <button class="vcard__more" type="button" title="更多" @click.stop="openMenu(e, $event)">
                 <LnIcon name="list" :size="15" />
@@ -1326,6 +1627,14 @@ useHotkeys(
             <button v-if="!String(scope).startsWith('s:')" class="vault__menu-item" type="button" @click.stop="menuSelect('series')">
               <LnIcon name="film" :size="15" />加入系列
             </button>
+            <template v-if="String(scope).startsWith('s:')">
+              <button class="vault__menu-item" type="button" data-testid="series-menu-up" @click.stop="menuSelect('s-up')">
+                <LnIcon name="arrow-up" :size="15" />上移
+              </button>
+              <button class="vault__menu-item" type="button" data-testid="series-menu-down" @click.stop="menuSelect('s-down')">
+                <LnIcon name="arrow-down" :size="15" />下移
+              </button>
+            </template>
             <button v-else class="vault__menu-item" type="button" @click.stop="menuSelect('unseries')">
               <LnIcon name="x" :size="15" />从系列移除
             </button>
@@ -1355,6 +1664,58 @@ useHotkeys(
         <LnBtn variant="primary" :disabled="!seriesName.trim()" @click="submitSeries">
           {{ seriesMode === 'rename' ? '保存' : seriesMode === 'add' ? '创建并加入' : '创建' }}
         </LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 系列封面:从系列里挑一张 / 纯色 / 外链 / 恢复自动 -->
+    <LnModal v-model="coverPickOpen" title="设置封面" width="520px">
+      <div class="cpm" data-testid="series-cover-modal">
+        <template v-if="coverPickMark && currentSeriesFor(coverPickMark)">
+          <div class="cpm__now">
+            <SeriesCover :input="seriesCoverInput(currentSeriesFor(coverPickMark)!)" size="lg" />
+            <div class="cpm__nowtext">
+              <p class="cpm__title">{{ currentSeriesFor(coverPickMark)!.name }}</p>
+              <p class="cpm__hint">默认自动取系列里的第一张图/视频画面。也可以从下面挑一张,或用纯色。</p>
+              <LnBtn variant="ghost" size="sm" data-testid="series-cover-reset" @click="resetSeriesCover(currentSeriesFor(coverPickMark)!)">恢复自动</LnBtn>
+            </div>
+          </div>
+          <div class="cpm__colors">
+            <button
+              v-for="c in SERIES_COLORS"
+              :key="c"
+              type="button"
+              class="cpm__swatch"
+              :class="`cpm__swatch--${c}`"
+              :title="`纯色封面:${c}`"
+              :data-testid="`series-cover-color-${c}`"
+              @click="setSeriesCover(currentSeriesFor(coverPickMark)!, '', c)"
+            />
+          </div>
+          <LnField label="图片外链">
+            <div class="cpm__url">
+              <LnInput v-model="coverUrl" placeholder="https://…" @enter="applyCoverUrl" />
+              <LnBtn variant="tonal" size="sm" :disabled="!/^https?:\/\//i.test(coverUrl.trim())" data-testid="series-cover-url" @click="applyCoverUrl">使用</LnBtn>
+            </div>
+          </LnField>
+          <p class="cpm__sub">从系列里选一张</p>
+          <LnSpinner v-if="coverPickLoading" />
+          <div v-else-if="coverPickList.length" class="cpm__grid">
+            <button
+              v-for="c in coverPickList"
+              :key="c.path"
+              type="button"
+              class="cpm__pick"
+              :title="c.path"
+              @click="setSeriesCover(currentSeriesFor(coverPickMark)!, `@${seriesAbsPath(c.path)}`, '')"
+            >
+              <img :src="c.thumb" loading="lazy" decoding="async" alt="">
+            </button>
+          </div>
+          <p v-else class="cpm__empty">这个系列里还没有图片或视频,先用纯色封面吧。</p>
+        </template>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" @click="coverPickOpen = false">关闭</LnBtn>
       </template>
     </LnModal>
 
@@ -1466,8 +1827,17 @@ useHotkeys(
         <LnBtn variant="ghost" size="sm" icon="folder" @click="importPickOpen = true">选择源文件夹</LnBtn>
         <span class="vault__importpick-path">{{ importSrc ? `已选:${importSrc}` : '未选择源文件夹' }}</span>
       </div>
-      <LnField label="导入到保险箱(相对路径,留空=根目录)">
-        <LnInput v-model="importDest" placeholder="例如:电影/2026" />
+      <LnField label="导入到保险箱">
+        <LnInput v-model="importDest" :placeholder="`例如:电影/2026(留空=根目录)`" />
+        <p class="vault__importdest-hint" data-testid="vault-import-dest-hint">
+          默认导入到当前目录 {{ importDest.endsWith('/') || !importDest ? `${path}/` : `/${importDest}` }}
+          <button
+            v-if="importDest.replace(/\/+$/, '') !== path"
+            type="button"
+            class="vault__importdest-reset"
+            @click="importDest = path; importDestEdited = false"
+          >改回当前目录</button>
+        </p>
       </LnField>
       <div v-if="importLoading" class="vault__loading-inline"><LnSpinner /></div>
       <template v-else-if="importEntries.length">
@@ -1497,36 +1867,7 @@ useHotkeys(
     </LnModal>
     <FolderPickModal :open="importPickOpen" @update:open="importPickOpen = $event" @confirm="onImportSrcChosen" />
 
-    <!-- 页内底部任务区:高度与顶部操作栏一致,进度条 + 暂停/继续(浏览页发起,切回本页自动接续) -->
-    <div v-if="vault.importTask" class="vault__foot" data-testid="vault-import-progress" role="status">
-      <span class="vault__foot-label">{{ vault.importTask.label }}</span>
-      <div class="vault__foot-track">
-        <div
-          class="vault__foot-fill"
-          :class="{ 'is-done': vault.importTask.state === 'done', 'is-paused': vault.importTask.state === 'paused' }"
-          :style="{ width: `${importPct}%` }"
-        />
-      </div>
-      <span class="vault__foot-num">
-        {{ vault.importTask.done }}/{{ vault.importTask.total || '?' }}
-        <template v-if="vault.importTask.state === 'failed'"> · 失败</template>
-        <template v-if="vault.importTask.state === 'paused'"> · 已暂停</template>
-      </span>
-      <LnBtn
-        v-if="vault.importTask.state === 'running' || vault.importTask.state === 'pending'"
-        variant="ghost"
-        size="sm"
-        icon="pause"
-        @click="vault.pauseImport()"
-      >暂停</LnBtn>
-      <LnBtn
-        v-else-if="vault.importTask.state === 'paused'"
-        variant="primary"
-        size="sm"
-        icon="play"
-        @click="vault.resumeImport()"
-      >继续</LnBtn>
-    </div>
+
   </div>
 </template>
 
@@ -1636,6 +1977,8 @@ useHotkeys(
 .vault__importitem-meta { flex: none; font-size: var(--fs-xs); color: var(--l-text-dim); }
 .vault__importpick { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); }
 .vault__importpick-path { font-size: var(--fs-xs); color: var(--l-text-dim); word-break: break-all; }
+.vault__importdest-hint { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 6px 0 0; font-size: var(--fs-xs); color: var(--l-text-dim); }
+.vault__importdest-reset { padding: 0; border: 0; background: none; color: var(--l-primary); font-size: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .vault__loading-inline { padding: var(--sp-4) 0; }
 
 /* 页内底部任务区:与顶部操作栏同高,进度条 + 暂停/继续 */
@@ -1673,61 +2016,177 @@ useHotkeys(
   color: var(--l-ink-2);
   white-space: nowrap;
 }
-.vslist {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
+.vseries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--sp-3);
   padding: var(--sp-3);
   min-height: 0;
   overflow: auto;
+  align-content: start;
 }
-.vsitem {
+.vser {
   display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
+  gap: var(--sp-3);
+  padding: var(--sp-2);
   border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg, var(--radius-md));
   background: var(--l-surface);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
-.vsitem__ic {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-sm);
-  background: var(--l-surface-high);
-  color: var(--l-ink-2);
-  flex: none;
+.vser:hover,
+.vser:focus-visible {
+  border-color: var(--l-primary);
+  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
+  box-shadow: var(--card-shadow);
+  outline: none;
 }
-.vsitem__nm {
-  flex: 1;
-  min-width: 0;
+.vser:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }
+.vser__cover { align-self: flex-start; }
+.vser__badge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.vser__main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; padding: 2px 4px 2px 0; }
+.vser__name {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 650;
+  color: var(--l-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
-  font-size: var(--fs-sm);
 }
-.vsitem__count {
-  flex: none;
-  font-size: var(--fs-xs);
+.vser__meta { margin: 0; font-size: var(--fs-xs); color: var(--l-ink-3); }
+.vser__acts { display: flex; gap: var(--sp-1); margin-top: auto; }
+.vser__act {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+  cursor: pointer;
+}
+.vser__act:hover { color: var(--l-text); border-color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 50%, var(--l-outline)); }
+.vser__act--danger:hover { color: var(--l-danger); border-color: var(--l-danger); }
+.vault__find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 180px;
+  max-width: 260px;
+  padding: 0 var(--sp-2);
+  height: 30px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-pill);
+  background: var(--l-surface);
   color: var(--l-ink-3);
 }
-.vsitem__acts {
-  display: flex;
-  gap: var(--sp-1);
-  flex: none;
+.vault__find:focus-within { border-color: var(--l-primary); color: var(--l-primary); }
+.vault__find-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--l-text);
+  font: inherit;
+  font-size: var(--fs-sm);
 }
+.vault__find-input::-webkit-search-cancel-button { display: none; }
+.vrow__grip { display: inline-flex; color: var(--l-ink-3); cursor: grab; margin-right: -6px; }
+.vrow--grab { opacity: 0.45; }
+.vrow--over { box-shadow: inset 0 2px 0 var(--l-primary); }
+.vrow__order { display: inline-flex; gap: 2px; flex: none; }
+.vrow__ord {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: var(--stroke) solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--l-text-dim);
+  cursor: pointer;
+}
+.vrow__ord:hover:not(:disabled) { background: var(--l-surface-high); border-color: var(--l-outline); color: var(--l-text); }
+.vrow__ord:disabled { opacity: 0.3; cursor: default; }
+.vcard--grab { opacity: 0.45; }
+.vcard--over { box-shadow: inset 0 0 0 2px var(--l-primary); }
+.vcard__order {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.cpm { display: flex; flex-direction: column; gap: var(--sp-3); }
+.cpm__now { display: flex; gap: var(--sp-3); align-items: flex-start; }
+.cpm__nowtext { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+.cpm__title { margin: 0; font-weight: 650; color: var(--l-text); }
+.cpm__hint { margin: 0; font-size: var(--fs-xs); color: var(--l-ink-3); line-height: 1.5; }
+.cpm__colors { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.cpm__swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.cpm__swatch:hover { border-color: var(--l-text); }
+.cpm__swatch--primary { background: var(--l-primary); }
+.cpm__swatch--mint { background: var(--l-mint); }
+.cpm__swatch--amber { background: var(--l-amber); }
+.cpm__swatch--rose { background: #f58fa6; }
+.cpm__swatch--violet { background: #b9a3f7; }
+.cpm__swatch--sky { background: #8ecdf7; }
+.cpm__swatch--slate { background: var(--l-outline); }
+.cpm__url { display: flex; gap: var(--sp-2); align-items: center; }
+.cpm__sub { margin: var(--sp-1) 0 0; font-size: var(--fs-xs); color: var(--l-ink-3); }
+.cpm__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+  max-height: 260px;
+  overflow: auto;
+}
+.cpm__pick {
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--l-surface-high);
+  cursor: pointer;
+}
+.cpm__pick:hover { border-color: var(--l-primary); }
+.cpm__pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cpm__empty { margin: 0; font-size: var(--fs-sm); color: var(--l-ink-3); }
 .vsempty {
   padding: var(--sp-4);
   border: var(--stroke) dashed var(--l-outline);
   border-radius: var(--radius-md);
   color: var(--l-ink-3);
   font-size: var(--fs-sm);
-}
-.vslist__foot {
-  padding-top: var(--sp-2);
 }
 .serm {
   display: flex;

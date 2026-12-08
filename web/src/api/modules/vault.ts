@@ -51,7 +51,12 @@ export interface VaultSeriesItem {
   name: string
   createdAt: number
   updatedAt: number
+  /** 已按手动排序排好的路径列表 */
   paths: string[]
+  /** 自定义封面:""/缺省 = 自动;http(s) 外链;或 "@/保险箱内路径" */
+  cover?: string
+  /** 纯色封面名(客户端调色板);与 cover 互斥 */
+  color?: string
 }
 
 export interface VaultOpResult {
@@ -104,6 +109,26 @@ export function vaultSeriesAdd(vt: string, id: string, paths: string[]): Promise
 
 export function vaultSeriesRemove(vt: string, id: string, paths: string[]): Promise<VaultSeriesItem> {
   return api('/api/vault/series/entries/remove', vtOpts(vt, { method: 'POST', body: { id, paths } }))
+}
+
+/** 改封面:cover 与 color 同时传时以 cover 为准;两者都空 = 恢复自动封面。 */
+export function vaultSeriesSetCover(
+  vt: string,
+  id: string,
+  cover: string,
+  color = '',
+): Promise<VaultSeriesItem> {
+  return api('/api/vault/series/cover', vtOpts(vt, { method: 'POST', body: { id, cover, color } }))
+}
+
+/** 整列表重排(拖拽落点)。 */
+export function vaultSeriesReorder(vt: string, id: string, order: string[]): Promise<VaultSeriesItem> {
+  return api('/api/vault/series/reorder', vtOpts(vt, { method: 'POST', body: { id, order } }))
+}
+
+/** 单条上移(-1)/下移(+1)。 */
+export function vaultSeriesMove(vt: string, id: string, path: string, delta: number): Promise<VaultSeriesItem> {
+  return api('/api/vault/series/reorder', vtOpts(vt, { method: 'POST', body: { id, path, delta } }))
 }
 
 /** 保险箱后台任务(导入/导出)快照。 */
