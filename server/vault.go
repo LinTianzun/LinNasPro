@@ -459,6 +459,11 @@ func (s *Server) handleVaultList(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "路径无效")
 		return
 	}
+	// 封面专用文件夹不进任何浏览入口(封面仍可按文件路径直接读取)。
+	if isVaultCoversPath(rel) {
+		writeErr(w, 404, "文件不存在")
+		return
+	}
 	ents, err := os.ReadDir(abs)
 	if err != nil {
 		writeErr(w, 500, "读取失败: "+err.Error())
@@ -475,6 +480,10 @@ func (s *Server) handleVaultList(w http.ResponseWriter, r *http.Request) {
 		// 跳过导入/加密过程中的半成品临时文件。
 		low := strings.ToLower(e.Name())
 		if strings.HasSuffix(low, ".part") || strings.HasSuffix(low, ".tmp") {
+			continue
+		}
+		// 系列封面专用文件夹只在保险箱根目录,不对用户展示(封面本身仍可按路径读取)。
+		if rel == "" && e.IsDir() && isVaultCoversPath(e.Name()) {
 			continue
 		}
 		info, ierr := e.Info()
@@ -558,6 +567,16 @@ func (s *Server) handleVaultUpload(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, 400, "路径无效")
 		return
+	}
+	// ?purpose=cover:系列封面统一写进保险箱根目录的隐藏文件夹,不混进用户文件里。
+	if r.URL.Query().Get("purpose") == "cover" {
+		dirAbs, err = s.ensureVaultCoversDir()
+		if err != nil {
+			writeErr(w, 500, "创建封面目录失败")
+			return
+		}
+		relDir = vaultCoversDir
+		name = vaultCoverFileName(name)
 	}
 	if err := os.MkdirAll(dirAbs, 0o755); err != nil {
 		writeErr(w, 500, "创建目录失败")
