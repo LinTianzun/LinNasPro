@@ -61,12 +61,15 @@ class PairClaimTest {
 
     @Test
     fun `claim response parses session credentials`() {
-        val json = "{\"token\":\"sess-xyz\",\"username\":\"admin\",\"role\":\"user\",\"expiresIn\":3600}"
+        val json = "{\"token\":\"sess-xyz\",\"username\":\"admin\",\"role\":\"user\",\"expiresIn\":3600," +
+            "\"mustChangePassword\":true,\"multiUser\":true}"
         val res = PairClaimResult.parse(json)
         assertEquals("sess-xyz", res.token)
         assertEquals("admin", res.username)
         assertEquals("user", res.role)
         assertEquals(3600, res.expiresIn)
+        assertEquals(true, res.mustChangePassword)
+        assertEquals(true, res.multiUser)
     }
 
     @Test
@@ -85,5 +88,7 @@ class PairClaimTest {
         assertEquals("t", res.token)
         assertEquals(0, res.expiresIn)
         assertEquals("", res.role)
+        assertEquals(false, res.mustChangePassword)
+        assertEquals(false, res.multiUser)
     }
 }

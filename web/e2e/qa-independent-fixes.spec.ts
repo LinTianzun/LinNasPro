@@ -159,7 +159,7 @@ test.describe('QA 独立复验:四个高风险点', () => {
     expect(hBox.height).toBeLessThan(80)
     expect((hBox.width * hBox.height) / (sBox.width * sBox.height)).toBeLessThan(0.2)
 
-    // 标题 ≤20px 且单行;控制条单行 8 按钮;旧 .med__volume 已移除。
+    // 标题 ≤20px 且单行;控制条单行 9 按钮(含新增字幕入口);旧 .med__volume 已移除。
     const titleSize = await page
       .locator('.med__play .med__name')
       .first()
@@ -167,7 +167,7 @@ test.describe('QA 独立复验:四个高风险点', () => {
     expect(titleSize).toBeLessThanOrEqual(20)
     const bar = page.getByTestId('media-video-controls')
     await expect(bar).toBeVisible()
-    await expect(bar.locator('button')).toHaveCount(8)
+    await expect(bar.locator('button')).toHaveCount(9)
     await expect(page.locator('.med__controls')).toHaveCount(1)
     await expect(page.locator('.med__volume')).toHaveCount(0)
     const ys = await bar.locator('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().y))
@@ -209,7 +209,11 @@ test.describe('QA 独立复验:四个高风险点', () => {
     await page.keyboard.press('r')
     expect(await img.getAttribute('style')).toContain('rotate(90deg)')
     await page.keyboard.press('0')
-    expect(await img.getAttribute('style')).toContain('scale(1) rotate(0deg)')
+    // transform 现含 translate 平移分量;复位后 scale/rotate/translate 都归位。
+    const resetStyle = await img.getAttribute('style')
+    expect(resetStyle).toContain('scale(1)')
+    expect(resetStyle).toContain('rotate(0deg)')
+    expect(resetStyle).toContain('translate(0px, 0px)')
 
     await page.screenshot({ path: resolve(process.cwd(), '../.probe/qa/image-stage.png') })
   })

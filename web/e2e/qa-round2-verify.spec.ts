@@ -126,7 +126,7 @@ test.describe('QA 第二轮:合集双击直达播放闭环', () => {
     await expect(active).toHaveAttribute('aria-current', 'true')
 
     // 下一集:高亮唯一且切换,不残留上一集
-    await page.locator('.med__controls .med__ctl[title="下一个"]').click()
+    await page.getByTestId('media-vid-next').click()
     await expect(active).toHaveCount(1)
     await expect(active).toContainText('第02集.mp4')
     await expect(page.getByTestId('media-playlist')).not.toContainText(DECOY.name)

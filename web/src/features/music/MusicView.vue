@@ -12,6 +12,7 @@ import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import { mediaList, type IndexHit } from '@/api/modules/media'
+import { thumbUrl } from '@/api/modules/files'
 import { useAppStore } from '@/stores/app'
 import { usePlayerStore, type LoopMode } from '@/stores/player'
 import { useMusicStore } from '@/stores/music'
@@ -35,6 +36,41 @@ const app = useAppStore()
 const player = usePlayerStore()
 const music = useMusicStore()
 const route = useRoute()
+
+// ---- 当前曲目封面:优先同目录的 cover/folder/front/album 图,找不到就回退黑胶 ----
+const coverUrl = ref('')
+const coverCache = new Map<string, string>()
+let coverSeq = 0
+function libOfPath(path: string): string {
+  const m = /^\/([^/]+)\//.exec(path)
+  return m ? m[1] : ''
+}
+async function loadCover(path: string): Promise<void> {
+  const seq = ++coverSeq
+  coverUrl.value = ''
+  if (!path.startsWith('/')) return
+  const cut = path.lastIndexOf('/')
+  const dir = cut > 0 ? path.slice(0, cut) : ''
+  if (coverCache.has(dir)) {
+    coverUrl.value = coverCache.get(dir) ?? ''
+    return
+  }
+  try {
+    const list = await mediaList('image', { lib: libOfPath(path), prefix: dir ? `${dir}/` : undefined, limit: 60 })
+    const named = list.find((x) => /^(cover|folder|front|album|poster|artwork)\.(jpe?g|png|webp|avif)$/i.test(x.name))
+    const pick = named ?? list[0]
+    const url = pick ? thumbUrl(pick.path, 380) : ''
+    coverCache.set(dir, url)
+    if (seq === coverSeq) coverUrl.value = url
+  } catch {
+    if (seq === coverSeq) coverUrl.value = ''
+  }
+}
+watch(
+  () => player.current?.path ?? '',
+  (p) => void loadCover(p),
+  { immediate: true },
+)
 
 const lib = ref('')
 const filter = ref('')
@@ -339,8 +375,17 @@ const currentSize = computed(() => {
 
         <div class="player-card__stage">
           <div class="player-card__disc" :class="{ 'player-card__disc--spin': engine.playing.value }">
+            <img
+              v-if="coverUrl"
+              class="player-card__cover"
+              data-testid="music-cover"
+              :src="coverUrl"
+              alt=""
+              decoding="async"
+              @error="coverUrl = ''"
+            />
             <span v-for="n in 4" :key="n" class="player-card__groove" :style="{ inset: `${n * 12}px` }" />
-            <div class="player-card__label">
+            <div v-if="!coverUrl" class="player-card__label">
               <LnIcon name="music" :size="30" />
             </div>
           </div>
@@ -543,6 +588,12 @@ const currentSize = computed(() => {
   background: radial-gradient(circle, color-mix(in srgb, var(--l-primary) 30%, transparent), transparent 70%);
   filter: blur(8px);
   pointer-events: none;
+  /* 与媒体库播放卡同款极缓呼吸,三态质感统一;reduced-motion 全局兜底。 */
+  animation: glow-breathe 9s var(--ease) infinite alternate;
+}
+@keyframes glow-breathe {
+  from { opacity: 0.55; transform: translateX(-50%) scale(0.92); }
+  to { opacity: 1; transform: translateX(-50%) scale(1.08); }
 }
 .player-card__sleep-badge { position: absolute; top: var(--sp-3); right: var(--sp-3); z-index: 2; font-size: var(--fs-caption); color: var(--l-amber); background: rgb(242 200 121 / 0.12); background: color-mix(in srgb, var(--l-amber) 12%, transparent); padding: 2px 8px; border-radius: var(--radius-pill); }
 .player-card__stage { position: relative; z-index: 1; display: grid; place-items: center; }
@@ -555,6 +606,16 @@ const currentSize = computed(() => {
   place-items: center;
   background: radial-gradient(circle at 50% 38%, #2c2c31, #101014 60%, #050506);
   box-shadow: 0 20px 44px rgb(0 0 0 / 45%), inset 0 0 0 1px rgb(255 255 255 / 8%), inset 0 0 30px rgb(0 0 0 / 70%);
+}
+/* 真实封面贴在黑胶上:留一圈黑边,跟着唱片一起转;找不到封面时仍显示原标签。 */
+.player-card__cover {
+  position: absolute;
+  inset: 9px;
+  width: calc(100% - 18px);
+  height: calc(100% - 18px);
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--l-surface);
 }
 .player-card__groove { position: absolute; border-radius: 50%; border: 1px solid rgb(255 255 255 / 7%); }
 .player-card__label {

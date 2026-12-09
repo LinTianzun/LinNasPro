@@ -155,20 +155,25 @@ func NewServer(cfg *Config) *Server {
 		})
 	}
 	s.mux.Handle("/api/", s.rateLimit(s.withToken(s.auditLog(s.recordDevice(s.logRequests(api))))))
-	s.mux.Handle("/dav/", s.withWebDAVAuth(s.auditWebDAV(s.recordDevice(s.logRequests(http.HandlerFunc(s.handleWebDAV))))))
-	// 分享链接公开访问(免登录),更具体的路径优先于 /api/
-	s.mux.HandleFunc("GET /api/share/{id}", s.handleShareInfo)
-	s.mux.HandleFunc("GET /api/share/{id}/raw", s.handleShareRaw)
+	// WebDAV 的限流必须在鉴权之前:匿名洪水同样要被挡住。它继续接受 X-Token 与
+	// BasicAuth(见 withWebDAVAuth),与 /api/ 的会话链彼此独立。
+	s.mux.Handle("/dav/", s.rateLimit(s.withWebDAVAuth(s.auditWebDAV(s.recordDevice(s.logRequests(http.HandlerFunc(s.handleWebDAV)))))))
+	// 分享链接公开访问(免登录),更具体的路径优先于 /api/。
+	// 注意:这些 handler 注册在比 /api/ 更长的 pattern 上,不会被 /api/ 那层中间件
+	// 覆盖,必须显式挂上公开链,否则限流/日志/设备记录会被整体绕过。
+	s.mux.Handle("GET /api/share/{id}", s.publicAPI(http.HandlerFunc(s.handleShareInfo)))
+	s.mux.Handle("GET /api/share/{id}/raw", s.publicAPI(http.HandlerFunc(s.handleShareRaw)))
 	s.mux.HandleFunc("GET /s/{id}", s.handleSharePage)
 	// 上传收集箱公开访问(免登录),同样注册在更具体的路径上。
-	s.mux.HandleFunc("GET /api/inbox/{id}", s.handleInboxPublicInfo)
-	s.mux.HandleFunc("POST /api/inbox/{id}/upload", s.handleInboxUpload)
+	s.mux.Handle("GET /api/inbox/{id}", s.publicAPI(http.HandlerFunc(s.handleInboxPublicInfo)))
+	s.mux.Handle("POST /api/inbox/{id}/upload", s.publicAPI(http.HandlerFunc(s.handleInboxUpload)))
 	s.mux.HandleFunc("GET /c/{id}", s.handleInboxPage)
-	// 配对相关接口必须免 token(新设备还没有令牌),注册在更具体的路径上即可优先于 /api/
-	s.mux.HandleFunc("GET /api/pair", s.handlePairInfo)
-	s.mux.HandleFunc("GET /api/pair/qr", s.handlePairQR)
+	// 配对相关接口必须免 token(新设备还没有令牌),注册在更具体的路径上即可优先于 /api/。
+	s.mux.Handle("GET /api/pair", s.publicAPI(http.HandlerFunc(s.handlePairInfo)))
+	s.mux.Handle("GET /api/pair/qr", s.publicAPI(http.HandlerFunc(s.handlePairQR)))
 	// 配对码换取会话:手机端还没有凭据,必须公开;码本身短时效且一次性。
-	s.mux.HandleFunc("POST /api/pair/claim", s.handlePairClaim)
+	s.mux.Handle("POST /api/pair/claim", s.publicAPI(http.HandlerFunc(s.handlePairClaim)))
+	// /pair 是页面路由(不是 /api/),保持公开且不限流,上面三个公开接口均不依赖它。
 	s.mux.HandleFunc("GET /pair", s.handlePairPage)
 	// Web UI 由自定义 handler 直接服务:内容哈希 ETag + gzip + 显式 MIME。
 	s.mux.Handle("/ui/", newUIHandler(uiFS, uiFSImmutable))
@@ -180,6 +185,16 @@ func NewServer(cfg *Config) *Server {
 		http.Redirect(w, r, "/ui/", http.StatusFound)
 	})
 	return s
+}
+
+// publicAPI 是「免 token 的 /api/ 公开接口」统一中间件链。
+//
+// Go 的 ServeMux 采用最长前缀优先:/api/pair、/api/share/{id}、/api/inbox/{id}
+// 这些更具体的 pattern 不会经过 /api/ 那条链,过去因此完全没有限流、访问日志、
+// 审计与设备记录。这里复用与 /api/ 相同的四层包装,但刻意**不加 withToken**——
+// 配对与分享必须在拿到凭据之前就能访问;配对码自身的短时效与一次性是另一道防线。
+func (s *Server) publicAPI(next http.Handler) http.Handler {
+	return s.rateLimit(s.auditLog(s.recordDevice(s.logRequests(next))))
 }
 
 // Handler returns the root handler.
@@ -325,9 +340,10 @@ func (s *Server) withToken(next http.Handler) http.Handler {
 				got = c.Value
 			}
 		}
-		if got == "" {
-			// 兼容:外部播放器 / 旧书签仍可能带 ?token=。
-			// Web 端已改用 Cookie(见 streamUrl),不再生成这种 URL。
+		if got == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			// 兼容:外部播放器 / 旧书签仍可能带 ?token=。只对安全方法生效——
+			// 写操作若也认 query token,就会绕过「媒体 Cookie 只给 GET/HEAD」的
+			// CSRF 边界(URL 可被跨站页面直接触发)。Web 端写操作一律带 X-Token。
 			got = r.URL.Query().Get("token")
 		}
 		var sess *Session
@@ -445,6 +461,14 @@ func nonAdminAllowed(p, m string) bool {
 
 // authorize 根据角色限制访问:admin 全部;user 可读写文件但不能改系统/用户;viewer 只读。
 func (s *Server) authorize(sess *Session, r *http.Request) bool {
+	if sess == nil {
+		return false
+	}
+	// 防御纵深:会话创建后用户被禁用,旧 token 必须立刻失效。
+	// UserID 为空表示全局口令 / 开放模式(单用户形态),没有对应用户可查,不受影响。
+	if sess.UserID != "" && s.auth != nil && s.auth.userDisabled(sess.UserID) {
+		return false
+	}
 	role := sess.Role
 	if role == "admin" {
 		return true

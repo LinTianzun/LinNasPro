@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -222,5 +225,103 @@ func TestWebDAVReadOnlyLibraryRejectsWrites(t *testing.T) {
 	s.Handler().ServeHTTP(rec, put)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("read-only library PUT status = %d, want 403: %s", rec.Code, rec.Body.String())
+	}
+}
+
+// S6:?token= 只允许读类方法,写操作必须走 X-Token / BasicAuth;
+// 全局口令比较必须是恒定时间的 subtleEqual。
+func newWebDAVTokenServer(t *testing.T) (*Server, string) {
+	t.Helper()
+	s, libPath := newWebDAVTestServer(t, false)
+	s.cfg.Token = "dav-token"
+	if err := os.WriteFile(filepath.Join(libPath, "read.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return s, libPath
+}
+
+func TestWebDAVQueryTokenReadsOnly(t *testing.T) {
+	s, libPath := newWebDAVTokenServer(t)
+
+	get := httptest.NewRequest(http.MethodGet, "/dav/lib1/read.txt?token=dav-token", nil)
+	getRec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(getRec, get)
+	if getRec.Code != http.StatusOK || getRec.Body.String() != "hello" {
+		t.Fatalf("GET ?token= = %d %q, want 200 hello", getRec.Code, getRec.Body.String())
+	}
+
+	put := httptest.NewRequest(http.MethodPut, "/dav/lib1/query-token.txt?token=dav-token", bytes.NewBufferString("no"))
+	putRec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(putRec, put)
+	if putRec.Code != http.StatusUnauthorized {
+		t.Fatalf("PUT ?token= status = %d, want 401: %s", putRec.Code, putRec.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(libPath, "query-token.txt")); !os.IsNotExist(err) {
+		t.Fatalf("query token must not create a file: %v", err)
+	}
+
+	// WebDAV 原有鉴权方式不能被破坏。
+	headerPut := httptest.NewRequest(http.MethodPut, "/dav/lib1/header-token.txt", bytes.NewBufferString("yes"))
+	headerPut.Header.Set("X-Token", "dav-token")
+	headerRec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(headerRec, headerPut)
+	if headerRec.Code != http.StatusCreated {
+		t.Fatalf("PUT X-Token status = %d, want 201: %s", headerRec.Code, headerRec.Body.String())
+	}
+
+	basicPut := httptest.NewRequest(http.MethodPut, "/dav/lib1/basic-token.txt", bytes.NewBufferString("yes"))
+	basicPut.SetBasicAuth("token", "dav-token")
+	basicRec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(basicRec, basicPut)
+	if basicRec.Code != http.StatusCreated {
+		t.Fatalf("PUT BasicAuth status = %d, want 201: %s", basicRec.Code, basicRec.Body.String())
+	}
+}
+
+// 近似口令必须被拒:末尾多一个空格、差一个字母、大小写不同都不行。
+// 「恒定时间」本身无法从 HTTP 响应外部观测,已作为代码评审项在 webdav.go
+// 的 subtleEqual 调用处注明,不再用读源码字符串的方式假装做行为测试。
+func TestWebDAVRejectsNearMissTokens(t *testing.T) {
+	s, _ := newWebDAVTokenServer(t)
+	for _, tok := range []string{"dav-toke", "dav-token ", "DAV-TOKEN", "xav-token"} {
+		req := httptest.NewRequest(http.MethodGet,
+			"/dav/lib1/read.txt?token="+url.QueryEscape(tok), nil)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("近似口令 %q 应 401, got %d", tok, rec.Code)
+		}
+	}
+	basic := httptest.NewRequest(http.MethodGet, "/dav/lib1/read.txt", nil)
+	basic.SetBasicAuth("token", "dav-toke")
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, basic)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("BasicAuth 近似口令应 401, got %d", rec.Code)
+	}
+}
+
+// S6:/dav/ 链也必须在鉴权前限流。用真实高频请求跑满滑动窗口,
+// 不往 hits map 塞假时间戳,连限流窗口算法一起验证。
+func TestWebDAVRateLimited(t *testing.T) {
+	s, _ := newWebDAVTokenServer(t)
+	prev := log.Writer()
+	log.SetOutput(io.Discard)
+	t.Cleanup(func() { log.SetOutput(prev) })
+
+	call := func() int {
+		req := httptest.NewRequest(http.MethodGet, "/dav/lib1/read.txt?token=dav-token", nil)
+		req.RemoteAddr = "203.0.113.21:1234"
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for i := 0; i < rateNormalMax; i++ {
+		if got := call(); got != http.StatusOK {
+			t.Fatalf("第 %d 次请求应放行, got %d", i+1, got)
+		}
+	}
+	if got := call(); got != http.StatusTooManyRequests {
+		t.Fatalf("第 %d 次请求应 429, got %d", rateNormalMax+1, got)
 	}
 }

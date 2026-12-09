@@ -845,7 +845,7 @@ async function deleteCombo() {
           @dblclick.stop.prevent="commitOpen(it.vpath, () => openDirEntry(it))"
         >
           <span class="crow__ic" :data-kind="it.isDir ? 'dir' : fileKind(it.name)">
-            <LnIcon :name="it.isDir ? 'folder' : fileIcon(it.name, false)" :size="17" />
+            <LnIcon v-if="!isGrid || !thumbOf(it.vpath, it.name)" :name="it.isDir ? 'folder' : fileIcon(it.name, false)" :size="17" />
             <img
               v-if="isGrid && thumbOf(it.vpath, it.name)"
               class="crow__thumb"
@@ -893,7 +893,7 @@ async function deleteCombo() {
             <input type="checkbox" :checked="selected.has(e.vpath)" @change="toggleSelect(e.vpath)">
           </label>
           <span class="crow__ic" :data-kind="e.isDir ? 'dir' : fileKind(e.name)">
-            <LnIcon :name="e.isDir ? 'folder' : fileIcon(e.name, false)" :size="17" />
+            <LnIcon v-if="!isGrid || !thumbOf(e.vpath, e.name)" :name="e.isDir ? 'folder' : fileIcon(e.name, false)" :size="17" />
             <img
               v-if="isGrid && thumbOf(e.vpath, e.name)"
               class="crow__thumb"
@@ -959,7 +959,7 @@ async function deleteCombo() {
                 <input type="checkbox" :checked="selected.has(f.vpath)" @change="toggleSelect(f.vpath)">
               </label>
               <span class="crow__ic" :data-kind="f.kind">
-                <LnIcon :name="fileIcon(f.name, false)" :size="17" />
+                <LnIcon v-if="!isGrid || !thumbOf(f.vpath, f.name)" :name="fileIcon(f.name, false)" :size="17" />
                 <img
                   v-if="isGrid && thumbOf(f.vpath, f.name)"
                   class="crow__thumb"
@@ -1098,6 +1098,8 @@ async function deleteCombo() {
 .combo__all { cursor: pointer; }
 .combo__all input { accent-color: var(--l-primary); width: 15px; height: 15px; margin: 0; }
 .combo__sel { color: var(--l-primary); font-weight: 600; }
+/* 工具条里的 label / 计数与 LnBtn、输入框统一 32px,不再靠文字自然行高。 */
+.combo__tbtn { display: inline-flex; align-items: center; min-height: 32px; }
 .combo__hint { color: var(--l-text-dim); }
 /* 输入框与按钮同高,避免一条工具条里出现 44px 与 32px 两种控件。 */
 .combo__toolbar--embedded .combo__filter :deep(.ln-input__el) { min-height: 32px; }

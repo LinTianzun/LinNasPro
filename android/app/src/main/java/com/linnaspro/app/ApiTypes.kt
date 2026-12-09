@@ -21,6 +21,10 @@ data class PairClaimResult(
     val username: String,
     val role: String,
     val expiresIn: Int,
+    /** 该账号仍在使用默认密码:配对成功也要先弹改密页。 */
+    val mustChangePassword: Boolean = false,
+    /** 服务端是否处于多用户模式,决定重启后是否需要走登录页。 */
+    val multiUser: Boolean = false,
 ) {
     companion object {
         /** Parse claim response; missing token means failure (never store an empty credential). */
@@ -33,6 +37,8 @@ data class PairClaimResult(
                 username = o.optString("username"),
                 role = o.optString("role"),
                 expiresIn = o.optInt("expiresIn", 0),
+                mustChangePassword = o.optBoolean("mustChangePassword"),
+                multiUser = o.optBoolean("multiUser"),
             )
         }
     }

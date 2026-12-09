@@ -1,6 +1,8 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -85,6 +87,54 @@ func TestDeviceClearKeepsMeta(t *testing.T) {
 	}
 	if !d.blocked("1.2.3.4", "UA", "") {
 		t.Fatalf("blacklist should survive clear")
+	}
+}
+
+// S1 回归:公开分享 / 收集箱 / 配对入口不受设备黑名单约束,也不会记录匿名访客。
+// 修复前这三条路径没有 recordDevice,挂上统一公开链后必须同步豁免门禁。
+func TestPublicAPIExemptFromDeviceGate(t *testing.T) {
+	s := newPublicAPIServer(t)
+	const ip, ua = "198.51.100.77", "Blocked-Browser/1.0"
+	s.devices.update(deviceID(ip, ua), "被禁设备", true)
+	if !s.devices.blocked(ip, ua, "") {
+		t.Fatal("测试前置条件:该设备应已被禁止")
+	}
+
+	call := func(method, path string) int {
+		req := httptest.NewRequest(method, path, nil)
+		req.RemoteAddr = ip + ":1234"
+		req.Header.Set("User-Agent", ua)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	for _, c := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/share/nope"},
+		{http.MethodGet, "/api/inbox/nope"},
+		{http.MethodPost, "/api/inbox/nope/upload"},
+		{http.MethodGet, "/api/pair"},
+	} {
+		if got := call(c.method, c.path); got == http.StatusForbidden {
+			t.Fatalf("公开入口 %s %s 不应被设备门禁拦截, got %d", c.method, c.path, got)
+		}
+	}
+	// 保留管理段不能被前缀豁免顺手放过:它们仍要登录会话 + 设备门禁。
+	for _, path := range []string{"/api/inbox/archive", "/api/inbox/discard"} {
+		if got := call(http.MethodPost, path); got != http.StatusForbidden {
+			t.Fatalf("管理接口 %s 应仍被设备门禁拦截, got %d", path, got)
+		}
+	}
+	// 被禁设备访问普通 API 仍应被挡,证明黑名单本身生效。
+	if got := call(http.MethodGet, "/api/ls"); got != http.StatusForbidden {
+		t.Fatalf("普通 API 应仍被设备门禁拦截, got %d", got)
+	}
+	// 匿名访客不应写进设备管理列表(列表里只有被禁前记录的那一条元数据)。
+	if got := len(s.devices.list()); got != 0 {
+		t.Fatalf("公开入口不应记录匿名访客设备, got %d 条", got)
 	}
 }
 

@@ -4,6 +4,7 @@
 > 基线版本：服务端 1.18.35 / Android 2.4.4（vc215）/ Web 2.5.4。
 > 证据均带 `文件:行号`；「已修」指对照 2026-12-04 性能基线（`docs/PROJECT_PERFORMANCE_2026-12-04.md`）与 2026-11-30 设计评估（`docs/DESIGN_ASSESSMENT.md`、`docs/WEB_DESIGN_EVALUATION.md`）逐项核对当前代码的结果。
 > **复核更新（2026-12-07 晚）**：版本已推进至服务端 1.18.38 / Android 2.4.8（vc219）/ Web 2.5.7；T-01/T-03/T-04/T-07/T-28 等已落地，详见第八章复核记录。
+> **二次复核（2026-12-08）**：另分「整体 / 页面布局功能性能」两轮审查，定级 8 项 S 级问题已全部修复并发版（服务端 1.18.40 / Android 2.4.29（vc240）/ Web 2.5.10 未变），详见 §八「2026-12-08 二次复核整改」。本文基线版本仍是审计时点快照，不代表当前代码状态。
 >
 > **复核状态（2026-12-07 20:40）**：全文已按当前代码逐条复核，修订 15 处结论、8 处数字。
 > 标记：🟢 复核确认成立 · 🔧 复核后修订 · ❌ 复核后撤销。明细见 [附录 A](#附录-a复核修正明细)。
@@ -337,6 +338,8 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 | **T-41**（共存本机核查批） | **T-26（本机部分）**：`scripts/check-coexistence.ps1` 全绿（端口 52780/52781、数据目录 `linnaspro-data`、托盘图标、Android 引用 52780、`coexistence_test.go` 2 例）；`linNasPro-server-1.18.38` PE 子系统=2（GUI）且 sha256 与清单一致；`linNasPro-2.4.20-release.apk` sha256 OK、`android-version.json` 合法（2.4.20/vc231，12 条 history）；mDNS 类型 `_linnaspro._tcp` 与上游隔离。剩余真机项（mDNS 发现互见、托盘图标、双 APK 同机）需设备，未完成。 | `check-coexistence.ps1` ok；`go vet` 无输出；sha256 校验 OK |
 | **T-42**（T-16 按钮归一落地批） | **T-16**：18 个文件的动作按钮收敛到 `LnBtn`（ghost/primary/danger + `size="sm"`），裸 `<button>` 存量 372→295；各文件私有按钮样式（`.dpanel__op`/`.vdpanel__op`/`.sharecard__op`/`.tctask__op`/`.combo__tbtn`/`.med__retry`/`.dup__btn`/`.msg__fail-drop`/`.composer__select-x`/`.vl__eye`/`.vsitem__btn`/`.zp__crumb`/`.ovpanel__link`/`.bell__link`/`.search__recent-clear`/`.player-card__*` 等）删除，间距走 `--sp-*`。保留项：图标按钮、排序表头、ScopeRail 分段、checkbox 语义按钮、圆形播放控制条（视觉特殊，非动作按钮）。 | `vue-tsc` 无错；Vitest 55 文件 380 例全绿；`build:embed` 重建 dist（index.js 141.95KB / gzip 55.28KB） |
 | **T-43**（T-18 卡片归一第二批） | **T-18**：`StorageOverviewTab` 存储库卡（`<article class="stv__libcard">`）与骨架卡收敛到 `LnCard`（数据卡加 `interactive` 悬停抬升），删除自维护的 surface/描边/圆角/阴影四件套，类只留布局（flex column gap）；`SearchView` 移动端 `.scard` 硬编码 `border-radius: 12px` 收敛到 `var(--radius-md)`（离格字面量清零）。保留项：媒体网格卡（radius-md 网格语言）、密码卡（radius 20px 视觉签名）、登录卡——均为有意保留。 | `vue-tsc` 无错；Vitest 55 文件 380 例全绿；`build:embed` 重建 dist（index.js 141.95KB / gzip 55.29KB） |
+| **T-44**（媒体播放 P1+P2 与门禁批） | **P1**：媒体库页内视频 / 图片态加 `N`/`P`/`Home`/`End` 队列键盘导航（视频另加 `[` `]` 调字幕偏移），4 个切换按钮补 `data-testid`（`media-vid-prev` / `media-vid-next` / `media-img-prev` / `media-img-next`），e2e 不再靠 `title` 文案定位；`media.videoPrefs` 4→7 字段（`subOff`/`subLabel`/`subDelay`），字幕轨与偏移随片源沿用，`vidPickTrack()` 显式选轨写偏好（默认轨点第 1 条时下标不变、watcher 不触发）；`useImageStage.ts` 导出 `preloadRadius()` 按 Network Information API 降级（`saveData`/2G→0、3G→1、其余→2）；`pushPlayerHistory()` + `popstate` 让浏览器后退先退出播放态。**P2**：合并 `year`/`month` 双 watcher（改年份只发一次列表请求）；新增真实帧率门禁（400 项滚动 800ms，rAF 采样均帧 <40ms / p95 <80ms / 帧数 >20）、断点横向溢出门禁（375/768/1440 下 `scrollWidth - clientWidth` ≤1）、主题对比度门禁（深色 + `cloud`，正文 ≥4.5 / 辅助 ≥3）；`.combo__tbtn` `min-height: 32px`（原 23px，与同排控件不齐）、`--l-border`/`--l-green` 补别名、`--page-max-fluid` 上限 1613→1600；**T-16 棘轮基线 373→317**（373 留了 56 个空位，等于没锁住）。 | Vitest 60 文件 419 例、Playwright 全量 191 例全绿；`vue-tsc -b` 无错 |
+
 
 > **T-05 选型说明**：最初候选是「短时效签名 URL」与「`?token=` 加 TTL + 来源绑定」。两者都要新增签名密钥与过期逻辑，且 Android 外部播放器、旧书签仍得留 query 兜底，收益有限。改走 **HttpOnly Cookie** 的好处是令牌彻底离开 URL（历史/referrer/代理日志都不留痕），且不改动任何媒体接口签名；代价是需要一条 CSRF 边界规则——**Cookie 只对 GET/HEAD 生效**，写操作必须带 `X-Token`，这条已由 `TestMediaCookieIgnoredOnWriteMethods` 钉死。
 
@@ -394,4 +397,25 @@ Android：120 处 contentDescription、18 处 48dp；`A11yTest.kt` 单测存在�
 
 ---
 
-*生成：2026-12-07 审计会话（服务端 / Web / Android 三端全量静态审核 + 构建测试实测）；2026-12-07 20:40 按当前代码复核修订。*
+## 九、2026-12-08 二次复核整改（S 级清零）
+
+两轮追加审查（整体一致性 / 页面布局功能性能）由软件团队三维度并行完成：架构师查文档与布局、工程师查代码漏洞与功能、QA 做实测。所有 P0/P1 结论均经主理人独立复核。**8 项 S 级已全部修复并发版**（服务端 1.18.40 / Android 2.4.29（vc240）/ Web 2.5.10 无 UI 源码改动故未升）。
+
+| ID | 问题 | 修复 | 证据 |
+|---|---|---|---|
+| S1 | 公开接口绕过限流：更具体 pattern 优先于 `/api/` 链 | 新增 `publicAPI()` 统一链（限流→审计→设备→日志，无 withToken），7 条公开接口改挂；同步豁免分享/收集箱设备门禁（并排除 archive/discard 管理段） | `api.go:164-175,196`；`devices.go:355-375` |
+| S2 | 回收站上限升级默认值错误（上轮 T-03 引入） | 缺 `trashMaxMB` 键→0（不限制）、负值→0、新装→10240 | `config_store.go:47-59` |
+| S3 | Android 扫码只写 token 不写全套会话 | 新增 `ScannedPairing.saveClaimedSession()`：`setSession` + 角色 + mustChangePassword + saveSessionMeta | `ScannedPairing.kt` |
+| S4 | 扫码 claim 在主线程跑阻塞网络 | `withContext(Dispatchers.IO)` 包住 `client.claimPair()` | `MainActivity.kt:111` |
+| S5 | 二维码 TLS 指纹解析后丢弃 | `applyFingerprint()` pin + 一次性 trust manager（claim 阶段 baseUrl 未切） | `ScannedPairing.kt`、`TlsTrust.trustManagerFor()` |
+| S6 | WebDAV 非恒定时间比较 + query token 写方法 + 无限流 | `subtleEqual`；`?token=` 仅读方法；`/dav/` 挂限流 | `webdav.go:30-42,93`；`api.go:160` |
+| S7 | 写操作可纯 `?token=` 鉴权 | `withToken` 的 query 兜底限定 GET/HEAD | `api.go:343` |
+| S8 | 禁用用户旧会话仍可用 | `Get()`/`userDisabled()` 拒绝 Disabled=true，`authorize()` 纵深校验；空 UserID 不受影响 | `security.go:389,643` |
+
+**QA 两轮验证**：Round 1 三端全量（server 592 测试函数、Android 713 例 0 失败、web 类型检查）；Round 2 针对 S1 设备门禁回归复验。S1 首次修复曾引入「分享链接被拉黑设备 403」回归，Round 2 查出后已修（含 archive/discard 保留段精确化）。测试质量两处弱点也已改：删掉读源码字符串的假测试、429 改真实高频请求。
+
+**残留（未修，供决策）**：① S8 禁用态目前无 API 写入路径（`handleUsersUpdate` 只接受 password/role），需手工改 `users.json`；② `userDisabled()` 对查不到用户放行（备份恢复导致 users.json 与 sessions.json 不一致时旧 token 可用）；③ `deviceGateExempt` 是黑名单式，未来新增 `/api/inbox/*` 管理接口需同步排除；④ e2e 曾实测 173/178，5 红全是测试过时（选择器 `.tctask__op` vs `.tctask__ops`、combo 按钮数），已修测试后 178/178 全绿；⑤ 测试规模数字失准：实测 Vitest 55 文件 380 例、server 131 文件 583 函数（上轮后再增）、Android 112 文件、e2e 27 spec/178 例。
+
+---
+
+*生成：2026-12-07 审计会话（服务端 / Web / Android 三端全量静态审核 + 构建测试实测）；2026-12-07 20:40 按当前代码复核修订；2026-12-08 追加二次复核整改章节。*

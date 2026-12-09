@@ -281,6 +281,10 @@ func (s *Server) handlePairClaim(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"token": sess.Token, "username": sess.Username, "role": sess.Role,
 		"expiresIn": int(s.auth.idle / time.Second),
+		// 手机端配对成功后要一次写全套会话:默认密码标记决定要不要立刻弹改密,
+		// multiUser 决定重启后是否走登录页(老客户端忽略这两个字段即可)。
+		"mustChangePassword": s.auth.MustChangePasswordFor(e.userID),
+		"multiUser":          s.auth.MultiUser(),
 	})
 }
 

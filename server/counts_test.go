@@ -72,3 +72,28 @@ func TestCountsRouteVisibleToNonAdmin(t *testing.T) {
 		t.Fatal("viewer/user 也应能读左栏计数")
 	}
 }
+
+// 回收站保留策略必须随 /api/counts 下发:前端曾把 30 天写死,
+// 管理员改成 7 天后倒计时仍按 30 天算,填 0(不自动清理)时还会显示永远不会到的倒计时。
+func TestHandleCountsCarriesTrashPolicy(t *testing.T) {
+	s := newFilesKindTestServer(t)
+	s.cfg.TrashRetentionDays = 7
+	s.cfg.TrashMaxMB = 512
+	code, body := callCounts(t, s)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d", code)
+	}
+	if body.TrashRetentionDays != 7 {
+		t.Fatalf("trashRetentionDays = %d, want 7", body.TrashRetentionDays)
+	}
+	if body.TrashMaxMB != 512 {
+		t.Fatalf("trashMaxMB = %d, want 512", body.TrashMaxMB)
+	}
+
+	// 0 = 不自动清理,必须原样透传(不能被当成「缺省」替换回默认 30)。
+	s.cfg.TrashRetentionDays = 0
+	_, body = callCounts(t, s)
+	if body.TrashRetentionDays != 0 {
+		t.Fatalf("0 表示不自动清理,应透传 0,得到 %d", body.TrashRetentionDays)
+	}
+}

@@ -66,7 +66,7 @@
 
   /* ---- 布局 ---- */
   --page-max: 1280px;
-  --page-max-fluid: clamp(1120px, 84vw, 2160px);
+  --page-max-fluid: clamp(1120px, 92vw, 2400px);
 
   /* ---- 品牌点缀色(跨主题不变) ---- */
   --l-mint: #79E2B6;

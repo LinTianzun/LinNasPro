@@ -263,6 +263,10 @@ export interface CountsResult {
   shares: number
   trash: number
   files: number
+  /** 回收站保留天数;0 = 不自动清理。旧服务端可能缺这个字段,前端按缺省处理。 */
+  trashRetentionDays?: number
+  /** 回收站容量上限(MB);0 = 不限制。 */
+  trashMaxMB?: number
 }
 
 export function counts(): Promise<CountsResult> {

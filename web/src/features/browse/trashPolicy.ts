@@ -1,0 +1,36 @@
+// 回收站保留策略的纯逻辑:剩余天数文案与策略说明。
+//
+// 为什么单独抽出来:保留天数来自 /api/counts 的 trashRetentionDays(设置页可改,
+// 0 = 不自动清理),以前在 BrowseView 里写死 30 天,管理员改成 7 天后倒计时仍按
+// 30 算、填 0 时还会显示一个永远不会到的倒计时。抽成纯函数后可以直接用单测钉住
+// 「0 不显示倒计时」「按传入天数算」两条语义,不必挂载四千行的组件。
+
+/** 默认保留天数,与服务端 defaultTrashRetentionDays 一致(旧服务端不带字段时兜底)。 */
+export const DEFAULT_TRASH_RETENTION_DAYS = 30
+
+/**
+ * 单条回收站内容的剩余时间文案。
+ * @param trashedAt 删除时间(Unix 秒);缺省返回占位符。
+ * @param retentionDays 保留天数,0 表示不自动清理。
+ * @param now 当前时间(毫秒),便于测试注入。
+ */
+export function remainText(trashedAt?: number, retentionDays = DEFAULT_TRASH_RETENTION_DAYS, now = Date.now()): string {
+  if (!trashedAt) return '—'
+  // 0 = 不自动清理:不存在「剩余」这回事,不能倒计时。
+  if (!retentionDays) return '长期保留'
+  const elapsedDays = (now / 1000 - trashedAt) / 86400
+  const days = Math.ceil(retentionDays - elapsedDays)
+  return days > 0 ? `${days} 天` : '即将清理'
+}
+
+/** 回收站顶部的策略说明。 */
+export function trashPolicyText(retentionDays: number): string {
+  return retentionDays
+    ? `保留 ${retentionDays} 天,到期自动清理`
+    : '不自动清理,文件会一直保留到手动删除'
+}
+
+/** 列表头文案:不自动清理时「剩余」不成立,改成「保留」。 */
+export function remainHeader(retentionDays: number): string {
+  return retentionDays ? '剩余' : '保留'
+}

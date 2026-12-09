@@ -153,9 +153,13 @@ export function vaultLs(vt: string, path: string): Promise<VaultEntry[]> {
   return api(`/api/vault/ls?path=${encodeURIComponent(path)}`, vtOpts(vt))
 }
 
-/** 上传一个文件到保险箱(原始字节;同名自动加序号)。 */
-export function vaultUpload(vt: string, path: string, name: string, blob: Blob, signal?: AbortSignal): Promise<{ name: string; path: string; size: number }> {
-  return api(`/api/vault/upload?path=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}`, vtOpts(vt, {
+/**
+ * 上传一个文件到保险箱(原始字节;同名自动加序号)。
+ * purpose='cover' 时服务端把它写进封面专用文件夹(保险箱里不显示),path 被忽略。
+ */
+export function vaultUpload(vt: string, path: string, name: string, blob: Blob, signal?: AbortSignal, purpose?: 'cover'): Promise<{ name: string; path: string; size: number }> {
+  const extra = purpose ? `&purpose=${purpose}` : ''
+  return api(`/api/vault/upload?path=${encodeURIComponent(path)}&name=${encodeURIComponent(name)}${extra}`, vtOpts(vt, {
     method: 'POST',
     rawBody: blob,
     signal,
@@ -167,7 +171,7 @@ export function vaultMkdir(vt: string, path: string): Promise<{ path: string }> 
 }
 
 export function vaultDelete(vt: string, path: string): Promise<{ ok: boolean }> {
-  return api('/api/vault/delete', vtOpts(vt, { method: 'POST', body: { path } }))
+  return api('/api/vault/delete', vtOpts(vt, { method: 'POST', body: { path, paths: [path] } }))
 }
 
 /** 从存储库导入到保险箱。dest 为保险箱内相对目录(""=根)。 */
@@ -246,4 +250,39 @@ export function vaultRawUrl(vt: string, path: string, dl = false): string {
 /** 保险箱图片 / 视频缩略图地址(需已解锁会话 vt)。 */
 export function vaultThumbUrl(vt: string, path: string, w = 320): string {
   return streamUrl(`/api/vault/thumb?w=${w}&path=${encodeURIComponent(path)}&vt=${encodeURIComponent(vt)}`)
+}
+
+// ---------------- 重复文件扫描(保险箱内部) ----------------
+export interface VaultDupFile {
+  path: string
+  name: string
+  size: number
+}
+export interface VaultDupGroup {
+  size: number
+  hash: string
+  files: VaultDupFile[]
+  waste: number
+}
+export interface VaultDupStatus {
+  running: boolean
+  done: boolean
+  scanned: number
+  total: number
+  current: string
+  files: number
+  groups: VaultDupGroup[]
+  startedAt: number
+  finishedAt: number
+  error: string
+}
+
+/** 启动后台重复扫描(一次只允许一个)。 */
+export function vaultDupScan(vt: string): Promise<{ started: boolean }> {
+  return api('/api/vault/dupes/scan', vtOpts(vt, { method: 'POST' }))
+}
+
+/** 查询扫描进度与结果。 */
+export function vaultDupStatus(vt: string): Promise<VaultDupStatus> {
+  return api('/api/vault/dupes', vtOpts(vt))
 }

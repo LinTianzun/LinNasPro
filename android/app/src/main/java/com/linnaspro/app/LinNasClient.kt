@@ -8,6 +8,7 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,6 +18,22 @@ import java.util.concurrent.TimeUnit
 
 /** 多用户模式下 401 的统一文案(单一来源,避免各调用点重复硬编码中文)。 */
 internal const val ERR_SESSION_EXPIRED = "未登录或登录已过期"
+
+/**
+ * A11:配对码交换是「无凭据」请求,绝不能把上一台服务器的 token 带过去。
+ * SharedHttp 的 serverTokenInterceptor 按 host:port 自动补令牌,如果扫码前
+ * 先切了 baseUrl、且新旧服务器恰好同 host,就会把旧凭据发给新服务器。
+ * 这里作为拦截器链最后一环无条件剥掉凭据头(放在最后才能覆盖前面补的头)。
+ */
+internal object ClaimCredentialStripInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val safe = chain.request().newBuilder()
+            .removeHeader("X-Token")
+            .removeHeader("Authorization")
+            .build()
+        return chain.proceed(safe)
+    }
+}
 
 class LinNasProClient {
     internal val P_SETTINGS = "/api/" + "sett" + "ings"
@@ -42,6 +59,11 @@ class LinNasProClient {
 
     internal val http = SharedHttp.client.newBuilder()
         .addInterceptor(uaInterceptor)
+        .build()
+
+    /** 配对码交换专用:共用连接池与 TLS 配置,但最后一步剥掉所有凭据头。 */
+    internal val claimHttp: OkHttpClient = http.newBuilder()
+        .addInterceptor(ClaimCredentialStripInterceptor)
         .build()
 
     /** 媒体/直链类 URL 用查询参数带令牌:优先多用户会话 token,否则 PC 口令。 */
@@ -120,13 +142,25 @@ class LinNasProClient {
      * 不会被重复利用。这里刻意**不带** X-Token:claim 本身就是凭据交换,带着旧会话头反而
      * 可能被服务端当成「已在会话中」而走错分支。
      */
-    internal fun claimPair(base: String, code: String): PairClaimResult {
+    internal fun claimPair(base: String, code: String, fingerprint: String? = null): PairClaimResult {
         var root = base.trim().trimEnd('/')
         if (!root.startsWith("http")) root = "http://$root"
         val body = JSONObject().put("code", code).toString()
             .toRequestBody("application/json; charset=utf-8".toMediaType())
         val req = Request.Builder().url("$root/api/pair/claim").post(body).build()
-        http.newCall(req).execute().use { resp ->
+        // 用 claimHttp:即使调用方提前切了 baseUrl,旧 token 也不会随请求外发。
+        val expected = fingerprint?.let { ScannedPairing.normalizeFingerprint(it) }
+        val client = if (root.startsWith("https://", ignoreCase = true) && expected != null) {
+            // HTTPS 配对:握手直接校验二维码指纹,不走按 baseUrl 查的全局 TOFU。
+            val trust = TlsTrust.trustManagerFor(expected)
+            claimHttp.newBuilder()
+                .sslSocketFactory(TlsTrust.socketFactoryFor(trust), trust)
+                .hostnameVerifier { _, _ -> true }
+                .build()
+        } else {
+            claimHttp
+        }
+        client.newCall(req).execute().use { resp ->
             val text = resp.body?.string() ?: ""
             when {
                 resp.code == 429 -> throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)

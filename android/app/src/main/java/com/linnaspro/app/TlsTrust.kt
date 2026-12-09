@@ -97,6 +97,40 @@ object TlsTrust {
     }
 
     /**
+     * 扫码配对的一次性信任管理器:只认二维码声明的指纹,不读也不写全局 TOFU 记录。
+     *
+     * claim 阶段 ServerConfig.baseUrl 必须保持旧值(否则会把旧 token 发给新服务器),
+     * 常规 trustManager 因此会用旧的 host:port 查固定指纹——对不上就拒绝、或对上了
+     * 还会把新证书固定到旧 key 上。这里改用二维码里已声明的指纹直接校验握手。
+     */
+    fun trustManagerFor(expectedFingerprint: String): X509TrustManager = object : X509TrustManager {
+        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+
+        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+            val leaf = chain?.firstOrNull()
+                ?: throw CertificateException(LinNasProApp.instance?.getString(R.string.tls_no_certificate) ?: "server sent no certificate")
+            leaf.checkValidity()
+            val actual = fingerprint(leaf)
+            if (!actual.equals(expectedFingerprint, ignoreCase = true)) {
+                throw SSLPeerUnverifiedException(
+                    LinNasProApp.instance?.getString(
+                        R.string.tls_fingerprint_mismatch, colonForm(expectedFingerprint), colonForm(actual),
+                    ) ?: "Certificate fingerprint mismatch: expected ${colonForm(expectedFingerprint)}, got ${colonForm(actual)}",
+                )
+            }
+        }
+
+        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+    }
+
+    /** 用指定信任管理器构造 SSL socket 工厂(配对 claim 专用)。 */
+    fun socketFactoryFor(trust: X509TrustManager): SSLSocketFactory {
+        val ctx = SSLContext.getInstance("TLS")
+        ctx.init(null, arrayOf<TrustManager>(trust), SecureRandom())
+        return ctx.socketFactory
+    }
+
+    /**
      * 让 OkHttp 使用 TOFU 校验。
      *
      * hostnameVerifier 放宽为「只要指纹对就认」:自签证书的 SAN 是签发生成时的 IP,

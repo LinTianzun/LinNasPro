@@ -264,6 +264,15 @@ const seriesBusy = ref(false)
 const currentSeries = computed(() => series.value.find((s) => s.id === seriesId.value))
 const inSeries = computed(() => String(scope.value).startsWith('s:'))
 const seriesFilter = ref('')
+/** 系列内分类(与「我的合集」一致:全部 / 文件夹 / 视频 / 图片 / 音乐)。 */
+const seriesKind = ref<'all' | 'dir' | 'video' | 'image' | 'audio'>('all')
+const SERIES_KINDS = [
+  { key: 'all', label: '全部', icon: 'grid' },
+  { key: 'dir', label: '文件夹', icon: 'folder' },
+  { key: 'video', label: '视频', icon: 'video' },
+  { key: 'image', label: '图片', icon: 'image' },
+  { key: 'audio', label: '音乐', icon: 'music' },
+] as const
 /** 封面候选弹窗(从当前系列里挑一张图作封面) */
 const coverPickOpen = ref(false)
 const coverPickLoading = ref(false)
@@ -360,12 +369,16 @@ function synthEntry(p: string): VaultEntry {
 /** 系列内搜索:只看名字与所在目录,保持排列顺序。 */
 const seriesEntries = computed(() => {
   const q = seriesFilter.value.trim().toLocaleLowerCase()
-  if (!q) return seriesRawEntries.value
-  return filterSeriesEntries(seriesRawEntries.value, seriesFilter.value)
+  let out = q ? filterSeriesEntries(seriesRawEntries.value, seriesFilter.value) : seriesRawEntries.value
+  const k = seriesKind.value
+  if (k !== 'all') {
+    out = out.filter((e) => (k === 'dir' ? e.isDir : !e.isDir && fileKind(e.name) === k))
+  }
+  return out
 })
 
 /** 拖拽重排只在系列内、且没有搜索过滤时开放(过滤后的下标和真实顺序对不上)。 */
-const reorderable = computed(() => inSeries.value && !seriesFilter.value.trim())
+const reorderable = computed(() => inSeries.value && !seriesFilter.value.trim() && seriesKind.value === 'all')
 
 function seriesIndexOf(pth: string): number {
   return seriesEntries.value.findIndex((e) => e.path === pth)
@@ -374,6 +387,7 @@ watch(
   () => scope.value,
   () => {
     seriesFilter.value = ''
+    seriesKind.value = 'all'
   },
 )
 /** 「添加保险箱里的文件」浏览器:当前目录 + 条目 + 勾选(目录带结尾 /) */
@@ -1786,16 +1800,32 @@ useHotkeys(
         </div>
         <div class="vault__ops">
           <LnBtn v-if="scope === 'series'" variant="primary" size="sm" icon="plus" data-testid="series-create" @click="openCreateSeries">新建系列</LnBtn>
+          <LnBtn v-if="inSeries" variant="primary" size="sm" icon="plus" data-testid="series-add-content" @click="openSeriesBrowser">添加内容</LnBtn>
           <div class="vault__seg">
             <button class="vault__seg-btn" data-testid="vault-view-list" :class="{ 'vault__seg-btn--on': view === 'list' }" type="button" title="列表" @click="setView('list')"><LnIcon name="list" :size="15" /></button>
             <button class="vault__seg-btn" data-testid="vault-view-grid" :class="{ 'vault__seg-btn--on': view === 'grid' }" type="button" title="网格" @click="setView('grid')"><LnIcon name="grid" :size="15" /></button>
           </div>
-          <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
-          <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="openImportFromLib">导入加密</LnBtn>
-          <LnBtn variant="primary" size="sm" icon="upload" @click="pickFiles">上传加密</LnBtn>
+          <template v-if="!inSeries">
+            <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
+            <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="openImportFromLib">导入加密</LnBtn>
+            <LnBtn variant="primary" size="sm" icon="upload" @click="pickFiles">上传加密</LnBtn>
+          </template>
           <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
         </div>
       </div>
+        <div v-if="inSeries" class="vkind" role="group" aria-label="系列内容分类">
+          <button
+            v-for="c in SERIES_KINDS"
+            :key="c.key"
+            type="button"
+            class="vkind__chip"
+            :class="{ 'vkind__chip--on': seriesKind === c.key }"
+            :data-testid="'series-kind-' + c.key"
+            @click="seriesKind = c.key"
+          >
+            <LnIcon :name="c.icon" :size="14" />{{ c.label }}
+          </button>
+        </div>
 
         <div class="vault__body">
         <div v-if="error" class="vault__error">{{ error }}</div>
@@ -1821,16 +1851,6 @@ useHotkeys(
                 {{ it.paths.length }} 项<template v-if="it.updatedAt"> · {{ fmtTime(it.updatedAt) }}</template>
               </p>
               <div class="vser__acts" @click.stop>
-                <button
-                  v-if="inSeries && seriesId"
-                  class="vser__act"
-                  type="button"
-                  title="添加保险箱里的文件"
-                  data-testid="series-add-browse"
-                  @click="openSeriesBrowser"
-                >
-                  <LnIcon name="plus" :size="15" />
-                </button>
                 <button class="vser__act" type="button" title="设置封面" data-testid="series-cover-set" @click="openCoverPick(it)">
                   <LnIcon name="image" :size="15" />
                 </button>
@@ -2502,7 +2522,7 @@ useHotkeys(
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.vser__meta { margin: 0; font-size: var(--fs-xs); color: var(--l-ink-3); }
+.vser__meta { margin: 0; font-size: var(--fs-xs); color: var(--l-text-dim); }
 .vser__acts { display: flex; gap: var(--sp-1); margin-top: auto; }
 .vser__act {
   display: inline-grid;
@@ -2528,7 +2548,7 @@ useHotkeys(
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-pill);
   background: var(--l-surface);
-  color: var(--l-ink-3);
+  color: var(--l-text-dim);
 }
 .vault__find:focus-within { border-color: var(--l-primary); color: var(--l-primary); }
 .vault__find-input {
@@ -2542,7 +2562,7 @@ useHotkeys(
   font-size: var(--fs-sm);
 }
 .vault__find-input::-webkit-search-cancel-button { display: none; }
-.vrow__grip { display: inline-flex; color: var(--l-ink-3); cursor: grab; margin-right: -6px; }
+.vrow__grip { display: inline-flex; color: var(--l-text-dim); cursor: grab; margin-right: -6px; }
 .vrow--grab { opacity: 0.45; }
 .vrow--over { box-shadow: inset 0 2px 0 var(--l-primary); }
 .vrow__order { display: inline-flex; gap: 2px; flex: none; }
@@ -2578,7 +2598,7 @@ useHotkeys(
 .cpm__now { display: flex; gap: var(--sp-3); align-items: flex-start; }
 .cpm__nowtext { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
 .cpm__title { margin: 0; font-weight: 650; color: var(--l-text); }
-.cpm__hint { margin: 0; font-size: var(--fs-xs); color: var(--l-ink-3); line-height: 1.5; }
+.cpm__hint { margin: 0; font-size: var(--fs-xs); color: var(--l-text-dim); line-height: 1.5; }
 .cpm__colors { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
 .cpm__swatch {
   width: 26px;
@@ -2597,7 +2617,7 @@ useHotkeys(
 .cpm__swatch--sky { background: #8ecdf7; }
 .cpm__swatch--slate { background: var(--l-outline); }
 .cpm__url { display: flex; gap: var(--sp-2); align-items: center; }
-.cpm__sub { margin: var(--sp-1) 0 0; font-size: var(--fs-xs); color: var(--l-ink-3); }
+.cpm__sub { margin: var(--sp-1) 0 0; font-size: var(--fs-xs); color: var(--l-text-dim); }
 .cpm__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
@@ -2616,12 +2636,12 @@ useHotkeys(
 }
 .cpm__pick:hover { border-color: var(--l-primary); }
 .cpm__pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cpm__empty { margin: 0; font-size: var(--fs-sm); color: var(--l-ink-3); }
+.cpm__empty { margin: 0; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .vsempty {
   padding: var(--sp-4);
   border: var(--stroke) dashed var(--l-outline);
   border-radius: var(--radius-md);
-  color: var(--l-ink-3);
+  color: var(--l-text-dim);
   font-size: var(--fs-sm);
 }
 .serm {
@@ -2637,7 +2657,7 @@ useHotkeys(
 .serm__tip {
   margin: 0;
   font-size: var(--fs-xs);
-  color: var(--l-ink-3);
+  color: var(--l-text-dim);
 }
 .serm__item {
   display: flex;
@@ -2649,7 +2669,7 @@ useHotkeys(
   border-radius: var(--radius-sm);
   background: var(--l-surface);
   font-size: var(--fs-sm);
-  color: var(--l-ink);
+  color: var(--l-text);
   cursor: pointer;
 }
 .serm__item:hover {
@@ -2657,7 +2677,7 @@ useHotkeys(
 }
 .serm__count {
   font-size: var(--fs-xs);
-  color: var(--l-ink-3);
+  color: var(--l-text-dim);
 }
 .vault__aside {
   grid-column: 3;
@@ -2967,3 +2987,20 @@ useHotkeys(
   .vhead__h1 { font-size: var(--fs-xl); }
 }
 </style>
+/* 系列内分类 chip:与「我的合集」同款胶囊。 */
+.vkind { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-2); }
+.vkind__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-pill);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+}
+.vkind__chip:hover { color: var(--l-primary); border-color: var(--l-primary); }
+.vkind__chip--on { color: var(--l-primary); border-color: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface)); }

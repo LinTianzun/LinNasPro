@@ -13,8 +13,10 @@ const props = withDefaults(
     mode?: 'grid' | 'list'
     selected?: boolean
     current?: boolean
+    /** 显示勾选框:分享范围此前是四个 scope 里唯一不能多选的,批量撤销只能一条条点。 */
+    showFilters?: boolean
   }>(),
-  { mode: 'grid', selected: false, current: false },
+  { mode: 'grid', selected: false, current: false, showFilters: false },
 )
 
 const emit = defineEmits<{
@@ -22,6 +24,7 @@ const emit = defineEmits<{
   (e: 'open', row: AggRow): void
   (e: 'action', payload: { row: AggRow; key: string }): void
   (e: 'dragstart', payload: { row: AggRow; event: DragEvent }): void
+  (e: 'toggle-select', row: AggRow): void
 }>()
 
 /** 字段按「链接 / 有效期 / 下载 / 访问」固定顺序展示,列表模式里其余字段顺延在链接之后。 */
@@ -53,6 +56,9 @@ function onAction(key: string): void {
   >
     <!-- 列表模式:一行 = 链接 + 状态 / 有效期·下载·访问 / 操作,整行只排一次基线,不给每个按钮留首字母大写。 -->
     <div v-if="props.mode === 'list'" class="sharelist" @click="emit('select', props.row)" @dblclick="emit('open', props.row)">
+      <label v-if="props.showFilters" class="sharecard__check" @click.stop>
+        <input type="checkbox" :checked="props.selected" @change="emit('toggle-select', props.row)">
+      </label>
       <span class="sharelist__ic"><LnIcon name="link" :size="16" /></span>
       <span class="sharelist__main">
         <span class="sharelist__name" :title="props.row.name">{{ props.row.name }}</span>
@@ -91,7 +97,10 @@ function onAction(key: string): void {
         </button>
       </span>
     </div>
-    <div v-else class="sharecard" @click="emit('select', props.row)" @dblclick="emit('open', props.row)">
+    <label v-if="props.showFilters && props.mode !== 'list'" class="sharecard__check" @click.stop>
+      <input type="checkbox" :checked="props.selected" @change="emit('toggle-select', props.row)">
+    </label>
+    <div v-if="props.mode !== 'list'" class="sharecard" @click="emit('select', props.row)" @dblclick="emit('open', props.row)">
       <div class="sharecard__head">
         <span class="sharecard__ic"><LnIcon name="link" :size="18" /></span>
         <span class="sharecard__name" :title="props.row.name">{{ props.row.name }}</span>
@@ -130,6 +139,10 @@ function onAction(key: string): void {
 /* 选中态:描边 + outline,零 box-shadow(六主题一致)。 */
 .aggcard--sel { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
 .aggcard--cur { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
+/* 勾选框:网格模式浮在卡片左上;列表模式回到行内首列,避免压住 30px 图标。 */
+.sharecard__check { position: absolute; top: 6px; left: 6px; z-index: 2; cursor: pointer; }
+.sharecard__check input { accent-color: var(--l-primary); width: 17px; height: 17px; }
+.sharelist .sharecard__check { position: static; flex: none; display: inline-flex; align-items: center; margin-right: var(--sp-2); }
 .sharecard { display: flex; flex-direction: column; min-width: 0; padding: 13px 14px 12px; cursor: pointer; }
 .sharecard__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sharecard__ic { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none;

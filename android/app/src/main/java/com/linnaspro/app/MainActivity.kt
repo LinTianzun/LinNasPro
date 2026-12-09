@@ -101,21 +101,49 @@ class MainActivity : AppCompatActivity(), TabHost {
      * 权限不越权由服务端保证:claim 出来的会话继承签发二维码的那个账号(admin/user/viewer)。
      */
     private fun applyScannedServer(s: Discovery.Server) {
-        ServerConfig.baseUrl = s.baseUrl
         val code = s.pairCode
         if (code.isNullOrBlank()) {
+            val mismatch = ScannedPairing.applyFingerprint(s)
+            if (mismatch != null) {
+                toast(mismatch)
+                return
+            }
+            ServerConfig.baseUrl = s.baseUrl
             toast("已连接 ${s.ip}:${s.port}")
             connectAndLoad()
             return
         }
         lifecycleScope.launch {
             try {
-                val r = client.claimPair(s.baseUrl, code)
-                ServerConfig.token = r.token
+                // A11:baseUrl 在 claim 之前保持旧值。claimPair 用的是 claimHttp
+                // (末环剥掉 X-Token/Authorization),旧服务器凭据不会发给新地址。
+                // S4:claimPair 内部是阻塞 execute(),必须切到 IO 线程池。
+                val r = withContext(Dispatchers.IO) { client.claimPair(s.baseUrl, code, s.fingerprint) }
+                // S5:先按二维码指纹固定/校验,再切地址;指纹不符直接拒绝。
+                val mismatch = ScannedPairing.applyFingerprint(s)
+                if (mismatch != null) {
+                    toast(mismatch)
+                    return@launch
+                }
+                // S3:完整会话三元组 + 改密标记 + 多用户标记 + 持久化元数据。
+                ScannedPairing.saveClaimedSession(r, s.baseUrl)
                 toast(getString(R.string.ui_pair_connected_as, r.username.ifBlank { "?" }))
                 connectAndLoad()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: LockoutException) {
+                // 429 是服务端限流/配对码爆破保护,不是「码过期」。
+                toast(getString(R.string.pair_rate_limited, e.retryAfterSec))
+            } catch (e: javax.net.ssl.SSLException) {
+                // 含 SSLPeerUnverifiedException(指纹不一致):直接显示具体原因。
+                toast(e.message?.takeIf { it.isNotBlank() }
+                    ?: getString(R.string.pair_tls_fingerprint_mismatch, "", ""))
+            } catch (e: ApiException) {
+                // 401/400:码无效、已用过或格式错误。
+                toast(getString(R.string.ui_pair_code_expired))
+            } catch (e: java.io.IOException) {
+                // 纯网络异常(超时 / 连不上)与「码过期」是完全不同的处理动作。
+                toast(getString(R.string.ui_can_t_reach_the_server))
             } catch (e: Exception) {
                 toast(getString(R.string.ui_pair_code_expired))
             }

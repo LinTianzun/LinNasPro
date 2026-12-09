@@ -285,8 +285,11 @@ test.describe('QA 复验:合集工具条统一与误触保护', () => {
     const heights = await page.locator('#browse-combo-slot .combo__tbtn').evaluateAll((els) =>
       els.map((el) => Math.round(parseFloat(getComputedStyle(el).height))),
     )
-    expect(heights.length).toBeGreaterThan(2)
+    // 工具条实际只有「全选」label 与「已选 N 项」span 两个 .combo__tbtn,
+    // 其余控件用 LnBtn/LnInput;至少 2 个避免空数组导致高度一致性断言形同虚设。
+    expect(heights.length).toBeGreaterThanOrEqual(2)
     expect(new Set(heights).size).toBe(1)
+    // .combo__tbtn 是全选 label / 已选 span,现在与 LnBtn / 输入框统一为 32px。
     expect(heights[0]).toBe(32)
     const inputH = await page
       .locator('#browse-combo-slot .combo__filter .ln-input__el')

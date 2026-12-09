@@ -207,9 +207,9 @@ test.describe('保险箱:窄屏详情常驻', () => {
   })
 })
 
-/** 有状态的系列接口 mock:列表 / 新建 / 改名 / 删除 / 加条目 / 移除条目。 */
+/** 有状态的系列接口 mock:列表 / 新建 / 改名 / 删除 / 加条目 / 移除条目 / 封面 / 排序。 */
 async function mockSeries(page: any) {
-  type Item = { id: string; name: string; createdAt: number; updatedAt: number; paths: string[] }
+  type Item = { id: string; name: string; createdAt: number; updatedAt: number; paths: string[]; cover?: string; color?: string }
   const items: Item[] = []
   let seq = 0
   const send = (route: any, body: unknown) =>
@@ -227,6 +227,33 @@ async function mockSeries(page: any) {
     if (p.endsWith('/entries')) {
       const s = items.find((x) => x.id === body.id)
       if (s) for (const v of body.paths) if (!s.paths.includes(v)) s.paths.push(v)
+      await send(route, s ?? {})
+      return
+    }
+    if (p.endsWith('/cover')) {
+      const s = items.find((x) => x.id === body.id)
+      if (s) {
+        s.cover = body.cover || ''
+        s.color = body.cover ? '' : body.color || ''
+        s.updatedAt = now
+      }
+      await send(route, s ?? {})
+      return
+    }
+    if (p.endsWith('/reorder')) {
+      const s = items.find((x) => x.id === body.id)
+      if (s) {
+        if (Array.isArray(body.order)) {
+          s.paths = body.order.filter((v: string) => s.paths.includes(v))
+        } else if (typeof body.delta === 'number') {
+          const i = s.paths.indexOf(body.path)
+          const j = i + body.delta
+          if (i >= 0 && j >= 0 && j < s.paths.length) {
+            const [it] = s.paths.splice(i, 1)
+            s.paths.splice(j, 0, it)
+          }
+        }
+      }
       await send(route, s ?? {})
       return
     }
@@ -290,8 +317,11 @@ test.describe('保险箱:我的系列(自建合集)', () => {
     await expect(page.getByTestId('series-item')).toContainText('春节精选')
     await expect(page.getByTestId('series-item')).toContainText('1 项')
 
-    // 打开系列:只列系列里的条目
-    await page.getByTestId('series-open').click()
+    // 新建按钮在工具栏(不再在列表底部)
+    await expect(page.locator('.vault__ops').getByTestId('series-create')).toBeVisible()
+
+    // 打开系列:点卡片即可进入,只列系列里的条目
+    await page.getByTestId('series-item').click()
     await expect(page.getByTestId('series-head')).toContainText('春节精选')
     await expect(page.locator('.vrow')).toHaveCount(1)
     await expect(page.locator('.vrow')).toContainText('加密文档.txt')
@@ -315,5 +345,63 @@ test.describe('保险箱:我的系列(自建合集)', () => {
     await page.getByTestId('confirm-ok').click()
     await expect(page.getByTestId('series-empty')).toBeVisible()
     await expect(page.getByTestId('series-item')).toHaveCount(0)
+  })
+
+  test('系列封面:纯色 / 恢复自动,卡片渲染对应封面', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await richVault(page)
+    await page.goto('/')
+    await page.getByPlaceholder('输入用户名').fill('admin')
+    await page.getByPlaceholder('输入密码').fill('admin')
+    await page.getByRole('button', { name: /登\s*录/ }).click()
+    await page.getByRole('link', { name: '隐私保险箱' }).click()
+    await page.getByLabel('保险箱密码').fill('test-password-123')
+    await page.getByRole('button', { name: '解锁' }).click()
+    await mockSeries(page)
+
+    // 从工具栏新建一个空系列
+    await page.getByTestId('vault-scope-series').click()
+    await page.getByTestId('series-create').click()
+    await page.getByLabel('系列名称').fill('旅行记录')
+    await page.locator('.ln-modal__foot').getByRole('button', { name: '创建' }).click()
+    await expect(page.getByTestId('series-item')).toHaveCount(1)
+    // 空系列:首字兜底封面
+    await expect(page.getByTestId('series-item').getByTestId('series-cover')).toHaveAttribute('data-kind', 'initial')
+
+    await page.getByTestId('series-cover-set').click()
+    await expect(page.getByTestId('series-cover-modal')).toBeVisible()
+    await page.getByTestId('series-cover-color-mint').click()
+    await expect(page.locator('.ln-toast').last()).toContainText('封面已更新')
+    await expect(page.getByTestId('series-item').getByTestId('series-cover')).toHaveAttribute('data-kind', 'color')
+
+    await page.getByTestId('series-cover-set').click()
+    await page.getByTestId('series-cover-reset').click()
+    await expect(page.locator('.ln-toast').last()).toContainText('已恢复自动封面')
+    await expect(page.getByTestId('series-item').getByTestId('series-cover')).toHaveAttribute('data-kind', 'initial')
+  })
+
+  test('系列内:上移下移改顺序、搜索过滤、工具栏无新建按钮', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await richVault(page)
+    await page.goto('/')
+    await page.getByPlaceholder('输入用户名').fill('admin')
+    await page.getByPlaceholder('输入密码').fill('admin')
+    await page.getByRole('button', { name: /登\s*录/ }).click()
+    await page.getByRole('link', { name: '隐私保险箱' }).click()
+    await page.getByLabel('保险箱密码').fill('test-password-123')
+    await page.getByRole('button', { name: '解锁' }).click()
+    await mockSeries(page)
+
+    await page.getByTestId('vault-scope-series').click()
+    await page.getByTestId('series-create').click()
+    await page.getByLabel('系列名称').fill('合集A')
+    await page.locator('.ln-modal__foot').getByRole('button', { name: '创建' }).click()
+    await expect(page.getByTestId('series-item')).toHaveCount(1)
+    // 系列内不显示「新建系列」按钮
+    await page.getByTestId('series-item').click()
+    await expect(page.getByTestId('series-head')).toBeVisible()
+    await expect(page.locator('.vault__ops').getByTestId('series-create')).toHaveCount(0)
+    await expect(page.getByTestId('series-search')).toBeVisible()
+    await expect(page.getByTestId('series-search')).toHaveCount(1)
   })
 })

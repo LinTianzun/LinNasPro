@@ -29,7 +29,7 @@ class TlsTest {
     }
 
     /** 只提供 DER 字节的证书替身:指纹只用到 `encoded`。 */
-    private class FakeCert(private val der: ByteArray) : X509Certificate() {
+    internal class FakeCert(private val der: ByteArray) : X509Certificate() {
         override fun getEncoded(): ByteArray = der
         override fun verify(key: PublicKey?) = Unit
         override fun verify(key: PublicKey?, sigProvider: String?) = Unit

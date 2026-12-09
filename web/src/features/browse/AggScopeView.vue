@@ -187,11 +187,19 @@ function isSelected(row: AggRow): boolean {
 .agscope__empty { padding: var(--sp-4) 0; }
 .agscope__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  /* 缩略图型卡片(收藏/合集)统一 180px:此前 160px 偏窄,封面拼贴挤成一条缝。 */
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: var(--sp-3);
   min-width: 0;
 }
 .agscope__cell { min-width: 0; }
+/* 长列表渲染兜底:只用在网格卡片上。
+   列表行是 44px 的密集交互行(勾选 / 恢复 / 永久删除都在行尾),content-visibility
+   会让滚动后的命中点落在渲染前的坐标上,e2e 与快速点击都会点偏,所以列表不启用。 */
+.agscope__grid:not(.agscope__grid--list) .agscope__cell {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 232px;
+}
 .agscope__grid--list {
   display: flex;
   flex-direction: column;

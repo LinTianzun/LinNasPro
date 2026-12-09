@@ -44,6 +44,20 @@ func LoadConfig(dataDir string) (*Config, error) {
 	if err := json.Unmarshal(raw, cfg); err != nil {
 		return nil, err
 	}
+	// TrashMaxMB 是有意区分「新装」与「升级」的配置:新装默认 10240(10GB),
+	// 但老配置文件里没有这个键时必须按 0(不限制)解释——否则老用户升级后
+	// 回收站里超过 10GB 的内容会在 6 小时内被自动淘汰,等于数据损失。
+	// cfg 已预填默认值,json.Unmarshal 只覆盖存在的键,所以这里用原始 map 判断键。
+	var rawKeys map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &rawKeys); err != nil {
+		return nil, err
+	}
+	if _, present := rawKeys["trashMaxMB"]; !present {
+		cfg.TrashMaxMB = 0
+	} else if cfg.TrashMaxMB < 0 {
+		// 负值非法,按不限制处理,绝不能变成负数容量。
+		cfg.TrashMaxMB = 0
+	}
 	cfg.DataDir = dataDir // never trust persisted DataDir
 	migrated := false
 	if cfg.IdleLockMinutes <= 0 {

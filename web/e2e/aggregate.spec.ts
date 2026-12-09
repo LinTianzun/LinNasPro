@@ -296,11 +296,13 @@ test.describe('聚合范围的列表与网格切换', () => {
     await expect(page.getByTestId('select-all')).toHaveCount(1)
     await expect(page.getByTestId('trash-restore')).toHaveCount(1)
     await expect(page.getByTestId('trash-purge')).toHaveCount(1)
-    // 全选后「恢复选中项」可用
+    // 全选后底部多选条出现,恢复/永久删除都在浮条里(页头只留「清空回收站」)
     const restoreSel = page.getByTestId('trash-restore-selected')
-    await expect(restoreSel).toBeDisabled()
+    await expect(restoreSel).toHaveCount(0)
     await page.getByTestId('select-all').click()
+    await expect(page.getByTestId('selbar')).toBeVisible()
     await expect(restoreSel).toBeEnabled()
+    await expect(page.getByTestId('agg-batch-purge')).toBeVisible()
   })
 
   test('回收站范围:列表/网格切换真的改变 DOM 与排布', async ({ page }) => {

@@ -997,7 +997,7 @@ onUnmounted(() => {
 .set__fpval {
   display: block; padding: 8px 10px; border-radius: var(--radius-sm);
   background: var(--l-surface-high); font-family: ui-monospace, Consolas, monospace;
-  font-size: var(--fs-xs); word-break: break-all; color: var(--l-ink);
+  font-size: var(--fs-xs); word-break: break-all; color: var(--l-text);
 }
 .set__ok { color: var(--l-success); font-weight: 600; }
 .set__hint { margin: 8px 0 0; font-size: var(--fs-xs); color: var(--l-text-dim); line-height: 1.6; }

@@ -113,6 +113,29 @@ func TestQueryTokenStillAccepted(t *testing.T) {
 	}
 }
 
+// S7:?token= 只对 GET/HEAD 生效。写操作若也认它,URL 就能被跨站页面触发,
+// 等于绕开「媒体 Cookie 只给安全方法」的 CSRF 边界。
+func TestQueryTokenRejectedOnWriteMethods(t *testing.T) {
+	s, sess := newMediaCookieServer(t)
+	h := mediaHandler(s)
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
+		req := httptest.NewRequest(method, "/api/delete?token="+sess.Token, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s 仅带 ?token= 应 401, got %d", method, rec.Code)
+		}
+	}
+	// 已登录 Web 用户的写操作照旧带 X-Token,不能误伤。
+	req := httptest.NewRequest(http.MethodPost, "/api/delete", nil)
+	req.Header.Set("X-Token", sess.Token)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST X-Token 应放行, got %d", rec.Code)
+	}
+}
+
 // 无效 Cookie 必须 401,且不能因为「有 Cookie」就跳过校验。
 func TestMediaCookieRejectsBadToken(t *testing.T) {
 	s, _ := newMediaCookieServer(t)

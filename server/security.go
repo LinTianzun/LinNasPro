@@ -383,6 +383,19 @@ func (a *authStore) findByID(id string) *User {
 	return nil
 }
 
+// userDisabled 报告会话所属账号是否已被禁用。空 id(全局口令、开放模式)或
+// 查不到对应用户(老配对码签发的身份)一律返回 false,避免影响单用户形态与
+// 既有会话语义;这里只堵「明确被禁用」这一条。
+func (a *authStore) userDisabled(id string) bool {
+	if id == "" {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	u := a.findByID(id)
+	return u != nil && u.Disabled
+}
+
 func (a *authStore) nextUserIDLocked() string {
 	used := map[string]bool{}
 	for _, u := range a.users {
@@ -657,11 +670,20 @@ func (a *authStore) Get(tok string) *Session {
 		a.saveSessionsLocked()
 		return nil
 	}
-	s.LastSeen = now.Unix()
-	if u := a.findByID(s.UserID); u != nil {
-		s.Role = u.Role
-		s.Username = u.Username
+	// 用户被禁用后旧 token 必须立刻失效。这里**不删除**会话:重新启用同一账号后
+	// 原会话可以恢复,符合「禁用 = 临时停权」而不是「注销」的语义。
+	// UserID 为空 = 全局口令 / 开放模式(单用户),没有账号可查,不受影响。
+	if s.UserID != "" {
+		u := a.findByID(s.UserID)
+		if u != nil && u.Disabled {
+			return nil
+		}
+		if u != nil {
+			s.Role = u.Role
+			s.Username = u.Username
+		}
 	}
+	s.LastSeen = now.Unix()
 	// 限流:最多每 60 秒把 LastSeen 落盘一次,避免每个请求都写文件。
 	if now.Unix()-a.sessSavedAt >= 60 {
 		a.saveSessionsLocked()

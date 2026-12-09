@@ -24,10 +24,15 @@ func (s *Server) withWebDAVAuth(next http.Handler) http.Handler {
 
 		var sess *Session
 		token := r.Header.Get("X-Token")
-		if token == "" {
+		// ?token= 只给读类方法用(老播放器 / 直链场景)。WebDAV 写方法若也接受
+		// URL 里的口令,任何能诱导客户端发 PUT/MOVE 的页面都能改写文件(CSRF)。
+		// 写操作必须显式带 X-Token 或 BasicAuth。
+		if token == "" && webDAVReadMethod(r.Method) {
 			token = r.URL.Query().Get("token")
 		}
-		if s.cfg.Token != "" && token == s.cfg.Token {
+		// subtleEqual 是恒定时间比较(security.go):普通 == 会按首个不同字节提前
+		// 返回,响应时间可逐字节猜出全局口令。BasicAuth 分支同理。
+		if s.cfg.Token != "" && subtleEqual(token, s.cfg.Token) {
 			sess = &Session{Username: "admin", Role: "admin", Token: token}
 		} else if token != "" {
 			sess = s.auth.Get(token)
@@ -36,7 +41,7 @@ func (s *Server) withWebDAVAuth(next http.Handler) http.Handler {
 		if sess == nil {
 			username, password, ok := r.BasicAuth()
 			if ok {
-				if username == "token" && s.cfg.Token != "" && password == s.cfg.Token {
+				if username == "token" && s.cfg.Token != "" && subtleEqual(password, s.cfg.Token) {
 					sess = &Session{Username: "admin", Role: "admin", Token: password}
 				} else if authenticated, valid := s.auth.Authenticate(username, password, clientIP(r)); valid {
 					sess = authenticated

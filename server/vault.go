@@ -474,6 +474,18 @@ func (s *Server) handleVaultList(w http.ResponseWriter, r *http.Request) {
 		raw   string
 		enc   bool
 	}
+	// 被系列用作封面的文件不在文件列表里显示:封面是「系列的配图」,不该混进
+	// 用户的文件清单(旧版「从电脑选」上传的封面还留在保险箱目录里)。
+	coverPaths := map[string]bool{}
+	var coverSeries []vaultSeries
+	if s.vaultSeries != nil {
+		coverSeries = s.vaultSeries.list(currentUserName(r))
+	}
+	for _, sr := range coverSeries {
+		if strings.HasPrefix(sr.Cover, vaultSeriesCoverVaultPrefix) {
+			coverPaths[strings.TrimPrefix(sr.Cover, vaultSeriesCoverVaultPrefix)] = true
+		}
+	}
 	items := make([]listed, 0, len(ents))
 	displayCount := map[string]int{}
 	for _, e := range ents {
@@ -498,6 +510,9 @@ func (s *Server) handleVaultList(w http.ResponseWriter, r *http.Request) {
 			display, size, encrypted := vaultEntryInfo(mk, full, e.Name(), info)
 			it.enc = encrypted
 			it.entry = vaultEntry{Name: display, Size: size, ModTime: info.ModTime().Unix(), Encrypted: encrypted}
+		}
+		if !it.entry.IsDir && coverPaths[joinRel(rel, it.entry.Name)] {
+			continue
 		}
 		displayCount[it.entry.Name]++
 		items = append(items, it)
@@ -646,6 +661,7 @@ func (s *Server) handleVaultDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	defer zeroKeyBytes(vmk)
 	var req struct {
+		Path  string   `json:"path"`
 		Paths []string `json:"paths"`
 		Names []string `json:"names"`
 	}
@@ -654,6 +670,9 @@ func (s *Server) handleVaultDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list := append(append([]string{}, req.Paths...), req.Names...)
+	if req.Path != "" {
+		list = append(list, req.Path)
+	}
 	count := 0
 	for _, rel := range list {
 		abs, _, _, err := s.vaultLookup(rel, vmk)

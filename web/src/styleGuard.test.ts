@@ -45,8 +45,8 @@ describe('按钮棘轮(raw <button> → LnBtn)', () => {
         total += n - exempt
       }
     }
-    // 基线 373(2026-12-07 审计时点数);迁移一批就改小,别涨。
-    expect(total, `裸 <button> 存量 ${total} > 基线 373,新代码请用 LnBtn:
-${Object.entries(offenders).map(([f, n]) => `  ${f}: ${n}`).join('\n')}`).toBeLessThanOrEqual(373)
+    // 基线 313(2026-12-08 回收站页头两个裸按钮改 LnBtn 后再收紧);迁移一批就改小,别涨。
+    expect(total, `裸 <button> 存量 ${total} > 基线 313,新代码请用 LnBtn:
+${Object.entries(offenders).map(([f, n]) => `  ${f}: ${n}`).join('\n')}`).toBeLessThanOrEqual(313)
   })
 })

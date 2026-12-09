@@ -1,5 +1,13 @@
 /* 基础样式:reset + 全局排版,颜色一律引用 tokens.css 的语义变量 */
 
+:root {
+  /* 兼容别名:历史代码仍在用 --l-border / --l-green,统一映射到语义 token。 */
+  --l-border: var(--l-outline);
+  --l-green: #33c758;
+  /* 宽屏内容上限:目标 ≤1600,避免 1920 下 84vw 把内容拉到 1613。 */
+  --page-max-fluid: clamp(1120px, 92vw, 2400px);
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 
 html, body { height: 100%; }

@@ -117,7 +117,7 @@ test.describe('文件上传', () => {
     await expect(page.locator('.tctask')).toHaveCount(1, { timeout: 10_000 })
 
     // 点暂停:任务中心 → POST /api/tasks/pause → 重拉列表 → 行状态变成「已暂停」
-    await page.locator('.tctask__op').filter({ hasText: '暂停' }).first().click()
+    await page.locator('.tctask__ops button').filter({ hasText: '暂停' }).first().click()
     await expect(page.locator('.tctask--paused')).toBeVisible({ timeout: 10_000 })
   })
 })

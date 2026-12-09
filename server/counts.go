@@ -23,6 +23,12 @@ type countsResponse struct {
 	Shares      int            `json:"shares"`
 	Trash       int            `json:"trash"`
 	Files       int            `json:"files"`
+	// TrashRetentionDays 是回收站保留策略(天),0 = 不自动清理。
+	// 回收站页面要用它算「剩余 N 天」——以前前端写死 30,管理员改了设置后
+	// 倒计时与实际清理时机对不上(填 0 时还会显示一个永远不会到的倒计时)。
+	TrashRetentionDays int `json:"trashRetentionDays"`
+	// TrashMaxMB 是回收站容量上限(MB),0 = 不限制;前端用它显示「占用/上限」。
+	TrashMaxMB int `json:"trashMaxMB"`
 }
 
 // countKindsSQL 用一条 SQL 同时算出各类文件数。
@@ -107,6 +113,10 @@ func (s *Server) handleCounts(w http.ResponseWriter, r *http.Request) {
 	// /api/counts 是仪表盘轮询路径,回收站条目多时这里原本是纯浪费。
 	resp.Trash, _ = s.trashUsage()
 	// 回收站计数按 lib 列表遍历,lib 配置为空时也安全(返回 0)。
+	// 保留策略随同一个响应下发,前端不必为「剩余几天」再打一次 /api/settings
+	// (那个接口是管理员设置页用的,普通用户拿不到)。
+	resp.TrashRetentionDays = s.cfg.TrashRetentionDays
+	resp.TrashMaxMB = s.cfg.TrashMaxMB
 
 	writeJSON(w, 200, resp)
 }
