@@ -225,6 +225,7 @@
     <string name="vault_title">Vault</string>
     <string name="vault_hero_unlocked">Unlocked · %1$d items</string>
     <string name="vault_hero_hint">Encrypted and stored on your own disk</string>
+    <string name="vault_menu">Vault menu</string>
     <string name="vault_series_title">My series</string>
     <string name="vault_series_create">New series</string>
     <string name="vault_series_empty">No series yet</string>

@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -38,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -180,6 +185,7 @@ fun VaultScreen(
     onSeriesEntryOpen: (OrderedVaultItem) -> Unit = {},
     onSeriesEntryLongPress: (OrderedVaultItem) -> Unit = {},
     onSeriesEntryMore: (OrderedVaultItem) -> Unit = {},
+    onSeriesDrillTo: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
@@ -192,11 +198,11 @@ fun VaultScreen(
     ) {
         VaultTopBar(
             unlocked = unlocked,
+            // 层级交给面包屑表达,标题只写"当前这一层是谁",避免标题和面包屑重复同一串路径。
             title = when {
                 !unlocked -> stringResource(R.string.vault_title)
-                ui.seriesMode == 2 && ui.seriesDrill.isNotBlank() ->
-                    ui.seriesName + " / " + ui.seriesDrill.substringAfterLast('/')
-                ui.seriesMode == 2 -> ui.seriesName
+                ui.seriesMode != 0 -> ui.seriesName
+                path.isNotBlank() -> path.substringAfterLast('/')
                 else -> stringResource(R.string.vault_title)
             },
             inSeries = inSeries,
@@ -207,6 +213,16 @@ fun VaultScreen(
             onCreateFolder = onCreateFolder,
             onChangePassword = onChangePassword,
         )
+        if (unlocked && !inSeries && path.isNotBlank()) {
+            VaultBreadcrumb(path = path, onNavigate = onNavigatePath)
+        }
+        if (unlocked && ui.seriesMode == 2 && ui.seriesDrill.isNotBlank()) {
+            SeriesCrumbRow(
+                seriesName = ui.seriesName,
+                drill = ui.seriesDrill,
+                onPick = onSeriesDrillTo,
+            )
+        }
         // 锁定后整体让位给解锁面板:系列视图只存在于解锁状态,不能残留顶栏标题与按钮。
         if (!unlocked) {
             LockedPanel(onUnlock = onUnlock, modifier = Modifier.weight(1f))
@@ -251,7 +267,7 @@ fun VaultScreen(
         } else {
             Column(Modifier.weight(1f)) {
                 if (path.isBlank()) VaultHeroHeader(count = ui.items.size)
-                VaultBreadcrumb(path = path, onNavigate = onNavigatePath)
+                // 面包屑在顶栏下方统一渲染(见上),这里不再重复。
                 if (ui.hint.isNotBlank()) {
                     Text(
                         text = ui.hint,
@@ -321,6 +337,31 @@ private fun VaultBreadcrumb(path: String, onNavigate: (String) -> Unit) {
     }
 }
 
+/** 系列内的面包屑:系列名 › 子目录…;点某一段回到那层(空串 = 系列根)。 */
+@Composable
+private fun SeriesCrumbRow(seriesName: String, drill: String, onPick: (String) -> Unit) {
+    val colors = LocalLinNasColors.current
+    val segs = drill.trim('/').split('/').filter { it.isNotBlank() }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        CrumbChip(seriesName, false) { onPick("") }
+        segs.forEachIndexed { i, name ->
+            Icon(
+                painterResource(R.drawable.ic_chevron), null,
+                tint = colors.textDim.copy(alpha = 0.7f),
+                modifier = Modifier.size(12.dp),
+            )
+            CrumbChip(name, i == segs.lastIndex) { onPick(segs.take(i + 1).joinToString("/")) }
+        }
+    }
+}
+
 @Composable
 private fun CrumbChip(label: String, current: Boolean, onClick: () -> Unit) {
     val colors = LocalLinNasColors.current
@@ -355,10 +396,11 @@ private fun VaultTopBar(
     onChangePassword: () -> Unit,
 ) {
     val colors = LocalLinNasColors.current
+    var menuOpen by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+            .padding(start = 10.dp, top = 6.dp, end = 10.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HeaderIcon(R.drawable.ic_back, stringResource(R.string.action_back), colors.text, onBack)
@@ -371,17 +413,49 @@ private fun VaultTopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
-                .padding(start = 6.dp),
+                .padding(start = 4.dp),
         )
-        if (unlocked && !inSeries) {
-            HeaderIcon(R.drawable.ic_star, stringResource(R.string.vault_favorites_recent), colors.textDim, onFavorites)
-            // 「我的系列」入口放在工具栏:保险箱目录页可进,系列页里再由它返回目录。
-            HeaderIcon(R.drawable.ic_list, stringResource(R.string.vault_series_title), colors.textDim, onSeries)
-            HeaderIcon(R.drawable.ic_folder, stringResource(R.string.vault_new_folder), colors.textDim, onCreateFolder)
-            HeaderIcon(R.drawable.ic_gear, stringResource(R.string.vault_change_password), colors.textDim, onChangePassword)
+        // 顶栏只留「锁定」和「更多」两个动作,其余收进溢出菜单,避免一排圆钮把标题挤成一条缝。
+        if (unlocked) {
+            HeaderIcon(R.drawable.ic_lock, stringResource(R.string.action_lock), colors.textDim, onLock)
+            if (!inSeries) {
+                HeaderIcon(R.drawable.ic_more, stringResource(R.string.vault_menu), colors.textDim) { menuOpen = true }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                ) {
+                    VaultMenuItem(R.drawable.ic_star, stringResource(R.string.vault_favorites_recent), colors.text) {
+                        menuOpen = false
+                        onFavorites()
+                    }
+                    VaultMenuItem(R.drawable.ic_list, stringResource(R.string.vault_series_title), colors.text) {
+                        menuOpen = false
+                        onSeries()
+                    }
+                    VaultMenuItem(R.drawable.ic_folder, stringResource(R.string.vault_new_folder), colors.text) {
+                        menuOpen = false
+                        onCreateFolder()
+                    }
+                    VaultMenuItem(R.drawable.ic_gear, stringResource(R.string.vault_change_password), colors.text) {
+                        menuOpen = false
+                        onChangePassword()
+                    }
+                }
+            }
+        } else {
+            HeaderIcon(R.drawable.ic_lock, stringResource(R.string.action_lock), colors.textDim, onLock)
         }
-        HeaderIcon(R.drawable.ic_lock, stringResource(R.string.action_lock), colors.textDim, onLock)
     }
+}
+
+@Composable
+private fun VaultMenuItem(icon: Int, label: String, textColor: Color, onClick: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    DropdownMenuItem(
+        text = { Text(label, color = textColor, fontSize = LinNasType.BODY_SMALL.sp) },
+        leadingIcon = { Icon(painterResource(icon), null, tint = colors.textDim, modifier = Modifier.size(19.dp)) },
+        onClick = onClick,
+    )
 }
 
 @Composable
@@ -390,14 +464,13 @@ private fun HeaderIcon(icon: Int, label: String, tint: Color, onClick: () -> Uni
     val interaction = rememberPressSource()
     Box(
         Modifier
-            .size(42.dp)
+            .size(40.dp)
             .linPressScale(interaction)
             .clip(CircleShape)
-            .background(colors.text.copy(alpha = 0.08f))
             .clickableNoRipple(onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+        Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
     }
 }
 
@@ -476,25 +549,24 @@ private fun VaultHeroHeader(count: Int) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp)
-            .shadow(8.dp, shape)
+            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp)
+            .shadow(6.dp, shape)
             .clip(shape)
             .background(
                 Brush.linearGradient(
                     listOf(
-                        colors.primary.copy(alpha = 0.22f),
-                        colors.surfaceHigh.copy(alpha = 0.96f),
-                        colors.ink.copy(alpha = 0.92f),
+                        colors.primary.copy(alpha = 0.20f),
+                        colors.surfaceHigh.copy(alpha = 0.94f),
                     ),
                 ),
             )
-            .border(1.dp, colors.primary.copy(alpha = 0.35f), shape)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .border(1.dp, colors.primary.copy(alpha = 0.26f), shape)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(46.dp)
+                .size(42.dp)
                 .clip(CircleShape)
                 .background(colors.primary.copy(alpha = 0.18f)),
             contentAlignment = Alignment.Center,
@@ -534,14 +606,14 @@ private fun VaultRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 14.dp, vertical = 3.dp)
             .linPressScale(interaction)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(linCardBackground())
             .border(
                 width = if (selected) 1.5.dp else 0.dp,
                 color = colors.primary,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
             )
             .combinedClickable(
                 interactionSource = interaction,

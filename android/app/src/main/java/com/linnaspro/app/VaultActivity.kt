@@ -171,6 +171,7 @@ class VaultActivity : AppCompatActivity() {
                     onSeriesEntryOpen = { o -> openSeriesEntry(o) },
                     onSeriesEntryLongPress = { o -> o.item.rel.takeIf { it != ".." }?.let { toggleVaultSelection(it) } },
                     onSeriesEntryMore = { o -> showSeriesEntryMenu(o) },
+                    onSeriesDrillTo = { d -> seriesDrillTo(d) },
                 )
             }
         }

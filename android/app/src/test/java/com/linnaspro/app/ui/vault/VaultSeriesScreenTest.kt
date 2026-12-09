@@ -61,9 +61,11 @@ class VaultSeriesScreenTest {
     }
 
     @Test
-    fun directoryToolbarHasMySeriesEntry() {
+    fun directoryOverflowMenuHasMySeriesEntry() {
         render(VaultUiState().apply { unlocked = true; items = listOf(vaultItem("a.mp4")) })
-        compose.onNode(descriptionIs("我的系列") and hasClickAction()).performClick()
+        // 2.4.34 起顶栏只留「锁定 / 更多」两颗圆钮,系列/收藏/新建文件夹/改密码都收进溢出菜单。
+        compose.onNodeWithContentDescription("保险箱菜单").performClick()
+        compose.onNodeWithText("我的系列").performClick()
         assertEquals(1, toggled)
     }
 

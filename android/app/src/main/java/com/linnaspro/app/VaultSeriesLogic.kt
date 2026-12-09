@@ -610,6 +610,22 @@ internal fun VaultActivity.enterSeriesDir(rel: String) {
     }
 }
 
+/** 系列内跳到任意一层(面包屑用);空串回系列根。 */
+internal fun VaultActivity.seriesDrillTo(dir: String) {
+    val token = vt ?: return
+    ui.seriesDrill = dir
+    ui.selection = emptySet()
+    lifecycleScope.launch {
+        ui.seriesItems = if (dir.isBlank()) {
+            val all = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(seriesUser()) } }
+                .getOrDefault(emptyList()).firstOrNull { it.id == ui.seriesId }
+            if (all == null) emptyList() else buildSeriesRows(token, all)
+        } else {
+            drillRows(token, dir)
+        }
+    }
+}
+
 /** 系列内返回上一级;到系列根就恢复系列条目列表。 */
 internal fun VaultActivity.seriesDrillUp() {
     val cur = ui.seriesDrill

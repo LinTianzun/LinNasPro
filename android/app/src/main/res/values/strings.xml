@@ -225,6 +225,7 @@
     <string name="vault_title">保险箱</string>
     <string name="vault_hero_unlocked">已解锁 · %1$d 项</string>
     <string name="vault_hero_hint">内容仅在本机加密保存</string>
+    <string name="vault_menu">保险箱菜单</string>
     <string name="vault_series_title">我的系列</string>
     <string name="vault_series_create">新建系列</string>
     <string name="vault_series_empty">还没有系列</string>
