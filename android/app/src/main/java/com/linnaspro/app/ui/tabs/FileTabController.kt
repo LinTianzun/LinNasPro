@@ -10,7 +10,6 @@ import android.provider.OpenableColumns
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.core.widget.NestedScrollView
 import com.linnaspro.app.BiometricGate
@@ -1638,27 +1637,44 @@ class FileTabController(
         headerState.gridMode = viewMode == "grid"
     }
 
-    /** 排序菜单:锚在顶部工具条上,选项与旧实现一致。 */
+    /**
+     * 排序菜单:改走 Compose [ChoiceSheet](B2)。
+     *
+     * 原实现是 `PopupMenu(ctx, headerCompose)` —— View 层系统菜单,在 Compose 页面上是最后一块
+     * 「风格不属于本应用」的浮层:圆角、字号、深浅主题都不跟令牌走,大字体下还会被系统截断。
+     */
     private fun showSortPopup() {
-        val popup = PopupMenu(ctx, headerCompose)
-        popup.menu.add(0, 1, 0, ctx.getString(R.string.ft_sort_by_name)).isCheckable = true
-        popup.menu.add(0, 2, 1, ctx.getString(R.string.ft_sort_by_size)).isCheckable = true
-        popup.menu.add(0, 3, 2, ctx.getString(R.string.ft_sort_by_time)).isCheckable = true
-        popup.menu.add(0, 4, 3, if (sortAsc) ctx.getString(R.string.ft_sort_to_desc) else ctx.getString(R.string.ft_sort_to_asc))
-        popup.setOnMenuItemClickListener { mi ->
-            when (mi.itemId) {
-                1 -> sortKey = "name"
-                2 -> sortKey = "size"
-                3 -> sortKey = "mtime"
-                4 -> sortAsc = !sortAsc
-            }
-            UiPrefs.setSortKey(ctx, sortKey)
-            UiPrefs.setSortAsc(ctx, sortAsc)
-            headerState.sortLabel = sortLabelText()
-            filterFiles()
-            true
-        }
-        popup.show()
+        val close = ctx.getString(R.string.action_cancel)
+        val desc = sortAsc
+        choiceSheet = ChoiceSheetState(
+            title = ctx.getString(R.string.files_sort_by),
+            closeLabel = close,
+            options = listOf(
+                ChoiceOption(ctx.getString(R.string.ft_sort_by_name), sortKey == "name") {
+                    applySort("name", sortAsc)
+                },
+                ChoiceOption(ctx.getString(R.string.ft_sort_by_size), sortKey == "size") {
+                    applySort("size", sortAsc)
+                },
+                ChoiceOption(ctx.getString(R.string.ft_sort_by_time), sortKey == "mtime") {
+                    applySort("mtime", sortAsc)
+                },
+                ChoiceOption(
+                    ctx.getString(if (desc) R.string.ft_sort_to_desc else R.string.ft_sort_to_asc),
+                    false,
+                ) { applySort(sortKey, !sortAsc) },
+            ),
+        )
+        installOverlayHost()
+    }
+
+    private fun applySort(key: String, asc: Boolean) {
+        sortKey = key
+        sortAsc = asc
+        UiPrefs.setSortKey(ctx, sortKey)
+        UiPrefs.setSortAsc(ctx, sortAsc)
+        headerState.sortLabel = sortLabelText()
+        filterFiles()
     }
 
     /** 列表 / 网格切换。 */

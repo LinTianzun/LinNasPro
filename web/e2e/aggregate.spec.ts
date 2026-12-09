@@ -64,6 +64,8 @@ test.describe('聚合范围', () => {
     await page.route('**/api/trash/restore', (r) => r.fulfill({ json: { restored: '/个人文档' } }))
     await page.goto('/#/browse?scope=trash')
     await page.getByTestId('trash-restore').first().click()
+    // 恢复前先选位置(回原位置 / 指定目录)
+    await page.getByTestId('restore-original').click()
     await expect(page.locator('.ln-toast').filter({ hasText: '已恢复' }).first()).toBeVisible()
     expect(posted.length).toBe(1)
     expect(posted[0]).toContain('t1')
@@ -124,7 +126,7 @@ test.describe('聚合范围', () => {
 
   test('分享页:标题切为「文件分享」,页头可直接新建分享', async ({ page }) => {
     let created: Record<string, unknown> | null = null
-    await page.route('**/api/shares', (route) => {
+    await page.route(/\/api\/shares(?:\?|$)/, (route) => {
       if (route.request().method() !== 'POST') return route.fallback()
       created = route.request().postDataJSON() as Record<string, unknown>
       return route.fulfill({
@@ -164,6 +166,7 @@ test.describe('聚合范围', () => {
       await page.goto(`/#/browse?scope=${scope}`)
       await expect(page.locator('.browse__h1')).toBeVisible()
       await expect(page.getByTestId('load-more')).toHaveCount(0)
+      await expect(page.getByTestId('agg-load-more')).toHaveCount(0)
     }
   })
 
@@ -202,7 +205,7 @@ test.describe('聚合范围', () => {
 
   // 用户反馈:收藏里的内容应当在当前页直接观看,不跳回所在库。
   test('收藏里的视频双击就地播放,不跳转', async ({ page }) => {
-    await page.route('**/api/favorites', (route) =>
+    await page.route('**/api/favorites*', (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -224,7 +227,7 @@ test.describe('聚合范围', () => {
   })
 
   test('收藏里的图片双击就地打开查看器,不跳转', async ({ page }) => {
-    await page.route('**/api/favorites', (route) =>
+    await page.route('**/api/favorites*', (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',

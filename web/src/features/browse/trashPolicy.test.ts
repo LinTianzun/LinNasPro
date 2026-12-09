@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_TRASH_RETENTION_DAYS, remainHeader, remainText, trashPolicyText } from './trashPolicy'
+import { DEFAULT_TRASH_RETENTION_DAYS, remainHeader, remainText, remainTier, trashPolicyText } from './trashPolicy'
 
 const DAY = 86400
 const NOW = 1_800_000_000_000 // 固定毫秒时间,避免用例随真实时间漂移
@@ -34,6 +34,19 @@ describe('回收站剩余时间文案', () => {
   it('缺省保留天数与服务端默认一致', () => {
     expect(DEFAULT_TRASH_RETENTION_DAYS).toBe(30)
     expect(remainText(nowSec, DEFAULT_TRASH_RETENTION_DAYS, NOW)).toBe('30 天')
+  })
+})
+
+describe('回收站紧迫度', () => {
+  it('>7 天中性,≤3 提醒,≤1 紧急,过期删除线', () => {
+    expect(remainTier(nowSec - 10 * DAY, 30, NOW)).toBe('calm')
+    expect(remainTier(nowSec - 28 * DAY, 30, NOW)).toBe('soon')
+    expect(remainTier(nowSec - 29 * DAY, 30, NOW)).toBe('urgent')
+    expect(remainTier(nowSec - 31 * DAY, 30, NOW)).toBe('expired')
+  })
+
+  it('不自动清理时不制造紧迫感', () => {
+    expect(remainTier(nowSec - 400 * DAY, 0, NOW)).toBe('calm')
   })
 })
 

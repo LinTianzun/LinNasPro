@@ -1,5 +1,7 @@
 // 分享链接接口(与 server/security.go shareStore 契约对应)。
 import { api } from '../client'
+import type { PageOpts, Paged } from './paging'
+import { pageSuffix } from './paging'
 
 export interface ShareItem {
   id: string
@@ -19,6 +21,8 @@ export interface ShareItem {
   visits: number
   lastVisitAt: number
   lastVisitIp: string
+  /** 最近一次访问的设备标识(服务端截断至 120 字符)。 */
+  lastVisitUa?: string
   expired: boolean
   /** 自定义分享码(/s/<code>);为空表示用 id。 */
   code?: string
@@ -36,6 +40,16 @@ export interface ShareCreateResult {
 
 export function sharesList(): Promise<ShareItem[]> {
   return api('/api/shares')
+}
+
+export async function sharesListPage(opts?: PageOpts): Promise<Paged<ShareItem>> {
+  const body = await api<ShareItem[] | Paged<ShareItem>>(pageSuffix('/api/shares', opts))
+  return Array.isArray(body) ? { items: body } : body
+}
+
+/** 按分享 id 出二维码 PNG:链接只在服务端拼,不会把分享码写进访问日志。 */
+export function shareQrUrl(id: string, size = 256): string {
+  return `/api/shares/qr?id=${encodeURIComponent(id)}&size=${size}`
 }
 
 export function sharesCreate(req: {

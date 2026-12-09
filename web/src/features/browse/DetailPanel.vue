@@ -2,7 +2,7 @@
 // 右侧详情面板:条目 / 类型行 / 聚合行 / 存储库 四态 + 未选中空态。
 // 单一根节点(始终渲染一块 aside),内容与可用操作由 tag 决定;
 // 具体动作不在这里实现,统一 emit 给父级,避免与行内菜单两套逻辑漂移。
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import type { KindHit, LsEntry } from '@/api/modules/files'
@@ -24,6 +24,8 @@ const props = defineProps<{
   dirPath: string
   /** 空态:当前范围的摘要(文件夹数 / 文件数 / 合计大小 / 位置) */
   idleSummary: { label: string; where: string; dirs: number; files: number; bytes: number }
+  /** 图片/视频条目的真实缩略图 URL;空串或加载失败时回退图标。 */
+  previewUrl?: string
   /** 条目是否已在收藏中 */
   favorite: boolean
   /** 当前目录是否只读(隐藏写操作) */
@@ -52,6 +54,10 @@ const TEST_IDS: Record<DetailTag, string> = {
   lib: 'detail-lib',
 }
 const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty'))
+
+// 切换详情时重置失败态,避免上一条加载失败导致下一条一直只显示图标。
+const previewFailed = ref(false)
+watch(() => props.previewUrl, () => { previewFailed.value = false })
 </script>
 
 <template>
@@ -65,7 +71,17 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
 
     <!-- 跨库类型视图的单条命中 -->
     <template v-if="tag === 'type' && typeRow">
-      <div class="dpanel__prev"><LnIcon :name="fileIcon(typeRow.name, false)" :size="34" /></div>
+      <div class="dpanel__prev">
+        <img
+          v-if="props.previewUrl && !previewFailed"
+          class="dpanel__prev-img"
+          :src="props.previewUrl"
+          :alt="typeRow.name"
+          data-testid="detail-preview"
+          @error="previewFailed = true"
+        >
+        <LnIcon v-else :name="fileIcon(typeRow.name, false)" :size="34" />
+      </div>
       <div class="dpanel__name2" :title="typeRow.name">{{ typeRow.name }}</div>
       <dl class="dpanel__rows">
         <div><dt>存储库</dt><dd>{{ typeRow.libName }}</dd></div>
@@ -82,7 +98,15 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
     <!-- 当前目录里的条目 -->
     <template v-else-if="tag === 'entry' && entry">
       <div class="dpanel__prev" :class="{ 'dpanel__prev--dir': entry.isDir }">
-        <LnIcon :name="entry.isDir ? 'folder' : fileIcon(entry.name, false)" :size="entry.isDir ? 44 : 34" />
+        <img
+          v-if="!entry.isDir && props.previewUrl && !previewFailed"
+          class="dpanel__prev-img"
+          :src="props.previewUrl"
+          :alt="entry.name"
+          data-testid="detail-preview"
+          @error="previewFailed = true"
+        >
+        <LnIcon v-else :name="entry.isDir ? 'folder' : fileIcon(entry.name, false)" :size="entry.isDir ? 44 : 34" />
       </div>
       <div class="dpanel__name2" :title="entry.name">{{ entry.name }}</div>
       <dl class="dpanel__rows">
@@ -146,7 +170,18 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
         <div class="dpanel__idle-ic"><LnIcon name="info" :size="20" /></div>
         <div class="dpanel__idle-h">未选择文件</div>
         <p class="dpanel__idle-tip">在左侧选中条目后,这里会显示预览、元信息与操作。</p>
+        <!-- 数据早已由 BrowseView 算好,此前只渲染 where,另外三个数白算了。 -->
+        <div
+          v-if="props.idleSummary.dirs || props.idleSummary.files || props.idleSummary.bytes"
+          class="dpanel__idle-stats"
+          data-testid="detail-idle-stats"
+        >
+          <div><b>{{ fmtInt(props.idleSummary.dirs) }}</b><span>文件夹</span></div>
+          <div><b>{{ fmtInt(props.idleSummary.files) }}</b><span>文件</span></div>
+          <div><b>{{ fmtSize(props.idleSummary.bytes) }}</b><span>合计</span></div>
+        </div>
         <dl class="dpanel__rows dpanel__rows--idle">
+          <div><dt>范围</dt><dd :title="idleSummary.label">{{ idleSummary.label }}</dd></div>
           <div><dt>位置</dt><dd class="dpanel__path" :title="idleSummary.where">{{ idleSummary.where }}</dd></div>
         </dl>
       </div>
@@ -192,16 +227,19 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
 .dpanel__x { border: 0; background: transparent; color: var(--l-text-dim); cursor: pointer; padding: 3px; border-radius: var(--radius-sm); }
 .dpanel__x:hover { background: var(--l-surface-high); color: var(--l-text); }
 .dpanel__prev {
+  position: relative;
   display: grid;
   place-items: center;
   aspect-ratio: 16 / 9;
   margin: var(--sp-3) var(--sp-4);
+  overflow: hidden;
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-md);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 3%, var(--l-surface));
   color: var(--l-text-dim);
 }
+.dpanel__prev-img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: cover; }
 .dpanel__prev--dir {
   color: var(--l-primary);
   /* 文件夹(以及库根)没有可预览内容,不要占 16:9 的大空框 */
@@ -258,6 +296,24 @@ const testId = computed(() => (props.tag ? TEST_IDS[props.tag] : 'detail-empty')
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.dpanel__idle-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+  padding: 0 2px;
+}
+.dpanel__idle-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--sp-2);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+}
+.dpanel__idle-stats b { color: var(--l-text); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.dpanel__idle-stats span { color: var(--l-text-dim); font-size: var(--fs-xs); }
 .dpanel__rows--idle { padding: 0; margin-top: var(--sp-1); }
 .dpanel__idle-tip { padding: 0 2px; font-size: var(--fs-xs); line-height: 1.7; color: var(--l-text-dim); }
 @media (max-width: 900px) {

@@ -16,6 +16,8 @@ export interface AggRowLike {
   /** 库内路径 / 原始虚拟路径:搜索框同时匹配它们。 */
   path?: string
   vpath?: string
+  /** 合集行携带的条目路径:关键词也能命中合集内容。 */
+  lines?: string[]
 }
 
 /** 筛选条的类型键(与 FileToolbar / AggFilterBar 同一套口径)。 */
@@ -39,7 +41,8 @@ export function filterAggRows<T extends AggRowLike>(rows: readonly T[], kind: Ag
     return (
       r.name.toLowerCase().includes(kw) ||
       (r.path ?? '').toLowerCase().includes(kw) ||
-      (r.vpath ?? '').toLowerCase().includes(kw)
+      (r.vpath ?? '').toLowerCase().includes(kw) ||
+      (r.lines ?? []).some((p) => p.toLowerCase().includes(kw))
     )
   })
 }

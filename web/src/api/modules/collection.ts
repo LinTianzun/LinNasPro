@@ -1,6 +1,8 @@
 // 媒体合集接口(与 server/collections.go 契约对应)。按账号隔离,viewer 也可管理自己的合集。
 import { api } from '../client'
 import type { IndexHit, MediaType } from './media'
+import type { PageOpts, Paged } from './paging'
+import { pageSuffix } from './paging'
 
 export interface CollectionEntry {
   vpath: string
@@ -23,6 +25,11 @@ export interface Collection {
 
 export function collectionsList(): Promise<{ items: Collection[] }> {
   return api('/api/collections')
+}
+
+export async function collectionsListPage(opts?: PageOpts): Promise<Paged<Collection>> {
+  const body = await api<Collection[] | Paged<Collection>>(pageSuffix('/api/collections', opts))
+  return Array.isArray(body) ? { items: body } : body
 }
 
 export function collectionCreate(name: string): Promise<Collection> {

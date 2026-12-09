@@ -219,6 +219,8 @@ private fun PageHeader() {
             text = stringResource(R.string.tab_transfers),
             color = colors.text,
             fontSize = LinNasType.TITLE.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.Bold,
         )
         Text(

@@ -39,7 +39,7 @@ async function mockFolderFavorite(page: Page, onLs?: () => void) {
       }),
     })
   })
-  await page.route('**/api/favorites', async (route) => {
+  await page.route('**/api/favorites*', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',

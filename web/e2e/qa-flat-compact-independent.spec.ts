@@ -259,8 +259,8 @@ test.describe('QA 独立复验:合集根视图展平与双击播单', () => {
     const counter = await mockFlatCombo(page, { indexCovered: false, videoHits: [hit(EP_A1, '第01集.mp4')] })
     await openComboRoot(page)
     // media 仍发 3 个;两个文件夹各 1 次 ls(并发上限 4 内)。
-    // ls 是异步发出的,必须 poll 等待计数到齐,不能读瞬时值。
-    expect(counter.media).toBe(3)
+    // 两个计数都是异步涨上来的(media 要等 ls 降级回来才发),必须 poll,不能读瞬时值。
+    await expect.poll(() => counter.media).toBe(3)
     await expect.poll(() => counter.ls).toBe(2)
     expect(counter.ls).toBeLessThanOrEqual(2)
     await expect(page.getByTestId('combo-flat-files')).toHaveCount(0)

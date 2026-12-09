@@ -28,9 +28,9 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | 1.18.55 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.40（versionCode 251） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.25 | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.18.56 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 2.4.41（versionCode 252） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.26 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
 
@@ -138,6 +138,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
     按 Home 必须进画中画、保险箱/图片/分享必须 `FLAG_SECURE`、保险箱解锁一次后进程内保持
     （不得退后台自锁；重新验证仅在手动锁定/修改密码/退出登录/升级/进程被杀）；
 
+  - `SheetUnificationGuardTest`（Android）：播放器 5 个竖屏弹层必须关掉 Material 拖拽（`isDraggable = false`）
+    并挂共享 `rememberSheetDragState`，`PlayerSheetCard` 必须用共享 `SheetDragHandle`；空间附件「保存到」必须走
+    `DirBrowserSheet`（面包屑 + 回上级 + 当前目录保存），不得退回「每层重开 ActionSheet」。
+  - `LargeFontGuardTest`（Android）：任何 `LinNasType.TITLE` 标题必须 `maxLines = 1`；页头文字按钮必须
+    `TextOverflow.Ellipsis` 且限宽（160dp）；多选计数必须省略；文件页排序不得再用 View `PopupMenu`（走 `ChoiceSheet`）。
   - `LintGateTest` / `RememberSaveableGuardTest` / `ThemeFallbackGuardTest`（Android）：lint 必须保持
     `abortOnError = true` 且 CI 真调 `:app:lintDebug`、`lint-baseline.xml` 问题数只减不增；`ui/` 下
     `rememberSaveable` 调用数只增不减（搜索框/目录路径等旋转不丢）；`ThemeColors` 兜底色不得写死 ARGB，

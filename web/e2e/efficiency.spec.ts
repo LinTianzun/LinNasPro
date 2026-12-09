@@ -283,7 +283,7 @@ test('左栏拖拽:拖到库做移动,拖到回收站先确认再删除', async 
 
   // 拖到左栏「我的收藏」→ 直接加入收藏
   const favs: unknown[] = []
-  await page.route('**/api/favorites', async (r) => {
+  await page.route('**/api/favorites*', async (r) => {
     if (r.request().method() === 'POST') favs.push(r.request().postDataJSON())
     await json(r, { items: [] })
   })

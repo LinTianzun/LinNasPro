@@ -257,6 +257,9 @@ private fun HeaderTextButton(
             color = if (active) colors.primary else colors.textDim,
             fontSize = LinNasType.BODY_SMALL.sp,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            // 大字体下先省略文案,别把右侧图标挤出屏幕
+            modifier = Modifier.widthIn(max = 160.dp),
         )
     }
 }
@@ -356,6 +359,8 @@ fun FilesBatchBar(
             text = stringResource(R.string.files_selected_count, count),
             color = colors.text,
             fontSize = LinNasType.BODY_SMALL.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         BatchAction(stringResource(R.string.action_batch_operations), colors.primary, onMore)

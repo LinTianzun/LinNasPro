@@ -31,6 +31,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	qrcode "github.com/skip2/go-qrcode"
 )
 
 // ---------------- 用户 ----------------
@@ -1121,6 +1123,8 @@ type Share struct {
 	Visits         int64  `json:"visits"`
 	LastVisitAt    int64  `json:"lastVisitAt,omitempty"`
 	LastVisitIP    string `json:"lastVisitIp,omitempty"`
+	// LastVisitUA 最近一次访问的设备标识(截断,避免 UA 全文落盘)。与访问次数一样只记最后一次。
+	LastVisitUA string `json:"lastVisitUa,omitempty"`
 }
 
 func (sh *Share) checkPw(pw string) bool {
@@ -1275,6 +1279,14 @@ func (st *shareStore) SetCode(id, code string) error {
 
 // RecordVisit 记录一次分享页/内容访问(仅统计有效分享)。
 func (st *shareStore) RecordVisit(id, ip string) {
+	st.RecordVisitUA(id, ip, "")
+}
+
+// RecordVisitUA 同 RecordVisit,额外记录截断后的 UA,供分享详情判断访问设备。
+func (st *shareStore) RecordVisitUA(id, ip, ua string) {
+	if len(ua) > 120 {
+		ua = ua[:120]
+	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	for i := range st.items {
@@ -1284,6 +1296,7 @@ func (st *shareStore) RecordVisit(id, ip string) {
 		st.items[i].Visits++
 		st.items[i].LastVisitAt = time.Now().Unix()
 		st.items[i].LastVisitIP = ip
+		st.items[i].LastVisitUA = ua
 		st.dirty = true
 		_ = st.flushLocked(false)
 		return
@@ -1365,11 +1378,29 @@ func (st *shareStore) Delete(id string) bool {
 }
 
 func (st *shareStore) List() []map[string]any {
+	out, _ := st.ListPage(0, 0, aggFilter{})
+	return out
+}
+
+// ListPage 只把筛选后的请求页构造成 DTO,返回筛选后总数供分页元信息使用。
+// limit<=0 表示全量(兼容老调用)。
+func (st *shareStore) ListPage(offset, limit int, f aggFilter) ([]map[string]any, int) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	now := time.Now().Unix()
-	out := make([]map[string]any, 0, len(st.items))
+	matched := make([]Share, 0, len(st.items))
 	for _, sh := range st.items {
+		if f.match(sh.Name, sh.VPath, "", sh.IsDir, 0) {
+			matched = append(matched, sh)
+		}
+	}
+	total := len(matched)
+	from, to := 0, total
+	if limit > 0 {
+		from, to = pageSpec{offset: offset, limit: limit, paged: true}.bounds(total)
+	}
+	out := make([]map[string]any, 0, to-from)
+	for _, sh := range matched[from:to] {
 		expired := sh.ExpiresAt > 0 && now > sh.ExpiresAt
 		var remaining any = -1
 		if sh.MaxDownloads > 0 {
@@ -1381,11 +1412,11 @@ func (st *shareStore) List() []map[string]any {
 			"hasPassword": sh.PasswordHash != "", "allowDownload": sh.AllowDownload,
 			"maxDownloads": sh.MaxDownloads, "oneTime": sh.OneTime, "disabled": sh.Disabled,
 			"downloads": sh.Downloads, "remaining": remaining,
-			"visits": sh.Visits, "lastVisitAt": sh.LastVisitAt, "lastVisitIp": sh.LastVisitIP,
+			"visits": sh.Visits, "lastVisitAt": sh.LastVisitAt, "lastVisitIp": sh.LastVisitIP, "lastVisitUa": sh.LastVisitUA,
 			"expired": expired, "code": sh.Code, "url": "/s/" + firstNonEmpty(sh.Code, sh.ID),
 		})
 	}
-	return out
+	return out, total
 }
 
 // ---------------- auth / 用户 / 日志 / 分享 的 HTTP 处理器 ----------------
@@ -1707,7 +1738,70 @@ func (s *Server) handleSharesCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSharesList(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, s.shares.List())
+	q := r.URL.Query()
+	p := parsePageSpec(q)
+	f := parseAggFilter(q)
+	if !p.paged && !f.active() {
+		writeJSON(w, 200, s.shares.List())
+		return
+	}
+	if !p.paged {
+		items, total := s.shares.ListPage(0, 0, f)
+		writePageJSON(w, items, total, p, true)
+		return
+	}
+	items, total := s.shares.ListPage(p.offset, p.limit, f)
+	writePageJSON(w, items, total, p, f.active())
+}
+
+// GET /api/shares/qr?id=xxx&size=... —— 按分享 id 出图。
+// 关键:URL 里只出现 id,完整分享链接由服务端自己拼,不会像 /api/qr?text= 那样
+// 把链接写进访问日志 / referrer / 代理日志。分享码是访问凭据,不该留在日志里。
+func (s *Server) handleSharesQR(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, "缺少 id")
+		return
+	}
+	sh := s.shares.raw(id)
+	if sh == nil {
+		writeErr(w, http.StatusNotFound, "分享不存在")
+		return
+	}
+	u := userFrom(r)
+	if u != nil && u.Role != "admin" && sh.CreatedBy != u.Username {
+		writeErr(w, http.StatusForbidden, "只能查看自己创建的分享")
+		return
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	code := sh.ID
+	if sh.Code != "" {
+		code = sh.Code
+	}
+	text := scheme + "://" + r.Host + "/s/" + code
+	size := 320
+	if v := r.URL.Query().Get("size"); v != "" {
+		if _, err := fmt.Sscanf(v, "%d", &size); err != nil {
+			size = 320
+		}
+	}
+	if size < 128 {
+		size = 128
+	}
+	if size > 1024 {
+		size = 1024
+	}
+	png, err := qrcode.Encode(text, qrcode.Medium, size)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(png)
 }
 
 func (s *Server) handleSharesDelete(w http.ResponseWriter, r *http.Request) {
@@ -1868,8 +1962,8 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"needPassword": true, "name": sh.Name, "isDir": sh.IsDir})
 		return
 	}
-	// 访问统计:密码校验通过后记一次(含 IP)。
-	s.shares.RecordVisit(sh.ID, clientIP(r))
+	// 访问统计:密码校验通过后记一次(含 IP 与截断 UA,供分享详情判断设备)。
+	s.shares.RecordVisitUA(sh.ID, clientIP(r), r.UserAgent())
 	resp := map[string]any{
 		"name": sh.Name, "isDir": sh.IsDir, "allowDownload": sh.AllowDownload,
 		"expiresAt": sh.ExpiresAt, "password": sh.PasswordHash != "",

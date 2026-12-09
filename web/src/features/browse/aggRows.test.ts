@@ -68,6 +68,11 @@ describe('filterAggRows', () => {
     expect(filterAggRows(rows, 'all', '假日').map((r) => r.name)).toEqual(['假日.mp4'])
     expect(rows).toHaveLength(3)
   })
+
+  it('合集行的关键词也能命中条目路径', () => {
+    const collection = { name: '家庭照片', isDir: true, lines: ['/lib1/secret-report.pdf'] }
+    expect(filterAggRows([collection], 'all', 'secret').map((r) => r.name)).toEqual(['家庭照片'])
+  })
 })
 
 describe('collapseMissing', () => {

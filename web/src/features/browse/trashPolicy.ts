@@ -23,6 +23,20 @@ export function remainText(trashedAt?: number, retentionDays = DEFAULT_TRASH_RET
   return days > 0 ? `${days} 天` : '即将清理'
 }
 
+/**
+ * 剩余时间紧迫度:>7 天中性、≤3 天提醒、≤1 天紧急、已过期删除线。
+ * 0（不自动清理）永远返回 calm——没有倒计时就不该制造紧迫感。
+ */
+export type RemainTier = 'calm' | 'soon' | 'urgent' | 'expired'
+export function remainTier(trashedAt?: number, retentionDays = DEFAULT_TRASH_RETENTION_DAYS, now = Date.now()): RemainTier {
+  if (!trashedAt || !retentionDays) return 'calm'
+  const days = retentionDays - (now / 1000 - trashedAt) / 86400
+  if (days <= 0) return 'expired'
+  if (days <= 1) return 'urgent'
+  if (days <= 3) return 'soon'
+  return 'calm'
+}
+
 /** 回收站顶部的策略说明。 */
 export function trashPolicyText(retentionDays: number): string {
   return retentionDays

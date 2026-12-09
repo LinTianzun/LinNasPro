@@ -18,17 +18,18 @@ import FileGrid from './FileGrid.vue'
 import FileList from './FileList.vue'
 import FileToolbar from './FileToolbar.vue'
 import ScopeRail from './ScopeRail.vue'
+import ViewSeg from './ViewSeg.vue'
 import { useDetailPanel } from './useDetailPanel'
 import type { AggAction, AggRow, AggScope } from './agg'
 import { aggActionList, dirOfRow, pathInLib } from './agg'
 import LibraryGrid from './LibraryGrid.vue'
 import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
-import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
-import { collectionCreate, collectionDelete, collectionsList } from '@/api/modules/collection'
+import { favoritesList, favoritesAdd, favoritesRemove, favoritesListPage } from '@/api/modules/favorites'
+import { collectionCreate, collectionDelete, collectionsListPage } from '@/api/modules/collection'
 import { favFoldersAdd, favFoldersCreate, favFoldersList, type FavFolder } from '@/api/modules/favorites'
-import { sharesDelete, sharesList, sharesUpdate } from '@/api/modules/shares'
-import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/trash'
+import { sharesDelete, sharesListPage, sharesUpdate, shareQrUrl } from '@/api/modules/shares'
+import { trashDelete, trashEmpty, trashList, trashListPage, trashRestore } from '@/api/modules/trash'
 import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
 import SelectionBar from './SelectionBar.vue'
 import { defineAsyncComponent } from 'vue'
@@ -44,10 +45,14 @@ import { jumpVPath, parseJumpPath } from '@/lib/vpathJump'
 import { conflictNames, resolveUploadConflicts, type ConflictMode } from '@/lib/uploadConflict'
 import { formatAgo } from '@/lib/recentDirs'
 import { aggEmptyCopy, filterAggRows, sortAggRows, type AggFilterKind } from './aggRows'
+import { aggDeleteAction, aggDetailQuery, aggRowIndexById, aggStepCursor, drillParam, drillQuery, parseDrillParam } from './aggNav'
+import { coverUrlOf, resetCollageBudget } from './useCover'
+import { filterTrashRows, TRASH_TIME_OPTIONS, trashLibs, trashTimeSince, type TrashTimeRange } from './trashFilter'
 import { selectedVPaths, summarizeBatchResult } from './aggBatch'
-import { remainHeader, remainText as trashRemain, trashPolicyText as trashPolicy } from './trashPolicy'
+import { remainHeader, remainText as trashRemain, remainTier, trashPolicyText as trashPolicy } from './trashPolicy'
 import type { SelBarAction } from './selBar'
 import { VIRTUAL_MIN, virtualWindow, nextCursorIndex, cursorRange } from './browseMath'
+import { dirQueryOf, normalizeDirPath, sameQuery } from './browseRoute'
 import { useRecentDirs } from './useRecentDirs'
 import { useAggSelection } from './useAggSelection'
 import AggScopeView from './AggScopeView.vue'
@@ -87,10 +92,18 @@ function isHidden(vp: string): boolean {
 }
 
 // ---------- 路由同步 ----------
+// URL → store:支持 ?lib=&path= 直达子目录。库没变但 path 变了(浏览器前进/后退、
+// 手动改地址)也要跳,此前只处理「换库」,所以刷新只能回到库根。
 watch(
-  () => ({ lib: route.query.lib as string, path: (route.query.path as string) ?? '' }),
+  () => ({ lib: String(route.query.lib ?? ''), path: String(route.query.path ?? '') }),
   (q) => {
-    if (q.lib && q.lib !== store.libId) void store.open(q.lib, '', q.path)
+    if (!q.lib) return
+    const want = normalizeDirPath(q.lib, q.path)
+    if (q.lib !== store.libId) {
+      void store.open(q.lib, '', want)
+      return
+    }
+    if (want !== store.path) void store.jump(want)
   },
   { immediate: true },
 )
@@ -329,7 +342,7 @@ function onRailSelect(key: string) {
       detailLib.value = null
       detailEntry.value = null
       void store.open(lib.id, lib.name)
-      void router.replace({ query: { scope: `lib:${lib.id}`, lib: lib.id } })
+      void setDirQuery(lib.id, `/${lib.id}`)
     }
     return
   }
@@ -372,6 +385,23 @@ const aggEmptyTitle = computed(() => (aggHasContent.value ? '没有匹配的内�
 const aggEmptyHint = computed(() =>
   aggHasContent.value ? '换个类型或关键词试试,当前范围里已经有内容。' : aggEmpty.value.hint,
 )
+/** 空态出口:每个范围给一个明确的下一步,而不是只有一句「还没有 X」。 */
+const aggEmptyCta = computed(() => {
+  switch (aggScope.value) {
+    case 'favorites': return { label: '去浏览文件', key: 'browse' }
+    case 'collections': return { label: '新建合集', key: 'newcoll' }
+    case 'shares': return { label: '去创建分享', key: 'browse' }
+    case 'trash': return { label: '去我的文件', key: 'browse' }
+    default: return null
+  }
+})
+function runAggEmptyCta(): void {
+  switch (aggEmptyCta.value?.key) {
+    case 'newcoll': openCollectionCreate(); break
+    case 'browse': onRailSelect('all'); break
+  }
+}
+
 /** 收藏范围专属空态:全部收藏都在收藏夹里时,散落区不是「没有内容」——
  *  提示去收藏夹卡片,而不是误导成「没有匹配的内容」。 */
 const favEmptyTitle = computed(() => {
@@ -498,16 +528,53 @@ const idleSummary = computed(() => {
 const aggInfo = computed(() => AGG_META[(aggScope.value ?? 'favorites') as AggScope])
 const aggRows = ref<AggRow[]>([])
 const aggLoading = ref(false)
+/** 聚合列表加载失败文案:空态与失败必须分开,失败要给重试出口。 */
+const aggError = ref('')
 /** 收藏夹(收藏分组):我的收藏范围内的分组条 + 「加入收藏夹」选择器。
  *  必须声明在 loadAgg 之前:聚合视图 immediate watch 会在 setup 期调用 loadAgg → reloadFavFolders。 */
 const favFolders = ref<FavFolder[]>([])
+/** 收藏夹小节折叠态(仅视图状态,不持久化——刷新后默认展开,避免用户以为收藏夹丢了)。 */
+const favFoldersCollapsed = ref(false)
 
 /** 聚合行也吃同一套排序偏好(规则见 aggRows.sortAggRows)。 */
 const aggBaseRows = computed(() => sortAggRows(aggRows.value, store.sortKey, store.sortDir))
 /** R03/R04:类型 + 关键词过滤状态。筛选条只改这两个 ref,不改动后端数据。 */
 const aggKind = ref<AggFilterKind>('all')
 const aggKeyword = ref('')
-const aggViewRows = computed(() => filterAggRows(aggBaseRows.value, aggKind.value, aggKeyword.value))
+/** 回收站专属筛选:按库 + 删除时间,与类型/关键词串联(其它 scope 恒为不过滤)。 */
+const trashLib = ref('')
+const trashTime = ref<TrashTimeRange>('all')
+const hasTrashFilter = computed(() => aggScope.value === 'trash' && (!!trashLib.value || trashTime.value !== 'all'))
+
+/** 一次列表请求的筛选快照:缓存、在途合并、深链判定都按它分区,避免旧筛选结果回灌。 */
+interface AggQuery { q: string; kind: AggFilterKind; lib: string; from: number }
+function currentAggQuery(): AggQuery {
+  const trash = aggScope.value === 'trash'
+  return {
+    q: aggKeyword.value.trim(),
+    kind: aggKind.value,
+    lib: trash ? trashLib.value : '',
+    from: trash ? trashTimeSince(trashTime.value) : 0,
+  }
+}
+function aggQueryKey(sc: AggScope, f: AggQuery): string {
+  return [sc, f.kind, f.q.toLowerCase(), f.lib, f.from].join('|')
+}
+function hasAggQuery(f: AggQuery): boolean {
+  return !!(f.q || f.kind !== 'all' || f.lib || f.from)
+}
+
+const aggViewRows = computed(() => {
+  // 筛选请求失败时保留上一次的结果,并跳过这轮没生效的筛选条件:
+  // 否则「关键词没匹配上」的空态会盖住本来还在手上的列表,错误也就无从重试。
+  if (aggError.value && aggBaseRows.value.length) return aggBaseRows.value
+  const rows = filterAggRows(aggBaseRows.value, aggKind.value, aggKeyword.value)
+  return aggScope.value === 'trash'
+    ? filterTrashRows(rows, trashLib.value, trashTime.value)
+    : rows
+})
+/** 下拉只列实际有回收站内容的库,避免空选项。 */
+const trashLibOptions = computed(() => trashLibs(aggRows.value).map((id) => ({ id, name: libNameOf(id) })))
 function onAggKind(k: AggFilterKind): void {
   aggKind.value = k
 }
@@ -530,19 +597,38 @@ function libNameOf(id?: string) {
  * 而这段时间列表内容其实没变。现在命中缓存先出内容,超过 TTL 再后台静默刷新。
  */
 const AGG_CACHE_TTL = 5 * 60 * 1000
-const aggCache = new Map<AggScope, { rows: AggRow[]; at: number }>()
+// key = scope|筛选快照:同一范围换筛选不能复用另一组结果。
+const aggCache = new Map<string, { rows: AggRow[]; total: number; at: number }>()
+const aggTotal = ref(0)
+const aggLoadingMore = ref(false)
+const aggHasMore = computed(() => !!aggScope.value && aggRows.value.length < aggTotal.value)
 
-function writeAggCache(sc: AggScope, rows: AggRow[]): void {
-  aggCache.set(sc, { rows, at: Date.now() })
+function writeAggCache(key: string, rows: AggRow[], total: number): void {
+  aggCache.set(key, { rows, total, at: Date.now() })
 }
 
-/** 拉取某个 scope 的原始行(不做缓存与 loading 管理)。 */
-async function fetchAggRows(sc: AggScope): Promise<AggRow[]> {  let rows: AggRow[] = []
+/** 聚合列表每页条数:与「我的收藏 / 回收站」首屏体感对齐,再靠「继续加载」翻页。 */
+const AGG_PAGE_SIZE = 50
+
+interface AggPageResult { rows: AggRow[]; total: number }
+
+/** 拉取某个 scope 的一页原始行(不做缓存与 loading 管理)。 */
+async function fetchAggRows(sc: AggScope, offset: number, f: AggQuery): Promise<AggPageResult> {
+  const page = {
+    limit: AGG_PAGE_SIZE,
+    offset,
+    q: f.q || undefined,
+    kind: f.kind === 'all' ? undefined : f.kind,
+    lib: f.lib || undefined,
+    from: f.from || undefined,
+  }
+  let rows: AggRow[] = []
+  let total = 0
   if (sc === 'favorites') {
     // 收藏夹与散落收藏必须等齐再落地,否则 aggLoading=false 时收藏夹还没回来,
-    // 内容区会先闪一帧「还没有收藏」。任一请求失败都由各自内部兜底为空。
-    const [items] = await Promise.all([favoritesList(), reloadFavFolders()])
-    rows = items.map((f) => {
+    // 内容区会先闪一帧「还没有收藏」。收藏夹不分页,只在首页等它。
+    const [p] = await Promise.all([favoritesListPage(page), offset === 0 ? reloadFavFolders() : Promise.resolve()])
+    rows = (p.items ?? []).map((f) => {
       const sp = splitFavVPath(f.vpath)
       return {
         key: f.vpath,
@@ -558,9 +644,10 @@ async function fetchAggRows(sc: AggScope): Promise<AggRow[]> {  let rows: AggRow
         vpath: f.vpath,
       }
     })
+    total = p.total ?? rows.length
   } else if (sc === 'trash') {
-    const items = await trashList('')
-    rows = items.map((t) => ({
+    const p = await trashListPage('', page)
+    rows = (p.items ?? []).map((t) => ({
       key: t.id,
       name: t.name,
       isDir: t.isDir,
@@ -571,9 +658,10 @@ async function fetchAggRows(sc: AggScope): Promise<AggRow[]> {  let rows: AggRow
       path: t.origPath,
       vpath: t.origPath,
     }))
+    total = p.total ?? rows.length
   } else if (sc === 'collections') {
-    const r = await collectionsList()
-    rows = (r.items || []).map((c) => {
+    const p = await collectionsListPage(page)
+    rows = (p.items || []).map((c) => {
       const entries = c.entries || []
       // Q3:列表接口已给每个条目补 missing/size;合集行不整卡灰阶,只显示失效计数。
       const missingCount = entries.filter((en) => !!en.missing).length
@@ -593,9 +681,10 @@ async function fetchAggRows(sc: AggScope): Promise<AggRow[]> {  let rows: AggRow
         ],
       }
     })
+    total = p.total ?? rows.length
   } else {
-    const items = await sharesList()
-    rows = items.map((sh) => {
+    const p = await sharesListPage(page)
+    rows = (p.items ?? []).map((sh) => {
       const sp = splitFavVPath(sh.vpath)
       const remain = sh.remaining < 0 ? '不限' : `${sh.remaining} 次`
       const guard = [sh.hasPassword ? '密码' : '', sh.oneTime ? '一次性' : '', sh.allowDownload ? '' : '禁下载']
@@ -636,46 +725,57 @@ async function fetchAggRows(sc: AggScope): Promise<AggRow[]> {  let rows: AggRow
           { label: '剩余下载', value: remain },
           { label: '有效期', value: sh.expiresAt ? fmtTime(toSec(sh.expiresAt) ?? 0) : '永久' },
           { label: '最近访问', value: sh.lastVisitAt ? `${fmtTime(toSec(sh.lastVisitAt) ?? 0)} · ${sh.lastVisitIp || '-'}` : '暂无' },
+          { label: '访问设备', value: sh.lastVisitUa || '—' },
           { label: '保护', value: guard || '无' },
           { label: '来源', value: sh.vpath },
         ],
       }
     })
+    total = p.total ?? rows.length
   }
-  return rows
+  return { rows, total }
 }
 
 /**
  * 在途请求去重:开页时 scope watch 与 loadRailLibs 都会调 loadAgg,
- * 缓存还没写入就各发一次,同一个 scope 会并发拉两遍。合并成同一个 Promise。
+ * 缓存还没写入就各发一次,同一个 scope 同一页会并发拉两遍。合并成同一个 Promise。
  */
-const aggInflight = new Map<AggScope, Promise<AggRow[]>>()
+const aggInflight = new Map<string, Promise<AggPageResult>>()
+let aggLoadSeq = 0
 
-function fetchAggRowsOnce(sc: AggScope): Promise<AggRow[]> {
-  const running = aggInflight.get(sc)
+function fetchAggPageOnce(sc: AggScope, offset: number, f: AggQuery, key: string): Promise<AggPageResult> {
+  const ik = `${key}:${offset}`
+  const running = aggInflight.get(ik)
   if (running) return running
-  const p = fetchAggRows(sc).finally(() => aggInflight.delete(sc))
-  aggInflight.set(sc, p)
+  const p = fetchAggRows(sc, offset, f).finally(() => aggInflight.delete(ik))
+  aggInflight.set(ik, p)
   return p
 }
 
 /**
- * 加载当前 scope 的行。
+ * 加载当前 scope 的第一页(或命中当前筛选的缓存)。
  * @param opts.force 写操作之后必须传 true:否则会命中旧缓存,删掉的条目还在。
  */
 async function loadAgg(opts: { force?: boolean } = {}): Promise<void> {
   const sc = aggScope.value
-  if (!sc) { aggRows.value = []; return }
-  const hit = aggCache.get(sc)
+  if (!sc) { aggRows.value = []; aggTotal.value = 0; aggError.value = ''; return }
+  const f = currentAggQuery()
+  const key = aggQueryKey(sc, f)
+  const seq = ++aggLoadSeq
+  const current = () => aggScope.value === sc && aggQueryKey(sc, currentAggQuery()) === key
+  const hit = aggCache.get(key)
   if (hit && !opts.force) {
+    aggError.value = ''
     aggRows.value = hit.rows
+    aggTotal.value = hit.total
     if (Date.now() - hit.at < AGG_CACHE_TTL) return
     // 过期:先让用户看到旧内容,后台静默换新;失败就保持旧数据,不弹错。
-    void fetchAggRowsOnce(sc)
-      .then((rows) => {
-        if (aggScope.value !== sc) return
-        aggRows.value = rows
-        writeAggCache(sc, rows)
+    void fetchAggPageOnce(sc, 0, f, key)
+      .then((page) => {
+        if (seq !== aggLoadSeq || !current()) return
+        aggRows.value = page.rows
+        aggTotal.value = page.total
+        writeAggCache(key, page.rows, page.total)
       })
       .catch(() => {})
     return
@@ -683,22 +783,70 @@ async function loadAgg(opts: { force?: boolean } = {}): Promise<void> {
   aggLoading.value = true
   try {
     // force 时绕开在途合并:写操作要的是最新数据,不能复用可能已过期的在途请求。
-    const rows = await (opts.force ? fetchAggRows(sc) : fetchAggRowsOnce(sc))
-    // 请求在途时用户可能已经切走,别把旧 scope 的数据写进新 scope。
-    if (aggScope.value !== sc) return
-    aggRows.value = rows
-    writeAggCache(sc, rows)
+    const page = await (opts.force ? fetchAggRows(sc, 0, f) : fetchAggPageOnce(sc, 0, f, key))
+    // 请求在途时切走范围或改了筛选,旧结果一律不落地。
+    if (seq !== aggLoadSeq || !current()) return
+    aggError.value = ''
+    aggRows.value = page.rows
+    aggTotal.value = page.total
+    writeAggCache(key, page.rows, page.total)
   } catch (e) {
-    toast(e instanceof Error ? e.message : '加载失败', 'err')
-    aggRows.value = []
+    if (seq !== aggLoadSeq || !current()) return
+    const message = e instanceof Error ? e.message : '加载失败'
+    aggError.value = message
+    toast(message, 'err')
+    // 已有列表时保留它,由 AggStatePane 给一条内联错误;首次加载失败才是整块错误态。
+    // aggViewRows 在这段时间跳过新筛选,避免「没匹配上」的空态盖住旧数据。
+    if (!aggRows.value.length) {
+      aggRows.value = []
+      aggTotal.value = 0
+    }
   } finally {
-    aggLoading.value = false
+    if (seq === aggLoadSeq) aggLoading.value = false
   }
 }
+
+/** 「继续加载」:把下一页并到当前 scope+筛选;缓存与多选/键盘共用同一份 rows。 */
+async function loadMoreAgg(): Promise<void> {
+  const sc = aggScope.value
+  if (!sc || aggLoading.value || aggLoadingMore.value || !aggHasMore.value) return
+  const f = currentAggQuery()
+  const key = aggQueryKey(sc, f)
+  const seq = aggLoadSeq
+  aggLoadingMore.value = true
+  try {
+    const page = await fetchAggPageOnce(sc, aggRows.value.length, f, key)
+    if (seq !== aggLoadSeq || aggScope.value !== sc || aggQueryKey(sc, currentAggQuery()) !== key) return
+    const seen = new Set(aggRows.value.map((r) => r.key))
+    // 写操作后页码可能整体位移,按 key 去重,避免同一条在两侧各出现一次。
+    const fresh = page.rows.filter((r) => !seen.has(r.key))
+    aggRows.value = [...aggRows.value, ...fresh]
+    aggTotal.value = Math.max(page.total, aggRows.value.length)
+    writeAggCache(key, aggRows.value, aggTotal.value)
+  } catch (e) {
+    if (seq === aggLoadSeq) toast(e instanceof Error ? e.message : '加载失败', 'err')
+  } finally {
+    aggLoadingMore.value = false
+  }
+}
+
+/** 筛选变化走服务端:关键词防抖,下拉即时;旧筛选的在途结果由 seq 守卫丢弃。 */
+watch([aggKind, aggKeyword, trashLib, trashTime], (_next, _prev, onCleanup) => {
+  if (!aggScope.value) return
+  const timer = window.setTimeout(() => {
+    if (!aggScope.value) return
+    aggRow.value = null
+    void loadAgg()
+  }, 220)
+  onCleanup(() => window.clearTimeout(timer))
+})
 
 /** 单击聚合卡片:一律只选中(看详情);进入由双击负责(收藏/合集的统一规则)。 */
 function onAggCardClick(r: AggRow) {
   aggRow.value = r
+  const idx = aggViewRows.value.findIndex((x) => x.key === r.key)
+  if (idx >= 0) aggCursor.value = idx
+  syncAggDetailQuery(r.key)
   // R02:失效收藏项在列表页点击即给出明确反馈,文案与 embedded 详情页一致。
   if (aggScope.value === 'favorites' && r.missing) toast('文件已不存在(可能被移动或删除)', 'err')
 }
@@ -734,7 +882,7 @@ function openAggRow(r: AggRow) {
   if (aggScope.value === 'collections') {
     if (!(r.collEntries?.length ?? 0)) { toast('这个合集还没有内容', 'info'); return }
     // 下钻交给 embedded ComboView:它自带筛选/批量/失效计数/空态 CTA。
-    comboDrill.value = { kind: 'collection', id: r.key, name: r.name }
+    enterComboDrill('collection', r.key, r.name)
     return
   }
   openAggStats(r)
@@ -800,7 +948,8 @@ async function locateAggRow(r: AggRow) {
     return
   }
   // 必须等路由真正落定:scope 的 watch 会在切换时清空聚合行(连带详情),晚一步设置才不会被覆盖。
-  await router.replace({ query: { scope: `lib:${lib.id}`, lib: lib.id } })
+  // 深链要带目录路径,不能只写 scope/lib,否则回到库根。
+  await setDirQuery(lib.id, dir)
   await nextTick()
   const idx = store.viewEntries.findIndex((e) => e.name === r.name)
   const hit = idx >= 0 ? store.viewEntries[idx] : undefined
@@ -822,19 +971,49 @@ async function refreshAggAfterChange(libId?: string) {
   // 写操作后必须让缓存失效:loadRailLibs 末尾会再调 loadAgg,
   // 不清缓存的话删掉的条目还会从缓存里被画回来。
   const sc = aggScope.value
-  if (sc) aggCache.delete(sc)
+  // 写操作后该范围所有筛选组合都失效,不能留着旧页把删掉的条目画回来。
+  if (sc) for (const k of Array.from(aggCache.keys())) if (k.startsWith(`${sc}|`)) aggCache.delete(k)
   await loadRailLibs()
   if (libId && libId === store.libId) void store.refresh({ silent: true })
 }
 
-async function restoreAggRow(r: AggRow) {
-  try {
-    const res = await trashRestore(r.key, r.lib || '')
-    toast(`已恢复:${r.name}${res?.restored ? ` → ${res.restored}` : ''}`, 'ok')
-    await refreshAggAfterChange(r.lib)
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '恢复失败', 'err')
+/** 恢复弹窗:默认回原位置,也可指定库内目录(FolderPickModal 选)。 */
+const restoreOpen = ref(false)
+const restoreRows = ref<AggRow[]>([])
+function openRestorePicker(rows: AggRow[]): void {
+  if (!rows.length) return
+  restoreRows.value = rows
+  restoreOpen.value = true
+}
+function restoreOriginal(): void {
+  const rows = restoreRows.value
+  restoreOpen.value = false
+  void doRestoreTrash(rows, '')
+}
+function restoreToChosen(): void {
+  restoreOpen.value = false
+  pickMode.value = 'restore'
+}
+
+/** 真正执行恢复;dest 为空由服务端回原位置,非空为目标目录虚拟路径。 */
+async function doRestoreTrash(rows: AggRow[], dest: string): Promise<void> {
+  let ok = 0
+  let fail = 0
+  for (const r of rows) {
+    try {
+      await trashRestore(r.key, r.lib || '', dest || undefined)
+      ok++
+    } catch {
+      fail++
+    }
   }
+  aggSel.clear()
+  toast(fail ? `已恢复 ${ok} 项,${fail} 项失败` : `已恢复 ${ok} 项`, fail ? 'err' : 'ok')
+  await refreshAggAfterChange()
+}
+
+async function restoreAggRow(r: AggRow) {
+  openRestorePicker([r])
 }
 
 async function unfavoriteAggRow(r: AggRow) {
@@ -879,6 +1058,11 @@ function openShareCodeEditor(r: AggRow) {
   shareCodeValue.value = (r.url || '').replace(/^\/s\//, '')
   shareCodeOpen.value = true
 }
+/** 分享二维码:URL 只带 id,由服务端查记录后编码完整链接,分享码不进访问日志。 */
+const shareQrOpen = ref(false)
+const shareQrTarget = ref<AggRow | null>(null)
+const shareQrSrc = computed(() => (shareQrTarget.value ? shareQrUrl(shareQrTarget.value.key) : ''))
+
 async function submitShareCode() {
   if (shareCodeBusy.value) return
   shareCodeBusy.value = true
@@ -901,6 +1085,7 @@ async function runAggAction(r: AggRow, key: string) {
     case 'restore': await restoreAggRow(r); break
     case 'copy': await copyAggText(r); break
     case 'editlink': openShareCodeEditor(r); break
+    case 'qr': shareQrTarget.value = r; shareQrOpen.value = true; break
     case 'stats': openAggStats(r); break
     case 'purge':
       if (!(await askConfirm({ title: '彻底删除', text: `将永久删除「${r.name}」,无法恢复。`, confirmText: '彻底删除' }))) return
@@ -1107,12 +1292,68 @@ function onAggSelAction(key: string): void {
   else if (key === 'purge') void batchPurgeTrash()
 }
 
-/** 页内下钻:收藏夹 / 合集统一交给 ComboView 的 embedded 模式(方案 §12.3)。 *  由 ref 驱动,不进路由栈;scope 切换仍走 router.replace,两套返回语义互不干扰。
+/** 页内下钻:收藏夹 / 合集统一交给 ComboView 的 embedded 模式(方案 §12.3)。
+ *  下钻状态由 `?drill=kind:id` 承载,刷新能回到同一层、浏览器后退能退出;
+ *  但界面仍是「页内展开」——不换路由记录里的 path,scope 语义不受影响。
  *  必须声明在 scope watch(immediate)之前,否则首次执行会踩 TDZ。 */
 type ComboDrillKind = 'favfolder' | 'collection'
-const comboDrill = ref<{ kind: ComboDrillKind; id: string; name: string } | null>(null)
+const comboDrill = ref<{ kind: ComboDrillKind; id: string; name?: string } | null>(null)
+/** 本次下钻是否由我们 push 出来的历史条目(决定退出走 back 还是 replace)。 */
+let drillPushed = false
+
+/** 下钻标题:push 时带名字;深链刷新时名字还没到,从已加载的行里补。 */
+const comboDrillName = computed(() => {
+  const d = comboDrill.value
+  if (!d) return ''
+  if (d.name) return d.name
+  if (d.kind === 'favfolder') return favFolders.value.find((f) => f.id === d.id)?.name ?? ''
+  return aggRows.value.find((r) => r.key === d.id)?.name ?? ''
+})
+
+/** 进入下钻:先落 ref 让界面立刻响应,再把 drill 写进地址栏(留历史供后退退出)。 */
+function enterComboDrill(kind: ComboDrillKind, id: string, name: string): void {
+  comboDrill.value = { kind, id, name }
+  drillPushed = true
+  void router.push({ query: drillQuery(route.query, drillParam({ kind, id })) })
+}
+
+// store → URL:进入子目录 / 返回上一级 / 面包屑跳转都写回地址栏,刷新与分享链接
+// 才能停在同一层。这里用 push 留下历史,浏览器后退由上面的 watch 把目录带回去;
+// 若目标与当前 query 相同(说明这次变化就是后退造成的),则什么都不做,避免回环。
+// 聚合范围、类型页与合集下钻各有自己的 query 语义,这里一律不接管。
+let dirNavSync = false
+/** 显式跳转(面包屑/定位/左栏)自己写 query,避免与上面的自动 push 重复留历史。 */
+async function setDirQuery(libId: string, path: string): Promise<void> {
+  dirNavSync = true
+  try {
+    await router.replace({ query: dirQueryOf(route.query, libId, path) })
+  } finally {
+    await nextTick()
+    dirNavSync = false
+  }
+}
+watch(
+  () => [store.libId, store.path, aggScope.value, typeKind.value, comboDrill.value] as const,
+  () => {
+    if (dirNavSync || aggScope.value || typeKind.value || comboDrill.value || !store.libId) return
+    const next = dirQueryOf(route.query, store.libId, store.path)
+    if (sameQuery(next, route.query)) return
+    void router.push({ query: next })
+  },
+)
+
+/** 退出下钻:自己 push 出来的就后退(地址栏跟着回去);深链直接进来的没有可退的历史,
+ *  改成原地摘掉 drill,否则会把用户带回站外。 */
 function closeComboDrill(): void {
   comboDrill.value = null
+  if (drillPushed) {
+    drillPushed = false
+    router.back()
+    return
+  }
+  const next = drillQuery(route.query, '')
+  if (!route.query.drill) return
+  void router.replace({ query: next })
 }
 async function onComboChanged(): Promise<void> {
   await loadAgg({ force: true })
@@ -1146,41 +1387,41 @@ function toggleTrashSel(key: string): void {
   aggSel.toggle(key)
 }
 async function restoreSelectedTrash() {
-  const rows = aggViewRows.value.filter((r) => trashSel.value.has(r.key))
-  if (!rows.length) return
-  if (
-    !(await askConfirm({
-      title: '恢复选中项',
-      text: `把选中的 ${rows.length} 项恢复到删除前的目录?同名文件会被自动改名。`,
-      confirmText: '恢复',
-    }))
-  ) {
-    return
-  }
-  let ok = 0
-  let fail = 0
-  for (const r of rows) {
-    try {
-      await trashRestore(r.key, r.lib || '')
-      ok++
-    } catch {
-      fail++
-    }
-  }
-  aggSel.clear()
-  toast(fail ? `已恢复 ${ok} 项,${fail} 项失败` : `已恢复 ${ok} 项`, fail ? 'err' : 'ok')
-  await refreshAggAfterChange()
+  openRestorePicker(aggViewRows.value.filter((r) => trashSel.value.has(r.key)))
 }
 
 watch(() => route.query.scope, () => {
+  resetCollageBudget()
   aggRow.value = null
   aggSel.clear()
   comboDrill.value = null
   // 筛选条件不跨 scope 携带(收藏的类型筛选不应带到回收站);shell 重组后重建。
   aggKind.value = 'all'
   aggKeyword.value = ''
+  trashLib.value = ''
+  trashTime.value = 'all'
   if (aggScope.value) void loadAgg()
 }, { immediate: true })
+
+/** drill 是下钻的唯一真相:刷新 / 后退 / 深链都由这里回填 ref。
+ *  名字不写进 URL(容器改名后深链会显示旧名),交给 comboDrillName 从已加载的行里取。
+ *  必须排在 scope watch 之后:scope 变化会先清空下钻,这里再把 URL 里的目标装回去。 */
+watch(
+  () => route.query.drill,
+  (raw) => {
+    const t = parseDrillParam(raw)
+    if (!t) {
+      comboDrill.value = null
+      drillPushed = false
+      return
+    }
+    if (comboDrill.value && comboDrill.value.kind === t.kind && comboDrill.value.id === t.id) return
+    // 后退回来时不该再认为自己是 push 出来的那一层。
+    drillPushed = false
+    comboDrill.value = { kind: t.kind, id: t.id }
+  },
+  { immediate: true },
+)
 
 function pickLib(l: RailLib) {
   detailEntry.value = null
@@ -1190,6 +1431,7 @@ function pickLib(l: RailLib) {
 function enterLib(l: RailLib) {
   clearLib()
   void store.open(l.id, l.name)
+  void setDirQuery(l.id, `/${l.id}`)
 }
 
 // ---------- 跨库按类型 ----------
@@ -1246,8 +1488,52 @@ function revealTypeRow(h: KindHit) {
   void store.open(lib.id, lib.name, dir)
 }
 
+// ---------- 按类型页键盘导航(与聚合范围同一套手感) ----------
+// 类型页此前只能鼠标点:上下键/回车在这里是空操作,而它和聚合范围长得几乎一样。
+const typeNavEnabled = computed(
+  () =>
+    !!typeKind.value && typeItems.value.length > 0 && !typeLoading.value &&
+    !anyDialogOpen() && !player.open && !viewer.open && !comboDrill.value,
+)
+function scrollTypeCursorIntoView(vpath: string): void {
+  void nextTick(() => {
+    const cell = Array.from(document.querySelectorAll<HTMLElement>('[data-type-vpath]')).find(
+      (el) => el.dataset.typeVpath === vpath,
+    )
+    cell?.scrollIntoView({ block: 'nearest' })
+  })
+}
+function setTypeCursor(index: number): void {
+  const rows = typeItems.value
+  if (!rows.length) return
+  const next = Math.max(0, Math.min(index, rows.length - 1))
+  typeRow.value = rows[next]
+  scrollTypeCursorIntoView(rows[next].vpath)
+}
+function moveTypeCursor(delta: number): void {
+  const rows = typeItems.value
+  if (!rows.length) return
+  const cur = typeRow.value ? rows.findIndex((h) => h.vpath === typeRow.value?.vpath) : -1
+  if (cur < 0) {
+    setTypeCursor(delta > 0 ? 0 : rows.length - 1)
+    return
+  }
+  const next = cur + delta
+  if (next < 0 || next >= rows.length) return
+  setTypeCursor(next)
+}
+useHotkeys(
+  () => ({
+    ArrowDown: () => moveTypeCursor(1),
+    ArrowUp: () => moveTypeCursor(-1),
+    Home: () => setTypeCursor(0),
+    End: () => setTypeCursor(typeItems.value.length - 1),
+    Enter: () => { if (typeRow.value) activateTypeRow(typeRow.value) },
+  }),
+  { enabled: () => typeNavEnabled.value },
+)
+
 // 地址栏 scope=type:xxx 时直接进跨库类型视图(可分享、刷新保持)
-// 放在状态声明之后注册,避免 immediate 回调在 const 初始化之前触发(TDZ)。
 watch(
   () => route.query.scope as string,
   (scope) => {
@@ -1281,12 +1567,13 @@ function anyDialogOpen(): boolean {
     conflictOpen.value || recentOpen.value || collectOpen.value || vaultImportOpen.value ||
     pickMode.value !== null ||
     rowMenu.value !== null ||
-    shareOpen.value || zipOpen.value
+    shareOpen.value || zipOpen.value || restoreOpen.value || shareQrOpen.value
   )
 }
 
 const navEnabled = computed(
   () =>
+    !aggScope.value && !typeKind.value &&
     !store.loading && store.viewEntries.length > 0 && !anyDialogOpen() &&
     !player.open && !viewer.open,
 )
@@ -1564,6 +1851,83 @@ useHotkeys(
   { enabled: () => !anyDialogOpen() && !player.open && !viewer.open },
 )
 
+// ---------- 聚合范围键盘导航(↑↓ 移动选中 / Enter 打开 / Delete 删除或恢复 / Ctrl+A 全选) ----------
+// 与文件浏览共用 useHotkeys 与同一套手感,但作用域互斥:aggNavEnabled 只在四个聚合范围里为真,
+// 上面的文件导航已加 !aggScope 条件,两套不会同时抢按键。
+const aggCursor = ref(-1)
+const aggNavEnabled = computed(
+  () =>
+    !!aggScope.value && aggViewRows.value.length > 0 && !aggLoading.value &&
+    !anyDialogOpen() && !player.open && !viewer.open && !comboDrill.value,
+)
+
+function scrollAggCursorIntoView(key: string): void {
+  void nextTick(() => {
+    const cell = Array.from(document.querySelectorAll<HTMLElement>('[data-agg-key]')).find(
+      (el) => el.dataset.aggKey === key,
+    )
+    cell?.scrollIntoView({ block: 'nearest' })
+  })
+}
+
+/** 聚合光标落位:同时更新详情选中、深链 id 与滚动位置。 */
+function setAggCursor(index: number): void {
+  const rows = aggViewRows.value
+  if (!rows.length) return
+  const next = Math.max(0, Math.min(index, rows.length - 1))
+  aggCursor.value = next
+  const row = rows[next]
+  aggRow.value = row
+  syncAggDetailQuery(row.key)
+  scrollAggCursorIntoView(row.key)
+}
+
+function moveAggCursor(delta: number): void {
+  const next = aggStepCursor(aggCursor.value, delta, aggViewRows.value.length)
+  if (next < 0) return
+  setAggCursor(next)
+}
+
+/** 详情深链:?scope=trash&id=xxx 刷新后仍能还原选中行。 */
+function syncAggDetailQuery(id: string): void {
+  void router.replace({ query: aggDetailQuery(route.query, id) })
+}
+
+useHotkeys(
+  () => ({
+    ArrowDown: () => moveAggCursor(1),
+    ArrowUp: () => moveAggCursor(-1),
+    Home: () => setAggCursor(0),
+    End: () => setAggCursor(aggViewRows.value.length - 1),
+    Enter: () => { if (aggRow.value) openAggRow(aggRow.value) },
+    Delete: () => {
+      if (!aggRow.value || !aggScope.value) return
+      void runAggAction(aggRow.value, aggDeleteAction(aggScope.value))
+    },
+    'ctrl+a': () => aggSel.selectAll(),
+  }),
+  { enabled: () => aggNavEnabled.value },
+)
+
+/** 深链回填:行数据到达后按 id 还原选中;id 无效时清掉参数,不留僵尸链接。 */
+watch(
+  [() => route.query.id, aggViewRows, aggLoading, aggLoadingMore, aggHasMore],
+  ([idRaw, rows, loading, loadingMore, hasMore]) => {
+    if (!aggScope.value || loading || loadingMore) return
+    const id = String(idRaw ?? '')
+    if (!id) return
+    const idx = aggRowIndexById(rows, id)
+    if (idx < 0) {
+      // 深链指向还没翻到的行:未筛选时继续翻页;筛选后的结果集里没有就是没有。
+      if (hasMore && !hasAggQuery(currentAggQuery())) { void loadMoreAgg(); return }
+      syncAggDetailQuery('')
+      return
+    }
+    if (aggRow.value?.key === id) return
+    setAggCursor(idx)
+  },
+)
+
 // ---------- 排序(列头与工具栏共用同一份状态) ----------
 /**
  * 点击列头:同一列切方向,换列时给默认方向
@@ -1577,16 +1941,13 @@ function toggleSort(key: SortKey) {
   store.setPrefs({ sortKey: key, sortDir: key === 'name' ? 'asc' : 'desc' })
 }
 
-/** 跳到某个库内路径:同库直接换目录,跨库 open 并同步查询串(失败由调用方提示)。 */
+/** 跳到某个库内路径:同库直接换目录,跨库 open;两种都把路径写回 URL。 */
 async function goToVPath(libId: string, vpath: string, libName?: string) {
   rememberScroll()
   const lib = railLibs.value.find((l) => l.id === libId)
-  if (libId === store.libId) {
-    await store.jump(vpath)
-    return
-  }
-  await store.open(libId, libName || lib?.name || '', vpath)
-  await router.replace({ query: { scope: `lib:${libId}`, lib: libId } })
+  if (libId === store.libId) await store.jump(vpath)
+  else await store.open(libId, libName || lib?.name || '', vpath)
+  await setDirQuery(libId, vpath)
 }
 
 // ---------- 最近访问(逻辑在 useRecentDirs,存放本机 localStorage) ----------
@@ -1676,6 +2037,21 @@ const headSub = computed(() => {
   const where = store.path && store.path !== '/' ? store.path : '/'
   return `${store.libName || '存储库'} · ${where} · ${store.entries.length} 项 · 已用 ${fmtSize(used)}`
 })
+
+/** 目录内「什么都没匹配到」的说明:把搜索词与类型筛选都说清楚,别让人以为目录真的空了。 */
+const dirFilterHint = computed(() => {
+  const kw = store.keyword.trim()
+  const typeLabel =
+    store.typeFilter !== 'all' ? (FILTER_LABELS[store.typeFilter] ?? store.typeFilter) : ''
+  const total = store.entries.length
+  if (kw && typeLabel) return `已按「${typeLabel}」筛选并搜索「${kw}」,当前目录 ${total} 项里没有匹配的。`
+  if (kw) return `已搜索「${kw}」,当前目录 ${total} 项里没有匹配的。`
+  return `已按「${typeLabel}」筛选,隐藏了 ${total} 项。`
+})
+function clearDirFilter() {
+  store.setPrefs({ typeFilter: 'all' })
+  store.setKeyword('')
+}
 function openMkdir() {
   if (creating.value || !canPageWrite.value) return
   pendingTarget.value = ''
@@ -1688,7 +2064,7 @@ const renameVPath = ref('')
 const renameBusy = ref(false)
 const deleteOpen = ref(false)
 const deleteList = ref<string[]>([])
-const pickMode = ref<'move' | 'copy' | 'mkdir' | 'upload' | 'share' | null>(null)
+const pickMode = ref<'move' | 'copy' | 'mkdir' | 'upload' | 'share' | 'restore' | null>(null)
 /** 全部文件/类型视图新建或上传时暂存所选目标目录。 */
 const pendingTarget = ref('')
 watch(mkdirOpen, (open) => {
@@ -1737,9 +2113,9 @@ function openFavPickForSelection() {
   favPickOpen.value = true
 }
 
-/** 双击收藏夹(或触屏点「打开」):设下钻 ref,条目加载交给 embedded ComboView。 */
+/** 双击收藏夹(或触屏点「打开」):进下钻态,条目加载交给 embedded ComboView。 */
 function openFavFolder(f: FavFolder): void {
-  comboDrill.value = { kind: 'favfolder', id: f.id, name: f.name }
+  enterComboDrill('favfolder', f.id, f.name)
 }
 // 把「我的收藏」里的条目拖到左栏收藏/回收站落点:归入该夹 / 移入回收站(不移动磁盘文件到别处)。
 // 必须同时给 ScopeRail 认的 application/x-linnaspro-vpaths(JSON 数组),否则 hasInternalDrag
@@ -2076,7 +2452,16 @@ async function doRename() {
 }
 
 /** 批量操作进度:条目级循环(删除/移动逐个走)时逐项推进,单个请求时显示不定量进度条。 */
-const batch = ref<{ label: string; total: number; done: number; failed: number; indeterminate?: boolean } | null>(null)
+const batch = ref<{
+  label: string
+  total: number
+  done: number
+  failed: number
+  indeterminate?: boolean
+  /** 失败项:只在条目级循环里有,「重试失败项」按它重跑,不用重新勾选。 */
+  failedPaths?: string[]
+  retry?: () => void
+} | null>(null)
 
 /** 单请求的批量操作(移动/复制):只显示「进行中」,结束后收起。 */
 async function withBatchRunning<T>(label: string, fn: () => Promise<T>): Promise<T> {
@@ -2088,25 +2473,41 @@ async function withBatchRunning<T>(label: string, fn: () => Promise<T>): Promise
   }
 }
 
-/** 条目级批量删除/移动:带上真实进度与失败计数。 */
+/**
+ * 条目级批量删除/移动:带上真实进度与失败计数。
+ * 有失败时进度条不收起,留住失败清单,让用户点「重试失败项」只重跑失败的那几条
+ * (以前是直接收起,只剩一句「N 项失败」,想重试只能重新勾选一遍)。
+ */
 async function runPerItem(
   label: string,
   targets: string[],
   run: (vp: string) => Promise<unknown>,
   onError: (vp: string, err: unknown) => void,
 ): Promise<void> {
-  const state = { label, total: targets.length, done: 0, failed: 0 }
+  const state: NonNullable<typeof batch.value> = {
+    label,
+    total: targets.length,
+    done: 0,
+    failed: 0,
+    failedPaths: [],
+  }
   batch.value = state
   for (const vp of targets) {
     try {
       await run(vp)
     } catch (e) {
       state.failed++
+      state.failedPaths!.push(vp)
       onError(vp, e)
     }
     state.done++
   }
-  batch.value = null
+  if (state.failed && state.failedPaths?.length) {
+    const failed = [...state.failedPaths]
+    state.retry = () => { void runPerItem(label, failed, run, onError) }
+  } else {
+    batch.value = null
+  }
 }
 
 /** 删除后的「撤销」:按原路径去回收站里找回,恢复到原位置。 */
@@ -2188,6 +2589,11 @@ async function onPickConfirm(dest: string) {
     else fileInput.value?.click()
     return
   }
+  if (mode === 'restore') {
+    await doRestoreTrash(restoreRows.value.slice(), dest)
+    restoreRows.value = []
+    return
+  }
   if (mode === 'share') {
     // 分享目录:直接拿所选目录生成链接(文件分享走行菜单「分享」)。
     const segs = dest.split('/').filter(Boolean)
@@ -2228,16 +2634,52 @@ async function onPickConfirm(dest: string) {
     }
   }
   try {
+    const srcDir = store.path
+    const newPaths = vpaths.map((vp) => `${dest.replace(/\/+$/, '')}/${vp.split('/').pop() || ''}`)
     const r = await withBatchRunning(`${label} ${vpaths.length} 项`, () =>
       mode === 'move' ? filesApi.move(vpaths, dest) : filesApi.copy(vpaths, dest),
     )
-    if (r.errors.length === 0) toast(`${label}完成:${r.count} 项`, 'ok')
-    else toast(`${label}:${r.count} 项成功,${r.errors.length} 项失败`, r.count > 0 ? 'info' : 'err')
+    if (r.errors.length === 0) {
+      // 移动/复制此前只有一句 toast,做错了只能手动搬回去;给一步撤销。
+      toastAction(`${label}完成:${r.count} 项`, '撤销', () =>
+        mode === 'move' ? undoMove(newPaths, srcDir) : undoCopy(newPaths),
+      )
+    } else toast(`${label}:${r.count} 项成功,${r.errors.length} 项失败`, r.count > 0 ? 'info' : 'err')
     store.clearSelection()
     await store.refresh()
   } catch (e) {
     toast(e instanceof Error ? e.message : '操作失败', 'err')
   }
+}
+
+/** 撤销移动:把目标目录里的这批条目搬回原目录。 */
+async function undoMove(newPaths: string[], srcDir: string) {
+  if (!srcDir) return
+  try {
+    const r = await filesApi.move(newPaths, srcDir)
+    if (r.errors.length) toast(`撤销未完全成功:${r.errors.length} 项仍在原目标目录`, 'err')
+    else toast(`已撤销移动:${r.count} 项回到原处`, 'ok')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '撤销失败', 'err')
+  }
+  await store.refresh()
+}
+
+/** 撤销复制:复制出来的副本删掉(进回收站,想找回还能恢复)。 */
+async function undoCopy(newPaths: string[]) {
+  let ok = 0
+  let failed = 0
+  for (const vp of newPaths) {
+    try {
+      await filesApi.remove(vp)
+      ok++
+    } catch {
+      failed++
+    }
+  }
+  if (failed) toast(`撤销未完全成功:${ok} 项已删除,${failed} 项失败`, 'err')
+  else toast(`已撤销复制:删除了 ${ok} 个副本(在回收站)`, 'ok')
+  await store.refresh()
 }
 
 function onPickOpen(open: boolean) {
@@ -2286,6 +2728,12 @@ function entryClick(e: LsEntry, ev?: MouseEvent) {
 /** 详情面板的「类型」文案:文件夹 / 扩展名大写 / 未知。 */
 // 详情面板:打开当前条目 / 类型行,以及收藏态(面板只管展示,动作都回抛到这里)。
 const detailFavorite = computed(() => (detailEntry.value ? favSet.value.has(store.joinPath(detailEntry.value.name)) : false))
+/** 详情预览:复用聚合封面的可缩略图判定,只有图片/视频拼 URL;目录/文档直接回退图标。 */
+const detailPreviewUrl = computed(() => {
+  if (detailEntry.value && !detailEntry.value.isDir) return coverUrlOf(store.joinPath(detailEntry.value.name), 480)
+  if (typeRow.value) return coverUrlOf(typeRow.value.vpath, 480)
+  return ''
+})
 function detailOpen() {
   if (typeRow.value) activateTypeRow(typeRow.value)
   else if (detailEntry.value) void activateEntry(detailEntry.value)
@@ -2585,8 +3033,10 @@ const showLoadMore = computed(
     @dragover="onDragOver"
     @drop="onDrop"
   >
-    <!-- 页头:标题 + 概要 + 主要动作(下钻时由 ComboView 的工具栏接管,不再叠一行) -->
-    <header v-if="!comboDrill" class="browse__pagehead">
+    <!-- 页头:标题 + 概要 + 范围级动作。下钻收藏夹/合集时**标题不变**——上方永远是
+         「我的收藏 / 我的合集」,容器名与操作在下面那一行的工具条里,用户始终知道
+         自己在哪个范围、进到了哪个容器。 -->
+    <header class="browse__pagehead">
       <div>
         <h1 class="browse__h1" :data-testid="aggScope ? 'agg-scope-title' : undefined">{{ headTitle }}</h1>
         <p class="browse__sub">{{ headSub }}</p>
@@ -2632,13 +3082,14 @@ const showLoadMore = computed(
         @drop="onRailDrop"
       />
 
-    <!-- 顶部工具条:聚合范围一条搞定(类型/搜索/全选/排序/视图/批量);
-         下钻时由 ComboView 把自己的返回、标题、筛选、操作 Teleport 到这里,
-         内容区不再出现第二行工具条。 -->
-    <div class="browse__head" :class="{ 'browse__head--combo': !!comboDrill }">
-      <div v-if="comboDrill" id="browse-combo-slot" class="browse__comboslot" />
+    <!-- 下钻工具条:ComboView 把「返回 + 容器名 + 计数 + 操作」投到这一行。
+         占的是工具条那一格(不是页头),所以上方标题永远是「我的收藏 / 我的合集」。 -->
+    <div v-if="comboDrill" id="browse-combo-slot" class="browse__comboslot" />
 
-      <div v-else-if="aggScope" class="browse__head-l2 browse__head-l2--agg">
+    <!-- 顶部工具条:聚合范围一条搞定(类型/搜索/全选/排序/视图/批量)。
+         下钻收藏夹/合集时整行让位给上面的容器工具条,不再多叠一条空条。 -->
+    <div v-if="!comboDrill" class="browse__head">
+      <div v-if="aggScope" class="browse__head-l2 browse__head-l2--agg">
         <FileToolbar
           :type-filter="aggKind"
           :sort-key="store.sortKey"
@@ -2713,36 +3164,24 @@ const showLoadMore = computed(
             :show-sort="!!store.libId && !typeKind"
             :show-select-all="!!store.libId && !typeKind"
             :compact="narrowSm"
-            :show-view-toggle="!typeKind"
+            :show-view-toggle="!typeKind && !!store.libId"
+            :show-search="!!store.libId && !typeKind"
+            :search="store.keyword"
+            search-test-id="dir-search"
+            search-placeholder="在本目录内搜索…"
             @update:type-filter="(v) => store.setPrefs({ typeFilter: v })"
             @update:sort-key="(v) => store.setPrefs({ sortKey: v })"
             @update:sort-dir="(v) => store.setPrefs({ sortDir: v })"
             @update:mode="(v) => store.setPrefs({ mode: v })"
+            @update:search="(v) => store.setKeyword(v)"
             @toggle-all="store.toggleSelectAll()"
           />
           <!-- 按类型页:视图段与「最近」同处工具栏同一行,且紧挨在「最近」左侧。 -->
-          <div v-if="typeKind" class="browse__viewseg" role="group" aria-label="视图切换">
-            <button
-              class="browse__viewt"
-              :class="{ 'is-on': store.mode === 'list' }"
-              type="button"
-              title="列表"
-              data-testid="view-list"
-              @click="store.setPrefs({ mode: 'list' })"
-            >
-              <LnIcon name="list" :size="16" />
-            </button>
-            <button
-              class="browse__viewt"
-              :class="{ 'is-on': store.mode === 'grid' }"
-              type="button"
-              title="网格"
-              data-testid="view-grid"
-              @click="store.setPrefs({ mode: 'grid' })"
-            >
-              <LnIcon name="grid" :size="16" />
-            </button>
-          </div>
+          <ViewSeg
+            v-if="typeKind"
+            :mode="store.mode"
+            @update:mode="(v) => store.setPrefs({ mode: v })"
+          />
           <button
             v-if="typeKind && narrow"
             class="browse__recent browse__detailbtn"
@@ -2762,6 +3201,13 @@ const showLoadMore = computed(
           >
             <LnIcon name="refresh" :size="15" /><span>最近</span>
           </button>
+          <!-- 全部文件根:工具条只有视图段一个控件,放在工具栏左端会孤零零悬着,
+               统一贴到最右侧(库内目录的视图段仍由 FileToolbar 负责)。 -->
+          <ViewSeg
+            v-if="!store.libId && !typeKind"
+            :mode="store.mode"
+            @update:mode="(v) => store.setPrefs({ mode: v })"
+          />
         </div>
         <form
           v-if="pathOpen"
@@ -2791,13 +3237,13 @@ const showLoadMore = computed(
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
       <div v-if="aggScope" class="agg">
-        <!-- 下钻:收藏夹 / 合集统一由 embedded ComboView 承载(ref 驱动,不进路由栈) -->
+        <!-- 下钻:收藏夹 / 合集统一由 embedded ComboView 承载(状态在 ?drill=kind:id) -->
         <div v-if="comboDrill" class="agg__combo" data-testid="agg-combo">
           <ComboView
             embedded
             :kindProp="comboDrill.kind"
             :idProp="comboDrill.id"
-            :nameProp="comboDrill.name"
+            :nameProp="comboDrillName"
             @back="closeComboDrill"
             @changed="onComboChanged"
             @open-media="onComboOpenMedia"
@@ -2806,7 +3252,18 @@ const showLoadMore = computed(
         <template v-else>
         <!-- 我的收藏:先展示收藏夹(文件夹样式卡片;双击下钻,触屏用「打开」按钮兜底) -->
         <div v-if="aggScope === 'favorites' && favFolders.length" class="favmain">
-          <div class="favmain__grid" :class="{ 'agg__grid--list': store.mode === 'list' }">
+          <!-- 收藏夹独立小节头:与散落收藏拉开层级,可折叠(折叠态不留空网格)。 -->
+          <div class="favmain__head" data-testid="favfolder-section">
+            <LnBtn
+              size="sm"
+              variant="ghost"
+              :icon="favFoldersCollapsed ? 'chevron-right' : 'chevron-down'"
+              data-testid="favfolder-collapse"
+              @click="favFoldersCollapsed = !favFoldersCollapsed"
+            >收藏夹</LnBtn>
+            <span class="favmain__count">{{ favFolders.length }} 个</span>
+          </div>
+          <div v-if="!favFoldersCollapsed" class="favmain__grid" :class="{ 'agg__grid--list': store.mode === 'list' }">
             <div
               v-for="f in favFolders"
               :key="f.id"
@@ -2858,6 +3315,8 @@ const showLoadMore = computed(
           :label="favFolders.length ? '散落的收藏' : '我的收藏'"
           :rows="looseFavRows"
           :loading="aggLoading"
+          :error="aggError"
+          @retry="loadAgg({ force: true })"
           :mode="store.mode"
           :selected="trashSel"
           :empty-title="aggEmptyTitle"
@@ -2895,7 +3354,9 @@ const showLoadMore = computed(
               :hint="favEmptyHint"
               class="agg__empty"
               data-testid="agg-empty"
-            />
+            >
+              <LnBtn v-if="aggEmptyCta" size="sm" variant="tonal" data-testid="agg-empty-cta" @click="runAggEmptyCta">{{ aggEmptyCta.label }}</LnBtn>
+            </LnEmptyState>
           </template>
         </AggScopeView>
         <!-- 回收站:共用外壳 + 专属 #before 表头 / #card 行槽。批量恢复沿用页头既有按钮,
@@ -2911,6 +3372,8 @@ const showLoadMore = computed(
             scope="trash"
             :rows="aggViewRows"
             :loading="aggLoading"
+            :error="aggError"
+            @retry="loadAgg({ force: true })"
             :mode="store.mode"
             :selected="trashSel"
             grid-class="agscope__grid--trash"
@@ -2921,6 +3384,30 @@ const showLoadMore = computed(
             @kind="onAggKind"
           >
             <template #before>
+              <!-- 回收站专属筛选:库 + 删除时间。用原生 select,与 AggFilterBar 的排序 select 同一套视觉。 -->
+              <div class="trash__filters" data-testid="trash-filters">
+                <label class="trash__filter">
+                  <span>存储库</span>
+                  <select v-model="trashLib" data-testid="trash-lib-filter">
+                    <option value="">全部库</option>
+                    <option v-for="l in trashLibOptions" :key="l.id" :value="l.id">{{ l.name }}</option>
+                  </select>
+                </label>
+                <label class="trash__filter">
+                  <span>删除时间</span>
+                  <select v-model="trashTime" data-testid="trash-time-filter">
+                    <option v-for="o in TRASH_TIME_OPTIONS" :key="o.key" :value="o.key">{{ o.label }}</option>
+                  </select>
+                </label>
+                <LnBtn
+                  v-if="hasTrashFilter"
+                  size="sm"
+                  variant="ghost"
+                  data-testid="trash-filter-reset"
+                  @click="trashLib = ''; trashTime = 'all'"
+                >清除筛选</LnBtn>
+                <span class="trash__filter-count">{{ aggViewRows.length }} 项</span>
+              </div>
               <!-- 表头只放列名,且只在列表模式出现;网格模式是卡片,没有表头。 -->
               <div v-if="store.mode === 'list'" class="trash__head">
                 <span />
@@ -2939,6 +3426,7 @@ const showLoadMore = computed(
                 :selected="trashSel.has(row.key)"
                 :current="aggRow?.key === row.key"
                 :remain="remainText(row.time)"
+                :tier="remainTier(row.time, trashRetentionDays)"
                 @toggle="toggleTrashSel"
                 @select="onAggCardClick"
                 @restore="restoreAggRow"
@@ -2946,7 +3434,9 @@ const showLoadMore = computed(
               />
             </template>
             <template #empty>
-              <LnEmptyState compact :icon="aggInfo.ic" :title="aggEmptyTitle" :hint="aggEmptyHint" class="agg__empty" data-testid="agg-empty" />
+              <LnEmptyState compact :icon="aggInfo.ic" :title="aggEmptyTitle" :hint="aggEmptyHint" class="agg__empty" data-testid="agg-empty">
+                <LnBtn v-if="aggEmptyCta" size="sm" variant="tonal" data-testid="agg-empty-cta" @click="runAggEmptyCta">{{ aggEmptyCta.label }}</LnBtn>
+              </LnEmptyState>
             </template>
           </AggScopeView>
         </div>
@@ -2957,6 +3447,8 @@ const showLoadMore = computed(
           scope="shares"
           :rows="aggViewRows"
           :loading="aggLoading"
+          :error="aggError"
+          @retry="loadAgg({ force: true })"
           :mode="store.mode"
           :selected="trashSel"
           grid-class="agscope__grid--shares"
@@ -2983,7 +3475,9 @@ const showLoadMore = computed(
             />
           </template>
           <template #empty>
-            <LnEmptyState compact :icon="aggInfo.ic" :title="aggEmptyTitle" :hint="aggEmptyHint" class="agg__empty" data-testid="agg-empty" />
+            <LnEmptyState compact :icon="aggInfo.ic" :title="aggEmptyTitle" :hint="aggEmptyHint" class="agg__empty" data-testid="agg-empty">
+              <LnBtn v-if="aggEmptyCta" size="sm" variant="tonal" data-testid="agg-empty-cta" @click="runAggEmptyCta">{{ aggEmptyCta.label }}</LnBtn>
+            </LnEmptyState>
           </template>
         </AggScopeView>
         <!-- 合集 scope 用 AggScopeView 共用外壳 + 专属 card slot。 -->
@@ -2992,6 +3486,8 @@ const showLoadMore = computed(
           scope="collections"
           :rows="aggViewRows"
           :loading="aggLoading"
+          :error="aggError"
+          @retry="loadAgg({ force: true })"
           :mode="store.mode"
           :selected="trashSel"
           :empty-title="aggEmptyTitle"
@@ -3017,7 +3513,20 @@ const showLoadMore = computed(
               @toggle-select="aggSel.toggle(row.key)"
             />
           </template>
+          <template #empty>
+            <LnEmptyState compact :icon="aggInfo.ic" :title="aggEmptyTitle" :hint="aggEmptyHint" class="agg__empty" data-testid="agg-empty">
+              <LnBtn v-if="aggEmptyCta" size="sm" variant="tonal" data-testid="agg-empty-cta" @click="runAggEmptyCta">{{ aggEmptyCta.label }}</LnBtn>
+            </LnEmptyState>
+          </template>
         </AggScopeView>
+        <!-- 聚合页分页条:只在服务端声明还有数据时出现。关键词/类型/库/时间筛选已下沉服务端,
+             排序仍只作用于已加载的页;文案与文件列表的「继续加载」保持一致。 -->
+        <div v-if="aggHasMore" class="browse__more browse__more--agg" data-testid="agg-load-more">
+          <span class="browse__more-text">
+            大列表已分页:已加载 {{ aggRows.length }} / {{ aggTotal }} 项,筛选在服务端完成,排序仅对已加载部分生效。
+          </span>
+          <LnBtn variant="tonal" size="sm" :loading="aggLoadingMore" data-testid="agg-load-more-btn" @click="loadMoreAgg">继续加载</LnBtn>
+        </div>
         </template>
       </div>
       <LibraryGrid
@@ -3038,6 +3547,7 @@ const showLoadMore = computed(
             class="tvrow"
             :class="{ 'is-cur': typeRow?.vpath === h.vpath }"
             type="button"
+            :data-type-vpath="h.vpath"
             :title="h.vpath"
             @click="typeRow = h"
             @dblclick="activateTypeRow(h)"
@@ -3084,19 +3594,23 @@ const showLoadMore = computed(
         @retry="store.refresh()"
       />
       <LnEmptyState
-        v-else-if="!(store.exists && store.viewEntries.length > 0) && store.typeFilter !== 'all' && store.entries.length > 0"
-        icon="filter"
+        v-else-if="
+          !(store.exists && store.viewEntries.length > 0) &&
+          store.entries.length > 0 &&
+          (store.typeFilter !== 'all' || !!store.keyword.trim())
+        "
+        :icon="store.keyword.trim() ? 'search' : 'filter'"
         data-testid="filter-empty"
-        title="当前筛选下没有文件"
-        :hint="`已按「${FILTER_LABELS[store.typeFilter] ?? store.typeFilter}」筛选,隐藏了 ${store.entries.length} 项。`"
+        :title="store.keyword.trim() ? '没有匹配的条目' : '当前筛选下没有文件'"
+        :hint="dirFilterHint"
       >
         <LnBtn
           variant="tonal"
           size="sm"
           icon="x"
           data-testid="clear-type-filter"
-          @click="store.setPrefs({ typeFilter: 'all' })"
-        >查看全部</LnBtn>
+          @click="clearDirFilter"
+        >{{ store.keyword.trim() ? '清除搜索' : '查看全部' }}</LnBtn>
       </LnEmptyState>
       <LnEmptyState
         v-else-if="!(store.exists && store.viewEntries.length > 0)"
@@ -3108,7 +3622,7 @@ const showLoadMore = computed(
       </LnEmptyState>
 
       <template v-else>
-        <!-- 批量操作进度:删除逐项推进,移动/复制单请求为不定量 -->
+        <!-- 批量操作进度:删除逐项推进,移动/复制单请求为不定量;有失败时留住清单可重试 -->
         <div v-if="batch" class="browse__batch" data-testid="batch-progress" role="status">
           <span class="browse__batch-label">
             {{ batch.label }}<template v-if="!batch.indeterminate"> {{ batch.done }}/{{ batch.total }}</template>
@@ -3121,6 +3635,16 @@ const showLoadMore = computed(
               :style="{ width: `${Math.round(((batch.done || 0) / Math.max(1, batch.total)) * 100)}%` }"
             />
           </div>
+          <template v-if="batch.failed">
+            <LnBtn
+              v-if="batch.retry"
+              variant="tonal"
+              size="sm"
+              data-testid="batch-retry"
+              @click="batch.retry()"
+            >重试失败项</LnBtn>
+            <LnBtn variant="ghost" size="sm" data-testid="batch-dismiss" @click="batch = null">关闭</LnBtn>
+          </template>
         </div>
         <div v-if="padTop" class="browse__pad" :style="{ height: `${padTop}px` }" aria-hidden="true" />
         <FileList
@@ -3180,11 +3704,12 @@ const showLoadMore = computed(
         :lib="detailLib"
         :dir-path="store.path"
         :idle-summary="idleSummary"
+        :preview-url="detailPreviewUrl"
         :favorite="detailFavorite"
         :readonly="store.readonly"
         :agg-actions="aggRowActions"
         :agg-open-label="aggOpenLabel"
-        @close="clearDetail(); sheetOpen = false"
+        @close="clearDetail(); syncAggDetailQuery(''); sheetOpen = false"
         @action="runDetailAction"
         @open="detailOpen"
         @reveal-type="detailRevealType"
@@ -3361,7 +3886,7 @@ const showLoadMore = computed(
       <dl class="browse__statrows" data-testid="agg-stats">
         <div v-for="row in aggStats?.rows || []" :key="row.label">
           <dt>{{ row.label }}</dt>
-          <dd>{{ row.value }}</dd>
+          <dd :title="row.value">{{ row.value }}</dd>
         </div>
       </dl>
       <template #footer>
@@ -3417,6 +3942,23 @@ const showLoadMore = computed(
     <!-- 目标目录选择(移动/复制) -->
     <FolderPickModal :open="pickMode !== null" @update:open="onPickOpen" @confirm="onPickConfirm" />
 
+    <!-- 恢复位置:选回原位置或指定库内目录(单条与批量同一入口) -->
+    <LnModal v-model="restoreOpen" title="恢复位置" width="400px">
+      <div class="restorepick">
+        <p class="restorepick__hint">
+          {{ restoreRows.length === 1 ? `「${restoreRows[0]?.name || ''}」` : `选中的 ${restoreRows.length} 项` }}恢复到哪里?
+          同名文件会自动改名,不会覆盖。
+        </p>
+        <div class="restorepick__opts">
+          <LnBtn block class="restorepick__opt" data-testid="restore-original" @click="restoreOriginal">回原位置</LnBtn>
+          <LnBtn block class="restorepick__opt" data-testid="restore-choose-dir" @click="restoreToChosen">指定目录</LnBtn>
+        </div>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" @click="restoreOpen = false">取消</LnBtn>
+      </template>
+    </LnModal>
+
     <!-- 加入合集 -->
     <CollectionPickModal v-model:open="collectOpen" :vpaths="collectVPaths" />
     <FavFolderPickModal v-model:open="favPickOpen" :vpaths="favPickVPaths" />
@@ -3435,6 +3977,17 @@ const showLoadMore = computed(
       <template #footer>
         <LnBtn variant="ghost" @click="shareCodeOpen = false">取消</LnBtn>
         <LnBtn variant="primary" :loading="shareCodeBusy" data-testid="share-code-ok" @click="submitShareCode">保存</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 分享二维码:服务端按 id 出图,URL 不含分享码 -->
+    <LnModal v-model="shareQrOpen" title="分享二维码" width="360px">
+      <div class="shareqr">
+        <img v-if="shareQrSrc" class="shareqr__img" data-testid="share-qr-img" :src="shareQrSrc" alt="分享二维码">
+        <p class="shareqr__hint">扫码直接打开分享链接 · {{ shareQrTarget?.name || '' }}</p>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" @click="shareQrOpen = false">关闭</LnBtn>
       </template>
     </LnModal>
 
@@ -3691,37 +4244,20 @@ const showLoadMore = computed(
 /* 按类型页:标题进工具栏,不占内容区一行。 */
 .browse__l2title { flex: none; font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); white-space: nowrap; }
 .browse__recent--tool { height: 32px; flex: none; margin-left: auto; }
-/* 按类型页:视图段紧挨「最近」左侧,与工具条同一行、同一控件高度。 */
-.browse__viewseg {
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 9px;
-  background: var(--l-surface-high);
-}
-.browse__viewt {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 26px;
-  border-radius: 6px;
-  color: var(--l-text-dim);
-}
-.browse__viewt.is-on {
-  background: var(--l-surface);
-  color: var(--l-primary);
-  box-shadow: none;
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--l-ink) 10%, transparent);
-}
 /* 按类型页首行被移除:工具条自带上下留白,不再叠出空行。 */
 .browse__head-l2:first-child { padding-top: 4px; }
 /* 聚合范围:类型/搜索/全选/排序/视图/批量都在这一行;窄屏允许换行,不再溢出。 */
 .browse__head-l2--agg { flex-wrap: wrap; row-gap: var(--sp-2); min-height: 44px; }
-.browse__head--combo { padding: 0; }
-.browse__comboslot { display: flex; flex-direction: column; width: 100%; min-width: 0; padding: 4px var(--sp-3) 6px; }
-.browse__comboslot:empty { min-height: 44px; }
+/* 下钻容器工具条:占工具条那一格(grid col 2 / row 1),与普通工具条同内边距,
+   这样返回键和上面的标题左对齐,不会比内容区多缩进一截。 */
+.browse__comboslot {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px var(--sp-3) 2px;
+}
 .browse__head :deep(.crumbs) { flex: 1 1 auto; min-width: 120px; flex-wrap: nowrap; overflow: hidden; font-size: var(--fs-sm); white-space: nowrap; }
 
 /* 虚拟滚动的上下占位 */
@@ -4135,6 +4671,8 @@ const showLoadMore = computed(
 
 /* 我的收藏:收藏夹像文件夹一样展示(单击选中,双击下钻) */
 .favmain { padding: var(--sp-4) 0 var(--sp-2); }
+.favmain__head { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.favmain__count { font-size: var(--fs-xs); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 .favmain__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--sp-3); }
 .favfoldercard {
   position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 0 10px; overflow: hidden; text-align: left;
@@ -4214,17 +4752,12 @@ const showLoadMore = computed(
 .favmain__grid.agg__grid--list .favfoldercard__name { margin: 0; flex: 0 1 auto; }
 .favmain__grid.agg__grid--list .favfoldercard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
 
-/* 分享的栅格列宽:网格容器由 AggScopeView 提供,用 :deep 只覆盖列宽。 */
-/* 分享卡是信息型(链接/有效期/下载/访问四行),缩到 180px 会把字段挤成竖条,
-   所以保留一档更宽的节奏;260 而不是原来的 300,切 scope 时列数跳动小一些。 */
-:deep(.agscope__grid--shares) { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-@media (max-width: 1200px) {
-  :deep(.agscope__grid--shares) { grid-template-columns: 1fr; }
-}
+/* 分享栅格列宽已收进 AggScopeView:信息型卡用 260px,窄屏降到 220px,
+   与收藏/合集的 180→132px 同一套密度规则。 */
 
 /* 回收站外壳:表头与 TrashRow 行槽共用 --trash-cols,避免两处列宽漂移。 */
 .trash {
-  --trash-cols: 34px minmax(0, 1.6fr) 86px minmax(0, 1.1fr) 132px 76px 168px;
+  --trash-cols: 34px minmax(0, 1.6fr) 86px minmax(0, 1.1fr) 132px 96px 168px;
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg);
@@ -4240,6 +4773,14 @@ const showLoadMore = computed(
 }
 .trash__policy-link { margin-left: auto; flex: none; color: var(--l-primary); text-decoration: none; }
 .trash__policy-link:hover { text-decoration: underline; }
+.trash__filters {
+  display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
+  padding: var(--sp-2) var(--sp-3); border-bottom: var(--stroke) solid var(--l-outline);
+}
+.trash__filter { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--l-text-dim); }
+.trash__filter select { min-height: 28px; padding: 0 var(--sp-2); border-radius: var(--radius-md);
+  border: var(--stroke) solid var(--l-outline); background: var(--l-surface); color: var(--l-text); }
+.trash__filter-count { margin-left: auto; font-size: var(--fs-xs); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 .trash :deep(.agscope__grid),
 .trash :deep(.agscope__grid--list) {
   display: flex; flex-direction: column; gap: 0; padding: 0;
@@ -4263,11 +4804,11 @@ const showLoadMore = computed(
 .trash__check { display: inline-flex; align-items: center; justify-content: center; }
 .trash__check input { width: 15px; height: 15px; accent-color: var(--l-primary); cursor: pointer; }
 @media (max-width: 1200px) {
-  .trash { --trash-cols: 30px minmax(0, 1.6fr) 74px 120px 70px 150px; }
+  .trash { --trash-cols: 30px minmax(0, 1.6fr) 74px 120px 86px 150px; }
   .trash__head > span:nth-child(4) { display: none; }
 }
 @media (max-width: 720px) {
-  .trash { --trash-cols: 28px minmax(0, 1fr) 60px 140px; }
+  .trash { --trash-cols: 28px minmax(0, 1fr) 84px 140px; }
   .trash__head > span:nth-child(3), .trash__head > span:nth-child(4), .trash__head > span:nth-child(5) { display: none; }
 }
 
@@ -4315,6 +4856,13 @@ const showLoadMore = computed(
 }
 
 /* 改分享码弹窗 */
+.restorepick { display: flex; flex-direction: column; gap: var(--sp-3); }
+.restorepick__hint { margin: 0; font-size: var(--fs-caption); color: var(--l-text-dim); line-height: 1.6; }
+.restorepick__opts { display: flex; flex-direction: column; gap: var(--sp-2); }
+.restorepick__opt { justify-content: flex-start !important; min-height: 44px !important; }
+.shareqr { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
+.shareqr__img { width: 256px; height: 256px; image-rendering: pixelated; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); }
+.shareqr__hint { margin: 0; color: var(--l-text-dim); font-size: var(--fs-caption); text-align: center; }
 .sharecode { display: flex; flex-direction: column; gap: var(--sp-3); }
 .sharecode__hint { margin: 0; color: var(--l-text-dim); font-size: var(--fs-caption); line-height: 1.6; }
 .sharecode__hint code { padding: 0 4px; border-radius: 4px; background: var(--l-surface-high); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }

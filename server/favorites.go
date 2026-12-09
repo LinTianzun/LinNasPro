@@ -191,9 +191,8 @@ func normalizeVPath(p string) string {
 	return "/" + strings.TrimPrefix(strings.ReplaceAll(p, "\\", "/"), "/")
 }
 
-// favoriteViews 在返回前 enrich 列表项,store 中仍是原始 favoriteItem。
-func (s *Server) favoriteViews(user string) []favoriteItemView {
-	items := s.favorites.list(user)
+// favoriteViewsOf 只 enrich 传入的那一页,分页时不对整库收藏逐项 stat。
+func (s *Server) favoriteViewsOf(items []favoriteItem) []favoriteItemView {
 	out := make([]favoriteItemView, 0, len(items))
 	for _, it := range items {
 		missing, size := s.listItemMeta(it.VPath)
@@ -202,9 +201,24 @@ func (s *Server) favoriteViews(user string) []favoriteItemView {
 	return out
 }
 
-// GET /api/favorites 返回当前账号的收藏列表(含 missing/size 列表角标字段)。
+// GET /api/favorites?limit=&offset= 返回当前账号的收藏列表(含 missing/size 列表角标字段)。
+// 不传 limit 时保持旧行为(全量);分页时只对当前页做 enrich。
 func (s *Server) handleFavoritesList(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"items": s.favoriteViews(favoriteUserKey(r))})
+	raw := s.favorites.list(favoriteUserKey(r))
+	q := r.URL.Query()
+	f := parseAggFilter(q)
+	if f.active() {
+		filtered := make([]favoriteItem, 0, len(raw))
+		for _, it := range raw {
+			if f.match(it.Name, it.VPath, "", it.IsDir, 0) {
+				filtered = append(filtered, it)
+			}
+		}
+		raw = filtered
+	}
+	p := parsePageSpec(q)
+	from, to := p.bounds(len(raw))
+	writePageJSON(w, s.favoriteViewsOf(raw[from:to]), len(raw), p, f.active())
 }
 
 // POST /api/favorites {vpath} 加入收藏。路径必须能通过 Config.Resolve 校验。

@@ -741,7 +741,9 @@ async function deleteCombo() {
             <LnIcon name="chevron-left" :size="16" />
           </button>
           <div class="combo__txt">
-            <h1 class="combo__title" data-testid="combo-title">{{ name || kindLabel }}</h1>
+            <!-- embedded 时页头已经是「我的收藏 / 我的合集」的 h1,这里降成 h2,
+                 既不抢标题层级,也不让容器名冒充页面标题。 -->
+            <component :is="props.embedded ? 'h2' : 'h1'" class="combo__title" data-testid="combo-title">{{ name || kindLabel }}</component>
             <p class="combo__sub">
               {{ kindLabel }} · {{ entries.length }} 项<span v-if="missingCount"> · {{ missingCount }} 项已失效</span>
             </p>
@@ -749,6 +751,7 @@ async function deleteCombo() {
         </div>
 
         <!-- 统一工具条:所有控件同一高度/圆角/描边,危险操作只用文字降权,不用裸 X。 -->
+        <div class="combo__tools">
         <div v-if="!inDir" class="combo__ops">
           <label class="combo__all combo__tbtn" data-testid="combo-select-all-label">
             <input type="checkbox" :checked="allSelected" data-testid="combo-select-all" @change="toggleAll">
@@ -781,6 +784,8 @@ async function deleteCombo() {
           <LnBtn v-if="dirError" variant="ghost" size="sm" data-testid="combo-dir-retry" @click="retryDir">重试</LnBtn>
         </div>
 
+        <!-- 分类 + 视图切换合成一个右侧组:窄了就整组换行,不会只剩一个切换器孤零零挂在下一行。 -->
+        <div class="combo__right">
         <!-- 系列内容分类:文件夹 / 视频 / 图片 / 音乐。下钻时同样可用且跨目录保留。 -->
         <div class="combo__cats" role="group" aria-label="内容分类">
           <button
@@ -817,6 +822,8 @@ async function deleteCombo() {
             :aria-pressed="isGrid"
             @click="browse.setPrefs({ mode: 'grid' })"
           ><LnIcon name="grid" :size="16" /></button>
+        </div>
+        </div>
         </div>
       </div>
     </Teleport>
@@ -1020,17 +1027,39 @@ async function deleteCombo() {
   gap: var(--sp-2);
   min-width: 0;
 }
+/* embedded:独占一行工具条(页头上面已经有「我的收藏 / 我的合集」的标题)。
+   容器名在这一行里是次级标题,和返回键、操作、分类同排;窄了自然换行,不做横向滚动。 */
 .combo__toolbar--embedded {
   flex-direction: row;
-  align-items: center;
   flex-wrap: wrap;
-  gap: var(--sp-2);
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
 }
 .combo__toolbar--embedded .combo__lead { flex: 0 1 auto; }
-.combo__toolbar--embedded .combo__ops { flex: 1 1 auto; justify-content: flex-end; }
-.combo__toolbar--embedded .combo__title { font-size: var(--fs-md); }
-.combo__toolbar--embedded .combo__sub { margin-top: 1px; font-size: var(--fs-caption); }
+.combo__toolbar--embedded .combo__back { width: 32px; height: 32px; }
 .combo__toolbar--embedded .combo__dirhead { flex: 1 1 320px; padding: 0; }
+/* 工具行:操作在左,分类与视图切换靠右;窄了自然换行,不做横向滚动。 */
+.combo__tools { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.combo__toolbar--embedded .combo__tools {
+  /* 占满剩余宽度:右组才能真的贴到页面右侧,而不是只贴到工具组右边缘。 */
+  flex: 1 1 auto;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.combo__toolbar--embedded .combo__ops { flex: 0 1 auto; justify-content: flex-start; }
+/* 分类 + 视图切换作为一个整体靠右,换行时也一起走。 */
+.combo__right { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.combo__toolbar--embedded .combo__right {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+/* 容器名降为次级标题:页面标题是上面的「我的收藏」,这里不该同字号抢戏。 */
+.combo__toolbar--embedded .combo__title { font-size: var(--fs-md); font-weight: 600; }
+.combo__toolbar--embedded .combo__sub { margin-top: 1px; }
 .combo__lead { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .combo__back {
   width: 30px;

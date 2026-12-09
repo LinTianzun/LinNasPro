@@ -24,6 +24,31 @@ test.describe('我的文件', () => {
     await expect(page.getByTestId('lib-card-lib2')).toBeVisible()
   })
 
+  test('左栏库项与其它范围同一计数口径：文件数在右，容量进 title', async ({ page }) => {
+    const lib1 = page.getByTestId('scope-lib-lib1')
+    // 右侧数字是文件数（和「全部文件 / 按类型 / 收藏」一致），不再混进容量串。
+    await expect(lib1.locator('.rail__count')).toHaveText('3')
+    // 盘符独立成标，名称前不再拼「本地 · 」
+    await expect(lib1.locator('.rail__drive')).toHaveText('D 盘')
+    await expect(lib1).toContainText('家庭影音')
+    // 容量没丢，只是挪进 title
+    await expect(lib1).toHaveAttribute('title', /已用 .+ \/ 共 .+/)
+    // 文件数为 0 时不占数字位；离线状态用文案标出
+    const lib2 = page.getByTestId('scope-lib-lib2')
+    await expect(lib2.locator('.rail__count')).toHaveCount(0)
+    await expect(lib2).toContainText('离线')
+  })
+
+  test('库页状态标走统一语法：离线 warn，列表与网格同一组件', async ({ page }) => {
+    const lib2 = page.getByTestId('lib-card-lib2')
+    // 列表模式：状态标带 data-status，颜色/文案由 AggStatusTag 统一给
+    await expect(lib2.locator('[data-status="warn"]')).toContainText('离线')
+    // 网格模式：同一个组件，只是位置挪到封面右上角
+    await page.getByTestId('view-grid').click()
+    await expect(lib2.locator('[data-status="warn"]')).toContainText('离线')
+    await expect(lib2.locator('[data-status]')).toHaveCount(1)
+  })
+
   test('双击库卡片进入该库，面包屑与条目出现', async ({ page }) => {
     await page.getByTestId('lib-card-lib1').dblclick()
     await expect(page.getByTestId('breadcrumb')).toContainText('家庭影音')
@@ -80,6 +105,33 @@ test.describe('我的文件', () => {
     await expect(page.getByTestId('detail')).toContainText('MP4 文件')
     await page.getByTestId('detail-close').click()
     await expect(page.getByTestId('detail-empty')).toBeVisible()
+  })
+
+  test('详情空态:展示当前目录的文件夹数、文件数与合计大小', async ({ page }) => {
+    await page.getByTestId('lib-card-lib1').dblclick()
+    const stats = page.getByTestId('detail-idle-stats')
+    await expect(stats).toBeVisible()
+    await expect(stats).toContainText('文件夹')
+    await expect(stats).toContainText('文件')
+    await expect(stats).toContainText('合计')
+    // mock 目录是 1 个文件夹 + 2 个文件,合计里带视频的体积
+    await expect(stats).toContainText('GB')
+  })
+
+  test('详情预览:图片/视频出真实缩略图,文档回退图标', async ({ page }) => {
+    await page.route('**/api/thumb*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>',
+      }),
+    )
+    await page.getByTestId('lib-card-lib1').dblclick()
+    await page.getByTestId('file-entry').filter({ hasText: '2024年春节.mp4' }).click()
+    await expect(page.getByTestId('detail-preview')).toHaveAttribute('src', /\/api\/thumb/)
+    // 文档不拼缩略图 URL,直接回退类型图标
+    await page.getByTestId('file-entry').filter({ hasText: '个人文档.txt' }).click()
+    await expect(page.getByTestId('detail-preview')).toHaveCount(0)
   })
 
   test('页面无 serious 级可访问性问题', async ({ page }) => {

@@ -256,6 +256,8 @@ private fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> 
                     stringResource(R.string.home_greeting_sep, state.userName)
                 } else "",
                 color = heroFg, fontSize = LinNasType.TITLE.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
             )
             Row(

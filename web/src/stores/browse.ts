@@ -29,6 +29,8 @@ type ViewCache = {
   sortKey: SortKey
   sortDir: SortDir
   typeFilter: TypeFilter
+  /** 目录内搜索词(已归一化);换目录会清空。 */
+  keyword: string
   value: LsEntry[]
 }
 /** 以 entries 数组本身为 key:不同 store 实例的数组不同,天然隔离,无需手动清理。 */
@@ -82,6 +84,8 @@ export const useBrowseStore = defineStore('browse', {
       sortKey: prefs.sortKey,
       sortDir: prefs.sortDir,
       typeFilter: prefs.typeFilter,
+      /** 目录内搜索词:只作用于当前目录,换目录即清空(不进 localStorage)。 */
+      keyword: '',
       /** 多选模式(有选中项时自动进入) */
       selected: new Set<string>(),
       clipboard: null as { vpaths: string[]; cut: boolean } | null,
@@ -89,25 +93,28 @@ export const useBrowseStore = defineStore('browse', {
   },
   getters: {
     isRoot: (s) => !s.path || s.path === `/${s.libId}`,
-    /** 排序 + 类型筛选后的条目(目录优先) */
+    /** 排序 + 类型筛选 + 目录内搜索后的条目(目录优先) */
     viewEntries: (s) => {
+      const kw = s.keyword.trim().toLowerCase()
       const cachedView = viewCache.get(s.entries)
       if (
         cachedView &&
         cachedView.sortKey === s.sortKey &&
         cachedView.sortDir === s.sortDir &&
-        cachedView.typeFilter === s.typeFilter
+        cachedView.typeFilter === s.typeFilter &&
+        cachedView.keyword === kw
       ) {
         return cachedView.value
       }
       const dir = s.sortDir === 'desc' ? -1 : 1
       const key = s.sortKey
-      const filtered =
+      let filtered =
         s.typeFilter === 'all'
           ? s.entries
           : s.typeFilter === 'folder'
             ? s.entries.filter((e) => e.isDir)
             : s.entries.filter((e) => !e.isDir && fileKind(e.name) === s.typeFilter)
+      if (kw) filtered = filtered.filter((e) => e.name.toLowerCase().includes(kw))
       const value = [...filtered].sort((a, b) => {
         if (a.isDir !== b.isDir) return a.isDir ? -1 : 1
         let c = 0
@@ -116,7 +123,7 @@ export const useBrowseStore = defineStore('browse', {
         else c = a.modTime - b.modTime
         return c * dir
       })
-      viewCache.set(s.entries, { sortKey: key, sortDir: s.sortDir, typeFilter: s.typeFilter, value })
+      viewCache.set(s.entries, { sortKey: key, sortDir: s.sortDir, typeFilter: s.typeFilter, keyword: kw, value })
       return value
     },
     selectedVPaths: (s): string[] => Array.from(s.selected),
@@ -128,15 +135,22 @@ export const useBrowseStore = defineStore('browse', {
       savePrefs({ mode: this.mode, sortKey: this.sortKey, sortDir: this.sortDir, typeFilter: this.typeFilter })
     },
 
+    /** 目录内搜索词(不持久化:换目录/重开都会清空)。 */
+    setKeyword(k: string) {
+      this.keyword = k
+    },
+
     async open(libId: string, libName = '', subPath = '') {
       this.libId = libId
       this.libName = libName
       this.path = subPath || `/${libId}`
+      this.keyword = ''
       await this.refresh()
     },
     async enter(name: string) {
       if (!this.path) return
       this.path = `${this.path.replace(/\/$/, '')}/${name}`
+      this.keyword = ''
       await this.refresh()
     },
     /** 超大目录:继续取下一页并追加(排序/筛选只作用于已加载的部分)。 */
@@ -166,12 +180,14 @@ export const useBrowseStore = defineStore('browse', {
       if (this.isRoot) return
       const i = this.path.lastIndexOf('/')
       this.path = i <= this.path.indexOf('/', 1) ? `/${this.libId}` : this.path.slice(0, i)
+      this.keyword = ''
       await this.refresh()
     },
     /** 跳转到指定虚拟路径(面包屑点击)。 */
     async jump(vpath: string) {
       if (!vpath || vpath === this.path) return
       this.path = vpath
+      this.keyword = ''
       await this.refresh()
     },
     /**

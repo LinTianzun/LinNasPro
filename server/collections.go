@@ -373,9 +373,8 @@ func validCollectionVPath(vpath string) bool {
 // collectionUserKey 复用播放进度的按账号隔离键(id:userId / name:username / guest)。
 func collectionUserKey(r *http.Request) string { return playbackUserKey(r) }
 
-// collectionViews 在返回前按 entryMeta 口径 enrich 每个条目;落盘 JSON 不变。
-func (s *Server) collectionViews(user string) []collectionView {
-	cols := s.collections.list(user)
+// collectionViewsOf 只 enrich 传入的那一页合集;落盘 JSON 不变。
+func (s *Server) collectionViewsOf(cols []collection) []collectionView {
 	out := make([]collectionView, 0, len(cols))
 	for _, c := range cols {
 		entries := make([]collectionEntryView, 0, len(c.Entries))
@@ -390,9 +389,34 @@ func (s *Server) collectionViews(user string) []collectionView {
 	return out
 }
 
-// GET /api/collections 返回当前账号的合集列表(条目含 missing/size 列表角标字段)。
+// GET /api/collections?limit=&offset= 返回当前账号的合集列表(条目含 missing/size 列表角标字段)。
+// 不传 limit 时保持旧行为(全量);分页时只对当前页的合集做条目 enrich。
 func (s *Server) handleCollectionsList(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"items": s.collectionViews(collectionUserKey(r))})
+	raw := s.collections.list(collectionUserKey(r))
+	q := r.URL.Query()
+	f := parseAggFilter(q)
+	if f.active() {
+		filtered := make([]collection, 0, len(raw))
+		for _, c := range raw {
+			ok := f.match(c.Name, "", "", true, 0)
+			// 关键词也允许命中合集内条目路径;类型/库/时间仍按合集本身(目录)判断。
+			if !ok && f.q != "" {
+				for _, e := range c.Entries {
+					if strings.Contains(strings.ToLower(e.VPath), f.q) || strings.Contains(strings.ToLower(e.Name), f.q) {
+						ok = true
+						break
+					}
+				}
+			}
+			if ok {
+				filtered = append(filtered, c)
+			}
+		}
+		raw = filtered
+	}
+	p := parsePageSpec(q)
+	from, to := p.bounds(len(raw))
+	writePageJSON(w, s.collectionViewsOf(raw[from:to]), len(raw), p, f.active())
 }
 
 // POST /api/collections {name} 新建合集。

@@ -36,6 +36,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.linnaspro.app.ui.sheet.SheetDragHandle
+import com.linnaspro.app.ui.sheet.SheetDragState
+import com.linnaspro.app.ui.sheet.sheetDrag
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -286,12 +289,14 @@ private val IconStrong: Color @Composable get() = playerGlass().iconStrong
 fun PlayerSheetCard(
     bottomInsetPx: Int = 0,
     modifier: Modifier = Modifier,
+    drag: SheetDragState? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val inset = with(LocalDensity.current) { bottomInsetPx.toDp() }
     Column(
         modifier
             .fillMaxWidth()
+            .then(if (drag != null) Modifier.sheetDrag(drag) else Modifier)
             .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 8.dp + inset)
             .clip(RoundedCornerShape(18.dp))
             .background(Brush.verticalGradient(listOf(CardTop, CardBottom)))
@@ -299,14 +304,18 @@ fun PlayerSheetCard(
             .padding(bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier
-                .padding(top = 10.dp)
-                .width(36.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(percent = 50))
-                .background(LocalLinNasColors.current.outline),
-        )
+        if (drag != null) {
+            SheetDragHandle(drag)
+        } else {
+            Box(
+                Modifier
+                    .padding(top = 10.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(LocalLinNasColors.current.outline),
+            )
+        }
         content()
     }
 }
@@ -323,8 +332,9 @@ fun PlayerMoreSheet(
     onLoop: (String) -> Unit,
     onMirror: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    drag: SheetDragState? = null,
 ) {
-    PlayerSheetCard(bottomInsetPx, modifier) {
+    PlayerSheetCard(bottomInsetPx, modifier, drag) {
         PlayerMoreSections(ui, onAction, onSleepSeg, onAutoNext, onBackground, onLoop, onMirror)
     }
 }
@@ -418,9 +428,10 @@ fun PlayerMessageSheet(
     actions: List<Pair<String, () -> Unit>>,
     bottomInsetPx: Int = 0,
     modifier: Modifier = Modifier,
+    drag: SheetDragState? = null,
     onClose: () -> Unit,
 ) {
-    PlayerSheetCard(bottomInsetPx, modifier) {
+    PlayerSheetCard(bottomInsetPx, modifier, drag) {
         SheetHeader(title, onClose)
         PlayerMessageSections(message, actions)
     }
@@ -513,9 +524,10 @@ fun PlayerOptionSheet(
     bottomInsetPx: Int = 0,
     onPick: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    drag: SheetDragState? = null,
     onClose: () -> Unit,
 ) {
-    PlayerSheetCard(bottomInsetPx, modifier) {
+    PlayerSheetCard(bottomInsetPx, modifier, drag) {
         SheetHeader(title, onClose)
         // 字幕轨可能很多:超过屏幕 62% 就在面板里滚动,不硬撑高
         val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.62f
@@ -919,10 +931,11 @@ fun PlayerSettingsSheet(
     onSubtitleScale: (Int) -> Unit,
     onSubtitleBg: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    drag: SheetDragState? = null,
     onClose: () -> Unit,
     bottomInsetPx: Int = 0,
 ) {
-    PlayerSheetCard(bottomInsetPx, modifier) {
+    PlayerSheetCard(bottomInsetPx, modifier, drag) {
         SheetHeader(stringResource(R.string.player_settings_title), onClose)
         Column(
             Modifier
@@ -1286,6 +1299,7 @@ fun PlayerEpisodesSheet(
     modifier: Modifier = Modifier,
     onClose: () -> Unit,
     bottomInsetPx: Int = 0,
+    drag: SheetDragState? = null,
 ) {
     val colors = LocalLinNasColors.current
     val inset = with(LocalDensity.current) { bottomInsetPx.toDp() }
@@ -1304,19 +1318,24 @@ fun PlayerEpisodesSheet(
     Column(
         modifier
             .fillMaxWidth()
+            .then(if (drag != null) Modifier.sheetDrag(drag) else Modifier)
             .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .background(colors.surface)
             .padding(bottom = 12.dp + inset),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            Modifier
-                .padding(top = 10.dp)
-                .width(40.dp)
-                .height(4.dp)
-                .clip(RoundedCornerShape(percent = 50))
-                .background(colors.outline),
-        )
+        if (drag != null) {
+            SheetDragHandle(drag)
+        } else {
+            Box(
+                Modifier
+                    .padding(top = 10.dp)
+                    .width(40.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(colors.outline),
+            )
+        }
         Row(
             Modifier
                 .fillMaxWidth()

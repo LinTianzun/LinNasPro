@@ -7,6 +7,7 @@ import LnMenu from '@/components/ui/LnMenu.vue'
 import type { MenuItem } from '@/components/ui/LnMenu.vue'
 import { fileIcon, fmtSize } from '@/lib/format'
 import type { AggRow, AggScope } from './agg'
+import AggStatusTag from './AggStatusTag.vue'
 import { useCover } from './useCover'
 
 const props = withDefaults(
@@ -138,10 +139,14 @@ function setRoot(el: unknown): void {
           @error="onImgError(shownCover)"
         >
         <LnIcon v-else :name="icon" :size="26" />
-        <span v-if="badgeText" class="aggcard__badge" data-testid="agg-missing-badge">{{ badgeText }}</span>
+        <span v-if="badgeText" class="aggcard__badge" data-testid="agg-missing-badge">
+          <AggStatusTag :label="badgeText" tone="urgent" icon="alert" />
+        </span>
       </span>
       <span class="aggcard__name">{{ props.row.name }}</span>
-      <span v-if="badgeText" class="aggcard__tag" data-testid="agg-missing-tag">{{ badgeText }}</span>
+      <span v-if="badgeText" class="aggcard__tag" data-testid="agg-missing-tag">
+        <AggStatusTag :label="badgeText" tone="urgent" icon="alert" />
+      </span>
       <span class="aggcard__meta">{{ meta }}</span>
       <span v-if="!props.row.isDir && !!props.row.size" class="aggcard__size">{{ fmtSize(props.row.size) }}</span>
     </button>
@@ -241,17 +246,11 @@ function setRoot(el: unknown): void {
 .aggcard[data-scope='shares'] .aggcard__thumb { color: var(--l-primary); }
 .aggcard[data-scope='trash'] .aggcard__thumb { color: var(--l-text-dim); }
 .aggcard--missing .aggcard__thumb { color: var(--l-danger); }
+/* 角标只负责定位,配色/图标/语义全部由 AggStatusTag 统一提供。 */
 .aggcard__badge {
   position: absolute;
   left: 6px;
   bottom: 6px;
-  padding: 1px 7px;
-  border: var(--stroke) solid var(--l-danger);
-  border-radius: var(--radius-pill);
-  background: var(--l-surface);
-  color: var(--l-danger);
-  font-size: 11px;
-  line-height: 16px;
 }
 .aggcard__name { display: block; margin: 9px 11px 0; font-size: var(--fs-sm); line-height: 1.35; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 列表模式角标(封面缩到 34px 后放不下,改在名称旁内联展示)。 */
@@ -292,12 +291,6 @@ function setRoot(el: unknown): void {
 .aggcard--list .aggcard__tag {
   display: inline-block;
   flex: none;
-  padding: 1px 7px;
-  border: var(--stroke) solid var(--l-danger);
-  border-radius: var(--radius-pill);
-  color: var(--l-danger);
-  font-size: 11px;
-  line-height: 16px;
 }
 .aggcard--list .aggcard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
 .aggcard--list .aggcard__size { display: none; }

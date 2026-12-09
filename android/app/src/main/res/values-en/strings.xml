@@ -150,6 +150,7 @@
     <string name="files_sort_size">Size</string>
     <string name="files_sort_time">Date</string>
     <string name="files_sort_filtered">" ·filtered"</string>
+    <string name="files_sort_by">Sort by</string>
     <string name="files_folder">Folder</string>
     <string name="files_lib_free">Free %1$s / %2$s</string>
     <string name="files_lib_offline">Offline</string>

@@ -19,6 +19,7 @@ import {
 } from 'vue'
 import { ls, thumbUrl, type LsEntry } from '@/api/modules/files'
 import { fileKind } from '@/lib/format'
+import { COLLAGE_BUDGET, COLLAGE_CONCURRENCY, createBudget, createLimiter } from './coverLimiter'
 
 /** 允许尝试拼贴封面的范围:收藏 / 合集。分享 / 回收站只做状态色 + 图标回退。 */
 /** 允许封面拼贴的 scope;合集列表只用图标(用户要求合集列表不放缩略图)。 */
@@ -66,6 +67,16 @@ function saveFolderCollageCache(): void {
 }
 
 const folderCollageCache = readFolderCollageCache()
+
+// 模块级请求治理:并发上限 + 单次进入页面的拼贴预算,缓存命中不算预算。
+// 一屏几十张目录卡同时进视口时,没这道闸会瞬间发出同样多的 ls。
+const collageLimiter = createLimiter(COLLAGE_CONCURRENCY)
+const collageBudget = createBudget(COLLAGE_BUDGET)
+
+/** 切换范围时重置首屏预算:新范围的第一屏同样可以拼贴 12 张。 */
+export function resetCollageBudget(): void {
+  collageBudget.reset()
+}
 
 /** 缓存键:文件夹 vpath + 缩略图宽度。 */
 function folderCacheKey(vpath: string, width: number): string {
@@ -184,11 +195,14 @@ export function useCover(options: UseCoverOptions): UseCoverReturn {
       folderChildren.value = cached
       return
     }
+    // 首屏预算:超过 12 张的卡直接回退图标,不再发 ls。
+    if (!collageBudget.trySpend()) return
     // 先占位,防止同屏多张卡/快速往返并发时重复 ls。
     folderCollageCache.set(key, [])
     saveFolderCollageCache()
     try {
-      const res: LsEntry[] = (await ls(vp, { limit: folderLimit })).entries ?? []
+      // 并发闸门:同一时刻最多 4 个 ls 在飞,其余排队。
+      const res: LsEntry[] = (await collageLimiter.run(() => ls(vp, { limit: folderLimit }))).entries ?? []
       const urls = pickCollageChildren(res, vp, width)
       folderChildren.value = urls
       folderCollageCache.set(key, urls)

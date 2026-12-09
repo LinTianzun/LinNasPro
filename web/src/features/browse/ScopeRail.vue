@@ -64,12 +64,35 @@ function tb(mb: number): string {
   if (!mb || mb <= 0) return '—'
   return fmtSize(mb * 1024 * 1024)
 }
+/**
+ * 盘符只对 Windows 路径有意义。Linux 的 /mnt/data、macOS 的 /Volumes/x 都不是「本地」,
+ * 以前一律拼「本地 · 名称」,两个库就分不清谁是谁,还把名称挤掉一截。
+ * 返回空串时模板不渲染盘符,只显示库名。
+ */
 function driveOf(path: string | undefined): string {
   const m = /^([A-Za-z]):/.exec(path || '')
-  return m ? `${m[1].toUpperCase()} 盘` : '本地'
+  return m ? `${m[1].toUpperCase()} 盘` : ''
 }
+/** 已用容量:只进 title,不再占右侧数字位(见 libCount)。 */
 function usedOf(l: LibInfo): string {
   return tb((l.totalMB || 0) - (l.freeMB || 0))
+}
+/**
+ * 左栏右侧数字统一口径 = 文件数,和「全部文件 / 按类型 / 收藏 / 合集 / 分享 / 回收站」一致。
+ * 以前库项显示「已用容量」,同一列里一半是容量一半是数量,读起来没法横向比。
+ * 容量信息保留在 title 与右侧详情面板,那里有成对的进度条,更适合看容量。
+ */
+function libCount(l: LibInfo): string {
+  return fmtCount(c.value.libs[l.id] ?? l.files)
+}
+function libTitle(l: LibInfo): string {
+  const parts = [l.name, l.path]
+  if (l.totalMB) parts.push(`已用 ${usedOf(l)} / 共 ${tb(l.totalMB)}`)
+  const n = c.value.libs[l.id] ?? l.files ?? 0
+  if (n > 0) parts.push(`${n} 个文件`)
+  if (l.offline) parts.push('离线')
+  else if (l.readOnly) parts.push('只读')
+  return parts.join(' · ')
 }
 function isOn(key: string): boolean {
   return props.active === key
@@ -118,7 +141,7 @@ function onDrop(key: string, e: DragEvent) {
         :data-testid="`scope-lib-${l.id}`"
         :class="{ 'rail__item--on': isOn(`lib:${l.id}`), 'rail__item--over': overKey === `lib:${l.id}` }"
         type="button"
-        :title="`${l.name} · ${l.path} · ${tb(l.totalMB - (l.freeMB || 0))}/${tb(l.totalMB)}`"
+        :title="libTitle(l)"
         @click="pick(`lib:${l.id}`)"
         @dragover="onDragOver(`lib:${l.id}`, $event)"
         @dragleave="onDragLeave(`lib:${l.id}`)"
@@ -126,11 +149,11 @@ function onDrop(key: string, e: DragEvent) {
       >
         <LnIcon name="drive" :size="15" />
         <span class="rail__nm">
-          {{ driveOf(l.path) }} · {{ l.name }}
-          <small v-if="l.offline">离线</small>
-          <small v-else-if="l.readOnly">只读</small>
+          <span v-if="driveOf(l.path)" class="rail__drive">{{ driveOf(l.path) }}</span>{{ l.name }}
+          <small v-if="l.offline" class="rail__flag rail__flag--off">离线</small>
+          <small v-else-if="l.readOnly" class="rail__flag">只读</small>
         </span>
-        <span class="rail__count">{{ usedOf(l) }}</span>
+        <span v-if="libCount(l)" class="rail__count">{{ libCount(l) }}</span>
       </button>
       <p v-if="!enabledLibs.length" class="rail__hint">还没有启用存储库</p>
     </div>
@@ -252,6 +275,26 @@ function onDrop(key: string, e: DragEvent) {
   font-size: 11px;
   color: var(--l-text-dim);
 }
+/* 盘符做成小标:等宽数字,和库名之间留一点气口,不再是「本地 · 名称」那种拼串。 */
+.rail__drive {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+  font-size: 10px;
+  line-height: 15px;
+  vertical-align: 1px;
+  font-variant-numeric: tabular-nums;
+}
+/* 选中态:底色用不透明 surface,避免在「主色 11% 底」上再叠一层主色,
+   10px 小字 + 双层染色会掉到 WCAG AA 以下(对比度门禁会红)。 */
+.rail__item--on .rail__drive {
+  background: var(--l-surface);
+  color: var(--l-primary);
+}
+.rail__nm .rail__flag--off { color: var(--l-danger); }
 .rail__count {
   flex: none;
   margin-left: auto;

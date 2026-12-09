@@ -201,7 +201,7 @@ test.describe('QA 复验:聚合空态与列表选中态', () => {
   })
 
   test('有收藏内容时不显示「还没有收藏」,筛选到 0 行提示「没有匹配的内容」', async ({ page }) => {
-    await page.route('**/api/favorites', (route) =>
+    await page.route('**/api/favorites*', (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',

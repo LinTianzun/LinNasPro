@@ -2,10 +2,12 @@
 // 回收站专属行:由 BrowseView 通过 AggScopeView 的 #card slot 使用。
 // 逐条保留旧 .trash__row 模板:勾选、名称单击选中、size/origPath/删除时间/剩余、
 // 恢复(立即执行)与彻底删除(父组件二次确认)。封面策略=禁用(origPath 可能失效,零请求)。
+import { computed } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 import type { AggRow } from './agg'
+import AggStatusTag from './AggStatusTag.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -15,9 +17,23 @@ const props = withDefaults(
     selected?: boolean
     current?: boolean
     remain?: string
+    /** 剩余紧迫度:影响剩余列的配色与过期删除线。 */
+    tier?: 'calm' | 'soon' | 'urgent' | 'expired'
   }>(),
-  { mode: 'list', selected: false, current: false, remain: '—' },
+  { mode: 'list', selected: false, current: false, remain: '—', tier: 'calm' },
 )
+
+const remainTone = computed(() => {
+  if (props.tier === 'soon') return 'warn' as const
+  if (props.tier === 'urgent') return 'urgent' as const
+  if (props.tier === 'expired') return 'expired' as const
+  return 'neutral' as const
+})
+const remainIcon = computed(() => {
+  if (props.tier === 'expired') return 'x'
+  if (props.tier === 'urgent' || props.tier === 'soon') return 'alert'
+  return 'info'
+})
 
 const emit = defineEmits<{
   (e: 'toggle', key: string): void
@@ -55,7 +71,9 @@ const emit = defineEmits<{
     <span class="trash__size">{{ props.row.size ? fmtSize(props.row.size) : '—' }}</span>
     <span class="trash__path" :title="props.row.path">{{ props.row.path || '—' }}</span>
     <span class="trash__time">{{ fmtTime(props.row.time ?? 0) }}</span>
-    <span class="trash__remain">{{ props.remain }}</span>
+    <span class="trash__remain" :data-tier="props.tier" data-testid="trash-remain">
+      <AggStatusTag :label="props.remain" :tone="remainTone" :icon="remainIcon" />
+    </span>
     <span class="trash__ops">
       <LnBtn size="sm" variant="ghost" data-testid="trash-restore" @click="emit('restore', props.row)">恢复</LnBtn>
       <LnBtn size="sm" variant="danger" data-testid="trash-purge" @click="emit('purge', props.row)">彻底删除</LnBtn>
@@ -66,7 +84,7 @@ const emit = defineEmits<{
 <style scoped>
 .trash__row {
   display: grid;
-  grid-template-columns: var(--trash-cols, 34px minmax(0, 1.6fr) 86px minmax(0, 1.1fr) 132px 76px 168px);
+  grid-template-columns: var(--trash-cols, 34px minmax(0, 1.6fr) 86px minmax(0, 1.1fr) 132px 96px 168px);
   align-items: center;
   gap: var(--sp-2);
   padding: 0 var(--sp-3);
@@ -92,6 +110,8 @@ const emit = defineEmits<{
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trash__nm:hover { color: var(--l-primary); }
 .trash__size, .trash__time, .trash__remain { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+/* 紧迫度配色/图标/删除线统一由 AggStatusTag 提供,外层只保留栅格里的位置。 */
+.trash__remain { display: inline-flex; align-items: center; min-width: 0; }
 .trash__path { font-size: var(--fs-caption); color: var(--l-text-dim); font-family: var(--font-mono, ui-monospace, monospace);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trash__ops { display: flex; gap: 6px; justify-content: flex-end; }

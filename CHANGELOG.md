@@ -1,3 +1,14 @@
+## Android 2.4.41 / vc251→252（2026-12-10）
+
+「B. Android 体验收尾」四项（B1 / B2 / B5 / B6）。
+
+- **B1 播放器弹层手势统一**：竖屏 5 个底部弹层（选集 / 更多 / 设置 / 选项 / 消息）此前是 `BottomSheetDialog` + Material 自带拖拽，阻尼与阈值和应用内其他弹层不一致。现在 Material 拖拽关闭（`behavior.isDraggable = false`），下拉统一走共享的 `rememberSheetDragState` / `SheetDragHandle`（与 `ActionSheet`、`DirBrowserSheet` 同一套：拖动跟随、96dp 阈值、松手回弹）。
+- **B2 排序菜单改 Compose**：文件页排序从 `PopupMenu(ctx, headerCompose)`（View 层系统菜单，圆角/字号/深浅主题都不跟令牌）改为 `ChoiceSheet`，带当前项勾选；新增 `files_sort_by` 中英文案。多选条与多选浮条本已是 Compose，补齐大字体省略。
+- **B5 空间附件保存目录统一**：`SpaceActivity.pickLibrary` 的目录浏览原先「每进一层重开一张 ActionSheet」，没有面包屑、不能回根、不能在当前目录直接保存。现改为与保险箱/存储库共用的 `DirBrowserSheet`（面包屑 + 回上级 + 根目录 + 当前目录保存）。
+- **B6 大字体不再硬裁**：仓库内 5 处 `LinNasType.TITLE` 标题补齐 `maxLines = 1` + `TextOverflow.Ellipsis`（`HomeScreen` / `SecurityCenterScreen` / `TransferScreen` / `SeriesCover` / `VaultScreen`），`HeaderTextButton` 加省略号并限制最大宽度（160dp），避免 1.3× 字号下把右侧图标挤出屏幕。
+- **护栏**：新增 `SheetUnificationGuardTest` 3 例（5 个弹层必须关 Material 拖拽且挂共享 drag、`PlayerSheetCard` 必须用共享拖柄、保存目录必须走 `DirBrowserSheet`）与 `LargeFontGuardTest` 4 例（所有 TITLE 标题必须有 `maxLines`、页头文字按钮与多选计数必须省略、排序不得再用 `PopupMenu`）。
+- **产物**：`release/linNasPro-2.4.41-release.apk` 与 `release/android-version.json`（App 内可检查到更新）。
+
 ## Android 2.4.40 / vc250→251（2026-12-09）
 
 质量基线三件（A3 / B3 / B4），配套服务端「分享链接一次性下载票据」（C3，随下次服务端发版生效）。
@@ -41,6 +52,20 @@
 - **保险箱系列连播**：`seriesQueueOf()` 按系列内顺序取音视频条目组播放队列，点任一集即从该集起播、播完自动下一条，上一集/下一集就是系列内前后项（此前只按同目录兄弟文件组队列，跨目录的系列播完就停）；系列里点图片则整组交给看图页左右滑。
 - **进程被杀后回到原处**：文件页保存当前 vpath（`MainActivity.onSaveInstanceState` + `FileTabController.restorePath`，libs 到位后重建库与逐级面包屑再 `loadDir()`），保险箱保存所在子目录（`VaultActivity.STATE_VAULT_PATH`）。只记路径不记密码，解锁口径不变。
 - **护栏**：新增 `ThumbLoaderGuardTest`（热点 5 文件必须走 `loadThumb`、`ImageLoader` 必须有内存缓存上限）、`ThumbRequestSizeTest` 4 例、`VaultSeriesLogicTest` 新增系列队列 2 例；全套单测通过。
+
+## Web 2.5.26 / 服务端 1.18.56（2026-12-09）
+
+「整个我的文件」第三批：操作闭环 + 四处下钻/选中态修复。服务端版本从 1.18.55 提到 1.18.56，只因为 UI 内嵌要重新出包，同时把工作树里已通过 `go test ./...` 的并行改动（收藏/合集/回收站列表分页、`GET /api/shares/qr`）一并带进产物。
+
+- **目录内搜索**：工具条新增「在本目录内搜索…」，只过滤当前目录已加载的条目（不再只靠类型筛选）。关键词存 `store.keyword` 且**不持久化**——`open` / `enter` / `goUp` / `jump` 四处换目录都会清空，否则进子目录先看到一片空白像是目录坏了。无命中时空态说清「搜的是什么、目录里一共几项」并给「清除搜索」；类型筛选 + 关键词并存时两条原因都写出来。
+- **类型页键盘导航**：按类型页（`scope=type:*`）此前只能鼠标点。现在 ↑↓ 落位（未选中时正向选首项、反向选末项）、Home/End 到两端、Enter 打开；作用域与文件列表、聚合范围三套互斥（`typeNavEnabled`），弹窗/播放器/查看器打开时自动让位。
+- **批量失败可逐项重试**：`runPerItem` 收集 `failedPaths`，有失败时进度条**不收起**，挂「重试失败项」只重跑失败的那几条——以前直接收起只剩一句「N 项失败」，想重试得重新勾选一遍。
+- **移动/复制可撤销**：成功后提示带「撤销」——移动把目标目录里的这批按原目录搬回，复制则删掉副本（进回收站，还能恢复）。此前做错了只能手动搬回去。
+- **收藏夹/合集下钻写入路由栈**：下钻状态改由 `?drill=kind:id` 承载，刷新停在同一层、浏览器后退直接退出、链接可分享；界面仍是页内展开，不换 path、scope 语义不变。退出时自己 push 出来的走 `back()`，深链直接进来的摘掉参数（避免把用户带回站外）。容器名字**不写进 URL**，由已加载的行回填，改名后深链不会显示旧名。
+- **下钻标题行不再消失**（收藏夹 / 合集各一条）：页头原先在下钻时整块让位给 Teleport 槽，只剩工具行、标题被压成 14px。改为页头保留、下钻时只把槽位换进标题行（`browse__pagehead--combo`），`ComboView` 的工具条重排成「标题行 + 工具行」两行，返回箭头与标题回到 32px 视觉基线。
+- **全部文件网格选中态不再多出一个「小方块」**：`outline: 2px` + `outline-offset: -1px` 会有 1px 落在圆角外侧，四个角露出方角。统一改 1px + -1px（`LibraryGrid` / `FileEntry`），与 `AggCard` / `ShareCard` 同一写法，仍是零 `box-shadow`。
+- **全部文件视图切换贴右**：根范围此前漏了列表/网格段，只有「最近」孤零零靠左。抽出 `ViewSeg.vue`（`data-testid` 契约不变），根范围按 `recent-btn` 之后的最后一项靠右渲染，同时收掉 BrowseView 里两处自写视图段（裸 `button` 回到 309 基线）。
+- **回归**：Vitest **66 文件 464 例**、`vue-tsc -b`、全量 e2e **235 例全绿**。新增 4 条门禁（`batch3-loop.spec.ts`：目录内搜索、类型页键盘导航、失败项重试、移动撤销）+ 改写 2 条下钻用例（断言 drill 入栈、刷新保持、后退退出）+ `aggNav.test.ts` 新增 4 例（`drillParam` / `parseDrillParam` / `drillQuery`）。产物 `release/linNasPro-server-1.18.56-windows-amd64.exe`（subsystem=2，sha256 `3272fb12…c7af`，二进制内已核到 `index-CqXzGn6P.js` 与 `BrowseView-DQskJ9LH.js`，无残留 1.18.55 串）。
 
 ## Web 2.5.25 / 服务端 1.18.54（2026-12-09）
 

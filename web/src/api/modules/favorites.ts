@@ -1,5 +1,7 @@
 // 我的收藏接口(与 server/favorites.go 契约对应,按账号隔离)。
 import { api } from '../client'
+import type { PageOpts, Paged } from './paging'
+import { pageSuffix } from './paging'
 
 export interface FavoriteItem {
   vpath: string
@@ -19,6 +21,12 @@ interface FavoritesResp {
 export async function favoritesList(): Promise<FavoriteItem[]> {
   const r = await api<FavoritesResp>('/api/favorites')
   return r.items ?? []
+}
+
+/** 分页版:只有传了 limit 服务端才带 total,老响应/旧 mock 自动退化为「一页装完」。 */
+export async function favoritesListPage(opts?: PageOpts): Promise<Paged<FavoriteItem>> {
+  const body = await api<FavoriteItem[] | Paged<FavoriteItem>>(pageSuffix('/api/favorites', opts))
+  return Array.isArray(body) ? { items: body } : body
 }
 
 export async function favoritesAdd(vpath: string): Promise<FavoriteItem[]> {

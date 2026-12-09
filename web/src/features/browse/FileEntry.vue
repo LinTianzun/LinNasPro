@@ -2,6 +2,7 @@
 // 文件条目:列表行 / 网格卡两种形态。网格下图片/视频走服务端缩略图。
 import { computed, ref } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import AggStatusTag from './AggStatusTag.vue'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 import type { LsEntry } from '@/api/modules/files'
 import { thumbUrl } from '@/api/modules/files'
@@ -83,7 +84,9 @@ function allowDrop(e: DragEvent) {
       <LnIcon :name="fileIcon(entry.name, entry.isDir)" :size="18" />
     </span>
     <span class="fe__name">{{ entry.name }}</span>
-    <span v-if="hidden" class="fe__hide" title="不在媒体库展示"><LnIcon name="eye-off" :size="13" /></span>
+    <span v-if="hidden" class="fe__hide" title="不在媒体库展示">
+      <AggStatusTag label="隐藏" tone="neutral" icon="eye-off" />
+    </span>
     <span class="fe__meta">{{ sizeText }}</span>
     <span class="fe__meta fe__time">{{ timeText }}</span>
     <button class="fe__more" data-testid="entry-more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
@@ -113,7 +116,9 @@ function allowDrop(e: DragEvent) {
       <button class="feg__more" data-testid="entry-more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
         <LnIcon name="more" :size="15" />
       </button>
-      <span v-if="hidden" class="feg__hide" title="不在媒体库展示"><LnIcon name="eye-off" :size="12" /></span>
+      <span v-if="hidden" class="feg__hide" title="不在媒体库展示">
+        <AggStatusTag label="隐藏" tone="neutral" icon="eye-off" />
+      </span>
     </div>
     <div class="feg__label">
       <span class="feg__name" :title="entry.name">{{ entry.name }}</span>
@@ -150,7 +155,12 @@ function allowDrop(e: DragEvent) {
 .fe:hover::before { opacity: 0.7; }
 .fe--selected { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
 .fe--selected::before { opacity: 1; }
-.fe--active { box-shadow: inset 0 0 0 1px rgb(40 91 200 / 0.45); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--l-primary) 45%, transparent); }
+/* 扁平约束:当前详情行用内描边标出,不用 inset 阴影。 */
+.fe--active {
+  outline: var(--stroke) solid rgb(40 91 200 / 0.45);
+  outline: var(--stroke) solid color-mix(in srgb, var(--l-primary) 45%, transparent);
+  outline-offset: -1px;
+}
 .fe--cut { opacity: 0.55; }
 
 .fe__check { color: var(--l-text-dim); display: inline-flex; }
@@ -206,15 +216,8 @@ function allowDrop(e: DragEvent) {
 .fe__more:hover { color: var(--l-text); background: var(--l-outline); }
 .fe__hide {
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-pill);
-  background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-text-dim) 22%, transparent);
-  color: var(--l-text-dim);
   flex: none;
+  align-items: center;
 }
 
 /* 网格 */
@@ -226,15 +229,21 @@ function allowDrop(e: DragEvent) {
   border-radius: var(--radius-md);
   overflow: hidden;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
+/* 扁平约束:悬停只提亮描边与底色,不再投影。 */
 .feg:hover {
   border-color: var(--l-primary);
-  box-shadow: 0 6px 18px -6px rgb(15 23 42 / 0.40);
-  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--l-ink) 40%, transparent);
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
 }
 .feg--selected { border-color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
-.feg--active { border-color: var(--l-primary); box-shadow: 0 0 0 2px rgb(40 91 200 / 0.22); box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent); }
+/* 当前详情光标:边框 + 内描边(outline 1px/-1px,2px 会在圆角外侧露方角)。 */
+.feg--active {
+  border-color: var(--l-primary);
+  outline: 1px solid var(--l-primary);
+  outline-offset: -1px;
+}
 .feg--cut { opacity: 0.55; }
 .feg:focus-visible, .fe:focus-visible {
   outline: 2px solid var(--l-primary);
@@ -251,13 +260,11 @@ function allowDrop(e: DragEvent) {
   color: var(--l-text-dim);
   transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-/* 非目录卡:图标/缩略图区带一层主色光晕,避免整片同色块 */
+/* 非目录卡:图标区带一层主色淡染(以前是 radial-gradient + soft-light 混合,
+   在低端 GPU 上会走慢路径,且深浅主题下观感不一致)。 */
 .feg:not(.feg--dir) .feg__thumb {
-  background:
-    radial-gradient(circle at 50% 38%, var(--l-primary) 0%, transparent 62%),
-    var(--l-surface-high);
-  background-color: var(--l-surface-high);
-  background-blend-mode: soft-light;
+  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface-high));
   color: var(--l-primary);
 }
 .feg:not(.feg--dir):hover .feg__thumb { color: var(--l-primary); }
@@ -300,18 +307,17 @@ function allowDrop(e: DragEvent) {
   color: var(--l-text-dim);
 }
 .feg__more:hover { background: var(--l-surface); color: var(--l-text); }
-.feg__hide {
+/* 封面右下角的隐藏标:压在半透明深底上,保证浅色缩略图上也能读。 */
+.feg .feg__hide {
   position: absolute;
   bottom: 6px;
   right: 6px;
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-pill);
+}
+.feg .feg__hide :deep(.aggstatus) {
+  border-color: transparent;
   background: var(--l-ink); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-ink) 60%, transparent);
+  background: color-mix(in srgb, var(--l-ink) 62%, transparent);
   color: #fff;
 }
 

@@ -69,8 +69,10 @@ test('窄屏「我的文件」有显式详情入口,未选中时显示空态而�
   const detail = page.locator('.browse__detail')
   await expect(detail).toBeVisible()
   await expect(detail).toContainText('未选择文件')
-  // 不再展示容易自相矛盾的 0 值统计
-  await expect(detail).not.toContainText('文件夹')
+  // 不再展示容易自相矛盾的 0 值统计:有内容时展示真实统计,全为 0 时整块不渲染。
+  const stats = page.getByTestId('detail-idle-stats')
+  await expect(stats).toContainText('1')
+  await expect(stats).not.toContainText('0 个')
 })
 
 test('对话空间不再显示任务悬浮球(之前压住发送按钮)', async ({ page }) => {

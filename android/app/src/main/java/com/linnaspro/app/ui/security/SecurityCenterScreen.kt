@@ -140,8 +140,15 @@ private fun HeaderRow(onBack: () -> Unit, subtitle: String) {
             )
         }
         Column(Modifier.weight(1f)) {
-            Text(stringResTitle(), fontSize = LinNasType.TITLE.sp, fontWeight = FontWeight.Bold, color = lin.text)
-            Text(subtitle, fontSize = LinNasType.CAPTION.sp, color = lin.textDim)
+            Text(
+                text = stringResTitle(),
+                fontSize = LinNasType.TITLE.sp,
+                fontWeight = FontWeight.Bold,
+                color = lin.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(subtitle, fontSize = LinNasType.CAPTION.sp, color = lin.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

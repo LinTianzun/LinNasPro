@@ -28,13 +28,24 @@ const props = withDefaults(
     showSelectAll?: boolean
     /** 窄屏:类型筛选收进「筛选」按钮 + 浮层,给排序与视图让出宽度 */
     compact?: boolean
-    /** 聚合范围:在工具条内直接提供搜索框,避免内容区再出现第二条工具条 */
+    /** 聚合范围 / 目录内搜索:在工具条内直接提供搜索框,避免内容区再出现第二条工具条 */
     showSearch?: boolean
     search?: string
+    /** 搜索框的 data-testid:聚合范围用 agg-search,目录内搜索用 dir-search,避免同 id 两义。 */
+    searchTestId?: string
+    searchPlaceholder?: string
     /** 列表/网格段:调用方要在别处(如「最近」左侧)渲染时关掉,避免两套按钮。 */
     showViewToggle?: boolean
   }>(),
-  { full: true, compact: false, showSearch: false, search: '', showViewToggle: true },
+  {
+    full: true,
+    compact: false,
+    showSearch: false,
+    search: '',
+    searchTestId: 'agg-search',
+    searchPlaceholder: '筛选名称或路径…',
+    showViewToggle: true,
+  },
 )
 
 const filterOpen = ref(false)
@@ -155,8 +166,8 @@ function toggleDir() {
       v-if="props.showSearch"
       class="ftb__search"
       :model-value="props.search"
-      placeholder="搜索名称或路径…"
-      data-testid="agg-search"
+      :placeholder="props.searchPlaceholder"
+      :data-testid="props.searchTestId"
       @update:model-value="emit('update:search', $event)"
     />
 
@@ -302,11 +313,13 @@ function toggleDir() {
   border-radius: 6px;
   color: var(--l-text-dim);
 }
+/* 扁平约束:选中段用底色 + 内描边区分,不投影(投影会让分段控件看起来浮起来)。 */
 .ftb__vt--on {
   background: var(--l-surface);
   color: var(--l-primary);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.10);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--l-ink) 10%, transparent);
+  outline: var(--stroke) solid rgb(15 23 42 / 0.10);
+  outline: var(--stroke) solid color-mix(in srgb, var(--l-ink) 12%, transparent);
+  outline-offset: -1px;
 }
 @media (max-width: 720px) {
   .ftb { gap: var(--sp-1); }

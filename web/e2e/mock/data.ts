@@ -199,9 +199,9 @@ export async function setupDataMock(page: Page): Promise<void> {
     trash: TRASH_ITEMS.length,
     files: 3,
   })
-  await mockJson(page, '/api/favorites', FAVORITES)
-  await mockJson(page, '/api/collections', { items: COLLECTIONS })
-  await mockJson(page, '/api/shares', SHARES)
+  await mockJson(page, '/api/favorites*', FAVORITES)
+  await mockJson(page, '/api/collections*', { items: COLLECTIONS })
+  await mockJson(page, '/api/shares*', SHARES)
   await mockJson(page, '/api/trash*', TRASH_ITEMS)
   await mockJson(page, '/api/search?*', SEARCH_HITS)
   await mockJson(page, '/api/search/content*', CONTENT_HITS)

@@ -150,6 +150,7 @@
     <string name="files_sort_size">大小</string>
     <string name="files_sort_time">时间</string>
     <string name="files_sort_filtered">" ·筛"</string>
+    <string name="files_sort_by">排序方式</string>
     <string name="files_folder">文件夹</string>
     <string name="files_lib_free">可用 %1$s / %2$s</string>
     <string name="files_lib_offline">离线</string>

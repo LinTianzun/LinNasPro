@@ -238,19 +238,27 @@ test.describe('QA 独立复验:四个高风险点', () => {
     expect(gridBox.width).toBeLessThan(280)
   })
 
-  test('文件夹视图:滚动到底继续加载,新增项不被收起预览截掉', async ({ page }) => {
+  test('文件夹视图:继续加载后分组保持收起,展开可见新增项', async ({ page }) => {
     await mockMedia(page, 'image', 120, 2)
     await page.goto('/#/media?type=image')
+    const groups = page.getByTestId('media-folder-group')
+    const group = groups.first()
     await expect(page.getByTestId('media-folder-row').first()).toBeVisible()
     const before = await page.getByTestId('media-folder-card').count()
+    const countBefore = await group.locator('.mgroup__count').innerText()
     expect(before).toBeGreaterThan(0)
 
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
     await page.getByRole('button', { name: '加载更多' }).click()
-    await expect
-      .poll(async () => page.getByTestId('media-folder-card').count(), { timeout: 8000 })
-      .toBeGreaterThan(before)
-    // 最后一张必须真的出现在 DOM 里(证明 slice 没有继续截掉新项)。
+    // 数据确实追加进来了(分组计数变化),但用户看到的收起预览不会被自动撑开。
+    await expect(group.locator('.mgroup__count')).not.toHaveText(countBefore)
+    await expect(page.getByTestId('media-folder-row').first()).toBeVisible()
+    expect(await page.getByTestId('media-folder-card').count()).toBe(before)
+
+    // 手动展开后最后一张必须真的出现在 DOM 里(证明 slice 没有继续截掉新项)。
+    for (const g of await groups.all()) {
+      const expand = g.getByRole('button', { name: '展开全部' })
+      if (await expand.count()) await expand.click()
+    }
     await expect(page.getByText('Screenshot_120.png', { exact: true }).first()).toBeVisible()
   })
 

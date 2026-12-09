@@ -30,6 +30,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import com.linnaspro.app.ui.sheet.rememberSheetDragState
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.platform.ComposeView
@@ -859,7 +860,9 @@ class PlayerController(private val host: PlayerHost) {
             installHostOwners()
             setContent {
                 LinNasTheme {
+                    val sheetDrag = rememberSheetDragState { if (moreSheet != null) moreSheet?.dismiss() else sheetPanel?.dismiss() }
                     PlayerEpisodesSheet(
+                        drag = sheetDrag,
                         title = "选集(${episodes.size})",
                         items = episodes,
                         selected = current,
@@ -879,6 +882,8 @@ class PlayerController(private val host: PlayerHost) {
             // 与「更多」/「倍速」同款:去掉系统白背板,只留内容自带的圆角底
             findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
                 ?.setBackgroundColor(Color.TRANSPARENT)
+            // 手势统一:下拉交给 Compose 的共享 SheetDrag,关掉 Material 自带拖拽
+            behavior.isDraggable = false
             setOnDismissListener { sheetPanel = null; if (player?.isPlaying == true) scheduleHide() }
         }
         val sheet = sheetPanel!!
@@ -1168,7 +1173,9 @@ class PlayerController(private val host: PlayerHost) {
             installHostOwners()
             setContent {
                 LinNasTheme {
+                    val sheetDrag = rememberSheetDragState { if (moreSheet != null) moreSheet?.dismiss() else sheetPanel?.dismiss() }
                     PlayerMoreSheet(
+                        drag = sheetDrag,
                         ui = uiState,
                         bottomInsetPx = navPx.value,
                         onAction = { action -> onMoreAction(action) },
@@ -1203,6 +1210,8 @@ class PlayerController(private val host: PlayerHost) {
             // 去掉 BottomSheet 默认白色圆角背板,改用内容自带的深色半透明圆角
             findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
                 ?.setBackgroundColor(Color.TRANSPARENT)
+            // 手势统一:下拉交给 Compose 的共享 SheetDrag,关掉 Material 自带拖拽
+            behavior.isDraggable = false
             // 压暗程度调低:面板本身已半透明,再叠默认 0.32 遮罩会显得像不透明的实心灰块
             window?.setDimAmount(0.12f)
             setOnDismissListener { moreSheet = null; if (player?.isPlaying == true) scheduleHide() }
@@ -1313,7 +1322,9 @@ class PlayerController(private val host: PlayerHost) {
             installHostOwners()
             setContent {
                 LinNasTheme {
+                    val sheetDrag = rememberSheetDragState { if (moreSheet != null) moreSheet?.dismiss() else sheetPanel?.dismiss() }
                     PlayerSettingsSheet(
+                        drag = sheetDrag,
                         seekStepSec = settings.seekStepSec,
                         gestureSens = settings.gestureSens,
                         brightSens = settings.brightSens,
@@ -1337,6 +1348,8 @@ class PlayerController(private val host: PlayerHost) {
             setContentView(content)
             findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
                 ?.setBackgroundColor(Color.TRANSPARENT)
+            // 手势统一:下拉交给 Compose 的共享 SheetDrag,关掉 Material 自带拖拽
+            behavior.isDraggable = false
             window?.setDimAmount(0.12f)
             setOnDismissListener { sheetPanel = null; if (player?.isPlaying == true) scheduleHide() }
         }
@@ -1427,7 +1440,9 @@ class PlayerController(private val host: PlayerHost) {
             installHostOwners()
             setContent {
                 LinNasTheme {
+                    val sheetDrag = rememberSheetDragState { if (moreSheet != null) moreSheet?.dismiss() else sheetPanel?.dismiss() }
                     PlayerOptionSheet(
+                        drag = sheetDrag,
                         title = title,
                         options = options,
                         selected = selected,
@@ -1444,6 +1459,8 @@ class PlayerController(private val host: PlayerHost) {
             // 与「更多」同一套做法:去掉默认白色背板,只留内容自带的深色玻璃圆角
             findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
                 ?.setBackgroundColor(Color.TRANSPARENT)
+            // 手势统一:下拉交给 Compose 的共享 SheetDrag,关掉 Material 自带拖拽
+            behavior.isDraggable = false
             window?.setDimAmount(0.12f)
             setOnDismissListener { sheetPanel = null; if (player?.isPlaying == true) scheduleHide() }
         }
@@ -1706,7 +1723,9 @@ class PlayerController(private val host: PlayerHost) {
             installHostOwners()
             setContent {
                 LinNasTheme {
+                    val sheetDrag = rememberSheetDragState { if (moreSheet != null) moreSheet?.dismiss() else sheetPanel?.dismiss() }
                     PlayerMessageSheet(
+                        drag = sheetDrag,
                         title = "播放失败",
                         message = message,
                         actions = labels.mapIndexed { idx, label ->
@@ -1727,6 +1746,8 @@ class PlayerController(private val host: PlayerHost) {
             // 与「更多」同一套做法:去掉默认白色背板,只留内容自带的深色玻璃圆角
             findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
                 ?.setBackgroundColor(Color.TRANSPARENT)
+            // 手势统一:下拉交给 Compose 的共享 SheetDrag,关掉 Material 自带拖拽
+            behavior.isDraggable = false
             window?.setDimAmount(0.12f)
             setOnDismissListener { sheetPanel = null; if (player?.isPlaying == true) scheduleHide() }
         }

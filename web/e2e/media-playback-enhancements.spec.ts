@@ -20,8 +20,13 @@ function hits(kind: 'video' | 'image', count = 2): Hit[] {
 
 async function mockMedia(page: Page, kind: 'video' | 'image', count = 2): Promise<void> {
   await page.route(/\/api\/media\?/, (route) => {
-    const t = new URL(route.request().url()).searchParams.get('type')
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(t === kind ? hits(kind, count) : []) })
+    const u = new URL(route.request().url())
+    const t = u.searchParams.get('type')
+    // 模拟真实分页:否则「加载更多」会把同一批数据重复追加,列表变成 2 倍。
+    const offset = Number(u.searchParams.get('offset') || 0)
+    const limit = Number(u.searchParams.get('limit') || count)
+    const body = t === kind ? hits(kind, count).slice(offset, offset + limit) : []
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
   })
   await page.route('**/api/stream*', (route) =>
     route.fulfill({ status: 200, contentType: kind === 'video' ? 'video/mp4' : 'image/svg+xml', body: kind === 'video' ? '' : SVG }),

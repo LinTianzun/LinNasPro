@@ -12,7 +12,7 @@ const FAKE_JPEG = readFileSync(
 )
 
 async function openVideoPlayer(page: import('@playwright/test').Page) {
-  await page.route('**/api/favorites', (route) =>
+  await page.route('**/api/favorites*', (route) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',

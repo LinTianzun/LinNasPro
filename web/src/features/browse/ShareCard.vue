@@ -6,6 +6,9 @@ import LnIcon from '@/components/ui/LnIcon.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import { computed } from 'vue'
 import type { AggRow } from './agg'
+import AggStatusTag from './AggStatusTag.vue'
+
+type StatusTone = 'neutral' | 'ok' | 'warn' | 'urgent' | 'info'
 
 const props = withDefaults(
   defineProps<{
@@ -38,6 +41,27 @@ const factFields = computed(() => {
   })
 })
 
+/** 卡片角标只看第一个状态 chip,避免分享卡堆一排标记(完整状态在详情面板)。 */
+const statusLabel = computed(() => props.row.chips?.[0] || '有效')
+function statusToneOf(s: string): StatusTone {
+  if (s === '已失效' || s === '已停用') return 'urgent'
+  if (s === '禁下载') return 'warn'
+  if (s === '口令' || s === '一次性') return 'info'
+  return 'ok'
+}
+function statusIconOf(tone: StatusTone): string {
+  return tone === 'ok' ? 'check' : tone === 'info' ? 'key' : 'alert'
+}
+const statusTone = computed(() => statusToneOf(statusLabel.value))
+/** 一行元信息:来源库 · 访问数 · 下载数,链接不进卡片(单行省略也读不出东西)。 */
+const metaLine = computed(() => {
+  const sh = props.row.stats || []
+  const visits = sh.find((x) => x.label === '访问次数')?.value
+  const downloads = sh.find((x) => x.label === '下载次数')?.value
+  const bits = [props.row.libName, visits ? `访问 ${visits}` : '', downloads ? `下载 ${downloads}` : ''].filter(Boolean)
+  return bits.join(' · ')
+})
+
 function onDrag(event: DragEvent): void {
   emit('dragstart', { row: props.row, event })
 }
@@ -65,16 +89,9 @@ function onAction(key: string): void {
         <span class="sharelist__where" :title="props.row.path">{{ props.row.libName }}<template v-if="props.row.path && props.row.path !== '/'"> · {{ props.row.path }}</template></span>
       </span>
       <span class="sharelist__chips">
-        <span
-          v-for="c in props.row.chips || []"
-          :key="c"
-          class="sharelist__chip"
-          :class="{
-            'sharelist__chip--warn': c === '已失效' || c === '禁下载',
-            'sharelist__chip--ok': c === '公开',
-            'sharelist__chip--info': c === '口令' || c === '一次性',
-          }"
-        >{{ c }}</span>
+        <span v-for="c in props.row.chips || []" :key="c" class="sharelist__chip">
+          <AggStatusTag :label="c" :tone="statusToneOf(c)" :icon="statusIconOf(statusToneOf(c))" />
+        </span>
       </span>
       <span class="sharelist__facts">
         <span v-for="f in factFields" :key="f.label" class="sharelist__fact" :title="`${f.label}:${f.value}`">
@@ -82,48 +99,29 @@ function onAction(key: string): void {
           <b :class="{ 'is-link': f.label === '链接' }">{{ f.value }}</b>
         </span>
       </span>
-      <span class="sharelist__ops">
-        <button type="button" class="sharelist__op" title="复制链接" data-testid="share-card-copy" @click.stop="onAction('copy')">
-          <LnIcon name="copy" :size="14" /><span>复制</span>
-        </button>
-        <button type="button" class="sharelist__op" title="修改分享码" data-testid="share-card-edit" @click.stop="onAction('editlink')">
-          <LnIcon name="key" :size="14" /><span>改码</span>
-        </button>
-        <button type="button" class="sharelist__op" title="访问统计" data-testid="share-card-stats" @click.stop="onAction('stats')">
-          <LnIcon name="chart" :size="14" /><span>统计</span>
-        </button>
-        <button type="button" class="sharelist__op sharelist__op--danger" title="撤销分享" data-testid="share-card-revoke" @click.stop="onAction('revoke')">
-          <LnIcon name="trash" :size="14" /><span>撤销</span>
-        </button>
+      <span class="sharelist__ops" @click.stop>
+        <LnBtn class="sharelist__op" size="sm" variant="ghost" icon="copy" title="复制链接" data-testid="share-card-copy" @click="onAction('copy')">复制</LnBtn>
+        <LnBtn class="sharelist__op" size="sm" variant="ghost" icon="grid" title="二维码" data-testid="share-card-qr" @click="onAction('qr')">二维码</LnBtn>
+        <LnBtn class="sharelist__op" size="sm" variant="ghost" icon="key" title="修改分享码" data-testid="share-card-edit" @click="onAction('editlink')">改码</LnBtn>
+        <LnBtn class="sharelist__op" size="sm" variant="ghost" icon="chart" title="访问统计" data-testid="share-card-stats" @click="onAction('stats')">统计</LnBtn>
+        <LnBtn class="sharelist__op sharelist__op--danger" size="sm" variant="ghost" icon="trash" title="撤销分享" data-testid="share-card-revoke" @click="onAction('revoke')">撤销</LnBtn>
       </span>
     </div>
     <label v-if="props.showFilters && props.mode !== 'list'" class="sharecard__check" @click.stop>
       <input type="checkbox" :checked="props.selected" @change="emit('toggle-select', props.row)">
     </label>
     <div v-if="props.mode !== 'list'" class="sharecard" @click="emit('select', props.row)" @dblclick="emit('open', props.row)">
-      <div class="sharecard__head">
-        <span class="sharecard__ic"><LnIcon name="link" :size="18" /></span>
-        <span class="sharecard__name" :title="props.row.name">{{ props.row.name }}</span>
-        <span
-          v-for="c in props.row.chips || []"
-          :key="c"
-          class="sharecard__chip"
-          :class="{
-            'sharecard__chip--warn': c === '已失效' || c === '禁下载',
-            'sharecard__chip--ok': c === '公开',
-            'sharecard__chip--info': c === '口令' || c === '一次性',
-          }"
-        >{{ c }}</span>
-      </div>
-      <p class="sharecard__path" :title="props.row.path">{{ props.row.libName }} · {{ props.row.path || '/' }}</p>
-      <dl class="sharecard__rows">
-        <div v-for="f in factFields" :key="f.label" class="sharecard__row">
-          <dt>{{ f.label }}</dt>
-          <dd :class="{ 'is-link': f.label === '链接' }" :title="f.value">{{ f.value }}</dd>
-        </div>
-      </dl>
+      <!-- 与 AggCard 同一骨架:缩略图区 + 标题 + 一行元信息 + 右下角状态标。
+           链接/有效期/下载/访问 的完整字段移入详情面板,卡片不再堆八行信息。 -->
+      <span class="sharecard__ic" data-testid="share-card-thumb"><LnIcon name="link" :size="26" /></span>
+      <span class="sharecard__name" :title="props.row.name">{{ props.row.name }}</span>
+      <span class="sharecard__status">
+        <AggStatusTag :label="statusLabel" :tone="statusTone" :icon="statusIconOf(statusTone)" />
+      </span>
+      <span class="sharecard__meta" :title="metaLine">{{ metaLine }}</span>
       <div class="sharecard__ops">
         <LnBtn size="sm" data-testid="share-card-copy" @click.stop="onAction('copy')">复制</LnBtn>
+        <LnBtn size="sm" data-testid="share-card-qr" @click.stop="onAction('qr')">二维码</LnBtn>
         <LnBtn size="sm" data-testid="share-card-edit" @click.stop="onAction('editlink')">改码</LnBtn>
         <LnBtn size="sm" data-testid="share-card-stats" @click.stop="onAction('stats')">统计</LnBtn>
         <LnBtn size="sm" variant="danger" data-testid="share-card-revoke" @click.stop="onAction('revoke')">撤销</LnBtn>
@@ -143,28 +141,19 @@ function onAction(key: string): void {
 .sharecard__check { position: absolute; top: 6px; left: 6px; z-index: 2; cursor: pointer; }
 .sharecard__check input { accent-color: var(--l-primary); width: 17px; height: 17px; }
 .sharelist .sharecard__check { position: static; flex: none; display: inline-flex; align-items: center; margin-right: var(--sp-2); }
-.sharecard { display: flex; flex-direction: column; min-width: 0; padding: 13px 14px 12px; cursor: pointer; }
-.sharecard__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.sharecard__ic { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none;
-  border-radius: 9px; color: var(--l-primary);
+.sharecard { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 12px 13px; cursor: pointer; }
+.sharecard__ic { width: 46px; height: 46px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-md); color: var(--l-primary);
   background: var(--l-surface-high);
   background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface-high)); }
-.sharecard__name { min-width: 0; flex: 1 1 auto; font-size: var(--fs-sm); font-weight: 600; color: var(--l-text);
+.sharecard__name { margin-top: var(--sp-2); width: 100%; min-width: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--l-text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sharecard__chip { flex: none; padding: 1px 8px; border-radius: 999px; font-size: 11px; line-height: 17px;
-  color: var(--l-text-dim); background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); }
-.sharecard__chip--ok { color: #15803d; border-color: #bbf7d0; background: #f0fdf4; }
-.sharecard__chip--warn { color: var(--l-danger); border-color: var(--l-danger); border-color: color-mix(in srgb, var(--l-danger) 30%, transparent); }
-.sharecard__chip--info { color: var(--l-primary); border-color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 28%, transparent); }
-.sharecard__path { margin: 7px 0 0 38px; font-size: 11px; color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sharecard__rows { margin: 9px 0 0; padding: 8px 0 0; border-top: var(--stroke) dashed var(--l-outline); display: flex; flex-direction: column; gap: 6px; }
-.sharecard__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); min-width: 0; }
-.sharecard__row dt { flex: none; font-size: var(--fs-xs); color: var(--l-text-dim); }
-.sharecard__row dd { margin: 0; min-width: 0; font-size: var(--fs-xs); font-weight: 600; color: var(--l-text);
+/* 状态标统一放右上角:定位留在这里,图标/文案/语义色/data-status 交给 AggStatusTag。 */
+.sharecard__status { position: absolute; top: 10px; right: 10px; flex: none; }
+.sharecard__meta { margin-top: 4px; width: 100%; min-width: 0; font-size: var(--fs-xs); color: var(--l-text-dim);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.sharecard__row dd.is-link { color: var(--l-primary); font-family: var(--font-mono, ui-monospace, monospace); }
-.sharecard__ops { display: flex; gap: 8px; margin-top: 11px; }
-.sharecard__ops :deep(.ln-btn) { flex: 1 1 0; }
+.sharecard__ops { display: flex; gap: 6px; margin-top: auto; padding-top: 10px; width: 100%; }
+.sharecard__ops :deep(.ln-btn) { flex: 1 1 0; min-height: 28px; padding: 0 4px; }
 
 /* ---------- 列表模式 ---------- */
 .sharelist {
@@ -213,31 +202,8 @@ function onAction(key: string): void {
   gap: 4px;
   justify-content: flex-start;
 }
-.sharelist__chip {
-  padding: 0 7px;
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-pill);
-  background: var(--l-surface-high);
-  color: var(--l-text-dim);
-  font-size: var(--fs-xs);
-  line-height: 17px;
-  white-space: nowrap;
-}
-.sharelist__chip--ok {
-  border-color: var(--l-success); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-success) 40%, var(--l-outline));
-  color: var(--l-success);
-}
-.sharelist__chip--warn {
-  border-color: var(--l-danger); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-danger) 34%, var(--l-outline));
-  color: var(--l-danger);
-}
-.sharelist__chip--info {
-  border-color: var(--l-primary); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-primary) 32%, var(--l-outline));
-  color: var(--l-primary);
-}
+/* chip 只做排布,视觉由 AggStatusTag 统一,避免列表态又出现一套配色。 */
+.sharelist__chip { display: inline-flex; white-space: nowrap; }
 /* 键值用「标签 + 值」的横排小段,值过长省略;链接段可以更宽。 */
 .sharelist__facts {
   display: flex;

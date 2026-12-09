@@ -233,6 +233,116 @@ func (s *Server) listTrash(libID string) []trashItem {
 	return out
 }
 
+// listTrashPaged 按「删除时刻」倒序分页。排序键取 .meta 文件的 mtime(meta 在删除时写一次),
+// meta 缺失才退化成条目 mtime;这样只需要一页的 ReadFile + Info,而不是为排序把整个回收站
+// 的 meta 都读一遍。同一秒内的并列按 库/id 排,保证翻页结果稳定不重不漏。
+func (s *Server) listTrashPaged(libID string, offset, limit int, f aggFilter) ([]trashItem, int) {
+	type ref struct {
+		id, name string
+		entry    fs.DirEntry
+		lib      *Library
+		td       string
+		key      int64
+	}
+	refs := []ref{}
+	for i := range s.cfg.Libraries {
+		lib := &s.cfg.Libraries[i]
+		if libID != "" && lib.ID != libID {
+			continue
+		}
+		td := trashDirForLib(*lib)
+		if td == "" {
+			continue
+		}
+		ents, err := os.ReadDir(td)
+		if err != nil {
+			continue
+		}
+		metaTimes := make(map[string]int64)
+		if mes, merr := os.ReadDir(filepath.Join(td, ".meta")); merr == nil {
+			for _, me := range mes {
+				if me.IsDir() || !strings.HasSuffix(me.Name(), ".json") {
+					continue
+				}
+				if info, ierr := me.Info(); ierr == nil {
+					metaTimes[strings.TrimSuffix(me.Name(), ".json")] = info.ModTime().Unix()
+				}
+			}
+		}
+		for _, e := range ents {
+			name := e.Name()
+			sep := strings.Index(name, "__")
+			if name == ".meta" || sep < 0 {
+				continue
+			}
+			id := name[:sep]
+			itemName := name[sep+2:]
+			key := metaTimes[id]
+			isDir := false
+			if info, ierr := e.Info(); ierr == nil {
+				isDir = info.IsDir()
+				if key == 0 {
+					key = info.ModTime().Unix()
+				}
+			}
+			if f.active() {
+				origPath, trashedAt := "", key
+				// 关键词命中原始路径、按删除时间筛选时才需要读 meta;
+				// 只按库/类型筛可以用目录项信息完成,不打断未筛选时的快路径。
+				if f.needTrashMeta() {
+					if raw, rerr := os.ReadFile(trashMetaPath(td, id)); rerr == nil {
+						var m trashItem
+						if json.Unmarshal(raw, &m) == nil {
+							origPath = m.OrigPath
+							if m.TrashedAt > 0 {
+								trashedAt = m.TrashedAt
+							}
+						}
+					}
+				}
+				if !f.match(itemName, origPath, lib.ID, isDir, trashedAt) {
+					continue
+				}
+			}
+			refs = append(refs, ref{id: id, name: itemName, entry: e, lib: lib, td: td, key: key})
+		}
+	}
+	sort.Slice(refs, func(i, j int) bool {
+		if refs[i].key != refs[j].key {
+			return refs[i].key > refs[j].key
+		}
+		if refs[i].lib.ID != refs[j].lib.ID {
+			return refs[i].lib.ID < refs[j].lib.ID
+		}
+		return refs[i].id < refs[j].id
+	})
+	total := len(refs)
+	from, to := (pageSpec{offset: offset, limit: limit, paged: true}).bounds(total)
+	out := make([]trashItem, 0, to-from)
+	for _, r := range refs[from:to] {
+		it := trashItem{ID: r.id, LibID: r.lib.ID, Name: r.name}
+		if info, ierr := r.entry.Info(); ierr == nil {
+			it.TrashedAt = info.ModTime().Unix()
+			it.Size = info.Size()
+			it.ModTime = info.ModTime().Unix()
+			it.IsDir = info.IsDir()
+		}
+		if raw, rerr := os.ReadFile(trashMetaPath(r.td, r.id)); rerr == nil {
+			var m trashItem
+			if json.Unmarshal(raw, &m) == nil {
+				m.ID = r.id
+				m.LibID = r.lib.ID
+				it = m
+			}
+		}
+		if it.Name == "" {
+			it.Name = r.name
+		}
+		out = append(out, it)
+	}
+	return out, total
+}
+
 // trashMetaWorkers 是并发读取回收站 meta 的并发度。
 // meta 都是同一目录下的小文件,并发主要是把等待时间叠起来,不必开太大。
 const trashMetaWorkers = 8
@@ -311,8 +421,23 @@ func (s *Server) trashUsage() (count int, bytes int64) {
 }
 
 // handleTrashList GET /api/trash?lib=
+// handleTrashList GET /api/trash?lib=&limit=&offset=
+// 不传 limit 时仍返回裸数组(老契约);分页时返回 {items,total,offset,limit}。
 func (s *Server) handleTrashList(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, s.listTrash(r.URL.Query().Get("lib")))
+	q := r.URL.Query()
+	lib := q.Get("lib")
+	p := parsePageSpec(q)
+	f := parseAggFilter(q)
+	if !p.paged && !f.active() {
+		writeJSON(w, 200, s.listTrash(lib))
+		return
+	}
+	items, total := s.listTrashPaged(lib, p.offset, p.limit, f)
+	if !p.paged {
+		writePageJSON(w, items, total, p, true)
+		return
+	}
+	writePageJSON(w, items, total, p, f.active())
 }
 
 // handleTrashThumb GET /api/trash/thumb?id=&lib=&w= — 回收站内图片/视频的缩略图。
@@ -345,11 +470,14 @@ func (s *Server) handleTrashThumb(w http.ResponseWriter, r *http.Request) {
 	s.serveThumbAbs(w, r, src, thumbWidth(r))
 }
 
-// handleTrashRestore POST /api/trash/restore {id, lib}
+// handleTrashRestore POST /api/trash/restore {id, lib, dest?}
+// dest 为空时回原位置;否则是目标目录的虚拟路径(如 /lib1/归档),按 move/copy 同一套
+// Resolve 校验:越界、保险箱、排除目录、只读库一律拒绝,避免把回收站内容写到库外。
 func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID  string `json:"id"`
-		Lib string `json:"lib"`
+		ID   string `json:"id"`
+		Lib  string `json:"lib"`
+		Dest string `json:"dest,omitempty"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
@@ -371,9 +499,29 @@ func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dst := it.OrigPath
-	if dst == "" {
+	if dst == "" && strings.TrimSpace(req.Dest) == "" {
 		writeErr(w, 400, "缺少原始位置")
 		return
+	}
+	if dest := strings.TrimSpace(req.Dest); dest != "" {
+		destLib, destAbs, err := s.cfg.Resolve(dest)
+		if err != nil {
+			writeErr(w, 400, "目标目录无效: "+err.Error())
+			return
+		}
+		if destLib.ID != lib.ID {
+			writeErr(w, 400, "只能恢复到原存储库内")
+			return
+		}
+		if s.inVault(destAbs) || s.excluded(destLib, destAbs) || destLib.ReadOnly {
+			writeErr(w, 403, "目标目录不可写")
+			return
+		}
+		if info, err := os.Stat(destAbs); err != nil || !info.IsDir() {
+			writeErr(w, 404, "目标目录不存在")
+			return
+		}
+		dst = filepath.Join(destAbs, it.Name)
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		writeErr(w, 500, "创建目录失败")

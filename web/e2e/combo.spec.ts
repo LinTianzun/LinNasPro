@@ -202,7 +202,8 @@ test.describe('合集与收藏夹', () => {
   })
 
   // Q1 决策:保持双击下钻(单击只选中)。触屏另有 favfolder-open 按钮兜底。
-  test('我的收藏:双击收藏夹在原地展开内容,不跳转', async ({ page }) => {
+  // 批 3:下钻写入 ?drill=kind:id —— 刷新回到同一层、浏览器后退能退出,但仍不换 path。
+  test('我的收藏:双击收藏夹页内展开,下钻进地址栏且可后退退出', async ({ page }) => {
     await page.route('**/api/favfolders', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: FOLDERS }) }),
     )
@@ -211,13 +212,21 @@ test.describe('合集与收藏夹', () => {
     await page.getByTestId('favfolder-ff1').dblclick()
     await expect(page.getByTestId('agg-combo')).toBeVisible()
     await expect(page.getByTestId('combo-title')).toContainText('旅行照片')
-    await expect(page).toHaveURL(/#\/browse\?scope=favorites/)
+    await expect(page).toHaveURL(/scope=favorites/)
+    await expect(page).toHaveURL(/drill=favfolder%3Aff1|drill=favfolder:ff1/)
+    // 刷新仍停在下钻层(深链回填)
+    await page.reload()
+    await expect(page.getByTestId('agg-combo')).toBeVisible()
+    await expect(page.getByTestId('combo-title')).toContainText('旅行照片')
+    // 返回按钮退出下钻并摘掉 drill
     await page.getByTitle(/返回我的收藏/).click()
     await expect(page.getByTestId('agg-combo')).toHaveCount(0)
+    await expect(page).not.toHaveURL(/drill=/)
+    await expect(page).toHaveURL(/scope=favorites/)
   })
 
   // Q1 决策:保持双击下钻(单击只选中)。
-  test('我的合集:双击合集卡原地展开,不跳转', async ({ page }) => {
+  test('我的合集:双击合集卡页内展开,下钻进地址栏', async ({ page }) => {
     await page.route('**/api/collections*', (route) =>
       route.fulfill({
         status: 200,
@@ -231,7 +240,13 @@ test.describe('合集与收藏夹', () => {
     await card.dblclick()
     await expect(page.getByTestId('agg-combo')).toBeVisible()
     await expect(page.getByTestId('combo-title')).toContainText('春节合集')
-    await expect(page).toHaveURL(/#\/browse\?scope=collections/)
+    await expect(page).toHaveURL(/scope=collections/)
+    await expect(page).toHaveURL(/drill=collection%3Ac1|drill=collection:c1/)
+    // 浏览器后退直接退出下钻(不残留半展开态)
+    await page.goBack()
+    await expect(page.getByTestId('agg-combo')).toHaveCount(0)
+    await expect(page).toHaveURL(/scope=collections/)
+    await expect(page).not.toHaveURL(/drill=/)
   })
 
   // P2 回归(批 0):embedded 下钻点目录必须页内展开,不 push 路由、不丢 scope 上下文与双高亮。

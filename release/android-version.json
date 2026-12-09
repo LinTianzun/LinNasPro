@@ -1,10 +1,41 @@
 {
-    "versionName":  "2.4.38",
-    "versionCode":  249,
-    "file":  "linNasPro-2.4.38-release.apk",
-    "sha256":  "52abfb1cea5dd9652d0196d9a8593f248c2e3afb3ec359370d20c162191ab9c3",
-    "notes":  "**一次性下载票据（评审安全 #16）**：新增 `POST /api/downloads/ticket`（登录后签发 60 秒短票据）与 `GET /api/dl/{ticket}`（免 token、兑换即焚、支持 Range）。「复制直链」改为先签票据再复制，浏览器/第三方点开就能下——此前 `/api/raw` 必须带 `X-Token` 头，浏览器打开只会 401。票据只记录虚拟路径，兑换时重新校验保险箱/排除/回收站，文件在 60 秒内被移走也会被拒。服务端代码已提交，随下次服务端发版出包。\n**字幕背景可调并记忆**：播放设置新增「字幕背景」三档（无底 / 半透明 / 实底），与已有的字号档一起落 `linnas_ui`；`applySubtitleStyle()` 现在同时设置字号（`setFractionalTextSize`）与 `CaptionStyleCompat`（白字 + 描边 + 底色），亮画面上也能看清。\n**提示与空态确认收口**：全仓业务代码已无 `Toast.makeText`（只剩 `Snack.kt` 在拿不到 Activity 时的兜底），空态插画只有 `ui/common/EmptyState.kt` 一处实现——两条都用护栏钉死，防止回潮。\n**护栏**：新增 `FeedbackAndTicketGuardTest` 4 例（直链必须走票据、字幕背景必须持久化并应用、轻提示不得用 Toast、空态插画只能一处）；服务端新增 `dlticket_test.go` 6 例（一次性、过期、签发清理、兑换端到端含 Range/二次兑换 404、目录与不存在路径拒绝）。Android 全套 747 例、`go test ./...` 全绿。",
+    "versionName":  "2.4.41",
+    "versionCode":  252,
+    "file":  "linNasPro-2.4.41-release.apk",
+    "sha256":  "7160452eff1fd07233192841ca4783079240b1218f1379dbac61469a303a0c58",
+    "notes":  "**B1 播放器弹层手势统一**：竖屏 5 个底部弹层（选集 / 更多 / 设置 / 选项 / 消息）此前是 `BottomSheetDialog` + Material 自带拖拽，阻尼与阈值和应用内其他弹层不一致。现在 Material 拖拽关闭（`behavior.isDraggable = false`），下拉统一走共享的 `rememberSheetDragState` / `SheetDragHandle`（与 `ActionSheet`、`DirBrowserSheet` 同一套：拖动跟随、96dp 阈值、松手回弹）。\n**B2 排序菜单改 Compose**：文件页排序从 `PopupMenu(ctx, headerCompose)`（View 层系统菜单，圆角/字号/深浅主题都不跟令牌）改为 `ChoiceSheet`，带当前项勾选；新增 `files_sort_by` 中英文案。多选条与多选浮条本已是 Compose，补齐大字体省略。\n**B5 空间附件保存目录统一**：`SpaceActivity.pickLibrary` 的目录浏览原先「每进一层重开一张 ActionSheet」，没有面包屑、不能回根、不能在当前目录直接保存。现改为与保险箱/存储库共用的 `DirBrowserSheet`（面包屑 + 回上级 + 根目录 + 当前目录保存）。\n**B6 大字体不再硬裁**：仓库内 5 处 `LinNasType.TITLE` 标题补齐 `maxLines = 1` + `TextOverflow.Ellipsis`（`HomeScreen` / `SecurityCenterScreen` / `TransferScreen` / `SeriesCover` / `VaultScreen`），`HeaderTextButton` 加省略号并限制最大宽度（160dp），避免 1.3× 字号下把右侧图标挤出屏幕。\n**护栏**：新增 `SheetUnificationGuardTest` 3 例（5 个弹层必须关 Material 拖拽且挂共享 drag、`PlayerSheetCard` 必须用共享拖柄、保存目录必须走 `DirBrowserSheet`）与 `LargeFontGuardTest` 4 例（所有 TITLE 标题必须有 `maxLines`、页头文字按钮与多选计数必须省略、排序不得再用 `PopupMenu`）。\n**产物**：`release/linNasPro-2.4.41-release.apk` 与 `release/android-version.json`（App 内可检查到更新）。",
     "history":  [
+                    {
+                        "version":  "2.4.41",
+                        "notes":  [
+                                      "**B1 播放器弹层手势统一**：竖屏 5 个底部弹层（选集 / 更多 / 设置 / 选项 / 消息）此前是 `BottomSheetDialog` + Material 自带拖拽，阻尼与阈值和应用内其他弹层不一致。现在 Material 拖拽关闭（`behavior.isDraggable = false`），下拉统一走共享的 `rememberSheetDragState` / `SheetDragHandle`（与 `ActionSheet`、`DirBrowserSheet` 同一套：拖动跟随、96dp 阈值、松手回弹）。",
+                                      "**B2 排序菜单改 Compose**：文件页排序从 `PopupMenu(ctx, headerCompose)`（View 层系统菜单，圆角/字号/深浅主题都不跟令牌）改为 `ChoiceSheet`，带当前项勾选；新增 `files_sort_by` 中英文案。多选条与多选浮条本已是 Compose，补齐大字体省略。",
+                                      "**B5 空间附件保存目录统一**：`SpaceActivity.pickLibrary` 的目录浏览原先「每进一层重开一张 ActionSheet」，没有面包屑、不能回根、不能在当前目录直接保存。现改为与保险箱/存储库共用的 `DirBrowserSheet`（面包屑 + 回上级 + 根目录 + 当前目录保存）。",
+                                      "**B6 大字体不再硬裁**：仓库内 5 处 `LinNasType.TITLE` 标题补齐 `maxLines = 1` + `TextOverflow.Ellipsis`（`HomeScreen` / `SecurityCenterScreen` / `TransferScreen` / `SeriesCover` / `VaultScreen`），`HeaderTextButton` 加省略号并限制最大宽度（160dp），避免 1.3× 字号下把右侧图标挤出屏幕。",
+                                      "**护栏**：新增 `SheetUnificationGuardTest` 3 例（5 个弹层必须关 Material 拖拽且挂共享 drag、`PlayerSheetCard` 必须用共享拖柄、保存目录必须走 `DirBrowserSheet`）与 `LargeFontGuardTest` 4 例（所有 TITLE 标题必须有 `maxLines`、页头文字按钮与多选计数必须省略、排序不得再用 `PopupMenu`）。",
+                                      "**产物**：`release/linNasPro-2.4.41-release.apk` 与 `release/android-version.json`（App 内可检查到更新）。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.40",
+                        "notes":  [
+                                      "**A3 lint 变成真门禁**：`app/build.gradle.kts` 的 `lint { abortOnError = true; baseline = lint-baseline.xml }` 本就是硬失败，缺的是\"没人守着它不被改回去\"。新增 `LintGateTest` 3 例：lint 块必须保留 `abortOnError = true` 与基线引用、CI 必须真的调用 `:app:lintDebug`、`lint-baseline.xml` 的问题数不得超过 487（基线只能减不能加，禁止 `--update-baseline` 把新问题合法化）。",
+                                      "**B3 进程重建不再丢界面状态**：`rememberSaveable` 从 3 处铺到 7 处——播放器轨道/字幕搜索框（`PlayerSheets.kt` 两处 query）、保险箱顶部菜单（`VaultScreen.kt`）、目录选择与文件系统目录选择面板的当前路径/新建名称（`DirBrowserSheet.kt`、`FsDirPickerSheet.kt` 共三处）。旋转屏幕或进程被杀后，用户已经输入的内容与所在目录不再清空。新增 `RememberSaveableGuardTest` 2 例（调用数棘轮 ≥7、PlayerSheets 不得退回 `remember`）。",
+                                      "**B4 主题兜底色不再写死**：`ThemeColors` 原先用 `0xFF88919F` 常量兜底，十套主题明暗差异下浅色主题会变成\"深灰字压浅底\"。改为取平台 `?android:attr/textColorSecondary`（随当前主题明暗），取不到才退回 `Color.GRAY`。新增 `ThemeFallbackGuardTest` 2 例（不得出现 ARGB 字面量、必须引用平台属性）。",
+                                      "**C3 分享链接改为一次性票据（服务端）**：`GET /s/{id}` 分享页上的下载按钮不再输出 `?dl=1` 直链（该链接含明文密码且长期可用、可被转发/日志记录），改为 `GET /api/share/{id}/ticket?pw=\u0026p=` 换 60 秒、16 字节随机、**兑换即焚**的票据，`GET /api/sl/{ticket}` 兑换时才扣下载次数并 `http.ServeContent` 支持 Range。`/api/share/{id}/raw?dl=1` 现在直接 403 提示\"请使用分享页上的下载按钮\"。新增 `share_ticket_test.go` 11 例 + 改写 2 例既有分享下载测试。**服务端 1.18.55 已发版**：`release/linNasPro-server-1.18.55-windows-amd64.exe`（从提交 `e34ca786` 干净工作树构建，不含工作区里并行会话未提交的改动；已过 `check-exe-subsystem.ps1` GUI 子系统校验，冒烟验证 `/api/health` 报 1.18.55、`/api/share/{id}/ticket` 与 `/api/sl/{ticket}` 均按预期 404 且文案正确）。",
+                                      "**护栏总数**：新增 7 例（LintGate 3 + RememberSaveable 2 + ThemeFallback 2）。Android 全套 124 suite / **760 例 0 失败**。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.39",
+                        "notes":  [
+                                      "**长按临时倍速可选 1.5x / 2x / 3x / 4x**：此前长按视频固定 2 倍速。现在「播放设置 → 长按临时倍速」四档可选并记忆（`player_longpress_speed`），松手仍立即恢复原速。",
+                                      "**亮度灵敏度与音量分开**：此前音量与亮度共用一个「手势灵敏度」。现在左半屏上下滑（亮度）有独立的低 / 中 / 高三档（`player_brightness_sens`），右半屏（音量）保持原档——避免「调音量顺手、调亮度太冲」。",
+                                      "**配对一次性票据（复核结论）**：`server/paircode.go` 自 2.4.28 起已是 120 秒短时效、绑定签发者身份、`Take` 单次消费的配对码，二维码/广播/公开接口都不含凭据，`POST /api/pair/claim` 用它换全新会话；已有 10 例 Go 单测（单次使用、过期、池上限、公开接口不泄露、claim 换会话）与 `PairClaimTest` 8 例。本批未新增服务端代码。",
+                                      "**已知残余**：≤2.4.27 的老客户端仍走「配对码直接升级成长期会话」的兼容路径（令牌即码值），建议下个大版本移除该兼容。",
+                                      "**护栏**：新增 `GestureTuningGuardTest` 4 例（长按倍速必须读设置不得写死 `2f`、亮度必须用独立灵敏度、两个新档位必须有持久化键、中英文案齐全）；`PlayerSettingsStoreTest` 增 2 例。Android 全套 753 例 0 失败。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.38",
                         "notes":  [
@@ -93,42 +124,6 @@
                         "version":  "2.4.27",
                         "notes":  [
                                       "**改进：保险箱解锁一次就够**——解锁后在这次使用 App 期间一直保持，切到后台、锁屏、回前台都不再重复要密码。重新需要验证的时机只有：手动点「锁定」、修改保险箱密码、退出登录、App 升级或手机把 App 杀掉重启。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.26",
-                        "notes":  [
-                                      "**修复：从别的 App 分享文件过来后，上传显示「已加入队列」但实际失败**——系统给的读取授权没有持久化，后台服务拿不到文件；现在会先记住授权。",
-                                      "**修复：「清空离线缓存」后手机空间没有回来**——以前只清了记录没删文件，现在会连磁盘文件一起删掉。",
-                                      "**修复：下载进度卡在 99%**——服务器不支持断点续传（整段重发）时，总长度算错了；现在会先归零再计算。",
-                                      "**改进：App 被系统杀掉后，没下完的离线视频会自动继续下载**，不用再手动一个个点「继续」。",
-                                      "**修复：媒体页翻页失败后永远卡在半截**——现在保留继续加载，并在 5 秒后允许重试。",
-                                      "**新增：播放器音轨切换**（多音轨视频可选，换集自动复位）。",
-                                      "**改进：字幕选择会被记住**——下一集 / 下个视频沿用同一字幕轨，也能记住「关闭」。",
-                                      "**改进：按 Home 键离开播放页会自动进入画中画小窗**（播放中且设备支持时）。",
-                                      "**安全：保险箱、图片浏览、分享列表禁止截屏 / 录屏；保险箱退到后台会自动锁定。**"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.25",
-                        "notes":  [
-                                      "**修复：Android 7~9 上相册备份一直「备份了 0 张」**——查询用了新系统才有的字段，老系统直接报错又被静默吞掉；现在按系统版本走不同查询，失败会明确提示原因并自动重试。",
-                                      "**修复：个别照片备份失败后再也不会重传**——失败时不再跳过那张照片的记录位置，下次仍会重试。",
-                                      "**修复：筛选状态下「全选」会选中看不见的文件**——现在只选当前列表里真正显示的行，避免批量删除误删。",
-                                      "**修复：快速切换文件夹时可能显示上一个文件夹的内容**——目录请求加了顺序校验，过期响应会被丢弃。",
-                                      "**修复：上传任务在排队时点「暂停」有时不生效**，以及**断点续传偶尔把文件写坏**（续传定位失败时改为读丢弃补齐，不再错位发送）。",
-                                      "**修复：切换字幕会把正在播放的视频暂停**。",
-                                      "**修复：睡眠定时在切后台再回来后失效**。",
-                                      "**修复：锁定保险箱后，正在跑的下载/导入任务仍在继续写明文**——锁定时立即取消这些任务并清掉临时文件。",
-                                      "**修复：保险箱读取失败时会显示成「保险箱是空的」**，会话失效的提示重新生效。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.24",
-                        "notes":  [
-                                      "**播放页跟随主题**：深色主题保持原来的纯黑沉浸观感；浅色主题下页面底色、选集 / 字幕等面板、卡片与文字改为浅色皮肤（视频画面本身仍是黑底）。",
-                                      "**叠在画面上的控制条不跟随主题**：顶部 / 底部控制栏与图标仍是半透明白色，保证在任何画面上都看得清。",
-                                      "**内部**：播放页写死颜色清零，页面底色与面板颜色改由 `PlayerPalette` 统一派生；新增 `PlayerPaletteTest`（2 例）与 4 张主题快照。"
                                   ]
                     }
                 ]

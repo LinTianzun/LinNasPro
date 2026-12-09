@@ -6,8 +6,8 @@
 import { computed } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
-import LnSkeleton from '@/components/ui/LnSkeleton.vue'
 import AggCard from './AggCard.vue'
+import AggStatePane from './AggStatePane.vue'
 import AggFilterBar from './AggFilterBar.vue'
 import { aggEmptyCopy, type AggFilterKind, type AggScope, type AggSortDir, type AggSortKey } from './aggRows'
 import type { AggRow } from './agg'
@@ -51,6 +51,8 @@ const props = withDefaults(
     sortDir?: AggSortDir
     emptyTitle?: string
     emptyHint?: string
+    /** 加载失败文案;有值时显示统一重试出口,而不是误报「空」。 */
+    error?: string
   }>(),
   {
     loading: false,
@@ -66,6 +68,7 @@ const props = withDefaults(
     sortDir: 'asc',
     emptyTitle: '',
     emptyHint: '',
+    error: '',
   },
 )
 
@@ -77,6 +80,7 @@ const emit = defineEmits<{
   (e: 'mode', value: ViewMode): void
   (e: 'select-all'): void
   (e: 'toggle-select', row: AggRow): void
+  (e: 'retry'): void
   (e: 'action', payload: { row: AggRow; key: string }): void
   (e: 'more', payload: { row: AggRow; event: MouseEvent }): void
   (e: 'dragstart', payload: { row: AggRow; event: DragEvent }): void
@@ -134,13 +138,25 @@ function isSelected(row: AggRow): boolean {
       />
     </div>
     <slot name="before" />
-    <LnSkeleton v-if="props.loading && !props.rows.length" :rows="5" variant="rows" class="agscope__skel" />
+    <AggStatePane
+      :scope="props.scope"
+      :loading="props.loading"
+      :error="props.error"
+      :has-rows="props.rows.length > 0"
+      :title="title"
+      :hint="hint"
+      @retry="emit('retry')"
+    >
+      <slot name="empty">
+        <LnEmptyState compact :icon="SCOPE_ICON[props.scope]" :title="title" :hint="hint" class="agscope__empty" />
+      </slot>
+    </AggStatePane>
     <div
-      v-else-if="props.rows.length"
+      v-if="props.rows.length"
       class="agscope__grid"
       :class="[props.gridClass, { 'agscope__grid--list': props.mode === 'list' }]"
     >
-      <div v-for="row in props.rows" :key="row.key" class="agscope__cell">
+      <div v-for="row in props.rows" :key="row.key" class="agscope__cell" :data-agg-key="row.key">
         <slot name="card" :row="row" :selected="isSelected(row)">
           <AggCard
             :row="row"
@@ -158,9 +174,6 @@ function isSelected(row: AggRow): boolean {
         </slot>
       </div>
     </div>
-    <slot v-else name="empty">
-      <LnEmptyState compact :icon="SCOPE_ICON[props.scope]" :title="title" :hint="hint" class="agscope__empty" />
-    </slot>
     <slot name="after" />
   </div>
 </template>
@@ -186,12 +199,15 @@ function isSelected(row: AggRow): boolean {
 .agscope__skel { margin: var(--sp-3) 0; }
 .agscope__empty { padding: var(--sp-4) 0; }
 .agscope__grid {
+  /* 密度自适应:缩略图卡(收藏/合集)用 180px,信息卡(分享)用 260px;
+     min(列宽, 100%) 保证窄屏不会出现「一列都放不下」的横向溢出。 */
+  --agg-col: 180px;
   display: grid;
-  /* 缩略图型卡片(收藏/合集)统一 180px:此前 160px 偏窄,封面拼贴挤成一条缝。 */
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--agg-col), 100%), 1fr));
   gap: var(--sp-3);
   min-width: 0;
 }
+.agscope__grid--shares { --agg-col: 260px; }
 .agscope__cell { min-width: 0; }
 /* 长列表渲染兜底:只用在网格卡片上。
    列表行是 44px 的密集交互行(勾选 / 恢复 / 永久删除都在行尾),content-visibility
@@ -229,7 +245,14 @@ function isSelected(row: AggRow): boolean {
   background: var(--l-surface-high);
   background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
 }
+@media (max-width: 1200px) {
+  .agscope__grid--shares { grid-template-columns: 1fr; }
+}
 @media (max-width: 720px) {
-  .agscope__grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+  .agscope__grid { --agg-col: 132px; }
+  .agscope__grid--shares {
+    --agg-col: 220px;
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--agg-col), 100%), 1fr));
+  }
 }
 </style>

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 「全部文件」= 各存储库的根；跨库不能批量操作，故卡片不带勾选/⋯
 // 单击 = 选中并在右侧显示库信息；双击 = 进入该库
-// 列表模式是一条「库行」：库标 + 名称/路径 + 容量条 + 已用/可用 + 文件数；网格模式是封面卡。
+// 列表模式是一条「库行」：库标 + 名称/状态标/路径 + 容量条 + 已用/共 + 文件数与占比；网格模式是封面卡。
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import AggStatusTag from './AggStatusTag.vue'
 import type { OverviewResp } from '@/api/modules/storage'
 import { fmtSize } from '@/lib/format'
 import { libCapacity, libInitial } from '@/lib/libraryCard'
@@ -20,6 +21,20 @@ function usageLabel(l: LibInfo): string {
   const c = cap(l)
   if (!l.totalMB) return '容量未知'
   return `已用 ${fmtSize(c.usedMB * 1024 * 1024)} / 共 ${fmtSize(l.totalMB * 1024 * 1024)}`
+}
+/**
+ * 列表行的容量文案去掉「已用 / 共」两个词:进度条 + 右侧百分比已经把语义讲完了,
+ * 留着只是把窄列撑到省略号。aria-label 仍用 usageLabel 的完整说法。
+ */
+function usageShort(l: LibInfo): string {
+  const c = cap(l)
+  if (!l.totalMB) return '容量未知'
+  return `${fmtSize(c.usedMB * 1024 * 1024)} / ${fmtSize(l.totalMB * 1024 * 1024)}`
+}
+/** 服务端 mediaType 是 SSD / HDD / Unspecified;后者没有信息量,不占位。 */
+function mediaLabel(l: LibInfo): string {
+  const t = (l.mediaType || '').trim()
+  return t && t.toLowerCase() !== 'unspecified' ? t.toUpperCase() : ''
 }
 </script>
 
@@ -48,15 +63,16 @@ function usageLabel(l: LibInfo): string {
         <span class="librow__main">
           <span class="librow__title">
             <span class="libcard__name" :title="l.name">{{ l.name }}</span>
-            <span v-if="l.offline" class="pill pill--off">离线</span>
-            <span v-else-if="l.readOnly" class="pill">只读</span>
-            <span v-if="l.mediaType" class="pill pill--kind">{{ l.mediaType }}</span>
+            <!-- 列表行窄,状态标不带图标:文字 + 语义色已经够读,把宽度留给库名。 -->
+            <AggStatusTag v-if="l.offline" label="离线" tone="warn" />
+            <AggStatusTag v-else-if="l.readOnly" label="只读" tone="neutral" />
+            <AggStatusTag v-if="mediaLabel(l)" :label="mediaLabel(l)" tone="info" />
           </span>
           <span class="librow__path" :title="l.path">{{ l.path }}</span>
         </span>
         <span class="librow__usage">
           <span class="librow__bar" aria-hidden="true"><i :style="{ width: cap(l).pct + '%' }" /></span>
-          <span class="librow__used">{{ usageLabel(l) }}</span>
+          <span class="librow__used">{{ usageShort(l) }}</span>
         </span>
         <span class="librow__stat">
           <b>{{ cap(l).filesLabel }}</b>
@@ -71,7 +87,13 @@ function usageLabel(l: LibInfo): string {
       <template v-else>
         <div class="libcard__preview">
           <span class="libcard__mono" aria-hidden="true">{{ libInitial(l.name) }}</span>
-          <span v-if="l.offline || l.readOnly" class="libcard__badge">{{ l.offline ? '离线' : '只读' }}</span>
+          <AggStatusTag
+            v-if="l.offline || l.readOnly"
+            class="libcard__badge"
+            :label="l.offline ? '离线' : '只读'"
+            :tone="l.offline ? 'warn' : 'neutral'"
+            :icon="l.offline ? 'alert' : 'lock'"
+          />
         </div>
         <div class="libcard__body">
           <span class="libcard__name" :title="l.name">{{ l.name }}</span>
@@ -113,19 +135,22 @@ function usageLabel(l: LibInfo): string {
   color: var(--l-text);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
+/* 扁平约束:悬停只改描边与底色,不再投影。 */
 .libcard:hover {
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
-  box-shadow: 0 6px 18px -8px rgb(15 23 42 / 0.28);
-  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--l-ink) 28%, transparent);
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
 }
+/* 选中态:边框 + 内描边,零 box-shadow(与 AggCard / ShareCard 同一写法)。
+   注意 outline 必须 1px 且 offset -1px —— 2px + -1px 会有 1px 落在圆角外侧,
+   四个角露出方角(看起来像多了一个小方块)。 */
 .libcard--on {
   border-color: var(--l-primary);
-  box-shadow: 0 0 0 2px rgb(40 91 200 / 0.22);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--l-primary) 22%, transparent);
+  outline: 1px solid var(--l-primary);
+  outline-offset: -1px;
 }
 .libcard--off { opacity: 0.68; }
 
@@ -162,19 +187,11 @@ function usageLabel(l: LibInfo): string {
   font-size: var(--fs-xl);
   font-weight: 600;
 }
-.libcard__badge {
+/* 状态标在封面右上角:位置由这里定,外观交给 AggStatusTag(全站一份)。 */
+.libcard__preview .libcard__badge {
   position: absolute;
   top: 7px;
   right: 7px;
-  padding: 2px 6px;
-  border: 1px solid var(--l-outline); /* fallback: color-mix 不支持时 */
-  border: var(--stroke) solid color-mix(in srgb, var(--l-outline) 70%, transparent);
-  border-radius: 6px;
-  background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-surface) 88%, transparent);
-  color: var(--l-text-dim);
-  font-size: 11px;
-  line-height: 1.4;
 }
 .libcard__body {
   display: flex;
@@ -222,7 +239,8 @@ function usageLabel(l: LibInfo): string {
 }
 .libcard--list {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1.6fr) minmax(160px, 1fr) minmax(92px, auto) 28px;
+  /* 库名列优先:右侧详情面板一开,主区只剩一半宽,状态标不能把库名挤成省略号。 */
+  grid-template-columns: 40px minmax(0, 1.8fr) minmax(124px, 1fr) minmax(88px, auto) 28px;
   align-items: center;
   gap: var(--sp-3);
   padding: 10px 10px 10px 12px;
@@ -233,14 +251,13 @@ function usageLabel(l: LibInfo): string {
 .libcard--list:hover {
   border-color: transparent;
   background: var(--l-surface);
-  box-shadow: none;
 }
 .libcard--list.libcard--on {
   border-color: var(--l-primary); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 45%, transparent);
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface));
-  box-shadow: none;
+  outline: none;
 }
 .libcard__mark {
   display: grid;
@@ -269,31 +286,14 @@ function usageLabel(l: LibInfo): string {
   min-width: 0;
 }
 .librow__title .libcard__name { font-size: var(--fs-sm); font-weight: 500; }
+/* 状态标不参与收缩,否则窄列下会先被压成「离…」而不是让库名省略。 */
+.librow__title > :deep(.aggstatus) { flex: none; }
 .librow__path {
   overflow: hidden;
   color: var(--l-text-dim);
   font-size: var(--fs-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.pill {
-  flex: none;
-  padding: 1px 6px;
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-pill);
-  color: var(--l-text-dim);
-  font-size: var(--fs-xs);
-  line-height: 1.5;
-}
-.pill--off {
-  border-color: var(--l-danger); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-danger) 40%, var(--l-outline));
-  color: var(--l-danger);
-}
-.pill--kind {
-  border-color: var(--l-mint); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-mint) 40%, var(--l-outline));
-  color: var(--l-mint);
 }
 .librow__usage {
   display: flex;

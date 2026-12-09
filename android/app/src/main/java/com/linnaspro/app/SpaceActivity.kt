@@ -43,6 +43,9 @@ import com.linnaspro.app.space.SpaceNotifyScheduler
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
 import com.linnaspro.app.ui.sheet.ActionSheetState
+import com.linnaspro.app.ui.sheet.DirBrowserSheet
+import com.linnaspro.app.ui.sheet.DirBrowserState
+import com.linnaspro.app.ui.sheet.DirEntry
 import com.linnaspro.app.ui.sheet.ConfirmSheet
 import com.linnaspro.app.ui.sheet.ConfirmSheetState
 import com.linnaspro.app.ui.sheet.FormAction
@@ -1401,40 +1404,54 @@ class SpaceActivity : AppCompatActivity() {
             }
         }
     }
+    /**
+     * 选择保存目录(B5):改走统一的 Compose [DirBrowserSheet]。
+     *
+     * 原实现每进一层就重开一张 ActionSheet,层级深了会连开七八个弹层,没有面包屑、不能回根、
+     * 也不能直接在当前目录保存。现在与保险箱 / 存储库选择器共用同一套目录浏览体验。
+     */
     private fun browseDir(vpath: String, a: SpaceAttachment) {
-        lifecycleScope.launch {
-            val r = try {
-                withContext(Dispatchers.IO) { client.ls(vpath) }
-            } catch (e: Exception) {
-                toast("读取目录失败：${e.message}")
-                return@launch
-            }
-            val items = mutableListOf<ActionItem>()
-            items += ActionItem(getString(R.string.ui_save_to_current_folder), iconRes = R.drawable.ic_folder_add) {
-                doSave(a, vpath)
-            }
-            r.entries.filter { it.isDir }.forEach { entry ->
-                val child = if (vpath.endsWith("/")) vpath + entry.name else "$vpath/${entry.name}"
-                items += ActionItem(entry.name, iconRes = R.drawable.ic_folder) { browseDir(child, a) }
-            }
-            if (vpath.count { it == '/' } > 1) {
-                val parent = vpath.substringBeforeLast('/')
-                items += ActionItem(getString(R.string.ui_up_one_level), iconRes = R.drawable.ic_back) {
-                    browseDir(parent.ifBlank { "/" }, a)
-                }
-            }
-            sheets.show {
-                ActionSheet(
-                    state = ActionSheetState(
-                        title = getString(R.string.ui_choose_the_save_folder),
-                        subtitle = vpath,
-                        items = items,
-                    ),
-                    onDismiss = { sheets.dismiss() },
-                )
-            }
+        sheets.show {
+            DirBrowserSheet(
+                state = DirBrowserState(
+                    title = getString(R.string.ui_choose_the_save_folder),
+                    subtitle = a.name,
+                    primaryLabel = getString(R.string.ui_save_to_current_folder),
+                    cancelLabel = getString(R.string.action_cancel),
+                    crumbText = { dir -> dir.ifBlank { "/" } },
+                    rootEntry = DirEntry(label = getString(R.string.ft_root_dir), path = "/"),
+                    upEntry = { dir ->
+                        val trimmed = dir.trimEnd('/')
+                        if (trimmed.count { it == '/' } <= 1) null
+                        else DirEntry(
+                            label = getString(R.string.ui_up_one_level),
+                            path = trimmed.substringBeforeLast('/').ifBlank { "/" },
+                        )
+                    },
+                    loader = { dir ->
+                        try {
+                            withContext(Dispatchers.IO) { client.ls(dir) }
+                                .entries
+                                .filter { it.isDir }
+                                .map { entry ->
+                                    val child = if (dir.endsWith("/")) dir + entry.name else "$dir/${entry.name}"
+                                    DirEntry(label = entry.name, path = child)
+                                }
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                    },
+                    onPrimary = { path, _ ->
+                        sheets.dismiss()
+                        doSave(a, path)
+                        null
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
     }
+
     private fun doSave(a: SpaceAttachment, vpath: String) {
         lifecycleScope.launch {
             try {

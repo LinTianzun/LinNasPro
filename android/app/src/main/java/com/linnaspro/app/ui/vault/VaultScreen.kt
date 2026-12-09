@@ -524,6 +524,8 @@ private fun LockedPanel(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
             text = stringResource(R.string.vault_locked_title),
             color = colors.text,
             fontSize = LinNasType.TITLE.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 18.dp),
         )
