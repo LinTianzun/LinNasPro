@@ -6,7 +6,7 @@
 
 | 组件 | 当前版本 | 版本号维护位置 |
 |---|---:|---|
-| Windows 服务端 | 1.18.54 | `server/config.go`（`Version`） |
+| Windows 服务端 | 1.18.55 | `server/config.go`（`Version`） |
 | Android 客户端 | 2.4.37，`versionCode` 为 248 | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.25（Vue 3 版，已切换为内嵌 UI） | `web/package.json` |
 
