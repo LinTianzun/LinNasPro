@@ -117,6 +117,17 @@ internal fun subtitleScaleLabels(): List<String> = listOf(
 )
 internal val SUBTITLE_SCALE_FRACTIONS = listOf(0.036f, 0.046f, 0.058f)
 
+/** 字幕背景档位:无底 / 半透明 / 实底。 */
+internal val SUBTITLE_BG_OPTIONS = listOf("none", "translucent", "solid")
+
+/** 字幕背景选项文案。 */
+@Composable
+internal fun subtitleBgLabels(): List<String> = listOf(
+    stringResource(R.string.player_subtitle_bg_none),
+    stringResource(R.string.player_subtitle_bg_translucent),
+    stringResource(R.string.player_subtitle_bg_solid),
+)
+
 /** 档位索引容错:越界统一回落到默认档(默认档再按范围夹紧)。 */
 internal fun clampSettingIndex(index: Int, size: Int, fallback: Int = 0): Int =
     if (index in 0 until size) index else fallback.coerceIn(0, (size - 1).coerceAtLeast(0))
@@ -815,9 +826,11 @@ internal fun ColumnScope.PlayerSettingsSections(
     seekStepSec: Int,
     gestureSens: Int,
     subtitleScale: Int,
+    subtitleBg: Int,
     onSeekStep: (Int) -> Unit,
     onGestureSens: (Int) -> Unit,
     onSubtitleScale: (Int) -> Unit,
+    onSubtitleBg: (Int) -> Unit,
 ) {
     SectionTitle(stringResource(R.string.player_settings_seek_step))
     SegmentRow(
@@ -842,6 +855,14 @@ internal fun ColumnScope.PlayerSettingsSections(
         onSelect = onSubtitleScale,
     )
     SettingHint(stringResource(R.string.player_settings_subsize_hint))
+
+    SectionTitle(stringResource(R.string.player_settings_subtitle_bg))
+    SegmentRow(
+        options = subtitleBgLabels(),
+        selected = clampSettingIndex(subtitleBg, SUBTITLE_BG_OPTIONS.size, 1),
+        onSelect = onSubtitleBg,
+    )
+    SettingHint(stringResource(R.string.player_settings_subbg_hint))
 }
 
 /** 设置项下面的一行灰色说明。 */
@@ -861,9 +882,11 @@ fun PlayerSettingsSheet(
     seekStepSec: Int,
     gestureSens: Int,
     subtitleScale: Int,
+    subtitleBg: Int,
     onSeekStep: (Int) -> Unit,
     onGestureSens: (Int) -> Unit,
     onSubtitleScale: (Int) -> Unit,
+    onSubtitleBg: (Int) -> Unit,
     modifier: Modifier = Modifier,
     onClose: () -> Unit,
     bottomInsetPx: Int = 0,
@@ -879,9 +902,11 @@ fun PlayerSettingsSheet(
                 seekStepSec = seekStepSec,
                 gestureSens = gestureSens,
                 subtitleScale = subtitleScale,
+                subtitleBg = subtitleBg,
                 onSeekStep = onSeekStep,
                 onGestureSens = onGestureSens,
                 onSubtitleScale = onSubtitleScale,
+                onSubtitleBg = onSubtitleBg,
             )
         }
     }
@@ -911,7 +936,7 @@ class LandSheetState {
     /** 提示面板的按钮回调(索引)。 */
     var onAction by mutableStateOf<(Int) -> Unit>({})
         internal set
-    /** 播放设置回调:(分组 0 步长 / 1 灵敏度 / 2 字幕, 分段下标)。 */
+    /** 播放设置回调:(分组 0 步长 / 1 灵敏度 / 2 字幕字号 / 3 字幕背景, 分段下标)。 */
     var onSetting by mutableStateOf<(Int, Int) -> Unit>({ _, _ -> })
         internal set
 
@@ -1024,9 +1049,11 @@ fun PlayerLandSheet(
                         seekStepSec = ui.seekStepSec,
                         gestureSens = ui.gestureSens,
                         subtitleScale = ui.subtitleScale,
+                        subtitleBg = ui.subtitleBg,
                         onSeekStep = { onSetting(0, it) },
                         onGestureSens = { onSetting(1, it) },
                         onSubtitleScale = { onSetting(2, it) },
+                        onSubtitleBg = { onSetting(3, it) },
                     )
                 }
             }

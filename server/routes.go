@@ -157,6 +157,8 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/downloads/zip", accessUser, (*Server).handleDownloadZip},
 	{http.MethodPost, "/api/downloads/raw", accessUser, (*Server).handleDownloadRaw},
 	{http.MethodGet, "/api/downloads/file", accessUser, (*Server).handleDownloadFile},
+	// 一次性下载票据:登录后签发 60 秒短票据,兑换成免 token 的直链(用后即焚)。
+	{http.MethodPost, "/api/downloads/ticket", accessUser, (*Server).handleDownloadTicket},
 
 	// 目录选择器 / 编辑存储库 / 文件移动复制
 	// fs/dirs 会读取服务器任意绝对路径的目录结构,仅用于管理员的「添加/编辑存储库」,

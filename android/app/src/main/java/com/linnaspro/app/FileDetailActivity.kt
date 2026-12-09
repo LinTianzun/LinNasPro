@@ -182,7 +182,7 @@ class FileDetailActivity : ComponentActivity() {
                         ActionItem(
                             getString(com.linnaspro.app.R.string.detail_copy_link),
                             iconRes = R.drawable.ic_link,
-                        ) { copyText(client.rawUrl(vpath)) },
+                        ) { copyDownloadLink() },
                         ActionItem(getString(com.linnaspro.app.R.string.action_cancel)) { sheets.dismiss() },
                     ),
                 ),
@@ -273,6 +273,21 @@ class FileDetailActivity : ComponentActivity() {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(state.name, text))
         toast(getString(com.linnaspro.app.R.string.detail_copied))
+    }
+
+    /** 复制直链:优先签发一次性票据(免 token / 60 秒 / 用后即焚),失败退回带 token 的 rawUrl。 */
+    private fun copyDownloadLink() {
+        lifecycleScope.launch {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val ticket = withContext(Dispatchers.IO) { runCatching { client.downloadTicketUrl(vpath) }.getOrNull() }
+            cm.setPrimaryClip(ClipData.newPlainText(state.name, ticket ?: client.rawUrl(vpath)))
+            toast(
+                getString(
+                    if (ticket != null) com.linnaspro.app.R.string.detail_copy_link_ticket
+                    else com.linnaspro.app.R.string.detail_copied
+                )
+            )
+        }
     }
 
     private fun deleteSheet() {

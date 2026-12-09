@@ -1946,4 +1946,11 @@
     <string name="connect_tls_pinned">已加密连接,证书指纹 %1$s 已记录</string>
     <string name="tls_fingerprint_mismatch">服务器证书指纹已变化,已拒绝连接以免被中间人劫持。\n已记录:%1$s\n本次收到:%2$s\n如果确实换过服务器或 IP,请在「设置 → 连接与账号」里重新信任证书。</string>
     <string name="tls_no_certificate">服务器没有提供证书</string>
+    <string name="copy_link_ticket">已复制一次性直链（60 秒内有效，只能打开一次）</string>
+    <string name="detail_copy_link_ticket">已复制一次性直链（60 秒内有效，只能打开一次）</string>
+    <string name="player_settings_subtitle_bg">字幕背景</string>
+    <string name="player_settings_subbg_hint">字幕底衬深浅,便于在亮画面上看清</string>
+    <string name="player_subtitle_bg_none">无底</string>
+    <string name="player_subtitle_bg_translucent">半透明</string>
+    <string name="player_subtitle_bg_solid">实底</string>
 </resources>

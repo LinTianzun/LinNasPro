@@ -80,15 +80,17 @@ class PlayerSheetsUiTest {
     }
 
     @Test
-    fun settingsSheetShowsThreeGroups() {
+    fun settingsSheetShowsAllGroups() {
         compose.setContent {
             PlayerSettingsSheet(
                 seekStepSec = 10,
                 gestureSens = 1,
                 subtitleScale = 1,
+                subtitleBg = 1,
                 onSeekStep = {},
                 onGestureSens = {},
                 onSubtitleScale = {},
+                onSubtitleBg = {},
                 onClose = {},
             )
         }

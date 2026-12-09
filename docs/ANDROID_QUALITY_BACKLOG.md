@@ -754,3 +754,13 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - 2.4.26 的「退后台自动锁定」与用户预期冲突（用户要求解锁一次、退出软件/登出/升级才再验证），
   撤掉 `VaultActivity.onStop()` 自锁与 `suppressAutoLock`；`FLAG_SECURE` 保留。
 - `P2RegressionTest` 相应改为「不得退后台自锁」+「手动锁/登出/升级仍会锁」双向护栏。
+
+## 2026-12-09（Android 2.4.38 / vc249）本轮收口
+
+- **评审安全 #16（下载直链）已完成**：服务端 `server/dlticket.go` 新增 60 秒一次性票据（签发顺手清过期、兑换即删除），
+  `POST /api/downloads/ticket` 校验虚拟路径/保险箱/排除/回收站后签发，`GET /api/dl/{ticket}` 免 token、兑换后**再校验一次**、
+  支持 Range；Android `ClientFiles.downloadTicketUrl()` 接入「复制直链」（`FileDetailActivity`、`FavColActivity`，失败退回 `rawUrl`）。
+  6 例 Go 单测 + 4 例 Android 护栏。**注意：这是「下载直链」票据，第 690/740 行提到的「配对二维码一次性票据」是另一条接口，仍未做。**
+- **字幕背景**：`PlayerSettingsStore` 新增 `player_subtitle_bg`（无底/半透明/实底），`applySubtitleStyle()` 同时生效字号与 `CaptionStyleCompat`。
+- **Toast / 空态**：现状复核为「已收口」——业务代码无 `Toast.makeText`（仅 `Snack.kt` 兜底），空态插画只有 `ui/common/EmptyState.kt` 一处实现，
+  本轮用 `FeedbackAndTicketGuardTest` 把两条都钉死。

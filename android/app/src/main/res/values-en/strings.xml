@@ -1946,4 +1946,11 @@
     <string name="connect_tls_pinned">Encrypted connection; certificate fingerprint %1$s pinned</string>
     <string name="tls_fingerprint_mismatch">The server certificate fingerprint changed; connection refused to avoid a man-in-the-middle attack.\nPinned: %1$s\nReceived: %2$s\nIf you really changed server or IP, re-trust the certificate in Settings → Connection.</string>
     <string name="tls_no_certificate">The server did not present a certificate</string>
+    <string name="copy_link_ticket">One-time link copied (valid 60s, single use)</string>
+    <string name="detail_copy_link_ticket">One-time link copied (valid 60s, single use)</string>
+    <string name="player_settings_subtitle_bg">Subtitle background</string>
+    <string name="player_settings_subbg_hint">Subtitle backing depth so text stays readable on bright scenes</string>
+    <string name="player_subtitle_bg_none">None</string>
+    <string name="player_subtitle_bg_translucent">Dim</string>
+    <string name="player_subtitle_bg_solid">Solid</string>
 </resources>

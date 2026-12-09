@@ -5,8 +5,8 @@ import android.content.SharedPreferences
 /**
  * 播放器「播放设置」三件事:C③ 从 `PlayerController` 抽出的持久化与钳制。
  *
- * 三个档位都落 `linnas_ui` 的 `player_seek_step` / `player_gesture_sens` / `player_subtitle_scale`,
- * 下次进播放页自动恢复。真正作用到播放器(字幕字号)与 View 的部分仍留在控制器。
+ * 四个档位都落 `linnas_ui` 的 `player_seek_step` / `player_gesture_sens` / `player_subtitle_scale` /
+ * `player_subtitle_bg`,下次进播放页自动恢复。真正作用到播放器(字幕字号 / 字幕底)与 View 的部分仍留在控制器。
  */
 internal class PlayerSettingsStore(private val prefs: SharedPreferences) {
 
@@ -22,6 +22,10 @@ internal class PlayerSettingsStore(private val prefs: SharedPreferences) {
     var subtitleScale = DEFAULT_INDEX
         private set
 
+    /** 字幕背景档位(0 无底 / 1 半透明 / 2 实底)。 */
+    var subtitleBg = DEFAULT_BG
+        private set
+
     /** 手势灵敏度倍率:音量 / 亮度上下滑动的换算系数。 */
     val sensFactor: Float
         get() = GESTURE_SENS_FACTORS[clampSettingIndex(gestureSens, GESTURE_SENS_FACTORS.size, DEFAULT_INDEX)]
@@ -35,6 +39,7 @@ internal class PlayerSettingsStore(private val prefs: SharedPreferences) {
         seekStepSec = prefs.getInt(KEY_SEEK_STEP, DEFAULT_SEEK_STEP)
         gestureSens = clampSettingIndex(prefs.getInt(KEY_GESTURE_SENS, DEFAULT_INDEX), GESTURE_SENS_OPTIONS.size, DEFAULT_INDEX)
         subtitleScale = clampSettingIndex(prefs.getInt(KEY_SUBTITLE_SCALE, DEFAULT_INDEX), SUBTITLE_SCALE_OPTIONS.size, DEFAULT_INDEX)
+        subtitleBg = clampSettingIndex(prefs.getInt(KEY_SUBTITLE_BG, DEFAULT_BG), SUBTITLE_BG_OPTIONS.size, DEFAULT_BG)
     }
 
     /** 步长:只接受预设档位,越界回落到 10 秒。 */
@@ -50,6 +55,12 @@ internal class PlayerSettingsStore(private val prefs: SharedPreferences) {
         return gestureSens
     }
 
+    fun setSubtitleBg(index: Int, persist: Boolean): Int {
+        subtitleBg = clampSettingIndex(index, SUBTITLE_BG_OPTIONS.size, DEFAULT_BG)
+        if (persist) prefs.edit().putInt(KEY_SUBTITLE_BG, subtitleBg).apply()
+        return subtitleBg
+    }
+
     fun setSubtitleScale(index: Int, persist: Boolean): Int {
         subtitleScale = clampSettingIndex(index, SUBTITLE_SCALE_OPTIONS.size, DEFAULT_INDEX)
         if (persist) prefs.edit().putInt(KEY_SUBTITLE_SCALE, subtitleScale).apply()
@@ -60,7 +71,9 @@ internal class PlayerSettingsStore(private val prefs: SharedPreferences) {
         const val KEY_SEEK_STEP = "player_seek_step"
         const val KEY_GESTURE_SENS = "player_gesture_sens"
         const val KEY_SUBTITLE_SCALE = "player_subtitle_scale"
+        const val KEY_SUBTITLE_BG = "player_subtitle_bg"
         const val DEFAULT_SEEK_STEP = 10
         const val DEFAULT_INDEX = 1
+        const val DEFAULT_BG = 1
     }
 }

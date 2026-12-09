@@ -62,6 +62,8 @@ type Server struct {
 	vaultEncryptOnce sync.Once
 	// zipJobs 保存 ZIP 解压后台任务(进度 / 取消 / 结果)。
 	zipJobs *zipJobManager
+	// dlTickets 是一次性下载票据(内存,60 秒 TTL,兑换即焚),用于浏览器直链下载。
+	dlTickets *dlTicketStore
 	// backup 保存异地备份历史与单飞状态(DataDir/backup_history.json)。
 	backup *backupManager
 	// space 保存对话空间的消息与附件索引(DataDir/space.db)。
@@ -122,6 +124,7 @@ func NewServer(cfg *Config) *Server {
 		taskHooks:      map[TaskKind]func(*Task, string) bool{},
 		downloads:      newDownloadManager(cfg.DataDir),
 		zipJobs:        newZipJobManager(),
+		dlTickets:      newDLTickets(),
 		vaultTasks:     newVaultTaskManager(cfg.DataDir),
 		vaultEncryptCh: make(chan struct{}, 1),
 		setup:          newSetupStore(cfg.DataDir),
@@ -173,6 +176,8 @@ func NewServer(cfg *Config) *Server {
 	s.mux.Handle("GET /api/pair/qr", s.publicAPI(http.HandlerFunc(s.handlePairQR)))
 	// 配对码换取会话:手机端还没有凭据,必须公开;码本身短时效且一次性。
 	s.mux.Handle("POST /api/pair/claim", s.publicAPI(http.HandlerFunc(s.handlePairClaim)))
+	// 一次性下载票据:票据本身就是凭证(签发要登录,兑换免登录但只能用一次)。
+	s.mux.Handle("GET /api/dl/{ticket}", s.publicAPI(http.HandlerFunc(s.handleTicketDownload)))
 	// /pair 是页面路由(不是 /api/),保持公开且不限流,上面三个公开接口均不依赖它。
 	s.mux.HandleFunc("GET /pair", s.handlePairPage)
 	// Web UI 由自定义 handler 直接服务:内容哈希 ETag + gzip + 显式 MIME。

@@ -52,6 +52,19 @@ internal fun LinNasProClient.rawUrl(vpath: String, download: Boolean = false): S
         if (download) put("dl", "1")
     })
 
+/**
+ * 一次性下载票据(评审安全 #16):签发要登录,兑换免 token 且只能用一次,
+ * 适合「复制直链」给浏览器 / 第三方打开——普通 /api/raw 要 X-Token 头,浏览器打不开。
+ * 返回绝对 URL;失败返回 null,调用方退回 [rawUrl]。
+ */
+internal fun LinNasProClient.downloadTicketUrl(vpath: String): String? = try {
+    val o = JSONObject(post("/api/downloads/ticket", JSONObject().put("vpath", vpath).toString()))
+    val path = o.optString("url")
+    if (path.isBlank()) null else url(path)
+} catch (e: Exception) {
+    null
+}
+
 /** 转码流地址(avi/rmvb 等):服务端 ffmpeg 边转边发。 */
 /** 转码流地址(avi/rmvb 等):服务端 ffmpeg 边转边发。 */
 

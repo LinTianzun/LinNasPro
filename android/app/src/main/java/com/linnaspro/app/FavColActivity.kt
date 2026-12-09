@@ -1532,11 +1532,14 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         }
     }
 
-    /** 复制条目的直链到剪贴板,便于粘贴分享。 */
+    /** 复制条目的直链到剪贴板:优先一次性票据(免 token、60 秒、用后即焚),失败退回 rawUrl。 */
     private fun copyLink(vpath: String) {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        cm.setPrimaryClip(android.content.ClipData.newPlainText(vpath, client.rawUrl(vpath)))
-        toast(getString(R.string.favcol_copied))
+        lifecycleScope.launch {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val ticket = withContext(Dispatchers.IO) { runCatching { client.downloadTicketUrl(vpath) }.getOrNull() }
+            cm.setPrimaryClip(android.content.ClipData.newPlainText(vpath, ticket ?: client.rawUrl(vpath)))
+            toast(getString(if (ticket != null) R.string.copy_link_ticket else R.string.favcol_copied))
+        }
     }
 
     private fun openFavoriteItem(item: FavoriteItem) {

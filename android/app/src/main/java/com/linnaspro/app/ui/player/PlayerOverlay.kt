@@ -155,6 +155,9 @@ class PlayerUiState {
 
     /** 播放设置:字幕字号档位(0 小 / 1 中 / 2 大)。 */
     var subtitleScale by mutableStateOf(1)
+
+    /** 播放设置:字幕背景档位(0 无底 / 1 半透明 / 2 实底)。 */
+    var subtitleBg by mutableStateOf(1)
 }
 
 /**

@@ -54,6 +54,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.CaptionStyleCompat
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
@@ -1316,9 +1317,11 @@ class PlayerController(private val host: PlayerHost) {
                         seekStepSec = settings.seekStepSec,
                         gestureSens = settings.gestureSens,
                         subtitleScale = settings.subtitleScale,
+                        subtitleBg = settings.subtitleBg,
                         onSeekStep = { applyPlayerSetting(0, it) },
                         onGestureSens = { applyPlayerSetting(1, it) },
                         onSubtitleScale = { applyPlayerSetting(2, it) },
+                        onSubtitleBg = { applyPlayerSetting(3, it) },
                         onClose = { sheetPanel?.dismiss() },
                         bottomInsetPx = navPx.value,
                     )
@@ -1353,18 +1356,42 @@ class PlayerController(private val host: PlayerHost) {
                 val index = settings.setGestureSens(value, persist = true)
                 uiState.gestureSens = index
             }
-            else -> {
+            2 -> {
                 val index = settings.setSubtitleScale(value, persist = true)
                 uiState.subtitleScale = index
+                applySubtitleStyle()
+            }
+            else -> {
+                val index = settings.setSubtitleBg(value, persist = true)
+                uiState.subtitleBg = index
                 applySubtitleStyle()
             }
         }
     }
 
-    /** 字幕字号只作用于 PlayerView 的 subtitleView,内嵌 / 外部字幕轨一起生效。 */
+    /**
+     * 字幕样式只作用于 PlayerView 的 subtitleView,内嵌 / 外部字幕轨一起生效:
+     * 字号走 fractionalTextSize,底色 / 描边走 CaptionStyleCompat(0 无底 / 1 半透明 / 2 实底)。
+     */
     private fun applySubtitleStyle() {
         if (!::view.isInitialized) return
-        view.subtitleView?.setFractionalTextSize(settings.subtitleFraction)
+        val sv = view.subtitleView ?: return
+        sv.setFractionalTextSize(settings.subtitleFraction)
+        val bg = when (settings.subtitleBg) {
+            0 -> Color.TRANSPARENT
+            2 -> 0xE6000000.toInt()
+            else -> 0x99000000.toInt()
+        }
+        sv.setStyle(
+            CaptionStyleCompat(
+                Color.WHITE,
+                bg,
+                Color.TRANSPARENT,
+                CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                Color.BLACK,
+                null,
+            ),
+        )
     }
 
     private fun showOptionSheet(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
@@ -1475,11 +1502,12 @@ class PlayerController(private val host: PlayerHost) {
                 uiPrefs.getBoolean(PREF_BACKGROUND_LEGACY, false)
             },
         )
-        // 播放设置:步长 / 灵敏度 / 字幕字号(默认 10 秒 / 中 / 中)
+        // 播放设置:步长 / 灵敏度 / 字幕字号 / 字幕背景(默认 10 秒 / 中 / 中 / 半透明)
         settings.load()
         uiState.seekStepSec = settings.seekStepSec
         uiState.gestureSens = settings.gestureSens
         uiState.subtitleScale = settings.subtitleScale
+        uiState.subtitleBg = settings.subtitleBg
         applySubtitleStyle()
         // 倍速:恢复上次选择(顶栏 chip 与面板共用 player_speed)
         restoreSpeed()

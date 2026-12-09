@@ -1,10 +1,27 @@
 {
-    "versionName":  "2.4.37",
-    "versionCode":  248,
-    "file":  "linNasPro-2.4.37-release.apk",
-    "sha256":  "128c3e348ef838fc3b0ef68e81e64dc97aed55b01fe13c2cd94fef0c3be573a1",
-    "notes":  "LinNasPro Android 2.4.37",
+    "versionName":  "2.4.38",
+    "versionCode":  249,
+    "file":  "linNasPro-2.4.38-release.apk",
+    "sha256":  "52abfb1cea5dd9652d0196d9a8593f248c2e3afb3ec359370d20c162191ab9c3",
+    "notes":  "**一次性下载票据（评审安全 #16）**：新增 `POST /api/downloads/ticket`（登录后签发 60 秒短票据）与 `GET /api/dl/{ticket}`（免 token、兑换即焚、支持 Range）。「复制直链」改为先签票据再复制，浏览器/第三方点开就能下——此前 `/api/raw` 必须带 `X-Token` 头，浏览器打开只会 401。票据只记录虚拟路径，兑换时重新校验保险箱/排除/回收站，文件在 60 秒内被移走也会被拒。服务端代码已提交，随下次服务端发版出包。\n**字幕背景可调并记忆**：播放设置新增「字幕背景」三档（无底 / 半透明 / 实底），与已有的字号档一起落 `linnas_ui`；`applySubtitleStyle()` 现在同时设置字号（`setFractionalTextSize`）与 `CaptionStyleCompat`（白字 + 描边 + 底色），亮画面上也能看清。\n**提示与空态确认收口**：全仓业务代码已无 `Toast.makeText`（只剩 `Snack.kt` 在拿不到 Activity 时的兜底），空态插画只有 `ui/common/EmptyState.kt` 一处实现——两条都用护栏钉死，防止回潮。\n**护栏**：新增 `FeedbackAndTicketGuardTest` 4 例（直链必须走票据、字幕背景必须持久化并应用、轻提示不得用 Toast、空态插画只能一处）；服务端新增 `dlticket_test.go` 6 例（一次性、过期、签发清理、兑换端到端含 Range/二次兑换 404、目录与不存在路径拒绝）。Android 全套 747 例、`go test ./...` 全绿。",
     "history":  [
+                    {
+                        "version":  "2.4.38",
+                        "notes":  [
+                                      "**一次性下载票据（评审安全 #16）**：新增 `POST /api/downloads/ticket`（登录后签发 60 秒短票据）与 `GET /api/dl/{ticket}`（免 token、兑换即焚、支持 Range）。「复制直链」改为先签票据再复制，浏览器/第三方点开就能下——此前 `/api/raw` 必须带 `X-Token` 头，浏览器打开只会 401。票据只记录虚拟路径，兑换时重新校验保险箱/排除/回收站，文件在 60 秒内被移走也会被拒。服务端代码已提交，随下次服务端发版出包。",
+                                      "**字幕背景可调并记忆**：播放设置新增「字幕背景」三档（无底 / 半透明 / 实底），与已有的字号档一起落 `linnas_ui`；`applySubtitleStyle()` 现在同时设置字号（`setFractionalTextSize`）与 `CaptionStyleCompat`（白字 + 描边 + 底色），亮画面上也能看清。",
+                                      "**提示与空态确认收口**：全仓业务代码已无 `Toast.makeText`（只剩 `Snack.kt` 在拿不到 Activity 时的兜底），空态插画只有 `ui/common/EmptyState.kt` 一处实现——两条都用护栏钉死，防止回潮。",
+                                      "**护栏**：新增 `FeedbackAndTicketGuardTest` 4 例（直链必须走票据、字幕背景必须持久化并应用、轻提示不得用 Toast、空态插画只能一处）；服务端新增 `dlticket_test.go` 6 例（一次性、过期、签发清理、兑换端到端含 Range/二次兑换 404、目录与不存在路径拒绝）。Android 全套 747 例、`go test ./...` 全绿。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.37",
+                        "notes":  [
+                                      "**上传不用再交出整个相册**：点上传按钮先选来源——「照片和视频」走系统自带的照片选择器（Android 13+ 原生界面，只把选中的那几张交给 App），「其他文件」仍走系统文档选择器。此前 `READ_MEDIA_IMAGES/VIDEO` 在安装时就声明为全库读取，等于把整个相册的读取权交给 App。",
+                                      "**`READ_MEDIA_*` 只留给相册备份**：备份需要遍历全库，绕不开这个权限，但只在「开启备份 / 立即备份」时才弹框申请；Android 14 额外申请「仅选择部分照片」（`READ_MEDIA_VISUAL_USER_SELECTED`），选部分照片也能备份。",
+                                      "**护栏**：新增 `PhotoPickerGuardTest` 4 例——上传入口必须用 `PickMultipleVisualMedia`、`MainActivity` 不得出现任何 `READ_MEDIA_*`、只有 `BackupActivity.kt` 可以申请全库权限、清单必须带 `READ_MEDIA_VISUAL_USER_SELECTED` 且旧权限带 `maxSdkVersion=32`。全套单测 743 例通过。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.36",
                         "notes":  [
@@ -112,24 +129,6 @@
                                       "**播放页跟随主题**：深色主题保持原来的纯黑沉浸观感；浅色主题下页面底色、选集 / 字幕等面板、卡片与文字改为浅色皮肤（视频画面本身仍是黑底）。",
                                       "**叠在画面上的控制条不跟随主题**：顶部 / 底部控制栏与图标仍是半透明白色，保证在任何画面上都看得清。",
                                       "**内部**：播放页写死颜色清零，页面底色与面板颜色改由 `PlayerPalette` 统一派生；新增 `PlayerPaletteTest`（2 例）与 4 张主题快照。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.23",
-                        "notes":  [
-                                      "**连接服务器更谨慎**：局域网扫描到的设备会标「未验证」，首次连接前会说明「可能是别人伪装的设备」并要求确认。",
-                                      "**分享文字有来源提示**：从别的 App 分享文字进来时，页面会用醒目颜色提示「以上文字来自其他 App」。",
-                                      "**设备标识改为本机随机生成**：不再基于系统 ID 派生，降低在同一网络里被长期追踪的可能。",
-                                      "**内部加固**：跨主机重定向不再携带令牌与设备标识（避免被 302 骗到第三方域名时泄露）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.22",
-                        "notes":  [
-                                      "**保险箱密码单独加密，其它凭据不再受\"必须解锁\"牵连**：只有保险箱密码的密钥要求\"设备已解锁\"；会话令牌、",
-                                      "**提示框统一成应用内样式**：关于页、重新信任证书两处提示框改为 Compose 实现，深色主题下不再是一块灰底。",
-                                      "**登录密码框更谨慎**：不进入系统自动填充、不写入输入法词库，避免密码被联想或备份。",
-                                      "**相册备份更克制**：不再扫描系统\"截图\"与\"下载\"目录。"
                                   ]
                     }
                 ]
