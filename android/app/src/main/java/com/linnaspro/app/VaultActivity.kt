@@ -187,7 +187,7 @@ class VaultActivity : AppCompatActivity() {
      */
     private fun vaultBack() {
         when {
-            ui.seriesMode == 2 -> goSeriesList()
+            ui.seriesMode == 2 -> if (ui.seriesDrill.isNotBlank()) seriesDrillUp() else goSeriesList()
             ui.seriesMode == 1 -> goVaultRoot()
             vaultPath.isNotEmpty() -> {
                 vaultPath = if (vaultPath.contains('/')) vaultPath.substringBeforeLast('/') else ""

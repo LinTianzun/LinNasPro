@@ -40,6 +40,7 @@ internal fun VaultActivity.toggleSeriesView() {
 
 internal fun VaultActivity.goVaultRoot() {
     ui.seriesMode = 0
+    ui.seriesDrill = ""
     ui.selection = emptySet()
     exitVaultSelection()
     loadList()
@@ -49,6 +50,7 @@ internal fun VaultActivity.goSeriesList() {
     ui.seriesMode = 1
     ui.seriesId = ""
     ui.seriesName = ""
+    ui.seriesDrill = ""
     ui.selection = emptySet()
     ui.seriesItems = emptyList()
     applyVaultSelectionBar()
@@ -122,20 +124,90 @@ internal fun VaultActivity.openSeries(s: VaultSeriesItem) {
             return@launch
         }
         ui.seriesName = all.name
-        val paths = all.paths
-        val entries = try {
-            withContext(Dispatchers.IO) { client.vaultList(token, "") }
-        } catch (_: Exception) {
-            emptyList()
-        }
-        val byPath = entries.associateBy { seriesRel(it.path.ifBlank { it.name }) }
-        val rows = ArrayList<OrderedVaultItem>(paths.size)
-        paths.forEachIndexed { idx, p ->
-            val e = byPath[p] ?: VaultEntry(p.substringAfterLast('/'), 0, 0, false, "/" + p)
-            rows += orderedRow(token, e, p, idx, paths.size, all)
-        }
-        ui.seriesItems = rows
+        ui.seriesDrill = ""
+        ui.seriesItems = buildSeriesRows(token, all)
     }
+}
+
+/**
+ * 系列条目 → 行。
+ *
+ * `isDir` 只由路径结尾的 `/` 判定:系列里存的是「相对保险箱根的路径」,不依赖列目录结果。
+ * 以前只列根目录再按路径匹配,大库里子目录中的路径根本不在根清单里,于是文件夹被当成文件、
+ * 点开一片空白——这就是「Android 保险箱里看不了系列里的文件」的根因。
+ */
+private suspend fun VaultActivity.buildSeriesRows(token: String, s: VaultSeries): List<OrderedVaultItem> {
+    val byPath = enrichEntries(token, s.paths)
+    val total = s.paths.size
+    return s.paths.mapIndexed { idx, p ->
+        val rel = seriesRel(p)
+        val e = byPath[rel]
+        val isDir = seriesRowIsDir(p, e?.isDir)
+        val item = VaultItem(
+            rel = rel,
+            name = e?.name ?: rel.substringAfterLast('/'),
+            meta = if (isDir) "" else e?.let { FileFormat.size(it.size) } ?: "",
+            isDir = isDir,
+            thumbUrl = if (isDir) null else e?.let { thumbFor(token, rel, it) },
+        )
+        OrderedVaultItem(
+            item = item,
+            order = idx + 1,
+            canUp = idx > 0,
+            canDown = idx < total - 1,
+            moveUp = { moveSeriesEntry(s, p, -1) },
+            moveDown = { moveSeriesEntry(s, p, 1) },
+        )
+    }
+}
+
+/**
+ * 系列行是不是目录:paths 里目录一律以 `/` 结尾(Web 端 `vaultSeriesPick` 同口径),
+ * 服务器查到的真实条目再兜一层底。纯函数,便于单测钉住口径。
+ */
+internal fun seriesRowIsDir(path: String, entryIsDir: Boolean? = null): Boolean =
+    path.endsWith("/") || entryIsDir == true
+
+/** 按路径的父目录批量取真实条目(大小 / 缩略图 / 真实 isDir),每个目录只列一次。 */
+private suspend fun VaultActivity.enrichEntries(token: String, paths: List<String>): Map<String, VaultEntry> {
+    val dirs = paths.map { seriesRel(it).substringBeforeLast('/', "") }.distinct()
+    val out = HashMap<String, VaultEntry>()
+    for (d in dirs) {
+        val list = runCatching { withContext(Dispatchers.IO) { client.vaultList(token, d) } }
+            .getOrDefault(emptyList())
+        for (e in list) out[seriesRel(e.path.ifBlank { e.name })] = e
+    }
+    return out
+}
+
+private fun VaultActivity.thumbFor(token: String, rel: String, e: VaultEntry): String? {
+    val ext = e.name.substringAfterLast('.', "").lowercase()
+    return if (ext in FileKinds.VIDEO || ext in FileKinds.IMAGE) client.vaultThumbUrl(token, rel) else null
+}
+
+/** 系列内某个目录的行列表:第一行是「..」返回上级。 */
+private suspend fun VaultActivity.drillRows(token: String, dir: String): List<OrderedVaultItem> {
+    val list = runCatching { withContext(Dispatchers.IO) { client.vaultList(token, dir) } }
+        .getOrDefault(emptyList())
+    val rows = ArrayList<OrderedVaultItem>(list.size + 1)
+    rows += OrderedVaultItem(
+        item = VaultItem(rel = "..", name = "..", meta = "", isDir = true, thumbUrl = null),
+        order = 0, canUp = false, canDown = false, moveUp = {}, moveDown = {},
+    )
+    list.forEachIndexed { i, e ->
+        val rel = seriesRel(e.path.ifBlank { e.name })
+        rows += OrderedVaultItem(
+            item = VaultItem(
+                rel = rel,
+                name = e.name,
+                meta = if (e.isDir) "" else FileFormat.size(e.size),
+                isDir = e.isDir,
+                thumbUrl = if (e.isDir) null else thumbFor(token, rel, e),
+            ),
+            order = i + 1, canUp = false, canDown = false, moveUp = {}, moveDown = {},
+        )
+    }
+    return rows
 }
 
 private fun VaultActivity.orderedRow(
@@ -173,14 +245,10 @@ private fun VaultActivity.refreshSeries(seriesId: String) {
             .getOrDefault(emptyList())
         ui.seriesList = decorateSeries(token, list)
         val s = list.firstOrNull { it.id == seriesId } ?: run { goSeriesList(); return@launch }
-        val entries = try {
-            withContext(Dispatchers.IO) { client.vaultList(token, "") }
-        } catch (_: Exception) {
-            emptyList()
-        }
-        val byPath = entries.associateBy { seriesRel(it.path.ifBlank { it.name }) }
-        ui.seriesItems = s.paths.mapIndexed { idx, p ->
-            orderedRow(token, byPath[p] ?: VaultEntry(p.substringAfterLast('/'), 0, 0, false, "/$p"), p, idx, s.paths.size, s)
+        if (ui.seriesDrill.isNotBlank()) {
+            ui.seriesItems = drillRows(token, ui.seriesDrill)
+        } else {
+            ui.seriesItems = buildSeriesRows(token, s)
         }
     }
 }
@@ -518,19 +586,46 @@ internal fun VaultActivity.batchRemoveFromSeries(rels: List<String>) {
 /** 在系列里打开条目:目录就进入保险箱对应目录;文件走保险箱原有的播放 / 预览。 */
 internal fun VaultActivity.openSeriesEntry(o: OrderedVaultItem) {
     if (vaultSelected.isNotEmpty()) { toggleVaultSelection(o.item.rel); return }
-    val e = vaultEntries[seriesRel(o.item.rel)]
-    if (e != null && !e.isDir) {
-        openEntry(e, seriesRel(o.item.rel))
+    val rel = seriesRel(o.item.rel)
+    if (rel == "..") {
+        seriesDrillUp()
         return
     }
-    // 系列视图里点文件:服务端条目缓存只覆盖「当前目录」,这里直接按路径播放。
-    if (!o.item.isDir) {
-        openEntry(VaultEntry(o.item.name, 0, 0, false, "/" + seriesRel(o.item.rel)), seriesRel(o.item.rel))
+    if (o.item.isDir) {
+        // 系列里的文件夹:在系列内部下钻,不跳出系列(以前会切到保险箱目录页,看起来就是"打不开")。
+        enterSeriesDir(rel)
         return
     }
-    ui.seriesMode = 0
-    vaultPath = seriesRel(o.item.rel)
-    loadList()
+    val e = vaultEntries[rel] ?: VaultEntry(o.item.name, 0, 0, false, "/$rel")
+    openEntry(e, rel)
+}
+
+/** 进入系列内的一个目录(相对保险箱根),列真实子项。 */
+internal fun VaultActivity.enterSeriesDir(rel: String) {
+    val token = vt ?: return
+    ui.seriesDrill = rel
+    ui.selection = emptySet()
+    lifecycleScope.launch {
+        ui.seriesItems = drillRows(token, rel)
+    }
+}
+
+/** 系列内返回上一级;到系列根就恢复系列条目列表。 */
+internal fun VaultActivity.seriesDrillUp() {
+    val cur = ui.seriesDrill
+    if (cur.isBlank()) return
+    val parent = cur.substringBeforeLast('/', "")
+    if (parent.isBlank()) {
+        ui.seriesDrill = ""
+        val token = vt ?: return
+        lifecycleScope.launch {
+            val all = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(seriesUser()) } }
+                .getOrDefault(emptyList()).firstOrNull { it.id == ui.seriesId } ?: return@launch
+            ui.seriesItems = buildSeriesRows(token, all)
+        }
+    } else {
+        enterSeriesDir(parent)
+    }
 }
 
 /**

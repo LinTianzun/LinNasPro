@@ -92,19 +92,23 @@ object Snack {
 
     private fun style(activity: Activity, bar: Snackbar) {
         val d = activity.resources.displayMetrics.density
-        val fill = ThemeColors.color(activity, R.attr.lSurfaceHigh)
+        val surface = ThemeColors.color(activity, R.attr.lSurfaceHigh)
+        val primary = ThemeColors.color(activity, R.attr.lPrimary)
         val outline = ThemeColors.color(activity, R.attr.lOutline)
-        val textColor = readableOn(fill, ThemeColors.color(activity, R.attr.lText))
-        val actionColor = readableOn(fill, ThemeColors.color(activity, R.attr.lPrimary))
+        // 跟着主题走:底色是当前主题的 surfaceHigh 掺一点主色(6%),描边也取主色,不再是"一块灰"。
+        val fill = blend(surface, primary, 0.06f)
+        val stroke = blend(outline, primary, 0.45f)
+        val textColor = readableOn(fill, ThemeColors.color(activity, R.attr.lText), 4.5)
+        val actionColor = readableOn(fill, primary, 4.5)
 
         val shape = ShapeAppearanceModel.builder()
-            .setAllCornerSizes(14f * d)
+            .setAllCornerSizes(16f * d)
             .build()
         bar.view.background = MaterialShapeDrawable(shape).apply {
             fillColor = ColorStateList.valueOf(fill)
-            strokeColor = ColorStateList.valueOf(outline)
-            strokeWidth = 1f * d
-            elevation = 8f * d
+            strokeColor = ColorStateList.valueOf(stroke)
+            strokeWidth = 1.2f * d
+            elevation = 10f * d
         }
         // 内边距设在 View 上，而不是塞进 drawable，避免文字被二次挤压。
         bar.view.setPadding(dp(activity, 18f), dp(activity, 14f), dp(activity, 12f), dp(activity, 14f))
@@ -137,10 +141,21 @@ object Snack {
     private fun dp(context: Context, value: Float): Int =
         (value * context.resources.displayMetrics.density).toInt()
 
-    /** 首选色与底色的对比度够（≥3:1）就用首选色，否则按底色明暗退回纯黑/纯白。 */
-    private fun readableOn(fill: Int, preferred: Int): Int {
-        if (contrastRatio(fill, preferred) >= 3.0) return preferred
+    /** 首选色与底色的对比度够就用首选色，否则按底色明暗退回纯黑/纯白。 */
+    private fun readableOn(fill: Int, preferred: Int, minRatio: Double = 3.0): Int {
+        if (contrastRatio(fill, preferred) >= minRatio) return preferred
         return if (relativeLuminance(fill) > 0.45) Color.BLACK else Color.WHITE
+    }
+
+    /** 把 [accent] 按 [ratio] 混进 [base]（保持主题色相，只调浓淡）。 */
+    private fun blend(base: Int, accent: Int, ratio: Float): Int {
+        val r = ratio.coerceIn(0f, 1f)
+        fun mix(a: Int, b: Int) = (a * (1 - r) + b * r).toInt().coerceIn(0, 255)
+        return Color.rgb(
+            mix(Color.red(base), Color.red(accent)),
+            mix(Color.green(base), Color.green(accent)),
+            mix(Color.blue(base), Color.blue(accent)),
+        )
     }
 
     private fun contrastRatio(a: Int, b: Int): Double {

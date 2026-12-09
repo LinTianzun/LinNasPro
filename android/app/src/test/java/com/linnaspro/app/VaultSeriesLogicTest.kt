@@ -74,4 +74,13 @@ class VaultSeriesLogicTest {
         // Web 端 web/src/lib/vaultSeriesPick.ts 的 SERIES_COLORS,两端必须一致。
         assertEquals(listOf("primary", "mint", "amber", "rose", "violet", "sky", "slate"), SERIES_COLORS)
     }
+
+    @Test
+    fun seriesRowIsDir_usesTrailingSlashAsWebDoes() {
+        assertTrue(seriesRowIsDir("影片/", null))
+        assertTrue(seriesRowIsDir("影片/第一季/", false))
+        assertTrue(seriesRowIsDir("影片/第一集.mp4", true))
+        assertEquals(false, seriesRowIsDir("影片/第一集.mp4", null))
+        assertEquals(false, seriesRowIsDir("影片/第一集.mp4", false))
+    }
 }

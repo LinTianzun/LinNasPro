@@ -317,6 +317,12 @@ const seriesRawEntries = computed<VaultEntry[]>(() => {
   const drill = seriesDrill.value
   // 系列内下钻:显示这个文件夹的直接子项(子文件夹以 isDir 出现,可以继续点开)。
   if (drill) {
+    // 真实目录清单优先:walkVault 有 2000 项/深度上限,大库里系列内的文件夹会显示成空。
+    if (seriesDrillEntries.value.length) {
+      return seriesDrillEntries.value
+        .slice()
+        .sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name, 'zh') : a.isDir ? -1 : 1))
+    }
     const prefix = drill.path.endsWith('/') ? drill.path : drill.path + '/'
     const out: VaultEntry[] = []
     const seen = new Set<string>()
@@ -876,6 +882,20 @@ function openSeries(id: string) {
 /** 系列里点开的文件夹(系列内下钻);返回键先回到系列列表。 */
 const seriesDrillStack = ref<VaultEntry[]>([])
 const seriesDrill = computed<VaultEntry | null>(() => seriesDrillStack.value[seriesDrillStack.value.length - 1] ?? null)
+/** 系列内下钻目录的真实清单:直接向服务端 ls,不依赖 walkVault(其有 2000 项/深度 5 上限,大库会漏)。 */
+const seriesDrillEntries = ref<VaultEntry[]>([])
+async function loadSeriesDrill(dirPath: string) {
+  if (!vault.vt || !dirPath) {
+    seriesDrillEntries.value = []
+    return
+  }
+  try {
+    seriesDrillEntries.value = await vaultLs(vault.vt, dirPath)
+  } catch {
+    seriesDrillEntries.value = []
+  }
+}
+watch(seriesDrill, (d) => { void loadSeriesDrill(d ? d.path : '') })
 
 /** 进入保险箱目录前的来源,返回键据此回到原处。 */
 const dirReturn = ref<{ scope: string; path: string } | null>(null)
@@ -1804,6 +1824,19 @@ useHotkeys(
             aria-label="在保险箱内搜索"
           >
         </div>
+        <div v-if="inSeries" class="vkind vkind--bar" role="group" aria-label="系列内容分类">
+          <button
+            v-for="c in SERIES_KINDS"
+            :key="c.key"
+            type="button"
+            class="vkind__chip"
+            :class="{ 'vkind__chip--on': seriesKind === c.key }"
+            :data-testid="'series-kind-' + c.key"
+            @click="seriesKind = c.key"
+          >
+            <LnIcon :name="c.icon" :size="14" />{{ c.label }}
+          </button>
+        </div>
         <div class="vault__ops">
           <LnBtn v-if="scope === 'series'" variant="primary" size="sm" icon="plus" data-testid="series-create" @click="openCreateSeries">新建系列</LnBtn>
           <LnBtn v-if="inSeries" variant="primary" size="sm" icon="plus" data-testid="series-add-content" @click="openSeriesBrowser">添加内容</LnBtn>
@@ -1819,20 +1852,6 @@ useHotkeys(
           <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
         </div>
       </div>
-        <div v-if="inSeries" class="vkind" role="group" aria-label="系列内容分类">
-          <button
-            v-for="c in SERIES_KINDS"
-            :key="c.key"
-            type="button"
-            class="vkind__chip"
-            :class="{ 'vkind__chip--on': seriesKind === c.key }"
-            :data-testid="'series-kind-' + c.key"
-            @click="seriesKind = c.key"
-          >
-            <LnIcon :name="c.icon" :size="14" />{{ c.label }}
-          </button>
-        </div>
-
         <div class="vault__body">
         <div v-if="error" class="vault__error">{{ error }}</div>
         <LnSpinner v-if="loading" class="vault__loading" />
@@ -2995,6 +3014,7 @@ useHotkeys(
 </style>
 /* 系列内分类 chip:与「我的合集」同款胶囊。 */
 .vkind { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-2); }
+.vkind--bar { padding: 0; margin-left: auto; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
 .vkind__chip {
   display: inline-flex;
   align-items: center;

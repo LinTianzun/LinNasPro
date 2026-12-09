@@ -130,15 +130,16 @@ private fun SeriesTile(s: VaultSeriesItem, onOpen: () -> Unit, onMore: () -> Uni
         Modifier
             .fillMaxWidth()
             .linPressScale(interaction)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(colors.text.copy(alpha = 0.05f))
+            .border(1.dp, colors.text.copy(alpha = 0.10f), RoundedCornerShape(18.dp))
             .clickableNoHaptics(view, onOpen),
     ) {
         Box(Modifier.fillMaxWidth()) {
             SeriesCover(
                 s,
                 size = 112.dp,
-                radius = 14.dp,
+                radius = 18.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(112.dp),

@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
@@ -120,6 +121,9 @@ class VaultUiState {
     /** 当前系列内的条目(按系列内顺序)。 */
     var seriesItems by mutableStateOf<List<OrderedVaultItem>>(emptyList())
 
+    /** 系列内下钻的相对路径(空 = 系列根)。回到系列根时清空。 */
+    var seriesDrill by mutableStateOf("")
+
     /** 系列列表是否已加载过(区分「还没拉」与「确实是空的」)。 */
     var seriesLoaded by mutableStateOf(false)
 }
@@ -190,6 +194,8 @@ fun VaultScreen(
             unlocked = unlocked,
             title = when {
                 !unlocked -> stringResource(R.string.vault_title)
+                ui.seriesMode == 2 && ui.seriesDrill.isNotBlank() ->
+                    ui.seriesName + " / " + ui.seriesDrill.substringAfterLast('/')
                 ui.seriesMode == 2 -> ui.seriesName
                 else -> stringResource(R.string.vault_title)
             },
@@ -244,6 +250,7 @@ fun VaultScreen(
             }
         } else {
             Column(Modifier.weight(1f)) {
+                if (path.isBlank()) VaultHeroHeader(count = ui.items.size)
                 VaultBreadcrumb(path = path, onNavigate = onNavigatePath)
                 if (ui.hint.isNotBlank()) {
                     Text(
@@ -453,6 +460,61 @@ private fun LockedPanel(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
         ) {
             Text(stringResource(R.string.vault_unlock), fontSize = LinNasType.BODY.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+/**
+ * 保险箱首页的「门面」:解锁状态 + 条目数,用主色渐变 + 细描边做出一块有质感的头图。
+ * 目录更深时不显示(面包屑已经说明了位置),避免每层都重复一块大卡。
+ */
+@Composable
+private fun VaultHeroHeader(count: Int) {
+    val colors = LocalLinNasColors.current
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp)
+            .shadow(8.dp, shape)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        colors.primary.copy(alpha = 0.22f),
+                        colors.surfaceHigh.copy(alpha = 0.96f),
+                        colors.ink.copy(alpha = 0.92f),
+                    ),
+                ),
+            )
+            .border(1.dp, colors.primary.copy(alpha = 0.35f), shape)
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(colors.primary.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_lock), null, tint = colors.primary, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.vault_title),
+                color = colors.text,
+                fontSize = LinNasType.SUBTITLE.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = stringResource(R.string.vault_hero_unlocked, count),
+                color = colors.textDim,
+                fontSize = LinNasType.CAPTION.sp,
+            )
         }
     }
 }
