@@ -66,7 +66,9 @@ class BackupActivity : ComponentActivity() {
     /** 缓存库列表:用于把虚拟路径换算成物理路径展示。 */
     private var pickerLibs: List<Library> = emptyList()
 
-    private val mediaPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val mediaPermission = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
@@ -287,10 +289,21 @@ class BackupActivity : ComponentActivity() {
     }
 
     private fun ensureMediaPermission() {
-        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES
-        else Manifest.permission.READ_EXTERNAL_STORAGE
-        if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) {
-            mediaPermission.launch(perm)
+        val perms: Array<String> = when {
+            // Android 14:除了「全部允许」还有「仅选择部分照片」,两种都要能备份
+            Build.VERSION.SDK_INT >= 34 -> arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+            )
+            Build.VERSION.SDK_INT >= 33 -> arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+            )
+            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        if (perms.none { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) {
+            mediaPermission.launch(perms)
         }
     }
 

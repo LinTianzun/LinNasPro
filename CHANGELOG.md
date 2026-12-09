@@ -1,3 +1,11 @@
+## Android 2.4.37 / vc248（2026-12-09）
+
+上传相册内容改用系统「照片选择器」，不再要全库权限。
+
+- **上传不用再交出整个相册**：点上传按钮先选来源——「照片和视频」走系统自带的照片选择器（Android 13+ 原生界面，只把选中的那几张交给 App），「其他文件」仍走系统文档选择器。此前 `READ_MEDIA_IMAGES/VIDEO` 在安装时就声明为全库读取，等于把整个相册的读取权交给 App。
+- **`READ_MEDIA_*` 只留给相册备份**：备份需要遍历全库，绕不开这个权限，但只在「开启备份 / 立即备份」时才弹框申请；Android 14 额外申请「仅选择部分照片」（`READ_MEDIA_VISUAL_USER_SELECTED`），选部分照片也能备份。
+- **护栏**：新增 `PhotoPickerGuardTest` 4 例——上传入口必须用 `PickMultipleVisualMedia`、`MainActivity` 不得出现任何 `READ_MEDIA_*`、只有 `BackupActivity.kt` 可以申请全库权限、清单必须带 `READ_MEDIA_VISUAL_USER_SELECTED` 且旧权限带 `maxSdkVersion=32`。全套单测 743 例通过。
+
 ## Android 2.4.36 / vc247（2026-12-09）
 
 缩略图、保险箱系列连播、进程被杀后回到原处，三件事一起收口。

@@ -1691,6 +1691,17 @@ class FileTabController(
      * A-18 第一批:动作单改用 Compose 版 [ActionSheet],与文件页 / 媒体页的 Compose 列表同层,
      * 不再从 Compose 界面反向 new 一个 View 层 BottomSheetDialog。
      */
+    /** v2.4.37:上传入口先选来源——系统照片选择器(免存储权限)或文档选择器(任意文件)。 */
+    internal fun showUploadChooser(onPhotos: () -> Unit, onFiles: () -> Unit) {
+        showActionSheet(
+            ctx.getString(R.string.upload_choose_source),
+            listOf(
+                ctx.getString(R.string.upload_from_photos) to onPhotos,
+                ctx.getString(R.string.upload_from_files) to onFiles,
+            ),
+        )
+    }
+
     private fun showActionSheet(title: String?, actions: List<Pair<String, () -> Unit>>) {
         val deleteWord = ctx.getString(R.string.action_delete)
         val clearWord = ctx.getString(R.string.action_clear)

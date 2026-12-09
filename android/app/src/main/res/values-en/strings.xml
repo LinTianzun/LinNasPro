@@ -915,6 +915,10 @@
     <string name="ui_uploading">Uploading</string>
     <string name="ui_upload_to_library">Upload to library</string>
     <string name="ui_upload_finished_but_no_attachment">Upload finished but no attachment info was returned</string>
+    <string name="upload_need_library">Pick a library first</string>
+    <string name="upload_choose_source">Upload</string>
+    <string name="upload_from_photos">Photos and videos</string>
+    <string name="upload_from_files">Other files</string>
     <string name="ui_upload_files_and_merge_them">Upload files and merge them into one message</string>
     <string name="ui_upload_files_with_this_text">Upload files with this text</string>
     <string name="ui_upload_service_is_running">Upload service is running</string>

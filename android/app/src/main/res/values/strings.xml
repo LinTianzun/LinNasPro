@@ -915,6 +915,10 @@
     <string name="ui_uploading">上传中</string>
     <string name="ui_upload_to_library">上传到存储库</string>
     <string name="ui_upload_finished_but_no_attachment">上传完成但未返回附件信息</string>
+    <string name="upload_need_library">先进入一个存储库</string>
+    <string name="upload_choose_source">上传</string>
+    <string name="upload_from_photos">照片和视频</string>
+    <string name="upload_from_files">其他文件</string>
     <string name="ui_upload_files_and_merge_them">上传文件并合并为一条消息</string>
     <string name="ui_upload_files_with_this_text">上传文件并附带这段文字</string>
     <string name="ui_upload_service_is_running">上传服务运行中</string>

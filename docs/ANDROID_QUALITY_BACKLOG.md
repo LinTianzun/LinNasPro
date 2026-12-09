@@ -682,10 +682,11 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **#18 分享入口**：删 `text/plain` SEND 过滤器；`ShareReceiverState.textFromOtherApp` + `share_text_external_hint` 提示。
 - **#22 设备标识随机化**：`Prefs.deviceId()` 用 `UUID.randomUUID()` 截 16 位并持久化到 `device_id`。
 - **#20 / #21**：仅 KDoc 澄清。
+- **#17 Photo Picker 已完成（2.4.37 / vc248）**：上传入口改为 `PickMultipleVisualMedia`（FAB 先弹来源：
+  「照片和视频」走系统照片选择器、「其他文件」走 SAF），`READ_MEDIA_*` 收编到 `BackupActivity` 只在开启备份 /
+  立即备份时申请（34+ 含 `READ_MEDIA_VISUAL_USER_SELECTED`，部分授权也能备份），护栏 `PhotoPickerGuardTest` 4 例。
+  仍需真机回归 Android 13/14 权限弹窗（本机无设备）。
 - **未做（单排）**：
-  - **#17 Photo Picker**：上传入口由 `READ_MEDIA_IMAGES/VIDEO` 全库权限改为 `PickMultipleVisualMedia`，并把
-    `READ_MEDIA_*` 从 manifest 挪到「开启相册备份」时动态申请；涉及上传与备份两条路径的 UX 重做，且必须真机
-    （Android 13/14 权限弹窗）回归。
   - **#16 二维码一次性票据**：需服务端 `POST /api/pair/ticket`（60s 短票据、换真 token、用后即焚），与 TLS/B6 同批。
 - 验证：107 suite / 674 例 0 失败；lint 0 Error（78 Warning / 3 Info）；43 张快照未变。
 
@@ -736,8 +737,18 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
   新增音轨切换（`PlayerMoreAction.AUDIO` + `ic_player_audio` + `TrackSelectionOverride`）、
   按 Home 进画中画（`PlayerActivity.onUserLeaveHint`）、`FLAG_SECURE`（保险箱/图片/分享）+ 保险箱退后台自锁。
 - 护栏：`P2RegressionTest`（9 例）。
-- 仍未做：`#17` Photo Picker（需真机权限回归）、`#16` 二维码一次性票据（需服务端 `POST /api/pair/ticket`）、
+- 仍未做：`#16` 二维码一次性票据（需服务端 `POST /api/pair/ticket`）、
   per-use CryptoObject（需真机），以及 TLS / 服务端侧纵深项。
+- 已完成：`#17` Photo Picker（2.4.37 / vc248，见上）。
+
+### 第三十九批（2.4.37 / versionCode 248，2026-12-09）：上传改走系统照片选择器（#17）
+- `MainActivity`：新增 `pickVisual`（`ActivityResultContracts.PickMultipleVisualMedia(MAX_VISUAL_PICK = 100)`，
+  `PickVisualMediaRequest(ImageAndVideo)`），FAB 改 `fileTab.showUploadChooser(onPhotos, onFiles)`；
+  `FileTabController.showUploadChooser` 复用既有 `showActionSheet`（Compose 动作面板，不走 AppCompat AlertDialog）。
+- `BackupActivity.ensureMediaPermission`：`RequestPermission` → `RequestMultiplePermissions`；33+ 申请
+  `READ_MEDIA_IMAGES/VIDEO`，34+ 追加 `READ_MEDIA_VISUAL_USER_SELECTED`，`none granted` 才弹框。
+- 清单新增 `READ_MEDIA_VISUAL_USER_SELECTED`；`READ_EXTERNAL_STORAGE` 保持 `maxSdkVersion=32`。
+- 护栏：新增 `PhotoPickerGuardTest` 4 例；全套单测 743 例 0 失败。
 
 ### 第二十三批（2.4.27 / versionCode 238，2026-12-08）：保险箱自锁按用户反馈撤销
 - 2.4.26 的「退后台自动锁定」与用户预期冲突（用户要求解锁一次、退出软件/登出/升级才再验证），

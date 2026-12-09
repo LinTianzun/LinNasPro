@@ -1,9 +1,9 @@
 {
-    "versionName":  "2.4.36",
-    "versionCode":  247,
-    "file":  "linNasPro-2.4.36-release.apk",
-    "sha256":  "89843378bdbb9fbbc0df5406d4a2e1a5bae7b7bc29e95878306b516243c72d08",
-    "notes":  "**缩略图统一走 `loadThumb`**：新增 `ui/Thumbs.kt`（`thumbRequestSize` + `ImageView.loadThumb`），按控件实测尺寸解码、`INEXACT` 精度允许缓存复用，尺寸夹在 64–1024；媒体/文件列表与详情栏/保险箱/合集共 8 处加载点全部改道，`ImageLoader` 显式把内存缓存设为可用内存 25%。此前直接 `load(url)` 按原图尺寸解码，几十张同屏时内存峰值与 GC 抖动明显。\n**保险箱系列连播**：`seriesQueueOf()` 按系列内顺序取音视频条目组播放队列，点任一集即从该集起播、播完自动下一条，上一集/下一集就是系列内前后项（此前只按同目录兄弟文件组队列，跨目录的系列播完就停）；系列里点图片则整组交给看图页左右滑。\n**进程被杀后回到原处**：文件页保存当前 vpath（`MainActivity.onSaveInstanceState` + `FileTabController.restorePath`，libs 到位后重建库与逐级面包屑再 `loadDir()`），保险箱保存所在子目录（`VaultActivity.STATE_VAULT_PATH`）。只记路径不记密码，解锁口径不变。\n**护栏**：新增 `ThumbLoaderGuardTest`（热点 5 文件必须走 `loadThumb`、`ImageLoader` 必须有内存缓存上限）、`ThumbRequestSizeTest` 4 例、`VaultSeriesLogicTest` 新增系列队列 2 例；全套单测通过。",
+    "versionName":  "2.4.37",
+    "versionCode":  248,
+    "file":  "linNasPro-2.4.37-release.apk",
+    "sha256":  "128c3e348ef838fc3b0ef68e81e64dc97aed55b01fe13c2cd94fef0c3be573a1",
+    "notes":  "LinNasPro Android 2.4.37",
     "history":  [
                     {
                         "version":  "2.4.36",

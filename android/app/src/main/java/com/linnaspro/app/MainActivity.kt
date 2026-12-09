@@ -16,6 +16,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +66,9 @@ class MainActivity : AppCompatActivity(), TabHost {
     private companion object {
         /** 进程被杀后恢复文件页目录用的 key。 */
         const val STATE_FILE_VPATH = "file_vpath"
+
+        /** 照片选择器一次最多可选的数量(系统上限 150,这里留一点余量)。 */
+        const val MAX_VISUAL_PICK = 100
     }
 
     // Phase A3b:跨 Tab 共享能力由 TabHost 暴露,各 Tab 控制器只依赖接口。
@@ -214,6 +218,24 @@ class MainActivity : AppCompatActivity(), TabHost {
             transferTab.refresh()
         }
 
+    /**
+     * v2.4.37:系统照片选择器(Photo Picker)。Android 13+ 走系统自带的「照片和视频」界面,
+     * 不需要 READ_MEDIA_* 全库权限;更早的版本由 AndroidX 自动退化为文档选择器。
+     * URI 授权只在本次进程内有效,所以拿到就立刻入队,由 UploadService 在当前进程里读。
+     */
+    private val pickVisual = registerForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(MAX_VISUAL_PICK),
+    ) { uris ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        if (fileTab.atRoot) {
+            toast(getString(R.string.upload_need_library))
+            return@registerForActivityResult
+        }
+        for (u in uris) fileTab.enqueueUpload(u)
+        selectTab(3)
+        transferTab.refresh()
+    }
+
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
@@ -302,7 +324,18 @@ class MainActivity : AppCompatActivity(), TabHost {
         binding.btnMenu.setOnClickListener { showTopMenu(it) }
         fileTab.fabUpload = fabUpload
         fabUpload.setOnClickListener {
-            if (fileTab.atRoot) toast("先进入一个存储库") else pickFile.launch(arrayOf("*/*"))
+            if (fileTab.atRoot) {
+                toast(getString(R.string.upload_need_library))
+            } else {
+                fileTab.showUploadChooser(
+                    onPhotos = {
+                        pickVisual.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+                        )
+                    },
+                    onFiles = { pickFile.launch(arrayOf("*/*")) },
+                )
+            }
         }
 
         setupV4Pages()
