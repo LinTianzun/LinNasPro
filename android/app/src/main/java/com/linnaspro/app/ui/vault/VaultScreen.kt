@@ -366,20 +366,27 @@ private fun SeriesCrumbRow(seriesName: String, drill: String, onPick: (String) -
 private fun CrumbChip(label: String, current: Boolean, onClick: () -> Unit) {
     val colors = LocalLinNasColors.current
     val view = LocalView.current
+    // 真正的面包屑胶囊:当前层用主色淡底 + 主色字,上层用中性淡底,点上层可跳。
     Text(
         text = label,
-        color = if (current) colors.text else colors.textDim,
+        color = if (current) colors.primary else colors.textDim,
         fontSize = LinNasType.CAPTION.sp,
-        fontWeight = if (current) FontWeight.Medium else FontWeight.Normal,
+        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(9.dp))
+            .background(
+                if (current) colors.primary.copy(alpha = 0.14f)
+                else colors.text.copy(alpha = 0.07f),
+            )
             .clickable {
-                Haptics.tap(view)
-                onClick()
+                if (!current) {
+                    Haptics.tap(view)
+                    onClick()
+                }
             }
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .padding(horizontal = 9.dp, vertical = 4.dp),
     )
 }
 
@@ -419,26 +426,29 @@ private fun VaultTopBar(
         if (unlocked) {
             HeaderIcon(R.drawable.ic_lock, stringResource(R.string.action_lock), colors.textDim, onLock)
             if (!inSeries) {
-                HeaderIcon(R.drawable.ic_more, stringResource(R.string.vault_menu), colors.textDim) { menuOpen = true }
-                DropdownMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                ) {
-                    VaultMenuItem(R.drawable.ic_star, stringResource(R.string.vault_favorites_recent), colors.text) {
-                        menuOpen = false
+                // 弹层锚点必须是这颗图标自己的小 Box;挂在整行 Row 上会从屏幕左边缘弹出。
+                Box {
+                    HeaderIcon(R.drawable.ic_more, stringResource(R.string.vault_menu), colors.textDim) { menuOpen = true }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                    ) {
+                        VaultMenuItem(R.drawable.ic_star, stringResource(R.string.vault_favorites_recent), colors.text) {
+                            menuOpen = false
                         onFavorites()
                     }
-                    VaultMenuItem(R.drawable.ic_list, stringResource(R.string.vault_series_title), colors.text) {
-                        menuOpen = false
+                        VaultMenuItem(R.drawable.ic_list, stringResource(R.string.vault_series_title), colors.text) {
+                            menuOpen = false
                         onSeries()
                     }
-                    VaultMenuItem(R.drawable.ic_folder, stringResource(R.string.vault_new_folder), colors.text) {
-                        menuOpen = false
+                        VaultMenuItem(R.drawable.ic_folder, stringResource(R.string.vault_new_folder), colors.text) {
+                            menuOpen = false
                         onCreateFolder()
                     }
-                    VaultMenuItem(R.drawable.ic_gear, stringResource(R.string.vault_change_password), colors.text) {
-                        menuOpen = false
-                        onChangePassword()
+                        VaultMenuItem(R.drawable.ic_gear, stringResource(R.string.vault_change_password), colors.text) {
+                            menuOpen = false
+                            onChangePassword()
+                        }
                     }
                 }
             }
@@ -550,25 +560,17 @@ private fun VaultHeroHeader(count: Int) {
         Modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp)
-            .shadow(6.dp, shape)
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        colors.primary.copy(alpha = 0.20f),
-                        colors.surfaceHigh.copy(alpha = 0.94f),
-                    ),
-                ),
-            )
-            .border(1.dp, colors.primary.copy(alpha = 0.26f), shape)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .background(colors.text.copy(alpha = 0.045f))
+            .border(1.dp, colors.text.copy(alpha = 0.10f), shape)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(42.dp)
+                .size(38.dp)
                 .clip(CircleShape)
-                .background(colors.primary.copy(alpha = 0.18f)),
+                .background(colors.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(painterResource(R.drawable.ic_lock), null, tint = colors.primary, modifier = Modifier.size(22.dp))
