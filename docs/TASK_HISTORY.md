@@ -6,6 +6,7 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| **M119** · 2026-12-09 · 保险箱系列与折叠侧栏 7 条反馈（Web 2.5.15 / 服务端 1.18.45） | 解锁即 `loadSeries()`；`seriesRemoveKey` 四写法候选匹配让文件夹可移出系列；`doDelete` 三数据齐刷（`load/loadFlat/loadSeries`）并从系列记录摘除；`.vault` 改 `max-width:100%` 撑满超宽屏；折叠侧栏加存储迷你环与 `Teleport` 悬浮提示；新增 `web/e2e/vault-series-layout.spec.ts` 4 例；Vitest 428、Playwright 205（单例偶发超时单跑通过） |
 | **M118** · 2026-12-09 · 保险箱布局与详情区（Web 2.5.14） | `.vault` 撑满（`max-width:min(2400px,100%)`）；右侧 `.vault__aside` 分区——`VaultDetail` 在上、`重复文件扫描` 入口与 `VaultDupScan compact` 在下；`VaultDupScan` 新增 `compact` 属性与 38vh 紧凑网格排版；新增 `web/e2e/vault-dupes-layout.spec.ts` 4 例；Vitest 428 例、Playwright 全量全绿 |
 | **M117** · 2026-12-08 · 8 项 S 级安全整改（服务端 1.18.40 / Android 2.4.29） | 公开接口限流 + 设备门禁豁免、回收站升级默认值、WebDAV 三处加固、写操作 ?token= 收紧、禁用用户会话失效、Android 扫码配对全套会话字段 + 主线程 IO + TLS 指纹 pin + 剥旧 token；QA 独立验证发现并修复设备门禁回归 |
 | M96 | 2026-12-07 | 服务端 1.18.38 / Web 2.5.7 | 审计 **T-03 回收站字节容量上限**：新增 `Config.TrashMaxMB`（新装默认 10240 MB、`0` = 不限制；老配置缺该键 → 0，避免升级时突然清空回收站）；`trash.go` 新增 `cleanTrashBySize`（按 `TrashedAt` 最旧优先淘汰、**永远保留最新一项**、单条超限也保留、目录用 `pathSize` 递归统计）+ `pathSize`；`housekeeping.go` 每轮先按天再按字节清理并各打一行日志；`/api/settings` 增 `trashMaxMB`（读写，负数归 0 / 上限 100 TB）与 `trashUsedBytes`（只读）；Web 设置页「回收站」段新增「容量上限(MB)」并显示「当前占用 / 上限」。新增 `server/trash_capacity_test.go` 5 例。验证：`go vet` 干净、`go test ./...` 全绿（19.6s）、`vue-tsc` 无错、Vitest 53 文件 375 例全绿 |

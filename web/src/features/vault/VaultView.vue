@@ -337,14 +337,11 @@ const seriesRawEntries = computed<VaultEntry[]>(() => {
   const seen = new Set<string>()
   for (const p of cur.paths) {
     if (p.endsWith('/')) {
-      // 加入时记录的是文件夹:在系列里展开成这一层里的文件(按路径顺序)。
-      // 只用一层:以前用 startsWith(p),子目录里的文件也被算进来,点开自然「文件不存在」。
-      for (const f of flat.value) {
-        if (f.isDir || seen.has(f.path) || !f.path.startsWith(p)) continue
-        if (f.path.slice(p.length).includes('/')) continue
-        seen.add(f.path)
-        out.push(f)
-      }
+      // 加入时记录的是文件夹:系列里显示成文件夹本身,点开在系列内下钻看其中的文件。
+      // (以前展开成一层文件,导致「文件夹打不开」,也无法单独把这个文件夹移出系列。)
+      if (seen.has(p)) continue
+      seen.add(p)
+      out.push(byPath.get(p) ?? { name: p.slice(0, -1).split('/').pop() || p, path: p, size: 0, modTime: 0, isDir: true })
       continue
     }
     if (seen.has(p)) continue
@@ -789,13 +786,15 @@ async function batchRemoveFromSeries(targets: VaultEntry[]) {
   const id = seriesId.value
   const cur = series.value.find((it) => it.id === id)
   if (!vault.vt || !cur || !targets.length) return
-  const gone = new Set(targets.map((t) => t.path))
+  // 系列里可能是「文件夹记录 + 展开出来的文件」:统一映射回真正记录的那条路径,否则服务端按路径精确匹配会删不掉。
+  const keys = [...new Set(targets.map((t) => seriesRemoveKey(id, t)))]
+  const gone = new Set(keys)
   series.value = series.value.map((it) => (it.id === id ? { ...it, paths: it.paths.filter((p) => !gone.has(p)) } : it))
   sel.value = ''
   try {
     let next = cur
-    for (let i = 0; i < targets.length; i += 50) {
-      next = await vaultSeriesRemove(vault.vt, id, targets.slice(i, i + 50).map((t) => t.path))
+    for (let i = 0; i < keys.length; i += 50) {
+      next = await vaultSeriesRemove(vault.vt, id, keys.slice(i, i + 50))
     }
     replaceSeries(next)
     toast(`已从系列移除 ${targets.length} 项`, 'ok')
@@ -822,8 +821,13 @@ async function addToSeries(id: string) {
 function seriesRemoveKey(id: string, e: VaultEntry): string {
   const cur = series.value.find((it) => it.id === id)
   if (!cur) return e.path
-  if (cur.paths.includes(e.path)) return e.path
-  const owner = cur.paths.find((p) => p.endsWith('/') && seriesPathCovers(p, `/${e.path}`))
+  const raw = e.path.replace(/\\/g, '/').replace(/^\/+/, '')
+  // 服务端存的是「前导 / + 目录结尾 /」的规范化路径,前端条目可能是四种写法之一;
+  // 不逐一试一遍就会「点了从系列移除但文件夹还在」(尤其是直接加入的文件夹本身)。
+  const cands = raw.endsWith('/') ? [`/${raw}`, raw, `/${raw.replace(/\/+$/, '')}`] : [`/${raw}`, raw, `/${raw}/`]
+  const exact = cands.find((c) => cur.paths.includes(c))
+  if (exact) return exact
+  const owner = cur.paths.find((p) => p.endsWith('/') && seriesPathCovers(p, `/${raw}`))
   return owner ?? e.path
 }
 
@@ -927,6 +931,8 @@ watch(
   (on) => {
     if (on) {
       void load()
+      // 系列是服务端元数据,解锁后必须拉一次,否则「我的系列」永远是空的(切换网格/列表看着像没反应)
+      void loadSeries()
       // 全量清单后台扫(不阻塞解锁),侧边「按类型」数字统计解锁后即可见;
       // 切到「全部文件 / 系列 / 按类型」时若还没扫完会直接 await 同一份结果。
       void loadFlat()
@@ -1197,7 +1203,24 @@ async function doDelete() {
   try {
     await vaultDelete(vault.vt, e.path)
     toast('已删除', 'ok')
-    await load()
+    // 保险箱里删掉的东西要从「我的系列」的记录里一起摘掉:系列条目是按路径渲染的,
+    // 记录还在就会合成一条指向已删文件的空条目,看起来像「删了没刷新」。
+    const key = `/${e.path.replace(/^\/+/, '')}`
+    for (const it of [...series.value]) {
+      const hit = it.paths.filter((p) => {
+        const q = `/${p.replace(/^\/+/, '')}`
+        return q === key || q === `${key}/` || q.startsWith(`${key}/`) || q === key.replace(/\/+$/, '')
+      })
+      if (!hit.length) continue
+      try {
+        replaceSeries(await vaultSeriesRemove(vault.vt, it.id, hit))
+      } catch {
+        /* 系列同步失败不影响删除本身 */
+      }
+    }
+    // 系列视图的条目来自扁平清单(flat),目录视图来自 load();两边都刷,系列元数据顺带回读,
+    // 否则删完这一行还在,只有整页刷新才生效。
+    await Promise.all([load(), loadFlat(), loadSeries()])
   } catch (err) {
     toast(err instanceof Error ? err.message : '删除失败', 'err')
   }
@@ -1777,7 +1800,7 @@ useHotkeys(
         <div class="vault__body">
         <div v-if="error" class="vault__error">{{ error }}</div>
         <LnSpinner v-if="loading" class="vault__loading" />
-        <div v-else-if="scope === 'series'" class="vseries" data-testid="series-list">
+        <div v-else-if="scope === 'series'" class="vseries" :class="{ 'vseries--list': view === 'list' }" data-testid="series-list">
           <article
             v-for="it in series"
             :key="it.id"
@@ -1966,9 +1989,6 @@ useHotkeys(
             <button class="vault__menu-item" type="button" @click.stop="menuSelect('info')">
               <LnIcon name="info" :size="15" />详情
             </button>
-            <button v-if="!String(scope).startsWith('s:')" class="vault__menu-item" type="button" @click.stop="menuSelect('series')">
-              <LnIcon name="film" :size="15" />加入系列
-            </button>
             <template v-if="String(scope).startsWith('s:')">
               <button class="vault__menu-item" type="button" data-testid="series-menu-up" @click.stop="menuSelect('s-up')">
                 <LnIcon name="arrow-up" :size="15" />上移
@@ -1976,9 +1996,12 @@ useHotkeys(
               <button class="vault__menu-item" type="button" data-testid="series-menu-down" @click.stop="menuSelect('s-down')">
                 <LnIcon name="arrow-down" :size="15" />下移
               </button>
+              <button class="vault__menu-item" type="button" data-testid="series-menu-remove" @click.stop="menuSelect('unseries')">
+                <LnIcon name="x" :size="15" />从系列移除
+              </button>
             </template>
-            <button v-else class="vault__menu-item" type="button" @click.stop="menuSelect('unseries')">
-              <LnIcon name="x" :size="15" />从系列移除
+            <button v-else class="vault__menu-item" type="button" @click.stop="menuSelect('series')">
+              <LnIcon name="film" :size="15" />加入系列
             </button>
             <button class="vault__menu-item vault__menu-item--danger" type="button" @click.stop="menuSelect('delete')">
               <LnIcon name="trash" :size="15" />删除
@@ -2433,6 +2456,11 @@ useHotkeys(
   overflow: auto;
   align-content: start;
 }
+.vseries--list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-2);
+}
+.vseries--list .vser { padding: var(--sp-2) var(--sp-3); }
 .vser {
   display: flex;
   gap: var(--sp-3);
@@ -2709,9 +2737,9 @@ useHotkeys(
   margin-block: 0;
   margin-inline: auto;
   width: 100%;
-  /* 保险箱是三栏文件管理器:超宽屏应当吃满,不该和普通正文一样被 1600 卡住;
-     之前两边各空出四五百像素,正是用户说的「页面两边空了很大一片」。 */
-  max-width: min(2400px, 100%);
+  /* 保险箱是三栏文件管理器:超宽屏(2K/4K/带鱼屏)必须吃满可用宽度,
+     不能像正文那样被 1600/2400 卡住 —— 否则两边各空出几百像素,就是用户说的「两边空了很大一片」。 */
+  max-width: 100%;
 }
 .vault__form {
   width: min(320px, 100%);

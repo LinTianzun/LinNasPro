@@ -32,6 +32,17 @@ interface StorageFoot {
 }
 const storage = ref<StorageFoot | null>(null)
 
+/** 折叠态悬浮提示:侧栏 overflow:hidden,用 Teleport 到 body 的固定定位气泡 */
+const tip = ref<{ text: string; x: number; y: number } | null>(null)
+function showTip(ev: MouseEvent | FocusEvent, text?: string) {
+  if (!props.collapsed || !text) return
+  const r = (ev.currentTarget as HTMLElement).getBoundingClientRect()
+  tip.value = { text, x: r.right + 8, y: r.top + r.height / 2 }
+}
+function hideTip() {
+  tip.value = null
+}
+
 async function loadStorage() {
   try {
     const o = await overview()
@@ -206,7 +217,13 @@ function onAddLib() {
 
 <template>
   <nav class="sidenav" :class="{ 'sidenav--mobile': mobile, 'sidenav--collapsed': props.collapsed }">
-    <RouterLink class="sidenav__brand" to="/overview" :title="props.collapsed ? 'LinNasPro' : undefined">
+    <RouterLink
+      class="sidenav__brand"
+      to="/overview"
+      :title="props.collapsed ? 'LinNasPro' : undefined"
+      @mouseenter="showTip($event, 'LinNasPro 总览')"
+      @mouseleave="hideTip"
+    >
       <span class="sidenav__logo">L</span>
       <span v-if="!props.collapsed" class="sidenav__bn">LinNasPro</span>
     </RouterLink>
@@ -220,6 +237,10 @@ function onAddLib() {
             :class="{ 'sidenav__item--active': isActiveItem(item), 'sidenav__item--child': item.child }"
             :to="item.to"
             :title="props.collapsed ? item.label : undefined"
+            @mouseenter="showTip($event, item.label)"
+            @focus="showTip($event, item.label)"
+            @mouseleave="hideTip"
+            @blur="hideTip"
           >
             <LnIcon :name="item.icon" :size="item.child ? 15 : 17" />
             <span class="sidenav__nm">{{ item.label }}</span>
@@ -227,7 +248,15 @@ function onAddLib() {
           </RouterLink>
         </li>
         <li v-if="g.key === 'libs'">
-          <button class="sidenav__add" type="button" @click="onAddLib">
+          <button
+            class="sidenav__add"
+            type="button"
+            @mouseenter="showTip($event, '添加目录')"
+            @mouseleave="hideTip"
+            @focus="showTip($event, '添加目录')"
+            @blur="hideTip"
+            @click="onAddLib"
+          >
             <LnIcon name="plus" :size="15" />
             <span>添加目录</span>
           </button>
@@ -235,6 +264,28 @@ function onAddLib() {
       </ul>
       </template>
     </div>
+
+    <!-- 折叠态:仍然给出「存储占用」一眼可见的信息(点击进存储空间) -->
+    <RouterLink
+      v-if="props.collapsed"
+      class="sidenav__mini"
+      to="/storage"
+      :aria-label="storage ? `存储空间,已用 ${storage.usedPct}%` : '存储空间'"
+      @mouseenter="showTip($event, storage ? `存储库 ${storage.usedPct}% 已用 · 可用 ${storage.freeText}` : '存储空间')"
+      @mouseleave="hideTip"
+      @focus="showTip($event, storage ? `存储库 ${storage.usedPct}% 已用 · 可用 ${storage.freeText}` : '存储空间')"
+      @blur="hideTip"
+    >
+      <svg class="sidenav__mini-ring" viewBox="0 0 36 36" aria-hidden="true">
+        <circle class="sidenav__mini-bg" cx="18" cy="18" r="15.9155" />
+        <circle
+          class="sidenav__mini-fg"
+          cx="18" cy="18" r="15.9155"
+          :stroke-dasharray="`${storage ? storage.usedPct : 0} 100`"
+        />
+      </svg>
+      <span class="sidenav__mini-pct tnum">{{ storage ? storage.usedPct : 0 }}%</span>
+    </RouterLink>
 
     <div v-if="!props.collapsed" class="sidenav__foot">
       <template v-if="storage">
@@ -252,6 +303,10 @@ function onAddLib() {
       </template>
       <template v-else>LinNasPro {{ app.version }}</template>
     </div>
+
+    <Teleport to="body">
+      <div v-if="tip" class="sidenav__tip" :style="{ left: `${tip.x}px`, top: `${tip.y}px` }">{{ tip.text }}</div>
+    </Teleport>
 
     <!-- 添加存储库 -->
     <DirPickModal :open="addOpen" @update:open="addOpen = $event" @confirm="onPickedPath" />
@@ -396,6 +451,48 @@ function onAddLib() {
 .sidenav--collapsed .sidenav__add span { display: none; }
 .sidenav--collapsed .sidenav__item,
 .sidenav--collapsed .sidenav__add { justify-content: center; padding: 0; }
+/* 折叠态:JS 驱动的即时悬浮提示(侧栏 overflow:hidden,不能靠 ::after 溢出) */
+.sidenav__tip {
+  position: fixed;
+  z-index: 90;
+  transform: translateY(-50%);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--l-surface-high);
+  border: var(--stroke) solid var(--l-outline);
+  color: var(--l-text);
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: var(--card-shadow);
+  pointer-events: none;
+}
+.sidenav__mini {
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-2) 0 var(--sp-3);
+  border-top: var(--stroke) solid var(--l-outline);
+  color: var(--l-text-dim);
+  text-decoration: none;
+  position: relative;
+}
+.sidenav__mini-ring { width: 34px; height: 34px; display: block; transform: rotate(-90deg); }
+.sidenav__mini-bg,
+.sidenav__mini-fg {
+  fill: none;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+.sidenav__mini-bg { stroke: rgba(120, 128, 140, 0.28); stroke: color-mix(in srgb, var(--l-text-dim) 22%, transparent); }
+.sidenav__mini-fg { stroke: var(--l-primary); }
+.sidenav__mini-pct {
+  position: absolute;
+  bottom: var(--sp-5);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--l-primary);
+}
 .sidenav__foot {
   flex: none;
   padding: var(--sp-3) var(--sp-2) var(--sp-3);

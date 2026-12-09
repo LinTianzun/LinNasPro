@@ -1,0 +1,132 @@
+// 保险箱「我的系列」回归:解锁即加载、网格/列表真的切换、文件夹可移出系列、删除后列表即时刷新、折叠侧栏仍能看到容量。
+// 这些点以前都是「看着没反应」类问题,用状态化 mock 覆盖,避免只断言静态 DOM。
+import { test, expect } from './fixtures'
+
+type Row = { name: string; path: string; size: number; modTime: number; isDir: boolean }
+
+let paths: string[] = []
+let tree: Record<string, Row[]> = {}
+
+function reset() {
+  paths = ['/剧集A/', '/big1.bin']
+  tree = {
+    '': [
+      { name: '剧集A', path: '剧集A', size: 0, modTime: 1735689600, isDir: true },
+      { name: 'big1.bin', path: 'big1.bin', size: 400000, modTime: 1735689600, isDir: false },
+    ],
+    '/剧集A': [
+      { name: 'a1.mp4', path: '剧集A/a1.mp4', size: 1000, modTime: 1735689600, isDir: false },
+      { name: 'a2.mp4', path: '剧集A/a2.mp4', size: 2000, modTime: 1735689600, isDir: false },
+    ],
+  }
+}
+
+const seriesItem = () => ({
+  id: 's1',
+  name: '春节全家福',
+  paths,
+  createdAt: 1735689600,
+  updatedAt: 1735689600,
+  cover: '',
+  color: '',
+})
+
+async function boot(page: import('@playwright/test').Page, setupMock: (p: any, o?: any) => Promise<void>) {
+  reset()
+  await setupMock(page, { scenario: 'normal-user' })
+  await page.route('**/api/vault/ls*', async (r) => {
+    const u = new URL(r.request().url())
+    const p = u.searchParams.get('path') ?? ''
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(tree[p] ?? tree[`/${p}`] ?? []) })
+  })
+  await page.route('**/api/vault/series/entries/remove', async (r) => {
+    const body = r.request().postDataJSON() as { paths: string[] }
+    paths = paths.filter((p) => !body.paths.includes(p))
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(seriesItem()) })
+  })
+  await page.route('**/api/vault/delete', async (r) => {
+    const body = r.request().postDataJSON() as { path: string }
+    const rel = body.path.replace(/^\/+/, '')
+    tree[''] = tree[''].filter((e) => e.name !== rel)
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
+  })
+  await page.route('**/api/vault/series', async (r) => {
+    const body = r.request().method() === 'GET' ? { items: [seriesItem()] } : seriesItem()
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+  })
+  await page.goto('/')
+  await page.getByPlaceholder('输入用户名').fill('admin')
+  await page.getByPlaceholder('输入密码').fill('admin')
+  await page.getByRole('button', { name: /登\s*录/ }).click()
+  await page.goto('/#/vault')
+  await page.getByLabel('保险箱密码').fill('test-password-123')
+  await page.getByRole('button', { name: '解锁' }).click()
+  await expect(page.locator('.vrow').first()).toBeVisible()
+}
+
+test.describe('保险箱:我的系列', () => {
+  test('解锁后系列列表直接可见,网格/列表列数确实不同', async ({ page, setupMock }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await boot(page, setupMock)
+
+    await page.locator('[data-testid="vault-scope-series"]').click()
+    // 以前 loadSeries 只在 onMounted 调,解锁后系列永远是空的 —— 切网格/列表看着就是「点了没反应」
+    await expect(page.locator('[data-testid="series-item"]')).toHaveCount(1)
+    await expect(page.getByText('春节全家福')).toBeVisible()
+
+    const cols = () => page.locator('[data-testid="series-list"]').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
+    await page.locator('[data-testid="vault-view-grid"]').click()
+    await page.waitForTimeout(200)
+    const grid = await cols()
+    await page.locator('[data-testid="vault-view-list"]').click()
+    await page.waitForTimeout(200)
+    const list = await cols()
+    expect(grid).toBeGreaterThan(1)
+    expect(list).toBe(1)
+  })
+
+  test('系列内的文件夹可以移出系列,其余条目保留', async ({ page, setupMock }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await boot(page, setupMock)
+    await page.locator('[data-testid="vault-scope-series"]').click()
+    await page.locator('[data-testid="vault-view-list"]').click()
+    await page.locator('[data-testid="series-item"]').first().click()
+    await expect(page.locator('.vrow', { hasText: '剧集A' })).toBeVisible()
+
+    await page.locator('.vrow', { hasText: '剧集A' }).locator('.vrow__more').click()
+    await page.locator('[data-testid="series-menu-remove"]').click()
+    await expect(page.locator('.vrow', { hasText: '剧集A' })).toHaveCount(0)
+    await expect(page.locator('.vrow', { hasText: 'big1.bin' })).toBeVisible()
+    expect(paths).toEqual(['/big1.bin'])
+  })
+
+  test('删除文件后列表立即刷新,同一条系列记录一起摘掉', async ({ page, setupMock }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await boot(page, setupMock)
+    await page.locator('[data-testid="vault-scope-series"]').click()
+    await page.locator('[data-testid="vault-view-list"]').click()
+    await page.locator('[data-testid="series-item"]').first().click()
+    await page.locator('.vrow', { hasText: '剧集A' }).locator('.vrow__more').click()
+    await page.locator('[data-testid="series-menu-remove"]').click()
+    await expect(page.locator('.vrow', { hasText: 'big1.bin' })).toBeVisible()
+
+    await page.locator('.vrow').first().locator('.vrow__more').click()
+    await page.locator('.vault__menu-item--danger').click()
+    await page.getByRole('button', { name: '删除', exact: true }).last().click()
+    // 不刷新页面:行应当消失(以前会留在原地,只有整页重载才变化)
+    await expect(page.locator('.vrow')).toHaveCount(0)
+    await expect(page.getByText('这个系列还是空的')).toBeVisible()
+  })
+
+  test('侧栏折叠后仍可见存储占用,悬浮有完整提示', async ({ page, setupMock }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await boot(page, setupMock)
+    await page.locator('.topbar__collapse').click()
+    await expect(page.locator('.shell--nav-collapsed')).toHaveCount(1)
+    await expect(page.locator('.sidenav__mini-pct')).toBeVisible()
+    await expect(page.locator('.sidenav__mini-pct')).toHaveText(/%/)
+
+    await page.locator('.sidenav__item').nth(1).hover()
+    await expect(page.locator('.sidenav__tip')).toBeVisible()
+  })
+})
