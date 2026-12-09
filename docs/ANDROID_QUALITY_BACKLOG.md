@@ -764,3 +764,12 @@ A-18 原文是「`Sheet` 82 处实例化，Compose 反向依赖 View 层」。�
 - **字幕背景**：`PlayerSettingsStore` 新增 `player_subtitle_bg`（无底/半透明/实底），`applySubtitleStyle()` 同时生效字号与 `CaptionStyleCompat`。
 - **Toast / 空态**：现状复核为「已收口」——业务代码无 `Toast.makeText`（仅 `Snack.kt` 兜底），空态插画只有 `ui/common/EmptyState.kt` 一处实现，
   本轮用 `FeedbackAndTicketGuardTest` 把两条都钉死。
+
+## 已处理（2026-12-09，Android 2.4.40 / vc251：质量基线三件 + 服务端分享票据）
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| A3 lint 真门禁 | ✅ 已固化 | `app/src/test/java/com/linnaspro/app/architecture/LintGateTest.kt`（3 例）：lint 块必须 `abortOnError = true` + 引用基线、`.github/workflows/android-ci.yml` 必须调用 `:app:lintDebug`、`lint-baseline.xml` 问题数 ≤ 487 |
+| B3 rememberSaveable 铺开 | ✅ 3 → 7 处 | 播放器轨道/字幕搜索框 ×2、`VaultScreen` 顶部菜单、`DirBrowserSheet` 路径、`FsDirPickerSheet` 路径/名称；`RememberSaveableGuardTest`（2 例，棘轮 ≥7） |
+| B4 ThemeColors 兜底灰 | ✅ 收口 | `app/src/main/java/com/linnaspro/app/ThemeColors.kt` 不再写死 `0xFF88919F`，改取 `?android:attr/textColorSecondary`；`ThemeFallbackGuardTest`（2 例） |
+| C3 分享链接一次性票据 | ✅ 服务端完成（随下次发版） | `server/share_ticket.go` + `server/share_ticket_test.go`（11 例）；`GET /api/share/{id}/ticket` 签发 60 秒票据、`GET /api/sl/{ticket}` 兑换即焚并扣次数、支持 Range；`raw?dl=1` 一律 403 |

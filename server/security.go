@@ -1971,16 +1971,12 @@ func (s *Server) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
-	if sh.AllowDownload && r.URL.Query().Get("dl") != "" {
-		ok, remaining := s.shares.ConsumeDownload(sh.ID)
-		if !ok {
-			writeErr(w, 403, "下载次数已用完，链接已失效")
-			return
-		}
-		if remaining >= 0 {
-			w.Header().Set("X-Downloads-Remaining", strconv.FormatInt(remaining, 10))
-		}
-		w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+urlPathEscape(info.Name()))
+	// 下载必须走一次性票据(/api/share/{id}/ticket → /api/sl/{tk})。
+	// 这里只保留页面内预览(视频 / 音频 / 图片),不再接受 ?dl=1——
+	// 否则「带明文密码的长期下载链接」被转发或留在浏览器历史里就能反复下载。
+	if r.URL.Query().Get("dl") != "" {
+		writeErr(w, 403, "下载请使用分享页上的下载按钮(一次性链接)")
+		return
 	}
 	w.Header().Set("Accept-Ranges", "bytes")
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
@@ -2043,17 +2039,28 @@ async function load(p){
 }
 function askPw(){ app.innerHTML='<div class="name">需要密码</div><input id="pw" type="password" placeholder="请输入分享密码" autofocus><div class="row"><button class="btn" id="go">进入</button></div>'; document.getElementById("go").onclick=()=>{pw=document.getElementById("pw").value;load("");}; document.getElementById("pw").addEventListener("keydown",e=>{if(e.key==="Enter"){pw=e.target.value;load("")}}); }
 function q(pw0){return "pw="+encodeURIComponent(pw)+(pw0?"&p="+encodeURIComponent(pw0):"")}
+async function dl(p){
+  try{
+    const r=await fetch("/api/share/"+ID+"/ticket?"+q(p));
+    const d=await r.json();
+    if(d.error){alert(d.error);return;}
+    location.href=d.url;
+  }catch(e){alert("网络错误，请重试");}
+}
 function renderFile(d,p){
   const e=ext(d.name); let media="";
   const src="/api/share/"+ID+"/raw?"+q(p);
   if(VIDEO.includes(e)) media='<video controls autoplay src="'+src+'"></video>';
   else if(AUDIO.includes(e)) media='<audio controls src="'+src+'"></audio>';
   else if(IMAGE.includes(e)) media='<img src="'+src+'">';
-  let dl = d.allowDownload ? '<a class="btn ghost" href="'+src+'&dl=1">下载</a>' : '';
+  const isMedia=(VIDEO.includes(e)||AUDIO.includes(e)||IMAGE.includes(e));
+  let dl = d.allowDownload ? '<button class="btn" id="dlbtn">下载</button>' : '';
+  let open = isMedia ? '<a class="btn ghost" href="'+src+'" target="_blank">直接打开</a>' : '';
   let limit='';
   if(d.oneTime) limit='<div class="muted" style="margin-top:8px">单次链接：下载 1 次后失效</div>';
   else if(d.maxDownloads>0) limit='<div class="muted" style="margin-top:8px">下载剩余 '+Math.max(0,d.remaining)+' / '+d.maxDownloads+' 次</div>';
-  app.innerHTML='<div class="name">'+esc(d.name)+'</div>'+media+'<div class="row"><a class="btn ghost" href="'+src+'" target="_blank">直接打开</a>'+dl+'</div>'+limit+ (d.expiresAt? '<div class="muted" style="margin-top:10px">链接有效期至 '+new Date(d.expiresAt*1000).toLocaleString()+'</div>':'<div class="muted" style="margin-top:10px">长期有效</div>');
+  app.innerHTML='<div class="name">'+esc(d.name)+'</div>'+media+'<div class="row">'+open+dl+'</div>'+limit+ (d.expiresAt? '<div class="muted" style="margin-top:10px">链接有效期至 '+new Date(d.expiresAt*1000).toLocaleString()+'</div>':'<div class="muted" style="margin-top:10px">长期有效</div>');
+  const b=document.getElementById("dlbtn"); if(b) b.onclick=()=>dl(p);
 }
 function renderDir(d,p){
   let h='<div class="name">'+esc(d.name||"分享目录")+'</div><div class="muted">'+ (d.entries?d.entries.length:0)+' 项</div><div class="list">';
@@ -2061,9 +2068,10 @@ function renderDir(d,p){
   for(const it of (d.entries||[])){
     const np=p?p+"/"+it.name:it.name;
     if(it.isDir){ h+='<a class="item" href="#" onclick="load(\''+esc(np)+'\');return false"><span class="ic">📁</span><span class="grow">'+esc(it.name)+'</span></a>'; }
-    else { const src="/api/share/"+ID+"/raw?"+q(np); h+='<a class="item" href="'+src+'" target="_blank"><span class="ic">📄</span><span class="grow">'+esc(it.name)+'</span><span class="sz">'+fmt(it.size)+'</span></a>'; }
+    else { h+='<a class="item" href="#" data-p="'+esc(np)+'"><span class="ic">📄</span><span class="grow">'+esc(it.name)+'</span><span class="sz">'+fmt(it.size)+'</span></a>'; }
   }
   h+='</div>'; app.innerHTML=h;
+  app.querySelectorAll("[data-p]").forEach(a=>{a.onclick=(ev)=>{ev.preventDefault();dl(a.getAttribute("data-p"));};});
 }
 load("");
 </script></body></html>`

@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,7 +109,7 @@ fun DirBrowserSheet(state: DirBrowserState, onDismiss: () -> Unit) {
     val view = LocalView.current
     val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.58f).dp
 
-    var path by remember { mutableStateOf("") }
+    var path by rememberSaveable { mutableStateOf("") }
     var rows by remember { mutableStateOf<List<DirEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }

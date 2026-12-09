@@ -20,7 +20,7 @@ func newShareTestServer(t *testing.T) (*Server, *Config, string) {
 		DataDir:   dataDir,
 		Libraries: []Library{{ID: "lib1", Name: "test", Path: root, Enabled: true}},
 	}
-	s := &Server{cfg: cfg, shares: newShareStore(dataDir)}
+	s := &Server{cfg: cfg, shares: newShareStore(dataDir), slTickets: newSLTickets()}
 	return s, cfg, root
 }
 
@@ -127,21 +127,18 @@ func TestShareRawRejectsExhaustedLink(t *testing.T) {
 	if err := s.shares.Add(Share{ID: "s4", VPath: "/lib1/b.txt", Name: "b.txt", AllowDownload: true, OneTime: true}); err != nil {
 		t.Fatalf("添加分享失败: %v", err)
 	}
-	// 首次下载:通过。
-	req := httptest.NewRequest(http.MethodGet, "/api/share/s4/raw?dl=1", nil)
-	req.SetPathValue("id", "s4")
-	rec := httptest.NewRecorder()
-	s.handleShareRaw(rec, req)
+	// 首次下载:签发票据并兑换,应通过(单次链接用完即失效)。
+	rec, out := getTicket(t, s, "s4", "", "")
 	if rec.Code != http.StatusOK {
-		t.Fatalf("首次下载应成功 status=%d", rec.Code)
+		t.Fatalf("首次签发票据应成功 status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	// 二次下载:拒绝。
-	req2 := httptest.NewRequest(http.MethodGet, "/api/share/s4/raw?dl=1", nil)
-	req2.SetPathValue("id", "s4")
-	rec2 := httptest.NewRecorder()
-	s.handleShareRaw(rec2, req2)
-	if rec2.Code != http.StatusForbidden {
-		t.Fatalf("单次链接二次下载应被拒 status=%d", rec2.Code)
+	tk := strings.TrimPrefix(out["url"].(string), "/api/sl/")
+	if r := serveTicket(t, s, tk); r.Code != http.StatusOK {
+		t.Fatalf("首次下载应成功 status=%d", r.Code)
+	}
+	// 单次链接已用完:再签发票据必须被拒。
+	if r, _ := getTicket(t, s, "s4", "", ""); r.Code != http.StatusForbidden {
+		t.Fatalf("单次链接二次下载应被拒 status=%d", r.Code)
 	}
 }
 
@@ -197,10 +194,8 @@ func TestShareRawRejectsHiddenSubpath(t *testing.T) {
 		t.Fatalf("添加分享失败: %v", err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/api/share/shidden/raw?p=private/secret.txt&dl=1", nil)
-	req.SetPathValue("id", "shidden")
-	rec := httptest.NewRecorder()
-	s.handleShareRaw(rec, req)
+	// 隐藏子目录:签发票据时就应被拒,且不泄露内容。
+	rec, _ := getTicket(t, s, "shidden", "", "private/secret.txt")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("隐藏子目录下载应被拒 status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -208,12 +203,14 @@ func TestShareRawRejectsHiddenSubpath(t *testing.T) {
 		t.Fatal("拒绝响应不应泄露文件内容")
 	}
 
-	req2 := httptest.NewRequest(http.MethodGet, "/api/share/shidden/raw?p=ok.txt&dl=1", nil)
-	req2.SetPathValue("id", "shidden")
-	rec2 := httptest.NewRecorder()
-	s.handleShareRaw(rec2, req2)
+	// 正常文件:签票 + 兑换成功。
+	rec2, out := getTicket(t, s, "shidden", "", "ok.txt")
 	if rec2.Code != http.StatusOK {
-		t.Fatalf("正常文件下载应成功 status=%d body=%s", rec2.Code, rec2.Body.String())
+		t.Fatalf("正常文件签票应成功 status=%d body=%s", rec2.Code, rec2.Body.String())
+	}
+	tk := strings.TrimPrefix(out["url"].(string), "/api/sl/")
+	if r := serveTicket(t, s, tk); r.Code != http.StatusOK {
+		t.Fatalf("正常文件下载应成功 status=%d body=%s", r.Code, r.Body.String())
 	}
 }
 

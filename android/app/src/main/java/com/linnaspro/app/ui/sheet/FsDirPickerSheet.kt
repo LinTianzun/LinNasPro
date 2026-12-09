@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,11 +89,11 @@ fun FsDirPickerSheet(state: FsDirPickerState, onDismiss: () -> Unit) {
 fun FsDirPickerPanel(state: FsDirPickerState, onDismiss: () -> Unit) {
     val drag = rememberSheetDragState(onDismiss)
     val lin = LocalLinNasColors.current
-    var path by remember { mutableStateOf(state.initialPath) }
+    var path by rememberSaveable { mutableStateOf(state.initialPath) }
     var rows by remember { mutableStateOf<List<FsDirRow>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var name by remember { mutableStateOf(state.initialName) }
+    var name by rememberSaveable { mutableStateOf(state.initialName) }
     var nameEdited by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
 

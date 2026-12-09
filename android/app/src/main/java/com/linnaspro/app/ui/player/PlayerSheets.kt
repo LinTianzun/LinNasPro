@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -1111,7 +1112,7 @@ fun PlayerLandEpisodes(
     onClose: () -> Unit,
 ) {
     val listState = rememberLazyListState()
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val orderIdx = remember(state.items, order) { orderedEpisodeIndexes(state.items.size, order) }
     val shown = remember(state.items, query, order) {
         val hits = searchEpisodes(state.items, query).toSet()
@@ -1290,7 +1291,7 @@ fun PlayerEpisodesSheet(
     val inset = with(LocalDensity.current) { bottomInsetPx.toDp() }
     val screenH = LocalConfiguration.current.screenHeightDp.dp
     val listState = rememberLazyListState()
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     val orderIdx = remember(items, order) { orderedEpisodeIndexes(items.size, order) }
     val shown = remember(items, query, order) {
         val hits = searchEpisodes(items, query).toSet()

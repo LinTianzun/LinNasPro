@@ -64,6 +64,9 @@ type Server struct {
 	zipJobs *zipJobManager
 	// dlTickets 是一次性下载票据(内存,60 秒 TTL,兑换即焚),用于浏览器直链下载。
 	dlTickets *dlTicketStore
+	// slTickets 是分享页下载的一次性票据(内存,60 秒 TTL,兑换即焚),
+	// 让分享下载 URL 不再是「带明文密码、长期可用」的链接。
+	slTickets *slTicketStore
 	// backup 保存异地备份历史与单飞状态(DataDir/backup_history.json)。
 	backup *backupManager
 	// space 保存对话空间的消息与附件索引(DataDir/space.db)。
@@ -125,6 +128,7 @@ func NewServer(cfg *Config) *Server {
 		downloads:      newDownloadManager(cfg.DataDir),
 		zipJobs:        newZipJobManager(),
 		dlTickets:      newDLTickets(),
+		slTickets:      newSLTickets(),
 		vaultTasks:     newVaultTaskManager(cfg.DataDir),
 		vaultEncryptCh: make(chan struct{}, 1),
 		setup:          newSetupStore(cfg.DataDir),
@@ -166,6 +170,9 @@ func NewServer(cfg *Config) *Server {
 	// 覆盖,必须显式挂上公开链,否则限流/日志/设备记录会被整体绕过。
 	s.mux.Handle("GET /api/share/{id}", s.publicAPI(http.HandlerFunc(s.handleShareInfo)))
 	s.mux.Handle("GET /api/share/{id}/raw", s.publicAPI(http.HandlerFunc(s.handleShareRaw)))
+	// 分享页下载:先换一次性票据,再凭票据取文件(票据只能用一次、60 秒有效)。
+	s.mux.Handle("GET /api/share/{id}/ticket", s.publicAPI(http.HandlerFunc(s.handleShareTicket)))
+	s.mux.Handle("GET /api/sl/{ticket}", s.publicAPI(http.HandlerFunc(s.handleShareTicketDownload)))
 	s.mux.HandleFunc("GET /s/{id}", s.handleSharePage)
 	// 上传收集箱公开访问(免登录),同样注册在更具体的路径上。
 	s.mux.Handle("GET /api/inbox/{id}", s.publicAPI(http.HandlerFunc(s.handleInboxPublicInfo)))

@@ -1,3 +1,13 @@
+## Android 2.4.40 / vc250→251（2026-12-09）
+
+质量基线三件（A3 / B3 / B4），配套服务端「分享链接一次性下载票据」（C3，随下次服务端发版生效）。
+
+- **A3 lint 变成真门禁**：`app/build.gradle.kts` 的 `lint { abortOnError = true; baseline = lint-baseline.xml }` 本就是硬失败，缺的是"没人守着它不被改回去"。新增 `LintGateTest` 3 例：lint 块必须保留 `abortOnError = true` 与基线引用、CI 必须真的调用 `:app:lintDebug`、`lint-baseline.xml` 的问题数不得超过 487（基线只能减不能加，禁止 `--update-baseline` 把新问题合法化）。
+- **B3 进程重建不再丢界面状态**：`rememberSaveable` 从 3 处铺到 7 处——播放器轨道/字幕搜索框（`PlayerSheets.kt` 两处 query）、保险箱顶部菜单（`VaultScreen.kt`）、目录选择与文件系统目录选择面板的当前路径/新建名称（`DirBrowserSheet.kt`、`FsDirPickerSheet.kt` 共三处）。旋转屏幕或进程被杀后，用户已经输入的内容与所在目录不再清空。新增 `RememberSaveableGuardTest` 2 例（调用数棘轮 ≥7、PlayerSheets 不得退回 `remember`）。
+- **B4 主题兜底色不再写死**：`ThemeColors` 原先用 `0xFF88919F` 常量兜底，十套主题明暗差异下浅色主题会变成"深灰字压浅底"。改为取平台 `?android:attr/textColorSecondary`（随当前主题明暗），取不到才退回 `Color.GRAY`。新增 `ThemeFallbackGuardTest` 2 例（不得出现 ARGB 字面量、必须引用平台属性）。
+- **C3 分享链接改为一次性票据（服务端）**：`GET /s/{id}` 分享页上的下载按钮不再输出 `?dl=1` 直链（该链接含明文密码且长期可用、可被转发/日志记录），改为 `GET /api/share/{id}/ticket?pw=&p=` 换 60 秒、16 字节随机、**兑换即焚**的票据，`GET /api/sl/{ticket}` 兑换时才扣下载次数并 `http.ServeContent` 支持 Range。`/api/share/{id}/raw?dl=1` 现在直接 403 提示"请使用分享页上的下载按钮"。新增 `share_ticket_test.go` 11 例 + 改写 2 例既有分享下载测试。**服务端 Version 未动、未重打 exe**（`server/` 有并行会话在飞改动），该能力随下次服务端发版生效。
+- **护栏总数**：新增 7 例（LintGate 3 + RememberSaveable 2 + ThemeFallback 2）。Android 全套 124 suite / **760 例 0 失败**。
+
 ## Android 2.4.39 / vc249→250（2026-12-09）
 
 播放设置新增两个自定义档位；配对的一次性票据经复核确认早已具备，此处补记录。
