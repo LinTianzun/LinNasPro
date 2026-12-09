@@ -76,8 +76,10 @@ test('大目录:网格模式同样窗口化', async ({ page, setupMock }) => {
   // 切视图后的 1.5s 内,「回到顶部」的恢复逻辑会把程序化改的 scrollTop 拉回去
   // (见 BrowseView 的 applyScrollRestore / onMainScroll)。真实用户滚轮会取消这次恢复,
   // 所以这里也用滚轮,既贴近真实操作,又不会和恢复逻辑打架。
+  // 滚多远按真实可滚高度算:列数随视口变化,写死像素在窄屏(2 列)根本到不了底。
+  const need = await page.locator('.browse__main').evaluate((el) => el.scrollHeight - el.clientHeight)
   await page.locator('.browse__main').hover()
-  await page.mouse.wheel(0, 24000)
+  await page.mouse.wheel(0, need + 400)
   await expect(page.getByTestId('file-card').filter({ hasText: '测试文件-399.txt' })).toBeVisible()
 })
 test('滚动帧率:400 项列表连续滚动,平均帧耗时 < 40ms', async ({ page, setupMock }) => {

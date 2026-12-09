@@ -4,14 +4,17 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/api/modules/files', () => ({ ls: vi.fn() }))
+vi.mock('@/api/modules/storage', () => ({ invalidateOverview: vi.fn() }))
 
 import { useBrowseStore } from './browse'
 import * as filesApi from '@/api/modules/files'
+import * as storageApi from '@/api/modules/storage'
 import type { LsEntry, LsResult } from '@/api/modules/files'
 
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.mocked(filesApi.ls).mockReset()
+  vi.mocked(storageApi.invalidateOverview).mockClear()
 })
 
 const entry = (name: string, size: number, isDir = false): LsEntry => ({
@@ -124,6 +127,84 @@ describe('loadMore 翻页去重与防重入', () => {
     await paging
     expect(filesApi.ls).toHaveBeenCalledTimes(2)
     expect(s.entries.map((e) => e.name)).toEqual(['a.txt', 'b.txt'])
+  })
+})
+
+describe('静默同步不推翻已加载状态', () => {
+  const page = (names: string[], total = 5000): LsResult => ({
+    lib: { id: 'lib1', name: 'l', path: '/x', enabled: true } as never,
+    path: '/lib1',
+    exists: true,
+    entries: names.map((n) => entry(n, 1)),
+    total,
+  })
+
+  it('按已加载条数取首页,不把翻过的页砍掉', async () => {
+    const s = useBrowseStore()
+    s.path = '/lib1'
+    s.total = 5000
+    s.entries = Array.from({ length: 2001 }, (_, i) => entry(`n${String(i).padStart(4, '0')}`, 1))
+    vi.mocked(filesApi.ls).mockResolvedValue(page(s.entries.slice(0, 2000).map((e) => e.name)))
+    await s.refresh({ silent: true })
+    expect(filesApi.ls).toHaveBeenCalledWith('/lib1', { limit: 2001 })
+    expect(s.entries).toHaveLength(2001)
+    expect(s.entries[2000].name).toBe('n2000')
+  })
+
+  it('服务端仍限制单页条数时保留尾部,且不清掉后几页的选中', async () => {
+    const s = useBrowseStore()
+    s.path = '/lib1'
+    s.total = 5000
+    s.entries = [entry('a', 1), entry('b', 1), entry('c', 1)]
+    s.selected.add('/lib1/a')
+    s.selected.add('/lib1/c')
+    vi.mocked(filesApi.ls).mockResolvedValue(page(['a', 'b']))
+    await s.refresh({ silent: true })
+    expect(s.entries.map((e) => e.name)).toEqual(['a', 'b', 'c'])
+    expect(Array.from(s.selected)).toEqual(['/lib1/a', '/lib1/c'])
+  })
+
+  it('静默失败只记轻提示,不清空列表也不翻成整页错误态', async () => {
+    const s = useBrowseStore()
+    s.path = '/lib1'
+    s.exists = true
+    s.entries = [entry('a', 1)]
+    vi.mocked(filesApi.ls).mockRejectedValue(new Error('boom'))
+    await s.refresh({ silent: true })
+    expect(s.exists).toBe(true)
+    expect(s.entries.map((e) => e.name)).toEqual(['a'])
+    expect(s.errorMsg).toBe('')
+    expect(s.syncError).toBe('boom')
+  })
+
+  it('下一次静默成功清掉上一轮的同步告警', async () => {
+    const s = useBrowseStore()
+    s.path = '/lib1'
+    s.syncError = 'boom'
+    vi.mocked(filesApi.ls).mockResolvedValue(page(['a']))
+    await s.refresh({ silent: true })
+    expect(s.syncError).toBe('')
+  })
+
+  it('非静默刷新仍按整页重置,失败仍进入整页错误态', async () => {
+    const s = useBrowseStore()
+    s.path = '/lib1'
+    s.entries = [entry('a', 1), entry('b', 1)]
+    vi.mocked(filesApi.ls).mockRejectedValue(new Error('offline'))
+    await s.refresh()
+    expect(s.exists).toBe(false)
+    expect(s.entries).toEqual([])
+    expect(s.errorMsg).toBe('offline')
+  })
+
+  it('只有非静默刷新才让总览缓存失效', async () => {
+    const s = useBrowseStore()
+    s.path = '/lib1'
+    vi.mocked(filesApi.ls).mockResolvedValue(page(['a']))
+    await s.refresh({ silent: true })
+    expect(storageApi.invalidateOverview).not.toHaveBeenCalled()
+    await s.refresh()
+    expect(storageApi.invalidateOverview).toHaveBeenCalledTimes(1)
   })
 })
 

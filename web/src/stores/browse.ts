@@ -78,6 +78,8 @@ export const useBrowseStore = defineStore('browse', {
       loading: false,
       exists: true,
       errorMsg: '',
+      /** 静默同步失败:不推翻当前列表,只给页头一条轻提示。成功即清空。 */
+      syncError: '',
       /** 当前存储库是否只读(来自 /api/ls 的 lib.readOnly) */
       readonly: false,
       mode: prefs.mode,
@@ -192,11 +194,14 @@ export const useBrowseStore = defineStore('browse', {
     },
     /**
      * 拉取当前目录。
-     * silent=true 时不显示加载态,供可见状态下的定时同步使用(避免每几秒闪一次 spinner)。
+     * silent=true 时不显示加载态,供可见状态下的定时同步使用(避免每几秒闪一次 spinner);
+     * 并且**不能推翻已加载的分页与选中**——否则大目录点过「继续加载」后,
+     * 下一次静默同步会把 entries 砍回首页,连后几页的选中一起静默删掉。
      */
     async refresh(opts: { silent?: boolean } = {}) {
-      // 目录内容变化往往伴随用量/计数变化:让总览缓存失效(5s TTL)
-      invalidateOverview()
+      // 总览缓存是写操作后失效用的。静默轮询不是写操作,每 10s 打掉 5s TTL
+      // 会让左栏/页头反复重取 /api/overview。
+      if (!opts.silent) invalidateOverview()
       if (!this.path) return
       if (refreshPromise) return refreshPromise
       const path = this.path
@@ -204,23 +209,46 @@ export const useBrowseStore = defineStore('browse', {
       this.errorMsg = ''
       refreshPromise = (async () => {
         try {
-          const r = await filesApi.ls(path, { limit: LS_PAGE })
+          // 按已加载条数取首页:一次请求覆盖用户已经翻到的位置。
+          const loaded = this.entries.length
+          const r = await filesApi.ls(path, { limit: Math.max(LS_PAGE, loaded) })
           if (this.path !== path) return // 期间已切换目录,丢弃过期结果
           this.exists = r.exists
           this.readonly = !!r.lib?.readOnly
           this.libName = r.lib?.name || this.libName
-          this.entries = r.entries
-          this.total = typeof r.total === 'number' ? r.total : r.entries.length
-          // 清掉已不存在的选中项
-          const names = new Set(r.entries.map((e) => e.name))
+          if (opts.silent && r.entries.length < loaded) {
+            // 服务端若限制了单页条数,保留已加载的尾部,不让列表缩短。
+            const old = this.entries
+            const seen = new Set(r.entries.map((e) => e.name))
+            const merged = [...r.entries]
+            for (const e of old.slice(r.entries.length)) {
+              if (!seen.has(e.name)) {
+                merged.push(e)
+                seen.add(e.name)
+              }
+            }
+            this.entries = merged
+          } else {
+            this.entries = r.entries
+          }
+          this.total = typeof r.total === 'number' ? r.total : this.entries.length
+          this.syncError = ''
+          // 清掉已不存在的选中项(按合并后的列表,不是服务端首页)
+          const names = new Set(this.entries.map((e) => e.name))
           for (const v of Array.from(this.selected)) {
             if (!names.has(v.split('/').pop() ?? '')) this.selected.delete(v)
           }
         } catch (e) {
           if (this.path !== path) return
+          const msg = e instanceof Error ? e.message : '读取目录失败'
+          if (opts.silent) {
+            // 一次网络抖动不能把正在看的目录换成整页错误态。
+            this.syncError = msg
+            return
+          }
           this.exists = false
           this.entries = []
-          this.errorMsg = e instanceof Error ? e.message : '读取目录失败'
+          this.errorMsg = msg
         } finally {
           this.loading = false
           refreshPromise = null

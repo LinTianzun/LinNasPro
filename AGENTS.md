@@ -28,9 +28,9 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | 1.18.57 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.18.60 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 2.4.41（versionCode 252） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.26 | `web/package.json` 的 `version` |
+| Web 管理端 | 2.5.29 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
 
@@ -53,6 +53,8 @@ go build -trimpath -ldflags "-s -w -H windowsgui" -o linNasPro-server.exe .
 - **产物必须校验子系统**：手工 `go build` 极易漏掉 `-H windowsgui`，产出的 exe 双击就会先弹一个
   CMD 黑窗。构建后跑一次 `scripts/check-exe-subsystem.ps1 <exe 路径>`（读 PE 可选头 Subsystem，
   2=GUI / 3=Console），`scripts/release.ps1` 已经把它做成强制门禁。
+
+- **exe 图标走资源对象，不要手工塞 PE**：`server/rsrc_windows_amd64.syso` 是 `go run ./tools/genrsrc -ico assets/linNasPro.ico -out rsrc_windows_amd64.syso` 的产物（纯标准库 COFF 生成器，见 `server/tools/genrsrc`）。改了 `assets/linNasPro.ico` 之后**必须重新生成 syso 再 `go build`**，否则 exe 仍是旧图标；`TestRsrcObjectWellFormed` 会校验 syso 的段结构与组图标条目数。
 
 - Go 1.27；SQLite 用 `modernc.org/sqlite`（纯 Go，无 CGO，保证单 exe）。
 - Web UI 用 `//go:embed ui` 内嵌；改 `server/ui/` 后**必须重新 `go build`** 才生效。开发时可用 `-ui-dir <目录>` 或 `LINNAS_UI_DIR` 直接读磁盘目录、免重建。

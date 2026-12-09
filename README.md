@@ -1,10 +1,12 @@
+<img src="docs/brand/linNasPro-logo-256.png" width="112" align="right" alt="LinNasPro 图标" />
+
 # LinNasPro
 
 局域网内的「本地云盘 / NAS」方案：一台 Windows PC 挂载外置硬盘跑服务端，手机在家连同一 WiFi 即可像云盘一样上传、浏览、下载，并在线播放视频。全程局域网直连；可选通过 Tailscale 远程访问，不需要公网 IP 或端口映射。
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**——在保留原版「局域网本地云盘 + 单 exe 服务端 + Android 客户端」核心能力的基础上，服务端持续完善（增量索引 / 存储分析 / 安全与分享增强等），Web 管理端重写为 Vue 3 版本，Android 端渐进式现代化（分层 + 状态机 + Jetpack Compose 试点）。仓库历史保留原版提交，原版仓库地址见上。
 
-> 当前组件版本：Windows 服务端 **1.18.57**；Android 客户端 **2.4.41**（`versionCode` 252）；Web 管理端 **2.5.26**（Vue 3 + Vite + TS 重构版,已切换为内嵌 UI）。组件独立演进，版本号不要求一致。发布说明见 [RELEASING.md](RELEASING.md)。
+> 当前组件版本：Windows 服务端 **1.18.60**；Android 客户端 **2.4.41**（`versionCode` 252）；Web 管理端 **2.5.29**（Vue 3 + Vite + TS 重构版,已切换为内嵌 UI）。组件独立演进，版本号不要求一致。发布说明见 [RELEASING.md](RELEASING.md)。
 
 ## 组成
 
@@ -87,3 +89,13 @@ LinNasPro 默认通过 **HTTP 明文**在局域网提供服务（Android 的 `us
 
 详细历史与路线图见 [PLAN.md](PLAN.md)；变更日志见 [CHANGELOG.md](CHANGELOG.md)；架构说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；**与上游 LinNAS 的共存规范（端口 / 发现标识 / 数据目录 / 图标）见 [docs/COEXISTENCE.md](docs/COEXISTENCE.md)**；开发约定见 [AGENTS.md](AGENTS.md)；构建发布见 [RELEASING.md](RELEASING.md)；应用数据备份与恢复见 [DATA_BACKUP.md](DATA_BACKUP.md)；Android 自动化测试与真机验收见 [ANDROID_TESTING.md](ANDROID_TESTING.md)。
 后续功能候选与“对话空间”构想见 [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md)。
+
+## 品牌与图标
+
+<img src="docs/brand/linNasPro-logo-64.png" width="48" align="left" alt="LinNasPro" />
+
+同一张源图贯穿三端：`server/assets/app-icon.png`（1536×1536 原图）→ 托盘/窗口图标 `server/assets/linNasPro.ico`、Android 启动图标 `android/app/src/main/res/mipmap-*/ic_launcher*.png`、Web favicon `web/public/favicon.png`、README 标识 `docs/brand/linNasPro-logo-256.png`。
+
+- 重新生成 ico 与各尺寸：`cd server && go run ./tools/genicons -from assets/app-icon.png -out assets/linNasPro.ico -png preview.png`
+- 重新生成 exe 资源对象（改过 ico 后必须做，否则 exe 图标不更新）：`cd server && go run ./tools/genrsrc -ico assets/linNasPro.ico -out rsrc_windows_amd64.syso`
+- 图标与上游 LinNAS 必须保持区分，见 [docs/COEXISTENCE.md](docs/COEXISTENCE.md)。

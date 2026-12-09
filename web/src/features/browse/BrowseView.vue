@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 文件浏览:列表/网格、面包屑、排序筛选、多选批量操作、内部拖拽移动、
 // 整窗拖入上传、分块上传管理器、新建/改名/删除/详情、目标目录选择。
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnField from '@/components/ui/LnField.vue'
@@ -20,6 +20,8 @@ import FileToolbar from './FileToolbar.vue'
 import ScopeRail from './ScopeRail.vue'
 import ViewSeg from './ViewSeg.vue'
 import { useDetailPanel } from './useDetailPanel'
+import { useComboDrill } from './useComboDrill'
+import { useBrowseBatch } from './useBrowseBatch'
 import type { AggAction, AggRow, AggScope } from './agg'
 import { aggActionList, dirOfRow, pathInLib } from './agg'
 import LibraryGrid from './LibraryGrid.vue'
@@ -45,7 +47,7 @@ import { jumpVPath, parseJumpPath } from '@/lib/vpathJump'
 import { conflictNames, resolveUploadConflicts, type ConflictMode } from '@/lib/uploadConflict'
 import { formatAgo } from '@/lib/recentDirs'
 import { aggEmptyCopy, filterAggRows, sortAggRows, type AggFilterKind } from './aggRows'
-import { aggDeleteAction, aggDetailQuery, aggRowIndexById, aggStepCursor, drillParam, drillQuery, parseDrillParam } from './aggNav'
+import { aggDeleteAction, aggDetailQuery, aggRowIndexById, aggStepCursor } from './aggNav'
 import { coverUrlOf, resetCollageBudget } from './useCover'
 import { filterTrashRows, TRASH_TIME_OPTIONS, trashLibs, trashTimeSince, type TrashTimeRange } from './trashFilter'
 import { selectedVPaths, summarizeBatchResult } from './aggBatch'
@@ -129,16 +131,44 @@ watch(
 
 
 // ---------- 自动同步 ----------
-// 其它设备 / 客户端改动文件时,本页在可见状态下每 4 秒静默同步一次;
-// 本页上传完成后立即刷新,不必手动刷新才能看到新文件。
-const SYNC_MS = 4000
+// 其它设备 / 客户端改动文件时,本页可见状态下静默同步;上传完成后立即刷一次。
+// 失败不推翻列表、也不弹整页错误:退避到 8/16/32s,恢复前台立刻重试。
+const SYNC_MS = 10000
+const SYNC_BACKOFF = [8000, 16000, 32000]
 let syncTimer: number | undefined
 let uploadSyncTimer: number | undefined
+let syncFailures = 0
 const seenUploadDone = new Set<string>()
 
+function scheduleSync(delay: number) {
+  if (syncTimer !== undefined) window.clearTimeout(syncTimer)
+  syncTimer = window.setTimeout(() => {
+    syncTimer = undefined
+    if (document.visibilityState === 'visible') silentRefresh()
+    else scheduleSync(SYNC_MS)
+  }, delay)
+}
+
 function silentRefresh() {
-  if (!store.path || anyDialogOpen()) return
-  void store.refresh({ silent: true })
+  if (!store.path || anyDialogOpen()) {
+    scheduleSync(SYNC_MS)
+    return
+  }
+  void store.refresh({ silent: true }).then(() => {
+    if (store.syncError) {
+      const i = Math.min(syncFailures, SYNC_BACKOFF.length - 1)
+      syncFailures++
+      scheduleSync(SYNC_BACKOFF[i])
+    } else {
+      syncFailures = 0
+      scheduleSync(SYNC_MS)
+    }
+  })
+}
+
+function retrySync() {
+  syncFailures = 0
+  silentRefresh()
 }
 
 function scheduleUploadRefresh() {
@@ -164,22 +194,26 @@ watch(
 )
 
 function onVisibilityChange() {
-  if (document.visibilityState === 'visible') silentRefresh()
+  if (document.visibilityState !== 'visible') return
+  // 后台期间排着的定时器直接作废,回前台立刻刷一次。
+  if (syncTimer !== undefined) {
+    window.clearTimeout(syncTimer)
+    syncTimer = undefined
+  }
+  silentRefresh()
 }
 
 onMounted(() => {
   syncNarrow()
   window.addEventListener('resize', syncNarrow)
-  syncTimer = window.setInterval(() => {
-    if (document.visibilityState === 'visible') silentRefresh()
-  }, SYNC_MS)
+  scheduleSync(SYNC_MS)
   document.addEventListener('visibilitychange', onVisibilityChange)
   void loadFavorites()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', syncNarrow)
-  if (syncTimer !== undefined) window.clearInterval(syncTimer)
+  if (syncTimer !== undefined) window.clearTimeout(syncTimer)
   if (uploadSyncTimer !== undefined) window.clearTimeout(uploadSyncTimer)
   document.removeEventListener('visibilitychange', onVisibilityChange)
 })
@@ -351,7 +385,6 @@ function onRailSelect(key: string) {
     typeRow.value = null
     clearLib()
     aggRow.value = null
-    comboDrill.value = null
     void router.replace({ query: { scope: key } })
     return
   }
@@ -882,7 +915,7 @@ function openAggRow(r: AggRow) {
   if (aggScope.value === 'collections') {
     if (!(r.collEntries?.length ?? 0)) { toast('这个合集还没有内容', 'info'); return }
     // 下钻交给 embedded ComboView:它自带筛选/批量/失效计数/空态 CTA。
-    enterComboDrill('collection', r.key, r.name)
+    enterComboDrill('collection', r.key)
     return
   }
   openAggStats(r)
@@ -1293,29 +1326,20 @@ function onAggSelAction(key: string): void {
 }
 
 /** 页内下钻:收藏夹 / 合集统一交给 ComboView 的 embedded 模式(方案 §12.3)。
- *  下钻状态由 `?drill=kind:id` 承载,刷新能回到同一层、浏览器后退能退出;
- *  但界面仍是「页内展开」——不换路由记录里的 path,scope 语义不受影响。
- *  必须声明在 scope watch(immediate)之前,否则首次执行会踩 TDZ。 */
-type ComboDrillKind = 'favfolder' | 'collection'
-const comboDrill = ref<{ kind: ComboDrillKind; id: string; name?: string } | null>(null)
-/** 本次下钻是否由我们 push 出来的历史条目(决定退出走 back 还是 replace)。 */
-let drillPushed = false
-
-/** 下钻标题:push 时带名字;深链刷新时名字还没到,从已加载的行里补。 */
-const comboDrillName = computed(() => {
-  const d = comboDrill.value
-  if (!d) return ''
-  if (d.name) return d.name
-  if (d.kind === 'favfolder') return favFolders.value.find((f) => f.id === d.id)?.name ?? ''
-  return aggRows.value.find((r) => r.key === d.id)?.name ?? ''
+ *  状态与跳转细节在 useComboDrill.ts(URL 是唯一真相,刷新与后退都能对上),
+ *  这里只把「容器名从哪来」告诉它。 */
+const {
+  drill: comboDrill,
+  drillName: comboDrillName,
+  enter: enterComboDrill,
+  close: closeComboDrill,
+} = useComboDrill({
+  getQuery: () => route.query,
+  router,
+  nameOf: (kind, id) => (kind === 'favfolder'
+    ? favFolders.value.find((f) => f.id === id)?.name ?? ''
+    : aggRows.value.find((r) => r.key === id)?.name ?? ''),
 })
-
-/** 进入下钻:先落 ref 让界面立刻响应,再把 drill 写进地址栏(留历史供后退退出)。 */
-function enterComboDrill(kind: ComboDrillKind, id: string, name: string): void {
-  comboDrill.value = { kind, id, name }
-  drillPushed = true
-  void router.push({ query: drillQuery(route.query, drillParam({ kind, id })) })
-}
 
 // store → URL:进入子目录 / 返回上一级 / 面包屑跳转都写回地址栏,刷新与分享链接
 // 才能停在同一层。这里用 push 留下历史,浏览器后退由上面的 watch 把目录带回去;
@@ -1342,19 +1366,6 @@ watch(
   },
 )
 
-/** 退出下钻:自己 push 出来的就后退(地址栏跟着回去);深链直接进来的没有可退的历史,
- *  改成原地摘掉 drill,否则会把用户带回站外。 */
-function closeComboDrill(): void {
-  comboDrill.value = null
-  if (drillPushed) {
-    drillPushed = false
-    router.back()
-    return
-  }
-  const next = drillQuery(route.query, '')
-  if (!route.query.drill) return
-  void router.replace({ query: next })
-}
 async function onComboChanged(): Promise<void> {
   await loadAgg({ force: true })
   scheduleCounts()
@@ -1394,7 +1405,7 @@ watch(() => route.query.scope, () => {
   resetCollageBudget()
   aggRow.value = null
   aggSel.clear()
-  comboDrill.value = null
+  // 下钻不用在这里清:scope 换掉时 drill 参数随之消失,comboDrill 是派生值,自己就空了。
   // 筛选条件不跨 scope 携带(收藏的类型筛选不应带到回收站);shell 重组后重建。
   aggKind.value = 'all'
   aggKeyword.value = ''
@@ -1402,26 +1413,6 @@ watch(() => route.query.scope, () => {
   trashTime.value = 'all'
   if (aggScope.value) void loadAgg()
 }, { immediate: true })
-
-/** drill 是下钻的唯一真相:刷新 / 后退 / 深链都由这里回填 ref。
- *  名字不写进 URL(容器改名后深链会显示旧名),交给 comboDrillName 从已加载的行里取。
- *  必须排在 scope watch 之后:scope 变化会先清空下钻,这里再把 URL 里的目标装回去。 */
-watch(
-  () => route.query.drill,
-  (raw) => {
-    const t = parseDrillParam(raw)
-    if (!t) {
-      comboDrill.value = null
-      drillPushed = false
-      return
-    }
-    if (comboDrill.value && comboDrill.value.kind === t.kind && comboDrill.value.id === t.id) return
-    // 后退回来时不该再认为自己是 push 出来的那一层。
-    drillPushed = false
-    comboDrill.value = { kind: t.kind, id: t.id }
-  },
-  { immediate: true },
-)
 
 function pickLib(l: RailLib) {
   detailEntry.value = null
@@ -1495,6 +1486,17 @@ const typeNavEnabled = computed(
     !!typeKind.value && typeItems.value.length > 0 && !typeLoading.value &&
     !anyDialogOpen() && !player.open && !viewer.open && !comboDrill.value,
 )
+/** 让类型页第 i 项进入可视区:虚拟化后目标行可能还没渲染,先按行高把它滚进窗口。 */
+function ensureTypeRendered(i: number): void {
+  const el = mainRef.value
+  if (!el || !typeVirtualOn.value || i < 0) return
+  const row = store.mode === 'grid' ? Math.floor(i / typeCols.value) : i
+  const top = row * typeItemH.value
+  const view = el.clientHeight || viewH.value
+  if (top < el.scrollTop) el.scrollTop = Math.max(0, top - typeItemH.value)
+  else if (top + typeItemH.value > el.scrollTop + view) el.scrollTop = top + typeItemH.value - view + typeItemH.value
+  scrollTop.value = el.scrollTop
+}
 function scrollTypeCursorIntoView(vpath: string): void {
   void nextTick(() => {
     const cell = Array.from(document.querySelectorAll<HTMLElement>('[data-type-vpath]')).find(
@@ -1508,6 +1510,7 @@ function setTypeCursor(index: number): void {
   if (!rows.length) return
   const next = Math.max(0, Math.min(index, rows.length - 1))
   typeRow.value = rows[next]
+  ensureTypeRendered(next)
   scrollTypeCursorIntoView(rows[next].vpath)
 }
 function moveTypeCursor(delta: number): void {
@@ -1604,6 +1607,26 @@ const windowedEntries = computed(() => store.viewEntries.slice(startIndex.value,
 const padTop = computed(() => win.value.padTop)
 const padBottom = computed(() => win.value.padBottom)
 
+// ---------- 按类型页虚拟滚动 ----------
+// 类型页最多能翻到几千项(每次 80,「加载更多」追加),全量渲染时每行都挂一个
+// 320px 缩略图,滚起来既掉帧又打满缩略图接口。这里复用同一套窗口数学:
+// 只渲染可视区 ± overscan,缩略图请求量随之被自然限流(不再需要额外的并发闸门)。
+const typeItemH = ref(54)
+const typeCols = ref(1)
+const typeVirtualOn = computed(() => !!typeKind.value && typeItems.value.length > VIRTUAL_MIN)
+const typeWin = computed(() => virtualWindow({
+  count: typeItems.value.length,
+  mode: store.mode,
+  cols: typeCols.value,
+  scrollTop: scrollTop.value,
+  viewH: viewH.value,
+  itemH: typeItemH.value,
+  virtualOn: typeVirtualOn.value,
+}))
+const typeWindowed = computed(() => typeItems.value.slice(typeWin.value.startIndex, typeWin.value.endIndex))
+/** 列表行只显示 34px 小图,没必要拉 320px;网格卡才需要大图。 */
+const typeThumbW = computed(() => (store.mode === 'grid' ? 320 : 96))
+
 // 目录总大小提到 computed:早先写在模板里,每次重渲染(选中、移动光标)都要整目录再算一遍。
 const totalBytes = computed(() =>
   store.viewEntries.reduce((a, e) => a + (e.isDir ? 0 : e.size), 0),
@@ -1634,6 +1657,10 @@ function measureRows() {
   const el = mainRef.value
   if (!el) return
   if (el.clientHeight > 0) viewH.value = el.clientHeight
+  if (typeKind.value) {
+    measureTypeRows(el)
+    return
+  }
   const rowEl = el.querySelector<HTMLElement>(store.mode === 'grid' ? '.feg' : '.fe')
   if (!rowEl) return
   const h = rowEl.offsetHeight
@@ -1648,6 +1675,25 @@ function measureRows() {
     itemH.value = h + gap
   } else {
     itemH.value = h + 2 /* .flist 的行间距 */
+  }
+}
+
+/** 类型页的行高:列表行自带下边框(算在 offsetHeight 里),网格卡要加行间距。 */
+function measureTypeRows(el: HTMLElement) {
+  const rowEl = el.querySelector<HTMLElement>('.tvrow')
+  if (!rowEl) return
+  const h = rowEl.offsetHeight
+  if (h <= 0) return
+  if (store.mode === 'grid') {
+    const grid = rowEl.parentElement
+    const gap = grid ? parseFloat(getComputedStyle(grid).rowGap || '0') || 0 : 0
+    const tracks = grid
+      ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length
+      : 1
+    typeCols.value = Math.max(1, tracks)
+    typeItemH.value = h + gap
+  } else {
+    typeItemH.value = h
   }
 }
 
@@ -1746,6 +1792,22 @@ watch(
         applyScrollRestore(savedScroll.get(scrollKey()) ?? 0)
       }
     })
+  },
+)
+
+// 类型页:首批到货 / 切视图 / 「加载更多」都要重新量行高与列数,否则窗口按旧行高算会跳。
+watch(
+  () => [typeItems.value.length, typeKind.value, store.mode] as const,
+  () => { void nextTick(() => measureRows()) },
+)
+// 换类型 / 换视图:类型页的滚动位置不跨类型沿用,回到顶部(收藏/回收站同理)。
+watch(
+  () => [typeKind.value, store.mode] as const,
+  () => {
+    if (!typeKind.value) return
+    const el = mainRef.value
+    if (el) el.scrollTop = 0
+    scrollTop.value = 0
   },
 )
 
@@ -2115,7 +2177,7 @@ function openFavPickForSelection() {
 
 /** 双击收藏夹(或触屏点「打开」):进下钻态,条目加载交给 embedded ComboView。 */
 function openFavFolder(f: FavFolder): void {
-  enterComboDrill('favfolder', f.id, f.name)
+  enterComboDrill('favfolder', f.id)
 }
 // 把「我的收藏」里的条目拖到左栏收藏/回收站落点:归入该夹 / 移入回收站(不移动磁盘文件到别处)。
 // 必须同时给 ScopeRail 认的 application/x-linnaspro-vpaths(JSON 数组),否则 hasInternalDrag
@@ -2451,64 +2513,9 @@ async function doRename() {
   }
 }
 
-/** 批量操作进度:条目级循环(删除/移动逐个走)时逐项推进,单个请求时显示不定量进度条。 */
-const batch = ref<{
-  label: string
-  total: number
-  done: number
-  failed: number
-  indeterminate?: boolean
-  /** 失败项:只在条目级循环里有,「重试失败项」按它重跑,不用重新勾选。 */
-  failedPaths?: string[]
-  retry?: () => void
-} | null>(null)
-
-/** 单请求的批量操作(移动/复制):只显示「进行中」,结束后收起。 */
-async function withBatchRunning<T>(label: string, fn: () => Promise<T>): Promise<T> {
-  batch.value = { label, total: 0, done: 0, failed: 0, indeterminate: true }
-  try {
-    return await fn()
-  } finally {
-    batch.value = null
-  }
-}
-
-/**
- * 条目级批量删除/移动:带上真实进度与失败计数。
- * 有失败时进度条不收起,留住失败清单,让用户点「重试失败项」只重跑失败的那几条
- * (以前是直接收起,只剩一句「N 项失败」,想重试只能重新勾选一遍)。
- */
-async function runPerItem(
-  label: string,
-  targets: string[],
-  run: (vp: string) => Promise<unknown>,
-  onError: (vp: string, err: unknown) => void,
-): Promise<void> {
-  const state: NonNullable<typeof batch.value> = {
-    label,
-    total: targets.length,
-    done: 0,
-    failed: 0,
-    failedPaths: [],
-  }
-  batch.value = state
-  for (const vp of targets) {
-    try {
-      await run(vp)
-    } catch (e) {
-      state.failed++
-      state.failedPaths!.push(vp)
-      onError(vp, e)
-    }
-    state.done++
-  }
-  if (state.failed && state.failedPaths?.length) {
-    const failed = [...state.failedPaths]
-    state.retry = () => { void runPerItem(label, failed, run, onError) }
-  } else {
-    batch.value = null
-  }
-}
+// 批量进度与「逐项重试」的状态机在 useBrowseBatch.ts(有单测):
+// 单请求操作用 withBatchRunning,条目级用 runPerItem,失败时进度条不收起。
+const { batch, withBatchRunning, runPerItem } = useBrowseBatch()
 
 /** 删除后的「撤销」:按原路径去回收站里找回,恢复到原位置。 */
 async function undoDelete(vpaths: string[]) {
@@ -2928,6 +2935,23 @@ const conflictList = ref<string[]>([])
 const conflictMode = ref<ConflictMode>('rename')
 const conflictRemember = ref(false)
 
+// ---------- 常驻弹窗按需挂载 ----------
+// 这些弹窗此前一直挂在模板里:从不打开也要跟着 BrowseView 创建组件实例、watcher
+// 与 slot 内容。改成「首次打开才创建,之后保持挂载」——关闭动画仍由 LnModal 内部的
+// Transition 负责,观感不变;flush:'sync' 保证首次打开当帧就能挂上,不会闪一下。
+const lazySeen = reactive(new Set<string>())
+const LAZY_MODALS = [
+  'favNew', 'conflict', 'shareCode', 'shareQr', 'info',
+  'vaultImport', 'restore', 'collect', 'favPick', 'zip',
+] as const
+watch(
+  [favNewOpen, conflictOpen, shareCodeOpen, shareQrOpen, infoOpen, vaultImportOpen, restoreOpen, collectOpen, favPickOpen, zipOpen],
+  (flags) => {
+    flags.forEach((open, i) => { if (open) lazySeen.add(LAZY_MODALS[i]) })
+  },
+  { flush: 'sync' },
+)
+
 function readRememberedConflictMode(): ConflictMode | null {
   try {
     const v = localStorage.getItem(CONFLICT_KEY)
@@ -3040,6 +3064,10 @@ const showLoadMore = computed(
       <div>
         <h1 class="browse__h1" :data-testid="aggScope ? 'agg-scope-title' : undefined">{{ headTitle }}</h1>
         <p class="browse__sub">{{ headSub }}</p>
+        <span v-if="store.syncError" class="browse__syncwarn" data-testid="browse-sync-warning">
+          同步失败，仍显示上次列表
+          <LnBtn size="sm" variant="ghost" data-testid="browse-sync-retry" @click="retrySync">重试同步</LnBtn>
+        </span>
       </div>
       <div v-if="canPageWrite" class="browse__acts">
         <LnBtn variant="tonal" size="sm" icon="folder-plus" data-testid="new-folder" :disabled="creating" @click="openMkdir">新建文件夹</LnBtn>
@@ -3541,8 +3569,15 @@ const showLoadMore = computed(
       <div v-else-if="typeKind" class="tv">
         <!-- 标题与计数已上移到工具栏 / 底部统计行,内容区不再多一行。 -->
         <div class="tv__list" :class="{ 'tv__list--grid': store.mode === 'grid' }">
+          <div
+            v-if="typeWin.padTop"
+            class="browse__pad"
+            :class="{ 'browse__pad--grid': store.mode === 'grid' }"
+            :style="{ height: `${typeWin.padTop}px` }"
+            aria-hidden="true"
+          />
           <button
-            v-for="h in typeItems"
+            v-for="h in typeWindowed"
             :key="h.vpath"
             class="tvrow"
             :class="{ 'is-cur': typeRow?.vpath === h.vpath }"
@@ -3555,7 +3590,7 @@ const showLoadMore = computed(
             <span class="tvrow__thumb" :data-kind="typeKind">
               <img
                 v-if="typeThumbable && !tvThumbFailed.has(h.vpath)"
-                :src="filesApi.thumbUrl(h.vpath, 320)"
+                :src="filesApi.thumbUrl(h.vpath, typeThumbW)"
                 alt=""
                 loading="lazy"
                 decoding="async"
@@ -3572,6 +3607,13 @@ const showLoadMore = computed(
             <span class="tvrow__size">{{ fmtSize(h.size) }}</span>
             <span class="tvrow__time">{{ fmtTime(h.modTime) }}</span>
           </button>
+          <div
+            v-if="typeWin.padBottom"
+            class="browse__pad"
+            :class="{ 'browse__pad--grid': store.mode === 'grid' }"
+            :style="{ height: `${typeWin.padBottom}px` }"
+            aria-hidden="true"
+          />
         </div>
         <div v-if="typeLoading" class="tv__more"><LnSpinner /></div>
         <div v-else-if="typeItems.length && typeItems.length < typeTotal" class="tv__more">
@@ -3797,7 +3839,7 @@ const showLoadMore = computed(
     />
 
     <!-- 新建收藏夹 -->
-    <LnModal v-model="favNewOpen" title="新建收藏夹" width="380px">
+    <LnModal v-if="lazySeen.has('favNew')" v-model="favNewOpen" title="新建收藏夹" width="380px">
       <LnField label="收藏夹名称">
         <LnInput v-model="favNewName" data-testid="favfolder-new-input" :maxlength="100" @keyup.enter="submitFavCreate" />
       </LnField>
@@ -3808,7 +3850,7 @@ const showLoadMore = computed(
     </LnModal>
 
     <!-- 上传同名冲突 -->
-    <LnModal v-model="conflictOpen" title="目标文件夹已有同名文件" width="460px">
+    <LnModal v-if="lazySeen.has('conflict')" v-model="conflictOpen" title="目标文件夹已有同名文件" width="460px">
       <div class="conflict" data-testid="upload-conflict">
         <p class="conflict__lead">
           {{ conflictList.length }} 个待上传文件与当前目录重名:
@@ -3943,7 +3985,7 @@ const showLoadMore = computed(
     <FolderPickModal :open="pickMode !== null" @update:open="onPickOpen" @confirm="onPickConfirm" />
 
     <!-- 恢复位置:选回原位置或指定库内目录(单条与批量同一入口) -->
-    <LnModal v-model="restoreOpen" title="恢复位置" width="400px">
+    <LnModal v-if="lazySeen.has('restore')" v-model="restoreOpen" title="恢复位置" width="400px">
       <div class="restorepick">
         <p class="restorepick__hint">
           {{ restoreRows.length === 1 ? `「${restoreRows[0]?.name || ''}」` : `选中的 ${restoreRows.length} 项` }}恢复到哪里?
@@ -3960,11 +4002,11 @@ const showLoadMore = computed(
     </LnModal>
 
     <!-- 加入合集 -->
-    <CollectionPickModal v-model:open="collectOpen" :vpaths="collectVPaths" />
-    <FavFolderPickModal v-model:open="favPickOpen" :vpaths="favPickVPaths" />
+    <CollectionPickModal v-if="lazySeen.has('collect')" v-model:open="collectOpen" :vpaths="collectVPaths" />
+    <FavFolderPickModal v-if="lazySeen.has('favPick')" v-model:open="favPickOpen" :vpaths="favPickVPaths" />
 
     <!-- 改分享码(分享链接 /s/<code> 可自定义) -->
-    <LnModal v-model="shareCodeOpen" title="修改分享链接" width="440px">
+    <LnModal v-if="lazySeen.has('shareCode')" v-model="shareCodeOpen" title="修改分享链接" width="440px">
       <div class="sharecode">
         <p class="sharecode__hint">
           分享链接由自己定,便于记忆与分发。只能用 4~32 位字母、数字、<code>-</code> 或 <code>_</code>;留空恢复为系统生成的分享码。
@@ -3981,7 +4023,7 @@ const showLoadMore = computed(
     </LnModal>
 
     <!-- 分享二维码:服务端按 id 出图,URL 不含分享码 -->
-    <LnModal v-model="shareQrOpen" title="分享二维码" width="360px">
+    <LnModal v-if="lazySeen.has('shareQr')" v-model="shareQrOpen" title="分享二维码" width="360px">
       <div class="shareqr">
         <img v-if="shareQrSrc" class="shareqr__img" data-testid="share-qr-img" :src="shareQrSrc" alt="分享二维码">
         <p class="shareqr__hint">扫码直接打开分享链接 · {{ shareQrTarget?.name || '' }}</p>
@@ -3995,10 +4037,10 @@ const showLoadMore = computed(
     <ShareCreateModal v-model:open="shareOpen" :vpath="shareTarget.vpath" :name="shareTarget.name" />
 
     <!-- 归档预览 / 安全解压 -->
-    <ZipPreviewModal v-model:open="zipOpen" :vpath="zipTarget.vpath" :name="zipTarget.name" @done="store.refresh()" />
+    <ZipPreviewModal v-if="lazySeen.has('zip')" v-model:open="zipOpen" :vpath="zipTarget.vpath" :name="zipTarget.name" @done="store.refresh()" />
 
     <!-- 详情 -->
-    <LnModal :model-value="infoOpen" :title="infoData?.name ?? '详情'" width="420px" @update:model-value="infoOpen = $event">
+    <LnModal v-if="lazySeen.has('info')" :model-value="infoOpen" :title="infoData?.name ?? '详情'" width="420px" @update:model-value="infoOpen = $event">
       <div v-if="infoData" class="browse__info">
         <div class="browse__info-row"><span>类型</span><span>{{ infoData.isDir ? '文件夹' : '文件' }}</span></div>
         <div class="browse__info-row"><span>大小</span><span>{{ fmtSize(infoData.size) }}</span></div>
@@ -4009,7 +4051,7 @@ const showLoadMore = computed(
     </LnModal>
 
     <!-- 移入保险箱:未解锁时输入密码 -->
-    <LnModal v-model="vaultImportOpen" title="移入保险箱" width="400px">
+    <LnModal v-if="lazySeen.has('vaultImport')" v-model="vaultImportOpen" title="移入保险箱" width="400px">
       <p class="browse__deltext">
         将把 {{ vaultImportList.length }} 项移动进保险箱并加密保存,原位置不再保留。请输入保险箱密码以解锁:
       </p>
@@ -4249,7 +4291,8 @@ const showLoadMore = computed(
 /* 聚合范围:类型/搜索/全选/排序/视图/批量都在这一行;窄屏允许换行,不再溢出。 */
 .browse__head-l2--agg { flex-wrap: wrap; row-gap: var(--sp-2); min-height: 44px; }
 /* 下钻容器工具条:占工具条那一格(grid col 2 / row 1),与普通工具条同内边距,
-   这样返回键和上面的标题左对齐,不会比内容区多缩进一截。 */
+   这样返回键和上面的标题左对齐,不会比内容区多缩进一截。
+   底色与下边框必须和 .browse__head 一致——少了这条线,工具条与内容区就糊成一片。 */
 .browse__comboslot {
   grid-column: 2;
   grid-row: 1;
@@ -4257,12 +4300,18 @@ const showLoadMore = computed(
   flex-direction: column;
   min-width: 0;
   padding: 6px var(--sp-3) 2px;
+  border-bottom: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface);
 }
 .browse__head :deep(.crumbs) { flex: 1 1 auto; min-width: 120px; flex-wrap: nowrap; overflow: hidden; font-size: var(--fs-sm); white-space: nowrap; }
 
 /* 虚拟滚动的上下占位 */
 .browse__pad {
   flex: none;
+}
+/* 类型页网格态:占位要横跨整行,否则会占掉一个卡片格子。 */
+.browse__pad--grid {
+  grid-column: 1 / -1;
 }
 
 .browse__more {
@@ -4502,6 +4551,7 @@ const showLoadMore = computed(
 .browse__pagehead { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; }
 .browse__h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .browse__sub { margin: 4px 0 0; font-size: var(--fs-sm); color: var(--l-text-dim); }
+.browse__syncwarn { display: flex; align-items: center; gap: var(--sp-2); margin-top: 2px; font-size: var(--fs-sm); color: var(--l-danger); }
 .browse__acts { display: flex; align-items: center; gap: var(--sp-2); }
 /* 范围栏抽屉的开关按钮:仅窄屏出现 */
 .browse__railbtn {

@@ -75,6 +75,36 @@ test.describe('操作闭环', () => {
     await expect(page.locator('.tvrow.is-cur')).toHaveAttribute('data-type-vpath', '/lib1/a.mp4')
   })
 
+  test('类型页虚拟滚动:300 项只渲染可视窗口,End 能滚到最后一项', async ({ page }) => {
+    // 大列表:300 条,超出 VIRTUAL_MIN(120)才启用虚拟滚动
+    const many = Array.from({ length: 300 }, (_, i) => ({
+      libId: 'lib1',
+      libName: '家庭影音',
+      vpath: `/lib1/v${String(i).padStart(3, '0')}.mp4`,
+      name: `v${String(i).padStart(3, '0')}.mp4`,
+      size: 1000 + i,
+      modTime: 1_700_000_000 + i,
+      kind: 'video',
+      dir: '/lib1',
+    }))
+    await page.route('**/api/files/by-kind*', async (r) =>
+      json(r, { items: many, total: many.length, limit: 80, offset: 0, kind: 'video' }),
+    )
+    await page.goto('/#/browse?scope=type:video')
+    // 只渲染可视窗口(±overscan),不是 300 行
+    const rows = page.locator('.tvrow')
+    await expect(rows.first()).toBeVisible()
+    const rendered = await rows.count()
+    expect(rendered).toBeGreaterThan(0)
+    expect(rendered).toBeLessThan(80)
+
+    // 键盘 End:光标落到第 300 项,并且它真的被滚进视口(虚拟化后要先滚才能渲染)
+    await page.keyboard.press('End')
+    const last = page.locator('.tvrow.is-cur')
+    await expect(last).toHaveAttribute('data-type-vpath', '/lib1/v299.mp4')
+    await expect(last).toBeInViewport()
+  })
+
   test('批量删除有失败项:进度条不收起,「重试失败项」只重跑失败的那条', async ({ page }) => {
     let failOnce = true
     const deletes: string[] = []

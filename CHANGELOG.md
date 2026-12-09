@@ -1,3 +1,9 @@
+## 服务端 1.18.60 重新打包（2026-12-10）：exe 图标 + 品牌标识
+
+- **exe 文件图标**：此前 `linNasPro-server.exe` 在资源管理器 / 任务栏里是 Go 默认的空白图标（托盘图标虽有，但那是运行期 `LoadImageW` 加载的内嵌 ICO，不是 PE 资源）。现在新增 `server/tools/genrsrc`——纯标准库、离线可用的 COFF 资源对象生成器，把 `assets/linNasPro.ico` 打包成 `server/rsrc_windows_amd64.syso`（`.rsrc$01` 目录树 + `.rsrc$02` 六个尺寸 16/24/32/48/64/128 的 32bpp 图像，数据项用 `ADDR32NB` 重定位），Go 链接器按 `-H windowsgui` 构建时自动并入 `.rsrc` 段。校验：`TestRsrcObjectWellFormed` 解析 syso 的 COFF 头 / 段表 / 组图标条目，尺寸与 ICO 目录必须一一对应；成品 exe 用 `ExtractAssociatedIcon` 取出 32×32 图标比对。
+- **README 品牌标识**：`docs/brand/linNasPro-logo-256.png`（与 `server/assets/app-icon.png` 同源，居中裁方后缩放到 256/64px）作为 README 右上角图标。
+- **产物**：`release/linNasPro-server-1.18.60-windows-amd64.exe` 同版本重打（内容为 1.18.60 源码 + 图标资源），SHA256 见同名 `.sha256`。
+
 ## 服务端 1.18.57（2026-12-10）
 
 - **转码播放/下载现在带字幕了**：mkv 等容器内嵌软字幕此前在转码路径（mkv 无法直接流式播放时）被 ffmpeg 直接丢掉，转码出的 mp4 下载后无字幕。现在 `streamVideo` 加 `-map 0:s? -c:s mov_text`，内嵌字幕随转码进入 mp4，下载的文件（VLC 等外部播放器）能直接显示；无字幕轨的视频不受影响（`?` 可选映射）。浏览器页内播放仍走 `/api/subtitle` 的 WebVTT 轨（Chrome 不渲染 mp4 内嵌字幕，两条路互补）。转码缓存键升 v2，旧的无字幕缓存自然失效重新生成。回归：`transcode_subtitle_test.go`（mkv 内嵌 srt → 转码产物 ffprobe 验 mov_text 字幕流）。
@@ -56,6 +62,42 @@
 - **保险箱系列连播**：`seriesQueueOf()` 按系列内顺序取音视频条目组播放队列，点任一集即从该集起播、播完自动下一条，上一集/下一集就是系列内前后项（此前只按同目录兄弟文件组队列，跨目录的系列播完就停）；系列里点图片则整组交给看图页左右滑。
 - **进程被杀后回到原处**：文件页保存当前 vpath（`MainActivity.onSaveInstanceState` + `FileTabController.restorePath`，libs 到位后重建库与逐级面包屑再 `loadDir()`），保险箱保存所在子目录（`VaultActivity.STATE_VAULT_PATH`）。只记路径不记密码，解锁口径不变。
 - **护栏**：新增 `ThumbLoaderGuardTest`（热点 5 文件必须走 `loadThumb`、`ImageLoader` 必须有内存缓存上限）、`ThumbRequestSizeTest` 4 例、`VaultSeriesLogicTest` 新增系列队列 2 例；全套单测通过。
+
+## Web 2.5.29 / 服务端 1.18.60（2026-12-10）
+
+目录静默同步的两个真缺陷：大目录翻页被砍、网络抖动整页报错。
+
+- **静默同步把翻过的页砍掉，还静默丢选中**：`refresh({ silent: true })` 原来一律 `entries = r.entries`，请求只取首页 2000 条。目录 3000 项、点过「继续加载」后，下一次轮询就把列表打回 2000，紧接着按首页名字集清选中——后 1000 项的选中被无声删掉，批量移动/删除少做了却没提示。现在 silent 按 `Math.max(LS_PAGE, 已加载条数)` 请求；服务端若仍限制单页条数则保留已加载尾部，选中按合并后的列表清理。
+- **一次网络抖动把整页换成「目录读取失败」**：catch 原来无条件 `exists = false; entries = []`，模板 `v-else-if="!store.exists"` 直接渲染 LnErrorState。现在 silent 失败只记 `syncError`，列表原样保留，页头给一条「同步失败，仍显示上次列表」+ 重试按钮；下一次成功自动清除。非静默刷新（导航、手动重试）仍是整页错误态，行为不变。
+- **轮询降频 + 退避**：4s → 10s；失败按 8/16/32s 退避；后台标签页不发请求，回前台立即刷一次。
+- **总览缓存不再被轮询打掉**：`invalidateOverview()` 只在非 silent 刷新时调用。原来每 4 秒清一次 5s TTL，左栏/页头会反复重取 `/api/overview`。
+- **回归**：单测 +6（`browse.test.ts`：翻页保留、尾部合并、选中保留、失败不清屏、告警清除、缓存失效），e2e +1（`browse-sync.spec.ts`：失败保留列表 + 轻提示 + 恢复后消失）。Vitest **68 文件 484 例**、`vue-tsc -b`、全量 e2e **237 例全绿**。
+- **产物**：`release/linNasPro-server-1.18.60-windows-amd64.exe`（subsystem=2，sha256 `4eda11a7…44e4a7`，二进制内已核到 `index-BBcatdU1.js` 与 `BrowseView-DcjKM1VG.js`）。
+
+## Web 2.5.28 / 服务端 1.18.59（2026-12-10）
+
+下钻工具条分隔线 + 文件分享两态重做。
+
+- **下钻工具条丢了分隔线**：上一批把下钻工具条从页头挪到「工具条那一格」时，只搬了内容没搬样式——`.browse__head` 有 `border-bottom` 与 `--l-surface` 底色，`.browse__comboslot` 没有，于是工具条与内容区糊成一片。补齐后两者视觉完全一致。
+- **文件分享列表：五个文字按钮把行挤成三行**。根因是行用 `grid-template-columns: 30px 1.2fr auto 2fr auto`，而勾选框存在时子项有 6 个——操作列落进隐式列，宽度只剩几十像素，五个「复制 / 二维码 / 改码 / 统计 / 撤销」竖成一摞，名称和字段同时被压成「家…」。现在改成两行式 flex 行：第一行名称 + 右侧图标操作（5×28px，带 `title` / `aria-label`），第二行来源 · 状态 · 有效期/下载/访问；不再有隐式列，也不再靠省略号糊过去。
+- **文件分享网格：按钮同样挤成一条，且满屏红框**。改成「顶部一行（勾选 + 状态标）→ 图标 → 名称 → 元信息 → 分隔线 → 操作」：勾选与状态标不再绝对定位压住图标；复制保留文字（主操作），其余四个纯图标；撤销只把图标染危险色，四张卡同时挂红框会把整页衬得像告警面板。
+- **契约不变**：`share-card-copy/qr/edit/stats/revoke/thumb`、`.sharecard__check`、`.sharecard__status` 全部保留，`browse-aggregate-consistency` / `aggregate` / `combo` 三套 61 例原样通过。
+- **回归**：Vitest 68 文件 478 例、`vue-tsc -b`、全量 e2e **236 例全绿**。
+- **产物**：`release/linNasPro-server-1.18.59-windows-amd64.exe`（subsystem=2，sha256 `848a9357…94e4`，二进制内已核到 `index-DWyCUVNj.js` 与 `BrowseView-TdMHhRmQ.js`）。
+
+## Web 2.5.27 / 服务端 1.18.58（2026-12-10）
+
+「整个我的文件」第四批：规模性能；另修一处下钻标题层级回归。
+
+- **下钻时页面标题仍是「我的收藏 / 我的合集」**：上一批为了让下钻时也有标题，把整块页头让给了 ComboView 的 Teleport 槽，结果收藏夹名 / 合集名直接顶替了页面标题——用户进了容器就不知道自己在哪个范围。现在页头常驻（`h1` 恒为范围名），下钻工具条独立占「工具条那一格」（`grid-column: 2 / row 1`），容器名在里面降为 `h2` 次级标题，与返回键、操作、分类同排。`combo.spec.ts` 两条用例加了门禁：`agg-scope-title` 必须是范围名、`combo-title` 必须是 `H2` 且在 `#browse-combo-slot` 内、整页只有一个 `h1`。
+
+- **按类型页虚拟滚动**：类型页此前一次渲染全部已加载条目（每次 80，「加载更多」还会继续追加），每行都挂一张 320px 缩略图，翻到几百项就开始掉帧。现在复用文件列表那套窗口数学（`virtualWindow`，阈值 `VIRTUAL_MIN=120`），只渲染可视区 ± overscan，上下用等高占位撑起滚动高度；缩略图请求量随之被自然限流，不再需要额外并发闸门。键盘 `End` 落到第 300 项时会先按行高把目标行滚进窗口再定位（`ensureTypeRendered`）。
+- **列表态缩略图按显示尺寸取图**：列表行只显示 34px 小图，却一直拉 320px；改成列表 96px（2x DPR）、网格 320px。同屏几十行时省下的解码与带宽很实在。
+- **常驻弹窗按需挂载**：新建收藏夹 / 上传冲突 / 修改分享链接 / 分享二维码 / 详情 / 移入保险箱 / 恢复位置 / 合集选择 / 收藏夹选择 / Zip 预览这 10 个弹窗此前一直挂在模板里，从不打开也要跟着 BrowseView 建组件实例与 watcher。改成「首次打开才创建，之后保持挂载」——关闭动画仍由 `LnModal` 内部的 `Transition` 负责，观感不变。
+- **抽出 `useComboDrill`**：下钻状态从 `ref` + 回填 watcher 改为**从 URL 派生**的 computed，URL 成为唯一真相，彻底消掉「scope watch 先清空、drill watch 再装回」的声明顺序依赖（挪一下 watch 就会刷新丢下钻）。`enter/close` 的 back-vs-replace 语义与名字回填一并搬进去，8 例单测覆盖深链、非法参数、后退、改名。
+- **抽出 `useBrowseBatch`**：批量进度与「失败项逐项重试」的状态机独立成模块，6 例单测覆盖不确定态、失败不收起、只重跑失败项、重试再失败时清单收窄。
+- **顺带修掉一个网格行高测量漏洞**：切到网格视图时此前从未重新量行高（只在条目数变化与窗口 resize 时量），`itemH` 停留在列表的 54px，导致虚拟滚动的总高度算短、滚动条撒谎。现在切视图也会重新测量。
+- **回归**：Vitest **68 文件 478 例**（+2 文件 +14 例）、`vue-tsc -b`、全量 e2e **236 例全绿**（新增 1 条：300 项时只渲染可视窗口且 `End` 能到最后一项；`performance.spec.ts` 的网格用例改成按真实可滚高度滚动，不再写死 24000px——那个像素值正是靠上面那个测量漏洞才成立的）。服务端代码未变，1.18.58 只是因 UI 内嵌重新出包（1.18.57 是并行会话的转码字幕发版，未覆盖）。产物 `release/linNasPro-server-1.18.58-windows-amd64.exe`（subsystem=2，sha256 `2d754d85…08e3`，二进制内已核到 `index-DFmbJEkN.js` 与 `BrowseView-DvlaOrTr.js`）。
 
 ## Web 2.5.26 / 服务端 1.18.56（2026-12-09）
 
