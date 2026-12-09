@@ -1,3 +1,16 @@
+## 服务端 1.18.49 / Web 2.5.18 / Android 2.4.32（2026-12-09）
+
+- **安全：/api/ 公开接口补齐中间件链**：Go ServeMux 最长前缀优先，`/api/pair`、`/api/share/{id}`、`/api/inbox/{id}` 这些更具体的 pattern 一直绕过了 `/api/` 那层，过去没有限流、访问日志、审计与设备记录。新增 `publicAPI()`（`rateLimit → auditLog → recordDevice → logRequests`，刻意不加 `withToken`，配对/分享必须免凭据），公开接口与 WebDAV 全部接入（WebDAV 的限流放在鉴权之前，匿名洪水也挡住）。
+- **安全：query token 只对安全方法生效**：`withToken` 以前 GET/POST 都认 `?token=`，写操作因此可被跨站页面直接触发，绕过「媒体 Cookie 只给 GET/HEAD」的 CSRF 边界；现在只有 GET/HEAD 接受 query token。
+- **安全：禁用账号的旧会话立即失效**：`authStore.Get` 与 `authorize` 增加 `userDisabled` 检查（不删会话——重新启用可恢复，符合「禁用＝临时停权」）；`UserID` 为空的全局口令/开放模式不受影响。回归 `disabled_session_test.go`。
+- **回收站策略前后端对齐**：`/api/counts` 增 `trashRetentionDays` / `trashMaxMB`，回收站页面不再写死 30 天，按管理员设置显示剩余天数与容量；`0` 表示不自动清理。老配置文件没有 `trashMaxMB` 键时按 0（不限制）解释，避免升级后超 10GB 内容被自动淘汰。
+- **Web 媒体库：图片「文件夹视图」收起失败修复**：①判列数只在有网格时生效，分组默认收起时拿不到网格、`gridCols` 恒为 5，宽屏收起后只铺半行；②「加载更多」会把分组从 `collapsed` 里删掉，滚动哨兵随即又触发下一页，等于刚点收起就被自动展开。现按行宽实测列数（带首帧兜底，要求卡宽/行宽 ≥60px），并去掉自动展开；`userCollapsed` 与 `load(reset)` 一起复位。
+- **Web 页内播放增强**：视频页内播放支持断点续播（本地与服务端取较新）、外挂字幕、进度条悬停画面预览（`useVideoExtras.ts`）；图片查看支持滚轮/双指缩放（指针锚点）、拖拽、双击放大、相邻预取与淡入（`useImageStage.ts`）；音乐列表改为读取同目录 cover/folder/front/album 封面，取不到回退黑胶。
+- **Web 多选条与回收站文案抽离**：`selBar.ts` 定义多选条自定义动作类型（SFC `<script setup>` 不能导出类型），`trashPolicy.ts` 输出保留策略文案；聚合视图（收藏/合集/分享/回收站）动作按范围注入。
+- **保险箱**：新增 `/api/vault/series/cover`、`/api/vault/series/reorder` 与重复文件扫描 `/api/vault/dupes`、`/api/vault/dupes/scan`（存储空间分析读不到加密容器，需解锁态逐容器解密算哈希），页面提供对应入口。
+- **Android 扫码配对收尾**：新增 `ScannedPairing`（会话三元组 + 强制改密 + 多用户标记 + 加密会话元数据整体写入；二维码指纹在切换 baseUrl 前校验并固定；顺序：claim 成功 → 校验指纹 → 切地址 → 写会话，避免旧 token 流向新服务器），`TlsTrust` 增一次性信任管理器（只认二维码声明指纹，不读写全局 TOFU）。
+- 回归：`go vet` / `go test ./...` 全绿（新增 `webdav_test.go` 101 行、`disabled_session_test.go`、`public_rate_limit_test.go`、`vault_dupes_test.go`、`devices_persist_test.go`）；Vitest 61 文件 429 例全绿；Android 全量单测通过。
+
 ## 服务端 1.18.48 / Web 2.5.17（2026-12-09）
 
 - **mkv 等容器内嵌软字幕现在能显示了**：此前 `/api/subtitle` 只列视频同目录的外部字幕文件，内嵌在 mkv/mp4 里的软字幕轨既不列出、转码成 mp4 时也被丢弃——「下载的 anime 是内嵌字幕，浏览器里播就没了」。现在 Web 端 `subtitleList()` 带 `embedded=1`，服务端用 ffprobe 探测内嵌字幕轨逐条列出，播放时经 `/api/subtitle/content?vpath=...&track=N` 用 ffmpeg 抽出该轨转成 WebVTT（抽取结果按文件身份+轨道序号缓存，重复播放不再跑 ffmpeg）。Web 与 Android 播放器的字幕轨菜单自动多出这些轨；Android 暂不传 `embedded=1`（它直接播原文件、内嵌字幕原生渲染，避免与 VTT 轨叠加重复），后续需要时再开启。回归：`server/subtitle_test.go` 两例（探测→列出→抽取 WebVTT 全链路；无内嵌轨不凭空多出轨道；非法序号 400）。
