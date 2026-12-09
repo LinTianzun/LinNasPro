@@ -1,1 +1,0 @@
-import{d as n,c as a,z as s,k as t}from"./index-CHda2Nt9.js";import{_ as r}from"./LnBtn-BOIrMZ8z.js";const o=n({__name:"LnSpinner",props:{size:{default:22}},setup(e){return(i,p)=>(t(),a("span",{class:"ln-spinner",style:s({width:`${e.size}px`,height:`${e.size}px`}),"aria-label":"加载中"},null,4))}}),d=r(o,[["__scopeId","data-v-da02dd1f"]]);export{d as L};

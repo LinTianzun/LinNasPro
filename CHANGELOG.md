@@ -1,3 +1,7 @@
+## 服务端 1.18.48 / Web 2.5.17（2026-12-09）
+
+- **mkv 等容器内嵌软字幕现在能显示了**：此前 `/api/subtitle` 只列视频同目录的外部字幕文件，内嵌在 mkv/mp4 里的软字幕轨既不列出、转码成 mp4 时也被丢弃——「下载的 anime 是内嵌字幕，浏览器里播就没了」。现在 Web 端 `subtitleList()` 带 `embedded=1`，服务端用 ffprobe 探测内嵌字幕轨逐条列出，播放时经 `/api/subtitle/content?vpath=...&track=N` 用 ffmpeg 抽出该轨转成 WebVTT（抽取结果按文件身份+轨道序号缓存，重复播放不再跑 ffmpeg）。Web 与 Android 播放器的字幕轨菜单自动多出这些轨；Android 暂不传 `embedded=1`（它直接播原文件、内嵌字幕原生渲染，避免与 VTT 轨叠加重复），后续需要时再开启。回归：`server/subtitle_test.go` 两例（探测→列出→抽取 WebVTT 全链路；无内嵌轨不凭空多出轨道；非法序号 400）。
+
 ## 服务端 1.18.47（2026-12-09）
 
 - **全局单文件上传上限（可配置，默认不限制）**：此前单文件大小只有磁盘水位与对话空间配额两道闸，库上传无上限、配置里也没有开关。新增 `Config.MaxFileMB`（`maxFileMB`，默认 0 = 不限制，升级不受影响）：`handleUploadInit` 按声明大小拦截（400「单文件超过上限 %d MB」），`handleUploadComplete` 再按 `.part` 实际落盘大小复核（兜住「声明后改小」与未声明大小的绕过，413）；管理员在设置页读写（clamp 0–100 TB）。对话空间附件仍走 `spaceMaxFileMB`，互不影响。

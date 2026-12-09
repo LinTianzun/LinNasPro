@@ -153,5 +153,7 @@ export function playbackRecent(limit = 20): Promise<{ items: PlaybackInfo[] }> {
 }
 
 export function subtitleList(vpath: string): Promise<SubTrack[]> {
-  return api(`/api/subtitle?vpath=${encodeURIComponent(vpath)}`)
+  // embedded=1:一并列出容器内嵌软字幕轨(mkv/mp4 等),由服务端 ffprobe 探测;
+  // Android 暂不传(它直接播原文件、内嵌字幕原生渲染,避免与 VTT 轨叠加重复)。
+  return api(`/api/subtitle?vpath=${encodeURIComponent(vpath)}&embedded=1`)
 }

@@ -2,12 +2,18 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha1"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 func isSubExt(ext string) bool {
@@ -25,7 +31,63 @@ type subTrack struct {
 	URL   string `json:"url"`
 }
 
-// handleSubtitleList returns the subtitle tracks found next to a video.
+// embeddedSubCache 缓存「某视频内嵌字幕轨」的探测结果,键含路径/大小/修改时间,
+// 避免每次列字幕都跑一遍 ffprobe(与 pixFmtCache 同思路)。
+var embeddedSubCache = struct {
+	sync.Mutex
+	m map[string][]subTrack
+}{m: map[string][]subTrack{}}
+
+// probeEmbeddedSubs 用 ffprobe 列出容器内嵌的软字幕轨(mkv/mp4/mov 等)。
+// ffprobe 缺失或探测失败时返回 nil(调用方回退到「无内嵌字幕」)。
+// 轨道序号 i 对应 ffmpeg 的 -map 0:s:i(按字幕流出现顺序编号)。
+func probeEmbeddedSubs(vp, abs string) []subTrack {
+	fp := findFFprobe()
+	if fp == "" {
+		return nil
+	}
+	cmd := exec.Command(fp, "-v", "error", "-select_streams", "s",
+		"-show_entries", "stream=index:stream_tags=language,title",
+		"-of", "json", abs)
+	cmd.SysProcAttr = hiddenProcAttr()
+	var out, errb bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &errb
+	if err := cmd.Run(); err != nil {
+		log.Printf("探测内嵌字幕失败: %v", strings.TrimSpace(errb.String()))
+		return nil
+	}
+	var probed struct {
+		Streams []struct {
+			Index int    `json:"index"`
+			Lang  string `json:"language"`
+			Title string `json:"title"`
+		} `json:"streams"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &probed); err != nil || len(probed.Streams) == 0 {
+		return nil
+	}
+	tracks := make([]subTrack, 0, len(probed.Streams))
+	for i, st := range probed.Streams {
+		label := st.Title
+		if label == "" {
+			label = st.Lang
+		}
+		if label == "" {
+			label = fmt.Sprintf("字幕 %d", i+1)
+		}
+		tracks = append(tracks, subTrack{
+			Label: label,
+			Lang:  st.Lang,
+			Name:  fmt.Sprintf("(内嵌) %s", label),
+			URL:   "/api/subtitle/content?vpath=" + url.PathEscape(vp) + "&track=" + fmt.Sprint(i),
+		})
+	}
+	return tracks
+}
+
+// handleSubtitleList returns the subtitle tracks found next to a video,
+// plus embedded subtitle tracks inside the container (mkv/mp4/mov 等)。
 // GET /api/subtitle?vpath=/lib1/movie.mkv
 func (s *Server) handleSubtitleList(w http.ResponseWriter, r *http.Request) {
 	vp := r.URL.Query().Get("vpath")
@@ -76,6 +138,20 @@ func (s *Server) handleSubtitleList(w http.ResponseWriter, r *http.Request) {
 			URL:   "/api/subtitle/content?vpath=" + url.PathEscape(subvp),
 		})
 	}
+	// 内嵌软字幕轨:探测结果按文件身份缓存;无 ffprobe / 无内嵌轨时为空。
+	if info, serr := os.Stat(abs); serr == nil {
+		key := fmt.Sprintf("%s|%d|%d", strings.ToLower(abs), info.Size(), info.ModTime().UnixNano())
+		embeddedSubCache.Lock()
+		cached, ok := embeddedSubCache.m[key]
+		embeddedSubCache.Unlock()
+		if !ok {
+			cached = probeEmbeddedSubs(vp, abs)
+			embeddedSubCache.Lock()
+			embeddedSubCache.m[key] = cached
+			embeddedSubCache.Unlock()
+		}
+		tracks = append(tracks, cached...)
+	}
 	writeJSON(w, 200, tracks)
 }
 
@@ -116,8 +192,11 @@ func isAllDigits(s string) bool {
 	return true
 }
 
-// handleSubtitleContent converts a subtitle file to WebVTT.
-// GET /api/subtitle/content?vpath=/lib1/movie.zh.srt
+// handleSubtitleContent serves one subtitle track as WebVTT:
+//   - 外部字幕文件(?vpath=xxx.srt):转换同目录文件(既有行为);
+//   - 内嵌字幕轨(?vpath=xxx.mkv&track=0):ffmpeg 从容器里抽出该轨。
+// 抽取结果按「文件身份 + 轨道序号」缓存到数据目录,重复播放不再跑 ffmpeg。
+// GET /api/subtitle/content?vpath=/lib1/movie.mkv&track=0
 func (s *Server) handleSubtitleContent(w http.ResponseWriter, r *http.Request) {
 	vp := r.URL.Query().Get("vpath")
 	_, abs, err := s.cfg.Resolve(vp)
@@ -127,6 +206,10 @@ func (s *Server) handleSubtitleContent(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.inVault(abs) {
 		writeErr(w, 403, "请通过「隐私保险箱」访问")
+		return
+	}
+	if track := r.URL.Query().Get("track"); track != "" {
+		s.serveEmbeddedSub(w, r, vp, abs, track)
 		return
 	}
 	ext := fileExt(abs)
@@ -152,7 +235,7 @@ func (s *Server) handleSubtitleContent(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(srtToVTT(string(raw))))
 		return
 	}
-	// ass/ssa: ask ffmpeg to convert to WebVTT
+	// ass/ssa:ask ffmpeg to convert to WebVTT
 	ff := findFFmpeg()
 	if ff == "" {
 		writeErr(w, 503, "未安装 ffmpeg,无法转换该字幕")
@@ -168,4 +251,54 @@ func (s *Server) handleSubtitleContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Write(out.Bytes())
+}
+
+// serveEmbeddedSub 从容器视频里抽出第 idx 条内嵌字幕轨,转成 WebVTT 输出。
+// 抽取走 srt 中转(与外部 ass 文件同一条转换链),结果缓存到
+// 数据目录 subtitle-cache/,键含路径/大小/修改时间/轨道序号。
+func (s *Server) serveEmbeddedSub(w http.ResponseWriter, r *http.Request, vp, abs, track string) {
+	idx := 0
+	if _, err := fmt.Sscanf(track, "%d", &idx); err != nil || idx < 0 {
+		writeErr(w, 400, "字幕轨序号无效")
+		return
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		writeErr(w, 404, "视频不存在")
+		return
+	}
+	keyRaw := fmt.Sprintf("%s|%d|%d|s%d", strings.ToLower(vp), info.Size(), info.ModTime().UnixNano(), idx)
+	sum := sha1.Sum([]byte(keyRaw))
+	cacheKey := hex.EncodeToString(sum[:])
+	dir := filepath.Join(s.cfg.DataDir, "subtitle-cache")
+	final := filepath.Join(dir, cacheKey+".vtt")
+	if cached, rerr := os.ReadFile(final); rerr == nil {
+		w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Write(cached)
+		return
+	}
+	ff := findFFmpeg()
+	if ff == "" {
+		writeErr(w, 503, "未安装 ffmpeg,无法抽取内嵌字幕")
+		return
+	}
+	// -map 0:s:idx 只取第 idx 条字幕流;不重编码视频,抽取是纯流复制,很快。
+	cmd := exec.Command(ff, "-v", "error", "-nostdin", "-i", abs,
+		"-map", "0:s:"+fmt.Sprint(idx), "-c:s", "srt", "-f", "srt", "pipe:1")
+	cmd.SysProcAttr = hiddenProcAttr()
+	var out, errb bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &errb
+	if err := cmd.Run(); err != nil || out.Len() == 0 {
+		writeErr(w, 500, "抽取内嵌字幕失败: "+strings.TrimSpace(errb.String()))
+		return
+	}
+	vtt := srtToVTT(out.String())
+	if err := os.MkdirAll(dir, 0o755); err == nil {
+		_ = os.WriteFile(final, []byte(vtt), 0o644)
+	}
+	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Write([]byte(vtt))
 }
