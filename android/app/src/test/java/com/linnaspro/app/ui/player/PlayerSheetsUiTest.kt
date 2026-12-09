@@ -85,16 +85,22 @@ class PlayerSheetsUiTest {
             PlayerSettingsSheet(
                 seekStepSec = 10,
                 gestureSens = 1,
+                brightSens = 1,
+                longPressIdx = 1,
                 subtitleScale = 1,
                 subtitleBg = 1,
                 onSeekStep = {},
                 onGestureSens = {},
+                onBrightSens = {},
+                onLongPressIdx = {},
                 onSubtitleScale = {},
                 onSubtitleBg = {},
                 onClose = {},
             )
         }
         compose.onNodeWithText("播放设置").assertIsDisplayed()
+        compose.onNodeWithText("亮度灵敏度").assertIsDisplayed()
+        compose.onNodeWithText("长按临时倍速").assertIsDisplayed()
         assertTrue(true)
     }
 }

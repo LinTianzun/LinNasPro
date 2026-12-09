@@ -18,6 +18,7 @@ internal class PlayerGestureController(
     private val videoWidth: () -> Int,
     private val videoHeight: () -> Int,
     private val sensitivity: () -> Float,
+    private val brightSensitivity: () -> Float,
     private val startVolume: () -> Int,
     private val maxVolume: () -> Int,
     private val setVolume: (Int) -> Unit,
@@ -95,7 +96,7 @@ internal class PlayerGestureController(
                     }
 
                     2 -> { // 亮度
-                        val nb = brightnessTarget(touchStartBright, dy, areaH, sensitivity())
+                        val nb = brightnessTarget(touchStartBright, dy, areaH, brightSensitivity())
                         setBrightness(nb)
                         onHint("亮度 ${(nb * 100).toInt()}%")
                     }

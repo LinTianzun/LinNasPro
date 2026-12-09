@@ -57,6 +57,10 @@
     <string name="player_settings_seek_step">Seek step</string>
     <string name="player_settings_sens_hint">How fast volume and brightness change while sliding</string>
     <string name="player_settings_sensitivity">Gesture sensitivity</string>
+    <string name="player_settings_bright_sens">Brightness sensitivity</string>
+    <string name="player_settings_bright_hint">Separate from volume: vertical swipes on the left half follow this setting</string>
+    <string name="player_settings_longpress">Long-press speed</string>
+    <string name="player_settings_longpress_hint">Temporary speed while holding the video; restores on release</string>
     <string name="player_settings_subsize_hint">Applies to embedded and external subtitle tracks</string>
     <string name="player_settings_subtitle_size">Subtitle size</string>
     <string name="player_settings_title">Playback settings</string>

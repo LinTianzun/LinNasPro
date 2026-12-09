@@ -105,6 +105,12 @@ internal fun gestureSensLabels(): List<String> = listOf(
 )
 internal val GESTURE_SENS_FACTORS = listOf(0.6f, 1f, 1.6f)
 
+/** 长按临时倍速档位(倍率)。1.0x 不算「加速」,所以从 1.5x 起。 */
+internal val LONG_PRESS_SPEED_FACTORS = listOf(1.5f, 2f, 3f, 4f)
+
+/** 长按倍速选项文案(1.5x / 2x / 3x / 4x 直接是数字,不走 i18n)。 */
+internal fun longPressSpeedLabels(): List<String> = LONG_PRESS_SPEED_FACTORS.map { "${it}x".replace(".0x", "x") }
+
 /** 字幕字号档位文案与相对字号(PlayerView.subtitleView 的 fractionalTextSize)。 */
 internal val SUBTITLE_SCALE_OPTIONS = listOf("small", "mid", "large")
 
@@ -825,10 +831,14 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
 internal fun ColumnScope.PlayerSettingsSections(
     seekStepSec: Int,
     gestureSens: Int,
+    brightSens: Int,
+    longPressIdx: Int,
     subtitleScale: Int,
     subtitleBg: Int,
     onSeekStep: (Int) -> Unit,
     onGestureSens: (Int) -> Unit,
+    onBrightSens: (Int) -> Unit,
+    onLongPressIdx: (Int) -> Unit,
     onSubtitleScale: (Int) -> Unit,
     onSubtitleBg: (Int) -> Unit,
 ) {
@@ -847,6 +857,22 @@ internal fun ColumnScope.PlayerSettingsSections(
         onSelect = onGestureSens,
     )
     SettingHint(stringResource(R.string.player_settings_sens_hint))
+
+    SectionTitle(stringResource(R.string.player_settings_bright_sens))
+    SegmentRow(
+        options = gestureSensLabels(),
+        selected = clampSettingIndex(brightSens, GESTURE_SENS_OPTIONS.size, 1),
+        onSelect = onBrightSens,
+    )
+    SettingHint(stringResource(R.string.player_settings_bright_hint))
+
+    SectionTitle(stringResource(R.string.player_settings_longpress))
+    SegmentRow(
+        options = longPressSpeedLabels(),
+        selected = clampSettingIndex(longPressIdx, LONG_PRESS_SPEED_FACTORS.size, 1),
+        onSelect = onLongPressIdx,
+    )
+    SettingHint(stringResource(R.string.player_settings_longpress_hint))
 
     SectionTitle(stringResource(R.string.player_settings_subtitle_size))
     SegmentRow(
@@ -881,10 +907,14 @@ private fun SettingHint(text: String) {
 fun PlayerSettingsSheet(
     seekStepSec: Int,
     gestureSens: Int,
+    brightSens: Int,
+    longPressIdx: Int,
     subtitleScale: Int,
     subtitleBg: Int,
     onSeekStep: (Int) -> Unit,
     onGestureSens: (Int) -> Unit,
+    onBrightSens: (Int) -> Unit,
+    onLongPressIdx: (Int) -> Unit,
     onSubtitleScale: (Int) -> Unit,
     onSubtitleBg: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -901,10 +931,14 @@ fun PlayerSettingsSheet(
             PlayerSettingsSections(
                 seekStepSec = seekStepSec,
                 gestureSens = gestureSens,
+                brightSens = brightSens,
+                longPressIdx = longPressIdx,
                 subtitleScale = subtitleScale,
                 subtitleBg = subtitleBg,
                 onSeekStep = onSeekStep,
                 onGestureSens = onGestureSens,
+                onBrightSens = onBrightSens,
+                onLongPressIdx = onLongPressIdx,
                 onSubtitleScale = onSubtitleScale,
                 onSubtitleBg = onSubtitleBg,
             )
@@ -1048,10 +1082,14 @@ fun PlayerLandSheet(
                     PlayerSettingsSections(
                         seekStepSec = ui.seekStepSec,
                         gestureSens = ui.gestureSens,
+                        brightSens = ui.brightSens,
+                        longPressIdx = ui.longPressIdx,
                         subtitleScale = ui.subtitleScale,
                         subtitleBg = ui.subtitleBg,
                         onSeekStep = { onSetting(0, it) },
                         onGestureSens = { onSetting(1, it) },
+                        onBrightSens = { onSetting(4, it) },
+                        onLongPressIdx = { onSetting(5, it) },
                         onSubtitleScale = { onSetting(2, it) },
                         onSubtitleBg = { onSetting(3, it) },
                     )

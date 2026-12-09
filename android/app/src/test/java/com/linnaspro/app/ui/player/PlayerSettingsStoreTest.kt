@@ -20,6 +20,35 @@ class PlayerSettingsStoreTest {
     }
 
     @Test
+    fun brightnessSensitivityIsIndependentOfVolume() {
+        val (prefs, s) = store()
+        // 体积默认同为「中」,把亮度调低不应影响音量倍率
+        s.setBrightSens(0, persist = true)
+        assertEquals(0.6f, s.brightFactor, 0.0001f)
+        assertEquals(1f, s.sensFactor, 0.0001f)
+        // 重新加载后仍然分离
+        val s2 = PlayerSettingsStore(prefs)
+        s2.load()
+        assertEquals(0, s2.brightSens)
+        assertEquals(0.6f, s2.brightFactor, 0.0001f)
+        assertEquals(1, s2.gestureSens)
+    }
+
+    @Test
+    fun longPressSpeedFactorPersistsAndClamps() {
+        val (prefs, s) = store()
+        assertEquals(2f, s.longPressFactor, 0.0001f) // 默认 2x
+        assertEquals(3, s.setLongPressIdx(3, persist = true)) // 4x
+        assertEquals(4f, s.longPressFactor, 0.0001f)
+        // 越界回落到默认档
+        assertEquals(1, s.setLongPressIdx(9, persist = true))
+        assertEquals(2f, s.longPressFactor, 0.0001f)
+        val s2 = PlayerSettingsStore(prefs)
+        s2.load()
+        assertEquals(1, s2.longPressIdx)
+    }
+
+    @Test
     fun outOfRangeFallsBackToDefaultAndPersists() {
         val (prefs, s) = store()
         s.setSeekStep(30, persist = true)

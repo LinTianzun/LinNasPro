@@ -28,9 +28,9 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | 1.18.53 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.38（versionCode 249） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.24 | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.18.54 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 2.4.39（versionCode 250） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.25 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
 
@@ -105,6 +105,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
 - **聚合列表分页是可选的**：`GET /api/favorites|collections|shares|trash` 的 `limit/offset` 不传时必须保持老响应形状（回收站仍是裸数组），传了才带 `total/offset/limit`；前端分页封装同时兼容裸数组与 `{items}`。写 e2e mock 时要匹配带查询串的 URL（收藏/合集/回收站用 `**/api/xxx*`，分享用 `/\/api\/shares(?:\?|$)/` 正则，别把 `/api/shares/qr`、`/api/shares/update` 一起吃掉）。
 - **目录深链与 hash 路由**：文件浏览的 `?lib=&path=` 由 `browseRoute.ts` 统一归一，进入目录写 URL（push，留历史），面包屑/左栏/定位用 `setDirQuery()`（replace，不留重复历史），聚合/类型/下钻各自接管 query。e2e 读 query 必须从 `location.hash` 里 `?` 之后解析——Vue Router 是 hash 模式，`new URL(page.url()).searchParams` 永远是空的。
 - **聚合筛选与三态**：`q/kind/lib/from/to` 已下沉服务端，`total/offset/limit` 在「分页或筛选」任一情况都下发；前端缓存键必须带筛选快照（`aggQueryKey`），首次加载失败才用整块错误态，已有数据时失败保留列表并给内联错误条，`aggViewRows` 在这段时间跳过没生效的筛选。新状态标统一走 `AggStatusTag.vue`（图标 + 文案 + 语义色 + `data-status`），别再在卡片里手写带色 chip。
+- **状态标与扁平约束（第二批后）**：库卡/文件卡的离线、只读、介质类型、隐藏都走 `AggStatusTag`——需要定位（如封面右上角）就给组件加 `class` 覆写 `position`，别复制一份外观；`mediaType` 为 `Unspecified` 不渲染。悬停与选中态一律「描边 + 底色 + `outline`」，不要再加 `box-shadow`（`LibraryGrid` / `FileEntry` / `FileToolbar` 已清 5 处）。文件卡图标区不要用 `background-blend-mode`（`soft-light` 等在低端 GPU 上走慢路径，深浅主题观感也不一致）。
+- **左栏数字只有一种口径**：范围栏右侧一律是「文件数」，容量只出现在 `title` 与右侧详情面板；`driveOf()` 只对 Windows 路径返回盘符，非 Windows 返回空串（否则两个库都叫「本地 · xxx」）。窄列下先省略名称、不要让状态标被压成「离…」（`.librow__title > :deep(.aggstatus) { flex: none }`）。
 - **媒体库 e2e 的 mock 必须尊重 `offset/limit`**：`/api/media` 的 mock 若对每次请求都返回全量，自动「加载更多」会把同一批数据重复追加（60 项变 120 项），胶片条等列表断言会假红。按真实分页切片即可（`hits.slice(offset, offset + limit)`）。
 - **文件夹分组在「加载更多」后保持收起是刻意行为**：用户手点过的收起状态不能被滚动重新铺开。门禁要断言分组计数增长、收起预览卡片数不变、手动「展开全部」后新项进入 DOM，不要断言收起预览自动变长。
 - **聚合页键盘与文件列表互斥**：`BrowseView` 里有两套 `useHotkeys`——文件列表靠 `navEnabled`（已加 `!aggScope && !typeKind`），聚合范围靠 `aggNavEnabled`。加新按键前先确认它在哪一侧生效，否则同一按键会同时移动两个光标。Delete 在回收站是**恢复**（`aggNav.ts` 的 `aggDeleteAction`），不是永久删除。

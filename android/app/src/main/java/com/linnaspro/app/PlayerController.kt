@@ -1316,10 +1316,14 @@ class PlayerController(private val host: PlayerHost) {
                     PlayerSettingsSheet(
                         seekStepSec = settings.seekStepSec,
                         gestureSens = settings.gestureSens,
+                        brightSens = settings.brightSens,
+                        longPressIdx = settings.longPressIdx,
                         subtitleScale = settings.subtitleScale,
                         subtitleBg = settings.subtitleBg,
                         onSeekStep = { applyPlayerSetting(0, it) },
                         onGestureSens = { applyPlayerSetting(1, it) },
+                        onBrightSens = { applyPlayerSetting(4, it) },
+                        onLongPressIdx = { applyPlayerSetting(5, it) },
                         onSubtitleScale = { applyPlayerSetting(2, it) },
                         onSubtitleBg = { applyPlayerSetting(3, it) },
                         onClose = { sheetPanel?.dismiss() },
@@ -1360,6 +1364,14 @@ class PlayerController(private val host: PlayerHost) {
                 val index = settings.setSubtitleScale(value, persist = true)
                 uiState.subtitleScale = index
                 applySubtitleStyle()
+            }
+            4 -> {
+                val index = settings.setBrightSens(value, persist = true)
+                uiState.brightSens = index
+            }
+            5 -> {
+                val index = settings.setLongPressIdx(value, persist = true)
+                uiState.longPressIdx = index
             }
             else -> {
                 val index = settings.setSubtitleBg(value, persist = true)
@@ -1506,6 +1518,8 @@ class PlayerController(private val host: PlayerHost) {
         settings.load()
         uiState.seekStepSec = settings.seekStepSec
         uiState.gestureSens = settings.gestureSens
+        uiState.brightSens = settings.brightSens
+        uiState.longPressIdx = settings.longPressIdx
         uiState.subtitleScale = settings.subtitleScale
         uiState.subtitleBg = settings.subtitleBg
         applySubtitleStyle()
@@ -1604,6 +1618,7 @@ class PlayerController(private val host: PlayerHost) {
             videoWidth = { videoW },
             videoHeight = { videoH },
             sensitivity = { settings.sensFactor },
+            brightSensitivity = { settings.brightFactor },
             startVolume = { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) },
             maxVolume = { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) },
             setVolume = { nv -> audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nv, 0) },
@@ -1620,14 +1635,15 @@ class PlayerController(private val host: PlayerHost) {
             onTouchEnd = { handler.postDelayed({ uiState.hint = null }, 700) },
         )
 
-    /** v1.8.1:长按视频临时 2 倍速,松手恢复原倍速。 */
+    /** v1.8.1:长按视频临时加速,松手恢复原倍速。倍率取「长按倍速」档位(默认 2x)。 */
     private fun startLongPressSpeed() {
         val p = player ?: return
         if (longPressing) return
         longPressing = true
         longPressSpeed = p.playbackParameters.speed
-        p.setPlaybackSpeed(2f)
-        showHint("2.0x 倍速播放")
+        val boost = settings.longPressFactor
+        p.setPlaybackSpeed(boost)
+        showHint("%.1fx 倍速播放".format(boost))
     }
 
     private fun endLongPressSpeed() {

@@ -6,6 +6,7 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| **M123** · 2026-12-09 · 播放器手势自定义档位（Android 2.4.39 / vc250） | `player_brightness_sens` 独立亮度灵敏度 + `player_longpress_speed` 长按倍速 1.5/2/3/4x；`PlayerGestureController.brightSensitivity` 拆分；设置面板加两段；`GestureTuningGuardTest` 4 例 + `PlayerSettingsStoreTest` 2 例；753 例 0 失败；配对一次性票据复核为「早已实现」 |
 | **M122** · 2026-12-09 · 一次性直链 / 字幕样式 / 提示收口（Android 2.4.38 / vc249 + 服务端接口） | `dlticket.go` + `POST /api/downloads/ticket` + `GET /api/dl/{ticket}`（60s、用后即焚、Range）；Android `downloadTicketUrl` 接「复制直链」；字幕背景三档持久化 + `CaptionStyleCompat`；`FeedbackAndTicketGuardTest` 4 例 + `dlticket_test.go` 6 例；747 例 0 失败 |
 | **M120** · 2026-12-09 · 上传改走系统照片选择器（Android 2.4.37 / vc248） | `PickMultipleVisualMedia` 上传入口 + FAB 选来源（`showUploadChooser`）；`READ_MEDIA_*` 收编到 `BackupActivity`（34+ 含 `READ_MEDIA_VISUAL_USER_SELECTED`）；新增 `PhotoPickerGuardTest` 4 例；743 例 0 失败 |
 | **M119** · 2026-12-09 · 保险箱系列与折叠侧栏 7 条反馈（Web 2.5.15 / 服务端 1.18.45） | 解锁即 `loadSeries()`；`seriesRemoveKey` 四写法候选匹配让文件夹可移出系列；`doDelete` 三数据齐刷（`load/loadFlat/loadSeries`）并从系列记录摘除；`.vault` 改 `max-width:100%` 撑满超宽屏；折叠侧栏加存储迷你环与 `Teleport` 悬浮提示；新增 `web/e2e/vault-series-layout.spec.ts` 4 例；Vitest 428、Playwright 205（单例偶发超时单跑通过） |

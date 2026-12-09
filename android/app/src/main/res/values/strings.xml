@@ -57,6 +57,10 @@
     <string name="player_settings_seek_step">快进 / 快退时长</string>
     <string name="player_settings_sens_hint">视频区上下滑动调音量 / 亮度时的变化速度</string>
     <string name="player_settings_sensitivity">手势灵敏度</string>
+    <string name="player_settings_bright_sens">亮度灵敏度</string>
+    <string name="player_settings_bright_hint">与音量分开调:左半屏上下滑只受这一项影响</string>
+    <string name="player_settings_longpress">长按临时倍速</string>
+    <string name="player_settings_longpress_hint">长按视频时临时切到的倍率,松手立刻恢复原速</string>
     <string name="player_settings_subsize_hint">对内嵌字幕与外部字幕轨都生效</string>
     <string name="player_settings_subtitle_size">字幕字号</string>
     <string name="player_settings_title">播放设置</string>

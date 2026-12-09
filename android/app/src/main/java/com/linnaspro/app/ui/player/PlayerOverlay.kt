@@ -158,6 +158,12 @@ class PlayerUiState {
 
     /** 播放设置:字幕背景档位(0 无底 / 1 半透明 / 2 实底)。 */
     var subtitleBg by mutableStateOf(1)
+
+    /** 播放设置:亮度手势灵敏度档位(0 低 / 1 中 / 2 高),与音量分开。 */
+    var brightSens by mutableStateOf(1)
+
+    /** 播放设置:长按临时倍速档位(0 1.5x / 1 2x / 2 3x / 3 4x)。 */
+    var longPressIdx by mutableStateOf(1)
 }
 
 /**
