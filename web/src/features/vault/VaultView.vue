@@ -13,6 +13,7 @@ import Breadcrumb from '@/features/browse/Breadcrumb.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import SeriesCover from '@/components/vault/SeriesCover.vue'
 import VaultDetail from './VaultDetail.vue'
+import VaultDupScan from './VaultDupScan.vue'
 // 系列的权威数据在服务端;这里只保留「旧版本地数据迁移」用到的解析函数
 import { parseSeries, planSeriesMigration, SERIES_KEY } from '@/lib/vaultSeries'
 import {
@@ -169,7 +170,17 @@ function relDir(pth: string): string {
   return i <= 0 ? '根目录' : pth.slice(0, i)
 }
 
+/** 保险箱内搜索(在当前范围里按文件名过滤) */
+const vaultQuery = ref('')
+
 const displayEntries = computed<VaultEntry[]>(() => {
+  const q = vaultQuery.value.trim().toLowerCase()
+  if (q) {
+    const src = scope.value === 'dir' ? entries.value : flat.value
+    return src
+      .filter((e) => e.name.toLowerCase().includes(q))
+      .sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1))
+  }
   if (scope.value === 'dir') return entries.value
   const list = flat.value
   let out: VaultEntry[]
@@ -294,14 +305,43 @@ const seriesRawEntries = computed<VaultEntry[]>(() => {
   const cur = series.value.find((it) => it.id === kind.slice(2))
   if (!cur) return []
   // 不依赖「扁平清单是否已加载」:清单没到之前先用路径合成条目,到了再换成真实条目(缩略图/大小)。
+  const drill = seriesDrill.value
+  // 系列内下钻:显示这个文件夹的直接子项(子文件夹以 isDir 出现,可以继续点开)。
+  if (drill) {
+    const prefix = drill.path.endsWith('/') ? drill.path : drill.path + '/'
+    const out: VaultEntry[] = []
+    const seen = new Set<string>()
+    const byRel = new Map<string, VaultEntry>()
+    for (const f of flat.value) {
+      if (!f.path.startsWith(prefix)) continue
+      const rest = f.path.slice(prefix.length)
+      if (!rest) continue
+      const slash = rest.indexOf('/')
+      if (slash < 0) {
+        if (!seen.has(f.path)) {
+          seen.add(f.path)
+          out.push(f)
+        }
+        continue
+      }
+      const dirPath = prefix + rest.slice(0, slash) + '/'
+      if (byRel.has(dirPath)) continue
+      const child: VaultEntry = byRel.get(dirPath) ?? { name: rest.slice(0, slash), path: dirPath, size: 0, modTime: 0, isDir: true }
+      byRel.set(dirPath, child)
+      out.push(child)
+    }
+    return out.sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name, 'zh') : a.isDir ? -1 : 1))
+  }
   const byPath = new Map(flat.value.map((e) => [e.path, e] as const))
   const out: VaultEntry[] = []
   const seen = new Set<string>()
   for (const p of cur.paths) {
     if (p.endsWith('/')) {
-      // 加入时记录的是文件夹:在系列里展开成文件夹内的文件(按路径顺序),不再显示一个点进去没内容的文件夹
+      // 加入时记录的是文件夹:在系列里展开成这一层里的文件(按路径顺序)。
+      // 只用一层:以前用 startsWith(p),子目录里的文件也被算进来,点开自然「文件不存在」。
       for (const f of flat.value) {
         if (f.isDir || seen.has(f.path) || !f.path.startsWith(p)) continue
+        if (f.path.slice(p.length).includes('/')) continue
         seen.add(f.path)
         out.push(f)
       }
@@ -530,7 +570,8 @@ async function onCoverFileChosen(ev: Event) {
     return
   }
   try {
-    const up = await vaultUpload(vault.vt, path.value, file.name, file)
+    // 从电脑选的封面写进服务端的封面专用文件夹,不混进保险箱里当前浏览的目录。
+    const up = await vaultUpload(vault.vt, '', file.name, file, undefined, 'cover')
     await setSeriesCover(it, `@${seriesAbsPath(up.path)}`, '')
     coverPickOpen.value = false
     if (path.value && scope.value === 'dir') void load()
@@ -551,6 +592,14 @@ async function loadCoverBrowse() {
   } finally {
     coverBrowseLoading.value = false
   }
+}
+
+/** 从系列里选封面:选中即关弹窗。 */
+function pickSeriesCover(c: { path: string }) {
+  const it = currentSeriesFor(coverPickMark.value)
+  if (!it) return
+  coverPickOpen.value = false
+  void setSeriesCover(it, `@${seriesAbsPath(c.path)}`, '')
 }
 
 function openCreateSeries() {
@@ -796,6 +845,8 @@ async function removeSelectedFromSeries(targets: VaultEntry[]) {
 }
 
 function openSeries(id: string) {
+  seriesDrillStack.value = []
+  dirReturn.value = null
   seriesId.value = id
   scope.value = `s:${id}`
   seriesFilter.value = ''
@@ -804,7 +855,30 @@ function openSeries(id: string) {
   if (!flat.value.length) void loadFlat()
 }
 
+/** 系列里点开的文件夹(系列内下钻);返回键先回到系列列表。 */
+const seriesDrillStack = ref<VaultEntry[]>([])
+const seriesDrill = computed<VaultEntry | null>(() => seriesDrillStack.value[seriesDrillStack.value.length - 1] ?? null)
+
+/** 进入保险箱目录前的来源,返回键据此回到原处。 */
+const dirReturn = ref<{ scope: string; path: string } | null>(null)
+
+function backFromDir() {
+  const back = dirReturn.value
+  dirReturn.value = null
+  scope.value = 'dir'
+  path.value = back ? back.path : ''
+  sel.value = ''
+  cursor.value = -1
+  if (!path.value) void load()
+}
+
 function backToSeries() {
+  if (seriesDrillStack.value.length) {
+    seriesDrillStack.value = seriesDrillStack.value.slice(0, -1)
+    sel.value = ''
+    cursor.value = -1
+    return
+  }
   scope.value = 'series'
   seriesFilter.value = ''
   seriesId.value = ''
@@ -943,6 +1017,15 @@ function vItem(e: VaultEntry) {
 
 function enter(e: VaultEntry) {
   if (e.isDir) {
+    // 系列里展开出来的文件夹:在系列内下钻(不算保险箱目录,返回键照常回系列)。
+    if (inSeries.value) {
+      seriesDrillStack.value = [...seriesDrillStack.value, e]
+      sel.value = ''
+      cursor.value = -1
+      return
+    }
+    // 保险箱目录:记住当前所在的库目录,返回键沿原路退。
+    dirReturn.value = { scope: scope.value, path: path.value }
     scope.value = 'dir'
     path.value = e.path
     sel.value = ''
@@ -1118,6 +1201,38 @@ async function doDelete() {
   } catch (err) {
     toast(err instanceof Error ? err.message : '删除失败', 'err')
   }
+}
+
+// ---------- 重复文件扫描 ----------
+const dupOpen = ref(false)
+
+/** 定位到重复文件所在目录并选中不了(仅跳目录,足够找到文件) */
+async function revealDup(pth: string) {
+  const i = pth.lastIndexOf('/')
+  const dir = i > 0 ? pth.slice(0, i) : ''
+  dupOpen.value = false
+  dirReturn.value = { scope: scope.value, path: path.value }
+  scope.value = 'dir'
+  path.value = dir
+  sel.value = pth
+  await load()
+}
+
+/** 删除一组里多余的副本(服务端按路径直接删,前端逐个确认后执行) */
+async function dedupePaths(paths: string[]) {
+  if (!paths.length) return
+  for (const pth of paths) {
+    try {
+      await vaultDelete(vault.vt, pth)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '删除失败', 'err')
+      await load()
+      return
+    }
+  }
+  toast(`已删除 ${paths.length} 个多余副本`, 'ok')
+  await load()
+  if (scope.value !== 'dir' && !flat.value.length) void loadFlat()
 }
 
 // ---------- 从存储库导入加密 ----------
@@ -1608,13 +1723,21 @@ useHotkeys(
         </button>
       </aside>
       <div class="vault__bar">
+        <LnBtn
+          v-if="scope === 'dir'"
+          variant="ghost"
+          size="sm"
+          icon="prev"
+          data-testid="dir-back"
+          @click="backFromDir"
+        >上一级</LnBtn>
         <Breadcrumb :path="crumbPath" :lib-name="'保险箱'" @navigate="goSeg" />
         <div v-if="scope === 'series'" class="vault__scopechip" data-testid="series-list-head">
           <LnIcon name="film" :size="14" />我的系列 · {{ series.length }} 个
         </div>
         <div v-else-if="currentSeries" class="vault__scopechip" data-testid="series-head">
           <LnIcon name="film" :size="14" />{{ currentSeries.name }}
-          <LnBtn variant="ghost" size="sm" data-testid="series-back" @click="backToSeries">返回系列列表</LnBtn>
+          <LnBtn variant="ghost" size="sm" data-testid="series-back" @click="backToSeries">{{ seriesDrill ? '上一级' : '返回系列列表' }}</LnBtn>
         </div>
         <div v-if="inSeries" class="vault__find">
           <LnIcon name="search" :size="14" />
@@ -1625,6 +1748,17 @@ useHotkeys(
             data-testid="series-search"
             placeholder="在系列内搜索"
             aria-label="在系列内搜索"
+          >
+        </div>
+        <div v-if="scope !== 'series' && !inSeries" class="vault__find">
+          <LnIcon name="search" :size="14" />
+          <input
+            v-model="vaultQuery"
+            class="vault__find-input"
+            type="search"
+            data-testid="vault-search"
+            placeholder="在保险箱内搜索"
+            aria-label="在保险箱内搜索"
           >
         </div>
         <div class="vault__ops">
@@ -1772,16 +1906,36 @@ useHotkeys(
           </div>
         </div>
         </div>
-        <VaultDetail
-          class="vault__detail"
-          :entry="selEntry"
-          :dir-path="scope === 'dir' ? path : ''"
-          :thumb="selThumb"
-          :extra="detailExtra"
-          :summary="detailSummary"
-          @close="sel = ''"
-          @action="onDetailAction"
-        />
+        <div class="vault__aside">
+          <VaultDetail
+            class="vault__detail"
+            :entry="selEntry"
+            :dir-path="scope === 'dir' ? path : ''"
+            :thumb="selThumb"
+            :extra="detailExtra"
+            :summary="detailSummary"
+            @close="sel = ''"
+            @action="onDetailAction"
+          />
+          <!-- 重复文件扫描:按用户要求放在详情栏靠下,不挤占文件列表 -->
+          <div class="vault__dupes">
+            <LnBtn
+              variant="ghost"
+              class="vault__dupes-entry"
+              data-testid="vault-dupes-open"
+              :class="{ 'vault__dupes-entry--on': dupOpen }"
+              @click="dupOpen = !dupOpen"
+            >重复文件扫描</LnBtn>
+            <VaultDupScan
+              compact
+              :vt="vault.vt"
+              :open="dupOpen"
+              @close="dupOpen = false"
+              @reveal="revealDup"
+              @dedupe="dedupePaths"
+            />
+          </div>
+        </div>
       </div>
 
       <!-- 行菜单 -->
@@ -1923,7 +2077,7 @@ useHotkeys(
               type="button"
               class="cpm__pick"
               :title="c.path"
-              @click="setSeriesCover(currentSeriesFor(coverPickMark)!, `@${seriesAbsPath(c.path)}`, '')"
+              @click="pickSeriesCover(c)"
             >
               <img :src="c.thumb" loading="lazy" decoding="async" alt="">
             </button>
@@ -2477,14 +2631,45 @@ useHotkeys(
   font-size: var(--fs-xs);
   color: var(--l-ink-3);
 }
-.vault__detail {
+.vault__aside {
   grid-column: 3;
   grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
   border-left: var(--stroke) solid var(--l-outline);
 }
+.vault__aside .vault__detail {
+  grid-column: auto;
+  grid-row: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border-left: 0;
+}
+.vault__dupes {
+  flex: none;
+  border-top: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface);
+  padding-top: 2px;
+}
+.vault__dupes-entry {
+  min-height: 34px;
+  justify-content: flex-start;
+  padding: 0 10px;
+  background: var(--l-surface);
+  width: 100%;
+  text-align: left;
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.vault__dupes-entry:hover { background: var(--l-surface-high); color: var(--l-text); }
+.vault__dupes-entry--on { color: var(--l-primary); font-weight: 600; }
 .vault__panel .vault__list { gap: 0; }
 .vault__panel .vrow { border-radius: var(--radius-md); padding-left: var(--sp-2); padding-right: var(--sp-2); }
 
@@ -2518,7 +2703,15 @@ useHotkeys(
   background-size: 18px 18px;
   background-position: -1px -1px;
   padding: var(--sp-4);
-  margin: calc(-1 * var(--sp-2));
+  /* 之前这里是 margin:-8px,把 AppLayout 给页面容器设的 margin-inline:auto 覆盖掉了,
+     宽屏(2560)下整个保险箱被顶到左侧、和顶部工具栏/面包屑的中线差出几百像素。
+     这里改成正常的居中:横向 auto、纵向不留负边距。 */
+  margin-block: 0;
+  margin-inline: auto;
+  width: 100%;
+  /* 保险箱是三栏文件管理器:超宽屏应当吃满,不该和普通正文一样被 1600 卡住;
+     之前两边各空出四五百像素,正是用户说的「页面两边空了很大一片」。 */
+  max-width: min(2400px, 100%);
 }
 .vault__form {
   width: min(320px, 100%);
