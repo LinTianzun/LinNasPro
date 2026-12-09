@@ -1685,6 +1685,7 @@ function openMkdir() {
 const renameOpen = ref(false)
 const renameValue = ref('')
 const renameVPath = ref('')
+const renameBusy = ref(false)
 const deleteOpen = ref(false)
 const deleteList = ref<string[]>([])
 const pickMode = ref<'move' | 'copy' | 'mkdir' | 'upload' | 'share' | null>(null)
@@ -2056,8 +2057,12 @@ async function doMkdir() {
 }
 
 async function doRename() {
+  // 防重入:Enter 与「确定」几乎同时触发时,两次并发 rename 会打到
+  // 已改名的旧路径(404)或把同一名字写两遍。
+  if (renameBusy.value) return
   const name = renameValue.value.trim()
   if (!name || !renameVPath.value) return
+  renameBusy.value = true
   try {
     await filesApi.rename(renameVPath.value, name)
     renameOpen.value = false
@@ -2065,6 +2070,8 @@ async function doRename() {
     await store.refresh()
   } catch (e) {
     toast(e instanceof Error ? e.message : '重命名失败', 'err')
+  } finally {
+    renameBusy.value = false
   }
 }
 
@@ -3335,7 +3342,7 @@ const showLoadMore = computed(
       </LnField>
       <template #footer>
         <LnBtn variant="ghost" @click="renameOpen = false">取消</LnBtn>
-        <LnBtn variant="primary" :disabled="!renameValue.trim()" @click="doRename">确定</LnBtn>
+        <LnBtn variant="primary" :disabled="!renameValue.trim() || renameBusy" :loading="renameBusy" @click="doRename">确定</LnBtn>
       </template>
     </LnModal>
 

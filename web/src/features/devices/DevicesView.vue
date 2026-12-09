@@ -142,6 +142,7 @@ onBeforeUnmount(() => {
 const renameOpen = ref(false)
 const renameFor = ref<DeviceItem | null>(null)
 const renameText = ref('')
+const renameBusy = ref(false)
 
 function openRename(d: DeviceItem) {
   renameFor.value = d
@@ -150,8 +151,11 @@ function openRename(d: DeviceItem) {
 }
 
 async function doRename() {
+  // 防重入:Enter 与「保存」连点会并发两次更新请求。
+  if (renameBusy.value) return
   const d = renameFor.value
   if (!d) return
+  renameBusy.value = true
   try {
     await devicesUpdate({ id: d.id, alias: renameText.value.trim(), blocked: !!d.blocked })
     renameOpen.value = false
@@ -159,6 +163,8 @@ async function doRename() {
     await load()
   } catch (e) {
     toast(e instanceof Error ? e.message : '保存失败', 'err')
+  } finally {
+    renameBusy.value = false
   }
 }
 
@@ -361,7 +367,7 @@ async function clearAll() {
       </LnField>
       <template #footer>
         <LnBtn variant="ghost" @click="renameOpen = false">取消</LnBtn>
-        <LnBtn variant="primary" @click="doRename">保存</LnBtn>
+        <LnBtn variant="primary" :disabled="renameBusy" :loading="renameBusy" @click="doRename">保存</LnBtn>
       </template>
     </LnModal>
   </div>

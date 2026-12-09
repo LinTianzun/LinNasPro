@@ -18,6 +18,10 @@ export const LS_PAGE = 2000
 /** 同一时刻只保留一个 /api/ls 请求;静默轮询与用户操作共用。 */
 let refreshPromise: Promise<void> | null = null
 
+/** loadMore 的在飞守卫:IntersectionObserver/按钮连点只会发起一次翻页请求,
+ *  第二次调用复用同一个 Promise;refresh 在飞时先等它落地,避免用旧 offset 翻页。 */
+let loadMorePromise: Promise<void> | null = null
+
 /** viewEntries 的排序缓存:按 entries 数组引用 + 排序/筛选参数命中。
  *  getter 会被 dirCount / fileCount / 模板 / selectAll 重复访问,不缓存时
  *  2000 项目录每次变更都要做 2.2 万次比较。entries 被整体替换时旧缓存自然失效。 */
@@ -138,12 +142,24 @@ export const useBrowseStore = defineStore('browse', {
     /** 超大目录:继续取下一页并追加(排序/筛选只作用于已加载的部分)。 */
     async loadMore() {
       if (!this.path || this.entries.length >= this.total) return
+      if (loadMorePromise) return loadMorePromise
       const path = this.path
-      const r = await filesApi.ls(path, { offset: this.entries.length, limit: LS_PAGE })
-      if (this.path !== path) return
-      const seen = new Set(this.entries.map((e) => e.name))
-      this.entries = [...this.entries, ...r.entries.filter((e) => !seen.has(e.name))]
-      this.total = typeof r.total === 'number' ? r.total : this.entries.length
+      loadMorePromise = (async () => {
+        try {
+          // refresh 在飞时先等它落地:它会用首页整体替换 entries,
+          // 拿旧 entries.length 当 offset 翻页会拿到重复页。
+          if (refreshPromise) await refreshPromise
+          if (this.path !== path || this.entries.length >= this.total) return
+          const r = await filesApi.ls(path, { offset: this.entries.length, limit: LS_PAGE })
+          if (this.path !== path) return
+          const seen = new Set(this.entries.map((e) => e.name))
+          this.entries = [...this.entries, ...r.entries.filter((e) => !seen.has(e.name))]
+          this.total = typeof r.total === 'number' ? r.total : this.entries.length
+        } finally {
+          loadMorePromise = null
+        }
+      })()
+      return loadMorePromise
     },
 
     async goUp() {

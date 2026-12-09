@@ -11,6 +11,10 @@
 - **Android 扫码配对收尾**：新增 `ScannedPairing`（会话三元组 + 强制改密 + 多用户标记 + 加密会话元数据整体写入；二维码指纹在切换 baseUrl 前校验并固定；顺序：claim 成功 → 校验指纹 → 切地址 → 写会话，避免旧 token 流向新服务器），`TlsTrust` 增一次性信任管理器（只认二维码声明指纹，不读写全局 TOFU）。
 - 回归：`go vet` / `go test ./...` 全绿（新增 `webdav_test.go` 101 行、`disabled_session_test.go`、`public_rate_limit_test.go`、`vault_dupes_test.go`、`devices_persist_test.go`）；Vitest 61 文件 429 例全绿；Android 全量单测通过。
 
+## 服务端 1.18.50 / Web 2.5.19（2026-12-09）
+
+- **可靠性三连**：①超大目录「继续加载」与媒体页「加载更多」加在飞守卫——连点/IntersectionObserver 重叠只会发起一次翻页请求（此前两次并发会重复请求同一页）；`loadMore` 先等 refresh 落地再按新 entries 翻页，避免用旧 offset 拿到重复页；服务端重名条目仍按 name 去重兜底。②文件页/设备页/保险箱三处「重命名」防重入——Enter 与按钮连点只发一次请求（此前并发两次会打到旧路径 404）。③备份进度（2s）与保险箱重复扫描（800ms）轮询加 `document.hidden` 守卫，页面切走暂停、回来立刻补一次。回归：`stores/browse.test.ts` 三例（并发只发一次请求 / 重名去重 / refresh 在飞时序）。
+
 ## 服务端 1.18.48 / Web 2.5.17（2026-12-09）
 
 - **mkv 等容器内嵌软字幕现在能显示了**：此前 `/api/subtitle` 只列视频同目录的外部字幕文件，内嵌在 mkv/mp4 里的软字幕轨既不列出、转码成 mp4 时也被丢弃——「下载的 anime 是内嵌字幕，浏览器里播就没了」。现在 Web 端 `subtitleList()` 带 `embedded=1`，服务端用 ffprobe 探测内嵌字幕轨逐条列出，播放时经 `/api/subtitle/content?vpath=...&track=N` 用 ffmpeg 抽出该轨转成 WebVTT（抽取结果按文件身份+轨道序号缓存，重复播放不再跑 ffmpeg）。Web 与 Android 播放器的字幕轨菜单自动多出这些轨；Android 暂不传 `embedded=1`（它直接播原文件、内嵌字幕原生渲染，避免与 VTT 轨叠加重复），后续需要时再开启。回归：`server/subtitle_test.go` 两例（探测→列出→抽取 WebVTT 全链路；无内嵌轨不凭空多出轨道；非法序号 400）。

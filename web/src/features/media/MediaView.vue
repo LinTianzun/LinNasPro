@@ -397,9 +397,13 @@ watch(sentinel, (el) => {
   observer.observe(el)
 })
 
+// loadMore 的在飞守卫:IntersectionObserver 回调可能因 rootMargin 重叠连发,
+// 只靠 loading.value 不够(load 内部置位前就有窗口),这里显式挡住第二次进入。
+let loadingMore = false
 function loadMore() {
-  if (loading.value || exhausted.value || hits.value.length === 0) return
-  void load(false)
+  if (loading.value || exhausted.value || hits.value.length === 0 || loadingMore) return
+  loadingMore = true
+  void load(false).finally(() => { loadingMore = false })
 }
 
 // ---- 重复照片 ----

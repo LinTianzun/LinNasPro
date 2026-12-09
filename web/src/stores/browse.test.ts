@@ -1,11 +1,18 @@
 // viewEntries 排序缓存的回归保护:2000 项目录被多个 getter/模板重复访问时,
 // 不应每次都重新排序;但 entries 被整体替换或排序参数变化时必须失效。
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
-import { useBrowseStore } from './browse'
-import type { LsEntry } from '@/api/modules/files'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-beforeEach(() => setActivePinia(createPinia()))
+vi.mock('@/api/modules/files', () => ({ ls: vi.fn() }))
+
+import { useBrowseStore } from './browse'
+import * as filesApi from '@/api/modules/files'
+import type { LsEntry, LsResult } from '@/api/modules/files'
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  vi.mocked(filesApi.ls).mockReset()
+})
 
 const entry = (name: string, size: number, isDir = false): LsEntry => ({
   name,
@@ -61,3 +68,68 @@ describe('browse viewEntries 缓存', () => {
     expect(b.viewEntries[0].name).toBe('z.txt')
   })
 })
+
+describe('loadMore 翻页去重与防重入', () => {
+  const page = (names: string[]): LsResult => ({
+    lib: { id: 'lib1', name: 'l', path: '/x', enabled: true } as never,
+    path: '/lib1',
+    exists: true,
+    entries: names.map((n) => entry(n, 1)),
+    total: 5000,
+  })
+
+  it('并发调用只发起一次 /api/ls,结果只追加一次', async () => {
+    const s = useBrowseStore()
+    s.path = '/lib1'
+    s.entries = [entry('a.txt', 1)]
+    s.total = 5000
+    const dLs = deferred()
+    vi.mocked(filesApi.ls).mockReturnValue(dLs.p)
+    const p1 = s.loadMore()
+    const p2 = s.loadMore() // 在飞期间第二次调用必须复用同一请求
+    expect(filesApi.ls).toHaveBeenCalledTimes(1)
+    dLs.resolve(page(['b.txt', 'c.txt']))
+    await Promise.all([p1, p2])
+    expect(s.entries.map((e) => e.name)).toEqual(['a.txt', 'b.txt', 'c.txt'])
+    expect(filesApi.ls).toHaveBeenCalledTimes(1)
+  })
+
+  it('服务端重名条目不重复追加', async () => {
+    const s = useBrowseStore()
+    s.path = '/lib1'
+    s.entries = [entry('a.txt', 1), entry('dup.txt', 1)]
+    s.total = 5000
+    vi.mocked(filesApi.ls).mockResolvedValue(page(['dup.txt', 'b.txt']) as never)
+    await s.loadMore()
+    expect(s.entries.map((e) => e.name)).toEqual(['a.txt', 'dup.txt', 'b.txt'])
+  })
+
+  it('refresh 在飞时先等它落地,再按新 entries 翻页', async () => {
+    const s = useBrowseStore()
+    s.path = '/lib1'
+    s.entries = [entry('old.txt', 1)]
+    s.total = 5000
+    const dRefresh = deferred()
+    const dMore = deferred()
+    // refresh(无 offset)先被调用,loadMore(offset)后到 —— 按序返回两个未决响应。
+    vi.mocked(filesApi.ls).mockReturnValueOnce(dRefresh.p).mockReturnValueOnce(dMore.p)
+    const refreshing = s.refresh()
+    const paging = s.loadMore() // refresh 未落地时不应发起翻页请求
+    expect(filesApi.ls).toHaveBeenCalledTimes(1)
+    dRefresh.resolve({ entries: [entry('a.txt', 1)], total: 5000 } as LsResult)
+    await refreshing
+    // refresh 落地后 loadMore 才发起翻页(第 2 次调用),entries 已被首页替换
+    expect(s.entries.map((e) => e.name)).toEqual(['a.txt'])
+    dMore.resolve(page(['b.txt']))
+    await paging
+    expect(filesApi.ls).toHaveBeenCalledTimes(2)
+    expect(s.entries.map((e) => e.name)).toEqual(['a.txt', 'b.txt'])
+  })
+})
+
+/** 未决 Promise:测试里手动 resolve,模拟慢接口。 */
+function deferred<T = LsResult>() {
+  let resolve!: (r: T) => void
+  const p = new Promise<T>((res) => { resolve = res })
+  return { p, resolve }
+}

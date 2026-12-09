@@ -1396,10 +1396,14 @@ function openMenu(e: VaultEntry, ev: MouseEvent) {
 
 const renameOpen = ref(false)
 const renameValue = ref('')
+const renameBusy = ref(false)
 async function doRename() {
+  // 防重入:Enter 与「确定」连点会并发两次重命名,第二次打到旧路径(404)。
+  if (renameBusy.value) return
   const e = menuFor.value
   const name = renameValue.value.trim()
   if (!e || !name) return
+  renameBusy.value = true
   try {
     await vaultRename(vault.vt, e.path, name)
     renameOpen.value = false
@@ -1407,6 +1411,8 @@ async function doRename() {
     await load()
   } catch (err) {
     toast(err instanceof Error ? err.message : '重命名失败', 'err')
+  } finally {
+    renameBusy.value = false
   }
 }
 
@@ -2197,7 +2203,7 @@ useHotkeys(
       </LnField>
       <template #footer>
         <LnBtn variant="ghost" @click="renameOpen = false">取消</LnBtn>
-        <LnBtn variant="primary" :disabled="!renameValue.trim()" @click="doRename">确定</LnBtn>
+        <LnBtn variant="primary" :disabled="!renameValue.trim() || renameBusy" :loading="renameBusy" @click="doRename">确定</LnBtn>
       </template>
     </LnModal>
 

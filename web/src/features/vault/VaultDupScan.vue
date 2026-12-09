@@ -52,7 +52,9 @@ async function refresh() {
 
 function startPoll() {
   stopPoll()
-  timer = window.setInterval(refresh, 800)
+  timer = window.setInterval(() => {
+    if (!document.hidden) void refresh() // 页面隐藏时暂停扫描进度轮询,回来立刻补一次
+  }, 800)
 }
 
 async function runScan() {

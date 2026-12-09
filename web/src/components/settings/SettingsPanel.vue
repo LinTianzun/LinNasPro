@@ -457,6 +457,7 @@ function startBackupPoll() {
   stopBackupPoll()
   let ticks = 0
   backupPoll = window.setInterval(async () => {
+    if (document.hidden) return // 页面切走时暂停备份进度轮询,回来由 visibilitychange 补一次
     ticks++
     await refreshBackupStatus()
     if (!backupRunning.value || ticks > 300) stopBackupPoll()
