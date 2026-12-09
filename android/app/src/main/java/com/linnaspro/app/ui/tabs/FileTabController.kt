@@ -417,7 +417,40 @@ class FileTabController(
         if (pathState.atRoot) showRoot() else loadDir()
     }
 
+    private var pendingRestore: String? = null
+
+    /**
+     * 进程被杀后恢复目录:记下目标路径,**不发请求**。
+     * 数据由宿主在连上服务器后统一拉(见 MainActivity.loadAfterAuth 的 atRoot 分支),
+     * 否则 onCreate 阶段没有会话,请求必然失败并弹错误。
+     * 面包屑要等 libs 到位才能拼出库名,所以这里只记,真正铺在 [applyPendingRestore]。
+     */
+    fun restorePath(vp: String?) {
+        if (vp.isNullOrBlank()) return
+        pendingRestore = vp
+        applyPendingRestore()
+    }
+
+    /** 把待恢复路径展开成「库 + 逐级面包屑」;libs 还没到就留着,下次 loadDir 再试。 */
+    private fun applyPendingRestore() {
+        val vp = pendingRestore ?: return
+        val libId = vp.trimStart('/').substringBefore('/')
+        val lib = host.libs.firstOrNull { it.id == libId } ?: return
+        pendingRestore = null
+        pathState.enterLib(lib)
+        val rest = vp.trimStart('/').removePrefix(libId).trim('/')
+        if (rest.isEmpty()) return
+        var cur = "/$libId"
+        for (seg in rest.split('/')) {
+            if (seg.isEmpty()) continue
+            cur = "$cur/$seg"
+            pathState.enterChild(seg, cur)
+        }
+        listState.readOnly = lib.readOnly
+    }
+
     fun loadDir() {
+        applyPendingRestore()
         val path = pathState.path
         if (path.isEmpty()) { showRoot(); return }
         val gen = ++dirGen

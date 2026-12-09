@@ -1,5 +1,6 @@
 package com.linnaspro.app
 import com.linnaspro.app.compose.LinNasAccents
+import com.linnaspro.app.ui.loadThumb
 import com.linnaspro.app.ui.sheet.ListSheetState
 import com.linnaspro.app.ui.sheet.ListSheetRow
 import com.linnaspro.app.ui.sheet.ListSheet
@@ -1309,7 +1310,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                     setBackgroundColor(0x22FFFFFF)
                 }
             },
-            update = { iv -> iv.load(url) },
+            update = { iv -> iv.loadThumb(url) },
             modifier = modifier,
         )
     }

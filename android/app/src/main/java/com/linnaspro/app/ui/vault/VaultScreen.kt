@@ -1,5 +1,6 @@
 package com.linnaspro.app.ui.vault
 import androidx.compose.ui.platform.LocalView
+import com.linnaspro.app.ui.loadThumb
 import com.linnaspro.app.Haptics
 
 import androidx.compose.ui.res.stringResource
@@ -645,7 +646,7 @@ private fun VaultRow(
                         }
                     },
                     update = { view ->
-                        view.load(item.thumbUrl) {
+                        view.loadThumb(item.thumbUrl) {
                             // 保险箱缩略图不落磁盘缓存:否则明文 JPEG 会留在 cache/image_cache,
                             // 锁定手机后仍可被 root / 取证镜像读出,绕过保险箱密码。
                             diskCachePolicy(CachePolicy.DISABLED)

@@ -596,8 +596,17 @@ internal fun VaultActivity.openSeriesEntry(o: OrderedVaultItem) {
         enterSeriesDir(rel)
         return
     }
-    val e = vaultEntries[rel] ?: VaultEntry(o.item.name, 0, 0, false, "/$rel")
-    openEntry(e, rel)
+    val ext = o.item.name.substringAfterLast('.', "").lowercase()
+    when {
+        // 系列里点图:整组系列图片一起打开,左右滑就能连续看。
+        ext in FileKinds.IMAGE -> openSeriesImages(rel)
+        // 视频/音频:按系列内顺序组播放队列,播完自动下一条(这就是「系列连播」)。
+        ext in FileKinds.VIDEO || ext in FileKinds.AUDIO -> startSeriesPlayer(rel)
+        else -> {
+            val e = vaultEntries[rel] ?: VaultEntry(o.item.name, 0, 0, false, "/$rel")
+            openEntry(e, rel)
+        }
+    }
 }
 
 /** 进入系列内的一个目录(相对保险箱根),列真实子项。 */
@@ -609,6 +618,18 @@ internal fun VaultActivity.enterSeriesDir(rel: String) {
         ui.seriesItems = drillRows(token, rel)
     }
 }
+
+/**
+ * 系列播放队列:按系列内顺序保留可播放条目(视频/音频),文件名为显示名。
+ * 纯函数,单测钉住「顺序不变、目录与非媒体剔除、路径原样」。
+ */
+internal fun seriesQueueOf(items: List<VaultItem>): List<Pair<String, String>> =
+    items.filter { !it.isDir }
+        .filter {
+            val x = it.name.substringAfterLast('.', "").lowercase()
+            x in FileKinds.VIDEO || x in FileKinds.AUDIO
+        }
+        .map { it.rel to it.name }
 
 /** 系列内跳到任意一层(面包屑用);空串回系列根。 */
 internal fun VaultActivity.seriesDrillTo(dir: String) {

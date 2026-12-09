@@ -28,9 +28,9 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | 1.18.50 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.32（versionCode 243） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.19 | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.18.53 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 2.4.36（versionCode 247） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.24 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
 
@@ -102,6 +102,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
 - **测试随改动提供**：Go 单测与实现同目录（`*_test.go`）；Android 单测在 `android/app/src/test/`；Web 端单测在 `web/src/**/*.test.ts`（Vitest）。动到下载协议、索引、鉴权、回收站、Zip、WoL 等请在对应 `*_test.go` 增补断言；动到 Web 端纯逻辑（格式化、上传协议、图表）请补 `*.test.ts`。
 - **e2e 里滚动用滚轮，别直接改 `scrollTop`**：`BrowseView` 换目录 / 换视图后会进入 1.5 秒的「恢复上次位置」窗口，`onMainScroll` 会把程序化改动的 `scrollTop` 拉回目标值（通常是 0），表现为「滚了没反应」。真实滚轮 / 触摸 / 按键会触发 `cancelScrollRestore`，所以测试用 `page.mouse.wheel()` 滚，既贴近真实操作也不会和恢复逻辑打架。
 - **聚合卡片的 `content-visibility` 只给网格**：列表行是 44px 的密集交互行（勾选 / 恢复 / 永久删除都在行尾），跳过渲染会让滚动后的命中点落在渲染前坐标上，e2e 与快速点击都会点偏（`trash-purge` 曾被详情栏拦截）。改这块前先跑 `aggregate.spec.ts`。
+- **聚合列表分页是可选的**：`GET /api/favorites|collections|shares|trash` 的 `limit/offset` 不传时必须保持老响应形状（回收站仍是裸数组），传了才带 `total/offset/limit`；前端分页封装同时兼容裸数组与 `{items}`。写 e2e mock 时要匹配带查询串的 URL（收藏/合集/回收站用 `**/api/xxx*`，分享用 `/\/api\/shares(?:\?|$)/` 正则，别把 `/api/shares/qr`、`/api/shares/update` 一起吃掉）。
+- **聚合筛选与三态**：`q/kind/lib/from/to` 已下沉服务端，`total/offset/limit` 在「分页或筛选」任一情况都下发；前端缓存键必须带筛选快照（`aggQueryKey`），首次加载失败才用整块错误态，已有数据时失败保留列表并给内联错误条，`aggViewRows` 在这段时间跳过没生效的筛选。新状态标统一走 `AggStatusTag.vue`（图标 + 文案 + 语义色 + `data-status`），别再在卡片里手写带色 chip。
+- **媒体库 e2e 的 mock 必须尊重 `offset/limit`**：`/api/media` 的 mock 若对每次请求都返回全量，自动「加载更多」会把同一批数据重复追加（60 项变 120 项），胶片条等列表断言会假红。按真实分页切片即可（`hits.slice(offset, offset + limit)`）。
+- **文件夹分组在「加载更多」后保持收起是刻意行为**：用户手点过的收起状态不能被滚动重新铺开。门禁要断言分组计数增长、收起预览卡片数不变、手动「展开全部」后新项进入 DOM，不要断言收起预览自动变长。
+- **聚合页键盘与文件列表互斥**：`BrowseView` 里有两套 `useHotkeys`——文件列表靠 `navEnabled`（已加 `!aggScope && !typeKind`），聚合范围靠 `aggNavEnabled`。加新按键前先确认它在哪一侧生效，否则同一按键会同时移动两个光标。Delete 在回收站是**恢复**（`aggNav.ts` 的 `aggDeleteAction`），不是永久删除。
+- **分享二维码不要走 `/api/qr?text=`**：那条路径会把完整分享链接（含分享码）写进访问日志/referrer；用 `GET /api/shares/qr?id=xxx`，服务端按 id 查记录后拼链接再编码。
 - **源码文本护栏（棘轮，别绕过）**：仓库有一批扫描源码文本的护栏测试，各自锁一类回归——改代码前先知道它们挡什么：
   - `TokenUrlTest`（Android）：token 不得进 URL/日志（除白名单）；
   - `I18nGuardTest`（Android）：硬编码中文只减不增；
@@ -111,11 +117,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
   - `LazyComposeTest`（Android）：首页 / 媒体 / 传输 / 我的四页只在首次进入时组合、文件页详情栏只在双栏装配、传输轮询只在前台跑；
   - `UpdateIntegrityTest`（Android）：更新包 sha256 校验链路与「拒绝降级」不得被绕过；
   - `BiometricKeyHardeningTest`（Android）：敏感串密钥必须要求「设备已解锁」、旧密钥密文必须迁移且旧密钥删除、密钥不得改成 per-use 认证；
-  - `web/src/styleGuard.test.ts`：Web 裸 `<button>` 只减不增（新代码用 `LnBtn`；基线 317）。
+  - `web/src/styleGuard.test.ts`：Web 裸 `<button>` 只减不增（新代码用 `LnBtn`；基线 309）。
   - `web/e2e/performance.spec.ts`：三条渲染硬门禁——长列表真实帧率（400 项滚动 800ms，rAF 采样均帧 <40ms、p95 <80ms、帧数 >20）、
     断点横向溢出（375 / 768 / 1440 下 `scrollWidth - clientWidth` ≤1）、主题对比度（深色 + `cloud` 浅色，正文 ≥4.5、辅助 ≥3）。
   - `web/e2e/browse-aggregate-consistency.spec.ts`：四个聚合范围的一致性——收藏/合集/分享/回收站都能多选且浮条动作按范围注入、
-    来回切 scope 命中缓存不重复请求、回收站保留天数读设置（0 = 长期保留）、网格卡片的 `content-visibility` 兜底。
+    来回切 scope 命中缓存不重复请求、回收站保留天数读设置（0 = 长期保留）、网格卡片的 `content-visibility` 兜底、
+    三态失败重试与内联错误、状态标 `data-status` 与栅格密度自适应。
+  - `ThumbLoaderGuardTest`（Android）：热点列表页缩略图必须走 `ui/Thumbs.kt` 的 `loadThumb`（按控件尺寸 + `INEXACT` 解码），`ImageLoader` 必须显式设内存缓存上限；
   - `TypographyGuardTest`（Android）：Compose `ui/` 里裸 `fontSize = N.sp` 字面量只减不增，新代码走 `LinNasType` 令牌；
   - `SecurityHardeningTest`（Android）：跨主机重定向必须剥凭据头、设备标识必须是随机值而非 FROM ANDROID_ID 派生、
     `ShareReceiver` 不得再声明 `text/plain` 且纯文字来源必须有页面提示、广播发现的服务器必须标「未验证」并二次确认；

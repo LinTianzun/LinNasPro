@@ -1,6 +1,7 @@
 package com.linnaspro.app.ui.vault
 
 import androidx.compose.foundation.background
+import com.linnaspro.app.ui.loadThumb
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,7 +63,7 @@ fun SeriesCover(
                     ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
                 },
                 update = { view ->
-                    view.load(cover) {
+                    view.loadThumb(cover) {
                         // 与 VaultRow 一致:保险箱缩略图不进磁盘缓存,锁定后不留下明文 JPEG。
                         diskCachePolicy(CachePolicy.DISABLED)
                     }

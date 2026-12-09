@@ -83,4 +83,26 @@ class VaultSeriesLogicTest {
         assertEquals(false, seriesRowIsDir("影片/第一集.mp4", null))
         assertEquals(false, seriesRowIsDir("影片/第一集.mp4", false))
     }
+
+    @Test
+    fun seriesQueueOf_keepsOrderAndDropsNonMedia() {
+        val items = listOf(
+            com.linnaspro.app.ui.vault.VaultItem("剧集/", "剧集", "", true),
+            com.linnaspro.app.ui.vault.VaultItem("剧集/S01E01.mp4", "S01E01.mp4", "1G", false),
+            com.linnaspro.app.ui.vault.VaultItem("剧集/说明.txt", "说明.txt", "1K", false),
+            com.linnaspro.app.ui.vault.VaultItem("剧集/S01E02.mkv", "S01E02.mkv", "1G", false),
+            com.linnaspro.app.ui.vault.VaultItem("原声/主题曲.flac", "主题曲.flac", "30M", false),
+        )
+        val q = seriesQueueOf(items)
+        assertEquals(listOf("剧集/S01E01.mp4", "剧集/S01E02.mkv", "原声/主题曲.flac"), q.map { it.first })
+        assertEquals(listOf("S01E01.mp4", "S01E02.mkv", "主题曲.flac"), q.map { it.second })
+        // 点第二集时下标必须是 1(播放页按它决定「下一集」从哪开始)
+        assertEquals(1, q.indexOfFirst { it.first == "剧集/S01E02.mkv" })
+    }
+
+    @Test
+    fun seriesQueueOf_emptyWhenNothingPlayable() {
+        val items = listOf(com.linnaspro.app.ui.vault.VaultItem("文件夹/", "文件夹", "", true))
+        assertTrue(seriesQueueOf(items).isEmpty())
+    }
 }

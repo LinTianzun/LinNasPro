@@ -6,6 +6,7 @@
 package com.linnaspro.app
 
 import android.content.Context
+import com.linnaspro.app.ui.loadThumb
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -108,7 +109,7 @@ class CollectionsActivity : AppCompatActivity() {
             holder.name.text = entry.name
             val ext = FileKinds.extOf(entry.name)
             val ph = if (ext in FileKinds.VIDEO) R.drawable.ic_video else R.drawable.ic_image
-            holder.thumb.load(client.thumbUrl(entry.vpath ?: "")) {
+            holder.thumb.loadThumb(client.thumbUrl(entry.vpath ?: "")) {
                 // B16 #21:列表缩略图不淡入。
                 placeholder(ph)
                 error(ph)
@@ -268,7 +269,7 @@ class CollectionsActivity : AppCompatActivity() {
             val first = c.entries.firstOrNull { !it.isDir }?.vpath
             if (first != null) {
                 h.cover.scaleType = ImageView.ScaleType.CENTER_CROP
-                h.cover.load(client.thumbUrl(first)) {
+                h.cover.loadThumb(client.thumbUrl(first)) {
                     error(R.drawable.ic_folder)
                     placeholder(R.drawable.ic_folder)
                 }

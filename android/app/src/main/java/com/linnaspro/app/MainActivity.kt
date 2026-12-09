@@ -62,6 +62,11 @@ import kotlinx.coroutines.withContext
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity(), TabHost {
 
+    private companion object {
+        /** 进程被杀后恢复文件页目录用的 key。 */
+        const val STATE_FILE_VPATH = "file_vpath"
+    }
+
     // Phase A3b:跨 Tab 共享能力由 TabHost 暴露,各 Tab 控制器只依赖接口。
     override val context: android.content.Context get() = this
     override val client = LinNasProClient()
@@ -286,6 +291,8 @@ class MainActivity : AppCompatActivity(), TabHost {
         fileTab = FileTabController(this).also {
             it.restorePrefs()
             it.bind(tabRoot)
+            // 进程被杀后回来:先把路径铺好,连上服务器后 loadAfterAuth 会按它 loadDir()。
+            it.restorePath(savedInstanceState?.getString(STATE_FILE_VPATH))
         }
 
         // v4 外壳:全局顶栏下线(原型每个页面自带 header)。顶栏视图仍保留但隐藏,
@@ -769,6 +776,12 @@ class MainActivity : AppCompatActivity(), TabHost {
             is ConnEffect.ClearSession -> ServerConfig.clearSession()
             is ConnEffect.Toast -> toast(fx.msg)
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // 文件页是主页面:记住当前目录,被杀后能回到原处(排序/视图已在 UiPrefs 里)。
+        outState.putString(STATE_FILE_VPATH, fileTab.pathState.path)
     }
 
     private fun connectAndLoad(silent: Boolean = false) {

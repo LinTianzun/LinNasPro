@@ -6,6 +6,7 @@ import android.os.StrictMode
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import dagger.hilt.android.HiltAndroidApp
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -33,6 +34,13 @@ class LinNasProApp : Application(), ImageLoaderFactory {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
                     .maxSizeBytes(64L * 1024 * 1024)
+                    .build()
+            )
+            // 内存缓存显式设上限(此前用 Coil 默认值,大屏上容易把可用内存吃满):
+            // 取可用内存的 25%,与 Glide/Coil 社区惯例一致。
+            .memoryCache(
+                MemoryCache.Builder(this)
+                    .maxSizePercent(0.25)
                     .build()
             )
             .build()

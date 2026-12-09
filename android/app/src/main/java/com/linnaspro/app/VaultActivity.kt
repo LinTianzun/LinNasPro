@@ -178,6 +178,8 @@ class VaultActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = vaultBack()
         })
+        // 进程被系统杀掉后从最近任务回来:回到上次所在的子目录(解锁后 loadList 直接用 vaultPath)。
+        vaultPath = savedInstanceState?.getString(STATE_VAULT_PATH) ?: ""
         enter()
     }
 
@@ -212,6 +214,12 @@ class VaultActivity : AppCompatActivity() {
         if (!BiometricGate.isEnabled(this)) {
             BiometricGate.clearSecret(this, vaultPwKey())
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // 只记路径,不记密码:解锁状态跟着进程会话走(见 P2RegressionTest 的口径)。
+        outState.putString(STATE_VAULT_PATH, vaultPath)
     }
 
     private fun showLocked() {
@@ -757,6 +765,49 @@ class VaultActivity : AppCompatActivity() {
                 })
             else -> showVaultInfo(token, e, rel)
         }
+    }
+
+    /** 系列里可连播的条目(按系列内顺序):(相对路径, 文件名)。 */
+    private fun seriesPlayable(): List<Pair<String, String>> =
+        seriesQueueOf(ui.seriesItems.map { it.item })
+
+    /**
+     * 系列里的视频/音频:按「系列内顺序」组播放队列,播完自动下一条。
+     * 以前只把同一目录的兄弟文件组队列,系列里跨目录的条目播完就停,系列等于不能连看。
+     */
+    internal fun startSeriesPlayer(rel: String) {
+        val token = vt ?: return
+        val queue = seriesPlayable()
+        val idx = queue.indexOfFirst { it.first == rel }.coerceAtLeast(0)
+        val target = queue.getOrNull(idx) ?: (rel to (ui.seriesItems.firstOrNull { it.item.rel == rel }?.item?.name ?: rel))
+        val playlist = queue.joinToString(",", prefix = "[", postfix = "]") { (r, name) ->
+            "{\"name\":\"" + jsonEsc(name) + "\",\"vpath\":\"" + jsonEsc(vaultKeyOf(r)) + "\"}"
+        }
+        startActivity(Intent(this, PlayerActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(PlayerActivity.EXTRA_URL, client.vaultRawUrl(token, target.first))
+            putExtra(PlayerActivity.EXTRA_TITLE, target.second)
+            putExtra(PlayerActivity.EXTRA_VPATH, vaultKeyOf(target.first))
+            putExtra(PlayerActivity.EXTRA_PLAYLIST, playlist)
+            putExtra(PlayerActivity.EXTRA_PLAY_INDEX, idx)
+        })
+    }
+
+    /** 系列里的图片:整组一起交给看图页,顺序与系列一致。 */
+    internal fun openSeriesImages(rel: String) {
+        val token = vt ?: return
+        val imgs = ui.seriesItems.map { it.item }
+            .filter { !it.isDir && it.name.substringAfterLast('.', "").lowercase() in FileKinds.IMAGE }
+            .ifEmpty { return }
+        val rels = imgs.map { it.rel }
+        val idx = rels.indexOf(rel).coerceAtLeast(0)
+        ImageActivity.start(
+            this,
+            ArrayList(rels),
+            ArrayList(imgs.map { it.name }),
+            ArrayList(rels.map { client.vaultRawUrl(token, it) }),
+            idx,
+        )
     }
 
     /** 保险箱内视频的播放键:`vault:相对路径`(不含会话串,可安全写进续播记录)。 */
@@ -1498,6 +1549,8 @@ class VaultActivity : AppCompatActivity() {
     // 手动「锁定」(lockNow)、修改密码、或 App 真正退到后台/进程结束后超时。
 
     companion object {
+        /** 进程被杀后恢复上次所在子目录(不记密码)。 */
+        internal const val STATE_VAULT_PATH = "vault_path"
         private const val TAG = "VaultActivity"
     }
 

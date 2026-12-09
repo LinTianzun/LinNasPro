@@ -1,5 +1,6 @@
 package com.linnaspro.app.ui.files
 import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.ui.loadThumb
 import com.linnaspro.app.compose.LinNasAccents
 
 import android.view.View
@@ -870,7 +871,7 @@ private fun ThumbImage(
             // AsyncImage 才判重),导致每帧重新入队一次缩略图请求。按 URL 打标签跳过重复请求。
             if (view.tag != url) {
                 view.tag = url
-                view.load(url) {
+                view.loadThumb(url) {
                     // B16 #21:列表缩略图不再 crossfade —— 快速滚动时几十张图同时淡入会抢帧。
                     placeholder(placeholder)
                     error(placeholder)

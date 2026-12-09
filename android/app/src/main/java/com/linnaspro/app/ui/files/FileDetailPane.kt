@@ -1,5 +1,6 @@
 package com.linnaspro.app.ui.files
 import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.ui.loadThumb
 
 import android.widget.ImageView
 import androidx.compose.foundation.background
@@ -199,7 +200,7 @@ private fun PreviewBox(entry: Entry, vpath: String, thumbUrlOf: (String) -> Stri
                     ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
                 },
                 update = { view ->
-                    view.load(url) {
+                    view.loadThumb(url) {
                         crossfade(true)
                         placeholder(R.drawable.ic_image)
                         error(R.drawable.ic_image)
