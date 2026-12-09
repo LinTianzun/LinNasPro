@@ -18,7 +18,7 @@ import (
 func newPairTestServer(t *testing.T, globalToken string) *Server {
 	t.Helper()
 	dir := t.TempDir()
-	return NewServer(&Config{DataDir: dir, Port: 52780, Token: globalToken})
+	return NewServer(&Config{DataDir: dir, Port: 18080, Token: globalToken})
 }
 
 // ---------- 配对码池本身 ----------
@@ -211,9 +211,11 @@ func TestPairClaimExchangesCodeForSession(t *testing.T) {
 		t.Fatalf("claim = %d %s", rec.Code, rec.Body.String())
 	}
 	var resp struct {
-		Token    string `json:"token"`
-		Username string `json:"username"`
-		Role     string `json:"role"`
+		Token              string `json:"token"`
+		Username           string `json:"username"`
+		Role               string `json:"role"`
+		MustChangePassword bool   `json:"mustChangePassword"`
+		MultiUser          bool   `json:"multiUser"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("解析 claim 响应失败: %v", err)
@@ -223,6 +225,10 @@ func TestPairClaimExchangesCodeForSession(t *testing.T) {
 	}
 	if resp.Username != "alice" || resp.Role != "user" {
 		t.Fatalf("会话身份应来自配对码签发者,got %+v", resp)
+	}
+	// 手机端要一次写全套会话:这两个字段缺失会让多用户配对后仍弹登录页。
+	if resp.MultiUser || resp.MustChangePassword {
+		t.Fatalf("开放模式(无用户/无默认密码账号)应为 false,got %+v", resp)
 	}
 	if s.auth.Get(resp.Token) == nil {
 		t.Fatal("claim 返回的 token 应能查到会话")

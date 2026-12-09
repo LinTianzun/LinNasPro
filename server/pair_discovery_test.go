@@ -8,7 +8,7 @@ import (
 // startDiscovery 原来起的两个 goroutine 都没有退出条件:关服后仍会每 3 秒
 // 向广播地址发一次 UDP 包,直到进程结束。这里锁定「stop 能收尾且可重复调用」。
 func TestStartDiscoveryStops(t *testing.T) {
-	s := &Server{cfg: &Config{Port: 52780, ServerName: "test"}}
+	s := &Server{cfg: &Config{Port: 18080, ServerName: "test"}}
 
 	stop := s.startDiscovery()
 	if stop == nil {

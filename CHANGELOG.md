@@ -1,3 +1,8 @@
+## 服务端 1.18.46（2026-12-09）
+
+- **磁盘密集型操作并发闸（IO 令牌）**：并行上传 + 转码叠加时，机械硬盘磁头在随机小 IO 间来回摆动，吞吐反而下降。上传分块写（`upload.go`）与转码全程（`transcode.go` `cmd.Start` → `cmd.Wait`）现在经 `ioSlots` 信号量限流：默认同时在飞 4 个，可用 `LINNAS_IO_SLOTS` 调大（硬上限 32）；SSD / 高并发场景可调。新增 `server/ioslots.go` + `ioslots_test.go`（默认值 / 环境变量解析 / 满员阻塞与放行）。
+- **测试端口字面量清理**：`backup_test.go` / `config_store_test.go` / `pair_discovery_test.go` / `paircode_test.go` / `settings_test.go` 里的 `52780` / `52700` 字面量改为中性值（`18080` / `18000`），测试不再引用这两个端口（它们本就只作 Config 元数据、不绑端口；`coexistence_test.go` / `tls_test.go` 里的 52700 是「与上游端口必须不同」的参照常量，保留语义）。
+
 ## Web 2.5.15（2026-12-09）
 
 保险箱「我的系列」与侧栏交互修口（按使用反馈 7 条）：

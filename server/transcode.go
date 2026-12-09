@@ -321,7 +321,9 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	acquireIOSlot() // 转码读源 + 写分段 MP4 是磁盘密集操作,限住并行转码数
 	if err := cmd.Start(); err != nil {
+		releaseIOSlot()
 		if part != "" {
 			cleanup()
 			_ = os.Remove(part)
@@ -329,6 +331,7 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 		writeErr(w, 500, "启动转码失败: "+err.Error())
 		return
 	}
+	defer releaseIOSlot()
 	stop := make(chan struct{})
 	go func() {
 		select {

@@ -15,7 +15,7 @@ func TestSettingsInfoRedactsPathsForNonAdmin(t *testing.T) {
 	cfg := &Config{
 		DataDir:      dir,
 		ServerName:   "NAS",
-		Port:         52780,
+		Port:         18080,
 		BackupTarget: filepath.Join(dir, "backups"),
 	}
 	s := &Server{cfg: cfg, auth: newAuthStore(dir, 30)}

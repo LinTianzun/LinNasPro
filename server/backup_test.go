@@ -11,7 +11,7 @@ import (
 func backupTestServer(t *testing.T) *Server {
 	t.Helper()
 	dataDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dataDir, "config.json"), []byte(`{"port":52780}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dataDir, "config.json"), []byte(`{"port":18080}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	nested := filepath.Join(dataDir, "space", "files", "nested")
@@ -28,7 +28,7 @@ func backupTestServer(t *testing.T) *Server {
 func TestBackupArchiveEncryptRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	entries := []backupEntry{
-		{Name: "config.json", Data: []byte(`{"port":52780}`)},
+		{Name: "config.json", Data: []byte(`{"port":18080}`)},
 		{Name: "space/files/a.bin", Data: []byte("payload")},
 	}
 	path := filepath.Join(dir, "sample"+backupArchiveExt)
@@ -121,7 +121,7 @@ func TestRestoreArchiveExtractsFiles(t *testing.T) {
 		t.Fatalf("restore: %v", err)
 	}
 	cfgRaw, err := os.ReadFile(filepath.Join(dest, "config.json"))
-	if err != nil || !strings.Contains(string(cfgRaw), "52780") {
+	if err != nil || !strings.Contains(string(cfgRaw), "18080") {
 		t.Fatalf("restored config.json = %q, err=%v", cfgRaw, err)
 	}
 	att, err := os.ReadFile(filepath.Join(dest, "space", "files", "nested", "a.bin"))

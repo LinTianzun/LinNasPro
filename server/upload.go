@@ -488,7 +488,9 @@ func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 	}
 	// 复用 256 KiB 缓冲,减少分片写入的系统调用次数。
 	buf := uploadCopyBuf.Get().(*[]byte)
+	acquireIOSlot() // 并行上传过多时互相打断磁头;令牌把在飞的磁盘写压到小窗口
 	n, copyErr := io.CopyBuffer(f, r.Body, *buf)
+	releaseIOSlot()
 	uploadCopyBuf.Put(buf)
 	if copyErr != nil {
 		// 回滚到分片起点后关闭句柄:错误分支较少发生,重试时会重新打开。
