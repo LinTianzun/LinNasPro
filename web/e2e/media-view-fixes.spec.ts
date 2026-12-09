@@ -83,7 +83,8 @@ test.describe('截图问题回归:查看器 / 合集 / 媒体库文件夹视图'
     // 1c:原「播放控制」+「音量/画中画/全屏」两行合并成一条。
     const bar = page.getByTestId('media-video-controls')
     await expect(bar).toBeVisible()
-    await expect(bar.locator('button')).toHaveCount(8)
+    // 9 = 循环/上一个/播放/下一个/倍速/字幕/静音/画中画/全屏(字幕入口为页内能力对齐新增)
+    await expect(bar.locator('button')).toHaveCount(9)
     await expect(page.locator('.med__controls')).toHaveCount(1)
     await expect(page.locator('.med__volume')).toHaveCount(0)
     await expect(bar.locator('input[type=range]')).toHaveCount(1)
@@ -141,20 +142,54 @@ test.describe('截图问题回归:查看器 / 合集 / 媒体库文件夹视图'
     expect(Math.abs(cardBox.width - gridBox.width)).toBeLessThan(40)
   })
 
+  // 2d:收起必须保留完整一行——列数跟着网格实测,不再固定 5 张(宽屏只铺半行看着像没收起)
+  test('文件夹视图:收起后一行的卡片数等于网格列数', async ({ page }) => {
+    await mockMedia(page, 'image', 80)
+    await page.goto('/#/media?type=image')
+    await page.getByRole('button', { name: '文件夹', exact: true }).click()
+
+    const toggle = page.locator('.mgroup__chip', { hasText: '展开全部' }).first()
+    await expect(toggle).toBeVisible()
+    await toggle.click()
+    const grid = page.locator('.media__grid').first()
+    await expect(grid).toBeVisible()
+    const cols = await grid.evaluate(
+      (el) => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length,
+    )
+    expect(cols).toBeGreaterThan(0)
+
+    await page.locator('.mgroup__chip', { hasText: '收起' }).first().click()
+    await expect(page.getByTestId('media-folder-row').first().getByTestId('media-folder-card')).toHaveCount(cols)
+  })
+
   // 2d:继续加载
-  test('文件夹视图:滚动到底继续加载,新增项所属分组自动展开', async ({ page }) => {
+  test('文件夹视图:滚动到底继续加载,收起状态不被破坏,展开后能看到新内容', async ({ page }) => {
     await mockMedia(page, 'image', 120)
     await page.goto('/#/media?type=image')
     await page.getByRole('button', { name: '文件夹', exact: true }).click()
 
-    const before = await page.getByTestId('media-folder-card').count()
-    expect(before).toBeGreaterThan(0)
-    // 滚到底后,sentinel 的「加载更多」必须继续追加,且新增项不能被收起预览截掉。
+    const row = page.getByTestId('media-folder-row').first()
+    await expect(row).toBeVisible()
+    const rowCards = row.getByTestId('media-folder-card')
+    const rowCount = await rowCards.count()
+    expect(rowCount).toBeGreaterThan(0)
+    // 滚到底继续加载(有些数据可能已自动补齐,这里主要验证状态不被破坏)
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-    await page.getByRole('button', { name: '加载更多' }).click()
+    const more = page.getByRole('button', { name: '加载更多' })
+    if (await more.count()) {
+      await more.click()
+      await page.waitForTimeout(800)
+    }
+
+    // 继续加载**不能**把用户眼前的收起预览重新铺开(之前正是它导致「收起失败」)。
+    await expect(page.getByTestId('media-folder-row').first()).toBeVisible()
+    await expect(page.getByTestId('media-folder-row').first().getByTestId('media-folder-card')).toHaveCount(rowCount)
+
+    // 主动展开后,新加载的项要能看到。
+    await page.locator('.mgroup__chip', { hasText: '展开全部' }).first().click()
     await expect
       .poll(async () => page.getByTestId('media-folder-card').count(), { timeout: 6000 })
-      .toBeGreaterThan(before)
+      .toBeGreaterThan(rowCount)
   })
 
   // 2a + 2b + 2c

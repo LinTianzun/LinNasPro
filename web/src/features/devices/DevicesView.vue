@@ -102,13 +102,40 @@ async function removeBackupDevice(d: PhotoBackupDevice) {
   }
 }
 
+// 在线/离线由服务端按心跳时间窗推导，这里 5 秒静默轮询一次：页面开着就能看到上线、下线的实时变化；
+// 切到后台就停掉轮询省流量，回来/窗口重新聚焦时立刻补一次。
+function startPolling() {
+  stopPolling()
+  if (document.hidden) return
+  timer = setInterval(() => void load(true), 5_000)
+}
+function stopPolling() {
+  if (timer) {
+    clearInterval(timer)
+    timer = null
+  }
+}
+function onVisibilityChange() {
+  if (document.hidden) stopPolling()
+  else {
+    void load(true)
+    startPolling()
+  }
+}
+function onWindowFocus() {
+  void load(true)
+}
+
 onMounted(() => {
   void load()
-  // 在线状态每 30 秒静默刷新一次。
-  timer = setInterval(() => void load(true), 30_000)
+  startPolling()
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('focus', onWindowFocus)
 })
 onBeforeUnmount(() => {
-  if (timer) clearInterval(timer)
+  stopPolling()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('focus', onWindowFocus)
 })
 
 // ---------- 改名 ----------

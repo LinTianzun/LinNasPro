@@ -20,7 +20,7 @@ import (
 //  访问记录本身只驻留内存(重启后随下一次访问重建)。
 // ============================================================
 
-const deviceOnlineWindow = 2 * time.Minute
+const deviceOnlineWindow = 90 * time.Second
 
 type deviceInfo struct {
 	Key     string `json:"-"` // 归并键:did:xxx 或 ip:xxx
@@ -40,16 +40,31 @@ type deviceMeta struct {
 	Blocked bool   `json:"blocked,omitempty"`
 }
 
+// deviceRecord 是持久化的访问记录:重启后设备仍然常驻列表(在线与否只看 Last),
+// 不再「等设备下次上线才出现」。
+type deviceRecord struct {
+	Key   string `json:"key"`
+	ID    string `json:"id"`
+	IP    string `json:"ip"`
+	UA    string `json:"ua"`
+	Name  string `json:"name,omitempty"`
+	First int64  `json:"first"`
+	Last  int64  `json:"last"`
+	Count int64  `json:"count"`
+}
+
 type deviceMetaDoc struct {
-	Meta map[string]deviceMeta `json:"meta"`
+	Meta    map[string]deviceMeta `json:"meta"`
+	Records []deviceRecord        `json:"records,omitempty"`
 }
 
 type deviceRegistry struct {
-	mu   sync.Mutex
-	m    map[string]*deviceInfo // 归并键(did:xxx / ip:xxx) -> 记录
-	meta map[string]deviceMeta  // 设备 ID -> 别名/禁止状态
-	dids map[string]string      // 客户端设备 ID -> 归并键(跨 IP 变化保持稳定)
-	path string
+	mu       sync.Mutex
+	m        map[string]*deviceInfo // 归并键(did:xxx / ip:xxx) -> 记录
+	meta     map[string]deviceMeta  // 设备 ID -> 别名/禁止状态
+	dids     map[string]string      // 客户端设备 ID -> 归并键(跨 IP 变化保持稳定)
+	path     string
+	lastSave int64 // 上次落盘时间(秒):访问记录每 30 秒最多写一次盘
 }
 
 func newDeviceRegistry(dataDir string) *deviceRegistry {
@@ -114,19 +129,63 @@ func (d *deviceRegistry) load() {
 		return
 	}
 	var doc deviceMetaDoc
-	if json.Unmarshal(raw, &doc) == nil && doc.Meta != nil {
+	if json.Unmarshal(raw, &doc) != nil {
+		return
+	}
+	if doc.Meta != nil {
 		d.meta = doc.Meta
+	}
+	// 恢复访问记录:设备管理要「常驻」,重启后列表不能空,在线状态由 Last 推导。
+	for _, r := range doc.Records {
+		if r.Key == "" || r.ID == "" {
+			continue
+		}
+		info := &deviceInfo{Key: r.Key, ID: r.ID, IP: r.IP, UA: r.UA, Name: r.Name, First: r.First, Last: r.Last, Count: r.Count}
+		if m, ok := d.meta[r.ID]; ok {
+			info.Alias = m.Alias
+			info.Blocked = m.Blocked
+		}
+		d.m[r.Key] = info
+		// did:xxx 的归并键可以直接还原「设备 ID → 归并键」,换 IP 后仍归并到同一台设备。
+		if strings.HasPrefix(r.Key, "did:") {
+			d.dids[strings.TrimPrefix(r.Key, "did:")] = r.Key
+		}
 	}
 }
 
+// maxPersistDevices 限制落盘设备数:按最近活跃时间保留最近 300 台,避免 devices.json 无界增长。
+const maxPersistDevices = 300
+
 func (d *deviceRegistry) saveLocked() {
-	raw, err := json.MarshalIndent(deviceMetaDoc{Meta: d.meta}, "", "  ")
+	records := make([]deviceRecord, 0, len(d.m))
+	for _, v := range d.m {
+		records = append(records, deviceRecord{
+			Key: v.Key, ID: v.ID, IP: v.IP, UA: v.UA, Name: v.Name,
+			First: v.First, Last: v.Last, Count: v.Count,
+		})
+	}
+	if len(records) > maxPersistDevices {
+		sort.Slice(records, func(i, j int) bool { return records[i].Last > records[j].Last })
+		records = records[:maxPersistDevices]
+	}
+	raw, err := json.MarshalIndent(deviceMetaDoc{Meta: d.meta, Records: records}, "", "  ")
 	if err != nil {
 		return
 	}
 	if err := os.WriteFile(d.path, raw, 0o600); err != nil {
 		log.Printf("设备元数据落盘失败: %v", err)
+		return
 	}
+	d.lastSave = time.Now().Unix()
+}
+
+// persistLocked 把访问记录落盘:默认最多 30 秒一次(每个 API 请求都会 record,不能每次都写盘);
+// force 用于别名 / 禁止 / 清空这类必须立即生效的变更。
+func (d *deviceRegistry) persistLocked(now int64, force bool) {
+	if !force && now-d.lastSave < 30 {
+		return
+	}
+	d.saveLocked()
 }
 
 // normUA 统一 UA 的清洗规则,保证记录与禁止判断使用同一 key。
@@ -251,6 +310,7 @@ func (d *deviceRegistry) record(ip, ua, name, did string) {
 		di.Alias = m.Alias
 		di.Blocked = m.Blocked
 	}
+	d.persistLocked(now, false)
 }
 
 func (d *deviceRegistry) list() []map[string]any {
@@ -349,6 +409,7 @@ func (d *deviceRegistry) update(id, alias string, blocked bool) {
 func (d *deviceRegistry) clear() {
 	d.mu.Lock()
 	d.m = map[string]*deviceInfo{}
+	d.saveLocked()
 	d.mu.Unlock()
 }
 
@@ -357,8 +418,24 @@ func (d *deviceRegistry) clear() {
 func deviceGateExempt(path string) bool {
 	switch path {
 	case "/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/me",
-		"/api/setup/status", "/api/app/version":
+		"/api/setup/status", "/api/app/version", "/api/pair":
 		return true
+	}
+	// 配对入口本来就没经过设备门禁;S1 给公开接口统一挂 recordDevice 后,
+	// 这里必须同步豁免,否则被禁设备连二维码都拿不到(和豁免登录同理)。
+	// 分享 / 收集箱是给匿名访客的公开入口:既不该被黑名单挡住,也不该把
+	// 路过点开链接的访客写进「设备管理」列表。
+	if strings.HasPrefix(path, "/api/share/") {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/inbox/") {
+		// 公开的只有 /api/inbox/{id} 与 /api/inbox/{id}/upload。archive / discard
+		// 是需登录的管理接口,不能因为共用前缀就一起豁免设备门禁(防御纵深)。
+		// inbox id 是 randHex(6) 的 12 位十六进制,不会撞这两个保留段。
+		seg := strings.SplitN(strings.TrimPrefix(path, "/api/inbox/"), "/", 2)[0]
+		if seg != "archive" && seg != "discard" {
+			return true
+		}
 	}
 	return strings.HasPrefix(path, "/api/pair/") || strings.HasPrefix(path, "/api/discover")
 }

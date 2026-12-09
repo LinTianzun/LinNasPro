@@ -5,9 +5,13 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.util.TypedValue
+import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -15,20 +19,22 @@ import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.ShapeAppearanceModel
 import com.google.android.material.snackbar.Snackbar
 import java.lang.ref.WeakReference
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 
 /**
- * 应用内统一的轻提示（T1 第二批：Toast → Snackbar）。
+ * 应用内统一的轻提示（Toast → Snackbar）。
  *
- * 为什么不直接用 `Toast`：
- * - Toast 是系统级浮层，位置固定在屏幕底部，会盖住底部导航栏，且在深色主题下是系统灰底，与 App 的
- *   卡片语言完全不是一套；28 处调用各写各的 `Toast.makeText(...)` 也没法统一改。
- * - Snackbar 挂在当前 Activity 的内容视图里，能跟随主题取色（`lSurfaceHigh` 底 + `lText` 字 +
- *   12dp 圆角 + 1dp 描边），有动画、有可访问性播报，还能带一个动作按钮。
+ * 为什么不用 `Toast`：系统级浮层、位置固定、盖住底部导航、深色主题下是系统灰底，跟 App 的卡片语言不是一套。
  *
- * 用法：
- * - 普通提示：`Snack.show(msg)`（自动找当前可见的 Activity）
- * - 带动作：`Snack.show(msg, actionLabel = "重试") { retry() }`
- * - 拿不到 Activity（后台服务、Activity 正在结束）时自动退回系统 Toast，保证提示不丢。
+ * 配色与可读性（这一版重点修「颜色丑 / 字看不清」）：
+ * - 底色统一取当前主题的 `lSurfaceHigh`，圆角 14dp、1dp `lOutline` 描边，跟卡片同一套语言；
+ * - 文字颜色不写死，而是**按底色算对比度**：主题的 `lText` 够清楚就用它，不够（个别主题的
+ *   surface 与 text 太接近，或系统强制对比度/反色时）就按底色明暗退回纯黑/纯白，保证任何主题下都能读；
+ * - 动作按钮同理按底色选 `lPrimary`，对比不足时退回高对比色；
+ * - 文字逐层递归上色（Material 的 SnackbarLayout 把消息 TextView 包在内层 LinearLayout 里，
+ *   只遍历直接子节点会漏掉它，字就还是默认的反色，这正是之前"看不清"的根因）。
  */
 object Snack {
 
@@ -86,31 +92,69 @@ object Snack {
 
     private fun style(activity: Activity, bar: Snackbar) {
         val d = activity.resources.displayMetrics.density
+        val fill = ThemeColors.color(activity, R.attr.lSurfaceHigh)
+        val outline = ThemeColors.color(activity, R.attr.lOutline)
+        val textColor = readableOn(fill, ThemeColors.color(activity, R.attr.lText))
+        val actionColor = readableOn(fill, ThemeColors.color(activity, R.attr.lPrimary))
+
         val shape = ShapeAppearanceModel.builder()
-            .setAllCornerSizes(12f * d)
+            .setAllCornerSizes(14f * d)
             .build()
         bar.view.background = MaterialShapeDrawable(shape).apply {
-            fillColor = ColorStateList.valueOf(ThemeColors.color(activity, R.attr.lSurfaceHigh))
-            strokeColor = ColorStateList.valueOf(ThemeColors.color(activity, R.attr.lOutline))
+            fillColor = ColorStateList.valueOf(fill)
+            strokeColor = ColorStateList.valueOf(outline)
             strokeWidth = 1f * d
             elevation = 8f * d
-            setPadding(
-                (16f * d).toInt(), (14f * d).toInt(), (16f * d).toInt(), (14f * d).toInt(),
-            )
         }
+        // 内边距设在 View 上，而不是塞进 drawable，避免文字被二次挤压。
+        bar.view.setPadding(dp(activity, 18f), dp(activity, 14f), dp(activity, 12f), dp(activity, 14f))
         (bar.view.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            lp.setMargins((16f * d).toInt(), 0, (16f * d).toInt(), (16f * d).toInt())
+            lp.setMargins(dp(activity, 16f), 0, dp(activity, 16f), dp(activity, 16f))
             bar.view.layoutParams = lp
         }
-        (bar.view as? ViewGroup)?.let { root ->
-            for (i in 0 until root.childCount) {
-                val tv = root.getChildAt(i) as? TextView ?: continue
-                tv.setTextColor(ThemeColors.color(activity, R.attr.lText))
-                tv.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+
+        colorTextViews(bar.view, textColor)
+        bar.setTextColor(textColor)
+        bar.setActionTextColor(actionColor)
+    }
+
+    /** Material 的 SnackbarLayout 把消息 TextView 包在里层，必须递归上色。 */
+    private fun colorTextViews(view: View?, color: Int) {
+        when (view) {
+            is TextView -> {
+                view.setTextColor(color)
+                if (view !is Button) {
+                    view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    view.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                    view.setLineSpacing(0f, 1.15f)
+                    view.includeFontPadding = false
+                }
             }
+            is ViewGroup -> for (i in 0 until view.childCount) colorTextViews(view.getChildAt(i), color)
         }
-        bar.setActionTextColor(ThemeColors.color(activity, R.attr.lPrimary))
-        bar.setTextColor(ThemeColors.color(activity, R.attr.lText))
+    }
+
+    private fun dp(context: Context, value: Float): Int =
+        (value * context.resources.displayMetrics.density).toInt()
+
+    /** 首选色与底色的对比度够（≥3:1）就用首选色，否则按底色明暗退回纯黑/纯白。 */
+    private fun readableOn(fill: Int, preferred: Int): Int {
+        if (contrastRatio(fill, preferred) >= 3.0) return preferred
+        return if (relativeLuminance(fill) > 0.45) Color.BLACK else Color.WHITE
+    }
+
+    private fun contrastRatio(a: Int, b: Int): Double {
+        val la = relativeLuminance(a)
+        val lb = relativeLuminance(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
+    private fun relativeLuminance(color: Int): Double {
+        fun channel(v: Int): Double {
+            val c = v / 255.0
+            return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        }
+        return 0.2126 * channel(Color.red(color)) + 0.7152 * channel(Color.green(color)) + 0.0722 * channel(Color.blue(color))
     }
 
     private fun findViewByIdActivity(context: Context?): Activity? {
