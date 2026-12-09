@@ -240,7 +240,9 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 	var pf *os.File
 	var cacheKey string
 	if cacheAllowed {
-		keyRaw := fmt.Sprintf("%s|%d|%d|v1", strings.ToLower(abs), info.ModTime().UnixNano(), info.Size())
+		// v2:转码输出自本版起携带内嵌字幕轨(-map 0:s? -c:s mov_text),
+		// 旧 v1 缓存(无字幕)不能沿用,升版让它们自然失效重新生成。
+		keyRaw := fmt.Sprintf("%s|%d|%d|v2", strings.ToLower(abs), info.ModTime().UnixNano(), info.Size())
 		if t != "" && t != "0" {
 			keyRaw += "|t=" + t
 		}
@@ -304,6 +306,10 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 	args = append(args, enc.args...)
 	args = append(args,
 		"-c:a", "aac", "-b:a", "160k", "-ac", "2",
+		// 内嵌软字幕(mkv 等)随转码一起带进 mp4:下载/外部播放器(VLC 等)能直接显示。
+		// `?` 表示无源可跳(无字幕轨的视频不报错);mov_text 是 mp4 的字幕编码。
+		// 浏览器页内播放仍走 /api/subtitle 的 WebVTT 轨(Chrome 不渲染 mp4 内嵌字幕)。
+		"-map", "0:s?", "-c:s", "mov_text",
 		"-movflags", "frag_keyframe+empty_moov+default_base_moof",
 		"-f", "mp4",
 		"pipe:1",

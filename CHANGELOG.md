@@ -1,3 +1,7 @@
+## 服务端 1.18.57（2026-12-10）
+
+- **转码播放/下载现在带字幕了**：mkv 等容器内嵌软字幕此前在转码路径（mkv 无法直接流式播放时）被 ffmpeg 直接丢掉，转码出的 mp4 下载后无字幕。现在 `streamVideo` 加 `-map 0:s? -c:s mov_text`，内嵌字幕随转码进入 mp4，下载的文件（VLC 等外部播放器）能直接显示；无字幕轨的视频不受影响（`?` 可选映射）。浏览器页内播放仍走 `/api/subtitle` 的 WebVTT 轨（Chrome 不渲染 mp4 内嵌字幕，两条路互补）。转码缓存键升 v2，旧的无字幕缓存自然失效重新生成。回归：`transcode_subtitle_test.go`（mkv 内嵌 srt → 转码产物 ffprobe 验 mov_text 字幕流）。
+
 ## Android 2.4.41 / vc251→252（2026-12-10）
 
 「B. Android 体验收尾」四项（B1 / B2 / B5 / B6）。
