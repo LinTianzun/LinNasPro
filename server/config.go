@@ -6,7 +6,7 @@ import (
 )
 
 // Version of LinNasPro server.
-const Version = "1.18.46"
+const Version = "1.18.47"
 
 // DefaultPort is the port LinNasPro listens on by default.
 //
@@ -54,6 +54,10 @@ type Config struct {
 	SpaceQuotaMB int `json:"spaceQuotaMB"`
 	// SpaceMaxFileMB 对话空间单附件上限(MB),默认 5120。
 	SpaceMaxFileMB int `json:"spaceMaxFileMB"`
+	// MaxFileMB 全局单文件上传上限(MB):init 按声明大小拦、complete 按实际
+	// 落盘大小复核;0 = 不限制(默认,升级不受影响)。库上传走这里,
+	// 对话空间附件另有 SpaceMaxFileMB。防超大文件把盘写满。
+	MaxFileMB int `json:"maxFileMB"`
 	// SpaceRetentionDays 对话消息保留天数;0 = 不自动删除。默认 0。
 	SpaceRetentionDays int `json:"spaceRetentionDays"`
 	// BackupEnabled 是否启用定时异地备份(仅应用状态,不含媒体文件)。

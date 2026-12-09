@@ -333,6 +333,12 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// 全局单文件上限:init 按声明大小拦。未声明大小(size=0)的会话在 complete
+	// 处按实际落盘大小复核(见 handleUploadComplete)。
+	if s.cfg.MaxFileMB > 0 && req.Size > int64(s.cfg.MaxFileMB)<<20 {
+		writeErr(w, 400, fmt.Sprintf("单文件超过上限 %d MB", s.cfg.MaxFileMB))
+		return
+	}
 	sess, err := s.uploads.reserve(playbackUserKey(r), lib.ID, dirAbs, req.Name, req.Size)
 	if err != nil {
 		writeErr(w, 500, "准备上传失败: "+err.Error())
@@ -567,6 +573,18 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 409, "上传未声明文件大小")
 		}
 		return
+	}
+	// 全局单文件上限复核:size=0 未声明会话在此按实际落盘大小拦;
+	// 声明大小超过上限的已在 init 拒绝,这里兜住「声明后改小」的绕过。
+	if s.cfg.MaxFileMB > 0 && !sess.Space {
+		if sess.part != nil {
+			if st, serr := sess.part.Stat(); serr == nil && st.Size() > int64(s.cfg.MaxFileMB)<<20 {
+				sess.closePart()
+				s.uploads.remove(sess)
+				writeErr(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("文件超过单文件上限 %d MB", s.cfg.MaxFileMB))
+				return
+			}
+		}
 	}
 	// 对话空间附件:落到 space/files 并写入附件表,不进入文件索引。
 	if sess.Space {

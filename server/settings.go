@@ -32,6 +32,7 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 		"userCount":            s.auth.UserCount(),
 		"trashRetentionDays":   s.cfg.TrashRetentionDays,
 		"trashMaxMB":           s.cfg.TrashMaxMB,
+		"maxFileMB":            s.cfg.MaxFileMB,
 		"trashUsedBytes":       trashUsedBytes,
 		"transcodeCacheMB":     s.cfg.TranscodeCacheMB,
 		"indexRefreshSeconds":  s.cfg.IndexRefreshSeconds,
@@ -78,6 +79,7 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		SessionMaxDays       *int    `json:"sessionMaxDays"`
 		TrashRetentionDays   *int    `json:"trashRetentionDays"`
 		TrashMaxMB           *int    `json:"trashMaxMB"`
+		MaxFileMB           *int    `json:"maxFileMB"`
 		TranscodeCacheMB     *int    `json:"transcodeCacheMB"`
 		IndexRefreshSeconds  *int    `json:"indexRefreshSeconds"`
 		SpaceWarnPercent     *int    `json:"spaceWarnPercent"`
@@ -170,6 +172,17 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 			mb = 100 * 1024 * 1024
 		}
 		s.cfg.TrashMaxMB = mb
+	}
+	if req.MaxFileMB != nil {
+		mb := *req.MaxFileMB
+		if mb < 0 {
+			mb = 0
+		}
+		// 上限 100 TB:与回收站一致,再大就没有「上限」的意义。
+		if mb > 100*1024*1024 {
+			mb = 100 * 1024 * 1024
+		}
+		s.cfg.MaxFileMB = mb
 	}
 	if req.TranscodeCacheMB != nil {
 		mb := *req.TranscodeCacheMB
@@ -303,6 +316,7 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		"sessionMaxDays":       s.auth.MaxAgeDays(),
 		"trashRetentionDays":   s.cfg.TrashRetentionDays,
 		"trashMaxMB":           s.cfg.TrashMaxMB,
+		"maxFileMB":            s.cfg.MaxFileMB,
 		"transcodeCacheMB":     s.cfg.TranscodeCacheMB,
 		"indexRefreshSeconds":  s.cfg.IndexRefreshSeconds,
 		"spaceWarnPercent":     s.cfg.SpaceWarnPercent,

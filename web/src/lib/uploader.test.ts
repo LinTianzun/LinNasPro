@@ -104,4 +104,22 @@ describe('UploadEngine', () => {
     await vi.waitFor(() => expect(engine.get('t1')?.status).toBe('done'), { timeout: 3000 })
     expect(engine.get('t1')?.received).toBe(size)
   })
+
+  it('背压:pending 队列满员后新文件直接标错,不无限排队', async () => {
+    // init 永不返回:被 pump 领走的 3 个任务停在 uploading,pending 不再被排空。
+    fetchMock = () => new Promise(() => {})
+    const engine = new UploadEngine(() => {})
+    engine.add(Array.from({ length: 100 }, (_, i) => fakeFile(64, `f${i}.bin`)), '/lib1')
+    await new Promise((r) => setTimeout(r, 20)) // 等 pump 领走 3 个(running 上限)
+    expect(engine.snapshot().filter((t) => t.status === 'uploading').length).toBe(3)
+
+    // pending 97 → 再添 50:前 3 个补满到 100,其余 47 个直接标错。
+    const ids = engine.add(Array.from({ length: 50 }, (_, i) => fakeFile(64, `g${i}.bin`)), '/lib1')
+    const snap = engine.snapshot()
+    const errored = snap.filter((t) => t.status === 'error')
+    expect(errored.length).toBe(47)
+    expect(errored[0]?.error).toContain('上传队列已满')
+    expect(snap.filter((t) => t.status === 'pending').length).toBe(100)
+    expect(ids.length).toBe(50)
+  })
 })

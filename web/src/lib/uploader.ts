@@ -42,6 +42,10 @@ const CONCURRENCY = 3
 const MAX_RETRIES = 3
 const RETRY_BASE_MS = 1000
 const NOTIFY_MS = 250
+/** pending 队列上限(背压):一次选几百个文件时,第 N+1 个起直接标错
+ *  提示稍后再试,避免任务列表与内存无界增长;上传中(running)不算,
+ *  它们正在占 IO 名额,不占 pending 名额。 */
+const MAX_PENDING_QUEUE = 100
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -69,6 +73,15 @@ export class UploadEngine {
     return this.running
   }
 
+  /** 当前 pending(排队等待调度)的任务数,用于背压判断。 */
+  private pendingCount(): number {
+    let n = 0
+    for (const t of this.tasks.values()) {
+      if (t.status === 'pending') n++
+    }
+    return n
+  }
+
   /** 添加一批文件;返回任务 id 列表。立即尝试调度。 */
   /** 加入队列;names 与 files 按下标对齐,用于同名冲突时的自动改名。 */
   add(files: File[] | FileList, dir: string, names?: string[]): string[] {
@@ -77,6 +90,8 @@ export class UploadEngine {
     for (let i = 0; i < list.length; i++) {
       const f = list[i]
       const id = `t${++this.seq}`
+      // 背压:pending 满员时新文件直接标错,而不是无限排队。
+      const over = this.pendingCount() >= MAX_PENDING_QUEUE
       this.tasks.set(id, {
         id,
         file: f,
@@ -85,10 +100,11 @@ export class UploadEngine {
         size: f.size,
         uploadId: '',
         received: 0,
-        status: 'pending',
+        status: over ? 'error' : 'pending',
         speed: 0,
         meter: new SpeedMeter(),
         retries: 0,
+        error: over ? `上传队列已满(${MAX_PENDING_QUEUE} 个在排队),请稍后再试` : undefined,
       })
       ids.push(id)
     }
