@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 隐私保险箱:未初始化 → 设置密码;已锁 → 解锁;已解锁 → 浏览 / 上传 / 新建 / 预览 / 移动 / 复制 / 重命名 / 删除 / 导入导出 / 改密 / 上锁。
 // 媒体预览复用站内播放器与看图组件(不再新开标签页)。
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -37,6 +37,7 @@ import {
   vaultSetup,
   vaultMkdir,
   vaultDelete,
+  vaultDeletePaths,
   vaultUpload,
   vaultExport,
   vaultMigrate,
@@ -236,6 +237,55 @@ const detailSummary = computed(() => {
             : `${KIND_TABS.find((t) => t.k === String(scope.value).slice(2))?.label ?? '按类型'}`
   return { label: where, where, dirs, files, bytes }
 })
+
+/** 内容区底部统计行:与「我的文件」browse__stats 同一口径,常驻在列表下方。 */
+const contentStats = computed(() => {
+  const s = detailSummary.value
+  if (s.dirs && s.files) return `文件夹 ${s.dirs} · 文件 ${s.files} · ${fmtSize(s.bytes)}`
+  if (s.files) return `${s.files} 项 · ${fmtSize(s.bytes)}`
+  return s.where || '保险箱'
+})
+
+/** 会话倒计时:与 store.expiresAt 同源,页面可见时每秒刷新,过期立即失效。 */
+const nowSec = ref(Math.floor(Date.now() / 1000))
+let sessionTimer: number | undefined
+const sessionLeftText = computed(() => {
+  const s = Math.max(0, (vault.expiresAt || 0) - nowSec.value)
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = s % 60
+  return h > 0
+    ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+    : `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+})
+const sessionSoon = computed(
+  () => vault.unlocked && vault.expiresAt > 0 && vault.expiresAt - nowSec.value <= 300,
+)
+function tickSession() {
+  if (document.hidden) return
+  nowSec.value = Math.floor(Date.now() / 1000)
+  if (vault.unlocked) vault.checkExpiry()
+}
+onMounted(() => {
+  sessionTimer = window.setInterval(tickSession, 1000)
+})
+onBeforeUnmount(() => {
+  if (sessionTimer !== undefined) window.clearInterval(sessionTimer)
+})
+
+/** 解锁后后台检查一次旧文件,只有确有旧数据才在页头显示「加密旧文件」。 */
+async function checkLegacy() {
+  if (!vault.vt) {
+    vault.legacyFiles = 0
+    return
+  }
+  try {
+    const r = (await vaultMigrate(vault.vt, false)) as VaultMigratePlan
+    vault.legacyFiles = r.files || 0
+  } catch {
+    vault.legacyFiles = 0
+  }
+}
 
 /** 面板额外动作:普通视图「加入系列」,系列视图「从系列移除」 */
 const detailExtra = computed(() => {
@@ -544,7 +594,10 @@ watch(
       // 全量清单后台扫(不阻塞解锁),侧边「按类型」数字统计解锁后即可见;
       // 切到「全部文件 / 系列 / 按类型」时若还没扫完会直接 await 同一份结果。
       void loadFlat()
+      // 后台只统计一次旧文件数量,页头据此决定是否显示「加密旧文件」。
+      void checkLegacy()
     } else {
+      vault.legacyFiles = 0
       entries.value = []
       flat.value = []
       sel.value = ''
@@ -557,6 +610,13 @@ watch(
 )
 
 const thumbable = (e: VaultEntry) => !e.isDir && ['video', 'image'].includes(fileKind(e.name)) && !thumbFailed.value.has(e.path)
+
+/** 行首类型色块:与「我的文件」KIND_META 同一组语义,不新增主题色。 */
+function kindKey(e: VaultEntry): string {
+  if (e.isDir) return 'dir'
+  const k = fileKind(e.name)
+  return ['video', 'image', 'doc', 'archive'].includes(k) ? k : 'other'
+}
 
 // 初始化 / 解锁 / 改密表单
 const pw = ref('')
@@ -849,19 +909,26 @@ async function revealDup(pth: string) {
   await load()
 }
 
-/** 删除一组里多余的副本(服务端按路径直接删,前端逐个确认后执行) */
+/** 删除一组里多余的副本:先二次确认,再批量提交;保险箱删除不进回收站。 */
 async function dedupePaths(paths: string[]) {
   if (!paths.length) return
-  for (const pth of paths) {
-    try {
-      await vaultDelete(vault.vt, pth)
-    } catch (e) {
-      toast(e instanceof Error ? e.message : '删除失败', 'err')
-      await load()
-      return
+  const ok = await askConfirm({
+    title: '删除重复副本',
+    text: `将永久删除 ${paths.length} 个多余副本，每组保留第一份。保险箱删除不进回收站，无法恢复。`,
+    confirmText: '删除副本',
+    danger: true,
+  })
+  if (!ok) return
+  try {
+    const r = await vaultDeletePaths(vault.vt, paths)
+    if (r.count < paths.length) {
+      toast(`已删除 ${r.count} 个，${paths.length - r.count} 个失败`, 'err')
+    } else {
+      toast(`已删除 ${paths.length} 个多余副本`, 'ok')
     }
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '删除失败', 'err')
   }
-  toast(`已删除 ${paths.length} 个多余副本`, 'ok')
   await load()
   if (scope.value !== 'dir' && !flat.value.length) void loadFlat()
 }
@@ -1029,16 +1096,17 @@ const {
 })
 
 
+/** 键盘导航的作用集合:目录浏览用 entries,其它范围用 displayEntries。
+ *  注意:开关判定也必须看 navEntries,否则在「全部文件 / 系列 / 按类型」下会整页失灵。 */
+const navEntries = computed(() => (scope.value === 'dir' ? entries.value : displayEntries.value))
+
 const vaultNavEnabled = computed(
   () =>
-    vault.unlocked && !loading.value && entries.value.length > 0 &&
+    vault.unlocked && !loading.value && navEntries.value.length > 0 &&
     !mkdirOpen.value && !renameOpen.value && !infoOpen.value && !pickOpenVault.value &&
     !chpwOpen.value && !migrateOpen.value && !seriesOpen.value && delConfirm.value === null && !menuOpen.value &&
     !player.open && !viewer.open,
 )
-
-/** 键盘导航的作用集合:目录浏览用 entries,其它范围用 displayEntries */
-const navEntries = computed(() => (scope.value === 'dir' ? entries.value : displayEntries.value))
 
 function moveVaultCursor(delta: number) {
   const list = navEntries.value
@@ -1060,12 +1128,25 @@ function vaultGoUp() {
   void load()
 }
 
+/** Backspace 语义统一为「返回」,不再与 Delete 一样直接删除。 */
+function vaultNavBack() {
+  if (scope.value === 'dir') {
+    vaultGoUp()
+    return
+  }
+  if (inSeries.value) {
+    backToSeries()
+    return
+  }
+  setScope('dir')
+}
+
 useHotkeys(
   () => ({
     ArrowDown: () => moveVaultCursor(1),
     ArrowUp: () => moveVaultCursor(-1),
-    Home: () => moveVaultCursor(-entries.value.length),
-    End: () => moveVaultCursor(entries.value.length),
+    Home: () => moveVaultCursor(-navEntries.value.length),
+    End: () => moveVaultCursor(navEntries.value.length),
     Enter: () => {
       const e = vaultCursorEntry()
       if (e) enter(e)
@@ -1078,10 +1159,7 @@ useHotkeys(
       const e = vaultCursorEntry()
       if (e) delConfirm.value = e
     },
-    Backspace: () => {
-      const e = vaultCursorEntry()
-      if (e) delConfirm.value = e
-    },
+    Backspace: () => vaultNavBack(),
     u: () => vaultGoUp(),
     n: () => {
       mkdirOpen.value = true
@@ -1106,36 +1184,7 @@ useHotkeys(
 
 <template>
   <div class="vault">
-    <!-- 页内底部任务区:高度与顶部操作栏一致,进度条 + 暂停/继续(浏览页发起,切回本页自动接续) -->
-    <div v-if="vault.importTask" class="vault__foot" data-testid="vault-import-progress" role="status">
-      <span class="vault__foot-label">{{ vault.importTask.label }}</span>
-      <div class="vault__foot-track">
-        <div
-          class="vault__foot-fill"
-          :class="{ 'is-done': vault.importTask.state === 'done', 'is-paused': vault.importTask.state === 'paused' }"
-          :style="{ width: `${importPct}%` }"
-        />
-      </div>
-      <span class="vault__foot-num">
-        {{ vault.importTask.done }}/{{ vault.importTask.total || '?' }}
-        <template v-if="vault.importTask.state === 'failed'"> · 失败</template>
-        <template v-if="vault.importTask.state === 'paused'"> · 已暂停</template>
-      </span>
-      <LnBtn
-        v-if="vault.importTask.state === 'running' || vault.importTask.state === 'pending'"
-        variant="ghost"
-        size="sm"
-        icon="pause"
-        @click="vault.pauseImport()"
-      >暂停</LnBtn>
-      <LnBtn
-        v-else-if="vault.importTask.state === 'paused'"
-        variant="primary"
-        size="sm"
-        icon="play"
-        @click="vault.resumeImport()"
-      >继续</LnBtn>
-    </div>    <!-- 状态一:未初始化 -->
+    <!-- 状态一:未初始化 -->
     <div v-if="vault.probed && !vault.exists" class="vl">
       <div class="vl__glow" />
       <div class="vl__card">
@@ -1166,6 +1215,7 @@ useHotkeys(
             @keyup.enter="doSetup"
           >
         </div>
+        <p class="vl__hint">建议至少 8 位，混合字母与数字；口令无法找回，请先备份重要文件。</p>
         <p v-if="pwErr" class="vl__err">{{ pwErr }}</p>
         <button class="vl__submit" type="button" :disabled="busy" @click="doSetup">
           <LnIcon name="lock" :size="16" />{{ busy ? '创建中…' : '创建保险箱' }}
@@ -1200,7 +1250,7 @@ useHotkeys(
         <button class="vl__submit" type="button" :disabled="busy" @click="doUnlock">
           <LnIcon name="unlock" :size="16" />{{ busy ? '解锁中…' : '解锁保险箱' }}
         </button>
-        <div class="vl__foot"><span>忘记口令？</span><span class="vl__muted">需本机管理员重置（会清空保险箱内容）</span></div>
+        <div class="vl__foot"><span>忘记口令？</span><span class="vl__muted">无法找回，请联系管理员重置（会清空保险箱内容，请先备份）</span></div>
         <div class="vl__tips">
           <span><LnIcon name="shield" :size="13" />连续 5 次失败锁定 10 分钟</span>
           <span><LnIcon name="users" :size="13" />当前登录：{{ auth.username || '本机账号' }}</span>
@@ -1212,10 +1262,22 @@ useHotkeys(
     <template v-else>
       <div class="vhead">
         <div class="vhead__main">
-          <h1 class="vhead__h1">隐私保险箱</h1>
+          <div class="vhead__titleline">
+            <h1 class="vhead__h1">隐私保险箱</h1>
+            <span class="vhead__status" :class="{ 'is-soon': sessionSoon }">
+              已解锁 · {{ sessionLeftText }} · AES-256
+            </span>
+          </div>
         </div>
         <div class="vhead__acts">
-          <LnBtn variant="tonal" size="sm" icon="lock" title="把保险箱里的旧明文文件加密" @click="startMigrate">加密旧文件</LnBtn>
+          <LnBtn
+            v-if="vault.legacyFiles > 0"
+            variant="tonal"
+            size="sm"
+            icon="lock"
+            title="把保险箱里的旧明文文件加密"
+            @click="startMigrate"
+          >加密旧文件</LnBtn>
           <LnBtn variant="tonal" size="sm" icon="key" @click="chpwOpen = true">改密</LnBtn>
           <LnBtn variant="primary" size="sm" icon="lock" @click="vault.lock()">锁定</LnBtn>
         </div>
@@ -1269,6 +1331,7 @@ useHotkeys(
         </button>
       </aside>
       <div class="vault__bar">
+        <div class="vault__bar-context">
         <LnBtn
           v-if="scope === 'dir'"
           variant="ghost"
@@ -1319,6 +1382,7 @@ useHotkeys(
           >
             <LnIcon :name="c.icon" :size="14" />{{ c.label }}
           </button>
+        </div>
         </div>
         <div class="vault__ops">
           <LnBtn v-if="scope === 'series'" variant="primary" size="sm" icon="plus" data-testid="series-create" @click="openCreateSeries">新建系列</LnBtn>
@@ -1407,7 +1471,7 @@ useHotkeys(
             <span v-if="thumbable(e)" class="vrow__thumb">
               <img :src="entryThumb(e)" loading="lazy" decoding="async" alt="" @error="thumbFailed.add(e.path)">
             </span>
-            <span v-else class="vrow__ic"><LnIcon :name="fileIcon(e.name, e.isDir)" :size="17" /></span>
+            <span v-else class="vrow__ic" :class="`vrow__ic--${kindKey(e)}`"><LnIcon :name="fileIcon(e.name, e.isDir)" :size="17" /></span>
             <span class="vrow__name">{{ e.name }}</span>
             <span v-if="scope !== 'dir'" class="vrow__dir">{{ relDir(e.path) }}</span>
             <span class="vrow__meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }} · {{ fmtTime(e.modTime) }}</span>
@@ -1442,7 +1506,7 @@ useHotkeys(
             @drop.prevent="inSeries ? dropSeriesOn(e) : e.isDir && onDropFolder(e, $event)"
             @click="pickRow(e)" @dblclick="enter(e)"
           >
-            <div class="vcard__thumb">
+            <div class="vcard__thumb" :class="`vcard__thumb--${kindKey(e)}`">
               <span v-if="reorderable" class="vcard__order">#{{ seriesIndexOf(e.path) + 1 }}</span>
               <img v-if="thumbable(e)" :src="entryThumb(e)" loading="lazy" decoding="async" alt="" @error="thumbFailed.add(e.path)">
               <LnIcon v-else :name="fileIcon(e.name, e.isDir)" :size="32" />
@@ -1454,6 +1518,38 @@ useHotkeys(
               <span class="vcard__name" :title="e.name">{{ e.name }}</span>
               <span class="vcard__meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }}</span>
             </div>
+          </div>
+        </div>
+        <div class="vault__stats">
+          <span class="vault__stats-text">{{ contentStats }}</span>
+          <div v-if="vault.importTask" class="vault__task" data-testid="vault-import-progress" role="status">
+            <span class="vault__task-label">{{ vault.importTask.label }}</span>
+            <div class="vault__task-track">
+              <div
+                class="vault__task-fill"
+                :class="{ 'is-done': vault.importTask.state === 'done', 'is-paused': vault.importTask.state === 'paused' }"
+                :style="{ width: `${importPct}%` }"
+              />
+            </div>
+            <span class="vault__task-num">
+              {{ vault.importTask.done }}/{{ vault.importTask.total || '?' }}
+              <template v-if="vault.importTask.state === 'failed'"> · 失败</template>
+              <template v-if="vault.importTask.state === 'paused'"> · 已暂停</template>
+            </span>
+            <LnBtn
+              v-if="vault.importTask.state === 'running' || vault.importTask.state === 'pending'"
+              variant="ghost"
+              size="sm"
+              icon="pause"
+              @click="vault.pauseImport()"
+            >暂停</LnBtn>
+            <LnBtn
+              v-else-if="vault.importTask.state === 'paused'"
+              variant="primary"
+              size="sm"
+              icon="play"
+              @click="vault.resumeImport()"
+            >继续</LnBtn>
           </div>
         </div>
         </div>
@@ -1883,6 +1979,7 @@ useHotkeys(
   font-family: inherit; font-size: 13px; color: var(--l-text); letter-spacing: 0.22em;
 }
 .vl__err { margin: 10px 0 0; text-align: left; font-size: var(--fs-xs); color: var(--l-danger); }
+.vl__hint { margin: 10px 0 0; text-align: left; font-size: var(--fs-xs); line-height: 1.5; color: var(--l-text-dim); }
 .vl__submit {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   width: 100%; height: 46px; margin-top: 14px; border: 0; border-radius: var(--radius-md); cursor: pointer;
@@ -1910,7 +2007,7 @@ useHotkeys(
 
 .vault__panel {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) 280px;
+  grid-template-columns: 184px minmax(0, 1fr) 280px;
   grid-template-rows: auto minmax(0, 1fr);
   align-items: stretch;
   padding: 0;
@@ -1940,26 +2037,31 @@ useHotkeys(
 .vault__importdest-reset { padding: 0; border: 0; background: none; color: var(--l-primary); font-size: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .vault__loading-inline { padding: var(--sp-4) 0; }
 
-/* 页内底部任务区:与顶部操作栏同高,进度条 + 暂停/继续 */
-.vault__panel { grid-template-rows: auto minmax(0, 1fr) auto; }
-.vault__foot {
-  grid-column: 2; grid-row: 3;
+/* 内容区底部统计行:与「我的文件」browse__stats 同一形态,常驻列表下方 */
+.vault__stats {
+  position: sticky;
+  bottom: calc(var(--sp-3) * -1);
+  z-index: 2;
   display: flex; align-items: center; gap: var(--sp-3);
+  margin: auto calc(var(--sp-3) * -1) 0;
   padding: var(--sp-2) var(--sp-3);
   border-top: var(--stroke) solid var(--l-outline);
-  background: var(--l-surface-high);
-  font-size: var(--fs-xs); color: var(--l-text-dim);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
 }
-.vault__foot-label { flex: none; font-weight: 600; color: var(--l-text); }
-.vault__foot-track { flex: 1; height: 6px; border-radius: var(--radius-pill); background: var(--l-outline); overflow: hidden; }
-.vault__foot-fill {
+.vault__stats-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vault__task { display: flex; align-items: center; gap: var(--sp-2); flex: 0 1 auto; min-width: 0; }
+.vault__task-label { flex: none; font-size: var(--fs-xs); color: var(--l-text); }
+.vault__task-track { flex: none; width: 120px; height: 6px; border-radius: var(--radius-pill); background: var(--l-outline); overflow: hidden; }
+.vault__task-fill {
   height: 100%; border-radius: var(--radius-pill);
   background: var(--l-primary);
   transition: width 500ms var(--ease, ease);
 }
-.vault__foot-fill.is-done { background: #22c55e; }
-.vault__foot-fill.is-paused { background: var(--l-text-dim); }
-.vault__foot-num { flex: none; font-variant-numeric: tabular-nums; }
+.vault__task-fill.is-done { background: var(--l-success, #22c55e); }
+.vault__task-fill.is-paused { background: var(--l-text-dim); }
+.vault__task-num { flex: none; font-variant-numeric: tabular-nums; }
 .vault__body {
   grid-column: 2;
   grid-row: 2; padding: var(--sp-2) var(--sp-3) var(--sp-3); min-height: 0; overflow: auto; }
@@ -1977,7 +2079,8 @@ useHotkeys(
 }
 .vseries {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  /* 1440 下三栏 + 主导航会压缩内容区;卡片略收窄仍保持两列,不牺牲右侧详情栏 */
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: var(--sp-3);
   padding: var(--sp-3);
   min-height: 0;
@@ -2233,10 +2336,22 @@ useHotkeys(
 /* 已解锁:页头(对齐原型 v9 的 .head) */
 .vhead { display: flex; align-items: flex-end; gap: var(--sp-3); flex-wrap: wrap; }
 .vhead__main { min-width: 0; flex: 1; }
+.vhead__titleline { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.vhead__status {
+  display: inline-flex; align-items: center;
+  height: 22px; padding: 0 8px;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
+  color: var(--l-text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vhead__status.is-soon { color: var(--l-danger); border-color: var(--l-danger); }
 .vhead__crumb { display: flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--l-text-dim); }
 .vhead__h1 { margin: 2px 0 0; font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .vhead__sub { margin: 4px 0 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .vhead__acts { display: flex; align-items: center; gap: var(--sp-2); }
+@media (min-width: 1440px) {
+  .vault__panel { grid-template-columns: 216px minmax(0, 1fr) 320px; }
+}
 @media (max-width: 1200px) {
   /* 窄屏:详情面板常驻但收窄,不遮挡左栏与内容 */
   .vault__panel { grid-template-columns: 168px minmax(0, 1fr) 232px; }
@@ -2281,12 +2396,12 @@ useHotkeys(
   grid-column: 2;
   grid-row: 1;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
 }
-.vault__ops { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.vault__bar-context { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; flex-wrap: wrap; }
+.vault__ops { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
 .vault__seg { display: inline-flex; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; }
 .vault__seg-btn { width: 34px; height: 30px; display: inline-flex; align-items: center; justify-content: center; color: var(--l-text-dim); }
 .vault__seg-btn--on { background: var(--l-primary); color: var(--l-on-primary); }
@@ -2305,7 +2420,12 @@ useHotkeys(
 .vrow:hover { background: var(--l-surface-high); }
 .vrow__thumb { width: 40px; height: 40px; flex: none; border-radius: var(--radius-sm); overflow: hidden; background: var(--l-surface-high); }
 .vrow__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.vrow__ic { color: var(--l-text-dim); display: inline-flex; flex: none; width: 40px; justify-content: center; }
+.vrow__ic { color: var(--l-text-dim); display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: var(--radius-sm); background: var(--l-surface-high); }
+.vrow__ic--dir { color: var(--l-primary); background: var(--l-surface-high); background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high)); }
+.vrow__ic--video { color: var(--l-primary); background: var(--l-surface-high); background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface-high)); }
+.vrow__ic--image { color: var(--l-mint, var(--l-success)); background: var(--l-surface-high); background: color-mix(in srgb, var(--l-mint, var(--l-success)) 14%, var(--l-surface-high)); }
+.vrow__ic--doc { color: var(--l-success); background: var(--l-surface-high); background: color-mix(in srgb, var(--l-success) 12%, var(--l-surface-high)); }
+.vrow__ic--archive { color: var(--l-amber); background: var(--l-surface-high); background: color-mix(in srgb, var(--l-amber) 14%, var(--l-surface-high)); }
 .vrow__name {
   flex: 1;
   min-width: 0;
@@ -2345,6 +2465,31 @@ useHotkeys(
   box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--l-ink) 40%, transparent);
 }
 .vcard__thumb { position: relative; aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
+.vcard__thumb--dir {
+  color: var(--l-primary);
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high));
+}
+.vcard__thumb--video {
+  color: var(--l-primary);
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface-high));
+}
+.vcard__thumb--image {
+  color: var(--l-mint, var(--l-success));
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-mint, var(--l-success)) 14%, var(--l-surface-high));
+}
+.vcard__thumb--doc {
+  color: var(--l-success);
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-success) 12%, var(--l-surface-high));
+}
+.vcard__thumb--archive {
+  color: var(--l-amber);
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-amber) 14%, var(--l-surface-high));
+}
 .vcard__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .vcard__more {
   position: absolute;

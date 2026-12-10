@@ -174,6 +174,11 @@ export function vaultDelete(vt: string, path: string): Promise<{ ok: boolean }> 
   return api('/api/vault/delete', vtOpts(vt, { method: 'POST', body: { path, paths: [path] } }))
 }
 
+/** 批量永久删除(重复副本清理等);服务端按 paths 逐项删除并返回成功数。 */
+export function vaultDeletePaths(vt: string, paths: string[]): Promise<{ ok: boolean; count: number }> {
+  return api('/api/vault/delete', vtOpts(vt, { method: 'POST', body: { paths } }))
+}
+
 /** 从存储库导入到保险箱。dest 为保险箱内相对目录(""=根)。 */
 export function vaultImport(vt: string, vpaths: string[], dest: string): Promise<VaultOpResult> {
   return api('/api/vault/import', vtOpts(vt, { method: 'POST', body: { vpaths, dest } }))

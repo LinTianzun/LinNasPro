@@ -27,6 +27,10 @@ export const useVaultStore = defineStore('vault', {
     })(),
     exists: false,
     probed: false,
+    /** 当前 vt 的服务端过期时间(unix 秒),页头据此显示会话倒计时。 */
+    expiresAt: Number(localStorage.getItem(LS_EXPIRES) ?? 0) || 0,
+    /** 保险箱内是否仍有旧明文/旧容器;解锁后后台检查一次,页头据此显示「加密旧文件」。 */
+    legacyFiles: 0,
     // 移入保险箱的后台任务(异步导入):保险箱页底部进度条据此渲染。
     importTask: null as null | { id: string; label: string; total: number; done: number; state: string; error: string[] },
     // 轮询定时器:接续挂载时复用,避免多个定时器叠加
@@ -45,6 +49,7 @@ export const useVaultStore = defineStore('vault', {
         // 服务端返回 expires 说明令牌有效且已滑动续期,同步到本地。
         if (st.unlocked && st.expires && this.vt) {
           localStorage.setItem(LS_EXPIRES, String(st.expires))
+          this.expiresAt = st.expires
         } else if (!st.unlocked && this.vt) {
           this.invalidate()
         }
@@ -61,6 +66,7 @@ export const useVaultStore = defineStore('vault', {
       this.vt = r.token
       localStorage.setItem(LS_VT, r.token)
       localStorage.setItem(LS_EXPIRES, String(r.expires))
+      this.expiresAt = r.expires
     },
     async lock() {
       try {
@@ -69,12 +75,16 @@ export const useVaultStore = defineStore('vault', {
         /* 忽略 */
       }
       this.vt = ''
+      this.expiresAt = 0
+      this.legacyFiles = 0
       localStorage.removeItem(LS_VT)
       localStorage.removeItem(LS_EXPIRES)
     },
     /** 令牌失效(401 / 过期)时清空 */
     invalidate() {
       this.vt = ''
+      this.expiresAt = 0
+      this.legacyFiles = 0
       localStorage.removeItem(LS_VT)
       localStorage.removeItem(LS_EXPIRES)
     },

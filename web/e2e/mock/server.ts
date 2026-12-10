@@ -363,7 +363,11 @@ export async function setupMock(page: Page, opts: MockOpts = {}): Promise<void> 
   }))
   await mock(page, '/api/vault/setup', () => ({ status: 200, body: { ok: true } }))
   await mock(page, '/api/vault/unlock', () => ({
-    status: 200, body: { token: 'vt-e2e-fixture-token', expires: Date.now() + 3600_000 },
+    // 服务端返回 unix 秒(不是毫秒),倒计时/过期判断都按这个口径
+    status: 200, body: { token: 'vt-e2e-fixture-token', expires: Math.floor(Date.now() / 1000) + 3600 },
+  }))
+  await mock(page, '/api/vault/migrate', () => ({
+    status: 200, body: { confirm: false, files: 0, bytes: 0, plaintext: 0, legacyContainers: 0 },
   }))
   await mock(page, '/api/vault/lock', () => ({ status: 200, body: { ok: true } }))
   await mock(page, '/api/vault/ls*', () => ({
