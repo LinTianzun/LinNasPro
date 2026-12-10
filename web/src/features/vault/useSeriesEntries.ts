@@ -1,0 +1,217 @@
+// 保险箱「我的系列」的条目管理:上移/下移与拖拽重排(先本地生效再整表持久化)、
+// 多选移除(文件夹记录与展开条目统一映射回真实记录路径)、加入系列、系列内下钻。
+// 系列数据(series ref)与打开状态由调用方持有;本模块只改它们的值。
+import { computed, ref, watch } from 'vue'
+import { vaultLs } from '@/api/modules/vault'
+import {
+  vaultSeriesAdd, vaultSeriesMove, vaultSeriesReorder, vaultSeriesRemove,
+} from '@/api/modules/vault'
+import { moveItem, seriesPathCovers } from '@/lib/vaultSeriesPick'
+import { toast } from '@/stores/toast'
+import type { VaultEntry, VaultSeriesItem } from '@/api/modules/vault'
+
+export function useSeriesEntries(deps: {
+  vault: { vt: string | null }
+  series: { value: VaultSeriesItem[] }
+  seriesId: { value: string }
+  seriesEntries: { value: VaultEntry[] }
+  seriesIndexOf: (pth: string) => number
+  seriesTarget: { value: VaultEntry | null }
+  seriesOpen: { value: boolean }
+  seriesFilter: { value: string }
+  sel: { value: string }
+  cursor: { value: number }
+  scope: { value: string }
+  flat: { value: VaultEntry[] }
+  loadFlat: () => void | Promise<void>
+  loadSeries: () => void | Promise<void>
+  replaceSeries: (next: VaultSeriesItem) => void
+  seriesRecordPath: (e: VaultEntry) => string
+  errText: (e: unknown, fallback: string) => string
+  /** 拖拽重排的拖动条目路径(与保险箱目录拖拽共用同一个 ref)。 */
+  dragPath: { value: string }
+  /** 打开系列时清掉「进入目录前的来源」(返回键据此回原处)。 */
+  clearDirReturn: () => void
+  /** 内部拖拽开始的通用处理(记 dragPath 由本模块负责,其余交回调用方)。 */
+  onDragStart: (e: VaultEntry, ev: DragEvent) => void
+  onDragEnd: () => void
+}) {
+  /** 拖拽重排:当前悬停的目标文件夹。 */
+  const dragOverSeriesPath = ref('')
+
+  /** 系列里点开的文件夹(系列内下钻);返回键先回到系列列表。 */
+  const seriesDrillStack = ref<VaultEntry[]>([])
+  const seriesDrill = computed<VaultEntry | null>(() => seriesDrillStack.value[seriesDrillStack.value.length - 1] ?? null)
+  /** 系列内下钻目录的真实清单:直接向服务端 ls,不依赖 walkVault(其有 2000 项/深度 5 上限,大库会漏)。 */
+  const seriesDrillEntries = ref<VaultEntry[]>([])
+  async function loadSeriesDrill(dirPath: string) {
+    if (!deps.vault.vt || !dirPath) {
+      seriesDrillEntries.value = []
+      return
+    }
+    try {
+      seriesDrillEntries.value = await vaultLs(deps.vault.vt, dirPath)
+    } catch {
+      seriesDrillEntries.value = []
+    }
+  }
+  watch(seriesDrill, (d) => { void loadSeriesDrill(d ? d.path : '') })
+
+  /** 系列内上移 / 下移(触屏和键盘可用的替代拖拽)。 */
+  async function moveSeriesEntry(e: VaultEntry, delta: number) {
+    if (!deps.vault.vt || !deps.seriesId.value) return
+    const from = deps.seriesIndexOf(e.path)
+    const to = from + delta
+    if (from < 0 || to < 0 || to >= deps.seriesEntries.value.length) return
+    const order = moveItem(
+      deps.seriesEntries.value.map((x) => x.path),
+      from,
+      to,
+    )
+    deps.series.value = deps.series.value.map((it) => (it.id === deps.seriesId.value ? { ...it, paths: order } : it))
+    try {
+      deps.replaceSeries(await vaultSeriesMove(deps.vault.vt, deps.seriesId.value, e.path, delta))
+    } catch (err) {
+      toast(deps.errText(err, '排序失败'), 'err')
+      void deps.loadSeries()
+    }
+  }
+
+  /** 拖拽落点:把 dragPath 挪到 target 的位置后整表提交。 */
+  async function dropSeriesOn(target: VaultEntry) {
+    const from = deps.dragPath.value
+    deps.dragPath.value = ''
+    dragOverSeriesPath.value = ''
+    if (!deps.vault.vt || !deps.seriesId.value || !from || from === target.path) return
+    const cur = deps.series.value.find((it) => it.id === deps.seriesId.value)
+    if (!cur) return
+    const to = cur.paths.indexOf(target.path)
+    if (to < 0) return // 目标不在系列里(理论上不会发生)
+    const order = moveItem(cur.paths, cur.paths.indexOf(from), to)
+    // 先本地生效再持久化,拖完立刻看到结果
+    deps.series.value = deps.series.value.map((it) => (it.id === cur.id ? { ...it, paths: order } : it))
+    try {
+      deps.replaceSeries(await vaultSeriesReorder(deps.vault.vt, deps.seriesId.value, order))
+    } catch (err) {
+      toast(deps.errText(err, '排序失败'), 'err')
+      void deps.loadSeries()
+    }
+  }
+
+  function onSeriesDragStart(e: VaultEntry, ev: DragEvent) {
+    deps.dragPath.value = e.path
+    deps.onDragStart(e, ev)
+  }
+
+  function onSeriesDragOver(e: VaultEntry, ev: DragEvent) {
+    if (!deps.dragPath.value) return
+    ev.preventDefault()
+    dragOverSeriesPath.value = e.path
+  }
+
+  function onSeriesDragEnd() {
+    deps.dragPath.value = ''
+    dragOverSeriesPath.value = ''
+    deps.onDragEnd()
+  }
+
+  /** 系列内多选移除:先本地生效再整表补删,失败时回读服务端。 */
+  async function batchRemoveFromSeries(targets: VaultEntry[]) {
+    const id = deps.seriesId.value
+    const cur = deps.series.value.find((it) => it.id === id)
+    if (!deps.vault.vt || !cur || !targets.length) return
+    // 系列里可能是「文件夹记录 + 展开出来的文件」:统一映射回真正记录的那条路径,否则服务端按路径精确匹配会删不掉。
+    const keys = [...new Set(targets.map((t) => seriesRemoveKey(id, t)))]
+    const gone = new Set(keys)
+    deps.series.value = deps.series.value.map((it) => (it.id === id ? { ...it, paths: it.paths.filter((p) => !gone.has(p)) } : it))
+    deps.sel.value = ''
+    try {
+      let next = cur
+      for (let i = 0; i < keys.length; i += 50) {
+        next = await vaultSeriesRemove(deps.vault.vt, id, keys.slice(i, i + 50))
+      }
+      deps.replaceSeries(next)
+      toast(`已从系列移除 ${targets.length} 项`, 'ok')
+    } catch (err) {
+      toast(deps.errText(err, '移除失败'), 'err')
+      void deps.loadSeries()
+    }
+  }
+
+  async function addToSeries(id: string) {
+    const e = deps.seriesTarget.value
+    if (!e || !deps.vault.vt) return
+    try {
+      const next = await vaultSeriesAdd(deps.vault.vt, id, [deps.seriesRecordPath(e)])
+      deps.replaceSeries(next)
+      deps.seriesOpen.value = false
+      toast(`已加入「${next.name}」`, 'ok')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '加入失败', 'err')
+    }
+  }
+
+  /** 移出系列时要删的键:直接加入的条目用原路径;文件夹展开出来的条目只能用「文件夹/子路径」删它自己。 */
+  function seriesRemoveKey(id: string, e: VaultEntry): string {
+    const cur = deps.series.value.find((it) => it.id === id)
+    if (!cur) return e.path
+    const raw = e.path.replace(/\\/g, '/').replace(/^\/+/, '')
+    // 服务端存的是「前导 / + 目录结尾 /」的规范化路径,前端条目可能是四种写法之一;
+    // 不逐一试一遍就会「点了从系列移除但文件夹还在」(尤其是直接加入的文件夹本身)。
+    const cands = raw.endsWith('/') ? [`/${raw}`, raw, `/${raw.replace(/\/+$/, '')}`] : [`/${raw}`, raw, `/${raw}/`]
+    const exact = cands.find((c) => cur.paths.includes(c))
+    if (exact) return exact
+    const owner = cur.paths.find((p) => p.endsWith('/') && seriesPathCovers(p, `/${raw}`))
+    return owner ?? e.path
+  }
+
+  async function removeFromSeries(e: VaultEntry) {
+    if (!deps.seriesId.value || !deps.vault.vt) return
+    try {
+      const next = await vaultSeriesRemove(deps.vault.vt, deps.seriesId.value, [seriesRemoveKey(deps.seriesId.value, e)])
+      deps.replaceSeries(next)
+      deps.sel.value = ''
+      toast('已从系列移除', 'ok')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '移除失败', 'err')
+    }
+  }
+
+  /** 系列内「移出系列」:批量移除(vaultSeriesRemove 按 50 个一批补删,失败回读服务端)。 */
+  async function removeSelectedFromSeries(targets: VaultEntry[]) {
+    await batchRemoveFromSeries(targets)
+  }
+
+  function openSeries(id: string) {
+    seriesDrillStack.value = []
+    deps.clearDirReturn()
+    deps.seriesId.value = id
+    deps.scope.value = `s:${id}`
+    deps.seriesFilter.value = ''
+    deps.sel.value = ''
+    deps.cursor.value = -1
+    if (!deps.flat.value.length) void deps.loadFlat()
+  }
+
+  function backToSeries() {
+    if (seriesDrillStack.value.length) {
+      seriesDrillStack.value = seriesDrillStack.value.slice(0, -1)
+      deps.sel.value = ''
+      deps.cursor.value = -1
+      return
+    }
+    deps.scope.value = 'series'
+    deps.seriesFilter.value = ''
+    deps.seriesId.value = ''
+    deps.sel.value = ''
+    deps.cursor.value = -1
+  }
+
+  return {
+    dragOverSeriesPath,
+    seriesDrillStack, seriesDrill, seriesDrillEntries,
+    moveSeriesEntry, dropSeriesOn, onSeriesDragStart, onSeriesDragOver, onSeriesDragEnd,
+    batchRemoveFromSeries, addToSeries, seriesRemoveKey, removeFromSeries, removeSelectedFromSeries,
+    openSeries, backToSeries,
+  }
+}
