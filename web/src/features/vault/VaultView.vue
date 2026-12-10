@@ -21,13 +21,12 @@ import {
   coverCandidates,
   filterSeriesEntries,
   moveItem,
-  pickerRows,
-  seriesAbsPath,
-  isCoverMedia,
   seriesPathCovers,
   type SeriesCoverInput,
 } from '@/lib/vaultSeriesPick'
 import { useVaultStore } from '@/stores/vault'
+import { useSeriesBrowser } from './useSeriesBrowser'
+import { useSeriesCover } from './useSeriesCover'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
@@ -54,7 +53,6 @@ import {
   vaultSeriesDelete,
   vaultSeriesAdd,
   vaultSeriesRemove,
-  vaultSeriesSetCover,
   vaultSeriesReorder,
   vaultSeriesMove,
   type VaultEntry,
@@ -261,6 +259,14 @@ const seriesEditId = ref('')
 const seriesTarget = ref<VaultEntry | null>(null)
 const seriesId = ref('')
 const seriesBusy = ref(false)
+
+// 「加到系列」文件浏览器与封面管理已分别抽到 useSeriesBrowser / useSeriesCover;
+// refs 与函数解构到顶层,模板照常绑定。errText 留在父组件(系列内操作也要用)。
+const {
+  addBrowseOpen, addBrowseDir, addBrowseRows, addBrowseLoading, addBrowsePicked,
+  openSeriesBrowser, addBrowseEnter, addBrowseUp, addBrowseToggle, addBrowseKey, submitAddBrowse,
+} = useSeriesBrowser({ vault, seriesId, replaceSeries, errText })
+
 const currentSeries = computed(() => series.value.find((s) => s.id === seriesId.value))
 const inSeries = computed(() => String(scope.value).startsWith('s:'))
 const seriesFilter = ref('')
@@ -273,15 +279,19 @@ const SERIES_KINDS = [
   { key: 'image', label: '图片', icon: 'image' },
   { key: 'audio', label: '音乐', icon: 'music' },
 ] as const
-/** 封面候选弹窗(从当前系列里挑一张图作封面) */
-const coverPickOpen = ref(false)
-const coverPickLoading = ref(false)
-const coverPickList = ref<{ path: string; thumb: string }[]>([])
-const coverPickMark = ref('')
 /** 拖拽重排:当前悬停的行路径(拖起的路径复用下方 dragPath) */
 const dragOverSeriesPath = ref('')
 /** 扁平清单的 path → 条目(用于封面候选与缩略图判定) */
 const knownByPath = computed(() => new Map(flat.value.map((e) => [e.path, e.name] as const)))
+const {
+  coverSource, coverBrowseDir, coverBrowseRows, coverBrowseLoading,
+  coverPickOpen, coverPickLoading, coverPickList, coverPickMark, coverUrl, coverFileInput,
+  openCoverFromVault, coverBrowseEnter, coverBrowseUp, pickVaultCover, onCoverFileChosen, setSeriesCover,
+  pickSeriesCover, applyCoverUrl, openCoverPick, resetSeriesCover,
+} = useSeriesCover({
+  vault, currentSeriesFor, replaceSeries, knownByPath, load, loadFlat,
+  path, scope, flatLoaded: () => flat.value.length > 0,
+})
 
 /** 每行的缩略图地址:失败过的返回空串(交给图标) */
 function entryThumb(e: VaultEntry): string {
@@ -397,18 +407,8 @@ watch(
   },
 )
 /** 「添加保险箱里的文件」浏览器:当前目录 + 条目 + 勾选(目录带结尾 /) */
-const addBrowseOpen = ref(false)
-const addBrowseDir = ref('')
-const addBrowseRows = ref<VaultEntry[]>([])
-const addBrowseLoading = ref(false)
-const addBrowsePicked = ref<Set<string>>(new Set())
 /** 封面来源:系列内 / 保险箱里选 */
-const coverSource = ref<'series' | 'vault'>('series')
-const coverBrowseDir = ref('')
-const coverBrowseRows = ref<VaultEntry[]>([])
-const coverBrowseLoading = ref(false)
 /** 封面外链输入(设置封面弹窗) */
-const coverUrl = ref('')
 const seriesTitle = computed(() =>
   seriesMode.value === 'rename' ? '重命名系列' : seriesMode.value === 'add' ? '加入系列' : '新建系列',
 )
@@ -484,139 +484,6 @@ async function migrateLocalSeries() {
   } catch {
     /* 忽略存储失败 */
   }
-}
-
-/** 打开「加到系列」的文件浏览器(从保险箱根目录开始)。 */
-function openSeriesBrowser() {
-  addBrowseDir.value = ''
-  addBrowsePicked.value = new Set()
-  addBrowseOpen.value = true
-  void loadAddBrowse()
-}
-
-async function loadAddBrowse() {
-  if (!vault.vt) return
-  addBrowseLoading.value = true
-  try {
-    const list = await vaultLs(vault.vt, addBrowseDir.value)
-    addBrowseRows.value = pickerRows(list)
-  } catch (err) {
-    addBrowseRows.value = []
-    toast(errText(err, '读取失败'), 'err')
-  } finally {
-    addBrowseLoading.value = false
-  }
-}
-
-function addBrowseEnter(name: string) {
-  addBrowseDir.value = addBrowseDir.value ? `${addBrowseDir.value}/${name}` : name
-  void loadAddBrowse()
-}
-
-function addBrowseUp() {
-  const i = addBrowseDir.value.lastIndexOf('/')
-  addBrowseDir.value = i < 0 ? '' : addBrowseDir.value.slice(0, i)
-  void loadAddBrowse()
-}
-
-/** 勾选:目录按「目录/」记,文件按完整路径记。 */
-function addBrowseToggle(e: VaultEntry) {
-  const key = e.isDir ? `${addBrowseDir.value ? addBrowseDir.value + '/' : ''}${e.name}/` : `${addBrowseDir.value ? addBrowseDir.value + '/' : ''}${e.name}`
-  const next = new Set(addBrowsePicked.value)
-  if (next.has(key)) next.delete(key)
-  else next.add(key)
-  addBrowsePicked.value = next
-}
-
-function addBrowseKey(e: VaultEntry): string {
-  return addBrowseDir.value ? `${addBrowseDir.value}/${e.name}${e.isDir ? '/' : ''}` : `${e.name}${e.isDir ? '/' : ''}`
-}
-
-/** 把勾选的条目加进当前系列(目录带结尾 /,系列里自动展开)。 */
-async function submitAddBrowse() {
-  const id = seriesId.value
-  if (!vault.vt || !id || !addBrowsePicked.value.size) return
-  const paths = [...addBrowsePicked.value]
-  try {
-    const next = await vaultSeriesAdd(vault.vt, id, paths)
-    replaceSeries(next)
-    addBrowseOpen.value = false
-    toast(`已加入 ${paths.length} 项`, 'ok')
-  } catch (err) {
-    toast(errText(err, '加入失败'), 'err')
-  }
-}
-
-/** 封面弹窗切到「保险箱里选」时,从当前目录开始浏览。 */
-async function openCoverFromVault() {
-  coverSource.value = 'vault'
-  coverBrowseDir.value = path.value
-  await loadCoverBrowse()
-}
-
-function coverBrowseEnter(name: string) {
-  coverBrowseDir.value = coverBrowseDir.value ? `${coverBrowseDir.value}/${name}` : name
-  void loadCoverBrowse()
-}
-
-function coverBrowseUp() {
-  const i = coverBrowseDir.value.lastIndexOf('/')
-  coverBrowseDir.value = i < 0 ? '' : coverBrowseDir.value.slice(0, i)
-  void loadCoverBrowse()
-}
-
-/** 从保险箱里选到的图片:直接作为该系列的封面。 */
-async function pickVaultCover(p: string) {
-  const it = currentSeriesFor(coverPickMark.value)
-  if (!it) return
-  await setSeriesCover(it, `@${seriesAbsPath(p)}`, '')
-  coverPickOpen.value = false
-}
-
-/** 从电脑选图片:上传进保险箱(当前目录)后再设为封面。 */
-const coverFileInput = ref<HTMLInputElement | null>(null)
-
-async function onCoverFileChosen(ev: Event) {
-  const input = ev.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  const it = currentSeriesFor(coverPickMark.value)
-  if (!file || !it || !vault.vt) return
-  if (!/^image\//i.test(file.type)) {
-    toast('请选择图片文件', 'err')
-    return
-  }
-  try {
-    // 从电脑选的封面写进服务端的封面专用文件夹,不混进保险箱里当前浏览的目录。
-    const up = await vaultUpload(vault.vt, '', file.name, file, undefined, 'cover')
-    await setSeriesCover(it, `@${seriesAbsPath(up.path)}`, '')
-    coverPickOpen.value = false
-    if (path.value && scope.value === 'dir') void load()
-    if (flat.value.length) void loadFlat()
-  } catch (err) {
-    toast(errText(err, '上传失败'), 'err')
-  }
-}
-
-async function loadCoverBrowse() {
-  if (!vault.vt) return
-  coverBrowseLoading.value = true
-  try {
-    const list = await vaultLs(vault.vt, coverBrowseDir.value)
-    coverBrowseRows.value = pickerRows(list, isCoverMedia)
-  } catch {
-    coverBrowseRows.value = []
-  } finally {
-    coverBrowseLoading.value = false
-  }
-}
-
-/** 从系列里选封面:选中即关弹窗。 */
-function pickSeriesCover(c: { path: string }) {
-  const it = currentSeriesFor(coverPickMark.value)
-  if (!it) return
-  coverPickOpen.value = false
-  void setSeriesCover(it, `@${seriesAbsPath(c.path)}`, '')
 }
 
 function openCreateSeries() {
@@ -695,52 +562,6 @@ async function submitSeries() {
 
 function errText(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback
-}
-
-/** 设封面:cover 传 "@/保险箱路径" 或 http(s);color 为调色板名。 */
-async function setSeriesCover(it: VaultSeriesItem, cover: string, color: string) {
-  if (!vault.vt) return
-  try {
-    replaceSeries(await vaultSeriesSetCover(vault.vt, it.id, cover, color))
-    coverPickOpen.value = false
-    toast('封面已更新', 'ok')
-  } catch (e) {
-    toast(errText(e, '设置封面失败'), 'err')
-  }
-}
-
-async function resetSeriesCover(it: VaultSeriesItem) {
-  if (!vault.vt) return
-  try {
-    replaceSeries(await vaultSeriesSetCover(vault.vt, it.id, '', ''))
-    toast('已恢复自动封面', 'ok')
-  } catch (e) {
-    toast(errText(e, '设置封面失败'), 'err')
-  }
-}
-
-/** 用输入框里的外链做封面。 */
-function applyCoverUrl() {
-  const it = currentSeriesFor(coverPickMark.value)
-  const url = coverUrl.value.trim()
-  if (!it || !/^https?:\/\//i.test(url)) return
-  void setSeriesCover(it, url, '')
-}
-
-/** 打开「从系列里挑一张图」:一次性把候选条目的缩略图列表拉出来。 */
-async function openCoverPick(it: VaultSeriesItem) {
-  coverSource.value = 'series'
-  coverPickMark.value = it.id
-  coverPickList.value = []
-  coverPickOpen.value = true
-  const known = knownByPath.value
-  const cands = coverCandidates(it.paths, known, 60)
-  coverPickLoading.value = true
-  try {
-    coverPickList.value = cands.map((c) => ({ path: c.path, thumb: vaultThumbUrl(vault.vt, c.path) }))
-  } finally {
-    coverPickLoading.value = false
-  }
 }
 
 /** 系列内上移 / 下移(触屏和键盘可用的替代拖拽)。 */
